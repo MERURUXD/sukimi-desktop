@@ -112,7 +112,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.gen++
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
-		p.list.ScrollTo(0, nil)
+		p.list.ScrollTo(0, style.Start)
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse

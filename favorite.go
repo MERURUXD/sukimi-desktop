@@ -252,7 +252,7 @@ func (a *app) openFavorites() {
 	}
 	a.section, a.detail, a.picking = sectionLib, nil, false
 	a.shelf.category = favoriteCategory
-	a.shelfList.ScrollTo(0, nil)
+	a.shelfList.ScrollTo(0, s.Start)
 }
 
 // 有其他底部浮条时叠在其上方，避免遮挡。

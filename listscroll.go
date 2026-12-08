@@ -27,14 +27,14 @@ func (l *legacyListState) ScrollToEnd() {
 	l.state().ScrollTo(0, math.MaxFloat32)
 }
 
-func (l *legacyListState) ScrollTo(i int, align any) {
+// ScrollTo 把第 i 行滚到 align 处；align 为 0 时按 MyGo 语义只滚到刚好整行可见。
+func (l *legacyListState) ScrollTo(i int, align style.Alignment) {
 	if i <= 0 && l.scroll != nil {
 		l.scroll.ScrollTo(0, 0)
 		return
 	}
 	if l.jump != nil {
-		al, _ := align.(style.Alignment)
-		l.jump(i, al)
+		l.jump(i, align)
 	}
 }
 
@@ -53,35 +53,40 @@ func (l *legacyListState) Visible() (int, int) {
 	return 0, 0
 }
 
-// loadNearEnd 在末尾 slack 行进入视野时调 load。pending 在还能继续取时返回总行数，否则返回 0。
-// 内容不满一屏时滚动状态不会变，只能在行数变了之后等这一帧排完版（下一帧开头）再看；
+// afterLayout 在挂上时和 inputs 每次变化后、等那一帧排完版再调 fn。
+// 可见行是排版结果、不是信号：行数、行高或视口变了而滚动位置不变时，只能这样等排完再读。
 // 帧循环看一次就停，不让窗口一直要帧。
-func (l *legacyListState) loadNearEnd(slack int, pending func() int, load func()) {
+func afterLayout[K comparable](inputs func() K, fn func()) {
 	laidOut := false
 	loop := ui.OnFrame(func(ui.Frame) bool {
 		if !laidOut {
 			laidOut = true
 			return true
 		}
+		fn()
+		return false
+	})
+	ui.Watch(inputs, func(_, _ K) {
+		laidOut = false
+		loop.Start()
+	})
+}
+
+// loadNearEnd 在末尾 slack 行进入视野时调 load。pending 在还能继续取时返回总行数，否则返回 0。
+func (l *legacyListState) loadNearEnd(slack int, pending func() int, load func()) {
+	type place struct {
+		rows    int
+		y, maxY float32
+	}
+	afterLayout(live(func() place {
+		s := l.state()
+		return place{pending(), s.Y(), s.MaxY()}
+	}), func() {
 		if n := pending(); n > 0 {
 			if _, last := l.Visible(); last >= n-slack {
 				load()
 				touch()
 			}
-		}
-		return false
-	})
-	type place struct {
-		rows    int
-		y, maxY float32
-	}
-	ui.Watch(live(func() place {
-		s := l.state()
-		return place{pending(), s.Y(), s.MaxY()}
-	}), func(p, _ place) {
-		if p.rows > 0 {
-			laidOut = false
-			loop.Start()
 		}
 	})
 }

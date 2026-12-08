@@ -307,7 +307,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			a.readerMoved()
 			if r.mode == "strip" {
-				r.list.ScrollTo(r.index, nil)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 		}
 	})
@@ -436,7 +436,7 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				a.resetZoom()
 			}
 			if r.mode == "strip" && how >= joinPrepend {
-				r.list.ScrollTo(r.index, nil)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 			a.readerMoved()
 		}
@@ -738,7 +738,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	r.index, r.pin, r.half = i, pin, half
 	a.resetZoom()
 	if r.mode == "strip" {
-		r.list.ScrollTo(i, nil)
+		r.list.ScrollTo(i, style.Start)
 	}
 	a.readerMoved()
 }
@@ -1493,17 +1493,41 @@ func (a *app) stripView() {
 			return false
 		}).Start()
 	}
-	// 条漫单页可能跨越多屏，需同时比较 last 变化以驱动预载和续话
-	syncVisible := func() {
+	// 首尾可见页驱动当前页、末页已读、预载和续话。条漫单页可能跨越多屏，所以 last 变了也要同步。
+	sync := func() {
 		if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
 			r.index, r.lastVisible = first, last
 			a.readerMoved()
 			touch()
 		}
 	}
-	ui.Watch(func() float32 { return r.list.state().Y() }, func(_, _ float32) {
-		syncVisible()
-	})
+	// 滚动位置在排完版后才写，变了当场就能读可见行；连续滚动时每帧都跟上。
+	ui.Watch(func() [2]float32 {
+		s := r.list.state()
+		return [2]float32{s.Y(), s.MaxY()}
+	}, func(_, _ [2]float32) { sync() })
+	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。
+	type stripLayout struct {
+		win                 ui.Size
+		rows, shaped, split int
+		width               float64
+		gap                 bool
+	}
+	win := c.Size()
+	afterLayout(func() stripLayout {
+		l := stripLayout{win: win.Get(), rows: len(keys.Get())}
+		epoch.Get()
+		l.width, l.gap = r.stripWidth, r.gap
+		for i, q := range r.pages {
+			if q.aspect > 0 {
+				l.shaped++
+			}
+			if r.splits(i) {
+				l.split++
+			}
+		}
+		return l
+	}, sync)
 }
 
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {

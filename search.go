@@ -86,7 +86,7 @@ func (a *app) startSearch() {
 	}
 	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
 	s.slots = make(chan struct{}, searchParallel)
-	s.list.ScrollTo(0, nil)
+	s.list.ScrollTo(0, style.Start)
 	if b := a.openBrowse(); !b.srcState.loaded {
 		a.loadSources() // 上次载入失败时重新提交即重试
 	}
