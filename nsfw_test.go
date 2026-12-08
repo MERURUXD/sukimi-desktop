@@ -262,3 +262,19 @@ func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 		t.Fatalf("减少动画时应立即看清：%v", k())
 	}
 }
+
+// 点过侧栏后焦点留在侧栏上，Shift + H 仍要临时显示，不能被侧栏的输入跳转吃掉。
+func TestNSFWRevealShortcutWithSidebarFocus(t *testing.T) {
+	h := nsfwHarness(t, nil)
+	h.click(zh.NavDownloads())
+	if !h.tt.Focused(zh.NavDownloads()) {
+		t.Fatal("前提不成立：点过侧栏后焦点应在侧栏")
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	if !h.a.nsfwRevealed {
+		t.Fatal("侧栏有焦点时 Shift + H 没有临时显示")
+	}
+	if h.a.section != sectionDownload {
+		t.Fatalf("Shift + H 不该让侧栏跳到别的页面：%v", h.a.section)
+	}
+}

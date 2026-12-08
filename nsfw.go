@@ -135,6 +135,10 @@ func (a *app) nsfwBlurLevel(m *manga, show func() bool) *ui.Animated {
 	return k
 }
 
+// Shift + H 临时显示 NSFW。侧栏另在自身登记一次（nav）：MyGo 1.0 beta 的 Sidebar
+// 把带不带 Shift 的字母键都当输入跳转吃掉，不先让给窗口快捷键。
+const nsfwRevealMods, nsfwRevealKey = ui.Shift, ui.KeyH
+
 func (a *app) toggleNSFWReveal() {
 	c := ui.Current()
 	m := locales.In(c.Locale())

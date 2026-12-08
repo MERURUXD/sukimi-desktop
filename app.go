@@ -525,7 +525,7 @@ func (a *app) mainView() {
 		}
 	})
 
-	ui.Shortcut(ui.Shift, ui.KeyH, act(func() { a.toggleNSFWReveal() }))
+	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 	ui.Shortcut(0, ui.KeyEscape, act(func() {
 		if a.section == sectionSettings {
 			a.settingsBackStep()

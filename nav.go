@@ -134,6 +134,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 				style.Gap(t.Space(0.5)),
 			).Children(func() { list(t) })
 		}).Label(label).Style(style.Grow(1), style.Padding(t.Space(2.5), navInset-1), style.Background(style.Transparent))
+		sb.OnShortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 		if selected == &a.section {
 			sb.Ref(&a.mainNav)
 			if a.navFocused {
