@@ -151,6 +151,7 @@ func main() {
 		win.OnMinimize(leave)
 		win.OnShow(back)
 		win.OnRestore(back)
+		followMaximize(win)
 		if iconID := a.cfg.appIcon(); iconID != appIconSakura {
 			if err := setWindowIcon(win, iconID); err != nil {
 				log.Printf("窗口图标设不上：%v", err)
@@ -295,4 +296,12 @@ func addTray(show func(), iconID string) *mygo.Tray {
 		tray.Destroy()
 	})
 	return tray
+}
+
+// followMaximize 在系统侧最大化或还原（双击标题栏、拖到屏幕顶端、Win+↑）后刷新窗口按钮：
+// 按钮的图标、提示与读屏标签按 maximized() 现读，原生状态变了不会自己通知界面。
+func followMaximize(win *mygo.Window) {
+	refresh := func() { win.Update(touch) }
+	win.OnMaximize(refresh)
+	win.OnUnmaximize(refresh)
 }

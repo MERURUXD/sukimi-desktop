@@ -299,6 +299,7 @@ func runComponentLab() {
 			close:     win.Close,
 			maximized: win.IsMaximized,
 		}
+		followMaximize(win)
 		win.OnClosed(func() {
 			setGlassOptics(glassOpticsParams{})
 			setKitPrefsOverride(kitPrefsOverride{})
