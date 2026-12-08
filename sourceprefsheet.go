@@ -29,20 +29,33 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 		c := ui.Current()
 		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
-		title := live(func() string {
+		titleText := func() string {
 			if p.title != "" {
 				return m.BrowseSourcePreferencesTitleNamed(p.title)
 			}
 			return m.BrowseSourcePreferencesTitle()
-		})
+		}
+		title := live(titleText)
 		openDialog(&a.prefsOpen, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
 			navGlass(panel.Style(style.Width(560), style.MaxHeight(640), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(title)
-			sheetHead(title(), act(func() { a.prefsOpen = false }))
+			sheetHead(titleText(), act(func() { a.prefsOpen = false }))
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
 				ui.Column().Style(style.Padding(0, 8)).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
+					type statusKey struct {
+						loading bool
+						errText string
+						empty   bool
+					}
+					ui.DynamicOn(live(func() statusKey {
+						var k statusKey
+						k.loading = p.state.loading
+						if p.state.err != nil {
+							k.errText = p.state.err(m)
+						}
+						k.empty = len(p.items) == 0 && len(p.login) == 0
+						return k
+					}), func(statusKey) {
 						switch {
 						case p.state.loading:
 							spinner().Style(style.Margin(16, 0))
@@ -53,8 +66,33 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 						}
 					})
 					a.sourceLoginForm(p)
-					ui.Dynamic(func() {
-						epoch.Get()
+					// 仅在切片换新或可见项结构变化时重建，不在打字或打开下拉菜单时销毁设置行。
+					type itemsKey struct {
+						first *sourcePreference
+						sig   string
+					}
+					ui.DynamicOn(live(func() itemsKey {
+						var k itemsKey
+						if len(p.items) > 0 {
+							k.first = &p.items[0]
+						}
+						var sb strings.Builder
+						for i := range p.items {
+							if !p.items[i].visible {
+								continue
+							}
+							sb.WriteString(strconv.Itoa(i))
+							sb.WriteByte(':')
+							sb.WriteString(string(p.items[i].kind))
+							sb.WriteByte(':')
+							sb.WriteString(p.items[i].key)
+							sb.WriteByte(':')
+							sb.WriteString(p.items[i].title)
+							sb.WriteByte('\x00')
+						}
+						k.sig = sb.String()
+						return k
+					}), func(itemsKey) {
 						for i := range p.items {
 							if p.items[i].visible {
 								a.sourcePrefRow(p, i)
@@ -65,12 +103,12 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 			})
 			ui.Show(live(func() bool { return p.actionText != "" }), func() {
 				s := ui.Text(live(func() string { return p.actionText })).Style(style.FontSize(fontSmall), style.Margin(12, 8, 0, 8), style.Wrap(true))
-				s.Style(style.TextColor(func() style.Color {
+				s.Style(style.TextColor(live(func() style.Color {
 					if p.actionFailed {
 						return errText(t)
 					}
 					return style.Palette.TextMuted
-				}))
+				})))
 			})
 		})
 	})
@@ -120,10 +158,10 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 			})
 		})
 	}
-	box := ui.Column().Key("pref-"+strconv.Itoa(i)).Style(style.Padding(10, 0), style.Gap(10))
-	if !row.enabled {
-		box.Style(style.Opacity(0.45))
-	}
+	box := ui.Column().Key("pref-"+strconv.Itoa(i)).Style(
+		style.Padding(10, 0), style.Gap(10),
+		style.Opacity(live(func() float32 { return pickAlpha(row.enabled, 1, 0.45) })),
+	)
 	box.Children(func() {
 		switch row.kind {
 		case sourcePrefToggle:
@@ -136,8 +174,22 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 				}).Label(title).Disabled(off)
 			})
 		case sourcePrefList:
-			ui.Dynamic(func() {
-				epoch.Get()
+			type listKey struct {
+				current string
+				off     bool
+				opts    string
+			}
+			ui.DynamicOn(live(func() listKey {
+				current, _ := row.value.(sourcePreferenceText)
+				var sb strings.Builder
+				for _, o := range row.options {
+					sb.WriteString(o.value)
+					sb.WriteByte('\x00')
+					sb.WriteString(o.label)
+					sb.WriteByte('\x01')
+				}
+				return listKey{current: string(current), off: off(), opts: sb.String()}
+			}), func(k listKey) {
 				current, _ := row.value.(sourcePreferenceText)
 				label := string(current)
 				for _, o := range row.choices() {
@@ -156,13 +208,15 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 						v := sourcePreferenceText(o.value)
 						items = append(items, menuChoice{label: o.label, on: v == current, do: func() { save(v) }})
 					}
-					a.pickButton("pref-list-"+title, title, label, off(), items)
+					a.pickButton("pref-list-"+title, title, label, k.off, items)
 				})
 			})
 		case sourcePrefMulti:
 			text(false)
-			ui.Dynamic(func() {
-				epoch.Get()
+			ui.DynamicOn(live(func() string {
+				picked, _ := row.value.(sourcePreferenceMulti)
+				return strings.Join(picked, "\x00")
+			}), func(string) {
 				picked, _ := row.value.(sourcePreferenceMulti)
 				ui.Row().Style(style.Gap(6), style.Wrap(true)).Label(title).Children(func() {
 					for _, o := range row.options {
@@ -180,13 +234,15 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 			})
 		case sourcePrefText, sourcePrefSecret:
 			text(false)
-			ui.Dynamic(func() {
-				epoch.Get()
-				value, _ := row.value.(sourcePreferenceText)
-				dirty := live(func() bool { return row.draft != string(value) })
+			// 仅在密文的「已设置」状态切换时重建（用于更新占位符），编辑 row.draft 时保持输入框不重建。
+			ui.DynamicOn(live(func() bool { return row.kind == sourcePrefSecret && row.set }), func(secretSet bool) {
+				dirty := live(func() bool {
+					value, _ := row.value.(sourcePreferenceText)
+					return row.draft != string(value)
+				})
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					o := kitInputOpts{Size: sizeSM, Label: title, DisabledFn: off, Password: row.kind == sourcePrefSecret}
-					if o.Password && row.set {
+					if secretSet {
 						o.Placeholder = m.BrowseSourcePreferenceSecretSet()
 					}
 					field, in := kitTextInput(&row.draft, o)
@@ -206,7 +262,10 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 					})
 					ui.Show(dirty, func() {
 						softButton(m.BrowseSourcePreferenceUndo()).Key("undo-preference").
-							OnClick(act(func() { row.draft = string(value) }))
+							OnClick(act(func() {
+								value, _ := row.value.(sourcePreferenceText)
+								row.draft = string(value)
+							}))
 						label := m.BrowseSourcePreferenceSave()
 						solidFace(ui.ButtonBase().Key("save").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 16), style.Radius(16)), style.Palette.Text, 16).
 							Children(func() {

@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -62,14 +63,12 @@ func (a *app) batchMigrationSettings() {
 }
 
 func (a *app) batchMigrationView() {
-	ui.Dynamic(func() {
-		epoch.Get()
-		b := a.batchMig
+	ui.DynamicOn(live(func() *batchMigration { return a.batchMig }), func(b *batchMigration) {
 		if b == nil {
 			return
 		}
 		c := ui.Current()
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		ui.Watch(live(func() bool { return b.open }), func(open, _ bool) {
 			if open || a.batchMig != b {
@@ -92,18 +91,32 @@ func (a *app) batchMigrationView() {
 		openDialog(&b.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
 			navGlass(panel.Style(style.Width(640), style.MaxHeight(780), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
-			ui.Dynamic(func() {
-				epoch.Get()
-				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
-					ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					glassButton(ui.ButtonBase().Key("batch-close").Label(m.MigrationUiClosePanel()).Style(
-						style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					), t, false).Children(func() {
-						ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
-					}).OnClick(act(a.closeBatchMigration))
+			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+				ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+				glassButton(ui.ButtonBase().Key("batch-close").Label(m.MigrationUiClosePanel()).Style(
+					style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				), t, false).Children(func() {
+					ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
+				}).OnClick(act(a.closeBatchMigration))
+			})
+			a.batchControls(b)
+			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
+				// 仅在待选组与其余组的条目序列变化时重建列表，进度更新或展开某行时不丢失滚动位置。
+				groupKey := live(func() string {
+					pick, rest := b.grouped()
+					var sb strings.Builder
+					for _, it := range pick {
+						sb.WriteString(strconv.Itoa(it.from.id))
+						sb.WriteByte(',')
+					}
+					sb.WriteByte('|')
+					for _, it := range rest {
+						sb.WriteString(strconv.Itoa(it.from.id))
+						sb.WriteByte(',')
+					}
+					return sb.String()
 				})
-				a.batchControls(b)
-				ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
+				ui.DynamicOn(groupKey, func(string) {
 					pick, rest := b.grouped()
 					if len(pick) > 0 {
 						navGroup(t, m.MigrationBatchPickGroup(len(pick))).Style(style.Padding(4, 8, 4, 8))
@@ -116,8 +129,8 @@ func (a *app) batchMigrationView() {
 						a.batchRow(b, it)
 					}
 				})
-				a.batchFooter(b)
 			})
+			a.batchFooter(b)
 		})
 	})
 }
@@ -128,8 +141,29 @@ func (a *app) batchControls(b *batchMigration) {
 	locked := live(func() bool { return b.running() })
 	ui.Column().Style(style.Padding(0, 8), style.Margin(8, 0, 0, 0)).Children(func() {
 		settingsBare(func() {
-			ui.Dynamic(func() {
-				epoch.Get()
+			type targetKey struct {
+				errText string
+				loaded  bool
+				ids     string
+				empty   bool
+			}
+			ui.DynamicOn(live(func() targetKey {
+				var k targetKey
+				if b.srcState.err != nil {
+					k.errText = b.srcState.err(m)
+				}
+				k.loaded = b.srcState.loaded
+				k.empty = b.target == ""
+				var sb strings.Builder
+				for _, s := range b.targets {
+					sb.WriteString(s.id)
+					sb.WriteByte('\x00')
+					sb.WriteString(s.name)
+					sb.WriteByte('\x01')
+				}
+				k.ids = sb.String()
+				return k
+			}), func(targetKey) {
 				switch {
 				case b.srcState.err != nil:
 					problemLine(b.srcState.err(m), nil)
@@ -142,13 +176,12 @@ func (a *app) batchControls(b *batchMigration) {
 					for _, s := range b.targets {
 						opts = append(opts, [2]string{s.id, s.name})
 					}
-					shown := b.target
-					if shown == "" {
+					if b.target == "" {
 						opts = append([][2]string{{"", m.MigrationBatchPickTarget()}}, opts...)
 					}
 					a.settingPickLive("batch-target", m.MigrationBatchTarget(), "",
 						func() [][2]string { return opts },
-						func() string { return b.target },
+						live(func() string { return b.target }),
 						locked,
 						act1(a.matchBatch),
 					)
@@ -166,6 +199,7 @@ func (a *app) batchControls(b *batchMigration) {
 func (a *app) batchRow(b *batchMigration, it *batchItem) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	inkSec := kitTokens().InkSecondary
 	m := locales.In(c.Locale())
 	a.wantCover(it.from)
 	ui.Column().Key("batch-" + strconv.Itoa(it.from.id)).Style(style.Padding(0, 8)).Children(func() {
@@ -176,21 +210,28 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 				ui.Text(live(func() string {
 					status, _ := batchStatus(m, b, it)
 					return status
-				})).Style(style.FontSize(fontSmall), style.SingleLine(true), style.TextColor(func() style.Color {
-					status, failed := batchStatus(m, b, it)
-					_ = status
+				})).Style(style.FontSize(fontSmall), style.SingleLine(true), style.TextColor(live(func() style.Color {
+					_, failed := batchStatus(m, b, it)
 					switch {
 					case failed:
 						return errText(t)
 					case b.needsChoice(it):
 						return style.Palette.Text
 					default:
-						return kitTokens().InkSecondary
+						return inkSec
 					}
-				}))
+				})))
 			})
-			ui.Dynamic(func() {
-				epoch.Get()
+			type actionKey struct {
+				state   batchItemState
+				running bool
+				phase   batchPhase
+				pinned  bool
+				picking bool
+			}
+			ui.DynamicOn(live(func() actionKey {
+				return actionKey{it.state, b.running(), b.phase, it.pinned(), it.picking}
+			}), func(actionKey) {
 				switch {
 				case it.state == batchSearching || it.state == batchMigrating:
 					spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
@@ -217,9 +258,18 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 		})
 		ui.Show(live(func() bool { return it.picking && !b.running() && !it.pinned() }), func() {
 			ui.Column().Style(style.Margin(0, 0, 8, 48)).Children(func() {
-				for _, h := range it.hits {
-					a.batchHitRow(it, h)
-				}
+				ui.DynamicOn(live(func() string {
+					var sb strings.Builder
+					for _, h := range it.hits {
+						sb.WriteString(strconv.Itoa(h.id))
+						sb.WriteByte(',')
+					}
+					return sb.String()
+				}), func(string) {
+					for _, h := range it.hits {
+						a.batchHitRow(it, h)
+					}
+				})
 				ui.Show(live(func() bool { return len(it.hits) == 0 }), func() {
 					settingHint(m.MigrationBatchNoHits())
 				})
@@ -238,6 +288,7 @@ func (a *app) batchHitRow(it *batchItem, h *manga) {
 	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(h.id)).Label(m.MigrationBatchUse(h.title)).Style(
 		style.Height(52), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
+			epoch.Get()
 			if hov.Get() || it.to == h {
 				return fillColor(t)
 			}
@@ -299,31 +350,41 @@ func (a *app) batchFooter(b *batchMigration) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Column().Style(style.Padding(0, 8), style.Margin(10, 0, 0, 0), style.Gap(6)).Children(func() {
-		ui.Show(live(func() bool { return b.problem != nil }), func() {
-			ui.Dynamic(func() {
-				epoch.Get()
-				if b.problem != nil {
-					problemLine(b.problem(m), nil)
-				}
-			})
+		ui.DynamicOn(live(func() string {
+			if b.problem == nil {
+				return ""
+			}
+			return b.problem(m)
+		}), func(msg string) {
+			if msg != "" {
+				problemLine(msg, nil)
+			}
 		})
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Box().Style(style.Grow(1))
-			ui.Dynamic(func() {
-				epoch.Get()
+			type footerKey struct {
+				running   bool
+				stopping  bool
+				searching bool
+				phase     batchPhase
+				chosen    int
+				active    bool
+			}
+			ui.DynamicOn(live(func() footerKey {
+				return footerKey{b.running(), b.stopping, b.searching(), b.phase, b.chosen(), a.migrationActive()}
+			}), func(k footerKey) {
 				switch {
-				case b.running():
+				case k.running:
 					label := m.MigrationBatchStop()
-					if b.stopping {
+					if k.stopping {
 						label = m.MigrationBatchStopping()
 					}
-					softButton(label).Key("batch-stop").Disabled(b.stopping).OnClick(act(a.stopBatch))
-				case b.searching():
+					softButton(label).Key("batch-stop").Disabled(k.stopping).OnClick(act(a.stopBatch))
+				case k.searching:
 					softButton(m.MigrationBatchStopSearch()).Key("batch-stop-search").OnClick(act(a.stopBatchSearch))
-					settingsSolidButton("batch-run", m.MigrationBatchRun(b.chosen()), true, a.startBatch)
-				case b.phase == batchMatch || b.phase == batchDone:
-					n := b.chosen()
-					settingsSolidButton("batch-run", m.MigrationBatchRun(n), n == 0 || b.searching() || a.migrationActive(), a.startBatch)
+					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), true, a.startBatch)
+				case k.phase == batchMatch || k.phase == batchDone:
+					settingsSolidButton("batch-run", m.MigrationBatchRun(k.chosen), k.chosen == 0 || k.searching || k.active, a.startBatch)
 				}
 			})
 		})

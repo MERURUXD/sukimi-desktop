@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -213,22 +214,41 @@ func (a *app) tagSheet(d *detail) {
 			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
 			closeBtn.OnClick(act(func() { d.tags.open = false }))
 		})
-		ui.Dynamic(func() {
-			epoch.Get()
-			if !a.marksReady(marks.Tags) {
+		// 只按加载状态切换骨架；就绪后保持 ScrollView 与输入框不随击键重建，避免丢焦点和跳回顶部。
+		ui.DynamicOn(live(func() int {
+			if a.marksReady(marks.Tags) {
+				return 2
+			}
+			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
+				return 1
+			}
+			return 0
+		}), func(state int) {
+			if state != 2 {
 				msg := m.LibraryLoadingTags()
-				if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
+				if state == 1 {
 					msg = m.LibraryTagsLoadFailed()
 				}
 				ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 				return
 			}
 			id := d.m.id
-			edit := a.tagEdit(id)
-			source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
+			add := func(name string) {
+				a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
+				d.tags.input = ""
+			}
 			ui.ScrollView().Style(style.Shrink(1)).Children(func() {
 				ui.Column().Style(style.Gap(18)).Children(func() {
-					if len(source) > 0 {
+					ui.DynamicOn(live(func() string {
+						source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
+						edit := a.tagEdit(id)
+						return strings.Join(source, "\x00") + "\x01" + strings.Join(edit.Hide, "\x00")
+					}), func(string) {
+						source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
+						if len(source) == 0 {
+							return
+						}
+						edit := a.tagEdit(id)
 						tagGroup(m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
 							for _, name := range source {
 								name := name
@@ -242,22 +262,23 @@ func (a *app) tagSheet(d *detail) {
 								}))
 							}
 						})
-					}
-					tagGroup(m.LibraryMyTags(), "", func() {
-						if len(edit.Add) == 0 {
-							ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
-						}
-						for _, name := range edit.Add {
-							name := name
-							tagChip("mine"+name, name, m.LibraryRemoveTag(name), false, true).OnClick(act(func() {
-								a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
-							}))
-						}
 					})
-					add := func(name string) {
-						a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
-						d.tags.input = ""
-					}
+					ui.DynamicOn(live(func() string {
+						return strings.Join(a.tagEdit(id).Add, "\x00")
+					}), func(string) {
+						edit := a.tagEdit(id)
+						tagGroup(m.LibraryMyTags(), "", func() {
+							if len(edit.Add) == 0 {
+								ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+							}
+							for _, name := range edit.Add {
+								name := name
+								tagChip("mine"+name, name, m.LibraryRemoveTag(name), false, true).OnClick(act(func() {
+									a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
+								}))
+							}
+						})
+					})
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						row, in := kitTextInput(&d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
 						row.Style(style.Grow(1))
@@ -279,23 +300,30 @@ func (a *app) tagSheet(d *detail) {
 							}
 						}))
 					})
-					q := strings.ToLower(marks.CleanTag(d.tags.input))
-					var suggest []string
-					for _, u := range marks.TagUsage(a.tagEdits()) {
-						if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
-							suggest = append(suggest, u.Name)
+					suggestKey := live(func() string {
+						edit := a.tagEdit(id)
+						q := strings.ToLower(marks.CleanTag(d.tags.input))
+						var suggest []string
+						for _, u := range marks.TagUsage(a.tagEdits()) {
+							if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
+								suggest = append(suggest, u.Name)
+							}
 						}
-					}
-					if len(suggest) > 0 {
+						return strings.Join(suggest, "\x00")
+					})
+					ui.DynamicOn(suggestKey, func(joined string) {
+						if joined == "" {
+							return
+						}
 						tagGroup(m.LibraryUsedTags(), "", func() {
-							for _, name := range suggest {
+							for _, name := range strings.Split(joined, "\x00") {
 								name := name
 								tagChip("use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).OnClick(act(func() {
 									add(name)
 								}))
 							}
 						})
-					}
+					})
 				})
 			})
 		})
@@ -352,8 +380,29 @@ func (a *app) tagManager() {
 }
 
 func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
-	ui.Dynamic(func() {
-		epoch.Get()
+	// 键不包含正在编辑的输入草稿 tm.text，重命名打字时行与输入框不重建、不丢焦点。
+	rowsKey := live(func() string {
+		if !a.marksReady(marks.Tags) {
+			if a.marks.noUser {
+				return "nouser"
+			}
+			return "loading"
+		}
+		var sb strings.Builder
+		sb.WriteString("ready:")
+		sb.WriteString(a.tagManage.editing)
+		sb.WriteByte('\x01')
+		sb.WriteString(a.tagManage.confirm)
+		sb.WriteByte('\x01')
+		for _, u := range marks.TagUsage(a.tagEdits()) {
+			sb.WriteString(u.Name)
+			sb.WriteByte('\x00')
+			sb.WriteString(strconv.Itoa(u.Count))
+			sb.WriteByte('\x01')
+		}
+		return sb.String()
+	})
+	ui.DynamicOn(rowsKey, func(string) {
 		if !a.marksReady(marks.Tags) {
 			msg := m.LibraryLoadingTags()
 			if a.marks.noUser {

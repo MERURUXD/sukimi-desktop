@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -134,8 +135,9 @@ func (a *app) homeAddPanel(p *homePage) {
 			panel.OnShortcut(0, ui.KeyEscape, close)
 			panel.Children(func() {
 				ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(1), style.TextColor(kitTokens().InkSecondary), style.Padding(0, 8, 4, 8), style.NoShrink(true))
-				ui.Dynamic(func() {
-					epoch.Get()
+				ui.DynamicOn(live(func() string {
+					return strings.Join(a.homeLayout().Hidden, "\x00")
+				}), func(string) {
 					hidden := a.homeLayout().Hidden
 					if len(hidden) == 0 {
 						ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
@@ -313,7 +315,7 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 			return homeCard{}, false
 		}
 		ui.Show(func() bool { _, ok := lifted(); return ok }, func() {
-			last, _ := lifted()
+			last := ui.Untrack(func() homeCard { k, _ := lifted(); return k })
 			cell := func() home.Cell {
 				if k, ok := lifted(); ok {
 					last = k

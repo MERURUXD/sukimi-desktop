@@ -324,3 +324,24 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 		t.Fatalf("退出前服务端是 %s", v)
 	}
 }
+
+// 标签面板里连续输入并夹杂外部 touch 时，输入框不重建也不丢焦点。
+func TestTagSheetTypingKeepsFocus(t *testing.T) {
+	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"]}`})
+	h.click("虚构作品 2")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click(zh.DetailEditTags())
+	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
+	if err := h.tt.Click(zh.LibraryAddTag()); err != nil {
+		t.Fatalf("聚焦添加标签输入框: %v", err)
+	}
+	h.tt.Type("热")
+	touch()
+	h.tt.Frame()
+	h.tt.Type("血")
+	h.tt.Frame()
+	if got := h.a.detail.tags.input; got != "热血" {
+		t.Fatalf("外部刷新打断了标签输入：got %q, want %q", got, "热血")
+	}
+}
