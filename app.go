@@ -446,18 +446,27 @@ func (a *app) view() {
 	themeScope(func() {
 		// 主题、偏好一变整页重建，键盘焦点在侧栏上的要接回来；此时旧侧栏还在
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
-		ui.DynamicOn(live(func() screen {
+		// 主界面各页建立时拿着本会话的对象（首页、下载队列等）。掉线后重连时画面仍是主界面，
+		// 要按会话整页重建；其余界面不跟会话走，连接中重建会丢掉输入焦点。
+		type screenKey struct {
+			sc      screen
+			session int
+		}
+		ui.DynamicOn(live(func() screenKey {
 			if a.screen == screenOffline && a.off == nil {
-				return screenConnect
+				return screenKey{sc: screenConnect}
 			}
 			// 刚进阅读器时先按主界面再画一帧，给展开过渡截存底图
-			if a.screen == screenReader {
-				if m := a.motion; m != nil && !m.exit && !m.run {
-					return screenMain
-				}
+			sc := a.screen
+			if m := a.motion; sc == screenReader && m != nil && !m.exit && !m.run {
+				sc = screenMain
 			}
-			return a.screen
-		}), func(sc screen) {
+			if sc == screenMain {
+				return screenKey{sc, a.gen}
+			}
+			return screenKey{sc: sc}
+		}), func(k screenKey) {
+			sc := k.sc
 			// 底部浮条每轮重建重算。只增不清的话，关过阅读器之后提示条的命中区一直盖住侧栏底部。
 			a.floor = 0
 			switch sc {

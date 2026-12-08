@@ -362,6 +362,29 @@ func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
 	h.until("过了一个轮询间隔", func() bool { return time.Now().After(later) })
 }
 
+// 点「读本机副本」时服务端已经回来了：重连换了会话，仍停在首页，页面要跟着换成新会话的内容。
+func TestReconnectFromOutageToastRefreshesHome(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.a.landing = sectionHome
+	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
+	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	h.click(zh.NavHome())
+	h.until("首页", h.homeLoaded)
+
+	h.down.Store(true)
+	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
+	h.until("确认掉线", func() bool { return h.a.outage })
+	h.settle()
+	h.down.Store(false)
+	gen := h.a.gen
+	h.click(zh.ServerLostReadOffline())
+	h.until("重连后的首页", func() bool { return h.a.gen != gen && h.a.screen == screenMain && h.homeLoaded() })
+
+	// 页面上的按钮改的得是现在这一页
+	h.click(zh.HomeEdit())
+	h.until("进入编辑", func() bool { return h.a.homePage.editing })
+}
+
 func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
