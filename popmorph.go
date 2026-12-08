@@ -37,13 +37,6 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
-			// 收起中的面板仍盖着触发按钮，而浮层面板整个矩形都拦指针（忽略输入也一样）：
-			// 内容忽略输入，点在按钮位置时由面板代它重新打开。
-			p.OnPointer(func(e ui.PointerEvent) {
-				if e.Kind == ui.PointerRelease && e.Button == 0 && !*open && anchor.Bounds().Contains(e.Window) {
-					act(func() { *open = true })()
-				}
-			})
 			p.OnPressOutside(act(func() { *open = false }))
 			ui.Shortcut(0, ui.KeyEscape, act(func() { *open = false }))
 
@@ -67,6 +60,17 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				})
 			})
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
+			// 收起中的面板仍盖着触发按钮，而浮层面板整个矩形都拦指针（忽略输入也一样）：
+			// 内容忽略输入，按钮那一块由一个看不见的接收块代它重新打开。
+			ui.Show(live(func() bool { return !*open }), func() {
+				box, a := p.LayoutBounds(), anchor.Bounds()
+				if box.X >= a.X+a.W || a.X >= box.X+box.W || box.Y >= a.Y+a.H || a.Y >= box.Y+box.H {
+					return // 没盖住按钮，点击本来就到得了它
+				}
+				ui.Box().AccessHidden(true).Style(
+					s.Position(s.Absolute), s.Left(a.X-box.X), s.Top(a.Y-box.Y), s.Width(a.W), s.Height(a.H), s.ZIndex(2),
+				).OnClick(act(func() { *open = true }))
+			})
 
 			hidden := false
 			hide := func(v bool) {
