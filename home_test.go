@@ -429,7 +429,8 @@ func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
 	h.click(zh.NavHistory())
 	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("虚构作品 2") })
 	removeHistoryRow(t, h, "虚构作品 2")
-	h.until("移除", func() bool { return h.fake.Requests("HideHistory") == 1 && !h.a.history.hiding })
+	// 移除后本来就重读一次书库，等它结束再计数
+	h.until("移除", func() bool { return h.fake.Requests("HideHistory") == 1 && !h.a.history.hiding && !h.a.busy })
 	libraryLoads := h.fake.Requests("Library")
 	h.click(zh.NavHome())
 	h.until("首页重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
