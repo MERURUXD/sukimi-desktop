@@ -129,6 +129,7 @@ func trackScoreSteps(scores []string) []string {
 // scoreScale 是可点的分数条：n 格从 1 到 n，选中的分和它前面的格子都涂上强调色，
 // 悬停时淡淡预览会打到几分；点当前分不做事（清除另有按钮，免得误点清掉）。
 func scoreScale(key string, n, value int, accent, onAccent style.Color, label func(int) string, pick func(int)) ui.Element {
+	c := ui.Current()
 	tk := kitTokens()
 	hover := ui.NewSignal(0)
 	row := ui.Row().Key(key).Role(ui.RoleRadioGroup).Style(style.Height(32), style.Gap(3), style.Align(style.Stretch))
@@ -166,7 +167,7 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 				case preview:
 					return accent.Alpha(0.28)
 				default:
-					return trackColor(ui.Current().Theme())
+					return trackColor(c.Theme())
 				}
 			}))
 			if tk.HighContrast {

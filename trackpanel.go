@@ -180,7 +180,11 @@ func (a *app) trackAside(d *detail) {
 			if v.subject == nil {
 				return ""
 			}
-			return fmt.Sprint(*v.subject, a.asideFlags(v).showCollection)
+			record := 0
+			if v.bgmRecord != nil {
+				record = v.bgmRecord.ID
+			}
+			return fmt.Sprint(*v.subject, a.asideFlags(v).showCollection, record)
 		}), func(string) {
 			v := a.trackView(id)
 			if v.subject == nil {
@@ -562,12 +566,16 @@ func (a *app) bgmRating(d *detail, v trackView) {
 	s := v.subject
 	m := locales.In(c.Locale())
 	mine := live(func() int {
-		r := a.trackView(d.m.id).bgmRecord
+		r := v.bgmRecord
 		if r == nil {
 			return 0
 		}
 		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
 			return p
+		}
+		// 同一条记录取最新的分数；v 里没有对应记录的（组件实验室）用它自带的
+		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
+			r = now
 		}
 		return int(math.Round(r.Score))
 	})

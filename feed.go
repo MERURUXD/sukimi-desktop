@@ -130,8 +130,9 @@ func feedLine2(s string, strong bool) {
 }
 
 func feedMeta(s string) {
+	c := ui.Current()
 	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color {
-		return faintText(ui.Current().Theme())
+		return faintText(c.Theme())
 	}), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 }
 
