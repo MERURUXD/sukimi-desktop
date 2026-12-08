@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -616,4 +617,34 @@ func seedWeekVisualDemo(h *harness) {
 		_ = png.Encode(&buf, img)
 		return buf.Bytes()
 	}
+}
+
+// 选中的日柱要告诉读屏它被选中，切换后旧的取消、新的选上。
+func TestHomeWeekDayColumnReportsChecked(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })
+	days := home.Days(time.Now())
+	label := func(i int) string {
+		for _, x := range h.tt.AccessAll() {
+			if strings.HasPrefix(x.Name, zh.HomeWeekDayButton(testDayName(days[i], i), testDayDate(days[i]), "")) {
+				return x.Name
+			}
+		}
+		return ""
+	}
+	checked := func() []int {
+		var on []int
+		for i := range days {
+			if info, ok := h.tt.AccessNamed(label(i)); ok && info.Checked {
+				on = append(on, i)
+			}
+		}
+		return on
+	}
+	if got := checked(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("选中的日柱 %v，应只有今天", got)
+	}
+	h.click(label(1))
+	h.until("切到昨天", func() bool { return slices.Equal(checked(), []int{1}) })
 }

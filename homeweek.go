@@ -621,7 +621,7 @@ func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]h
 			summary := weekDayHeroSummary(msgs, cStat, wk.filter)
 
 			btn := ui.ButtonBase().Key("dayCol:"+strconv.Itoa(i)).
-				Label(msgs.HomeWeekDayButton(name, date, summary)).
+				Label(msgs.HomeWeekDayButton(name, date, summary)).Checked(active).
 				Style(
 					style.Position(style.Absolute), style.Left(float32(i)*colPitch), style.Top(0),
 					style.Width(colW), style.Height(chartH), style.Radius(coverR), style.Padding(padY, 0),
