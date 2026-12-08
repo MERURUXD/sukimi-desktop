@@ -189,6 +189,8 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 4-5 页", func() bool { return h.tt.HasText("4-5 / 5") })
+	// 图没载完时配对只是暂定，不算读到底
+	h.until("末屏载入", func() bool { return h.a.reader.pages[3].image != nil && h.a.reader.pages[4].image != nil })
 	if !h.a.reader.atEnd() {
 		t.Error("末页在这一屏里却不算读到底")
 	}
