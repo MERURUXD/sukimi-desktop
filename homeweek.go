@@ -423,10 +423,8 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 				continue
 			}
 			id := id
-			count := 0
-			for _, st := range stats {
-				count += st.For(id)
-			}
+			// 胶囊数字跟当前选中的那一天，不是把七天加总。
+			count := stats[wk.day].For(id)
 			focused := wk.filter == id
 			dimmed := wk.filter != "" && !focused
 			short := homeWeekFilterShort(msgs, id)

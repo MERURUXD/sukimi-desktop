@@ -235,19 +235,12 @@ func (a *app) historyView() {
 		return true
 	})
 
-	ui.Watch(live(func() int {
-		epoch.Get()
-		n := 1 + len(h.lines) + 1
-		_, last := h.list.Visible()
-		if h.more && !h.loading && h.err == nil && last >= n-6 {
-			return n
+	h.list.loadNearEnd(6, func() int {
+		if !h.more || h.loading || h.err != nil {
+			return 0
 		}
-		return 0
-	}), func(n, _ int) {
-		if n > 0 {
-			a.loadHistory(h, true)
-		}
-	})
+		return 1 + len(h.lines) + 1
+	}, func() { a.loadHistory(h, true) })
 
 	box.Children(func() {
 		list := ui.List(rowsMemo.Get, func(r historyListRow) string { return r.key }, func(r historyListRow, _ ui.ListRow) {
@@ -256,16 +249,16 @@ func (a *app) historyView() {
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavHistory(), "")
 					ui.Dynamic(func() {
-						epoch.Get()
+						// 不订阅 epoch：点分段的写回和这里是同一棵效果，跟着每次 touch 重建会把刚点的选中拆掉。
 						sel := h.seg
 						h.bar.inFlow(&h.list, "history-ctrl", searchMinW, func() {
-							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true))
-							ui.Watch(live(func() int { return sel }), func(idx, _ int) {
-								if idx != h.seg {
-									h.seg = idx
-									h.bar.scrollTop(&h.list)
-									touch()
+							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
+								if sel == h.seg {
+									return
 								}
+								h.seg = sel
+								h.bar.scrollTop(&h.list)
+								touch()
 							})
 							ui.Watch(live(func() int { return h.seg }), func(seg, _ int) {
 								if seg != sel {

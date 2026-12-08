@@ -42,12 +42,50 @@ func (l *legacyListState) ScrollTo(i int, align any) {
 	}
 }
 
+// Visible 返回首尾可见行。可见行是排版结果、不是信号，读者靠滚动状态得知它变了，
+// 所以接没接上 visible 都要读一次滚动位置。
 func (l *legacyListState) Visible() (int, int) {
+	s := l.state()
+	y := s.Y()
+	s.MaxY()
 	if l.visible != nil {
 		return l.visible()
 	}
-	if l.scroll != nil && l.scroll.Y() > 60 {
+	if y > 60 {
 		return 1, 1
 	}
 	return 0, 0
+}
+
+// loadNearEnd 在末尾 slack 行进入视野时调 load。pending 在还能继续取时返回总行数，否则返回 0。
+// 内容不满一屏时滚动状态不会变，只能在行数变了之后等这一帧排完版（下一帧开头）再看；
+// 帧循环看一次就停，不让窗口一直要帧。
+func (l *legacyListState) loadNearEnd(slack int, pending func() int, load func()) {
+	laidOut := false
+	loop := ui.OnFrame(func(ui.Frame) bool {
+		if !laidOut {
+			laidOut = true
+			return true
+		}
+		if n := pending(); n > 0 {
+			if _, last := l.Visible(); last >= n-slack {
+				load()
+				touch()
+			}
+		}
+		return false
+	})
+	type place struct {
+		rows    int
+		y, maxY float32
+	}
+	ui.Watch(live(func() place {
+		s := l.state()
+		return place{pending(), s.Y(), s.MaxY()}
+	}), func(p, _ place) {
+		if p.rows > 0 {
+			laidOut = false
+			loop.Start()
+		}
+	})
 }

@@ -97,8 +97,7 @@ type app struct {
 	visible              []*manga
 	shelfList            legacyListState
 	shelfCols            int
-	shelfCtrlY           float32
-	shelfCtrlSeen        bool
+	shelfBar             pageBar
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
 	heldNotices          []func() // 封面已取好、等 NSFW 标记读到再发的通知
@@ -259,6 +258,7 @@ func (a *app) resetSession() {
 	a.atLoginErr = nil
 	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
 	a.toasts, a.toastsReset = nil, true
+	touch()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -284,7 +284,7 @@ func (a *app) resetSession() {
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
-	a.shelfCtrlY, a.shelfCtrlSeen = 0, false
+	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
@@ -448,6 +448,8 @@ func (a *app) view() {
 			}
 			return a.screen
 		}), func(sc screen) {
+			// 底部浮条每轮重建重算。只增不清的话，关过阅读器之后提示条的命中区一直盖住侧栏底部。
+			a.floor = 0
 			switch sc {
 			case screenConnect:
 				a.connectView()

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -769,29 +770,7 @@ func (a *app) libraryView() {
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
-						stuck := func() bool { return scroll.Y() > 60 }
-						ctrl := ui.Row().Key("shelf-ctrl").IgnoreInput(stuck).Style(
-							style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
-							style.Opacity(func() float32 {
-								if stuck() {
-									return 0
-								}
-								return 1
-							}),
-						)
-						ctrl.Children(func() {
-							leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() {
-								a.libraryTabs()
-							})
-							spacer := ui.Box().Style(style.Grow(1))
-							applyInFlowLeftClip(leftRow, spacer)
-							ui.Row().Key("right").Style(
-								style.MinWidth(inFlowToolsMinW), style.Shrink(1000), style.Gap(8), style.Align(style.Center),
-								style.ClipInset(style.Inset{Top: -barH, Right: -1, Bottom: -barH, Left: -1}),
-							).Children(func() {
-								a.libraryTools()
-							})
-						})
+						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", inFlowToolsMinW, a.libraryTabs, a.libraryTools)
 					})
 				case 1:
 					ui.Dynamic(func() {
@@ -868,14 +847,11 @@ func (a *app) libraryFloat(w float32) {
 }
 
 func (a *app) shelfScrollTop() {
-	a.shelfList.ScrollTo(0, style.Start)
-	a.shelfCtrlY = 0
-	a.shelfCtrlSeen = false
+	a.shelfBar.scrollTop(&a.shelfList)
 }
 
 func (a *app) shelfStuck() bool {
-	first, _ := a.shelfList.Visible()
-	return first > 0 || (a.shelfCtrlSeen && a.shelfCtrlY <= edge)
+	return a.shelfBar.stuck(&a.shelfList)
 }
 
 func (a *app) shelfScrollTo(i int, align style.Alignment) {
@@ -1128,19 +1104,54 @@ func floatIslandLive(key string, show func() bool, body func()) {
 
 // pageBar 管理页首工具栏的滚动测量、淡出隐退与轻量吸顶判定。
 type pageBar struct {
-	ctrlY float32
-	seen  bool
+	y *ui.Signal[float32] // 控件行在窗口里的纵坐标
+}
+
+// unmeasured 表示控件行还没量到：既不算吸顶，也不淡出。
+const unmeasured = float32(math.MaxFloat32)
+
+func (b *pageBar) pos() *ui.Signal[float32] {
+	if b.y == nil {
+		b.y = ui.NewSignal(unmeasured)
+	}
+	return b.y
 }
 
 func (b *pageBar) stuck(list *legacyListState) bool {
 	first, _ := list.Visible()
-	return first > 0 || (b.seen && b.ctrlY <= edge)
+	y := b.pos().Get()
+	return first > 0 || y <= edge
+}
+
+// fade 是控件行接近窗口顶时的不透明度，跟着滚动位置走。
+func (b *pageBar) fade() float32 {
+	y := b.pos().Get()
+	if kitPrefs().ReduceMotion {
+		return 1
+	}
+	return clamp01((y - edge) / 26)
+}
+
+// follow 让 pageBar 跟着控件行的位置走。Bounds 不是信号，而页内位置只随滚动和内容高度变，
+// 所以跟着滚动状态读。
+func (b *pageBar) follow(ctrl ui.Element, s *ui.ScrollState) {
+	ui.Watch(func() float32 {
+		s.Y()
+		s.MaxY()
+		if r := ctrl.Bounds(); r.H > 0 {
+			return r.Y
+		}
+		return unmeasured
+	}, func(y, _ float32) {
+		if y != unmeasured {
+			b.pos().Set(y)
+		}
+	})
 }
 
 func (b *pageBar) scrollTop(list *legacyListState) {
 	list.ScrollTo(0, style.Start)
-	b.ctrlY = 0
-	b.seen = false
+	b.pos().Set(unmeasured)
 }
 
 // applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
@@ -1164,9 +1175,10 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 			if stuck() {
 				return 0
 			}
-			return 1
+			return b.fade()
 		}),
 	)
+	b.follow(ctrl, list.state())
 	ctrl.Children(func() {
 		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
 		spacer := ui.Box().Style(style.Grow(1))
@@ -1325,11 +1337,11 @@ func (a *app) libraryTabs() {
 			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
 			style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
 		).Children(func() {
-			capsuleTabs(&sel, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true))
-		})
-		ui.Watch(live(func() int { return sel }), func(idx, prev int) {
-			if idx >= 0 && idx < len(tabs) && tabs[idx].id != a.shelf.category {
-				a.shelf.category = tabs[idx].id
+			capsuleTabs(&sel, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true)).OnChange(func() {
+				if sel < 0 || sel >= len(tabs) || tabs[sel].id == a.shelf.category {
+					return
+				}
+				a.shelf.category = tabs[sel].id
 				a.shelfScrollTop()
 				switch a.shelf.category {
 				case laterCategory:
@@ -1338,7 +1350,7 @@ func (a *app) libraryTabs() {
 					a.loadMarks(marks.Favorite)
 				}
 				touch()
-			}
+			})
 		})
 		ui.Watch(live(func() int { return a.shelf.category }), func(cat, _ int) {
 			if idx := slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == cat }); idx >= 0 && idx != sel {

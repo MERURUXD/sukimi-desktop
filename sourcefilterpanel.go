@@ -150,8 +150,19 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				ui.Show(live(func() bool { return len(st.model) == 0 }), func() {
 					emptyBlock(m.BrowseNoFilterConditions(), "")
 				})
-				ui.Dynamic(func() {
-					epoch.Get()
+				// 仅在条件换了一批或重置时重建。跟着每次 touch 重建会让输入框丢焦点，分段的选择也写不进草稿。
+				type form struct {
+					first *sourceFilter
+					n     int
+					gen   int
+				}
+				ui.DynamicOn(live(func() form {
+					k := form{n: len(st.model), gen: p.filterGen}
+					if k.n > 0 {
+						k.first = &st.model[0]
+					}
+					return k
+				}), func(form) {
 					a.sourceFilterItems(p, st.model, "", nil)
 				})
 			})
@@ -177,6 +188,7 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				reset.OnClick(act(func() {
 					p.resetSourceFilterDraft()
 					p.filterInputs = nil
+					p.filterGen++
 				}))
 				ui.Spacer()
 				// 分页结果总数未知，应用按钮不显示数量。
@@ -376,30 +388,33 @@ func (a *app) sourceFilterSelect(p *sourcePage, f sourceFilter, key string, path
 	}
 	if short && len(f.options) > 0 {
 		i := v.index
-		capsuleTabsWith(&i, capsuleTabsOpts{Size: sizeSM}, f.options...).Label(f.name).Style(style.AlignSelf(style.Start))
-		ui.Watch(live(func() int { return i }), func(idx, _ int) {
-			if idx != sourceFilterValueAt(p, f, key).index {
-				a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: idx})
+		capsuleTabsWith(&i, capsuleTabsOpts{Size: sizeSM}, f.options...).Label(f.name).Style(style.AlignSelf(style.Start)).OnChange(func() {
+			if i != sourceFilterValueAt(p, f, key).index {
+				a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
+				touch()
 			}
 		})
 		return
 	}
 	// 选项多或长时铺开会占满面板，收进下拉：当前值留在按钮上
-	shown := locales.In(ui.Current().Locale()).BrowseSourcePreferenceUnselected()
-	items := make([]menuChoice, len(f.options))
-	for i, o := range f.options {
-		i, o := i, o
-		if i == v.index {
-			shown = o
-		}
-		items[i] = menuChoice{label: o, on: i == v.index, do: func() {
-			if i != sourceFilterValueAt(p, f, key).index {
-				a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
+	unselected := locales.In(ui.Current().Locale()).BrowseSourcePreferenceUnselected()
+	ui.DynamicOn(live(func() int { return sourceFilterValueAt(p, f, key).index }), func(current int) {
+		shown := unselected
+		items := make([]menuChoice, len(f.options))
+		for i, o := range f.options {
+			i, o := i, o
+			if i == current {
+				shown = o
 			}
-		}}
-	}
-	ui.Row().Key("s" + key).Children(func() {
-		a.pickButtonAt("srcfilter-"+key, f.name, shown, false, style.AnchorTopStart, items)
+			items[i] = menuChoice{label: o, on: i == current, do: func() {
+				if i != sourceFilterValueAt(p, f, key).index {
+					a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
+				}
+			}}
+		}
+		ui.Row().Key("s" + key).Children(func() {
+			a.pickButtonAt("srcfilter-"+key, f.name, shown, false, style.AnchorTopStart, items)
+		})
 	})
 }
 
@@ -435,15 +450,21 @@ func (a *app) sourceFilterSort(p *sourcePage, f sourceFilter, key string, path [
 				}),
 			)
 			b.Children(func() {
-				ui.Dynamic(func() {
+				type mark struct{ on, up bool }
+				ui.DynamicOn(live(func() mark {
 					v := sourceFilterValueAt(p, f, key)
-					if !(v.sort != nil && v.sort.Index == i) {
+					if v.sort == nil || v.sort.Index != i {
+						return mark{}
+					}
+					return mark{true, v.sort.Ascending}
+				}), func(k mark) {
+					if !k.on {
 						ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 						return
 					}
 					ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 					arrow := ui.Icon(iconArrowDown).Style(style.Width(12), style.Height(12))
-					if v.sort.Ascending {
+					if k.up {
 						arrow.Style(style.Rotate(180))
 					}
 				})

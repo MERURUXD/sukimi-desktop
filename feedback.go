@@ -37,6 +37,7 @@ func (a *app) fail(text string) {
 func (a *app) toast(t ui.Toast) {
 	if t.Title != "" {
 		a.toasts = append(a.toasts, t)
+		touch()
 	}
 }
 
@@ -72,7 +73,8 @@ func (a *app) toastView() {
 	})
 
 	ui.ToastViewportBase(func(v ui.Element) {
-		v.Style(
+		// 空的视口只有内边距，不能接点击，否则盖住底下的侧栏和底栏。里面的提示条照常可点。
+		v.PassThrough(true).Style(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
 			s.PaddingRight(edge),
 			s.PaddingLeft(live(func() float32 {

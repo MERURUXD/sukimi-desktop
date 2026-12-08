@@ -578,19 +578,12 @@ func (a *app) updatesView() {
 		return true
 	})
 
-	ui.Watch(live(func() int {
-		epoch.Get()
-		n := u.lead() + len(u.lines) + 1
-		_, last := u.list.Visible()
-		if u.more && !u.loading && u.err == nil && last >= n-6 {
-			return n
+	u.list.loadNearEnd(6, func() int {
+		if !u.more || u.loading || u.err != nil {
+			return 0
 		}
-		return 0
-	}), func(n, _ int) {
-		if n > 0 {
-			a.loadUpdates(u, true, updatesPage)
-		}
-	})
+		return u.lead() + len(u.lines) + 1
+	}, func() { a.loadUpdates(u, true, updatesPage) })
 
 	box.Children(func() {
 		list := ui.List(rowsMemo.Get, func(r updateListRow) string { return r.key }, func(r updateListRow, _ ui.ListRow) {

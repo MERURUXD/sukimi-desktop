@@ -40,7 +40,7 @@ type sourcePage struct {
 	bar              pageBar
 	search           ui.Element
 	filterFromIsland bool
-	backY            float32
+	filterGen        int // 重置筛选草稿时加一，让条件控件按新值重建
 	cols             int
 }
 
@@ -199,27 +199,20 @@ func (a *app) sourceView(p *sourcePage) {
 		return out
 	}, slices.Equal)
 
-	ui.Watch(live(func() int {
-		epoch.Get()
+	p.list.loadNearEnd(3, func() int {
+		if !p.more || p.loading || p.err != nil {
+			return 0
+		}
 		cols := max(p.cols, 1)
-		n := 1 + (len(p.items)+cols-1)/cols + 1
-		_, last := p.list.Visible()
-		if p.more && !p.loading && p.err == nil && last >= n-3 {
-			return n
-		}
-		return 0
-	}), func(n, _ int) {
-		if n > 0 {
-			a.loadSourcePage(p, false)
-		}
-	})
+		return 1 + (len(p.items)+cols-1)/cols + 1
+	}, func() { a.loadSourcePage(p, false) })
 
 	box.Children(func() {
 		list := ui.List(rowsMemo.Get, func(r sourceListRow) int { return r.key }, func(r sourceListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
-					head := ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
 						ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
 						note := languageName(m, langGroup(p.src.lang))
@@ -228,9 +221,6 @@ func (a *app) sourceView(p *sourcePage) {
 						}
 						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
-					if y := head.Bounds().Y; y > 0 {
-						p.backY = y
-					}
 					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case 2:
@@ -269,6 +259,13 @@ func (a *app) sourceView(p *sourcePage) {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		p.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		p.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
 		topEdgeScrimLive("source-scrim", func() bool { return p.bar.stuck(&p.list) })
 	})
 }
@@ -377,19 +374,10 @@ func (a *app) sourceBar(p *sourcePage) {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
 			style.Position(style.Absolute), style.Left(pageLeft),
-			style.Top(func() float32 {
-				if p.backY > 0 {
-					return p.backY + 2
-				}
-				return shelfTop + 2
-			}),
+			// 跟着页头的标题行滚
+			style.Top(func() float32 { return shelfTop + 2 - p.list.state().Y() }),
 			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
-			style.Opacity(func() float32 {
-				if !p.bar.seen || kitPrefs().ReduceMotion {
-					return 1
-				}
-				return clamp01((p.bar.ctrlY - edge) / 26)
-			}),
+			style.Opacity(p.bar.fade),
 		), ui.Untrack(c.Theme), false)
 		back.OnHover(backHov.Set)
 		back.Children(func() { animIcon(iconBack, 16, iconAnimOpts{Hovered: backHov.Get}) })
@@ -443,30 +431,30 @@ func (a *app) sourceIsland(p *sourcePage) {
 func (a *app) sourceTabs(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Dynamic(func() {
-		epoch.Get()
+	// 标签文案变了才重建。跟着 epoch 重建会在点分段的写回之前拆掉控件。
+	ui.DynamicOn(live(func() string { return strings.Join(p.tabs(m), "\x00") }), func(string) {
 		tabs := p.tabs(m)
 		if len(tabs) == 3 && tabs[1] == "" {
 			sel := min(p.tab, 1)
-			capsuleTabs(&sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Style(style.NoShrink(true))
-			ui.Watch(live(func() int { return sel }), func(idx, _ int) {
-				want := idx * 2
-				if want != p.tab {
-					p.tab = want
-					a.loadSourcePage(p, true)
-					touch()
+			capsuleTabs(&sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
+				want := sel * 2
+				if want == p.tab {
+					return
 				}
+				p.tab = want
+				a.loadSourcePage(p, true)
+				touch()
 			})
 			return
 		}
 		sel := p.tab
-		capsuleTabs(&sel, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true))
-		ui.Watch(live(func() int { return sel }), func(idx, _ int) {
-			if idx != p.tab {
-				p.tab = idx
-				a.loadSourcePage(p, true)
-				touch()
+		capsuleTabs(&sel, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
+			if sel == p.tab {
+				return
 			}
+			p.tab = sel
+			a.loadSourcePage(p, true)
+			touch()
 		})
 		ui.Watch(live(func() int { return p.tab }), func(tab, _ int) {
 			if tab != sel {
