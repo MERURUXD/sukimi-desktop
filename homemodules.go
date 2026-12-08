@@ -50,6 +50,8 @@ type homeBlock struct {
 	meta   string
 	action func()
 	body   func()
+	// sig 非空时卡片里面只在它变了时重建（切换动画要求元素常驻），须涵盖建视图时读到的一切数据
+	sig string
 }
 
 var homeModules = []homeModule{

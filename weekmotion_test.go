@@ -55,6 +55,7 @@ func TestWeekReduceMotionIsInstant(t *testing.T) {
 	day1 := home.Days(testerNow(h.tt))[1]
 	btn1 := zh.HomeWeekDayButton(testDayName(day1, 1), testDayDate(day1), zh.HomeWeekDayTotal(1))
 	h.click(btn1)
+	h.tt.Frame() // 1.0 里读尺寸的绑定在出帧后才更新，要再排一帧；真有动画时钟不走、仍会挂着
 	if h.a.homePage.week.day != 1 || !h.tt.HasText("虚构作品 3") || h.tt.FrameRequested() {
 		t.Fatalf("减少动画时切天没一帧到位：day=%d pending=%v", h.a.homePage.week.day, h.tt.FrameRequested())
 	}

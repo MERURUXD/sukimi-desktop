@@ -315,12 +315,12 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	if has1() {
 		t.Fatal("默认隐藏 NSFW，继续阅读里却还有那部")
 	}
-	h.a.marks.loads[marks.NSFW].ok = false
+	act(func() { h.a.marks.loads[marks.NSFW].ok = false })()
 	h.settle()
 	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga) bool { return true })) != 0 {
 		t.Fatal("标记没读到时首页先列出了作品")
 	}
-	h.a.marks.loads[marks.NSFW].ok = true
+	act(func() { h.a.marks.loads[marks.NSFW].ok = true })()
 	h.settle()
 	if len(h.a.homePage.reads) == 0 || has1() {
 		t.Fatal("标记读到后首页没按隐藏规则填回来")
@@ -338,7 +338,7 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	if has1() {
 		t.Fatal("再按 Shift + H 没重新隐藏")
 	}
-	h.a.cfg.NSFWHide = "off"
+	act(func() { h.a.cfg.NSFWHide = "off" })()
 	h.settle()
 	if !has1() {
 		t.Fatal("关掉隐藏后那部没回来")

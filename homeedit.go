@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -236,11 +237,13 @@ type homeFrame struct {
 // 排法变了只改样式绑定，重建的只有卡片里面。
 func (a *app) homeGrid(p *homePage, width func() float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	d := &p.drag
+	// 量到的宽与首帧按窗口估的一样时不重排，免得进页的卡片里面建两遍
+	fullW := ui.NewMemo(width)
 	frame := ui.NewMemoFunc(func() *homeFrame {
 		epoch.Get()
-		full := width()
+		full := fullW.Get()
 		p.full = full
 		cards, h := a.homeCards(p, full)
 		if d.gesture == homeSizing && !p.editing {
@@ -497,13 +500,26 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		return true
 	})
 	card.Children(func() {
-		ui.Dynamic(func() {
+		face := func() {
 			k := cur()
 			if sizing() {
 				k.block = a.homeBlockAt(p, k, width())
 			}
 			// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
 			homeCardFace(k.mod, k.block, p.editing)
+		}
+		ui.DynamicOn(func() bool { return cur().block.sig != "" }, func(signed bool) {
+			if !signed {
+				ui.Dynamic(face)
+				return
+			}
+			ui.DynamicOn(func() string {
+				k := cur()
+				if sizing() {
+					return strconv.Itoa(int(width()))
+				}
+				return k.block.sig + strconv.FormatBool(p.editing)
+			}, func(string) { face() })
 		})
 		// 把手上有进行中的按压，只在显隐或档位变了时重建
 		ui.DynamicOn(func() home.Span {
@@ -704,6 +720,25 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 			}
 			ui.Icon(iconResizeHandle).Style(style.Width(homeHandleD), style.Height(homeHandleD), style.TextColor(ink), style.Position(style.Absolute), style.Left(0), style.Top(0))
 		})
+	handle.OnShortcut(0, ui.KeyLeft, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Half)) }))
+	handle.OnShortcut(0, ui.KeyRight, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Full)) }))
+	// 拖动中在把手左边提示松手会吸到哪一档
+	ui.Show(live(func() bool { return d.gesture == homeSizing && d.id == m.id }), func() {
+		chip := ui.Box().Key("homeSnap").Style(
+			style.Position(style.Absolute), style.Right(homeSnapRight), style.Bottom(homeSnapBottom), style.Height(homeSnapH),
+			style.Padding(0, 10), style.Radius(homeSnapH/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2), style.Origin(1, 0.5),
+		).AccessHidden(true)
+		navGlass(chip).Children(func() {
+			ui.Text(live(func() string {
+				full := ui.Untrack(frame.Get).full
+				if home.SnapSpan(d.width(full), full, span) == home.Full {
+					return msgs.HomeWidthFull()
+				}
+				return msgs.HomeWidthHalf()
+			})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+		})
+		popIn(chip, homeSnapFrom, 0, menuExit)
+	})
 	// 把手跟着卡片右下角走，指针按网格坐标算
 	handle.OnPointer(func(e ui.PointerEvent) {
 		full := ui.Untrack(frame.Get).full

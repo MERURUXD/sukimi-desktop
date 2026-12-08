@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -105,20 +107,39 @@ func contVeil(t *ui.Theme, a float32) style.Color {
 
 // continueBlock 在没读过、在载入时也占着位置（卡片可以被移除，整页的报错在 homeNotice）。
 func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
-	return homeBlock{body: func() {
+	return homeBlock{sig: a.contSig(p, w), body: func() {
 		c := ui.Current()
 		r, ok := p.current()
 		switch {
 		case ok && a.homeStyleOf("continue", contStyles) == "ticket":
 			a.contTicket(p, r, w)
 		case ok:
-			a.contCard(p, r, w)
+			a.contCard(p, w)
 		case !p.loaded || a.homeHidePending():
 			ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(c.Theme())), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 		default:
 			a.contEmpty(p, w)
 		}
 	}}, true
+}
+
+// contSig 是继续阅读卡片建视图时读到的数据。常规样式里切到哪一部不在其中：卡片自己跟着 p.cur 走。
+func (a *app) contSig(p *homePage, w float32) string {
+	msgs := a.messages()
+	st := a.homeStyleOf("continue", contStyles)
+	var b strings.Builder
+	fmt.Fprint(&b, w, st, p.loaded, a.homeHidePending(), p.readsCut, msgs.HomeDetails())
+	for _, r := range p.reads {
+		m := a.homeManga(r)
+		fmt.Fprint(&b, "|", r, homeAgo(msgs, r.at, a.now.Unix()), m.title, m.tinted, m.palette.ok, m.palette.colors, m.hue, a.nsfwBlurred(m))
+		if st == "ticket" {
+			fmt.Fprint(&b, m.image != nil)
+		}
+	}
+	if st == "ticket" {
+		fmt.Fprint(&b, "|", p.cur, p.opening)
+	}
+	return b.String()
 }
 
 func eyebrow(s string) ui.Element {
@@ -184,27 +205,41 @@ func plainGeoFor(w float32, tier contTier, others int) plainGeo {
 	}
 }
 
-func (a *app) contCard(p *homePage, r homeRead, w float32) {
+func (a *app) contCard(p *homePage, w float32) {
 	c := ui.Current()
 	tier := contTierFor(w)
 	others := max(len(p.reads)-1, 0)
 	g := plainGeoFor(w, tier, others)
-	m := a.homeManga(r)
 	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(c.Theme())))
+	// 随当前这部换掉的部分按作品重建；书脊一叠常驻，才能从书脊飞进主位
+	swapped := func(build func(r homeRead, m *manga)) {
+		ui.DynamicOn(live(func() int {
+			r, _ := p.current()
+			return r.Manga
+		}), func(int) {
+			if r, ok := p.current(); ok {
+				build(r, a.homeManga(r))
+			}
+		})
+	}
 	card.Children(func() {
-		a.contAura(m, w, g.cover, tier)
+		swapped(func(_ homeRead, m *manga) { a.contAura(m, w, g.cover, tier) })
 		if tier == contThree && others > 0 {
+			swapped(func(r homeRead, m *manga) {
+				a.contInfo(p, r, m, g, tier)
+				a.contShelfHead(p, g)
+			})
+			a.contDeck(p, g)
+			return
+		}
+		swapped(func(r homeRead, m *manga) {
+			a.contCover(m, g.cover)
+			if tier == contCompact {
+				a.contCompact(p, r, m, w)
+				return
+			}
 			a.contInfo(p, r, m, g, tier)
-			a.contShelfHead(p, g)
-			a.contDeck(card, p, g)
-			return
-		}
-		a.contCover(m, g.cover)
-		if tier == contCompact {
-			a.contCompact(p, r, m, w)
-			return
-		}
-		a.contInfo(p, r, m, g, tier)
+		})
 	})
 }
 
@@ -297,18 +332,21 @@ func (a *app) contCover(m *manga, f coverFrame) {
 		style.Hover(style.Y(-4)), ui.Animate(&ui.Transition{Animation: contHoverSpring, Pose: true}),
 	)
 	art := func(e ui.Element) ui.Element {
-		return e.Style(style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
-			if img := a.cover(m); img != nil {
-				artBox := ui.Box().Key("contArt:"+strconv.Itoa(m.id)).Style(style.Width(style.Fill), style.Height(style.Fill))
-				if !ui.Untrack(c.Preferences).ReduceMotion {
-					artBox.Style(style.Enter(style.Scale(1.04), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contCoverAnim, Pose: true, Opacity: true, ExitDuration: -1}))
+		e.Style(style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+		return e.Children(func() {
+			ui.DynamicOn(live(func() bool { return a.cover(m) != nil }), func(bool) {
+				if img := a.cover(m); img != nil {
+					artBox := ui.Box().Key("contArt:"+strconv.Itoa(m.id)).Style(style.Width(style.Fill), style.Height(style.Fill))
+					if !ui.Untrack(c.Preferences).ReduceMotion {
+						artBox.Style(style.Enter(style.Scale(1.04), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contCoverAnim, Pose: true, Opacity: true, ExitDuration: -1}))
+					}
+					artBox.Children(func() {
+						a.nsfwImage(ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)), m, false)
+					})
+				} else if a.coverLoading(m) {
+					a.coverShimmer(e)
 				}
-				artBox.Children(func() {
-					a.nsfwImage(ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)), m, false)
-				})
-			} else if a.coverLoading(m) {
-				a.coverShimmer(e)
-			}
+			})
 		})
 	}
 	pic := cover
@@ -345,7 +383,7 @@ func (a *app) contInfo(p *homePage, r homeRead, m *manga, g plainGeo, tier contT
 				ui.Text(meta).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Margin(6, 0, 0, 0))
 			}
 		})
-		a.contBookmark(r, m, false)
+		a.contBookmark(p, r, m, false)
 		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 			a.contButtons(p, r, m, false)
 			if tier == contTwo && len(p.reads) > 1 {
@@ -372,7 +410,7 @@ func (a *app) contCompact(p *homePage, r homeRead, m *manga, w float32) {
 			ui.Box().Style(style.Grow(1))
 			ui.Text(msgs.HomeUnreadChapters(r.unread)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 		})
-		a.contBookmark(r, m, true)
+		a.contBookmark(p, r, m, true)
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			a.contButtons(p, r, m, w < contCompactTightW)
 			if len(p.reads) > 1 {
@@ -444,7 +482,7 @@ func contSegGeom(w float32, pages int, compact bool) (gap, segW, radius float32)
 }
 
 // contBookmark 把章节名、页数和按实际页数分段的进度条收进定高淡封面色书签块，切换状态不让按钮跳动。
-func (a *app) contBookmark(r homeRead, m *manga, compact bool) ui.Element {
+func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
@@ -493,11 +531,24 @@ func (a *app) contBookmark(r homeRead, m *manga, compact bool) ui.Element {
 				tickH = contTickCompactH
 			}
 			track := contInk(t, 0.1, 0.12)
-			ui.Box().Style(style.Height(tickH), style.Margin(subMargin, 0, 0, 0), style.NoShrink(true)).Draw(func(pt *ui.Painter, rc ui.Rect) {
-				gap, segW, rad := contSegGeom(rc.W, g.pages, compact)
-				for i := range g.pages {
+			bar := ui.Box().Key("contSegBar").Label(msgs.HomeReadPageOf(g.page, g.pages)).Style(style.Height(tickH), style.Margin(subMargin, 0, 0, 0), style.NoShrink(true))
+			// 进度从上一部的位置弹到这一部；记在页上，卡片按作品重建
+			frac := ui.NewAnimated(p.contFrac, contProgSpring)
+			p.contFrac = float32(g.page) / float32(g.pages)
+			if p.contFracSet && !ui.Untrack(c.Preferences).ReduceMotion {
+				frac.Set(p.contFrac)
+			} else {
+				frac.Jump(p.contFrac)
+			}
+			p.contFracSet = true
+			ui.Watch(frac.Get, func(float32, float32) { bar.Repaint() })
+			pages := g.pages
+			bar.Draw(func(pt *ui.Painter, rc ui.Rect) {
+				gap, segW, rad := contSegGeom(rc.W, pages, compact)
+				lit := frac.Peek() * float32(pages)
+				for i := range pages {
 					col := track
-					if i < g.filled {
+					if float32(i)+0.5 < lit {
 						col = accent
 					}
 					pt.Fill(ui.Rect{X: rc.X + float32(i)*(segW+gap), Y: rc.Y, W: segW, H: rc.H}, col, rad)
@@ -623,72 +674,125 @@ func (a *app) contShelfHead(p *homePage, g plainGeo) {
 }
 
 // contDeck 把主封面与「也在读」书脊收进同一套定位层，点右侧书脊时切入主位。
-func (a *app) contDeck(_ ui.Element, p *homePage, g plainGeo) {
+func (a *app) contDeck(p *homePage, g plainGeo) {
 	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
-	at := p.cur % len(p.reads)
-	hoverSig := ui.NewSignal(0)
-	otherIDs := make([]int, 0, len(p.reads)-1)
+	motion := !ui.Untrack(c.Preferences).ReduceMotion
+	hover := ui.NewSignal(0)
+	ids := make([]int, len(p.reads))
 	for i, x := range p.reads {
-		if i != at {
-			otherIDs = append(otherIDs, a.homeManga(x).id)
+		ids[i] = a.homeManga(x).id
+	}
+	at := live(func() int { return p.cur % len(ids) })
+	// 刚让出主位的那张飞回途中压在其余书脊上面
+	shown, prev := -1, -1
+	prevHero := func() int {
+		if i := at(); i != shown {
+			shown, prev = i, shown
 		}
+		return prev
 	}
 	for i, x := range p.reads {
-		i, x := i, x
 		m := a.homeManga(x)
-		isHero := i == at
+		hero := func() bool { return at() == i }
+		hov := ui.NewSignal(false)
+		rect := func() ui.Rect {
+			cur := at()
+			if cur == i {
+				return ui.Rect{X: g.cover.x, Y: g.cover.y, W: g.cover.w, H: g.cover.h}
+			}
+			others := make([]int, 0, len(ids)-1)
+			for j, id := range ids {
+				if j != cur {
+					others = append(others, id)
+				}
+			}
+			h := hover.Get()
+			if h == ids[cur] {
+				h = 0
+			}
+			return contSpineRects(g, others, h)[m.id]
+		}
 		slot := "continue:" + strconv.Itoa(m.id)
-		z := 1
-		if isHero {
-			z = 3
-		}
-		item := ui.ButtonBase().Key("contDeck:"+strconv.Itoa(m.id)).Style(
-			style.Position(style.Absolute), style.Radius(coverR), style.Overflow(style.Clip),
-			style.Background(style.Palette.Surface), style.ZIndex(z),
-			style.Dynamic(func() style.Attr {
-				if isHero {
-					return style.Of(style.Left(g.cover.x), style.Top(g.cover.y), style.Width(g.cover.w), style.Height(g.cover.h))
+		item := ui.Box().Key("contDeck:"+strconv.Itoa(m.id)).Style(
+			style.Position(style.Absolute), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Left(func() float32 { return rect().X }), style.Top(func() float32 { return rect().Y }),
+			style.Width(func() float32 { return rect().W }), style.Height(func() float32 { return rect().H }),
+			style.ZIndex(func() int {
+				before := prevHero()
+				switch {
+				case hero():
+					return 3
+				case before == i:
+					return 2
 				}
-				rc := contSpineRects(g, otherIDs, hoverSig.Get())[m.id]
-				return style.Of(style.Left(rc.X), style.Top(rc.Y), style.Width(rc.W), style.Height(rc.H))
+				return 1
 			}),
-		)
-		if isHero {
-			item.Label(msgs.HomeMangaDetails(m.title))
-			item.OnClick(act(func() {
-				a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
-			}))
-		} else {
-			item.Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title)
-			item.OnHover(func(in bool) {
-				if in {
-					hoverSig.Set(m.id)
-				} else if hoverSig.Peek() == m.id {
-					hoverSig.Set(0)
+			style.Opacity(func() float32 {
+				if hero() || hov.Get() {
+					return 1
 				}
-			})
-			item.OnClick(act(func() { p.cur = i }))
+				return pickAlpha(t.Dark, 0.90, 0.94)
+			}),
+			style.Hover(style.Y(-4)),
+		).Label(func() string {
+			if hero() {
+				return msgs.HomeMangaDetails(m.title)
+			}
+			return ""
+		})
+		if motion {
+			item.Style(ui.Animate(&ui.Transition{Animation: contDeckSpring, Position: true, Size: true, Pose: true, Opacity: true}))
 		}
-		item.Children(func() {
-			a.coverArt(item, m, false)
-			if !isHero {
-				ui.Box().Style(
-					style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(72),
-					ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-						{Color: style.Transparent, At: 0},
-						{Color: style.RGBA(0, 0, 0, 0.56), At: 1},
-					}}),
-				).IgnoreInput(true)
-				ui.Column().Style(style.Position(style.Absolute), style.Left(8), style.Right(8), style.Bottom(8), style.Gap(2)).IgnoreInput(true).Children(func() {
-					ui.Text(m.title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.RGB(255, 255, 255)), style.SingleLine(true))
-				})
+		item.OnHover(func(in bool) {
+			hov.Set(in)
+			if in {
+				hover.Set(m.id)
+			} else if hover.Peek() == m.id {
+				hover.Set(0)
 			}
 		})
-		if isHero {
-			a.flyingTo(m, false, slot, item, coverShadow{})
-		}
+		item.OnClick(act(func() {
+			if p.cur%len(ids) == i {
+				a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: item.Bounds(), r: coverR})
+			}
+		}))
+		item.Children(func() {
+			a.coverArt(item, m, false)
+			ui.Show(func() bool { return !hero() }, func() {
+				cap := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+				if motion {
+					cap.Style(style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contDeckSpring, Opacity: true}))
+				}
+				cap.Children(func() { contSpineCaption(m, x) })
+				ui.ButtonBase().Key("spineBtn").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).
+					Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title).
+					OnClick(act(func() { p.cur = i }))
+			})
+		})
+		a.flyingTo(m, false, slot, item, coverShadow{})
 	}
+}
+
+// contSpineCaption 压在书脊封面下半截：书名、章节与进度。
+func contSpineCaption(m *manga, x homeRead) {
+	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(136),
+		ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{Color: style.Transparent, At: 0},
+			{Color: style.RGBA(0, 0, 0, 0.42), At: 0.45},
+			{Color: style.RGBA(0, 0, 0, 0.86), At: 1},
+		}}))
+	ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Padding(8), style.Gap(2)).Children(func() {
+		ui.Text(m.title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.RGB(255, 255, 255)), style.MaxLines(2), style.MinWidth(0))
+		ui.Text(x.Target.Chapter.Name).Style(style.FontSize(fontSmall), style.TextColor(style.RGBA(255, 255, 255, 0.78)), style.SingleLine(true), style.MinWidth(0))
+		if x.Target.Bar {
+			ui.Row().Style(style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Margin(4, 0, 0, 0), style.Background(style.RGBA(255, 255, 255, 0.25))).Children(func() {
+				ui.Box().Style(style.Grow(max(float32(x.Target.Pct), 0.05)), style.Basis(0), style.Background(style.RGBA(255, 255, 255, 0.92)))
+				ui.Box().Style(style.Grow(max(1-float32(x.Target.Pct), 0)), style.Basis(0))
+			})
+		}
+	})
 }
 
 func (a *app) homeContinue(p *homePage, r homeRead) {

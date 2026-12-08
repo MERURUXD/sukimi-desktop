@@ -115,13 +115,16 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 		c := ui.Current()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Style(s.Width(weekCoverW), s.Height(float32(coverH+48))).Children(func() {
-				h.a.weekRailTile(p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+				ui.Dynamic(func() {
+					epoch.Get()
+					h.a.weekRailTile(p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+				})
 			})
 		})
 	}
 	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	render := func(e home.WeekEntry) *image.RGBA {
-		entry = e
+		act(func() { entry = e })()
 		tt.Advance(time.Second)
 		tt.Frame()
 		cp := image.NewRGBA(tt.Image().Bounds())

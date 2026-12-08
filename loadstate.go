@@ -81,5 +81,5 @@ func cardProblem(msg, label string, retry func()) {
 		Children(func() {
 			ui.Text(locales.In(c.Locale()).CommonRetry()).Style(style.FontSize(fontBody), style.SingleLine(true))
 		}).
-		OnClick(retry)
+		OnClick(act(retry))
 }

@@ -135,7 +135,8 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, s
 	if !toDetail {
 		f.cellShadow = sh
 	}
-	cover.Style(style.Opacity(0))
+	// 落地后显出来：调用方的元素未必随之重建
+	cover.Style(style.When(live(func() bool { return a.flight == f }), style.Opacity(0)))
 }
 
 func (a *app) flightView() {

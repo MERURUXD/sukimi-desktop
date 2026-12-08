@@ -250,13 +250,13 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 		t.Errorf("队列没有在排的任务，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
 	}
 	h.fake.SetQueue(apitest.FakeQueue(3))
-	h.a.section = sectionDownload
+	act(func() { h.a.section = sectionDownload })()
 	h.until("下载页立刻重取", func() bool {
 		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
 	})
 	// 队列里没有在排的任务、又不在下载页时按空闲间隔取；模块藏起来后不能退回活跃间隔
 	h.fake.SetQueue([]apitest.Download{})
-	h.a.section = sectionHome
+	act(func() { h.a.section = sectionHome })()
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
 	h.until("队列清空", func() bool {
 		return h.a.downloads.pending() == 0 && !h.a.downloads.loading && len(h.a.downloads.queue) == 0
@@ -278,9 +278,9 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h.until("取坏了", func() bool {
 		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != nil
 	})
-	h.a.section = sectionHistory
+	act(func() { h.a.section = sectionHistory })()
 	h.runFor(100 * time.Millisecond)
-	h.a.section = sectionHome
+	act(func() { h.a.section = sectionHome })()
 	h.until("回首页重取", func() bool {
 		return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) && h.a.downloads.err == nil
 	})

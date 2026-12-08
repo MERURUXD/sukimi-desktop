@@ -151,6 +151,7 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 		t.Fatal("再开图源时封面不在内存里")
 	}
 	h.tt.Frame()
+	h.tt.Frame() // 读尺寸的绑定出帧后才更新；渐显的话时钟不走、仍会挂着
 	if h.tt.FrameRequested() {
 		t.Error("进页时已有的封面不该渐显")
 	}

@@ -313,8 +313,10 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	if h.a.detail.slot != "continue:"+strconv.Itoa(second.id) {
 		t.Errorf("切入中间后点主封面打开详情记录格为 %q", h.a.detail.slot)
 	}
-	h.a.closeDetail()
-	h.a.section = sectionHome
+	act(func() {
+		h.a.closeDetail()
+		h.a.section = sectionHome
+	})()
 
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()

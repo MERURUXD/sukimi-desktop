@@ -81,7 +81,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 			homeAllButton("dlAll", msgs.HomeGoDownloads(), func() { a.goTo(sectionDownload) })
 		},
 		body: func() {
-			ui.Row().Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX)).Children(func() {
+			ui.Row().Style(s.Gap(homeDLColGap-2*homeDLPadX), s.Margin(0, -homeDLPadX), s.Align(s.Start)).Children(func() {
 				for k := range cols {
 					ui.Column().Style(s.Width(colW+2*homeDLPadX), s.Gap(homeDLRowGap)).Children(func() {
 						for _, d := range shown[k*homeDLPerCol : min((k+1)*homeDLPerCol, len(shown))] {

@@ -19,8 +19,12 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 	tt := newTester(func() {
 		c := ui.Current()
 		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
-			a.weekError(&p, locales.In(c.Locale()).HomeRetryWeek())
-			a.statsError(&p)
+			// 应用里这两行随卡片重建；这里单独摆出来，要自己跟着状态走
+			ui.Dynamic(func() {
+				epoch.Get()
+				a.weekError(&p, locales.In(c.Locale()).HomeRetryWeek())
+				a.statsError(&p)
+			})
 		})
 	})
 	for _, test := range []struct {
@@ -38,12 +42,14 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 			[2]string{"更新载入失败：未保存登录令牌，请重新登录", "阅读统计载入失败：未保存登录令牌，请重新登录"},
 		},
 	} {
-		p.week.err = fmt.Errorf("pagination: %w", errWeekIncomplete)
-		p.stats.err = fmt.Errorf("pagination: %w", errStatsIncomplete)
+		act(func() {
+			p.week.err = fmt.Errorf("pagination: %w", errWeekIncomplete)
+			p.stats.err = fmt.Errorf("pagination: %w", errStatsIncomplete)
+		})()
 		tt.SetLocale(test.locale)
 		assertHomeResidualLabels(t, tt, test.incomplete[:]...)
 
-		p.week.err, p.stats.err = backend.ErrNoToken, backend.ErrNoToken
+		act(func() { p.week.err, p.stats.err = backend.ErrNoToken, backend.ErrNoToken })()
 		assertHomeResidualLabels(t, tt, test.noToken[:]...)
 	}
 
@@ -78,7 +84,7 @@ func TestHomeResidualAlsoReadingProgress(t *testing.T) {
 					a.ticketAlso(&p, ticketGeoFor(1120, contThree))
 				} else {
 					ui.Box().Style(mygostyle.Width(1164), mygostyle.Height(home.CardH)).Children(func() {
-						a.contCard(&p, p.reads[0], 1164)
+						a.contCard(&p, 1164)
 					})
 				}
 			})

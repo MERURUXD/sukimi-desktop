@@ -139,8 +139,10 @@ func TestTicketActionsInEveryTier(t *testing.T) {
 			h.until("切到第二部", func() bool { return h.a.homePage.cur == 1 })
 			h.click(zh.HomeMangaDetails(second.title))
 			h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m == second })
-			h.a.closeDetail()
-			h.a.section = sectionHome
+			act(func() {
+				h.a.closeDetail()
+				h.a.section = sectionHome
+			})()
 			h.tt.Frame()
 			h.click(zh.HomeContinueAction("", second.title, "第 1 话"))
 			h.until("阅读器", func() bool { return h.a.reader != nil })
