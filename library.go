@@ -890,7 +890,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	msgs := locales.In(c.Locale())
 	key := "tile" + strconv.Itoa(m.id)
 	hov := ui.NewSignal(false)
-	tile := ui.Column().Key(m.id).Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	tile := ui.Column().Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	tile.OnHover(hov.Set)
 	a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(m) })
 	menuOpen := a.rowMenuOpen(key)
