@@ -69,7 +69,7 @@ func TestFitWidthScrollsBeforeTurning(t *testing.T) {
 	}
 	r.panY = -top
 	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
-	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") && r.pages[1].image != nil })
 	if r.panY != top {
 		t.Errorf("翻页后没回到顶上：%v", r.panY)
 	}
@@ -119,15 +119,17 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 func TestTapZonesTopBottomAndOff(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	fire := holdClicks(h)
 	act(func() { h.a.setTapZones("tb") })()
 	h.tt.Frame()
 	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
+	fire()
 	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
 	h.tt.ClickAt(ui.Point{X: 500, Y: 120})
+	fire()
 	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
 	act(func() { h.a.setTapZones("off") })()
 	h.tt.Frame()
-	fire := holdClicks(h)
 	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.tt.ClickAt(ui.Point{X: 100, Y: 400})
 	fire()

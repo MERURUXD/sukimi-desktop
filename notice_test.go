@@ -78,7 +78,8 @@ func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
 func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	heavyTest(t)
 	h, sent := noticeHarness(t, 3)
-	h.fake.CheckTime = time.Second
+	release := h.fake.Hold("UpdateStatus")
+	defer release()
 	base := h.a.cfg.NoticeSince
 	h.fake.NewChapter(apitest.ChapterID(3, 1))
 	h.click(zh.NavUpdates())
@@ -96,6 +97,7 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	if len(*sent) != 0 || h.a.cfg.NoticeSince != base {
 		t.Fatalf("检查途中就提醒或挪了基线：%v，基线 %d → %d", *sent, base, h.a.cfg.NoticeSince)
 	}
+	release()
 	h.until("提醒", func() bool { return len(*sent) > 0 })
 	want := []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 1 话"}}
 	if !slices.Equal(*sent, want) {
@@ -322,7 +324,7 @@ func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
 	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
 	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
 	focused = true
-	h.runFor(300 * time.Millisecond)
+	h.runFor(60 * time.Millisecond)
 	if len(*sent) != 0 {
 		t.Fatalf("回到窗口前之后还是发了：%v", *sent)
 	}
@@ -357,7 +359,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 			h.connect()
 			h.until("提醒", func() bool { return len(sent) > 0 })
 			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && !h.a.busy })
-			h.runFor(300 * time.Millisecond)
+			h.runFor(60 * time.Millisecond)
 			if c.want[0].body == "" {
 				for i := range sent {
 					sent[i].body = ""
@@ -383,7 +385,7 @@ func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
 	h.until("等不来标记", func() bool {
 		return h.a.cfg.NoticeSince > 1 && h.a.marks.noUser && !h.a.busy && len(h.a.heldFeeds) == 0
 	})
-	h.runFor(300 * time.Millisecond)
+	h.runFor(60 * time.Millisecond)
 	if len(sent) != 0 {
 		t.Errorf("查不到账号、分不出特别关心时还是发了：%v", sent)
 	}

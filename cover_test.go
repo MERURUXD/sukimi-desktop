@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"image"
-	"image/color"
 	"image/png"
 	"testing"
 	"time"
@@ -14,13 +13,16 @@ import (
 func pngOf(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	row := make([]byte, w*4)
+	for x := range w {
+		row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = 200, 40, 40, 255
+	}
 	for y := range h {
-		for x := range w {
-			img.Set(x, y, color.RGBA{200, 40, 40, 255})
-		}
+		copy(img.Pix[y*img.Stride:], row)
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()

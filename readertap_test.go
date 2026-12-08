@@ -15,7 +15,7 @@ func holdClicks(h *harness) (fire func()) {
 		fns := held
 		held = nil
 		for _, fn := range fns {
-			fn()
+			act(fn)()
 		}
 		h.tt.Frame()
 	}

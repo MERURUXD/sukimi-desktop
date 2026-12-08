@@ -16,6 +16,8 @@ import (
 
 func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	heavyTest(t)
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
@@ -25,6 +27,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(960), float32(620))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 

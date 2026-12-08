@@ -491,7 +491,7 @@ func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *th
 func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	defer func(w time.Duration) { batchThrottleWait = w }(batchThrottleWait)
-	batchThrottleWait = 300 * time.Millisecond
+	batchThrottleWait = 30 * time.Millisecond
 	b, conn := throttledBatch(t, h, 2)
 	h.until("限流等待", func() bool {
 		return slices.ContainsFunc(b.items, func(it *batchItem) bool { return !it.retryAt.IsZero() })

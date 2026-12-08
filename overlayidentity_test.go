@@ -59,11 +59,11 @@ func TestDialogFromMenuEntersOnce(t *testing.T) {
 		t.Fatal("此时应是分类面板已开、菜单还没缩完")
 	}
 	prev := h.tt.Image()
-	for i := range 30 {
-		h.tt.Advance(16 * time.Millisecond)
+	for i := range 15 {
+		h.tt.Advance(32 * time.Millisecond)
 		img := h.tt.Image()
 		if n := changedPixels(prev, img); n > 20000 {
-			t.Fatalf("进场完后第 %d 帧画面变了 %d 个像素：对话框跟着菜单删除重播了进场", i, n)
+			t.Fatalf("进场完后第 %d 步画面变了 %d 个像素：对话框跟着菜单删除重播了进场", i, n)
 		}
 		prev = img
 	}

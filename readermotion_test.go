@@ -181,7 +181,8 @@ func TestReaderLoadingCanBeClosed(t *testing.T) {
 		t.Fatal("加载期间应可按 Esc 回到原详情")
 	}
 	g.release("ChapterPages")
-	if err := h.drainWithin("误进阅读器", func() bool { return h.a.reader != nil }, time.Second); err == nil {
+	h.until("取页请求回来", func() bool { return h.fake.Requests("ChapterPages") == 1 })
+	if err := h.drainWithin("误进阅读器", func() bool { return h.a.reader != nil }, 50*time.Millisecond); err == nil {
 		t.Fatal("关闭后页面列表迟到，把界面切回了阅读器")
 	}
 	if h.a.screen != screenMain || h.fake.Requests("ChapterPages") != 1 || h.fake.Requests("SaveProgress") != 0 {

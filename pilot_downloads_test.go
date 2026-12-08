@@ -14,6 +14,7 @@ import (
 )
 
 func TestPilotDownloadsHistoryOffline(t *testing.T) {
+	epoch = ui.NewSignal(0)
 	m := locales.In("zh-CN")
 	fake := apitest.New("NONE")
 	fake.Mangas = 3
@@ -37,7 +38,10 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 	a.landing = sectionLib
 	t.Cleanup(func() { a.stop() })
 
-	tt := ui.NewTester(a.view, 1280, 820)
+	tt := ui.NewTesterWith(a.view, 1280, 820, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+	})
+	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-CN")
 	until := func(what string, cond func() bool) {
 		t.Helper()

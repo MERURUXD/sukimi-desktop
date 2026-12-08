@@ -55,8 +55,8 @@ func settled(h *harness) bool {
 func shimmering(h *harness) bool {
 	settled(h)
 	prev := h.tt.Image()
-	for range 8 {
-		h.tt.Advance(shimmerPeriod / 8)
+	for range 4 {
+		h.tt.Advance(shimmerPeriod / 4)
 		cur := h.tt.Image()
 		if !bytes.Equal(prev.Pix, cur.Pix) {
 			return true

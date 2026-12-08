@@ -42,6 +42,7 @@ func pilotShot(t *testing.T, tt *ui.Tester, name string) {
 
 func pilotReports(t *testing.T, tt *ui.Tester) {
 	t.Helper()
+	t.Cleanup(tt.Close)
 	for name, got := range map[string][]string{"Untracked": tt.Untracked(), "OwnedWrites": tt.OwnedWrites(), "StaticEffects": tt.StaticEffects()} {
 		if len(got) > 0 {
 			t.Errorf("%s: %q", name, got)

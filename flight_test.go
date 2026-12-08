@@ -27,11 +27,15 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 			break
 		}
 		to = h.a.flight.to
+		nearEnd := testerNow(h.tt).Sub(h.a.flight.start) >= flightDuration-64*time.Millisecond
 		h.tt.Advance(16 * time.Millisecond)
-		img := h.tt.Image()
 		if h.a.flight == nil {
+			img := h.tt.Image()
 			if to.W == 0 {
 				t.Fatal("飞回目标封面没排出来")
+			}
+			if last == nil {
+				t.Fatal("落地前一帧未截到")
 			}
 			worst := 0
 			for y := int(to.Y) - 40; y < int(to.Y+to.H)+60; y++ {
@@ -44,7 +48,9 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 			}
 			return
 		}
-		last = img
+		if nearEnd {
+			last = h.tt.Image()
+		}
 	}
 	t.Fatal("飞回动画超时没结束")
 }

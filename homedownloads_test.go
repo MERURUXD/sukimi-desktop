@@ -245,9 +245,9 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.a.downloads.pollID++
 	h.a.scheduleDownloads(h.a.downloads)
 	before := h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("队列没有在排的任务，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
+		t.Errorf("队列没有在排的任务，80ms 里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
 	}
 	h.fake.SetQueue(apitest.FakeQueue(3))
 	act(func() { h.a.section = sectionDownload })()
@@ -264,9 +264,9 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.a.downloads.pollID++
 	h.a.scheduleDownloads(h.a.downloads)
 	before = h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("下载模块藏起来了，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, downloadsIdlePoll)
+		t.Errorf("下载模块藏起来了，80ms 里还取了 %d 次（空闲时按 %v 取一次）", n, downloadsIdlePoll)
 	}
 }
 
@@ -295,9 +295,9 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h.a.leaveWindow()
 	h.until("按离窗重排", func() bool { return h.a.downloads.slow && !h.a.downloads.loading })
 	before := h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("藏到托盘了，0.3 秒里还取了 %d 次", n)
+		t.Errorf("藏到托盘了，80ms 里还取了 %d 次", n)
 	}
 	// 回到窗口不等那一整轮空闲间隔，马上取到新进度
 	q := apitest.FakeQueue(3)

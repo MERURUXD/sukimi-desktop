@@ -84,6 +84,7 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 		h.fake.Now = time.Now()
 	}
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
+	t.Cleanup(h.tt.Close)
 	return h
 }
 
@@ -111,7 +112,7 @@ func (h *harness) settleBangumi() {
 		}
 		select {
 		case <-h.wake:
-		case <-time.After(10 * time.Millisecond):
+		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
 			return
 		}
@@ -224,22 +225,28 @@ func (h *harness) post(fn func()) {
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
-	for {
+	for iter := 0; ; iter++ {
 		h.mu.Lock()
 		fns := h.pending
 		h.pending = nil
 		h.mu.Unlock()
-		for _, fn := range fns {
-			// 正式版把 post 交给 win.Update(act(fn))：改完状态要 touch，视图才跟上。
-			act(fn)()
+		if len(fns) > 0 {
+			// 正式版把 post 交给 win.Update(act(fn))：整批跑完统一 touch 一次，避免每条回调重刷整棵响应式图。
+			tick()
+			for _, fn := range fns {
+				fn()
+			}
+			touch()
 		}
-		h.tt.Frame()
+		if iter == 0 || len(fns) > 0 || h.tt.FrameRequested() || h.tt.Timers() > 0 {
+			h.tt.Frame()
+		}
 		if cond() {
 			return
 		}
 		select {
 		case <-h.wake:
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
 			h.t.Fatalf("等不到%s；界面文字 %q", what, h.tt.Texts())
 		}
@@ -276,10 +283,11 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 				return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batches, what)
 			}
 			batches++
+			tick()
 			for _, fn := range fns {
-				// 同 until：回调和正式版一样经 act，改过的状态下一帧才进界面。
-				act(fn)()
+				fn()
 			}
+			touch()
 			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
 			select {
 			case <-deadline:
@@ -293,7 +301,7 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		}
 		select {
 		case <-h.wake:
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
 			return fmt.Errorf("等不到%s", what)
 		}

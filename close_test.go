@@ -107,9 +107,9 @@ func TestQuitWaitsForWriteInFlight(t *testing.T) {
 
 func TestQuitGivesUpAfterTimeout(t *testing.T) {
 	heavyTest(t)
-	setQuitWait(t, 50*time.Millisecond)
+	setQuitWait(t, 20*time.Millisecond)
 	h, f := turnedPage(t, "quit")
-	h.fake.SetWriteDelay(500 * time.Millisecond)
+	h.fake.SetWriteDelay(100 * time.Millisecond)
 	if h.a.readyToQuit() {
 		t.Fatal("进度还在写就放行退出")
 	}
@@ -125,7 +125,7 @@ func TestQuitGivesUpAfterTimeout(t *testing.T) {
 
 func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
 	heavyTest(t)
-	setQuitWait(t, 300*time.Millisecond)
+	setQuitWait(t, 30*time.Millisecond)
 	h, f := turnedPage(t, "quit")
 	if h.a.allowClose() {
 		t.Fatal("进度还在写就关掉了")

@@ -21,7 +21,7 @@ func TestCategorySheetWritesEachClickAndClosesOnDone(t *testing.T) {
 	h := libraryUIHarness(t)
 	m := h.a.mangaByID(1)
 	in := slices.Contains(m.categories, 2)
-	h.a.openCategorySheet([]int{1})
+	act(func() { h.a.openCategorySheet([]int{1}) })()
 	h.until("面板", func() bool {
 		return h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1")) && h.tt.HasText("完结")
 	})
@@ -42,8 +42,10 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h := libraryUIHarness(t)
 	m := h.a.mangaByID(1)
 	in := slices.Contains(m.categories, 1)
-	h.a.openCategorySheet([]int{1})
-	h.until("面板", func() bool { return h.tt.HasText("在追") })
+	act(func() { h.a.openCategorySheet([]int{1}) })()
+	h.until("面板", func() bool {
+		return h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1")) && h.tt.HasExactText("在追")
+	})
 	h.fake.SetFailWrites(true)
 	h.click("在追")
 	h.until("失败", func() bool { return h.tt.HasText(zh.LibraryCategoryChangeFailed("在追")) })

@@ -281,8 +281,8 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.fake.Pages = 6
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	// 第 2 话的页面正好在第 4 页的进度写在路上时到
-	h.fake.SetWriteDelay(300 * time.Millisecond)
-	h.fake.SetPagesDelay(150 * time.Millisecond)
+	h.fake.SetWriteDelay(80 * time.Millisecond)
+	h.fake.SetPagesDelay(40 * time.Millisecond)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)

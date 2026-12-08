@@ -164,7 +164,7 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 
 func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
-	h.fake.MetaDelay = 300 * time.Millisecond
+	h.fake.MetaDelay = 60 * time.Millisecond
 	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
 	h.a.loadMarks(marks.Tags)
 	h.until("重读回来", func() bool { return !h.a.marks.loads[marks.Tags].busy })

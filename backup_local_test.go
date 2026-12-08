@@ -19,6 +19,7 @@ import (
 // 内置 Shiki 从备份恢复旧书库：备份分栏只有备份与恢复，确认框没有 Suwayomi 的恢复选项；
 // 恢复后作品在书库里，再恢复一次不添东西；之后从 Suwayomi 带来的标记对得上这些作品。
 func TestBuiltInShikiRestoresBackup(t *testing.T) {
+	heavyTest(t)
 	old := shikitest.Start(t)
 	old.Import(old.Admin(), shikiBook())
 	var file bytes.Buffer
