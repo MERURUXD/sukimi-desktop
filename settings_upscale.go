@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
@@ -26,8 +27,27 @@ func (a *app) upscaleSettings() {
 }
 
 func (a *app) upscaleRows(m locales.Messages) {
-	ui.Dynamic(func() {
-		epoch.Get()
+	// 只按行的结构重建：整组跟着状态重建的话，缓存上限的输入框每打一个字就换一个。
+	// 下载进度、占用这些文字各自更新。
+	type shape struct {
+		engines          string
+		hasAI, cacheRows bool
+	}
+	ui.DynamicOn(live(func() shape {
+		installed := a.upscaleInstalled()
+		var k shape
+		for _, spec := range a.upscaleManager().Engines() {
+			k.engines += fmt.Sprintf("%s %t %t %q;", spec.ID, installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
+		}
+		k.hasAI = upscale.HasInstalled(installed)
+		if a.upscaleCache() != nil {
+			if !a.upscale.cacheKnown {
+				a.refreshUpscaleCacheUsage()
+			}
+			k.cacheRows = k.hasAI || a.upscale.cacheBytes > 0
+		}
+		return k
+	}), func(k shape) {
 		installed := a.upscaleInstalled()
 
 		for _, spec := range a.upscaleManager().Engines() {
@@ -36,21 +56,22 @@ func (a *app) upscaleRows(m locales.Messages) {
 			job := a.upscale.installing[spec.ID]
 			isInstalled := installed[spec.ID]
 			requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
-			hint := roleHint
-			if job != nil {
-				pct := 0
-				if job.total > 0 {
-					pct = min(100, max(0, int(job.done*100/job.total)))
+			hint := live(func() string {
+				switch job := a.upscale.installing[spec.ID]; {
+				case job != nil:
+					pct := 0
+					if job.total > 0 {
+						pct = min(100, max(0, int(job.done*100/job.total)))
+					}
+					return m.SettingsUpscaleDownloading(pct)
+				case !isInstalled:
+					return roleHint
+				case requiresMissing:
+					return m.SettingsUpscaleRequiresBase()
 				}
-				hint = m.SettingsUpscaleDownloading(pct)
-			} else if isInstalled {
-				if requiresMissing {
-					hint = m.SettingsUpscaleRequiresBase()
-				} else {
-					hint = m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
-				}
-			}
-			settingRow(title, hint, func() {
+				return m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
+			})
+			settingRowLive(title, hint, func() {
 				ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					switch {
 					case job != nil:
@@ -76,46 +97,43 @@ func (a *app) upscaleRows(m locales.Messages) {
 			}
 		}
 
-		hasAI := upscale.HasInstalled(installed)
-		cf := a.cfg
-		if hasAI {
-			activeModel := cf.upscaleModel()
-			if !upscale.ModelAvailable(activeModel, installed) {
-				activeModel = upscale.ModelWaifu2xV3Art
+		if k.hasAI {
+			active := func() string {
+				if model := a.cfg.upscaleModel(); upscale.ModelAvailable(model, installed) {
+					return string(model)
+				}
+				return string(upscale.ModelWaifu2xV3Art)
 			}
-			a.settingPick("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
-				pairs(upscaleModelOptions(m, installed)), string(activeModel), false, a.setUpscaleModel)
+			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
+				func() [][2]string { return pairs(upscaleModelOptions(m, installed)) }, live(active), nil, a.setUpscaleModel)
 		}
 
-		if a.upscaleCache() != nil {
-			if !a.upscale.cacheKnown {
-				a.refreshUpscaleCacheUsage()
-			}
-			if hasAI || a.upscale.cacheBytes > 0 {
-				limitMB := cf.UpscaleCacheLimitMB
-				if limitMB <= 0 {
-					limitMB = upscaleCacheLimitDefaultMB
+		if k.cacheRows {
+			limit := func() string {
+				if mb := a.cfg.UpscaleCacheLimitMB; mb > 0 {
+					return strconv.Itoa(mb)
 				}
-				a.settingText("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
-					textOpts{number: true, unit: "MB"}, func(v string) error {
-						n, err := strconv.Atoi(v)
-						if err != nil || n < 1 {
-							return localizedSettingError(m.SettingsUpscaleCacheLimitError())
-						}
-						a.cfg.UpscaleCacheLimitMB = n
-						a.saveConfig()
-						if root := a.upscaleCacheRoot(); root != "" {
-							upscale.Trim(root, a.cfg.upscaleCacheLimit())
-							a.refreshUpscaleCacheUsage()
-						}
-						return nil
-					})
-				settingRow(m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
-					softButton(m.SettingsUpscaleClearCache()).
-						Disabled(a.upscale.cacheBytes == 0).
-						OnClick(act(a.clearUpscaleCache))
-				})
+				return strconv.Itoa(upscaleCacheLimitDefaultMB)
 			}
+			a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), limit,
+				textOpts{number: true, unit: "MB"}, func(v string) error {
+					n, err := strconv.Atoi(v)
+					if err != nil || n < 1 {
+						return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+					}
+					a.cfg.UpscaleCacheLimitMB = n
+					a.saveConfig()
+					if root := a.upscaleCacheRoot(); root != "" {
+						upscale.Trim(root, a.cfg.upscaleCacheLimit())
+						a.refreshUpscaleCacheUsage()
+					}
+					return nil
+				})
+			settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
+				softButton(m.SettingsUpscaleClearCache()).
+					Disabled(live(func() bool { return a.upscale.cacheBytes == 0 })).
+					OnClick(act(a.clearUpscaleCache))
+			})
 		}
 	})
 }

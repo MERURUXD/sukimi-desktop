@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -347,17 +348,16 @@ func (a *app) browseView() {
 						ui.Show(live(func() bool { return b.actionText != "" }), func() {
 							ui.Text(live(func() string { return b.actionText })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})
-						tools := live(func() float32 {
+						toolsW := func() float32 {
 							w := float32(searchMinW + ctrlH + 8)
 							if b.tab == 1 && a.canUploadExtension() {
 								w += ctrlH + 8
 							}
 							return w
-						})
-						ui.Dynamic(func() {
-							epoch.Get()
-							b.bar.inFlow(&b.list, "browse-ctrl", tools(), func() { a.browseTabs(b) }, func() { a.browseTools(b) })
-						})
+						}
+						// 整行不能跟着状态重建，否则搜索框每打一个字就换一个
+						tools := b.bar.inFlow(&b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(b) }, func() { a.browseTools(b) })
+						tools.Style(style.MinWidth(live(toolsW)))
 					})
 				case 2:
 					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -697,7 +697,18 @@ func (a *app) browseIsland(b *browse) {
 	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
 }
 
+// browseTabs 按建立时读到的内容重建：语言选项是一份列表，图源和扩展载入后才齐。
 func (a *app) browseTabs(b *browse) {
+	type key struct {
+		admin         bool
+		src, ext, def string
+	}
+	ui.DynamicOn(live(func() key {
+		return key{a.admin(), fmt.Sprint(b.sourceLangs()), fmt.Sprint(b.extLangs()), fmt.Sprint(a.defaultExtLangs(b))}
+	}), func(key) { a.browseTabsRow(b) })
+}
+
+func (a *app) browseTabsRow(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Show(func() bool { return !a.admin() }, func() {

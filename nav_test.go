@@ -92,10 +92,10 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
 	h.until("吸顶", h.a.shelfStuck)
 	h.click(zh.LibrarySearch())
-	h.tt.Type("虚构作品 12")
+	typeKeys(h.tt, "虚构作品 12")
 	h.tt.Advance(time.Second)
 	h.until("筛完回顶", func() bool { return !h.a.shelfStuck() })
-	h.tt.Type("3")
+	typeKeys(h.tt, "3")
 	if h.a.shelf.query != "虚构作品 123" || !h.tt.Focused(zh.LibrarySearch()) {
 		t.Errorf("搜索框丢了焦点：输入 %q，焦点还在 %v", h.a.shelf.query, h.tt.Focused(zh.LibrarySearch()))
 	}
@@ -287,7 +287,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 		t.Fatalf("历史页浮岛位置异常：%+v", top)
 	}
 	h.click(zh.HistorySearch())
-	h.tt.Type("作品 1")
+	typeKeys(h.tt, "作品 1")
 	h.tt.Advance(time.Second)
 	if h.a.history.query != "作品 1" || h.a.history.bar.stuck(&h.a.history.list) {
 		t.Fatalf("历史浮岛点搜索后 query=%q stuck=%v", h.a.history.query, h.a.history.bar.stuck(&h.a.history.list))

@@ -61,7 +61,7 @@ func TestPilotControls(t *testing.T) {
 	if err := tt.Click("搜索框"); err != nil {
 		t.Fatalf("点击搜索框: %v", err)
 	}
-	tt.Type("hello")
+	typeKeys(tt, "hello")
 	tt.Frame()
 	if query != "hello" {
 		t.Fatalf("输入后 query=%q", query)

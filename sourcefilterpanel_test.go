@@ -50,7 +50,7 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	r, _ := h.tt.Find("书名包含")
 	h.tt.ClickAt(ui.Point{X: r.X + 40, Y: r.Y + r.H + 8 + 17})
 	h.tt.Frame()
-	h.tt.Type("雾")
+	typeKeys(h.tt, "雾")
 	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })
 	h.click(zh.BrowseFilterReset())
 	h.until("重置", func() bool { return len(p.filters.draft) == 0 && !h.tt.HasText("雾") })

@@ -105,7 +105,7 @@ func TestPilotOverlays(t *testing.T) {
 		t.Fatalf("点击长列表: %v (sort open=%v closed=%v)", err, a.menus["sort"].open, a.menus["sort"].motion.closed())
 	}
 	settle()
-	tt.Type("12")
+	typeKeys(tt, "12")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	settle()

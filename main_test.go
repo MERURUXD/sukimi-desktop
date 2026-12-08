@@ -448,12 +448,21 @@ func (h *harness) failures() int {
 	return n
 }
 
+// typeKeys 像键盘一样一个字一帧地打。整串一次送入会赶在界面重建之前，
+// 抓不到「打一个字输入框就被换掉、焦点丢失」。
+func typeKeys(tt *ui.Tester, text string) {
+	for _, r := range text {
+		tt.Type(string(r))
+		tt.Frame()
+	}
+}
+
 func (h *harness) typeInto(label, text string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {
 		h.t.Fatal(err)
 	}
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func (h *harness) click(label string) {
@@ -941,7 +950,7 @@ func (h *harness) search(text string) {
 	h.t.Helper()
 	h.click(zh.LibrarySearch())
 	h.tt.Key(ui.Cmd, ui.KeyA)
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func shownTitles(h *harness) []string { return titles(h.a.visible) }
@@ -1067,7 +1076,7 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
 	h.tt.Frame()
-	h.tt.Type(apitest.Password)
+	typeKeys(h.tt, apitest.Password)
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 }

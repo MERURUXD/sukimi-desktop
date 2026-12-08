@@ -336,10 +336,10 @@ func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	if err := h.tt.Click(zh.LibraryAddTag()); err != nil {
 		t.Fatalf("聚焦添加标签输入框: %v", err)
 	}
-	h.tt.Type("热")
+	typeKeys(h.tt, "热")
 	touch()
 	h.tt.Frame()
-	h.tt.Type("血")
+	typeKeys(h.tt, "血")
 	h.tt.Frame()
 	if got := h.a.detail.tags.input; got != "热血" {
 		t.Fatalf("外部刷新打断了标签输入：got %q, want %q", got, "热血")

@@ -64,7 +64,7 @@ func TestPilotAppShell(t *testing.T) {
 	}
 
 	// 1. 连接页输入地址并提交 -> 进入登录页
-	tt.Type(srv.URL)
+	typeKeys(tt, srv.URL)
 	tt.Frame()
 	if err := tt.Click(m.AuthConnect()); err != nil {
 		t.Fatalf("点击连接: %v", err)
@@ -72,12 +72,12 @@ func TestPilotAppShell(t *testing.T) {
 	until("进入登录页", func() bool { return a.screen == screenLogin && tt.HasText(m.AuthLogin()) })
 
 	// 2. 登录页输入账号密码并提交 -> 进入主界面
-	tt.Type(apitest.Username)
+	typeKeys(tt, apitest.Username)
 	tt.Frame()
 	if err := tt.Click(m.AuthPassword()); err != nil {
 		t.Fatalf("点击密码框: %v", err)
 	}
-	tt.Type(apitest.Password)
+	typeKeys(tt, apitest.Password)
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	until("进入主界面并连上推送", func() bool { return a.screen == screenMain && a.libraryLoaded && tt.HasText(m.NavLibrary()) })

@@ -134,7 +134,7 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 		scrollInto(h, label)
 		h.typeInto(label, "")
 		h.tt.Key(ui.Cmd, ui.KeyA)
-		h.tt.Type(value)
+		typeKeys(h.tt, value)
 		h.tt.Key(0, ui.KeyEnter)
 		h.until("保存 "+value, saved)
 		h.tt.Frame()
@@ -149,6 +149,21 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 	act(func() { h.a.cfg.OfflineExpireDays = 7 })()
 	h.tt.Frame()
 	save(zh.SettingsOfflineDeleteAfterDays(), "30", func() bool { return h.a.cfg.OfflineExpireDays == 30 })
+
+	// 填错提交后报错，改了输入报错就收起
+	scrollInto(h, zh.SettingsOfflineLimit())
+	h.typeInto(zh.SettingsOfflineLimit(), "")
+	h.tt.Key(ui.Cmd, ui.KeyA)
+	typeKeys(h.tt, "0")
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsOfflineLimitError()) {
+		t.Fatalf("填 0 没有报错；界面文字 %q", h.tt.Texts())
+	}
+	typeKeys(h.tt, "9")
+	if h.tt.HasText(zh.SettingsOfflineLimitError()) {
+		t.Error("改了输入，旧的报错还在")
+	}
 
 	moved := t.TempDir()
 	act(func() { h.a.offlineRoot = moved })()

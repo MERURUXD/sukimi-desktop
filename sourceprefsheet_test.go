@@ -37,7 +37,7 @@ func typePref(h *harness, name, text string) {
 	}
 	h.tt.ClickAt(ui.Point{X: 500, Y: r.Y + r.H + 10 + 18})
 	h.tt.Frame()
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
@@ -147,7 +147,7 @@ func TestSourcePrefsTypingKeepsFocus(t *testing.T) {
 	typePref(h, "站点域名", "ab")
 	touch()
 	h.tt.Frame()
-	h.tt.Type("cd")
+	typeKeys(h.tt, "cd")
 	h.tt.Frame()
 	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft; got != "abcd" {
 		t.Fatalf("外部刷新打断了图源设置输入：got %q, want %q", got, "abcd")
