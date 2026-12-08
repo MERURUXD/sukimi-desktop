@@ -149,11 +149,13 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	h.typeInto(zh.NavSearchAll(), "作品 1")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("第一轮发出", func() bool { return h.a.search != nil && !h.a.search.pending && len(h.a.search.hits) > searchParallel })
+	h.until("第一轮到达服务端", func() bool { n, _ := h.fake.Held("FetchSourceManga"); return n == searchParallel })
 	h.post(func() {
 		act(func() { h.a.searchInput = "作品 2" })()
 		act(func() { h.a.startSearch() })()
 	})
 	h.until("第二轮发出", func() bool { return h.a.search.q == "作品 2" && !h.a.search.pending })
+	h.until("第一轮断开", func() bool { _, n := h.fake.Held("FetchSourceManga"); return n == searchParallel })
 	release()
 	h.until("第二轮搜完", func() bool {
 		_, waiting, _ := h.a.search.shown()

@@ -119,7 +119,8 @@ type Server struct {
 	imgMu  sync.Mutex
 	images map[string][]byte
 
-	holds map[string]chan struct{}
+	holds         map[string]chan struct{}
+	held, dropped map[string]int // 扣住中的请求数、扣住期间客户端断开的请求数
 }
 
 // Hold 让之后的 op 请求停在处理之前，直到调用返回的 release；用来构造「请求还在路上」的场景。
@@ -142,6 +143,24 @@ func (f *Server) Hold(op string) (release func()) {
 			close(ch)
 		})
 	}
+}
+
+// Held 返回某个操作正扣着几个请求，以及扣住期间有几个因客户端断开而丢弃。
+// 服务端发现断开晚于客户端取消，要等丢弃数到位才能放行，否则已取消的请求仍会照常处理。
+func (f *Server) Held(op string) (waiting, dropped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.held[op], f.dropped[op]
+}
+
+func (f *Server) countHold(op string, held, dropped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.held == nil {
+		f.held, f.dropped = map[string]int{}, map[string]int{}
+	}
+	f.held[op] += held
+	f.dropped[op] += dropped
 }
 
 func New(auth string) *Server {
@@ -298,9 +317,12 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hold := f.holds[req.OperationName]
 	f.mu.Unlock()
 	if hold != nil {
+		f.countHold(req.OperationName, 1, 0)
 		select {
 		case <-hold:
+			f.countHold(req.OperationName, -1, 0)
 		case <-r.Context().Done():
+			f.countHold(req.OperationName, -1, 1)
 			return
 		}
 	}
