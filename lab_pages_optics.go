@@ -269,167 +269,167 @@ var opticsSynthSliders = []opticsSliderSpec{
 func (l *labState) opticsPage() {
 	c := ui.Current()
 	ui.Dynamic(func() {
-	epoch.Get()
-	m := locales.In(c.Locale())
-	tk := kitTokens()
-	dark := c.Theme().Dark
-	o := &l.optics
-	o.ensureReady(dark, l.sampleCovers)
-	cur := o.current(dark)
+		epoch.Get()
+		m := locales.In(c.Locale())
+		tk := kitTokens()
+		dark := c.Theme().Dark
+		o := &l.optics
+		o.ensureReady(dark, l.sampleCovers)
+		cur := o.current(dark)
 
-	// 1. 顶部光学模式切换、独立能力开关与实时参数面板
-	l.labSpecimen(m.LabOpticsControlsTitle(), "SDF · Snell · Seen/Under · GPU Backdrop", func() {
-		// 模式预设切换
-		modeLabels := []string{
-			m.LabOpticsModeOriginal(),
-			m.LabOpticsModeInternal(),
-			m.LabOpticsModeCross(),
-			m.LabOpticsModeReflect(),
-			m.LabOpticsModeCombined(),
-		}
-		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-mode-scroll").Scrollbars(false).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			capsuleTabs(&o.modeIdx, modeLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
-				o.applyMode(o.modeIdx, dark)
-				setGlassOptics(*o.current(dark))
-				l.logEvent("Optics → " + modeLabels[o.modeIdx])
-			}))
-		})
-
-		// 独立开关 + 诊断指标 + 面板折展
-		ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-			l.opticsFlagToggle(dark, "internal", m.LabOpticsToggleInternal(), &cur.InternalRefract)
-			l.opticsFlagToggle(dark, "cross", m.LabOpticsToggleCross(), &cur.CrossBoundary)
-			l.opticsFlagToggle(dark, "reflect", m.LabOpticsToggleReflect(), &cur.EnvReflect)
-			l.opticsFlagToggle(dark, "multi", m.LabOpticsToggleMulti(), &cur.MultiDistance)
-			l.opticsFlagToggle(dark, "edgefade", m.LabOpticsToggleEdgeFade(), &cur.WindowEdgeFade)
-			ui.Spacer()
-			tunerLbl := m.LabOpticsTunerOpen()
-			if o.showTuner {
-				tunerLbl = m.LabOpticsTunerClose()
+		// 1. 顶部光学模式切换、独立能力开关与实时参数面板
+		l.labSpecimen(m.LabOpticsControlsTitle(), "SDF · Snell · Seen/Under · GPU Backdrop", func() {
+			// 模式预设切换
+			modeLabels := []string{
+				m.LabOpticsModeOriginal(),
+				m.LabOpticsModeInternal(),
+				m.LabOpticsModeCross(),
+				m.LabOpticsModeReflect(),
+				m.LabOpticsModeCombined(),
 			}
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
-			kitButton(tunerLbl, kitButtonOpts{
-				Variant: btnSecondary,
-				Size:    sizeSM,
-				Icon:    iconLabTune,
-			}).OnClick(act(func() { o.showTuner = !o.showTuner }))
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
-			kitButton(m.LabOpticsResetPreset(), kitButtonOpts{
-				Variant: btnGhost,
-				Size:    sizeSM,
-			}).OnClick(act(func() {
-				o.resetTheme(dark)
-				setGlassOptics(*o.current(dark))
-				l.logEvent(m.LabOpticsResetPreset())
-			}))
-		})
-
-		// 实时光学诊断条：当前主题独立参数槽、捕获外扩边距、侧栏纹理估算与素材来源
-		look := glassLookFor(dark, glassLiquid)
-		resSide := resolveOptics(*cur, sideW, look, look.rimFor(sideW), false)
-		sideRect := ui.Rect{X: edge, Y: edge, W: sideW, H: 760}
-		scale := o.lastScale
-		if scale <= 0 {
-			scale = 1.25
-		}
-		fw, fh := int(1280*scale), int(820*scale)
-		baseFP := estimateGlassBackdropFootprint(sideRect, look.Blur, scale, 0, fw, fh)
-		curFP := estimateGlassBackdropFootprint(sideRect, resSide.blur, scale, resSide.captureMargin, fw, fh)
-		deltaKB := (curFP.TotalBytes - baseFP.TotalBytes) / 1024
-		nStr := fmt.Sprintf("%d", len(o.covers))
-		coverTag := m.LabOpticsCoversFallback(nStr)
-		if o.realCovers {
-			coverTag = m.LabOpticsCoversReal(nStr)
-		}
-		slotTag := m.LabOpticsSlotLight()
-		if dark {
-			slotTag = m.LabOpticsSlotDark()
-		}
-		if o.customized[b2i(dark)] {
-			slotTag = m.LabOpticsSlotCustom(slotTag)
-		}
-		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if s := p.Scale(); s > 0 {
-				o.lastScale = s
-			}
-		}).Children(func() {
-			kitBadge(slotTag, toneAccent)
-			kitBadge(fmt.Sprintf("Margin +%.0f DIP", resSide.captureMargin), toneGlass)
-			kitBadge(fmt.Sprintf("Sidebar Grab %dx%d · BD %dx%d (/%d)", curFP.GrabW, curFP.GrabH, curFP.BackdropW, curFP.BackdropH, curFP.Down), toneNeutral)
-			kitBadge(fmt.Sprintf("VRAM %.2f MB (%+d KB)", float64(curFP.TotalBytes)/(1024*1024), deltaKB), toneNeutral)
-			kitBadge(fmt.Sprintf("DualBlur %.0f / %.0f / Env %.0f DIP", resSide.blur, cur.BodyBlur, resSide.refract[3]), toneNeutral)
-			if cur.MultiDistance {
-				dMid := resSide.reflectGeom[0]
-				dNear := max(dMid*(1-0.55*resSide.multiSample[1]), 6)
-				dFar := dMid * (1 + 0.75*resSide.multiSample[1])
-				kitBadge(fmt.Sprintf("3-Ring %.0f/%.0f/%.0f DIP", dNear, dMid, dFar), toneGlass)
-			} else {
-				kitBadge(fmt.Sprintf("1-Ring %.0f / In %.0f / Band %.0f DIP", resSide.reflectGeom[0], resSide.reflectGeom[1], resSide.reflectGeom[2]), toneNeutral)
-			}
-			kitBadge(coverTag, toneNeutral)
-		})
-
-		// 实时调参面板（三列分组：折射 / 环境反射 / 合成；仅作用于当前主题参数槽）
-		ui.Show(live(func() bool { return o.showTuner }), func() {
-			ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Start), style.Margin(4, 0, 0, 0)).Children(func() {
-				l.opticsSliderGroup(dark, m.LabOpticsGroupRefract(), look, opticsRefractSliders)
-				l.opticsSliderGroup(dark, m.LabOpticsGroupReflect(), look, opticsReflectSliders)
-				l.opticsSliderGroup(dark, m.LabOpticsGroupSynth(), look, opticsSynthSliders)
-			})
-		})
-	})
-
-	// 2. 书库侧栏 4 大对照场景（大面积玻璃）
-	l.labSpecimen(m.LabOpticsSidebarTitle(), "220×460 DIP · Real Covers · 4.5:1 Nav Text", func() {
-		sceneLabels := []string{
-			m.LabOpticsScene1(),
-			m.LabOpticsScene2(),
-			m.LabOpticsScene3(),
-			m.LabOpticsScene4(),
-		}
-		ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-scene-scroll").Scrollbars(false).Children(func() {
+			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-mode-scroll").Scrollbars(false).Children(func() {
 				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				capsuleTabs(&o.sceneIdx, sceneLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
-					l.logEvent("Scene → " + sceneLabels[o.sceneIdx])
+				capsuleTabs(&o.modeIdx, modeLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
+					o.applyMode(o.modeIdx, dark)
+					setGlassOptics(*o.current(dark))
+					l.logEvent("Optics → " + modeLabels[o.modeIdx])
 				}))
 			})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
-			kitButton(m.LabOpticsNextCover(), kitButtonOpts{
-				Variant: btnSecondary,
-				Size:    sizeSM,
-			}).OnClick(act(func() {
-				o.heroCoverIdx = (o.heroCoverIdx + 1) % max(len(o.covers), 1)
-			}))
+
+			// 独立开关 + 诊断指标 + 面板折展
+			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+				l.opticsFlagToggle(dark, "internal", m.LabOpticsToggleInternal(), &cur.InternalRefract)
+				l.opticsFlagToggle(dark, "cross", m.LabOpticsToggleCross(), &cur.CrossBoundary)
+				l.opticsFlagToggle(dark, "reflect", m.LabOpticsToggleReflect(), &cur.EnvReflect)
+				l.opticsFlagToggle(dark, "multi", m.LabOpticsToggleMulti(), &cur.MultiDistance)
+				l.opticsFlagToggle(dark, "edgefade", m.LabOpticsToggleEdgeFade(), &cur.WindowEdgeFade)
+				ui.Spacer()
+				tunerLbl := m.LabOpticsTunerOpen()
+				if o.showTuner {
+					tunerLbl = m.LabOpticsTunerClose()
+				}
+				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+				kitButton(tunerLbl, kitButtonOpts{
+					Variant: btnSecondary,
+					Size:    sizeSM,
+					Icon:    iconLabTune,
+				}).OnClick(act(func() { o.showTuner = !o.showTuner }))
+				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+				kitButton(m.LabOpticsResetPreset(), kitButtonOpts{
+					Variant: btnGhost,
+					Size:    sizeSM,
+				}).OnClick(act(func() {
+					o.resetTheme(dark)
+					setGlassOptics(*o.current(dark))
+					l.logEvent(m.LabOpticsResetPreset())
+				}))
+			})
+
+			// 实时光学诊断条：当前主题独立参数槽、捕获外扩边距、侧栏纹理估算与素材来源
+			look := glassLookFor(dark, glassLiquid)
+			resSide := resolveOptics(*cur, sideW, look, look.rimFor(sideW), false)
+			sideRect := ui.Rect{X: edge, Y: edge, W: sideW, H: 760}
+			scale := o.lastScale
+			if scale <= 0 {
+				scale = 1.25
+			}
+			fw, fh := int(1280*scale), int(820*scale)
+			baseFP := estimateGlassBackdropFootprint(sideRect, look.Blur, scale, 0, fw, fh)
+			curFP := estimateGlassBackdropFootprint(sideRect, resSide.blur, scale, resSide.captureMargin, fw, fh)
+			deltaKB := (curFP.TotalBytes - baseFP.TotalBytes) / 1024
+			nStr := fmt.Sprintf("%d", len(o.covers))
+			coverTag := m.LabOpticsCoversFallback(nStr)
+			if o.realCovers {
+				coverTag = m.LabOpticsCoversReal(nStr)
+			}
+			slotTag := m.LabOpticsSlotLight()
+			if dark {
+				slotTag = m.LabOpticsSlotDark()
+			}
+			if o.customized[b2i(dark)] {
+				slotTag = m.LabOpticsSlotCustom(slotTag)
+			}
+			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Draw(func(p *ui.Painter, _ ui.Rect) {
+				if s := p.Scale(); s > 0 {
+					o.lastScale = s
+				}
+			}).Children(func() {
+				kitBadge(slotTag, toneAccent)
+				kitBadge(fmt.Sprintf("Margin +%.0f DIP", resSide.captureMargin), toneGlass)
+				kitBadge(fmt.Sprintf("Sidebar Grab %dx%d · BD %dx%d (/%d)", curFP.GrabW, curFP.GrabH, curFP.BackdropW, curFP.BackdropH, curFP.Down), toneNeutral)
+				kitBadge(fmt.Sprintf("VRAM %.2f MB (%+d KB)", float64(curFP.TotalBytes)/(1024*1024), deltaKB), toneNeutral)
+				kitBadge(fmt.Sprintf("DualBlur %.0f / %.0f / Env %.0f DIP", resSide.blur, cur.BodyBlur, resSide.refract[3]), toneNeutral)
+				if cur.MultiDistance {
+					dMid := resSide.reflectGeom[0]
+					dNear := max(dMid*(1-0.55*resSide.multiSample[1]), 6)
+					dFar := dMid * (1 + 0.75*resSide.multiSample[1])
+					kitBadge(fmt.Sprintf("3-Ring %.0f/%.0f/%.0f DIP", dNear, dMid, dFar), toneGlass)
+				} else {
+					kitBadge(fmt.Sprintf("1-Ring %.0f / In %.0f / Band %.0f DIP", resSide.reflectGeom[0], resSide.reflectGeom[1], resSide.reflectGeom[2]), toneNeutral)
+				}
+				kitBadge(coverTag, toneNeutral)
+			})
+
+			// 实时调参面板（三列分组：折射 / 环境反射 / 合成；仅作用于当前主题参数槽）
+			ui.Show(live(func() bool { return o.showTuner }), func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Start), style.Margin(4, 0, 0, 0)).Children(func() {
+					l.opticsSliderGroup(dark, m.LabOpticsGroupRefract(), look, opticsRefractSliders)
+					l.opticsSliderGroup(dark, m.LabOpticsGroupReflect(), look, opticsReflectSliders)
+					l.opticsSliderGroup(dark, m.LabOpticsGroupSynth(), look, opticsSynthSliders)
+				})
+			})
 		})
 
-		l.opticsSidebarStage(o.sceneIdx, cur)
+		// 2. 书库侧栏 4 大对照场景（大面积玻璃）
+		l.labSpecimen(m.LabOpticsSidebarTitle(), "220×460 DIP · Real Covers · 4.5:1 Nav Text", func() {
+			sceneLabels := []string{
+				m.LabOpticsScene1(),
+				m.LabOpticsScene2(),
+				m.LabOpticsScene3(),
+				m.LabOpticsScene4(),
+			}
+			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-scene-scroll").Scrollbars(false).Children(func() {
+					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					capsuleTabs(&o.sceneIdx, sceneLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
+						l.logEvent("Scene → " + sceneLabels[o.sceneIdx])
+					}))
+				})
+				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+				kitButton(m.LabOpticsNextCover(), kitButtonOpts{
+					Variant: btnSecondary,
+					Size:    sizeSM,
+				}).OnClick(act(func() {
+					o.heroCoverIdx = (o.heroCoverIdx + 1) % max(len(o.covers), 1)
+				}))
+			})
 
-		// 五种模式同屏并排对比条（同一封面边界切面）
-		ui.Column().Style(style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tk.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(m.LabOpticsCompareStrip()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink))
-			l.opticsFiveModeStrip(dark)
+			l.opticsSidebarStage(o.sceneIdx, cur)
+
+			// 五种模式同屏并排对比条（同一封面边界切面）
+			ui.Column().Style(style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(tk.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(m.LabOpticsCompareStrip()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink))
+				l.opticsFiveModeStrip(dark)
+			})
 		})
-	})
 
-	// 2b. 高饱和发光胶囊对照舞台（对标参考图 3 内折射卡片 & 图 4 外部彩光胶囊）
-	l.labSpecimen(m.LabOpticsNeonTitle(), "Dual Blur · Smooth Corner · Luminous Rim", func() {
-		l.opticsNeonReferenceStage()
-	})
+		// 2b. 高饱和发光胶囊对照舞台（对标参考图 3 内折射卡片 & 图 4 外部彩光胶囊）
+		l.labSpecimen(m.LabOpticsNeonTitle(), "Dual Blur · Smooth Corner · Luminous Rim", func() {
+			l.opticsNeonReferenceStage()
+		})
 
-	// 3. 小型玻璃组件：Tabs · Slider · Switch
-	l.labSpecimen(m.LabOpticsSmallTitle(), "SliderLens · Lift & Drag · Cross-Boundary", func() {
-		l.opticsSmallControlsStage()
-	})
+		// 3. 小型玻璃组件：Tabs · Slider · Switch
+		l.labSpecimen(m.LabOpticsSmallTitle(), "SliderLens · Lift & Drag · Cross-Boundary", func() {
+			l.opticsSmallControlsStage()
+		})
 
-	// 4. 中型玻璃组件：Popover · 浮动菜单 · 形变连续性沙盒
-	l.labSpecimen(m.LabOpticsMediumTitle(), "popMorph · Multi-Glass · Static/Morph Parity", func() {
-		l.opticsMediumAndMorphStage()
-	})
+		// 4. 中型玻璃组件：Popover · 浮动菜单 · 形变连续性沙盒
+		l.labSpecimen(m.LabOpticsMediumTitle(), "popMorph · Multi-Glass · Static/Morph Parity", func() {
+			l.opticsMediumAndMorphStage()
+		})
 	})
 }
 
@@ -881,19 +881,19 @@ func (l *labState) opticsMediumAndMorphStage() {
 				func(p ui.Element) {
 					p.Style(style.Width(280)).Label(m.LabOpticsOpenPopover()).AutoFocus()
 				}, func() {
-				ui.Column().Style(style.Padding(16), style.Gap(10)).Children(func() {
-					ui.Text(m.LabOpticsPopoverHeading()).Style(style.FontSize(fontTitle), style.FontWeight(600))
-					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-					capsuleTabs(&o.medPopTab,
-						m.CommonAll(), m.LabOpticsTabOngoing(), m.LabOpticsTabDone())
-					ui.Row().Style(style.Align(style.Center)).Children(func() {
-						unreadLbl := m.LabOpticsUnreadOnly()
-						ui.Text(unreadLbl).Style(style.FontSize(fontBody), style.Grow(1))
-						// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-						toggle(live(func() bool { return o.medPopSwitch }), act1(func(v bool) { o.medPopSwitch = v })).Label(unreadLbl)
+					ui.Column().Style(style.Padding(16), style.Gap(10)).Children(func() {
+						ui.Text(m.LabOpticsPopoverHeading()).Style(style.FontSize(fontTitle), style.FontWeight(600))
+						// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+						capsuleTabs(&o.medPopTab,
+							m.CommonAll(), m.LabOpticsTabOngoing(), m.LabOpticsTabDone())
+						ui.Row().Style(style.Align(style.Center)).Children(func() {
+							unreadLbl := m.LabOpticsUnreadOnly()
+							ui.Text(unreadLbl).Style(style.FontSize(fontBody), style.Grow(1))
+							// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+							toggle(live(func() bool { return o.medPopSwitch }), act1(func(v bool) { o.medPopSwitch = v })).Label(unreadLbl)
+						})
 					})
 				})
-			})
 
 			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			menuBtn := kitButton(m.LabOpticsOpenFloatMenu(), kitButtonOpts{

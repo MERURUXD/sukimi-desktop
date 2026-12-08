@@ -75,23 +75,23 @@ func (l *labState) overlaysPage() {
 				func(p ui.Element) {
 					p.Style(s.Width(300)).Label(m.LabOvFilterPopover()).AutoFocus()
 				}, func() {
-				ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
-					ui.Text(m.LabOvQuickFilter()).Style(s.FontSize(fontTitle), s.FontWeight(600))
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					capsuleTabsWith(&l.popFilterTab, capsuleTabsOpts{Size: sizeSM}, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
-					ui.Row().Style(s.Align(s.Center)).Children(func() {
-						ui.Text(m.LabOvOnlyUnread()).Style(s.FontSize(fontBody), s.Grow(1))
-						// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-						toggle(live(func() bool { return l.popOnlyUnread }), act1(func(v bool) { l.popOnlyUnread = v })).Label(m.LabOvOnlyUnread())
-					})
-					ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(m.LabOvCoverSize()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-						// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
-						slider(&l.popZoom, 40, 100, ui.SliderOptions{Step: 2}).Label(m.LabOvCoverSize()).Style(s.Grow(1))
+					ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+						ui.Text(m.LabOvQuickFilter()).Style(s.FontSize(fontTitle), s.FontWeight(600))
+						// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+						capsuleTabsWith(&l.popFilterTab, capsuleTabsOpts{Size: sizeSM}, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
+						ui.Row().Style(s.Align(s.Center)).Children(func() {
+							ui.Text(m.LabOvOnlyUnread()).Style(s.FontSize(fontBody), s.Grow(1))
+							// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+							toggle(live(func() bool { return l.popOnlyUnread }), act1(func(v bool) { l.popOnlyUnread = v })).Label(m.LabOvOnlyUnread())
+						})
+						ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+							// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(m.LabOvCoverSize()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
+							// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
+							slider(&l.popZoom, 40, 100, ui.SliderOptions{Step: 2}).Label(m.LabOvCoverSize()).Style(s.Grow(1))
+						})
 					})
 				})
-			})
 		})
 	})
 
