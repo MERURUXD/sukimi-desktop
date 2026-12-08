@@ -37,10 +37,10 @@ func (f shotCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, 
 	s.size, s.shot = ui.Point{X: box.W, Y: box.H}, true
 }
 
-// rect 为入口上一帧在窗口中的位置；滚出视野或不在当前页时为空。
-type readerEntry struct {
-	key    string
-	rect   ui.Rect
+// 保留模式下建元素时还没有布局，也不会因为点了某一行而重建它：各入口建好时先登记，位置等过渡要用时再读。
+// 撤掉的元素读出来是空矩形。
+type readerDoor struct {
+	el     ui.Element
 	radius float32
 }
 
@@ -54,24 +54,16 @@ func entryKey(kind string, id int) string { return kind + ":" + strconv.Itoa(id)
 
 const entryChapter = "ch"
 
-func (a *app) enterFrom(key string) {
-	if a.entry.key != key {
-		a.entry = readerEntry{key: key}
-	}
-}
+func (a *app) enterFrom(key string) { a.entry = key }
 
 func (a *app) entryAt(key string, e ui.Element, radius float32) {
-	if a.entry.key != key {
-		return
+	if a.doors == nil {
+		a.doors = map[string]readerDoor{}
 	}
-	a.entry.rect, a.entry.radius = e.Bounds(), radius
-	// 退场期间隐藏原入口，改由收缩框内的 faceCamera 绘制，落位瞬间无缝接管。
-	if m := a.motion; m != nil && m.exit && m.run {
-		e.Effect(faceCamera{m})
-	}
+	a.doors[key] = readerDoor{e, radius}
 }
 
-// m.door.W == 0（入口尚未上报位置或已滚出视野）时原地照常绘制，避免短暂消失。
+// m.door.W == 0（入口尚未布局或已滚出视野）时原地照常绘制，避免短暂消失。
 type faceCamera struct{ m *readerMotion }
 
 func (faceCamera) EffectMargin() ui.Point { return ui.Point{} }
@@ -100,6 +92,14 @@ type readerMotion struct {
 	door       ui.Rect // 为空时居中略缩淡入淡出
 	doorR      float32
 	face       *ui.Canvas
+	faced      ui.Element // 正挂着 faceCamera 的入口
+}
+
+func (a *app) dropMotion() {
+	if m := a.motion; m != nil {
+		m.faced.Effect(nil)
+		a.motion = nil
+	}
 }
 
 func (a *app) motionTick() bool {
@@ -114,7 +114,7 @@ func (a *app) motionTick() bool {
 		want = screenMain
 	}
 	if a.screen != want || (want == screenReader) != (a.reader != nil) {
-		a.motion = nil
+		a.dropMotion()
 		return false
 	}
 	now, reduce := c.Now(), a.reduceMotion
@@ -126,20 +126,39 @@ func (a *app) motionTick() bool {
 			a.leaveReader()
 		}
 		if !m.shot || reduce {
-			a.motion = nil
+			a.dropMotion()
 			return false
 		}
 		m.run, m.start = true, now
 	}
 	if reduce || now.Sub(m.start) >= flightDuration {
-		a.motion = nil
+		a.dropMotion()
 		return false
 	}
-	// 入口位置在列表布局阶段上报，晚于本帧覆盖层绘制，因此延迟到下一帧开头采集。
-	if r := a.entry.rect; r.W > 0 && r.H > 0 && r.X+r.W/2 >= 0 && r.X+r.W/2 <= m.size.X && r.Y+r.H/2 >= 0 && r.Y+r.H/2 <= m.size.Y {
-		m.door, m.doorR = r, a.entry.radius
-	}
+	a.markDoor()
 	return true
+}
+
+// markDoor 记下入口现在的位置。读到的是上一次布局的结果，刚重建、还没布局的元素是空的，那时留着先前记下的。
+// 进场在换画面之前就记一次（enterReader），之后每帧跟着更新；退场时主界面是新建的，晚一帧才读得到。
+func (a *app) markDoor() {
+	m := a.motion
+	d := a.doors[a.entry]
+	r := d.el.Bounds()
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	// 还没截图时不知道画面多大
+	if m.shot && (r.X+r.W/2 < 0 || r.X+r.W/2 > m.size.X || r.Y+r.H/2 < 0 || r.Y+r.H/2 > m.size.Y) {
+		return
+	}
+	m.door, m.doorR = r, d.radius
+	// 退场期间隐藏原入口，改由收缩框内的 faceCamera 绘制，落位瞬间无缝接管。
+	if m.exit && m.faced != d.el {
+		m.faced.Effect(nil)
+		m.faced = d.el
+		d.el.Effect(faceCamera{m})
+	}
 }
 
 func (m *readerMotion) entering() bool { return m != nil && !m.exit && m.run }
@@ -376,14 +395,13 @@ func (a *app) closeReader() {
 	}
 	// 展开途中或断网书架均不演退场（展开中截图是半张混合画面，断网无主界面可垫）
 	if a.reduceMotion || m != nil || a.conn == nil || len(a.reader.pages) == 0 {
-		a.motion = nil
+		a.dropMotion()
 		a.leaveReader()
 		return
 	}
 	// 章节行入口退回当前正读的那一话，而非进入时的那一话
-	if r := a.reader; strings.HasPrefix(a.entry.key, entryChapter+":") {
-		a.entry.key = entryKey(entryChapter, r.d.chapters[r.pages[r.index].ch].id)
+	if r := a.reader; strings.HasPrefix(a.entry, entryChapter+":") {
+		a.entry = entryKey(entryChapter, r.d.chapters[r.pages[r.index].ch].id)
 	}
-	a.entry.rect = ui.Rect{} // 清空旧矩形，等切回主界面后重新采集
 	a.motion = &readerMotion{exit: true}
 }

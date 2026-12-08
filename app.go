@@ -171,7 +171,8 @@ type app struct {
 	awakeRelease    func() // 阅读时屏幕常亮的解除函数
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
 	windowAway      bool   // 窗口藏到托盘或最小化了
-	entry           readerEntry
+	entry           string // 进阅读器时点的入口
+	doors           map[string]readerDoor
 	motion          *readerMotion
 	reduceMotion    bool         // 点击回调内无法读取 Context，每帧缓存
 	afterClick      func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
@@ -276,7 +277,8 @@ func (a *app) resetSession() {
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
-	a.entry, a.motion = readerEntry{}, nil
+	a.dropMotion()
+	a.entry, a.doors = "", nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
 	a.syncAwake()
 	a.leaveFullScreen()
