@@ -50,7 +50,7 @@ func TestShikiAccountSettings(t *testing.T) {
 	h.until("写完", func() bool { return h.a.accountSettings.saving == "" })
 
 	h.until("上限可填", func() bool { return h.a.settingTexts["dl-limit"] != nil })
-	h.a.settingTexts["dl-limit"].text = "1001"
+	act(func() { h.a.settingTexts["dl-limit"].text = "1001" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("超出上限的提示", func() bool {

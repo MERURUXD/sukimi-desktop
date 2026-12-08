@@ -165,14 +165,14 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
 
 	d := h.a.draftText("par", "6")
-	d.text = "abc"
+	act(func() { d.text = "abc" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
 	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
 		t.Fatalf("填错的数字不该写进去：%v", w)
 	}
-	d.text = "3"
+	act(func() { d.text = "3" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存来源数", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
@@ -362,7 +362,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
 	}
 
-	h.a.settingTexts["sy-key"].text = "demo-key-123"
+	act(func() { h.a.settingTexts["sy-key"].text = "demo-key-123" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存 Key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
@@ -373,7 +373,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatalf("API Key 没按原样交给服务端：%d 次", len(b.keys))
 	}
 
-	h.a.settingTexts["sy-interval"].text = "30"
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存间隔", func() bool {

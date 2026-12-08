@@ -85,7 +85,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	}
 
 	d := h.a.draftText("server-image-cache", "1024")
-	d.text = "很多"
+	act(func() { d.text = "很多" })()
 	h.tt.Frame()
 	scrollInto(h, zh.SettingsActionSave())
 	h.click(zh.SettingsActionSave())
@@ -93,7 +93,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	if f.saving || f.saveErr != nil {
 		t.Fatal("填错的数字发给了服务端")
 	}
-	d.text = "32"
+	act(func() { d.text = "32" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("服务端拒掉", func() bool { return !f.saving && !f.loading && f.saveErr != nil })
@@ -104,7 +104,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 		t.Fatalf("拒掉后服务端是 %+v", got)
 	}
 
-	d.text = "2048"
+	act(func() { d.text = "2048" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("写失败后重读", func() bool { return !f.saving && !f.loading && f.settings.ImageCacheMiB == 2048 })
