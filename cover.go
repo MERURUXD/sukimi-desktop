@@ -89,6 +89,10 @@ func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label str
 		}
 		if m.coverWaited {
 			m.coverWaited, m.coverShownAt = false, c.Now()
+			// 减少动画时到的封面就是显示完了的，之后打开动画重建格子不能再淡入一次
+			if a.reduceMotion {
+				m.coverShownAt = time.Time{}
+			}
 		}
 		if a.reduceMotion || m.coverShownAt.IsZero() {
 			return 1

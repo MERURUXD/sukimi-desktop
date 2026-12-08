@@ -10,15 +10,15 @@ import (
 )
 
 // mygo 无内置整屏主题过渡，通过两步实现：
-//  1. 拍：点击后首帧仍按旧外观绘制，经根元素 shotCamera（readermotion.go）截存整屏；
-//  2. 揭：随后按新外观绘制，在最上层叠加旧画面并挖出扩散圆洞。
-// 主题设置已在点击时生效；若截屏失败或窗口尺寸变化则直接结束过渡，不阻塞。
+//  1. 拍：点击后先不换外观，经根元素 shotCamera（readermotion.go）截存整屏；
+//  2. 揭：截到后才应用新外观，在最上层叠加旧画面并挖出扩散圆洞。
+// 若截屏失败、新外观迟迟不到或窗口尺寸变化则直接结束过渡，不阻塞。
 
 const (
 	shiftDuration = 560 * time.Millisecond
-	// 一帧可能构建多次，拍照阶段最多等待构建次数
+	// 拍照阶段最多等待的帧数
 	shiftPatience = 8
-	// 截屏后等待新外观生效的超时，避免「跟随系统」下主题未变化时卡住
+	// 应用外观后等它生效的超时，避免「跟随系统」下主题未变化时卡住
 	shiftWait = 250 * time.Millisecond
 )
 
@@ -37,57 +37,118 @@ type themeShift struct {
 	stage    shiftStage
 	fromDark bool
 	origin   ui.Point // 窗口坐标
-	builds   int
+	apply    func()   // 尚未应用的新外观
+	frames   int
 	shotAt   time.Time
 	start    time.Time
+	k        float32 // 圆洞扩散进度
+	repaint  func()
 }
 
-func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
+// beginShift 换外观：能做过渡时 apply 等旧画面截到后再调，否则立即调。
+func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point, apply func()) {
 	a.shift = nil
-	if !reduceMotion && a.screen == screenMain {
-		a.shift = &themeShift{fromDark: fromDark, origin: origin}
+	if reduceMotion || a.screen != screenMain {
+		apply()
+		return
+	}
+	a.shift = &themeShift{fromDark: fromDark, origin: origin, apply: apply}
+}
+
+// shiftDriver 在根视图里装一次，有过渡时逐帧推进。
+func (a *app) shiftDriver() {
+	c := ui.Current()
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		s := a.shift
+		if s == nil {
+			return false
+		}
+		if !a.shiftTick(s, f.Now, c.Theme().Dark, kitPrefs().ReduceMotion) {
+			s.applyOnce()
+			a.shift = nil
+			touch()
+			return false
+		}
+		return true
+	})
+	ui.Watch(live(func() *themeShift { return a.shift }), func(s, _ *themeShift) {
+		if s != nil {
+			loop.Start()
+		}
+	})
+}
+
+func (s *themeShift) applyOnce() {
+	if apply := s.apply; apply != nil {
+		s.apply = nil
+		apply()
 	}
 }
 
-// 返回本次构建应使用的深浅色状态。
-func (a *app) shiftTick(dark bool) bool {
-	if a.shift != nil {
-		a.shift = nil
+// shiftTick 报告过渡是否继续。
+func (a *app) shiftTick(s *themeShift, now time.Time, dark, reduceMotion bool) bool {
+	if reduceMotion || a.screen != screenMain {
+		return false
 	}
-	return dark
+	if s.stage == shiftShoot {
+		if !s.shot {
+			s.frames++
+			return s.frames <= shiftPatience
+		}
+		s.stage, s.shotAt = shiftReveal, now
+		s.applyOnce()
+		touch()
+		return true
+	}
+	if s.start.IsZero() {
+		if dark == s.fromDark {
+			return now.Sub(s.shotAt) <= shiftWait
+		}
+		s.start = now
+	}
+	if now.Sub(s.start) >= shiftDuration {
+		return false
+	}
+	s.k = shiftEase(float32(now.Sub(s.start)) / float32(shiftDuration))
+	if s.repaint != nil {
+		s.repaint()
+	}
+	return true
 }
 
 func (a *app) shiftCover() {
-	c := ui.Current()
-	s := a.shift
-	if s == nil || s.stage != shiftReveal {
-		return
-	}
-	k := float32(0)
-	if !s.start.IsZero() {
-		k = shiftEase(min(float32(c.Now().Sub(s.start))/float32(shiftDuration), 1))
-	}
-	ui.Box().Key("themeShift").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W != s.size.X || r.H != s.size.Y {
+	ui.DynamicOn(live(func() *themeShift {
+		if s := a.shift; s != nil && s.stage == shiftReveal {
+			return s
+		}
+		return nil
+	}), func(s *themeShift) {
+		if s == nil {
 			return
 		}
-		old := func() { p.ImageRegion(s.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{}) }
-		if k <= 0 {
-			old()
-			return
-		}
-		dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
-		far := float32(math.Hypot(float64(dx), float64(dy)))
-		var hole ui.Path
-		hole.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
-		hole.Circle(s.origin.X, s.origin.Y, far*k).FillRule(ui.EvenOdd)
-		p.ClipPath(&hole, old)
+		box := ui.Box().Key("themeShift").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+		s.repaint = box.Repaint
+		box.Draw(func(p *ui.Painter, r ui.Rect) {
+			if r.W != s.size.X || r.H != s.size.Y {
+				return
+			}
+			old := func() { p.ImageRegion(s.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{}) }
+			if s.k <= 0 {
+				old()
+				return
+			}
+			dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
+			far := float32(math.Hypot(float64(dx), float64(dy)))
+			var hole ui.Path
+			hole.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
+			hole.Circle(s.origin.X, s.origin.Y, far*s.k).FillRule(ui.EvenOdd)
+			p.ClipPath(&hole, old)
+		})
 	})
 }
 
 // 设定为「跟随系统」时不改配置，仅写入本次运行的临时覆盖 themeOverride。
 func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
-	a.beginShift(dark, reduceMotion, origin)
 	to := "dark"
 	if dark {
 		to = "light"
@@ -98,7 +159,7 @@ func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 		a.cfg.Appearance = to
 		a.saveConfig()
 	}
-	a.applyAppearance()
+	a.beginShift(dark, reduceMotion, origin, a.applyAppearance)
 }
 
 func (a *app) followsSystem() bool { return pick(appearances, a.cfg.Appearance) == 0 }
@@ -131,7 +192,13 @@ func (a *app) themeToggle() {
 	}
 	hover := ui.NewAnimated(0, ui.Animation{Duration: 180 * time.Millisecond})
 	press := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
-	moon := ui.NewAnimated(float32(b2i(dark)), toggleMorph)
+	// 换主题时整页重建，过渡中的按钮从旧形态变过去
+	from := dark
+	if a.shift != nil {
+		from = a.shift.fromDark
+	}
+	moon := ui.NewAnimated(float32(b2i(from)), toggleMorph)
+	moon.Set(float32(b2i(dark)))
 
 	b := ui.ButtonBase().Key("themeToggle").Label(label).Tooltip(tip).Style(
 		style.Width(toggleSize), style.Height(toggleSize), style.Radius(toggleSize/2), style.NoShrink(true),

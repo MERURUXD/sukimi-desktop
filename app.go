@@ -407,16 +407,12 @@ func (a *app) view() {
 	a.now = c.Now()
 	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
-	c.SetTheme(appTheme(ui.Untrack(func() bool { return c.Theme().Dark }), ui.Untrack(func() bool { return c.Preferences().HighContrast })))
-
-	type themeKey struct{ dark, hc bool }
-	ui.Watch(func() themeKey {
-		return themeKey{dark: c.Theme().Dark, hc: c.Preferences().HighContrast}
-	}, func(k, _ themeKey) {
-		if want := appTheme(k.dark, k.hc); c.Theme() != want {
-			c.SetTheme(want)
-		}
-	})
+	// 用 SetThemes 而不是 SetTheme：后者固定主题，不再跟随系统深浅色
+	highContrast := func() bool { return c.Preferences().HighContrast }
+	themes := func(hc bool) { c.SetThemes(appTheme(false, hc), appTheme(true, hc)) }
+	themes(ui.Untrack(highContrast))
+	ui.Watch(highContrast, func(hc, _ bool) { themes(hc) })
+	a.shiftDriver()
 	ui.Watch(func() bool { return c.Preferences().ReduceMotion }, func(v, _ bool) {
 		a.reduceMotion = v
 	})
@@ -537,9 +533,12 @@ func (a *app) mainView() {
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	ui.Effect(func() {
 		epoch.Get()
-		if m := a.motion; m != nil && !m.exit && !m.run {
+		switch m, s := a.motion, a.shift; {
+		case m != nil && !m.exit && !m.run:
 			root.Effect(shotCamera{&m.screenShot})
-		} else {
+		case s != nil && s.stage == shiftShoot:
+			root.Effect(shotCamera{&s.screenShot})
+		default:
 			root.Effect(nil)
 		}
 	})

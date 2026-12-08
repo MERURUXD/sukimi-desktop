@@ -87,6 +87,7 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 		t.Fatal("侧栏里没有切换按钮")
 	}
 	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame() // 旧画面在点击那帧绘制时截下，下一帧换外观
 	s := h.a.shift
 	if s == nil || !s.shot || s.stage != shiftReveal {
 		t.Fatalf("点完该拍到旧画面等着揭开：%+v", s)
@@ -137,11 +138,13 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.until("封面", h.coversLanded) // 逐像素比对，载入流光会被算进差异
+	h.tt.Advance(coverFadeIn)     // 渐显末段差一个色阶，也要等它走完
 	btn, _ := h.tt.AccessNamed(zh.ThemeSwitchDark())
 	h.tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
 	before := h.tt.Image()
 	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
 	if s := h.a.shift; s == nil || s.stage != shiftReveal {
 		t.Fatalf("没拍到：%+v", s)
 	}

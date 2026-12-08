@@ -317,8 +317,7 @@ func (a *app) lookSettings() {
 				a.cfg.Appearance, a.themeOverride = v, ""
 				a.saveConfig()
 				at := pickBtn.Bounds()
-				a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-				a.applyAppearance()
+				a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, a.applyAppearance)
 			})
 		a.appIconSetting()
 	})

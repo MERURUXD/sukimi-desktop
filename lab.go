@@ -401,7 +401,7 @@ func (l *labState) syncEnvironment() {
 	}
 	l.host.now = c.Now()
 	l.host.reduceMotion = kitPrefs().ReduceMotion
-	if want := appTheme(l.host.shiftTick(l.dark), kitPrefs().HighContrast); c.Theme() != want {
+	if want := appTheme(l.dark, kitPrefs().HighContrast); c.Theme() != want {
 		c.SetTheme(want)
 	}
 }
@@ -482,9 +482,15 @@ func (l *labState) view() {
 	})
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
-	if s := l.host.shift; s != nil && s.stage == shiftShoot {
-		root.Effect(shotCamera{&s.screenShot})
-	}
+	l.host.shiftDriver()
+	ui.Effect(func() {
+		epoch.Get()
+		if s := l.host.shift; s != nil && s.stage == shiftShoot {
+			root.Effect(shotCamera{&s.screenShot})
+		} else {
+			root.Effect(nil)
+		}
+	})
 	root.Children(func() {
 		ui.DynamicOn(look.Get, func(labLook) {
 			defer l.buildTimer()()
@@ -755,8 +761,7 @@ func (l *labState) labThemeToggle() {
 	b.OnClick(act(func() {
 		from := l.dark
 		at := b.Bounds()
-		l.host.beginShift(from, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-		l.dark = !from
+		l.host.beginShift(from, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, func() { l.dark = !from })
 		if from {
 			l.logEvent(m.ThemeSwitchLight())
 		} else {

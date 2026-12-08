@@ -500,11 +500,10 @@ func (l *labState) motionPage() {
 			btn := kitButton(m.LabMotThemeReveal(), kitButtonOpts{
 				Variant: btnGlass, Size: sizeMD, Icon: iconLabSparkles,
 			})
-			at := btn.Bounds()
 			btn.OnClick(act(func() {
+				at := btn.Bounds()
 				dark := c.Theme().Dark
-				l.host.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-				l.dark = !dark
+				l.host.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, func() { l.dark = !dark })
 				l.logEvent("themeShift reveal")
 			}))
 		})
