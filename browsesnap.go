@@ -16,6 +16,9 @@ func browseSnapVersion(kind backend.Kind) string { return snapVersion(kind, brow
 // takeSources、takeExtensions 采用取回的列表，取到了就存一份。结果交出去后不再改：set* 只从里面读。
 func (a *app) takeSources(b *browse, r []backend.Source, err error) {
 	b.setSources(r, err)
+	if a.search != nil {
+		a.searchSources(a.search) // 全局搜索在等图源列表
+	}
 	if err == nil {
 		a.saveSnap(sourcesSnapName, browseSnapVersion(a.kind()), r)
 	}
