@@ -300,12 +300,13 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	segEls := make([]ui.Element, len(labels))
 	segHov := make([]*ui.Animated, len(labels))
 	textAttr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
-	shaped := make([]*struct {
-		w, h float32
-	}, len(labels))
+	// 放得下的标签由轨道按镜片边缘切色画出，元素里的文字透明；放不下的由元素画（带省略号）。
+	shaped := make([]struct{ w, h float32 }, len(labels))
+	split := make([]*ui.Signal[bool], len(labels))
 	for i, lbl := range labels {
 		ly := ui.ShapeText(lbl, textAttr, 0)
-		shaped[i] = &struct{ w, h float32 }{w: ly.Width, h: ly.Height}
+		shaped[i].w, shaped[i].h = ly.Width, ly.Height
+		split[i] = ui.NewSignal(false)
 		segHov[i] = ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
 	}
 
@@ -474,6 +475,9 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				ui.Text(lbl).Style(
 					style.FontSize(fs), style.FontWeight(style.Weight(tm.fontWeight)), style.SingleLine(true),
 					style.TextColor(func() style.Color {
+						if split[i].Get() {
+							return style.Transparent
+						}
 						if sig.Get() == i {
 							return tk.Ink
 						}
@@ -486,6 +490,12 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 
 	trackSize := track.Size()
 	ui.Watch(trackSize.Get, func(sz, _ ui.Size) {
+		if sz.Width > 0 {
+			spans, _ := spansOf()
+			for i, sp := range spans {
+				split[i].Set(sp.w > 0 && shaped[i].w <= sp.w-2*tm.padX+1.5)
+			}
+		}
 		if sz.Width > 0 && !dragging {
 			syncPill(true)
 		}
@@ -526,8 +536,9 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		pillW.Get()
 		stretch.Get()
 		lift.Get()
-		for _, h := range segHov {
+		for i, h := range segHov {
 			h.Get()
+			split[i].Get()
 		}
 		track.Repaint()
 	})
@@ -616,6 +627,27 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			restA = frost * frost
 		}
 		paintRestPill(p, lensBox, restA)
+
+		// 同帧按镜片边缘切色：画在透镜之前，抬起时一起被放大折射
+		splitL, splitR := lensBox.X, lensBox.X+lensBox.W
+		for i, sp := range spans {
+			if !split[i].Peek() {
+				continue
+			}
+			tx := tr.X + (sp.x+(sp.w-shaped[i].w)*0.5)*scaleX
+			ty := tr.Y + (tr.H-shaped[i].h)*0.5
+			layout := p.ShapeText(labels[i], textAttr, 0)
+			inactive := tk.InkSecondary.Mix(tk.Ink, 0.50*segHov[i].Peek()*hoverFade)
+			part := func(from, to float32, col style.Color) {
+				if to > from {
+					p.Clip(ui.Rect{X: from, Y: tr.Y, W: to - from, H: tr.H}, 0, func() { p.Text(layout, tx, ty, col) })
+				}
+			}
+			left, right := tx-2, tx+shaped[i].w+2
+			part(left, min(right, splitL), inactive)
+			part(max(left, splitL), min(right, splitR), tk.Ink)
+			part(max(left, splitR), right, inactive)
+		}
 		if up01 > 0.004 && kind != sliderLensSolid {
 			paintSliderLens(p, sliderLensParams{
 				box:        lensBox,

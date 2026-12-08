@@ -20,9 +20,12 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 	a.menu = &popMenu{x: 40, y: 40, ox: 40, oy: 40, label: "测试菜单", items: []menuItem{
 		{label: "第一项"}, {label: "第二项"}, {label: "第三项"},
 	}}
+	// 和应用里一样套 themeScope：换偏好后菜单按新偏好重建
 	tt := newTester(func() {
-		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
-		a.menuView(1000, 700)
+		themeScope(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
+			a.menuView(1000, 700)
+		})
 	})
 	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
@@ -48,8 +51,8 @@ func TestMenuHighlightSlides(t *testing.T) {
 		t.Fatalf("刚打开时第一项不比第二项暗：%d、%d", lit, bare)
 	}
 	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
-	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
+	// MoveTo 与 Advance 各带一帧，这样采样在移过去后约 70ms
+	tt.Advance(40 * time.Millisecond)
 	if mid := lum(tt.Image(), x, ys[1]); mid >= bare {
 		t.Errorf("滑到一半时第二项没有底色经过：%d，原来 %d", mid, bare)
 	}
