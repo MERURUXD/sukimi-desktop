@@ -773,7 +773,10 @@ func (a *app) libraryView() {
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
-						a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", inFlowToolsMinW, a.libraryTabs, a.libraryTools)
+						var sortW func() float32
+						tools := a.shelfBar.inFlow(&a.shelfList, "shelf-ctrl", shelfToolsFixedW, a.libraryTabs, func() { sortW = a.libraryTools() })
+						// 排序按钮随文案变宽，最小宽按它实际的宽度补上
+						tools.Style(style.MinWidth(func() float32 { return shelfToolsFixedW + sortW() }))
 					})
 				case 1:
 					ui.Dynamic(func() {
@@ -1219,7 +1222,8 @@ func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	}))
 }
 
-func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) {
+// inFlow 返回右侧控件组。rightMin 大于 0 时它可收缩到这么宽，否则不缩。
+func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) (tools ui.Element) {
 	stuck := func() bool { return b.stuck(list) }
 	ctrl := ui.Row().Key(key).IgnoreInput(stuck).Style(
 		style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
@@ -1245,7 +1249,9 @@ func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, le
 			r.Style(style.NoShrink(true))
 		}
 		r.Children(right)
+		tools = r
 	})
+	return tools
 }
 
 func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
@@ -1357,12 +1363,12 @@ func (a *app) libraryIsland() {
 
 const stickyGap = 8
 
-// 窄窗口收缩顺序：先搜索框缩至 searchMinW，再排序按钮缩至仅图标（sortMinW），最后才裁剪左侧作品数。
+// 窄窗口收缩顺序：先搜索框缩至 searchMinW，再由分类栏让位（横向滚动）。
 const (
-	searchW         = 180
-	searchMinW      = 98
-	sortMinW        = 45 // 内边距 12×2 + 图标 15 + 间距 6
-	inFlowToolsMinW = searchMinW + sortMinW + 3*ctrlH + 4*8
+	searchW    = 180
+	searchMinW = 98
+	// 书库控件组里除排序按钮外最少要占的宽：搜索框、三个图标按钮、四处间距
+	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
 )
 
 func (a *app) libraryTabs() {
@@ -1416,7 +1422,8 @@ func (a *app) libraryTabs() {
 	})
 }
 
-func (a *app) libraryTools() {
+// libraryTools 返回排序按钮此刻的宽度。
+func (a *app) libraryTools() (sortW func() float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -1441,6 +1448,8 @@ func (a *app) libraryTools() {
 		ui.Text(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(face)
+	sortSize := sort.Size()
+	sortW = func() float32 { return sortSize.Get().Width }
 	glyph := func() {
 		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(face)
 	}
@@ -1490,6 +1499,7 @@ func (a *app) libraryTools() {
 		a.checkUpdates()
 		a.say(m.LibraryCheckUpdatesStarted())
 	}))
+	return sortW
 }
 
 // 仅持久化排序，分类与筛选不保存。
