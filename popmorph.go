@@ -18,6 +18,8 @@ type popSource struct {
 	hovered *bool
 	tint    s.Color
 	glyph   func()
+	// reopen 是收起途中再点按钮时走的打开逻辑，和按钮的点击一致；空表示打开只需置 *open。
+	reopen func()
 }
 
 // popView 是形变一帧画面的全部输入。
@@ -97,6 +99,10 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
 			// 收起中的面板仍盖着触发按钮，而浮层面板整个矩形都拦指针（忽略输入也一样）：
 			// 内容忽略输入，按钮那一块由一个看不见的接收块代它重新打开。
+			reopen := src.reopen
+			if reopen == nil {
+				reopen = act(func() { *open = true })
+			}
 			ui.Show(live(func() bool { return !*open }), func() {
 				box, a := p.LayoutBounds(), anchor.Bounds()
 				if box.X >= a.X+a.W || a.X >= box.X+box.W || box.Y >= a.Y+a.H || a.Y >= box.Y+box.H {
@@ -104,7 +110,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				}
 				ui.Box().AccessHidden(true).Style(
 					s.Position(s.Absolute), s.Left(a.X-box.X), s.Top(a.Y-box.Y), s.Width(a.W), s.Height(a.H), s.ZIndex(2),
-				).OnClick(act(func() { *open = true }))
+				).OnClick(reopen)
 			})
 
 			hidden := false

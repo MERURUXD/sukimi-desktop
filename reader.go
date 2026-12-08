@@ -1754,7 +1754,7 @@ func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radiu
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true}, radius, place, panel, body)
+	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which })}, radius, place, panel, body)
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {

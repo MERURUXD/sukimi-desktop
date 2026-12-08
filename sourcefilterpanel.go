@@ -27,7 +27,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 	b.Children(func() {
 		ui.Show(func() bool { return n() > 0 }, func() { countDot(strconv.Itoa(n())) })
 	})
-	b.OnClick(act(func() {
+	press := act(func() {
 		p.filterFromIsland = false
 		if p.filters.editing {
 			p.cancelSourceFilters()
@@ -36,8 +36,10 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 			a.openSourceFilters(p)
 			a.menu = nil
 		}
-	}))
+	})
+	b.OnClick(press)
 	src := popSource{
+		reopen:  press,
 		glass:   true,
 		hovered: &hov,
 		glyph: func() {
@@ -97,7 +99,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 		animIcon(iconFilter, 15, iconAnimOpts{Hovered: hov.Get})
 		ui.Show(func() bool { return n() > 0 }, func() { countDot(strconv.Itoa(n())) })
 	})
-	b.OnClick(act(func() {
+	press := act(func() {
 		p.filterFromIsland = true
 		if p.filters.editing {
 			p.cancelSourceFilters()
@@ -106,8 +108,10 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 			a.openSourceFilters(p)
 			a.menu = nil
 		}
-	}))
+	})
+	b.OnClick(press)
 	src := popSource{
+		reopen:  press,
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))

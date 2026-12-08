@@ -11,6 +11,7 @@ import (
 
 // 开着的菜单按 key 记在 app.menus 里，退场动画放完才删，以便切开另一个菜单时上一个还能缩回。
 type choiceMenu struct {
+	press  func() // 触发按钮的点击
 	open   bool
 	motion popMotion
 	hi     int          // 高亮项在筛出的项里的位置，-1 为无
@@ -112,7 +113,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 			m.lastPtr, m.hasPtr = e.Window, true
 		}
 	})
-	b.OnClick(act(func() {
+	m.press = act(func() {
 		m.open, m.hi, m.query, m.matched = !m.open, -1, "", ""
 		a.menu = nil
 		m.pressAt = time.Time{}
@@ -129,7 +130,8 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 				onOpen(m)
 			}
 		}
-	}))
+	})
+	b.OnClick(m.press)
 	return m
 }
 
@@ -154,6 +156,7 @@ func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, la
 
 func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width func() float32, getItems func() []menuChoice) {
 	c := ui.Current()
+	src.reopen = m.press
 	popMorph(b, &m.open, &m.motion, src, menuR, func() ui.Placement { return morphPlacement(b, at) }, func(p ui.Element) {
 		p.Label(label).Style(
 			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),

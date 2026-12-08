@@ -225,13 +225,15 @@ func (a *app) filterButton() {
 			countDot(strconv.Itoa(activeN()))
 		})
 	})
-	b.OnClick(act(func() {
+	press := act(func() {
 		a.filterFromIsland = false
 		a.filterOpen = !a.filterOpen
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
-	}))
+	})
+	b.OnClick(press)
 	src := popSource{
+		reopen:  press,
 		glass:   true,
 		hovered: &hov,
 		glyph: func() {
@@ -287,13 +289,15 @@ func (a *app) islandFilterButton() {
 			countDot(strconv.Itoa(activeN()))
 		})
 	})
-	b.OnClick(act(func() {
+	press := act(func() {
 		a.filterFromIsland = true
 		a.filterOpen = !a.filterOpen
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
-	}))
+	})
+	b.OnClick(press)
 	src := popSource{
+		reopen:  press,
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))

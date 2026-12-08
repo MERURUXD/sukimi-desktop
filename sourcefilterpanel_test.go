@@ -86,7 +86,12 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	if len(p.filters.applied) != 0 || p.tab != 0 {
 		t.Fatal("关掉面板却应用了草稿")
 	}
-	h.click(zh.BrowseFilter())
+	// 面板可能还在收起，按钮上盖着代它接点击的一块，按位置点
+	r, ok := h.tt.Find(zh.BrowseFilter())
+	if !ok {
+		t.Fatal("找不到筛选按钮")
+	}
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.until("重新打开", func() bool { return h.tt.HasText("顺序") })
 	if _, ok := p.filters.draft["4"]; ok {
 		t.Fatal("重新打开还留着上次没应用的草稿")
