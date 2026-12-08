@@ -16,6 +16,8 @@ type screenShot struct {
 	snap *ui.Canvas
 	size ui.Point // 截图时的窗口尺寸，变化后不再覆盖
 	shot bool
+	// taken 在截到画面时调一次。绘制时布局已经算完，要和画面对得上的位置在这里读。
+	taken func()
 }
 
 // 效果层每帧重绘，因此将内容另存到独立 Canvas 持久化。
@@ -35,6 +37,9 @@ func (f shotCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, 
 		cp.ImageRegion(content, ui.Rect{}, ui.Rect{W: float32(w), H: float32(h)}, ui.ImageOptions{})
 	})
 	s.size, s.shot = ui.Point{X: box.W, Y: box.H}, true
+	if s.taken != nil {
+		s.taken()
+	}
 }
 
 // 保留模式下建元素时还没有布局，也不会因为点了某一行而重建它：各入口建好时先登记，位置等过渡要用时再读。
@@ -140,7 +145,7 @@ func (a *app) motionTick() bool {
 }
 
 // markDoor 记下入口现在的位置。读到的是上一次布局的结果，刚重建、还没布局的元素是空的，那时留着先前记下的。
-// 进场在换画面之前就记一次（enterReader），之后每帧跟着更新；退场时主界面是新建的，晚一帧才读得到。
+// 进场在截主界面时记（taken）；退场时主界面是新建的，换过去以后每帧跟着读。
 func (a *app) markDoor() {
 	m := a.motion
 	d := a.doors[a.entry]

@@ -318,8 +318,7 @@ func (a *app) enterReader(r *reader) {
 	// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它。
 	a.dropMotion()
 	if a.screen == screenMain && !a.reduceMotion && a.shift == nil {
-		a.motion = &readerMotion{}
-		a.markDoor()
+		a.motion = &readerMotion{screenShot: screenShot{taken: a.markDoor}}
 	}
 	a.reader, a.screen = r, screenReader
 	a.syncAwake()
