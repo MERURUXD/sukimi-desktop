@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -376,9 +374,9 @@ func TestRememberShots(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
 	r, _ := h.tt.Find(zh.ReaderDoublePage())
-	h.tt.Wheel(r.X, r.Y, 0, 250)
+	h.tt.Wheel(ui.Point{X: r.X, Y: r.Y}, 0, 250, false, 0)
 	saveShot(t, h, "remember-panel.png")
-	h.tt.ClickAt(500, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.a.leaveReader()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())

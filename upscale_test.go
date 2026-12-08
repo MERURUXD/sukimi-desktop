@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -295,14 +293,14 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	}
 
 	// 关闭面板后按住 O 展示原图，松开恢复 AI 超分图
-	h.tt.ClickAt(500, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
-	h.tt.KeyDown(ui.KeyO)
+	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].image {
 		t.Fatal("按住 O 期间应渲染原图位图")
 	}
-	h.tt.KeyUp(ui.KeyO)
+	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].upscaled {
 		t.Fatal("松开 O 后应恢复 AI 超分位图")

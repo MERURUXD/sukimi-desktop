@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -77,7 +75,11 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click(zh.DetailSelect())
 	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	if err := h.tt.ClickWith(ui.Shift, "第 3 话"); err != nil {
+	if err := func() error {
+		h.tt.HoldModifiers(ui.Shift)
+		defer h.tt.HoldModifiers(0)
+		return h.tt.Click("第 3 话")
+	}(); err != nil {
 		t.Fatal(err)
 	}
 	h.click(zh.DetailAddBookmarks())

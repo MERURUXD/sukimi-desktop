@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -27,7 +25,7 @@ func panelClick(h *harness, label string) {
 			h.click(label)
 			return
 		}
-		h.tt.Wheel(700, 300, 0, 120)
+		h.tt.Wheel(ui.Point{X: 700, Y: 300}, 0, 120, false, 0)
 		h.tt.Frame()
 	}
 	h.t.Fatalf("面板里滚不到 %q", label)
@@ -38,7 +36,7 @@ func panelSwitchAt(h *harness, label string) {
 	h.t.Helper()
 	panelClick(h, label) // 先滚进可见区
 	r, _ := h.tt.Find(label)
-	h.tt.ClickAt(r.X+readerPanelW-2*panelPad-10, r.Y+r.H/2)
+	h.tt.ClickAt(ui.Point{X: r.X + readerPanelW - 2*panelPad - 10, Y: r.Y + r.H/2})
 	h.tt.Frame()
 }
 
@@ -72,13 +70,13 @@ func TestFitWidthScrollsBeforeTurning(t *testing.T) {
 	if r.panY != top {
 		t.Fatalf("长页没从顶上看：%v，应为 %v", r.panY, top)
 	}
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.tt.Frame()
 	if r.index != 0 || r.panY >= top {
 		t.Fatalf("滚轮没先往下移画面：第 %d 页，偏移 %v", r.index, r.panY)
 	}
 	r.panY = -top
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") })
 	if r.panY != top {
 		t.Errorf("翻页后没回到顶上：%v", r.panY)
@@ -131,15 +129,15 @@ func TestTapZonesTopBottomAndOff(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.a.setTapZones("tb")
 	h.tt.Frame()
-	h.tt.ClickAt(500, 560)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
-	h.tt.ClickAt(500, 120)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 120})
 	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
 	h.a.setTapZones("off")
 	h.tt.Frame()
 	fire := holdClicks(h)
-	h.tt.ClickAt(500, 560)
-	h.tt.ClickAt(100, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
+	h.tt.ClickAt(ui.Point{X: 100, Y: 400})
 	fire()
 	if h.a.reader.index != 0 {
 		t.Error("关了点击分区还在翻页")
@@ -149,7 +147,7 @@ func TestTapZonesTopBottomAndOff(t *testing.T) {
 func TestStripTapTurnsPage(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.settle()
-	h.tt.ClickAt(500, 560)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.until("点下面跳到下一页", func() bool { return h.a.reader.index == 1 })
 }
 
@@ -202,7 +200,7 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
 	h.until("设置面板", func() bool { return h.tt.HasText(black) })
 	panelClick(h, black)
-	h.tt.ClickAt(500, 400) // 关面板
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400}) // 关面板
 	h.settle()
 	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, s.Hex("#000000")) {
 		t.Errorf("背景没换成黑色：%v", got)
@@ -306,7 +304,7 @@ func TestWidePageScrollsSideways(t *testing.T) {
 	if r.panX != -edge {
 		t.Fatalf("右到左的宽页没从右边看起：%v，应为 %v", r.panX, -edge)
 	}
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.tt.Frame()
 	if r.index != 0 || r.panX <= -edge {
 		t.Fatalf("竖着滚没往阅读方向横移：第 %d 页，偏移 %v", r.index, r.panX)
@@ -380,7 +378,7 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 		}
 	}
 	el, _ := h.tt.AccessByRole(ui.RoleSlider, zh.SettingsFilterBrightness())
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	h.tt.Key(0, ui.KeyLeft)
 	h.tt.Frame()
 	saveShot(t, h, "read-settings-sliders.png")
@@ -408,7 +406,7 @@ func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 		if r.Y+r.H < 640 {
 			break
 		}
-		h.tt.Scroll(r.X, 400, 0, 200)
+		h.tt.Scroll(ui.Point{X: r.X, Y: 400}, 0, 200)
 		h.tt.Frame()
 	}
 	pickMenu(h, tap, zh.ReaderTapOff())

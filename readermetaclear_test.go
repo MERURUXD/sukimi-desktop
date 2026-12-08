@@ -1,10 +1,9 @@
-//go:build mygo1pending
-
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,11 +32,11 @@ func clickRowButton(h *harness, label string) {
 	h.t.Helper()
 	for range 10 {
 		if r, ok := h.tt.Find(label); ok && r.Y > 0 && r.Y+r.H < 680 {
-			h.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			h.tt.Frame()
 			return
 		}
-		h.tt.Wheel(600, 400, 0, 200)
+		h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 200, false, 0)
 		h.tt.Frame()
 	}
 	h.t.Fatalf("找不到「%s」；界面文字 %q", label, h.tt.Texts())

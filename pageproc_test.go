@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -356,16 +354,16 @@ func TestPageControlsThroughUI(t *testing.T) {
 	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
 	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
 	slider, _ := h.tt.Find(zh.ReaderWarmth())
-	h.tt.ClickAt(slider.X+readerPanelW-2*panelPad-60, slider.Y+slider.H/2)
+	h.tt.ClickAt(ui.Point{X: slider.X + readerPanelW - 2*panelPad - 60, Y: slider.Y + slider.H/2})
 	h.tt.Frame()
 	if h.a.cfg.ReaderWarm == 0 || !savedConfig(h).look(false).filtered() {
 		t.Errorf("拖暖色滑条没改到：%d", h.a.cfg.ReaderWarm)
 	}
-	h.tt.ClickAt(500, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.a.leaveReader()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
-	h.tt.Wheel(600, 400, 0, 900)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 900, false, 0)
 	h.tt.Frame()
 	// 面板里拖出的暖色在设置页的滑块旁原样显示
 	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {
@@ -375,7 +373,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	if !ok {
 		t.Fatal("设置页亮度应是滑块")
 	}
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	h.tt.Frame()
 	if b := savedConfig(h).bright(); b >= 100 || b < 30 {
 		t.Errorf("设置页亮度没存下：%d", b)

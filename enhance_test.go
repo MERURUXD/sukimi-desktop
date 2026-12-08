@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"image"
 	"image/color"
 	"math"
@@ -102,16 +101,16 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	renderMode := func(useShader, withCAS bool, dstW, dstH int) *image.RGBA {
 		tt := ui.NewTester(func() {
 			if !useShader {
-				ui.Image(src).Fit(ui.Contain).Size(float32(dstW), float32(dstH))
+				ui.Image(src).Fit(ui.Contain).Style(style.Width(float32(dstW)), style.Height(float32(dstH)))
 				return
 			}
-			el := ui.Box().Size(float32(dstW), float32(dstH)).Draw(func(p *ui.Painter, r ui.Rect) {
+			el := ui.Box().Style(style.Width(float32(dstW)), style.Height(float32(dstH))).Draw(func(p *ui.Painter, r ui.Rect) {
 				paintEnhancedImage(p, r, src, ui.Rect{}, false)
 			})
 			if withCAS {
 				el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 			}
-		}, dstW, dstH)
+		}, float32(dstW), float32(dstH))
 		return tt.Image()
 	}
 
@@ -156,10 +155,10 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	// 纯色图经 CAS 后四边 1px 应保持原色无黑边
 	flat := solidBitmap(12, 12, color.RGBA{R: 180, G: 180, B: 180, A: 255})
 	flatCAS := ui.NewTester(func() {
-		ui.Box().Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(24), style.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintEnhancedImage(p, r, flat, ui.Rect{}, false)
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
-	}, 24, 24).Image()
+	}, float32(24), float32(24)).Image()
 	for _, px := range [][2]int{{0, 0}, {23, 0}, {0, 23}, {23, 23}, {12, 12}} {
 		c := flatCAS.RGBAAt(px[0], px[1])
 		if c != (color.RGBA{R: 180, G: 180, B: 180, A: 255}) {
@@ -175,8 +174,8 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	p := page{num: 0, image: bmp}
 
 	tt := ui.NewTester(func() {
-		a.enhancedHalfImage(p, 0, true, "left-half").Size(20, 10)
-	}, 20, 10)
+		a.enhancedHalfImage(p, 0, true, "left-half").Style(style.Width(20), style.Height(10))
+	}, float32(20), float32(10))
 	img := tt.Image()
 	for x := range 20 {
 		c := img.RGBAAt(x, 5)
@@ -191,10 +190,10 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 
 	bmp := solidBitmap(8, 8, color.RGBA{R: 40, G: 180, B: 90, A: 255})
 	img := ui.NewTester(func() {
-		ui.Box().Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(16), style.Height(16)).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintEnhancedImage(p, r, bmp, ui.Rect{}, true)
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
-	}, 16, 16).Image()
+	}, float32(16), float32(16)).Image()
 	if c := img.RGBAAt(8, 8); c != (color.RGBA{R: 40, G: 180, B: 90, A: 255}) {
 		t.Fatalf("CPU 快速降级路径绘制颜色不对：%v", c)
 	}
@@ -206,12 +205,12 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
 
 	// 默认关闭时不显示按住 O 提示，按住 O 也不触发对比态
-	h.tt.KeyDown(ui.KeyO)
+	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
 		t.Fatal("关闭画面增强时按住 O 不应触发对比原图")
 	}
-	h.tt.KeyUp(ui.KeyO)
+	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 
 	// 在阅读器设置面板切换为「清晰缩放」
@@ -227,17 +226,17 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	h.until("独立锐化开关生效", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
 
 	// 弹层开着时按 O 不触发对比原图
-	h.tt.KeyDown(ui.KeyO)
+	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig {
 		t.Fatal("设置弹层打开时按住 O 不应触发对比原图")
 	}
-	h.tt.KeyUp(ui.KeyO)
+	h.tt.KeyUp(0, ui.KeyO)
 
 	// 关掉设置面板后按住 O 切到原图、松开恢复
-	h.tt.ClickAt(500, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
-	h.tt.KeyDown(ui.KeyO)
+	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if !h.a.reader.compareOrig || !h.tt.HasText(zh.ReaderComparingOriginal()) {
 		t.Fatalf("按住 O 未显示原图对比状态：compareOrig=%v texts=%q", h.a.reader.compareOrig, h.tt.Texts())
@@ -245,7 +244,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	if got := h.a.activeEnhance(); got != enhanceOff || h.a.activeSharpen() {
 		t.Fatalf("按住 O 期间应关闭增强与锐化，实际 (%q, %v)", got, h.a.activeSharpen())
 	}
-	h.tt.KeyUp(ui.KeyO)
+	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
 		t.Fatal("松开 O 后未恢复增强画面")

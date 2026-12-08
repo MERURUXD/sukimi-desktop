@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -54,7 +52,7 @@ func sameRow(door, line ui.Rect) bool {
 func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	heavyTest(t)
 	h := motionHarness(t)
-	row, ok := h.tt.Access(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	row, ok := h.tt.AccessNamed(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if !ok {
 		t.Fatal("没有第 1 话那一行")
 	}
@@ -70,7 +68,7 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	// 侧栏坐标暂未被展开框覆盖
 	far := image.Pt(60, 660)
 	h.tt.Advance(100 * time.Millisecond)
-	rect, _, _, _ := m.pose(h.tt.Now())
+	rect, _, _, _ := m.pose(testerNow(h.tt))
 	if rect.W <= m.door.W || rect.W >= 1000 || float32(far.X) >= rect.X {
 		t.Fatalf("100 毫秒时框该在入口和整屏之间、还没到侧栏：%v", rect)
 	}
@@ -109,7 +107,7 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 		t.Fatalf("收回时该已经回到详情页：阅读器 %v，详情 %v", h.a.reader, h.a.detail)
 	}
 	h.tt.Advance(40 * time.Millisecond)
-	row, ok := h.tt.Access(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+	row, ok := h.tt.AccessNamed(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	if !ok {
 		t.Fatalf("没有第 2 话那一行；界面文字 %q", h.tt.Texts())
 	}
@@ -155,7 +153,7 @@ func TestReaderMotionFinishesWhilePagesAreLoading(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.expanding()
-	h.tt.SetSize(860, 640)
+	h.tt.Resize(float32(860), float32(640))
 	h.tt.Advance(flightDuration)
 	h.until("动画结束后可返回", func() bool { return h.a.motion == nil && h.tt.HasText(zh.ReaderBack()) })
 	if len(h.a.reader.pages) != 0 || h.fake.Requests("SaveProgress") != 0 {
@@ -199,7 +197,7 @@ func TestReaderMotionWithoutEntry(t *testing.T) {
 	if m.door != (ui.Rect{}) {
 		t.Fatalf("没有入口时不该认到位置：%v", m.door)
 	}
-	rect, _, _, k := m.pose(h.tt.Now())
+	rect, _, _, k := m.pose(testerNow(h.tt))
 	if alpha, _ := m.shade(k); rect.X <= 0 || rect.Y <= 0 || rect.W < 800 || alpha != 0 {
 		t.Errorf("起点该是整屏略缩、全透明：%v 浓度 %v", rect, alpha)
 	}
@@ -214,7 +212,7 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	updatesRow := zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread())
-	row, ok := h.tt.Access(updatesRow)
+	row, ok := h.tt.AccessNamed(updatesRow)
 	if !ok {
 		t.Fatal("没有第 5 话那一行")
 	}
@@ -317,7 +315,7 @@ func TestReaderMotionArtifacts(t *testing.T) {
 			h.expanding()
 			h.until("第一页的图", func() bool { return h.a.reader.pages[h.a.reader.index].image != nil })
 			for _, at := range []int{60, 120, 200} {
-				h.tt.Advance(time.Duration(at)*time.Millisecond - h.tt.Now().Sub(h.a.motion.start))
+				h.tt.Advance(time.Duration(at)*time.Millisecond - testerNow(h.tt).Sub(h.a.motion.start))
 				save(h, name+"-in-"+string(rune('a'+at/70)))
 			}
 			h.tt.Advance(flightDuration)
@@ -326,7 +324,7 @@ func TestReaderMotionArtifacts(t *testing.T) {
 			h.tt.Key(0, ui.KeyEscape)
 			m := h.shrinking()
 			for _, at := range []int{60, 120, 200} {
-				h.tt.Advance(time.Duration(at)*time.Millisecond - h.tt.Now().Sub(m.start))
+				h.tt.Advance(time.Duration(at)*time.Millisecond - testerNow(h.tt).Sub(m.start))
 				save(h, name+"-out-"+string(rune('a'+at/70)))
 			}
 		}
