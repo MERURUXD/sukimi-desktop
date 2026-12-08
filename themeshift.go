@@ -117,7 +117,7 @@ const toggleSize = 28
 // 置于玻璃侧栏内，不重复叠加玻璃材质。
 func (a *app) themeToggle() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	dark := t.Dark
 	reduce := kitPrefs().ReduceMotion
 	m := locales.In(c.Locale())

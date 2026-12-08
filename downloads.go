@@ -365,7 +365,7 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 		return
 	}
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ref := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	key := "dl" + strconv.Itoa(chapter)
@@ -538,7 +538,7 @@ func (a *app) downloadsBar() {
 
 func (a *app) downloadsIsland(q *downloads) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true), style.Background(live(func() style.Color {
@@ -560,7 +560,7 @@ func (a *app) downloadsIsland(q *downloads) {
 
 func (a *app) downloadsStatus(q *downloads) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true), style.Background(live(func() style.Color {
@@ -638,7 +638,7 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 
 func (a *app) downloadsTools(q *downloads) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	a.downloadsToggleButton(q, ctrlH)
 	moreHov := ui.NewSignal(false)

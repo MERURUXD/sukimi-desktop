@@ -245,7 +245,7 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 
 func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
 		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),

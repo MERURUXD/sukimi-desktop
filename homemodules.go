@@ -280,7 +280,7 @@ func (a *app) homeTileView(slot string, x homeTile) {
 
 func homeTileMarks(x homeTile) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	if x.done {
 		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Background(readVeil(t)))
 	}

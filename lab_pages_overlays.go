@@ -140,7 +140,7 @@ func (l *labState) overlaysPage() {
 // overlayDialogs 挂载 Component Lab 的真实 openDialog 模态框（统一经 openDialog 满足 TestOverlaysAreKeyed）。
 func (l *labState) overlayDialogs() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 

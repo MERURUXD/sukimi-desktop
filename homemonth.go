@@ -133,7 +133,7 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 
 func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	r := g.cell(i)
 	narrow := g.col < monthFanAt
@@ -253,7 +253,7 @@ func (a *app) monthSide(p *homePage, mon home.Month, g monthGeom) {
 	if len(top) == 0 {
 		return
 	}
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	most := float32(top[0].Chapters)
 	ui.Column().Key("monthTop").Style(style.Position(style.Absolute), style.Left(g.calW+monthSideGap), style.Top(0), style.Width(monthSideW), style.Gap(8)).Label(msgs.HomeMonthUpdatedMost()).Children(func() {

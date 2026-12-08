@@ -56,7 +56,7 @@ func (a *app) homeSheet(p *homePage) {
 			return
 		}
 		m := homeModuleByID(id)
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		msgs := locales.In(c.Locale())
 		def := homeDefaults()
 		close := act(func() { p.sheet = "" })
@@ -186,7 +186,7 @@ func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 			mygostyle.Width(w), mygostyle.Height(home.CardH), mygostyle.Radius(chromeR),
 			mygostyle.Origin(0, 0), mygostyle.Pose(mygostyle.Transform{Scale: sc}),
 		)
-		homeCardFrame(face, m, c.Theme())
+		homeCardFrame(face, m, ui.Untrack(c.Theme))
 		face.Children(func() { homeCardFace(m, b, true) })
 	})
 }
@@ -207,7 +207,7 @@ func (a *app) homeSheetArrow(key, label string, icon *ui.SVG, on bool, do func()
 
 func (a *app) homeSheetSize(m homeModule, span home.Span, label string, on bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ink := func(al float32) mygostyle.Color { return mygostyle.Palette.Text.Alpha(al) }
 	key := "size:half"
 	if span == home.Full {

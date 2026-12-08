@@ -43,7 +43,7 @@ func (a *app) categorySheetView() {
 		if sh == nil {
 			return
 		}
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		ui.Watch(live(func() bool { return sh.open }), func(open, _ bool) {
 			if !open && a.catSheet == sh {

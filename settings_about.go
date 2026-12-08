@@ -50,7 +50,7 @@ func (a *app) checkForUpdate() {
 func (a *app) aboutSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	// 应用的身份：当前图标、名称与版本，不放进分组；左缘与行内文字对齐
 	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(settingsGroupGap, settingsRowPadX, 0, settingsRowPadX)).Children(func() {
 		icon := ""
@@ -118,7 +118,7 @@ var licenseParagraphs = sync.OnceValue(func() []string {
 
 func (a *app) licensesSheet() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	openDialog(&a.licensesOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))

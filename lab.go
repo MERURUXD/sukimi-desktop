@@ -583,7 +583,7 @@ func (l *labState) backdropLayer() {
 
 func (l *labState) sidebarView() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 	side := ui.Column().Key("lab-sidebar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge), style.Width(sideW), style.Padding(12, 0, 10, 0), style.Radius(chromeR)).DragWindow()
@@ -701,7 +701,7 @@ func (l *labState) sidebarView() {
 
 func (l *labState) labThemeToggle() {
 	c := ui.Current()
-	dark := c.Theme().Dark
+	dark := ui.Untrack(c.Theme).Dark
 	reduce := kitPrefs().ReduceMotion
 	m := locales.In(c.Locale())
 	label := live(func() string {
@@ -783,7 +783,7 @@ func (l *labState) topWorkbenchBar() {
 			Size:    sizeMD,
 			Icon:    iconLabTune,
 		}).Key("lab-inspector-btn").Style(style.NoShrink(true))
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		insp.MaterialFunc(live(func() ui.Material {
 			g := liquid{interactive: true}
 			if l.inspectorOpen || l.activeDebugFlagCount() > 0 {

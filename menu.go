@@ -93,7 +93,7 @@ func (a *app) menuView(w, h float32) {
 		if m == nil || len(m.items) == 0 {
 			return
 		}
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		closeMenu := act(func() { a.menu = nil })
 		choosable := func(i int) bool { return i >= 0 && i < len(m.items) && !m.items[i].separator }
 		initHi := m.hi

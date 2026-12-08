@@ -438,7 +438,7 @@ func primarySmall(key, label string) ui.Element {
 
 func (a *app) iconTile(path, name string, size, r float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := a.iconRef(path)
 	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(r), style.NoShrink(true), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
 		ui.Show(live(func() bool { return a.cover(m) != nil }), func() {
@@ -468,7 +468,7 @@ func (a *app) iconRef(path string) *manga {
 
 func nsfwTag() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
 		ui.Text("18+").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 	})
@@ -476,7 +476,7 @@ func nsfwTag() {
 
 func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	pinned := live(func() bool { return slices.Contains(a.cfg.PinnedSources, s.id) })
 	hov := ui.NewSignal(false)
 	row := ui.Row().Key("src" + s.id).Focusable().Label(m.BrowseOpenSource(s.name))

@@ -99,7 +99,7 @@ func (l *labState) composeToolbar() {
 
 func (l *labState) composeDetail() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	accent, on := coverAccent(&manga{hue: 214, sat: 0.62, tinted: true}, t)
 	ui.Row().Style(s.Gap(24), s.Align(s.End)).Children(func() {

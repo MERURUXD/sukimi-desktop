@@ -125,14 +125,14 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 
 	col := opts.Color
 	if col.A == 0 {
-		col = c.Theme().Text
+		col = ui.Untrack(c.Theme).Text
 	}
 	if opts.Opacity > 0 && opts.Opacity < 1 {
 		box.Style(style.Opacity(opts.Opacity))
 	}
 	bg := opts.Bg
 	if bg.A == 0 {
-		bg = c.Theme().Background
+		bg = ui.Untrack(c.Theme).Background
 	}
 
 	multiColor := variant == lineicon.VariantLineDuo || variant == lineicon.VariantSolidTint

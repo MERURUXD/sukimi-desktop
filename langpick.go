@@ -144,7 +144,7 @@ func langPicker(f *langFilter, def []string, counts []langCount, onChange ...fun
 			},
 		}
 		if len(f.current(def)) > 0 {
-			src.tint = glassOnTint(c.Theme())
+			src.tint = glassOnTint(ui.Untrack(c.Theme))
 		}
 		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
 			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
@@ -206,7 +206,7 @@ func langPickerIsland(f *langFilter, def []string, counts []langCount, onChange 
 	ui.Show(live(func() bool { return f.fromIsland }), func() {
 		tint := s.Transparent
 		if len(f.current(def)) > 0 || (f.fromIsland && f.open) {
-			tint = navSelected(c.Theme())
+			tint = navSelected(ui.Untrack(c.Theme))
 		}
 		src := popSource{
 			tint:    tint,
@@ -269,7 +269,7 @@ func langPickerBody(f *langFilter, def []string, counts []langCount, onChange ..
 
 func countChip(m locales.Messages, lang string, n int, on bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	label := languageName(m, lang)
 	num := strconv.Itoa(n)
 	bg := s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))

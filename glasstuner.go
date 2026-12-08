@@ -60,7 +60,7 @@ func glassSaved(cfg *config, dark bool) **glassTuning {
 func (a *app) glassSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	dark := t.Dark
 	mode := m.SettingsGlassLight()
 	if dark {
@@ -154,7 +154,7 @@ const glassPreviewW = 640
 func glassPreview() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	stripes := []s.Color{
 		s.RGB(236, 92, 112), s.RGB(28, 28, 34), s.RGB(250, 214, 92), s.RGB(72, 132, 230),
 		s.RGB(245, 245, 245), s.RGB(56, 178, 140), s.RGB(150, 90, 210), s.RGB(30, 30, 30),

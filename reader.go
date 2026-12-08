@@ -1169,7 +1169,7 @@ func (a *app) pageBody(i int) {
 	c := ui.Current()
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if msg := a.reader.pages[i].err; msg != nil {
-		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
+		ink, muted := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
 		m := locales.In(c.Locale())
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -1454,7 +1454,7 @@ func barIconLive(label string, icon *ui.SVG, size float32, on func() bool) ui.El
 
 func barIconBase(label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(label).Label(label).Style(
 		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),

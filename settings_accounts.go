@@ -133,7 +133,7 @@ func (a *app) changePasswordRow() {
 				return v.changeErr(m)
 			}), func(msg string) {
 				if msg != "" {
-					ui.Text(msg).Style(s.FontSize(fontBody), s.TextColor(errText(c.Theme())))
+					ui.Text(msg).Style(s.FontSize(fontBody), s.TextColor(errText(ui.Untrack(c.Theme))))
 				}
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {

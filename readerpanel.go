@@ -173,7 +173,7 @@ func (a *app) readerSettingsBody() {
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
 func panelGroup(title string) {
-	navGroup(ui.Current().Theme(), title).Style(style.Padding(8, 0, 0))
+	navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
 }
 
 func panelHint(s string) {
@@ -312,7 +312,7 @@ func (a *app) bookmarkChips() {
 				}
 				n := n
 				label := m.ReaderPage(n + 1)
-				glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), c.Theme(), n == st.num).
+				glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
 					OnClick(act(func() { a.show(lo + n) })).
 					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 			}

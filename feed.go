@@ -88,7 +88,7 @@ func (a *app) feedCover(m *manga, section, slot string) {
 }
 
 func (a *app) feedStack(m *manga, n int, section, slot string) {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	layer := func(inset, up float32, alpha float32) {
 		fill := t.Text
 		fill.A = uint8(float32(fill.A) * alpha)

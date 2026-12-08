@@ -12,7 +12,7 @@ import (
 
 func (a *app) sourceFilterButton(p *sourcePage) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	n := live(func() int { return len(p.filters.applied) })
 	label := live(func() string {
@@ -63,7 +63,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 
 func (a *app) islandSourceFilterButton(p *sourcePage) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	n := live(func() int { return len(p.filters.applied) })
 	label := live(func() string {
@@ -129,7 +129,7 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 
 func (a *app) sourceFilterPanel(p *sourcePage) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	st := &p.filters
 	ui.Show(live(func() bool { return !st.loaded }), func() {
@@ -280,7 +280,7 @@ func (a *app) setSourceFilterDraft(p *sourcePage, path []int, v sourceFilterValu
 
 func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path []int) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	v := live(func() sourceFilterValue { return sourceFilterValueAt(p, f, key) })
 	state := live(func() string {

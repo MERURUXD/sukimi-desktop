@@ -90,7 +90,7 @@ func (a *app) sideTopRow(title string) {
 
 func (a *app) globalSearch() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	o := kitInputOpts{
 		Search:      true,
@@ -114,9 +114,9 @@ func (a *app) globalSearch() {
 // 不同 key 隔离主导航与设置分栏状态。
 func (a *app) nav(selected *string, key, label string, fallbackH func() float32, list func(*ui.Theme)) {
 	c := ui.Current()
-	t := navThemes[c.Theme()]
+	t := navThemes[ui.Untrack(c.Theme)]
 	if t == nil {
-		t = navTheme(c.Theme())
+		t = navTheme(ui.Untrack(c.Theme))
 	}
 	sig := bridge(selected)
 	box := ui.Themed(t).Key(key).Style(style.Background(style.Transparent), style.Grow(1))

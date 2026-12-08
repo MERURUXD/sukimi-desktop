@@ -288,7 +288,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 								}
 								fg := s.Palette.Text
 								if it.danger {
-									fg = dangerText(c.Theme())
+									fg = dangerText(ui.Untrack(c.Theme))
 								}
 								if iconed {
 									menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == k })

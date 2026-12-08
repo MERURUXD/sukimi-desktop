@@ -18,7 +18,7 @@ func (a *app) closePromptView() {
 		if q == nil {
 			return
 		}
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		ui.Watch(live(func() bool { return q.open }), func(open, _ bool) {
 			if !open && a.closeAsk == q {

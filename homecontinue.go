@@ -240,7 +240,7 @@ func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
 func (a *app) contAura(m *manga, w float32, cov coverFrame, tier contTier) {
 	c := ui.Current()
 	bg := ui.Box().Key("contAura").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1)).IgnoreInput(true)
-	a1, a2 := contAuraColors(m, c.Theme())
+	a1, a2 := contAuraColors(m, ui.Untrack(c.Theme))
 	cx := (cov.x + cov.w/2) / max(w, 1)
 	cy := (cov.y + cov.h/2) / home.CardH
 	r1, r2 := float32(340), float32(260)
@@ -262,7 +262,7 @@ func (a *app) contAura(m *manga, w float32, cov coverFrame, tier contTier) {
 // contBackdrop 铺放大、重度模糊的封面，封面身后（左边在 coverX）加一团泛光，最上面盖罩子 veil（票据样式使用）。
 func (a *app) contBackdrop(m *manga, w, coverX float32, veil ui.LinearGradient) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	const h = home.CardH
 	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1), style.Background(homeCardColor(t))).IgnoreInput(true).Children(func() {
 		if img := a.cover(m); img != nil {
@@ -290,7 +290,7 @@ type coverFrame struct{ x, y, w, h, r, inset float32 }
 
 func (a *app) contCover(m *manga, f coverFrame) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	slot := "continue:" + strconv.Itoa(m.id)
 	cover := ui.Box().Key("contCover").Style(
 		style.Position(style.Absolute), style.Left(f.x), style.Top(f.y), style.Width(f.w), style.Height(f.h),
@@ -300,7 +300,7 @@ func (a *app) contCover(m *manga, f coverFrame) {
 		return e.Style(style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 			if img := a.cover(m); img != nil {
 				artBox := ui.Box().Key("contArt:"+strconv.Itoa(m.id)).Style(style.Width(style.Fill), style.Height(style.Fill))
-				if !c.Preferences().ReduceMotion {
+				if !ui.Untrack(c.Preferences).ReduceMotion {
 					artBox.Style(style.Enter(style.Scale(1.04), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contCoverAnim, Pose: true, Opacity: true, ExitDuration: -1}))
 				}
 				artBox.Children(func() {
@@ -331,7 +331,7 @@ func (a *app) contInfo(p *homePage, r homeRead, m *manga, g plainGeo, tier contT
 	msgs := locales.In(c.Locale())
 	ui.Column().Style(style.Position(style.Absolute), style.Left(g.pad), style.Top(g.pad), style.Bottom(g.pad), style.Width(g.infoW), style.Justify(style.SpaceBetween)).Children(func() {
 		head := ui.Column().Key("contHead:" + strconv.Itoa(m.id)).Style(style.MinWidth(0))
-		if !c.Preferences().ReduceMotion {
+		if !ui.Untrack(c.Preferences).ReduceMotion {
 			head.Style(style.Enter(style.Y(6), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contSwapAnim, Pose: true, Opacity: true, ExitDuration: -1}))
 		}
 		head.Children(func() {
@@ -360,7 +360,7 @@ func (a *app) contCompact(p *homePage, r homeRead, m *manga, w float32) {
 	msgs := locales.In(c.Locale())
 	ui.Column().Style(style.Grow(1), style.Padding(homeCardPad), style.Justify(style.SpaceBetween), style.MinWidth(0)).Children(func() {
 		head := ui.Column().Key("contHead:"+strconv.Itoa(m.id)).Style(style.Height(contSmallCoverH), style.Padding(0, contSmallCoverW+16, 0, 0), style.MinWidth(0))
-		if !c.Preferences().ReduceMotion {
+		if !ui.Untrack(c.Preferences).ReduceMotion {
 			head.Style(style.Enter(style.Y(6), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: contSwapAnim, Pose: true, Opacity: true, ExitDuration: -1}))
 		}
 		head.Children(func() {
@@ -392,7 +392,7 @@ func nextPill(m locales.Messages, r homeRead) string {
 // contChapter 是章节名一行，pill 不空时前面加一颗封面色胶囊（票据样式使用）。
 func (a *app) contChapter(r homeRead, m *manga, big bool, pill string) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	accent, _ := coverAccent(m, t)
 	gap := float32(8)
 	if big {
@@ -446,7 +446,7 @@ func contSegGeom(w float32, pages int, compact bool) (gap, segW, radius float32)
 // contBookmark 把章节名、页数和按实际页数分段的进度条收进定高淡封面色书签块，切换状态不让按钮跳动。
 func (a *app) contBookmark(r homeRead, m *manga, compact bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	accent, _ := coverAccent(m, t)
 	g := progressOf(r)
@@ -514,7 +514,7 @@ func (a *app) contBookmark(r homeRead, m *manga, compact bool) ui.Element {
 // tight 为真时省掉主按钮的图标，给「也在读」的小封面让出宽度。
 func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	accent, on := coverAccent(m, t)
 	ch := r.Target.Chapter

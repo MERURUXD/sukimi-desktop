@@ -289,7 +289,7 @@ var toneTile = sync.OnceValue(func() *ui.Bitmap {
 // ticketTone 铺一层网点，按 toneMask 从票面一侧渐隐（紧凑档从右边的票面渐隐）。
 func ticketTone(tier contTier) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ink := style.RGBA(0, 0, 0, 0.09)
 	if t.Dark {
 		ink = style.RGBA(255, 255, 255, 0.1)
@@ -327,7 +327,7 @@ func ticketPerf(perfX float32) {
 // ticketMark 是邮戳：双圈，中间三行字转 −14°（圈是圆的，转不转一样）。
 func (a *app) ticketMark(r homeRead, g ticketGeo) {
 	c := ui.Current()
-	ink := ticketInk(c.Theme())
+	ink := ticketInk(ui.Untrack(c.Theme))
 	m := locales.In(c.Locale())
 	page, pages := ticketPage(r.Target.Chapter)
 	state, mid := m.HomeTicketRead(), strconv.Itoa(page)
@@ -459,7 +459,7 @@ func ticketFieldGrid(fields []ticketField, gap float32) ui.Element {
 // ticketBarcode 每页一根竖条；页数未知不画，只留空位让按钮不跳。
 func (a *app) ticketBarcode(r homeRead, m *manga, w float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	page, pages := ticketPage(r.Target.Chapter)
 	box := ui.Box().Style(style.Height(ticketBarH), style.NoShrink(true))
@@ -520,7 +520,7 @@ func (a *app) ticketMinis(p *homePage, right bool) {
 // ticketAlso 是三栏时竖排的「也在读」：另外最多四部，每行带票号。
 func (a *app) ticketAlso(p *homePage, g ticketGeo) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
 	now := a.now.Unix()

@@ -59,9 +59,9 @@ func spinnerColored(col style.Color) ui.Element {
 	c := ui.Current()
 	loadSpinner()
 	if col.A == 0 {
-		col = c.Theme().TextMuted
+		col = ui.Untrack(c.Theme).TextMuted
 	}
-	size := c.Theme().FontSize * 1.25
+	size := ui.Untrack(c.Theme).FontSize * 1.25
 	reduce := kitPrefs().ReduceMotion
 	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {

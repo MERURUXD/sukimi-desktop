@@ -199,7 +199,7 @@ func (a *app) migrationCandidates(s *migrationSheet) {
 
 func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Row().Key("src-"+h.src.id).Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(36), style.Height(48), style.Radius(miniR), style.Background(fillColor(t)), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
@@ -221,7 +221,7 @@ func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
 
 func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	hov := ui.NewSignal(false)

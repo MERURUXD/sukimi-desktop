@@ -284,7 +284,7 @@ func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 		// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		frame := ui.Column().Key("chart-card-"+id).Style(style.Width(w), style.Height(home.CardH), style.Radius(chromeR), style.NoShrink(true)).
 			Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
-		homeCardFrame(frame, mod, c.Theme())
+		homeCardFrame(frame, mod, ui.Untrack(c.Theme))
 		frame.Children(func() {
 			if ok {
 				homeCardFace(mod, b, inert)

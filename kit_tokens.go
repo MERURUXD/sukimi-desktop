@@ -105,7 +105,8 @@ type uiTokens struct {
 
 func kitTokens() uiTokens {
 	c := ui.Current()
-	return kitTokensFor(c.Theme(), kitPrefs().HighContrast)
+	// 主题与偏好在 themeScope 重建时重读；视图体里直接读会被记成没跟上的窗口值。
+	return kitTokensFor(ui.Untrack(c.Theme), kitPrefs().HighContrast)
 }
 
 func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
@@ -204,7 +205,7 @@ func setKitPrefsOverride(o kitPrefsOverride) {
 
 func kitPrefs() ui.Preferences {
 	c := ui.Current()
-	p := c.Preferences()
+	p := ui.Untrack(c.Preferences)
 	if kitPrefsPreview.Active {
 		p.ReduceMotion = p.ReduceMotion || kitPrefsPreview.ReduceMotion
 		p.ReduceTransparency = p.ReduceTransparency || kitPrefsPreview.ReduceTransparency

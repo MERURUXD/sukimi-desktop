@@ -200,7 +200,7 @@ type tagEditor struct {
 
 func (a *app) tagSheet(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	openDialog(&d.tags.open, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
@@ -316,7 +316,7 @@ func tagGroup(title, hint string, body func()) {
 
 func tagChip(key, text, label string, off, strong bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if strong {
 		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
@@ -343,7 +343,7 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 
 func (a *app) tagManager() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)

@@ -229,7 +229,7 @@ func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice)
 // at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
 func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, items []menuChoice) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	var hovBool bool
@@ -255,7 +255,7 @@ func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, 
 
 func (a *app) pickButtonAtLive(key, label string, shown func() string, off func() bool, at style.Anchor, items func() []menuChoice) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	var hovBool bool

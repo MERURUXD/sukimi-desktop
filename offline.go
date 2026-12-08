@@ -561,7 +561,7 @@ func sizeText(m locales.Messages, n int64) string {
 
 func (a *app) offlineView() {
 	c := ui.Current()
-	o, t := a.off, c.Theme()
+	o, t := a.off, ui.Untrack(c.Theme)
 	ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
 		ui.Shortcut(0, ui.KeyEscape, act(func() {
 			if a.off != nil {

@@ -392,7 +392,7 @@ func (a *app) sourceBar(p *sourcePage) {
 				}
 				return clamp01((p.bar.ctrlY - edge) / 26)
 			}),
-		), c.Theme(), false)
+		), ui.Untrack(c.Theme), false)
 		back.OnHover(backHov.Set)
 		back.Children(func() { animIcon(iconBack, 16, iconAnimOpts{Hovered: backHov.Get}) })
 		back.OnClick(act(a.closeSource))

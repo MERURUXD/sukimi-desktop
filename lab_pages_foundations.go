@@ -231,7 +231,7 @@ func (l *labState) foundationsPage() {
 			}))
 		})
 		ui.Show(live(func() bool { return l.showGlassTuner }), func() {
-			dark := c.Theme().Dark
+			dark := ui.Untrack(c.Theme).Dark
 			ui.Column().Style(style.Gap(4), style.Margin(4, 0, 0, 0)).Children(func() {
 				for _, gp := range glassParams {
 					gp := gp

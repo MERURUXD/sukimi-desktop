@@ -250,7 +250,7 @@ func (a *app) publicMessage(id int) string {
 
 func (a *app) bgmBoundHead(d *detail, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	r := *v.bgmRecord
 	r.LastChapterRead = a.displayTrackChapter(d.m.id, r)
 	ui.Column().Style(style.Gap(10)).Children(func() {
@@ -284,7 +284,7 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 
 func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	score := int(math.Round(r.Score))
 	if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
 		score = p
@@ -493,7 +493,7 @@ func (a *app) bgmGuessHead(d *detail, v trackView) {
 
 func (a *app) bgmRating(d *detail, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	s := v.subject
 	mine := 0
 	if v.bgmRecord != nil {
@@ -564,7 +564,7 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	if sum <= 0 {
 		return
 	}
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
 	accent, _ := coverAccent(d.m, t)
@@ -732,7 +732,7 @@ func shortCount(m locales.Messages, n int) string {
 
 func (a *app) otherTrackersRow(d *detail, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	var names []string
 	expired := false
 	for _, tk := range v.trackers {
@@ -815,7 +815,7 @@ func chevronEnd() ui.Element {
 
 func chipButton(label string, do func()) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	b := glassButton(ui.ButtonBase().Key("chip-"+label).Label(label).Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center)), t, false).
 		Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true)) })
 	b.OnClick(do)

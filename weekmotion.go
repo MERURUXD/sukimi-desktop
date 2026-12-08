@@ -48,7 +48,7 @@ type weekMotion struct{ fresh, moving bool }
 
 func (w *homeWeek) motion() weekMotion {
 	c := ui.Current()
-	if c.Preferences().ReduceMotion {
+	if ui.Untrack(c.Preferences).ReduceMotion {
 		return weekMotion{}
 	}
 	now := c.Now()
@@ -61,7 +61,7 @@ func (w *homeWeek) motion() weekMotion {
 
 func (w *homeWeek) railMotion() weekMotion {
 	c := ui.Current()
-	if c.Preferences().ReduceMotion {
+	if ui.Untrack(c.Preferences).ReduceMotion {
 		return weekMotion{}
 	}
 	now := c.Now()

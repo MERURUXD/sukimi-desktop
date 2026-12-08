@@ -24,7 +24,7 @@ func TestPilotOverlays(t *testing.T) {
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		c.SetTheme(appTheme(false, false))
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(c.Theme().Background)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(ui.Untrack(c.Theme).Background)).Children(func() {
 			ui.Column().Style(s.Gap(12)).Children(func() {
 				row := ui.ButtonBase().Label("目标行").Style(s.Height(36), s.Padding(0, 12), s.Align(s.Center))
 				row.Children(func() { ui.Text("目标行") })

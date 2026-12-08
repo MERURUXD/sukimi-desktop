@@ -58,7 +58,7 @@ func (a *app) trackSheetsView() {
 
 func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	sheetHead(locales.In(c.Locale()).TrackingTitle(), act(func() { sh.open = false }))
 	ui.Column().Style(style.Gap(2), style.Margin(8, 0, 0, 0)).Children(func() {
 		for _, tk := range v.trackers {
@@ -135,7 +135,7 @@ func trackScoreText(m locales.Messages, r backend.Track) string {
 
 func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk, ok := v.tracker(sh.trackerID)
 	r := v.record(sh.trackerID)
 	if !ok || r == nil {
@@ -319,7 +319,7 @@ func dateOr(m locales.Messages, s string) string {
 
 func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	bgmSearch := sh.kind == trackSheetBgmSearch
 	title := locales.In(c.Locale()).TrackingPickBgm()
 	var tk backend.Tracker
@@ -454,7 +454,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 
 func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 	s := v.subject

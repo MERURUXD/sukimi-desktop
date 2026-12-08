@@ -43,7 +43,7 @@ type (
 
 func kitButton(text string, opts kitButtonOpts) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	prefs := kitPrefs()
 	off := opts.Disabled || opts.Loading
@@ -215,7 +215,7 @@ func solidFace(b ui.Element, bg style.Color, radius float32) ui.Element {
 // kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
 func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	prefs := kitPrefs()
 	off := opts.Disabled || opts.Loading

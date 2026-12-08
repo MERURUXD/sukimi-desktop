@@ -207,7 +207,7 @@ func (a *app) shelfSources() [][2]string {
 // 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
 func (a *app) filterButton() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	activeN := live(func() int { return a.shelf.filter.active() })
 	label := live(func() string {
@@ -255,7 +255,7 @@ func (a *app) filterButton() {
 
 func (a *app) islandFilterButton() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	activeN := live(func() int { return a.shelf.filter.active() })
 	label := live(func() string {
@@ -440,7 +440,7 @@ func (a *app) filterPanel() {
 		apply.Children(func() {
 			ui.Text(applyLabel).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 		})
-		solidFace(apply, c.Theme().Accent, 16)
+		solidFace(apply, ui.Untrack(c.Theme).Accent, 16)
 		apply.OnClick(act(func() {
 			a.shelf.filter = *d
 			a.filterOpen = false
@@ -455,7 +455,7 @@ func (a *app) filterPanel() {
 
 func chip(label string, on bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if on {
 		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
@@ -477,7 +477,7 @@ func chip(label string, on bool) ui.Element {
 
 func triChip(key, label string, pick int) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	state := []string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
 	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
@@ -629,7 +629,7 @@ func selectionBar(w, widest float32, text selectionBarText, all, exit func(), la
 
 func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	fg := t.Text
 	if danger {
 		fg = dangerText(t)

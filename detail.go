@@ -442,7 +442,7 @@ func (a *app) detailBar() {
 	if d == nil {
 		return
 	}
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
 	stuck := func() bool { return scroll.Y() > 240 }
 	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH))
@@ -533,7 +533,7 @@ func (a *app) detailBackdrop(h float32) {
 	if d == nil {
 		return
 	}
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
 	winSize := c.Size()
 	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
@@ -610,7 +610,7 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 
 func (a *app) detailInfo(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Text(live(func() string {
 		if status := detailStatusLabel(m, d.status); status != "" {
@@ -677,7 +677,7 @@ func (a *app) detailInfo(d *detail) {
 
 func (a *app) chapterHead(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Dynamic(func() {
 		epoch.Get()
@@ -736,7 +736,7 @@ const (
 
 func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	if i < 0 || i >= len(d.chapters) {
 		return
@@ -915,7 +915,7 @@ func (a *app) detailFooter(d *detail, now time.Time) {
 
 func (a *app) descSheet(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	openDialog(&d.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))

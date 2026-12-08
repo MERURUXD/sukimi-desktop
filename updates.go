@@ -703,7 +703,7 @@ func (a *app) updatesBar() {
 
 func (a *app) updatesIsland(u *updates) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
@@ -755,7 +755,7 @@ func (a *app) updatesIsland(u *updates) {
 
 func (a *app) updatesStatus(u *updates) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
 		ui.Show(live(func() bool { return a.job != nil && a.job.running }), func() {
@@ -809,7 +809,7 @@ func (a *app) updatesStatus(u *updates) {
 
 func (a *app) updatesCheck() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	running := live(func() bool { return a.job != nil && a.job.running })
 	label := live(func() string {
@@ -981,7 +981,7 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 
 func (a *app) updateNested(u *updates, day string, ch update) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msg := locales.In(c.Locale())
 	state := msg.UpdatesRead()
 	if !ch.read {

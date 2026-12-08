@@ -277,7 +277,7 @@ func capsuleTabs(selected *int, labels ...string) ui.Element {
 
 func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	reduce := kitPrefs().ReduceMotion
 	tm := tabsMetricsFor(opts.Size)
@@ -654,8 +654,8 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 func toggle(on func() bool, set func(bool)) ui.Element {
 	const stretchLimit = float32(5.5)
 	c := ui.Current()
-	t := c.Theme()
-	rtl := c.Direction() == ui.RightToLeft
+	t := ui.Untrack(c.Theme)
+	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
 	reduce := kitPrefs().ReduceMotion
 
 	sw := ui.ButtonBase().Role(ui.RoleSwitch).Checked(on).Style(style.Width(t.Space(9)), style.Height(t.Space(5)),
@@ -843,8 +843,8 @@ func sliderFraction(v, lo, hi float64) float32 {
 func slider(value *float64, lo, hi float64, opts ...ui.SliderOptions) ui.Element {
 	const stretchLimit = float32(7)
 	c := ui.Current()
-	t := c.Theme()
-	rtl := c.Direction() == ui.RightToLeft
+	t := ui.Untrack(c.Theme)
+	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
 	reduce := kitPrefs().ReduceMotion
 	kw, kh := t.Space(5), t.Space(4)
 

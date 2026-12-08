@@ -18,7 +18,7 @@ func pilotPage(body func()) func() {
 	return func() {
 		c := ui.Current()
 		c.SetTheme(appTheme(false, false))
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 40), s.Background(c.Theme().Background)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 40), s.Background(ui.Untrack(c.Theme).Background)).Children(func() {
 			settingsColumn(body)
 		})
 	}

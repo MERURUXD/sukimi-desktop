@@ -72,7 +72,7 @@ func (a *app) homeBar() {
 			style.Right(capsRoom()), style.Height(ctrlH), style.Gap(10), style.Align(style.Center),
 		).Children(func() {
 			ui.Show(live(func() bool { return p.editing }), func() {
-				add := glassButton(ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(style.Height(ctrlH), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(ctrlR)), c.Theme(), false).
+				add := glassButton(ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(style.Height(ctrlH), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
 					Children(func() {
 						ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
 						ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
@@ -87,7 +87,7 @@ func (a *app) homeBar() {
 					}).
 					OnClick(act(p.toggleHomeEdit))
 			}, func() {
-				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), c.Theme(), false).
+				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
 					Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 					OnClick(act(p.toggleHomeEdit))
 			})
@@ -102,7 +102,7 @@ func (a *app) homeAddPanel(p *homePage) {
 	c := ui.Current()
 	winSize := c.Size()
 	ui.Show(live(func() bool { return p.editing && p.adding }), func() {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		def := homeDefaults()
 		close := act(func() { p.adding = false })
@@ -317,7 +317,7 @@ func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 
 func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	m := k.mod
 	lifted := d.gesture == homeLifted && d.id == m.id
@@ -522,7 +522,7 @@ const (
 // 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。w0 是卡片改宽前的宽度。
 func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	title := homeModuleTitle(msgs, m.id)
 	def := homeDefaults()

@@ -24,7 +24,7 @@ func (a *app) sourcePrefsSheet() {
 	})
 	ui.Show(live(func() bool { return a.prefsOpen }), func() {
 		c := ui.Current()
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		title := live(func() string {
 			if p.title != "" {

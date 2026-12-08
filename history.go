@@ -359,7 +359,7 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 
 func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	r := e.r
 	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
 	msg := locales.In(c.Locale())

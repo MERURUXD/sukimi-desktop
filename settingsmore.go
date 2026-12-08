@@ -396,7 +396,7 @@ func (a *app) extensionSettings() {
 func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	name := s.name
 	if name == "" {
 		name = s.indexURL
@@ -429,7 +429,7 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 func (a *app) trackingSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tr := a.trackingData()
 	if a.settingsFresh || !tr.loaded && !tr.loading && tr.problem == nil {
 		a.loadTrackers()

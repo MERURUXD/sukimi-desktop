@@ -161,7 +161,7 @@ func (a *app) flightView() {
 			prog.Set(flightEase(clamp01(float32(elapsed) / float32(flightDuration))))
 			return true
 		})
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		cellR := f.cellR
 		if cellR == 0 {
 			cellR = coverR

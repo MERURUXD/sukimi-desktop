@@ -30,7 +30,7 @@ func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 
 func (a *app) addPill(m *manga) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
 	isBusy := live(func() bool {
 		phase, adding := a.addingPhase(m)
@@ -65,7 +65,7 @@ func (a *app) addPill(m *manga) {
 
 func (a *app) addFailLine(m *manga) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
 	show := live(func() bool {
 		op := a.libraryAdd
@@ -100,7 +100,7 @@ func (a *app) sameTitleSheet() {
 		if op == nil {
 			return
 		}
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		ui.Watch(live(func() bool { return op.sheet }), func(open, _ bool) {
 			if !open && a.libraryAdd == op && op.phase != libraryAddSaving {
@@ -172,7 +172,7 @@ func (a *app) sameTitleSheet() {
 
 func (a *app) sameTitleRow(m *manga) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
 	a.wantCover(m)
 	meta := m.sourceName

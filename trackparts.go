@@ -241,7 +241,7 @@ func trackProgressCard(key string, read float64, total, limit int, accent style.
 }
 
 func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	hov := ui.NewSignal(false)
 	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
 		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR),
@@ -337,7 +337,7 @@ func starMeter(score10 float64, size float32, color style.Color, label string) u
 			fill := float32(min(max(score10/2-float64(i), 0), 1))
 			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Children(func() {
 				ui.Icon(iconStarFill).Style(
-					style.Width(size), style.Height(size), style.TextColor(trackColor(ui.Current().Theme())),
+					style.Width(size), style.Height(size), style.TextColor(trackColor(ui.Untrack(ui.Current().Theme))),
 					style.Position(style.Absolute), style.Left(0), style.Top(0),
 				)
 				ui.Show(func() bool { return fill > 0 }, func() {

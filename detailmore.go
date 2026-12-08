@@ -47,7 +47,7 @@ func (d *detail) pick(i int, shift bool) {
 
 func (a *app) tagRow(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(6), style.Margin(6, 0, 0, 0), style.Align(style.Center)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
@@ -106,7 +106,7 @@ func (a *app) inLibrary(m *manga) bool {
 
 func (a *app) heroActions(d *detail) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	inLib := live(func() bool { return a.inLibrary(d.m) })
 	ui.Show(inLib, func() {
@@ -180,7 +180,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 
 func (a *app) heroCover(d *detail) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	cover := heroShadow(t).on(ui.ButtonBase().Key("cover").Label(m.DetailZoomCover()).Style(

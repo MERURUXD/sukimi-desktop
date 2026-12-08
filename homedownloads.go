@@ -113,7 +113,7 @@ func homeDownloadState(m locales.Messages, q *downloads, d download) (string, fl
 
 func (a *app) homeDownloadRow(q *downloads, d download) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	state, pct := homeDownloadState(msgs, q, d)

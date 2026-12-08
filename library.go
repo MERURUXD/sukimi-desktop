@@ -1351,7 +1351,7 @@ func (a *app) libraryTabs() {
 
 func (a *app) libraryTools() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
 	row.Style(style.MinWidth(searchMinW), style.Shrink(100))

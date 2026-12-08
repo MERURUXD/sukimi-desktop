@@ -44,7 +44,7 @@ func settingsSection(title, note string, body func()) ui.Element {
 // settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。busy 可为 nil。
 func settingsBusySection(title, note string, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
 		if title != "" || note != "" {
 			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
@@ -203,7 +203,7 @@ func settingsProblem(msg string, retry func()) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
 			// TODO(mygo 1.0): .TextColor(errText(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(c.Theme())), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if retry != nil {
 				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(retry)

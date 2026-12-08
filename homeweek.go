@@ -549,7 +549,7 @@ type (
 
 func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, slots [home.WeekDays][]home.WeekCat, chartW, chartH float32, mini bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	wk := &p.week
 	pal := weekColors(t)
@@ -791,7 +791,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 
 func (a *app) weekCoverRail(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, railW, railH float32, mini bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	wk := &p.week
 	pal := weekColors(t)
@@ -882,7 +882,7 @@ func (a *app) handleWeekRailDrag(wk *homeWeek, el ui.Element, source string) {
 
 func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int, tileW, dir float32, mo weekMotion, pal weekPalette) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	m := a.weekManga(p, e.Manga)
 	isRecent := e.Kind == home.LaneRecent
@@ -1208,7 +1208,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 
 func weekIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	hov := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).Tooltip(tip).Style(
 		style.Width(32), style.Height(32), style.Radius(16),

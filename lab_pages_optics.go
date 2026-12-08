@@ -487,7 +487,7 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, look glassLook, 
 //	3: 环境背景延伸 + 右侧密集真实封面（内外光学全开对照）
 func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassOpticsParams) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	o := &l.optics
 	covers := o.covers
@@ -645,7 +645,7 @@ func (l *labState) opticsDetailRightPane(left float32, hero *ui.Bitmap, covers [
 
 func (l *labState) opticsMockSidebarContent() {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 	o := &l.optics
@@ -784,7 +784,7 @@ func (l *labState) opticsSmallControlsStage() {
 	m := locales.In(c.Locale())
 	tk := kitTokens()
 	o := &l.optics
-	cur := o.current(c.Theme().Dark)
+	cur := o.current(ui.Untrack(c.Theme).Dark)
 	if len(o.covers) == 0 {
 		return
 	}
@@ -847,7 +847,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 	m := locales.In(c.Locale())
 	tk := kitTokens()
 	o := &l.optics
-	cur := o.current(c.Theme().Dark)
+	cur := o.current(ui.Untrack(c.Theme).Dark)
 	if len(o.covers) == 0 {
 		return
 	}
@@ -925,7 +925,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 			} {
 				row := ui.Row().Style(style.Height(34), style.Padding(0, 10), style.Radius(menuItemR), style.Align(style.Center))
 				if it.selected {
-					row.Style(style.Background(navSelected(c.Theme())))
+					row.Style(style.Background(navSelected(ui.Untrack(c.Theme))))
 				}
 				row.Children(func() {
 					ui.Text(it.text).Style(style.FontSize(fontBody), style.SingleLine(true))

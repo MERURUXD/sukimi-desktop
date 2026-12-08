@@ -309,7 +309,7 @@ func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32)
 func (a *app) backupSettingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	if a.settingsFresh && a.backupView != nil {
 		a.loadBackupView()
 	}
@@ -511,7 +511,7 @@ func (a *app) backupSettingsView() {
 func (a *app) restoreSheet(s *backupView) {
 	c := ui.Current()
 	ui.Show(live(func() bool { return s.sheet && s.validated != nil }), func() {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		v := s.validated
 		if v == nil {

@@ -85,7 +85,7 @@ func (a *app) toastView() {
 			s.Align(s.Center), s.Gap(8),
 		)
 	}, func(p ui.ToastParts) {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		box := p.Root.Style(
 			s.Direction(s.Horizontal), s.MinHeight(barH), s.MaxWidth(560),

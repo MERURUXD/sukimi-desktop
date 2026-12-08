@@ -252,7 +252,7 @@ func settingsTitle(title, parent string, sub bool, back func()) {
 			hov := ui.NewSignal(false)
 			b := glassButton(ui.ButtonBase().Key("settings-page-back").Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).Style(
 				style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
-			), c.Theme(), false)
+			), ui.Untrack(c.Theme), false)
 			b.OnHover(hov.Set)
 			b.Children(func() {
 				animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
@@ -307,7 +307,7 @@ func (a *app) generalSettings() {
 func (a *app) lookSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	dark, reduce := c.Theme().Dark, kitPrefs().ReduceMotion
+	dark, reduce := ui.Untrack(c.Theme).Dark, kitPrefs().ReduceMotion
 	settingsSection(m.SettingsTheme(), "", func() {
 		var pickBtn ui.Element
 		pickBtn = a.settingPickLive("settings-appearance", m.SettingsAppearance(), "",
@@ -502,7 +502,7 @@ func (a *app) readerKeysPage() {
 func (a *app) serverSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	login := a.info.Auth == backend.AuthLogin
 	settingsSection(m.SettingsServerCurrent(), "", func() {
 		settingRow(m.SettingsServerAddress(), serverHost(m, a.server), func() {

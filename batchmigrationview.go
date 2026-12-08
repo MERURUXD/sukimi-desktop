@@ -161,7 +161,7 @@ func (a *app) batchControls(b *batchMigration) {
 
 func (a *app) batchRow(b *batchMigration, it *batchItem) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	a.wantCover(it.from)
 	ui.Column().Key("batch-" + strconv.Itoa(it.from.id)).Style(style.Padding(0, 8)).Children(func() {
@@ -227,7 +227,7 @@ func (a *app) batchRow(b *batchMigration, it *batchItem) {
 
 func (a *app) batchHitRow(it *batchItem, h *manga) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	a.wantCover(h)
 	hov := ui.NewSignal(false)

@@ -199,7 +199,7 @@ var (
 func (a *app) conversionRules(key string, list backend.DownloadConversionList, off bool, save func([]backend.DownloadConversion)) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	if list.HasAdvancedOptions {
 		settingsNote(m.SettingsConversionAdvanced())
 		off = true

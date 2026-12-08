@@ -391,7 +391,7 @@ func (a *app) dropLocalAddr() {
 
 func (a *app) formFrame(title string, subtitle, body func()) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	winSize := root.Size()
 	root.Children(func() {
@@ -440,7 +440,7 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 
 func formInput(label, hint string, input func() ui.Element) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	f := ui.Field(label, func() {
 		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动
 		input().Label(label).Style(
@@ -456,7 +456,7 @@ func formInput(label, hint string, input func() ui.Element) {
 
 func (a *app) formSubmit(label, busyLabel string, submit func()) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	// 固定预留一行高度，错误信息出现时按钮不下跳
 	ui.Text(live(func() string {
