@@ -108,15 +108,21 @@ func (a *app) homeHideKey() homeHideKey {
 // 看清与重新模糊同网页版的 filter 过渡（250 ms），放大跟着模糊程度一起收，边缘始终盖住底色。
 var nsfwBlurAnim = ui.Animation{Duration: 250 * time.Millisecond, Ease: flightEase}
 
-// 键里带作品 id：列表按位置复用元素时，换进来的 NSFW 封面拿到新的通道、第一帧就是全模糊，
-// 不会从上一部的清晰状态渐变过去而露出几帧原图。
-type nsfwBlurKey struct{ id int }
-
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
 	return a.nsfwImageLive(img, m, func() bool { return show })
 }
 
 func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Element {
+	k := a.nsfwBlurLevel(m, show)
+	return img.Style(
+		style.Blur(func() float32 { return nsfwBlurSigma * k.Get() }),
+		style.Scale(func() float32 { return 1 + (nsfwBlurScale-1)*k.Get() }),
+	)
+}
+
+// nsfwBlurLevel 是随 show 渐变的模糊程度：0 清晰，1 全模糊。起始值取此刻应有的状态，
+// 换一部作品即重新建立，NSFW 封面第一帧就是全模糊，不会从上一部的清晰状态渐变过去。
+func (a *app) nsfwBlurLevel(m *manga, show func() bool) *ui.Animated {
 	want := live(func() float32 {
 		if (show != nil && show()) || !a.nsfwBlurred(m) {
 			return 0
@@ -124,25 +130,9 @@ func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Eleme
 		return 1
 	})
 	k := ui.NewAnimated(ui.Untrack(want), nsfwBlurAnim)
-	ui.Watch(want, func(target, _ float32) {
-		if a.reduceMotion {
-			k.Jump(target)
-		} else {
-			k.Set(target)
-		}
-	})
-	return img.Style(
-		style.Blur(func() float32 { return nsfwBlurSigma * k.Get() }),
-		style.Scale(func() float32 { return 1 + (nsfwBlurScale-1)*k.Get() }),
-	)
-}
-
-// nsfwBlurLevel 返回此刻的模糊程度：0 清晰，1 全模糊。
-func (a *app) nsfwBlurLevel(_ ui.Element, m *manga, show bool) float32 {
-	if !show && a.nsfwBlurred(m) {
-		return 1
-	}
-	return 0
+	// 减少动画时 Animated 自己直接跳到目标
+	ui.Watch(want, func(target, _ float32) { k.Set(target) })
+	return k
 }
 
 func (a *app) toggleNSFWReveal() {

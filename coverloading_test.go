@@ -217,11 +217,10 @@ func TestLibraryFailureOffPageToasts(t *testing.T) {
 		section string
 		toast   bool
 	}{{sectionLib, false}, {sectionHome, true}} {
-		h.post(func() { h.a.section, h.a.toastAt = tc.section, nil; h.a.loadLibrary() })
+		h.post(func() { h.a.section, h.a.toastsReset = tc.section, true; h.a.loadLibrary() })
 		h.until("书库刷新失败", func() bool { return h.a.libraryErr != nil && !h.a.busy })
 		h.tt.Frame()
-		_, got := h.a.toastAt[h.a.libraryErr(h.a.messages())]
-		if got != tc.toast {
+		if got := h.failures() > 0; got != tc.toast {
 			t.Errorf("%s 页上刷新失败，提示=%v，应为 %v", tc.section, got, tc.toast)
 		}
 		h.post(func() { h.a.libraryErr = nil })

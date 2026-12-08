@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/egoist/mygo/style"
 	"slices"
 	"testing"
 	"time"
@@ -221,42 +220,45 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 // 看清和重新模糊都要渐变；同一个元素换成另一部 NSFW 作品时第一帧就得全模糊，不能从上一部的清晰状态渐变过去。
 func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
-	cur, show := h.a.mangaByID(1), false
-	var k float32
-	tt := ui.NewTester(func() { k = h.a.nsfwBlurLevel(ui.Box().Style(style.Width(40), style.Height(40)), cur, show) }, float32(100), float32(100))
+	cur, show := ui.NewSignal(h.a.mangaByID(1)), ui.NewSignal(false)
+	var level *ui.Animated
+	tt := ui.NewTester(func() {
+		ui.DynamicOn(cur.Get, func(m *manga) { level = h.a.nsfwBlurLevel(m, show.Get) })
+	}, float32(100), float32(100))
+	k := func() float32 { return level.Peek() }
 	tt.Frame()
-	if k != 0 {
-		t.Fatalf("非 NSFW 作品不该模糊：%v", k)
+	if k() != 0 {
+		t.Fatalf("非 NSFW 作品不该模糊：%v", k())
 	}
-	cur = h.a.mangaByID(3)
+	cur.Set(h.a.mangaByID(3))
 	tt.Frame()
-	if k != 1 {
-		t.Fatalf("换进来的 NSFW 封面第一帧没有全模糊：%v", k)
+	if k() != 1 {
+		t.Fatalf("换进来的 NSFW 封面第一帧没有全模糊：%v", k())
 	}
-	show = true
-	tt.Frame()
-	tt.Advance(80 * time.Millisecond)
-	if k <= 0 || k >= 1 {
-		t.Fatalf("悬停看清没有渐变：%v", k)
-	}
-	tt.Advance(time.Second)
-	if k != 0 {
-		t.Fatalf("悬停后没有完全看清：%v", k)
-	}
-	show = false
+	show.Set(true)
 	tt.Frame()
 	tt.Advance(80 * time.Millisecond)
-	if k <= 0 || k >= 1 {
-		t.Fatalf("移开后重新模糊没有渐变：%v", k)
+	if k() <= 0 || k() >= 1 {
+		t.Fatalf("悬停看清没有渐变：%v", k())
 	}
 	tt.Advance(time.Second)
-	if k != 1 {
-		t.Fatalf("移开后没有回到全模糊：%v", k)
+	if k() != 0 {
+		t.Fatalf("悬停后没有完全看清：%v", k())
+	}
+	show.Set(false)
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	if k() <= 0 || k() >= 1 {
+		t.Fatalf("移开后重新模糊没有渐变：%v", k())
+	}
+	tt.Advance(time.Second)
+	if k() != 1 {
+		t.Fatalf("移开后没有回到全模糊：%v", k())
 	}
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-	show = true
+	show.Set(true)
 	tt.Frame()
-	if k != 0 {
-		t.Fatalf("减少动画时应立即看清：%v", k)
+	if k() != 0 {
+		t.Fatalf("减少动画时应立即看清：%v", k())
 	}
 }

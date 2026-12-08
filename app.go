@@ -185,9 +185,8 @@ type app struct {
 	awayState       awayState
 	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不持久化
 	toasts          []ui.Toast // 等下一帧交给窗口的提示，见 feedback.go
-	toastAt         map[string]time.Time
-	floor           float32 // 本帧底部浮条的最高处，提示条叠在上面
-	toastsReset     bool    // 换了会话，下一帧关掉正显示的提示
+	floor           float32    // 本帧底部浮条的最高处，提示条叠在上面
+	toastsReset     bool       // 换了会话，下一帧关掉正显示的提示
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
