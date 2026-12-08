@@ -29,7 +29,6 @@ func errText(t *ui.Theme) style.Color {
 func failBlock(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	ui.Text(msg).Style(style.FontSize(fontBody))
-	// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
@@ -37,7 +36,6 @@ func failBlock(msg string, retry func()) ui.Element {
 func failBlockCentered(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	ui.Text(msg).Style(style.FontSize(fontBody), style.TextAlign(style.Center))
-	// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
@@ -58,7 +56,6 @@ func pageProblem(msg string, retry func()) ui.Element {
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		// TODO(mygo 1.0): .TextColor(errText(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.MinWidth(0), style.Shrink(1))
-		// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 		softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(retry)
 	})
 }

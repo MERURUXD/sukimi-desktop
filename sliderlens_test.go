@@ -143,7 +143,6 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 	sel := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -177,7 +176,6 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 	sel := 0
 	tt := newTester(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	})
@@ -203,7 +201,6 @@ func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 	val := 20.0
 	tt := newTester(func() {
 		ui.Row().Style(s.Padding(20)).Direction(ui.RightToLeft).Children(func() {
-			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 			slider(&val, 0, 100).Step(5).Style(s.Width(200)).Label("进度")
 		})
 	})
@@ -351,7 +348,6 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Width(600), s.Height(120)).Style(s.Padding(20), s.Align(s.Start), s.Background(bg)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "全部", "连载中", "已完结").Label("连载状态")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -404,7 +400,6 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 		c.SetTheme(darkTheme)
 		ui.Row().Style(s.Width(600), s.Height(100)).Style(s.Padding(20, 20, 20, 28), s.Gap(stickyGap), s.Align(s.Center), s.Background(bg)).Children(func() {
 			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				capsuleTabs(&sel, "全部", "默认", "稍后再看").Label("分类")
 			})
 			spacer := ui.Box().Style(s.Grow(1))
@@ -460,7 +455,6 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
 				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.MinWidth(0), s.Shrink(1), s.Padding(tabsLensRoom), s.Margin(-tabsLensRoom)).Key("category-scroll").Scrollbars(false).
 					Children(func() {
-						// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 						capsuleTabs(&sel, "全部 45", "默认 15", "在追 15", "完结 15").Label("分类").Style(s.NoShrink(true))
 					})
 			})
@@ -526,11 +520,8 @@ func TestCapsuleTabsSizeSystem(t *testing.T) {
 	selSM, selMD, selLG := 0, 0, 0
 	tt := newTester(func() {
 		ui.Column().Style(s.Padding(16), s.Gap(12), s.Align(s.Start)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabsWith(&selSM, capsuleTabsOpts{Size: sizeSM}, "全部", "未读", "离线").Label("小号分段")
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&selMD, "全部", "未读", "离线").Label("中号分段")
-			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabsWith(&selLG, capsuleTabsOpts{Size: sizeLG}, "全部", "未读", "离线").Label("大号分段")
 		})
 	})
@@ -611,7 +602,6 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	sel := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -644,7 +634,6 @@ func TestCapsuleTabsKeyboardArrowsJumpImmediately(t *testing.T) {
 	sel := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -672,7 +661,6 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	pad := float32(20)
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(pad)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -766,7 +754,6 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(lightTheme)
 		ui.Column().Style(s.Width(600), s.Height(120)).Style(s.Padding(20), s.Align(s.Start), s.Background(lightTheme.Background)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeLG}, "一二三四", "五六七八", "九十十一").Label("切色")
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Dark: false, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -815,7 +802,6 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	sel := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
 		})
 	}, float32(700), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})

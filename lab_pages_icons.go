@@ -46,7 +46,6 @@ func (l *labState) iconsPage() {
 		// 1. 线性图标参数与实时演练控制台
 		l.labSpecimen(m.LabIconsControls(), fmt.Sprintf("24×24 Grid · Stroke %g · %s", curStroke, curVariant), func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				row, _ := kitTextInput(&l.iconSearch, kitInputOpts{
 					Placeholder: m.LabIconsSearchPlaceholder(),
 					Label:       m.LabIconsSearchLabel(),
@@ -57,7 +56,6 @@ func (l *labState) iconsPage() {
 				})
 				row.Style(s.NoShrink(true))
 				ui.Spacer()
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabIconsPlayAll(), kitButtonOpts{
 					Variant:  btnPrimary,
 					Size:     sizeSM,
@@ -76,7 +74,6 @@ func (l *labState) iconsPage() {
 					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsVariantLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					capsuleTabsWith(&l.iconVariant, capsuleTabsOpts{Size: sizeSM}, vLabels...).OnChange(act(func() {
 						l.iconSpotSeq++
 						l.logEvent("Variant → " + vLabels[l.iconVariant])
@@ -87,7 +84,6 @@ func (l *labState) iconsPage() {
 					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsStrokeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					sLabels := []string{"1.5", "2.0", "2.25", "2.5"}
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					capsuleTabsWith(&l.iconStrokeIdx, capsuleTabsOpts{Size: sizeSM}, sLabels...).OnChange(act(func() {
 						l.iconSpotSeq++
 						l.logEvent("Stroke → " + sLabels[l.iconStrokeIdx])
@@ -98,7 +94,6 @@ func (l *labState) iconsPage() {
 					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsSizeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					szLabels := []string{"16", "20", "24", "32"}
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					capsuleTabsWith(&l.iconSizeIdx, capsuleTabsOpts{Size: sizeSM}, szLabels...).OnChange(act(func() {
 						l.logEvent("Size → " + szLabels[l.iconSizeIdx] + " DIP")
 					}))
@@ -130,7 +125,6 @@ func (l *labState) iconsPage() {
 							})
 						}
 						canvas.Children(func() {
-							// TODO(mygo 1.0): animLineIcon no longer takes a context: give the key to the element it makes with .Key
 							// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 							animLineIcon(selIcon, 48, curStroke, curVariant, iconAnimOpts{
 								Hovered: stageHov.Get,
@@ -160,13 +154,11 @@ func (l *labState) iconsPage() {
 						kitBadge(modeTag, toneNeutral)
 						kitBadge(fmt.Sprintf("%.0fms", selMotion.Duration()), toneNeutral)
 						ui.Spacer()
-						// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 						kitButton(m.LabIconsGridGuide(), kitButtonOpts{
 							Variant: btnSecondary,
 							Size:    sizeSM,
 							On:      l.iconGridGuide,
 						}).OnClick(act(func() { l.iconGridGuide = !l.iconGridGuide }))
-						// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 						kitButton(m.LabIconsReplay(), kitButtonOpts{
 							Variant: btnGlass,
 							Size:    sizeSM,
@@ -195,7 +187,6 @@ func (l *labState) iconsPage() {
 								}
 								tile.Children(func() {
 									ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										// TODO(mygo 1.0): animLineIcon no longer takes a context: give the key to the element it makes with .Key
 										// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 										animLineIcon(selIcon, 24, curStroke, v, iconAnimOpts{
 											Hovered: tileHov.Get,
@@ -234,7 +225,6 @@ func (l *labState) iconsPage() {
 								}
 								tile.Children(func() {
 									ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										// TODO(mygo 1.0): animLineIcon no longer takes a context: give the key to the element it makes with .Key
 										// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 										animLineIcon(selIcon, 24, sw, curVariant, iconAnimOpts{
 											Hovered: tileHov.Get,
@@ -263,37 +253,28 @@ func (l *labState) iconsPage() {
 			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabIconsCtxHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabCtrlStartReading(), kitButtonOpts{
 					Variant: btnPrimary, Size: sizeMD, Icon: iconPlay, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Context → Play") }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabNavFilter(), kitButtonOpts{
 					Variant: btnGlass, Size: sizeMD, Icon: iconFilter, TrailIcon: iconChevronsUpDown, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Context → Filter") }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabCtrlRefresh(), kitButtonOpts{
 					Variant: btnSecondary, Size: sizeMD, Icon: iconRefresh, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Context → Sync") }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabCtrlDeleteItem(), kitButtonOpts{
 					Variant: btnDanger, Size: sizeMD, Icon: iconTrash, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Context → Trash") }))
 
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(labIconLabel(m, "book-open"), iconBookOpen, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 					OnClick(act(func() { l.logEvent("Context → Book Open") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(labIconLabel(m, "globe"), iconGlobe, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 					OnClick(act(func() { l.logEvent("Context → Globe") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(labIconLabel(m, "shuffle"), iconShuffle, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 					OnClick(act(func() { l.logEvent("Context → Shuffle") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(labIconLabel(m, "sliders"), iconSettings2, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 					OnClick(act(func() { l.logEvent("Context → Sliders") }))
 
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				row, _ := kitTextInput(&l.iconCtxQuery, kitInputOpts{
 					Placeholder: m.CommonSearch(),
 					Label:       m.CommonSearch(),
@@ -371,7 +352,6 @@ func (l *labState) iconsPage() {
 						tile.Children(func() {
 							ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 								ui.Box().Style(s.Width(36), s.Height(36), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-									// TODO(mygo 1.0): animLineIcon no longer takes a context: give the key to the element it makes with .Key
 									// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 									animLineIcon(ic, curSize, curStroke, curVariant, iconAnimOpts{
 										Hovered: tileHov.Get,

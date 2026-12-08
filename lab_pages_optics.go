@@ -288,7 +288,6 @@ func (l *labState) opticsPage() {
 				m.LabOpticsModeCombined(),
 			}
 			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-mode-scroll").Scrollbars(false).Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				capsuleTabs(&o.modeIdx, modeLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
 					o.applyMode(o.modeIdx, dark)
@@ -309,13 +308,11 @@ func (l *labState) opticsPage() {
 				if o.showTuner {
 					tunerLbl = m.LabOpticsTunerClose()
 				}
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(tunerLbl, kitButtonOpts{
 					Variant: btnSecondary,
 					Size:    sizeSM,
 					Icon:    iconLabTune,
 				}).OnClick(act(func() { o.showTuner = !o.showTuner }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabOpticsResetPreset(), kitButtonOpts{
 					Variant: btnGhost,
 					Size:    sizeSM,
@@ -391,13 +388,11 @@ func (l *labState) opticsPage() {
 			}
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-scene-scroll").Scrollbars(false).Children(func() {
-					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabs(&o.sceneIdx, sceneLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
 						l.logEvent("Scene → " + sceneLabels[o.sceneIdx])
 					}))
 				})
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabOpticsNextCover(), kitButtonOpts{
 					Variant: btnSecondary,
 					Size:    sizeSM,
@@ -438,7 +433,6 @@ func (l *labState) opticsFlagToggle(dark bool, id, label string, field *bool) {
 	cur := o.current(dark)
 	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-		// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		toggle(live(func() bool { return *field }), act1(func(v bool) {
 			*field = v
@@ -464,7 +458,6 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, look glassLook, 
 			lbl := sp.label(m)
 			ui.Row().Style(style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(lbl).Style(style.FontSize(fontSmall), style.Width(128), style.SingleLine(true), style.NoShrink(true))
-				// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				slider(&val, sp.min, sp.max, ui.SliderOptions{Step: sp.step}).Label(lbl).Style(style.Grow(1), style.MinWidth(80)).OnChange(act(func() {
 					sp.set(cur, val)
@@ -656,7 +649,6 @@ func (l *labState) opticsMockSidebarContent() {
 		kitBadge("OPTICS", toneNeutral)
 	})
 	ui.Box().Style(style.Padding(8, navInset-1, 6, navInset-1)).Children(func() {
-		// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 		kitTextInput(&o.sideSearch, kitInputOpts{
 			Placeholder: m.NavSearch(),
 			Label:       m.NavSearchAll(),
@@ -802,11 +794,9 @@ func (l *labState) opticsSmallControlsStage() {
 			// 第一行：玻璃胶囊承载 Tabs + 独立玻璃胶囊按钮
 			bar := ui.Row().Style(style.Height(barH), style.Padding(barPad-1), style.Gap(8), style.Radius(capsR), style.Align(style.Center), style.Background(style.Transparent)).Material(liquid{optics: cur})
 			bar.Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				capsuleTabs(&o.smallTab,
 					m.CommonAll(), m.LabOpticsTabFollowing(), m.LabOpticsTabCompleted(), m.LabOpticsTabLater())
 				ui.Spacer()
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabOpticsGlassPill(), kitButtonOpts{
 					Variant: btnGlass,
 					Size:    sizeSM,
@@ -820,7 +810,6 @@ func (l *labState) opticsSmallControlsStage() {
 				ui.Row().Style(style.Grow(1), style.MinWidth(180), style.Gap(10), style.Align(style.Center)).Children(func() {
 					lensLbl := m.LabOpticsLensSlider()
 					ui.Text(lensLbl).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
-					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 					slider(&o.smallSlider, 0, 100, ui.SliderOptions{Step: 1}).Label(lensLbl).Style(style.Grow(1))
 					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Textf("%.0f", o.smallSlider).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(28), style.TextAlign(style.End))
@@ -828,13 +817,11 @@ func (l *labState) opticsSmallControlsStage() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 					swA := m.LabOpticsSwitchA()
 					ui.Text(swA).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 					toggle(live(func() bool { return o.smallSwitchA }), act1(func(v bool) { o.smallSwitchA = v })).Label(swA)
 				})
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 					swB := m.LabOpticsSwitchB()
 					ui.Text(swB).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 					toggle(live(func() bool { return o.smallSwitchB }), act1(func(v bool) { o.smallSwitchB = v })).Label(swB)
 				})
 			})
@@ -865,7 +852,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 
 		// 左上：交互式 Popover + 浮动菜单触发按钮（并排多玻璃共存）
 		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			popBtn := kitButton(m.LabOpticsOpenPopover(), kitButtonOpts{
 				Variant: btnGlass,
 				Size:    sizeMD,
@@ -883,19 +869,16 @@ func (l *labState) opticsMediumAndMorphStage() {
 				}, func() {
 					ui.Column().Style(style.Padding(16), style.Gap(10)).Children(func() {
 						ui.Text(m.LabOpticsPopoverHeading()).Style(style.FontSize(fontTitle), style.FontWeight(600))
-						// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 						capsuleTabs(&o.medPopTab,
 							m.CommonAll(), m.LabOpticsTabOngoing(), m.LabOpticsTabDone())
 						ui.Row().Style(style.Align(style.Center)).Children(func() {
 							unreadLbl := m.LabOpticsUnreadOnly()
 							ui.Text(unreadLbl).Style(style.FontSize(fontBody), style.Grow(1))
-							// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 							toggle(live(func() bool { return o.medPopSwitch }), act1(func(v bool) { o.medPopSwitch = v })).Label(unreadLbl)
 						})
 					})
 				})
 
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			menuBtn := kitButton(m.LabOpticsOpenFloatMenu(), kitButtonOpts{
 				Variant:   btnGlass,
 				Size:      sizeMD,
@@ -963,7 +946,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 	// 形变连续性微调滑条
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 		ui.Text(m.LabOpticsMorphScrub()).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-		// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 		slider(&o.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabOpticsMorphScrub()).Style(style.Width(260))
 		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Textf("%.0f%%", o.morphScrub*100).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(44))

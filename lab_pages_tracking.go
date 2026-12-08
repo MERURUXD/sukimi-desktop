@@ -141,7 +141,6 @@ func (l *labState) trackingPage() {
 
 		l.labSpecimen(m.LabTrackAside(), "trackAside · bgmBoundHead · bgmGuessHead · otherTrackersRow", func() {
 			ui.Row().Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				capsuleTabs(&td.asideIdx, m.LabTrackBound(), m.LabTrackGuess(), m.LabTrackNotFound(), m.LabTrackSignedOut())
 			})
 			w := td.works[td.asideIdx]
@@ -159,7 +158,6 @@ func (l *labState) trackingPage() {
 
 		l.labSpecimen(m.LabTrackSheets(), "allTrackersSheet · editTrackSheet · searchTrackSheet · bgmInfoSheet", func() {
 			ui.Row().Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 				capsuleTabs(&td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
 			})
 			sh := td.sheets[td.sheetIdx]

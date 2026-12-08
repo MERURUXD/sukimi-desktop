@@ -48,7 +48,6 @@ func TestToggleKnobContrastsInDark(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 			toggle(func() bool { return on }, func(v bool) { on = v }).Label("开关")
 		})
 	})

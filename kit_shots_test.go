@@ -105,20 +105,13 @@ func kitShotCases() []kitShotCase {
 			cells: []string{"开始阅读", "保存", "筛选", "重试", "刷新", "次要操作", "重置", "移除书库", "查看全部"},
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
 					settingsSolidButton("b-solid", "保存", false, func() {})
-					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
 					pill("筛选", iconFilter)
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 					softButton("重试")
-					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
 					iconPill("刷新", iconRefresh)
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("次要操作", kitButtonOpts{Variant: btnSecondary})
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("重置", kitButtonOpts{Variant: btnGhost, Icon: iconRefresh})
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("移除书库", kitButtonOpts{Variant: btnDanger, Icon: iconTrash})
 					linkButton("查看全部", func() {})
 				})
@@ -131,12 +124,9 @@ func kitShotCases() []kitShotCase {
 				c := ui.Current()
 				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
 					accent := hsl(214, 0.72, pickAlpha(c.Theme().Dark, 0.72, 0.38))
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
 					settingsSolidButton("p-solid", "保存", false, func() {})
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("封面色", kitButtonOpts{Variant: btnPrimary, Accent: accent, OnAccent: pickAccentInk(c.Theme().Dark)})
-					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 					kitIconButton("播放", iconPlay, kitButtonOpts{Variant: btnPrimary})
 					on := pickAccentInk(c.Theme().Dark)
 					solidFace(ui.ButtonBase().Key("p-hand").Label("手写封面色").Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18)), accent, 18).
@@ -158,13 +148,9 @@ func kitShotCases() []kitShotCase {
 				// 格距大于 padX，截图不带进邻格
 				ui.Row().Style(style.Gap(56), style.Align(style.Center)).Children(func() {
 					l.inputNum, l.inputSearch, l.inputPwd = "4567", "上下文", "80"
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 					kitTextInput(&l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 					kitTextInput(&l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 					kitTextInput(&l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 					kitTextInput(&l.inputPwd, kitInputOpts{Label: "画质", Placeholder: "默认", Unit: "%", Size: sizeSM, Width: 84})
 				})
 			},
@@ -174,13 +160,9 @@ func kitShotCases() []kitShotCase {
 			cells: []string{"筛选", "重试", "刷新", "已选中"},
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
 					pill("筛选", iconFilter)
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 					softButton("重试")
-					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
 					iconPill("刷新", iconRefresh)
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
 				})
 			},
@@ -190,13 +172,9 @@ func kitShotCases() []kitShotCase {
 			cells: []string{"筛选", "重试", "刷新", "已选中"},
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
 					pill("筛选", iconFilter)
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 					softButton("重试")
-					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
 					iconPill("刷新", iconRefresh)
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton("已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
 				})
 			},
@@ -206,13 +184,9 @@ func kitShotCases() []kitShotCase {
 			cells: []string{"开关甲", "开关乙", "滑块", "全部", "未读"},
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(28), style.Align(style.Center)).Children(func() {
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 					toggle(func() bool { return l.toggleA }, func(v bool) { l.toggleA = v }).Label("开关甲")
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 					toggle(func() bool { return l.toggleB }, func(v bool) { l.toggleB = v }).Label("开关乙")
-					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 					slider(&l.sliderVal, 0, 100).Label("滑块").Style(style.Width(220))
-					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 					capsuleTabs(&l.seg3, "全部", "未读", "离线")
 				})
 			},
@@ -260,11 +234,9 @@ func kitShotCases() []kitShotCase {
 			body:  func(l *labState) { l.composeDetail() },
 		},
 		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(l *labState) {
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 			toggle(func() bool { return l.toggleB }, func(v bool) { l.toggleB = v }).Label("开关乙")
 		}},
 		{name: "film-tabs", themes: both, w: 320, h: 64, film: "离线", body: func(l *labState) {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&l.seg3, "全部", "未读", "离线")
 		}},
 		{name: "film-check", themes: both, w: 300, h: 64, film: "迁移时删除旧下载", body: func(l *labState) {

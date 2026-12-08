@@ -188,18 +188,14 @@ func (l *labState) chartsPage() {
 	canvas := kitTokens().Canvas
 	l.labSpecimen(m.LabChartsRating(), "bgmRating · ratingMeta", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&ch.ratingIdx, m.LabChartsRatingMine(), m.LabChartsRatingPublic(), m.LabChartsRatingNone())
 		})
 		l.chartsRating(ch)
 	})
 	l.labSpecimenOn(canvas, m.LabChartsStats(), "statsBlock · heatMap · statsTop · homeCardFace", func() {
 		ui.Row().Style(style.Gap(12), style.Wrap(true), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&ch.statsIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&ch.statsData, m.LabChartsYear(), m.LabChartsFresh())
-			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 			softButton(m.LabChartsReplay()).OnClick(func() {
 				ch.statsYear.stats.enterAt = c.Now()
 				ch.statsFresh.stats.enterAt = c.Now()
@@ -214,7 +210,6 @@ func (l *labState) chartsPage() {
 	})
 	l.labSpecimenOn(canvas, m.LabChartsWeek(), "weekBlock · weekBarChart · weekLanes · homeCardFace", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&ch.weekIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsEmpty())
 		})
 		p, w := ch.week, ch.weekIdx
@@ -226,7 +221,6 @@ func (l *labState) chartsPage() {
 	})
 	l.labSpecimenOn(canvas, m.LabChartsMonth(), "monthBlock · monthGrid · monthSide · homeCardFace", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&ch.monthIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsLoading())
 		})
 		p, w := ch.week, ch.monthIdx

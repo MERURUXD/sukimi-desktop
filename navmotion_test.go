@@ -177,9 +177,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(lightTheme)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(16), style.Align(style.Center), style.Background(lightTheme.Background)).Children(func() {
-			// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 			kitIconButton("刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
 		})
 	}, float32(360), float32(120), ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})

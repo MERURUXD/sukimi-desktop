@@ -30,7 +30,6 @@ func (l *labState) controlsPage() {
 			linkLabel := l.copy("查看全部", "打开分类管理", "前往设置中的书库分类与标签管理页面", "View All")
 
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(primaryLabel, kitButtonOpts{
 					Variant:  btnPrimary,
 					Size:     sz,
@@ -40,7 +39,6 @@ func (l *labState) controlsPage() {
 				}).OnClick(act(func() {
 					l.logEvent("Primary 按钮触发")
 				}))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(l.copy("封面强调色", "封面提取主色", "封面提取高饱和主色主按钮压力测试", "Cover Accent"), kitButtonOpts{
 					Variant:  btnPrimary,
 					Size:     sz,
@@ -53,7 +51,6 @@ func (l *labState) controlsPage() {
 					l.logEvent("Cover Accent 主按钮触发")
 				}))
 				// TODO(mygo 1.0): this handler changes l.btnSelected, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(glassLabel, kitButtonOpts{
 					Variant:   btnGlass,
 					Size:      sz,
@@ -66,7 +63,6 @@ func (l *labState) controlsPage() {
 					l.btnSelected = !l.btnSelected
 					l.logEvent(fmt.Sprintf("Glass 按钮切换选中态 → %v", l.btnSelected))
 				}))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(secLabel, kitButtonOpts{
 					Variant:  btnSecondary,
 					Size:     sz,
@@ -76,7 +72,6 @@ func (l *labState) controlsPage() {
 				}).OnClick(act(func() {
 					l.logEvent("Secondary 按钮触发")
 				}))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(ghostLabel, kitButtonOpts{
 					Variant:  btnGhost,
 					Size:     sz,
@@ -86,7 +81,6 @@ func (l *labState) controlsPage() {
 				}).OnClick(act(func() {
 					l.logEvent("Ghost 按钮触发")
 				}))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(dangerLabel, kitButtonOpts{
 					Variant:  btnDanger,
 					Size:     sz,
@@ -96,7 +90,6 @@ func (l *labState) controlsPage() {
 				}).OnClick(act(func() {
 					l.logEvent("Danger 按钮触发")
 				}))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(linkLabel, kitButtonOpts{
 					Variant:  btnLink,
 					Disabled: off,
@@ -109,13 +102,10 @@ func (l *labState) controlsPage() {
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton("SM · 32", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
 					OnClick(act(func() { l.logEvent("sizeSM 32 DIP") }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton("MD · 36", kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 					OnClick(act(func() { l.logEvent("sizeMD 36 DIP") }))
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton("LG · 44", kitButtonOpts{Variant: btnPrimary, Size: sizeLG, Disabled: off}).
 					OnClick(act(func() { l.logEvent("sizeLG 44 DIP") }))
 			})
@@ -124,33 +114,27 @@ func (l *labState) controlsPage() {
 		// 2. 图标按钮与角标
 		l.labSpecimen(m.LabCtrlIconButtons(), "Circular · 30 / 32 / 36 DIP", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(m.LabCtrlRefresh(), iconRefresh, kitButtonOpts{
 					Variant: btnGlass, Size: sz, Disabled: off, Loading: loading,
 				}).OnClick(act(func() { l.logEvent("Icon Glass") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				ib := kitIconButton(m.LabCtrlFilterOn(), iconFilter, kitButtonOpts{
 					Variant: btnGlass, Size: sz, On: true, Disabled: off,
 				})
 				ib.Children(func() { countDot("3") })
 				ib.OnClick(act(func() { l.logEvent("Icon Glass (Badge)") }))
 
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(m.LabCtrlStartReading(), iconPlay, kitButtonOpts{
 					Variant: btnPrimary, Size: sz, Disabled: off, Loading: loading,
 				}).OnClick(act(func() { l.logEvent("Icon Primary") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(m.LabCtrlMultiSelect(), iconMulti, kitButtonOpts{
 					Variant: btnSecondary, Size: sz, On: l.btnSelected, Disabled: off,
 				}).OnClick(act(func() {
 					l.btnSelected = !l.btnSelected
 					l.logEvent("Icon Secondary")
 				}))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(m.LabCtrlRename(), iconRename, kitButtonOpts{
 					Variant: btnGhost, Size: sizeSM, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Icon Ghost") }))
-				// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 				kitIconButton(m.LabCtrlDeleteItem(), iconTrash, kitButtonOpts{
 					Variant: btnDanger, Size: sz, Disabled: off,
 				}).OnClick(act(func() { l.logEvent("Icon Danger") }))
@@ -215,7 +199,6 @@ func (l *labState) controlsPage() {
 						l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread"),
 						l.copy("离线", "本机副本", "已下载到本机缓存的离线副本", "Offline"),
 					}
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.seg3, capsuleTabsOpts{Size: sz}, seg3Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg3 }), func(v, prev int) {
@@ -224,7 +207,6 @@ func (l *labState) controlsPage() {
 						}
 					})
 					seg4Labels := []string{m.LabCtrlSinglePage(), m.LabCtrlDoublePage(), m.LabCtrlStrip(), m.LabCtrlFitWidth()}
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.seg4, capsuleTabsOpts{Size: sz}, seg4Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg4 }), func(v, prev int) {
@@ -237,7 +219,6 @@ func (l *labState) controlsPage() {
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segSM, capsuleTabsOpts{Size: sizeSM}, "SM", "32", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segSM }), func(v, prev int) {
@@ -245,7 +226,6 @@ func (l *labState) controlsPage() {
 							l.logEvent(fmt.Sprintf("Tabs SM → %d", v))
 						}
 					})
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segMD, capsuleTabsOpts{Size: sizeMD}, "MD", "36", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segMD }), func(v, prev int) {
@@ -253,7 +233,6 @@ func (l *labState) controlsPage() {
 							l.logEvent(fmt.Sprintf("Tabs MD → %d", v))
 						}
 					})
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segLG, capsuleTabsOpts{Size: sizeLG}, "LG", "44", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segLG }), func(v, prev int) {
@@ -269,7 +248,6 @@ func (l *labState) controlsPage() {
 		l.labSpecimen(m.LabCtrlInputsGroup(), "kitTextInput · kitCheckRow · kitRadioRow · popMorph Picker", func() {
 			// 输入框矩阵
 			ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&l.inputText, kitInputOpts{
 					Placeholder: m.LabCtrlInputPlaceholder(),
 					Label:       m.LabCtrlInputLabel(),
@@ -278,7 +256,6 @@ func (l *labState) controlsPage() {
 					Clearable:   true,
 					Disabled:    off,
 				})
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&l.inputSearch, kitInputOpts{
 					Placeholder: l.copy("搜索书库…", "搜索书库作品、作者或标签…", "输入作品名、原名、作者或分类标签以过滤书库", "Search library…"),
 					Label:       m.LabCtrlSearchLabel(),
@@ -288,7 +265,6 @@ func (l *labState) controlsPage() {
 					Clearable:   true,
 					Disabled:    off,
 				})
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&l.inputNum, kitInputOpts{
 					Placeholder: "0",
 					Label:       m.LabCtrlNumberLabel(),
@@ -297,7 +273,6 @@ func (l *labState) controlsPage() {
 					Unit:        m.LabCtrlChapterUnit(),
 					Disabled:    off,
 				})
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&l.inputPwd, kitInputOpts{
 					Placeholder: "API Key",
 					Label:       m.LabCtrlPasswordLabel(),
@@ -306,7 +281,6 @@ func (l *labState) controlsPage() {
 					Password:    true,
 					Disabled:    off,
 				})
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&l.inputInvalid, kitInputOpts{
 					Placeholder: m.LabCtrlServerPlaceholder(),
 					Label:       m.LabCtrlInvalidLabel(),

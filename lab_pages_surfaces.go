@@ -30,11 +30,9 @@ func (l *labState) navigationPage() {
 						l.copy("追更", "每周追更", "正在追更连载的关注列表", "Following"),
 						l.copy("稍后", "稍后再看", "标记为稍后再看的作品", "Later"),
 					}
-					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabs(&l.navBarTab, tabLabels...)
 					ui.Spacer()
-					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 					flt := kitIconButton(m.LabNavFilter(), iconFilter, kitButtonOpts{
 						Variant: btnGlass, Size: sizeMD, On: l.navBarFilter, Disabled: off,
 					})
@@ -45,11 +43,9 @@ func (l *labState) navigationPage() {
 						l.navBarFilter = !l.navBarFilter
 						l.logEvent(fmt.Sprintf("Filter → %v", l.navBarFilter))
 					}))
-					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 					kitIconButton(m.LabNavSort(), iconSortDesc, kitButtonOpts{
 						Variant: btnGlass, Size: sizeMD, Disabled: off,
 					}).OnClick(act(func() { l.logEvent("Sort") }))
-					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 					kitIconButton(m.LabNavMulti(), iconMulti, kitButtonOpts{
 						Variant: btnGlass, Size: sizeMD, On: l.navBarMulti, Disabled: off,
 					}).OnClick(act(func() {
@@ -64,17 +60,13 @@ func (l *labState) navigationPage() {
 			navGlass(ui.Row().Key("nav-demo-island").Style(s.Height(barH), s.Padding(barPad-1, barPad-1, barPad-1, 16), s.Gap(8), s.Radius(capsR), s.Align(s.Center))).
 				Children(func() {
 					ui.Text(m.LabSelectedCount(3)).Style(s.FontSize(fontBody), s.FontWeight(600), s.FontFeatures("tnum"), s.SingleLine(true))
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton(m.LabNavSelectAll(), kitButtonOpts{Variant: btnLink, Disabled: off}).
 						OnClick(func() { l.logEvent("Island → Select all") })
 					ui.Spacer()
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton(m.LabNavCategory(), kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconLabGrid, Disabled: off}).
 						OnClick(func() { l.logEvent("Island → Categories") })
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 					kitButton(m.LabNavDownload(), kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconDownloaded, Disabled: off}).
 						OnClick(func() { l.logEvent("Island → Download") })
-					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 					kitIconButton(m.LabNavExitMulti(), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeMD, Disabled: off}).
 						OnClick(func() { l.logEvent("Island → Close") })
 				})
@@ -141,7 +133,6 @@ func (l *labState) navigationPage() {
 				// 返回胶囊 + 页面标题 + 分组标题组合
 				ui.Column().Style(s.Grow(1), s.Basis(300), s.Gap(14)).Children(func() {
 					ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-						// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 						kitButton(m.LabNavBackLibrary(), kitButtonOpts{
 							Variant: btnGlass, Size: sizeMD, Icon: iconBack, Disabled: off,
 						}).OnClick(act(func() { l.logEvent("Back pill") }))
@@ -149,7 +140,6 @@ func (l *labState) navigationPage() {
 					})
 					pageTitle(l.copy(m.NavLibrary(), "我的漫画书库", "全部收藏作品与跨服务端书库总览", "Library"), m.LabCountManga(128))
 					sectionHead(m.LabNavRecentUpdates(), m.LabNavTodayMeta(), func() {
-						// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 						kitButton(m.CommonAll(), kitButtonOpts{
 							Variant: btnGlass, Size: sizeSM, TrailIcon: iconChevron, Disabled: off,
 						}).OnClick(act(func() { l.logEvent("Section All") }))
@@ -200,7 +190,6 @@ func (l *labState) cardsPage() {
 		// 2. 漫画封面卡片网格（带悬停抬升、角标与多选态）
 		l.labSpecimen(m.LabCardsCovers(), "3:4 Cover · liftCover Shadow · pickDot", func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.LabCardsTogglePick(), kitButtonOpts{
 					Variant: btnSecondary, Size: sizeSM, Icon: iconMulti, On: l.cardsPicking, Disabled: off,
 				}).OnClick(act(func() {
@@ -290,7 +279,6 @@ func (l *labState) cardsPage() {
 				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, r := range rows {
 					idx, title := i, r.title
-					// TODO(mygo 1.0): kitListRow no longer takes a context: give the key to the element it makes with .Key
 					kitListRow(r.title, r.sub, func() {
 						ui.Box().Style(s.Width(33), s.Height(44), s.Radius(miniR), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
 							ui.Image(l.sampleCovers[r.coverIdx%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))

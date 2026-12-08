@@ -23,7 +23,6 @@ func (l *labState) overlaysPage() {
 			Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 		ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 			// 1a. 玻璃按钮触发 ActionMenu
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			actBtn := kitButton(m.LabOvActionMenu(), kitButtonOpts{
 				Variant:   btnGlass,
 				Size:      sizeMD,
@@ -45,7 +44,6 @@ func (l *labState) overlaysPage() {
 			})
 
 			// 1b. 裸图标按钮触发外部形变菜单
-			// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 			bareBtn := kitIconButton(m.LabOvBareMenu(), iconSettings, kitButtonOpts{
 				Variant:  btnGhost,
 				Size:     sizeMD,
@@ -58,7 +56,6 @@ func (l *labState) overlaysPage() {
 			})
 
 			// 1c. 富交互 Popover 面板
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			popBtn := kitButton(m.LabOvFilterPopover(), kitButtonOpts{
 				Variant:  btnGlass,
 				Size:     sizeMD,
@@ -77,17 +74,14 @@ func (l *labState) overlaysPage() {
 				}, func() {
 					ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
 						ui.Text(m.LabOvQuickFilter()).Style(s.FontSize(fontTitle), s.FontWeight(600))
-						// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
 						capsuleTabsWith(&l.popFilterTab, capsuleTabsOpts{Size: sizeSM}, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
 						ui.Row().Style(s.Align(s.Center)).Children(func() {
 							ui.Text(m.LabOvOnlyUnread()).Style(s.FontSize(fontBody), s.Grow(1))
-							// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
 							toggle(live(func() bool { return l.popOnlyUnread }), act1(func(v bool) { l.popOnlyUnread = v })).Label(m.LabOvOnlyUnread())
 						})
 						ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 							// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(m.LabOvCoverSize()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-							// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 							slider(&l.popZoom, 40, 100, ui.SliderOptions{Step: 2}).Label(m.LabOvCoverSize()).Style(s.Grow(1))
 						})
 					})
@@ -98,7 +92,6 @@ func (l *labState) overlaysPage() {
 	// 2. 模态面板 Sheet、确认对话框 Dialog 与右键菜单
 	l.labSpecimen(m.LabOvModals(), "openDialog · sheetEnter · menuView", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabOvOpenSheet(), kitButtonOpts{
 				Variant:  btnPrimary,
 				Size:     sizeMD,
@@ -109,7 +102,6 @@ func (l *labState) overlaysPage() {
 				l.logEvent("Open Modal Sheet")
 			}))
 
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabOvOpenDialog(), kitButtonOpts{
 				Variant:  btnSecondary,
 				Size:     sizeMD,
@@ -119,7 +111,6 @@ func (l *labState) overlaysPage() {
 				l.logEvent("Open Confirmation Dialog")
 			}))
 
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			ctxArea := kitButton(m.LabOvOpenContext(), kitButtonOpts{
 				Variant:  btnGlass,
 				Size:     sizeMD,
@@ -165,7 +156,6 @@ func (l *labState) overlayDialogs() {
 			ui.Text(m.LabOvSheetHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Spacer()
 			softPill(m.CommonCancel()).OnClick(act(func() { l.sheetOpen = false }))
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.CommonDone(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Style(s.Padding(0, 20)).
 				OnClick(func() {
 					l.sheetOpen = false
@@ -188,7 +178,6 @@ func (l *labState) overlayDialogs() {
 		ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8)).Children(func() {
 			ui.Spacer()
 			softPill(m.CommonCancel()).OnClick(act(func() { l.dialogOpen = false }))
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabOvConfirm(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Style(s.Padding(0, 20)).
 				OnClick(func() {
 					l.dialogOpen = false
@@ -207,13 +196,11 @@ func (l *labState) feedbackPage() {
 	// 1. 玻璃胶囊提示条 Toast 触发器
 	l.labSpecimen(m.LabFbToasts(), "toastView · Auto-Fade · Floor-Aware", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabFbToastInfo(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
 					l.host.say(m.LabFbToastInfo())
 					l.logEvent("Toast → Info")
 				})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabFbToastAction(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
 					l.host.toast(ui.Toast{
@@ -224,7 +211,6 @@ func (l *labState) feedbackPage() {
 					})
 					l.logEvent("Toast → Action")
 				})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabFbToastError(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
 					l.host.fail(m.LabFbToastError())
@@ -252,12 +238,10 @@ func (l *labState) feedbackPage() {
 		ui.Column().Style(s.Gap(8), s.Margin(6, 0, 0, 0)).Children(func() {
 			kitBanner(m.SettingsServerConnected(), m.ServerLocal(), toneSuccess, nil)
 			kitBanner(m.ServerLost(), m.ServerLostReadOffline(), toneWarning, func() {
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.CommonRetry(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
 					OnClick(func() { l.logEvent("Banner → Warning") })
 			})
 			kitBanner(m.UpdatesLoadFailed(m.SettingsServerDisconnected()), "", toneDanger, func() {
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 				kitButton(m.CommonRetry(), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).
 					OnClick(func() { l.logEvent("Banner → Retry") })
 			})
@@ -270,7 +254,6 @@ func (l *labState) feedbackPage() {
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbDetProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
-				// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
 				kitProgressBar(float32(l.progressVal), 6)
 				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Textf("%.0f%%", l.progressVal*100).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
@@ -278,13 +261,11 @@ func (l *labState) feedbackPage() {
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbAdjustProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
-				// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 				slider(&l.progressVal, 0, 1, ui.SliderOptions{Step: 0.02}).Label(m.LabFbAdjustProgress()).Style(s.Width(240))
 			})
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbIndetProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
-				// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
 				kitProgressBar(-1, 6)
 			})
 		})
@@ -293,12 +274,9 @@ func (l *labState) feedbackPage() {
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Margin(8, 0, 0, 0), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Grow(1), s.Basis(260), s.Gap(12), s.Align(s.Center), s.Padding(12), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
-				// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
 				kitSkeleton(42, 56, miniR)
 				ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
-					// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
 					kitSkeleton(0, 14, 7)
-					// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
 					kitSkeleton(120, 10, 5)
 				})
 			})
@@ -337,7 +315,6 @@ func (l *labState) motionPage() {
 	// 1. 三档弹簧物理对比轨道
 	l.labSpecimen(m.LabMotSprings(), "Snappy · Fluid · Settle", func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabMotFireSprings(), kitButtonOpts{
 				Variant: btnPrimary, Size: sizeSM, Icon: iconPlay,
 			}).OnClick(act(func() {
@@ -395,7 +372,6 @@ func (l *labState) motionPage() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotMorphProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 			slider(&l.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotMorphProgress()).Style(s.Width(240))
 			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf("%.0f%%", l.morphScrub*100).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
@@ -447,13 +423,10 @@ func (l *labState) motionPage() {
 		ui.Row().Style(s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotLensPos()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 			slider(&l.lensScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensPos()).Style(s.Width(200))
 			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotLensZoom()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 			slider(&l.lensZoom, 0, 0.28, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensZoom()).Style(s.Width(140))
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton(m.LabMotLensAuto(), kitButtonOpts{
 				Variant: btnSecondary, Size: sizeSM, On: l.lensAutoSweep,
 			}).OnClick(act(func() {
@@ -535,7 +508,6 @@ func (l *labState) motionPage() {
 					}))
 				}
 			})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			btn := kitButton(m.LabMotThemeReveal(), kitButtonOpts{
 				Variant: btnGlass, Size: sizeMD, Icon: iconLabSparkles,
 			})

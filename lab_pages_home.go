@@ -167,13 +167,9 @@ func (l *labState) homeCardsPage() {
 
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "continue"), "continueBlock · contCard · contTicket · contEmpty", func() {
 		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.contStyle, m.LabHomeStylePlain(), m.LabHomeStyleTicket())
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.contWidth, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.contState, m.LabHomeReading(), m.LabHomeNotStarted(), m.LabHomeCaughtUp(), m.LabChartsLoading())
-			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 			softButton(m.LabHomeNextWork()).Disabled(h.contState != 0).OnClick(func() {
 				h.page.cur = (h.page.cur + 1) % max(len(h.page.reads), 1)
 				l.logEvent(m.LabHomeNextWork())
@@ -191,7 +187,6 @@ func (l *labState) homeCardsPage() {
 
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "stale"), "staleBlock · homeTileRow · homeCoverTile", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.staleIdx, m.LabChartsHalf(), m.LabChartsFull())
 		})
 		l.labHomeCard("stale", h.page, h.staleIdx, true)
@@ -199,7 +194,6 @@ func (l *labState) homeCardsPage() {
 
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "later"), "laterBlock · markTimes · homeAllButton", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.laterIdx, m.LabChartsHalf(), m.LabChartsFull())
 		})
 		l.labHomeCard("later", h.page, h.laterIdx, true)
@@ -207,10 +201,8 @@ func (l *labState) homeCardsPage() {
 
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "random"), "randomBlock · PickBatch · homeSwapAnim", func() {
 		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.randomIdx, m.LabChartsHalf(), m.LabChartsFull())
 			// 卡片标题行里的「换一批」跟着内容不接指针，这里放一个同样只加批次号的按钮
-			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 			softButton(m.HomeRandomNewBatchShort()).OnClick(func() {
 				h.page.batch++
 				l.logEvent(m.HomeRandomNewBatch())
@@ -221,7 +213,6 @@ func (l *labState) homeCardsPage() {
 
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "downloads"), "downloadsBlock · homeDownloadRow · homeDownloadState", func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
 			capsuleTabs(&h.dlIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabHomePaused())
 		})
 		a.downloads.running = h.dlIdx != 2

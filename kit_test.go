@@ -69,28 +69,22 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 		c.SetTheme(lightTheme)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
 			// TODO(mygo 1.0): this handler changes clicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("主操作", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, Icon: iconPlay}).OnClick(func() {
 				clicks++
 			})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("次操作", kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).OnClick(func() {
 				clicks++
 			})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("玻璃操作", kitButtonOpts{Variant: btnGlass, Size: sizeMD, On: true}).OnClick(func() {
 				clicks++
 			})
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("危险操作", kitButtonOpts{Variant: btnDanger, Size: sizeSM}).OnClick(func() {
 				clicks++
 			})
 			// TODO(mygo 1.0): this handler changes loadingClicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 			kitButton("加载中", kitButtonOpts{Variant: btnPrimary, Loading: true}).OnClick(func() {
 				loadingClicks++
 			})
-			// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
 			kitIconButton("图标按钮", iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).OnClick(func() {
 				clicks++
 			})
@@ -159,7 +153,6 @@ func TestKitTextInputAndClear(t *testing.T) {
 			c := ui.Current()
 			c.SetTheme(lightTheme)
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
 				kitTextInput(&val, kitInputOpts{
 					Label:     "Search",
 					Icon:      iconSearch,
@@ -186,11 +179,8 @@ func TestKitProgressAndSkeletonShimmer(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
 			kitProgressBar(0.65, 6)
-			// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
 			kitProgressBar(-1, 6)
-			// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
 			kitSkeleton(180, 20, 8)
 		})
 	}, float32(320), float32(140))

@@ -75,7 +75,6 @@ func (l *labState) foundationsPage() {
 							// TODO(mygo 1.0): .TextColor(ptk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(m.LabFoundMonoHint()).Style(style.FontSize(fontSmall), style.TextColor(ptk.InkMuted))
 						})
-						// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
 						kitButton(m.LabFoundPrimaryAction(), kitButtonOpts{
 							Variant: btnPrimary,
 							Size:    sizeSM,

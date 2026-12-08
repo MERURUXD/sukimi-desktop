@@ -182,12 +182,10 @@ func (a *app) offlineOrphanRows() {
 				facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
 			}
 			owner := x.Owner
-			// TODO(mygo 1.0): settingsTile no longer takes a context: give the key to the element it makes with .Key
 			settingsTile().Label(title).Children(func() {
 				ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
 					if o.confirm != nil && *o.confirm == owner {
 						rowText(m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), s.Palette.TextMuted)
-						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 						softButton(m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
 						settingsSolidButton("settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
 						return
@@ -197,7 +195,6 @@ func (a *app) offlineOrphanRows() {
 						settingHint(strings.Join(facts, " · "))
 						settingHint(m.SettingsOfflineOrphanHint())
 					})
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
 					softButton(m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
 				})
 			})
