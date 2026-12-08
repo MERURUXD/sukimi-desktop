@@ -427,6 +427,22 @@ func (a *app) view() {
 		a.downloadFeedback()
 		a.outageFeedback()
 	})
+	// 移出书库的确认到期自己失效：按钮文案随之变回，不等下一次无关的刷新。
+	var disarm func()
+	ui.Watch(live(func() time.Time { return a.removeUntil }), func(until, _ time.Time) {
+		if disarm != nil {
+			disarm()
+			disarm = nil
+		}
+		if until.IsZero() {
+			return
+		}
+		disarm = c.After(max(until.Sub(c.Now()), 0), act(func() {
+			if a.removeUntil.Equal(until) {
+				a.removeConfirm, a.removeUntil = nil, time.Time{}
+			}
+		}))
+	})
 	motionLoop := ui.OnFrame(func(_ ui.Frame) bool {
 		if a.motion == nil {
 			return false

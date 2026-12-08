@@ -612,3 +612,24 @@ func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 		t.Fatalf("860 宽下排序按钮被压窄至 %.1fpx，文字会被裁切", r.W)
 	}
 }
+
+// 多选栏上的「确定移出书库」到期就变回「移出书库」，和提示条一起收起，不等下一次无关的刷新。
+func TestBulkRemoveConfirmationExpiresOnItsOwn(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(1600), float32(900))
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
+	h.tt.Frame()
+	h.click(zh.LibraryRemoveFromLibrary())
+	h.until("要求确认", func() bool { return h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) })
+	h.tt.Advance(removeArm + 100*time.Millisecond)
+	h.tt.Frame()
+	if h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) || !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
+		t.Fatalf("确认到期后按钮还是确认文案；界面文字 %q", h.tt.Texts())
+	}
+	if h.fake.Requests("RemoveLibraryMangas") != 0 {
+		t.Fatal("没再确认就移出了书库")
+	}
+}
