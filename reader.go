@@ -105,8 +105,7 @@ type reader struct {
 	lastVisible int
 
 	barSince time.Time
-	barHeld  bool      // 鼠标停在栏上、按着跳页滑条或弹层开着：栏一直显示，结束后再计 barIdle
-	movedAt  time.Time // 鼠标上次移动：点击分区的翻页箭头只在移动后的一会儿里显示
+	barHeld  bool // 鼠标停在栏上、按着跳页滑条或弹层开着：栏一直显示，结束后再计 barIdle
 	px, py   float32
 
 	pop       readerPop
@@ -1024,7 +1023,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	// 工具栏显隐：打开或指针移到上下边缘唤起，移开后满 barIdle 自动收起；弹层开着或停在栏上时常驻。
 	now := c.Now()
 	if r.barSince.IsZero() || a.motion.entering() {
-		r.barSince, r.movedAt = now, now
+		r.barSince = now
 	}
 	barWakeSig := ui.NewSignal(now.Sub(r.barSince) < barIdle)
 	topHover := ui.NewSignal(false)
@@ -1078,6 +1077,23 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	})
 
+	// 点击分区的翻页箭头：鼠标移动后显示一会儿。
+	turnWake := ui.NewSignal(true)
+	var cancelTurn func()
+	wakeTurn := func() {
+		turnWake.Set(true)
+		if cancelTurn != nil {
+			cancelTurn()
+		}
+		cancelTurn = c.After(barIdle, func() { turnWake.Set(false) })
+	}
+	wakeTurn()
+	ui.OnCleanup(func() { cancelTurn() })
+	showTurn := func() bool {
+		epoch.Get()
+		return !a.motion.entering() && turnWake.Get()
+	}
+
 	showBar := func() bool {
 		epoch.Get()
 		if a.motion.entering() {
@@ -1107,7 +1123,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			if mode == "strip" {
 				a.stripView()
 			} else {
-				a.pagedView()
+				a.pagedView(showTurn)
 			}
 		})
 		ui.Show(compareOrig, func() {
@@ -1155,7 +1171,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			return
 		}
 		now := c.Now()
-		r.px, r.py, r.movedAt = x, y, now
+		r.px, r.py = x, y
+		wakeTurn()
 		if y < barWake || y >= r.viewH-barWake {
 			r.barSince = now
 			barWakeSig.Set(true)
@@ -1182,14 +1199,14 @@ func (a *app) pageBody(i int) {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
 			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
 			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			ui.Button(m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
+			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(i) }))
 		})
 		return
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 }
 
-func (a *app) pagedView() {
+func (a *app) pagedView(showTurn func() bool) {
 	r := a.reader
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -1240,6 +1257,10 @@ func (a *app) pagedView() {
 		shown := func() (zoomPose, float32, float32) {
 			epoch.Get()
 			frame.Get()
+			// 页面比例要等图载完才知道，位置在用到之前校正。
+			if r.viewW > 0 && r.viewH > 0 {
+				r.settlePan()
+			}
 			pose, _ := r.shownPose(c.Now())
 			w, h := r.shownSize()
 			return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
@@ -1276,6 +1297,48 @@ func (a *app) pagedView() {
 						a.pageBody(i)
 					}
 				})
+			})
+		})
+		ui.DynamicOn(live(func() string {
+			if r.zoom > 1 {
+				return "off"
+			}
+			return a.cfg.tapZones(false)
+		}), func(zones string) {
+			if zones == "off" {
+				return
+			}
+			// first 为真是左边或上边那块
+			for _, first := range []bool{true, false} {
+				turnZone(zones, first, showTurn)
+			}
+		})
+	})
+}
+
+func turnZone(zones string, first bool, show func() bool) {
+	attrs := []style.Attr{style.Position(style.Absolute)}
+	var icon *ui.SVG
+	if zones == "tb" {
+		attrs = append(attrs, style.Left(0), style.Right(0), style.Height(style.Percent(30)), style.Padding(24, 0), style.Align(style.Center))
+		if first {
+			attrs, icon = append(attrs, style.Top(0), style.Justify(style.Start)), iconUp
+		} else {
+			attrs, icon = append(attrs, style.Bottom(0), style.Justify(style.End)), iconDown
+		}
+	} else {
+		attrs = append(attrs, style.Top(0), style.Bottom(0), style.Width(style.Percent(30)), style.Padding(0, 24), style.Justify(style.Center))
+		if first {
+			attrs, icon = append(attrs, style.Left(0), style.Align(style.Start)), iconBack
+		} else {
+			attrs, icon = append(attrs, style.Right(0), style.Align(style.End)), iconChevron
+		}
+	}
+	hovered := ui.NewSignal(false)
+	ui.Column().Style(attrs...).OnHover(hovered.Set).Children(func() {
+		ui.Show(func() bool { return hovered.Get() && show() }, func() {
+			navGlass(ui.Box().Style(style.Width(52), style.Height(52), style.Radius(26), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+				ui.Icon(icon).Style(style.Width(22), style.Height(22))
 			})
 		})
 	})
