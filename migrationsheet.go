@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -74,17 +75,17 @@ func (a *app) closeMigrationSheet() {
 	}
 }
 
+// migrationSheetView 让对话框随面板本身建一次，里面各块按画出的内容重建：
+// 跟着状态整个重建会丢掉搜索框焦点、滚动位置和选项控件。
 func (a *app) migrationSheetView() {
-	ui.Dynamic(func() {
-		epoch.Get()
-		s := a.migSheet
+	c := ui.Current()
+	ui.DynamicOn(live(func() *migrationSheet { return a.migSheet }), func(s *migrationSheet) {
 		if s == nil {
 			return
 		}
-		c := ui.Current()
-		t := c.Theme()
-		ui.Watch(live(func() bool { return s.open }), func(open, _ bool) {
-			if !open && a.migSheet == s {
+		t := ui.Untrack(c.Theme)
+		ui.Watch(live(func() bool { return s.open }), func(open, was bool) {
+			if was && !open && a.migSheet == s {
 				a.closeMigrationSheet()
 				touch()
 			}
@@ -92,39 +93,68 @@ func (a *app) migrationSheetView() {
 		openDialog(&s.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
 			navGlass(panel.Style(style.Width(600), style.MaxHeight(760), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
-			ui.Dynamic(func() {
-				epoch.Get()
-				m := a.migration
-				running := m != nil && m.phase == migrationRunning
-				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
-					ui.Show(live(func() bool { return s.to != nil && !s.fixed && !running }), func() {
-						back := glassButton(ui.ButtonBase().Key("mig-back").Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Style(
-							style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-						), t, false)
-						back.Children(func() { ui.Icon(iconBack).Style(style.Width(14), style.Height(14)) })
-						back.OnClick(act(func() {
-							a.cancelMigration()
-							s.to = nil
-							if a.migrationSearch == nil {
-								a.searchMigration(s.from, s.query, s.allLang)
-							}
-						}))
-					})
-					ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					glassButton(ui.ButtonBase().Key("sheet-close").Label(locales.In(c.Locale()).MigrationUiClosePanel()).Style(
-						style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					), t, false).Children(func() {
-						ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
-					}).OnClick(act(a.closeMigrationSheet))
-				})
-				if s.to == nil {
+			ui.DynamicOn(live(func() bool {
+				return s.to != nil && !s.fixed && (a.migration == nil || a.migration.phase != migrationRunning)
+			}), func(canBack bool) { a.migrationHead(s, canBack) })
+			ui.DynamicOn(live(func() *manga { return s.to }), func(to *manga) {
+				if to == nil {
 					a.migrationCandidates(s)
-				} else {
-					a.migrationPreviewView(s)
+					return
 				}
+				ui.DynamicOn(live(func() string { return a.migrationPreviewKey(s) }), func(string) {
+					if s.to != nil {
+						a.migrationPreviewView(s)
+					}
+				})
 			})
 		})
 	})
+}
+
+func (a *app) migrationHead(s *migrationSheet, canBack bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+		if canBack {
+			back := glassButton(ui.ButtonBase().Key("mig-back").Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Style(
+				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			), t, false)
+			back.Children(func() { ui.Icon(iconBack).Style(style.Width(14), style.Height(14)) })
+			back.OnClick(act(func() {
+				a.cancelMigration()
+				s.to = nil
+				if a.migrationSearch == nil {
+					a.searchMigration(s.from, s.query, s.allLang)
+				}
+			}))
+		}
+		ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		glassButton(ui.ButtonBase().Key("sheet-close").Label(locales.In(c.Locale()).MigrationUiClosePanel()).Style(
+			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+		), t, false).Children(func() {
+			ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
+		}).OnClick(act(a.closeMigrationSheet))
+	})
+}
+
+// migrationPreviewKey 是预览页画出的内容；勾选项各自跟着状态走，不算在内。
+func (a *app) migrationPreviewKey(s *migrationSheet) string {
+	m := a.migration
+	if s.to == nil || m == nil || m.pair != (migrationPair{s.from.id, s.to.id}) {
+		return ""
+	}
+	return fmt.Sprintf("%p %v %v %d %t %d", m, m.phase, m.preview.to.ID, len(m.preview.to.Chapters), m.refreshError != nil, len(m.warnings))
+}
+
+func migrationSearchKey(ms *migrationSearch) string {
+	if ms == nil {
+		return ""
+	}
+	key := fmt.Sprintf("%p %t %t", ms, ms.srcState.loading, ms.srcState.err != nil)
+	for _, h := range ms.hits {
+		key += fmt.Sprintf(" %d/%d", h.state, len(h.items))
+	}
+	return key
 }
 
 func (a *app) migrationCandidates(s *migrationSheet) {
@@ -147,11 +177,20 @@ func (a *app) migrationCandidates(s *migrationSheet) {
 		row, in := kitTextInput(&s.query, kitInputOpts{Icon: iconSearch, Label: msg.MigrationUiSearchOtherSources()})
 		row.Style(style.Grow(1))
 		in.OnSubmit(act(func() { a.searchMigration(from, s.query, s.allLang) }))
-		chip(msg.MigrationUiIncludeLanguages(), s.allLang).Style(style.NoShrink(true)).OnClick(act(func() {
-			s.allLang = !s.allLang
-			a.searchMigration(from, s.query, s.allLang)
-		}))
+		ui.DynamicOn(live(func() bool { return s.allLang }), func(all bool) {
+			chip(msg.MigrationUiIncludeLanguages(), all).Style(style.NoShrink(true)).OnClick(act(func() {
+				s.allLang = !s.allLang
+				a.searchMigration(from, s.query, s.allLang)
+			}))
+		})
 	})
+	ui.DynamicOn(live(func() string { return migrationSearchKey(a.migrationSearch) }), func(string) { a.migrationResults(s) })
+}
+
+func (a *app) migrationResults(s *migrationSheet) {
+	c := ui.Current()
+	from := s.from
+	msg := locales.In(c.Locale())
 	ms := a.migrationSearch
 	switch {
 	case ms == nil:
@@ -363,12 +402,13 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 					for _, it := range items {
 						it := it
-						chip(it.label, *it.on).Key(it.key).Disabled(live(func() bool { return busy })).OnClick(act(func() {
-							if busy {
-								return
-							}
-							*it.on = !*it.on
-						}))
+						ui.DynamicOn(live(func() bool { return *it.on }), func(on bool) {
+							chip(it.label, on).Key(it.key).Disabled(busy).OnClick(act(func() {
+								if !busy {
+									*it.on = !*it.on
+								}
+							}))
+						})
 					}
 				})
 			})
@@ -418,7 +458,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	switch m.phase {
 	case migrationRunning:
 		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(18, 8, 0, 8)).Children(func() {
