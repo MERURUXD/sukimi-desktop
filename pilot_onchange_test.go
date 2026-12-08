@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -51,6 +52,44 @@ func TestPilotOnChangeSeesUserValue(t *testing.T) {
 	tt.Frame()
 	if vol < 60 || len(vols) == 0 || vols[len(vols)-1] != vol {
 		t.Fatalf("点滑条：vol=%v OnChange 读到 %v", vol, vols)
+	}
+	pilotReports(t, tt)
+}
+
+// 图标页整页随状态重建：切一次档位只记一条日志，之后的重建不补记。
+func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
+	m := locales.In("zh-CN")
+	saved := glassStyleNow
+	t.Cleanup(func() {
+		setGlassStyle(saved)
+		setKitPrefsOverride(kitPrefsOverride{})
+	})
+	lab := newLabState(func(fn func()) { act(fn)() })
+	t.Cleanup(func() { lab.host.stop() })
+	lab.page = labIcons
+	tt := ui.NewTester(lab.view, 1280, 1400)
+	tt.SetLocale("zh-CN")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("点击 %q：%v", label, err)
+		}
+		tt.Frame()
+	}
+
+	click(m.LabIconsVarLineDuo())
+	click("2.25")
+	from, _ := tt.Find("24")
+	to, _ := tt.Find("32")
+	tt.Drag(ui.Point{X: from.X + from.W/2, Y: from.Y + from.H/2}, ui.Point{X: to.X + to.W/2, Y: to.Y + to.H/2})
+	tt.Frame()
+	click(m.LabIconsGridGuide())
+	click(m.LabIconsPlayAll())
+	want := []string{"Variant → " + m.LabIconsVarLineDuo(), "Stroke → 2.25", "Size → 32 DIP", "Icons → " + m.LabIconsPlayAll()}
+	if lab.iconVariant != 1 || lab.iconStrokeIdx != 2 || lab.iconSizeIdx != 3 || !slices.Equal(lab.events, want) {
+		t.Fatalf("档位 v/s/z=%d/%d/%d events=%q", lab.iconVariant, lab.iconStrokeIdx, lab.iconSizeIdx, lab.events)
 	}
 	pilotReports(t, tt)
 }
