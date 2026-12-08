@@ -733,12 +733,26 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 	tint := glassOnTint(lightTheme)
 
 	var liqAllocs, stdAllocs, solidAllocs float64
-	ui.NewTesterWith(func() {
+	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			for range 64 {
 				paintLiquidGlass(p, box, glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}, l, 0.5)
 				paintStandardGlass(p, box, standardGlassShape{platter: shape, radii: radii, platterTint: tint, styleMix: 1, alpha: 1, minSide: 8}, 0.5)
 				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
+			}
+			// -race 下 Go 运行时的 sync.Pool.Put 会按 25% 概率故意丢弃对象以探测误用，
+			// 会让池复用路径偶发触发一次 NewValues 分配；常规构建下严格断言整路径零分配，
+			// -race 下改为直接校验核心 uniform 填充零分配。
+			if raceEnabled {
+				sh := glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}
+				res := resolveOptics(glassOpticsParams{}, min(sh.platter.W, sh.platter.H), l, 4, false)
+				ink := inkTarget(l.ink)
+				tintRGBA := [4]float32{0.2, 0.5, 0.9, 0.2}
+				v := glassShader.NewValues()
+				liqAllocs = testing.AllocsPerRun(20, func() {
+					fillLiquidGlassValues(v, sh, l, res, sh.platter, res.hair, 1, l.Bri, ink, tintRGBA, tintRGBA, 1)
+				})
+				return
 			}
 			liqAllocs = testing.AllocsPerRun(20, func() {
 				paintLiquidGlass(p, box, glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}, l, 0.5)
@@ -750,7 +764,9 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
 			})
 		})
-	}, float32(16), float32(16), ui.TesterOptions{}).Frame()
+	}, float32(16), float32(16), ui.TesterOptions{})
+	t.Cleanup(tt.Close)
+	tt.Frame()
 
 	if liqAllocs > 0 || stdAllocs > 0 || solidAllocs > 0 {
 		t.Errorf("Uniform 填充应为零分配：liquid=%.1f standard=%.1f solid=%.1f", liqAllocs, stdAllocs, solidAllocs)

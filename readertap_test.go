@@ -103,12 +103,12 @@ func TestPendingClickDropped(t *testing.T) {
 // 中间的「重试」照常生效，点它不翻页。
 func TestRetryClickDoesNotTurn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.BadPages = map[int]bool{0: true}
+	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	fire := holdClicks(h)
-	h.fake.BadPages = nil
+	h.fake.SetBadPages(nil)
 	h.click(zh.ReaderRetry())
 	fire()
 	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil })

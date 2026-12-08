@@ -68,12 +68,12 @@ func shimmering(h *harness) bool {
 
 func TestCoverFailureStopsLoading(t *testing.T) {
 	h := browseHarness(t)
-	h.fake.CoverImage = func(id int) []byte {
+	h.fake.SetCoverImage(func(id int) []byte {
 		if id == 602 {
 			return []byte("这不是图片")
 		}
 		return nil
-	}
+	})
 	p := openSourceWithCovers(t, h)
 	var bad, good *manga
 	for _, m := range p.items {
@@ -96,6 +96,7 @@ func TestCoverFailureStopsLoading(t *testing.T) {
 }
 
 func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
+	heavyTest(t)
 	h := browseHarness(t)
 	p := openSourceWithCovers(t, h)
 	m := p.items[0]

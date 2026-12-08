@@ -99,12 +99,12 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 func countCovers(h *harness) func(id int) int {
 	var mu sync.Mutex
 	n := map[int]int{}
-	h.fake.CoverImage = func(id int) []byte {
+	h.fake.SetCoverImage(func(id int) []byte {
 		mu.Lock()
 		n[id]++
 		mu.Unlock()
 		return nil
-	}
+	})
 	return func(id int) int {
 		mu.Lock()
 		defer mu.Unlock()
