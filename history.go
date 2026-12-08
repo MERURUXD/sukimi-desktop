@@ -197,14 +197,12 @@ func (a *app) historyView() {
 	scroll := h.list.state()
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
+	winSize := c.Size()
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
 		b := h.build(now)
-		cols := 2
-		if w := boxSize.Get().Width; w > 0 {
-			cols = feedColsFor(w - pageLeft - shelfRight)
-		}
+		cols := feedColsIn(boxSize, winSize)
 		sizes := make([]int, len(b.days))
 		for i, g := range b.days {
 			sizes[i] = len(g.entries)
@@ -297,10 +295,7 @@ func (a *app) historyView() {
 						return
 					}
 					g := b.days[ln.day]
-					cols := 2
-					if w := boxSize.Get().Width; w > 0 {
-						cols = feedColsFor(w - pageLeft - shelfRight)
-					}
+					cols := feedColsIn(boxSize, winSize)
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(g.entries) {
 							a.historyRowView(h, g.date, g.entries[j], now)

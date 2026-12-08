@@ -535,15 +535,13 @@ func (a *app) updatesView() {
 	scroll := u.list.state()
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
+	winSize := c.Size()
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
 		favs := a.updateFavorites()
 		days := u.build(now, favs)
-		cols := 2
-		if w := boxSize.Get().Width; w > 0 {
-			cols = feedColsFor(w - pageLeft - shelfRight)
-		}
+		cols := feedColsIn(boxSize, winSize)
 		sizes := make([]int, len(days))
 		for i, d := range days {
 			sizes[i] = len(d.groups)
@@ -639,10 +637,7 @@ func (a *app) updatesView() {
 						return
 					}
 					d := days[ln.day]
-					cols := 2
-					if w := boxSize.Get().Width; w > 0 {
-						cols = feedColsFor(w - pageLeft - shelfRight)
-					}
+					cols := feedColsIn(boxSize, winSize)
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(d.groups) {
 							a.updateRowView(u, d.date, d.groups[j], favs, now)

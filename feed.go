@@ -42,11 +42,13 @@ func feedColsFor(w float32) int {
 	return min(feedColsMax, max(1, int((w+feedGapX)/(feedCellMin+feedGapX))))
 }
 
-func feedCols(box ui.Element) int {
-	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		return feedColsFor(w)
+// feedColsIn 按列表容器的宽度定列数；首帧还没排版时按窗口宽估计，免得先按别的列数排一帧再重建。
+func feedColsIn(box, win ui.Reader[ui.Size]) int {
+	w := box.Get().Width
+	if w <= 0 {
+		w = win.Get().Width
 	}
-	return 2
+	return feedColsFor(w - pageLeft - shelfRight)
 }
 
 // 顶端对齐，避免同排展开多话时牵连邻格拉高；末排不足补齐占位以保持等宽。

@@ -72,6 +72,7 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.connect()
 	h.until("角标", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // 每部第 2～5 话是更新，假书库里有一话读过
 	h.click(zh.NavUpdates())
+	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	h.expandGroup("虚构作品 1")
 	h.click(zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
