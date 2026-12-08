@@ -82,7 +82,7 @@ func TestAuthFormErrorFollowsLanguage(t *testing.T) {
 	a := h.a
 	tt := newTester(a.loginView)
 	tt.SetLocale("en")
-	a.submitLogin()
+	act(a.submitLogin)()
 	tt.Frame()
 	en := locales.In("en").AuthCredentialsRequired()
 	if !tt.HasText(en) {

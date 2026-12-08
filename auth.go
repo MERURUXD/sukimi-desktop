@@ -580,7 +580,19 @@ func (a *app) loginView() {
 			return ui.TextInput(userSig).Key("username").AutoFocus().Disabled(busy)
 		})
 		formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
-			return ui.TextInput(passSig).Password(true).OnSubmit(act(a.submitLogin)).Key("password").Disabled(busy)
+			// 禁用会丢焦点：在密码框里回车提交的，登录失败后把焦点还回来，不用再点就能重输
+			refocus := false
+			in := ui.TextInput(passSig).Password(true).OnSubmit(act(func() {
+				refocus = true
+				a.submitLogin()
+			})).Key("password").Disabled(busy)
+			ui.Watch(busy, func(now, _ bool) {
+				if !now && refocus {
+					refocus = false
+					in.Focus()
+				}
+			})
+			return in
 		})
 		a.formSubmit(m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
 		formLink("change-server", m.AuthChangeServer(), nil, a.changeServer)
