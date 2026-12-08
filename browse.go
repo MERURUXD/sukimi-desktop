@@ -299,10 +299,17 @@ func (b *browse) updates() int {
 }
 
 type browseListRow struct {
-	key  int
+	key  browseRowKey
 	kind uint8 // 0=header, 1=data, 2=footer
 	data browseRow
 	idx  int
+}
+
+// browseRowKey 是行类型加位置：同一图源可同时出现在置顶和语言分组里，不能按 ID 认；
+// 类型分开键空间，图源、扩展再多也不会撞键。
+type browseRowKey struct {
+	tag uint8 // 0=header 1=图源 2=扩展 3=分组 4=其他 5=footer
+	i   int
 }
 
 func (a *app) browseView() {
@@ -323,24 +330,24 @@ func (a *app) browseView() {
 			epoch.Get()
 			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
 			out := make([]browseListRow, 0, 2+len(data))
-			out = append(out, browseListRow{key: 0, kind: 0})
+			out = append(out, browseListRow{key: browseRowKey{tag: 0}, kind: 0})
 			for i, r := range data {
-				key := i + 1
+				key := browseRowKey{tag: 4, i: i}
 				if r.src != nil {
-					key = 1000 + i
+					key.tag = 1
 				} else if r.ext != nil {
-					key = 2000 + i
+					key.tag = 2
 				} else if r.group != "" {
-					key = 3000 + i
+					key.tag = 3
 				}
 				out = append(out, browseListRow{key: key, kind: 1, data: r, idx: i})
 			}
-			out = append(out, browseListRow{key: -1, kind: 2})
+			out = append(out, browseListRow{key: browseRowKey{tag: 5}, kind: 2})
 			return out
 		}, slices.Equal)
 
 		ui.Box().Style(style.Grow(1)).Children(func() {
-			list := ui.List(rowsMemo.Get, func(r browseListRow) int { return r.key }, func(r browseListRow, _ ui.ListRow) {
+			list := ui.List(rowsMemo.Get, func(r browseListRow) browseRowKey { return r.key }, func(r browseListRow, _ ui.ListRow) {
 				switch r.kind {
 				case 0:
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {

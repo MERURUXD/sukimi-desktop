@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,11 +64,27 @@ type downloadRow struct {
 }
 
 type downloadListRow struct {
-	key     int
 	kind    uint8 // 0=header 1=group 2=item 3=footer
 	state   backend.DownloadState
 	count   int
 	chapter int
+}
+
+// downloadRowKey 按行类型分开键空间：分组按状态认，章节按章节 ID 认，队列再长也不会撞键。
+type downloadRowKey struct {
+	kind    uint8
+	state   backend.DownloadState
+	chapter int
+}
+
+func (r downloadListRow) key() downloadRowKey {
+	switch r.kind {
+	case 1:
+		return downloadRowKey{kind: 1, state: r.state}
+	case 2:
+		return downloadRowKey{kind: 2, chapter: r.chapter}
+	}
+	return downloadRowKey{kind: r.kind}
 }
 
 func (q *downloads) byChapter(id int) *download {
@@ -211,6 +228,21 @@ func (q *downloads) rows() []downloadRow {
 	return out
 }
 
+// listRows 是下载页列表的全部行：页头、各状态分组及其章节、页尾。
+func (q *downloads) listRows() []downloadListRow {
+	rows := q.rows()
+	out := make([]downloadListRow, 0, 2+len(rows))
+	out = append(out, downloadListRow{kind: 0})
+	for _, r := range rows {
+		if r.d == nil {
+			out = append(out, downloadListRow{kind: 1, state: r.state, count: r.count})
+			continue
+		}
+		out = append(out, downloadListRow{kind: 2, state: r.d.state, chapter: r.d.chapter})
+	}
+	return append(out, downloadListRow{kind: 3})
+}
+
 func (q *downloads) pending() int {
 	n := q.counts()
 	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
@@ -221,34 +253,10 @@ func (a *app) downloadsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	scroll := q.list.state()
-	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
-		epoch.Get()
-		rows := q.rows()
-		out := make([]downloadListRow, 0, 2+len(rows))
-		out = append(out, downloadListRow{key: 0, kind: 0})
-		for i, r := range rows {
-			if r.d == nil {
-				out = append(out, downloadListRow{key: 1000 + i, kind: 1, state: r.state, count: r.count})
-				continue
-			}
-			out = append(out, downloadListRow{key: 2000 + r.d.chapter, kind: 2, state: r.d.state, chapter: r.d.chapter})
-		}
-		out = append(out, downloadListRow{key: -1, kind: 3})
-		return out
-	}, func(a, b []downloadListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
+	rowsMemo := ui.NewMemoFunc(live(q.listRows), slices.Equal)
 
 	ui.Box().Style(style.Grow(1)).Children(func() {
-		list := ui.List(rowsMemo.Get, func(r downloadListRow) int { return r.key }, func(r downloadListRow, _ ui.ListRow) {
+		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {

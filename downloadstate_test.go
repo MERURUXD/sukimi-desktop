@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func waitGatedResponse(t *testing.T, ready <-chan struct{}) {
@@ -56,5 +58,28 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	h.until("能重新下载", func() bool { return !h.a.downloadBusy() })
 	if h.fake.Requests("EnqueueDownloads") != 1 {
 		t.Fatal("实际已删除的章节仍被跳过下载")
+	}
+}
+
+// 一千多个排队章节加上完成分组：分组头与章节各有键空间，每一行都要有自己的键，不能撞掉章节行。
+func TestDownloadRowKeysStayUniqueInLongQueue(t *testing.T) {
+	q := &downloads{}
+	for ch := 1; ch <= 1002; ch++ {
+		q.queue = append(q.queue, download{chapter: ch, state: backend.DownloadQueued})
+	}
+	q.queue = append(q.queue, download{chapter: 5000, state: backend.DownloadFinished})
+	seen := map[downloadRowKey]downloadListRow{}
+	chapters := 0
+	for _, r := range q.listRows() {
+		if prev, ok := seen[r.key()]; ok {
+			t.Fatalf("%+v 与 %+v 撞键", r, prev)
+		}
+		seen[r.key()] = r
+		if r.kind == 2 {
+			chapters++
+		}
+	}
+	if chapters != len(q.queue) {
+		t.Errorf("列表里 %d 个章节行，队列有 %d 个", chapters, len(q.queue))
 	}
 }
