@@ -7,10 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// unported 是尚未迁移到 mygo 1.0 的函数的占位（internal/tools/stubui 生成调用处）。
-// 全部迁完后连同本文件删掉。
-func unported(name string) string { return "mygo 1.0 未迁移：" + name }
-
 // legacyListState 衔接 0.11 的列表滚动控制：内持 1.0 的 ScrollState 与行跳转回调。
 type legacyListState struct {
 	Key     func(int) any
