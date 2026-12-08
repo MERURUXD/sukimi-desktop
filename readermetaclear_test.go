@@ -91,7 +91,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	h.a.layoutIndex = &layoutIndex{loaded: true}
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	if h.a.layoutIndex != nil {
 		t.Error("阅读器里又记了作品，设置页的统计该作废重数")
 	}
@@ -117,9 +117,9 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	g.wait(t, "SetReaderMeta")
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
 	h.until("先数到零", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
@@ -145,7 +145,7 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	if w := h.a.metaWrites; len(w.flying[2]) != 0 || len(w.queued[2]) == 0 {
 		t.Fatal("清除还没完，改动该排着不发")
 	}
@@ -158,8 +158,8 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 		t.Error("清除前记的该删掉")
 	}
 	// 关掉再打开按作品记住，阅读器要回到清除后改的那项，不是全局默认
-	h.a.setRemember(false)
-	h.a.setRemember(true)
+	act(func() { h.a.setRemember(false) })()
+	act(func() { h.a.setRemember(true) })()
 	if got := h.a.reader.layout.fit; got != "width" {
 		t.Errorf("清除途中改的设置从缓存里丢了，缩放是 %q", got)
 	}

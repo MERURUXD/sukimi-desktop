@@ -22,7 +22,7 @@ func detailSnapHarness(t *testing.T) (*harness, *manga) {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 3 && s.Chapters[2].Read
 	})
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.fake.Chapters = 5
 	return h, m
 }
@@ -64,7 +64,7 @@ func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
 	if len(d.chapters) != 3 {
 		t.Fatal("阅读器开着时换了章节列表")
 	}
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("关掉阅读器后换上最新的", func() bool { return !d.refreshing && !d.refetch && len(d.chapters) == 5 })
 }
 
@@ -108,7 +108,7 @@ func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	stray := &manga{id: 99, title: "书库外的作品"}
 	d := h.a.openDetail(stray)
 	h.until("书库外的详情", func() bool { return !d.refreshing })
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.settle()
 	if _, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 99); ok {
 		t.Fatal("书库外的作品存了详情快照")
@@ -161,7 +161,7 @@ func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
 	if len(h.a.reader.d.chapters) != 3 {
 		t.Fatal("阅读器开着时换了章节列表")
 	}
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("快照换成最新的", func() bool {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 5

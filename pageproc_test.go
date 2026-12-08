@@ -360,7 +360,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 		t.Errorf("拖暖色滑条没改到：%d", h.a.cfg.ReaderWarm)
 	}
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 900, false, 0)

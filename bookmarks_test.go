@@ -285,7 +285,7 @@ func TestBookmarksChapterPendingSurvivesDetailReopen(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("章节书签没有发出请求")
 	}
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.a.openDetail(d.m)
 	h.until("重开详情", func() bool { return !h.a.detail.loading })
 	h.a.setBookmarks(h.a.detail, []int{1}, true)
@@ -312,7 +312,7 @@ func TestBookmarksFailureVisibleAfterDetailReopen(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("章节书签没有发出请求")
 	}
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.a.openDetail(d.m)
 	h.until("重开详情", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	release()

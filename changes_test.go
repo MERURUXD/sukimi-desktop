@@ -53,7 +53,7 @@ func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 	if h.tt.HasText(zh.DetailChapterRowProgress("第 3 话", zh.DetailRead())) || h.a.detail.m.unread != 2 {
 		t.Fatal("阅读器开着时不该重读")
 	}
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("退出阅读器后重读", func() bool { return h.a.detail.m.unread == 1 })
 
 	// 切到别栏时详情留在书库栏，回来不重取：变了也要重取

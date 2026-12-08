@@ -119,13 +119,13 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 func TestTapZonesTopBottomAndOff(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.a.setTapZones("tb")
+	act(func() { h.a.setTapZones("tb") })()
 	h.tt.Frame()
 	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
 	h.tt.ClickAt(ui.Point{X: 500, Y: 120})
 	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
-	h.a.setTapZones("off")
+	act(func() { h.a.setTapZones("off") })()
 	h.tt.Frame()
 	fire := holdClicks(h)
 	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
@@ -161,15 +161,15 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.until("单页按页", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
-	h.a.setDouble(true)
+	act(func() { h.a.setDouble(true) })()
 	h.until("双页按屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
 	panelClick(h, zh.ReaderIncreasePreloadScreen())
 	h.until("预加载 4 屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	h.a.setDouble(true) // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
+	act(func() { h.a.setDouble(true) })() // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
 	h.openSettings(zh.SettingsReading())
 	scrollInto(h, zh.SettingsPreloadScreenCount())
 	scrollInto(h, zh.ReaderIncreasePreloadScreen())
@@ -216,11 +216,11 @@ func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
 	if awake != 1 {
 		t.Fatalf("进阅读器没常亮：%d", awake)
 	}
-	h.a.setKeepAwake(false)
+	act(func() { h.a.setKeepAwake(false) })()
 	if awake != 0 {
 		t.Fatal("关了开关没解除常亮")
 	}
-	h.a.setKeepAwake(true)
+	act(func() { h.a.setKeepAwake(true) })()
 	h.a.leaveWindow()
 	if awake != 0 {
 		t.Fatal("窗口藏到托盘后还常亮")
@@ -332,7 +332,7 @@ func TestReadSettingsPicksSave(t *testing.T) {
 func TestAutoNextOffTrimsAppendedChapterInStrip(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.until("长条接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
-	h.a.setAutoNext(false)
+	act(func() { h.a.setAutoNext(false) })()
 	h.tt.Frame()
 	if n := len(h.a.reader.pages); n != 3 {
 		t.Fatalf("关了自动进下一话，已接上的下一话还在：%d 页", n)

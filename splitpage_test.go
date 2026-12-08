@@ -255,7 +255,7 @@ func TestSplitShots(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	saveShot(t, h, "split-paged.png")
 	h.a.setGap(true)
-	h.a.setMode("strip")
+	act(func() { h.a.setMode("strip") })()
 	h.a.show(1)
 	saveShot(t, h, "split-strip.png")
 }

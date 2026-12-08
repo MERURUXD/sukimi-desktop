@@ -321,7 +321,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	}
 
 	// 退出阅读器后清空缓存再重开阅读器：单调代数仍应推进并重新执行 AI 超分
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.tt.Frame()
 	if h.a.reader != nil {
 		t.Fatal("退出阅读器后 reader 未清空")

@@ -122,7 +122,7 @@ func TestClickTurnsWhenPageOverflows(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	h.tt.Frame()
 	if !r.overflows() {
 		t.Fatal("适应宽度时页面没有超出窗口")

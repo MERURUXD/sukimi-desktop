@@ -140,7 +140,7 @@ func TestTicketActionsInEveryTier(t *testing.T) {
 			h.click(zh.HomeMangaDetails(second.title))
 			h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m == second })
 			act(func() {
-				h.a.closeDetail()
+				act(h.a.closeDetail)()
 				h.a.section = sectionHome
 			})()
 			h.tt.Frame()

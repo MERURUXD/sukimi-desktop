@@ -314,7 +314,7 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 		t.Errorf("切入中间后点主封面打开详情记录格为 %q", h.a.detail.slot)
 	}
 	act(func() {
-		h.a.closeDetail()
+		act(h.a.closeDetail)()
 		h.a.section = sectionHome
 	})()
 
