@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -22,7 +20,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	h := shelfHarness(t)
 	h.motionOn()
 	// 封面有悬停效果，截图比对前将指针移至顶部空白处
-	idle := func() { h.tt.Move(600, 40); h.tt.Advance(time.Second) }
+	idle := func() { h.tt.MoveTo(ui.Point{X: 600, Y: 40}); h.tt.Advance(time.Second) }
 	idle()
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
 	frames := map[string]*image.RGBA{}
@@ -199,20 +197,18 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			c := ui.Current()
 			th := c.Theme()
-			ui.Box().Size(320, 260).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+			ui.Box().Style(mygostyle.Width(320), mygostyle.Height(260)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 				stripeBack()
 				b := glassButton(ui.ButtonBase().Key("trigger").Label("打开面板").
-					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(16), mygostyle.Right(16), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Size(36, 36), th, false).
-					Children(func() { ui.Icon(iconFilter).Size(15, 15) })
-				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				b.OnClick(func() {
-					open = !open
-				})
+					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(16), mygostyle.Right(16), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Style(mygostyle.Width(36), mygostyle.Height(36)), th, false).
+					Children(func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) })
+				// 1.0 的弹出层跟着 epoch 重建，点击后要 touch 才看得到 open。
+				b.OnClick(act(func() { open = !open }))
 				popMorph(b, &open, &motion, popSource{
 					glass: true,
-					glyph: func() { ui.Icon(iconFilter).Size(15, 15) },
-				}, 20, func(p ui.Element) {
-					p.AttachTo(b, mygostyle.AnchorTopEnd, mygostyle.AnchorTopEnd).Width(200).Height(180).Label("样式弹层")
+					glyph: func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) },
+				}, 20, func() ui.Placement { return morphPlacement(b, mygostyle.AnchorTopEnd) }, func(p ui.Element) {
+					p.Style(mygostyle.Width(200), mygostyle.Height(180)).Label("样式弹层")
 				}, func() {
 					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(10)).Children(func() {
 						ui.Text(mc.name).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(mygostyle.Bold))
@@ -224,10 +220,10 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 					})
 				})
 			})
-		}, 320, 260, ui.TesterOptions{
+		}, float32(320), float32(260), ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
 		})
-		tt.Move(10, 10)
+		tt.MoveTo(ui.Point{X: 10, Y: 10})
 		closedImg := shaderStep(t, tt, 0)
 
 		tt.Click("打开面板")
@@ -260,13 +256,13 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		// 对照静态 navGlass 面板像素
 		setForTest(t, &glassShaderOnCPU, true)
 		staticImg := ui.NewTesterWith(func() {
-			ui.Box().Size(320, 260).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+			ui.Box().Style(mygostyle.Width(320), mygostyle.Height(260)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 				stripeBack()
 				// TODO(mygo 1.0): .Left(panelRect.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				// TODO(mygo 1.0): .Top(panelRect.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				navGlass(ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(panelRect.X), mygostyle.Top(panelRect.Y), mygostyle.Radius(20)).Size(panelRect.W, panelRect.H))
+				navGlass(ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(panelRect.X), mygostyle.Top(panelRect.Y), mygostyle.Radius(20)).Style(mygostyle.Width(panelRect.W), mygostyle.Height(panelRect.H)))
 			})
-		}, 320, 260, ui.TesterOptions{
+		}, float32(320), float32(260), ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
 		}).Image()
 		setForTest(t, &glassShaderOnCPU, false)
@@ -336,7 +332,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
@@ -367,7 +363,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	if h.a.filterDraft.read != 3 {
 		t.Fatalf("连续打断重开后点不到条件：draft=%+v", h.a.filterDraft)
 	}
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
@@ -402,7 +398,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
-	h.tt.Move(600, 300)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 
 	chBtn, ok := h.tt.Find(zh.ReaderChapters())
@@ -472,7 +468,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 		t.Error("收起过程中设置按钮图标不清晰")
 	}
 
-	h.tt.Move(600, 300)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	restoredImg := shaderStep(t, h.tt, 400*time.Millisecond)
 	if !r.setMotion.closed() {
 		t.Fatalf("448ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
@@ -494,7 +490,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 	}
 	h.a.browse = &browse{open: p}
 	h.tt = newTester(func() {
-		ui.Box().Size(1000, 720).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+		ui.Box().Style(mygostyle.Width(1000), mygostyle.Height(720)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 			ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(24), mygostyle.Right(24)).Children(func() {
 				h.a.sourceFilterButton(p)
 			})
@@ -522,6 +518,8 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		{kind: sourceFilterSelect, name: "地区", options: []string{"全部", "日本", "韩国", "国产"}},
 		{kind: sourceFilterSort, name: "排序", options: []string{"人气", "最新", "评分"}},
 	}
+	// 1.0 起字段变更要 touch，筛选面板才会从载入态换成完整高度。
+	touch()
 	h.tt.Frame()
 	atResizeH := p.filterMotion.lastFrame.CardRect.H
 	if atResizeH > beforeH+25 {
@@ -551,7 +549,7 @@ func TestPopMorphReduceMotion(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: true})
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
@@ -598,7 +596,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 
 	btn, ok := h.tt.Find(zh.LibraryFilterActiveCount(1))
@@ -668,7 +666,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 			setGlassStyle(s)
 			h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 			h.tt.SetDark(dark)
-			h.tt.Move(600, 40)
+			h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 			h.tt.Advance(time.Second)
 			h.click(zh.LibraryFilter())
 			shotAt(h, 80*time.Millisecond, fmt.Sprintf("style-%s-%s-mid.png", name, mode))
@@ -681,7 +679,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	setGlassStyle(glassLiquid)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 
 	h.click(zh.LibrarySort())
@@ -721,7 +719,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	// 3. 阅读器外部触发器 settings 关键帧
 	hr := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	hr.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	hr.tt.Move(600, 300)
+	hr.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	hr.tt.Advance(time.Second)
 	hr.click(zh.ReaderSettings())
 	shotAt(hr, 48*time.Millisecond, "reader-settings-bridge.png")
@@ -746,30 +744,30 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		open := false
 		var motion popMotion
 		tt := ui.NewTesterWith(func() {
-			ui.Box().Size(380, 320).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+			ui.Box().Style(mygostyle.Width(380), mygostyle.Height(320)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 				b := ui.ButtonBase().Key("trigger").Label("打开").
-					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(12), mygostyle.Right(12), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Size(36, 36).
-					Children(func() { ui.Icon(iconSettings2).Size(20, 20) })
-				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				b.OnClick(func() {
-					open = !open
-				})
+					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(12), mygostyle.Right(12), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Style(mygostyle.Width(36), mygostyle.Height(36)).
+					Children(func() { ui.Icon(iconSettings2).Style(mygostyle.Width(20), mygostyle.Height(20)) })
+				// 1.0 的弹出层跟着 epoch 重建，点击后要 touch 才看得到 open。
+				b.OnClick(act(func() { open = !open }))
 				popMorph(b, &open, &motion, popSource{
 					glass: false,
-					glyph: func() { ui.Icon(iconSettings2).Size(20, 20) },
-				}, sheetR, func(p ui.Element) {
-					p.AttachTo(b, mygostyle.AnchorBottomEnd, mygostyle.AnchorTopEnd).Margin(8, 0, 0, 0).Width(320).Height(220).Label("面板")
+					glyph: func() { ui.Icon(iconSettings2).Style(mygostyle.Width(20), mygostyle.Height(20)) },
+				}, sheetR, func() ui.Placement {
+					return ui.Placement{Side: ui.SideTop, Align: mygostyle.End, Offset: 8}
+				}, func(p ui.Element) {
+					p.Style(mygostyle.Width(320), mygostyle.Height(220)).Label("面板")
 				}, func() {
 					ui.Column().Style(mygostyle.Padding(18), mygostyle.Gap(10)).Children(func() {
 						softButton("测试按钮")
 					})
 				})
 			})
-		}, 380, 320, ui.TesterOptions{
+		}, float32(380), float32(320), ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1},
 		})
 		tt.SetDark(false)
-		tt.Move(10, 10)
+		tt.MoveTo(ui.Point{X: 10, Y: 10})
 		tt.Frame()
 		tt.Click("打开")
 		midImg := shaderStep(t, tt, 144*time.Millisecond)
@@ -808,7 +806,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
-	h.tt.Move(600, 300)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
@@ -890,7 +888,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
-	h.tt.Move(600, 300)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 
 	h.click(zh.ReaderSettings())
@@ -948,7 +946,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	h.motionOn()
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	btn, ok := h.tt.Find(zh.LibrarySort())
 	if !ok {

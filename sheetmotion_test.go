@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -27,7 +25,7 @@ func TestSheetMotionVisual(t *testing.T) {
 	if err := useDemoData(h.fake, demoDataDir); err != nil {
 		t.Skip("没有演示素材：", err)
 	}
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看动画
 	h.connect()
 	h.until("封面", func() bool { return len(h.a.visible) > 7 && h.a.visible[0].image != nil && h.a.visible[7].image != nil })

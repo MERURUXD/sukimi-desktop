@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -21,7 +19,7 @@ func libraryMenuOpen(t *testing.T) *harness {
 	h := detailHarness(t, 2)
 	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	h.click(zh.DetailInLibrary())
 	h.tt.Advance(time.Second)
@@ -86,7 +84,8 @@ func changedPixels(a, b *image.RGBA) (n int) {
 
 // 浮层只经定了键的 openDialog 和 popMorph 打开。
 func TestOverlaysAreKeyed(t *testing.T) {
-	entry := map[string]string{"DialogBase": "openDialog", "Dialog": "openDialog", "Modal": "openDialog", "PopoverBase": "popMorph", "Popover": "popMorph"}
+	// 1.0 的弹出层是 AttachTo，不再有 Popover。
+	entry := map[string]string{"DialogBase": "openDialog", "Dialog": "openDialog", "Modal": "openDialog", "PopoverBase": "popMorph", "Popover": "popMorph", "AttachTo": "popMorph"}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

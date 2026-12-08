@@ -62,11 +62,12 @@ func spinnerColored(col style.Color) ui.Element {
 		col = ui.Untrack(c.Theme).TextMuted
 	}
 	size := ui.Untrack(c.Theme).FontSize * 1.25
-	reduce := kitPrefs().ReduceMotion
 	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
+		// 减少动态效果可以在指示已经画出来之后才打开，按这一帧的偏好定格。
+		reduce := kitPainterPrefs(p).ReduceMotion
 		var poses map[string]lineicon.Pose
 		if reduce {
 			poses = spinnerMotion.Evaluate(spinnerStill, false)

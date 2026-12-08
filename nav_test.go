@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -69,7 +67,7 @@ func TestNavSelectedNotWhiteInDark(t *testing.T) {
 func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 5, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.until("角标", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // 每部第 2～5 话是更新，假书库里有一话读过
@@ -86,10 +84,10 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 14
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
 	h.until("吸顶", h.a.shelfStuck)
 	h.click(zh.LibrarySearch())
@@ -105,10 +103,10 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 func TestLibraryIslandStaysCompactOnWideWindow(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 60
-	h.tt.SetSize(2048, 1100)
+	h.tt.Resize(float32(2048), float32(1100))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("吸顶", h.a.shelfStuck)
 	search, ok := h.tt.Find(zh.LibrarySearch())
@@ -128,7 +126,7 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
-	h.tt.SetSize(1280, 600)
+	h.tt.Resize(float32(1280), float32(600))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -139,7 +137,7 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 	if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
 		t.Fatal("停在页首时不应露出回到顶部按钮")
 	}
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	for i := 0; i < 60 && !h.a.shelfStuck(); i++ {
 		h.tt.Advance(16 * time.Millisecond)
 	}
@@ -175,12 +173,12 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
-	h.tt.SetSize(1280, 600)
+	h.tt.Resize(float32(1280), float32(600))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	for i := 0; i < 60 && !h.a.shelfStuck(); i++ {
 		h.tt.Advance(16 * time.Millisecond)
 	}
@@ -204,10 +202,10 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
-	h.tt.SetSize(1280, 600)
+	h.tt.Resize(float32(1280), float32(600))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("吸顶", h.a.shelfStuck)
 	h.click(zh.LibraryCategories())
@@ -217,7 +215,7 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	if h.a.shelf.category != 1 || h.a.shelfStuck() {
 		t.Fatalf("从浮岛切分类后 category=%d stuck=%v，应切到 1 并回顶", h.a.shelf.category, h.a.shelfStuck())
 	}
-	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("再次吸顶", h.a.shelfStuck)
 	h.click(zh.LibraryFilter())
@@ -234,7 +232,7 @@ func TestPageIslandsRestClear(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 20
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	clear := func(page string, stuck bool) {
@@ -273,15 +271,15 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 12, 4, 3
-	h.fake.Now = h.tt.Now()
-	h.tt.SetSize(1280, 420)
+	h.fake.Now = testerNow(h.tt)
+	h.tt.Resize(float32(1280), float32(420))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 
 	// 历史页：滚出后浮岛出现，搜索按钮回顶并聚焦，再滚出后切范围
 	h.click(zh.NavHistory())
 	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && len(h.a.history.lines) > 0 })
-	h.tt.Wheel(700, 260, 0, 400)
+	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("历史吸顶", func() bool { return h.a.history.bar.stuck(&h.a.history.list) })
 	if top, ok := h.tt.Find(zh.CommonBackToTop()); !ok || top.Y > dragH || top.X+top.W >= 700 {
@@ -295,7 +293,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	}
 	h.a.history.query = ""
 	h.tt.Advance(time.Second)
-	h.tt.Wheel(700, 260, 0, 400)
+	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("历史再吸顶", func() bool { return h.a.history.bar.stuck(&h.a.history.list) })
 	h.click(zh.HistoryRange())
@@ -309,7 +307,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	// 浏览与图源页：滚出后从浮岛打开筛选并回顶
 	h.click(zh.NavBrowse())
 	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
-	h.tt.Wheel(700, 260, 0, 400)
+	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("浏览吸顶", func() bool { return h.a.browse.bar.stuck(&h.a.browse.list) })
 	h.click(zh.CommonBackToTop())
@@ -320,7 +318,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("图源作品", func() bool { return h.a.browse.open != nil && len(h.a.browse.open.items) > 0 })
 	p := h.a.browse.open
-	h.tt.Wheel(700, 260, 0, 500)
+	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("图源吸顶", func() bool { return p.bar.stuck(&p.list) })
 	h.click(zh.BrowseFilter())
@@ -346,7 +344,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	a.mangas = []*manga{m}
 	a.libraryRev = 1
 
-	tt := ui.NewTester(a.view, 1000, 700)
+	tt := ui.NewTester(a.view, float32(1000), float32(700))
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	tt.Frame()
 	tt.Frame()

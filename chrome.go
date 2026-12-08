@@ -80,10 +80,15 @@ func (a *app) dragStrip() {
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
 func (a *app) windowButtons() ui.Element {
-	c := ui.Current()
-	if macUI {
-		return ui.Element{}
-	}
+	var caps ui.Element
+	// macUI 在测试里会在视图建好后翻转；跟 epoch 走，touch 之后才拆得掉自绘胶囊。
+	ui.Show(live(func() bool { return !macUI }), func() {
+		caps = a.windowButtonCaps(ui.Current())
+	})
+	return caps
+}
+
+func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 	m := locales.In(c.Locale())
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
 	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))

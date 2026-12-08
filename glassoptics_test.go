@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -13,13 +11,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func renderGlassScaled(dark bool, scale float32, w, h int, back func(c *ui.Context), build func(c *ui.Context)) *image.RGBA {
+func renderGlassScaled(dark bool, scale float32, w, h int, back func(), build func()) *image.RGBA {
 	tt := ui.NewTesterWith(func() {
-		ui.Box().Size(float32(w), float32(h)).Style(style.Background(style.Palette.Background)).Children(func() {
+		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h))).Style(style.Background(style.Palette.Background)).Children(func() {
 			back()
 			build()
 		})
-	}, w, h, ui.TesterOptions{Dark: dark})
+	}, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 	if scale > 0 && scale != 1 {
 		tt.SetScale(scale)
 	}
@@ -112,8 +110,8 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 
 	// 场景 A：玻璃下是中灰，右侧外部是高饱和亮红 -> 右沿应增亮并明显偏红（正差分）。
 	brightOutside := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(90, 90, 95))).Size(400, 300)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(250, 45, 45))).Size(160, 200)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(90, 90, 95))).Style(style.Width(400), style.Height(300))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(250, 45, 45))).Style(style.Width(160), style.Height(200))
 	}
 	baseA := pixelAt(renderGlass(false, brightOutside, liquid{optics: &baseOpt}, box), 174, 110)
 	reflA := pixelAt(renderGlass(false, brightOutside, liquid{optics: &reflOpt}, box), 174, 110)
@@ -123,8 +121,8 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 
 	// 场景 B：深色玻璃下是暗灰，右侧外部是高饱和发光绿块 -> 右沿应产生明亮发光边与绿光晕染。
 	darkGlowOutside := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(26, 28, 34))).Size(400, 300)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(56, 245, 132))).Size(160, 200)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(26, 28, 34))).Style(style.Width(400), style.Height(300))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(56, 245, 132))).Style(style.Width(160), style.Height(200))
 	}
 	baseDark := glassOpticsPreset(glassOpticsReflectOnly, true)
 	baseDark.EnvReflect = false
@@ -149,9 +147,9 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	// 复现圆角半径(18 DIP)小于反射带宽(38 DIP)的场景：顶部亮红、右侧亮蓝，检查 45° 对角线两侧无硬跳变折痕。
 	box := ui.Rect{X: 40, Y: 50, W: 160, H: 160}
 	scene := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(28, 30, 36))).Size(400, 300)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(0), style.Background(style.RGB(250, 72, 92))).Size(160, 42)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(208), style.Top(50), style.Background(style.RGB(52, 138, 250))).Size(140, 160)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(28, 30, 36))).Style(style.Width(400), style.Height(300))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(0), style.Background(style.RGB(250, 72, 92))).Style(style.Width(160), style.Height(42))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(208), style.Top(50), style.Background(style.RGB(52, 138, 250))).Style(style.Width(140), style.Height(160))
 	}
 	opt := glassOpticsPreset(glassOpticsCombined, true)
 	opt.ReflectBand = 40
@@ -179,8 +177,8 @@ func TestGlassOpticsMultiDistanceBridgesGapAndKeepsInnerBloom(t *testing.T) {
 	// 而轮廓锚定的多距离三环从 X=180 起采样 Near/Mid/Far，仍能稳定感知外部红光且均匀背景零漂移。
 	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
 	scene := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(24, 26, 32))).Size(400, 300)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(194), style.Top(20), style.Background(style.RGB(252, 68, 76))).Size(160, 200)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(24, 26, 32))).Style(style.Width(400), style.Height(300))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(194), style.Top(20), style.Background(style.RGB(252, 68, 76))).Style(style.Width(160), style.Height(200))
 	}
 
 	single := glassOpticsPreset(glassOpticsReflectOnly, true)
@@ -222,8 +220,8 @@ func TestGlassOpticsCrossBoundaryDecoupling(t *testing.T) {
 	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
 	// 玻璃下方纯灰，右侧 10 DIP 外放鲜明蓝块
 	scene := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(180, 180, 180))).Size(400, 300)
-		ui.Box().Style(style.Position(style.Absolute), style.Left(190), style.Top(20), style.Background(style.RGB(20, 90, 250))).Size(150, 220)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(180, 180, 180))).Style(style.Width(400), style.Height(300))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(190), style.Top(20), style.Background(style.RGB(20, 90, 250))).Style(style.Width(150), style.Height(220))
 	}
 
 	internal := glassOpticsPreset(glassOpticsInternalOnly, false)
@@ -259,7 +257,7 @@ func TestGlassOpticsStaticAndMorphParity(t *testing.T) {
 	morphImg := renderGlassScaled(false, 1, 400, 300, stripeBack, func() {
 		// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y)).Size(box.W, box.H).Material(morphSurface{
+		ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y)).Style(style.Width(box.W), style.Height(box.H)).Material(morphSurface{
 			Platter:  ui.Rect{X: 0, Y: 0, W: box.W, H: box.H},
 			PlatterR: 24,
 			Alpha:    1,
@@ -286,10 +284,10 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 		for _, scale := range []float32{1.0, 1.5} {
 			// 贴近窗口左缘（X=8）的侧栏 + 相邻第二个玻璃胶囊，验证窗口边界、多玻璃共存与 DPI 一致性。
 			img := renderGlassScaled(dark, scale, 360, 240, func() {
-				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(12), style.Background(style.RGB(220, 72, 92))).Size(200, 216)
+				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(12), style.Background(style.RGB(220, 72, 92))).Style(style.Width(200), style.Height(216))
 			}, func() {
-				ui.Box().Style(style.Position(style.Absolute), style.Left(8), style.Top(12), style.Radius(18)).Size(120, 216).Material(liquid{optics: &opt})
-				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(16), style.Radius(20)).Size(180, 40).Material(liquid{optics: &opt})
+				ui.Box().Style(style.Position(style.Absolute), style.Left(8), style.Top(12), style.Radius(18)).Style(style.Width(120), style.Height(216)).Material(liquid{optics: &opt})
+				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(16), style.Radius(20)).Style(style.Width(180), style.Height(40)).Material(liquid{optics: &opt})
 			})
 			// 验证贴窗边缘和相邻玻璃交界处均为有效不透明混合结果，无异常黑边或透明破洞。
 			for _, pt := range [][2]int{{12, 120}, {122, 120}, {150, 36}} {
@@ -314,7 +312,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 820)
+	tt := ui.NewTester(lab.view, float32(1280), float32(820))
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
@@ -360,7 +358,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 
 	// 验证缩放、深浅主题切换、Popover 打开与中断关闭
 	lab.dark = true
-	tt.SetSize(1120, 740)
+	tt.Resize(float32(1120), float32(740))
 	tt.Frame()
 	lab.optics.medPopOpen = true
 	tt.Frame()
@@ -480,7 +478,7 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			lab.opticsPage()
 		})
-	}, 1280, 2600)
+	}, float32(1280), float32(2600))
 	tt.SetLocale("en")
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 

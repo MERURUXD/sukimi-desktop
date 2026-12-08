@@ -47,11 +47,13 @@ func navGlyph(t *ui.Theme, item ui.Element, m *navMotion, x, y float32, on, focu
 }
 
 func navGlyphLive(t *ui.Theme, hovered func() bool, m *navMotion, x, y float32, on, focused func() bool) {
-	col := navGlyphColor(t, ui.Untrack(on) && ui.Untrack(focused))
 	animIcon(m.whole, navGlyphSize, iconAnimOpts{
 		Hovered: hovered,
 		Active:  on,
-		Color:   col,
+		// 颜色含窗口是否在前台；构建时读一次，SetWindowActive 之后会对不上自带图标。
+		ColorOf: func() s.Color {
+			return navGlyphColor(t, ui.Untrack(on) && ui.Untrack(focused))
+		},
 	}).Style(s.Position(s.Absolute), s.Left(x), s.Top(y))
 }
 

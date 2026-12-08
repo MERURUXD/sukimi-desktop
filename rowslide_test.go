@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -49,7 +47,7 @@ func TestMenuHighlightSlides(t *testing.T) {
 	if lit >= bare {
 		t.Fatalf("刚打开时第一项不比第二项暗：%d、%d", lit, bare)
 	}
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
 	if mid := lum(tt.Image(), x, ys[1]); mid >= bare {
@@ -69,7 +67,7 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 	tt, ys, x := slideMenu(t, true)
 	img := tt.Image()
 	lit, bare := lum(img, x, ys[0]), lum(img, x, ys[1])
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	tt.Frame()
 	img = tt.Image()
@@ -84,15 +82,15 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 // 防止建项期间改高亮导致折返帧新旧两项同时亮起并瞬移。
 func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 	tt, ys, x := slideMenu(t, false)
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	tt.Advance(time.Second)
 	bare := lum(tt.Image(), x, ys[0])
 	lit := lum(tt.Image(), x, ys[2])
-	tt.Move(x, ys[0])
+	tt.MoveTo(ui.Point{X: x, Y: ys[0]})
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	if l := lum(tt.Image(), x, ys[2]); l == lit {
 		t.Errorf("折返那一帧底色已经回到第三项：%d", l)

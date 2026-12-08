@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -90,7 +88,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 			t.Fatalf("缺少图标选项 %q，界面文字：%q", label, h.tt.Texts())
 		}
 	}
-	if info, ok := h.tt.Access(zh.SettingsAppIconSakura()); !ok || !info.Checked {
+	if info, ok := h.tt.AccessNamed(zh.SettingsAppIconSakura()); !ok || !info.Checked {
 		t.Fatalf("默认图标应已选中：ok=%v info=%+v", ok, info)
 	}
 
@@ -98,7 +96,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	if !slices.Equal(calls, []string{appIconInk}) || h.a.cfg.AppIcon != appIconInk {
 		t.Fatalf("切到墨纸后状态不对：calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
 	}
-	if info, ok := h.tt.Access(zh.SettingsAppIconInk()); !ok || !info.Checked {
+	if info, ok := h.tt.AccessNamed(zh.SettingsAppIconInk()); !ok || !info.Checked {
 		t.Fatalf("墨纸应为选中状态：ok=%v info=%+v", ok, info)
 	}
 

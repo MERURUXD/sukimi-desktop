@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -96,7 +94,7 @@ func TestLibraryEnglishBulkBarKeepsExitReachable(t *testing.T) {
 	h := libraryUIHarness(t)
 	h.until("书库标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.NSFW) })
 	h.tt.SetLocale("en")
-	h.tt.SetSize(1536, 800)
+	h.tt.Resize(float32(1536), float32(800))
 	h.a.togglePicking()
 	h.a.picked = map[int]bool{1: true, 2: true}
 	h.tt.Frame()

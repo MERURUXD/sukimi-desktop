@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -9,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
@@ -147,8 +147,14 @@ func setForTest[T any](tb testing.TB, p *T, v T) {
 const testerW = 1000
 
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
-func newTester(view func(*ui.Context)) *ui.Tester {
-	return ui.NewTesterWith(view, testerW, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+func newTester(view func()) *ui.Tester {
+	return ui.NewTesterWith(view, float32(testerW), float32(700), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+}
+
+// testerNow 读 Tester 的帧时钟。字段 now 未导出；测试要跟帧走，不能用 time.Now。
+func testerNow(tt *ui.Tester) time.Time {
+	v := reflect.ValueOf(tt).Elem().FieldByName("now")
+	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(time.Time)
 }
 
 func (h *harness) post(fn func()) {
@@ -170,7 +176,8 @@ func (h *harness) until(what string, cond func() bool) {
 		h.pending = nil
 		h.mu.Unlock()
 		for _, fn := range fns {
-			fn()
+			// 正式版把 post 交给 win.Update(act(fn))：改完状态要 touch，视图才跟上。
+			act(fn)()
 		}
 		h.tt.Frame()
 		if cond() {
@@ -216,7 +223,8 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 			}
 			batches++
 			for _, fn := range fns {
-				fn()
+				// 同 until：回调和正式版一样经 act，改过的状态下一帧才进界面。
+				act(fn)()
 			}
 			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
 			select {
@@ -388,7 +396,7 @@ func (h *harness) clickLoginButton() {
 	if !ok {
 		h.t.Fatalf("不在登录页；界面文字 %q", h.tt.Texts())
 	}
-	h.tt.ClickAt(r.X+r.W/2, r.Y-12-24) // 中间隔 12，按钮高 48
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 中间隔 12，按钮高 48
 }
 
 // clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
@@ -399,7 +407,7 @@ func (h *harness) clickSettingControl(name string) {
 	if !ok {
 		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(testerW-shelfRight-20, r.Y+18)
+	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 20, Y: r.Y + 18})
 	h.tt.Frame()
 }
 
@@ -597,14 +605,14 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标不动，顶栏没有隐藏")
 	}
-	h.tt.Move(500, 400)
+	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
 	h.tt.Frame()
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标在画面中间移动，顶栏出来了")
 	}
 	viewH := h.a.reader.viewH
 	for _, y := range []float32{barWake - 1, viewH - barWake + 1} {
-		h.tt.Move(500, y)
+		h.tt.MoveTo(ui.Point{X: 500, Y: y})
 		if !h.tt.HasText(zh.ReaderBack()) {
 			t.Errorf("鼠标移到边缘（y=%v），顶栏没有出来", y)
 		}

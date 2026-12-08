@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -97,7 +95,7 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 				clicks++
 			})
 		})
-	}, 480, 360)
+	}, float32(480), float32(360))
 
 	for _, label := range []string{"主操作", "次操作", "玻璃操作", "危险操作", "图标按钮"} {
 		if err := tt.Click(label); err != nil {
@@ -121,7 +119,7 @@ func TestKitCheckAndRadioRows(t *testing.T) {
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(6)).Children(func() {
 			// TODO(mygo 1.0): this handler changes checked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			kitCheckRow("chk", "自动检查更新", "启动后静默检查", checked, false, nil).OnClick(func() {
+			kitCheckRow("chk", "自动检查更新", "启动后静默检查", func() bool { return checked }, func() bool { return false }, nil, nil).OnClick(func() {
 				checked = !checked
 			})
 			ui.RadioGroup(func() {
@@ -129,7 +127,7 @@ func TestKitCheckAndRadioRows(t *testing.T) {
 				kitRadioRow("rad-b", &choice, "b", "选项 B", "附带说明", false)
 			}).Style(s.Gap(2))
 		})
-	}, 420, 260)
+	}, float32(420), float32(260))
 
 	if err := tt.Click("自动检查更新"); err != nil {
 		t.Fatalf("点击 kitCheckRow 失败：%v", err)
@@ -169,7 +167,7 @@ func TestKitTextInputAndClear(t *testing.T) {
 					Width:     260,
 				})
 			})
-		}, 360, 100)
+		}, float32(360), float32(100))
 		tt.SetLocale(tc.locale)
 		tt.Frame()
 
@@ -195,7 +193,7 @@ func TestKitProgressAndSkeletonShimmer(t *testing.T) {
 			// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
 			kitSkeleton(180, 20, 8)
 		})
-	}, 320, 140)
+	}, float32(320), float32(140))
 	tt.Advance(300 * time.Millisecond)
 
 	setKitPrefsOverride(kitPrefsOverride{Active: true, ReduceMotion: true, HighContrast: true})

@@ -485,9 +485,23 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			syncPill(true)
 		}
 	})
+	// 方向键换段立即落位；点按仍走弹簧。OnKey 比分段控件自己的按键处理先跑。
+	keyJump := false
+	track.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+			keyJump = true
+		}
+		return false
+	})
 	ui.Watch(sig.Get, func(_, _ int) {
+		jump := keyJump
+		keyJump = false
 		if !dragging {
-			syncPill(false)
+			syncPill(jump)
 		}
 	})
 	ui.Watch(func() float32 {

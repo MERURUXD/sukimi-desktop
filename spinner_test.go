@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -14,11 +12,11 @@ import (
 func spinnerTester(reduce bool) *ui.Tester {
 	tt := ui.NewTester(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(24)).Children(func() {
-			spinner().Size(48, 48)
-			spinner().Size(16, 16)
-			spinnerColored(s.Hex("#d04040")).Size(24, 24).Style(s.Opacity(0.7))
+			spinner().Style(s.Width(48), s.Height(48))
+			spinner().Style(s.Width(16), s.Height(16))
+			spinnerColored(s.Hex("#d04040")).Style(s.Width(24), s.Height(24)).Style(s.Opacity(0.7))
 		})
-	}, 240, 80)
+	}, float32(240), float32(80))
 	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
 	return tt

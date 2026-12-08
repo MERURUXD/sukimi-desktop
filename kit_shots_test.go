@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -81,7 +79,7 @@ type kitShotCase struct {
 	themes []bool
 	bg     labBackdrop
 	w, h   int
-	body   func(c *ui.Context, l *labState)
+	body   func(l *labState)
 	// cells 为状态矩阵的各列：控件的读屏标签（用于定位、悬停、按下与聚焦）
 	cells []string
 	// padX 为每格左右多截的宽度：标签落在内层元素上时（如输入框），把外框也截进来
@@ -144,7 +142,7 @@ func kitShotCases() []kitShotCase {
 					solidFace(ui.ButtonBase().Key("p-hand").Label("手写封面色").Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18)), accent, 18).
 						Children(func() {
 							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							ui.Icon(iconPlay).Size(13, 13).Style(style.TextColor(on))
+							ui.Icon(iconPlay).Style(style.Width(13), style.Height(13)).Style(style.TextColor(on))
 							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text("开始阅读").Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
 							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -209,9 +207,9 @@ func kitShotCases() []kitShotCase {
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(28), style.Align(style.Center)).Children(func() {
 					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-					toggle(&l.toggleA).Label("开关甲")
+					toggle(func() bool { return l.toggleA }, func(v bool) { l.toggleA = v }).Label("开关甲")
 					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-					toggle(&l.toggleB).Label("开关乙")
+					toggle(func() bool { return l.toggleB }, func(v bool) { l.toggleB = v }).Label("开关乙")
 					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
 					slider(&l.sliderVal, 0, 100).Label("滑块").Style(style.Width(220))
 					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
@@ -225,10 +223,10 @@ func kitShotCases() []kitShotCase {
 			body: func(l *labState) {
 				ui.Row().Style(style.Gap(16), style.Align(style.Center)).Children(func() {
 					ui.Box().Style(style.Width(220)).Children(func() {
-						checkRow("r-a", "包含在全局更新", "", l.checkA, false, nil).OnClick(func() { l.checkA = !l.checkA })
+						checkRow("r-a", "包含在全局更新", "", func() bool { return l.checkA }, func() bool { return false }, nil, nil).OnClick(func() { l.checkA = !l.checkA })
 					})
 					ui.Box().Style(style.Width(220)).Children(func() {
-						checkRow("r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
+						checkRow("r-b", "迁移时删除旧下载", "", func() bool { return l.checkB }, func() bool { return false }, nil, nil).OnClick(func() { l.checkB = !l.checkB })
 					})
 					ui.RadioGroup(func() {
 						ui.Row().Style(style.Gap(16)).Children(func() {
@@ -263,7 +261,7 @@ func kitShotCases() []kitShotCase {
 		},
 		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(l *labState) {
 			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			toggle(&l.toggleB).Label("开关乙")
+			toggle(func() bool { return l.toggleB }, func(v bool) { l.toggleB = v }).Label("开关乙")
 		}},
 		{name: "film-tabs", themes: both, w: 320, h: 64, film: "离线", body: func(l *labState) {
 			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
@@ -271,14 +269,14 @@ func kitShotCases() []kitShotCase {
 		}},
 		{name: "film-check", themes: both, w: 300, h: 64, film: "迁移时删除旧下载", body: func(l *labState) {
 			ui.Box().Style(style.Width(240)).Children(func() {
-				checkRow("r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
+				checkRow("r-b", "迁移时删除旧下载", "", func() bool { return l.checkB }, func() bool { return false }, nil, nil).OnClick(func() { l.checkB = !l.checkB })
 			})
 		}},
 	}
 }
 
 // kitStageView 把场景画在 Lab 的背景与主题上，带真实应用的菜单层。
-func kitStageView(l *labState, dark bool, body func(c *ui.Context, l *labState)) func(c *ui.Context) {
+func kitStageView(l *labState, dark bool, body func(l *labState)) func() {
 	return func() {
 		c := ui.Current()
 		l.host.now = c.Now()
@@ -306,7 +304,7 @@ func newKitStage(t *testing.T, sc kitShotCase, dark bool, scale float32) (*ui.Te
 	l := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { l.host.stop() })
 	l.backdropIdx = int(sc.bg)
-	tt := ui.NewTester(kitStageView(l, dark, sc.body), sc.w, sc.h)
+	tt := ui.NewTester(kitStageView(l, dark, sc.body), float32(sc.w), float32(sc.h))
 	tt.SetScale(scale)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	settleFast(t, tt)
@@ -360,10 +358,10 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			switch row {
 			case 1:
-				tt.Move(cx, cy)
+				tt.MoveTo(ui.Point{X: cx, Y: cy})
 			case 2:
-				tt.Move(cx, cy)
-				tt.Press(cx, cy)
+				tt.MoveTo(ui.Point{X: cx, Y: cy})
+				tt.Press(ui.Point{X: cx, Y: cy}, 0)
 			case 3:
 				focused := false
 				for range 30 {

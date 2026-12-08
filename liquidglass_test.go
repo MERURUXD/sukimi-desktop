@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -21,31 +19,31 @@ func fullGlass(t *testing.T) {
 	setForTest(t, &glassShaderOnCPU, true)
 }
 
-func renderGlass(dark bool, back func(c *ui.Context), m ui.Material, box ui.Rect) *image.RGBA {
+func renderGlass(dark bool, back func(), m ui.Material, box ui.Rect) *image.RGBA {
 	tt := ui.NewTesterWith(func() {
-		ui.Box().Size(400, 300).Style(style.Background(style.Palette.Background)).Children(func() {
+		ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
 			back()
 			// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Radius(min(box.H/2, 24)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(min(box.H/2, 24))).Size(box.W, box.H).Material(m)
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(min(box.H/2, 24))).Style(style.Width(box.W), style.Height(box.H)).Material(m)
 		})
-	}, 400, 300, ui.TesterOptions{Dark: dark})
+	}, float32(400), float32(300), ui.TesterOptions{Dark: dark})
 	return tt.Image()
 }
 
-func flatBack(col style.Color) func(c *ui.Context) {
+func flatBack(col style.Color) func() {
 	return func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(col)).Size(400, 300)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(col)).Style(style.Width(400), style.Height(300))
 	}
 }
 
 func stripeBack() {
 	stripes := []style.Color{style.RGB(230, 60, 60), style.RGB(30, 30, 30), style.RGB(60, 120, 230), style.RGB(250, 250, 250)}
-	ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Size(400, 300).Children(func() {
+	ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 		for i := range 20 {
 			// TODO(mygo 1.0): .Background(stripes[i%len(stripes)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Size(20, 300).Style(style.Background(stripes[i%len(stripes)]))
+			ui.Box().Style(style.Width(20), style.Height(300)).Style(style.Background(stripes[i%len(stripes)]))
 		}
 	})
 }
@@ -97,13 +95,13 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	target := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	busy := renderGlass(false, func() {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Size(400, 300).Children(func() {
+		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 			for i := range 10 {
 				col := style.RGB(20, 20, 20)
 				if i%2 == 0 {
 					col = style.RGB(236, 236, 236)
 				}
-				ui.Box().Size(40, 300).Style(style.Background(col))
+				ui.Box().Style(style.Width(40), style.Height(300)).Style(style.Background(col))
 			}
 		})
 	}, liquid{}, box)
@@ -145,7 +143,7 @@ func colorGap(a, b color.RGBA) int {
 func TestGlassSolidIsOpaqueCard(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
-	backs := map[string]func(c *ui.Context){"黑底": flatBack(style.RGB(0, 0, 0)), "白底": flatBack(style.RGB(255, 255, 255)), "条纹": stripeBack}
+	backs := map[string]func(){"黑底": flatBack(style.RGB(0, 0, 0)), "白底": flatBack(style.RGB(255, 255, 255)), "条纹": stripeBack}
 	for _, dark := range []bool{false, true} {
 		th := ui.LightTheme()
 		if dark {
@@ -223,11 +221,11 @@ func TestGlassLookVisual(t *testing.T) {
 		if err := useDemoData(h.fake, demoDataDir); err != nil {
 			t.Skip("没有演示素材：", err)
 		}
-		h.tt.SetSize(1280, 800)
+		h.tt.Resize(float32(1280), float32(800))
 		h.tt.SetDark(dark)
 		h.connect()
 		h.until("封面", func() bool { return len(h.a.visible) > 7 && h.a.visible[0].image != nil && h.a.visible[7].image != nil })
-		h.tt.Wheel(700, 400, 0, 260)
+		h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 260, false, 0)
 		h.tt.Advance(time.Second)
 		h.until("吸顶", h.a.shelfStuck)
 		shot(h, name("library"))
@@ -262,7 +260,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	scrollInto(h, zh.SettingsGlassBlur())
 	r, _ := h.tt.Find(zh.SettingsGlassBlur())
 	// 滑块在行最右、宽 220，点击最左端将值设为 0
-	h.tt.ClickAt(testerW-shelfRight-219, r.Y+r.H/2)
+	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 219, Y: r.Y + r.H/2})
 	h.tt.Frame()
 	if glassTuned[0].Blur != 0 {
 		t.Fatalf("浅色模糊没调到 0：%v；界面文字 %q", glassTuned[0].Blur, h.tt.Texts())
@@ -323,10 +321,10 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	points := map[string]image.Point{"中间": {190, 130}, "外面": {190, 240}}
 	// 深色模式下白条纹会触发保底，改用暗条纹
 	darkStripes := func() {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Size(400, 300).Children(func() {
+		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 			for i := range 20 {
 				// TODO(mygo 1.0): .Background([]style.Color{style.RGB(90, 20, 20), style.RGB(30, 30, 30), style.RGB(20, 40, 90)}[i%3]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Box().Size(20, 300).Style(style.Background([]style.Color{style.RGB(90, 20, 20), style.RGB(30, 30, 30), style.RGB(20, 40, 90)}[i%3]))
+				ui.Box().Style(style.Width(20), style.Height(300)).Style(style.Background([]style.Color{style.RGB(90, 20, 20), style.RGB(30, 30, 30), style.RGB(20, 40, 90)}[i%3]))
 			}
 		})
 	}
@@ -367,7 +365,7 @@ func TestStandardGlassKeepsTextLegible(t *testing.T) {
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
 		dark := standardInk(true)[0]
-		for name, back := range map[string]func(c *ui.Context){"白底": flatBack(style.RGB(255, 255, 255)), "黄底": yellow} {
+		for name, back := range map[string]func(){"白底": flatBack(style.RGB(255, 255, 255)), "黄底": yellow} {
 			c := pixelAt(renderGlass(true, back, liquid{}, box), 200, 140)
 			if g := encodedGray([3]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255}); g > dark+0.02 {
 				t.Errorf("着色器 %v：深色标准玻璃压在%s上灰度 %.3f，浅色字要底下至多 %.3f", shader, name, g, dark)
@@ -390,21 +388,21 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 		setForTest(t, &glassShaderOnCPU, shader)
 		renderBtn := func(hover bool, tint style.Color, useMygo bool) *image.RGBA {
 			tt := ui.NewTesterWith(func() {
-				ui.Box().Size(400, 300).Style(style.Background(style.RGB(0, 0, 0))).Children(func() {
+				ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.RGB(0, 0, 0))).Children(func() {
 					// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(20)).Size(box.W, box.H)
+					b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(20)).Style(style.Width(box.W), style.Height(box.H))
 					if useMygo {
 						b.Material(glass.Glass{Interactive: true, Tint: tint})
 					} else {
 						b.Material(liquid{interactive: true, tint: tint})
 					}
 				})
-			}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, float32(400), float32(300), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			if hover {
-				tt.Move(box.X+box.W/2, box.Y+box.H/2)
+				tt.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 			} else {
-				tt.Move(5, 5)
+				tt.MoveTo(ui.Point{X: 5, Y: 5})
 			}
 			tt.Frame()
 			return tt.Image()
@@ -447,11 +445,11 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 				want := solidSurfaceColor(th, interactive, tint, 0)
 				tt := ui.NewTesterWith(func() {
 					// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Size(120, 80).Style(style.Background(th.Background)).Children(func() {
-						ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Size(80, 48).
+					ui.Box().Style(style.Width(120), style.Height(80)).Style(style.Background(th.Background)).Children(func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Style(style.Width(80), style.Height(48)).
 							Material(liquid{interactive: interactive, tint: tint})
 					})
-				}, 120, 80, ui.TesterOptions{Dark: dark})
+				}, float32(120), float32(80), ui.TesterOptions{Dark: dark})
 				got := tt.Image().RGBAAt(60, 40)
 				wantRGBA := color.RGBA{want.R, want.G, want.B, 255}
 				if got != wantRGBA {
@@ -464,10 +462,10 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 	th := lightTheme
 	hc := ui.NewTesterWith(func() {
 		// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Size(120, 80).Style(style.Background(th.Background)).Children(func() {
-			ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Size(80, 48).Material(liquid{})
+		ui.Box().Style(style.Width(120), style.Height(80)).Style(style.Background(th.Background)).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Style(style.Width(80), style.Height(48)).Material(liquid{})
 		})
-	}, 120, 80, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}})
+	}, float32(120), float32(80), ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}})
 	edge := hc.Image().RGBAAt(60, 16)
 	mid := hc.Image().RGBAAt(60, 40)
 	if colorGap(edge, mid) < 4 {
@@ -486,9 +484,9 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 	pl := ui.Rect{X: 110, Y: 40, W: 200, H: 180}
 	dr := ui.Rect{X: 70, Y: 100, W: 64, H: 64}
 	img := ui.NewTesterWith(func() {
-		ui.Box().Size(400, 300).Style(style.Background(style.Palette.Background)).Children(func() {
+		ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
 			stripeBack()
-			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Size(400, 300).Draw(func(p *ui.Painter, _ ui.Rect) {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Draw(func(p *ui.Painter, _ ui.Rect) {
 				paintLiquidGlass(p, ui.Rect{W: 400, H: 300}, glassShape{
 					platter: pl, radii: [4]float32{24, 24, 24, 24},
 					drop: dr, dropRadius: 32, merge: 48,
@@ -496,7 +494,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 				}, glassLookFor(p.Theme().Dark, glassLiquid), 0)
 			})
 		})
-	}, 400, 300, ui.TesterOptions{}).Image()
+	}, float32(400), float32(300), ui.TesterOptions{}).Image()
 
 	// 沿着上液桥边缘附近（y=106）从水滴区 x=80 扫到面板区 x=160，检查相邻像素无剧烈断裂
 	maxJump := 0
@@ -548,11 +546,11 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 	}
 	for name, paint := range paints {
 		img := ui.NewTesterWith(func() {
-			ui.Box().Size(400, 300).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Style(style.Width(400), style.Height(300)).Draw(func(p *ui.Painter, r ui.Rect) {
 				p.FillGradient(r, ui.LinearGradient{From: style.RGB(0, 0, 0), To: style.RGB(255, 255, 255), Angle: 180}, 0)
 				paint(p)
 			})
-		}, 400, 300, ui.TesterOptions{}).Image()
+		}, float32(400), float32(300), ui.TesterOptions{}).Image()
 		worst, at := 0, image.Point{}
 		for y := 120; y < 170; y++ {
 			for x := 160; x < 240; x++ {
@@ -601,7 +599,7 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
 			})
 		})
-	}, 16, 16, ui.TesterOptions{}).Frame()
+	}, float32(16), float32(16), ui.TesterOptions{}).Frame()
 
 	if liqAllocs > 0 || stdAllocs > 0 || solidAllocs > 0 {
 		t.Errorf("Uniform 填充应为零分配：liquid=%.1f standard=%.1f solid=%.1f", liqAllocs, stdAllocs, solidAllocs)
@@ -634,14 +632,14 @@ func BenchmarkSolidMorph(b *testing.B) {
 	b.Cleanup(func() { applyGlassConfig(&config{}) })
 	setGlassStyle(glassSolid)
 	tt := ui.NewTesterWith(func() {
-		ui.Box().Size(240, 160).Style(style.Background(style.Palette.Background)).Children(func() {
-			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10)).Size(220, 140).Material(morphSurface{
+		ui.Box().Style(style.Width(240), style.Height(160)).Style(style.Background(style.Palette.Background)).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10)).Style(style.Width(220), style.Height(140)).Material(morphSurface{
 				Platter: ui.Rect{X: 70, Y: 10, W: 140, H: 120}, PlatterR: 20,
 				Drop: ui.Rect{X: 10, Y: 48, W: 44, H: 44}, DropR: 22,
 				Merge: 40, StyleMix: 0.4, Alpha: 1, DropInteractive: true,
 			})
 		})
-	}, 240, 160, ui.TesterOptions{})
+	}, float32(240), float32(160), ui.TesterOptions{})
 	tt.Image()
 	b.ReportAllocs()
 	b.ResetTimer()

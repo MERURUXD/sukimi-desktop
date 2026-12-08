@@ -1,6 +1,8 @@
 package main
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -22,6 +24,11 @@ func (l *legacyListState) state() *ui.ScrollState {
 		l.scroll = ui.NewScrollState()
 	}
 	return l.scroll
+}
+
+// ScrollToEnd 滚到内容末尾。1.0 的 ScrollState 用 math.MaxFloat32 表示尽头。
+func (l *legacyListState) ScrollToEnd() {
+	l.state().ScrollTo(0, math.MaxFloat32)
 }
 
 func (l *legacyListState) ScrollTo(i int, align any) {
