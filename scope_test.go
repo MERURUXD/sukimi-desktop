@@ -117,7 +117,7 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	}
 	h.a.loadLibrary()
 	h.until("回到登录页", func() bool { return h.a.screen == screenLogin })
-	h.a.username = "" // 上一个人的用户名还留在框里
+	act(func() { h.a.username = "" })() // 上一个人的用户名还留在框里
 	h.shikiLogin("bob", "bob-pass")
 	h.onlyOursSent(bob, manga, ours, theirs, alice, before)
 	if st := h.a.offStore(); st == nil || st.Owner() != h.shikiAccount(s, bobID) {
