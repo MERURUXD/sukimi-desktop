@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -105,7 +103,7 @@ func scrollInto(h *harness, text string) {
 		if r.Y <= 60 {
 			dy = -200
 		}
-		h.tt.Scroll(500, 400, 0, dy)
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, dy)
 		h.tt.Frame()
 	}
 }
@@ -130,7 +128,7 @@ func pickMenu(h *harness, label, item string) {
 	if hit == nil {
 		h.t.Fatalf("菜单里没有 %q；界面文字 %q", item, h.tt.Texts())
 	}
-	h.tt.ClickAt(hit.Bounds.X+hit.Bounds.W/2, hit.Bounds.Y+hit.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: hit.Bounds.X + hit.Bounds.W/2, Y: hit.Bounds.Y + hit.Bounds.H/2})
 	h.tt.Frame()
 }
 
@@ -449,10 +447,10 @@ func TestSettingsRestVisual(t *testing.T) {
 			h.until(tab.id, func() bool { return h.tt.HasText(tab.wait) })
 			saveShot(t, h, "settings-"+tab.id+"-"+mode+".png")
 			if dark {
-				h.tt.Scroll(600, 400, 0, 560)
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 560)
 				h.tt.Frame()
 				saveShot(t, h, "settings-"+tab.id+"-"+mode+"-2.png")
-				h.tt.Scroll(600, 400, 0, -3000)
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, -3000)
 				h.tt.Frame()
 			}
 		}

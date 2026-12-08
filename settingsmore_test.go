@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -24,7 +22,7 @@ func hoverRow(h *harness, text string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", text, h.tt.Texts())
 	}
-	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.tt.Frame()
 }
 

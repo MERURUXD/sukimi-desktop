@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -16,7 +14,7 @@ func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 	openSettingsTab(h, "read")
 	h.until("阅读设置", func() bool { return h.tt.HasText(zh.SettingsPreload()) })
 	for _, w := range []int{1800, 860} {
-		h.tt.SetSize(w, 1000)
+		h.tt.Resize(float32(w), float32(1000))
 		h.tt.Frame()
 		name, ok := h.tt.Find(zh.SettingsPreload())
 		if !ok {
@@ -51,7 +49,7 @@ func TestToggleKnobContrastsInDark(t *testing.T) {
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			toggle(&on).Label("开关")
+			toggle(func() bool { return on }, func(v bool) { on = v }).Label("开关")
 		})
 	})
 	tt.Frame()

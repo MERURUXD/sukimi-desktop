@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -44,7 +42,7 @@ func freshShiki(t *testing.T) (*httptest.Server, string) {
 func TestShikiFirstRunSetup(t *testing.T) {
 	ts, token := freshShiki(t)
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(1100, 1000)
+	h.tt.Resize(float32(1100), float32(1000))
 	h.url = ts.URL
 	h.connect()
 	h.until("初始化页", func() bool { return h.a.screen == screenSetup && !h.a.busy && h.tt.HasText(zh.AuthSetupTitle()) })
@@ -79,7 +77,7 @@ func TestShikiChangePassword(t *testing.T) {
 	s := shikitest.Start(t)
 	s.AddUser("读者乙", "reader-pass-1")
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(testerW, 1600)
+	h.tt.Resize(float32(testerW), float32(1600))
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin("读者乙", "reader-pass-1")
@@ -114,7 +112,7 @@ func TestShikiChangePassword(t *testing.T) {
 func TestShikiUserManagement(t *testing.T) {
 	s := shikitest.Start(t)
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(testerW, 1800)
+	h.tt.Resize(float32(testerW), float32(1800))
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)

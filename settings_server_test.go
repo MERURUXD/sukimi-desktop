@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -79,7 +77,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	if !ok {
 		t.Fatal("没有 fake-ip 开关")
 	}
-	h.tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	h.until("打开 fake-ip", func() bool { return !f.saving && f.settings.PluginFakeIP })
 	want.PluginFakeIP = true
 	if got, err := admin.ServerSettings(context.Background()); err != nil || got != want {
