@@ -32,6 +32,17 @@ func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(trackers)
 	fakePublicBangumi(t, h, nil)
+	// 公开评分在后台写缓存文件；不等它写完，临时目录删不干净
+	t.Cleanup(func() {
+		h.until("公开评分请求收尾", func() bool {
+			for _, m := range h.a.bangumiData().mangas {
+				if m.running {
+					return false
+				}
+			}
+			return true
+		})
+	})
 	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
@@ -73,7 +84,7 @@ func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
 		t.Fatal("排除后评分和确认按钮应当收起")
 	}
 	h.click(zh.TrackingBgmEntryAction(zh.TrackingManualSearch()))
-	h.until("搜索面板", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText(zh.TrackingUseEntry()) })
+	h.until("搜索面板", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText("中文星海") })
 	h.click(zh.TrackingUseEntry())
 	h.until("改回匹配", func() bool { return h.tt.HasText("中文星海") && !h.tt.HasText(zh.TrackingMatchRejected()) })
 }
@@ -244,7 +255,10 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
 	act(func() { h.a.loadMangaTracks(1) })()
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingMore()) })
+	h.until("已绑定", func() bool {
+		_, chart := h.tt.Find(zh.TrackingDistributionMine(9))
+		return h.tt.HasText(zh.TrackingDetails()) && chart
+	})
 	h.settle()
 	find := func(label string) ui.Rect {
 		t.Helper()

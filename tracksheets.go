@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 
@@ -10,27 +11,42 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type trackSheetRef struct {
+	d  *detail
+	sh *trackSheet
+}
+
+// trackSheetsView 让对话框随弹窗本身建一次：跟着状态整个重建会丢掉焦点、滚动位置和开着的菜单。
 func (a *app) trackSheetsView() {
-	ui.Dynamic(func() {
-		epoch.Get()
+	c := ui.Current()
+	// 按要解除的记录建立：勾选「同时删除远端记录」换的是确认内容，对话框不重开
+	ui.DynamicOn(live(func() int {
+		if d := a.shownDetail(); d != nil {
+			if conf := a.mangaTracking(d.m.id).confirmation; conf != nil {
+				return conf.recordID
+			}
+		}
+		return 0
+	}), func(recordID int) {
+		if d := a.shownDetail(); recordID != 0 && d != nil {
+			a.unbindSheet(d, a.mangaTracking(d.m.id))
+		}
+	})
+	ui.DynamicOn(live(func() trackSheetRef {
 		d := a.shownDetail()
-		if d == nil {
-			a.trackSheet = nil
+		if sh := a.trackSheet; sh != nil && d != nil && sh.mangaID == d.m.id {
+			return trackSheetRef{d, sh}
+		}
+		a.trackSheet = nil
+		return trackSheetRef{}
+	}), func(ref trackSheetRef) {
+		d, sh := ref.d, ref.sh
+		if sh == nil {
 			return
 		}
-		if mt := a.mangaTracking(d.m.id); mt.confirmation != nil {
-			a.unbindSheet(d, mt)
-		}
-		sh := a.trackSheet
-		if sh == nil || sh.mangaID != d.m.id {
-			a.trackSheet = nil
-			return
-		}
-		c := ui.Current()
-		t := c.Theme()
-		v := a.trackView(d.m.id)
-		ui.Watch(live(func() bool { return sh.open }), func(open, _ bool) {
-			if !open && a.trackSheet == sh {
+		t := ui.Untrack(c.Theme)
+		ui.Watch(live(func() bool { return sh.open }), func(open, was bool) {
+			if was && !open && a.trackSheet == sh {
 				a.trackSheet = nil
 				touch()
 			}
@@ -38,22 +54,37 @@ func (a *app) trackSheetsView() {
 		openDialog(&sh.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
 			navGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxHeight(640), style.Radius(sheetR)))
+			body := func(draw func(*detail, *trackSheet, trackView)) {
+				ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
+					draw(d, sh, a.trackView(d.m.id))
+				})
+			}
 			switch sh.kind {
 			case trackSheetAll:
 				panel.Style(style.Width(440)).Label(locales.In(c.Locale()).TrackingTitle())
-				a.allTrackersSheet(d, sh, v)
+				body(a.allTrackersSheet)
 			case trackSheetEdit:
 				panel.Style(style.Width(520))
-				a.editTrackSheet(d, sh, v)
+				body(a.editTrackSheet)
 			case trackSheetSearch, trackSheetBgmSearch:
 				panel.Style(style.Width(540))
-				a.searchTrackSheet(d, sh, v)
+				a.searchTrackSheet(d, sh, a.trackView(d.m.id))
 			case trackSheetBgmInfo:
 				panel.Style(style.Width(520))
-				a.bgmInfoSheet(d, sh, v)
+				body(a.bgmInfoSheet)
 			}
 		})
 	})
+}
+
+// trackSheetKey 是弹窗内容用到的记录数据。
+func (a *app) trackSheetKey(mangaID int) string {
+	v := a.trackView(mangaID)
+	var subject any
+	if v.subject != nil {
+		subject = *v.subject
+	}
+	return fmt.Sprint(v.trackers, v.records, v.bgm != nil, v.bgmRecord != nil, v.sure, subject)
 }
 
 func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
@@ -317,6 +348,8 @@ func dateOr(m locales.Messages, s string) string {
 	return s
 }
 
+type trackHit struct{ title, meta, right string }
+
 func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -342,80 +375,85 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	row, in := kitTextInput(&sh.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).TrackingSearchQuery()})
 	row.Style(style.Margin(12, 8, 8, 8))
 	in.OnSubmit(submit)
-	type hit struct{ title, meta, right string }
-	var hits []hit
-	loading, msg := false, ""
-	if bgmSearch {
-		b := a.bangumiData()
-		loading, msg = b.search.loading, b.search.message
-		for _, s := range b.items {
-			score := ""
-			if s.Rating.HasScore() {
-				score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
+	results := func() (hits []trackHit, loading bool, msg string) {
+		if bgmSearch {
+			b := a.bangumiData()
+			for _, s := range b.items {
+				score := ""
+				if s.Rating.HasScore() {
+					score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
+				}
+				meta := s.Platform
+				if s.NameCN != "" && s.Name != s.NameCN {
+					meta = joinNonEmpty(" · ", s.Name, meta)
+				}
+				hits = append(hits, trackHit{s.DisplayName(), meta, score})
 			}
-			meta := s.Platform
-			if s.NameCN != "" && s.Name != s.NameCN {
-				meta = joinNonEmpty(" · ", s.Name, meta)
-			}
-			hits = append(hits, hit{s.DisplayName(), meta, score})
+			return hits, b.search.loading, b.search.message
 		}
-	} else if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; st != nil {
-		loading, msg = st.loading, st.message
+		st := a.mangaTracking(d.m.id).searches[sh.trackerID]
+		if st == nil {
+			return nil, false, ""
+		}
 		for _, s := range st.items {
 			right := ""
 			if s.TotalChapters > 0 {
 				right = locales.In(c.Locale()).TrackingTotal(s.TotalChapters)
 			}
-			hits = append(hits, hit{s.Title, joinNonEmpty(" · ", s.PublishingType, s.StartDate, s.PublishingStatus), right})
+			hits = append(hits, trackHit{s.Title, joinNonEmpty(" · ", s.PublishingType, s.StartDate, s.PublishingStatus), right})
 		}
+		return hits, st.loading, st.message
 	}
 	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
-			switch {
-			case loading:
-				spinner().Style(style.Margin(12, 0))
-			case msg != "":
-				ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Wrap(true), style.Margin(6, 8))
-			case len(hits) == 0:
-				ui.Text(locales.In(c.Locale()).TrackingSearchEmpty()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8))
-			}
-			if loading {
-				return
-			}
-			for i, h := range hits {
-				i, h := i, h
-				on := live(func() bool { return sh.pick == i })
-				hov := ui.NewSignal(false)
-				row := ui.ButtonBase().Key("hit-"+strconv.Itoa(i)).Label(joinNonEmpty("，", h.title, h.meta, h.right)).Checked(on).Style(
-					style.Height(56), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
-					style.Background(func() style.Color {
-						if !on() && hov.Get() {
-							return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06))
-						}
-						return style.Transparent
-					}),
-				)
-				row.OnHover(hov.Set)
-				row.Children(func() {
-					ui.Show(on, func() {
-						rowSlide(&sh.pick, fillColor(t), rowR)
-					})
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(h.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-						ui.Show(func() bool { return h.meta != "" }, func() {
-							ui.Text(h.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-						})
-					})
-					ui.Show(func() bool { return h.right != "" }, func() {
-						ui.Text(h.right).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-					})
-					ui.Box().Style(style.Width(20), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+			ui.DynamicOn(live(func() string { return fmt.Sprint(results()) }), func(string) {
+				hits, loading, msg := results()
+				switch {
+				case loading:
+					spinner().Style(style.Margin(12, 0))
+				case msg != "":
+					ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Wrap(true), style.Margin(6, 8))
+				case len(hits) == 0:
+					ui.Text(locales.In(c.Locale()).TrackingSearchEmpty()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8))
+				}
+				if loading {
+					return
+				}
+				for i, h := range hits {
+					i, h := i, h
+					on := live(func() bool { return sh.pick == i })
+					hov := ui.NewSignal(false)
+					row := ui.ButtonBase().Key("hit-"+strconv.Itoa(i)).Label(joinNonEmpty("，", h.title, h.meta, h.right)).Checked(on).Style(
+						style.Height(56), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
+						style.Background(func() style.Color {
+							if !on() && hov.Get() {
+								return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06))
+							}
+							return style.Transparent
+						}),
+					)
+					row.OnHover(hov.Set)
+					row.Children(func() {
 						ui.Show(on, func() {
-							ui.Icon(iconCheck).Style(style.Width(16), style.Height(16))
+							rowSlide(&sh.pick, fillColor(t), rowR)
 						})
-					})
-				}).OnClick(act(func() { sh.pick = i }))
-			}
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(h.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+							ui.Show(func() bool { return h.meta != "" }, func() {
+								ui.Text(h.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+							})
+						})
+						ui.Show(func() bool { return h.right != "" }, func() {
+							ui.Text(h.right).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+						})
+						ui.Box().Style(style.Width(20), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+							ui.Show(on, func() {
+								ui.Icon(iconCheck).Style(style.Width(16), style.Height(16))
+							})
+						})
+					}).OnClick(act(func() { sh.pick = i }))
+				}
+			})
 		})
 	})
 	ui.Show(func() bool { return !bgmSearch && tk.SupportsPrivate }, func() {
@@ -434,7 +472,10 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		accent, on := coverAccent(d.m, t)
 		solidFace(ui.ButtonBase().Key("search-ok").Label(ok).Style(
 			style.Height(36), style.Padding(0, 20), style.Radius(18), style.Align(style.Center), style.Justify(style.Center),
-		).Disabled(live(func() bool { return loading || sh.pick >= len(hits) })), accent, 18).
+		).Disabled(live(func() bool {
+			hits, loading, _ := results()
+			return loading || sh.pick >= len(hits)
+		})), accent, 18).
 			Children(func() { ui.Text(ok).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on)) }).
 			OnClick(act(func() {
 				sh.open = false
@@ -573,35 +614,34 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 
 func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 	c := ui.Current()
-	t := c.Theme()
-	conf := mt.confirmation
+	t := ui.Untrack(c.Theme)
+	recordID := mt.confirmation.recordID
+	remote := live(func() bool { return mt.confirmation != nil && mt.confirmation.deleteRemote })
 	name := locales.In(c.Locale()).TrackingService()
 	var tk backend.Tracker
 	for _, r := range mt.records {
-		if r.ID == conf.recordID {
+		if r.ID == recordID {
 			tk, _ = a.trackView(d.m.id).tracker(r.TrackerID)
 			name = tk.Name
 		}
 	}
-	if a.unbindShown != conf {
-		a.unbindShown, a.unbindOpen = conf, true
-	}
-	ui.Watch(live(func() bool { return a.unbindOpen }), func(open, _ bool) {
-		if !open {
+	open := true
+	ui.Watch(live(func() bool { return open }), func(on, was bool) {
+		if was && !on {
 			a.cancelUnbindTrack(d.m.id)
 			touch()
 		}
 	})
-	openDialog(&a.unbindOpen, func(backdrop, panel ui.Element) {
+	openDialog(&open, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Style(style.Width(420), style.Padding(20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).TrackingUnbindService(name))
 		ui.Text(locales.In(c.Locale()).TrackingConfirmUnbind(name)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Margin(0, rowPadX), style.Wrap(true))
 		ui.Show(func() bool { return tk.SupportsDeletion }, func() {
 			checkRow("del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "",
-				live(func() bool { return conf.deleteRemote }), nil,
+				remote, nil,
 				act(func() {
-					if conf.deleteRemote {
-						a.askUnbindTrack(d.m.id, conf.recordID)
+					if remote() {
+						a.askUnbindTrack(d.m.id, recordID)
 					} else {
 						a.askDeleteRemoteTrack(d.m.id)
 					}
@@ -611,16 +651,19 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 		ui.Row().Style(style.Gap(8), style.Margin(18, 8, 0, 8)).Children(func() {
 			ui.Spacer()
 			softPill(locales.In(c.Locale()).CommonCancel()).OnClick(act(func() { a.cancelUnbindTrack(d.m.id) }))
-			ok := locales.In(c.Locale()).TrackingDetach()
-			if conf.deleteRemote {
-				ok = locales.In(c.Locale()).TrackingDetachDelete()
+			m := locales.In(c.Locale())
+			ok := func() string {
+				if remote() {
+					return m.TrackingDetachDelete()
+				}
+				return m.TrackingDetach()
 			}
 			ui.ButtonBase().Key("unbind-ok").Label(ok).Style(
 				style.Height(36), style.Padding(0, 20), style.Radius(18), style.Background(t.Danger),
 				style.Align(style.Center), style.Justify(style.Center),
 			).Children(func() {
 				ui.Text(ok).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
-			}).OnClick(act(func() { a.confirmUnbindTrack(d.m.id, conf) }))
+			}).OnClick(act(func() { a.confirmUnbindTrack(d.m.id, mt.confirmation) }))
 		})
 	})
 }

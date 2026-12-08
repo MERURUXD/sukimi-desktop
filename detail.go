@@ -561,7 +561,7 @@ func (a *app) detailBackdrop(h float32) {
 					flow.Draw(func(p *ui.Painter, rect ui.Rect) {
 						now := p.Now()
 						// 窗口不在前台、背景滚出视野时停住，回来后从停住处接着走
-						if a.cfg.flowBackdrop() && !reduce && active.Get() && !hidden.Get() && 0.72*rect.H > scroll.Y() {
+						if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() && 0.72*rect.H > scroll.Y() {
 							if !d.flowAt.IsZero() && now.After(d.flowAt) {
 								d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
 							}

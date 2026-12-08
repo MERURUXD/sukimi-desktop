@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -140,100 +141,164 @@ func (a *app) loadTrackPanel(mangaID int) {
 	a.loadMangaTracks(mangaID)
 }
 
+// asideFlags 是侧栏下半部分摆哪些行的判断。
+type asideFlags struct {
+	bindable, manual, noLogin, others, quickBar, showCollection bool
+}
+
+func (a *app) asideFlags(v trackView) asideFlags {
+	var f asideFlags
+	f.bindable = v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected
+	f.manual = v.bgmRecord == nil && v.sure
+	f.noLogin = a.trackingData().loaded && len(v.trackers) == 0
+	f.others = len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil)
+	f.quickBar = v.bgmRecord != nil && !f.others
+	f.showCollection = !(f.bindable && f.manual && f.others)
+	return f
+}
+
+// trackAside 分三段按各自画出的内容重建：整块跟着状态重建会让评分星和分布图每次都从头进场。
 func (a *app) trackAside(d *detail) {
-	ui.Dynamic(func() {
-		epoch.Get()
-		c := ui.Current()
-		t := c.Theme()
-		id := d.m.id
-		mt := a.mangaTracking(id)
-		if mt.loaded && a.bangumiData().mangas[id] == nil {
+	c := ui.Current()
+	id := d.m.id
+	ui.Watch(live(func() bool { return a.mangaTracking(id).loaded && a.bangumiData().mangas[id] == nil }), func(need, _ bool) {
+		if need {
 			a.loadBangumi(id, d.m.title, false)
+			touch()
 		}
-		v := a.trackView(id)
-		tr := a.trackingData()
-		bindable := v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected
-		manual := v.bgmRecord == nil && v.sure
-		noLogin := tr.loaded && len(v.trackers) == 0
-		others := len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil)
-		quickBar := v.bgmRecord != nil && !others
-		showCollection := !(bindable && manual && others)
-		pinned := false
-		pin := func() {
-			if !pinned {
-				pinned = true
-				asideSpacer()
-			}
-		}
-		ui.Column().Style(style.Gap(14), style.Grow(1)).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
-			switch {
-			case v.bgmRecord != nil:
+	})
+	ui.Column().Style(style.Gap(14), style.Grow(1)).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
+		ui.DynamicOn(live(func() string { return a.asideHeadKey(id) }), func(string) {
+			if v := a.trackView(id); v.bgmRecord != nil {
 				a.bgmBoundHead(d, v)
-			default:
+			} else {
 				a.bgmGuessHead(d, v)
 			}
-			ui.Show(func() bool { return v.subject != nil }, func() {
-				ui.Column().Style(style.Gap(12)).Children(func() {
-					a.bgmRating(d, v)
-					ui.Show(func() bool { return showCollection }, func() {
-						a.bgmCollectionMini(d, v.subject.Collection)
-					})
-				})
-			})
-			ui.Show(func() bool { return bindable || manual }, func() {
-				if !noLogin && !others {
-					pin()
-				}
-				ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 0, 2, 0)).Children(func() {
-					ui.Show(func() bool { return bindable }, func() {
-						accent, on := coverAccent(d.m, t)
-						solidFace(ui.ButtonBase().Key("bgm-bind").Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(
-							style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center),
-						).Disabled(live(func() bool { return mt.running })), accent, 16).Children(func() {
-							ui.Icon(iconLink).Style(style.Width(14), style.Height(14), style.TextColor(on))
-							ui.Text(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
-						}).OnClick(act(func() { a.bindBangumiTrack(id, v.bgm.ID) }))
-						chipButton(locales.In(c.Locale()).TrackingWrongTitle(), act(func() { a.setBangumiMatch(id, 0) }))
-					})
-					ui.Show(func() bool { return manual }, func() {
-						chipButton(locales.In(c.Locale()).TrackingRestoreAutoMatch(), act(func() { a.clearBangumiMatch(id, d.m.title) }))
-					})
-				})
-			})
-			switch {
-			case noLogin:
-				pin()
-				hov := ui.NewSignal(false)
-				row := ui.ButtonBase().Key("no-login").Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Style(
-					style.Height(40), style.Padding(0, rowPadX), style.Margin(-4, -rowPadX, -2, -rowPadX),
-					style.Gap(8), style.Radius(rowR), style.Align(style.Center),
-					style.Background(func() style.Color {
-						if hov.Get() {
-							return fillColor(t)
-						}
-						return style.Transparent
-					}),
-				)
-				row.OnHover(hov.Set)
-				row.Children(func() {
-					ui.Text(locales.In(c.Locale()).TrackingNotSignedIn()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
-					ui.Text(locales.In(c.Locale()).TrackingGoToSettings()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-					chevronEnd().Style(style.Opacity(0.5))
-				}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "tracking" }))
-			case others:
-				pin()
-				a.otherTrackersRow(d, v)
-			case quickBar:
-				pin()
-				a.bgmQuickBar(d, v, mt)
+		})
+		ui.DynamicOn(live(func() string {
+			v := a.trackView(id)
+			if v.subject == nil {
+				return ""
 			}
-			for _, s := range []string{errorDetail(locales.In(c.Locale()), tr.problem), mt.message, mt.result.message, a.publicMessage(id)} {
-				if s != "" {
-					ui.Text(s).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true), style.Margin(-6, 0, 0, 0))
+			return fmt.Sprint(*v.subject, a.asideFlags(v).showCollection)
+		}), func(string) {
+			v := a.trackView(id)
+			if v.subject == nil {
+				return
+			}
+			ui.Column().Style(style.Gap(12)).Children(func() {
+				a.bgmRating(d, v)
+				if a.asideFlags(v).showCollection {
+					a.bgmCollectionMini(d, v.subject.Collection)
 				}
+			})
+		})
+		ui.DynamicOn(live(func() string { return a.asideFootKey(id) }), func(string) { a.asideFoot(d) })
+	})
+}
+
+// asideHeadKey 是侧栏抬头画出的内容；评分星自己跟着分数走，分数不算在内。
+func (a *app) asideHeadKey(id int) string {
+	v := a.trackView(id)
+	if r := v.bgmRecord; r != nil {
+		return fmt.Sprint(r.ID, r.TrackerID, r.Status, a.displayTrackChapter(id, *r), r.TotalChapters, v.bgm.Statuses, v.bgm.Scores)
+	}
+	name := ""
+	if v.subject != nil {
+		name = v.subject.DisplayName()
+	}
+	return fmt.Sprint("guess", v.rejected, v.sure, v.subject != nil, name, v.public != nil && !v.public.loading)
+}
+
+func (a *app) asideMessages(id int) []string {
+	mt := a.mangaTracking(id)
+	return []string{errorDetail(a.messages(), a.trackingData().problem), mt.message, mt.result.message, a.publicMessage(id)}
+}
+
+func (a *app) asideFootKey(id int) string {
+	v := a.trackView(id)
+	mt := a.mangaTracking(id)
+	subject := int64(0)
+	if v.subject != nil {
+		subject = v.subject.ID
+	}
+	bgm := 0
+	if v.bgm != nil {
+		bgm = v.bgm.ID
+	}
+	var read float64
+	if v.bgmRecord != nil {
+		read = a.displayTrackChapter(id, *v.bgmRecord)
+	}
+	return fmt.Sprint(a.asideFlags(v), v.trackers, v.records, bgm, subject, read, mt.running, len(mt.queue), a.asideMessages(id))
+}
+
+func (a *app) asideFoot(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	id := d.m.id
+	mt := a.mangaTracking(id)
+	v := a.trackView(id)
+	f := a.asideFlags(v)
+	pinned := false
+	pin := func() {
+		if !pinned {
+			pinned = true
+			asideSpacer()
+		}
+	}
+	if f.bindable || f.manual {
+		if !f.noLogin && !f.others {
+			pin()
+		}
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 0, 2, 0)).Children(func() {
+			if f.bindable {
+				accent, on := coverAccent(d.m, t)
+				solidFace(ui.ButtonBase().Key("bgm-bind").Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(
+					style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center),
+				).Disabled(live(func() bool { return mt.running })), accent, 16).Children(func() {
+					ui.Icon(iconLink).Style(style.Width(14), style.Height(14), style.TextColor(on))
+					ui.Text(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
+				}).OnClick(act(func() { a.bindBangumiTrack(id, v.bgm.ID) }))
+				chipButton(locales.In(c.Locale()).TrackingWrongTitle(), act(func() { a.setBangumiMatch(id, 0) }))
+			}
+			if f.manual {
+				chipButton(locales.In(c.Locale()).TrackingRestoreAutoMatch(), act(func() { a.clearBangumiMatch(id, d.m.title) }))
 			}
 		})
-	})
+	}
+	switch {
+	case f.noLogin:
+		pin()
+		hov := ui.NewSignal(false)
+		row := ui.ButtonBase().Key("no-login").Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Style(
+			style.Height(40), style.Padding(0, rowPadX), style.Margin(-4, -rowPadX, -2, -rowPadX),
+			style.Gap(8), style.Radius(rowR), style.Align(style.Center),
+			style.Background(func() style.Color {
+				if hov.Get() {
+					return fillColor(t)
+				}
+				return style.Transparent
+			}),
+		)
+		row.OnHover(hov.Set)
+		row.Children(func() {
+			ui.Text(locales.In(c.Locale()).TrackingNotSignedIn()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
+			ui.Text(locales.In(c.Locale()).TrackingGoToSettings()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			chevronEnd().Style(style.Opacity(0.5))
+		}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "tracking" }))
+	case f.others:
+		pin()
+		a.otherTrackersRow(d, v)
+	case f.quickBar:
+		pin()
+		a.bgmQuickBar(d, v, mt)
+	}
+	for _, s := range a.asideMessages(id) {
+		if s != "" {
+			ui.Text(s).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Wrap(true), style.Margin(-6, 0, 0, 0))
+		}
+	}
 }
 
 // asideSpacer 吃掉侧栏多出的高度；负的上边距抵掉它多带的一份行距，放不下时不额外占位。
@@ -495,13 +560,17 @@ func (a *app) bgmRating(d *detail, v trackView) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	s := v.subject
-	mine := 0
-	if v.bgmRecord != nil {
-		mine = int(math.Round(v.bgmRecord.Score))
-		if p, ok := a.pendingTrackScore(d.m.id, v.bgmRecord.ID); ok {
-			mine = p
+	m := locales.In(c.Locale())
+	mine := live(func() int {
+		r := a.trackView(d.m.id).bgmRecord
+		if r == nil {
+			return 0
 		}
-	}
+		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
+			return p
+		}
+		return int(math.Round(r.Score))
+	})
 	ui.Column().Style(style.Gap(8)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
 			ui.Text(locales.In(c.Locale()).TrackingSiteRating()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
@@ -516,42 +585,44 @@ func (a *app) bgmRating(d *detail, v trackView) {
 			}))
 		})
 		peak := slices.Max(s.Rating.Counts[:])
-		aria := locales.In(c.Locale()).TrackingDistribution()
-		if mine > 0 {
-			aria = locales.In(c.Locale()).TrackingDistributionMine(mine)
+		aria := func() string {
+			if n := mine(); n > 0 {
+				return m.TrackingDistributionMine(n)
+			}
+			return m.TrackingDistribution()
 		}
 		ui.Column().Label(aria).Children(func() {
-			chart := ui.Row().Style(style.Height(distH), style.Gap(3), style.Align(style.End))
-			born := c.Now()
-			entering := c.Now().Sub(born) < distEnterSince
-			chart.Children(func() {
+			ui.Row().Style(style.Height(distH), style.Gap(3), style.Align(style.End)).Children(func() {
 				for i, n := range s.Rating.Counts {
 					h := float32(distMinH)
 					if peak > 0 {
 						h = max(distMinH, float32(n)/float32(peak)*distH)
 					}
-					tint := trackColor(t)
-					if mine == i+1 {
-						tint = t.Text
-					}
-					distBar(i, h, tint, entering)
+					distBar(i, h, func() style.Color {
+						if mine() == i+1 {
+							return t.Text
+						}
+						return trackColor(t)
+					}, true)
 				}
 			})
 			ui.Row().Style(style.Gap(3), style.Margin(4, 0, 0, 0)).Children(func() {
 				for i := range s.Rating.Counts {
-					label := ""
-					switch {
-					case mine == i+1:
-						label = locales.In(c.Locale()).TrackingYou()
-					case i == 0 || i == 4 || i == 9:
-						label = strconv.Itoa(i + 1)
-					}
-					l := ui.Text(label).Style(style.FontSize(fontSmall), style.TextAlign(style.Center), style.Grow(1), style.Basis(0), style.SingleLine(true))
-					if mine == i+1 {
-						l.Style(style.FontWeight(600))
-					} else {
-						l.Style(style.TextColor(style.Palette.TextMuted))
-					}
+					ui.Text(func() string {
+						switch {
+						case mine() == i+1:
+							return m.TrackingYou()
+						case i == 0 || i == 4 || i == 9:
+							return strconv.Itoa(i + 1)
+						}
+						return ""
+					}).Style(style.FontSize(fontSmall), style.TextAlign(style.Center), style.Grow(1), style.Basis(0), style.SingleLine(true),
+						style.Dynamic(func() style.Attr {
+							if mine() == i+1 {
+								return style.FontWeight(600)
+							}
+							return style.TextColor(style.Palette.TextMuted)
+						}))
 				}
 			})
 		})

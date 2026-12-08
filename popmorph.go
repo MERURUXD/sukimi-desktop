@@ -38,7 +38,10 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
 			p.OnPressOutside(act(func() { *open = false }))
-			ui.Shortcut(0, ui.KeyEscape, act(func() { *open = false }))
+			// 浮层快捷键先于下层对话框的 Esc（窗口快捷键排在它后面）；收起途中不挂，免得多吃一次 Esc。
+			ui.Show(live(func() bool { return *open }), func() {
+				ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+			})
 
 			view := ui.NewSignalFunc(popView{}, nil)
 			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })

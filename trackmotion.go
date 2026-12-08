@@ -157,30 +157,23 @@ func (m *starMotion) animate(i int, fill float32) (float32, float32) {
 	return fillA.Peek(), popA.Peek()
 }
 
-// distBar 画分布图的第 i 根柱子：新出现时从 0 高度长出（进场窗口内从左到右错开），之后高度和颜色跟着数据过渡。
+// distBar 画分布图的第 i 根柱子：新出现时从 0 高度长出（进场窗口内从左到右错开），颜色跟着 tint 过渡。
 // 返回高度动画，供测试读 Peek；柱子元素已挂进当前布局。
-func distBar(i int, h float32, tint s.Color, entering bool) *ui.Animated {
-	// 默认动画不带 Delay，后续 Set 追数据时不会再错开进场。
+func distBar(i int, h float32, tint func() s.Color, entering bool) *ui.Animated {
 	cur := ui.NewAnimated(0, distGrowMotion)
-	height := ui.NewSignal(h)
 	if entering {
 		enter := distGrowMotion
 		enter.Delay = distEnterDelay + time.Duration(i)*distEnterStep
-		ui.Watch(height.Get, func(v, _ float32) { cur.Animate(v, enter) })
+		cur.Animate(h, enter)
 	} else {
-		ui.Watch(height.Get, func(v, _ float32) { cur.Set(v) })
+		cur.Set(h)
 	}
-	col := ui.NewAnimatedColor(tint, distTintMotion)
+	col := ui.NewAnimatedColor(ui.Untrack(tint), distTintMotion)
+	ui.Watch(tint, func(v, _ s.Color) { col.Set(v) })
 	ui.Box().Style(
 		s.Grow(1), s.Basis(0), s.Radius(4),
 		s.Height(cur.Get),
 		s.Background(col.Get),
 	)
 	return cur
-}
-
-// distBarDrive 在已有高度/颜色动画上追新目标（进场错开只在新建时用 distBar）。
-func distBarDrive(height *ui.Animated, color *ui.AnimatedColor, h float32, tint s.Color) {
-	height.Set(h)
-	color.Set(tint)
 }

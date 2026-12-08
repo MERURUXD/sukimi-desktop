@@ -84,8 +84,6 @@ type app struct {
 	catSheet             *categorySheet
 	closeAsk             *closeAsk
 	trackSheet           *trackSheet
-	unbindShown          *trackRemoval
-	unbindOpen           bool
 	categoryWrite        categoryWrite
 	libraryQuery         int
 	removeConfirm        []int

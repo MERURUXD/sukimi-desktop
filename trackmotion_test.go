@@ -47,7 +47,7 @@ func (p *motionProbe) view() {
 		born := c.Now()
 		chart.Children(func() {
 			for i, h := range p.heights {
-				p.bars[i] = distBar(i, h, s.Hex("#888888"), c.Now().Sub(born) < distEnterSince)
+				p.bars[i] = distBar(i, h, func() s.Color { return s.Hex("#888888") }, c.Now().Sub(born) < distEnterSince)
 			}
 		})
 		p.ready = true
@@ -83,7 +83,6 @@ func newMotionProbe(t *testing.T, reduce bool) (*motionProbe, *ui.Tester) {
 	}
 	tt := ui.NewTester(p.view, 400, 200)
 	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
-	tt.Frame()
 	if !p.ready {
 		t.Fatal("motionProbe 未建起")
 	}
