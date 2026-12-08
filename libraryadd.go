@@ -91,19 +91,15 @@ func linkButton(label string, do func()) {
 
 func (a *app) sameTitleSheet() {
 	c := ui.Current()
-	ui.DynamicOn(live(func() *libraryAddition {
-		if op := a.libraryAdd; op != nil && op.sheet {
-			return op
-		}
-		return nil
-	}), func(op *libraryAddition) {
+	// 按操作本身建立：面板关掉时下面的监听还在，才能取消这次添加
+	ui.DynamicOn(live(func() *libraryAddition { return a.libraryAdd }), func(op *libraryAddition) {
 		if op == nil {
 			return
 		}
 		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
-		ui.Watch(live(func() bool { return op.sheet }), func(open, _ bool) {
-			if !open && a.libraryAdd == op && op.phase != libraryAddSaving {
+		ui.Watch(live(func() bool { return op.sheet }), func(open, was bool) {
+			if was && !open && a.libraryAdd == op && op.phase != libraryAddSaving {
 				a.cancelLibraryAdd()
 				touch()
 			}

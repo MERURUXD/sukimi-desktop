@@ -313,7 +313,8 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	for _, reduce := range []bool{true, false} {
 		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
 		h.settle()
-		button, _ := h.tt.Find(zh.DetailMoreActions())
+		node, _ := h.tt.AccessNamed(zh.DetailMoreActions()) // 按钮本身：指针停在上面时同名提示气泡也会被 Find 找到
+		button := node.Bounds
 		x, y := button.X+button.W/2, button.Y+button.H/2
 		h.tt.ClickAt(ui.Point{X: x, Y: y})
 		// 连点三下，间隔都在连击时限内
@@ -332,7 +333,8 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 		}
 	}
 	// 过了连击时限，同一处照常选中
-	button, _ := h.tt.Find(zh.DetailMoreActions())
+	node, _ := h.tt.AccessNamed(zh.DetailMoreActions())
+	button := node.Bounds
 	x, y := button.X+button.W/2, button.Y+button.H/2
 	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
