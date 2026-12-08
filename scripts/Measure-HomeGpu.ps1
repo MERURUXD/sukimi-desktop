@@ -38,7 +38,7 @@ $Artifacts = Join-Path $RunRoot 'png'
 $Overlay = Join-Path $RunRoot 'overlay.json'
 $GeneratedMod = Join-Path $RunRoot 'probe.mod'
 $GeneratedSum = Join-Path $RunRoot 'probe.sum'
-$GeneratedHeadless = Join-Path $RunRoot 'headless.go'
+$GeneratedTester = Join-Path $RunRoot 'tester.go'
 $GeneratedBridge = Join-Path $RunRoot 'ui_bridge.go'
 $GeneratedD3D = Join-Path $RunRoot 'd3d11_overlay.go'
 $GeneratedProbe = Join-Path $RunRoot 'root_probe_test.go'
@@ -136,18 +136,19 @@ try {
             Write-Utf8Lf $GeneratedD3D (Get-Content -LiteralPath (Join-Path $TemplateRoot 'd3d11_overlay.go.tmpl') -Raw)
             Write-Utf8Lf $GeneratedProbe (Get-Content -LiteralPath (Join-Path $TemplateRoot 'root_probe_test.go.tmpl') -Raw)
 
-            $headlessSource = [IO.File]::ReadAllText((Join-Path $MyGoCopy 'ui\headless.go'))
-            $old = "`th.img.Render(s)"
-            $new = "`tif !h.sukimiGPURender(s) {`n`t`th.img.Render(s)`n`t}"
-            $matches = [regex]::Matches($headlessSource, [regex]::Escape($old)).Count
+            # 测试窗口的每一帧都经 testHost.present 交出场景；挂在这里，CPU 只在取截图时才画。
+            $testerSource = [IO.File]::ReadAllText((Join-Path $MyGoCopy 'ui\tester.go'))
+            $old = "`th.last = s`n"
+            $new = "`th.last = s`n`th.sukimiGPURender(s)`n"
+            $matches = [regex]::Matches($testerSource, [regex]::Escape($old)).Count
             if ($matches -ne 1) {
-                throw "headless.go 的 h.img.Render(s) 匹配数为 $matches，期望 1"
+                throw "tester.go 的 h.last = s 匹配数为 $matches，期望 1"
             }
-            Write-Utf8Lf $GeneratedHeadless $headlessSource.Replace($old, $new)
+            Write-Utf8Lf $GeneratedTester $testerSource.Replace($old, $new)
 
             $overlayMap = @{
                 Replace = @{
-                    (Join-Path $MyGoCopy 'ui\headless.go') = $GeneratedHeadless
+                    (Join-Path $MyGoCopy 'ui\tester.go') = $GeneratedTester
                     (Join-Path $MyGoCopy 'ui\sukimi_gpu_bridge.go') = $GeneratedBridge
                     (Join-Path $MyGoCopy 'internal\gpu\d3d11\sukimi_gpu_overlay.go') = $GeneratedD3D
                     (Join-Path $RepoRoot 'zz_homegpu_overlay_test.go') = $GeneratedProbe

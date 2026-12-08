@@ -103,7 +103,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		tt.Frame()
 
 		// 滚动主舞台让书库侧栏舞台完整落入视口中心
-		tt.Scroll(760, 420, 0, 170)
+		tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 170)
 		tt.Frame()
 
 		if err := tt.SukimiGPUEnable(); err != nil {
@@ -118,7 +118,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		// 滚动右侧封面网格：先离开顶边 clamp 区，再做往复小步滚动，迫使每帧触发侧栏背景捕获与重绘。
 		scrollX, scrollY := float32(780), float32(430)
 		if sceneIdx != 2 {
-			tt.Scroll(scrollX, scrollY, 0, 60)
+			tt.Scroll(ui.Point{X: scrollX, Y: scrollY}, 0, 60)
 			tt.Frame()
 		}
 		stepFrame := func(i int) (frameMS float64, f ui.SukimiGPUFrame) {
@@ -128,7 +128,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 				if i%2 == 1 {
 					dy = -dy
 				}
-				tt.Scroll(scrollX, scrollY, 0, dy)
+				tt.Scroll(ui.Point{X: scrollX, Y: scrollY}, 0, dy)
 			} else {
 				// 详情页场景无封面网格滚动条，通过微调参数驱动每帧 GPU 提交
 				cur := lab.optics.current(dark)
@@ -235,21 +235,21 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		tt.SetScale(1.25)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		tt.Frame()
-		tt.Scroll(760, 420, 0, 170)
+		tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 170)
 		tt.Frame()
 		if err := tt.SukimiGPUEnable(); err != nil {
 			t.Fatal(err)
 		}
 		defer tt.SukimiGPUDisable()
 		tt.Frame()
-		tt.Scroll(780, 430, 0, 60)
+		tt.Scroll(ui.Point{X: 780, Y: 430}, 0, 60)
 		tt.Frame()
 		for i := 0; i < 8; i++ {
 			dy := float32(1.5)
 			if i%2 == 1 {
 				dy = -dy
 			}
-			tt.Scroll(780, 430, 0, dy)
+			tt.Scroll(ui.Point{X: 780, Y: 430}, 0, dy)
 		}
 		var frames, submits, gpus []float64
 		var last ui.SukimiGPUFrame
@@ -259,7 +259,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 			if i%2 == 1 {
 				dy = -dy
 			}
-			tt.Scroll(780, 430, 0, dy)
+			tt.Scroll(ui.Point{X: 780, Y: 430}, 0, dy)
 			f, ok := tt.SukimiGPULast()
 			if !ok || f.Error != "" {
 				t.Fatalf("%s GPU 失败：%s", caseName, f.Error)
@@ -347,7 +347,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		// 滚动到五模式并排对比条 + 小型/中型玻璃组件与形变沙盒区域
-		tt.Scroll(760, 420, 0, 740)
+		tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 740)
 		tt.Frame()
 		pix, stride, w, h, err := tt.SukimiGPUSnapshot()
 		if err != nil {
@@ -364,7 +364,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		// 捕获图 3/4 风格的发光胶囊参考舞台
 		if dark {
 			// 在 controls-morph-dark 上方正是发光胶囊参考舞台，回滚一点让它居中完整入镜
-			tt.Scroll(760, 420, 0, -150)
+			tt.Scroll(ui.Point{X: 760, Y: 420}, 0, -150)
 			tt.Frame()
 			pixN, strideN, wN, hN, err := tt.SukimiGPUSnapshot()
 			if err != nil {
@@ -377,12 +377,12 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 				lab.host.stop()
 				t.Fatal(err)
 			}
-			tt.Scroll(760, 420, 0, 150)
+			tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 150)
 			tt.Frame()
 		}
 
 		// 再向下滚到中型玻璃组件与形变沙盒完整入镜
-		tt.Scroll(760, 420, 0, 560)
+		tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 560)
 		tt.Frame()
 		pix2, stride2, w2, h2, err := tt.SukimiGPUSnapshot()
 		if err != nil {
@@ -400,11 +400,11 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		lab.optics.medPopOpen = true
 		tt.Frame()
 		tt.Advance(60 * time.Millisecond) // 动画中途
-		tt.SetSize(1080, 720)
+		tt.Resize(1080, 720)
 		tt.Frame()
 		lab.optics.medPopOpen = false // 中途打断收回
 		tt.Advance(40 * time.Millisecond)
-		tt.SetSize(1280, 860)
+		tt.Resize(1280, 860)
 		tt.Frame()
 		if f, ok := tt.SukimiGPULast(); !ok || f.Error != "" {
 			tt.SukimiGPUDisable()
