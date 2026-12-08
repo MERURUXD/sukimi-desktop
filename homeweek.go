@@ -185,9 +185,9 @@ func (w *homeWeek) setMonthTray(day time.Time) {
 }
 
 // raises 说本月更新卡片要不要压在别的卡片上：月历浮层开着，或刚收起还在淡出。
-func (w *homeWeek) raises(id string) bool {
+func (w *homeWeek) raises(c *ui.Context, id string) bool {
 	if id == "month" {
-		return !w.monthTray.IsZero() || w.popOwner == id && w.motion().moving
+		return !w.monthTray.IsZero() || w.popOwner == id && w.motionAt(c).moving
 	}
 	return false
 }

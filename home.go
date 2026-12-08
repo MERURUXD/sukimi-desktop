@@ -190,16 +190,12 @@ func (a *app) homeView() {
 					epoch.Get()
 					a.homeNotice(p)
 				})
-				ui.Dynamic(func() {
-					epoch.Get()
+				a.homeGrid(p, func() float32 {
 					bw := boxSize.Get().Width
 					if bw <= 0 {
 						bw = winSize.Get().Width
 					}
-					full := max(bw-pageLeft-shelfRight, 0)
-					p.full = full
-					cards, gridH := a.homeCards(p, full)
-					a.homeGrid(p, cards, gridH)
+					return max(bw-pageLeft-shelfRight, 0)
 				})
 			})
 		})

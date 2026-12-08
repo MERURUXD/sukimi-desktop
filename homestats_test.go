@@ -18,7 +18,7 @@ import (
 func statsHarness(t *testing.T) (*harness, time.Time) {
 	t.Helper()
 	h := homeHarness(t)
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	y, m, d := time.Now().Date()
 	ahead := (int(time.Wednesday) - int(time.Now().Weekday()) + 7) % 7
 	if ahead == 0 {
@@ -127,7 +127,7 @@ func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 	h.until("首页", h.statsLoaded)
 
 	h.fake.FailDownload("ReadStats", 1)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重试按钮", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeRetryStats()) })
 
 	h.fake.Hidden = nil
@@ -143,7 +143,7 @@ func TestHomeStatsRefetches(t *testing.T) {
 	before := h.fake.Requests("ReadStats")
 	h.fake.SetChapter(apitest.ChapterID(3, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 10, Read: true, LastPage: 9,
 		LastReadAt: now.Unix()})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool {
 		return h.fake.Requests("ReadStats") > before && h.statsLoaded() &&
 			h.tt.HasText(zh.HomeStatsWeekDoneAria(4)) && h.tt.HasText(zh.HomeStatsWeekReadAria(3))
@@ -165,13 +165,13 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "stats")
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("ReadStats"); n != 0 {
 		t.Fatalf("藏着还取了 %d 次", n)
 	}
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	h.until("加回来", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) })
 	if n := h.fake.Requests("ReadStats"); n != 1 {
 		t.Errorf("加回来取了 %d 次，想要 1", n)
@@ -198,7 +198,7 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 		t.Error("入场播完还在要帧")
 	}
 	before := h.fake.Requests("ReadStats")
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
 	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4)) {
 		t.Errorf("重取后又从 0 播了一遍：%q", h.tt.Texts())
@@ -253,7 +253,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 		t.Skip("只在量耗时时运行")
 	}
 	h := homeHarness(t)
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	h.fake.Mangas, h.fake.Chapters = 100, 50
 	now := testerNow(h.tt)
 	for m := 1; m <= 100; m++ {
@@ -273,7 +273,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	var ms []float64
 	for range 5 {
 		before, start := h.fake.Requests("ReadStats"), time.Now()
-		h.a.homeStale()
+		act(h.a.homeStale)()
 		h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
 		ms = append(ms, float64(time.Since(start).Microseconds())/1000)
 	}
@@ -377,6 +377,7 @@ func TestHomeStatsVisual(t *testing.T) {
 // 热力图每列从周一排起：标着「一」「三」「五」的那几行，悬停出来的日期正是周一、周三、周五。
 func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 	h, _ := statsHarness(t)
+	h.tt.Resize(testerW, 900) // 热力图下半截在默认窗口之外，指针到不了
 	h.connect()
 	h.until("阅读统计", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))

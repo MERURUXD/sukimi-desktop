@@ -48,8 +48,21 @@ func (a *app) coverShimmer(box ui.Element) {
 	if a.reduceMotion {
 		return
 	}
+	c := ui.Current()
 	size := box.Size()
-	phase := ui.Loop(shimmerPeriod, ui.EaseInOut)
+	// 流光按 shimmerStep 定时走，不逐帧：慢而淡的扫光不值得占满帧率
+	at := func() float32 {
+		return ui.EaseInOut(float32(c.Now().UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
+	}
+	phase := ui.NewSignal(at())
+	var stop func()
+	var tick func()
+	tick = func() {
+		phase.Set(at())
+		stop = c.After(shimmerStep, tick)
+	}
+	stop = c.After(shimmerStep, tick)
+	ui.OnCleanup(func() { stop() })
 	glow := style.Palette.Text
 	ui.Box().Style(
 		style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0),
@@ -68,21 +81,31 @@ func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
 }
 
 func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label string) ui.Element {
-	initImg := a.cover(m)
-	initFade := float32(0)
-	if initImg != nil || a.reduceMotion {
-		initFade = 1
-	}
-	fade := ui.NewAnimated(initFade, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
-	hasImg := live(func() bool { return a.cover(m) != nil })
-	ui.Watch(hasImg, func(have, _ bool) {
-		target := float32(b2i(have))
-		if a.reduceMotion {
-			fade.Jump(target)
-		} else {
-			fade.Set(target)
+	c := ui.Current()
+	progress := func() float32 {
+		if a.cover(m) == nil {
+			m.coverWaited = true
+			return 0
 		}
-	})
+		if m.coverWaited {
+			m.coverWaited, m.coverShownAt = false, c.Now()
+		}
+		if a.reduceMotion || m.coverShownAt.IsZero() {
+			return 1
+		}
+		return clamp01(float32(c.Now().Sub(m.coverShownAt)) / float32(coverFadeIn))
+	}
+	fade := ui.NewAnimated(float32(0), ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+	resume := func() {
+		v := progress()
+		fade.Jump(v)
+		if v < 1 && m.image != nil {
+			fade.Set(1)
+		}
+	}
+	ui.Untrack(func() bool { resume(); return true })
+	hasImg := live(func() bool { return a.cover(m) != nil })
+	ui.Watch(hasImg, func(bool, bool) { resume() })
 	var out ui.Element
 	ui.Show(hasImg, func() {
 		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)

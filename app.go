@@ -511,6 +511,8 @@ func (a *app) mainView() {
 		switch {
 		case a.section == sectionLib && a.picking:
 			a.togglePicking()
+		case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
+			a.homePage.drag.gesture = homeSpent // 拎着时 Esc 只放回原位
 		case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":
 			a.homePage.toggleHomeEdit()
 		case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():

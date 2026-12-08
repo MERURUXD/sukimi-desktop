@@ -105,7 +105,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 		t.Fatal("封面都到了，页面仍在动")
 	}
 
-	m.image = nil // 模拟还在路上：已请求、未到、未失败
+	act(func() { m.image = nil })() // 模拟还在路上：已请求、未到、未失败
 	if !h.a.coverLoading(m) {
 		t.Fatal("没图、没失败时应算载入中")
 	}
@@ -119,14 +119,14 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 	}
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 
-	m.coverFailed = true
+	act(func() { m.coverFailed = true })()
 	if shimmering(h) {
 		t.Error("取失败的封面仍在播载入动画")
 	}
-	m.coverFailed = false
+	act(func() { m.coverFailed = false })()
 
 	h.tt.Frame()
-	m.image = img
+	act(func() { m.image = img })()
 	h.tt.Frame()
 	if !h.tt.FrameRequested() {
 		t.Error("等到的封面没有渐显")
@@ -178,17 +178,17 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 	if shimmering(h) {
 		t.Fatal("书库封面都到了，画面仍在动")
 	}
-	m.image = nil
+	act(func() { m.image = nil })()
 	if !shimmering(h) {
 		t.Error("书库里载入中的封面没有流光动画")
 	}
-	m.coverFailed = true
+	act(func() { m.coverFailed = true })()
 	if shimmering(h) {
 		t.Error("书库里取失败的封面仍在播载入动画")
 	}
-	m.coverFailed = false
+	act(func() { m.coverFailed = false })()
 	h.tt.Frame()
-	m.image = img
+	act(func() { m.image = img })()
 	h.tt.Frame()
 	if !h.tt.FrameRequested() {
 		t.Error("书库里等到的封面没有渐显")

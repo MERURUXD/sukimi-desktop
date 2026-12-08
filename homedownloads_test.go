@@ -322,7 +322,7 @@ func TestHomeDownloadsHideNSFW(t *testing.T) {
 	if !h.hasTextLike("虚构作品 2，", "") {
 		t.Fatal("没标 NSFW 的下载也不见了")
 	}
-	h.a.cfg.NSFWHide = "off"
+	act(func() { h.a.cfg.NSFWHide = "off" })()
 	h.settle()
 	if !h.hasTextLike("虚构作品 1，", "") {
 		t.Fatal("关掉隐藏后那部的下载没回来")

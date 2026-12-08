@@ -408,7 +408,7 @@ func TestHomeWeekPartialNote(t *testing.T) {
 		out, _ := json.Marshal(map[string]any{"data": map[string]any{"chapters": map[string]any{"nodes": nodes}}})
 		return out
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("不全", func() bool {
 		return h.tt.HasText(zh.HomeNewChapters(3) + " · " + zh.HomeReadWorks(3) + " · " + zh.HomeWeekPartial())
 	})
@@ -459,12 +459,12 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 		}
 		return body
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("空的一周", func() bool {
 		return h.weekLoaded() && h.tt.HasText(zh.HomeWeekEmptyTitle())
 	})
 	broken.Store(true)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("报错", func() bool { return h.tt.HasText(zh.HomeRetryWeek()) })
 }
 

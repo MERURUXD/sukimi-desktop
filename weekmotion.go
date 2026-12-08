@@ -46,8 +46,10 @@ type weekCoverMatch struct {
 // fresh 仅在刚切换后的短暂窗口为真，用于区分新进场元素与滚动/返回重现的元素。
 type weekMotion struct{ fresh, moving bool }
 
-func (w *homeWeek) motion() weekMotion {
-	c := ui.Current()
+func (w *homeWeek) motion() weekMotion { return w.motionAt(ui.Current()) }
+
+// motionAt 给样式绑定用：绑定可能在窗口之外跑，拿不到当前上下文。
+func (w *homeWeek) motionAt(c *ui.Context) weekMotion {
 	if ui.Untrack(c.Preferences).ReduceMotion {
 		return weekMotion{}
 	}

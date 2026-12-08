@@ -217,7 +217,7 @@ func TestHomeMonthRefetches(t *testing.T) {
 	c := h.fake.ChapterState(id)
 	c.Read = true
 	h.fake.SetChapter(id, c)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("读过后重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 	h.until("读完的那部", func() bool { return h.tt.HasText(todayCell()) })
 	h.click(todayCell())
@@ -252,7 +252,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	if !needsMonthFetch(time.Now()) {
 		// 月初启用月视图本无需重取，手动标旧以触发一次失败请求
 		h.until("月历", func() bool { return h.tt.HasText(todayCell()) })
-		h.a.homeStale()
+		act(h.a.homeStale)()
 	}
 	h.until("报错", func() bool {
 		return h.tt.HasText(zh.HomeRetryMonth()) && h.tt.HasText(zh.HomeRetryWeek()) && !h.a.homePage.week.loading
@@ -276,6 +276,7 @@ func pinDay(h *harness, day time.Time) time.Time {
 		h.t.Fatalf("拨不回 %v", at)
 	}
 	h.fake.Now = testerNow(h.tt)
+	touch() // 时间过去本身不出帧；下一次操作才让界面看到新的一天
 	return testerNow(h.tt)
 }
 
@@ -357,7 +358,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	var weekMs, readsMs []float64
 	for range 5 {
 		start := time.Now()
-		h.a.homeStale()
+		act(h.a.homeStale)()
 		var w, r time.Duration
 		h.until("重取", func() bool {
 			p := h.a.homePage
@@ -391,7 +392,7 @@ func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 		}
 		return body
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("空的一周", func() bool {
 		return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) &&
 			h.tt.HasText(zh.HomeWeekEmptyTitle())

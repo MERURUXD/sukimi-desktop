@@ -82,9 +82,9 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 	}
 
 	h.enterHomeEdit()
-	h.a.section = sectionLib
+	act(func() { h.a.section = sectionLib })()
 	h.tt.Frame()
-	h.a.section = sectionHome
+	act(func() { h.a.section = sectionHome })()
 	h.tt.Frame()
 	if h.a.homePage.editing {
 		t.Error("离开首页再回来还在编辑")
@@ -508,9 +508,7 @@ func TestHomeEditRemovesRestoresAndResets(t *testing.T) {
 	if !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) {
 		t.Error("加回后没出现")
 	}
-	h.click(zh.HomeAddWidget())
-	h.tt.Frame()
-	h.click(zh.HomeResetLayout())
+	h.click(zh.HomeResetLayout()) // 加回一个后面板还开着
 	h.tt.Frame()
 	if l := h.a.cfg.Home; l.Order != nil || l.Hidden != nil {
 		t.Errorf("恢复默认后存下 %+v", l)

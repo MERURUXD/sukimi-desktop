@@ -556,7 +556,7 @@ func TestHomeRefreshFailureShowsRetry(t *testing.T) {
 		}
 		return body
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("报错", func() bool {
 		return h.hasTextLike(strings.TrimSuffix(zh.HomeContinueLoadFailed(""), "："), "") &&
 			h.tt.HasText(zh.CommonRetry()) && h.tt.HasText(zh.HomeContinueAction("", "虚构作品 1", "第 2 话"))
@@ -577,8 +577,10 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeMangaDetails("虚构作品 1"))
 	h.until("详情", func() bool { return h.a.shownDetail() != nil })
-	h.a.detail.from = "" // 模拟书库里打开、切到首页后留着的详情
-	h.a.section = sectionHome
+	act(func() {
+		h.a.detail.from = "" // 模拟书库里打开、切到首页后留着的详情
+		h.a.section = sectionHome
+	})()
 	h.until("首页", func() bool { return h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeLaterAll())
 	h.until("书库的稍后再看", func() bool {

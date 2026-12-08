@@ -46,6 +46,9 @@ type manga struct {
 	requested bool
 	// coverFailed 表示这次会话取不到封面（服务端报错或图解不开），占位不再显示载入动画。
 	coverFailed bool
+	// 渐显进度记在作品上：格子随数据刷新重建，记在元素上会被打断。coverWaited 表示界面见过它没图的样子
+	coverWaited  bool
+	coverShownAt time.Time
 	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机。
 	// imageStamp、imagePath 是 image 实际取自的版本与地址：书库重载会把新的 coverStamp、path 盖到同一对象上，不能拿它判断手里的图新不新
 	coverDisk                         bool

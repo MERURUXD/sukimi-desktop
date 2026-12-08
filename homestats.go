@@ -300,8 +300,7 @@ func statsColors(t *ui.Theme) statsInk {
 }
 
 // 入场进度：0 到 1，减少动画或已播完时为 1。
-func statsRoll(at time.Time) float32 {
-	c := ui.Current()
+func statsRoll(c *ui.Context, at time.Time) float32 {
 	if at.IsZero() || c.Preferences().ReduceMotion {
 		return 1
 	}
@@ -320,11 +319,26 @@ func statsRound(x float32) float32 { return float32(math.Round(float64(x))) }
 
 func (a *app) statsView(p *homePage, w float32) {
 	c := ui.Current()
+	at := p.stats.enterAt
+	roll := ui.NewSignal(statsRoll(c, at))
+	if ui.Untrack(roll.Get) < 1 {
+		ui.OnFrame(func(ui.Frame) bool {
+			v := statsRoll(c, at)
+			roll.Set(v)
+			return v < 1
+		})
+	}
+	// 入场滚动期间逐帧重建，播完即停
+	ui.Dynamic(func() { a.statsBody(p, w, roll.Get()) })
+}
+
+func (a *app) statsBody(p *homePage, w, k float32) {
+	c := ui.Current()
 	s := a.homeStatsSum(p)
-	k := float32(1)
-	ink := statsColors(c.Theme())
+	ink := statsColors(ui.Untrack(c.Theme))
 	m := locales.In(c.Locale())
 	weeks := heatWeeks(w)
+	from := (home.HeatWeeks - weeks) * 7
 	span := m.HomeStatsRangeWeeks(weeks)
 	if weeks == home.HeatWeeks {
 		span = m.HomeStatsRangeYear()
@@ -337,6 +351,14 @@ func (a *app) statsView(p *homePage, w float32) {
 			if statsSide(w) {
 				a.statsTop(s, k, ink)
 			}
+		})
+		ui.Row().Style(style.Height(heatMonthH), style.Width(heatLabelX+heatWidth(weeks)), style.Shrink(1), style.Padding(0, 0, 0, heatLabelX), style.Gap(4), style.Align(style.Center)).Children(func() {
+			ui.Text(m.HomeStatsRangeRead(span, statsRolled(s.Done(from), k))).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+			ui.Text(m.HomeStatsLess()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.Margin(0, 2, 0, 0))
+			for _, x := range ink.cell {
+				ui.Box().Style(style.Width(heatLegend), style.Height(heatLegend), style.Radius(heatR), style.NoShrink(true), style.Background(x))
+			}
+			ui.Text(m.HomeStatsMore()).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.Margin(0, 0, 0, 2))
 		})
 	})
 }
@@ -524,12 +546,23 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 	full := heatWidth(weeks)
 	hidden := home.HeatWeeks - weeks
 	heat := s.Heat
-	box := ui.Box().Key("heatMap").Style(style.Width(full), style.Height(heatH), style.NoShrink(true)).Label(span)
+	c := ui.Current()
+	box := ui.Box().Key("heat").Style(style.Width(full), style.Shrink(1), style.MinWidth(0), style.Height(heatH)).
+		Role(ui.RoleImage).Label(locales.In(c.Locale()).HomeStatsHeatAria(span))
+	// 放不下时靠右露出最近几周
+	boxSize := box.Size()
+	boxW := func() float32 {
+		if w := boxSize.Get().Width; w > 0 {
+			return w
+		}
+		return full
+	}
 	hvSig := ui.NewSignal(-1)
 	box.OnPointerMove(func(px, py float32) {
-		col := int(px / heatStep)
+		left := ui.Untrack(boxW) - full
+		col := int((px - left) / heatStep)
 		row := int((py - heatTop) / heatStep)
-		if col >= 0 && col < weeks && row >= 0 && row < 7 {
+		if px >= left && py >= heatTop && col < weeks && row < 7 {
 			j := (hidden+col)*7 + row
 			if home.HeatLevel(heat[j]) >= 0 {
 				hvSig.Set(j)
@@ -589,11 +622,15 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 		}
 	})
 	box.Children(func() {
-		heatMonths(s, hidden, weeks, 0, ink)
-		ui.DynamicOn(hvSig.Get, func(i int) {
-			if i >= 0 {
-				a.heatTip(s, i, hidden, 0, full, true, true, ink)
-			}
+		ui.DynamicOn(boxW, func(w float32) { heatMonths(s, hidden, weeks, w-full, ink) })
+		ui.Show(func() bool { return hvSig.Get() >= 0 }, func() {
+			last := ui.Untrack(hvSig.Get)
+			a.heatTip(s, func() int {
+				if i := hvSig.Get(); i >= 0 {
+					last = i
+				}
+				return last
+			}, hidden, boxW, full, ink)
 		})
 	})
 }
@@ -623,42 +660,54 @@ func heatMonths(s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
 }
 
 // 浮层一直挂着才能在格子间滑；刚从隐藏出现时直接跳到格子上方。
-func (a *app) heatTip(s *home.Stats, i, hidden int, left, boxW float32, shown, on bool, ink statsInk) {
+// heatTip 悬停期间常驻，换格子时滑过去；day 是悬停的格子，收起中保持最后一格。
+func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() float32, full float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	col, row := i/7-hidden, i%7
-	cx := left + float32(col*heatStep) + heatCell/2
-	x := min(max(cx, left+heatTipW/2), boxW-heatTipW/2) - heatTipW/2
-	y := heatH - (heatTop + float32(row*heatStep) - heatTipLift)
 	tip := ui.Column().Key("heatTip").Style(
-		style.Position(style.Absolute), style.Left(x), style.Bottom(y), style.Width(heatTipW),
+		style.Position(style.Absolute), style.Width(heatTipW),
+		style.Left(func() float32 {
+			w := boxW()
+			left := w - full
+			cx := left + float32((day()/7-hidden)*heatStep) + heatCell/2
+			return min(max(cx, left+heatTipW/2), w-heatTipW/2) - heatTipW/2
+		}),
+		style.Bottom(func() float32 { return heatH - (heatTop + float32((day()%7)*heatStep) - heatTipLift) }),
 		style.Padding(10-1, 12-1, 12-1, 12-1), style.Gap(8), style.Radius(16), style.ZIndex(5), style.Origin(0.5, 1),
+		style.Enter(style.Scale(0.94), style.Opacity(0)), style.Exit(style.Scale(0.94), style.Opacity(0)),
+		ui.Animate(&ui.Transition{Animation: heatTipSlide, Position: true, Pose: true, Opacity: true}),
 	).IgnoreInput(true)
 	navGlass(tip)
 	tip.Children(func() {
-		day := s.Day(i)
-		n := s.Heat[i]
-		ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
-			ui.Text(homeDateLong(msgs, day)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-			ui.Text(msgs.HomeChapters(n)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-		})
-		if n <= 0 {
-			return
-		}
-		works := s.Works[i]
-		ids := make([]int, len(works))
-		count := map[int]int{}
-		for j, w := range works {
-			ids[j], count[w.Manga] = w.Manga, w.N
-		}
-		for _, m := range a.statWorks(ids, 3) {
-			ui.Row().Style(style.Height(24), style.Gap(8), style.Align(style.Center)).Children(func() {
-				box := ui.Box().Style(style.Width(18), style.Height(24), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
-				box.Children(func() { a.coverArt(box, m, false) })
-				ui.Text(m.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-				ui.Text(msgs.HomeChapters(count[m.id])).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+		ui.DynamicOn(day, func(i int) {
+			n := s.Heat[i]
+			d := s.Day(i)
+			date := msgs.HomeStatsHeatDate(int(d.Month()), d.Day(), msgs.HomeWeekdayShort(d))
+			if i == s.Today {
+				date = msgs.HomeStatsTodayPrefix() + date
+			}
+			head := msgs.HomeStatsDayNone()
+			if n > 0 {
+				head = msgs.HomeStatsDayRead(n)
+			}
+			ids := make([]int, len(s.Works[i]))
+			count := map[int]int{}
+			for j, w := range s.Works[i] {
+				ids[j], count[w.Manga] = w.Manga, w.N
+			}
+			ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
+				ui.Text(head).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				ui.Text(date).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.NoShrink(true))
 			})
-		}
+			for _, m := range a.statWorks(ids, 3) {
+				ui.Row().Key("tip:"+strconv.Itoa(m.id)).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					box := ui.Box().Style(style.Width(18), style.Height(24), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
+					box.Children(func() { a.coverArt(box, m, false) })
+					ui.Text(m.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+					ui.Text(msgs.HomeChapters(count[m.id])).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				})
+			}
+		})
 	})
 }
 
