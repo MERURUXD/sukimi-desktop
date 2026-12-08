@@ -54,6 +54,9 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 // newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
 func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
 	t.Helper()
+	// epoch 是全局信号，之前测试留下的界面还订阅着它：不换一个的话，这里每次 touch 都连它们一起跑，
+	// 越跑越慢，内存涨到数 GB。
+	epoch = ui.NewSignal(0) // 不恢复：旧信号连同订阅它的界面一起丢掉
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	var handler http.Handler = h.fake
 	if wrap != nil {
@@ -75,7 +78,11 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { h.a.stop() })
 	h.a.bangumiClient = offlineBangumi(t)
-	h.tt = newTester(h.a.view)
+	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
+	if h.fake.Now.IsZero() {
+		h.fake.Now = time.Now()
+	}
+	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	return h
 }
 
@@ -147,8 +154,23 @@ func setForTest[T any](tb testing.TB, p *T, v T) {
 const testerW = 1000
 
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
+// 时钟从墙钟开始：假服务端没设 Now 时用 time.Now()，书库阅读时间是 2025 年的绝对时间。
+// mygo 1.0 的 Tester 默认停在 1970-01-12，相对时间和「好久没看」会整页对不上。
 func newTester(view func()) *ui.Tester {
-	return ui.NewTesterWith(view, float32(testerW), float32(700), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	return newTesterAt(view, time.Now())
+}
+
+func newTesterAt(view func(), now time.Time) *ui.Tester {
+	return ui.NewTesterWith(view, float32(testerW), float32(700), ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+		Now:         now,
+	})
+}
+
+// setPrefs 换偏好后补一帧：themeScope 会整页重建，当帧的新元素还没排版。
+func setPrefs(tt *ui.Tester, p ui.Preferences) {
+	tt.SetPreferences(p)
+	tt.Frame()
 }
 
 // testerNow 读 Tester 的帧时钟。字段 now 未导出；测试要跟帧走，不能用 time.Now。
@@ -340,8 +362,10 @@ func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	}
 }
 
-// shownText 先出一帧把排着的底部提示交给窗口，返回界面上第一条含 sub 的文字，没有时为空。
+// shownText 先把下载进度、掉线这类跟普通字段走的提示对上，再出一帧把排着的底部提示交给窗口，
+// 返回界面上第一条含 sub 的文字，没有时为空。
 func (h *harness) shownText(sub string) string {
+	touch()
 	h.tt.Frame()
 	for _, s := range h.tt.Texts() {
 		if strings.Contains(s, sub) {
@@ -352,7 +376,9 @@ func (h *harness) shownText(sub string) string {
 }
 
 // failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
+// 先 touch：下载失败写在普通字段上，只出帧不会跑 downloadFeedback。
 func (h *harness) failures() int {
+	touch()
 	h.tt.Frame()
 	n := 0
 	for _, s := range h.tt.Texts() {
@@ -505,7 +531,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir()
 	t.Cleanup(func() { h.a.stop() })
-	h.tt = newTester(h.a.view)
+	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	h.a.start()
 	h.until("首页", func() bool {
 		return h.a.section == sectionHome && h.tt.HasText(zh.HomeModuleContinue()) && h.tt.HasText("虚构作品 1")

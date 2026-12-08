@@ -17,7 +17,7 @@ func spinnerTester(reduce bool) *ui.Tester {
 			spinnerColored(s.Hex("#d04040")).Style(s.Width(24), s.Height(24)).Style(s.Opacity(0.7))
 		})
 	}, float32(240), float32(80))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
 	return tt
 }

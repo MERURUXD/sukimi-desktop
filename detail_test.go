@@ -276,7 +276,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
 	t0 := h.a.detail.flowTime
@@ -356,14 +356,14 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("滚回顶部后背景没有回到顶部：%v", backImg.RGBAAt(2, 80))
 	}
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	tReduced := h.a.detail.flowTime
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tReduced {
 		t.Fatalf("减少动画时背景还在动：%v → %v", tReduced, h.a.detail.flowTime)
 	}
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 
 	h.openSettings(zh.SettingsTabLook())
@@ -452,7 +452,7 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.click(target)
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
 	save := func(name string, withShader bool) {

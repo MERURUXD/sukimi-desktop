@@ -311,7 +311,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(820))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 切换到「液态玻璃光学」页面，验证全局实验态自动激活
@@ -478,7 +478,7 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 		})
 	}, float32(1280), float32(2600))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
 	checkNoHan := func(scene int) {
 		lab.optics.sceneIdx = scene

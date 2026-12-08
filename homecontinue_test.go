@@ -275,7 +275,7 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	heavyTest(t)
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 9, 4
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
 	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
@@ -316,7 +316,7 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	h.a.closeDetail()
 	h.a.section = sectionHome
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	h.click(zh.HomeSwitchManga(first.title))
 	h.tt.MoveTo(ui.Point{X: 1, Y: 899})

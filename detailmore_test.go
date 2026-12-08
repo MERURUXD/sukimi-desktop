@@ -211,7 +211,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 2)
 	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	save := morphShots(t, h, "detail")
@@ -310,7 +310,7 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
 	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
 	for _, reduce := range []bool{true, false} {
-		h.tt.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
 		h.settle()
 		button, _ := h.tt.Find(zh.DetailMoreActions())
 		x, y := button.X+button.W/2, button.Y+button.H/2
@@ -344,7 +344,7 @@ func TestDetailLibraryMenuMorphsFromButton(t *testing.T) {
 	h := detailHarness(t, 2)
 	// 星标按钮随标记载入才出现，先等它到位
 	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	save := morphShots(t, h, "library")

@@ -253,7 +253,7 @@ func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	if k != 1 {
 		t.Fatalf("移开后没有回到全模糊：%v", k)
 	}
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	show = true
 	tt.Frame()
 	if k != 0 {

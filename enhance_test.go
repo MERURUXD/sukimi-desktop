@@ -222,7 +222,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	if !h.tt.HasText(zh.ReaderEnhanceHint()) {
 		t.Fatalf("开启增强后面板应显示按键提示；界面文字 %q", h.tt.Texts())
 	}
-	panelSwitchAt(h, zh.ReaderEnhanceSharpen())
+	panelClick(h, zh.ReaderEnhanceSharpen())
 	h.until("独立锐化开关生效", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
 
 	// 弹层开着时按 O 不触发对比原图

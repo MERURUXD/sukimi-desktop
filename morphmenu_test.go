@@ -14,7 +14,7 @@ import (
 func TestSortMenuGrowsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	// 封面晚到会改掉下面比对的像素：先等它们到齐
 	h.until("封面到齐", h.coversLanded)
@@ -79,7 +79,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	heavyTest(t)
 	h, _ := serverSettingsHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	openSettingsTab(h, "library")
 	h.until("自动检查更新", func() bool { return h.tt.HasText(zh.SettingsUpdateEveryHours(12)) })
 	h.click(zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)))
@@ -119,7 +119,7 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 func TestChoiceMenuInterruptReopen(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 

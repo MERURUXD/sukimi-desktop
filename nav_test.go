@@ -129,7 +129,7 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 	h.tt.Resize(float32(1280), float32(600))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	if h.a.shelfStuck() {
 		t.Fatal("停在页首时不应吸顶")
@@ -176,7 +176,7 @@ func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 	h.tt.Resize(float32(1280), float32(600))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	for i := 0; i < 60 && !h.a.shelfStuck(); i++ {
@@ -345,7 +345,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	a.libraryRev = 1
 
 	tt := ui.NewTester(a.view, float32(1000), float32(700))
-	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(tt, ui.Preferences{TextScale: 1})
 	tt.Frame()
 	tt.Frame()
 
@@ -391,7 +391,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	tt.Frame()
 	checkBottom("飞回结束")
 
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	if err := tt.Click(zh.NavSettings()); err != nil {
 		t.Fatal(err)
 	}

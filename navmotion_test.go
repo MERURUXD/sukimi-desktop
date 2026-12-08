@@ -65,7 +65,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	away := func() {
 		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 		h.tt.Advance(1300 * time.Millisecond) // 等悬停底色和最长 1050ms 动效都停下
@@ -119,7 +119,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 		t.Errorf("减少动态效果时换栏，图标笔画动了 %d 个像素", d)
 	}
 
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(time.Second)
 	rest = navIconCrop(t, h, zh.NavBrowse())
 	h.tt.Key(0, ui.KeyDown)
@@ -138,7 +138,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	h.tt.Key(0, ui.KeyDown)
 	h.until("换到下载", func() bool { return h.a.section == sectionDownload })
 	h.tt.Advance(100 * time.Millisecond)
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavDownloads())); d > 0 {
 		t.Errorf("播到一半打开减少动态效果，图标笔画和原样差 %d 个像素", d)
@@ -205,7 +205,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	}
 
 	// 开启减少动态效果后，悬停按钮图标不动。
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.MoveTo(ui.Point{X: 340, Y: 100})
 	tt.Frame()
 	r, _ := tt.Find("刷新")

@@ -18,7 +18,7 @@ import (
 func libraryMenuOpen(t *testing.T) *harness {
 	h := detailHarness(t, 2)
 	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	h.click(zh.DetailInLibrary())

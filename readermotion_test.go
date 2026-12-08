@@ -23,7 +23,7 @@ func motionHarness(t *testing.T) *harness {
 		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	})
 	h.settle()
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	return h
 }
@@ -145,7 +145,7 @@ func TestReaderMotionFinishesWhilePagesAreLoading(t *testing.T) {
 	g := gateOps(t, h)
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	g.arm("ChapterPages")
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	g.wait(t, "ChapterPages")
@@ -209,7 +209,7 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	heavyTest(t)
 	h := updatesHarness(t, 3)
 	h.expandGroup("虚构作品 1")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	updatesRow := zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread())
 	row, ok := h.tt.AccessNamed(updatesRow)
@@ -238,7 +238,7 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 && h.tt.HasText("虚构作品 3") })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	if err := h.tt.RightClick("虚构作品 3"); err != nil {
 		t.Fatal(err)

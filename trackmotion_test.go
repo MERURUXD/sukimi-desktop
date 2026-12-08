@@ -82,7 +82,7 @@ func newMotionProbe(t *testing.T, reduce bool) (*motionProbe, *ui.Tester) {
 		p.heights[i] = float32(4 + 4*i)
 	}
 	tt := ui.NewTester(p.view, 400, 200)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
 	if !p.ready {
 		t.Fatal("motionProbe 未建起")

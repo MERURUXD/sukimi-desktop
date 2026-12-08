@@ -18,6 +18,7 @@ func savedConfig(h *harness) *config {
 }
 
 // panelClick 在阅读设置面板里滚到这一项再点；面板比窗口矮时要滚。
+// 名称和开关同名时 Click 点到开关。再按面板宽度点右边会把刚拨开的开关拨回去。
 func panelClick(h *harness, label string) {
 	h.t.Helper()
 	for range 20 {
@@ -29,15 +30,6 @@ func panelClick(h *harness, label string) {
 		h.tt.Frame()
 	}
 	h.t.Fatalf("面板里滚不到 %q", label)
-}
-
-// panelSwitchAt 点面板里一行开关（文字和开关同名，点右边的开关）。
-func panelSwitchAt(h *harness, label string) {
-	h.t.Helper()
-	panelClick(h, label) // 先滚进可见区
-	r, _ := h.tt.Find(label)
-	h.tt.ClickAt(ui.Point{X: r.X + readerPanelW - 2*panelPad - 10, Y: r.Y + r.H/2})
-	h.tt.Frame()
 }
 
 func TestReaderPrefsDefaults(t *testing.T) {
@@ -117,7 +109,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 	}
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderAutoNext()) })
-	panelSwitchAt(h, zh.ReaderAutoNext())
+	panelClick(h, zh.ReaderAutoNext())
 	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
 	if !savedConfig(h).autoNext() {
 		t.Error("开关没存下")

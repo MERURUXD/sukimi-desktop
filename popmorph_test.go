@@ -295,7 +295,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	heavyTest(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	setGlassStyle(glassLiquid)
 
 	h.click(zh.LibraryFilter())
@@ -327,7 +327,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 func TestPopMorphRapidInterruptions(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
@@ -392,7 +392,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 		applyGlassConfig(&config{})
 	})
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
@@ -544,7 +544,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 func TestPopMorphReduceMotion(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: true})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
@@ -590,7 +590,7 @@ func TestPopMorphReduceMotion(t *testing.T) {
 func TestPopMorphCountDotContinuity(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
@@ -660,7 +660,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 			}
 			h := shelfHarness(t)
 			setGlassStyle(s)
-			h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
 			h.tt.SetDark(dark)
 			h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 			h.tt.Advance(time.Second)
@@ -673,7 +673,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	// 2. 宽胶囊 sort + 带角标 filter + 打断反转 + 开合全程内容 SDF 遮罩裁剪关键帧
 	h := shelfHarness(t)
 	setGlassStyle(glassLiquid)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
@@ -714,7 +714,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 
 	// 3. 阅读器外部触发器 settings 关键帧
 	hr := readerHarness(t, "strip", 2, "第 1 话 · 已读")
-	hr.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(hr.tt, ui.Preferences{TextScale: 1})
 	hr.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	hr.tt.Advance(time.Second)
 	hr.click(zh.ReaderSettings())
@@ -800,7 +800,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
@@ -882,7 +882,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)

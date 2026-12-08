@@ -40,7 +40,7 @@ func (h *harness) coversLanded() bool {
 // motionOn 等封面到齐再关掉「减少动画」，供逐帧比对画面的测试用。
 func (h *harness) motionOn() {
 	h.until("封面", h.coversLanded)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 }
 
 // settled 让过渡走完后报告是否还在请求动画帧。
@@ -100,7 +100,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 	p := openSourceWithCovers(t, h)
 	m := p.items[0]
 	img := m.image
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if shimmering(h) || h.tt.FrameRequested() {
 		t.Fatal("封面都到了，页面仍在动")
 	}
@@ -113,11 +113,11 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 		t.Error("载入中的封面没有流光动画")
 	}
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	if shimmering(h) {
 		t.Error("减少动画时载入占位仍在动")
 	}
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 
 	m.coverFailed = true
 	if shimmering(h) {
@@ -140,7 +140,7 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	h := browseHarness(t)
 	openSourceWithCovers(t, h)
 	h.tt.Key(backMods, backKey) // 回到浏览，图源页的卡片全部卸掉
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if settled(h) {
 		t.Fatal("浏览页静止时仍在请求动画帧")
 	}
@@ -174,7 +174,7 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 	})
 	m := h.a.mangas[0]
 	img := m.image
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if shimmering(h) {
 		t.Fatal("书库封面都到了，画面仍在动")
 	}

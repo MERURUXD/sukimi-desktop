@@ -139,7 +139,7 @@ func TestDoubleClickZoomGlides(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})

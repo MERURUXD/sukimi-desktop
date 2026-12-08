@@ -446,7 +446,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 	h.click(zh.ReaderChapters())

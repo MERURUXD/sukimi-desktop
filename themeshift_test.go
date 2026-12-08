@@ -22,7 +22,7 @@ func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive
 	h.fake.Mangas = 3
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	got := []mygo.ThemeSource{}
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, s) }
 	return h, &got, func() { h.tt.SetDark(got[len(got)-1] == mygo.ThemeDark) }

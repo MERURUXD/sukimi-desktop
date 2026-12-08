@@ -176,7 +176,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("第一页", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {

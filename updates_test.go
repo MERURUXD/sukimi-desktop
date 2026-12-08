@@ -464,7 +464,7 @@ func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	heavyTest(t)
 	h := updatesHarness(t, 3)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
 	h.click(zh.FeedDetailsFor("虚构作品 2"))
 	h.tt.Frame()
 	if f := h.a.flight; f == nil || !f.toDetail || f.m.id != 2 || f.from.W != feedCoverW {

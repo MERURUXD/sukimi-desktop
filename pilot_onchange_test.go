@@ -25,7 +25,7 @@ func TestPilotOnChangeSeesUserValue(t *testing.T) {
 		})
 	}), 480, 240)
 	tt.SetLocale("zh-CN")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	if err := tt.Click("网格"); err != nil {
@@ -69,7 +69,7 @@ func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
 	lab.page = labIcons
 	tt := ui.NewTester(lab.view, 1280, 1400)
 	tt.SetLocale("zh-CN")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()

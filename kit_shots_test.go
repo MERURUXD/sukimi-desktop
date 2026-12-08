@@ -275,7 +275,7 @@ func newKitStage(t *testing.T, sc kitShotCase, dark bool, scale float32) (*ui.Te
 	l.backdropIdx = int(sc.bg)
 	tt := ui.NewTester(kitStageView(l, dark, sc.body), float32(sc.w), float32(sc.h))
 	tt.SetScale(scale)
-	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(tt, ui.Preferences{TextScale: 1})
 	settleFast(t, tt)
 	return tt, l
 }

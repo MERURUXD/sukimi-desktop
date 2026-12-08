@@ -167,7 +167,7 @@ func TestHomeEditDragReorders(t *testing.T) {
 func TestHomeEditJigglesWithMotion(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
 	h.until("首页", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))

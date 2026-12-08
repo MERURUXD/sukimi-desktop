@@ -14,7 +14,7 @@ func weekMotionHarness(t *testing.T, reduce bool) *harness {
 	h := homeHarness(t)
 	pinReads(h, map[int]int{1: 0, 2: 0, 3: 1})
 	h.tt.Resize(float32(1280), float32(1400))
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
 	h.until("这一周", func() bool {

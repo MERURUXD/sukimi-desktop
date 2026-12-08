@@ -24,7 +24,7 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
 		a.menuView(1000, 700)
 	})
-	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
 	tt.Advance(time.Second)
 	var ys []float32

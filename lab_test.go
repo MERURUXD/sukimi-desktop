@@ -25,7 +25,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(960), float32(620))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 遍历全部 7 个类别，确认均能稳定渲染无 panic
@@ -128,7 +128,7 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(960), float32(620))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 英文环境下侧栏导航、顶栏调试器与重置按钮均应走英文消息目录
@@ -164,7 +164,7 @@ func TestComponentLabCharts(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavCharts()); err != nil {
 		t.Fatalf("侧栏点击「数据与图表」失败：%v", err)
@@ -283,7 +283,7 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	en := locales.In("en")
 	if err := tt.Click(en.LabNavCharts()); err != nil {
@@ -312,7 +312,7 @@ func TestComponentLabHome(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2700))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavHome()); err != nil {
 		t.Fatalf("侧栏点击「首页小组件」失败：%v", err)
@@ -452,7 +452,7 @@ func TestComponentLabTracking(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1600))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavTracking()); err != nil {
 		t.Fatalf("侧栏点击「追踪与 Bangumi」失败：%v", err)
@@ -541,7 +541,7 @@ func TestComponentLabShots(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(820))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
 
 	save := func(name string) {
 		t.Helper()
@@ -694,7 +694,7 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 	lab.textModeIdx = 3
 	tt := ui.NewTester(lab.view, float32(900), float32(720))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1.5})
 	en := locales.In("en")
 	for _, w := range []int{740, 820, 900} {
 		lab.inspectorOpen = false
@@ -728,7 +728,7 @@ func TestComponentLabIcons(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	if err := tt.Click(zh.LabNavIcons()); err != nil {
@@ -822,7 +822,7 @@ func TestComponentLabIconsEnglishLocale(t *testing.T) {
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	en := locales.In("en")
@@ -867,7 +867,7 @@ func TestComponentLabIconsShots(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1280))
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
 	save := func(name string) {
 		tt.Frame()

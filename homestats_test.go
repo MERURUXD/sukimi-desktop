@@ -180,7 +180,7 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 
 func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	h, _ := statsHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
 	h.until("阅读统计", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))

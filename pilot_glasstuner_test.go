@@ -22,7 +22,7 @@ func TestPilotGlassTuner(t *testing.T) {
 	applyGlassConfig(cfg)
 	tt := ui.NewTester(pilotPage(a.glassSettings), 900, 1400)
 	tt.SetLocale("zh-CN")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
