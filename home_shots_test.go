@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -50,7 +48,7 @@ func TestHomeShots(t *testing.T) {
 		}
 	}
 	for _, w := range []int{860, 1100, 1440, 1920} {
-		h.tt.SetSize(w, 1800)
+		h.tt.Resize(float32(w), float32(1800))
 		for _, dark := range []bool{false, true} {
 			h.tt.SetDark(dark)
 			name := "light"
@@ -61,20 +59,20 @@ func TestHomeShots(t *testing.T) {
 		}
 	}
 	h.tt.SetDark(false)
-	h.tt.SetSize(1100, 1800)
+	h.tt.Resize(float32(1100), float32(1800))
 	h.a.homePage.toggleHomeEdit()
 	save("edit-1100")
 
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.a.homePage.openSheet("continue")
 	save("sheet-1100")
 	h.tt.SetDark(true)
 	h.a.toggleHomeSpan("continue")
 	save("sheet-half-dark-1100")
 	h.tt.SetDark(false)
-	h.tt.SetSize(860, 480)
+	h.tt.Resize(float32(860), float32(480))
 	save("sheet-860x480")
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.a.toggleHomeSpan("continue")
 	h.a.setHomeLayout(home.SetStyle(h.a.cfg.Home, homeDefaults(), "continue", "ticket"))
 	save("sheet-ticket-1100")

@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -224,17 +222,17 @@ func TestHomeMonthRefetches(t *testing.T) {
 	h.until("读完的那部", func() bool { return h.tt.HasText(todayCell()) })
 	h.click(todayCell())
 	h.until("托盘", func() bool { return h.tt.HasText(zh.HomeUpdateSummary(3, 3, 1)) })
-	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+	if got, want := h.a.homePage.week.start, home.Since(testerNow(h.tt), true); got != want {
 		t.Errorf("重取的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
 
 	before = h.fake.Requests("WeekUpdates")
 	h.tt.Advance(24 * time.Hour)
 	h.until("第二天重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
-	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+	if got, want := h.a.homePage.week.start, home.Since(testerNow(h.tt), true); got != want {
 		t.Errorf("第二天的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
-	if !h.tt.HasText(zh.HomeMonthDayEmpty(dayName(h.tt.Now()) + zh.HomeMonthDayTodaySuffix())) {
+	if !h.tt.HasText(zh.HomeMonthDayEmpty(dayName(testerNow(h.tt)) + zh.HomeMonthDayTodaySuffix())) {
 		t.Errorf("第二天的今天那格不对；界面文字 %q", h.tt.Texts())
 	}
 }
@@ -272,18 +270,18 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 func pinDay(h *harness, day time.Time) time.Time {
 	h.t.Helper()
 	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
-	if d := at.Sub(h.tt.Now()); d > 0 {
+	if d := at.Sub(testerNow(h.tt)); d > 0 {
 		h.tt.Advance(d)
 	} else {
 		h.t.Fatalf("拨不回 %v", at)
 	}
-	h.fake.Now = h.tt.Now()
-	return h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
+	return testerNow(h.tt)
 }
 
 func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
-	y, m, _ := h.tt.Now().Date()
+	y, m, _ := testerNow(h.tt).Date()
 	now := pinDay(h, time.Date(y, m+1, 1, 0, 0, 0, 0, time.Local))
 	if needsMonthFetch(now) {
 		t.Fatalf("%v 的这一周该比月历第一格早", now)
@@ -301,7 +299,7 @@ func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 
 func TestHomeMonthRefetchesNextMonth(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
-	y, m, _ := h.tt.Now().Date()
+	y, m, _ := testerNow(h.tt).Date()
 	last := pinDay(h, time.Date(y, m+2, 0, 0, 0, 0, 0, time.Local))
 	h.connect()
 	h.until("这一周", h.weekLoaded)
@@ -341,7 +339,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	}
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 72, 100
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("这一周", h.weekLoaded)
 	weekReq, weekUps := h.fake.Requests("WeekUpdates"), len(h.a.homePage.week.ups)
@@ -350,7 +348,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	h.showMonth()
 	h.until("月历", func() bool {
 		w := h.a.homePage.week
-		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now())
+		return w.loaded && !w.loading && w.start <= home.MonthStart(testerNow(h.tt))
 	})
 	first := time.Since(start)
 	pages := h.fake.Requests("WeekUpdates") - before

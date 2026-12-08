@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -30,7 +28,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 	view := func() {
 		c := ui.Current()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Size(weekCoverW, float32(coverH+48)).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Style(s.Width(weekCoverW), s.Height(float32(coverH+48))).Children(func() {
 				unread := 1
 				if done {
 					unread = 0
@@ -42,7 +40,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 			})
 		})
 	}
-	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	var concealed *image.RGBA
 	for _, step := range []struct {
 		name string
@@ -57,9 +55,9 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 		t.Run(step.name, func(t *testing.T) {
 			done = step.read
 			if step.show {
-				tt.Move(float32(inset+weekCoverW/2), float32(inset+coverH/2))
+				tt.MoveTo(ui.Point{X: float32(inset + weekCoverW/2), Y: float32(inset + coverH/2)})
 			} else {
-				tt.Move(1, 1)
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
 			}
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -116,12 +114,12 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 	view := func() {
 		c := ui.Current()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Size(weekCoverW, float32(coverH+48)).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Style(s.Width(weekCoverW), s.Height(float32(coverH+48))).Children(func() {
 				h.a.weekRailTile(p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
 			})
 		})
 	}
-	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	render := func(e home.WeekEntry) *image.RGBA {
 		entry = e
 		tt.Advance(time.Second)

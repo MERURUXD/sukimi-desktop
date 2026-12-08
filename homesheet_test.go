@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -12,7 +10,7 @@ import (
 )
 
 func (h *harness) sheetOpen() bool {
-	_, ok := h.tt.Access(zh.HomeEditWidgetDialog(zh.HomeModuleContinue()))
+	_, ok := h.tt.AccessNamed(zh.HomeEditWidgetDialog(zh.HomeModuleContinue()))
 	return ok
 }
 
@@ -23,7 +21,7 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	h.connect()
 	h.enterHomeEdit()
 	x, y := h.cardCenter(zh.HomeModuleContinue())
-	h.tt.ClickAt(x, y)
+	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
 	if !h.sheetOpen() {
 		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
@@ -91,9 +89,9 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	}
 
 	x, y := h.cardCenter(zh.HomeModuleWeek())
-	h.tt.RightClickAt(x, y)
+	h.tt.RightClickAt(ui.Point{X: x, Y: y})
 	h.settle()
-	if _, ok := h.tt.Access(zh.HomeEditWidget()); ok {
+	if _, ok := h.tt.AccessNamed(zh.HomeEditWidget()); ok {
 		t.Error("这一周没有样式可选，菜单里不该有编辑小组件")
 	}
 	h.tt.Key(0, ui.KeyEscape)
@@ -101,7 +99,7 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 
 	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()
-	h.tt.ClickAt(4, 4)
+	h.tt.ClickAt(ui.Point{X: 4, Y: 4})
 	h.settle()
 	if h.sheetOpen() {
 		t.Error("点面板外面没关")
@@ -116,7 +114,7 @@ func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 	h.enterHomeEdit()
 	x, y := h.cardCenter(zh.HomeModuleContinue())
 	h.drag(x, y, x, y+400)
-	h.tt.Release(x, y+400)
+	h.tt.Release(ui.Point{X: x, Y: y + 400})
 	h.settle()
 	if h.sheetOpen() {
 		t.Error("拖完卡片打开了编辑小组件面板")
@@ -129,7 +127,7 @@ func TestHomeSheetFitsSmallWindow(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
-	h.tt.SetSize(860, 480)
+	h.tt.Resize(float32(860), float32(480))
 	h.settle()
 	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()

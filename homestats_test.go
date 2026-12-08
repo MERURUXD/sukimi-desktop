@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -98,7 +96,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	h.fake.Hidden = map[int]int64{}
 	for m := 1; m <= 3; m++ {
 		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = h.tt.Now().Add(time.Hour).Unix()
+			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
 		}
 	}
 	h.connect()
@@ -109,7 +107,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	}
 
 	h, _ = statsHarness(t)
-	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): h.tt.Now().Add(time.Hour).Unix()}
+	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): testerNow(h.tt).Add(time.Hour).Unix()}
 	h.connect()
 	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(2)) })
 	if !h.tt.HasText(zh.HomeStatsStreakAria(3)) {
@@ -122,7 +120,7 @@ func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 	h.fake.Hidden = map[int]int64{}
 	for m := 1; m <= 3; m++ {
 		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = h.tt.Now().Add(time.Hour).Unix()
+			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
 		}
 	}
 	h.connect()
@@ -196,7 +194,7 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 		t.Fatalf("入场过后：%q", h.tt.Texts())
 	}
 	h.tt.Frame()
-	if h.tt.FramePending() {
+	if h.tt.FrameRequested() {
 		t.Error("入场播完还在要帧")
 	}
 	before := h.fake.Requests("ReadStats")
@@ -257,7 +255,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	h := homeHarness(t)
 	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
 	h.fake.Mangas, h.fake.Chapters = 100, 50
-	now := h.tt.Now()
+	now := testerNow(h.tt)
 	for m := 1; m <= 100; m++ {
 		for k := 1; k <= 50; k++ {
 			i := (m-1)*50 + k
@@ -266,7 +264,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 				Read: i%5 != 0, LastPage: 19, LastReadAt: at})
 		}
 	}
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	start := time.Now()
 	h.connect()
 	h.until("阅读统计", func() bool { return h.statsLoaded() })
@@ -319,8 +317,8 @@ func TestHomeStatsVisual(t *testing.T) {
 		}
 		h.fake.Chapters = 12
 		// 拨到周三，使最后一列后四格留空
-		y, mo, d := h.tt.Now().Date()
-		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(h.tt.Now().Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
+		y, mo, d := testerNow(h.tt).Date()
+		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(testerNow(h.tt).Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
 		seed := uint32(7)
 		next := func(n int) int {
 			seed = seed*1664525 + 1013904223
@@ -336,7 +334,7 @@ func TestHomeStatsVisual(t *testing.T) {
 					Read: next(6) != 0, LastPage: 19, LastReadAt: now.Add(-time.Duration(ago)*24*time.Hour - time.Duration(next(10))*time.Hour).Unix()})
 			}
 		}
-		h.tt.SetSize(c.w, 700)
+		h.tt.Resize(float32(c.w), float32(700))
 		h.tt.SetDark(c.dark)
 		h.connect()
 		h.until("阅读统计", func() bool {
@@ -364,10 +362,10 @@ func TestHomeStatsVisual(t *testing.T) {
 				t.Fatalf("找不到热力图：%q", h.tt.Texts())
 			}
 			// 倒数第三列第三行
-			h.tt.Move(heat.X+heat.W-2*heatStep-heatCell/2, heat.Y+heatTop+2*heatStep+heatCell/2)
+			h.tt.MoveTo(ui.Point{X: heat.X + heat.W - 2*heatStep - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2})
 			h.tt.Advance(time.Second)
 		} else {
-			h.tt.Move(1, 699)
+			h.tt.MoveTo(ui.Point{X: 1, Y: 699})
 		}
 		h.tt.Advance(time.Second)
 		setForTest(t, &glassShaderOnCPU, true)
@@ -393,7 +391,7 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 		if !ok {
 			t.Fatalf("没有星期标签 %q", day)
 		}
-		h.tt.Move(heat.X+heat.W-heatStep-heatCell/2, label.Y+label.H/2)
+		h.tt.MoveTo(ui.Point{X: heat.X + heat.W - heatStep - heatCell/2, Y: label.Y + label.H/2})
 		h.tt.Advance(time.Second)
 		want := "周" + day
 		hit := false

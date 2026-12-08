@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -110,7 +108,7 @@ func TestHomeDLCols(t *testing.T) {
 func TestHomeDownloadsColumns(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.connect()
 	h.until("下载", func() bool {
 		return h.queueLoaded() && h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 3", "第 1 话", zh.HomeDownloadQueued()))

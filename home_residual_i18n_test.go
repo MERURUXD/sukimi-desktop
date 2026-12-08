@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -79,7 +77,7 @@ func TestHomeResidualAlsoReadingProgress(t *testing.T) {
 				if style == "ticket" {
 					a.ticketAlso(&p, ticketGeoFor(1120, contThree))
 				} else {
-					ui.Box().Size(1164, home.CardH).Children(func() {
+					ui.Box().Style(mygostyle.Width(1164), mygostyle.Height(home.CardH)).Children(func() {
 						a.contCard(&p, p.reads[0], 1164)
 					})
 				}

@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"image"
 	"image/png"
 	"math"
@@ -26,7 +25,7 @@ func ticketHarness(t *testing.T, cardW float32, span home.Span) *harness {
 	if span == home.Half {
 		full = 2*cardW + home.CardGap
 	}
-	h.tt.SetSize(int(full+pageLeft+shelfRight), 1200)
+	h.tt.Resize(float32(int(full+pageLeft+shelfRight)), float32(1200))
 	return h
 }
 
@@ -155,7 +154,7 @@ func TestTicketStampFliesToDetail(t *testing.T) {
 	h.until("首页", h.homeLoaded)
 	h.tt.Frame()
 	card, _ := h.tt.Find(zh.HomeModuleContinue())
-	h.tt.ClickAt(card.X+card.W-ticketStampRight+ticketStampW/2, card.Y+ticketStampTop+ticketStampH/2)
+	h.tt.ClickAt(ui.Point{X: card.X + card.W - ticketStampRight + ticketStampW/2, Y: card.Y + ticketStampTop + ticketStampH/2})
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" {
 		t.Errorf("从邮票打开的详情记的那一格是 %q", d.slot)
@@ -208,7 +207,7 @@ func TestTicketShots(t *testing.T) {
 
 func saveCard(t *testing.T, h *harness, path string) {
 	t.Helper()
-	h.tt.Move(1, 1199)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1199})
 	for range 3 {
 		h.tt.Advance(time.Second)
 		h.tt.Frame()

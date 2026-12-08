@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -187,7 +185,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	h.fake.Mangas = 4
 	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
-	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(h.tt.Now().Add(-72*time.Hour).Unix(), 10)) // 按测试时钟算，界面「现在」早于真时钟
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(testerNow(h.tt).Add(-72*time.Hour).Unix(), 10)) // 按测试时钟算，界面「现在」早于真时钟
 	h.onlyShelves()
 	h.connect()
 	h.until("首页的三个模块", func() bool {
@@ -202,7 +200,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 
 	// 1280 宽：内容区 996，半宽 488。顺序是 继续阅读 | 好久没看 | 稍后再看（整宽）| 随机推荐：
 	// 好久没看后面紧跟整宽，右格留空，随机推荐不回填上去
-	h.tt.SetSize(1280, 1600)
+	h.tt.Resize(float32(1280), float32(1600))
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
@@ -222,7 +220,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	}
 
 	// 860 宽：内容区 576，半宽放不下两张，各占一行
-	h.tt.SetSize(860, 1600)
+	h.tt.Resize(float32(860), float32(1600))
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ = h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
@@ -275,7 +273,7 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 	if len(before) != n {
 		t.Fatalf("随机推荐该放 %d 部，放了 %v", n, before)
 	}
-	h.tt.Scroll(600, 500, 0, 600)
+	h.tt.Scroll(ui.Point{X: 600, Y: 500}, 0, 600)
 	h.settle()
 	h.click(zh.HomeRandomNewBatch())
 	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == n && shown()[0] != before[0] })
@@ -415,7 +413,7 @@ func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
 func TestHomeLaterAllGoesToLaterTab(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
-	h.tt.SetSize(1280, 1400)
+	h.tt.Resize(float32(1280), float32(1400))
 	h.connect()
 	h.until("稍后再看", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeLaterAll())
@@ -483,7 +481,7 @@ func TestHomeVisual(t *testing.T) {
 			for i, id := range []int{9, 12, 15, 18, 21} {
 				h.fake.SetGlobalMeta(laterKey(id), strconv.FormatInt(time.Now().Add(-time.Duration(i+1)*26*time.Hour).Unix(), 10))
 			}
-			h.tt.SetSize(size.w, size.h)
+			h.tt.Resize(float32(size.w), float32(size.h))
 			h.tt.SetDark(dark)
 			h.connect()
 			h.until("首页和封面", func() bool {
@@ -493,13 +491,13 @@ func TestHomeVisual(t *testing.T) {
 				r, ok := h.a.homePage.current()
 				return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
 			})
-			h.tt.Move(1, float32(size.h)-1) // 移开指针避免封面处于悬停态
+			h.tt.MoveTo(ui.Point{X: 1, Y: float32(size.h) - 1}) // 移开指针避免封面处于悬停态
 			h.tt.Advance(2 * time.Second)
 			shot(h, "home-"+mode+"-"+size.name+".png")
-			h.tt.Wheel(700, 500, 0, 700)
+			h.tt.Wheel(ui.Point{X: 700, Y: 500}, 0, 700, false, 0)
 			h.tt.Advance(time.Second)
 			h.until("滚下去的封面", h.tilesCovered)
-			h.tt.Move(1, float32(size.h)-1)
+			h.tt.MoveTo(ui.Point{X: 1, Y: float32(size.h) - 1})
 			h.tt.Advance(time.Second)
 			shot(h, "home-"+mode+"-"+size.name+"-modules.png")
 		}
@@ -511,7 +509,7 @@ func TestHomeVisual(t *testing.T) {
 			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
 		}
 	}
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	shot(h, "home-light-empty.png")
@@ -524,7 +522,7 @@ func TestHomeRandomDropsWorkOnceRead(t *testing.T) {
 	for k := 1; k <= 2; k++ {
 		h.fake.SetChapter(apitest.ChapterID(4, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
 	}
-	h.tt.SetSize(1280, 1400)
+	h.tt.Resize(float32(1280), float32(1400))
 	h.connect()
 	h.until("随机推荐", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleRandom())) && h.tt.HasText("没读过 4")
@@ -574,7 +572,7 @@ func TestHomeRefreshFailureShowsRetry(t *testing.T) {
 func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
-	h.tt.SetSize(1280, 1400)
+	h.tt.Resize(float32(1280), float32(1400))
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeMangaDetails("虚构作品 1"))
@@ -600,19 +598,19 @@ func TestHomeScrollKeepsHeroMask(t *testing.T) {
 func homeScrollKeepsHeroMask(t *testing.T, style string) {
 	h := homeHarness(t)
 	h.a.cfg.Home.Style = map[string]string{"continue": style}
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("首页和继续阅读封面", func() bool {
 		r, ok := h.a.homePage.current()
 		return h.homeLoaded() && ok && h.a.homeManga(r).image != nil
 	})
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(2 * time.Second)
 	const n = 20
 	perFrame := func(dy float32) uint64 {
 		scroll := func() {
 			for range n {
-				h.tt.Scroll(700, 500, 0, dy)
+				h.tt.Scroll(ui.Point{X: 700, Y: 500}, 0, dy)
 			}
 		}
 		scroll() // 先热身
@@ -625,7 +623,7 @@ func homeScrollKeepsHeroMask(t *testing.T, style string) {
 	}
 	whole := perFrame(1)
 	frac := perFrame(0.37)
-	if y := h.a.homePage.scroll.Y; y < 2*n*(1+0.37)-0.01 {
+	if y := h.a.homePage.scroll.Y(); y < 2*n*(1+0.37)-0.01 {
 		t.Fatalf("没滚动：滚到 %.2f", y)
 	}
 	t.Logf("每帧分配：整像素 %d KB，小数像素 %d KB", whole>>10, frac>>10)
@@ -648,7 +646,7 @@ func TestHomeFrameTime(t *testing.T) {
 	was := downloadsPoll
 	downloadsPoll = 2 * time.Second
 	t.Cleanup(func() { downloadsPoll = was })
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("首页和封面", func() bool {
 		if !h.homeLoaded() {
@@ -657,7 +655,7 @@ func TestHomeFrameTime(t *testing.T) {
 		r, ok := h.a.homePage.current()
 		return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
 	})
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(2 * time.Second)
 	const n = 40
 	measure := func(name string, step func(i int)) {
@@ -676,12 +674,12 @@ func TestHomeFrameTime(t *testing.T) {
 		if i%2 == 1 {
 			dy = -2
 		}
-		h.tt.Scroll(700, 500, 0, dy)
+		h.tt.Scroll(ui.Point{X: 700, Y: 500}, 0, dy)
 	}
 	measure("静止重画", func(int) { h.tt.Frame() })
 	measure("每帧滚 2 像素", scroll)
 	head, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleWeek()))
-	h.tt.Wheel(700, 500, 0, head.Y-90)
+	h.tt.Wheel(ui.Point{X: 700, Y: 500}, 0, head.Y-90, false, 0)
 	h.tt.Advance(time.Second)
 	measure("这一周：静止重画", func(int) { h.tt.Frame() })
 	measure("这一周：每帧滚 2 像素", scroll)
@@ -691,7 +689,7 @@ func TestHomeFrameTime(t *testing.T) {
 			break
 		}
 	}
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
 	measure("托盘开着：静止重画", func(int) { h.tt.Frame() })
 	measure("托盘开着：每帧滚 2 像素", scroll)
@@ -699,9 +697,9 @@ func TestHomeFrameTime(t *testing.T) {
 	h.showMonth()
 	h.until("月历和封面", func() bool {
 		w := h.a.homePage.week
-		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()
+		return w.loaded && !w.loading && w.start <= home.MonthStart(testerNow(h.tt)) && h.monthCovered()
 	})
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
 	measure("月：静止重画", func(int) { h.tt.Frame() })
 	measure("月：每帧滚 2 像素", scroll)
@@ -711,7 +709,7 @@ func TestHomeFrameTime(t *testing.T) {
 			break
 		}
 	}
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
 	measure("月、托盘开着：静止重画", func(int) { h.tt.Frame() })
 	measure("月、托盘开着：每帧滚 2 像素", scroll)
@@ -721,8 +719,8 @@ func TestHomeFrameTime(t *testing.T) {
 		return h.a.homePage.stats.loaded && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
 	head, _ = h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
-	h.tt.Wheel(700, 500, 0, head.Y-90)
-	h.tt.Move(1, 899)
+	h.tt.Wheel(ui.Point{X: 700, Y: 500}, 0, head.Y-90, false, 0)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
 	measure("阅读统计：静止重画", func(int) { h.tt.Frame() })
 	measure("阅读统计：每帧滚 2 像素", scroll)
