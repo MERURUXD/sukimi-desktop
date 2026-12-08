@@ -1,10 +1,13 @@
 package main
 
 import (
+	"image/color"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -121,4 +124,80 @@ func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
 	before := h.fake.Requests("Downloads")
 	h.a.scheduleDownloads(q)
 	h.until("离开下载页后按到点再取一次", func() bool { return h.fake.Requests("Downloads") > before })
+}
+
+// 下载页封面和别处一样走 NSFW 模糊：标了的作品、整源标了且不在书库的作品都模糊，Shift + H 临时显示后看清。
+func TestDownloadsCoverBlursNSFW(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	checker := makeTestPNG(t, func(x, y int) color.RGBA {
+		if (x/2+y/2)%2 == 0 {
+			return color.RGBA{255, 255, 255, 255}
+		}
+		return color.RGBA{0, 0, 0, 255}
+	})
+	h.fake.CoverImage = func(int) []byte { return checker }
+	// 假作品 1 手动标 NSFW；作品 2 属于图源 3，整源标 NSFW；作品 3 没标
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
+	h.fake.SetQueue([]apitest.Download{
+		{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "QUEUED"},
+		{Manga: 2, Chapter: apitest.ChapterID(2, 1), State: "QUEUED"},
+		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "QUEUED"},
+	})
+	h.connect()
+	h.until("书库和标记", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
+	// 作品 2 拿出书库，只能靠下载队列带回的图源判断
+	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
+	delete(h.a.strays, 2)
+	h.a.libraryRev++
+	h.click(zh.NavDownloads())
+	h.until("封面", func() bool {
+		if h.a.downloads == nil || !h.a.downloads.loaded {
+			return false
+		}
+		for _, id := range []int{1, 2, 3} {
+			if m := h.a.mangaRef(id, "", ""); m.image == nil {
+				return false
+			}
+		}
+		return true
+	})
+	h.tt.Move(1, 1)
+	// 封面在标题左边：36×50，与文字列隔 14，文字列在 60 高的行里居中
+	sharp := func(title string) int {
+		r, ok := h.tt.Find(title)
+		if !ok {
+			t.Fatalf("找不到 %q；界面文字 %q", title, h.tt.Texts())
+		}
+		img := h.tt.Image()
+		s := h.a.scale
+		x0, x1 := int((r.X-14-36+4)*s), int((r.X-14-4)*s)
+		y0, y1 := int((r.Y)*s), int((r.Y+35)*s)
+		sum := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				a, b := img.RGBAAt(x, y), img.RGBAAt(x+1, y)
+				sum += max(int(a.R), int(b.R)) - min(int(a.R), int(b.R))
+			}
+		}
+		return sum
+	}
+	h.settle()
+	clean := sharp("虚构作品 3")
+	if clean == 0 {
+		t.Fatal("没标的封面没画出来")
+	}
+	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
+		if got := sharp(title); got*4 > clean {
+			t.Errorf("%s 的下载封面没模糊：锐度 %d，清晰的是 %d", title, got, clean)
+		}
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
+		if got := sharp(title); got*2 < clean {
+			t.Errorf("Shift + H 后 %s 的下载封面还模糊：锐度 %d，清晰的是 %d", title, got, clean)
+		}
+	}
 }

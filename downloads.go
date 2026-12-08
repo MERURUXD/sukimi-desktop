@@ -332,12 +332,8 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
-			a.wantCover(ref)
-			if ref.image != nil {
-				ui.Image(c, ref.image).Fill().Fit(ui.Cover)
-			}
-		})
+		cover := ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip()
+		cover.Children(func() { a.coverArt(c, cover, ref, show) })
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, d.title).FontSize(fontBody).FontWeight(500).SingleLine()
 			sub := d.name
