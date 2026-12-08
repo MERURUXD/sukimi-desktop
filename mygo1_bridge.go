@@ -10,9 +10,12 @@ func touch() { epoch.Update(func(n int) int { return n + 1 }) }
 
 func live[T any](fn func() T) func() T { return func() T { epoch.Get(); return fn() } }
 
-func act(fn func()) func() { return func() { fn(); touch() } }
+// tick 在处理器执行前把应用时钟拨到现在：界面不刷新时时钟停在上一次，处理器里按它记时间、算期限就错了。
+var tick = func() {}
 
-func act1[T any](fn func(T)) func(T) { return func(v T) { fn(v); touch() } }
+func act(fn func()) func() { return func() { tick(); fn(); touch() } }
+
+func act1[T any](fn func(T)) func(T) { return func(v T) { tick(); fn(v); touch() } }
 
 // bridge 把普通可比较字段接成控件要的信号：字段变了（经 touch）写进信号，控件改了信号写回字段。
 // 对话框、浮层、输入框、单选、滑条等要 *ui.Signal[T] 的地方用它。

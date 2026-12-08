@@ -406,6 +406,7 @@ func (a *app) view() {
 	})
 	c := ui.Current()
 	a.now = c.Now()
+	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
 	c.SetTheme(appTheme(ui.Untrack(func() bool { return c.Theme().Dark }), ui.Untrack(func() bool { return c.Preferences().HighContrast })))
 

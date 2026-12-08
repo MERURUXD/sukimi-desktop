@@ -125,7 +125,7 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
-	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
+	act(func() { h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable()) })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) {
 		t.Fatalf("出错时顶栏没把错误亮出来；界面文字 %q", h.tt.Texts())
