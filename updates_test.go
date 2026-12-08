@@ -409,8 +409,10 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 // 假服务端固定每部每天两话，此处直接替换列表以构造多话场景。
 func (h *harness) setUpdates(rows ...update) {
 	u := h.a.updates
-	u.rows, u.more = rows, false
-	u.rev++
+	act(func() {
+		u.rows, u.more = rows, false
+		u.rev++
+	})()
 	h.tt.Frame()
 }
 
