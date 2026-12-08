@@ -807,22 +807,10 @@ func (a *app) libraryView() {
 					})))
 				default:
 					ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
-						ui.Dynamic(func() {
-							epoch.Get()
-							cols := max(r.cols, 1)
-							var since time.Time
-							if f := a.flight; f != nil && !f.toDetail {
-								since = f.start
-							}
-							for k := range cols {
-								i := r.idx*cols + k
-								if i >= len(a.visible) {
-									ui.Box().Style(style.Grow(1), style.Basis(0))
-									continue
-								}
-								a.shelfTile(a.visible[i], since, r.tileW)
-							}
-						})
+						cols := max(r.cols, 1)
+						for k := range cols {
+							a.shelfSlot(r.idx*cols+k, r.tileW)
+						}
 					})
 				}
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -859,6 +847,42 @@ func (a *app) shelfStuck() bool {
 
 func (a *app) shelfScrollTo(i int, align style.Alignment) {
 	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
+}
+
+// tileFace 是格子建立时读进去的内容，仅在它变化时重建：重建会丢掉悬停抬起与焦点。
+type tileFace struct {
+	m             *manga
+	title, locale string
+	unread, total int
+	read          int64
+	// 最近一次飞回书库的飞行，落地后仍保留，不为清掉它再建一次
+	back  *flight
+	since time.Time
+}
+
+func (a *app) shelfSlot(i int, tileW float32) {
+	c := ui.Current()
+	var back *flight
+	ui.DynamicOn(live(func() tileFace {
+		if i >= len(a.visible) {
+			return tileFace{}
+		}
+		m := a.visible[i]
+		if f := a.flight; f != nil && !f.toDetail {
+			back = f
+		}
+		face := tileFace{m: m, title: m.title, locale: c.Locale(), read: m.read, unread: m.unread, total: m.total, back: back}
+		if back != nil {
+			face.since = back.start
+		}
+		return face
+	}), func(face tileFace) {
+		if face.m == nil {
+			ui.Box().Style(style.Grow(1), style.Basis(0))
+			return
+		}
+		a.shelfTile(face.m, face.since, tileW)
+	})
 }
 
 func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
@@ -913,7 +937,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 			})
 		})
 		getSh = liftCoverLive(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
-		a.flyingTo(m, false, "", cover, getSh())
+		a.flyingTo(m, false, "", cover, getSh)
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		switch {
 		case m.read == 0 && m.total > 0:

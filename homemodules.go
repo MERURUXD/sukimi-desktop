@@ -226,7 +226,7 @@ func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
 			a.coverArtLive(cover, m, active, "")
 		})
 		sh = liftCoverLive(cover, lifted)
-		a.flyingTo(m, false, slot, cover, sh())
+		a.flyingTo(m, false, slot, cover, sh)
 		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
 			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
 			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -271,7 +271,7 @@ func (a *app) homeTileView(slot string, x homeTile) {
 			homeTileMarks(x)
 		})
 		sh = liftCoverLive(cover, lifted)
-		a.flyingTo(m, false, slot, cover, sh())
+		a.flyingTo(m, false, slot, cover, sh)
 		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
 			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
 			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

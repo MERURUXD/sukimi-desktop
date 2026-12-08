@@ -134,7 +134,7 @@ func (a *app) homeDownloadRow(q *downloads, d download) {
 		cover.Children(func() {
 			a.coverArtLive(cover, m, hov.Get, "")
 		})
-		a.flyingTo(m, false, slot, cover, coverShadow{})
+		a.flyingTo(m, false, slot, cover, nil)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Baseline)).Children(func() {
 				ui.Text(d.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.MinWidth(0))

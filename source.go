@@ -338,7 +338,7 @@ func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines in
 			})
 		})
 		getSh = liftCoverLive(cover, hover)
-		a.flyingTo(m, false, slot, cover, getSh())
+		a.flyingTo(m, false, slot, cover, getSh)
 		title := ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.LineHeight(1.35))
 		if lines > 1 {
 			title.Style(style.Wrap(true), style.MaxLines(lines))

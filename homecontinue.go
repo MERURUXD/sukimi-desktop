@@ -358,7 +358,7 @@ func (a *app) contCover(m *manga, f coverFrame) {
 	} else {
 		art(cover.Style(style.Radius(f.r)))
 	}
-	a.flyingTo(m, false, slot, pic, coverShadow{})
+	a.flyingTo(m, false, slot, pic, nil)
 	cover.OnClick(act(func() {
 		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: pic.Bounds(), r: f.r})
 	}))
@@ -771,7 +771,7 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 					OnClick(act(func() { p.cur = i }))
 			})
 		})
-		a.flyingTo(m, false, slot, item, coverShadow{})
+		a.flyingTo(m, false, slot, item, nil)
 	}
 }
 

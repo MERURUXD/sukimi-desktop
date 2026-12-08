@@ -965,7 +965,7 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 			}
 		})
 		sh = liftCoverLive(cover, lifted)
-		a.flyingTo(m, false, slot, cover, sh())
+		a.flyingTo(m, false, slot, cover, sh)
 
 		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 			fw, col := style.Weight(600), style.Palette.Text

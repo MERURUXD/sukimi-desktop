@@ -58,7 +58,7 @@ type detail struct {
 	scroll         ui.ScrollState
 	rows           []int // 列表第 k 行对应 chapters[rows[k-2]]
 	opened         time.Time
-	hero           ui.Rect
+	heroEl         ui.Element // 大封面；返回时从它现在的位置起飞
 	sheet          bool
 	tags           tagEditor
 	filter         int
@@ -291,16 +291,17 @@ func (a *app) closeDetail() {
 	if d == nil {
 		return
 	}
+	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from
 		// 从菜单打开的不飞：原来那一栏没有这张封面
-		if d.slot != "" && d.hero.W > 0 {
-			a.flight = &flight{m: d.m, from: d.hero, section: d.from, slot: d.slot, cellR: d.slotR}
+		if d.slot != "" && hero.W > 0 {
+			a.flight = &flight{m: d.m, from: hero, section: d.from, slot: d.slot, cellR: d.slotR}
 		}
 		return
 	}
-	if d.hero.W > 0 {
-		a.flight = &flight{m: d.m, from: d.hero}
+	if hero.W > 0 {
+		a.flight = &flight{m: d.m, from: hero}
 	}
 }
 
@@ -514,8 +515,8 @@ func (a *app) detailHero(d *detail) {
 		wide := func() bool { return rowSize.Get().Width >= coverW+asideW+2*32+infoMinW }
 		row.Children(func() {
 			cover := a.heroCover(d)
-			d.hero = cover.Bounds()
-			a.flyingTo(d.m, true, "", cover, coverShadow{})
+			d.heroEl = cover
+			a.flyingTo(d.m, true, "", cover, nil)
 			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() { a.detailInfo(d) })
 			rise(info, d.opened, 0, 10)
 			ui.Show(wide, func() {

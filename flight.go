@@ -21,6 +21,7 @@ var flightEase = ui.CubicBezier(0.2, 0, 0, 1)
 type flight struct {
 	m        *manga
 	from, to ui.Rect
+	toEl     ui.Element // 落点封面。它那一页是新建的，位置在绘制时读（布局已经算完）
 	toDetail bool
 	start    time.Time
 	// 起落的格子所在栏（详情页也挂在这一栏下面）；都空着表示书库（slot 区分同作品在不同格子的实例）。
@@ -28,6 +29,7 @@ type flight struct {
 	cellR         float32
 	// 格子那一端的阴影（悬停抬起时有）；详情页那一端固定是 heroShadow。
 	cellShadow coverShadow
+	shadowOf   func() coverShadow // 落点格子的阴影，绘制时和位置一起读
 }
 
 type feedFlight struct {
@@ -125,15 +127,15 @@ func (a *app) flightTick() {
 	}
 }
 
-// sh 为目标封面此刻的阴影，详情页大封面传零值（那一端固定用 heroShadow）。
-func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh coverShadow) {
+// sh 读目标封面此刻的阴影（悬停抬起时有）；没有抬起效果的传 nil，详情页那一端固定用 heroShadow。
+func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh func() coverShadow) {
 	f := a.flight
 	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
 		return
 	}
-	f.to = cover.Bounds()
+	f.toEl = cover
 	if !toDetail {
-		f.cellShadow = sh
+		f.cellShadow, f.shadowOf = coverShadow{}, sh
 	}
 	// 落地后显出来：调用方的元素未必随之重建
 	cover.Style(style.When(live(func() bool { return a.flight == f }), style.Opacity(0)))
@@ -168,15 +170,20 @@ func (a *app) flightView() {
 			cellR = coverR
 		}
 		fromR, toR := float32(coverR), cellR
-		fromSh, toSh := heroShadow(t), f.cellShadow
 		if f.toDetail {
 			fromR, toR = toR, fromR
-			fromSh, toSh = toSh, fromSh
+		}
+		shadows := func() (from, to coverShadow) {
+			if f.toDetail {
+				return f.cellShadow, heroShadow(t)
+			}
+			return heroShadow(t), f.cellShadow
 		}
 		box := ui.Box().IgnoreInput(true).Style(
 			style.Position(style.Absolute), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
 			style.Dynamic(func() style.Attr {
 				k := prog.Get()
+				fromSh, toSh := shadows()
 				r, radius, sh, alpha := f.from, fromR, fromSh, float32(1)
 				switch {
 				case f.to.W > 0:
@@ -192,6 +199,14 @@ func (a *app) flightView() {
 				)
 			}),
 		)
+		box.Draw(func(*ui.Painter, ui.Rect) {
+			if b := f.toEl.Bounds(); b.W > 0 {
+				f.to = b
+			}
+			if f.shadowOf != nil {
+				f.cellShadow = f.shadowOf()
+			}
+		})
 		box.Children(func() {
 			ui.Show(live(func() bool { return a.cover(f.m) != nil }), func() {
 				ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
