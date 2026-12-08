@@ -290,6 +290,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		style.Height(tm.height), style.Padding(tm.inset), style.Gap(tm.gap),
 		style.Radius(trackR), style.Align(style.Stretch), style.NoShrink(true),
 	)
+	bridgeOnChange(track, selected, sig)
 
 	segEls := make([]ui.Element, len(labels))
 	segHov := make([]*ui.Animated, len(labels))
@@ -851,6 +852,7 @@ func slider(value *float64, lo, hi float64, opts ...ui.SliderOptions) ui.Element
 	sl := ui.SliderBase(sig, lo, hi, opts...).FocusRing(false).Style(
 		style.Height(t.Space(5)), style.MinWidth(t.Space(20)), style.Padding(0, kw/2, 0, kw/2),
 	)
+	bridgeOnChange(sl, value, sig)
 	heldAnim := ui.NewAnimated(0, ui.Animation{Duration: 140 * time.Millisecond})
 	stretch := ui.NewAnimated(0, ui.Animation{Spring: capsuleSpring})
 	pressed := ui.NewSignal(false)

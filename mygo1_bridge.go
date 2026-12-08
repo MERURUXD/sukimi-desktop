@@ -30,6 +30,18 @@ func bridge[T comparable](p *T) *ui.Signal[T] {
 
 func bridgeBool(p *bool) *ui.Signal[bool] { return bridge(p) }
 
+// bridgeOnChange 在 el 上先登记一条 OnChange，把用户的改动当场写回字段。
+// bridge 的回写要等输入处理这一批结束才跑：调用方后登记的 OnChange 否则读到旧值，
+// 其中的 touch 重建了控件时还会连同没跑的回写一起丢掉用户的改动。
+func bridgeOnChange[T comparable](el ui.Element, p *T, sig *ui.Signal[T]) {
+	el.OnChange(func() {
+		if v := sig.Peek(); *p != v {
+			*p = v
+			touch()
+		}
+	})
+}
+
 // themeScope 在深浅色或无障碍偏好变化时整棵重建 body：过渡层里颜色在构建时读一次。
 // 代价是这一下滚动位置等元素状态丢失。
 func themeScope(body func()) {
