@@ -256,7 +256,7 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 	if h.a.section != sectionSettings {
 		t.Error("别的通知也跳到了更新页")
 	}
-	h.a.noticeClicked(noticeChapters + "-3")
+	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
 	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
 	h.a.screen = screenReader
 	h.a.section = sectionLib

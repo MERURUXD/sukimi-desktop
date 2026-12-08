@@ -196,7 +196,7 @@ func TestShikiHomeAndHistory(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("首页的继续阅读", func() bool { return h.tt.HasText("星海") && h.tt.HasText("第 3 话") })
-	h.a.goTo(sectionHistory)
+	act(func() { h.a.goTo(sectionHistory) })()
 	h.until("历史", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("第 2 话") })
 	if h.a.history.err != nil {
 		t.Fatalf("历史出错：%s", h.a.history.err)

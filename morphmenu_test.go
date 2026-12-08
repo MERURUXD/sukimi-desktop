@@ -104,12 +104,14 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 		t.Fatal("排序菜单没开")
 	}
 	h.a.section = sectionHistory
+	touch()
 	h.tt.Frame()
 	h.tt.Frame()
 	if len(h.a.menus) != 0 {
 		t.Fatal("换了页排序菜单还留着")
 	}
 	h.a.section = sectionLib
+	touch()
 	h.tt.Frame()
 	if h.tt.HasText(zh.LibrarySortAdded()) {
 		t.Error("回到书库排序菜单自己开着")
