@@ -34,6 +34,7 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	h.a.dial = connect.NewDialer(t.TempDir())
 	t.Cleanup(func() { stopLocal(h.a.dial) })
 	h.a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{path}, nil }
+	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })

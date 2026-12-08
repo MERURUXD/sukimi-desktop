@@ -12,6 +12,7 @@ func TestRunsBuiltInShiki(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.dial = connect.NewDialer(t.TempDir())
 	t.Cleanup(func() { stopLocal(h.a.dial) })
+	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
@@ -88,6 +89,7 @@ func TestBuiltInShikiInUseSaysSo(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.dial = connect.NewDialer(dir)
 	t.Cleanup(func() { stopLocal(h.a.dial) })
+	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("报出占用", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthLocalInUse()) })

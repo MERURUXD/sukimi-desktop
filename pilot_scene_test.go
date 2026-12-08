@@ -65,8 +65,7 @@ func TestPilotScene(t *testing.T) {
 	if dir == "" {
 		t.Skip("只在设置 PILOT_SHOTS 时导出对照帧")
 	}
-	glassShaderOnCPU = true
-	defer func() { glassShaderOnCPU = false }()
+	setForTest(t, &glassShaderOnCPU, true)
 	themes := []bool{false}
 	if os.Getenv("PILOT_DARK") != "" {
 		themes = []bool{true}

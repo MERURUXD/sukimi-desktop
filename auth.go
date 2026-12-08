@@ -528,12 +528,12 @@ func (a *app) connectView() {
 		})
 		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
 		// 没有本机数据目录（演示模式、找不到用户目录）时内置 Shiki 起不来，不列这一项
-		if a.dial.LocalDir() != "" {
+		ui.Show(live(func() bool { return a.dial.LocalDir() != "" }), func() {
 			formLink("run-local", m.AuthRunLocal(), busy, func() {
 				a.server = connect.LocalAddr
 				a.submitConnect()
 			})
-		}
+		})
 	})
 }
 
