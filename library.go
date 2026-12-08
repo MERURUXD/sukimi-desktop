@@ -740,7 +740,7 @@ func (a *app) libraryView(c *ui.Context) {
 						})
 						spacer := ui.Box(c).Grow(1)
 						applyInFlowLeftClip(leftRow, spacer)
-						ui.Row(c.Key("right")).MinWidth(inFlowToolsMinW).Shrink(1000).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0).Children(func() {
+						ui.Row(c.Key("right")).Shrink(1000).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0).Children(func() {
 							a.libraryTools(c)
 						})
 					})
@@ -1123,12 +1123,11 @@ func (a *app) libraryIsland(c *ui.Context) {
 
 const stickyGap = 8
 
-// 窄窗口收缩顺序：先搜索框缩至 searchMinW，再排序按钮缩至仅图标（sortMinW），最后才裁剪左侧作品数。
+// 窄窗口收缩顺序：先搜索框缩至 searchMinW，再由分类栏让位（横向滚动）。
+// 书库控件组不写死最小宽：排序按钮随文案变宽，由布局按内容算。
 const (
-	searchW         = 180
-	searchMinW      = 98
-	sortMinW        = 45 // 内边距 12×2 + 图标 15 + 间距 6
-	inFlowToolsMinW = searchMinW + sortMinW + 3*ctrlH + 4*8
+	searchW    = 180
+	searchMinW = 98
 )
 
 func (a *app) libraryTabs(c *ui.Context) {
@@ -1160,8 +1159,9 @@ func (a *app) libraryTabs(c *ui.Context) {
 func (a *app) libraryTools(c *ui.Context) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	row, in := kitTextInput(c.Key("search"), &a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
-	row.MinWidth(searchMinW).Shrink(100)
+	row, in := kitTextInput(c.Key("search"), &a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder()})
+	// 用 Basis 而非固定 Width：固定宽会按 searchW 计入控件组的最小宽
+	row.Basis(searchW).MinWidth(searchMinW).Shrink(100)
 	in.Bind(&a.shelfSearch)
 	ls := librarySorts[sortIndex(a.shelf.sort)]
 	sortLabel := librarySortLabel(m, ls.key)
@@ -1169,14 +1169,15 @@ func (a *app) libraryTools(c *ui.Context) {
 	if a.shelf.desc {
 		icon = iconSortDesc
 	}
-	// 排序按钮不裁切文字（Shrink(0)），空间不足时优先压缩搜索框与可横向滚动的分类栏。
+	// 排序按钮不裁切文字（Shrink(0) 加 NoWrap：SingleLine 的最小内容宽是 0，控件组会按只剩图标来让位），
+	// 空间不足时优先压缩搜索框与可横向滚动的分类栏。
 	sort := ui.ButtonBase(c).Label(m.LibrarySort()).Height(ctrlH).Shrink(0).Padding(0, 12).Gap(6).Radius(ctrlR)
 	if a.menus["sort"] == nil {
 		sort.Tooltip(m.LibrarySortTooltip(sortLabel))
 	}
 	face := func() {
 		ui.Icon(c, icon).Size(15, 15).Shrink(0)
-		ui.Text(c, sortLabel).FontSize(fontBody).SingleLine()
+		ui.Text(c, sortLabel).FontSize(fontBody).NoWrap()
 	}
 	glassButton(sort, t, false).Children(face)
 	var items []menuChoice
