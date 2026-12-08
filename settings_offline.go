@@ -35,9 +35,9 @@ func (a *app) offlineSettings() {
 	locked := live(func() bool { return a.offlineMoving || a.offlineOrphans.busy })
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
-			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), act(func() {
+			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), func() {
 				a.reopenOffline(a.cfg.lastAccount(), false)
-			}))
+			})
 		})
 		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
 			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {

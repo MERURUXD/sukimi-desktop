@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -276,6 +277,8 @@ type fakeSyncBackend struct {
 	connects []backend.KoSyncCredentials
 	next     *backend.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
 	lag      int
+	saveErr  error         // 非 nil 时保存失败
+	gate     chan struct{} // 非 nil 时保存等它关上才返回
 }
 
 func (b *fakeSyncBackend) ReadDownloadSettingsAccess(context.Context) (backend.DownloadSettingsAccess, error) {
@@ -286,9 +289,22 @@ func (b *fakeSyncBackend) ReadSyncSettings(context.Context, backend.DownloadSett
 	defer b.mu.Unlock()
 	return b.settings, nil
 }
-func (b *fakeSyncBackend) SaveSyncSettings(_ context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
+func (b *fakeSyncBackend) SaveSyncSettings(ctx context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
+	b.mu.Lock()
+	gate := b.gate
+	b.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.SyncSettings{}, ctx.Err()
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.saveErr != nil {
+		return backend.SyncSettings{}, b.saveErr
+	}
 	if p.SyncYomiEnabled != nil {
 		b.settings.SyncYomi.Enabled = *p.SyncYomiEnabled
 	}
@@ -458,4 +474,36 @@ func TestSettingsRestVisual(t *testing.T) {
 		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}
+}
+
+// 保存失败后点「重试」：保存中的状态当场显示，不等结果回来；报错行随即撤下。
+func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := newFakeSyncBackend()
+	b.saveErr = errors.New("虚构的保存失败")
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("同步设置", func() bool { return h.tt.HasText(zh.SettingsSyncEnable()) })
+
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("保存失败", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
+
+	gate := make(chan struct{})
+	b.mu.Lock()
+	b.saveErr, b.gate = nil, gate
+	b.mu.Unlock()
+	h.click(zh.CommonRetry())
+	h.tt.Frame()
+	if h.a.syncView.saving == "" {
+		t.Fatal("点重试没有再存一次")
+	}
+	if hasLabel(h, zh.CommonRetry()) {
+		t.Fatal("重试已发出，报错行和「重试」还留在界面上")
+	}
+	close(gate)
+	h.until("重试存好", func() bool {
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
+	})
 }

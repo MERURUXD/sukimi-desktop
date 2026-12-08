@@ -207,13 +207,14 @@ func settingsLink(key, label, hint, value string, open func()) ui.Element {
 }
 
 // settingsProblem 是组里就地的报错行：什么没成功、能怎么办；retry 为 nil 时不放重试。
+// retry 在这里经 act 包装：保存类重试只改字段、起后台任务，不包装则载入态与禁用态要等结果回来才刷新。
 func settingsProblem(msg string, retry func()) {
 	c := ui.Current()
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
 			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if retry != nil {
-				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(retry)
+				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(act(retry))
 			}
 		})
 	})

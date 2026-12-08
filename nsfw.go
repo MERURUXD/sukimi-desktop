@@ -275,7 +275,7 @@ func (a *app) nsfwSettings() {
 				case a.marks.noUser:
 					settingsNote(m.LibraryNSFWNoUser())
 				case l != nil && l.err != nil && !l.busy:
-					settingsProblem(m.LibraryNSFWLoadFailed(l.err(m)), act(func() { a.loadMarks(marks.NSFW) }))
+					settingsProblem(m.LibraryNSFWLoadFailed(l.err(m)), func() { a.loadMarks(marks.NSFW) })
 				}
 				return
 			}
