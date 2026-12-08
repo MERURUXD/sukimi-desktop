@@ -422,7 +422,9 @@ func (a *app) detailList(d *detail) {
 			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
 			rise(head, d.opened, 2*riseStep, 10)
 		case 2:
-			a.chapterRow(d, r.idx, r.pos, c.Now())
+			ui.DynamicOn(live(func() chapterFace { return a.chapterFace(d, r.key, ui.Untrack(c.Theme)) }), func(f chapterFace) {
+				ui.Untrack(func() bool { a.chapterRow(d, f.idx, f.pos, c.Now()); return true })
+			})
 		default:
 			a.detailFooter(d, c.Now())
 		}
@@ -731,6 +733,38 @@ const (
 	chProgW = 130
 	chDateW = 84
 )
+
+// chapterFace 是章节行建的时候读到的一切。列表按章节认行，这些变了才重建这一行。
+type chapterFace struct {
+	idx, pos                            int
+	name                                string
+	uploaded                            int64
+	pages, lastPage                     int
+	read, downloaded, bookmarked        bool
+	missing, next, offline, offlineWait bool
+	accent, wash                        style.Color
+}
+
+func (a *app) chapterFace(d *detail, id int, t *ui.Theme) chapterFace {
+	i := d.indexOf(id)
+	if i < 0 {
+		return chapterFace{idx: -1}
+	}
+	ch := d.chapters[i]
+	next, action := nextToReadAction(d.chapters, d.lastRead)
+	accent, _ := coverAccent(d.m, t)
+	f := chapterFace{
+		idx: i, pos: slices.Index(d.rows, i) + 2,
+		name: ch.name, uploaded: ch.uploaded, pages: ch.pages, lastPage: ch.lastPage,
+		read: ch.read, downloaded: ch.downloaded, bookmarked: ch.bookmarked, missing: ch.missing,
+		next:   next == i && action != detailReadActionRestart,
+		accent: accent, wash: coverWash(d.m, t),
+	}
+	if a.off != nil {
+		f.offline, f.offlineWait = a.offlineHas(ch.id), a.offlineQueued(ch.id)
+	}
+	return f
+}
 
 func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
 	c := ui.Current()
