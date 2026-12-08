@@ -472,6 +472,9 @@ func (a *app) home() screen {
 }
 
 func (a *app) showOffline(st *offline.Store, why catalogError) {
+	// 进离线书架就是结束会话。从掉线提示过来时，探测期间主界面还开着、旧连接还在，
+	// 那时起的轮询要一并作废，否则到点拿空连接发请求。
+	a.resetSession()
 	o := &offlineState{store: st, note: why}
 	for _, m := range st.Mangas() {
 		w := offlineWork{m: &manga{id: m.ID, title: m.Title, author: m.Author}}
