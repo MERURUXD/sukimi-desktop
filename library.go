@@ -1344,11 +1344,17 @@ const (
 func (a *app) libraryTabs() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	tabsKey := live(func() int {
+	// 标签上带着数目，名字变了才重建。
+	tabsKey := live(func() string {
 		a.refreshShelf()
-		return len(a.cache.tabs)
+		var names strings.Builder
+		for _, tb := range a.cache.tabs {
+			names.WriteString(tb.label(m))
+			names.WriteByte(0)
+		}
+		return names.String()
 	})
-	ui.DynamicOn(tabsKey, func(n int) {
+	ui.DynamicOn(tabsKey, func(string) {
 		tabs := a.cache.tabs
 		if len(tabs) == 0 {
 			return
@@ -1391,7 +1397,7 @@ func (a *app) libraryTools() {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
-	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
+	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // 定宽的输入框默认不缩
 	in.Ref(&a.shelfSearch)
 	a.shelfBar.claimSearch(&a.shelfList, in)
 

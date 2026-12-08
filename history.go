@@ -471,7 +471,7 @@ func searchBox(query *string, placeholder string, w float32) {
 
 func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) *ui.TextInputElement {
 	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
-	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
+	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // 定宽的输入框默认不缩
 	if handle != nil {
 		in.Ref(handle)
 	}
