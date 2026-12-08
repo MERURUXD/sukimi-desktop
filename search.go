@@ -221,12 +221,11 @@ func (a *app) libraryHits(q string, n int) []*manga {
 	return out
 }
 
+// searchListRow 只放认行的东西：行值一变 MyGo 就整行重建，组里的内容由各自的绑定跟着变。
 type searchListRow struct {
-	key  int
-	kind uint8 // 0=header, 1=library, 2=source group, 3=footer
+	key  string // 图源组按图源 ID 认，结果先后到达、组的顺序变了也不重建
+	kind uint8  // 0=header, 1=library, 2=source group, 3=footer
 	hit  *searchHit
-	idx  int
-	cols int // 每组摆几张；宽度一变行就要重建
 }
 
 func (a *app) searchView() {
@@ -243,8 +242,7 @@ func (a *app) searchView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
 	winSize := c.Size()
-	rowsMemo := ui.NewMemoFunc(func() []searchListRow {
-		epoch.Get()
+	cols := ui.NewMemo(func() int {
 		bw := boxSize.Get().Width
 		if bw <= 0 {
 			bw = winSize.Get().Width
@@ -252,20 +250,23 @@ func (a *app) searchView() {
 		if w := bw - pageLeft - shelfRight; w > 0 {
 			s.cols = tileCols(w)
 		}
-		cols := s.perRow()
+		return s.perRow()
+	})
+	rowsMemo := ui.NewMemoFunc(func() []searchListRow {
+		epoch.Get()
 		groups, _, _ := s.shown()
 		out := make([]searchListRow, 0, 3+len(groups))
-		out = append(out, searchListRow{key: 0, kind: 0})
-		out = append(out, searchListRow{key: 1, kind: 1, cols: cols})
-		for i, h := range groups {
-			out = append(out, searchListRow{key: 100 + i, kind: 2, hit: h, idx: i, cols: cols})
+		out = append(out, searchListRow{key: "head", kind: 0})
+		out = append(out, searchListRow{key: "lib", kind: 1})
+		for _, h := range groups {
+			out = append(out, searchListRow{key: "src:" + h.src.id, kind: 2, hit: h})
 		}
-		out = append(out, searchListRow{key: -1, kind: 3})
+		out = append(out, searchListRow{key: "foot", kind: 3})
 		return out
 	}, slices.Equal)
 
 	box.Children(func() {
-		list := ui.List(rowsMemo.Get, func(r searchListRow) int { return r.key }, func(r searchListRow, _ ui.ListRow) {
+		list := ui.List(rowsMemo.Get, func(r searchListRow) string { return r.key }, func(r searchListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
@@ -273,11 +274,9 @@ func (a *app) searchView() {
 					s.bar.inFlow(&s.list, "search-ctrl", 0, func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
 				})
 			case 1:
-				ui.Dynamic(func() {
-					epoch.Get()
-					lib := a.libraryHits(s.q, s.perRow())
-					if len(lib) > 0 {
-						a.searchGroup(s, nil, lib)
+				ui.DynamicOn(live(func() bool { return len(a.libraryHits(s.q, cols.Get())) > 0 }), func(found bool) {
+					if found {
+						a.searchGroup(s, nil, cols.Get)
 					}
 				})
 			case 3:
@@ -309,12 +308,7 @@ func (a *app) searchView() {
 					})
 				})
 			default:
-				ui.Dynamic(func() {
-					epoch.Get()
-					if r.hit != nil {
-						a.searchGroup(s, r.hit, nil)
-					}
-				})
+				a.searchGroup(s, r.hit, cols.Get)
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
@@ -323,86 +317,131 @@ func (a *app) searchView() {
 	})
 }
 
-func (a *app) searchGroup(s *search, h *searchHit, lib []*manga) {
+// searchGroup 画一组结果，h 为 nil 时是书库里的命中。组头、结果区和每张卡各按自己的数据重建：
+// 别的图源回来或后台提示不动这一组，键盘焦点留在原处。
+func (a *app) searchGroup(s *search, h *searchHit, cols func() int) {
 	c := ui.Current()
-	t := c.Theme()
 	m := locales.In(c.Locale())
-	name, sub := m.BrowseLibrary(), m.BrowseResultCount(len(lib))
-	if h != nil {
-		name = h.src.name
+	items := func(n int) []*manga {
+		if h == nil {
+			return a.libraryHits(s.q, n)
+		}
+		return h.items
+	}
+	type head struct {
+		name, sub string
+		all       bool
+	}
+	headOf := live(func() head {
+		n := cols()
+		if h == nil {
+			return head{name: m.BrowseLibrary(), sub: m.BrowseResultCount(len(items(n)))}
+		}
+		hd := head{name: h.src.name}
 		switch h.state {
 		case searchOK:
-			sub = m.BrowseResultCount(len(h.items))
+			hd.sub = m.BrowseResultCount(len(h.items))
 			if h.more {
-				sub = m.BrowseResultCountMore(len(h.items))
+				hd.sub = m.BrowseResultCountMore(len(h.items))
 			}
+			hd.all = h.more || len(h.items) > n
 		case searchWait:
-			sub = m.BrowseSearching()
-		default:
-			sub = ""
+			hd.sub = m.BrowseSearching()
 		}
+		return hd
+	})
+	type body struct {
+		state, cols, n int
+		failed         bool // 有错误可显示；文字在显示时按当前语言取
 	}
-	group := ui.Column().Style(style.Padding(28, shelfRight, 0, pageLeft), style.Gap(10))
-	cols := s.perRow()
-	group.Children(func() {
-		var right func()
-		if h != nil && h.state == searchOK && (h.more || len(h.items) > cols) {
-			src := h.src
-			right = func() {
-				all := ui.ButtonBase().Label(m.BrowseViewAllIn(name)).Style(
-					style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center),
-					style.TextColor(style.Palette.TextMuted),
-				).Children(func() {
-					ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-					ui.Icon(iconChevronRight).Style(style.Width(14), style.Height(14))
-				})
-				all.OnClick(act(func() {
-					a.goTo(sectionBrowse)
-					a.openSource(src, backend.Popular)
-					a.searchSource(a.browse.open, s.q)
-				}))
-			}
+	bodyOf := live(func() body {
+		b := body{state: searchOK, cols: cols()}
+		if h != nil {
+			b.state = h.state
+			b.failed = h.state == searchFail && h.err != nil
 		}
-		sectionHead(name, sub, right).Label(name)
-		ui.Dynamic(func() {
-			epoch.Get()
+		b.n = min(len(items(b.cols)), b.cols)
+		return b
+	})
+	type card struct {
+		item  *manga
+		inLib bool
+		meta  string
+	}
+	cardAt := func(k, n int) func() card {
+		return live(func() card {
+			list := items(n)
+			if k >= len(list) {
+				return card{}
+			}
+			item := list[k]
+			if h == nil {
+				meta := m.BrowseFinished()
+				if item.unread > 0 {
+					meta = m.BrowseUnreadCount(item.unread)
+				}
+				return card{item, false, meta}
+			}
+			return card{item, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id])}
+		})
+	}
+	slot := "search:lib"
+	if h != nil {
+		slot = "search:" + h.src.id
+	}
+	ui.Column().Style(style.Padding(28, shelfRight, 0, pageLeft), style.Gap(10)).Children(func() {
+		ui.DynamicOn(headOf, func(hd head) {
+			var right func()
+			if hd.all {
+				src := h.src
+				right = func() {
+					all := ui.ButtonBase().Label(m.BrowseViewAllIn(hd.name)).Style(
+						style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center),
+						style.TextColor(style.Palette.TextMuted),
+					).Children(func() {
+						ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+						ui.Icon(iconChevronRight).Style(style.Width(14), style.Height(14))
+					})
+					all.OnClick(act(func() {
+						a.goTo(sectionBrowse)
+						a.openSource(src, backend.Popular)
+						a.searchSource(a.browse.open, s.q)
+					}))
+				}
+			}
+			sectionHead(hd.name, hd.sub, right).Label(hd.name)
+		})
+		ui.DynamicOn(bodyOf, func(b body) {
+			t := ui.Untrack(c.Theme)
 			switch {
-			case h == nil || h.state == searchOK:
+			case b.state == searchOK:
 				ui.Row().Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
-					items := lib
-					if h != nil {
-						items = h.items
-					}
-					for k := range cols {
-						if k >= len(items) {
+					for k := range b.cols {
+						if k >= b.n {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
 							continue
 						}
-						item := items[k]
-						if h == nil {
-							meta := m.BrowseFinished()
-							if item.unread > 0 {
-								meta = m.BrowseUnreadCount(item.unread)
+						ui.DynamicOn(cardAt(k, b.cols), func(cd card) {
+							if cd.item != nil {
+								a.coverCard(cd.item, slot, cd.inLib, cd.meta, 1)
 							}
-							a.coverCard(item, "search:lib", false, meta, 1)
-							continue
-						}
-						a.coverCard(item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id]), 1)
+						})
 					}
 				})
-			case h.state == searchWait:
+			case b.state == searchWait:
 				ui.Row().IgnoreInput(true).Style(style.Gap(tileGapX)).Children(func() {
-					for range cols {
+					for range b.cols {
 						ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(10)).Children(func() {
 							ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(fillColor(t)))
 							ui.Box().Style(style.Width(90), style.Height(12), style.Radius(6), style.Background(fillColor(t)))
 						})
 					}
 				})
-			case h.state == searchFail && h.err != nil:
+			case b.failed:
+				err := h.err
 				ui.Row().Style(style.Height(44), style.Gap(12), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
-					ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
-					softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(name)).
+					ui.Text(err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
+					softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(h.src.name)).
 						OnClick(act(func() { a.retrySearch(s, h) }))
 				})
 			}

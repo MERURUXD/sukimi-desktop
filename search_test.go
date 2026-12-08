@@ -200,3 +200,48 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 		t.Fatalf("零图源搜索缺少空状态提示：%q", h.tt.Texts())
 	}
 }
+
+// 别的图源回来或后台出提示都不该重建这一组：Tab 停在「查看全部」上的焦点留着，Enter 仍能打开。
+func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.typeInto(zh.NavSearchAll(), "作品")
+	h.tt.Key(0, ui.KeyEnter)
+	var target, other *searchHit
+	h.until("搜完", func() bool {
+		s := h.a.search
+		if s == nil || s.pending {
+			return false
+		}
+		groups, waiting, _ := s.shown()
+		if waiting > 0 {
+			return false
+		}
+		target, other = nil, nil
+		for _, g := range groups {
+			switch {
+			case target == nil && g.state == searchOK && (g.more || len(g.items) > s.perRow()):
+				target = g
+			case other == nil:
+				other = g
+			}
+		}
+		return target != nil && other != nil
+	})
+	label := zh.BrowseViewAllIn(target.src.name)
+	if err := h.tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	h.post(func() {
+		act(func() { other.more = !other.more })()
+		act(func() { h.a.say("虚构提示") })()
+	})
+	h.until("提示出来", func() bool { return h.tt.HasText("虚构提示") })
+	if !h.tt.Focused(label) {
+		t.Fatalf("无关更新后「%s」丢了焦点", label)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("打开图源", func() bool { return h.a.section == sectionBrowse })
+}
