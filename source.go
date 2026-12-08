@@ -431,31 +431,24 @@ func (a *app) sourceTabs(p *sourcePage) {
 	// 标签文案变了才重建。跟着 epoch 重建会在点分段的写回之前拆掉控件。
 	ui.DynamicOn(live(func() string { return strings.Join(p.tabs(m), "\x00") }), func(string) {
 		tabs := p.tabs(m)
+		// 段下标与 p.tab 双向换算：没有「最新」的图源只有两段，第二段对应 p.tab 2。
+		// 搜索提交、吸顶菜单改的都是 p.tab，分段只是它的一种显示，所以两个方向都要同步。
+		toSel, fromSel := func(tab int) int { return tab }, func(i int) int { return i }
 		if len(tabs) == 3 && tabs[1] == "" {
-			sel := min(p.tab, 1)
-			capsuleTabs(&sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
-				want := sel * 2
-				if want == p.tab {
-					return
-				}
+			tabs = []string{tabs[0], tabs[2]}
+			toSel, fromSel = func(tab int) int { return min(tab, 1) }, func(i int) int { return i * 2 }
+		}
+		sel := toSel(p.tab)
+		capsuleTabs(&sel, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
+			if want := fromSel(sel); want != p.tab {
 				p.tab = want
 				a.loadSourcePage(p, true)
 				touch()
-			})
-			return
-		}
-		sel := p.tab
-		capsuleTabs(&sel, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
-			if sel == p.tab {
-				return
 			}
-			p.tab = sel
-			a.loadSourcePage(p, true)
-			touch()
 		})
-		ui.Watch(live(func() int { return p.tab }), func(tab, _ int) {
-			if tab != sel {
-				sel = tab
+		ui.Watch(live(func() int { return toSel(p.tab) }), func(v, _ int) {
+			if v != sel {
+				sel = v
 				touch()
 			}
 		})
