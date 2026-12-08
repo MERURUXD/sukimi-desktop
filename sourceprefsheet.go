@@ -12,7 +12,10 @@ import (
 )
 
 func (a *app) sourcePrefsSheet() {
-	p := a.sourcePrefs
+	ui.DynamicOn(live(func() *sourcePreferences { return a.sourcePrefs }), a.sourcePrefsDialog)
+}
+
+func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 	if p == nil {
 		return
 	}

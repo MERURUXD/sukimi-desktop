@@ -108,7 +108,7 @@ func maskSecrets(text string, secrets []string) string {
 // （一并清掉别的凭据会丢用户填的 API key 之类）；凭据就在下面的设置里，清掉那一项即退出登录。
 func (a *app) sourceLoginForm(p *sourcePreferences) {
 	_, ok := a.conn.(backend.SourceLogins)
-	ui.Show(func() bool { return ok && len(p.login) > 0 && p.state.loaded }, func() {
+	ui.Show(live(func() bool { return ok && len(p.login) > 0 && p.state.loaded }), func() {
 		c := ui.Current()
 		m := locales.In(c.Locale())
 		ui.Column().Key("source-login").Style(style.Padding(10, 0), style.Gap(10)).Children(func() {
