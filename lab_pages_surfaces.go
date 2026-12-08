@@ -227,7 +227,7 @@ func (l *labState) cardsPage() {
 								})
 							}
 						})
-						liftCoverLive(cover, live(func() bool { return !l.cardsPicking && tileHov.Get() }))
+						liftCover(cover, live(func() bool { return !l.cardsPicking && tileHov.Get() }))
 						if l.cardsPicking && !picked {
 							cover.Style(s.Opacity(0.55))
 						}

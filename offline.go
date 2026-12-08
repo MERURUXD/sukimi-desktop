@@ -680,7 +680,7 @@ func (a *app) offlineTile(w offlineWork) {
 		cover.Children(func() {
 			a.coverArtLive(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title))
 		})
-		liftCoverLive(cover, hov.Get)
+		liftCover(cover, hov.Get)
 		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		ui.Text(m.OfflineSavedChapterCount(w.saved)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})

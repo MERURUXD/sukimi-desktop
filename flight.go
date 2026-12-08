@@ -69,26 +69,10 @@ var liftSpring = webSpring(350*time.Millisecond, 0.04)
 
 type liftKey struct{}
 
-// liftCover 为封面格子的悬停抬起，上移与阴影一起随弹簧过渡；返回此刻画出的阴影供飞行对齐。
-func liftCover(cover ui.Element, on bool) coverShadow {
-	if !on {
-		return coverShadow{}
-	}
-	cover.Style(style.Y(-3), liftShadow.attr())
-	return liftShadow
-}
-
-func liftCoverLive(cover ui.Element, on func() bool) func() coverShadow {
-	reduce := kitPrefs().ReduceMotion
+// liftCover 为封面格子的悬停抬起，上移与阴影一起随弹簧过渡；返回的函数读此刻画出的阴影，供飞行对齐。
+func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	k := ui.NewAnimated(float32(b2i(ui.Untrack(on))), liftSpring)
-	ui.Watch(on, func(v, _ bool) {
-		target := float32(b2i(v))
-		if reduce {
-			k.Jump(target)
-		} else {
-			k.Set(target)
-		}
-	})
+	ui.Watch(on, func(v, _ bool) { k.Set(float32(b2i(v))) })
 	cover.Style(
 		style.Y(func() float32 { return -3 * k.Get() }),
 		style.Dynamic(func() style.Attr {

@@ -936,7 +936,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 				})
 			})
 		})
-		getSh = liftCoverLive(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
+		getSh = liftCover(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
 		a.flyingTo(m, false, "", cover, getSh)
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
 		switch {

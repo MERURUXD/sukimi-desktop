@@ -51,31 +51,32 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 
 // 悬停抬起随弹簧过渡，返回的阴影就是此刻画出的那份（飞行据此对齐）。
 func TestLiftCoverSprings(t *testing.T) {
-	on := false
-	var sh coverShadow
-	tt := ui.NewTester(func() { sh = liftCover(ui.Box().Style(style.Width(40), style.Height(40)), on) }, float32(100), float32(100))
+	on := ui.NewSignal(false)
+	var read func() coverShadow
+	tt := ui.NewTester(func() { read = liftCover(ui.Box().Style(style.Width(40), style.Height(40)), on.Get) }, float32(100), float32(100))
+	sh := func() coverShadow { return read() }
 	tt.Frame()
-	if sh != (coverShadow{}) {
-		t.Fatalf("没悬停却带阴影：%+v", sh)
+	if sh() != (coverShadow{}) {
+		t.Fatalf("没悬停却带阴影：%+v", sh())
 	}
-	on = true
-	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	if sh.alpha <= 0 || sh.alpha >= liftShadow.alpha {
-		t.Fatalf("抬起没有过渡：%+v", sh)
-	}
-	tt.Advance(time.Second)
-	if sh != liftShadow {
-		t.Fatalf("抬起后阴影不对：%+v", sh)
-	}
-	on = false
+	on.Set(true)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	if sh.alpha <= 0 || sh.alpha >= liftShadow.alpha {
-		t.Fatalf("放下没有过渡：%+v", sh)
+	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
+		t.Fatalf("抬起没有过渡：%+v", sh())
 	}
 	tt.Advance(time.Second)
-	if sh != (coverShadow{}) {
-		t.Fatalf("放下后还有阴影：%+v", sh)
+	if sh() != liftShadow {
+		t.Fatalf("抬起后阴影不对：%+v", sh())
+	}
+	on.Set(false)
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
+		t.Fatalf("放下没有过渡：%+v", sh())
+	}
+	tt.Advance(time.Second)
+	if sh() != (coverShadow{}) {
+		t.Fatalf("放下后还有阴影：%+v", sh())
 	}
 }
