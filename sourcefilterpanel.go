@@ -22,7 +22,7 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 		return m.BrowseFilter()
 	})
 	var hov bool
-	b := glassButton(iconPill(m.BrowseFilter(), iconFilter).Label(label).Key("srcfilter").Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)), t, ui.Untrack(n) > 0)
+	b := glassToggle(iconPill(m.BrowseFilter(), iconFilter).Label(label).Key("srcfilter").Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)), t, func() bool { return n() > 0 })
 	b.OnHover(func(in bool) { hov = in })
 	b.Children(func() {
 		ui.Show(func() bool { return n() > 0 }, func() { countDot(strconv.Itoa(n())) })

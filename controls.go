@@ -64,6 +64,12 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
+// glassToggle 是选中态会变的 glassButton：材质跟着 on 换。
+func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
+	ui.Effect(func() { glassButton(b, t, on()) })
+	return b
+}
+
 func glassOnTint(t *ui.Theme) style.Color { return navSelected(t) }
 
 func trackColor(t *ui.Theme) style.Color {

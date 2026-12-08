@@ -1446,7 +1446,7 @@ func (a *app) libraryTools() {
 	})
 	a.filterButton()
 	multi := iconPill(m.LibraryMultiSelect(), iconMulti).Checked(live(func() bool { return a.picking })).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
-	glassButton(multi, t, a.picking)
+	glassToggle(multi, t, live(func() bool { return a.picking }))
 	multi.OnClick(act(func() { a.togglePicking() }))
 
 	running := live(func() bool { return a.job != nil && a.job.running })

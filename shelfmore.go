@@ -218,7 +218,7 @@ func (a *app) filterButton() {
 	})
 	var hov bool
 	b := iconPill(m.LibraryFilter(), iconFilter).Label(label).Tooltip(label).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
-	glassButton(b, t, ui.Untrack(activeN) > 0)
+	glassToggle(b, t, func() bool { return activeN() > 0 })
 	b.OnHover(func(in bool) { hov = in })
 	b.Children(func() {
 		ui.Show(func() bool { return activeN() > 0 }, func() {

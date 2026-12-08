@@ -679,51 +679,57 @@ func (a *app) chapterHead(d *detail) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	ui.Dynamic(func() {
-		epoch.Get()
-		unread, downloaded, bookmarked := 0, 0, 0
+	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
+	type face struct {
+		counts       [4]int
+		asc, picking bool
+	}
+	ui.DynamicOn(live(func() face {
+		f := face{counts: [4]int{len(d.chapters)}, asc: d.asc, picking: d.picking}
 		for _, ch := range d.chapters {
 			if !ch.read {
-				unread++
+				f.counts[1]++
 			}
 			if ch.downloaded {
-				downloaded++
+				f.counts[2]++
 			}
 			if ch.bookmarked {
-				bookmarked++
+				f.counts[3]++
 			}
 		}
-		sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
-			counts := []int{len(d.chapters), unread, downloaded, bookmarked}
-			names := make([]string, len(counts))
-			for k, count := range counts {
+		return f
+	}), func(f face) {
+		sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(f.counts[0], f.counts[1]), func() {
+			names := make([]string, len(f.counts))
+			for k, count := range f.counts {
 				names[k] = detailChapterFilterLabel(m, k, count)
 			}
 			capsuleTabs(&d.filter, names...).Label(m.DetailFilterChapters())
 			sort := m.DetailSortNewest()
 			icon := iconSortDesc
-			if d.asc {
+			if f.asc {
 				sort = m.DetailSortFirst()
 				icon = iconSortAsc
 			}
 			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
-			multi := iconPill(m.DetailSelect(), iconMulti).Checked(d.picking)
-			glassButton(multi, t, d.picking)
+			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
+			glassButton(multi, t, f.picking)
 			multi.OnClick(act(func() { d.togglePicking() }))
 		}).Style(style.Padding(0, 0, 12, 12))
-		if len(d.rows) == 0 {
-			empty := m.DetailNoChapters()
+	})
+	ui.Show(live(func() bool { return len(d.rows) == 0 }), func() {
+		ui.Text(live(func() string {
 			switch {
 			case len(d.chapters) == 0:
 			case d.filter == 1:
-				empty = m.DetailAllRead()
+				return m.DetailAllRead()
 			case d.filter == 2:
-				empty = m.DetailNoDownloadedChapters()
+				return m.DetailNoDownloadedChapters()
 			case d.filter == 3:
-				empty = m.DetailNoChapterBookmarks()
+				return m.DetailNoChapterBookmarks()
 			}
-			ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
-		}
+			return m.DetailNoChapters()
+		})).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
 	})
 }
 
