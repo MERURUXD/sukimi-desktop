@@ -39,17 +39,11 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 			ui.Box().Style(s.Width(400), s.Height(300)).Style(s.Background(s.Palette.Background)).Children(func() {
 				stripeBack()
 				if !interactive {
-					// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Style(s.Width(box.W), s.Height(box.H)))
 					return
 				}
-				// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				b := ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Style(s.Width(box.W), s.Height(box.H))
 				g := liquid{interactive: true, tint: tint}
-				// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				b.Style(s.Background(s.Transparent)).Material(g).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 			})
 		}, float32(400), float32(300), ui.TesterOptions{
@@ -69,8 +63,6 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		tt := ui.NewTesterWith(func() {
 			ui.Box().Style(s.Width(400), s.Height(300)).Style(s.Background(s.Palette.Background)).Children(func() {
 				stripeBack()
-				// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y)).Style(s.Width(box.W), s.Height(box.H)).Material(m)
 			})
 		}, float32(400), float32(300), ui.TesterOptions{
@@ -196,10 +188,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 	card := ui.Rect{X: 40, Y: 40, W: 240, H: 180}
 
 	staticBtn := ui.NewTesterWith(func() {
-		// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
-			// TODO(mygo 1.0): .Left(anchor.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Top(anchor.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			glassButton(ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(anchor.X), s.Top(anchor.Y), s.Radius(18)).Style(s.Width(anchor.W), s.Height(anchor.H)), th, true)
 		})
 	}, float32(320), float32(260), ui.TesterOptions{}).Image()
@@ -208,7 +197,6 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 		setForTest(t, &glassShaderOnCPU, shader)
 		// 起点：platter 藏于 drop 内且 merge=0、styleMix=0，应与静态按钮 100% 像素一致
 		startImg := ui.NewTesterWith(func() {
-			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(320), s.Height(260)).Material(morphSurface{
 					Platter: ui.Rect{X: 60, Y: 48, W: 40, H: 20}, PlatterR: 10,
@@ -233,15 +221,11 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 
 		// 终点：styleMix=1，应与静态 navGlass 面板 100% 像素一致
 		staticPanel := ui.NewTesterWith(func() {
-			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
-				// TODO(mygo 1.0): .Left(card.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Top(card.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(card.X), s.Top(card.Y), s.Radius(24)).Style(s.Width(card.W), s.Height(card.H)))
 			})
 		}, float32(320), float32(260), ui.TesterOptions{}).Image()
 		endImg := ui.NewTesterWith(func() {
-			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(320), s.Height(260)).Material(morphSurface{
 					Platter: card, PlatterR: 24,
@@ -453,8 +437,6 @@ func TestMorphMaskEffect(t *testing.T) {
 		setForTest(t, &glassShaderOnCPU, shader)
 		return ui.NewTesterWith(func() {
 			ui.Box().Style(s.Width(300), s.Height(240)).Style(s.Background(bgCol)).Children(func() {
-				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-				// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Background(fgCol)).Style(s.Width(200), s.Height(160)).
 					Style(s.Origin(0.5, 0.5)).Style(s.ScaleX(fx.Zoom), s.ScaleY(fx.Zoom)).Style(s.Translate(dx, dy)).
 					Effect(fx)
@@ -499,7 +481,6 @@ func TestMorphMaskEffect(t *testing.T) {
 	}
 	gpuHalf := renderMasked(true, fxHalf, 0, 0)
 	cpuHalf := renderMasked(false, fxHalf, 0, 0)
-	// TODO(mygo 1.0): .Mix is not in 1.0: see docs/ui/migration.md
 	wantHalf := bgCol.Mix(fgCol, 0.5)
 	wantHalfRGBA := color.RGBA{wantHalf.R, wantHalf.G, wantHalf.B, 255}
 	if gap := colorGap(gpuHalf.RGBAAt(100, 80), wantHalfRGBA); gap > 2 {
@@ -559,7 +540,6 @@ func TestMorphShadersD3D11(t *testing.T) {
 					ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(240), s.Height(160)).Children(func() {
 						cols := []s.Color{s.RGB(220, 60, 60), s.RGB(35, 35, 40), s.RGB(60, 130, 230), s.RGB(245, 245, 245)}
 						for i := range 12 {
-							// TODO(mygo 1.0): .Background(cols[i%len(cols)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Box().Style(s.Width(20), s.Height(160)).Style(s.Background(cols[i%len(cols)]))
 						}
 					})
@@ -615,8 +595,6 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 	}
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(s.Width(240), s.Height(180)).Style(s.Background(s.Palette.Background)).Children(func() {
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 			ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(10), s.Background(s.RGB(40, 120, 220))).Style(s.Width(200), s.Height(160)).
 				Style(s.Origin(0.5, 0.5)).Style(s.ScaleX(fx.Zoom), s.ScaleY(fx.Zoom)).Effect(fx)
 		})

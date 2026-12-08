@@ -291,9 +291,7 @@ func homeTileMarks(x homeTile) {
 	}
 	if x.bar {
 		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(4), s.Background(s.RGBA(0, 0, 0, 0.3))).Children(func() {
-			// TODO(mygo 1.0): .Grow(float32(x.pct)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Grow(float32(x.pct)), s.Basis(0), s.Background(s.RGB(255, 255, 255)))
-			// TODO(mygo 1.0): .Grow(float32(100 - x.pct)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Grow(float32(100-x.pct)), s.Basis(0))
 		})
 	}

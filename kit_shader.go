@@ -70,7 +70,6 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 			x := box.X - w + (box.W+w)*phase
 			p.Clip(box, rad, func() {
 				hi := s.RGBA(255, 255, 255, pickAlpha(dark, 0.09, 0.34))
-				// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 				p.FillGradient(ui.Rect{X: x, Y: box.Y, W: w, H: box.H}, ui.LinearGradient{
 					Angle: 90,
 					Stops: []ui.GradientStop{
@@ -104,7 +103,6 @@ func paintPrimarySheen(p *ui.Painter, r ui.Rect, radius float32) {
 	}
 	hi := s.RGBA(255, 255, 255, 0.22)
 	p.Clip(r, min(radius, min(r.W, r.H)*0.5), func() {
-		// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 		p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, ui.LinearGradient{Angle: 180, From: hi, To: hi.Alpha(0)}, 0)
 	})
 }

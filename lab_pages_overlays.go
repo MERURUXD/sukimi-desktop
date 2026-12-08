@@ -18,7 +18,6 @@ func (l *labState) overlaysPage() {
 
 	// 1. popMorph 水滴形变菜单与弹出面板
 	l.labSpecimen(m.LabOvPopMorph(), "SDF Metaball Bridge · Optical Blur · Keyboard Nav", func() {
-		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(m.LabOvPopMorphHint()).
 			Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 		ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -80,7 +79,6 @@ func (l *labState) overlaysPage() {
 							toggle(live(func() bool { return l.popOnlyUnread }), act1(func(v bool) { l.popOnlyUnread = v })).Label(m.LabOvOnlyUnread())
 						})
 						ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-							// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(m.LabOvCoverSize()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 							slider(&l.popZoom, 40, 100, ui.SliderOptions{Step: 2}).Label(m.LabOvCoverSize()).Style(s.Grow(1))
 						})
@@ -152,7 +150,6 @@ func (l *labState) overlayDialogs() {
 			}
 		})
 		ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabOvSheetHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Spacer()
 			softPill(m.CommonCancel()).OnClick(act(func() { l.sheetOpen = false }))
@@ -173,7 +170,6 @@ func (l *labState) overlayDialogs() {
 			kitRadioRow("lab-dlg-tray", &l.dialogChoice, "tray", m.CloseMinimizeToTray(), "", false)
 			kitRadioRow("lab-dlg-quit", &l.dialogChoice, "quit", m.CloseQuitSukimi(), "", false)
 		}).Style(s.Gap(2), s.Margin(14, 0, 0, 0))
-		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(m.LabOvDialogHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Margin(12, rowPadX, 0, rowPadX))
 		ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8)).Children(func() {
 			ui.Spacer()
@@ -252,19 +248,15 @@ func (l *labState) feedbackPage() {
 	l.labSpecimen(m.LabFbProgress(), "kitProgressBar · kitShimmerShader", func() {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbDetProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
-				kitProgressBar(float32(l.progressVal), 6)
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Textf("%.0f%%", l.progressVal*100).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
+				kitProgressBarLive(live(func() float32 { return float32(l.progressVal) }), 6)
+				ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", l.progressVal*100) })).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
 			})
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbAdjustProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
 				slider(&l.progressVal, 0, 1, ui.SliderOptions{Step: 0.02}).Label(m.LabFbAdjustProgress()).Style(s.Width(240))
 			})
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbIndetProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Width(84))
 				kitProgressBar(-1, 6)
 			})
@@ -272,7 +264,6 @@ func (l *labState) feedbackPage() {
 
 		// 骨架屏组合
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Margin(8, 0, 0, 0), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Grow(1), s.Basis(260), s.Gap(12), s.Align(s.Center), s.Padding(12), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
 				kitSkeleton(42, 56, miniR)
 				ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
@@ -282,7 +273,6 @@ func (l *labState) feedbackPage() {
 			})
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 				spinner().Style(s.Width(18), s.Height(18))
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabFbSpinnerLabel()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			})
 		})
@@ -291,11 +281,9 @@ func (l *labState) feedbackPage() {
 	// 4. 应用共用空态与报错块（loadstate.go）
 	l.labSpecimen(m.LabFbLoadStates(), "loadstate.go · emptyBlock · failBlock · pageProblem", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Start)).Children(func() {
-			// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(s.Grow(1), s.Basis(220), s.Gap(8), s.Padding(14), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
 				emptyBlock(m.LibraryEmpty(), m.LibraryNoLibrary())
 			})
-			// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(s.Grow(1), s.Basis(220), s.Gap(10), s.Padding(14), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
 				failBlock(m.ServerLost(), func() { l.logEvent("failBlock → Retry") })
 			})
@@ -321,7 +309,6 @@ func (l *labState) motionPage() {
 				l.springFired = !l.springFired
 				l.logEvent("Springs triggered")
 			}))
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotSpringsHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 		})
 
@@ -340,10 +327,8 @@ func (l *labState) motionPage() {
 				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Width(210), s.NoShrink(true), s.Gap(1)).Children(func() {
 						ui.Text(tr.name).Style(s.FontSize(fontBody), s.FontWeight(600))
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(tr.spec).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 					})
-					// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					lane := ui.Box().Key("mot-lane-"+fmt.Sprint(i)).Style(s.Grow(1), s.Height(28), s.Radius(14), s.Background(tk.SurfaceSubtle))
 					anim := ui.NewAnimated(0, ui.Animation{Spring: tr.opt})
 					ui.Watch(live(func() float32 { return target }), func(v, _ float32) {
@@ -370,10 +355,8 @@ func (l *labState) motionPage() {
 	// 2. 可拖动检视的 SDF 水滴融合形变沙盒（morphSurface）
 	l.labSpecimen(m.LabMotMorphSandbox(), "morphSurface · Continuous Metaball Merge", func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotMorphProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotMorphProgress()).Style(s.Width(240))
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf("%.0f%%", l.morphScrub*100).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
 		})
 		// 在高对比彩条舞台上实时绘制 Platter + Drop 融合过程，直观检视液桥颈部折射与法线连续性
@@ -386,7 +369,6 @@ func (l *labState) motionPage() {
 		stage.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				for i := range 22 {
-					// TODO(mygo 1.0): .Background(stripes[i%len(stripes)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.Background(stripes[i%len(stripes)]))
 				}
 			})
@@ -421,10 +403,8 @@ func (l *labState) motionPage() {
 	// 3. sliderLensShader 光学镜片沙盒
 	l.labSpecimen(m.LabMotLensSandbox(), "sliderLensShader · Zoom + Snell + Dispersion", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotLensPos()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.lensScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensPos()).Style(s.Width(200))
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabMotLensZoom()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.lensZoom, 0, 0.28, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensZoom()).Style(s.Width(140))
 			kitButton(m.LabMotLensAuto(), kitButtonOpts{
@@ -434,7 +414,6 @@ func (l *labState) motionPage() {
 				l.logEvent(fmt.Sprintf("Auto sweep → %v", l.lensAutoSweep))
 			}))
 		})
-		// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		lensStage := ui.Box().Key("mot-lens-stage").Style(s.Height(88), s.Radius(radiusMD), s.Overflow(s.Clip), s.Background(tk.SurfaceSubtle))
 		posSig := ui.NewSignal(float32(l.lensScrub))
 		ui.Watch(live(func() float32 { return float32(l.lensScrub) }), func(v, _ float32) {
@@ -485,7 +464,6 @@ func (l *labState) motionPage() {
 	// 4. rowSlide 共享元素指示器 + 整屏主题圆形扩散
 	l.labSpecimen(m.LabMotSlideAndReveal(), "rowSlide · themeShift Circular Clip", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Padding(4), s.Gap(4), s.Radius(radiusMD), s.Background(tk.SurfaceSubtle)).Children(func() {
 				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, label := range []string{m.LabNavFoundations(), m.LabNavControls(), m.LabNavOverlays(), m.LabNavMotion()} {

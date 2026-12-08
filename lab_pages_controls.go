@@ -100,7 +100,6 @@ func (l *labState) controlsPage() {
 
 			// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 				kitButton("SM · 32", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
 					OnClick(act(func() { l.logEvent("sizeSM 32 DIP") }))
@@ -146,7 +145,6 @@ func (l *labState) controlsPage() {
 			ui.Row().Style(s.Wrap(true), s.Gap(24), s.Align(s.Start)).Children(func() {
 				// 开关组
 				ui.Column().Style(s.Grow(1), s.Basis(240), s.Gap(10)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlToggleHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 						lbl := l.copy("自动检查更新", "启动时自动检查书库章节更新", "启动与唤醒后在后台自动静默检查书库内所有作品的章节更新", "Auto check updates")
@@ -172,7 +170,6 @@ func (l *labState) controlsPage() {
 
 				// 滑块组
 				ui.Column().Style(s.Grow(1), s.Basis(280), s.Gap(12)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlSliderHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 						slider(&l.sliderVal, 0, 100, ui.SliderOptions{Step: 1}).Label(m.LabCtrlMainSlider()).Disabled(off).Style(s.Grow(1)).OnChange(act(func() {
@@ -191,7 +188,6 @@ func (l *labState) controlsPage() {
 
 			// 分段选择器
 			ui.Column().Style(s.Gap(10), s.Margin(4, 0, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabCtrlTabsHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 					seg3Labels := []string{
@@ -217,7 +213,6 @@ func (l *labState) controlsPage() {
 				})
 				// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segSM, capsuleTabsOpts{Size: sizeSM}, "SM", "32", "DIP").Disabled(off)
@@ -294,7 +289,6 @@ func (l *labState) controlsPage() {
 			// 勾选框与单选框并排对比
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Margin(4, 0, 0, 0), s.Align(s.Start)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Basis(260), s.Gap(2)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlCheckHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted), s.Margin(0, 0, 4, rowPadX))
 					kitCheckRow("lab-chk-a", l.copy("包含在全局更新", "在每次书库更新时包含此分类", "在定时与手动检查更新时包含此分类下的全部在读作品", "Include in global update"), m.LabCtrlCheckHint(),
 						live(func() bool { return l.checkA }), live(func() bool { return off }),
@@ -309,7 +303,6 @@ func (l *labState) controlsPage() {
 				})
 
 				ui.Column().Style(s.Grow(1), s.Basis(260), s.Gap(2)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabCtrlRadioHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted), s.Margin(0, 0, 4, rowPadX))
 					ui.RadioGroup(func() {
 						opts := []struct{ id, label, hint string }{
@@ -338,7 +331,6 @@ func (l *labState) controlsPage() {
 
 			// popMorph 下拉选择器
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabCtrlPickerPrefix()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 				styleNames := map[string]string{
 					"liquid": m.SettingsGlassStyleLiquid(),

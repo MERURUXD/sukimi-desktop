@@ -55,7 +55,6 @@ func (l *labState) navigationPage() {
 				})
 
 			// 底部多选浮动操作岛
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabNavIslandHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted), s.Margin(6, 0, 0, 0))
 			navGlass(ui.Row().Key("nav-demo-island").Style(s.Height(barH), s.Padding(barPad-1, barPad-1, barPad-1, 16), s.Gap(8), s.Radius(capsR), s.Align(s.Center))).
 				Children(func() {
@@ -118,7 +117,6 @@ func (l *labState) navigationPage() {
 								kitBadge(it.badge, toneAccent)
 							}
 							if it.muted != "" {
-								// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								ui.Text(it.muted).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"))
 							}
 						})
@@ -177,7 +175,6 @@ func (l *labState) cardsPage() {
 				for _, cd := range cards {
 					kitCard(kitCardOpts{Kind: cd.kind, Radius: radiusLG, Padding: space4, Gap: space2}, func() {
 						ui.Text(cd.title).Style(s.FontSize(fontTitle), s.FontWeight(600), s.SingleLine(true))
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(cd.desc).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 						ui.Row().Style(s.Margin(6, 0, 0, 0), s.Align(s.Center)).Children(func() {
 							kitBadge(cd.tag, toneNeutral)
@@ -196,7 +193,6 @@ func (l *labState) cardsPage() {
 					l.cardsPicking = !l.cardsPicking
 					l.logEvent(fmt.Sprintf("Picking → %v", l.cardsPicking))
 				}))
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabCardsPickHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			})
 
@@ -219,7 +215,6 @@ func (l *labState) cardsPage() {
 					tileHov := ui.NewSignal(false)
 					tile.OnHover(tileHov.Set)
 					tile.Children(func() {
-						// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						cover := ui.Box().Style(s.AspectRatio(3.0/4), s.Radius(coverR), s.Overflow(s.Clip), s.Background(tk.SurfaceSubtle))
 						cover.Children(func() {
 							ui.Image(l.sampleCovers[i%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -247,7 +242,6 @@ func (l *labState) cardsPage() {
 						if item.unread > 0 {
 							unreadLine(item.unread)
 						} else {
-							// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(item.sub).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true))
 						}
 					})

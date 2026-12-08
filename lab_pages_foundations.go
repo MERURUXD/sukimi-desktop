@@ -36,7 +36,6 @@ func (l *labState) foundationsPage() {
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, s := range swatches {
 				ui.Column().Style(style.Width(124), style.Gap(6)).Children(func() {
-					// TODO(mygo 1.0): .Background(s.col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					attrs := []style.Attr{style.Height(44), style.Radius(radiusMD), style.Background(s.col)}
 					if s.border {
 						attrs = append(attrs, style.BorderWidth(1), style.BorderColor(tk.Border))
@@ -47,7 +46,6 @@ func (l *labState) foundationsPage() {
 					if s.col.A < 255 {
 						valStr = fmt.Sprintf("%s · %d%%", valStr, int(float32(s.col.A)*100/255+0.5))
 					}
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Textf("%s · %s", s.role, valStr).
 						Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 				})
@@ -65,14 +63,10 @@ func (l *labState) foundationsPage() {
 				{m.LabFoundDarkBase(), darkTheme},
 			} {
 				ptk := kitTokensFor(pair.th, kitPrefs().HighContrast)
-				// TODO(mygo 1.0): .Background(ptk.Canvas) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Border(ptk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Themed(pair.th).Key("dual-"+pair.label).Style(style.Grow(1), style.Basis(260), style.Padding(14), style.Radius(radiusMD), style.Background(ptk.Canvas), style.BorderWidth(1), style.BorderColor(ptk.Border)).Children(func() {
 					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 						ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
-							// TODO(mygo 1.0): .TextColor(ptk.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(pair.label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ptk.Ink))
-							// TODO(mygo 1.0): .TextColor(ptk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(m.LabFoundMonoHint()).Style(style.FontSize(fontSmall), style.TextColor(ptk.InkMuted))
 						})
 						kitButton(m.LabFoundPrimaryAction(), kitButtonOpts{
@@ -110,7 +104,6 @@ func (l *labState) foundationsPage() {
 				ui.Row().Style(style.Gap(14), style.Align(style.Baseline)).Children(func() {
 					ui.Column().Style(style.Width(156), style.NoShrink(true), style.Gap(1)).Children(func() {
 						ui.Text(tr.token).Style(style.FontSize(fontBody), style.FontWeight(600))
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(tr.spec).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 					})
 					var tx ui.Element
@@ -124,7 +117,6 @@ func (l *labState) foundationsPage() {
 					case "fontBody":
 						tx = ui.Text(sample).Style(style.FontSize(fontBody))
 					default:
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						tx = ui.Text(sample).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 					}
 					tx.Style(style.SingleLine(true), style.Grow(1), style.MinWidth(0))
@@ -153,10 +145,7 @@ func (l *labState) foundationsPage() {
 					{"space8 · 32", space8},
 				} {
 					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(sp.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(88))
-						// TODO(mygo 1.0): .Width(sp.px * 4) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						// TODO(mygo 1.0): .Background(tk.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(style.Width(sp.px*4), style.Height(10), style.Radius(5), style.Background(tk.Accent))
 					})
 				}
@@ -167,29 +156,19 @@ func (l *labState) foundationsPage() {
 				ui.Text(m.LabFoundConcentric()).Style(style.FontSize(fontBody), style.FontWeight(600))
 				ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Wrap(true)).Children(func() {
 					// 面板外 24 + 内边距 12 -> 子项圆角 12
-					// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(style.Width(136), style.Height(92), style.Padding(menuPad), style.Radius(menuR), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).
 						Children(func() {
-							// TODO(mygo 1.0): .Background(tk.SurfaceElevated) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							// TODO(mygo 1.0): .Border(tk.BorderStrong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).
 								Children(func() {
 									ui.Text("R24 → R12").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
 								})
 						})
 					// 顶条高 44 (R22) + 内边距 4 -> 按钮高 36 (R18)
-					// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Row().Style(style.Height(barH), style.Padding(barPad), style.Gap(6), style.Radius(capsR), style.Align(style.Center), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).Children(func() {
-						// TODO(mygo 1.0): .Background(tk.SurfaceElevated) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						// TODO(mygo 1.0): .Border(tk.BorderStrong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(style.Height(barBtn), style.Padding(0, 14), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).Children(func() {
 							ui.Text("H44 → H36").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
 						})
-						// TODO(mygo 1.0): .Background(tk.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(style.Width(barBtn), style.Height(barBtn), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.Accent)).Children(func() {
-							// TODO(mygo 1.0): .TextColor(tk.InkOnAccent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Icon(iconLabSparkles).Style(style.Width(14), style.Height(14), style.TextColor(tk.InkOnAccent))
 						})
 					})

@@ -71,7 +71,6 @@ func (l *labState) iconsPage() {
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 				// 变体切换
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsVariantLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
 					capsuleTabsWith(&l.iconVariant, capsuleTabsOpts{Size: sizeSM}, vLabels...).OnChange(act(func() {
@@ -81,7 +80,6 @@ func (l *labState) iconsPage() {
 				})
 				// 字重线宽切换
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsStrokeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					sLabels := []string{"1.5", "2.0", "2.25", "2.5"}
 					capsuleTabsWith(&l.iconStrokeIdx, capsuleTabsOpts{Size: sizeSM}, sLabels...).OnChange(act(func() {
@@ -91,7 +89,6 @@ func (l *labState) iconsPage() {
 				})
 				// 预览尺寸切换
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabIconsSizeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					szLabels := []string{"16", "20", "24", "32"}
 					capsuleTabsWith(&l.iconSizeIdx, capsuleTabsOpts{Size: sizeSM}, szLabels...).OnChange(act(func() {
@@ -106,7 +103,6 @@ func (l *labState) iconsPage() {
 		l.labSpecimen(m.LabIconsSpotlight(), spotSpec, func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Stretch)).Children(func() {
 				// 左侧放大舞台
-				// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				stageAttrs := []s.Attr{s.Width(168), s.MinHeight(156), s.Padding(16), s.Radius(radiusMD), s.Background(tk.SurfaceSubtle), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)}
 				if tk.HighContrast {
 					stageAttrs = append(stageAttrs, s.BorderWidth(1), s.BorderColor(tk.Border))
@@ -116,8 +112,6 @@ func (l *labState) iconsPage() {
 				stage.OnHover(stageHov.Set)
 				stage.Children(func() {
 					ui.Column().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-						// TODO(mygo 1.0): .Background(tk.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						canvas := ui.Box().Key("icons-spot-canvas").Style(s.Width(72), s.Height(72), s.Radius(radiusMD), s.Align(s.Center), s.Justify(s.Center), s.Background(tk.Surface), s.BorderWidth(1), s.BorderColor(tk.Border))
 						if l.iconGridGuide {
 							canvas.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -134,7 +128,6 @@ func (l *labState) iconsPage() {
 							})
 						})
 						ui.Text(selLabel).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(selIcon.Name).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true))
 					})
 				})
@@ -171,18 +164,15 @@ func (l *labState) iconsPage() {
 
 					// 四种变体并排对照
 					ui.Column().Style(s.Gap(6)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(m.LabIconsVariantsCompare()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 						vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
 						ui.Row().Style(s.Wrap(true), s.Gap(10)).Children(func() {
 							for i, v := range variants {
-								// TODO(mygo 1.0): .Background(pickColor(curVariant == v, tk.SurfaceSelected, tk.SurfaceSubtle)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								tile := ui.ButtonBase().Key("spot-var-"+string(v)).Label(vLabels[i]).
 									Style(s.Grow(1), s.Basis(104), s.Padding(10, 12), s.Radius(radiusMD), s.Background(pickColor(curVariant == v, tk.SurfaceSelected, tk.SurfaceSubtle)), s.Align(s.Center), s.Justify(s.Center))
 								tileHov := ui.NewSignal(false)
 								tile.OnHover(tileHov.Set)
 								if curVariant == v || tk.HighContrast {
-									// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 									tile.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
 								}
 								tile.Children(func() {
@@ -194,7 +184,6 @@ func (l *labState) iconsPage() {
 											Color:   tk.Ink,
 											Bg:      pickColor(curVariant == v, tk.SurfaceSelected, tk.SurfaceSubtle),
 										})
-										// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 										ui.Text(vLabels[i]).Style(s.FontSize(fontSmall), s.TextColor(tk.InkSecondary), s.SingleLine(true))
 									})
 								})
@@ -209,18 +198,15 @@ func (l *labState) iconsPage() {
 
 					// 四档字重线宽并排对照
 					ui.Column().Style(s.Gap(6)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(m.LabIconsStrokesCompare()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 						sLabels := []string{"1.5 · 300", "2.0 · 400", "2.25 · 500", "2.5 · 600"}
 						ui.Row().Style(s.Wrap(true), s.Gap(10)).Children(func() {
 							for i, sw := range strokes {
-								// TODO(mygo 1.0): .Background(pickColor(l.iconStrokeIdx == i, tk.SurfaceSelected, tk.SurfaceSubtle)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								tile := ui.ButtonBase().Key(fmt.Sprintf("spot-sw-%d", i)).Label(sLabels[i]).
 									Style(s.Grow(1), s.Basis(104), s.Padding(10, 12), s.Radius(radiusMD), s.Background(pickColor(l.iconStrokeIdx == i, tk.SurfaceSelected, tk.SurfaceSubtle)), s.Align(s.Center), s.Justify(s.Center))
 								tileHov := ui.NewSignal(false)
 								tile.OnHover(tileHov.Set)
 								if l.iconStrokeIdx == i || tk.HighContrast {
-									// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 									tile.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
 								}
 								tile.Children(func() {
@@ -232,7 +218,6 @@ func (l *labState) iconsPage() {
 											Color:   tk.Ink,
 											Bg:      pickColor(l.iconStrokeIdx == i, tk.SurfaceSelected, tk.SurfaceSubtle),
 										})
-										// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 										ui.Text(sLabels[i]).Style(s.FontSize(fontSmall), s.TextColor(tk.InkSecondary), s.FontFeatures("tnum"), s.SingleLine(true))
 									})
 								})
@@ -250,7 +235,6 @@ func (l *labState) iconsPage() {
 
 		// 3. 动效扩展范围场景实测（按钮 / 图标钮 / 窗口按钮 / 搜索框）
 		l.labSpecimen(m.LabIconsContexts(), "Buttons · Toolbars · Search · Window Chrome", func() {
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabIconsCtxHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 				kitButton(m.LabCtrlStartReading(), kitButtonOpts{
@@ -338,7 +322,6 @@ func (l *labState) iconsPage() {
 						if selected {
 							tileBg = tk.SurfaceSelected
 						}
-						// TODO(mygo 1.0): .Background(tileBg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						tile := ui.ButtonBase().Key("icon-tile-"+ic.Name).Label(label+" "+ic.Name).Tooltip(label+" · "+ic.Name+" ("+ic.PrimaryEffect()+")").
 							Style(s.Width(116), s.Height(96), s.Padding(10, 8), s.Radius(radiusMD), s.Background(tileBg), s.Align(s.Center), s.Justify(s.Center))
 						tileHov := ui.NewSignal(false)
@@ -346,7 +329,6 @@ func (l *labState) iconsPage() {
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						// hover via style.Hover on tile creation
 						if selected || tk.HighContrast {
-							// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 							tile.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
 						}
 						tile.Children(func() {
@@ -360,9 +342,7 @@ func (l *labState) iconsPage() {
 										Bg:      tileBg,
 									})
 								})
-								// TODO(mygo 1.0): .FontWeight(pickWeight(selected, 600, 500)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontWeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								ui.Text(label).Style(s.FontSize(fontSmall), s.FontWeight(s.Weight(pickWeight(selected, 600, 500))), s.SingleLine(true), s.MaxWidth(100))
-								// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								ui.Text(ic.Name).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true), s.MaxWidth(100))
 							})
 						})
@@ -379,7 +359,6 @@ func (l *labState) iconsPage() {
 
 		if totalMatched == 0 {
 			l.labSpecimen(m.LabIconsEmpty(), "", func() {
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabIconsEmpty()).Style(s.FontSize(fontBody), s.TextColor(tk.InkMuted))
 			})
 		}

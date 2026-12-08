@@ -405,7 +405,6 @@ func (l *labState) opticsPage() {
 
 			// 五种模式同屏并排对比条（同一封面边界切面）
 			ui.Column().Style(style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(tk.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabOpticsCompareStrip()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink))
 				l.opticsFiveModeStrip(dark)
 			})
@@ -449,9 +448,7 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, look glassLook, 
 	tk := kitTokens()
 	o := &l.optics
 	cur := o.current(dark)
-	// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(style.Grow(1), style.Basis(276), style.MinWidth(256), style.Gap(4), style.Padding(12), style.Radius(radiusMD), style.Background(tk.SurfaceSubtle)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(heading).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted), style.Margin(0, 0, 4, 0))
 		for _, sp := range specs {
 			val := sp.get(cur, look)
@@ -465,7 +462,6 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, look glassLook, 
 					o.customized[b2i(dark)] = true
 					setGlassOptics(*cur)
 				}))
-				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Textf(sp.format, val).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(44), style.TextAlign(style.End), style.NoShrink(true))
 			})
 		}
@@ -490,7 +486,6 @@ func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassOpticsParams) {
 
 	// 场景 4 若用户当前停在“仅外部反射/原版”，仍忠实按当前顶部模式渲染，方便切模式对照；
 	// 场景底图按 sceneIdx 独立切换。
-	// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Key("optics-sidebar-stage").Style(style.Height(472), style.Radius(chromeR), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
 		// 底层场景背景
 		switch sceneIdx {
@@ -503,7 +498,6 @@ func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassOpticsParams) {
 			ui.Image(hero).Fit(ui.Cover).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
 			// 叠加轻微纵向可读性渐变（同详情页背景氛围，但保留足够纹理与色彩层次以验证折射）
 			wash := style.Palette.Background
-			// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: wash.Alpha(pickAlpha(t.Dark, 0.24, 0.14)), At: 0}, {Color: wash.Alpha(pickAlpha(t.Dark, 0.56, 0.42)), At: 0.72}, {Color: wash.Alpha(pickAlpha(t.Dark, 0.82, 0.74)), At: 1}}}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.LinearGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{
 				Angle: 180,
 				Stops: []ui.GradientStop{
@@ -552,12 +546,10 @@ func (l *labState) paintLowContrastAmbientBackdrop(dark bool) {
 			{Color: style.RGB(246, 234, 214), At: 1},
 		}
 	}
-	// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{Angle: 132, Stops: stops}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.LinearGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Key("optics-ambient-bg").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{Angle: 132, Stops: stops}))
 	// 再叠加一层低饱和斜向色带，提供温和的内部折射梯度变化
 	accentA := style.RGBA(96, 152, 240, pickAlpha(dark, 0.22, 0.24))
 	accentB := style.RGBA(236, 124, 148, pickAlpha(dark, 0.20, 0.22))
-	// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{Angle: 42, Stops: []ui.GradientStop{{Color: accentA, At: 0.08}, {Color: style.Transparent, At: 0.48}, {Color: accentB, At: 0.88}}}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.LinearGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{
 		Angle: 42,
 		Stops: []ui.GradientStop{
@@ -581,7 +573,6 @@ func (l *labState) opticsLibraryCoverGrid(left float32, covers []*ui.Bitmap) {
 					ui.Text(m.NavLibrary()).Style(style.FontSize(fontHead), style.FontWeight(700), style.SingleLine(true))
 					kitBadge(fmt.Sprintf("%d", len(covers)), toneNeutral)
 					ui.Spacer()
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(m.LabOpticsScrollHint()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 				})
 				// 3 行 × 4 列真实封面网格（第一列紧贴侧栏右沿 12 DIP 处！）
@@ -614,7 +605,6 @@ func (l *labState) opticsDetailRightPane(left float32, hero *ui.Bitmap, covers [
 			})
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 				ui.Text(m.LabOpticsDetailTitle()).Style(style.FontSize(fontHead), style.FontWeight(700), style.SingleLine(true))
-				// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(m.LabOpticsDetailDesc()).
 					Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary))
 				ui.Row().Style(style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
@@ -705,7 +695,6 @@ func (l *labState) opticsMockSidebarContent() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(6, 4, 2, 4)).Children(func() {
 			kitStatusDot(m.NavLiveOnline(), toneSuccess)
 			ui.Spacer()
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("127.0.0.1").Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	})
@@ -740,7 +729,6 @@ func (l *labState) opticsFiveModeStrip(dark bool) {
 			opt := glassOpticsPreset(item.mode, dark)
 			optCopy := opt
 			ui.Column().Style(style.Grow(1), style.Basis(158), style.MinWidth(148), style.Gap(6)).Children(func() {
-				// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Key(fmt.Sprintf("optics-cmp-%d", item.mode)).Style(style.Height(138), style.Radius(radiusMD), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
 					// 左半纯画布（模拟侧栏区），右半紧贴两张高饱和真实封面（模拟书库相邻封面）
 					ui.Column().Style(style.Position(style.Absolute), style.Left(92), style.Top(6), style.Right(6), style.Bottom(6), style.Gap(6)).Children(func() {
@@ -754,12 +742,9 @@ func (l *labState) opticsFiveModeStrip(dark bool) {
 					// 左侧玻璃条，距右侧封面仅 10 DIP
 					ui.Column().Style(style.Position(style.Absolute), style.Left(8), style.Top(8), style.Bottom(8), style.Width(74), style.Padding(10, 8), style.Gap(6), style.Radius(14), style.Background(style.Transparent)).Material(liquid{optics: &optCopy}).Children(func() {
 						ui.Text(m.NavLibrary()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-						// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(m.NavUpdates()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkSecondary), style.SingleLine(true))
-						// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(m.NavHistory()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkSecondary), style.SingleLine(true))
 						ui.Spacer()
-						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text("4.5:1").Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 					})
 				})
@@ -781,7 +766,6 @@ func (l *labState) opticsSmallControlsStage() {
 		return
 	}
 	// 真实封面拼接条做背景，在上面直接操作 Tabs、Slider、Switch，观察小尺寸镜片与玻璃按钮的折射和环境反射。
-	// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Key("optics-small-stage").Style(style.Height(196), style.Radius(radiusLG), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Gap(4)).Children(func() {
 			for i := range 6 {
@@ -811,7 +795,6 @@ func (l *labState) opticsSmallControlsStage() {
 					lensLbl := m.LabOpticsLensSlider()
 					ui.Text(lensLbl).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 					slider(&o.smallSlider, 0, 100, ui.SliderOptions{Step: 1}).Label(lensLbl).Style(style.Grow(1))
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Textf("%.0f", o.smallSlider).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(28), style.TextAlign(style.End))
 				})
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
@@ -839,7 +822,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 		return
 	}
 
-	// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Key("optics-medium-stage").Style(style.Height(320), style.Radius(radiusLG), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
 		// 背景：真实漫画封面网格，检验中型 Popover、浮动菜单与形变水滴在复杂图像上的表现
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Gap(6), style.Padding(6)).Children(func() {
@@ -894,7 +876,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 
 		// 右侧常驻中型浮动玻璃菜单卡片（不需点击即能直接对照与截屏，并测试相邻玻璃边界）
 		ui.Column().Key("optics-static-float-menu").Style(style.Position(style.Absolute), style.Right(18), style.Top(18), style.Width(236), style.Padding(menuPad), style.Gap(4), style.Radius(menuR), style.Background(style.Transparent)).Material(liquid{optics: cur}).Children(func() {
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.LabOpticsFloatMenuHeading()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted), style.Padding(4, 10, 4, 10))
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, it := range []struct {
@@ -947,7 +928,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 		ui.Text(m.LabOpticsMorphScrub()).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
 		slider(&o.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabOpticsMorphScrub()).Style(style.Width(260))
-		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Textf("%.0f%%", o.morphScrub*100).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(44))
 	})
 }
@@ -989,13 +969,9 @@ func (l *labState) opticsNeonReferenceStage() {
 					{384, 118, style.RGB(248, 142, 74)},
 				}
 				for _, p := range row1 {
-					// TODO(mygo 1.0): .Left(p.x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Background(p.col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(style.Position(style.Absolute), style.Left(p.x), style.Top(56), style.Radius(23), style.Background(p.col)).Style(style.Width(p.w), style.Height(46))
 				}
 				for _, p := range row2 {
-					// TODO(mygo 1.0): .Left(p.x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Background(p.col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(style.Position(style.Absolute), style.Left(p.x), style.Top(114), style.Radius(23), style.Background(p.col)).Style(style.Width(p.w), style.Height(46))
 				}
 				// 两张圆角玻璃卡片覆于彩色胶囊之上

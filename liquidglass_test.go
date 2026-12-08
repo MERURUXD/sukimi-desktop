@@ -23,9 +23,6 @@ func renderGlass(dark bool, back func(), m ui.Material, box ui.Rect) *image.RGBA
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
 			back()
-			// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Radius(min(box.H/2, 24)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(min(box.H/2, 24))).Style(style.Width(box.W), style.Height(box.H)).Material(m)
 		})
 	}, float32(400), float32(300), ui.TesterOptions{Dark: dark})
@@ -42,7 +39,6 @@ func stripeBack() {
 	stripes := []style.Color{style.RGB(230, 60, 60), style.RGB(30, 30, 30), style.RGB(60, 120, 230), style.RGB(250, 250, 250)}
 	ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 		for i := range 20 {
-			// TODO(mygo 1.0): .Background(stripes[i%len(stripes)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(20), style.Height(300)).Style(style.Background(stripes[i%len(stripes)]))
 		}
 	})
@@ -323,7 +319,6 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	darkStripes := func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 			for i := range 20 {
-				// TODO(mygo 1.0): .Background([]style.Color{style.RGB(90, 20, 20), style.RGB(30, 30, 30), style.RGB(20, 40, 90)}[i%3]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Style(style.Width(20), style.Height(300)).Style(style.Background([]style.Color{style.RGB(90, 20, 20), style.RGB(30, 30, 30), style.RGB(20, 40, 90)}[i%3]))
 			}
 		})
@@ -389,8 +384,6 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 		renderBtn := func(hover bool, tint style.Color, useMygo bool) *image.RGBA {
 			tt := ui.NewTesterWith(func() {
 				ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.RGB(0, 0, 0))).Children(func() {
-					// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(20)).Style(style.Width(box.W), style.Height(box.H))
 					if useMygo {
 						b.Material(glass.Glass{Interactive: true, Tint: tint})
@@ -444,7 +437,6 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 			for _, tint := range []style.Color{{}, glassOnTint(th)} {
 				want := solidSurfaceColor(th, interactive, tint, 0)
 				tt := ui.NewTesterWith(func() {
-					// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(style.Width(120), style.Height(80)).Style(style.Background(th.Background)).Children(func() {
 						ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Style(style.Width(80), style.Height(48)).
 							Material(liquid{interactive: interactive, tint: tint})
@@ -461,7 +453,6 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 	// 高对比度模式下沿轮廓描 1 DIP 边
 	th := lightTheme
 	hc := ui.NewTesterWith(func() {
-		// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Width(120), style.Height(80)).Style(style.Background(th.Background)).Children(func() {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(16), style.Radius(16)).Style(style.Width(80), style.Height(48)).Material(liquid{})
 		})

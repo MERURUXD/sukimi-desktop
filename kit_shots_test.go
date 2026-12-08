@@ -131,11 +131,8 @@ func kitShotCases() []kitShotCase {
 					on := pickAccentInk(c.Theme().Dark)
 					solidFace(ui.ButtonBase().Key("p-hand").Label("手写封面色").Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18)), accent, 18).
 						Children(func() {
-							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Icon(iconPlay).Style(style.Width(13), style.Height(13)).Style(style.TextColor(on))
-							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text("开始阅读").Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
-							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text("第 12 话").Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true))
 						})
 				})

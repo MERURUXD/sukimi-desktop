@@ -249,7 +249,6 @@ func (l *labState) chartsRating(ch *labChartData) {
 	ui.Column().Key("chart-rating").Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
 		l.host.bgmRating(&detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
 	})
-	// TODO(mygo 1.0): .TextColor(kitTokens().InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(locales.In(c.Locale()).LabChartsRatingInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }
 
@@ -275,7 +274,6 @@ func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 	}
 	b, ok := mod.block(l.host, p, max(inner, 0))
 	card := func() {
-		// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		frame := ui.Column().Key("chart-card-"+id).Style(style.Width(w), style.Height(home.CardH), style.Radius(chromeR), style.NoShrink(true)).
 			Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
 		homeCardFrame(frame, mod, ui.Untrack(c.Theme))
@@ -298,6 +296,5 @@ func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 // 这一周、本月更新里的封面会打开详情，Lab 没连服务端，卡片内容跟首页编辑模式一样不接指针。
 func (l *labState) chartsInertNote() {
 	c := ui.Current()
-	// TODO(mygo 1.0): .TextColor(kitTokens().InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(locales.In(c.Locale()).LabChartsInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

@@ -255,8 +255,6 @@ func TestGlassOpticsStaticAndMorphParity(t *testing.T) {
 
 	staticImg := renderGlass(false, stripeBack, liquid{optics: &opt}, box)
 	morphImg := renderGlassScaled(false, 1, 400, 300, stripeBack, func() {
-		// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y)).Style(style.Width(box.W), style.Height(box.H)).Material(morphSurface{
 			Platter:  ui.Rect{X: 0, Y: 0, W: box.W, H: box.H},
 			PlatterR: 24,

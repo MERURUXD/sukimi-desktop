@@ -108,7 +108,6 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 	body := ui.Box().Key("monthBody").Style(style.Height(weekBodyH)).Label(m.HomeMonthCalendarAria(int(monthDate.Month())))
 	body.Children(func() {
 		for i := range home.WeekDays {
-			// TODO(mygo 1.0): .Left(g.cell(i).X + 6) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(m.HomeWeekdayShort(mon.Days[i].Date)).Style(style.Position(style.Absolute), style.Left(g.cell(i).X+6), style.Top(0), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 		for i, d := range mon.Days {

@@ -169,10 +169,7 @@ func (l *labState) trackingPage() {
 			v := a.trackView(d.m.id)
 			// 宽度与 trackSheetsView 里各面板一致
 			width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
-			// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
-			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			navGlass(panel.Style(style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Children(func() {
 				switch sh.kind {
 				case trackSheetAll:
@@ -230,6 +227,5 @@ func (l *labState) trackPartsSpecimen(td *labTrackData) {
 
 func (l *labState) trackInertNote() {
 	c := ui.Current()
-	// TODO(mygo 1.0): .TextColor(kitTokens().InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(locales.In(c.Locale()).LabTrackInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

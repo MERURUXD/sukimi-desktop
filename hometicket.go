@@ -388,8 +388,6 @@ func (a *app) ticketMain(p *homePage, r homeRead, m *manga, g ticketGeo, tier co
 	if g.mainW < ticketFourCols {
 		fields = fields[:2]
 	}
-	// TODO(mygo 1.0): .Left(g.mainX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Width(g.mainW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(style.Position(style.Absolute), style.Left(g.mainX), style.Top(ticketMainY), style.Bottom(ticketMainY), style.Width(g.mainW)).Children(func() {
 		ui.Row().Style(style.Gap(12), style.Align(style.Baseline)).Children(func() {
 			ticketEyebrow(msgs.HomeTicketEyebrow())
@@ -418,8 +416,6 @@ func (a *app) ticketMain(p *homePage, r homeRead, m *manga, g ticketGeo, tier co
 func (a *app) ticketCompact(p *homePage, r homeRead, m *manga, g ticketGeo) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	// TODO(mygo 1.0): .Left(g.mainX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Width(g.mainW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(style.Position(style.Absolute), style.Left(g.mainX), style.Top(ticketMainY), style.Bottom(ticketMainY), style.Width(g.mainW)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
 			ticketEyebrow(msgs.CommonContinueReading())
