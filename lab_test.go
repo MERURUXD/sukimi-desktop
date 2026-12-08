@@ -31,6 +31,10 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	// 遍历全部 7 个类别，确认均能稳定渲染无 panic
 	for _, entry := range labNavEntries {
 		title := entry.title(zh)
+		// 窗口矮时末尾几项在侧栏滚动区外
+		if r, ok := tt.Find(title); ok && r.Y+r.H > 500 {
+			tt.Scroll(ui.Point{X: r.X + 10, Y: 300}, 0, 400)
+		}
 		if err := tt.Click(title); err != nil {
 			t.Fatalf("侧栏点击类别 %q 失败：%v", title, err)
 		}
@@ -41,15 +45,17 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	}
 
 	// 验证材质与背景切换
-	lab.materialIdx = 2
-	lab.backdropIdx = 2
+	act(func() {
+		lab.materialIdx = 2
+		lab.backdropIdx = 2
+	})()
 	tt.Frame()
 	if glassStyleNow != glassFrost {
 		t.Fatalf("材质索引 2 应同步 glassStyleNow=glassFrost，实际 %v", glassStyleNow)
 	}
 
 	// 验证调试检查器弹窗（popMorph）与无障碍开关
-	lab.page = labControls
+	act(func() { lab.page = labControls })()
 	tt.Frame()
 	if err := tt.Click("调试"); err != nil {
 		t.Fatalf("顶栏点击「调试」按钮失败：%v", err)
@@ -58,20 +64,24 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	if !lab.inspectorOpen {
 		t.Fatal("点击调试按钮后 inspectorOpen 应为 true")
 	}
-	lab.a11yHighContrast = true
-	lab.a11yReduceTransparency = true
-	lab.textModeIdx = int(labTextOverflow)
+	act(func() {
+		lab.a11yHighContrast = true
+		lab.a11yReduceTransparency = true
+		lab.textModeIdx = int(labTextOverflow)
+	})()
 	tt.Frame()
 	if !kitPrefsPreview.Active || !kitPrefsPreview.HighContrast || !kitPrefsPreview.ReduceTransparency {
 		t.Fatal("无障碍预览覆写未生效")
 	}
 
 	// 验证浮层页的 Sheet 与 Dialog 打开和关闭
-	lab.inspectorOpen = false
-	lab.a11yReduceTransparency = false
-	lab.a11yHighContrast = false
-	lab.textModeIdx = 0
-	lab.page = labOverlays
+	act(func() {
+		lab.inspectorOpen = false
+		lab.a11yReduceTransparency = false
+		lab.a11yHighContrast = false
+		lab.textModeIdx = 0
+		lab.page = labOverlays
+	})()
 	tt.Frame()
 	if err := tt.Click("打开分类 Sheet"); err != nil {
 		t.Fatalf("点击「打开分类 Sheet」失败：%v", err)
@@ -104,8 +114,10 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	}
 
 	// 验证重置按钮恢复所有参数
-	lab.forceDisabled = true
-	lab.forceCompact = true
+	act(func() {
+		lab.forceDisabled = true
+		lab.forceCompact = true
+	})()
 	tt.Frame()
 	if err := tt.Click("重置"); err != nil {
 		t.Fatalf("点击侧栏底部「重置」失败：%v", err)

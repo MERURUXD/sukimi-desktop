@@ -328,39 +328,41 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 
 	// 依次验证 5 种光学模式切换与 4 个侧栏对照场景
 	for mode := 0; mode <= 4; mode++ {
-		lab.optics.applyMode(mode, lab.dark)
+		act(func() { lab.optics.applyMode(mode, lab.dark) })()
 		tt.Frame()
 	}
 	for sc := 0; sc <= 3; sc++ {
-		lab.optics.sceneIdx = sc
+		act(func() { lab.optics.sceneIdx = sc })()
 		tt.Frame()
 	}
 
 	// 验证浅色 / 深色参数槽相互独立：修改浅色参数后切深色，深色保留自己的独立值，切回浅色仍保留微调值。
-	lab.dark = false
+	act(func() { lab.dark = false })()
 	tt.Frame()
-	lab.optics.current(false).ReflectStrength = 0.22
-	lab.optics.customized[0] = true
+	act(func() {
+		lab.optics.current(false).ReflectStrength = 0.22
+		lab.optics.customized[0] = true
+	})()
 	tt.Frame()
 	darkOrigStrength := lab.optics.current(true).ReflectStrength
-	lab.dark = true
+	act(func() { lab.dark = true })()
 	tt.Frame()
 	if glassOpticsNow.ReflectStrength != darkOrigStrength {
 		t.Fatalf("切深色后应使用深色独立参数 %.2f，实际 %.2f", darkOrigStrength, glassOpticsNow.ReflectStrength)
 	}
-	lab.dark = false
+	act(func() { lab.dark = false })()
 	tt.Frame()
 	if glassOpticsNow.ReflectStrength != 0.22 {
 		t.Fatalf("切回浅色后应保留浅色微调值 0.22，实际 %.2f", glassOpticsNow.ReflectStrength)
 	}
 
 	// 验证缩放、深浅主题切换、Popover 打开与中断关闭
-	lab.dark = true
+	act(func() { lab.dark = true })()
 	tt.Resize(float32(1120), float32(740))
 	tt.Frame()
-	lab.optics.medPopOpen = true
+	act(func() { lab.optics.medPopOpen = true })()
 	tt.Frame()
-	lab.optics.medPopOpen = false
+	act(func() { lab.optics.medPopOpen = false })()
 	tt.Frame()
 
 	// 离开光学实验页时应自动恢复原版默认（Active=false），不污染其他页面
@@ -467,9 +469,11 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	lab.page = labOptics
-	lab.optics.showTuner = true
-	lab.optics.medPopOpen = true
+	act(func() {
+		lab.page = labOptics
+		lab.optics.showTuner = true
+		lab.optics.medPopOpen = true
+	})()
 
 	tt := ui.NewTester(func() {
 		lab.syncEnvironment()
@@ -481,7 +485,7 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
 	checkNoHan := func(scene int) {
-		lab.optics.sceneIdx = scene
+		act(func() { lab.optics.sceneIdx = scene })()
 		tt.Frame()
 		for _, s := range tt.Texts() {
 			for _, r := range s {

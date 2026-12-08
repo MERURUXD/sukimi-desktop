@@ -63,7 +63,7 @@ func extensionFind(t *testing.T, b *browse, pkg string) extension {
 func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	h := extensionHarness(t)
 	b := h.a.browse
-	b.query = "星砂漫画"
+	act(func() { b.query = "星砂漫画" })()
 	h.tt.Frame()
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
@@ -85,7 +85,7 @@ func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	if extensionFind(t, b, "fake.xingsha").installed || slices.ContainsFunc(b.sources, func(s source) bool { return s.name == "星砂漫画" }) {
 		t.Fatal("卸载后扩展或图源状态没有更新")
 	}
-	b.query = "青空漫画"
+	act(func() { b.query = "青空漫画" })()
 	h.tt.Frame()
 	h.click(zh.BrowseActionUpdateNamed("青空漫画"))
 	extensionDone(h)
