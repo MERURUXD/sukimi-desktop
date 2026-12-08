@@ -1080,14 +1080,13 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	// 点击分区的翻页箭头：鼠标移动后显示一会儿。
 	turnWake := ui.NewSignal(true)
 	var cancelTurn func()
-	wakeTurn := func() {
-		turnWake.Set(true)
+	hideTurn := func() {
 		if cancelTurn != nil {
 			cancelTurn()
 		}
 		cancelTurn = c.After(barIdle, func() { turnWake.Set(false) })
 	}
-	wakeTurn()
+	hideTurn()
 	ui.OnCleanup(func() { cancelTurn() })
 	showTurn := func() bool {
 		epoch.Get()
@@ -1172,7 +1171,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 		now := c.Now()
 		r.px, r.py = x, y
-		wakeTurn()
+		turnWake.Set(true)
+		hideTurn()
 		if y < barWake || y >= r.viewH-barWake {
 			r.barSince = now
 			barWakeSig.Set(true)
