@@ -77,14 +77,10 @@ func (l *labState) iconsPage() {
 					ui.Text(m.LabIconsVariantLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
 					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					capsuleTabsWith(&l.iconVariant, capsuleTabsOpts{Size: sizeSM}, vLabels...)
-					ui.Watch(live(func() int { return l.iconVariant }), func(v, prev int) {
-						if v != prev {
-							l.iconSpotSeq++
-							l.logEvent("Variant → " + vLabels[v])
-						}
-					})
+					capsuleTabsWith(&l.iconVariant, capsuleTabsOpts{Size: sizeSM}, vLabels...).OnChange(act(func() {
+						l.iconSpotSeq++
+						l.logEvent("Variant → " + vLabels[l.iconVariant])
+					}))
 				})
 				// 字重线宽切换
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -92,14 +88,10 @@ func (l *labState) iconsPage() {
 					ui.Text(m.LabIconsStrokeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					sLabels := []string{"1.5", "2.0", "2.25", "2.5"}
 					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					capsuleTabsWith(&l.iconStrokeIdx, capsuleTabsOpts{Size: sizeSM}, sLabels...)
-					ui.Watch(live(func() int { return l.iconStrokeIdx }), func(v, prev int) {
-						if v != prev {
-							l.iconSpotSeq++
-							l.logEvent("Stroke → " + sLabels[v])
-						}
-					})
+					capsuleTabsWith(&l.iconStrokeIdx, capsuleTabsOpts{Size: sizeSM}, sLabels...).OnChange(act(func() {
+						l.iconSpotSeq++
+						l.logEvent("Stroke → " + sLabels[l.iconStrokeIdx])
+					}))
 				})
 				// 预览尺寸切换
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -107,13 +99,9 @@ func (l *labState) iconsPage() {
 					ui.Text(m.LabIconsSizeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					szLabels := []string{"16", "20", "24", "32"}
 					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					capsuleTabsWith(&l.iconSizeIdx, capsuleTabsOpts{Size: sizeSM}, szLabels...)
-					ui.Watch(live(func() int { return l.iconSizeIdx }), func(v, prev int) {
-						if v != prev {
-							l.logEvent("Size → " + szLabels[v] + " DIP")
-						}
-					})
+					capsuleTabsWith(&l.iconSizeIdx, capsuleTabsOpts{Size: sizeSM}, szLabels...).OnChange(act(func() {
+						l.logEvent("Size → " + szLabels[l.iconSizeIdx] + " DIP")
+					}))
 				})
 			})
 		})
