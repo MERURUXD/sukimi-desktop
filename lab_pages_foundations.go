@@ -33,7 +33,6 @@ func (l *labState) foundationsPage() {
 			{"Danger", "错误 / 危险", tk.Danger, false},
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, s := range swatches {
 				ui.Column().Style(style.Width(124), style.Gap(6)).Children(func() {
 					attrs := []style.Attr{style.Height(44), style.Radius(radiusMD), style.Background(s.col)}
@@ -54,7 +53,6 @@ func (l *labState) foundationsPage() {
 
 		// 明暗双主题并置对比条（演示 ui.Themed 局部切换）
 		ui.Row().Style(style.Wrap(true), style.Gap(12), style.Margin(6, 0, 0, 0)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, pair := range []struct {
 				label string
 				th    *ui.Theme
@@ -99,7 +97,6 @@ func (l *labState) foundationsPage() {
 			{"fontSmall", "12 DIP · Muted · tnum", fontSmall, 400},
 		}
 		ui.Column().Style(style.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, tr := range tiers {
 				ui.Row().Style(style.Gap(14), style.Align(style.Baseline)).Children(func() {
 					ui.Column().Style(style.Width(156), style.NoShrink(true), style.Gap(1)).Children(func() {
@@ -131,7 +128,6 @@ func (l *labState) foundationsPage() {
 			// 间距柱状标尺
 			ui.Column().Style(style.Grow(1), style.Basis(280), style.Gap(8)).Children(func() {
 				ui.Text(m.LabFoundSpaceScale()).Style(style.FontSize(fontBody), style.FontWeight(600))
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, sp := range []struct {
 					name string
 					px   float32

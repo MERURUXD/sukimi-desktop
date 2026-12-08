@@ -66,7 +66,6 @@ func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
 
 	// ⌘ + 滚轮缩放
 	r := h.a.reader
-	// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400})
 	if r.zoom != 1.25 {
 		t.Errorf("⌘+滚轮没有放大：%v", r.zoom)

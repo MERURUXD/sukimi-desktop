@@ -119,7 +119,6 @@ func (l *labState) iconsPage() {
 							})
 						}
 						canvas.Children(func() {
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 							animLineIcon(selIcon, 48, curStroke, curVariant, iconAnimOpts{
 								Hovered: stageHov.Get,
 								PlaySeq: live(func() uint64 { return l.iconSpotSeq }),
@@ -177,7 +176,6 @@ func (l *labState) iconsPage() {
 								}
 								tile.Children(func() {
 									ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 										animLineIcon(selIcon, 24, curStroke, v, iconAnimOpts{
 											Hovered: tileHov.Get,
 											PlaySeq: live(func() uint64 { return l.iconSpotSeq }),
@@ -211,7 +209,6 @@ func (l *labState) iconsPage() {
 								}
 								tile.Children(func() {
 									ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 										animLineIcon(selIcon, 24, sw, curVariant, iconAnimOpts{
 											Hovered: tileHov.Get,
 											PlaySeq: live(func() uint64 { return l.iconSpotSeq }),
@@ -291,7 +288,6 @@ func (l *labState) iconsPage() {
 		}
 
 		totalMatched := 0
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, grp := range appIconGroups {
 			var matched []*lineicon.Icon
 			for _, name := range grp.icons {
@@ -326,7 +322,6 @@ func (l *labState) iconsPage() {
 							Style(s.Width(116), s.Height(96), s.Padding(10, 8), s.Radius(radiusMD), s.Background(tileBg), s.Align(s.Center), s.Justify(s.Center))
 						tileHov := ui.NewSignal(false)
 						tile.OnHover(tileHov.Set)
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						// hover via style.Hover on tile creation
 						if selected || tk.HighContrast {
 							tile.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
@@ -334,7 +329,6 @@ func (l *labState) iconsPage() {
 						tile.Children(func() {
 							ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 								ui.Box().Style(s.Width(36), s.Height(36), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 									animLineIcon(ic, curSize, curStroke, curVariant, iconAnimOpts{
 										Hovered: tileHov.Get,
 										PlaySeq: live(func() uint64 { return l.iconPlaySeq }),

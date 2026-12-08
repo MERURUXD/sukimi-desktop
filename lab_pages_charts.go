@@ -186,6 +186,14 @@ func (l *labState) chartsPage() {
 	ch := l.charts()
 	// 首页卡片是实底，外壳用画布色，卡片才像在首页里一样比底色亮一档
 	canvas := kitTokens().Canvas
+	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里，内容要自己跟上。
+	ui.Dynamic(func() {
+		epoch.Get()
+		l.chartsPageBody(c, m, ch, canvas)
+	})
+}
+
+func (l *labState) chartsPageBody(c *ui.Context, m locales.Messages, ch *labChartData, canvas style.Color) {
 	l.labSpecimen(m.LabChartsRating(), "bgmRating · ratingMeta", func() {
 		ui.Row().Children(func() {
 			capsuleTabs(&ch.ratingIdx, m.LabChartsRatingMine(), m.LabChartsRatingPublic(), m.LabChartsRatingNone())
@@ -196,11 +204,11 @@ func (l *labState) chartsPage() {
 		ui.Row().Style(style.Gap(12), style.Wrap(true), style.Align(style.Center)).Children(func() {
 			capsuleTabs(&ch.statsIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
 			capsuleTabs(&ch.statsData, m.LabChartsYear(), m.LabChartsFresh())
-			softButton(m.LabChartsReplay()).OnClick(func() {
+			softButton(m.LabChartsReplay()).OnClick(act(func() {
 				ch.statsYear.stats.enterAt = c.Now()
 				ch.statsFresh.stats.enterAt = c.Now()
 				l.logEvent(m.LabChartsReplay())
-			})
+			}))
 		})
 		p := ch.statsYear
 		if ch.statsData == 1 {
@@ -256,40 +264,43 @@ func (l *labState) chartsRating(ch *labChartData) {
 func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 	c := ui.Current()
 	wrap := ui.Column().Key("chart-wrap-" + id).Style(style.Width(style.Fill))
-	avail := wrap.LayoutBounds().W
-	if avail <= 0 {
-		avail = 880
-	}
-	w := avail
-	switch width {
-	case 0:
-		w = home.HalfW(avail)
-	case 2:
-		w = 1360
-	}
-	mod := homeModuleByID(id)
-	inner := w
-	if !mod.bare {
-		inner -= 2 * homeCardPad
-	}
-	b, ok := mod.block(l.host, p, max(inner, 0))
-	card := func() {
-		frame := ui.Column().Key("chart-card-"+id).Style(style.Width(w), style.Height(home.CardH), style.Radius(chromeR), style.NoShrink(true)).
-			Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
-		homeCardFrame(frame, mod, ui.Untrack(c.Theme))
-		frame.Children(func() {
-			if ok {
-				homeCardFace(mod, b, inert)
+	sz := wrap.Size()
+	wrap.Children(func() {
+		// 宽屏档比容器宽才横滚；容器宽要等排出来，分段档位由外层 epoch 重建带进来。
+		ui.Dynamic(func() {
+			avail := sz.Get().Width
+			if avail <= 0 {
+				avail = 880
+			}
+			w := avail
+			switch width {
+			case 0:
+				w = home.HalfW(avail)
+			case 2:
+				w = 1360
+			}
+			mod := homeModuleByID(id)
+			inner := w
+			if !mod.bare {
+				inner -= 2 * homeCardPad
+			}
+			b, ok := mod.block(l.host, p, max(inner, 0))
+			card := func() {
+				frame := ui.Column().Key("chart-card-"+id).Style(style.Width(w), style.Height(home.CardH), style.Radius(chromeR), style.NoShrink(true)).
+					Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
+				homeCardFrame(frame, mod, ui.Untrack(c.Theme))
+				frame.Children(func() {
+					if ok {
+						homeCardFace(mod, b, inert)
+					}
+				})
+			}
+			if w > avail {
+				ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Key("chart-scroll-" + id).Children(card)
+			} else {
+				card()
 			}
 		})
-	}
-	wrap.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if w > avail {
-			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Key("chart-scroll-" + id).Children(card)
-		} else {
-			card()
-		}
 	})
 }
 

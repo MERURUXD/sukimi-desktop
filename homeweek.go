@@ -100,7 +100,6 @@ func (pal weekPalette) forLane(id string) style.Color {
 // 分页大小，测试可调小以验证翻页。
 var weekPage = 1000
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // 这一周与本月更新共用更新数据：启用月历后起点提前至月初，周视图直接从中截取 7 天。
 type homeWeek struct {
 	ups       []home.Update

@@ -25,8 +25,6 @@ type read struct {
 	hidden          bool
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type history struct {
 	rows    []read // 按服务端返回倒序（含已隐藏项）
 	more    bool

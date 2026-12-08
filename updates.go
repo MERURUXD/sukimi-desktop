@@ -32,7 +32,6 @@ type update struct {
 	read, downloaded    bool
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type updates struct {
 	rows      []update // 服务端返回顺序，已剔除入库时初始抓取的章节
 	raw       int      // 服务端累计返回的原始条数（含被过滤项），从头重取时取这么多

@@ -30,8 +30,6 @@ type chapter struct {
 
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type detail struct {
 	m          *manga
 	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的

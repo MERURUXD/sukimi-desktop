@@ -68,7 +68,6 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(lightTheme)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): this handler changes clicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			kitButton("主操作", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, Icon: iconPlay}).OnClick(func() {
 				clicks++
 			})
@@ -81,7 +80,6 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 			kitButton("危险操作", kitButtonOpts{Variant: btnDanger, Size: sizeSM}).OnClick(func() {
 				clicks++
 			})
-			// TODO(mygo 1.0): this handler changes loadingClicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			kitButton("加载中", kitButtonOpts{Variant: btnPrimary, Loading: true}).OnClick(func() {
 				loadingClicks++
 			})
@@ -112,7 +110,6 @@ func TestKitCheckAndRadioRows(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(6)).Children(func() {
-			// TODO(mygo 1.0): this handler changes checked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			kitCheckRow("chk", "自动检查更新", "启动后静默检查", func() bool { return checked }, func() bool { return false }, nil, nil).OnClick(func() {
 				checked = !checked
 			})

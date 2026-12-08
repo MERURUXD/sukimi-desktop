@@ -50,7 +50,6 @@ func (l *labState) controlsPage() {
 				}).OnClick(act(func() {
 					l.logEvent("Cover Accent 主按钮触发")
 				}))
-				// TODO(mygo 1.0): this handler changes l.btnSelected, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				kitButton(glassLabel, kitButtonOpts{
 					Variant:   btnGlass,
 					Size:      sz,
@@ -195,7 +194,6 @@ func (l *labState) controlsPage() {
 						l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread"),
 						l.copy("离线", "本机副本", "已下载到本机缓存的离线副本", "Offline"),
 					}
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.seg3, capsuleTabsOpts{Size: sz}, seg3Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg3 }), func(v, prev int) {
 						if v != prev {
@@ -203,7 +201,6 @@ func (l *labState) controlsPage() {
 						}
 					})
 					seg4Labels := []string{m.LabCtrlSinglePage(), m.LabCtrlDoublePage(), m.LabCtrlStrip(), m.LabCtrlFitWidth()}
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.seg4, capsuleTabsOpts{Size: sz}, seg4Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg4 }), func(v, prev int) {
 						if v != prev {
@@ -214,21 +211,18 @@ func (l *labState) controlsPage() {
 				// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
 					ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segSM, capsuleTabsOpts{Size: sizeSM}, "SM", "32", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segSM }), func(v, prev int) {
 						if v != prev {
 							l.logEvent(fmt.Sprintf("Tabs SM → %d", v))
 						}
 					})
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segMD, capsuleTabsOpts{Size: sizeMD}, "MD", "36", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segMD }), func(v, prev int) {
 						if v != prev {
 							l.logEvent(fmt.Sprintf("Tabs MD → %d", v))
 						}
 					})
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabsWith(&l.segLG, capsuleTabsOpts{Size: sizeLG}, "LG", "44", "DIP").Disabled(off)
 					ui.Watch(live(func() int { return l.segLG }), func(v, prev int) {
 						if v != prev {

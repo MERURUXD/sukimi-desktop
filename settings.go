@@ -485,7 +485,6 @@ func (a *app) readerKeysPage() {
 		note = m.SettingsReaderNoteStrip()
 	}
 	settingsSection("", note, func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, k := range readerKeys {
 			name := k.name(m)
 			settingLine(func() { settingName(name) }, func() {

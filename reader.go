@@ -60,7 +60,6 @@ type upscaleViewKey struct {
 	twoUp        bool
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type reader struct {
 	cfg    *config
 	d      *detail
@@ -1167,7 +1166,6 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 func (a *app) pageBody(i int) {
 	c := ui.Current()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if msg := a.reader.pages[i].err; msg != nil {
 		// 页槽只在图或失败与否变化时重建；阅读背景和主题色要跟着设置变。
 		ink := func() style.Color {

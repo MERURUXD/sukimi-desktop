@@ -142,7 +142,6 @@ func (l *labState) overlayDialogs() {
 		ui.Column().Style(s.Gap(2)).Children(func() {
 			for i, name := range names {
 				idx := i
-				// TODO(mygo 1.0): this handler changes l.sheetChecks[idx], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				kitCheckRow(fmt.Sprintf("lab-sh-chk-%d", i), name, "",
 					live(func() bool { return l.sheetChecks[idx] }), func() bool { return false },
 					act(func() { l.sheetChecks[idx] = !l.sheetChecks[idx] }),
@@ -320,9 +319,7 @@ func (l *labState) motionPage() {
 			{"kitSpringFluid", "260ms · Bounce 0.12", kitSpringFluid},
 			{"kitSpringSettle", "220ms · Bounce 0.00", kitSpringSettle},
 		}
-		target := float32(b2i(l.springFired))
 		ui.Column().Style(s.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, tr := range tracks {
 				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Width(210), s.NoShrink(true), s.Gap(1)).Children(func() {
@@ -331,7 +328,7 @@ func (l *labState) motionPage() {
 					})
 					lane := ui.Box().Key("mot-lane-"+fmt.Sprint(i)).Style(s.Grow(1), s.Height(28), s.Radius(14), s.Background(tk.SurfaceSubtle))
 					anim := ui.NewAnimated(0, ui.Animation{Spring: tr.opt})
-					ui.Watch(live(func() float32 { return target }), func(v, _ float32) {
+					ui.Watch(live(func() float32 { return float32(b2i(l.springFired)) }), func(v, _ float32) {
 						if reduce {
 							anim.Jump(v)
 						} else {
@@ -357,11 +354,11 @@ func (l *labState) motionPage() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(m.LabMotMorphProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotMorphProgress()).Style(s.Width(240))
-			ui.Textf("%.0f%%", l.morphScrub*100).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
+			ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", l.morphScrub*100) })).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
 		})
 		// 在高对比彩条舞台上实时绘制 Platter + Drop 融合过程，直观检视液桥颈部折射与法线连续性
 		stage := ui.Box().Key("mot-morph-stage").Style(s.Height(168), s.Radius(radiusMD), s.Overflow(s.Clip))
-		u := float32(l.morphScrub)
+		stageSize := stage.Size()
 		stripes := []s.Color{
 			s.RGB(236, 92, 112), s.RGB(28, 28, 34), s.RGB(250, 214, 92), s.RGB(72, 132, 230),
 			s.RGB(245, 245, 245), s.RGB(56, 178, 140), s.RGB(150, 90, 210), s.RGB(30, 30, 34),
@@ -372,30 +369,35 @@ func (l *labState) motionPage() {
 					ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.Background(stripes[i%len(stripes)]))
 				}
 			})
-			// 水滴居中铺展：按舞台实际宽度计算起点，让液桥融合视觉重心落在舞台中央
-			stageW := stage.LayoutBounds().W
-			if stageW <= 0 {
-				stageW = 720
-			}
-			baseX := max((stageW-360)*0.5, 28)
-			drop := ui.Rect{X: baseX, Y: 66, W: 84, H: 36}
-			plW := lerp(84, 240, u)
-			plH := lerp(36, 128, u)
-			plX := lerp(baseX, baseX+112, u)
-			plY := 84 - plH/2
-			plR := lerp(18, 24, u)
-			mergeK := float32(36) * (4 * u * (1 - u)) // 中段液桥融合最强，起止收归零
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Material(morphSurface{
-				Platter:            ui.Rect{X: plX, Y: plY, W: plW, H: plH},
-				PlatterR:           plR,
-				Drop:               drop,
-				DropR:              18,
-				Merge:              mergeK,
-				StyleMix:           u,
-				Alpha:              1,
-				DropInteractive:    true,
-				PlatterInteractive: false,
-				Rev:                glassRev,
+			// 水滴居中铺展：按舞台实际宽度计算起点，让液桥融合视觉重心落在舞台中央。
+			// 滑条经 touch 改 morphScrub，这一页不跟 epoch 整页重建，几何放在 Dynamic 里。
+			ui.Dynamic(func() {
+				epoch.Get()
+				u := float32(l.morphScrub)
+				stageW := stageSize.Get().Width
+				if stageW <= 0 {
+					stageW = 720
+				}
+				baseX := max((stageW-360)*0.5, 28)
+				drop := ui.Rect{X: baseX, Y: 66, W: 84, H: 36}
+				plW := lerp(84, 240, u)
+				plH := lerp(36, 128, u)
+				plX := lerp(baseX, baseX+112, u)
+				plY := 84 - plH/2
+				plR := lerp(18, 24, u)
+				mergeK := float32(36) * (4 * u * (1 - u)) // 中段液桥融合最强，起止收归零
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Material(morphSurface{
+					Platter:            ui.Rect{X: plX, Y: plY, W: plW, H: plH},
+					PlatterR:           plR,
+					Drop:               drop,
+					DropR:              18,
+					Merge:              mergeK,
+					StyleMix:           u,
+					Alpha:              1,
+					DropInteractive:    true,
+					PlatterInteractive: false,
+					Rev:                glassRev,
+				})
 			})
 		})
 	})
@@ -407,12 +409,15 @@ func (l *labState) motionPage() {
 			slider(&l.lensScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensPos()).Style(s.Width(200))
 			ui.Text(m.LabMotLensZoom()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.lensZoom, 0, 0.28, ui.SliderOptions{Step: 0.01}).Label(m.LabMotLensZoom()).Style(s.Width(140))
-			kitButton(m.LabMotLensAuto(), kitButtonOpts{
-				Variant: btnSecondary, Size: sizeSM, On: l.lensAutoSweep,
-			}).OnClick(act(func() {
-				l.lensAutoSweep = !l.lensAutoSweep
-				l.logEvent(fmt.Sprintf("Auto sweep → %v", l.lensAutoSweep))
-			}))
+			ui.Dynamic(func() {
+				epoch.Get()
+				kitButton(m.LabMotLensAuto(), kitButtonOpts{
+					Variant: btnSecondary, Size: sizeSM, On: l.lensAutoSweep,
+				}).OnClick(act(func() {
+					l.lensAutoSweep = !l.lensAutoSweep
+					l.logEvent(fmt.Sprintf("Auto sweep → %v", l.lensAutoSweep))
+				}))
+			})
 		})
 		lensStage := ui.Box().Key("mot-lens-stage").Style(s.Height(88), s.Radius(radiusMD), s.Overflow(s.Clip), s.Background(tk.SurfaceSubtle))
 		posSig := ui.NewSignal(float32(l.lensScrub))
@@ -445,6 +450,10 @@ func (l *labState) motionPage() {
 				}
 			})
 		})
+		ui.Effect(func() {
+			epoch.Get()
+			lensStage.Repaint()
+		})
 		lensStage.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			lw, lh := float32(132), float32(52)
 			x := r.X + 12 + max(r.W-24-lw, 0)*posSig.Peek()
@@ -465,26 +474,28 @@ func (l *labState) motionPage() {
 	l.labSpecimen(m.LabMotSlideAndReveal(), "rowSlide · themeShift Circular Clip", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Padding(4), s.Gap(4), s.Radius(radiusMD), s.Background(tk.SurfaceSubtle)).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for i, label := range []string{m.LabNavFoundations(), m.LabNavControls(), m.LabNavOverlays(), m.LabNavMotion()} {
-					on := l.slideTab == i
-					b := ui.ButtonBase().Key("mot-slide-"+fmt.Sprint(i)).Label(label).Style(s.Height(32), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
-					b.Children(func() {
-						if on {
-							rowSlide("mot-slide-demo", tk.SurfaceSelected, 8)
-						}
-						w := 400
-						if on {
-							w = 600
-						}
-						ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(s.Weight(w)), s.SingleLine(true))
-					})
-					idx, lbl := i, label
-					b.OnClick(act(func() {
-						l.slideTab = idx
-						l.logEvent("rowSlide → " + lbl)
-					}))
-				}
+				ui.Dynamic(func() {
+					epoch.Get()
+					for i, label := range []string{m.LabNavFoundations(), m.LabNavControls(), m.LabNavOverlays(), m.LabNavMotion()} {
+						on := l.slideTab == i
+						b := ui.ButtonBase().Key("mot-slide-"+fmt.Sprint(i)).Label(label).Style(s.Height(32), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
+						b.Children(func() {
+							if on {
+								rowSlide("mot-slide-demo", tk.SurfaceSelected, 8)
+							}
+							w := 400
+							if on {
+								w = 600
+							}
+							ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(s.Weight(w)), s.SingleLine(true))
+						})
+						idx, lbl := i, label
+						b.OnClick(act(func() {
+							l.slideTab = idx
+							l.logEvent("rowSlide → " + lbl)
+						}))
+					}
+				})
 			})
 			btn := kitButton(m.LabMotThemeReveal(), kitButtonOpts{
 				Variant: btnGlass, Size: sizeMD, Icon: iconLabSparkles,

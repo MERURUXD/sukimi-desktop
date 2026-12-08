@@ -212,7 +212,6 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 				}, func() {
 					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(10)).Children(func() {
 						ui.Text(mc.name).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(mygostyle.Bold))
-						// TODO(mygo 1.0): this handler changes clicked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 						softButton("确认操作").OnClick(func() {
 							clicked++
 						})

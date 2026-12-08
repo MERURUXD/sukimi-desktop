@@ -159,46 +159,50 @@ func (a *app) offlineOrphanRows() {
 	}
 	m := locales.In(c.Locale())
 
-	kinds := map[backend.Kind]int{}
-	for _, x := range o.items {
-		kinds[x.Owner.Kind]++
-	}
-	off := o.busy || a.offlineMoving
-	if len(o.items) == 0 {
-		return
-	}
-	settingsSection("", "", func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, x := range o.items {
-			title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
-			if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
-				title = m.SettingsOfflineOrphanAccount(backendName(x.Owner.Kind), strconv.Itoa(x.Owner.User))
-			}
-			var facts []string
-			if x.Chapters > 0 {
-				facts = append(facts, m.SettingsOfflineStored(x.Chapters, sizeText(m, x.Bytes)))
-			}
-			if x.Pending > 0 {
-				facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
-			}
-			owner := x.Owner
-			settingsTile().Label(title).Children(func() {
-				ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
-					if o.confirm != nil && *o.confirm == owner {
-						rowText(m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), s.Palette.TextMuted)
-						softButton(m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
-						settingsSolidButton("settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
-						return
-					}
-					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
-						settingName(title)
-						settingHint(strings.Join(facts, " · "))
-						settingHint(m.SettingsOfflineOrphanHint())
-					})
-					softButton(m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
-				})
-			})
+	// 目录是后台数完才到的，确认删除也会改这一列：设置页本身不跟 epoch 重建。
+	// 没有残留时不留空组，数完再出现。
+	ui.Dynamic(func() {
+		epoch.Get()
+		if len(o.items) == 0 {
+			return
 		}
+		settingsSection("", "", func() {
+			kinds := map[backend.Kind]int{}
+			for _, x := range o.items {
+				kinds[x.Owner.Kind]++
+			}
+			off := o.busy || a.offlineMoving
+			for _, x := range o.items {
+				title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
+				if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
+					title = m.SettingsOfflineOrphanAccount(backendName(x.Owner.Kind), strconv.Itoa(x.Owner.User))
+				}
+				var facts []string
+				if x.Chapters > 0 {
+					facts = append(facts, m.SettingsOfflineStored(x.Chapters, sizeText(m, x.Bytes)))
+				}
+				if x.Pending > 0 {
+					facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
+				}
+				owner := x.Owner
+				settingsTile().Label(title).Children(func() {
+					ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
+						if o.confirm != nil && *o.confirm == owner {
+							rowText(m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), s.Palette.TextMuted)
+							softButton(m.CommonCancel()).Disabled(off).OnClick(act(func() { o.confirm = nil }))
+							settingsSolidButton("settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
+							return
+						}
+						ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+							settingName(title)
+							settingHint(strings.Join(facts, " · "))
+							settingHint(m.SettingsOfflineOrphanHint())
+						})
+						softButton(m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm = &owner }))
+					})
+				})
+			}
+		})
 	})
 }
 

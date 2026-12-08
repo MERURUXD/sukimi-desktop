@@ -38,7 +38,6 @@ type searchHit struct {
 	err    catalogError
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type search struct {
 	q       string
 	back    string

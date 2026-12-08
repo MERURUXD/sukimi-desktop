@@ -164,16 +164,23 @@ func (l *labState) homeCardsPage() {
 	h := l.homeCards()
 	a := l.host
 	canvas := kitTokens().Canvas
+	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里。
+	ui.Dynamic(func() {
+		epoch.Get()
+		l.homeCardsBody(m, h, a, canvas)
+	})
+}
 
+func (l *labState) homeCardsBody(m locales.Messages, h *labHomeData, a *app, canvas s.Color) {
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "continue"), "continueBlock · contCard · contTicket · contEmpty", func() {
 		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			capsuleTabs(&h.contStyle, m.LabHomeStylePlain(), m.LabHomeStyleTicket())
 			capsuleTabs(&h.contWidth, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
 			capsuleTabs(&h.contState, m.LabHomeReading(), m.LabHomeNotStarted(), m.LabHomeCaughtUp(), m.LabChartsLoading())
-			softButton(m.LabHomeNextWork()).Disabled(h.contState != 0).OnClick(func() {
+			softButton(m.LabHomeNextWork()).Disabled(h.contState != 0).OnClick(act(func() {
 				h.page.cur = (h.page.cur + 1) % max(len(h.page.reads), 1)
 				l.logEvent(m.LabHomeNextWork())
-			})
+			}))
 		})
 		// 样式存在首页布局里；Lab 的宿主不保存配置，按选中的样式改就行
 		if a.cfg.Home.Style == nil {
@@ -203,10 +210,10 @@ func (l *labState) homeCardsPage() {
 		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			capsuleTabs(&h.randomIdx, m.LabChartsHalf(), m.LabChartsFull())
 			// 卡片标题行里的「换一批」跟着内容不接指针，这里放一个同样只加批次号的按钮
-			softButton(m.HomeRandomNewBatchShort()).OnClick(func() {
+			softButton(m.HomeRandomNewBatchShort()).OnClick(act(func() {
 				h.page.batch++
 				l.logEvent(m.HomeRandomNewBatch())
-			})
+			}))
 		})
 		l.labHomeCard("random", h.page, h.randomIdx, true)
 	})

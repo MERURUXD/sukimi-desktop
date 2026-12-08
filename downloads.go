@@ -22,7 +22,6 @@ type download struct {
 	tries          int
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type downloads struct {
 	queue     []download
 	running   bool

@@ -24,8 +24,6 @@ type extension struct {
 	installed, update, nsfw        bool
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type browse struct {
 	tab     int
 	srcLang langFilter

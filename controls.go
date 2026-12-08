@@ -37,7 +37,6 @@ func sectionHead(title, meta string, right func()) ui.Element {
 		if meta != "" {
 			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if right != nil {
 			ui.Spacer()
 			right()

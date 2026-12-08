@@ -426,7 +426,6 @@ func (a *app) ticketCompact(p *homePage, r homeRead, m *manga, g ticketGeo) {
 		a.contChapter(r, m, false, ticketLead(msgs, r)).Style(style.Margin(8, 0, 0, 0))
 		ticketFieldGrid(ticketFields(msgs, r, a.now.Unix())[:2], 12).Style(style.Margin(16, 0, 0, 0))
 		ui.Box().Style(style.Grow(1))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(p.reads) > 1 {
 			ui.Row().Style(style.Margin(0, 0, 10, 0)).Children(func() { a.ticketMinis(p, false) })
 		}

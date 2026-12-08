@@ -17,7 +17,6 @@ import (
 
 const labOptics = "optics"
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // labOpticsState 保存 Component Lab 玻璃光学实验页的全部交互状态。
 // params 与 customized 按 [0]=浅色、[1]=深色独立保存，切换明暗主题时互不覆盖。
 type labOpticsState struct {
@@ -288,7 +287,6 @@ func (l *labState) opticsPage() {
 				m.LabOpticsModeCombined(),
 			}
 			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-mode-scroll").Scrollbars(false).Children(func() {
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				capsuleTabs(&o.modeIdx, modeLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
 					o.applyMode(o.modeIdx, dark)
 					setGlassOptics(*o.current(dark))
@@ -388,7 +386,6 @@ func (l *labState) opticsPage() {
 			}
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Padding(focusRoom), style.Margin(-focusRoom)).Key("optics-scene-scroll").Scrollbars(false).Children(func() {
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabs(&o.sceneIdx, sceneLabels...).Style(style.NoShrink(true)).OnChange(act(func() {
 						l.logEvent("Scene → " + sceneLabels[o.sceneIdx])
 					}))
@@ -432,7 +429,6 @@ func (l *labState) opticsFlagToggle(dark bool, id, label string, field *bool) {
 	cur := o.current(dark)
 	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		toggle(live(func() bool { return *field }), act1(func(v bool) {
 			*field = v
 			cur.Active = true
@@ -455,7 +451,6 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, look glassLook, 
 			lbl := sp.label(m)
 			ui.Row().Style(style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(lbl).Style(style.FontSize(fontSmall), style.Width(128), style.SingleLine(true), style.NoShrink(true))
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				slider(&val, sp.min, sp.max, ui.SliderOptions{Step: sp.step}).Label(lbl).Style(style.Grow(1), style.MinWidth(80)).OnChange(act(func() {
 					sp.set(cur, val)
 					cur.Active = true
@@ -662,7 +657,6 @@ func (l *labState) opticsMockSidebarContent() {
 	}
 	ui.Column().Style(style.Grow(1), style.Padding(4, navInset-1, 6, navInset-1), style.Gap(2)).Children(func() {
 		navGroup(t, m.NavReadingGroup())
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, it := range entries {
 			if it.id == sectionBrowse {
 				navGroup(t, m.NavDiscoverGroup())
@@ -724,7 +718,6 @@ func (l *labState) opticsFiveModeStrip(dark bool) {
 	coverB := o.covers[(o.heroCoverIdx+2)%len(o.covers)]
 
 	ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, item := range modes {
 			opt := glassOpticsPreset(item.mode, dark)
 			optCopy := opt
@@ -877,7 +870,6 @@ func (l *labState) opticsMediumAndMorphStage() {
 		// 右侧常驻中型浮动玻璃菜单卡片（不需点击即能直接对照与截屏，并测试相邻玻璃边界）
 		ui.Column().Key("optics-static-float-menu").Style(style.Position(style.Absolute), style.Right(18), style.Top(18), style.Width(236), style.Padding(menuPad), style.Gap(4), style.Radius(menuR), style.Background(style.Transparent)).Material(liquid{optics: cur}).Children(func() {
 			ui.Text(m.LabOpticsFloatMenuHeading()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted), style.Padding(4, 10, 4, 10))
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, it := range []struct {
 				id, text string
 				selected bool

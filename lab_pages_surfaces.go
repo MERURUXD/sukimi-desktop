@@ -30,7 +30,6 @@ func (l *labState) navigationPage() {
 						l.copy("追更", "每周追更", "正在追更连载的关注列表", "Following"),
 						l.copy("稍后", "稍后再看", "标记为稍后再看的作品", "Later"),
 					}
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					capsuleTabs(&l.navBarTab, tabLabels...)
 					ui.Spacer()
 					flt := kitIconButton(m.LabNavFilter(), iconFilter, kitButtonOpts{
@@ -88,7 +87,6 @@ func (l *labState) navigationPage() {
 						{"updates", m.NavUpdates(), iconUpdates, "12", ""},
 						{"downloads", m.NavDownloads(), iconDownloads, "", "4"},
 					}
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, it := range items {
 						on := l.navSideDemo == it.id
 						row := ui.ButtonBase().Key("nav-side-"+it.id).Label(it.label).Style(
@@ -171,7 +169,6 @@ func (l *labState) cardsPage() {
 					{cardSubtle, m.LabCardsSubtleTitle(), m.LabCardsSubtleDesc(), "R20 · fillColor"},
 					{cardGlass, m.LabCardsGlassTitle(), m.LabCardsGlassDesc(), "R20 · navGlass"},
 				}
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, cd := range cards {
 					kitCard(kitCardOpts{Kind: cd.kind, Radius: radiusLG, Padding: space4, Gap: space2}, func() {
 						ui.Text(cd.title).Style(s.FontSize(fontTitle), s.FontWeight(600), s.SingleLine(true))
@@ -208,7 +205,6 @@ func (l *labState) cardsPage() {
 				{l.copy("蓝色时期", "蓝色时期 · Blue Period", "蓝色时期：艺大备考与油画色彩探索记录", "Blue Period"), "尚未开始 · 共 72 话", false, 12, 72},
 			}
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Start)).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, item := range titles {
 					picked := l.cardsPicking && l.cardsPicked[i]
 					tile := ui.Column().Key("lab-cover-"+strconv.Itoa(i)).Style(s.Width(148), s.Gap(8)).Focusable()
@@ -270,7 +266,6 @@ func (l *labState) cardsPage() {
 					{"第 137 话 · 北方高原", "3 天前 · 已缓存本机副本", "离线", toneSuccess, 1},
 					{"第 136 话 · 昔日旅伴", "1 周前 · 已读完", "已读", toneNeutral, 2},
 				}
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, r := range rows {
 					idx, title := i, r.title
 					kitListRow(r.title, r.sub, func() {

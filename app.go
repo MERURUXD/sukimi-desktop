@@ -37,8 +37,6 @@ const (
 	sectionSettings = "settings"
 )
 
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type app struct {
 	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
 	post          func(func())

@@ -16,8 +16,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // 拉取列表会触发服务端向图源抓取并写入数据库（不进书库），耗时较长且可能失败。
 type sourcePage struct {
 	src          source

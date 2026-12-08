@@ -3,6 +3,7 @@ package main
 import (
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -201,19 +202,41 @@ func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
 	return p.image
 }
 
+// pageEnhanceKey 是这一页现在用的增强：翻页视图的页槽不含它，换档不能靠整行重建。
+type pageEnhanceKey struct {
+	mode  string
+	sharp bool
+}
+
 func (a *app) pageImage(p page, label string) ui.Element {
-	mode := a.activeEnhance()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if mode == enhanceOff {
-		return ui.Image(p.image).Fit(ui.Contain).Label(label)
-	}
-	bmp := a.displayPageBitmap(p, mode)
-	el := ui.Box().Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
-		paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
+	c := ui.Current()
+	el := ui.Box().Label(label)
+	el.Children(func() {
+		// 设置改档会 touch；按住 O 只改 compareOrig，不进 epoch，所以键自己读按键。
+		ui.DynamicOn(func() pageEnhanceKey {
+			epoch.Get()
+			mode := a.cfg.readerEnhance()
+			if r := a.reader; r != nil && !a.motion.entering() && r.pop == popNone && a.motion == nil && mode != enhanceOff {
+				if c.KeyDown(ui.KeyO) && c.Modifiers() == 0 {
+					mode = enhanceOff
+				}
+			}
+			return pageEnhanceKey{mode: mode, sharp: mode != enhanceOff && a.cfg.readerSharpen()}
+		}, func(k pageEnhanceKey) {
+			fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+			if k.mode == enhanceOff {
+				ui.Image(p.image).Fit(ui.Contain).Style(fill)
+				return
+			}
+			bmp := a.displayPageBitmap(p, k.mode)
+			box := ui.Box().Style(fill).Draw(func(painter *ui.Painter, r ui.Rect) {
+				paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
+			})
+			if k.sharp {
+				box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+			}
+		})
 	})
-	if a.activeSharpen() {
-		el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
-	}
 	return el
 }
 

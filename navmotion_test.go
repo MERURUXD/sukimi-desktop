@@ -36,7 +36,6 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 					tt := ui.NewTesterWith(func() {
 						ui.Themed(th).Style(style.Background(style.Transparent), style.Width(200)).Children(func() {
 							ui.Sidebar(sel, func() {
-								// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								for i, r := range navMotionRefs {
 									ui.SidebarItem(fmt.Sprint("ref", i), r.svg, "").Label(fmt.Sprint("ref", i)).Style(style.Height(34), style.Padding(0, 12), style.Gap(navGlyphGap))
 									it := ui.SidebarItem(fmt.Sprint("glyph", i), nil, "").Label(fmt.Sprint("glyph", i)).Style(style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Gap(navGlyphGap))
