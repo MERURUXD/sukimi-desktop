@@ -74,6 +74,14 @@ func (a *app) toastView() {
 
 	ui.ToastViewportBase(func(v ui.Element) {
 		// 空的视口只有内边距，不能接点击，否则盖住底下的侧栏和底栏。里面的提示条照常可点。
+		// mygo 的提示条层永远盖在其它浮层之上：开着菜单时先让开，否则靠底的菜单项点不到
+		yield := live(a.anyMenuOpen)
+		v.IgnoreInput(yield).Style(s.Opacity(func() float32 {
+			if yield() {
+				return 0
+			}
+			return 1
+		}))
 		v.PassThrough(true).Style(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
 			s.PaddingRight(edge),

@@ -119,7 +119,7 @@ func (a *app) categoryRow(sh *categorySheet, k libraryCategoryChoice, busy bool)
 	want := !k.inAll
 	kitCheckRow(
 		"cat-"+strconv.Itoa(k.id), k.name, "",
-		func() bool { return k.inAll },
+		live(func() bool { return k.inAll }),
 		live(func() bool { return a.libraryWriting }),
 		func() { a.changeLibraryCategory(sh.ids, k.id, want) },
 		func() {

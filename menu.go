@@ -69,6 +69,19 @@ func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuIte
 		ox: b.X + b.W, oy: b.Y + b.H}
 }
 
+// anyMenuOpen 报告是否开着右键菜单或下拉菜单。
+func (a *app) anyMenuOpen() bool {
+	if a.menu != nil {
+		return true
+	}
+	for _, m := range a.menus {
+		if m.open {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) rowMenuOpen(key any) func() bool {
 	return live(func() bool { return a.menu != nil && a.menu.key == key })
 }
