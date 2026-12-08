@@ -32,17 +32,6 @@ func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(trackers)
 	fakePublicBangumi(t, h, nil)
-	// 公开评分在后台写缓存文件；不等它写完，临时目录删不干净
-	t.Cleanup(func() {
-		h.until("公开评分请求收尾", func() bool {
-			for _, m := range h.a.bangumiData().mangas {
-				if m.running {
-					return false
-				}
-			}
-			return true
-		})
-	})
 	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })

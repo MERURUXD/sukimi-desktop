@@ -77,6 +77,7 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { h.a.stop() })
+	t.Cleanup(h.settleBangumi) // 后注册的先跑：会话停掉前先等完
 	h.a.bangumiClient = offlineBangumi(t)
 	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
 	if h.fake.Now.IsZero() {
@@ -84,6 +85,37 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	}
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	return h
+}
+
+// settleBangumi 等公开评分请求收尾：它在后台写缓存文件，不等完临时目录删不干净。
+func (h *harness) settleBangumi() {
+	running := func() bool {
+		if h.a.bangumi == nil {
+			return false
+		}
+		for _, m := range h.a.bangumi.mangas {
+			if m.running {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.After(5 * time.Second)
+	for running() {
+		h.mu.Lock()
+		fns := h.pending
+		h.pending = nil
+		h.mu.Unlock()
+		for _, fn := range fns {
+			fn()
+		}
+		select {
+		case <-h.wake:
+		case <-time.After(10 * time.Millisecond):
+		case <-deadline:
+			return
+		}
+	}
 }
 
 // downable 在 h.down 为真时直接断开连接，模拟断网。
