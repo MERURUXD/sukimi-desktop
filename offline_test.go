@@ -342,6 +342,26 @@ func TestServerLostOffersOfflineShelf(t *testing.T) {
 	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
 }
 
+// 从掉线提示改看副本时人还在主界面上：探测期间首页会按新会话重新取下载队列并轮询，
+// 进了离线书架这条轮询必须停掉，否则到点拿空连接发请求，整个应用崩掉。
+func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
+	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	h.click(zh.NavHome())
+	h.until("首页取到下载队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+
+	h.down.Store(true)
+	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
+	h.until("确认掉线", func() bool { return h.a.outage })
+	h.settle()
+	h.click(zh.ServerLostReadOffline())
+	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
+
+	later := time.Now().Add(10 * downloadsPoll)
+	h.until("过了一个轮询间隔", func() bool { return time.Now().After(later) })
+}
+
 func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
