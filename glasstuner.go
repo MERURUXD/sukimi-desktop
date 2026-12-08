@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -64,24 +66,23 @@ func (a *app) glassSettings() {
 	if dark {
 		mode = m.SettingsGlassDark()
 	}
-	tuned := *glassSaved(a.cfg, dark) != nil
-	settingsSection(m.SettingsGlass(), "", func() { a.glassRows(m, mode, dark, tuned) })
+	settingsSection(m.SettingsGlass(), "", func() { a.glassRows(m, mode, dark) })
 }
 
-func (a *app) glassRows(m locales.Messages, mode string, dark, _ bool) {
-	ui.Dynamic(func() {
-		epoch.Get()
-		tuned := *glassSaved(a.cfg, dark) != nil
-		styleKind := a.cfg.glassStyle()
-		a.settingPick("settings-glass-style", m.SettingsGlassStyle(), "", pairs(glassStyleOptions(m)), glassStyles[styleKind].value, false, act1(func(v string) {
+// glassRows 不用 epoch Dynamic：滑条 OnChange 会 touch，整节重建会打断拖动。
+// 会变的部分走 live / settingsShow；调参写 glassTuned 与配置，bridge 的 touch 只刷新绑定。
+func (a *app) glassRows(m locales.Messages, mode string, dark bool) {
+	a.settingPickLive("settings-glass-style", m.SettingsGlassStyle(), "",
+		func() [][2]string { return pairs(glassStyleOptions(m)) },
+		live(func() string { return glassStyles[a.cfg.glassStyle()].value }),
+		nil,
+		act1(func(v string) {
 			a.cfg.GlassStyle = v
 			setGlassStyle(a.cfg.glassStyle())
 			a.saveConfig()
 		}))
-		// 其余材质不读这套参数
-		if styleKind != glassLiquid {
-			return
-		}
+	// 其余材质不读这套参数
+	settingsShow(live(func() bool { return a.cfg.glassStyle() == glassLiquid }), func() {
 		settingSwitch(m.SettingsGlassReflect(), m.SettingsGlassReflectHint(),
 			live(func() bool { return a.cfg.glassReflect() }), nil,
 			act1(func(v bool) {
@@ -89,49 +90,57 @@ func (a *app) glassRows(m locales.Messages, mode string, dark, _ bool) {
 				setGlassEnvReflect(v)
 				a.saveConfig()
 			}))
-		state := m.SettingsGlassDefault()
-		if tuned {
-			state = m.SettingsGlassTuned()
-		}
-		settingRow(m.SettingsGlassParams(), m.SettingsGlassParamsHint(mode, state), func() {
+		settingRowLive(m.SettingsGlassParams(), live(func() string {
+			state := m.SettingsGlassDefault()
+			if *glassSaved(a.cfg, dark) != nil {
+				state = m.SettingsGlassTuned()
+			}
+			return m.SettingsGlassParamsHint(mode, state)
+		}), func() {
 			ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
-				if tuned {
+				settingsShow(live(func() bool { return *glassSaved(a.cfg, dark) != nil }), func() {
 					softButton(m.SettingsGlassRestoreDefault()).Key("settings-glass-reset").OnClick(act(func() {
 						*glassSaved(a.cfg, dark) = nil
 						setGlassTuning(dark, glassDefaults(dark))
 						a.saveConfig()
 					}))
-				}
-				label := m.SettingsGlassAdjust()
-				if a.glassTunerOpen {
-					label = m.SettingsGlassCollapse()
-				}
-				softButton(label).Key("settings-glass-toggle").OnClick(act(func() {
+				})
+				softButtonLive(live(func() string {
+					if a.glassTunerOpen {
+						return m.SettingsGlassCollapse()
+					}
+					return m.SettingsGlassAdjust()
+				})).Key("settings-glass-toggle").OnClick(act(func() {
 					a.glassTunerOpen = !a.glassTunerOpen
 				}))
 			})
 		})
-		ui.Show(live(func() bool { return a.glassTunerOpen }), func() {
-			cur := glassTuned[b2i(dark)]
+		settingsShow(live(func() bool { return a.glassTunerOpen }), func() {
 			settingsTile().Children(func() { glassPreview() })
 			for _, gp := range glassParams {
+				gp := gp
 				label := settingsGlassParamLabel(m, gp.id)
-				f := gp.field(&cur)
-				v := float64(*f)
-				shown := v
-				if gp.format == "%.0f%%" {
-					shown = v * 100
-				}
+				cur := glassTuned[b2i(dark)]
+				v := float64(*gp.field(&cur))
 				settingRow(label, "", func() {
 					ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-						ui.Textf(gp.format, shown).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.Width(44), s.TextAlign(s.End))
-						slider(&v, gp.min, gp.max, ui.SliderOptions{Step: gp.step}).Style(s.Width(220)).Label(label).OnChange(act(func() {
-							*f = float32(v)
+						ui.Text(live(func() string {
+							cur := glassTuned[b2i(dark)]
+							shown := float64(*gp.field(&cur))
+							if gp.format == "%.0f%%" {
+								shown *= 100
+							}
+							return fmt.Sprintf(gp.format, shown)
+						})).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.Width(44), s.TextAlign(s.End))
+						// bridge 已 touch；这里只写材质与配置，避免再包 act 也无妨，但不重建本节。
+						slider(&v, gp.min, gp.max, ui.SliderOptions{Step: gp.step}).Style(s.Width(220)).Label(label).OnChange(func() {
+							cur := glassTuned[b2i(dark)]
+							*gp.field(&cur) = float32(v)
 							setGlassTuning(dark, cur)
 							saved := cur
 							*glassSaved(a.cfg, dark) = &saved
 							a.saveConfig()
-						}))
+						})
 					})
 				})
 			}
