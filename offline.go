@@ -588,13 +588,18 @@ func (a *app) offlineView() {
 					})
 				})
 				ui.Show(live(func() bool { return o != nil && o.open == nil }), func() {
-					ui.Dynamic(func() {
-						epoch.Get()
+					// 首帧还没排版时按窗口宽算；只订阅算出的宽度，排版后值没变就不重建
+					winSize := c.Size()
+					width := ui.NewMemo(func() float32 {
 						w := rootSize.Get().Width
 						if w <= 0 {
-							w = c.Size().Get().Width
+							w = winSize.Get().Width
 						}
-						a.offlineShelf(max(w-80, 0))
+						return max(w-80, 0)
+					})
+					ui.Dynamic(func() {
+						epoch.Get()
+						a.offlineShelf(width.Get())
 					})
 				})
 			})

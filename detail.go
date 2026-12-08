@@ -627,12 +627,23 @@ func (a *app) detailInfo(d *detail) {
 	})
 	a.tagRow(d)
 	ui.Column().Style(style.Height(90), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
+		// 简介仅在内容变化时重建：「更多」要等正文排版后才知道出不出，每次刷新重建会闪掉一帧
+		type descState struct {
+			problem string
+			loading bool
+			desc    string
+		}
+		ui.DynamicOn(live(func() descState {
+			st := descState{loading: d.loading, desc: d.desc}
+			if d.err != nil {
+				st.problem = d.err(m)
+			}
+			return st
+		}), func(st descState) {
 			switch {
-			case d.err != nil:
-				problemLine(d.err(m), act(func() { a.refreshDetail(d) }))
-			case d.loading:
+			case st.problem != "":
+				problemLine(st.problem, act(func() { a.refreshDetail(d) }))
+			case st.loading:
 				spinner().Label(m.CommonLoading())
 			default:
 				text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(3), style.Height(66), style.Opacity(0.88))

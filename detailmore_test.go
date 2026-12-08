@@ -33,13 +33,14 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h.click(zh.DetailSelect())
 	h.until("操作栏", func() bool { return h.tt.HasText(zh.DetailPickEmpty()) })
 	h.click(zh.DetailChapterRowUnread("第 5 话"))
-	if err := func() error {
-		h.tt.HoldModifiers(ui.Shift)
-		defer h.tt.HoldModifiers(0)
-		return h.tt.Click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	}(); err != nil {
-		t.Fatal(err)
+	// 末行只露出上缘，Click 按整行中点点不到，点露出的那一截
+	row, ok := h.tt.Find(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	if !ok || row.Y >= 700 {
+		t.Fatalf("末行没露出来：%+v", row)
 	}
+	h.tt.HoldModifiers(ui.Shift)
+	h.tt.ClickAt(ui.Point{X: row.X + row.W/2, Y: (row.Y + 700) / 2})
+	h.tt.HoldModifiers(0)
 	h.until("区间", func() bool { return h.tt.HasText(zh.DetailPickSelected(5)) })
 	if h.a.screen != screenMain {
 		t.Fatal("多选时点一话打开了阅读器")

@@ -536,12 +536,14 @@ func (a *app) updatesView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
 	winSize := c.Size()
+	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
 		favs := a.updateFavorites()
 		days := u.build(now, favs)
-		cols := feedColsIn(boxSize, winSize)
+		cols := colCount.Get()
 		sizes := make([]int, len(days))
 		for i, d := range days {
 			sizes[i] = len(d.groups)
@@ -637,7 +639,7 @@ func (a *app) updatesView() {
 						return
 					}
 					d := days[ln.day]
-					cols := feedColsIn(boxSize, winSize)
+					cols := colCount.Get()
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(d.groups) {
 							a.updateRowView(u, d.date, d.groups[j], favs, now)

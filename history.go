@@ -198,11 +198,13 @@ func (a *app) historyView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
 	winSize := c.Size()
+	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
 		b := h.build(now)
-		cols := feedColsIn(boxSize, winSize)
+		cols := colCount.Get()
 		sizes := make([]int, len(b.days))
 		for i, g := range b.days {
 			sizes[i] = len(g.entries)
@@ -295,7 +297,7 @@ func (a *app) historyView() {
 						return
 					}
 					g := b.days[ln.day]
-					cols := feedColsIn(boxSize, winSize)
+					cols := colCount.Get()
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(g.entries) {
 							a.historyRowView(h, g.date, g.entries[j], now)

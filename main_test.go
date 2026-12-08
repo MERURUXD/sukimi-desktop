@@ -791,6 +791,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
+	h.tt.Frame() // 「更多」在正文排版后的下一帧才排好
 	h.click(zh.DetailDescriptionMore())
 	h.until("简介面板", func() bool { return h.tt.HasText(zh.DetailCloseDescription()) })
 	h.tt.Key(0, ui.KeyEscape)

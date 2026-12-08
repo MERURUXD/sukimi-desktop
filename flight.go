@@ -92,29 +92,10 @@ func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	}
 }
 
-func (a *app) flightTick() {
-	c := ui.Current()
-	f := a.flight
-	if f == nil {
-		return
-	}
-	now := c.Now()
-	if f.start.IsZero() {
-		f.start = now
-	}
-	home := f.section
-	if home == "" {
-		home = sectionLib
-	}
-	if a.section != home || c.Preferences().ReduceMotion || now.Sub(f.start) >= flightDuration {
-		a.flight = nil
-	}
-}
-
 // sh 读目标封面此刻的阴影（悬停抬起时有）；没有抬起效果的传 nil，详情页那一端固定用 heroShadow。
 func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh func() coverShadow) {
 	f := a.flight
-	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
+	if f == nil || a.reduceMotion || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
 		return
 	}
 	f.toEl = cover
@@ -128,19 +109,25 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, s
 func (a *app) flightView() {
 	c := ui.Current()
 	ui.DynamicOn(live(func() *flight { return a.flight }), func(f *flight) {
-		if f == nil || f.from.W == 0 || kitPrefs().ReduceMotion {
+		if f == nil {
 			return
 		}
 		if f.start.IsZero() {
 			f.start = c.Now()
 		}
+		home := f.section
+		if home == "" {
+			home = sectionLib
+		}
+		reduce := kitPrefs().ReduceMotion
 		prog := ui.NewSignal(float32(0))
+		// 不画出来的飞行也要收掉，否则目标封面一直藏着
 		ui.OnFrame(func(fr ui.Frame) bool {
 			if a.flight != f {
 				return false
 			}
 			elapsed := fr.Now.Sub(f.start)
-			if elapsed >= flightDuration {
+			if reduce || a.section != home || elapsed >= flightDuration {
 				a.flight = nil
 				touch()
 				return false
@@ -148,6 +135,9 @@ func (a *app) flightView() {
 			prog.Set(flightEase(clamp01(float32(elapsed) / float32(flightDuration))))
 			return true
 		})
+		if reduce || f.from.W == 0 {
+			return
+		}
 		t := ui.Untrack(c.Theme)
 		cellR := f.cellR
 		if cellR == 0 {
