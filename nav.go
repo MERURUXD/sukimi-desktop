@@ -136,6 +136,10 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 		}).Label(label).Style(style.Grow(1), style.Padding(t.Space(2.5), navInset-1), style.Background(style.Transparent))
 		if selected == &a.section {
 			sb.Ref(&a.mainNav)
+			if a.navFocused {
+				a.navFocused = false
+				sb.AutoFocus()
+			}
 		}
 	})
 }

@@ -68,6 +68,7 @@ type app struct {
 
 	section        string
 	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色
+	navFocused     bool
 	landing        string
 	mangas         []*manga
 	categories     []category
@@ -437,6 +438,8 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
+		// 主题、偏好一变整页重建，键盘焦点在侧栏上的要接回来；此时旧侧栏还在
+		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		ui.DynamicOn(live(func() screen {
 			if a.screen == screenOffline && a.off == nil {
 				return screenConnect
