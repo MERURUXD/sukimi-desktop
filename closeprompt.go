@@ -13,8 +13,8 @@ type closeAsk struct {
 
 func (a *app) closePromptView() {
 	c := ui.Current()
-	ui.Show(live(func() bool { return a.closeAsk != nil }), func() {
-		q := a.closeAsk
+	// 按对象建对话框：面板里的选项、取消与回写都认这一个，换了对象就整个重建
+	ui.DynamicOn(live(func() *closeAsk { return a.closeAsk }), func(q *closeAsk) {
 		if q == nil {
 			return
 		}
