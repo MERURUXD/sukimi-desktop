@@ -104,11 +104,18 @@ func (a *app) clearLayouts() {
 }
 
 func (a *app) layoutIndexRow() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
 	if a.settingsFresh && a.layoutIndex != nil {
 		a.loadLayoutIndex() // 进这一栏时重数：网页版、别的设备可能记过
 	}
+	ui.Dynamic(func() {
+		epoch.Get()
+		a.layoutIndexState()
+	})
+}
+
+func (a *app) layoutIndexState() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
 	x := a.openLayoutIndex()
 	if x == nil {
 		return
@@ -136,15 +143,15 @@ func (a *app) layoutIndexRow() {
 			switch {
 			case a.metaWrites.clearing || x.loading:
 			case x.countErr != nil:
-				softButton(m.ReaderRetry()).OnClick(a.loadLayoutIndex)
+				softButton(m.ReaderRetry()).OnClick(act(a.loadLayoutIndex))
 			case x.clearErr != nil:
 				// 清除失败后再清也要重新确认一次
-				softButton(m.ReaderClearAgain()).OnClick(func() { x.confirm, x.clearErr = true, nil })
+				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.clearErr = true, nil }))
 			case x.confirm:
-				softButton(m.ReaderCancel()).OnClick(func() { x.confirm = false })
-				softButton(m.ReaderClearAll()).OnClick(a.clearLayouts)
+				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))
+				softButton(m.ReaderClearAll()).OnClick(act(a.clearLayouts))
 			case n > 0:
-				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
+				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.done = true, "" }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}
