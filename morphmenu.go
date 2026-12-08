@@ -14,7 +14,7 @@ type choiceMenu struct {
 	open   bool
 	motion popMotion
 	hi     int          // 高亮项在筛出的项里的位置，-1 为无
-	seen   bool         // 帧存活标记，按钮未绘制时由 sweepMenus 清理
+	binds  int          // 挂着它的按钮数，归零后由 sweepMenus 清理
 	items  []menuChoice // 动作菜单点开时定下的项
 	width  float32      // 动作菜单点开时按文字量出的宽
 	// 搜索框的文字和高亮最后一次按它重置时的值
@@ -75,18 +75,6 @@ func morphPlacement(b ui.Element, at s.Anchor) ui.Placement {
 	}
 }
 
-func (a *app) ensureMenu(key string) *choiceMenu {
-	if a.menus == nil {
-		a.menus = map[string]*choiceMenu{}
-	}
-	m := a.menus[key]
-	if m == nil {
-		m = &choiceMenu{}
-		a.menus[key] = m
-	}
-	return m
-}
-
 func (a *app) choiceMenu(key string, b ui.Element, at s.Anchor, label string, src popSource, items []menuChoice) {
 	a.choiceMenuLive(key, b, at, label, src, func() []menuChoice { return items })
 }
@@ -108,7 +96,17 @@ func (a *app) actionMenu(key string, b ui.Element, at s.Anchor, label string, sr
 
 func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu)) *choiceMenu {
 	c := ui.Current()
-	m := a.ensureMenu(key)
+	// 开着时按钮被重建，接回原来的菜单
+	m := a.menus[key]
+	if m == nil {
+		m = &choiceMenu{}
+	}
+	m.binds++
+	ui.OnCleanup(func() {
+		if m.binds--; m.binds == 0 && a.menuSweep != nil {
+			a.menuSweep.Start()
+		}
+	})
 	b.OnPointer(func(e ui.PointerEvent) {
 		if e.Kind == ui.PointerPress && e.Button == 0 {
 			m.lastPtr, m.hasPtr = e.Window, true
@@ -119,6 +117,10 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 		a.menu = nil
 		m.pressAt = time.Time{}
 		if m.open {
+			if a.menus == nil {
+				a.menus = map[string]*choiceMenu{}
+			}
+			a.menus[key] = m
 			if m.hasPtr {
 				m.pressAt, m.pressX, m.pressY = c.Now(), m.lastPtr.X, m.lastPtr.Y
 				m.hasPtr = false
@@ -146,11 +148,6 @@ func menuChoices(items []menuItem) []menuChoice {
 	return out
 }
 
-// toggleMenu 保留给尚未改写的旧调用方。
-func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) {
-	return a.ensureMenu(key), false
-}
-
 func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width float32, items []menuChoice) {
 	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return width }, func() []menuChoice { return items })
 }
@@ -163,6 +160,12 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			s.MaxHeight(menuMaxH),
 		)
 	}, func() {
+		// 面板内容撤掉时已经收完，菜单随之删掉
+		ui.OnCleanup(func() {
+			if !m.open && m.motion.closed() && a.menus[key] == m {
+				delete(a.menus, key)
+			}
+		})
 		items := getItems()
 		tall := float32(2 * menuPad)
 		for _, it := range items {
@@ -310,5 +313,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 	})
 }
 
-// sweepMenus 在 1.0 保留为空操作：菜单生命周期跟随挂载它的组件。
-func (a *app) sweepMenus() {}
+// sweepMenus 删掉按钮已经撤掉的菜单，防止按钮重新出现时仍开着。要等同一帧里的重建做完再扫。
+func (a *app) sweepMenus() {
+	for k, m := range a.menus {
+		if m.binds == 0 {
+			delete(a.menus, k)
+		}
+	}
+}

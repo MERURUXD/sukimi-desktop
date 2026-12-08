@@ -122,6 +122,7 @@ type app struct {
 	strays                             map[int]*manga    // 非书库作品按 id 共用封面缓存
 	menu                               *popMenu
 	menus                              map[string]*choiceMenu
+	menuSweep                          *ui.FrameLoop
 	filterOpen                         bool
 	filterFromIsland                   bool
 	filterMotion                       popMotion
@@ -397,6 +398,10 @@ const (
 )
 
 func (a *app) view() {
+	a.menuSweep = ui.OnFrame(func(ui.Frame) bool {
+		a.sweepMenus()
+		return false
+	})
 	c := ui.Current()
 	a.now = c.Now()
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })

@@ -307,9 +307,9 @@ type browseListRow struct {
 func (a *app) browseView() {
 	b := a.openBrowse()
 	ui.Show(live(func() bool { return b.open != nil }), func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			if p := b.open; p != nil {
+		// 仅换图源时重建：跟着每次 touch 重建整页会丢滚动位置、输入焦点和开着的菜单
+		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
+			if p != nil {
 				a.sourceView(p)
 			}
 		})
@@ -622,9 +622,8 @@ func (a *app) browseBar() {
 		return
 	}
 	ui.Show(live(func() bool { return b.open != nil }), func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			if p := b.open; p != nil {
+		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
+			if p != nil {
 				a.sourceBar(p)
 			}
 		})
@@ -680,10 +679,7 @@ func (a *app) browseIsland(b *browse) {
 			ph = m.BrowseSearchExtensions()
 		}
 		barIconLive(ph, iconSearch, 15, live(func() bool { return b.query != "" })).OnClick(act(func() {
-			b.bar.scrollTop(&b.list)
-			if b.search.Valid() {
-				b.search.Focus()
-			}
+			b.bar.toSearch(&b.list)
 		}))
 	})
 	ui.Show(live(func() bool { return b.tab == 0 }), func() {
@@ -750,13 +746,13 @@ func (a *app) browseTabs(b *browse) {
 func (a *app) browseTools(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Dynamic(func() {
-		epoch.Get()
+	// 仅换页签时重建，否则每打一个字输入框就换一个、焦点丢失
+	ui.DynamicOn(live(func() bool { return b.tab == 1 }), func(extensions bool) {
 		ph := m.BrowseSearchSources()
-		if b.tab == 1 {
+		if extensions {
 			ph = m.BrowseSearchExtensions()
 		}
-		searchBoxBind(&b.query, ph, 180, &b.search)
+		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, ph, 180, &b.search))
 	})
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).

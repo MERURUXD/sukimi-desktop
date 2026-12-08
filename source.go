@@ -419,10 +419,7 @@ func (a *app) sourceIsland(p *sourcePage) {
 		}
 	})
 	barIconLive(m.BrowseSearchInSource(p.src.name), iconSearch, 15, live(func() bool { return p.input != "" })).OnClick(act(func() {
-		p.bar.scrollTop(&p.list)
-		if p.search.Valid() {
-			p.search.Focus()
-		}
+		p.bar.toSearch(&p.list)
 	}))
 	a.islandSourceFilterButton(p)
 	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
@@ -472,6 +469,7 @@ func (a *app) sourceTools(p *sourcePage) {
 	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
 	row.Style(style.MinWidth(98), style.Shrink(100))
 	in.Ref(&p.search)
+	p.bar.claimSearch(&p.list, in)
 	in.OnSubmit(act(func() { a.searchSource(p, p.input) }))
 	a.sourceFilterButton(p)
 	ui.Show(a.admin, func() {

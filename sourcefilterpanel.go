@@ -176,42 +176,40 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				})
 			})
 		})
-		ui.Dynamic(func() {
-			epoch.Get()
+		// 按钮只建一次：按下时输入框失焦会 touch，重建的话松手时按钮已经换了，点击丢失
+		blank := live(func() bool {
 			changes, err := sourceFilterChanges(st.model, st.draft)
-			blank := err == nil && len(changes) == 0
-			ui.Row().Style(style.Padding(12, 14, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
-				reset := softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters")
-				if blank {
-					reset.Style(style.Opacity(0.4))
+			return err == nil && len(changes) == 0
+		})
+		off := live(func() bool { return st.loading || st.err != nil || len(st.model) == 0 })
+		dim := func(v func() bool) style.Attr {
+			return style.Opacity(func() float32 { return pickAlpha(v(), 0.4, 1) })
+		}
+		ui.Row().Style(style.Padding(12, 14, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
+			reset := softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters").Style(dim(blank))
+			reset.OnClick(act(func() {
+				p.resetSourceFilterDraft()
+				p.filterInputs = nil
+				p.filterGen++
+			}))
+			ui.Spacer()
+			// 分页结果总数未知，应用按钮不显示数量。
+			label := m.BrowseFilterShowResults()
+			apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
+				Children(func() {
+					ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+				})
+			solidFace(apply, style.Palette.Accent, 16)
+			apply.Style(dim(off))
+			apply.OnClick(act(func() {
+				if err := a.applySourceFilters(p); err != nil {
+					a.fail(browseErrorText(m, err))
+				} else if p.filterFromIsland {
+					p.filterFromIsland = false
+					p.filterMotion = popMotion{}
+					p.bar.scrollTop(&p.list)
 				}
-				reset.OnClick(act(func() {
-					p.resetSourceFilterDraft()
-					p.filterInputs = nil
-					p.filterGen++
-				}))
-				ui.Spacer()
-				// 分页结果总数未知，应用按钮不显示数量。
-				label := m.BrowseFilterShowResults()
-				off := st.loading || st.err != nil || len(st.model) == 0
-				apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
-					Children(func() {
-						ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
-					})
-				solidFace(apply, style.Palette.Accent, 16)
-				if off {
-					apply.Style(style.Opacity(0.4))
-				}
-				apply.OnClick(act(func() {
-					if err := a.applySourceFilters(p); err != nil {
-						a.fail(browseErrorText(m, err))
-					} else if p.filterFromIsland {
-						p.filterFromIsland = false
-						p.filterMotion = popMotion{}
-						p.bar.scrollTop(&p.list)
-					}
-				}))
-			})
+			}))
 		})
 	})
 }
@@ -502,6 +500,7 @@ func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path [
 	ui.Watch(live(func() string { return *s }), func(text, _ string) {
 		if text != sourceFilterValueAt(p, f, key).text {
 			a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, text: text})
+			touch() // 底部按钮的禁用态跟着草稿走
 		}
 	})
 }

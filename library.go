@@ -1104,7 +1104,8 @@ func floatIslandLive(key string, show func() bool, body func()) {
 
 // pageBar 管理页首工具栏的滚动测量、淡出隐退与轻量吸顶判定。
 type pageBar struct {
-	y *ui.Signal[float32] // 控件行在窗口里的纵坐标
+	y    *ui.Signal[float32] // 控件行在窗口里的纵坐标
+	want *ui.Signal[bool]    // 页头搜索框能接输入时聚焦它
 }
 
 // unmeasured 表示控件行还没量到：既不算吸顶，也不淡出。
@@ -1152,6 +1153,30 @@ func (b *pageBar) follow(ctrl ui.Element, s *ui.ScrollState) {
 func (b *pageBar) scrollTop(list *legacyListState) {
 	list.ScrollTo(0, style.Start)
 	b.pos().Set(unmeasured)
+}
+
+func (b *pageBar) wanted() *ui.Signal[bool] {
+	if b.want == nil {
+		b.want = ui.NewSignal(false)
+	}
+	return b.want
+}
+
+// toSearch 回顶并聚焦页头的搜索框。吸顶时那一行忽略输入、滚远了还会撤掉，所以只记下请求，
+// 由 claimSearch 在它回到页面里时聚焦。
+func (b *pageBar) toSearch(list *legacyListState) {
+	b.scrollTop(list)
+	b.wanted().Set(true)
+}
+
+// claimSearch 随页头搜索框一起建。
+func (b *pageBar) claimSearch(list *legacyListState, in *ui.TextInputElement) {
+	ui.Watch(func() bool { return b.wanted().Get() && !b.stuck(list) }, func(ready, _ bool) {
+		if ready {
+			b.wanted().Set(false)
+			in.Focus()
+		}
+	})
 }
 
 // applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
@@ -1297,10 +1322,7 @@ func (a *app) libraryIsland() {
 		})
 	})
 	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(act(func() {
-		a.shelfScrollTop()
-		if a.shelfSearch.Valid() {
-			a.shelfSearch.Focus()
-		}
+		a.shelfBar.toSearch(&a.shelfList)
 	}))
 	a.islandFilterButton()
 	islandBackToTop(a.shelfScrollTop)
@@ -1368,6 +1390,7 @@ func (a *app) libraryTools() {
 	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
 	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
 	in.Ref(&a.shelfSearch)
+	a.shelfBar.claimSearch(&a.shelfList, in)
 
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
 	var sortHov bool

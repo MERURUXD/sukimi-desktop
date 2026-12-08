@@ -267,7 +267,7 @@ func (a *app) historyView() {
 								}
 							})
 						}, func() {
-							searchBoxBind(&h.query, m.HistorySearch(), 220, &h.search)
+							h.bar.claimSearch(&h.list, searchBoxBind(&h.query, m.HistorySearch(), 220, &h.search))
 						})
 					})
 				})
@@ -460,8 +460,7 @@ func (a *app) historyIsland(h *history) {
 			return items
 		})
 	barIconLive(m.HistorySearch(), iconSearch, 15, func() bool { return h.query != "" }).OnClick(act(func() {
-		h.bar.scrollTop(&h.list)
-		h.search.Focus()
+		h.bar.toSearch(&h.list)
 	}))
 	islandBackToTop(func() { h.bar.scrollTop(&h.list) })
 }
@@ -470,10 +469,11 @@ func searchBox(query *string, placeholder string, w float32) {
 	searchBoxBind(query, placeholder, w, nil)
 }
 
-func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) {
+func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) *ui.TextInputElement {
 	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
 	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
 	if handle != nil {
 		in.Ref(handle)
 	}
+	return in
 }
