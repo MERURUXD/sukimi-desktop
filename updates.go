@@ -736,7 +736,13 @@ func (a *app) updatesIsland(u *updates) {
 		solidFace(check, t.Accent, barBtn/2)
 	})
 	check.Children(func() {
-		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: fg(), Disabled: running()})
+		ui.DynamicOn(running, func(r bool) {
+			c := t.AccentText
+			if r {
+				c = t.TextMuted
+			}
+			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
+		})
 		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
 	}).OnClick(act(a.checkUpdates))
 	islandBackToTop(func() { u.bar.scrollTop(&u.list) })
@@ -825,7 +831,13 @@ func (a *app) updatesCheck() {
 		solidFace(check, t.Accent, ctrlR)
 	})
 	check.Children(func() {
-		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: fg(), Disabled: running()})
+		ui.DynamicOn(running, func(r bool) {
+			c := t.AccentText
+			if r {
+				c = t.TextMuted
+			}
+			animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: c, Disabled: r})
+		})
 		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
 	}).OnClick(act(a.checkUpdates))
 }

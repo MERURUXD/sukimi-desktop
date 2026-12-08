@@ -357,7 +357,7 @@ func (a *app) contTicket(p *homePage, r homeRead, w float32) {
 	tier := ticketTierFor(w)
 	g := ticketGeoFor(w, tier)
 	m := a.homeManga(r)
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Column().Style(style.Grow(1)).Mask(ui.Mask{Image: ticketNotch(g.perfX, w, 0)}).Children(func() {
 		ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip)).Mask(ui.Mask{Image: ticketNotch(g.perfX, w, 1)}).Children(func() {
 			a.contBackdrop(m, w, g.stamp.x, ticketVeil(t, w, g.perfX, tier))

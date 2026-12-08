@@ -404,7 +404,7 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 	ui.Watch(scoreLive, func(_, _ int) { drive() })
 	ui.Watch(preview.Get, func(_, _ int) { drive() })
 	ui.Watch(pressed.Get, func(_, _ int) { drive() })
-	drive()
+	ui.Untrack(func() struct{} { drive(); return struct{}{} })
 
 	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		stars := ui.Row().Style(style.Gap(starGap), style.Margin(0, 0, 0, -starInset)).Label(locales.In(c.Locale()).TrackingMyScore())

@@ -169,7 +169,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			}
 		})
 	}, func() {
-		items := getItems()
+		items := ui.Untrack(getItems)
 		tall := float32(2 * menuPad)
 		for _, it := range items {
 			tall += menuItemH

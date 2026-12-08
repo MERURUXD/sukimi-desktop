@@ -210,7 +210,7 @@ func (a *app) contCard(p *homePage, w float32) {
 	tier := contTierFor(w)
 	others := max(len(p.reads)-1, 0)
 	g := plainGeoFor(w, tier, others)
-	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(c.Theme())))
+	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(ui.Untrack(c.Theme))))
 	// 随当前这部换掉的部分按作品重建；书脊一叠常驻，才能从书脊飞进主位
 	swapped := func(build func(r homeRead, m *manga)) {
 		ui.DynamicOn(live(func() int {
@@ -807,7 +807,7 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 // 没读过时是实底卡片，右边叠三张空封面示意。
 func (a *app) contEmpty(p *homePage, w float32) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	title, hint := msgs.HomeStartTitle(), msgs.HomeStartHint()
 	if p.anyRead {

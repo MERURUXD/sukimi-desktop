@@ -221,8 +221,10 @@ func (a *app) filterButton() {
 	glassToggle(b, t, func() bool { return activeN() > 0 })
 	b.OnHover(func(in bool) { hov = in })
 	b.Children(func() {
-		ui.Show(func() bool { return activeN() > 0 }, func() {
-			countDot(strconv.Itoa(activeN()))
+		ui.DynamicOn(activeN, func(n int) {
+			if n > 0 {
+				countDot(strconv.Itoa(n))
+			}
 		})
 	})
 	press := act(func() {
@@ -285,8 +287,10 @@ func (a *app) islandFilterButton() {
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
 		animIcon(iconFilter, 15, iconAnimOpts{Hovered: hov.Get})
-		ui.Show(func() bool { return activeN() > 0 }, func() {
-			countDot(strconv.Itoa(activeN()))
+		ui.DynamicOn(activeN, func(n int) {
+			if n > 0 {
+				countDot(strconv.Itoa(n))
+			}
 		})
 	})
 	press := act(func() {

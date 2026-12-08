@@ -1260,7 +1260,7 @@ func (a *app) islandChoiceButton(key, label, current string, items []menuChoice)
 
 func (a *app) islandChoiceButtonLive(key, label string, current func() string, items func() []menuChoice) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	hov := ui.NewSignal(false)
 	var hovBool bool
 	menuOpen := live(func() bool {

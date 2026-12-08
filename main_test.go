@@ -84,8 +84,27 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 		h.fake.Now = time.Now()
 	}
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
-	t.Cleanup(h.tt.Close)
+	t.Cleanup(func() {
+		if !t.Failed() {
+			checkReactiveInvariants(t, h.tt)
+		}
+		h.tt.Close()
+	})
 	return h
+}
+
+// checkReactiveInvariants 校验保留模式视图在整轮交互期间未产生未追踪读取、自写信号或静态副作用。
+func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for name, got := range map[string][]string{
+		"Untracked":     tt.Untracked(),
+		"OwnedWrites":   tt.OwnedWrites(),
+		"StaticEffects": tt.StaticEffects(),
+	} {
+		if len(got) > 0 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 }
 
 // settleBangumi 等公开评分请求收尾：它在后台写缓存文件，不等完临时目录删不干净。
@@ -695,14 +714,14 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 
 func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.BadPages = map[int]bool{0: true}
+	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	if !h.tt.HasText(zh.ReaderImageDecodeFailed("text/plain; charset=utf-8", 15, "")) && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
 		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
 	}
-	h.fake.BadPages = nil
+	h.fake.SetBadPages(nil)
 	h.click(zh.ReaderRetry())
 	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText(zh.ReaderPageLoadFailed()) })
 }

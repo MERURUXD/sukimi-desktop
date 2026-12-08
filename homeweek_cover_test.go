@@ -36,11 +36,12 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 				h.a.weekRailTile(p, &p.week, home.WeekEntry{
 					Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Chapters: 1, Unread: unread},
 					Kind:  home.LaneUpdates,
-				}, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+				}, 0, weekCoverW, 1, weekMotion{}, weekColors(ui.Untrack(c.Theme)))
 			})
 		})
 	}
 	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	t.Cleanup(tt.Close)
 	var concealed *image.RGBA
 	for _, step := range []struct {
 		name string

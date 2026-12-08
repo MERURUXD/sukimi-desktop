@@ -25,7 +25,11 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 	b := glassToggle(iconPill(m.BrowseFilter(), iconFilter).Label(label).Key("srcfilter").Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)), t, func() bool { return n() > 0 })
 	b.OnHover(func(in bool) { hov = in })
 	b.Children(func() {
-		ui.Show(func() bool { return n() > 0 }, func() { countDot(strconv.Itoa(n())) })
+		ui.DynamicOn(n, func(k int) {
+			if k > 0 {
+				countDot(strconv.Itoa(k))
+			}
+		})
 	})
 	press := act(func() {
 		p.filterFromIsland = false
@@ -44,8 +48,8 @@ func (a *app) sourceFilterButton(p *sourcePage) {
 		hovered: &hov,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
-			if n() > 0 {
-				countDot(strconv.Itoa(n()))
+			if k := len(p.filters.applied); k > 0 {
+				countDot(strconv.Itoa(k))
 			}
 		},
 	}
@@ -97,7 +101,11 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
 		animIcon(iconFilter, 15, iconAnimOpts{Hovered: hov.Get})
-		ui.Show(func() bool { return n() > 0 }, func() { countDot(strconv.Itoa(n())) })
+		ui.DynamicOn(n, func(k int) {
+			if k > 0 {
+				countDot(strconv.Itoa(k))
+			}
+		})
 	})
 	press := act(func() {
 		p.filterFromIsland = true
@@ -115,8 +123,8 @@ func (a *app) islandSourceFilterButton(p *sourcePage) {
 		hovered: &hovBool,
 		glyph: func() {
 			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
-			if n() > 0 {
-				countDot(strconv.Itoa(n()))
+			if k := len(p.filters.applied); k > 0 {
+				countDot(strconv.Itoa(k))
 			}
 		},
 	}
@@ -422,7 +430,7 @@ func (a *app) sourceFilterSelect(p *sourcePage, f sourceFilter, key string, path
 
 func (a *app) sourceFilterSort(p *sourcePage, f sourceFilter, key string, path []int) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Key("o"+key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, o := range f.options {

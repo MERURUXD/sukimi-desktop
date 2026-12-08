@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,30 +21,10 @@ func pilotPage(body func()) func() {
 	}
 }
 
-func pilotShot(t *testing.T, tt *ui.Tester, name string) {
-	t.Helper()
-	dir := os.Getenv("PILOT_SHOTS")
-	if dir == "" {
-		return
-	}
-	f, err := os.Create(filepath.Join(dir, name+".png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func pilotReports(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	t.Cleanup(tt.Close)
-	for name, got := range map[string][]string{"Untracked": tt.Untracked(), "OwnedWrites": tt.OwnedWrites(), "StaticEffects": tt.StaticEffects()} {
-		if len(got) > 0 {
-			t.Errorf("%s: %q", name, got)
-		}
-	}
+	checkReactiveInvariants(t, tt)
 }
 
 func TestPilotAbout(t *testing.T) {
@@ -73,8 +50,6 @@ func TestPilotAbout(t *testing.T) {
 			t.Fatalf("%q 应当显示=%v：%q", text, shown, tt.Texts())
 		}
 	}
-	pilotShot(t, tt, "about")
-
 	click(m.SettingsActionCheckUpdate())
 	want(m.SettingsAboutUpdateChecking(), true)
 	select {
@@ -96,7 +71,6 @@ func TestPilotAbout(t *testing.T) {
 	if !a.licensesOpen {
 		t.Fatal("对话框没有打开")
 	}
-	pilotShot(t, tt, "about-licenses")
 	click(m.SettingsAboutLicensesCloseAria())
 	tt.Advance(500 * time.Millisecond)
 	want(licenseParagraphs()[0], false)
@@ -142,7 +116,6 @@ func TestPilotSwitch(t *testing.T) {
 	if child {
 		t.Fatal("从属开关在主开关关闭时应不可用")
 	}
-	pilotShot(t, tt, "switch-off")
 	press("主开关")
 	if !master || sets != 1 {
 		t.Fatalf("点击后 master=%v sets=%d", master, sets)
@@ -151,7 +124,6 @@ func TestPilotSwitch(t *testing.T) {
 	if !child {
 		t.Fatal("主开关打开后从属开关应可用")
 	}
-	pilotShot(t, tt, "switch-on")
 
 	r := box("主开关")
 	at := func(fx float32) ui.Point { return ui.Point{X: r.X + r.W*fx, Y: r.Y + r.H/2} }

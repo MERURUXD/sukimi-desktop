@@ -75,7 +75,6 @@ func TestPilotReader(t *testing.T) {
 	a.openChapter(d, 0, "")
 	until("第 1 页", showing(1))
 	start := a.reader.index
-	pilotShot(t, tt, "reader-1")
 	box, _ := tt.Find(m.ReaderPage(start + 1))
 	if box.W <= 0 || box.H <= 0 || box.H > 600.5 {
 		t.Fatalf("页面框 %+v", box)
@@ -94,7 +93,6 @@ func TestPilotReader(t *testing.T) {
 	// 点击右侧区域：等过双击间隔才翻
 	tt.ClickAt(ui.Point{X: 760, Y: 300})
 	until("点击翻页", func() bool { tt.Advance(50 * time.Millisecond); return showing(3)() })
-	pilotShot(t, tt, "reader-3")
 
 	fit, _ := tt.Find(m.ReaderPage(3))
 	tt.Pinch(ui.Point{X: 400, Y: 300}, 2)
@@ -114,7 +112,6 @@ func TestPilotReader(t *testing.T) {
 	if a.reader.index != 2 {
 		t.Fatalf("拖动被当成翻页：%d", a.reader.index)
 	}
-	pilotShot(t, tt, "reader-zoomed")
 
 	tt.Key(0, ui.KeyEscape)
 	until("关闭阅读器", func() bool { return a.screen != screenReader })
