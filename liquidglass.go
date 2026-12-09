@@ -512,10 +512,7 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample 
 		Float(uGlassAlpha, alpha).
 		Bool(uGlassFrostMode, sh.frost).
 		Vec4(uGlassReflectGeom, ref.geom[0], ref.geom[1], ref.geom[2], ref.geom[3]).
-		Vec4(uGlassReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3]).
-		Vec4(uGlassReflectGlow, ref.glow[0], ref.glow[1], ref.glow[2], ref.glow[3]).
-		Vec4(uGlassReflectMulti, ref.multi[0], ref.multi[1], ref.multi[2], ref.multi[3]).
-		Float(uGlassReflectBlur, ref.blur)
+		Vec4(uGlassReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3])
 }
 
 // 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
@@ -570,9 +567,6 @@ var Alpha float
 var FrostMode bool
 var ReflectGeom vec4
 var ReflectGain vec4
-var ReflectGlow vec4
-var ReflectMulti vec4
-var ReflectBlur float
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -864,44 +858,18 @@ func tone(c vec3, keep float) vec3 {
 	return saturateBy(c, keep)
 }
 
-// sampleBgSoft 在 MyGo 硬件 BackdropBlur 之上再做 9 点各向同性高斯盘采样（中心 + 8 方向环），
-// 只给反射层的单距离外采用，把封面细节融成柔和彩光；折射段不用它。
-func sampleBgSoft(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
+// sampleEnvRow 沿边缘切向 tg 取 7 点高斯（σ = 1.5h），给反射层的外采与内采用；折射段不用它。
+// 背景纹理本身只有玻璃的那点模糊，点距大了会把封面边缘采成台阶：调用方让两环错开半个点距（phase），
+// 一道硬边被拆成十几个小台阶，每级不到一个色阶。
+func sampleEnvRow(p vec2, tg vec2, h float, phase float) vec3 {
+	if h <= 0.05 {
 		return sampleBg(p)
 	}
-	r1 := radius * 0.72
-	r2 := radius * 1.15 * 0.70710678
-	c := sampleBg(p) * 0.24
-	c += sampleBg(p+vec2(r1, 0.0)) * 0.115
-	c += sampleBg(p+vec2(-r1, 0.0)) * 0.115
-	c += sampleBg(p+vec2(0.0, r1)) * 0.115
-	c += sampleBg(p+vec2(0.0, -r1)) * 0.115
-	c += sampleBg(p+vec2(r2, r2)) * 0.075
-	c += sampleBg(p+vec2(-r2, r2)) * 0.075
-	c += sampleBg(p+vec2(r2, -r2)) * 0.075
-	c += sampleBg(p+vec2(-r2, -r2)) * 0.075
+	c := sampleBg(p+tg*(phase*h)) * 0.271
+	c += (sampleBg(p+tg*((phase+1.0)*h)) + sampleBg(p+tg*((phase-1.0)*h))) * 0.217
+	c += (sampleBg(p+tg*((phase+2.0)*h)) + sampleBg(p+tg*((phase-2.0)*h))) * 0.111
+	c += (sampleBg(p+tg*((phase+3.0)*h)) + sampleBg(p+tg*((phase-3.0)*h))) * 0.037
 	return c
-}
-
-
-// 旋转 5 点高斯核（轴向/对角交替用于近/中/远三环，总计 15 tap 实现近似各向同性的锥形渐进模糊）。
-func sampleBgCross5(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
-		return sampleBg(p)
-	}
-	r := radius * 0.85
-	return sampleBg(p)*0.32 +
-		(sampleBg(p+vec2(r, 0.0))+sampleBg(p+vec2(-r, 0.0))+sampleBg(p+vec2(0.0, r))+sampleBg(p+vec2(0.0, -r)))*0.17
-}
-
-func sampleBgDiag5(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
-		return sampleBg(p)
-	}
-	r := radius * 0.85 * 0.70710678
-	return sampleBg(p)*0.32 +
-		(sampleBg(p+vec2(r, r))+sampleBg(p+vec2(-r, r))+sampleBg(p+vec2(r, -r))+sampleBg(p+vec2(-r, -r)))*0.17
 }
 
 // smoothBoxNormal 计算 C∞ 连续的外法线：用 softplus 替代 sdBoxGrad 的硬分支，
@@ -979,177 +947,58 @@ func smoothFieldDepth(p vec2, info vec4) float {
 	return smoothBoxDepth(p, Platter, plRad)
 }
 
-func saturateLinear(c vec3, s float) vec3 {
-	l := dot(c, vec3(0.2126, 0.7152, 0.0722))
-	return max(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0))
-}
-
-func lumaLin(c vec3) float {
-	return dot(c, vec3(0.2126, 0.7152, 0.0722))
-}
-
-func srgbToLinear(c vec3) vec3 {
-	return pow(clamp(c, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0)), vec3(2.2, 2.2, 2.2))
-}
-
-func linearToSrgb(c vec3) vec3 {
-	return pow(clamp(c, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0)), vec3(1.0/2.2, 1.0/2.2, 1.0/2.2))
-}
-
-// softClip3 保留正负号并对过大色差做平滑渐近压缩，在均匀背景下近乎恒等映射、在强反差边界避免脏色块与溢出。
-func softClip3(v vec3, lim float) vec3 {
-	if lim <= 0.001 {
-		return vec3(0.0, 0.0, 0.0)
-	}
-	return v / (vec3(1.0, 1.0, 1.0) + abs(v)/lim)
-}
-
-// envReflect 是叠加在折射底色 c 上的外部环境反射层：轮廓外宽模糊（seen）与轮廓内参考（under）的线性差分
-// 点亮边缘光晕与导光亮边。它只读背景、只改 c，不碰折射段的采样位置、位移、模糊与色散；
-// 均匀背景下 seen == under，差分为 0，像素不变。法线与深度用 C∞ 平滑版，光晕带宽过圆角时拐角也没有折痕。
-func envReflect(c vec3, pos vec2, info vec4, t float) vec3 {
-	bandDepth := ReflectGeom.z
-	rimGlowStr := ReflectGlow.x
-	rimGlowW := max(ReflectGlow.y, 0.8)
-	if ReflectGain.x <= 0.001 && rimGlowStr <= 0.001 {
+// envReflect 是叠加在折射底色 c 上的外部环境溢光：轮廓外近 / 远两环沿切向宽模糊采样（seen）与轮廓内参考
+// （under）的差分，按色相为主、亮度为辅加到 c 上，从外沿向内缓慢衰减。它只读背景、只改 c，不碰折射段的
+// 采样位置、位移、模糊和色散；均匀背景下 seen == under，像素不变。
+// 克制取向（对照 macOS 26 的侧栏）：不画导光亮边，比底色暗的环境不压暗深色玻璃；差分在 sRGB 里做，
+// 强度直接对应外沿加上的色阶。法线与深度用 C∞ 平滑版，晕染带宽过圆角时拐角也没有折痕。
+func envReflect(c vec3, pos vec2, info vec4) vec3 {
+	strength := ReflectGain.x
+	band := ReflectGeom.z
+	if strength <= 0.0001 {
 		return c
 	}
 	tEff := smoothFieldDepth(pos, info)
-	if tEff >= bandDepth && t >= 3.5*rimGlowW {
+	if tEff >= band {
 		return c
 	}
-	outsideDist := ReflectGeom.x
-	insideDist := ReflectGeom.y
-	falloffPow := ReflectGeom.w
-	envBlur := ReflectBlur
-	innerBloomStr := ReflectGlow.z
-	glowChroma := max(ReflectGlow.w, 0.5)
-	n := smoothFieldNormal(pos, info, bandDepth)
-
-	u := clamp(tEff/bandDepth, 0.0, 1.0)
-	e := 1.0 - u
-	wBloom := pow(e*e*(3.0-2.0*e), falloffPow*0.5)
-	rEdge := t / rimGlowW
-	wRim := exp(-rEdge * rEdge)
-
-	var seenBloomLin vec3
-	var underBloomLin vec3
-	var seenRimLin vec3
-	var underRimLin vec3
-	envMaskBloom := 0.0
-	envMaskRim := 0.0
-
-	if ReflectMulti.x > 0.5 {
-		// 三环从玻璃轮廓外沿 edgePos 起按 Near/Mid/Far 渐进模糊采样，往内深入时不会落回玻璃与封面之间的空隙；
-		// 导光亮边偏近中环，内部晕染随深度向远环过渡。
-		edgePos := pos + n*tEff
-		spread := ReflectMulti.y
-		farBias := ReflectMulti.z
-		insideFar := ReflectMulti.w
-		dNear := max(outsideDist*(1.0-0.55*spread), 6.0)
-		dMid := outsideDist
-		dFar := outsideDist * (1.0 + 0.75*spread)
-		pNear := edgePos + n*dNear
-		pMid := edgePos + n*dMid
-		pFar := edgePos + n*dFar
-
-		vNear := 1.0
-		vMid := 1.0
-		vFar := 1.0
-		if ReflectGain.w > 0.5 {
-			vNear = backdropAt(pNear).a
-			vMid = backdropAt(pMid).a
-			vFar = backdropAt(pFar).a
-		}
-		if vNear+vMid+vFar > 0.001 {
-			cNear := srgbToLinear(sampleBgDiag5(pNear, envBlur*0.55))
-			cMid := srgbToLinear(sampleBgCross5(pMid, envBlur))
-			cFar := srgbToLinear(sampleBgDiag5(pFar, envBlur*1.45))
-
-			rn := mix(0.66, 0.34, farBias) * vNear
-			rm := mix(0.28, 0.42, farBias) * vMid
-			rf := mix(0.06, 0.24, farBias) * vFar
-			rSum := rn + rm + rf
-			envMaskRim = clamp(rSum, 0.0, 1.0)
-			if rSum > 0.001 {
-				seenRimLin = (cNear*rn + cMid*rm + cFar*rf) / rSum
-			}
-
-			fb := clamp(farBias+0.25*u, 0.0, 1.0)
-			bn := mix(0.36, 0.08, fb) * vNear
-			bm := mix(0.44, 0.38, fb) * vMid
-			bf := mix(0.20, 0.54, fb) * vFar
-			bSum := bn + bm + bf
-			envMaskBloom = clamp(bSum, 0.0, 1.0)
-			if bSum > 0.001 {
-				seenBloomLin = (cNear*bn + cMid*bm + cFar*bf) / bSum
-			}
-
-			uNearLin := srgbToLinear(sampleBgCross5(edgePos-n*insideDist, envBlur*0.55))
-			uFarLin := srgbToLinear(sampleBgDiag5(edgePos-n*insideFar, envBlur*0.90))
-			underRimLin = mix(uNearLin, uFarLin, 0.25)
-			underBloomLin = mix(uNearLin, uFarLin, 0.55)
-		}
-	} else {
-		seenPos := pos + n*outsideDist
-		underPos := pos - n*insideDist
-		envMask := 1.0
-		if ReflectGain.w > 0.5 {
-			midA := backdropAt(pos + n*(outsideDist*0.5)).a
-			farA := backdropAt(seenPos).a
-			envMask = clamp(0.35*midA+0.65*farA, 0.0, 1.0)
-		}
-		envMaskBloom = envMask
-		envMaskRim = envMask
-		if envMask > 0.001 {
-			seenBloomLin = srgbToLinear(sampleBgSoft(seenPos, envBlur))
-			underBloomLin = srgbToLinear(sampleBgSoft(underPos, envBlur*0.65))
-			seenRimLin = seenBloomLin
-			underRimLin = underBloomLin
-		}
+	n := smoothFieldNormal(pos, info, band)
+	edgePos := pos + n*tEff
+	out := ReflectGeom.x
+	blur := ReflectGain.w
+	pNear := edgePos + n*(out*0.6)
+	pFar := edgePos + n*(out*1.3)
+	wn := 0.5
+	wf := 0.5
+	if ReflectGain.z > 0.5 {
+		// 外采落到窗口外时按捕获纹理的透明度减弱，贴窗边不出现夹紧条纹
+		wn *= backdropAt(pNear).a
+		wf *= backdropAt(pFar).a
 	}
-
-	if envMaskBloom <= 0.001 && envMaskRim <= 0.001 {
+	wSum := wn + wf
+	if wSum <= 0.001 {
 		return c
 	}
-	bloomDelta := seenBloomLin - underBloomLin
-	rimDelta := seenRimLin - underRimLin
-	// 微弱的中性灰边不响应，普通控件描边保持干净，只对明显的封面或发光体起光晕
-	bloomMask := smoothstep(0.03, 0.28, length(bloomDelta))
-	rimMask := smoothstep(0.03, 0.28, length(rimDelta))
-	if bloomMask <= 0.0 && rimMask <= 0.0 {
+	tg := vec2(-n.y, n.x)
+	h := blur / 3.0
+	seen := (sampleEnvRow(pNear, tg, h, -0.25)*wn + sampleEnvRow(pFar, tg, h, 0.25)*wf) / wSum
+	pu := edgePos - n*ReflectGeom.y
+	under := sampleBg(pu)*0.5 + (sampleBg(pu+tg*h)+sampleBg(pu-tg*h))*0.25
+	delta := (seen - under) * wSum
+	// 细微色差（捕获噪声、中性描边）不响应
+	mask := smoothstep(0.004, 0.03, length(delta))
+	if mask <= 0.0 {
 		return c
 	}
-	seenBloomChroma := saturateLinear(seenBloomLin, glowChroma)
-	seenRimChroma := saturateLinear(seenRimLin, glowChroma)
-
-	baseLin := srgbToLinear(c)
-	var outLin vec3
-	if Ink.y > 0.5 {
-		// 深色主题：克制的正向滤色微光为主，辅以轻度负向阴影保留立体感
-		posBloom := saturateLinear(softClip3(max(bloomDelta, vec3(0.0, 0.0, 0.0))*ReflectGain.y, ReflectGain.z), glowChroma)
-		negShade := softClip3(min(bloomDelta, vec3(0.0, 0.0, 0.0))*ReflectGain.y, ReflectGain.z) * 0.18
-		bloomTerm := (posBloom*(vec3(1.0, 1.0, 1.0)-baseLin) + negShade) * (wBloom * ReflectGain.x * innerBloomStr * bloomMask * envMaskBloom)
-		outLin = clamp(baseLin+bloomTerm, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-
-		posRim := saturateLinear(softClip3(max(rimDelta, vec3(0.0, 0.0, 0.0))*ReflectGain.y, ReflectGain.z), glowChroma)
-		rimEmit := clamp(posRim*1.05+seenRimChroma*(rimMask*0.20), vec3(0.0, 0.0, 0.0), vec3(1.2, 1.2, 1.2))
-		outLin = clamp(outLin+rimEmit*(vec3(1.0, 1.0, 1.0)-outLin*0.60)*(wRim*rimGlowStr*rimMask*envMaskRim), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-	} else {
-		// 浅色主题：轻盈的淡彩边缘晕染，避免过浓染色或灰脏阴影
-		radiantBloom := clamp(mix(seenBloomChroma, vec3(1.0, 1.0, 1.0), 0.28), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-		dl := lumaLin(bloomDelta)
-		chromaDelta := softClip3((bloomDelta-vec3(dl))*ReflectGain.y, ReflectGain.z)
-		lumaTerm := softClip3(vec3(max(dl, 0.0)*0.75+min(dl, 0.0)*0.12)*ReflectGain.y, ReflectGain.z)
-		bloomAmt := clamp(wBloom*ReflectGain.x*innerBloomStr*bloomMask*envMaskBloom, 0.0, 0.42)
-		outLin = mix(baseLin, radiantBloom, bloomAmt*0.42)
-		outLin = clamp(outLin+(chromaDelta*0.34+lumaTerm*0.24)*(wBloom*ReflectGain.x*innerBloomStr*bloomMask*envMaskBloom), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-
-		radiantRim := clamp(mix(seenRimChroma, vec3(1.0, 1.0, 1.0), 0.24), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-		rimColor := clamp(radiantRim*1.08+vec3(0.06, 0.06, 0.06), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-		outLin = mix(outLin, rimColor, clamp(wRim*rimGlowStr*rimMask*envMaskRim*0.62, 0.0, 0.65))
+	dl := dot(delta, vec3(0.2126, 0.7152, 0.0722))
+	lum := max(dl, 0.0)
+	if Ink.y <= 0.5 {
+		// 浅色玻璃上深色封面只留一点阴影，避免灰脏
+		lum += min(dl, 0.0) * 0.3
 	}
-	return linearToSrgb(outLin)
+	spill := (delta-vec3(dl))*ReflectGain.y + vec3(lum)
+	w := pow(1.0-tEff/band, ReflectGeom.w)
+	return clamp(c+spill*(strength*w*mask), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -1184,7 +1033,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	tintA := min(0.95, max(ad.z, Density.x+(Density.y-Density.x)*ad.x))
 	c = mix(c, Tint, tintA)
 	if ReflectGeom.z > 0.0 {
-		c = envReflect(c, pos, info, t)
+		c = envReflect(c, pos, info)
 	}
 	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
 	activeTint := pt
@@ -1224,9 +1073,6 @@ var (
 	uGlassFrostMode    = glassShader.Uniform("FrostMode")
 	uGlassReflectGeom  = glassShader.Uniform("ReflectGeom")
 	uGlassReflectGain  = glassShader.Uniform("ReflectGain")
-	uGlassReflectGlow  = glassShader.Uniform("ReflectGlow")
-	uGlassReflectMulti = glassShader.Uniform("ReflectMulti")
-	uGlassReflectBlur  = glassShader.Uniform("ReflectBlur")
 
 	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
 )

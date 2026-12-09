@@ -203,109 +203,13 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 			caseName, rec.GPUMS.P50, rec.GPUMS.P90, rec.TotalVRAMMB, rec.GrabW, rec.GrabH, rec.BackdropW, rec.BackdropH, rec.BackdropCopyMPix, rec.BackdropsPerFrame)
 	}
 
-	// A. 场景 1（现有书库布局）5 种模式完整性能与截图对比（浅色 @ 1.25x）
+	// A. 场景 1（现有书库布局）原版与反射的性能与截图对比（浅色 @ 1.25x）
 	for _, m := range modeList {
 		measureSidebarMode("s1-"+m.name+"-light", m.name, m.reflect, 0, false, 1.25, "s1-"+m.name+"-light.png")
 	}
-	// B. 场景 1 深色主题对照（原版 / 三环反射）
+	// B. 场景 1 深色主题对照（原版 / 反射）
 	measureSidebarMode("s1-original-dark", "original", false, 0, true, 1.25, "s1-original-dark.png")
-	measureSidebarMode("s1-reflect-dark", "reflect-3ring", true, 0, true, 1.25, "s1-reflect-dark.png")
-
-	// B2. 专门的「单距离 vs 多距离三环」同条件 A/B 性能与截图对照（浅色 & 深色）
-	measureSingleRing := func(caseName string, dark bool, shotName string) {
-		lab := newLabState(func(fn func()) { fn() })
-		defer lab.host.stop()
-		lab.page = labOptics
-		lab.darkInit = true
-		lab.dark = dark
-		lab.optics.showTuner = false
-		lab.optics.sceneIdx = 0
-		lab.optics.ensureReady(dark, lab.sampleCovers)
-		cur := lab.optics.current(dark)
-		cur.MultiDistance = false
-		lab.optics.customized[b2i(dark)] = true
-		setGlassReflectLab(new(*cur))
-
-		tt := ui.NewTester(lab.view, 1280, 860)
-		tt.SetScale(1.25)
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-		tt.Frame()
-		tt.Scroll(ui.Point{X: 760, Y: 420}, 0, 170)
-		tt.Frame()
-		if err := tt.SukimiGPUEnable(); err != nil {
-			t.Fatal(err)
-		}
-		defer tt.SukimiGPUDisable()
-		tt.Frame()
-		tt.Scroll(ui.Point{X: 780, Y: 430}, 0, 60)
-		tt.Frame()
-		for i := 0; i < 8; i++ {
-			dy := float32(1.5)
-			if i%2 == 1 {
-				dy = -dy
-			}
-			tt.Scroll(ui.Point{X: 780, Y: 430}, 0, dy)
-		}
-		var frames, submits, gpus []float64
-		var last ui.SukimiGPUFrame
-		for i := 0; i < 30; i++ {
-			start := time.Now()
-			dy := float32(1.5)
-			if i%2 == 1 {
-				dy = -dy
-			}
-			tt.Scroll(ui.Point{X: 780, Y: 430}, 0, dy)
-			f, ok := tt.SukimiGPULast()
-			if !ok || f.Error != "" {
-				t.Fatalf("%s GPU 失败：%s", caseName, f.Error)
-			}
-			last = f
-			frames = append(frames, float64(time.Since(start))/float64(time.Millisecond))
-			submits = append(submits, float64(f.Submit)/float64(time.Millisecond))
-			gpus = append(gpus, float64(f.GPU)/float64(time.Millisecond))
-		}
-		shotPath := filepath.Join(artifacts, shotName)
-		pix, stride, w, h, err := tt.SukimiGPUSnapshot()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := writeOpticsBGRAPNG(shotPath, pix, stride, w, h); err != nil {
-			t.Fatal(err)
-		}
-		resSide := resolveReflect(*lab.optics.current(dark), sideW, false)
-		themeName := "light"
-		if dark {
-			themeName = "dark"
-		}
-		rec := opticsGPUResult{
-			Case:              caseName,
-			Mode:              "reflect-1ring",
-			Theme:             themeName,
-			Scale:             1.25,
-			Scene:             1,
-			CaptureMarginDIP:  resSide.captureMargin,
-			FrameMS:           opticsSeries(frames),
-			SubmitMS:          opticsSeries(submits),
-			GPUMS:             opticsSeries(gpus),
-			GrabW:             last.GrabW,
-			GrabH:             last.GrabH,
-			BackdropW:         last.BackdropW,
-			BackdropH:         last.BackdropH,
-			GrabMB:            float64(last.GrabBytes) / (1024 * 1024),
-			BackdropMB:        float64(last.BackdropBytes) / (1024 * 1024),
-			TotalVRAMMB:       float64(last.GrabBytes+last.BackdropBytes) / (1024 * 1024),
-			BackdropsPerFrame: last.BackdropsPerFrame,
-			BackdropCopyMPix:  float64(last.BackdropCopyPix) / 1e6,
-			Screenshot:        shotPath,
-		}
-		if err := enc.Encode(rec); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("%-26s GPU p50=%.3fms p90=%.3fms | VRAM=%.2fMB (grab %dx%d bd %dx%d) | copy=%.2fMPix (%d ops)",
-			caseName, rec.GPUMS.P50, rec.GPUMS.P90, rec.TotalVRAMMB, rec.GrabW, rec.GrabH, rec.BackdropW, rec.BackdropH, rec.BackdropCopyMPix, rec.BackdropsPerFrame)
-	}
-	measureSingleRing("s1-reflect-1ring-light", false, "s1-reflect-1ring-light.png")
-	measureSingleRing("s1-reflect-1ring-dark", true, "s1-reflect-1ring-dark.png")
+	measureSidebarMode("s1-reflect-dark", "reflect", true, 0, true, 1.25, "s1-reflect-dark.png")
 
 	// C. 场景 2（低对比氛围底）、场景 3（大幅插画详情页）、场景 4（氛围底 + 封面）视觉与性能采集
 	measureSidebarMode("s2-reflect-light", "reflect", true, 1, false, 1.25, "s2-reflect-light.png")

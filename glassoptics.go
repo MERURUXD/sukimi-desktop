@@ -9,30 +9,19 @@ import (
 // glassReflectParams 是液态玻璃外部环境反射层的参数。
 //
 // 玻璃着色分两段：折射段与 #147 之前的液态玻璃逐像素一致，只跟用户的玻璃调参走（基础模糊、折射边宽、
-// 位移、色散、底色）；反射段在折射段算完底色之后叠加，用轮廓外 Near/Mid/Far 三环与轮廓内的宽模糊差分
-// （seen − under）给边缘加环境光晕和导光亮边。反射段不改折射的采样位置、位移、模糊和色散，
-// 所以关掉它玻璃就回到原样，打开它也只多出光晕。
+// 位移、色散、底色）；反射段在折射段算完底色之后叠加，用轮廓外近 / 远两环与轮廓内的宽模糊差分
+// （seen − under）把旁边内容的颜色淡淡地染进边缘。反射段不改折射的采样位置、位移、模糊和色散，
+// 所以关掉它玻璃就回到原样，打开它也只多出这层溢光。
 type glassReflectParams struct {
 	On             bool
-	MultiDistance  bool // 三环外采；关掉为单距离外采，仅供 Lab 对照
 	WindowEdgeFade bool // 外采落到窗口外时按捕获纹理的透明度减弱，避免贴窗边出现夹紧条纹
 
-	OutsideDist float32 // 外采基准距离（DIP，按短边自适应，不随高度放大）
-	InsideDist  float32 // 内采参考距离（DIP，限制在短边 0.42 内）
-	Band        float32 // 光晕向内的深度上限（DIP，同时受短边 0.29 约束）
-	Falloff     float32 // 光晕随深度的衰减指数（越大越集中在外沿）
-	Strength    float32 // 光晕总强度
-	DeltaGain   float32 // 线性色差增益
-	MaxDelta    float32 // 色差软限幅，防止强反差封面产生杂乱色块
-	EnvBlur     float32 // 外采宽模糊（DIP），把封面细节融成柔和彩光
-
-	MultiSpread  float32 // 三环跨度（0.1..1.4）
-	MultiFarBias float32 // 0 偏近环、1 偏远环
-
-	RimGlowStrength    float32 // 紧贴外沿的导光亮边强度
-	RimGlowWidth       float32 // 导光亮边宽（DIP）
-	InnerBloomStrength float32 // 向内晕染的光晕权重
-	GlowChroma         float32 // 光晕色度增益
+	OutsideDist float32 // 外采基准距离（DIP，按短边自适应）；近环、远环取它的 0.6 / 1.3 倍，内采参考取 0.5 倍
+	EnvBlur     float32 // 外采沿边缘切向的模糊（DIP，约 1.5 倍为 σ 的 7 点高斯），把封面融成成片的颜色
+	Band        float32 // 溢光向内的深度（DIP，同时受短边 0.29 约束）
+	Falloff     float32 // 溢光随深度的衰减指数（越大越集中在外沿）
+	Strength    float32 // 外沿处加上的 sRGB 色差比例（亮度分量）
+	Chroma      float32 // 色相分量相对亮度分量的倍数
 }
 
 // glassEnvReflectNow 是设置页「外部环境反射」的当前值，默认开，由配置项 GlassReflect 持久化。只作用于侧栏。
@@ -46,26 +35,19 @@ func setGlassEnvReflect(on bool) {
 	glassRev++
 }
 
-// glassReflectPreset 是侧栏在浅色 / 深色下实机手调的反射参数。
+// glassReflectPreset 是侧栏在浅色 / 深色下的反射参数，对照 macOS 26 音乐侧栏的克制观感取值：
+// 外沿只比底色亮几级、以色相为主，约 60 DIP 内缓慢淡出，不画导光亮边。
 func glassReflectPreset(dark bool) glassReflectParams {
-	if dark {
-		// 深色：环境模糊 25.5，三环 16/32/54，克制的烟熏微光
-		return glassReflectParams{
-			On: true, MultiDistance: true, WindowEdgeFade: true,
-			OutsideDist: 32, InsideDist: 16, Band: 42, Falloff: 3.5,
-			Strength: 0.42, DeltaGain: 1.20, MaxDelta: 0.38, EnvBlur: 25.5,
-			MultiSpread: 0.90, MultiFarBias: 0.42,
-			RimGlowStrength: 0.12, RimGlowWidth: 2.2, InnerBloomStrength: 0.12, GlowChroma: 1.38,
-		}
+	p := glassReflectParams{
+		On: true, WindowEdgeFade: true,
+		OutsideDist: 32, EnvBlur: 28, Band: 60, Falloff: 1.4,
+		Strength: 0.085, Chroma: 2.0,
 	}
-	// 浅色：环境模糊 24，三环 16/32/54，轻盈薄雾感
-	return glassReflectParams{
-		On: true, MultiDistance: true, WindowEdgeFade: true,
-		OutsideDist: 32, InsideDist: 16, Band: 62, Falloff: 3.0,
-		Strength: 1.00, DeltaGain: 1.15, MaxDelta: 0.34, EnvBlur: 24,
-		MultiSpread: 0.90, MultiFarBias: 0.45,
-		RimGlowStrength: 0.84, RimGlowWidth: 2.4, InnerBloomStrength: 0.52, GlowChroma: 1.55,
+	if !dark {
+		// 浅底上同样的色差看起来更淡，强度加大；白色封面在浅色下不留痕迹。
+		p.Strength = 0.15
 	}
+	return p
 }
 
 // glassReflectLab 是 Component Lab 光学页的全局覆写，非 nil 时所有液态玻璃按它叠加反射；离开该页即清空。
@@ -94,10 +76,7 @@ func activeGlassReflect(override *glassReflectParams, ambient, dark bool) glassR
 type resolvedReflect struct {
 	captureMargin float32    // 向四周外扩的背景捕获边距（DIP）
 	geom          [4]float32 // (outsideDist, insideDist, band, falloff)
-	gain          [4]float32 // (strength, deltaGain, maxDelta, windowEdgeFade)
-	glow          [4]float32 // (rimGlowStrength, rimGlowWidth, innerBloomStrength, glowChroma)
-	multi         [4]float32 // (multiOn, spread, farBias, insideFar)
-	blur          float32    // 外采宽模糊（DIP）
+	gain          [4]float32 // (strength, chroma, windowEdgeFade, envBlur)
 }
 
 const (
@@ -109,55 +88,30 @@ const (
 // resolveReflect 把反射参数按组件短边解析为着色器 uniform 与背景捕获外扩边距。
 // 小型胶囊、中型浮层与大面积侧栏走同一套尺寸自适应公式；磨砂玻璃不叠加反射。
 func resolveReflect(opt glassReflectParams, shortSide float32, frost bool) resolvedReflect {
-	if !opt.On || frost {
+	if !opt.On || frost || opt.Strength <= 0.0001 {
 		return resolvedReflect{}
 	}
 	localThick := min(max(shortSide*0.5, 8), opticsLocalThickCap)
 	sizeScale := min(max(localThick/48.0, 0.35), 1.0)
 
-	var out resolvedReflect
+	var blur float32
 	if opt.EnvBlur > 0.25 {
-		out.blur = min(opt.EnvBlur*max(sizeScale, 0.55), 28)
+		blur = min(opt.EnvBlur*max(sizeScale, 0.55), 32)
 	}
 	outsideDist := min(max(opt.OutsideDist*sizeScale, 6), 120)
-	insideDist := min(max(opt.InsideDist*sizeScale, 4), max(shortSide*0.42, 4))
-	band := min(max(opt.Band*sizeScale, 6), max(shortSide*0.5*0.58, 6))
-	out.geom = [4]float32{outsideDist, insideDist, band, min(max(opt.Falloff, 0.8), 5.0)}
-
+	insideDist := min(max(outsideDist*0.5, 4), max(shortSide*0.42, 4))
+	band := min(max(opt.Band*sizeScale, 6), max(shortSide*0.29, 6))
 	var edgeFade float32
 	if opt.WindowEdgeFade {
 		edgeFade = 1
 	}
-	out.gain = [4]float32{
-		min(max(opt.Strength, 0), 2.0),
-		min(max(opt.DeltaGain, 0), 4.0),
-		min(max(opt.MaxDelta, 0.05), 2.0),
-		edgeFade,
+	// 外扩捕获框覆盖远环及其切向采样行（±1.08 blur）。
+	margin := min(float32(math.Ceil(float64(outsideDist*1.3+blur*1.1+2))), opticsCaptureCap)
+	return resolvedReflect{
+		captureMargin: margin,
+		geom:          [4]float32{outsideDist, insideDist, band, min(max(opt.Falloff, 0.5), 5.0)},
+		gain:          [4]float32{min(opt.Strength, 0.5), min(max(opt.Chroma, 0), 4.0), edgeFade, blur},
 	}
-	out.glow = [4]float32{
-		min(max(opt.RimGlowStrength, 0), 2.0),
-		min(max(opt.RimGlowWidth, 0.8), 14.0),
-		min(max(opt.InnerBloomStrength, 0), 1.5),
-		min(max(opt.GlowChroma, 0.5), 2.5),
-	}
-	var multiOn float32
-	if opt.MultiDistance {
-		multiOn = 1
-	}
-	spread := min(max(opt.MultiSpread, 0.1), 1.4)
-	farBias := min(max(opt.MultiFarBias, 0.0), 1.0)
-	insideFar := min(max(insideDist*(1.0+0.75*spread), insideDist), max(shortSide*0.44, 4))
-	out.multi = [4]float32{multiOn, spread, farBias, insideFar}
-
-	// 外扩捕获框覆盖最远的外采环及其模糊盘；没有可叠加的光晕时不外扩。
-	if out.gain[0] > 0.001 || out.glow[0] > 0.001 {
-		maxOut := outsideDist + out.blur
-		if opt.MultiDistance {
-			maxOut = outsideDist*(1.0+0.75*spread) + out.blur*1.45
-		}
-		out.captureMargin = min(float32(math.Ceil(float64(maxOut+2))), opticsCaptureCap)
-	}
-	return out
 }
 
 // glassBackdropFootprint 按 MyGo internal/scene.BackdropOf 同公式估算单块玻璃在给定 DPI 下的
