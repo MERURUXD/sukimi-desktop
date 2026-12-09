@@ -37,6 +37,10 @@ func (a *app) fail(text string) {
 // toast 先排队：后台回调没有 Context，由 toastView 交给窗口。
 func (a *app) toast(t ui.Toast) {
 	if t.Title != "" {
+		// 提示条按钮由 mygo 直接回调，在这里经 act：重试这类回调只改字段、起后台任务，不包装则要等结果回来才刷新。
+		if t.OnAction != nil {
+			t.OnAction = act(t.OnAction)
+		}
 		a.toasts = append(a.toasts, t)
 		touch()
 	}

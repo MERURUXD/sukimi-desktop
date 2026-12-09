@@ -381,3 +381,25 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 		t.Fatal("已取消的会话仍然写入队列")
 	}
 }
+
+// 提示条上的重试经 act：请求还在路上时进度提示当场出现，不等结果回来才刷新。
+func TestDownloadToastRetryShowsProgressAtOnce(t *testing.T) {
+	h := downloadHarness(t)
+	h.fake.FailDownload("EnqueueDownloads", 1)
+	h.click(zh.DownloadsRetryChapter("第 2 话"))
+	h.until("可重试错误", func() bool { return h.tt.HasText(zh.DownloadsRetryAction()) })
+	release := h.fake.Hold("EnqueueDownloads")
+	defer release()
+	h.click(zh.DownloadsRetryAction())
+	// 只出帧不跑后台回调：别的结果回来时的 touch 会掩盖没刷新
+	h.tt.Frame()
+	h.tt.Frame()
+	if !h.a.downloadBusy() {
+		t.Fatal("点了重试却没有在跑的命令")
+	}
+	if !h.tt.HasText(zh.DownloadsCommandRetryProgress()) {
+		t.Fatalf("重试请求在路上时没有进度提示；界面文字 %q", h.tt.Texts())
+	}
+	release()
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+}
