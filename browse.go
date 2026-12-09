@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -690,13 +689,13 @@ func (a *app) browseIsland(b *browse) {
 		}))
 	})
 	ui.Show(live(func() bool { return b.tab == 0 }), func() {
-		langPickerIsland(&b.srcLang, nil, b.sourceLangs(), act(func() {
+		langPickerIsland(&b.srcLang, nil, b.sourceLangs, act(func() {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
 		}))
 	})
 	ui.Show(live(func() bool { return b.tab != 0 }), func() {
-		langPickerIsland(&b.extLang, a.defaultExtLangs(b), b.extLangs(), act(func() {
+		langPickerIsland(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
 			a.cfg.ExtLangs = b.extLang.saved()
 			a.saveConfig()
 		}))
@@ -704,15 +703,9 @@ func (a *app) browseIsland(b *browse) {
 	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
 }
 
-// browseTabs 按建立时读到的内容重建：语言选项是一份列表，图源和扩展载入后才齐。
+// browseTabs 按权限重建：admin 读的是连接，不随版本号变。语言选项由选择器自己跟着载入变。
 func (a *app) browseTabs(b *browse) {
-	type key struct {
-		admin         bool
-		src, ext, def string
-	}
-	ui.DynamicOn(live(func() key {
-		return key{a.admin(), fmt.Sprint(b.sourceLangs()), fmt.Sprint(b.extLangs()), fmt.Sprint(a.defaultExtLangs(b))}
-	}), func(key) { a.browseTabsRow(b) })
+	ui.DynamicOn(live(a.admin), func(bool) { a.browseTabsRow(b) })
 }
 
 func (a *app) browseTabsRow(b *browse) {
@@ -720,7 +713,7 @@ func (a *app) browseTabsRow(b *browse) {
 	m := locales.In(c.Locale())
 	ui.Show(func() bool { return !a.admin() }, func() {
 		b.tab = 0
-		langPicker(&b.srcLang, nil, b.sourceLangs(), act(func() {
+		langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
 		}))
@@ -747,13 +740,13 @@ func (a *app) browseTabsRow(b *browse) {
 			})
 		})
 		ui.Show(live(func() bool { return b.tab == 0 }), func() {
-			langPicker(&b.srcLang, nil, b.sourceLangs(), act(func() {
+			langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
 				a.cfg.SourceLangs = b.srcLang.saved()
 				a.saveConfig()
 			}))
 		})
 		ui.Show(live(func() bool { return b.tab != 0 }), func() {
-			langPicker(&b.extLang, a.defaultExtLangs(b), b.extLangs(), act(func() {
+			langPicker(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
 				a.cfg.ExtLangs = b.extLang.saved()
 				a.saveConfig()
 			}))

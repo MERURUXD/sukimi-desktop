@@ -196,7 +196,7 @@ func TestPilotLangPicker(t *testing.T) {
 	counts := []langCount{{lang: "zh", n: 12}, {lang: "en", n: 8}, {lang: "ja", n: 5}}
 	tt := ui.NewTester(func() {
 		ui.Current().SetTheme(appTheme(false, false))
-		langPicker(&f, []string{"zh"}, counts, func() { changes++ })
+		langPicker(&f, func() []string { return []string{"zh"} }, func() []langCount { return counts }, func() { changes++ })
 	}, 600, 600)
 	tt.SetLocale("zh-CN")
 	tt.Frame()

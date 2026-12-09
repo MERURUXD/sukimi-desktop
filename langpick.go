@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -36,6 +37,13 @@ func (f *langFilter) saved() *[]string {
 		picked = []string{}
 	}
 	return &picked
+}
+
+func langDef(def func() []string) []string {
+	if def == nil {
+		return nil
+	}
+	return def()
 }
 
 func (f *langFilter) current(def []string) []string {
@@ -97,14 +105,15 @@ func langPickerLabel(m locales.Messages, cur []string) ([]string, string) {
 }
 
 // onChange 在用户改了语言选择时调用（可选），调用方负责存进配置。
-func langPicker(f *langFilter, def []string, counts []langCount, onChange ...func()) (changed bool) {
+// def 与 counts 是函数：图源、扩展载入后才齐，选择器在那之前就建好，打开面板时按当下的读。def 为 nil 表示没有默认。
+func langPicker(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	var notify func()
 	if len(onChange) > 0 {
 		notify = onChange[0]
 	}
-	curOf := live(func() []string { return f.current(def) })
+	curOf := live(func() []string { return f.current(langDef(def)) })
 	narrowed := func() bool { return len(curOf()) > 0 }
 	labelOf := func() string {
 		_, text := langPickerLabel(m, curOf())
@@ -138,12 +147,12 @@ func langPicker(f *langFilter, def []string, counts []langCount, onChange ...fun
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
-				if n := len(f.current(def)); n > 0 {
+				if n := len(f.current(langDef(def))); n > 0 {
 					countDot(strconv.Itoa(n))
 				}
 			},
 		}
-		if len(f.current(def)) > 0 {
+		if len(f.current(langDef(def))) > 0 {
 			src.tint = glassOnTint(ui.Untrack(c.Theme))
 		}
 		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
@@ -157,14 +166,14 @@ func langPicker(f *langFilter, def []string, counts []langCount, onChange ...fun
 	return false
 }
 
-func langPickerIsland(f *langFilter, def []string, counts []langCount, onChange ...func()) (changed bool) {
+func langPickerIsland(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	var notify func()
 	if len(onChange) > 0 {
 		notify = onChange[0]
 	}
-	curOf := live(func() []string { return f.current(def) })
+	curOf := live(func() []string { return f.current(langDef(def)) })
 	narrowed := func() bool { return len(curOf()) > 0 }
 	labelOf := func() string {
 		_, text := langPickerLabel(m, curOf())
@@ -205,7 +214,7 @@ func langPickerIsland(f *langFilter, def []string, counts []langCount, onChange 
 	}))
 	ui.Show(live(func() bool { return f.fromIsland }), func() {
 		tint := s.Transparent
-		if len(f.current(def)) > 0 || (f.fromIsland && f.open) {
+		if len(f.current(langDef(def))) > 0 || (f.fromIsland && f.open) {
 			tint = navSelected(ui.Untrack(c.Theme))
 		}
 		src := popSource{
@@ -213,7 +222,7 @@ func langPickerIsland(f *langFilter, def []string, counts []langCount, onChange 
 			hovered: &hovBool,
 			glyph: func() {
 				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
-				if n := len(f.current(def)); n > 0 {
+				if n := len(f.current(langDef(def))); n > 0 {
 					countDot(strconv.Itoa(n))
 				}
 			},
@@ -229,7 +238,7 @@ func langPickerIsland(f *langFilter, def []string, counts []langCount, onChange 
 	return false
 }
 
-func langPickerBody(f *langFilter, def []string, counts []langCount, onChange ...func()) (changed bool) {
+func langPickerBody(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	fire := func() {
@@ -241,14 +250,17 @@ func langPickerBody(f *langFilter, def []string, counts []langCount, onChange ..
 		ui.Text(m.BrowseShowLanguages()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Opacity(0.88))
 		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-				for _, lc := range counts {
-					lc := lc
-					on := live(func() bool { return slices.Contains(f.current(def), lc.lang) })
-					countChipLive(m, lc.lang, lc.n, on).OnClick(act(func() {
-						f.toggle(lc.lang, def)
-						fire()
-					}))
-				}
+				// 只在语言或数目变了时重建，点选不会拆掉正在过渡的胶囊
+				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {
+					for _, lc := range ui.Untrack(counts) {
+						lc := lc
+						on := live(func() bool { return slices.Contains(f.current(langDef(def)), lc.lang) })
+						countChipLive(m, lc.lang, lc.n, on).OnClick(act(func() {
+							f.toggle(lc.lang, langDef(def))
+							fire()
+						}))
+					}
+				})
 			})
 		})
 		ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0, 0)).Children(func() {

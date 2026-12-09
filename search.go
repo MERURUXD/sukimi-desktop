@@ -471,9 +471,12 @@ func (a *app) searchStatus(s *search) {
 }
 
 func (a *app) searchLang(s *search, island bool) {
-	var langs []langCount
-	if b := a.browse; b != nil {
-		langs = b.sourceLangs()
+	// 直接从书库搜索时图源可能还没取到，选项要跟着载入后的列表变
+	langs := func() []langCount {
+		if b := a.browse; b != nil {
+			return b.sourceLangs()
+		}
+		return nil
 	}
 	if island {
 		langPickerIsland(&s.lang, nil, langs)

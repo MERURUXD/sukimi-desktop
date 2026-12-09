@@ -245,3 +245,27 @@ func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("打开图源", func() bool { return h.a.section == sectionBrowse })
 }
+
+// 图源还没取到就从书库搜索：图源到了以后语言筛选里要有选项，不等重开搜索页。
+func TestGlobalSearchLanguagesArriveAfterSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	release := h.fake.Hold("Sources")
+	defer release()
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavHistory())
+	h.typeInto(zh.NavSearchAll(), "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("搜索页", func() bool { return h.a.section == sectionSearch })
+	release()
+	h.until("图源到了", func() bool { return h.a.browse != nil && len(h.a.browse.sourceLangs()) > 0 })
+	h.settle()
+	h.click(zh.BrowseLanguageFilter(zh.BrowseAllLanguages()))
+	h.settle()
+	for _, lc := range h.a.browse.sourceLangs() {
+		if !h.hasTextLike(languageName(zh, lc.lang), "") {
+			t.Errorf("语言筛选里没有 %q；界面文字 %q", languageName(zh, lc.lang), h.tt.Texts())
+		}
+	}
+}
