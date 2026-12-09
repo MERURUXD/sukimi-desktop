@@ -519,7 +519,8 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, res res
 		Vec4(uGlassOpticsReflect, res.reflectGeom[0], res.reflectGeom[1], res.reflectGeom[2], res.reflectGeom[3]).
 		Vec4(uGlassOpticsReflectGain, res.reflectGain[0], res.reflectGain[1], res.reflectGain[2], res.reflectGain[3]).
 		Vec4(uGlassOpticsDualGlow, res.dualGlow[0], res.dualGlow[1], res.dualGlow[2], res.dualGlow[3]).
-		Vec4(uGlassOpticsMultiSample, res.multiSample[0], res.multiSample[1], res.multiSample[2], res.multiSample[3])
+		Vec4(uGlassOpticsMultiSample, res.multiSample[0], res.multiSample[1], res.multiSample[2], res.multiSample[3]).
+		Float(uGlassBodyTaps, res.bodyTaps)
 }
 
 // 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
@@ -578,6 +579,7 @@ var OpticsReflect vec4
 var OpticsReflectGain vec4
 var OpticsDualGlow vec4
 var OpticsMultiSample vec4
+var BodyTaps float
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -837,6 +839,34 @@ func sampleBgSoft(p vec2, radius float) vec3 {
 	return c
 }
 
+// sampleBgGauss 在 MyGo 硬件模糊之上再做标准差 sigma（DIP）的高斯模糊：黄金角螺旋 BodyTaps 点，采样到 2.2 sigma。
+// 等面积螺旋上第 i 点的高斯权重是 exp(-2.42 (i+0.5)/n)，与 sigma 无关，方向和权重都按递推算。
+// 点数由 bodyGaussTaps 按 sigma 与基础模糊之比给出，保证点距不超过基础模糊的 2 倍。
+func sampleBgGauss(p vec2, sigma float) vec3 {
+	if sigma <= 0.35 {
+		return sampleBg(p)
+	}
+	n := max(BodyTaps, 8.0)
+	reach := sigma * 2.2
+	dir := vec2(1.0, 0.0)
+	rot := vec2(cos(2.39996323), sin(2.39996323))
+	w := exp(-1.21 / n)
+	decay := exp(-2.42 / n)
+	sum := vec3(0.0, 0.0, 0.0)
+	wsum := 0.0
+	for i := 0; i < 64; i++ {
+		if float(i) >= n {
+			break
+		}
+		r := reach * sqrt((float(i)+0.5)/n)
+		sum += sampleBg(p+dir*r) * w
+		wsum += w
+		w *= decay
+		dir = vec2(dir.x*rot.x-dir.y*rot.y, dir.x*rot.y+dir.y*rot.x)
+	}
+	return sum / wsum
+}
+
 // 旋转 5 点高斯核（轴向/对角交替用于近/中/远三环，总计 15 tap 实现近似各向同性的锥形渐进模糊）。
 func sampleBgCross5(p vec2, radius float) vec3 {
 	if radius <= 0.35 {
@@ -1094,16 +1124,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		g := sampleRefract(pos+k, allowCross).g
 		b := sampleRefract(pos+k*(1.0-Dispersion), allowCross).b
 		c = vec3(r, g, b)
-		// 双模糊：从清晰光学折射外沿平滑过渡到奶油磨砂主体（bodyExtra > 0）
+		// 主体柔化从折射带两成深处才开始接管：位移集中在外侧两三成，那里要读基础模糊的清晰背景。
+		// 柔化取同一折射位置 pos+k，过渡里不会叠出一实一虚两层。
 		if bodyExtra > 0.35 {
-			bodyMix := smoothstep(0.0, 1.0, tEff/max(Rim, 10.0))
+			bodyMix := smoothstep(0.2, 1.0, tEff/max(Rim, 10.0))
 			if bodyMix > 0.01 {
-				soft := sampleBgSoft(pos+k*0.35, bodyExtra)
+				soft := sampleBgGauss(pos+k, bodyExtra)
 				c = mix(c, soft, bodyMix)
 			}
 		}
 	} else if bodyExtra > 0.35 {
-		c = sampleBgSoft(pos, bodyExtra)
+		c = sampleBgGauss(pos, bodyExtra)
 	} else {
 		c = sampleBg(pos)
 	}
@@ -1305,6 +1336,7 @@ var (
 	uGlassOpticsReflectGain = glassShader.Uniform("OpticsReflectGain")
 	uGlassOpticsDualGlow    = glassShader.Uniform("OpticsDualGlow")
 	uGlassOpticsMultiSample = glassShader.Uniform("OpticsMultiSample")
+	uGlassBodyTaps          = glassShader.Uniform("BodyTaps")
 
 	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
 )

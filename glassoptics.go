@@ -48,7 +48,7 @@ type glassOpticsParams struct {
 	MaxDelta        float32 // 软压缩色差上限（防止强反差封面产生杂乱色块与溢出）
 
 	// 双模糊（Dual Blur）、多距离采样与发光边缘参数
-	BodyBlur           float32 // 玻璃主体内部柔化模糊（DIP；> BlurOverride 时触发片元二级柔化，实现锐边折射 + 奶油磨砂主体）
+	BodyBlur           float32 // 主体的总模糊标准差（DIP）；大于基础模糊时在片元里补足差额，折射带外缘仍只吃基础模糊
 	EnvBlur            float32 // 外部环境反射专用宽模糊半径（DIP，把封面高频细节融成柔和彩光）
 	MultiSpread        float32 // 多距离三环展开幅度（0..1.4；控制 Near/Far 相对基准外采距离的跨度）
 	MultiFarBias       float32 // 近/远环权重倾向（0 偏近环锐利响应 ↔ 1 偏远环广域氛围）
@@ -66,8 +66,11 @@ type glassOpticsParams struct {
 
 // glassRole 区分正式界面中不同尺寸与场景的液态玻璃光学等级（共用同一 glassShader）：
 //   - glassRoleCrisp：小按钮、窗口按钮胶囊、徽章等微型交互控件，保持利落晶透；
-//   - glassRoleSurface：弹出菜单、Popover、模态 Sheet、吸顶条、多选底栏、Toast、阅读器浮条，使用拐角平滑 + 轻量双模糊（零远距外扩）；
-//   - glassRoleAmbient：主侧栏等大面积常驻玻璃，使用完整双模糊 + 轮廓锚定三环外部环境反射（受设置开关控制）。
+//   - glassRoleSurface：弹出菜单、Popover、模态 Sheet、吸顶条、多选底栏、Toast、阅读器浮条，使用拐角平滑 + 主体柔化，不做外部反射；
+//   - glassRoleAmbient：主侧栏等大面积常驻玻璃，使用主体柔化 + 轮廓锚定三环外部环境反射（受设置开关控制）。
+//
+// 折射本身（基础模糊、折射边宽、位移、方向）在三个角色里都只跟用户的玻璃调参走，角色预设不再缩放；
+// 预设只管主体柔化、环境反射与亮边。基础模糊一抬高，所有折射采样都读糊掉的背景，折射带就只剩一片雾。
 type glassRole uint8
 
 const (
@@ -88,8 +91,7 @@ func setGlassEnvReflect(on bool) {
 }
 
 // glassRoleOptics 返回正式界面各玻璃角色在浅色 / 深色下写死的光学参数。
-// 其中 glassRoleAmbient 精确采用实机手调定型的浅/深色双模糊与三环外反射参数；
-// 当关闭外部环境反射开关时，侧栏自动停用三环外采，保留双模糊与拐角平滑。
+// 关闭外部环境反射时侧栏只去掉反射（三环外采与它点亮的亮边），折射与主体柔化不变，便于单独对照。
 func glassRoleOptics(role glassRole, dark bool, reflectOn bool) glassOpticsParams {
 	switch role {
 	case glassRoleAmbient:
@@ -97,7 +99,6 @@ func glassRoleOptics(role glassRole, dark bool, reflectOn bool) glassOpticsParam
 		if !reflectOn {
 			p.EnvReflect = false
 			p.MultiDistance = false
-			p.CrossBoundary = false
 			p.EnvBlur = 0
 			p.RimGlowStrength = 0.22
 			if dark {
@@ -106,7 +107,7 @@ func glassRoleOptics(role glassRole, dark bool, reflectOn bool) glassOpticsParam
 		}
 		return p
 	case glassRoleSurface:
-		// 轻量双模糊层：平滑拐角 + 柔和奶油主体，不开远距外反射，利用硬件 Blur 自带余量实现零额外捕获外扩。
+		// 平滑拐角 + 主体柔化，不开外部反射。
 		p := glassOpticsParams{
 			Active:             true,
 			Mode:               glassOpticsInternalOnly,
@@ -117,12 +118,12 @@ func glassRoleOptics(role glassRole, dark bool, reflectOn bool) glassOpticsParam
 			WindowEdgeFade:     true,
 			ProfilePow:         3.4,
 			IOR:                1.50,
-			RefractDir:         -0.80,
-			RimScale:           0.92,
-			ShiftScale:         0.92,
+			RefractDir:         -1,
+			RimScale:           1,
+			ShiftScale:         1,
 			DispersionScale:    0.90,
-			BlurOverride:       4.5,
-			BodyBlur:           10.0,
+			BlurOverride:       -1,
+			BodyBlur:           5,
 			RimGlowStrength:    0.20,
 			RimGlowWidth:       2.2,
 			InnerBloomStrength: 0,
@@ -132,8 +133,7 @@ func glassRoleOptics(role glassRole, dark bool, reflectOn bool) glassOpticsParam
 			HairScale:          1.0,
 		}
 		if dark {
-			p.BlurOverride = 5.0
-			p.BodyBlur = 11.0
+			p.BodyBlur = 5.5
 			p.RimGlowStrength = 0.12
 			p.DensityScale = 0.94
 		}
@@ -175,18 +175,19 @@ func blendSurfaceOptics(role glassRole, dark bool, reflectOn bool, mixT float32)
 }
 
 // glassOpticsPreset 返回各实验模式在浅色 / 深色主题下各自独立校准的默认参数。
-// Combined 模式已锁定为实机手调定型的浅色 / 深色双模糊与三环外反射参数。
+// Combined 即侧栏所用：三环外反射参数是实机手调的；主体模糊在基础模糊 2 DIP 上重新量过，
+// 比原手调值轻约三成，换来折射带清晰、主体采样不透残影且 GPU 开销可控（取样点数见 bodyGaussTaps）。
 func glassOpticsPreset(mode glassOpticsMode, dark bool) glassOpticsParams {
-	// 浅色定型参数（实机手调：DualBlur 6/14/Env 24，3-Ring 16/32/54，轻盈薄雾感）
+	// 浅色：主体 6.5 DIP，环境模糊 24，三环 16/32/54，轻盈薄雾感
 	p := glassOpticsParams{
 		Active:             mode != glassOpticsOriginal,
 		Mode:               mode,
 		WindowEdgeFade:     true,
 		ProfilePow:         3.4,
 		IOR:                1.50,
-		RefractDir:         -0.80,
-		RimScale:           0.92,
-		ShiftScale:         0.92,
+		RefractDir:         -1,
+		RimScale:           1,
+		ShiftScale:         1,
 		DispersionScale:    0.90,
 		OutsideDist:        32,
 		InsideDist:         16,
@@ -195,7 +196,7 @@ func glassOpticsPreset(mode glassOpticsMode, dark bool) glassOpticsParams {
 		ReflectStrength:    1.00,
 		DeltaGain:          1.15,
 		MaxDelta:           0.34,
-		BodyBlur:           14.0,
+		BodyBlur:           6.5,
 		EnvBlur:            24.0,
 		MultiSpread:        0.90,
 		MultiFarBias:       0.45,
@@ -203,13 +204,13 @@ func glassOpticsPreset(mode glassOpticsMode, dark bool) glassOpticsParams {
 		RimGlowWidth:       2.4,
 		InnerBloomStrength: 0.52,
 		GlowChroma:         1.55,
-		BlurOverride:       6.0,
+		BlurOverride:       -1,
 		DensityScale:       0.86,
 		SatScale:           1.00,
 		HairScale:          1.00,
 	}
 	if dark {
-		// 深色定型参数（实机手调：DualBlur 7/15/Env 25.5，3-Ring 16/32/54，极克制烟熏微光）
+		// 深色：主体 7 DIP，环境模糊 25.5，三环 16/32/54，极克制烟熏微光
 		p.OutsideDist = 32
 		p.InsideDist = 16
 		p.ReflectBand = 42
@@ -217,8 +218,7 @@ func glassOpticsPreset(mode glassOpticsMode, dark bool) glassOpticsParams {
 		p.ReflectStrength = 0.42
 		p.DeltaGain = 1.20
 		p.MaxDelta = 0.38
-		p.BlurOverride = 7.0
-		p.BodyBlur = 15.0
+		p.BodyBlur = 7
 		p.EnvBlur = 25.5
 		p.MultiSpread = 0.90
 		p.MultiFarBias = 0.42
@@ -272,7 +272,7 @@ func glassOpticsPreset(mode glassOpticsMode, dark bool) glassOpticsParams {
 		p.EnvReflect = true
 		p.MultiDistance = true
 	case glassOpticsCombined:
-		// 实机手调定型组合：双模糊 + 拐角平滑 + 轮廓锚定三环外部环境反射。
+		// 侧栏组合：主体柔化 + 拐角平滑 + 轮廓锚定三环外部环境反射。
 		p.InternalRefract = true
 		p.CrossBoundary = true
 		p.EnvReflect = true
@@ -318,6 +318,7 @@ type resolvedOptics struct {
 
 	flags       [4]float32 // (internalOn, crossOn, reflectOn, refractDir)
 	refract     [4]float32 // (profilePow, ior, bodyExtraBlur, envBlur)
+	bodyTaps    float32    // 主体高斯模糊的采样点数，见 bodyGaussTaps
 	reflectGeom [4]float32 // (outsideDist, insideDist, bandDepth, falloffPow)
 	reflectGain [4]float32 // (strength, deltaGain, maxDelta, windowEdgeFade)
 	dualGlow    [4]float32 // (rimGlowStrength, rimGlowWidth, innerBloomStrength, glowChroma)
@@ -403,6 +404,7 @@ func resolveOptics(opt glassOpticsParams, shortSide float32, l glassLook, baseRi
 	if opt.BodyBlur > out.blur+0.25 {
 		bodyExtra = float32(math.Sqrt(float64(opt.BodyBlur*opt.BodyBlur - out.blur*out.blur)))
 		bodyExtra = min(bodyExtra, 24)
+		out.bodyTaps = bodyGaussTaps(bodyExtra, out.blur)
 	}
 	// 按短边局部光学厚度自适应采样距离、环境模糊半径与反射带深度。
 	localThick := min(max(shortSide*0.5, 8), opticsLocalThickCap)
@@ -445,12 +447,12 @@ func resolveOptics(opt glassOpticsParams, shortSide float32, l glassLook, baseRi
 	insideFar := min(max(insideDist*(1.0+0.75*spread), insideDist), max(shortSide*0.44, 4))
 	out.multiSample = [4]float32{multiOn, spread, farBias, insideFar}
 
-	// 计算实际需要外扩的 GPU 背景捕获边距：覆盖跨边界折射、单/多距离最远采样环及宽模糊盘外沿。
-	// MyGo 硬件 BackdropOf 自身已按约 2.8*blur 外扩（Blur>=4.5 DIP 时免费自带 >=13 DIP 余量），
-	// 主体二级柔化半径落在免费余量内时无需额外外扩捕获框，让轻量双模糊浮层零额外捕获开销。
+	// 计算实际需要外扩的 GPU 背景捕获边距：覆盖外拉的跨边界折射、单/多距离最远采样环及主体模糊盘外沿。
+	// MyGo 硬件 BackdropOf 自身已按约 2.8*blur 外扩，落在这份余量里的采样不必再外扩捕获框。
+	// 向内弯（dir < 0）的折射只读几何内部，跨边界与否都不需要外扩。
 	var need float32
 	freeBlurReach := out.blur * 2.5
-	if opt.InternalRefract && opt.CrossBoundary && out.shift > 0 {
+	if opt.InternalRefract && opt.CrossBoundary && dir > 0 && out.shift > 0 {
 		need = max(need, out.shift*(1+out.dispersion)+2)
 	}
 	if opt.EnvReflect && (out.reflectGain[0] > 0.001 || out.dualGlow[0] > 0.001) && outsideDist > 0 {
@@ -462,13 +464,28 @@ func resolveOptics(opt glassOpticsParams, shortSide float32, l glassLook, baseRi
 		}
 		need = max(need, maxOut+2)
 	}
-	if bodyReach := bodyExtra*0.85 + 1; bodyReach > freeBlurReach {
-		need = max(need, bodyReach-freeBlurReach)
+	if bodyExtra > 0 {
+		// 主体模糊盘半径 2.2 sigma（sampleBgGauss），有折射带时从带的两成深处才开始采（着色器 bodyMix 的起点）。
+		var bodyStart float32
+		if out.rim > 0 {
+			bodyStart = 0.2 * max(out.rim, 10)
+		}
+		if bodyReach := bodyExtra*2.2 + 1 - bodyStart; bodyReach > freeBlurReach {
+			need = max(need, bodyReach-freeBlurReach)
+		}
 	}
 	if need > 0 {
 		out.captureMargin = min(float32(math.Ceil(float64(need))), opticsCaptureCap)
 	}
 	return out
+}
+
+// bodyGaussTaps 是着色器 sampleBgGauss 在基础模糊 base 之上补 sigma 所需的螺旋点数：
+// 半径 2.2 sigma 的圆盘上点距 ≈ 2.2 sigma·sqrt(π/n)，取到不超过基础模糊的 2 倍，即 n ≈ 3.8 (sigma/base)²。
+// 点距再大，网格、文字会按原周期透出残影。上限 64：基础模糊调得很低时容许一点残影，不再加点。
+func bodyGaussTaps(sigma, base float32) float32 {
+	ratio := sigma / max(base, 0.5)
+	return min(max(float32(math.Ceil(float64(3.8*ratio*ratio))), 12), 64)
 }
 
 // glassBackdropFootprint 按 MyGo internal/scene.BackdropOf 同公式估算单块玻璃在给定 DPI 下的

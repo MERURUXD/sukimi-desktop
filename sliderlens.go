@@ -155,7 +155,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 			opticsDualGlow[0] *= lift
 			opticsMultiSample = res.multiSample
 			var need float32
-			if optics.InternalRefract && optics.CrossBoundary && shift > 0 {
+			if optics.InternalRefract && optics.CrossBoundary && optics.RefractDir > 0 && shift > 0 {
 				need = max(need, shift*(1+disp)+2)
 			}
 			if optics.EnvReflect && (opticsReflectGain[0] > 0.001 || opticsDualGlow[0] > 0.001) && opticsReflect[0] > 0 {
