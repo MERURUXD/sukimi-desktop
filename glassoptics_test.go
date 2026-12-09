@@ -407,7 +407,7 @@ func TestGlassRoleOpticsAndSettingsToggle(t *testing.T) {
 		t.Fatal("applyGlassConfig 应同步关闭 glassEnvReflectNow")
 	}
 
-	// 2. 验证三层角色：Crisp 零开销、Surface 轻量双模糊且零额外外扩、Ambient 随开关启停外反射。
+	// 2. 验证三层角色：Crisp 零开销、Surface 主体柔化且只为模糊盘外扩几 DIP、Ambient 随开关启停外反射。
 	for _, dark := range []bool{false, true} {
 		look := glassLookFor(dark, glassLiquid)
 
@@ -420,9 +420,11 @@ func TestGlassRoleOpticsAndSettingsToggle(t *testing.T) {
 		if !surfOpt.Active || surfOpt.EnvReflect || surfOpt.MultiDistance {
 			t.Errorf("dark=%v Surface 应仅开启轻量双模糊而非远距外反射：%+v", dark, surfOpt)
 		}
-		surf := resolveOptics(surfOpt, 220, look, look.rimFor(220), false)
-		if surf.captureMargin != 0 {
-			t.Errorf("dark=%v Surface 应落在硬件 Blur 自带余量内、额外 captureMargin=0，实际 %.1f", dark, surf.captureMargin)
+		for _, side := range []float32{44, 220} {
+			surf := resolveOptics(surfOpt, side, look, look.rimFor(side), false)
+			if surf.captureMargin > 6 {
+				t.Errorf("dark=%v 短边 %v 的 Surface 只该为主体模糊盘外扩几 DIP，实际 %.1f", dark, side, surf.captureMargin)
+			}
 		}
 
 		ambOn := resolveOptics(glassRoleOptics(glassRoleAmbient, dark, true), sideW, look, look.rimFor(sideW), false)
@@ -430,8 +432,14 @@ func TestGlassRoleOpticsAndSettingsToggle(t *testing.T) {
 			t.Errorf("dark=%v Ambient 开启反射时应启用三环外采与外扩边距：margin=%.1f flags=%v multi=%v", dark, ambOn.captureMargin, ambOn.flags, ambOn.multiSample)
 		}
 		ambOff := resolveOptics(glassRoleOptics(glassRoleAmbient, dark, false), sideW, look, look.rimFor(sideW), false)
-		if ambOff.captureMargin != 0 || ambOff.flags[2] > 0.5 || ambOff.refract[2] <= 0 {
-			t.Errorf("dark=%v Ambient 关闭反射时应停用外采、归零外扩并保留双模糊：margin=%.1f flags=%v refract=%v", dark, ambOff.captureMargin, ambOff.flags, ambOff.refract)
+		if ambOff.captureMargin > 10 || ambOff.flags[2] > 0.5 || ambOff.refract[2] <= 0 {
+			t.Errorf("dark=%v Ambient 关闭反射时应停用外采、外扩只剩主体模糊盘并保留主体柔化：margin=%.1f flags=%v refract=%v", dark, ambOff.captureMargin, ambOff.flags, ambOff.refract)
+		}
+		// 反射开关只动反射：折射与主体柔化的解析结果逐项相同，开关才能单独做 A/B。
+		if ambOff.flags[0] != ambOn.flags[0] || ambOff.flags[1] != ambOn.flags[1] || ambOff.flags[3] != ambOn.flags[3] ||
+			ambOff.blur != ambOn.blur || ambOff.rim != ambOn.rim || ambOff.shift != ambOn.shift ||
+			ambOff.refract[2] != ambOn.refract[2] || ambOff.bodyTaps != ambOn.bodyTaps {
+			t.Errorf("dark=%v 关闭外部反射改动了折射或主体柔化：on=%+v off=%+v", dark, ambOn, ambOff)
 		}
 
 		// 3. popMorph 形变插值端点须与静止态严格对齐，避免跳变。
