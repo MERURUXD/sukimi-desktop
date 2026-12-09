@@ -427,6 +427,11 @@ func (a *app) view() {
 		a.downloadFeedback()
 		a.outageFeedback()
 	})
+	// 过零点刷新一次：按天分组、「今天 / 昨天」与首页周起点都在依赖版本号的绑定里读 a.now，
+	// 不刷新的话页面一直开着时日期停在挂载那天。
+	var dayTurn func()
+	dayTurn = func() { c.After(localDay(c.Now()).AddDate(0, 0, 1).Sub(c.Now()), act(dayTurn)) }
+	dayTurn()
 	// 移出书库的确认到期自己失效：按钮文案随之变回，不等下一次无关的刷新。
 	var disarm func()
 	ui.Watch(live(func() time.Time { return a.removeUntil }), func(until, _ time.Time) {

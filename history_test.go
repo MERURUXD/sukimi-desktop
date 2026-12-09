@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -158,4 +159,35 @@ func TestHistoryHoverRemove(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click(zh.HistoryHideTitle("虚构作品 3"))
 	h.until("移除", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
+}
+
+// 历史页开着时别处改了进度：标记陈旧后当场重取，不等离开再回来。
+func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
+	h := historyHarness(t, nil)
+	reqs := h.fake.Requests("History")
+	c := h.fake.ChapterState(apitest.ChapterID(2, 3))
+	c.LastReadAt, c.LastPage = testerNow(h.tt).Add(time.Minute).Unix(), 1
+	h.fake.SetChapter(c.ID, c)
+	h.post(func() {
+		h.a.changes.Change = backend.Change{Manga: []int{2}}
+		h.a.applyChanges()
+	})
+	h.until("重取历史", func() bool {
+		return h.fake.Requests("History") > reqs && !h.a.history.loading && slices.Contains(historyShown(h), "m2:2003")
+	})
+}
+
+// 历史页开着过零点：「今天」改称「昨天」，不等重开页面。
+func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
+	h := historyHarness(t, nil)
+	h.settle()
+	if !h.hasTextLike(zh.FormatToday(), "") {
+		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+	}
+	now := testerNow(h.tt)
+	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
+	h.tt.Frame()
+	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
+		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+	}
 }

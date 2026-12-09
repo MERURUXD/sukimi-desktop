@@ -526,7 +526,14 @@ func favoriteMark() {
 var rowHover = style.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView() {
-	u, now := a.openUpdates(), ui.Current().Now()
+	u := a.openUpdates()
+	// 页面挂着时也要消费陈旧标记：别处改了进度或换了书库，这里重取（同 homeView）。
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if u.stale && !u.loading && a.updates == u {
+			a.openUpdates()
+			touch() // 载入中的状态当场显示
+		}
+	})
 	if a.updatesWantQueue() {
 		a.watchQueue()
 	}
@@ -542,7 +549,7 @@ func (a *app) updatesView() {
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
 		favs := a.updateFavorites()
-		days := u.build(now, favs)
+		days := u.build(a.now, favs)
 		cols := colCount.Get()
 		sizes := make([]int, len(days))
 		for i, d := range days {
@@ -605,7 +612,7 @@ func (a *app) updatesView() {
 				ui.Dynamic(func() {
 					epoch.Get()
 					favs := a.updateFavorites()
-					days := u.build(now, favs)
+					days := u.build(a.now, favs)
 					foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
 					foot.Children(func() {
 						switch {
@@ -620,20 +627,20 @@ func (a *app) updatesView() {
 				ui.Dynamic(func() {
 					epoch.Get()
 					favs := a.updateFavorites()
-					days := u.build(now, favs)
+					days := u.build(a.now, favs)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(days) {
 						return
 					}
 					d := days[ln.day]
-					sectionHead(feedDayLabel(m, d.date, now, false), m.UpdatesChapterCount(d.count), nil).
+					sectionHead(feedDayLabel(m, d.date, a.now, false), m.UpdatesChapterCount(d.count), nil).
 						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
 				})
 			default:
 				ui.Dynamic(func() {
 					epoch.Get()
 					favs := a.updateFavorites()
-					days := u.build(now, favs)
+					days := u.build(a.now, favs)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(days) {
 						return
@@ -642,7 +649,7 @@ func (a *app) updatesView() {
 					cols := colCount.Get()
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(d.groups) {
-							a.updateRowView(u, d.date, d.groups[j], favs, now)
+							a.updateRowView(u, d.date, d.groups[j], favs, a.now)
 						}
 					})
 				})

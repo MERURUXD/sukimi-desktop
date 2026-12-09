@@ -270,13 +270,14 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 func pinDay(h *harness, day time.Time) time.Time {
 	h.t.Helper()
 	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
-	if d := at.Sub(testerNow(h.tt)); d > 0 {
-		h.tt.Advance(d)
-	} else {
+	d := at.Sub(testerNow(h.tt))
+	if d <= 0 {
 		h.t.Fatalf("拨不回 %v", at)
 	}
-	h.fake.Now = testerNow(h.tt)
-	touch() // 时间过去本身不出帧；下一次操作才让界面看到新的一天
+	// 服务端先到那天：途中过零点时应用就会按新的一天重取（dayTurn），取到的应是那天的数据
+	h.fake.Now = at
+	h.tt.Advance(d)
+	touch()
 	return testerNow(h.tt)
 }
 

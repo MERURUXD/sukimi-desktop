@@ -191,7 +191,14 @@ func faintText(t *ui.Theme) style.Color {
 }
 
 func (a *app) historyView() {
-	h, now := a.openHistory(), ui.Current().Now()
+	h := a.openHistory()
+	// 页面挂着时也要消费陈旧标记：别处改了进度或隐藏了历史，这里重取（同 homeView）。
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if h.stale && !h.loading && a.history == h {
+			a.openHistory()
+			touch() // 载入中的状态当场显示
+		}
+	})
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	scroll := h.list.state()
@@ -203,7 +210,7 @@ func (a *app) historyView() {
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
-		b := h.build(now)
+		b := h.build(a.now)
 		cols := colCount.Get()
 		sizes := make([]int, len(b.days))
 		for i, g := range b.days {
@@ -274,24 +281,24 @@ func (a *app) historyView() {
 			case 3:
 				ui.Dynamic(func() {
 					epoch.Get()
-					a.historyFoot(h, h.build(now))
+					a.historyFoot(h, h.build(a.now))
 				})
 			case 1:
 				ui.Dynamic(func() {
 					epoch.Get()
-					b := h.build(now)
+					b := h.build(a.now)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(b.days) {
 						return
 					}
 					g := b.days[ln.day]
-					sectionHead(feedDayLabel(m, g.date, now, true), m.HistorySeriesCount(len(g.entries)), nil).
+					sectionHead(feedDayLabel(m, g.date, a.now, true), m.HistorySeriesCount(len(g.entries)), nil).
 						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
 				})
 			default:
 				ui.Dynamic(func() {
 					epoch.Get()
-					b := h.build(now)
+					b := h.build(a.now)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(b.days) {
 						return
@@ -300,7 +307,7 @@ func (a *app) historyView() {
 					cols := colCount.Get()
 					feedRow(ln, cols, func(j int) {
 						if j >= 0 && j < len(g.entries) {
-							a.historyRowView(h, g.date, g.entries[j], now)
+							a.historyRowView(h, g.date, g.entries[j], a.now)
 						}
 					})
 				})

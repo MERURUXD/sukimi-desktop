@@ -241,6 +241,13 @@ func (h *harness) post(fn func()) {
 	}
 }
 
+// timerSoon 说有没有快到期的定时器，要出帧让它跑。过零点刷新（dayTurn）这类几小时后才到的不算，
+// 否则等后台结果时每轮都出帧，把测试时钟推着走。
+func timerSoon(tt *ui.Tester) bool {
+	d, ok := tt.NextTimer()
+	return ok && d < time.Hour
+}
+
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -257,7 +264,7 @@ func (h *harness) until(what string, cond func() bool) {
 			}
 			touch()
 		}
-		if iter == 0 || len(fns) > 0 || h.tt.FrameRequested() || h.tt.Timers() > 0 {
+		if iter == 0 || len(fns) > 0 || h.tt.FrameRequested() || timerSoon(h.tt) {
 			h.tt.Frame()
 		}
 		if cond() {

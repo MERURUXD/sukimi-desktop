@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -699,5 +700,31 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	}
 	if after := window(); one == 0 || after > 2*one {
 		t.Errorf("重连 3 次后轮询 %d 次，之前同样时长 %d 次", after, one)
+	}
+}
+
+// 更新页开着时别处改了书库：标记陈旧后当场重取，不等离开再回来。
+func TestUpdatesReloadsWhileShownAfterChange(t *testing.T) {
+	h := updatesHarness(t, 3)
+	reqs := h.fake.Requests("UpdatesFeed")
+	h.post(func() {
+		h.a.changes.Change = backend.Change{Manga: []int{1}}
+		h.a.applyChanges()
+	})
+	h.until("重取更新", func() bool { return h.fake.Requests("UpdatesFeed") > reqs && !h.a.updates.loading })
+}
+
+// 更新页开着过零点：「今天」的分组改称「昨天」，不等重开页面。
+func TestUpdatesDayLabelsTurnAtMidnight(t *testing.T) {
+	h := updatesHarness(t, 3)
+	h.settle()
+	if !h.hasTextLike(zh.FormatToday(), "") {
+		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+	}
+	now := testerNow(h.tt)
+	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
+	h.tt.Frame()
+	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
+		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
 	}
 }
