@@ -240,20 +240,30 @@ func (a *app) sourceView(p *sourcePage) {
 					})
 				})
 			default:
+				// 每格按自己的作品与入库状态重建：随版本号整行重建会在每次无关的 touch（封面到了、队列轮询）
+				// 时拆掉有焦点的卡片，同 searchGroup。
+				type card struct {
+					item  *manga
+					inLib bool
+				}
+				cols := max(r.cols, 1)
 				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
-						cols := max(r.cols, 1)
-						for k := range cols {
-							i := r.idx*cols + k
+					for k := range cols {
+						i := r.idx*cols + k
+						ui.DynamicOn(live(func() card {
 							if i >= len(p.items) {
-								ui.Box().Style(style.Grow(1), style.Basis(0))
-								continue
+								return card{}
 							}
 							item := p.items[i]
-							a.coverCard(item, "source", p.inLib[item.id] || a.mangaByID(item.id) != nil, "", 2)
-						}
-					})
+							return card{item, p.inLib[item.id] || a.mangaByID(item.id) != nil}
+						}), func(cd card) {
+							if cd.item == nil {
+								ui.Box().Style(style.Grow(1), style.Basis(0))
+								return
+							}
+							a.coverCard(cd.item, "source", cd.inLib, "", 2)
+						})
+					}
 				})
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))

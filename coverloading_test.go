@@ -246,3 +246,40 @@ func TestLibraryErrorFollowsLocale(t *testing.T) {
 		t.Errorf("切到英文后报错还停在中文")
 	}
 }
+
+// 图源页的卡片按格随自己的作品重建：无关的刷新（封面到了、队列轮询回来）不拆掉卡片，
+// 悬停、焦点与过渡都留着。
+func TestSourceCardsSurviveUnrelatedUpdates(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.click(zh.NavBrowse())
+	h.until("图源", func() bool { return h.tt.HasText(zh.BrowseOpenSource("青空漫画")) })
+	p := openSourceWithCovers(t, h)
+	m := p.items[1]
+	label := zh.BrowseCardOpenLabel(m.title)
+	if h.a.mangaByID(m.id) != nil {
+		label = zh.BrowseCardInLibraryLabel(m.title)
+	}
+	if err := h.tt.Focus(label); err != nil {
+		t.Fatalf("%v；界面文字 %q", err, h.tt.Texts())
+	}
+	h.tt.Frame()
+	if !h.tt.Focused(label) {
+		t.Fatal("没能给卡片焦点")
+	}
+	h.settle()
+	made := h.tt.Stats().Made
+	for range 3 {
+		h.post(func() {}) // 与卡片无关的刷新
+		h.until("刷新", func() bool { return true })
+		h.tt.Frame()
+	}
+	// 整行重建时每张卡片要新建十几个节点；无关刷新的新建数不该到卡片数
+	if d := h.tt.Stats().Made - made; d >= len(p.items) {
+		t.Errorf("3 次无关的刷新新建了 %d 个节点（共 %d 张卡片），卡片被整行重建", d, len(p.items))
+	}
+	if !h.tt.Focused(label) {
+		t.Fatal("无关的刷新后卡片丢了焦点")
+	}
+}
