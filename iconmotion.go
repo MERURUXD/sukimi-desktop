@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"time"
@@ -139,7 +140,9 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 	multiColor := variant == lineicon.VariantLineDuo || variant == lineicon.VariantSolidTint
 	var renderColors lineicon.RenderColors
 	if multiColor {
-		renderColors = linePaletteFor(col, bg)
+		// 调色板令牌（style.Palette.*）的 RGB 是 0，混色前先按当前主题解析成实色。
+		th := ui.Untrack(c.Theme)
+		renderColors = linePaletteFor(th.Resolve(col), th.Resolve(bg))
 	}
 	staticSVG := cachedLineSVG(ic, stroke, variant, renderColors)
 	renderOpts := lineicon.RenderOptions{
@@ -182,8 +185,7 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 					scale := max(p.Scale(), 1)
 					pxW := max(1, int(math.Round(float64(r.W*scale))))
 					pxH := max(1, int(math.Round(float64(r.H*scale))))
-					cur := color.NRGBA{R: col.R, G: col.G, B: col.B, A: col.A}
-					img := animSVG.Image(pxW, pxH, cur)
+					img := lineFrameImage(animSVG, pxW, pxH, col, p.Theme())
 					if st.bmp == nil {
 						st.bmp = ui.NewBitmap(img)
 					} else {
@@ -205,4 +207,11 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 			p.Icon(staticSVG, r, col)
 		}
 	})
+}
+
+// lineFrameImage 光栅化一帧动画。帧不走 p.Icon，令牌色（style.Palette.*，RGB 为 0）
+// 须按绘制时的主题解析，否则描线画成黑色。
+func lineFrameImage(svg *ui.SVG, w, h int, col style.Color, th *ui.Theme) *image.RGBA {
+	col = th.Resolve(col)
+	return svg.Image(w, h, color.NRGBA{R: col.R, G: col.G, B: col.B, A: col.A})
 }
