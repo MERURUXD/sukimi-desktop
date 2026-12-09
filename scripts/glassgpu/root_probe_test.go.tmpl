@@ -65,29 +65,25 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 	enc := json.NewEncoder(out)
 
 	savedStyle := glassStyleNow
-	savedOptics := glassOpticsNow
 	defer func() {
 		setGlassStyle(savedStyle)
-		setGlassOptics(savedOptics)
+		setGlassReflectLab(nil)
 		setKitPrefsOverride(kitPrefsOverride{})
 	}()
 
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	// 1. 独立测量 5 种模式在真实滚动书库侧栏场景下的 GPU 帧时间、捕获像素量与显存占用（每次重建 Offscreen 拿到精确高水位显存）。
+	// 1. 分别测量反射关（原版液态玻璃）与开在真实滚动书库侧栏场景下的 GPU 帧时间、捕获像素量与显存占用（每次重建 Offscreen 拿到精确高水位显存）。
 	modeList := []struct {
-		name string
-		mode glassOpticsMode
+		name    string
+		reflect bool
 	}{
-		{"original", glassOpticsOriginal},
-		{"internal", glassOpticsInternalOnly},
-		{"cross", glassOpticsCrossOnly},
-		{"reflect", glassOpticsReflectOnly},
-		{"combined", glassOpticsCombined},
+		{"original", false},
+		{"reflect", true},
 	}
 
-	measureSidebarMode := func(caseName string, modeName string, mode glassOpticsMode, sceneIdx int, dark bool, scale float32, shotName string) {
+	measureSidebarMode := func(caseName string, modeName string, reflect bool, sceneIdx int, dark bool, scale float32, shotName string) {
 		lab := newLabState(func(fn func()) { fn() })
 		defer lab.host.stop()
 		lab.page = labOptics
@@ -95,7 +91,8 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		lab.dark = dark
 		lab.optics.showTuner = false
 		lab.optics.sceneIdx = sceneIdx
-		lab.optics.applyMode(int(mode), dark)
+		lab.optics.ensureReady(dark, lab.sampleCovers)
+		lab.optics.current(dark).On = reflect
 
 		tt := ui.NewTester(lab.view, 1280, 860)
 		tt.SetScale(scale)
@@ -132,11 +129,11 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 			} else {
 				// 详情页场景无封面网格滚动条，通过微调参数驱动每帧 GPU 提交
 				cur := lab.optics.current(dark)
-				cur.ProfilePow += 0.0001
+				cur.Strength += 0.0001
 				if i%2 == 1 {
-					cur.ProfilePow -= 0.0001
+					cur.Strength -= 0.0001
 				}
-				setGlassOptics(*cur)
+				setGlassReflectLab(new(*cur))
 				tt.Frame()
 			}
 			f, ok := tt.SukimiGPULast()
@@ -173,8 +170,7 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 			}
 		}
 
-		look := glassLookFor(dark, glassLiquid)
-		resSide := resolveOptics(*lab.optics.current(dark), sideW, look, look.rimFor(sideW), false)
+		resSide := resolveReflect(*lab.optics.current(dark), sideW, false)
 		themeName := "light"
 		if dark {
 			themeName = "dark"
@@ -209,12 +205,11 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 
 	// A. 场景 1（现有书库布局）5 种模式完整性能与截图对比（浅色 @ 1.25x）
 	for _, m := range modeList {
-		measureSidebarMode("s1-"+m.name+"-light", m.name, m.mode, 0, false, 1.25, "s1-"+m.name+"-light.png")
+		measureSidebarMode("s1-"+m.name+"-light", m.name, m.reflect, 0, false, 1.25, "s1-"+m.name+"-light.png")
 	}
-	// B. 场景 1 深色主题对照（原版 / 单距离反射 / 多距离三环反射 / 单距离组合 / 多距离三环组合）
-	measureSidebarMode("s1-original-dark", "original", glassOpticsOriginal, 0, true, 1.25, "s1-original-dark.png")
-	measureSidebarMode("s1-reflect-dark", "reflect-3ring", glassOpticsReflectOnly, 0, true, 1.25, "s1-reflect-dark.png")
-	measureSidebarMode("s1-combined-dark", "combined-3ring", glassOpticsCombined, 0, true, 1.25, "s1-combined-dark.png")
+	// B. 场景 1 深色主题对照（原版 / 三环反射）
+	measureSidebarMode("s1-original-dark", "original", false, 0, true, 1.25, "s1-original-dark.png")
+	measureSidebarMode("s1-reflect-dark", "reflect-3ring", true, 0, true, 1.25, "s1-reflect-dark.png")
 
 	// B2. 专门的「单距离 vs 多距离三环」同条件 A/B 性能与截图对照（浅色 & 深色）
 	measureSingleRing := func(caseName string, dark bool, shotName string) {
@@ -225,11 +220,11 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		lab.dark = dark
 		lab.optics.showTuner = false
 		lab.optics.sceneIdx = 0
-		lab.optics.applyMode(int(glassOpticsCombined), dark)
+		lab.optics.ensureReady(dark, lab.sampleCovers)
 		cur := lab.optics.current(dark)
 		cur.MultiDistance = false
 		lab.optics.customized[b2i(dark)] = true
-		setGlassOptics(*cur)
+		setGlassReflectLab(new(*cur))
 
 		tt := ui.NewTester(lab.view, 1280, 860)
 		tt.SetScale(1.25)
@@ -277,15 +272,14 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		if err := writeOpticsBGRAPNG(shotPath, pix, stride, w, h); err != nil {
 			t.Fatal(err)
 		}
-		look := glassLookFor(dark, glassLiquid)
-		resSide := resolveOptics(*lab.optics.current(dark), sideW, look, look.rimFor(sideW), false)
+		resSide := resolveReflect(*lab.optics.current(dark), sideW, false)
 		themeName := "light"
 		if dark {
 			themeName = "dark"
 		}
 		rec := opticsGPUResult{
 			Case:              caseName,
-			Mode:              "combined-1ring",
+			Mode:              "reflect-1ring",
 			Theme:             themeName,
 			Scale:             1.25,
 			Scene:             1,
@@ -310,21 +304,21 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		t.Logf("%-26s GPU p50=%.3fms p90=%.3fms | VRAM=%.2fMB (grab %dx%d bd %dx%d) | copy=%.2fMPix (%d ops)",
 			caseName, rec.GPUMS.P50, rec.GPUMS.P90, rec.TotalVRAMMB, rec.GrabW, rec.GrabH, rec.BackdropW, rec.BackdropH, rec.BackdropCopyMPix, rec.BackdropsPerFrame)
 	}
-	measureSingleRing("s1-combined-1ring-light", false, "s1-combined-1ring-light.png")
-	measureSingleRing("s1-combined-1ring-dark", true, "s1-combined-1ring-dark.png")
+	measureSingleRing("s1-reflect-1ring-light", false, "s1-reflect-1ring-light.png")
+	measureSingleRing("s1-reflect-1ring-dark", true, "s1-reflect-1ring-dark.png")
 
-	// C. 场景 2（低对比氛围底）、场景 3（大幅插画详情页）、场景 4（内外全开）视觉与性能采集
-	measureSidebarMode("s2-combined-light", "combined", glassOpticsCombined, 1, false, 1.25, "s2-combined-light.png")
-	measureSidebarMode("s2-combined-dark", "combined", glassOpticsCombined, 1, true, 1.25, "s2-combined-dark.png")
-	measureSidebarMode("s3-original-light", "original", glassOpticsOriginal, 2, false, 1.25, "s3-original-light.png")
-	measureSidebarMode("s3-combined-light", "combined", glassOpticsCombined, 2, false, 1.25, "s3-combined-light.png")
-	measureSidebarMode("s3-combined-dark", "combined", glassOpticsCombined, 2, true, 1.25, "s3-combined-dark.png")
-	measureSidebarMode("s4-combined-light", "combined", glassOpticsCombined, 3, false, 1.25, "s4-combined-light.png")
-	measureSidebarMode("s4-combined-dark", "combined", glassOpticsCombined, 3, true, 1.25, "s4-combined-dark.png")
+	// C. 场景 2（低对比氛围底）、场景 3（大幅插画详情页）、场景 4（氛围底 + 封面）视觉与性能采集
+	measureSidebarMode("s2-reflect-light", "reflect", true, 1, false, 1.25, "s2-reflect-light.png")
+	measureSidebarMode("s2-reflect-dark", "reflect", true, 1, true, 1.25, "s2-reflect-dark.png")
+	measureSidebarMode("s3-original-light", "original", false, 2, false, 1.25, "s3-original-light.png")
+	measureSidebarMode("s3-reflect-light", "reflect", true, 2, false, 1.25, "s3-reflect-light.png")
+	measureSidebarMode("s3-reflect-dark", "reflect", true, 2, true, 1.25, "s3-reflect-dark.png")
+	measureSidebarMode("s4-reflect-light", "reflect", true, 3, false, 1.25, "s4-reflect-light.png")
+	measureSidebarMode("s4-reflect-dark", "reflect", true, 3, true, 1.25, "s4-reflect-dark.png")
 
 	// D. DPI 一致性对比（1.0x 与 1.5x）
-	measureSidebarMode("s1-combined-dpi100", "combined", glassOpticsCombined, 0, false, 1.0, "")
-	measureSidebarMode("s1-combined-dpi150", "combined", glassOpticsCombined, 0, false, 1.5, "")
+	measureSidebarMode("s1-reflect-dpi100", "reflect", true, 0, false, 1.0, "")
+	measureSidebarMode("s1-reflect-dpi150", "reflect", true, 0, false, 1.5, "")
 
 	// E. 小型/中型组件、形变连续性、多玻璃共存、窗口缩放与动画中断实测 + 截图
 	for _, dark := range []bool{false, true} {
@@ -337,7 +331,6 @@ func TestGlassOpticsGPUProbe(t *testing.T) {
 		lab.darkInit = true
 		lab.dark = dark
 		lab.optics.showTuner = false
-		lab.optics.applyMode(int(glassOpticsCombined), dark)
 		tt := ui.NewTester(lab.view, 1280, 860)
 		tt.SetScale(1.25)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})

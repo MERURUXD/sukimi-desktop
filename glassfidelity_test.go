@@ -2,15 +2,14 @@ package main
 
 import (
 	"image"
-	"math"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// 正式角色（Surface / Ambient）的折射须与原版材质一样清楚：基础模糊、折射边宽与位移只跟用户调参走，
-// 角色预设只加主体柔化与反射。基础模糊抬到 4.5–7 DIP 时折射带只剩一片雾，下面两项都会挂。
+// 玻璃着色分折射与反射两段：反射关掉时与原版液态玻璃逐像素一致，打开时只在光晕所及处改像素，
+// 折射的采样、位移、模糊与色散不受影响（含反射外扩捕获框之后）。
 
 var fidelityBox = ui.Rect{X: 60, Y: 40, W: 220, H: 200}
 
@@ -24,105 +23,106 @@ func fidelityRow(x0, x1 int) []image.Point {
 	return pts
 }
 
-func renderFidelity(t *testing.T, dark bool, back func(), m ui.Material, pts []image.Point) []float32 {
+// lineGrid 是高对比竖线网格，穿过玻璃内外：折射带把线弯折、挤压，任何采样或模糊的改动都会在像素上显出来。
+func lineGrid(dark bool) func() {
+	bg, ink := style.RGB(236, 232, 226), style.RGB(24, 28, 40)
+	if dark {
+		bg, ink = style.RGB(40, 42, 48), style.RGB(240, 236, 228)
+	}
+	return func() {
+		flatBack(bg)()
+		for i := range 34 {
+			col := ink
+			if i%3 == 1 {
+				col = style.RGB(220, 60, 70)
+			}
+			ui.Box().Style(style.Position(style.Absolute), style.Left(float32(i*11+3)), style.Top(0), style.Background(col)).Style(style.Width(2), style.Height(300))
+		}
+	}
+}
+
+func renderRow(t *testing.T, dark bool, back func(), m ui.Material, pts []image.Point) *image.RGBA {
 	t.Helper()
 	sampleGlassPoints(t, pts...)
-	img := renderGlass(dark, back, m, fidelityBox)
-	out := make([]float32, len(pts))
-	for i, pt := range pts {
-		out[i] = grayOf(pixelAt(img, pt.X, pt.Y)) * 255
-	}
-	return out
+	return renderGlass(dark, back, m, fidelityBox)
 }
 
-func TestGlassRolesRefractLikeOriginal(t *testing.T) {
+func TestGlassReflectOffIsOriginal(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
-	// 玻璃内 20 DIP 处一条竖线：向内弯的折射把它的像挤到外缘 2 DIP 附近，原位那份则被主体柔化。
-	pts := fidelityRow(0, 12)
-	// image 返回外缘 [1, 8) DIP 里折射像的位置与相对 [8, 12) 底色的深浅差（深色主题里是亮线）。
-	image := func(row []float32, dark bool) (at int, contrast float32) {
-		var base float32
-		for _, v := range row[8:] {
-			base += v / 4
-		}
-		for i := 1; i < 8; i++ {
-			d := base - row[i]
-			if dark {
-				d = row[i] - base
-			}
-			if d > contrast {
-				at, contrast = i, d
-			}
-		}
-		return
-	}
+	setForTest(t, &glassEnvReflectNow, false)
+	pts := fidelityRow(0, 110)
 	for _, dark := range []bool{false, true} {
-		bg, ink := style.RGB(220, 220, 220), style.RGB(30, 30, 30)
-		if dark {
-			bg, ink = style.RGB(70, 70, 70), style.RGB(235, 235, 235)
-		}
-		back := func() {
-			flatBack(bg)()
-			ui.Box().Style(style.Position(style.Absolute), style.Left(fidelityBox.X+20), style.Top(0), style.Background(ink)).Style(style.Width(2), style.Height(300))
-		}
-		oAt, oC := image(renderFidelity(t, dark, back, liquid{optics: &glassOpticsParams{}}, pts), dark)
-		if oC < 8 {
-			t.Fatalf("dark=%v 原版材质的外缘没有折射像（差 %.0f 级），场景失效", dark, oC)
-		}
-		for _, role := range []glassRole{glassRoleSurface, glassRoleAmbient} {
-			at, c := image(renderFidelity(t, dark, back, liquid{role: role}, pts), dark)
-			if at < oAt-1 || at > oAt+1 || c < 0.75*oC {
-				t.Errorf("dark=%v role=%d 折射像在 %d DIP、差 %.0f 级；原版在 %d DIP、差 %.0f 级", dark, role, at, c, oAt, oC)
+		want := renderRow(t, dark, lineGrid(dark), liquid{}, pts)
+		got := renderRow(t, dark, lineGrid(dark), liquid{ambient: true}, pts)
+		for _, pt := range pts {
+			if a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y); a != b {
+				t.Errorf("dark=%v 关闭反射的侧栏在 %v 与原版不同：原版 %v 侧栏 %v", dark, pt, a, b)
 			}
 		}
 	}
 }
 
-func TestGlassRoleBodyBlurNoGhostGrid(t *testing.T) {
+func TestGlassReflectLeavesRefractionAlone(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
-	grid := func() {
-		flatBack(style.RGB(250, 250, 250))()
-		for i := range 34 {
-			ui.Box().Style(style.Position(style.Absolute), style.Left(float32(i*12)), style.Top(0), style.Background(style.RGB(20, 20, 20))).Style(style.Width(1), style.Height(300))
-		}
-	}
-	// 主体深处两个网格周期：完整的高斯模糊下起伏不到 1 级，取样点稀了会按网格周期透出几级残影。
-	pts := fidelityRow(60, 84)
+	pts := fidelityRow(0, 110)
 	for _, dark := range []bool{false, true} {
-		for _, role := range []glassRole{glassRoleSurface, glassRoleAmbient} {
-			row := renderFidelity(t, dark, grid, liquid{role: role}, pts)
-			lo, hi := row[0], row[0]
-			for _, v := range row {
-				lo, hi = min(lo, v), max(hi, v)
+		orig := renderRow(t, dark, lineGrid(dark), liquid{}, pts)
+
+		// 只留导光亮边：外扩捕获框照旧，光晕只在外沿几 DIP 内，其余折射带与主体须与原版逐像素一致。
+		rimOnly := glassReflectPreset(dark)
+		rimOnly.Strength, rimOnly.InnerBloomStrength = 0, 0
+		if resolveReflect(rimOnly, fidelityBox.W, false).captureMargin <= 0 {
+			t.Fatal("只开亮边时也应外扩捕获框，否则测不到外扩对折射的影响")
+		}
+		reach := int(3.5*rimOnly.RimGlowWidth) + 1
+		img := renderRow(t, dark, lineGrid(dark), liquid{reflect: &rimOnly}, pts)
+		for _, pt := range pts[reach:] {
+			if a, b := pixelAt(orig, pt.X, pt.Y), pixelAt(img, pt.X, pt.Y); a != b {
+				t.Errorf("dark=%v 开亮边后 %v 的折射变了：原版 %v 现 %v", dark, pt, a, b)
 			}
-			if hi-lo > 2 {
-				t.Errorf("dark=%v role=%d 主体透出网格残影：起伏 %.0f 级", dark, role, hi-lo)
+		}
+
+		// 完整反射：光晕带以内（深于 Band）不改像素。
+		full := glassReflectPreset(dark)
+		band := int(resolveReflect(full, fidelityBox.W, false).geom[2]) + 1
+		img = renderRow(t, dark, lineGrid(dark), liquid{reflect: &full}, pts)
+		changed := 0
+		for i, pt := range pts {
+			a, b := pixelAt(orig, pt.X, pt.Y), pixelAt(img, pt.X, pt.Y)
+			if i >= band && a != b {
+				t.Errorf("dark=%v 光晕带外 %v 被反射改了：原版 %v 现 %v", dark, pt, a, b)
 			}
+			if i < band && a != b {
+				changed++
+			}
+		}
+		if changed == 0 {
+			t.Errorf("dark=%v 高对比背景下反射没有在光晕带里留下任何变化", dark)
 		}
 	}
 }
 
-// 主体取样点按主体模糊与基础模糊之比给，点距不超过基础模糊的两倍（封顶 64 点）。
-func TestBodyGaussTapsSpacing(t *testing.T) {
+func TestGlassReflectSettingOnlyTouchesSidebar(t *testing.T) {
+	setForTest(t, &glassEnvReflectNow, true)
 	for _, dark := range []bool{false, true} {
-		look := glassLookFor(dark, glassLiquid)
-		for _, role := range []glassRole{glassRoleSurface, glassRoleAmbient} {
-			res := resolveOptics(glassRoleOptics(role, dark, true), 220, look, look.rimFor(220), false)
-			if res.blur != look.Blur || res.rim != look.rimFor(220) {
-				t.Errorf("dark=%v role=%d 改了用户调参的折射：blur %.1f/%.1f rim %.1f/%.1f", dark, role, res.blur, look.Blur, res.rim, look.rimFor(220))
-			}
-			sigma := res.refract[2]
-			spacing := 2.2 * sigma * float32(math.Sqrt(math.Pi/float64(res.bodyTaps)))
-			if res.bodyTaps < 64 && spacing > 2*res.blur+0.01 {
-				t.Errorf("dark=%v role=%d 主体 %.1f DIP 只取 %.0f 点，点距 %.1f 超过基础模糊两倍", dark, role, sigma, res.bodyTaps, spacing)
-			}
+		if !activeGlassReflect(nil, true, dark).On {
+			t.Errorf("dark=%v 设置开着时侧栏应叠加反射", dark)
+		}
+		if activeGlassReflect(nil, false, dark).On {
+			t.Errorf("dark=%v 侧栏以外的玻璃不应叠加反射", dark)
+		}
+		if r := resolveReflect(glassReflectPreset(dark), sideW, true); r != (resolvedReflect{}) {
+			t.Errorf("dark=%v 磨砂玻璃不应叠加反射：%+v", dark, r)
 		}
 	}
-	if n := bodyGaussTaps(20, 0.5); n != 64 {
-		t.Errorf("点数应封顶 64，实际 %.0f", n)
+	setGlassEnvReflect(false)
+	for _, dark := range []bool{false, true} {
+		if r := resolveReflect(activeGlassReflect(nil, true, dark), sideW, false); r != (resolvedReflect{}) {
+			t.Errorf("dark=%v 设置关掉后侧栏仍有反射参数：%+v", dark, r)
+		}
 	}
 }

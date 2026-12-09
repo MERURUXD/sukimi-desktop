@@ -16,7 +16,7 @@ func TestPilotLabShell(t *testing.T) {
 	t.Cleanup(func() {
 		setGlassStyle(saved)
 		setKitPrefsOverride(kitPrefsOverride{})
-		setGlassOptics(glassOpticsParams{})
+		setGlassReflectLab(nil)
 	})
 	lab := newLabState(func(fn func()) { act(fn)() })
 	t.Cleanup(func() { lab.host.stop() })
