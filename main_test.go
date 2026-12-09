@@ -54,6 +54,12 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 // newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
 func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
 	t.Helper()
+	return newHarnessAt(t, auth, store, server, wrap, time.Now())
+}
+
+// newHarnessAt 让界面时钟与假服务端从 now 开始，供按钟点分组的页面（历史）不随跑测试的时刻变。
+func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler, now time.Time) *harness {
+	t.Helper()
 	// epoch 是全局信号，之前测试留下的界面还订阅着它：不换一个的话，这里每次 touch 都连它们一起跑，
 	// 越跑越慢，内存涨到数 GB。
 	epoch = ui.NewSignal(0) // 不恢复：旧信号连同订阅它的界面一起丢掉
@@ -80,9 +86,7 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	t.Cleanup(h.settleBangumi) // 后注册的先跑：会话停掉前先等完
 	h.a.bangumiClient = offlineBangumi(t)
 	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
-	if h.fake.Now.IsZero() {
-		h.fake.Now = time.Now()
-	}
+	h.fake.Now = now
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
 		if !t.Failed() {

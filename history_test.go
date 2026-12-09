@@ -14,9 +14,10 @@ import (
 // 假数据默认阅读状态：作品 1 至第 2 话第 3 页，作品 2 读完前 2 话，作品 3 至第 1 话第 3 页。
 func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	t.Helper()
-	h := newHarness(t, "NONE", nil, "")
+	// 假数据的阅读时间是相对现在往前推 7 / 14 / 21 小时，从墙钟起跑时凌晨全落进「昨天」；定在当天中午。
+	y, mo, d := time.Now().Date()
+	h := newHarnessAt(t, "NONE", nil, "", nil, time.Date(y, mo, d, 12, 0, 0, 0, time.Local))
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
-	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	if setup != nil {
 		setup(h.fake)
