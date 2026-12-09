@@ -62,19 +62,24 @@ func TestGlassOpticsUniformBackgroundZeroDelta(t *testing.T) {
 
 	box := ui.Rect{X: 60, Y: 40, W: 160, H: 140}
 	noReflect := glassReflectParams{}
-	withReflect := glassReflectPreset(false)
-	withReflect.Strength = 1.0
-	withReflect.DeltaGain = 2.0
+	for _, dark := range []bool{false, true} {
+		withReflect := glassReflectPreset(dark)
+		withReflect.Strength = 0.5
+		withReflect.Chroma = 3
 
-	bg := flatBack(style.RGB(140, 150, 160))
-	imgA := renderGlass(false, bg, liquid{reflect: &noReflect}, box)
-	imgB := renderGlass(false, bg, liquid{reflect: &withReflect}, box)
+		bg := flatBack(style.RGB(140, 150, 160))
+		if dark {
+			bg = flatBack(style.RGB(32, 34, 40))
+		}
+		imgA := renderGlass(dark, bg, liquid{reflect: &noReflect}, box)
+		imgB := renderGlass(dark, bg, liquid{reflect: &withReflect}, box)
 
-	// 均匀背景下 seen == under，反射层原样放过折射底色。
-	for _, pt := range [][2]int{{64, 110}, {216, 110}, {140, 44}, {140, 176}} {
-		a, b := pixelAt(imgA, pt[0], pt[1]), pixelAt(imgB, pt[0], pt[1])
-		if gap := colorGap(a, b); gap > 0 {
-			t.Errorf("均匀背景点 (%d,%d) 反射前后色差过大：%v vs %v (gap=%d)", pt[0], pt[1], a, b, gap)
+		// 均匀背景下 seen == under，反射层原样放过折射底色。
+		for _, pt := range [][2]int{{64, 110}, {216, 110}, {140, 44}, {140, 176}} {
+			a, b := pixelAt(imgA, pt[0], pt[1]), pixelAt(imgB, pt[0], pt[1])
+			if gap := colorGap(a, b); gap > 0 {
+				t.Errorf("dark=%v 均匀背景点 (%d,%d) 反射前后不同：%v vs %v (gap=%d)", dark, pt[0], pt[1], a, b, gap)
+			}
 		}
 	}
 }
@@ -83,20 +88,17 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
-	sampleGlassPoints(t, image.Pt(174, 110), image.Pt(178, 110))
+	sampleGlassPoints(t, image.Pt(174, 110), image.Pt(176, 110))
 
 	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
 	baseOpt := glassReflectParams{}
 
 	reflOpt := glassReflectPreset(false)
-	reflOpt.OutsideDist = 36
-	reflOpt.InsideDist = 18
 	reflOpt.Band = 36
-	reflOpt.Strength = 0.85
-	reflOpt.DeltaGain = 1.8
+	reflOpt.Strength = 0.3
 	reflOpt.EnvBlur = 10
 
-	// 场景 A：玻璃下是中灰，右侧外部是高饱和亮红 -> 右沿应增亮并明显偏红（正差分）。
+	// 场景 A：玻璃下是中灰，右侧外部是高饱和亮红 -> 右沿应明显偏红。
 	brightOutside := func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(90, 90, 95))).Style(style.Width(400), style.Height(300))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(250, 45, 45))).Style(style.Width(160), style.Height(200))
@@ -104,24 +106,21 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	baseA := pixelAt(renderGlass(false, brightOutside, liquid{reflect: &baseOpt}, box), 174, 110)
 	reflA := pixelAt(renderGlass(false, brightOutside, liquid{reflect: &reflOpt}, box), 174, 110)
 	if int(reflA.R)-int(baseA.R) < 12 {
-		t.Errorf("亮红外部环境未在玻璃右沿产生正色差增亮/染红：base=%v reflect=%v", baseA, reflA)
+		t.Errorf("亮红外部环境未在玻璃右沿染红：base=%v reflect=%v", baseA, reflA)
 	}
 
-	// 场景 B：深色玻璃下是暗灰，右侧外部是高饱和发光绿块 -> 右沿应产生明亮发光边与绿光晕染。
+	// 场景 B：深色预设，暗灰底旁是高饱和亮绿块 -> 右沿看得出偏绿，但只亮几级，不成发光边。
 	darkGlowOutside := func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(26, 28, 34))).Style(style.Width(400), style.Height(300))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(56, 245, 132))).Style(style.Width(160), style.Height(200))
 	}
-	baseDark := glassReflectParams{}
 	reflDark := glassReflectPreset(true)
-	reflDark.OutsideDist = 34
-	reflDark.InsideDist = 16
-	reflDark.Band = 32
-	reflDark.EnvBlur = 12
-	baseB := pixelAt(renderGlass(true, darkGlowOutside, liquid{reflect: &baseDark}, box), 178, 110)
-	reflB := pixelAt(renderGlass(true, darkGlowOutside, liquid{reflect: &reflDark}, box), 178, 110)
-	if int(reflB.G)-int(baseB.G) < 24 {
-		t.Errorf("深色玻璃未在亮绿外部环境下产生发光导光边：base=%v reflect=%v", baseB, reflB)
+	baseB := pixelAt(renderGlass(true, darkGlowOutside, liquid{reflect: &baseOpt}, box), 176, 110)
+	reflB := pixelAt(renderGlass(true, darkGlowOutside, liquid{reflect: &reflDark}, box), 176, 110)
+	dg := int(reflB.G) - int(baseB.G)
+	dr := int(reflB.R) - int(baseB.R)
+	if dg < 4 || dg > 24 || dr > dg/2 {
+		t.Errorf("深色预设在亮绿环境下应只淡淡偏绿（G 升 4..24 级且明显多于 R）：base=%v reflect=%v", baseB, reflB)
 	}
 }
 
@@ -151,50 +150,6 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	b := pixelAt(img, 179, 73)
 	if gap := colorGap(a, b); gap > 14 {
 		t.Errorf("圆角 45° 对角线两侧仍存在明显折痕突变：(177,71)=%v vs (179,73)=%v (gap=%d)", a, b, gap)
-	}
-}
-
-func TestGlassOpticsMultiDistanceBridgesGapAndKeepsInnerBloom(t *testing.T) {
-	heavyTest(t)
-	fullGlass(t)
-	useGlassStyle(t, glassLiquid)
-	sampleGlassPoints(t, image.Pt(164, 110), image.Pt(174, 110))
-
-	// 玻璃右沿在 X=180，右侧留 14 DIP 暗缝后从 X=194 起放亮红封面。
-	// 检查深入玻璃内侧 t=18 DIP（X=162）处：单距离(OutsideDist=28) 从 X=162 外偏 28 只到 X=190（落回暗缝！），
-	// 而轮廓锚定的多距离三环从 X=180 起采样 Near/Mid/Far，仍能稳定感知外部红光且均匀背景零漂移。
-	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
-	scene := func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(24, 26, 32))).Style(style.Width(400), style.Height(300))
-		ui.Box().Style(style.Position(style.Absolute), style.Left(194), style.Top(20), style.Background(style.RGB(252, 68, 76))).Style(style.Width(160), style.Height(200))
-	}
-
-	single := glassReflectPreset(true)
-	single.MultiDistance = false
-	single.OutsideDist = 28
-	single.Band = 32
-	single.Falloff = 2.4
-	single.InnerBloomStrength = 0.45
-	single.EnvBlur = 8
-
-	multi := single
-	multi.MultiDistance = true
-	multi.MultiSpread = 0.95
-	multi.MultiFarBias = 0.50
-
-	pxSingle := pixelAt(renderGlass(true, scene, liquid{reflect: &single}, box), 164, 110)
-	pxMulti := pixelAt(renderGlass(true, scene, liquid{reflect: &multi}, box), 164, 110)
-	if int(pxMulti.R) <= int(pxSingle.R)+6 {
-		t.Errorf("深入玻璃内侧 16 DIP 处，多距离轮廓锚定采样应跨过 14 DIP 暗缝保持更强红光晕染：single=%v multi=%v", pxSingle, pxMulti)
-	}
-
-	// 均匀背景下多距离采样差分仍必须为零。
-	bg := flatBack(style.RGB(32, 34, 40))
-	noRefl := glassReflectParams{}
-	uA := pixelAt(renderGlass(true, bg, liquid{reflect: &noRefl}, box), 174, 110)
-	uB := pixelAt(renderGlass(true, bg, liquid{reflect: &multi}, box), 174, 110)
-	if gap := colorGap(uA, uB); gap > 0 {
-		t.Errorf("均匀背景下多距离三环采样出现非零漂移：base=%v multi=%v (gap=%d)", uA, uB, gap)
 	}
 }
 
@@ -396,9 +351,8 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 	checkNoHan(0)
 	for _, want := range []string{
 		"Next Cover",
-		"3-Ring Multi-Distance",
 		"Outside dist (DIP)",
-		"Env halo blur (DIP)",
+		"Env blur (DIP)",
 		"Refracting Lens Slider",
 		"Switch A",
 		"Floating Glass Menu",

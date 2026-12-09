@@ -28775,18 +28775,6 @@ func (msgs Messages) LabOpticsToggleReflect() string {
 	return Catalog.Format(msgs.locale, "labOpticsToggleReflect", nil)
 }
 
-// LabOpticsToggleMulti says "多距离三环"
-// in the language the app shows.
-func LabOpticsToggleMulti() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsToggleMulti() })
-}
-
-// LabOpticsToggleMulti says "多距离三环"
-// in the language of msgs.
-func (msgs Messages) LabOpticsToggleMulti() string {
-	return Catalog.Format(msgs.locale, "labOpticsToggleMulti", nil)
-}
-
 // LabOpticsToggleEdgeFade says "窗口边缘柔化"
 // in the language the app shows.
 func LabOpticsToggleEdgeFade() string {
@@ -28835,61 +28823,49 @@ func (msgs Messages) LabOpticsSlotCustom(slot string) string {
 	return Catalog.Format(msgs.locale, "labOpticsSlotCustom", map[string]any{"slot": slot})
 }
 
-// LabOpticsGroupReflect says "外部环境反射 · Seen / Under"
+// LabOpticsGroupReflect says "外部环境反射 · 采样"
 // in the language the app shows.
 func LabOpticsGroupReflect() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsGroupReflect() })
 }
 
-// LabOpticsGroupReflect says "外部环境反射 · Seen / Under"
+// LabOpticsGroupReflect says "外部环境反射 · 采样"
 // in the language of msgs.
 func (msgs Messages) LabOpticsGroupReflect() string {
 	return Catalog.Format(msgs.locale, "labOpticsGroupReflect", nil)
 }
 
-// LabOpticsGroupGlow says "环境光晕 · Glow"
+// LabOpticsGroupSpill says "环境溢光 · Spill"
 // in the language the app shows.
-func LabOpticsGroupGlow() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsGroupGlow() })
+func LabOpticsGroupSpill() string {
+	return i18n.Say(func(l string) string { return In(l).LabOpticsGroupSpill() })
 }
 
-// LabOpticsGroupGlow says "环境光晕 · Glow"
+// LabOpticsGroupSpill says "环境溢光 · Spill"
 // in the language of msgs.
-func (msgs Messages) LabOpticsGroupGlow() string {
-	return Catalog.Format(msgs.locale, "labOpticsGroupGlow", nil)
+func (msgs Messages) LabOpticsGroupSpill() string {
+	return Catalog.Format(msgs.locale, "labOpticsGroupSpill", nil)
 }
 
-// LabOpticsParamOutside says "外采距离 (DIP)"
+// LabOpticsParamOutside says "外采基准距离 (DIP)"
 // in the language the app shows.
 func LabOpticsParamOutside() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsParamOutside() })
 }
 
-// LabOpticsParamOutside says "外采距离 (DIP)"
+// LabOpticsParamOutside says "外采基准距离 (DIP)"
 // in the language of msgs.
 func (msgs Messages) LabOpticsParamOutside() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamOutside", nil)
 }
 
-// LabOpticsParamInside says "内采参考 (DIP)"
-// in the language the app shows.
-func LabOpticsParamInside() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamInside() })
-}
-
-// LabOpticsParamInside says "内采参考 (DIP)"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamInside() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamInside", nil)
-}
-
-// LabOpticsParamBand says "反射带深度 (DIP)"
+// LabOpticsParamBand says "溢光深度 (DIP)"
 // in the language the app shows.
 func LabOpticsParamBand() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsParamBand() })
 }
 
-// LabOpticsParamBand says "反射带深度 (DIP)"
+// LabOpticsParamBand says "溢光深度 (DIP)"
 // in the language of msgs.
 func (msgs Messages) LabOpticsParamBand() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamBand", nil)
@@ -28907,121 +28883,37 @@ func (msgs Messages) LabOpticsParamFalloff() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamFalloff", nil)
 }
 
-// LabOpticsParamStrength says "反射强度"
+// LabOpticsParamStrength says "溢光强度"
 // in the language the app shows.
 func LabOpticsParamStrength() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsParamStrength() })
 }
 
-// LabOpticsParamStrength says "反射强度"
+// LabOpticsParamStrength says "溢光强度"
 // in the language of msgs.
 func (msgs Messages) LabOpticsParamStrength() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamStrength", nil)
 }
 
-// LabOpticsParamGain says "色差增益"
-// in the language the app shows.
-func LabOpticsParamGain() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamGain() })
-}
-
-// LabOpticsParamGain says "色差增益"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamGain() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamGain", nil)
-}
-
-// LabOpticsParamMaxDelta says "色差软限幅"
-// in the language the app shows.
-func LabOpticsParamMaxDelta() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamMaxDelta() })
-}
-
-// LabOpticsParamMaxDelta says "色差软限幅"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamMaxDelta() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamMaxDelta", nil)
-}
-
-// LabOpticsParamSpread says "多环跨度 (Near/Far)"
-// in the language the app shows.
-func LabOpticsParamSpread() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamSpread() })
-}
-
-// LabOpticsParamSpread says "多环跨度 (Near/Far)"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamSpread() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamSpread", nil)
-}
-
-// LabOpticsParamFarBias says "远环倾向 (0近↔1远)"
-// in the language the app shows.
-func LabOpticsParamFarBias() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamFarBias() })
-}
-
-// LabOpticsParamFarBias says "远环倾向 (0近↔1远)"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamFarBias() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamFarBias", nil)
-}
-
-// LabOpticsParamEnvBlur says "外采光晕模糊 (DIP)"
+// LabOpticsParamEnvBlur says "外采模糊 (DIP)"
 // in the language the app shows.
 func LabOpticsParamEnvBlur() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsParamEnvBlur() })
 }
 
-// LabOpticsParamEnvBlur says "外采光晕模糊 (DIP)"
+// LabOpticsParamEnvBlur says "外采模糊 (DIP)"
 // in the language of msgs.
 func (msgs Messages) LabOpticsParamEnvBlur() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamEnvBlur", nil)
 }
 
-// LabOpticsParamRimGlow says "导光亮边强度"
-// in the language the app shows.
-func LabOpticsParamRimGlow() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamRimGlow() })
-}
-
-// LabOpticsParamRimGlow says "导光亮边强度"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamRimGlow() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamRimGlow", nil)
-}
-
-// LabOpticsParamRimWidth says "导光亮边宽 (DIP)"
-// in the language the app shows.
-func LabOpticsParamRimWidth() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamRimWidth() })
-}
-
-// LabOpticsParamRimWidth says "导光亮边宽 (DIP)"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamRimWidth() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamRimWidth", nil)
-}
-
-// LabOpticsParamBloom says "内部彩光晕染"
-// in the language the app shows.
-func LabOpticsParamBloom() string {
-	return i18n.Say(func(l string) string { return In(l).LabOpticsParamBloom() })
-}
-
-// LabOpticsParamBloom says "内部彩光晕染"
-// in the language of msgs.
-func (msgs Messages) LabOpticsParamBloom() string {
-	return Catalog.Format(msgs.locale, "labOpticsParamBloom", nil)
-}
-
-// LabOpticsParamChroma says "发光色度增益"
+// LabOpticsParamChroma says "色相倍数"
 // in the language the app shows.
 func LabOpticsParamChroma() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsParamChroma() })
 }
 
-// LabOpticsParamChroma says "发光色度增益"
+// LabOpticsParamChroma says "色相倍数"
 // in the language of msgs.
 func (msgs Messages) LabOpticsParamChroma() string {
 	return Catalog.Format(msgs.locale, "labOpticsParamChroma", nil)
@@ -29183,13 +29075,13 @@ func (msgs Messages) LabOpticsTagFullColor() string {
 	return Catalog.Format(msgs.locale, "labOpticsTagFullColor", nil)
 }
 
-// LabOpticsNeonTitle says "原版折射与环境光晕参考舞台"
+// LabOpticsNeonTitle says "原版折射与环境溢光参考舞台"
 // in the language the app shows.
 func LabOpticsNeonTitle() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsNeonTitle() })
 }
 
-// LabOpticsNeonTitle says "原版折射与环境光晕参考舞台"
+// LabOpticsNeonTitle says "原版折射与环境溢光参考舞台"
 // in the language of msgs.
 func (msgs Messages) LabOpticsNeonTitle() string {
 	return Catalog.Format(msgs.locale, "labOpticsNeonTitle", nil)
@@ -29243,13 +29135,13 @@ func (msgs Messages) LabOpticsNeonPillTitle() string {
 	return Catalog.Format(msgs.locale, "labOpticsNeonPillTitle", nil)
 }
 
-// LabOpticsNeonPillSub says "Seen/Under 宽模糊光晕"
+// LabOpticsNeonPillSub says "Seen/Under 切向模糊溢光"
 // in the language the app shows.
 func LabOpticsNeonPillSub() string {
 	return i18n.Say(func(l string) string { return In(l).LabOpticsNeonPillSub() })
 }
 
-// LabOpticsNeonPillSub says "Seen/Under 宽模糊光晕"
+// LabOpticsNeonPillSub says "Seen/Under 切向模糊溢光"
 // in the language of msgs.
 func (msgs Messages) LabOpticsNeonPillSub() string {
 	return Catalog.Format(msgs.locale, "labOpticsNeonPillSub", nil)

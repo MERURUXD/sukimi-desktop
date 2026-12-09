@@ -164,22 +164,14 @@ type opticsSliderSpec struct {
 
 var opticsReflectSliders = []opticsSliderSpec{
 	{"outside", locales.Messages.LabOpticsParamOutside, 8, 120, 2, "%.0f", func(p *glassReflectParams) *float32 { return &p.OutsideDist }},
-	{"inside", locales.Messages.LabOpticsParamInside, 4, 56, 2, "%.0f", func(p *glassReflectParams) *float32 { return &p.InsideDist }},
+	{"envblur", locales.Messages.LabOpticsParamEnvBlur, 0.0, 32.0, 0.5, "%.1f", func(p *glassReflectParams) *float32 { return &p.EnvBlur }},
 	{"band", locales.Messages.LabOpticsParamBand, 8, 88, 2, "%.0f", func(p *glassReflectParams) *float32 { return &p.Band }},
-	{"falloff", locales.Messages.LabOpticsParamFalloff, 1.0, 4.0, 0.1, "%.1f", func(p *glassReflectParams) *float32 { return &p.Falloff }},
-	{"strength", locales.Messages.LabOpticsParamStrength, 0.0, 1.4, 0.02, "%.2f", func(p *glassReflectParams) *float32 { return &p.Strength }},
-	{"gain", locales.Messages.LabOpticsParamGain, 0.2, 3.0, 0.05, "%.2f×", func(p *glassReflectParams) *float32 { return &p.DeltaGain }},
-	{"maxdelta", locales.Messages.LabOpticsParamMaxDelta, 0.10, 1.20, 0.02, "%.2f", func(p *glassReflectParams) *float32 { return &p.MaxDelta }},
-	{"spread", locales.Messages.LabOpticsParamSpread, 0.10, 1.40, 0.05, "%.2f", func(p *glassReflectParams) *float32 { return &p.MultiSpread }},
-	{"farbias", locales.Messages.LabOpticsParamFarBias, 0.00, 1.00, 0.05, "%.2f", func(p *glassReflectParams) *float32 { return &p.MultiFarBias }},
+	{"falloff", locales.Messages.LabOpticsParamFalloff, 0.5, 4.0, 0.1, "%.1f", func(p *glassReflectParams) *float32 { return &p.Falloff }},
 }
 
-var opticsGlowSliders = []opticsSliderSpec{
-	{"envblur", locales.Messages.LabOpticsParamEnvBlur, 0.0, 28.0, 0.5, "%.1f", func(p *glassReflectParams) *float32 { return &p.EnvBlur }},
-	{"rimglow", locales.Messages.LabOpticsParamRimGlow, 0.0, 1.6, 0.04, "%.2f", func(p *glassReflectParams) *float32 { return &p.RimGlowStrength }},
-	{"rimwidth", locales.Messages.LabOpticsParamRimWidth, 0.8, 10.0, 0.2, "%.1f", func(p *glassReflectParams) *float32 { return &p.RimGlowWidth }},
-	{"bloom", locales.Messages.LabOpticsParamBloom, 0.0, 1.4, 0.04, "%.2f", func(p *glassReflectParams) *float32 { return &p.InnerBloomStrength }},
-	{"chroma", locales.Messages.LabOpticsParamChroma, 0.6, 2.4, 0.05, "%.2f×", func(p *glassReflectParams) *float32 { return &p.GlowChroma }},
+var opticsSpillSliders = []opticsSliderSpec{
+	{"strength", locales.Messages.LabOpticsParamStrength, 0.0, 0.2, 0.005, "%.3f", func(p *glassReflectParams) *float32 { return &p.Strength }},
+	{"chroma", locales.Messages.LabOpticsParamChroma, 0.0, 3.0, 0.1, "%.1f×", func(p *glassReflectParams) *float32 { return &p.Chroma }},
 }
 
 func (l *labState) opticsPage() {
@@ -198,7 +190,6 @@ func (l *labState) opticsPage() {
 			// 独立开关 + 诊断指标 + 面板折展
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 				l.opticsFlagToggle(dark, "reflect", m.LabOpticsToggleReflect(), &cur.On)
-				l.opticsFlagToggle(dark, "multi", m.LabOpticsToggleMulti(), &cur.MultiDistance)
 				l.opticsFlagToggle(dark, "edgefade", m.LabOpticsToggleEdgeFade(), &cur.WindowEdgeFade)
 				ui.Spacer()
 				tunerLbl := m.LabOpticsTunerOpen()
@@ -253,23 +244,17 @@ func (l *labState) opticsPage() {
 				kitBadge(fmt.Sprintf("Margin +%.0f DIP", resSide.captureMargin), toneGlass)
 				kitBadge(fmt.Sprintf("Sidebar Grab %dx%d · BD %dx%d (/%d)", curFP.GrabW, curFP.GrabH, curFP.BackdropW, curFP.BackdropH, curFP.Down), toneNeutral)
 				kitBadge(fmt.Sprintf("VRAM %.2f MB (%+d KB)", float64(curFP.TotalBytes)/(1024*1024), deltaKB), toneNeutral)
-				kitBadge(fmt.Sprintf("Blur %.0f · Env %.0f DIP", look.Blur, resSide.blur), toneNeutral)
-				if cur.MultiDistance {
-					dMid := resSide.geom[0]
-					dNear := max(dMid*(1-0.55*resSide.multi[1]), 6)
-					dFar := dMid * (1 + 0.75*resSide.multi[1])
-					kitBadge(fmt.Sprintf("3-Ring %.0f/%.0f/%.0f DIP", dNear, dMid, dFar), toneGlass)
-				} else {
-					kitBadge(fmt.Sprintf("1-Ring %.0f / In %.0f / Band %.0f DIP", resSide.geom[0], resSide.geom[1], resSide.geom[2]), toneNeutral)
-				}
+				kitBadge(fmt.Sprintf("Blur %.0f · Env %.0f DIP", look.Blur, resSide.gain[3]), toneNeutral)
+				dOut := resSide.geom[0]
+				kitBadge(fmt.Sprintf("Rings %.0f/%.0f · In %.0f · Band %.0f DIP", dOut*0.6, dOut*1.3, resSide.geom[1], resSide.geom[2]), toneGlass)
 				kitBadge(coverTag, toneNeutral)
 			})
 
-			// 实时调参面板（两列：反射几何 / 光晕；仅作用于当前主题参数槽）。折射只跟设置里的玻璃调参走，这里不调。
+			// 实时调参面板（两列：采样几何 / 溢光；仅作用于当前主题参数槽）。折射只跟设置里的玻璃调参走，这里不调。
 			ui.Show(live(func() bool { return o.showTuner }), func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Start), style.Margin(4, 0, 0, 0)).Children(func() {
 					l.opticsSliderGroup(dark, m.LabOpticsGroupReflect(), opticsReflectSliders)
-					l.opticsSliderGroup(dark, m.LabOpticsGroupGlow(), opticsGlowSliders)
+					l.opticsSliderGroup(dark, m.LabOpticsGroupSpill(), opticsSpillSliders)
 				})
 			})
 		})

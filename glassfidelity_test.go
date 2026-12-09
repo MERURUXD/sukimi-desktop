@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 玻璃着色分折射与反射两段：反射关掉时与原版液态玻璃逐像素一致，打开时只在光晕所及处改像素，
+// 玻璃着色分折射与反射两段：反射关掉时与原版液态玻璃逐像素一致，打开时只在溢光所及处改像素，
 // 折射的采样、位移、模糊与色散不受影响（含反射外扩捕获框之后）。
 
 var fidelityBox = ui.Rect{X: 60, Y: 40, W: 220, H: 200}
@@ -72,36 +72,25 @@ func TestGlassReflectLeavesRefractionAlone(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		orig := renderRow(t, dark, lineGrid(dark), liquid{}, pts)
 
-		// 只留导光亮边：外扩捕获框照旧，光晕只在外沿几 DIP 内，其余折射带与主体须与原版逐像素一致。
-		rimOnly := glassReflectPreset(dark)
-		rimOnly.Strength, rimOnly.InnerBloomStrength = 0, 0
-		if resolveReflect(rimOnly, fidelityBox.W, false).captureMargin <= 0 {
-			t.Fatal("只开亮边时也应外扩捕获框，否则测不到外扩对折射的影响")
-		}
-		reach := int(3.5*rimOnly.RimGlowWidth) + 1
-		img := renderRow(t, dark, lineGrid(dark), liquid{reflect: &rimOnly}, pts)
-		for _, pt := range pts[reach:] {
-			if a, b := pixelAt(orig, pt.X, pt.Y), pixelAt(img, pt.X, pt.Y); a != b {
-				t.Errorf("dark=%v 开亮边后 %v 的折射变了：原版 %v 现 %v", dark, pt, a, b)
-			}
-		}
-
-		// 完整反射：光晕带以内（深于 Band）不改像素。
+		// 外扩捕获框不影响折射：溢光带以内（深于 Band）与原版逐像素一致。
 		full := glassReflectPreset(dark)
+		if resolveReflect(full, fidelityBox.W, false).captureMargin <= 0 {
+			t.Fatal("开反射时应外扩捕获框，否则测不到外扩对折射的影响")
+		}
 		band := int(resolveReflect(full, fidelityBox.W, false).geom[2]) + 1
-		img = renderRow(t, dark, lineGrid(dark), liquid{reflect: &full}, pts)
+		img := renderRow(t, dark, lineGrid(dark), liquid{reflect: &full}, pts)
 		changed := 0
 		for i, pt := range pts {
 			a, b := pixelAt(orig, pt.X, pt.Y), pixelAt(img, pt.X, pt.Y)
 			if i >= band && a != b {
-				t.Errorf("dark=%v 光晕带外 %v 被反射改了：原版 %v 现 %v", dark, pt, a, b)
+				t.Errorf("dark=%v 溢光带外 %v 被反射改了：原版 %v 现 %v", dark, pt, a, b)
 			}
 			if i < band && a != b {
 				changed++
 			}
 		}
 		if changed == 0 {
-			t.Errorf("dark=%v 高对比背景下反射没有在光晕带里留下任何变化", dark)
+			t.Errorf("dark=%v 高对比背景下反射没有在溢光带里留下任何变化", dark)
 		}
 	}
 }
