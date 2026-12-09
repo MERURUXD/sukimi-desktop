@@ -27,8 +27,8 @@ func chromeWindow(o mygo.WindowOptions) mygo.WindowOptions {
 }
 
 // pastLights 是左上角控件的左边距：有红绿灯时让到它右边，否则用 or。全屏时红绿灯收起。
-func pastLights(c *ui.Context, or float32) float32 {
-	if right := c.TitleBar().Left; right > 0 {
+func pastLights(or float32) float32 {
+	if right := ui.Current().TitleBar().Get().Left; right > 0 {
 		return right + edge
 	}
 	return or

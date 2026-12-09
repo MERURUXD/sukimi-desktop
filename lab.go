@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -99,10 +100,13 @@ type labState struct {
 	a11yReduceTransparency bool
 	a11yHighContrast       bool
 
-	// 性能与调试遥测
+	// 性能与调试遥测：视图只建一次，量的是整棵与换页的重建
 	frameCount int
 	buildMS    float32
+	pendingMS  float32 // 本帧最长的一次重建，下一帧并入 buildMS
+	statsLoop  *ui.FrameLoop
 	events     []string
+	resets     int // 随重置一起变的档位不记进事件日志
 
 	// 各展示页互动状态
 	// Foundations
@@ -272,7 +276,7 @@ func runComponentLab() {
 		var win *mygo.Window
 		lab := newLabState(func(fn func()) {
 			if win != nil {
-				win.Update(fn)
+				win.Update(act(fn))
 			}
 		})
 		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{
@@ -295,8 +299,9 @@ func runComponentLab() {
 			close:     win.Close,
 			maximized: win.IsMaximized,
 		}
+		followMaximize(win)
 		win.OnClosed(func() {
-			setGlassOptics(glassOpticsParams{})
+			setGlassReflectLab(nil)
 			setKitPrefsOverride(kitPrefsOverride{})
 			mygo.App.Quit()
 		})
@@ -317,6 +322,7 @@ func (l *labState) logEvent(msg string) {
 }
 
 func (l *labState) resetAll() {
+	l.resets++
 	l.materialIdx = 0
 	l.backdropIdx = 0
 	l.textModeIdx = 0
@@ -329,7 +335,7 @@ func (l *labState) resetAll() {
 	l.a11yHighContrast = false
 	setGlassTuning(false, glassDefaults(false))
 	setGlassTuning(true, glassDefaults(true))
-	setGlassOptics(glassOpticsParams{})
+	setGlassReflectLab(nil)
 	l.optics = newLabOpticsState()
 	l.iconSearch = ""
 	l.iconVariant = 0
@@ -360,7 +366,8 @@ func (l *labState) copy(normal, long, overflow, english string) string {
 	}
 }
 
-func (l *labState) syncEnvironment(c *ui.Context) {
+func (l *labState) syncEnvironment() {
+	c := ui.Current()
 	if !l.darkInit {
 		l.dark = c.Theme().Dark
 		l.darkInit = true
@@ -373,12 +380,12 @@ func (l *labState) syncEnvironment(c *ui.Context) {
 	// 光学实验覆写仅在停留在液态玻璃光学页时生效，按当前深浅主题读取各自独立的参数槽，离开后自动恢复原版默认。
 	if l.page == labOptics {
 		l.optics.ensureReady(l.dark, l.sampleCovers)
-		wantOpt := *l.optics.current(l.dark)
-		if glassOpticsNow != wantOpt {
-			setGlassOptics(wantOpt)
+		want := *l.optics.current(l.dark)
+		if glassReflectLab == nil || *glassReflectLab != want {
+			setGlassReflectLab(&want)
 		}
-	} else if glassOpticsNow.Active {
-		setGlassOptics(glassOpticsParams{})
+	} else if glassReflectLab != nil {
+		setGlassReflectLab(nil)
 	}
 	// 无障碍预览同步到 kitPrefsPreview
 	setKitPrefsOverride(kitPrefsOverride{
@@ -393,256 +400,411 @@ func (l *labState) syncEnvironment(c *ui.Context) {
 	if math.Abs(float64(c.Zoom()-wantZoom)) > 0.01 {
 		c.SetZoom(wantZoom)
 	}
+	l.host.now = c.Now()
+	l.host.reduceMotion = kitPrefs().ReduceMotion
+	if want := appTheme(l.dark, kitPrefs().HighContrast); c.Theme() != want {
+		c.SetTheme(want)
+	}
 }
 
-func (l *labState) view(c *ui.Context) {
-	buildStart := time.Now()
-	l.syncEnvironment(c)
-	l.host.now = c.Now()
+// labLook 是构建时读一次的外观：颜色取自主题，玻璃参数在全局，变了就整棵重建。
+type labLook struct {
+	dark   bool
+	prefs  ui.Preferences // 含无障碍预览覆写
+	glass  glassStyle
+	optics bool
+}
+
+func labMatLabels(m locales.Messages) []string {
+	return []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
+}
+
+func labBgLabels(m locales.Messages) []string {
+	return []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
+}
+
+func labTextLabels(m locales.Messages) []string {
+	return []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
+}
+
+var labZoomLabels = []string{"1.0×", "1.15×", "1.3×"}
+
+func (l *labState) view() {
+	c := ui.Current()
 	// 业务里按窗口语言取文案（a.messages），Lab 没有真实窗口外壳，跟着预览的语言走
 	loc := c.Locale()
+	m := locales.In(loc)
 	l.host.shell.locale = func() string { return loc }
-	l.host.reduceMotion = kitPrefs(c).ReduceMotion
-	l.host.floor = 0
 
-	// 主题切换支持 Sukimi 原生圆形扩散过渡
-	c.SetTheme(appTheme(l.host.shiftTick(c, l.dark), kitPrefs(c).HighContrast))
-
-	t := c.Theme()
-	root := ui.Box(c).Fill().Background(t.Background)
-	if s := l.host.shift; s != nil && s.stage == shiftShoot {
-		root.Effect(shotCamera{&s.screenShot})
+	// 每次状态变化都把档位同步到全局（材质、光学、无障碍预览、缩放、主题），再发布外观给下面的重建。
+	look := ui.NewSignal(labLook{})
+	type env struct {
+		epoch int
+		prefs ui.Preferences
 	}
-	root.Children(func() {
-		l.backdropLayer(c)
-		l.stageView(c)
-		l.host.windowChrome(c)
-		l.sidebarView(c)
-		l.topWorkbenchBar(c)
-		l.bottomTelemetryBar(c)
-		l.overlayDialogs(c)
-		b := root.LayoutBounds()
-		l.host.menuView(c, b.W, b.H)
-		l.host.shiftCover(c)
+	ui.Watch(func() env { return env{epoch.Get(), c.Preferences()} }, func(env, env) {
+		l.syncEnvironment()
+		look.Set(labLook{dark: l.dark, prefs: kitPrefs(), glass: glassStyleNow, optics: glassReflectLab != nil})
 	})
 
-	l.host.toastView(c)
-	l.host.sweepMenus()
+	type knobs struct{ resets, material, backdrop, text, zoom int }
+	seen := false
+	ui.Watch(live(func() knobs {
+		return knobs{l.resets, l.materialIdx, l.backdropIdx, l.textModeIdx, l.zoomIdx}
+	}), func(v, prev knobs) {
+		if !seen || v.resets != prev.resets {
+			seen = true
+			return
+		}
+		if v.material != prev.material {
+			l.logEvent("Material → " + labMatLabels(m)[v.material])
+		}
+		if v.backdrop != prev.backdrop {
+			l.logEvent("Backdrop → " + labBgLabels(m)[v.backdrop])
+		}
+		if v.text != prev.text {
+			l.logEvent("Text → " + labTextLabels(m)[v.text])
+		}
+		if v.zoom != prev.zoom {
+			l.logEvent("Zoom → " + labZoomLabels[v.zoom])
+		}
+	})
 
-	elapsed := float32(time.Since(buildStart).Microseconds()) / 1000.0
-	l.frameCount++
-	if l.frameCount == 1 {
-		l.buildMS = elapsed
-	} else {
-		l.buildMS = l.buildMS*0.85 + elapsed*0.15
+	l.statsLoop = ui.OnFrame(func(ui.Frame) bool {
+		l.frameCount++
+		if l.frameCount == 1 {
+			l.buildMS = l.pendingMS
+		} else {
+			l.buildMS = l.buildMS*0.85 + l.pendingMS*0.15
+		}
+		l.pendingMS = 0
+		touch()
+		return false
+	})
+
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
+	l.host.shiftDriver()
+	ui.Effect(func() {
+		epoch.Get()
+		if s := l.host.shift; s != nil && s.stage == shiftShoot {
+			root.Effect(shotCamera{&s.screenShot})
+		} else {
+			root.Effect(nil)
+		}
+	})
+	root.Children(func() {
+		ui.DynamicOn(look.Get, func(labLook) {
+			defer l.buildTimer()()
+			l.backdropLayer()
+			l.stageView()
+			l.host.windowChrome()
+			l.sidebarView()
+			l.topWorkbenchBar()
+			l.bottomTelemetryBar()
+			l.overlayDialogs()
+			b := root.LayoutBounds()
+			l.host.menuView(b.W, b.H)
+			l.host.shiftCover()
+		})
+	})
+
+	l.host.toastView()
+	l.host.sweepMenus()
+}
+
+// buildTimer 开始量一次重建，返回的函数在建完时调用，下一帧并入遥测；同一帧里嵌套的重建只取最外层。
+func (l *labState) buildTimer() func() {
+	start := time.Now()
+	return func() {
+		l.pendingMS = max(l.pendingMS, float32(time.Since(start).Microseconds())/1000)
+		if l.statsLoop != nil {
+			l.statsLoop.Start()
+		}
 	}
 }
 
-func (l *labState) backdropLayer(c *ui.Context) {
-	switch labBackdrop(l.backdropIdx) {
-	case labBgStripes:
-		stripes := []ui.Color{
-			ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
-			ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 34),
-		}
-		ui.Row(c.Key("lab-bg-stripes")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Children(func() {
-			for i := range 24 {
-				ui.Box(c).Grow(1).FillHeight().Background(stripes[i%len(stripes)])
+func (l *labState) backdropLayer() {
+	c := ui.Current()
+	ui.DynamicOn(live(func() labBackdrop { return labBackdrop(l.backdropIdx) }), func(bg labBackdrop) {
+		switch bg {
+		case labBgStripes:
+			stripes := []style.Color{
+				style.RGB(236, 92, 112), style.RGB(28, 28, 34), style.RGB(250, 214, 92), style.RGB(72, 132, 230),
+				style.RGB(245, 245, 245), style.RGB(56, 178, 140), style.RGB(150, 90, 210), style.RGB(30, 30, 34),
 			}
-		})
-	case labBgFlow:
-		if l.flowStart.IsZero() {
-			l.flowStart = c.Now()
-		}
-		reduce := kitPrefs(c).ReduceMotion
-		ft := float32(0)
-		if !reduce {
-			ft = float32(c.Now().Sub(l.flowStart).Seconds()) * flowSpeed
-			c.AnimationFrame()
-		}
-		ui.Box(c.Key("lab-bg-flow")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).
-			Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Row().Key("lab-bg-stripes").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Children(func() {
+				for i := range 24 {
+					ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Background(stripes[i%len(stripes)]))
+				}
+			})
+		case labBgFlow:
+			if l.flowStart.IsZero() {
+				l.flowStart = c.Now()
+			}
+			ft := ui.NewSignal(float32(0))
+			box := ui.Box().Key("lab-bg-flow").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+			ui.Effect(func() {
+				ft.Get()
+				box.Repaint()
+			})
+			ui.OnFrame(func(frame ui.Frame) bool {
+				if kitPrefs().ReduceMotion {
+					return false
+				}
+				ft.Set(float32(frame.Now.Sub(l.flowStart).Seconds()) * flowSpeed)
+				return true
+			}).Start()
+			box.Draw(func(p *ui.Painter, r ui.Rect) {
+				t := ft.Peek()
 				if p.Accelerated() || flowShaderOnCPU {
-					paintFlowShader(p, r, l.samplePal, ft, 1)
+					paintFlowShader(p, r, l.samplePal, t, 1)
 					return
 				}
-				// CPU 降级：计算流光纹理并平滑拉伸（与 flowShader 同公式，避免 CPU 解释器耗时）
 				img := image.NewRGBA(image.Rect(0, 0, 192, 120))
-				paintFlowCPU(img, l.samplePal, ft, max(r.W/max(r.H, 1), 0.5))
+				paintFlowCPU(img, l.samplePal, t, max(r.W/max(r.H, 1), 0.5))
 				bmp := ui.NewBitmap(img)
 				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
 			})
-	case labBgCovers:
-		ui.Box(c.Key("lab-bg-covers")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Clip().
-			Children(func() {
-				ui.Column(c).Fill().Gap(10).Padding(10).Opacity(pickAlpha(c.Theme().Dark, 0.38, 0.30)).Children(func() {
-					for r := range 4 {
-						ui.Row(c).Grow(1).Gap(10).Children(func() {
-							for col := range 7 {
-								bmp := l.sampleCovers[(r*7+col)%len(l.sampleCovers)]
-								ui.Box(c).Grow(1).FillHeight().Radius(coverR).Clip().Children(func() {
-									ui.Image(c, bmp).Fill().Fit(ui.Cover)
-								})
-							}
-						})
-					}
+		case labBgCovers:
+			ui.Box().Key("lab-bg-covers").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Overflow(style.Clip)).IgnoreInput(true).
+				Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(10), style.Padding(10), style.Opacity(live(func() float32 {
+						return pickAlpha(c.Theme().Dark, 0.38, 0.30)
+					}))).Children(func() {
+						for r := range 4 {
+							ui.Row().Style(style.Grow(1), style.Gap(10)).Children(func() {
+								for col := range 7 {
+									bmp := l.sampleCovers[(r*7+col)%len(l.sampleCovers)]
+									ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Radius(coverR), style.Overflow(style.Clip)).Children(func() {
+										ui.Image(bmp).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+									})
+								}
+							})
+						}
+					})
 				})
-			})
-	}
+		}
+	})
 }
 
-func (l *labState) sidebarView(c *ui.Context) {
-	t := c.Theme()
-	tk := kitTokens(c)
+func (l *labState) sidebarView() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	side := ui.Column(c.Key("lab-sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).
-		Padding(12, 0, 10, 0).Radius(chromeR).DragWindow()
+	side := ui.Column().Key("lab-sidebar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge), style.Width(sideW), style.Padding(12, 0, 10, 0), style.Radius(chromeR)).DragWindow()
 	navGlass(side).Children(func() {
-		// 标题栏 + Sun/Moon 圆形扩散主题切换
-		ui.Row(c).Height(32).Padding(0, 10, 0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Sukimi Kit").FontSize(fontTitle).Bold().SingleLine()
-			kitBadge(c, "v1", toneNeutral)
-			ui.Spacer(c)
-			l.labThemeToggle(c)
+		ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text("Sukimi Kit").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+			kitBadge("v1", toneNeutral)
+			ui.Spacer()
+			l.labThemeToggle()
 		})
-		// 故事筛选搜索框
-		ui.Box(c).Padding(8, navInset-1, 6, navInset-1).Children(func() {
-			kitTextInput(c.Key("lab-search"), &l.search, kitInputOpts{
+		ui.Box().Style(style.Padding(8, navInset-1, 6, navInset-1)).Children(func() {
+			row, _ := kitTextInput(&l.search, kitInputOpts{
 				Placeholder: m.LabSearchPlaceholder(),
 				Label:       m.LabSearchLabel(),
 				Size:        sizeSM,
 				Icon:        iconSearch,
 				Clearable:   true,
 			})
+			row.Key("lab-search")
 		})
-		// 导航类别
-		ui.Scroll(c.Key("lab-nav-scroll")).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Padding(4, navInset-1, 8, navInset-1).Gap(2).Children(func() {
-				q := strings.ToLower(strings.TrimSpace(l.search))
-				navGroup(c, t, m.LabCatalogGroup())
-				matched := 0
+		ui.ScrollView().Key("lab-nav-scroll").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+			ui.Column().Style(style.Padding(4, navInset-1, 8, navInset-1), style.Gap(2)).Children(func() {
+				navGroup(t, m.LabCatalogGroup())
 				for _, e := range labNavEntries {
+					e := e
 					title := e.title(m)
-					if q != "" && !strings.Contains(strings.ToLower(title+" "+e.en+" "+e.keywords), q) {
-						continue
-					}
-					matched++
-					on := l.page == e.id
-					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(title).Height(32).Padding(0, 10).Gap(9).
-						Radius(itemR).AlignItems(ui.Center).Justify(ui.Start)
-					if !on && item.Hovered() {
-						item.Background(tk.SurfaceHover)
-					}
-					item.Children(func() {
-						if on {
-							rowSlide(c, "lab-nav", tk.SurfaceSelected, itemR)
+					match := live(func() bool {
+						q := strings.ToLower(strings.TrimSpace(l.search))
+						if q == "" {
+							return true
 						}
-						animIcon(c.Key("lab-nav-icon"), e.icon, 15, iconAnimOpts{
-							Hovered: item.Hovered(),
-							Active:  on,
-							Color:   tk.Ink,
-							Opacity: pickAlpha(on, 1.0, 0.68),
+						return strings.Contains(strings.ToLower(title+" "+e.en+" "+e.keywords), q)
+					})
+					ui.Show(match, func() {
+						on := live(func() bool { return l.page == e.id })
+						hov := ui.NewSignal(false)
+						item := ui.ButtonBase().Key("lab-nav-"+e.id).Label(title).Style(
+							style.Height(32), style.Padding(0, 10), style.Gap(9), style.Radius(itemR),
+							style.Align(style.Center), style.Justify(style.Start),
+							style.Background(func() style.Color {
+								if hov.Get() && !on() {
+									return tk.SurfaceHover
+								}
+								return style.Transparent
+							}),
+						)
+						item.OnHover(hov.Set)
+						item.Children(func() {
+							ui.Show(on, func() {
+								rowSlide("lab-nav", tk.SurfaceSelected, itemR)
+							})
+							ui.Box().Style(style.Opacity(live(func() float32 {
+								if on() {
+									return 1
+								}
+								return 0.68
+							}))).Children(func() {
+								animIcon(e.icon, 15, iconAnimOpts{
+									Hovered: hov.Get,
+									Active:  on,
+									Color:   tk.Ink,
+								}).Key("lab-nav-icon")
+							})
+							ui.Text(title).Style(
+								style.FontSize(fontBody),
+								style.FontWeight(live(func() style.Weight {
+									if on() {
+										return style.Weight(600)
+									}
+									return style.Weight(400)
+								})),
+								style.SingleLine(true), style.Grow(1), style.MinWidth(0),
+							)
 						})
-						weight := 400
-						if on {
-							weight = 600
+						id := e.id
+						lbl := title
+						item.OnClick(act(func() {
+							l.page = id
+							l.logEvent("→ " + lbl)
+						}))
+					})
+				}
+				ui.Show(live(func() bool {
+					q := strings.ToLower(strings.TrimSpace(l.search))
+					if q == "" {
+						return false
+					}
+					for _, e := range labNavEntries {
+						title := e.title(m)
+						if strings.Contains(strings.ToLower(title+" "+e.en+" "+e.keywords), q) {
+							return false
 						}
-						ui.Text(c, title).FontSize(fontBody).FontWeight(weight).SingleLine().Grow(1).MinWidth(0)
-					})
-					id := e.id
-					lbl := title
-					item.OnClick(func() {
-						l.page = id
-						l.logEvent("→ " + lbl)
-					})
-				}
-				if matched == 0 {
-					ui.Text(c, m.LabSearchEmpty()).FontSize(fontSmall).TextColor(tk.InkMuted).Padding(12, 12)
-				}
+					}
+					return true
+				}), func() {
+					ui.Text(m.LabSearchEmpty()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.Padding(12, 12))
+				})
 			})
 		})
-		// 底部状态摘要与重置
-		ui.Column(c).Padding(8, 12, 2, 12).Gap(6).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				kitStatusDot(c, m.LabBuildMetric(fmt.Sprintf("%.1f", l.buildMS)), toneSuccess)
-				ui.Spacer(c)
-				kitButton(c.Key("lab-reset"), m.LabReset(), kitButtonOpts{
+		ui.Column().Style(style.Padding(8, 12, 2, 12), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					kitStatusDot("", toneSuccess)
+					ui.Text(live(func() string { return m.LabBuildMetric(fmt.Sprintf("%.1f", l.buildMS)) })).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				})
+				ui.Spacer()
+				kitButton(m.LabReset(), kitButtonOpts{
 					Variant: btnGhost,
 					Size:    sizeSM,
-				}).Height(26).Padding(0, 10).Radius(13).OnClick(l.resetAll)
+				}).Key("lab-reset").Style(style.Height(26), style.Padding(0, 10), style.Radius(13)).OnClick(act(l.resetAll))
 			})
 		})
 	})
 }
 
-func (l *labState) labThemeToggle(c *ui.Context) {
-	dark, reduce := c.Theme().Dark, kitPrefs(c).ReduceMotion
+func (l *labState) labThemeToggle() {
+	c := ui.Current()
+	dark := ui.Untrack(c.Theme).Dark
+	reduce := kitPrefs().ReduceMotion
 	m := locales.In(c.Locale())
-	label := m.ThemeSwitchDark()
-	if dark {
-		label = m.ThemeSwitchLight()
-	}
-	b := ui.ButtonBase(c.Key("lab-theme-toggle")).Label(label).Tooltip(label).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)
-	level := func(on bool) float32 {
-		if on {
-			return 1
+	label := live(func() string {
+		if l.dark {
+			return m.ThemeSwitchLight()
 		}
-		return 0
-	}
-	hover, press, moon := level(b.Hovered()), level(b.Pressed()), level(dark)
-	if !reduce {
-		hover = b.Animate(toggleHoverKey{}, hover, 180*time.Millisecond)
-		press = b.Animate(togglePressKey{}, press, 120*time.Millisecond)
-		moon = b.AnimateTo(toggleMoonKey{}, moon, toggleMorph)
-	}
-	b.Background(ui.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover))
-	b.Draw(func(p *ui.Painter, r ui.Rect) { paintSunMoon(p, r, moon, hover, press) })
-	at := b.Bounds()
-	b.OnClick(func() {
-		l.host.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-		l.dark = !dark
-		l.logEvent(label)
+		return m.ThemeSwitchDark()
 	})
+	hover := ui.NewAnimated(0, ui.Animation{Duration: 180 * time.Millisecond})
+	press := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	moon := ui.NewAnimated(float32(b2i(dark)), toggleMorph)
+	ui.Watch(live(func() float32 { return float32(b2i(l.dark)) }), func(v, _ float32) {
+		if reduce {
+			moon.Jump(v)
+		} else {
+			moon.Set(v)
+		}
+	})
+
+	b := ui.ButtonBase().Key("lab-theme-toggle").Label(label).Tooltip(label).Style(
+		style.Width(toggleSize), style.Height(toggleSize), style.Radius(toggleSize/2), style.NoShrink(true),
+		style.Background(func() style.Color {
+			return style.RGBA(128, 128, 128, pickAlpha(l.dark, 0.3, 0.16)*hover.Get())
+		}),
+	)
+	b.OnHover(func(in bool) {
+		target := float32(b2i(in))
+		if reduce {
+			hover.Jump(target)
+		} else {
+			hover.Set(target)
+		}
+	})
+	b.OnPress(func(down bool) {
+		target := float32(b2i(down))
+		if reduce {
+			press.Jump(target)
+		} else {
+			press.Set(target)
+		}
+	})
+	ui.Effect(func() {
+		hover.Get()
+		press.Get()
+		moon.Get()
+		b.Repaint()
+	})
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintSunMoon(p, r, moon.Peek(), hover.Peek(), press.Peek())
+	})
+	b.OnClick(act(func() {
+		from := l.dark
+		at := b.Bounds()
+		l.host.beginShift(from, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, func() { l.dark = !from })
+		if from {
+			l.logEvent(m.ThemeSwitchLight())
+		} else {
+			l.logEvent(m.ThemeSwitchDark())
+		}
+	}))
 }
 
 // topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
-func (l *labState) topWorkbenchBar(c *ui.Context) {
+func (l *labState) topWorkbenchBar() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom() + 12).
-		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
+	bar := ui.Row().Key("lab-topbar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft), style.Right(capsRoom()+12), style.Height(barH), style.Padding(barPad-1), style.Gap(8), style.Radius(capsR), style.Align(style.Center))
 	navGlass(bar).Children(func() {
-		// 窄宽或大字号缩放下左侧分组横向滚动，确保右侧 Inspector 按钮始终留在工具条内、不挤进窗口按钮区。
-		// 上/下/左留足 tabsLensRoom 给抬起镜片与浮影，右侧收至 8 DIP 避免覆盖紧邻的 Inspector 按钮。
-		ui.ScrollHorizontal(c.Key("lab-bar-scroll")).Scrollbars(false).Grow(1).Shrink(1).MinWidth(0).
-			Padding(tabsLensRoom, 8, tabsLensRoom, tabsLensRoom).Margin(-tabsLensRoom, -8, -tabsLensRoom, -tabsLensRoom).Children(func() {
-			ui.Row(c).Gap(space2).AlignItems(ui.Center).Shrink(0).Children(func() {
-				// 材质切换分段控件
-				matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
-				if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Shrink(0).Changed() {
-					l.logEvent("Material → " + matLabels[l.materialIdx])
-				}
-				// 背景切换分段控件
-				bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
-				if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Shrink(0).Changed() {
-					l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
-				}
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Padding(tabsLensRoom, 8, tabsLensRoom, tabsLensRoom), style.Margin(-tabsLensRoom, -8, -tabsLensRoom, -tabsLensRoom)).Key("lab-bar-scroll").Scrollbars(false).
+			Children(func() {
+				ui.Row().Style(style.Gap(space2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					capsuleTabs(&l.materialIdx, labMatLabels(m)...).Key("lab-mat-tabs").Style(style.NoShrink(true))
+					capsuleTabs(&l.backdropIdx, labBgLabels(m)...).Key("lab-bg-tabs").Style(style.NoShrink(true))
+				})
 			})
-		})
-		// 当前激活的调试标签计数
-		activeFlags := l.activeDebugFlagCount()
-		insp := kitButton(c.Key("lab-inspector-btn"), m.LabInspector(), kitButtonOpts{
+		insp := kitButton(m.LabInspector(), kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeMD,
 			Icon:    iconLabTune,
-			On:      l.inspectorOpen || activeFlags > 0,
-		}).Shrink(0)
-		if activeFlags > 0 {
-			insp.Children(func() {
-				countDot(c, fmt.Sprintf("%d", activeFlags))
+		}).Key("lab-inspector-btn").Style(style.NoShrink(true))
+		t := ui.Untrack(c.Theme)
+		insp.MaterialFunc(live(func() ui.Material {
+			g := liquid{interactive: true}
+			if l.inspectorOpen || l.activeDebugFlagCount() > 0 {
+				g.tint = glassOnTint(t)
+			}
+			return g
+		}))
+		insp.Children(func() {
+			ui.DynamicOn(live(l.activeDebugFlagCount), func(n int) {
+				if n > 0 {
+					countDot(fmt.Sprintf("%d", n))
+				}
 			})
-		}
-		insp.OnClick(func() { l.inspectorOpen = !l.inspectorOpen })
-		l.inspectorPopover(c, insp)
+		})
+		insp.OnClick(act(func() { l.inspectorOpen = !l.inspectorOpen }))
+		l.inspectorPopover(insp)
 	})
 }
 
@@ -660,163 +822,165 @@ func (l *labState) activeDebugFlagCount() int {
 	return n
 }
 
-func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
-	tk := kitTokens(c)
+func (l *labState) inspectorPopover(anchor ui.Element) {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	popMorph(c, anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR, func(p ui.Element) {
-		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).MaxHeight(560).Label(m.LabInspectorLabel()).AutoFocus()
-	}, func() {
-		ui.Scroll(c.Key("insp-scroll")).Shrink(1).Children(func() {
-			ui.Column(c).Padding(18).Gap(14).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, m.LabInspectorTitle()).FontSize(fontTitle).FontWeight(600)
-					ui.Spacer(c)
-					kitButton(c.Key("insp-reset"), m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
-				})
-
-				// 文本压力与语言模式
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
-					ui.ScrollHorizontal(c.Key("insp-text-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-						if capsuleTabsWith(c.Key("insp-text"), &l.textModeIdx, capsuleTabsOpts{Size: sizeSM}, tLabels...).Shrink(0).Changed() {
-							l.logEvent("Text → " + tLabels[l.textModeIdx])
-						}
+	popMorph(anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR,
+		func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8} },
+		func(p ui.Element) {
+			p.Style(style.Width(340), style.MaxHeight(560)).Label(m.LabInspectorLabel()).AutoFocus()
+		},
+		func() {
+			ui.ScrollView().Key("insp-scroll").Style(style.Shrink(1)).Children(func() {
+				ui.Column().Style(style.Padding(18), style.Gap(14)).Children(func() {
+					ui.Row().Style(style.Align(style.Center)).Children(func() {
+						ui.Text(m.LabInspectorTitle()).Style(style.FontSize(fontTitle), style.FontWeight(600))
+						ui.Spacer()
+						kitButton(m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).Key("insp-reset").OnClick(act(l.resetAll))
 					})
-				})
 
-				// 界面缩放（模拟系统字号缩放）
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					zLabels := []string{"1.0×", "1.15×", "1.3×"}
-					ui.ScrollHorizontal(c.Key("insp-zoom-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-						if capsuleTabsWith(c.Key("insp-zoom"), &l.zoomIdx, capsuleTabsOpts{Size: sizeSM}, zLabels...).Shrink(0).Changed() {
-							l.logEvent("Zoom → " + zLabels[l.zoomIdx])
-						}
+					ui.Column().Style(style.Gap(6)).Children(func() {
+						ui.Text(m.LabInspectorTextSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom)).Key("insp-text-scroll").Scrollbars(false).Children(func() {
+							capsuleTabsWith(&l.textModeIdx, capsuleTabsOpts{Size: sizeSM}, labTextLabels(m)...).Key("insp-text-tabs").Style(style.NoShrink(true))
+						})
 					})
-				})
 
-				// 全局控件状态覆写
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, m.LabInspectorStateSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					l.inspectorToggle(c, "disabled", m.LabStateDisabled(), &l.forceDisabled)
-					l.inspectorToggle(c, "loading", m.LabStateLoading(), &l.forceLoading)
-					l.inspectorToggle(c, "compact", m.LabStateCompact(), &l.forceCompact)
-				})
+					ui.Column().Style(style.Gap(6)).Children(func() {
+						ui.Text(m.LabInspectorZoomSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom)).Key("insp-zoom-scroll").Scrollbars(false).Children(func() {
+							capsuleTabsWith(&l.zoomIdx, capsuleTabsOpts{Size: sizeSM}, labZoomLabels...).Key("insp-zoom-tabs").Style(style.NoShrink(true))
+						})
+					})
 
-				// 无障碍偏好模拟
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, m.LabInspectorA11ySection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					l.inspectorToggle(c, "a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
-					l.inspectorToggle(c, "a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
-					l.inspectorToggle(c, "a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
+					ui.Column().Style(style.Gap(4)).Children(func() {
+						ui.Text(m.LabInspectorStateSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						l.inspectorToggle("disabled", m.LabStateDisabled(), &l.forceDisabled)
+						l.inspectorToggle("loading", m.LabStateLoading(), &l.forceLoading)
+						l.inspectorToggle("compact", m.LabStateCompact(), &l.forceCompact)
+					})
+
+					ui.Column().Style(style.Gap(4)).Children(func() {
+						ui.Text(m.LabInspectorA11ySection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+						l.inspectorToggle("a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
+						l.inspectorToggle("a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
+						l.inspectorToggle("a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
+					})
 				})
 			})
 		})
-	})
 }
 
-func (l *labState) inspectorToggle(c *ui.Context, key, label string, val *bool) {
-	ui.Row(c).Height(32).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Text(c, label).FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
-		if toggle(c.Key("insp-"+key), val).Label(label).Changed() {
+func (l *labState) inspectorToggle(key, label string, val *bool) {
+	ui.Row().Key("insp-"+key).Style(style.Height(32), style.Align(style.Center), style.Gap(10)).Children(func() {
+		ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		toggle(live(func() bool { return *val }), act1(func(on bool) {
+			*val = on
 			state := "OFF"
-			if *val {
+			if on {
 				state = "ON"
 			}
 			l.logEvent(label + " → " + state)
-		}
+		})).Label(label).Key("insp-toggle-" + key)
 	})
 }
 
-func (l *labState) bottomTelemetryBar(c *ui.Context) {
-	tk := kitTokens(c)
+func (l *labState) bottomTelemetryBar() {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	last := m.LabReady()
-	if len(l.events) > 0 {
-		last = l.events[len(l.events)-1]
-	}
 	l.host.raiseFloor(edge + 36)
-	pillBar := ui.Row(c.Key("lab-events-bar")).Absolute().Bottom(edge).Left(pageLeft).Right(shelfRight).
-		Height(34).Padding(0, 14).Gap(10).Radius(17).AlignItems(ui.Center)
+	pillBar := ui.Row().Key("lab-events-bar").Style(style.Position(style.Absolute), style.Bottom(edge), style.Left(pageLeft), style.Right(shelfRight), style.Height(34), style.Padding(0, 14), style.Gap(10), style.Radius(17), style.Align(style.Center))
 	navGlass(pillBar).Children(func() {
-		kitStatusDot(c, "", toneAccent)
-		ui.Text(c, last).FontSize(fontSmall).TextColor(tk.Ink).SingleLine().Grow(1).MinWidth(0)
-		matNames := [4]string{"Liquid", "MyGo", "Frost", "Solid"}
-		themeName := "Light"
-		if l.dark {
-			themeName = "Dark"
-		}
-		meta := fmt.Sprintf("%s · %s · #%d · %.1fms", themeName, matNames[l.materialIdx], l.frameCount, l.buildMS)
-		ui.Text(c, meta).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine().Shrink(0)
+		kitStatusDot("", toneAccent)
+		ui.Text(live(func() string {
+			if len(l.events) > 0 {
+				return l.events[len(l.events)-1]
+			}
+			return m.LabReady()
+		})).Style(style.FontSize(fontSmall), style.TextColor(tk.Ink), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+		ui.Text(live(func() string {
+			matNames := [4]string{"Liquid", "MyGo", "Frost", "Solid"}
+			themeName := "Light"
+			if l.dark {
+				themeName = "Dark"
+			}
+			return fmt.Sprintf("%s · %s · #%d · %.1fms", themeName, matNames[l.materialIdx], l.frameCount, l.buildMS)
+		})).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 	})
 }
 
-func (l *labState) stageView(c *ui.Context) {
+func (l *labState) stageView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	entry := labNavEntries[0]
-	for _, e := range labNavEntries {
-		if e.id == l.page {
-			entry = e
-			break
-		}
-	}
-	// 绝对定位在 backdropLayer 之后，确保背景层始终位于主舞台之下，且顶栏/侧栏位于主舞台之上。
-	ui.Box(c.Key("lab-stage-layer")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
-		ui.Scroll(c.Key("lab-stage-" + l.page)).Fill().Children(func() {
-			ui.Column(c).Padding(edge+barH+20, shelfRight, 72, pageLeft).Gap(20).Children(func() {
-				// 页面大标题与状态徽章（在彩色/流光背景上包一层轻量玻璃底以保证清晰可读）
-				header := ui.Row(c).Gap(12).AlignItems(ui.Baseline).Wrap()
-				if labBackdrop(l.backdropIdx) != labBgCanvas {
-					navGlass(header.Padding(10, 18).Radius(radiusLG))
+	ui.Box().Key("lab-stage-layer").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).Children(func() {
+		ui.DynamicOn(live(func() string { return l.page }), func(page string) {
+			defer l.buildTimer()()
+			entry := labNavEntries[0]
+			for _, e := range labNavEntries {
+				if e.id == page {
+					entry = e
+					break
 				}
-				header.Children(func() {
-					title := entry.title(m)
-					sub := entry.en
-					if sub == title {
-						sub = ""
-					}
-					pageTitle(c, title, sub)
-					ui.Spacer(c)
-					if l.a11yHighContrast {
-						kitBadge(c, m.LabBadgeHighContrast(), toneAccent)
-					}
-					if l.a11yReduceTransparency {
-						kitBadge(c, m.LabBadgeReduceTransparency(), toneNeutral)
-					}
-					if l.a11yReduceMotion {
-						kitBadge(c, m.LabBadgeReduceMotion(), toneNeutral)
+			}
+			ui.ScrollView().Key("lab-stage-"+page).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Column().Style(style.Padding(edge+barH+20, shelfRight, 72, pageLeft), style.Gap(20)).Children(func() {
+					// 在彩色/流光背景上包一层轻量玻璃底以保证标题清晰可读
+					ui.DynamicOn(live(func() bool { return labBackdrop(l.backdropIdx) != labBgCanvas }), func(glassy bool) {
+						header := ui.Row().Key("lab-stage-header").Style(style.Gap(12), style.Align(style.Baseline), style.Wrap(true))
+						if glassy {
+							navGlass(header.Style(style.Padding(10, 18), style.Radius(radiusLG)))
+						}
+						header.Children(func() {
+							title := entry.title(m)
+							sub := entry.en
+							if sub == title {
+								sub = ""
+							}
+							pageTitle(title, sub)
+							ui.Spacer()
+							ui.Show(live(func() bool { return l.a11yHighContrast }), func() {
+								kitBadge(m.LabBadgeHighContrast(), toneAccent)
+							})
+							ui.Show(live(func() bool { return l.a11yReduceTransparency }), func() {
+								kitBadge(m.LabBadgeReduceTransparency(), toneNeutral)
+							})
+							ui.Show(live(func() bool { return l.a11yReduceMotion }), func() {
+								kitBadge(m.LabBadgeReduceMotion(), toneNeutral)
+							})
+						})
+					})
+
+					switch page {
+					case labFoundations:
+						l.foundationsPage()
+					case labIcons:
+						l.iconsPage()
+					case labOptics:
+						l.opticsPage()
+					case labControls:
+						l.controlsPage()
+					case labNavigation:
+						l.navigationPage()
+					case labCards:
+						l.cardsPage()
+					case labCharts:
+						l.chartsPage()
+					case labHome:
+						l.homeCardsPage()
+					case labTracking:
+						l.trackingPage()
+					case labOverlays:
+						l.overlaysPage()
+					case labFeedback:
+						l.feedbackPage()
+					case labMotion:
+						l.motionPage()
+					case labCompose:
+						l.composePage()
 					}
 				})
-
-				switch l.page {
-				case labFoundations:
-					l.foundationsPage(c)
-				case labIcons:
-					l.iconsPage(c)
-				case labOptics:
-					l.opticsPage(c)
-				case labControls:
-					l.controlsPage(c)
-				case labNavigation:
-					l.navigationPage(c)
-				case labCards:
-					l.cardsPage(c)
-				case labCharts:
-					l.chartsPage(c)
-				case labHome:
-					l.homeCardsPage(c)
-				case labTracking:
-					l.trackingPage(c)
-				case labOverlays:
-					l.overlaysPage(c)
-				case labFeedback:
-					l.feedbackPage(c)
-				case labMotion:
-					l.motionPage(c)
-				case labCompose:
-					l.composePage(c)
-				}
 			})
 		})
 	})
@@ -824,30 +988,37 @@ func (l *labState) stageView(c *ui.Context) {
 
 // labSpecimen 是 Component Lab 的展示卡片外壳：在流光/彩条/封面背景上采用高通透半透明实底而非嵌套玻璃，
 // 避免「玻璃叠玻璃」的双重折射干扰，让展示其中的液态玻璃按钮、工具栏与浮层材质边界更清晰。
-func (l *labState) labSpecimen(c *ui.Context, title, spec string, body func()) {
-	l.labSpecimenOn(c, kitTokens(c).Surface, title, spec, body)
+func (l *labState) labSpecimen(title, spec string, body func()) {
+	l.labSpecimenOn(kitTokens().Surface, title, spec, body)
 }
 
 // labSpecimenOn 换外壳底色：展示实底卡片时外壳用画布色，卡片才像在真页面里一样比底色亮一档，不必靠描边。
-func (l *labState) labSpecimenOn(c *ui.Context, fill ui.Color, title, spec string, body func()) {
-	tk := kitTokens(c)
-	col := ui.Column(c).Padding(space5).Gap(space4).Radius(radiusLG)
-	if labBackdrop(l.backdropIdx) == labBgCanvas {
-		col.Background(fill)
-	} else {
-		col.Background(fill.Alpha(pickAlpha(tk.Dark, 0.78, 0.84)))
-	}
-	if tk.HighContrast {
-		col.Border(1, tk.Border)
-	}
+func (l *labState) labSpecimenOn(fill style.Color, title, spec string, body func()) {
+	tk := kitTokens()
+	col := ui.Column().Style(
+		style.Padding(space5), style.Gap(space4), style.Radius(radiusLG),
+		style.Background(live(func() style.Color {
+			if labBackdrop(l.backdropIdx) == labBgCanvas {
+				return fill
+			}
+			return fill.Alpha(pickAlpha(tk.Dark, 0.78, 0.84))
+		})),
+		style.BorderWidth(live(func() float32 {
+			if tk.HighContrast {
+				return 1
+			}
+			return 0
+		})),
+		style.BorderColor(tk.Border),
+	)
 	col.Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(fontTitle).FontWeight(600).SingleLine()
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true))
 			if spec != "" {
-				kitBadge(c, spec, toneNeutral)
+				kitBadge(spec, toneNeutral)
 			}
 		})
-		ui.Column(c).Gap(space3).Children(body)
+		ui.Column().Style(style.Gap(space3)).Children(body)
 	})
 }
 

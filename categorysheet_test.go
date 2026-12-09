@@ -21,7 +21,7 @@ func TestCategorySheetWritesEachClickAndClosesOnDone(t *testing.T) {
 	h := libraryUIHarness(t)
 	m := h.a.mangaByID(1)
 	in := slices.Contains(m.categories, 2)
-	h.a.openCategorySheet([]int{1})
+	act(func() { h.a.openCategorySheet([]int{1}) })()
 	h.until("面板", func() bool {
 		return h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1")) && h.tt.HasText("完结")
 	})
@@ -42,8 +42,10 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h := libraryUIHarness(t)
 	m := h.a.mangaByID(1)
 	in := slices.Contains(m.categories, 1)
-	h.a.openCategorySheet([]int{1})
-	h.until("面板", func() bool { return h.tt.HasText("在追") })
+	act(func() { h.a.openCategorySheet([]int{1}) })()
+	h.until("面板", func() bool {
+		return h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1")) && h.tt.HasExactText("在追")
+	})
 	h.fake.SetFailWrites(true)
 	h.click("在追")
 	h.until("失败", func() bool { return h.tt.HasText(zh.LibraryCategoryChangeFailed("在追")) })
@@ -61,8 +63,8 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 
 func TestCategorySheetFromPickBarCoversSeveral(t *testing.T) {
 	h := libraryUIHarness(t)
-	h.a.togglePicking()
-	h.a.picked = map[int]bool{1: true, 2: true}
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
 	h.click(zh.LibraryBulkEditCategories())
 	h.until("多部面板", func() bool { return h.tt.HasText(zh.LibraryEditCategoriesCount(2)) })
@@ -84,6 +86,12 @@ func TestFirstCloseAsksOnceAndRemembers(t *testing.T) {
 	}
 	h.a.allowClose()
 	h.until("再问", func() bool { return h.tt.HasText(zh.CloseQuitSukimi()) })
+	// 问着的时候又要关（Windows 反复发 WM_CLOSE）：取消后还能再问
+	h.a.allowClose()
+	h.click(zh.CommonCancel())
+	h.until("取消", func() bool { return h.a.closeAsk == nil && !h.tt.HasText(zh.CloseWindowPrompt()) })
+	h.a.allowClose()
+	h.until("取消后再问", func() bool { return h.tt.HasText(zh.CloseQuitSukimi()) })
 	h.click(zh.CloseQuitSukimi())
 	h.tt.Frame()
 	h.click(zh.AppTrayQuit())

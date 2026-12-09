@@ -541,9 +541,9 @@ func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.a.openSourcePreferences("1")
+	act(func() { h.a.openSourcePreferences("1") })()
 	h.until("图源设置载入", func() bool { return h.a.sourcePrefs.state.loaded })
-	h.a.prefsOpen = true
+	act(func() { h.a.prefsOpen = true })()
 	h.until("图源设置面板", func() bool { return h.tt.HasText("保留彩图") })
 	for _, title := range []string{"保留彩图", "紧凑页码"} {
 		if _, ok := h.tt.AccessByRole(ui.RoleSwitch, title); !ok {
@@ -555,7 +555,7 @@ func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	}
 	before := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value
 	el, _ := h.tt.AccessByRole(ui.RoleSwitch, "保留彩图")
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	sourcePreferenceDone(h)
 	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value; got == before {
 		t.Fatal("点开关没有写入")

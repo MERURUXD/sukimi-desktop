@@ -3,6 +3,7 @@ package main
 import (
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -60,7 +61,7 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 		return
 	}
 	rad := min(radius, min(box.W, box.H)*0.5)
-	base := ui.RGBA(128, 128, 128, pickAlpha(dark, 0.16, 0.10))
+	base := s.RGBA(128, 128, 128, pickAlpha(dark, 0.16, 0.10))
 	if reduceMotion || (!p.Accelerated() && !glassShaderOnCPU) {
 		p.Fill(box, base, rad)
 		if !reduceMotion {
@@ -68,7 +69,7 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 			w := max(box.W*0.35, 28)
 			x := box.X - w + (box.W+w)*phase
 			p.Clip(box, rad, func() {
-				hi := ui.RGBA(255, 255, 255, pickAlpha(dark, 0.09, 0.34))
+				hi := s.RGBA(255, 255, 255, pickAlpha(dark, 0.09, 0.34))
 				p.FillGradient(ui.Rect{X: x, Y: box.Y, W: w, H: box.H}, ui.LinearGradient{
 					Angle: 90,
 					Stops: []ui.GradientStop{
@@ -100,7 +101,7 @@ func paintPrimarySheen(p *ui.Painter, r ui.Rect, radius float32) {
 	if r.W <= 2 || r.H <= 2 {
 		return
 	}
-	hi := ui.RGBA(255, 255, 255, 0.22)
+	hi := s.RGBA(255, 255, 255, 0.22)
 	p.Clip(r, min(radius, min(r.W, r.H)*0.5), func() {
 		p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, ui.LinearGradient{Angle: 180, From: hi, To: hi.Alpha(0)}, 0)
 	})

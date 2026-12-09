@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,36 +31,48 @@ const (
 var settingsDepth, settingsBareDepth int
 
 // settingsColumn 是一栏的内容列：不设最大宽度，随窗口铺满；左右悬出 settingsRowPadX，行内文字与大标题对齐。
-func settingsColumn(c *ui.Context, body func()) ui.Element {
-	return ui.Column(c).Margin(0, -settingsRowPadX, 0, -settingsRowPadX).Children(body)
+func settingsColumn(body func()) ui.Element {
+	return ui.Column().Style(style.Margin(0, -settingsRowPadX, 0, -settingsRowPadX)).Children(body)
 }
 
 // settingsSection 是一组设置：可选的组标题与范围说明，下面是一摞行。
 // 标题为空时只靠组间距和上一组分开，用于同一主题下按用途再分的组。
-func settingsSection(c *ui.Context, title, note string, body func()) ui.Element {
-	return settingsBusySection(c, title, note, false, body)
+func settingsSection(title, note string, body func()) ui.Element {
+	return settingsBusySection(title, note, nil, body)
 }
 
-// settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。
-func settingsBusySection(c *ui.Context, title, note string, busy bool, body func()) ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Margin(settingsGroupGap, 0, 0, 0).Children(func() {
-		if title != "" || note != "" {
-			ui.Column(c).Gap(2).Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX).Children(func() {
+// settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。busy 可为 nil。
+func settingsBusySection(title, note string, busy func() bool, body func()) ui.Element {
+	var noted func() string
+	if note != "" {
+		noted = func() string { return note }
+	}
+	return settingsLiveSection(title, noted, busy, body)
+}
+
+// settingsLiveSection 是组说明会变化的组。note、busy 可为 nil。
+func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
+		if title != "" || note != nil {
+			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
 				if title != "" {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).FontSize(fontTitle).FontWeight(600).Wrap().Shrink(1).MinWidth(0)
-						if busy {
-							spinner(c).Size(12, 12).Opacity(0.6)
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Shrink(1), style.MinWidth(0))
+						if busy != nil {
+							ui.Show(busy, func() {
+								spinner().Style(style.Width(12), style.Height(12), style.Opacity(0.6))
+							})
 						}
 					})
 				}
-				if note != "" {
-					ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				if note != nil {
+					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
 				}
 			})
 		}
-		ui.Column(c).Gap(settingsTileGap).Radius(settingsGroupR).Clip().Children(body)
+		ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip)).Children(body)
 	})
 }
 
@@ -79,146 +92,174 @@ func settingsBare(body func()) {
 }
 
 // settingsTile 是组里一行的底。
-func settingsTile(c *ui.Context) ui.Element {
-	tk := kitTokens(c)
+func settingsTile() ui.Element {
+	tk := kitTokens()
 	indent := float32(settingsDepth) * settingsIndent
 	if settingsBareDepth > 0 {
-		return ui.Column(c).Padding(settingsRowPadY/2, 0, settingsRowPadY/2, indent)
+		return ui.Column().Style(style.Padding(settingsRowPadY/2, 0, settingsRowPadY/2, indent))
 	}
-	row := ui.Column(c).Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent).
-		Background(tk.Surface).Radius(settingsTileR)
+	row := ui.Column().Style(style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent),
+		style.Background(tk.Surface), style.Radius(settingsTileR))
 	if tk.HighContrast {
-		row.Border(1, tk.Border)
+		row.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
 	return row
 }
 
 // settingsListTile 是列表项一行（分类、仓库、账号等）：悬停与键盘焦点在行内时整行提亮，行内工具按钮随之出现。
-func settingsListTile(c *ui.Context) ui.Element {
-	tile := settingsTile(c)
-	if tile.Hovered() || tile.FocusWithin() {
-		tk := kitTokens(c)
-		tile.Background(tk.Surface.Mix(tk.Ink, 0.04))
-	}
-	return tile
+func settingsListTile() ui.Element {
+	tile := settingsTile()
+	tk := kitTokens()
+	bg := style.Background(tk.Surface.Mix(tk.Ink, 0.04))
+	return tile.Style(style.Hover(bg), style.FocusWithin(bg))
 }
 
 // settingsForm 是组末的就地输入行（新建分类、添加仓库）：输入框占满，动作按钮靠右。
-func settingsForm(c *ui.Context, body func()) {
-	settingsTile(c).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(body)
+func settingsForm(body func()) {
+	settingsTile().Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(body)
 	})
 }
 
 type settingOpts struct {
-	off bool   // 不可用：名称与说明一起减弱
-	why string // 不可用的原因（见 needsOn），挂在整行的悬停提示上
+	off func() bool   // 不可用：名称与说明一起减弱
+	why func() string // 不可用的原因（见 needsOn），挂在整行的悬停提示上
 }
 
-func settingLine(c *ui.Context, left, control func()) ui.Element {
-	return settingLineWith(c, settingOpts{}, left, control)
+func settingLine(left, control func()) ui.Element {
+	return settingLineWith(settingOpts{}, left, control)
 }
 
-func settingLineWith(c *ui.Context, o settingOpts, left, control func()) ui.Element {
-	tile := settingsTile(c).Children(func() {
-		ui.Row(c).Wrap().GapX(settingsCtrlGap).GapY(10).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(func() {
-			col := ui.Column(c).Grow(1).Basis(220).MinWidth(0).Gap(3).Children(left)
-			if o.off || o.why != "" {
-				col.Opacity(settingsOffAlpha)
+func settingLineWith(o settingOpts, left, control func()) ui.Element {
+	tile := settingsTile().Children(func() {
+		ui.Row().Style(style.Wrap(true), style.GapX(settingsCtrlGap), style.GapY(10), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+			col := ui.Column().Style(style.Grow(1), style.Basis(220), style.MinWidth(0), style.Gap(3)).Children(left)
+			if o.off != nil || o.why != nil {
+				col.Style(style.Opacity(func() float32 {
+					if o.dimmed() {
+						return settingsOffAlpha
+					}
+					return 1
+				}))
 			}
 			if control != nil {
 				control()
 			}
 		})
 	})
-	if o.why != "" {
+	if o.why != nil {
 		tile.Tooltip(o.why)
 	}
 	return tile
 }
 
-func settingRow(c *ui.Context, label, hint string, control func()) ui.Element {
-	return settingRowWith(c, label, hint, settingOpts{}, control)
+func settingRow(label, hint string, control func()) ui.Element {
+	return settingRowWith(label, hint, settingOpts{}, control)
 }
 
-func settingRowWith(c *ui.Context, label, hint string, o settingOpts, control func()) ui.Element {
-	return settingLineWith(c, o, func() {
-		settingName(c, label)
+func settingRowWith(label, hint string, o settingOpts, control func()) ui.Element {
+	return settingLineWith(o, func() {
+		settingName(label)
 		if hint != "" { // 空的提示也占一行，名称就不和右边的控件居中了
-			settingHint(c, hint)
+			settingHint(hint)
 		}
 	}, control)
 }
 
-func settingName(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(fontBody).FontWeight(500).Wrap()
+func settingName[V ui.StringValue](s V) ui.Element {
+	return ui.Text(s).Style(style.FontSize(fontBody), style.FontWeight(500))
 }
 
-func settingHint(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
+func settingHint[V ui.StringValue](s V) ui.Element {
+	return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 }
 
 // settingsLink 是整行可点的一行：进二级页、打开面板或外部位置。右侧是当前值与箭头。
-func settingsLink(c *ui.Context, key, label, hint, value string, open func()) ui.Element {
-	tk := kitTokens(c)
-	b := ui.ButtonBase(c.Key(key)).Label(label).Radius(settingsTileR).
-		Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+float32(settingsDepth)*settingsIndent)
-	bg := tk.Surface
-	switch {
-	case b.Pressed():
-		bg = tk.Surface.Mix(tk.Ink, 0.08)
-	case b.Hovered():
-		bg = tk.Surface.Mix(tk.Ink, 0.04)
-	}
-	b.Background(bg).Transition(kitColorTransition)
+func settingsLink(key, label, hint, value string, open func()) ui.Element {
+	tk := kitTokens()
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).OnHover(hovered.Set).OnClick(act(open))
+	b.Style(style.Radius(settingsTileR), style.Align(style.Stretch),
+		style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+float32(settingsDepth)*settingsIndent),
+		style.Background(tk.Surface),
+		style.Hover(style.Background(tk.Surface.Mix(tk.Ink, 0.04))),
+		style.Pressed(style.Background(tk.Surface.Mix(tk.Ink, 0.08))),
+		ui.Animate(&kitColorTransition))
 	if tk.HighContrast {
-		b.Border(1, tk.Border)
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
-	hovered := b.Hovered()
-	return b.OnClick(open).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Grow(1).GapX(settingsCtrlGap).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				settingName(c, label)
+	return b.Children(func() {
+		ui.Row().Style(style.Grow(1), style.GapX(settingsCtrlGap), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+				settingName(label)
 				if hint != "" {
-					settingHint(c, hint)
+					settingHint(hint)
 				}
 			})
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				if value != "" {
-					ui.Text(c, value).FontSize(fontBody).TextColor(tk.InkSecondary).FontFeatures("tnum").SingleLine()
+					ui.Text(value).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))
 				}
-				animIcon(c, iconChevronRight, 16, iconAnimOpts{Hovered: hovered, Opacity: 0.6})
+				animIcon(iconChevronRight, 16, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.6})
 			})
 		})
 	})
 }
 
 // settingsProblem 是组里就地的报错行：什么没成功、能怎么办；retry 为 nil 时不放重试。
-func settingsProblem(c *ui.Context, msg string, retry func()) {
-	settingsTile(c).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Label(msg).Children(func() {
-			ui.Text(c, msg).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).Shrink(1).MinWidth(0)
+// retry 在这里经 act 包装：保存类重试只改字段、起后台任务，不包装则载入态与禁用态要等结果回来才刷新。
+func settingsProblem(msg string, retry func()) {
+	c := ui.Current()
+	settingsTile().Children(func() {
+		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Label(msg).Children(func() {
+			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(errText(ui.Untrack(c.Theme))), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			if retry != nil {
-				softButton(c.Key("retry"), locales.In(c.Locale()).CommonRetry()).Shrink(0).OnClick(retry)
+				softButton(locales.In(c.Locale()).CommonRetry()).Style(style.NoShrink(true)).OnClick(act(retry))
 			}
 		})
 	})
 }
 
 // settingsLoading 占住一组的位置，等数据回来；高度与一行相同，载入后不跳动。
-func settingsLoading(c *ui.Context) {
-	settingsTile(c).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(func() {
-			spinner(c)
+func settingsLoading() {
+	settingsTile().Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+			spinner()
 		})
 	})
 }
 
 // settingsNote 是组里不带控件的一段说明（空状态、范围提示），弱化字色。
-func settingsNote(c *ui.Context, s string) {
-	settingsTile(c).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(func() {
-			ui.Text(c, s).FontSize(fontBody).TextColor(c.Theme().TextMuted).Wrap().Grow(1).MinWidth(0)
+func settingsNote(s string) {
+	settingsTile().Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+			ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
 		})
 	})
+}
+
+// settingsShow 同 ui.Show：条件分支晚于所在组构建，要带上当时的从属层数。
+func settingsShow(cond func() bool, body func()) {
+	depth, bare := settingsDepth, settingsBareDepth
+	ui.Show(cond, func() {
+		d, b := settingsDepth, settingsBareDepth
+		settingsDepth, settingsBareDepth = depth, bare
+		defer func() { settingsDepth, settingsBareDepth = d, b }()
+		body()
+	})
+}
+
+// dimmed 报告这一行现在是否不可用。
+func (o settingOpts) dimmed() bool {
+	return o.off != nil && o.off() || o.why != nil && o.why() != ""
+}
+
+// settingRowLive 是说明会变化的设置行。
+func settingRowLive(label string, hint func() string, control func()) ui.Element {
+	return settingLine(func() {
+		settingName(label)
+		settingsShow(func() bool { return hint() != "" }, func() {
+			settingHint(hint)
+		})
+	}, control)
 }

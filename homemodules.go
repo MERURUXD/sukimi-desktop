@@ -10,15 +10,16 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // 卡片的实底色；继续阅读铺模糊封面（bare），不用这个底。
-func homeCardColor(t *ui.Theme) ui.Color {
+func homeCardColor(t *ui.Theme) s.Color {
 	if t.Dark {
-		return ui.Hex("#212121")
+		return s.Hex("#212121")
 	}
-	return ui.Hex("#fafafa")
+	return s.Hex("#fafafa")
 }
 
 const (
@@ -47,8 +48,10 @@ var contStyles = []homeStyle{
 // w 是卡片内容区的实际宽度，各模块按它分档排版。
 type homeBlock struct {
 	meta   string
-	action func(c *ui.Context)
-	body   func(c *ui.Context)
+	action func()
+	body   func()
+	// sig 非空时卡片里面只在它变了时重建（切换动画要求元素常驻），须涵盖建视图时读到的一切数据
+	sig string
 }
 
 var homeModules = []homeModule{
@@ -127,13 +130,16 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 	return out, h
 }
 
-func homeAllButton(c *ui.Context, key, label string, onClick func()) {
+func homeAllButton(key, label string, onClick func()) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false)
+	hov := ui.NewSignal(false)
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(s.Height(ctrlH), s.Padding(0, 10, 0, 14), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+	b.OnHover(hov.Set)
 	b.Children(func() {
-		ui.Text(c, m.CommonAll()).FontSize(fontBody).SingleLine()
-		animIcon(c, iconChevron, 14, iconAnimOpts{Hovered: b.Hovered()})
-	}).OnClick(onClick)
+		ui.Text(m.CommonAll()).Style(s.FontSize(fontBody), s.SingleLine(true))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get})
+	}).OnClick(act(onClick))
 }
 
 type homeTile struct {
@@ -169,57 +175,69 @@ func homeTileWidth(w float32, n int) float32 {
 var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEase}
 
 // batch 只有随机推荐用：换批时整排换 key，旧的逐张淡出下沉，等它们走完新的再逐张浮上来。
-func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, n int, w float32, batch int) {
+func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, batch int) {
+	c := ui.Current()
 	tw := homeTileWidth(w, n)
 	swap := module == "random" && !c.Preferences().ReduceMotion
-	ui.Row(c).Gap(homeTileGap).AlignItems(ui.Start).Children(func() {
+	ui.Row().Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
 		for i, x := range tiles {
 			slot := module + ":" + strconv.Itoa(x.m.id)
 			if module == "random" {
 				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
 			}
-			tile := a.homeCoverTile(c, slot, x, tw)
+			tile := a.homeCoverTile(slot, x, tw)
 			if swap {
 				an := homeSwapAnim
 				an.Delay = time.Duration(i) * 30 * time.Millisecond
-				away := &ui.Motion{Y: 8}
-				// Colors 只为把位置和尺寸排除在外：改窗口宽时封面直接到位，不带错开延迟
-				tile.Transition(ui.ElementTransition{Animation: &an, Enter: away, Exit: away, AfterExits: true, Colors: true})
+				tile.Style(
+					s.Enter(s.Y(8), s.Opacity(0)),
+					s.Exit(s.Y(8), s.Opacity(0)),
+					ui.Animate(&ui.Transition{Animation: an, Colors: true, Opacity: true, Pose: true, AfterExits: true}),
+				)
 			}
 		}
 	})
 }
 
-func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) ui.Element {
-	t := c.Theme()
+func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	m := x.m
+	hov := ui.NewSignal(false)
 	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
-	tile := ui.Column(c.Key(slot)).Label(m.title).Gap(8).Width(w).Shrink(0).Focusable()
-	hover := tile.Hovered()
-	var from ui.Rect
-	var sh coverShadow
-	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
-	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	tile := ui.Column().Key(slot).Label(m.title).Style(s.Gap(8), s.Width(w), s.NoShrink(true)).Focusable()
+	tile.OnHover(hov.Set)
+	var cover ui.Element
+	var sh func() coverShadow
+	open := act(func() {
+		var cur coverShadow
+		if sh != nil {
+			cur = sh()
+		}
+		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: coverR, sh: cur})
+	})
+	a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOpen := a.rowMenuOpen(slot)
+	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+	lifted := func() bool { return hov.Get() || menuOpen() }
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover = ui.Box().Style(s.Width(w), s.Height(w*4/3), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
 		cover.Children(func() {
-			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin())
+			a.coverArtLive(cover, m, active, "")
 		})
-		sh = liftCover(cover, hover || menuOn)
-		from = cover.Bounds()
+		sh = liftCover(cover, lifted)
 		a.flyingTo(m, false, slot, cover, sh)
-		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
+			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})
 	tile.OnClick(open)
 	return tile
 }
 
-func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
-	t := c.Theme()
+func (a *app) homeTileView(slot string, x homeTile) {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	m := x.m
 	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
@@ -230,54 +248,53 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 			label += "，" + msgs.HomeRead()
 		}
 	}
-	tile := ui.Column(c.Key(slot)).Label(label).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
-	hover := tile.Hovered()
-	var from ui.Rect
-	var sh coverShadow
-	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
-	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(slot).Label(label).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0)).Focusable()
+	tile.OnHover(hov.Set)
+	var cover ui.Element
+	var sh func() coverShadow
+	open := act(func() {
+		var cur coverShadow
+		if sh != nil {
+			cur = sh()
+		}
+		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: coverR, sh: cur})
+	})
+	a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOpen := a.rowMenuOpen(slot)
+	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+	lifted := func() bool { return hov.Get() || menuOpen() }
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover = ui.Box().Style(s.AspectRatio(3.0/4), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
 		cover.Children(func() {
-			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin())
-			homeTileMarks(c, x)
+			a.coverArtLive(cover, m, active, "")
+			homeTileMarks(x)
 		})
-		sh = liftCover(cover, hover || menuOn)
-		weekTileCover(c, cover, x)
-		from = cover.Bounds()
+		sh = liftCover(cover, lifted)
 		a.flyingTo(m, false, slot, cover, sh)
-		text := ui.Column(c).Gap(2).MinWidth(0)
-		enterPose(c, text, x.motion, ui.Pose{Fade: 1}, weekTextFade)
-		text.Children(func() {
-			name := ui.Text(c, m.title).FontSize(fontTitle).FontWeight(600).SingleLine()
-			if x.week {
-				name.FontSize(fontBody)
-			}
-			if x.done {
-				name.FontWeight(500).TextColor(t.TextMuted)
-			}
-			if x.sub != "" {
-				ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-			}
+		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
+			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})
 	tile.OnClick(open)
 }
 
-func homeTileMarks(c *ui.Context, x homeTile) {
-	t := c.Theme()
+func homeTileMarks(x homeTile) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	if x.done {
-		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(readVeil(t))
+		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Background(readVeil(t)))
 	}
 	if x.badge != "" {
-		ui.Row(c).Absolute().Top(7).Left(7).Height(20).Padding(0, 7).Radius(10).AlignItems(ui.Center).Background(t.Text).Children(func() {
-			ui.Text(c, x.badge).FontSize(fontSmall).Bold().FontFeatures("tnum").TextColor(t.Background).SingleLine()
+		ui.Row().Style(s.Position(s.Absolute), s.Top(7), s.Left(7), s.Height(20), s.Padding(0, 7), s.Radius(10), s.Align(s.Center), s.Background(s.Palette.Text)).Children(func() {
+			ui.Text(x.badge).Style(s.FontSize(fontSmall), s.FontWeight(s.Bold), s.FontFeatures("tnum"), s.TextColor(s.Palette.Background), s.SingleLine(true))
 		})
 	}
 	if x.bar {
-		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(4).Background(ui.RGBA(0, 0, 0, 0.3)).Children(func() {
-			ui.Box(c).Grow(float32(x.pct)).Basis(0).Background(ui.RGB(255, 255, 255))
-			ui.Box(c).Grow(float32(100 - x.pct)).Basis(0)
+		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(4), s.Background(s.RGBA(0, 0, 0, 0.3))).Children(func() {
+			ui.Box().Style(s.Grow(float32(x.pct)), s.Basis(0), s.Background(s.RGB(255, 255, 255)))
+			ui.Box().Style(s.Grow(float32(100-x.pct)), s.Basis(0))
 		})
 	}
 }
@@ -330,7 +347,7 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	return homeBlock{
 		meta: msgs.HomeHalfwayStale(home.StaleDays),
-		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, n, w, 0) },
+		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
 	}, true
 }
 
@@ -350,14 +367,14 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	}
 	return homeBlock{
 		meta: msgs.HomeWorks(len(items)),
-		action: func(c *ui.Context) {
-			homeAllButton(c, "laterAll", msgs.HomeLaterAll(), func() {
+		action: func() {
+			homeAllButton("laterAll", msgs.HomeLaterAll(), func() {
 				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
 				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
-				a.shelfList.ScrollTo(0, ui.Start)
+				a.shelfList.ScrollTo(0, s.Start)
 			})
 		},
-		body: func(c *ui.Context) { a.homeTileRow(c, "later", tiles, n, w, 0) },
+		body: func() { a.homeTileRow("later", tiles, n, w, 0) },
 	}, true
 }
 
@@ -380,15 +397,18 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	b := homeBlock{
 		meta: msgs.HomeEmptyRandom(),
-		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, n, w, batch) },
+		body: func() { a.homeTileRow("random", tiles, n, w, batch) },
 	}
 	if len(works) > n {
-		b.action = func(c *ui.Context) {
-			btn := glassButton(ui.ButtonBase(c.Key("shuffle")).Label(msgs.HomeRandomNewBatch()).Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false)
+		b.action = func() {
+			c := ui.Current()
+			hov := ui.NewSignal(false)
+			btn := glassButton(ui.ButtonBase().Key("shuffle").Label(msgs.HomeRandomNewBatch()).Style(s.Height(ctrlH), s.Padding(0, 14, 0, 12), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+			btn.OnHover(hov.Set)
 			btn.Children(func() {
-				animIcon(c, iconShuffle, 15, iconAnimOpts{Hovered: btn.Hovered()})
-				ui.Text(c, msgs.HomeRandomNewBatchShort()).FontSize(fontBody).SingleLine()
-			}).OnClick(func() { p.batch++ })
+				animIcon(iconShuffle, 15, iconAnimOpts{Hovered: hov.Get})
+				ui.Text(msgs.HomeRandomNewBatchShort()).Style(s.FontSize(fontBody), s.SingleLine(true))
+			}).OnClick(act(func() { p.batch++ }))
 		}
 	}
 	return b, true

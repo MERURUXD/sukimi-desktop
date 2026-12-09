@@ -28,17 +28,17 @@ func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 	if got := h.a.shownTags(1, h.a.mangaByID(1).genre); !slices.Equal(got, []string{"奇幻", "热血"}) {
 		t.Fatalf("合并后的标签 %v", got)
 	}
-	h.a.shelf.query = "热血"
+	act(func() { h.a.shelf.query = "热血" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
 		t.Fatalf("按自建标签搜 %v", got)
 	}
-	h.a.shelf.query = "日常"
+	act(func() { h.a.shelf.query = "日常" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); slices.Contains(got, 1) || len(got) != 2 {
 		t.Fatalf("隐藏的来源标签还能搜到 %v", got)
 	}
-	h.a.shelf.query = ""
+	act(func() { h.a.shelf.query = "" })()
 	h.tt.Frame()
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
@@ -56,7 +56,7 @@ func TestTagSheetEditsAndSaves(t *testing.T) {
 	h.settle()
 	h.click(zh.DetailEditTags())
 	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
-	h.a.detail.tags.input = "  治愈  系 "
+	act(func() { h.a.detail.tags.input = "  治愈  系 " })()
 	h.tt.Frame()
 	h.click(zh.LibraryAdd())
 	h.until("加上", func() bool { v, _ := h.fake.GlobalMeta(tagsKey(2)); return v == `{"add":["治愈 系"],"hide":[]}` })
@@ -83,14 +83,14 @@ func TestTagFilterIncludeExclude(t *testing.T) {
 	})
 	var f shelfFilter
 	f.cycleTag("恋爱")
-	h.a.shelf.filter = f
+	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(sortedInts(got), []int{1, 2}) {
 		t.Fatalf("包含恋爱 %v", got)
 	}
 	f.cycleTag("后宫")
 	f.cycleTag("后宫")
-	h.a.shelf.filter = f
+	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
 		t.Fatalf("排除后宫 %v", got)
@@ -164,7 +164,7 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 
 func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
-	h.fake.MetaDelay = 300 * time.Millisecond
+	h.fake.MetaDelay = 60 * time.Millisecond
 	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
 	h.a.loadMarks(marks.Tags)
 	h.until("重读回来", func() bool { return !h.a.marks.loads[marks.Tags].busy })
@@ -193,20 +193,20 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 
 func TestTagsIndexLaterStrays(t *testing.T) {
 	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
-	h.a.loadMarks(marks.Later)
+	act(func() { h.a.loadMarks(marks.Later) })()
 	h.until("稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 	h.click(zh.LibraryLaterTab(1))
 	h.until("列出", func() bool { return len(h.a.visible) == 1 })
-	h.a.shelf.query = "热血"
+	act(func() { h.a.shelf.query = "热血" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{9}) {
 		t.Fatalf("搜不到不在书库的 %v", got)
 	}
-	h.a.shelf.query = ""
+	act(func() { h.a.shelf.query = "" })()
 	var f shelfFilter
 	f.cycleTag("热血")
 	f.cycleTag("热血")
-	h.a.shelf.filter = f
+	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); len(got) != 0 {
 		t.Fatalf("排除热血还留着 %v", got)
@@ -322,5 +322,26 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 	h.until("写完后退出", func() bool { return quits == 1 })
 	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["甲","乙","丙"],"hide":[]}` {
 		t.Fatalf("退出前服务端是 %s", v)
+	}
+}
+
+// 标签面板里连续输入并夹杂外部 touch 时，输入框不重建也不丢焦点。
+func TestTagSheetTypingKeepsFocus(t *testing.T) {
+	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"]}`})
+	h.click("虚构作品 2")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click(zh.DetailEditTags())
+	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
+	if err := h.tt.Click(zh.LibraryAddTag()); err != nil {
+		t.Fatalf("聚焦添加标签输入框: %v", err)
+	}
+	typeKeys(h.tt, "热")
+	touch()
+	h.tt.Frame()
+	typeKeys(h.tt, "血")
+	h.tt.Frame()
+	if got := h.a.detail.tags.input; got != "热血" {
+		t.Fatalf("外部刷新打断了标签输入：got %q, want %q", got, "热血")
 	}
 }

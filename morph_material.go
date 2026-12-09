@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/plugins/glass"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -26,15 +27,14 @@ type morphSurface struct {
 	StyleMix           float32
 	Hover              float32
 	Alpha              float32
-	PlatterTint        ui.Color
-	DropTint           ui.Color
+	PlatterTint        mygostyle.Color
+	DropTint           mygostyle.Color
 	PlatterInteractive bool
 	DropInteractive    bool
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
-	Role               glassRole
-	Optics             *glassOpticsParams
+	Reflect            *glassReflectParams // Component Lab 的反射覆写
 }
 
 var _ ui.Material = morphSurface{}
@@ -128,7 +128,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
 			platterTint: platterTint, dropTint: dropTint,
 			styleMix: m.StyleMix, alpha: alpha, frost: style == glassFrost,
-			role: m.Role, optics: m.Optics,
+			reflect: m.Reflect,
 		}, glassLookFor(p.Theme().Dark, style), m.Hover)
 	}
 }
@@ -136,7 +136,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 func (m morphSurface) paintCPUFallback(
 	p *ui.Painter, box ui.Rect, style glassStyle, solid bool,
 	platter ui.Rect, platterR float32, drop ui.Rect, dropR, merge float32,
-	platterTint, dropTint ui.Color, platterInter, dropInter, hasDrop bool, alpha float32,
+	platterTint, dropTint mygostyle.Color, platterInter, dropInter, hasDrop bool, alpha float32,
 ) {
 	pl := ui.Rect{X: box.X + platter.X, Y: box.Y + platter.Y, W: platter.W, H: platter.H}
 	dr := ui.Rect{X: box.X + drop.X, Y: box.Y + drop.Y, W: drop.W, H: drop.H}
@@ -235,7 +235,7 @@ func (m morphSurface) paintCPUFallback(
 	})
 }
 
-func paintGlassCPUUnit(p *ui.Painter, style glassStyle, r ui.Rect, radii [4]float32, hover float32, tint ui.Color, minSide float32) {
+func paintGlassCPUUnit(p *ui.Painter, style glassStyle, r ui.Rect, radii [4]float32, hover float32, tint mygostyle.Color, minSide float32) {
 	if style == glassMygo {
 		mat := standardGlassMaterial(minSide, p.Scale(), hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
 		p.Effect(glass.Effect, r, radii, mat.blur, standardEffectParams(p, mat, tint, hover))
@@ -244,14 +244,14 @@ func paintGlassCPUUnit(p *ui.Painter, style glassStyle, r ui.Rect, radii [4]floa
 	paintGlassCheap(p, r, radii, glassLookFor(p.Theme().Dark, style), hover, tint)
 }
 
-func paintSolidRectAlpha(p *ui.Painter, r ui.Rect, radius float32, fill ui.Color, alpha float32, highContrast bool, border ui.Color) {
+func paintSolidRectAlpha(p *ui.Painter, r ui.Rect, radius float32, fill mygostyle.Color, alpha float32, highContrast bool, border mygostyle.Color) {
 	p.Fill(r, fill.Alpha(alpha), radius)
 	if highContrast {
-		p.Stroke(r, border.Alpha(alpha), radius, 1)
+		p.Border(r, border.Alpha(alpha), 1, radius)
 	}
 }
 
-func paintSolidContourGradient(p *ui.Painter, path *ui.Path, pl, dr ui.Rect, plCol, drCol ui.Color, styleMix, alpha float32) {
+func paintSolidContourGradient(p *ui.Painter, path *ui.Path, pl, dr ui.Rect, plCol, drCol mygostyle.Color, styleMix, alpha float32) {
 	dropEff := drCol.Mix(plCol, styleMix)
 	dcx, dcy := dr.X+dr.W/2, dr.Y+dr.H/2
 	pcx, pcy := pl.X+pl.W/2, pl.Y+pl.H/2
@@ -286,21 +286,21 @@ func paintSolidContourGradient(p *ui.Painter, path *ui.Path, pl, dr ui.Rect, plC
 	})
 }
 
-func morphMixColor(a, b ui.Color, t float32) ui.Color {
+func morphMixColor(a, b mygostyle.Color, t float32) mygostyle.Color {
 	t = min(max(t, 0), 1)
 	if a.A == 0 && b.A == 0 {
-		return ui.Color{}
+		return mygostyle.Color{}
 	}
 	aa := float32(a.A) / 255 * (1 - t)
 	ba := float32(b.A) / 255 * t
 	oa := aa + ba
 	if oa <= 0 {
-		return ui.Color{}
+		return mygostyle.Color{}
 	}
 	r := (float32(a.R)*aa + float32(b.R)*ba) / oa
 	g := (float32(a.G)*aa + float32(b.G)*ba) / oa
 	bl := (float32(a.B)*aa + float32(b.B)*ba) / oa
-	return ui.RGBA(uint8(min(max(r+0.5, 0), 255)), uint8(min(max(g+0.5, 0), 255)), uint8(min(max(bl+0.5, 0), 255)), oa)
+	return mygostyle.RGBA(uint8(min(max(r+0.5, 0), 255)), uint8(min(max(g+0.5, 0), 255)), uint8(min(max(bl+0.5, 0), 255)), oa)
 }
 
 func morphBuildContour(pl ui.Rect, plR float32, dr ui.Rect, drR, merge float32) ui.Path {
@@ -369,7 +369,7 @@ type morphMaskEffect struct {
 	Alpha         float32
 }
 
-var _ ui.Effect = morphMaskEffect{}
+var _ ui.ElementEffect = morphMaskEffect{}
 
 func (m morphMaskEffect) EffectMargin() ui.Point { return ui.Point{} }
 
@@ -404,7 +404,7 @@ func (m morphMaskEffect) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bit
 	}
 	var opts ui.ImageOptions
 	if alpha < 1 {
-		tint := ui.RGBA(255, 255, 255, alpha)
+		tint := mygostyle.RGBA(255, 255, 255, alpha)
 		if tint.A == 0 {
 			return
 		}

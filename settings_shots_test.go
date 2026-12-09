@@ -63,7 +63,7 @@ func TestSettingsShots(t *testing.T) {
 		}
 		openSettingsTab(h, tab.id)
 		for _, w := range widths {
-			h.tt.SetSize(w, 2400)
+			h.tt.Resize(float32(w), float32(2400))
 			for _, dark := range []bool{false, true} {
 				h.tt.SetDark(dark)
 				name := "light"
@@ -117,7 +117,7 @@ func TestSettingsStateShots(t *testing.T) {
 	}
 	s := shikitest.Start(t)
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(1100, 2400)
+	h.tt.Resize(float32(1100), float32(2400))
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
@@ -134,7 +134,7 @@ func TestSettingsStateShots(t *testing.T) {
 
 	// 草稿与校验失败：英文、最窄窗口，看「撤销 / 保存」和报错行会不会挤出去
 	h.tt.SetLocale("en")
-	h.tt.SetSize(860, 2400)
+	h.tt.Resize(float32(860), float32(2400))
 	h.until("服务端设置", func() bool { return h.a.settingTexts["server-downloads-cap"] != nil })
 	d := h.a.settingTexts["server-downloads-cap"]
 	d.text = "99999"
@@ -143,7 +143,7 @@ func TestSettingsStateShots(t *testing.T) {
 	settingsShot(t, h, dir, "shiki-server-draft-error-en-860")
 	d.text, d.err = d.base, nil
 	h.tt.SetLocale("zh-Hans")
-	h.tt.SetSize(1100, 2400)
+	h.tt.Resize(float32(1100), float32(2400))
 
 	for _, page := range []string{pageReaderKeys, pageNSFWMarks} {
 		openSettingsTab(h, settingsPages[page].tab)

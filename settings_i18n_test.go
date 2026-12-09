@@ -7,7 +7,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
@@ -47,7 +46,7 @@ func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
 
 func TestAboutSettingsRendersEnglishCatalogText(t *testing.T) {
 	a := &app{}
-	tt := newTester(func(c *ui.Context) { a.aboutSettings(c) })
+	tt := newTester(func() { a.aboutSettings() })
 	tt.SetLocale("en")
 	for _, text := range []string{"Version 0.1.0", "Check for updates", "Data directory", "Open-source licenses"} {
 		if !tt.HasText(text) {

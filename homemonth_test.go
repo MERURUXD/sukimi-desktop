@@ -217,22 +217,22 @@ func TestHomeMonthRefetches(t *testing.T) {
 	c := h.fake.ChapterState(id)
 	c.Read = true
 	h.fake.SetChapter(id, c)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("读过后重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 	h.until("读完的那部", func() bool { return h.tt.HasText(todayCell()) })
 	h.click(todayCell())
 	h.until("托盘", func() bool { return h.tt.HasText(zh.HomeUpdateSummary(3, 3, 1)) })
-	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+	if got, want := h.a.homePage.week.start, home.Since(testerNow(h.tt), true); got != want {
 		t.Errorf("重取的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
 
 	before = h.fake.Requests("WeekUpdates")
 	h.tt.Advance(24 * time.Hour)
 	h.until("第二天重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
-	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+	if got, want := h.a.homePage.week.start, home.Since(testerNow(h.tt), true); got != want {
 		t.Errorf("第二天的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
-	if !h.tt.HasText(zh.HomeMonthDayEmpty(dayName(h.tt.Now()) + zh.HomeMonthDayTodaySuffix())) {
+	if !h.tt.HasText(zh.HomeMonthDayEmpty(dayName(testerNow(h.tt)) + zh.HomeMonthDayTodaySuffix())) {
 		t.Errorf("第二天的今天那格不对；界面文字 %q", h.tt.Texts())
 	}
 }
@@ -252,7 +252,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	if !needsMonthFetch(time.Now()) {
 		// 月初启用月视图本无需重取，手动标旧以触发一次失败请求
 		h.until("月历", func() bool { return h.tt.HasText(todayCell()) })
-		h.a.homeStale()
+		act(h.a.homeStale)()
 	}
 	h.until("报错", func() bool {
 		return h.tt.HasText(zh.HomeRetryMonth()) && h.tt.HasText(zh.HomeRetryWeek()) && !h.a.homePage.week.loading
@@ -270,18 +270,20 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 func pinDay(h *harness, day time.Time) time.Time {
 	h.t.Helper()
 	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
-	if d := at.Sub(h.tt.Now()); d > 0 {
-		h.tt.Advance(d)
-	} else {
+	d := at.Sub(testerNow(h.tt))
+	if d <= 0 {
 		h.t.Fatalf("拨不回 %v", at)
 	}
-	h.fake.Now = h.tt.Now()
-	return h.tt.Now()
+	// 服务端先到那天：途中过零点时应用就会按新的一天重取（dayTurn），取到的应是那天的数据
+	h.fake.Now = at
+	h.tt.Advance(d)
+	touch()
+	return testerNow(h.tt)
 }
 
 func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
-	y, m, _ := h.tt.Now().Date()
+	y, m, _ := testerNow(h.tt).Date()
 	now := pinDay(h, time.Date(y, m+1, 1, 0, 0, 0, 0, time.Local))
 	if needsMonthFetch(now) {
 		t.Fatalf("%v 的这一周该比月历第一格早", now)
@@ -299,7 +301,7 @@ func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 
 func TestHomeMonthRefetchesNextMonth(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
-	y, m, _ := h.tt.Now().Date()
+	y, m, _ := testerNow(h.tt).Date()
 	last := pinDay(h, time.Date(y, m+2, 0, 0, 0, 0, 0, time.Local))
 	h.connect()
 	h.until("这一周", h.weekLoaded)
@@ -339,7 +341,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	}
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 72, 100
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	h.connect()
 	h.until("这一周", h.weekLoaded)
 	weekReq, weekUps := h.fake.Requests("WeekUpdates"), len(h.a.homePage.week.ups)
@@ -348,7 +350,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	h.showMonth()
 	h.until("月历", func() bool {
 		w := h.a.homePage.week
-		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now())
+		return w.loaded && !w.loading && w.start <= home.MonthStart(testerNow(h.tt))
 	})
 	first := time.Since(start)
 	pages := h.fake.Requests("WeekUpdates") - before
@@ -357,7 +359,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	var weekMs, readsMs []float64
 	for range 5 {
 		start := time.Now()
-		h.a.homeStale()
+		act(h.a.homeStale)()
 		var w, r time.Duration
 		h.until("重取", func() bool {
 			p := h.a.homePage
@@ -391,9 +393,75 @@ func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 		}
 		return body
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("空的一周", func() bool {
 		return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) &&
 			h.tt.HasText(zh.HomeWeekEmptyTitle())
 	})
+}
+
+// 月历在窗口靠下处点开一天：下方放不下就朝上开，整个浮层留在窗口里。
+// 格子的位置是相对正文的，要加上正文在窗口里的位置再和可见区比。
+func TestHomeMonthPopupFlipsUpNearWindowBottom(t *testing.T) {
+	const winH = 700
+	h := weekHarness(t, 1280, winH)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"week", "month"}}) })
+	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
+	h.settle()
+	p := h.a.homePage
+	cell, _ := h.tt.Find(todayCell())
+	if d := cell.Y + cell.H - (winH - 40); d > 0 || cell.Y < 0 {
+		act(func() { p.scroll.ScrollTo(0, max(p.scroll.Y()+d, 0)) })()
+		h.settle()
+		cell, _ = h.tt.Find(todayCell())
+	}
+	if cell.Y+cell.H > winH || cell.Y+cell.H < winH-120 {
+		t.Skipf("今天那格滚不到窗口底部附近：%v", cell)
+	}
+	h.click(todayCell())
+	h.tt.Advance(time.Second)
+	title := zh.HomeWeekPopupTitle(dayName(time.Now()), zh.HomeLaneUpdates())
+	h.until("浮层", func() bool { return h.tt.HasText(title) })
+	h.tt.Advance(time.Second)
+	if !p.week.popUp {
+		t.Errorf("格子底边在 %.0f（窗口高 %d），浮层仍朝下开", cell.Y+cell.H, winH)
+	}
+	if r, _ := h.tt.Find(title); r.Y > cell.Y {
+		t.Errorf("浮层标题在 %.0f，没在格子（%.0f）上方", r.Y, cell.Y)
+	}
+}
+
+// 月历浮层开着时窗口变矮：排版后按新的可见区重定朝向，下方放不下就改朝上，不留着点开时的结果。
+func TestHomeMonthPopupRefitsAfterResize(t *testing.T) {
+	h := weekHarness(t, 1280, 2400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"week", "month"}}) })
+	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
+	h.settle()
+	p := h.a.homePage
+	h.click(todayCell())
+	h.tt.Advance(time.Second)
+	title := zh.HomeWeekPopupTitle(dayName(time.Now()), zh.HomeLaneUpdates())
+	h.until("浮层", func() bool { return h.tt.HasText(title) })
+	cell, _ := h.tt.Find(todayCell())
+	if p.week.popUp {
+		t.Skipf("高窗口里浮层已朝上（格子在 %v），测不了变矮", cell)
+	}
+	if cell.Y < p.week.popKey.need+80 {
+		t.Skipf("格子上方（%.0f）放不下浮层（%.0f），变矮后也翻不上去", cell.Y, p.week.popKey.need)
+	}
+	short := cell.Y + cell.H + 60
+	h.tt.Resize(1280, short)
+	h.tt.Advance(time.Second)
+	h.settle()
+	if !p.week.popUp {
+		t.Fatalf("窗口变矮到 %.0f（格子底边 %.0f）后浮层仍朝下", short, cell.Y+cell.H)
+	}
+	cell, _ = h.tt.Find(todayCell())
+	if r, _ := h.tt.Find(title); r.Y > cell.Y {
+		t.Errorf("浮层标题在 %.0f，没在格子（%.0f）上方", r.Y, cell.Y)
+	}
 }

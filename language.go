@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,17 +27,19 @@ func (a *app) hasLanguagePicker() bool {
 	return a.shell.setLocale != nil && a.shell.chosenLocale != nil
 }
 
-func (a *app) languageSetting(c *ui.Context) {
+func (a *app) languageSetting() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	label, shown, items := a.languageChoices(m)
-	settingRow(c, label, "", func() { a.settingValueMenu(c, "display-language", label, shown, false, items) })
+	settingRow(label, "", func() { a.settingValueMenu("display-language", label, shown, false, items) })
 }
 
 // at 同 pickButtonAt：连接、登录和离线书架靠左往右展开。
-func (a *app) languagePicker(c *ui.Context, at ui.Anchor) {
+func (a *app) languagePicker(at s.Anchor) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	label, shown, items := a.languageChoices(m)
-	a.pickButtonAt(c, "display-language", label, shown, false, at, items)
+	a.pickButtonAt("display-language", label, shown, false, at, items)
 }
 
 func (a *app) languageChoices(m locales.Messages) (label, shown string, items []menuChoice) {

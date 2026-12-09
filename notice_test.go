@@ -22,7 +22,7 @@ func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = mangas, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	sent := &[]sentNotice{}
 	h.a.shell.notify = func(id, title, body string, _ []byte) { *sent = append(*sent, sentNotice{id, title, body}) }
 	h.connect()
@@ -43,7 +43,7 @@ func TestChapterNoticeFirstConnectOnlyRecordsBaseline(t *testing.T) {
 func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	var sent []string
 	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
@@ -78,7 +78,8 @@ func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
 func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	heavyTest(t)
 	h, sent := noticeHarness(t, 3)
-	h.fake.CheckTime = time.Second
+	release := h.fake.Hold("UpdateStatus")
+	defer release()
 	base := h.a.cfg.NoticeSince
 	h.fake.NewChapter(apitest.ChapterID(3, 1))
 	h.click(zh.NavUpdates())
@@ -96,6 +97,7 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	if len(*sent) != 0 || h.a.cfg.NoticeSince != base {
 		t.Fatalf("检查途中就提醒或挪了基线：%v，基线 %d → %d", *sent, base, h.a.cfg.NoticeSince)
 	}
+	release()
 	h.until("提醒", func() bool { return len(*sent) > 0 })
 	want := []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 1 话"}}
 	if !slices.Equal(*sent, want) {
@@ -180,7 +182,7 @@ func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 	other := apitest.New("NONE")
 	other.Mangas, other.Chapters = 3, 5
 	// B 的时间戳故意设在 A 的基线之后
-	other.Now = h.tt.Now().AddDate(0, 0, 3)
+	other.Now = testerNow(h.tt).AddDate(0, 0, 3)
 	srv := httptest.NewServer(other)
 	defer srv.Close()
 	h.a.server = srv.URL
@@ -256,7 +258,7 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 	if h.a.section != sectionSettings {
 		t.Error("别的通知也跳到了更新页")
 	}
-	h.a.noticeClicked(noticeChapters + "-3")
+	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
 	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
 	h.a.screen = screenReader
 	h.a.section = sectionLib
@@ -270,7 +272,7 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(2)), "1")
 	images := map[string][]byte{}
 	var order []string
@@ -305,7 +307,7 @@ func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
 func TestChapterNoticeSentWhenLibraryFails(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.FailDownload("Library", 1)
 	var sent []string
 	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
@@ -322,7 +324,7 @@ func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
 	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
 	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
 	focused = true
-	h.runFor(300 * time.Millisecond)
+	h.runFor(60 * time.Millisecond)
 	if len(*sent) != 0 {
 		t.Fatalf("回到窗口前之后还是发了：%v", *sent)
 	}
@@ -346,7 +348,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")
 			h.fake.Mangas, h.fake.Chapters = c.mangas, 5
-			h.fake.Now = h.tt.Now()
+			h.fake.Now = testerNow(h.tt)
 			for _, id := range c.favorites {
 				h.fake.SetGlobalMeta(favoriteKey(id), "1800000000")
 			}
@@ -357,7 +359,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 			h.connect()
 			h.until("提醒", func() bool { return len(sent) > 0 })
 			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && !h.a.busy })
-			h.runFor(300 * time.Millisecond)
+			h.runFor(60 * time.Millisecond)
 			if c.want[0].body == "" {
 				for i := range sent {
 					sent[i].body = ""
@@ -373,7 +375,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.NoUser = true
 	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 	var sent []string
@@ -383,7 +385,7 @@ func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
 	h.until("等不来标记", func() bool {
 		return h.a.cfg.NoticeSince > 1 && h.a.marks.noUser && !h.a.busy && len(h.a.heldFeeds) == 0
 	})
-	h.runFor(300 * time.Millisecond)
+	h.runFor(60 * time.Millisecond)
 	if len(sent) != 0 {
 		t.Errorf("查不到账号、分不出特别关心时还是发了：%v", sent)
 	}

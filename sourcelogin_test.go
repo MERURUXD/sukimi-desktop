@@ -103,10 +103,10 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.a.openSource(source{id: "7", name: "星海书屋"}, backend.Popular)
+	act(func() { h.a.openSource(source{id: "7", name: "星海书屋"}, backend.Popular) })()
 	h.until("图源页", func() bool { return site.browsed() == 1 && !h.a.browse.open.loading })
-	h.a.openSourcePreferences("7")
-	h.a.prefsOpen = true
+	act(func() { h.a.openSourcePreferences("7") })()
+	act(func() { h.a.prefsOpen = true })()
 	h.until("登录表单", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) && h.tt.HasText("令牌") })
 	if hasLabel(h, zh.BrowseSourcePreferenceClear()) {
 		t.Fatal("没存令牌时有「清除」")
@@ -132,7 +132,7 @@ func TestShikiSourceLogin(t *testing.T) {
 	if p.login[1].draft != "" {
 		t.Fatal("关上面板后密码还留着")
 	}
-	h.a.prefsOpen = true
+	act(func() { h.a.prefsOpen = true })()
 	h.until("再打开", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) })
 
 	h.typeInto("密码", "虚构密码")

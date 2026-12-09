@@ -6,6 +6,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -44,54 +45,58 @@ func (d *detail) pick(i int, shift bool) {
 	d.anchor = i
 }
 
-func (a *app) tagRow(c *ui.Context, d *detail) {
-	t := c.Theme()
+func (a *app) tagRow(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	tags := a.shownTags(d.m.id, d.genres)
-	ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).ClipX().Children(func() {
-			for _, g := range tags {
-				b := ui.ButtonBase(c.Key("tag"+g)).Label(m.DetailTagSearch(g)).Height(24).Padding(0, 10).Radius(12).Shrink(0).Background(fillColor(t)).
-					Children(func() { ui.Text(c, g).FontSize(fontSmall).SingleLine() })
-				if b.Hovered() {
-					b.Background(ui.RGBA(128, 128, 128, 0.24))
+	ui.Row().Style(style.Gap(6), style.Margin(6, 0, 0, 0), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+			ui.Dynamic(func() {
+				epoch.Get()
+				for _, g := range a.shownTags(d.m.id, d.genres) {
+					g := g
+					b := ui.ButtonBase().Key("tag"+g).Label(m.DetailTagSearch(g)).Style(
+						style.Height(24), style.Padding(0, 10), style.Radius(12), style.NoShrink(true),
+						style.Align(style.Center), style.Background(fillColor(t)),
+						style.Hover(style.Background(style.RGBA(128, 128, 128, 0.24))),
+					)
+					b.Children(func() { ui.Text(g).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+					b.OnClick(act(func() {
+						a.searchInput = g
+						a.startSearch()
+					}))
 				}
-				if b.Clicked() {
-					a.searchInput = g
-					a.startSearch()
-				}
-			}
+			})
 		})
-		edit := ui.ButtonBase(c.Key("edittags")).Label(m.DetailEditTags()).Tooltip(m.DetailEditTags()).Size(24, 24).Radius(12).Center().Shrink(0).
-			Background(fillColor(t)).Children(func() { ui.Icon(c, iconPencil).Size(11, 11) })
-		if edit.Hovered() {
-			edit.Background(ui.RGBA(128, 128, 128, 0.24))
-		}
-		if edit.Clicked() {
+		edit := ui.ButtonBase().Key("edittags").Label(m.DetailEditTags()).Tooltip(m.DetailEditTags()).Style(
+			style.Width(24), style.Height(24), style.Radius(12), style.Align(style.Center), style.Justify(style.Center),
+			style.NoShrink(true), style.Background(fillColor(t)),
+			style.Hover(style.Background(style.RGBA(128, 128, 128, 0.24))),
+		)
+		edit.Children(func() { ui.Icon(iconPencil).Style(style.Width(11), style.Height(11)) })
+		edit.OnClick(act(func() {
 			d.tags = tagEditor{open: true}
 			if !a.marksReady(marks.Tags) {
 				a.loadMarks(marks.Tags)
 			}
-		}
-		if d.source == "" {
-			return
-		}
-		ui.Text(c, m.DetailFrom()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0).Margin(0, 0, 0, 6)
-		src := ui.ButtonBase(c.Key("source")).Label(m.DetailOpenSource(d.source)).Height(24).Shrink(0).
-			Children(func() { ui.Text(c, d.source).FontSize(fontSmall).FontWeight(600).SingleLine() })
-		if d.sourceID == "" {
-			src.Disabled(true)
-		}
-		if src.Hovered() {
-			src.Opacity(0.7)
-		}
-		if src.Clicked() {
-			if d.from != "" { // 和全局搜索一样：从别栏打开的详情随之关掉
-				a.dropDetail()
-			}
-			a.section = sectionBrowse
-			a.openSource(source{id: d.sourceID, name: d.source}, backend.Popular)
-		}
+		}))
+		ui.Show(live(func() bool { return d.source != "" }), func() {
+			ui.Text(m.DetailFrom()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.Margin(0, 0, 0, 6))
+			src := ui.ButtonBase().Key("source").Label(live(func() string { return m.DetailOpenSource(d.source) })).Disabled(live(func() bool { return d.sourceID == "" })).Style(
+				style.Height(24), style.NoShrink(true), style.Align(style.Center),
+				style.Hover(style.Opacity(0.7)),
+			)
+			src.Children(func() {
+				ui.Text(live(func() string { return d.source })).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+			})
+			src.OnClick(act(func() {
+				if d.from != "" {
+					a.dropDetail()
+				}
+				a.section = sectionBrowse
+				a.openSource(source{id: d.sourceID, name: d.source}, backend.Popular)
+			}))
+		})
 	})
 }
 
@@ -99,15 +104,20 @@ func (a *app) inLibrary(m *manga) bool {
 	return a.mangaByID(m.id) != nil
 }
 
-func (a *app) heroActions(c *ui.Context, d *detail) {
+func (a *app) heroActions(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	inLib := a.inLibrary(d.m)
-	if inLib {
-		t := c.Theme()
-		b := glassButton(iconPill(c.Key("in-library"), m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).
-			Size(36, 36).Radius(18).Shrink(0).Checked(true), t, true)
-		src := popSource{glass: true, tint: glassOnTint(t), glyph: func() { ui.Icon(c, iconLibraryCheck).Size(15, 15) }}
-		a.actionMenu(c, "library-actions", b, ui.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
+	inLib := live(func() bool { return a.inLibrary(d.m) })
+	ui.Show(inLib, func() {
+		var libHov bool
+		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(
+			style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true),
+		)
+		glassButton(b, t, true)
+		b.OnHover(func(in bool) { libHov = in })
+		src := popSource{glass: true, hovered: &libHov, tint: glassOnTint(t), glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
+		a.actionMenu("library-actions", b, style.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
 			remove := m.DetailRemoveLibrary()
 			if a.removalConfirmed([]int{d.m.id}) {
 				remove = m.DetailConfirmRemoveLibrary()
@@ -117,14 +127,17 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 				{label: remove, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
 			}
 		})
-	} else {
-		a.addPill(c, d.m)
-	}
-	a.favoritePill(c, d.m)
-	more := iconPill(c.Key("detail-more"), m.DetailMoreActions(), iconMore).Size(36, 36).Radius(18).Shrink(0)
-	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconMore).Size(15, 15) }}
-	a.actionMenu(c, "detail-more", more, ui.AnchorTopEnd, m.DetailMoreActions(), src, func() []menuItem {
-		return a.detailMoreItems(d, c.Services().OpenURL, m)
+	})
+	ui.Show(func() bool { return !inLib() }, func() {
+		a.addPill(d.m)
+	})
+	a.favoritePill(d.m)
+	var moreHov bool
+	more := iconPill(m.DetailMoreActions(), iconMore).Style(style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true))
+	more.OnHover(func(in bool) { moreHov = in })
+	src := popSource{glass: true, hovered: &moreHov, glyph: func() { ui.Icon(iconMore).Style(style.Width(15), style.Height(15)) }}
+	a.actionMenu("detail-more", more, style.AnchorTopEnd, m.DetailMoreActions(), src, func() []menuItem {
+		return a.detailMoreItems(d, c.OpenURL, m)
 	})
 }
 
@@ -165,25 +178,38 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 	}})
 }
 
-func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
-	t := c.Theme()
+func (a *app) heroCover(d *detail) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	cover := heroShadow(t).on(ui.ButtonBase(c.Key("cover")).Label(m.DetailZoomCover()).Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface))
-	show := cover.Hovered() || cover.Focused()
-	img := a.cover(d.m)
+	hov := ui.NewSignal(false)
+	cover := heroShadow(t).on(ui.ButtonBase().Key("cover").Label(m.DetailZoomCover()).Style(
+		style.Width(coverW), style.Height(coverH), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+	))
+	cover.OnHover(hov.Set)
 	cover.Children(func() {
-		if img != nil {
-			ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.DetailCoverOf(d.name()))
-		}
-		if show {
-			ui.Box(c).Absolute().Right(10).Bottom(10).Size(32, 32).Radius(16).Center().Background(ui.RGBA(0, 0, 0, 0.45)).
-				TextColor(ui.Hex("#ffffff")).Children(func() { ui.Icon(c, iconZoom).Size(15, 15) })
-		}
+		ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+			ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
+		ui.Show(func() bool { return hov.Get() || cover.Focused() }, func() {
+			ui.Box().Style(
+				style.Position(style.Absolute), style.Right(10), style.Bottom(10),
+				style.Width(32), style.Height(32), style.Radius(16),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Background(style.RGBA(0, 0, 0, 0.45)), style.TextColor(style.Hex("#ffffff")),
+			).Children(func() {
+				ui.Icon(iconZoom).Style(style.Width(15), style.Height(15))
+			})
+		})
 	})
-	if cover.Clicked() && img != nil {
+	cover.OnClick(act(func() {
+		if a.cover(d.m) == nil {
+			return
+		}
 		d.zoom = true
+		d.coverNotice = ""
 		a.loadFullCover(d)
-	}
+	}))
 	return cover
 }
 
@@ -203,27 +229,38 @@ func (a *app) loadFullCover(d *detail) {
 	})
 }
 
-func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
+func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	img := a.cover(d.m)
-	if img == nil {
-		d.zoom = false
-		return
-	}
-	if !d.zoom {
-		d.full = nil
-	} else if d.full != nil {
-		img = d.full
-	}
-	white := ui.Hex("#ffffff")
-	glassy := ui.RGBA(255, 255, 255, 0.14)
-	ch := max(200, min(680, h-160))
-	openDialog(c, "cover-zoom", &d.zoom, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, 0.72)
-		panel.Gap(18).AlignItems(ui.Center).Label(m.DetailZoomedCover())
-		ui.Image(c, img).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
-			Label(m.DetailCoverOf(d.name()))
-		ui.Row(c).Gap(10).Children(func() {
+	white := style.Hex("#ffffff")
+	glassy := style.RGBA(255, 255, 255, 0.14)
+	ui.Watch(live(func() bool { return d.zoom }), func(open, _ bool) {
+		if !open {
+			d.full = nil
+		}
+	})
+	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, 0.72)
+		panel.Label(m.DetailZoomedCover()).Style(style.Gap(18), style.Align(style.Center))
+		ch := func() float32 {
+			h := boxSize.Get().Height
+			if h <= 0 {
+				h = 720
+			}
+			return max(200, min(680, h-160))
+		}
+		ui.Image(live(func() ui.ImageSource {
+			if d.full != nil {
+				return d.full
+			}
+			return a.cover(d.m)
+		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(
+			style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
+			style.Height(func() style.Length { return style.Px(ch()) }),
+			style.Radius(coverR),
+			style.Shadow(style.BoxShadow{X: 0, Y: 30, Blur: 80, Color: style.RGBA(0, 0, 0, 0.5)}),
+		)
+		ui.Row().Style(style.Gap(10)).Children(func() {
 			for _, x := range []struct {
 				action coverZoomAction
 				label  string
@@ -232,40 +269,49 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 				{coverZoomSave, m.DetailSaveImage(), iconDownloaded},
 				{coverZoomCopy, m.DetailCopyImage(), iconCopy},
 			} {
+				x := x
 				key := "cover-save"
 				if x.action == coverZoomCopy {
 					key = "cover-copy"
 				}
-				b := ui.ButtonBase(c.Key(key)).Label(x.label).Height(36).Padding(0, 16).Gap(7).Radius(18).AlignItems(ui.Center).
-					Background(glassy).TextColor(white).Children(func() {
-					ui.Icon(c, x.icon).Size(14, 14)
-					ui.Text(c, x.label).FontSize(fontBody).TextColor(white)
+				b := ui.ButtonBase().Key(key).Label(x.label).Style(
+					style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
+					style.Align(style.Center), style.Background(glassy), style.TextColor(white),
+				)
+				b.Children(func() {
+					ui.Icon(x.icon).Style(style.Width(14), style.Height(14))
+					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(white))
 				})
-				if b.Clicked() {
+				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
 					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)
 					} else {
-						actions.copy(c.Services(), d.m.path)
+						actions.copy(c, d.m.path)
 					}
-				}
+				}))
 			}
 		})
-		if d.coverNotice != "" {
-			ui.Text(c, d.coverNotice).FontSize(fontBody).TextColor(white).Wrap()
-		}
-		// 关闭钮贴在封面右上角外面：对话框的面板居中，摆不到窗口角上
-		close := ui.ButtonBase(c.Key("zoomclose")).Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Absolute().Top(0).Right(-barBtn-16).
-			Size(barBtn, barBtn).Radius(barBtn / 2).Center().Background(glassy).TextColor(white)
-		close.Children(func() { animIcon(c, iconClose, 14, iconAnimOpts{Hovered: close.Hovered(), Color: white}) })
-		if close.Clicked() {
-			d.zoom = false
-		}
+		ui.Show(live(func() bool { return d.coverNotice != "" }), func() {
+			ui.Text(live(func() string { return d.coverNotice })).Style(style.FontSize(fontBody), style.TextColor(white))
+		})
+		closeHov := ui.NewSignal(false)
+		closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(
+			style.Position(style.Absolute), style.Top(0), style.Right(-barBtn-16),
+			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+			style.Align(style.Center), style.Justify(style.Center), style.Background(glassy), style.TextColor(white),
+		)
+		closeBtn.OnHover(closeHov.Set)
+		closeBtn.Children(func() {
+			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: white})
+		})
+		closeBtn.OnClick(act(func() { d.zoom = false }))
 	})
 }
 
-func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
+func (a *app) chapterPickBar(d *detail, w float32) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	var idx []int
 	allPicked := len(d.rows) > 0
@@ -304,7 +350,7 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		actionLabels = append(actionLabels, localLabel)
 	}
 	a.raiseFloor(20 + barH)
-	detailPickBar(c, w, 760, len(idx), allPicked, func() {
+	detailPickBar(w, 760, len(idx), allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {
 			for _, i := range d.rows {
@@ -315,33 +361,36 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		a.offlineDeleteConfirm = nil
 		d.togglePicking()
 	}, func(none, compact bool) {
-		if barAction(c, "mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).Clicked() {
+		barAction("mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).OnClick(act(func() {
 			a.markChapters(d, idx, true)
 			d.togglePicking()
-		}
-		if barAction(c, "mark-unread", m.DetailMarkUnread(), iconCircle, false, none, compact).Clicked() {
+		}))
+		barAction("mark-unread", m.DetailMarkUnread(), iconCircle, false, none, compact).OnClick(act(func() {
 			a.markChapters(d, idx, false)
 			d.togglePicking()
-		}
-		if barAction(c, "download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).Clicked() {
+		}))
+		barAction("download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).OnClick(act(func() {
 			a.downloadChapters(d, idx)
-		}
+		}))
 		if a.off != nil {
 			if deleteLocal {
-				if barAction(c, "delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).Clicked() {
+				barAction("delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).OnClick(act(func() {
 					a.askDeleteOffline(kept)
-				}
-			} else if barAction(c, "save-local", localLabel, iconOffline, false, none, compact).Clicked() {
-				a.saveOffline(d, idx)
+				}))
+			} else {
+				barAction("save-local", localLabel, iconOffline, false, none, compact).OnClick(act(func() {
+					a.saveOffline(d, idx)
+				}))
 			}
 		}
-		if barAction(c, "bookmarks", bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).Clicked() {
+		barAction("bookmark", bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).OnClick(act(func() {
 			a.setBookmarks(d, idx, !bookmarked)
-		}
+		}))
 	}, actionLabels...)
 }
 
-func detailPickBar(c *ui.Context, w, widest float32, count int, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
+func detailPickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	status := m.DetailPickEmpty()
 	if count > 0 {
@@ -352,7 +401,7 @@ func detailPickBar(c *ui.Context, w, widest float32, count int, allPicked bool, 
 		label = m.DetailSelectNone()
 	}
 	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
-	selectionBar(c, w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
+	selectionBar(w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
 }
 
 func pickCorners(above, below bool) []float32 {

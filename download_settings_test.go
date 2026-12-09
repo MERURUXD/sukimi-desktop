@@ -286,3 +286,31 @@ func TestDownloadSettingsDiscardsReplyFromEndedSession(t *testing.T) {
 		t.Fatal("旧会话的保存回包仍被应用")
 	}
 }
+
+// 读取失败后点重试：载入会换一份新状态，设置页要跟上它，报错换成读到的设置，不等离开再回来。
+func TestDownloadSettingsRetryAfterLoadFailureShowsResult(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	var failing atomic.Bool
+	failing.Store(true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "DownloadSettingsAccount" && failing.Load() {
+			return []byte(`{"data":null,"errors":[{"message":"Forbidden"}]}`)
+		}
+		return body
+	})
+	h.openSettings(zh.SettingsTabDownloads())
+	h.until("读取失败", func() bool {
+		s := h.a.downloadSettings
+		return s != nil && !s.loading && s.accountErr != nil && h.tt.HasText(zh.CommonRetry())
+	})
+	failed := h.a.downloadSettings
+	failing.Store(false)
+	h.click(zh.CommonRetry())
+	group := settingsGroupTitle(zh, settingsGroupAutoDownload)
+	h.until("重试后显示设置", func() bool {
+		s := h.a.downloadSettings
+		return s != failed && !s.loading && s.accountErr == nil && !h.tt.HasText(zh.CommonRetry()) && h.tt.HasText(group)
+	})
+}

@@ -28,7 +28,7 @@ type sukimiGPUHook struct {
 	have bool
 }
 
-var sukimiGPUHooks sync.Map // map[*headless]*sukimiGPUHook
+var sukimiGPUHooks sync.Map // map[*testHost]*sukimiGPUHook
 
 // 拒绝 WARP，确保 Painter.Accelerated 走真实 GPU 分支。
 func (t *Tester) SukimiGPUEnable() error {
@@ -148,18 +148,15 @@ func (g *sukimiGPUHook) render(s *scene.Scene) {
 	g.have = true
 }
 
-// sukimiGPURender 由 overlay 后的 headless.present 调用。
-// 返回 true 表示已交给 GPU，必须跳过 h.img.Render。
-func (h *headless) sukimiGPURender(s *scene.Scene) bool {
-	v, ok := sukimiGPUHooks.Load(h)
-	if !ok {
-		return false
+// sukimiGPURender 由 overlay 后的 testHost.present 调用：启用后每帧交 GPU 画一遍并计时。
+func (h *testHost) sukimiGPURender(s *scene.Scene) {
+	if v, ok := sukimiGPUHooks.Load(h); ok {
+		v.(*sukimiGPUHook).render(s)
 	}
-	v.(*sukimiGPUHook).render(s)
-	return true
 }
 
-func (h *headless) accelerated() bool {
+// accelerated 让 Painter.Accelerated 在启用后走 GPU 分支（canvas.go 按宿主是否实现它判断）。
+func (h *testHost) accelerated() bool {
 	v, ok := sukimiGPUHooks.Load(h)
 	if !ok {
 		return false

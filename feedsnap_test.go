@@ -19,7 +19,7 @@ func feedSnapHarness(t *testing.T) *harness {
 	h := newHarness(t, "NONE", nil, "")
 	h.useSnaps()
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 5, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())

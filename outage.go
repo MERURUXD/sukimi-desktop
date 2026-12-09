@@ -30,7 +30,8 @@ func (a *app) liveChanged(up bool) {
 }
 
 // outageFeedback 每帧对一次掉线状态与提示条，像 downloadFeedback 一样按 ID 增删。
-func (a *app) outageFeedback(c *ui.Context) {
+func (a *app) outageFeedback() {
+	c := ui.Current()
 	if a.outage == a.outageShown {
 		return
 	}

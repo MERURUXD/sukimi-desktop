@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,59 +43,108 @@ var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 }()
 
 // onBack 在窗口一级登记返回：鼠标侧键与返回快捷键。
-func onBack(c *ui.Context, fn func()) {
-	c.OnShortcut(0, ui.KeyBack, fn)
-	c.OnShortcut(backMods, backKey, fn)
+func onBack(fn func()) {
+	cb := act(fn)
+	ui.Shortcut(0, ui.KeyBack, cb)
+	ui.Shortcut(backMods, backKey, cb)
 }
 
-// navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
-// 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
+// navGlass 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；
+// 1 DIP 透明边用于占位，保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleSurface}).Border(1, ui.Transparent)
+	return e.Material(liquid{}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
-// sidebarGlass 用于主侧栏等大面积常驻玻璃：接入实机定型的浅/深色双模糊与轮廓锚定三环外部环境反射（受设置开关控制）。
+// sidebarGlass 是主侧栏的玻璃：同 navGlass，设置开着「外部环境反射」时再叠加反射层。
 func sidebarGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleAmbient}).Border(1, ui.Transparent)
+	return e.Material(liquid{ambient: true}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
-func (a *app) windowChrome(c *ui.Context) {
-	a.dragStrip(c)
-	a.windowButtons(c)
+func (a *app) windowChrome() {
+	a.dragStrip()
+	a.windowButtons()
 }
 
-func (a *app) dragStrip(c *ui.Context) {
-	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom()).Height(dragH).DragWindow()
+func (a *app) dragStrip() {
+	ui.Box().Key("dragStrip").DragWindow().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()),
+		s.Height(live(func() s.Length {
+			if a.section == sectionSettings && a.settingsPage != "" {
+				return s.Px(shelfTop)
+			}
+			return s.Px(dragH)
+		})),
+	)
 }
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
-func (a *app) windowButtons(c *ui.Context) ui.Element {
-	if macUI {
-		return ui.Element{}
-	}
-	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
-	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
-	return caps.Material(liquid{}).Border(1, ui.Transparent).Children(func() {
-		button := func(label string, icon *ui.SVG, fg ui.Color, do func()) ui.Element {
-			b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-			b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered(), Color: fg}) }).OnClick(func() { run(do) })
-			return b
+func (a *app) windowButtons() ui.Element {
+	var caps ui.Element
+	// macUI 在测试里会在视图建好后翻转；跟 epoch 走，touch 之后才拆得掉自绘胶囊。
+	ui.Show(live(func() bool { return !macUI }), func() {
+		caps = a.windowButtonCaps(ui.Current())
+	})
+	return caps
+}
+
+func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
+	m := locales.In(c.Locale())
+	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
+	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))
+	return navGlass(caps).Children(func() {
+		button := func(label string, icon *ui.SVG, do func()) ui.Element {
+			hov := ui.NewSignal(false)
+			b := ui.ButtonBase().Label(label).Tooltip(label).Style(
+				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(rowHover)),
+			)
+			b.OnHover(hov.Set)
+			b.OnClick(act(func() { run(do) }))
+			return b.Children(func() {
+				animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get})
+			})
 		}
-		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, ui.Color{}, a.shell.minimize)
-		icon, label := iconMaximize, locales.In(c.Locale()).ChromeMaximize()
-		if a.shell.maximized != nil && a.shell.maximized() {
-			icon, label = iconRestore, locales.In(c.Locale()).ChromeRestore()
-		}
-		button(label, icon, ui.Color{}, a.shell.toggleMaximize).MaximizeButton()
-		closeBtn := ui.ButtonBase(c).Label(locales.In(c.Locale()).ChromeClose()).Tooltip(locales.In(c.Locale()).ChromeClose()).
-			Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-		closeFg := ui.Color{}
-		if closeBtn.Hovered() {
-			closeFg = ui.Hex("#ffffff")
-			closeBtn.Background(ui.Hex("#c42b1c")).TextColor(closeFg)
-		}
-		closeBtn.Children(func() { animIcon(c, iconClose, 14, iconAnimOpts{Hovered: closeBtn.Hovered(), Color: closeFg}) }).
-			OnClick(func() { run(a.shell.close) })
+		button(m.ChromeMinimize(), iconMinimize, a.shell.minimize)
+		maxHov := ui.NewSignal(false)
+		maxLabel := live(func() string {
+			if a.shell.maximized != nil && a.shell.maximized() {
+				return m.ChromeRestore()
+			}
+			return m.ChromeMaximize()
+		})
+		maxBtn := ui.ButtonBase().Label(maxLabel).Tooltip(maxLabel).MaximizeButton().Style(
+			s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(rowHover)),
+		)
+		maxBtn.OnHover(maxHov.Set)
+		maxBtn.OnClick(act(func() { run(a.shell.toggleMaximize) }))
+		maxBtn.Children(func() {
+			ui.Show(live(func() bool { return a.shell.maximized != nil && a.shell.maximized() }), func() {
+				animIcon(iconRestore, 14, iconAnimOpts{Hovered: maxHov.Get})
+			})
+			ui.Show(live(func() bool { return a.shell.maximized == nil || !a.shell.maximized() }), func() {
+				animIcon(iconMaximize, 14, iconAnimOpts{Hovered: maxHov.Get})
+			})
+		})
+
+		closeHov := ui.NewSignal(false)
+		closeBtn := ui.ButtonBase().Label(m.ChromeClose()).Tooltip(m.ChromeClose()).Style(
+			s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(s.Hex("#c42b1c")), s.TextColor(s.Hex("#ffffff"))),
+		)
+		closeBtn.OnHover(closeHov.Set)
+		closeBtn.OnClick(act(func() { run(a.shell.close) }))
+		closeBtn.Children(func() {
+			ui.Show(closeHov.Get, func() {
+				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: s.Hex("#ffffff")})
+			})
+			ui.Show(func() bool { return !closeHov.Get() }, func() {
+				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get})
+			})
+		})
 	})
 }

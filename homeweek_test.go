@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -25,7 +27,7 @@ func weekHarness(t *testing.T, w, h int) *harness {
 	t.Helper()
 	hh := homeHarness(t)
 	pinReads(hh, map[int]int{1: 0, 2: 0, 3: 1})
-	hh.tt.SetSize(w, h)
+	hh.tt.Resize(float32(w), float32(h))
 	return hh
 }
 
@@ -118,7 +120,7 @@ func TestHomeWeekHidesEmptyFilters(t *testing.T) {
 
 func TestHomeWeekPriorityOrderOnScreen(t *testing.T) {
 	h := homeHarness(t)
-	h.tt.SetSize(1280, 1400)
+	h.tt.Resize(float32(1280), float32(1400))
 	now := time.Now().Unix()
 	// 作品 1：特别关心、今天更新且已读完 -> 应沉到未读/进行中后面
 	// 作品 2：特别关心、非今天更新（Added=2 使章节都在入库时抓取）、今天读了一半 -> 应排在普通更新之前
@@ -238,7 +240,7 @@ func TestHomeWeekBarHoverTooltipAndGapStability(t *testing.T) {
 	// 柱图 stackTop=30, pillH=6, pillGap=3, pillPitch=9, stackBottom=30+10*6+9*3=117。
 	// slot 2..3 的中段更新横跨 y ∈ [117-4*9, 117-2*9] = [81, 99]，slot 2 与 3 的 3px 细缝在 y=90..93。
 	cx := btn0.X + btn0.W/2
-	h.tt.Move(cx, btn0.Y+94) // 落在 slot 2（更新）
+	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 94}) // 落在 slot 2（更新）
 	h.tt.Advance(300 * time.Millisecond)
 	updSummary := zh.HomeUpdateSummary(2, 2, 1)
 	if !h.tt.HasText(updSummary) || !h.tt.HasText(testDayName(day0, 0)+" "+testDayDate(day0)) {
@@ -246,25 +248,25 @@ func TestHomeWeekBarHoverTooltipAndGapStability(t *testing.T) {
 	}
 
 	// 微微移动到两格之间的 3px 缝隙（y=91.5）：应保持在更新分段上，绝不能跳回总体信息窗
-	h.tt.Move(cx, btn0.Y+91.5)
+	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 91.5})
 	h.tt.Frame()
 	if !h.tt.HasText(updSummary) || h.tt.HasText(testDayName(day0, 0)+" · "+testDayDate(day0)) {
 		t.Fatalf("移到两格缝隙时信息窗闪烁成了总体：%q", h.tt.Texts())
 	}
 
 	// 移到未点亮顶部区域（y=36）：应切换为当天总览
-	h.tt.Move(cx, btn0.Y+36)
+	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 36})
 	h.tt.Frame()
 	if !h.tt.HasText(testDayName(day0, 0) + " · " + testDayDate(day0)) {
 		t.Fatalf("悬停空白区域没切换为当天总览：%q", h.tt.Texts())
 	}
 
 	// 移出柱图后收起并停止要帧
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
-	if h.tt.HasText(testDayName(day0, 0)+" · "+testDayDate(day0)) || h.tt.FramePending() {
-		t.Errorf("移出柱图后信息窗没收起或仍在要帧：pending=%v texts=%q", h.tt.FramePending(), h.tt.Texts())
+	if h.tt.HasText(testDayName(day0, 0)+" · "+testDayDate(day0)) || h.tt.FrameRequested() {
+		t.Errorf("移出柱图后信息窗没收起或仍在要帧：pending=%v texts=%q", h.tt.FrameRequested(), h.tt.Texts())
 	}
 }
 
@@ -285,41 +287,41 @@ func TestHomeWeekHorizontalScrollAndDrag(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到横滑封面：%q", h.tt.Texts())
 	}
-	if h.a.homePage.week.railScroll.MaxX <= 0 {
-		t.Fatalf("十部封面应该超出宽度并可横滑：MaxX=%v", h.a.homePage.week.railScroll.MaxX)
+	if h.a.homePage.week.railScroll.MaxX() <= 0 {
+		t.Fatalf("十部封面应该超出宽度并可横滑：MaxX=%v", h.a.homePage.week.railScroll.MaxX())
 	}
 
 	// 垂直滚轮不劫持横向轨道
-	h.tt.Wheel(tile.X+tile.W/2, tile.Y+tile.H/2, 0, 120)
+	h.tt.Wheel(ui.Point{X: tile.X + tile.W/2, Y: tile.Y + tile.H/2}, 0, 120, false, 0)
 	h.tt.Frame()
-	if got := h.a.homePage.week.railScroll.X; got != 0 {
+	if got := h.a.homePage.week.railScroll.X(); got != 0 {
 		t.Fatalf("垂直滚轮却横滑了封面：%v", got)
 	}
 
 	// 原生横向滚轮直接滚动
-	h.tt.Wheel(tile.X+tile.W/2, tile.Y+tile.H/2, 160, 0)
+	h.tt.Wheel(ui.Point{X: tile.X + tile.W/2, Y: tile.Y + tile.H/2}, 160, 0, false, 0)
 	h.tt.Advance(time.Second)
-	if h.a.homePage.week.railScroll.X <= 0 {
-		t.Fatalf("横向滚轮没有滚起封面轨道：X=%v", h.a.homePage.week.railScroll.X)
+	if h.a.homePage.week.railScroll.X() <= 0 {
+		t.Fatalf("横向滚轮没有滚起封面轨道：X=%v", h.a.homePage.week.railScroll.X())
 	}
 
 	// 拖拽封面轨道向左滑动且不误触打开详情
-	startX := h.a.homePage.week.railScroll.X
+	startX := h.a.homePage.week.railScroll.X()
 	tile2, ok := h.tt.Find("横滑作品 7，第 2 话")
 	if !ok {
 		t.Fatalf("找不到可见封面：%q", h.tt.Texts())
 	}
 	px, py := tile2.X+tile2.W/2, tile2.Y+tile2.H/2
-	h.tt.Press(px, py)
-	h.tt.Move(px-40, py)
-	h.tt.Move(px-120, py)
-	h.tt.Release(px-120, py)
+	h.tt.Press(ui.Point{X: px, Y: py}, 0)
+	h.tt.MoveTo(ui.Point{X: px - 40, Y: py})
+	h.tt.MoveTo(ui.Point{X: px - 120, Y: py})
+	h.tt.Release(ui.Point{X: px - 120, Y: py})
 	h.tt.Advance(time.Second)
 	if h.a.detail != nil {
 		t.Fatal("拖拽封面轨道误打开了详情页")
 	}
-	if h.a.homePage.week.railScroll.X <= startX {
-		t.Errorf("拖拽封面轨道没有继续往右滑：%v -> %v", startX, h.a.homePage.week.railScroll.X)
+	if h.a.homePage.week.railScroll.X() <= startX {
+		t.Errorf("拖拽封面轨道没有继续往右滑：%v -> %v", startX, h.a.homePage.week.railScroll.X())
 	}
 }
 
@@ -407,7 +409,7 @@ func TestHomeWeekPartialNote(t *testing.T) {
 		out, _ := json.Marshal(map[string]any{"data": map[string]any{"chapters": map[string]any{"nodes": nodes}}})
 		return out
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("不全", func() bool {
 		return h.tt.HasText(zh.HomeNewChapters(3) + " · " + zh.HomeReadWorks(3) + " · " + zh.HomeWeekPartial())
 	})
@@ -420,7 +422,7 @@ func TestHomeWeekRefetchesNextDay(t *testing.T) {
 	before := h.fake.Requests("WeekUpdates")
 	h.tt.Advance(24 * time.Hour)
 	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
-	if got, want := h.a.homePage.week.start, home.WeekStart(h.tt.Now()); got != want {
+	if got, want := h.a.homePage.week.start, home.WeekStart(testerNow(h.tt)); got != want {
 		t.Errorf("重取的这一周从 %v 起，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
 }
@@ -458,12 +460,12 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 		}
 		return body
 	})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("空的一周", func() bool {
 		return h.weekLoaded() && h.tt.HasText(zh.HomeWeekEmptyTitle())
 	})
 	broken.Store(true)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("报错", func() bool { return h.tt.HasText(zh.HomeRetryWeek()) })
 }
 
@@ -490,7 +492,7 @@ func TestHomeWeekVisual(t *testing.T) {
 			}
 		}
 		h.a.cfg.Home = l
-		h.tt.SetSize(w, ht)
+		h.tt.Resize(float32(w), float32(ht))
 		h.tt.SetDark(dark)
 		h.connect()
 		h.until(module, func() bool {
@@ -498,10 +500,10 @@ func TestHomeWeekVisual(t *testing.T) {
 				h.tt.HasText(zh.CommonSectionGroup(module))
 		})
 		if module == zh.HomeModuleMonth() {
-			h.until("月历封面", func() bool { return h.a.homePage.week.start <= home.MonthStart(h.tt.Now()) && h.monthCovered() })
+			h.until("月历封面", func() bool { return h.a.homePage.week.start <= home.MonthStart(testerNow(h.tt)) && h.monthCovered() })
 		}
 		head, _ := h.tt.Find(zh.CommonSectionGroup(module))
-		h.tt.Wheel(float32(w)/2, float32(ht)/2, 0, head.Y-at)
+		h.tt.Wheel(ui.Point{X: float32(w) / 2, Y: float32(ht) / 2}, 0, head.Y-at, false, 0)
 		h.tt.Advance(2 * time.Second)
 		return h
 	}
@@ -509,31 +511,31 @@ func TestHomeWeekVisual(t *testing.T) {
 	month := home.Layout{Order: []string{"month", "week"}}
 
 	h := open(false, 1440, 1000, home.Layout{}, zh.HomeModuleWeek(), 90)
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-light-1440.png")
 
 	// 悬停在今天柱列灯格上看无阴影玻璃信息窗
-	day0 := home.Days(h.tt.Now())[0]
+	day0 := home.Days(testerNow(h.tt))[0]
 	if btn0, ok := h.tt.Find(zh.HomeWeekDayButton(testDayName(day0, 0), testDayDate(day0),
 		weekDayHeroSummary(zh, home.WeekDayStats(h.a.weekLanes(h.a.homePage))[0], ""))); ok {
-		h.tt.Move(btn0.X+btn0.W/2, btn0.Y+94)
+		h.tt.MoveTo(ui.Point{X: btn0.X + btn0.W/2, Y: btn0.Y + 94})
 		shot(h, "week-light-hover.png")
 	}
 
 	h = open(true, 1100, 1000, home.Layout{}, zh.HomeModuleWeek(), 90)
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-dark-1100.png")
 
 	h = open(false, 860, 1000, home.Layout{}, zh.HomeModuleWeek(), 90)
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-light-860.png")
 
 	h = open(false, 1100, 1000, half, zh.HomeModuleWeek(), 90)
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-light-half.png")
 
 	h = open(true, 1100, 1000, half, zh.HomeModuleWeek(), 90)
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-dark-half.png")
 
 	for _, c := range []struct {
@@ -542,7 +544,7 @@ func TestHomeWeekVisual(t *testing.T) {
 		w    int
 	}{{"month-light-1440", false, 1440}, {"month-dark-1100", true, 1100}, {"month-light-860", false, 860}} {
 		h = open(c.dark, c.w, 1000, month, zh.HomeModuleMonth(), 90)
-		h.tt.Move(1, 1)
+		h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 		shot(h, c.name+".png")
 	}
 	h = open(false, 1440, 1000, month, zh.HomeModuleMonth(), 90)
@@ -615,4 +617,34 @@ func seedWeekVisualDemo(h *harness) {
 		_ = png.Encode(&buf, img)
 		return buf.Bytes()
 	}
+}
+
+// 选中的日柱要告诉读屏它被选中，切换后旧的取消、新的选上。
+func TestHomeWeekDayColumnReportsChecked(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })
+	days := home.Days(time.Now())
+	label := func(i int) string {
+		for _, x := range h.tt.AccessAll() {
+			if strings.HasPrefix(x.Name, zh.HomeWeekDayButton(testDayName(days[i], i), testDayDate(days[i]), "")) {
+				return x.Name
+			}
+		}
+		return ""
+	}
+	checked := func() []int {
+		var on []int
+		for i := range days {
+			if info, ok := h.tt.AccessNamed(label(i)); ok && info.Checked {
+				on = append(on, i)
+			}
+		}
+		return on
+	}
+	if got := checked(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("选中的日柱 %v，应只有今天", got)
+	}
+	h.click(label(1))
+	h.until("切到昨天", func() bool { return slices.Equal(checked(), []int{1}) })
 }

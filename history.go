@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,10 +34,10 @@ type history struct {
 	gen     int
 	seg     int
 	query   string
-	list    ui.ListState
+	list    legacyListState
 	lines   []feedLine
 	bar     pageBar
-	search  ui.Handle
+	search  ui.Element
 	opening int
 	hiding  bool
 	stale   bool
@@ -63,6 +64,12 @@ type historyEntry struct {
 	more int // 不含已隐藏的章节
 }
 
+type historyListRow struct {
+	key  string
+	kind uint8 // 0=head 1=day 2=entries 3=foot
+	line feedLine
+}
+
 func (a *app) openHistory() *history {
 	if a.history != nil {
 		if a.history.stale && !a.history.loading {
@@ -71,20 +78,6 @@ func (a *app) openHistory() *history {
 		return a.history
 	}
 	h := &history{}
-	h.list.Key = func(i int) any {
-		switch k := i - 1; {
-		case i == 0:
-			return "head"
-		case k < len(h.lines):
-			ln := h.lines[k]
-			g := h.built.days[ln.day]
-			if ln.from < 0 {
-				return "d" + g.date.Format(time.DateOnly)
-			}
-			return g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
-		}
-		return "foot"
-	}
 	a.history = h
 	a.loadHistory(h, false)
 	a.showHistorySnap(h)
@@ -191,133 +184,244 @@ func readStat(m locales.Messages, r *read) string {
 	return m.HistoryReadPage(r.lastPage + 1)
 }
 
-func faintText(t *ui.Theme) ui.Color {
+func faintText(t *ui.Theme) style.Color {
 	f := t.TextMuted
 	f.A = uint8(float32(f.A) * 0.7)
 	return f
 }
 
-func (a *app) historyView(c *ui.Context) {
-	h, now := a.openHistory(), c.Now()
-	b := h.build(now)
-	box := ui.Box(c).Grow(1)
-	cols := feedCols(box)
-	sizes := make([]int, len(b.days))
-	for i, g := range b.days {
-		sizes[i] = len(g.entries)
-	}
-	h.lines = feedLayout(sizes, cols)
-	n := 1 + len(h.lines) + 1
-	if _, last := h.list.Visible(); h.more && !h.loading && h.err == nil && last >= n-6 {
-		a.loadHistory(h, true)
-	}
+func (a *app) historyView() {
+	h := a.openHistory()
+	// 页面挂着时也要消费陈旧标记：别处改了进度或隐藏了历史，这里重取（同 homeView）。
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if h.stale && !h.loading && a.history == h {
+			a.openHistory()
+			touch() // 载入中的状态当场显示
+		}
+	})
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	scroll := h.list.state()
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
+	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
+
+	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
+		epoch.Get()
+		b := h.build(a.now)
+		cols := colCount.Get()
+		sizes := make([]int, len(b.days))
+		for i, g := range b.days {
+			sizes[i] = len(g.entries)
+		}
+		h.lines = feedLayout(sizes, cols)
+		out := make([]historyListRow, 0, 2+len(h.lines))
+		out = append(out, historyListRow{key: "head", kind: 0})
+		for _, ln := range h.lines {
+			g := b.days[ln.day]
+			if ln.from < 0 {
+				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln})
+				continue
+			}
+			key := g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
+			out = append(out, historyListRow{key: key, kind: 2, line: ln})
+		}
+		out = append(out, historyListRow{key: "foot", kind: 3})
+		return out
+	}, func(a, b []historyListRow) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
+				return false
+			}
+		}
+		return true
+	})
+
+	h.list.loadNearEnd(6, func() int {
+		if !h.more || h.loading || h.err != nil {
+			return 0
+		}
+		return 1 + len(h.lines) + 1
+	}, func() { a.loadHistory(h, true) })
+
 	box.Children(func() {
-		ui.List(c, &h.list, n, func(i int) {
-			k := i - 1
-			switch {
-			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, locales.In(c.Locale()).NavHistory(), "")
-					h.bar.inFlow(c, &h.list, "history-ctrl", searchMinW, func() {
-						if capsuleTabs(c.Key("range"), &h.seg, locales.In(c.Locale()).CommonAll(), locales.In(c.Locale()).HistoryUnfinished()).Label(locales.In(c.Locale()).HistoryRange()).Shrink(0).Changed() {
-							h.bar.scrollTop(&h.list)
-						}
-					}, func() {
-						searchBoxBind(c, &h.query, locales.In(c.Locale()).HistorySearch(), 220, &h.search)
+		list := ui.List(rowsMemo.Get, func(r historyListRow) string { return r.key }, func(r historyListRow, _ ui.ListRow) {
+			switch r.kind {
+			case 0:
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.NavHistory(), "")
+					ui.Dynamic(func() {
+						// 不订阅 epoch：点分段的写回和这里是同一棵效果，跟着每次 touch 重建会把刚点的选中拆掉。
+						sel := h.seg
+						h.bar.inFlow(&h.list, "history-ctrl", searchMinW, func() {
+							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
+								if sel == h.seg {
+									return
+								}
+								h.seg = sel
+								h.bar.scrollTop(&h.list)
+								touch()
+							})
+							ui.Watch(live(func() int { return h.seg }), func(seg, _ int) {
+								if seg != sel {
+									sel = seg
+									touch()
+								}
+							})
+						}, func() {
+							h.bar.claimSearch(&h.list, searchBoxBind(&h.query, m.HistorySearch(), 220, &h.search))
+						})
 					})
 				})
-			case k == len(h.lines):
-				a.historyFoot(c, h, b)
+			case 3:
+				ui.Dynamic(func() {
+					epoch.Get()
+					a.historyFoot(h, h.build(a.now))
+				})
+			case 1:
+				ui.Dynamic(func() {
+					epoch.Get()
+					b := h.build(a.now)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(b.days) {
+						return
+					}
+					g := b.days[ln.day]
+					sectionHead(feedDayLabel(m, g.date, a.now, true), m.HistorySeriesCount(len(g.entries)), nil).
+						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+				})
 			default:
-				ln := h.lines[k]
-				g := b.days[ln.day]
-				if ln.from < 0 {
-					sectionHead(c, feedDayLabel(locales.In(c.Locale()), g.date, now, true), locales.In(c.Locale()).HistorySeriesCount(len(g.entries)), nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
-					return
-				}
-				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.date, g.entries[j], now) })
+				ui.Dynamic(func() {
+					epoch.Get()
+					b := h.build(a.now)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(b.days) {
+						return
+					}
+					g := b.days[ln.day]
+					cols := colCount.Get()
+					feedRow(ln, cols, func(j int) {
+						if j >= 0 && j < len(g.entries) {
+							a.historyRowView(h, g.date, g.entries[j], a.now)
+						}
+					})
+				})
 			}
-		}).Fill()
-		topEdgeScrim(c, "history-scrim", h.bar.stuck(&h.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		h.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		h.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
+		topEdgeScrimLive("history-scrim", live(func() bool { return h.bar.stuck(&h.list) }))
 	})
 }
 
-func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
-	foot := ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
-	foot.Children(func() {
+func (a *app) historyFoot(h *history, b historyBuild) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 		switch {
 		case h.err != nil:
-			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err(locales.In(c.Locale()))), func() { a.loadHistory(h, false) })
+			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, false) }))
 		case h.loading:
-			spinner(c)
+			spinner()
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
-			title, hint := locales.In(c.Locale()).HistoryFinishedRecent(), locales.In(c.Locale()).HistoryUnfinishedHint()
+			title, hint := m.HistoryFinishedRecent(), m.HistoryUnfinishedHint()
 			switch {
 			case q != "":
-				title, hint = locales.In(c.Locale()).HistoryNoMatch(q), locales.In(c.Locale()).HistorySearchHint()
+				title, hint = m.HistoryNoMatch(q), m.HistorySearchHint()
 			case h.seg == 0:
-				title, hint = locales.In(c.Locale()).HistoryEmpty(), locales.In(c.Locale()).HistoryEmptyHint()
+				title, hint = m.HistoryEmpty(), m.HistoryEmptyHint()
 			}
-			emptyBlock(c, title, hint).Margin(32, 0, 0, 0)
-			if q != "" && softButton(c, locales.In(c.Locale()).CommonClearSearch()).Clicked() {
-				h.query = ""
-			}
+			emptyBlock(title, hint).Style(style.Margin(32, 0, 0, 0))
+			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
+				softButton(m.CommonClearSearch()).OnClick(act(func() { h.query = "" }))
+			})
 		}
 	})
 }
 
-func (a *app) historyRowView(c *ui.Context, h *history, day time.Time, e historyEntry, now time.Time) {
-	t := c.Theme()
+func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	r := e.r
 	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
 	msg := locales.In(c.Locale())
 	stat := readStat(msg, r)
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
 	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
-	feedCell(c, slot).Children(func() {
-		row := feedHead(ui.Row(c)).Label(msg.HistoryEntryLabel(r.title, r.name, stat, feedDayLabel(msg, day, now, true), at))
-		menuOn := a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {
+	feedCell(slot).Children(func() {
+		hov := ui.NewSignal(false)
+		row := feedHead(ui.Row())
+		row.Label(msg.HistoryEntryLabel(r.title, r.name, stat, feedDayLabel(msg, day, now, true), at))
+		menuOpen := a.rowMenuOpen(slot)
+		a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {
 			items := []menuItem{
-				{label: locales.In(c.Locale()).CommonContinueReading(), do: func() { a.readFromHistory(h, r) }},
-				{label: locales.In(c.Locale()).CommonViewDetails(), do: func() { a.openDetailFrom(m, sectionHistory) }},
+				{label: msg.CommonContinueReading(), do: func() { a.readFromHistory(h, r) }},
+				{label: msg.CommonViewDetails(), do: func() { a.openDetailFrom(m, sectionHistory) }},
 			}
 			return append(append(items, a.markMenuItems(r.manga)...),
-				menuItem{separator: true}, menuItem{label: locales.In(c.Locale()).HistoryHide(), danger: true, do: func() { a.hideHistory(h, *r, now) }})
+				menuItem{separator: true}, menuItem{label: msg.HistoryHide(), danger: true, do: func() { a.hideHistory(h, *r, now) }})
 		})
-		lit := row.Hovered() || row.FocusWithin() || menuOn
-		if lit {
-			row.Background(rowHover)
-		}
+		row.OnHover(hov.Set)
+		row.Style(style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() || menuOpen() {
+				return rowHover
+			}
+			return style.Transparent
+		}))
+		show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
 		row.Children(func() {
-			a.feedCover(c, m, sectionHistory, slot)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				feedTitle(c, r.title, false)
-				if h.opening == r.id {
-					feedLine2(c, locales.In(c.Locale()).CommonOpening(), false)
-				} else {
-					feedLine2(c, joinDot(r.name, stat, at), false)
-				}
-				if e.more > 0 {
-					feedMeta(c, msg.HistoryReadMore(e.more))
-				}
+			a.feedCover(m, sectionHistory, slot)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				feedTitle(r.title, false)
+				ui.Show(live(func() bool { return h.opening == r.id }), func() {
+					feedLine2(msg.CommonOpening(), false)
+				})
+				ui.Show(live(func() bool { return h.opening != r.id }), func() {
+					feedLine2(joinDot(r.name, stat, at), false)
+				})
+				ui.Show(live(func() bool { return e.more > 0 }), func() {
+					feedMeta(msg.HistoryReadMore(e.more))
+				})
 			})
-			if !r.done {
-				iconPill(c, msg.HistoryOpenTitle(r.title), iconPlay).Tooltip(locales.In(c.Locale()).CommonContinueReading()).OnClick(func() { a.readFromHistory(h, r) })
-			}
-			bin := ui.ButtonBase(c.Key("hide")).Label(msg.HistoryHideTitle(r.title)).Tooltip(locales.In(c.Locale()).HistoryHide()).
-				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
-			binFg := t.TextMuted
-			if bin.Hovered() {
-				binFg = errText(t)
-				bin.TextColor(binFg)
-			}
-			if !lit {
-				bin.Opacity(0)
-			}
-			bin.Children(func() { animIcon(c, iconTrash, 16, iconAnimOpts{Hovered: bin.Hovered(), Color: binFg}) }).OnClick(func() { a.hideHistory(h, *r, now) })
+			ui.Show(live(func() bool { return !r.done }), func() {
+				iconPill(msg.HistoryOpenTitle(r.title), iconPlay).Tooltip(msg.CommonContinueReading()).OnClick(act(func() { a.readFromHistory(h, r) }))
+			})
+			binHov := ui.NewSignal(false)
+			bin := ui.ButtonBase().Key("hide").Label(msg.HistoryHideTitle(r.title)).Tooltip(msg.HistoryHide()).Style(
+				style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.TextColor(func() style.Color {
+					if binHov.Get() {
+						return errText(t)
+					}
+					return style.Palette.TextMuted
+				}),
+				style.Opacity(func() float32 {
+					if show() {
+						return 1
+					}
+					return 0
+				}),
+			)
+			bin.OnHover(binHov.Set)
+			bin.Children(func() {
+				animIcon(iconTrash, 16, iconAnimOpts{Hovered: binHov.Get, Color: style.Palette.TextMuted})
+			})
+			bin.OnClick(act(func() { a.hideHistory(h, *r, now) }))
 		})
-		row.OnClick(func() { a.readFromHistory(h, r) })
+		row.OnClick(act(func() { a.readFromHistory(h, r) }))
 		a.entryAt(entryKey(entryHistory, r.id), row, feedItemR)
 	})
 }
@@ -330,45 +434,50 @@ func (a *app) readFromHistory(h *history, r *read) {
 	a.readChapterByID(a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source), r.id, entryKey(entryHistory, r.id), func() { h.opening = 0 })
 }
 
-func (a *app) historyBar(c *ui.Context) {
+func (a *app) historyBar() {
 	h := a.history
 	if h == nil {
 		return
 	}
-	floatIsland(c, "history-island", h.bar.stuck(&h.list), func() { a.historyIsland(c, h) })
+	floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() { a.historyIsland(h) })
 }
 
-func (a *app) historyIsland(c *ui.Context, h *history) {
+func (a *app) historyIsland(h *history) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	labels := []string{m.CommonAll(), m.HistoryUnfinished()}
-	items := make([]menuChoice, len(labels))
-	for i, label := range labels {
-		i := i
-		items[i] = menuChoice{
-			label: label,
-			on:    h.seg == i,
-			do: func() {
-				h.seg = i
-				h.bar.scrollTop(&h.list)
-			},
-		}
-	}
-	a.islandChoiceButton(c, "history-range", m.HistoryRange(), labels[min(max(h.seg, 0), len(labels)-1)], items)
-	if barIcon(c, m.HistorySearch(), iconSearch, 15, h.query != "").Clicked() {
-		h.bar.scrollTop(&h.list)
-		h.search.Focus(c)
-	}
-	islandBackToTop(c, func() { h.bar.scrollTop(&h.list) })
+	a.islandChoiceButtonLive("history-range", m.HistoryRange(),
+		func() string { return labels[min(max(h.seg, 0), len(labels)-1)] },
+		func() []menuChoice {
+			items := make([]menuChoice, len(labels))
+			for i, label := range labels {
+				i := i
+				items[i] = menuChoice{
+					label: label,
+					on:    h.seg == i,
+					do: func() {
+						h.seg = i
+						h.bar.scrollTop(&h.list)
+					},
+				}
+			}
+			return items
+		})
+	barIconLive(m.HistorySearch(), iconSearch, 15, func() bool { return h.query != "" }).OnClick(act(func() {
+		h.bar.toSearch(&h.list)
+	}))
+	islandBackToTop(func() { h.bar.scrollTop(&h.list) })
 }
 
-func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
-	searchBoxBind(c, query, placeholder, w, nil)
+func searchBox(query *string, placeholder string, w float32) {
+	searchBoxBind(query, placeholder, w, nil)
 }
 
-func searchBoxBind(c *ui.Context, query *string, placeholder string, w float32, handle *ui.Handle) {
-	row, in := kitTextInput(c.Key(query), query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
-	row.MinWidth(98).Shrink(100)
+func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) *ui.TextInputElement {
+	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
+	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // 定宽的输入框默认不缩
 	if handle != nil {
-		in.Bind(handle)
+		in.Ref(handle)
 	}
+	return in
 }

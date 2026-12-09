@@ -110,21 +110,23 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.visible) == 3 })
 	h.until("快照存好", h.snapSaved)
 
-	h.a.signOut()
+	act(func() { h.a.signOut() })()
 	if h.snapSaved() {
 		t.Fatal("退出登录后快照还在")
 	}
 
 	// 上一个账号留下的快照：重新登录（可能是另一个人）时不显示，并且删掉
 	lib := backend.Library{Categories: []backend.Category{}, Manga: []backend.Manga{{}}}
-	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.owner(), snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
+	act(func() {
+		h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.owner(), snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
+	})()
 	if !h.snapSaved() {
 		t.Fatal("没能造出旧快照")
 	}
 	release := h.fake.Hold("Library")
 	defer release()
 	h.settle()
-	h.a.username = "" // 退出登录后用户名还留在框里
+	act(func() { h.a.username = "" })() // 退出登录后用户名还留在框里
 	h.login(apitest.Password)
 	h.until("进主界面", func() bool { return h.a.screen == screenMain })
 	h.settle()

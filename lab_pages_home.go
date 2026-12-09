@@ -7,6 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -157,21 +158,29 @@ func labDownloadQueue(works []*manga) []download {
 
 // homeCardsPage 展示首页的其余小组件：继续阅读（两种样式、三档宽度、空和载入状态）、好久没看、稍后再看、随便看看、下载。
 // 卡片都调业务里的同一批函数，封面会打开详情，Lab 没连服务端，卡片内容按首页编辑模式的做法不接指针。
-func (l *labState) homeCardsPage(c *ui.Context) {
+func (l *labState) homeCardsPage() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	h := l.homeCards()
 	a := l.host
-	canvas := kitTokens(c).Canvas
+	canvas := kitTokens().Canvas
+	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里。
+	ui.Dynamic(func() {
+		epoch.Get()
+		l.homeCardsBody(m, h, a, canvas)
+	})
+}
 
-	l.labSpecimenOn(c, canvas, homeModuleTitle(m, "continue"), "continueBlock · contCard · contTicket · contEmpty", func() {
-		ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-			capsuleTabs(c.Key("home-cont-style"), &h.contStyle, m.LabHomeStylePlain(), m.LabHomeStyleTicket())
-			capsuleTabs(c.Key("home-cont-width"), &h.contWidth, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
-			capsuleTabs(c.Key("home-cont-state"), &h.contState, m.LabHomeReading(), m.LabHomeNotStarted(), m.LabHomeCaughtUp(), m.LabChartsLoading())
-			softButton(c.Key("home-cont-next"), m.LabHomeNextWork()).Disabled(h.contState != 0).OnClick(func() {
+func (l *labState) homeCardsBody(m locales.Messages, h *labHomeData, a *app, canvas s.Color) {
+	l.labSpecimenOn(canvas, homeModuleTitle(m, "continue"), "continueBlock · contCard · contTicket · contEmpty", func() {
+		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			capsuleTabs(&h.contStyle, m.LabHomeStylePlain(), m.LabHomeStyleTicket())
+			capsuleTabs(&h.contWidth, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
+			capsuleTabs(&h.contState, m.LabHomeReading(), m.LabHomeNotStarted(), m.LabHomeCaughtUp(), m.LabChartsLoading())
+			softButton(m.LabHomeNextWork()).Disabled(h.contState != 0).OnClick(act(func() {
 				h.page.cur = (h.page.cur + 1) % max(len(h.page.reads), 1)
 				l.logEvent(m.LabHomeNextWork())
-			})
+			}))
 		})
 		// 样式存在首页布局里；Lab 的宿主不保存配置，按选中的样式改就行
 		if a.cfg.Home.Style == nil {
@@ -179,41 +188,41 @@ func (l *labState) homeCardsPage(c *ui.Context) {
 		}
 		a.cfg.Home.Style["continue"] = contStyles[h.contStyle].id
 		p := [...]*homePage{h.page, h.start, h.caught, h.wait}[h.contState]
-		l.labHomeCard(c, "continue", p, h.contWidth, true)
-		l.chartsInertNote(c)
+		l.labHomeCard("continue", p, h.contWidth, true)
+		l.chartsInertNote()
 	})
 
-	l.labSpecimenOn(c, canvas, homeModuleTitle(m, "stale"), "staleBlock · homeTileRow · homeCoverTile", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("home-stale-width"), &h.staleIdx, m.LabChartsHalf(), m.LabChartsFull())
+	l.labSpecimenOn(canvas, homeModuleTitle(m, "stale"), "staleBlock · homeTileRow · homeCoverTile", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&h.staleIdx, m.LabChartsHalf(), m.LabChartsFull())
 		})
-		l.labHomeCard(c, "stale", h.page, h.staleIdx, true)
+		l.labHomeCard("stale", h.page, h.staleIdx, true)
 	})
 
-	l.labSpecimenOn(c, canvas, homeModuleTitle(m, "later"), "laterBlock · markTimes · homeAllButton", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("home-later-width"), &h.laterIdx, m.LabChartsHalf(), m.LabChartsFull())
+	l.labSpecimenOn(canvas, homeModuleTitle(m, "later"), "laterBlock · markTimes · homeAllButton", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&h.laterIdx, m.LabChartsHalf(), m.LabChartsFull())
 		})
-		l.labHomeCard(c, "later", h.page, h.laterIdx, true)
+		l.labHomeCard("later", h.page, h.laterIdx, true)
 	})
 
-	l.labSpecimenOn(c, canvas, homeModuleTitle(m, "random"), "randomBlock · PickBatch · homeSwapAnim", func() {
-		ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-			capsuleTabs(c.Key("home-random-width"), &h.randomIdx, m.LabChartsHalf(), m.LabChartsFull())
+	l.labSpecimenOn(canvas, homeModuleTitle(m, "random"), "randomBlock · PickBatch · homeSwapAnim", func() {
+		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			capsuleTabs(&h.randomIdx, m.LabChartsHalf(), m.LabChartsFull())
 			// 卡片标题行里的「换一批」跟着内容不接指针，这里放一个同样只加批次号的按钮
-			softButton(c.Key("home-random-shuffle"), m.HomeRandomNewBatchShort()).OnClick(func() {
+			softButton(m.HomeRandomNewBatchShort()).OnClick(act(func() {
 				h.page.batch++
 				l.logEvent(m.HomeRandomNewBatch())
-			})
+			}))
 		})
-		l.labHomeCard(c, "random", h.page, h.randomIdx, true)
+		l.labHomeCard("random", h.page, h.randomIdx, true)
 	})
 
-	l.labSpecimenOn(c, canvas, homeModuleTitle(m, "downloads"), "downloadsBlock · homeDownloadRow · homeDownloadState", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("home-dl-tabs"), &h.dlIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabHomePaused())
+	l.labSpecimenOn(canvas, homeModuleTitle(m, "downloads"), "downloadsBlock · homeDownloadRow · homeDownloadState", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&h.dlIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabHomePaused())
 		})
 		a.downloads.running = h.dlIdx != 2
-		l.labHomeCard(c, "downloads", h.page, min(h.dlIdx, 1), true)
+		l.labHomeCard("downloads", h.page, min(h.dlIdx, 1), true)
 	})
 }

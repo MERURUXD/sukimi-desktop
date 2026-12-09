@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,107 +57,119 @@ func glassSaved(cfg *config, dark bool) **glassTuning {
 	return &cfg.GlassLight
 }
 
-func (a *app) glassSettings(c *ui.Context) {
+func (a *app) glassSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	dark := t.Dark
 	mode := m.SettingsGlassLight()
 	if dark {
 		mode = m.SettingsGlassDark()
 	}
-	tuned := *glassSaved(a.cfg, dark) != nil
-	settingsSection(c, m.SettingsGlass(), "", func() { a.glassRows(c, m, mode, dark, tuned) })
+	settingsSection(m.SettingsGlass(), "", func() { a.glassRows(m, mode, dark) })
 }
 
-func (a *app) glassRows(c *ui.Context, m locales.Messages, mode string, dark, tuned bool) {
-	t := c.Theme()
-	style := a.cfg.glassStyle()
-	a.settingPick(c, "settings-glass-style", m.SettingsGlassStyle(), "", pairs(glassStyleOptions(m)), glassStyles[style].value, false, func(v string) {
-		a.cfg.GlassStyle = v
-		setGlassStyle(a.cfg.glassStyle())
-		a.saveConfig()
-	})
+// glassRows 不用 epoch Dynamic：滑条 OnChange 会 touch，整节重建会打断拖动。
+// 会变的部分走 live / settingsShow；调参写 glassTuned 与配置，bridge 的 touch 只刷新绑定。
+func (a *app) glassRows(m locales.Messages, mode string, dark bool) {
+	a.settingPickLive("settings-glass-style", m.SettingsGlassStyle(), "",
+		func() [][2]string { return pairs(glassStyleOptions(m)) },
+		live(func() string { return glassStyles[a.cfg.glassStyle()].value }),
+		nil,
+		act1(func(v string) {
+			a.cfg.GlassStyle = v
+			setGlassStyle(a.cfg.glassStyle())
+			a.saveConfig()
+		}))
 	// 其余材质不读这套参数
-	if style != glassLiquid {
-		return
-	}
-	reflectOn := a.cfg.glassReflect()
-	if settingSwitch(c, m.SettingsGlassReflect(), m.SettingsGlassReflectHint(), reflectOn, false) {
-		reflectOn = !reflectOn
-		a.cfg.GlassReflect = onOff(reflectOn)
-		setGlassEnvReflect(reflectOn)
-		a.saveConfig()
-	}
-	state := m.SettingsGlassDefault()
-	if tuned {
-		state = m.SettingsGlassTuned()
-	}
-	settingRow(c, m.SettingsGlassParams(), m.SettingsGlassParamsHint(mode, state), func() {
-		ui.Row(c).Gap(8).Shrink(0).Children(func() {
-			if tuned && softButton(c.Key("settings-glass-reset"), m.SettingsGlassRestoreDefault()).Clicked() {
-				*glassSaved(a.cfg, dark) = nil
-				setGlassTuning(dark, glassDefaults(dark))
+	settingsShow(live(func() bool { return a.cfg.glassStyle() == glassLiquid }), func() {
+		settingSwitch(m.SettingsGlassReflect(), m.SettingsGlassReflectHint(),
+			live(func() bool { return a.cfg.glassReflect() }), nil,
+			act1(func(v bool) {
+				a.cfg.GlassReflect = onOff(v)
+				setGlassEnvReflect(v)
 				a.saveConfig()
+			}))
+		settingRowLive(m.SettingsGlassParams(), live(func() string {
+			state := m.SettingsGlassDefault()
+			if *glassSaved(a.cfg, dark) != nil {
+				state = m.SettingsGlassTuned()
 			}
-			label := m.SettingsGlassAdjust()
-			if a.glassTunerOpen {
-				label = m.SettingsGlassCollapse()
-			}
-			if softButton(c.Key("settings-glass-toggle"), label).Clicked() {
-				a.glassTunerOpen = !a.glassTunerOpen
-			}
-		})
-	})
-	if !a.glassTunerOpen {
-		return
-	}
-	cur := glassTuned[b2i(dark)]
-	settingsTile(c).Children(func() { glassPreview(c) })
-	for _, gp := range glassParams {
-		label := settingsGlassParamLabel(m, gp.id)
-		f := gp.field(&cur)
-		v := float64(*f)
-		shown := v
-		if gp.format == "%.0f%%" {
-			shown = v * 100
-		}
-		settingRow(c, label, "", func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf(gp.format, shown)).FontSize(fontBody).TextColor(t.TextMuted).
-					FontFeatures("tnum").Width(44).TextAlign(ui.End)
-				if slider(c.Key("settings-glass-"+gp.id), &v, gp.min, gp.max).Step(gp.step).Width(220).Label(label).Changed() {
-					*f = float32(v)
-					setGlassTuning(dark, cur)
-					saved := cur
-					*glassSaved(a.cfg, dark) = &saved
-					a.saveConfig()
-				}
+			return m.SettingsGlassParamsHint(mode, state)
+		}), func() {
+			ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
+				settingsShow(live(func() bool { return *glassSaved(a.cfg, dark) != nil }), func() {
+					softButton(m.SettingsGlassRestoreDefault()).Key("settings-glass-reset").OnClick(act(func() {
+						*glassSaved(a.cfg, dark) = nil
+						setGlassTuning(dark, glassDefaults(dark))
+						a.saveConfig()
+					}))
+				})
+				softButtonLive(live(func() string {
+					if a.glassTunerOpen {
+						return m.SettingsGlassCollapse()
+					}
+					return m.SettingsGlassAdjust()
+				})).Key("settings-glass-toggle").OnClick(act(func() {
+					a.glassTunerOpen = !a.glassTunerOpen
+				}))
 			})
 		})
-	}
+		settingsShow(live(func() bool { return a.glassTunerOpen }), func() {
+			settingsTile().Children(func() { glassPreview() })
+			for _, gp := range glassParams {
+				gp := gp
+				label := settingsGlassParamLabel(m, gp.id)
+				cur := glassTuned[b2i(dark)]
+				v := float64(*gp.field(&cur))
+				settingRow(label, "", func() {
+					ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						ui.Text(live(func() string {
+							cur := glassTuned[b2i(dark)]
+							shown := float64(*gp.field(&cur))
+							if gp.format == "%.0f%%" {
+								shown *= 100
+							}
+							return fmt.Sprintf(gp.format, shown)
+						})).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.Width(44), s.TextAlign(s.End))
+						// bridge 已 touch；这里只写材质与配置，避免再包 act 也无妨，但不重建本节。
+						slider(&v, gp.min, gp.max, ui.SliderOptions{Step: gp.step}).Style(s.Width(220)).Label(label).OnChange(func() {
+							cur := glassTuned[b2i(dark)]
+							*gp.field(&cur) = float32(v)
+							setGlassTuning(dark, cur)
+							saved := cur
+							*glassSaved(a.cfg, dark) = &saved
+							a.saveConfig()
+						})
+					})
+				})
+			}
+		})
+	})
 }
 
 // glassPreviewW 是玻璃调参预览条的宽，设置内容铺满后它仍固定宽，不随窗口拉长。
 const glassPreviewW = 640
 
-func glassPreview(c *ui.Context) {
+func glassPreview() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
-	stripes := []ui.Color{
-		ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
-		ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 30),
+	t := ui.Untrack(c.Theme)
+	stripes := []s.Color{
+		s.RGB(236, 92, 112), s.RGB(28, 28, 34), s.RGB(250, 214, 92), s.RGB(72, 132, 230),
+		s.RGB(245, 245, 245), s.RGB(56, 178, 140), s.RGB(150, 90, 210), s.RGB(30, 30, 30),
 	}
-	ui.Box(c).Size(glassPreviewW, 176).Radius(12).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
-		ui.Row(c).Absolute().Left(120).Top(0).Size(glassPreviewW-120, 176).Children(func() {
+	ui.Box().Style(s.Width(glassPreviewW), s.Height(176), s.Radius(12), s.Overflow(s.Clip), s.Margin(4, 0, 8, 0)).Label(m.SettingsGlassPreview()).Children(func() {
+		ui.Row().Style(s.Position(s.Absolute), s.Left(120), s.Top(0), s.Width(glassPreviewW-120), s.Height(176)).Children(func() {
 			for i := range 20 {
-				ui.Box(c).Size((glassPreviewW-120)/20, 176).Background(stripes[i%len(stripes)])
+				ui.Box().Style(s.Width((glassPreviewW-120)/20), s.Height(176), s.Background(stripes[i%len(stripes)]))
 			}
 		})
-		navGlass(ui.Row(c).Absolute().Left(16).Top(16).Size(glassPreviewW-32, 44).Padding(4).Gap(6).Radius(22).AlignItems(ui.Center)).
+		navGlass(ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Top(16), s.Padding(4), s.Gap(6), s.Radius(22), s.Align(s.Center), s.Width(glassPreviewW-32), s.Height(44))).
 			Children(func() {
-				ui.Text(c, m.SettingsGlassPreviewAll(45)).FontSize(fontBody).FontWeight(600).Padding(0, 12)
-				ui.Text(c, m.SettingsGlassPreviewFollowing(15)).FontSize(fontBody).Padding(0, 12)
-				ui.Box(c).Grow(1)
+				ui.Text(m.SettingsGlassPreviewAll(45)).Style(s.FontSize(fontBody), s.FontWeight(600), s.Padding(0, 12))
+				ui.Text(m.SettingsGlassPreviewFollowing(15)).Style(s.FontSize(fontBody), s.Padding(0, 12))
+				ui.Box().Style(s.Grow(1))
 				for _, item := range []struct {
 					key, label string
 					selected   bool
@@ -164,14 +177,14 @@ func glassPreview(c *ui.Context) {
 					{"sort", m.SettingsGlassPreviewSort(), false},
 					{"filter", m.SettingsGlassFilter(), true},
 				} {
-					glassButton(ui.ButtonBase(c.Key("settings-glass-preview-"+item.key)).Label(item.label).Height(36).Padding(0, 14).Radius(18), t, item.selected).
-						Children(func() { ui.Text(c, item.label).FontSize(fontBody).SingleLine() })
+					glassButton(ui.ButtonBase().Key("settings-glass-preview-"+item.key).Label(item.label).Style(s.Height(36), s.Padding(0, 14), s.Radius(18)), t, item.selected).
+						Children(func() { ui.Text(item.label).Style(s.FontSize(fontBody), s.SingleLine(true)) })
 				}
 			})
-		navGlass(ui.Column(c).Absolute().Right(16).Bottom(16).Width(260).Padding(14, 16).Gap(4).Radius(sheetR)).
+		navGlass(ui.Column().Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Width(260), s.Padding(14, 16), s.Gap(4), s.Radius(sheetR))).
 			Children(func() {
-				ui.Text(c, m.SettingsGlassPreviewProgress()).FontSize(fontSmall).TextColor(t.TextMuted)
-				ui.Text(c, m.SettingsGlassPreviewCaption()).FontSize(fontBody).FontWeight(600)
+				ui.Text(m.SettingsGlassPreviewProgress()).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted))
+				ui.Text(m.SettingsGlassPreviewCaption()).Style(s.FontSize(fontBody), s.FontWeight(600))
 			})
 	})
 }

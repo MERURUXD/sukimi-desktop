@@ -12,6 +12,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type homeGPUResult struct {
@@ -86,7 +88,7 @@ func TestHomeGPUProbe(t *testing.T) {
 				t.Fatal("没有演示素材：", err)
 			}
 			h.fake.Chapters = 8
-			h.tt.SetSize(1280, 900)
+			h.tt.Resize(1280, 900)
 			h.tt.SetScale(1.25)
 			h.connect()
 			h.until("首页和封面", func() bool {
@@ -97,7 +99,7 @@ func TestHomeGPUProbe(t *testing.T) {
 				r, ok := p.current()
 				return ok && h.a.homeManga(r).image != nil
 			})
-			h.tt.Move(1, 899)
+			h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 			h.tt.Advance(2 * time.Second)
 
 			positionHomeGPUScenario(t, h, scenario)
@@ -128,7 +130,7 @@ func TestHomeGPUProbe(t *testing.T) {
 			}
 			prevSeq := initialFrame.Seq
 			consume := func(index int, start time.Time, beforeY float32) (homeGPUSample, bool) {
-				afterY := h.a.homePage.scroll.Y
+				afterY := h.a.homePage.scroll.Y()
 				actual := afterY - beforeY
 				if math.Abs(float64(actual)) <= 0.01 {
 					firstErr = fmt.Sprintf("第 %d 帧滚动无效：%.4f -> %.4f", index, beforeY, afterY)
@@ -167,9 +169,9 @@ func TestHomeGPUProbe(t *testing.T) {
 				if index%2 == 1 {
 					dy = -dy
 				}
-				beforeY := h.a.homePage.scroll.Y
+				beforeY := h.a.homePage.scroll.Y()
 				start := time.Now()
-				h.tt.Scroll(700, 500, 0, dy)
+				h.tt.Scroll(homeGPUPointer, 0, dy)
 				return consume(index, start, beforeY)
 			}
 
@@ -221,24 +223,27 @@ func TestHomeGPUProbe(t *testing.T) {
 	}
 }
 
+// homeGPUPointer 是滚动时指针所在的位置：首页内容区中部。
+var homeGPUPointer = ui.Point{X: 700, Y: 500}
+
 // positionHomeGPUScenario uses rendered cards rather than the removed
 // fixed-height home banner. Both scenarios must leave room for the scroll
 // benchmark to move on the first frame, instead of starting at a clamp.
 func positionHomeGPUScenario(t *testing.T, h *harness, scenario string) {
 	t.Helper()
-	scroll := &h.a.homePage.scroll
+	scroll := h.a.homePage.scroll
 	hero, ok := h.tt.Find(zh.HomeModuleContinue())
 	if !ok || hero.H <= 0 {
 		t.Fatal("找不到继续阅读组件")
 	}
-	heroBottom := scroll.Y + hero.Y + hero.H
+	heroBottom := scroll.Y() + hero.Y + hero.H
 
 	switch scenario {
 	case "hero":
-		h.tt.Scroll(700, 500, 0, 100)
+		h.tt.Scroll(homeGPUPointer, 0, 100)
 		h.tt.Advance(time.Second)
-		if scroll.Y <= 0 || scroll.Y >= heroBottom {
-			t.Fatalf("hero 场景需要继续阅读组件仍可见：scroll.Y=%.4f，组件底部=%.4f", scroll.Y, heroBottom)
+		if scroll.Y() <= 0 || scroll.Y() >= heroBottom {
+			t.Fatalf("hero 场景需要继续阅读组件仍可见：scroll.Y=%.4f，组件底部=%.4f", scroll.Y(), heroBottom)
 		}
 	case "modules":
 		head, ok := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
@@ -246,13 +251,13 @@ func positionHomeGPUScenario(t *testing.T, h *harness, scenario string) {
 			t.Fatal("找不到阅读统计分组")
 		}
 		const backoff = 40
-		h.tt.Wheel(700, 500, 0, max(head.Y-90, heroBottom-scroll.Y+backoff+8))
+		h.tt.Scroll(homeGPUPointer, 0, max(head.Y-90, heroBottom-scroll.Y()+backoff+8))
 		h.tt.Advance(time.Second)
 		// 如果到达内容底部，先退一点，为第一帧往复滚动留余量。
-		h.tt.Scroll(700, 500, 0, -backoff)
+		h.tt.Scroll(homeGPUPointer, 0, -backoff)
 		h.tt.Advance(time.Second)
-		if scroll.Y <= heroBottom {
-			t.Fatalf("modules 场景仍有继续阅读组件可见：scroll.Y=%.4f，需要 > %.4f", scroll.Y, heroBottom)
+		if scroll.Y() <= heroBottom {
+			t.Fatalf("modules 场景仍有继续阅读组件可见：scroll.Y=%.4f，需要 > %.4f", scroll.Y(), heroBottom)
 		}
 	default:
 		t.Fatalf("未知首页 GPU 场景 %q", scenario)

@@ -1,98 +1,121 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // upscaleSupported 为假时整节不显示：没有推理实现，插件下了也用不上。
 var upscaleSupported = upscale.Supported
 
-func (a *app) upscaleSettings(c *ui.Context) {
+func (a *app) upscaleSettings() {
+	c := ui.Current()
 	if !upscaleSupported {
 		return
 	}
 	m := locales.In(c.Locale())
 	if !a.upscalePluginAvailable() {
-		settingsSection(c, m.SettingsUpscaleSection(), "", func() { settingsNote(c, m.SettingsUpscaleNoDirectory()) })
+		settingsSection(m.SettingsUpscaleSection(), "", func() { settingsNote(m.SettingsUpscaleNoDirectory()) })
 		return
 	}
-	settingsSection(c, m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(c, m) })
+	settingsSection(m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(m) })
 }
 
-func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
-	installed := a.upscaleInstalled()
-
-	for _, spec := range a.upscaleManager().Engines() {
-		spec := spec
-		title, roleHint := upscaleEngineLabel(m, spec.ID)
-		job := a.upscale.installing[spec.ID]
-		isInstalled := installed[spec.ID]
-		requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
-		hint := roleHint
-		if job != nil {
-			pct := 0
-			if job.total > 0 {
-				pct = min(100, max(0, int(job.done*100/job.total)))
-			}
-			hint = m.SettingsUpscaleDownloading(pct)
-		} else if isInstalled {
-			if requiresMissing {
-				hint = m.SettingsUpscaleRequiresBase()
-			} else {
-				hint = m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
-			}
+func (a *app) upscaleRows(m locales.Messages) {
+	// 只按行的结构重建：整组跟着状态重建的话，缓存上限的输入框每打一个字就换一个。
+	// 下载进度、占用这些文字各自更新。
+	type shape struct {
+		engines          string
+		hasAI, cacheRows bool
+	}
+	ui.DynamicOn(live(func() shape {
+		installed := a.upscaleInstalled()
+		var k shape
+		for _, spec := range a.upscaleManager().Engines() {
+			k.engines += fmt.Sprintf("%s %t %t %q;", spec.ID, installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
 		}
-		settingRow(c, title, hint, func() {
-			ui.Row(c.Key("upscale-engine-" + string(spec.ID))).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				switch {
+		k.hasAI = upscale.HasInstalled(installed)
+		if a.upscaleCache() != nil {
+			if !a.upscale.cacheKnown {
+				a.refreshUpscaleCacheUsage()
+			}
+			k.cacheRows = k.hasAI || a.upscale.cacheBytes > 0
+		}
+		return k
+	}), func(k shape) {
+		installed := a.upscaleInstalled()
+
+		for _, spec := range a.upscaleManager().Engines() {
+			spec := spec
+			title, roleHint := upscaleEngineLabel(m, spec.ID)
+			job := a.upscale.installing[spec.ID]
+			isInstalled := installed[spec.ID]
+			requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
+			hint := live(func() string {
+				switch job := a.upscale.installing[spec.ID]; {
 				case job != nil:
-					spinner(c).Size(16, 16)
-					softButton(c.Key("settings-upscale-cancel-"+string(spec.ID)), m.SettingsUpscaleCancel()).OnClick(func() {
-						a.cancelEngineInstall(spec.ID)
-					})
-				case isInstalled:
-					softButton(c.Key("settings-upscale-uninstall-"+string(spec.ID)), m.SettingsUpscaleUninstall()).OnClick(func() {
-						a.uninstallEngine(spec.ID)
-					})
-				default:
-					softButton(c.Key("settings-upscale-install-"+string(spec.ID)), m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
-						Disabled(requiresMissing).
-						OnClick(func() {
-							a.startEngineInstall(spec.ID)
-						})
+					pct := 0
+					if job.total > 0 {
+						pct = min(100, max(0, int(job.done*100/job.total)))
+					}
+					return m.SettingsUpscaleDownloading(pct)
+				case !isInstalled:
+					return roleHint
+				case requiresMissing:
+					return m.SettingsUpscaleRequiresBase()
 				}
+				return m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
 			})
-		})
-		if msg := a.upscale.err[spec.ID]; msg != "" {
-			settingsProblem(c, msg, nil)
-		}
-	}
-
-	hasAI := upscale.HasInstalled(installed)
-	cf := a.cfg
-	if hasAI {
-		activeModel := cf.upscaleModel()
-		if !upscale.ModelAvailable(activeModel, installed) {
-			activeModel = upscale.ModelWaifu2xV3Art
-		}
-		a.settingPick(c, "settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
-			pairs(upscaleModelOptions(m, installed)), string(activeModel), false, a.setUpscaleModel)
-	}
-
-	if a.upscaleCache() != nil {
-		if !a.upscale.cacheKnown {
-			a.refreshUpscaleCacheUsage()
-		}
-		if hasAI || a.upscale.cacheBytes > 0 {
-			limitMB := cf.UpscaleCacheLimitMB
-			if limitMB <= 0 {
-				limitMB = upscaleCacheLimitDefaultMB
+			settingRowLive(title, hint, func() {
+				ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					switch {
+					case job != nil:
+						spinner().Style(s.Width(16), s.Height(16))
+						softButton(m.SettingsUpscaleCancel()).OnClick(act(func() {
+							a.cancelEngineInstall(spec.ID)
+						}))
+					case isInstalled:
+						softButton(m.SettingsUpscaleUninstall()).OnClick(act(func() {
+							a.uninstallEngine(spec.ID)
+						}))
+					default:
+						softButton(m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
+							Disabled(requiresMissing).
+							OnClick(act(func() {
+								a.startEngineInstall(spec.ID)
+							}))
+					}
+				})
+			})
+			if msg := a.upscale.err[spec.ID]; msg != "" {
+				settingsProblem(msg, nil)
 			}
-			a.settingText(c, "upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
+		}
+
+		if k.hasAI {
+			active := func() string {
+				if model := a.cfg.upscaleModel(); upscale.ModelAvailable(model, installed) {
+					return string(model)
+				}
+				return string(upscale.ModelWaifu2xV3Art)
+			}
+			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
+				func() [][2]string { return pairs(upscaleModelOptions(m, installed)) }, live(active), nil, a.setUpscaleModel)
+		}
+
+		if k.cacheRows {
+			limit := func() string {
+				if mb := a.cfg.UpscaleCacheLimitMB; mb > 0 {
+					return strconv.Itoa(mb)
+				}
+				return strconv.Itoa(upscaleCacheLimitDefaultMB)
+			}
+			a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), limit,
 				textOpts{number: true, unit: "MB"}, func(v string) error {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1 {
@@ -106,13 +129,13 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 					}
 					return nil
 				})
-			settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
-				softButton(c.Key("settings-upscale-cache-clear"), m.SettingsUpscaleClearCache()).
-					Disabled(a.upscale.cacheBytes == 0).
-					OnClick(a.clearUpscaleCache)
+			settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
+				softButton(m.SettingsUpscaleClearCache()).
+					Disabled(live(func() bool { return a.upscale.cacheBytes == 0 })).
+					OnClick(act(a.clearUpscaleCache))
 			})
 		}
-	}
+	})
 }
 
 func (a *app) upscalePluginAvailable() bool {

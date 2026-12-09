@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,9 +12,9 @@ var rowSlideAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Mi
 type rowSlideMark struct{ group any }
 
 // 在项的 Children 内调用，用可跨项滑动的共享底色替代 Background。
-func rowSlide(c *ui.Context, group any, fill ui.Color, r float32) {
-	b := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).ZIndex(-1).Radius(r).Background(fill)
-	if !kitPrefs(c).ReduceMotion {
-		b.Transition(ui.ElementTransition{Match: rowSlideMark{group}, Animation: &rowSlideAnim})
+func rowSlide(group any, fill s.Color, r float32) {
+	b := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-1), s.Radius(r), s.Background(fill))
+	if !kitPrefs().ReduceMotion {
+		b.Style(ui.Animate(&ui.Transition{Position: true, Size: true, Match: rowSlideMark{group}, Animation: rowSlideAnim}))
 	}
 }

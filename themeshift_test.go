@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,13 +22,13 @@ func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive
 	h.fake.Mangas = 3
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	got := []mygo.ThemeSource{}
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, s) }
 	return h, &got, func() { h.tt.SetDark(got[len(got)-1] == mygo.ThemeDark) }
 }
 
-func sameColor(got color.RGBA, want ui.Color) bool {
+func sameColor(got color.RGBA, want style.Color) bool {
 	near := func(a, b uint8) bool { d := int(a) - int(b); return d >= -1 && d <= 1 }
 	return near(got.R, want.R) && near(got.G, want.G) && near(got.B, want.B)
 }
@@ -50,7 +51,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 		t.Error("减少动画时不该有过渡")
 	}
 	h.tt.SetDark(true)
-	if _, ok := h.tt.Access(zh.ThemeSwitchLight()); !ok {
+	if _, ok := h.tt.AccessNamed(zh.ThemeSwitchLight()); !ok {
 		t.Errorf("深色下按钮该叫「切换到浅色」；界面文字 %q", h.tt.Texts())
 	}
 	h.openSettings(zh.SettingsTabLook())
@@ -71,7 +72,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	h.a.themeOverride = "dark"
+	act(func() { h.a.themeOverride = "dark" })()
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceLight()), zh.SettingsAppearanceSystem())
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
 		t.Errorf("选回跟随系统：调用 %q，临时 %q", got, h.a.themeOverride)
@@ -81,11 +82,12 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	heavyTest(t)
 	h, sources, arrive := shiftHarness(t)
-	btn, ok := h.tt.Access(zh.ThemeSwitchDark())
+	btn, ok := h.tt.AccessNamed(zh.ThemeSwitchDark())
 	if !ok {
 		t.Fatal("侧栏里没有切换按钮")
 	}
 	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame() // 旧画面在点击那帧绘制时截下，下一帧换外观
 	s := h.a.shift
 	if s == nil || !s.shot || s.stage != shiftReveal {
 		t.Fatalf("点完该拍到旧画面等着揭开：%+v", s)
@@ -136,11 +138,13 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.until("封面", h.coversLanded) // 逐像素比对，载入流光会被算进差异
-	btn, _ := h.tt.Access(zh.ThemeSwitchDark())
-	h.tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	h.tt.Advance(coverFadeIn)     // 渐显末段差一个色阶，也要等它走完
+	btn, _ := h.tt.AccessNamed(zh.ThemeSwitchDark())
+	h.tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
 	before := h.tt.Image()
 	h.click(zh.ThemeSwitchDark())
+	h.tt.Frame()
 	if s := h.a.shift; s == nil || s.stage != shiftReveal {
 		t.Fatalf("没拍到：%+v", s)
 	}
@@ -161,12 +165,12 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 
 	h.tt.SetDark(true)
 	h.tt.Advance(time.Second)
-	h.tt.Move(400, 300)
+	h.tt.MoveTo(ui.Point{X: 400, Y: 300})
 	h.tt.Advance(time.Second)
 	moon := h.tt.Image().SubImage(skip).(*image.RGBA)
 	h.click(zh.NavSettings())
 	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
-	there, ok := h.tt.Access(zh.ThemeSwitchLight())
+	there, ok := h.tt.AccessNamed(zh.ThemeSwitchLight())
 	if !ok || there.Bounds != btn.Bounds {
 		t.Fatalf("设置页的按钮该在同一个位置：%v，原来 %v", there.Bounds, btn.Bounds)
 	}
@@ -184,7 +188,7 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.openSettings(zh.SettingsTabLook())
-	btn, ok := h.tt.Access(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
+	btn, ok := h.tt.AccessNamed(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
 	if !ok {
 		t.Fatal("外观下拉不见了")
 	}
@@ -244,15 +248,15 @@ func TestThemeShiftArtifacts(t *testing.T) {
 		{"浅色", zh.ThemeSwitchLight()},
 	} {
 		mode, label := tc.mode, tc.label
-		btn, ok := h.tt.Access(label)
+		btn, ok := h.tt.AccessNamed(label)
 		if !ok {
 			t.Fatalf("没有「%s」", label)
 		}
 		cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-		h.tt.Move(600, 400)
+		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 		h.tt.Advance(400 * time.Millisecond)
 		frames := []image.Image{corner()}
-		h.tt.Move(cx, cy)
+		h.tt.MoveTo(ui.Point{X: cx, Y: cy})
 		h.tt.Advance(90 * time.Millisecond)
 		frames = append(frames, corner())
 		h.tt.Advance(300 * time.Millisecond)

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -13,9 +14,10 @@ import (
 // 假数据默认阅读状态：作品 1 至第 2 话第 3 页，作品 2 读完前 2 话，作品 3 至第 1 话第 3 页。
 func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	t.Helper()
-	h := newHarness(t, "NONE", nil, "")
+	// 假数据的阅读时间是相对现在往前推 7 / 14 / 21 小时，从墙钟起跑时凌晨全落进「昨天」；定在当天中午。
+	y, mo, d := time.Now().Date()
+	h := newHarnessAt(t, "NONE", nil, "", nil, time.Date(y, mo, d, 12, 0, 0, 0, time.Local))
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
-	h.fake.Now = h.tt.Now()
 	h.a.cfg.Reading = "ltr"
 	if setup != nil {
 		setup(h.fake)
@@ -29,7 +31,7 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 
 func historyShown(h *harness) []string {
 	var out []string
-	for _, g := range h.a.history.build(h.tt.Now()).days {
+	for _, g := range h.a.history.build(testerNow(h.tt)).days {
 		for _, r := range g.entries {
 			out = append(out, "m"+itoa(r.r.manga)+":"+itoa(r.r.id))
 		}
@@ -130,7 +132,7 @@ func TestHistoryMenuClosesOnEscape(t *testing.T) {
 func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	heavyTest(t)
 	h := historyHarness(t, nil)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
 	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 1")); !ok {
 		t.Error("没读完的没有继续阅读按钮")
 	}
@@ -158,4 +160,35 @@ func TestHistoryHoverRemove(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click(zh.HistoryHideTitle("虚构作品 3"))
 	h.until("移除", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
+}
+
+// 历史页开着时别处改了进度：标记陈旧后当场重取，不等离开再回来。
+func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
+	h := historyHarness(t, nil)
+	reqs := h.fake.Requests("History")
+	c := h.fake.ChapterState(apitest.ChapterID(2, 3))
+	c.LastReadAt, c.LastPage = testerNow(h.tt).Add(time.Minute).Unix(), 1
+	h.fake.SetChapter(c.ID, c)
+	h.post(func() {
+		h.a.changes.Change = backend.Change{Manga: []int{2}}
+		h.a.applyChanges()
+	})
+	h.until("重取历史", func() bool {
+		return h.fake.Requests("History") > reqs && !h.a.history.loading && slices.Contains(historyShown(h), "m2:2003")
+	})
+}
+
+// 历史页开着过零点：「今天」改称「昨天」，不等重开页面。
+func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
+	h := historyHarness(t, nil)
+	h.settle()
+	if !h.hasTextLike(zh.FormatToday(), "") {
+		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+	}
+	now := testerNow(h.tt)
+	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
+	h.tt.Frame()
+	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
+		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+	}
 }

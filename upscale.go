@@ -491,7 +491,7 @@ func (a *app) scheduleReaderUpscale() {
 
 			ext := imageExt(data)
 			return func() {
-				k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+				k := r.find(key)
 				lo2, hi2 := r.window()
 				if a.reader != r || k < 0 || k < lo2 || k > hi2 ||
 					r.pages[k].reload != reload || r.pages[k].upscaleRev != rev ||
@@ -509,7 +509,7 @@ func (a *app) scheduleReaderUpscale() {
 	}
 }
 
-func (a *app) submitPageUpscaleJob(r *reader, k int, key any, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
+func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
 	prio := pageUpscalePriority(r, k)
 	r.pages[k].upscalePriority = prio
 	sched := a.upscaleScheduler()
@@ -543,8 +543,8 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key any, reload int, rev, g
 	})
 }
 
-func (a *app) finishPageUpscaleDecision(r *reader, key any, reload int, rev uint64, dec upscale.Decision) {
-	k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev uint64, dec upscale.Decision) {
+	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev {
 		return
 	}
@@ -558,8 +558,8 @@ func (a *app) finishPageUpscaleDecision(r *reader, key any, reload int, rev uint
 	}
 }
 
-func (a *app) finishPageUpscaleResult(r *reader, key any, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool) {
-	k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool) {
+	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 		return
 	}

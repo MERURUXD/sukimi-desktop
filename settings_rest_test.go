@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -103,7 +104,7 @@ func scrollInto(h *harness, text string) {
 		if r.Y <= 60 {
 			dy = -200
 		}
-		h.tt.Scroll(500, 400, 0, dy)
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, dy)
 		h.tt.Frame()
 	}
 }
@@ -128,7 +129,7 @@ func pickMenu(h *harness, label, item string) {
 	if hit == nil {
 		h.t.Fatalf("菜单里没有 %q；界面文字 %q", item, h.tt.Texts())
 	}
-	h.tt.ClickAt(hit.Bounds.X+hit.Bounds.W/2, hit.Bounds.Y+hit.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: hit.Bounds.X + hit.Bounds.W/2, Y: hit.Bounds.Y + hit.Bounds.H/2})
 	h.tt.Frame()
 }
 
@@ -165,14 +166,14 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
 
 	d := h.a.draftText("par", "6")
-	d.text = "abc"
+	act(func() { d.text = "abc" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
 	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
 		t.Fatalf("填错的数字不该写进去：%v", w)
 	}
-	d.text = "3"
+	act(func() { d.text = "3" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存来源数", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
@@ -228,7 +229,7 @@ func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	openSettingsTab(h, "backup")
 	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
-	b.validated, b.sheet = suwayomi.ValidatedBackup{}, true
+	act(func() { b.validated, b.sheet = suwayomi.ValidatedBackup{}, true })()
 	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	for _, label := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
 		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
@@ -276,6 +277,8 @@ type fakeSyncBackend struct {
 	connects []backend.KoSyncCredentials
 	next     *backend.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
 	lag      int
+	saveErr  error         // 非 nil 时保存失败
+	gate     chan struct{} // 非 nil 时保存等它关上才返回
 }
 
 func (b *fakeSyncBackend) ReadDownloadSettingsAccess(context.Context) (backend.DownloadSettingsAccess, error) {
@@ -286,9 +289,22 @@ func (b *fakeSyncBackend) ReadSyncSettings(context.Context, backend.DownloadSett
 	defer b.mu.Unlock()
 	return b.settings, nil
 }
-func (b *fakeSyncBackend) SaveSyncSettings(_ context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
+func (b *fakeSyncBackend) SaveSyncSettings(ctx context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
+	b.mu.Lock()
+	gate := b.gate
+	b.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.SyncSettings{}, ctx.Err()
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.saveErr != nil {
+		return backend.SyncSettings{}, b.saveErr
+	}
 	if p.SyncYomiEnabled != nil {
 		b.settings.SyncYomi.Enabled = *p.SyncYomiEnabled
 	}
@@ -353,7 +369,7 @@ func newFakeSyncBackend() *fakeSyncBackend {
 func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	b := newFakeSyncBackend()
-	h.a.syncBackend = b
+	act(func() { h.a.syncBackend = b })()
 	openSettingsTab(h, "sync")
 	h.until("同步设置", func() bool {
 		return h.tt.HasText(zh.SettingsSyncEnable()) && h.tt.HasText(zh.SettingsKOReader())
@@ -362,7 +378,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
 	}
 
-	h.a.settingTexts["sy-key"].text = "demo-key-123"
+	act(func() { h.a.settingTexts["sy-key"].text = "demo-key-123" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存 Key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
@@ -373,7 +389,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatalf("API Key 没按原样交给服务端：%d 次", len(b.keys))
 	}
 
-	h.a.settingTexts["sy-interval"].text = "30"
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("存间隔", func() bool {
@@ -447,10 +463,10 @@ func TestSettingsRestVisual(t *testing.T) {
 			h.until(tab.id, func() bool { return h.tt.HasText(tab.wait) })
 			saveShot(t, h, "settings-"+tab.id+"-"+mode+".png")
 			if dark {
-				h.tt.Scroll(600, 400, 0, 560)
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 560)
 				h.tt.Frame()
 				saveShot(t, h, "settings-"+tab.id+"-"+mode+"-2.png")
-				h.tt.Scroll(600, 400, 0, -3000)
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, -3000)
 				h.tt.Frame()
 			}
 		}
@@ -458,4 +474,36 @@ func TestSettingsRestVisual(t *testing.T) {
 		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}
+}
+
+// 保存失败后点「重试」：保存中的状态当场显示，不等结果回来；报错行随即撤下。
+func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := newFakeSyncBackend()
+	b.saveErr = errors.New("虚构的保存失败")
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("同步设置", func() bool { return h.tt.HasText(zh.SettingsSyncEnable()) })
+
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("保存失败", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
+
+	gate := make(chan struct{})
+	b.mu.Lock()
+	b.saveErr, b.gate = nil, gate
+	b.mu.Unlock()
+	h.click(zh.CommonRetry())
+	h.tt.Frame()
+	if h.a.syncView.saving == "" {
+		t.Fatal("点重试没有再存一次")
+	}
+	if hasLabel(h, zh.CommonRetry()) {
+		t.Fatal("重试已发出，报错行和「重试」还留在界面上")
+	}
+	close(gate)
+	h.until("重试存好", func() bool {
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
+	})
 }

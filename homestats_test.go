@@ -18,7 +18,7 @@ import (
 func statsHarness(t *testing.T) (*harness, time.Time) {
 	t.Helper()
 	h := homeHarness(t)
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	y, m, d := time.Now().Date()
 	ahead := (int(time.Wednesday) - int(time.Now().Weekday()) + 7) % 7
 	if ahead == 0 {
@@ -96,7 +96,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	h.fake.Hidden = map[int]int64{}
 	for m := 1; m <= 3; m++ {
 		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = h.tt.Now().Add(time.Hour).Unix()
+			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
 		}
 	}
 	h.connect()
@@ -107,7 +107,7 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	}
 
 	h, _ = statsHarness(t)
-	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): h.tt.Now().Add(time.Hour).Unix()}
+	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): testerNow(h.tt).Add(time.Hour).Unix()}
 	h.connect()
 	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(2)) })
 	if !h.tt.HasText(zh.HomeStatsStreakAria(3)) {
@@ -120,14 +120,14 @@ func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 	h.fake.Hidden = map[int]int64{}
 	for m := 1; m <= 3; m++ {
 		for k := 1; k <= 2; k++ {
-			h.fake.Hidden[apitest.ChapterID(m, k)] = h.tt.Now().Add(time.Hour).Unix()
+			h.fake.Hidden[apitest.ChapterID(m, k)] = testerNow(h.tt).Add(time.Hour).Unix()
 		}
 	}
 	h.connect()
 	h.until("首页", h.statsLoaded)
 
 	h.fake.FailDownload("ReadStats", 1)
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重试按钮", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeRetryStats()) })
 
 	h.fake.Hidden = nil
@@ -143,7 +143,7 @@ func TestHomeStatsRefetches(t *testing.T) {
 	before := h.fake.Requests("ReadStats")
 	h.fake.SetChapter(apitest.ChapterID(3, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 10, Read: true, LastPage: 9,
 		LastReadAt: now.Unix()})
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool {
 		return h.fake.Requests("ReadStats") > before && h.statsLoaded() &&
 			h.tt.HasText(zh.HomeStatsWeekDoneAria(4)) && h.tt.HasText(zh.HomeStatsWeekReadAria(3))
@@ -165,13 +165,13 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "stats")
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("ReadStats"); n != 0 {
 		t.Fatalf("藏着还取了 %d 次", n)
 	}
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	h.until("加回来", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) })
 	if n := h.fake.Requests("ReadStats"); n != 1 {
 		t.Errorf("加回来取了 %d 次，想要 1", n)
@@ -180,7 +180,7 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 
 func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	h, _ := statsHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
 	h.until("阅读统计", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
@@ -194,11 +194,11 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 		t.Fatalf("入场过后：%q", h.tt.Texts())
 	}
 	h.tt.Frame()
-	if h.tt.FramePending() {
+	if h.tt.FrameRequested() {
 		t.Error("入场播完还在要帧")
 	}
 	before := h.fake.Requests("ReadStats")
-	h.a.homeStale()
+	act(h.a.homeStale)()
 	h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
 	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4)) {
 		t.Errorf("重取后又从 0 播了一遍：%q", h.tt.Texts())
@@ -253,9 +253,9 @@ func TestHomeStatsFetchSize(t *testing.T) {
 		t.Skip("只在量耗时时运行")
 	}
 	h := homeHarness(t)
-	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
+	act(func() { h.a.cfg.Home.Hidden = []string{"week", "downloads"} })()
 	h.fake.Mangas, h.fake.Chapters = 100, 50
-	now := h.tt.Now()
+	now := testerNow(h.tt)
 	for m := 1; m <= 100; m++ {
 		for k := 1; k <= 50; k++ {
 			i := (m-1)*50 + k
@@ -264,7 +264,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 				Read: i%5 != 0, LastPage: 19, LastReadAt: at})
 		}
 	}
-	h.tt.SetSize(1280, 900)
+	h.tt.Resize(float32(1280), float32(900))
 	start := time.Now()
 	h.connect()
 	h.until("阅读统计", func() bool { return h.statsLoaded() })
@@ -273,7 +273,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	var ms []float64
 	for range 5 {
 		before, start := h.fake.Requests("ReadStats"), time.Now()
-		h.a.homeStale()
+		act(h.a.homeStale)()
 		h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
 		ms = append(ms, float64(time.Since(start).Microseconds())/1000)
 	}
@@ -317,8 +317,8 @@ func TestHomeStatsVisual(t *testing.T) {
 		}
 		h.fake.Chapters = 12
 		// 拨到周三，使最后一列后四格留空
-		y, mo, d := h.tt.Now().Date()
-		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(h.tt.Now().Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
+		y, mo, d := testerNow(h.tt).Date()
+		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(testerNow(h.tt).Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
 		seed := uint32(7)
 		next := func(n int) int {
 			seed = seed*1664525 + 1013904223
@@ -334,7 +334,7 @@ func TestHomeStatsVisual(t *testing.T) {
 					Read: next(6) != 0, LastPage: 19, LastReadAt: now.Add(-time.Duration(ago)*24*time.Hour - time.Duration(next(10))*time.Hour).Unix()})
 			}
 		}
-		h.tt.SetSize(c.w, 700)
+		h.tt.Resize(float32(c.w), float32(700))
 		h.tt.SetDark(c.dark)
 		h.connect()
 		h.until("阅读统计", func() bool {
@@ -362,10 +362,10 @@ func TestHomeStatsVisual(t *testing.T) {
 				t.Fatalf("找不到热力图：%q", h.tt.Texts())
 			}
 			// 倒数第三列第三行
-			h.tt.Move(heat.X+heat.W-2*heatStep-heatCell/2, heat.Y+heatTop+2*heatStep+heatCell/2)
+			h.tt.MoveTo(ui.Point{X: heat.X + heat.W - 2*heatStep - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2})
 			h.tt.Advance(time.Second)
 		} else {
-			h.tt.Move(1, 699)
+			h.tt.MoveTo(ui.Point{X: 1, Y: 699})
 		}
 		h.tt.Advance(time.Second)
 		setForTest(t, &glassShaderOnCPU, true)
@@ -377,6 +377,7 @@ func TestHomeStatsVisual(t *testing.T) {
 // 热力图每列从周一排起：标着「一」「三」「五」的那几行，悬停出来的日期正是周一、周三、周五。
 func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 	h, _ := statsHarness(t)
+	h.tt.Resize(testerW, 900) // 热力图下半截在默认窗口之外，指针到不了
 	h.connect()
 	h.until("阅读统计", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
@@ -391,7 +392,7 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 		if !ok {
 			t.Fatalf("没有星期标签 %q", day)
 		}
-		h.tt.Move(heat.X+heat.W-heatStep-heatCell/2, label.Y+label.H/2)
+		h.tt.MoveTo(ui.Point{X: heat.X + heat.W - heatStep - heatCell/2, Y: label.Y + label.H/2})
 		h.tt.Advance(time.Second)
 		want := "周" + day
 		hit := false
@@ -403,5 +404,55 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 		if !hit {
 			t.Errorf("标着「%s」的那行悬停出来不是%s：%q", day, want, h.tt.Texts())
 		}
+	}
+}
+
+// 指着的格子弹大、移开后缩回，都要走过一段，而不是一下变大变小。
+func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.tt.Resize(testerW, 900)
+	h.connect()
+	h.until("阅读统计", func() bool {
+		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(5 * time.Second)
+	heat, ok := h.tt.Find(zh.HomeStatsHeatAria(zh.HomeStatsRangeWeeks(34)))
+	if !ok {
+		t.Fatalf("没找到热力图；界面文字 %q", h.tt.Texts())
+	}
+	// 今天（周三）在最后一列第三行，放大到头时伸出约 3.6，盖满左边 3 宽的空隙。
+	// 弹簧一帧走约一个像素：远端（离格子 3）刚指上去时还露底，近端（离格子 1）刚移开时还盖着。
+	cell := ui.Point{X: heat.X + heat.W - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2}
+	gap := func(far bool) [4]uint8 {
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / testerW
+		x := cell.X - heatCell/2 - 0.5
+		if far {
+			x = cell.X - heatCell/2 - heatGap + 0.5
+		}
+		c := img.RGBAAt(int(x*k), int(cell.Y*k))
+		return [4]uint8{c.R, c.G, c.B, c.A}
+	}
+	bare := gap(true)
+	h.tt.MoveTo(cell)
+	h.tt.Frame()
+	if got := gap(true); got != bare {
+		t.Errorf("刚指上去第一帧格子就放大到头：空隙 %v，原本 %v", got, bare)
+	}
+	h.tt.Advance(time.Second)
+	full := gap(true)
+	if full == bare || gap(false) != full {
+		t.Fatalf("指着的格子没放大：空隙 %v / %v，原本 %v", full, gap(false), bare)
+	}
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Frame()
+	if got := gap(false); got == bare {
+		t.Errorf("移开后第一帧格子就缩回：贴着格子的空隙 %v，原本 %v", got, bare)
+	}
+	h.tt.Advance(time.Second)
+	if got := gap(false); got != bare {
+		t.Errorf("移开后格子没缩回：空隙 %v，原本 %v", got, bare)
 	}
 }

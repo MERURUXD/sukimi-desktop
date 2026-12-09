@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,11 +103,19 @@ func (a *app) clearLayouts() {
 	})
 }
 
-func (a *app) layoutIndexRow(c *ui.Context) {
-	m := locales.In(c.Locale())
+func (a *app) layoutIndexRow() {
 	if a.settingsFresh && a.layoutIndex != nil {
 		a.loadLayoutIndex() // 进这一栏时重数：网页版、别的设备可能记过
 	}
+	ui.Dynamic(func() {
+		epoch.Get()
+		a.layoutIndexState()
+	})
+}
+
+func (a *app) layoutIndexState() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
 	x := a.openLayoutIndex()
 	if x == nil {
 		return
@@ -129,20 +138,20 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 	case n > 0:
 		hint = m.ReaderMetaRemembered(n)
 	}
-	settingRow(c, m.ReaderMetaRememberedManga(), hint, func() {
-		ui.Row(c).Gap(8).Shrink(0).Children(func() {
+	settingRow(m.ReaderMetaRememberedManga(), hint, func() {
+		ui.Row().Style(style.Gap(8), style.NoShrink(true)).Children(func() {
 			switch {
 			case a.metaWrites.clearing || x.loading:
 			case x.countErr != nil:
-				softButton(c, m.ReaderRetry()).OnClick(a.loadLayoutIndex)
+				softButton(m.ReaderRetry()).OnClick(act(a.loadLayoutIndex))
 			case x.clearErr != nil:
 				// 清除失败后再清也要重新确认一次
-				softButton(c, m.ReaderClearAgain()).OnClick(func() { x.confirm, x.clearErr = true, nil })
+				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.clearErr = true, nil }))
 			case x.confirm:
-				softButton(c, m.ReaderCancel()).OnClick(func() { x.confirm = false })
-				softButton(c, m.ReaderClearAll()).OnClick(a.clearLayouts)
+				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))
+				softButton(m.ReaderClearAll()).OnClick(act(a.clearLayouts))
 			case n > 0:
-				b := softButton(c, m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
+				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.done = true, "" }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}

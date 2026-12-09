@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,18 +32,18 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 			for _, active := range []bool{true, false} {
 				t.Run(fmt.Sprintf("scale%v-dark%v-active%v", scale, dark, active), func(t *testing.T) {
 					th := navThemes[appTheme(dark, false)]
-					sel := ""
-					tt := ui.NewTesterWith(func(c *ui.Context) {
-						ui.Themed(c, th).Background(ui.Transparent).Width(200).Children(func() {
-							ui.Sidebar(c, &sel, func() {
+					sel := ui.NewSignal("")
+					tt := ui.NewTesterWith(func() {
+						ui.Themed(th).Style(style.Background(style.Transparent), style.Width(200)).Children(func() {
+							ui.Sidebar(sel, func() {
 								for i, r := range navMotionRefs {
-									ui.SidebarItem(c, fmt.Sprint("ref", i), r.svg, "").Label(fmt.Sprint("ref", i)).Height(34).Padding(0, 12).Gap(navGlyphGap)
-									it := ui.SidebarItem(c, fmt.Sprint("glyph", i), nil, "").Label(fmt.Sprint("glyph", i)).Height(34).Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap).Gap(navGlyphGap)
-									it.Children(func() { navGlyph(c, th, it, r.m, 12, (34-navGlyphSize)/2, false, false) })
+									ui.SidebarItem(fmt.Sprint("ref", i), r.svg, "").Label(fmt.Sprint("ref", i)).Style(style.Height(34), style.Padding(0, 12), style.Gap(navGlyphGap))
+									it := ui.SidebarItem(fmt.Sprint("glyph", i), nil, "").Label(fmt.Sprint("glyph", i)).Style(style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Gap(navGlyphGap))
+									it.Children(func() { navGlyph(th, it, r.m, 12, (34-navGlyphSize)/2, false, false) })
 								}
 							})
 						})
-					}, 220, 34*2*len(navMotionRefs)+60, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+					}, float32(220), float32(34*2*len(navMotionRefs)+60), ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
 					tt.SetScale(scale)
 					tt.SetWindowActive(active)
 					tt.Frame()
@@ -64,9 +65,9 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	away := func() {
-		h.tt.Move(600, 400)
+		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 		h.tt.Advance(1300 * time.Millisecond) // 等悬停底色和最长 1050ms 动效都停下
 	}
 	away()
@@ -74,7 +75,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 		rest := navIconCrop(t, h, label)
 		for round := 1; round <= 2; round++ {
 			r := navItemBounds(t, h, label)
-			h.tt.Move(r.X+r.W-4, r.Y+r.H/2)
+			h.tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 			h.tt.Advance(120 * time.Millisecond)
 			if diffStrokes(rest, navIconCrop(t, h, label)) == 0 {
 				t.Errorf("%s 第 %d 次移上去，120ms 时图标没动", label, round)
@@ -86,11 +87,11 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 		}
 		// 播到一半移开再移回来，从当前姿态接着播，最后仍回到原样
 		r := navItemBounds(t, h, label)
-		h.tt.Move(r.X+r.W-4, r.Y+r.H/2)
+		h.tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 		h.tt.Advance(150 * time.Millisecond)
-		h.tt.Move(600, 400)
+		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 		h.tt.Advance(50 * time.Millisecond)
-		h.tt.Move(r.X+r.W-4, r.Y+r.H/2)
+		h.tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 		h.tt.Advance(100 * time.Millisecond)
 		away()
 		if d := diffPixels(rest, navIconCrop(t, h, label)); d > 0 {
@@ -106,7 +107,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	h.click(zh.NavUpdates()) // 让侧栏拿到焦点
-	h.tt.Move(600, 400)
+	h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 	h.tt.Advance(time.Second)
 
 	rest := navIconCrop(t, h, zh.NavHistory())
@@ -118,7 +119,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 		t.Errorf("减少动态效果时换栏，图标笔画动了 %d 个像素", d)
 	}
 
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(time.Second)
 	rest = navIconCrop(t, h, zh.NavBrowse())
 	h.tt.Key(0, ui.KeyDown)
@@ -137,7 +138,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	h.tt.Key(0, ui.KeyDown)
 	h.until("换到下载", func() bool { return h.a.section == sectionDownload })
 	h.tt.Advance(100 * time.Millisecond)
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavDownloads())); d > 0 {
 		t.Errorf("播到一半打开减少动态效果，图标笔画和原样差 %d 个像素", d)
@@ -150,7 +151,7 @@ func TestNavGlyphClickSelectsItem(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	r := navItemBounds(t, h, zh.NavHistory())
-	h.tt.ClickAt(r.X+12+navGlyphSize/2, r.Y+r.H/2)
+	h.tt.ClickAt(ui.Point{X: r.X + 12 + navGlyphSize/2, Y: r.Y + r.H/2})
 	h.until("点图标换到历史", func() bool { return h.a.section == sectionHistory })
 }
 
@@ -171,13 +172,14 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	setGlassStyle(glassSolid)
 	defer setGlassStyle(saved)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
-			kitIconButton(c.Key("btn-refresh"), "刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
-			kitButton(c.Key("btn-trash"), "删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(16), style.Align(style.Center), style.Background(lightTheme.Background)).Children(func() {
+			kitIconButton("刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
+			kitButton("删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
 		})
-	}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	}, float32(360), float32(120), ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
 
 	for _, label := range []string{"刷新", "删除"} {
@@ -185,17 +187,17 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 		if !ok {
 			t.Fatalf("找不到按钮 %q", label)
 		}
-		tt.Move(340, 100)
+		tt.MoveTo(ui.Point{X: 340, Y: 100})
 		tt.Advance(1300 * time.Millisecond)
 		rest := cropDIP(tt, 360, r.X, r.Y, r.W, r.H)
 
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Advance(140 * time.Millisecond)
 		if diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)) == 0 {
 			t.Errorf("按钮 %q 悬停 140ms 时图标未播放动效", label)
 		}
 
-		tt.Move(340, 100)
+		tt.MoveTo(ui.Point{X: 340, Y: 100})
 		tt.Advance(1300 * time.Millisecond)
 		if d := diffPixels(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
 			t.Errorf("按钮 %q 动效播完后与静止态差 %d 像素", label, d)
@@ -203,12 +205,12 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	}
 
 	// 开启减少动态效果后，悬停按钮图标不动。
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	tt.Move(340, 100)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.MoveTo(ui.Point{X: 340, Y: 100})
 	tt.Frame()
 	r, _ := tt.Find("刷新")
 	rest := cropDIP(tt, 360, r.X, r.Y, r.W, r.H)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(140 * time.Millisecond)
 	if d := diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
 		t.Errorf("开启 ReduceMotion 后悬停按钮图标笔画动了 %d 像素", d)
@@ -217,19 +219,20 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 
 // 非悬停触发的循环动效（键盘高亮 Active 或 Lab 全员重播 PlaySeq）应有界播完一周期后停回静止态，不无限重绘。
 func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
-	active := false
-	var seq uint64
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	active := ui.NewSignal(false)
+	seq := ui.NewSignal(uint64(0))
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Row(c).Fill().Padding(24).Gap(20).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
-			ui.Box(c.Key("wrap-globe")).Label("globe").Size(32, 32).Center().Children(func() {
-				animIcon(c.Key("ic-globe"), iconGlobe, 24, iconAnimOpts{Active: active})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(20), style.Align(style.Center), style.Background(lightTheme.Background)).Children(func() {
+			ui.Box().Key("wrap-globe").Label("globe").Style(style.Width(32), style.Height(32)).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				animIcon(iconGlobe, 24, iconAnimOpts{Active: active.Get})
 			})
-			ui.Box(c.Key("wrap-server")).Label("server").Size(32, 32).Center().Children(func() {
-				animIcon(c.Key("ic-server"), iconServer, 24, iconAnimOpts{PlaySeq: seq})
+			ui.Box().Key("wrap-server").Label("server").Style(style.Width(32), style.Height(32)).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				animIcon(iconServer, 24, iconAnimOpts{PlaySeq: seq.Get})
 			})
 		})
-	}, 240, 96, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	}, float32(240), float32(96), ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
 
 	gr, _ := tt.Find("globe")
@@ -238,13 +241,13 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	restServer := cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)
 
 	// 1) 通过 Active 触发地球转动（turn，900ms 周期）
-	active = true
+	active.Set(true)
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	if diffStrokes(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)) == 0 {
 		t.Fatal("Active 触发循环动效 globe 后 250ms 未产生动画变化")
 	}
-	active = false
+	active.Set(false)
 	tt.Frame()
 	tt.Advance(900 * time.Millisecond)
 	if d := diffPixels(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)); d > 0 {
@@ -252,7 +255,7 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	}
 
 	// 2) 通过 PlaySeq 触发服务器闪烁（variable，900ms 周期）
-	seq++
+	seq.Set(seq.Peek() + 1)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	if diffPixels(restServer, cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)) == 0 {

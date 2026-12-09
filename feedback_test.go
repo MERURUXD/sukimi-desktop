@@ -125,7 +125,7 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
-	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
+	act(func() { h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable()) })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) {
 		t.Fatalf("出错时顶栏没把错误亮出来；界面文字 %q", h.tt.Texts())
@@ -137,5 +137,31 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	if h.a.reader.bookmarkError != "" {
 		t.Error("翻页后还留着书签错误")
+	}
+}
+
+// 提示条叠在当前挂着的底栏上面：进多选时抬高，退出多选后落回原处，不留着已拆掉的多选栏高度。
+func TestToastFollowsMountedBottomBars(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(testerW), 720)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	toastY := func(text string) float32 {
+		h.post(func() { act(func() { h.a.say(text) })() })
+		h.until("提示 "+text, func() bool { return h.tt.HasText(text) })
+		h.tt.Advance(time.Second)
+		b, _ := h.tt.Find(text)
+		return b.Y
+	}
+	before := toastY("虚构提示 1")
+	act(func() { h.a.togglePicking() })()
+	h.until("多选栏", func() bool { return h.a.bottomFloor() > 0 })
+	if during := toastY("虚构提示 2"); during >= before {
+		t.Errorf("多选时提示条没有让开底栏：之前 y=%v，多选时 y=%v", before, during)
+	}
+	act(func() { h.a.togglePicking() })()
+	h.until("退出多选", func() bool { return h.a.bottomFloor() == 0 })
+	if after := toastY("虚构提示 3"); after != before {
+		t.Errorf("退出多选后提示条没回原处：之前 y=%v，之后 y=%v", before, after)
 	}
 }

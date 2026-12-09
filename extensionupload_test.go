@@ -58,10 +58,10 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.a.section = sectionBrowse
+	act(func() { h.a.section = sectionBrowse })()
 	h.tt.Frame()
 	h.until("扩展列表", func() bool { b := h.a.browse; return b != nil && b.extState.loaded && b.srcState.loaded })
-	h.a.browse.tab = 1
+	act(func() { h.a.browse.tab = 1 })()
 	h.tt.Frame()
 
 	var pick []string

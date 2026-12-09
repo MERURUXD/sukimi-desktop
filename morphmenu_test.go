@@ -14,8 +14,8 @@ import (
 func TestSortMenuGrowsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	// 封面晚到会改掉下面比对的像素：先等它们到齐
 	h.until("封面到齐", h.coversLanded)
 	h.tt.Advance(time.Second)
@@ -79,7 +79,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	heavyTest(t)
 	h, _ := serverSettingsHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	openSettingsTab(h, "library")
 	h.until("自动检查更新", func() bool { return h.tt.HasText(zh.SettingsUpdateEveryHours(12)) })
 	h.click(zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)))
@@ -104,12 +104,14 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 		t.Fatal("排序菜单没开")
 	}
 	h.a.section = sectionHistory
+	touch()
 	h.tt.Frame()
 	h.tt.Frame()
 	if len(h.a.menus) != 0 {
 		t.Fatal("换了页排序菜单还留着")
 	}
 	h.a.section = sectionLib
+	touch()
 	h.tt.Frame()
 	if h.tt.HasText(zh.LibrarySortAdded()) {
 		t.Error("回到书库排序菜单自己开着")
@@ -119,8 +121,8 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 func TestChoiceMenuInterruptReopen(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 
 	h.click(zh.LibrarySort())
@@ -134,7 +136,7 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	if h.a.menus["sort"] == nil || h.a.menus["sort"].motion.closed() {
 		t.Fatal("排序菜单关闭中途应仍在播收起动画")
 	}
-	h.click(zh.LibrarySort())
+	clickSpot(h, zh.LibrarySort())
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open || h.a.menus["sort"].motion.phase != popOpen {
 		t.Fatalf("关闭中途重开排序菜单未停稳：%#v", h.a.menus["sort"])
@@ -146,4 +148,15 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	if !h.a.shelf.desc || len(h.a.menus) != 0 {
 		t.Fatalf("重开后选降序并关闭异常：desc=%v menus=%d", h.a.shelf.desc, len(h.a.menus))
 	}
+}
+
+// clickSpot 点在名为 label 的控件所在位置。收起中的面板盖在触发按钮上、代它接这一下，
+// Tester 的 Click 要求命中的就是按钮本身，这里只能按位置点。
+func clickSpot(h *harness, label string) {
+	h.t.Helper()
+	n, ok := h.tt.AccessNamed(label)
+	if !ok {
+		h.t.Fatalf("没有 %q", label)
+	}
+	h.tt.ClickAt(n.Bounds.Center())
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,11 +20,14 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 	a.menu = &popMenu{x: 40, y: 40, ox: 40, oy: 40, label: "测试菜单", items: []menuItem{
 		{label: "第一项"}, {label: "第二项"}, {label: "第三项"},
 	}}
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(ui.Hex("#efefef"))
-		a.menuView(c, 1000, 700)
+	// 和应用里一样套 themeScope：换偏好后菜单按新偏好重建
+	tt := newTester(func() {
+		themeScope(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
+			a.menuView(1000, 700)
+		})
 	})
-	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()
 	tt.Advance(time.Second)
 	var ys []float32
@@ -46,9 +50,9 @@ func TestMenuHighlightSlides(t *testing.T) {
 	if lit >= bare {
 		t.Fatalf("刚打开时第一项不比第二项暗：%d、%d", lit, bare)
 	}
-	tt.Move(x, ys[2])
-	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
+	// MoveTo 与 Advance 各带一帧，这样采样在移过去后约 70ms
+	tt.Advance(40 * time.Millisecond)
 	if mid := lum(tt.Image(), x, ys[1]); mid >= bare {
 		t.Errorf("滑到一半时第二项没有底色经过：%d，原来 %d", mid, bare)
 	}
@@ -66,7 +70,7 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 	tt, ys, x := slideMenu(t, true)
 	img := tt.Image()
 	lit, bare := lum(img, x, ys[0]), lum(img, x, ys[1])
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	tt.Frame()
 	img = tt.Image()
@@ -81,15 +85,15 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 // 防止建项期间改高亮导致折返帧新旧两项同时亮起并瞬移。
 func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 	tt, ys, x := slideMenu(t, false)
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	tt.Advance(time.Second)
 	bare := lum(tt.Image(), x, ys[0])
 	lit := lum(tt.Image(), x, ys[2])
-	tt.Move(x, ys[0])
+	tt.MoveTo(ui.Point{X: x, Y: ys[0]})
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	tt.Move(x, ys[2])
+	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
 	tt.Frame()
 	if l := lum(tt.Image(), x, ys[2]); l == lit {
 		t.Errorf("折返那一帧底色已经回到第三项：%d", l)

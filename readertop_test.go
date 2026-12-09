@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
 )
@@ -11,18 +12,18 @@ func TestReaderTopCollapsesModeButtonsWhenNarrow(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	showBar := func() {
-		h.tt.Move(400, 300)
+		h.tt.MoveTo(ui.Point{X: 400, Y: 300})
 		h.tt.Advance(time.Second)
-		h.tt.Move(300, 20)
+		h.tt.MoveTo(ui.Point{X: 300, Y: 20})
 		h.tt.Advance(time.Second)
 	}
-	h.tt.SetSize(1200, 700)
+	h.tt.Resize(float32(1200), float32(700))
 	showBar()
 	if r.topNarrow || !h.tt.HasText(zh.ReaderPageDirection()) {
 		t.Fatalf("宽窗口里顶栏不该收起；界面 %q", h.tt.Texts())
 	}
 
-	h.tt.SetSize(620, 700)
+	h.tt.Resize(float32(620), float32(700))
 	showBar()
 	if !r.topNarrow || h.tt.HasText(zh.ReaderPageDirection()) {
 		t.Fatalf("窄窗口里切翻页方向的按钮还在顶栏；界面 %q", h.tt.Texts())
@@ -35,7 +36,7 @@ func TestReaderTopCollapsesModeButtonsWhenNarrow(t *testing.T) {
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.ReaderPaged()), zh.ReaderStrip())
 	h.until("换成长条", func() bool { return r.mode == "strip" })
 
-	h.tt.SetSize(1200, 700)
+	h.tt.Resize(float32(1200), float32(700))
 	showBar()
 	if r.topNarrow {
 		t.Fatal("窗口放宽后顶栏没恢复")

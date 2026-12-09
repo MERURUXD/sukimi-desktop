@@ -221,6 +221,7 @@ func TestTrackerLoginPortBusy(t *testing.T) {
 		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape("http://127.0.0.1:"+port+"/cb")}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
+	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
 	h.click(zh.TrackingLoginTo("Bangumi"))
 	h.until("端口被占用", func() bool { return h.tt.HasText(zh.TrackingLoginPortBusy(port)) })
 	h.typeInto(zh.TrackingLoginToken("Bangumi"), "bgm-token")
@@ -240,6 +241,7 @@ func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 		trackers: []backend.Tracker{{ID: 3, Name: "MangaUpdates"}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
+	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("MangaUpdates")) })
 	h.click(zh.TrackingLoginTo("MangaUpdates"))
 	h.typeInto(zh.TrackingLoginToken("MangaUpdates"), "slow-token")
 	h.tt.Key(0, ui.KeyEnter)
@@ -265,6 +267,7 @@ func TestTrackerLoginTokenWhileWaiting(t *testing.T) {
 		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape(callback)}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
+	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
 	h.click(zh.TrackingLoginTo("Bangumi"))
 	h.until("等回调", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
 	urls := h.tt.OpenedURLs()

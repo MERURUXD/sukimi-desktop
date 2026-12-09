@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,9 +38,9 @@ type browse struct {
 	extAction  extensionAction
 	actionText string
 
-	list   ui.ListState
+	list   legacyListState
 	bar    pageBar
-	search ui.Handle
+	search ui.Element
 
 	open *sourcePage
 }
@@ -296,104 +297,162 @@ func (b *browse) updates() int {
 	return n
 }
 
-func (a *app) browseView(c *ui.Context) {
+type browseListRow struct {
+	key  browseRowKey
+	kind uint8 // 0=header, 1=data, 2=footer
+	data browseRow
+	idx  int
+}
+
+// browseRowKey 是行类型加位置：同一图源可同时出现在置顶和语言分组里，不能按 ID 认；
+// 类型分开键空间，图源、扩展再多也不会撞键。
+type browseRowKey struct {
+	tag uint8 // 0=header 1=图源 2=扩展 3=分组 4=其他 5=footer
+	i   int
+}
+
+func (a *app) browseView() {
 	b := a.openBrowse()
-	if b.open != nil {
-		a.sourceView(c, b.open)
-		return
-	}
-	m := locales.In(c.Locale())
-	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
-	state := b.srcState
-	if b.tab == 1 {
-		state = b.extState
-	}
-	ui.Box(c).Grow(1).Children(func() {
-		ui.List(c, &b.list, 1+len(rows)+1, func(i int) {
-			k := i - 1
-			switch {
-			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, m.BrowseTitle(), "")
-					if b.actionText != "" {
-						ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
-					}
-					tools := float32(searchMinW + ctrlH + 8)
-					if b.tab == 1 && a.canUploadExtension() {
-						tools += ctrlH + 8
-					}
-					b.bar.inFlow(c, &b.list, "browse-ctrl", tools, func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
-				})
-			case k == len(rows):
-				foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
-				foot.Children(func() {
-					switch {
-					case state.err != nil:
-						failBlock(c, state.err(m), func() {
-							if b.tab == 0 {
-								a.loadSources()
-							} else {
-								a.loadExtensions()
-							}
-						}).Disabled(a.extensionBusy())
-					case state.loading:
-						spinner(c)
-					case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-						body := m.BrowseNoSourcesBody()
-						if !a.admin() {
-							body = m.BrowseNoSourcesBodyUser()
-						}
-						emptyBlock(c, m.BrowseNoSourcesTitle(), body)
-					case len(rows) == 0 && b.tab == 0:
-						emptyBlock(c, m.BrowseNoMatchingSources(), "")
-					case len(rows) == 0:
-						emptyBlock(c, m.BrowseNoMatchingExtensions(), "")
-					}
-				})
-			case rows[k].group != "":
-				r := rows[k]
-				var right func()
-				if r.all {
-					right = func() {
-						if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).Clicked() {
-							a.upgradeExtensions()
-						}
-					}
-				}
-				title := browseGroupTitle(m, r.group)
-				sectionHead(c, title, strconv.Itoa(r.count), right).Label(title).Padding(26, shelfRight, 6, pageLeft+10)
-			default:
-				ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
-					if r := rows[k]; r.src != nil {
-						a.sourceRow(c, m, b, r.src)
-					} else {
-						a.extRow(c, m, r.ext)
-					}
-				})
+	ui.Show(live(func() bool { return b.open != nil }), func() {
+		// 仅换图源时重建：跟着每次 touch 重建整页会丢滚动位置、输入焦点和开着的菜单
+		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
+			if p != nil {
+				a.sourceView(p)
 			}
-		}).Fill()
-		topEdgeScrim(c, "browse-scrim", b.bar.stuck(&b.list))
+		})
+	})
+	ui.Show(live(func() bool { return b.open == nil }), func() {
+		c := ui.Current()
+		m := locales.In(c.Locale())
+		scroll := b.list.state()
+		rowsMemo := ui.NewMemoFunc(func() []browseListRow {
+			epoch.Get()
+			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+			out := make([]browseListRow, 0, 2+len(data))
+			out = append(out, browseListRow{key: browseRowKey{tag: 0}, kind: 0})
+			for i, r := range data {
+				key := browseRowKey{tag: 4, i: i}
+				if r.src != nil {
+					key.tag = 1
+				} else if r.ext != nil {
+					key.tag = 2
+				} else if r.group != "" {
+					key.tag = 3
+				}
+				out = append(out, browseListRow{key: key, kind: 1, data: r, idx: i})
+			}
+			out = append(out, browseListRow{key: browseRowKey{tag: 5}, kind: 2})
+			return out
+		}, slices.Equal)
+
+		ui.Box().Style(style.Grow(1)).Children(func() {
+			list := ui.List(rowsMemo.Get, func(r browseListRow) browseRowKey { return r.key }, func(r browseListRow, _ ui.ListRow) {
+				switch r.kind {
+				case 0:
+					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+						pageTitle(m.BrowseTitle(), "")
+						ui.Show(live(func() bool { return b.actionText != "" }), func() {
+							ui.Text(live(func() string { return b.actionText })).Style(style.FontSize(fontBody), style.Wrap(true))
+						})
+						toolsW := func() float32 {
+							w := float32(searchMinW + ctrlH + 8)
+							if b.tab == 1 && a.canUploadExtension() {
+								w += ctrlH + 8
+							}
+							return w
+						}
+						// 整行不能跟着状态重建，否则搜索框每打一个字就换一个
+						tools := b.bar.inFlow(&b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(b) }, func() { a.browseTools(b) })
+						tools.Style(style.MinWidth(live(toolsW)))
+					})
+				case 2:
+					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+							state := b.srcState
+							if b.tab == 1 {
+								state = b.extState
+							}
+							switch {
+							case state.err != nil:
+								failBlock(state.err(m), act(func() {
+									if b.tab == 0 {
+										a.loadSources()
+									} else {
+										a.loadExtensions()
+									}
+								})).Disabled(a.extensionBusy)
+							case state.loading:
+								spinner()
+							case len(data) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
+								body := m.BrowseNoSourcesBody()
+								if !a.admin() {
+									body = m.BrowseNoSourcesBodyUser()
+								}
+								emptyBlock(m.BrowseNoSourcesTitle(), body)
+							case len(data) == 0 && b.tab == 0:
+								emptyBlock(m.BrowseNoMatchingSources(), "")
+							case len(data) == 0:
+								emptyBlock(m.BrowseNoMatchingExtensions(), "")
+							}
+						})
+					})
+				default:
+					ui.Dynamic(func() {
+						epoch.Get()
+						row := r.data
+						if row.group != "" {
+							var right func()
+							if row.all {
+								right = func() {
+									primarySmall("update-all", m.BrowseUpdateAll()).
+										Disabled(a.extensionLocked).
+										OnClick(act(a.upgradeExtensions))
+								}
+							}
+							title := browseGroupTitle(m, row.group)
+							sectionHead(title, strconv.Itoa(row.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
+							return
+						}
+						ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+							if row.src != nil {
+								a.sourceRow(m, b, row.src)
+							} else if row.ext != nil {
+								a.extRow(m, row.ext)
+							}
+						})
+					})
+				}
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			list.TrackScroll(scroll)
+			b.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+			topEdgeScrimLive("browse-scrim", func() bool { return b.bar.stuck(&b.list) })
+		})
 	})
 }
 
-func primarySmall(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 12).Radius(14).
-		Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.AccentText) })
-	return solidFace(c, b, t.Accent, 14)
+func primarySmall(key, label string) ui.Element {
+	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)).
+		Children(func() {
+			ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+		})
+	return solidFace(b, style.Palette.Accent, 14)
 }
 
-func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
-	t := c.Theme()
+func (a *app) iconTile(path, name string, size, r float32) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := a.iconRef(path)
-	ui.Box(c).Size(size, size).Radius(r).Shrink(0).Clip().Center().Background(fillColor(t)).Children(func() {
-		if img := a.cover(m); img != nil {
-			ui.Image(c, img).Fill().Fit(ui.Cover)
-			return
-		}
-		if rs := []rune(name); len(rs) > 0 {
-			ui.Text(c, string(rs[0])).FontSize(size * 0.42).FontWeight(700).TextColor(t.TextMuted)
-		}
+	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(r), style.NoShrink(true), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+		ui.Show(live(func() bool { return a.cover(m) != nil }), func() {
+			ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
+		ui.Show(live(func() bool { return a.cover(m) == nil }), func() {
+			if rs := []rune(name); len(rs) > 0 {
+				ui.Text(string(rs[0])).Style(style.FontSize(size*0.42), style.FontWeight(700), style.TextColor(style.Palette.TextMuted))
+			}
+		})
 	})
 }
 
@@ -411,68 +470,89 @@ func (a *app) iconRef(path string) *manga {
 	return m
 }
 
-func nsfwTag(c *ui.Context) {
-	t := c.Theme()
-	ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-		ui.Text(c, "18+").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+func nsfwTag() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
+		ui.Text("18+").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
-func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source) {
-	t := c.Theme()
-	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
-	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).
-		Label(m.BrowseOpenSource(s.name))
-	show := row.Hovered() || row.FocusWithin()
-	if show {
-		row.Background(rowHover)
-	}
+func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	pinned := live(func() bool { return slices.Contains(a.cfg.PinnedSources, s.id) })
+	hov := ui.NewSignal(false)
+	row := ui.Row().Key("src" + s.id).Focusable().Label(m.BrowseOpenSource(s.name))
+	row.Style(
+		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
-		a.iconTile(c, s.icon, s.name, 36, 8)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, s.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
+		a.iconTile(s.icon, s.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				if s.nsfw {
-					nsfwTag(c)
+					nsfwTag()
 				}
 			})
 			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
 			if s.local() {
 				sub = m.BrowseLocalSource()
 			}
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
-		if show {
+		ui.Show(show, func() {
 			link := func(key, label string, kind backend.Listing) {
-				l := glassButton(ui.ButtonBase(c.Key(key)).Label(m.BrowseOpenSourceAction(s.name, label)).Height(28).Padding(0, 12).Radius(14), t, false).
-					Children(func() { ui.Text(c, label).FontSize(fontSmall).SingleLine() })
-				l.OnClick(func() { a.openSource(*s, kind) })
+				l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
+					Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+				l.OnClick(act(func() { a.openSource(*s, kind) }))
 			}
 			link("popular", m.BrowseActionPopular(), backend.Popular)
 			if s.latest {
 				link("latest", m.BrowseActionLatest(), backend.Latest)
 			}
-		}
-		label, icon := m.BrowsePinSource(s.name), iconPin
-		if pinned {
-			label, icon = m.BrowseUnpinSource(s.name), iconPinned
-		}
-		pin := ui.ButtonBase(c.Key("pin")).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().Shrink(0)
-		if pinned || show {
-			pin.Children(func() {
-				op := float32(1)
-				if !pinned {
-					op = 0.6
+		})
+		pinHov := ui.NewSignal(false)
+		pinLabel := live(func() string {
+			if pinned() {
+				return m.BrowseUnpinSource(s.name)
+			}
+			return m.BrowsePinSource(s.name)
+		})
+		pin := ui.ButtonBase().Key("pin").Label(pinLabel).Tooltip(pinLabel).Style(
+			style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			style.Background(func() style.Color {
+				if pinHov.Get() {
+					return style.RGBA(128, 128, 128, 0.2)
 				}
-				animIcon(c, icon, 15, iconAnimOpts{Hovered: pin.Hovered(), Opacity: op})
+				return style.Transparent
+			}),
+		)
+		pin.OnHover(pinHov.Set)
+		pin.Children(func() {
+			ui.Show(func() bool { return pinned() || show() }, func() {
+				ui.Dynamic(func() {
+					epoch.Get()
+					icon, op := iconPin, float32(0.6)
+					if pinned() {
+						icon, op = iconPinned, 1
+					}
+					animIcon(icon, 15, iconAnimOpts{Hovered: pinHov.Get, Opacity: op})
+				})
 			})
-		}
-		if pin.Hovered() {
-			pin.Background(ui.RGBA(128, 128, 128, 0.2))
-		}
-		pin.OnClick(func() { a.togglePin(s.id) })
+		})
+		pin.OnClick(act(func() { a.togglePin(s.id) }))
 	})
-	row.OnClick(func() { a.openSource(*s, backend.Popular) })
+	row.OnClick(act(func() { a.openSource(*s, backend.Popular) }))
 }
 
 // 固定状态仅保存在本机配置，不同步到服务端。
@@ -485,20 +565,27 @@ func (a *app) togglePin(id string) {
 	a.saveConfig()
 }
 
-func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
-	t := c.Theme()
-	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
-	show := row.Hovered() || row.FocusWithin()
-	if show {
-		row.Background(rowHover)
-	}
+func (a *app) extRow(m locales.Messages, e *extension) {
+	hov := ui.NewSignal(false)
+	row := ui.Row().Key("ext" + e.pkg).Focusable().Label(e.name)
+	row.Style(
+		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
-		a.iconTile(c, e.icon, e.name, 36, 8)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, e.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
+		a.iconTile(e.icon, e.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				if e.nsfw {
-					nsfwTag(c)
+					nsfwTag()
 				}
 			})
 			// 服务端只说有没有新版本，不给新版本号
@@ -506,133 +593,184 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 			if e.installed && e.update {
 				sub = m.BrowseExtensionSubtitleWithUpdate(languageName(m, langGroup(e.lang)), e.version)
 			}
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Height(32).Padding(0, 14).Radius(16).
-				Children(func() { ui.Text(c, m.BrowseActionUpdate()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-			solidFace(c, b, t.Accent, 16)
-			if b.Clicked() {
-				a.changeExtension(e.pkg, extensionUpdate)
-			}
-			if show && softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
-				a.changeExtension(e.pkg, extensionUninstall)
-			}
-		case e.installed && !show:
-			ui.Box(c).Height(32)
+			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
+				Children(func() {
+					ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+				})
+			solidFace(b, style.Palette.Accent, 16)
+			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
+			ui.Show(show, func() {
+				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+			})
 		case e.installed:
-			if softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
-				a.changeExtension(e.pkg, extensionUninstall)
-			}
+			ui.Show(func() bool { return !show() }, func() {
+				ui.Box().Style(style.Height(32))
+			})
+			ui.Show(show, func() {
+				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+			})
 		default:
-			if softButton(c.Key("install"), m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
-				a.changeExtension(e.pkg, extensionInstall)
-			}
+			softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked).
+				OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
 		}
 	})
 }
 
-func (a *app) browseBar(c *ui.Context) {
+func (a *app) browseBar() {
 	b := a.browse
 	if b == nil {
 		return
 	}
-	if p := b.open; p != nil {
-		a.sourceBar(c, p)
-		return
-	}
-	stuck := b.bar.stuck(&b.list)
-	if b.srcLang.open && b.srcLang.fromIsland != stuck {
-		b.srcLang.open = false
-	}
-	if b.extLang.open && b.extLang.fromIsland != stuck {
-		b.extLang.open = false
-	}
-	floatIsland(c, "browse-island", stuck, func() { a.browseIsland(c, b) })
+	ui.Show(live(func() bool { return b.open != nil }), func() {
+		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
+			if p != nil {
+				a.sourceBar(p)
+			}
+		})
+	})
+	ui.Show(live(func() bool { return b.open == nil }), func() {
+		stuck := live(func() bool { return b.bar.stuck(&b.list) })
+		ui.Watch(stuck, func(on, _ bool) {
+			if b.srcLang.open && b.srcLang.fromIsland != on {
+				b.srcLang.open = false
+				touch()
+			}
+			if b.extLang.open && b.extLang.fromIsland != on {
+				b.extLang.open = false
+				touch()
+			}
+		})
+		floatIslandLive("browse-island", stuck, func() { a.browseIsland(b) })
+	})
 }
 
-func (a *app) browseIsland(c *ui.Context, b *browse) {
+func (a *app) browseIsland(b *browse) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
-	items := make([]menuChoice, len(labels))
-	for i, label := range labels {
-		i := i
-		items[i] = menuChoice{
-			label: label,
-			on:    b.tab == i,
-			do: func() {
-				b.tab = i
+	ui.Show(a.admin, func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
+			items := make([]menuChoice, len(labels))
+			for i, label := range labels {
+				i := i
+				items[i] = menuChoice{
+					label: label,
+					on:    b.tab == i,
+					do: func() {
+						b.tab = i
+						b.query = ""
+						b.bar.scrollTop(&b.list)
+					},
+				}
+			}
+			a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+		})
+	})
+	ui.Show(func() bool { return !a.admin() }, func() {
+		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Align(style.Center)).Children(func() {
+			ui.Text(m.BrowseSourcesTab()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		})
+	})
+	ui.Dynamic(func() {
+		epoch.Get()
+		ph := m.BrowseSearchSources()
+		if b.tab == 1 {
+			ph = m.BrowseSearchExtensions()
+		}
+		barIconLive(ph, iconSearch, 15, live(func() bool { return b.query != "" })).OnClick(act(func() {
+			b.bar.toSearch(&b.list)
+		}))
+	})
+	ui.Show(live(func() bool { return b.tab == 0 }), func() {
+		langPickerIsland(&b.srcLang, nil, b.sourceLangs, act(func() {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}))
+	})
+	ui.Show(live(func() bool { return b.tab != 0 }), func() {
+		langPickerIsland(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
+			a.cfg.ExtLangs = b.extLang.saved()
+			a.saveConfig()
+		}))
+	})
+	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
+}
+
+// browseTabs 按权限重建：admin 读的是连接，不随版本号变。语言选项由选择器自己跟着载入变。
+func (a *app) browseTabs(b *browse) {
+	ui.DynamicOn(live(a.admin), func(bool) { a.browseTabsRow(b) })
+}
+
+func (a *app) browseTabsRow(b *browse) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Show(func() bool { return !a.admin() }, func() {
+		b.tab = 0
+		langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}))
+	})
+	ui.Show(a.admin, func() {
+		// 按更新数重建标签。跟着 epoch 重建的话，点分段时写回还没跑，控件就被拆掉，页签停在原来的。
+		ui.DynamicOn(live(func() int { return b.updates() }), func(int) {
+			sel := b.tab
+			capsuleTabs(&sel, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0)).OnChange(func() {
+				// 分段的写回发生在这一笔点击里。等下一次 touch 再抄，控件可能已经按旧页签重建过了。
+				if sel == b.tab {
+					return
+				}
+				b.tab = sel
 				b.query = ""
 				b.bar.scrollTop(&b.list)
-			},
-		}
-	}
-	if a.admin() {
-		a.islandChoiceButton(c, "browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
-	} else {
-		ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.BrowseSourcesTab()).FontSize(fontBody).FontWeight(600).SingleLine()
+				touch()
+			})
+			ui.Watch(live(func() int { return b.tab }), func(tab, _ int) {
+				if tab != sel {
+					sel = tab
+					touch()
+				}
+			})
 		})
-	}
-	placeholder := m.BrowseSearchSources()
-	if b.tab == 1 {
-		placeholder = m.BrowseSearchExtensions()
-	}
-	if barIcon(c, placeholder, iconSearch, 15, b.query != "").Clicked() {
-		b.bar.scrollTop(&b.list)
-		b.search.Focus(c)
-	}
-	if b.tab == 0 {
-		if langPickerIsland(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
-			a.cfg.SourceLangs = b.srcLang.saved()
-			a.saveConfig()
-		}
-	} else if langPickerIsland(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
-		a.cfg.ExtLangs = b.extLang.saved()
-		a.saveConfig()
-	}
-	islandBackToTop(c, func() { b.bar.scrollTop(&b.list) })
+		ui.Show(live(func() bool { return b.tab == 0 }), func() {
+			langPicker(&b.srcLang, nil, b.sourceLangs, act(func() {
+				a.cfg.SourceLangs = b.srcLang.saved()
+				a.saveConfig()
+			}))
+		})
+		ui.Show(live(func() bool { return b.tab != 0 }), func() {
+			langPicker(&b.extLang, func() []string { return a.defaultExtLangs(b) }, b.extLangs, act(func() {
+				a.cfg.ExtLangs = b.extLang.saved()
+				a.saveConfig()
+			}))
+		})
+	})
 }
 
-func (a *app) browseTabs(c *ui.Context, b *browse) {
+func (a *app) browseTools(b *browse) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	if !a.admin() {
-		// 扩展只有管理员能管：不给分段，只列图源
-		b.tab = 0
-		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
-			a.cfg.SourceLangs = b.srcLang.saved()
-			a.saveConfig()
+	// 仅换页签时重建，否则每打一个字输入框就换一个、焦点丢失
+	ui.DynamicOn(live(func() bool { return b.tab == 1 }), func(extensions bool) {
+		ph := m.BrowseSearchSources()
+		if extensions {
+			ph = m.BrowseSearchExtensions()
 		}
-		return
-	}
-	if capsuleTabs(c.Key("tab"), &b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Shrink(0).Margin(0, 8, 0, 0).Changed() {
-		b.query = ""
-		b.bar.scrollTop(&b.list)
-	}
-	if b.tab == 0 {
-		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
-			a.cfg.SourceLangs = b.srcLang.saved()
-			a.saveConfig()
-		}
-	} else if langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
-		a.cfg.ExtLangs = b.extLang.saved()
-		a.saveConfig()
-	}
-}
-
-func (a *app) browseTools(c *ui.Context, b *browse) {
-	m := locales.In(c.Locale())
-	placeholder := m.BrowseSearchSources()
-	if b.tab == 1 {
-		placeholder = m.BrowseSearchExtensions()
-	}
-	searchBoxBind(c, &b.query, placeholder, 180, &b.search)
-	if b.tab == 1 && iconPill(c, m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
-		a.section, a.settingsTab = sectionSettings, "sources"
-	}
-	if b.tab == 1 && a.canUploadExtension() &&
-		iconPill(c, m.BrowseExtensionFromFile(), iconFilePlus).Size(ctrlH, ctrlH).Shrink(0).Disabled(a.extensionLocked()).Clicked() {
-		a.pickExtensionFile()
-	}
+		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, ph, 180, &b.search))
+	})
+	ui.Show(live(func() bool { return b.tab == 1 }), func() {
+		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+			OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+	})
+	ui.Show(live(func() bool { return b.tab == 1 && a.canUploadExtension() }), func() {
+		iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+			Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+	})
 }

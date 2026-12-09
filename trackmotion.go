@@ -3,12 +3,13 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // 详情页 Bangumi 评分块的动效：五颗星第一次出现时依次点亮，分布柱从底部长出；
 // 之后分数或分布变了，都从当前位置平滑过渡，不重播进场。指针停在星上时预览点到那半颗的分数，
-// 按下时那颗星缩一下、松开弹回。全部走 AnimateTo，ReduceMotion 时直接到位，只留颜色和透明度的淡变。
+// 按下时那颗星缩一下、松开弹回。全部走 NewAnimated，ReduceMotion 时直接到位，只留颜色和透明度的淡变。
 
 const (
 	starSize = 26
@@ -122,14 +123,17 @@ func (m *starMotion) delay(i int) time.Duration {
 	return time.Duration(d) * starMoveStep
 }
 
-// animate 返回第 i 颗星当前的填充比例和实心星的缩放。新出现的星从空开始，填充和弹出走同一个延迟。
-func (m *starMotion) animate(c *ui.Context, star ui.Element, i int, fill float32) (float32, float32) {
-	fresh := false
-	ui.Local(star, starFreshKey{}, func() bool { fresh = true; return true })
-	if fresh {
-		star.Jump(starFillKey{}, 0)
-		star.Jump(starPopKey{}, starPopFrom)
+// newStarAnims 为五颗星各建填充与缩放动画，从空星起跳。
+func newStarAnims() (fill, pop [5]*ui.Animated) {
+	for i := range 5 {
+		fill[i] = ui.NewAnimated(0, starFillMotion)
+		pop[i] = ui.NewAnimated(starPopFrom, starPopMotion)
 	}
+	return fill, pop
+}
+
+// drive 把第 i 颗星的填充与缩放动画推到 fill；延迟与弹簧参数跟当前 motion 状态走。
+func (m *starMotion) drive(fillA, popA *ui.Animated, i int, fill float32) {
 	delay := m.delay(i)
 	fa, pa := starFillMotion, starPopMotion
 	if m.quick {
@@ -140,23 +144,36 @@ func (m *starMotion) animate(c *ui.Context, star ui.Element, i int, fill float32
 	if fill > 0 {
 		pop = 1
 	}
-	return star.AnimateTo(starFillKey{}, fill, fa), star.AnimateTo(starPopKey{}, pop, pa)
+	fillA.Animate(fill, fa)
+	popA.Animate(pop, pa)
 }
 
-// distBar 画分布图的第 i 根柱子：新出现时从 0 高度长出（进场窗口内从左到右错开），之后高度和颜色跟着数据过渡。
-// 返回这一帧画出的高度。
-func distBar(c *ui.Context, i int, h float32, tint ui.Color, entering bool) float32 {
-	bar := ui.Box(c).Grow(1).Basis(0).Radius(4)
-	fresh := false
-	ui.Local(bar, distFreshKey{}, func() bool { fresh = true; return true })
-	if fresh {
-		bar.Jump(distHeightKey{}, 0)
-	}
-	grow := distGrowMotion
+// animate 兼容旧调用：新建动画并立刻推到 fill，返回当前值（首帧多为 0）。
+// 持续更新请用 newStarAnims + drive。
+func (m *starMotion) animate(i int, fill float32) (float32, float32) {
+	fillA := ui.NewAnimated(0, starFillMotion)
+	popA := ui.NewAnimated(starPopFrom, starPopMotion)
+	m.drive(fillA, popA, i, fill)
+	return fillA.Peek(), popA.Peek()
+}
+
+// distBar 画分布图的第 i 根柱子：新出现时从 0 高度长出（进场窗口内从左到右错开），颜色跟着 tint 过渡。
+// 返回高度动画，供测试读 Peek；柱子元素已挂进当前布局。
+func distBar(i int, h float32, tint func() s.Color, entering bool) *ui.Animated {
+	cur := ui.NewAnimated(0, distGrowMotion)
 	if entering {
-		grow.Delay = distEnterDelay + time.Duration(i)*distEnterStep
+		enter := distGrowMotion
+		enter.Delay = distEnterDelay + time.Duration(i)*distEnterStep
+		cur.Animate(h, enter)
+	} else {
+		cur.Set(h)
 	}
-	cur := max(0, bar.AnimateTo(distHeightKey{}, h, grow))
-	bar.Height(cur).Background(bar.AnimateColor(distTintKey{}, tint, distTintMotion))
+	col := ui.NewAnimatedColor(ui.Untrack(tint), distTintMotion)
+	ui.Watch(tint, func(v, _ s.Color) { col.Set(v) })
+	ui.Box().Style(
+		s.Grow(1), s.Basis(0), s.Radius(4),
+		s.Height(cur.Get),
+		s.Background(col.Get),
+	)
 	return cur
 }

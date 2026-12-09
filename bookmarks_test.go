@@ -57,7 +57,7 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 		return h.tt.HasText(zh.DetailNoChapterBookmarks()) && h.tt.HasText(zh.DetailChapterFilterBookmarked(0))
 	})
 	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
-	h.a.openDetail(d.m)
+	act(func() { h.a.openDetail(d.m) })()
 	h.until("重新读取仍无章节书签", func() bool { return !h.a.detail.loading })
 	if h.a.detail.chapters[1].bookmarked {
 		t.Fatal("重新读取后取消的章节书签又出现")
@@ -75,7 +75,11 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click(zh.DetailSelect())
 	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	if err := h.tt.ClickWith(ui.Shift, "第 3 话"); err != nil {
+	if err := func() error {
+		h.tt.HoldModifiers(ui.Shift)
+		defer h.tt.HoldModifiers(0)
+		return h.tt.Click("第 3 话")
+	}(); err != nil {
 		t.Fatal(err)
 	}
 	h.click(zh.DetailAddBookmarks())
@@ -281,7 +285,7 @@ func TestBookmarksChapterPendingSurvivesDetailReopen(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("章节书签没有发出请求")
 	}
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.a.openDetail(d.m)
 	h.until("重开详情", func() bool { return !h.a.detail.loading })
 	h.a.setBookmarks(h.a.detail, []int{1}, true)
@@ -308,7 +312,7 @@ func TestBookmarksFailureVisibleAfterDetailReopen(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("章节书签没有发出请求")
 	}
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.a.openDetail(d.m)
 	h.until("重开详情", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	release()

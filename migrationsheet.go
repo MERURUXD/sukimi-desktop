@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -73,46 +75,90 @@ func (a *app) closeMigrationSheet() {
 	}
 }
 
-func (a *app) migrationSheetView(c *ui.Context) {
-	s := a.migSheet
-	if s == nil {
-		return
-	}
-	t := c.Theme()
-	openDialog(c, "migration-sheet", &s.open, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).MigrationUiTitle())
-		m := a.migration
-		running := m != nil && m.phase == migrationRunning
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 8).Children(func() {
-			if s.to != nil && !s.fixed && !running {
-				back := glassButton(ui.ButtonBase(c.Key("mig-back")).Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Size(30, 30).Radius(15).Center(), t, false).
-					Shrink(0).Children(func() { ui.Icon(c, iconBack).Size(14, 14) })
-				back.OnClick(func() {
-					a.cancelMigration()
-					s.to = nil
-					if a.migrationSearch == nil {
-						a.searchMigration(s.from, s.query, s.allLang)
+// migrationSheetView 让对话框随面板本身建一次，里面各块按画出的内容重建：
+// 跟着状态整个重建会丢掉搜索框焦点、滚动位置和选项控件。
+func (a *app) migrationSheetView() {
+	c := ui.Current()
+	ui.DynamicOn(live(func() *migrationSheet { return a.migSheet }), func(s *migrationSheet) {
+		if s == nil {
+			return
+		}
+		t := ui.Untrack(c.Theme)
+		ui.Watch(live(func() bool { return s.open }), func(open, was bool) {
+			if was && !open && a.migSheet == s {
+				a.closeMigrationSheet()
+				touch()
+			}
+		})
+		openDialog(&s.open, func(backdrop, panel ui.Element) {
+			sheetEnter(backdrop, panel, sheetDim(t))
+			navGlass(panel.Style(style.Width(600), style.MaxHeight(760), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).MigrationUiTitle())
+			ui.DynamicOn(live(func() bool {
+				return s.to != nil && !s.fixed && (a.migration == nil || a.migration.phase != migrationRunning)
+			}), func(canBack bool) { a.migrationHead(s, canBack) })
+			ui.DynamicOn(live(func() *manga { return s.to }), func(to *manga) {
+				if to == nil {
+					a.migrationCandidates(s)
+					return
+				}
+				ui.DynamicOn(live(func() string { return a.migrationPreviewKey(s) }), func(string) {
+					if s.to != nil {
+						a.migrationPreviewView(s)
 					}
 				})
-			}
-			ui.Text(c, locales.In(c.Locale()).MigrationUiTitle()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(locales.In(c.Locale()).MigrationUiClosePanel()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
+			})
 		})
-		if s.to == nil {
-			a.migrationCandidates(c, s)
-		} else {
-			a.migrationPreviewView(c, s)
-		}
 	})
-	if !s.open && a.migSheet == s {
-		a.closeMigrationSheet()
-	}
 }
 
-func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
-	t := c.Theme()
+func (a *app) migrationHead(s *migrationSheet, canBack bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+		if canBack {
+			back := glassButton(ui.ButtonBase().Key("mig-back").Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Style(
+				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			), t, false)
+			back.Children(func() { ui.Icon(iconBack).Style(style.Width(14), style.Height(14)) })
+			back.OnClick(act(func() {
+				a.cancelMigration()
+				s.to = nil
+				if a.migrationSearch == nil {
+					a.searchMigration(s.from, s.query, s.allLang)
+				}
+			}))
+		}
+		ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		glassButton(ui.ButtonBase().Key("sheet-close").Label(locales.In(c.Locale()).MigrationUiClosePanel()).Style(
+			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+		), t, false).Children(func() {
+			ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
+		}).OnClick(act(a.closeMigrationSheet))
+	})
+}
+
+// migrationPreviewKey 是预览页画出的内容；勾选项各自跟着状态走，不算在内。
+func (a *app) migrationPreviewKey(s *migrationSheet) string {
+	m := a.migration
+	if s.to == nil || m == nil || m.pair != (migrationPair{s.from.id, s.to.id}) {
+		return ""
+	}
+	return fmt.Sprintf("%p %v %v %d %t %d", m, m.phase, m.preview.to.ID, len(m.preview.to.Chapters), m.refreshError != nil, len(m.warnings))
+}
+
+func migrationSearchKey(ms *migrationSearch) string {
+	if ms == nil {
+		return ""
+	}
+	key := fmt.Sprintf("%p %t %t", ms, ms.srcState.loading, ms.srcState.err != nil)
+	for _, h := range ms.hits {
+		key += fmt.Sprintf(" %d/%d", h.state, len(h.items))
+	}
+	return key
+}
+
+func (a *app) migrationCandidates(s *migrationSheet) {
+	c := ui.Current()
 	from := s.from
 	msg := locales.In(c.Locale())
 	hint := ""
@@ -125,119 +171,139 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		hint = msg.MigrationUiSearchWithCount(from.total)
 	}
 	if hint != "" {
-		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8, 12, 8))
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
-		row, in := kitTextInput(c.Key("mig-q"), &s.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).MigrationUiSearchOtherSources()})
-		row.Grow(1)
-		if in.Submitted() {
-			a.searchMigration(from, s.query, s.allLang)
-		}
-		if chip(c.Key("mig-lang"), locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Shrink(0).Clicked() {
-			s.allLang = !s.allLang
-			a.searchMigration(from, s.query, s.allLang)
-		}
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(0, 8), style.Margin(0, 0, 10, 0)).Children(func() {
+		row, in := kitTextInput(&s.query, kitInputOpts{Icon: iconSearch, Label: msg.MigrationUiSearchOtherSources()})
+		row.Style(style.Grow(1))
+		in.OnSubmit(act(func() { a.searchMigration(from, s.query, s.allLang) }))
+		ui.DynamicOn(live(func() bool { return s.allLang }), func(all bool) {
+			chip(msg.MigrationUiIncludeLanguages(), all).Style(style.NoShrink(true)).OnClick(act(func() {
+				s.allLang = !s.allLang
+				a.searchMigration(from, s.query, s.allLang)
+			}))
+		})
 	})
+	ui.DynamicOn(live(func() string { return migrationSearchKey(a.migrationSearch) }), func(string) { a.migrationResults(s) })
+}
+
+func (a *app) migrationResults(s *migrationSheet) {
+	c := ui.Current()
+	from := s.from
+	msg := locales.In(c.Locale())
 	ms := a.migrationSearch
 	switch {
 	case ms == nil:
 		return
 	case ms.srcState.err != nil:
-		ui.Column(c).Padding(0, 8).Children(func() {
-			problemLine(c, ms.srcState.err(locales.In(c.Locale())), func() { a.searchMigration(from, s.query, s.allLang) })
+		ui.Column().Style(style.Padding(0, 8)).Children(func() {
+			problemLine(ms.srcState.err(msg), act(func() { a.searchMigration(from, s.query, s.allLang) }))
 		})
 		return
 	case ms.srcState.loading:
-		spinner(c).Margin(20, 0).AlignSelf(ui.Center)
+		spinner().Style(style.Margin(20, 0), style.AlignSelf(style.Center))
 		return
 	}
 	none := 0
-	ui.Scroll(c).Shrink(1).MinHeight(0).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, h := range ms.hits {
 				switch h.state {
 				case searchNone:
 					none++
 				case searchWait:
-					a.migrationSourceRow(c, h, locales.In(c.Locale()).MigrationUiSearching(), false)
+					a.migrationSourceRow(h, msg.MigrationUiSearching(), false)
 				case searchFail:
-					a.migrationSourceRow(c, h, h.err(locales.In(c.Locale())), true)
+					a.migrationSourceRow(h, h.err(msg), true)
 				case searchOK:
 					for i, m := range h.items {
 						if i == 3 {
 							break // 每个图源只展示前 3 条匹配，避免长结果冲散候选列表
 						}
-						a.migrationHitRow(c, s, h, m)
+						a.migrationHitRow(s, h, m)
 					}
 				}
 			}
 		})
 	})
-	note := locales.In(c.Locale()).MigrationUiPreviewHint()
+	note := msg.MigrationUiPreviewHint()
 	if none > 0 {
-		note = locales.In(c.Locale()).MigrationUiNoMatchCount(none, note)
+		note = msg.MigrationUiNoMatchCount(none, note)
 	}
 	if len(ms.hits) == 0 {
-		note = locales.In(c.Locale()).MigrationUiNoSources()
+		note = msg.MigrationUiNoSources()
 	}
-	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
+	ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(10, 8, 0, 8))
 }
 
-func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, failed bool) {
-	t := c.Theme()
-	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, rowPadX).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(36, 48).Radius(miniR).Background(fillColor(t)).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
-			n := ui.Text(c, note).FontSize(fontSmall).SingleLine()
+func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	ui.Row().Key("src-"+h.src.id).Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Box().Style(style.Width(36), style.Height(48), style.Radius(miniR), style.Background(fillColor(t)), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			n := ui.Text(note).Style(style.FontSize(fontSmall), style.SingleLine(true))
 			if failed {
-				n.TextColor(errText(t))
+				n.Style(style.TextColor(errText(t)))
 			} else {
-				n.TextColor(t.TextMuted)
+				n.Style(style.TextColor(style.Palette.TextMuted))
 			}
 		})
 		if failed {
-			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.retryMigrationSearch(h) })
+			softButton(locales.In(c.Locale()).CommonRetry()).OnClick(act(func() { a.retryMigrationSearch(h) }))
 		} else {
-			spinner(c).Size(14, 14).Opacity(0.6)
+			spinner().Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 		}
 	})
 }
 
-func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m *manga) {
-	t := c.Theme()
+func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
-	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
-		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
-	if row.Hovered() {
-		row.Background(fillColor(t))
-	}
+	hov := ui.NewSignal(false)
+	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).Style(
+		style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return fillColor(t)
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
 	row.Children(func() {
-		miniCover(c, m, 36, 48)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		miniCover(m, 36, 48)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
-		if h.inLib[m.id] {
-			ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Background(fillColor(t)).Shrink(0).
-				Children(func() {
-					ui.Text(c, locales.In(c.Locale()).MigrationUiInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
-				})
-		}
-	}).OnClick(func() { a.pickMigrationTarget(s, m) })
+		ui.Show(live(func() bool { return h.inLib[m.id] }), func() {
+			ui.Box().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t)), style.NoShrink(true)).Children(func() {
+				ui.Text(locales.In(c.Locale()).MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+			})
+		})
+	}).OnClick(act(func() { a.pickMigrationTarget(s, m) }))
 }
 
-func miniCover(c *ui.Context, m *manga, w, h float32) {
-	ui.Box(c).Size(w, h).Radius(miniR).Clip().Background(c.Theme().Surface).Shrink(0).Children(func() {
-		if m != nil && m.image != nil {
-			ui.Image(c, m.image).Fill().Fit(ui.Cover)
-		}
+func miniCover(m *manga, w, h float32) {
+	ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
+		ui.Show(live(func() bool { return m != nil && m.image != nil }), func() {
+			ui.Image(live(func() ui.ImageSource {
+				if m == nil {
+					return nil
+				}
+				return m.image
+			})).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
 	})
 }
 
-func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
-	t := c.Theme()
+func (a *app) migrationPreviewView(s *migrationSheet) {
+	c := ui.Current()
+	msg := locales.In(c.Locale())
 	m := a.migration
 	if m != nil && m.pair != (migrationPair{s.from.id, s.to.id}) {
 		m = nil
@@ -249,50 +315,51 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	}
 	toMeta := s.to.sourceName
 	if m != nil && m.phase == migrationLoading {
-		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiLoadingChapters())
+		toMeta = joinNonEmpty(" · ", toMeta, msg.MigrationUiLoadingChapters())
 	} else if m != nil && len(m.preview.to.Chapters) > 0 {
-		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiChapterCount(len(m.preview.to.Chapters)))
+		toMeta = joinNonEmpty(" · ", toMeta, msg.MigrationUiChapterCount(len(m.preview.to.Chapters)))
 	}
 	fromMeta := s.from.sourceName
 	if s.from.total > 0 {
-		fromMeta = joinNonEmpty(" · ", fromMeta, locales.In(c.Locale()).MigrationUiChapterCount(s.from.total))
+		fromMeta = joinNonEmpty(" · ", fromMeta, msg.MigrationUiChapterCount(s.from.total))
 	}
-	ui.Row(c).Gap(14).AlignItems(ui.Center).Padding(16, 8, 4).Children(func() {
+	ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Padding(16, 8, 4, 8)).Children(func() {
 		book := func(b *manga, meta string) {
-			miniCover(c, b, 36, 48)
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, b.title).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			miniCover(b, 36, 48)
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(b.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 		}
 		book(s.from, fromMeta)
-		ui.Icon(c, iconArrowRight).Size(18, 18).Opacity(0.6).Shrink(0)
+		ui.Icon(iconArrowRight).Style(style.Width(18), style.Height(18), style.Opacity(0.6), style.NoShrink(true))
 		book(s.to, toMeta)
 	})
 	if m == nil {
-		ui.Column(c).Padding(12, 8, 0).Children(func() {
-			problemLine(c, locales.In(c.Locale()).MigrationUiPreviewFailed(), func() { a.pickMigrationTarget(s, s.to) })
+		ui.Column().Style(style.Padding(12, 8, 0, 8)).Children(func() {
+			problemLine(msg.MigrationUiPreviewFailed(), act(func() { a.pickMigrationTarget(s, s.to) }))
 		})
 		return
 	}
 	if m.phase == migrationLoading {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(28, 8, 30).Children(func() {
-			spinner(c).Size(14, 14)
-			ui.Text(c, locales.In(c.Locale()).MigrationUiFetchingChapters(s.to.sourceName)).FontSize(fontBody).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(28, 8, 30, 8)).Children(func() {
+			spinner().Style(style.Width(14), style.Height(14))
+			ui.Text(msg.MigrationUiFetchingChapters(s.to.sourceName)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 		})
-		a.migrationFooter(c, s, m)
+		a.migrationFooter(s, m)
 		return
 	}
 	p := m.preview
 	if p.to.ID != 0 {
 		busy := m.phase == migrationRunning
-		text := locales.In(c.Locale()).MigrationUiMatched(p.chapters.Matched)
+		text := msg.MigrationUiMatched(p.chapters.Matched)
 		if p.chapters.Matched < len(p.from.Chapters) {
-			text += locales.In(c.Locale()).MigrationUiUnmatchedHint()
+			text += msg.MigrationUiUnmatchedHint()
 		}
-		ui.Text(c, text).FontSize(fontBody).LineHeight(1.5).Wrap().Margin(10, 8, 0, 8)
+		ui.Text(text).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.Margin(10, 8, 0, 8))
 		o := &s.options
 		type item struct {
+			key   string
 			label string
 			on    *bool
 		}
@@ -300,156 +367,204 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		// 服务端全带的，那几项不让选，只在下面说一句
 		all := a.conn.MigratesAll()
 		if n := len(p.chapters.Read); n > 0 && !all {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiReadCount(n), &o.read})
+			items = append(items, item{"read", msg.MigrationUiReadCount(n), &o.read})
 		}
 		if n := len(p.chapters.Bookmarked); n > 0 && !all {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiBookmarkCount(n), &o.bookmarks})
+			items = append(items, item{"bookmarks", msg.MigrationUiBookmarkCount(n), &o.bookmarks})
 		}
 		// 搁置分类不展示为可选项，迁移时固定保留（同网页版）。
 		if n := len(p.categories); n > 0 && !all {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiCategoryCount(n), &o.categories})
+			items = append(items, item{"categories", msg.MigrationUiCategoryCount(n), &o.categories})
 		}
 		if p.tracks > 0 && !all {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiTrackCount(p.tracks), &o.tracks})
+			items = append(items, item{"tracks", msg.MigrationUiTrackCount(p.tracks), &o.tracks})
 		}
 		if p.later {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiReadLater(), &o.later})
+			items = append(items, item{"later", msg.MigrationUiReadLater(), &o.later})
 		}
 		if p.favorite {
-			items = append(items, item{locales.In(c.Locale()).MigrationUiFavorite(), &o.favorite})
+			items = append(items, item{"favorite", msg.MigrationUiFavorite(), &o.favorite})
 		}
 		group := func(title string, body func()) {
-			ui.Column(c).Gap(8).Padding(16, 8, 0).Children(func() {
-				ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+			ui.Column().Style(style.Gap(8), style.Padding(16, 8, 0, 8)).Children(func() {
+				ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				body()
 			})
 		}
 		if len(items) > 0 || all {
-			group(locales.In(c.Locale()).MigrationUiTransfer(), func() {
+			group(msg.MigrationUiTransfer(), func() {
 				if all {
-					ui.Text(c, locales.In(c.Locale()).MigrationUiServerTransfersAll()).FontSize(fontBody).TextColor(t.TextMuted).Wrap()
+					ui.Text(msg.MigrationUiServerTransfersAll()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 				}
 				if len(items) == 0 {
 					return
 				}
-				ui.Row(c).Gap(6).Wrap().Children(func() {
-					for i, it := range items {
-						if b := chip(c.Key(i), it.label, *it.on).Disabled(busy); b.Clicked() && !busy {
-							*it.on = !*it.on
-						}
+				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
+					for _, it := range items {
+						it := it
+						ui.DynamicOn(live(func() bool { return *it.on }), func(on bool) {
+							chip(it.label, on).Key(it.key).Disabled(busy).OnClick(act(func() {
+								if !busy {
+									*it.on = !*it.on
+								}
+							}))
+						})
 					}
 				})
 			})
 		}
-		group(locales.In(c.Locale()).MigrationUiOriginal(), func() {
+		group(msg.MigrationUiOriginal(), func() {
 			keep := 0
 			if o.keepOld {
 				keep = 1
 			}
-			if capsuleTabsWith(c.Key("mig-old"), &keep, capsuleTabsOpts{Size: sizeSM}, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
-				o.keepOld = keep == 1
-				if o.keepOld {
-					o.deleteDownloads = false
+			capsuleTabsWith(&keep, capsuleTabsOpts{Size: sizeSM}, msg.MigrationUiRemove(), msg.MigrationUiKeepBoth()).
+				Label(msg.MigrationUiOriginal()).Style(style.AlignSelf(style.Start)).Disabled(live(func() bool { return busy }))
+			ui.Watch(live(func() int { return keep }), func(idx, _ int) {
+				if busy {
+					return
 				}
-			}
-			if n := len(p.downloaded); n > 0 && !o.keepOld && !all {
-				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
+				want := idx == 1
+				if o.keepOld != want {
+					o.keepOld = want
+					if o.keepOld {
+						o.deleteDownloads = false
+					}
+					touch()
+				}
+			})
+			ui.Show(live(func() bool {
+				return len(p.downloaded) > 0 && !o.keepOld && !all
+			}), func() {
+				label := msg.MigrationUiDeleteDownloads(len(p.downloaded))
 				// 勾选框贴着分组标题的左边，悬停底往外伸
-				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -rowPadX).Clicked() && !busy {
-					o.deleteDownloads = !o.deleteDownloads
-				}
-			}
+				checkRow("mig-dl", label, "",
+					live(func() bool { return o.deleteDownloads }),
+					live(func() bool { return busy }),
+					act(func() {
+						if busy {
+							return
+						}
+						o.deleteDownloads = !o.deleteDownloads
+					}),
+					nil,
+				).Style(style.Margin(0, -rowPadX))
+			})
 		})
 	}
-	a.migrationFooter(c, s, m)
+	a.migrationFooter(s, m)
 }
 
-func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationState) {
+func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
+	c := ui.Current()
 	msg := locales.In(c.Locale())
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	switch m.phase {
 	case migrationRunning:
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
-			spinner(c).Size(14, 14)
-			step := msg.MigrationUiInProgress()
-			if m.step != nil {
-				step = m.step(msg)
-			}
-			ui.Text(c, step+"…").FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, locales.In(c.Locale()).MigrationUiKeepsRunning()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(18, 8, 0, 8)).Children(func() {
+			spinner().Style(style.Width(14), style.Height(14))
+			ui.Text(live(func() string {
+				step := msg.MigrationUiInProgress()
+				if m.step != nil {
+					step = m.step(msg)
+				}
+				return step + "…"
+			})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+			ui.Text(msg.MigrationUiKeepsRunning()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		})
 	case migrationDone:
-		ui.Column(c).Gap(6).Padding(18, 8, 0).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconCheck).Size(14, 14)
-				msg := locales.In(c.Locale()).MigrationUiDone()
+		ui.Column().Style(style.Gap(6), style.Padding(18, 8, 0, 8)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconCheck).Style(style.Width(14), style.Height(14))
+				done := msg.MigrationUiDone()
 				if m.options.keepOld {
-					msg = locales.In(c.Locale()).MigrationUiCopied(s.to.sourceName)
+					done = msg.MigrationUiCopied(s.to.sourceName)
 				}
-				ui.Text(c, msg).FontSize(fontBody).FontWeight(600).Wrap()
+				ui.Text(done).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
 			for _, w := range m.warnings {
-				ui.Text(c, w(msg)).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	case migrationFailed:
-		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap()
-			hint := locales.In(c.Locale()).MigrationUiResumeHint()
+		ui.Column().Style(style.Gap(4), style.Padding(18, 8, 0, 8)).Children(func() {
+			ui.Text(m.message(msg)).Style(style.FontSize(fontBody), style.TextColor(errText(t)))
+			hint := msg.MigrationUiResumeHint()
 			if m.refreshError != nil {
-				hint = locales.In(c.Locale()).MigrationUiVerifyHint()
+				hint = msg.MigrationUiVerifyHint()
 			}
-			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			ui.Text(hint).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 			for _, w := range m.warnings {
-				ui.Text(c, w(msg)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	case migrationReady:
-		if m.message != nil {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(18, 8, 0, 8)
-		}
+		ui.Show(live(func() bool { return m.message != nil }), func() {
+			ui.Text(live(func() string {
+				if m.message == nil {
+					return ""
+				}
+				return m.message(msg)
+			})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(18, 8, 0, 8))
+		})
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
-		ui.Spacer(c)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(18, 8, 0, 8)).Children(func() {
+		ui.Spacer()
 		running := m.phase == migrationRunning
 		if m.phase == migrationDone {
-			softPill(c, locales.In(c.Locale()).CommonClose()).OnClick(a.closeMigrationSheet)
+			softPill(msg.CommonClose()).OnClick(act(a.closeMigrationSheet))
 		} else {
-			softPill(c, locales.In(c.Locale()).CommonCancel()).Disabled(running).OnClick(a.closeMigrationSheet)
+			softPill(msg.CommonCancel()).Disabled(live(func() bool { return running })).OnClick(act(a.closeMigrationSheet))
 		}
-		label, off := locales.In(c.Locale()).MigrationUiStart(), m.phase == migrationLoading
-		do := func() { a.confirmMigration(m, s.options) }
-		switch m.phase {
-		case migrationRunning:
-			label, off = locales.In(c.Locale()).MigrationUiWorking(), true
-		case migrationDone:
-			label = locales.In(c.Locale()).MigrationUiOpenTarget()
-			do = func() {
+		label := live(func() string {
+			switch m.phase {
+			case migrationRunning:
+				return msg.MigrationUiWorking()
+			case migrationDone:
+				return msg.MigrationUiOpenTarget()
+			case migrationFailed:
+				if m.refreshError != nil {
+					return msg.MigrationUiReloadResult()
+				}
+				return msg.CommonRetry()
+			default:
+				return msg.MigrationUiStart()
+			}
+		})
+		off := live(func() bool { return m.phase == migrationLoading || m.phase == migrationRunning })
+		accent, on := coverAccent(s.to, t)
+		b := ui.ButtonBase().Key("mig-go").Label(label).Disabled(off).Style(
+			style.Height(36), style.Padding(0, 20), style.Gap(8), style.Radius(18),
+			style.Opacity(func() float32 {
+				if off() {
+					return 0.45
+				}
+				return 1
+			}),
+		)
+		b.Children(func() {
+			ui.Show(live(func() bool { return m.phase == migrationRunning }), func() {
+				spinnerColored(on).Style(style.Width(14), style.Height(14))
+			})
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
+		})
+		solidFace(b, accent, 18)
+		b.OnClick(act(func() {
+			switch m.phase {
+			case migrationDone:
 				to := s.to
 				a.closeMigrationSheet()
 				a.migration = nil
 				a.openDetailFrom(to, a.section)
-			}
-		case migrationFailed:
-			label = locales.In(c.Locale()).CommonRetry()
-			do = func() { a.pickMigrationTarget(s, s.to) }
-			if m.refreshError != nil {
-				label = locales.In(c.Locale()).MigrationUiReloadResult()
-				do = func() { a.refreshMigration(m) }
-			}
-		}
-		accent, on := coverAccent(s.to, t)
-		b := ui.ButtonBase(c.Key("mig-go")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Disabled(off).
-			Children(func() {
-				if running {
-					spinnerColored(c, on).Size(14, 14)
+			case migrationFailed:
+				if m.refreshError != nil {
+					a.refreshMigration(m)
+					return
 				}
-				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
-			})
-		solidFace(c, b, accent, 18)
-		if off {
-			b.Opacity(0.45)
-		}
-		b.OnClick(do)
+				a.pickMigrationTarget(s, s.to)
+			default:
+				a.confirmMigration(m, s.options)
+			}
+		}))
 	})
 }

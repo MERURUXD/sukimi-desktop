@@ -56,7 +56,7 @@ func main() {
 			cfg, keys = &config{Server: url}, &backend.MemoryKeyring{}
 		}
 		var win *mygo.Window
-		a := newApp(cfg, keys, func(fn func()) { win.Update(fn) })
+		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
 		if !demo {
 			a.cacheRoot = cacheRoot()
@@ -130,7 +130,7 @@ func main() {
 		}
 		mygo.App.OnNotificationClick(func(id string) {
 			show()
-			win.Update(func() { a.noticeClicked(id) })
+			win.Update(act(func() { a.noticeClicked(id) }))
 		})
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if !a.allowClose() {
@@ -145,19 +145,20 @@ func main() {
 		mygo.App.OnSecondInstance(func([]string, string) { show() })
 		// macOS 点 Dock 图标：窗口关到后台后靠它找回来
 		mygo.App.OnActivate(func(bool) { show() })
-		leave := func() { win.Update(a.leaveWindow) }
-		back := func() { win.Update(a.backToWindow) }
+		leave := func() { win.Update(act(a.leaveWindow)) }
+		back := func() { win.Update(act(a.backToWindow)) }
 		win.OnHide(leave)
 		win.OnMinimize(leave)
 		win.OnShow(back)
 		win.OnRestore(back)
+		followMaximize(win)
 		if iconID := a.cfg.appIcon(); iconID != appIconSakura {
 			if err := setWindowIcon(win, iconID); err != nil {
 				log.Printf("窗口图标设不上：%v", err)
 			}
 		}
 		if macUI {
-			settings := func() { show(); win.Update(a.openSettingsCommand) }
+			settings := func() { show(); win.Update(act(a.openSettingsCommand)) }
 			mygo.App.SetMenu(macMenu(mygo.App.Locale(), settings))
 			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
@@ -295,4 +296,12 @@ func addTray(show func(), iconID string) *mygo.Tray {
 		tray.Destroy()
 	})
 	return tray
+}
+
+// followMaximize 在系统侧最大化或还原（双击标题栏、拖到屏幕顶端、Win+↑）后刷新窗口按钮：
+// 按钮的图标、提示与读屏标签按 maximized() 现读，原生状态变了不会自己通知界面。
+func followMaximize(win *mygo.Window) {
+	refresh := func() { win.Update(touch) }
+	win.OnMaximize(refresh)
+	win.OnUnmaximize(refresh)
 }

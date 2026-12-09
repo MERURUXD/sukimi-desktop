@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	// 先滚到视野中间再点击，避免格子在边缘被裁切
 	for i, m := range h.a.visible {
 		if m.title == title {
-			h.a.shelfScrollTo(i, ui.Center)
+			h.a.shelfScrollTo(i, style.Center)
 		}
 	}
 	h.tt.Frame()
@@ -280,8 +281,8 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.fake.Pages = 6
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	// 第 2 话的页面正好在第 4 页的进度写在路上时到
-	h.fake.SetWriteDelay(300 * time.Millisecond)
-	h.fake.SetPagesDelay(150 * time.Millisecond)
+	h.fake.SetWriteDelay(80 * time.Millisecond)
+	h.fake.SetPagesDelay(40 * time.Millisecond)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)

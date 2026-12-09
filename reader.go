@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,8 +47,15 @@ type page struct {
 	upscaleLook     pageLook
 }
 
-// 接上前后章节后仍不变，长条 ListState 依赖它保持滚动位置。
-func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
+// pageKey 是章节 ID 与页号：接上前后章节、下标挪动后仍指同一页，长条列表也按它保持滚动位置。
+type pageKey [2]int
+
+func (p page) key(d *detail) pageKey { return pageKey{d.chapters[p.ch].id, p.num} }
+
+// find 返回 k 这一页现在的下标，已不在页表里时为 -1。异步回调和建好后留着的控件都按键找回页，不信建立时的下标。
+func (r *reader) find(k pageKey) int {
+	return slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == k })
+}
 
 type upscaleViewKey struct {
 	viewW, viewH float32
@@ -99,17 +107,16 @@ type reader struct {
 	click            pageClick
 	glide            zoomGlide
 
-	list        ui.ListState
+	list        legacyListState
 	stripWidth  float64 // float64 以直接绑定 ui.Slider
 	lastVisible int
 
 	barSince time.Time
-	barHeld  bool      // 鼠标停在栏上、按着跳页滑条或弹层开着：栏一直显示，结束后再计 barIdle
-	movedAt  time.Time // 鼠标上次移动：点击分区的翻页箭头只在移动后的一会儿里显示
+	barHeld  bool // 鼠标停在栏上、按着跳页滑条或弹层开着：栏一直显示，结束后再计 barIdle
 	px, py   float32
 
 	pop       readerPop
-	chList    ui.ListState
+	chList    legacyListState
 	chMotion  popMotion
 	setMotion popMotion
 	// 换话菜单的搜索框文字、列表最后一次按它滚动时的值，和按它筛出的话（原下标，新的在前；不在搜索时为 nil）
@@ -307,7 +314,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			a.readerMoved()
 			if r.mode == "strip" {
-				r.list.ScrollTo(r.index, ui.Start)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 		}
 	})
@@ -315,9 +322,9 @@ func (a *app) openChapter(d *detail, i int, from string) {
 
 func (a *app) enterReader(r *reader) {
 	// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它。
-	a.motion = nil
+	a.dropMotion()
 	if a.screen == screenMain && !a.reduceMotion && a.shift == nil {
-		a.motion = &readerMotion{}
+		a.motion = &readerMotion{screenShot: screenShot{taken: a.markDoor}}
 	}
 	a.reader, a.screen = r, screenReader
 	a.syncAwake()
@@ -436,7 +443,7 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				a.resetZoom()
 			}
 			if r.mode == "strip" && how >= joinPrepend {
-				r.list.ScrollTo(r.index, ui.Start)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 			a.readerMoved()
 		}
@@ -565,7 +572,7 @@ func (a *app) loadPage(i int) {
 				return
 			}
 			// 接上前后几话会挪动下标，按 key 找回这一页
-			k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+			k := r.find(key)
 			if k < 0 || r.pages[k].reload != want.reload {
 				return
 			}
@@ -633,9 +640,12 @@ func sniff(data []byte) string {
 	return http.DetectContentType(data)
 }
 
-func (a *app) retryPage(i int) {
-	a.reader.pages[i].err = nil
-	a.readerMoved()
+func (a *app) retryPage(k pageKey) {
+	r := a.reader
+	if i := r.find(k); i >= 0 {
+		r.pages[i].err = nil
+		a.readerMoved()
+	}
 }
 
 func (a *app) turn(delta int) {
@@ -714,10 +724,10 @@ func (r *reader) maySplit() bool {
 func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
 
 // firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半；长条照切回分页时的方向
-func (a *app) firstHalfLeft() bool {
-	dir := a.reader.mode
+func (r *reader) firstHalfLeft() bool {
+	dir := r.mode
 	if dir == "strip" {
-		dir = a.reader.dir
+		dir = r.dir
 	}
 	return dir != "rtl"
 }
@@ -738,7 +748,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	r.index, r.pin, r.half = i, pin, half
 	a.resetZoom()
 	if r.mode == "strip" {
-		r.list.ScrollTo(i, ui.Start)
+		r.list.ScrollTo(i, style.Start)
 	}
 	a.readerMoved()
 }
@@ -876,77 +886,26 @@ func (r *reader) overflows() bool {
 	return w > r.viewW+0.5 || h > r.viewH+0.5
 }
 
-func (a *app) pagedInput(ev ui.InputEvent) bool {
+func (a *app) stripScroll(ev ui.ScrollEvent) bool {
 	r := a.reader
-	switch {
-	case ev.Kind == ui.InputZoom:
-		r.zoomAt(ev.X, ev.Y, ev.Scale)
-	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0:
-		switch {
-		case ev.DY < 0:
-			r.zoomAt(ev.X, ev.Y, 1.25)
-		case ev.DY > 0:
-			r.zoomAt(ev.X, ev.Y, 0.8)
-		}
-	case ev.Kind == ui.InputScroll && r.zoom > 1:
-		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
-		r.clampPan()
-	case ev.Kind == ui.InputScroll && r.overflows():
-		x, y := r.panX, r.panY
-		dx, dy := ev.DX, ev.DY
-		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
-			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
-			dx, dy = dy, 0
-			if r.mode == "rtl" {
-				dx = -dx
-			}
-		}
-		r.panX, r.panY = r.panX-dx, r.panY-dy
-		r.clampPan()
-		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
-		if x == r.panX && y == r.panY && !ev.Precise {
-			switch {
-			case ev.DY > 0:
-				a.turn(1)
-			case ev.DY < 0:
-				a.turn(-1)
-			}
-		}
-	case ev.Kind == ui.InputScroll && !ev.Precise:
-		switch {
-		case ev.DY > 0:
-			a.turn(1)
-		case ev.DY < 0:
-			a.turn(-1)
-		}
-	case ev.Kind == ui.InputPointerDown && ev.Button == 0 && (r.zoom > 1 || r.overflows()):
-		r.dragging, r.dragX, r.dragY = true, ev.X, ev.Y
-	case ev.Kind == ui.InputPointerMove && r.dragging:
-		r.panX, r.panY = r.panX+ev.X-r.dragX, r.panY+ev.Y-r.dragY
-		r.dragX, r.dragY = ev.X, ev.Y
-		r.clampPan()
-	case ev.Kind == ui.InputPointerUp && r.dragging:
-		r.dragging = false
-	default:
+	if ev.Mods&zoomMods() == 0 {
 		return false
 	}
-	return true
-}
-
-func (a *app) stripInput(ev ui.InputEvent) bool {
-	r := a.reader
 	switch {
-	case ev.Kind == ui.InputZoom:
-		r.stripWidth *= float64(ev.Scale)
-	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0 && ev.DY < 0:
+	case ev.DY < 0:
 		r.stripWidth += 10
-	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0 && ev.DY > 0:
+	case ev.DY > 0:
 		r.stripWidth -= 10
 	default:
 		return false
 	}
 	r.stripWidth = min(stripMax, max(stripMin, r.stripWidth))
 	return true
+}
+
+func (a *app) stripPinch(p ui.Pinch) {
+	r := a.reader
+	r.stripWidth = min(stripMax, max(stripMin, r.stripWidth*float64(p.Scale)))
 }
 
 const (
@@ -956,69 +915,104 @@ const (
 	panelPad   = 18
 )
 
-func (a *app) readerView(c *ui.Context) {
-	r, t := a.reader, c.Theme()
-	entering := a.motion.entering()
-	if len(r.pages) == 0 {
-		m := locales.In(c.Locale())
-		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
-		a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
-			ui.Column(c).Fill().Center().Children(func() { spinner(c).Label(m.CommonLoading()) })
-			if !entering {
-				a.dragStrip(c)
-				navGlass(ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
-					barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
+func (a *app) readerView() {
+	c := ui.Current()
+	size := c.Size()
+	ui.DynamicOn(live(func() *reader { return a.reader }), func(r *reader) {
+		if r == nil {
+			return
+		}
+		bg := func() style.Color {
+			epoch.Get()
+			return readerBackground(c.Theme(), a.cfg.readerBg())
+		}
+		// 页表未到时先占满舞台并给出返回按钮
+		ui.Show(live(func() bool { return len(r.pages) > 0 }), func() {
+			a.readerActiveView(r, size, bg)
+		}, func() {
+			m := locales.In(c.Locale())
+			ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
+			a.readerStage(bg, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
+					Children(func() { spinner().Label(m.CommonLoading()) })
+				ui.Show(live(func() bool { return !a.motion.entering() }), func() {
+					a.dragStrip()
+					navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+						barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
+					})
+					a.windowButtons()
 				})
-				a.windowButtons(c)
+			})
+		})
+	})
+}
+
+func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() style.Color) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+
+	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
+	// 已经按了返回、在给过渡拍最后一帧时也不再接。
+	canKey := func() bool { return r.pop == popNone && a.motion == nil || a.motion.entering() }
+	guard := func(fn func()) func() {
+		return act(func() {
+			if canKey() {
+				fn()
 			}
 		})
-		return
 	}
-	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-	// 已经按了返回、在给过渡拍最后一帧时也不再接
-	if r.pop == popNone && a.motion == nil || entering {
+	ui.Shortcut(0, ui.KeyDown, guard(func() {
 		if r.mode == "strip" {
-			c.OnShortcut(0, ui.KeyDown, func() { a.turn(1) })
-			c.OnShortcut(0, ui.KeyUp, func() { a.turn(-1) })
-		} else {
-			c.OnShortcut(0, ui.KeyRight, func() { a.turn(r.forward(false)) })
-			c.OnShortcut(0, ui.KeyLeft, func() { a.turn(r.forward(true)) })
+			a.turn(1)
 		}
-		c.OnShortcut(0, ui.KeyPageDown, func() { a.turn(1) })
-		c.OnShortcut(0, ui.KeySpace, func() { a.turn(1) })
-		c.OnShortcut(ui.Shift, ui.KeySpace, func() { a.turn(-1) })
-		c.OnShortcut(0, ui.KeyPageUp, func() { a.turn(-1) })
-		c.OnShortcut(0, ui.KeyBracketLeft, func() { a.stepChapter(-1) })
-		c.OnShortcut(0, ui.KeyBracketRight, func() { a.stepChapter(1) })
-		c.OnShortcut(0, ui.KeyM, a.toggleMode)
-		c.OnShortcut(0, ui.KeyD, a.flipDir)
-		c.OnShortcut(0, ui.KeyF, a.toggleFullScreen)
-		c.OnShortcut(0, ui.KeyB, func() { a.toggleCurrentBookmark(false) })
-		c.OnShortcut(ui.Shift, ui.KeyB, func() { a.toggleCurrentBookmark(true) })
+	}))
+	ui.Shortcut(0, ui.KeyUp, guard(func() {
+		if r.mode == "strip" {
+			a.turn(-1)
+		}
+	}))
+	ui.Shortcut(0, ui.KeyRight, guard(func() {
 		if r.mode != "strip" {
-			c.OnShortcut(0, ui.KeyZ, func() { a.setFit(cycleOption(readerFits, r.fit)) })
+			a.turn(r.forward(false))
 		}
-		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
+	}))
+	ui.Shortcut(0, ui.KeyLeft, guard(func() {
+		if r.mode != "strip" {
+			a.turn(r.forward(true))
+		}
+	}))
+	ui.Shortcut(0, ui.KeyPageDown, guard(func() { a.turn(1) }))
+	ui.Shortcut(0, ui.KeySpace, guard(func() { a.turn(1) }))
+	ui.Shortcut(ui.Shift, ui.KeySpace, guard(func() { a.turn(-1) }))
+	ui.Shortcut(0, ui.KeyPageUp, guard(func() { a.turn(-1) }))
+	ui.Shortcut(0, ui.KeyBracketLeft, guard(func() { a.stepChapter(-1) }))
+	ui.Shortcut(0, ui.KeyBracketRight, guard(func() { a.stepChapter(1) }))
+	ui.Shortcut(0, ui.KeyM, guard(a.toggleMode))
+	ui.Shortcut(0, ui.KeyD, guard(a.flipDir))
+	ui.Shortcut(0, ui.KeyF, guard(a.toggleFullScreen))
+	ui.Shortcut(0, ui.KeyB, guard(func() { a.toggleCurrentBookmark(false) }))
+	ui.Shortcut(ui.Shift, ui.KeyB, guard(func() { a.toggleCurrentBookmark(true) }))
+	ui.Shortcut(0, ui.KeyZ, guard(func() {
+		if r.mode != "strip" {
+			a.setFit(cycleOption(readerFits, r.fit))
+		}
+	}))
+	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
+
+	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
+	place := func(v ui.Size) {
+		if v.Width > 0 && v.Height > 0 {
+			r.viewW, r.viewH = v.Width, v.Height
+			r.settlePan()
+		}
 	}
-	now := c.Now()
-	// 展开时不出栏：玻璃要读背后的画面，缩着画不对；展开完再从头算停留的时间
-	if r.barSince.IsZero() || entering {
-		r.barSince, r.movedAt = now, now
-	}
-	idle := now.Sub(r.barSince)
-	showBar := !entering && (idle < barIdle || r.barHeld || r.pop != popNone)
-	if showBar && idle < barIdle {
-		c.After(barIdle - idle)
-	}
-	still := now.Sub(r.movedAt)
-	showTurn := !entering && still < barIdle
-	if showTurn {
-		c.After(barIdle - still)
-	}
-	barBusy := false // 本帧鼠标停在栏上或按着跳页滑条
-	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
-		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		if !entering && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+	place(ui.Untrack(size.Get))
+	ui.Watch(size.Get, func(v, _ ui.Size) {
+		place(v)
+		touch()
+	})
+	ui.Watch(epoch.Get, func(_, _ int) {
+		if !a.motion.entering() && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
 			vk := upscaleViewKey{
 				viewW:      r.viewW,
 				viewH:      r.viewH,
@@ -1034,152 +1028,325 @@ func (a *app) readerView(c *ui.Context) {
 				a.scheduleReaderUpscale()
 			}
 		}
-		r.compareOrig = false
-		if !entering && r.pop == popNone && a.motion == nil && a.cfg.readerEnhance() != enhanceOff {
-			held := c.KeyDown(ui.KeyO)
-			r.compareOrig = held && c.Modifiers() == 0
+	})
+
+	// 工具栏显隐：打开或指针移到上下边缘唤起，移开后满 barIdle 自动收起；弹层开着或停在栏上时常驻。
+	now := c.Now()
+	if r.barSince.IsZero() || a.motion.entering() {
+		r.barSince = now
+	}
+	barWakeSig := ui.NewSignal(now.Sub(r.barSince) < barIdle)
+	topHover := ui.NewSignal(false)
+	bottomHover := ui.NewSignal(false)
+	capsHover := ui.NewSignal(false)
+	seeking := ui.NewSignal(false)
+
+	var cancelHide func()
+	scheduleHide := func(d time.Duration) {
+		if cancelHide != nil {
+			cancelHide()
+			cancelHide = nil
 		}
-		if r.mode == "strip" {
-			a.stripView(c)
-		} else {
-			a.pagedView(c, showTurn)
+		if d <= 0 {
+			barWakeSig.Set(false)
+			return
 		}
-		if r.compareOrig {
-			top := float32(edge)
-			if showBar {
-				top = float32(edge + barH + 10)
+		cancelHide = c.After(d, func() {
+			cancelHide = nil
+			if c.Now().Sub(r.barSince) >= barIdle {
+				barWakeSig.Set(false)
 			}
-			ui.Row(c).Absolute().Top(top).Left(0).Right(0).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				navGlass(ui.Box(c).Height(32).Padding(0, 14).Radius(16).Center()).Children(func() {
-					ui.Text(c, locales.In(c.Locale()).ReaderComparingOriginal()).FontSize(fontSmall).FontWeight(600).SingleLine()
+		})
+	}
+	if barWakeSig.Peek() {
+		scheduleHide(barIdle - now.Sub(r.barSince))
+	}
+	ui.OnCleanup(func() {
+		if cancelHide != nil {
+			cancelHide()
+			cancelHide = nil
+		}
+	})
+
+	barBusy := func() bool {
+		epoch.Get()
+		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone
+	}
+	ui.Watch(barBusy, func(busy, wasBusy bool) {
+		r.barHeld = busy
+		if wasBusy && !busy {
+			r.barSince = c.Now()
+			barWakeSig.Set(true)
+			scheduleHide(barIdle)
+		}
+	})
+	ui.Watch(live(func() time.Time { return r.barSince }), func(since, prev time.Time) {
+		if since.After(prev) {
+			barWakeSig.Set(true)
+			scheduleHide(barIdle)
+		}
+	})
+
+	// 点击分区的翻页箭头：鼠标移动后显示一会儿。
+	turnWake := ui.NewSignal(true)
+	var cancelTurn func()
+	hideTurn := func() {
+		if cancelTurn != nil {
+			cancelTurn()
+		}
+		cancelTurn = c.After(barIdle, func() { turnWake.Set(false) })
+	}
+	hideTurn()
+	ui.OnCleanup(func() { cancelTurn() })
+	showTurn := func() bool {
+		epoch.Get()
+		return !a.motion.entering() && turnWake.Get()
+	}
+
+	showBar := func() bool {
+		epoch.Get()
+		if a.motion.entering() {
+			return false
+		}
+		return barWakeSig.Get() || barBusy()
+	}
+
+	compareOrig := func() bool {
+		epoch.Get()
+		held := a.holdingOriginal(c)
+		r.compareOrig = held
+		return held
+	}
+
+	view := a.readerStage(bg, func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		ui.DynamicOn(live(func() string {
+			if r.mode == "strip" {
+				return "strip"
+			}
+			return "paged"
+		}), func(mode string) {
+			if mode == "strip" {
+				a.stripView()
+			} else {
+				a.pagedView(showTurn)
+			}
+		})
+		ui.Show(compareOrig, func() {
+			ui.Row().Style(
+				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
+				style.Top(func() float32 {
+					if showBar() {
+						return edge + barH + 10
+					}
+					return edge
+				}),
+			).IgnoreInput(true).Children(func() {
+				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+					ui.Text(m.ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 				})
 			})
-		}
-		if !showBar {
+		})
+		ui.Show(showBar, func() {
+			// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
+			// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了。
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
+				IgnoreInput(live(func() bool { return r.pop == popNone })).
+				OnClick(act(func() { r.pop = popNone }))
+			// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
+			a.dragStrip()
+			top := a.readerTop()
+			top.OnHover(topHover.Set)
+			bottom := a.readerBottom(seeking)
+			bottom.OnHover(bottomHover.Set)
+			caps := a.windowButtons()
+			caps.OnHover(capsHover.Set)
+			ui.OnCleanup(func() {
+				topHover.Set(false)
+				bottomHover.Set(false)
+				capsHover.Set(false)
+				seeking.Set(false)
+			})
+		})
+	})
+	view.OnPointerMove(func(x, y float32) {
+		if a.motion.entering() {
 			return
 		}
-		// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
-		// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(r.pop == popNone).OnClick(func() { r.pop = popNone })
-		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
-		a.dragStrip(c)
-		top := a.readerTop(c)
-		bottom, seeking := a.readerBottom(c)
-		caps := a.windowButtons(c)
-		barBusy = seeking || top.Hovered() || bottom.Hovered() || caps.Hovered()
-	})
-	if entering {
-		return
-	}
-	if x, y, over := view.PointerPosition(); over && (x != r.px || y != r.py) {
-		r.px, r.py, r.movedAt = x, y, now
-		atEdge := y < barWake || y >= r.viewH-barWake
-		if atEdge {
+		if x == r.px && y == r.py {
+			return
+		}
+		now := c.Now()
+		r.px, r.py = x, y
+		turnWake.Set(true)
+		hideTurn()
+		if y < barWake || y >= r.viewH-barWake {
 			r.barSince = now
+			barWakeSig.Set(true)
+			scheduleHide(barIdle)
 		}
-		// 藏着的马上重画让它出来；显示着的按新的起点再约一次
-		if atEdge && !showBar || !showTurn {
-			c.Invalidate()
-		} else {
-			c.After(barIdle)
-		}
-	}
-	// 移开栏、松开滑条或关掉弹层时从头计时，并约好收起的那一帧
-	held := barBusy || r.pop != popNone
-	if r.barHeld && !held {
-		r.barSince = now
-		c.After(barIdle)
-	}
-	r.barHeld = held
+	})
 }
 
-func (a *app) pageBody(c *ui.Context, i int) {
+func (a *app) pageBody(i int) {
+	c := ui.Current()
 	if msg := a.reader.pages[i].err; msg != nil {
-		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
+		// 页槽只在图或失败与否变化时重建；阅读背景和主题色要跟着设置变。
+		ink := func() style.Color {
+			epoch.Get()
+			ink, _ := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			return ink
+		}
+		muted := func() style.Color {
+			epoch.Get()
+			_, muted := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
+			return muted
+		}
 		m := locales.In(c.Locale())
-		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, m.ReaderPageLoadFailed()).TextColor(ink)
-			ui.Text(c, msg(m)).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
-			ui.Button(c, m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
+			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
+			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
+			at := a.reader.pages[i].key(a.reader.d)
+			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
 		})
 		return
 	}
-	ui.Column(c).Fill().Center().Children(func() { spinner(c) })
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 }
 
-func (a *app) pagedView(c *ui.Context, showTurn bool) {
-	r, m := a.reader, locales.In(c.Locale())
-	ui.Box(c).Fill().HandleInput(a.pagedInput).ObserveInput(a.pagedTap).Children(func() {
-		sp := slices.Clone(r.spread())
-		if r.mode == "rtl" {
-			slices.Reverse(sp)
+func (a *app) pagedView(showTurn func() bool) {
+	r := a.reader
+	c := ui.Current()
+	m := locales.In(c.Locale())
+
+	// 缩放过渡按帧走自己的信号，不经 epoch。
+	frame := ui.NewSignal(0)
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		frame.Update(func(n int) int { return n + 1 })
+		_, moving := r.shownPose(f.Now)
+		return moving
+	})
+	ui.Effect(func() {
+		epoch.Get()
+		if _, moving := r.shownPose(c.Now()); moving {
+			loop.Start()
 		}
-		pose, moving := r.shownPose(c.Now())
-		if moving {
-			c.AnimationFrame()
-		}
-		w, h := r.shownSize()
-		w, h = w*pose.zoom/r.zoom, h*pose.zoom/r.zoom
-		aspect, _ := r.spreadShape()
-		ui.Row(c).Absolute().Left((r.viewW-w)/2+pose.x).Top((r.viewH-h)/2+pose.y).Size(w, h).Children(func() {
+	})
+
+	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+		took := a.pagedScroll(ev)
+		touch()
+		return took
+	})
+	stage.OnPinch(act1(func(p ui.Pinch) { r.zoomAt(p.X, p.Y, p.Scale) }))
+	stage.OnPointer(func(e ui.PointerEvent) { a.pagedPointer(e, c.Now()) })
+	stage.Children(func() {
+		spread := live(func() []pageSlot {
+			sp := slices.Clone(r.spread())
+			if r.mode == "rtl" {
+				slices.Reverse(sp)
+			}
+			out := make([]pageSlot, 0, len(sp))
 			for _, i := range sp {
 				q := r.pages[i]
-				slot := ui.Box(c).Height(h).Shrink(0)
-				switch {
-				case r.halved():
-					slot.Width(w)
-				case aspect > 0:
-					slot.Width(h * q.aspect)
-				default:
-					slot.Width(w / float32(len(sp)))
+				s := pageSlot{at: q.key(r.d), image: q.image, failed: q.err != nil, halved: r.halved()}
+				if s.halved {
+					s.half = r.half
 				}
-				slot.Children(func() {
-					switch {
-					case q.image != nil && r.halved():
-						a.halfImage(c, q, r.half).Fill()
-					case q.image != nil:
-						a.pageImage(c, q, m.ReaderPage(q.num+1)).Fill()
+				out = append(out, s)
+			}
+			return out
+		})
+		// 行按页认；找回下标时页表可能已经接过前后章节。
+		index := r.find
+		shown := func() (zoomPose, float32, float32) {
+			epoch.Get()
+			frame.Get()
+			// 页面比例要等图载完才知道，位置在用到之前校正。
+			if r.viewW > 0 && r.viewH > 0 {
+				r.settlePan()
+			}
+			pose, _ := r.shownPose(c.Now())
+			w, h := r.shownSize()
+			return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
+		}
+		ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
+			pose, w, h := shown()
+			return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
+		})).Children(func() {
+			ui.For(spread, func(s pageSlot) [2]int { return s.at }, func(s pageSlot) {
+				ui.Box().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+					_, w, h := shown()
+					i := index(s.at)
+					switch aspect, _ := r.spreadShape(); {
+					case s.halved:
+						return style.Of(style.Width(w), style.Height(h))
+					case aspect > 0 && i >= 0:
+						return style.Of(style.Width(h*r.pages[i].aspect), style.Height(h))
 					default:
-						a.pageBody(c, i)
+						return style.Of(style.Width(w/float32(len(r.spread()))), style.Height(h))
+					}
+				})).Children(func() {
+					i := index(s.at)
+					if i < 0 {
+						return
+					}
+					q := r.pages[i]
+					fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+					switch {
+					case q.image != nil && s.halved:
+						a.halfImage(q, s.half).Style(fill)
+					case q.image != nil:
+						a.pageImage(q, m.ReaderPage(q.num+1)).Style(fill)
+					default:
+						a.pageBody(i)
 					}
 				})
+			})
+		})
+		ui.DynamicOn(live(func() string {
+			if r.zoom > 1 {
+				return "off"
+			}
+			return a.cfg.tapZones(false)
+		}), func(zones string) {
+			if zones == "off" {
+				return
+			}
+			// first 为真是左边或上边那块
+			for _, first := range []bool{true, false} {
+				turnZone(zones, first, showTurn)
 			}
 		})
-		zones := a.cfg.tapZones(false)
-		if r.zoom > 1 || zones == "off" {
-			return
+	})
+}
+
+func turnZone(zones string, first bool, show func() bool) {
+	attrs := []style.Attr{style.Position(style.Absolute)}
+	var icon *ui.SVG
+	if zones == "tb" {
+		attrs = append(attrs, style.Left(0), style.Right(0), style.Height(style.Percent(30)), style.Padding(24, 0), style.Align(style.Center))
+		if first {
+			attrs, icon = append(attrs, style.Top(0), style.Justify(style.Start)), iconUp
+		} else {
+			attrs, icon = append(attrs, style.Bottom(0), style.Justify(style.End)), iconDown
 		}
-		// first 为真是左边或上边那块
-		for _, first := range []bool{true, false} {
-			zone := ui.Column(c).Absolute()
-			var icon *ui.SVG
-			if zones == "tb" {
-				zone.Left(0).Right(0).HeightPercent(30).Padding(24, 0).AlignItems(ui.Center)
-				icon = iconDown
-				if first {
-					zone.Top(0).Justify(ui.Start)
-					icon = iconUp
-				} else {
-					zone.Bottom(0).Justify(ui.End)
-				}
-			} else {
-				zone.Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
-				icon = iconChevron
-				if first {
-					zone.Left(0).AlignItems(ui.Start)
-					icon = iconBack
-				} else {
-					zone.Right(0).AlignItems(ui.End)
-				}
-			}
-			if showTurn && zone.Hovered() {
-				zone.Children(func() {
-					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center()).Children(func() {
-						ui.Icon(c, icon).Size(22, 22)
-					})
-				})
-			}
+	} else {
+		attrs = append(attrs, style.Top(0), style.Bottom(0), style.Width(style.Percent(30)), style.Padding(0, 24), style.Justify(style.Center))
+		if first {
+			attrs, icon = append(attrs, style.Left(0), style.Align(style.Start)), iconBack
+		} else {
+			attrs, icon = append(attrs, style.Right(0), style.Align(style.End)), iconChevron
 		}
+	}
+	hovered := ui.NewSignal(false)
+	ui.Column().Style(attrs...).OnHover(hovered.Set).Children(func() {
+		ui.Show(func() bool { return hovered.Get() && show() }, func() {
+			navGlass(ui.Box().Style(style.Width(52), style.Height(52), style.Radius(26), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+				ui.Icon(icon).Style(style.Width(22), style.Height(22))
+			})
+		})
 	})
 }
 
@@ -1209,284 +1376,554 @@ func (a *app) stripTap(ev ui.InputEvent) {
 	}
 }
 
-func (a *app) stripView(c *ui.Context) {
+func (a *app) stripView() {
+	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	ui.List(c, &r.list, len(r.pages), func(i int) {
-		p := r.pages[i]
-		w := float32(r.stripWidth)
-		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
-		row := ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput)
-		if r.gap {
-			row.Padding(8, 0) // 页间 16，同网页版纵向连续
+	keys := ui.NewMemoFunc(func() []pageKey {
+		epoch.Get()
+		out := make([]pageKey, len(r.pages))
+		for i, p := range r.pages {
+			out[i] = p.key(r.d)
 		}
-		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
-		// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
-		split := r.splits(i)
-		if split {
-			row.Gap(16)
+		return out
+	}, slices.Equal)
+	index := r.find
+
+	lst := ui.List(keys, func(at pageKey) pageKey { return at }, func(at pageKey, _ ui.ListRow) {
+		row := ui.Column().Style(
+			style.Width(style.Fill), style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				epoch.Get()
+				var attrs []style.Attr
+				if r.gap {
+					attrs = append(attrs, style.Padding(8, 0)) // 页间 16，同网页版纵向连续
+				}
+				if i := index(at); i >= 0 && r.splits(i) {
+					attrs = append(attrs, style.Gap(16))
+				}
+				return style.Of(attrs...)
+			}),
+		)
+		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
+		row.OnScroll(func(ev ui.ScrollEvent) bool {
+			if a.stripScroll(ev) {
+				touch()
+				return true
+			}
+			return false
+		})
+		row.OnPinch(act1(a.stripPinch))
+
+		type stripSlot struct {
+			image  *ui.Bitmap
+			failed bool
+			split  bool
+			aspect float32
 		}
 		row.Children(func() {
-			if split {
-				for h := range 2 {
-					if p.image != nil {
-						a.halfImage(c, p, h).WidthPercent(w).AspectRatio(p.aspect / 2)
-					} else if box := ui.Box(c).WidthPercent(w).AspectRatio(p.aspect / 2); h == 0 {
-						box.Children(func() { a.pageBody(c, i) }) // 转圈、报错只放一份
-					}
+			ui.DynamicOn(live(func() stripSlot {
+				i := index(at)
+				if i < 0 {
+					return stripSlot{}
 				}
-				return
-			}
-			if p.image != nil {
-				a.pageImage(c, p, m.ReaderPage(p.num+1)).WidthPercent(w).AspectRatio(p.aspect)
-				return
-			}
-			aspect := p.aspect
-			if aspect == 0 {
-				aspect = 2.0 / 3
-			}
-			ui.Box(c).WidthPercent(w).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
+				p := r.pages[i]
+				return stripSlot{
+					image:  p.image,
+					failed: p.err != nil,
+					split:  r.splits(i),
+					aspect: p.aspect,
+				}
+			}), func(s stripSlot) {
+				i := index(at)
+				if i < 0 {
+					return
+				}
+				p := r.pages[i]
+				boxStyle := func(aspect float32) style.Attr {
+					return style.Dynamic(func() style.Attr {
+						epoch.Get()
+						pct := float32(r.stripWidth)
+						if r.viewW > 0 {
+							w := r.viewW * pct / 100
+							return style.Of(style.Width(w), style.Height(w/aspect))
+						}
+						return style.Of(style.Width(style.Percent(pct)), style.AspectRatio(aspect))
+					})
+				}
+				// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
+				// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
+				if s.split {
+					halfAspect := s.aspect / 2
+					if halfAspect <= 0 {
+						halfAspect = 2.0 / 3
+					}
+					for h := range 2 {
+						if s.image != nil {
+							a.halfImage(p, h).Style(boxStyle(halfAspect))
+						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
+							box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
+						}
+					}
+					return
+				}
+				aspect := s.aspect
+				if aspect <= 0 {
+					aspect = 2.0 / 3
+				}
+				if s.image != nil {
+					a.pageImage(p, m.ReaderPage(p.num+1)).Style(boxStyle(aspect))
+					return
+				}
+				ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) })
+			})
 		})
-	}).Fill().ObserveInput(a.stripTap)
-	// 条漫单页可能跨越多屏，需同时比较 last 变化以驱动预载和续话
-	if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
-		r.index, r.lastVisible = first, last
-		a.readerMoved()
+	})
+	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
+	lst.TrackScroll(r.list.state())
+	lst.ObserveInput(act1(a.stripTap))
+	r.list.jump = func(i int, al style.Alignment) { lst.ScrollTo(i, al) }
+	r.list.visible = func() (int, int) {
+		f, e := lst.Visible()
+		if e > f {
+			return f, e - 1
+		}
+		return -1, -1
 	}
+	ui.OnCleanup(func() {
+		r.list.jump = nil
+		r.list.visible = nil
+	})
+	if r.index > 0 {
+		target := r.index
+		ui.OnFrame(func(_ ui.Frame) bool {
+			lst.ScrollTo(target, style.Start)
+			return false
+		}).Start()
+	}
+	// 首尾可见页驱动当前页、末页已读、预载和续话。条漫单页可能跨越多屏，所以 last 变了也要同步。
+	sync := func() {
+		if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
+			r.index, r.lastVisible = first, last
+			a.readerMoved()
+			touch()
+		}
+	}
+	// 滚动位置在排完版后才写，变了当场就能读可见行；连续滚动时每帧都跟上。
+	ui.Watch(func() [2]float32 {
+		s := r.list.state()
+		return [2]float32{s.Y(), s.MaxY()}
+	}, func(_, _ [2]float32) { sync() })
+	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。
+	type stripLayout struct {
+		win                 ui.Size
+		rows, shaped, split int
+		width               float64
+		gap                 bool
+	}
+	win := c.Size()
+	afterLayout(func() stripLayout {
+		l := stripLayout{win: win.Get(), rows: len(keys.Get())}
+		epoch.Get()
+		l.width, l.gap = r.stripWidth, r.gap
+		for i, q := range r.pages {
+			if q.aspect > 0 {
+				l.shaped++
+			}
+			if r.splits(i) {
+				l.split++
+			}
+		}
+		return l
+	}, sync)
 }
 
-func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
-	return barIconBase(c, label, icon, size, on).Tooltip(label)
+func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	return barIconBase(label, icon, size, on).Tooltip(label)
 }
 
-func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
-	switch {
-	case on:
-		b.Background(navSelected(t))
-	case b.Hovered():
-		b.Background(rowHover)
+func barIconLive(label string, icon *ui.SVG, size float32, on func() bool) ui.Element {
+	return barIconBaseLive(label, icon, size, on).Tooltip(label)
+}
+
+func barIconBase(label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(label).Label(label).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+		style.Align(style.Center), style.Justify(style.Center),
+	)
+	if on {
+		b.Style(style.Background(navSelected(t)))
+	} else {
+		b.Style(style.Hover(style.Background(rowHover)))
 	}
+	b.OnHover(func(in bool) { hovered.Set(in) })
+	b.Children(func() {
+		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
+	})
 	return b
 }
 
-func barDivider(c *ui.Context) {
-	ui.Box(c).Size(1, 22).Shrink(0).Margin(0, 4).Background(c.Theme().Border)
+func barIconBaseLive(label string, icon *ui.SVG, size float32, on func() bool) ui.Element {
+	c := ui.Current()
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(label).Label(label).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			if on() {
+				return navSelected(c.Theme())
+			}
+			if hovered.Get() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	b.OnHover(func(in bool) { hovered.Set(in) })
+	b.Children(func() {
+		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: on})
+	})
+	return b
 }
 
-func (a *app) readerTop(c *ui.Context) ui.Element {
-	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
-	p := r.pages[r.index]
-	chName := r.d.chapters[p.ch].name
+func barDivider() {
+	ui.Box().Style(style.Width(1), style.Height(22), style.NoShrink(true), style.Margin(0, 4), style.Background(style.Palette.Border))
+}
+
+func (a *app) readerTop() ui.Element {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
 	var left, chapters, tools, settings ui.Element
 	const gap = 12
 	right := float32(14 + capsW + sideGap)
 	if macUI {
 		right = edge
 	}
-	row := ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Right(right).Height(barH).Gap(gap).DragWindow()
-	// 按上一帧的排版定：工具胶囊全摆出来时左边放不全标题就收起
-	measured := !r.topNarrow
-	if w := row.Bounds().W; w > 0 && r.toolsW > 0 {
-		r.topNarrow = w-2*gap-r.toolsW < readerTitleNeed(c, r.d.name(), chName)
-	}
+	row := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Right(right), style.Height(barH), style.Gap(gap)).DragWindow()
+	rowSize := row.Size()
 	row.Children(func() {
 		// 减 1 像素内边距以计入玻璃描边宽度
-		left = ui.Row(c).MaxWidth(readerLeftMaxW).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
-			AlignItems(ui.Center).DragWindow()
+		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(left).Children(func() {
-			barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
-			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-				if img := a.cover(r.d.m); img != nil {
-					ui.Image(c, img).Fill().Fit(ui.Cover)
-				}
+			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
+			ui.Box().Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+				ui.DynamicOn(live(func() *ui.Bitmap { return a.cover(r.d.m) }), func(img *ui.Bitmap) {
+					if img != nil {
+						ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+					}
+				})
 			})
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
-			ui.Column(c).Label(r.d.name()+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
-				ui.Text(c, r.d.name()).FontSize(fontBody).FontWeight(700).SingleLine()
-				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			chName := live(func() string { return r.d.chapters[r.pages[r.index].ch].name })
+			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
+				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			})
-			chapters = barIconBase(c, m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
-				r.toggle(popChapters)
-				r.chQuery, r.chMatched, r.chShown = "", "", nil
-				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
+			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
+				Style(style.NoShrink(true)).
+				// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
+				Tooltip(live(func() string {
+					if r.chMotion.closed() {
+						return m.ReaderChapters()
+					}
+					return ""
+				})).
+				OnClick(act(func() {
+					r.toggle(popChapters)
+					r.chQuery, r.chMatched, r.chShown = "", "", nil
+					r.chList.ScrollTo(len(r.d.chapters)-1-r.pages[r.index].ch, style.Center)
+				}))
+			noticeText := live(func() string {
+				if r.bookmarkError != "" {
+					return r.bookmarkError
+				}
+				return r.notice
 			})
-			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
-			if r.chMotion.closed() {
-				chapters.Tooltip(m.ReaderChapters())
-			}
-			notice := r.notice
-			if r.bookmarkError != "" {
-				notice = r.bookmarkError
-			}
-			if notice != "" {
-				ui.Row(c).Height(28).MinWidth(0).Shrink(1).Padding(0, 12).Margin(0, 6, 0, 0).Radius(14).AlignItems(ui.Center).
-					Background(fillColor(t)).Children(func() {
-					ui.Text(c, notice).FontSize(fontSmall).SingleLine().MinWidth(0).Tooltip(notice)
+			ui.Show(func() bool { return noticeText() != "" }, func() {
+				ui.Row().Style(
+					style.Height(28), style.MinWidth(0), style.Shrink(1), style.Padding(0, 12), style.Margin(0, 6, 0, 0),
+					style.Radius(14), style.Align(style.Center),
+					style.Background(func() style.Color { return fillColor(c.Theme()) }),
+				).Children(func() {
+					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
 				})
-			}
+			})
 		})
-		ui.Spacer(c)
-		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
+		ui.Spacer()
+		tools = ui.Row().Style(style.NoShrink(true), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(tools).Children(func() {
 			if a.conn != nil {
-				a.pageBookmarkButton(c, r, p)
+				type bmKey struct {
+					ch      int
+					num     int
+					rev     uint64
+					pending bool
+					trusted bool
+					unknown bool
+				}
+				ui.DynamicOn(live(func() bmKey {
+					p := r.pages[r.index]
+					a.bookmarkSnapshot()
+					id := r.d.chapters[p.ch].id
+					return bmKey{
+						ch:      p.ch,
+						num:     p.num,
+						rev:     a.bookmarks.revision,
+						pending: a.bookmarks.pages[id].pending,
+						trusted: r.d.pageMarksTrusted(),
+						unknown: r.d.pageMarksUnknown,
+					}
+				}), func(_ bmKey) {
+					a.pageBookmarkButton(r, r.pages[r.index])
+				})
 			}
-			if !r.topNarrow {
-				a.readerModeButtons(c, r)
-				barDivider(c)
-			}
-			settings = barIconBase(c, m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
-			if r.setMotion.closed() {
-				settings.Tooltip(m.ReaderSettings())
-			}
+			ui.Show(live(func() bool { return !r.topNarrow }), func() {
+				a.readerModeButtons(r)
+				barDivider()
+			})
+			settings = barIconBaseLive(m.ReaderSettings(), iconSettings2, 20, live(func() bool { return r.pop == popSettings })).
+				Tooltip(live(func() string {
+					if r.setMotion.closed() {
+						return m.ReaderSettings()
+					}
+					return ""
+				})).
+				OnClick(act(func() { r.toggle(popSettings) }))
 		})
 	})
-	if w := tools.Bounds().W; measured && w > 0 {
-		r.toolsW = w
+
+	// 按工具胶囊不收时的宽和顶栏宽度决定是否收起模式按钮
+	toolsSize := tools.Size()
+	type narrowInput struct {
+		rowW, toolsW float32
+		ch           int
 	}
-	a.chapterMenu(c, left, chapters)
-	a.readerSettings(c, tools, settings)
+	ui.Watch(func() narrowInput {
+		epoch.Get()
+		return narrowInput{rowW: rowSize.Get().Width, toolsW: toolsSize.Get().Width, ch: r.pages[r.index].ch}
+	}, func(in, _ narrowInput) {
+		if !r.topNarrow && in.toolsW > 0 {
+			r.toolsW = in.toolsW
+		}
+		if in.rowW > 0 && r.toolsW > 0 {
+			chName := r.d.chapters[in.ch].name
+			narrow := in.rowW-2*gap-r.toolsW < readerTitleNeed(r.d.name(), chName)
+			if narrow != r.topNarrow {
+				r.topNarrow = narrow
+				touch()
+			}
+		}
+	})
+
+	a.chapterMenu(left, chapters)
+	a.readerSettings(tools, settings)
 	return row
 }
 
 const readerLeftMaxW = 520
 
 // readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮，加间距与内边距。
-func readerTitleNeed(c *ui.Context, name, chapter string) float32 {
-	nw, _ := c.MeasureText(0, ui.Span{Text: name, Size: fontBody, Weight: 700})
-	cw, _ := c.MeasureText(0, ui.Span{Text: chapter, Size: fontSmall})
+func readerTitleNeed(name, chapter string) float32 {
+	nw := ui.ShapeText(name, style.Of(style.FontSize(fontBody), style.FontWeight(700)), 0).Width
+	cw := ui.ShapeText(chapter, style.Of(style.FontSize(fontSmall)), 0).Width
 	return min(readerLeftMaxW, 2*barPad+barBtn+27+12+max(nw, cw)+barBtn+3*4)
 }
 
 // readerModeButtons 是顶栏上切分页 / 长条和翻页方向的按钮。
-func (a *app) readerModeButtons(c *ui.Context, r *reader) {
+func (a *app) readerModeButtons(r *reader) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	paged := r.mode != "strip"
-	barIcon(c, m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
-	barIcon(c, m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
-	barDivider(c)
-	dir := r.dir
-	flip := "rtl"
-	if dir == "rtl" {
-		flip = "ltr"
-	}
-	b := ui.ButtonBase(c.Key("翻页方向")).Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Height(barBtn).Padding(0, 14).Gap(6).
-		Radius(barBtn / 2).Disabled(!paged)
-	switch {
-	case !paged:
-		b.Opacity(0.4)
-	case b.Hovered():
-		b.Background(rowHover)
-	}
-	b.OnClick(func() { a.setMode(flip) }).Children(func() {
-		animIcon(c, iconDir, 18, iconAnimOpts{Hovered: b.Hovered()})
+	paged := live(func() bool { return r.mode != "strip" })
+	barIconLive(m.ReaderPaged(), iconPaged, 20, paged).OnClick(act(func() { a.setMode(r.dir) }))
+	barIconLive(m.ReaderStrip(), iconStrip, 20, func() bool { return !paged() }).OnClick(act(func() { a.setMode("strip") }))
+	barDivider()
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).
+		Disabled(func() bool { return !paged() }).
+		Style(
+			style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+			style.Hover(style.Background(rowHover)),
+			style.Disabled(style.Opacity(0.4)),
+		)
+	b.OnHover(func(in bool) { hovered.Set(in) })
+	b.OnClick(act(func() {
+		if r.dir == "rtl" {
+			a.setMode("ltr")
+		} else {
+			a.setMode("rtl")
+		}
+	})).Children(func() {
+		animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
 		directions := readerDirectionOptions(m)
-		ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Text(live(func() string { return directions[pick(directions, r.dir)].label })).
+			Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
 }
 
 // 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
-func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, radius float32,
-	panel func(p ui.Element), body func()) {
+func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32,
+	place func() ui.Placement, panel func(p ui.Element), body func()) {
 	open := r.pop == which
-	popMorph(c, anchor, &open, m, popSource{slide: true}, radius, panel, body)
-	if !open && r.pop == which {
-		r.pop = popNone
-	}
+	lastPop, lastOpen := r.pop, open
+	ui.Watch(epoch.Get, func(_, _ int) {
+		switch {
+		case open != lastOpen:
+			if !open && r.pop == which {
+				r.pop = popNone
+			}
+		case r.pop != lastPop:
+			open = r.pop == which
+		}
+		lastPop, lastOpen = r.pop, open
+	})
+	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which })}, radius, place, panel, body)
 }
 
-func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
-	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
-	chs := r.d.chapters
-	cur := r.pages[r.index].ch
-	r.popover(c, popChapters, anchor, &r.chMotion, menuR, func(panel ui.Element) {
-		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
+func (a *app) chapterMenu(left, anchor ui.Element) {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	r.popover(popChapters, left, &r.chMotion, menuR, func() ui.Placement {
+		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
+	}, func(panel ui.Element) {
+		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
 	}, func() {
-		// 列表要滚时顶上带搜索框，同选项菜单
+		chs := r.d.chapters
 		listH := float32(menuMaxH - 2*menuPad)
 		search := float32(len(chs)*menuItemH) > listH
-		n := len(chs)
-		r.chShown = nil
 		if search {
 			listH -= menuItemH + menuPad - 1
-			if r.chQuery != "" {
-				r.chShown = menuMatches(len(chs), func(row int) string { return chs[len(chs)-1-row].name }, r.chQuery)
-				for k, row := range r.chShown {
-					r.chShown[k] = len(chs) - 1 - row
-				}
-				n = len(r.chShown)
-			}
-			if r.chQuery != r.chMatched {
-				r.chMatched = r.chQuery
-				if r.chQuery == "" {
-					r.chList.ScrollTo(len(chs)-1-cur, ui.Center)
-				} else {
-					r.chList.ScrollTo(0, ui.Start)
-				}
-			}
-			menuSearch(c, &r.chQuery, func() {
+			menuSearch(&r.chQuery, act(func() {
 				if len(r.chShown) > 0 {
 					r.pop = popNone
 					a.goChapter(r.chShown[0])
 				}
-			})
+			}))
 		}
-		if n == 0 {
-			ui.Column(c).Padding(menuPad - 1).Children(func() { menuNoMatch(c, r.chQuery) })
-			return
-		}
-		h := min(listH, float32(n*menuItemH))
-		ui.List(c, &r.chList, n, func(row int) {
-			i := r.chapterAt(row)
-			ch := chs[i]
-			status := m.ReaderStatusUnread()
-			showStatus := i == cur || ch.inProgress() || ch.read
-			switch {
-			case i == cur:
-				status = m.ReaderCurrentReading()
-			case ch.inProgress():
-				status = m.ReaderStatusAtPage(ch.lastPage + 1)
-			case ch.read:
-				status = m.ReaderStatusRead()
-			}
-			if a.conn == nil && !a.offlineHas(ch.id) {
-				status, showStatus = m.ReaderStatusLocalMissing(), true
-			}
-			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
-				Radius(menuItemR).Justify(ui.Start)
-			switch {
-			case i == cur:
-				item.Background(navSelected(t))
-			case item.Hovered():
-				item.Background(rowHover)
-			}
-			item.OnClick(func() {
-				r.pop = popNone
-				a.goChapter(i)
-			}).Children(func() {
-				dot := ui.Box(c).Size(6, 6).Shrink(0).Radius(3)
-				if !ch.read {
-					dot.Background(t.Text)
+		rows := ui.NewMemoFunc(func() []int {
+			epoch.Get()
+			if search && r.chQuery != "" {
+				matched := menuMatches(len(chs), func(row int) string { return chs[len(chs)-1-row].name }, r.chQuery)
+				out := make([]int, len(matched))
+				for k, row := range matched {
+					out[k] = len(chs) - 1 - row
 				}
-				name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
-				if i == cur {
-					name.FontWeight(600)
+				r.chShown = out
+				return out
+			}
+			r.chShown = nil
+			out := make([]int, len(chs))
+			for row := range chs {
+				out[row] = len(chs) - 1 - row
+			}
+			return out
+		}, slices.Equal)
+
+		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
+			lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
+				ch := chs[i]
+				cur := live(func() bool { return r.pages[r.index].ch == i })
+				statusOf := func() (string, bool) {
+					status := m.ReaderStatusUnread()
+					showStatus := cur() || ch.inProgress() || ch.read
+					switch {
+					case cur():
+						status = m.ReaderCurrentReading()
+					case ch.inProgress():
+						status = m.ReaderStatusAtPage(ch.lastPage + 1)
+					case ch.read:
+						status = m.ReaderStatusRead()
+					}
+					if a.conn == nil && !a.offlineHas(ch.id) {
+						status, showStatus = m.ReaderStatusLocalMissing(), true
+					}
+					return status, showStatus
 				}
-				if showStatus {
-					ui.Text(c, status).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				hovered := ui.NewSignal(false)
+				item := ui.ButtonBase().Label(func() string {
+					st, _ := statusOf()
+					return ch.name + " · " + st
+				}).Style(
+					style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+					style.Radius(menuItemR), style.Justify(style.Start),
+					style.Background(func() style.Color {
+						if cur() {
+							return navSelected(c.Theme())
+						}
+						if hovered.Get() {
+							return rowHover
+						}
+						return style.Transparent
+					}),
+				)
+				item.OnHover(func(in bool) { hovered.Set(in) })
+				item.OnClick(act(func() {
+					r.pop = popNone
+					a.goChapter(i)
+				})).Children(func() {
+					dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
+					if !ch.read {
+						dot.Style(style.Background(style.Palette.Text))
+					}
+					ui.Text(ch.name).Style(
+						style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0),
+						style.FontWeight(func() style.Weight {
+							if cur() {
+								return 600
+							}
+							return 400
+						}),
+					)
+					ui.Show(func() bool {
+						_, show := statusOf()
+						return show
+					}, func() {
+						ui.Text(func() string {
+							st, _ := statusOf()
+							return st
+						}).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					})
+				})
+			})
+			lst.RowHeight(menuItemH)
+			lst.Style(
+				style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
+				style.Margin(menuPad-1),
+			)
+			r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
+			ui.OnCleanup(func() { r.chList.jump = nil })
+			ui.Watch(live(func() string { return r.chQuery }), func(q, _ string) {
+				if q != r.chMatched {
+					r.chMatched = q
+					lst.ScrollTo(0, style.Start)
 				}
 			})
-		}).Height(h).Margin(menuPad - 1)
+			if r.chQuery == "" {
+				target := len(chs) - 1 - r.pages[r.index].ch
+				ui.OnFrame(func(_ ui.Frame) bool {
+					lst.ScrollTo(target, style.Center)
+					return false
+				}).Start()
+			}
+		}, func() {
+			ui.Column().Style(style.Padding(menuPad - 1)).Children(func() {
+				ui.DynamicOn(live(func() string { return r.chQuery }), func(q string) {
+					menuNoMatch(q)
+				})
+			})
+		})
 	})
 }
 
-func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
+func (a *app) readerSettings(tools, anchor ui.Element) {
+	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(c, popSettings, anchor, &r.setMotion, sheetR, func(panel ui.Element) {
-		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label(m.ReaderSettings())
-	}, func() { a.readerSettingsBody(c) })
+	r.popover(popSettings, tools, &r.setMotion, sheetR, func() ui.Placement {
+		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
+	}, func(panel ui.Element) {
+		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())
+	}, func() { a.readerSettingsBody() })
 }
 
 type segState uint8
@@ -1510,7 +1947,7 @@ func segOf(k int, cur []int, p page) segState {
 	return segPending
 }
 
-func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
+func segColor(s segState, t *ui.Theme, accent style.Color) style.Color {
 	switch s {
 	case segCurrent:
 		return accent
@@ -1523,117 +1960,255 @@ func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
 }
 
 // seeking 表示正按着跳页滑条：拖出底栏后悬停不再成立，仍要留住底栏。
-func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
-	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
-	w := min(readerBarW, r.viewW-32)
-	if w <= 0 {
-		return ui.Element{}, false
-	}
-	p := r.pages[r.index]
-	rtl := r.mode == "rtl"
+func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
 	a.raiseFloor(18 + barBtn + 16)
-	bar = ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(barBtn/2 + 8).AlignItems(ui.Center)
+	bar := ui.Row().Style(
+		style.Position(style.Absolute), style.Bottom(18),
+		style.Padding(8-1, 10-1), style.Gap(12), style.Radius(barBtn/2+8), style.Align(style.Center),
+		style.Dynamic(func() style.Attr {
+			epoch.Get()
+			w := min(readerBarW, r.viewW-32)
+			if w <= 0 {
+				return style.Of(style.Width(0), style.Opacity(0))
+			}
+			return style.Of(style.Left((r.viewW-w)/2), style.Width(w))
+		}),
+	)
 	navGlass(bar).Children(func() {
-		prev := func() { chapterButton(c, m.ReaderPreviousChapter(), p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
-		next := func() {
-			chapterButton(c, m.ReaderNextChapter(), p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
-		}
-		if rtl {
-			next()
-		} else {
-			prev()
-		}
-		counter := strconv.Itoa(p.num + 1)
-		if sp := r.spread(); len(sp) > 1 {
-			counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
-		}
-		ui.Textf(c, "%s / %d", counter, p.total).MinWidth(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
-		seeking = a.pageProgress(c, rtl)
-		ahead := m.ReaderPreload(r.preload)
-		if r.double() {
-			ahead = m.ReaderPreloadScreens(r.preload)
-		}
-		ui.Text(c, ahead).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
-		if rtl {
-			prev()
-		} else {
-			next()
-		}
+		ui.DynamicOn(live(func() bool { return r.mode == "rtl" }), func(rtl bool) {
+			prev := func() {
+				chapterButton(m.ReaderPreviousChapter(), live(func() bool { return r.pages[r.index].ch > 0 }), rtl, func() {
+					a.goChapter(r.pages[r.index].ch - 1)
+				})
+			}
+			next := func() {
+				chapterButton(m.ReaderNextChapter(), live(func() bool { return r.pages[r.index].ch+1 < len(r.d.chapters) }), !rtl, func() {
+					a.goChapter(r.pages[r.index].ch + 1)
+				})
+			}
+			if rtl {
+				next()
+			} else {
+				prev()
+			}
+			ui.Text(live(func() string {
+				p := r.pages[r.index]
+				counter := strconv.Itoa(p.num + 1)
+				if sp := r.spread(); len(sp) > 1 {
+					counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
+				}
+				return fmt.Sprintf("%s / %d", counter, p.total)
+			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+			a.pageProgress(rtl, seeking)
+			ui.Text(live(func() string {
+				if r.double() {
+					return m.ReaderPreloadScreens(r.preload)
+				}
+				return m.ReaderPreload(r.preload)
+			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			if rtl {
+				prev()
+			} else {
+				next()
+			}
+		})
 	})
-	return bar, seeking
+	return bar
 }
 
-func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) {
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Disabled(!enabled)
-	switch {
-	case !enabled:
-		b.Opacity(0.4)
-	case b.Hovered():
-		b.Background(rowHover)
-	}
-	b.OnClick(do).Children(func() {
+func chapterButton(label string, enabled func() bool, after bool, do func()) {
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(label).Label(label).Disabled(func() bool { return !enabled() }).Style(
+		style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+		style.Hover(style.Background(rowHover)),
+		style.Disabled(style.Opacity(0.4)),
+	)
+	b.OnHover(func(in bool) { hovered.Set(in) })
+	b.OnClick(act(do)).Children(func() {
 		if !after {
-			animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
 		}
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		if after {
-			animIcon(c, iconChevron, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
+			animIcon(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
 		}
 	})
 }
 
-func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
-	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
-	ch := r.pages[r.index].ch
-	lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
-	n := r.pages[r.index].total
+func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
 	dir := ui.LeftToRight
 	if rtl {
 		dir = ui.RightToLeft
 	}
-	accent := t.Text
-	if r.d.m.tinted {
-		accent, _ = coverAccent(r.d.m, t)
+	type chSpan struct {
+		ch, lo, total int
 	}
 	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
-	ui.Row(c).Direction(dir).Grow(1).MinWidth(0).Height(barBtn).Gap(3).AlignItems(ui.Center).Children(func() {
-		if n > segMax {
-			sl := slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label(m.ReaderJumpPage()).
-				OnChange(func() { a.show(lo + min(n-1, max(0, int(math.Round(r.seek))-1))) })
-			_, seeking = sl.PressedButton()
-			return
-		}
-		for k := lo; k < lo+n; k++ {
-			s := segOf(k, r.spread(), r.pages[k])
-			seg := ui.ButtonBase(c).Label(m.ReaderJumpToPage(r.pages[k].num + 1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
-			h := float32(6)
-			switch {
-			case s == segCurrent:
-				h = 14
-			case seg.Hovered():
-				h = 12
+	ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).Children(func() {
+		ui.DynamicOn(live(func() chSpan {
+			p := r.pages[r.index]
+			lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == p.ch })
+			return chSpan{ch: p.ch, lo: lo, total: p.total}
+		}), func(sp chSpan) {
+			if sp.lo < 0 || sp.total <= 0 {
+				return
 			}
-			seg.OnClick(func() { a.show(k) }).Children(func() {
-				ui.Box(c).Grow(1).Height(h).Radius(4).Background(segColor(s, t, accent))
-			})
-		}
+			if sp.total > segMax {
+				sl := slider(&r.seek, 1, float64(sp.total), ui.SliderOptions{Step: 1}).Style(style.Grow(1), style.MinWidth(0)).Label(m.ReaderJumpPage()).
+					OnChange(act(func() { a.show(sp.lo + min(sp.total-1, max(0, int(math.Round(r.seek))-1))) }))
+				sl.OnPointer(func(e ui.PointerEvent) {
+					switch e.Kind {
+					case ui.PointerPress:
+						if e.Button == 0 {
+							seeking.Set(true)
+						}
+					case ui.PointerRelease, ui.PointerCancel:
+						seeking.Set(false)
+					}
+				})
+				return
+			}
+			for k := sp.lo; k < sp.lo+sp.total; k++ {
+				k := k
+				hovered := ui.NewSignal(false)
+				seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
+				seg.OnHover(func(in bool) { hovered.Set(in) })
+				seg.OnClick(act(func() { a.show(k) })).Children(func() {
+					ui.Box().Style(style.Grow(1), style.Radius(4), style.Dynamic(func() style.Attr {
+						epoch.Get()
+						t := c.Theme()
+						accent := t.Text
+						if r.d.m.tinted {
+							accent, _ = coverAccent(r.d.m, t)
+						}
+						if k >= len(r.pages) {
+							return style.Of(style.Height(6), style.Background(trackColor(t)))
+						}
+						s := segOf(k, r.spread(), r.pages[k])
+						h := float32(6)
+						switch {
+						case s == segCurrent:
+							h = 14
+						case hovered.Get():
+							h = 12
+						}
+						return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))
+					}))
+				})
+			}
+		})
 	})
-	return seeking
 }
 
-// halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
-func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
+// halfImage 显示宽页的一半：原图按半页的比例框住整张，Cover 铺满后只露出要的那一半。
+func (a *app) halfImage(p page, half int) ui.Element {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	leftFirst := a.firstHalfLeft()
-	x, label := float32(1), m.ReaderPageFirstHalf(p.num+1)
-	if (half == 0) == leftFirst {
-		x = 0
-	}
+	label := m.ReaderPageFirstHalf(p.num + 1)
 	if half == 1 {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
-	if a.activeEnhance() != enhanceOff {
-		return a.enhancedHalfImage(c, p, half, leftFirst, label)
+	return ui.Box().Label(label).Children(func() {
+		a.pageArtView(p, half, func(k pageArt) {
+			if !k.enhanced {
+				x := float32(1)
+				if k.left {
+					x = 0
+				}
+				ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
+				return
+			}
+			bw, bh := k.bmp.Size()
+			src := ui.Rect{W: float32(bw / 2), H: float32(bh)}
+			if !k.left {
+				src.X, src.W = float32(bw/2), float32(bw-bw/2)
+			}
+			drawPageArt(k, src, false)
+		})
+	})
+}
+
+// pageSlot 是一页画面要不要重建的依据：画面只在这些变了时换元素。
+type pageSlot struct {
+	at     pageKey
+	image  *ui.Bitmap
+	failed bool
+	halved bool
+	half   int
+}
+
+// pagedScroll 处理滚轮与触控板滚动，返回是否用掉了。
+func (a *app) pagedScroll(ev ui.ScrollEvent) bool {
+	r := a.reader
+	turnBy := func(dy float32) {
+		switch {
+		case dy > 0:
+			a.turn(1)
+		case dy < 0:
+			a.turn(-1)
+		}
 	}
-	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
+	switch {
+	case ev.Mods&zoomMods() != 0:
+		switch {
+		case ev.DY < 0:
+			r.zoomAt(ev.X, ev.Y, 1.25)
+		case ev.DY > 0:
+			r.zoomAt(ev.X, ev.Y, 0.8)
+		}
+	case r.zoom > 1:
+		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
+		r.clampPan()
+	case r.overflows():
+		x, y := r.panX, r.panY
+		dx, dy := ev.DX, ev.DY
+		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
+			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
+			dx, dy = dy, 0
+			if r.mode == "rtl" {
+				dx = -dx
+			}
+		}
+		r.panX, r.panY = r.panX-dx, r.panY-dy
+		r.clampPan()
+		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
+		if x == r.panX && y == r.panY && !ev.Precise {
+			turnBy(ev.DY)
+		}
+	case !ev.Precise:
+		turnBy(ev.DY)
+	default:
+		return false
+	}
+	return true
+}
+
+// pagedPointer 是翻页画面上的按下、拖动与松开：放大时拖动平移，原地松开算点击。
+func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
+	r := a.reader
+	switch {
+	case e.Kind == ui.PointerPress && e.Button == 0:
+		r.tapDown, r.tapX, r.tapY = true, e.X, e.Y
+		if r.zoom > 1 || r.overflows() {
+			r.dragging, r.dragX, r.dragY = true, e.X, e.Y
+		}
+	case e.Kind == ui.PointerMove && r.dragging:
+		r.panX, r.panY = r.panX+e.X-r.dragX, r.panY+e.Y-r.dragY
+		r.dragX, r.dragY = e.X, e.Y
+		r.clampPan()
+		touch()
+	case e.Kind == ui.PointerRelease || e.Kind == ui.PointerCancel:
+		r.dragging = false
+		if e.Button == 0 && r.tapDown {
+			r.tapDown = false
+			if e.Kind == ui.PointerRelease && math.Hypot(float64(e.X-r.tapX), float64(e.Y-r.tapY)) <= clickSlop {
+				a.pagedClick(e.X, e.Y, now)
+				touch()
+			}
+		}
+	}
 }

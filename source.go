@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,11 +36,11 @@ type sourcePage struct {
 	err     catalogError
 	gen     int
 
-	list             ui.ListState
+	list             legacyListState
 	bar              pageBar
-	search           ui.Handle
+	search           ui.Element
 	filterFromIsland bool
-	backY            float32
+	filterGen        int // 重置筛选草稿时加一，让条件控件按新值重建
 	cols             int
 }
 
@@ -110,7 +112,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.gen++
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
-		p.list.ScrollTo(0, ui.Start)
+		p.list.ScrollTo(0, style.Start)
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
@@ -162,214 +164,324 @@ func (a *app) closeSource() {
 	}
 }
 
-func (a *app) sourceView(c *ui.Context, p *sourcePage) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	box := ui.Box(c).Grow(1)
-	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		p.cols = tileCols(w)
-	}
-	cols := max(p.cols, 1)
-	rows := (len(p.items) + cols - 1) / cols
-	n := 1 + rows + 1
-	if _, last := p.list.Visible(); p.more && !p.loading && p.err == nil && last >= n-3 {
-		a.loadSourcePage(p, false)
-	}
+type sourceListRow struct {
+	key  int
+	kind uint8 // 0=header, 1=tiles, 2=footer
+	idx  int   // tile row index
+	cols int
+}
+
+func (a *app) sourceView(p *sourcePage) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
+	scroll := p.list.state()
+
+	rowsMemo := ui.NewMemoFunc(func() []sourceListRow {
+		epoch.Get()
+		bw := boxSize.Get().Width
+		if bw <= 0 {
+			bw = winSize.Get().Width
+		}
+		if w := bw - pageLeft - shelfRight; w > 0 {
+			p.cols = tileCols(w)
+		}
+		cols := max(p.cols, 1)
+		nRows := (len(p.items) + cols - 1) / cols
+		out := make([]sourceListRow, 0, 2+nRows)
+		out = append(out, sourceListRow{key: 0, kind: 0})
+		for r := range nRows {
+			out = append(out, sourceListRow{key: r + 1, kind: 1, idx: r, cols: cols})
+		}
+		out = append(out, sourceListRow{key: -1, kind: 2})
+		return out
+	}, slices.Equal)
+
+	p.list.loadNearEnd(3, func() int {
+		if !p.more || p.loading || p.err != nil {
+			return 0
+		}
+		cols := max(p.cols, 1)
+		return 1 + (len(p.items)+cols-1)/cols + 1
+	}, func() { a.loadSourcePage(p, false) })
+
 	box.Children(func() {
-		ui.List(c, &p.list, n, func(row int) {
-			switch {
-			case row == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
-					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 占位用；实际返回按钮在 sourceBar 中绘制以盖住窗口拖动条
-						ui.Text(c, p.src.name).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
+		list := ui.List(rowsMemo.Get, func(r sourceListRow) int { return r.key }, func(r sourceListRow, _ ui.ListRow) {
+			switch r.kind {
+			case 0:
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+						ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
 						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version
 						}
-						ui.Text(c, note).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
+						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
-					p.backY = head.Bounds().Y
-					p.bar.inFlow(c, &p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
+					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
-			case row == n-1:
-				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
-					switch {
-					case p.err != nil:
-						failBlockCentered(c, p.err(m), func() { a.loadSourcePage(p, len(p.items) == 0) })
-					case p.loading:
-						spinner(c)
-					case len(p.items) == 0 && p.tab == 2:
-						emptyBlock(c, m.BrowseSourceNoSearchResults(p.searched), "")
-					case len(p.items) == 0:
-						emptyBlock(c, m.BrowseSourceEmpty(), "")
-					}
+			case 2:
+				ui.Column().Style(style.Padding(16, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+					ui.Dynamic(func() {
+						epoch.Get()
+						switch {
+						case p.err != nil:
+							failBlockCentered(p.err(m), act(func() { a.loadSourcePage(p, len(p.items) == 0) }))
+						case p.loading:
+							spinner()
+						case len(p.items) == 0 && p.tab == 2:
+							emptyBlock(m.BrowseSourceNoSearchResults(p.searched), "")
+						case len(p.items) == 0:
+							emptyBlock(m.BrowseSourceEmpty(), "")
+						}
+					})
 				})
 			default:
-				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
-					for k := 0; k < cols; k++ {
-						i := (row-1)*cols + k
-						if i >= len(p.items) {
-							ui.Box(c).Grow(1).Basis(0)
-							continue
-						}
-						m := p.items[i]
-						a.coverCard(c, m, "source", p.inLib[m.id] || a.mangaByID(m.id) != nil, "", 2)
+				// 每格按自己的作品与入库状态重建：随版本号整行重建会在每次无关的 touch（封面到了、队列轮询）
+				// 时拆掉有焦点的卡片，同 searchGroup。
+				type card struct {
+					item  *manga
+					inLib bool
+				}
+				cols := max(r.cols, 1)
+				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
+					for k := range cols {
+						i := r.idx*cols + k
+						ui.DynamicOn(live(func() card {
+							if i >= len(p.items) {
+								return card{}
+							}
+							item := p.items[i]
+							return card{item, p.inLib[item.id] || a.mangaByID(item.id) != nil}
+						}), func(cd card) {
+							if cd.item == nil {
+								ui.Box().Style(style.Grow(1), style.Basis(0))
+								return
+							}
+							a.coverCard(cd.item, "source", cd.inLib, "", 2)
+						})
 					}
 				})
 			}
-		}).Fill()
-		topEdgeScrim(c, "source-scrim", p.bar.stuck(&p.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		p.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		p.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
+		topEdgeScrimLive("source-scrim", func() bool { return p.bar.stuck(&p.list) })
 	})
 }
 
 // slot 区分同一作品在同一页不同位置的卡片（搜索里书库组与图源组可能是同一个 *manga），供封面飞行定位。
-func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta string, lines int) {
+func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines int) {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	if a.removedLibrary[m.id] {
-		inLib = false
-	}
-	t := c.Theme()
+	inLibLive := live(func() bool {
+		if a.removedLibrary[m.id] {
+			return false
+		}
+		return inLib
+	})
 	a.wantCover(m)
-	label := msgs.BrowseCardOpenLabel(m.title)
-	if inLib {
-		label = msgs.BrowseCardInLibraryLabel(m.title)
-	}
-	card := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Label(label)
-	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem { return a.cardMenu(msgs, m, inLib) })
-	hover := card.Hovered() || card.FocusWithin() || menuOn
-	_, adding := a.addingPhase(m)
-	var from ui.Rect
-	var sh coverShadow
+	label := live(func() string {
+		if inLibLive() {
+			return msgs.BrowseCardInLibraryLabel(m.title)
+		}
+		return msgs.BrowseCardOpenLabel(m.title)
+	})
+	hov := ui.NewSignal(false)
+	card := ui.Column().Key(m.id).Focusable().Label(label).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	card.OnHover(hov.Set)
+	menuOpen := a.rowMenuOpen("card" + strconv.Itoa(m.id))
+	a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem {
+		return a.cardMenu(msgs, m, inLibLive())
+	})
+	hover := func() bool { return hov.Get() || card.FocusWithin() || menuOpen() }
+	_, addingNow := a.addingPhase(m)
+	adding := live(func() bool { _, on := a.addingPhase(m); return on })
+	_ = addingNow
+
+	var coverEl ui.Element
+	var getSh func() coverShadow
 	card.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+		coverEl = cover
 		cover.Children(func() {
-			a.coverArt(c, cover, m, hover)
-			if rs := []rune(m.title); m.image == nil && !a.coverLoading(m) && len(rs) > 0 {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
-					ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4)
+			a.coverArtLive(cover, m, hover, "")
+			ui.Show(live(func() bool {
+				return a.cover(m) == nil && !a.coverLoading(m) && len([]rune(m.title)) > 0
+			}), func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Text(string([]rune(m.title)[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))
 				})
-			}
-			if inLib {
-				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).
-					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() {
-					ui.Icon(c, iconCheck).Size(11, 11)
-					ui.Text(c, msgs.BrowseInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
+			})
+			ui.Show(inLibLive, func() {
+				ui.Row().Style(
+					style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
+					style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
+				).Children(func() {
+					ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
+					ui.Text(msgs.BrowseInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
 				})
-			} else if hover || adding {
-				add := ui.ButtonBase(c.Key("add-library")).Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
-					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
-					if adding {
-						spinnerColored(c, ui.Hex("#ffffff")).Size(14, 14)
-					} else {
-						ui.Icon(c, iconPlus).Size(14, 14)
-					}
+			})
+			ui.Show(func() bool { return !inLibLive() && (hover() || adding()) }, func() {
+				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
+					style.Position(style.Absolute), style.Right(8), style.Top(8), style.Width(30), style.Height(30), style.Radius(15),
+					style.Align(style.Center), style.Justify(style.Center),
+					style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
+				)
+				add.Children(func() {
+					ui.Show(adding, func() { spinnerColored(style.Hex("#ffffff")).Style(style.Width(14), style.Height(14)) })
+					ui.Show(func() bool { return !adding() }, func() {
+						ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
+					})
 				})
-				add.OnClick(func() { a.startLibraryAdd(m) })
-			}
+				add.OnClick(act(func() { a.startLibraryAdd(m) }))
+			})
 		})
-		sh = liftCover(cover, hover)
-		from = cover.Bounds()
-		a.flyingTo(m, false, slot, cover, sh)
-		title := ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).LineHeight(1.35)
+		getSh = liftCover(cover, hover)
+		a.flyingTo(m, false, slot, cover, getSh)
+		title := ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.LineHeight(1.35))
 		if lines > 1 {
-			title.Wrap().MaxLines(lines)
+			title.Style(style.Wrap(true), style.MaxLines(lines))
 		} else {
-			title.SingleLine()
+			title.Style(style.SingleLine(true))
 		}
 		if meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 	})
-	card.OnClick(func() { a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) })
+	card.OnClick(act(func() {
+		a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: coverEl.Bounds(), r: coverR, sh: getSh()})
+	}))
 }
 
-func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
+func (a *app) sourceBar(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	stuck := p.bar.stuck(&p.list)
-	if p.filters.editing && p.filterFromIsland != stuck {
-		p.cancelSourceFilters()
-	}
-	if !stuck && p.backY > 0 {
-		if first, _ := p.list.Visible(); first == 0 {
-			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Absolute().Left(pageLeft).Top(p.backY+2).
-				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
-			back.Children(func() { animIcon(c, iconBack, 16, iconAnimOpts{Hovered: back.Hovered()}) })
-			if p.bar.seen && !c.Preferences().ReduceMotion {
-				if fade := clamp01((p.bar.ctrlY - edge) / 26); fade < 1 {
-					back.Opacity(fade)
-				}
+	stuck := live(func() bool { return p.bar.stuck(&p.list) })
+	ui.Watch(stuck, func(on, _ bool) {
+		if p.filters.editing && p.filterFromIsland != on {
+			p.cancelSourceFilters()
+			touch()
+		}
+	})
+	ui.Show(func() bool {
+		if stuck() {
+			return false
+		}
+		first, _ := p.list.Visible()
+		return first == 0
+	}, func() {
+		backHov := ui.NewSignal(false)
+		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
+			style.Position(style.Absolute), style.Left(pageLeft),
+			// 跟着页头的标题行滚
+			style.Top(func() float32 { return shelfTop + 2 - p.list.state().Y() }),
+			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
+			style.Opacity(p.bar.fade),
+		), ui.Untrack(c.Theme), false)
+		back.OnHover(backHov.Set)
+		back.Children(func() { animIcon(iconBack, 16, iconAnimOpts{Hovered: backHov.Get}) })
+		back.OnClick(act(a.closeSource))
+	})
+	floatIslandLive("source-island", stuck, func() { a.sourceIsland(p) })
+}
+
+func (a *app) sourceIsland(p *sourcePage) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	barIcon(m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(act(a.closeSource))
+	ui.Text(p.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
+	ui.Dynamic(func() {
+		epoch.Get()
+		tabs := p.tabs(m)
+		var items []menuChoice
+		var curLabel string
+		for idx, label := range tabs {
+			if label == "" {
+				continue
 			}
-			back.OnClick(a.closeSource)
+			idx := idx
+			if p.tab == idx || (curLabel == "" && idx == 0) {
+				curLabel = label
+			}
+			items = append(items, menuChoice{
+				label: label,
+				on:    p.tab == idx,
+				do: func() {
+					p.tab = idx
+					a.loadSourcePage(p, true)
+					p.bar.scrollTop(&p.list)
+				},
+			})
 		}
-	}
-	floatIsland(c, "source-island", stuck, func() { a.sourceIsland(c, p) })
+		if len(items) > 1 {
+			a.islandChoiceButton("source-tab", m.BrowseSourceList(), curLabel, items)
+		}
+	})
+	barIconLive(m.BrowseSearchInSource(p.src.name), iconSearch, 15, live(func() bool { return p.input != "" })).OnClick(act(func() {
+		p.bar.toSearch(&p.list)
+	}))
+	a.islandSourceFilterButton(p)
+	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 }
 
-func (a *app) sourceIsland(c *ui.Context, p *sourcePage) {
+func (a *app) sourceTabs(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	barIcon(c, m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(a.closeSource)
-	ui.Text(c, p.src.name).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(180).Margin(0, 2, 0, 4)
-	tabs := p.tabs(m)
-	var items []menuChoice
-	var curLabel string
-	for idx, label := range tabs {
-		if label == "" {
-			continue
+	// 标签文案变了才重建。跟着 epoch 重建会在点分段的写回之前拆掉控件。
+	ui.DynamicOn(live(func() string { return strings.Join(p.tabs(m), "\x00") }), func(string) {
+		tabs := p.tabs(m)
+		// 段下标与 p.tab 双向换算：没有「最新」的图源只有两段，第二段对应 p.tab 2。
+		// 搜索提交、吸顶菜单改的都是 p.tab，分段只是它的一种显示，所以两个方向都要同步。
+		toSel, fromSel := func(tab int) int { return tab }, func(i int) int { return i }
+		if len(tabs) == 3 && tabs[1] == "" {
+			tabs = []string{tabs[0], tabs[2]}
+			toSel, fromSel = func(tab int) int { return min(tab, 1) }, func(i int) int { return i * 2 }
 		}
-		idx := idx
-		if p.tab == idx || (curLabel == "" && idx == 0) {
-			curLabel = label
-		}
-		items = append(items, menuChoice{
-			label: label,
-			on:    p.tab == idx,
-			do: func() {
-				p.tab = idx
+		sel := toSel(p.tab)
+		capsuleTabs(&sel, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).OnChange(func() {
+			if want := fromSel(sel); want != p.tab {
+				p.tab = want
 				a.loadSourcePage(p, true)
-				p.bar.scrollTop(&p.list)
-			},
+				touch()
+			}
 		})
-	}
-	if len(items) > 1 {
-		a.islandChoiceButton(c, "source-tab", m.BrowseSourceList(), curLabel, items)
-	}
-	if barIcon(c, m.BrowseSearchInSource(p.src.name), iconSearch, 15, p.input != "").Clicked() {
-		p.bar.scrollTop(&p.list)
-		p.search.Focus(c)
-	}
-	a.islandSourceFilterButton(c, p)
-	islandBackToTop(c, func() { p.bar.scrollTop(&p.list) })
+		ui.Watch(live(func() int { return toSel(p.tab) }), func(v, _ int) {
+			if v != sel {
+				sel = v
+				touch()
+			}
+		})
+	})
 }
 
-func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
-	m := locales.In(c.Locale())
-	tabs := p.tabs(m)
-	if len(tabs) == 3 && tabs[1] == "" {
-		// 映射 tab 下标（0→0, 1→2），跳过占位的「最新」段。
-		sel := min(p.tab, 1)
-		if capsuleTabs(c.Key("kind2"), &sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Shrink(0).Changed() {
-			p.tab = sel * 2
-			a.loadSourcePage(p, true)
-		}
-	} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label(m.BrowseSourceList()).Shrink(0).Changed() {
-		a.loadSourcePage(p, true)
-	}
-}
-
-func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
+func (a *app) sourceTools(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	// 不带清除：清空文字不会撤回已搜出的结果
-	row, in := kitTextInput(c.Key("srcsearch"), &p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
-	row.MinWidth(98).Shrink(100)
-	if in.Bind(&p.search).Submitted() {
-		a.searchSource(p, p.input)
-	}
-	a.sourceFilterButton(c, p)
-	if a.admin() && iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
-		a.openSourcePreferences(p.src.id)
-		a.prefsOpen = true
-	}
-
+	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
+	row.Style(style.MinWidth(98), style.Shrink(100))
+	in.Ref(&p.search)
+	p.bar.claimSearch(&p.list, in)
+	in.OnSubmit(act(func() { a.searchSource(p, p.input) }))
+	a.sourceFilterButton(p)
+	ui.Show(a.admin, func() {
+		iconPill(m.BrowseSourceSettings(), iconSettings2).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+			OnClick(act(func() {
+				a.openSourcePreferences(p.src.id)
+				a.prefsOpen = true
+			}))
+	})
 }
 
 func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {

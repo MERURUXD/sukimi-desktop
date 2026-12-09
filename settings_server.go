@@ -67,7 +67,8 @@ func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 	})
 }
 
-func (a *app) serverConfSettings(c *ui.Context) {
+func (a *app) serverConfSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if _, ok := a.conn.(backend.ServerConfig); !ok {
 		return // 只有 Shiki 能改服务端设置；其他服务端整组不画
@@ -79,85 +80,107 @@ func (a *app) serverConfSettings(c *ui.Context) {
 		a.loadServerConf()
 	}
 	f := a.serverConf
-	if errors.Is(f.err, backend.ErrForbidden) || f.err != nil || !f.loaded {
-		settingsSection(c, m.SettingsServerSection(), m.SettingsSharedReadOnly(), func() {
-			switch {
-			case errors.Is(f.err, backend.ErrForbidden):
-			case f.err != nil:
-				settingsProblem(c, settingsErrorMessage(m, f.err), a.loadServerConf)
-			default:
-				settingsLoading(c)
-			}
-		})
-		return
+	type scKey struct {
+		loaded     bool
+		loading    bool
+		saving     bool
+		hasErr     bool
+		forbidden  bool
+		hasSaveErr bool
+		settings   backend.ServerSettings
 	}
-	off := f.saving || f.loading
-	v := f.settings
-	pick := func(key, label, hint string, opts [][2]string, value int, set func(*backend.ServerSettingsPatch, *int)) {
-		s := strconv.Itoa(value)
-		if !hasOption(opts, s) {
-			opts = append(opts, [2]string{s, s})
+	ui.DynamicOn(live(func() scKey {
+		return scKey{
+			loaded:     f.loaded,
+			loading:    f.loading,
+			saving:     f.saving,
+			hasErr:     f.err != nil,
+			forbidden:  errors.Is(f.err, backend.ErrForbidden),
+			hasSaveErr: f.saveErr != nil,
+			settings:   f.settings,
 		}
-		a.settingPick(c, key, label, hint, opts, s, off, func(k string) {
-			n, _ := strconv.Atoi(k)
-			var p backend.ServerSettingsPatch
-			set(&p, &n)
-			a.saveServerConf(p)
-		})
-	}
-	count := func(key, label, hint, unit string, value int, set func(*backend.ServerSettingsPatch, *int)) {
-		a.settingText(c, key, label, hint, strconv.Itoa(value), textOpts{number: true, unit: unit, off: off}, func(s string) error {
-			n, err := parseCount(m, s, label)
-			if err != nil {
-				return err
-			}
-			var p backend.ServerSettingsPatch
-			set(&p, &n)
-			a.saveServerConf(p)
-			return nil
-		})
-	}
-	var oneToTen [][2]string
-	for n := 1; n <= 10; n++ {
-		oneToTen = append(oneToTen, [2]string{strconv.Itoa(n), strconv.Itoa(n)})
-	}
-
-	settingsBusySection(c, m.SettingsServerSection(), m.SettingsSharedReadOnly(), f.saving || f.loading, func() {
-		if f.saveErr != nil {
-			saveProblem(c, f.saveErr(m), nil)
+	}), func(_ scKey) {
+		if errors.Is(f.err, backend.ErrForbidden) || f.err != nil || !f.loaded {
+			settingsSection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), func() {
+				switch {
+				case errors.Is(f.err, backend.ErrForbidden):
+				case f.err != nil:
+					settingsProblem(settingsErrorMessage(m, f.err), a.loadServerConf)
+				default:
+					settingsLoading()
+				}
+			})
+			return
 		}
-		pick("server-library-update", m.SettingsServerLibraryUpdate(), "", settingsUpdateIntervals(m), v.LibraryUpdateHours,
-			func(p *backend.ServerSettingsPatch, n *int) { p.LibraryUpdateHours = n })
-		pick("server-sources-at-once", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(), oneToTen, v.UpdateSourcesAtOnce,
-			func(p *backend.ServerSettingsPatch, n *int) { p.UpdateSourcesAtOnce = n })
-	})
-	settingsSection(c, "", "", func() {
-		pick("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), m.SettingsServerDownloadsAtOnceHint(), oneToTen, v.DownloadsAtOnce,
-			func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsAtOnce = n })
-		count("server-downloads-cap", m.SettingsServerDownloadsCap(), m.SettingsServerDownloadsCapHint(), m.SettingsMegabyteUnit(), v.DownloadsMaxMiB,
-			func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsMaxMiB = n })
-		count("server-image-cache", m.SettingsServerImageCache(), m.SettingsServerImageCacheHint(), m.SettingsMegabyteUnit(), v.ImageCacheMiB,
-			func(p *backend.ServerSettingsPatch, n *int) { p.ImageCacheMiB = n })
-	})
-	settingsSection(c, "", "", func() {
-		a.settingText(c, "server-proxy", m.SettingsServerProxy(), m.SettingsServerProxyHint(), v.Proxy,
-			textOpts{wide: true, placeholder: m.SettingsServerProxyNone(), off: off}, func(s string) error {
-				a.saveServerConf(backend.ServerSettingsPatch{Proxy: &s})
+		off := f.saving || f.loading
+		offFn := live(func() bool { return f.saving || f.loading })
+		v := f.settings
+		pick := func(key, label, hint string, opts [][2]string, value int, set func(*backend.ServerSettingsPatch, *int)) {
+			s := strconv.Itoa(value)
+			if !hasOption(opts, s) {
+				opts = append(opts, [2]string{s, s})
+			}
+			a.settingPick(key, label, hint, opts, s, off, func(k string) {
+				n, _ := strconv.Atoi(k)
+				var p backend.ServerSettingsPatch
+				set(&p, &n)
+				a.saveServerConf(p)
+			})
+		}
+		count := func(key, label, hint, unit string, value int, set func(*backend.ServerSettingsPatch, *int)) {
+			a.settingText(key, label, hint, strconv.Itoa(value), textOpts{number: true, unit: unit, off: off}, func(s string) error {
+				n, err := parseCount(m, s, label)
+				if err != nil {
+					return err
+				}
+				var p backend.ServerSettingsPatch
+				set(&p, &n)
+				a.saveServerConf(p)
 				return nil
 			})
-		if settingSwitchKey(c, "server-fake-ip", m.SettingsServerFakeIP(), m.SettingsServerFakeIPHint(), v.PluginFakeIP, off) {
-			on := !v.PluginFakeIP
-			a.saveServerConf(backend.ServerSettingsPatch{PluginFakeIP: &on})
 		}
-	})
-	settingsSection(c, "", "", func() {
-		pick("server-backup", m.SettingsServerBackup(), m.SettingsServerBackupHint(), settingsUpdateIntervals(m), v.BackupHours,
-			func(p *backend.ServerSettingsPatch, n *int) { p.BackupHours = n })
-		if v.BackupHours > 0 {
-			settingsSub(func() {
-				count("server-backup-keep", m.SettingsServerBackupKeep(), "", "", v.BackupKeep,
-					func(p *backend.ServerSettingsPatch, n *int) { p.BackupKeep = n })
-			})
+		var oneToTen [][2]string
+		for n := 1; n <= 10; n++ {
+			oneToTen = append(oneToTen, [2]string{strconv.Itoa(n), strconv.Itoa(n)})
 		}
+
+		settingsBusySection(m.SettingsServerSection(), m.SettingsSharedReadOnly(), offFn, func() {
+			if f.saveErr != nil {
+				saveProblem(f.saveErr(m), nil)
+			}
+			pick("server-library-update", m.SettingsServerLibraryUpdate(), "", settingsUpdateIntervals(m), v.LibraryUpdateHours,
+				func(p *backend.ServerSettingsPatch, n *int) { p.LibraryUpdateHours = n })
+			pick("server-sources-at-once", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(), oneToTen, v.UpdateSourcesAtOnce,
+				func(p *backend.ServerSettingsPatch, n *int) { p.UpdateSourcesAtOnce = n })
+		})
+		settingsSection("", "", func() {
+			pick("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), m.SettingsServerDownloadsAtOnceHint(), oneToTen, v.DownloadsAtOnce,
+				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsAtOnce = n })
+			count("server-downloads-cap", m.SettingsServerDownloadsCap(), m.SettingsServerDownloadsCapHint(), m.SettingsMegabyteUnit(), v.DownloadsMaxMiB,
+				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsMaxMiB = n })
+			count("server-image-cache", m.SettingsServerImageCache(), m.SettingsServerImageCacheHint(), m.SettingsMegabyteUnit(), v.ImageCacheMiB,
+				func(p *backend.ServerSettingsPatch, n *int) { p.ImageCacheMiB = n })
+		})
+		settingsSection("", "", func() {
+			a.settingText("server-proxy", m.SettingsServerProxy(), m.SettingsServerProxyHint(), v.Proxy,
+				textOpts{wide: true, placeholder: m.SettingsServerProxyNone(), off: off}, func(s string) error {
+					a.saveServerConf(backend.ServerSettingsPatch{Proxy: &s})
+					return nil
+				})
+			settingSwitchKey("server-fake-ip", m.SettingsServerFakeIP(), m.SettingsServerFakeIPHint(),
+				live(func() bool { return f.settings.PluginFakeIP }), offFn, func(on bool) {
+					a.saveServerConf(backend.ServerSettingsPatch{PluginFakeIP: &on})
+				})
+		})
+		settingsSection("", "", func() {
+			pick("server-backup", m.SettingsServerBackup(), m.SettingsServerBackupHint(), settingsUpdateIntervals(m), v.BackupHours,
+				func(p *backend.ServerSettingsPatch, n *int) { p.BackupHours = n })
+			if v.BackupHours > 0 {
+				settingsSub(func() {
+					count("server-backup-keep", m.SettingsServerBackupKeep(), "", "", v.BackupKeep,
+						func(p *backend.ServerSettingsPatch, n *int) { p.BackupKeep = n })
+				})
+			}
+		})
 	})
 }

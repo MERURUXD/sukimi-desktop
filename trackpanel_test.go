@@ -32,7 +32,7 @@ func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(trackers)
 	fakePublicBangumi(t, h, nil)
-	h.tt.SetSize(1400, 900)
+	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
@@ -73,7 +73,7 @@ func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
 		t.Fatal("排除后评分和确认按钮应当收起")
 	}
 	h.click(zh.TrackingBgmEntryAction(zh.TrackingManualSearch()))
-	h.until("搜索面板", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText(zh.TrackingUseEntry()) })
+	h.until("搜索面板", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText("中文星海") })
 	h.click(zh.TrackingUseEntry())
 	h.until("改回匹配", func() bool { return h.tt.HasText("中文星海") && !h.tt.HasText(zh.TrackingMatchRejected()) })
 }
@@ -162,7 +162,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	hOnly.fake.Chapters = 3
 	hOnly.fake.SetTrackers(fakeTrackers[:1])
 	fakeRichBangumi(t, hOnly)
-	hOnly.tt.SetSize(1400, 900)
+	hOnly.tt.Resize(float32(1400), float32(900))
 	hOnly.connect()
 	hOnly.until("书库", func() bool { return hOnly.tt.HasText("虚构作品 1") })
 	hOnly.click("虚构作品 1")
@@ -182,7 +182,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(fakeTrackers)
 	fakeRichBangumi(t, h)
-	h.tt.SetSize(1400, 900)
+	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
@@ -243,8 +243,11 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
-	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingMore()) })
+	act(func() { h.a.loadMangaTracks(1) })()
+	h.until("已绑定", func() bool {
+		_, chart := h.tt.Find(zh.TrackingDistributionMine(9))
+		return h.tt.HasText(zh.TrackingDetails()) && chart
+	})
 	h.settle()
 	find := func(label string) ui.Rect {
 		t.Helper()
@@ -318,14 +321,14 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	h.a.loadMangaTracks(1)
 	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
 	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(6)) })
-	away := func() { h.tt.Move(4, 4); h.settle() }
+	away := func() { h.tt.MoveTo(ui.Point{X: 4, Y: 4}); h.settle() }
 
 	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
 	r, ok := h.tt.Find(zh.TrackingScore("8"))
 	if !ok {
 		t.Fatal("找不到 8 分那半颗星")
 	}
-	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.settle()
 	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
 		t.Fatalf("悬停应只预览 8 分；界面 %q", h.tt.Texts())
@@ -407,7 +410,7 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(fakeTrackers[:1])
 	fakeRichBangumi(t, h)
-	h.tt.SetSize(1400, 900)
+	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")

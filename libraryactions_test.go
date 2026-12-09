@@ -306,14 +306,14 @@ func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
-	h.a.loadLibrary()
+	act(func() { h.a.loadLibrary() })()
 	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
-	h.a.screen, h.a.shelf.category = screenMain, 1
+	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("测试没有进入自建分类")
 	}
-	h.a.changeLibraryCategory([]int{1}, 1, false)
+	act(func() { h.a.changeLibraryCategory([]int{1}, 1, false) })()
 	h.until("移走分类里最后一部", func() bool { return !h.a.libraryWriting })
 	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 1") || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
 		t.Fatal("空分类被隐藏后没有回到全部，作品失去入口")
@@ -359,7 +359,7 @@ func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
 	if !h.fake.ChapterState(apitest.ChapterID(2, 1)).Read || len(h.fake.DownloadQueue()) == 0 {
 		t.Fatal("移出书库改了阅读状态或下载队列")
 	}
-	h.a.loadLibrary()
+	act(func() { h.a.loadLibrary() })()
 	h.until("重取书库", func() bool { return !h.a.busy })
 	if slices.Contains(titles(h.a.mangas), "虚构作品 2") {
 		t.Fatal("重新载入后移出的作品又回来了")
@@ -566,14 +566,14 @@ func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
 	m := apitest.FakeManga(2)
 	m.Category = 0
 	h.fake.SetManga(2, m)
-	h.a.loadLibrary()
+	act(func() { h.a.loadLibrary() })()
 	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
-	h.a.screen, h.a.shelf.category = screenMain, 1
+	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
 		t.Fatal("测试没有进入自建分类")
 	}
-	h.a.removeLibrary([]int{1})
+	act(func() { h.a.removeLibrary([]int{1}) })()
 	h.until("移出分类里最后一部", func() bool { return !h.a.libraryWriting })
 	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
 		t.Fatal("移出最后一部后空分类没有回到全部")
@@ -582,8 +582,8 @@ func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
 
 func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 	h := isolatedLibraryHarness(t)
-	h.a.screen = screenMain
-	h.a.shelf.filter = shelfFilter{dl: 2, sources: "ghost-src", tags: "1 幽灵标签"}
+	act(func() { h.a.screen = screenMain })()
+	act(func() { h.a.shelf.filter = shelfFilter{dl: 2, sources: "ghost-src", tags: "1 幽灵标签"} })()
 	h.tt.Frame()
 	h.click(zh.LibraryFilterActiveCount(3))
 	h.until("筛选面板展开", func() bool { return h.a.filterOpen && h.tt.HasText("ghost-src") && h.tt.HasText("幽灵标签") })
@@ -601,8 +601,8 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 
 func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	h := isolatedLibraryHarness(t)
-	h.a.screen = screenMain
-	h.tt.SetSize(860, 720)
+	act(func() { h.a.screen = screenMain })()
+	h.tt.Resize(float32(860), float32(720))
 	h.tt.Frame()
 	r, ok := h.tt.Find(zh.LibrarySort())
 	if !ok {
@@ -610,5 +610,26 @@ func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	}
 	if r.W < 85 {
 		t.Fatalf("860 宽下排序按钮被压窄至 %.1fpx，文字会被裁切", r.W)
+	}
+}
+
+// 多选栏上的「确定移出书库」到期就变回「移出书库」，和提示条一起收起，不等下一次无关的刷新。
+func TestBulkRemoveConfirmationExpiresOnItsOwn(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(1600), float32(900))
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
+	h.tt.Frame()
+	h.click(zh.LibraryRemoveFromLibrary())
+	h.until("要求确认", func() bool { return h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) })
+	h.tt.Advance(removeArm + 100*time.Millisecond)
+	h.tt.Frame()
+	if h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) || !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
+		t.Fatalf("确认到期后按钮还是确认文案；界面文字 %q", h.tt.Texts())
+	}
+	if h.fake.Requests("RemoveLibraryMangas") != 0 {
+		t.Fatal("没再确认就移出了书库")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,19 +16,19 @@ func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rec
 	setGlassStyle(style)
 	defer setGlassStyle(saved)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Size(400, 300).Background(ui.RGB(20, 20, 20)).Children(func() {
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(s.Width(400), s.Height(300)).Style(s.Background(s.RGB(20, 20, 20))).Children(func() {
 			// 高对比度黑白竖条纹，便于检验边缘色散（R!=B）与放大位移。
-			ui.Row(c).Absolute().Left(0).Top(0).Size(400, 300).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(400), s.Height(300)).Children(func() {
 				for i := range 20 {
-					col := ui.RGB(18, 18, 18)
+					col := s.RGB(18, 18, 18)
 					if i%2 == 1 {
-						col = ui.RGB(245, 245, 245)
+						col = s.RGB(245, 245, 245)
 					}
-					ui.Box(c).Size(20, 300).Background(col)
+					ui.Box().Style(s.Width(20), s.Height(300)).Style(s.Background(col))
 				}
 			})
-			ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(400), s.Height(300)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paintSliderLens(p, sliderLensParams{
 					box:        box,
 					lift:       lift,
@@ -39,7 +40,7 @@ func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rec
 				})
 			})
 		})
-	}, 400, 300, ui.TesterOptions{Dark: dark})
+	}, float32(400), float32(300), ui.TesterOptions{Dark: dark})
 	return tt.Image()
 }
 
@@ -116,11 +117,11 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check := func(style glassStyle, reduce bool, want sliderLensKind) {
 		setGlassStyle(style)
 		var got sliderLensKind
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(100, 100).Draw(func(p *ui.Painter, _ ui.Rect) {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(s.Width(100), s.Height(100)).Draw(func(p *ui.Painter, _ ui.Rect) {
 				got = sliderLensMode(p)
 			})
-		}, 100, 100, ui.TesterOptions{
+		}, float32(100), float32(100), ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceTransparency: reduce},
 		})
 		tt.Frame()
@@ -140,11 +141,11 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame() // 拿到首帧后的 LayoutBounds
 
@@ -153,7 +154,7 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 		t.Fatal("找不到「历史」选项卡")
 	}
 	before := tt.Image()
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if sel != 2 {
 		t.Fatalf("点击后应选中索引 2，实际 %d", sel)
 	}
@@ -173,9 +174,9 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := newTester(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	})
 	tt.Frame()
@@ -185,7 +186,7 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到「历史」选项卡")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(40 * time.Millisecond)
 	afterClick := tt.Image()
 	tt.Advance(400 * time.Millisecond)
@@ -198,9 +199,9 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	val := 20.0
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Padding(20).Direction(ui.RightToLeft).Children(func() {
-			slider(c.Key("s"), &val, 0, 100).Step(5).Width(200).Label("进度")
+	tt := newTester(func() {
+		ui.Row().Style(s.Padding(20)).Direction(ui.RightToLeft).Children(func() {
+			slider(&val, 0, 100).Step(5).Style(s.Width(200)).Label("进度")
 		})
 	})
 	tt.Frame()
@@ -209,7 +210,7 @@ func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 		t.Fatal("缺少 RoleSlider")
 	}
 	// RTL 下左侧代表更大的值，点击靠近左端应增大 val。
-	tt.ClickAt(el.Bounds.X+20, el.Bounds.Y+el.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: el.Bounds.X + 20, Y: el.Bounds.Y + el.Bounds.H/2})
 	tt.Frame()
 	if val <= 50 {
 		t.Fatalf("RTL 滑条点击左端后值应大于 50，实际 %.1f", val)
@@ -220,13 +221,12 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			if capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航").Changed() {
-				changes++
-			}
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// 1.0 起用户改分段走 OnChange，视图只建一次，不再轮询 Changed()。
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").OnChange(func() { changes++ })
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -237,17 +237,17 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 	}
 	x0, y := r0.X+r0.W/2, r0.Y+r0.H/2
 	x2 := r2.X + r2.W/2
-	tt.Press(x0, y)
+	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 6; i++ {
 		f := float32(i) / 6
-		tt.Move(x0+(x2-x0)*f, y)
+		tt.MoveTo(ui.Point{X: x0 + (x2-x0)*f, Y: y})
 		tt.Advance(16 * time.Millisecond)
 	}
 	if sel != 0 {
 		t.Fatalf("拖动尚未松手不应提前改选中项，实际 %d", sel)
 	}
-	tt.Release(x2, y)
+	tt.Release(ui.Point{X: x2, Y: y})
 	tt.Frame()
 	if sel != 2 {
 		t.Fatalf("拖到「历史」松手后应选中 2，实际 %d", sel)
@@ -261,14 +261,17 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	on := false
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			was := on
-			if toggle(c.Key("sw"), &on).Label("开关").Changed() && on != was {
-				changes++
-			}
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// 1.0 起开关的用户改动只进 set，不再轮询 Changed()。
+			toggle(func() bool { return on }, func(v bool) {
+				if v != on {
+					changes++
+				}
+				on = v
+			}).Label("开关")
 		})
-	}, 300, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(300), float32(100), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -278,13 +281,13 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	}
 	x0, y := r.X+r.H/2, r.Y+r.H/2
 	// 向右拖出开关右缘后松手：应打开并触发 Changed。
-	tt.Press(x0, y)
+	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 5; i++ {
-		tt.Move(x0+float32(i)*8, y)
+		tt.MoveTo(ui.Point{X: x0 + float32(i)*8, Y: y})
 		tt.Advance(16 * time.Millisecond)
 	}
-	tt.Release(x0+40, y)
+	tt.Release(ui.Point{X: x0 + 40, Y: y})
 	tt.Frame()
 	if !on {
 		t.Fatal("向右拖出开关并松手后应打开")
@@ -295,13 +298,13 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 
 	// 从开启态向左拖过半程又拖回右端并在开关内松手：应保持开启且不再触发变更。
 	x1 := r.X + r.W - r.H/2
-	tt.Press(x1, y)
+	tt.Press(ui.Point{X: x1, Y: y}, 0)
 	tt.Frame()
-	tt.Move(x0, y)
+	tt.MoveTo(ui.Point{X: x0, Y: y})
 	tt.Advance(16 * time.Millisecond)
-	tt.Move(x1, y)
+	tt.MoveTo(ui.Point{X: x1, Y: y})
 	tt.Advance(16 * time.Millisecond)
-	tt.Release(x1, y)
+	tt.Release(ui.Point{X: x1, Y: y})
 	tt.Frame()
 	if !on {
 		t.Fatal("拖走又拖回原端松手后不应翻转为关闭")
@@ -340,13 +343,14 @@ func TestRubberbandBoundedAndTrackStretches(t *testing.T) {
 func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Size(600, 120).Padding(20).AlignItems(ui.Start).Background(bg).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "全部", "连载中", "已完结").Label("连载状态")
+		ui.Column().Style(s.Width(600), s.Height(120)).Style(s.Padding(20), s.Align(s.Start), s.Background(bg)).Children(func() {
+			capsuleTabs(&sel, "全部", "连载中", "已完结").Label("连载状态")
 		})
-	}, 600, 120, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -359,9 +363,9 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	x0, y := r0.X+r0.W/2, r0.Y+r0.H/2
 
 	// 向右狠拖 350 DIP（远超控件右缘）
-	tt.Press(x0, y)
+	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	tt.Frame()
-	tt.Move(trackRight+350, y)
+	tt.MoveTo(ui.Point{X: trackRight + 350, Y: y})
 	tt.Advance(160 * time.Millisecond)
 
 	img := tt.Image()
@@ -380,7 +384,7 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 			t.Fatalf("过度向右拖动时滑块飞出了限制范围：x=%.1f 处出现非背景像素", x)
 		}
 	}
-	tt.Release(trackRight+350, y)
+	tt.Release(ui.Point{X: trackRight + 350, Y: y})
 	tt.Frame()
 	if sel != 2 {
 		t.Fatalf("拉过右缘松手应落在最后一项 2，实际 %d", sel)
@@ -390,18 +394,19 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Row(c).Size(600, 100).Padding(20, 20, 20, 28).Gap(stickyGap).AlignItems(ui.Center).Background(bg).Children(func() {
-			leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
-				capsuleTabs(c.Key("tabs"), &sel, "全部", "默认", "稍后再看").Label("分类")
+		ui.Row().Style(s.Width(600), s.Height(100)).Style(s.Padding(20, 20, 20, 28), s.Gap(stickyGap), s.Align(s.Center), s.Background(bg)).Children(func() {
+			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
+				capsuleTabs(&sel, "全部", "默认", "稍后再看").Label("分类")
 			})
-			spacer := ui.Box(c).Grow(1)
+			spacer := ui.Box().Style(s.Grow(1))
 			applyInFlowLeftClip(leftRow, spacer)
-			ui.Box(c).Size(120, ctrlH)
+			ui.Box().Style(s.Width(120), s.Height(ctrlH))
 		})
-	}, 600, 100, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(100), ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -418,45 +423,46 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	}
 
 	// 向左狠拖：左缘外侧 3 DIP 处应能看到外伸出来的滑槽/镜片，不被左裁切截断。
-	tt.Press(r0.X+r0.W/2, y)
+	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
-	tt.Move(0, y)
+	tt.MoveTo(ui.Point{X: 0, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X-3, y) {
 		t.Fatal("书库分类栏向左拉到边缘时滑块/滑槽被左裁切截断")
 	}
-	tt.Release(0, y)
+	tt.Release(ui.Point{X: 0, Y: y})
 	tt.Advance(400 * time.Millisecond)
 
 	// 向右狠拖：右缘外侧 3 DIP 处应能看到外伸出来的滑槽/镜片，不被右裁切截断。
-	tt.Press(r0.X+r0.W/2, y)
+	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
-	tt.Move(trackAcc.Bounds.X+trackAcc.Bounds.W+200, y)
+	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X+trackAcc.Bounds.W+3, y) {
 		t.Fatal("书库分类栏向右拉到边缘时滑块/滑槽被右裁切截断")
 	}
-	tt.Release(trackAcc.Bounds.X+trackAcc.Bounds.W+200, y)
+	tt.Release(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 }
 
 func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 3
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Row(c).Size(700, 120).Padding(30, 20, 30, 28).Gap(stickyGap).AlignItems(ui.Center).Background(bg).Children(func() {
-			leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
-				ui.ScrollHorizontal(c.Key("category-scroll")).Scrollbars(false).MinWidth(0).Shrink(1).
-					Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-					capsuleTabs(c.Key("category"), &sel, "全部 45", "默认 15", "在追 15", "完结 15").Label("分类").Shrink(0)
-				})
+		ui.Row().Style(s.Width(700), s.Height(120)).Style(s.Padding(30, 20, 30, 28), s.Gap(stickyGap), s.Align(s.Center), s.Background(bg)).Children(func() {
+			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
+				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.MinWidth(0), s.Shrink(1), s.Padding(tabsLensRoom), s.Margin(-tabsLensRoom)).Key("category-scroll").Scrollbars(false).
+					Children(func() {
+						capsuleTabs(&sel, "全部 45", "默认 15", "在追 15", "完结 15").Label("分类").Style(s.NoShrink(true))
+					})
 			})
-			spacer := ui.Box(c).Grow(1)
+			spacer := ui.Box().Style(s.Grow(1))
 			applyInFlowLeftClip(leftRow, spacer)
-			ui.Box(c).Size(120, ctrlH)
+			ui.Box().Style(s.Width(120), s.Height(ctrlH))
 		})
-	}, 700, 120, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(700), float32(120), ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -474,27 +480,27 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	}
 
 	// 向右拖过末项边缘：trackRight+6 处（超过旧 focusRoom=4）仍应完整绘出外伸镜片，不被横向滚动容器裁切。
-	tt.Press(rLast.X+rLast.W/2, y)
+	tt.Press(ui.Point{X: rLast.X + rLast.W/2, Y: y}, 0)
 	tt.Frame()
-	tt.Move(trackAcc.Bounds.X+trackAcc.Bounds.W+200, y)
+	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X+trackAcc.Bounds.W+6, y) {
 		t.Fatal("书库分类栏横向滚动容器裁切了末项右侧外伸的镜片与边缘拉伸")
 	}
-	tt.Release(trackAcc.Bounds.X+trackAcc.Bounds.W+200, y)
+	tt.Release(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(600 * time.Millisecond)
 
 	// 选中首项并向左拖过首项边缘：trackLeft-6 处同样不应被裁切。
-	tt.ClickAt(rFirst.X+rFirst.W/2, y)
+	tt.ClickAt(ui.Point{X: rFirst.X + rFirst.W/2, Y: y})
 	tt.Advance(600 * time.Millisecond)
-	tt.Press(rFirst.X+rFirst.W/2, y)
+	tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
 	tt.Frame()
-	tt.Move(0, y)
+	tt.MoveTo(ui.Point{X: 0, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X-6, y) {
 		t.Fatal("书库分类栏横向滚动容器裁切了首项左侧外伸的镜片与边缘拉伸")
 	}
-	tt.Release(0, y)
+	tt.Release(ui.Point{X: 0, Y: y})
 }
 
 func imageEqual(a, b *image.RGBA) bool {
@@ -512,11 +518,11 @@ func imageEqual(a, b *image.RGBA) bool {
 func TestCapsuleTabsSizeSystem(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	selSM, selMD, selLG := 0, 0, 0
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Padding(16).Gap(12).AlignItems(ui.Start).Children(func() {
-			capsuleTabsWith(c.Key("sm"), &selSM, capsuleTabsOpts{Size: sizeSM}, "全部", "未读", "离线").Label("小号分段")
-			capsuleTabs(c.Key("md"), &selMD, "全部", "未读", "离线").Label("中号分段")
-			capsuleTabsWith(c.Key("lg"), &selLG, capsuleTabsOpts{Size: sizeLG}, "全部", "未读", "离线").Label("大号分段")
+	tt := newTester(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12), s.Align(s.Start)).Children(func() {
+			capsuleTabsWith(&selSM, capsuleTabsOpts{Size: sizeSM}, "全部", "未读", "离线").Label("小号分段")
+			capsuleTabs(&selMD, "全部", "未读", "离线").Label("中号分段")
+			capsuleTabsWith(&selLG, capsuleTabsOpts{Size: sizeLG}, "全部", "未读", "离线").Label("大号分段")
 		})
 	})
 	tt.Frame()
@@ -536,9 +542,9 @@ func TestCapsuleTabsSizeSystem(t *testing.T) {
 	}
 
 	// 点击各档的最后一项，均可正常切换。
-	tt.ClickAt(sm.Bounds.X+sm.Bounds.W-16, sm.Bounds.Y+sm.Bounds.H/2)
-	tt.ClickAt(md.Bounds.X+md.Bounds.W-16, md.Bounds.Y+md.Bounds.H/2)
-	tt.ClickAt(lg.Bounds.X+lg.Bounds.W-16, lg.Bounds.Y+lg.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sm.Bounds.X + sm.Bounds.W - 16, Y: sm.Bounds.Y + sm.Bounds.H/2})
+	tt.ClickAt(ui.Point{X: md.Bounds.X + md.Bounds.W - 16, Y: md.Bounds.Y + md.Bounds.H/2})
+	tt.ClickAt(ui.Point{X: lg.Bounds.X + lg.Bounds.W - 16, Y: lg.Bounds.Y + lg.Bounds.H/2})
 	if selSM != 2 || selMD != 2 || selLG != 2 {
 		t.Fatalf("三档点击切换异常：sm=%d md=%d lg=%d", selSM, selMD, selLG)
 	}
@@ -548,13 +554,12 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			if capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航").Changed() {
-				changes++
-			}
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// 1.0 起用户改分段走 OnChange，视图只建一次，不再轮询 Changed()。
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").OnChange(func() { changes++ })
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -567,7 +572,7 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	idleImg := tt.Image()
 
 	// 按住未选中项「历史」超过 100ms 阈值：应在指针落点萌发镜片，尚未松手前不改选中值。
-	tt.Press(r2.X+r2.W/2, y)
+	tt.Press(ui.Point{X: r2.X + r2.W/2, Y: y}, 0)
 	tt.Advance(30 * time.Millisecond)
 	earlyImg := tt.Image()
 	tt.Advance(140 * time.Millisecond)
@@ -580,9 +585,9 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	}
 
 	// 从萌发态拖到中间项「书库」后松手：应选中索引 1 并触发 1 次 Changed。
-	tt.Move(r1.X+r1.W/2, y)
+	tt.MoveTo(ui.Point{X: r1.X + r1.W/2, Y: y})
 	tt.Advance(80 * time.Millisecond)
-	tt.Release(r1.X+r1.W/2, y)
+	tt.Release(ui.Point{X: r1.X + r1.W/2, Y: y})
 	tt.Frame()
 	if sel != 1 {
 		t.Fatalf("从萌发态拖至「书库」松手后应选中 1，实际 %d", sel)
@@ -595,11 +600,11 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -607,7 +612,7 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到「历史」选项卡")
 	}
-	tt.ClickAt(r2.X+r2.W/2, r2.Y+r2.H/2)
+	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
 	// 飞抵目标附近（落定柔光已亮起但仍在渐隐阶段）。
 	tt.Advance(240 * time.Millisecond)
 	landing := tt.Image()
@@ -627,11 +632,11 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 func TestCapsuleTabsKeyboardArrowsJumpImmediately(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -654,11 +659,11 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	pad := float32(20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(pad).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(pad)).Children(func() {
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
-	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -668,9 +673,9 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 		t.Fatal("找不到选项卡")
 	}
 	// 先点「历史」，滑行中途（80ms）打断点回「首页」，应平滑折返并最终落定于 0。
-	tt.ClickAt(r2.X+r2.W/2, r2.Y+r2.H/2)
+	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
 	tt.Advance(80 * time.Millisecond)
-	tt.ClickAt(r0.X+r0.W/2, r0.Y+r0.H/2)
+	tt.ClickAt(ui.Point{X: r0.X + r0.W/2, Y: r0.Y + r0.H/2})
 	if sel != 0 {
 		t.Fatalf("中途打断点回「首页」后应选中 0，实际 %d", sel)
 	}
@@ -699,8 +704,8 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 
 	box := ui.Rect{X: 110, Y: 100, W: 180, H: 40}
 	renderWithLight := func(lx float32) *image.RGBA {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 240).Background(ui.RGB(48, 48, 52)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(s.Width(400), s.Height(240)).Style(s.Background(s.RGB(48, 48, 52))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paintSliderLens(p, sliderLensParams{
 					box:           box,
 					lift:          1,
@@ -715,7 +720,7 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 					lightShiftX:   (lx - (box.X + box.W/2)) / (box.W / 2),
 				})
 			})
-		}, 400, 240, ui.TesterOptions{Dark: true})
+		}, float32(400), float32(240), ui.TesterOptions{Dark: true})
 		return tt.Image()
 	}
 
@@ -745,12 +750,13 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Column(c).Size(600, 120).Padding(20).AlignItems(ui.Start).Background(lightTheme.Background).Children(func() {
-			capsuleTabsWith(c.Key("tabs"), &sel, capsuleTabsOpts{Size: sizeLG}, "一二三四", "五六七八", "九十十一").Label("切色")
+		ui.Column().Style(s.Width(600), s.Height(120)).Style(s.Padding(20), s.Align(s.Start), s.Background(lightTheme.Background)).Children(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeLG}, "一二三四", "五六七八", "九十十一").Label("切色")
 		})
-	}, 600, 120, ui.TesterOptions{Dark: false, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(600), float32(120), ui.TesterOptions{Dark: false, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -761,10 +767,10 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	}
 	y := r1.Y + r1.H/2
 	// 从首项中心拖到使滑块右缘切过第二项文字中线（五六在内、七八在外）。
-	tt.Press(r0.X+r0.W/2, y)
+	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	dragX := r1.X - 18
-	tt.Move(dragX, y)
+	tt.MoveTo(ui.Point{X: dragX, Y: y})
 	tt.Advance(220 * time.Millisecond)
 
 	img := tt.Image()
@@ -788,17 +794,17 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	if leftInk >= rightInk-20 {
 		t.Fatalf("透镜半遮文字时左右两半应按透镜边界空间切色（浅色模式左半字色应明显更深）：左=%.1f 右=%.1f", leftInk, rightInk)
 	}
-	tt.Release(dragX, y)
+	tt.Release(ui.Point{X: dragX, Y: y})
 }
 
 func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
+			capsuleTabs(&sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
 		})
-	}, 700, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	}, float32(700), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
 
@@ -809,12 +815,12 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	}
 	y := r1.Y + r1.H/2
 	// 从极窄首段快速拖到极宽中间段的右半区，在宽度弹簧尚未展开完成前松手：应命中中间段 1，不能误判到末段 2。
-	tt.Press(r0.X+r0.W/2, y)
+	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	targetX := r1.X + r1.W*0.85
-	tt.Move(targetX, y)
+	tt.MoveTo(ui.Point{X: targetX, Y: y})
 	tt.Advance(16 * time.Millisecond)
-	tt.Release(targetX, y)
+	tt.Release(ui.Point{X: targetX, Y: y})
 	tt.Frame()
 	if sel != 1 {
 		t.Fatalf("拖到宽中间段右半区松手应选中 1，实际 %d", sel)

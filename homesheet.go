@@ -5,6 +5,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,106 +38,140 @@ func (p *homePage) openSheet(id string) {
 	p.week.closeTray()
 }
 
-func (a *app) homeSheet(c *ui.Context, p *homePage) {
-	if p.sheet == "" {
-		return
-	}
-	m := homeModuleByID(p.sheet)
-	if len(m.styles) < 2 || !slices.Contains(a.homeLayout().Visible(), m.id) {
-		p.sheet = ""
-		return
-	}
-	t := c.Theme()
-	msgs := locales.In(c.Locale())
-	def := homeDefaults()
-	close := func() { p.sheet = "" }
-	style := a.homeStyleOf(m.id, m.styles)
-	at := slices.IndexFunc(m.styles, func(s homeStyle) bool { return s.id == style })
-	pick := func(i int) {
-		if i >= 0 && i < len(m.styles) {
-			a.setHomeLayout(home.SetStyle(a.cfg.Home, def, m.id, m.styles[i].id))
+func (a *app) homeSheet(p *homePage) {
+	c := ui.Current()
+	winSize := c.Size()
+	ui.DynamicOn(live(func() string {
+		if p.sheet == "" {
+			return ""
 		}
-	}
-	span := a.homeSpan(m.id)
-	w := p.full
-	if span == home.Half {
-		w = home.HalfW(p.full)
-	}
-	ui.Overlay(c, func() {
-		dim := ui.RGBA(0, 0, 0, 0.14)
-		if t.Dark {
-			dim = ui.RGBA(0, 0, 0, 0.32)
+		m := homeModuleByID(p.sheet)
+		if len(m.styles) < 2 || !slices.Contains(a.homeLayout().Visible(), m.id) {
+			p.sheet = ""
+			return ""
 		}
-		shade := ui.Box(c.Key("homeSheetDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
-		win := shade.LayoutBounds()
-		pw := float32(homeSheetW)
-		if win.W > 0 {
-			pw = min(pw, win.W-2*edge)
+		return m.id
+	}), func(id string) {
+		if id == "" {
+			return
 		}
-		// 按真实宽度排版再缩小：面板里放得下，窗口矮时再缩，但不小于 homeSheetMinScale
-		s := min(1, (pw-2*homeSheetPad-2*(homeSheetArrow+homeSheetArrowGap))/max(w, 1))
-		if win.H > 0 {
-			s = min(s, (win.H-2*edge-homeSheetChrome)/home.CardH)
+		m := homeModuleByID(id)
+		t := ui.Untrack(c.Theme)
+		msgs := locales.In(c.Locale())
+		def := homeDefaults()
+		close := act(func() { p.sheet = "" })
+		curStyleIdx := func() int {
+			st := a.homeStyleOf(m.id, m.styles)
+			return max(0, slices.IndexFunc(m.styles, func(s homeStyle) bool { return s.id == st }))
 		}
-		s = max(s, homeSheetMinScale)
-		panel := ui.Column(c.Key("homeSheet")).Absolute().Width(pw).Padding(homeSheetPad - 1).Gap(homeSheetGap).Radius(sheetR).
-			Role(ui.RoleDialog).Label(msgs.HomeEditWidgetDialog(homeModuleTitle(msgs, m.id)))
-		if ph := panel.LayoutBounds().H; win.W > 0 {
-			panel.Left((win.W - pw) / 2).Top(max(edge, (win.H-ph)/2))
-		}
-		sa := panel.AnimateTo(homeSheetScale{}, s, homeSlide)
-		wa := panel.AnimateTo(homeSheetWidth{}, w, homeSlide)
-		navGlass(panel).Focus()
-		popIn(c, panel, menuEnterScale, 0, menuExit)
-		panel.OnShortcut(0, ui.KeyEscape, close)
-		panel.OnShortcut(0, ui.KeyLeft, func() { pick(at - 1) })
-		panel.OnShortcut(0, ui.KeyRight, func() { pick(at + 1) })
-		panel.Children(func() {
-			ui.Row(c).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, homeModuleTitle(msgs, m.id)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+		pick := act1(func(i int) {
+			if i >= 0 && i < len(m.styles) {
+				a.setHomeLayout(home.SetStyle(a.cfg.Home, def, m.id, m.styles[i].id))
+			}
+		})
+		ui.Overlay(func() {
+			dim := mygostyle.RGBA(0, 0, 0, 0.14)
+			if t.Dark {
+				dim = mygostyle.RGBA(0, 0, 0, 0.32)
+			}
+			ui.Box().Key("homeSheetDim").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Background(dim)).OnClick(close)
+
+			win := ui.Untrack(winSize.Get)
+			pw := float32(homeSheetW)
+			if win.Width > 0 {
+				pw = min(pw, win.Width-2*edge)
+			}
+			panel := ui.Column().Key("homeSheet").Style(
+				mygostyle.Position(mygostyle.Absolute), mygostyle.Width(pw), mygostyle.Padding(homeSheetPad-1),
+				mygostyle.Gap(homeSheetGap), mygostyle.Radius(sheetR),
+			).Role(ui.RoleDialog).Label(msgs.HomeEditWidgetDialog(homeModuleTitle(msgs, m.id)))
+			panelSize := panel.Size()
+			panel.Style(mygostyle.Dynamic(func() mygostyle.Attr {
+				w := winSize.Get()
+				ps := panelSize.Get()
+				if w.Width <= 0 {
+					return mygostyle.Attr{}
+				}
+				cw := min(float32(homeSheetW), w.Width-2*edge)
+				top := max(float32(edge), (w.Height-ps.Height)/2)
+				return mygostyle.Of(mygostyle.Width(cw), mygostyle.Left((w.Width-cw)/2), mygostyle.Top(top))
+			}))
+			navGlass(panel).AutoFocus()
+			popIn(panel, menuEnterScale, 0, menuExit)
+			// 挂在窗口上而非面板上：翻到头时按过的箭头变为禁用、丢掉焦点
+			ui.Shortcut(0, ui.KeyEscape, close)
+			ui.Shortcut(0, ui.KeyLeft, func() { pick(curStyleIdx() - 1) })
+			ui.Shortcut(0, ui.KeyRight, func() { pick(curStyleIdx() + 1) })
+			panel.Children(func() {
+				ui.Row().Style(mygostyle.Height(ctrlH), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).Children(func() {
+					ui.Row().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(10), mygostyle.Align(mygostyle.Baseline)).Children(func() {
+						ui.Text(homeModuleTitle(msgs, m.id)).Style(mygostyle.FontSize(fontHead), mygostyle.FontWeight(600), mygostyle.SingleLine(true), mygostyle.NoShrink(true))
+					})
+					solidFace(ui.ButtonBase().Key("homeSheetDone").Label(msgs.HomeFinishWidget()).Style(mygostyle.Height(ctrlH), mygostyle.Padding(0, 18), mygostyle.Radius(ctrlR), mygostyle.NoShrink(true)), mygostyle.Palette.Accent, ctrlR).
+						Children(func() {
+							ui.Text(msgs.CommonDone()).Style(mygostyle.FontSize(fontBody), mygostyle.FontWeight(600), mygostyle.TextColor(mygostyle.Palette.AccentText), mygostyle.SingleLine(true))
+						}).
+						OnClick(close)
 				})
-				solidFace(c, ui.ButtonBase(c.Key("homeSheetDone")).Label(msgs.HomeFinishWidget()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Shrink(0), t.Accent, ctrlR).
-					Children(func() {
-						ui.Text(c, msgs.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
-					}).
-					OnClick(close)
-			})
-			ui.Row(c).Height(home.CardH * sa).AlignItems(ui.Center).Children(func() {
-				a.homeSheetArrow(c, "prevStyle", msgs.HomePrevStyle(), iconBack, at > 0, func() { pick(at - 1) })
-				ui.Box(c).Grow(1).Center().Children(func() { a.homeSheetPreview(c, p, m, wa, sa) })
-				a.homeSheetArrow(c, "nextStyle", msgs.HomeNextStyle(), iconChevronRight, at < len(m.styles)-1, func() { pick(at + 1) })
-			})
-			ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				styleName := homeStyleName(msgs, m.styles[at].id)
-				ui.Text(c, styleName).FontSize(fontTitle).FontWeight(600).SingleLine()
-				ui.Text(c, homeStyleDescription(msgs, m.styles[at].id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-				ui.Row(c).Height(16).Gap(8).AlignItems(ui.Center).Role(ui.RoleTabList).Label(msgs.HomeStyles()).Children(func() {
-					for i, st := range m.styles {
-						dot := ui.ButtonBase(c.Key("style:" + st.id)).Role(ui.RoleTab).Label(homeStyleName(msgs, st.id)).Selected(i == at).Height(homeSheetDotH).Radius(homeSheetDotH / 2)
-						dw := float32(homeSheetDotW)
-						bg := t.Text.Alpha(0.2)
-						if i == at {
-							dw, bg = homeSheetDotOn, t.Text
+				// 箭头、圆点和大小两格常驻，只改状态：按完焦点要还在面板里，← → 才接着管用
+				at := live(curStyleIdx)
+				span := live(func() home.Span { return a.homeSpan(m.id) })
+				shape := live(func() [2]float32 {
+					win := winSize.Get()
+					curPw := float32(homeSheetW)
+					if win.Width > 0 {
+						curPw = min(curPw, win.Width-2*edge)
+					}
+					w := p.full
+					if a.homeSpan(m.id) == home.Half {
+						w = home.HalfW(p.full)
+					}
+					sc := min(1, (curPw-2*homeSheetPad-2*(homeSheetArrow+homeSheetArrowGap))/max(w, 1))
+					if win.Height > 0 {
+						sc = min(sc, (win.Height-2*edge-homeSheetChrome)/home.CardH)
+					}
+					return [2]float32{w, max(sc, homeSheetMinScale)}
+				})
+				ui.Row().Style(mygostyle.Height(func() float32 { return home.CardH * shape()[1] }), mygostyle.Align(mygostyle.Center)).Children(func() {
+					a.homeSheetArrow("prevStyle", msgs.HomePrevStyle(), iconBack, func() bool { return at() > 0 }, func() { pick(at() - 1) })
+					ui.Box().Style(mygostyle.Grow(1), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							sh := shape()
+							a.homeSheetPreview(p, m, sh[0], sh[1])
+						})
+					})
+					a.homeSheetArrow("nextStyle", msgs.HomeNextStyle(), iconChevronRight, func() bool { return at() < len(m.styles)-1 }, func() { pick(at() + 1) })
+				})
+				ui.Column().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+					ui.Text(func() string { return homeStyleName(msgs, m.styles[at()].id) }).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(600), mygostyle.SingleLine(true))
+					ui.Text(func() string { return homeStyleDescription(msgs, m.styles[at()].id) }).Style(mygostyle.FontSize(fontSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.SingleLine(true))
+					ui.Row().Style(mygostyle.Height(16), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Role(ui.RoleTabList).Label(msgs.HomeStyles()).Children(func() {
+						for i, st := range m.styles {
+							on := func() bool { return at() == i }
+							ui.ButtonBase().Key("style:"+st.id).Role(ui.RoleTab).Label(homeStyleName(msgs, st.id)).Selected(on).
+								Style(mygostyle.Width(homeSheetDotW), mygostyle.Height(homeSheetDotH), mygostyle.Radius(homeSheetDotH/2), mygostyle.Background(mygostyle.Palette.Text.Alpha(0.2)),
+									mygostyle.When(on, mygostyle.Width(homeSheetDotOn), mygostyle.Background(mygostyle.Palette.Text))).
+								OnClick(func() { pick(i) })
 						}
-						dot.Width(dot.AnimateTo(homeSheetWidth{}, dw, homeSlide)).Background(bg).OnClick(func() { pick(i) })
+					})
+				})
+				ui.Row().Style(mygostyle.Gap(12), mygostyle.Justify(mygostyle.Center)).Role(ui.RoleRadioGroup).Label(msgs.HomeSize()).Children(func() {
+					for _, z := range []struct {
+						span  home.Span
+						label string
+					}{{home.Half, msgs.HomeWidthHalf()}, {home.Full, msgs.HomeWidthFull()}} {
+						a.homeSheetSize(m, z.span, z.label, func() bool { return span() == z.span })
 					}
 				})
-			})
-			ui.Row(c).Gap(12).Justify(ui.Center).Role(ui.RoleRadioGroup).Label(msgs.HomeSize()).Children(func() {
-				for _, z := range []struct {
-					span  home.Span
-					label string
-				}{{home.Half, msgs.HomeWidthHalf()}, {home.Full, msgs.HomeWidthFull()}} {
-					a.homeSheetSize(c, m, z.span, z.label, span == z.span)
-				}
 			})
 		})
 	})
 }
 
 // 预览按卡片真实宽度 w 排版，整块缩放 s；不接指针，只看。
-func (a *app) homeSheetPreview(c *ui.Context, p *homePage, m homeModule, w, s float32) {
+func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
+	c := ui.Current()
 	inner := w
 	if !m.bare {
 		inner -= 2 * homeCardPad
@@ -146,57 +181,65 @@ func (a *app) homeSheetPreview(c *ui.Context, p *homePage, m homeModule, w, s fl
 		b = homeBlock{body: homeEmptyBody(m)}
 		m.bare = false
 	}
-	ui.Box(c.Key("homeSheetPreview")).Size(w*s, home.CardH*s).Radius(chromeR * s).Clip().IgnoreInput(true).Children(func() {
-		face := ui.Column(c.Key("face")).Absolute().Left(0).Top(0).Size(w, home.CardH).Radius(chromeR).
-			TransformOrigin(0, 0).Transform(ui.Scaling(s, s))
-		homeCardFrame(face, m, c.Theme())
-		face.Children(func() { homeCardFace(c, m, b, true) })
+	ui.Box().Key("homeSheetPreview").Style(mygostyle.Width(w*sc), mygostyle.Height(home.CardH*sc), mygostyle.Radius(chromeR*sc), mygostyle.Overflow(mygostyle.Clip)).IgnoreInput(true).Children(func() {
+		face := ui.Column().Key("face").Style(
+			mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Top(0),
+			mygostyle.Width(w), mygostyle.Height(home.CardH), mygostyle.Radius(chromeR),
+			mygostyle.Origin(0, 0), mygostyle.Pose(mygostyle.Transform{Scale: sc}),
+		)
+		homeCardFrame(face, m, ui.Untrack(c.Theme))
+		face.Children(func() { homeCardFace(m, b, true) })
 	})
 }
 
-func (a *app) homeSheetArrow(c *ui.Context, key, label string, icon *ui.SVG, on bool, do func()) {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Size(homeSheetArrow, homeSheetArrow).Radius(homeSheetArrow / 2).Center().Shrink(0).
-		Background(t.Text.Alpha(0.06)).Disabled(!on)
-	if !on {
-		b.Opacity(0.4)
-	}
-	b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered(), Disabled: !on}) }).OnClick(do)
+func (a *app) homeSheetArrow(key, label string, icon *ui.SVG, on func() bool, do func()) {
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(func() bool { return !on() }).Style(
+		mygostyle.Width(homeSheetArrow), mygostyle.Height(homeSheetArrow),
+		mygostyle.Radius(homeSheetArrow/2), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+		mygostyle.NoShrink(true), mygostyle.Background(mygostyle.Palette.Text.Alpha(0.06)),
+		mygostyle.Disabled(mygostyle.Opacity(0.4)),
+	)
+	b.OnHover(hov.Set)
+	b.Children(func() {
+		ui.DynamicOn(on, func(on bool) {
+			animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get, Disabled: !on})
+		})
+	}).OnClick(act(do))
 }
 
-func (a *app) homeSheetSize(c *ui.Context, m homeModule, span home.Span, label string, on bool) {
-	t := c.Theme()
-	ink := func(al float32) ui.Color { return t.Text.Alpha(al) }
+func (a *app) homeSheetSize(m homeModule, span home.Span, label string, on func() bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	ink := func(al float32) mygostyle.Color { return mygostyle.Palette.Text.Alpha(al) }
 	key := "size:half"
 	if span == home.Full {
 		key = "size:full"
 	}
-	b := ui.ButtonBase(c.Key(key)).Role(ui.RoleRadio).Label(label).Selected(on).
-		Size(homeSheetSizeW, homeSheetSizeH).Radius(homeSheetSizeR).Center()
-	switch {
-	case on && t.Dark:
-		b.Background(ui.RGBA(255, 255, 255, 0.16))
-	case on:
-		b.Background(ui.RGB(255, 255, 255))
-	default:
-		b.Background(ink(0.05))
+	selected := mygostyle.RGB(255, 255, 255)
+	if t.Dark {
+		selected = mygostyle.RGBA(255, 255, 255, 0.16)
 	}
-	b.OnClick(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, homeDefaults(), m.id, span)) })
+	b := ui.ButtonBase().Key(key).Role(ui.RoleRadio).Label(label).Selected(on).Style(
+		mygostyle.Width(homeSheetSizeW), mygostyle.Height(homeSheetSizeH),
+		mygostyle.Radius(homeSheetSizeR), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+		mygostyle.Background(ink(0.05)), mygostyle.When(on, mygostyle.Background(selected)),
+	)
+	b.OnClick(act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, homeDefaults(), m.id, span)) }))
 	b.Children(func() {
-		fill := ink(0.35)
-		if on {
-			fill = t.Text
+		box := func(w float32) {
+			ui.Box().Style(mygostyle.Width(w), mygostyle.Height(18), mygostyle.Radius(4), mygostyle.Background(ink(0.35)), mygostyle.When(on, mygostyle.Background(mygostyle.Palette.Text)))
 		}
-		ui.Column(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Gap(3).Children(func() {
+		ui.Column().Style(mygostyle.Gap(6), mygostyle.Align(mygostyle.Center)).Children(func() {
+			ui.Row().Style(mygostyle.Gap(3)).Children(func() {
 				if span == home.Half {
-					ui.Box(c).Size(22, 18).Radius(4).Background(fill)
-					ui.Box(c).Size(22, 18).Radius(4).Background(ink(0.12))
+					box(22)
+					ui.Box().Style(mygostyle.Width(22), mygostyle.Height(18), mygostyle.Radius(4), mygostyle.Background(ink(0.12)))
 				} else {
-					ui.Box(c).Size(47, 18).Radius(4).Background(fill)
+					box(47)
 				}
 			})
-			ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).SingleLine()
+			ui.Text(label).Style(mygostyle.FontSize(fontSmall), mygostyle.FontWeight(600), mygostyle.TextColor(mygostyle.Palette.Text), mygostyle.SingleLine(true))
 		})
 	})
 }

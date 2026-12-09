@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,114 +28,147 @@ func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 	return 0, false
 }
 
-func (a *app) addPill(c *ui.Context, m *manga) {
-	t := c.Theme()
+func (a *app) addPill(m *manga) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
-	phase, adding := a.addingPhase(m)
-	busy := adding && (phase == libraryAddChecking || phase == libraryAddSaving && !a.libraryAdd.sheet)
-	label := messages.LibraryAddToLibrary()
-	switch {
-	case busy && phase == libraryAddChecking:
-		label = messages.LibraryCheckingAdd()
-	case busy:
-		label = messages.LibraryAdding()
-	}
-	b := glassButton(ui.ButtonBase(c.Key("add-library")).Label(label).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), t, false).
-		Disabled(busy).Children(func() {
-		if busy {
-			spinner(c).Size(14, 14)
-		} else {
-			ui.Icon(c, iconPlus).Size(14, 14)
-		}
-		ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine()
+	isBusy := live(func() bool {
+		phase, adding := a.addingPhase(m)
+		return adding && (phase == libraryAddChecking || phase == libraryAddSaving && !a.libraryAdd.sheet)
 	})
-	b.OnClick(func() { a.startLibraryAdd(m) })
+	label := live(func() string {
+		phase, adding := a.addingPhase(m)
+		switch {
+		case adding && phase == libraryAddChecking:
+			return messages.LibraryCheckingAdd()
+		case adding && phase == libraryAddSaving && !a.libraryAdd.sheet:
+			return messages.LibraryAdding()
+		default:
+			return messages.LibraryAddToLibrary()
+		}
+	})
+	b := glassButton(ui.ButtonBase().Key("add-library").Label(label).Disabled(isBusy).Style(
+		style.Height(36), style.Padding(0, 16, 0, 14), style.Gap(7), style.Radius(18),
+		style.Align(style.Center), style.NoShrink(true),
+	), t, false)
+	b.Children(func() {
+		ui.Show(isBusy, func() {
+			spinner().Style(style.Width(14), style.Height(14))
+		})
+		ui.Show(func() bool { return !isBusy() }, func() {
+			ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
+		})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+	})
+	b.OnClick(act(func() { a.startLibraryAdd(m) }))
 }
 
-func (a *app) addFailLine(c *ui.Context, m *manga) {
-	op := a.libraryAdd
-	if phase, adding := a.addingPhase(m); !adding || phase != libraryAddFailed || op.sheet {
-		return
-	}
-	t := c.Theme()
+func (a *app) addFailLine(m *manga) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(0, 0, 8, 0).Label(op.err(messages)).Children(func() {
-		ui.Text(c, op.err(messages)).FontSize(fontBody).TextColor(errText(t)).SingleLine().Shrink(1).MinWidth(0)
-		linkButton(c, messages.LibraryRetry(), func() { a.confirmLibraryAdd(op) })
-		linkButton(c, messages.LibraryCancel(), a.cancelLibraryAdd)
+	show := live(func() bool {
+		op := a.libraryAdd
+		phase, adding := a.addingPhase(m)
+		return adding && phase == libraryAddFailed && op != nil && !op.sheet
 	})
-}
-
-func linkButton(c *ui.Context, label string, do func()) {
-	kitButton(c.Key(label), label, kitButtonOpts{Variant: btnLink}).OnClick(do)
-}
-
-func (a *app) sameTitleSheet(c *ui.Context) {
-	op := a.libraryAdd
-	if op == nil || !op.sheet {
-		return
-	}
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	saving := op.phase == libraryAddSaving
-	openDialog(c, "same-title-sheet", &op.sheet, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(480).Padding(20, 12, 20, 12).Gap(0).Radius(sheetR)).Label(m.LibrarySameTitleTitle())
-		sheetHead(c, m.LibrarySameTitleTitle(), func() { a.cancelLibraryAdd() })
-		where := m.LibraryThisVersion()
-		if op.target.sourceName != "" {
-			where = m.LibraryThisVersionFromSource(op.target.sourceName)
+	ui.Show(show, func() {
+		op := a.libraryAdd
+		if op == nil {
+			return
 		}
-		ui.Text(c, m.LibrarySameTitleExplanation(where)).FontSize(fontBody).LineHeight(1.6).
-			TextColor(t.TextMuted).Wrap().Margin(8, 8, 14, 8)
-		for _, m := range op.matches {
-			a.sameTitleRow(c, m)
-		}
-		if op.phase == libraryAddFailed {
-			ui.Text(c, op.err(m)).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(14, 8, 0, 8)
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			mig := pill(c, m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
-			if mig.Clicked() && !saving {
-				if len(op.matches) == 1 {
-					a.openMigrationTo(op.matches[0], op.target)
-				} else {
-					var items []menuItem
-					for _, m := range op.matches {
-						items = append(items, menuItem{label: joinNonEmpty(" · ", m.title, m.sourceName), do: func() { a.openMigrationTo(m, op.target) }})
-					}
-					a.openMenuBelow(mig, "same-migrate", m.LibraryChooseSource(), items)
-				}
-			}
-			ui.Spacer(c)
-			cancel := softPill(c, m.LibraryCancel()).Disabled(saving)
-			cancel.OnClick(a.cancelLibraryAdd)
-			label := m.LibraryOnlyAddToLibrary()
-			switch op.phase {
-			case libraryAddSaving:
-				label = m.LibraryAdding()
-			case libraryAddFailed:
-				label = m.LibraryRetry()
-			}
-			accent, on := coverAccent(op.target, t)
-			kitButton(c.Key("only-add"), label, kitButtonOpts{
-				Variant:  btnPrimary,
-				Size:     sizeMD,
-				Loading:  saving,
-				Disabled: saving,
-				Accent:   accent,
-				OnAccent: on,
-			}).Padding(0, 20).OnClick(func() { a.confirmLibraryAdd(op) })
+		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Margin(0, 0, 8, 0)).Label(op.err(messages)).Children(func() {
+			ui.Text(op.err(messages)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			linkButton(messages.LibraryRetry(), func() { a.confirmLibraryAdd(op) })
+			linkButton(messages.LibraryCancel(), a.cancelLibraryAdd)
 		})
 	})
-	// 写入中关闭弹窗不取消请求，失败后改为行内提示
-	if !op.sheet && a.libraryAdd == op && op.phase != libraryAddSaving {
-		a.cancelLibraryAdd()
-	}
 }
 
-func (a *app) sameTitleRow(c *ui.Context, m *manga) {
-	t := c.Theme()
+func linkButton(label string, do func()) {
+	kitButton(label, kitButtonOpts{Variant: btnLink}).OnClick(act(do))
+}
+
+func (a *app) sameTitleSheet() {
+	c := ui.Current()
+	// 按操作本身建立：面板关掉时下面的监听还在，才能取消这次添加
+	ui.DynamicOn(live(func() *libraryAddition { return a.libraryAdd }), func(op *libraryAddition) {
+		if op == nil {
+			return
+		}
+		t := ui.Untrack(c.Theme)
+		m := locales.In(c.Locale())
+		ui.Watch(live(func() bool { return op.sheet }), func(open, was bool) {
+			if was && !open && a.libraryAdd == op && op.phase != libraryAddSaving {
+				a.cancelLibraryAdd()
+				touch()
+			}
+		})
+		saving := live(func() bool { return op.phase == libraryAddSaving })
+		openDialog(&op.sheet, func(backdrop, panel ui.Element) {
+			sheetEnter(backdrop, panel, sheetDim(t))
+			navGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(m.LibrarySameTitleTitle())
+			sheetHead(m.LibrarySameTitleTitle(), act(func() { a.cancelLibraryAdd() }))
+			where := m.LibraryThisVersion()
+			if op.target.sourceName != "" {
+				where = m.LibraryThisVersionFromSource(op.target.sourceName)
+			}
+			ui.Text(m.LibrarySameTitleExplanation(where)).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
+			for _, mg := range op.matches {
+				a.sameTitleRow(mg)
+			}
+			ui.Show(live(func() bool { return op.phase == libraryAddFailed }), func() {
+				ui.Text(live(func() string {
+					if op.err == nil {
+						return ""
+					}
+					return op.err(m)
+				})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(14, 8, 0, 8))
+			})
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8)).Children(func() {
+				mig := pill(m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
+				mig.OnClick(act(func() {
+					if op.phase == libraryAddSaving {
+						return
+					}
+					if len(op.matches) == 1 {
+						a.openMigrationTo(op.matches[0], op.target)
+						return
+					}
+					var items []menuItem
+					for _, mg := range op.matches {
+						mg := mg
+						items = append(items, menuItem{label: joinNonEmpty(" · ", mg.title, mg.sourceName), do: func() { a.openMigrationTo(mg, op.target) }})
+					}
+					a.openMenuBelow(mig, "same-migrate", m.LibraryChooseSource(), items)
+				}))
+				ui.Spacer()
+				softPill(m.LibraryCancel()).Disabled(saving).OnClick(act(a.cancelLibraryAdd))
+				accent, on := coverAccent(op.target, t)
+				kitButton("", kitButtonOpts{
+					Variant:  btnPrimary,
+					Size:     sizeMD,
+					Accent:   accent,
+					OnAccent: on,
+					Text: live(func() string {
+						switch op.phase {
+						case libraryAddSaving:
+							return m.LibraryAdding()
+						case libraryAddFailed:
+							return m.LibraryRetry()
+						default:
+							return m.LibraryOnlyAddToLibrary()
+						}
+					}),
+				}).Disabled(saving).Style(style.Padding(0, 20)).OnClick(act(func() { a.confirmLibraryAdd(op) }))
+			})
+		})
+	})
+}
+
+func (a *app) sameTitleRow(m *manga) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	messages := locales.In(c.Locale())
 	a.wantCover(m)
 	meta := m.sourceName
@@ -148,49 +182,47 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	case m.total > 0:
 		state = messages.LibraryFinished()
 	}
-	row := ui.ButtonBase(c.Key("same-"+strconv.Itoa(m.id))).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
-		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
-	if row.Hovered() {
-		row.Background(fillColor(t))
-	}
+	row := ui.ButtonBase().Key("same-"+strconv.Itoa(m.id)).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
+		Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center), style.Hover(style.Background(fillColor(t))))
 	row.Children(func() {
-		ui.Box(c).Size(33, 44).Radius(miniR).Clip().Background(t.Surface).Shrink(0).Children(func() {
-			if m.image != nil {
-				ui.Image(c, m.image).Fill().Fit(ui.Cover)
-			}
+		ui.Box().Style(style.Width(33), style.Height(44), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
+			ui.Show(live(func() bool { return m.image != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			if meta != "" {
-				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			}
 		})
 		if state != "" {
-			s := ui.Text(c, state).FontSize(fontSmall).SingleLine().Shrink(0)
+			st := ui.Text(state).Style(style.FontSize(fontSmall), style.SingleLine(true), style.NoShrink(true))
 			if m.unread == 0 {
-				s.TextColor(t.TextMuted)
+				st.Style(style.TextColor(style.Palette.TextMuted))
 			}
 		}
-		ui.Icon(c, iconChevron).Size(14, 14).Opacity(0.5).Shrink(0)
-	}).OnClick(func() {
+		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.Opacity(0.5), style.NoShrink(true))
+	}).OnClick(act(func() {
 		a.cancelLibraryAdd()
 		a.openDetailFrom(m, a.section)
-	})
+	}))
 }
 
-func sheetHead(c *ui.Context, title string, close func()) {
+func sheetHead[V ui.StringValue](title V, close func()) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
-		ui.Text(c, title).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-		kitIconButton(c.Key("sheet-close"), m.LibraryCloseSheet(), iconClose, kitButtonOpts{
+	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		kitIconButton(m.LibraryCloseSheet(), iconClose, kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeSM,
-		}).Size(30, 30).Radius(15).OnClick(close)
+		}).Style(style.Width(30), style.Height(30), style.Radius(15)).OnClick(close)
 	})
 }
 
-func softPill(c *ui.Context, label string) ui.Element {
-	return kitButton(c.Key("soft-"+label), label, kitButtonOpts{
+func softPill(label string) ui.Element {
+	return kitButton(label, kitButtonOpts{
 		Variant: btnGlass,
 		Size:    sizeMD,
 	})

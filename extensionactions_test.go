@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func extensionFind(t *testing.T, b *browse, pkg string) extension {
 func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	h := extensionHarness(t)
 	b := h.a.browse
-	b.query = "星砂漫画"
+	act(func() { b.query = "星砂漫画" })()
 	h.tt.Frame()
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
@@ -77,14 +78,14 @@ func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到扩展行")
 	}
-	h.tt.Move(r.X+10, r.Y+10)
+	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("星砂漫画"))
 	extensionDone(h)
 	if extensionFind(t, b, "fake.xingsha").installed || slices.ContainsFunc(b.sources, func(s source) bool { return s.name == "星砂漫画" }) {
 		t.Fatal("卸载后扩展或图源状态没有更新")
 	}
-	b.query = "青空漫画"
+	act(func() { b.query = "青空漫画" })()
 	h.tt.Frame()
 	h.click(zh.BrowseActionUpdateNamed("青空漫画"))
 	extensionDone(h)
@@ -132,7 +133,7 @@ func TestExtensionUninstallWhileUpdateAvailable(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到扩展行")
 	}
-	h.tt.Move(r.X+10, r.Y+10)
+	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("青空漫画"))
 	extensionDone(h)

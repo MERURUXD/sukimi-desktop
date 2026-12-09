@@ -5,19 +5,20 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // mygo 无内置整屏主题过渡，通过两步实现：
-//  1. 拍：点击后首帧仍按旧外观绘制，经根元素 shotCamera（readermotion.go）截存整屏；
-//  2. 揭：随后按新外观绘制，在最上层叠加旧画面并挖出扩散圆洞。
-// 主题设置已在点击时生效；若截屏失败或窗口尺寸变化则直接结束过渡，不阻塞。
+//  1. 拍：点击后先不换外观，经根元素 shotCamera（readermotion.go）截存整屏；
+//  2. 揭：截到后才应用新外观，在最上层叠加旧画面并挖出扩散圆洞。
+// 若截屏失败、新外观迟迟不到或窗口尺寸变化则直接结束过渡，不阻塞。
 
 const (
 	shiftDuration = 560 * time.Millisecond
-	// 一帧可能构建多次，拍照阶段最多等待构建次数
+	// 拍照阶段最多等待的帧数
 	shiftPatience = 8
-	// 截屏后等待新外观生效的超时，避免「跟随系统」下主题未变化时卡住
+	// 应用外观后等它生效的超时，避免「跟随系统」下主题未变化时卡住
 	shiftWait = 250 * time.Millisecond
 )
 
@@ -36,82 +37,118 @@ type themeShift struct {
 	stage    shiftStage
 	fromDark bool
 	origin   ui.Point // 窗口坐标
-	builds   int
+	apply    func()   // 尚未应用的新外观
+	frames   int
 	shotAt   time.Time
 	start    time.Time
+	k        float32 // 圆洞扩散进度
+	repaint  func()
 }
 
-func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
+// beginShift 换外观：能做过渡时 apply 等旧画面截到后再调，否则立即调。
+func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point, apply func()) {
 	a.shift = nil
-	if !reduceMotion && a.screen == screenMain {
-		a.shift = &themeShift{fromDark: fromDark, origin: origin}
+	if reduceMotion || a.screen != screenMain {
+		apply()
+		return
+	}
+	a.shift = &themeShift{fromDark: fromDark, origin: origin, apply: apply}
+}
+
+// shiftDriver 在根视图里装一次，有过渡时逐帧推进。
+func (a *app) shiftDriver() {
+	c := ui.Current()
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		s := a.shift
+		if s == nil {
+			return false
+		}
+		if !a.shiftTick(s, f.Now, c.Theme().Dark, kitPrefs().ReduceMotion) {
+			s.applyOnce()
+			a.shift = nil
+			touch()
+			return false
+		}
+		return true
+	})
+	ui.Watch(live(func() *themeShift { return a.shift }), func(s, _ *themeShift) {
+		if s != nil {
+			loop.Start()
+		}
+	})
+}
+
+func (s *themeShift) applyOnce() {
+	if apply := s.apply; apply != nil {
+		s.apply = nil
+		apply()
 	}
 }
 
-// 返回本次构建应使用的深浅色状态（拍照与等待期间维持旧外观）。
-func (a *app) shiftTick(c *ui.Context, dark bool) bool {
-	s := a.shift
-	if s == nil {
-		return dark
+// shiftTick 报告过渡是否继续。
+func (a *app) shiftTick(s *themeShift, now time.Time, dark, reduceMotion bool) bool {
+	if reduceMotion || a.screen != screenMain {
+		return false
 	}
-	if kitPrefs(c).ReduceMotion || a.screen != screenMain {
-		a.shift = nil
-		return dark
-	}
-	now := c.Now()
-	if s.stage == shiftShoot && s.shot {
-		s.stage, s.shotAt = shiftReveal, now
-	}
-	// 截屏未完成，或新外观尚未到达（「跟随系统」下系统主题未变时永不到达）时保持旧外观等待
-	if s.stage == shiftShoot || dark == s.fromDark {
-		if s.builds++; s.stage == shiftShoot && s.builds > shiftPatience || s.stage == shiftReveal && now.Sub(s.shotAt) > shiftWait {
-			a.shift = nil
-			return dark
+	if s.stage == shiftShoot {
+		if !s.shot {
+			s.frames++
+			return s.frames <= shiftPatience
 		}
-		c.AnimationFrame()
-		return s.fromDark
+		s.stage, s.shotAt = shiftReveal, now
+		s.applyOnce()
+		touch()
+		return true
 	}
 	if s.start.IsZero() {
+		if dark == s.fromDark {
+			return now.Sub(s.shotAt) <= shiftWait
+		}
 		s.start = now
 	}
 	if now.Sub(s.start) >= shiftDuration {
-		a.shift = nil
-		return dark
+		return false
 	}
-	c.AnimationFrame()
-	return dark
+	s.k = shiftEase(float32(now.Sub(s.start)) / float32(shiftDuration))
+	if s.repaint != nil {
+		s.repaint()
+	}
+	return true
 }
 
-func (a *app) shiftCover(c *ui.Context) {
-	s := a.shift
-	if s == nil || s.stage != shiftReveal {
-		return
-	}
-	k := float32(0)
-	if !s.start.IsZero() {
-		k = shiftEase(min(float32(c.Now().Sub(s.start))/float32(shiftDuration), 1))
-	}
-	ui.Box(c.Key("themeShift")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W != s.size.X || r.H != s.size.Y {
+func (a *app) shiftCover() {
+	ui.DynamicOn(live(func() *themeShift {
+		if s := a.shift; s != nil && s.stage == shiftReveal {
+			return s
+		}
+		return nil
+	}), func(s *themeShift) {
+		if s == nil {
 			return
 		}
-		old := func() { p.ImageRegion(s.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{}) }
-		if k <= 0 {
-			old()
-			return
-		}
-		dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
-		far := float32(math.Hypot(float64(dx), float64(dy)))
-		var hole ui.Path
-		hole.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
-		hole.Circle(s.origin.X, s.origin.Y, far*k).FillRule(ui.EvenOdd)
-		p.ClipPath(&hole, old)
+		box := ui.Box().Key("themeShift").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+		s.repaint = box.Repaint
+		box.Draw(func(p *ui.Painter, r ui.Rect) {
+			if r.W != s.size.X || r.H != s.size.Y {
+				return
+			}
+			old := func() { p.ImageRegion(s.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{}) }
+			if s.k <= 0 {
+				old()
+				return
+			}
+			dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
+			far := float32(math.Hypot(float64(dx), float64(dy)))
+			var hole ui.Path
+			hole.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
+			hole.Circle(s.origin.X, s.origin.Y, far*s.k).FillRule(ui.EvenOdd)
+			p.ClipPath(&hole, old)
+		})
 	})
 }
 
 // 设定为「跟随系统」时不改配置，仅写入本次运行的临时覆盖 themeOverride。
 func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
-	a.beginShift(dark, reduceMotion, origin)
 	to := "dark"
 	if dark {
 		to = "light"
@@ -122,7 +159,7 @@ func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 		a.cfg.Appearance = to
 		a.saveConfig()
 	}
-	a.applyAppearance()
+	a.beginShift(dark, reduceMotion, origin, a.applyAppearance)
 }
 
 func (a *app) followsSystem() bool { return pick(appearances, a.cfg.Appearance) == 0 }
@@ -139,9 +176,11 @@ var toggleMorph = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Mil
 const toggleSize = 28
 
 // 置于玻璃侧栏内，不重复叠加玻璃材质。
-func (a *app) themeToggle(c *ui.Context) {
-	t := c.Theme()
-	dark, reduce := t.Dark, c.Preferences().ReduceMotion
+func (a *app) themeToggle() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	dark := t.Dark
+	reduce := kitPrefs().ReduceMotion
 	m := locales.In(c.Locale())
 	label := m.ThemeSwitchDark()
 	if dark {
@@ -151,24 +190,51 @@ func (a *app) themeToggle(c *ui.Context) {
 	if a.followsSystem() {
 		tip = m.ThemeSystemOverride(label)
 	}
-	// 读屏标签随外观变，Key 必须保持固定以保留切换动画状态
-	b := ui.ButtonBase(c.Key("themeToggle")).Label(label).Tooltip(tip).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)
-	level := func(on bool) float32 {
-		if on {
-			return 1
+	hover := ui.NewAnimated(0, ui.Animation{Duration: 180 * time.Millisecond})
+	press := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	// 换主题时整页重建，过渡中的按钮从旧形态变过去
+	from := dark
+	if a.shift != nil {
+		from = a.shift.fromDark
+	}
+	moon := ui.NewAnimated(float32(b2i(from)), toggleMorph)
+	moon.Set(float32(b2i(dark)))
+
+	b := ui.ButtonBase().Key("themeToggle").Label(label).Tooltip(tip).Style(
+		style.Width(toggleSize), style.Height(toggleSize), style.Radius(toggleSize/2), style.NoShrink(true),
+		style.Background(func() style.Color {
+			return style.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover.Get())
+		}),
+	)
+	b.OnHover(func(in bool) {
+		target := float32(b2i(in))
+		if reduce {
+			hover.Jump(target)
+		} else {
+			hover.Set(target)
 		}
-		return 0
-	}
-	hover, press, moon := level(b.Hovered()), level(b.Pressed()), level(dark)
-	if !reduce {
-		hover = b.Animate(toggleHoverKey{}, hover, 180*time.Millisecond)
-		press = b.Animate(togglePressKey{}, press, 120*time.Millisecond)
-		moon = b.AnimateTo(toggleMoonKey{}, moon, toggleMorph)
-	}
-	b.Background(ui.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover))
-	b.Draw(func(p *ui.Painter, r ui.Rect) { paintSunMoon(p, r, moon, hover, press) })
-	at := b.Bounds()
-	b.OnClick(func() { a.toggleTheme(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}) })
+	})
+	b.OnPress(func(down bool) {
+		target := float32(b2i(down))
+		if reduce {
+			press.Jump(target)
+		} else {
+			press.Set(target)
+		}
+	})
+	ui.Effect(func() {
+		hover.Get()
+		press.Get()
+		moon.Get()
+		b.Repaint()
+	})
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintSunMoon(p, r, moon.Peek(), hover.Peek(), press.Peek())
+	})
+	b.OnClick(act(func() {
+		at := b.Bounds()
+		a.toggleTheme(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
+	}))
 }
 
 // 按 Lucide 24×24 网格与 1.8 线宽绘制太阳（moon=0）到月亮（moon=1）的变形图标。

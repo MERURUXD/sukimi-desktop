@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"image"
 	"testing"
 	"time"
@@ -26,11 +27,15 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 			break
 		}
 		to = h.a.flight.to
+		nearEnd := testerNow(h.tt).Sub(h.a.flight.start) >= flightDuration-64*time.Millisecond
 		h.tt.Advance(16 * time.Millisecond)
-		img := h.tt.Image()
 		if h.a.flight == nil {
+			img := h.tt.Image()
 			if to.W == 0 {
 				t.Fatal("飞回目标封面没排出来")
+			}
+			if last == nil {
+				t.Fatal("落地前一帧未截到")
 			}
 			worst := 0
 			for y := int(to.Y) - 40; y < int(to.Y+to.H)+60; y++ {
@@ -43,38 +48,41 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 			}
 			return
 		}
-		last = img
+		if nearEnd {
+			last = h.tt.Image()
+		}
 	}
 	t.Fatal("飞回动画超时没结束")
 }
 
 // 悬停抬起随弹簧过渡，返回的阴影就是此刻画出的那份（飞行据此对齐）。
 func TestLiftCoverSprings(t *testing.T) {
-	on := false
-	var sh coverShadow
-	tt := ui.NewTester(func(c *ui.Context) { sh = liftCover(ui.Box(c).Size(40, 40), on) }, 100, 100)
+	on := ui.NewSignal(false)
+	var read func() coverShadow
+	tt := ui.NewTester(func() { read = liftCover(ui.Box().Style(style.Width(40), style.Height(40)), on.Get) }, float32(100), float32(100))
+	sh := func() coverShadow { return read() }
 	tt.Frame()
-	if sh != (coverShadow{}) {
-		t.Fatalf("没悬停却带阴影：%+v", sh)
+	if sh() != (coverShadow{}) {
+		t.Fatalf("没悬停却带阴影：%+v", sh())
 	}
-	on = true
-	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	if sh.alpha <= 0 || sh.alpha >= liftShadow.alpha {
-		t.Fatalf("抬起没有过渡：%+v", sh)
-	}
-	tt.Advance(time.Second)
-	if sh != liftShadow {
-		t.Fatalf("抬起后阴影不对：%+v", sh)
-	}
-	on = false
+	on.Set(true)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	if sh.alpha <= 0 || sh.alpha >= liftShadow.alpha {
-		t.Fatalf("放下没有过渡：%+v", sh)
+	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
+		t.Fatalf("抬起没有过渡：%+v", sh())
 	}
 	tt.Advance(time.Second)
-	if sh != (coverShadow{}) {
-		t.Fatalf("放下后还有阴影：%+v", sh)
+	if sh() != liftShadow {
+		t.Fatalf("抬起后阴影不对：%+v", sh())
+	}
+	on.Set(false)
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
+		t.Fatalf("放下没有过渡：%+v", sh())
+	}
+	tt.Advance(time.Second)
+	if sh() != (coverShadow{}) {
+		t.Fatalf("放下后还有阴影：%+v", sh())
 	}
 }

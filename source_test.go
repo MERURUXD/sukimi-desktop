@@ -13,7 +13,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
-	"github.com/egoist/mygo/ui"
 )
 
 func sourceStateHarness(t *testing.T) (*harness, *sourcePage) {
@@ -324,9 +323,9 @@ func TestSourcePageEnglishChrome(t *testing.T) {
 		inLib: map[int]bool{},
 	}
 	h.a.browse = &browse{open: p}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.sourceView(c, p)
-		h.a.sourceBar(c, p)
+	h.tt = newTester(func() {
+		h.a.sourceView(p)
+		h.a.sourceBar(p)
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()

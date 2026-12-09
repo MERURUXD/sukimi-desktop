@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,6 +18,7 @@ func savedConfig(h *harness) *config {
 }
 
 // panelClick 在阅读设置面板里滚到这一项再点；面板比窗口矮时要滚。
+// 名称和开关同名时 Click 点到开关。再按面板宽度点右边会把刚拨开的开关拨回去。
 func panelClick(h *harness, label string) {
 	h.t.Helper()
 	for range 20 {
@@ -24,19 +26,10 @@ func panelClick(h *harness, label string) {
 			h.click(label)
 			return
 		}
-		h.tt.Wheel(700, 300, 0, 120)
+		h.tt.Wheel(ui.Point{X: 700, Y: 300}, 0, 120, false, 0)
 		h.tt.Frame()
 	}
 	h.t.Fatalf("面板里滚不到 %q", label)
-}
-
-// panelSwitchAt 点面板里一行开关（文字和开关同名，点右边的开关）。
-func panelSwitchAt(h *harness, label string) {
-	h.t.Helper()
-	panelClick(h, label) // 先滚进可见区
-	r, _ := h.tt.Find(label)
-	h.tt.ClickAt(r.X+readerPanelW-2*panelPad-10, r.Y+r.H/2)
-	h.tt.Frame()
 }
 
 func TestReaderPrefsDefaults(t *testing.T) {
@@ -69,14 +62,14 @@ func TestFitWidthScrollsBeforeTurning(t *testing.T) {
 	if r.panY != top {
 		t.Fatalf("长页没从顶上看：%v，应为 %v", r.panY, top)
 	}
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.tt.Frame()
 	if r.index != 0 || r.panY >= top {
 		t.Fatalf("滚轮没先往下移画面：第 %d 页，偏移 %v", r.index, r.panY)
 	}
 	r.panY = -top
-	h.tt.Wheel(500, 400, 0, 1)
-	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
+	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") && r.pages[1].image != nil })
 	if r.panY != top {
 		t.Errorf("翻页后没回到顶上：%v", r.panY)
 	}
@@ -116,7 +109,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 	}
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderAutoNext()) })
-	panelSwitchAt(h, zh.ReaderAutoNext())
+	panelClick(h, zh.ReaderAutoNext())
 	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
 	if !savedConfig(h).autoNext() {
 		t.Error("开关没存下")
@@ -126,17 +119,19 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 func TestTapZonesTopBottomAndOff(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.a.setTapZones("tb")
-	h.tt.Frame()
-	h.tt.ClickAt(500, 560)
-	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
-	h.tt.ClickAt(500, 120)
-	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
-	h.a.setTapZones("off")
-	h.tt.Frame()
 	fire := holdClicks(h)
-	h.tt.ClickAt(500, 560)
-	h.tt.ClickAt(100, 400)
+	act(func() { h.a.setTapZones("tb") })()
+	h.tt.Frame()
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
+	fire()
+	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.tt.ClickAt(ui.Point{X: 500, Y: 120})
+	fire()
+	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
+	act(func() { h.a.setTapZones("off") })()
+	h.tt.Frame()
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
+	h.tt.ClickAt(ui.Point{X: 100, Y: 400})
 	fire()
 	if h.a.reader.index != 0 {
 		t.Error("关了点击分区还在翻页")
@@ -146,7 +141,7 @@ func TestTapZonesTopBottomAndOff(t *testing.T) {
 func TestStripTapTurnsPage(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.settle()
-	h.tt.ClickAt(500, 560)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.until("点下面跳到下一页", func() bool { return h.a.reader.index == 1 })
 }
 
@@ -168,15 +163,15 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.until("单页按页", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
-	h.a.setDouble(true)
+	act(func() { h.a.setDouble(true) })()
 	h.until("双页按屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
 	panelClick(h, zh.ReaderIncreasePreloadScreen())
 	h.until("预加载 4 屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	h.a.setDouble(true) // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
+	act(func() { h.a.setDouble(true) })() // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
 	h.openSettings(zh.SettingsReading())
 	scrollInto(h, zh.SettingsPreloadScreenCount())
 	scrollInto(h, zh.ReaderIncreasePreloadScreen())
@@ -199,9 +194,9 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
 	h.until("设置面板", func() bool { return h.tt.HasText(black) })
 	panelClick(h, black)
-	h.tt.ClickAt(500, 400) // 关面板
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400}) // 关面板
 	h.settle()
-	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, ui.Hex("#000000")) {
+	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, s.Hex("#000000")) {
 		t.Errorf("背景没换成黑色：%v", got)
 	}
 	if savedConfig(h).ReaderBg != "black" {
@@ -223,11 +218,11 @@ func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
 	if awake != 1 {
 		t.Fatalf("进阅读器没常亮：%d", awake)
 	}
-	h.a.setKeepAwake(false)
+	act(func() { h.a.setKeepAwake(false) })()
 	if awake != 0 {
 		t.Fatal("关了开关没解除常亮")
 	}
-	h.a.setKeepAwake(true)
+	act(func() { h.a.setKeepAwake(true) })()
 	h.a.leaveWindow()
 	if awake != 0 {
 		t.Fatal("窗口藏到托盘后还常亮")
@@ -292,7 +287,7 @@ func TestWidePageScrollsSideways(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.fake.PageWidth, h.fake.PageHeight = 180, 90
-	h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height"
+	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height" })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
@@ -303,7 +298,7 @@ func TestWidePageScrollsSideways(t *testing.T) {
 	if r.panX != -edge {
 		t.Fatalf("右到左的宽页没从右边看起：%v，应为 %v", r.panX, -edge)
 	}
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.tt.Frame()
 	if r.index != 0 || r.panX <= -edge {
 		t.Fatalf("竖着滚没往阅读方向横移：第 %d 页，偏移 %v", r.index, r.panX)
@@ -339,7 +334,7 @@ func TestReadSettingsPicksSave(t *testing.T) {
 func TestAutoNextOffTrimsAppendedChapterInStrip(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.until("长条接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
-	h.a.setAutoNext(false)
+	act(func() { h.a.setAutoNext(false) })()
 	h.tt.Frame()
 	if n := len(h.a.reader.pages); n != 3 {
 		t.Fatalf("关了自动进下一话，已接上的下一话还在：%d 页", n)
@@ -377,7 +372,7 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 		}
 	}
 	el, _ := h.tt.AccessByRole(ui.RoleSlider, zh.SettingsFilterBrightness())
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	h.tt.Key(0, ui.KeyLeft)
 	h.tt.Frame()
 	saveShot(t, h, "read-settings-sliders.png")
@@ -405,7 +400,7 @@ func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 		if r.Y+r.H < 640 {
 			break
 		}
-		h.tt.Scroll(r.X, 400, 0, 200)
+		h.tt.Scroll(ui.Point{X: r.X, Y: 400}, 0, 200)
 		h.tt.Frame()
 	}
 	pickMenu(h, tap, zh.ReaderTapOff())

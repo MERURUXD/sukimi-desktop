@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 		t.Fatal("不在书库的作品没显示")
 	}
 	// 按「加入时间」排应依据加入稍后再看的时间而非入库时间
-	h.a.shelf.sort, h.a.shelf.desc = "added", true
+	act(func() { h.a.shelf.sort, h.a.shelf.desc = "added", true })()
 	h.tt.Frame()
 	if h.a.visible[0].id != 9 {
 		t.Fatalf("加入时间排序按了书库的加入时间：%s 在前", h.a.visible[0].title)
@@ -259,7 +260,7 @@ func TestLaterAutoRemoveSwitch(t *testing.T) {
 		t.Fatal("关掉自动移出后读完的还是被移出了")
 	}
 	h.openSettings(zh.SettingsTabLibrary())
-	h.tt.Wheel(600, 400, 0, 2000)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	h.tt.Frame()
 	h.click(zh.SettingsLaterAutoRemoveSwitch())
 	h.until("打开后移出读完的", func() bool {

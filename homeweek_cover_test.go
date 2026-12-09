@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,21 +25,23 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 	done := false
 	const inset = 20
 	coverH := (weekCoverW*4 + 2) / 3
-	view := func(c *ui.Context) {
-		ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
-			ui.Row(c).Absolute().Left(inset).Top(inset).Size(weekCoverW, float32(coverH+48)).Children(func() {
+	view := func() {
+		c := ui.Current()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Style(s.Width(weekCoverW), s.Height(float32(coverH+48))).Children(func() {
 				unread := 1
 				if done {
 					unread = 0
 				}
-				h.a.weekRailTile(c, p, &p.week, home.WeekEntry{
+				h.a.weekRailTile(p, &p.week, home.WeekEntry{
 					Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Chapters: 1, Unread: unread},
 					Kind:  home.LaneUpdates,
-				}, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+				}, 0, weekCoverW, 1, weekMotion{}, weekColors(ui.Untrack(c.Theme)))
 			})
 		})
 	}
-	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	t.Cleanup(tt.Close)
 	var concealed *image.RGBA
 	for _, step := range []struct {
 		name string
@@ -53,9 +56,9 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 		t.Run(step.name, func(t *testing.T) {
 			done = step.read
 			if step.show {
-				tt.Move(float32(inset+weekCoverW/2), float32(inset+coverH/2))
+				tt.MoveTo(ui.Point{X: float32(inset + weekCoverW/2), Y: float32(inset + coverH/2)})
 			} else {
-				tt.Move(1, 1)
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
 			}
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -109,16 +112,20 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 	const inset = 20
 	coverH := (weekCoverW*4 + 2) / 3
 	var entry home.WeekEntry
-	view := func(c *ui.Context) {
-		ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
-			ui.Row(c).Absolute().Left(inset).Top(inset).Size(weekCoverW, float32(coverH+48)).Children(func() {
-				h.a.weekRailTile(c, p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+	view := func() {
+		c := ui.Current()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(inset), s.Top(inset)).Style(s.Width(weekCoverW), s.Height(float32(coverH+48))).Children(func() {
+				ui.Dynamic(func() {
+					epoch.Get()
+					h.a.weekRailTile(p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+				})
 			})
 		})
 	}
-	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(view, float32(weekCoverW+2*inset), float32(coverH+2*inset+60), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	render := func(e home.WeekEntry) *image.RGBA {
-		entry = e
+		act(func() { entry = e })()
 		tt.Advance(time.Second)
 		tt.Frame()
 		cp := image.NewRGBA(tt.Image().Bounds())

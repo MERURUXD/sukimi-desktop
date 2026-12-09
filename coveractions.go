@@ -91,7 +91,7 @@ func (a coverActions) save(title, path string) {
 	})
 }
 
-func (a coverActions) copy(services ui.Services, path string) {
+func (a coverActions) copy(services *ui.Context, path string) {
 	m := a.messages
 	a.later(func() func() {
 		img, err := a.load(path)
@@ -108,7 +108,7 @@ func (a coverActions) copy(services ui.Services, path string) {
 		data := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))
 		return func() {
 			if a.ctx.Err() == nil {
-				services.WriteClipboardData(data)
+				services.Clipboard().SetData(data)
 				a.report(m.LibraryCopiedImage())
 			}
 		}

@@ -27,21 +27,26 @@ func (h *harness) at(chapter, counter string) bool {
 func TestRightToLeftTurnsWithLeftKeyAndLeftSide(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	fire := holdClicks(h)
 	h.tt.Key(0, ui.KeyLeft)
 	h.until("← 是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
 	h.tt.Key(0, ui.KeyRight)
 	h.until("→ 是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
-	h.tt.ClickAt(100, 400)
+	h.tt.ClickAt(ui.Point{X: 100, Y: 400})
+	fire()
 	h.until("点左边是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
-	h.tt.ClickAt(900, 400)
+	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
+	fire()
 	h.until("点右边是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
 }
 
 func TestLeftToRightTurnsWithRightKey(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	fire := holdClicks(h)
 	h.tt.Key(0, ui.KeyRight)
 	h.until("→ 是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
-	h.tt.ClickAt(900, 400)
+	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
+	fire()
 	h.until("点右边是下一页", func() bool { return h.at("第 1 话", "3 / 3") })
 }
 
@@ -116,7 +121,7 @@ func TestManyPagesUseSlider(t *testing.T) {
 		t.Error("页数多时还画了分段")
 	}
 	s, _ := h.tt.Find(zh.ReaderJumpPage())
-	h.tt.ClickAt(s.X+2, s.Y+s.H/2) // 右到左时最左端是最后一页
+	h.tt.ClickAt(ui.Point{X: s.X + 2, Y: s.Y + s.H/2}) // 右到左时最左端是最后一页
 	h.until("跳到最后一页", func() bool { return h.tt.HasText("61 / 61") })
 }
 
@@ -144,18 +149,18 @@ func TestStripRunsIntoNextChapter(t *testing.T) {
 func TestStripWidthZooms(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	r := h.a.reader
-	h.tt.Pinch(500, 400, 1.5)
+	h.tt.Pinch(ui.Point{X: 500, Y: 400}, 1.5)
 	h.tt.Frame()
 	if r.stripWidth != stripDefault*1.5 {
 		t.Errorf("捏合没把长条调宽：%v", r.stripWidth)
 	}
 	// 测试工具的 Wheel 带不上按住的 Ctrl，直接给处理函数一个带 Ctrl 的滚轮
-	h.a.stripInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: 1})
+	h.a.stripScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: 1})
 	if r.stripWidth != stripDefault*1.5-10 {
 		t.Errorf("Ctrl+滚轮往下没有调窄：%v", r.stripWidth)
 	}
 	for range 100 {
-		h.a.stripInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: -1})
+		h.a.stripScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: -1})
 	}
 	if r.stripWidth != stripMax {
 		t.Errorf("宽度超过了上限：%v", r.stripWidth)
@@ -166,28 +171,28 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
-	h.tt.Pinch(500, 400, 1.5)
+	h.tt.Pinch(ui.Point{X: 500, Y: 400}, 1.5)
 	h.tt.Frame()
 	if r.zoom != 1.5 {
 		t.Fatalf("捏合没有放大：%v", r.zoom)
 	}
-	h.a.pagedInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: -1, X: 500, Y: 400})
+	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: -1, X: 500, Y: 400})
 	if r.zoom != 1.5*1.25 {
 		t.Fatalf("Ctrl+滚轮往上没有放大：%v", r.zoom)
 	}
 	for range 100 {
-		h.a.pagedInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: 1, X: 500, Y: 400})
+		h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: 1, X: 500, Y: 400})
 	}
 	if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
 		t.Errorf("缩回去应停在整页：缩放 %v 偏移 %v,%v", r.zoom, r.panX, r.panY)
 	}
-	h.tt.Pinch(500, 400, 2)
+	h.tt.Pinch(ui.Point{X: 500, Y: 400}, 2)
 	h.tt.Frame()
 	// 假漫画页为竖图，放大后竖向溢出可拖动
 	before := r.panY
-	h.tt.Press(500, 400)
-	h.tt.Move(500, 350)
-	h.tt.Release(500, 350)
+	h.tt.Press(ui.Point{X: 500, Y: 400}, 0)
+	h.tt.MoveTo(ui.Point{X: 500, Y: 350})
+	h.tt.Release(ui.Point{X: 500, Y: 350})
 	h.tt.Frame()
 	if r.panY == before {
 		t.Error("放大后拖不动")
@@ -204,7 +209,7 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 
 func TestWheelTurnsPages(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 1, false, 0)
 	h.until("滚轮往下是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
 }
 
@@ -257,13 +262,13 @@ func TestReaderBarsStayWhileHovered(t *testing.T) {
 	h.until("底栏", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
 	for _, label := range []string{zh.ReaderPreload(3), zh.ReaderSettings(), zh.ChromeMinimize()} {
 		r, _ := h.tt.Find(label)
-		h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		h.tt.Advance(barIdle + time.Second)
 		if !h.tt.HasText(zh.ReaderBack()) {
 			t.Errorf("鼠标停在「%s」上，栏藏起来了", label)
 		}
 	}
-	h.tt.Move(500, 400)
+	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
 	h.tt.Advance(barIdle / 2)
 	if !h.tt.HasText(zh.ReaderBack()) {
 		t.Error("刚从栏上移开，栏就藏了")
@@ -283,15 +288,15 @@ func TestReaderBarStaysWhileSeeking(t *testing.T) {
 	h.until("跳页滑条", func() bool { return h.tt.HasText(zh.ReaderJumpPage()) })
 	s, _ := h.tt.Find(zh.ReaderJumpPage())
 	x := s.X + s.W/2
-	h.tt.Press(x, s.Y+s.H/2)
+	h.tt.Press(ui.Point{X: x, Y: s.Y + s.H/2}, 0)
 	for _, y := range []float32{400, 300} {
-		h.tt.Move(x+40, y)
+		h.tt.MoveTo(ui.Point{X: x + 40, Y: y})
 		h.tt.Advance(barIdle + time.Second)
 		if !h.tt.HasText(zh.ReaderBack()) {
 			t.Fatalf("按着滑条拖到 y=%v，栏藏起来了", y)
 		}
 	}
-	h.tt.Release(x+40, 300)
+	h.tt.Release(ui.Point{X: x + 40, Y: 300})
 	h.tt.Advance(barIdle / 2)
 	if !h.tt.HasText(zh.ReaderBack()) {
 		t.Error("刚松开滑条，栏就藏了")
@@ -344,7 +349,7 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 		t.Error("设置面板开着，顶栏藏起来了")
 	}
 	fire := holdClicks(h)
-	h.tt.ClickAt(900, 400)
+	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
 	fire()
 	if h.tt.HasText(zh.ReaderFitGroup()) {
 		t.Error("点外面没关设置面板")
@@ -367,7 +372,7 @@ func TestSettingsPanelAdjustsStripWidth(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderStripWidth()) && h.tt.HasText(zh.ReaderWidthPercent(50)) })
 	slider, _ := h.tt.Find(zh.ReaderStripWidth())
-	h.tt.ClickAt(slider.X+1, slider.Y+slider.H/2)
+	h.tt.ClickAt(ui.Point{X: slider.X + 1, Y: slider.Y + slider.H/2})
 	h.tt.Frame()
 	if h.a.reader.stripWidth != stripMin || !h.tt.HasText(zh.ReaderWidthPercent(20)) {
 		t.Errorf("滑条没调到最窄：%v；%q", h.a.reader.stripWidth, h.tt.Texts())
@@ -383,7 +388,7 @@ func TestStripScrollsWithWheel(t *testing.T) {
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
 	// 滚轮平滑滚动需要推进时间才完成
 	for range 3 {
-		h.tt.Wheel(500, 400, 0, 300)
+		h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 300, false, 0)
 		h.tt.Advance(500 * time.Millisecond)
 	}
 	h.until("滚动后换了当前页", func() bool { return r.index > 0 })
@@ -433,7 +438,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 		if _, last := r.list.Visible(); last >= 1 {
 			break
 		}
-		h.tt.Scroll(500, 400, 0, 300)
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 300)
 		h.tt.Frame()
 	}
 	h.until("多预载一页", func() bool { return r.pages[ahead].loading || r.pages[ahead].image != nil })
@@ -446,8 +451,8 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 300)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 	h.click(zh.ReaderChapters())
 	h.tt.Advance(2 * time.Second)
@@ -487,18 +492,17 @@ func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
 func TestClosingDetailCancelsChapterOpen(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.fake.SetPagesDelay(200 * time.Millisecond)
+	g.arm("ChapterPages")
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("关掉详情", func() bool { return h.a.detail == nil })
-	if err := h.drainWithin("误进阅读器", func() bool { return h.a.screen == screenReader }, time.Second); err == nil {
+	g.release("ChapterPages")
+	h.until("取页请求回来", func() bool { return h.fake.Requests("ChapterPages") == 1 })
+	if err := h.drainWithin("误进阅读器", func() bool { return h.a.screen == screenReader }, 50*time.Millisecond); err == nil {
 		t.Fatal("关掉详情后，晚到的页面列表仍把界面切进了阅读器")
-	}
-	// 假服务端在回包后才计数：确认页面列表确实在等待期间回来了
-	if n := h.fake.Requests("ChapterPages"); n != 1 {
-		t.Fatalf("取页请求 %d 次，等待期间没回来", n)
 	}
 	if h.a.screen != screenMain || h.a.section != sectionLib {
 		t.Fatalf("界面不在书库：screen=%d section=%q", h.a.screen, h.a.section)

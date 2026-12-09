@@ -2,10 +2,12 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,6 +37,13 @@ func (f *langFilter) saved() *[]string {
 		picked = []string{}
 	}
 	return &picked
+}
+
+func langDef(def func() []string) []string {
+	if def == nil {
+		return nil
+	}
+	return def()
 }
 
 func (f *langFilter) current(def []string) []string {
@@ -95,144 +104,236 @@ func langPickerLabel(m locales.Messages, cur []string) ([]string, string) {
 	return cur, text
 }
 
-// 返回 true 表示这次改了选择，调用方负责存进配置。
-func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	cur, text := langPickerLabel(m, f.current(def))
-	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
-	narrowed := len(cur) > 0
-	b := glassButton(iconPill(c.Key("langpick"), m.BrowseLanguageFilter(text), iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
-	if narrowed {
-		b.Children(func() { countDot(c, strconv.Itoa(len(cur))) })
+// onChange 在用户改了语言选择时调用（可选），调用方负责存进配置。
+// def 与 counts 是函数：图源、扩展载入后才齐，选择器在那之前就建好，打开面板时按当下的读。def 为 nil 表示没有默认。
+func langPicker(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	var notify func()
+	if len(onChange) > 0 {
+		notify = onChange[0]
 	}
-	if b.Clicked() {
+	curOf := live(func() []string { return f.current(langDef(def)) })
+	narrowed := func() bool { return len(curOf()) > 0 }
+	labelOf := func() string {
+		_, text := langPickerLabel(m, curOf())
+		return m.BrowseLanguageFilter(text)
+	}
+	var hovBool bool
+	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
+	b := iconPill("", iconGlobe).Label(labelOf).Style(s.Width(ctrlH), s.Height(ctrlH), s.NoShrink(true), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent))
+	ui.Effect(func() {
+		g := liquid{interactive: true}
+		if narrowed() {
+			g.tint = glassOnTint(c.Theme())
+		}
+		b.Material(g)
+	})
+	b.OnHover(func(in bool) { hovBool = in })
+	b.Children(func() {
+		ui.DynamicOn(func() int { return len(curOf()) }, func(n int) {
+			if n > 0 {
+				countDot(strconv.Itoa(n))
+			}
+		})
+	})
+	b.OnClick(act(func() {
 		f.fromIsland = false
 		f.open = !f.open
-	}
-	if f.fromIsland {
-		return false
-	}
-	src := popSource{
-		glass: true,
-		glyph: func() {
-			ui.Icon(c, iconGlobe).Size(15, 15)
-			if narrowed {
-				countDot(c, strconv.Itoa(len(cur)))
-			}
-		},
-	}
-	if narrowed {
-		src.tint = glassOnTint(t)
-	}
-	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())
-	}, func() {
-		changed = langPickerBody(c, f, def, counts)
+	}))
+	ui.Show(live(func() bool { return !f.fromIsland }), func() {
+		src := popSource{
+			glass:   true,
+			hovered: &hovBool,
+			glyph: func() {
+				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
+				if n := len(f.current(langDef(def))); n > 0 {
+					countDot(strconv.Itoa(n))
+				}
+			},
+		}
+		if len(f.current(langDef(def))) > 0 {
+			src.tint = glassOnTint(ui.Untrack(c.Theme))
+		}
+		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
+			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
+		}, func(panel ui.Element) {
+			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
+		}, func() {
+			langPickerBody(f, def, counts, notify)
+		})
 	})
-	return changed
+	return false
 }
 
-func langPickerIsland(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	cur, text := langPickerLabel(m, f.current(def))
-	narrowed := len(cur) > 0
-	label := m.BrowseLanguageFilter(text)
-	b := ui.ButtonBase(c.Key("island-langpick")).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	if !f.fromIsland || f.motion.closed() {
-		b.Tooltip(label)
+func langPickerIsland(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	var notify func()
+	if len(onChange) > 0 {
+		notify = onChange[0]
 	}
-	on := narrowed || (f.fromIsland && f.open)
-	switch {
-	case on:
-		b.Background(navSelected(t))
-	case b.Hovered():
-		b.Background(rowHover)
+	curOf := live(func() []string { return f.current(langDef(def)) })
+	narrowed := func() bool { return len(curOf()) > 0 }
+	labelOf := func() string {
+		_, text := langPickerLabel(m, curOf())
+		return m.BrowseLanguageFilter(text)
 	}
-	b.Children(func() {
-		animIcon(c, iconGlobe, 15, iconAnimOpts{Hovered: b.Hovered()})
-		if narrowed {
-			countDot(c, strconv.Itoa(len(cur)))
+	on := func() bool { return narrowed() || (f.fromIsland && f.open) }
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	b := ui.ButtonBase().Key("island-langpick").Label(labelOf).Tooltip(func() string {
+		if !f.fromIsland || f.motion.closed() {
+			return labelOf()
 		}
+		return ""
+	}).Style(
+		s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(func() s.Color {
+			if on() {
+				return navSelected(c.Theme())
+			}
+			if hov.Get() {
+				return rowHover
+			}
+			return s.Transparent
+		}),
+	)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() {
+		animIcon(iconGlobe, 15, iconAnimOpts{Hovered: hov.Get})
+		ui.DynamicOn(func() int { return len(curOf()) }, func(n int) {
+			if n > 0 {
+				countDot(strconv.Itoa(n))
+			}
+		})
 	})
-	if b.Clicked() {
+	b.OnClick(act(func() {
 		f.fromIsland = true
 		f.open = !f.open
-	}
-	if !f.fromIsland {
-		return false
-	}
-	tint := ui.Transparent
-	switch {
-	case on:
-		tint = navSelected(t)
-	case b.Hovered():
-		tint = rowHover
-	}
-	src := popSource{
-		tint: tint,
-		glyph: func() {
-			ui.Icon(c, iconGlobe).Size(15, 15)
-			if narrowed {
-				countDot(c, strconv.Itoa(len(cur)))
-			}
-		},
-	}
-	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())
-	}, func() {
-		changed = langPickerBody(c, f, def, counts)
+	}))
+	ui.Show(live(func() bool { return f.fromIsland }), func() {
+		tint := s.Transparent
+		if len(f.current(langDef(def))) > 0 || (f.fromIsland && f.open) {
+			tint = navSelected(ui.Untrack(c.Theme))
+		}
+		src := popSource{
+			tint:    tint,
+			hovered: &hovBool,
+			glyph: func() {
+				ui.Icon(iconGlobe).Style(s.Width(15), s.Height(15))
+				if n := len(f.current(langDef(def))); n > 0 {
+					countDot(strconv.Itoa(n))
+				}
+			},
+		}
+		popMorph(b, &f.open, &f.motion, src, sheetR, func() ui.Placement {
+			return ui.Placement{Side: ui.SideBottom, Align: s.Start}
+		}, func(panel ui.Element) {
+			panel.Style(s.Width(380), s.MaxHeight(480)).Label(m.BrowseChooseLanguage())
+		}, func() {
+			langPickerBody(f, def, counts, notify)
+		})
 	})
-	return changed
+	return false
 }
 
-func langPickerBody(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	cur := f.current(def)
-	ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
-		ui.Text(c, m.BrowseShowLanguages()).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
-		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Row(c).Gap(6).Wrap().Children(func() {
-				for _, lc := range counts {
-					on := slices.Contains(cur, lc.lang)
-					if countChip(c, m, lc.lang, lc.n, on).Clicked() {
-						f.toggle(lc.lang, def)
-						changed = true
+func langPickerBody(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	fire := func() {
+		if len(onChange) > 0 && onChange[0] != nil {
+			onChange[0]()
+		}
+	}
+	ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.Gap(10), s.Padding(20, 16, 18)).Children(func() {
+		ui.Text(m.BrowseShowLanguages()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Opacity(0.88))
+		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+				// 只在语言或数目变了时重建，点选不会拆掉正在过渡的胶囊
+				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {
+					for _, lc := range ui.Untrack(counts) {
+						lc := lc
+						on := live(func() bool { return slices.Contains(f.current(langDef(def)), lc.lang) })
+						countChipLive(m, lc.lang, lc.n, on).OnClick(act(func() {
+							f.toggle(lc.lang, langDef(def))
+							fire()
+						}))
 					}
-				}
+				})
 			})
 		})
-		ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-			if softButton(c.Key("all-languages"), m.BrowseAllLanguages()).Clicked() {
-				f.picked, f.chosen, changed = nil, true, true
-			}
-			if def != nil && softButton(c.Key("restore-defaults"), m.BrowseLanguageRestoreDefault()).Clicked() {
-				f.picked, f.chosen, changed = nil, false, true
+		ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0, 0)).Children(func() {
+			softButton(m.BrowseAllLanguages()).OnClick(act(func() {
+				f.picked, f.chosen = nil, true
+				fire()
+			}))
+			if def != nil {
+				softButton(m.BrowseLanguageRestoreDefault()).OnClick(act(func() {
+					f.picked, f.chosen = nil, false
+					fire()
+				}))
 			}
 		})
 	})
-	return changed
+	return false
 }
 
-func countChip(c *ui.Context, m locales.Messages, lang string, n int, on bool) ui.Element {
-	t := c.Theme()
+func countChip(m locales.Messages, lang string, n int, on bool) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	label := languageName(m, lang)
 	num := strconv.Itoa(n)
-	b := ui.ButtonBase(c.Key("language:"+lang)).Label(m.BrowseLanguageChip(label, n)).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).
-		AlignItems(ui.Center)
-	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	fg := t.TextMuted
+	bg := s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+	fg := s.Palette.TextMuted
+	weight := s.Weight(400)
 	if on {
-		bg, fg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)), t.Text
+		bg, fg, weight = s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)), s.Palette.Text, 600
 	}
-	b.Background(bg).Children(func() {
+	return ui.ButtonBase().Key("language:"+lang).Label(m.BrowseLanguageChip(label, n)).Checked(on).Style(
+		s.Height(30), s.Padding(0, 12), s.Gap(5), s.Radius(15), s.Align(s.Center), s.Background(bg),
+	).Children(func() {
 		if on {
-			ui.Icon(c, iconCheck).Size(11, 11)
+			ui.Icon(iconCheck).Style(s.Width(11), s.Height(11))
 		}
-		l := ui.Text(c, label).FontSize(fontBody).TextColor(fg).SingleLine()
-		if on {
-			l.FontWeight(600)
-		}
-		ui.Text(c, num).FontSize(fontSmall).FontFeatures("tnum").TextColor(fg).Opacity(0.6)
+		ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true))
+		ui.Text(num).Style(s.FontSize(fontSmall), s.FontFeatures("tnum"), s.TextColor(fg), s.Opacity(0.6))
 	})
-	return b
+}
+
+func countChipLive(m locales.Messages, lang string, n int, on func() bool) ui.Element {
+	c := ui.Current()
+	label := languageName(m, lang)
+	num := strconv.Itoa(n)
+	fg := func() s.Color {
+		t := c.Theme()
+		if on() {
+			return t.Text
+		}
+		return t.TextMuted
+	}
+	return ui.ButtonBase().Key("language:"+lang).Label(m.BrowseLanguageChip(label, n)).Checked(on).Style(
+		s.Height(30), s.Padding(0, 12), s.Gap(5), s.Radius(15), s.Align(s.Center),
+		s.Background(func() s.Color {
+			t := c.Theme()
+			if on() {
+				return s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
+			}
+			return s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+		}),
+	).Children(func() {
+		ui.Show(on, func() {
+			ui.Icon(iconCheck).Style(s.Width(11), s.Height(11))
+		})
+		ui.Text(label).Style(
+			s.FontSize(fontBody), s.TextColor(fg), s.SingleLine(true),
+			s.FontWeight(func() s.Weight {
+				if on() {
+					return 600
+				}
+				return 400
+			}),
+		)
+		ui.Text(num).Style(s.FontSize(fontSmall), s.FontFeatures("tnum"), s.TextColor(fg), s.Opacity(0.6))
+	})
 }

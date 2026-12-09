@@ -35,9 +35,9 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 2, Name: "AniList", IsLoggedIn: true, Scores: scores,
 		Statuses: []apitest.TrackStatus{{Name: "Reading", Value: 1}}}})
 	h.fake.SetTracks([]apitest.Track{{ID: 6, TrackerID: 2, MangaID: 1, RemoteID: "21", Title: "Kakuu Sakuhin", Status: 1, TotalChapters: 3}})
-	h.a.loadMangaTracks(1)
+	act(func() { h.a.loadMangaTracks(1) })()
 	h.until("已绑定", func() bool { return len(h.a.mangaTracking(1).records) == 1 })
-	h.a.openTrackSheet(trackSheetEdit, 1, 2, 6)
+	act(func() { h.a.openTrackSheet(trackSheetEdit, 1, 2, 6) })()
 	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	picker := zh.SettingsPickerAria(zh.TrackingRating(), zh.TrackingUnrated())
 
@@ -46,7 +46,7 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 	if !h.tt.Focused(zh.CommonSearch()) {
 		t.Fatal("评分菜单打开后搜索框没有聚焦")
 	}
-	h.tt.Type("8")
+	typeKeys(h.tt, "8")
 	h.tt.Advance(100 * time.Millisecond)
 	if !h.tt.HasText(zh.TrackingScore("85")) || h.tt.HasText(zh.TrackingScore("70")) {
 		t.Fatalf("搜「8」没筛出 85 或留着 70；界面 %q", h.tt.Texts())
@@ -64,7 +64,7 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 
 	h.click(picker)
 	h.tt.Advance(time.Second)
-	h.tt.Type("85")
+	typeKeys(h.tt, "85")
 	h.tt.Advance(100 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("打 85 分", func() bool {
@@ -93,12 +93,12 @@ func TestChapterMenuSearch(t *testing.T) {
 	if !h.tt.Focused(zh.CommonSearch()) {
 		t.Fatal("换话菜单打开后搜索框没有聚焦")
 	}
-	h.tt.Type("12")
+	typeKeys(h.tt, "12")
 	h.tt.Advance(100 * time.Millisecond)
 	if _, ok := h.tt.Find("第 12 话 · " + zh.ReaderStatusUnread()); !ok || h.tt.HasText("第 3 话") {
 		t.Fatalf("搜「12」没筛出第 12 话；界面 %q", h.tt.Texts())
 	}
-	h.tt.Type("x")
+	typeKeys(h.tt, "x")
 	h.tt.Advance(100 * time.Millisecond)
 	if !h.tt.HasText(zh.CommonNoMatch("12x")) {
 		t.Fatalf("没有匹配时应说明；界面 %q", h.tt.Texts())

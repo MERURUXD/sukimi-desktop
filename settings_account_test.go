@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"strconv"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestShikiAccountSettings(t *testing.T) {
 	admin := s.Admin()
 	s.Import(admin, shikiBook())
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(testerW, 2400)
+	h.tt.Resize(float32(testerW), float32(2400))
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
@@ -42,14 +43,14 @@ func TestShikiAccountSettings(t *testing.T) {
 	if !h.tt.HasText(zh.SettingsNeedsOn(zh.SettingsAutoDownloadChapters())) {
 		t.Error("自动下载没开时，下面几项没说原因")
 	}
-	h.tt.Move(0, 0)
+	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
 	h.until("写完", func() bool { return h.a.accountSettings.saving == "" })
 	h.clickSettingControl(zh.SettingsAutoDownloadChapters())
 	h.until("自动下载写到服务端", func() bool { return shikiSettings(t, admin).AutoDownload })
 	h.until("写完", func() bool { return h.a.accountSettings.saving == "" })
 
 	h.until("上限可填", func() bool { return h.a.settingTexts["dl-limit"] != nil })
-	h.a.settingTexts["dl-limit"].text = "1001"
+	act(func() { h.a.settingTexts["dl-limit"].text = "1001" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("超出上限的提示", func() bool {

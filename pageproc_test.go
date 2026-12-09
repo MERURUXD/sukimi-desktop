@@ -189,6 +189,8 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 4-5 页", func() bool { return h.tt.HasText("4-5 / 5") })
+	// 图没载完时配对只是暂定，不算读到底
+	h.until("末屏载入", func() bool { return h.a.reader.pages[3].image != nil && h.a.reader.pages[4].image != nil })
 	if !h.a.reader.atEnd() {
 		t.Error("末页在这一屏里却不算读到底")
 	}
@@ -273,7 +275,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	margins := marginPNG(t, 120, 600, image.Rect(10, 150, 110, 450))
 	h.fake.PageImage = func(int, int) []byte { return margins }
-	h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width"
+	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width" })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
@@ -281,7 +283,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	r := h.a.reader
 	_, tall := r.shownSize()
 	r.panY = -(tall - r.viewH) / 2 // 看到底
-	h.a.setCrop(true)
+	act(func() { h.a.setCrop(true) })()
 	h.until("裁好", func() bool { return r.pages[0].look.crop && r.pages[0].aspect > 0.25 })
 	h.tt.Frame()
 	_, short := r.shownSize()
@@ -349,21 +351,21 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 5") })
 	h.click(zh.ReaderSettings())
 	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
-	panelSwitchAt(h, zh.ReaderDoublePage())
+	panelClick(h, zh.ReaderDoublePage())
 	h.until("双页", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
 	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
 	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
 	slider, _ := h.tt.Find(zh.ReaderWarmth())
-	h.tt.ClickAt(slider.X+readerPanelW-2*panelPad-60, slider.Y+slider.H/2)
+	h.tt.ClickAt(ui.Point{X: slider.X + readerPanelW - 2*panelPad - 60, Y: slider.Y + slider.H/2})
 	h.tt.Frame()
 	if h.a.cfg.ReaderWarm == 0 || !savedConfig(h).look(false).filtered() {
 		t.Errorf("拖暖色滑条没改到：%d", h.a.cfg.ReaderWarm)
 	}
-	h.tt.ClickAt(500, 400)
-	h.a.leaveReader()
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+	act(h.a.leaveReader)()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
-	h.tt.Wheel(600, 400, 0, 900)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 900, false, 0)
 	h.tt.Frame()
 	// 面板里拖出的暖色在设置页的滑块旁原样显示
 	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {
@@ -373,7 +375,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	if !ok {
 		t.Fatal("设置页亮度应是滑块")
 	}
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	h.tt.Frame()
 	if b := savedConfig(h).bright(); b >= 100 || b < 30 {
 		t.Errorf("设置页亮度没存下：%d", b)

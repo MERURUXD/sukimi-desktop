@@ -4,10 +4,10 @@
 //	go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试（-short）
 //	go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
 //
-// 根包的界面测试几乎全花在 Tester 的 CPU 光栅化上，单进程串行要 6～7 分钟。
-// mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里 t.Parallel 会数据竞争，
-// 所以只编译一次测试程序，起多个进程各跑一份互不重叠的测试。
-// 每次跑完把各测试耗时记进用户缓存目录（全套和快速层各一份），下次按耗时均衡分片。
+// 根包的界面测试（含 CPU 着色器与文字排版）因 mygo 的 Tester 共用进程级信号图与包级状态，
+// 同一进程里不能 t.Parallel，所以只编译一次测试程序，起多个进程动态领取互不重叠的测试批。
+// 每次跑完把各测试耗时记进用户缓存目录（全套、快速层与竞态各一份），下次按耗时从重到轻分批，
+// 快核自动多领批，避免大小核或长尾单测拖慢整轮。
 //
 // 测试之外同时跑静态检查（gofmt、go vet、mygo vet、消息目录检查），任一不过整体算失败；
 // 快速层还列出没标 heavyTest 却跑得慢的测试。
@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,7 +48,7 @@ const (
 )
 
 var (
-	shards    = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
+	shards    = flag.Int("n", max(2, min(runtime.NumCPU(), 12)), "根包测试并行的进程数")
 	race      = flag.Bool("race", false, "开竞态检测；默认同时跳过重测试（等同 -quick）")
 	quick     = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
 	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于根包的顶层测试名；给了它其余包不跑）")
@@ -83,19 +84,22 @@ func main() {
 	var checks sync.WaitGroup
 	checks.Go(func() { checkFails = staticChecks(env) })
 
-	pkgs := goList(env)
-	var others []string
-	for _, p := range pkgs {
-		if p != rootPkg {
-			others = append(others, p)
-		}
-	}
-	// 其余包和根包同时跑：它们很快，也有 go test 自己的缓存
+	// 其余包和根包编译同时起：go list 与子包测试不挡住根包编译
 	var otherOut []byte
 	var otherErr error
 	var wg sync.WaitGroup
-	if *run == "" && len(others) > 0 {
+	if *run == "" {
 		wg.Go(func() {
+			pkgs := goList(env)
+			var others []string
+			for _, p := range pkgs {
+				if p != rootPkg {
+					others = append(others, p)
+				}
+			}
+			if len(others) == 0 {
+				return
+			}
 			cmd := exec.Command("go", append(append(append([]string{"test"}, raceArgs...), shortArgs...), others...)...)
 			cmd.Env = env
 			otherOut, otherErr = cmd.CombinedOutput()
@@ -123,11 +127,34 @@ func main() {
 		fatal(fmt.Errorf("根包没有名字匹配 -run %q 的测试", *run))
 	}
 	times := loadTimes()
-	groups := balance(names, times, *shards)
+	workers := max(1, min(*shards, len(names)))
+	batchCount := workers
+	if len(names) > workers*4 {
+		batchCount = min(len(names), workers*3)
+	}
+	groups := balance(names, times, batchCount)
+
+	// 多进程并行跑根包时给每个子进程收紧 GOMAXPROCS，避免 N×CPU 个线程争抢核心与 GC 抖动
+	shardEnv := env
+	if workers >= 4 && os.Getenv("GOMAXPROCS") == "" {
+		shardEnv = append(slices.Clone(env), "GOMAXPROCS=2")
+	}
 
 	results := make([]shardResult, len(groups))
-	for i, g := range groups {
-		wg.Go(func() { results[i] = runShard(bin, env, g, quickRun) })
+	workerWall := make([]time.Duration, workers)
+	var nextBatch atomic.Int32
+	for w := range workers {
+		wg.Go(func() {
+			wStart := time.Now()
+			for {
+				i := int(nextBatch.Add(1)) - 1
+				if i >= len(groups) {
+					break
+				}
+				results[i] = runShard(bin, shardEnv, groups[i], quickRun)
+			}
+			workerWall[w] = time.Since(wStart)
+		})
 	}
 	wg.Wait()
 
@@ -163,8 +190,8 @@ func main() {
 	}
 
 	slowest := 0.0
-	for _, r := range results {
-		slowest = max(slowest, r.wall.Seconds())
+	for _, w := range workerWall {
+		slowest = max(slowest, w.Seconds())
 	}
 	// 选中的测试全被 -short 跳过时 go test 照样退出 0，这里不当作通过
 	if ran == 0 {
@@ -183,7 +210,7 @@ func main() {
 		note += "；-run 只作用于根包，其余包未跑"
 	}
 	fmt.Printf("%s\t%s\t%d 个测试分 %d 个进程%s，最慢一份 %.1fs，总计 %.1fs\n",
-		status, rootPkg, len(names), len(groups), note, slowest, time.Since(start).Seconds())
+		status, rootPkg, len(names), workers, note, slowest, time.Since(start).Seconds())
 	if failed {
 		os.Exit(1)
 	}
@@ -259,7 +286,31 @@ func balance(names []string, times map[string]float64, n int) [][]string {
 		groups[i] = append(groups[i], name)
 		load[i] += cost(name)
 	}
-	return slices.DeleteFunc(groups, func(g []string) bool { return len(g) == 0 })
+	// 按预估总耗时降序排批：最重的批先开跑，轻批填尾，避免长尾测试落到最后一批
+	type batch struct {
+		names []string
+		load  float64
+	}
+	var out []batch
+	for i, g := range groups {
+		if len(g) > 0 {
+			out = append(out, batch{names: g, load: load[i]})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b batch) int {
+		switch {
+		case a.load > b.load:
+			return -1
+		case a.load < b.load:
+			return 1
+		}
+		return 0
+	})
+	res := make([][]string, len(out))
+	for i, b := range out {
+		res[i] = b.names
+	}
+	return res
 }
 
 type shardResult struct {

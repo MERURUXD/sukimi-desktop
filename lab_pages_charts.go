@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -179,59 +180,69 @@ func labWeekPage(now time.Time, works []*manga, busy bool) *homePage {
 
 // chartsPage 展示首页小组件里的图表和详情页的 Bangumi 评分分布：调用的都是业务里的同一批函数，
 // 套着真实的卡片外壳与宽度分档，改了组件这里跟着变。
-func (l *labState) chartsPage(c *ui.Context) {
+func (l *labState) chartsPage() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	ch := l.charts()
 	// 首页卡片是实底，外壳用画布色，卡片才像在首页里一样比底色亮一档
-	canvas := kitTokens(c).Canvas
-	l.labSpecimen(c, m.LabChartsRating(), "bgmRating · ratingMeta", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("chart-rating-tabs"), &ch.ratingIdx, m.LabChartsRatingMine(), m.LabChartsRatingPublic(), m.LabChartsRatingNone())
-		})
-		l.chartsRating(c, ch)
+	canvas := kitTokens().Canvas
+	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里，内容要自己跟上。
+	ui.Dynamic(func() {
+		epoch.Get()
+		l.chartsPageBody(c, m, ch, canvas)
 	})
-	l.labSpecimenOn(c, canvas, m.LabChartsStats(), "statsBlock · heatMap · statsTop · homeCardFace", func() {
-		ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-			capsuleTabs(c.Key("chart-stats-width"), &ch.statsIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
-			capsuleTabs(c.Key("chart-stats-data"), &ch.statsData, m.LabChartsYear(), m.LabChartsFresh())
-			softButton(c.Key("chart-stats-replay"), m.LabChartsReplay()).OnClick(func() {
+}
+
+func (l *labState) chartsPageBody(c *ui.Context, m locales.Messages, ch *labChartData, canvas style.Color) {
+	l.labSpecimen(m.LabChartsRating(), "bgmRating · ratingMeta", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&ch.ratingIdx, m.LabChartsRatingMine(), m.LabChartsRatingPublic(), m.LabChartsRatingNone())
+		})
+		l.chartsRating(ch)
+	})
+	l.labSpecimenOn(canvas, m.LabChartsStats(), "statsBlock · heatMap · statsTop · homeCardFace", func() {
+		ui.Row().Style(style.Gap(12), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			capsuleTabs(&ch.statsIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsWide())
+			capsuleTabs(&ch.statsData, m.LabChartsYear(), m.LabChartsFresh())
+			softButton(m.LabChartsReplay()).OnClick(act(func() {
 				ch.statsYear.stats.enterAt = c.Now()
 				ch.statsFresh.stats.enterAt = c.Now()
 				l.logEvent(m.LabChartsReplay())
-			})
+			}))
 		})
 		p := ch.statsYear
 		if ch.statsData == 1 {
 			p = ch.statsFresh
 		}
-		l.labHomeCard(c, "stats", p, ch.statsIdx, false)
+		l.labHomeCard("stats", p, ch.statsIdx, false)
 	})
-	l.labSpecimenOn(c, canvas, m.LabChartsWeek(), "weekBlock · weekBarChart · weekLanes · homeCardFace", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("chart-week-tabs"), &ch.weekIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsEmpty())
+	l.labSpecimenOn(canvas, m.LabChartsWeek(), "weekBlock · weekBarChart · weekLanes · homeCardFace", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&ch.weekIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsEmpty())
 		})
 		p, w := ch.week, ch.weekIdx
 		if ch.weekIdx == 2 {
 			p, w = ch.weekQuiet, 1
 		}
-		l.labHomeCard(c, "week", p, w, true)
-		l.chartsInertNote(c)
+		l.labHomeCard("week", p, w, true)
+		l.chartsInertNote()
 	})
-	l.labSpecimenOn(c, canvas, m.LabChartsMonth(), "monthBlock · monthGrid · monthSide · homeCardFace", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("chart-month-tabs"), &ch.monthIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsLoading())
+	l.labSpecimenOn(canvas, m.LabChartsMonth(), "monthBlock · monthGrid · monthSide · homeCardFace", func() {
+		ui.Row().Children(func() {
+			capsuleTabs(&ch.monthIdx, m.LabChartsHalf(), m.LabChartsFull(), m.LabChartsLoading())
 		})
 		p, w := ch.week, ch.monthIdx
 		if ch.monthIdx == 2 {
 			p, w = ch.monthWait, 1
 		}
-		l.labHomeCard(c, "month", p, w, true)
-		l.chartsInertNote(c)
+		l.labHomeCard("month", p, w, true)
+		l.chartsInertNote()
 	})
 }
 
 // chartsRating 把评分分布放在详情页侧栏的宽度里看。
-func (l *labState) chartsRating(c *ui.Context, ch *labChartData) {
+func (l *labState) chartsRating(ch *labChartData) {
+	c := ui.Current()
 	s := &bangumi.Subject{ID: 1, Name: "Sōsō no Context", NameCN: ch.works[0].title}
 	var mine *backend.Track
 	switch ch.ratingIdx {
@@ -243,52 +254,58 @@ func (l *labState) chartsRating(c *ui.Context, ch *labChartData) {
 		}
 	}
 	// 「更多」会打开挂在详情页上的 Bangumi 信息面板，Lab 没有详情页，所以整块不接指针。
-	ui.Column(c.Key("chart-rating")).Width(asideW).IgnoreInput(true).Children(func() {
-		l.host.bgmRating(c, &detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
+	ui.Column().Key("chart-rating").Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
+		l.host.bgmRating(&detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
 	})
-	ui.Text(c, locales.In(c.Locale()).LabChartsRatingInertHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkMuted).Wrap()
+	ui.Text(locales.In(c.Locale()).LabChartsRatingInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }
 
 // labHomeCard 用首页的卡片外壳画一张小组件：宽度按首页网格的半宽、整宽算；宽屏固定 1360，放进横向滚动里看最宽一档的排法。
-func (l *labState) labHomeCard(c *ui.Context, id string, p *homePage, width int, inert bool) {
-	wrap := ui.Column(c.Key("chart-wrap-" + id)).FillWidth()
-	avail := wrap.LayoutBounds().W
-	if avail <= 0 {
-		avail = 880
-	}
-	w := avail
-	switch width {
-	case 0:
-		w = home.HalfW(avail)
-	case 2:
-		w = 1360
-	}
-	mod := homeModuleByID(id)
-	inner := w
-	if !mod.bare {
-		inner -= 2 * homeCardPad
-	}
-	b, ok := mod.block(l.host, p, max(inner, 0))
-	card := func() {
-		frame := ui.Column(c.Key("chart-card-" + id)).Width(w).Height(home.CardH).Radius(chromeR).Shrink(0).
-			Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
-		homeCardFrame(frame, mod, c.Theme())
-		frame.Children(func() {
-			if ok {
-				homeCardFace(c, mod, b, inert)
+func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
+	c := ui.Current()
+	wrap := ui.Column().Key("chart-wrap-" + id).Style(style.Width(style.Fill))
+	sz := wrap.Size()
+	wrap.Children(func() {
+		// 宽屏档比容器宽才横滚；容器宽要等排出来，分段档位由外层 epoch 重建带进来。
+		ui.Dynamic(func() {
+			avail := sz.Get().Width
+			if avail <= 0 {
+				avail = 880
+			}
+			w := avail
+			switch width {
+			case 0:
+				w = home.HalfW(avail)
+			case 2:
+				w = 1360
+			}
+			mod := homeModuleByID(id)
+			inner := w
+			if !mod.bare {
+				inner -= 2 * homeCardPad
+			}
+			b, ok := mod.block(l.host, p, max(inner, 0))
+			card := func() {
+				frame := ui.Column().Key("chart-card-"+id).Style(style.Width(w), style.Height(home.CardH), style.Radius(chromeR), style.NoShrink(true)).
+					Role(ui.RoleGroup).Label(homeModuleTitle(locales.In(c.Locale()), id))
+				homeCardFrame(frame, mod, ui.Untrack(c.Theme))
+				frame.Children(func() {
+					if ok {
+						homeCardFace(mod, b, inert)
+					}
+				})
+			}
+			if w > avail {
+				ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Key("chart-scroll-" + id).Children(card)
+			} else {
+				card()
 			}
 		})
-	}
-	wrap.Children(func() {
-		if w > avail {
-			ui.ScrollHorizontal(c.Key("chart-scroll-" + id)).FillWidth().Children(card)
-		} else {
-			card()
-		}
 	})
 }
 
 // 这一周、本月更新里的封面会打开详情，Lab 没连服务端，卡片内容跟首页编辑模式一样不接指针。
-func (l *labState) chartsInertNote(c *ui.Context) {
-	ui.Text(c, locales.In(c.Locale()).LabChartsInertHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkMuted).Wrap()
+func (l *labState) chartsInertNote() {
+	c := ui.Current()
+	ui.Text(locales.In(c.Locale()).LabChartsInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

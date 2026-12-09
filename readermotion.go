@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,6 +16,8 @@ type screenShot struct {
 	snap *ui.Canvas
 	size ui.Point // 截图时的窗口尺寸，变化后不再覆盖
 	shot bool
+	// taken 在截到画面时调一次。绘制时布局已经算完，要和画面对得上的位置在这里读。
+	taken func()
 }
 
 // 效果层每帧重绘，因此将内容另存到独立 Canvas 持久化。
@@ -34,12 +37,15 @@ func (f shotCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, 
 		cp.ImageRegion(content, ui.Rect{}, ui.Rect{W: float32(w), H: float32(h)}, ui.ImageOptions{})
 	})
 	s.size, s.shot = ui.Point{X: box.W, Y: box.H}, true
+	if s.taken != nil {
+		s.taken()
+	}
 }
 
-// rect 为入口上一帧在窗口中的位置；滚出视野或不在当前页时为空。
-type readerEntry struct {
-	key    string
-	rect   ui.Rect
+// 保留模式下建元素时还没有布局，也不会因为点了某一行而重建它：各入口建好时先登记，位置等过渡要用时再读。
+// 撤掉的元素读出来是空矩形。
+type readerDoor struct {
+	el     ui.Element
 	radius float32
 }
 
@@ -53,24 +59,16 @@ func entryKey(kind string, id int) string { return kind + ":" + strconv.Itoa(id)
 
 const entryChapter = "ch"
 
-func (a *app) enterFrom(key string) {
-	if a.entry.key != key {
-		a.entry = readerEntry{key: key}
-	}
-}
+func (a *app) enterFrom(key string) { a.entry = key }
 
 func (a *app) entryAt(key string, e ui.Element, radius float32) {
-	if a.entry.key != key {
-		return
+	if a.doors == nil {
+		a.doors = map[string]readerDoor{}
 	}
-	a.entry.rect, a.entry.radius = e.Bounds(), radius
-	// 退场期间隐藏原入口，改由收缩框内的 faceCamera 绘制，落位瞬间无缝接管。
-	if m := a.motion; m != nil && m.exit && m.run {
-		e.Effect(faceCamera{m})
-	}
+	a.doors[key] = readerDoor{e, radius}
 }
 
-// m.door.W == 0（入口尚未上报位置或已滚出视野）时原地照常绘制，避免短暂消失。
+// m.door.W == 0（入口尚未布局或已滚出视野）时原地照常绘制，避免短暂消失。
 type faceCamera struct{ m *readerMotion }
 
 func (faceCamera) EffectMargin() ui.Point { return ui.Point{} }
@@ -99,12 +97,21 @@ type readerMotion struct {
 	door       ui.Rect // 为空时居中略缩淡入淡出
 	doorR      float32
 	face       *ui.Canvas
+	faced      ui.Element // 正挂着 faceCamera 的入口
 }
 
-func (a *app) motionTick(c *ui.Context) {
+func (a *app) dropMotion() {
+	if m := a.motion; m != nil {
+		m.faced.Effect(nil)
+		a.motion = nil
+	}
+}
+
+func (a *app) motionTick() bool {
+	c := ui.Current()
 	m := a.motion
 	if m == nil {
-		return
+		return false
 	}
 	// 状态不匹配（如登录过期或切换服务端）时立即中止过渡。
 	want := screenReader
@@ -112,33 +119,51 @@ func (a *app) motionTick(c *ui.Context) {
 		want = screenMain
 	}
 	if a.screen != want || (want == screenReader) != (a.reader != nil) {
-		a.motion = nil
-		return
+		a.dropMotion()
+		return false
 	}
 	now, reduce := c.Now(), a.reduceMotion
 	if !m.run {
 		if m.builds++; !m.shot && m.builds <= shiftPatience && !reduce {
-			c.AnimationFrame()
-			return
+			return true
 		}
 		if m.exit {
 			a.leaveReader()
 		}
 		if !m.shot || reduce {
-			a.motion = nil
-			return
+			a.dropMotion()
+			return false
 		}
 		m.run, m.start = true, now
 	}
 	if reduce || now.Sub(m.start) >= flightDuration {
-		a.motion = nil
+		a.dropMotion()
+		return false
+	}
+	a.markDoor()
+	return true
+}
+
+// markDoor 记下入口现在的位置。读到的是上一次布局的结果，刚重建、还没布局的元素是空的，那时留着先前记下的。
+// 进场在截主界面时记（taken）；退场时主界面是新建的，换过去以后每帧跟着读。
+func (a *app) markDoor() {
+	m := a.motion
+	d := a.doors[a.entry]
+	r := d.el.Bounds()
+	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	// 入口位置在列表布局阶段上报，晚于本帧覆盖层绘制，因此延迟到下一帧开头采集。
-	if r := a.entry.rect; r.W > 0 && r.H > 0 && r.X+r.W/2 >= 0 && r.X+r.W/2 <= m.size.X && r.Y+r.H/2 >= 0 && r.Y+r.H/2 <= m.size.Y {
-		m.door, m.doorR = r, a.entry.radius
+	// 还没截图时不知道画面多大
+	if m.shot && (r.X+r.W/2 < 0 || r.X+r.W/2 > m.size.X || r.Y+r.H/2 < 0 || r.Y+r.H/2 > m.size.Y) {
+		return
 	}
-	c.AnimationFrame()
+	m.door, m.doorR = r, d.radius
+	// 退场期间隐藏原入口，改由收缩框内的 faceCamera 绘制，落位瞬间无缝接管。
+	if m.exit && m.faced != d.el {
+		m.faced.Effect(nil)
+		m.faced = d.el
+		d.el.Effect(faceCamera{m})
+	}
 }
 
 func (m *readerMotion) entering() bool { return m != nil && !m.exit && m.run }
@@ -170,9 +195,9 @@ func (m *readerMotion) shade(k float32) (page, face float32) {
 }
 
 // 必须建在框的子元素中，外框的圆角 Clip 才能裁剪到它。
-func (m *readerMotion) faceLayer(c *ui.Context, alpha float32, bmp func() (*ui.Bitmap, ui.Rect)) {
+func (m *readerMotion) faceLayer(alpha float32, bmp func() (*ui.Bitmap, ui.Rect)) {
 	door := m.door
-	ui.Box(c.Key("face")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(alpha).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Key("face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Opacity(alpha)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		b, src := bmp()
 		if b == nil || door.W == 0 {
 			return
@@ -182,65 +207,162 @@ func (m *readerMotion) faceLayer(c *ui.Context, alpha float32, bmp func() (*ui.B
 	})
 }
 
-func (a *app) readerCover(c *ui.Context, w, h float32) {
-	m := a.motion
-	if m == nil || !m.exit || !m.run || w != m.size.X || h != m.size.Y {
-		return
-	}
-	rect, radius, zoom, k := m.pose(c.Now())
-	page, face := m.shade(k)
-	ui.Box(c.Key("readerCover")).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(radius).Clip().
-		IgnoreInput(true).Children(func() {
-		// 圆角 Clip 只裁剪子元素，不裁剪自身 Draw
-		ui.Box(c.Key("page")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(page).Draw(func(p *ui.Painter, r ui.Rect) {
-			pw, ph := m.snap.Size()
-			sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
-			p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
+func (a *app) readerCover(w, h float32) {
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool {
+		m := a.motion
+		if m == nil || !m.exit || !m.run {
+			return false
+		}
+		sz := winSize.Get()
+		cw, ch := w, h
+		if cw <= 0 || ch <= 0 {
+			cw, ch = sz.Width, sz.Height
+		}
+		return cw == m.size.X && ch == m.size.Y
+	}), func() {
+		m := a.motion
+		if m == nil {
+			return
+		}
+		tick := ui.NewSignal(0)
+		loop := ui.OnFrame(func(_ ui.Frame) bool {
+			tick.Update(func(n int) int { return n + 1 })
+			return a.motion == m && m.exit && m.run
 		})
-		m.faceLayer(c, face, func() (*ui.Bitmap, ui.Rect) {
-			if m.face == nil {
-				return nil, ui.Rect{}
-			}
-			return m.face.Bitmap(), ui.Rect{}
+		loop.Start()
+		pose := func() (ui.Rect, float32, float32, float32) {
+			tick.Get()
+			return m.pose(c.Now())
+		}
+		ui.Box().Key("readerCover").Style(
+			style.Position(style.Absolute), style.Overflow(style.Clip),
+			style.Dynamic(func() style.Attr {
+				rect, radius, _, _ := pose()
+				return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius))
+			}),
+		).IgnoreInput(true).Children(func() {
+			// 圆角 Clip 只裁剪子元素，不裁剪自身 Draw
+			ui.Box().Key("page").Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.Opacity(func() float32 {
+					_, _, _, k := pose()
+					page, _ := m.shade(k)
+					return page
+				}),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				if m.snap == nil {
+					return
+				}
+				rect, _, zoom, _ := m.pose(c.Now())
+				pw, ph := m.snap.Size()
+				sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
+				p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
+			})
+			ui.Box().Key("face").Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.Opacity(func() float32 {
+					_, _, _, k := pose()
+					_, face := m.shade(k)
+					return face
+				}),
+			).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				door := m.door
+				if m.face == nil || door.W == 0 {
+					return
+				}
+				h := door.H * r.W / door.W
+				p.ImageRegion(m.face.Bitmap(), ui.Rect{}, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.ImageOptions{})
+			})
 		})
 	})
 }
 
 // back 与 frame 节点始终保留，避免展开结束时重置子树身份；返回最外层元素供采集指针位置。
-func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
-	m := a.motion
-	root := ui.Box(c).Fill()
-	if m != nil && m.exit {
-		root.Effect(shotCamera{&m.screenShot})
-	}
-	// 从最外层读取窗口尺寸：内层 frame 在展开首帧尚处于缩放态且未排版，否则底栏首帧会延迟显示。
-	if r, b := a.reader, root.LayoutBounds(); b.W > 0 && len(r.pages) > 0 {
-		r.viewW, r.viewH = b.W, b.H
-		r.settlePan()
-	}
-	return root.Children(func() {
-		back := ui.Box(c.Key("back")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true)
-		frame := ui.Box(c.Key("frame")).Absolute().Clip()
-		if !m.entering() {
-			frame.Left(0).Top(0).Right(0).Bottom(0).Children(func() {
-				ui.Box(c.Key("body")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Clip().Background(bg).Children(body)
-			})
-			return
+func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
+	c := ui.Current()
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Effect(func() {
+		epoch.Get()
+		if m := a.motion; m != nil && m.exit && !m.run {
+			root.Effect(shotCamera{&m.screenShot})
+		} else {
+			root.Effect(nil)
 		}
-		rect, radius, zoom, k := m.pose(c.Now())
-		page, face := m.shade(k)
-		back.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W == m.size.X && r.H == m.size.Y {
+	})
+
+	tick := ui.NewSignal(0)
+	loop := ui.OnFrame(func(_ ui.Frame) bool {
+		tick.Update(func(n int) int { return n + 1 })
+		return a.motion.entering()
+	})
+	ui.Effect(func() {
+		epoch.Get()
+		if a.motion.entering() {
+			loop.Start()
+		}
+	})
+
+	return root.Children(func() {
+		ui.Box().Key("back").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			if m := a.motion; m.entering() && m.snap != nil && r.W == m.size.X && r.H == m.size.Y {
 				p.ImageRegion(m.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
 			}
 		})
-		frame.Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(radius).Opacity(page).Children(func() {
-			ui.Box(c.Key("body")).Absolute().Left((rect.W-m.size.X)/2).Top((rect.H-m.size.Y)/2).Size(m.size.X, m.size.Y).
-				Scale(zoom, zoom).Clip().Background(bg).Children(body)
-			m.faceLayer(c, face, func() (*ui.Bitmap, ui.Rect) {
-				pw, _ := m.snap.Size()
-				s := float32(pw) / m.size.X
-				return m.snap.Bitmap(), ui.Rect{X: m.door.X * s, Y: m.door.Y * s, W: m.door.W * s, H: m.door.H * s}
+		ui.Box().Key("frame").Style(
+			style.Position(style.Absolute), style.Overflow(style.Clip),
+			style.Dynamic(func() style.Attr {
+				epoch.Get()
+				if m := a.motion; m.entering() {
+					tick.Get()
+					rect, radius, _, k := m.pose(c.Now())
+					page, _ := m.shade(k)
+					return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius), style.Opacity(page))
+				}
+				return style.Of(style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+			}),
+		).Children(func() {
+			ui.Box().Key("body").Style(
+				style.Position(style.Absolute), style.Overflow(style.Clip), style.Background(bg),
+				style.Dynamic(func() style.Attr {
+					epoch.Get()
+					if m := a.motion; m.entering() {
+						tick.Get()
+						rect, _, zoom, _ := m.pose(c.Now())
+						return style.Of(
+							style.Left((rect.W-m.size.X)/2), style.Top((rect.H-m.size.Y)/2),
+							style.Width(m.size.X), style.Height(m.size.Y),
+							style.Origin(0.5, 0.5), style.Pose(style.Transform{Scale: zoom}),
+						)
+					}
+					return style.Of(style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+				}),
+			).Children(body)
+			ui.Show(live(func() bool { return a.motion.entering() }), func() {
+				ui.Box().Key("face").Style(
+					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+					style.Opacity(func() float32 {
+						tick.Get()
+						m := a.motion
+						if !m.entering() {
+							return 0
+						}
+						_, _, _, k := m.pose(c.Now())
+						_, face := m.shade(k)
+						return face
+					}),
+				).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					m := a.motion
+					if !m.entering() || m.snap == nil || m.door.W == 0 {
+						return
+					}
+					pw, ph := m.snap.Size()
+					sx, sy := float32(pw)/m.size.X, float32(ph)/m.size.Y
+					src := ui.Rect{X: m.door.X * sx, Y: m.door.Y * sy, W: m.door.W * sx, H: m.door.H * sy}
+					h := m.door.H * r.W / m.door.W
+					p.ImageRegion(m.snap.Bitmap(), src, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.ImageOptions{})
+				})
 			})
 		})
 	})
@@ -278,14 +400,13 @@ func (a *app) closeReader() {
 	}
 	// 展开途中或断网书架均不演退场（展开中截图是半张混合画面，断网无主界面可垫）
 	if a.reduceMotion || m != nil || a.conn == nil || len(a.reader.pages) == 0 {
-		a.motion = nil
+		a.dropMotion()
 		a.leaveReader()
 		return
 	}
 	// 章节行入口退回当前正读的那一话，而非进入时的那一话
-	if r := a.reader; strings.HasPrefix(a.entry.key, entryChapter+":") {
-		a.entry.key = entryKey(entryChapter, r.d.chapters[r.pages[r.index].ch].id)
+	if r := a.reader; strings.HasPrefix(a.entry, entryChapter+":") {
+		a.entry = entryKey(entryChapter, r.d.chapters[r.pages[r.index].ch].id)
 	}
-	a.entry.rect = ui.Rect{} // 清空旧矩形，等切回主界面后重新采集
 	a.motion = &readerMotion{exit: true}
 }

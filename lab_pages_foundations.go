@@ -4,18 +4,20 @@ import (
 	"fmt"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (l *labState) foundationsPage(c *ui.Context) {
-	tk := kitTokens(c)
+func (l *labState) foundationsPage() {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
 
 	// 1. 语义色彩与表面层次
-	l.labSpecimen(c, m.LabFoundColors(), "Semantic Tokens · ≥ 4.5:1", func() {
+	l.labSpecimen(m.LabFoundColors(), "Semantic Tokens · ≥ 4.5:1", func() {
 		swatches := []struct {
 			name, role string
-			col        ui.Color
+			col        style.Color
 			border     bool
 		}{
 			{"Canvas", "画布底色", tk.Canvas, true},
@@ -30,26 +32,27 @@ func (l *labState) foundationsPage(c *ui.Context) {
 			{"Warning", "提醒 / 警告", tk.Warning, false},
 			{"Danger", "错误 / 危险", tk.Danger, false},
 		}
-		ui.Row(c).Wrap().Gap(10).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
 			for _, s := range swatches {
-				ui.Column(c).Width(124).Gap(6).Children(func() {
-					box := ui.Box(c).Height(44).Radius(radiusMD).Background(s.col)
+				ui.Column().Style(style.Width(124), style.Gap(6)).Children(func() {
+					attrs := []style.Attr{style.Height(44), style.Radius(radiusMD), style.Background(s.col)}
 					if s.border {
-						box.Border(1, tk.Border)
+						attrs = append(attrs, style.BorderWidth(1), style.BorderColor(tk.Border))
 					}
-					ui.Text(c, s.name).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Box().Style(attrs...)
+					ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 					valStr := fmt.Sprintf("#%02x%02x%02x", s.col.R, s.col.G, s.col.B)
 					if s.col.A < 255 {
 						valStr = fmt.Sprintf("%s · %d%%", valStr, int(float32(s.col.A)*100/255+0.5))
 					}
-					ui.Text(c, fmt.Sprintf("%s · %s", s.role, valStr)).
-						FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine()
+					ui.Textf("%s · %s", s.role, valStr).
+						Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 				})
 			}
 		})
 
 		// 明暗双主题并置对比条（演示 ui.Themed 局部切换）
-		ui.Row(c).Wrap().Gap(12).Margin(6, 0, 0, 0).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(12), style.Margin(6, 0, 0, 0)).Children(func() {
 			for _, pair := range []struct {
 				label string
 				th    *ui.Theme
@@ -57,18 +60,17 @@ func (l *labState) foundationsPage(c *ui.Context) {
 				{m.LabFoundLightBase(), lightTheme},
 				{m.LabFoundDarkBase(), darkTheme},
 			} {
-				ptk := kitTokensFor(pair.th, kitPrefs(c).HighContrast)
-				ui.Themed(c.Key("dual-"+pair.label), pair.th).Grow(1).Basis(260).Padding(14).Radius(radiusMD).
-					Background(ptk.Canvas).Border(1, ptk.Border).Children(func() {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).Gap(2).Children(func() {
-							ui.Text(c, pair.label).FontSize(fontBody).FontWeight(600).TextColor(ptk.Ink)
-							ui.Text(c, m.LabFoundMonoHint()).FontSize(fontSmall).TextColor(ptk.InkMuted)
+				ptk := kitTokensFor(pair.th, kitPrefs().HighContrast)
+				ui.Themed(pair.th).Key("dual-"+pair.label).Style(style.Grow(1), style.Basis(260), style.Padding(14), style.Radius(radiusMD), style.Background(ptk.Canvas), style.BorderWidth(1), style.BorderColor(ptk.Border)).Children(func() {
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+							ui.Text(pair.label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ptk.Ink))
+							ui.Text(m.LabFoundMonoHint()).Style(style.FontSize(fontSmall), style.TextColor(ptk.InkMuted))
 						})
-						kitButton(c.Key("dual-btn-"+pair.label), m.LabFoundPrimaryAction(), kitButtonOpts{
+						kitButton(m.LabFoundPrimaryAction(), kitButtonOpts{
 							Variant: btnPrimary,
 							Size:    sizeSM,
-						}).OnClick(func() { l.logEvent(pair.label) })
+						}).OnClick(act(func() { l.logEvent(pair.label) }))
 					})
 				})
 			}
@@ -76,7 +78,7 @@ func (l *labState) foundationsPage(c *ui.Context) {
 	})
 
 	// 2. 五档排版标尺
-	l.labSpecimen(c, m.LabFoundTypography(), "Space Grotesk + Noto Sans SC", func() {
+	l.labSpecimen(m.LabFoundTypography(), "Space Grotesk + Noto Sans SC", func() {
 		sample := l.copy(
 			"阅读进度同步与离线书架 · Chapter 128",
 			"跨设备阅读进度同步、液态玻璃折射材质与高清封面缓存管理 · Vol.14 Ch.128",
@@ -94,38 +96,38 @@ func (l *labState) foundationsPage(c *ui.Context) {
 			{"fontBody", "14 DIP · Regular", fontBody, 400},
 			{"fontSmall", "12 DIP · Muted · tnum", fontSmall, 400},
 		}
-		ui.Column(c).Gap(10).Children(func() {
+		ui.Column().Style(style.Gap(10)).Children(func() {
 			for _, tr := range tiers {
-				ui.Row(c).Gap(14).AlignItems(ui.Baseline).Children(func() {
-					ui.Column(c).Width(156).Shrink(0).Gap(1).Children(func() {
-						ui.Text(c, tr.token).FontSize(fontBody).FontWeight(600)
-						ui.Text(c, tr.spec).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum")
+				ui.Row().Style(style.Gap(14), style.Align(style.Baseline)).Children(func() {
+					ui.Column().Style(style.Width(156), style.NoShrink(true), style.Gap(1)).Children(func() {
+						ui.Text(tr.token).Style(style.FontSize(fontBody), style.FontWeight(600))
+						ui.Text(tr.spec).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 					})
 					var tx ui.Element
 					switch tr.token {
 					case "fontPage":
-						tx = ui.Text(c, sample).FontSize(fontPage).FontWeight(700)
+						tx = ui.Text(sample).Style(style.FontSize(fontPage), style.FontWeight(700))
 					case "fontHead":
-						tx = ui.Text(c, sample).FontSize(fontHead).FontWeight(600)
+						tx = ui.Text(sample).Style(style.FontSize(fontHead), style.FontWeight(600))
 					case "fontTitle":
-						tx = ui.Text(c, sample).FontSize(fontTitle).FontWeight(600)
+						tx = ui.Text(sample).Style(style.FontSize(fontTitle), style.FontWeight(600))
 					case "fontBody":
-						tx = ui.Text(c, sample).FontSize(fontBody)
+						tx = ui.Text(sample).Style(style.FontSize(fontBody))
 					default:
-						tx = ui.Text(c, sample).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum")
+						tx = ui.Text(sample).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"))
 					}
-					tx.SingleLine().Grow(1).MinWidth(0)
+					tx.Style(style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				})
 			}
 		})
 	})
 
 	// 3. 间距标尺与同心圆角几何
-	l.labSpecimen(c, m.LabFoundSpacing(), "innerR = outerR − inset", func() {
-		ui.Row(c).Wrap().Gap(24).AlignItems(ui.Start).Children(func() {
+	l.labSpecimen(m.LabFoundSpacing(), "innerR = outerR − inset", func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Start)).Children(func() {
 			// 间距柱状标尺
-			ui.Column(c).Grow(1).Basis(280).Gap(8).Children(func() {
-				ui.Text(c, m.LabFoundSpaceScale()).FontSize(fontBody).FontWeight(600)
+			ui.Column().Style(style.Grow(1), style.Basis(280), style.Gap(8)).Children(func() {
+				ui.Text(m.LabFoundSpaceScale()).Style(style.FontSize(fontBody), style.FontWeight(600))
 				for _, sp := range []struct {
 					name string
 					px   float32
@@ -138,35 +140,32 @@ func (l *labState) foundationsPage(c *ui.Context) {
 					{"space6 · 24", space6},
 					{"space8 · 32", space8},
 				} {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, sp.name).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Width(88)
-						ui.Box(c).Width(sp.px * 4).Height(10).Radius(5).Background(tk.Accent)
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						ui.Text(sp.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(88))
+						ui.Box().Style(style.Width(sp.px*4), style.Height(10), style.Radius(5), style.Background(tk.Accent))
 					})
 				}
 			})
 
 			// 同心圆角嵌套示意（24 -> pad 12 -> 12 与 44 -> pad 4 -> 36）
-			ui.Column(c).Grow(1).Basis(300).Gap(10).Children(func() {
-				ui.Text(c, m.LabFoundConcentric()).FontSize(fontBody).FontWeight(600)
-				ui.Row(c).Gap(16).AlignItems(ui.Center).Wrap().Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(300), style.Gap(10)).Children(func() {
+				ui.Text(m.LabFoundConcentric()).Style(style.FontSize(fontBody), style.FontWeight(600))
+				ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Wrap(true)).Children(func() {
 					// 面板外 24 + 内边距 12 -> 子项圆角 12
-					ui.Box(c).Size(136, 92).Padding(menuPad).Radius(menuR).Background(tk.SurfaceSubtle).Border(1, tk.Border).
+					ui.Box().Style(style.Width(136), style.Height(92), style.Padding(menuPad), style.Radius(menuR), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).
 						Children(func() {
-							ui.Box(c).Fill().Radius(menuItemR).Center().Background(tk.SurfaceElevated).Border(1, tk.BorderStrong).
+							ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).
 								Children(func() {
-									ui.Text(c, "R24 → R12").FontSize(fontSmall).FontWeight(600).FontFeatures("tnum")
+									ui.Text("R24 → R12").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
 								})
 						})
 					// 顶条高 44 (R22) + 内边距 4 -> 按钮高 36 (R18)
-					ui.Row(c).Height(barH).Padding(barPad).Gap(6).Radius(capsR).AlignItems(ui.Center).
-						Background(tk.SurfaceSubtle).Border(1, tk.Border).Children(func() {
-						ui.Box(c).Height(barBtn).Padding(0, 14).Radius(ctrlR).Center().
-							Background(tk.SurfaceElevated).Border(1, tk.BorderStrong).Children(func() {
-							ui.Text(c, "H44 → H36").FontSize(fontSmall).FontWeight(600).FontFeatures("tnum")
+					ui.Row().Style(style.Height(barH), style.Padding(barPad), style.Gap(6), style.Radius(capsR), style.Align(style.Center), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).Children(func() {
+						ui.Box().Style(style.Height(barBtn), style.Padding(0, 14), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).Children(func() {
+							ui.Text("H44 → H36").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
 						})
-						ui.Box(c).Size(barBtn, barBtn).Radius(ctrlR).Center().
-							Background(tk.Accent).Children(func() {
-							ui.Icon(c, iconLabSparkles).Size(14, 14).TextColor(tk.InkOnAccent)
+						ui.Box().Style(style.Width(barBtn), style.Height(barBtn), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.Accent)).Children(func() {
+							ui.Icon(iconLabSparkles).Style(style.Width(14), style.Height(14), style.TextColor(tk.InkOnAccent))
 						})
 					})
 				})
@@ -175,52 +174,61 @@ func (l *labState) foundationsPage(c *ui.Context) {
 	})
 
 	// 4. 液态玻璃材质舞台 + 实时调参面板
-	l.labSpecimen(c, m.LabFoundGlass(), "Snell Refraction · 4.5:1 Adaptive Ink", func() {
-		glassPreview(c)
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			label := m.LabFoundTunerOpen()
-			if l.showGlassTuner {
-				label = m.LabFoundTunerClose()
-			}
-			kitButton(c.Key("lab-tuner-toggle"), label, kitButtonOpts{
+	l.labSpecimen(m.LabFoundGlass(), "Snell Refraction · 4.5:1 Adaptive Ink", func() {
+		glassPreview()
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			kitButton("", kitButtonOpts{
 				Variant: btnSecondary,
 				Size:    sizeSM,
 				Icon:    iconLabTune,
-			}).OnClick(func() {
+				Text: live(func() string {
+					if l.showGlassTuner {
+						return m.LabFoundTunerClose()
+					}
+					return m.LabFoundTunerOpen()
+				}),
+			}).OnClick(act(func() {
 				l.showGlassTuner = !l.showGlassTuner
-				l.logEvent(label)
-			})
-			kitButton(c.Key("lab-tuner-reset"), m.LabFoundTunerReset(), kitButtonOpts{
+				if l.showGlassTuner {
+					l.logEvent(m.LabFoundTunerClose())
+				} else {
+					l.logEvent(m.LabFoundTunerOpen())
+				}
+			}))
+			kitButton(m.LabFoundTunerReset(), kitButtonOpts{
 				Variant: btnGhost,
 				Size:    sizeSM,
-			}).OnClick(func() {
+			}).OnClick(act(func() {
 				dark := c.Theme().Dark
 				setGlassTuning(dark, glassDefaults(dark))
 				l.logEvent(m.LabFoundTunerReset())
-			})
+			}))
 		})
-		if l.showGlassTuner {
-			dark := c.Theme().Dark
-			cur := glassTuned[b2i(dark)]
-			ui.Column(c).Gap(4).Margin(4, 0, 0, 0).Children(func() {
+		ui.Show(live(func() bool { return l.showGlassTuner }), func() {
+			dark := ui.Untrack(c.Theme).Dark
+			ui.Column().Style(style.Gap(4), style.Margin(4, 0, 0, 0)).Children(func() {
 				for _, gp := range glassParams {
-					f := gp.field(&cur)
-					v := float64(*f)
-					shown := v
-					if gp.format == "%.0f%%" {
-						shown = v * 100
-					}
-					ui.Row(c).Height(34).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, gp.id).FontSize(fontSmall).FontWeight(500).Width(120)
-						ui.Text(c, fmt.Sprintf(gp.format, shown)).FontSize(fontSmall).TextColor(tk.InkMuted).
-							FontFeatures("tnum").Width(44).TextAlign(ui.End)
-						if slider(c.Key("lab-gp-"+gp.id), &v, gp.min, gp.max).Step(gp.step).Width(240).Label(gp.id).Changed() {
-							*f = float32(v)
+					gp := gp
+					ui.Row().Style(style.Height(34), style.Gap(12), style.Align(style.Center)).Children(func() {
+						ui.Text(gp.id).Style(style.FontSize(fontSmall), style.FontWeight(500), style.Width(120))
+						ui.Text(live(func() string {
+							cur := glassTuned[b2i(dark)]
+							v := float64(*gp.field(&cur))
+							if gp.format == "%.0f%%" {
+								v *= 100
+							}
+							return fmt.Sprintf(gp.format, v)
+						})).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(44), style.TextAlign(style.End))
+						cur := glassTuned[b2i(dark)]
+						v := float64(*gp.field(&cur))
+						slider(&v, gp.min, gp.max, ui.SliderOptions{Step: gp.step}).Style(style.Width(240)).Label(gp.id).OnChange(act(func() {
+							cur := glassTuned[b2i(dark)]
+							*gp.field(&cur) = float32(v)
 							setGlassTuning(dark, cur)
-						}
+						}))
 					})
 				}
 			})
-		}
+		})
 	})
 }

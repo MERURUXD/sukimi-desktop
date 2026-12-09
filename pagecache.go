@@ -154,7 +154,8 @@ func (a *app) measurePageCache(clear bool) {
 	}()
 }
 
-func (a *app) pageCacheRow(c *ui.Context) {
+func (a *app) pageCacheRow() {
+	c := ui.Current()
 	if a.cacheRoot == "" {
 		return
 	}
@@ -163,9 +164,10 @@ func (a *app) pageCacheRow(c *ui.Context) {
 	}
 	m := locales.In(c.Locale())
 	p := &a.pageCache
-	settingRow(c, m.SettingsPageCache(), m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)), func() {
-		softButton(c.Key("settings-page-cache-clear"), m.SettingsPageCacheClear()).
-			Disabled(p.busy || p.used == 0).
-			OnClick(func() { a.measurePageCache(true) })
+	hint := live(func() string { return m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)) })
+	settingRowLive(m.SettingsPageCache(), hint, func() {
+		softButton(m.SettingsPageCacheClear()).
+			Disabled(live(func() bool { return p.busy || p.used == 0 })).
+			OnClick(act(func() { a.measurePageCache(true) }))
 	})
 }

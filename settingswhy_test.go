@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
 )
@@ -8,8 +9,8 @@ import (
 // 因另一项没开而变灰的设置项，悬停整行时说明要先开哪一项；那一项开了就没有提示。
 func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(1200, 2400)
-	h.a.cfg.ReaderDouble = false
+	h.tt.Resize(float32(1200), float32(2400))
+	act(func() { h.a.cfg.ReaderDouble = false })()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	openSettingsTab(h, "read")
@@ -21,8 +22,8 @@ func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 		t.Fatalf("变灰的「首页单独」悬停时没说原因；界面 %q", h.tt.Texts())
 	}
 
-	h.a.cfg.ReaderDouble = true
-	h.tt.Move(0, 0)
+	act(func() { h.a.cfg.ReaderDouble = true })()
+	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
 	h.tt.Advance(time.Second)
 	hoverRow(h, zh.SettingsFirstPageAlone())
 	h.tt.Advance(2 * time.Second)

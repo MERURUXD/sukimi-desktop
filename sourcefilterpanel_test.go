@@ -48,9 +48,9 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 
 	// 标题与输入框同名，坐标下移以点中输入框。
 	r, _ := h.tt.Find("书名包含")
-	h.tt.ClickAt(r.X+40, r.Y+r.H+8+17)
+	h.tt.ClickAt(ui.Point{X: r.X + 40, Y: r.Y + r.H + 8 + 17})
 	h.tt.Frame()
-	h.tt.Type("雾")
+	typeKeys(h.tt, "雾")
 	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })
 	h.click(zh.BrowseFilterReset())
 	h.until("重置", func() bool { return len(p.filters.draft) == 0 && !h.tt.HasText("雾") })
@@ -86,7 +86,12 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	if len(p.filters.applied) != 0 || p.tab != 0 {
 		t.Fatal("关掉面板却应用了草稿")
 	}
-	h.click(zh.BrowseFilter())
+	// 面板可能还在收起，按钮上盖着代它接点击的一块，按位置点
+	r, ok := h.tt.Find(zh.BrowseFilter())
+	if !ok {
+		t.Fatal("找不到筛选按钮")
+	}
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.until("重新打开", func() bool { return h.tt.HasText("顺序") })
 	if _, ok := p.filters.draft["4"]; ok {
 		t.Fatal("重新打开还留着上次没应用的草稿")
@@ -145,9 +150,9 @@ func TestSourceFilterPanelEnglish(t *testing.T) {
 		filters: sourceFilterState{loaded: true, model: []sourceFilter{}},
 	}
 	h.a.browse = &browse{open: p}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.sourceFilterButton(c, p)
-		h.a.sourceFilterPanel(c, p)
+	h.tt = newTester(func() {
+		h.a.sourceFilterButton(p)
+		h.a.sourceFilterPanel(p)
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()

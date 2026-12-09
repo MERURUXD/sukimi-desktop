@@ -4,13 +4,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestReaderShortcutTextFollowsLocale(t *testing.T) {
 	a := &app{cfg: &config{Reading: "rtl"}}
-	tt := newTester(func(c *ui.Context) { a.readerKeysPage(c) })
+	tt := newTester(func() { a.readerKeysPage() })
 
 	tests := []struct {
 		locale string

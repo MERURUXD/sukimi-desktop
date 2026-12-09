@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,55 +20,46 @@ var (
 	popInSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}
 	popInFade   = ui.Animation{Duration: 90 * time.Millisecond, NonMotion: true}
 
-	sheetExit = ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
-	menuExit  = ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: 80 * time.Millisecond}
+	sheetExit = fadeExit(100 * time.Millisecond)
+	menuExit  = fadeExit(80 * time.Millisecond)
 )
+
+// fadeExit 让元素离场时淡出。
+func fadeExit(d time.Duration) style.Attr {
+	return style.Of(style.Exit(style.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, ExitDuration: d}))
+}
 
 type popInKey struct{}
 type popInFadeKey struct{}
 
 func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
-// 缩放绕 e 的 TransformOrigin；ReduceMotion 时跳过含淡入淡出在内的全部过渡。
-func popIn(c *ui.Context, e ui.Element, from, rise float32, exit ui.ElementTransition) float32 {
-	if kitPrefs(c).ReduceMotion {
-		return 1
+// 缩放绕 e 的中心；ReduceMotion 时跳过含淡入淡出在内的全部过渡。返回淡入进度。
+func popIn(e ui.Element, from, rise float32, exit style.Attr) *ui.Animated {
+	if kitPrefs().ReduceMotion {
+		return ui.NewAnimated(1, popInFade)
 	}
-	e.Transition(exit)
-	fresh := false
-	ui.Local(e, popInKey{}, func() bool { fresh = true; return true })
-	if fresh {
-		e.Jump(popInKey{}, 0)
-		e.Jump(popInFadeKey{}, 0)
-	}
-	p := e.AnimateTo(popInKey{}, 1, popInSpring)
-	a := e.AnimateTo(popInFadeKey{}, 1, popInFade)
-	if s := lerp(from, 1, p); s != 1 {
-		e.Scale(s, s)
-	}
-	if y := rise * (1 - p); y != 0 {
-		e.Translate(0, y)
-	}
-	if a < 1 {
-		e.Opacity(a)
-	}
+	p, a := ui.NewAnimated(0, popInSpring), ui.NewAnimated(0, popInFade)
+	ui.OnFrame(func(ui.Frame) bool {
+		p.Set(1)
+		a.Set(1)
+		return false
+	})
+	e.Style(exit, style.Scale(func() float32 { return lerp(from, 1, p.Get()) }), style.Opacity(a.Get),
+		style.Dynamic(func() style.Attr { return style.Translate(0, rise*(1-p.Get())) }))
 	return a
 }
 
-// openDialog 是对话框的唯一入口。mygo 按浮层里的先后位置认元素：不定键时，排在前面的浮层
-// （比如打开它的那个菜单）一删，对话框就换了身份，重播进场并丢掉里面的状态。
-// 只在打开时定键：关着时 DialogBase 不建元素，没用掉的键会落到后面随便哪个元素上。
-func openDialog(c *ui.Context, key string, open *bool, fn func(backdrop, panel ui.Element)) {
-	if *open {
-		ui.DialogBase(c.Key(key), open, fn)
-	}
+// openDialog 是对话框的唯一入口。
+func openDialog(open *bool, fn func(backdrop, panel ui.Element)) {
+	ui.DialogBase(bridgeBool(open), fn)
 }
 
 // 退场淡出挂在 backdrop 上，随其子元素 panel 一同淡出。
-func sheetEnter(c *ui.Context, backdrop, panel ui.Element, dim float32) {
-	a := popIn(c, panel.TransformOrigin(0.5, 0.5), sheetEnterScale, sheetEnterY, ui.ElementTransition{})
-	backdrop.Background(ui.RGBA(0, 0, 0, dim*a))
-	if !kitPrefs(c).ReduceMotion {
-		backdrop.Transition(sheetExit)
+func sheetEnter(backdrop, panel ui.Element, dim float32) {
+	a := popIn(panel, sheetEnterScale, sheetEnterY, style.Of())
+	backdrop.Style(style.Background(func() style.Color { return style.RGBA(0, 0, 0, dim*a.Get()) }))
+	if !kitPrefs().ReduceMotion {
+		backdrop.Style(sheetExit)
 	}
 }

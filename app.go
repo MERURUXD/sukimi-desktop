@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,7 +67,8 @@ type app struct {
 	authProblem catalogError
 
 	section        string
-	mainNav        ui.Handle // 主侧栏，侧栏图标按它有没有焦点取色
+	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色
+	navFocused     bool
 	landing        string
 	mangas         []*manga
 	categories     []category
@@ -83,8 +85,6 @@ type app struct {
 	catSheet             *categorySheet
 	closeAsk             *closeAsk
 	trackSheet           *trackSheet
-	unbindShown          *trackRemoval
-	unbindOpen           bool
 	categoryWrite        categoryWrite
 	libraryQuery         int
 	removeConfirm        []int
@@ -94,11 +94,10 @@ type app struct {
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
 	visible              []*manga
-	shelfList            ui.ListState
+	shelfList            legacyListState
 	shelfCols            int
-	shelfCtrlY           float32
-	shelfCtrlSeen        bool
-	shelfSearch          ui.Handle
+	shelfBar             pageBar
+	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
 	heldNotices          []func() // 封面已取好、等 NSFW 标记读到再发的通知
 	heldFeeds            []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
@@ -122,6 +121,7 @@ type app struct {
 	strays                             map[int]*manga    // 非书库作品按 id 共用封面缓存
 	menu                               *popMenu
 	menus                              map[string]*choiceMenu
+	menuSweep                          *ui.FrameLoop
 	filterOpen                         bool
 	filterFromIsland                   bool
 	filterMotion                       popMotion
@@ -170,7 +170,8 @@ type app struct {
 	awakeRelease    func() // 阅读时屏幕常亮的解除函数
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
 	windowAway      bool   // 窗口藏到托盘或最小化了
-	entry           readerEntry
+	entry           string // 进阅读器时点的入口
+	doors           map[string]readerDoor
 	motion          *readerMotion
 	reduceMotion    bool         // 点击回调内无法读取 Context，每帧缓存
 	afterClick      func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
@@ -181,11 +182,11 @@ type app struct {
 	marks           markState
 	laterList       laterList
 	awayState       awayState
-	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不持久化
-	toasts          []ui.Toast // 等下一帧交给窗口的提示，见 feedback.go
-	toastAt         map[string]time.Time
-	floor           float32 // 本帧底部浮条的最高处，提示条叠在上面
-	toastsReset     bool    // 换了会话，下一帧关掉正显示的提示
+	nsfwRevealed    bool                // Shift + H 临时显示全部 NSFW，不持久化
+	toasts          []ui.Toast          // 等下一帧交给窗口的提示，见 feedback.go
+	floorMarks      []*float32          // 挂着的底部浮条各自离底边的高度，见 raiseFloor
+	floorTop        *ui.Signal[float32] // floorMarks 里的最高处，提示条叠在上面
+	toastsReset     bool                // 换了会话，下一帧关掉正显示的提示
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
@@ -258,6 +259,7 @@ func (a *app) resetSession() {
 	a.atLoginErr = nil
 	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
 	a.toasts, a.toastsReset = nil, true
+	touch()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -274,7 +276,8 @@ func (a *app) resetSession() {
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
-	a.entry, a.motion = readerEntry{}, nil
+	a.dropMotion()
+	a.entry, a.doors = "", nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
 	a.syncAwake()
 	a.leaveFullScreen()
@@ -283,7 +286,7 @@ func (a *app) resetSession() {
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
-	a.shelfCtrlY, a.shelfCtrlSeen = 0, false
+	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
@@ -375,11 +378,11 @@ func solidFocus(t *ui.Theme) *ui.Theme {
 
 func monochrome(t *ui.Theme) *ui.Theme {
 	if t.Dark {
-		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#f5f5f5"), ui.Hex("#ffffff"), ui.Hex("#d4d4d4"), ui.Hex("#171717")
+		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#f5f5f5"), style.Hex("#ffffff"), style.Hex("#d4d4d4"), style.Hex("#171717")
 	} else {
-		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#171717"), ui.Hex("#262626"), ui.Hex("#000000"), ui.Hex("#ffffff")
+		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#171717"), style.Hex("#262626"), style.Hex("#000000"), style.Hex("#ffffff")
 		// 浅色底不用纯白，否则无阴影的白玻璃无法与背景区分
-		t.Background = ui.Hex("#efefef")
+		t.Background = style.Hex("#efefef")
 	}
 	// 焦点框：半透明强调色加宽到 3，玻璃与实底上都看得清，又不像一道实线描边
 	t.Focus = t.Accent.Alpha(0.5)
@@ -395,155 +398,270 @@ const (
 	focusRoom = focusRingW + focusRingOffset
 )
 
-func (a *app) view(c *ui.Context) {
-	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
-	a.floor = 0
-	a.motionTick(c)
-	// 刚切换主题时需先按旧外观画一帧供 shiftTick 截图过渡
-	c.SetTheme(appTheme(a.shiftTick(c, c.Theme().Dark), c.Preferences().HighContrast))
-	switch a.screen {
-	case screenConnect:
-		a.connectView(c)
-	case screenLogin:
-		a.loginView(c)
-	case screenSetup:
-		a.setupView(c)
-	case screenMain:
-		a.mainView(c)
-	case screenOffline:
-		if a.off == nil {
-			a.screen = screenConnect
-			a.connectView(c)
-			break
-		}
-		a.offlineView(c)
-	case screenReader:
-		// 刚进阅读器时还要按主界面再画一帧，给展开的过渡拍下来垫在底下
-		if m := a.motion; m != nil && !m.exit && !m.run {
-			a.mainView(c)
-		} else {
-			a.readerView(c)
-		}
+func (a *app) view() {
+	a.menuSweep = ui.OnFrame(func(ui.Frame) bool {
+		a.sweepMenus()
+		return false
+	})
+	c := ui.Current()
+	a.now = c.Now()
+	tick = func() { a.now = c.Now() }
+	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
+	// 用 SetThemes 而不是 SetTheme：后者固定主题，不再跟随系统深浅色
+	// 玻璃换样式或调参（glassRev）后也换一份主题：材质在绘制时读全局参数，没动过的元素不会自己重画，
+	// mygo 又没有整窗重画的接口。
+	type palette struct {
+		highContrast bool
+		glass        int
 	}
-	a.downloadFeedback(c) // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
-	a.outageFeedback(c)
-	a.toastView(c)
-	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
-	a.sweepMenus()
+	ui.Watch(live(func() palette { return palette{c.Preferences().HighContrast, glassRev} }), func(p, _ palette) {
+		light, dark := *appTheme(false, p.highContrast), *appTheme(true, p.highContrast)
+		c.SetThemes(&light, &dark)
+	})
+	a.shiftDriver()
+	ui.Watch(func() bool { return c.Preferences().ReduceMotion }, func(v, _ bool) {
+		a.reduceMotion = v
+	})
+	ui.Watch(epoch.Get, func(_, _ int) {
+		a.now = c.Now()
+		a.downloadFeedback()
+		a.outageFeedback()
+	})
+	// 过零点刷新一次：按天分组、「今天 / 昨天」与首页周起点都在依赖版本号的绑定里读 a.now，
+	// 不刷新的话页面一直开着时日期停在挂载那天。
+	var dayTurn func()
+	dayTurn = func() { c.After(localDay(c.Now()).AddDate(0, 0, 1).Sub(c.Now()), act(dayTurn)) }
+	dayTurn()
+	// 移出书库的确认到期自己失效：按钮文案随之变回，不等下一次无关的刷新。
+	var disarm func()
+	ui.Watch(live(func() time.Time { return a.removeUntil }), func(until, _ time.Time) {
+		if disarm != nil {
+			disarm()
+			disarm = nil
+		}
+		if until.IsZero() {
+			return
+		}
+		disarm = c.After(max(until.Sub(c.Now()), 0), act(func() {
+			if a.removeUntil.Equal(until) {
+				a.removeConfirm, a.removeUntil = nil, time.Time{}
+			}
+		}))
+	})
+	motionLoop := ui.OnFrame(func(_ ui.Frame) bool {
+		if a.motion == nil {
+			return false
+		}
+		prevRun, prevScreen := a.motion.run, a.screen
+		more := a.motionTick()
+		if a.motion == nil || a.motion.run != prevRun || a.screen != prevScreen {
+			touch()
+		}
+		return more
+	})
+	ui.Watch(live(func() *readerMotion { return a.motion }), func(m, _ *readerMotion) {
+		if m != nil {
+			motionLoop.Start()
+		}
+	})
+
+	themeScope(func() {
+		// 主题、偏好一变整页重建，键盘焦点在侧栏上的要接回来；此时旧侧栏还在
+		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
+		// 主界面各页建立时拿着本会话的对象（首页、下载队列等）。掉线后重连时画面仍是主界面，
+		// 要按会话整页重建；其余界面不跟会话走，连接中重建会丢掉输入焦点。
+		type screenKey struct {
+			sc      screen
+			session int
+		}
+		ui.DynamicOn(live(func() screenKey {
+			if a.screen == screenOffline && a.off == nil {
+				return screenKey{sc: screenConnect}
+			}
+			// 刚进阅读器时先按主界面再画一帧，给展开过渡截存底图
+			sc := a.screen
+			if m := a.motion; sc == screenReader && m != nil && !m.exit && !m.run {
+				sc = screenMain
+			}
+			if sc == screenMain {
+				return screenKey{sc, a.gen}
+			}
+			return screenKey{sc: sc}
+		}), func(k screenKey) {
+			sc := k.sc
+			switch sc {
+			case screenConnect:
+				a.connectView()
+			case screenLogin:
+				a.loginView()
+			case screenSetup:
+				a.setupView()
+			case screenMain:
+				a.mainView()
+			case screenOffline:
+				a.offlineView()
+			case screenReader:
+				a.readerView()
+			}
+		})
+		a.toastView()
+	})
 }
 
 // 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
-func (a *app) mainView(c *ui.Context) {
-	t := c.Theme()
-	// ui.Sidebar 直接修改 a.section 而不触发回调，只能每帧记录；
-	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
-	if a.section == sectionSettings {
-		c.OnShortcut(0, ui.KeyEscape, a.settingsBackStep)
-		onBack(c, a.settingsBackStep)
-	} else {
-		a.settingsBack = a.section
-		a.settingsSeen = ""
+func (a *app) mainView() {
+	type navState struct {
+		section    string
+		tab        string
+		detailOpen bool
 	}
-	if a.section != sectionSettings || a.settingsTab != tabServer {
-		a.askOut = false
-	}
-	shown := a.shownDetail()
-	// 编辑首页仅在停留在首页期间有效；进阅读器在 homeContinue 收起
-	if p := a.homePage; p != nil && (a.section != sectionHome || shown != nil) {
-		p.editing, p.sheet = false, ""
-	}
-	// 详情页快捷键挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
-	if d := shown; d != nil {
-		if !d.sheet && !d.zoom {
-			c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
-			onBack(c, a.closeDetail)
+	ui.Watch(live(func() navState {
+		return navState{section: a.section, tab: a.settingsTab, detailOpen: a.shownDetail() != nil}
+	}), func(st, _ navState) {
+		if st.section != sectionSettings {
+			a.settingsBack = st.section
+			a.settingsSeen = ""
 		}
-	} else if a.section == sectionLib && a.picking {
-		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
-	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding && p.sheet == "" {
-		c.OnShortcut(0, ui.KeyEscape, p.toggleHomeEdit)
-	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
-		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
-		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
-	} else if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
-		onBack(c, a.closeSource)
-	}
-	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
-	a.flightTick(c)
-	a.entry.rect = ui.Rect{} // 阅读器入口每帧重报位置，未重建即视为消失
-	root := ui.Box(c).Fill().Background(t.Background)
-	if s := a.shift; s != nil && s.stage == shiftShoot {
-		root.Effect(shotCamera{&s.screenShot})
-	} else if m := a.motion; m != nil && !m.exit && !m.run {
-		root.Effect(shotCamera{&m.screenShot})
-	}
+		if st.section != sectionSettings || st.tab != tabServer {
+			a.askOut = false
+		}
+		if p := a.homePage; p != nil && (st.section != sectionHome || st.detailOpen) {
+			p.editing, p.sheet = false, ""
+		}
+	})
+
+	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
+	ui.Shortcut(0, ui.KeyEscape, act(func() {
+		if a.section == sectionSettings {
+			a.settingsBackStep()
+			return
+		}
+		if d := a.shownDetail(); d != nil {
+			if !d.sheet && !d.zoom {
+				a.detailEscape()
+			}
+			return
+		}
+		switch {
+		case a.section == sectionLib && a.picking:
+			a.togglePicking()
+		case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
+			a.homePage.drag.gesture = homeSpent // 拎着时 Esc 只放回原位
+		case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":
+			a.homePage.toggleHomeEdit()
+		case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():
+			a.homePage.week.closeTray()
+		}
+	}))
+	onBack(func() {
+		switch {
+		case a.section == sectionSettings:
+			a.settingsBackStep()
+		case a.shownDetail() != nil:
+			if d := a.shownDetail(); !d.sheet && !d.zoom {
+				a.closeDetail()
+			}
+		case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
+			a.closeSource()
+		}
+	})
+
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
+	ui.Effect(func() {
+		epoch.Get()
+		switch m, s := a.motion, a.shift; {
+		case m != nil && !m.exit && !m.run:
+			root.Effect(shotCamera{&m.screenShot})
+		case s != nil && s.stage == shiftShoot:
+			root.Effect(shotCamera{&s.screenShot})
+		default:
+			root.Effect(nil)
+		}
+	})
+	rootSize := root.Size()
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
-		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		if shown != nil {
-			a.detailBackdrop(c, root.LayoutBounds().H)
+		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+
+		type paneKey struct {
+			detail  *detail
+			section string
 		}
-		ui.Column(c.Key("content")).Fill().Children(func() {
-			if shown != nil {
-				a.detailView(c)
-				return
+		pane := live(func() paneKey {
+			if d := a.shownDetail(); d != nil {
+				return paneKey{detail: d}
 			}
-			switch a.section {
-			case sectionHome:
-				a.homeView(c)
-			case sectionUpdate:
-				a.updatesView(c)
-			case sectionSettings:
-				a.settingsView(c)
-			case sectionHistory:
-				a.historyView(c)
-			case sectionBrowse:
-				a.browseView(c)
-			case sectionSearch:
-				a.searchView(c)
-			case sectionDownload:
-				a.downloadsView(c)
-			default:
-				a.libraryView(c)
+			return paneKey{section: a.section}
+		})
+
+		ui.DynamicOn(pane, func(p paneKey) {
+			if p.detail != nil {
+				a.detailBackdrop(ui.Untrack(rootSize.Get).Height)
 			}
 		})
+		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.DynamicOn(pane, func(p paneKey) {
+				if p.detail != nil {
+					a.detailView()
+					return
+				}
+				switch p.section {
+				case sectionHome:
+					a.homeView()
+				case sectionUpdate:
+					a.updatesView()
+				case sectionSettings:
+					a.settingsView()
+				case sectionHistory:
+					a.historyView()
+				case sectionBrowse:
+					a.browseView()
+				case sectionSearch:
+					a.searchView()
+				case sectionDownload:
+					a.downloadsView()
+				default:
+					a.libraryView()
+				}
+			})
+		})
 		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
-		a.flightView(c)
-		a.windowChrome(c)
-		a.sidebar(c) // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
-		// 侧栏在本帧可能已换栏或关掉详情，重新判断
-		if a.shownDetail() != nil {
-			a.detailBar(c) // 盖在拖动条之上以接收点击
-		} else {
-			switch a.section {
-			case sectionLib:
-				a.libraryBar(c)
-				a.libraryFloat(c, root.LayoutBounds().W)
-			case sectionHome:
-				a.homeBar(c)
-			case sectionUpdate:
-				a.updatesBar(c)
-			case sectionHistory:
-				a.historyBar(c)
-			case sectionBrowse:
-				a.browseBar(c)
-			case sectionSearch:
-				a.searchBar(c)
-			case sectionDownload:
-				a.downloadsBar(c)
+		a.flightView()
+		a.windowChrome()
+		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
+		ui.DynamicOn(pane, func(p paneKey) {
+			if p.detail != nil {
+				a.detailBar()
+				return
 			}
-		}
-		a.sameTitleSheet(c)
-		a.categorySheetView(c)
-		a.closePromptView(c)
-		a.trackSheetsView(c)
-		a.sourcePrefsSheet(c)
-		a.migrationSheetView(c)
-		a.batchMigrationView(c)
-		b := root.LayoutBounds()
-		a.awayView(c, b.W)
-		a.menuView(c, b.W, b.H)
-		a.readerCover(c, b.W, b.H)
-		a.shiftCover(c)
+			switch p.section {
+			case sectionLib:
+				a.libraryBar()
+				a.libraryFloat(ui.Untrack(rootSize.Get).Width)
+			case sectionHome:
+				a.homeBar()
+			case sectionUpdate:
+				a.updatesBar()
+			case sectionHistory:
+				a.historyBar()
+			case sectionBrowse:
+				a.browseBar()
+			case sectionSearch:
+				a.searchBar()
+			case sectionDownload:
+				a.downloadsBar()
+			}
+		})
+		a.sameTitleSheet()
+		a.categorySheetView()
+		a.closePromptView()
+		a.trackSheetsView()
+		a.sourcePrefsSheet()
+		a.migrationSheetView()
+		a.batchMigrationView()
+		a.awayView(ui.Untrack(rootSize.Get).Width)
+		a.menuView(0, 0)
+		a.readerCover(0, 0)
+		a.shiftCover()
 	})
 }

@@ -108,7 +108,7 @@ func TestHomeDLCols(t *testing.T) {
 func TestHomeDownloadsColumns(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.connect()
 	h.until("下载", func() bool {
 		return h.queueLoaded() && h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 3", "第 1 话", zh.HomeDownloadQueued()))
@@ -245,18 +245,18 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.a.downloads.pollID++
 	h.a.scheduleDownloads(h.a.downloads)
 	before := h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("队列没有在排的任务，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
+		t.Errorf("队列没有在排的任务，80ms 里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
 	}
 	h.fake.SetQueue(apitest.FakeQueue(3))
-	h.a.section = sectionDownload
+	act(func() { h.a.section = sectionDownload })()
 	h.until("下载页立刻重取", func() bool {
 		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
 	})
 	// 队列里没有在排的任务、又不在下载页时按空闲间隔取；模块藏起来后不能退回活跃间隔
 	h.fake.SetQueue([]apitest.Download{})
-	h.a.section = sectionHome
+	act(func() { h.a.section = sectionHome })()
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
 	h.until("队列清空", func() bool {
 		return h.a.downloads.pending() == 0 && !h.a.downloads.loading && len(h.a.downloads.queue) == 0
@@ -264,9 +264,9 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.a.downloads.pollID++
 	h.a.scheduleDownloads(h.a.downloads)
 	before = h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("下载模块藏起来了，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, downloadsIdlePoll)
+		t.Errorf("下载模块藏起来了，80ms 里还取了 %d 次（空闲时按 %v 取一次）", n, downloadsIdlePoll)
 	}
 }
 
@@ -278,9 +278,9 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h.until("取坏了", func() bool {
 		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != nil
 	})
-	h.a.section = sectionHistory
+	act(func() { h.a.section = sectionHistory })()
 	h.runFor(100 * time.Millisecond)
-	h.a.section = sectionHome
+	act(func() { h.a.section = sectionHome })()
 	h.until("回首页重取", func() bool {
 		return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) && h.a.downloads.err == nil
 	})
@@ -295,9 +295,9 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h.a.leaveWindow()
 	h.until("按离窗重排", func() bool { return h.a.downloads.slow && !h.a.downloads.loading })
 	before := h.fake.Requests("Downloads")
-	h.runFor(300 * time.Millisecond)
+	h.runFor(80 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("藏到托盘了，0.3 秒里还取了 %d 次", n)
+		t.Errorf("藏到托盘了，80ms 里还取了 %d 次", n)
 	}
 	// 回到窗口不等那一整轮空闲间隔，马上取到新进度
 	q := apitest.FakeQueue(3)
@@ -322,7 +322,7 @@ func TestHomeDownloadsHideNSFW(t *testing.T) {
 	if !h.hasTextLike("虚构作品 2，", "") {
 		t.Fatal("没标 NSFW 的下载也不见了")
 	}
-	h.a.cfg.NSFWHide = "off"
+	act(func() { h.a.cfg.NSFWHide = "off" })()
 	h.settle()
 	if !h.hasTextLike("虚构作品 1，", "") {
 		t.Fatal("关掉隐藏后那部的下载没回来")

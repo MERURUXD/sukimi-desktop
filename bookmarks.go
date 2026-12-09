@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -242,20 +243,28 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 	return m.DetailBookmarkSyncing()
 }
 
-func pageBookmarkBarButton(c *ui.Context, key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
-	switch {
-	case on:
-		b.Background(navSelected(t))
-	case b.Hovered():
-		b.Background(rowHover)
+func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
+		style.Align(style.Center), style.Justify(style.Center),
+	)
+	if on {
+		b.Style(style.Background(navSelected(t)))
+	} else {
+		b.Style(style.Hover(style.Background(rowHover)))
 	}
+	b.OnHover(func(in bool) { hovered.Set(in) })
+	b.Children(func() {
+		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
+	})
 	return b
 }
 
-func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
+func (a *app) pageBookmarkButton(r *reader, p page) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	d := r.d
 	a.bookmarkSnapshot()
@@ -273,6 +282,6 @@ func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
 	if pending {
 		label = m.DetailBookmarkSavingPage()
 	}
-	pageBookmarkBarButton(c, "page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
-		OnClick(func() { a.togglePageBookmark(d, p.ch, p.num) })
+	pageBookmarkBarButton("page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
+		OnClick(act(func() { a.togglePageBookmark(d, p.ch, p.num) }))
 }

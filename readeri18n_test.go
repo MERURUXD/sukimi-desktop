@@ -72,15 +72,23 @@ func TestReaderEnglishSaveDialog(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.tt.SetLocale("en")
 	h.a.shell.locale = func() string { return "en" }
-	var asked mygo.SaveDialogOptions
+	// 对话框在后台协程里调，选项经通道交回
+	opened := make(chan mygo.SaveDialogOptions, 1)
 	h.a.shell.saveCover = func(o mygo.SaveDialogOptions) (string, error) {
-		asked = o
+		opened <- o
 		return "", nil
 	}
 
 	h.click("Reader settings")
 	h.click("Save this page")
-	h.until("英文保存对话框", func() bool { return asked.Title != "" })
+	var asked mygo.SaveDialogOptions
+	h.until("英文保存对话框", func() bool {
+		select {
+		case asked = <-opened:
+		default:
+		}
+		return asked.Title != ""
+	})
 
 	if asked.Title != "Save page 1 to computer" || asked.ButtonLabel != "Save" {
 		t.Fatalf("保存对话框文字：%q, %q", asked.Title, asked.ButtonLabel)

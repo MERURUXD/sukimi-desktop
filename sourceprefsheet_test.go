@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"os"
 	"slices"
 	"testing"
@@ -24,7 +25,7 @@ func clickPrefControl(h *harness, name string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(500+280-20-24, r.Y+r.H/2)
+	h.tt.ClickAt(ui.Point{X: 500 + 280 - 20 - 24, Y: r.Y + r.H/2})
 	h.tt.Frame()
 }
 
@@ -34,9 +35,9 @@ func typePref(h *harness, name, text string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(500, r.Y+r.H+10+18)
+	h.tt.ClickAt(ui.Point{X: 500, Y: r.Y + r.H + 10 + 18})
 	h.tt.Frame()
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
@@ -76,6 +77,16 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 
 func TestSourcePrefsSheetUndoDraft(t *testing.T) {
 	h := prefsSheetHarness(t)
+	// 读屏标签和看得见的标题各一处
+	named, n := zh.BrowseSourcePreferencesTitleNamed(h.a.sourcePrefs.title), 0
+	for _, text := range h.tt.Texts() {
+		if text == named {
+			n++
+		}
+	}
+	if h.a.sourcePrefs.title == "" || n != 2 {
+		t.Errorf("载入后对话框的标题该带图源名（%q 出现 %d 次）；界面文字 %q", named, n, h.tt.Texts())
+	}
 	typePref(h, "站点域名", "x")
 	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	h.click(zh.BrowseSourcePreferenceUndo())
@@ -115,6 +126,7 @@ func TestSourcePrefsSheetEnglish(t *testing.T) {
 	}
 	h.a.prefsOpen = true
 	h.tt = newTester(h.a.sourcePrefsSheet)
+	t.Cleanup(h.tt.Close)
 	h.tt.SetLocale("en")
 	h.tt.Frame()
 	for _, want := range []string{
@@ -126,5 +138,18 @@ func TestSourcePrefsSheetEnglish(t *testing.T) {
 	}
 	if h.tt.HasText("undo-preference") {
 		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+	}
+}
+
+// 图源设置面板里输入文本并夹杂外部 touch 时，输入框不重建也不丢焦点。
+func TestSourcePrefsTypingKeepsFocus(t *testing.T) {
+	h := prefsSheetHarness(t)
+	typePref(h, "站点域名", "ab")
+	touch()
+	h.tt.Frame()
+	typeKeys(h.tt, "cd")
+	h.tt.Frame()
+	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft; got != "abcd" {
+		t.Fatalf("外部刷新打断了图源设置输入：got %q, want %q", got, "abcd")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -15,33 +16,75 @@ import (
 // 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
 // 须与形变材质（morph_material.go）共用同一着色器与参数，避免切换跳变。
 type liquid struct {
-	tint        ui.Color
+	tint        mygostyle.Color
 	interactive bool
 	grow, hover float32
-	rev         int // 关联 glassRev，调参后触发材质重绘
-	role        glassRole
-	optics      *glassOpticsParams
+	rev         int                 // 关联 glassRev，调参后触发材质重绘
+	ambient     bool                // 侧栏：设置开着「外部环境反射」时叠加反射层
+	reflect     *glassReflectParams // Component Lab 的逐元素反射覆写
 }
 
-type liquidPressKey struct{}
-type liquidHoverKey struct{}
-
-func (g liquid) BuildMaterial(e ui.Element) ui.Material {
+// AttachMaterial 给可交互的玻璃每个元素各自的悬停与按下补间。
+func (g liquid) AttachMaterial(ui.Element) ui.Material {
 	g.rev = glassRev
 	if !g.interactive {
 		return g
 	}
-	press, hover := float32(0), float32(0)
-	if e.Pressed() {
+	return &liquidTouch{liquid: g}
+}
+
+type liquidTouch struct {
+	liquid
+	press, over tween
+}
+
+func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	press, over := float32(0), float32(0)
+	if p.Pressed() {
 		press = 1
 	}
-	if e.Hovered() {
-		hover = 1
+	if p.Hovered() {
+		over = 1
 	}
-	g.grow = e.Animate(liquidPressKey{}, press, 150*time.Millisecond)
-	g.hover = e.Animate(liquidHoverKey{}, hover, 120*time.Millisecond)
-	return g
+	now, jump := p.Now(), kitPainterPrefs(p).ReduceMotion
+	frame := g.liquid
+	frame.grow = g.press.at(press, 150*time.Millisecond, now, jump)
+	frame.hover = g.over.at(over, 120*time.Millisecond, now, jump)
+	if g.press.moving() || g.over.moving() {
+		p.RepaintNext()
+	}
+	frame.PaintMaterial(p, box, radii)
 }
+
+// tween 沿 ui.EaseOut 从改目标时的值走向目标。
+type tween struct {
+	from, to, v float32
+	start       time.Time
+	run         bool
+	set         bool
+}
+
+func (t *tween) at(target float32, d time.Duration, now time.Time, jump bool) float32 {
+	if !t.set || jump {
+		*t = tween{from: target, to: target, v: target, start: now, set: true}
+		return target
+	}
+	if target != t.to {
+		t.from, t.to, t.start, t.run = t.v, target, now, true
+	}
+	if !t.run {
+		return t.v
+	}
+	k := float32(now.Sub(t.start)) / float32(d)
+	if k >= 1 {
+		t.v, t.run = t.to, false
+		return t.v
+	}
+	t.v = t.from + (t.to-t.from)*ui.EaseOut(max(k, 0))
+	return t.v
+}
+
+func (t *tween) moving() bool { return t.run }
 
 func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if box.W <= 0 || box.H <= 0 {
@@ -71,7 +114,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			role: g.role, optics: g.optics,
+			ambient: g.ambient, reflect: g.reflect,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -88,7 +131,7 @@ func (g liquid) String() string {
 }
 
 // compositeOpaque 按 mygo 栅格混合舍入把半透明前景色叠到不透明底色上，保持 Alpha=255。
-func compositeOpaque(bg, fg ui.Color) ui.Color {
+func compositeOpaque(bg, fg mygostyle.Color) mygostyle.Color {
 	if fg.A == 0 {
 		return bg
 	}
@@ -102,7 +145,7 @@ func compositeOpaque(bg, fg ui.Color) ui.Color {
 
 // solidSurfaceColor 计算实底面板或按钮叠完 fillColor、选中染灰与悬停淡色后的最终不透明实色。
 // 面板同首页卡片比页面亮一档；按钮再叠一层分段控件的灰，放在页面和实底条上都分得开。
-func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color, hover float32) ui.Color {
+func solidSurfaceColor(t *ui.Theme, interactive bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	c := homeCardColor(t)
 	if interactive {
 		c = compositeOpaque(c, fillColor(t))
@@ -116,11 +159,11 @@ func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color, hover float
 	return c
 }
 
-func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color, hover float32) {
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint mygostyle.Color, hover float32) {
 	t := p.Theme()
 	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint, hover))
 	if kitPainterPrefs(p).HighContrast {
-		p.Stroke(box, t.Border, max(radii[0], radii[1], radii[2], radii[3]), 1)
+		p.Border(box, t.Border, 1, max(radii[0], radii[1], radii[2], radii[3]))
 	}
 }
 
@@ -129,18 +172,54 @@ const glassPad = 1
 // 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、帧耗较高，平时走快速降级路径。
 var glassShaderOnCPU = false
 
-// surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
-func surfaceHover(dark bool) ui.Color {
-	if dark {
-		return ui.RGBA(255, 255, 255, 0.08)
+// 测试开关：无 GPU 时只把玻璃着色器裁剪到断言要取样的区域，背后图仍按整块区域捕获模糊，
+// 取样像素与整帧渲染逐位一致，避免在未读像素上逐点解释着色器。
+var glassTestClips []ui.Rect
+
+func drawGlassShaderClipped(p *ui.Painter, sh *shader.Shader, drawArea ui.Rect, opts shader.Options, bound ui.Rect) {
+	if len(glassTestClips) == 1 {
+		c := glassTestClips[0]
+		x0, y0 := max(c.X, bound.X), max(c.Y, bound.Y)
+		x1, y1 := min(c.X+c.W, bound.X+bound.W), min(c.Y+c.H, bound.Y+bound.H)
+		if x1 <= x0 || y1 <= y0 {
+			return
+		}
+		p.Clip(ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, 0, func() {
+			sh.Draw(p, drawArea, opts)
+		})
+		return
 	}
-	return ui.RGBA(0, 0, 0, 0.055)
+	var path ui.Path
+	any := false
+	for _, c := range glassTestClips {
+		x0, y0 := max(c.X, bound.X), max(c.Y, bound.Y)
+		x1, y1 := min(c.X+c.W, bound.X+bound.W), min(c.Y+c.H, bound.Y+bound.H)
+		if x1 <= x0 || y1 <= y0 {
+			continue
+		}
+		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
+		any = true
+	}
+	if !any {
+		return
+	}
+	p.ClipPath(&path, func() {
+		sh.Draw(p, drawArea, opts)
+	})
+}
+
+// surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
+func surfaceHover(dark bool) mygostyle.Color {
+	if dark {
+		return mygostyle.RGBA(255, 255, 255, 0.08)
+	}
+	return mygostyle.RGBA(0, 0, 0, 0.055)
 }
 
 // glassStateTint 合成玻璃胶囊的状态染色：选中染灰按 0.88 叠，悬停再盖一层 glassHoverWash。
 // 悬停只有选中的三分之一左右，不会被误认成选中；亮度微调在白玻璃上会被截顶、看不出来，故靠这层淡色。
 // 形变时水滴随按钮的悬停量一起变，与按钮本身同步。
-func glassStateTint(dark bool, tint ui.Color, hover float32) ui.Color {
+func glassStateTint(dark bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	out := tint.Alpha(0.88)
 	if hover <= 0 {
 		return out
@@ -150,28 +229,28 @@ func glassStateTint(dark bool, tint ui.Color, hover float32) ui.Color {
 
 // glassHoverWash 是玻璃胶囊悬停时盖的淡色。深色同 surfaceHover 提亮；浅色白玻璃若压暗到 surfaceHover
 // 那么多就与 #efefef 画布同色、轮廓溶掉，故只压 3.5%，再由 paintLiquidGlass 把外侧暗线加深一倍守住轮廓。
-func glassHoverWash(dark bool) ui.Color {
+func glassHoverWash(dark bool) mygostyle.Color {
 	if dark {
 		return surfaceHover(true)
 	}
-	return ui.RGBA(0, 0, 0, 0.035)
+	return mygostyle.RGBA(0, 0, 0, 0.035)
 }
 
 // overStraight 按直通 Alpha 把 top 盖到可能半透明的 bottom 上。
-func overStraight(top, bottom ui.Color) ui.Color {
+func overStraight(top, bottom mygostyle.Color) mygostyle.Color {
 	ta, ba := float32(top.A)/255, float32(bottom.A)/255
 	a := ta + ba*(1-ta)
 	if a <= 0 {
-		return ui.Color{}
+		return mygostyle.Color{}
 	}
 	ch := func(t, b uint8) uint8 {
 		return uint8((float32(t)*ta+float32(b)*ba*(1-ta))/a + 0.5)
 	}
-	return ui.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
+	return mygostyle.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
 }
 
 // standardTintRGBA 是标准玻璃的选中染灰：照 mygo glass.Glass，悬停只把染灰加深一成，不叠 surfaceHover。
-func standardTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+func standardTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	if c.A == 0 {
 		return [4]float32{}
 	}
@@ -181,7 +260,7 @@ func standardTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
 }
 
 // glassTintRGBA 是 glassStateTint 的直通 RGBA，供液态 / 磨砂着色器与无 GPU 降级使用。
-func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+func glassTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	st := glassStateTint(p.Theme().Dark, c, hover)
 	if st.A == 0 {
 		return [4]float32{}
@@ -191,7 +270,7 @@ func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
 }
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on ui.Color) {
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on mygostyle.Color) {
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
@@ -326,13 +405,13 @@ type glassShape struct {
 	drop        ui.Rect
 	dropRadius  float32
 	merge       float32
-	platterTint ui.Color
-	dropTint    ui.Color
+	platterTint mygostyle.Color
+	dropTint    mygostyle.Color
 	styleMix    float32
 	alpha       float32
 	frost       bool
-	role        glassRole
-	optics      *glassOpticsParams
+	ambient     bool
+	reflect     *glassReflectParams
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
@@ -342,15 +421,15 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	}
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
-	sample := glassSampleRect(sh.platter, sh.drop)
-	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
-	baseRim := l.rimFor(min(sample.W, sample.H))
-	opt := activeGlassOptics(sh.optics, sh.role, p.Theme().Dark, sh.styleMix, hasDrop)
-	res := resolveOptics(opt, min(sample.W, sample.H), l, baseRim, sh.frost)
-	hair := res.hair
+	hair := l.Hair
 	if kitPainterPrefs(p).HighContrast {
 		hair = min(hair+0.3, 1)
 	}
+	sample := glassSampleRect(sh.platter, sh.drop)
+	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
+	short := min(sample.W, sample.H)
+	rim := l.rimFor(short)
+	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.ambient, p.Theme().Dark), short, sh.frost)
 	plHover := hover
 	if hasDrop {
 		plHover = 0
@@ -362,14 +441,12 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 		l.outline *= 1 + hover
 	}
 
-	// 将绘制边界（drawClip）与 GPU 背景捕获边界（captureArea）解耦：
-	// 当跨边界折射或外部环境反射需要读取轮廓外像素时，外扩 captureArea 让 MyGo BackdropOf 捕获更大背景纹理，
-	// 同时用硬件 Scissor 级矩形 Clip 收紧绘制区，避免对外扩边距逐像素执行片元着色器。
+	// 反射层要读轮廓外的背景：外扩着色区让 MyGo 捕获更大的背景纹理，再用矩形 Clip 把绘制收回玻璃本身，
+	// 外扩边距不逐像素跑片元。折射段的采样坐标随形状一起平移，读到的背景与不外扩时相同。
 	drawArea := area
 	shLocal := sh
 	sampleLocal := sample
-	if res.captureMargin > 0 {
-		m := res.captureMargin
+	if m := ref.captureMargin; m > 0 {
 		drawArea = ui.Rect{X: area.X - m, Y: area.Y - m, W: area.W + 2*m, H: area.H + 2*m}
 		shLocal.platter.X += m
 		shLocal.platter.Y += m
@@ -382,14 +459,19 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	}
 
 	v := glassValuesPool.Get().(*shader.Values)
-	fillLiquidGlassValues(v, shLocal, l, res, sampleLocal, hair, hairK, bri, ink, plTint, drTint, alpha)
+	fillLiquidGlassValues(v, shLocal, l, sampleLocal, rim, hair, hairK, bri, ink, plTint, drTint, alpha, ref)
 	opts := shader.Options{
 		Values:       v,
-		BackdropBlur: res.blur,
+		BackdropBlur: l.Blur,
 	}
-	if res.captureMargin > 0 {
-		drawClip := ui.Rect{X: area.X - 1, Y: area.Y - 1, W: area.W + 2, H: area.H + 2}
-		p.Clip(drawClip, 0, func() {
+	if len(glassTestClips) > 0 {
+		drawClip := drawArea
+		if ref.captureMargin > 0 {
+			drawClip = area
+		}
+		drawGlassShaderClipped(p, glassShader, drawArea, opts, drawClip)
+	} else if ref.captureMargin > 0 {
+		p.Clip(area, 0, func() {
 			glassShader.Draw(p, drawArea, opts)
 		})
 	} else {
@@ -408,20 +490,20 @@ func glassSampleRect(platter, drop ui.Rect) ui.Rect {
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, res resolvedOptics, sample ui.Rect, hair, hairK, bri float32, ink [2]float32, plTint, drTint [4]float32, alpha float32) {
+func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample ui.Rect, rim, hair, hairK, bri float32, ink [2]float32, plTint, drTint [4]float32, alpha float32, ref resolvedReflect) {
 	v.Vec4(uGlassPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
 		Vec4(uGlassPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
 		Vec4(uGlassDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
 		Float(uGlassDropRadius, sh.dropRadius).
 		Float(uGlassMerge, sh.merge).
 		Vec4(uGlassSample, sample.X, sample.Y, sample.W, sample.H).
-		Float(uGlassRim, res.rim).
-		Float(uGlassShift, res.shift).
-		Float(uGlassDispersion, res.dispersion).
-		Vec3(uGlassTone, res.sat, 1, bri).
+		Float(uGlassRim, rim).
+		Float(uGlassShift, l.Edge*rim).
+		Float(uGlassDispersion, l.Dispersion).
+		Vec3(uGlassTone, l.Sat, 1, bri).
 		Vec3(uGlassTint, l.Tint, l.Tint, l.Tint).
 		Float(uGlassTintLevel, l.Tint).
-		Vec2(uGlassDensity, res.thin, res.dense).
+		Vec2(uGlassDensity, l.Thin, l.Dense).
 		Vec2(uGlassInk, ink[0], ink[1]).
 		Vec2(uGlassLines, min(hair*hairK, 1), l.outline).
 		Vec4(uGlassPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
@@ -429,12 +511,8 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, res res
 		Float(uGlassStyleMix, min(max(sh.styleMix, 0), 1)).
 		Float(uGlassAlpha, alpha).
 		Bool(uGlassFrostMode, sh.frost).
-		Vec4(uGlassOpticsFlags, res.flags[0], res.flags[1], res.flags[2], res.flags[3]).
-		Vec4(uGlassOpticsRefract, res.refract[0], res.refract[1], res.refract[2], res.refract[3]).
-		Vec4(uGlassOpticsReflect, res.reflectGeom[0], res.reflectGeom[1], res.reflectGeom[2], res.reflectGeom[3]).
-		Vec4(uGlassOpticsReflectGain, res.reflectGain[0], res.reflectGain[1], res.reflectGain[2], res.reflectGain[3]).
-		Vec4(uGlassOpticsDualGlow, res.dualGlow[0], res.dualGlow[1], res.dualGlow[2], res.dualGlow[3]).
-		Vec4(uGlassOpticsMultiSample, res.multiSample[0], res.multiSample[1], res.multiSample[2], res.multiSample[3])
+		Vec4(uGlassReflectGeom, ref.geom[0], ref.geom[1], ref.geom[2], ref.geom[3]).
+		Vec4(uGlassReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3])
 }
 
 // 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
@@ -487,12 +565,8 @@ var DropTint vec4
 var StyleMix float
 var Alpha float
 var FrostMode bool
-var OpticsFlags vec4
-var OpticsRefract vec4
-var OpticsReflect vec4
-var OpticsReflectGain vec4
-var OpticsDualGlow vec4
-var OpticsMultiSample vec4
+var ReflectGeom vec4
+var ReflectGain vec4
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -563,47 +637,23 @@ func fieldInfo(p vec2) vec4 {
 	return vec4(d, n.x, n.y, h)
 }
 
-// snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1。
-// 当曲率幂次=4、折射率=1.5 时精确退化为原版 squircle 曲线（与 mygo plugins/glass 同源）；
-// 其余参数下按广义超椭圆截面 (1 - u^p)^(1/p) 与 Snell 定律求偏折角并按掠射极限 sqrt(ior²-1) 归一化。
+// snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1：与 mygo plugins/glass 的 lens 同一条曲线
+// （squircle 截面斜率、折射率 1.5 的斯涅尔偏折角，按外沿归一化），无 GPU 时 glass.Effect 画的也是它。
+// 弯折集中在最外沿，外侧一窄条把内侧镜像进来，同 AppKit。
 func snellLens(d float) float {
 	if d >= 1.0 {
 		return 0.0
 	}
 	u := 1.0 - max(d, 0.0)
-	p := OpticsRefract.x
-	ior := OpticsRefract.y
-	if p <= 0.0 {
-		p = 4.0
-	}
-	if ior <= 1.01 {
-		ior = 1.5
-	}
-	var a float
-	var b float
-	if abs(p-4.0) < 0.01 {
-		v := max(1.0-u*u*u*u, 0.0)
-		a = sqrt(v * sqrt(v))
-		b = u * u * u
-	} else {
-		up := pow(max(u, 0.00001), p)
-		v := max(1.0-up, 0.0)
-		a = pow(max(v, 0.000001), 1.0-1.0/p)
-		if v <= 0.0 {
-			a = 0.0
-		}
-		b = pow(max(u, 0.00001), p-1.0)
-	}
+	v := max(1.0-u*u*u*u, 0.0)
+	a := sqrt(v * sqrt(v))
+	b := u * u * u
 	n := sqrt(a*a + b*b)
-	if n <= 0.00001 {
-		return 0.0
-	}
 	s := b / n
 	c := a / n
-	st := s / ior
+	st := s / 1.5
 	ct := sqrt(max(1.0-st*st, 0.0))
-	norm := sqrt(max(ior*ior-1.0, 0.0001))
-	return (s*ct - c*st) / (c*ct + s*st) / norm
+	return (s*ct - c*st) / (c*ct + s*st) / 1.1180340
 }
 
 // 圆角折射照 lumno 的 lens.js：透镜带里的等深线是外轮廓往里收的圆角，深度 d（0 外沿到 1 带的内沿）处
@@ -732,43 +782,94 @@ func sampleBg(p vec2) vec3 {
 	return b.rgb + Tint*(1.0-b.a)
 }
 
-// sampleBgSoft 在 MyGo 硬件 BackdropBlur 之上叠加 9 点各向同性高斯盘采样（中心 + 8 方向环），
-// 利用高斯方差可加性实现双模糊：保持硬件低模糊折射边清晰的同时，让主体或外部环境光晕获得大半径奶油柔化。
-func sampleBgSoft(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
+// 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
+// 结果对整块玻璃是常量却逐像素算，每点只采一次：每点四角平均（60 次）占液态玻璃约六成 GPU 开销，
+// 截尾均值已能挡住个别封面细节。
+func adapt() vec3 {
+	sum := vec3(0.0, 0.0, 0.0)
+	lo0 := vec4(0.0, 0.0, 0.0, 2.0)
+	lo1 := vec4(0.0, 0.0, 0.0, 2.0)
+	hi0 := vec4(0.0, 0.0, 0.0, -1.0)
+	hi1 := vec4(0.0, 0.0, 0.0, -1.0)
+	for j := 0; j < 3; j++ {
+		for i := 0; i < 5; i++ {
+			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
+			c := sampleBg(at)
+			v := vec4(c, luma(c))
+			sum += c
+			if v.w < lo0.w {
+				lo1 = lo0
+				lo0 = v
+			} else if v.w < lo1.w {
+				lo1 = v
+			}
+			if v.w > hi0.w {
+				hi1 = hi0
+				hi0 = v
+			} else if v.w > hi1.w {
+				hi1 = v
+			}
+		}
+	}
+	mean := (sum - lo0.rgb - lo1.rgb - hi0.rgb - hi1.rgb) / 11.0
+	l := luma(mean)
+	texture := hi0.w - lo0.w
+	c := chroma(mean)
+	near := 0.0
+	if Ink.y > 0.5 {
+		near = smoothstep(0.0, 1.0, (l-0.12)/0.4)
+	} else {
+		near = smoothstep(0.0, 1.0, (0.8-l)/0.35)
+	}
+	density := clamp(near*0.55+texture*0.7+c*0.3, 0.0, 1.0)
+	keep := clamp(1.0-c*0.75, 0.45, 1.0)
+	// 按最坏极值（浅色字取最亮处、深色字取最暗处）求满足 4.5:1 所需的最小底色混入度
+	spread := texture * 0.5
+	need := 0.0
+	if Ink.y > 0.5 {
+		b := min(1.0, l+spread)
+		if b > Ink.x {
+			need = 0.9
+			if TintLevel < Ink.x {
+				need = min((b-Ink.x)/(b-TintLevel), 0.9)
+			}
+		}
+	} else {
+		b := max(0.0, l-spread)
+		if b < Ink.x {
+			need = 0.9
+			if TintLevel > Ink.x {
+				need = min((Ink.x-b)/(TintLevel-b), 0.9)
+			}
+		}
+	}
+	return vec3(density, keep, need)
+}
+
+func saturateBy(c vec3, s float) vec3 {
+	l := dot(c, vec3(0.213, 0.715, 0.072))
+	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+}
+
+func tone(c vec3, keep float) vec3 {
+	c = saturateBy(c, Tone.x)
+	c = clamp((c-vec3(0.5))*Tone.y+vec3(0.5), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+	c = clamp(c*Tone.z, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+	return saturateBy(c, keep)
+}
+
+// sampleEnvRow 沿边缘切向 tg 取 7 点高斯（σ = 1.5h），给反射层的外采与内采用；折射段不用它。
+// 背景纹理本身只有玻璃的那点模糊，点距大了会把封面边缘采成台阶：调用方让两环错开半个点距（phase），
+// 一道硬边被拆成十几个小台阶，每级不到一个色阶。
+func sampleEnvRow(p vec2, tg vec2, h float, phase float) vec3 {
+	if h <= 0.05 {
 		return sampleBg(p)
 	}
-	r1 := radius * 0.72
-	r2 := radius * 1.15 * 0.70710678
-	c := sampleBg(p) * 0.24
-	c += sampleBg(p+vec2(r1, 0.0)) * 0.115
-	c += sampleBg(p+vec2(-r1, 0.0)) * 0.115
-	c += sampleBg(p+vec2(0.0, r1)) * 0.115
-	c += sampleBg(p+vec2(0.0, -r1)) * 0.115
-	c += sampleBg(p+vec2(r2, r2)) * 0.075
-	c += sampleBg(p+vec2(-r2, r2)) * 0.075
-	c += sampleBg(p+vec2(r2, -r2)) * 0.075
-	c += sampleBg(p+vec2(-r2, -r2)) * 0.075
+	c := sampleBg(p+tg*(phase*h)) * 0.271
+	c += (sampleBg(p+tg*((phase+1.0)*h)) + sampleBg(p+tg*((phase-1.0)*h))) * 0.217
+	c += (sampleBg(p+tg*((phase+2.0)*h)) + sampleBg(p+tg*((phase-2.0)*h))) * 0.111
+	c += (sampleBg(p+tg*((phase+3.0)*h)) + sampleBg(p+tg*((phase-3.0)*h))) * 0.037
 	return c
-}
-
-// 旋转 5 点高斯核（轴向/对角交替用于近/中/远三环，总计 15 tap 实现近似各向同性的锥形渐进模糊）。
-func sampleBgCross5(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
-		return sampleBg(p)
-	}
-	r := radius * 0.85
-	return sampleBg(p)*0.32 +
-		(sampleBg(p+vec2(r, 0.0))+sampleBg(p+vec2(-r, 0.0))+sampleBg(p+vec2(0.0, r))+sampleBg(p+vec2(0.0, -r)))*0.17
-}
-
-func sampleBgDiag5(p vec2, radius float) vec3 {
-	if radius <= 0.35 {
-		return sampleBg(p)
-	}
-	r := radius * 0.85 * 0.70710678
-	return sampleBg(p)*0.32 +
-		(sampleBg(p+vec2(r, r))+sampleBg(p+vec2(-r, r))+sampleBg(p+vec2(r, -r))+sampleBg(p+vec2(-r, -r)))*0.17
 }
 
 // smoothBoxNormal 计算 C∞ 连续的外法线：用 softplus 替代 sdBoxGrad 的硬分支，
@@ -846,125 +947,58 @@ func smoothFieldDepth(p vec2, info vec4) float {
 	return smoothBoxDepth(p, Platter, plRad)
 }
 
-func saturateLinear(c vec3, s float) vec3 {
-	l := dot(c, vec3(0.2126, 0.7152, 0.0722))
-	return max(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0))
-}
-
-func lumaLin(c vec3) float {
-	return dot(c, vec3(0.2126, 0.7152, 0.0722))
-}
-
-func srgbToLinear(c vec3) vec3 {
-	return pow(clamp(c, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0)), vec3(2.2, 2.2, 2.2))
-}
-
-func linearToSrgb(c vec3) vec3 {
-	return pow(clamp(c, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0)), vec3(1.0/2.2, 1.0/2.2, 1.0/2.2))
-}
-
-// softClip3 保留正负号并对过大色差做平滑渐近压缩，在均匀背景下近乎恒等映射、在强反差边界避免脏色块与溢出。
-func softClip3(v vec3, lim float) vec3 {
-	if lim <= 0.001 {
-		return vec3(0.0, 0.0, 0.0)
+// envReflect 是叠加在折射底色 c 上的外部环境溢光：轮廓外近 / 远两环沿切向宽模糊采样（seen）与轮廓内参考
+// （under）的差分，按色相为主、亮度为辅加到 c 上，从外沿向内缓慢衰减。它只读背景、只改 c，不碰折射段的
+// 采样位置、位移、模糊和色散；均匀背景下 seen == under，像素不变。
+// 克制取向（对照 macOS 26 的侧栏）：不画导光亮边，比底色暗的环境不压暗深色玻璃；差分在 sRGB 里做，
+// 强度直接对应外沿加上的色阶。法线与深度用 C∞ 平滑版，晕染带宽过圆角时拐角也没有折痕。
+func envReflect(c vec3, pos vec2, info vec4) vec3 {
+	strength := ReflectGain.x
+	band := ReflectGeom.z
+	if strength <= 0.0001 {
+		return c
 	}
-	return v / (vec3(1.0, 1.0, 1.0) + abs(v)/lim)
-}
-
-// clampInside 把折射采样点投影回玻璃 SDF 内部（d <= 0），用于「仅内部折射」对照模式。
-func clampInside(q vec2) vec2 {
-	fi := fieldInfo(q)
-	if fi.x > 0.0 {
-		q -= fi.yz * fi.x
-		fi2 := fieldInfo(q)
-		if fi2.x > 0.0 {
-			q -= fi2.yz * fi2.x
-		}
+	tEff := smoothFieldDepth(pos, info)
+	if tEff >= band {
+		return c
 	}
-	return q
-}
-
-func sampleRefract(q vec2, allowCross bool) vec3 {
-	if !allowCross {
-		q = clampInside(q)
+	n := smoothFieldNormal(pos, info, band)
+	edgePos := pos + n*tEff
+	out := ReflectGeom.x
+	blur := ReflectGain.w
+	pNear := edgePos + n*(out*0.6)
+	pFar := edgePos + n*(out*1.3)
+	wn := 0.5
+	wf := 0.5
+	if ReflectGain.z > 0.5 {
+		// 外采落到窗口外时按捕获纹理的透明度减弱，贴窗边不出现夹紧条纹
+		wn *= backdropAt(pNear).a
+		wf *= backdropAt(pFar).a
 	}
-	return sampleBg(q)
-}
-
-// 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
-// 结果对整块玻璃是常量却逐像素算，每点只采一次：每点四角平均（60 次）占液态玻璃约六成 GPU 开销，
-// 截尾均值已能挡住个别封面细节。
-func adapt() vec3 {
-	sum := vec3(0.0, 0.0, 0.0)
-	lo0 := vec4(0.0, 0.0, 0.0, 2.0)
-	lo1 := vec4(0.0, 0.0, 0.0, 2.0)
-	hi0 := vec4(0.0, 0.0, 0.0, -1.0)
-	hi1 := vec4(0.0, 0.0, 0.0, -1.0)
-	for j := 0; j < 3; j++ {
-		for i := 0; i < 5; i++ {
-			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			c := sampleBg(at)
-			v := vec4(c, luma(c))
-			sum += c
-			if v.w < lo0.w {
-				lo1 = lo0
-				lo0 = v
-			} else if v.w < lo1.w {
-				lo1 = v
-			}
-			if v.w > hi0.w {
-				hi1 = hi0
-				hi0 = v
-			} else if v.w > hi1.w {
-				hi1 = v
-			}
-		}
+	wSum := wn + wf
+	if wSum <= 0.001 {
+		return c
 	}
-	mean := (sum - lo0.rgb - lo1.rgb - hi0.rgb - hi1.rgb) / 11.0
-	l := luma(mean)
-	texture := hi0.w - lo0.w
-	c := chroma(mean)
-	near := 0.0
-	if Ink.y > 0.5 {
-		near = smoothstep(0.0, 1.0, (l-0.12)/0.4)
-	} else {
-		near = smoothstep(0.0, 1.0, (0.8-l)/0.35)
+	tg := vec2(-n.y, n.x)
+	h := blur / 3.0
+	seen := (sampleEnvRow(pNear, tg, h, -0.25)*wn + sampleEnvRow(pFar, tg, h, 0.25)*wf) / wSum
+	pu := edgePos - n*ReflectGeom.y
+	under := sampleBg(pu)*0.5 + (sampleBg(pu+tg*h)+sampleBg(pu-tg*h))*0.25
+	delta := (seen - under) * wSum
+	// 细微色差（捕获噪声、中性描边）不响应
+	mask := smoothstep(0.004, 0.03, length(delta))
+	if mask <= 0.0 {
+		return c
 	}
-	density := clamp(near*0.55+texture*0.7+c*0.3, 0.0, 1.0)
-	keep := clamp(1.0-c*0.75, 0.45, 1.0)
-	// 按最坏极值（浅色字取最亮处、深色字取最暗处）求满足 4.5:1 所需的最小底色混入度
-	spread := texture * 0.5
-	need := 0.0
-	if Ink.y > 0.5 {
-		b := min(1.0, l+spread)
-		if b > Ink.x {
-			need = 0.9
-			if TintLevel < Ink.x {
-				need = min((b-Ink.x)/(b-TintLevel), 0.9)
-			}
-		}
-	} else {
-		b := max(0.0, l-spread)
-		if b < Ink.x {
-			need = 0.9
-			if TintLevel > Ink.x {
-				need = min((Ink.x-b)/(TintLevel-b), 0.9)
-			}
-		}
+	dl := dot(delta, vec3(0.2126, 0.7152, 0.0722))
+	lum := max(dl, 0.0)
+	if Ink.y <= 0.5 {
+		// 浅色玻璃上深色封面只留一点阴影，避免灰脏
+		lum += min(dl, 0.0) * 0.3
 	}
-	return vec3(density, keep, need)
-}
-
-func saturateBy(c vec3, s float) vec3 {
-	l := dot(c, vec3(0.213, 0.715, 0.072))
-	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-}
-
-func tone(c vec3, keep float) vec3 {
-	c = saturateBy(c, Tone.x)
-	c = clamp((c-vec3(0.5))*Tone.y+vec3(0.5), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-	c = clamp(c*Tone.z, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-	return saturateBy(c, keep)
+	spill := (delta-vec3(dl))*ReflectGain.y + vec3(lum)
+	w := pow(1.0-tEff/band, ReflectGeom.w)
+	return clamp(c+spill*(strength*w*mask), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -981,202 +1015,25 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		return vec4(0.0, 0.0, 0.0, Lines.y*ring*alpha)
 	}
 	t := max(-d, 0.0)
-	// 实验双模糊/发光模式启用 C∞ 拐角平滑深度与法线；原版保持既有路径零回归。
-	useSmoothOptics := OpticsRefract.z > 0.01 || OpticsRefract.w > 0.01 || OpticsDualGlow.x > 0.001 || OpticsFlags.z > 0.5
-	tEff := t
-	if useSmoothOptics {
-		tEff = smoothFieldDepth(pos, info)
-	}
 	ad := adapt()
 	var c vec3
 	k := vec2(0.0, 0.0)
-	if OpticsFlags.x > 0.5 && Rim > 0.0 && tEff < Rim+1.0 {
-		if useSmoothOptics {
-			sn := smoothFieldNormal(pos, info, Rim)
-			s := snellLens(tEff / Rim)
-			// 拐角对角处法线分量均接近 0.707，温和收敛 15% 位移防止强背景在圆角处径向捏紧
-			cornerEase := 1.0 - 0.15*clamp(2.0*abs(sn.x*sn.y), 0.0, 1.0)
-			k = sn * (Shift * s * OpticsFlags.w * cornerEase)
-		} else {
-			// lensAt 返回内弯位移（-n 方向）；OpticsFlags.w=-1 保持内弯，+1 转为外沿跨边界拉入。
-			k = lensAt(pos, info) * (-OpticsFlags.w)
-		}
+	if Rim > 0.0 && t < Rim+1.0 {
+		k = lensAt(pos, info)
 	}
-	allowCross := OpticsFlags.y > 0.5
-	bodyExtra := OpticsRefract.z
 	if k.x != 0.0 || k.y != 0.0 {
-		r := sampleRefract(pos+k*(1.0+Dispersion), allowCross).r
-		g := sampleRefract(pos+k, allowCross).g
-		b := sampleRefract(pos+k*(1.0-Dispersion), allowCross).b
+		r := sampleBg(pos + k*(1.0+Dispersion)).r
+		g := sampleBg(pos + k).g
+		b := sampleBg(pos + k*(1.0-Dispersion)).b
 		c = vec3(r, g, b)
-		// 双模糊：从清晰光学折射外沿平滑过渡到奶油磨砂主体（bodyExtra > 0）
-		if bodyExtra > 0.35 {
-			bodyMix := smoothstep(0.0, 1.0, tEff/max(Rim, 10.0))
-			if bodyMix > 0.01 {
-				soft := sampleBgSoft(pos+k*0.35, bodyExtra)
-				c = mix(c, soft, bodyMix)
-			}
-		}
-	} else if bodyExtra > 0.35 {
-		c = sampleBgSoft(pos, bodyExtra)
 	} else {
 		c = sampleBg(pos)
 	}
-	refractedRaw := c
 	c = tone(c, ad.y)
 	tintA := min(0.95, max(ad.z, Density.x+(Density.y-Density.x)*ad.x))
 	c = mix(c, Tint, tintA)
-
-	rimGlowStr := OpticsDualGlow.x
-	rimGlowW := max(OpticsDualGlow.y, 0.8)
-	innerBloomStr := OpticsDualGlow.z
-	glowChroma := max(OpticsDualGlow.w, 0.5)
-
-	// 仅内部折射/跨边界模式（未开外部反射）的自导光边缘：用折射色点亮最外沿 2–4 DIP 晶透亮边（参考图 3）
-	if OpticsFlags.z < 0.5 && rimGlowStr > 0.001 && t < 3.5*rimGlowW {
-		rEdge := t / rimGlowW
-		wRim := exp(-rEdge * rEdge)
-		refLin := saturateLinear(srgbToLinear(refractedRaw), glowChroma)
-		baseLin := srgbToLinear(c)
-		if Ink.y > 0.5 {
-			outLin := clamp(baseLin+refLin*(1.0-baseLin*0.55)*(wRim*rimGlowStr*0.65), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-			c = linearToSrgb(outLin)
-		} else {
-			lumBoost := clamp(refLin*1.15+vec3(0.08, 0.08, 0.08), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-			outLin := mix(baseLin, lumBoost, clamp(wRim*rimGlowStr*0.52, 0.0, 0.72))
-			c = linearToSrgb(outLin)
-		}
-	}
-
-	// 双模糊 seen / under 外部环境发光反射（支持单距离与三环多距离锥形加权采样 A/B 对照，零拐角折痕）
-	if OpticsFlags.z > 0.5 && OpticsReflect.z > 0.0 && (OpticsReflectGain.x > 0.001 || rimGlowStr > 0.001) && (tEff < OpticsReflect.z || t < 3.5*rimGlowW) {
-		outsideDist := OpticsReflect.x
-		insideDist := OpticsReflect.y
-		bandDepth := OpticsReflect.z
-		falloffPow := OpticsReflect.w
-		envBlur := OpticsRefract.w
-		n := smoothFieldNormal(pos, info, bandDepth)
-
-		u := clamp(tEff/bandDepth, 0.0, 1.0)
-		e := 1.0 - u
-		wBloom := pow(e*e*(3.0-2.0*e), falloffPow*0.5)
-		rEdge := t / rimGlowW
-		wRim := exp(-rEdge * rEdge)
-
-		var seenBloomLin vec3
-		var underBloomLin vec3
-		var seenRimLin vec3
-		var underRimLin vec3
-		envMaskBloom := 0.0
-		envMaskRim := 0.0
-
-		if OpticsMultiSample.x > 0.5 {
-			// 多距离加权采样：从玻璃轮廓外沿 edgePos 起按 Near/Mid/Far 三环渐进模糊采样，
-			// 避免往内深入时落回 12 DIP 间隙；导光亮边偏近中环、内部晕染随深度平滑向远环过渡。
-			edgePos := pos + n*tEff
-			spread := OpticsMultiSample.y
-			farBias := OpticsMultiSample.z
-			insideFar := OpticsMultiSample.w
-			dNear := max(outsideDist*(1.0-0.55*spread), 6.0)
-			dMid := outsideDist
-			dFar := outsideDist * (1.0 + 0.75*spread)
-			pNear := edgePos + n*dNear
-			pMid := edgePos + n*dMid
-			pFar := edgePos + n*dFar
-
-			vNear := 1.0
-			vMid := 1.0
-			vFar := 1.0
-			if OpticsReflectGain.w > 0.5 {
-				vNear = backdropAt(pNear).a
-				vMid = backdropAt(pMid).a
-				vFar = backdropAt(pFar).a
-			}
-			if vNear+vMid+vFar > 0.001 {
-				cNear := srgbToLinear(sampleBgDiag5(pNear, envBlur*0.55))
-				cMid := srgbToLinear(sampleBgCross5(pMid, envBlur))
-				cFar := srgbToLinear(sampleBgDiag5(pFar, envBlur*1.45))
-
-				rn := mix(0.66, 0.34, farBias) * vNear
-				rm := mix(0.28, 0.42, farBias) * vMid
-				rf := mix(0.06, 0.24, farBias) * vFar
-				rSum := rn + rm + rf
-				envMaskRim = clamp(rSum, 0.0, 1.0)
-				if rSum > 0.001 {
-					seenRimLin = (cNear*rn + cMid*rm + cFar*rf) / rSum
-				}
-
-				fb := clamp(farBias+0.25*u, 0.0, 1.0)
-				bn := mix(0.36, 0.08, fb) * vNear
-				bm := mix(0.44, 0.38, fb) * vMid
-				bf := mix(0.20, 0.54, fb) * vFar
-				bSum := bn + bm + bf
-				envMaskBloom = clamp(bSum, 0.0, 1.0)
-				if bSum > 0.001 {
-					seenBloomLin = (cNear*bn + cMid*bm + cFar*bf) / bSum
-				}
-
-				uNearLin := srgbToLinear(sampleBgCross5(edgePos-n*insideDist, envBlur*0.55))
-				uFarLin := srgbToLinear(sampleBgDiag5(edgePos-n*insideFar, envBlur*0.90))
-				underRimLin = mix(uNearLin, uFarLin, 0.25)
-				underBloomLin = mix(uNearLin, uFarLin, 0.55)
-			}
-		} else {
-			seenPos := pos + n*outsideDist
-			underPos := pos - n*insideDist
-			envMask := 1.0
-			if OpticsReflectGain.w > 0.5 {
-				midA := backdropAt(pos + n*(outsideDist*0.5)).a
-				farA := backdropAt(seenPos).a
-				envMask = clamp(0.35*midA+0.65*farA, 0.0, 1.0)
-			}
-			envMaskBloom = envMask
-			envMaskRim = envMask
-			if envMask > 0.001 {
-				seenBloomLin = srgbToLinear(sampleBgSoft(seenPos, envBlur))
-				underBloomLin = srgbToLinear(sampleBgSoft(underPos, envBlur*0.65))
-				seenRimLin = seenBloomLin
-				underRimLin = underBloomLin
-			}
-		}
-
-		if envMaskBloom > 0.001 || envMaskRim > 0.001 {
-			bloomDelta := seenBloomLin - underBloomLin
-			rimDelta := seenRimLin - underRimLin
-			// 提高微弱中性灰边静默阈值，让普通控件描边保持干净、仅对明显封面或发光体响应
-			bloomMask := smoothstep(0.03, 0.28, length(bloomDelta))
-			rimMask := smoothstep(0.03, 0.28, length(rimDelta))
-			seenBloomChroma := saturateLinear(seenBloomLin, glowChroma)
-			seenRimChroma := saturateLinear(seenRimLin, glowChroma)
-
-			baseLin := srgbToLinear(c)
-			var outLin vec3
-			if Ink.y > 0.5 {
-				// 深色主题：以克制的正向滤色微光为主（背景封面自然泛光），辅以轻度负向阴影保留立体感
-				posBloom := saturateLinear(softClip3(max(bloomDelta, vec3(0.0, 0.0, 0.0))*OpticsReflectGain.y, OpticsReflectGain.z), glowChroma)
-				negShade := softClip3(min(bloomDelta, vec3(0.0, 0.0, 0.0))*OpticsReflectGain.y, OpticsReflectGain.z) * 0.18
-				bloomTerm := (posBloom*(vec3(1.0, 1.0, 1.0)-baseLin) + negShade) * (wBloom * OpticsReflectGain.x * innerBloomStr * bloomMask * envMaskBloom)
-				outLin = clamp(baseLin+bloomTerm, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-
-				posRim := saturateLinear(softClip3(max(rimDelta, vec3(0.0, 0.0, 0.0))*OpticsReflectGain.y, OpticsReflectGain.z), glowChroma)
-				rimEmit := clamp(posRim*1.05+seenRimChroma*(rimMask*0.20), vec3(0.0, 0.0, 0.0), vec3(1.2, 1.2, 1.2))
-				outLin = clamp(outLin+rimEmit*(vec3(1.0, 1.0, 1.0)-outLin*0.60)*(wRim*rimGlowStr*rimMask*envMaskRim), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-			} else {
-				// 浅色主题：轻盈通透的淡彩边缘晕染，避免过浓染色或灰脏阴影；均匀底色下 bloomMask/rimMask=0 完全零扰动
-				radiantBloom := clamp(mix(seenBloomChroma, vec3(1.0, 1.0, 1.0), 0.28), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-				dl := lumaLin(bloomDelta)
-				chromaDelta := softClip3((bloomDelta-vec3(dl))*OpticsReflectGain.y, OpticsReflectGain.z)
-				lumaTerm := softClip3(vec3(max(dl, 0.0)*0.75+min(dl, 0.0)*0.12)*OpticsReflectGain.y, OpticsReflectGain.z)
-				bloomAmt := clamp(wBloom*OpticsReflectGain.x*innerBloomStr*bloomMask*envMaskBloom, 0.0, 0.42)
-				outLin = mix(baseLin, radiantBloom, bloomAmt*0.42)
-				outLin = clamp(outLin+(chromaDelta*0.34+lumaTerm*0.24)*(wBloom*OpticsReflectGain.x*innerBloomStr*bloomMask*envMaskBloom), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-
-				radiantRim := clamp(mix(seenRimChroma, vec3(1.0, 1.0, 1.0), 0.24), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-				rimColor := clamp(radiantRim*1.08+vec3(0.06, 0.06, 0.06), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-				outLin = mix(outLin, rimColor, clamp(wRim*rimGlowStr*rimMask*envMaskRim*0.62, 0.0, 0.65))
-			}
-			c = linearToSrgb(outLin)
-		}
+	if ReflectGeom.z > 0.0 {
+		c = envReflect(c, pos, info)
 	}
 	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
 	activeTint := pt
@@ -1194,32 +1051,28 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 
 var (
-	uGlassPlatter           = glassShader.Uniform("Platter")
-	uGlassPlatterRadii      = glassShader.Uniform("PlatterRadii")
-	uGlassDrop              = glassShader.Uniform("Drop")
-	uGlassDropRadius        = glassShader.Uniform("DropRadius")
-	uGlassMerge             = glassShader.Uniform("Merge")
-	uGlassSample            = glassShader.Uniform("Sample")
-	uGlassRim               = glassShader.Uniform("Rim")
-	uGlassShift             = glassShader.Uniform("Shift")
-	uGlassDispersion        = glassShader.Uniform("Dispersion")
-	uGlassTone              = glassShader.Uniform("Tone")
-	uGlassTint              = glassShader.Uniform("Tint")
-	uGlassTintLevel         = glassShader.Uniform("TintLevel")
-	uGlassDensity           = glassShader.Uniform("Density")
-	uGlassInk               = glassShader.Uniform("Ink")
-	uGlassLines             = glassShader.Uniform("Lines")
-	uGlassPlatterTint       = glassShader.Uniform("PlatterTint")
-	uGlassDropTint          = glassShader.Uniform("DropTint")
-	uGlassStyleMix          = glassShader.Uniform("StyleMix")
-	uGlassAlpha             = glassShader.Uniform("Alpha")
-	uGlassFrostMode         = glassShader.Uniform("FrostMode")
-	uGlassOpticsFlags       = glassShader.Uniform("OpticsFlags")
-	uGlassOpticsRefract     = glassShader.Uniform("OpticsRefract")
-	uGlassOpticsReflect     = glassShader.Uniform("OpticsReflect")
-	uGlassOpticsReflectGain = glassShader.Uniform("OpticsReflectGain")
-	uGlassOpticsDualGlow    = glassShader.Uniform("OpticsDualGlow")
-	uGlassOpticsMultiSample = glassShader.Uniform("OpticsMultiSample")
+	uGlassPlatter      = glassShader.Uniform("Platter")
+	uGlassPlatterRadii = glassShader.Uniform("PlatterRadii")
+	uGlassDrop         = glassShader.Uniform("Drop")
+	uGlassDropRadius   = glassShader.Uniform("DropRadius")
+	uGlassMerge        = glassShader.Uniform("Merge")
+	uGlassSample       = glassShader.Uniform("Sample")
+	uGlassRim          = glassShader.Uniform("Rim")
+	uGlassShift        = glassShader.Uniform("Shift")
+	uGlassDispersion   = glassShader.Uniform("Dispersion")
+	uGlassTone         = glassShader.Uniform("Tone")
+	uGlassTint         = glassShader.Uniform("Tint")
+	uGlassTintLevel    = glassShader.Uniform("TintLevel")
+	uGlassDensity      = glassShader.Uniform("Density")
+	uGlassInk          = glassShader.Uniform("Ink")
+	uGlassLines        = glassShader.Uniform("Lines")
+	uGlassPlatterTint  = glassShader.Uniform("PlatterTint")
+	uGlassDropTint     = glassShader.Uniform("DropTint")
+	uGlassStyleMix     = glassShader.Uniform("StyleMix")
+	uGlassAlpha        = glassShader.Uniform("Alpha")
+	uGlassFrostMode    = glassShader.Uniform("FrostMode")
+	uGlassReflectGeom  = glassShader.Uniform("ReflectGeom")
+	uGlassReflectGain  = glassShader.Uniform("ReflectGain")
 
 	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
 )
@@ -1305,7 +1158,7 @@ func standardInk(dark bool) [2]float32 {
 }
 
 // standardEffectParams 生成无 GPU 时 glass.Effect 的参数：按最坏背景算出的保底灰与选中染灰合成一层染色。
-func standardEffectParams(p *ui.Painter, mat standardMaterial, tint ui.Color, hover float32) [5][4]float32 {
+func standardEffectParams(p *ui.Painter, mat standardMaterial, tint mygostyle.Color, hover float32) [5][4]float32 {
 	ink := standardInk(p.Theme().Dark)
 	worst := float32(1)
 	if ink[1] > 0.5 {
@@ -1357,14 +1210,14 @@ type standardGlassShape struct {
 	drop        ui.Rect
 	dropRadius  float32
 	merge       float32
-	platterTint ui.Color
-	dropTint    ui.Color
+	platterTint mygostyle.Color
+	dropTint    mygostyle.Color
 	styleMix    float32
 	alpha       float32
 	minSide     float32
 }
 
-func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint ui.Color) {
+func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint mygostyle.Color) {
 	if !p.Accelerated() && !glassShaderOnCPU {
 		s := p.Scale()
 		mat := standardGlassMaterial(min(box.W, box.H), s, hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
@@ -1420,10 +1273,15 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 		Vec4(uStdDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Float(uStdStyleMix, min(max(sh.styleMix, 0), 1)).
 		Float(uStdAlpha, alpha)
-	standardGlassShader.Draw(p, area, shader.Options{
+	stdOpts := shader.Options{
 		Values:       v,
 		BackdropBlur: mat.blur / s,
-	})
+	}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, standardGlassShader, area, stdOpts, area)
+	} else {
+		standardGlassShader.Draw(p, area, stdOpts)
+	}
 	standardGlassValuesPool.Put(v)
 }
 
@@ -1688,8 +1546,8 @@ type solidMorphShape struct {
 	drop         ui.Rect
 	dropRadius   float32
 	merge        float32
-	platterColor ui.Color
-	dropColor    ui.Color
+	platterColor mygostyle.Color
+	dropColor    mygostyle.Color
 	styleMix     float32
 	alpha        float32
 }
@@ -1721,7 +1579,11 @@ func paintSolidMorph(p *ui.Painter, area ui.Rect, sh solidMorphShape) {
 		Float(uSolidBorderWidth, borderW).
 		Float(uSolidStyleMix, min(max(sh.styleMix, 0), 1)).
 		Float(uSolidAlpha, alpha)
-	solidMorphShader.Draw(p, area, shader.Options{Values: v})
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, solidMorphShader, area, shader.Options{Values: v}, area)
+	} else {
+		solidMorphShader.Draw(p, area, shader.Options{Values: v})
+	}
 	solidMorphValuesPool.Put(v)
 }
 

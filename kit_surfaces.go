@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,40 +20,40 @@ const (
 )
 
 // kitBadge 渲染紧凑的语义胶囊徽章（用于计数、状态标签、版本标识等）。
-func kitBadge(c *ui.Context, text string, tone kitTone) ui.Element {
-	tk := kitTokens(c)
-	box := ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Shrink(0)
+func kitBadge(text string, tone kitTone) ui.Element {
+	tk := kitTokens()
+	box := ui.Box().Style(s.Height(22), s.Padding(0, 8), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	fg := tk.InkSecondary
 	switch tone {
 	case toneAccent:
-		box.Background(tk.Accent)
+		box.Style(s.Background(tk.Accent))
 		fg = tk.InkOnAccent
 	case toneSuccess:
-		box.Background(tk.SuccessWash)
+		box.Style(s.Background(tk.SuccessWash))
 		fg = tk.Success
 	case toneWarning:
-		box.Background(tk.WarningWash)
+		box.Style(s.Background(tk.WarningWash))
 		fg = tk.Warning
 	case toneDanger:
-		box.Background(tk.DangerWash)
+		box.Style(s.Background(tk.DangerWash))
 		fg = tk.Danger
 	case toneGlass:
-		box.Material(liquid{}).Border(1, ui.Transparent)
+		navGlass(box)
 		fg = tk.Ink
 	default:
-		box.Background(tk.SurfaceSubtle)
+		box.Style(s.Background(tk.SurfaceSubtle))
 		if tk.HighContrast {
-			box.Border(1, tk.Border)
+			box.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
 		}
 	}
 	return box.Children(func() {
-		ui.Text(c, text).FontSize(fontSmall).FontWeight(600).TextColor(fg).FontFeatures("tnum").SingleLine()
+		ui.Text(text).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(fg), s.FontFeatures("tnum"), s.SingleLine(true))
 	})
 }
 
 // kitStatusDot 渲染状态圆点与可选说明文字（如在线/离线/同步中）。
-func kitStatusDot(c *ui.Context, label string, tone kitTone) ui.Element {
-	tk := kitTokens(c)
+func kitStatusDot(label string, tone kitTone) ui.Element {
+	tk := kitTokens()
 	col := tk.InkMuted
 	switch tone {
 	case toneSuccess:
@@ -64,21 +65,20 @@ func kitStatusDot(c *ui.Context, label string, tone kitTone) ui.Element {
 	case toneAccent:
 		col = tk.Ink
 	}
-	return ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(3.5).Background(col).Shrink(0)
+	return ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(col), s.NoShrink(true))
 		if label != "" {
-			ui.Text(c, label).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
+			ui.Text(label).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true))
 		}
 	})
 }
 
 // kitKeycap 渲染快捷键键帽：8 DIP 柔和圆角 + 1 DIP 光学细边，区别于普通胶囊徽章。
-func kitKeycap(c *ui.Context, label string) ui.Element {
-	tk := kitTokens(c)
-	return ui.Box(c).Height(24).MinWidth(24).Padding(0, 8).Radius(radiusSM).Center().Shrink(0).
-		Background(tk.SurfaceSubtle).Border(1, tk.Hairline).
+func kitKeycap(label string) ui.Element {
+	tk := kitTokens()
+	return ui.Box().Style(s.Height(24), s.MinWidth(24), s.Padding(0, 8), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Background(tk.SurfaceSubtle), s.BorderWidth(1), s.BorderColor(tk.Hairline)).
 		Children(func() {
-			ui.Text(c, label).FontSize(fontSmall).FontWeight(500).TextColor(tk.Ink).FontFeatures("tnum").SingleLine()
+			ui.Text(label).Style(s.FontSize(fontSmall), s.FontWeight(500), s.TextColor(tk.Ink), s.FontFeatures("tnum"), s.SingleLine(true))
 		})
 }
 
@@ -99,8 +99,8 @@ type kitCardOpts struct {
 
 // kitCard 是统一的内容容器卡片，提供一致的圆角、内边距与表面层次。
 // 同首页模块卡片，只靠比底色亮一档与留白和周围分开，不描边（高对比度除外）。
-func kitCard(c *ui.Context, opts kitCardOpts, body func()) ui.Element {
-	tk := kitTokens(c)
+func kitCard(opts kitCardOpts, body func()) ui.Element {
+	tk := kitTokens()
 	rad := opts.Radius
 	if rad <= 0 {
 		rad = radiusLG
@@ -113,56 +113,76 @@ func kitCard(c *ui.Context, opts kitCardOpts, body func()) ui.Element {
 	if gap <= 0 {
 		gap = space3
 	}
-	col := ui.Column(c).Padding(pad).Gap(gap).Radius(rad)
+	col := ui.Column().Style(s.Padding(pad), s.Gap(gap), s.Radius(rad))
 	switch opts.Kind {
 	case cardGlass:
 		navGlass(col)
 	case cardSubtle:
-		col.Background(tk.SurfaceSubtle)
+		col.Style(s.Background(tk.SurfaceSubtle))
 	default:
-		col.Background(tk.Surface)
+		col.Style(s.Background(tk.Surface))
 	}
 	if opts.Kind != cardGlass && tk.HighContrast {
-		col.Border(1, tk.Border)
+		col.Style(s.BorderWidth(1), s.BorderColor(tk.Border))
 	}
 	return col.Children(body)
 }
 
 type kitProgressKey struct{}
 
-// kitProgressBar 渲染进度条：value ∈ [0,1] 为确定进度（带平滑弹簧过渡），value < 0 为 GPU 扫光不确定进度。
-func kitProgressBar(c *ui.Context, value float32, height float32) ui.Element {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
+// kitProgressBar 渲染进度条：value ∈ [0,1] 为确定进度，value < 0 为 GPU 扫光不确定进度。
+func kitProgressBar(value float32, height float32) ui.Element {
+	return kitProgressBarImpl(value, nil, height)
+}
+
+func kitProgressBarLive(value func() float32, height float32) ui.Element {
+	return kitProgressBarImpl(ui.Untrack(value), value, height)
+}
+
+func kitProgressBarImpl(initV float32, liveV func() float32, height float32) ui.Element {
+	tk := kitTokens()
+	prefs := kitPrefs()
 	if height <= 0 {
 		height = 6
 	}
 	r := height / 2
-	bar := ui.Box(c).Height(height).Radius(r).Grow(1).MinWidth(40)
-	if value < 0 {
-		phase := float32(0.5)
+	bar := ui.Box().Style(s.Height(height), s.Radius(r), s.Grow(1), s.MinWidth(40))
+	if initV < 0 && liveV == nil {
+		var phase *ui.Animated
 		if !prefs.ReduceMotion {
-			phase = bar.Loop(kitProgressKey{}, 1400*time.Millisecond, ui.Linear)
+			phase = ui.Loop(1400*time.Millisecond, ui.Linear)
+			ui.Effect(func() { phase.Get(); bar.Repaint() })
 		}
 		bar.Draw(func(p *ui.Painter, rect ui.Rect) {
-			paintShimmer(p, rect, r, phase, tk.Dark, prefs.ReduceMotion)
+			ph := float32(0.5)
+			if phase != nil {
+				ph = phase.Peek()
+			}
+			paintShimmer(p, rect, r, ph, tk.Dark, prefs.ReduceMotion)
 		})
 		return bar
 	}
-	target := min(max(value, 0), 1)
-	cur := target
-	if !prefs.ReduceMotion {
-		cur = bar.Spring(kitProgressKey{}, target, kitSpringFluid)
-		cur = min(max(cur, 0), 1)
+	cur := ui.NewAnimated(min(max(initV, 0), 1), ui.Animation{Spring: kitSpringFluid})
+	if liveV != nil {
+		ui.Watch(liveV, func(v, _ float32) {
+			target := min(max(v, 0), 1)
+			if prefs.ReduceMotion {
+				cur.Jump(target)
+			} else {
+				cur.Set(target)
+			}
+		})
+		ui.Effect(func() { cur.Get(); bar.Repaint() })
 	}
 	bar.Draw(func(p *ui.Painter, rect ui.Rect) {
 		rad := min(r, rect.H*0.5)
 		p.Fill(rect, trackColor(p.Theme()), rad)
 		if tk.HighContrast {
-			p.Stroke(rect, tk.Border, rad, 1)
+			p.Border(rect, tk.Border, 1, rad)
 		}
-		if cur > 0.002 {
-			w := max(rect.W*cur, rect.H)
+		v := min(max(cur.Peek(), 0), 1)
+		if v > 0.002 {
+			w := max(rect.W*v, rect.H)
 			w = min(w, rect.W)
 			p.Fill(ui.Rect{X: rect.X, Y: rect.Y, W: w, H: rect.H}, tk.Accent, rad)
 		}
@@ -173,58 +193,46 @@ func kitProgressBar(c *ui.Context, value float32, height float32) ui.Element {
 type kitSkeletonKey struct{}
 
 // kitSkeleton 渲染 GPU 斜向扫光骨架占位块（减少动态时静默展示中性基底）。
-func kitSkeleton(c *ui.Context, w, h, radius float32) ui.Element {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
+func kitSkeleton(w, h, radius float32) ui.Element {
+	tk := kitTokens()
+	prefs := kitPrefs()
 	if radius <= 0 {
 		radius = min(radiusSM, h/2)
 	}
-	el := ui.Box(c).Height(h).Radius(radius)
+	el := ui.Box().Style(s.Height(h), s.Radius(radius))
 	if w > 0 {
-		el.Width(w).Shrink(0)
+		el.Style(s.Width(w), s.NoShrink(true))
 	} else {
-		el.Grow(1).MinWidth(0)
+		el.Style(s.Grow(1), s.MinWidth(0))
 	}
-	phase := float32(0.5)
+	var phase *ui.Animated
 	if !prefs.ReduceMotion {
-		phase = el.Loop(kitSkeletonKey{}, 1600*time.Millisecond, ui.Linear)
+		phase = ui.Loop(1600*time.Millisecond, ui.Linear)
+		ui.Effect(func() { phase.Get(); el.Repaint() })
 	}
 	el.Draw(func(p *ui.Painter, rect ui.Rect) {
-		paintShimmer(p, rect, radius, phase, tk.Dark, prefs.ReduceMotion)
+		ph := float32(0.5)
+		if phase != nil {
+			ph = phase.Peek()
+		}
+		paintShimmer(p, rect, radius, ph, tk.Dark, prefs.ReduceMotion)
 	})
 	return el
 }
 
 // kitListRow 渲染标准交互式列表行：统一 12 DIP 圆角、柔和悬停过渡、前置媒体/图标槽与尾部信息槽。
-func kitListRow(c *ui.Context, title, subtitle string, leading func(), trailing func()) ui.Element {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
-	row := ui.ButtonBase(c).Label(title).MinHeight(52).Padding(8, 12).Gap(12).Radius(rowR).AlignItems(ui.Center)
-	hoverTarget, pressTarget := float32(0), float32(0)
-	if row.Hovered() {
-		hoverTarget = 1
-	}
-	if row.Pressed() {
-		pressTarget = 1
-	}
-	hover, press := hoverTarget, pressTarget
-	if !prefs.ReduceMotion {
-		hover = row.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
-		press = row.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
-	}
-	if press > 0.01 {
-		row.Background(tk.SurfacePressed.Alpha(press))
-	} else if hover > 0.01 {
-		row.Background(tk.SurfaceHover.Alpha(hover))
-	}
+func kitListRow(title, subtitle string, leading func(), trailing func()) ui.Element {
+	tk := kitTokens()
+	row := ui.ButtonBase().Label(title).Style(s.MinHeight(52), s.Padding(8, 12), s.Gap(12), s.Radius(rowR), s.Align(s.Center), ui.Animate(&kitColorTransition))
+	stateFill(row, s.Transparent, tk.SurfaceHover, tk.SurfacePressed)
 	return row.Children(func() {
 		if leading != nil {
 			leading()
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(fontBody).FontWeight(500).SingleLine()
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
 			if subtitle != "" {
-				ui.Text(c, subtitle).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
+				ui.Text(subtitle).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true))
 			}
 		})
 		if trailing != nil {
@@ -234,8 +242,8 @@ func kitListRow(c *ui.Context, title, subtitle string, leading func(), trailing 
 }
 
 // kitBanner 渲染行内提示横幅（支持中性、成功、警告、危险四种语义）。
-func kitBanner(c *ui.Context, title, body string, tone kitTone, action func()) ui.Element {
-	tk := kitTokens(c)
+func kitBanner(title, body string, tone kitTone, action func()) ui.Element {
+	tk := kitTokens()
 	bg, fg := tk.SurfaceSubtle, tk.Ink
 	switch tone {
 	case toneSuccess:
@@ -245,16 +253,16 @@ func kitBanner(c *ui.Context, title, body string, tone kitTone, action func()) u
 	case toneDanger:
 		bg, fg = tk.DangerWash, tk.Danger
 	}
-	row := ui.Row(c).Padding(12, 16).Gap(12).Radius(rowR).AlignItems(ui.Center).Background(bg)
+	row := ui.Row().Style(s.Padding(12, 16), s.Gap(12), s.Radius(rowR), s.Align(s.Center), s.Background(bg))
 	if tk.HighContrast {
-		row.Border(1, fg.Alpha(0.6))
+		row.Style(s.BorderWidth(1), s.BorderColor(fg.Alpha(0.6)))
 	}
 	return row.Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(fg).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(fontBody).FontWeight(600).TextColor(fg).Wrap()
+		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(fg), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(fg))
 			if body != "" {
-				ui.Text(c, body).FontSize(fontSmall).TextColor(tk.InkSecondary).Wrap()
+				ui.Text(body).Style(s.FontSize(fontSmall), s.TextColor(tk.InkSecondary))
 			}
 		})
 		if action != nil {

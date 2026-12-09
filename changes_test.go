@@ -30,7 +30,7 @@ func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 		front.Close()
 	})
 	h.url = front.URL
-	h.a.cfg.Reading = "ltr"
+	act(func() { h.a.cfg.Reading = "ltr" })()
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("推送连上", func() bool { return h.a.live })
@@ -53,12 +53,12 @@ func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 	if h.tt.HasText(zh.DetailChapterRowProgress("第 3 话", zh.DetailRead())) || h.a.detail.m.unread != 2 {
 		t.Fatal("阅读器开着时不该重读")
 	}
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.until("退出阅读器后重读", func() bool { return h.a.detail.m.unread == 1 })
 
 	// 切到别栏时详情留在书库栏，回来不重取：变了也要重取
 	d := h.a.detail
-	h.a.goTo(sectionHistory)
+	act(func() { h.a.goTo(sectionHistory) })()
 	markRead(t, admin, chapters[0], false)
 	h.until("别栏留着的详情跟着变", func() bool { return !d.refreshing && !d.chapters[0].read })
 }

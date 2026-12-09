@@ -14,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -561,133 +562,193 @@ func sizeText(m locales.Messages, n int64) string {
 	return m.OfflineSizeMB("0")
 }
 
-func (a *app) offlineView(c *ui.Context) {
-	o, t := a.off, c.Theme()
-	if o.open != nil {
-		c.OnShortcut(0, ui.KeyEscape, func() { o.open = nil })
-		onBack(c, func() { o.open = nil })
-	}
-	root := ui.Box(c).Fill().Background(t.Background)
-	w := root.LayoutBounds().W
-	root.Children(func() {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c.Key("offline")).Padding(dragH+16, 40, 56, 40).Children(func() {
-				if o.open != nil {
-					a.offlineWorkView(c, o.open)
-				} else {
-					a.offlineShelf(c, w-80)
-				}
-			})
-		})
-		a.windowChrome(c)
-		a.closePromptView(c)
-	})
-}
-
-func (a *app) offlineShelf(c *ui.Context, w float32) {
-	o, t := a.off, c.Theme()
-	m := locales.In(c.Locale())
-	saved := 0
-	for _, x := range o.shelf {
-		saved += x.saved
-	}
-	ui.Text(c, m.OfflineShelfTitle()).FontSize(fontPage).Bold()
-	ui.Text(c, m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)).
-		FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
-	if o.note != nil {
-		ui.Text(c, o.note(m)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)
-	}
-	ui.Row(c).Gap(8).Margin(18, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		label := m.OfflineReconnect()
-		if a.busy {
-			label = m.OfflineConnecting()
-		}
-		pill(c.Key("reconnect"), label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
-		softButton(c, m.OfflineChangeServer()).Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
-		if a.hasLanguagePicker() {
-			a.languagePicker(c, ui.AnchorTopStart)
-		}
-	})
-	if message, _ := a.authMessage(m); message != "" {
-		ui.Text(c, message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(12, 0, 0, 0)
-	}
-	cols := tileCols(w)
-	ui.Column(c).Gap(tileGapY).Margin(30, 0, 0, 0).Children(func() {
-		for at := 0; at < len(o.shelf); at += cols {
-			ui.Row(c.Key(at)).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
-				for k := at; k < at+cols; k++ {
-					if k >= len(o.shelf) {
-						ui.Box(c).Grow(1).Basis(0)
-						continue
-					}
-					a.offlineTile(c, o.shelf[k])
-				}
-			})
-		}
-	})
-}
-
-func (a *app) offlineTile(c *ui.Context, w offlineWork) {
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	tile := ui.Column(c.Key(w.m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable().
-		Label(m.OfflineWorkLabel(w.m.title, w.saved))
-	hover := tile.Hovered()
-	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(w.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(w.m.title))
+func (a *app) offlineView() {
+	c := ui.Current()
+	o, t := a.off, ui.Untrack(c.Theme)
+	ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+		ui.Shortcut(0, ui.KeyEscape, act(func() {
+			if a.off != nil {
+				a.off.open = nil
+			}
+		}))
+		onBack(func() {
+			if a.off != nil {
+				a.off.open = nil
 			}
 		})
-		liftCover(cover, hover)
-		ui.Text(c, w.m.title).SingleLine().FontSize(fontBody).FontWeight(500)
-		ui.Text(c, m.OfflineSavedChapterCount(w.saved)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 	})
-	tile.OnClick(func() { a.openOfflineWork(w) })
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(t.Background))
+	rootSize := root.Size()
+	root.Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Key("offline").Style(style.Padding(dragH+16, 40, 56, 40)).Children(func() {
+				ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+					ui.Dynamic(func() {
+						epoch.Get()
+						if o != nil && o.open != nil {
+							a.offlineWorkView(o.open)
+						}
+					})
+				})
+				ui.Show(live(func() bool { return o != nil && o.open == nil }), func() {
+					// 首帧还没排版时按窗口宽算；只订阅算出的宽度，排版后值没变就不重建
+					winSize := c.Size()
+					width := ui.NewMemo(func() float32 {
+						w := rootSize.Get().Width
+						if w <= 0 {
+							w = winSize.Get().Width
+						}
+						return max(w-80, 0)
+					})
+					ui.Dynamic(func() {
+						epoch.Get()
+						a.offlineShelf(width.Get())
+					})
+				})
+			})
+		})
+		a.windowChrome()
+		a.closePromptView()
+	})
 }
 
-func (a *app) offlineWorkView(c *ui.Context, d *detail) {
+func (a *app) offlineShelf(w float32) {
+	c := ui.Current()
 	o, t := a.off, c.Theme()
 	m := locales.In(c.Locale())
-	back := glassButton(ui.ButtonBase(c.Key("back")).Label(m.OfflineBackToShelf()).
-		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Radius(barH/2).Center(), t, false)
-	back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) })
-	back.OnClick(func() { o.open = nil })
-	var rows []int
+	busy := live(func() bool { return a.busy })
+	ui.Text(m.OfflineShelfTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
+	ui.Text(live(func() string {
+		saved := 0
+		for _, x := range o.shelf {
+			saved += x.saved
+		}
+		return m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)
+	})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
+	ui.Show(live(func() bool { return o.note != nil }), func() {
+		ui.Text(live(func() string {
+			if o.note == nil {
+				return ""
+			}
+			return o.note(m)
+		})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
+	})
+	ui.Row().Style(style.Gap(8), style.Margin(18, 0, 0, 0), style.Align(style.Center)).Children(func() {
+		label := live(func() string {
+			if a.busy {
+				return m.OfflineConnecting()
+			}
+			return m.OfflineReconnect()
+		})
+		pill(label(), iconServer).Key("reconnect").Label(label).Disabled(busy).OnClick(act(a.submitConnect))
+		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(busy).OnClick(act(a.changeServer))
+		ui.Show(a.hasLanguagePicker, func() {
+			a.languagePicker(style.AnchorTopStart)
+		})
+	})
+	ui.Show(live(func() bool {
+		message, _ := a.authMessage(m)
+		return message != ""
+	}), func() {
+		ui.Text(live(func() string {
+			message, _ := a.authMessage(m)
+			return message
+		})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
+	})
+	cols := max(tileCols(w), 1)
+	ui.Column().Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			for at := 0; at < len(o.shelf); at += cols {
+				at := at
+				ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
+					for k := at; k < at+cols; k++ {
+						if k >= len(o.shelf) {
+							ui.Box().Style(style.Grow(1), style.Basis(0))
+							continue
+						}
+						a.offlineTile(o.shelf[k])
+					}
+				})
+			}
+		})
+	})
+}
+
+func (a *app) offlineTile(w offlineWork) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(w.m.id).Focusable().Label(m.OfflineWorkLabel(w.m.title, w.saved)).Style(
+		style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0),
+	)
+	tile.OnHover(hov.Set)
+	tile.Children(func() {
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+		cover.Children(func() {
+			a.coverArtLive(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title))
+		})
+		liftCover(cover, hov.Get)
+		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		ui.Text(m.OfflineSavedChapterCount(w.saved)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	})
+	tile.OnClick(act(func() { a.openOfflineWork(w) }))
+}
+
+func (a *app) offlineWorkView(d *detail) {
+	c := ui.Current()
+	o, t := a.off, c.Theme()
+	m := locales.In(c.Locale())
+	backHov := ui.NewSignal(false)
+	back := glassButton(ui.ButtonBase().Key("back").Label(m.OfflineBackToShelf()).
+		Tooltip(m.OfflineBackToShelfShortcut()).Style(style.Width(barH), style.Height(barH), style.Radius(barH/2), style.Align(style.Center), style.Justify(style.Center)), t, false)
+	back.OnHover(backHov.Set)
+	back.Children(func() { animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
+	back.OnClick(act(func() { o.open = nil }))
+
+	rows := make([]int, 0, len(d.chapters))
 	for i := len(d.chapters) - 1; i >= 0; i-- {
 		if a.offlineHas(d.chapters[i].id) {
 			rows = append(rows, i)
 		}
 	}
 	accent, on := coverAccent(d.m, t)
-	ui.Row(c).Gap(28).Margin(20, 0, 0, 0).AlignItems(ui.End).Children(func() {
-		ui.Box(c).Size(150, 200).Shrink(0).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(d.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title))
-			}
+	ui.Row().Style(style.Gap(28), style.Margin(20, 0, 0, 0), style.Align(style.End)).Children(func() {
+		ui.Box().Style(style.Width(150), style.Height(200), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title)).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, m.OfflineLocalCopy()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-			ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
-			if d.author != "" {
-				ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
-			}
-			if i, action := a.offlineNext(d); i >= 0 {
-				verb := detailReadLabel(m, action)
-				ch := d.chapters[i]
-				readBtn := solidFace(c, ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
-					AlignSelf(ui.Start), accent, 18)
-				readBtn.Children(func() {
-					animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: readBtn.Hovered(), Color: on})
-					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
-				}).OnClick(func() { a.openChapter(d, i, "") })
-			}
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Text(m.OfflineLocalCopy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(d.m.title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)).Tooltip(d.m.title)
+			ui.Show(live(func() bool { return d.author != "" }), func() {
+				ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
+			})
+			ui.Dynamic(func() {
+				epoch.Get()
+				if i, action := a.offlineNext(d); i >= 0 {
+					verb := detailReadLabel(m, action)
+					ch := d.chapters[i]
+					readHov := ui.NewSignal(false)
+					readBtn := ui.ButtonBase().Key("read").Label(m.OfflineReadAction(verb, ch.name)).Style(
+						style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.Align(style.Center),
+					)
+					readBtn.OnHover(readHov.Set)
+					solidFace(readBtn, accent, 18)
+					readBtn.Children(func() {
+						animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
+						ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+						ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+					}).OnClick(act(func() { a.openChapter(d, i, "") }))
+				}
+			})
 		})
 	})
-	sectionHead(c, m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Margin(36, 0, 12, 12)
+	sectionHead(m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Style(style.Margin(36, 0, 12, 12))
 	now := c.Now()
 	for _, i := range rows {
+		i := i
 		ch := d.chapters[i]
 		prog := ""
 		switch {
@@ -700,24 +761,31 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 		if prog != "" {
 			label = m.OfflineChapterStatus(ch.name, prog)
 		}
-		r := ui.ButtonBase(c.Key(ch.id)).Label(label).Height(48).Padding(0, 12).Gap(10).Radius(rowR).Justify(ui.Start).AlignItems(ui.Center)
-		if r.Hovered() {
-			r.Background(rowHover)
-		}
-		r.OnClick(func() { a.openChapter(d, i, "") }).Children(func() {
-			ui.Box(c).Width(chMarkW).Center().Children(func() {
-				if !ch.read {
-					ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
+		hov := ui.NewSignal(false)
+		r := ui.ButtonBase().Key(ch.id).Label(label).Style(
+			style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Justify(style.Start), style.Align(style.Center),
+			style.Background(func() style.Color {
+				if hov.Get() {
+					return rowHover
 				}
+				return style.Transparent
+			}),
+		)
+		r.OnHover(hov.Set)
+		r.OnClick(act(func() { a.openChapter(d, i, "") })).Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(live(func() bool { return !ch.read }), func() {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
+				})
 			})
-			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if ch.read {
-				name.TextColor(t.TextMuted)
+				name.Style(style.TextColor(style.Palette.TextMuted))
 			} else {
-				name.FontWeight(600)
+				name.Style(style.FontWeight(600))
 			}
-			ui.Text(c, prog).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Width(chProgW)
-			ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			ui.Text(prog).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Width(chProgW))
+			ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
 		})
 	}
 }

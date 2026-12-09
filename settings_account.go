@@ -98,99 +98,133 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 }
 
 // accountSection 画账号设置的一组；没载入好时组里显示进度或报错，body 不画。
-func (a *app) accountSection(c *ui.Context, s *accountSettings, group settingsGroup, body func()) {
+func (a *app) accountSection(s *accountSettings, group settingsGroup, body func()) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	settingsBusySection(c, settingsGroupTitle(m, group), "", s.saving == group, func() {
+	settingsBusySection(settingsGroupTitle(m, group), "", live(func() bool { return s.saving == group }), func() {
 		switch {
 		case !s.loaded && s.err != nil:
-			settingsProblem(c, settingsErrorMessage(m, s.err), a.loadAccountSettings)
+			settingsProblem(settingsErrorMessage(m, s.err), a.loadAccountSettings)
 			return
 		case !s.loaded:
-			settingsLoading(c)
+			settingsLoading()
 			return
 		}
-		if s.failed == group && s.saving == "" {
-			saveProblem(c, settingsSaveErrorMessage(m, s.saveErr), nil)
-		}
+		ui.DynamicOn(live(func() string {
+			if s.failed == group && s.saving == "" && s.saveErr != nil {
+				return settingsSaveErrorMessage(m, s.saveErr)
+			}
+			return ""
+		}), func(msg string) {
+			saveProblem(msg, nil)
+		})
 		body()
 	})
 }
 
 // accountUpdateSettings 是书库栏里检查更新时跳过哪些作品。
-func (a *app) accountUpdateSettings(c *ui.Context) {
+func (a *app) accountUpdateSettings() {
+	c := ui.Current()
 	s := a.openAccountSettings()
 	if s == nil {
 		return
 	}
 	m := locales.In(c.Locale())
-	a.accountSection(c, s, settingsGroupCheck, func() {
-		busy := s.saving != ""
-		v := s.v
-		sw := func(key, label string, on bool, set func(*backend.SettingsPatch, *bool)) {
-			if settingSwitchKey(c, key, label, "", on, busy) {
-				nv := !on
-				var p backend.SettingsPatch
-				set(&p, &nv)
-				a.saveAccountSettings(settingsGroupCheck, p)
+	type accKey struct {
+		loaded bool
+		hasErr bool
+	}
+	ui.DynamicOn(live(func() accKey { return accKey{s.loaded, s.err != nil} }), func(_ accKey) {
+		a.accountSection(s, settingsGroupCheck, func() {
+			busy := live(func() bool { return s.saving != "" })
+			sw := func(key, label string, get func() bool, set func(*backend.SettingsPatch, *bool)) {
+				settingSwitchKey(key, label, "", live(get), busy, func(nv bool) {
+					var p backend.SettingsPatch
+					set(&p, &nv)
+					a.saveAccountSettings(settingsGroupCheck, p)
+				})
 			}
-		}
-		sw("settings-skip-unread-update", m.SettingsSkipUnread(), v.UpdateSkipUnread, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnread = b })
-		sw("settings-skip-not-started", m.SettingsSkipNotStarted(), v.UpdateSkipUnstarted, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnstarted = b })
-		sw("settings-skip-completed", m.SettingsSkipCompleted(), v.UpdateSkipCompleted, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipCompleted = b })
+			sw("settings-skip-unread-update", m.SettingsSkipUnread(), func() bool { return s.v.UpdateSkipUnread }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnread = b })
+			sw("settings-skip-not-started", m.SettingsSkipNotStarted(), func() bool { return s.v.UpdateSkipUnstarted }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnstarted = b })
+			sw("settings-skip-completed", m.SettingsSkipCompleted(), func() bool { return s.v.UpdateSkipCompleted }, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipCompleted = b })
+		})
 	})
 }
 
 // accountDownloadSettings 是下载栏里的服务端下载与自动下载。
-func (a *app) accountDownloadSettings(c *ui.Context) {
+func (a *app) accountDownloadSettings() {
+	c := ui.Current()
 	s := a.openAccountSettings()
 	if s == nil {
 		return
 	}
 	m := locales.In(c.Locale())
-	busy := s.saving != ""
-	v := s.v
-	group := settingsGroupServerDownloads
-	a.accountSection(c, s, group, func() {
-		settingsLink(c, "settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
-		if settingSwitchKey(c, "settings-delete-after-read", m.SettingsDeleteAfterRead(), m.SettingsDeleteAfterReadHint(), v.DeleteAfterRead, busy) {
-			on := !v.DeleteAfterRead
-			a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
-		}
-	})
-	if !s.loaded {
-		return
+	type accDLKey struct {
+		loaded   bool
+		hasErr   bool
+		saving   settingsGroup
+		autoDL   bool
+		dlLimit  int
+		skipUnr  bool
+		skipReup bool
 	}
-
-	auto := settingsGroupAutoDownload
-	a.accountSection(c, s, auto, func() {
-		if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), "", v.AutoDownload, busy) {
-			on := !v.AutoDownload
-			a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownload: &on})
+	ui.DynamicOn(live(func() accDLKey {
+		return accDLKey{
+			loaded:   s.loaded,
+			hasErr:   s.err != nil,
+			saving:   s.saving,
+			autoDL:   s.v.AutoDownload,
+			dlLimit:  s.v.AutoDownloadLimit,
+			skipUnr:  s.v.AutoDownloadSkipUnread,
+			skipReup: s.v.AutoDownloadIgnoreReuploads,
 		}
-		needsAuto := needsOn(m, v.AutoDownload, m.SettingsAutoDownloadChapters())
-		settingsSub(func() {
-			a.settingText(c, "dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(v.AutoDownloadLimit),
-				textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(text string) error {
-					n, err := parseCount(m, text, m.SettingsAutoDownloadLimit())
-					if err != nil {
-						return err
-					}
-					if n > backend.MaxAutoDownloadLimit {
-						return catalogError(func(m locales.Messages) string {
-							return m.SettingsAutoDownloadLimitTooMany(strconv.Itoa(backend.MaxAutoDownloadLimit))
-						})
-					}
-					a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadLimit: &n})
-					return nil
+	}), func(_ accDLKey) {
+		busy := live(func() bool { return s.saving != "" })
+		v := s.v
+		group := settingsGroupServerDownloads
+		a.accountSection(s, group, func() {
+			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
+			settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), m.SettingsDeleteAfterReadHint(),
+				live(func() bool { return s.v.DeleteAfterRead }), busy, func(on bool) {
+					a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
 				})
-			if settingSwitchWhy(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", v.AutoDownloadSkipUnread, busy, needsAuto) {
-				on := !v.AutoDownloadSkipUnread
-				a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadSkipUnread: &on})
-			}
-			if settingSwitchWhy(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", v.AutoDownloadIgnoreReuploads, busy, needsAuto) {
-				on := !v.AutoDownloadIgnoreReuploads
-				a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadIgnoreReuploads: &on})
-			}
+		})
+		if !s.loaded {
+			return
+		}
+
+		auto := settingsGroupAutoDownload
+		a.accountSection(s, auto, func() {
+			settingSwitchKey("settings-auto-download", m.SettingsAutoDownloadChapters(), "",
+				live(func() bool { return s.v.AutoDownload }), busy, func(on bool) {
+					a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownload: &on})
+				})
+			needsAuto := needsOn(m, v.AutoDownload, m.SettingsAutoDownloadChapters())
+			needsAutoFn := live(func() string { return needsOn(m, s.v.AutoDownload, m.SettingsAutoDownloadChapters()) })
+			settingsSub(func() {
+				a.settingText("dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(v.AutoDownloadLimit),
+					textOpts{number: true, unit: m.SettingsChapterUnit(), off: s.saving != "", why: needsAuto}, func(text string) error {
+						n, err := parseCount(m, text, m.SettingsAutoDownloadLimit())
+						if err != nil {
+							return err
+						}
+						if n > backend.MaxAutoDownloadLimit {
+							return catalogError(func(m locales.Messages) string {
+								return m.SettingsAutoDownloadLimitTooMany(strconv.Itoa(backend.MaxAutoDownloadLimit))
+							})
+						}
+						a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadLimit: &n})
+						return nil
+					})
+				settingSwitchWhy("settings-download-skip-unread", m.SettingsSkipUnread(), "",
+					live(func() bool { return s.v.AutoDownloadSkipUnread }), busy, needsAutoFn, func(on bool) {
+						a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadSkipUnread: &on})
+					})
+				settingSwitchWhy("settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "",
+					live(func() bool { return s.v.AutoDownloadIgnoreReuploads }), busy, needsAutoFn, func(on bool) {
+						a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadIgnoreReuploads: &on})
+					})
+			})
 		})
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -254,6 +255,15 @@ func backdropSignature(img *image.RGBA) [12]uint32 {
 
 func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	heavyTest(t)
+	// 只对 backdropSignature 与滚出视野断言要读的区域跑流动着色器，避免整页 1000×700 CPU 解释
+	sampleGlassClips(t,
+		ui.Rect{X: 580, Y: 60, W: 80, H: 60},
+		ui.Rect{X: 780, Y: 80, W: 100, H: 80},
+		ui.Rect{X: 680, Y: 140, W: 80, H: 80},
+		ui.Rect{X: 880, Y: 180, W: 80, H: 80},
+		ui.Rect{X: 2, Y: 80, W: 1, H: 1},
+		ui.Rect{X: 2, Y: 200, W: 1, H: 1},
+	)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 40
 	quadPNG := makeTestPNG(t, func(x, y int) color.RGBA {
@@ -275,7 +285,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
 	t0 := h.a.detail.flowTime
@@ -322,10 +332,10 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("窗口恢复显示后没有继续流动：%v", h.a.detail.flowTime)
 	}
 
-	h.tt.Wheel(600, 400, 0, 1400)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 1400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("背景滚出视野", func() bool {
-		return h.a.detail.scroll.Y >= 720
+		return h.a.detail.list.state().Y() >= 720
 	})
 	scrolledImg := h.tt.Image()
 	bgPix := scrolledImg.RGBAAt(2, 200)
@@ -341,10 +351,10 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	if h.a.detail.flowTime != tScroll {
 		t.Fatalf("背景滚出视野后还在动：%v → %v", tScroll, h.a.detail.flowTime)
 	}
-	h.tt.Wheel(600, 400, 0, -2000)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -2000, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("滚回顶部", func() bool {
-		return h.a.detail.scroll.Y == 0
+		return h.a.detail.list.state().Y() == 0
 	})
 	tBack := h.a.detail.flowTime
 	h.tt.Advance(600 * time.Millisecond)
@@ -355,14 +365,14 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("滚回顶部后背景没有回到顶部：%v", backImg.RGBAAt(2, 80))
 	}
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	tReduced := h.a.detail.flowTime
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tReduced {
 		t.Fatalf("减少动画时背景还在动：%v → %v", tReduced, h.a.detail.flowTime)
 	}
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 
 	h.openSettings(zh.SettingsTabLook())
@@ -407,11 +417,11 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 		ok:      true,
 	}
 	render := func(ft float32) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(ui.Hex("#0b0b0d")).Draw(func(p *ui.Painter, box ui.Rect) {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#0b0b0d"))).Draw(func(p *ui.Painter, box ui.Rect) {
 				paintFlowShader(p, box, pal, ft, 0.6)
 			})
-		}, 120, 80)
+		}, float32(120), float32(80))
 		tt.Frame()
 		return tt.Image()
 	}
@@ -445,13 +455,13 @@ func TestDetailBackdropVisual(t *testing.T) {
 	if err := useDemoData(h.fake, demoDataDir); err == nil {
 		target = "超时空打工姬！"
 	}
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
 	h.until("封面", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	h.click(target)
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
 	save := func(name string, withShader bool) {
@@ -476,10 +486,10 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.tt.Advance(4 * time.Second)
 	save("detail-flow-dark-t1", true)
 
-	h.tt.Wheel(600, 400, 0, 420)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 420, false, 0)
 	h.tt.Advance(time.Second)
 	save("detail-flow-dark-scrolled", true)
-	h.tt.Wheel(600, 400, 0, -600)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -600, false, 0)
 	h.tt.Advance(time.Second)
 
 	h.tt.SetDark(false)

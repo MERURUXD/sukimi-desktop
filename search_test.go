@@ -38,7 +38,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	if !slices.Contains(names, "月見書房") || !slices.Contains(none, "Comic Atlas") {
 		t.Errorf("分组 %q，没结果 %q", names, none)
 	}
-	h.a.search.list.ScrollToEnd()
+	act(func() { h.a.search.list.ScrollToEnd() })()
 	h.tt.Frame()
 	h.tt.Frame()
 	for _, s := range []string{zh.BrowseNoResults(""), zh.CommonRetry()} {
@@ -119,7 +119,7 @@ func TestGlobalSearchRetriesFailedSources(t *testing.T) {
 	h.typeInto(zh.NavSearchAll(), "作品 1")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("图源载入失败", func() bool { return h.a.search != nil && h.a.sourcesFailed(h.a.search) })
-	h.a.search.list.ScrollToEnd()
+	act(func() { h.a.search.list.ScrollToEnd() })()
 	h.tt.Frame()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseSearchSourcesFailed()) || h.tt.HasText(zh.BrowseSearchProgress(0, 0)) {
@@ -149,11 +149,13 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	h.typeInto(zh.NavSearchAll(), "作品 1")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("第一轮发出", func() bool { return h.a.search != nil && !h.a.search.pending && len(h.a.search.hits) > searchParallel })
+	h.until("第一轮到达服务端", func() bool { n, _ := h.fake.Held("FetchSourceManga"); return n == searchParallel })
 	h.post(func() {
-		h.a.searchInput = "作品 2"
-		h.a.startSearch()
+		act(func() { h.a.searchInput = "作品 2" })()
+		act(func() { h.a.startSearch() })()
 	})
 	h.until("第二轮发出", func() bool { return h.a.search.q == "作品 2" && !h.a.search.pending })
+	h.until("第一轮断开", func() bool { _, n := h.fake.Held("FetchSourceManga"); return n == searchParallel })
 	release()
 	h.until("第二轮搜完", func() bool {
 		_, waiting, _ := h.a.search.shown()
@@ -178,8 +180,8 @@ func TestSearchRetryKeepsGroupPosition(t *testing.T) {
 
 func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.a.screen, h.a.section = screenMain, sectionLib
-	h.a.libraryLoaded = true
+	act(func() { h.a.screen, h.a.section = screenMain, sectionLib })()
+	act(func() { h.a.libraryLoaded = true })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryEmptyAction()) {
 		t.Fatalf("空书库缺少前往浏览引导：%q", h.tt.Texts())
@@ -190,11 +192,80 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 		t.Fatalf("点击空书库引导后未切到浏览页：%q", h.a.section)
 	}
 
-	h.a.browse = &browse{srcState: loadState{loaded: true}}
-	h.a.search = &search{q: "空图源测试", cols: 3}
-	h.a.section = sectionSearch
+	act(func() { h.a.browse = &browse{srcState: loadState{loaded: true}} })()
+	act(func() { h.a.search = &search{q: "空图源测试", cols: 3} })()
+	act(func() { h.a.section = sectionSearch })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseSearchNoSources()) {
 		t.Fatalf("零图源搜索缺少空状态提示：%q", h.tt.Texts())
+	}
+}
+
+// 别的图源回来或后台出提示都不该重建这一组：Tab 停在「查看全部」上的焦点留着，Enter 仍能打开。
+func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.typeInto(zh.NavSearchAll(), "作品")
+	h.tt.Key(0, ui.KeyEnter)
+	var target, other *searchHit
+	h.until("搜完", func() bool {
+		s := h.a.search
+		if s == nil || s.pending {
+			return false
+		}
+		groups, waiting, _ := s.shown()
+		if waiting > 0 {
+			return false
+		}
+		target, other = nil, nil
+		for _, g := range groups {
+			switch {
+			case target == nil && g.state == searchOK && (g.more || len(g.items) > s.perRow()):
+				target = g
+			case other == nil:
+				other = g
+			}
+		}
+		return target != nil && other != nil
+	})
+	label := zh.BrowseViewAllIn(target.src.name)
+	if err := h.tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	h.post(func() {
+		act(func() { other.more = !other.more })()
+		act(func() { h.a.say("虚构提示") })()
+	})
+	h.until("提示出来", func() bool { return h.tt.HasText("虚构提示") })
+	if !h.tt.Focused(label) {
+		t.Fatalf("无关更新后「%s」丢了焦点", label)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("打开图源", func() bool { return h.a.section == sectionBrowse })
+}
+
+// 图源还没取到就从书库搜索：图源到了以后语言筛选里要有选项，不等重开搜索页。
+func TestGlobalSearchLanguagesArriveAfterSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	release := h.fake.Hold("Sources")
+	defer release()
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavHistory())
+	h.typeInto(zh.NavSearchAll(), "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("搜索页", func() bool { return h.a.section == sectionSearch })
+	release()
+	h.until("图源到了", func() bool { return h.a.browse != nil && len(h.a.browse.sourceLangs()) > 0 })
+	h.settle()
+	h.click(zh.BrowseLanguageFilter(zh.BrowseAllLanguages()))
+	h.settle()
+	for _, lc := range h.a.browse.sourceLangs() {
+		if !h.hasTextLike(languageName(zh, lc.lang), "") {
+			t.Errorf("语言筛选里没有 %q；界面文字 %q", languageName(zh, lc.lang), h.tt.Texts())
+		}
 	}
 }

@@ -6,21 +6,32 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	n := len(p.filters.applied)
-	label := m.BrowseFilter()
-	if n > 0 {
-		label = m.BrowseFilterWithCount(n)
-	}
-	b := glassButton(iconPill(c.Key("srcfilter"), label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
-	if n > 0 {
-		b.Children(func() { countDot(c, strconv.Itoa(n)) })
-	}
-	if b.Clicked() {
+func (a *app) sourceFilterButton(p *sourcePage) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	n := live(func() int { return len(p.filters.applied) })
+	label := live(func() string {
+		if n() > 0 {
+			return m.BrowseFilterWithCount(n())
+		}
+		return m.BrowseFilter()
+	})
+	var hov bool
+	b := glassToggle(iconPill(m.BrowseFilter(), iconFilter).Label(label).Key("srcfilter").Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)), t, func() bool { return n() > 0 })
+	b.OnHover(func(in bool) { hov = in })
+	b.Children(func() {
+		ui.DynamicOn(n, func(k int) {
+			if k > 0 {
+				countDot(strconv.Itoa(k))
+			}
+		})
+	})
+	press := act(func() {
 		p.filterFromIsland = false
 		if p.filters.editing {
 			p.cancelSourceFilters()
@@ -29,52 +40,74 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 			a.openSourceFilters(p)
 			a.menu = nil
 		}
-	}
-	if p.filterFromIsland {
-		return
-	}
+	})
+	b.OnClick(press)
 	src := popSource{
-		glass: true,
+		reopen:  press,
+		glass:   true,
+		hovered: &hov,
 		glyph: func() {
-			ui.Icon(c, iconFilter).Size(15, 15)
-			if n > 0 {
-				countDot(c, strconv.Itoa(n))
+			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
+			if k := len(p.filters.applied); k > 0 {
+				countDot(strconv.Itoa(k))
 			}
 		},
 	}
-	if n > 0 {
+	if ui.Untrack(n) > 0 {
 		src.tint = glassOnTint(t)
 	}
-	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
-	}, func() { a.sourceFilterPanel(c, p) })
+	ui.Show(live(func() bool { return !p.filterFromIsland }), func() {
+		popMorph(b, &p.filters.editing, &p.filterMotion, src, sheetR,
+			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
+			func(panel ui.Element) {
+				panel.Label(m.BrowseFilterPanel(p.src.name)).Style(style.Width(380), style.MaxHeight(560))
+			},
+			func() { a.sourceFilterPanel(p) },
+		)
+	})
 }
 
-func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	n := len(p.filters.applied)
-	label := m.BrowseFilter()
-	if n > 0 {
-		label = m.BrowseFilterWithCount(n)
-	}
-	b := ui.ButtonBase(c.Key("island-srcfilter")).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	if !p.filterFromIsland || p.filterMotion.closed() {
-		b.Tooltip(label)
-	}
-	on := n > 0 || (p.filterFromIsland && p.filters.editing)
-	switch {
-	case on:
-		b.Background(navSelected(t))
-	case b.Hovered():
-		b.Background(rowHover)
-	}
-	b.Children(func() {
-		animIcon(c, iconFilter, 15, iconAnimOpts{Hovered: b.Hovered()})
-		if n > 0 {
-			countDot(c, strconv.Itoa(n))
+func (a *app) islandSourceFilterButton(p *sourcePage) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	n := live(func() int { return len(p.filters.applied) })
+	label := live(func() string {
+		if n() > 0 {
+			return m.BrowseFilterWithCount(n())
 		}
+		return m.BrowseFilter()
 	})
-	if b.Clicked() {
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	on := live(func() bool { return n() > 0 || (p.filterFromIsland && p.filters.editing) })
+	b := ui.ButtonBase().Key("island-srcfilter").Label(label).Tooltip(func() string {
+		if !p.filterFromIsland || p.filterMotion.closed() {
+			return label()
+		}
+		return ""
+	}).Style(
+		style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			if on() {
+				return navSelected(t)
+			}
+			if hov.Get() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() {
+		animIcon(iconFilter, 15, iconAnimOpts{Hovered: hov.Get})
+		ui.DynamicOn(n, func(k int) {
+			if k > 0 {
+				countDot(strconv.Itoa(k))
+			}
+		})
+	})
+	press := act(func() {
 		p.filterFromIsland = true
 		if p.filters.editing {
 			p.cancelSourceFilters()
@@ -83,97 +116,120 @@ func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
 			a.openSourceFilters(p)
 			a.menu = nil
 		}
-	}
-	if !p.filterFromIsland {
-		return
-	}
-	tint := ui.Transparent
-	switch {
-	case on:
-		tint = navSelected(t)
-	case b.Hovered():
-		tint = rowHover
-	}
+	})
+	b.OnClick(press)
 	src := popSource{
-		tint: tint,
+		reopen:  press,
+		hovered: &hovBool,
 		glyph: func() {
-			ui.Icon(c, iconFilter).Size(15, 15)
-			if n > 0 {
-				countDot(c, strconv.Itoa(n))
+			ui.Icon(iconFilter).Style(style.Width(15), style.Height(15))
+			if k := len(p.filters.applied); k > 0 {
+				countDot(strconv.Itoa(k))
 			}
 		},
 	}
-	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
-	}, func() { a.sourceFilterPanel(c, p) })
+	ui.Show(live(func() bool { return p.filterFromIsland }), func() {
+		popMorph(b, &p.filters.editing, &p.filterMotion, src, sheetR,
+			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
+			func(panel ui.Element) {
+				panel.Label(m.BrowseFilterPanel(p.src.name)).Style(style.Width(380), style.MaxHeight(560))
+			},
+			func() { a.sourceFilterPanel(p) },
+		)
+	})
 }
 
-func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
-	t, m := c.Theme(), locales.In(c.Locale())
+func (a *app) sourceFilterPanel(p *sourcePage) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
 	st := &p.filters
-	if !st.loaded {
-		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if st.err != nil && !st.loading {
-				failBlockCentered(c, st.err(m), func() { a.loadSourceFilters(p) })
-				return
-			}
-			spinner(c)
-		})
-		return
-	}
-	ui.Scroll(c).Shrink(1).Children(func() {
-		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
-			if len(st.model) == 0 {
-				emptyBlock(c, m.BrowseNoFilterConditions(), "")
-			}
-			a.sourceFilterItems(c, p, st.model, "", nil)
+	ui.Show(live(func() bool { return !st.loaded }), func() {
+		ui.Column().Style(style.Height(160), style.Padding(20), style.Gap(12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Dynamic(func() {
+				epoch.Get()
+				if st.err != nil && !st.loading {
+					failBlockCentered(st.err(m), act(func() { a.loadSourceFilters(p) }))
+					return
+				}
+				spinner()
+			})
 		})
 	})
-	if st.err != nil {
-		// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
-		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, st.err(m)).FontSize(fontSmall).TextColor(errText(t)).Grow(1).MinWidth(0).Wrap()
-			if !st.loading {
-				linkButton(c, m.CommonRetry(), func() { a.loadSourceFilters(p) })
-			}
+	ui.Show(live(func() bool { return st.loaded }), func() {
+		ui.ScrollView().Style(style.Shrink(1)).Children(func() {
+			ui.Column().Style(style.Padding(20, 20, 6), style.Gap(22)).Children(func() {
+				ui.Show(live(func() bool { return len(st.model) == 0 }), func() {
+					emptyBlock(m.BrowseNoFilterConditions(), "")
+				})
+				// 仅在条件换了一批或重置时重建。跟着每次 touch 重建会让输入框丢焦点，分段的选择也写不进草稿。
+				type form struct {
+					first *sourceFilter
+					n     int
+					gen   int
+				}
+				ui.DynamicOn(live(func() form {
+					k := form{n: len(st.model), gen: p.filterGen}
+					if k.n > 0 {
+						k.first = &st.model[0]
+					}
+					return k
+				}), func(form) {
+					a.sourceFilterItems(p, st.model, "", nil)
+				})
+			})
 		})
-	}
-	changes, err := sourceFilterChanges(st.model, st.draft)
-	ui.Row(c).Padding(12, 14, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-		blank := err == nil && len(changes) == 0
-		reset := softButton(c.Key("reset-filters"), m.BrowseFilterReset()).Disabled(blank)
-		if blank {
-			reset.Opacity(0.4)
+		ui.Show(live(func() bool { return st.err != nil }), func() {
+			// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
+			ui.Row().Style(style.Padding(10, 20, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Text(live(func() string { return st.err(m) })).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.Grow(1), style.MinWidth(0), style.Wrap(true))
+				ui.Show(live(func() bool { return !st.loading }), func() {
+					linkButton(m.CommonRetry(), act(func() { a.loadSourceFilters(p) }))
+				})
+			})
+		})
+		// 按钮只建一次：按下时输入框失焦会 touch，重建的话松手时按钮已经换了，点击丢失
+		blank := live(func() bool {
+			changes, err := sourceFilterChanges(st.model, st.draft)
+			return err == nil && len(changes) == 0
+		})
+		off := live(func() bool { return st.loading || st.err != nil || len(st.model) == 0 })
+		dim := func(v func() bool) style.Attr {
+			return style.Opacity(func() float32 { return pickAlpha(v(), 0.4, 1) })
 		}
-		if reset.Clicked() {
-			p.resetSourceFilterDraft()
-			p.filterInputs = nil
-		}
-		ui.Spacer(c)
-		// 分页结果总数未知，应用按钮不显示数量。
-		label := m.BrowseFilterShowResults()
-		off := st.loading || st.err != nil || len(st.model) == 0
-		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Disabled(off).
-			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-		solidFace(c, apply, t.Accent, 16)
-		if off {
-			apply.Opacity(0.4)
-		}
-		if apply.Clicked() {
-			if err := a.applySourceFilters(p); err != nil {
-				a.fail(browseErrorText(m, err))
-			} else if p.filterFromIsland {
-				p.filterFromIsland = false
-				p.filterMotion = popMotion{}
-				p.bar.scrollTop(&p.list)
-			}
-		}
+		ui.Row().Style(style.Padding(12, 14, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
+			reset := softButton(m.BrowseFilterReset()).Disabled(blank).Key("reset-filters").Style(dim(blank))
+			reset.OnClick(act(func() {
+				p.resetSourceFilterDraft()
+				p.filterInputs = nil
+				p.filterGen++
+			}))
+			ui.Spacer()
+			// 分页结果总数未知，应用按钮不显示数量。
+			label := m.BrowseFilterShowResults()
+			apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
+				Children(func() {
+					ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+				})
+			solidFace(apply, style.Palette.Accent, 16)
+			apply.Style(dim(off))
+			apply.OnClick(act(func() {
+				if err := a.applySourceFilters(p); err != nil {
+					a.fail(browseErrorText(m, err))
+				} else if p.filterFromIsland {
+					p.filterFromIsland = false
+					p.filterMotion = popMotion{}
+					p.bar.scrollTop(&p.list)
+				}
+			}))
+		})
 	})
 }
 
 // 连续的勾选/三态合并为自动换行的胶囊组，避免长题材列表占满竖向空间。
-func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilter, parent string, path []int) {
-	t, m := c.Theme(), locales.In(c.Locale())
+func (a *app) sourceFilterItems(p *sourcePage, list []sourceFilter, parent string, path []int) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
 	var run []int
 	flush := func() {
 		if len(run) == 0 {
@@ -181,18 +237,18 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		}
 		idx := run
 		run = nil
-		ui.Row(c.Key("chips" + sourceFilterPath(parent, idx[0]))).Gap(6).Wrap().Children(func() {
+		ui.Row().Key("chips"+sourceFilterPath(parent, idx[0])).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 			for _, i := range idx {
-				a.sourceFilterChip(c, p, list[i], sourceFilterPath(parent, i), append(slices.Clone(path), i))
+				a.sourceFilterChip(p, list[i], sourceFilterPath(parent, i), append(slices.Clone(path), i))
 			}
 		})
 	}
 	group := func(key, title string, body func()) {
-		ui.Column(c.Key("g" + key)).Gap(8).Children(func() {
+		ui.Column().Key("g" + key).Style(style.Gap(8)).Children(func() {
 			if title != "" {
-				head := ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+				head := ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
 				if len(path) > 0 {
-					head.TextColor(t.TextMuted).Opacity(1)
+					head.Style(style.TextColor(style.Palette.TextMuted), style.Opacity(1))
 				}
 			}
 			body()
@@ -208,22 +264,22 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		switch f.kind {
 		case sourceFilterHeader:
 			if f.name != "" {
-				ui.Text(c.Key("h"+key), f.name).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(f.name).Key("h"+key).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 			}
 		case sourceFilterSeparator:
 		case sourceFilterText:
-			group(key, f.name, func() { a.sourceFilterText(c, p, f, key, fp) })
+			group(key, f.name, func() { a.sourceFilterText(p, f, key, fp) })
 		case sourceFilterSelect:
-			group(key, f.name, func() { a.sourceFilterSelect(c, p, f, key, fp) })
+			group(key, f.name, func() { a.sourceFilterSelect(p, f, key, fp) })
 		case sourceFilterSort:
-			group(key, f.name, func() { a.sourceFilterSort(c, p, f, key, fp) })
+			group(key, f.name, func() { a.sourceFilterSort(p, f, key, fp) })
 		case sourceFilterGroup:
 			group(key, f.name, func() {
 				if f.children == nil {
-					ui.Text(c, m.BrowseFilterGroupTooDeep()).FontSize(fontSmall).TextColor(t.TextMuted)
+					ui.Text(m.BrowseFilterGroupTooDeep()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 					return
 				}
-				ui.Column(c).Gap(12).Children(func() { a.sourceFilterItems(c, p, f.children, key, fp) })
+				ui.Column().Style(style.Gap(12)).Children(func() { a.sourceFilterItems(p, f.children, key, fp) })
 			})
 		}
 	}
@@ -237,75 +293,102 @@ func sourceFilterValueAt(p *sourcePage, f sourceFilter, key string) sourceFilter
 	return f.initial
 }
 
-func (a *app) setSourceFilterDraft(c *ui.Context, p *sourcePage, path []int, v sourceFilterValue) {
+func (a *app) setSourceFilterDraft(p *sourcePage, path []int, v sourceFilterValue) {
+	c := ui.Current()
 	if err := p.setSourceFilter(path, v); err != nil {
 		a.fail(browseErrorText(locales.In(c.Locale()), err))
 	}
 }
 
-func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	v := sourceFilterValueAt(p, f, key)
-	state := "off"
-	switch {
-	case f.kind == sourceFilterCheckBox && v.checked, f.kind == sourceFilterTriState && v.tri == backend.TriInclude:
-		state = "on"
-	case f.kind == sourceFilterTriState && v.tri == backend.TriExclude:
-		state = "exc"
-	}
-	label := f.name
-	if f.kind == sourceFilterTriState {
-		switch state {
-		case "off":
-			label = m.BrowseTriStateNeutral(f.name)
-		case "on":
-			label = m.BrowseTriStateIncluded(f.name)
-		case "exc":
-			label = m.BrowseTriStateExcluded(f.name)
+func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path []int) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	v := live(func() sourceFilterValue { return sourceFilterValueAt(p, f, key) })
+	state := live(func() string {
+		cur := v()
+		switch {
+		case f.kind == sourceFilterCheckBox && cur.checked, f.kind == sourceFilterTriState && cur.tri == backend.TriInclude:
+			return "on"
+		case f.kind == sourceFilterTriState && cur.tri == backend.TriExclude:
+			return "exc"
 		}
-	}
-	b := ui.ButtonBase(c.Key("c"+key)).Label(label).Checked(state != "off").Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
-	switch state {
-	case "on":
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)))
-	case "exc":
-		b.Background(ui.RGBA(240, 120, 100, pickAlpha(t.Dark, 0.1, 0.06))).Border(1, excludeColor(t).Alpha(pickAlpha(t.Dark, 0.42, 0.32)))
-	default:
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09)))
-	}
-	b.Children(func() {
-		switch state {
+		return "off"
+	})
+	label := live(func() string {
+		if f.kind != sourceFilterTriState {
+			return f.name
+		}
+		switch state() {
+		case "off":
+			return m.BrowseTriStateNeutral(f.name)
 		case "on":
-			ui.Icon(c, iconCheck).Size(11, 11)
-			ui.Text(c, f.name).FontSize(fontBody).FontWeight(600).SingleLine()
-		case "exc":
-			ui.Icon(c, iconClose).Size(11, 11).TextColor(excludeColor(t))
-			ui.Text(c, f.name).FontSize(fontBody).FontWeight(500).TextColor(excludeColor(t)).SingleLine()
+			return m.BrowseTriStateIncluded(f.name)
 		default:
-			ui.Text(c, f.name).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			return m.BrowseTriStateExcluded(f.name)
 		}
 	})
-	if b.Clicked() {
+	b := ui.ButtonBase().Key("c"+key).Label(label).Checked(func() bool { return state() != "off" }).Style(
+		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
+		style.Background(func() style.Color {
+			switch state() {
+			case "on":
+				return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
+			case "exc":
+				return style.RGBA(240, 120, 100, pickAlpha(t.Dark, 0.1, 0.06))
+			default:
+				return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+			}
+		}),
+		style.BorderWidth(func() float32 {
+			if state() == "exc" {
+				return 1
+			}
+			return 0
+		}),
+		style.BorderColor(func() style.Color {
+			if state() == "exc" {
+				return excludeColor(t).Alpha(pickAlpha(t.Dark, 0.42, 0.32))
+			}
+			return style.Transparent
+		}),
+	)
+	b.Children(func() {
+		ui.Dynamic(func() {
+			switch state() {
+			case "on":
+				ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
+				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			case "exc":
+				ui.Icon(iconClose).Style(style.Width(11), style.Height(11), style.TextColor(excludeColor(t)))
+				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(excludeColor(t)), style.SingleLine(true))
+			default:
+				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			}
+		})
+	})
+	b.OnClick(act(func() {
+		cur := sourceFilterValueAt(p, f, key)
 		next := sourceFilterValue{kind: f.kind}
 		if f.kind == sourceFilterCheckBox {
-			next.checked = !v.checked
+			next.checked = !cur.checked
 		} else {
 			next.tri = map[string]string{
 				backend.TriIgnore: backend.TriInclude, backend.TriInclude: backend.TriExclude, backend.TriExclude: backend.TriIgnore,
-			}[v.tri]
+			}[cur.tri]
 		}
-		a.setSourceFilterDraft(c, p, path, next)
-	}
+		a.setSourceFilterDraft(p, path, next)
+	}))
 }
 
-func excludeColor(t *ui.Theme) ui.Color {
+func excludeColor(t *ui.Theme) style.Color {
 	if t.Dark {
-		return ui.Hex("#F0A79C")
+		return style.Hex("#F0A79C")
 	}
-	return ui.Hex("#9A3A31")
+	return style.Hex("#9A3A31")
 }
 
-func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterSelect(p *sourcePage, f sourceFilter, key string, path []int) {
 	v := sourceFilterValueAt(p, f, key)
 	short := len(f.options) <= 4
 	for _, o := range f.options {
@@ -315,76 +398,105 @@ func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, k
 	}
 	if short && len(f.options) > 0 {
 		i := v.index
-		if capsuleTabsWith(c.Key("s"+key), &i, capsuleTabsOpts{Size: sizeSM}, f.options...).Label(f.name).AlignSelf(ui.Start).Changed() {
-			a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, index: i})
-		}
+		capsuleTabsWith(&i, capsuleTabsOpts{Size: sizeSM}, f.options...).Label(f.name).Style(style.AlignSelf(style.Start)).OnChange(func() {
+			if i != sourceFilterValueAt(p, f, key).index {
+				a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
+				touch()
+			}
+		})
 		return
 	}
 	// 选项多或长时铺开会占满面板，收进下拉：当前值留在按钮上
-	shown := locales.In(c.Locale()).BrowseSourcePreferenceUnselected()
-	items := make([]menuChoice, len(f.options))
-	for i, o := range f.options {
-		if i == v.index {
-			shown = o
-		}
-		items[i] = menuChoice{label: o, on: i == v.index, do: func() {
-			if i != v.index {
-				a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, index: i})
+	unselected := locales.In(ui.Current().Locale()).BrowseSourcePreferenceUnselected()
+	ui.DynamicOn(live(func() int { return sourceFilterValueAt(p, f, key).index }), func(current int) {
+		shown := unselected
+		items := make([]menuChoice, len(f.options))
+		for i, o := range f.options {
+			i, o := i, o
+			if i == current {
+				shown = o
 			}
-		}}
-	}
-	ui.Row(c.Key("s" + key)).Children(func() {
-		a.pickButtonAt(c, "srcfilter-"+key, f.name, shown, false, ui.AnchorTopStart, items)
+			items[i] = menuChoice{label: o, on: i == current, do: func() {
+				if i != sourceFilterValueAt(p, f, key).index {
+					a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, index: i})
+				}
+			}}
+		}
+		ui.Row().Key("s" + key).Children(func() {
+			a.pickButtonAt("srcfilter-"+key, f.name, shown, false, style.AnchorTopStart, items)
+		})
 	})
 }
 
-func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	v := sourceFilterValueAt(p, f, key)
-	ui.Row(c.Key("o" + key)).Gap(6).Wrap().Children(func() {
+func (a *app) sourceFilterSort(p *sourcePage, f sourceFilter, key string, path []int) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	ui.Row().Key("o"+key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, o := range f.options {
-			on := v.sort != nil && v.sort.Index == i
-			label := m.BrowseSortBy(o)
-			if on {
+			i, o := i, o
+			on := live(func() bool {
+				v := sourceFilterValueAt(p, f, key)
+				return v.sort != nil && v.sort.Index == i
+			})
+			label := live(func() string {
+				v := sourceFilterValueAt(p, f, key)
+				if !(v.sort != nil && v.sort.Index == i) {
+					return m.BrowseSortBy(o)
+				}
 				dir := m.BrowseSortDescending()
 				if v.sort.Ascending {
 					dir = m.BrowseSortAscending()
 				}
-				label = m.BrowseSortActive(o, dir)
-			}
-			b := ui.ButtonBase(c.Key(i)).Label(label).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
-			if on {
-				b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)))
-			} else {
-				b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09)))
-			}
-			b.Children(func() {
-				if !on {
-					ui.Text(c, o).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
-					return
-				}
-				ui.Text(c, o).FontSize(fontBody).FontWeight(600).SingleLine()
-				arrow := ui.Icon(c, iconArrowDown).Size(12, 12)
-				if v.sort.Ascending {
-					arrow.Transform(ui.Rotation(180))
-				}
+				return m.BrowseSortActive(o, dir)
 			})
-			if b.Clicked() {
+			b := ui.ButtonBase().Key(i).Label(label).Checked(on).Style(
+				style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
+				style.Background(func() style.Color {
+					if on() {
+						return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
+					}
+					return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+				}),
+			)
+			b.Children(func() {
+				type mark struct{ on, up bool }
+				ui.DynamicOn(live(func() mark {
+					v := sourceFilterValueAt(p, f, key)
+					if v.sort == nil || v.sort.Index != i {
+						return mark{}
+					}
+					return mark{true, v.sort.Ascending}
+				}), func(k mark) {
+					if !k.on {
+						ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						return
+					}
+					ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+					arrow := ui.Icon(iconArrowDown).Style(style.Width(12), style.Height(12))
+					if k.up {
+						arrow.Style(style.Rotate(180))
+					}
+				})
+			})
+			b.OnClick(act(func() {
+				v := sourceFilterValueAt(p, f, key)
 				sel := sourceSort{Index: i}
 				switch {
-				case on:
+				case v.sort != nil && v.sort.Index == i:
 					sel.Ascending = !v.sort.Ascending
 				case v.sort != nil:
 					sel.Ascending = v.sort.Ascending // 图源不提供各排序字段的默认方向，切换字段时沿用当前方向
 				}
-				a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, sort: &sel})
-			}
+				a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, sort: &sel})
+			}))
 		}
 	})
 }
 
 // TextInput 需要跨帧稳定的字符串指针，因此绑定到 p.filterInputs 再同步草稿。
-func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
+func (a *app) sourceFilterText(p *sourcePage, f sourceFilter, key string, path []int) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	v := sourceFilterValueAt(p, f, key)
 	if p.filterInputs == nil {
@@ -396,8 +508,11 @@ func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key
 		s = &text
 		p.filterInputs[key] = s
 	}
-	kitTextInput(c.Key("t"+key), s, kitInputOpts{Label: f.name, Placeholder: m.BrowseFilterAny()})
-	if *s != v.text {
-		a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, text: *s})
-	}
+	kitTextInput(s, kitInputOpts{Label: f.name, Placeholder: m.BrowseFilterAny()})
+	ui.Watch(live(func() string { return *s }), func(text, _ string) {
+		if text != sourceFilterValueAt(p, f, key).text {
+			a.setSourceFilterDraft(p, path, sourceFilterValue{kind: f.kind, text: text})
+			touch() // 底部按钮的禁用态跟着草稿走
+		}
+	})
 }

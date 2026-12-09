@@ -293,14 +293,14 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	}
 
 	// 关闭面板后按住 O 展示原图，松开恢复 AI 超分图
-	h.tt.ClickAt(500, 400)
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
-	h.tt.KeyDown(ui.KeyO)
+	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].image {
 		t.Fatal("按住 O 期间应渲染原图位图")
 	}
-	h.tt.KeyUp(ui.KeyO)
+	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].upscaled {
 		t.Fatal("松开 O 后应恢复 AI 超分位图")
@@ -321,7 +321,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	}
 
 	// 退出阅读器后清空缓存再重开阅读器：单调代数仍应推进并重新执行 AI 超分
-	h.a.leaveReader()
+	act(h.a.leaveReader)()
 	h.tt.Frame()
 	if h.a.reader != nil {
 		t.Fatal("退出阅读器后 reader 未清空")
@@ -403,7 +403,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 	}
 
 	// 放大页面至 3x，使目标渲染高度超过阈值后应自动重新评估并走 AI 超分
-	h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0)
+	act(func() { h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0) })()
 	h.tt.Frame()
 	h.until("放大后自动触发 AI 超分", func() bool {
 		p := h.a.reader.pages[0]

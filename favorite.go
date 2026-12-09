@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -121,23 +122,43 @@ func (a *app) markMenuItems(id int) []menuItem {
 	return append([]menuItem{{separator: true}}, items...)
 }
 
-func (a *app) favoritePill(c *ui.Context, m *manga) {
-	if !a.marksReady(marks.Favorite) || !a.inLibrary(m) {
-		return
-	}
-	on := a.isFavorite(m.id)
+func (a *app) favoritePill(m *manga) {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
-	icon, label, tip := iconStar, messages.LibraryFavorite(), messages.LibraryFavoriteTip()
-	if on {
-		icon, label, tip = iconStarFill, messages.LibraryUnfavorite(), messages.LibraryFavoritedTip()
-	}
-	b := glassButton(iconPill(c.Key("favorite"), label, icon).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Checked(on), c.Theme(), on)
-	if a.markPending(marks.Favorite, m.id) {
-		b.Disabled(true)
-	}
-	if b.Clicked() {
-		a.setFavorites([]int{m.id}, !on)
-	}
+	show := live(func() bool { return a.marksReady(marks.Favorite) && a.inLibrary(m) })
+	ui.Show(show, func() {
+		on := live(func() bool { return a.isFavorite(m.id) })
+		label := live(func() string {
+			if a.isFavorite(m.id) {
+				return messages.LibraryUnfavorite()
+			}
+			return messages.LibraryFavorite()
+		})
+		tip := live(func() string {
+			if a.isFavorite(m.id) {
+				return messages.LibraryFavoritedTip()
+			}
+			return messages.LibraryFavoriteTip()
+		})
+		pending := live(func() bool { return a.markPending(marks.Favorite, m.id) })
+		hov := ui.NewSignal(false)
+		b := ui.ButtonBase().Label(label).Tooltip(tip).Checked(on).Disabled(pending).Style(
+			s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		)
+		glassToggle(b, ui.Untrack(c.Theme), on)
+		b.OnHover(hov.Set)
+		b.Children(func() {
+			ui.Show(on, func() {
+				animIcon(iconStarFill, 15, iconAnimOpts{Hovered: hov.Get})
+			})
+			ui.Show(func() bool { return !on() }, func() {
+				animIcon(iconStar, 15, iconAnimOpts{Hovered: hov.Get})
+			})
+		})
+		b.OnClick(act(func() {
+			a.setFavorites([]int{m.id}, !a.isFavorite(m.id))
+		}))
+	})
 }
 
 // 离开指窗口藏到托盘、最小化或退出（对应网页版切走标签页）；仅切到别的窗口不算。
@@ -231,45 +252,54 @@ func (a *app) openFavorites() {
 	}
 	a.section, a.detail, a.picking = sectionLib, nil, false
 	a.shelf.category = favoriteCategory
-	a.shelfList.ScrollTo(0, ui.Start)
+	a.shelfList.ScrollTo(0, s.Start)
 }
 
 // 有其他底部浮条时叠在其上方，避免遮挡。
-func (a *app) awayView(c *ui.Context, w float32) {
-	n := a.awayState.shown
-	if n == 0 || a.screen != screenMain {
-		return
-	}
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	text := m.LibraryFavoriteUpdates(n)
-	openText := m.LibraryFavoriteUpdatesOpen(n)
-	barW := min(420, w-sideRoom-2*edge)
-	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	bottom := float32(20)
-	if a.floor > 0 {
-		bottom = a.floor + 12
-	}
-	a.raiseFloor(bottom + barH)
-	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(bottom).Width(barW).Height(barH).Padding(barPad).Gap(4).
-		AlignItems(ui.Center).Radius(barH / 2).Label(text)
-	navGlass(bar).Children(func() {
-		open := ui.ButtonBase(c.Key("away-open")).Label(openText).Height(barBtn).Grow(1).MinWidth(0).Padding(0, 10, 0, 12).Gap(8).
-			Radius(barBtn / 2).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconStarFill).Size(16, 16).Shrink(0)
-			ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			ui.Spacer(c)
-			ui.Icon(c, iconChevronRight).Size(14, 14).Shrink(0).TextColor(t.TextMuted)
+func (a *app) awayView(w float32) {
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return a.awayState.shown > 0 && a.screen == screenMain }), func() {
+		m := locales.In(c.Locale())
+		text := live(func() string { return m.LibraryFavoriteUpdates(a.awayState.shown) })
+		openText := live(func() string { return m.LibraryFavoriteUpdatesOpen(a.awayState.shown) })
+		bar := ui.Row().Key("away").Label(text).Style(
+			s.Position(s.Absolute), s.Height(barH), s.Padding(barPad), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
+			s.Dynamic(func() s.Attr {
+				epoch.Get()
+				ww := winSize.Get().Width
+				if ww <= 0 {
+					ww = w
+				}
+				barW := min(420, max(ww-sideRoom-2*edge, 120))
+				left := sideRoom + max(0, (ww-sideRoom-barW)/2)
+				bottom := float32(20)
+				if f := a.bottomFloor(); f > 0 {
+					bottom = f + 12
+				}
+				return s.Of(s.Left(left), s.Bottom(bottom), s.Width(barW))
+			}),
+		)
+		navGlass(bar).Children(func() {
+			open := ui.ButtonBase().Key("away-open").Label(openText).Style(
+				s.Height(barBtn), s.Grow(1), s.MinWidth(0), s.Padding(0, 10, 0, 12), s.Gap(8),
+				s.Radius(barBtn/2), s.Align(s.Center), s.Hover(s.Background(rowHover)),
+			)
+			open.Children(func() {
+				ui.Icon(iconStarFill).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+				ui.Text(text).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+				ui.Spacer()
+				ui.Icon(iconChevronRight).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+			})
+			open.OnClick(act(a.openFavorites))
+
+			closeB := ui.ButtonBase().Key("away-close").Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
+				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
+			)
+			closeB.Children(func() { ui.Icon(iconClose).Style(s.Width(13), s.Height(13)) })
+			closeB.OnClick(act(func() { a.awayState.shown = 0 }))
 		})
-		if open.Hovered() {
-			open.Background(rowHover)
-		}
-		open.OnClick(a.openFavorites)
-		closeB := ui.ButtonBase(c.Key("away-close")).Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-			Shrink(0).TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
-		if closeB.Hovered() {
-			closeB.Background(rowHover)
-		}
-		closeB.OnClick(func() { a.awayState.shown = 0 })
 	})
 }

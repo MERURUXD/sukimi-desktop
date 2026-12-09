@@ -16,6 +16,8 @@ import (
 
 func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	heavyTest(t)
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
@@ -24,13 +26,18 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 960, 620)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(960), float32(620))
+	t.Cleanup(tt.Close)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 遍历全部 7 个类别，确认均能稳定渲染无 panic
 	for _, entry := range labNavEntries {
 		title := entry.title(zh)
+		// 窗口矮时末尾几项在侧栏滚动区外
+		if r, ok := tt.Find(title); ok && r.Y+r.H > 500 {
+			tt.Scroll(ui.Point{X: r.X + 10, Y: 300}, 0, 400)
+		}
 		if err := tt.Click(title); err != nil {
 			t.Fatalf("侧栏点击类别 %q 失败：%v", title, err)
 		}
@@ -41,15 +48,17 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	}
 
 	// 验证材质与背景切换
-	lab.materialIdx = 2
-	lab.backdropIdx = 2
+	act(func() {
+		lab.materialIdx = 2
+		lab.backdropIdx = 2
+	})()
 	tt.Frame()
 	if glassStyleNow != glassFrost {
 		t.Fatalf("材质索引 2 应同步 glassStyleNow=glassFrost，实际 %v", glassStyleNow)
 	}
 
 	// 验证调试检查器弹窗（popMorph）与无障碍开关
-	lab.page = labControls
+	act(func() { lab.page = labControls })()
 	tt.Frame()
 	if err := tt.Click("调试"); err != nil {
 		t.Fatalf("顶栏点击「调试」按钮失败：%v", err)
@@ -58,20 +67,24 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	if !lab.inspectorOpen {
 		t.Fatal("点击调试按钮后 inspectorOpen 应为 true")
 	}
-	lab.a11yHighContrast = true
-	lab.a11yReduceTransparency = true
-	lab.textModeIdx = int(labTextOverflow)
+	act(func() {
+		lab.a11yHighContrast = true
+		lab.a11yReduceTransparency = true
+		lab.textModeIdx = int(labTextOverflow)
+	})()
 	tt.Frame()
 	if !kitPrefsPreview.Active || !kitPrefsPreview.HighContrast || !kitPrefsPreview.ReduceTransparency {
 		t.Fatal("无障碍预览覆写未生效")
 	}
 
 	// 验证浮层页的 Sheet 与 Dialog 打开和关闭
-	lab.inspectorOpen = false
-	lab.a11yReduceTransparency = false
-	lab.a11yHighContrast = false
-	lab.textModeIdx = 0
-	lab.page = labOverlays
+	act(func() {
+		lab.inspectorOpen = false
+		lab.a11yReduceTransparency = false
+		lab.a11yHighContrast = false
+		lab.textModeIdx = 0
+		lab.page = labOverlays
+	})()
 	tt.Frame()
 	if err := tt.Click("打开分类 Sheet"); err != nil {
 		t.Fatalf("点击「打开分类 Sheet」失败：%v", err)
@@ -104,8 +117,10 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	}
 
 	// 验证重置按钮恢复所有参数
-	lab.forceDisabled = true
-	lab.forceCompact = true
+	act(func() {
+		lab.forceDisabled = true
+		lab.forceCompact = true
+	})()
 	tt.Frame()
 	if err := tt.Click("重置"); err != nil {
 		t.Fatalf("点击侧栏底部「重置」失败：%v", err)
@@ -126,9 +141,9 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 960, 620)
+	tt := ui.NewTester(lab.view, float32(960), float32(620))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 英文环境下侧栏导航、顶栏调试器与重置按钮均应走英文消息目录
@@ -163,8 +178,8 @@ func TestComponentLabCharts(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 2400)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavCharts()); err != nil {
 		t.Fatalf("侧栏点击「数据与图表」失败：%v", err)
@@ -197,7 +212,7 @@ func TestComponentLabCharts(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到评分分布的 %q", zh.TrackingMore())
 	}
-	tt.ClickAt(more.X+more.W/2, more.Y+more.H/2)
+	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
 	if lab.host.trackSheet != nil {
 		t.Fatal("Lab 里按评分分布的「更多」不应打开追踪面板")
@@ -245,7 +260,7 @@ func TestComponentLabCharts(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到这一周卡片")
 	}
-	tt.ClickAt(r.X+120, r.Y+180)
+	tt.ClickAt(ui.Point{X: r.X + 120, Y: r.Y + 180})
 	tt.Frame()
 	if lab.host.detail != nil {
 		t.Fatal("Lab 里的这一周卡片不应打开详情")
@@ -281,9 +296,9 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 2400)
+	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	en := locales.In("en")
 	if err := tt.Click(en.LabNavCharts()); err != nil {
@@ -311,8 +326,8 @@ func TestComponentLabHome(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 2700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(2700))
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavHome()); err != nil {
 		t.Fatalf("侧栏点击「首页小组件」失败：%v", err)
@@ -346,7 +361,7 @@ func TestComponentLabHome(t *testing.T) {
 	cardW := home.HalfW(hint.W)
 	for _, fx := range []float32{0.1, 0.5, 0.7, 0.8, 0.9} {
 		for _, dy := range []float32{0, 40, 100} {
-			tt.ClickAt(hint.X+cardW*fx, r.Y+dy)
+			tt.ClickAt(ui.Point{X: hint.X + cardW*fx, Y: r.Y + dy})
 			tt.Frame()
 			if lab.host.detail != nil || lab.homeData.contState != 0 {
 				t.Fatalf("Lab 里按继续阅读卡片 (%.0f%%, +%.0f) 不应有反应", fx*100, dy)
@@ -361,7 +376,7 @@ func TestComponentLabHome(t *testing.T) {
 		}
 		// 卡片标题行下面一排就是封面
 		for _, pt := range [][2]float32{{30, 180}, {30, 220}, {120, 200}, {220, 200}} {
-			tt.ClickAt(r.X+pt[0], r.Y+pt[1])
+			tt.ClickAt(ui.Point{X: r.X + pt[0], Y: r.Y + pt[1]})
 			tt.Frame()
 			if lab.host.detail != nil {
 				t.Fatalf("Lab 里按 %q 的封面不应打开详情", id)
@@ -451,8 +466,8 @@ func TestComponentLabTracking(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 1600)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(1600))
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavTracking()); err != nil {
 		t.Fatalf("侧栏点击「追踪与 Bangumi」失败：%v", err)
@@ -474,7 +489,7 @@ func TestComponentLabTracking(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到追踪栏的 %q", zh.TrackingMore())
 	}
-	tt.ClickAt(more.X+more.W/2, more.Y+more.H/2)
+	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
 	if lab.host.trackSheet != nil {
 		t.Fatal("Lab 里按追踪栏的「更多」不应打开追踪面板")
@@ -540,8 +555,8 @@ func TestComponentLabShots(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 820)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(820))
+	setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
 
 	save := func(name string) {
 		t.Helper()
@@ -620,17 +635,17 @@ func TestComponentLabShots(t *testing.T) {
 
 	// 组合场景（浅色、深色画布；页面较长，临时拉高窗口）
 	lab.page = labCompose
-	tt.SetSize(1280, 1500)
+	tt.Resize(float32(1280), float32(1500))
 	lab.dark = false
 	save("10-compose-light")
 	lab.dark = true
 	save("11-compose-dark")
-	tt.SetSize(1280, 820)
+	tt.Resize(float32(1280), float32(820))
 	lab.morphScrub, lab.lensScrub = 0, 0
 
 	// 数据与图表（浅色、深色画布；页面较长，临时拉高窗口）
 	lab.page = labCharts
-	tt.SetSize(1280, 2000)
+	tt.Resize(float32(1280), float32(2000))
 	lab.dark = false
 	save("12-charts-light")
 	// 深色这张换成整宽，宽度分档两种都留一张
@@ -638,22 +653,22 @@ func TestComponentLabShots(t *testing.T) {
 	ch.statsIdx, ch.weekIdx, ch.monthIdx = 1, 1, 1
 	lab.dark = true
 	save("13-charts-dark")
-	tt.SetSize(1280, 820)
+	tt.Resize(float32(1280), float32(820))
 
 	// 首页小组件（浅色半宽为主、深色整宽并换成票根样式）
 	lab.page = labHome
-	tt.SetSize(1280, 2700)
+	tt.Resize(float32(1280), float32(2700))
 	lab.dark = false
 	save("14-home-light")
 	hc := lab.homeCards()
 	hc.contStyle, hc.contWidth, hc.staleIdx, hc.laterIdx, hc.randomIdx, hc.dlIdx = 1, 1, 1, 1, 1, 1
 	lab.dark = true
 	save("15-home-dark")
-	tt.SetSize(1280, 820)
+	tt.Resize(float32(1280), float32(820))
 
 	// 追踪与 Bangumi（浅色已关联 + 编辑记录，深色可能是 + Bangumi 条目）
 	lab.page = labTracking
-	tt.SetSize(1280, 1400)
+	tt.Resize(float32(1280), float32(1400))
 	lab.dark = false
 	tk := lab.tracks()
 	tk.sheetIdx = 1
@@ -661,7 +676,7 @@ func TestComponentLabShots(t *testing.T) {
 	tk.asideIdx, tk.sheetIdx = 1, 3
 	lab.dark = true
 	save("17-tracking-dark")
-	tt.SetSize(1280, 820)
+	tt.Resize(float32(1280), float32(820))
 
 	// 1b. 图标系统（浅色 + 深色画布，展示 Kubai Line 四变体、字重线宽与全量图标墙）
 	lab.page = labIcons
@@ -692,13 +707,13 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	lab.textModeIdx = 3
-	tt := ui.NewTester(lab.view, 900, 720)
+	tt := ui.NewTester(lab.view, float32(900), float32(720))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1.5})
 	en := locales.In("en")
 	for _, w := range []int{740, 820, 900} {
 		lab.inspectorOpen = false
-		tt.SetSize(w, 720)
+		tt.Resize(float32(w), float32(720))
 		tt.Frame()
 		r, ok := tt.Find(en.LabInspector())
 		if !ok {
@@ -727,8 +742,8 @@ func TestComponentLabIcons(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 1400)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	if err := tt.Click(zh.LabNavIcons()); err != nil {
@@ -820,9 +835,9 @@ func TestComponentLabIconsEnglishLocale(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 1400)
+	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
 	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	en := locales.In("en")
@@ -866,8 +881,8 @@ func TestComponentLabIconsShots(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 1280)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt := ui.NewTester(lab.view, float32(1280), float32(1280))
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
 	save := func(name string) {
 		tt.Frame()

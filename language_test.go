@@ -5,7 +5,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestConnectionScreenLanguageChangeKeepsAddress(t *testing.T) {
@@ -34,7 +33,7 @@ func TestLanguagePreferenceSelector(t *testing.T) {
 		chosenLocale: func() string { return chosen },
 		setLocale:    func(tag string) { chosen = tag },
 	}}
-	tt := newTester(func(c *ui.Context) { a.languageSetting(c) })
+	tt := newTester(func() { a.languageSetting() })
 	tt.SetLocale("zh-Hans")
 	pick := func(button, item string) {
 		t.Helper()
@@ -95,9 +94,9 @@ func TestLibraryEnglishBulkBarKeepsExitReachable(t *testing.T) {
 	h := libraryUIHarness(t)
 	h.until("书库标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.NSFW) })
 	h.tt.SetLocale("en")
-	h.tt.SetSize(1536, 800)
-	h.a.togglePicking()
-	h.a.picked = map[int]bool{1: true, 2: true}
+	h.tt.Resize(float32(1536), float32(800))
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
 	h.click("Exit selection")
 	h.until("退出英文书库多选", func() bool { return !h.a.picking })

@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,16 +57,8 @@ var (
 	kitEaseOut   = ui.CubicBezier(0.22, 1, 0.36, 1)
 	kitEaseInOut = ui.CubicBezier(0.4, 0, 0.2, 1)
 
-	kitColorTransition = ui.ElementTransition{
-		Duration: 150 * time.Millisecond,
-		Ease:     kitEaseOut,
-		Colors:   true,
-	}
-	kitFastTransition = ui.ElementTransition{
-		Duration: 110 * time.Millisecond,
-		Ease:     kitEaseOut,
-		Colors:   true,
-	}
+	kitColorTransition = ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
+	kitFastTransition  = ui.Transition{Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
 
 	kitSpringSnappy = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
 	kitSpringFluid  = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.12}
@@ -77,41 +70,43 @@ type uiTokens struct {
 	Dark         bool
 	HighContrast bool
 
-	Canvas          ui.Color // 窗口画布底色
-	Surface         ui.Color // 一级实底卡片（同 homeCardColor）
-	SurfaceElevated ui.Color // 二级抬升面板
-	SurfaceSubtle   ui.Color // 透明中性底，铺在封面流光底上不发脏
-	SurfaceHover    ui.Color // 悬停柔光底
-	SurfacePressed  ui.Color // 按下压实底
-	SurfaceSelected ui.Color // 选中态高亮底
+	Canvas          style.Color // 窗口画布底色
+	Surface         style.Color // 一级实底卡片（同 homeCardColor）
+	SurfaceElevated style.Color // 二级抬升面板
+	SurfaceSubtle   style.Color // 透明中性底，铺在封面流光底上不发脏
+	SurfaceHover    style.Color // 悬停柔光底
+	SurfacePressed  style.Color // 按下压实底
+	SurfaceSelected style.Color // 选中态高亮底
 
-	Hairline     ui.Color // 1 DIP 光学细边，强化卡片与输入轮廓
-	Border       ui.Color // 结构分隔与控件边框
-	BorderStrong ui.Color // 聚焦或强调边框
+	Hairline     style.Color // 1 DIP 光学细边，强化卡片与输入轮廓
+	Border       style.Color // 结构分隔与控件边框
+	BorderStrong style.Color // 聚焦或强调边框
 
-	Ink          ui.Color // 主正文色
-	InkSecondary ui.Color // 次级说明色（保证 ≥ 4.5:1）
-	InkMuted     ui.Color // 弱化辅助色
-	InkOnAccent  ui.Color // 实底主按钮上的反色文字
+	Ink          style.Color // 主正文色
+	InkSecondary style.Color // 次级说明色（保证 ≥ 4.5:1）
+	InkMuted     style.Color // 弱化辅助色
+	InkOnAccent  style.Color // 实底主按钮上的反色文字
 
-	Accent ui.Color
+	Accent style.Color
 
-	Danger       ui.Color
-	DangerWash   ui.Color
-	DangerBorder ui.Color
+	Danger       style.Color
+	DangerWash   style.Color
+	DangerBorder style.Color
 
-	Success     ui.Color
-	SuccessWash ui.Color
+	Success     style.Color
+	SuccessWash style.Color
 
-	Warning     ui.Color
-	WarningWash ui.Color
+	Warning     style.Color
+	WarningWash style.Color
 
-	Scrim       ui.Color
-	ShadowColor ui.Color
+	Scrim       style.Color
+	ShadowColor style.Color
 }
 
-func kitTokens(c *ui.Context) uiTokens {
-	return kitTokensFor(c.Theme(), kitPrefs(c).HighContrast)
+func kitTokens() uiTokens {
+	c := ui.Current()
+	// 主题与偏好在 themeScope 重建时重读；视图体里直接读会被记成没跟上的窗口值。
+	return kitTokensFor(ui.Untrack(c.Theme), kitPrefs().HighContrast)
 }
 
 func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
@@ -121,34 +116,34 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 			HighContrast:    highContrast,
 			Canvas:          t.Background,
 			Surface:         homeCardColor(t),
-			SurfaceElevated: ui.Hex("#28282c"),
+			SurfaceElevated: style.Hex("#28282c"),
 			SurfaceSubtle:   fillColor(t),
 			SurfaceHover:    surfaceHover(true),
-			SurfacePressed:  ui.RGBA(255, 255, 255, 0.14),
+			SurfacePressed:  style.RGBA(255, 255, 255, 0.14),
 			SurfaceSelected: navSelected(t),
-			Hairline:        ui.RGBA(255, 255, 255, 0.08),
-			Border:          ui.RGBA(255, 255, 255, 0.14),
-			BorderStrong:    ui.RGBA(255, 255, 255, 0.28),
+			Hairline:        style.RGBA(255, 255, 255, 0.08),
+			Border:          style.RGBA(255, 255, 255, 0.14),
+			BorderStrong:    style.RGBA(255, 255, 255, 0.28),
 			Ink:             t.Text,
-			InkSecondary:    ui.Hex("#c4c4cc"),
+			InkSecondary:    style.Hex("#c4c4cc"),
 			InkMuted:        t.TextMuted,
 			InkOnAccent:     t.AccentText,
 			Accent:          t.Accent,
 			Danger:          errText(t),
-			DangerWash:      ui.RGBA(240, 118, 102, 0.16),
-			DangerBorder:    ui.RGBA(240, 118, 102, 0.34),
-			Success:         ui.Hex("#4ade80"),
-			SuccessWash:     ui.RGBA(74, 222, 128, 0.16),
-			Warning:         ui.Hex("#fbbf24"),
-			WarningWash:     ui.RGBA(251, 191, 36, 0.16),
-			Scrim:           ui.RGBA(0, 0, 0, 0.38),
-			ShadowColor:     ui.RGBA(0, 0, 0, 0.34),
+			DangerWash:      style.RGBA(240, 118, 102, 0.16),
+			DangerBorder:    style.RGBA(240, 118, 102, 0.34),
+			Success:         style.Hex("#4ade80"),
+			SuccessWash:     style.RGBA(74, 222, 128, 0.16),
+			Warning:         style.Hex("#fbbf24"),
+			WarningWash:     style.RGBA(251, 191, 36, 0.16),
+			Scrim:           style.RGBA(0, 0, 0, 0.38),
+			ShadowColor:     style.RGBA(0, 0, 0, 0.34),
 		}
 		if highContrast {
-			tk.Hairline = ui.RGBA(255, 255, 255, 0.24)
-			tk.Border = ui.RGBA(255, 255, 255, 0.42)
-			tk.BorderStrong = ui.RGBA(255, 255, 255, 0.72)
-			tk.InkMuted = ui.Hex("#d4d4dc")
+			tk.Hairline = style.RGBA(255, 255, 255, 0.24)
+			tk.Border = style.RGBA(255, 255, 255, 0.42)
+			tk.BorderStrong = style.RGBA(255, 255, 255, 0.72)
+			tk.InkMuted = style.Hex("#d4d4dc")
 		}
 		return tk
 	}
@@ -157,34 +152,34 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 		HighContrast:    highContrast,
 		Canvas:          t.Background,
 		Surface:         homeCardColor(t),
-		SurfaceElevated: ui.Hex("#ffffff"),
+		SurfaceElevated: style.Hex("#ffffff"),
 		SurfaceSubtle:   fillColor(t),
 		SurfaceHover:    surfaceHover(false),
-		SurfacePressed:  ui.RGBA(0, 0, 0, 0.105),
+		SurfacePressed:  style.RGBA(0, 0, 0, 0.105),
 		SurfaceSelected: navSelected(t),
-		Hairline:        ui.RGBA(0, 0, 0, 0.065),
-		Border:          ui.RGBA(0, 0, 0, 0.13),
-		BorderStrong:    ui.RGBA(0, 0, 0, 0.28),
+		Hairline:        style.RGBA(0, 0, 0, 0.065),
+		Border:          style.RGBA(0, 0, 0, 0.13),
+		BorderStrong:    style.RGBA(0, 0, 0, 0.28),
 		Ink:             t.Text,
-		InkSecondary:    ui.Hex("#52525b"),
+		InkSecondary:    style.Hex("#52525b"),
 		InkMuted:        t.TextMuted,
 		InkOnAccent:     t.AccentText,
 		Accent:          t.Accent,
 		Danger:          errText(t),
-		DangerWash:      ui.RGBA(179, 38, 30, 0.10),
-		DangerBorder:    ui.RGBA(179, 38, 30, 0.28),
-		Success:         ui.Hex("#15803d"),
-		SuccessWash:     ui.RGBA(21, 128, 61, 0.11),
-		Warning:         ui.Hex("#b45309"),
-		WarningWash:     ui.RGBA(180, 83, 9, 0.12),
-		Scrim:           ui.RGBA(0, 0, 0, 0.18),
-		ShadowColor:     ui.RGBA(0, 0, 0, 0.12),
+		DangerWash:      style.RGBA(179, 38, 30, 0.10),
+		DangerBorder:    style.RGBA(179, 38, 30, 0.28),
+		Success:         style.Hex("#15803d"),
+		SuccessWash:     style.RGBA(21, 128, 61, 0.11),
+		Warning:         style.Hex("#b45309"),
+		WarningWash:     style.RGBA(180, 83, 9, 0.12),
+		Scrim:           style.RGBA(0, 0, 0, 0.18),
+		ShadowColor:     style.RGBA(0, 0, 0, 0.12),
 	}
 	if highContrast {
-		tk.Hairline = ui.RGBA(0, 0, 0, 0.22)
-		tk.Border = ui.RGBA(0, 0, 0, 0.40)
-		tk.BorderStrong = ui.RGBA(0, 0, 0, 0.72)
-		tk.InkMuted = ui.Hex("#3f3f46")
+		tk.Hairline = style.RGBA(0, 0, 0, 0.22)
+		tk.Border = style.RGBA(0, 0, 0, 0.40)
+		tk.BorderStrong = style.RGBA(0, 0, 0, 0.72)
+		tk.InkMuted = style.Hex("#3f3f46")
 	}
 	return tk
 }
@@ -208,8 +203,9 @@ func setKitPrefsOverride(o kitPrefsOverride) {
 	glassRev++
 }
 
-func kitPrefs(c *ui.Context) ui.Preferences {
-	p := c.Preferences()
+func kitPrefs() ui.Preferences {
+	c := ui.Current()
+	p := ui.Untrack(c.Preferences)
 	if kitPrefsPreview.Active {
 		p.ReduceMotion = p.ReduceMotion || kitPrefsPreview.ReduceMotion
 		p.ReduceTransparency = p.ReduceTransparency || kitPrefsPreview.ReduceTransparency

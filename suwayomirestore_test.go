@@ -81,14 +81,14 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	token, _ := h.store.Load()
-	h.a.settingsTab = "backup"
+	act(func() { h.a.settingsTab = "backup" })()
 	h.click(zh.NavSettings())
 	h.until("备份分栏", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImport()) })
 
-	h.a.suwayomiImport.addr = h.url // Shiki 自己
+	act(func() { h.a.suwayomiImport.addr = h.url })() // Shiki 自己
 	h.click(zh.SettingsSuwayomiImportStart())
 	h.until("认出不是 Suwayomi", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImportNotSuwayomi()) })
-	h.a.suwayomiImport.addr = ""
+	act(func() { h.a.suwayomiImport.addr = "" })()
 	h.typeInto(zh.SettingsSuwayomiImportAddress(), oldSrv.URL)
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 

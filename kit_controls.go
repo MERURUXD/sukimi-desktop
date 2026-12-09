@@ -1,9 +1,9 @@
 package main
 
 import (
-	"time"
-
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,17 +20,19 @@ const (
 )
 
 type kitButtonOpts struct {
-	Variant   kitButtonVariant
-	Size      kitSize
-	Icon      *ui.SVG // 前置图标
-	TrailIcon *ui.SVG // 后置图标（如展开箭头）
-	On        bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
-	Loading   bool    // 加载态：显示旋转指示器并自动禁用点击
-	Disabled  bool
-	Tooltip   string
-	Label     string   // 无障碍标签，留空时默认取按钮可见文案
-	Accent    ui.Color // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
-	OnAccent  ui.Color // btnPrimary 自定义文字色；零值取主题反色
+	Variant    kitButtonVariant
+	Size       kitSize
+	Icon       *ui.SVG // 前置图标
+	TrailIcon  *ui.SVG // 后置图标（如展开箭头）
+	On         bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
+	Loading    bool    // 加载态：显示旋转指示器并自动禁用点击
+	Disabled   bool
+	DisabledFn func() bool
+	Tooltip    string
+	Label      string        // 无障碍标签，留空时默认取按钮可见文案
+	Text       func() string // 会变化的文案，非 nil 时代替参数里的文案
+	Accent     style.Color   // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
+	OnAccent   style.Color   // btnPrimary 自定义文字色；零值取主题反色
 }
 
 type (
@@ -39,10 +41,11 @@ type (
 	kitCheckKey struct{}
 )
 
-func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
-	t := c.Theme()
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
+func kitButton(text string, opts kitButtonOpts) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
+	prefs := kitPrefs()
 	off := opts.Disabled || opts.Loading
 
 	h := opts.Size.height()
@@ -73,29 +76,24 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		padL, padR, gap = 8, 8, 5
 	}
 
-	a11y := opts.Label
-	if a11y == "" {
-		a11y = text
+	b := ui.ButtonBase().Style(style.Height(h), style.Padding(0, padR, 0, padL), style.Gap(gap), style.Radius(r),
+		style.Align(style.Center), style.NoShrink(true), ui.Animate(&kitColorTransition))
+	switch {
+	case opts.Label != "":
+		b.Label(opts.Label)
+	case opts.Text != nil:
+		b.Label(opts.Text)
+	default:
+		b.Label(text)
 	}
-	b := ui.ButtonBase(c).Label(a11y).Height(h).Padding(0, padR, 0, padL).Gap(gap).Radius(r).
-		AlignItems(ui.Center).Shrink(0).Disabled(off)
+	switch {
+	case opts.DisabledFn != nil:
+		b.Disabled(opts.DisabledFn)
+	case off:
+		b.Disabled(true)
+	}
 	if opts.Tooltip != "" {
 		b.Tooltip(opts.Tooltip)
-	}
-
-	hoverTarget, pressTarget := float32(0), float32(0)
-	if !off {
-		if b.Hovered() {
-			hoverTarget = 1
-		}
-		if b.Pressed() {
-			pressTarget = 1
-		}
-	}
-	hover, press := hoverTarget, pressTarget
-	if !prefs.ReduceMotion {
-		hover = b.Animate(kitHoverKey{}, hoverTarget, 130*time.Millisecond)
-		press = b.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
 	}
 
 	fg := tk.Ink
@@ -116,97 +114,77 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 				fg = opts.OnAccent
 			}
 		}
-		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.025)
-		b.TextColor(fg)
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, 0.025)
+		b.Style(style.TextColor(fg))
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
 			bg = tk.SurfaceSelected
 		}
-		if hover > 0 {
-			bg = bg.Mix(tk.SurfaceSelected, 0.65*hover)
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.SurfacePressed, 0.8*press)
-		}
-		b.Background(bg).TextColor(fg)
+		hover := bg.Mix(tk.SurfaceSelected, 0.65)
+		stateFill(b, bg, hover, hover.Mix(tk.SurfacePressed, 0.8))
+		b.Style(style.TextColor(fg))
 		if tk.HighContrast {
-			b.Border(1, tk.Border)
+			b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 		}
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.02*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
+		pressSqueeze(b, prefs.ReduceMotion, 0.02)
 	case btnGhost:
-		bg := ui.Transparent
+		bg := style.Transparent
 		if opts.On {
 			bg = tk.SurfaceSelected
 		}
-		if hover > 0 {
-			bg = bg.Mix(tk.SurfaceHover, hover)
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.SurfacePressed, press)
-		}
-		b.Background(bg).TextColor(fg)
-		if prefs.HighContrast && (hover > 0.1 || opts.On) {
-			b.Border(1, tk.Border)
+		stateFill(b, bg, tk.SurfaceHover, tk.SurfacePressed)
+		b.Style(style.TextColor(fg))
+		if prefs.HighContrast {
+			edge := []style.Attr{style.BorderWidth(1), style.BorderColor(tk.Border)}
+			if opts.On {
+				b.Style(edge...)
+			} else {
+				b.Style(style.Hover(edge...))
+			}
 		}
 	case btnDanger:
 		weight = 600
 		fg = tk.Danger
 		bg := tk.DangerWash
-		if hover > 0 {
-			bg = bg.Mix(tk.Danger, 0.14*hover)
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.Danger, 0.22*press)
-		}
-		b.Background(bg).TextColor(fg)
+		stateFill(b, bg, bg.Mix(tk.Danger, 0.14), bg.Mix(tk.Danger, 0.22))
+		b.Style(style.TextColor(fg))
 		if tk.HighContrast {
-			b.Border(1, tk.DangerBorder)
+			b.Style(style.BorderWidth(1), style.BorderColor(tk.DangerBorder))
 		}
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.02*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
+		pressSqueeze(b, prefs.ReduceMotion, 0.02)
 	case btnLink:
 		weight = 600
-		bg := ui.Transparent
-		if hover > 0 {
-			bg = tk.SurfaceHover.Alpha(hover)
-		}
-		if press > 0 {
-			bg = tk.SurfacePressed.Alpha(press)
-		}
-		b.Background(bg).TextColor(fg)
+		stateFill(b, style.Transparent, tk.SurfaceHover, tk.SurfacePressed)
+		b.Style(style.TextColor(fg))
 	}
 
+	hovered := ui.NewSignal(false)
+	if opts.Icon != nil || opts.TrailIcon != nil {
+		b.OnHover(hovered.Set)
+	}
 	b.Children(func() {
 		if opts.Loading {
-			spinnerColored(c, fg).Size(iconSize, iconSize).Shrink(0)
+			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
 		} else if opts.Icon != nil {
 			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {
-				op = 0.78 + 0.22*hover
+				op = 0.78
 			}
-			animIcon(c.Key("btn-icon"), opts.Icon, iconSize, iconAnimOpts{
-				Hovered:  b.Hovered(),
-				Color:    fg,
-				Opacity:  op,
-				Disabled: off,
-			})
+			animIcon(opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
 		}
-		if text != "" {
-			ui.Text(c, text).FontSize(fontBody).FontWeight(weight).TextColor(fg).SingleLine()
+		var label ui.Element
+		switch {
+		case opts.Text != nil:
+			label = ui.Text(opts.Text)
+		case text != "":
+			label = ui.Text(text)
+		}
+		if opts.Text != nil || text != "" {
+			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
 		}
 		if opts.TrailIcon != nil {
-			animIcon(c.Key("btn-trail"), opts.TrailIcon, 14, iconAnimOpts{
-				Hovered:  b.Hovered(),
-				Color:    fg,
-				Opacity:  0.60 + 0.25*hover,
-				Disabled: off,
-			})
+			animIcon(opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
 		}
 	})
 	return b
@@ -214,40 +192,32 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 
 // primaryStateColor 让实底按钮悬停、按下时都往画布色靠：黑按钮提亮、白按钮压暗、封面色按钮变淡，
 // 任何底色都看得出变化（往黑或往白混在单色强调色上会看不出来）。
-func primaryStateColor(bg, canvas ui.Color, hover, press float32) ui.Color {
+func primaryStateColor(bg, canvas s.Color, hover, press float32) s.Color {
 	return bg.Mix(canvas, 0.12*hover+0.10*press)
 }
 
 // primaryFace 是实底主按钮的整套状态外观：底色随悬停、按下往画布色靠，按下按 squeeze 微缩，浅色主题画顶沿高光。
-func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg ui.Color, radius, hover, press, squeeze float32) {
-	b.Background(primaryStateColor(bg, tk.Canvas, hover, press))
-	if !reduceMotion && press > 0.004 {
-		sc := 1 - squeeze*press
-		b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-	}
+func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg style.Color, radius, squeeze float32) {
+	stateFill(b, bg, primaryStateColor(bg, tk.Canvas, 1, 0), primaryStateColor(bg, tk.Canvas, 1, 1))
+	pressSqueeze(b, reduceMotion, squeeze)
 	if !tk.Dark {
 		b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, radius) })
 	}
 }
 
 // solidFace 让业务里手写的实底按钮（封面色「开始阅读」、面板的「完成」「应用」等）与 kitButton 主按钮反馈一致。
-// 须在 Disabled 之后调用：禁用时 Hovered / Pressed 恒为假，只上底色。
-func solidFace(c *ui.Context, b ui.Element, bg ui.Color, radius float32) ui.Element {
-	reduce := kitPrefs(c).ReduceMotion
-	hover, press := float32(b2i(b.Hovered())), float32(b2i(b.Pressed()))
-	if !reduce {
-		hover = b.Animate(kitHoverKey{}, hover, 130*time.Millisecond)
-		press = b.Animate(kitPressKey{}, press, 90*time.Millisecond)
-	}
-	primaryFace(b, kitTokens(c), reduce, bg, radius, hover, press, 0.025)
+func solidFace(b ui.Element, bg style.Color, radius float32) ui.Element {
+	b.Style(ui.Animate(&kitColorTransition))
+	primaryFace(b, kitTokens(), kitPrefs().ReduceMotion, bg, radius, 0.025)
 	return b
 }
 
 // kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
-func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
-	t := c.Theme()
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
+func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	tk := kitTokens()
+	prefs := kitPrefs()
 	off := opts.Disabled || opts.Loading
 
 	sz := opts.Size.height()
@@ -263,21 +233,13 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 	if tip == "" {
 		tip = label
 	}
-	b := ui.ButtonBase(c).Label(label).Tooltip(tip).Size(sz, sz).Radius(r).Center().Shrink(0).Disabled(off)
-
-	hoverTarget, pressTarget := float32(0), float32(0)
-	if !off {
-		if b.Hovered() {
-			hoverTarget = 1
-		}
-		if b.Pressed() {
-			pressTarget = 1
-		}
-	}
-	hover, press := hoverTarget, pressTarget
-	if !prefs.ReduceMotion {
-		hover = b.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
-		press = b.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
+	b := ui.ButtonBase().Label(label).Tooltip(tip).Style(style.Width(sz), style.Height(sz), style.Radius(r),
+		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), ui.Animate(&kitColorTransition))
+	switch {
+	case opts.DisabledFn != nil:
+		b.Disabled(opts.DisabledFn)
+	case off:
+		b.Disabled(true)
 	}
 
 	fg := tk.Ink
@@ -293,63 +255,52 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 				fg = opts.OnAccent
 			}
 		}
-		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.04)
-		b.TextColor(fg)
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, 0.04)
+		b.Style(style.TextColor(fg))
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
 			bg = tk.SurfaceSelected
 		}
-		if hover > 0 {
-			bg = bg.Mix(tk.SurfaceSelected, 0.6*hover)
-		}
-		b.Background(bg).TextColor(fg)
+		hover := bg.Mix(tk.SurfaceSelected, 0.6)
+		stateFill(b, bg, hover, hover)
+		b.Style(style.TextColor(fg))
 		if tk.HighContrast {
-			b.Border(1, tk.Border)
+			b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 		}
 	case btnDanger:
 		fg = tk.Danger
 		bg := tk.DangerWash
-		if hover > 0 {
-			bg = bg.Mix(tk.Danger, 0.16*hover)
-		}
-		b.Background(bg).TextColor(fg)
+		hover := bg.Mix(tk.Danger, 0.16)
+		stateFill(b, bg, hover, hover)
+		b.Style(style.TextColor(fg))
 		if tk.HighContrast {
-			b.Border(1, tk.DangerBorder)
+			b.Style(style.BorderWidth(1), style.BorderColor(tk.DangerBorder))
 		}
 	default: // btnGhost
-		bg := ui.Transparent
+		bg := style.Transparent
 		if opts.On {
 			bg = tk.SurfaceSelected
 		}
-		if hover > 0 {
-			bg = bg.Mix(tk.SurfaceHover, hover)
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.SurfacePressed, press)
-		}
-		b.Background(bg).TextColor(fg)
+		stateFill(b, bg, tk.SurfaceHover, tk.SurfacePressed)
+		b.Style(style.TextColor(fg))
 	}
 
+	hovered := ui.NewSignal(false)
+	b.OnHover(hovered.Set)
 	b.Children(func() {
 		if opts.Loading {
-			spinnerColored(c, fg).Size(iconSize, iconSize)
+			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize))
 			return
 		}
 		op := float32(1)
 		if opts.Variant == btnGhost && !opts.On {
+			op = 0.74
 			if off {
 				op = 0.28
-			} else {
-				op = 0.74 + 0.26*hover
 			}
 		}
-		animIcon(c.Key("ic-btn"), icon, iconSize, iconAnimOpts{
-			Hovered:  b.Hovered(),
-			Color:    fg,
-			Opacity:  op,
-			Disabled: off,
-		})
+		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
 	})
 	return b
 }
@@ -363,185 +314,222 @@ type kitInputOpts struct {
 	Icon        *ui.SVG
 	Unit        string
 	Clearable   bool
-	Search      bool     // 搜索框：放大镜图标、可清除、Esc 清空，清除按钮用「清除搜索」
-	OnClear     func()   // 清除时另做的事（如撤销搜索结果）；留空则只清空文字
-	Fill        ui.Color // 静止底色；留空用 SurfaceSubtle（侧栏当前分区的搜索框用选中色）
+	Search      bool    // 搜索框：放大镜图标、可清除、Esc 清空，清除按钮用「清除搜索」
+	OnClear     func()  // 清除时另做的事（如撤销搜索结果）；留空则只清空文字
+	Fill        s.Color // 静止底色；留空用 SurfaceSubtle（侧栏当前分区的搜索框用选中色）
+	FillFn      func() s.Color
 	Invalid     bool
+	InvalidFn   func() bool
 	Disabled    bool
+	DisabledFn  func() bool
 	Password    bool
 }
 
 // kitTextInput 是全应用唯一的文本输入框：无描边的填充胶囊（与搜索框同形），悬停加深、聚焦提亮并描边。
 // 与 32 高按钮同排（设置行、面板里的「保存」「取消」）用 sizeSM，工具栏搜索与独立字段用默认 36。
-// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Bind、OnSubmit、AutoFocus 等行为。
-func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Element, input ui.Element) {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
+// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Ref、OnSubmit、AutoFocus 等行为。
+func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.TextInputElement) {
+	c := ui.Current()
+	tk := kitTokens()
+	prefs := kitPrefs()
 	m := locales.In(c.Locale())
 	h := opts.Size.height()
 	r := h / 2
 	if opts.Search {
 		opts.Icon, opts.Clearable = iconSearch, true
 	}
-	clearable := opts.Clearable && *value != "" && !opts.Disabled
-	// 清除按钮与外框同心：圆角 = 外框圆角 − 右内距
+	sig := bridge(value)
+	isDisabled := func() bool {
+		if opts.DisabledFn != nil {
+			return opts.DisabledFn()
+		}
+		return opts.Disabled
+	}
+	isInvalid := func() bool {
+		if opts.InvalidFn != nil {
+			return opts.InvalidFn()
+		}
+		return opts.Invalid
+	}
+	clearable := func() bool { return opts.Clearable && sig.Get() != "" && !isDisabled() }
+
 	const clearPad = 6
-	padL, padR := float32(14), float32(14)
+	padL := float32(14)
 	if opts.Icon != nil {
 		padL = 12
 	}
-	if clearable {
-		padR = clearPad
-	}
 
-	row = ui.Row(c).Height(h).Padding(0, padR, 0, padL).Gap(8).Radius(r).AlignItems(ui.Center)
-	// 不默认 Grow：放在纵向列里会被撑高；横排里要占满由调用方加 Grow(1)
+	rowHovered := ui.NewSignal(false)
+	row = ui.Row().Style(
+		s.Height(h), s.Gap(8), s.Radius(r), s.Align(s.Center),
+		s.PaddingTop(0), s.PaddingBottom(0), s.PaddingLeft(padL),
+		s.PaddingRight(func() float32 {
+			if clearable() {
+				return clearPad
+			}
+			return 14
+		}),
+	)
+	row.OnHover(rowHovered.Set)
 	if opts.Width > 0 {
-		row.Width(opts.Width).Shrink(0)
+		row.Style(s.Width(opts.Width), s.NoShrink(true))
 	} else {
-		row.MinWidth(0)
+		row.Style(s.MinWidth(0))
 	}
 
-	focused := row.FocusWithin()
-	bg := tk.SurfaceSubtle
-	if opts.Fill.A > 0 {
-		bg = opts.Fill
-	}
-	border := ui.Transparent
-	if tk.HighContrast {
-		border = tk.Border
-	}
-	// 浅色底上填充色只差一档看不出，悬停另描一圈中灰边
-	if !opts.Disabled && !focused && row.Hovered() {
-		bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
-	}
-	if focused {
-		bg, border = tk.SurfaceElevated, tk.BorderStrong
-	}
-	if opts.Invalid {
-		border = tk.Danger
-		if !focused {
-			bg = tk.DangerWash
+	row.Style(s.Dynamic(func() s.Attr {
+		focused := row.FocusWithin()
+		disabled := isDisabled()
+		invalid := isInvalid()
+		bg := tk.SurfaceSubtle
+		if opts.FillFn != nil {
+			if f := opts.FillFn(); f.A > 0 {
+				bg = f
+			}
+		} else if opts.Fill.A > 0 {
+			bg = opts.Fill
 		}
-	}
-	// 静止也留 1 DIP 透明描边，聚焦描边出现时文字不跳
-	row.Background(bg).Border(1, border)
+		border := s.Transparent
+		if tk.HighContrast {
+			border = tk.Border
+		}
+		if !disabled && !focused && rowHovered.Get() {
+			bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
+		}
+		if focused {
+			bg, border = tk.SurfaceElevated, tk.BorderStrong
+		}
+		if invalid {
+			border = tk.Danger
+			if !focused {
+				bg = tk.DangerWash
+			}
+		}
+		op := float32(1)
+		if disabled {
+			op = 0.48
+		}
+		return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Opacity(op))
+	}))
 	if !prefs.ReduceMotion {
-		row.Transition(kitColorTransition)
-	}
-	if opts.Disabled {
-		row.Opacity(0.48)
+		row.Style(ui.Animate(&kitColorTransition))
 	}
 
-	clear := func() {
+	clear := act(func() {
 		*value = ""
+		sig.Set("")
 		if opts.OnClear != nil {
 			opts.OnClear()
 		}
-	}
+	})
 	row.Children(func() {
 		if opts.Icon != nil {
-			op := float32(0.6)
-			if focused {
-				op = 0.88
-			}
-			animIcon(c.Key("in-icon"), opts.Icon, 14, iconAnimOpts{
-				Hovered:  row.Hovered(),
-				Active:   focused,
+			animIcon(opts.Icon, 14, iconAnimOpts{
+				Hovered:  rowHovered.Get,
+				Active:   row.FocusWithin,
 				Color:    tk.Ink,
-				Opacity:  op,
+				Opacity:  0.72,
 				Disabled: opts.Disabled,
 			})
 		}
-		in := ui.TextInput(c.Key("in"), value).FontSize(fontBody).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
-			Disabled(opts.Disabled)
-		if opts.Label != "" {
-			in.Label(opts.Label)
-		}
+		in := ui.TextInput(sig)
 		if opts.Placeholder != "" {
 			in.Placeholder(opts.Placeholder)
 		}
 		if opts.Password {
-			in.Password()
+			in.Password(true)
 		}
-		if opts.Search && *value != "" {
-			in.OnShortcut(0, ui.KeyEscape, clear)
+		in.Key("in")
+		if opts.Label != "" {
+			in.Label(opts.Label)
+		}
+		in.Disabled(isDisabled)
+		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
+		if opts.Search {
+			in.OnKey(func(e ui.KeyEvent) bool {
+				if e.Mods == 0 && e.Key == ui.KeyEscape && sig.Peek() != "" {
+					clear()
+					return true
+				}
+				return false
+			})
 		}
 		input = in
 		if opts.Unit != "" {
-			ui.Text(c, opts.Unit).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Shrink(0)
+			ui.Text(opts.Unit).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.NoShrink(true))
 		}
-		if clearable {
+		ui.Show(clearable, func() {
 			d := h - 2*clearPad
-			b := ui.ButtonBase(c.Key("clear")).Size(d, d).Radius(d / 2).Center().Shrink(0)
+			clearHov := ui.NewSignal(false)
+			b := ui.ButtonBase().Key("clear").Style(s.Width(d), s.Height(d), s.Radius(d/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.Hover(s.Background(tk.SurfaceSelected)))
+			b.OnHover(clearHov.Set)
 			if opts.Search {
 				b.Label(m.CommonClearSearch()).Tooltip(m.CommonClearSearchShortcut())
 			} else {
 				b.Label(m.CommonClear())
 			}
-			if b.Hovered() {
-				b.Background(tk.SurfaceSelected)
-			}
 			b.Children(func() {
-				animIcon(c.Key("in-clear"), iconClose, 10, iconAnimOpts{Hovered: b.Hovered(), Color: tk.InkSecondary})
+				animIcon(iconClose, 10, iconAnimOpts{Hovered: clearHov.Get, Color: tk.InkSecondary})
 			})
 			b.OnClick(clear)
-		}
+		})
 	})
 	return row, input
 }
 
 // kitRadioRow 是全应用统一的单选行，支持 rowSlide 共享底色滑入与弹簧内点动效。
-func kitRadioRow[T comparable](c *ui.Context, key string, group *T, value T, label, hint string, off bool) ui.Element {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
-	on := *group == value
-	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
-		Radius(rowR).AlignItems(ui.Center).Disabled(off)
+func kitRadioRow[T comparable](key string, group *T, value T, label, hint string, off bool) ui.Element {
+	tk := kitTokens()
+	prefs := kitPrefs()
+	sig := bridge(group)
+	on := func() bool { return sig.Get() == value }
+	padY := float32(0)
 	if hint != "" {
-		row.Padding(8, rowPadX)
+		padY = 8
 	}
-
-	hoverTarget := float32(0)
-	if !off && !on && row.Hovered() {
-		hoverTarget = 1
-	}
-	hover := hoverTarget
-	dotTarget := float32(b2i(on))
-	dot := dotTarget
-	if !prefs.ReduceMotion {
-		hover = row.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
-		dot = row.Spring(kitCheckKey{}, dotTarget, kitSpringSnappy)
-	}
-	if !on && hover > 0.01 {
-		row.Background(tk.SurfaceHover.Alpha(hover))
-	}
+	row := ui.RadioBase(sig, value).Key(key).Label(label).Disabled(off).Style(
+		s.MinHeight(44), s.Padding(padY, rowPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
+		s.Hover(s.Background(tk.SurfaceHover)),
+		s.Checked(s.Background(s.Transparent)),
+		ui.Animate(&kitColorTransition),
+	)
+	dot := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: kitSpringSnappy})
+	ui.Watch(on, func(v, _ bool) {
+		target := float32(b2i(v))
+		if prefs.ReduceMotion {
+			dot.Jump(target)
+		} else {
+			dot.Set(target)
+		}
+	})
 
 	row.Children(func() {
-		if on {
-			rowSlide(c, group, tk.SurfaceSubtle, rowR)
-		}
-		ring := tk.BorderStrong
-		if on {
-			ring = tk.Ink
-		}
-		ui.Box(c).Size(18, 18).Radius(9).Center().Border(1.5, ring).Shrink(0).Children(func() {
-			if dot > 0.02 {
-				d := ui.Box(c).Size(8, 8).Radius(4).Background(tk.Ink)
-				if dot < 0.995 {
-					d.TransformOrigin(0.5, 0.5).Scale(dot, dot).Opacity(min(dot*1.4, 1))
-				}
-			}
+		ui.Show(on, func() {
+			rowSlide(group, tk.SurfaceSubtle, rowR)
 		})
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			weight := 500
-			if on {
-				weight = 600
-			}
-			ui.Text(c, label).FontSize(fontBody).FontWeight(weight).SingleLine()
+		ui.Box().Style(s.Width(18), s.Height(18), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1.5), s.NoShrink(true),
+			s.BorderColor(func() s.Color {
+				if on() {
+					return tk.Ink
+				}
+				return tk.BorderStrong
+			})).Children(func() {
+			ui.Box().Style(
+				s.Width(8), s.Height(8), s.Radius(4), s.Background(tk.Ink),
+				s.Scale(func() float32 { return max(dot.Get(), 0) }),
+				s.Opacity(func() float32 { return min(max(dot.Get()*1.4, 0), 1) }),
+			)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(fontBody), s.SingleLine(true), s.Dynamic(func() s.Attr {
+				if on() {
+					return s.FontWeight(600)
+				}
+				return s.FontWeight(500)
+			}))
 			if hint != "" {
-				ui.Text(c, hint).FontSize(fontSmall).TextColor(tk.InkMuted).Wrap()
+				ui.Text(hint).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			}
 		})
 	})
@@ -549,70 +537,98 @@ func kitRadioRow[T comparable](c *ui.Context, key string, group *T, value T, lab
 }
 
 // kitCheckRow 是升级版勾选框行：6 DIP 柔和圆角方框（与 12 DIP 行圆角同心协调）、
-// 弹簧勾选缩放入场、平滑悬停/按下柔光底，并保持与 checkRow 一致的调用语义。
-func kitCheckRow(c *ui.Context, key, label, hint string, on, off bool, extra func()) ui.Element {
-	tk := kitTokens(c)
-	prefs := kitPrefs(c)
-	v := on
-	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
-		Radius(rowR).AlignItems(ui.Center).Disabled(off)
+// 弹簧勾选缩放入场、平滑悬停/按下柔光底。
+func kitCheckRow(key, label, hint string, on, off func() bool, onToggle func(), extra func()) ui.Element {
+	tk := kitTokens()
+	prefs := kitPrefs()
+	if off == nil {
+		off = func() bool { return false }
+	}
+	sig := ui.NewSignal(ui.Untrack(on))
+	ui.Watch(on, func(v, _ bool) { sig.Set(v) })
+	padY := float32(0)
 	if hint != "" {
-		row.Padding(8, rowPadX)
+		padY = 8
+	}
+	rowHov := ui.NewSignal(false)
+	row := ui.CheckboxBase(sig).Key(key).Label(label).Disabled(off).Style(
+		s.MinHeight(44), s.Padding(padY, rowPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
+		ui.Animate(&kitColorTransition),
+	)
+	stateFill(row, s.Transparent, tk.SurfaceHover, tk.SurfacePressed)
+	row.OnHover(rowHov.Set)
+	if onToggle != nil {
+		row.OnClick(act(func() {
+			if !ui.Untrack(off) {
+				onToggle()
+			}
+		}))
 	}
 
-	hoverTarget, pressTarget := float32(0), float32(0)
-	if !off {
-		if row.Hovered() {
-			hoverTarget = 1
+	check := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: kitSpringSnappy})
+	ui.Watch(on, func(v, _ bool) {
+		target := float32(b2i(v))
+		if prefs.ReduceMotion {
+			check.Jump(target)
+		} else {
+			check.Set(target)
 		}
-		if row.Pressed() {
-			pressTarget = 1
-		}
-	}
-	hover, press := hoverTarget, pressTarget
-	checkTarget := float32(b2i(on))
-	check := checkTarget
-	if !prefs.ReduceMotion {
-		hover = row.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
-		press = row.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
-		check = row.Spring(kitCheckKey{}, checkTarget, kitSpringSnappy)
-	}
-	if press > 0.01 {
-		row.Background(tk.SurfacePressed.Alpha(press))
-	} else if hover > 0.01 {
-		row.Background(tk.SurfaceHover.Alpha(hover))
-	}
+	})
 
 	return row.Children(func() {
-		box := ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0)
-		if check > 0.02 {
-			fillA := min(max(check, 0), 1)
-			box.Background(tk.Accent.Alpha(fillA)).TextColor(tk.InkOnAccent)
-			if fillA < 0.98 {
-				box.Border(1.5, tk.BorderStrong.Mix(tk.Accent, fillA))
-			}
-			box.Children(func() {
-				ic := ui.Icon(c, iconCheck).Size(12, 12).TextColor(tk.InkOnAccent)
-				if check < 0.995 {
-					sc := 0.65 + 0.35*min(max(check, 0), 1.08)
-					ic.TransformOrigin(0.5, 0.5).Scale(sc, sc).Opacity(fillA)
+		ui.Box().Style(s.Width(20), s.Height(20), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			c := check.Get()
+			if c > 0.02 {
+				fillA := min(max(c, 0), 1)
+				if fillA < 0.98 {
+					return s.Of(s.Background(tk.Accent.Alpha(fillA)), s.TextColor(tk.InkOnAccent), s.BorderWidth(1.5), s.BorderColor(tk.BorderStrong.Mix(tk.Accent, fillA)))
 				}
-			})
-		} else {
-			border := tk.BorderStrong
-			if hover > 0 {
-				border = border.Mix(tk.Ink, 0.35*hover)
+				return s.Of(s.Background(tk.Accent.Alpha(fillA)), s.TextColor(tk.InkOnAccent), s.BorderWidth(0))
 			}
-			box.Border(1.5, border)
-		}
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, label).FontSize(fontBody).FontWeight(500).Wrap()
+			border := tk.BorderStrong
+			if rowHov.Get() && !off() {
+				border = border.Mix(tk.Ink, 0.35)
+			}
+			return s.Of(s.Background(s.Transparent), s.BorderWidth(1.5), s.BorderColor(border))
+		})).Children(func() {
+			ui.Icon(iconCheck).Style(
+				s.Width(12), s.Height(12), s.TextColor(tk.InkOnAccent),
+				s.Scale(func() float32 {
+					c := check.Get()
+					if c <= 0.02 {
+						return 0
+					}
+					return 0.65 + 0.35*min(max(c, 0), 1.08)
+				}),
+				s.Opacity(func() float32 {
+					c := check.Get()
+					if c <= 0.02 {
+						return 0
+					}
+					return min(max(c, 0), 1)
+				}),
+			)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(500))
 			if hint != "" {
-				settingHint(c, hint)
+				settingHint(hint)
 			}
 		})
 		if extra != nil {
 			extra()
 		}
 	})
+}
+
+// stateFill 给按钮挂静息、悬停、按下三档底色。
+func stateFill(b ui.Element, idle, hover, press style.Color) {
+	b.Style(style.Background(idle), style.Hover(style.Background(hover)), style.Pressed(style.Background(press)))
+}
+
+// pressSqueeze 按下微缩。
+func pressSqueeze(b ui.Element, reduceMotion bool, by float32) {
+	if !reduceMotion {
+		b.Style(style.Pressed(style.Scale(1 - by)))
+	}
 }

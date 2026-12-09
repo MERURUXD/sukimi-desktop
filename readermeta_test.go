@@ -70,7 +70,7 @@ func TestRememberedLayoutOpensPerManga(t *testing.T) {
 
 func TestReaderChangeWritesOnlyThatField(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
-	h.a.setDouble(true)
+	act(func() { h.a.setDouble(true) })()
 	h.until("写进这部作品", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
 	if got := h.fake.MangaMeta(2); len(got) != 1 {
 		t.Errorf("只该写改了的那一项：%v", got)
@@ -81,7 +81,7 @@ func TestReaderChangeWritesOnlyThatField(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
 	h.settle()
-	h.a.closeDetail()
+	act(h.a.closeDetail)()
 	h.settle()
 	h.openReader("虚构作品 3", "第 1 话 · 读到第 3 页")
 	h.until("别的作品", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 3 })
@@ -97,7 +97,7 @@ func TestRememberOffChangesDefaults(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.a.setDouble(true)
+	act(func() { h.a.setDouble(true) })()
 	h.until("双页", func() bool { return h.a.reader.twoUp })
 	if !savedConfig(h).ReaderDouble {
 		t.Error("不按作品记住时改的是全局默认")
@@ -119,7 +119,7 @@ func TestPerDeviceWritesDesktopKey(t *testing.T) {
 	if h.a.reader.fit != "width" {
 		t.Errorf("电脑自己的键优先：%q", h.a.reader.fit)
 	}
-	h.a.setFit("original")
+	act(func() { h.a.setFit("original") })()
 	h.until("写进电脑的键", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "original" })
 	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "height" {
 		t.Errorf("通用键不该动：%q", got)
@@ -134,11 +134,11 @@ func TestQuickChangesLandInOrder(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	<-entered // 第一次写入卡在服务端
-	h.a.setFit("height")
-	h.a.setFit("original")
-	h.a.setFit("width")
+	act(func() { h.a.setFit("height") })()
+	act(func() { h.a.setFit("original") })()
+	act(func() { h.a.setFit("width") })()
 	release()
 	h.until("写完", func() bool { return !h.a.metaWrites.busy() })
 	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
@@ -157,7 +157,7 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.a.setMode("strip")
+	act(func() { h.a.setMode("strip") })()
 	<-entered
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
@@ -174,7 +174,7 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 func TestLayoutWriteFailureKeepsReading(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	h.fake.SetFailWrites(true)
-	h.a.setDouble(true)
+	act(func() { h.a.setDouble(true) })()
 	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, zh.ReaderLayoutSaveFailed("")) })
 	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
 		t.Error("写失败时照新的看，队列清空")
@@ -214,9 +214,9 @@ func TestSessionResetDropsQueuedLayout(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	<-entered
-	h.a.setFit("height") // 排在后面
+	act(func() { h.a.setFit("height") })() // 排在后面
 	h.a.signOut()
 	release()
 	h.until("在途的那次回来", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
@@ -306,11 +306,11 @@ func TestRememberOffMidReadKeepsDefaults(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("按作品打开成长条", func() bool { return h.a.screen == screenReader && h.a.reader.mode == "strip" })
-	h.a.setRemember(false)
+	act(func() { h.a.setRemember(false) })()
 	if h.a.reader.mode != "rtl" {
 		t.Errorf("关掉记住后该换回默认：%q", h.a.reader.mode)
 	}
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	if got := savedConfig(h); got.Reading != "rtl" || got.ReaderFit != "width" {
 		t.Errorf("只该改缩放的默认，阅读方式不该被这部作品带走：%q %q", got.Reading, got.ReaderFit)
 	}
@@ -326,7 +326,7 @@ func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	g.wait(t, "SetReaderMeta")
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
@@ -352,7 +352,7 @@ func TestQuitWaitsForLayoutWrite(t *testing.T) {
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
-	h.a.setFit("width")
+	act(func() { h.a.setFit("width") })()
 	g.wait(t, "SetReaderMeta")
 	quits := 0
 	h.a.shell.quit = func() { quits++ }
@@ -374,10 +374,10 @@ func TestRememberShots(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
 	r, _ := h.tt.Find(zh.ReaderDoublePage())
-	h.tt.Wheel(r.X, r.Y, 0, 250)
+	h.tt.Wheel(ui.Point{X: r.X, Y: r.Y}, 0, 250, false, 0)
 	saveShot(t, h, "remember-panel.png")
-	h.tt.ClickAt(500, 400)
-	h.a.leaveReader()
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
+	act(h.a.leaveReader)()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
 	saveShot(t, h, "remember-settings.png")

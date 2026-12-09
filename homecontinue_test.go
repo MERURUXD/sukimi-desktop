@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -69,7 +70,7 @@ func TestContSegmentGeometry(t *testing.T) {
 func TestHomeQueueHoldsFiveWorks(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 9, 4
-	h.tt.SetSize(1440, 900)
+	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	if n := len(h.a.homePage.reads); n != homeReads {
@@ -85,7 +86,7 @@ func TestHomeQueueHoldsFiveWorks(t *testing.T) {
 
 func TestHomeQueueMinisInNarrowCard(t *testing.T) {
 	h := homeHarness(t)
-	h.tt.SetSize(860, 900)
+	h.tt.Resize(float32(860), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	if h.tt.HasText("1 / 2") {
@@ -98,12 +99,12 @@ func TestHomeQueueMinisInNarrowCard(t *testing.T) {
 func TestHomeContinueCoverFliesToDetail(t *testing.T) {
 	h := homeHarness(t)
 	h.onlyShelves()
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	card, _ := h.tt.Find(zh.HomeModuleContinue())
 	cov := plainGeoFor(card.W, contTierFor(card.W), max(len(h.a.homePage.reads)-1, 0)).cover
-	h.tt.ClickAt(card.X+cov.x+cov.w/2, card.Y+cov.y+cov.h/2)
+	h.tt.ClickAt(ui.Point{X: card.X + cov.x + cov.w/2, Y: card.Y + cov.y + cov.h/2})
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" || d.slotR != coverR {
 		t.Errorf("从继续阅读封面打开的详情记的那一格 %q、圆角 %v", d.slot, d.slotR)
@@ -121,7 +122,7 @@ func TestContinueShots(t *testing.T) {
 	}
 	save := func(h *harness, name string) {
 		t.Helper()
-		h.tt.Move(1, 899)
+		h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 		for range 3 {
 			h.tt.Advance(time.Second)
 			h.tt.Frame()
@@ -152,16 +153,16 @@ func TestContinueShots(t *testing.T) {
 		h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 40, LastPage: 11,
 			LastReadAt: time.Now().Add(-2 * time.Hour).Unix()})
 		h.tt.SetDark(dark)
-		h.tt.SetSize(1100, 900)
+		h.tt.Resize(float32(1100), float32(900))
 		h.connect()
 		h.until("首页和封面", covered(h))
 		save(h, mode+"-ticks-1100")
 		h.click(zh.HomeSwitchManga("虚构作品 2"))
 		save(h, mode+"-next-1100")
-		h.tt.SetSize(1440, 900)
+		h.tt.Resize(float32(1440), float32(900))
 		save(h, mode+"-next-1440")
 		h.a.setHomeLayout(home.SetSpan(h.a.cfg.Home, homeDefaults(), "continue", home.Half))
-		h.tt.SetSize(1100, 900)
+		h.tt.Resize(float32(1100), float32(900))
 		save(h, mode+"-half-1100")
 	}
 	h := homeHarness(t)
@@ -171,7 +172,7 @@ func TestContinueShots(t *testing.T) {
 			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
 		}
 	}
-	h.tt.SetSize(1100, 900)
+	h.tt.Resize(float32(1100), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	save(h, "empty-1100")
@@ -195,7 +196,7 @@ func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 			h := homeHarness(t)
 			h.fake.Mangas, h.fake.Chapters = 9, 4
 			h.a.cfg.Home.Size = map[string]home.Span{"continue": tc.span}
-			h.tt.SetSize(int(tc.win), 1200)
+			h.tt.Resize(float32(int(tc.win)), float32(1200))
 			h.connect()
 			h.until("首页", h.homeLoaded)
 			h.tt.Frame()
@@ -257,7 +258,7 @@ func TestPlainGeoLayoutBounds(t *testing.T) {
 func TestHomeContinueSingleReadHidesShelf(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.Mangas = 1
-	h.tt.SetSize(1440, 900)
+	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	h.tt.Frame()
@@ -275,11 +276,11 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	heavyTest(t)
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 9, 4
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
-	h.tt.SetSize(1440, 900)
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
 
 	card, _ := h.tt.Find(zh.HomeModuleContinue())
@@ -292,11 +293,11 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	}
 
 	h.click(zh.HomeSwitchManga(second.title))
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(100 * time.Millisecond)
 	firstMid, ok := h.tt.Find(zh.HomeSwitchManga(first.title))
-	if !ok || !h.tt.FramePending() {
-		t.Fatalf("切到第二部途中缺少过渡状态：找到第一部=%v FramePending=%v", ok, h.tt.FramePending())
+	if !ok || !h.tt.FrameRequested() {
+		t.Fatalf("切到第二部途中缺少过渡状态：找到第一部=%v FramePending=%v", ok, h.tt.FrameRequested())
 	}
 	if firstMid.X <= card.X+g.cover.x+5 || firstMid.X >= card.X+g.shelfX-5 || firstMid.W >= g.cover.w-5 {
 		t.Errorf("原主封面没在从中间飞回书脊途中：firstMid=%v coverX=%v shelfX=%v", firstMid, card.X+g.cover.x, card.X+g.shelfX)
@@ -308,22 +309,24 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 		t.Errorf("动画落位后第一部不在书脊槽：got=%v wantW≈%v", firstSettled, spineBefore.W)
 	}
 
-	h.tt.ClickAt(card.X+g.cover.x+g.cover.w/2, card.Y+g.cover.y+g.cover.h/2)
+	h.tt.ClickAt(ui.Point{X: card.X + g.cover.x + g.cover.w/2, Y: card.Y + g.cover.y + g.cover.h/2})
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == second.id })
 	if h.a.detail.slot != "continue:"+strconv.Itoa(second.id) {
 		t.Errorf("切入中间后点主封面打开详情记录格为 %q", h.a.detail.slot)
 	}
-	h.a.closeDetail()
-	h.a.section = sectionHome
+	act(func() {
+		act(h.a.closeDetail)()
+		h.a.section = sectionHome
+	})()
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	h.click(zh.HomeSwitchManga(first.title))
-	h.tt.Move(1, 899)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Frame()
 	secondReduced, ok := h.tt.Find(zh.HomeSwitchManga(second.title))
-	if !ok || secondReduced.X < card.X+g.shelfX-0.5 || h.tt.FramePending() {
-		t.Errorf("减少动画时切书没一帧到位：second=%v FramePending=%v", secondReduced, h.tt.FramePending())
+	if !ok || secondReduced.X < card.X+g.shelfX-0.5 || h.tt.FrameRequested() {
+		t.Errorf("减少动画时切书没一帧到位：second=%v FramePending=%v", secondReduced, h.tt.FrameRequested())
 	}
 }
 
@@ -335,7 +338,7 @@ func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
 	for i := 1; i <= backend.RecentReadsLimit+5; i++ {
 		h.fake.SetChapter(apitest.ChapterID(1, i), apitest.Chapter{Order: i, Name: "第 " + strconv.Itoa(i) + " 话", Read: true, PageCount: 3, LastPage: 2, LastReadAt: now - int64(backend.RecentReadsLimit+5-i)})
 	}
-	h.tt.SetSize(1440, 900)
+	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	if n := len(h.a.homePage.reads); n >= homeReads {
@@ -344,5 +347,57 @@ func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
 	note := zh.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
 	if !h.tt.HasText(note) {
 		t.Errorf("没写「%s」；界面文字 %q", note, h.tt.Texts())
+	}
+}
+
+// 换作品时主按钮的封面色渐变过去，不是一下换掉；减少动画时一帧换好。
+func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
+	h := homeHarness(t)
+	h.tt.Resize(float32(1440), float32(900))
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.motionOn()
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(time.Second)
+	// 取主按钮左端圆角内侧一点，避开图标和字
+	fill := func() color.RGBA {
+		t.Helper()
+		r, _ := h.a.homePage.current()
+		m := h.a.homeManga(r)
+		next := "other"
+		if r.Target.Next {
+			next = "next"
+		}
+		btn, ok := h.tt.Find(zh.HomeContinueAction(next, m.title, r.Target.Chapter.Name))
+		if !ok {
+			t.Fatalf("找不到「%s」的继续阅读按钮：%q", m.title, h.tt.Texts())
+		}
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / 1440
+		return img.RGBAAt(int((btn.X+6)*k), int((btn.Y+btn.H/2)*k))
+	}
+	before := fill()
+	second := h.a.homeManga(h.a.homePage.reads[1])
+	h.click(zh.HomeSwitchManga(second.title))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(120 * time.Millisecond)
+	mid := fill()
+	h.tt.Advance(time.Second)
+	after := fill()
+	if before == after {
+		t.Fatalf("两部作品的主按钮同色 %v，测不出渐变", before)
+	}
+	if mid == before || mid == after {
+		t.Errorf("换作品 120ms 时主按钮已是 %v，应在 %v 与 %v 之间", mid, before, after)
+	}
+
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.tt.Frame()
+	first := h.a.homeManga(h.a.homePage.reads[0])
+	h.click(zh.HomeSwitchManga(first.title))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Frame()
+	if got := fill(); got != before {
+		t.Errorf("减少动画时切回第一部，主按钮是 %v，应一帧变回 %v", got, before)
 	}
 }

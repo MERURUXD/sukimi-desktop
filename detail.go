@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,11 +54,10 @@ type detail struct {
 	genres         []string
 	lastRead       int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
 	chapters       []chapter // 按来源顺序从旧到新
-	list           ui.ListState
-	scroll         ui.ScrollState
+	list           legacyListState
 	rows           []int // 列表第 k 行对应 chapters[rows[k-2]]
 	opened         time.Time
-	hero           ui.Rect
+	heroEl         ui.Element // 大封面；返回时从它现在的位置起飞
 	sheet          bool
 	tags           tagEditor
 	filter         int
@@ -290,16 +290,17 @@ func (a *app) closeDetail() {
 	if d == nil {
 		return
 	}
+	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from
 		// 从菜单打开的不飞：原来那一栏没有这张封面
-		if d.slot != "" && d.hero.W > 0 {
-			a.flight = &flight{m: d.m, from: d.hero, section: d.from, slot: d.slot, cellR: d.slotR}
+		if d.slot != "" && hero.W > 0 {
+			a.flight = &flight{m: d.m, from: hero, section: d.from, slot: d.slot, cellR: d.slotR}
 		}
 		return
 	}
-	if d.hero.W > 0 {
-		a.flight = &flight{m: d.m, from: d.hero}
+	if hero.W > 0 {
+		a.flight = &flight{m: d.m, from: hero}
 	}
 }
 
@@ -348,183 +349,259 @@ const (
 	infoMinW = 400
 )
 
-func (a *app) detailView(c *ui.Context) {
+type detailListRow struct {
+	key  int
+	kind uint8 // 0=hero, 1=head, 2=chapter, 3=footer
+	idx  int   // index into d.chapters
+	pos  int   // row position (for pickCorners / rise stagger)
+}
+
+func (a *app) detailView() {
+	c := ui.Current()
 	d := a.detail
+	if d == nil {
+		return
+	}
 	if d.opened.IsZero() {
 		d.opened = c.Now()
 	}
-	d.rows = d.rows[:0]
-	if !d.loading {
-		for k := range d.chapters {
-			i := len(d.chapters) - 1 - k
-			if d.asc {
-				i = k
-			}
-			ch := d.chapters[i]
-			if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
-				continue
-			}
-			d.rows = append(d.rows, i)
-		}
-	}
-	n := 1
-	if !d.loading {
-		n++
-	}
-	n += len(d.rows)
-	if len(d.rows) > 0 {
-		n++
-	}
-	now := c.Now()
-	box := ui.Box(c).Grow(1)
-	w, h := box.LayoutBounds().W, box.LayoutBounds().H
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
 	box.Children(func() {
-		a.detailList(c, d, n, now)
-		if d.picking {
-			a.chapterPickBar(c, d, w)
-		}
+		a.detailList(d)
+		ui.Show(live(func() bool { return d.picking }), func() {
+			ui.Dynamic(func() {
+				epoch.Get()
+				a.chapterPickBar(d, boxSize.Get().Width)
+			})
+		})
 	})
-	a.descSheet(c, d)
-	a.tagSheet(c, d)
-	a.coverZoom(c, d, h)
+	a.descSheet(d)
+	a.tagSheet(d)
+	a.coverZoom(d, boxSize)
 }
 
-func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
-	// 单独的 key：不然和首页、更新、历史的列表排在树的同一个位置，mygo 当成同一个元素接着用，
-	// 返回时那一页的列表带着详情页的内容高度，把恢复的滚动位置当成越界，一下跳到最底下
-	ui.List(c.Key("detailList"), &d.list, n, func(row int) {
-		switch {
-		case row == 0:
-			a.detailHero(c, d)
-		case row == 1:
-			head := ui.Column(c).Padding(36, 32, 0, pageLeft).Children(func() { a.chapterHead(c, d) })
-			rise(c, head, d.opened, 2*riseStep, 10)
-		case row-1 <= len(d.rows):
-			a.chapterRow(c, d, d.rows[row-2], row, now)
-		default:
-			a.detailFooter(c, d, now)
+func (a *app) detailList(d *detail) {
+	c := ui.Current()
+	scroll := d.list.state()
+	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
+		epoch.Get()
+		d.rows = d.rows[:0]
+		if !d.loading {
+			for k := range d.chapters {
+				i := len(d.chapters) - 1 - k
+				if d.asc {
+					i = k
+				}
+				ch := d.chapters[i]
+				if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
+					continue
+				}
+				d.rows = append(d.rows, i)
+			}
 		}
-	}).TrackScroll(&d.scroll).Fill()
+		out := make([]detailListRow, 0, len(d.rows)+3)
+		out = append(out, detailListRow{key: -1, kind: 0})
+		if !d.loading {
+			out = append(out, detailListRow{key: -2, kind: 1})
+		}
+		for k, idx := range d.rows {
+			out = append(out, detailListRow{key: d.chapters[idx].id, kind: 2, idx: idx, pos: k + 2})
+		}
+		if len(d.rows) > 0 {
+			out = append(out, detailListRow{key: -3, kind: 3})
+		}
+		return out
+	}, slices.Equal)
+
+	list := ui.List(rowsMemo.Get, func(r detailListRow) int { return r.key }, func(r detailListRow, _ ui.ListRow) {
+		switch r.kind {
+		case 0:
+			a.detailHero(d)
+		case 1:
+			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
+			rise(head, d.opened, 2*riseStep, 10)
+		case 2:
+			ui.DynamicOn(live(func() chapterFace { return a.chapterFace(d, r.key, ui.Untrack(c.Theme)) }), func(f chapterFace) {
+				ui.Untrack(func() bool { a.chapterRow(d, f.idx, f.pos, c.Now()); return true })
+			})
+		default:
+			a.detailFooter(d, c.Now())
+		}
+	}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	list.Key("detailList")
+	list.TrackScroll(scroll)
+	d.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 }
 
 // 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom()，避免挡住窗口按钮或底层点击。
 // 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
-func (a *app) detailBar(c *ui.Context) {
-	d, t := a.detail, c.Theme()
-	first, _ := d.list.Visible()
-	stuck := first > 0
-	room := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Right(capsRoom()).Height(barH).PassThrough()
-	room.Children(func() { a.detailBarPill(c, d, t, stuck) })
+func (a *app) detailBar() {
+	c := ui.Current()
+	d := a.detail
+	if d == nil {
+		return
+	}
+	t := ui.Untrack(c.Theme)
+	scroll := d.list.state()
+	stuck := func() bool { return scroll.Y() > 240 }
+	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH))
+	room.Children(func() {
+		ui.DynamicOn(stuck, func(isStuck bool) {
+			a.detailBarPill(d, t, isStuck)
+		})
+	})
 }
 
 const detailBarTitleW = 360
 
-func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
+func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	bar := ui.Row(c).Height(barH).MinWidth(0).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
+	bar := ui.Row().DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Gap(10), style.Align(style.Center), style.Radius(capsR))
 	backSize := float32(barH)
 	if stuck {
-		navGlass(bar.Padding(0, barPad-1))
+		navGlass(bar.Style(style.Padding(0, barPad-1)))
 		backSize = barBtn
 	}
 	bar.Children(func() {
 		backLabel := d.backLabel(m)
-		back := ui.ButtonBase(c).Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Radius(backSize / 2).Center()
-		back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) }).OnClick(a.closeDetail)
-		if back.Hovered() {
-			back.Background(rowHover)
-		} else if !stuck {
+		backHov := ui.NewSignal(false)
+		back := ui.ButtonBase().Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Style(
+			style.Width(backSize), style.Height(backSize), style.Radius(backSize/2),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Hover(style.Background(rowHover)),
+		)
+		if !stuck {
 			navGlass(back)
 		}
+		back.OnHover(backHov.Set)
+		back.Children(func() {
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get})
+		}).OnClick(act(a.closeDetail))
 		if !stuck {
 			return
 		}
-		ui.Box(c).Size(27, 36).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(d.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover)
+		ui.Box().Style(style.Width(27), style.Height(36), style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
+			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		})
+		ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
+		ui.Dynamic(func() {
+			epoch.Get()
+			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+				verb := detailReadLabel(m, action)
+				accent, on := coverAccent(d.m, t)
+				readHov := ui.NewSignal(false)
+				read := ui.ButtonBase().Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+				read.OnHover(readHov.Set)
+				read.Children(func() {
+					animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
+					ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
+				}).OnClick(act(func() { a.openChapter(d, i, entryBar) }))
+				solidFace(read, accent, barBtn/2)
+				a.entryAt(entryBar, read, barBtn/2)
 			}
 		})
-		ui.Text(c, d.name()).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
-		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-			verb := detailReadLabel(m, action)
-			accent, on := coverAccent(d.m, t)
-			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2)
-			read.Children(func() {
-				animIcon(c, iconPlay, 11, iconAnimOpts{Hovered: read.Hovered(), Color: on})
-				ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
-			}).OnClick(func() { a.openChapter(d, i, entryBar) })
-			solidFace(c, read, accent, barBtn/2)
-			a.entryAt(entryBar, read, barBtn/2)
-		}
 	})
 }
 
-func (a *app) detailHero(c *ui.Context, d *detail) {
-	ui.Column(c).Padding(dragH+16, 32, 0, pageLeft).Children(func() {
-		row := ui.Row(c).Height(coverH).Gap(32).AlignItems(ui.Stretch)
-		// LayoutBounds 取上一帧宽度，窄窗口时隐藏右侧追踪栏以保住中间信息栏。
-		wide := row.LayoutBounds().W >= coverW+asideW+2*32+infoMinW
+func (a *app) detailHero(d *detail) {
+	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
+		row := ui.Row().Style(style.Height(coverH), style.Gap(32), style.Align(style.Stretch))
+		rowSize := row.Size()
+		wide := func() bool { return rowSize.Get().Width >= coverW+asideW+2*32+infoMinW }
 		row.Children(func() {
-			cover := a.heroCover(c, d)
-			d.hero = cover.Bounds()
-			a.flyingTo(d.m, true, "", cover, coverShadow{})
-			info := ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.detailInfo(c, d) })
-			rise(c, info, d.opened, 0, 10)
-			if wide {
-				aside := ui.Column(c).Width(asideW).Shrink(0).Children(func() { a.trackAside(c, d) })
-				rise(c, aside, d.opened, riseStep, 10)
-			}
+			cover := a.heroCover(d)
+			d.heroEl = cover
+			a.flyingTo(d.m, true, "", cover, nil)
+			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() { a.detailInfo(d) })
+			rise(info, d.opened, 0, 10)
+			ui.Show(wide, func() {
+				aside := ui.Column().Style(style.Width(asideW), style.NoShrink(true)).Children(func() { a.trackAside(d) })
+				rise(aside, d.opened, riseStep, 10)
+			})
 		})
 	})
 }
 
-// 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下；h 为上一帧内容高度。
-func (a *app) detailBackdrop(c *ui.Context, h float32) {
+// 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下。
+func (a *app) detailBackdrop(h float32) {
+	c := ui.Current()
 	d := a.detail
-	if d == nil || h <= 0 {
+	if d == nil {
 		return
 	}
-	img := a.cover(d.m)
-	if img == nil {
-		return
-	}
-	top := -d.scroll.Y
-	if top+h <= 0 {
-		d.flowAt = time.Time{}
-		return
-	}
-	t := c.Theme()
-	clear := t.Background
-	clear.A = 0
-	alpha := pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(c, d.opened, 0)
-	flowing := d.m.palette.ok && a.cfg.flowBackdrop() && !c.Preferences().ReduceMotion &&
-		c.WindowActive() && !c.WindowHidden() && top+0.72*h > 0
-	if !flowing {
-		d.flowAt = time.Time{}
-	}
-	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
-		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(h).Clip().IgnoreInput(true).Children(func() {
-			if d.m.palette.ok {
-				pal := d.m.palette
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Draw(func(p *ui.Painter, box ui.Rect) {
-					if flowing {
-						now := p.Now()
-						if !d.flowAt.IsZero() && now.After(d.flowAt) {
-							dt := min(now.Sub(d.flowAt).Seconds(), 0.1)
-							d.flowTime += dt * flowSpeed
-						}
-						d.flowAt = now
-						p.AnimationFrameRate(30)
+	t := ui.Untrack(c.Theme)
+	scroll := d.list.state()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+		ui.Box().IgnoreInput(true).Style(style.Height(0)).Children(func() {
+			box := ui.Box().IgnoreInput(true).Style(
+				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Overflow(style.Clip),
+				style.Top(func() float32 { return -scroll.Y() }),
+				style.Height(func() style.Length {
+					hh := winSize.Get().Height
+					if hh <= 0 {
+						hh = h
 					}
-					paintFlow(p, box, d, pal, float32(d.flowTime), alpha)
+					return style.Px(max(hh, 400))
+				}),
+			)
+			box.Children(func() {
+				clear := t.Background
+				clear.A = 0
+				alpha := pickAlpha(t.Dark, 0.6, 0.5)
+				reduce := kitPrefs().ReduceMotion
+				fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
+				ui.Show(live(func() bool { return d.m.palette.ok }), func() {
+					active, hidden := c.WindowActive(), c.WindowHidden()
+					flow := ui.Box().Style(fill)
+					flow.Draw(func(p *ui.Painter, rect ui.Rect) {
+						now := p.Now()
+						// 窗口不在前台、背景滚出视野时停住，回来后从停住处接着走
+						if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() && 0.72*rect.H > scroll.Y() {
+							if !d.flowAt.IsZero() && now.After(d.flowAt) {
+								d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
+							}
+							d.flowAt = now
+							p.AnimationFrameRate(30)
+						} else {
+							d.flowAt = time.Time{}
+						}
+						in := float32(1)
+						if k := float32(now.Sub(d.opened)) / float32(riseDuration); !reduce && !d.opened.IsZero() && k < 1 {
+							in = flightEase(max(k, 0))
+							p.AnimationFrame()
+						}
+						paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha*in)
+					})
+					// 停住后不再自己要帧，条件变回来时重画一次接上
+					ui.Effect(func() {
+						epoch.Get()
+						active.Get()
+						hidden.Get()
+						scroll.Y()
+						flow.Repaint()
+					})
 				})
-			} else {
-				// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
-				ui.Image(c, img).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
-					Blur(90).Opacity(alpha)
-			}
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				LinearGradient(ui.LinearGradient{From: clear, To: t.Background, Angle: 180, Start: 0.05, End: 0.72})
+				ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
+					// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
+					in := ui.Box().Style(fill)
+					rise(in, d.opened, 0, 0)
+					in.Children(func() {
+						ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
+							style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
+							style.Opacity(alpha), style.Blur(90),
+						)
+					})
+				})
+				ui.Box().Style(fill, ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+					{Color: clear, At: 0.05},
+					{Color: t.Background, At: 0.72},
+				}}))
+			})
 		})
 	})
 }
@@ -556,116 +633,144 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 		}
 		d.flowKey = key
 	}
-	tint := ui.RGBA(255, 255, 255, min(max(alpha, 0), 1))
+	tint := style.RGBA(255, 255, 255, min(max(alpha, 0), 1))
 	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
 }
 
-func (a *app) detailInfo(c *ui.Context, d *detail) {
-	t := c.Theme()
+func (a *app) detailInfo(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	kicker := m.DetailManga()
-	if status := detailStatusLabel(m, d.status); status != "" {
-		kicker = m.DetailCategoryWithStatus(status)
-	}
-	ui.Text(c, kicker).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-	ui.Text(c, d.name()).FontSize(fontPage).Bold().SingleLine().Tooltip(d.name())
-	accent, on := coverAccent(d.m, t)
-	if d.author != "" {
-		ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
-	}
-	a.tagRow(c, d)
-	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
-		switch {
-		case d.err != nil:
-			// 有快照时章节照常列着，取最新的失败只在这里说
-			problemLine(c, d.err(m), func() { a.refreshDetail(d) })
-		case d.loading:
-			spinner(c).Label(m.CommonLoading())
-		default:
-			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
-			// 宽度取上一帧排版结果，超三行才显示「更多」。
-			if w := text.LayoutBounds().W; w > 0 && descLines(c, d.desc, w) > 3 {
-				more := ui.ButtonBase(c).Label(m.DetailDescriptionMoreAccessible()).Height(24).AlignSelf(ui.Start).Children(func() {
-					ui.Text(c, m.DetailDescriptionMore()).FontSize(fontSmall).FontWeight(600)
-				})
-				if more.Clicked() {
-					d.sheet = true
-				}
-			}
+	ui.Text(live(func() string {
+		if status := detailStatusLabel(m, d.status); status != "" {
+			return m.DetailCategoryWithStatus(status)
 		}
+		return m.DetailManga()
+	})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	name := live(func() string { return d.name() })
+	ui.Text(name).Tooltip(name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+	ui.Show(live(func() bool { return d.author != "" }), func() {
+		accent, _ := coverAccent(d.m, t)
+		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
 	})
-	ui.Spacer(c)
-	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-			verb, ch := detailReadLabel(m, action), d.chapters[i]
-			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18)
-			read.Children(func() {
-				animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: read.Hovered(), Color: on})
-				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
-			}).OnClick(func() { a.openChapter(d, i, entryHero) })
-			solidFace(c, read, accent, 18)
-			a.entryAt(entryHero, read, 18)
+	a.tagRow(d)
+	ui.Column().Style(style.Height(90), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
+		// 简介仅在内容变化时重建：「更多」要等正文排版后才知道出不出，每次刷新重建会闪掉一帧
+		type descState struct {
+			problem string
+			loading bool
+			desc    string
 		}
-		a.heroActions(c, d)
-		if d.refreshing && !d.loading {
-			spinner(c).Label(m.CommonLoading())
-		}
+		ui.DynamicOn(live(func() descState {
+			st := descState{loading: d.loading, desc: d.desc}
+			if d.err != nil {
+				st.problem = d.err(m)
+			}
+			return st
+		}), func(st descState) {
+			switch {
+			case st.problem != "":
+				problemLine(st.problem, act(func() { a.refreshDetail(d) }))
+			case st.loading:
+				spinner().Label(m.CommonLoading())
+			default:
+				text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(3), style.Height(66), style.Opacity(0.88))
+				textSize := text.Size()
+				ui.Show(func() bool {
+					w := textSize.Get().Width
+					return w > 0 && descLines(d.desc, w) > 3
+				}, func() {
+					more := ui.ButtonBase().Label(m.DetailDescriptionMoreAccessible()).Style(style.Height(24), style.AlignSelf(style.Start))
+					more.Children(func() {
+						ui.Text(m.DetailDescriptionMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
+					})
+					more.OnClick(act(func() { d.sheet = true }))
+				})
+			}
+		})
+	})
+	ui.Spacer()
+	a.addFailLine(d.m)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+				verb, ch := detailReadLabel(m, action), d.chapters[i]
+				accent, on := coverAccent(d.m, t)
+				readHov := ui.NewSignal(false)
+				read := ui.ButtonBase().Key("detail-read").Label(m.DetailReadWithChapter(verb, ch.name)).Style(
+					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
+				)
+				read.OnHover(readHov.Set)
+				read.Children(func() {
+					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
+					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+					ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+				}).OnClick(act(func() { a.openChapter(d, i, entryHero) }))
+				solidFace(read, accent, 18)
+				a.entryAt(entryHero, read, 18)
+			}
+		})
+		a.heroActions(d)
 	})
 }
 
-func (a *app) chapterHead(c *ui.Context, d *detail) {
-	t := c.Theme()
+func (a *app) chapterHead(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	unread, downloaded, bookmarked := 0, 0, 0
-	for _, ch := range d.chapters {
-		if !ch.read {
-			unread++
-		}
-		if ch.downloaded {
-			downloaded++
-		}
-		if ch.bookmarked {
-			bookmarked++
-		}
+	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
+	type face struct {
+		counts       [4]int
+		asc, picking bool
 	}
-	sectionHead(c, m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
-		counts := []int{len(d.chapters), unread, downloaded, bookmarked}
-		names := make([]string, len(counts))
-		for k, count := range counts {
-			names[k] = detailChapterFilterLabel(m, k, count)
+	ui.DynamicOn(live(func() face {
+		f := face{counts: [4]int{len(d.chapters)}, asc: d.asc, picking: d.picking}
+		for _, ch := range d.chapters {
+			if !ch.read {
+				f.counts[1]++
+			}
+			if ch.downloaded {
+				f.counts[2]++
+			}
+			if ch.bookmarked {
+				f.counts[3]++
+			}
 		}
-		if capsuleTabs(c, &d.filter, names...).Label(m.DetailFilterChapters()).Changed() {
-			d.list.ScrollTo(0, ui.Start)
-		}
-		sort := m.DetailSortNewest()
-		if d.asc {
-			sort = m.DetailSortFirst()
-		}
-		icon := iconSortDesc
-		if d.asc {
-			icon = iconSortAsc
-		}
-		iconPill(c, sort, icon).OnClick(func() { d.asc = !d.asc })
-		multi := glassButton(iconPill(c, m.DetailSelect(), iconMulti).Checked(d.picking), t, d.picking)
-		if multi.Clicked() {
-			d.togglePicking()
-		}
-	}).Padding(0, 0, 12, 12)
-	if len(d.rows) == 0 {
-		empty := m.DetailNoChapters()
-		switch {
-		case len(d.chapters) == 0:
-		case d.filter == 1:
-			empty = m.DetailAllRead()
-		case d.filter == 2:
-			empty = m.DetailNoDownloadedChapters()
-		case d.filter == 3:
-			empty = m.DetailNoChapterBookmarks()
-		}
-		ui.Text(c, empty).FontSize(fontBody).TextColor(t.TextMuted).Padding(20, 12)
-	}
+		return f
+	}), func(f face) {
+		sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(f.counts[0], f.counts[1]), func() {
+			names := make([]string, len(f.counts))
+			for k, count := range f.counts {
+				names[k] = detailChapterFilterLabel(m, k, count)
+			}
+			capsuleTabs(&d.filter, names...).Label(m.DetailFilterChapters())
+			sort := m.DetailSortNewest()
+			icon := iconSortDesc
+			if f.asc {
+				sort = m.DetailSortFirst()
+				icon = iconSortAsc
+			}
+			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
+			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
+			glassButton(multi, t, f.picking)
+			multi.OnClick(act(func() { d.togglePicking() }))
+		}).Style(style.Padding(0, 0, 12, 12))
+	})
+	ui.Show(live(func() bool { return len(d.rows) == 0 }), func() {
+		ui.Text(live(func() string {
+			switch {
+			case len(d.chapters) == 0:
+			case d.filter == 1:
+				return m.DetailAllRead()
+			case d.filter == 2:
+				return m.DetailNoDownloadedChapters()
+			case d.filter == 3:
+				return m.DetailNoChapterBookmarks()
+			}
+			return m.DetailNoChapters()
+		})).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
+	})
 }
 
 const (
@@ -675,9 +780,45 @@ const (
 	chDateW = 84
 )
 
-func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
-	t := c.Theme()
+// chapterFace 是章节行建的时候读到的一切。列表按章节认行，这些变了才重建这一行。
+type chapterFace struct {
+	idx, pos                            int
+	name                                string
+	uploaded                            int64
+	pages, lastPage                     int
+	read, downloaded, bookmarked        bool
+	missing, next, offline, offlineWait bool
+	accent, wash                        style.Color
+}
+
+func (a *app) chapterFace(d *detail, id int, t *ui.Theme) chapterFace {
+	i := d.indexOf(id)
+	if i < 0 {
+		return chapterFace{idx: -1}
+	}
+	ch := d.chapters[i]
+	next, action := nextToReadAction(d.chapters, d.lastRead)
+	accent, _ := coverAccent(d.m, t)
+	f := chapterFace{
+		idx: i, pos: slices.Index(d.rows, i) + 2,
+		name: ch.name, uploaded: ch.uploaded, pages: ch.pages, lastPage: ch.lastPage,
+		read: ch.read, downloaded: ch.downloaded, bookmarked: ch.bookmarked, missing: ch.missing,
+		next:   next == i && action != detailReadActionRestart,
+		accent: accent, wash: coverWash(d.m, t),
+	}
+	if a.off != nil {
+		f.offline, f.offlineWait = a.offlineHas(ch.id), a.offlineQueued(ch.id)
+	}
+	return f
+}
+
+func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
+	if i < 0 || i >= len(d.chapters) {
+		return
+	}
 	ch := d.chapters[i]
 	next, action := nextToReadAction(d.chapters, d.lastRead)
 	isNext := next == i && action != detailReadActionRestart
@@ -696,106 +837,124 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	if ch.read || ch.inProgress() {
 		label = m.DetailChapterRowProgress(ch.name, prog)
 	}
-	picked := d.picking && d.picked[i]
 	accent, _ := coverAccent(d.m, t)
-	line := ui.Row(c).Padding(0, 32, 0, pageLeft).Children(func() {
-		r := ui.Row(c.Key(ch.id)).Grow(1).Height(48).Padding(0, 12).Gap(10).Radius(rowR).AlignItems(ui.Center).Label(label).Focusable()
-		hover := r.Hovered()
-		switch {
-		case picked:
-			k := row - 2
-			above := k > 0 && d.picked[d.rows[k-1]]
-			below := k+1 < len(d.rows) && d.picked[d.rows[k+1]]
-			r.Radius(pickCorners(above, below)...).Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))).Checked(true)
-		case hover:
-			r.Background(rowHover)
-		case isNext:
-			r.Background(coverWash(d.m, t))
-		}
+	menuKey := "chapter" + strconv.Itoa(ch.id)
+	menuOpen := a.rowMenuOpen(menuKey)
+	picked := live(func() bool { return d.picking && d.picked[i] })
+	hov := ui.NewSignal(false)
+
+	line := ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() {
+		r := ui.Row().Key(ch.id).Label(label).Focusable().Checked(picked).Style(
+			style.Grow(1), style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				if picked() {
+					k := row - 2
+					above := k > 0 && k < len(d.rows) && d.picked[d.rows[k-1]]
+					below := k >= 0 && k+1 < len(d.rows) && d.picked[d.rows[k+1]]
+					cs := pickCorners(above, below)
+					return style.Of(
+						style.Radius(cs[0], cs[1], cs[2], cs[3]),
+						style.Background(style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))),
+					)
+				}
+				if hov.Get() || menuOpen() {
+					return style.Of(style.Radius(rowR), style.Background(rowHover))
+				}
+				if isNext {
+					return style.Of(style.Radius(rowR), style.Background(coverWash(d.m, t)))
+				}
+				return style.Of(style.Radius(rowR), style.Background(style.Transparent))
+			}),
+		)
+		r.OnHover(hov.Set)
 		r.Children(func() {
-			ui.Box(c).Width(chMarkW).Center().Children(func() {
-				switch {
-				case picked:
-					ui.Icon(c, iconCheck).Size(13, 13)
-				case hover && !d.picking:
-					ui.Icon(c, iconPlay).Size(11, 11)
-				case !ch.read:
-					dot := ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(picked, func() {
+					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
+				})
+				ui.Show(func() bool { return !picked() && hov.Get() && !live(func() bool { return d.picking })() }, func() {
+					ui.Icon(iconPlay).Style(style.Width(11), style.Height(11))
+				})
+				ui.Show(func() bool { return !picked() && !(hov.Get() && !live(func() bool { return d.picking })()) && !ch.read }, func() {
+					col := t.Text
 					if isNext {
-						dot.Background(accent)
+						col = accent
 					}
-				}
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(col))
+				})
 			})
-			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if ch.read {
-				name.TextColor(t.TextMuted)
+				name.Style(style.TextColor(style.Palette.TextMuted))
 			} else {
-				name.FontWeight(600)
+				name.Style(style.FontWeight(500))
 			}
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				switch {
-				case a.offlineHas(ch.id):
-					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label(m.DetailStoredLocally())
-				case a.offlineQueued(ch.id):
-					spinner(c).Size(13, 13).Label(m.DetailSavingLocally())
+				case a.off != nil && a.offlineHas(ch.id):
+					ui.Icon(iconOffline).Label(m.DetailStoredLocally()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+				case a.off != nil && a.offlineQueued(ch.id):
+					spinner().Label(m.DetailSavingLocally()).Style(style.Width(13), style.Height(13))
 				}
 			})
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				if ch.downloaded {
-					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label(m.DetailDownloaded())
+					ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 				}
 			})
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				if ch.bookmarked {
-					ui.Icon(c, iconBookmark).Size(14, 14).Label(m.DetailChapterBookmarked())
+					ui.Icon(iconBookmark).Label(m.DetailChapterBookmarked()).Style(style.Width(14), style.Height(14))
 				}
 			})
-			p := ui.Text(c, prog).FontSize(fontSmall).SingleLine().Width(chProgW)
+			p := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true), style.Width(chProgW))
 			if isNext {
-				p.FontWeight(600)
+				p.Style(style.FontWeight(600))
 			} else {
-				p.TextColor(t.TextMuted)
+				p.Style(style.TextColor(style.Palette.TextMuted))
 			}
 			if ch.missing {
-				// 占日期一栏：图源上没了，上传日期也就无从说起
-				ui.Text(c, m.DetailChapterMissing()).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End).
-					Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint())
+				ui.Text(m.DetailChapterMissing()).Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint()).Style(
+					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End),
+				)
 			} else {
-				ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+				ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
 			}
 		})
-		if d.picking {
-			if r.Clicked() {
-				d.pick(i, r.ClickModifiers()&ui.Shift != 0)
+		r.OnClick(act(func() {
+			if d.picking {
+				d.pick(i, c.Modifiers()&ui.Shift != 0)
+				return
 			}
-			return
-		}
-		r.OnClick(func() { a.openChapter(d, i, entryKey(entryChapter, ch.id)) })
+			a.openChapter(d, i, entryKey(entryChapter, ch.id))
+		}))
 		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
-		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), m.CommonItemActions(ch.name), func() []menuItem {
-			// 菜单开着时章节列表可能从快照换成最新的，下标会变：点下去时再按章节 id 找
+		a.rowMenu(r, menuKey, m.CommonItemActions(ch.name), func() []menuItem {
+			if d.picking {
+				return nil
+			}
 			at := func(do func(i int)) func() {
 				return func() {
-					if i := d.indexOf(ch.id); i >= 0 {
-						do(i)
+					if idx := d.indexOf(ch.id); idx >= 0 {
+						do(idx)
 					}
 				}
 			}
-			items := []menuItem{{label: m.DetailMarkRead(), do: at(func(i int) { a.markChapters(d, []int{i}, true) })}}
+			items := []menuItem{{label: m.DetailMarkRead(), do: at(func(idx int) { a.markChapters(d, []int{idx}, true) })}}
 			if ch.read {
-				items[0] = menuItem{label: m.DetailMarkUnread(), do: at(func(i int) { a.markChapters(d, []int{i}, false) })}
+				items[0] = menuItem{label: m.DetailMarkUnread(), do: at(func(idx int) { a.markChapters(d, []int{idx}, false) })}
 			}
 			if i > 0 {
-				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: at(func(i int) { a.markChapters(d, d.upTo(i), true) })})
+				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: at(func(idx int) { a.markChapters(d, d.upTo(idx), true) })})
 			}
-			label := m.DetailAddChapterBookmark()
+			lbl := m.DetailAddChapterBookmark()
 			if ch.bookmarked {
-				label = m.DetailRemoveChapterBookmark()
+				lbl = m.DetailRemoveChapterBookmark()
 			}
 			if a.bookmarksPending(d, []int{i}) {
 				items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
 			} else {
-				items = append(items, menuItem{label: label, do: at(func(i int) { a.setBookmarks(d, []int{i}, !ch.bookmarked) })})
+				items = append(items, menuItem{label: lbl, do: at(func(idx int) { a.setBookmarks(d, []int{idx}, !ch.bookmarked) })})
 			}
 			switch {
 			case a.off == nil:
@@ -804,63 +963,73 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			case a.offlineHas(ch.id):
 				items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline([]int{ch.id}) }})
 			default:
-				items = append(items, menuItem{label: m.DetailSaveLocally(), do: at(func(i int) { a.saveOffline(d, []int{i}) })})
+				items = append(items, menuItem{label: m.DetailSaveLocally(), do: at(func(idx int) { a.saveOffline(d, []int{idx}) })})
 			}
 			return items
 		})
-		if menuOn && !picked {
-			r.Background(rowHover)
-		}
 	})
-	// 限制行号上限，避免长列表靠后的行入场延迟过长。
-	rise(c, line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
+	rise(line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
 }
 
-func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
+func (a *app) detailFooter(d *detail, now time.Time) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	latest := int64(0)
-	for _, ch := range d.chapters {
-		latest = max(latest, ch.uploaded)
-	}
-	s, bottom := "", float32(56)
-	if d.picking {
-		s, bottom = m.DetailFooterSelectHint(), 100 // 留出底部操作栏
-	}
-	switch {
-	case latest > 0 && s != "":
-		s = m.DetailRecentlyUpdated(chapterDate(m, latest, now), s)
-	case latest > 0:
-		s = m.DetailUpdatedOn(chapterDate(m, latest, now))
-	}
-	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
-}
-
-func (a *app) descSheet(c *ui.Context, d *detail) {
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	openDialog(c, "desc-sheet", &d.sheet, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.DetailDescriptionAccessible())
-		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, d.name()).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label(m.DetailCloseDescription()).Size(30, 30).Radius(15).Center(), t, false).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
-			if close.Clicked() {
-				d.sheet = false
-			}
-		})
-		if meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · ")); meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+	text := live(func() string {
+		latest := int64(0)
+		for _, ch := range d.chapters {
+			latest = max(latest, ch.uploaded)
 		}
-		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
-			ui.Text(c, d.desc).FontSize(fontBody).LineHeight(24.0 / fontBody).Wrap()
+		hint := ""
+		if d.picking {
+			hint = m.DetailFooterSelectHint()
+		}
+		switch {
+		case latest > 0 && hint != "":
+			return m.DetailRecentlyUpdated(chapterDate(m, latest, now), hint)
+		case latest > 0:
+			return m.DetailUpdatedOn(chapterDate(m, latest, now))
+		}
+		return hint
+	})
+	ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Dynamic(func() style.Attr {
+		epoch.Get()
+		bottom := float32(56)
+		if d.picking {
+			bottom = 100 // 让开底部的多选操作条
+		}
+		return style.Padding(18, 32, bottom, pageLeft+12)
+	}))
+}
+
+func (a *app) descSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	openDialog(&d.sheet, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
+		navGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
+		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+			ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+			closeBtn := glassButton(ui.ButtonBase().Label(m.DetailCloseDescription()).Style(
+				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
+			), t, false)
+			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			closeBtn.OnClick(act(func() { d.sheet = false }))
+		})
+		meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · "))
+		if meta != "" {
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+		}
+		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.Margin(6, 0, 0, 0)).Children(func() {
+			ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(24.0/fontBody))
 		})
 	})
 }
 
-func descLines(c *ui.Context, desc string, w float32) int {
-	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: fontBody})
-	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: fontBody})
+func descLines(desc string, w float32) int {
+	attr := style.FontSize(fontBody)
+	h := ui.ShapeText(desc, attr, w).Height
+	line := ui.ShapeText("字", attr, w).Height
 	if line <= 0 {
 		return 0
 	}

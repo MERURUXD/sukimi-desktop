@@ -99,12 +99,12 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 func countCovers(h *harness) func(id int) int {
 	var mu sync.Mutex
 	n := map[int]int{}
-	h.fake.CoverImage = func(id int) []byte {
+	h.fake.SetCoverImage(func(id int) []byte {
 		mu.Lock()
 		n[id]++
 		mu.Unlock()
 		return nil
-	}
+	})
 	return func(id int) int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -218,7 +218,7 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)
 	h.connect()
-	h.until("书库", func() bool { return h.a.libraryLoaded })
+	h.until("书库和封面", func() bool { return h.a.libraryLoaded && h.coversLoaded() })
 	before := count(1)
 	disk := diskcache.Open(t.TempDir(), diskcache.Covers, backend.SuwayomiAt(h.url))
 	src := coverSrc{path: thumb1, stamp: "7", disk: true}

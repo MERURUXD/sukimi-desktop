@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
@@ -21,6 +23,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,6 +54,15 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 // newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
 func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
 	t.Helper()
+	return newHarnessAt(t, auth, store, server, wrap, time.Now())
+}
+
+// newHarnessAt 让界面时钟与假服务端从 now 开始，供按钟点分组的页面（历史）不随跑测试的时刻变。
+func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler, now time.Time) *harness {
+	t.Helper()
+	// epoch 是全局信号，之前测试留下的界面还订阅着它：不换一个的话，这里每次 touch 都连它们一起跑，
+	// 越跑越慢，内存涨到数 GB。
+	epoch = ui.NewSignal(0) // 不恢复：旧信号连同订阅它的界面一起丢掉
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	var handler http.Handler = h.fake
 	if wrap != nil {
@@ -71,9 +83,63 @@ func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, serv
 	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { h.a.stop() })
+	t.Cleanup(h.settleBangumi) // 后注册的先跑：会话停掉前先等完
 	h.a.bangumiClient = offlineBangumi(t)
-	h.tt = newTester(h.a.view)
+	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
+	h.fake.Now = now
+	h.tt = newTesterAt(h.a.view, h.fake.Now)
+	t.Cleanup(func() {
+		if !t.Failed() {
+			checkReactiveInvariants(t, h.tt)
+		}
+		h.tt.Close()
+	})
 	return h
+}
+
+// checkReactiveInvariants 校验保留模式视图在整轮交互期间未产生未追踪读取、自写信号或静态副作用。
+func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for name, got := range map[string][]string{
+		"Untracked":     tt.Untracked(),
+		"OwnedWrites":   tt.OwnedWrites(),
+		"StaticEffects": tt.StaticEffects(),
+	} {
+		if len(got) > 0 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// settleBangumi 等公开评分请求收尾：它在后台写缓存文件，不等完临时目录删不干净。
+func (h *harness) settleBangumi() {
+	running := func() bool {
+		if h.a.bangumi == nil {
+			return false
+		}
+		for _, m := range h.a.bangumi.mangas {
+			if m.running {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.After(5 * time.Second)
+	for running() {
+		h.mu.Lock()
+		fns := h.pending
+		h.pending = nil
+		h.mu.Unlock()
+		for _, fn := range fns {
+			fn()
+		}
+		select {
+		case <-h.wake:
+		case <-time.After(2 * time.Millisecond):
+		case <-deadline:
+			return
+		}
+	}
 }
 
 // downable 在 h.down 为真时直接断开连接，模拟断网。
@@ -144,8 +210,29 @@ func setForTest[T any](tb testing.TB, p *T, v T) {
 const testerW = 1000
 
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
-func newTester(view func(*ui.Context)) *ui.Tester {
-	return ui.NewTesterWith(view, testerW, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+// 时钟从墙钟开始：假服务端没设 Now 时用 time.Now()，书库阅读时间是 2025 年的绝对时间。
+// mygo 1.0 的 Tester 默认停在 1970-01-12，相对时间和「好久没看」会整页对不上。
+func newTester(view func()) *ui.Tester {
+	return newTesterAt(view, time.Now())
+}
+
+func newTesterAt(view func(), now time.Time) *ui.Tester {
+	return ui.NewTesterWith(view, float32(testerW), float32(700), ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+		Now:         now,
+	})
+}
+
+// setPrefs 换偏好后补一帧：themeScope 会整页重建，当帧的新元素还没排版。
+func setPrefs(tt *ui.Tester, p ui.Preferences) {
+	tt.SetPreferences(p)
+	tt.Frame()
+}
+
+// testerNow 读 Tester 的帧时钟。字段 now 未导出；测试要跟帧走，不能用 time.Now。
+func testerNow(tt *ui.Tester) time.Time {
+	v := reflect.ValueOf(tt).Elem().FieldByName("now")
+	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(time.Time)
 }
 
 func (h *harness) post(fn func()) {
@@ -158,24 +245,38 @@ func (h *harness) post(fn func()) {
 	}
 }
 
+// timerSoon 说有没有快到期的定时器，要出帧让它跑。过零点刷新（dayTurn）这类几小时后才到的不算，
+// 否则等后台结果时每轮都出帧，把测试时钟推着走。
+func timerSoon(tt *ui.Tester) bool {
+	d, ok := tt.NextTimer()
+	return ok && d < time.Hour
+}
+
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
-	for {
+	for iter := 0; ; iter++ {
 		h.mu.Lock()
 		fns := h.pending
 		h.pending = nil
 		h.mu.Unlock()
-		for _, fn := range fns {
-			fn()
+		if len(fns) > 0 {
+			// 正式版把 post 交给 win.Update(act(fn))：整批跑完统一 touch 一次，避免每条回调重刷整棵响应式图。
+			tick()
+			for _, fn := range fns {
+				fn()
+			}
+			touch()
 		}
-		h.tt.Frame()
+		if iter == 0 || len(fns) > 0 || h.tt.FrameRequested() || timerSoon(h.tt) {
+			h.tt.Frame()
+		}
 		if cond() {
 			return
 		}
 		select {
 		case <-h.wake:
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
 			h.t.Fatalf("等不到%s；界面文字 %q", what, h.tt.Texts())
 		}
@@ -212,9 +313,11 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 				return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batches, what)
 			}
 			batches++
+			tick()
 			for _, fn := range fns {
 				fn()
 			}
+			touch()
 			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
 			select {
 			case <-deadline:
@@ -228,7 +331,7 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		}
 		select {
 		case <-h.wake:
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
 			return fmt.Errorf("等不到%s", what)
 		}
@@ -329,8 +432,10 @@ func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	}
 }
 
-// shownText 先出一帧把排着的底部提示交给窗口，返回界面上第一条含 sub 的文字，没有时为空。
+// shownText 先把下载进度、掉线这类跟普通字段走的提示对上，再出一帧把排着的底部提示交给窗口，
+// 返回界面上第一条含 sub 的文字，没有时为空。
 func (h *harness) shownText(sub string) string {
+	touch()
 	h.tt.Frame()
 	for _, s := range h.tt.Texts() {
 		if strings.Contains(s, sub) {
@@ -341,7 +446,9 @@ func (h *harness) shownText(sub string) string {
 }
 
 // failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
+// 先 touch：下载失败写在普通字段上，只出帧不会跑 downloadFeedback。
 func (h *harness) failures() int {
+	touch()
 	h.tt.Frame()
 	n := 0
 	for _, s := range h.tt.Texts() {
@@ -352,12 +459,21 @@ func (h *harness) failures() int {
 	return n
 }
 
+// typeKeys 像键盘一样一个字一帧地打。整串一次送入会赶在界面重建之前，
+// 抓不到「打一个字输入框就被换掉、焦点丢失」。
+func typeKeys(tt *ui.Tester, text string) {
+	for _, r := range text {
+		tt.Type(string(r))
+		tt.Frame()
+	}
+}
+
 func (h *harness) typeInto(label, text string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {
 		h.t.Fatal(err)
 	}
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func (h *harness) click(label string) {
@@ -385,7 +501,7 @@ func (h *harness) clickLoginButton() {
 	if !ok {
 		h.t.Fatalf("不在登录页；界面文字 %q", h.tt.Texts())
 	}
-	h.tt.ClickAt(r.X+r.W/2, r.Y-12-24) // 中间隔 12，按钮高 48
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 中间隔 12，按钮高 48
 }
 
 // clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
@@ -396,7 +512,7 @@ func (h *harness) clickSettingControl(name string) {
 	if !ok {
 		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(testerW-shelfRight-20, r.Y+18)
+	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 20, Y: r.Y + 18})
 	h.tt.Frame()
 }
 
@@ -494,7 +610,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir()
 	t.Cleanup(func() { h.a.stop() })
-	h.tt = newTester(h.a.view)
+	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	h.a.start()
 	h.until("首页", func() bool {
 		return h.a.section == sectionHome && h.tt.HasText(zh.HomeModuleContinue()) && h.tt.HasText("虚构作品 1")
@@ -594,14 +710,14 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标不动，顶栏没有隐藏")
 	}
-	h.tt.Move(500, 400)
+	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
 	h.tt.Frame()
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标在画面中间移动，顶栏出来了")
 	}
 	viewH := h.a.reader.viewH
 	for _, y := range []float32{barWake - 1, viewH - barWake + 1} {
-		h.tt.Move(500, y)
+		h.tt.MoveTo(ui.Point{X: 500, Y: y})
 		if !h.tt.HasText(zh.ReaderBack()) {
 			t.Errorf("鼠标移到边缘（y=%v），顶栏没有出来", y)
 		}
@@ -618,14 +734,14 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 
 func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.BadPages = map[int]bool{0: true}
+	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	if !h.tt.HasText(zh.ReaderImageDecodeFailed("text/plain; charset=utf-8", 15, "")) && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
 		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
 	}
-	h.fake.BadPages = nil
+	h.fake.SetBadPages(nil)
 	h.click(zh.ReaderRetry())
 	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText(zh.ReaderPageLoadFailed()) })
 }
@@ -754,6 +870,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
+	h.tt.Frame() // 「更多」在正文排版后的下一帧才排好
 	h.click(zh.DetailDescriptionMore())
 	h.until("简介面板", func() bool { return h.tt.HasText(zh.DetailCloseDescription()) })
 	h.tt.Key(0, ui.KeyEscape)
@@ -844,7 +961,7 @@ func (h *harness) search(text string) {
 	h.t.Helper()
 	h.click(zh.LibrarySearch())
 	h.tt.Key(ui.Cmd, ui.KeyA)
-	h.tt.Type(text)
+	typeKeys(h.tt, text)
 }
 
 func shownTitles(h *harness) []string { return titles(h.a.visible) }
@@ -952,7 +1069,7 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	if last.requested {
 		t.Error("最后一部还没滚到就排了封面")
 	}
-	h.a.shelfScrollTo(199, ui.End)
+	h.a.shelfScrollTo(199, style.End)
 	h.until("滚到底的封面", func() bool { return last.image != nil })
 
 	if u := h.a.covers[last.image]; u == nil || u.bytes == 0 || h.a.coverBytes < u.bytes {
@@ -970,7 +1087,7 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
 	h.tt.Frame()
-	h.tt.Type(apitest.Password)
+	typeKeys(h.tt, apitest.Password)
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 }

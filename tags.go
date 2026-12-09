@@ -3,11 +3,13 @@ package main
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -197,209 +199,273 @@ type tagEditor struct {
 	input string
 }
 
-func (a *app) tagSheet(c *ui.Context, d *detail) {
-	t := c.Theme()
+func (a *app) tagSheet(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	openDialog(c, "tag-sheet", &d.tags.open, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(460).MaxHeight(560).Padding(20, 20, 24, 24).Gap(18).Radius(sheetR)).Label(m.LibraryEditTags())
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.LibraryEditTags()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label(m.LibraryCloseTagEditor()).Size(30, 30).Radius(15).Center(), t, false).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
-			if close.Clicked() {
-				d.tags.open = false
-			}
+	openDialog(&d.tags.open, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
+		navGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20, 20, 22, 20), style.Gap(16), style.Radius(sheetR))).Label(m.DetailEditTags())
+		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Text(m.DetailEditTags()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+			closeBtn := glassButton(ui.ButtonBase().Label(m.LibraryCloseSheet()).Style(
+				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
+			), t, false)
+			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			closeBtn.OnClick(act(func() { d.tags.open = false }))
 		})
-		if !a.marksReady(marks.Tags) {
-			msg := m.LibraryLoadingTags()
-			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
-				msg = m.LibraryTagsLoadFailed()
+		// 只按加载状态切换骨架；就绪后保持 ScrollView 与输入框不随击键重建，避免丢焦点和跳回顶部。
+		ui.DynamicOn(live(func() int {
+			if a.marksReady(marks.Tags) {
+				return 2
 			}
-			ui.Text(c, msg).FontSize(fontBody).TextColor(t.TextMuted)
-			return
-		}
-		id := d.m.id
-		edit := a.tagEdit(id)
-		source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
-		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Column(c).Gap(18).Children(func() {
-				if len(source) > 0 {
-					tagGroup(c, m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
-						for _, name := range source {
-							off := slices.ContainsFunc(edit.Hide, func(x string) bool { return strings.EqualFold(x, name) })
-							label := m.LibraryHideSourceTag(name)
-							if off {
-								label = m.LibraryRestoreSourceTag(name)
-							}
-							if tagChip(c, "src"+name, name, label, off, !off).Clicked() {
-								a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.HideSource(e, name, !off) })
-							}
-						}
-					})
+			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
+				return 1
+			}
+			return 0
+		}), func(state int) {
+			if state != 2 {
+				msg := m.LibraryLoadingTags()
+				if state == 1 {
+					msg = m.LibraryTagsLoadFailed()
 				}
-				tagGroup(c, m.LibraryMyTags(), "", func() {
-					if len(edit.Add) == 0 {
-						ui.Text(c, m.LibraryNoCustomTags()).FontSize(fontBody).TextColor(t.TextMuted)
-					}
-					for _, name := range edit.Add {
-						if tagChip(c, "mine"+name, name, m.LibraryRemoveTag(name), false, true).Clicked() {
-							a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
+				ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+				return
+			}
+			id := d.m.id
+			add := func(name string) {
+				a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
+				d.tags.input = ""
+			}
+			ui.ScrollView().Style(style.Shrink(1)).Children(func() {
+				ui.Column().Style(style.Gap(18)).Children(func() {
+					ui.DynamicOn(live(func() string {
+						source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
+						edit := a.tagEdit(id)
+						return strings.Join(source, "\x00") + "\x01" + strings.Join(edit.Hide, "\x00")
+					}), func(string) {
+						source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
+						if len(source) == 0 {
+							return
 						}
-					}
+						edit := a.tagEdit(id)
+						tagGroup(m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
+							for _, name := range source {
+								name := name
+								off := slices.ContainsFunc(edit.Hide, func(x string) bool { return strings.EqualFold(x, name) })
+								label := m.LibraryHideSourceTag(name)
+								if off {
+									label = m.LibraryRestoreSourceTag(name)
+								}
+								tagChip("src"+name, name, label, off, !off).OnClick(act(func() {
+									a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.HideSource(e, name, !off) })
+								}))
+							}
+						})
+					})
+					ui.DynamicOn(live(func() string {
+						return strings.Join(a.tagEdit(id).Add, "\x00")
+					}), func(string) {
+						edit := a.tagEdit(id)
+						tagGroup(m.LibraryMyTags(), "", func() {
+							if len(edit.Add) == 0 {
+								ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+							}
+							for _, name := range edit.Add {
+								name := name
+								tagChip("mine"+name, name, m.LibraryRemoveTag(name), false, true).OnClick(act(func() {
+									a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
+								}))
+							}
+						})
+					})
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						row, in := kitTextInput(&d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
+						row.Style(style.Grow(1))
+						in.OnSubmit(act(func() {
+							if marks.CleanTag(d.tags.input) != "" {
+								add(d.tags.input)
+							}
+						}))
+						empty := live(func() bool { return marks.CleanTag(d.tags.input) == "" })
+						b := softButton(m.LibraryAdd()).Disabled(empty).Style(style.Opacity(func() float32 {
+							if empty() {
+								return 0.4
+							}
+							return 1
+						}))
+						b.OnClick(act(func() {
+							if marks.CleanTag(d.tags.input) != "" {
+								add(d.tags.input)
+							}
+						}))
+					})
+					suggestKey := live(func() string {
+						edit := a.tagEdit(id)
+						q := strings.ToLower(marks.CleanTag(d.tags.input))
+						var suggest []string
+						for _, u := range marks.TagUsage(a.tagEdits()) {
+							if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
+								suggest = append(suggest, u.Name)
+							}
+						}
+						return strings.Join(suggest, "\x00")
+					})
+					ui.DynamicOn(suggestKey, func(joined string) {
+						if joined == "" {
+							return
+						}
+						tagGroup(m.LibraryUsedTags(), "", func() {
+							for _, name := range strings.Split(joined, "\x00") {
+								name := name
+								tagChip("use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).OnClick(act(func() {
+									add(name)
+								}))
+							}
+						})
+					})
 				})
-				add := func(name string) {
-					a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
-					d.tags.input = ""
-				}
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					row, in := kitTextInput(c.Key("newtag"), &d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
-					row.Grow(1)
-					in.OnSubmit(func() {
-						if marks.CleanTag(d.tags.input) != "" {
-							add(d.tags.input)
-						}
-					})
-					b := softButton(c, m.LibraryAdd())
-					if marks.CleanTag(d.tags.input) == "" {
-						b.Disabled(true).Opacity(0.4)
-					} else if b.Clicked() {
-						add(d.tags.input)
-					}
-				})
-				q := strings.ToLower(marks.CleanTag(d.tags.input))
-				var suggest []string
-				for _, u := range marks.TagUsage(a.tagEdits()) {
-					if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
-						suggest = append(suggest, u.Name)
-					}
-				}
-				if len(suggest) > 0 {
-					tagGroup(c, m.LibraryUsedTags(), "", func() {
-						for _, name := range suggest {
-							if tagChip(c, "use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).Clicked() {
-								add(name)
-							}
-						}
-					})
-				}
 			})
 		})
 	})
 }
 
-func tagGroup(c *ui.Context, title, hint string, body func()) {
-	t := c.Theme()
-	ui.Column(c.Key(title)).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Grow(1)
+func tagGroup(title, hint string, body func()) {
+	ui.Column().Key(title).Style(style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Align(style.Baseline)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Grow(1))
 			if hint != "" {
-				ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted).Opacity(0.7)
+				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Opacity(0.7))
 			}
 		})
-		ui.Row(c).Gap(6).Wrap().Children(body)
+		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(body)
 	})
 }
 
-func tagChip(c *ui.Context, key, text, label string, off, strong bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
-	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+func tagChip(key, text, label string, off, strong bool) ui.Element {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if strong {
-		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
+		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
 	}
-	if b.Hovered() {
-		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.42, 0.26))
-	}
-	b.Background(bg).Children(func() {
+	hovBg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.42, 0.26))
+	b := ui.ButtonBase().Key(key).Label(label).Style(
+		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
+		style.Background(bg), style.Hover(style.Background(hovBg)),
+	)
+	b.Children(func() {
 		if off {
-			ui.Icon(c, iconEyeOff).Size(12, 12).Opacity(0.7)
+			ui.Icon(iconEyeOff).Style(style.Width(12), style.Height(12), style.Opacity(0.7))
 		}
-		txt := ui.Text(c, text).FontSize(fontBody).SingleLine()
+		txt := ui.Text(text).Style(style.FontSize(fontBody), style.SingleLine(true))
 		if off {
-			txt.TextColor(t.TextMuted)
+			txt.Style(style.TextColor(style.Palette.TextMuted))
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			ui.Icon(c, iconClose).Size(9, 9).Opacity(0.6)
+			ui.Icon(iconClose).Style(style.Width(9), style.Height(9), style.Opacity(0.6))
 		}
 	})
 	return b
 }
 
-func (a *app) tagManager(c *ui.Context) {
-	t := c.Theme()
+func (a *app) tagManager() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	settingsSection(c, m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(c, t, m) })
+	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(t, m) })
 }
 
-func (a *app) tagRows(c *ui.Context, t *ui.Theme, m locales.Messages) {
-	if !a.marksReady(marks.Tags) {
-		msg := m.LibraryLoadingTags()
-		if a.marks.noUser {
-			msg = m.LibraryTagsNoUser()
+func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
+	// 键不包含正在编辑的输入草稿 tm.text，重命名打字时行与输入框不重建、不丢焦点。
+	rowsKey := live(func() string {
+		if !a.marksReady(marks.Tags) {
+			if a.marks.noUser {
+				return "nouser"
+			}
+			return "loading"
 		}
-		settingsNote(c, msg)
-		return
-	}
-	usage := marks.TagUsage(a.tagEdits())
-	if len(usage) == 0 {
-		settingsNote(c, m.LibraryTagsEmpty())
-		return
-	}
-	tm := &a.tagManage
-	for _, u := range usage {
-		name := u.Name
-		settingsListTile(c.Key("tag" + name)).Children(func() {
-			ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
-				if tm.editing == name {
-					commit := func() {
-						to := marks.CleanTag(tm.text)
-						tm.editing = ""
-						if to == "" || to == name {
-							return
-						}
-						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
-					}
-					row, in := kitTextInput(c.Key("rename"), &tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
-					row.Grow(1)
-					in.AutoFocus().OnSubmit(commit)
-					if softButton(c, m.LibrarySave()).Clicked() {
-						commit()
-					}
-					if softButton(c, m.LibraryCancel()).Clicked() {
-						tm.editing = ""
-					}
-					return
-				}
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine()
-					ui.Text(c, m.LibraryTagCount(u.Count)).FontSize(fontSmall).TextColor(t.TextMuted)
-				})
-				if iconPill(c.Key("edit"), m.LibraryRenameTag(name), iconPencil).Clicked() {
-					tm.editing, tm.text, tm.confirm = name, name, ""
-				}
-				del := m.LibraryDelete()
-				if tm.confirm == name {
-					del = m.LibraryDeleteAgain()
-				}
-				b := softButton(c, del).Label(m.LibraryDeleteTagEverywhere(name))
-				if tm.confirm == name {
-					b.TextColor(dangerText(t))
-				}
-				if b.Clicked() {
-					if tm.confirm != name {
-						tm.confirm = name
+		var sb strings.Builder
+		sb.WriteString("ready:")
+		sb.WriteString(a.tagManage.editing)
+		sb.WriteByte('\x01')
+		sb.WriteString(a.tagManage.confirm)
+		sb.WriteByte('\x01')
+		for _, u := range marks.TagUsage(a.tagEdits()) {
+			sb.WriteString(u.Name)
+			sb.WriteByte('\x00')
+			sb.WriteString(strconv.Itoa(u.Count))
+			sb.WriteByte('\x01')
+		}
+		return sb.String()
+	})
+	ui.DynamicOn(rowsKey, func(string) {
+		if !a.marksReady(marks.Tags) {
+			msg := m.LibraryLoadingTags()
+			if a.marks.noUser {
+				msg = m.LibraryTagsNoUser()
+			}
+			settingsNote(msg)
+			return
+		}
+		usage := marks.TagUsage(a.tagEdits())
+		if len(usage) == 0 {
+			settingsNote(m.LibraryTagsEmpty())
+			return
+		}
+		tm := &a.tagManage
+		for _, u := range usage {
+			u := u
+			name := u.Name
+			settingsListTile().Key("tag-" + name).Children(func() {
+				ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+					if tm.editing == name {
+						commit := act(func() {
+							to := marks.CleanTag(tm.text)
+							tm.editing = ""
+							if to == "" || to == name {
+								return
+							}
+							a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
+						})
+						row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
+						row.Style(style.Grow(1))
+						in.AutoFocus()
+						in.OnSubmit(commit)
+						softButton(m.LibrarySave()).OnClick(commit)
+						softButton(m.LibraryCancel()).OnClick(act(func() { tm.editing = "" }))
 						return
 					}
-					tm.confirm = ""
-					a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
-				}
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+						ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
+					})
+					iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(act(func() {
+						tm.editing, tm.text, tm.confirm = name, name, ""
+					}))
+					del := m.LibraryDelete()
+					if tm.confirm == name {
+						del = m.LibraryDeleteAgain()
+					}
+					b := softButton(del).Label(m.LibraryDeleteTagEverywhere(name))
+					if tm.confirm == name {
+						b.Style(style.TextColor(dangerText(t)))
+					}
+					b.OnClick(act(func() {
+						if tm.confirm != name {
+							tm.confirm = name
+							return
+						}
+						tm.confirm = ""
+						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+					}))
+				})
 			})
-		})
-	}
+		}
+	})
 }
 
 type tagManage struct {

@@ -121,7 +121,7 @@ func TestMigrationRunningStepFollowsLanguage(t *testing.T) {
 	a := &app{}
 	state := &migrationState{phase: migrationRunning, step: locales.Messages.MigrationCopyBookmarks}
 	sheet := &migrationSheet{from: &manga{}, to: &manga{}}
-	tt := newTester(func(c *ui.Context) { a.migrationFooter(c, sheet, state) })
+	tt := newTester(func() { a.migrationFooter(sheet, state) })
 	if !tt.HasText(zh.MigrationCopyBookmarks()) {
 		t.Fatalf("中文步骤未显示：%q", tt.Texts())
 	}

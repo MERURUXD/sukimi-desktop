@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -176,7 +177,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("第一页", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
@@ -319,9 +320,9 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		srcState: loadState{loaded: true},
 		extState: loadState{loaded: true},
 	}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.browseView(c)
-		h.a.browseBar(c)
+	h.tt = newTester(func() {
+		h.a.browseView()
+		h.a.browseBar()
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()
@@ -338,8 +339,9 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	e := &extension{pkg: "fake.extension", name: "Fictional Extension", lang: "en"}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.extRow(c, locales.In(c.Locale()), e)
+	h.tt = newTester(func() {
+		c := ui.Current()
+		h.a.extRow(locales.In(c.Locale()), e)
 	})
 	for _, test := range []struct{ locale, install string }{
 		{"zh-Hans", zh.BrowseActionInstall()},
@@ -352,4 +354,36 @@ func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 			t.Errorf("%s 应显示安装文案 %q；界面文字 %q", test.locale, test.install, texts)
 		}
 	}
+}
+
+// 没有「最新」的图源只有两段：搜索提交和吸顶菜单改了列表，页头的选中段也要跟着变，点回「热门」仍有效。
+func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
+	h := browseHarness(t)
+	h.post(act(func() { h.a.openSource(source{id: "1", name: "虚构图源"}, backend.Popular) }))
+	h.until("图源页", func() bool { p := h.a.browse.open; return p != nil && !p.loading && len(p.items) > 0 })
+	p := h.a.browse.open
+	search := func() {
+		h.post(act(func() { h.a.searchSource(p, "作品") }))
+		h.until("搜索结果", func() bool { return p.tab == 2 && !p.loading })
+		h.until("页头选中搜索结果", func() bool { return segSelected(h, zh.BrowseSearchResultsTab()) })
+	}
+	search()
+	h.click(zh.BrowseActionPopular())
+	h.until("回到热门", func() bool { return p.tab == 0 && segSelected(h, zh.BrowseActionPopular()) })
+	// 已有搜索结果时在热门页再提交一次
+	search()
+	h.click(zh.BrowseActionPopular())
+	h.until("再点热门有效", func() bool { return p.tab == 0 && !p.loading })
+	// 吸顶菜单切走：页头也跟着
+	search()
+	h.post(act(func() { p.tab = 0; h.a.loadSourcePage(p, true) }))
+	h.until("页头跟着菜单", func() bool {
+		return segSelected(h, zh.BrowseActionPopular()) && !segSelected(h, zh.BrowseSearchResultsTab())
+	})
+}
+
+// segSelected 读分段的可访问状态：tt.Checked 按文字找，会先找到段里画的那行字。
+func segSelected(h *harness, name string) bool {
+	info, ok := h.tt.AccessNamed(name)
+	return ok && info.Segment && info.Checked
 }

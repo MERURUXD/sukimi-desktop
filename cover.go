@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 )
@@ -43,41 +44,84 @@ func (a *app) coverLoading(m *manga) bool {
 }
 
 // coverShimmer 在封面框（须已 Clip）里画载入流光，减少动画时不画。
-// 相位取全局时钟，同屏的占位一起扫，不各闪各的。
-func (a *app) coverShimmer(c *ui.Context, box ui.Element) {
-	w := box.LayoutBounds().W
-	if a.reduceMotion || w <= 0 {
+func (a *app) coverShimmer(box ui.Element) {
+	if a.reduceMotion {
 		return
 	}
-	c.After(shimmerStep)
-	k := ui.EaseInOut(float32(a.now.UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
-	// 带宽 2.2 倍封面宽、亮带占中间 40%，从左边外面扫到右边外面（网页版 -192% → 72%）。
-	glow := c.Theme().Text
-	ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Width(2.2 * w).
-		LinearGradient(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
+	c := ui.Current()
+	size := box.Size()
+	// 流光按 shimmerStep 定时走，不逐帧：慢而淡的扫光不值得占满帧率
+	at := func() float32 {
+		return ui.EaseInOut(float32(c.Now().UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
+	}
+	phase := ui.NewSignal(at())
+	var stop func()
+	var tick func()
+	tick = func() {
+		phase.Set(at())
+		stop = c.After(shimmerStep, tick)
+	}
+	stop = c.After(shimmerStep, tick)
+	ui.OnCleanup(func() { stop() })
+	glow := style.Palette.Text
+	ui.Box().Style(
+		style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0),
+		style.Width(func() style.Length { return style.Px(2.2 * size.Get().Width) }),
+		style.X(func() float32 { return lerp(-1.92, 0.72, phase.Get()) * size.Get().Width }),
+		ui.GradientFill(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
 			{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
-		}}).
-		Transform(ui.Translation(lerp(-1.92, 0.72, k)*w, 0))
+		}}),
+	)
 }
 
 // coverArt 在封面框里画封面：有图时画图（等到的渐显、NSFW 按 show 模糊），还在路上时画流光，
 // 都没有时什么也不画，留给调用方的底色或首字。box 须已 Clip，本函数在 box 的 Children 里调用。
-// 返回画出的图，没图时为零值。
-func (a *app) coverArt(c *ui.Context, box ui.Element, m *manga, show bool) ui.Element {
-	img := a.cover(m)
-	var target float32
-	if img != nil {
-		target = 1
+func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
+	return a.coverArtLive(box, m, func() bool { return show }, "")
+}
+
+func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label string) ui.Element {
+	c := ui.Current()
+	progress := func() float32 {
+		if a.cover(m) == nil {
+			m.coverWaited = true
+			return 0
+		}
+		if m.coverWaited {
+			m.coverWaited, m.coverShownAt = false, c.Now()
+			// 减少动画时到的封面就是显示完了的，之后打开动画重建格子不能再淡入一次
+			if a.reduceMotion {
+				m.coverShownAt = time.Time{}
+			}
+		}
+		if a.reduceMotion || m.coverShownAt.IsZero() {
+			return 1
+		}
+		return clamp01(float32(c.Now().Sub(m.coverShownAt)) / float32(coverFadeIn))
 	}
-	// 键带作品 id：按位置复用的格子换了作品时不沿用上一部的进度。
-	fade := box.AnimateTo(coverInKey{m.id}, target, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
-	if img != nil {
-		return a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show).Opacity(fade)
+	fade := ui.NewAnimated(float32(0), ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+	resume := func() {
+		v := progress()
+		fade.Jump(v)
+		if v < 1 && m.image != nil {
+			fade.Set(1)
+		}
 	}
-	if a.coverLoading(m) {
-		a.coverShimmer(c, box)
-	}
-	return ui.Element{}
+	ui.Untrack(func() bool { resume(); return true })
+	hasImg := live(func() bool { return a.cover(m) != nil })
+	ui.Watch(hasImg, func(bool, bool) { resume() })
+	var out ui.Element
+	ui.Show(hasImg, func() {
+		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)
+		if label != "" {
+			img.Label(label)
+		}
+		out = a.nsfwImageLive(img.Element, m, show).Style(style.Width(style.Fill), style.Height(style.Fill), style.Opacity(fade.Get))
+	})
+	ui.Show(live(func() bool { return a.cover(m) == nil && a.coverLoading(m) }), func() {
+		a.coverShimmer(box)
+	})
+	return out
 }
 
 func (a *app) cover(m *manga) *ui.Bitmap {

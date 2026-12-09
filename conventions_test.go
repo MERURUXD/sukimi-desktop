@@ -86,7 +86,7 @@ func TestShaderSwitchesRestore(t *testing.T) {
 				return true
 			}
 			for _, lhs := range assign.Lhs {
-				if id, ok := lhs.(*ast.Ident); ok && strings.HasSuffix(id.Name, "ShaderOnCPU") {
+				if id, ok := lhs.(*ast.Ident); ok && (strings.HasSuffix(id.Name, "ShaderOnCPU") || id.Name == "glassTestClips") {
 					t.Errorf("%s: 用 setForTest(t, &%s, …)", fset.Position(assign.Pos()), id.Name)
 				}
 			}

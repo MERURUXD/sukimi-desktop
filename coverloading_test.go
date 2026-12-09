@@ -40,14 +40,14 @@ func (h *harness) coversLanded() bool {
 // motionOn 等封面到齐再关掉「减少动画」，供逐帧比对画面的测试用。
 func (h *harness) motionOn() {
 	h.until("封面", h.coversLanded)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 }
 
 // settled 让过渡走完后报告是否还在请求动画帧。
 func settled(h *harness) bool {
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
-	return h.tt.FramePending()
+	return h.tt.FrameRequested()
 }
 
 // shimmering 让过渡走完后，在一轮流光的时间里逐段推进时钟，报告画面是否还在变。
@@ -55,8 +55,8 @@ func settled(h *harness) bool {
 func shimmering(h *harness) bool {
 	settled(h)
 	prev := h.tt.Image()
-	for range 8 {
-		h.tt.Advance(shimmerPeriod / 8)
+	for range 4 {
+		h.tt.Advance(shimmerPeriod / 4)
 		cur := h.tt.Image()
 		if !bytes.Equal(prev.Pix, cur.Pix) {
 			return true
@@ -68,12 +68,12 @@ func shimmering(h *harness) bool {
 
 func TestCoverFailureStopsLoading(t *testing.T) {
 	h := browseHarness(t)
-	h.fake.CoverImage = func(id int) []byte {
+	h.fake.SetCoverImage(func(id int) []byte {
 		if id == 602 {
 			return []byte("这不是图片")
 		}
 		return nil
-	}
+	})
 	p := openSourceWithCovers(t, h)
 	var bad, good *manga
 	for _, m := range p.items {
@@ -96,16 +96,17 @@ func TestCoverFailureStopsLoading(t *testing.T) {
 }
 
 func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
+	heavyTest(t)
 	h := browseHarness(t)
 	p := openSourceWithCovers(t, h)
 	m := p.items[0]
 	img := m.image
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	if shimmering(h) || h.tt.FramePending() {
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	if shimmering(h) || h.tt.FrameRequested() {
 		t.Fatal("封面都到了，页面仍在动")
 	}
 
-	m.image = nil // 模拟还在路上：已请求、未到、未失败
+	act(func() { m.image = nil })() // 模拟还在路上：已请求、未到、未失败
 	if !h.a.coverLoading(m) {
 		t.Fatal("没图、没失败时应算载入中")
 	}
@@ -113,22 +114,22 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 		t.Error("载入中的封面没有流光动画")
 	}
 
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	if shimmering(h) {
 		t.Error("减少动画时载入占位仍在动")
 	}
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 
-	m.coverFailed = true
+	act(func() { m.coverFailed = true })()
 	if shimmering(h) {
 		t.Error("取失败的封面仍在播载入动画")
 	}
-	m.coverFailed = false
+	act(func() { m.coverFailed = false })()
 
 	h.tt.Frame()
-	m.image = img
+	act(func() { m.image = img })()
 	h.tt.Frame()
-	if !h.tt.FramePending() {
+	if !h.tt.FrameRequested() {
 		t.Error("等到的封面没有渐显")
 	}
 	if settled(h) {
@@ -140,7 +141,7 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	h := browseHarness(t)
 	openSourceWithCovers(t, h)
 	h.tt.Key(backMods, backKey) // 回到浏览，图源页的卡片全部卸掉
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if settled(h) {
 		t.Fatal("浏览页静止时仍在请求动画帧")
 	}
@@ -151,7 +152,8 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 		t.Fatal("再开图源时封面不在内存里")
 	}
 	h.tt.Frame()
-	if h.tt.FramePending() {
+	h.tt.Frame() // 读尺寸的绑定出帧后才更新；渐显的话时钟不走、仍会挂着
+	if h.tt.FrameRequested() {
 		t.Error("进页时已有的封面不该渐显")
 	}
 }
@@ -174,23 +176,23 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 	})
 	m := h.a.mangas[0]
 	img := m.image
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if shimmering(h) {
 		t.Fatal("书库封面都到了，画面仍在动")
 	}
-	m.image = nil
+	act(func() { m.image = nil })()
 	if !shimmering(h) {
 		t.Error("书库里载入中的封面没有流光动画")
 	}
-	m.coverFailed = true
+	act(func() { m.coverFailed = true })()
 	if shimmering(h) {
 		t.Error("书库里取失败的封面仍在播载入动画")
 	}
-	m.coverFailed = false
+	act(func() { m.coverFailed = false })()
 	h.tt.Frame()
-	m.image = img
+	act(func() { m.image = img })()
 	h.tt.Frame()
-	if !h.tt.FramePending() {
+	if !h.tt.FrameRequested() {
 		t.Error("书库里等到的封面没有渐显")
 	}
 }
@@ -216,11 +218,10 @@ func TestLibraryFailureOffPageToasts(t *testing.T) {
 		section string
 		toast   bool
 	}{{sectionLib, false}, {sectionHome, true}} {
-		h.post(func() { h.a.section, h.a.toastAt = tc.section, nil; h.a.loadLibrary() })
+		h.post(func() { h.a.section, h.a.toastsReset = tc.section, true; h.a.loadLibrary() })
 		h.until("书库刷新失败", func() bool { return h.a.libraryErr != nil && !h.a.busy })
 		h.tt.Frame()
-		_, got := h.a.toastAt[h.a.libraryErr(h.a.messages())]
-		if got != tc.toast {
+		if got := h.failures() > 0; got != tc.toast {
 			t.Errorf("%s 页上刷新失败，提示=%v，应为 %v", tc.section, got, tc.toast)
 		}
 		h.post(func() { h.a.libraryErr = nil })
@@ -243,5 +244,42 @@ func TestLibraryErrorFollowsLocale(t *testing.T) {
 	h.tt.Frame()
 	if en := h.a.libraryErr(locales.In("en")); !h.tt.HasText(en) || h.tt.HasText(h.a.libraryErr(zh)) {
 		t.Errorf("切到英文后报错还停在中文")
+	}
+}
+
+// 图源页的卡片按格随自己的作品重建：无关的刷新（封面到了、队列轮询回来）不拆掉卡片，
+// 悬停、焦点与过渡都留着。
+func TestSourceCardsSurviveUnrelatedUpdates(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.click(zh.NavBrowse())
+	h.until("图源", func() bool { return h.tt.HasText(zh.BrowseOpenSource("青空漫画")) })
+	p := openSourceWithCovers(t, h)
+	m := p.items[1]
+	label := zh.BrowseCardOpenLabel(m.title)
+	if h.a.mangaByID(m.id) != nil {
+		label = zh.BrowseCardInLibraryLabel(m.title)
+	}
+	if err := h.tt.Focus(label); err != nil {
+		t.Fatalf("%v；界面文字 %q", err, h.tt.Texts())
+	}
+	h.tt.Frame()
+	if !h.tt.Focused(label) {
+		t.Fatal("没能给卡片焦点")
+	}
+	h.settle()
+	made := h.tt.Stats().Made
+	for range 3 {
+		h.post(func() {}) // 与卡片无关的刷新
+		h.until("刷新", func() bool { return true })
+		h.tt.Frame()
+	}
+	// 整行重建时每张卡片要新建十几个节点；无关刷新的新建数不该到卡片数
+	if d := h.tt.Stats().Made - made; d >= len(p.items) {
+		t.Errorf("3 次无关的刷新新建了 %d 个节点（共 %d 张卡片），卡片被整行重建", d, len(p.items))
+	}
+	if !h.tt.Focused(label) {
+		t.Fatal("无关的刷新后卡片丢了焦点")
 	}
 }

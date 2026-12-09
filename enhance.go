@@ -3,6 +3,7 @@ package main
 import (
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -201,37 +202,67 @@ func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
 	return p.image
 }
 
-func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
-	mode := a.activeEnhance()
-	if mode == enhanceOff {
-		return ui.Image(c, p.image).Fit(ui.Contain).Label(label)
+// holdingOriginal 报告现在是否按着 O 看原图；弹层开着和进出场时不算。
+// 按键不经 epoch，读它的绑定靠 c.KeyDown 自己订阅。
+func (a *app) holdingOriginal(c *ui.Context) bool {
+	r := a.reader
+	if r == nil || a.motion != nil || r.pop != popNone || a.cfg.readerEnhance() == enhanceOff {
+		return false
 	}
-	bmp := a.displayPageBitmap(p, mode)
-	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
-		paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
-	})
-	if a.activeSharpen() {
-		el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
-	}
-	return el
+	return c.KeyDown(ui.KeyO) && c.Modifiers() == 0
 }
 
-func (a *app) enhancedHalfImage(c *ui.Context, p page, half int, leftFirst bool, label string) ui.Element {
-	mode := a.activeEnhance()
-	bmp := a.displayPageBitmap(p, mode)
-	bw, bh := bmp.Size()
-	halfW := bw / 2
-	var src ui.Rect
-	if (half == 0) == leftFirst {
-		src = ui.Rect{X: 0, Y: 0, W: float32(halfW), H: float32(bh)}
-	} else {
-		src = ui.Rect{X: float32(halfW), Y: 0, W: float32(bw - halfW), H: float32(bh)}
-	}
-	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
-		paintEnhancedImage(painter, r, bmp, src, false)
+// pageArt 是屏上这一页现在该画什么。页槽只管是哪一页、图在不在，
+// 超分结果到达、换增强档、按住 O、换阅读方向都靠这个键换画面。
+type pageArt struct {
+	bmp             *ui.Bitmap
+	enhanced, sharp bool
+	left            bool // 半页时取左半
+}
+
+// pageArtView 按当前状态画一页。half 小于 0 为整页，否则是宽页的第几半。
+func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
+	c := ui.Current()
+	r := a.reader
+	at := p.key(r.d)
+	ui.DynamicOn(func() pageArt {
+		epoch.Get()
+		// 页要现取：超分结果是建好之后才写进页表的
+		cur := p
+		if i := r.find(at); i >= 0 && r.pages[i].image != nil {
+			cur = r.pages[i]
+		}
+		mode := a.cfg.readerEnhance()
+		if a.holdingOriginal(c) {
+			mode = enhanceOff
+		}
+		k := pageArt{bmp: a.displayPageBitmap(cur, mode), enhanced: mode != enhanceOff}
+		k.sharp = k.enhanced && a.cfg.readerSharpen()
+		if half >= 0 {
+			k.left = (half == 0) == r.firstHalfLeft()
+		}
+		return k
+	}, draw)
+}
+
+// drawPageArt 画增强过的页或半页；src 为空是整张图等比放进框里。
+func drawPageArt(k pageArt, src ui.Rect, contain bool) {
+	box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
+		paintEnhancedImage(painter, r, k.bmp, src, contain)
 	})
-	if a.activeSharpen() {
-		el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+	if k.sharp {
+		box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}
-	return el
+}
+
+func (a *app) pageImage(p page, label string) ui.Element {
+	return ui.Box().Label(label).Children(func() {
+		a.pageArtView(p, -1, func(k pageArt) {
+			if !k.enhanced {
+				ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
+				return
+			}
+			drawPageArt(k, ui.Rect{}, true)
+		})
+	})
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,21 +23,27 @@ type homePage struct {
 	gen      int
 	stale    bool // 进度或历史变更后标记，下次进首页重取
 	cur      int
-	recent   []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
-	hideKey  homeHideKey
-	opening  int
-	seed     string
-	batch    int
-	editing  bool     // 仅当前停留有效，离开首页即重置
-	ctrlY    float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
-	adding   bool     // 添加小组件面板开着
-	sheet    string   // 编辑小组件面板开着的模块，"" 是没开
-	full     float32  // 整宽卡片的宽，编辑小组件面板按它排预览
-	shown    []string // 本帧画出来的卡片，挪位按它找相邻的
-	addAt    ui.Rect
-	week     homeWeek
-	stats    homeStats
-	scroll   ui.ScrollState
+	// 继续阅读进度条上次停在哪
+	contFrac    float32
+	contFracSet bool
+	contShades  map[contShadeSlot]*contShade
+	recent      []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
+	hideKey     homeHideKey
+	opening     int
+	seed        string
+	batch       int
+	editing     bool     // 仅当前停留有效，离开首页即重置
+	ctrlY       float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
+	adding      bool     // 添加小组件面板开着
+	sheet       string   // 编辑小组件面板开着的模块，"" 是没开
+	full        float32  // 整宽卡片的宽，编辑小组件面板按它排预览
+	shown       []string // 本帧画出来的卡片，挪位按它找相邻的
+	addAt       ui.Rect
+	week        homeWeek
+	stats       homeStats
+	drag        homeDrag
+	scroll      *ui.ScrollState
+	viewport    ui.Element // 首页滚动区：月历浮层按它的可见范围定朝向
 }
 
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
@@ -67,7 +74,7 @@ func (a *app) openHome() *homePage {
 		return p
 	}
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
-	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
+	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
 	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
@@ -166,19 +173,42 @@ func (p *homePage) current() (homeRead, bool) {
 	return p.reads[p.cur%len(p.reads)], true
 }
 
-func (a *app) homeView(c *ui.Context) {
+func (a *app) homeView() {
+	c := ui.Current()
 	p := a.openHome()
+	if p.scroll == nil {
+		p.scroll = ui.NewScrollState()
+	}
 	a.syncHomeHide()
-	box := ui.Box(c).Grow(1)
-	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
-	p.full = full
-	cards, gridH := a.homeCards(p, full)
+	ui.Watch(epoch.Get, func(_, _ int) {
+		a.openHome()
+		a.syncHomeHide()
+	})
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
 	box.Children(func() {
-		ui.Scroll(c).TrackScroll(&p.scroll).Fill().Children(func() {
-			ui.Column(c).Padding(shelfTop, shelfRight, homeBottom, pageLeft).Children(func() {
-				a.homeTitle(c, p)
-				a.homeNotice(c, p)
-				a.homeGrid(c, p, cards, gridH)
+		p.viewport = ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
+		// 可见区尺寸在排版后才更新：这时重量开着的月历浮层，窗口变矮时朝向与高度跟着变
+		ui.Watch(p.viewport.Size().Get, func(_, _ ui.Size) {
+			if p.week.remeasurePop(p.viewport) {
+				touch()
+			}
+		})
+		p.viewport.Children(func() {
+			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
+				a.homeTitle(p)
+				ui.Dynamic(func() {
+					epoch.Get()
+					a.homeNotice(p)
+				})
+				a.homeGrid(p, func() float32 {
+					bw := boxSize.Get().Width
+					if bw <= 0 {
+						bw = winSize.Get().Width
+					}
+					return max(bw-pageLeft-shelfRight, 0)
+				})
 			})
 		})
 	})
@@ -187,7 +217,8 @@ func (a *app) homeView(c *ui.Context) {
 const homeBottom = 72
 
 // homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
-func (a *app) homeNotice(c *ui.Context, p *homePage) {
+func (a *app) homeNotice(p *homePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	msg, retry := "", func() {}
 	switch {
@@ -210,5 +241,5 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 	default:
 		return
 	}
-	pageProblem(c, msg, retry).Margin(0, 0, homeTitleGap, 0)
+	pageProblem(msg, act(retry)).Style(style.Margin(0, 0, homeTitleGap, 0))
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,34 +30,40 @@ func (a *app) setAppIcon(id string) {
 	a.saveConfig()
 }
 
-func (a *app) appIconSetting(c *ui.Context) {
+func (a *app) appIconSetting() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	cur := a.cfg.appIcon()
-	settingRow(c, m.SettingsAppIcon(), forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()), func() {
-		ui.Row(c).Gap(8).Shrink(0).Children(func() {
+	tk := kitTokens()
+	settingRow(m.SettingsAppIcon(), forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()), func() {
+		ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
 			for _, opt := range appIconOptions(m) {
-				on := opt.value == cur
-				b := ui.ButtonBase(c.Key("settings-app-icon-"+opt.value)).Label(opt.label).Tooltip(opt.label).
-					Checked(on).Padding(8, 12).Radius(16)
-				switch {
-				case on:
-					b.Background(kitTokens(c).SurfaceSelected).Border(2, kitTokens(c).BorderStrong)
-				case b.Hovered():
-					b.Background(rowHover).Border(2, ui.Transparent)
-				default:
-					b.Border(2, ui.Transparent)
-				}
+				opt := opt
+				on := live(func() bool { return opt.value == a.cfg.appIcon() })
+				hov := ui.NewSignal(false)
+				b := ui.ButtonBase().Key("settings-app-icon-"+opt.value).Label(opt.label).Tooltip(opt.label).Checked(on).Style(
+					s.Padding(8, 12), s.Radius(16),
+					s.Dynamic(func() s.Attr {
+						if on() {
+							return s.Of(s.Background(tk.SurfaceSelected), s.BorderWidth(2), s.BorderColor(tk.BorderStrong))
+						}
+						if hov.Get() {
+							return s.Of(s.Background(rowHover), s.BorderWidth(2), s.BorderColor(s.Transparent))
+						}
+						return s.Of(s.Background(s.Transparent), s.BorderWidth(2), s.BorderColor(s.Transparent))
+					}),
+				)
+				b.OnHover(hov.Set)
 				bmp := appIconPreview(opt.value)
 				b.Children(func() {
-					ui.Column(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Column().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 						if bmp != nil {
-							ui.Image(c, bmp).Size(44, 44).Fit(ui.Contain)
+							ui.Image(bmp).Fit(ui.Contain).Style(s.Width(44), s.Height(44))
 						} else {
-							ui.Box(c).Size(44, 44)
+							ui.Box().Style(s.Width(44), s.Height(44))
 						}
-						ui.Text(c, opt.label).FontSize(fontSmall).SingleLine()
+						ui.Text(opt.label).Style(s.FontSize(fontSmall), s.SingleLine(true))
 					})
-				}).OnClick(func() { a.setAppIcon(opt.value) })
+				}).OnClick(act(func() { a.setAppIcon(opt.value) }))
 			}
 		})
 	})

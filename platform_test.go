@@ -16,6 +16,8 @@ var lights = ui.TitleBar{Height: 68, Left: 87, Bottom: 41}
 func onMac(h *harness) {
 	setForTest(h.t, &macUI, true)
 	h.tt.SetTitleBar(lights)
+	// 1.0 的窗口按钮在构建时读 macUI，改完要 touch 才拆掉自绘胶囊。
+	touch()
 	h.tt.Frame()
 }
 
@@ -41,8 +43,8 @@ func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
 		}
 	}
 	clearOfLights(t, h, zh.NavSearchAll())
-	h.a.openSettingsCommand()
-	h.tt.Frame()
+	// 菜单项在正式版里经 act 投递，直接调用不会换栏。
+	act(h.a.openSettingsCommand)()
 	h.tt.Frame()
 	if h.a.section != sectionSettings {
 		t.Fatalf("「设置…」没进设置页：%q", h.a.section)
@@ -57,14 +59,14 @@ func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
 	if h.tt.HasText(zh.ChromeClose()) {
 		t.Error("阅读器里仍画着自绘的关闭按钮")
 	}
-	h.a.openSettingsCommand()
+	act(h.a.openSettingsCommand)()
 	if h.a.screen != screenReader || h.a.reader.pop != popSettings {
 		t.Errorf("阅读器里的「设置…」应打开阅读设置面板：screen=%v pop=%v", h.a.screen, h.a.reader.pop)
 	}
 
 	// ⌘ + 滚轮缩放
 	r := h.a.reader
-	h.a.pagedInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Super, DY: -1, X: 500, Y: 400})
+	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400})
 	if r.zoom != 1.25 {
 		t.Errorf("⌘+滚轮没有放大：%v", r.zoom)
 	}

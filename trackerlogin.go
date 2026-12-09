@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/oauthcb"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -201,33 +202,45 @@ func (a *app) logoutTracker(k backend.Tracker) {
 }
 
 // trackerLoginPanel 画在正在登录的网站那行下面。
-func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
+func (a *app) trackerLoginPanel(l *trackerLogin) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
-	ui.Column(c.Key("tracker-login")).Padding(12, 0, 0, 0).Gap(10).Children(func() {
-		hint := m.TrackingLoginPasteHint(l.name)
-		switch {
-		case l.noApp:
-			hint = m.TrackingLoginNoApp(l.name)
-		case l.listening:
-			hint = m.TrackingLoginWaiting(l.name)
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if l.listening || l.busy {
-				spinner(c).Size(14, 14)
-			}
-			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Grow(1).MinWidth(0)
+	ui.Column().Style(s.Gap(10), s.Padding(8, 0, 2, 0)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Show(live(func() bool { return l.listening || l.busy }), func() {
+				spinner().Style(s.Width(14), s.Height(14))
+			})
+			ui.Text(live(func() string {
+				switch {
+				case l.noApp:
+					return m.TrackingLoginNoApp(l.name)
+				case l.listening:
+					return m.TrackingLoginWaiting(l.name)
+				}
+				return m.TrackingLoginPasteHint(l.name)
+			})).Style(s.FontSize(fontSmall), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
-		if l.problem != nil {
-			problemLine(c, l.problem(m), nil)
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			row, in := kitTextInput(c.Key("tracker-token"), &l.token, kitInputOpts{Size: sizeSM, Label: m.TrackingLoginToken(l.name),
-				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true, Disabled: l.busy})
-			row.Grow(1)
-			in.OnSubmit(a.submitTrackerToken).OnShortcut(0, ui.KeyEscape, a.closeTrackerLogin)
-			softButton(c.Key("tracker-login-cancel"), m.CommonCancel()).OnClick(a.closeTrackerLogin)
-			settingsSolidButton(c, "tracker-login-submit", m.TrackingLoginSubmit(), l.busy || l.token == "", a.submitTrackerToken)
+		ui.DynamicOn(live(func() string {
+			if l.problem == nil {
+				return ""
+			}
+			return l.problem(m)
+		}), func(msg string) {
+			if msg != "" {
+				problemLine(msg, nil)
+			}
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			row, in := kitTextInput(&l.token, kitInputOpts{
+				Size: sizeSM, Label: m.TrackingLoginToken(l.name),
+				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true,
+				DisabledFn: live(func() bool { return l.busy }),
+			})
+			row.Style(s.Grow(1))
+			in.OnSubmit(act(a.submitTrackerToken)).OnShortcut(0, ui.KeyEscape, act(a.closeTrackerLogin))
+			softButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
+			settingsSolidButtonLive("tracker-login-submit", func() string { return m.TrackingLoginSubmit() },
+				live(func() bool { return l.busy || l.token == "" }), a.submitTrackerToken)
 		})
 	})
 }

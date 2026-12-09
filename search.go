@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,7 +50,7 @@ type search struct {
 	hits   []*searchHit
 	order  []*searchHit
 	lang   langFilter
-	list   ui.ListState
+	list   legacyListState
 	bar    pageBar
 	cols   int
 }
@@ -85,7 +86,7 @@ func (a *app) startSearch() {
 	}
 	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
 	s.slots = make(chan struct{}, searchParallel)
-	s.list.ScrollTo(0, ui.Start)
+	s.list.ScrollTo(0, style.Start)
 	if b := a.openBrowse(); !b.srcState.loaded {
 		a.loadSources() // 上次载入失败时重新提交即重试
 	}
@@ -220,203 +221,297 @@ func (a *app) libraryHits(q string, n int) []*manga {
 	return out
 }
 
-func (a *app) searchView(c *ui.Context) {
-	s, t, m := a.search, c.Theme(), locales.In(c.Locale())
+// searchListRow 只放认行的东西：行值一变 MyGo 就整行重建，组里的内容由各自的绑定跟着变。
+type searchListRow struct {
+	key  string // 图源组按图源 ID 认，结果先后到达、组的顺序变了也不重建
+	kind uint8  // 0=header, 1=library, 2=source group, 3=footer
+	hit  *searchHit
+}
+
+func (a *app) searchView() {
+	s := a.search
 	if s == nil {
 		a.section = sectionLib
 		return
 	}
+	c := ui.Current()
+	m := locales.In(c.Locale())
 	a.searchSources(s)
-	lib := a.libraryHits(s.q, s.perRow())
-	groups, _, none := s.shown()
-	n := 1 + 1 + len(groups) + 1
-	ui.Box(c).Grow(1).Children(func() {
-		ui.List(c, &s.list, n, func(i int) {
-			switch {
-			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontPage).Bold().SingleLine()
-					s.bar.inFlow(c, &s.list, "search-ctrl", 0, func() { a.searchStatus(c, s) }, func() { a.searchLang(c, s, false) })
+	scroll := s.list.state()
+
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
+	cols := ui.NewMemo(func() int {
+		bw := boxSize.Get().Width
+		if bw <= 0 {
+			bw = winSize.Get().Width
+		}
+		if w := bw - pageLeft - shelfRight; w > 0 {
+			s.cols = tileCols(w)
+		}
+		return s.perRow()
+	})
+	rowsMemo := ui.NewMemoFunc(func() []searchListRow {
+		epoch.Get()
+		groups, _, _ := s.shown()
+		out := make([]searchListRow, 0, 3+len(groups))
+		out = append(out, searchListRow{key: "head", kind: 0})
+		out = append(out, searchListRow{key: "lib", kind: 1})
+		for _, h := range groups {
+			out = append(out, searchListRow{key: "src:" + h.src.id, kind: 2, hit: h})
+		}
+		out = append(out, searchListRow{key: "foot", kind: 3})
+		return out
+	}, slices.Equal)
+
+	box.Children(func() {
+		list := ui.List(rowsMemo.Get, func(r searchListRow) string { return r.key }, func(r searchListRow, _ ui.ListRow) {
+			switch r.kind {
+			case 0:
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+					s.bar.inFlow(&s.list, "search-ctrl", 0, func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
 				})
-			case i == 1:
-				if len(lib) > 0 {
-					a.searchGroup(c, s, nil, lib)
-				}
-			case i == n-1:
-				ui.Column(c).Padding(36, shelfRight, 64, pageLeft).Children(func() {
-					switch {
-					case len(none) > 0:
-						ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-					case a.sourcesFailed(s):
-						failBlock(c, a.browse.srcState.err(m), a.loadSources).Margin(12, 0, 0, 0)
-					case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(lib) == 0:
-						ui.Column(c).Gap(12).AlignItems(ui.Start).Children(func() {
-							emptyBlock(c, m.BrowseSearchNoSources(), m.BrowseSearchNoSourcesHint())
-							action := m.LibraryEmptyAction()
-							if a.admin() {
-								action = m.BrowseSearchOpenExtensions()
-							}
-							softButton(c.Key("search-no-sources"), action).OnClick(func() {
-								a.section = sectionBrowse
-								if a.admin() && a.browse != nil {
-									a.browse.tab = 1
-									a.loadExtensions()
+			case 1:
+				ui.DynamicOn(live(func() bool { return len(a.libraryHits(s.q, cols.Get())) > 0 }), func(found bool) {
+					if found {
+						a.searchGroup(s, nil, cols.Get)
+					}
+				})
+			case 3:
+				ui.Column().Style(style.Padding(36, shelfRight, 64, pageLeft)).Children(func() {
+					ui.Dynamic(func() {
+						epoch.Get()
+						groups, _, none := s.shown()
+						switch {
+						case len(none) > 0:
+							ui.Text(m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+						case a.sourcesFailed(s):
+							failBlock(a.browse.srcState.err(m), act(a.loadSources)).Style(style.Margin(12, 0, 0, 0))
+						case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(a.libraryHits(s.q, s.perRow())) == 0:
+							ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+								emptyBlock(m.BrowseSearchNoSources(), m.BrowseSearchNoSourcesHint())
+								action := m.LibraryEmptyAction()
+								if a.admin() {
+									action = m.BrowseSearchOpenExtensions()
 								}
+								softButton(action).Key("search-no-sources").OnClick(act(func() {
+									a.section = sectionBrowse
+									if a.admin() && a.browse != nil {
+										a.browse.tab = 1
+										a.loadExtensions()
+									}
+								}))
 							})
+						}
+					})
+				})
+			default:
+				a.searchGroup(s, r.hit, cols.Get)
+			}
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		s.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		topEdgeScrimLive("search-scrim", func() bool { return s.bar.stuck(&s.list) })
+	})
+}
+
+// searchGroup 画一组结果，h 为 nil 时是书库里的命中。组头、结果区和每张卡各按自己的数据重建：
+// 别的图源回来或后台提示不动这一组，键盘焦点留在原处。
+func (a *app) searchGroup(s *search, h *searchHit, cols func() int) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	items := func(n int) []*manga {
+		if h == nil {
+			return a.libraryHits(s.q, n)
+		}
+		return h.items
+	}
+	type head struct {
+		name, sub string
+		all       bool
+	}
+	headOf := live(func() head {
+		n := cols()
+		if h == nil {
+			return head{name: m.BrowseLibrary(), sub: m.BrowseResultCount(len(items(n)))}
+		}
+		hd := head{name: h.src.name}
+		switch h.state {
+		case searchOK:
+			hd.sub = m.BrowseResultCount(len(h.items))
+			if h.more {
+				hd.sub = m.BrowseResultCountMore(len(h.items))
+			}
+			hd.all = h.more || len(h.items) > n
+		case searchWait:
+			hd.sub = m.BrowseSearching()
+		}
+		return hd
+	})
+	type body struct {
+		state, cols, n int
+		failed         bool // 有错误可显示；文字在显示时按当前语言取
+	}
+	bodyOf := live(func() body {
+		b := body{state: searchOK, cols: cols()}
+		if h != nil {
+			b.state = h.state
+			b.failed = h.state == searchFail && h.err != nil
+		}
+		b.n = min(len(items(b.cols)), b.cols)
+		return b
+	})
+	type card struct {
+		item  *manga
+		inLib bool
+		meta  string
+	}
+	cardAt := func(k, n int) func() card {
+		return live(func() card {
+			list := items(n)
+			if k >= len(list) {
+				return card{}
+			}
+			item := list[k]
+			if h == nil {
+				meta := m.BrowseFinished()
+				if item.unread > 0 {
+					meta = m.BrowseUnreadCount(item.unread)
+				}
+				return card{item, false, meta}
+			}
+			return card{item, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id])}
+		})
+	}
+	slot := "search:lib"
+	if h != nil {
+		slot = "search:" + h.src.id
+	}
+	ui.Column().Style(style.Padding(28, shelfRight, 0, pageLeft), style.Gap(10)).Children(func() {
+		ui.DynamicOn(headOf, func(hd head) {
+			var right func()
+			if hd.all {
+				src := h.src
+				right = func() {
+					all := ui.ButtonBase().Label(m.BrowseViewAllIn(hd.name)).Style(
+						style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center),
+						style.TextColor(style.Palette.TextMuted),
+					).Children(func() {
+						ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+						ui.Icon(iconChevronRight).Style(style.Width(14), style.Height(14))
+					})
+					all.OnClick(act(func() {
+						a.goTo(sectionBrowse)
+						a.openSource(src, backend.Popular)
+						a.searchSource(a.browse.open, s.q)
+					}))
+				}
+			}
+			sectionHead(hd.name, hd.sub, right).Label(hd.name)
+		})
+		ui.DynamicOn(bodyOf, func(b body) {
+			t := ui.Untrack(c.Theme)
+			switch {
+			case b.state == searchOK:
+				ui.Row().Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
+					for k := range b.cols {
+						if k >= b.n {
+							ui.Box().Style(style.Grow(1), style.Basis(0))
+							continue
+						}
+						ui.DynamicOn(cardAt(k, b.cols), func(cd card) {
+							if cd.item != nil {
+								a.coverCard(cd.item, slot, cd.inLib, cd.meta, 1)
+							}
 						})
 					}
 				})
-			default:
-				a.searchGroup(c, s, groups[i-2], nil)
+			case b.state == searchWait:
+				ui.Row().IgnoreInput(true).Style(style.Gap(tileGapX)).Children(func() {
+					for range b.cols {
+						ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(10)).Children(func() {
+							ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(fillColor(t)))
+							ui.Box().Style(style.Width(90), style.Height(12), style.Radius(6), style.Background(fillColor(t)))
+						})
+					}
+				})
+			case b.failed:
+				err := h.err
+				ui.Row().Style(style.Height(44), style.Gap(12), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
+					ui.Text(err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
+					softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(h.src.name)).
+						OnClick(act(func() { a.retrySearch(s, h) }))
+				})
 			}
-		}).ItemKey(func(i int) any {
+		})
+	})
+}
+
+func (a *app) searchStatus(s *search) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			groups, waiting, none := s.shown()
+			total := len(groups) + len(none)
+			text := m.BrowseSearchComplete(total)
 			switch {
-			case i == 0:
-				return "head"
-			case i == 1:
-				return "lib"
-			case i == n-1:
-				return "tail"
-			default:
-				return "src:" + groups[i-2].src.id
+			case a.sourcesFailed(s):
+				text = m.BrowseSearchSourcesFailed()
+			case waiting > 0 || s.pending:
+				spinner().Style(style.Width(13), style.Height(13))
+				text = m.BrowseSearchProgress(total, waiting)
 			}
-		}).Fill()
-		topEdgeScrim(c, "search-scrim", s.bar.stuck(&s.list))
+			ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+		})
 	})
 }
 
-func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	name, sub := m.BrowseLibrary(), m.BrowseResultCount(len(lib))
-	if h != nil {
-		name = h.src.name
-		switch h.state {
-		case searchOK:
-			sub = m.BrowseResultCount(len(h.items))
-			if h.more {
-				sub = m.BrowseResultCountMore(len(h.items))
-			}
-		case searchWait:
-			sub = m.BrowseSearching()
-		default:
-			sub = ""
+func (a *app) searchLang(s *search, island bool) {
+	// 直接从书库搜索时图源可能还没取到，选项要跟着载入后的列表变
+	langs := func() []langCount {
+		if b := a.browse; b != nil {
+			return b.sourceLangs()
 		}
-	}
-	group := ui.Column(c).Padding(28, shelfRight, 0, pageLeft).Gap(10)
-	if w := group.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		s.cols = tileCols(w)
-	}
-	cols := s.perRow()
-	group.Children(func() {
-		var right func()
-		if h != nil && h.state == searchOK && (h.more || len(h.items) > cols) {
-			right = func() {
-				all := ui.ButtonBase(c).Label(m.BrowseViewAllIn(name)).Height(28).Padding(0, 4).Gap(2).AlignItems(ui.Center).
-					TextColor(t.TextMuted).Children(func() {
-					ui.Text(c, m.BrowseViewAll()).FontSize(fontSmall).TextColor(t.TextMuted)
-					ui.Icon(c, iconChevronRight).Size(14, 14)
-				})
-				all.OnClick(func() {
-					a.goTo(sectionBrowse)
-					a.openSource(h.src, backend.Popular)
-					a.searchSource(a.browse.open, s.q)
-				})
-			}
-		}
-		sectionHead(c, name, sub, right).Label(name)
-		switch {
-		case h == nil || h.state == searchOK:
-			ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
-				items := lib
-				if h != nil {
-					items = h.items
-				}
-				for k := range cols {
-					if k >= len(items) {
-						ui.Box(c).Grow(1).Basis(0)
-						continue
-					}
-					item := items[k]
-					if h == nil {
-						meta := m.BrowseFinished()
-						if item.unread > 0 {
-							meta = m.BrowseUnreadCount(item.unread)
-						}
-						a.coverCard(c, item, "search:lib", false, meta, 1)
-						continue
-					}
-					a.coverCard(c, item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(locales.In(c.Locale()), h.status[item.id]), 1)
-				}
-			})
-		case h.state == searchWait:
-			ui.Row(c).Gap(tileGapX).IgnoreInput(true).Children(func() {
-				for range cols {
-					ui.Column(c).Grow(1).Basis(0).Gap(10).Children(func() {
-						ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Background(fillColor(t))
-						ui.Box(c).Width(90).Height(12).Radius(6).Background(fillColor(t))
-					})
-				}
-			})
-		default:
-			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, h.err(m)).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0)
-				if softButton(c.Key("retry-source"), m.CommonRetry()).Label(m.BrowseRetrySource(name)).Clicked() {
-					a.retrySearch(s, h)
-				}
-			})
-		}
-	})
-}
-
-func (a *app) searchStatus(c *ui.Context, s *search) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	groups, waiting, none := s.shown()
-	total := len(groups) + len(none)
-	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		text := m.BrowseSearchComplete(total)
-		if a.sourcesFailed(s) {
-			text = m.BrowseSearchSourcesFailed()
-		} else if waiting > 0 || s.pending {
-			spinner(c).Size(13, 13)
-			text = m.BrowseSearchProgress(total, waiting)
-		}
-		ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-	})
-}
-
-func (a *app) searchLang(c *ui.Context, s *search, island bool) {
-	var langs []langCount
-	if b := a.browse; b != nil {
-		langs = b.sourceLangs()
+		return nil
 	}
 	if island {
-		langPickerIsland(c, &s.lang, nil, langs)
+		langPickerIsland(&s.lang, nil, langs)
 		return
 	}
-	langPicker(c, &s.lang, nil, langs)
+	langPicker(&s.lang, nil, langs)
 }
 
-func (a *app) searchBar(c *ui.Context) {
+func (a *app) searchBar() {
 	s := a.search
 	if s == nil {
 		return
 	}
-	stuck := s.bar.stuck(&s.list)
-	if s.lang.open && s.lang.fromIsland != stuck {
-		s.lang.open = false
-	}
-	floatIsland(c, "search-island", stuck, func() { a.searchIsland(c, s) })
-}
-
-func (a *app) searchIsland(c *ui.Context, s *search) {
-	m := locales.In(c.Locale())
-	_, waiting, _ := s.shown()
-	ui.Row(c).Height(barBtn).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(220)
-		if waiting > 0 || s.pending {
-			spinner(c).Size(13, 13)
+	stuck := live(func() bool { return s.bar.stuck(&s.list) })
+	ui.Watch(stuck, func(on, _ bool) {
+		if s.lang.open && s.lang.fromIsland != on {
+			s.lang.open = false
+			touch()
 		}
 	})
-	a.searchLang(c, s, true)
-	islandBackToTop(c, func() { s.bar.scrollTop(&s.list) })
+	floatIslandLive("search-island", stuck, func() { a.searchIsland(s) })
+}
+
+func (a *app) searchIsland(s *search) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.Height(barBtn), style.Padding(0, 8, 0, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220))
+		ui.Show(live(func() bool {
+			_, waiting, _ := s.shown()
+			return waiting > 0 || s.pending
+		}), func() {
+			spinner().Style(style.Width(13), style.Height(13))
+		})
+	})
+	a.searchLang(s, true)
+	islandBackToTop(func() { s.bar.scrollTop(&s.list) })
 }

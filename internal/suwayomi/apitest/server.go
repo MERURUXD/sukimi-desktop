@@ -46,7 +46,7 @@ type Server struct {
 	Delay                   time.Duration
 	BadPages                map[int]bool
 	// 返回 nil 时回退自动生成；page 从 0 起。
-	// 图片请求不持有 f.mu（见 serveImage），这两个回调与 Extra、Describe 一样由测试在这些字段不再被写之后设置。
+	// 图片请求持 f.imgMu 读这些字段（见 serveImage）；服务端已启动后改写应通过 SetBadPages / SetCoverImage / SetPageImage。
 	CoverImage func(manga int) []byte
 	PageImage  func(chapter, page int) []byte
 	// 与 SetManga 不同，Describe 不会把作品记入已知列表（不会计入分类数量）
@@ -119,7 +119,8 @@ type Server struct {
 	imgMu  sync.Mutex
 	images map[string][]byte
 
-	holds map[string]chan struct{}
+	holds         map[string]chan struct{}
+	held, dropped map[string]int // 扣住中的请求数、扣住期间客户端断开的请求数
 }
 
 // Hold 让之后的 op 请求停在处理之前，直到调用返回的 release；用来构造「请求还在路上」的场景。
@@ -142,6 +143,24 @@ func (f *Server) Hold(op string) (release func()) {
 			close(ch)
 		})
 	}
+}
+
+// Held 返回某个操作正扣着几个请求，以及扣住期间有几个因客户端断开而丢弃。
+// 服务端发现断开晚于客户端取消，要等丢弃数到位才能放行，否则已取消的请求仍会照常处理。
+func (f *Server) Held(op string) (waiting, dropped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.held[op], f.dropped[op]
+}
+
+func (f *Server) countHold(op string, held, dropped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.held == nil {
+		f.held, f.dropped = map[string]int{}, map[string]int{}
+	}
+	f.held[op] += held
+	f.dropped[op] += dropped
 }
 
 func New(auth string) *Server {
@@ -298,9 +317,12 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hold := f.holds[req.OperationName]
 	f.mu.Unlock()
 	if hold != nil {
+		f.countHold(req.OperationName, 1, 0)
 		select {
 		case <-hold:
+			f.countHold(req.OperationName, -1, 0)
 		case <-r.Context().Done():
+			f.countHold(req.OperationName, -1, 1)
 			return
 		}
 	}
@@ -804,26 +826,54 @@ func FakeChapters(manga, n int) []Chapter {
 	return out
 }
 
+// SetBadPages 线程安全地替换故障页集合，可在服务端已启动、测试正在请求图片期间调用。
+func (f *Server) SetBadPages(pages map[int]bool) {
+	f.imgMu.Lock()
+	f.BadPages = pages
+	f.imgMu.Unlock()
+}
+
+// SetCoverImage 线程安全地替换封面图回调。
+func (f *Server) SetCoverImage(fn func(manga int) []byte) {
+	f.imgMu.Lock()
+	f.CoverImage = fn
+	f.imgMu.Unlock()
+}
+
+// SetPageImage 线程安全地替换页图回调。
+func (f *Server) SetPageImage(fn func(chapter, page int) []byte) {
+	f.imgMu.Lock()
+	f.PageImage = fn
+	f.imgMu.Unlock()
+}
+
 func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	if f.Delay > 0 {
 		time.Sleep(f.Delay)
 	}
 	parts := strings.Split(r.URL.Path, "/")
 	n, _ := strconv.Atoi(parts[len(parts)-1])
+	cover := strings.HasSuffix(r.URL.Path, "/thumbnail")
 	wd, ht := f.PageWidth, f.PageHeight
-	if strings.HasSuffix(r.URL.Path, "/thumbnail") {
+	if cover {
 		n, _ = strconv.Atoi(parts[len(parts)-2])
 		wd, ht = f.CoverWidth, f.CoverHeight
-	} else if f.BadPages[n] {
+	}
+	f.imgMu.Lock()
+	bad := !cover && f.BadPages[n]
+	coverFn := f.CoverImage
+	pageFn := f.PageImage
+	f.imgMu.Unlock()
+	if bad {
 		w.Write([]byte("这不是图片"))
 		return
 	}
 	var real []byte
-	if cover := strings.HasSuffix(r.URL.Path, "/thumbnail"); cover && f.CoverImage != nil {
-		real = f.CoverImage(n)
-	} else if !cover && f.PageImage != nil && len(parts) >= 3 {
+	if cover && coverFn != nil {
+		real = coverFn(n)
+	} else if !cover && pageFn != nil && len(parts) >= 3 {
 		chapter, _ := strconv.Atoi(parts[len(parts)-3])
-		real = f.PageImage(chapter, n)
+		real = pageFn(chapter, n)
 	}
 	if real != nil {
 		f.imgMu.Lock()

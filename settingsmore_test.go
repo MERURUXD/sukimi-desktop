@@ -13,6 +13,7 @@ import (
 func openSettingsTab(h *harness, id string) {
 	h.t.Helper()
 	h.a.section, h.a.settingsTab = sectionSettings, id
+	touch()
 	h.tt.Frame()
 }
 
@@ -22,7 +23,7 @@ func hoverRow(h *harness, text string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", text, h.tt.Texts())
 	}
-	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.tt.Frame()
 }
 
@@ -107,7 +108,7 @@ func TestExtensionSettingsAddAndRemove(t *testing.T) {
 	h.typeInto(zh.SettingsExtensionStoreAddress(), "不是地址")
 	h.click(zh.SettingsActionAdd())
 	h.until("地址不对", func() bool { return h.tt.HasText(zh.SettingsExtensionInvalidURL()) })
-	h.a.drafts.repo = ""
+	act(func() { h.a.drafts.repo = "" })()
 	h.typeInto(zh.SettingsExtensionStoreAddress(), "https://extensions.example.test/new/index.min.json")
 	h.click(zh.SettingsActionAdd())
 	h.until("添加", func() bool { return h.tt.HasText("虚构新仓库") && h.a.drafts.repo == "" })

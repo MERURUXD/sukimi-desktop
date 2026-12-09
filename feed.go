@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,84 +42,98 @@ func feedColsFor(w float32) int {
 	return min(feedColsMax, max(1, int((w+feedGapX)/(feedCellMin+feedGapX))))
 }
 
-func feedCols(box ui.Element) int {
-	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		return feedColsFor(w)
+// feedColsIn 按列表容器的宽度定列数；首帧还没排版时按窗口宽估计，免得先按别的列数排一帧再重建。
+func feedColsIn(box, win ui.Reader[ui.Size]) int {
+	w := box.Get().Width
+	if w <= 0 {
+		w = win.Get().Width
 	}
-	return 2
+	return feedColsFor(w - pageLeft - shelfRight)
 }
 
 // 顶端对齐，避免同排展开多话时牵连邻格拉高；末排不足补齐占位以保持等宽。
-func feedRow(c *ui.Context, line feedLine, cols int, cell func(i int)) {
-	ui.Row(c).Gap(feedGapX).Padding(0, shelfRight, feedGapY, pageLeft).AlignItems(ui.Start).Children(func() {
+func feedRow(line feedLine, cols int, cell func(i int)) {
+	ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, feedGapY, pageLeft), style.Align(style.Start)).Children(func() {
 		for k := 0; k < cols; k++ {
 			if i := line.from + k; i < line.to {
 				cell(i)
 			} else {
-				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
+				ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 			}
 		}
 	})
 }
 
 // 外框不设内边距而放到 feedHead 上，确保空占位格与内容格等宽。
-func feedCell(c *ui.Context, key any) ui.Element {
-	return ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0)
+func feedCell(key any) ui.Element {
+	return ui.Column().Key(key).Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 }
 
 func feedHead(e ui.Element) ui.Element {
-	return e.Height(feedRowH).Padding(0, 14, 0, feedPad).Gap(18).Radius(feedItemR).AlignItems(ui.Center)
+	return e.Style(style.Height(feedRowH), style.Padding(0, 14, 0, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center))
 }
 
 // slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
-func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
-	cover := ui.ButtonBase(c.Key("cover")).Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).
-		Size(feedCoverW, feedCoverH).Shrink(0).Radius(feedCoverR).Clip().Background(c.Theme().Surface)
-	show := cover.Hovered() || cover.Focused()
-	cover.Children(func() { a.coverArt(c, cover, m, show) })
-	from := cover.Bounds()
-	a.flyingTo(m, false, slot, cover, coverShadow{})
-	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from, r: feedCoverR}) })
+func (a *app) feedCover(m *manga, section, slot string) {
+	c := ui.Current()
+	hov := ui.NewSignal(false)
+	cover := ui.ButtonBase().Key("cover").Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).Style(
+		style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true), style.Radius(feedCoverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+	)
+	cover.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || cover.Focused() }
+	cover.Children(func() { a.coverArtLive(cover, m, show, "") })
+	a.flyingTo(m, false, slot, cover, nil)
+	cover.OnClick(act(func() {
+		a.openDetailFromCover(m, section, feedFlight{slot: slot, from: cover.Bounds(), r: feedCoverR})
+	}))
 }
 
-func (a *app) feedStack(c *ui.Context, m *manga, n int, section, slot string) {
-	t := c.Theme()
+func (a *app) feedStack(m *manga, n int, section, slot string) {
+	t := ui.Untrack(ui.Current().Theme)
 	layer := func(inset, up float32, alpha float32) {
 		fill := t.Text
 		fill.A = uint8(float32(fill.A) * alpha)
-		ui.Box(c).Absolute().Left(inset).Top(-up).Size(feedCoverW-2*inset, feedCoverH).Radius(feedCoverR).Background(fill).
-			IgnoreInput(true)
+		ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Left(inset), style.Top(-up),
+			style.Width(feedCoverW-2*inset), style.Height(feedCoverH), style.Radius(feedCoverR), style.Background(fill),
+		)
 	}
-	ui.Box(c).Size(feedCoverW, feedCoverH).Shrink(0).Margin(feedStackUp, 0, 0, 0).Children(func() {
+	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true), style.Margin(feedStackUp, 0, 0, 0)).Children(func() {
 		layer(12, 10, 0.15)
 		layer(6, 5, 0.3)
 		// 绝对定位的叠层默认画在封面上面，封面和角标要抬上来
-		ui.Box(c).ZIndex(1).Children(func() { a.feedCover(c, m, section, slot) })
-		ui.Box(c).Absolute().Right(-8).Bottom(-8).Height(22).MinWidth(22).Padding(0, 6).Radius(11).Center().
-			Background(t.Accent).IgnoreInput(true).ZIndex(2).Children(func() {
-			ui.Text(c, strconv.Itoa(n)).FontSize(fontSmall).FontWeight(700).TextColor(t.AccentText).FontFeatures("tnum")
+		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
+		ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Right(-8), style.Bottom(-8),
+			style.Height(22), style.MinWidth(22), style.Padding(0, 6), style.Radius(11),
+			style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent), style.ZIndex(2),
+		).Children(func() {
+			ui.Text(strconv.Itoa(n)).Style(style.FontSize(fontSmall), style.FontWeight(700), style.TextColor(style.Palette.AccentText), style.FontFeatures("tnum"))
 		})
 	})
 }
 
 // 未读项不加粗（与网页版不同），靠圆点和字色区分。
-func feedTitle(c *ui.Context, title string, muted bool) {
-	name := ui.Text(c, title).FontSize(fontTitle).FontWeight(500).SingleLine().MinWidth(0)
+func feedTitle(title string, muted bool) {
+	name := ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 	if muted {
-		name.TextColor(c.Theme().TextMuted)
+		name.Style(style.TextColor(style.Palette.TextMuted))
 	}
 }
 
-func feedLine2(c *ui.Context, s string, strong bool) {
-	t := c.Theme()
-	line := ui.Text(c, s).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+func feedLine2(s string, strong bool) {
+	line := ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 	if strong {
-		line.TextColor(t.Text)
+		line.Style(style.TextColor(style.Palette.Text))
 	}
 }
 
-func feedMeta(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(fontSmall).TextColor(faintText(c.Theme())).FontFeatures("tnum").SingleLine().MinWidth(0)
+func feedMeta(s string) {
+	c := ui.Current()
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color {
+		return faintText(c.Theme())
+	}), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 }
 
 func joinDot(parts ...string) string {

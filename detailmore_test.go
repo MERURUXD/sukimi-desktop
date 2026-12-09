@@ -33,9 +33,14 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h.click(zh.DetailSelect())
 	h.until("操作栏", func() bool { return h.tt.HasText(zh.DetailPickEmpty()) })
 	h.click(zh.DetailChapterRowUnread("第 5 话"))
-	if err := h.tt.ClickWith(ui.Shift, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())); err != nil {
-		t.Fatal(err)
+	// 末行只露出上缘，Click 按整行中点点不到，点露出的那一截
+	row, ok := h.tt.Find(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	if !ok || row.Y >= 700 {
+		t.Fatalf("末行没露出来：%+v", row)
 	}
+	h.tt.HoldModifiers(ui.Shift)
+	h.tt.ClickAt(ui.Point{X: row.X + row.W/2, Y: (row.Y + 700) / 2})
+	h.tt.HoldModifiers(0)
 	h.until("区间", func() bool { return h.tt.HasText(zh.DetailPickSelected(5)) })
 	if h.a.screen != screenMain {
 		t.Fatal("多选时点一话打开了阅读器")
@@ -58,7 +63,7 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 
 func TestPickBarFitsNarrowWindow(t *testing.T) {
 	h := detailHarness(t, 3)
-	h.tt.SetSize(860, 700)
+	h.tt.Resize(float32(860), float32(700))
 	h.click(zh.DetailSelect())
 	h.tt.Frame()
 	bar, ok := h.tt.Find(zh.DetailPickActions())
@@ -70,7 +75,7 @@ func TestPickBarFitsNarrowWindow(t *testing.T) {
 func TestDetailEnglishSelectionAndZoom(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.tt.SetLocale("en")
-	h.tt.SetSize(860, 700)
+	h.tt.Resize(float32(860), float32(700))
 	h.click("Select")
 	h.until("英文多选栏", func() bool { return h.tt.HasText("Select a chapter") })
 	for _, want := range []string{"Chapter selection actions", "Select all", "Exit selection"} {
@@ -207,8 +212,8 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 2)
 	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	save := morphShots(t, h, "detail")
 	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
@@ -306,15 +311,16 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
 	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
 	for _, reduce := range []bool{true, false} {
-		h.tt.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
 		h.settle()
-		button, _ := h.tt.Find(zh.DetailMoreActions())
+		node, _ := h.tt.AccessNamed(zh.DetailMoreActions()) // 按钮本身：指针停在上面时同名提示气泡也会被 Find 找到
+		button := node.Bounds
 		x, y := button.X+button.W/2, button.Y+button.H/2
-		h.tt.ClickAt(x, y)
+		h.tt.ClickAt(ui.Point{X: x, Y: y})
 		// 连点三下，间隔都在连击时限内
 		for range 2 {
 			h.tt.Advance(350 * time.Millisecond)
-			h.tt.ClickAt(x, y)
+			h.tt.ClickAt(ui.Point{X: x, Y: y})
 			h.tt.Frame()
 			if menu() == nil || !menu().open || len(h.a.marks.pending) != 0 {
 				t.Fatalf("reduce=%v：原地连点触发了菜单项", reduce)
@@ -327,11 +333,12 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 		}
 	}
 	// 过了连击时限，同一处照常选中
-	button, _ := h.tt.Find(zh.DetailMoreActions())
+	node, _ := h.tt.AccessNamed(zh.DetailMoreActions())
+	button := node.Bounds
 	x, y := button.X+button.W/2, button.Y+button.H/2
-	h.tt.ClickAt(x, y)
+	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
-	h.tt.ClickAt(x, y)
+	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.until("稍后再看", func() bool { return h.a.isLater(h.a.detail.m.id) })
 }
 
@@ -340,8 +347,8 @@ func TestDetailLibraryMenuMorphsFromButton(t *testing.T) {
 	h := detailHarness(t, 2)
 	// 星标按钮随标记载入才出现，先等它到位
 	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) })
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Move(600, 40)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	save := morphShots(t, h, "library")
 	menu := func() *choiceMenu { return h.a.menus["library-actions"] }

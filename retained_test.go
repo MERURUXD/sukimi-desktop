@@ -1,0 +1,210 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 保留模式下视图只建一次：状态改了而画面不跟着变，断言状态字段发现不了，这里都看画出来的东西。
+
+var (
+	retainedOrig     = color.RGBA{200, 40, 40, 255}
+	retainedUpscaled = color.RGBA{40, 60, 200, 255}
+)
+
+func solidPNG(t *testing.T, w, h int, c color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// finishUpscale 照超分完成时的写法交回结果。
+func finishUpscale(h *harness, page, w, ht int) {
+	act(func() {
+		r := h.a.reader
+		p := &r.pages[page]
+		p.upscaled, p.upscaleLook, p.upscaleDone = solidBitmap(w, ht, retainedUpscaled), r.look, true
+	})()
+	h.tt.Frame()
+}
+
+// checkEnhanceFollows 依次看超分到达、按住 O、松开、关掉增强四步里屏上的颜色。
+func checkEnhanceFollows(t *testing.T, h *harness, label string, orig color.RGBA) {
+	t.Helper()
+	want := func(step string, c color.RGBA) {
+		t.Helper()
+		h.tt.Frame()
+		if got := shownColor(t, h, label); !halfColorIs(got, c) {
+			t.Errorf("%s：该是 %v，显示的是 %v", step, c, got)
+		}
+	}
+	want("超分完成", retainedUpscaled)
+	h.tt.KeyPress(0, ui.KeyO)
+	want("按住 O", orig)
+	h.tt.KeyUp(0, ui.KeyO)
+	want("松开 O", retainedUpscaled)
+	act(func() { h.a.cfg.ReaderEnhance = enhanceOff })()
+	want("关掉增强", orig)
+	act(func() { h.a.cfg.ReaderEnhance = enhanceAI })()
+	want("重新打开", retainedUpscaled)
+}
+
+func TestPagedImageFollowsUpscaleAndEnhance(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	img := solidPNG(t, 60, 90, retainedOrig)
+	h.fake.PageImage = func(int, int) []byte { return img }
+	h.a.cfg.Reading, h.a.cfg.ReaderEnhance = "ltr", enhanceAI
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.settle()
+	if got := shownColor(t, h, zh.ReaderPage(1)); !halfColorIs(got, retainedOrig) {
+		t.Fatalf("超分之前该是原图，显示的是 %v", got)
+	}
+	finishUpscale(h, 0, 120, 180)
+	checkEnhanceFollows(t, h, zh.ReaderPage(1), retainedOrig)
+}
+
+func TestSplitHalfFollowsUpscaleAndEnhance(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	wideAt(t, h, 1)
+	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderEnhance = "ltr", true, enhanceAI
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 2 页前半", func() bool { return h.tt.HasText("2 / 3") })
+	h.settle()
+	finishUpscale(h, 1, 320, 200)
+	checkEnhanceFollows(t, h, zh.ReaderPageFirstHalf(2), splitLeft)
+}
+
+func TestContextMenuStaysInWindowAfterResize(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 3") })
+	h.settle()
+	if err := h.tt.RightClick("虚构作品 3"); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if h.a.menu == nil || len(h.a.menu.items) == 0 {
+		t.Fatal("右键菜单没开")
+	}
+	label := h.a.menu.items[0].label
+	before, ok := h.tt.Find(label)
+	if !ok {
+		t.Fatalf("找不到菜单项 %q", label)
+	}
+	// 缩到菜单原来的位置放不下
+	w, ht := before.X+before.W/2, before.Y+before.H*3
+	h.tt.Resize(w, ht)
+	h.settle()
+	after, ok := h.tt.Find(label)
+	if !ok {
+		t.Fatalf("缩小窗口后菜单项 %q 不见了", label)
+	}
+	if after.X+after.W > w || after.Y+after.H > ht {
+		t.Errorf("菜单项 %v 超出了 %v×%v 的窗口", after, w, ht)
+	}
+}
+
+func TestOfflineSettingsFollowSavedValues(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings(zh.SettingsTabDownloads())
+	save := func(label, value string, saved func() bool) {
+		t.Helper()
+		scrollInto(h, label)
+		h.typeInto(label, "")
+		h.tt.Key(ui.Cmd, ui.KeyA)
+		typeKeys(h.tt, value)
+		h.tt.Key(0, ui.KeyEnter)
+		h.until("保存 "+value, saved)
+		h.tt.Frame()
+		// 整串比较：「保存位置」里也有「保存」
+		if texts := h.tt.Texts(); slices.Contains(texts, zh.SettingsActionSave()) || slices.Contains(texts, zh.SettingsActionUndo()) {
+			t.Errorf("%s 已经存下，保存和撤销还在；界面文字 %q", label, h.tt.Texts())
+		}
+	}
+	save(zh.SettingsOfflineLimit(), "20", func() bool { return h.a.cfg.OfflineLimitGB == 20 })
+	// 存过一次之后改回原来的值也要能存
+	save(zh.SettingsOfflineLimit(), "5", func() bool { return h.a.cfg.OfflineLimitGB == 5 })
+	act(func() { h.a.cfg.OfflineExpireDays = 7 })()
+	h.tt.Frame()
+	save(zh.SettingsOfflineDeleteAfterDays(), "30", func() bool { return h.a.cfg.OfflineExpireDays == 30 })
+
+	// 填错提交后报错，改了输入报错就收起
+	scrollInto(h, zh.SettingsOfflineLimit())
+	h.typeInto(zh.SettingsOfflineLimit(), "")
+	h.tt.Key(ui.Cmd, ui.KeyA)
+	typeKeys(h.tt, "0")
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	if !h.tt.HasText(zh.SettingsOfflineLimitError()) {
+		t.Fatalf("填 0 没有报错；界面文字 %q", h.tt.Texts())
+	}
+	typeKeys(h.tt, "9")
+	if h.tt.HasText(zh.SettingsOfflineLimitError()) {
+		t.Error("改了输入，旧的报错还在")
+	}
+
+	moved := t.TempDir()
+	act(func() { h.a.offlineRoot = moved })()
+	h.tt.Frame()
+	if !h.tt.HasText(moved) {
+		t.Errorf("换了保存位置，界面还是旧路径；界面文字 %q", h.tt.Texts())
+	}
+}
+
+func TestDetailFooterFollowsSelection(t *testing.T) {
+	h := detailHarness(t, 3)
+	hinted := func() bool {
+		for _, s := range h.tt.Texts() {
+			if strings.Contains(s, zh.DetailFooterSelectHint()) {
+				return true
+			}
+		}
+		return false
+	}
+	act(func() { h.a.detail.picking = true })()
+	h.tt.Frame()
+	if !hinted() {
+		t.Errorf("多选时底部没有连续选择的提示；界面文字 %q", h.tt.Texts())
+	}
+	act(func() { h.a.detail.picking = false })()
+	h.tt.Frame()
+	if hinted() {
+		t.Error("退出多选后提示还在")
+	}
+}
+
+// 详情页多选时右键章节没有菜单项：不能留下一个看不见又关不掉的菜单，提示条会一直让着它。
+func TestEmptyContextMenuIsNotOpened(t *testing.T) {
+	h := detailHarness(t, 3)
+	act(func() { h.a.detail.picking = true })()
+	h.tt.Frame()
+	if err := h.tt.RightClick(h.a.detail.chapters[0].name); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	if h.a.anyMenuOpen() {
+		t.Error("没有菜单项却算作菜单开着")
+	}
+}

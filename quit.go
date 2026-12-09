@@ -112,7 +112,11 @@ func (a *app) allowClose() bool {
 		return a.quitting == quitDone
 	}
 	if a.cfg.OnClose == "" {
-		a.closeAsk = &closeAsk{pick: "tray", open: true}
+		// 问着的时候再要关（Windows 会反复发 WM_CLOSE）沿用这一个，不换掉用户已经点了的选项
+		if a.closeAsk == nil {
+			a.closeAsk = &closeAsk{pick: "tray", open: true}
+			touch()
+		}
 		return false
 	}
 	if closeActions[pick(closeActions, a.cfg.OnClose)].value == "quit" {

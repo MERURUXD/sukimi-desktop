@@ -163,7 +163,7 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		}
 		return true
 	})
-	h.tt.Move(1, 1)
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	// 封面在标题左边：36×50，与文字列隔 14，文字列在 60 高的行里居中
 	sharp := func(title string) int {
 		r, ok := h.tt.Find(title)
