@@ -42,6 +42,7 @@ type homePage struct {
 	stats       homeStats
 	drag        homeDrag
 	scroll      *ui.ScrollState
+	viewport    ui.Element // 首页滚动区：月历浮层按它的可见范围定朝向
 }
 
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
@@ -186,7 +187,8 @@ func (a *app) homeView() {
 	boxSize := box.Size()
 	winSize := c.Size()
 	box.Children(func() {
-		ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		p.viewport = ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
+		p.viewport.Children(func() {
 			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
 				a.homeTitle(p)
 				ui.Dynamic(func() {

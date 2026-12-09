@@ -1085,6 +1085,31 @@ func popHeight(cols int, groups ...int) float32 {
 	return h
 }
 
+// popNeed 是浮层排下 entries 要的列数与高度：没读完的与读完的分两组，只有一种时不分组。
+func popNeed(bodyW float32, entries []home.Entry) (cols int, need float32) {
+	var open, done int
+	for _, e := range entries {
+		if e.Done() {
+			done++
+		} else {
+			open++
+		}
+	}
+	cols = popCols(bodyW, len(entries))
+	if open == 0 || done == 0 {
+		return cols, popHeight(cols, len(entries))
+	}
+	return cols, popHeight(cols, open, done)
+}
+
+// placePop 在点开格子时定浮层朝向与高度：这时正文与首页滚动区都已排好，取它们在窗口里的位置；
+// 浮层随正文一起新建，建的时候正文还没排版，量不到。anchor 是格子在正文里的位置。
+func (w *homeWeek) placePop(slot string, body, view ui.Element, anchor ui.Rect, need float32) {
+	b := body.Bounds()
+	w.popSlot = slot
+	w.popUp, w.popH = popSide(b.Y+anchor.Y, anchor.H, need, view.Bounds())
+}
+
 // popX 让浮层横向对着 anchor 居中，再夹进正文左右边。
 func popX(anchor ui.Rect, bodyW, w float32) float32 {
 	return max(min(anchor.X+anchor.W/2-w/2, bodyW-w), 0)
@@ -1133,15 +1158,13 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 			open = append(open, e)
 		}
 	}
-	cols := popCols(bodyW, len(d.entries))
+	cols, need := popNeed(bodyW, d.entries)
 	popW := popWidth(cols)
-	need := popHeight(cols, len(open), len(done))
-	if len(open) == 0 || len(done) == 0 {
-		need = popHeight(cols, len(d.entries))
+	// 朝向与高度在点开时按窗口位置定好（placePop）；没定过（如程序打开）就向下放、不截高
+	up, h := false, need
+	if w.popSlot == d.slot {
+		up, h = w.popUp, w.popH
 	}
-	win := ui.Untrack(c.Size().Get)
-	view := ui.Rect{W: win.Width, H: win.Height}
-	up, h := popSide(d.anchor.Y, d.anchor.H, need, view)
 	scroll := h < need
 	left := popX(d.anchor, bodyW, popW)
 	top := d.anchor.Y + d.anchor.H + popGap

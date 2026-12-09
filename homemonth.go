@@ -111,7 +111,7 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 			ui.Text(m.HomeWeekdayShort(mon.Days[i].Date)).Style(style.Position(style.Absolute), style.Left(g.cell(i).X+6), style.Top(0), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 		for i, d := range mon.Days {
-			if a.monthCell(p, d, g, i, isOpen && open == i) {
+			if a.monthCell(p, d, g, i, isOpen && open == i, body, w) {
 				pressed = true
 			}
 		}
@@ -124,13 +124,16 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 		d := mon.Days[open]
 		a.weekPop(p, weekPopup{
 			title: m.HomeWeekPopupTitle(homeDateLong(m, d.Date), m.HomeLaneUpdates()), meta: homeUpdatesMeta(m, d.Entries),
-			slot: "month:" + d.Date.Format("0102"),
+			slot: monthSlot(d.Date),
 			lane: home.LaneUpdates, kind: home.Updates, entries: d.Entries, owner: "month", anchor: g.cell(open),
 		}, body, w, pressed)
 	})
 }
 
-func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
+func monthSlot(day time.Time) string { return "month:" + day.Format("0102") }
+
+// body 与 bodyW 是日历正文及其宽，点开时据此定浮层朝向（placePop）。
+func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool, body ui.Element, bodyW float32) bool {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -240,6 +243,8 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 			p.week.closeTray()
 		} else {
 			p.week.setMonthTray(d.Date)
+			_, need := popNeed(bodyW, d.Entries)
+			p.week.placePop(monthSlot(d.Date), body, p.viewport, g.cell(i), need)
 		}
 	}))
 	return false

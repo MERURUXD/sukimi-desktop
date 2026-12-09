@@ -399,3 +399,36 @@ func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 			h.tt.HasText(zh.HomeWeekEmptyTitle())
 	})
 }
+
+// 月历在窗口靠下处点开一天：下方放不下就朝上开，整个浮层留在窗口里。
+// 格子的位置是相对正文的，要加上正文在窗口里的位置再和可见区比。
+func TestHomeMonthPopupFlipsUpNearWindowBottom(t *testing.T) {
+	const winH = 700
+	h := weekHarness(t, 1280, winH)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"week", "month"}}) })
+	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
+	h.settle()
+	p := h.a.homePage
+	cell, _ := h.tt.Find(todayCell())
+	if d := cell.Y + cell.H - (winH - 40); d > 0 || cell.Y < 0 {
+		act(func() { p.scroll.ScrollTo(0, max(p.scroll.Y()+d, 0)) })()
+		h.settle()
+		cell, _ = h.tt.Find(todayCell())
+	}
+	if cell.Y+cell.H > winH || cell.Y+cell.H < winH-120 {
+		t.Skipf("今天那格滚不到窗口底部附近：%v", cell)
+	}
+	h.click(todayCell())
+	h.tt.Advance(time.Second)
+	title := zh.HomeWeekPopupTitle(dayName(time.Now()), zh.HomeLaneUpdates())
+	h.until("浮层", func() bool { return h.tt.HasText(title) })
+	h.tt.Advance(time.Second)
+	if !p.week.popUp {
+		t.Errorf("格子底边在 %.0f（窗口高 %d），浮层仍朝下开", cell.Y+cell.H, winH)
+	}
+	if r, _ := h.tt.Find(title); r.Y > cell.Y {
+		t.Errorf("浮层标题在 %.0f，没在格子（%.0f）上方", r.Y, cell.Y)
+	}
+}
