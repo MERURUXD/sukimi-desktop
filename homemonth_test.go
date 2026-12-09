@@ -432,3 +432,36 @@ func TestHomeMonthPopupFlipsUpNearWindowBottom(t *testing.T) {
 		t.Errorf("浮层标题在 %.0f，没在格子（%.0f）上方", r.Y, cell.Y)
 	}
 }
+
+// 月历浮层开着时窗口变矮：排版后按新的可见区重定朝向，下方放不下就改朝上，不留着点开时的结果。
+func TestHomeMonthPopupRefitsAfterResize(t *testing.T) {
+	h := weekHarness(t, 1280, 2400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"week", "month"}}) })
+	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
+	h.settle()
+	p := h.a.homePage
+	h.click(todayCell())
+	h.tt.Advance(time.Second)
+	title := zh.HomeWeekPopupTitle(dayName(time.Now()), zh.HomeLaneUpdates())
+	h.until("浮层", func() bool { return h.tt.HasText(title) })
+	cell, _ := h.tt.Find(todayCell())
+	if p.week.popUp {
+		t.Skipf("高窗口里浮层已朝上（格子在 %v），测不了变矮", cell)
+	}
+	if cell.Y < p.week.popKey.need+80 {
+		t.Skipf("格子上方（%.0f）放不下浮层（%.0f），变矮后也翻不上去", cell.Y, p.week.popKey.need)
+	}
+	short := cell.Y + cell.H + 60
+	h.tt.Resize(1280, short)
+	h.tt.Advance(time.Second)
+	h.settle()
+	if !p.week.popUp {
+		t.Fatalf("窗口变矮到 %.0f（格子底边 %.0f）后浮层仍朝下", short, cell.Y+cell.H)
+	}
+	cell, _ = h.tt.Find(todayCell())
+	if r, _ := h.tt.Find(title); r.Y > cell.Y {
+		t.Errorf("浮层标题在 %.0f，没在格子（%.0f）上方", r.Y, cell.Y)
+	}
+}

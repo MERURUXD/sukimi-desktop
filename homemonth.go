@@ -106,6 +106,7 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 		}
 	}
 	body := ui.Box().Key("monthBody").Style(style.Height(weekBodyH)).Label(m.HomeMonthCalendarAria(int(monthDate.Month())))
+	p.week.popBody = body
 	body.Children(func() {
 		for i := range home.WeekDays {
 			ui.Text(m.HomeWeekdayShort(mon.Days[i].Date)).Style(style.Position(style.Absolute), style.Left(g.cell(i).X+6), style.Top(0), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))

@@ -189,6 +189,12 @@ func (a *app) homeView() {
 	winSize := c.Size()
 	box.Children(func() {
 		p.viewport = ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
+		// 可见区尺寸在排版后才更新：这时重量开着的月历浮层，窗口变矮时朝向与高度跟着变
+		ui.Watch(p.viewport.Size().Get, func(_, _ ui.Size) {
+			if p.week.remeasurePop(p.viewport) {
+				touch()
+			}
+		})
 		p.viewport.Children(func() {
 			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
 				a.homeTitle(p)

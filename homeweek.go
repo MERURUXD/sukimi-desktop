@@ -139,6 +139,9 @@ type homeWeek struct {
 	popKey           popFit
 	popUp            bool
 	popH             float32
+	popBody          ui.Element // 月历正文（每次重建换成新的），窗口变了据此重量
+	popCell          ui.Rect    // 点开的格子在正文里的位置
+	popAt, popView   ui.Rect    // 点开时格子与首页可见区在窗口里的位置
 	popOwner         string
 	stackAt          map[weekCoverMatch]stackFrom
 	tileAt           map[weekCoverMatch]ui.Rect
@@ -1103,11 +1106,33 @@ func popNeed(bodyW float32, entries []home.Entry) (cols int, need float32) {
 }
 
 // placePop 在点开格子时定浮层朝向与高度：这时正文与首页滚动区都已排好，取它们在窗口里的位置；
-// 浮层随正文一起新建，建的时候正文还没排版，量不到。anchor 是格子在正文里的位置。
-func (w *homeWeek) placePop(slot string, body, view ui.Element, anchor ui.Rect, need float32) {
-	b := body.Bounds()
-	w.popSlot = slot
-	w.popUp, w.popH = popSide(b.Y+anchor.Y, anchor.H, need, view.Bounds())
+// 浮层随正文一起新建，建的时候正文还没排版，量不到。cell 是格子在正文里的位置。
+func (w *homeWeek) placePop(slot string, body, view ui.Element, cell ui.Rect, need float32) {
+	w.popSlot, w.popBody, w.popCell = slot, body, cell
+	w.measurePop(view, need)
+}
+
+func (w *homeWeek) measurePop(view ui.Element, need float32) {
+	b := w.popBody.Bounds()
+	w.popAt = ui.Rect{X: b.X + w.popCell.X, Y: b.Y + w.popCell.Y, W: w.popCell.W, H: w.popCell.H}
+	w.popView = view.Bounds()
+	w.fitPop(need)
+}
+
+// fitPop 按记下的窗口位置定朝向与高度；可见区高度与内容要的高度记作 popKey，变了才重算。
+func (w *homeWeek) fitPop(need float32) {
+	w.popKey = popFit{w.popView.H, need}
+	w.popUp, w.popH = popSide(w.popAt.Y, w.popAt.H, need, w.popView)
+}
+
+// remeasurePop 在首页可见区尺寸变了（排版之后）时重量开着的浮层；朝向或高度变了返回 true。
+func (w *homeWeek) remeasurePop(view ui.Element) bool {
+	if w.popSlot == "" {
+		return false
+	}
+	up, h := w.popUp, w.popH
+	w.measurePop(view, w.popKey.need)
+	return up != w.popUp || h != w.popH
 }
 
 // popX 让浮层横向对着 anchor 居中，再夹进正文左右边。
@@ -1163,6 +1188,9 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 	// 朝向与高度在点开时按窗口位置定好（placePop）；没定过（如程序打开）就向下放、不截高
 	up, h := false, need
 	if w.popSlot == d.slot {
+		if w.popKey.need != need { // 开着时数据变了：按点开时的窗口位置重算
+			w.fitPop(need)
+		}
 		up, h = w.popUp, w.popH
 	}
 	scroll := h < need
