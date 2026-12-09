@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -346,5 +347,57 @@ func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
 	note := zh.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
 	if !h.tt.HasText(note) {
 		t.Errorf("没写「%s」；界面文字 %q", note, h.tt.Texts())
+	}
+}
+
+// 换作品时主按钮的封面色渐变过去，不是一下换掉；减少动画时一帧换好。
+func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
+	h := homeHarness(t)
+	h.tt.Resize(float32(1440), float32(900))
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.motionOn()
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(time.Second)
+	// 取主按钮左端圆角内侧一点，避开图标和字
+	fill := func() color.RGBA {
+		t.Helper()
+		r, _ := h.a.homePage.current()
+		m := h.a.homeManga(r)
+		next := "other"
+		if r.Target.Next {
+			next = "next"
+		}
+		btn, ok := h.tt.Find(zh.HomeContinueAction(next, m.title, r.Target.Chapter.Name))
+		if !ok {
+			t.Fatalf("找不到「%s」的继续阅读按钮：%q", m.title, h.tt.Texts())
+		}
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / 1440
+		return img.RGBAAt(int((btn.X+6)*k), int((btn.Y+btn.H/2)*k))
+	}
+	before := fill()
+	second := h.a.homeManga(h.a.homePage.reads[1])
+	h.click(zh.HomeSwitchManga(second.title))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(120 * time.Millisecond)
+	mid := fill()
+	h.tt.Advance(time.Second)
+	after := fill()
+	if before == after {
+		t.Fatalf("两部作品的主按钮同色 %v，测不出渐变", before)
+	}
+	if mid == before || mid == after {
+		t.Errorf("换作品 120ms 时主按钮已是 %v，应在 %v 与 %v 之间", mid, before, after)
+	}
+
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.tt.Frame()
+	first := h.a.homeManga(h.a.homePage.reads[0])
+	h.click(zh.HomeSwitchManga(first.title))
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Frame()
+	if got := fill(); got != before {
+		t.Errorf("减少动画时切回第一部，主按钮是 %v，应一帧变回 %v", got, before)
 	}
 }

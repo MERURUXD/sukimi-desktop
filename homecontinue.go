@@ -63,11 +63,10 @@ const (
 var (
 	contSwapAnim    = ui.Animation{Duration: 240 * time.Millisecond, Ease: flightEase}
 	contCoverAnim   = ui.Animation{Duration: 280 * time.Millisecond, Ease: flightEase}
-	contColorAnim   = ui.Animation{Duration: 340 * time.Millisecond, Ease: flightEase, Oklab: true}
+	contColorAnim   = ui.Animation{Duration: 340 * time.Millisecond, Ease: flightEase}
 	contHoverSpring = webSpring(240*time.Millisecond, 0.14)
 	contDeckSpring  = webSpring(420*time.Millisecond, 0.14)
 	contProgSpring  = webSpring(360*time.Millisecond, 0.08)
-	contFadeAnim    = ui.Animation{Duration: 180 * time.Millisecond, NonMotion: true}
 )
 
 type contProgress struct {
@@ -223,7 +222,7 @@ func (a *app) contCard(p *homePage, w float32) {
 		})
 	}
 	card.Children(func() {
-		swapped(func(_ homeRead, m *manga) { a.contAura(m, w, g.cover, tier) })
+		swapped(func(_ homeRead, m *manga) { a.contAura(p, m, w, g.cover, tier) })
 		if tier == contThree && others > 0 {
 			swapped(func(r homeRead, m *manga) {
 				a.contInfo(p, r, m, g, tier)
@@ -243,12 +242,57 @@ func (a *app) contCard(p *homePage, w float32) {
 	})
 }
 
-func contAnimColor(_ ui.Element, _ any, target style.Color) style.Color {
-	return target
+// contShadeSlot 是继续阅读里随作品换色的一处，每次建视图各取一次。
+type contShadeSlot uint8
+
+const (
+	contShadeAuraA contShadeSlot = iota
+	contShadeAuraB
+	contShadeWash
+	contShadeBar
+	contShadeButton
+	contShadeButtonText
+)
+
+// contShade 是某处颜色从 from 到 to 的渐变，k 从 0 走到 1。
+type contShade struct {
+	from, to style.Color
+	k        *ui.Animated
+	dark     bool
 }
 
-func contAnimFade(_ ui.Element, _ any, target float32) float32 {
-	return target
+func (s *contShade) at(k float32) style.Color {
+	if k >= 1 {
+		return s.to
+	}
+	return s.from.MixOklab(s.to, k)
+}
+
+// contColor 返回某处的封面色。卡片按作品、按数据整块重建，颜色就记在页上：换了作品或封面取色晚到时，
+// 新建的颜色从旧的那处此刻的样子渐变过去；颜色没变、刚换深浅色或减少动画时直接是新色。
+// mygo 先建新的再拆旧的，所以拆掉时还登记着自己，说明卡片整个没了，下次出现不该再渐变。
+func (p *homePage) contColor(slot contShadeSlot, target style.Color) func() style.Color {
+	c := ui.Current()
+	sh := &contShade{from: target, to: target, dark: ui.Untrack(c.Theme).Dark}
+	if was := p.contShades[slot]; was != nil && was.dark == sh.dark && !ui.Untrack(c.Preferences).ReduceMotion {
+		sh.from = was.at(was.k.Peek())
+	}
+	if sh.from == target {
+		sh.k = ui.NewAnimated(1, contColorAnim)
+	} else {
+		sh.k = ui.NewAnimated(0, contColorAnim)
+		sh.k.Set(1)
+	}
+	if p.contShades == nil {
+		p.contShades = map[contShadeSlot]*contShade{}
+	}
+	p.contShades[slot] = sh
+	ui.OnCleanup(func() {
+		if p.contShades[slot] == sh {
+			delete(p.contShades, slot)
+		}
+	})
+	return func() style.Color { return sh.at(sh.k.Get()) }
 }
 
 func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
@@ -272,26 +316,30 @@ func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
 }
 
 // contAura 在封面区身后铺两团收敛的封面色柔光，保持左侧文字区干净通透。
-func (a *app) contAura(m *manga, w float32, cov coverFrame, tier contTier) {
+func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier contTier) {
 	c := ui.Current()
 	bg := ui.Box().Key("contAura").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1)).IgnoreInput(true)
-	a1, a2 := contAuraColors(m, ui.Untrack(c.Theme))
+	t1, t2 := contAuraColors(m, ui.Untrack(c.Theme))
+	a1, a2 := p.contColor(contShadeAuraA, t1), p.contColor(contShadeAuraB, t2)
 	cx := (cov.x + cov.w/2) / max(w, 1)
 	cy := (cov.y + cov.h/2) / home.CardH
 	r1, r2 := float32(340), float32(260)
 	if tier == contCompact {
 		r1, r2 = 210, 160
 	}
-	bg.Children(func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.RadialGradient{
-			Center: ui.Point{X: cx, Y: cy}, Radius: r1, Oklab: true,
-			Stops: []ui.GradientStop{{Color: a1, At: 0}, {Color: a1.Alpha(0), At: 1}},
-		}))
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.RadialGradient{
-			Center: ui.Point{X: min(cx+0.12, 0.96), Y: min(cy+0.14, 0.92)}, Radius: r2, Oklab: true,
-			Stops: []ui.GradientStop{{Color: a2, At: 0}, {Color: a2.Alpha(0), At: 1}},
-		}))
+	glow := func(pt *ui.Painter, r ui.Rect, at ui.Point, radius float32, col style.Color) {
+		pt.FillRadialGradient(r, ui.RadialGradient{
+			Center: at, Radius: radius, Oklab: true,
+			Stops: []ui.GradientStop{{Color: col, At: 0}, {Color: col.Alpha(0), At: 1}},
+		}, 0)
+	}
+	bg.Draw(func(pt *ui.Painter, r ui.Rect) {
+		glow(pt, r, ui.Point{X: cx, Y: cy}, r1, ui.Untrack(a1))
+		glow(pt, r, ui.Point{X: min(cx+0.12, 0.96), Y: min(cy+0.14, 0.92)}, r2, ui.Untrack(a2))
 	})
+	repaint := func(style.Color, style.Color) { bg.Repaint() }
+	ui.Watch(a1, repaint)
+	ui.Watch(a2, repaint)
 }
 
 // contBackdrop 铺放大、重度模糊的封面，封面身后（左边在 coverX）加一团泛光，最上面盖罩子 veil（票据样式使用）。
@@ -494,7 +542,7 @@ func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.E
 	}
 	box := ui.Column().Key("contBookmark").Style(
 		style.Height(h), style.Padding(padV, padH), style.Radius(rowR),
-		style.Justify(style.Center), style.NoShrink(true), style.Background(coverWash(m, t)),
+		style.Justify(style.Center), style.NoShrink(true), style.Background(p.contColor(contShadeWash, coverWash(m, t))),
 	)
 	return box.Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0)).Children(func() {
@@ -541,15 +589,18 @@ func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.E
 				frac.Jump(p.contFrac)
 			}
 			p.contFracSet = true
+			ink := p.contColor(contShadeBar, accent)
 			ui.Watch(frac.Get, func(float32, float32) { bar.Repaint() })
+			ui.Watch(ink, func(style.Color, style.Color) { bar.Repaint() })
 			pages := g.pages
 			bar.Draw(func(pt *ui.Painter, rc ui.Rect) {
 				gap, segW, rad := contSegGeom(rc.W, pages, compact)
 				lit := frac.Peek() * float32(pages)
+				lc := ui.Untrack(ink)
 				for i := range pages {
 					col := track
 					if float32(i)+0.5 < lit {
-						col = accent
+						col = lc
 					}
 					pt.Fill(ui.Rect{X: rc.X + float32(i)*(segW+gap), Y: rc.Y, W: segW, H: rc.H}, col, rad)
 				}
@@ -575,16 +626,18 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 	}
 	label := msgs.HomeContinueAction(next, m.title, ch.Name)
 	hov := ui.NewSignal(false)
+	fill, ink := p.contColor(contShadeButton, accent), p.contColor(contShadeButtonText, on)
 	goOn := ui.ButtonBase().Key("continue").Label(label).Style(
 		style.Height(ctrlH), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(ctrlR),
-		style.NoShrink(true), style.Background(accent),
+		style.NoShrink(true), style.Background(fill),
 	)
 	goOn.OnHover(hov.Set)
 	goOn.Children(func() {
 		if !tight {
-			animIcon(iconPlay, 14, iconAnimOpts{Hovered: hov.Get, Color: on})
+			icon := animIcon(iconPlay, 14, iconAnimOpts{Hovered: hov.Get, Color: on, ColorOf: func() style.Color { return ui.Untrack(ink) }})
+			ui.Watch(ink, func(style.Color, style.Color) { icon.Repaint() })
 		}
-		ui.Text(msgs.CommonContinueReading()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
+		ui.Text(msgs.CommonContinueReading()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 	}).OnClick(act(func() { a.homeContinue(p, r) }))
 	a.entryAt(entryHome, goOn, ctrlR)
 	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).

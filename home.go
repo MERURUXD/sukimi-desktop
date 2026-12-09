@@ -26,6 +26,7 @@ type homePage struct {
 	// 继续阅读进度条上次停在哪
 	contFrac    float32
 	contFracSet bool
+	contShades  map[contShadeSlot]*contShade
 	recent      []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
 	hideKey     homeHideKey
 	opening     int
