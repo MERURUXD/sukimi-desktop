@@ -34,8 +34,7 @@ type morphSurface struct {
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
-	Role               glassRole
-	Optics             *glassOpticsParams
+	Reflect            *glassReflectParams // Component Lab 的反射覆写
 }
 
 var _ ui.Material = morphSurface{}
@@ -129,7 +128,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
 			platterTint: platterTint, dropTint: dropTint,
 			styleMix: m.StyleMix, alpha: alpha, frost: style == glassFrost,
-			role: m.Role, optics: m.Optics,
+			reflect: m.Reflect,
 		}, glassLookFor(p.Theme().Dark, style), m.Hover)
 	}
 }

@@ -705,7 +705,7 @@ func TestGlassSampleClipMatchesFullRender(t *testing.T) {
 		}},
 		{"morph-liquid", glassLiquid, 1, func() {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y)).Style(style.Width(box.W), style.Height(box.H)).Material(morphSurface{
-				Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: 16, StyleMix: 1, Alpha: 1, Role: glassRoleSurface,
+				Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: 16, StyleMix: 1, Alpha: 1,
 			})
 		}},
 		{"mygo-plugin-glass", glassMygo, 1, func() {
@@ -745,12 +745,11 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 			// -race 下改为直接校验核心 uniform 填充零分配。
 			if raceEnabled {
 				sh := glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}
-				res := resolveOptics(glassOpticsParams{}, min(sh.platter.W, sh.platter.H), l, 4, false)
 				ink := inkTarget(l.ink)
 				tintRGBA := [4]float32{0.2, 0.5, 0.9, 0.2}
 				v := glassShader.NewValues()
 				liqAllocs = testing.AllocsPerRun(20, func() {
-					fillLiquidGlassValues(v, sh, l, res, sh.platter, res.hair, 1, l.Bri, ink, tintRGBA, tintRGBA, 1)
+					fillLiquidGlassValues(v, sh, l, sh.platter, 4, l.Hair, 1, l.Bri, ink, tintRGBA, tintRGBA, 1, resolvedReflect{})
 				})
 				return
 			}
@@ -783,13 +782,13 @@ func BenchmarkGlassUniforms(b *testing.B) {
 		alpha:      1,
 	}
 	l := glassLookFor(false, glassLiquid)
-	res := resolveOptics(glassOpticsParams{}, min(sh.platter.W, sh.platter.H), l, 20, false)
+	ref := resolveReflect(glassReflectPreset(false), min(sh.platter.W, sh.platter.H), false)
 	ink := inkTarget(l.ink)
 	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
 	b.ReportAllocs()
 	for b.Loop() {
 		v := glassValuesPool.Get().(*shader.Values)
-		fillLiquidGlassValues(v, sh, l, res, sh.platter, res.hair, 1.5, l.Bri, ink, tint, tint, 1)
+		fillLiquidGlassValues(v, sh, l, sh.platter, 20, l.Hair, 1.5, l.Bri, ink, tint, tint, 1, ref)
 		glassValuesPool.Put(v)
 	}
 }

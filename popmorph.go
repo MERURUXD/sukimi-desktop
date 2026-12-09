@@ -251,7 +251,6 @@ func popLayers(v popView, src popSource, radius float32) {
 					AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
 					CardMinSide:        min(f.CardRect.W, f.CardRect.H),
 					Rev:                glassRev,
-					Role:               glassRoleSurface,
 				})
 				if f.GlassAlpha < 0.999 {
 					surf.Style(s.Opacity(f.GlassAlpha))

@@ -78,11 +78,10 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		th = darkTheme
 	}
 
-	// 1. 普通面板（与 navGlass 对比），光学等级同弹出面板
+	// 1. 普通面板（与 navGlass 对比）
 	wantPanel := renderStatic(dark, reduce, false, s.Color{}, false)
 	gotPanel := renderMorph(dark, reduce, morphSurface{
 		Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
-		Role: glassRoleSurface,
 	})
 	for ptName, pt := range points {
 		a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)

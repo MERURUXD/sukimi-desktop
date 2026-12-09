@@ -301,7 +301,7 @@ func runComponentLab() {
 		}
 		followMaximize(win)
 		win.OnClosed(func() {
-			setGlassOptics(glassOpticsParams{})
+			setGlassReflectLab(nil)
 			setKitPrefsOverride(kitPrefsOverride{})
 			mygo.App.Quit()
 		})
@@ -335,7 +335,7 @@ func (l *labState) resetAll() {
 	l.a11yHighContrast = false
 	setGlassTuning(false, glassDefaults(false))
 	setGlassTuning(true, glassDefaults(true))
-	setGlassOptics(glassOpticsParams{})
+	setGlassReflectLab(nil)
 	l.optics = newLabOpticsState()
 	l.iconSearch = ""
 	l.iconVariant = 0
@@ -380,12 +380,12 @@ func (l *labState) syncEnvironment() {
 	// 光学实验覆写仅在停留在液态玻璃光学页时生效，按当前深浅主题读取各自独立的参数槽，离开后自动恢复原版默认。
 	if l.page == labOptics {
 		l.optics.ensureReady(l.dark, l.sampleCovers)
-		wantOpt := *l.optics.current(l.dark)
-		if glassOpticsNow != wantOpt {
-			setGlassOptics(wantOpt)
+		want := *l.optics.current(l.dark)
+		if glassReflectLab == nil || *glassReflectLab != want {
+			setGlassReflectLab(&want)
 		}
-	} else if glassOpticsNow.Active {
-		setGlassOptics(glassOpticsParams{})
+	} else if glassReflectLab != nil {
+		setGlassReflectLab(nil)
 	}
 	// 无障碍预览同步到 kitPrefsPreview
 	setKitPrefsOverride(kitPrefsOverride{
@@ -444,7 +444,7 @@ func (l *labState) view() {
 	}
 	ui.Watch(func() env { return env{epoch.Get(), c.Preferences()} }, func(env, env) {
 		l.syncEnvironment()
-		look.Set(labLook{dark: l.dark, prefs: kitPrefs(), glass: glassStyleNow, optics: glassOpticsNow.Active})
+		look.Set(labLook{dark: l.dark, prefs: kitPrefs(), glass: glassStyleNow, optics: glassReflectLab != nil})
 	})
 
 	type knobs struct{ resets, material, backdrop, text, zoom int }

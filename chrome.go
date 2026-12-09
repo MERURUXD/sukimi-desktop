@@ -49,15 +49,15 @@ func onBack(fn func()) {
 	ui.Shortcut(backMods, backKey, cb)
 }
 
-// navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
-// 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
+// navGlass 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；
+// 1 DIP 透明边用于占位，保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleSurface}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
+	return e.Material(liquid{}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
-// sidebarGlass 用于主侧栏等大面积常驻玻璃：接入实机定型的浅/深色双模糊与轮廓锚定三环外部环境反射（受设置开关控制）。
+// sidebarGlass 是主侧栏的玻璃：同 navGlass，设置开着「外部环境反射」时再叠加反射层。
 func sidebarGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleAmbient}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
+	return e.Material(liquid{ambient: true}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
@@ -90,9 +90,9 @@ func (a *app) windowButtons() ui.Element {
 
 func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 	m := locales.In(c.Locale())
-	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
+	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
 	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))
-	return caps.Material(liquid{}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).Children(func() {
+	return navGlass(caps).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
 			hov := ui.NewSignal(false)
 			b := ui.ButtonBase().Label(label).Tooltip(label).Style(

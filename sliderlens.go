@@ -98,11 +98,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	var tint [4]float32
 	var tone [2]float32
 	var rimLight [3]float32
-	optics := glassOpticsNow
-	opticsFlags := [4]float32{1, 1, 0, -1}
-	opticsRefract := [4]float32{4.0, 1.5, 0, 0}
-	var opticsReflect, opticsReflectGain, opticsDualGlow, opticsMultiSample [4]float32
-	var captureMargin float32
+	var ref resolvedReflect
 
 	rimRamp := 0.62 + 0.38*opt
 	switch kind {
@@ -138,36 +134,10 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 			tone = [2]float32{sat, bri}
 			rimLight = [3]float32{0.72 * (0.25 + 0.75*lift), hair * (0.35 + 0.65*lift), 0.18 * lift}
 		}
-		if optics.Active {
-			res := resolveOptics(optics, short, glassLookFor(dark, glassLiquid), rim, false)
-			rim = min(rim*min(max(optics.RimScale, 0), 2.5), short*0.48)
-			shift = rim * params.shiftRatio * edgeScale * min(max(optics.ShiftScale, 0), 3.0) * opt
-			disp = min(disp*min(max(optics.DispersionScale, 0), 3.0), 0.5)
-			if !optics.InternalRefract {
-				rim, shift, disp = 0, 0, 0
-			}
-			opticsFlags = res.flags
-			opticsRefract = res.refract
-			opticsReflect = res.reflectGeom
-			opticsReflectGain = res.reflectGain
-			opticsReflectGain[0] *= lift
-			opticsDualGlow = res.dualGlow
-			opticsDualGlow[0] *= lift
-			opticsMultiSample = res.multiSample
-			var need float32
-			if optics.InternalRefract && optics.CrossBoundary && optics.RefractDir > 0 && shift > 0 {
-				need = max(need, shift*(1+disp)+2)
-			}
-			if optics.EnvReflect && (opticsReflectGain[0] > 0.001 || opticsDualGlow[0] > 0.001) && opticsReflect[0] > 0 {
-				maxOut := opticsReflect[0] + opticsRefract[3]
-				if optics.MultiDistance {
-					maxOut = opticsReflect[0]*(1+0.75*opticsMultiSample[1]) + opticsRefract[3]*1.45
-				}
-				need = max(need, maxOut+2)
-			}
-			if need > 0 {
-				captureMargin = min(float32(int(need+0.999)), opticsCaptureCap)
-			}
+		if glassReflectLab != nil {
+			ref = resolveReflect(*glassReflectLab, short, false)
+			ref.gain[0] *= lift
+			ref.glow[0] *= lift
 		}
 	case sliderLensStandard:
 		// MyGo 标准玻璃：干净折射、无色散、不读液态玻璃调参。
@@ -201,10 +171,10 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	}
 
 	drawArea := area
-	if captureMargin > 0 {
-		drawArea = ui.Rect{X: area.X - captureMargin, Y: area.Y - captureMargin, W: area.W + 2*captureMargin, H: area.H + 2*captureMargin}
-		local.X += captureMargin
-		local.Y += captureMargin
+	if m := ref.captureMargin; m > 0 {
+		drawArea = ui.Rect{X: area.X - m, Y: area.Y - m, W: area.W + 2*m, H: area.H + 2*m}
+		local.X += m
+		local.Y += m
 	}
 
 	lightShift := min(max(params.lightShiftX, -1), 1)
@@ -232,19 +202,17 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 		Vec4(uLensLight, localLightX, localLightY, lightRad, lightStr).
 		Vec2(uLensLightDir, float32(ldx), float32(ldy)).
 		Float(uLensAlpha, alpha).
-		Vec4(uLensOpticsFlags, opticsFlags[0], opticsFlags[1], opticsFlags[2], opticsFlags[3]).
-		Vec4(uLensOpticsRefract, opticsRefract[0], opticsRefract[1], opticsRefract[2], opticsRefract[3]).
-		Vec4(uLensOpticsReflect, opticsReflect[0], opticsReflect[1], opticsReflect[2], opticsReflect[3]).
-		Vec4(uLensOpticsReflectGain, opticsReflectGain[0], opticsReflectGain[1], opticsReflectGain[2], opticsReflectGain[3]).
-		Vec4(uLensOpticsDualGlow, opticsDualGlow[0], opticsDualGlow[1], opticsDualGlow[2], opticsDualGlow[3]).
-		Vec4(uLensOpticsMultiSample, opticsMultiSample[0], opticsMultiSample[1], opticsMultiSample[2], opticsMultiSample[3])
+		Vec4(uLensReflectGeom, ref.geom[0], ref.geom[1], ref.geom[2], ref.geom[3]).
+		Vec4(uLensReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3]).
+		Vec4(uLensReflectGlow, ref.glow[0], ref.glow[1], ref.glow[2], ref.glow[3]).
+		Vec4(uLensReflectMulti, ref.multi[0], ref.multi[1], ref.multi[2], ref.multi[3]).
+		Float(uLensReflectBlur, ref.blur)
 	shOpts := shader.Options{
 		Values:       v,
 		BackdropBlur: max(params.blur, 0),
 	}
-	if captureMargin > 0 {
-		drawClip := ui.Rect{X: area.X - 1, Y: area.Y - 1, W: area.W + 2, H: area.H + 2}
-		p.Clip(drawClip, 0, func() {
+	if ref.captureMargin > 0 {
+		p.Clip(area, 0, func() {
 			sliderLensShader.Draw(p, drawArea, shOpts)
 		})
 	} else {
@@ -302,12 +270,11 @@ var RimLight vec3
 var Light vec4
 var LightDir vec2
 var Alpha float
-var OpticsFlags vec4
-var OpticsRefract vec4
-var OpticsReflect vec4
-var OpticsReflectGain vec4
-var OpticsDualGlow vec4
-var OpticsMultiSample vec4
+var ReflectGeom vec4
+var ReflectGain vec4
+var ReflectGlow vec4
+var ReflectMulti vec4
+var ReflectBlur float
 
 func sdCapsuleGrad(p vec2, r vec4, rad float) vec3 {
 	h := r.zw * 0.5
@@ -346,39 +313,15 @@ func snellLens(d float) float {
 		return 0.0
 	}
 	u := 1.0 - max(d, 0.0)
-	p := OpticsRefract.x
-	ior := OpticsRefract.y
-	if p <= 0.0 {
-		p = 4.0
-	}
-	if ior <= 1.01 {
-		ior = 1.5
-	}
-	var a float
-	var b float
-	if abs(p-4.0) < 0.01 {
-		v := max(1.0-u*u*u*u, 0.0)
-		a = sqrt(v * sqrt(v))
-		b = u * u * u
-	} else {
-		up := pow(max(u, 0.00001), p)
-		v := max(1.0-up, 0.0)
-		a = pow(max(v, 0.000001), 1.0-1.0/p)
-		if v <= 0.0 {
-			a = 0.0
-		}
-		b = pow(max(u, 0.00001), p-1.0)
-	}
+	v := max(1.0-u*u*u*u, 0.0)
+	a := sqrt(v * sqrt(v))
+	b := u * u * u
 	n := sqrt(a*a + b*b)
-	if n <= 0.00001 {
-		return 0.0
-	}
 	s := b / n
 	c := a / n
-	st := s / ior
+	st := s / 1.5
 	ct := sqrt(max(1.0-st*st, 0.0))
-	norm := sqrt(max(ior*ior-1.0, 0.0001))
-	return (s*ct - c*st) / (c*ct + s*st) / norm
+	return (s*ct - c*st) / (c*ct + s*st) / 1.1180340
 }
 
 func sampleBg(p vec2) vec3 {
@@ -462,16 +405,6 @@ func softClip3(v vec3, lim float) vec3 {
 	return v / (vec3(1.0, 1.0, 1.0) + abs(v)/lim)
 }
 
-func sampleLensRefract(q vec2, allowCross bool) vec3 {
-	if !allowCross {
-		fi := sdCapsuleGrad(q, Box, Radius)
-		if fi.x > 0.0 {
-			q -= fi.yz * fi.x
-		}
-	}
-	return sampleBg(q)
-}
-
 func saturateBy(c vec3, s float) vec3 {
 	l := dot(c, vec3(0.213, 0.715, 0.072))
 	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
@@ -494,34 +427,34 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	center := Box.xy + Box.zw*0.5
 	base := center + (pos-center)/(1.0+max(Zoom, 0.0))
 	k := vec2(0.0, 0.0)
-	if OpticsFlags.x > 0.5 && Rim > 0.0 && t < Rim {
+	if Rim > 0.0 && t < Rim {
 		s := snellLens(t / Rim)
-		k = info.yz * (Shift * s * OpticsFlags.w)
+		k = -info.yz * (Shift * s)
 	}
-	allowCross := OpticsFlags.y > 0.5
 	var c vec3
 	if Dispersion > 0.0 && (k.x != 0.0 || k.y != 0.0) {
-		r := sampleLensRefract(base+k*(1.0+Dispersion), allowCross).r
-		g := sampleLensRefract(base+k, allowCross).g
-		b := sampleLensRefract(base+k*(1.0-Dispersion), allowCross).b
+		r := sampleBg(base + k*(1.0+Dispersion)).r
+		g := sampleBg(base + k).g
+		b := sampleBg(base + k*(1.0-Dispersion)).b
 		c = vec3(r, g, b)
 	} else {
-		c = sampleLensRefract(base+k, allowCross)
+		c = sampleBg(base + k)
 	}
 	c = saturateBy(c, Tone.x)
 	c = clamp(c*Tone.y, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 	c = mix(c, Tint.rgb, Tint.a)
-	if OpticsFlags.z > 0.5 && OpticsReflect.z > 0.0 && (OpticsReflectGain.x > 0.001 || OpticsDualGlow.x > 0.001) && t < OpticsReflect.z {
+	// 环境反射层只在 Component Lab 里打开，叠加在折射底色之上，不改折射采样。
+	if ReflectGeom.z > 0.0 && (ReflectGain.x > 0.001 || ReflectGlow.x > 0.001) && t < ReflectGeom.z {
 		n := smoothCapsuleNormal(pos, Box, Radius)
-		outsideDist := OpticsReflect.x
-		insideDist := OpticsReflect.y
-		bandDepth := OpticsReflect.z
-		falloffPow := OpticsReflect.w
-		envBlur := OpticsRefract.w
+		outsideDist := ReflectGeom.x
+		insideDist := ReflectGeom.y
+		bandDepth := ReflectGeom.z
+		falloffPow := ReflectGeom.w
+		envBlur := ReflectBlur
 		u := clamp(t/bandDepth, 0.0, 1.0)
 		e := 1.0 - u
 		wBloom := pow(e*e*(3.0-2.0*e), falloffPow*0.5)
-		rEdge := t / max(OpticsDualGlow.y, 0.8)
+		rEdge := t / max(ReflectGlow.y, 0.8)
 		wRim := exp(-rEdge * rEdge)
 
 		var seenBloomLin vec3
@@ -531,18 +464,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		envMaskBloom := 0.0
 		envMaskRim := 0.0
 
-		if OpticsMultiSample.x > 0.5 {
+		if ReflectMulti.x > 0.5 {
 			edgePos := pos + n*t
-			spread := OpticsMultiSample.y
-			farBias := OpticsMultiSample.z
-			insideFar := OpticsMultiSample.w
+			spread := ReflectMulti.y
+			farBias := ReflectMulti.z
+			insideFar := ReflectMulti.w
 			pNear := edgePos + n*max(outsideDist*(1.0-0.55*spread), 6.0)
 			pMid := edgePos + n*outsideDist
 			pFar := edgePos + n*(outsideDist*(1.0+0.75*spread))
 			vNear := 1.0
 			vMid := 1.0
 			vFar := 1.0
-			if OpticsReflectGain.w > 0.5 {
+			if ReflectGain.w > 0.5 {
 				vNear = backdropAt(pNear).a
 				vMid = backdropAt(pMid).a
 				vFar = backdropAt(pFar).a
@@ -577,7 +510,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			seenPos := pos + n*outsideDist
 			underPos := pos - n*insideDist
 			envMask := 1.0
-			if OpticsReflectGain.w > 0.5 {
+			if ReflectGain.w > 0.5 {
 				midA := backdropAt(pos + n*(outsideDist*0.5)).a
 				farA := backdropAt(seenPos).a
 				envMask = clamp(0.35*midA+0.65*farA, 0.0, 1.0)
@@ -596,14 +529,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			bloomDelta := seenBloomLin - underBloomLin
 			rimDelta := seenRimLin - underRimLin
 			rimMask := smoothstep(0.015, 0.20, length(rimDelta))
-			glowChroma := max(OpticsDualGlow.w, 0.5)
+			glowChroma := max(ReflectGlow.w, 0.5)
 			seenRimChroma := saturateLinear(seenRimLin, glowChroma)
 			baseLin := srgbToLinear(c)
-			posBloom := saturateLinear(softClip3(max(bloomDelta, vec3(0.0, 0.0, 0.0))*OpticsReflectGain.y, OpticsReflectGain.z), glowChroma)
-			outLin := clamp(baseLin+posBloom*(vec3(1.0, 1.0, 1.0)-baseLin)*(wBloom*OpticsReflectGain.x*OpticsDualGlow.z*envMaskBloom), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
-			posRim := saturateLinear(softClip3(max(rimDelta, vec3(0.0, 0.0, 0.0))*OpticsReflectGain.y, OpticsReflectGain.z), glowChroma)
+			posBloom := saturateLinear(softClip3(max(bloomDelta, vec3(0.0, 0.0, 0.0))*ReflectGain.y, ReflectGain.z), glowChroma)
+			outLin := clamp(baseLin+posBloom*(vec3(1.0, 1.0, 1.0)-baseLin)*(wBloom*ReflectGain.x*ReflectGlow.z*envMaskBloom), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+			posRim := saturateLinear(softClip3(max(rimDelta, vec3(0.0, 0.0, 0.0))*ReflectGain.y, ReflectGain.z), glowChroma)
 			rimEmit := clamp(posRim*1.1+seenRimChroma*(rimMask*0.28), vec3(0.0, 0.0, 0.0), vec3(1.4, 1.4, 1.4))
-			outLin = clamp(outLin+rimEmit*(vec3(1.0, 1.0, 1.0)-outLin*0.55)*(wRim*OpticsDualGlow.x*rimMask*envMaskRim), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+			outLin = clamp(outLin+rimEmit*(vec3(1.0, 1.0, 1.0)-outLin*0.55)*(wRim*ReflectGlow.x*rimMask*envMaskRim), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 			c = linearToSrgb(outLin)
 		}
 	}
@@ -629,24 +562,23 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 
 var (
-	uLensBox               = sliderLensShader.Uniform("Box")
-	uLensRadius            = sliderLensShader.Uniform("Radius")
-	uLensRim               = sliderLensShader.Uniform("Rim")
-	uLensShift             = sliderLensShader.Uniform("Shift")
-	uLensDispersion        = sliderLensShader.Uniform("Dispersion")
-	uLensZoom              = sliderLensShader.Uniform("Zoom")
-	uLensTint              = sliderLensShader.Uniform("Tint")
-	uLensTone              = sliderLensShader.Uniform("Tone")
-	uLensRimLight          = sliderLensShader.Uniform("RimLight")
-	uLensLight             = sliderLensShader.Uniform("Light")
-	uLensLightDir          = sliderLensShader.Uniform("LightDir")
-	uLensAlpha             = sliderLensShader.Uniform("Alpha")
-	uLensOpticsFlags       = sliderLensShader.Uniform("OpticsFlags")
-	uLensOpticsRefract     = sliderLensShader.Uniform("OpticsRefract")
-	uLensOpticsReflect     = sliderLensShader.Uniform("OpticsReflect")
-	uLensOpticsReflectGain = sliderLensShader.Uniform("OpticsReflectGain")
-	uLensOpticsDualGlow    = sliderLensShader.Uniform("OpticsDualGlow")
-	uLensOpticsMultiSample = sliderLensShader.Uniform("OpticsMultiSample")
+	uLensBox          = sliderLensShader.Uniform("Box")
+	uLensRadius       = sliderLensShader.Uniform("Radius")
+	uLensRim          = sliderLensShader.Uniform("Rim")
+	uLensShift        = sliderLensShader.Uniform("Shift")
+	uLensDispersion   = sliderLensShader.Uniform("Dispersion")
+	uLensZoom         = sliderLensShader.Uniform("Zoom")
+	uLensTint         = sliderLensShader.Uniform("Tint")
+	uLensTone         = sliderLensShader.Uniform("Tone")
+	uLensRimLight     = sliderLensShader.Uniform("RimLight")
+	uLensLight        = sliderLensShader.Uniform("Light")
+	uLensLightDir     = sliderLensShader.Uniform("LightDir")
+	uLensAlpha        = sliderLensShader.Uniform("Alpha")
+	uLensReflectGeom  = sliderLensShader.Uniform("ReflectGeom")
+	uLensReflectGain  = sliderLensShader.Uniform("ReflectGain")
+	uLensReflectGlow  = sliderLensShader.Uniform("ReflectGlow")
+	uLensReflectMulti = sliderLensShader.Uniform("ReflectMulti")
+	uLensReflectBlur  = sliderLensShader.Uniform("ReflectBlur")
 
 	sliderLensValuesPool = sync.Pool{New: func() any { return sliderLensShader.NewValues() }}
 )
