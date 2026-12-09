@@ -24,6 +24,15 @@ func (a *app) downloadSettingsView() {
 	if s == nil {
 		return
 	}
+	// 重试载入会换一份新状态（晚到的旧结果写回旧的那份即作废），这里跟着当前那份重绑。
+	ui.DynamicOn(live(func() *downloadSettingsState { return a.downloadSettings }), func(s *downloadSettingsState) {
+		if s != nil {
+			a.serverDownloadSettings(m, s)
+		}
+	})
+}
+
+func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsState) {
 	type dlViewKey struct {
 		loading    bool
 		saving     bool
