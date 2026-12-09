@@ -716,6 +716,7 @@ func TestUpdatesReloadsWhileShownAfterChange(t *testing.T) {
 
 // 更新页开着过零点：「今天」的分组改称「昨天」，不等重开页面。
 func TestUpdatesDayLabelsTurnAtMidnight(t *testing.T) {
+	heavyTest(t)
 	h := updatesHarness(t, 3)
 	h.settle()
 	if !h.hasTextLike(zh.FormatToday(), "") {
