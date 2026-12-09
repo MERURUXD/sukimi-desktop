@@ -532,15 +532,6 @@ func heatDayLabels(s home.Stats, ink statsInk) {
 	})
 }
 
-type heatGrowKey struct{ i int }
-
-type (
-	heatTipX struct{}
-	heatTipY struct{}
-)
-
-type heatHover struct{ cur, prev, last int }
-
 // 用单次 Draw 自绘以省去 371 个独立盒子的每帧排版开销；最新一周贴右，卡片变窄时从左边裁掉旧的几周。
 func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span string) {
 	full := heatWidth(weeks)
@@ -576,13 +567,32 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 			hvSig.Set(-1)
 		}
 	})
-	ui.Effect(func() {
-		hvSig.Get()
+	// 指着的格子弹大，刚离开的那格从当时的大小缩回去
+	grow := ui.NewAnimated(0, heatHoverGrow)
+	shrink := ui.NewAnimated(0, heatHoverGrow)
+	prev := -1
+	ui.Watch(hvSig.Get, func(i, old int) {
+		if old >= 0 {
+			prev = old
+			shrink.Jump(grow.Peek())
+			shrink.Set(0)
+		}
+		if i >= 0 {
+			grow.Jump(0)
+			grow.Set(1)
+		}
 		box.Repaint()
 	})
+	repaint := func(float32, float32) { box.Repaint() }
+	ui.Watch(grow.Get, repaint)
+	ui.Watch(shrink.Get, repaint)
 	enterAt := p.stats.enterAt
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		cur := hvSig.Peek()
+		back := -1
+		if prev != cur && shrink.Peek() > 0.001 {
+			back = prev
+		}
 		x0 := r.X + r.W - full
 		t := time.Duration(math.MaxInt64)
 		if !enterAt.IsZero() && !kitPainterPrefs(pt).ReduceMotion {
@@ -603,18 +613,25 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 				for row := range 7 {
 					j := (hidden+col)*7 + row
 					lv := home.HeatLevel(heat[j])
-					if lv < 0 || j == cur {
+					if lv < 0 || j == cur || j == back {
 						continue
 					}
 					cx, cy := x0+float32(col*heatStep)+heatCell/2, r.Y+heatTop+float32(row*heatStep)+heatCell/2
 					pt.Fill(heatSquare(cx, cy, heatCell*pop), fadeColor(ink.cell[lv], fade), heatR*pop)
 				}
 			}
-			if cur >= 0 {
-				col, row := cur/7-hidden, cur%7
-				sz := float32(heatCell * heatGrowTo)
+			// 放大的格子最后画，压在相邻格子上
+			big := func(j int, k float32) {
+				col, row := j/7-hidden, j%7
+				sz := heatCell * (1 + (heatGrowTo-1)*k)
 				cx, cy := x0+float32(col*heatStep)+heatCell/2, r.Y+heatTop+float32(row*heatStep)+heatCell/2
-				pt.Fill(heatSquare(cx, cy, sz), ink.cell[home.HeatLevel(heat[cur])], heatR*sz/heatCell)
+				pt.Fill(heatSquare(cx, cy, sz), ink.cell[home.HeatLevel(heat[j])], heatR*sz/heatCell)
+			}
+			if back >= 0 {
+				big(back, shrink.Peek())
+			}
+			if cur >= 0 {
+				big(cur, grow.Peek())
 			}
 		})
 		if moving {

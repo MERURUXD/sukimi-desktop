@@ -406,3 +406,53 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 		}
 	}
 }
+
+// 指着的格子弹大、移开后缩回，都要走过一段，而不是一下变大变小。
+func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.tt.Resize(testerW, 900)
+	h.connect()
+	h.until("阅读统计", func() bool {
+		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Advance(5 * time.Second)
+	heat, ok := h.tt.Find(zh.HomeStatsHeatAria(zh.HomeStatsRangeWeeks(34)))
+	if !ok {
+		t.Fatalf("没找到热力图；界面文字 %q", h.tt.Texts())
+	}
+	// 今天（周三）在最后一列第三行，放大到头时伸出约 3.6，盖满左边 3 宽的空隙。
+	// 弹簧一帧走约一个像素：远端（离格子 3）刚指上去时还露底，近端（离格子 1）刚移开时还盖着。
+	cell := ui.Point{X: heat.X + heat.W - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2}
+	gap := func(far bool) [4]uint8 {
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / testerW
+		x := cell.X - heatCell/2 - 0.5
+		if far {
+			x = cell.X - heatCell/2 - heatGap + 0.5
+		}
+		c := img.RGBAAt(int(x*k), int(cell.Y*k))
+		return [4]uint8{c.R, c.G, c.B, c.A}
+	}
+	bare := gap(true)
+	h.tt.MoveTo(cell)
+	h.tt.Frame()
+	if got := gap(true); got != bare {
+		t.Errorf("刚指上去第一帧格子就放大到头：空隙 %v，原本 %v", got, bare)
+	}
+	h.tt.Advance(time.Second)
+	full := gap(true)
+	if full == bare || gap(false) != full {
+		t.Fatalf("指着的格子没放大：空隙 %v / %v，原本 %v", full, gap(false), bare)
+	}
+	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
+	h.tt.Frame()
+	if got := gap(false); got == bare {
+		t.Errorf("移开后第一帧格子就缩回：贴着格子的空隙 %v，原本 %v", got, bare)
+	}
+	h.tt.Advance(time.Second)
+	if got := gap(false); got != bare {
+		t.Errorf("移开后格子没缩回：空隙 %v，原本 %v", got, bare)
+	}
+}
