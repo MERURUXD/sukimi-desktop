@@ -51,17 +51,22 @@ func textLink(key, label string, do func()) ui.Element {
 }
 
 // choiceTabs 选一项：放得下时用紧凑胶囊分段（32 高，与 choiceChips 等高），放不下时换成能折行的胶囊组，避免分段撑出面板。
-// 宽度按上一帧量到的容器宽度判断，首帧当作放得下。改选通过 *selected + touch；调用方用 Watch 接副作用。
+// 宽度按排版量到的容器宽度判断（随宽度变化换样式），量到之前当作放得下。改选通过 *selected + touch；调用方用 Watch 接副作用。
 func choiceTabs(key string, selected *int, labels ...string) {
-	box := ui.Column().Key(key + "-box").Style(style.Align(style.Start))
-	avail := box.LayoutBounds().W
+	box := ui.Column().Key(key+"-box").Style(style.Width(style.Fill), style.Align(style.Start))
 	need := capsuleTabsWidth(sizeSM, labels)
+	size := box.Size()
 	box.Children(func() {
-		if avail <= 0 || need <= avail {
-			capsuleTabsWith(selected, capsuleTabsOpts{Size: sizeSM}, labels...).Key(key)
-			return
-		}
-		choiceChips(key, selected, labels...)
+		ui.DynamicOn(func() bool {
+			w := size.Get().Width
+			return w <= 0 || need <= w
+		}, func(fits bool) {
+			if fits {
+				capsuleTabsWith(selected, capsuleTabsOpts{Size: sizeSM}, labels...).Key(key)
+				return
+			}
+			choiceChips(key, selected, labels...)
+		})
 	})
 }
 

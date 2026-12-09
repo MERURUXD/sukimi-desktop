@@ -152,3 +152,36 @@ func TestPilotCoverAndNSFW(t *testing.T) {
 	}
 	pilotReports(t, tt)
 }
+
+// choiceTabs 按排版量到的宽度选样式：放不下时换成能折行的胶囊组，加宽后换回分段。
+func TestChoiceTabsFollowsMeasuredWidth(t *testing.T) {
+	labels := []string{"Reading", "Completed", "On hold", "Dropped", "Plan to read", "Rereading"}
+	sel := 0
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(appTheme(false, false))
+		ui.Column().Style(style.Width(style.Fill), style.Padding(20)).Children(func() {
+			choiceTabs("status", &sel, labels...)
+		})
+	}, 300, 400)
+	tt.Frame()
+	tt.Frame()
+	wrapped := func() bool {
+		t.Helper()
+		first, ok1 := tt.Find(labels[0])
+		last, ok2 := tt.Find(labels[len(labels)-1])
+		if !ok1 || !ok2 {
+			t.Fatalf("找不到选项；界面文字 %q", tt.Texts())
+		}
+		return last.Y > first.Y+1
+	}
+	if !wrapped() {
+		t.Fatal("放不下时没有换成能折行的胶囊组")
+	}
+	tt.Resize(1200, 400)
+	tt.Frame()
+	tt.Frame()
+	if wrapped() {
+		t.Fatal("放得下时没有换回分段")
+	}
+	pilotReports(t, tt)
+}
