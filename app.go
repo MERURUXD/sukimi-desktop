@@ -169,6 +169,7 @@ type app struct {
 	reader          *reader
 	awakeRelease    func() // 阅读时屏幕常亮的解除函数
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
+	readerTab       int    // 阅读设置停在哪一栏，下次打开仍在这一栏
 	windowAway      bool   // 窗口藏到托盘或最小化了
 	entry           string // 进阅读器时点的入口
 	doors           map[string]readerDoor

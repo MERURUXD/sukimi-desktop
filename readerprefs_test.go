@@ -17,6 +17,13 @@ func savedConfig(h *harness) *config {
 	return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 }
 
+// panelTab 切到阅读设置的某一栏。
+func panelTab(h *harness, label string) {
+	h.t.Helper()
+	h.click(label)
+	h.tt.Frame()
+}
+
 // panelClick 在阅读设置面板里滚到这一项再点；面板比窗口矮时要滚。
 // 名称和开关同名时 Click 点到开关。再按面板宽度点右边会把刚拨开的开关拨回去。
 func panelClick(h *harness, label string) {
@@ -108,6 +115,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 		t.Fatalf("关了自动进下一话，长条还接了下一话：%d 页", n)
 	}
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabControls())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderAutoNext()) })
 	panelClick(h, zh.ReaderAutoNext())
 	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
@@ -166,6 +174,7 @@ func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 	act(func() { h.a.setDouble(true) })()
 	h.until("双页按屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabControls())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
 	panelClick(h, zh.ReaderIncreasePreloadScreen())
 	h.until("预加载 4 屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
@@ -180,6 +189,7 @@ func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 func TestPreloadStepperSaves(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabControls())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadPages()) })
 	panelClick(h, zh.ReaderIncreasePreload())
 	h.until("预加载 4 页", func() bool { return h.tt.HasText(zh.ReaderPreload(4)) })
@@ -191,6 +201,7 @@ func TestPreloadStepperSaves(t *testing.T) {
 func TestBackgroundChoiceColorsReader(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabPicture())
 	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
 	h.until("设置面板", func() bool { return h.tt.HasText(black) })
 	panelClick(h, black)
@@ -391,10 +402,11 @@ func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 	h.until("设置面板", func() bool { return h.tt.HasText(fit) })
 	pickMenu(h, fit, zh.ReaderFitWidth())
 	h.until("换适配", func() bool { return h.a.reader.fit == "width" })
-	tap := zh.SettingsPickerAria(zh.SettingsTapZones(), zh.ReaderTapAutomatic())
-	if !h.tt.HasText(tap) {
+	if !h.tt.HasText(zh.SettingsPickerAria(zh.SettingsReaderFit(), zh.ReaderFitWidth())) {
 		t.Fatal("在面板里选了缩放适配，面板跟着关了")
 	}
+	panelTab(h, zh.ReaderTabControls())
+	tap := zh.SettingsPickerAria(zh.SettingsTapZones(), zh.ReaderTapAutomatic())
 	for range 20 {
 		r, _ := h.tt.Find(tap)
 		if r.Y+r.H < 640 {

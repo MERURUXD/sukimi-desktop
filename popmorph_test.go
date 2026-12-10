@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -836,6 +837,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
+	act(func() { h.a.readerTab = 1 })()
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(time.Second)
 	r := h.a.reader
@@ -917,6 +919,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	h.tt.Advance(time.Second)
 
+	act(func() { h.a.readerTab = 1 })()
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(400 * time.Millisecond)
 	r := h.a.reader
@@ -931,6 +934,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到画面增强子菜单；界面文字 %q", h.tt.Texts())
 	}
+	fullImg := h.tt.Image()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 	if h.a.menus["reader-enhance"] != nil {
@@ -956,9 +960,11 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	if r.pop != popNone {
 		t.Fatal("点击设置按钮后未触发关闭")
 	}
+	// 父面板这一帧已开始收起，采样点的底色会微动；只要离「没展开」比离「完整尺寸」近，就没跳变
 	firstCloseImg := h.tt.Image()
-	if got, want := firstCloseImg.RGBAAt(farX, farY), beforeOpenImg.RGBAAt(farX, farY); got != want {
-		t.Errorf("子菜单展开中途关闭父面板时，子菜单瞬间跳变到了完整尺寸：got=%v want=%v", got, want)
+	got, before, full := firstCloseImg.RGBAAt(farX, farY), beforeOpenImg.RGBAAt(farX, farY), fullImg.RGBAAt(farX, farY)
+	if rgbaDist(got, before) >= rgbaDist(got, full) {
+		t.Errorf("子菜单展开中途关闭父面板时，子菜单瞬间跳变到了完整尺寸：got=%v 未展开=%v 完整=%v", got, before, full)
 	}
 
 	h.tt.Advance(450 * time.Millisecond)
@@ -1076,4 +1082,9 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 			}
 		})
 	}
+}
+
+func rgbaDist(a, b color.RGBA) int {
+	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+	return d(a.R, b.R) + d(a.G, b.G) + d(a.B, b.B)
 }

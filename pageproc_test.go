@@ -353,6 +353,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
 	panelClick(h, zh.ReaderDoublePage())
 	h.until("双页", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
+	panelTab(h, zh.ReaderTabPicture())
 	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
 	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
 	slider, _ := h.tt.Find(zh.ReaderWarmth())
