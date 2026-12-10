@@ -433,7 +433,9 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 						style.Width(func() float32 { return starSize * fills[i].Get() }),
 						style.Height(starSize), style.Overflow(style.Clip),
 					).Children(func() {
+						// 图标默认在容器里居中，裁剪宽度变化时要固定图标的位置。
 						ui.Icon(iconStarFill).Style(
+							style.Position(style.Absolute), style.Left(0), style.Top(0),
 							style.Width(starSize), style.Height(starSize), style.TextColor(accent),
 							style.Opacity(litAnim[i].Get), style.Origin(0.5, 0.5),
 							style.Scale(func() float32 { return pops[i].Get() }),

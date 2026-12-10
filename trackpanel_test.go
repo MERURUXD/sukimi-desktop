@@ -317,11 +317,13 @@ func absDiff(a, b uint8) int {
 
 func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
-	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 7, DisplayScore: "7"}})
 	h.a.loadMangaTracks(1)
 	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
-	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(6)) })
+	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(7)) })
 	away := func() { h.tt.MoveTo(ui.Point{X: 4, Y: 4}); h.settle() }
+	away()
+	assertHalfScoreStar(t, h.tt)
 
 	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
 	r, ok := h.tt.Find(zh.TrackingScore("8"))
@@ -330,19 +332,19 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	}
 	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.settle()
-	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
 		t.Fatalf("悬停应只预览 8 分；界面 %q", h.tt.Texts())
 	}
 	away()
-	if !h.tt.HasText(scoreText(6)) {
-		t.Fatalf("移开后应回到 6 分；界面 %q", h.tt.Texts())
+	if !h.tt.HasText(scoreText(7)) {
+		t.Fatalf("移开后应回到 7 分；界面 %q", h.tt.Texts())
 	}
 
 	// 点下去立刻显示新分数，不等服务端
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("8"))
 	away()
-	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
 		t.Fatalf("改分还在路上时应先显示 8 分；界面 %q", h.tt.Texts())
 	}
 	release()
@@ -360,6 +362,39 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	h.until("退回", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
 	if h.a.mangaTracking(1).records[0].Score != 8 {
 		t.Fatal("存失败时记录不该变")
+	}
+}
+
+func assertHalfScoreStar(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	full, okFull := tt.Find(zh.TrackingScore("5"))
+	half, okHalf := tt.Find(zh.TrackingScore("7"))
+	if !okFull || !okHalf {
+		t.Fatal("找不到 7 分和相邻整星的绘制区域")
+	}
+	img := tt.Image()
+	pixel := func(v float32) int { return int(math.Round(float64(v))) }
+	fullX, halfX, top := pixel(full.X), pixel(half.X), pixel(half.Y)
+	halfWidth, height := pixel(half.W), pixel(half.H)
+	accent := img.RGBAAt(fullX+halfWidth, top+height/2)
+	isFilled := func(x, y int) bool {
+		col := img.RGBAAt(x, y)
+		return max(absDiff(col.R, accent.R), absDiff(col.G, accent.G), absDiff(col.B, accent.B)) <= 4
+	}
+	solid, mismatch := 0, 0
+	for y := top; y < top+height; y++ {
+		for x := 0; x < 2*halfWidth; x++ {
+			want := x < halfWidth && isFilled(fullX+x, y)
+			if want {
+				solid++
+			}
+			if isFilled(halfX+x, y) != want {
+				mismatch++
+			}
+		}
+	}
+	if solid == 0 || mismatch > 4 {
+		t.Fatalf("半星填充应与整星左半重合，有 %d 个像素不同（整星左半有 %d 个实色像素）", mismatch, solid)
 	}
 }
 

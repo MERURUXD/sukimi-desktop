@@ -323,7 +323,10 @@ func starMeter(score10 float64, size float32, color style.Color, label string) u
 						style.Position(style.Absolute), style.Left(0), style.Top(0),
 						style.Width(size*fill), style.Height(size), style.Overflow(style.Clip),
 					).Children(func() {
-						ui.Icon(iconStarFill).Style(style.Width(size), style.Height(size), style.TextColor(color))
+						ui.Icon(iconStarFill).Style(
+							style.Position(style.Absolute), style.Left(0), style.Top(0),
+							style.Width(size), style.Height(size), style.TextColor(color),
+						)
 					})
 				})
 			})
