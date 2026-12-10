@@ -34,7 +34,14 @@ func downloadRowLabel(d apitest.Download) string {
 
 func downloadMenu(t *testing.T, h *harness, d apitest.Download, action string) {
 	t.Helper()
-	if err := h.tt.RightClick(downloadRowLabel(d)); err != nil {
+	label := downloadRowLabel(d)
+	if _, ok := h.tt.Find(label); !ok {
+		// 同作品多话时这话收在作品格里：先展开
+		k := dlCell{section: downloadSectionOf(backend.DownloadState(strings.ToLower(d.State))), manga: d.Manga}
+		h.click(zh.DownloadsGroupAccessible(apitest.FakeManga(d.Manga).Title, len(h.a.downloads.chapters(k))))
+		h.settle()
+	}
+	if err := h.tt.RightClick(label); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()

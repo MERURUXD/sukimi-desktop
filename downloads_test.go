@@ -21,13 +21,18 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavDownloads())
 	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	// 失败逐话一格；下载中与排队并为「队列」，按作品归拢：作品 1 只剩下载中的一话，作品 2、3 各两话
 	var got []string
-	for _, r := range h.a.downloads.rows() {
-		if r.d == nil {
+	for _, r := range h.a.downloads.listRows(1) {
+		switch r.kind {
+		case 1:
 			got = append(got, string(r.state)+":"+itoa(r.count))
+		case 2:
+			k := r.cells[0]
+			got = append(got, "m"+itoa(k.manga)+"×"+itoa(len(h.a.downloads.chapters(k))))
 		}
 	}
-	if want := "error:1 downloading:1 queued:4"; joinWords(got) != want {
+	if want := "error:1 m1×1 queued:5 m1×1 m2×2 m3×2"; joinWords(got) != want {
 		t.Errorf("分组 %q，应为 %q", joinWords(got), want)
 	}
 	if !h.tt.HasText(zh.DownloadsStatusDownloading(1) + " · " + zh.DownloadsStatusQueued(4) + " · " + zh.DownloadsStatusFailed(1)) {
@@ -54,8 +59,7 @@ func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 
 	for _, text := range []string{
 		"Failed",
-		"Downloading",
-		"Queued",
+		"Queue",
 		"1 chapter downloading · 4 chapters queued · 1 chapter failed",
 		"Download failed after 3 retries",
 	} {
@@ -63,7 +67,7 @@ func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 			t.Errorf("English download queue is missing %q; text %q", text, h.tt.Texts())
 		}
 	}
-	if got := h.a.downloads.rows()[0]; got.state != backend.DownloadFailed || got.count != 1 {
+	if got := h.a.downloads.listRows(1)[1]; got.state != backend.DownloadFailed || got.count != 1 {
 		t.Fatalf("first download group = %+v, want one failed chapter", got)
 	}
 	h.click("More")
@@ -199,5 +203,60 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		if got := sharp(title); got*2 < clean {
 			t.Errorf("Shift + H 后 %s 的下载封面还模糊：锐度 %d，清晰的是 %d", title, got, clean)
 		}
+	}
+}
+
+// 同作品多话归拢成一格：展开看到各话；整部置顶保持原先后挪到队首，全部移出只动这部；
+// 失败多于一话时组标题旁能一起重试；宽窗口两格并排。
+func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
+	h := downloadHarness(t)
+	group := func(manga, n int) string { return zh.DownloadsGroupAccessible(apitest.FakeManga(manga).Title, n) }
+	sub := downloadRowLabel(apitest.Download{Manga: 3, Chapter: 3002, State: "QUEUED"})
+	if _, ok := h.tt.Find(sub); ok {
+		t.Fatal("作品格没展开就露出了子行")
+	}
+	h.click(group(3, 2))
+	h.until("展开", func() bool { _, ok := h.tt.Find(sub); return ok })
+
+	h.tt.Resize(2048, 1000)
+	h.settle()
+	single, _ := h.tt.Find(downloadRowLabel(apitest.Download{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}))
+	beside, _ := h.tt.Find(group(2, 2))
+	if beside.X <= single.X+single.W/2 || max(beside.Y-single.Y, single.Y-beside.Y) > 1 {
+		t.Errorf("宽窗口里作品 2 没排在作品 1 右边：%+v 与 %+v", beside, single)
+	}
+	h.tt.Resize(1280, 820)
+	h.settle()
+
+	if err := h.tt.RightClick(group(3, 2)); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.DownloadsMoveAllToTop())
+	waitDownload(h, zh.DownloadsCommandTopSuccess())
+	if got := queueIDs(h.fake.DownloadQueue()); !slices.Equal(got[:2], []int{3001, 3002}) {
+		t.Fatalf("整部置顶后队列 %v，应以 3001、3002 开头", got)
+	}
+
+	if err := h.tt.RightClick(group(2, 2)); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.DownloadsRemoveAllFromQueue())
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
+	if got := queueIDs(h.fake.DownloadQueue()); slices.Contains(got, 2001) || slices.Contains(got, 2002) || !slices.Contains(got, 3001) {
+		t.Fatalf("全部移出后队列 %v", got)
+	}
+
+	h.fake.SetQueue([]apitest.Download{
+		{Manga: 1, Chapter: 1001, State: "ERROR"},
+		{Manga: 2, Chapter: 2001, State: "ERROR"},
+		{Manga: 3, Chapter: 3001, State: "QUEUED"},
+	})
+	h.until("两话失败", func() bool { return h.tt.HasText(zh.DownloadsRetryAllFailed()) })
+	h.click(zh.DownloadsRetryAllFailed())
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) {
+		t.Fatal("一起重试后仍有失败组")
 	}
 }

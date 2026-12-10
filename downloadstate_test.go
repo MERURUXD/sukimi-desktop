@@ -61,25 +61,51 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	}
 }
 
-// 一千多个排队章节加上完成分组：分组头与章节各有键空间，每一行都要有自己的键，不能撞掉章节行。
+// 长队列按作品归拢：同一部作品在三组里各占一格，失败组逐话一格；单列双列下每行键都不撞，
+// 每话恰好落在一格里。
 func TestDownloadRowKeysStayUniqueInLongQueue(t *testing.T) {
 	q := &downloads{}
 	for ch := 1; ch <= 1002; ch++ {
-		q.queue = append(q.queue, download{chapter: ch, state: backend.DownloadQueued})
-	}
-	q.queue = append(q.queue, download{chapter: 5000, state: backend.DownloadFinished})
-	seen := map[downloadRowKey]downloadListRow{}
-	chapters := 0
-	for _, r := range q.listRows() {
-		if prev, ok := seen[r.key()]; ok {
-			t.Fatalf("%+v 与 %+v 撞键", r, prev)
+		state := backend.DownloadQueued
+		switch {
+		case ch == 1:
+			state = backend.DownloadDownloading
+		case ch%97 == 0:
+			state = backend.DownloadFailed
+		case ch%13 == 0:
+			state = backend.DownloadFinished
 		}
-		seen[r.key()] = r
-		if r.kind == 2 {
-			chapters++
-		}
+		q.queue = append(q.queue, download{chapter: ch, manga: ch % 40, state: state})
 	}
-	if chapters != len(q.queue) {
-		t.Errorf("列表里 %d 个章节行，队列有 %d 个", chapters, len(q.queue))
+	for _, cols := range []int{1, 2} {
+		seen := map[downloadRowKey]downloadListRow{}
+		cells := map[dlCell]bool{}
+		covered := map[int]int{}
+		for _, r := range q.listRows(cols) {
+			if prev, ok := seen[r.key()]; ok {
+				t.Fatalf("%d 列：%+v 与 %+v 撞键", cols, r, prev)
+			}
+			seen[r.key()] = r
+			if r.kind != 2 {
+				continue
+			}
+			for _, k := range r.cells[:r.cols] {
+				if k == (dlCell{}) {
+					continue
+				}
+				if cells[k] {
+					t.Fatalf("%d 列：格子 %+v 出现两次", cols, k)
+				}
+				cells[k] = true
+				for _, id := range q.chapters(k) {
+					covered[id]++
+				}
+			}
+		}
+		for _, d := range q.queue {
+			if covered[d.chapter] != 1 {
+				t.Fatalf("%d 列：第 %d 话落在 %d 格里", cols, d.chapter, covered[d.chapter])
+			}
+		}
 	}
 }

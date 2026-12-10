@@ -174,7 +174,12 @@ func executeDownload(ctx context.Context, s backend.Downloads, cmd downloadComma
 	case downloadRemove:
 		err = s.DequeueDownloads(ctx, ids)
 	case downloadTop:
-		err = s.MoveDownload(ctx, ids[0], 0)
+		// 一部作品整部置顶：倒着逐话挪到队首，挪完仍按原先后；中途失败重试时整组再挪一遍，结果相同
+		for i := len(ids) - 1; i >= 0 && err == nil; i-- {
+			if err = ctx.Err(); err == nil {
+				err = s.MoveDownload(ctx, ids[i], 0)
+			}
+		}
 	case downloadStart:
 		err = s.SetDownloading(ctx, true)
 	case downloadStop:
