@@ -378,7 +378,7 @@ func TestHomeRefreshesAfterReading(t *testing.T) {
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeReadPage(3)) })
 	before := h.fake.Requests("RecentReads")
 	h.click(zh.HomeContinueAction("", "虚构作品 1", "第 2 话"))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil && h.a.reader.cur >= 0 })
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil && h.a.reader.cur.d != nil })
 	h.tt.Key(0, ui.KeyRight)
 	h.until("记下进度", func() bool { return h.hasSave(itoa(apitest.ChapterID(1, 2)) + ":3") })
 	h.tt.Key(0, ui.KeyEscape)

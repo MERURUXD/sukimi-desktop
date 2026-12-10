@@ -119,7 +119,7 @@ func spreadPages(chapters ...[]float32) []page {
 	var ps []page
 	for ch, aspects := range chapters {
 		for n, a := range aspects {
-			ps = append(ps, page{ch: ch, num: n, total: len(aspects), orig: a})
+			ps = append(ps, page{step: ch, num: n, total: len(aspects), orig: a})
 		}
 	}
 	return ps
@@ -302,7 +302,7 @@ func TestDoublePinClearedOnChapterSwitch(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 2-3 页", func() bool { return h.tt.HasText("2-3 / 5") })
 	h.tt.Key(0, ui.KeyBracketRight)
-	h.until("换到第 2 话", func() bool { return h.a.reader.pages[h.a.reader.index].ch == 1 })
+	h.until("换到第 2 话", func() bool { return h.a.reader.chapterIndex(h.a.reader.index) == 1 })
 	if r := h.a.reader; r.pin != nil {
 		t.Errorf("换话后还留着旧钉子 %v", r.pin)
 	}
@@ -332,9 +332,9 @@ func TestPinnedSpreadTracksShownPages(t *testing.T) {
 	h.until("第 3-4 页", func() bool { return h.tt.HasText("3-4 / 6") })
 	r := h.a.reader
 	h.until("这一话都载完", func() bool {
-		return !slices.ContainsFunc(r.pages, func(p page) bool { return p.ch == r.cur && p.image == nil })
+		return !slices.ContainsFunc(r.pages, func(p page) bool { return r.stepOf(p) == r.cur && p.image == nil })
 	})
-	r.pages[slices.IndexFunc(r.pages, func(p page) bool { return p.ch == r.cur })].orig = 2 // 第 1 页其实是跨页
+	r.pages[slices.IndexFunc(r.pages, func(p page) bool { return r.stepOf(p) == r.cur })].orig = 2 // 第 1 页其实是跨页
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 5-6 页", func() bool { return h.tt.HasText("5-6 / 6") })
 	h.until("末页这一屏显示了，标已读", func() bool { return h.fake.ChapterState(ch3).Read })

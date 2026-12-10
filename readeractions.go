@@ -90,9 +90,9 @@ func (a *app) trimAhead() {
 	if r.mode != "strip" || a.cfg.autoNext() {
 		return
 	}
-	ch := r.pages[r.index].ch
-	if end := slices.IndexFunc(r.pages, func(p page) bool { return p.ch > ch }); end > 0 {
-		r.pages = r.pages[:end]
+	at := r.pages[r.index].step
+	if end := slices.IndexFunc(r.pages, func(p page) bool { return p.step > at }); end > 0 {
+		r.path, r.pages = r.path[:at+1], r.pages[:end]
 		r.lastVisible = min(r.lastVisible, end-1)
 	}
 }
@@ -151,7 +151,13 @@ func (a *app) flipDir() {
 
 func (a *app) stepChapter(delta int) {
 	r := a.reader
-	a.goChapter(r.pages[r.index].ch + delta)
+	nav := r.before
+	if delta > 0 {
+		nav = r.after
+	}
+	if to, ok := nav(r.here()); ok {
+		a.goChapter(to)
+	}
 }
 
 // 双页时 B 是页码小的一页，Shift + B 是页码大的一页（同网页版）。
@@ -163,7 +169,8 @@ func (a *app) toggleCurrentBookmark(later bool) {
 		p = r.pages[sp[len(sp)-1]]
 	}
 	if a.conn != nil {
-		a.togglePageBookmark(r.d, p.ch, p.num)
+		s := r.stepOf(p)
+		a.togglePageBookmark(s.d, s.id, p.num)
 	}
 }
 
@@ -173,14 +180,14 @@ func (a *app) reloadChapter() {
 	if r.reloading {
 		return
 	}
-	ch := r.pages[r.index].ch
+	s := r.here()
 	r.reloading, r.notice = true, ""
-	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
-	disk, manga, total := a.pageDisk(), r.d.m.id, r.pages[r.index].total
+	load, ctx := a.pageLoader(), a.sessionCtx
+	disk, manga, total := a.pageDisk(), s.d.m.id, r.pages[r.index].total
 	a.later(func() func() {
-		list, err := load(ctx, id)
+		list, err := load(ctx, s.id)
 		if err == nil {
-			a.pageCache.forget(disk, manga, id, max(total, len(list.paths)))
+			a.pageCache.forget(disk, manga, s.id, max(total, len(list.paths)))
 		}
 		return func() {
 			if a.reader != r {
@@ -191,19 +198,20 @@ func (a *app) reloadChapter() {
 				r.notice = a.messages().ReaderReloadFailed(errorDetail(a.messages(), err))
 				return
 			}
-			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
+			at := slices.Index(r.path, s)
+			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.step == at })
 			if lo < 0 {
 				return // 途中换了话
 			}
 			n, cur := r.pages[lo].total, r.pages[r.index]
 			r.reloads++
-			add := pagesOf(ch, list)
+			add := pagesOf(at, list)
 			for k := range add {
 				add[k].reload = r.reloads
 			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
 			switch {
-			case cur.ch == ch:
+			case cur.step == at:
 				r.index = lo + min(cur.num, len(add)-1)
 			case r.index >= lo+n:
 				r.index += len(add) - n
@@ -223,14 +231,12 @@ func (a *app) savePage() {
 		ps = append(ps, r.pages[i])
 	}
 	s, st, ctx, dialog := a.conn, a.offStore(), a.sessionCtx, a.saveDialog()
-	title := r.d.m.title
 	names := make([]string, len(ps))
-	for k, p := range ps {
-		names[k] = m.ReaderSaveName(title, r.d.chapters[p.ch].name, p.num+1)
-	}
 	ids := make([]int, len(ps))
 	for k, p := range ps {
-		ids[k] = r.d.chapters[p.ch].id
+		at := r.stepOf(p)
+		names[k] = m.ReaderSaveName(at.d.m.title, at.chapter().name, p.num+1)
+		ids[k] = at.id
 	}
 	report := func(text string) func() {
 		return func() {

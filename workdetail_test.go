@@ -116,7 +116,7 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		return h.a.reader != nil && len(h.a.reader.pages) == pages
 	})
 	r := h.a.reader
-	if r.d.m.id != otherID || r.d.chapters[r.pages[r.index].ch].id != otherChapter.ID || r.index != 2 || !r.pages[r.index].local {
+	if r.d.m.id != otherID || r.here().id != otherChapter.ID || r.index != 2 || !r.pages[r.index].local {
 		t.Fatalf("打开了错误的版本或页码：来源 %d，页 %d，页对象 %+v", r.d.m.id, r.index, r.pages[r.index])
 	}
 

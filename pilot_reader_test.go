@@ -248,7 +248,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		})
 		tt.Click(targetCh)
 		until("切到第 2 话", func() bool {
-			return a.reader.pages[a.reader.index].ch == 1
+			return a.reader.chapterIndex(a.reader.index) == 1
 		})
 	}
 

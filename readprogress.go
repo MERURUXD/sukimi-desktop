@@ -197,12 +197,12 @@ func (a *app) trackProgress() {
 	}
 	r := a.reader
 	p := r.pages[r.index]
-	if p.ch != r.cur {
-		if r.cur >= 0 {
-			a.leaveChapter(r.cur, p.ch)
+	if s := r.stepOf(p); s != r.cur {
+		if r.cur.d != nil {
+			a.leaveChapter(r.cur, s)
 		}
-		r.back = r.cur >= 0 && p.ch < r.cur
-		r.cur, r.openedPage, r.turned = p.ch, p.num, false
+		r.back = r.cur.d != nil && r.ahead(s, r.cur)
+		r.cur, r.openedPage, r.turned = s, p.num, false
 		r.tracked = spot{num: -1}
 	}
 	// 位置未变时跳过：衔接下一话等事件也会触发此处，此时前序写入可能尚在途，避免以旧章态重复写入
@@ -215,7 +215,7 @@ func (a *app) trackProgress() {
 	if p.num != r.openedPage {
 		r.turned = true
 	}
-	ch := r.d.chapters[p.ch]
+	ch := r.cur.chapter()
 	sync := a.progress()
 	if r.justLooking(ch) {
 		sync.Clear(ch.id)
@@ -246,7 +246,7 @@ func (r *reader) atEnd() bool {
 	// 载完可能拆开（跨页大图独占一屏），这时还不能算末页看过了
 	if sp := r.spread(); len(sp) == 1 || !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
 		for _, i := range sp {
-			if q := r.pages[i]; q.ch == p.ch && q.num == q.total-1 {
+			if q := r.pages[i]; q.step == p.step && q.num == q.total-1 {
 				// 末页拆成两半时读到后一半才算；宽窄未知时可能要拆，先不算
 				return r.mode == "strip" || r.half == 1 || !r.maySplit() || q.orig != 0 && !pageWide(q)
 			}
@@ -254,24 +254,24 @@ func (r *reader) atEnd() bool {
 	}
 	if r.mode == "strip" && r.lastVisible < len(r.pages) {
 		q := r.pages[r.lastVisible]
-		return q.ch == p.ch && q.num == q.total-1
+		return q.step == p.step && q.num == q.total-1
 	}
 	return false
 }
 
-func (a *app) leaveChapter(from, to int) {
+func (a *app) leaveChapter(from, to step) {
 	if a.libraryWriting {
 		return
 	}
 	r, sync := a.reader, a.progress()
-	c := r.d.chapters[from]
+	c := from.chapter()
 	if r.justLooking(c) {
 		sync.Flush()
 		return
 	}
 	// 换话可能已经把 from 的页换掉了，页数用跟踪时记下的
-	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, to > from, r.curTotal-1); ok {
-		w.Chapter = c.id
+	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, r.ahead(from, to), r.curTotal-1); ok {
+		w.Chapter = from.id
 		sync.Set(w)
 	}
 	sync.Flush()

@@ -406,7 +406,7 @@ func (a *app) closeReader() {
 	}
 	// 章节行入口退回当前正读的那一话，而非进入时的那一话
 	if r := a.reader; strings.HasPrefix(a.entry, entryChapter+":") {
-		a.entry = entryKey(entryChapter, r.d.chapters[r.pages[r.index].ch].id)
+		a.entry = entryKey(entryChapter, r.here().id)
 	}
 	a.motion = &readerMotion{exit: true}
 }

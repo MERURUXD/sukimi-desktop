@@ -24,6 +24,15 @@ func (h *harness) at(chapter, counter string) bool {
 	return h.tt.HasText("虚构作品 2 · "+chapter) && h.tt.HasText(counter)
 }
 
+// chapterIndex 是第 i 页那一话在它那部详情里按来源顺序的下标。
+func (r *reader) chapterIndex(i int) int {
+	s := r.stepOf(r.pages[i])
+	return s.d.indexOf(s.id)
+}
+
+// chapterStep 是打开的那部里按来源顺序第 i 话。
+func (r *reader) chapterStep(i int) step { return step{r.d, r.d.chapters[i].id} }
+
 func TestRightToLeftTurnsWithLeftKeyAndLeftSide(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
@@ -139,7 +148,7 @@ func TestStripRunsIntoNextChapter(t *testing.T) {
 	r := h.a.reader
 	h.until("接上第 2 话", func() bool { return len(r.pages) >= 6 })
 	r.list.ScrollToEnd()
-	h.until("滚到底进了后面的话", func() bool { return r.pages[r.index].ch >= 1 && r.mode == "strip" })
+	h.until("滚到底进了后面的话", func() bool { return r.chapterIndex(r.index) >= 1 && r.mode == "strip" })
 	if !strings.Contains(strings.Join(h.tt.Texts(), " "), "虚构作品 2 · 第 ") {
 		t.Errorf("顶栏没有标题：%q", h.tt.Texts())
 	}
@@ -401,12 +410,12 @@ func TestStaleChapterResultIsDropped(t *testing.T) {
 	h.click(zh.ReaderPreviousChapter())
 	h.until("换成第 1 话", func() bool { return h.at("第 1 话", "1 / 3") && len(r.fetching) == 0 })
 	// 模拟换话前发出的预取第 3 话在切回第 1 话后晚到
-	r.pages = r.pages[:3]
-	h.a.fetchChapter(r, 2, joinAppend)
+	r.path, r.pages = r.path[:1], r.pages[:3]
+	h.a.fetchChapter(r, r.chapterStep(2), joinAppend)
 	h.until("晚到的结果处理完", func() bool { return len(r.fetching) == 0 })
 	for i := 1; i < len(r.pages); i++ {
-		if d := r.pages[i].ch - r.pages[i-1].ch; d != 0 && d != 1 {
-			t.Fatalf("接起来的话不连续：第 %d 页从第 %d 话跳到第 %d 话", i, r.pages[i-1].ch+1, r.pages[i].ch+1)
+		if d := r.chapterIndex(i) - r.chapterIndex(i-1); d != 0 && d != 1 {
+			t.Fatalf("接起来的话不连续：第 %d 页从第 %d 话跳到第 %d 话", i, r.chapterIndex(i-1)+1, r.chapterIndex(i)+1)
 		}
 	}
 }
@@ -527,13 +536,13 @@ func TestTurnBackCancelsPendingJumpToNextChapter(t *testing.T) {
 	}
 	h.until("到末页", func() bool { return h.at("第 1 话", "8 / 8") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("在等第 2 话", func() bool { return r.fetching[1] == joinAppendGo })
+	h.until("在等第 2 话", func() bool { return r.fetching[r.chapterStep(1)] == joinAppendGo })
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("回到第 7 页", func() bool { return h.at("第 1 话", "7 / 8") })
 	release()
-	h.until("第 2 话接上", func() bool { return len(r.fetching) == 0 && r.pages[len(r.pages)-1].ch == 1 })
+	h.until("第 2 话接上", func() bool { return len(r.fetching) == 0 && r.chapterIndex(len(r.pages)-1) == 1 })
 	h.tt.Frame()
 	if !h.at("第 1 话", "7 / 8") {
-		t.Fatalf("往回翻后第 2 话的页表回来，把人带到了第 %d 话第 %d 页", r.pages[r.index].ch+1, r.pages[r.index].num+1)
+		t.Fatalf("往回翻后第 2 话的页表回来，把人带到了第 %d 话第 %d 页", r.chapterIndex(r.index)+1, r.pages[r.index].num+1)
 	}
 }

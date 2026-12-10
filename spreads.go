@@ -11,7 +11,7 @@ import "slices"
 func pageWide(p page) bool { return p.orig > wideAspect }
 
 func spreadFrom(ps []page, double, offset bool, i int) []int {
-	if !double || i+1 >= len(ps) || ps[i+1].ch != ps[i].ch || pageWide(ps[i]) || pageWide(ps[i+1]) ||
+	if !double || i+1 >= len(ps) || ps[i+1].step != ps[i].step || pageWide(ps[i]) || pageWide(ps[i+1]) ||
 		offset && ps[i].num == 0 {
 		return []int{i}
 	}
@@ -21,10 +21,10 @@ func spreadFrom(ps []page, double, offset bool, i int) []int {
 // chapterSpreads 是 i 所在那一话的全局拼版。
 func chapterSpreads(ps []page, double, offset bool, i int) [][]int {
 	lo, hi := i, i
-	for lo > 0 && ps[lo-1].ch == ps[i].ch {
+	for lo > 0 && ps[lo-1].step == ps[i].step {
 		lo--
 	}
-	for hi+1 < len(ps) && ps[hi+1].ch == ps[i].ch {
+	for hi+1 < len(ps) && ps[hi+1].step == ps[i].step {
 		hi++
 	}
 	var out [][]int
@@ -66,7 +66,7 @@ func pickSpread(ps []page, double, offset bool, i int, pin []int) []int {
 		return []int{i}
 	}
 	if slices.Contains(pin, i) && pin[len(pin)-1] < len(ps) {
-		if len(pin) == 1 || len(pin) == 2 && pin[1] == pin[0]+1 && ps[pin[0]].ch == ps[pin[1]].ch &&
+		if len(pin) == 1 || len(pin) == 2 && pin[1] == pin[0]+1 && ps[pin[0]].step == ps[pin[1]].step &&
 			!pageWide(ps[pin[0]]) && !pageWide(ps[pin[1]]) {
 			return pin
 		}

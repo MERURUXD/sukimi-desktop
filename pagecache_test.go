@@ -159,7 +159,7 @@ func TestBrokenCachedPageFallsBackToServer(t *testing.T) {
 	h.readChapter()
 	first := hits.total()
 	r := h.a.reader
-	ch := r.d.chapters[r.pages[0].ch]
+	ch := r.stepOf(r.pages[0]).chapter()
 	disk := diskcache.Open(h.a.cacheRoot, diskcache.Pages, backend.SuwayomiAt(h.a.server))
 	key := pageCacheKey(r.d.m.id, ch.id, 0)
 	version := pageCacheVersion(r.pages[0].total, ch.name)
