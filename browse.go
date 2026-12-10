@@ -245,7 +245,7 @@ func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow
 		var order, nsfwOrder []string
 		for i := range b.sources {
 			s := &b.sources[i]
-			if !b.match(s.name) || !langPass(b.srcLang.current(nil), langGroup(s.lang)) {
+			if !langPass(b.srcLang.current(nil), langGroup(s.lang)) {
 				continue
 			}
 			if slices.Contains(pins, s.id) {
@@ -359,8 +359,11 @@ func (a *app) browseView() {
 							ui.Text(live(func() string { return b.actionText })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})
 						toolsW := func() float32 {
+							if b.tab != 1 {
+								return 0
+							}
 							w := float32(searchMinW + ctrlH + 8)
-							if b.tab == 1 && a.canUploadExtension() {
+							if a.canUploadExtension() {
 								w += ctrlH + 8
 							}
 							return w
@@ -389,7 +392,7 @@ func (a *app) browseView() {
 								})).Disabled(a.extensionBusy)
 							case state.loading:
 								spinner()
-							case len(data) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
+							case len(data) == 0 && b.tab == 0 && len(b.srcLang.current(nil)) == 0:
 								body := m.BrowseNoSourcesBody()
 								if !a.admin() {
 									body = m.BrowseNoSourcesBodyUser()
@@ -657,13 +660,8 @@ func (a *app) browseIsland(b *browse) {
 			ui.Text(m.BrowseSourcesTab()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		})
 	})
-	ui.Dynamic(func() {
-		epoch.Get()
-		ph := m.BrowseSearchSources()
-		if b.tab == 1 {
-			ph = m.BrowseSearchExtensions()
-		}
-		barIconLive(ph, iconSearch, 15, live(func() bool { return b.query != "" })).OnClick(act(func() {
+	ui.Show(live(func() bool { return b.tab == 1 }), func() {
+		barIconLive(m.BrowseSearchExtensions(), iconSearch, 15, live(func() bool { return b.query != "" })).OnClick(act(func() {
 			b.bar.toSearch(&b.list)
 		}))
 	})
@@ -733,23 +731,18 @@ func (a *app) browseTabsRow(b *browse) {
 	})
 }
 
+// browseTools 只在扩展页签有内容：图源不设筛名字的框，搜作品走侧栏。
 func (a *app) browseTools(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 仅换页签时重建，否则每打一个字输入框就换一个、焦点丢失
-	ui.DynamicOn(live(func() bool { return b.tab == 1 }), func(extensions bool) {
-		ph := m.BrowseSearchSources()
-		if extensions {
-			ph = m.BrowseSearchExtensions()
-		}
-		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, ph, 180, &b.search))
-	})
+	// 条件不变就不重建，打字时输入框和焦点都留着
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
+		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
 		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
 			OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
-	})
-	ui.Show(live(func() bool { return b.tab == 1 && a.canUploadExtension() }), func() {
-		iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-			Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+		ui.Show(live(a.canUploadExtension), func() {
+			iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+				Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+		})
 	})
 }

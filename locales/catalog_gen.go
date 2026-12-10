@@ -1727,18 +1727,6 @@ func (msgs Messages) BrowseSearchSourcesFailed() string {
 	return Catalog.Format(msgs.locale, "browseSearchSourcesFailed", nil)
 }
 
-// BrowseSearchSources says "找图源"
-// in the language the app shows.
-func BrowseSearchSources() string {
-	return i18n.Say(func(l string) string { return In(l).BrowseSearchSources() })
-}
-
-// BrowseSearchSources says "找图源"
-// in the language of msgs.
-func (msgs Messages) BrowseSearchSources() string {
-	return Catalog.Format(msgs.locale, "browseSearchSources", nil)
-}
-
 // BrowseSearchTimeout says "{seconds, plural, other {图源 {seconds} 秒未响应}}"
 // in the language the app shows.
 func BrowseSearchTimeout(seconds int) string {

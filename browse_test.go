@@ -327,7 +327,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 	h.tt.SetLocale("en")
 	h.tt.Frame()
 	for _, want := range []string{
-		"Browse", "Sources", "Extensions", "Find sources",
+		"Browse", "Sources", "Extensions",
 		"Japanese", "Fictional Source", "Extension: Fictional Extension",
 	} {
 		if !h.tt.HasText(want) {
@@ -386,4 +386,27 @@ func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
 func segSelected(h *harness, name string) bool {
 	info, ok := h.tt.AccessNamed(name)
 	return ok && info.Segment && info.Checked
+}
+
+// 图源页签没有搜索框（搜作品走侧栏），扩展页签的框随页签出现、收起。
+func TestBrowseSearchBoxOnlyOnExtensions(t *testing.T) {
+	h := browseHarness(t)
+	has := func() bool {
+		_, ok := h.tt.Find(zh.BrowseSearchExtensions())
+		return ok
+	}
+	if has() {
+		t.Fatal("图源页签出现了搜索框")
+	}
+	h.openExtensions()
+	h.settle()
+	h.typeInto(zh.BrowseSearchExtensions(), "星砂")
+	if got := h.a.browse.query; got != "星砂" {
+		t.Fatalf("扩展搜索框里是 %q", got)
+	}
+	h.click(zh.BrowseSourcesTab())
+	h.settle()
+	if has() || h.a.browse.tab != 0 {
+		t.Fatal("切回图源页签后搜索框还在")
+	}
 }
