@@ -1,0 +1,278 @@
+package workch
+
+import (
+	"slices"
+	"strings"
+)
+
+// Scheme 是一个来源（或一条序列）的编号方案，整列看出来的。方案不同的来源从不合并。
+type Scheme uint8
+
+const (
+	// Opaque 是认不出的名字过半：永远自成一列。
+	Opaque Scheme = iota
+	// Continuous 是整部连续编号。
+	Continuous
+	// PerVolume 是按季或卷重新编号：同一话号在不同的季（卷）里各出现一次。
+	PerVolume
+	// Volumes 是单行本：只写卷号的条目比写话号的多。
+	Volumes
+)
+
+// chapter 是认过号的一话。
+type chapter struct {
+	ref  Ref
+	scan string
+	label
+	ctx int16 // PerVolume 里这一话所在的季或卷，其余方案为 0
+}
+
+// group 是跨来源比较的单位。常规话与它的拆分按整话号聚成一组，同一话两边拆法不同要整组看；
+// 小数话、卷各按自己的号。class 为 Unknown 的（番外、序章、认不出的）从不合并。
+type group struct {
+	class Kind
+	ctx   int16
+	num   Num
+}
+
+func classOf(k Kind) Kind {
+	switch k {
+	case Regular, Part:
+		return Regular
+	case Decimal, Volume:
+		return k
+	}
+	return Unknown
+}
+
+func (g group) shift(k Num) group {
+	if g.class != Unknown {
+		g.num += k
+	}
+	return g
+}
+
+// unitClass 是方案里数「几话」的单位：单行本数卷，其余数整话。
+func unitClass(s Scheme) Kind {
+	if s == Volumes {
+		return Volume
+	}
+	return Regular
+}
+
+// local 是一个来源里的一个逻辑章节：同号同拆分的几个版本聚在一起。
+type local struct {
+	group
+	part  int8
+	match MatchKind
+	chs   []chapter
+	// titles 是能作证据的副标题：在本来源里只出现在这一话上的
+	titles []string
+}
+
+func (l local) kind() Kind { return l.chs[0].kind }
+
+// profile 是整列看过的一个来源。
+type profile struct {
+	manga  int
+	scheme Scheme
+	// season 是这个来源从第几季开始：作品名里写的，没写就看第一个有号的章节，都没写为 1。
+	// 只收第二季的来源与整部连续编号的来源话号对不上，要副标题作证才合并
+	season int16
+	locals []local
+	// unitAt 是每个整话（单行本为卷）在 locals 里第一次出现的位置
+	unitAt map[group]int
+}
+
+func profileOf(s Source) *profile {
+	chs := make([]chapter, len(s.Chapters))
+	for i, c := range s.Chapters {
+		chs[i] = chapter{ref: Ref{Manga: s.Manga, Chapter: c.ID}, scan: strings.TrimSpace(c.Scanlator), label: parse(s.Title, c.Name)}
+	}
+	p := &profile{manga: s.Manga, scheme: schemeOf(chs), season: firstSeason(s.Title, chs)}
+	resolveParts(chs)
+	p.locals = localsOf(chs)
+	p.unitAt = map[group]int{}
+	unit := unitClass(p.scheme)
+	for i, l := range p.locals {
+		if _, seen := p.unitAt[l.group]; l.class == unit && !seen {
+			p.unitAt[l.group] = i
+		}
+	}
+	return p
+}
+
+// schemeOf 判断编号方案；按季（卷）重新编号的，顺带把每话所在的季（卷）记进 ctx。
+// 认不出的名字过半才算 Opaque：番外、序章多的来源也认得清，只是它们本就不合并。
+func schemeOf(chs []chapter) Scheme {
+	unknown, numbered, vols := 0, 0, 0
+	for _, c := range chs {
+		switch c.kind {
+		case Unknown:
+			unknown++
+		case Regular, Part, Decimal:
+			numbered++
+		case Volume:
+			numbered++
+			vols++
+		}
+	}
+	if unknown*2 > len(chs) {
+		return Opaque
+	}
+	if vols*2 > numbered {
+		return Volumes
+	}
+	season := func(c *chapter) int16 { return c.season }
+	volume := func(c *chapter) int16 { return c.volume }
+	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
+	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号
+	var ctx []int16
+	if bySeason := ctxOf(chs, season, true); repeats(chs, bySeason) {
+		ctx = bySeason
+	} else if repeats(chs, ctxOf(chs, volume, false)) {
+		ctx = ctxOf(chs, volume, true)
+	} else {
+		return Continuous
+	}
+	for i, c := range ctx {
+		chs[i].ctx = c
+	}
+	return PerVolume
+}
+
+// ctxOf 是每话所在的季（卷）。inherit 时没写的沿用前面最近写的，开头没写的算 1；否则没写的为 0。
+func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
+	ctx := make([]int16, len(chs))
+	cur := int16(1)
+	for i := range chs {
+		m := marker(&chs[i])
+		if !inherit {
+			ctx[i] = m
+			continue
+		}
+		if m > 0 {
+			cur = m
+		}
+		ctx[i] = cur
+	}
+	return ctx
+}
+
+// repeats 看同一个整话号是否出现在两个不同的季（卷）里；0（没写）不算。
+func repeats(chs []chapter, ctx []int16) bool {
+	first := make(map[Num]int16, len(chs))
+	for i, c := range chs {
+		if c.kind != Regular || ctx[i] == 0 {
+			continue
+		}
+		if was, ok := first[c.num]; !ok {
+			first[c.num] = ctx[i]
+		} else if was != ctx[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// firstSeason 见 profile.season。
+func firstSeason(title string, chs []chapter) int16 {
+	if h, ok := find(seasonRes, fold(title)); ok {
+		if n := small(h.num); n > 0 {
+			return n
+		}
+	}
+	for _, c := range chs {
+		if classOf(c.kind) != Unknown {
+			return max(c.season, 1)
+		}
+	}
+	return 1
+}
+
+// resolveParts 给「下 / 后篇」定号：同一话里其余部分的最大号加一，「上 / 下」是 1、2，「上 / 中 / 下」是 1、2、3。
+func resolveParts(chs []chapter) {
+	type key struct {
+		ctx int16
+		num Num
+	}
+	top := map[key]int8{}
+	for _, c := range chs {
+		if c.kind == Part && !c.last {
+			k := key{c.ctx, c.num}
+			top[k] = max(top[k], c.part)
+		}
+	}
+	for i := range chs {
+		if c := &chs[i]; c.kind == Part && c.last {
+			c.part = top[key{c.ctx, c.num}] + 1
+		}
+	}
+}
+
+// localsOf 把同号同拆分的章节聚成逻辑章节，顺序按各自第一次出现。
+func localsOf(chs []chapter) []local {
+	type key struct {
+		group
+		part int8
+	}
+	at := make(map[key]int, len(chs))
+	ls := make([]local, 0, len(chs))
+	for i, c := range chs {
+		// 多数逻辑章节只有一个版本，直接切 chs；容量卡在 1，有重复时 append 另开数组，不会写到下一话上
+		one := chs[i : i+1 : i+1]
+		g := group{class: classOf(c.kind), ctx: c.ctx, num: c.num}
+		if g.class == Unknown {
+			ls = append(ls, local{group: g, chs: one})
+			continue
+		}
+		k := key{g, c.part}
+		if j, ok := at[k]; ok {
+			ls[j].chs = append(ls[j].chs, c)
+			continue
+		}
+		at[k] = len(ls)
+		ls = append(ls, local{group: g, part: c.part, chs: one})
+	}
+
+	// 同一个副标题出现在好几话上（例如每话都写作品名）就不算证据
+	owner := make(map[string]int, len(ls))
+	for i, l := range ls {
+		for _, c := range l.chs {
+			if c.title == "" || l.class == Unknown {
+				continue
+			}
+			if o, ok := owner[c.title]; !ok {
+				owner[c.title] = i
+			} else if o != i {
+				owner[c.title] = -1
+			}
+		}
+	}
+	for i := range ls {
+		l := &ls[i]
+		l.match = matchOf(l.chs)
+		for _, c := range l.chs {
+			if c.title != "" && owner[c.title] == i && !slices.Contains(l.titles, c.title) {
+				l.titles = append(l.titles, c.title)
+			}
+		}
+	}
+	return ls
+}
+
+// matchOf 判断同一来源里同号的几个版本：扫描组各不相同是同一话的不同译本；扫描组相同或没写，
+// 可能是重传也可能是拆分，拿不准。
+func matchOf(chs []chapter) MatchKind {
+	if len(chs) == 1 {
+		return Single
+	}
+	seen := map[string]bool{}
+	for _, c := range chs {
+		if c.scan == "" || seen[c.scan] {
+			return Ambiguous
+		}
+		seen[c.scan] = true
+	}
+	return Same
+}
