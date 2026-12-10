@@ -614,13 +614,8 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 		rad := min(box.W, box.H) * 0.5
 		if t.Dark {
-			// 不描整圈边：只在顶沿留一道内高光，滑块和滑槽不再叠成两层胶囊。
+			// 只靠填充托起滑块：描边或顶沿高光在胶囊上都像多出一条线。
 			p.Fill(box, style.RGBA(255, 255, 255, 0.13*a), rad)
-			if box.W > 2 && box.H > 2 {
-				p.Clip(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 3}, 0, func() {
-					p.Border(box, style.RGBA(255, 255, 255, 0.16*a), 1, rad)
-				})
-			}
 			return
 		}
 		p.Shadow(box, rad, 0, 1, 2, 0, style.RGBA(0, 0, 0, 0.07*a))
