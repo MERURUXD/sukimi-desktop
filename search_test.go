@@ -82,8 +82,7 @@ func TestSearchViewEnglish(t *testing.T) {
 	h.a.mangas = []*manga{{id: 1, title: "Library Title", search: "virtual query", unread: 1}}
 	h.a.browse = &browse{srcState: loadState{loaded: true}}
 	h.a.search = &search{
-		q:    "virtual query",
-		cols: 3,
+		q: "virtual query",
 		order: []*searchHit{
 			{
 				src:   source{id: "1", name: "Source Result", lang: "en"},
@@ -167,14 +166,81 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	}
 }
 
-func TestSearchRetryKeepsGroupPosition(t *testing.T) {
-	a := &searchHit{src: source{id: "1", name: "图源 A", lang: "zh"}, state: searchFail}
-	b := &searchHit{src: source{id: "2", name: "图源 B", lang: "zh"}, state: searchOK}
-	s := &search{order: []*searchHit{a, b}, hits: []*searchHit{a, b}}
-	a.state = searchWait // 模拟 retrySearch 将首组置回等待，不从 order 移出
+// 失败的源排在页尾，重试后它挪到等待中的末尾，结果就出在原处上方。
+func TestSearchRetryMovesToWaiting(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.typeInto(zh.NavSearchAll(), "作品")
+	h.tt.Key(0, ui.KeyEnter)
+	done := func() bool {
+		s := h.a.search
+		if s == nil || s.pending {
+			return false
+		}
+		_, waiting, _ := s.shown()
+		return waiting == 0
+	}
+	h.until("搜完", done)
+	s := h.a.search
+	i := slices.IndexFunc(s.order, func(g *searchHit) bool { return g.state == searchFail })
+	if i < 0 {
+		t.Fatal("假服务端没有出错的图源")
+	}
+	failed := s.order[i]
+	release := h.fake.Hold("FetchSourceManga")
+	defer release()
+	act(func() { h.a.retrySearch(s, failed) })()
 	groups, waiting, _ := s.shown()
-	if waiting != 1 || len(groups) != 2 || groups[0] != a || groups[1] != b {
-		t.Fatalf("重试后分组顺序跳位：groups=%v waiting=%d", groups, waiting)
+	if waiting != 1 || len(groups) == 0 || groups[len(groups)-1] != failed {
+		t.Fatalf("重试中的源应排在末尾：groups=%d waiting=%d", len(groups), waiting)
+	}
+	release()
+	h.until("重试搜完", done)
+}
+
+// 搜索结果行横向滚动，翻过去的位置在进详情再回来后还在。
+func TestSearchRowScrollsSideways(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 30 })
+	h.typeInto(zh.NavSearchAll(), "作品")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("书库行", func() bool {
+		return h.a.search != nil && h.a.search.lib.scroll != nil && h.a.search.lib.scroll.MaxX() > 0
+	})
+	h.settle()
+	scroll := h.a.search.lib.scroll
+	first := zh.BrowseCardOpenLabel(h.a.libraryHits("作品", 1)[0].title)
+	card, ok := h.tt.AccessNamed(first)
+	if !ok {
+		t.Fatalf("书库行里没有 %q", first)
+	}
+	h.tt.Scroll(card.Bounds.Center(), 300, 0)
+	h.settle()
+	if scroll.X() < 299 {
+		t.Fatalf("横向滚动没滚动结果行：x=%v", scroll.X())
+	}
+	if card, _ = h.tt.AccessNamed(first); card.Bounds.X >= sideRoom {
+		t.Fatalf("滚过后第一张应在侧栏下面，x=%v", card.Bounds.X)
+	}
+	at := scroll.X()
+	act(func() { h.a.openDetail(h.a.mangas[0]) })()
+	h.settle()
+	act(func() { h.a.dropDetail() })()
+	h.settle()
+	if got := h.a.search.lib.scroll.X(); got != at {
+		t.Errorf("回来后横向位置 %v，应仍是 %v", got, at)
+	}
+
+	// 换了关键词从头排起
+	act(func() { h.a.searchInput = "虚构" })()
+	act(func() { h.a.startSearch() })()
+	h.settle()
+	if card, ok := h.tt.AccessNamed(first); !ok || card.Bounds.X < sideRoom {
+		t.Errorf("新一轮搜索的书库行没回到开头：%+v", card.Bounds)
 	}
 }
 
@@ -193,7 +259,7 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 	}
 
 	act(func() { h.a.browse = &browse{srcState: loadState{loaded: true}} })()
-	act(func() { h.a.search = &search{q: "空图源测试", cols: 3} })()
+	act(func() { h.a.search = &search{q: "空图源测试"} })()
 	act(func() { h.a.section = sectionSearch })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseSearchNoSources()) {
@@ -222,7 +288,7 @@ func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
 		target, other = nil, nil
 		for _, g := range groups {
 			switch {
-			case target == nil && g.state == searchOK && (g.more || len(g.items) > s.perRow()):
+			case target == nil && g.state == searchOK:
 				target = g
 			case other == nil:
 				other = g
