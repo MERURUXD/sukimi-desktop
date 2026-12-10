@@ -6839,18 +6839,6 @@ func (msgs Messages) HomePageAndUnknown(page int) string {
 	return Catalog.Format(msgs.locale, "homePageAndUnknown", map[string]any{"page": page})
 }
 
-// HomePageCount says "{current, number} / {total, number} 页"
-// in the language the app shows.
-func HomePageCount(current int, total int) string {
-	return i18n.Say(func(l string) string { return In(l).HomePageCount(current, total) })
-}
-
-// HomePageCount says "{current, number} / {total, number} 页"
-// in the language of msgs.
-func (msgs Messages) HomePageCount(current int, total int) string {
-	return Catalog.Format(msgs.locale, "homePageCount", map[string]any{"current": current, "total": total})
-}
-
 // HomePrevStyle says "上一个样式"
 // in the language the app shows.
 func HomePrevStyle() string {

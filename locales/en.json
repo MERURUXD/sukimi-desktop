@@ -654,7 +654,6 @@
   "homeNsfwMarksFailed": "NSFW marks did not load",
   "homeOpenDetails": "Open details",
   "homePageAndUnknown": "On page {page} · page count unavailable",
-  "homePageCount": "{current} / {total, plural, one {# page} other {# pages}}",
   "homePrevStyle": "Previous style",
   "homeRandomNewBatch": "Show another random batch",
   "homeRandomNewBatchShort": "Shuffle",

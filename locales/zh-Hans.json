@@ -1399,7 +1399,6 @@
   "homeNsfwMarksFailed": "无法读取 NSFW 标记",
   "homeOpenDetails": "打开详情",
   "homePageAndUnknown": "读到第 {page, number} 页 · 页数未知",
-  "homePageCount": "{current, number} / {total, number} 页",
   "homePrevStyle": "上一个样式",
   "homeRandomNewBatch": "随机推荐换一批",
   "homeRandomNewBatchShort": "换一批",

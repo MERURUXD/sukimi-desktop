@@ -392,7 +392,7 @@ func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
 	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 20, LastPage: 4,
 		LastReadAt: time.Now().Add(-time.Hour).Unix()})
 	h.connect()
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomePageCount(5, 20)) })
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeReadPageOf(5, 20)) })
 	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
 		t.Errorf("知道页数却没有进度条：%+v", r.Target)
 	}
