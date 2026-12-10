@@ -3097,6 +3097,7 @@
   "labCtrlToggleHeading": "Toggle 开关（支持拖动与边缘拉扯）",
   "labCtrlSliderHeading": "Slider 滑块（按住抬起为折射镜片）",
   "labCtrlTabsHeading": "CapsuleTabs 分段选择器（点击或按住滑块拖动）",
+  "labCtrlChipsHeading": "filterChip 胶囊（筛选、多选、三态与排序）",
   "labCtrlDisabledRef": "禁用态参照（Disabled）",
   "labCtrlMainSlider": "主滑块",
   "labCtrlBrightness": "阅读亮度",

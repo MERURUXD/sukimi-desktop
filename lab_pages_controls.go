@@ -232,6 +232,29 @@ func (l *labState) controlsPage() {
 					})
 				})
 			})
+			// 胶囊：可折行单选、多选带数量、三态（点击依次包含 / 排除 / 不限）、排序
+			ui.Column().Style(s.Gap(10), s.Margin(4, 0, 0, 0)).Children(func() {
+				ui.Text(m.LabCtrlChipsHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
+				choiceChips("lab-chip-pick", &l.chipPick, l.copy("在读", "在读", "正在追更的作品", "Reading"), l.copy("想读", "想读", "收藏起来以后再读", "Plan"), l.copy("读完", "读完", "已经读到最新一话", "Done"))
+				ui.Row().Style(s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for i, it := range []struct{ name, n string }{{"日本語", "128"}, {"English", "64"}, {"中文", "9"}} {
+						i, it := i, it
+						on := live(func() chipState { return chipIs(l.chipMulti[i])() })
+						filterChip(it.name, on, chipOpts{Count: it.n}).Key("lab-chip-multi-" + it.name).Disabled(off).OnClick(act(func() {
+							if l.chipMulti == nil {
+								l.chipMulti = map[int]bool{}
+							}
+							l.chipMulti[i] = !l.chipMulti[i]
+						}))
+					}
+					tri := live(func() chipState { return [...]chipState{chipOff, chipOn, chipExcluded}[l.chipTri] })
+					filterChip(l.copy("恋爱", "恋爱", "恋爱喜剧", "Romance"), tri, chipOpts{}).Key("lab-chip-tri").Disabled(off).OnClick(act(func() {
+						l.chipTri = (l.chipTri + 1) % 3
+					}))
+					filterChip(l.copy("更新时间", "更新时间", "最近一次更新时间", "Updated"), chipIs(false), chipOpts{}).Key("lab-chip-sort-off").Disabled(off)
+					filterChip(l.copy("人气", "人气", "近期人气排行", "Popular"), func() chipState { return chipDescending }, chipOpts{}).Key("lab-chip-sort-on").Disabled(off)
+				})
+			})
 		})
 
 		// 4. 文本输入、勾选、单选与下拉选择

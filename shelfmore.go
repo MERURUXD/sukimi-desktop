@@ -377,7 +377,10 @@ func (a *app) filterPanel() {
 						ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 							for _, tg := range tags {
 								tg := tg
-								triChip(tg.Name, a.shelfTagLabel(m, tg.Name), picks[tg.Name]).OnClick(act(func() {
+								name := a.shelfTagLabel(m, tg.Name)
+								st := [...]chipState{chipOff, chipOn, chipExcluded}[picks[tg.Name]]
+								spoken := name + [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[picks[tg.Name]]
+								filterChip(name, func() chipState { return st }, chipOpts{Label: func() string { return spoken }}).Key("tri" + tg.Name).OnClick(act(func() {
 									if tg.Count == 0 {
 										d.clearTag(tg.Name)
 									} else {
@@ -408,7 +411,7 @@ func (a *app) filterPanel() {
 						ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 							for _, sr := range srcs {
 								sr := sr
-								chip(sr[1], d.hasSource(sr[0])).OnClick(act(func() {
+								filterChip(sr[1], chipIs(d.hasSource(sr[0])), chipOpts{}).OnClick(act(func() {
 									d.toggleSource(sr[0])
 								}))
 							}
@@ -459,56 +462,6 @@ func (a *app) filterPanel() {
 			a.shelfScrollTop()
 		}))
 	})
-}
-
-func chip(label string, on bool) ui.Element {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	if on {
-		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-	}
-	b := ui.ButtonBase().Key(label).Label(label).Checked(on).Style(
-		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15),
-		style.Align(style.Center), style.Background(bg),
-	)
-	b.Children(func() {
-		if on {
-			ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			return
-		}
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-	})
-	return b
-}
-
-func triChip(key, label string, pick int) ui.Element {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	m := locales.In(c.Locale())
-	state := []string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
-	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	if pick != 0 {
-		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-	}
-	b := ui.ButtonBase().Key("tri"+key).Label(label+state).Style(
-		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15),
-		style.Align(style.Center), style.Background(bg),
-	)
-	b.Children(func() {
-		switch pick {
-		case 1:
-			ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-		case 2:
-			ui.Icon(iconEyeOff).Style(style.Width(12), style.Height(12))
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		default:
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		}
-	})
-	return b
 }
 
 func (a *app) togglePicking() {

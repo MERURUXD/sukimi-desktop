@@ -70,41 +70,13 @@ func choiceTabs(key string, selected *int, labels ...string) {
 	})
 }
 
-// choiceChips 是能折行的单选胶囊组：选中的一枚实底并带勾。
+// choiceChips 是能折行的单选胶囊组。
 func choiceChips(key string, selected *int, labels ...string) {
-	tk := kitTokens()
 	ui.Row().Key(key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
-		for i, s := range labels {
-			i, s := i, s
-			on := live(func() bool { return i == *selected })
-			hov := ui.NewSignal(false)
-			chip := ui.ButtonBase().Key(key+"-"+strconv.Itoa(i)).Label(s).Checked(on).Style(
-				style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16),
-				style.Align(style.Center), ui.Animate(&kitColorTransition),
-				// Hover 属性只能收常量；选中/悬停底色用绑定读 on 与 hov。
-				style.Background(func() style.Color {
-					if on() {
-						return tk.Ink
-					}
-					if hov.Get() {
-						return tk.SurfaceHover
-					}
-					return tk.SurfaceSubtle
-				}),
-			)
-			chip.OnHover(hov.Set)
-			chip.Children(func() {
-				ui.Show(on, func() {
-					ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(tk.Canvas))
-				})
-				ui.Text(s).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.TextColor(func() style.Color {
-					if on() {
-						return tk.Canvas
-					}
-					return tk.Ink
-				}))
-			})
-			chip.OnClick(act(func() {
+		for i, lbl := range labels {
+			i := i
+			state := live(func() chipState { return chipIs(i == *selected)() })
+			filterChip(lbl, state, chipOpts{}).Key(key + "-" + strconv.Itoa(i)).OnClick(act(func() {
 				if *selected != i {
 					*selected = i
 				}

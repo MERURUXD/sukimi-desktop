@@ -302,71 +302,32 @@ func (a *app) setSourceFilterDraft(p *sourcePage, path []int, v sourceFilterValu
 
 func (a *app) sourceFilterChip(p *sourcePage, f sourceFilter, key string, path []int) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	v := live(func() sourceFilterValue { return sourceFilterValueAt(p, f, key) })
-	state := live(func() string {
+	state := live(func() chipState {
 		cur := v()
 		switch {
 		case f.kind == sourceFilterCheckBox && cur.checked, f.kind == sourceFilterTriState && cur.tri == backend.TriInclude:
-			return "on"
+			return chipOn
 		case f.kind == sourceFilterTriState && cur.tri == backend.TriExclude:
-			return "exc"
+			return chipExcluded
 		}
-		return "off"
+		return chipOff
 	})
 	label := live(func() string {
 		if f.kind != sourceFilterTriState {
 			return f.name
 		}
 		switch state() {
-		case "off":
+		case chipOff:
 			return m.BrowseTriStateNeutral(f.name)
-		case "on":
+		case chipOn:
 			return m.BrowseTriStateIncluded(f.name)
 		default:
 			return m.BrowseTriStateExcluded(f.name)
 		}
 	})
-	b := ui.ButtonBase().Key("c"+key).Label(label).Checked(func() bool { return state() != "off" }).Style(
-		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
-		style.Background(func() style.Color {
-			switch state() {
-			case "on":
-				return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-			case "exc":
-				return style.RGBA(240, 120, 100, pickAlpha(t.Dark, 0.1, 0.06))
-			default:
-				return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-			}
-		}),
-		style.BorderWidth(func() float32 {
-			if state() == "exc" {
-				return 1
-			}
-			return 0
-		}),
-		style.BorderColor(func() style.Color {
-			if state() == "exc" {
-				return excludeColor(t).Alpha(pickAlpha(t.Dark, 0.42, 0.32))
-			}
-			return style.Transparent
-		}),
-	)
-	b.Children(func() {
-		ui.Dynamic(func() {
-			switch state() {
-			case "on":
-				ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
-				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			case "exc":
-				ui.Icon(iconClose).Style(style.Width(11), style.Height(11), style.TextColor(excludeColor(t)))
-				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(excludeColor(t)), style.SingleLine(true))
-			default:
-				ui.Text(f.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-			}
-		})
-	})
+	b := filterChip(f.name, state, chipOpts{Label: label}).Key("c" + key)
 	b.OnClick(act(func() {
 		cur := sourceFilterValueAt(p, f, key)
 		next := sourceFilterValue{kind: f.kind}
@@ -430,18 +391,22 @@ func (a *app) sourceFilterSelect(p *sourcePage, f sourceFilter, key string, path
 
 func (a *app) sourceFilterSort(p *sourcePage, f sourceFilter, key string, path []int) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	ui.Row().Key("o"+key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, o := range f.options {
 			i, o := i, o
-			on := live(func() bool {
-				v := sourceFilterValueAt(p, f, key)
-				return v.sort != nil && v.sort.Index == i
+			on := live(func() chipState {
+				switch v := sourceFilterValueAt(p, f, key); {
+				case v.sort == nil || v.sort.Index != i:
+					return chipOff
+				case v.sort.Ascending:
+					return chipAscending
+				}
+				return chipDescending
 			})
 			label := live(func() string {
 				v := sourceFilterValueAt(p, f, key)
-				if !(v.sort != nil && v.sort.Index == i) {
+				if !on().selected() {
 					return m.BrowseSortBy(o)
 				}
 				dir := m.BrowseSortDescending()
@@ -450,35 +415,7 @@ func (a *app) sourceFilterSort(p *sourcePage, f sourceFilter, key string, path [
 				}
 				return m.BrowseSortActive(o, dir)
 			})
-			b := ui.ButtonBase().Key(i).Label(label).Checked(on).Style(
-				style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
-				style.Background(func() style.Color {
-					if on() {
-						return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-					}
-					return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-				}),
-			)
-			b.Children(func() {
-				type mark struct{ on, up bool }
-				ui.DynamicOn(live(func() mark {
-					v := sourceFilterValueAt(p, f, key)
-					if v.sort == nil || v.sort.Index != i {
-						return mark{}
-					}
-					return mark{true, v.sort.Ascending}
-				}), func(k mark) {
-					if !k.on {
-						ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-						return
-					}
-					ui.Text(o).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-					arrow := ui.Icon(iconArrowDown).Style(style.Width(12), style.Height(12))
-					if k.up {
-						arrow.Style(style.Rotate(180))
-					}
-				})
-			})
+			b := filterChip(o, on, chipOpts{Label: label}).Key(i)
 			b.OnClick(act(func() {
 				v := sourceFilterValueAt(p, f, key)
 				sel := sourceSort{Index: i}

@@ -254,8 +254,10 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {
 					for _, lc := range ui.Untrack(counts) {
 						lc := lc
-						on := live(func() bool { return slices.Contains(f.current(langDef(def)), lc.lang) })
-						countChipLive(m, lc.lang, lc.n, on).OnClick(act(func() {
+						on := live(func() chipState { return chipIs(slices.Contains(f.current(langDef(def)), lc.lang))() })
+						name := languageName(m, lc.lang)
+						spoken := m.BrowseLanguageChip(name, lc.n)
+						filterChip(name, on, chipOpts{Count: strconv.Itoa(lc.n), Label: func() string { return spoken }}).Key("language:" + lc.lang).OnClick(act(func() {
 							f.toggle(lc.lang, langDef(def))
 							fire()
 						}))
@@ -277,63 +279,4 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 		})
 	})
 	return false
-}
-
-func countChip(m locales.Messages, lang string, n int, on bool) ui.Element {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	label := languageName(m, lang)
-	num := strconv.Itoa(n)
-	bg := s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	fg := s.Palette.TextMuted
-	weight := s.Weight(400)
-	if on {
-		bg, fg, weight = s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)), s.Palette.Text, 600
-	}
-	return ui.ButtonBase().Key("language:"+lang).Label(m.BrowseLanguageChip(label, n)).Checked(on).Style(
-		s.Height(30), s.Padding(0, 12), s.Gap(5), s.Radius(15), s.Align(s.Center), s.Background(bg),
-	).Children(func() {
-		if on {
-			ui.Icon(iconCheck).Style(s.Width(11), s.Height(11))
-		}
-		ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true))
-		ui.Text(num).Style(s.FontSize(fontSmall), s.FontFeatures("tnum"), s.TextColor(fg), s.Opacity(0.6))
-	})
-}
-
-func countChipLive(m locales.Messages, lang string, n int, on func() bool) ui.Element {
-	c := ui.Current()
-	label := languageName(m, lang)
-	num := strconv.Itoa(n)
-	fg := func() s.Color {
-		t := c.Theme()
-		if on() {
-			return t.Text
-		}
-		return t.TextMuted
-	}
-	return ui.ButtonBase().Key("language:"+lang).Label(m.BrowseLanguageChip(label, n)).Checked(on).Style(
-		s.Height(30), s.Padding(0, 12), s.Gap(5), s.Radius(15), s.Align(s.Center),
-		s.Background(func() s.Color {
-			t := c.Theme()
-			if on() {
-				return s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-			}
-			return s.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-		}),
-	).Children(func() {
-		ui.Show(on, func() {
-			ui.Icon(iconCheck).Style(s.Width(11), s.Height(11))
-		})
-		ui.Text(label).Style(
-			s.FontSize(fontBody), s.TextColor(fg), s.SingleLine(true),
-			s.FontWeight(func() s.Weight {
-				if on() {
-					return 600
-				}
-				return 400
-			}),
-		)
-		ui.Text(num).Style(s.FontSize(fontSmall), s.FontFeatures("tnum"), s.TextColor(fg), s.Opacity(0.6))
-	})
 }

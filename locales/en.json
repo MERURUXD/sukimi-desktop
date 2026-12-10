@@ -2359,6 +2359,7 @@
   "labCtrlToggleHeading": "Toggle (click, drag & edge rubberband)",
   "labCtrlSliderHeading": "Slider (lifts into refractive lens on press)",
   "labCtrlTabsHeading": "CapsuleTabs (click or drag lens)",
+  "labCtrlChipsHeading": "filterChip (filters, multi-select, tri-state and sort)",
   "labCtrlDisabledRef": "Disabled reference",
   "labCtrlMainSlider": "Primary slider",
   "labCtrlBrightness": "Reading brightness",
