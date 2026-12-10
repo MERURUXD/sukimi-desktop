@@ -212,19 +212,16 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	if !a.reader.twoUp {
 		t.Fatal("开启双页未生效")
 	}
-	// 阅读设置面板高度受限会滚动，先向下滚出背景色块和预加载步进器
-	panelBox, _ := tt.Find(m.ReaderSettings())
-	scrollPt := ui.Point{X: panelBox.X + panelBox.W/2, Y: panelBox.Y + 120}
-	if swBox, ok := tt.Find(m.ReaderDoublePage()); ok {
-		scrollPt = ui.Point{X: swBox.X + swBox.W/2, Y: swBox.Y + swBox.H/2}
-	}
-	tt.Wheel(scrollPt, 0, 600, true, 0)
+	// 背景色块在「画面」栏，预加载步进器在「操作」栏
+	tt.Click(m.ReaderTabPicture())
 	tt.Frame()
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
 	tt.Frame()
 	if a.cfg.readerBg() != "black" {
 		t.Fatalf("切换背景色块失败：got %q", a.cfg.readerBg())
 	}
+	tt.Click(m.ReaderTabControls())
+	tt.Frame()
 	beforePreload := a.cfg.readerPreload()
 	tt.Click(m.ReaderIncreasePreloadScreen())
 	tt.Frame()

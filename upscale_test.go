@@ -269,6 +269,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	origRatio := h.a.reader.pages[0].orig
 
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabPicture())
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
 	h.until("增强选择框", func() bool { return h.tt.HasText(picker) })
 	pickMenu(h, picker, zh.ReaderEnhanceAuto())

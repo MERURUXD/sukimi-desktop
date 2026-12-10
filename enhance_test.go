@@ -216,6 +216,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 
 	// 在阅读器设置面板切换为「清晰缩放」
 	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabPicture())
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
 	h.until("设置面板", func() bool { return h.tt.HasText(picker) })
 	pickMenu(h, picker, zh.ReaderEnhanceLanczos())

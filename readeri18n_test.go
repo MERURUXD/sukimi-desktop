@@ -28,7 +28,7 @@ func TestReaderEnglishLocale(t *testing.T) {
 			h.tt.HasText("Save this page") &&
 			h.tt.HasText("Two-page view") &&
 			h.tt.HasText("Zoom fit") &&
-			h.tt.HasText("Page processing")
+			h.tt.HasText("Picture")
 	})
 }
 

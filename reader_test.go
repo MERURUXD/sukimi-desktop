@@ -371,7 +371,8 @@ func TestSettingsPanelAdjustsStripWidth(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.click(zh.ReaderSettings())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderStripWidth()) && h.tt.HasText(zh.ReaderWidthPercent(50)) })
-	slider, _ := h.tt.Find(zh.ReaderStripWidth())
+	el, _ := h.tt.AccessByRole(ui.RoleSlider, zh.ReaderStripWidth())
+	slider := el.Bounds
 	h.tt.ClickAt(ui.Point{X: slider.X + 1, Y: slider.Y + slider.H/2})
 	h.tt.Frame()
 	if h.a.reader.stripWidth != stripMin || !h.tt.HasText(zh.ReaderWidthPercent(20)) {

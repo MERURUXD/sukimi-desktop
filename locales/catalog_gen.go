@@ -14399,6 +14399,18 @@ func (msgs Messages) ReaderExitFullScreenShortcut() string {
 	return Catalog.Format(msgs.locale, "readerExitFullScreenShortcut", nil)
 }
 
+// ReaderFilters says "滤镜"
+// in the language the app shows.
+func ReaderFilters() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderFilters() })
+}
+
+// ReaderFilters says "滤镜"
+// in the language of msgs.
+func (msgs Messages) ReaderFilters() string {
+	return Catalog.Format(msgs.locale, "readerFilters", nil)
+}
+
 // ReaderFitGroup says "缩放适配"
 // in the language the app shows.
 func ReaderFitGroup() string {
@@ -14661,18 +14673,6 @@ func ReaderLastChapter() string {
 // in the language of msgs.
 func (msgs Messages) ReaderLastChapter() string {
 	return Catalog.Format(msgs.locale, "readerLastChapter", nil)
-}
-
-// ReaderLayout says "拼版"
-// in the language the app shows.
-func ReaderLayout() string {
-	return i18n.Say(func(l string) string { return In(l).ReaderLayout() })
-}
-
-// ReaderLayout says "拼版"
-// in the language of msgs.
-func (msgs Messages) ReaderLayout() string {
-	return Catalog.Format(msgs.locale, "readerLayout", nil)
 }
 
 // ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
@@ -14951,18 +14951,6 @@ func (msgs Messages) ReaderPageLoadFailed() string {
 	return Catalog.Format(msgs.locale, "readerPageLoadFailed", nil)
 }
 
-// ReaderPageProcessing says "页面处理"
-// in the language the app shows.
-func ReaderPageProcessing() string {
-	return i18n.Say(func(l string) string { return In(l).ReaderPageProcessing() })
-}
-
-// ReaderPageProcessing says "页面处理"
-// in the language of msgs.
-func (msgs Messages) ReaderPageProcessing() string {
-	return Catalog.Format(msgs.locale, "readerPageProcessing", nil)
-}
-
 // ReaderPageSaved says "已保存此页"
 // in the language the app shows.
 func ReaderPageSaved() string {
@@ -15021,18 +15009,6 @@ func ReaderPagesSaved(count int) string {
 // in the language of msgs.
 func (msgs Messages) ReaderPagesSaved(count int) string {
 	return Catalog.Format(msgs.locale, "readerPagesSaved", map[string]any{"count": count})
-}
-
-// ReaderPagingAndLoading says "翻页与加载"
-// in the language the app shows.
-func ReaderPagingAndLoading() string {
-	return i18n.Say(func(l string) string { return In(l).ReaderPagingAndLoading() })
-}
-
-// ReaderPagingAndLoading says "翻页与加载"
-// in the language of msgs.
-func (msgs Messages) ReaderPagingAndLoading() string {
-	return Catalog.Format(msgs.locale, "readerPagingAndLoading", nil)
 }
 
 // ReaderPreload says "{count, plural, other {预加载 # 页}}"
@@ -15383,6 +15359,18 @@ func (msgs Messages) ReaderSettings() string {
 	return Catalog.Format(msgs.locale, "readerSettings", nil)
 }
 
+// ReaderSettingsTabs says "阅读设置分栏"
+// in the language the app shows.
+func ReaderSettingsTabs() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderSettingsTabs() })
+}
+
+// ReaderSettingsTabs says "阅读设置分栏"
+// in the language of msgs.
+func (msgs Messages) ReaderSettingsTabs() string {
+	return Catalog.Format(msgs.locale, "readerSettingsTabs", nil)
+}
+
 // ReaderSplitWidePages says "拆分双页"
 // in the language the app shows.
 func ReaderSplitWidePages() string {
@@ -15477,6 +15465,42 @@ func ReaderSwitchPageDirection() string {
 // in the language of msgs.
 func (msgs Messages) ReaderSwitchPageDirection() string {
 	return Catalog.Format(msgs.locale, "readerSwitchPageDirection", nil)
+}
+
+// ReaderTabControls says "操作"
+// in the language the app shows.
+func ReaderTabControls() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderTabControls() })
+}
+
+// ReaderTabControls says "操作"
+// in the language of msgs.
+func (msgs Messages) ReaderTabControls() string {
+	return Catalog.Format(msgs.locale, "readerTabControls", nil)
+}
+
+// ReaderTabPicture says "画面"
+// in the language the app shows.
+func ReaderTabPicture() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderTabPicture() })
+}
+
+// ReaderTabPicture says "画面"
+// in the language of msgs.
+func (msgs Messages) ReaderTabPicture() string {
+	return Catalog.Format(msgs.locale, "readerTabPicture", nil)
+}
+
+// ReaderTabReading says "阅读"
+// in the language the app shows.
+func ReaderTabReading() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderTabReading() })
+}
+
+// ReaderTabReading says "阅读"
+// in the language of msgs.
+func (msgs Messages) ReaderTabReading() string {
+	return Catalog.Format(msgs.locale, "readerTabReading", nil)
 }
 
 // ReaderTapAutomatic says "自动"

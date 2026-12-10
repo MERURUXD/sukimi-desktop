@@ -16,159 +16,195 @@ const (
 	swatchD      = 34
 )
 
-// 阅读器里「阅读设置」弹层：改动和设置页「阅读」是同一份偏好。
+// 阅读器里「阅读设置」弹层：改动和设置页「阅读」是同一份偏好。按阅读、画面、操作分栏，面板不必一路滚到底；
+// 标题行和分栏固定，栏里内容在窗口矮时滚动，不顶出底栏。
 func (a *app) readerSettingsBody() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	// 窗口矮时面板里滚动，不顶出底栏
-	ui.ScrollView().Style(style.MaxHeight(live(func() float32 { return max(200, r.viewH-160) }))).Children(func() {
-		ui.Column().Style(style.Padding(panelPad-1), style.Gap(10)).Children(func() {
-			ui.Text(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700))
-			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-				if a.shell.setFullScreen != nil {
-					ui.DynamicOn(live(func() bool { return a.readerFull }), func(fullOn bool) {
-						full, shortcut := m.ReaderFullScreen(), m.ReaderFullScreenShortcut()
-						if fullOn {
-							full, shortcut = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut()
-						}
-						softButton(full).Tooltip(shortcut).OnClick(act(a.toggleFullScreen))
-					})
-				}
-				ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
-					reload := m.ReaderReloadChapter()
-					if reloading {
-						reload = m.ReaderReloading()
-					}
-					softButton(reload).Disabled(reloading).Tooltip(m.ReaderReloadChapterHint()).OnClick(act(a.reloadChapter))
-				})
-				ui.DynamicOn(live(func() bool { return len(r.spread()) > 1 }), func(isSpread bool) {
-					save := m.ReaderSavePage()
-					if isSpread {
-						save = m.ReaderSaveSpread()
-					}
-					softButton(save).OnClick(act(a.savePage))
-				})
-			})
-			ui.Show(live(func() bool { return r.topNarrow }), func() {
-				// 顶栏收起的切换按钮挪到这里
-				modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
-				a.panelPick("reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
-					if r.mode == "strip" {
-						return "strip"
-					}
-					return "paged"
-				}), func(v string) {
-					if v == "strip" {
-						a.setMode("strip")
-					} else {
-						a.setMode(r.dir)
+	ui.Column().Style(style.Padding(panelPad-1), style.Gap(8)).Children(func() {
+		a.readerPanelHead()
+		capsuleTabsWith(&a.readerTab, capsuleTabsOpts{Size: sizeSM, Fill: true}, m.ReaderTabReading(), m.ReaderTabPicture(), m.ReaderTabControls()).
+			Label(m.ReaderSettingsTabs()).Style(style.Margin(0, 0, 2, 0))
+		ui.ScrollView().Style(style.MaxHeight(live(func() float32 { return max(160, r.viewH-250) }))).Children(func() {
+			ui.DynamicOn(live(func() int { return a.readerTab }), func(tab int) {
+				ui.Column().Style(style.Gap(10)).Children(func() {
+					switch tab {
+					case 1:
+						a.readerPictureTab()
+					case 2:
+						a.readerControlsTab()
+					default:
+						a.readerReadingTab()
 					}
 				})
-				ui.Show(live(func() bool { return r.mode != "strip" }), func() {
-					dirs := readerDirectionOptions(m)
-					a.panelPick("reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return r.dir }), a.setMode)
-				})
 			})
-			ui.Show(live(func() bool { return r.mode == "strip" }), func() {
-				panelGroup(m.ReaderStrip())
-				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-					slider(&r.stripWidth, stripMin, stripMax, ui.SliderOptions{Step: 5}).Label(m.ReaderStripWidth()).Style(style.Grow(1))
-					ui.Text(live(func() string { return m.ReaderWidthPercent(int(math.Round(r.stripWidth))) })).
-						Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
-				})
-				panelSwitch(m.ReaderGap(), live(func() bool { return r.gap }), a.setGap)
-			}, func() {
-				panelGroup(m.ReaderLayout())
-				panelSwitch(m.ReaderDoublePage(), live(func() bool { return r.twoUp }), a.setDouble)
-				ui.Show(live(func() bool { return r.twoUp }), func() {
-					panelSwitch(m.ReaderOffsetFirst(), live(func() bool { return a.cfg.offsetFirst() }), a.setOffsetFirst)
-				})
-				fits := readerFitOptions(m)
-				a.panelPick("reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return r.fit }), a.setFit)
-				panelHint(m.ReaderFitHint(zoomKeyName()))
-			})
-
-			if a.conn != nil {
-				panelGroup(m.ReaderRememberLayoutGroup())
-				panelSwitch(m.ReaderRememberLayout(), live(func() bool { return a.cfg.rememberLayout() }), a.setRemember)
-				ui.Show(live(func() bool { return a.cfg.rememberLayout() }), func() {
-					panelSwitch(m.ReaderThisDeviceOnly(), live(func() bool { return a.cfg.ReaderPerDevice }), a.setPerDevice)
-					ui.DynamicOn(live(func() bool { return a.cfg.ReaderPerDevice }), func(perDev bool) {
-						if perDev {
-							panelHint(m.ReaderRememberLayoutPerDeviceHint())
-						} else {
-							panelHint(m.ReaderRememberLayoutHint())
-						}
-					})
-				}, func() {
-					panelHint(m.ReaderRememberLayoutOffHint())
-				})
-			}
-
-			panelGroup(m.ReaderPageProcessing())
-			a.panelPick("reader-enhance", m.ReaderEnhance(), func() []option {
-				return readerEnhanceOptionsFor(m, a.upscaleInstalled(), a.cfg.readerEnhance())
-			}, live(func() string { return a.cfg.readerEnhance() }), a.setEnhance)
-			ui.Show(live(func() bool { return a.cfg.readerEnhance() != enhanceOff }), func() {
-				panelSwitch(m.ReaderEnhanceSharpen(), live(func() bool { return a.cfg.readerSharpen() }), a.setSharpen)
-				ui.DynamicOn(live(func() string {
-					if !isAIEnhance(a.cfg.readerEnhance()) {
-						return ""
-					}
-					return a.readerUpscaleStatus(m)
-				}), func(status string) {
-					if status != "" {
-						panelHint(status)
-					}
-				})
-				panelHint(m.ReaderEnhanceHint())
-			})
-			panelSwitch(m.ReaderAutoCrop(), live(func() bool { return a.cfg.ReaderCrop }), a.setCrop)
-			panelSwitch(m.ReaderSplitWidePages(), live(func() bool { return a.cfg.ReaderSplit }), a.setSplit)
-			ui.DynamicOn(live(func() int {
-				switch {
-				case r.mode == "strip" && !r.gap && (a.cfg.ReaderCrop || a.cfg.ReaderSplit):
-					return 1
-				case r.mode != "strip" && r.twoUp && a.cfg.ReaderSplit:
-					return 2
-				}
-				return 0
-			}), func(kind int) {
-				switch kind {
-				case 1:
-					panelHint(m.ReaderSeamlessHint())
-				case 2:
-					panelHint(m.ReaderTwoPageSplitHint())
-				}
-			})
-			a.filterControls()
-
-			panelGroup(m.ReaderBackground())
-			a.bgSwatches()
-
-			panelGroup(m.ReaderPagingAndLoading())
-			taps := readerTapOptions(m)
-			a.panelPick("reader-tap", m.ReaderTapZones(), func() []option { return taps }, live(func() string { return a.cfg.readerTap() }), a.setTapZones)
-			ui.Show(live(func() bool { return a.cfg.readerTap() == "auto" }), func() {
-				panelHint(m.ReaderTapHintAutomatic())
-			})
-			ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
-				ui.Text(live(func() string {
-					if r.double() {
-						return m.ReaderPreloadScreenCount()
-					}
-					return m.ReaderPreloadPages()
-				})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
-				a.preloadStepper(live(func() bool { return r.double() }))
-			})
-			panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
-			panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
-
-			if a.conn != nil {
-				a.bookmarkChips()
-			}
 		})
 	})
+}
+
+// readerPanelHead 是标题和三个不属于任何一栏的动作：重新载入、保存此页、全屏。
+func (a *app) readerPanelHead() {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
+		ui.Text(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
+			label := m.ReaderReloadChapter()
+			if reloading {
+				label = m.ReaderReloading()
+			}
+			kitIconButton(label, iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Disabled: reloading, Tooltip: joinDot(label, m.ReaderReloadChapterHint())}).
+				Key("reload").OnClick(act(a.reloadChapter))
+		})
+		ui.DynamicOn(live(func() bool { return len(r.spread()) > 1 }), func(isSpread bool) {
+			label := m.ReaderSavePage()
+			if isSpread {
+				label = m.ReaderSaveSpread()
+			}
+			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
+		})
+		if a.shell.setFullScreen != nil {
+			ui.DynamicOn(live(func() bool { return a.readerFull }), func(fullOn bool) {
+				label, shortcut, icon := m.ReaderFullScreen(), m.ReaderFullScreenShortcut(), iconZoom
+				if fullOn {
+					label, shortcut, icon = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut(), iconRestore
+				}
+				kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: shortcut}).Key("full").OnClick(act(a.toggleFullScreen))
+			})
+		}
+	})
+}
+
+// 阅读栏：怎么排页（顶栏收起时连同阅读方式和方向）、按作品记住，以及本话书签。
+func (a *app) readerReadingTab() {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	ui.Show(live(func() bool { return r.topNarrow }), func() {
+		// 顶栏收起的切换按钮挪到这里
+		modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
+		a.panelPick("reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
+			if r.mode == "strip" {
+				return "strip"
+			}
+			return "paged"
+		}), func(v string) {
+			if v == "strip" {
+				a.setMode("strip")
+			} else {
+				a.setMode(r.dir)
+			}
+		})
+		ui.Show(live(func() bool { return r.mode != "strip" }), func() {
+			dirs := readerDirectionOptions(m)
+			a.panelPick("reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return r.dir }), a.setMode)
+		})
+	})
+	ui.Show(live(func() bool { return r.mode == "strip" }), func() {
+		label := m.ReaderStripWidth()
+		panelLine(label, func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				slider(&r.stripWidth, stripMin, stripMax, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
+				ui.Text(live(func() string { return m.ReaderWidthPercent(int(math.Round(r.stripWidth))) })).
+					Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
+						style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
+			})
+		})
+		panelSwitch(m.ReaderGap(), live(func() bool { return r.gap }), a.setGap)
+	}, func() {
+		panelSwitch(m.ReaderDoublePage(), live(func() bool { return r.twoUp }), a.setDouble)
+		ui.Show(live(func() bool { return r.twoUp }), func() {
+			panelSwitch(m.ReaderOffsetFirst(), live(func() bool { return a.cfg.offsetFirst() }), a.setOffsetFirst)
+		})
+		fits := readerFitOptions(m)
+		a.panelPick("reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return r.fit }), a.setFit)
+		panelHint(m.ReaderFitHint(zoomKeyName()))
+	})
+
+	if a.conn == nil {
+		return
+	}
+	panelGroup(m.ReaderRememberLayoutGroup())
+	panelSwitch(m.ReaderRememberLayout(), live(func() bool { return a.cfg.rememberLayout() }), a.setRemember)
+	ui.Show(live(func() bool { return a.cfg.rememberLayout() }), func() {
+		panelSwitch(m.ReaderThisDeviceOnly(), live(func() bool { return a.cfg.ReaderPerDevice }), a.setPerDevice)
+		ui.DynamicOn(live(func() bool { return a.cfg.ReaderPerDevice }), func(perDev bool) {
+			if perDev {
+				panelHint(m.ReaderRememberLayoutPerDeviceHint())
+			} else {
+				panelHint(m.ReaderRememberLayoutHint())
+			}
+		})
+	}, func() {
+		panelHint(m.ReaderRememberLayoutOffHint())
+	})
+	a.bookmarkChips()
+}
+
+// 画面栏：画面增强与裁切拆分、滤镜、背景，都只改页面怎么画。
+func (a *app) readerPictureTab() {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	a.panelPick("reader-enhance", m.ReaderEnhance(), func() []option {
+		return readerEnhanceOptionsFor(m, a.upscaleInstalled(), a.cfg.readerEnhance())
+	}, live(func() string { return a.cfg.readerEnhance() }), a.setEnhance)
+	ui.Show(live(func() bool { return a.cfg.readerEnhance() != enhanceOff }), func() {
+		panelSwitch(m.ReaderEnhanceSharpen(), live(func() bool { return a.cfg.readerSharpen() }), a.setSharpen)
+		ui.DynamicOn(live(func() string {
+			if !isAIEnhance(a.cfg.readerEnhance()) {
+				return ""
+			}
+			return a.readerUpscaleStatus(m)
+		}), func(status string) {
+			if status != "" {
+				panelHint(status)
+			}
+		})
+		panelHint(m.ReaderEnhanceHint())
+	})
+	panelSwitch(m.ReaderAutoCrop(), live(func() bool { return a.cfg.ReaderCrop }), a.setCrop)
+	panelSwitch(m.ReaderSplitWidePages(), live(func() bool { return a.cfg.ReaderSplit }), a.setSplit)
+	ui.DynamicOn(live(func() int {
+		switch {
+		case r.mode == "strip" && !r.gap && (a.cfg.ReaderCrop || a.cfg.ReaderSplit):
+			return 1
+		case r.mode != "strip" && r.twoUp && a.cfg.ReaderSplit:
+			return 2
+		}
+		return 0
+	}), func(kind int) {
+		switch kind {
+		case 1:
+			panelHint(m.ReaderSeamlessHint())
+		case 2:
+			panelHint(m.ReaderTwoPageSplitHint())
+		}
+	})
+	panelGroup(m.ReaderFilters())
+	a.filterControls()
+	panelGroup(m.ReaderBackground())
+	a.bgSwatches()
+}
+
+// 操作栏：点哪里翻页、预加载、读完接下一话、屏幕常亮。
+func (a *app) readerControlsTab() {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	taps := readerTapOptions(m)
+	a.panelPick("reader-tap", m.ReaderTapZones(), func() []option { return taps }, live(func() string { return a.cfg.readerTap() }), a.setTapZones)
+	ui.Show(live(func() bool { return a.cfg.readerTap() == "auto" }), func() {
+		panelHint(m.ReaderTapHintAutomatic())
+	})
+	ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Text(live(func() string {
+			if r.double() {
+				return m.ReaderPreloadScreenCount()
+			}
+			return m.ReaderPreloadPages()
+		})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+		a.preloadStepper(live(func() bool { return r.double() }))
+	})
+	panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
+	panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
 }
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
