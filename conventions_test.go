@@ -58,6 +58,15 @@ func selectorCall(call *ast.CallExpr) (pkg, name string) {
 	return pkg, sel.Sel.Name
 }
 
+// 包级 ui.ShapeText 不带主题字体，量出的是系统字体的宽高（分段控件文字因此偏下过）。
+func TestShapeTextUsesAppFont(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		if pkg, name := selectorCall(call); pkg == "ui" && name == "ShapeText" && fnName != "shapeText" {
+			t.Errorf("%s 量文字用 shapeText，不用 ui.ShapeText", pos)
+		}
+	})
+}
+
 // mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里并发跑会数据竞争；
 // testall 靠多进程分片提速。
 func TestRootTestsAreNotParallel(t *testing.T) {

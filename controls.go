@@ -212,7 +212,7 @@ func capsuleTabsWidth(sz kitSize, labels []string) float32 {
 	attr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
 	need := 2*tm.inset + tm.gap*float32(max(len(labels)-1, 0))
 	for _, s := range labels {
-		need += ui.ShapeText(s, attr, 0).Width + 2*tm.padX
+		need += shapeText(s, attr, 0).Width + 2*tm.padX
 	}
 	return need
 }
@@ -354,7 +354,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	// 放得下的标签由轨道按镜片边缘切色画出，元素里的文字透明；放不下的由元素画（带省略号）。
 	type tabText struct {
 		name, count string
-		w, h        float32 // 名称、间距与数量合起来的宽，名称的高
+		w           float32 // 名称、间距与数量合起来的宽
 	}
 	shaped := make([]tabText, len(labels))
 	split := make([]*ui.Signal[bool], len(labels))
@@ -363,10 +363,10 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		if opts.TrailingCount {
 			name, count = splitTrailingCount(lbl)
 		}
-		ly := ui.ShapeText(name, textAttr, 0)
-		shaped[i] = tabText{name: name, count: count, w: ly.Width, h: ly.Height}
+		ly := shapeText(name, textAttr, 0)
+		shaped[i] = tabText{name: name, count: count, w: ly.Width}
 		if count != "" {
-			shaped[i].w += tabsCountGap + ui.ShapeText(count, countAttr, 0).Width
+			shaped[i].w += tabsCountGap + shapeText(count, countAttr, 0).Width
 		}
 		split[i] = ui.NewSignal(false)
 		segHov[i] = ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
@@ -699,7 +699,6 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				continue
 			}
 			tx := tr.X + (sp.x+(sp.w-shaped[i].w)*0.5)*scaleX
-			ty := tr.Y + (tr.H-shaped[i].h)*0.5
 			hv := 0.50 * segHov[i].Peek() * hoverFade
 			// 每段文字按镜片左右边界切成三截：镜片下用选中色，两侧用未选中色。
 			paintSplit := func(draw func(style.Color), x, w float32, off, on style.Color) {
@@ -714,6 +713,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				part(max(left, splitR), right, off)
 			}
 			nameLy := p.ShapeText(shaped[i].name, textAttr, 0)
+			ty := tr.Y + (tr.H-nameLy.Height)*0.5
 			paintSplit(func(col style.Color) { p.Text(nameLy, tx, ty, col) }, tx, nameLy.Width, ink.name.Mix(tk.Ink, hv), ink.nameOn)
 			if shaped[i].count != "" {
 				countLy := p.ShapeText(shaped[i].count, countAttr, 0)
@@ -766,12 +766,12 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 	if width < widest-60 {
 		return true
 	}
-	statusW := ui.ShapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width
+	statusW := shapeText(status, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width
 	bodyAttr := style.Of(style.FontSize(fontBody))
-	selectW := ui.ShapeText(selectAll, bodyAttr, 0).Width
+	selectW := shapeText(selectAll, bodyAttr, 0).Width
 	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
 	for _, label := range actions {
-		required += ui.ShapeText(label, bodyAttr, 0).Width + 2*14 + 6 + 15 + 6
+		required += shapeText(label, bodyAttr, 0).Width + 2*14 + 6 + 15 + 6
 	}
 	return width < required
 }

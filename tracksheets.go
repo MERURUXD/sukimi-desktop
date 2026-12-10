@@ -259,7 +259,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				})
 			}, func() {
 				syncButton := func(label string, icon *ui.SVG) ui.Element {
-					w := ui.ShapeText(label, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width
+					w := shapeText(label, style.Of(style.FontSize(fontBody), style.FontWeight(500)), 0).Width
 					return kitButton(label, kitButtonOpts{
 						Variant: btnGlass, Size: sizeSM, Icon: icon,
 						DisabledFn: live(func() bool { return mt.running }),

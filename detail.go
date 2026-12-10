@@ -1028,8 +1028,8 @@ func (a *app) descSheet(d *detail) {
 
 func descLines(desc string, w float32) int {
 	attr := style.FontSize(fontBody)
-	h := ui.ShapeText(desc, attr, w).Height
-	line := ui.ShapeText("字", attr, w).Height
+	h := shapeText(desc, attr, w).Height
+	line := shapeText("字", attr, w).Height
 	if line <= 0 {
 		return 0
 	}

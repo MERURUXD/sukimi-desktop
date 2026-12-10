@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"log"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,6 +19,12 @@ var (
 
 // 拉丁字母与数字用 Space Grotesk，中日文用 Noto Sans SC，同网页版。
 const appFont = "Space Grotesk, Noto Sans SC"
+
+// shapeText 按应用字体量一段文字：包级 ui.ShapeText 不带主题字体，量出的是系统字体的宽高。
+func shapeText(s string, attrs style.Attr, width float32) ui.Size {
+	l := ui.ShapeText(s, style.Of(style.Font(appFont), attrs), width)
+	return ui.Size{Width: l.Width, Height: l.Height}
+}
 
 func init() {
 	for _, f := range []struct {

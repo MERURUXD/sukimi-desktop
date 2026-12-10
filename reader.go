@@ -1726,8 +1726,8 @@ const readerLeftMaxW = 520
 
 // readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮，加间距与内边距。
 func readerTitleNeed(name, chapter string) float32 {
-	nw := ui.ShapeText(name, style.Of(style.FontSize(fontBody), style.FontWeight(700)), 0).Width
-	cw := ui.ShapeText(chapter, style.Of(style.FontSize(fontSmall)), 0).Width
+	nw := shapeText(name, style.Of(style.FontSize(fontBody), style.FontWeight(700)), 0).Width
+	cw := shapeText(chapter, style.Of(style.FontSize(fontSmall)), 0).Width
 	return min(readerLeftMaxW, 2*barPad+barBtn+27+12+max(nw, cw)+barBtn+3*4)
 }
 

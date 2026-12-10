@@ -246,7 +246,7 @@ func menuWidth(items []menuItem) float32 {
 		if it.separator {
 			continue
 		}
-		textWidth := ui.ShapeText(it.label, attr, 0).Width
+		textWidth := shapeText(it.label, attr, 0).Width
 		width = max(width, textWidth+padding)
 	}
 	return width
