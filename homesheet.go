@@ -149,7 +149,7 @@ func (a *app) homeSheet(p *homePage) {
 					ui.Row().Style(mygostyle.Height(16), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Role(ui.RoleTabList).Label(msgs.HomeStyles()).Children(func() {
 						for i, st := range m.styles {
 							on := func() bool { return at() == i }
-							ui.ButtonBase().Key("style:"+st.id).Role(ui.RoleTab).Label(homeStyleName(msgs, st.id)).Selected(on).
+							ui.ButtonBase().Key("style:"+st.id).Role(ui.RoleTab).Label(homeStyleName(msgs, st.id)).Checked(on).
 								Style(mygostyle.Width(homeSheetDotW), mygostyle.Height(homeSheetDotH), mygostyle.Radius(homeSheetDotH/2), mygostyle.Background(mygostyle.Palette.Text.Alpha(0.2)),
 									mygostyle.When(on, mygostyle.Width(homeSheetDotOn), mygostyle.Background(mygostyle.Palette.Text))).
 								OnClick(func() { pick(i) })
@@ -220,7 +220,8 @@ func (a *app) homeSheetSize(m homeModule, span home.Span, label string, on func(
 	if t.Dark {
 		selected = mygostyle.RGBA(255, 255, 255, 0.16)
 	}
-	b := ui.ButtonBase().Key(key).Role(ui.RoleRadio).Label(label).Selected(on).Style(
+	// 用 Checked 而不是 Selected：后者自带强调色底，盖掉 When 里的底色
+	b := ui.ButtonBase().Key(key).Role(ui.RoleRadio).Label(label).Checked(on).Style(
 		mygostyle.Width(homeSheetSizeW), mygostyle.Height(homeSheetSizeH),
 		mygostyle.Radius(homeSheetSizeR), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
 		mygostyle.Background(ink(0.05)), mygostyle.When(on, mygostyle.Background(selected)),

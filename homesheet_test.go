@@ -147,3 +147,52 @@ func TestHomeStyleUnknownFallsBack(t *testing.T) {
 		t.Errorf("不认识的样式得到 %q，想要默认", got)
 	}
 }
+
+// #160：选中的大小格要和面板一样可读。mygo 的 Selected 自带强调色底，会盖掉应用给的底色，
+// 格子里的图和字（同为正文色）就糊成一块。
+func TestHomeSheetPickedSizeReadable(t *testing.T) {
+	heavyTest(t)
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	x, y := h.cardCenter(zh.HomeModuleContinue())
+	h.tt.ClickAt(ui.Point{X: x, Y: y})
+	h.settle()
+
+	luma := func(x, y float32) int {
+		r, g, b, _ := h.tt.Image().At(int(x), int(y)).RGBA()
+		return int((299*r + 587*g + 114*b) / 1000 >> 8)
+	}
+	check := func(theme, state string) {
+		t.Helper()
+		for _, label := range []string{zh.HomeWidthHalf(), zh.HomeWidthFull()} {
+			r, ok := h.tt.Find(label)
+			if !ok {
+				t.Fatalf("找不到 %q", label)
+			}
+			// 左上角内侧是底色，示意图的第一格在中线偏左
+			back, mark := luma(r.X+8, r.Y+r.H/2), luma(r.X+r.W/2-12, r.Y+20)
+			if d := max(back-mark, mark-back); d < 60 {
+				t.Errorf("%s%s：%q 的示意图和底色只差 %d（底 %d、图 %d）", theme, state, label, d, back, mark)
+			}
+		}
+	}
+	for _, theme := range []struct {
+		name string
+		t    *ui.Theme
+	}{{"浅色", lightTheme}, {"深色", darkTheme}} {
+		h.tt.SetDark(theme.t.Dark)
+		h.settle()
+		check(theme.name, "")
+		for _, label := range []string{zh.HomeWidthHalf(), zh.HomeWidthFull()} {
+			if err := h.tt.Hover(label); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+			check(theme.name, "悬浮")
+		}
+		if err := h.tt.Hover(zh.HomeFinishWidget()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
