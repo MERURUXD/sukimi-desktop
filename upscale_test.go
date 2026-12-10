@@ -423,7 +423,7 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 
 	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
 	p0 := h.a.reader.pages[0]
-	chID := h.a.reader.d.chapters[p0.ch].id
+	chID := h.a.reader.stepOf(p0).id
 	hash := sha256.Sum256(p0.data)
 	cache := h.a.upscaleCache()
 	ckey := upscale.CacheKey(chID, p0.num, upscale.ModelWaifu2xV3Art, hash)

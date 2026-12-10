@@ -172,7 +172,7 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	bmp := splitColorBitmap(20, 10) // 左半纯红，右半纯蓝
 	p := page{num: 0, image: bmp}
 	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
-	a.reader = &reader{mode: "ltr", d: &detail{chapters: []chapter{{}}}, pages: []page{p}}
+	a.reader = &reader{mode: "ltr", path: []step{{}}, pages: []page{p}}
 
 	tt := ui.NewTester(func() {
 		a.halfImage(p, 0).Style(style.Width(20), style.Height(10))

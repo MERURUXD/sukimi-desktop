@@ -47,14 +47,14 @@ func pageCacheVersion(total int, name string) string {
 
 // pageReader 返回取第 p 页原图的函数，供后台调用：先读本机缓存，没有或 use 不了就向服务端
 // （或离线副本）取，取到且 use 得了才存下。取不到时字节为 nil；取到了但 use 不了时连字节带错误返回。
-func (a *app) pageReader(d *detail, p page) func(context.Context, func([]byte) error) ([]byte, error) {
-	fetch, ch := a.pageFetcher(), d.chapters[p.ch]
+func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) error) ([]byte, error) {
+	fetch, ch := a.pageFetcher(), s.chapter()
 	var disk *diskcache.Cache
 	if !p.local {
 		disk = a.pageDisk()
 	}
 	c, root, epoch := &a.pageCache, a.cacheRoot, a.pageCache.epoch.Load()
-	key, version := pageCacheKey(d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
+	key, version := pageCacheKey(s.d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
 	return func(ctx context.Context, use func([]byte) error) ([]byte, error) {
 		if data, ok := c.get(disk, key, version); ok {
 			if use(data) == nil {

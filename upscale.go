@@ -428,7 +428,7 @@ func (a *app) scheduleReaderUpscale() {
 		targetH := pageTargetPxH(r, i, a.scale)
 		if p.upscaleRev == r.upscaleRev {
 			if p.upscalePending && p.upscaleKey != "" && p.upscalePriority > 0 && pageUpscalePriority(r, i) == 0 && a.upscale.sched != nil {
-				a.submitPageUpscaleJob(r, i, p.key(r.d), p.reload, r.upscaleRev, a.upscale.gen, p.upscaleDecision, p.upscaleKey, look, imageExt(p.data), p.data, cache, cacheRoot, cacheLimit)
+				a.submitPageUpscaleJob(r, i, r.key(*p), p.reload, r.upscaleRev, a.upscale.gen, p.upscaleDecision, p.upscaleKey, look, imageExt(p.data), p.data, cache, cacheRoot, cacheLimit)
 			}
 			// 自动模式下原图先前因「高分辨率仅用着色器」跳过时，若渲染目标变大（放大窗口或缩放），重新评估是否改走 AI。
 			if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionShader && p.upscaleDecision.Reason == upscale.ReasonHighRes &&
@@ -445,8 +445,8 @@ func (a *app) scheduleReaderUpscale() {
 		p.upscaleRev = r.upscaleRev
 		p.upscaleTargetH = targetH
 
-		key := p.key(r.d)
-		chID := r.d.chapters[p.ch].id
+		key := r.key(*p)
+		chID := r.stepOf(*p).id
 		pageNum := p.num
 		reload := p.reload
 		rev := r.upscaleRev

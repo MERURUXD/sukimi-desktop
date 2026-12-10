@@ -158,8 +158,9 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	})
 }
 
-func (a *app) togglePageBookmark(d *detail, ch, page int) {
-	if ch < 0 || ch >= len(d.chapters) || page < 0 {
+func (a *app) togglePageBookmark(d *detail, id, page int) {
+	ch := d.indexOf(id)
+	if ch < 0 || page < 0 {
 		return
 	}
 	// 页书签整份覆盖写回：按快照里或没取到时沿用的旧列表改，会删掉别处加的
@@ -169,7 +170,6 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 		return
 	}
 	a.bookmarkSnapshot()
-	id := d.chapters[ch].id
 	state := a.bookmarks.pages[id]
 	if state.pending {
 		return
@@ -266,10 +266,10 @@ func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on boo
 func (a *app) pageBookmarkButton(r *reader, p page) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	d := r.d
+	s := r.stepOf(p)
+	d, id := s.d, s.id
 	a.bookmarkSnapshot()
-	id := d.chapters[p.ch].id
-	marked := slices.Contains(d.chapters[p.ch].pageMarks, p.num)
+	marked := slices.Contains(s.chapter().pageMarks, p.num)
 	label, icon := m.DetailAddPageBookmark(), iconBookmarkOutline
 	if marked {
 		label, icon = m.DetailRemovePageBookmark(), iconBookmark
@@ -283,5 +283,5 @@ func (a *app) pageBookmarkButton(r *reader, p page) {
 		label = m.DetailBookmarkSavingPage()
 	}
 	pageBookmarkBarButton("page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
-		OnClick(act(func() { a.togglePageBookmark(d, p.ch, p.num) }))
+		OnClick(act(func() { a.togglePageBookmark(d, id, p.num) }))
 }

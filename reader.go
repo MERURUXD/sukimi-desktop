@@ -21,7 +21,7 @@ import (
 )
 
 type page struct {
-	ch              int // d.chapters 下标
+	step            int // r.path 下标
 	num             int // 从 0 起
 	total           int
 	path            string
@@ -47,14 +47,49 @@ type page struct {
 	upscaleLook     pageLook
 }
 
+// step 是阅读路径上的一话：哪部详情里的哪一话。按章节 ID 记，详情换上新取的章节列表后下标会挪。
+type step struct {
+	d  *detail
+	id int
+}
+
+// chapter 是这一话此刻在详情里的样子；已不在列表里时只剩 ID。
+func (s step) chapter() chapter {
+	if i := s.d.indexOf(s.id); i >= 0 {
+		return s.d.chapters[i]
+	}
+	return chapter{id: s.id}
+}
+
+// beside 是同一部里按来源顺序隔 delta 的那一话。
+func (s step) beside(delta int) (step, bool) {
+	i := s.d.indexOf(s.id)
+	if j := i + delta; i >= 0 && j >= 0 && j < len(s.d.chapters) {
+		return step{s.d, s.d.chapters[j].id}, true
+	}
+	return step{}, false
+}
+
+// 换话的前后与先后都只问 after、before、ahead：单来源是同一部里按来源顺序相邻、按来源顺序比。
+func (r *reader) after(s step) (step, bool)  { return s.beside(1) }
+func (r *reader) before(s step) (step, bool) { return s.beside(-1) }
+
+// ahead 判断从 from 换到 to 是不是往后读。
+func (r *reader) ahead(from, to step) bool { return from.d.indexOf(from.id) < to.d.indexOf(to.id) }
+
+func (r *reader) stepOf(p page) step { return r.path[p.step] }
+
+// here 是当前页所在的那一话。
+func (r *reader) here() step { return r.stepOf(r.pages[r.index]) }
+
 // pageKey 是章节 ID 与页号：接上前后章节、下标挪动后仍指同一页，长条列表也按它保持滚动位置。
 type pageKey [2]int
 
-func (p page) key(d *detail) pageKey { return pageKey{d.chapters[p.ch].id, p.num} }
+func (r *reader) key(p page) pageKey { return pageKey{r.path[p.step].id, p.num} }
 
 // find 返回 k 这一页现在的下标，已不在页表里时为 -1。异步回调和建好后留着的控件都按键找回页，不信建立时的下标。
 func (r *reader) find(k pageKey) int {
-	return slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == k })
+	return slices.IndexFunc(r.pages, func(p page) bool { return r.key(p) == k })
 }
 
 type upscaleViewKey struct {
@@ -68,18 +103,22 @@ type upscaleViewKey struct {
 }
 
 type reader struct {
-	cfg    *config
+	cfg *config
+	// d 是打开阅读器的那部：书名、封面、按作品记住的阅读方式和换话菜单按它；各页那一话的一切按 path 里的 step。
 	d      *detail
 	layout // 阅读方式、方向、拼版、缩放：打开时取全局默认，按作品记住时盖上作品的设置
-	pages  []page
-	index  int
-	// ch -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
-	fetching      map[int]int
+	// path 是页表里接着的各话，按阅读顺序，page.step 是它的下标。接在前面时下标整体后移，
+	// 所以异步回调只认 step 和 pageKey，不留下标。
+	path  []step
+	pages []page
+	index int
+	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
+	fetching      map[step]int
 	notice        string
 	bookmarkError string
 
-	// cur == -1 表示尚未开始记录进度；openedPage/turned/back 供 readprogress 判断翻页状态。
-	cur        int
+	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
+	cur        step
 	curTotal   int
 	openedPage int
 	turned     bool
@@ -148,6 +187,9 @@ func (r *reader) chapterAt(row int) int {
 	return len(r.d.chapters) - 1 - row
 }
 
+// chapterRow 是正读的这一话在换话菜单里的行（新的在前，没在搜索时）。
+func (r *reader) chapterRow() int { return len(r.d.chapters) - 1 - r.d.indexOf(r.here().id) }
+
 func (r *reader) toggle(p readerPop) {
 	if r.pop == p {
 		r.pop = popNone
@@ -179,9 +221,9 @@ const (
 func (a *app) newReader(d *detail) *reader {
 	l := a.readerLayout(d)
 	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
-		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
+		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
-	r.list.Key = func(i int) any { return r.pages[i].key(d) }
+	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return d.chapters[r.chapterAt(row)].id }
 	return r
 }
@@ -303,7 +345,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
-			r.pages = pagesOf(i, paths)
+			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
 			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
 			}
@@ -367,10 +409,10 @@ func readerLoadMessage(m locales.Messages, err error) string {
 	return m.ReaderPagesLoadFailed(errorDetail(m, err))
 }
 
-func pagesOf(ch int, l pageList) []page {
+func pagesOf(at int, l pageList) []page {
 	out := make([]page, len(l.paths))
 	for k, p := range l.paths {
-		out[k] = page{ch: ch, num: k, total: len(l.paths), path: p, local: l.local}
+		out[k] = page{step: at, num: k, total: len(l.paths), path: p, local: l.local}
 	}
 	return out
 }
@@ -383,18 +425,18 @@ const (
 	joinReplace         // 换成这一话，从第一页或上次读到的那页看
 )
 
-func (a *app) fetchChapter(r *reader, ch, how int) {
-	if old, ok := r.fetching[ch]; ok {
-		r.fetching[ch] = max(old, how)
+func (a *app) fetchChapter(r *reader, s step, how int) {
+	if old, ok := r.fetching[s]; ok {
+		r.fetching[s] = max(old, how)
 		return
 	}
-	r.fetching[ch] = how
-	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
+	r.fetching[s] = how
+	load, ctx := a.pageLoader(), a.sessionCtx
 	a.later(func() func() {
-		paths, err := load(ctx, id)
+		paths, err := load(ctx, s.id)
 		return func() {
-			how := r.fetching[ch]
-			delete(r.fetching, ch)
+			how := r.fetching[s]
+			delete(r.fetching, s)
 			if a.reader != r {
 				return
 			}
@@ -403,32 +445,39 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				return
 			}
 			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
-			first, last := r.pages[0].ch, r.pages[len(r.pages)-1].ch
-			if how == joinAppend || how == joinAppendGo {
+			switch how {
+			case joinAppend, joinAppendGo:
 				// 等着的时候关了自动进下一话：长条不再接
-				if ch != last+1 || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
+				if next, _ := r.after(r.path[len(r.path)-1]); next != s || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
 					return
 				}
-			} else if how == joinPrepend && ch != first-1 {
-				return
+			case joinPrepend:
+				if prev, _ := r.before(r.path[0]); prev != s {
+					return
+				}
 			}
 			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
 			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
 				how = joinAppend
 			}
-			add := pagesOf(ch, paths)
 			switch how {
-			case joinAppend:
-				r.pages = append(r.pages, add...)
-			case joinAppendGo:
-				r.index = len(r.pages)
-				r.pages = append(r.pages, add...)
+			case joinAppend, joinAppendGo:
+				if how == joinAppendGo {
+					r.index = len(r.pages)
+				}
+				r.path = append(r.path, s)
+				r.pages = append(r.pages, pagesOf(len(r.path)-1, paths)...)
 			case joinPrepend:
+				r.path = slices.Insert(r.path, 0, s)
+				for i := range r.pages {
+					r.pages[i].step++
+				}
+				add := pagesOf(0, paths)
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
-				r.pages, r.index = add, 0
-				if c := r.d.chapters[ch]; c.inProgress() && c.lastPage < len(add) {
+				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
+				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
 				}
 			}
@@ -500,9 +549,9 @@ func (a *app) readerMoved() {
 	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
 	// 长条接上就会读进去，关了「读完自动进下一话」就不接
-	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) &&
-		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(r.d.chapters[last+1].id)) {
-		a.fetchChapter(r, last+1, joinAppend)
+	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok &&
+		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(next.id)) {
+		a.fetchChapter(r, next, joinAppend)
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress()
@@ -548,8 +597,8 @@ func (a *app) loadPage(i int) {
 	r, ctx := a.reader, a.sessionCtx
 	p := &r.pages[i]
 	p.loading = true
-	want, key, look := *p, p.key(r.d), r.look
-	read := a.pageReader(r.d, want)
+	want, key, look := *p, r.key(*p), r.look
+	read := a.pageReader(r.stepOf(want), want)
 	a.later(func() func() {
 		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
 		var shown shownPage
@@ -671,15 +720,15 @@ func (a *app) turn(delta int) {
 		pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), to)
 	}
 	if to < 0 {
-		if prev := r.pages[0].ch - 1; prev >= 0 {
+		if prev, ok := r.before(r.path[0]); ok {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 		to = 0
 	}
 	if to >= len(r.pages) {
 		to = len(r.pages) - 1
-		switch next := r.pages[to].ch + 1; {
-		case next == len(r.d.chapters):
+		switch next, ok := r.after(r.path[len(r.path)-1]); {
+		case !ok:
 			r.notice = a.messages().ReaderLastChapter()
 		case !a.cfg.autoNext():
 			r.notice = a.messages().ReaderEndNotice()
@@ -688,7 +737,7 @@ func (a *app) turn(delta int) {
 		}
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
-	if delta > 0 && !a.cfg.autoNext() && r.pages[to].ch != r.pages[r.index].ch {
+	if delta > 0 && !a.cfg.autoNext() && r.pages[to].step != r.pages[r.index].step {
 		to, pin, r.notice = r.index, cur, a.messages().ReaderEndNotice()
 	}
 	if !r.double() || !slices.Contains(pin, to) {
@@ -760,12 +809,13 @@ func (r *reader) forward(left bool) int {
 	return -1
 }
 
-func (a *app) goChapter(ch int) {
+// goChapter 换成 s 这一话：阅读路径从它重新开始。
+func (a *app) goChapter(s step) {
 	r := a.reader
-	if ch < 0 || ch >= len(r.d.chapters) || ch == r.pages[r.index].ch {
+	if s == r.here() {
 		return
 	}
-	a.fetchChapter(r, ch, joinReplace)
+	a.fetchChapter(r, s, joinReplace)
 }
 
 func (a *app) setMode(mode string) {
@@ -1206,7 +1256,7 @@ func (a *app) pageBody(i int) {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
 			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
 			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			at := a.reader.pages[i].key(a.reader.d)
+			at := a.reader.key(a.reader.pages[i])
 			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
 		})
 		return
@@ -1250,7 +1300,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			out := make([]pageSlot, 0, len(sp))
 			for _, i := range sp {
 				q := r.pages[i]
-				s := pageSlot{at: q.key(r.d), image: q.image, failed: q.err != nil, halved: r.halved()}
+				s := pageSlot{at: r.key(q), image: q.image, failed: q.err != nil, halved: r.halved()}
 				if s.halved {
 					s.half = r.half
 				}
@@ -1383,7 +1433,7 @@ func (a *app) stripView() {
 		epoch.Get()
 		out := make([]pageKey, len(r.pages))
 		for i, p := range r.pages {
-			out[i] = p.key(r.d)
+			out[i] = r.key(p)
 		}
 		return out
 	}, slices.Equal)
@@ -1616,7 +1666,7 @@ func (a *app) readerTop() ui.Element {
 				})
 			})
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
-			chName := live(func() string { return r.d.chapters[r.pages[r.index].ch].name })
+			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
 				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
 				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
@@ -1633,7 +1683,7 @@ func (a *app) readerTop() ui.Element {
 				OnClick(act(func() {
 					r.toggle(popChapters)
 					r.chQuery, r.chMatched, r.chShown = "", "", nil
-					r.chList.ScrollTo(len(r.d.chapters)-1-r.pages[r.index].ch, style.Center)
+					r.chList.ScrollTo(r.chapterRow(), style.Center)
 				}))
 			noticeText := live(func() string {
 				if r.bookmarkError != "" {
@@ -1656,7 +1706,7 @@ func (a *app) readerTop() ui.Element {
 		navGlass(tools).Children(func() {
 			if a.conn != nil {
 				type bmKey struct {
-					ch      int
+					ch      step
 					num     int
 					rev     uint64
 					pending bool
@@ -1665,15 +1715,15 @@ func (a *app) readerTop() ui.Element {
 				}
 				ui.DynamicOn(live(func() bmKey {
 					p := r.pages[r.index]
+					s := r.stepOf(p)
 					a.bookmarkSnapshot()
-					id := r.d.chapters[p.ch].id
 					return bmKey{
-						ch:      p.ch,
+						ch:      s,
 						num:     p.num,
 						rev:     a.bookmarks.revision,
-						pending: a.bookmarks.pages[id].pending,
-						trusted: r.d.pageMarksTrusted(),
-						unknown: r.d.pageMarksUnknown,
+						pending: a.bookmarks.pages[s.id].pending,
+						trusted: s.d.pageMarksTrusted(),
+						unknown: s.d.pageMarksUnknown,
 					}
 				}), func(_ bmKey) {
 					a.pageBookmarkButton(r, r.pages[r.index])
@@ -1698,17 +1748,17 @@ func (a *app) readerTop() ui.Element {
 	toolsSize := tools.Size()
 	type narrowInput struct {
 		rowW, toolsW float32
-		ch           int
+		ch           step
 	}
 	ui.Watch(func() narrowInput {
 		epoch.Get()
-		return narrowInput{rowW: rowSize.Get().Width, toolsW: toolsSize.Get().Width, ch: r.pages[r.index].ch}
+		return narrowInput{rowW: rowSize.Get().Width, toolsW: toolsSize.Get().Width, ch: r.here()}
 	}, func(in, _ narrowInput) {
 		if !r.topNarrow && in.toolsW > 0 {
 			r.toolsW = in.toolsW
 		}
 		if in.rowW > 0 && r.toolsW > 0 {
-			chName := r.d.chapters[in.ch].name
+			chName := in.ch.chapter().name
 			narrow := in.rowW-2*gap-r.toolsW < readerTitleNeed(r.d.name(), chName)
 			if narrow != r.topNarrow {
 				r.topNarrow = narrow
@@ -1797,7 +1847,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 			menuSearch(&r.chQuery, act(func() {
 				if len(r.chShown) > 0 {
 					r.pop = popNone
-					a.goChapter(r.chShown[0])
+					a.goChapter(step{r.d, chs[r.chShown[0]].id})
 				}
 			}))
 		}
@@ -1823,7 +1873,8 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 			lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
 				ch := chs[i]
-				cur := live(func() bool { return r.pages[r.index].ch == i })
+				s := step{r.d, ch.id}
+				cur := live(func() bool { return r.here() == s })
 				statusOf := func() (string, bool) {
 					status := m.ReaderStatusUnread()
 					showStatus := cur() || ch.inProgress() || ch.read
@@ -1860,7 +1911,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 				item.OnHover(func(in bool) { hovered.Set(in) })
 				item.OnClick(act(func() {
 					r.pop = popNone
-					a.goChapter(i)
+					a.goChapter(s)
 				})).Children(func() {
 					dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
 					if !ch.read {
@@ -1900,7 +1951,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 				}
 			})
 			if r.chQuery == "" {
-				target := len(chs) - 1 - r.pages[r.index].ch
+				target := r.chapterRow()
 				ui.OnFrame(func(_ ui.Frame) bool {
 					lst.ScrollTo(target, style.Center)
 					return false
@@ -1979,13 +2030,13 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 	navGlass(bar).Children(func() {
 		ui.DynamicOn(live(func() bool { return r.mode == "rtl" }), func(rtl bool) {
 			prev := func() {
-				chapterButton(m.ReaderPreviousChapter(), live(func() bool { return r.pages[r.index].ch > 0 }), rtl, func() {
-					a.goChapter(r.pages[r.index].ch - 1)
+				chapterButton(m.ReaderPreviousChapter(), live(func() bool { _, ok := r.before(r.here()); return ok }), rtl, func() {
+					a.stepChapter(-1)
 				})
 			}
 			next := func() {
-				chapterButton(m.ReaderNextChapter(), live(func() bool { return r.pages[r.index].ch+1 < len(r.d.chapters) }), !rtl, func() {
-					a.goChapter(r.pages[r.index].ch + 1)
+				chapterButton(m.ReaderNextChapter(), live(func() bool { _, ok := r.after(r.here()); return ok }), !rtl, func() {
+					a.stepChapter(1)
 				})
 			}
 			if rtl {
@@ -2045,14 +2096,15 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 		dir = ui.RightToLeft
 	}
 	type chSpan struct {
-		ch, lo, total int
+		ch        step
+		lo, total int
 	}
 	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
 	ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).Children(func() {
 		ui.DynamicOn(live(func() chSpan {
 			p := r.pages[r.index]
-			lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == p.ch })
-			return chSpan{ch: p.ch, lo: lo, total: p.total}
+			lo := slices.IndexFunc(r.pages, func(q page) bool { return q.step == p.step })
+			return chSpan{ch: r.stepOf(p), lo: lo, total: p.total}
 		}), func(sp chSpan) {
 			if sp.lo < 0 || sp.total <= 0 {
 				return

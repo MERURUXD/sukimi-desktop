@@ -99,7 +99,7 @@ func detailOf(r *MangaDetailResponse, acct *account) backend.MangaDetail {
 		pages, err := acct.pageBookmarks(metaMap(n.Meta))
 		d.PageBookmarksUnknown = d.PageBookmarksUnknown || err != nil
 		d.Chapters[i] = backend.Chapter{
-			ID: n.Id, Order: n.SourceOrder, Name: n.Name, Scanlator: deref(n.Scanlator),
+			ID: n.Id, Order: n.SourceOrder, Name: n.Name, Number: -1, Scanlator: deref(n.Scanlator),
 			UploadedAt: millis(n.UploadDate), Pages: n.PageCount, PageBookmarks: pages,
 			ChapterState: backend.ChapterState{
 				Read: n.User.IsRead, Bookmarked: n.User.IsBookmarked, Downloaded: n.User.IsDownloaded,

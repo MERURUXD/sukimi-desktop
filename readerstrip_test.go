@@ -72,7 +72,7 @@ func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
 	h.until("第 2 话第 1 页失败", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	h.fake.SetBadPages(nil)
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("接上第 1 话", func() bool { return r.pages[0].ch == 0 && r.pages[0].image != nil })
+	h.until("接上第 1 话", func() bool { return r.chapterIndex(0) == 0 && r.pages[0].image != nil })
 	failed := pageKey{apitest.ChapterID(2, 2), 0}
 	if i := r.find(failed); i < 0 || r.pages[i].err == nil {
 		t.Fatalf("第 2 话第 1 页应仍是错误页：%d", i)

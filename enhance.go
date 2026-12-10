@@ -224,7 +224,7 @@ type pageArt struct {
 func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
 	c := ui.Current()
 	r := a.reader
-	at := p.key(r.d)
+	at := r.key(p)
 	ui.DynamicOn(func() pageArt {
 		epoch.Get()
 		// 页要现取：超分结果是建好之后才写进页表的

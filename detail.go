@@ -17,6 +17,7 @@ import (
 type chapter struct {
 	id, order       int
 	name, scanlator string
+	number          float64 // 话号，-1 为不知道（离线副本不带），只能当位置提示；见 backend.Chapter.Number
 	uploaded        int64
 	pages           int // 服务端没数过时是 0
 	lastPage        int // 从 0 起
@@ -247,7 +248,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 	d.chapters = make([]chapter, len(r.Chapters))
 	for i, n := range r.Chapters {
 		d.chapters[i] = chapter{
-			id: n.ID, order: n.Order, name: n.Name, scanlator: n.Scanlator,
+			id: n.ID, order: n.Order, name: n.Name, number: n.Number, scanlator: n.Scanlator,
 			uploaded: n.UploadedAt, pages: n.Pages,
 			lastPage: n.LastPage, read: n.Read, downloaded: n.Downloaded,
 			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, pageMarks: slices.Clone(n.PageBookmarks),
