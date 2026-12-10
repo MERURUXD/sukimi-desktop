@@ -190,11 +190,12 @@ func (l *labState) controlsPage() {
 				ui.Text(m.LabCtrlTabsHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 					seg3Labels := []string{
-						l.copy("全部", "全部作品", "全部书库与稍后再看作品", "All"),
-						l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread"),
+						l.copy("全部", "全部作品", "全部书库与稍后再看作品", "All") + " 1,284",
+						l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread") + " 12",
 						l.copy("离线", "本机副本", "已下载到本机缓存的离线副本", "Offline"),
 					}
-					capsuleTabsWith(&l.seg3, capsuleTabsOpts{Size: sz}, seg3Labels...).Disabled(off)
+					// 前两段带数量，第三段不带，同时看名称与数量的层级和无数量时的对齐。
+					capsuleTabsWith(&l.seg3, capsuleTabsOpts{Size: sz, TrailingCount: true}, seg3Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg3 }), func(v, prev int) {
 						if v != prev {
 							l.logEvent("Tabs 3 → " + seg3Labels[v])

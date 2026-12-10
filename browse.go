@@ -722,7 +722,7 @@ func (a *app) browseTabsRow(b *browse) {
 		// 按更新数重建标签。跟着 epoch 重建的话，点分段时写回还没跑，控件就被拆掉，页签停在原来的。
 		ui.DynamicOn(live(func() int { return b.updates() }), func(int) {
 			sel := b.tab
-			capsuleTabs(&sel, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0)).OnChange(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true}, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0)).OnChange(func() {
 				// 分段的写回发生在这一笔点击里。等下一次 touch 再抄，控件可能已经按旧页签重建过了。
 				if sel == b.tab {
 					return

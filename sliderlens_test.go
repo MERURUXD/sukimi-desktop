@@ -829,3 +829,60 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 
 // 避免未用 color 包的静态检查，留作未来像素断言扩展。
 var _ color.RGBA
+
+func TestSplitTrailingCount(t *testing.T) {
+	cases := []struct{ in, name, count string }{
+		{"全部 45", "全部", "45"},
+		{"Reading 1,284", "Reading", "1,284"},
+		{"漫画连载（周更） 312", "漫画连载（周更）", "312"},
+		{"图源", "图源", ""},
+		{"Read later", "Read later", ""},
+		{"第 2 话", "第 2 话", ""},
+		{"45", "45", ""},
+		{"全部 ,", "全部 ,", ""},
+	}
+	for _, c := range cases {
+		if name, count := splitTrailingCount(c.in); name != c.name || count != c.count {
+			t.Errorf("splitTrailingCount(%q) = %q, %q；期望 %q, %q", c.in, name, count, c.name, c.count)
+		}
+	}
+}
+
+// 带数量的分段：读屏和查找仍是完整标签，选中段里数量画得比名称浅。
+func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
+	useGlassStyle(t, glassSolid)
+	sel := 0
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		c.SetTheme(lightTheme)
+		ui.Column().Style(s.Width(400), s.Height(80)).Style(s.Padding(20), s.Align(s.Start), s.Background(lightTheme.Background)).Children(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true}, "全部 45", "默认 15").Label("分类")
+		})
+	}, float32(400), float32(80), ui.TesterOptions{Dark: false, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	tt.Frame()
+	tt.Frame()
+
+	r, ok := tt.Find("全部 45")
+	if !ok {
+		t.Fatal("完整标签「全部 45」应仍可查找")
+	}
+	img := tt.Image()
+	sx := float32(img.Bounds().Dx()) / 400
+	minLuma := func(x0, x1 float32) float64 {
+		best := 255.0
+		for yy := r.Y + 2; yy <= r.Y+r.H-2; yy++ {
+			for xx := x0; xx <= x1; xx++ {
+				c := img.RGBAAt(int(xx*sx), int(yy*sx))
+				if l := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B); l < best {
+					best = l
+				}
+			}
+		}
+		return best
+	}
+	name := minLuma(r.X, r.X+r.W*0.5)
+	count := minLuma(r.X+r.W*0.72, r.X+r.W)
+	if count-name < 30 {
+		t.Fatalf("选中段的数量应比名称浅一档：名称最深=%.1f 数量最深=%.1f", name, count)
+	}
+}

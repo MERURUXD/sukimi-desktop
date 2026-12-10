@@ -1398,7 +1398,7 @@ func (a *app) libraryTabs() {
 			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
 			style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
 		).Children(func() {
-			capsuleTabs(&sel, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true)).OnChange(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true}, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true)).OnChange(func() {
 				if sel < 0 || sel >= len(tabs) || tabs[sel].id == a.shelf.category {
 					return
 				}
