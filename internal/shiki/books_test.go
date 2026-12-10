@@ -96,8 +96,8 @@ func TestDetailListsChaptersOldestFirst(t *testing.T) {
 	var names []string
 	for i, ch := range d.Chapters {
 		names = append(names, ch.Name)
-		if ch.Order != i+1 {
-			t.Errorf("%s 的 Order = %d", ch.Name, ch.Order)
+		if ch.Order != i+1 || ch.Number != float64(i+1) {
+			t.Errorf("%s 的 Order = %d、Number = %v", ch.Name, ch.Order, ch.Number)
 		}
 	}
 	if !slices.Equal(names, []string{"第 1 话", "第 2 话", "第 3 话"}) {

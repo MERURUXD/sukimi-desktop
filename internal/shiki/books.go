@@ -142,7 +142,7 @@ func detailOf(d api.MangaDetail) backend.MangaDetail {
 			lastRead, out.LastReadChapter = at, int(ch.ID)
 		}
 		out.Chapters[len(d.Chapters)-1-i] = backend.Chapter{
-			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Scanlator: ch.Scanlator,
+			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Number: ch.Number, Scanlator: ch.Scanlator,
 			UploadedAt: unix(ch.UploadedAt), Pages: ch.PageCount,
 			PageBookmarks: backend.ParsePageBookmarks(ch.Meta[backend.PageBookmarksKey]),
 			Missing:       ch.Missing,
