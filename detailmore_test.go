@@ -106,7 +106,9 @@ func TestDetailTagSearchesEverywhere(t *testing.T) {
 func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Later) })
+	h.until("书库", func() bool {
+		return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW)
+	})
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
