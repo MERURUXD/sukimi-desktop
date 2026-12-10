@@ -82,8 +82,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	h.a.offlineRoot = t.TempDir()
 	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
 	h.a.landing, h.a.section = sectionLib, sectionLib
-	t.Cleanup(func() { h.a.stop() })
-	t.Cleanup(h.settleBangumi) // 后注册的先跑：会话停掉前先等完
+	t.Cleanup(func() { stopApp(h.a) })
 	h.a.bangumiClient = offlineBangumi(t)
 	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
 	h.fake.Now = now
@@ -111,7 +110,13 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-// settleBangumi 等公开评分请求收尾：它在后台写缓存文件，不等完临时目录删不干净。
+// stopApp 停掉会话并等公开评分任务退出：它们在后台写缓存文件，不等完临时目录删不干净。
+func stopApp(a *app) {
+	a.stop()
+	a.bangumiWork.Wait()
+}
+
+// settleBangumi 等当前会话的公开评分请求出结果。
 func (h *harness) settleBangumi() {
 	running := func() bool {
 		if h.a.bangumi == nil {
@@ -609,7 +614,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	cfg.Server = h.url
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir()
-	t.Cleanup(func() { h.a.stop() })
+	t.Cleanup(func() { stopApp(h.a) })
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	h.a.start()
 	h.until("首页", func() bool {

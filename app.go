@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -203,6 +204,8 @@ type app struct {
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
+	// bangumiWork 记在途的公开评分后台任务。它们写 bangumi.json，换会话后界面状态即丢弃，要等写完只能看这里
+	bangumiWork sync.WaitGroup
 
 	// offlineRoot 为空时禁用离线功能；off 为当前账号的本机副本状态（离线书架上是书架所属账号的）
 	offlineRoot string

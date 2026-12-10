@@ -61,6 +61,15 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 	return store, err
 }
 
+// bangumiLater 同 later，另记入 bangumiWork；用到公开评分缓存的后台任务都走它。
+func (a *app) bangumiLater(fn func() func()) {
+	a.bangumiWork.Add(1)
+	a.later(func() func() {
+		defer a.bangumiWork.Done()
+		return fn()
+	})
+}
+
 // bangumiServerID 是 Bangumi 对照里的服务端名。Suwayomi 的是规范化的地址（与以前存下的对得上），
 // 其余后端用种类加实例 ID：同一地址换了后端，作品号对的不是同一部。
 func bangumiServerID(server backend.Instance) (string, error) {
@@ -167,7 +176,7 @@ func (a *app) nextBangumi(mangaID int) {
 	}
 	m.running = true
 	s, ctx := a.conn, a.sessionCtx
-	a.later(func() func() {
+	a.bangumiLater(func() func() {
 		var view bangumi.MatchView
 		var err error
 		if request.action == bangumiBound {
@@ -232,7 +241,7 @@ func (a *app) searchBangumi(query string) {
 	}
 	b.search.loading = true
 	q, ctx := b.query, a.sessionCtx
-	a.later(func() func() {
+	a.bangumiLater(func() func() {
 		items, err := store.Search(ctx, q)
 		return func() {
 			if b.search.version != v {
