@@ -45,9 +45,37 @@ func navTheme(t *ui.Theme) *ui.Theme {
 // 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏的状态。
 func (a *app) sidebar() {
 	c := ui.Current()
-	bar := c.TitleBar()
-	hasLights := func() bool { return bar.Get().Left > 0 }
-	side := ui.Column().Key("sidebar").DragWindow().Style(
+	side, hasLights := sideFrame("sidebar")
+	sideSize := side.Size()
+	sidebarGlass(side).Children(func() {
+		inSettings := live(func() bool { return a.section == sectionSettings })
+		ui.Show(inSettings, func() {
+			ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
+			a.settingsHead(!ui.Untrack(hasLights))
+			head := float32(46)
+			if ui.Untrack(hasLights) {
+				head += 32
+			}
+			a.nav(&a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, a.settingsNav)
+		})
+		ui.Show(func() bool { return !inSettings() }, func() {
+			ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
+			ui.Show(func() bool { return !hasLights() }, func() {
+				sideTopRow(func() {
+					ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+				}, a.themeToggle)
+			})
+			a.globalSearch()
+			a.nav(&a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
+		})
+	})
+}
+
+// sideFrame 是悬浮侧栏的外框。有红绿灯时上内边距收小，让首行的中线和它们对齐；全屏时红绿灯收起。
+func sideFrame(key string) (side ui.Element, hasLights func() bool) {
+	bar := ui.Current().TitleBar()
+	hasLights = func() bool { return bar.Get().Left > 0 }
+	side = ui.Column().Key(key).DragWindow().Style(
 		style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge),
 		style.Width(sideW), style.Radius(chromeR),
 		style.PaddingTop(func() float32 {
@@ -57,34 +85,17 @@ func (a *app) sidebar() {
 			return 12
 		}),
 	)
-	sideSize := side.Size()
-	sidebarGlass(side).Children(func() {
-		inSettings := live(func() bool { return a.section == sectionSettings })
-		ui.Show(inSettings, func() {
-			ui.Show(hasLights, func() { a.sideTopRow("") })
-			a.settingsHead(!ui.Untrack(hasLights))
-			head := float32(46)
-			if ui.Untrack(hasLights) {
-				head += 32
-			}
-			a.nav(&a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, a.settingsNav)
-		})
-		ui.Show(func() bool { return !inSettings() }, func() {
-			ui.Show(hasLights, func() { a.sideTopRow("") })
-			ui.Show(func() bool { return !hasLights() }, func() { a.sideTopRow("Sukimi") })
-			a.globalSearch()
-			a.nav(&a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
-		})
-	})
+	return side, hasLights
 }
 
-func (a *app) sideTopRow(title string) {
+// sideTopRow 是侧栏首行：左边 head，右边明暗开关。有红绿灯时左边留给它们，head 传 nil。
+func sideTopRow(head, toggle func()) {
 	ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 18), style.Align(style.Center)).Children(func() {
-		if title != "" {
-			ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+		if head != nil {
+			head()
 		}
 		ui.Spacer()
-		a.themeToggle()
+		toggle()
 	})
 }
 

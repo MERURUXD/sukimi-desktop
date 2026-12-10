@@ -595,13 +595,16 @@ func (l *labState) sidebarView() {
 	t := ui.Untrack(c.Theme)
 	tk := kitTokens()
 	m := locales.In(c.Locale())
-	side := ui.Column().Key("lab-sidebar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge), style.Width(sideW), style.Padding(12, 0, 10, 0), style.Radius(chromeR)).DragWindow()
-	navGlass(side).Children(func() {
-		ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text("Sukimi Kit").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
-			kitBadge("v1", toneNeutral)
-			ui.Spacer()
-			l.labThemeToggle()
+	side, hasLights := sideFrame("lab-sidebar")
+	navGlass(side.Style(style.PaddingBottom(10))).Children(func() {
+		ui.Show(hasLights, func() { sideTopRow(nil, l.labThemeToggle) })
+		ui.Show(func() bool { return !hasLights() }, func() {
+			sideTopRow(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text("Sukimi Kit").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+					kitBadge("v1", toneNeutral)
+				})
+			}, l.labThemeToggle)
 		})
 		ui.Box().Style(style.Padding(8, navInset-1, 6, navInset-1)).Children(func() {
 			row, _ := kitTextInput(&l.search, kitInputOpts{

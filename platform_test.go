@@ -87,3 +87,44 @@ func TestMacWording(t *testing.T) {
 		t.Error("关窗询问没有换成菜单栏的说法")
 	}
 }
+
+// #167：Component Lab 的侧栏首行给红绿灯让位，全屏收起红绿灯后标题回来。
+func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
+	setForTest(t, &macUI, true)
+	lab := newLabState(func(fn func()) { act(fn)() })
+	t.Cleanup(func() {
+		lab.host.stop()
+		setKitPrefsOverride(kitPrefsOverride{})
+		setGlassReflectLab(nil)
+	})
+	lab.page = ""
+	tt := ui.NewTester(lab.view, 1100, 720)
+	tt.SetLocale("zh-CN")
+	tt.SetTitleBar(lights)
+	tt.Frame()
+	tt.Frame()
+	toggle := func() ui.Rect {
+		for _, label := range []string{zh.ThemeSwitchDark(), zh.ThemeSwitchLight()} {
+			if r, ok := tt.Find(label); ok {
+				return r
+			}
+		}
+		t.Fatalf("找不到明暗开关：%q", tt.Texts())
+		return ui.Rect{}
+	}
+	if r, ok := tt.Find("Sukimi Kit"); ok && r.X < lights.Left && r.Y < lights.Bottom {
+		t.Errorf("标题在 %+v，压在红绿灯上", r)
+	}
+	// 和主应用一样，开关与红绿灯在一行（玻璃的 1 点透明边让它低 1 点）
+	want := float32(trafficLights.Y + 7)
+	if r := toggle(); max(r.Y+r.H/2-want, want-r.Y-r.H/2) > 1 {
+		t.Errorf("明暗开关中线在 %v，应在 %v 左右", r.Y+r.H/2, want)
+	}
+
+	tt.SetTitleBar(ui.TitleBar{})
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Sukimi Kit") {
+		t.Errorf("全屏时标题没回来：%q", tt.Texts())
+	}
+}
