@@ -91,6 +91,8 @@ type capsuleTabsOpts struct {
 	// TrailingCount 把标签末尾的「 数字」画成次级数量（字号与颜色各弱一档）。
 	// 完整标签仍是读屏文字，也是放不下时带省略号的显示。
 	TrailingCount bool
+	// Fill 让各段等分容器宽度（面板里一行只放这一个控件时），默认按文字宽。
+	Fill bool
 }
 
 // splitTrailingCount 拆出标签末尾以空格隔开的数字（可带千分位），拆不出时 count 为空。
@@ -511,6 +513,9 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		for i, lbl := range labels {
 			i, lbl := i, lbl
 			seg := parts.Segment().Style(style.Padding(0, tm.padX), style.Radius(segR), style.Align(style.Center), style.Justify(style.Center))
+			if opts.Fill {
+				seg.Style(style.Grow(1), style.Basis(0))
+			}
 			segEls[i] = seg
 			seg.OnHover(func(in bool) {
 				target := float32(b2i(in))

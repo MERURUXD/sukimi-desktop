@@ -412,6 +412,13 @@
       }
     }
   },
+  "@libraryTagsAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@libraryUnreadChapters": {
     "placeholders": {
       "count": {
@@ -1622,19 +1629,14 @@
   "libraryFilterApply": "显示 {count} 部",
   "libraryFilterCaughtUp": "已追平",
   "libraryFilterCompleted": "已完结",
-  "libraryFilterDownloadStatus": "下载状态",
   "libraryFilterDownloaded": "有下载",
   "libraryFilterHasUnread": "有未读",
   "libraryFilterLibrary": "筛选书库",
   "libraryFilterNSFW": "NSFW",
-  "libraryFilterNotDownloaded": "无下载",
-  "libraryFilterNotNSFW": "非 NSFW",
-  "libraryFilterNotShelved": "未搁置",
   "libraryFilterNotStarted": "未开始",
-  "libraryFilterOngoing": "连载中",
   "libraryFilterReadingProgress": "阅读进度",
   "libraryFilterShelved": "已搁置",
-  "libraryFilterStatus": "连载状态",
+  "libraryFilterState": "状态",
   "libraryFinished": "已读完",
   "libraryGenreAction": "动作",
   "libraryGenreAdventure": "冒险",
@@ -1761,11 +1763,15 @@
   "libraryStartFirstChapter": "从第 1 话开始",
   "libraryTagCount": "{count} 部",
   "libraryTagExcludeSuffix": "，排除",
+  "libraryTagFind": "找标签",
   "libraryTagIncludeSuffix": "，包含",
   "libraryTags": "标签",
+  "libraryTagsAll": "全部 {count} 个",
   "libraryTagsEmpty": "暂无自建标签。可在作品详情的标签行添加。",
   "libraryTagsHint": "改为已有名称时将合并",
+  "libraryTagsLess": "收起",
   "libraryTagsLoadFailed": "标签载入失败，重新打开将重试",
+  "libraryTagsNoMatch": "没有匹配的标签",
   "libraryTagsNoUser": "未取得当前账号，无法使用标签",
   "libraryTapToHide": "点一下隐藏",
   "libraryThisVersion": "此版本",

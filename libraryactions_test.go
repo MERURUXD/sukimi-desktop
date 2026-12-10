@@ -583,7 +583,7 @@ func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
 func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	act(func() { h.a.screen = screenMain })()
-	act(func() { h.a.shelf.filter = shelfFilter{dl: 2, sources: "ghost-src", tags: "1 幽灵标签"} })()
+	act(func() { h.a.shelf.filter = shelfFilter{dl: triExclude, sources: "ghost-src", tags: "1 幽灵标签"} })()
 	h.tt.Frame()
 	h.click(zh.LibraryFilterActiveCount(3))
 	h.until("筛选面板展开", func() bool { return h.a.filterOpen && h.tt.HasText("ghost-src") && h.tt.HasText("幽灵标签") })
@@ -594,7 +594,7 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 	if h.a.shelf.filter.sources != "" || h.a.shelf.filter.tags != "" {
 		t.Fatalf("消失的图源或标签没有单独取消：%+v", h.a.shelf.filter)
 	}
-	if h.a.shelf.filter.dl != 2 {
+	if h.a.shelf.filter.dl != triExclude {
 		t.Fatalf("单独取消后其他筛选条件被误清：%+v", h.a.shelf.filter)
 	}
 }

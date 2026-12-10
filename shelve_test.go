@@ -75,12 +75,12 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	if !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
 		t.Fatal("只在搁置分类里的作品不算默认分类了")
 	}
-	act(func() { h.a.shelf.filter = shelfFilter{shelved: 1} })()
+	act(func() { h.a.shelf.filter = shelfFilter{shelved: triOnly} })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{3}) {
 		t.Fatalf("只看搁置：%v", got)
 	}
-	act(func() { h.a.shelf.filter = shelfFilter{shelved: 2} })()
+	act(func() { h.a.shelf.filter = shelfFilter{shelved: triExclude} })()
 	h.tt.Frame()
 	if got := visibleIDs(h); slices.Contains(got, 3) || len(got) != 2 {
 		t.Fatalf("排除搁置：%v", got)

@@ -12,13 +12,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 各整数条件 0 均表示「全部」；三种阅读进度互斥。
+// tri 是可有可无的一项条件：不限、只看有、只看没有。界面上是一颗三态胶囊，点一下换下一态。
+type tri uint8
+
+const (
+	triAny tri = iota
+	triOnly
+	triExclude
+)
+
+func (t tri) admits(has bool) bool { return t == triAny || (t == triOnly) == has }
+
+func (t tri) next() tri { return (t + 1) % 3 }
+
+func (t tri) chip() chipState { return [...]chipState{chipOff, chipOn, chipExcluded}[t] }
+
+// 三种阅读进度互斥，read 0 表示全部；其余条件各自独立。
 type shelfFilter struct {
 	read    int
-	dl      int
-	status  int
-	shelved int
-	nsfw    int    // 判定依赖服务端标记，不在 pass 内，由调用方用 passNSFW 另判
+	done    tri // 已完结；排除即未完结（连载、休刊、未知等都算）
+	dl      tri
+	shelved tri
+	nsfw    tri    // 判定依赖服务端标记，不在 pass 内，由调用方用 passNSFW 另判
 	sources string // 排好序逗号分隔，使 shelf 可直接按值比较；空表示全部
 	tags    string // 排好序按行存储「1 名字」（包含）或「2 名字」（排除），使 shelf 可直接按值比较；空表示不限
 }
@@ -27,27 +42,13 @@ func readFilters(m locales.Messages) []string {
 	return []string{m.LibraryFilterAll(), m.LibraryFilterNotStarted(), m.LibraryFilterHasUnread(), m.LibraryFilterCaughtUp()}
 }
 
-func downloadFilters(m locales.Messages) []string {
-	return []string{m.LibraryFilterAll(), m.LibraryFilterDownloaded(), m.LibraryFilterNotDownloaded()}
-}
-
-func statusFilters(m locales.Messages) []string {
-	return []string{m.LibraryFilterAll(), m.LibraryFilterOngoing(), m.LibraryFilterCompleted()}
-}
-
-// 搁置作品默认正常列出（对齐网页版），仅通过此处筛选隔离。
-func shelvedFilters(m locales.Messages) []string {
-	return []string{m.LibraryFilterAll(), m.LibraryFilterShelved(), m.LibraryFilterNotShelved()}
-}
-
-func nsfwFilters(m locales.Messages) []string {
-	return []string{m.LibraryFilterAll(), m.LibraryFilterNSFW(), m.LibraryFilterNotNSFW()}
-}
-
 func (f shelfFilter) active() int {
 	n := 0
-	for _, v := range []int{f.read, f.dl, f.status, f.shelved, f.nsfw} {
-		if v != 0 {
+	if f.read != 0 {
+		n++
+	}
+	for _, t := range []tri{f.done, f.dl, f.shelved, f.nsfw} {
+		if t != triAny {
 			n++
 		}
 	}
@@ -75,14 +76,8 @@ func (f shelfFilter) pass(m *manga) bool {
 			return false
 		}
 	}
-	if f.dl == 1 && m.downloaded == 0 || f.dl == 2 && m.downloaded > 0 {
-		return false
-	}
-	done := m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished
-	if f.status == 1 && (done || m.status != backend.StatusOngoing) || f.status == 2 && !done {
-		return false
-	}
-	if f.shelved == 1 && !m.shelved || f.shelved == 2 && m.shelved {
+	if !f.dl.admits(m.downloaded > 0) || !f.shelved.admits(m.shelved) ||
+		!f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished) {
 		return false
 	}
 	if f.tags != "" && !marks.MatchTags(m.filterTags, f.tagPicks()) {
@@ -91,7 +86,7 @@ func (f shelfFilter) pass(m *manga) bool {
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
 
-func (f shelfFilter) passNSFW(nsfw bool) bool { return f.nsfw == 0 || (f.nsfw == 1) == nsfw }
+func (f shelfFilter) passNSFW(nsfw bool) bool { return f.nsfw.admits(nsfw) }
 
 func (f *shelfFilter) toggleSource(id string) {
 	var ids []string
@@ -251,7 +246,7 @@ func (a *app) filterButton() {
 	ui.Show(live(func() bool { return !a.filterFromIsland }), func() {
 		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
-			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(360), style.MaxHeight(560)) },
+			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(420), style.MaxHeight(560)) },
 			func() { a.filterPanel() },
 		)
 	})
@@ -313,7 +308,7 @@ func (a *app) islandFilterButton() {
 	ui.Show(live(func() bool { return a.filterFromIsland }), func() {
 		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
-			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(360), style.MaxHeight(560)) },
+			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(420), style.MaxHeight(560)) },
 			func() { a.filterPanel() },
 		)
 	})
@@ -327,70 +322,34 @@ func (a *app) filterPanel() {
 		ui.Column().Style(style.Padding(20, 20, 6, 20), style.Gap(22)).Children(func() {
 			group := func(title string, body func()) {
 				ui.Column().Style(style.Gap(8)).Children(func() {
-					ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
+					filterHeading(title)
 					body()
 				})
 			}
 			group(m.LibraryFilterReadingProgress(), func() {
-				capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM}, readFilters(m)...).Label(m.LibraryFilterReadingProgress()).Style(style.AlignSelf(style.Start))
+				capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
 			})
-			group(m.LibraryFilterDownloadStatus(), func() {
-				capsuleTabsWith(&d.dl, capsuleTabsOpts{Size: sizeSM}, downloadFilters(m)...).Label(m.LibraryFilterDownloadStatus()).Style(style.AlignSelf(style.Start))
-			})
-			group(m.LibraryFilterStatus(), func() {
-				capsuleTabsWith(&d.status, capsuleTabsOpts{Size: sizeSM}, statusFilters(m)...).Label(m.LibraryFilterStatus()).Style(style.AlignSelf(style.Start))
-			})
-			ui.Show(live(func() bool {
-				return d.shelved != 0 || slices.ContainsFunc(a.mangas, func(mg *manga) bool { return mg.shelved })
-			}), func() {
-				group(m.LibraryFilterShelved(), func() {
-					capsuleTabsWith(&d.shelved, capsuleTabsOpts{Size: sizeSM}, shelvedFilters(m)...).Label(m.LibraryFilterShelved()).Style(style.AlignSelf(style.Start))
+			group(m.LibraryFilterState(), func() {
+				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
+					triChip := func(label string, f *tri) {
+						suffix := [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}
+						filterChip(label, live(func() chipState { return f.chip() }), chipOpts{Label: live(func() string { return label + suffix[*f] })}).
+							Key("tri" + label).OnClick(act(func() { *f = f.next() }))
+					}
+					triChip(m.LibraryFilterCompleted(), &d.done)
+					triChip(m.LibraryFilterDownloaded(), &d.dl)
+					// 搁置作品默认照常列出（对齐网页版），只在这里筛掉或单看
+					ui.Show(live(func() bool {
+						return d.shelved != triAny || slices.ContainsFunc(a.mangas, func(mg *manga) bool { return mg.shelved })
+					}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
+					ui.Show(live(func() bool {
+						return a.marksReady(marks.NSFW) && (d.nsfw != triAny || slices.ContainsFunc(a.mangas, a.libNSFW))
+					}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
 				})
 			})
-			ui.Show(live(func() bool {
-				return a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW))
-			}), func() {
-				group(m.LibraryFilterNSFW(), func() {
-					capsuleTabsWith(&d.nsfw, capsuleTabsOpts{Size: sizeSM}, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).Style(style.AlignSelf(style.Start))
-				})
-			})
+			ui.Show(live(func() bool { return d.tags != "" || len(a.shelfTags()) > 0 }), func() { a.filterTags(m, d) })
 			ui.Dynamic(func() {
 				epoch.Get()
-				tags := a.shelfTags()
-				picks := d.tagPicks()
-				if len(picks) > 0 {
-					seen := make(map[string]bool, len(tags))
-					for _, tg := range tags {
-						seen[tg.Name] = true
-					}
-					var extra []marks.TagCount
-					for name := range picks {
-						if !seen[name] {
-							extra = append(extra, marks.TagCount{Name: name})
-						}
-					}
-					slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
-					tags = append(tags, extra...)
-				}
-				if len(tags) > 0 {
-					group(m.LibraryTags(), func() {
-						ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-							for _, tg := range tags {
-								tg := tg
-								name := a.shelfTagLabel(m, tg.Name)
-								st := [...]chipState{chipOff, chipOn, chipExcluded}[picks[tg.Name]]
-								spoken := name + [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[picks[tg.Name]]
-								filterChip(name, func() chipState { return st }, chipOpts{Label: func() string { return spoken }}).Key("tri" + tg.Name).OnClick(act(func() {
-									if tg.Count == 0 {
-										d.clearTag(tg.Name)
-									} else {
-										d.cycleTag(tg.Name)
-									}
-								}))
-							}
-						})
-					})
-				}
 				srcs := a.shelfSources()
 				if d.sources != "" {
 					seen := make(map[string]bool, len(srcs))
@@ -461,6 +420,84 @@ func (a *app) filterPanel() {
 			}
 			a.shelfScrollTop()
 		}))
+	})
+}
+
+func filterHeading(title string) ui.Element {
+	return ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
+}
+
+// tagFold 是标签区收起时露出的个数，约两行；多于它才给找标签的输入框和展开按钮。
+const tagFold = 9
+
+// filterTags 画筛选面板的标签区。打开面板时已选的标签排在最前，收起时也看得到；
+// 排序只按打开时算一次，点选时胶囊不在指针下挪位。
+func (a *app) filterTags(m locales.Messages, d *shelfFilter) {
+	first := d.tagPicks()
+	query, open := "", false
+	ui.Column().Style(style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			filterHeading(m.LibraryTags()).Style(style.Grow(1))
+			ui.Show(live(func() bool { return len(a.shelfTags()) > tagFold }), func() {
+				kitTextInput(&query, kitInputOpts{Search: true, Size: sizeSM, Label: m.LibraryTagFind(), Placeholder: m.LibraryTagFind(), Width: 160})
+			})
+		})
+		ui.Dynamic(func() {
+			epoch.Get()
+			tags := a.shelfTags()
+			picks := d.tagPicks()
+			seen := make(map[string]bool, len(tags))
+			for _, tg := range tags {
+				seen[tg.Name] = true
+			}
+			var extra []marks.TagCount
+			for name := range picks {
+				if !seen[name] {
+					extra = append(extra, marks.TagCount{Name: name})
+				}
+			}
+			slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
+			tags = append(tags, extra...)
+			slices.SortStableFunc(tags, func(x, y marks.TagCount) int { return b2i(first[y.Name] != 0) - b2i(first[x.Name] != 0) })
+
+			q := strings.ToLower(strings.TrimSpace(query))
+			shown := tags[:0:0]
+			for i, tg := range tags {
+				switch {
+				case q != "":
+					if !strings.Contains(strings.ToLower(a.shelfTagLabel(m, tg.Name)), q) {
+						continue
+					}
+				case !open && i >= tagFold && picks[tg.Name] == 0:
+					continue
+				}
+				shown = append(shown, tg)
+			}
+			ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
+				for _, tg := range shown {
+					name := a.shelfTagLabel(m, tg.Name)
+					pick := picks[tg.Name]
+					spoken := name + [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
+					filterChip(name, func() chipState { return tri(pick).chip() }, chipOpts{Label: func() string { return spoken }}).Key("tag" + tg.Name).OnClick(act(func() {
+						if tg.Count == 0 {
+							d.clearTag(tg.Name)
+						} else {
+							d.cycleTag(tg.Name)
+						}
+					}))
+				}
+				if q == "" && len(tags) > tagFold {
+					label := m.LibraryTagsAll(len(tags))
+					if open {
+						label = m.LibraryTagsLess()
+					}
+					kitButton(label, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("fold").OnClick(act(func() { open = !open }))
+				}
+			})
+			if q != "" && len(shown) == 0 {
+				ui.Text(m.LibraryTagsNoMatch()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			}
+		})
 	})
 }
 

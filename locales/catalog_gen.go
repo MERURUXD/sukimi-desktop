@@ -9599,18 +9599,6 @@ func (msgs Messages) LibraryFilterCompleted() string {
 	return Catalog.Format(msgs.locale, "libraryFilterCompleted", nil)
 }
 
-// LibraryFilterDownloadStatus says "下载状态"
-// in the language the app shows.
-func LibraryFilterDownloadStatus() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterDownloadStatus() })
-}
-
-// LibraryFilterDownloadStatus says "下载状态"
-// in the language of msgs.
-func (msgs Messages) LibraryFilterDownloadStatus() string {
-	return Catalog.Format(msgs.locale, "libraryFilterDownloadStatus", nil)
-}
-
 // LibraryFilterDownloaded says "有下载"
 // in the language the app shows.
 func LibraryFilterDownloaded() string {
@@ -9659,42 +9647,6 @@ func (msgs Messages) LibraryFilterNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryFilterNSFW", nil)
 }
 
-// LibraryFilterNotDownloaded says "无下载"
-// in the language the app shows.
-func LibraryFilterNotDownloaded() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterNotDownloaded() })
-}
-
-// LibraryFilterNotDownloaded says "无下载"
-// in the language of msgs.
-func (msgs Messages) LibraryFilterNotDownloaded() string {
-	return Catalog.Format(msgs.locale, "libraryFilterNotDownloaded", nil)
-}
-
-// LibraryFilterNotNSFW says "非 NSFW"
-// in the language the app shows.
-func LibraryFilterNotNSFW() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterNotNSFW() })
-}
-
-// LibraryFilterNotNSFW says "非 NSFW"
-// in the language of msgs.
-func (msgs Messages) LibraryFilterNotNSFW() string {
-	return Catalog.Format(msgs.locale, "libraryFilterNotNSFW", nil)
-}
-
-// LibraryFilterNotShelved says "未搁置"
-// in the language the app shows.
-func LibraryFilterNotShelved() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterNotShelved() })
-}
-
-// LibraryFilterNotShelved says "未搁置"
-// in the language of msgs.
-func (msgs Messages) LibraryFilterNotShelved() string {
-	return Catalog.Format(msgs.locale, "libraryFilterNotShelved", nil)
-}
-
 // LibraryFilterNotStarted says "未开始"
 // in the language the app shows.
 func LibraryFilterNotStarted() string {
@@ -9705,18 +9657,6 @@ func LibraryFilterNotStarted() string {
 // in the language of msgs.
 func (msgs Messages) LibraryFilterNotStarted() string {
 	return Catalog.Format(msgs.locale, "libraryFilterNotStarted", nil)
-}
-
-// LibraryFilterOngoing says "连载中"
-// in the language the app shows.
-func LibraryFilterOngoing() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterOngoing() })
-}
-
-// LibraryFilterOngoing says "连载中"
-// in the language of msgs.
-func (msgs Messages) LibraryFilterOngoing() string {
-	return Catalog.Format(msgs.locale, "libraryFilterOngoing", nil)
 }
 
 // LibraryFilterReadingProgress says "阅读进度"
@@ -9743,16 +9683,16 @@ func (msgs Messages) LibraryFilterShelved() string {
 	return Catalog.Format(msgs.locale, "libraryFilterShelved", nil)
 }
 
-// LibraryFilterStatus says "连载状态"
+// LibraryFilterState says "状态"
 // in the language the app shows.
-func LibraryFilterStatus() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryFilterStatus() })
+func LibraryFilterState() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryFilterState() })
 }
 
-// LibraryFilterStatus says "连载状态"
+// LibraryFilterState says "状态"
 // in the language of msgs.
-func (msgs Messages) LibraryFilterStatus() string {
-	return Catalog.Format(msgs.locale, "libraryFilterStatus", nil)
+func (msgs Messages) LibraryFilterState() string {
+	return Catalog.Format(msgs.locale, "libraryFilterState", nil)
 }
 
 // LibraryFinished says "已读完"
@@ -11267,6 +11207,18 @@ func (msgs Messages) LibraryTagExcludeSuffix() string {
 	return Catalog.Format(msgs.locale, "libraryTagExcludeSuffix", nil)
 }
 
+// LibraryTagFind says "找标签"
+// in the language the app shows.
+func LibraryTagFind() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTagFind() })
+}
+
+// LibraryTagFind says "找标签"
+// in the language of msgs.
+func (msgs Messages) LibraryTagFind() string {
+	return Catalog.Format(msgs.locale, "libraryTagFind", nil)
+}
+
 // LibraryTagIncludeSuffix says "，包含"
 // in the language the app shows.
 func LibraryTagIncludeSuffix() string {
@@ -11289,6 +11241,18 @@ func LibraryTags() string {
 // in the language of msgs.
 func (msgs Messages) LibraryTags() string {
 	return Catalog.Format(msgs.locale, "libraryTags", nil)
+}
+
+// LibraryTagsAll says "全部 {count} 个"
+// in the language the app shows.
+func LibraryTagsAll(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTagsAll(count) })
+}
+
+// LibraryTagsAll says "全部 {count} 个"
+// in the language of msgs.
+func (msgs Messages) LibraryTagsAll(count int) string {
+	return Catalog.Format(msgs.locale, "libraryTagsAll", map[string]any{"count": count})
 }
 
 // LibraryTagsEmpty says "暂无自建标签。可在作品详情的标签行添加。"
@@ -11315,6 +11279,18 @@ func (msgs Messages) LibraryTagsHint() string {
 	return Catalog.Format(msgs.locale, "libraryTagsHint", nil)
 }
 
+// LibraryTagsLess says "收起"
+// in the language the app shows.
+func LibraryTagsLess() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTagsLess() })
+}
+
+// LibraryTagsLess says "收起"
+// in the language of msgs.
+func (msgs Messages) LibraryTagsLess() string {
+	return Catalog.Format(msgs.locale, "libraryTagsLess", nil)
+}
+
 // LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
 // in the language the app shows.
 func LibraryTagsLoadFailed() string {
@@ -11325,6 +11301,18 @@ func LibraryTagsLoadFailed() string {
 // in the language of msgs.
 func (msgs Messages) LibraryTagsLoadFailed() string {
 	return Catalog.Format(msgs.locale, "libraryTagsLoadFailed", nil)
+}
+
+// LibraryTagsNoMatch says "没有匹配的标签"
+// in the language the app shows.
+func LibraryTagsNoMatch() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTagsNoMatch() })
+}
+
+// LibraryTagsNoMatch says "没有匹配的标签"
+// in the language of msgs.
+func (msgs Messages) LibraryTagsNoMatch() string {
+	return Catalog.Format(msgs.locale, "libraryTagsNoMatch", nil)
 }
 
 // LibraryTagsNoUser says "未取得当前账号，无法使用标签"

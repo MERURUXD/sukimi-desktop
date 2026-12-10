@@ -177,7 +177,7 @@ func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
 func TestNSFWLibraryFilter(t *testing.T) {
 	u := apitest.UserID
 	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest.AccountKey(u, marks.NSFWMangaKey(3)): "1"})
-	ids := func(nsfw int) []int {
+	ids := func(nsfw tri) []int {
 		h.a.shelf.filter.nsfw = nsfw
 		h.a.refreshShelf()
 		var out []int
