@@ -24,6 +24,7 @@ const (
 	trackSheetSearch
 	trackSheetBgmSearch // 换评分条目：只改本机匹配，不动追踪记录
 	trackSheetBgmInfo
+	trackSheetPanel // 放不下三栏时，右栏整个装进对话框
 )
 
 type trackSheet struct {
@@ -255,14 +256,28 @@ func (a *app) asideFoot(d *detail) {
 		if !f.noLogin && !f.others {
 			pin()
 		}
-		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 0, 2, 0)).Children(func() {
+		buttons := ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 0, 2, 0))
+		buttonsW := buttons.Size()
+		m := locales.In(c.Locale())
+		// 和「不是这部」排不进一行时主钮用短写法：折成两行会把底下的内容挤出头部
+		bindText := func() string {
+			w := buttonsW.Get().Width
+			if w <= 0 {
+				return m.TrackingConfirmAndBind()
+			}
+			attr := style.Of(style.FontSize(fontBody), style.FontWeight(600))
+			// 两钮左右内边距各 28、钮间 8、链接图标 14 和它后面的 6
+			room := w - shapeText(m.TrackingWrongTitle(), attr, 0).Width - 28 - 28 - 8 - 14 - 6
+			return firstFit(max(room, 1), attr, m.TrackingConfirmAndBind(), m.TrackingLink())
+		}
+		buttons.Children(func() {
 			if f.bindable {
 				accent, on := coverAccent(d.m, t)
 				solidFace(ui.ButtonBase().Key("bgm-bind").Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(
 					style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center),
 				).Disabled(live(func() bool { return mt.running })), accent, 16).Children(func() {
 					ui.Icon(iconLink).Style(style.Width(14), style.Height(14), style.TextColor(on))
-					ui.Text(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
+					ui.Text(bindText).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
 				}).OnClick(act(func() { a.bindBangumiTrack(id, v.bgm.ID) }))
 				chipButton(locales.In(c.Locale()).TrackingWrongTitle(), act(func() { a.setBangumiMatch(id, 0) }))
 			}
@@ -325,21 +340,34 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 	ui.Column().Style(style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 			bgmBadge(28)
-			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			m := locales.In(c.Locale())
+			status := trackStatusName(m, *v.bgm, r.Status)
+			body := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+			bodyW := body.Size()
+			// 窄栏里状态胶囊放不下就并进下面那行
+			need := shapeText("Bangumi", style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width +
+				6 + shapeText(status, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 16
+			chip := func() bool { w := bodyW.Get().Width; return status != "" && (w <= 0 || need <= w) }
+			body.Children(func() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-					ui.Show(func() bool {
-						return trackStatusName(locales.In(c.Locale()), *v.bgm, r.Status) != ""
-					}, func() {
-						s := trackStatusName(locales.In(c.Locale()), *v.bgm, r.Status)
-						ui.Text(s).Style(
+					ui.Show(chip, func() {
+						ui.Text(status).Style(
 							style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted),
 							style.Height(18), style.Padding(0, 8), style.Radius(9), style.Background(fillColor(t)),
-							style.Align(style.Center), style.Justify(style.Center),
+							style.Align(style.Center), style.Justify(style.Center), style.SingleLine(true),
 						)
 					})
 				})
-				ui.Text(readToText(locales.In(c.Locale()), r)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				progress := style.Of(style.FontSize(fontBody))
+				ui.Text(func() string {
+					w := bodyW.Get().Width
+					if status != "" && !chip() {
+						counter := trackProgressCounter(m, r)
+						return firstFit(w, progress, status+" · "+counter, counter)
+					}
+					return firstFit(w, progress, readToText(m, r), trackProgressCounter(m, r))
+				}).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 			moreLink(locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), act(func() {
 				a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID)
@@ -472,15 +500,16 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 				})
 			}
 		})
-		ui.Text(func() string {
+		fillText(func(w float32) string {
 			scoreLive()
 			preview.Get()
 			shown := st.shown
 			if shown > 0 && shown <= 10 {
-				return strconv.Itoa(shown) + " · " + locales.In(c.Locale()).TrackingRatingWord(shown)
+				n := strconv.Itoa(shown)
+				return firstFit(w, style.FontSize(fontBody), n+" · "+locales.In(c.Locale()).TrackingRatingWord(shown), n)
 			}
 			return locales.In(c.Locale()).TrackingUnrated()
-		}).Style(style.FontSize(fontBody), style.SingleLine(true), style.TextColor(func() style.Color {
+		}, style.FontSize(fontBody), style.TextColor(func() style.Color {
 			scoreLive()
 			if preview.Get() > 0 || st.shown != scoreLive() {
 				return style.Palette.TextMuted
@@ -548,11 +577,19 @@ func (a *app) bgmGuessHead(d *detail, v trackView) {
 	case v.public != nil && !v.public.loading:
 		sub = locales.In(c.Locale()).TrackingMatchNotFound()
 	}
+	// 窄栏里「可能是：…」截得认不出时只写条目名
+	name := sub
+	if v.subject != nil && !v.rejected {
+		name = v.subject.DisplayName()
+	}
 	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		bgmBadge(28)
-		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		body := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+		bodyW := body.Size()
+		body.Children(func() {
 			ui.Text("Bangumi").Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(sub).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(sub)
+			ui.Text(func() string { return firstFit(bodyW.Get().Width, style.FontSize(fontBody), sub, name) }).
+				Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(sub)
 		})
 		link := locales.In(c.Locale()).TrackingChangeMatch()
 		if v.subject == nil {
@@ -589,7 +626,10 @@ func (a *app) bgmRating(d *detail, v trackView) {
 				score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
 			}
 			ui.Text(score).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.SingleLine(true))
-			ui.Text(ratingMeta(locales.In(c.Locale()), s.Rating, false)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+			full := ratingMeta(m, s.Rating, false)
+			short, _, _ := strings.Cut(full, " · ")
+			fillText(func(w float32) string { return firstFit(w, style.FontSize(fontSmall), full, short) },
+				style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			moreLink(locales.In(c.Locale()).TrackingMore(), locales.In(c.Locale()).TrackingBangumiDetails(), act(func() {
 				a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0)
 			}))
@@ -618,21 +658,24 @@ func (a *app) bgmRating(d *detail, v trackView) {
 			})
 			ui.Row().Style(style.Gap(3), style.Margin(4, 0, 0, 0)).Children(func() {
 				for i := range s.Rating.Counts {
-					ui.Text(func() string {
-						switch {
-						case mine() == i+1:
-							return m.TrackingYou()
-						case i == 0 || i == 4 || i == 9:
-							return strconv.Itoa(i + 1)
-						}
-						return ""
-					}).Style(style.FontSize(fontSmall), style.TextAlign(style.Center), style.Grow(1), style.Basis(0), style.SingleLine(true),
-						style.Dynamic(func() style.Attr {
-							if mine() == i+1 {
-								return style.FontWeight(600)
+					// 窄栏里一列比「你」的外文写法还窄，让字从列里两边伸出去，不截断
+					ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
+						ui.Text(func() string {
+							switch {
+							case mine() == i+1:
+								return m.TrackingYou()
+							case i == 0 || i == 4 || i == 9:
+								return strconv.Itoa(i + 1)
 							}
-							return style.TextColor(style.Palette.TextMuted)
-						}))
+							return ""
+						}).Style(style.FontSize(fontSmall), style.SingleLine(true), style.NoShrink(true),
+							style.Dynamic(func() style.Attr {
+								if mine() == i+1 {
+									return style.FontWeight(600)
+								}
+								return style.TextColor(style.Palette.TextMuted)
+							}))
+					})
 				}
 			})
 		})
@@ -650,10 +693,29 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	m := locales.In(ui.Current().Locale())
 	accent, _ := coverAccent(d.m, t)
 	segs := collectionSegs(m, col, accent, t.Dark)
-	top := topShareSegs(segs, 2)
 	total := m.TrackingCollectionsTotal(shortCount(m, sum))
 	prefs := kitPrefs()
-	ui.Column().Style(style.Gap(5)).Label(m.TrackingCollections() + " " + total).Children(func() {
+	box := ui.Column().Style(style.Gap(5)).Label(m.TrackingCollections() + " " + total)
+	boxW := box.Size()
+	// 图例放不下两项时只留人数最多的一项，再放不下只写总数
+	fits := func() int {
+		w := boxW.Get().Width
+		if w <= 0 {
+			return 2
+		}
+		text := style.Of(style.FontSize(fontSmall))
+		for n := 2; n > 0; n-- {
+			used := shapeText(total, text, 0).Width
+			for _, s := range topShareSegs(segs, n) {
+				used += 10 + 6 + 4 + shapeText(s.name, text, 0).Width + 4 + shapeText(shortCount(m, s.n), text, 0).Width
+			}
+			if used <= w {
+				return n
+			}
+		}
+		return 0
+	}
+	box.Children(func() {
 		bar := ui.Box().Style(style.Height(5)).AccessHidden(true)
 		var grow *ui.Animated
 		if prefs.ReduceMotion {
@@ -689,14 +751,15 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 			}
 		})
 		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			for _, s := range top {
-				s := s
-				ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(s.tint), style.NoShrink(true))
-					ui.Text(s.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.MinWidth(0))
-					ui.Text(shortCount(m, s.n)).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-				})
-			}
+			ui.DynamicOn(fits, func(n int) {
+				for _, s := range topShareSegs(segs, n) {
+					ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(s.tint), style.NoShrink(true))
+						ui.Text(s.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.MinWidth(0))
+						ui.Text(shortCount(m, s.n)).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+					})
+				}
+			})
 			ui.Spacer()
 			ui.Text(total).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		})

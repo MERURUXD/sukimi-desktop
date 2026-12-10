@@ -60,6 +60,10 @@ func (a *app) trackSheetsView() {
 				})
 			}
 			switch sh.kind {
+			case trackSheetPanel:
+				panel.Style(style.Width(asideW + 40)).Label(locales.In(c.Locale()).TrackingTitle())
+				sheetHead(locales.In(c.Locale()).TrackingTitle(), act(func() { sh.open = false }))
+				ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAside(d) })
 			case trackSheetAll:
 				panel.Style(style.Width(440)).Label(locales.In(c.Locale()).TrackingTitle())
 				body(a.allTrackersSheet)
