@@ -331,6 +331,55 @@ func TestWholeVersusParts(t *testing.T) {
 	}})
 }
 
+// 只出了「下」、前面的部分没出现的，不知道是第几部分：不与写明的「上」合并，两边拆法不同进冲突区。
+func TestLoneFinalPartStaysApart(t *testing.T) {
+	upper := source(1, "灯塔之歌", "第9话", "第10话上", "第11话")
+	lower := source(2, "灯塔之歌", "第9话", "第10话下", "第11话")
+	check(t, renderAll(Unify(1, []Source{upper, lower}, nil), upper, lower), [][]string{{
+		"= A:第9话 B:第9话",
+		"?1 A:第10话上",
+		"?1 B:第10话下",
+		"= A:第11话 B:第11话",
+	}})
+	// 两边都只有「下」：同是最后一部分，照常合并
+	other := source(3, "灯塔之歌", "第9话", "第10话 后篇", "第11话")
+	check(t, renderAll(Unify(2, []Source{lower, other}, nil), lower, other), [][]string{{
+		"= B:第9话 C:第9话",
+		"= B:第10话下 C:第10话 后篇",
+		"= B:第11话 C:第11话",
+	}})
+}
+
+// 不带「第」「话」的「10-1」「10-2」也是拆分：与另一来源的整话拆法不同，进冲突区。
+func TestBareHyphenatedParts(t *testing.T) {
+	whole := source(1, "灯塔之歌", "第9话", "第10话", "第11话")
+	bare := source(2, "灯塔之歌", "9", "10-1|甲组", "10-2|乙组", "11")
+	check(t, renderAll(Unify(1, []Source{whole, bare}, nil), whole, bare), [][]string{{
+		"= A:第9话 B:9",
+		"?1 A:第10话",
+		"?1 B:10-1",
+		"?1 B:10-2",
+		"= A:第11话 B:11",
+	}})
+}
+
+// 每季重新编号、而且每话都拆开的来源：也认得出重新编号，两季的同号部分不当成同一话的两个版本。
+func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
+	split := source(1, "灯塔之歌", "S1 E1 Part 1|甲组", "S1 E1 Part 2|甲组", "S2 E1 Part 1|乙组", "S2 E1 Part 2|乙组")
+	u := Unify(1, []Source{split}, nil)
+	if len(u.Sequences) != 1 || u.Sequences[0].Scheme != PerVolume {
+		t.Fatalf("want 一条按季的序列，got %d 条\n%s", len(u.Sequences), show(renderAll(u, split)))
+	}
+	if got := len(u.Sequences[0].Entries); got != 4 {
+		t.Errorf("want 4 行（两季各两部分），got %d\n%s", got, show(renderAll(u, split)))
+	}
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match != Single {
+			t.Errorf("两季的同号部分被当成同一话：%v\n%s", e, show(renderAll(u, split)))
+		}
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)

@@ -159,15 +159,22 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
 	return ctx
 }
 
-// repeats 看同一个整话号是否出现在两个不同的季（卷）里；0（没写）不算。
+// repeats 看同一个话号（连同拆分）是否出现在两个不同的季（卷）里；0（没写）不算。
+// 拆开的话也算：只有「S1 E1 Part 1」「S2 E1 Part 1」这类重复时同样是重新编号。
 func repeats(chs []chapter, ctx []int16) bool {
-	first := make(map[Num]int16, len(chs))
+	type key struct {
+		num  Num
+		part int8
+		last bool
+	}
+	first := make(map[key]int16, len(chs))
 	for i, c := range chs {
-		if c.kind != Regular || ctx[i] == 0 {
+		if c.kind != Regular && c.kind != Part || ctx[i] == 0 {
 			continue
 		}
-		if was, ok := first[c.num]; !ok {
-			first[c.num] = ctx[i]
+		k := key{c.num, c.part, c.last}
+		if was, ok := first[k]; !ok {
+			first[k] = ctx[i]
 		} else if was != ctx[i] {
 			return true
 		}
@@ -190,7 +197,12 @@ func firstSeason(title string, chs []chapter) int16 {
 	return 1
 }
 
+// loneLast 是找不到前面部分的「下 / 后篇」的拆分号，排在同一话的其他部分之后；写明的拆分号封顶在它之下。
+const loneLast int8 = 127
+
 // resolveParts 给「下 / 后篇」定号：同一话里其余部分的最大号加一，「上 / 下」是 1、2，「上 / 中 / 下」是 1、2、3。
+// 前面的部分一个都没有时不知道它是第几部分，记作 loneLast：不与任何写明序号的部分合并，
+// 否则只有「10上」的来源和只有「10下」的来源会把上下两半当成同一话。
 func resolveParts(chs []chapter) {
 	type key struct {
 		ctx int16
@@ -205,7 +217,10 @@ func resolveParts(chs []chapter) {
 	}
 	for i := range chs {
 		if c := &chs[i]; c.kind == Part && c.last {
-			c.part = top[key{c.ctx, c.num}] + 1
+			c.part = loneLast
+			if n := top[key{c.ctx, c.num}]; n > 0 {
+				c.part = n + 1
+			}
 		}
 	}
 }

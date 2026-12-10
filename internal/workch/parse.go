@@ -81,7 +81,7 @@ var (
 		"#", `(#\s*`+arabicPat+`)`,
 		"话話回", `(`+arabicPat+`\s*[话話回])`, // 不认汉字数字：「最后一话」不是第 1 话
 	)
-	bareRe = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
+	bareRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+))?`) // 「10-1」的 1 是拆分序号，同「第10-1话」
 	// 紧跟在话号后面的拆分。
 	partNumRe  = regexp.MustCompile(`^\s*([(\[【]\s*([0-9]+)\s*[)\]】])`)
 	partWordRe = regexp.MustCompile(`^\s*([(\[【]?\s*(上篇|中篇|下篇|前篇|后篇|後篇|前编|后编|後編|上|中|下)\s*[)\]】]?)(?:$|[\s:\-~·、,.!?])`)
@@ -233,16 +233,21 @@ func chapterNumber(s string) (numHit, bool) {
 		n, ok := parseNum(h.num)
 		return numHit{h.a, h.b, n, h.extra}, ok
 	}
-	locs := bareRe.FindAllStringIndex(s, -1)
+	locs := bareRe.FindAllStringSubmatchIndex(s, -1)
 	if len(locs) == 0 {
 		return numHit{}, false
 	}
-	lead := !strings.ContainsFunc(s[:locs[0][0]], isWordRune)
+	m := locs[0]
+	lead := !strings.ContainsFunc(s[:m[0]], isWordRune)
 	if !lead && len(locs) > 1 {
 		return numHit{}, false
 	}
-	n, ok := parseNum(s[locs[0][0]:locs[0][1]])
-	return numHit{a: locs[0][0], b: locs[0][1], n: n}, ok
+	n, ok := parseNum(s[m[2]:m[3]])
+	h := numHit{a: m[0], b: m[1], n: n}
+	if m[4] >= 0 {
+		h.extra = s[m[4]:m[5]]
+	}
+	return h, ok
 }
 
 // readPart 认话号后面的拆分，认出就抹掉。
@@ -265,7 +270,7 @@ func (l *label) readPart(s string, end int) string {
 	}
 	if h, ok := find(partTagRes, rest); ok {
 		if n, ok := parseNum(h.num); ok && n%whole == 0 {
-			l.part = int8(min(n/whole, 127))
+			l.part = int8(min(n/whole, Num(loneLast)-1))
 			return blank(s, end+h.a, end+h.b)
 		}
 	}
@@ -395,5 +400,5 @@ func small8(s string) int8 {
 	if err != nil || n < 0 {
 		return 0
 	}
-	return int8(min(n, 127))
+	return int8(min(n, int(loneLast)-1))
 }

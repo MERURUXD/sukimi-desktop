@@ -42,7 +42,7 @@ type Key struct {
 	Kind Kind
 	Ctx  int16 // 按季（卷）重新编号的序列里的季（卷），其余为 0
 	Num  Num   // 偏移按序列里第一个来源的号算
-	Part int8
+	Part int8  // 0 为整话；只有「下 / 后篇」、前面的部分没出现时是 127，不与写明序号的部分相等
 	Ref  Ref
 }
 
