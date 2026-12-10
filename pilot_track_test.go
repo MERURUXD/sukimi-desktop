@@ -42,7 +42,8 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 	})
 	a.reduceMotion = true
 	a.landing = sectionLib
-	t.Cleanup(func() { a.stop() })
+	a.bangumiClient = offlineBangumi(t)
+	t.Cleanup(func() { stopApp(a) })
 
 	tt := ui.NewTester(a.view, 1280, 820)
 	tt.SetLocale("zh-CN")

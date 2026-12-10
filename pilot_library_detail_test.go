@@ -34,7 +34,8 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 	a.offlineRoot = t.TempDir()
 	a.reduceMotion = true
 	a.landing = sectionLib
-	t.Cleanup(func() { a.stop() })
+	a.bangumiClient = offlineBangumi(t)
+	t.Cleanup(func() { stopApp(a) })
 
 	tt := ui.NewTester(a.view, 1200, 760)
 	tt.SetLocale("zh-CN")
