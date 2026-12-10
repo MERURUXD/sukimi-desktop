@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -26,9 +27,10 @@ func TestShelfFilterPanelConditions(t *testing.T) {
 		{"未开始", shelfFilter{read: 1}, []string{"没开始"}},
 		{"有未读", shelfFilter{read: 2}, []string{"停更", "在读"}},
 		{"已追平", shelfFilter{read: 3}, []string{"追平"}},
-		{"有下载", shelfFilter{dl: 1}, []string{"在读"}},
-		{"连载中不含停更", shelfFilter{status: 1}, []string{"在读", "没开始"}},
-		{"已完结", shelfFilter{status: 2}, []string{"追平"}},
+		{"有下载", shelfFilter{dl: triOnly}, []string{"在读"}},
+		{"无下载", shelfFilter{dl: triExclude}, []string{"停更", "没开始", "追平"}},
+		{"已完结", shelfFilter{done: triOnly}, []string{"追平"}},
+		{"未完结含停更", shelfFilter{done: triExclude}, []string{"停更", "在读", "没开始"}},
 		{"图源", two, []string{"在读", "追平"}},
 	}
 	for _, tc := range cases {
@@ -118,4 +120,51 @@ func TestShelfTileMenu(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.LibraryOpenDetails())
 	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
+}
+
+func TestShelfFilterPanelTriChipsAndTagFold(t *testing.T) {
+	var all []*manga
+	for i := 1; i <= 12; i++ {
+		genre := make([]string, i)
+		for j := range genre {
+			genre[j] = fmt.Sprintf("标签%02d", j+1)
+		}
+		all = append(all, &manga{id: i, title: fmt.Sprintf("虚构作品 %d", i), genre: genre})
+	}
+	a := &app{shelf: shelf{category: allCategories}, mangas: all}
+	a.indexTags()
+	a.filterDraft.cycleTag("标签12") // 打开前就选了用得最少的标签
+	tt := newTester(a.filterPanel)
+
+	for _, want := range []tri{triOnly, triExclude, triAny} {
+		if err := tt.Click(zh.LibraryFilterDownloaded()); err != nil {
+			t.Fatal(err)
+		}
+		if a.filterDraft.dl != want {
+			t.Fatalf("点「有下载」后是 %d，应为 %d", a.filterDraft.dl, want)
+		}
+	}
+
+	lastShown, firstHidden := fmt.Sprintf("标签%02d", tagFold-1), fmt.Sprintf("标签%02d", tagFold)
+	if !tt.HasText("标签12") || !tt.HasText(lastShown) || tt.HasText(firstHidden) {
+		t.Errorf("收起时应露出已选的标签12和用得最多的前 %d 个；界面文字 %q", tagFold-1, tt.Texts())
+	}
+	if err := tt.Click(zh.LibraryTagsAll(12)); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(firstHidden) || !tt.HasText("标签11") || !tt.HasText(zh.LibraryTagsLess()) {
+		t.Errorf("展开后应列出全部标签；界面文字 %q", tt.Texts())
+	}
+
+	if err := tt.Click(zh.LibraryTagFind()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("11")
+	if !tt.HasText("标签11") || tt.HasText("标签01") || tt.HasText(zh.LibraryTagsLess()) {
+		t.Errorf("找「11」应只剩标签11；界面文字 %q", tt.Texts())
+	}
+	tt.Type("x")
+	if !tt.HasText(zh.LibraryTagsNoMatch()) {
+		t.Errorf("没有匹配时应说明；界面文字 %q", tt.Texts())
+	}
 }

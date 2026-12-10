@@ -31,7 +31,7 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 		t.Fatal("旧书库响应恢复了下载角标")
 	}
 	act(func() { h.a.screen = screenMain })()
-	act(func() { h.a.shelf.filter = shelfFilter{dl: 1} })()
+	act(func() { h.a.shelf.filter = shelfFilter{dl: triOnly} })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryNoMatch()) {
 		t.Fatal("删除后已下载筛选仍包含旧作品")
