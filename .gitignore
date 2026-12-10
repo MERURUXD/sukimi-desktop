@@ -10,7 +10,6 @@ mygo_windows_*.syso
 # 本地维护，不进 Git；AGENTS.md 是公开版，本地完整版放 AGENTS.override.md
 /CLAUDE.md
 /AGENTS.override.md
-/PLAN.md
 /.claude/
 /.agents/
 

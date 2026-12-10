@@ -50,7 +50,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 ## 工作流程
 
 - 开工前先读本文件，运行 `git status --short` 看清工作区，只改任务需要的文件。
-- `AGENTS.override.md`、`CLAUDE.md`、`PLAN.md`、`.claude/`、`.agents/`、`docs/` 等是各人的本地配置与留档，已在 `.gitignore` 中，不得强制加入 Git，也不要在仓库文件里引用其中的内容。
+- `AGENTS.override.md`、`CLAUDE.md`、`.claude/`、`.agents/`、`docs/` 等是各人的本地配置与留档，已在 `.gitignore` 中，不得强制加入 Git，也不要在仓库文件里引用其中的内容。
 - `.gitattributes` 强制 LF，新文件不要带 CR。
 - 交付时把已验证和未验证的内容分开列出，未验证的写明原因。
 
