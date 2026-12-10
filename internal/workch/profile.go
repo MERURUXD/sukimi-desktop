@@ -1,6 +1,7 @@
 package workch
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 )
@@ -24,14 +25,22 @@ type chapter struct {
 	ref  Ref
 	scan string
 	label
-	ctx int16 // PerVolume 里这一话所在的季或卷，其余方案为 0
+	ctx scope // PerVolume 里这一话所在的季、卷，其余方案为零值
+}
+
+// scope 是按季（卷）重新编号时一话所在的季与卷；没参与重新编号的一项为 0。
+// 两项分开记：每季里又按卷重编的来源两项都要；只按季编的来源与只按卷编的来源也不会被当成同一套号。
+type scope struct{ season, volume int16 }
+
+func (a scope) cmp(b scope) int {
+	return cmp.Or(cmp.Compare(a.season, b.season), cmp.Compare(a.volume, b.volume))
 }
 
 // group 是跨来源比较的单位。常规话与它的拆分按整话号聚成一组，同一话两边拆法不同要整组看；
 // 小数话、卷各按自己的号。class 为 Unknown 的（番外、序章、认不出的）从不合并。
 type group struct {
 	class Kind
-	ctx   int16
+	ctx   scope
 	num   Num
 }
 
@@ -126,17 +135,24 @@ func schemeOf(chs []chapter) Scheme {
 	season := func(c *chapter) int16 { return c.season }
 	volume := func(c *chapter) int16 { return c.volume }
 	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
-	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号
-	var ctx []int16
-	if bySeason := ctxOf(chs, season, true); repeats(chs, bySeason) {
-		ctx = bySeason
-	} else if repeats(chs, ctxOf(chs, volume, false)) {
-		ctx = ctxOf(chs, volume, true)
-	} else {
+	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号。
+	// 卷在同一季里比：每季各自从第 1 卷起的来源，卷号重复不说明卷内重新编号
+	none := make([]int16, len(chs))
+	seasons := ctxOf(chs, season, true)
+	bySeason := repeats(chs, none, seasons)
+	if !bySeason {
+		seasons = none
+	}
+	byVolume := repeats(chs, seasons, ctxOf(chs, volume, false))
+	if !bySeason && !byVolume {
 		return Continuous
 	}
-	for i, c := range ctx {
-		chs[i].ctx = c
+	volumes := none
+	if byVolume {
+		volumes = ctxOf(chs, volume, true)
+	}
+	for i := range chs {
+		chs[i].ctx = scope{seasons[i], volumes[i]}
 	}
 	return PerVolume
 }
@@ -159,23 +175,24 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
 	return ctx
 }
 
-// repeats 看同一个话号（连同拆分）是否出现在两个不同的季（卷）里；0（没写）不算。
+// repeats 看同一个话号（连同拆分）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
 // 拆开的话也算：只有「S1 E1 Part 1」「S2 E1 Part 1」这类重复时同样是重新编号。
-func repeats(chs []chapter, ctx []int16) bool {
+func repeats(chs []chapter, outer, inner []int16) bool {
 	type key struct {
-		num  Num
-		part int8
-		last bool
+		outer int16
+		num   Num
+		part  int8
+		last  bool
 	}
 	first := make(map[key]int16, len(chs))
 	for i, c := range chs {
-		if c.kind != Regular && c.kind != Part || ctx[i] == 0 {
+		if c.kind != Regular && c.kind != Part || inner[i] == 0 {
 			continue
 		}
-		k := key{c.num, c.part, c.last}
+		k := key{outer[i], c.num, c.part, c.last}
 		if was, ok := first[k]; !ok {
-			first[k] = ctx[i]
-		} else if was != ctx[i] {
+			first[k] = inner[i]
+		} else if was != inner[i] {
 			return true
 		}
 	}
@@ -205,7 +222,7 @@ const loneLast int8 = 127
 // 否则只有「10上」的来源和只有「10下」的来源会把上下两半当成同一话。
 func resolveParts(chs []chapter) {
 	type key struct {
-		ctx int16
+		ctx scope
 		num Num
 	}
 	top := map[key]int8{}

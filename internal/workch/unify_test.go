@@ -380,6 +380,44 @@ func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
 	}
 }
 
+// 两个来源里同一话的几部分先后相反：算交叉，不合并，免得把其中一个来源的部分顺序读反。
+func TestReversedPartsCross(t *testing.T) {
+	forward := source(1, "灯塔之歌", "Ch.9", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
+	reversed := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 2", "Ch.10 Part 1", "Ch.11")
+	u := Unify(1, []Source{forward, reversed}, nil)
+	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
+		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, forward, reversed)))
+	}
+}
+
+// 副标题证据按整话数：一话拆成三部分、各有副标题，也只算一处，不够让只收第二季的来源并进来。
+func TestSplitSubtitlesCountOnce(t *testing.T) {
+	parts := []string{"第1话 上 归来", "第1话 中 旧灯塔", "第1话 下 潮声", "第2话", "第3话"}
+	whole := source(1, "灯塔之歌", parts...)
+	second := source(2, "灯塔之歌 第二季", parts...)
+	u := Unify(1, []Source{whole, second}, nil)
+	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
+		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, whole, second)))
+	}
+}
+
+// 每季里又按卷重新编号：季与卷都记下，不同卷的同号话不当成同一话的两个版本。
+func TestVolumeResetWithinSeasons(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|乙组", "S2 Vol.1 Ch.1|丙组", "S2 Vol.2 Ch.1|丁组")
+	u := Unify(1, []Source{src}, nil)
+	if len(u.Sequences) != 1 || len(u.Sequences[0].Entries) != 4 {
+		t.Fatalf("want 一条序列 4 行\n%s", show(renderAll(u, src)))
+	}
+	if units, _ := u.Sequences[0].Count(); units != 4 {
+		t.Errorf("计数 %d 话，want 4", units)
+	}
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match != Single {
+			t.Errorf("不同卷的同号话被当成同一话：%+v\n%s", e, show(renderAll(u, src)))
+		}
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)

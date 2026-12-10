@@ -17,12 +17,13 @@ type exact struct {
 
 // seqIndex 是判断兼容时对序列的索引。
 type seqIndex struct {
-	unitAt map[group]int      // 整话（单行本为卷）→ 序列里第一行
-	titled map[string][]exact // 副标题 → 带它的行
+	unitAt  map[group]int      // 整话（单行本为卷）→ 序列里第一行
+	exactAt map[exact]int      // 整话的每一部分 → 序列里第一行
+	titled  map[string][]exact // 副标题 → 带它的行
 }
 
 func (q *seq) index() seqIndex {
-	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows))}
+	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), exactAt: make(map[exact]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows))}
 	unit := unitClass(q.scheme)
 	for i, r := range q.rows {
 		g := r.group()
@@ -31,6 +32,9 @@ func (q *seq) index() seqIndex {
 		}
 		if _, seen := x.unitAt[g]; !seen {
 			x.unitAt[g] = i
+		}
+		if _, seen := x.exactAt[exact{g, r.part}]; !seen {
+			x.exactAt[exact{g, r.part}] = i
 		}
 		for _, t := range r.titles {
 			x.titled[t] = append(x.titled[t], exact{g, r.part})
@@ -66,9 +70,10 @@ func (q *seq) compatible(p *profile) (Num, bool) {
 	return k, !crossed && n >= max(1, min(anchors, len(x.unitAt), len(p.unitAt)))
 }
 
-// agreements 数 p 里有几个整话按偏移 k 对上序列里副标题一致的一行。
+// agreements 数 p 里有几个整话按偏移 k 对上序列里副标题一致的一行。按整话数：一话拆成几部分、
+// 每部分副标题都一样，也只是一处证据。
 func (x seqIndex) agreements(p *profile, k Num) int {
-	n := 0
+	agreed := map[group]bool{}
 	unit := unitClass(p.scheme)
 	for _, l := range p.locals {
 		if l.class != unit {
@@ -76,25 +81,29 @@ func (x seqIndex) agreements(p *profile, k Num) int {
 		}
 		want := exact{l.group.shift(k), l.part}
 		if slices.ContainsFunc(l.titles, func(t string) bool { return slices.Contains(x.titled[t], want) }) {
-			n++
+			agreed[l.group] = true
 		}
 	}
-	return n
+	return len(agreed)
 }
 
-// offset 找副标题一致处最多的非零偏移；并列最多的不认。
+// offset 找副标题一致的整话最多的非零偏移；并列最多的不认。
 func (x seqIndex) offset(p *profile) (Num, int) {
+	type vote struct {
+		k Num
+		g group
+	}
 	tally := map[Num]int{}
+	voted := map[vote]bool{}
 	unit := unitClass(p.scheme)
 	for _, l := range p.locals {
 		if l.class != unit {
 			continue
 		}
-		var seen []Num
 		for _, t := range l.titles {
 			for _, e := range x.titled[t] {
-				if k := e.num - l.num; k != 0 && e.ctx == l.ctx && e.part == l.part && !slices.Contains(seen, k) {
-					seen = append(seen, k)
+				if k := e.num - l.num; k != 0 && e.ctx == l.ctx && e.part == l.part && !voted[vote{k, l.group}] {
+					voted[vote{k, l.group}] = true
 					tally[k]++
 				}
 			}
@@ -115,22 +124,39 @@ func (x seqIndex) offset(p *profile) (Num, int) {
 	return best, most
 }
 
-// overlap 数两边都有的整话，并看它们在来源里的先后与在序列里是否一致。
+// overlap 数两边都有的整话，并看它们在来源里的先后与在序列里是否一致。先后按整话比，
+// 也按两边都有的每一部分比：「Part 2」排在「Part 1」前面的来源同样算交叉。
 func (x seqIndex) overlap(p *profile, k Num) (n int, crossed bool) {
-	type pair struct{ s, q int }
-	var ps []pair
+	var units, parts []pair
 	for g, s := range p.unitAt {
 		if q, ok := x.unitAt[g.shift(k)]; ok {
-			ps = append(ps, pair{s, q})
+			units = append(units, pair{s, q})
 		}
 	}
+	unit := unitClass(p.scheme)
+	for s, l := range p.locals {
+		if l.class != unit {
+			continue
+		}
+		if q, ok := x.exactAt[exact{l.group.shift(k), l.part}]; ok {
+			parts = append(parts, pair{s, q})
+		}
+	}
+	return len(units), crosses(units) || crosses(parts)
+}
+
+// pair 是同一章节在来源里与在序列里的位置。
+type pair struct{ s, q int }
+
+// crosses 说按来源里的先后排，序列里的位置是否有不递增的。
+func crosses(ps []pair) bool {
 	slices.SortFunc(ps, func(a, b pair) int { return cmp.Compare(a.s, b.s) })
 	for i := 1; i < len(ps); i++ {
 		if ps[i].q <= ps[i-1].q {
-			return len(ps), true
+			return true
 		}
 	}
-	return len(ps), false
+	return false
 }
 
 // how 是来源里一个逻辑章节并进序列的方式。

@@ -39,11 +39,12 @@ const (
 // 重新统一后仍是同一个键；其余的（小数话、番外、序章、认不出的、冲突区里的）另带 Ref，取第一个版本。
 // 不同序列的号互不相干，两条序列可能有相同的键。
 type Key struct {
-	Kind Kind
-	Ctx  int16 // 按季（卷）重新编号的序列里的季（卷），其余为 0
-	Num  Num   // 偏移按序列里第一个来源的号算
-	Part int8  // 0 为整话；只有「下 / 后篇」、前面的部分没出现时是 127，不与写明序号的部分相等
-	Ref  Ref
+	Kind   Kind
+	Season int16 // 按季（卷）重新编号的序列里的季、卷；没参与重新编号的为 0
+	Volume int16
+	Num    Num  // 偏移按序列里第一个来源的号算
+	Part   int8 // 0 为整话；只有「下 / 后篇」、前面的部分没出现时是 127，不与写明序号的部分相等
+	Ref    Ref
 }
 
 // Entry 是统一序列里的一行。
@@ -131,7 +132,7 @@ func (s Sequence) Count() (units, other int) {
 	unit := unitClass(s.Scheme)
 	seen := map[group]bool{}
 	for _, e := range s.Entries {
-		g := group{class: classOf(e.Key.Kind), ctx: e.Key.Ctx, num: e.Key.Num}
+		g := group{class: classOf(e.Key.Kind), ctx: scope{e.Key.Season, e.Key.Volume}, num: e.Key.Num}
 		if g.class != unit {
 			other++
 			continue
@@ -155,7 +156,7 @@ type seq struct {
 
 type row struct {
 	kind     Kind
-	ctx      int16
+	ctx      scope
 	num      Num
 	part     int8
 	match    MatchKind
@@ -169,7 +170,7 @@ func (r *row) group() group { return group{class: classOf(r.kind), ctx: r.ctx, n
 func (r *row) key() Key {
 	k := Key{Kind: r.kind}
 	if r.group().class != Unknown {
-		k.Ctx, k.Num, k.Part = r.ctx, r.num, r.part
+		k.Season, k.Volume, k.Num, k.Part = r.ctx.season, r.ctx.volume, r.num, r.part
 	}
 	if r.region != 0 || r.kind != Regular && r.kind != Part && r.kind != Volume {
 		k.Ref = r.versions[0]
@@ -179,13 +180,13 @@ func (r *row) key() Key {
 
 // pos 是有号的行在空档里排先后用的。
 type pos struct {
-	ctx  int16
+	ctx  scope
 	num  Num
 	part int8
 }
 
 func (a pos) cmp(b pos) int {
-	return cmp.Or(cmp.Compare(a.ctx, b.ctx), cmp.Compare(a.num, b.num), cmp.Compare(a.part, b.part))
+	return cmp.Or(a.ctx.cmp(b.ctx), cmp.Compare(a.num, b.num), cmp.Compare(a.part, b.part))
 }
 
 // place 按各逻辑章节的去向排出新的行序。序列以已有的行为骨架：来源里并上的章节是锚（在序列里的位置
