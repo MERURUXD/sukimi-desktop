@@ -187,9 +187,10 @@ type workWrite func(context.Context, backend.Works) error
 
 func (a *app) writeWork(d *detail, write workWrite) {
 	w := d.work
-	if a.shownDetail() != d || w == nil || !w.supported || w.loading || w.writing {
+	if a.shownDetail() != d || w == nil || !w.supported || w.writing {
 		return
 	}
+	// 后台刷新不拦截已展示的操作。服务端按用户确认时的版本校验写入。
 	w.writing, w.actionErr = true, nil
 	works, ctx := a.conn.(backend.Works), w.ctx
 	a.later(func() func() {

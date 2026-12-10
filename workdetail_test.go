@@ -365,6 +365,35 @@ func TestWorkDetailCapabilityAndStaleResult(t *testing.T) {
 	}
 }
 
+type workDeleteRecorder struct {
+	backend.Conn
+	backend.Works
+	deleted chan [2]int64
+}
+
+func (r workDeleteRecorder) DeleteWork(_ context.Context, id, revision int64) error {
+	r.deleted <- [2]int64{id, revision}
+	return nil
+}
+
+func TestWorkDetailDissolveDuringRefresh(t *testing.T) {
+	recorder := workDeleteRecorder{deleted: make(chan [2]int64, 1)}
+	d := &detail{m: &manga{id: 7}, work: &workDetail{
+		ctx: t.Context(), supported: true, checked: true, loading: true,
+		open: true, mode: workSheetDissolve, work: backend.Work{ID: 44, Revision: 3},
+	}}
+	a := &app{detail: d, section: sectionLib, conn: recorder, post: func(func()) {}}
+	a.dissolveWork(d)
+	select {
+	case got := <-recorder.deleted:
+		if want := [2]int64{44, 3}; got != want {
+			t.Fatalf("解散请求为 %v，应为 %v", got, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("后台刷新挡住了解散确认")
+	}
+}
+
 func nextWorkResult(t *testing.T, results <-chan func()) func() {
 	t.Helper()
 	select {
