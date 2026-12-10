@@ -1031,3 +1031,49 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 		t.Errorf("收起后按钮文字重心 %.2f，打开前 %.2f", got, rest)
 	}
 }
+
+// 面板停稳后内容变高（展开标签）：帧循环已睡着，玻璃要跟着布局盖住新的底边，收起也从新尺寸起步。
+func TestPopMorphSettledPanelGrows(t *testing.T) {
+	for _, motion := range []bool{false, true} {
+		t.Run(fmt.Sprintf("motion=%v", motion), func(t *testing.T) {
+			h := shelfHarness(t)
+			if motion {
+				h.motionOn()
+			}
+			for i, m := range h.a.mangas {
+				for j := range 80 {
+					if j%(i+1) == 0 {
+						m.genre = append(m.genre, fmt.Sprintf("虚构标签%02d", j))
+					}
+				}
+			}
+			h.a.indexTags()
+			touch()
+			h.tt.MoveTo(ui.Point{X: 600, Y: 40})
+			h.tt.Advance(time.Second)
+			closed := h.tt.Image()
+
+			h.click(zh.LibraryFilter())
+			h.tt.Advance(time.Second)
+			folded, _ := h.tt.Find(zh.LibraryFilterLibrary())
+			h.click(zh.LibraryTagsAll(len(h.a.shelfTags())))
+			h.tt.Advance(time.Second)
+			grown, _ := h.tt.Find(zh.LibraryFilterLibrary())
+			if grown.H < folded.H+40 {
+				t.Fatalf("展开标签后面板没变高：%v → %v", folded.H, grown.H)
+			}
+			x, y := int(grown.X+20), int(grown.Y+grown.H-6)
+			p, q := h.tt.Image().RGBAAt(x, y), closed.RGBAAt(x, y)
+			d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
+			if d(p.R, q.R)+d(p.G, q.G)+d(p.B, q.B) < 12 {
+				t.Errorf("面板新底边没盖上玻璃：%v，背后 %v", p, q)
+			}
+
+			h.tt.Key(0, ui.KeyEscape)
+			h.tt.Advance(16 * time.Millisecond)
+			if card := h.a.filterMotion.lastFrame.CardRect; math.Abs(float64(card.H-grown.H)) > 1 {
+				t.Errorf("收起没从当前尺寸起步：%v，面板 %v", card.H, grown.H)
+			}
+		})
+	}
+}

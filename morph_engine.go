@@ -823,6 +823,10 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 	}
 
 	wasPhase := e.phase
+	// 停稳后帧循环睡着，面板这期间可能变了尺寸：醒来先对齐当前几何，收起也从这里起步。
+	if e.phase == popOpen && validCard && validAnchor {
+		e.snapTracking(cfg)
+	}
 
 	if cfg.ReduceMotion != e.reduceMotion {
 		e.reduceMotion = cfg.ReduceMotion
@@ -872,11 +876,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 		}
 	}
 
-	if e.phase == popOpen {
-		if validCard && validAnchor {
-			e.snapTracking(cfg)
-		}
-	} else if dt > 0 && !(wasPhase == popOpen && e.phase == popClosing) {
+	if e.phase != popOpen && dt > 0 && !(wasPhase == popOpen && e.phase == popClosing) {
 		// 从 Open 稳态首次触发收起时忽略稳态空闲间隔 dt，避免跳过整段收起动效。
 		if e.reduceMotion {
 			e.phaseElapsed += dt

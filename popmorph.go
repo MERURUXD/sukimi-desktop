@@ -88,7 +88,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				ui.Column().Style(s.Shrink(1), s.MinHeight(0),
 					s.Dynamic(func() s.Attr { return s.Blur(popBodyBlur(view.Get())) }),
 					s.Dynamic(func() s.Attr {
-						if card := m.lastFrame.CardRect; dropped() && card.W > 0 && card.H > 0 {
+						if card := p.LayoutBounds(); dropped() && card.W > 0 && card.H > 0 {
 							return s.Of(s.Width(card.W), s.Height(card.H))
 						}
 						return s.Of()
@@ -165,7 +165,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				}
 				return !ready || !f.Settled
 			})
-			// 开合改变或面板内容变高后，让停下的帧循环再走起来。
+			// 开合改变后让停下的帧循环再走起来。它先于布局跑，看不到同一帧里内容变高，铺满面板的层因此由布局撑开。
 			ui.Effect(func() {
 				epoch.Get()
 				loop.Start()
@@ -187,20 +187,25 @@ func popLayer(at ui.Rect, radius float32) ui.Element {
 	return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y), s.Width(at.W), s.Height(at.H), s.Radius(radius)).IgnoreInput(true)
 }
 
+// popWhole 是铺满面板的一层，尺寸跟布局走：帧循环先于布局跑，停下后面板变高（如展开标签）它看不到，
+// 照它量的尺寸画会让内容溢出玻璃。
+func popWhole(radius float32) ui.Element {
+	return ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(radius)).IgnoreInput(true)
+}
+
 // popLayers 建一帧的玻璃表面与按钮替身。
 func popLayers(v popView, src popSource, radius float32) {
 	f, box, a := v.f, v.box, v.a
 	if !v.ready || f.Phase == popClosed {
 		return
 	}
-	whole := ui.Rect{W: box.W, H: box.H}
 	if src.slide {
 		if f.Settled {
-			navGlass(popLayer(whole, radius))
+			navGlass(popWhole(radius))
 			return
 		}
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popLayer(whole, radius))
+			g := navGlass(popWhole(radius))
 			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
 				ox, oy := popSlideOrigin(v)
 				g.Style(s.Origin(ox, oy), s.Pose(s.Transform{Scale: f.ContentZoom, Y: f.ContentDY}))
@@ -217,13 +222,13 @@ func popLayers(v popView, src popSource, radius float32) {
 	switch {
 	case f.ReduceMotion:
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popLayer(whole, radius))
+			g := navGlass(popWhole(radius))
 			if f.GlassAlpha < 0.999 {
 				g.Style(s.Opacity(f.GlassAlpha))
 			}
 		}
 	case f.Settled:
-		navGlass(popLayer(whole, radius))
+		navGlass(popWhole(radius))
 	default:
 		if hideAnchor && !src.glass && src.tint.A > 0 && (1-f.GlassAlpha) > 0.005 && hasDrop {
 			popLayer(f.Drop, f.DropR).Style(s.Background(src.tint), s.Opacity(1-f.GlassAlpha))
