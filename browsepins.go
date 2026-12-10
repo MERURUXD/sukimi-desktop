@@ -21,15 +21,11 @@ type pinRow struct {
 	loading bool
 	err     catalogError
 	gen     int
-	at      time.Time       // 上次取到的时间
-	scroll  *ui.ScrollState // 横向位置：进详情、进图源再回来仍停在原处
+	at      time.Time // 上次取到的时间
+	stripState
 }
 
-const (
-	pinTileW    = 132
-	pinTileGap  = 16
-	pinRowStale = 15 * time.Minute
-)
+const pinRowStale = 15 * time.Minute
 
 // pinListing 取「最新」；不支持的图源取热门，免得置顶了却是空行。
 func (s source) pinListing() backend.Listing {
@@ -50,7 +46,7 @@ func (a *app) pinRowOf(b *browse, s source) *pinRow {
 	if b.pins == nil {
 		b.pins = map[string]*pinRow{}
 	}
-	r := &pinRow{scroll: ui.NewScrollState()}
+	r := &pinRow{}
 	b.pins[s.id] = r
 	a.loadPinRow(b, s, r)
 	return r
@@ -99,11 +95,8 @@ func (a *app) loadPinRow(b *browse, s source, r *pinRow) {
 	})
 }
 
-// pinRowView 画一行：标题行留在内容区，作品横向滚动，往左滚时从玻璃侧栏下面穿过。
-// 竖向滚轮照旧滚整页（mygo 只把横向滚动交给 ScrollX 容器），Shift 加滚轮、触控板横扫与两端箭头横滚。
+// pinRowView 画一行：标题行留在内容区，下面是横向滚动的作品。
 func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	src := *s
 	r := a.pinRowOf(b, src)
 	listing := m.BrowseActionLatest()
@@ -127,83 +120,48 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 			all.OnClick(act(func() { a.openSource(src, src.pinListing()) }))
 		})
 
-		hov := ui.NewSignal(false)
-		wrap := ui.Box().Style(style.Width(style.Fill))
-		wrap.OnHover(hov.Set)
-		wrapSize := wrap.Size()
-		coverH := float32(pinTileW) * 4 / 3
-		wrap.Children(func() {
-			track := ui.Row().Label(joinDot(src.name, listing)).Style(
-				style.Overflow(style.ScrollX), style.Gap(pinTileGap), style.Align(style.Start),
-				// 上下留出悬停抬起和阴影的位置，免得被滚动容器裁掉
-				style.Padding(10, shelfRight, 12, pageLeft),
-			)
-			// 不画横向滚动条：它会从侧栏下面一直画过来；鼠标用两端箭头或 Shift 加滚轮
-			track.TrackScroll(r.scroll).Scrollbars(false)
-			track.Children(func() {
-				type shape struct {
-					n               int
-					loading, failed bool
-				}
-				ui.DynamicOn(live(func() shape { return shape{len(r.items), r.loading, r.err != nil} }), func(sh shape) {
-					switch {
-					case sh.loading && sh.n == 0:
-						for range 8 {
-							sk := ui.Box().Style(style.Width(pinTileW), style.Height(coverH), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
-							sk.Children(func() { a.coverShimmer(sk) })
-						}
-					case sh.failed:
-						ui.Box().Style(style.Height(coverH), style.Align(style.Center)).Children(func() {
-							problemLine(r.err(m), func() { a.loadPinRow(b, src, r) })
-						})
-					case sh.n == 0:
-						ui.Box().Style(style.Height(coverH), style.Align(style.Center)).Children(func() {
-							emptyBlock(m.BrowseSourceEmpty(), "")
-						})
-					default:
-						type card struct {
-							item  *manga
-							inLib bool
-						}
-						for i := range sh.n {
-							ui.Row().Style(style.Width(pinTileW), style.NoShrink(true)).Children(func() {
-								ui.DynamicOn(live(func() card {
-									if i >= len(r.items) {
-										return card{}
-									}
-									item := r.items[i]
-									return card{item, r.inLib[item.id] || a.mangaByID(item.id) != nil}
-								}), func(cd card) {
-									if cd.item != nil {
-										a.coverCard(cd.item, "pin:"+src.id, cd.inLib, "", 1)
-									}
-								})
-							})
-						}
+		a.coverStrip(&r.stripState, joinDot(src.name, listing), src.name, func() {
+			type shape struct {
+				n               int
+				loading, failed bool
+			}
+			ui.DynamicOn(live(func() shape { return shape{len(r.items), r.loading, r.err != nil} }), func(sh shape) {
+				switch {
+				case sh.loading && sh.n == 0:
+					for range 8 {
+						sk := ui.Box().Style(style.Width(stripTileW), style.Height(stripCoverH), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+						sk.Children(func() { a.coverShimmer(sk) })
 					}
-				})
-			})
-			step := func(dir float32) {
-				w := wrapSize.Get().Width - pageLeft - shelfRight
-				x := max(0, min(r.scroll.X()+dir*max(w*0.8, pinTileW), r.scroll.MaxX()))
-				if a.reduceMotion {
-					r.scroll.ScrollTo(x, 0)
-					return
+				case sh.failed:
+					ui.Box().Style(style.Height(stripCoverH), style.Align(style.Center)).Children(func() {
+						problemLine(r.err(m), func() { a.loadPinRow(b, src, r) })
+					})
+				case sh.n == 0:
+					ui.Box().Style(style.Height(stripCoverH), style.Align(style.Center)).Children(func() {
+						emptyBlock(m.BrowseSourceEmpty(), "")
+					})
+				default:
+					type card struct {
+						item  *manga
+						inLib bool
+					}
+					for i := range sh.n {
+						stripTile(func() {
+							ui.DynamicOn(live(func() card {
+								if i >= len(r.items) {
+									return card{}
+								}
+								item := r.items[i]
+								return card{item, r.inLib[item.id] || a.mangaByID(item.id) != nil}
+							}), func(cd card) {
+								if cd.item != nil {
+									a.coverCard(cd.item, "pin:"+src.id, cd.inLib, "", 1)
+								}
+							})
+						})
+					}
 				}
-				r.scroll.ScrollTo(x, 0, ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut})
-			}
-			arrow := func(key string, icon *ui.SVG, label string, place style.Attr, show func() bool, dir float32) {
-				ui.Show(func() bool { return hov.Get() && show() }, func() {
-					btn := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
-						style.Position(style.Absolute), place, style.Top(10+coverH/2-ctrlH/2),
-						style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
-					), t, false)
-					btn.Children(func() { ui.Icon(icon).Style(style.Width(16), style.Height(16)) })
-					btn.OnClick(act(func() { step(dir) }))
-				})
-			}
-			arrow("prev", iconBack, m.BrowsePinRowBack(src.name), style.Left(pageLeft-ctrlH/2), func() bool { return r.scroll.X() > 1 }, -1)
-			arrow("next", iconChevronRight, m.BrowsePinRowMore(src.name), style.Right(20), func() bool { return r.scroll.X() < r.scroll.MaxX()-1 }, 1)
+			})
 		})
 	})
 }
