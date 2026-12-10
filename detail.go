@@ -135,11 +135,14 @@ func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction
 
 func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
 	if w := d.work; w != nil {
-		if !w.checked {
-			return "", "", nil
-		}
 		if w.work.ID != 0 {
 			return m.CommonContinueReading(), "", func() { a.startWorkRead(d, 0, 0, entry) }
+		}
+		if !w.checked {
+			if w.loadErr != nil {
+				return m.CommonRetry(), m.WorkSources(), func() { a.openWorkSources(d) }
+			}
+			return "", "", nil
 		}
 	}
 	if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {

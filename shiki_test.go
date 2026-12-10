@@ -246,10 +246,9 @@ func TestShikiReaderWritesProgress(t *testing.T) {
 	h.until("书库", func() bool { return h.tt.HasText("星海") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("星海")
-	h.until("详情", func() bool {
-		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 1 话"))
-	})
-	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
+	start := zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")
+	h.until("单一来源的阅读入口", func() bool { return h.tt.HasText(start) })
+	h.read(start)
 	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("进度写到服务端", func() bool {

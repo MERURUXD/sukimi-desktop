@@ -84,6 +84,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 	w.loading, w.loadErr = true, nil
 	a.later(func() func() {
 		supported, err := works.WorksSupported(ctx)
+		membershipKnown := err == nil
 		var group backend.Work
 		var activitySupported bool
 		var members []backend.Manga
@@ -92,7 +93,8 @@ func (a *app) refreshWorkDetail(d *detail) {
 				activitySupported, _ = activity.WorkReadingSupported(ctx)
 			}
 			group, err = workForManga(ctx, works, mangaID)
-			if err == nil && group.ID != 0 {
+			membershipKnown = err == nil
+			if membershipKnown && group.ID != 0 {
 				members, err = conn.MangaSummaries(ctx, group.MangaIDs)
 			}
 		}
@@ -100,22 +102,25 @@ func (a *app) refreshWorkDetail(d *detail) {
 			if a.detail != d || query != w.query || w.writing {
 				return
 			}
-			w.loading, w.checked, w.loadErr = false, true, err
-			if err == nil {
-				changed := w.work.ID != group.ID || w.work.Revision != group.Revision
-				w.supported, w.activitySupported, w.work, w.members = supported, activitySupported, group, members
-				if w.open {
-					switch w.mode {
-					case workSheetActivity:
-						a.showWorkActivity(d)
-					case workSheetDissolve, workSheetUnlink, workSheetLink:
-						if changed {
-							w.mode, w.actionErr = workSheetSources, locales.Messages.WorkChanged
-						}
+			w.loading, w.loadErr = false, err
+			if !membershipKnown {
+				w.supported = w.supported || supported
+				// 能力探测不可用时保留旧服务端的阅读入口。已确认支持分组时先确认归属。
+				w.checked = !w.supported
+				return
+			}
+			changed := w.work.ID != group.ID || w.work.Revision != group.Revision
+			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
+			w.work, w.members = group, members
+			if w.open && err == nil {
+				switch w.mode {
+				case workSheetActivity:
+					a.showWorkActivity(d)
+				case workSheetDissolve, workSheetUnlink, workSheetLink:
+					if changed {
+						w.mode, w.actionErr = workSheetSources, locales.Messages.WorkChanged
 					}
 				}
-			} else if supported {
-				w.supported = true
 			}
 		}
 	})

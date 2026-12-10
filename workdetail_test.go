@@ -195,12 +195,14 @@ func saveWorkFixtureChapter(t *testing.T, h *harness, data backend.MangaDetail, 
 type workDetailFake struct {
 	backend.Conn
 	backend.Works
-	group     backend.Work
-	latest    backend.Read
-	detail    backend.MangaDetail
-	supported bool
-	activity  bool
-	lookups   int
+	group      backend.Work
+	latest     backend.Read
+	detail     backend.MangaDetail
+	supported  bool
+	activity   bool
+	lookups    int
+	lookupErr  error
+	summaryErr error
 }
 
 func (f *workDetailFake) WorksSupported(context.Context) (bool, error) {
@@ -209,7 +211,7 @@ func (f *workDetailFake) WorksSupported(context.Context) (bool, error) {
 
 func (f *workDetailFake) WorkForManga(context.Context, int) (backend.Work, error) {
 	f.lookups++
-	return f.group, nil
+	return f.group, f.lookupErr
 }
 
 func (f *workDetailFake) LatestWorkChapter(context.Context, backend.Work) (backend.WorkChapter, error) {
@@ -232,11 +234,53 @@ func (f *workDetailFake) WorkReadingStats(context.Context, int64) (backend.WorkR
 }
 
 func (f *workDetailFake) MangaSummaries(_ context.Context, ids []int) ([]backend.Manga, error) {
+	if f.summaryErr != nil {
+		return nil, f.summaryErr
+	}
 	var summaries []backend.Manga
 	for _, id := range ids {
 		summaries = append(summaries, backend.Manga{ID: id, Title: "虚构条目", SourceID: "60"})
 	}
 	return summaries, nil
+}
+
+func TestWorkDetailReadActionAfterLookupFails(t *testing.T) {
+	transient := errors.New("fixture unavailable")
+	for _, tc := range []struct {
+		name    string
+		lookup  error
+		summary error
+		verb    string
+	}{
+		{"归属暂时未知", transient, nil, zh.CommonRetry()},
+		{"仅来源摘要未加载", nil, transient, zh.CommonContinueReading()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &workDetailFake{
+				supported: true, lookupErr: tc.lookup, summaryErr: tc.summary,
+				group: backend.Work{ID: 44, PrimaryMangaID: 7, MangaIDs: []int{7, 9}},
+			}
+			queue := make(chan func(), 1)
+			d := &detail{m: &manga{id: 7}, chapters: []chapter{{id: 13, name: "本来源第一话"}}}
+			a := &app{detail: d, section: sectionLib, sessionCtx: t.Context(), conn: f, post: func(apply func()) { queue <- apply }}
+			a.initWorkDetail(d)
+			defer d.cancelWorkDetail()
+			nextWorkResult(t, queue)()
+			verb, label, click := a.detailReadTarget(d, zh, entryHero)
+			if verb != tc.verb || click == nil || label == d.chapters[0].name {
+				t.Fatalf("暂时加载失败时的阅读入口 = %q %q", verb, label)
+			}
+			if tc.lookup != nil {
+				f.lookupErr = nil
+				click()
+				nextWorkResult(t, queue)()
+				verb, _, click = a.detailReadTarget(d, zh, entryHero)
+				if verb != zh.CommonContinueReading() || click == nil {
+					t.Fatalf("重试后应按作品续读，得到 %q", verb)
+				}
+			}
+		})
+	}
 }
 
 func (f *workDetailFake) MangaDetail(_ context.Context, mangaID int, _ bool) (backend.MangaDetail, error) {
