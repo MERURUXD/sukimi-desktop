@@ -145,7 +145,7 @@ func (f shelfFilter) hasSource(id string) bool {
 func (a *app) shelfTags() []marks.TagCount {
 	var out []marks.TagCount
 	at := map[string]int{}
-	for _, m := range a.mangas {
+	for _, m := range a.shelfPool() {
 		for _, name := range m.filterTags {
 			k := strings.ToLower(name)
 			if i, ok := at[k]; ok {
@@ -189,7 +189,7 @@ func (a *app) sourceLabel(id string) string {
 func (a *app) shelfSources() [][2]string {
 	seen := map[string]bool{}
 	var out [][2]string
-	for _, m := range a.mangas {
+	for _, m := range a.shelfPool() {
 		if m.source != "" && !seen[m.source] {
 			seen[m.source] = true
 			out = append(out, [2]string{m.source, m.sourceName})
@@ -340,10 +340,10 @@ func (a *app) filterPanel() {
 					triChip(m.LibraryFilterDownloaded(), &d.dl)
 					// 搁置作品默认照常列出（对齐网页版），只在这里筛掉或单看
 					ui.Show(live(func() bool {
-						return d.shelved != triAny || slices.ContainsFunc(a.mangas, func(mg *manga) bool { return mg.shelved })
+						return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
 					}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
 					ui.Show(live(func() bool {
-						return a.marksReady(marks.NSFW) && (d.nsfw != triAny || slices.ContainsFunc(a.mangas, a.libNSFW))
+						return a.marksReady(marks.NSFW) && (d.nsfw != triAny || slices.ContainsFunc(a.shelfPool(), a.isNSFW))
 					}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
 				})
 			})
@@ -384,12 +384,9 @@ func (a *app) filterPanel() {
 	countMatch := live(func() int {
 		draft := a.shelf
 		draft.filter = *d
-		match, nsfw, n := draft.matcher(a.defaultCategory()), a.libNSFW, 0
-		if a.shelf.category == laterCategory {
-			nsfw = a.isNSFW
-		}
+		match, n := draft.matcher(a.defaultCategory()), 0
 		for _, mg := range a.shelfPool() {
-			if match(mg) && d.passNSFW(nsfw(mg)) {
+			if match(mg) && (d.nsfw == triAny || d.passNSFW(a.isNSFW(mg))) {
 				n++
 			}
 		}
@@ -510,6 +507,16 @@ func (a *app) togglePicking() {
 func (a *app) tileMenu(m *manga) []menuItem {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
+	if m.workID != 0 {
+		return []menuItem{
+			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(a.shelfWorkSource(m)) }},
+			{label: messages.WorkSources(), do: func() {
+				if d := a.openDetail(a.shelfWorkSource(m)); d != nil {
+					a.openWorkSources(d)
+				}
+			}},
+		}
+	}
 	pick := menuItem{label: messages.LibrarySelect(), do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
 	}}

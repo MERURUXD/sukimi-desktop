@@ -46,16 +46,20 @@ func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Pa
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
+	return historyPageOf(h, q.Since), nil
+}
+
+func historyPageOf(h api.HistoryPage, since int64) backend.Page[backend.Read] {
 	page := backend.Page[backend.Read]{Items: make([]backend.Read, 0, len(h.Entries)), Next: h.Next, Total: -1}
 	for _, e := range h.Entries {
 		r := readOf(e)
-		if q.Since > 0 && r.Chapter.LastReadAt < q.Since {
+		if since > 0 && r.Chapter.LastReadAt < since {
 			page.Next = ""
 			break
 		}
 		page.Items = append(page.Items, r)
 	}
-	return page, nil
+	return page
 }
 
 func readOf(e api.HistoryEntry) backend.Read {

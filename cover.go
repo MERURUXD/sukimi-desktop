@@ -3,6 +3,8 @@ package main
 import (
 	"image"
 	"image/draw"
+	"iter"
+	"maps"
 	"slices"
 	"time"
 
@@ -155,41 +157,52 @@ func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
 	}
 }
 
-// replaceCover 换掉一部作品的封面位图，并把旧位图从账上摘掉。
+// replaceCover 换掉一部作品的封面。共享的旧位图等最后一个引用消失后才摘账。
 func (a *app) replaceCover(m *manga, bmp *ui.Bitmap, size int) {
-	if old := m.image; old != nil && old != bmp {
-		if u, ok := a.covers[old]; ok {
-			a.coverBytes -= u.bytes
-			delete(a.covers, old)
+	old := m.image
+	m.image = bmp
+	if u, ok := a.covers[old]; ok && old != bmp && !a.hasCoverOwner(old) {
+		a.coverBytes -= u.bytes
+		delete(a.covers, old)
+	}
+	a.coverLanded(bmp, size)
+}
+
+func (a *app) coverMangas(yield func(*manga) bool) {
+	for _, set := range [...]iter.Seq[*manga]{
+		slices.Values(a.mangas), maps.Values(a.strays), maps.Values(a.icons), maps.Values(a.shelfWorks),
+	} {
+		for m := range set {
+			if m != nil && !yield(m) {
+				return
+			}
 		}
 	}
-	m.image = bmp
-	a.coverLanded(bmp, size)
+	if a.detail != nil && a.detail.m != nil && !yield(a.detail.m) {
+		return
+	}
+	if a.reader != nil && a.reader.d.m != nil {
+		yield(a.reader.d.m)
+	}
+}
+
+func (a *app) hasCoverOwner(bmp *ui.Bitmap) bool {
+	for m := range a.coverMangas {
+		if m.image == bmp {
+			return true
+		}
+	}
+	return false
 }
 
 // 清理至上限的 3/4，避免每次超限都触发驱逐。
 // 先摘掉已经没有作品引用的账目（作品被丢弃），再按最久没看过的顺序驱逐。
 func (a *app) trimCovers() {
 	live := map[*ui.Bitmap]bool{}
-	note := func(m *manga) {
-		if m != nil && m.image != nil {
+	for m := range a.coverMangas {
+		if m.image != nil {
 			live[m.image] = true
 		}
-	}
-	for _, m := range a.mangas {
-		note(m)
-	}
-	for _, m := range a.strays {
-		note(m)
-	}
-	for _, m := range a.icons {
-		note(m)
-	}
-	if a.detail != nil {
-		note(a.detail.m)
-	}
-	if a.reader != nil {
-		note(a.reader.d.m)
 	}
 	for bmp, u := range a.covers {
 		if !live[bmp] {
@@ -220,25 +233,10 @@ func (a *app) trimCovers() {
 	if len(gone) == 0 {
 		return
 	}
-	drop := func(m *manga) {
+	for m := range a.coverMangas {
 		if m.image != nil && gone[m.image] {
 			m.image, m.requested = nil, false
 		}
-	}
-	for _, m := range a.mangas {
-		drop(m)
-	}
-	for _, m := range a.strays {
-		drop(m)
-	}
-	for _, m := range a.icons {
-		drop(m)
-	}
-	if a.detail != nil {
-		drop(a.detail.m)
-	}
-	if a.reader != nil {
-		drop(a.reader.d.m)
 	}
 }
 

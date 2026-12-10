@@ -109,6 +109,31 @@ func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
 	}
 }
 
+func TestWorkCardCoverRemainsAccountedUntilEvicted(t *testing.T) {
+	one := func() *ui.Bitmap { return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))) }
+	shared, replacement, recent := one(), one(), one()
+	source := &manga{id: 1, image: shared}
+	card := &manga{id: 1, workID: 7, image: shared, requested: true}
+	newManga := &manga{id: 3, image: recent}
+	a := &app{
+		now: time.Unix(1000, 0), mangas: []*manga{source},
+		shelfWorks: map[int]*manga{1: card, 2: card}, strays: map[int]*manga{3: newManga},
+	}
+	a.coverLanded(shared, coverBudget/2)
+	a.now = a.now.Add(time.Minute)
+	a.replaceCover(source, replacement, coverBudget/4)
+	if a.covers[shared] == nil || card.image != shared || a.coverBytes != coverBudget*3/4 {
+		t.Fatalf("作品卡仍在用的共享封面应计入缓存：%d 字节、%d 张", a.coverBytes, len(a.covers))
+	}
+	a.coverLanded(recent, coverBudget/2)
+	if card.image != nil || card.requested || a.covers[shared] != nil {
+		t.Fatal("作品卡的旧封面没有回收，或不能重新请求")
+	}
+	if source.image != replacement || newManga.image != recent || a.coverBytes != coverBudget*3/4 {
+		t.Fatalf("新封面应保留：%d 字节、%d 张", a.coverBytes, len(a.covers))
+	}
+}
+
 // 换封面时旧位图的字节要从账上扣掉。
 func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")

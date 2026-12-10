@@ -27,9 +27,11 @@ type backupView struct {
 	saveErr catalogError
 	retry   func()
 
-	creating bool
-	notice   func(locales.Messages) string
-	problem  catalogError
+	creating           bool
+	notice             func(locales.Messages) string
+	problem            catalogError
+	worksOmitted       int
+	loadingWorkPreview bool
 
 	checking  bool
 	fetching  bool
@@ -64,7 +66,11 @@ func (a *app) openBackupView() *backupView {
 
 func (a *app) loadBackupView() {
 	s := a.backupView
-	if s == nil || s.ctrl.settings == nil || s.loading || s.saving != "" {
+	if s == nil {
+		return
+	}
+	a.loadWorkBackupPreview(s)
+	if s.ctrl.settings == nil || s.loading || s.saving != "" {
 		return
 	}
 	s.loading, s.err = true, nil
@@ -80,6 +86,24 @@ func (a *app) loadBackupView() {
 				return
 			}
 			s.snap, s.loaded = snap, true
+		}
+	})
+}
+
+func (a *app) loadWorkBackupPreview(s *backupView) {
+	preview, ok := s.ctrl.client.(backend.WorkBackupPreview)
+	if !ok || s.loadingWorkPreview {
+		return
+	}
+	s.loadingWorkPreview = true
+	ctx := a.sessionCtx
+	a.later(func() func() {
+		count, err := preview.WorksOmittedFromBackup(ctx)
+		return func() {
+			s.loadingWorkPreview = false
+			if err == nil {
+				s.worksOmitted = count
+			}
 		}
 	})
 }
@@ -337,6 +361,11 @@ func (a *app) backupSettingsView() {
 				}
 				return m.SettingsBackupDownload()
 			})).Disabled(busyFn).OnClick(act(a.createBackup))
+		})
+		ui.DynamicOn(live(func() int { return s.worksOmitted }), func(count int) {
+			if count > 0 {
+				settingsNote(m.SettingsBackupWorksOmitted(count))
+			}
 		})
 		ui.Show(live(func() bool { return s.restoring }), func() {
 			settingLine(func() {

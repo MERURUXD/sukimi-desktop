@@ -24,6 +24,7 @@ import (
 // manga 的时间戳单位为秒，0 表示无。
 type manga struct {
 	id                  int
+	workID              int64 // 仅书库上的多来源作品卡使用
 	title, author, path string
 	search              string
 	categories          []int // 不含搁置分类
@@ -161,7 +162,7 @@ func (a *app) shelfPool() []*manga {
 	case favoriteCategory:
 		return a.favoriteItems()
 	}
-	return a.mangas
+	return a.libraryShelfManga()
 }
 
 // added 非空时覆盖「加入时间」排序键。
@@ -262,7 +263,7 @@ func (a *app) loadLibrary() {
 	s, ctx := a.conn, a.sessionCtx
 	a.busy = true
 	a.later(func() func() {
-		lib, err := s.Library(ctx)
+		lib, works, err := loadLibraryWithWorks(ctx, s)
 		if errors.Is(err, backend.ErrIncomplete) {
 			err = catalogError(locales.Messages.LibraryLibraryLoadIncomplete)
 		}
@@ -286,6 +287,7 @@ func (a *app) loadLibrary() {
 			}
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
+			a.acceptShelfWorks(works)
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
@@ -345,6 +347,11 @@ func (a *app) pruneCategoryRefs() {
 		valid[c.id] = true
 	}
 	refs := slices.Clone(a.mangas)
+	for id, card := range a.shelfWorks {
+		if id == card.id {
+			refs = append(refs, card)
+		}
+	}
 	for _, m := range a.strays {
 		refs = append(refs, m)
 	}
@@ -595,12 +602,13 @@ type shelfCache struct {
 	shelf   shelf
 	rev     int
 	marks   int
+	picking bool
 	visible []*manga
 	tabs    []tab
 }
 
 func (a *app) refreshShelf() {
-	if a.cache.rev == a.libraryRev && a.cache.marks == a.marks.rev && a.cache.shelf == a.shelf && a.cache.rev != 0 {
+	if a.cache.rev == a.libraryRev && a.cache.marks == a.marks.rev && a.cache.shelf == a.shelf && a.cache.picking == a.picking && a.cache.rev != 0 {
 		return
 	}
 	def := a.defaultCategory()
@@ -618,16 +626,17 @@ func (a *app) refreshShelf() {
 		// 仅书库内作品生效
 		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))
 	}
-	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
+	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, picking: a.picking, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
 	a.visible = a.cache.visible
 }
 
 func (a *app) tabs(def, favorites, later int) []tab {
-	tabs := []tab{{id: allCategories, count: len(a.mangas), kind: tabAll}}
+	books := a.libraryShelfManga()
+	tabs := []tab{{id: allCategories, count: len(books), kind: tabAll}}
 	onlyDefault := true
 	for _, c := range a.categories {
 		n := 0
-		for _, m := range a.mangas {
+		for _, m := range books {
 			if m.inCategory(c.id, def) {
 				n++
 			}
@@ -892,6 +901,9 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	key := "tile" + strconv.Itoa(m.id)
+	if m.workID != 0 {
+		key = "work-tile" + strconv.FormatInt(m.workID, 10)
+	}
 	hov := ui.NewSignal(false)
 	tile := ui.Column().Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	tile.OnHover(hov.Set)
@@ -952,6 +964,10 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 	})
 	tile.OnClick(act(func() {
+		if m.workID != 0 {
+			a.openDetail(a.shelfWorkSource(m))
+			return
+		}
 		if a.picking {
 			if a.picked == nil {
 				a.picked = map[int]bool{}

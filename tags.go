@@ -38,26 +38,34 @@ func (a *app) shownTags(id int, genre []string) []string {
 // 将可见来源标签与自建标签（含归一名称）写入 search；隐藏来源标签不参与。
 func (a *app) indexTags() {
 	edits := a.tagEdits()
-	index := func(m *manga) []string {
+	a.tagOriginals = make(map[string]bool)
+	index := func(m *manga, inLibrary bool) {
 		e := edits[m.id]
 		originals := marks.TagsOf(m.genre, e)
 		parts := append([]string{m.title, m.author, m.sourceName}, originals...)
 		m.filterTags = marks.FilterTags(m.genre, e)
 		parts = append(parts, m.filterTags...)
 		m.search = strings.ToLower(strings.Join(parts, "\n"))
-		return originals
-	}
-	a.tagOriginals = make(map[string]bool)
-	for _, m := range a.mangas {
-		for _, name := range index(m) {
+		if !inLibrary {
+			return
+		}
+		for _, name := range originals {
 			if shelfGenreMessages[name] != nil {
 				a.tagOriginals[name] = true
 			}
 		}
 	}
+	for _, m := range a.mangas {
+		index(m, true)
+	}
+	for id, card := range a.shelfWorks {
+		if id == card.id {
+			index(card, true)
+		}
+	}
 	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
 	for _, m := range a.laterList.items {
-		index(m)
+		index(m, false)
 	}
 	a.libraryRev++
 }

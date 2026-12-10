@@ -30766,3 +30766,387 @@ func LabIconNameX() string {
 func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
 }
+
+// SettingsBackupWorksOmitted says "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。"
+// in the language the app shows.
+func SettingsBackupWorksOmitted(count int) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackupWorksOmitted(count) })
+}
+
+// SettingsBackupWorksOmitted says "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupWorksOmitted(count int) string {
+	return Catalog.Format(msgs.locale, "settingsBackupWorksOmitted", map[string]any{"count": count})
+}
+
+// WorkSources says "作品来源"
+// in the language the app shows.
+func WorkSources() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSources() })
+}
+
+// WorkSources says "作品来源"
+// in the language of msgs.
+func (msgs Messages) WorkSources() string {
+	return Catalog.Format(msgs.locale, "workSources", nil)
+}
+
+// WorkLinkSource says "关联来源"
+// in the language the app shows.
+func WorkLinkSource() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkSource() })
+}
+
+// WorkLinkSource says "关联来源"
+// in the language of msgs.
+func (msgs Messages) WorkLinkSource() string {
+	return Catalog.Format(msgs.locale, "workLinkSource", nil)
+}
+
+// WorkSearchSources says "搜索书名或来源"
+// in the language the app shows.
+func WorkSearchSources() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchSources() })
+}
+
+// WorkSearchSources says "搜索书名或来源"
+// in the language of msgs.
+func (msgs Messages) WorkSearchSources() string {
+	return Catalog.Format(msgs.locale, "workSearchSources", nil)
+}
+
+// WorkNoMatches says "没有匹配的已知来源条目"
+// in the language the app shows.
+func WorkNoMatches() string {
+	return i18n.Say(func(l string) string { return In(l).WorkNoMatches() })
+}
+
+// WorkNoMatches says "没有匹配的已知来源条目"
+// in the language of msgs.
+func (msgs Messages) WorkNoMatches() string {
+	return Catalog.Format(msgs.locale, "workNoMatches", nil)
+}
+
+// WorkPrimary says "首选来源"
+// in the language the app shows.
+func WorkPrimary() string {
+	return i18n.Say(func(l string) string { return In(l).WorkPrimary() })
+}
+
+// WorkPrimary says "首选来源"
+// in the language of msgs.
+func (msgs Messages) WorkPrimary() string {
+	return Catalog.Format(msgs.locale, "workPrimary", nil)
+}
+
+// WorkCurrent says "正在查看"
+// in the language the app shows.
+func WorkCurrent() string {
+	return i18n.Say(func(l string) string { return In(l).WorkCurrent() })
+}
+
+// WorkCurrent says "正在查看"
+// in the language of msgs.
+func (msgs Messages) WorkCurrent() string {
+	return Catalog.Format(msgs.locale, "workCurrent", nil)
+}
+
+// WorkReadThisSource says "阅读此来源"
+// in the language the app shows.
+func WorkReadThisSource() string {
+	return i18n.Say(func(l string) string { return In(l).WorkReadThisSource() })
+}
+
+// WorkReadThisSource says "阅读此来源"
+// in the language of msgs.
+func (msgs Messages) WorkReadThisSource() string {
+	return Catalog.Format(msgs.locale, "workReadThisSource", nil)
+}
+
+// WorkMakePrimary says "设为首选"
+// in the language the app shows.
+func WorkMakePrimary() string {
+	return i18n.Say(func(l string) string { return In(l).WorkMakePrimary() })
+}
+
+// WorkMakePrimary says "设为首选"
+// in the language of msgs.
+func (msgs Messages) WorkMakePrimary() string {
+	return Catalog.Format(msgs.locale, "workMakePrimary", nil)
+}
+
+// WorkChoosePrimary says "选择新的首选来源"
+// in the language the app shows.
+func WorkChoosePrimary() string {
+	return i18n.Say(func(l string) string { return In(l).WorkChoosePrimary() })
+}
+
+// WorkChoosePrimary says "选择新的首选来源"
+// in the language of msgs.
+func (msgs Messages) WorkChoosePrimary() string {
+	return Catalog.Format(msgs.locale, "workChoosePrimary", nil)
+}
+
+// WorkUnlinkNamed says "解除 {name} 的关联"
+// in the language the app shows.
+func WorkUnlinkNamed(name string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkUnlinkNamed(name) })
+}
+
+// WorkUnlinkNamed says "解除 {name} 的关联"
+// in the language of msgs.
+func (msgs Messages) WorkUnlinkNamed(name string) string {
+	return Catalog.Format(msgs.locale, "workUnlinkNamed", map[string]any{"name": name})
+}
+
+// WorkUnlinkSource says "解除关联"
+// in the language the app shows.
+func WorkUnlinkSource() string {
+	return i18n.Say(func(l string) string { return In(l).WorkUnlinkSource() })
+}
+
+// WorkUnlinkSource says "解除关联"
+// in the language of msgs.
+func (msgs Messages) WorkUnlinkSource() string {
+	return Catalog.Format(msgs.locale, "workUnlinkSource", nil)
+}
+
+// WorkDissolve says "解散作品分组"
+// in the language the app shows.
+func WorkDissolve() string {
+	return i18n.Say(func(l string) string { return In(l).WorkDissolve() })
+}
+
+// WorkDissolve says "解散作品分组"
+// in the language of msgs.
+func (msgs Messages) WorkDissolve() string {
+	return Catalog.Format(msgs.locale, "workDissolve", nil)
+}
+
+// WorkDissolveHint says "解散后，收藏的条目将各自在书库显示。阅读进度、下载、分类和追踪会保留在各来源。"
+// in the language the app shows.
+func WorkDissolveHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkDissolveHint() })
+}
+
+// WorkDissolveHint says "解散后，收藏的条目将各自在书库显示。阅读进度、下载、分类和追踪会保留在各来源。"
+// in the language of msgs.
+func (msgs Messages) WorkDissolveHint() string {
+	return Catalog.Format(msgs.locale, "workDissolveHint", nil)
+}
+
+// WorkChanged says "作品分组已变更，请查看最新来源后重试。"
+// in the language the app shows.
+func WorkChanged() string {
+	return i18n.Say(func(l string) string { return In(l).WorkChanged() })
+}
+
+// WorkChanged says "作品分组已变更，请查看最新来源后重试。"
+// in the language of msgs.
+func (msgs Messages) WorkChanged() string {
+	return Catalog.Format(msgs.locale, "workChanged", nil)
+}
+
+// WorkDifferentGroups says "两个条目属于不同的作品分组。请先解除其中一个条目的关联。"
+// in the language the app shows.
+func WorkDifferentGroups() string {
+	return i18n.Say(func(l string) string { return In(l).WorkDifferentGroups() })
+}
+
+// WorkDifferentGroups says "两个条目属于不同的作品分组。请先解除其中一个条目的关联。"
+// in the language of msgs.
+func (msgs Messages) WorkDifferentGroups() string {
+	return Catalog.Format(msgs.locale, "workDifferentGroups", nil)
+}
+
+// WorkUnavailable says "当前服务端不支持作品分组。"
+// in the language the app shows.
+func WorkUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).WorkUnavailable() })
+}
+
+// WorkUnavailable says "当前服务端不支持作品分组。"
+// in the language of msgs.
+func (msgs Messages) WorkUnavailable() string {
+	return Catalog.Format(msgs.locale, "workUnavailable", nil)
+}
+
+// WorkMissingSource says "不可用的条目（{id}）"
+// in the language the app shows.
+func WorkMissingSource(id string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkMissingSource(id) })
+}
+
+// WorkMissingSource says "不可用的条目（{id}）"
+// in the language of msgs.
+func (msgs Messages) WorkMissingSource(id string) string {
+	return Catalog.Format(msgs.locale, "workMissingSource", map[string]any{"id": id})
+}
+
+// WorkLoadFailed says "无法加载作品数据：{detail}"
+// in the language the app shows.
+func WorkLoadFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkLoadFailed(detail) })
+}
+
+// WorkLoadFailed says "无法加载作品数据：{detail}"
+// in the language of msgs.
+func (msgs Messages) WorkLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "workLoadFailed", map[string]any{"detail": detail})
+}
+
+// WorkSaveFailed says "无法更改作品分组：{detail}"
+// in the language the app shows.
+func WorkSaveFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSaveFailed(detail) })
+}
+
+// WorkSaveFailed says "无法更改作品分组：{detail}"
+// in the language of msgs.
+func (msgs Messages) WorkSaveFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "workSaveFailed", map[string]any{"detail": detail})
+}
+
+// WorkContinueFailed says "无法继续阅读：{detail}"
+// in the language the app shows.
+func WorkContinueFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkContinueFailed(detail) })
+}
+
+// WorkContinueFailed says "无法继续阅读：{detail}"
+// in the language of msgs.
+func (msgs Messages) WorkContinueFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "workContinueFailed", map[string]any{"detail": detail})
+}
+
+// WorkChooseSource says "选择阅读来源"
+// in the language the app shows.
+func WorkChooseSource() string {
+	return i18n.Say(func(l string) string { return In(l).WorkChooseSource() })
+}
+
+// WorkChooseSource says "选择阅读来源"
+// in the language of msgs.
+func (msgs Messages) WorkChooseSource() string {
+	return Catalog.Format(msgs.locale, "workChooseSource", nil)
+}
+
+// WorkLastReadUnavailable says "当前续读的来源或章节不可用。请选择其他来源。"
+// in the language the app shows.
+func WorkLastReadUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLastReadUnavailable() })
+}
+
+// WorkLastReadUnavailable says "当前续读的来源或章节不可用。请选择其他来源。"
+// in the language of msgs.
+func (msgs Messages) WorkLastReadUnavailable() string {
+	return Catalog.Format(msgs.locale, "workLastReadUnavailable", nil)
+}
+
+// WorkSelectedReadUnavailable says "所选来源没有可续读的章节。"
+// in the language the app shows.
+func WorkSelectedReadUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSelectedReadUnavailable() })
+}
+
+// WorkSelectedReadUnavailable says "所选来源没有可续读的章节。"
+// in the language of msgs.
+func (msgs Messages) WorkSelectedReadUnavailable() string {
+	return Catalog.Format(msgs.locale, "workSelectedReadUnavailable", nil)
+}
+
+// WorkActivity says "作品阅读记录"
+// in the language the app shows.
+func WorkActivity() string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivity() })
+}
+
+// WorkActivity says "作品阅读记录"
+// in the language of msgs.
+func (msgs Messages) WorkActivity() string {
+	return Catalog.Format(msgs.locale, "workActivity", nil)
+}
+
+// WorkActivityUnavailable says "当前服务端不支持作品阅读记录。"
+// in the language the app shows.
+func WorkActivityUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivityUnavailable() })
+}
+
+// WorkActivityUnavailable says "当前服务端不支持作品阅读记录。"
+// in the language of msgs.
+func (msgs Messages) WorkActivityUnavailable() string {
+	return Catalog.Format(msgs.locale, "workActivityUnavailable", nil)
+}
+
+// WorkActivityTime says "阅读时长 · {time}"
+// in the language the app shows.
+func WorkActivityTime(time_ string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivityTime(time_) })
+}
+
+// WorkActivityTime says "阅读时长 · {time}"
+// in the language of msgs.
+func (msgs Messages) WorkActivityTime(time_ string) string {
+	return Catalog.Format(msgs.locale, "workActivityTime", map[string]any{"time": time_})
+}
+
+// WorkActivityChapters says "{count, plural, other {阅读 # 话}}"
+// in the language the app shows.
+func WorkActivityChapters(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivityChapters(count) })
+}
+
+// WorkActivityChapters says "{count, plural, other {阅读 # 话}}"
+// in the language of msgs.
+func (msgs Messages) WorkActivityChapters(count int) string {
+	return Catalog.Format(msgs.locale, "workActivityChapters", map[string]any{"count": count})
+}
+
+// WorkActivitySessions says "{count, plural, other {阅读 # 次}}"
+// in the language the app shows.
+func WorkActivitySessions(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivitySessions(count) })
+}
+
+// WorkActivitySessions says "{count, plural, other {阅读 # 次}}"
+// in the language of msgs.
+func (msgs Messages) WorkActivitySessions(count int) string {
+	return Catalog.Format(msgs.locale, "workActivitySessions", map[string]any{"count": count})
+}
+
+// WorkActivityPages says "{count, plural, other {阅读 # 页}}"
+// in the language the app shows.
+func WorkActivityPages(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkActivityPages(count) })
+}
+
+// WorkActivityPages says "{count, plural, other {阅读 # 页}}"
+// in the language of msgs.
+func (msgs Messages) WorkActivityPages(count int) string {
+	return Catalog.Format(msgs.locale, "workActivityPages", map[string]any{"count": count})
+}
+
+// WorkNoHistory says "还没有阅读记录"
+// in the language the app shows.
+func WorkNoHistory() string {
+	return i18n.Say(func(l string) string { return In(l).WorkNoHistory() })
+}
+
+// WorkNoHistory says "还没有阅读记录"
+// in the language of msgs.
+func (msgs Messages) WorkNoHistory() string {
+	return Catalog.Format(msgs.locale, "workNoHistory", nil)
+}
+
+// WorkMoreHistory says "加载更多记录"
+// in the language the app shows.
+func WorkMoreHistory() string {
+	return i18n.Say(func(l string) string { return In(l).WorkMoreHistory() })
+}
+
+// WorkMoreHistory says "加载更多记录"
+// in the language of msgs.
+func (msgs Messages) WorkMoreHistory() string {
+	return Catalog.Format(msgs.locale, "workMoreHistory", nil)
+}

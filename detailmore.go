@@ -21,6 +21,8 @@ const (
 func (a *app) detailEscape() {
 	switch d := a.detail; {
 	case d == nil:
+	case d.work != nil && d.work.open:
+		d.work.open = false
 	case d.picking:
 		a.offlineDeleteConfirm = nil
 		d.togglePicking()
@@ -150,7 +152,10 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 			items[i].icon = iconClockCheck
 		}
 	}
-	if a.inLibrary(d.m) {
+	if d.work != nil && d.work.supported {
+		items = append(items, menuItem{label: m.WorkSources(), icon: iconLink, do: func() { a.openWorkSources(d) }})
+	}
+	if a.inLibrary(d.m) && (d.work == nil || d.work.work.ID == 0) {
 		items = append(items, menuItem{label: m.DetailMigrate(), icon: iconMigrate, do: func() {
 			from := d.m
 			if lib := a.mangaByID(d.m.id); lib != nil {
@@ -170,6 +175,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 			return
 		}
 		a.loadDetail(d, true)
+		a.refreshWorkDetail(d)
 	}})
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURL(d.realURL, openURL); err != nil {

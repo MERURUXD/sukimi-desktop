@@ -3392,5 +3392,107 @@
   "labIconNameTrash": "删除",
   "labIconNameUpload": "上传",
   "labIconNameWindowRestore": "还原窗口",
-  "labIconNameX": "叉号"
+  "labIconNameX": "叉号",
+  "@settingsBackupWorksOmitted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@workUnlinkNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@workMissingSource": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "@workLoadFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@workSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@workContinueFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@workActivityTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@workActivityChapters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@workActivitySessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@workActivityPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackupWorksOmitted": "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。",
+  "workSources": "作品来源",
+  "workLinkSource": "关联来源",
+  "workSearchSources": "搜索书名或来源",
+  "workNoMatches": "没有匹配的已知来源条目",
+  "workPrimary": "首选来源",
+  "workCurrent": "正在查看",
+  "workReadThisSource": "阅读此来源",
+  "workMakePrimary": "设为首选",
+  "workChoosePrimary": "选择新的首选来源",
+  "workUnlinkNamed": "解除 {name} 的关联",
+  "workUnlinkSource": "解除关联",
+  "workDissolve": "解散作品分组",
+  "workDissolveHint": "解散后，收藏的条目将各自在书库显示。阅读进度、下载、分类和追踪会保留在各来源。",
+  "workChanged": "作品分组已变更，请查看最新来源后重试。",
+  "workDifferentGroups": "两个条目属于不同的作品分组。请先解除其中一个条目的关联。",
+  "workUnavailable": "当前服务端不支持作品分组。",
+  "workMissingSource": "不可用的条目（{id}）",
+  "workLoadFailed": "无法加载作品数据：{detail}",
+  "workSaveFailed": "无法更改作品分组：{detail}",
+  "workContinueFailed": "无法继续阅读：{detail}",
+  "workChooseSource": "选择阅读来源",
+  "workLastReadUnavailable": "当前续读的来源或章节不可用。请选择其他来源。",
+  "workSelectedReadUnavailable": "所选来源没有可续读的章节。",
+  "workActivity": "作品阅读记录",
+  "workActivityUnavailable": "当前服务端不支持作品阅读记录。",
+  "workActivityTime": "阅读时长 · {time}",
+  "workActivityChapters": "{count, plural, other {阅读 # 话}}",
+  "workActivitySessions": "{count, plural, other {阅读 # 次}}",
+  "workActivityPages": "{count, plural, other {阅读 # 页}}",
+  "workNoHistory": "还没有阅读记录",
+  "workMoreHistory": "加载更多记录"
 }
