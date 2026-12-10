@@ -73,6 +73,16 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	if _, err := h.a.conn.SaveProgress(t.Context(), backend.Progress{Chapter: otherChapter.ID, Page: 2, At: readAt}); err != nil {
 		t.Fatal(err)
 	}
+	h.click(zh.WorkActivity())
+	h.until("仅有章节历史", func() bool {
+		return h.tt.HasExactText(otherChapter.Name) && h.tt.HasExactText(zh.WorkActivityChapters(1))
+	})
+	if h.tt.HasText(zh.WorkActivityPages(0)) || h.tt.HasText(zh.WorkActivityTime("0:00:00")) {
+		t.Fatal("会话没有采集到的指标不应显示为零")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关闭作品活动", func() bool { return !original.work.open })
+	showSources()
 	pages := 4
 	covered := []api.PageRange{{Start: 0, End: 3}}
 	if _, err := admin.RecordReading(t.Context(), api.ReadingSession{

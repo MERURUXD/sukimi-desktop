@@ -86,9 +86,10 @@ func (s *Session) WorkReadingStats(ctx context.Context, workID int64) (backend.W
 		return backend.WorkReadingSummary{}, err
 	}
 	return backend.WorkReadingSummary{
-		Duration:     time.Duration(st.DurationMs) * time.Millisecond,
-		ChaptersRead: st.ChaptersRead,
-		Sessions:     st.Sessions,
-		UniquePages:  st.Reading.UniquePages,
+		Duration:          time.Duration(st.DurationMs) * time.Millisecond,
+		ChaptersRead:      st.ChaptersRead,
+		Sessions:          st.Sessions,
+		SessionsWithPages: st.Reading.SessionsWithPages,
+		UniquePages:       st.Reading.UniquePages,
 	}, nil
 }

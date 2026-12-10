@@ -60,8 +60,9 @@ type WorkReading interface {
 }
 
 type WorkReadingSummary struct {
-	Duration     time.Duration
-	ChaptersRead int
-	Sessions     int
-	UniquePages  int64
+	Duration          time.Duration
+	ChaptersRead      int
+	Sessions          int
+	SessionsWithPages int
+	UniquePages       int64
 }

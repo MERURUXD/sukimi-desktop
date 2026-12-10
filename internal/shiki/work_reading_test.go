@@ -70,7 +70,7 @@ func TestWorkReadingTracksCurrentMembers(t *testing.T) {
 		recent.Next != "" || len(recent.Items) != 1 || recent.Items[0].Manga.ID != fog.ID {
 		t.Fatalf("按时间筛作品历史：%+v，%v", recent, err)
 	}
-	want := backend.WorkReadingSummary{Duration: 6400 * time.Millisecond, ChaptersRead: 2, Sessions: 2, UniquePages: 6}
+	want := backend.WorkReadingSummary{Duration: 6400 * time.Millisecond, ChaptersRead: 2, Sessions: 2, SessionsWithPages: 2, UniquePages: 6}
 	if got, err := se.WorkReadingStats(ctx, work.ID); err != nil || got != want {
 		t.Fatalf("整组统计：%+v，%v，预期 %+v", got, err, want)
 	}
@@ -82,7 +82,7 @@ func TestWorkReadingTracksCurrentMembers(t *testing.T) {
 	if _, err := se.ReplaceWork(ctx, work.ID, edit); err != nil {
 		t.Fatal(err)
 	}
-	want = backend.WorkReadingSummary{Duration: 2300 * time.Millisecond, ChaptersRead: 1, Sessions: 1, UniquePages: 2}
+	want = backend.WorkReadingSummary{Duration: 2300 * time.Millisecond, ChaptersRead: 1, Sessions: 1, SessionsWithPages: 1, UniquePages: 2}
 	if got, err := se.WorkReadingStats(ctx, work.ID); err != nil || got != want {
 		t.Fatalf("解除成员后的统计：%+v，%v，预期 %+v", got, err, want)
 	}

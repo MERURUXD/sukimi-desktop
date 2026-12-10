@@ -756,8 +756,15 @@ func (a *app) workActivityView(d *detail, m locales.Messages) {
 				problemLine(m.WorkLoadFailed(errorDetail(m, activity.statsErr)), act(func() { a.showWorkActivity(d) }))
 			} else if activity.loaded {
 				totals := activity.stats
-				ui.Text(m.WorkActivityTime(workDuration(totals.Duration))).Style(style.FontSize(fontBody), style.Margin(0, 8))
-				ui.Text(joinNonEmpty(" · ", m.WorkActivityChapters(totals.ChaptersRead), m.WorkActivitySessions(totals.Sessions), m.WorkActivityPages(int(totals.UniquePages)))).
+				metrics := []string{m.WorkActivityChapters(totals.ChaptersRead)}
+				if totals.Sessions > 0 {
+					ui.Text(m.WorkActivityTime(workDuration(totals.Duration))).Style(style.FontSize(fontBody), style.Margin(0, 8))
+					metrics = append(metrics, m.WorkActivitySessions(totals.Sessions))
+				}
+				if totals.SessionsWithPages > 0 {
+					metrics = append(metrics, m.WorkActivityPages(int(totals.UniquePages)))
+				}
+				ui.Text(strings.Join(metrics, " · ")).
 					Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
 			}
 			if len(activity.items) > 0 {
