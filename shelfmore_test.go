@@ -55,6 +55,43 @@ func shelfHarness(t *testing.T) *harness {
 	return h
 }
 
+func TestWorkShelfFiltersUseDisplayedSource(t *testing.T) {
+	const primarySource = "首选版本图源"
+	const primaryTag = "首选版本标签"
+	a := &app{
+		cfg:   &config{},
+		shelf: shelf{category: allCategories},
+		mangas: []*manga{
+			{id: 4, title: "收藏版", source: "41", sourceName: "收藏版本图源", genre: []string{"收藏版本标签"}},
+			{id: 9, title: "独立作品", source: "91", sourceName: "独立作品图源"},
+		},
+	}
+	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
+		Work:  backend.Work{ID: 2, PrimaryMangaID: 5, MangaIDs: []int{4, 5}},
+		Manga: backend.Manga{ID: 5, Title: "首选版", SourceID: "51", SourceName: primarySource, Genre: []string{primaryTag}},
+	}}})
+	a.indexTags()
+	tt := newTester(a.filterPanel)
+	for _, label := range []string{primarySource, primaryTag} {
+		if err := tt.Click(label); err != nil {
+			t.Errorf("书库应提供首选版本的筛选项 %q：%v", label, err)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	if tt.HasText("收藏版本图源") || tt.HasText("收藏版本标签") {
+		t.Fatal("筛选项不应来自未显示的收藏版")
+	}
+	if err := tt.Click(zh.LibraryFilterApply(1)); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshShelf()
+	if got := titles(a.visible); !slices.Equal(got, []string{"首选版"}) {
+		t.Fatalf("应用筛选后书库显示 %v", got)
+	}
+}
+
 func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
