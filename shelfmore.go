@@ -510,6 +510,16 @@ func (a *app) togglePicking() {
 func (a *app) tileMenu(m *manga) []menuItem {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
+	if m.workID != 0 {
+		return []menuItem{
+			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(a.shelfWorkSource(m)) }},
+			{label: messages.WorkSources(), do: func() {
+				if d := a.openDetail(a.shelfWorkSource(m)); d != nil {
+					a.openWorkSources(d)
+				}
+			}},
+		}
+	}
 	pick := menuItem{label: messages.LibrarySelect(), do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
 	}}

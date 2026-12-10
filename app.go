@@ -71,6 +71,7 @@ type app struct {
 	navFocused     bool
 	landing        string
 	mangas         []*manga
+	shelfWorks     map[int]*manga
 	categories     []category
 	shelf          shelf
 	libraryRev     int
@@ -273,6 +274,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.shelfWorks = nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false

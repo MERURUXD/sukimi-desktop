@@ -55,6 +55,11 @@ func (a *app) indexTags() {
 			}
 		}
 	}
+	for id, card := range a.shelfWorks {
+		if id == card.id {
+			index(card)
+		}
+	}
 	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
 	for _, m := range a.laterList.items {
 		index(m)

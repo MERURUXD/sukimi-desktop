@@ -159,6 +159,8 @@ type Session struct {
 	admin   bool // 当前账号是管理员，随账号号一起记
 	// names 是上次取到的图源名，图源列表一时取不到时先用它（只整份替换，不就地改）
 	names map[int64]string
+
+	capability *apiCapability
 }
 
 // onSignedOut 在登录失效（续期令牌被拒）时于后台 goroutine 调用一次，可为 nil。
@@ -252,6 +254,10 @@ func serverError(err error) error {
 // call 用这一轮的 client 调 fn，错误经 fail 换过。
 func call[T any](ctx context.Context, s *Session, fn func(*client.Client) (T, error)) (T, error) {
 	c, epoch := s.conn()
+	return callOn(s, c, epoch, fn)
+}
+
+func callOn[T any](s *Session, c *client.Client, epoch int, fn func(*client.Client) (T, error)) (T, error) {
 	v, err := fn(c)
 	if err != nil {
 		var zero T

@@ -1,0 +1,160 @@
+package shiki
+
+import (
+	"context"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+const worksAPILevel = 6
+
+var (
+	_ backend.Works             = (*Session)(nil)
+	_ backend.WorkBackupPreview = (*Session)(nil)
+)
+
+// 各调用者可单独取消等待。探测结果只在当前轮次的探测成功时保留。
+type apiCapability struct {
+	epoch       int
+	done        chan struct{}
+	level       int
+	interrupted bool
+	err         error
+}
+
+func (s *Session) WorksSupported(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= worksAPILevel, err
+}
+
+func (s *Session) apiLevel(ctx context.Context, c *client.Client, epoch int) (int, error) {
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		if s.epoch != epoch {
+			s.mu.Unlock()
+			return 0, backend.ErrNoToken
+		}
+		probe := s.capability
+		start := probe == nil || probe.epoch != epoch
+		if start {
+			probe = &apiCapability{epoch: epoch, done: make(chan struct{})}
+			s.capability = probe
+		}
+		s.mu.Unlock()
+
+		if start {
+			info, err := c.Info(ctx)
+			probe.level, probe.err = info.APILevel, serverError(err)
+			probe.interrupted = err != nil && ctx.Err() != nil
+			s.mu.Lock()
+			if err != nil && s.capability == probe {
+				s.capability = nil
+			}
+			close(probe.done)
+			s.mu.Unlock()
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-probe.done:
+		}
+		if s.current() != epoch {
+			return 0, backend.ErrNoToken
+		}
+		if !probe.interrupted {
+			return probe.level, probe.err
+		}
+	}
+	return 0, ctx.Err()
+}
+
+func callAtAPILevel[T any](ctx context.Context, s *Session, minLevel int, fn func(*client.Client) (T, error)) (T, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	var zero T
+	if err != nil {
+		return zero, err
+	}
+	if level < minLevel {
+		return zero, backend.ErrNotSupported
+	}
+	return callOn(s, c, epoch, fn)
+}
+
+func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error) {
+	epoch := s.current()
+	lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
+	if err != nil {
+		return backend.WorkLibrary{}, err
+	}
+	meta, err := s.categoryMeta(ctx)
+	if err != nil {
+		return backend.WorkLibrary{}, err
+	}
+	names, err := s.sourceNames(ctx)
+	if err != nil {
+		return backend.WorkLibrary{}, err
+	}
+	if s.current() != epoch {
+		return backend.WorkLibrary{}, backend.ErrNoToken
+	}
+	out := backend.WorkLibrary{Entries: make([]backend.WorkLibraryEntry, len(lib.Entries))}
+	for _, c := range categoriesOf(lib.Categories, meta) {
+		out.Categories = append(out.Categories, c.Category)
+	}
+	for i, e := range lib.Entries {
+		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, names, meta)}
+	}
+	return out, nil
+}
+
+func (s *Session) Work(ctx context.Context, id int64) (backend.Work, error) {
+	return callWork(ctx, s, func(c *client.Client) (api.Work, error) { return c.Work(ctx, id) })
+}
+
+func (s *Session) WorkForManga(ctx context.Context, mangaID int) (backend.Work, error) {
+	return callWork(ctx, s, func(c *client.Client) (api.Work, error) { return c.WorkForManga(ctx, int64(mangaID)) })
+}
+
+func (s *Session) CreateWork(ctx context.Context, req backend.WorkEdit) (backend.Work, error) {
+	return callWork(ctx, s, func(c *client.Client) (api.Work, error) { return c.CreateWork(ctx, saveWork(req)) })
+}
+
+func (s *Session) ReplaceWork(ctx context.Context, id int64, req backend.WorkEdit) (backend.Work, error) {
+	return callWork(ctx, s, func(c *client.Client) (api.Work, error) { return c.ReplaceWork(ctx, id, saveWork(req)) })
+}
+
+func (s *Session) DeleteWork(ctx context.Context, id, revision int64) error {
+	_, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (struct{}, error) { return struct{}{}, c.DeleteWork(ctx, id, revision) })
+	return err
+}
+
+func callWork(ctx context.Context, s *Session, fn func(*client.Client) (api.Work, error)) (backend.Work, error) {
+	w, err := callAtAPILevel(ctx, s, worksAPILevel, fn)
+	if err != nil {
+		return backend.Work{}, err
+	}
+	return workOf(w), nil
+}
+
+func workOf(w api.Work) backend.Work {
+	return backend.Work{ID: w.ID, Revision: w.Revision, PrimaryMangaID: int(w.PrimaryMangaID), MangaIDs: ints(w.MangaIDs)}
+}
+
+func saveWork(req backend.WorkEdit) api.SaveWork {
+	return api.SaveWork{Revision: req.Revision, PrimaryMangaID: int64(req.PrimaryMangaID), MangaIDs: ids64(req.MangaIDs)}
+}
+
+func (s *Session) WorksOmittedFromBackup(ctx context.Context) (int, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil || level < worksAPILevel {
+		return 0, err
+	}
+	preview, err := callOn(s, c, epoch, func(c *client.Client) (api.BackupExportPreview, error) { return c.PreviewBackupExport(ctx) })
+	return preview.WorksOmitted, err
+}

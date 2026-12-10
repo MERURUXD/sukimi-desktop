@@ -31,6 +31,7 @@ type chapter struct {
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
 type detail struct {
+	work       *workDetail
 	m          *manga
 	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
 	loading    bool              // 还没有内容：快照和最新的都没到
@@ -132,6 +133,28 @@ func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction
 	return 0, detailReadActionRestart
 }
 
+func (a *app) detailReadTarget(d *detail, m locales.Messages, entry string) (verb, chapter string, click func()) {
+	if w := d.work; w != nil {
+		if !w.checked {
+			return "", "", nil
+		}
+		if w.work.ID != 0 {
+			return m.CommonContinueReading(), "", func() { a.startWorkRead(d, 0, 0, entry) }
+		}
+	}
+	if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+		return detailReadLabel(m, action), d.chapters[i].name, func() { a.openChapter(d, i, entry) }
+	}
+	return "", "", nil
+}
+
+func detailReadButtonLabel(m locales.Messages, verb, chapter string) string {
+	if chapter != "" {
+		return m.DetailReadWithChapter(verb, chapter)
+	}
+	return verb
+}
+
 func detailReadLabel(m locales.Messages, action detailReadAction) string {
 	switch action {
 	case detailReadActionStart:
@@ -163,6 +186,15 @@ func detailStatusLabel(m locales.Messages, status backend.MangaStatus) string {
 }
 
 func (a *app) openDetail(m *manga) *detail {
+	d := a.showDetail(m)
+	if d != nil {
+		a.showDetailSnap(d)
+		a.refreshDetail(d)
+	}
+	return d
+}
+
+func (a *app) showDetail(m *manga) *detail {
 	if a.libraryWriting {
 		a.say(a.messages().DetailLibraryUpdating())
 		return nil
@@ -180,9 +212,9 @@ func (a *app) openDetail(m *manga) *detail {
 		}
 		return "foot"
 	}
+	a.detail.cancelWorkDetail()
 	a.detail = d
-	a.showDetailSnap(d)
-	a.refreshDetail(d)
+	a.initWorkDetail(d)
 	return d
 }
 
@@ -270,6 +302,7 @@ func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
 		a.detail = nil
+		d.cancelWorkDetail()
 		a.persistDetail(d)
 		a.sweepLater()
 	}
@@ -377,6 +410,7 @@ func (a *app) detailView() {
 		})
 	})
 	a.descSheet(d)
+	a.workDetailSheet(d)
 	a.tagSheet(d)
 	a.coverZoom(d, boxSize)
 }
@@ -490,16 +524,15 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 		ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
 		ui.Dynamic(func() {
 			epoch.Get()
-			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-				verb := detailReadLabel(m, action)
+			if verb, chapter, click := a.detailReadTarget(d, m, entryBar); click != nil {
 				accent, on := coverAccent(d.m, t)
 				readHov := ui.NewSignal(false)
-				read := ui.ButtonBase().Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+				read := ui.ButtonBase().Label(detailReadButtonLabel(m, verb, chapter)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
 				read.OnHover(readHov.Set)
 				read.Children(func() {
 					animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
 					ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
-				}).OnClick(act(func() { a.openChapter(d, i, entryBar) }))
+				}).OnClick(act(click))
 				solidFace(read, accent, barBtn/2)
 				a.entryAt(entryBar, read, barBtn/2)
 			}
@@ -694,19 +727,20 @@ func (a *app) detailInfo(d *detail) {
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		ui.Dynamic(func() {
 			epoch.Get()
-			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-				verb, ch := detailReadLabel(m, action), d.chapters[i]
+			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
 				accent, on := coverAccent(d.m, t)
 				readHov := ui.NewSignal(false)
-				read := ui.ButtonBase().Key("detail-read").Label(m.DetailReadWithChapter(verb, ch.name)).Style(
+				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
 				)
 				read.OnHover(readHov.Set)
 				read.Children(func() {
 					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
-					ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
-				}).OnClick(act(func() { a.openChapter(d, i, entryHero) }))
+					if chapter != "" {
+						ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+					}
+				}).OnClick(act(click))
 				solidFace(read, accent, 18)
 				a.entryAt(entryHero, read, 18)
 			}

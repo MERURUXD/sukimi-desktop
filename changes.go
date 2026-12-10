@@ -92,6 +92,12 @@ func (a *app) applyChanges() {
 			a.loadMangaTracks(d.m.id)
 		}
 	}
+	if d := a.detail; d != nil && d.work != nil && (ch.Library || ch.AllManga ||
+		slices.Contains(ch.Manga, d.m.id) || slices.ContainsFunc(ch.Manga, func(id int) bool {
+		return slices.Contains(d.work.work.MangaIDs, id)
+	})) {
+		a.refreshWorkDetail(d)
+	}
 	if ch.Settings {
 		a.loadAccountSettings()
 	}
