@@ -72,8 +72,12 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	if h.tt.HasText("第 1 话") {
 		t.Error("加入书库时一并抓到的第 1 话也列出来了")
 	}
-	if !h.tt.HasText(joinDot(zh.UpdatesGroupSummary("第 5 话", 2), zh.UpdatesGroupUnread(2))) || !h.tt.HasText(zh.UpdatesGroupSummary("第 5 话", 2)) {
+	// 话名短时直接列出；全部未读不再补「N 话未读」，读过一部分才补
+	if !h.tt.HasText("第 5 话、第 4 话") || !h.tt.HasText(joinDot("第 3 话、第 2 话", zh.UpdatesGroupUnread(1))) {
 		t.Errorf("没有组的摘要；界面文字 %q", h.tt.Texts())
+	}
+	if h.tt.HasText(joinDot("第 5 话、第 4 话", zh.UpdatesGroupUnread(2))) {
+		t.Error("全部未读时仍写了「N 话未读」")
 	}
 	if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 2", "第 4 话", zh.UpdatesUnread())); ok {
 		t.Error("组收着时也列出了各话")
@@ -727,5 +731,54 @@ func TestUpdatesDayLabelsTurnAtMidnight(t *testing.T) {
 	h.tt.Frame()
 	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
 		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+	}
+}
+
+func TestUpdatesTitleAlignedWithOrWithoutDot(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	for _, k := range []int{4, 5} {
+		c := apitest.FakeChapters(3, 5)[k-1]
+		c.Read = true
+		h.fake.SetChapter(c.ID, c)
+	}
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavUpdates())
+	h.until("更新列表", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
+	h.settle()
+	// 今天：虚构作品 2 有未读（带圆点），虚构作品 3 全读过（无圆点）
+	for _, title := range []string{"虚构作品 2", "虚构作品 3"} {
+		name, ok := h.tt.Find(title)
+		cover, ok2 := h.tt.Find(zh.FeedDetailsFor(title))
+		if !ok || !ok2 {
+			t.Fatalf("找不到《%s》的书名或封面", title)
+		}
+		if gap := name.X - (cover.X + cover.W); gap < feedGutter-0.5 || gap > feedGutter+0.5 {
+			t.Errorf("《%s》书名离封面 %v，应为空隙 %v：未读圆点不该挤动书名", title, gap, feedGutter)
+		}
+	}
+}
+
+func TestGroupSummaryListsShortNamesOnly(t *testing.T) {
+	u := &updates{}
+	for _, n := range []string{"第 9 话", "第 8 话", "第 7 话", "第 6 话", "番外 · 浮空城里那个很长很长很长的副标题"} {
+		u.rows = append(u.rows, update{name: n})
+	}
+	cases := []struct {
+		g      []int
+		unread int
+		want   string
+	}{
+		{[]int{0, 1}, 2, "第 9 话、第 8 话"},
+		{[]int{0, 1, 2}, 1, joinDot("第 9 话、第 8 话、第 7 话", zh.UpdatesGroupUnread(1))},
+		{[]int{0, 1, 2, 3}, 4, zh.UpdatesGroupSummary("第 9 话", 4)},
+		{[]int{4, 0}, 0, zh.UpdatesGroupSummary("番外 · 浮空城里那个很长很长很长的副标题", 2)},
+	}
+	for _, c := range cases {
+		if got := groupSummary(zh, u, c.g, c.unread); got != c.want {
+			t.Errorf("groupSummary(%v, %d) = %q，应为 %q", c.g, c.unread, got, c.want)
+		}
 	}
 }

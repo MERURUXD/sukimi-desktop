@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -19,7 +18,7 @@ const (
 	feedItemR   = feedCoverR + feedPad
 	feedGapX    = 24
 	feedGapY    = 4
-	feedStackUp = 8   // 多话叠层顶部预留高度
+	feedGutter  = 18  // 封面与文字之间的空隙，未读圆点悬在正中
 	feedCellMin = 396 // 保证默认窗口排两列
 	feedColsMax = 3   // 上限三列，避免大屏过碎
 )
@@ -70,7 +69,7 @@ func feedCell(key any) ui.Element {
 }
 
 func feedHead(e ui.Element) ui.Element {
-	return e.Style(style.Height(feedRowH), style.Padding(0, 14, 0, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center))
+	return e.Style(style.Height(feedRowH), style.Padding(0, 14, 0, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center))
 }
 
 // slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
@@ -89,29 +88,48 @@ func (a *app) feedCover(m *manga, section, slot string) {
 	}))
 }
 
-func (a *app) feedStack(m *manga, n int, section, slot string) {
+// feedStack 画多话作品的封面：身后两张压暗的同一封面以底边为轴向左展开成扇形。
+// 只往左转：右沿留在封面以内，不碰空隙里的未读圆点；左角伸出不到 feedPad，落在行的悬停底色里。
+func (a *app) feedStack(m *manga, section, slot string) {
 	t := ui.Untrack(ui.Current().Theme)
-	layer := func(inset, up float32, alpha float32) {
-		fill := t.Text
-		fill.A = uint8(float32(fill.A) * alpha)
-		ui.Box().IgnoreInput(true).Style(
-			style.Position(style.Absolute), style.Left(inset), style.Top(-up),
-			style.Width(feedCoverW-2*inset), style.Height(feedCoverH), style.Radius(feedCoverR), style.Background(fill),
+	layer := func(key string, deg, veil float32) {
+		box := ui.Box().Key(key).IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(feedCoverW), style.Height(feedCoverH),
+			style.Radius(feedCoverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Rotate(deg), style.Origin(0.5, 1),
 		)
-	}
-	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true), style.Margin(feedStackUp, 0, 0, 0)).Children(func() {
-		layer(12, 10, 0.15)
-		layer(6, 5, 0.3)
-		// 绝对定位的叠层默认画在封面上面，封面和角标要抬上来
-		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
-		ui.Box().IgnoreInput(true).Style(
-			style.Position(style.Absolute), style.Right(-8), style.Bottom(-8),
-			style.Height(22), style.MinWidth(22), style.Padding(0, 6), style.Radius(11),
-			style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent), style.ZIndex(2),
-		).Children(func() {
-			ui.Text(strconv.Itoa(n)).Style(style.FontSize(fontSmall), style.FontWeight(700), style.TextColor(style.Palette.AccentText), style.FontFeatures("tnum"))
+		box.Children(func() {
+			a.coverArtLive(box, m, func() bool { return false }, "")
+			// 往页面底色里退，深色下压暗、浅色下变淡
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(t.Background.Alpha(veil)))
 		})
+	}
+	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true)).Children(func() {
+		layer("far", -5, 0.6)
+		layer("near", -2.5, 0.4)
+		// 绝对定位的叠层默认画在封面上面，封面要抬上来
+		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
 	})
+}
+
+// feedTitleRow 画条目的标题行。未读圆点悬在封面与文字之间的空隙正中，不挤动书名：已读、未读的书名左缘对齐。
+func feedTitleRow(unread, fav bool, title string, muted bool) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		if unread {
+			feedGutterDot()
+		}
+		if fav {
+			favoriteMark()
+		}
+		feedTitle(title, muted)
+	})
+}
+
+func feedGutterDot() {
+	ui.Box().IgnoreInput(true).Style(
+		style.Position(style.Absolute), style.Left(-(feedGutter+8)/2), style.Top(0), style.Bottom(0), style.Width(8),
+		style.Align(style.Center), style.Justify(style.Center),
+	).Children(func() { unreadDot(true, 8) })
 }
 
 // 未读项不加粗（与网页版不同），靠圆点和字色区分。

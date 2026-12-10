@@ -184,6 +184,48 @@ func readStat(m locales.Messages, r *read) string {
 	return m.HistoryReadPage(r.lastPage + 1)
 }
 
+// readFraction 是这一话读到的比例；服务端还没数过页数时为 0，进度环只剩底圈。
+func readFraction(r *read) float32 {
+	if r.pages <= 0 {
+		return 0
+	}
+	return min(float32(r.lastPage+1)/float32(r.pages), 1)
+}
+
+const (
+	ringStroke = 3
+	ringBox    = ctrlH + 2*(ringStroke+1) // 环与按钮之间留 1 的缝
+)
+
+// resumeRing 是续读按钮：原样的玻璃圆钮，外面一圈细环画出这一话读到哪里，从 12 点顺时针走。
+// 返回圆钮本身，调用方照常挂提示与点击。
+func resumeRing(label string, frac float32, icon *ui.SVG) ui.Element {
+	var btn ui.Element
+	ui.Box().Style(style.Width(ringBox), style.Height(ringBox), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			rad := r.W/2 - ringStroke/2
+			p.StrokePath(ringPath(cx, cy, rad), ringStroke, style.Palette.Text.Alpha(0.12))
+			if frac > 0 {
+				p.StrokePath(ringPath(cx, cy, rad).Trim(0, frac), ringStroke, style.Palette.Text)
+			}
+		}).
+		Children(func() { btn = iconPill(label, icon) })
+	return btn
+}
+
+// ringPath 是从 12 点起顺时针的整圆（Path.Circle 从 3 点起），好让 Trim 从顶上量进度。
+func ringPath(cx, cy, r float32) *ui.Path {
+	const k = 0.5522847498
+	var p ui.Path
+	p.MoveTo(cx, cy-r)
+	p.CubeTo(cx+r*k, cy-r, cx+r, cy-r*k, cx+r, cy)
+	p.CubeTo(cx+r, cy+r*k, cx+r*k, cy+r, cx, cy+r)
+	p.CubeTo(cx-r*k, cy+r, cx-r, cy+r*k, cx-r, cy)
+	p.CubeTo(cx-r, cy-r*k, cx-r*k, cy-r, cx, cy-r)
+	return &p
+}
+
 func faintText(t *ui.Theme) style.Color {
 	f := t.TextMuted
 	f.A = uint8(float32(f.A) * 0.7)
@@ -390,14 +432,16 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 					feedLine2(msg.CommonOpening(), false)
 				})
 				ui.Show(live(func() bool { return h.opening != r.id }), func() {
-					feedLine2(joinDot(r.name, stat, at), false)
+					feedLine2(joinDot(r.name, stat), false)
 				})
-				ui.Show(live(func() bool { return e.more > 0 }), func() {
-					feedMeta(msg.HistoryReadMore(e.more))
-				})
+				more := ""
+				if e.more > 0 {
+					more = msg.HistoryReadMore(e.more)
+				}
+				feedMeta(joinDot(at, more))
 			})
 			ui.Show(live(func() bool { return !r.done }), func() {
-				iconPill(msg.HistoryOpenTitle(r.title), iconPlay).Tooltip(msg.CommonContinueReading()).OnClick(act(func() { a.readFromHistory(h, r) }))
+				resumeRing(msg.HistoryOpenTitle(r.title), readFraction(r), iconPlay).Tooltip(msg.CommonContinueReading()).OnClick(act(func() { a.readFromHistory(h, r) }))
 			})
 			binHov := ui.NewSignal(false)
 			bin := ui.ButtonBase().Key("hide").Label(msg.HistoryHideTitle(r.title)).Tooltip(msg.HistoryHide()).Style(

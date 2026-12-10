@@ -45,14 +45,14 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	if got := historyShown(h); !slices.Equal(got, want) {
 		t.Errorf("历史 %q，应为 %q", got, want)
 	}
-	for _, s := range []string{
-		joinDot("第 2 话", zh.HistoryReadPage(3)) + " · ",
-		joinDot("第 2 话", zh.HistoryFinished()) + " · ",
-		zh.HistoryReadMore(1),
-	} {
-		if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasPrefix(x, s) }) {
+	// 第二行只写话名与进度，时间和「这天还读了」落到小字一行
+	for _, s := range []string{joinDot("第 2 话", zh.HistoryReadPage(3)), joinDot("第 2 话", zh.HistoryFinished())} {
+		if !h.tt.HasText(s) {
 			t.Errorf("没有显示「%s」；界面文字 %q", s, h.tt.Texts())
 		}
+	}
+	if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasSuffix(x, " · "+zh.HistoryReadMore(1)) }) {
+		t.Errorf("小字一行没有「时间 · %s」；界面文字 %q", zh.HistoryReadMore(1), h.tt.Texts())
 	}
 	h.tt.Click(zh.HistoryUnfinished())
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
