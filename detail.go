@@ -744,7 +744,7 @@ func (a *app) chapterHead(d *detail) {
 			for k, count := range f.counts {
 				names[k] = detailChapterFilterLabel(m, k, count)
 			}
-			capsuleTabs(&d.filter, names...).Label(m.DetailFilterChapters())
+			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true}, names...).Label(m.DetailFilterChapters())
 			sort := m.DetailSortNewest()
 			icon := iconSortDesc
 			if f.asc {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -81,11 +82,57 @@ func trackColor(t *ui.Theme) style.Color {
 const (
 	tabsInset    = 4
 	tabsLensRoom = float32(16)
+	tabsCountGap = float32(5) // 名称与次级数量之间
 )
 
 // capsuleTabsOpts 配置分段选择器的尺寸体系。
 type capsuleTabsOpts struct {
 	Size kitSize
+	// TrailingCount 把标签末尾的「 数字」画成次级数量（字号与颜色各弱一档）。
+	// 完整标签仍是读屏文字，也是放不下时带省略号的显示。
+	TrailingCount bool
+}
+
+// splitTrailingCount 拆出标签末尾以空格隔开的数字（可带千分位），拆不出时 count 为空。
+func splitTrailingCount(label string) (name, count string) {
+	i := strings.LastIndexByte(label, ' ')
+	if i <= 0 || i == len(label)-1 {
+		return label, ""
+	}
+	tail := label[i+1:]
+	digit := false
+	for _, r := range tail {
+		switch {
+		case r >= '0' && r <= '9':
+			digit = true
+		case r == ',' || r == '.' || r == '\u00a0' || r == '\u202f':
+		default:
+			return label, ""
+		}
+	}
+	if !digit {
+		return label, ""
+	}
+	return strings.TrimRight(label[:i], " "), tail
+}
+
+// tabsTrackColor 是分段控件的滑槽：比输入框底色淡，只托住滑块、不和页面抢层次。
+func tabsTrackColor(t *ui.Theme) style.Color {
+	if t.Dark {
+		return style.RGBA(255, 255, 255, 0.055)
+	}
+	return style.RGBA(0, 0, 0, 0.045)
+}
+
+// tabsInk 是分段控件文字的四档颜色。深色下未选中名称压到 InkMuted，浅色保持接近正文才够 4.5:1；
+// 数量比名称再弱一档，在滑槽底上仍不低于 4.5:1。
+type tabsInk struct{ name, nameOn, count, countOn style.Color }
+
+func tabsInkFor(tk uiTokens) tabsInk {
+	if tk.Dark {
+		return tabsInk{name: tk.InkMuted, nameOn: tk.Ink, count: tk.InkMuted.Mix(tk.Canvas, 0.12), countOn: tk.InkSecondary}
+	}
+	return tabsInk{name: tk.InkSecondary.Mix(tk.Ink, 0.25), nameOn: tk.Ink, count: tk.InkSecondary, countOn: tk.InkSecondary}
 }
 
 type tabsMetrics struct {
@@ -109,7 +156,7 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 	case sizeSM:
 		return tabsMetrics{
 			height:       sizeSM.height(),
-			inset:        3,
+			inset:        2,
 			gap:          2,
 			padX:         10,
 			fontSize:     fontSmall,
@@ -300,12 +347,25 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	segEls := make([]ui.Element, len(labels))
 	segHov := make([]*ui.Animated, len(labels))
 	textAttr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
+	countAttr := style.Of(style.FontSize(fontSmall), style.FontWeight(style.Weight(tm.fontWeight)))
+	ink := tabsInkFor(tk)
 	// 放得下的标签由轨道按镜片边缘切色画出，元素里的文字透明；放不下的由元素画（带省略号）。
-	shaped := make([]struct{ w, h float32 }, len(labels))
+	type tabText struct {
+		name, count string
+		w, h        float32 // 名称、间距与数量合起来的宽，名称的高
+	}
+	shaped := make([]tabText, len(labels))
 	split := make([]*ui.Signal[bool], len(labels))
 	for i, lbl := range labels {
-		ly := ui.ShapeText(lbl, textAttr, 0)
-		shaped[i].w, shaped[i].h = ly.Width, ly.Height
+		name, count := lbl, ""
+		if opts.TrailingCount {
+			name, count = splitTrailingCount(lbl)
+		}
+		ly := ui.ShapeText(name, textAttr, 0)
+		shaped[i] = tabText{name: name, count: count, w: ly.Width, h: ly.Height}
+		if count != "" {
+			shaped[i].w += tabsCountGap + ui.ShapeText(count, countAttr, 0).Width
+		}
 		split[i] = ui.NewSignal(false)
 		segHov[i] = ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
 	}
@@ -481,7 +541,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 						if sig.Get() == i {
 							return tk.Ink
 						}
-						return tk.InkSecondary.Mix(tk.Ink, 0.55*segHov[i].Get())
+						return ink.name.Mix(tk.Ink, 0.55*segHov[i].Get())
 					}),
 				)
 			})
@@ -549,19 +609,18 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 		rad := min(box.W, box.H) * 0.5
 		if t.Dark {
-			p.Fill(box, style.RGBA(255, 255, 255, 0.18*a), rad)
+			// 不描整圈边：只在顶沿留一道内高光，滑块和滑槽不再叠成两层胶囊。
+			p.Fill(box, style.RGBA(255, 255, 255, 0.13*a), rad)
 			if box.W > 2 && box.H > 2 {
-				inner := ui.Rect{X: box.X + 0.5, Y: box.Y + 0.5, W: box.W - 1, H: box.H - 1}
-				p.Border(inner, style.RGBA(255, 255, 255, 0.10*a), 1, max(rad-0.5, 0))
+				p.Clip(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 3}, 0, func() {
+					p.Border(box, style.RGBA(255, 255, 255, 0.16*a), 1, rad)
+				})
 			}
 			return
 		}
-		p.Shadow(box, rad, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.12*a))
+		p.Shadow(box, rad, 0, 1, 2, 0, style.RGBA(0, 0, 0, 0.07*a))
 		p.Fill(box, style.RGBA(255, 255, 255, a), rad)
-		if box.W > 2 && box.H > 2 {
-			inner := ui.Rect{X: box.X + 0.5, Y: box.Y + 0.5, W: box.W - 1, H: box.H - 1}
-			p.Border(inner, style.RGBA(255, 255, 255, 0.55*a), 1, max(rad-0.5, 0))
-		}
+		p.Border(box, style.RGBA(0, 0, 0, 0.05*a), 1, rad)
 	}
 
 	track.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -570,7 +629,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		stVal := stretch.Peek()
 		tr := stretchRect(r, stVal, tm.stretchLimit, tm.maxSquash)
 		curTrackR := min(trackR, tr.H*0.5)
-		p.Fill(tr, fillColor(t), curTrackR)
+		p.Fill(tr, tabsTrackColor(t), curTrackR)
 		if kitPainterPrefs(p).HighContrast {
 			p.Border(tr, kitTokensFor(t, true).Border, 1, curTrackR)
 		}
@@ -636,17 +695,30 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			}
 			tx := tr.X + (sp.x+(sp.w-shaped[i].w)*0.5)*scaleX
 			ty := tr.Y + (tr.H-shaped[i].h)*0.5
-			layout := p.ShapeText(labels[i], textAttr, 0)
-			inactive := tk.InkSecondary.Mix(tk.Ink, 0.50*segHov[i].Peek()*hoverFade)
-			part := func(from, to float32, col style.Color) {
-				if to > from {
-					p.Clip(ui.Rect{X: from, Y: tr.Y, W: to - from, H: tr.H}, 0, func() { p.Text(layout, tx, ty, col) })
+			hv := 0.50 * segHov[i].Peek() * hoverFade
+			// 每段文字按镜片左右边界切成三截：镜片下用选中色，两侧用未选中色。
+			paintSplit := func(draw func(style.Color), x, w float32, off, on style.Color) {
+				part := func(from, to float32, col style.Color) {
+					if to > from {
+						p.Clip(ui.Rect{X: from, Y: tr.Y, W: to - from, H: tr.H}, 0, func() { draw(col) })
+					}
 				}
+				left, right := x-2, x+w+2
+				part(left, min(right, splitL), off)
+				part(max(left, splitL), min(right, splitR), on)
+				part(max(left, splitR), right, off)
 			}
-			left, right := tx-2, tx+shaped[i].w+2
-			part(left, min(right, splitL), inactive)
-			part(max(left, splitL), min(right, splitR), tk.Ink)
-			part(max(left, splitR), right, inactive)
+			nameLy := p.ShapeText(shaped[i].name, textAttr, 0)
+			paintSplit(func(col style.Color) { p.Text(nameLy, tx, ty, col) }, tx, nameLy.Width, ink.name.Mix(tk.Ink, hv), ink.nameOn)
+			if shaped[i].count != "" {
+				countLy := p.ShapeText(shaped[i].count, countAttr, 0)
+				cy := ty
+				if len(nameLy.Lines) > 0 && len(countLy.Lines) > 0 {
+					cy += nameLy.Lines[0].Baseline - countLy.Lines[0].Baseline
+				}
+				cx := tx + nameLy.Width + tabsCountGap
+				paintSplit(func(col style.Color) { p.Text(countLy, cx, cy, col) }, cx, countLy.Width, ink.count.Mix(ink.countOn, hv), ink.countOn)
+			}
 		}
 		if up01 > 0.004 && kind != sliderLensSolid {
 			paintSliderLens(p, sliderLensParams{
