@@ -213,6 +213,8 @@
   "browseOpenSource": "Open source {name}",
   "browseOpenSourceAction": "Open {action} for {name}",
   "browsePageMissing": "The source page does not exist.",
+  "browsePinRowBack": "Previous page of {name}",
+  "browsePinRowMore": "Next page of {name}",
   "browsePinSource": "Pin {name} to the top",
   "browseRemoveFromLibrary": "Remove from library",
   "browseResultCount": "{count, plural, =0 {No titles} one {# title} other {# titles}}",
