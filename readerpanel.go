@@ -305,7 +305,7 @@ func (a *app) bookmarkChips() {
 	r, m := a.reader, locales.In(c.Locale())
 	panelGroup(m.ReaderBookmarks())
 	type chipState struct {
-		ch       int
+		ch       step
 		num      int
 		rev      uint64
 		trusted  bool
@@ -316,27 +316,28 @@ func (a *app) bookmarkChips() {
 	}
 	ui.DynamicOn(live(func() chipState {
 		p := r.pages[r.index]
+		s := r.stepOf(p)
 		return chipState{
-			ch:       p.ch,
+			ch:       s,
 			num:      p.num,
 			rev:      a.bookmarks.revision,
-			trusted:  r.d.pageMarksTrusted(),
-			unknown:  r.d.pageMarksUnknown,
-			markCnt:  len(r.d.chapters[p.ch].pageMarks),
+			trusted:  s.d.pageMarksTrusted(),
+			unknown:  s.d.pageMarksUnknown,
+			markCnt:  len(s.chapter().pageMarks),
 			total:    p.total,
 			pagesLen: len(r.pages),
 		}
 	}), func(st chipState) {
-		marks := r.d.chapters[st.ch].pageMarks
+		marks := st.ch.chapter().pageMarks
 		if len(marks) == 0 {
 			if st.trusted {
 				panelHint(m.ReaderBookmarkHint())
 			} else {
-				panelHint(untrustedPageMarks(m, r.d))
+				panelHint(untrustedPageMarks(m, st.ch.d))
 			}
 			return
 		}
-		lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == st.ch })
+		lo := slices.IndexFunc(r.pages, func(q page) bool { return r.stepOf(q) == st.ch })
 		ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 			for _, n := range marks {
 				if n >= st.total {

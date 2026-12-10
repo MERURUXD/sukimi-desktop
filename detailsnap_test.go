@@ -56,8 +56,8 @@ func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
 	d := h.a.openDetail(m)
 	d.resume = true
 	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
-	if r := h.a.reader; d.chapters[r.pages[r.index].ch].id != apitest.ChapterID(1, 2) {
-		t.Fatalf("应接着读第 2 话，打开的是 %d", d.chapters[r.pages[r.index].ch].id)
+	if r := h.a.reader; r.here().id != apitest.ChapterID(1, 2) {
+		t.Fatalf("应接着读第 2 话，打开的是 %d", r.here().id)
 	}
 	release()
 	h.until("最新的到了", func() bool { return d.refetch })
@@ -134,7 +134,7 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	h.a.readChapterByID(m, id, entryUpdate, func() {})
 	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
 	r := h.a.reader
-	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
 		t.Fatalf("按快照里的旧页书签写了：%q", r.bookmarkError)
 	}
@@ -143,7 +143,7 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	if len(r.d.chapters) != 3 {
 		t.Fatal("阅读器开着时换了章节列表")
 	}
-	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	h.until("页书签写好", func() bool {
 		return h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "0,4"
 	})
@@ -179,7 +179,7 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	r := h.a.reader
 	before := h.fake.Requests("MangaDetail")
 	h.fake.SetFailOperation("MangaDetail", false)
-	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	if h.fake.Requests("SetPageBookmarks") != 0 {
 		t.Fatal("没同步就写了页书签")
 	}
@@ -187,7 +187,7 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	if h.fake.Requests("MangaDetail") <= before {
 		t.Fatal("改页书签时没有重取")
 	}
-	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	h.until("页书签写好", func() bool { return h.fake.Requests("SetPageBookmarks") == 1 })
 }
 
@@ -222,7 +222,7 @@ func TestReadChapterByIDUsesSnap(t *testing.T) {
 	defer release()
 	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
 	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
-	if r := h.a.reader; r.d.chapters[r.pages[r.index].ch].id != apitest.ChapterID(1, 3) {
+	if r := h.a.reader; r.here().id != apitest.ChapterID(1, 3) {
 		t.Fatal("开的不是要读的那一话")
 	}
 }

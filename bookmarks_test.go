@@ -257,9 +257,9 @@ func TestBookmarksPendingFollowsChapterAcrossPagesAndDetails(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("翻至同话下一页", func() bool { return r.pages[r.index].num == 1 })
 	h.click(zh.DetailBookmarkSavingPage())
-	h.a.togglePageBookmark(r.d, 0, 1)
-	h.a.goChapter(1)
-	h.until("切换到另一话", func() bool { return r.pages[r.index].ch == 1 })
+	h.a.togglePageBookmark(r.d, r.d.chapters[0].id, 1)
+	h.a.goChapter(r.chapterStep(1))
+	h.until("切换到另一话", func() bool { return r.chapterIndex(r.index) == 1 })
 	release()
 	h.until("原话本页书签完成", func() bool {
 		return h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "0"
@@ -357,7 +357,7 @@ func TestBookmarksLateDetailResponseKeepsSavedMetadata(t *testing.T) {
 	}
 	h.a.setBookmarks(d, []int{1}, true)
 	h.until("书签保存", func() bool { return h.tt.HasText(zh.DetailChapterFilterBookmarked(1)) })
-	h.a.togglePageBookmark(d, 1, 0)
+	h.a.togglePageBookmark(d, d.chapters[1].id, 0)
 	h.until("页面书签已保存", func() bool { return slices.Equal(d.chapters[1].pageMarks, []int{0}) })
 	d.fill(old)
 	h.a.restoreBookmarks(d, snapshot)
