@@ -512,7 +512,8 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	track.Children(func() {
 		for i, lbl := range labels {
 			i, lbl := i, lbl
-			seg := parts.Segment().Style(style.Padding(0, tm.padX), style.Radius(segR), style.Align(style.Center), style.Justify(style.Center))
+			// 轨道被允许收缩时段跟着收，字按省略号截断
+			seg := parts.Segment().Style(style.Padding(0, tm.padX), style.Radius(segR), style.Align(style.Center), style.Justify(style.Center), style.MinWidth(0), style.Shrink(1))
 			if opts.Fill {
 				seg.Style(style.Grow(1), style.Basis(0))
 			}
@@ -538,7 +539,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 					fs = fontSmall
 				}
 				ui.Text(lbl).Style(
-					style.FontSize(fs), style.FontWeight(style.Weight(tm.fontWeight)), style.SingleLine(true),
+					style.FontSize(fs), style.FontWeight(style.Weight(tm.fontWeight)), style.SingleLine(true), style.MinWidth(0),
 					style.TextColor(func() style.Color {
 						if split[i].Get() {
 							return style.Transparent

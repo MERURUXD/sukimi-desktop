@@ -381,9 +381,29 @@ const (
 	coverW = 220
 	coverH = coverW * 4 / 3
 	asideW = 272
-	// 中间一栏最低宽度以容纳按钮和进度，低于总宽阈值时隐藏右侧追踪栏。
-	infoMinW = 400
+	// 内容区放得下完整三栏时用上面的尺寸；再窄时栏间距、右栏和中栏一起按比例收到下面这组下限。
+	infoMinW  = 400
+	heroGap   = 32
+	asideMinW = 220
+	infoTight = 300
+	gapTight  = 20
+	gapStack  = 24 // 放不下三栏时封面与信息栏的间距
+	trackRowH = 32
+	// 主钮右边三枚 36 的圆钮连同间距；话名至少放得下这么宽才显示
+	heroSideBtns   = 3 * (36 + 8)
+	heroChapterMin = 48
+	heroWideW      = coverW + asideW + 2*heroGap + infoMinW
+	heroMinW       = coverW + asideMinW + 2*gapTight + infoTight
 )
+
+// heroColumns 按内容区宽度给出头部的栏间距和右栏宽度；aside 为 0 表示放不下三栏。
+func heroColumns(w float32) (gap, aside float32) {
+	if w < heroMinW {
+		return gapStack, 0
+	}
+	k := min((w-heroMinW)/(heroWideW-heroMinW), 1)
+	return gapTight + k*(heroGap-gapTight), asideMinW + k*(asideW-asideMinW)
+}
 
 type detailListRow struct {
 	key  int
@@ -543,19 +563,66 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 	})
 }
 
+// 切换版式不回弹：宽度过冲会把右栏挤成负数。
+var heroStackMotion = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond}}
+
+// heroShape 是头部这一刻的版式。三栏尺寸随宽度直接走，只有三栏与两栏之间的切换带过渡。
+type heroShape struct {
+	stack func() float32 // 0 = 三栏，1 = 右栏收进信息栏
+	infoW func() float32 // 两栏时信息栏的宽度
+}
+
 func (a *app) detailHero(d *detail) {
+	winSize := ui.Current().Size()
 	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
-		row := ui.Row().Style(style.Height(coverH), style.Gap(32), style.Align(style.Stretch))
+		row := ui.Row().Style(style.Height(coverH), style.Align(style.Stretch))
 		rowSize := row.Size()
-		wide := func() bool { return rowSize.Get().Width >= coverW+asideW+2*32+infoMinW }
+		// 量到之前按窗口宽度推算，首帧就是对的版式，不会一打开就播切换动画
+		avail := func() float32 {
+			if w := rowSize.Get().Width; w > 0 {
+				return w
+			}
+			return winSize.Get().Width - pageLeft - 32
+		}
+		// 收起途中右栏沿用最窄的三栏尺寸
+		columns := func() (gap, aside float32) { return heroColumns(max(avail(), heroMinW)) }
+		moving := ui.AnimateTo(func() float32 {
+			if _, aside := heroColumns(avail()); aside == 0 {
+				return 1
+			}
+			return 0
+		}, heroStackMotion)
+		shape := heroShape{
+			stack: func() float32 { return min(max(moving.Get(), 0), 1) },
+			infoW: func() float32 { return avail() - coverW - gapStack },
+		}
 		row.Children(func() {
 			cover := a.heroCover(d)
 			d.heroEl = cover
 			a.flyingTo(d.m, true, "", cover, nil)
-			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() { a.detailInfo(d) })
+			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4), style.MarginLeft(func() float32 {
+				gap, _ := columns()
+				return gap + (gapStack-gap)*shape.stack()
+			})).Children(func() { a.detailInfo(d, shape) })
 			rise(info, d.opened, 0, 10)
-			ui.Show(wide, func() {
-				aside := ui.Column().Style(style.Width(asideW), style.NoShrink(true)).Children(func() { a.trackAside(d) })
+			// 右栏一直建着，收起时只是缩到零宽并隐藏：切回来不重新载入，星星和分布图也不再进场。
+			slot := ui.Column().Style(
+				style.NoShrink(true),
+				style.Width(func() float32 { _, w := columns(); return w * (1 - shape.stack()) }),
+				style.MarginLeft(func() float32 { gap, _ := columns(); return gap * (1 - shape.stack()) }),
+				style.Opacity(func() float32 { return max(1-1.6*shape.stack(), 0) }),
+				style.Invisible(func() bool { return shape.stack() >= 1 }),
+				style.Overflow(func() style.OverflowMode {
+					if shape.stack() > 0 {
+						return style.Clip
+					}
+					return style.Visible
+				}),
+			)
+			slot.Children(func() {
+				// 里面的宽度不跟着收，内容整体滑出去而不是边缩边重排
+				aside := ui.Column().Style(style.Width(func() float32 { _, w := columns(); return w }), style.NoShrink(true), style.Grow(1)).
+					Children(func() { a.trackAside(d) })
 				rise(aside, d.opened, riseStep, 10)
 			})
 		})
@@ -673,7 +740,7 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
 }
 
-func (a *app) detailInfo(d *detail) {
+func (a *app) detailInfo(d *detail, shape heroShape) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
@@ -690,7 +757,15 @@ func (a *app) detailInfo(d *detail) {
 		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
 	})
 	a.tagRow(d)
-	ui.Column().Style(style.Height(90), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
+	// 两栏时简介少给一行，让出评分行的高度，头部总高不变
+	descH := func() float32 { return 90 - 22*shape.stack() }
+	descN := func() int {
+		if shape.stack() >= 0.5 {
+			return 2
+		}
+		return 3
+	}
+	ui.Column().Style(style.Height(descH), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
 		// 简介仅在内容变化时重建：「更多」要等正文排版后才知道出不出，每次刷新重建会闪掉一帧
 		type descState struct {
 			problem string
@@ -710,11 +785,11 @@ func (a *app) detailInfo(d *detail) {
 			case st.loading:
 				spinner().Label(m.CommonLoading())
 			default:
-				text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(3), style.Height(66), style.Opacity(0.88))
+				text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(descN), style.Height(func() float32 { return 66 - 22*shape.stack() }), style.Overflow(style.Clip), style.Opacity(0.88))
 				textSize := text.Size()
 				ui.Show(func() bool {
 					w := textSize.Get().Width
-					return w > 0 && descLines(d.desc, w) > 3
+					return w > 0 && descLines(d.desc, w) > descN()
 				}, func() {
 					more := ui.ButtonBase().Label(m.DetailDescriptionMoreAccessible()).Style(style.Height(24), style.AlignSelf(style.Start))
 					more.Children(func() {
@@ -725,9 +800,12 @@ func (a *app) detailInfo(d *detail) {
 			}
 		})
 	})
+	ui.Show(func() bool { return shape.stack() > 0 }, func() { a.trackRow(d, shape) })
 	ui.Spacer()
 	a.addFailLine(d.m)
-	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+	actions := ui.Row().Style(style.Gap(8), style.Align(style.Center))
+	actionsSize := actions.Size()
+	actions.Children(func() {
 		ui.Dynamic(func() {
 			epoch.Get()
 			if verb, chapter, click := a.detailReadTarget(d, m, entryHero); click != nil {
@@ -735,13 +813,22 @@ func (a *app) detailInfo(d *detail) {
 				readHov := ui.NewSignal(false)
 				read := ui.ButtonBase().Key("detail-read").Label(detailReadButtonLabel(m, verb, chapter)).Style(
 					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
+					style.MinWidth(0), style.Shrink(1),
 				)
 				read.OnHover(readHov.Set)
 				read.Children(func() {
 					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
-					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
-						ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+						// 窄到话名只剩省略号时整段不显示；按钮的读屏文字仍带话名
+						used := 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18 + heroSideBtns
+						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
+						ui.Show(func() bool {
+							w := actionsSize.Get().Width
+							return w <= 0 || w-used >= min(full, heroChapterMin)
+						}, func() {
+							ui.Text(chapter).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220), style.MinWidth(0), style.Shrink(1))
+						})
 					}
 				}).OnClick(act(click))
 				solidFace(read, accent, 18)
@@ -758,8 +845,16 @@ func (a *app) chapterHead(d *detail) {
 	m := locales.In(c.Locale())
 	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
 	type face struct {
-		counts       [4]int
-		asc, picking bool
+		counts              [4]int
+		asc, picking, tight bool
+	}
+	winSize := c.Size()
+	filterNames := func(counts [4]int) []string {
+		names := make([]string, len(counts))
+		for k, count := range counts {
+			names[k] = detailChapterFilterLabel(m, k, count)
+		}
+		return names
 	}
 	ui.DynamicOn(live(func() face {
 		f := face{counts: [4]int{len(d.chapters)}, asc: d.asc, picking: d.picking}
@@ -774,14 +869,19 @@ func (a *app) chapterHead(d *detail) {
 				f.counts[3]++
 			}
 		}
+		// 标题、分段和两枚按钮排不进一行时，省去话数小字并换小号分段
+		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
+			capsuleTabsWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
+		f.tight = need > winSize.Get().Width-pageLeft-32
 		return f
 	}), func(f face) {
-		sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(f.counts[0], f.counts[1]), func() {
-			names := make([]string, len(f.counts))
-			for k, count := range f.counts {
-				names[k] = detailChapterFilterLabel(m, k, count)
-			}
-			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true}, names...).Label(m.DetailFilterChapters())
+		summary, size := m.DetailChapterSummary(f.counts[0], f.counts[1]), sizeMD
+		if f.tight {
+			summary, size = "", sizeSM
+		}
+		sectionHead(m.DetailChaptersHeading(), summary, func() {
+			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: size}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+				Style(style.NoShrink(false), style.Shrink(1), style.MinWidth(0))
 			sort := m.DetailSortNewest()
 			icon := iconSortDesc
 			if f.asc {

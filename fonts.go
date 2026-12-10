@@ -26,6 +26,26 @@ func shapeText(s string, attrs style.Attr, width float32) ui.Size {
 	return ui.Size{Width: l.Width, Height: l.Height}
 }
 
+// firstFit 返回第一个放得进 w 的写法，都放不下时给最后一个；w 还没量到时给第一个。
+func firstFit(w float32, attrs style.Attr, options ...string) string {
+	for _, s := range options[:len(options)-1] {
+		if w <= 0 || shapeText(s, attrs, 0).Width <= w {
+			return s
+		}
+	}
+	return options[len(options)-1]
+}
+
+// fillText 是占满行里剩余宽度的一行字，按这个宽度（未量到时为 0）决定写什么。
+// 外面套一层定宽的盒子：量到的宽度与当前写的字无关，换写法不会反过来改宽度。
+func fillText(text func(w float32) string, attrs ...style.Attr) {
+	box := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+	size := box.Size()
+	box.Children(func() {
+		ui.Text(func() string { return text(size.Get().Width) }).Style(append(attrs, style.SingleLine(true))...)
+	})
+}
+
 func init() {
 	for _, f := range []struct {
 		data   []byte
