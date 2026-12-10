@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -895,15 +896,7 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at
 	row.Children(func() {
 		a.feedCover(m, sectionUpdate, slot)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				if !ch.read {
-					unreadDot(true, 8)
-				}
-				if fav {
-					favoriteMark()
-				}
-				feedTitle(ch.title, ch.read)
-			})
+			feedTitleRow(!ch.read, fav, ch.title, ch.read)
 			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
 				feedLine2(msg.CommonOpening(), false)
 			})
@@ -929,11 +922,10 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 	}
 	open := u.openOf(slot)
 	msg := locales.In(c.Locale())
-	summary := msg.UpdatesGroupSummary(first.name, len(g))
+	summary := groupSummary(msg, u, g, unread)
 	chapters := msg.UpdatesChapterCount(len(g))
 	label := msg.UpdatesGroupLabel(first.title, chapters, day, at)
 	if unread > 0 {
-		summary = joinDot(summary, msg.UpdatesGroupUnread(unread))
 		label = msg.UpdatesGroupUnreadLabel(first.title, chapters, unread, day, at)
 	}
 	parts := ui.CollapsibleBase(open)
@@ -950,17 +942,9 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 		return style.Transparent
 	}))
 	head.Children(func() {
-		a.feedStack(m, len(g), sectionUpdate, slot)
+		a.feedStack(m, sectionUpdate, slot)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				if unread > 0 {
-					unreadDot(true, 8)
-				}
-				if fav {
-					favoriteMark()
-				}
-				feedTitle(first.title, unread == 0)
-			})
+			feedTitleRow(unread > 0, fav, first.title, unread == 0)
 			feedLine2(summary, unread > 0)
 			feedMeta(joinDot(first.source, at))
 		})
@@ -999,7 +983,7 @@ func (a *app) updateNested(u *updates, day string, ch update) {
 	hov := ui.NewSignal(false)
 	// 读屏标签带书名以区分不同作品的同名章节
 	row := ui.ButtonBase().Key(ch.id).Label(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Style(
-		style.Padding(6, 14, 6, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
+		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
 			if hov.Get() {
 				return rowHover
@@ -1011,16 +995,15 @@ func (a *app) updateNested(u *updates, day string, ch update) {
 	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
 		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				if !ch.read {
-					unreadDot(true, 8)
-				}
-				name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
-				if ch.read {
-					name.Style(style.TextColor(t.TextMuted))
-				}
-			})
+		// 子行只有话名和时间，排成一行：圆点与标题行的落在同一道空隙里
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
+			if !ch.read {
+				feedGutterDot()
+			}
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+			if ch.read {
+				name.Style(style.TextColor(t.TextMuted))
+			}
 			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
 				feedMeta(msg.CommonOpening())
 			})
@@ -1032,6 +1015,30 @@ func (a *app) updateNested(u *updates, day string, ch update) {
 	}).OnClick(act(func() { a.readUpdate(u, ch) }))
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
+
+// groupSummary 是多话条目的第二行：话名短时直接列出（三话以内），否则写「最新一话 等 N 话」；
+// 全部未读时圆点已经说明，只在读过一部分时补「N 话未读」。
+func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string {
+	out := msg.UpdatesGroupSummary(u.rows[g[0]].name, len(g))
+	if len(g) <= groupListMax {
+		names := make([]string, len(g))
+		for i, k := range g {
+			names[i] = u.rows[k].name
+		}
+		if list := strings.Join(names, msg.BrowseListSeparator()); utf8.RuneCountInString(list) <= groupListRunes {
+			out = list
+		}
+	}
+	if unread > 0 && unread < len(g) {
+		out = joinDot(out, msg.UpdatesGroupUnread(unread))
+	}
+	return out
+}
+
+const (
+	groupListMax   = 3
+	groupListRunes = 24 // 再长就挤掉了「N 话未读」，改写成「等 N 话」
+)
 
 // 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
 func (a *app) updateActions(ch update, hover func() bool) {
