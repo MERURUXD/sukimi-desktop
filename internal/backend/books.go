@@ -104,7 +104,8 @@ type Chapter struct {
 	ID    int    `json:"id"`
 	Order int    `json:"order"`
 	Name  string `json:"name"`
-	// Number 是话号，-1 为不知道；只有首页最近阅读用到，详情里不填。
+	// Number 是服务端认出的话号，-1 为不知道（Suwayomi 的详情不取）。Shiki 会给没号的话插一个相邻两话之间的值，
+	// 所以只能当位置提示，不能当这一话的身份。
 	Number float64 `json:"number,omitempty"`
 	// FetchedAt 是首次抓到这一话的时间，只有更新列表里有。
 	FetchedAt  int64  `json:"fetchedAt,omitempty"`

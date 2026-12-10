@@ -226,3 +226,42 @@ func TestReadChapterByIDUsesSnap(t *testing.T) {
 		t.Fatal("开的不是要读的那一话")
 	}
 }
+
+// 话号随快照原样存取：0 是真有的第 0 话，-1 是不知道（Suwayomi 的详情不带话号）。
+// 没有话号的旧格式快照不用，否则各话都会读成第 0 话。
+func TestDetailSnapKeepsChapterNumbers(t *testing.T) {
+	h, _ := detailSnapHarness(t)
+	s, _ := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
+	suwayomi := &detail{}
+	s.fill(suwayomi)
+	for _, c := range suwayomi.chapters {
+		if c.number != -1 {
+			t.Fatalf("Suwayomi 的话号应为不知道（-1），第 %d 话是 %v", c.order, c.number)
+		}
+	}
+
+	d := &detail{}
+	d.fill(backend.MangaDetail{Chapters: []backend.Chapter{{ID: 1, Number: 0}, {ID: 2, Number: 10.5}, {ID: 3, Number: -1}}})
+	snaps, owner := h.a.snaps, h.owner()
+	if err := snaps.Save(snaps.Ticket(), detailSnapName(7), owner, detailSnapVersion(backend.Shiki), snapOfDetail(d)); err != nil {
+		t.Fatal(err)
+	}
+	s, ok := loadDetailSnap(snaps, owner, backend.Shiki, 7)
+	if !ok {
+		t.Fatal("快照没读出来")
+	}
+	got := &detail{}
+	s.fill(got)
+	for i, want := range []float64{0, 10.5, -1} {
+		if got.chapters[i].number != want {
+			t.Fatalf("第 %d 话的话号 = %v，应为 %v", i+1, got.chapters[i].number, want)
+		}
+	}
+
+	if err := snaps.Save(snaps.Ticket(), detailSnapName(8), owner, snapVersion(backend.Shiki, "3"), snapOfDetail(d)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := loadDetailSnap(snaps, owner, backend.Shiki, 8); ok {
+		t.Fatal("不带话号的旧格式快照不该再用")
+	}
+}

@@ -524,7 +524,7 @@ func (a *app) openOfflineWork(w offlineWork) {
 		d := &detail{m: w.m, author: m.Author, lastRead: m.LastRead}
 		for _, c := range m.Chapters {
 			d.chapters = append(d.chapters, chapter{
-				id: c.ID, order: c.Order, name: c.Name, uploaded: c.Uploaded, pages: c.Pages,
+				id: c.ID, order: c.Order, name: c.Name, number: -1, uploaded: c.Uploaded, pages: c.Pages,
 				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt,
 			})
 		}

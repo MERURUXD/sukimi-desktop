@@ -19,7 +19,7 @@ const (
 	// 每次取到最新书库时把已不在书库的删掉，超出时按最久没打开的删。
 	detailSnapLimit = 64 << 20
 	// detailSnap 的字段改了就加一
-	detailSnapFormat = "3"
+	detailSnapFormat = "4"
 )
 
 type detailSnap struct {
@@ -35,19 +35,20 @@ type detailSnap struct {
 }
 
 type chapterSnap struct {
-	ID         int    `json:"id"`
-	Order      int    `json:"order"`
-	Name       string `json:"name"`
-	Scanlator  string `json:"scanlator,omitempty"`
-	Uploaded   int64  `json:"uploaded,omitempty"`
-	Pages      int    `json:"pages,omitempty"`
-	LastPage   int    `json:"lastPage,omitempty"`
-	Read       bool   `json:"read,omitempty"`
-	Downloaded bool   `json:"downloaded,omitempty"`
-	Bookmarked bool   `json:"bookmarked,omitempty"`
-	PageMarks  []int  `json:"pageMarks,omitempty"`
-	LastReadAt int64  `json:"lastReadAt,omitempty"`
-	Missing    bool   `json:"missing,omitempty"`
+	ID         int     `json:"id"`
+	Order      int     `json:"order"`
+	Name       string  `json:"name"`
+	Number     float64 `json:"number,omitempty"`
+	Scanlator  string  `json:"scanlator,omitempty"`
+	Uploaded   int64   `json:"uploaded,omitempty"`
+	Pages      int     `json:"pages,omitempty"`
+	LastPage   int     `json:"lastPage,omitempty"`
+	Read       bool    `json:"read,omitempty"`
+	Downloaded bool    `json:"downloaded,omitempty"`
+	Bookmarked bool    `json:"bookmarked,omitempty"`
+	PageMarks  []int   `json:"pageMarks,omitempty"`
+	LastReadAt int64   `json:"lastReadAt,omitempty"`
+	Missing    bool    `json:"missing,omitempty"`
 }
 
 func detailSnapName(id int) string { return detailSnapDir + "/" + strconv.Itoa(id) }
@@ -62,7 +63,7 @@ func snapOfDetail(d *detail) detailSnap {
 	}
 	for i, c := range d.chapters {
 		s.Chapters[i] = chapterSnap{
-			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded, Pages: c.pages,
+			ID: c.id, Order: c.order, Name: c.name, Number: c.number, Scanlator: c.scanlator, Uploaded: c.uploaded, Pages: c.pages,
 			LastPage: c.lastPage, Read: c.read, Downloaded: c.downloaded, Bookmarked: c.bookmarked,
 			PageMarks: slices.Clone(c.pageMarks), LastReadAt: c.lastReadAt, Missing: c.missing,
 		}
@@ -112,7 +113,7 @@ func (s detailSnap) fill(d *detail) {
 	d.chapters = make([]chapter, len(s.Chapters))
 	for i, c := range s.Chapters {
 		d.chapters[i] = chapter{
-			id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, uploaded: c.Uploaded, pages: c.Pages,
+			id: c.ID, order: c.Order, name: c.Name, number: c.Number, scanlator: c.Scanlator, uploaded: c.Uploaded, pages: c.Pages,
 			lastPage: c.LastPage, read: c.Read, downloaded: c.Downloaded, bookmarked: c.Bookmarked,
 			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt, missing: c.Missing,
 		}
