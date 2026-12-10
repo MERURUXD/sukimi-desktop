@@ -214,7 +214,8 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				choose(list[shown[cur]])
 			}
 		}
-		host := ui.Column().Style(s.Shrink(1), s.MinHeight(0))
+		// 焦点只用于接键盘，环留给菜单项，不围着整块菜单内容画。
+		host := ui.Column().FocusRing(false).Style(s.Shrink(1), s.MinHeight(0))
 		if !search {
 			host.AutoFocus()
 			// 收起途中重开时面板还在，AutoFocus 不会再生效。

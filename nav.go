@@ -133,6 +133,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 	box := ui.Themed(t).Key(key).Style(style.Background(style.Transparent), style.Grow(1))
 	boxSize := box.Size()
 	box.Children(func() {
+		// 焦点只用于接方向键与快捷键，环由侧栏项目身画，不围着整条侧栏画。
 		sb := ui.Sidebar(sig, func() {
 			ui.Column().Style(
 				style.MinHeight(func() style.Length {
@@ -144,7 +145,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 				}),
 				style.Gap(t.Space(0.5)),
 			).Children(func() { list(t) })
-		}).Label(label).Style(style.Grow(1), style.Padding(t.Space(2.5), navInset-1), style.Background(style.Transparent))
+		}).Label(label).FocusRing(false).Style(style.Grow(1), style.Padding(t.Space(2.5), navInset-1), style.Background(style.Transparent))
 		sb.OnShortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 		if selected == &a.section {
 			sb.Ref(&a.mainNav)

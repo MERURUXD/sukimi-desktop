@@ -107,3 +107,25 @@ func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 		t.Errorf("走完后第一项还有底色：%d", l)
 	}
 }
+
+// 菜单面板自己拿着键盘焦点，但焦点环只该落在可交互的菜单项上，
+// 不能围着整个面板再描一层边。
+func TestMenuPanelShowsNoFocusRing(t *testing.T) {
+	tt, _, _ := slideMenu(t, true)
+	if !tt.Focused("测试菜单") {
+		t.Fatalf("菜单面板没拿到键盘焦点：%q", tt.Texts())
+	}
+	img := tt.Image()
+	panel, ok := tt.Find("测试菜单")
+	if !ok {
+		t.Fatal("找不到菜单面板")
+	}
+	bg := img.RGBAAt(10, 10)
+	// 焦点环在面板外 1～4 DIP（偏移 1、宽 3），这里取中段
+	x := int(panel.X + panel.W/2)
+	for _, dy := range []int{-2, -3} {
+		if got := img.RGBAAt(x, int(panel.Y)+dy); got != bg {
+			t.Errorf("菜单面板上沿 %d DIP 处有描边：%v，窗口底色 %v", -dy, got, bg)
+		}
+	}
+}
