@@ -4355,6 +4355,18 @@ func (msgs Messages) DownloadsDeleteChapter() string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteChapter", nil)
 }
 
+// DownloadsDeleteChapters says "删除这 {count, plural, other {# 话}}的下载"
+// in the language the app shows.
+func DownloadsDeleteChapters(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DownloadsDeleteChapters(count) })
+}
+
+// DownloadsDeleteChapters says "删除这 {count, plural, other {# 话}}的下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteChapters(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteChapters", map[string]any{"count": count})
+}
+
 // DownloadsDeleteFinished says "删除已下载的章节"
 // in the language the app shows.
 func DownloadsDeleteFinished() string {
@@ -4439,16 +4451,16 @@ func (msgs Messages) DownloadsFinishedPages(pages int) string {
 	return Catalog.Format(msgs.locale, "downloadsFinishedPages", map[string]any{"pages": pages})
 }
 
-// DownloadsGroupDownloading says "正在下载"
+// DownloadsGroupAccessible says "{title}，{count, plural, other {# 话}}。按菜单键查看更多操作"
 // in the language the app shows.
-func DownloadsGroupDownloading() string {
-	return i18n.Say(func(l string) string { return In(l).DownloadsGroupDownloading() })
+func DownloadsGroupAccessible(title string, count int) string {
+	return i18n.Say(func(l string) string { return In(l).DownloadsGroupAccessible(title, count) })
 }
 
-// DownloadsGroupDownloading says "正在下载"
+// DownloadsGroupAccessible says "{title}，{count, plural, other {# 话}}。按菜单键查看更多操作"
 // in the language of msgs.
-func (msgs Messages) DownloadsGroupDownloading() string {
-	return Catalog.Format(msgs.locale, "downloadsGroupDownloading", nil)
+func (msgs Messages) DownloadsGroupAccessible(title string, count int) string {
+	return Catalog.Format(msgs.locale, "downloadsGroupAccessible", map[string]any{"title": title, "count": count})
 }
 
 // DownloadsGroupFailed says "失败"
@@ -4475,16 +4487,16 @@ func (msgs Messages) DownloadsGroupFinished() string {
 	return Catalog.Format(msgs.locale, "downloadsGroupFinished", nil)
 }
 
-// DownloadsGroupQueued says "排队"
+// DownloadsGroupQueue says "队列"
 // in the language the app shows.
-func DownloadsGroupQueued() string {
-	return i18n.Say(func(l string) string { return In(l).DownloadsGroupQueued() })
+func DownloadsGroupQueue() string {
+	return i18n.Say(func(l string) string { return In(l).DownloadsGroupQueue() })
 }
 
-// DownloadsGroupQueued says "排队"
+// DownloadsGroupQueue says "队列"
 // in the language of msgs.
-func (msgs Messages) DownloadsGroupQueued() string {
-	return Catalog.Format(msgs.locale, "downloadsGroupQueued", nil)
+func (msgs Messages) DownloadsGroupQueue() string {
+	return Catalog.Format(msgs.locale, "downloadsGroupQueue", nil)
 }
 
 // DownloadsItemAccessible says "{title} {chapter}，{state}。按菜单键查看更多操作"
@@ -4533,6 +4545,18 @@ func DownloadsMoreActions() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsMoreActions() string {
 	return Catalog.Format(msgs.locale, "downloadsMoreActions", nil)
+}
+
+// DownloadsMoveAllToTop says "整部置顶"
+// in the language the app shows.
+func DownloadsMoveAllToTop() string {
+	return i18n.Say(func(l string) string { return In(l).DownloadsMoveAllToTop() })
+}
+
+// DownloadsMoveAllToTop says "整部置顶"
+// in the language of msgs.
+func (msgs Messages) DownloadsMoveAllToTop() string {
+	return Catalog.Format(msgs.locale, "downloadsMoveAllToTop", nil)
 }
 
 // DownloadsMoveToTop says "置顶"
@@ -4677,6 +4701,18 @@ func DownloadsQueuedNote() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsQueuedNote() string {
 	return Catalog.Format(msgs.locale, "downloadsQueuedNote", nil)
+}
+
+// DownloadsRemoveAllFromQueue says "全部移出队列"
+// in the language the app shows.
+func DownloadsRemoveAllFromQueue() string {
+	return i18n.Say(func(l string) string { return In(l).DownloadsRemoveAllFromQueue() })
+}
+
+// DownloadsRemoveAllFromQueue says "全部移出队列"
+// in the language of msgs.
+func (msgs Messages) DownloadsRemoveAllFromQueue() string {
+	return Catalog.Format(msgs.locale, "downloadsRemoveAllFromQueue", nil)
 }
 
 // DownloadsRemoveFromQueue says "移出队列"

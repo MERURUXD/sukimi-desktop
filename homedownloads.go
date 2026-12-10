@@ -38,10 +38,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	if q == nil || !q.loaded {
 		return homeBlock{}, false
 	}
-	rank := map[backend.DownloadState]int{}
-	for i, g := range downloadGroups {
-		rank[g.state] = i
-	}
+	rank := map[backend.DownloadState]int{backend.DownloadFailed: 0, backend.DownloadDownloading: 1, backend.DownloadQueued: 2, backend.DownloadFinished: 3}
 	rows := slices.Clone(q.queue)
 	slices.SortStableFunc(rows, func(x, y download) int { return cmp.Compare(rank[x.state], rank[y.state]) })
 	open := len(rows) - q.counts()[backend.DownloadFinished]

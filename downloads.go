@@ -41,40 +41,70 @@ type downloads struct {
 	failed    *downloadCommand
 	actionErr catalogError
 	notice    string
-	toastKey  string // 底部提示条正显示的命令状态，变了才换
+	toastKey  string                      // 底部提示条正显示的命令状态，变了才换
+	open      map[dlCell]*ui.Signal[bool] // 展开了的作品格
 
 	// 首页下载模块按作品记下藏不藏：队列每次轮询都整个换掉，判断结果只随书库、标记和隐藏开关变
 	homeHide    map[int]bool
 	homeHideKey homeHideKey
 }
 
-var downloadGroups = []struct {
-	state backend.DownloadState
-}{
-	{backend.DownloadFailed},
-	{backend.DownloadDownloading},
-	{backend.DownloadQueued},
-	{backend.DownloadFinished},
+// 下载页分三组：失败逐话列（各自要重试），队列（下载中与排队）和最近完成按作品归拢。
+var downloadSections = [...]backend.DownloadState{backend.DownloadFailed, backend.DownloadQueued, backend.DownloadFinished}
+
+func downloadSectionOf(s backend.DownloadState) backend.DownloadState {
+	if s == backend.DownloadDownloading {
+		return backend.DownloadQueued
+	}
+	return s
 }
 
-type downloadRow struct {
-	count int
-	state backend.DownloadState
-	d     *download
+// dlCell 是下载页的一格：失败组里是一话，另两组是一部作品在该组的全部话。
+type dlCell struct {
+	section backend.DownloadState
+	manga   int
+	chapter int // 只有失败组用
+}
+
+const (
+	dlColsMax  = 2
+	dlCellMin  = 560 // 放得下封面、书名、进度列和操作：默认窗口单列，2K 125% 起双列
+	dlTitleMax = 320 // 书名列封顶，多出的宽给进度列，免得书名和进度之间空出一大片
+	dlStatusW  = 200 // 进度列最窄
+	dlActionsW = 72
+	dlSubH     = 36
+)
+
+func dlColsFor(w float32) int {
+	return min(dlColsMax, max(1, int((w+feedGapX)/(dlCellMin+feedGapX))))
+}
+
+// dlLook 是各组一格的行高与封面尺寸：队列最醒目，失败次之，最近完成最紧凑。
+type dlLook struct{ h, coverW, coverH float32 }
+
+func dlLookOf(section backend.DownloadState) dlLook {
+	switch section {
+	case backend.DownloadFailed:
+		return dlLook{64, 32, 48}
+	case backend.DownloadFinished:
+		return dlLook{52, 24, 36}
+	}
+	return dlLook{76, 44, 66}
 }
 
 type downloadListRow struct {
-	kind    uint8 // 0=header 1=group 2=item 3=footer
-	state   backend.DownloadState
-	count   int
-	chapter int
+	kind  uint8 // 0=页头 1=分组标题 2=一排格子 3=页尾
+	state backend.DownloadState
+	count int
+	cols  int
+	cells [dlColsMax]dlCell
 }
 
-// downloadRowKey 按行类型分开键空间：分组按状态认，章节按章节 ID 认，队列再长也不会撞键。
+// downloadRowKey 按行类型分开键空间：分组按状态认，一排按它的第一格认，队列再长也不会撞键。
 type downloadRowKey struct {
-	kind    uint8
-	state   backend.DownloadState
-	chapter int
+	kind  uint8
+	state backend.DownloadState
+	cell  dlCell
 }
 
 func (r downloadListRow) key() downloadRowKey {
@@ -82,7 +112,7 @@ func (r downloadListRow) key() downloadRowKey {
 	case 1:
 		return downloadRowKey{kind: 1, state: r.state}
 	case 2:
-		return downloadRowKey{kind: 2, chapter: r.chapter}
+		return downloadRowKey{kind: 2, cell: r.cells[0]}
 	}
 	return downloadRowKey{kind: r.kind}
 }
@@ -210,37 +240,70 @@ func (q *downloads) counts() map[backend.DownloadState]int {
 	return n
 }
 
-func (q *downloads) rows() []downloadRow {
-	var out []downloadRow
-	n := q.counts()
-	for _, group := range downloadGroups {
-		state := group.state
-		if n[state] == 0 {
+// cells 是三组各自的格子，按队列先后：作品在组里第一次出现的位置就是它那格的位置。
+func (q *downloads) cells() [len(downloadSections)][]dlCell {
+	var out [len(downloadSections)][]dlCell
+	seen := map[dlCell]bool{}
+	for _, d := range q.queue {
+		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
+		if k.section == backend.DownloadFailed {
+			k.chapter = d.chapter
+		}
+		i := slices.Index(downloadSections[:], k.section)
+		if i < 0 || seen[k] {
 			continue
 		}
-		out = append(out, downloadRow{count: n[state], state: state})
-		for i := range q.queue {
-			if q.queue[i].state == state {
-				out = append(out, downloadRow{d: &q.queue[i]})
-			}
+		seen[k] = true
+		out[i] = append(out[i], k)
+	}
+	return out
+}
+
+// chapters 是一格里按队列先后的各话。
+func (q *downloads) chapters(k dlCell) []int {
+	var out []int
+	for _, d := range q.queue {
+		if downloadSectionOf(d.state) == k.section && d.manga == k.manga && (k.chapter == 0 || d.chapter == k.chapter) {
+			out = append(out, d.chapter)
 		}
 	}
 	return out
 }
 
-// listRows 是下载页列表的全部行：页头、各状态分组及其章节、页尾。
-func (q *downloads) listRows() []downloadListRow {
-	rows := q.rows()
-	out := make([]downloadListRow, 0, 2+len(rows))
-	out = append(out, downloadListRow{kind: 0})
-	for _, r := range rows {
-		if r.d == nil {
-			out = append(out, downloadListRow{kind: 1, state: r.state, count: r.count})
+// listRows 是下载页列表的全部行：页头、各组标题及按 cols 排开的格子、页尾。
+func (q *downloads) listRows(cols int) []downloadListRow {
+	cells := q.cells()
+	n := q.counts()
+	out := []downloadListRow{{kind: 0}}
+	for i, s := range downloadSections {
+		cs := cells[i]
+		if len(cs) == 0 {
 			continue
 		}
-		out = append(out, downloadListRow{kind: 2, state: r.d.state, chapter: r.d.chapter})
+		count := n[s]
+		if s == backend.DownloadQueued {
+			count += n[backend.DownloadDownloading]
+		}
+		out = append(out, downloadListRow{kind: 1, state: s, count: count})
+		for j := 0; j < len(cs); j += cols {
+			r := downloadListRow{kind: 2, state: s, cols: cols}
+			copy(r.cells[:], cs[j:min(j+cols, len(cs))])
+			out = append(out, r)
+		}
 	}
 	return append(out, downloadListRow{kind: 3})
+}
+
+func (q *downloads) openOf(k dlCell) *ui.Signal[bool] {
+	if q.open == nil {
+		q.open = map[dlCell]*ui.Signal[bool]{}
+	}
+	if s := q.open[k]; s != nil {
+		return s
+	}
+	s := ui.NewSignal(false)
+	q.open[k] = s
+	return s
 }
 
 func (q *downloads) pending() int {
@@ -253,9 +316,22 @@ func (a *app) downloadsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	scroll := q.list.state()
-	rowsMemo := ui.NewMemoFunc(live(q.listRows), slices.Equal)
+	box := ui.Box().Style(style.Grow(1))
+	boxSize, winSize := box.Size(), c.Size()
+	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	cols := ui.NewMemo(func() int {
+		w := boxSize.Get().Width
+		if w <= 0 {
+			w = winSize.Get().Width
+		}
+		return dlColsFor(w - pageLeft - shelfRight)
+	})
+	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
+		epoch.Get()
+		return q.listRows(cols.Get())
+	}, slices.Equal)
 
-	ui.Box().Style(style.Grow(1)).Children(func() {
+	box.Children(func() {
 		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
@@ -276,31 +352,26 @@ func (a *app) downloadsView() {
 				ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.Dynamic(func() {
 						epoch.Get()
-						rows := q.rows()
 						switch {
 						case q.err != nil && !q.loaded:
 						case !q.loaded:
 							spinner()
-						case len(rows) == 0:
+						case len(q.queue) == 0:
 							emptyBlock(m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Style(style.Margin(88, 0, 0, 0))
 						}
 					})
 				})
 			case 1:
-				ui.Dynamic(func() {
-					epoch.Get()
-					var right func()
-					if r.state == backend.DownloadFinished {
-						right = func() {
-							softButton(m.DownloadsViewDownloaded()).Key("downloads-view-downloaded").OnClick(act(a.showDownloadedLibrary))
+				a.downloadSectionHead(q, r)
+			default:
+				// 同一排的格子顶端对齐：展开一部作品只撑高它自己那格；末排不足补空格保持等宽
+				ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, 2, pageLeft), style.Align(style.Start)).Children(func() {
+					for _, k := range r.cells[:r.cols] {
+						cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+						if k != (dlCell{}) {
+							cell.Key(k).Children(func() { a.downloadCell(q, k) })
 						}
 					}
-					sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
-						Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
-				})
-			default:
-				ui.Column().Style(style.Padding(0, shelfRight, 0, pageLeft)).Children(func() {
-					a.downloadRowView(q, r.chapter)
 				})
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -310,18 +381,230 @@ func (a *app) downloadsView() {
 	})
 }
 
+func (a *app) downloadSectionHead(q *downloads, r downloadListRow) {
+	m := locales.In(ui.Current().Locale())
+	var right func()
+	switch {
+	case r.state == backend.DownloadFailed && r.count > 1:
+		right = func() {
+			softButton(m.DownloadsRetryAllFailed()).Key("downloads-retry-failed").OnClick(act(func() {
+				if ids := q.ids(backend.DownloadFailed); len(ids) > 0 {
+					a.runDownload(downloadCommand{kind: downloadRetry, ids: ids})
+				}
+			}))
+		}
+	case r.state == backend.DownloadFinished:
+		right = func() {
+			softButton(m.DownloadsViewDownloaded()).Key("downloads-view-downloaded").OnClick(act(a.showDownloadedLibrary))
+		}
+	}
+	sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+		Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
+}
+
 func downloadGroupLabel(m locales.Messages, state backend.DownloadState) string {
 	switch state {
 	case backend.DownloadFailed:
 		return m.DownloadsGroupFailed()
-	case backend.DownloadDownloading:
-		return m.DownloadsGroupDownloading()
 	case backend.DownloadQueued:
-		return m.DownloadsGroupQueued()
+		return m.DownloadsGroupQueue()
 	case backend.DownloadFinished:
 		return m.DownloadsGroupFinished()
 	}
 	return ""
+}
+
+// downloadCell 是一格：组里只剩一话时直接是那一话的行，多话时是可展开的作品行。
+func (a *app) downloadCell(q *downloads, k dlCell) {
+	ui.DynamicOn(live(func() int {
+		if ids := q.chapters(k); len(ids) == 1 {
+			return ids[0]
+		}
+		return 0
+	}), func(single int) {
+		if single != 0 {
+			a.downloadRowView(q, single, dlLookOf(k.section), false)
+			return
+		}
+		a.downloadGroupView(q, k)
+	})
+}
+
+func (a *app) downloadGroupView(q *downloads, k dlCell) {
+	ids := ui.NewMemoFunc(live(func() []int { return q.chapters(k) }), slices.Equal)
+	first := ui.Untrack(ids.Get)
+	if len(first) == 0 {
+		return
+	}
+	d0 := q.byChapter(first[0])
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	look := dlLookOf(k.section)
+	ref := a.strayFrom(a.mangaRef(d0.manga, d0.title, d0.cover), d0.source)
+	title := d0.title
+	key := "dlg-" + string(k.section) + "-" + strconv.Itoa(k.manga)
+	count := func() int { return len(ids.Get()) }
+	open := q.openOf(k)
+	parts := ui.CollapsibleBase(open)
+	head := parts.Trigger.Key(key).Label(func() string { return m.DownloadsGroupAccessible(title, count()) })
+	hov := ui.NewSignal(false)
+	menuOpen := a.rowMenuOpen(key)
+	show := func() bool { return hov.Get() || head.FocusWithin() || menuOpen() }
+	head.OnHover(hov.Set)
+	head.Style(
+		style.Height(look.h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center), style.Justify(style.Start),
+		style.Background(func() style.Color {
+			if show() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	items := func() []menuItem { return a.downloadGroupItems(q, k, ref, ids.Get()) }
+	a.rowMenu(head, key, m.CommonItemActions(title), items)
+	// 组里正在下的那话，没有就是排在最前的那话
+	cur := func() *download {
+		var top *download
+		for _, id := range ids.Get() {
+			d := q.byChapter(id)
+			if d == nil {
+				continue
+			}
+			if d.state == backend.DownloadDownloading {
+				return d
+			}
+			if top == nil {
+				top = d
+			}
+		}
+		return top
+	}
+	head.Children(func() {
+		cover := ui.Box().Style(style.Width(look.coverW), style.Height(look.coverH), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
+		cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(dlTitleMax), style.Gap(3)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+			ui.Text(func() string { return m.DownloadsChapterCount(count()) }).
+				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+		})
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7)).Children(func() {
+			if k.section != backend.DownloadQueued {
+				return
+			}
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(live(func() string {
+					if d := cur(); d != nil {
+						return d.name
+					}
+					return ""
+				})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+				ui.Text(live(func() string {
+					if d := cur(); d != nil {
+						return q.note(d, m)
+					}
+					return ""
+				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			})
+			ui.Show(live(func() bool {
+				d := cur()
+				return d != nil && d.state == backend.DownloadDownloading
+			}), func() {
+				dlBar(q, t, live(func() float64 {
+					if d := cur(); d != nil {
+						return d.progress
+					}
+					return 0
+				}))
+			})
+		})
+		ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.Justify(style.End)).Children(func() {
+			a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
+				a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
+			})
+			ui.Icon(iconChevronDown).Style(
+				style.Width(18), style.Height(18), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+				style.Rotate(func() float32 {
+					if open.Get() {
+						return 180
+					}
+					return 0
+				}),
+			)
+		})
+	})
+	parts.Panel(func(panel ui.Element) {
+		panel.Style(
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
+			style.Enter(style.Collapse(true)),
+			style.Exit(style.Collapse(true)),
+		)
+		ui.For(ids.Get, func(id int) int { return id }, func(id int) { a.downloadRowView(q, id, look, true) })
+		ui.Box().Style(style.Height(6))
+	})
+}
+
+// downloadGroupItems 是作品格的菜单：队列里能整部置顶、整部移出，最近完成里能整部删掉下载。
+func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) []menuItem {
+	m := a.messages()
+	detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
+	if k.section == backend.DownloadFinished {
+		items := []menuItem{detail}
+		if a.admin() {
+			items = append(items, menuItem{separator: true},
+				menuItem{label: m.DownloadsDeleteChapters(len(ids)), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+		}
+		return items
+	}
+	var queued []int
+	for _, id := range ids {
+		if d := q.byChapter(id); d != nil && d.state == backend.DownloadQueued {
+			queued = append(queued, id)
+		}
+	}
+	var items []menuItem
+	if len(queued) > 0 {
+		items = append(items, menuItem{label: m.DownloadsMoveAllToTop(), do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: queued}) }})
+	}
+	return append(items, detail, menuItem{separator: true},
+		menuItem{label: m.DownloadsRemoveAllFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+}
+
+// dlBar 是进度列下的细条；暂停时变灰。
+func dlBar(q *downloads, t *ui.Theme, progress func() float64) {
+	fill := live(func() style.Color {
+		if !q.running {
+			return style.Palette.TextMuted
+		}
+		return style.Palette.Text
+	})
+	ui.Box().Style(style.Width(style.Fill), style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Background(trackColor(t))).Children(func() {
+		ui.Box().Style(style.Height(3), style.Background(fill), style.Width(func() style.Length {
+			return style.Percent(100 * float32(min(max(progress(), 0), 1)))
+		}))
+	})
+}
+
+// downloadMoreButton 是行尾的「更多操作」圆钮：图标只在悬停、聚焦或菜单开着时露出，位置一直留着。
+func (a *app) downloadMoreButton(key string, show func() bool, open func(more ui.Element)) {
+	m := locales.In(ui.Current().Locale())
+	hov := ui.NewSignal(false)
+	more := ui.ButtonBase().Key(key).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Style(
+		style.Width(32), style.Height(32), style.Radius(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return style.RGBA(128, 128, 128, 0.2)
+			}
+			return style.Transparent
+		}),
+	)
+	more.OnHover(hov.Set)
+	more.Children(func() {
+		ui.Show(show, func() {
+			animIcon(iconMore, 16, iconAnimOpts{Hovered: hov.Get})
+		})
+	})
+	more.OnClick(act(func() { open(more) }))
 }
 
 func downloadStateLabel(m locales.Messages, state backend.DownloadState) string {
@@ -366,7 +649,8 @@ func (q *downloads) note(d *download, m locales.Messages) string {
 	return m.DownloadsQueuedNote()
 }
 
-func (a *app) downloadRowView(q *downloads, chapter int) {
+// downloadRowView 是一话的行。sub 为作品格展开后的子行：不带封面和书名，话名对齐书名。
+func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) {
 	d := q.byChapter(chapter)
 	if d == nil {
 		return
@@ -378,9 +662,13 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 	key := "dl" + strconv.Itoa(chapter)
 	state := downloadStateLabel(m, d.state)
 	hov := ui.NewSignal(false)
+	h := look.h
+	if sub {
+		h = dlSubH
+	}
 	row := ui.Row().Key(key).Label(m.DownloadsItemAccessible(d.title, d.name, state))
 	row.Style(
-		style.Height(60), style.Padding(0, 8), style.Gap(14), style.Radius(8), style.Align(style.Center),
+		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
 			if hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() {
 				return rowHover
@@ -416,11 +704,17 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 	a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
 	show := func() bool { return hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() }
 	row.Children(func() {
-		cover := ui.Box().Style(style.Width(36), style.Height(50), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
-		cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-			ui.Text(d.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
-			ui.Text(live(func() string {
+		if sub {
+			ui.Box().Style(style.Width(look.coverW), style.NoShrink(true))
+		} else {
+			cover := ui.Box().Style(style.Width(look.coverW), style.Height(look.coverH), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
+			cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
+		}
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(dlTitleMax), style.Gap(3)).Children(func() {
+			if !sub {
+				ui.Text(d.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+			}
+			name := ui.Text(live(func() string {
 				d := cur()
 				if d == nil {
 					return ""
@@ -429,9 +723,14 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 					return m.DownloadsOpening()
 				}
 				return d.name
-			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			})).Style(style.SingleLine(true))
+			if sub {
+				name.Style(style.FontSize(fontBody))
+			} else {
+				name.Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			}
 		})
-		ui.Column().Style(style.Width(200), style.NoShrink(true), style.Gap(6), style.Align(style.End)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7), style.Align(style.End)).Children(func() {
 			fg := style.Palette.TextMuted
 			if d.state == backend.DownloadFailed {
 				fg = errText(t)
@@ -442,33 +741,20 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 				}
 				return ""
 			})).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true))
+			// 排队的不画空进度条，进度只给正在下的那话
 			ui.Show(live(func() bool {
 				x := cur()
-				return x != nil && (x.state == backend.DownloadDownloading || x.state == backend.DownloadQueued)
+				return x != nil && x.state == backend.DownloadDownloading
 			}), func() {
-				fill := live(func() style.Color {
-					if !q.running {
-						return style.Palette.TextMuted
+				dlBar(q, t, live(func() float64 {
+					if x := cur(); x != nil {
+						return x.progress
 					}
-					return style.Palette.Text
-				})
-				ui.Box().Style(style.Width(200), style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Background(trackColor(t))).Children(func() {
-					ui.Show(live(func() bool {
-						x := cur()
-						return x != nil && x.state == backend.DownloadDownloading
-					}), func() {
-						ui.Box().Style(style.Height(3), style.Width(live(func() float32 {
-							x := cur()
-							if x == nil {
-								return 0
-							}
-							return 200 * float32(min(max(x.progress, 0), 1))
-						})), style.Background(fill))
-					})
-				})
+					return 0
+				}))
 			})
 		})
-		ui.Row().Style(style.Width(64), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+		ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Justify(style.End)).Children(func() {
 			if d.state == backend.DownloadFailed {
 				btnKey := "downloads-retry-" + strconv.Itoa(chapter)
 				label := m.DownloadsRetryChapter(d.name)
@@ -478,25 +764,9 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 				return
 			}
 			btnKey := "downloads-more-" + strconv.Itoa(chapter)
-			moreHov := ui.NewSignal(false)
-			more := ui.ButtonBase().Key(btnKey).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Style(
-				style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center),
-				style.Background(func() style.Color {
-					if moreHov.Get() {
-						return style.RGBA(128, 128, 128, 0.2)
-					}
-					return style.Transparent
-				}),
-			)
-			more.OnHover(moreHov.Set)
-			more.Children(func() {
-				ui.Show(show, func() {
-					animIcon(iconMore, 16, iconAnimOpts{Hovered: moreHov.Get})
-				})
-			})
-			more.OnClick(act(func() {
+			a.downloadMoreButton(btnKey, show, func(more ui.Element) {
 				a.openMenuBelow(more, btnKey, m.CommonItemActions(d.title+" "+d.name), items())
-			}))
+			})
 		})
 	})
 	row.OnShortcut(0, ui.KeyEnter, act(func() {
@@ -511,7 +781,7 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 			a.readDownload(q, d)
 		}
 	}))
-	a.entryAt(entryKey(entryDownload, chapter), row, 8)
+	a.entryAt(entryKey(entryDownload, chapter), row, rowR)
 	if d.state == backend.DownloadFinished {
 		row.OnClick(act(func() {
 			if x := cur(); x != nil {

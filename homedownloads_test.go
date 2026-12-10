@@ -195,7 +195,7 @@ func TestHomeDownloadsAllGoesToDownloads(t *testing.T) {
 	h.until("下载", func() bool { return h.tt.HasText(zh.HomeGoDownloads()) })
 	h.click(zh.HomeGoDownloads())
 	h.until("下载页", func() bool {
-		return h.a.section == sectionDownload && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
+		return h.a.section == sectionDownload && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupQueue()))
 	})
 }
 
@@ -252,7 +252,7 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.fake.SetQueue(apitest.FakeQueue(3))
 	act(func() { h.a.section = sectionDownload })()
 	h.until("下载页立刻重取", func() bool {
-		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
+		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupQueue()))
 	})
 	// 队列里没有在排的任务、又不在下载页时按空闲间隔取；模块藏起来后不能退回活跃间隔
 	h.fake.SetQueue([]apitest.Download{})
