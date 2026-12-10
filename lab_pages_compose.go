@@ -113,7 +113,7 @@ func (l *labState) composeDetail() {
 				Style(s.FontSize(fontBody), s.TextColor(tk.InkMuted), s.SingleLine(true))
 			ui.Row().Style(s.Gap(6), s.Wrap(true), s.Margin(6, 0, 0, 0)).Children(func() {
 				for _, g := range []string{l.copy("奇幻", "奇幻", "奇幻冒险", "Fantasy"), l.copy("冒险", "冒险", "旅途冒险", "Adventure"), l.copy("剧情", "剧情", "群像剧情", "Drama")} {
-					chip(g, false)
+					filterChip(g, chipIs(false), chipOpts{})
 				}
 			})
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(14, 0, 0, 0)).Children(func() {

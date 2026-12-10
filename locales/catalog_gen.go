@@ -27299,6 +27299,18 @@ func (msgs Messages) LabCtrlTabsHeading() string {
 	return Catalog.Format(msgs.locale, "labCtrlTabsHeading", nil)
 }
 
+// LabCtrlChipsHeading says "filterChip 胶囊（筛选、多选、三态与排序）"
+// in the language the app shows.
+func LabCtrlChipsHeading() string {
+	return i18n.Say(func(l string) string { return In(l).LabCtrlChipsHeading() })
+}
+
+// LabCtrlChipsHeading says "filterChip 胶囊（筛选、多选、三态与排序）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlChipsHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlChipsHeading", nil)
+}
+
 // LabCtrlDisabledRef says "禁用态参照（Disabled）"
 // in the language the app shows.
 func LabCtrlDisabledRef() string {

@@ -178,7 +178,7 @@ func (a *app) migrationCandidates(s *migrationSheet) {
 		row.Style(style.Grow(1))
 		in.OnSubmit(act(func() { a.searchMigration(from, s.query, s.allLang) }))
 		ui.DynamicOn(live(func() bool { return s.allLang }), func(all bool) {
-			chip(msg.MigrationUiIncludeLanguages(), all).Style(style.NoShrink(true)).OnClick(act(func() {
+			filterChip(msg.MigrationUiIncludeLanguages(), chipIs(all), chipOpts{}).Style(style.NoShrink(true)).OnClick(act(func() {
 				s.allLang = !s.allLang
 				a.searchMigration(from, s.query, s.allLang)
 			}))
@@ -403,7 +403,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 					for _, it := range items {
 						it := it
 						ui.DynamicOn(live(func() bool { return *it.on }), func(on bool) {
-							chip(it.label, on).Key(it.key).Disabled(busy).OnClick(act(func() {
+							filterChip(it.label, chipIs(on), chipOpts{}).Key(it.key).Disabled(busy).OnClick(act(func() {
 								if !busy {
 									*it.on = !*it.on
 								}

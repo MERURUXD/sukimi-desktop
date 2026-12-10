@@ -124,6 +124,9 @@ type labState struct {
 	segSM        int
 	segMD        int
 	segLG        int
+	chipPick     int
+	chipTri      int
+	chipMulti    map[int]bool
 	inputText    string
 	inputSearch  string
 	inputPwd     string

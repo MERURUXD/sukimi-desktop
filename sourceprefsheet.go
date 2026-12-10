@@ -228,7 +228,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 						} else {
 							next = append(next, o.value)
 						}
-						chip(o.label, on).Disabled(off).OnClick(act(func() { save(sourcePreferenceMulti(next)) }))
+						filterChip(o.label, chipIs(on), chipOpts{}).Disabled(off).OnClick(act(func() { save(sourcePreferenceMulti(next)) }))
 					}
 				})
 			})
