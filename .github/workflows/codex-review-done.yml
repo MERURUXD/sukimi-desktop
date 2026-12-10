@@ -1,0 +1,41 @@
+# Codex 审核没发现问题时，只原地改它那条摘要评论、再点个赞，不发新评论；
+# 只认新评论的拉取请求监视因此收不到这次结果。摘要改成「审完且无问题」时，这里补发一条评论。
+# 同一提交只发一次。用 GITHUB_TOKEN 发的评论不会再触发任何工作流。
+name: codex-review-done
+
+on:
+  issue_comment:
+    types: [edited]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: codex-review-done-${{ github.event.issue.number }}
+
+jobs:
+  notify:
+    if: >-
+      github.event.issue.pull_request
+      && github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
+      && contains(github.event.comment.body, 'codex-review-state:v1')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment when the review passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          state=$(printf '%s\n' "$BODY" | sed -n 's/.*codex-review-state:v1 \({.*}\) -->.*/\1/p' | head -n 1)
+          [ -n "$state" ] || exit 0
+          [ "$(jq -r '.code_review.status' <<<"$state")" = completed ] || exit 0
+          [ "$(jq -r '.code_review.has_any_findings' <<<"$state")" = false ] || exit 0
+          sha=$(jq -r '.code_review.commit_sha' <<<"$state")
+          marker="<!-- codex-review-passed:$sha -->"
+          if gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[].body' | grep -qF "$marker"; then
+            exit 0
+          fi
+          gh pr comment "$PR" --repo "$REPO" --body "$marker
+          Codex 审核完成，未发现问题（提交 ${sha:0:7}）。"
