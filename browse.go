@@ -43,6 +43,7 @@ type browse struct {
 	search ui.Element
 
 	open *sourcePage
+	pins map[string]*pinRow // 按图源 ID
 }
 
 type loadState struct {
@@ -55,6 +56,7 @@ type browseRow struct {
 	count int
 	all   bool
 	src   *source
+	pin   bool // 置顶图源的一行作品
 	ext   *extension
 }
 
@@ -247,7 +249,7 @@ func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow
 				continue
 			}
 			if slices.Contains(pins, s.id) {
-				pinned = append(pinned, browseRow{src: s})
+				pinned = append(pinned, browseRow{src: s, pin: true})
 				continue
 			}
 			g := langGroup(s.lang)
@@ -307,7 +309,7 @@ type browseListRow struct {
 // browseRowKey 是行类型加位置：同一图源可同时出现在置顶和语言分组里，不能按 ID 认；
 // 类型分开键空间，图源、扩展再多也不会撞键。
 type browseRowKey struct {
-	tag uint8 // 0=header 1=图源 2=扩展 3=分组 4=其他 5=footer
+	tag uint8 // 0=header 1=图源 2=扩展 3=分组 4=其他 5=footer 6=置顶图源的作品行
 	i   int
 }
 
@@ -332,7 +334,9 @@ func (a *app) browseView() {
 			out = append(out, browseListRow{key: browseRowKey{tag: 0}, kind: 0})
 			for i, r := range data {
 				key := browseRowKey{tag: 4, i: i}
-				if r.src != nil {
+				if r.pin {
+					key.tag = 6
+				} else if r.src != nil {
 					key.tag = 1
 				} else if r.ext != nil {
 					key.tag = 2
@@ -399,6 +403,11 @@ func (a *app) browseView() {
 						})
 					})
 				default:
+					if r.data.pin {
+						// 不随 epoch 整行重建：横向滚动、悬停与卡片焦点要留住
+						a.pinRowView(m, b, r.data.src)
+						return
+					}
 					ui.Dynamic(func() {
 						epoch.Get()
 						row := r.data
@@ -481,7 +490,6 @@ func nsfwTag() {
 func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	pinned := live(func() bool { return slices.Contains(a.cfg.PinnedSources, s.id) })
 	hov := ui.NewSignal(false)
 	row := ui.Row().Key("src" + s.id).Focusable().Label(m.BrowseOpenSource(s.name))
 	row.Style(
@@ -521,36 +529,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 				link("latest", m.BrowseActionLatest(), backend.Latest)
 			}
 		})
-		pinHov := ui.NewSignal(false)
-		pinLabel := live(func() string {
-			if pinned() {
-				return m.BrowseUnpinSource(s.name)
-			}
-			return m.BrowsePinSource(s.name)
-		})
-		pin := ui.ButtonBase().Key("pin").Label(pinLabel).Tooltip(pinLabel).Style(
-			style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-			style.Background(func() style.Color {
-				if pinHov.Get() {
-					return style.RGBA(128, 128, 128, 0.2)
-				}
-				return style.Transparent
-			}),
-		)
-		pin.OnHover(pinHov.Set)
-		pin.Children(func() {
-			ui.Show(func() bool { return pinned() || show() }, func() {
-				ui.Dynamic(func() {
-					epoch.Get()
-					icon, op := iconPin, float32(0.6)
-					if pinned() {
-						icon, op = iconPinned, 1
-					}
-					animIcon(icon, 15, iconAnimOpts{Hovered: pinHov.Get, Opacity: op})
-				})
-			})
-		})
-		pin.OnClick(act(func() { a.togglePin(s.id) }))
+		a.pinToggle(m, s.id, s.name, show)
 	})
 	row.OnClick(act(func() { a.openSource(*s, backend.Popular) }))
 }

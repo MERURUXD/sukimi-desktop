@@ -1175,13 +1175,13 @@ func (msgs Messages) BrowseGroupInstalled() string {
 	return Catalog.Format(msgs.locale, "browseGroupInstalled", nil)
 }
 
-// BrowseGroupPinned says "固定"
+// BrowseGroupPinned says "置顶"
 // in the language the app shows.
 func BrowseGroupPinned() string {
 	return i18n.Say(func(l string) string { return In(l).BrowseGroupPinned() })
 }
 
-// BrowseGroupPinned says "固定"
+// BrowseGroupPinned says "置顶"
 // in the language of msgs.
 func (msgs Messages) BrowseGroupPinned() string {
 	return Catalog.Format(msgs.locale, "browseGroupPinned", nil)
@@ -1545,6 +1545,30 @@ func BrowsePageMissing() string {
 // in the language of msgs.
 func (msgs Messages) BrowsePageMissing() string {
 	return Catalog.Format(msgs.locale, "browsePageMissing", nil)
+}
+
+// BrowsePinRowBack says "{name} 的上一页"
+// in the language the app shows.
+func BrowsePinRowBack(name string) string {
+	return i18n.Say(func(l string) string { return In(l).BrowsePinRowBack(name) })
+}
+
+// BrowsePinRowBack says "{name} 的上一页"
+// in the language of msgs.
+func (msgs Messages) BrowsePinRowBack(name string) string {
+	return Catalog.Format(msgs.locale, "browsePinRowBack", map[string]any{"name": name})
+}
+
+// BrowsePinRowMore says "{name} 的下一页"
+// in the language the app shows.
+func BrowsePinRowMore(name string) string {
+	return i18n.Say(func(l string) string { return In(l).BrowsePinRowMore(name) })
+}
+
+// BrowsePinRowMore says "{name} 的下一页"
+// in the language of msgs.
+func (msgs Messages) BrowsePinRowMore(name string) string {
+	return Catalog.Format(msgs.locale, "browsePinRowMore", map[string]any{"name": name})
 }
 
 // BrowsePinSource says "将 {name} 置顶"
@@ -2435,13 +2459,13 @@ func (msgs Messages) BrowseTriStateNeutral(name string) string {
 	return Catalog.Format(msgs.locale, "browseTriStateNeutral", map[string]any{"name": name})
 }
 
-// BrowseUnpinSource says "取消固定 {name}"
+// BrowseUnpinSource says "取消置顶 {name}"
 // in the language the app shows.
 func BrowseUnpinSource(name string) string {
 	return i18n.Say(func(l string) string { return In(l).BrowseUnpinSource(name) })
 }
 
-// BrowseUnpinSource says "取消固定 {name}"
+// BrowseUnpinSource says "取消置顶 {name}"
 // in the language of msgs.
 func (msgs Messages) BrowseUnpinSource(name string) string {
 	return Catalog.Format(msgs.locale, "browseUnpinSource", map[string]any{"name": name})
