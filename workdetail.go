@@ -593,7 +593,7 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 		}
 		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
 			Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
-			OnClick(act(func() { a.linkWorkCandidate(d, cand) }))
+			OnClick(act(func() { a.linkWorkCandidate(d, cand, true) }))
 	})
 }
 

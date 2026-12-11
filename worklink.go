@@ -58,6 +58,9 @@ func (a *app) closeWorkLink(d *detail) {
 
 func (a *app) searchWorkLink(d *detail) {
 	w := d.work
+	if a.shownDetail() != d || w == nil {
+		return
+	}
 	var slots chan struct{}
 	if prev := w.link; prev != nil {
 		// 旧请求正在退出时也占用额度，免得快速改词叠出更多外部请求。
@@ -127,7 +130,7 @@ func workLinkTargets(sources []source, currentID string, all bool) []*searchHit 
 
 func (a *app) retryWorkLink(d *detail) {
 	s := d.work.link
-	if s == nil {
+	if a.shownDetail() != d || s == nil {
 		return
 	}
 	if s.srcState.err != nil {
@@ -255,12 +258,13 @@ type workLinkUndo struct {
 }
 
 // linkWorkCandidate 把搜到的条目关联到正在看的作品；不在书库的先加入书库，关联后可以撤销。
-func (a *app) linkWorkCandidate(d *detail, cand *manga) {
+// inLib 是搜索结果里服务端给的收藏状态：别处刚收藏、本地书库还没刷新的条目不再加入书库，撤销时也不移出。
+func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 	w := d.work
 	if a.shownDetail() != d || w == nil || !w.supported || w.writing || w.linking != 0 || cand == nil || cand.id == d.m.id {
 		return
 	}
-	add := !a.inLibrary(cand)
+	add := !inLib && !a.inLibrary(cand)
 	if add && !a.startLibraryWrite() {
 		return
 	}
@@ -575,7 +579,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 		default:
 			kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
 				Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
-				OnClick(act(func() { a.linkWorkCandidate(d, cand) }))
+				OnClick(act(func() { a.linkWorkCandidate(d, cand, row.inLib) }))
 		}
 	})
 }

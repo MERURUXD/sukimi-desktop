@@ -284,3 +284,39 @@ func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 		t.Fatalf("关联后应提示；界面 %q", h.tt.Texts())
 	}
 }
+
+// 别处刚收藏、本地书库还没刷新的搜索结果：按服务端的收藏状态，不再加入书库，撤销也不移出。
+func TestWorkLinkKeepsEntryCollectedElsewhere(t *testing.T) {
+	const current, found = 602, 701
+	h := newHarness(t, "NONE", nil, "")
+	here := apitest.FakeManga(current)
+	here.Title, here.Source = "今朝摇曳依旧", 1
+	h.fake.SetManga(current, here)
+	there := apitest.FakeManga(found)
+	there.Title, there.Source = "今朝搖曳依舊", 2
+	h.fake.SetManga(found, there)
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	if _, err := h.a.conn.AddToLibrary(t.Context(), found); err != nil {
+		t.Fatal(err)
+	}
+	works := newMemWorks(h.a.conn)
+	h.a.conn = works
+	h.a.openDetailFrom(h.a.mangaRef(current, here.Title, ""), sectionLib)
+	h.until("支持分组的详情", func() bool {
+		d := h.a.detail
+		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
+	})
+	act(func() { h.a.detail.work.open = true; h.a.startWorkLink(h.a.detail) })()
+	h.until("搜到别处收藏的那一部", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) && h.tt.HasText(zh.WorkBestMatches()) })
+	if h.a.inLibrary(h.a.mangaRef(found, "", "")) {
+		t.Fatal("本地书库已经有它，测不到别处收藏的情况")
+	}
+	h.click(zh.WorkLinkNamed(joinNonEmpty(" · ", there.Title, "竹林书屋")))
+	h.until("关联", func() bool { _, n := works.only(); return n == 1 && h.tt.HasText(zh.WorkLinkedToast("竹林书屋")) })
+	h.click(zh.WorkUndo())
+	h.until("撤销关联", func() bool { _, n := works.only(); return n == 0 && h.tt.HasText(zh.WorkUndone()) })
+	if add, rm := h.fake.Requests("AddLibraryManga"), h.fake.Requests("RemoveLibraryMangas"); add != 1 || rm != 0 {
+		t.Fatalf("只应有别处那一次收藏，不应移出：加入 %d 次，移出 %d 次", add, rm)
+	}
+}

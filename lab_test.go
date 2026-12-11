@@ -988,9 +988,28 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 		}
 		tt.Frame()
 	}
+	// 页面上别的样例也有「重试」，点和失败图源同一行的那个。
+	line, _ := tt.Find(zh.WorkSearchFailedSources(1, "月見書房"))
+	retried := false
+	for _, el := range tt.AccessAll() {
+		b := el.Bounds
+		if el.Name == zh.CommonRetry() && b.H > 0 && b.Y < line.Y+line.H && line.Y < b.Y+b.H {
+			tt.ClickAt(b.Center())
+			tt.Frame()
+			retried = true
+		}
+	}
+	if !retried {
+		t.Fatal("失败图源那一行没有重试按钮")
+	}
 	ld := lab.workLinks
 	if lab.host.reader != nil || lab.host.screen == screenReader || ld.search.work.linking != 0 || ld.single.work.linking != 0 ||
 		ld.multi.work.writing || ld.same.phase != libraryAddConfirm {
 		t.Fatal("点样例里的按钮动了宿主")
+	}
+	for _, h := range ld.search.work.link.hits {
+		if h.src.name == "月見書房" && h.state != searchFail {
+			t.Fatal("点样例里的重试发起了搜索")
+		}
 	}
 }
