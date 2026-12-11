@@ -372,8 +372,12 @@ func (a *app) leaveReader() {
 	a.progress().Flush()
 	a.resetReaderUpscale()
 	var d *detail
-	if a.reader != nil {
-		d = a.reader.d
+	if r := a.reader; r != nil {
+		d = r.d
+		// 阅读器自带的作品详情随阅读器作废：在途的归属查询不再回来
+		if r.home != nil && r.home != a.detail {
+			r.home.cancelWorkDetail()
+		}
 	}
 	a.reader, a.screen = nil, a.home()
 	a.syncAwake()

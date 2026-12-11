@@ -90,7 +90,7 @@ func workForManga(ctx context.Context, works backend.Works, mangaID int) (backen
 
 func (a *app) refreshWorkDetail(d *detail) {
 	w := d.work
-	if w == nil || w.ctx.Err() != nil || w.writing || a.detail != d {
+	if w == nil || w.ctx.Err() != nil || w.writing || !a.hosts(d) {
 		return
 	}
 	conn := a.conn
@@ -115,7 +115,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			}
 		}
 		return func() {
-			if a.detail != d || query != w.query || w.writing {
+			if !a.hosts(d) || query != w.query || w.writing {
 				return
 			}
 			w.loading, w.loadErr = false, err

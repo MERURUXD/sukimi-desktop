@@ -375,3 +375,30 @@ func TestReaderRouteStartsBeforeStepping(t *testing.T) {
 	u.click(zh.ReaderNextChapter())
 	u.until("换到 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
 }
+
+// 不经详情页（首页、历史、更新、下载）打开多来源作品的一话：阅读器自带作品详情、自己取各成员的章节，
+// 读完 A 的第 10 话照样换到 B 的第 11 话；关掉阅读器后它随之作废。
+func TestReaderRouteWithoutDetail(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	d := u.a.detail
+	id := d.chapters[slices.IndexFunc(d.chapters, func(c chapter) bool { return c.name == "第10话" })].id
+	act(func() { u.a.closeDetail() })()
+	u.settle()
+	act(func() {
+		u.a.readChapterByID(u.a.mangaRef(u.ids[0], "潮汐", ""), id, entryKey(entryHistory, id), func() {})
+	})()
+	u.until("打开 A 的第 10 话", func() bool { return u.reading(0, "第10话", 1) })
+	if u.a.detail != nil {
+		t.Fatal("不该为此打开详情页")
+	}
+	u.until("纠错菜单出现：作品有几个来源", func() bool { return u.tt.HasText(zh.ReaderRouteMenu()) })
+	u.readThrough()
+	u.until("换到 B 的第 11 话", func() bool {
+		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderRouteSwitched("纸上书店"))
+	})
+	home := u.a.reader.home
+	act(func() { u.a.leaveReader() })()
+	if len(u.a.workHomes()) != 0 || home.work.ctx.Err() == nil {
+		t.Fatal("关掉阅读器后，它自带的作品详情应作废")
+	}
+}
