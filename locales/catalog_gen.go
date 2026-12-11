@@ -26603,6 +26603,78 @@ func (msgs Messages) LabComposeDetail() string {
 	return Catalog.Format(msgs.locale, "labComposeDetail", nil)
 }
 
+// LabChaptersSingle says "章节列表 · 单来源"
+// in the language the app shows.
+func LabChaptersSingle() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersSingle() })
+}
+
+// LabChaptersSingle says "章节列表 · 单来源"
+// in the language of msgs.
+func (msgs Messages) LabChaptersSingle() string {
+	return Catalog.Format(msgs.locale, "labChaptersSingle", nil)
+}
+
+// LabChaptersUnified says "章节列表 · 全部来源，展开版本"
+// in the language the app shows.
+func LabChaptersUnified() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersUnified() })
+}
+
+// LabChaptersUnified says "章节列表 · 全部来源，展开版本"
+// in the language of msgs.
+func (msgs Messages) LabChaptersUnified() string {
+	return Catalog.Format(msgs.locale, "labChaptersUnified", nil)
+}
+
+// LabChaptersConflict says "章节列表 · 冲突区"
+// in the language the app shows.
+func LabChaptersConflict() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersConflict() })
+}
+
+// LabChaptersConflict says "章节列表 · 冲突区"
+// in the language of msgs.
+func (msgs Messages) LabChaptersConflict() string {
+	return Catalog.Format(msgs.locale, "labChaptersConflict", nil)
+}
+
+// LabChaptersSection says "章节列表 · 结构不同的来源"
+// in the language the app shows.
+func LabChaptersSection() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersSection() })
+}
+
+// LabChaptersSection says "章节列表 · 结构不同的来源"
+// in the language of msgs.
+func (msgs Messages) LabChaptersSection() string {
+	return Catalog.Format(msgs.locale, "labChaptersSection", nil)
+}
+
+// LabChaptersPartial says "章节列表 · 部分来源未载入"
+// in the language the app shows.
+func LabChaptersPartial() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersPartial() })
+}
+
+// LabChaptersPartial says "章节列表 · 部分来源未载入"
+// in the language of msgs.
+func (msgs Messages) LabChaptersPartial() string {
+	return Catalog.Format(msgs.locale, "labChaptersPartial", nil)
+}
+
+// LabChaptersFailedFixture says "虚构的载入失败"
+// in the language the app shows.
+func LabChaptersFailedFixture() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersFailedFixture() })
+}
+
+// LabChaptersFailedFixture says "虚构的载入失败"
+// in the language of msgs.
+func (msgs Messages) LabChaptersFailedFixture() string {
+	return Catalog.Format(msgs.locale, "labChaptersFailedFixture", nil)
+}
+
 // LabNavCharts says "数据与图表"
 // in the language the app shows.
 func LabNavCharts() string {

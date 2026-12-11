@@ -20,6 +20,7 @@ func (l *labState) composePage() {
 	l.labSpecimen(m.LabComposeDetail(), "solidFace · coverAccent · iconPill · chip", func() {
 		l.composeDetail()
 	})
+	l.chapterSpecimens()
 }
 
 func (l *labState) composeSettings() {

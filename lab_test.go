@@ -635,7 +635,7 @@ func TestComponentLabShots(t *testing.T) {
 
 	// 组合场景（浅色、深色画布；页面较长，临时拉高窗口）
 	lab.page = labCompose
-	tt.Resize(float32(1280), float32(1500))
+	tt.Resize(float32(1280), float32(4600))
 	lab.dark = false
 	save("10-compose-light")
 	lab.dark = true

@@ -145,8 +145,10 @@ type labState struct {
 	cardsPicking bool
 	cardsPicked  map[int]bool
 	sampleCovers []*ui.Bitmap
-	samplePal    flowPalette
-	flowStart    time.Time
+	// chapterSamples 是章节列表样例的虚构作品，建一次，展开、筛选、多选跟着留下
+	chapterSamples map[string]*detail
+	samplePal      flowPalette
+	flowStart      time.Time
 
 	// Overlays
 	popOpen        bool
