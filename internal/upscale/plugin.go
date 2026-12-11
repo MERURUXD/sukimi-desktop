@@ -2,6 +2,7 @@ package upscale
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -68,7 +69,7 @@ func NewManagerWith(root string, client *http.Client, engines []EngineSpec) *Man
 		client = &http.Client{}
 	}
 	if len(engines) == 0 {
-		engines = defaultEngines
+		engines = platformEngines()
 	}
 	cat := make(map[EngineID]EngineSpec, len(engines))
 	order := make([]EngineID, 0, len(engines))
@@ -125,18 +126,19 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 		return EngineInstall{}, false
 	}
 	var mf installManifest
-	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version {
+	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version ||
+		!strings.EqualFold(mf.SHA256, spec.SHA256) {
 		return EngineInstall{}, false
 	}
 	var exePath string
 	if spec.Executable != "" {
 		exePath = filepath.Join(dir, filepath.FromSlash(spec.Executable))
-		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		if !validPluginFile(exePath) {
 			return EngineInstall{}, false
 		}
 	}
 	for _, reqFile := range spec.RequiredFiles {
-		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+		if !validPluginFile(filepath.Join(dir, filepath.FromSlash(reqFile))) {
 			return EngineInstall{}, false
 		}
 	}
@@ -211,6 +213,9 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 	if err := zipFile.Close(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	stageDir, err := os.MkdirTemp(m.root, ".stage-"+string(id)+"-*")
 	if err != nil {
@@ -232,7 +237,11 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 		if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.Rename(zipPath, dstPath); err != nil {
+		if spec.zipModel != nil {
+			if err := inflateModel(zipPath, dstPath); err != nil {
+				return err
+			}
+		} else if err := os.Rename(zipPath, dstPath); err != nil {
 			f, openErr := os.Open(zipPath)
 			if openErr != nil {
 				return openErr
@@ -251,7 +260,9 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 	if err := validateAndStamp(stageDir, spec); err != nil {
 		return err
 	}
-
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := swapDir(stageDir, m.engineDir(id), m.root, string(id)); err != nil {
 		return err
 	}
@@ -316,33 +327,57 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 	if err != nil {
 		return err
 	}
+	if part := spec.zipModel; part != nil {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", part.offset, part.offset+spec.ArchiveBytes-1))
+		req.Header.Set("Accept-Encoding", "identity")
+	}
 	res, err := m.httpClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("upscale: download failed with HTTP %d", res.StatusCode)
-	}
-	if res.ContentLength > MaxArchiveBytes {
-		return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, MaxArchiveBytes)
-	}
-	total := res.ContentLength
-	if total <= 0 {
-		total = spec.ArchiveBytes
+	body := io.Reader(res.Body)
+	limit, total := int64(MaxArchiveBytes), res.ContentLength
+	if part := spec.zipModel; part != nil {
+		limit, total = spec.ArchiveBytes, spec.ArchiveBytes
+		switch res.StatusCode {
+		case http.StatusPartialContent:
+			want := fmt.Sprintf("bytes %d-%d/%d", part.offset, part.offset+limit-1, part.assetSize)
+			if res.Header.Get("Content-Range") != want {
+				return fmt.Errorf("%w: unexpected model content range", ErrUnsafeArchive)
+			}
+		case http.StatusOK:
+			// A proxy may ignore Range. Read only through the selected member.
+			if _, err := io.CopyN(io.Discard, body, part.offset); err != nil {
+				return err
+			}
+			body = io.LimitReader(body, limit)
+		default:
+			return fmt.Errorf("upscale: download failed with HTTP %d", res.StatusCode)
+		}
+	} else {
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("upscale: download failed with HTTP %d", res.StatusCode)
+		}
+		if total > limit {
+			return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, limit)
+		}
+		if total <= 0 {
+			total = spec.ArchiveBytes
+		}
 	}
 
 	hasher := sha256.New()
-	limited := io.LimitReader(res.Body, MaxArchiveBytes+1)
+	limited := io.LimitReader(body, limit+1)
 	buf := make([]byte, 64<<10)
 	var done int64
 	for {
 		n, readErr := limited.Read(buf)
 		if n > 0 {
 			done += int64(n)
-			if done > MaxArchiveBytes {
-				return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, MaxArchiveBytes)
+			if done > limit {
+				return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, limit)
 			}
 			if _, err := dst.Write(buf[:n]); err != nil {
 				return err
@@ -367,6 +402,18 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 		return fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, gotSum, spec.SHA256)
 	}
 	return nil
+}
+
+func inflateModel(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r := flate.NewReader(f)
+	defer r.Close()
+	_, err = copyLimitedFile(dst, r, MaxExtractedBytes)
+	return err
 }
 
 func extractSafeZip(zipPath, dstDir string) error {
@@ -498,15 +545,20 @@ func copyLimitedFile(outPath string, rc io.Reader, remaining int64) (int64, erro
 	return n, nil
 }
 
+func validPluginFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0
+}
+
 func validateAndStamp(stageDir string, spec EngineSpec) error {
 	if spec.Executable != "" {
 		exePath := filepath.Join(stageDir, filepath.FromSlash(spec.Executable))
-		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		if !validPluginFile(exePath) {
 			return fmt.Errorf("upscale: missing executable %s", spec.Executable)
 		}
 	}
 	for _, reqFile := range spec.RequiredFiles {
-		if info, err := os.Stat(filepath.Join(stageDir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+		if !validPluginFile(filepath.Join(stageDir, filepath.FromSlash(reqFile))) {
 			return fmt.Errorf("upscale: missing required file %s", reqFile)
 		}
 	}

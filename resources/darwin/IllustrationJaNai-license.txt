@@ -1,0 +1,4 @@
+IllustrationJaNai V3detail SPAN S 40k (2×)
+Source: https://github.com/the-database/MangaJaNai/releases/tag/3.0.0
+License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/

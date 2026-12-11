@@ -335,8 +335,8 @@ func (t *execWorkerTransport) Wait() error {
 	return t.waitErr
 }
 
-// ONNXRunner 通过常驻隐藏工作子进程执行 ONNX Runtime (DirectML / CPU) 超分推理。
-// 会话在翻页期间常驻复用，闲置自动回收显存，卸载插件或退出应用时主动关闭以释放 DLL 与模型句柄。
+// ONNXRunner 通过常驻隐藏工作子进程执行 ONNX Runtime 超分推理。
+// 会话在翻页期间常驻复用，闲置自动回收显存，卸载插件或退出应用时主动关闭以释放运行时与模型句柄。
 type ONNXRunner struct {
 	manager     *Manager
 	gpuID       int
@@ -354,7 +354,7 @@ type ONNXRunner struct {
 	reqSeq    atomic.Uint64
 }
 
-// NewONNXRunner 创建基于当前可执行文件常驻子进程的 ONNX DirectML 执行器。
+// NewONNXRunner 创建基于当前可执行文件常驻子进程的 ONNX 执行器。
 func NewONNXRunner(m *Manager, gpuID int) *ONNXRunner {
 	return &ONNXRunner{
 		manager:     m,
@@ -375,12 +375,13 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 	if len(items) == 0 {
 		return map[string][]byte{}, nil
 	}
-	spec, ok := LookupModel(model)
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnknownModel, model)
-	}
 	if r.manager == nil {
 		return nil, ErrEngineNotInstalled
+	}
+	_, coreML := r.manager.Lookup(EngineCoreML)
+	spec, ok := modelForBackend(model, coreML)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownModel, model)
 	}
 	modelInst, ok := r.manager.Installed(spec.Engine)
 	if !ok {
@@ -615,7 +616,7 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 
 // StopEngine 在卸载或重装任意 ONNX 组件前主动停止常驻子进程，确保 Windows 释放 DLL 与模型文件句柄。
 func (r *ONNXRunner) StopEngine(id EngineID) {
-	if id == EngineDirectML || id == EngineAnimeSharpV4 {
+	if id == EngineDirectML || id == EngineAnimeSharpV4 || id == EngineCoreML {
 		r.stopWorker(false)
 	}
 }

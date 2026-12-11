@@ -29087,6 +29087,30 @@ func (msgs Messages) ReaderEnhanceAI() string {
 	return Catalog.Format(msgs.locale, "readerEnhanceAI", nil)
 }
 
+// SettingsUpscaleEngineCoreML says "轻量超分模型（IllustrationJaNai SPAN）"
+// in the language the app shows.
+func SettingsUpscaleEngineCoreML() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreML() })
+}
+
+// SettingsUpscaleEngineCoreML says "轻量超分模型（IllustrationJaNai SPAN）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineCoreML() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreML", nil)
+}
+
+// SettingsUpscaleEngineCoreMLHint says "通过 Apple 神经网络引擎加速，适用于黑白与彩色页面"
+// in the language the app shows.
+func SettingsUpscaleEngineCoreMLHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreMLHint() })
+}
+
+// SettingsUpscaleEngineCoreMLHint says "通过 Apple 神经网络引擎加速，适用于黑白与彩色页面"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineCoreMLHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLHint", nil)
+}
+
 // SettingsUpscaleEngineDirectML says "基础超分引擎（DirectML）"
 // in the language the app shows.
 func SettingsUpscaleEngineDirectML() string {

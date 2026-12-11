@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,19 @@ func OpenCache(root string, server backend.Instance) *Cache {
 
 // CacheKey 计算唯一缓存键（章节、页号、模型与原图内容哈希）。
 func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
+	return cacheKey(chapter, page, model, contentHash, "")
+}
+
+// CacheKeyForModel isolates the output of the Core ML model from existing DirectML entries.
+func CacheKeyForModel(chapter, page int, model ModelID, contentHash [32]byte, installed map[EngineID]bool) string {
+	var variant string
+	if installed[EngineCoreML] {
+		variant = "coreml/" + coreMLRuntimeVersion + "/" + coreMLModelFormat + "/" + coreMLComputeUnits + "/" + strconv.Itoa(coreMLTile) + "/" + coreMLEngine.SHA256
+	}
+	return cacheKey(chapter, page, model, contentHash, variant)
+}
+
+func cacheKey(chapter, page int, model ModelID, contentHash [32]byte, variant string) string {
 	h := sha256.New()
 	var buf [16]byte
 	binary.BigEndian.PutUint64(buf[0:8], uint64(chapter))
@@ -49,6 +63,7 @@ func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
 	if spec, ok := LookupModel(model); ok && spec.CacheRev > 0 {
 		h.Write([]byte{spec.CacheRev})
 	}
+	h.Write([]byte(variant))
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
