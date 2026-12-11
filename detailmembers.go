@@ -29,8 +29,9 @@ func (d *detail) member(id int) *detail {
 	return d.work.others[id]
 }
 
-// workHomes 是此刻开着的作品详情：详情页上的，和阅读器的。从首页、历史、更新等处不经详情页打开阅读器时，
-// 阅读器自带一份（openChapterAlone），同样载入各成员的章节，关掉阅读器就作废。
+// workHomes 是此刻开着的作品详情：详情页上的，阅读器的，和续读时等着规划下一话的（resumeWork）。
+// 从首页、历史、更新等处不经详情页打开阅读器时，阅读器自带一份（openChapterAlone），同样载入各成员的章节，
+// 关掉阅读器就作废。
 func (a *app) workHomes() []*detail {
 	var hs []*detail
 	if a.detail != nil {
@@ -38,6 +39,9 @@ func (a *app) workHomes() []*detail {
 	}
 	if r := a.reader; r != nil && r.home != nil && r.home != a.detail {
 		hs = append(hs, r.home)
+	}
+	if rs := a.resuming; rs != nil && !slices.Contains(hs, rs.home) {
+		hs = append(hs, rs.home)
 	}
 	return hs
 }
@@ -176,6 +180,7 @@ func (a *app) memberLoaded(md *detail) {
 	if r := a.reader; r != nil && r.home != nil && len(r.pages) > 0 && r.home.member(md.m.id) == md {
 		a.readerMoved()
 	}
+	a.resumeCheck()
 }
 
 // memberSummary 是成员的资料；归属查询没带回它的资料时只有 id。

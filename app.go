@@ -180,6 +180,7 @@ type app struct {
 	reduceMotion    bool         // 点击回调内无法读取 Context，每帧缓存
 	afterClick      func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
 	readerRequest   int
+	resuming        *resume    // 续读时在等作品各成员的章节、好规划下一话
 	metaWrites      metaWriter // 按作品记住的阅读方式，写往服务端的队列
 	layoutIndex     *layoutIndex
 	bookmarks       bookmarkState

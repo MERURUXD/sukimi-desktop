@@ -1360,6 +1360,7 @@
   "readerRouteReturned": "Back to {source}",
   "readerRouteLoading": "Loading chapters from other sources",
   "readerRouteUnsure": "Chapters from some sources didn't load, so there may be more chapters",
+  "workResumeUnsure": "Couldn't determine the next chapter. Choose one from the chapter list.",
   "readerRouteAskTitle": "Choose the next chapter",
   "readerRouteAskConflict": "These chapters are split differently across sources, so it's unclear which ones match.",
   "readerRouteAskBoundary": "{source} is missing the next chapter, and other sources can't be matched reliably here.",

@@ -324,9 +324,18 @@ const (
 
 // 不经详情页直接拉取章节列表并打开指定话；无论成功失败都会调用 done。
 func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
+	a.detailForReading(m, chapterID, from, done, func(d *detail) {
+		done()
+		a.openChapterAlone(d, d.indexOf(chapterID), from)
+	})
+}
+
+// detailForReading 为不经详情页阅读取 m 的章节列表，要有 chapterID 这一话：存过详情、里面也有这一话就按快照，
+// 随后取最新的补上；否则等服务端。取到交给 then，没取到或被别的打开顶替时叫 failed（都只叫一次）。
+func (a *app) detailForReading(m *manga, chapterID int, from string, failed func(), then func(d *detail)) {
 	if a.libraryWriting {
 		a.say(a.messages().UpdatesBusy())
-		done()
+		failed()
 		return
 	}
 	a.enterFrom(from)
@@ -346,33 +355,36 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 		if snap, ok := loadDetailSnap(snaps, server, s.Kind(), m.id); ok &&
 			slices.ContainsFunc(snap.Chapters, func(c chapterSnap) bool { return c.ID == chapterID }) {
 			return func() {
-				done()
 				if request != a.readerRequest {
+					failed()
 					return
 				}
 				snap.fill(d)
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
-				a.openChapterAlone(d, d.indexOf(chapterID), from)
+				then(d)
 				a.refreshDetail(d)
 			}
 		}
 		r, err := s.MangaDetail(ctx, m.id, false)
 		return func() {
-			done()
 			if request != a.readerRequest {
+				failed()
 				return
 			}
 			if err != nil {
+				failed()
 				a.fail(a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			d.fill(r)
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
-			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }); i >= 0 {
-				a.openChapterAlone(d, i, from)
+			if d.indexOf(chapterID) < 0 {
+				failed()
+				return
 			}
+			then(d)
 		}
 	})
 }

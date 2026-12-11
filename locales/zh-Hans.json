@@ -2313,6 +2313,7 @@
   "readerRouteReturned": "回到 {source}",
   "readerRouteLoading": "正在载入其他来源的章节",
   "readerRouteUnsure": "部分来源的章节未能载入，无法确认是否还有下一话",
+  "workResumeUnsure": "无法自动确定下一话，请在章节列表中选择",
   "readerRouteAskTitle": "接下来读哪一话",
   "readerRouteAskConflict": "这几话在各来源中分法不同，无法确认哪些内容相同。",
   "readerRouteAskBoundary": "{source} 缺下一话，其他来源在此处的章节无法可靠对应。",

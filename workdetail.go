@@ -118,6 +118,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			if !a.hosts(d) || query != w.query || w.writing {
 				return
 			}
+			defer a.resumeCheck()
 			w.loading, w.loadErr = false, err
 			if !membershipKnown {
 				w.supported = w.supported || supported
@@ -755,6 +756,8 @@ type workReadTarget struct {
 	detail      backend.MangaDetail
 	chapterID   int
 	unavailable bool
+	// after 是读完的那一话：作品有几个来源时，下一话在打开前按会话路径定（resumeWork），chapterID 只是单个来源的
+	after int
 }
 
 func (a *app) readWorkSource(d *detail, sum backend.Manga) {
@@ -794,25 +797,45 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 				a.fail(m.WorkContinueFailed(errorDetail(m, err)))
 			case a.progressChanges.mangas[target.manga.ID].revision > progressRevision:
 				a.startWorkRead(d, mangaID, chapterID, entry)
+			case target.after != 0 && w.multi():
+				w.reading = true
+				a.resumeWork(&resume{
+					home: d, last: workch.Ref{Manga: target.manga.ID, Chapter: target.after}, from: entry,
+					done: func() { w.reading = false },
+					valid: func() bool {
+						return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request
+					},
+					single: func(done func()) {
+						done()
+						a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
+					},
+					unsure: func() { a.say(m.WorkResumeUnsure()) },
+				})
 			default:
-				next := d
-				if target.manga.ID != current {
-					next = a.showDetail(a.workManga(target.manga))
-					if next == nil {
-						return
-					}
-					next.from = d.from
-					a.persistDetail(d)
-				} else if a.libraryWriting {
-					a.say(m.DetailLibraryUpdating())
-					return
-				}
-				w.open = false
-				a.applyDetail(next, target.detail, bookmarkRevision, downloadRevision)
-				a.openChapter(next, next.indexOf(target.chapterID), entry)
+				a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
 			}
 		}
 	})
+}
+
+// openWorkTarget 打开「继续阅读」定下的那一话；在别的成员里时先换到它的详情。
+func (a *app) openWorkTarget(d *detail, target workReadTarget, entry string, bookmarkRevision, downloadRevision uint64) {
+	m, w := a.messages(), d.work
+	next := d
+	if target.manga.ID != d.m.id {
+		next = a.showDetail(a.workManga(target.manga))
+		if next == nil {
+			return
+		}
+		next.from = d.from
+		a.persistDetail(d)
+	} else if a.libraryWriting {
+		a.say(m.DetailLibraryUpdating())
+		return
+	}
+	w.open = false
+	a.applyDetail(next, target.detail, bookmarkRevision, downloadRevision)
+	a.openChapter(next, next.indexOf(target.chapterID), entry)
 }
 
 func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, chapterID int, hasLocal func(int) bool) (workReadTarget, error) {
@@ -875,6 +898,10 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 		if last < 0 || d.chapters[last].missing && !d.chapters[last].downloaded && !hasLocal(latest.ChapterID) {
 			return workReadTarget{unavailable: true}, nil
 		}
+	}
+	// 读完了上一话、作品有几个来源：单个来源的下一话可能越过别的来源才有的那一话，不在这里核对它
+	if chapterID == 0 && latest.ChapterID != 0 && toRead.id != latest.ChapterID && len(group.MangaIDs) > 1 {
+		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, after: latest.ChapterID}, nil
 	}
 	if !toRead.downloaded && !hasLocal(toRead.id) {
 		if toRead.missing {
