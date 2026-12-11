@@ -133,9 +133,12 @@ type reader struct {
 	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；
 	// rt 是多来源作品的会话路径，单来源为 nil。reroute 是换话请求到了时要换上的路径，hint 是顶栏上的换源提示，
 	// ask 是开着的候选面板
-	home          *detail
-	rt            *route
-	reroute       map[step]rerouted
+	home    *detail
+	rt      *route
+	reroute map[step]rerouted
+	// unfinished 是换上新路径时离开、却不算读完的那一话（换了它的版本、回到换来源之前）：
+	// 离开它时不按先后补记读完，换话一落地（trackProgress）就清掉
+	unfinished    step
 	hint          routeHint
 	ask           *routeAsk
 	notice        string
@@ -523,6 +526,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if rerouting && r.rt != nil {
 					r.rt.path = re.path
 					a.setHint(re.hint)
+					if re.keep {
+						r.unfinished = r.cur
+					}
 				}
 			}
 			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置

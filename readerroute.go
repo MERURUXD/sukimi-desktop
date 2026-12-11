@@ -198,6 +198,11 @@ func (a *app) followRoute() {
 		// 成员的章节由详情页去取（refreshWorkDetail → loadMembers），取到时 memberLoaded 叫回阅读器
 		r.rt = &route{home: r.home, dupes: map[int]bool{}}
 		r.rt.path = workch.Start(r.rt.unified(), ref(r.here()))
+		// 此前按单来源预取接上的后几话可能与路径不合（缺的那一话在别的来源）：还没读到的去掉，
+		// 由路径重新预取；在途的单来源预取接不上（fetchChapter 按 after 核对）
+		k := slices.Index(r.path, r.here())
+		r.path = r.path[:k+1]
+		r.pages = slices.DeleteFunc(r.pages, func(p page) bool { return p.step > k })
 		return
 	}
 	rt, s := r.rt, r.here()
@@ -227,10 +232,16 @@ func (a *app) followRoute() {
 type rerouted struct {
 	path workch.Path
 	hint routeHint
+	keep bool // 离开原来那一话不算读完：换的是它的版本，或者退回换来源之前，不是读完往后走
 }
 
 // walk 换到 to 这一话；页取到、换上时路径才换成 path：没取到就还在原来那一话，路径也不变。
 func (a *app) walk(to step, path workch.Path, hint routeHint) {
+	a.reroute(to, rerouted{path: path, hint: hint})
+}
+
+// reroute 同 walk，带上离开原来那一话算不算读完。
+func (a *app) reroute(to step, re rerouted) {
 	r := a.reader
 	if to == r.here() {
 		return
@@ -238,8 +249,8 @@ func (a *app) walk(to step, path workch.Path, hint routeHint) {
 	if r.reroute == nil {
 		r.reroute = map[step]rerouted{}
 	}
-	hint.at = to
-	r.reroute[to] = rerouted{path, hint}
+	re.hint.at = to
+	r.reroute[to] = re
 	a.fetchChapter(r, to, joinReplace)
 }
 
@@ -395,7 +406,7 @@ func (a *app) pickRoute(ask *routeAsk, c workch.Step) {
 	u := rt.unified()
 	if ask.kind == askVersion {
 		if p, ok := rt.path.SwitchVersion(u, ref(ask.at), c.Ref); ok {
-			a.walk(to, p, routeHint{})
+			a.reroute(to, rerouted{path: p, keep: true})
 		}
 		return
 	}
@@ -450,7 +461,7 @@ func (a *app) fixRoute(f routeFix) {
 	case fixBack:
 		if p, st, ok := rt.path.BeforeSwitch(u, ref(s)); ok {
 			if to, ok := rt.at(st.Ref); ok {
-				a.walk(to, p, routeHint{})
+				a.reroute(to, rerouted{path: p, keep: true})
 			}
 		}
 	case fixPick:

@@ -197,6 +197,7 @@ func (a *app) trackProgress() {
 		if r.cur.d != nil {
 			a.leaveChapter(r.cur, s)
 		}
+		r.unfinished = step{}
 		r.back = r.cur.d != nil && r.ahead(s, r.cur)
 		r.cur, r.openedPage, r.turned = s, p.num, false
 		r.tracked = spot{num: -1}
@@ -266,7 +267,8 @@ func (a *app) leaveChapter(from, to step) {
 		return
 	}
 	// 换话可能已经把 from 的页换掉了，页数用跟踪时记下的
-	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, r.ahead(from, to), r.curTotal-1); ok {
+	forward := r.ahead(from, to) && from != r.unfinished
+	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, forward, r.curTotal-1); ok {
 		w.Chapter = from.id
 		sync.Set(w)
 	}

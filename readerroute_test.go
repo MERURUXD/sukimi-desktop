@@ -318,3 +318,43 @@ func TestReaderRouteStripEntersOnRead(t *testing.T) {
 		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderRouteSwitched("纸上书店"))
 	})
 }
+
+// 在冲突区里换版本到后面一行（A 的第 27 话第 1 页换成 B 的第 27 话下）：A 的第 27 话没读完，不记成读完。
+func TestReaderRouteSwitchVersionLeavesUnfinished(t *testing.T) {
+	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
+	parts = append(parts, numbered("第%d话", 28, 30)...)
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts})
+	u.readAt(0, "第27话")
+	u.tt.Advance(time.Second)
+	u.click(zh.ReaderRouteMenu())
+	u.until("纠错菜单", func() bool { return u.tt.HasText(zh.ReaderRouteSwitchVersion()) })
+	u.click(zh.ReaderRouteSwitchVersion())
+	u.until("列出其他版本", func() bool { return u.tt.HasText(zh.ReaderRouteVersionsNote()) })
+	u.click("第27话下 · 灯塔文库")
+	u.until("换成 B 的第 27 话下", func() bool { return u.reading(1, "第27话下", 1) })
+	u.until("写完", u.flushed)
+	if read, last, _ := u.state(0, "第27话"); read || last != 0 {
+		t.Errorf("换版本离开的 A 第 27 话被记成读完：已读 %v，第 %d 页", read, last)
+	}
+}
+
+// 阅读器先按单来源预取接上了 A 的第 12 话，随后才有路径（A 缺第 11 话）：还没读到的预取作废，
+// 读完第 10 话接着读 B 补的第 11 话，不悄悄跳过。
+func TestReaderRouteRevalidatesPrefetch(t *testing.T) {
+	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 10), "第12话")...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	r := u.a.reader
+	md := u.a.detail.member(u.ids[0])
+	i := slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == "第12话" })
+	act(func() {
+		r.rt = nil // 作品有几个来源还不知道时打开的阅读器：没有路径，按来源顺序预取
+		u.a.fetchChapter(r, step{d: md, id: md.chapters[i].id}, joinAppend)
+	})()
+	u.until("按来源顺序预取接上了第 12 话", func() bool { return len(r.fetching) == 0 && len(r.path) == 2 })
+	act(u.a.readerMoved)() // 成员的章节到了，阅读器被叫回，此时才有路径
+	if r.rt == nil || len(r.path) != 1 {
+		t.Fatalf("启用路径后预取的第 12 话应作废：路径 %v，接着 %d 话", r.rt != nil, len(r.path))
+	}
+	u.readThrough()
+	u.until("补读 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
+}
