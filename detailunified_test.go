@@ -109,6 +109,10 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		if u.pages.Load() && servePages(w, r) {
 			return
 		}
+		if u.pages.Load() && r.Method == http.MethodGet && r.URL.Path == "/api/v1/sources" {
+			serveSourcesAvailable(w, r, inner)
+			return
+		}
 		inner.ServeHTTP(w, r)
 	})))
 	t.Cleanup(func() {

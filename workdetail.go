@@ -798,10 +798,15 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 			case a.progressChanges.mangas[target.manga.ID].revision > progressRevision:
 				a.startWorkRead(d, mangaID, chapterID, entry)
 			case target.after != 0 && w.multi():
+				// 解析时取到的那一部是最新的：先换上，规划按它（详情上的可能还是旧的，缺了刚出的话）
+				if md := d.member(target.manga.ID); md != nil {
+					a.applyDetail(md, target.detail, bookmarkRevision, downloadRevision)
+				}
 				w.reading = true
 				a.resumeWork(&resume{
 					home: d, last: workch.Ref{Manga: target.manga.ID, Chapter: target.after}, from: entry,
 					done: func() { w.reading = false },
+					open: func(to step, st readerStart) { a.openWorkStep(d, to, st, entry, request) },
 					valid: func() bool {
 						return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request
 					},
@@ -813,6 +818,32 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 				})
 			default:
 				a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
+			}
+		}
+	})
+}
+
+// openWorkStep 打开续读按路径定下的那一话：同解析单个来源的下一话一样先核对读得了，撤下了或图源没装就请读者选。
+func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, request int) {
+	w, conn, store, ch := d.work, a.conn, a.offStore(), to.chapter()
+	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
+	w.reading = true
+	a.later(func() func() {
+		ok, err := readable(w.ctx, conn, ch, to.d.m.source, hasLocal)
+		return func() {
+			w.reading = false
+			if a.shownDetail() != d || a.screen != screenMain || a.readerRequest != request {
+				return
+			}
+			m := a.messages()
+			switch {
+			case err != nil:
+				a.fail(m.WorkContinueFailed(errorDetail(m, err)))
+			case !ok:
+				w.open, w.mode = true, workSheetChooseRead
+				a.refreshWorkDetail(d)
+			default:
+				a.openReaderAt(to.d, to.d.indexOf(to.id), entry, st)
 			}
 		}
 	})
@@ -903,21 +934,28 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	if chapterID == 0 && latest.ChapterID != 0 && toRead.id != latest.ChapterID && len(group.MangaIDs) > 1 {
 		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, after: latest.ChapterID}, nil
 	}
-	if !toRead.downloaded && !hasLocal(toRead.id) {
-		if toRead.missing {
-			return workReadTarget{unavailable: true}, nil
-		}
-		if sourceID != "" {
-			sources, err := conn.Sources(ctx)
-			if err != nil {
-				return target, err
-			}
-			if !slices.ContainsFunc(sources, func(src backend.Source) bool { return src.ID == sourceID }) {
-				return workReadTarget{unavailable: true}, nil
-			}
-		}
+	if ok, err := readable(ctx, conn, toRead, sourceID, hasLocal); err != nil || !ok {
+		return workReadTarget{unavailable: err == nil}, err
 	}
 	return workReadTarget{manga: sum, detail: data, chapterID: toRead.id}, nil
+}
+
+// readable 说 ch 读得了：已下载或有本机副本，或者没撤下、图源（sourceID，空为不查）还装着。
+func readable(ctx context.Context, conn backend.Conn, ch chapter, sourceID string, hasLocal func(int) bool) (bool, error) {
+	if ch.downloaded || hasLocal(ch.id) {
+		return true, nil
+	}
+	if ch.missing {
+		return false, nil
+	}
+	if sourceID == "" {
+		return true, nil
+	}
+	sources, err := conn.Sources(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(sources, func(src backend.Source) bool { return src.ID == sourceID }), nil
 }
 
 type workActivity struct {

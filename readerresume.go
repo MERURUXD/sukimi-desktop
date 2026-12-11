@@ -18,6 +18,8 @@ type resume struct {
 	// single 是作品其实只有一个来源时照旧的打开；unsure 是规划不出可靠的下一话时退回章节列表
 	single func(done func())
 	unsure func()
+	// open 打开定下的那一话；为空时直接开
+	open func(to step, st readerStart)
 }
 
 // multiWork 说 id 在书库里的多来源作品里：只看手上的分组投影，不发请求。
@@ -118,7 +120,10 @@ func (a *app) resumeCheck() {
 	}
 	// 作品详情交给阅读器（打开没成时由 openReaderAt 作废），这里只收起
 	a.endResume(rs)
-	a.openReaderAt(o.to.d, o.to.d.indexOf(o.to.id), rs.from, readerStart{
-		home: rs.home, path: p.Enter(u, o.next.Step), hint: hintOf(o.to, o.next),
-	})
+	st := readerStart{home: rs.home, path: p.Enter(u, o.next.Step), hint: hintOf(o.to, o.next)}
+	if rs.open != nil {
+		rs.open(o.to, st)
+		return
+	}
+	a.openReaderAt(o.to.d, o.to.d.indexOf(o.to.id), rs.from, st)
 }

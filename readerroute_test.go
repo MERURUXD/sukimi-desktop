@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,6 +53,22 @@ func servePages(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(fakePage(ch, n))
 	return true
+}
+
+// serveSourcesAvailable 把备份带来的图源都报成装着插件的：给了页就当它们读得了，同真服务端装了插件时。
+func serveSourcesAvailable(w http.ResponseWriter, r *http.Request, inner http.Handler) {
+	rec := httptest.NewRecorder()
+	inner.ServeHTTP(rec, r)
+	var srcs []api.Source
+	if err := json.Unmarshal(rec.Body.Bytes(), &srcs); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	for i := range srcs {
+		srcs[i].Available = true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(srcs)
 }
 
 var fakePages sync.Map
@@ -496,5 +517,60 @@ func TestDetailResumeFillsGap(t *testing.T) {
 	})
 	if u.a.resuming != nil || u.a.detail.work.reading {
 		t.Fatal("打开后续读该收起")
+	}
+}
+
+// readThroughOnly 读完 A 的 name 这一话（写下读完）就退出阅读器，回到详情，不接着读下一话。
+func (u *unifiedHarness) readThroughOnly(name string) {
+	u.t.Helper()
+	u.readAt(0, name)
+	for range routePages - 1 {
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+	}
+	u.until("读到末页并写下读完", func() bool {
+		read, _, _ := u.state(0, name)
+		return u.reading(0, name, routePages) && u.flushed() && read
+	})
+	act(func() { u.a.leaveReader() })()
+	u.settle()
+}
+
+// 续读定下的那一话撤下了、也没有副本：不打开阅读器，同解析单个来源时一样请读者选。
+func TestDetailResumeChecksDestination(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readThroughOnly("第9话")
+	act(func() {
+		md := u.a.detail.member(u.ids[1])
+		md.chapters[slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == "第 10 话" })].missing = true
+	})()
+	u.settle()
+	u.click(zh.CommonContinueReading())
+	u.until("请读者选", func() bool {
+		w := u.a.detail.work
+		return w.open && w.mode == workSheetChooseRead && !w.reading
+	})
+	if u.a.reader != nil {
+		t.Fatal("撤下了的那一话不该打开")
+	}
+}
+
+// 换账号、断开时还在等的续读一并作废：旧会话的作品详情不再算开着的，不会写进新会话的快照。
+func TestResumeDroppedOnSessionReset(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	home := &detail{m: u.a.mangaRef(u.ids[0], "潮汐", "")}
+	act(func() {
+		u.a.resumeWork(&resume{
+			home: home, last: workch.Ref{Manga: u.ids[0], Chapter: 1},
+			valid: func() bool { return true }, done: func() {}, single: func(func()) {}, unsure: func() {},
+		})
+		if !slices.Contains(u.a.liveDetails(), home) {
+			t.Error("续读等着的作品详情应算开着的")
+		}
+		u.a.resetSession()
+	})()
+	if u.a.resuming != nil || slices.Contains(u.a.liveDetails(), home) {
+		t.Fatal("重置会话后续读应作废")
 	}
 }
