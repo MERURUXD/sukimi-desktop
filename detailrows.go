@@ -157,14 +157,14 @@ func (a *app) chapterHead(d *detail) {
 				failBlock(v.waiting.err(m), act(func() { a.loadMembers(d) }))
 			})
 			return
-		case v.mode == listSource || v.mode == listUnified && v.loaded == 0:
+		case v.loading:
 			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(m.CommonLoading()) })
 			return
 		}
 		var empty string
 		switch {
-		case v.counts[0] == 0 && v.mode == listUnified && v.partial:
-			// 载入了的成员都没有章节，别的还没到：不说「暂无章节」
+		case v.counts[0] == 0 && v.partial:
+			// 载入了的成员都没有章节，其余的没取到（上面说了）：不说「暂无章节」
 			return
 		case v.counts[0] == 0:
 			empty = m.DetailNoChapters()
@@ -234,8 +234,8 @@ func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
 			if w.view == id {
 				return
 			}
+			// 筛选与展开沿用；多选按行的身份记，换了列表认不出，退出多选
 			w.view = id
-			d.filter, w.expanded = 0, nil
 			if d.picking {
 				d.togglePicking()
 			}

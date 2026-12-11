@@ -247,6 +247,11 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 		return v.mode == listSource && len(v.lines) == 30 && u.tt.HasText(zh.DetailSourcePicker("纸上书店")) &&
 			u.tt.HasText(zh.DetailChapterSummary(30, 30)) && !u.tt.HasText(zh.DetailOnlyIn("纸上书店"))
 	})
+	u.click(zh.DetailChapterFilterBookmarked(0))
+	u.until("筛空了说没有书签，不转圈", func() bool {
+		return u.tt.HasText(zh.DetailNoChapterBookmarks()) && !u.tt.HasText(zh.CommonLoading())
+	})
+	u.click(zh.DetailChapterFilterAll(30))
 	u.click(zh.DetailSourcePicker("纸上书店"))
 	u.until("来源菜单", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
 	u.click(zh.DetailAllSources())
