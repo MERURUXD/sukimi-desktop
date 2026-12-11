@@ -61,6 +61,8 @@ func TestLibrarySameTitleMatchesWebNormalization(t *testing.T) {
 		{"ΟΣ", "ος"},
 		{"A\u0085B", "a\u0085b"},
 		{"\uFEFF。！？ + ￥", ""},
+		{"今朝搖曳依舊", "今朝摇曳依旧"},
+		{"進擊的巨人", "进击的巨人"},
 	} {
 		if got := titleKey(tc.title); got != tc.want {
 			t.Errorf("%q 的同名比较结果为 %q，应为 %q", tc.title, got, tc.want)

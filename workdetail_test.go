@@ -18,7 +18,7 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	fixture := shikiBook()
-	const firstTitle, otherTitle, otherSource = "星海", "星海单行本", "星海新版图源"
+	const firstTitle, otherTitle, otherSource = "星海", "「星海」", "星海新版图源"
 	fixture.Sources = append(fixture.Sources, shikitest.Source{Name: otherSource, SourceID: 4243})
 	second := fixture.Manga[0]
 	second.Source, second.URL, second.Title = 4243, "/m/star-volume", otherTitle
@@ -45,15 +45,21 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		h.click(zh.DetailMoreActions())
 		h.until("更多菜单中的作品来源", func() bool { return h.tt.HasText(zh.WorkSources()) })
 		h.click(zh.WorkSources())
-		h.until("作品来源面板", func() bool { return h.tt.HasText(zh.WorkLinkSource()) })
+		h.until("作品来源面板", func() bool { return h.tt.HasText(zh.WorkSearchAll()) || h.tt.HasText(zh.WorkLinkMore()) })
+	}
+	otherName := joinNonEmpty(" · ", otherTitle, otherSource)
+	sourceMenu := func(item string) {
+		t.Helper()
+		h.click(zh.WorkSourceActions(otherName))
+		h.until("来源的更多操作", func() bool { return h.tt.HasText(item) })
+		h.click(item)
 	}
 	showSources()
-	h.click(zh.WorkLinkSource())
-	h.until("可搜索来源", func() bool { return h.tt.HasText(zh.WorkSearchSources()) })
-	h.typeInto(zh.WorkSearchSources(), "单行本")
-	h.until("搜索命中已有来源", func() bool { return h.tt.HasText(otherTitle) })
-	h.click(joinNonEmpty(" · ", otherTitle, otherSource))
-	h.until("两个来源已关联", func() bool { return h.tt.HasText(zh.WorkMakePrimary()) && h.tt.HasText(zh.WorkActivity()) })
+	h.until("书库里同名的候选", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) })
+	h.click(zh.WorkLinkNamed(otherName))
+	h.until("两个来源已关联", func() bool {
+		return h.tt.HasText(zh.WorkSourcesCount(2)) && h.tt.HasText(zh.WorkActivity()) && h.tt.HasText(zh.WorkLinkedToast(otherSource))
+	})
 
 	works := h.a.conn.(backend.Works)
 	group, err := works.WorkForManga(t.Context(), original.m.id)
@@ -126,12 +132,12 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		return h.a.screen == screenMain && d != nil && d.m.id == otherID && d.work != nil && !d.work.loading
 	})
 	showSources()
-	h.click(zh.WorkMakePrimary())
+	sourceMenu(zh.WorkMakePrimary())
 	h.until("首选来源已更新", func() bool {
 		w := h.a.detail.work
 		return w.work.PrimaryMangaID == otherID && !w.loading && !w.writing
 	})
-	h.click(zh.WorkUnlinkNamed(joinNonEmpty(" · ", otherTitle, otherSource)))
+	sourceMenu(zh.WorkUnlinkSource())
 	h.until("当前来源已解除", func() bool {
 		w := h.a.detail.work
 		return w.work.ID == 0 && !w.loading && !w.writing

@@ -289,14 +289,27 @@ func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
 }
 
 func miniCover(m *manga, w, h float32) {
+	miniCoverWith(m, w, h, nil)
+}
+
+// workMiniCover 是作品来源与关联里的小封面：搜索结果可能来自任何图源，跟浏览页一样按 NSFW 设置模糊。
+func (a *app) workMiniCover(m *manga, w, h float32) {
+	miniCoverWith(m, w, h, func(img ui.Element) ui.Element { return a.nsfwImage(img, m, false) })
+}
+
+func miniCoverWith(m *manga, w, h float32, wrap func(ui.Element) ui.Element) {
 	ui.Box().Style(style.Width(w), style.Height(h), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
 		ui.Show(live(func() bool { return m != nil && m.image != nil }), func() {
-			ui.Image(live(func() ui.ImageSource {
+			img := ui.Image(live(func() ui.ImageSource {
 				if m == nil {
 					return nil
 				}
 				return m.image
-			})).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})).Fit(ui.Cover).Element
+			if wrap != nil {
+				img = wrap(img)
+			}
+			img.Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
 }
