@@ -541,6 +541,24 @@ func TestScatteredDuplicatesAreAmbiguous(t *testing.T) {
 	}
 }
 
+// 同一来源里两个扫描组拆法不同（甲组两部分、乙组三部分）：同号的部分不当可互换的译本。
+func TestMixedSplitLayoutsInOneSource(t *testing.T) {
+	src := source(1, "灯塔之歌", "Ch.9|甲组", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组", "Ch.10 Part 3|乙组", "Ch.11|甲组")
+	u := Unify(1, []Source{src}, nil)
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match == Same {
+			t.Fatalf("拆法不同的部分被当成同一话的译本\n%s", show(renderAll(u, src)))
+		}
+	}
+	// 拆法相同的照常算译本
+	same := source(2, "灯塔之歌", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组")
+	for _, e := range Unify(2, []Source{same}, nil).Sequences[0].Entries {
+		if e.Match != Same {
+			t.Errorf("拆法相同的部分没并：%+v", e)
+		}
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)

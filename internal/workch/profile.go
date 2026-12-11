@@ -305,10 +305,11 @@ func localsOf(chs []chapter) []local {
 			}
 		}
 	}
+	mixed := mixedLayouts(ls)
 	for i := range ls {
 		l := &ls[i]
 		l.match = matchOf(l.chs)
-		if scattered[i] {
+		if scattered[i] || mixed[l.group] {
 			l.match = Ambiguous
 		}
 		for _, c := range l.chs {
@@ -318,6 +319,41 @@ func localsOf(chs []chapter) []local {
 		}
 	}
 	return ls
+}
+
+// mixedLayouts 是同一来源里各扫描组拆法不同、又有同号部分的整话（甲组拆两部分、乙组拆三部分）：
+// 同号的部分不能当可互换的译本，整话里的每一部分都拿不准，与两个来源拆法不同时一样。
+// 没有同号部分的（甲组只有上、乙组只有下）不会被当成译本，不算。
+func mixedLayouts(ls []local) map[group]bool {
+	layouts := map[group]map[string][]int8{}
+	for _, l := range ls {
+		if l.class == Unknown {
+			continue
+		}
+		if layouts[l.group] == nil {
+			layouts[l.group] = map[string][]int8{}
+		}
+		for _, c := range l.chs {
+			layouts[l.group][c.scan] = append(layouts[l.group][c.scan], l.part)
+		}
+	}
+	var mixed map[group]bool
+	for g, byScan := range layouts {
+		var seen [][]int8
+		for _, parts := range byScan {
+			slices.Sort(parts)
+			for _, o := range seen {
+				if !slices.Equal(o, parts) && slices.ContainsFunc(o, func(x int8) bool { return slices.Contains(parts, x) }) {
+					if mixed == nil {
+						mixed = map[group]bool{}
+					}
+					mixed[g] = true
+				}
+			}
+			seen = append(seen, parts)
+		}
+	}
+	return mixed
 }
 
 // matchOf 判断同一来源里同号的几个版本：扫描组各不相同是同一话的不同译本；扫描组相同或没写，
