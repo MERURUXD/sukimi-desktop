@@ -18,21 +18,28 @@ type exact struct {
 // seqIndex 是判断兼容时对序列的索引。
 type seqIndex struct {
 	unitAt  map[group]int      // 整话（单行本为卷）→ 序列里第一行
+	unitEnd map[group]int      // 整话 → 序列里最后一行：进冲突区的章节挂在这后面
 	exactAt map[exact]int      // 整话的每一部分 → 序列里第一行
 	titled  map[string][]exact // 副标题 → 带它的行
+	decimal map[group][]int    // 小数话 → 序列里的行，判断先后时用 sameDecimal 找会并上的那一行
+	q       *seq
 }
 
 func (q *seq) index() seqIndex {
-	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), exactAt: make(map[exact]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows))}
+	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), unitEnd: make(map[group]int, len(q.rows)), exactAt: make(map[exact]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows)), decimal: map[group][]int{}, q: q}
 	unit := unitClass(q.scheme)
 	for i, r := range q.rows {
 		g := r.group()
+		if g.class == Decimal {
+			x.decimal[g] = append(x.decimal[g], i)
+		}
 		if g.class != unit {
 			continue
 		}
 		if _, seen := x.unitAt[g]; !seen {
 			x.unitAt[g] = i
 		}
+		x.unitEnd[g] = i
 		if _, seen := x.exactAt[exact{g, r.part}]; !seen {
 			x.exactAt[exact{g, r.part}] = i
 		}
@@ -125,34 +132,45 @@ func (x seqIndex) offset(p *profile) (Num, int) {
 }
 
 // overlap 数两边都有的整话，并看它们在来源里的先后与在序列里是否一致。先后按整话比，
-// 也按两边都有的每一部分比：「Part 2」排在「Part 1」前面的来源同样算交叉。
+// 也按会并上的每一行比（整话的每一部分、副标题一致的小数话）：「Part 2」排在「Part 1」前面、
+// 1.5 话排到第 2 话后面的来源同样算交叉。
 func (x seqIndex) overlap(p *profile, k Num) (n int, crossed bool) {
 	var units, parts []pair
-	for g, s := range p.unitAt {
-		if q, ok := x.unitAt[g.shift(k)]; ok {
-			units = append(units, pair{s, q})
-		}
-	}
+	overlapped := map[group]bool{}
 	unit := unitClass(p.scheme)
 	for s, l := range p.locals {
-		if l.class != unit {
-			continue
-		}
-		if q, ok := x.exactAt[exact{l.group.shift(k), l.part}]; ok {
-			parts = append(parts, pair{s, q})
+		g := l.group.shift(k)
+		switch l.class {
+		case unit:
+			// 整话的每一部分都按整话比：「5上、6上、5下」里的 5下 排在 6 之后，同样算交叉
+			if q, ok := x.unitAt[g]; ok {
+				units = append(units, pair{s, q, x.unitEnd[g]})
+				overlapped[g] = true
+			}
+			if q, ok := x.exactAt[exact{g, l.part}]; ok {
+				parts = append(parts, pair{s, q, q})
+			}
+		case Decimal:
+			// 会并上的小数话也要先后一致，只是不算进重叠的整话数
+			if q, ok := x.q.sameDecimal(x.decimal[g], l); ok {
+				parts = append(parts, pair{s, q, q})
+			}
 		}
 	}
-	return len(units), crosses(units) || crosses(parts)
+	return len(overlapped), crosses(units) || crosses(parts)
 }
 
-// pair 是同一章节在来源里与在序列里的位置。
-type pair struct{ s, q int }
+// pair 是同一章节在来源里的位置 s 与在序列里占的行 q…end。整话按它在序列里的第一行到最后一行算：
+// 自己排乱的来源（「10上、11、10下」）让第 10 话跨过第 11 话，另一来源的第 10 话会挂到第 11 话后面。
+type pair struct{ s, q, end int }
 
-// crosses 说按来源里的先后排，序列里的位置是否有不递增的。
+// crosses 说按来源里的先后排，序列里是否有往回走的：后一个的第一行早于前一个的最后一行。
+// 同一整话的几部分对着同一段行，不算。
 func crosses(ps []pair) bool {
 	slices.SortFunc(ps, func(a, b pair) int { return cmp.Compare(a.s, b.s) })
 	for i := 1; i < len(ps); i++ {
-		if ps[i].q <= ps[i-1].q {
+		a, b := ps[i-1], ps[i]
+		if a.q != b.q && b.q <= a.end {
 			return true
 		}
 	}
