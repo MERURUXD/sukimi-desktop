@@ -324,7 +324,8 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 		}
 		a.placeSequence(d, v, si, seq, all, regions)
 	}
-	if len(missing) == 0 && len(v.all) > 0 {
+	// 书库作品卡只信这次从服务端取到的章节：来自快照（fresh 为假）或正在重取的，可能比书库摘要旧
+	if len(missing) == 0 && len(v.all) > 0 && !slices.ContainsFunc(lists, func(md *detail) bool { return !md.fresh || md.refreshing }) {
 		a.noteTally(w.work, a.mainCount(v))
 	}
 }

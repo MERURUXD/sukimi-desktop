@@ -202,3 +202,32 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 		}
 	}
 }
+
+// 合并数只按这次从服务端取到的章节记：有成员还是快照（fresh 为假）或正在重取时不记，作品卡仍用单个来源的数。
+func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
+	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
+	w.click("潮汐之间")
+	w.until("详情载入各来源的章节", func() bool {
+		d := w.a.detail
+		if d == nil || d.loading || d.work == nil || !d.work.multi() {
+			return false
+		}
+		missing, _ := d.membersMissing()
+		return len(missing) == 0
+	})
+	w.settle()
+	d := w.a.detail
+	id := d.work.work.ID
+	if _, ok := w.a.tallies[id]; !ok {
+		t.Fatal("各成员都取到后应记下合并数")
+	}
+	act(func() {
+		delete(w.a.tallies, id)
+		d.member(d.work.work.MangaIDs[1]).fresh = false // 这个成员此刻显示的是快照
+		touch()
+	})()
+	act(func() { w.a.chapterView(d) })()
+	if _, ok := w.a.tallies[id]; ok {
+		t.Fatal("有成员还是快照时记下了合并数")
+	}
+}
