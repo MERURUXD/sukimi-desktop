@@ -197,6 +197,9 @@ func (q *seq) place(locals []local, acts []act) []*row {
 	after := make([][]int, n) // 进冲突区、挂在某行后面的逻辑章节
 	gaps := map[int][]int{}   // 锚所在的行（-1 为开头）→ 落在它后面空档里的逻辑章节
 	last := -1
+	// 挂在同一行后面的两部分之间夹着没并上的章节（「10 Part 1、番外、10 Part 2」）时，把它们一起挂上，
+	// 不让夹在中间的章节落到后一部分之后：since 是最近一次挂到 last 行时 gaps[last] 的长度，没有为 -1
+	since := -1
 	for i, a := range acts {
 		switch a.how {
 		case free:
@@ -208,7 +211,15 @@ func (q *seq) place(locals []local, acts []act) []*row {
 			r.titles = append(r.titles, locals[i].titles...)
 			r.match = Same
 		case attach:
+			if a.at == last && since >= 0 {
+				after[last] = append(after[last], gaps[last][since:]...)
+				gaps[last] = gaps[last][:since]
+			}
 			after[a.at] = append(after[a.at], i)
+		}
+		since = -1
+		if a.how == attach && a.at >= last {
+			since = len(gaps[a.at])
 		}
 		if a.at > last {
 			anchor[a.at] = true

@@ -25,7 +25,7 @@ type chapter struct {
 	ref  Ref
 	scan string
 	label
-	ctx scope // PerVolume 里这一话所在的季、卷，其余方案为零值
+	ctx scope // PerVolume 里这一话所在的季、卷；Volumes 里每季重新数卷时的季；其余为零值
 }
 
 // scope 是按季（卷）重新编号时一话所在的季与卷；没参与重新编号的一项为 0。
@@ -129,20 +129,24 @@ func schemeOf(chs []chapter) Scheme {
 	if unknown*2 > len(chs) {
 		return Opaque
 	}
-	if vols*2 > numbered {
-		return Volumes
-	}
 	season := func(c *chapter) int16 { return c.season }
 	volume := func(c *chapter) int16 { return c.volume }
-	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
-	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号。
-	// 卷在同一季里比：每季各自从第 1 卷起的来源，卷号重复不说明卷内重新编号
 	none := make([]int16, len(chs))
 	seasons := ctxOf(chs, season, true)
 	bySeason := repeats(chs, none, seasons)
 	if !bySeason {
 		seasons = none
 	}
+	if vols*2 > numbered {
+		// 单行本也可能每季从第 1 卷起：记下季，不同季的同号卷不当成同一卷的两个版本
+		for i := range chs {
+			chs[i].ctx = scope{season: seasons[i]}
+		}
+		return Volumes
+	}
+	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
+	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号。
+	// 卷在同一季里比：每季各自从第 1 卷起的来源，卷号重复不说明卷内重新编号
 	byVolume := repeats(chs, seasons, ctxOf(chs, volume, false))
 	if !bySeason && !byVolume {
 		return Continuous
@@ -175,21 +179,22 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
 	return ctx
 }
 
-// repeats 看同一个话号（连同拆分）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
+// repeats 看同一个话号（连同拆分；单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
 // 拆开的话也算：只有「S1 E1 Part 1」「S2 E1 Part 1」这类重复时同样是重新编号。
 func repeats(chs []chapter, outer, inner []int16) bool {
 	type key struct {
 		outer int16
+		class Kind
 		num   Num
 		part  int8
 		last  bool
 	}
 	first := make(map[key]int16, len(chs))
 	for i, c := range chs {
-		if c.kind != Regular && c.kind != Part || inner[i] == 0 {
+		if c.kind != Regular && c.kind != Part && c.kind != Volume || inner[i] == 0 {
 			continue
 		}
-		k := key{outer[i], c.num, c.part, c.last}
+		k := key{outer[i], classOf(c.kind), c.num, c.part, c.last}
 		if was, ok := first[k]; !ok {
 			first[k] = inner[i]
 		} else if was != inner[i] {

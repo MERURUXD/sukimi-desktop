@@ -418,6 +418,32 @@ func TestVolumeResetWithinSeasons(t *testing.T) {
 	}
 }
 
+// 单行本每季从第 1 卷起：不同季的同号卷不当成同一卷的两个版本。
+func TestVolumesResetBySeason(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 Vol.1|甲组", "S1 Vol.2|甲组", "S2 Vol.1|乙组", "S2 Vol.2|乙组")
+	u := Unify(1, []Source{src}, nil)
+	if len(u.Sequences) != 1 || u.Sequences[0].Scheme != Volumes {
+		t.Fatalf("want 一条单行本序列\n%s", show(renderAll(u, src)))
+	}
+	if units, _ := u.Sequences[0].Count(); units != 4 {
+		t.Errorf("计数 %d 卷，want 4\n%s", units, show(renderAll(u, src)))
+	}
+}
+
+// 挂进冲突区的两部分之间夹着番外：番外仍在两部分之间，不被挪到后一部分之后。
+func TestAttachedPartsKeepInterveningChapter(t *testing.T) {
+	whole := source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.11")
+	split := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 1", "番外 灯塔守", "Ch.10 Part 2", "Ch.11")
+	check(t, renderAll(Unify(1, []Source{whole, split}, nil), whole, split), [][]string{{
+		"= A:Ch.9 B:Ch.9",
+		"?1 A:Ch.10",
+		"?1 B:Ch.10 Part 1",
+		"B:番外 灯塔守",
+		"?1 B:Ch.10 Part 2",
+		"= A:Ch.11 B:Ch.11",
+	}})
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)
