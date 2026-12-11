@@ -593,11 +593,15 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 	}
 }
 
-// 随机的单来源：从第一行一直 Go 到 End，依次是每一行的第一个版本；每行一个版本时就是来源里的顺序。
+// 随机的单来源：从第一行一直 Go 到 End，依次是每一行的第一个版本；每行一个版本时就是来源里的顺序
+// （同号同拆分、拿不准的几话聚在第一次出现处，各占一行）。
 func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 2))
 		src := randomSource(r, 1)
+		if len(src.Chapters) == 0 {
+			continue
+		}
 		u := Unify(1, []Source{src}, nil)
 		s := u.Sequences[0]
 		var want, got []Ref
@@ -622,8 +626,8 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 		}
 		if single := !slices.ContainsFunc(s.Entries, func(e Entry) bool { return len(e.Versions) > 1 }); single {
 			var order []Ref
-			for _, c := range src.Chapters {
-				order = append(order, Ref{1, c.ID})
+			for _, l := range profileOf(src).locals {
+				order = append(order, refs(l.chs)...)
 			}
 			if !slices.Equal(got, order) {
 				t.Fatalf("种子 %d：每行一个版本，走的顺序与来源不同", seed)
