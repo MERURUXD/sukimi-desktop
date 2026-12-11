@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/egoist/mygo/style"
@@ -62,8 +63,13 @@ type unifiedHarness struct {
 	ids     []int
 	mu      sync.Mutex
 	blocked map[int]bool
-	pages   atomic.Bool  // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
-	fetches atomic.Int64 // 取过几次成员的章节（GET /api/v1/manga/<id>）
+	slow    map[int]time.Duration // 取这几部的章节时先等一会：让它比别的成员晚到
+	// slowPlugins 是列插件前先等的，slowLists 是这样等了几次。只有核对图源装没装（backend.Conn.Sources）列插件，
+	// 取作品摘要配图源名不列：核对读得了时，读者有空在这之间动别的
+	slowPlugins time.Duration
+	slowLists   atomic.Int32
+	pages       atomic.Bool  // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
+	fetches     atomic.Int64 // 取过几次成员的章节（GET /api/v1/manga/<id>）
 }
 
 func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *unifiedHarness {
@@ -93,13 +99,16 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.mu.Lock()
 		stop := false
+		var wait time.Duration
 		for _, id := range u.ids {
 			if r.Method == http.MethodGet && r.URL.Path == "/api/v1/manga/"+strconv.Itoa(id) {
 				u.fetches.Add(1)
 				stop = stop || u.blocked[id]
+				wait = max(wait, u.slow[id])
 			}
 		}
 		u.mu.Unlock()
+		time.Sleep(wait)
 		if stop {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -112,6 +121,15 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		if u.pages.Load() && r.Method == http.MethodGet && r.URL.Path == "/api/v1/sources" {
 			serveSourcesAvailable(w, r, inner)
 			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/plugins" {
+			u.mu.Lock()
+			wait := u.slowPlugins
+			u.mu.Unlock()
+			if wait > 0 {
+				u.slowLists.Add(1)
+				time.Sleep(wait)
+			}
 		}
 		inner.ServeHTTP(w, r)
 	})))

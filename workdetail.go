@@ -771,6 +771,10 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 	}
 	w.reading, w.actionErr = true, nil
 	request, open, mode := a.readerRequest, w.open, w.mode
+	// 解析、等成员、核对读得了，整个过程中读者换了详情、开了阅读器或动了来源浮层，结果就作废
+	valid := func() bool {
+		return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request && w.open == open && w.mode == mode
+	}
 	conn, store, ctx, current := a.conn, a.offStore(), w.ctx, d.m.id
 	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
 	bookmarkRevision, downloadRevision, progressRevision := a.bookmarkSnapshot(), a.downloadSnapshot(), a.progressSnapshot()
@@ -778,7 +782,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 		target, err := resolveWorkRead(ctx, conn, current, mangaID, chapterID, hasLocal)
 		return func() {
 			w.reading = false
-			if a.shownDetail() != d || a.screen != screenMain || a.readerRequest != request || w.open != open || w.mode != mode {
+			if !valid() {
 				return
 			}
 			m := a.messages()
@@ -805,11 +809,9 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 				w.reading = true
 				a.resumeWork(&resume{
 					home: d, last: workch.Ref{Manga: target.manga.ID, Chapter: target.after}, from: entry,
-					done: func() { w.reading = false },
-					open: func(to step, st readerStart) { a.openWorkStep(d, to, st, entry, request) },
-					valid: func() bool {
-						return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request
-					},
+					done:  func() { w.reading = false },
+					open:  func(to step, st readerStart) { a.openWorkStep(d, to, st, entry, valid) },
+					valid: valid,
 					single: func(done func()) {
 						done()
 						a.openWorkTarget(d, target, entry, bookmarkRevision, downloadRevision)
@@ -824,7 +826,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 }
 
 // openWorkStep 打开续读按路径定下的那一话：同解析单个来源的下一话一样先核对读得了，撤下了或图源没装就请读者选。
-func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, request int) {
+func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, valid func() bool) {
 	w, conn, store, ch := d.work, a.conn, a.offStore(), to.chapter()
 	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
 	w.reading = true
@@ -832,7 +834,7 @@ func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, req
 		ok, err := readable(w.ctx, conn, ch, to.d.m.source, hasLocal)
 		return func() {
 			w.reading = false
-			if a.shownDetail() != d || a.screen != screenMain || a.readerRequest != request {
+			if !valid() {
 				return
 			}
 			m := a.messages()

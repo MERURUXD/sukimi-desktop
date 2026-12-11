@@ -72,6 +72,18 @@ func (a *app) dropResume(rs *resume) {
 	}
 }
 
+// settled 说各成员（含发起的这部）的章节都已从服务端取过：取到了（不是快照），或取不到（规划时算缺）。
+// 快照里可能还没有刚出的那一话，按它规划会说定不下来，或越过它。
+func (rs *resume) settled() bool {
+	for _, id := range rs.home.work.work.MangaIDs {
+		md := rs.home.member(id)
+		if md == nil || md.refreshing || !md.fresh && md.err == nil {
+			return false
+		}
+	}
+	return true
+}
+
 // resumeCheck 在归属、成员的章节到了时看能不能规划了。
 func (a *app) resumeCheck() {
 	rs := a.resuming
@@ -99,8 +111,7 @@ func (a *app) resumeCheck() {
 		rs.unsure()
 		return
 	}
-	missing, failed := rs.home.membersMissing()
-	if rs.home.membersPending(missing, failed) > 0 {
+	if !rs.settled() {
 		return
 	}
 	rt := &route{home: rs.home}

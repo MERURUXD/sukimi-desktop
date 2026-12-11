@@ -465,6 +465,29 @@ func TestHomeResumeFillsGap(t *testing.T) {
 	u.until("上一话沿路径回到 B 的第 10 话", func() bool { return u.reading(1, "第 10 话", 1) })
 }
 
+// 本机快照里 A 只到第 9 话，服务端已经出了第 10 话：从首页续读等 A 的最新列表到了才规划，接着读 A 的第 10 话，
+// 不按快照以为 A 缺这一话、从 B 补。
+func TestHomeResumeWaitsForFreshList(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	r := u.homeRead(0, "第9话", "第10话")
+	u.useSnaps()
+	act(func() {
+		d := u.a.detail
+		d.chapters = slices.DeleteFunc(slices.Clone(d.chapters), func(c chapter) bool { return c.name == "第10话" })
+		u.a.closeDetail() // 关掉时按这份存快照
+	})()
+	u.until("A 的快照只到第 9 话", func() bool {
+		snap, ok := loadDetailSnap(u.a.snaps, u.a.account, u.a.conn.Kind(), u.ids[0])
+		return ok && len(snap.Chapters) == 9
+	})
+	u.until("书库知道这部有几个来源", func() bool { return u.a.multiWork(u.ids[0]) })
+	u.mu.Lock()
+	u.slow = map[int]time.Duration{u.ids[0]: 300 * time.Millisecond} // A 的最新列表比 B 的章节晚到
+	u.mu.Unlock()
+	act(func() { u.a.homeContinue(&homePage{}, r) })()
+	u.until("读 A 的第 10 话", func() bool { return u.reading(0, "第10话", 1) })
+}
+
 // B 的章节没取到：从 A 的第 9 话接 A 的第 11 话跳了号，拿不准，不打开阅读器，退回 A 的详情让读者在章节列表里选。
 func TestHomeResumePartialDoesNotGuess(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
@@ -553,6 +576,27 @@ func TestDetailResumeChecksDestination(t *testing.T) {
 	})
 	if u.a.reader != nil {
 		t.Fatal("撤下了的那一话不该打开")
+	}
+}
+
+// 核对续读定下的那一话读不读得了时，读者打开了作品来源浮层：结果作废，不在浮层上打开阅读器，也不换掉浮层。
+func TestDetailResumeYieldsToSourcesSheet(t *testing.T) {
+	heavyTest(t)
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readThroughOnly("第9话")
+	u.mu.Lock()
+	u.slowPlugins = 400 * time.Millisecond // 解析续读的目标不核对图源，列插件的只有核对定下的那一话
+	u.mu.Unlock()
+	u.click(zh.CommonContinueReading())
+	w := u.a.detail.work
+	u.until("在核对续读定下的那一话", func() bool { return u.slowLists.Load() > 0 && w.reading })
+	act(func() { u.a.openWorkSources(u.a.detail) })()
+	request := u.a.readerRequest
+	u.until("核对完", func() bool { return !w.reading })
+	u.settle()
+	if u.a.readerRequest != request || !w.open || w.mode != workSheetSources {
+		t.Fatalf("动了来源浮层后续读应作废：开过阅读器 %v，浮层 %v / %v", u.a.readerRequest != request, w.open, w.mode)
 	}
 }
 
