@@ -1,0 +1,320 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// routePages 是每话的虚构页数。
+const routePages = 3
+
+// servePages 替真 Shiki 给页：它没装图源插件，取不到页。每话 routePages 页，页图按章节换颜色。
+func servePages(w http.ResponseWriter, r *http.Request) bool {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/chapters/")
+	if !ok || r.Method != http.MethodGet {
+		return false
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) < 2 || parts[1] != "pages" {
+		return false
+	}
+	ch, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return false
+	}
+	if len(parts) == 2 {
+		var items []string
+		for n := range routePages {
+			items = append(items, fmt.Sprintf(`{"index":%d,"url":"/api/v1/chapters/%d/pages/%d"}`, n, ch, n))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+		return true
+	}
+	n, _ := strconv.Atoi(parts[2])
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(fakePage(ch, n))
+	return true
+}
+
+var fakePages sync.Map
+
+// fakePage 是一页虚构的图：竖版，按章节取色、按页号深浅。
+func fakePage(ch, n int) []byte {
+	key := [2]int{ch, n}
+	if b, ok := fakePages.Load(key); ok {
+		return b.([]byte)
+	}
+	const w, h = 300, 430
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	base := color.RGBA{uint8(120 + ch*37%120), uint8(110 + ch*53%110), uint8(130 + ch*71%100), 255}
+	for y := range h {
+		shade := 1 - 0.25*float64(y)/h - 0.08*float64(n)
+		for x := range w {
+			c := base
+			c.R, c.G, c.B = uint8(float64(c.R)*shade), uint8(float64(c.G)*shade), uint8(float64(c.B)*shade)
+			if (x/24+y/24)%2 == 0 {
+				c.R, c.G, c.B = c.R-c.R/12, c.G-c.G/12, c.B-c.B/12
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	fakePages.Store(key, buf.Bytes())
+	return buf.Bytes()
+}
+
+// readAt 从统一视图的作品打开第 k 个来源里名为 name 的一话。
+func (u *unifiedHarness) readAt(k int, name string) {
+	u.t.Helper()
+	md := u.a.detail.member(u.ids[k])
+	i := slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == name })
+	if i < 0 {
+		u.t.Fatalf("第 %d 个来源没有 %s", k, name)
+	}
+	act(func() { u.a.openChapter(md, i, "") })()
+	u.until("打开 "+name, func() bool { return u.reading(k, name, 1) })
+}
+
+// reading 说阅读器正停在第 k 个来源的 name 这一话第 page 页（从 1 起），页表已经载入。
+func (u *unifiedHarness) reading(k int, name string, page int) bool {
+	r := u.a.reader
+	if r == nil || len(r.pages) == 0 || u.a.screen != screenReader {
+		return false
+	}
+	s, p := r.here(), r.pages[r.index]
+	return s.d.m.id == u.ids[k] && s.chapter().name == name && p.num+1 == page && len(r.fetching) == 0
+}
+
+// readThrough 从当前这一话第 1 页往后翻过末页。
+func (u *unifiedHarness) readThrough() {
+	for range routePages {
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+	}
+}
+
+func (u *unifiedHarness) state(k int, name string) (read bool, lastPage int, readAt bool) {
+	u.t.Helper()
+	d, err := u.s.Admin().Manga(u.t.Context(), int64(u.ids[k]))
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	for _, ch := range d.Chapters {
+		if ch.Name == name {
+			return ch.State.Read, ch.State.LastPage, ch.State.LastReadAt != nil
+		}
+	}
+	u.t.Fatalf("来源 %d 没有 %s", k, name)
+	return
+}
+
+func (u *unifiedHarness) flushed() bool { return !u.a.progress().Pending() }
+
+func routeHarness(t *testing.T, srcs ...unifiedSource) *unifiedHarness {
+	t.Helper()
+	u := newUnifiedHarness(t, unifiedBook(srcs...))
+	u.pages.Store(true)
+	u.a.cfg.Reading = "ltr"
+	return u
+}
+
+var (
+	bamboo = func(chapters ...string) unifiedSource {
+		return unifiedSource{source: "竹林书屋", title: "潮汐", chapters: chapters}
+	}
+	paper = func(chapters ...string) unifiedSource {
+		return unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: chapters}
+	}
+)
+
+// A 有 1–10 话、B 有 1–30 话：读完 A 的第 10 话接着读 B 的第 11 话，顶栏说换到了 B；
+// 往回走的是路径，回到 A 的第 10 话而不是 B 的；进度只写真读了的那一版。
+func TestReaderRouteSwitchesSourceWithNotice(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	if !u.tt.HasText(zh.ReaderRouteMenu()) {
+		t.Fatal("多来源作品的顶栏应有纠错菜单按钮")
+	}
+	u.readThrough()
+	u.until("换到 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
+	u.until("顶栏说换到了 B", func() bool { return u.tt.HasText(zh.ReaderRouteSwitched("纸上书店")) })
+
+	u.tt.Key(0, ui.KeyPageDown)
+	u.until("往后翻一页，写下 B 的第 11 话读到第 2 页", func() bool {
+		_, last, _ := u.state(1, "第 11 话")
+		return u.flushed() && last == 1
+	})
+	if read, _, _ := u.state(0, "第10话"); !read {
+		t.Error("读完的 A 第 10 话应标为已读")
+	}
+	if read, last, at := u.state(1, "第 10 话"); read || last != 0 || at {
+		t.Errorf("没读的 B 第 10 话被写了进度：已读 %v，第 %d 页，有阅读时间 %v", read, last, at)
+	}
+
+	u.click(zh.ReaderPreviousChapter())
+	u.until("上一话沿路径回到 A 的第 10 话", func() bool { return u.reading(0, "第10话", 1) })
+	u.click(zh.ReaderNextChapter())
+	u.until("下一话又是 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 2) })
+}
+
+// A 缺第 11 话：边界可靠，从 B 补上，补完回到 A。
+func TestReaderRouteFillsGapThenReturns(t *testing.T) {
+	a := append(numbered("第%d话", 1, 10), numbered("第%d话", 12, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	u.readThrough()
+	u.until("从 B 补第 11 话", func() bool {
+		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderRouteFilled("纸上书店"))
+	})
+	u.readThrough()
+	u.until("补完回到 A 的第 12 话", func() bool {
+		return u.reading(0, "第12话", 1) && u.tt.HasText(zh.ReaderRouteReturned("竹林书屋"))
+	})
+}
+
+// 整话对上另一来源的上 / 下篇是冲突区：读完 A 的第 27 话停下来，列出 B 的上下篇与第 28 话，选了照读。
+func TestReaderRouteConflictAsks(t *testing.T) {
+	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
+	parts = append(parts, numbered("第%d话", 28, 30)...)
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 30)...), unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts})
+	u.readAt(0, "第27话")
+	u.readThrough()
+	u.until("停下来问", func() bool {
+		return u.tt.HasText(zh.ReaderRouteAskTitle()) && u.tt.HasText(zh.ReaderRouteAskConflict())
+	})
+	for _, row := range []string{"第27话上 · 灯塔文库", "第27话下 · 灯塔文库", "第28话 · 竹林书屋"} {
+		if !u.tt.HasText(row) {
+			if _, ok := u.tt.Find(row); !ok {
+				t.Fatalf("候选里没有 %s：%q", row, u.tt.Texts())
+			}
+		}
+	}
+	if !u.reading(0, "第27话", routePages) {
+		t.Fatal("问的时候不该换话")
+	}
+	u.click("第28话 · 竹林书屋")
+	u.until("选了第 28 话", func() bool { return u.reading(0, "第28话", 1) && u.a.reader.ask == nil })
+}
+
+// 别的来源独有的番外只提示、不自动进入；点「查看」再选才读。
+func TestReaderRouteSpecialElsewhereIsOnlyAHint(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "番外 夏日祭", "第 3 话"))
+	u.readAt(0, "第2话")
+	u.readThrough()
+	u.until("接着读 A 的第 3 话，提示其他来源有番外", func() bool {
+		return u.reading(0, "第3话", 1) && u.tt.HasText(zh.ReaderRouteExtras())
+	})
+	if u.tt.HasText(zh.ReaderRouteSwitched("纸上书店")) {
+		t.Fatal("没换来源，不该说换到了 B")
+	}
+	u.click(zh.ReaderRouteExtrasOpen())
+	u.until("列出番外", func() bool {
+		return u.tt.HasText(zh.ReaderRouteExtrasTitle()) && u.tt.HasText(zh.ReaderRouteExtrasNote())
+	})
+	u.click("番外 夏日祭 · 纸上书店")
+	u.until("读番外", func() bool { return u.reading(1, "番外 夏日祭", 1) })
+}
+
+// 纠错：换这一话的版本（从那一版的进度起），回到换来源之前，内容重复时跳过（不标已读、不写进度）。
+func TestReaderRouteCorrections(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	openMenu := func() {
+		u.t.Helper()
+		u.tt.Advance(time.Second)
+		u.click(zh.ReaderRouteMenu())
+		u.until("纠错菜单", func() bool { return u.tt.HasText(zh.ReaderRoutePick()) })
+	}
+
+	u.readAt(0, "第5话")
+	openMenu()
+	u.click(zh.ReaderRouteSwitchVersion())
+	u.until("列出另一个版本", func() bool { return u.tt.HasText(zh.ReaderRouteVersionsNote()) })
+	u.click("第 5 话 · 纸上书店")
+	u.until("换成 B 的第 5 话", func() bool { return u.reading(1, "第 5 话", 1) })
+	u.click(zh.ReaderNextChapter())
+	u.until("换版本后沿 B 读", func() bool { return u.reading(1, "第 6 话", 1) })
+
+	u.readAt(0, "第10话")
+	u.readThrough()
+	u.until("换到 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
+	openMenu()
+	u.click(zh.ReaderRouteBack())
+	u.until("回到换来源之前的 A 第 10 话", func() bool { return u.reading(0, "第10话", 1) })
+
+	u.click(zh.ReaderNextChapter())
+	u.until("又到 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
+	openMenu()
+	u.click(zh.ReaderRouteSkip())
+	u.until("跳过 B 的第 11 话，读第 12 话", func() bool { return u.reading(1, "第 12 话", 1) })
+	u.until("写完", u.flushed)
+	if read, last, at := u.state(1, "第 11 话"); read || last != 0 || at {
+		t.Errorf("跳过的那一话被写了进度：已读 %v，第 %d 页，有阅读时间 %v", read, last, at)
+	}
+	u.click(zh.ReaderPreviousChapter())
+	u.until("跳过的仍在路径上，往回翻得到", func() bool { return u.reading(1, "第 11 话", 1) })
+}
+
+// 有来源的章节没取到：同一来源接着的照读，读到头不说「最后一话」，因为没取到的来源后面可能还有。
+func TestReaderRoutePartialDoesNotGuess(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
+	u.pages.Store(true)
+	u.a.cfg.Reading = "ltr"
+	u.readAt(0, "第9话")
+	u.readThrough()
+	u.until("同一来源的第 10 话照读", func() bool { return u.reading(0, "第10话", 1) })
+	u.readThrough()
+	u.until("说没法确认", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) })
+	if u.tt.HasText(zh.ReaderLastChapter()) || !u.reading(0, "第10话", routePages) {
+		t.Fatal("有来源没取到时不该说最后一话，也不该换话")
+	}
+}
+
+// 单来源作品照旧：没有纠错菜单，按来源顺序接着读，没有换源提示。
+func TestReaderRouteSingleSourceUnchanged(t *testing.T) {
+	u := routeHarness(t, bamboo("第1话", "番外 夏日祭", "第2话"))
+	u.readAt(0, "第1话")
+	if u.a.reader.rt != nil || u.tt.HasText(zh.ReaderRouteMenu()) {
+		t.Fatal("单来源不该有会话路径或纠错菜单")
+	}
+	u.readThrough()
+	u.until("番外照来源顺序读", func() bool { return u.reading(0, "番外 夏日祭", 1) })
+	u.click(zh.ReaderNextChapter())
+	u.until("第 2 话", func() bool { return u.reading(0, "第2话", 1) })
+	u.readThrough()
+	u.until("最后一话", func() bool { return u.tt.HasText(zh.ReaderLastChapter()) })
+}
+
+// 长条：预取把 B 的第 11 话接在 A 的第 10 话后面，还没读到时不提示；滚进去才算换了来源。
+func TestReaderRouteStripEntersOnRead(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	u.a.cfg.Reading = "strip"
+	u.readAt(0, "第10话")
+	r := u.a.reader
+	u.until("预取接上 B 的第 11 话", func() bool {
+		return len(r.path) == 2 && r.path[1].d.m.id == u.ids[1] && r.path[1].chapter().name == "第 11 话"
+	})
+	if u.tt.HasText(zh.ReaderRouteSwitched("纸上书店")) {
+		t.Fatal("还在读 A 的第 10 话就提示换了来源")
+	}
+	for range routePages {
+		u.tt.Key(0, ui.KeyDown)
+		u.tt.Frame()
+	}
+	u.until("滚进 B 的第 11 话才提示", func() bool {
+		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderRouteSwitched("纸上书店"))
+	})
+}

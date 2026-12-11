@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/shiki/shikitest"
@@ -61,6 +62,7 @@ type unifiedHarness struct {
 	ids     []int
 	mu      sync.Mutex
 	blocked map[int]bool
+	pages   atomic.Bool // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
 }
 
 func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *unifiedHarness {
@@ -98,6 +100,9 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"code":"internal","message":"fixture"}`))
+			return
+		}
+		if u.pages.Load() && servePages(w, r) {
 			return
 		}
 		inner.ServeHTTP(w, r)
