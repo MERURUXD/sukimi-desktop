@@ -260,3 +260,38 @@ func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 		t.Fatal("成员变了以后合并数应作废")
 	}
 }
+
+// 详情开着时服务端说某个成员变了：那个成员重新取到之前（排队、途中、失败都一样）不按它记合并数，
+// 取到后照常再记。
+func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
+	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
+	w.click("潮汐之间")
+	w.until("详情载入各来源的章节", func() bool {
+		d := w.a.detail
+		if d == nil || d.loading || d.work == nil || !d.work.multi() {
+			return false
+		}
+		missing, _ := d.membersMissing()
+		return len(missing) == 0
+	})
+	w.settle()
+	d := w.a.detail
+	id, member := d.work.work.ID, d.member(d.work.work.MangaIDs[2])
+	act(func() {
+		w.a.changes.Change = backend.Change{Manga: []int{member.m.id}}
+		w.a.applyChanges()
+		touch()
+		w.a.chapterView(d)
+	})()
+	if !member.stale {
+		t.Fatal("服务端说变了的成员应标成旧的")
+	}
+	if _, ok := w.a.tallies[id]; ok {
+		t.Fatal("变了的成员还没重新取到就记下了合并数")
+	}
+	w.until("重新取到后再记合并数", func() bool {
+		act(func() { touch(); w.a.chapterView(d) })()
+		_, ok := w.a.tallies[id]
+		return !member.stale && ok
+	})
+}

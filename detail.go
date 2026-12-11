@@ -41,6 +41,9 @@ type detail struct {
 	refetch bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
 	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
 	fresh bool
+	// stale：服务端说这部变了，手上的章节列表是那之前取的；下一次换上服务端的章节列表（fill）才清掉。
+	// 取失败、排队等着取、途中那份作废（again）都还是真：书库作品卡的合并未读不按它记
+	stale bool
 	// pageMarksUnknown：这次取到的详情没带上页书签（查不到当前账号），各话沿用手里原有的，
 	// 只能看不能改：页书签整份覆盖写回，按旧的改会冲掉别处加的
 	pageMarksUnknown bool
@@ -223,7 +226,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 			kept[c.id] = c.pageMarks
 		}
 	}
-	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, false, r.PageBookmarksUnknown, false
+	d.fresh, d.stale, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, false, false, r.PageBookmarksUnknown, false
 	d.title = r.Title
 	d.realURL = r.WebURL
 	var names []string
