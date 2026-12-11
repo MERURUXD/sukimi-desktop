@@ -404,6 +404,12 @@ func (a *app) pickRoute(ask *routeAsk, c workch.Step) {
 		return
 	}
 	u := rt.unified()
+	if ask.kind == askExtras {
+		// 刚进这一话时提示的番外排在它前面：回头看，这一话不算读完，看完番外还会接着读它
+		p, back := rt.path.Detour(u, ref(ask.at), c)
+		a.reroute(to, rerouted{path: p, keep: back})
+		return
+	}
 	if ask.kind == askVersion {
 		if p, ok := rt.path.SwitchVersion(u, ref(ask.at), c.Ref); ok {
 			a.reroute(to, rerouted{path: p, keep: true})

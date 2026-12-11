@@ -171,6 +171,26 @@ func (p Path) Enter(u Unified, s Step) Path {
 	return Path{steps: append(p.steps[:len(p.steps):len(p.steps)], n), skips: p.skips}
 }
 
+// Detour 是从路径末尾的 at 回头进入排在它前面的 s（Extras 里的番外、序章：刚进 at 时提示的就排在它前面）。
+// at 还没读完，从路径上拿掉，读完 s 再规划时还会给出 at；稳定来源沿用 at 那一步的。s 不在 at 前面、或 at
+// 不是路径末尾时同 Enter，返回 false。
+func (p Path) Detour(u Unified, at Ref, s Step) (Path, bool) {
+	p = p.current(u)
+	k := p.index(at)
+	if k < 0 || k != len(p.steps)-1 || p.index(s.Ref) >= 0 {
+		return p.Enter(u, s), false
+	}
+	q, i := lookup(u, p.steps[k].Ref)
+	if q == nil {
+		return p.Enter(u, s), false
+	}
+	if j := q.IndexOf(s.Ref); j < 0 || j >= i {
+		return p.Enter(u, s), false
+	}
+	n := node{Step: s, stable: p.steps[k].stable, mark: markOf(u, s.Ref)}
+	return Path{steps: append(p.steps[:k:k], n), skips: p.skips}, true
+}
+
 // Skip 把 r 这一话当作重复内容：本次会话不再自动进入。不标已读、不写历史，r 在路径上的照样能翻回去。
 func (p Path) Skip(u Unified, r Ref) Path {
 	p = p.current(u)

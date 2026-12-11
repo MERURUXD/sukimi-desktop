@@ -227,6 +227,13 @@ func TestReaderRouteSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	})
 	u.click("番外 夏日祭 · 纸上书店")
 	u.until("读番外", func() bool { return u.reading(1, "番外 夏日祭", 1) })
+	// 番外排在第 3 话前面：刚进第 3 话就回头看番外，第 3 话不算读完，看完番外接着读它
+	u.until("写完", u.flushed)
+	if read, last, _ := u.state(0, "第3话"); read || last != 0 {
+		t.Errorf("回头看番外时 A 的第 3 话被记成读完：已读 %v，第 %d 页", read, last)
+	}
+	u.readThrough()
+	u.until("看完番外接着读 A 的第 3 话", func() bool { return u.reading(0, "第3话", 1) })
 }
 
 // 纠错：换这一话的版本（从那一版的进度起），回到换来源之前，内容重复时跳过（不标已读、不写进度）。
