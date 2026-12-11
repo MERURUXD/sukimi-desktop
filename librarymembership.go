@@ -365,6 +365,10 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 				reason := workWriteError(linkErr)
 				op.phase, op.linking = libraryAddLinkFailed, false
 				op.err = func(m locales.Messages) string { return m.LibrarySameTitleLinkFailed(target.title, reason(m)) }
+				// 关联进行中关掉了面板：重新打开，留在这里重试或放弃，不让这次添加卡住后面的添加
+				if a.libraryAdd == op {
+					op.sheet = true
+				}
 				return
 			}
 			if a.libraryAdd == op {

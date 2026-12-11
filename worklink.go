@@ -222,28 +222,50 @@ type workLinkGroup struct {
 	rows    []workLinkRow
 }
 
-// workLinkResults 排出结果：繁简转换后书名相同、还没关联的排最前，其余按图源分组。
-func workLinkResults(hits []*searchHit, currentID, title string, members []int) (best []workLinkRow, groups []workLinkGroup) {
-	key := titleKey(title)
-	plain := plainTitleKey(title)
+// workLinkResults 排出结果：繁简转换后书名相同、还没关联的排最前；再是书库里书名或图源名含搜索词的，
+// 图源搜不到的（本地漫画、书名不同的）也能从这里关联；其余按图源分组，前面列过的不再重复。
+// cur 是正在看的条目，members 是已在这部作品里的。
+func workLinkResults(hits []*searchHit, currentID string, cur *manga, members []int, library []*manga, q string) (best, lib []workLinkRow, groups []workLinkGroup) {
+	key := titleKey(cur.title)
+	plain := plainTitleKey(cur.title)
+	same := func(m *manga) bool {
+		return key != "" && titleKey(m.title) == key && !slices.Contains(members, m.id)
+	}
+	listed := map[int]bool{}
+	for _, h := range hits {
+		for _, m := range h.items {
+			if same(m) && !listed[m.id] {
+				listed[m.id] = true
+				best = append(best, workLinkRow{m: m, inLib: h.inLib[m.id], variant: plainTitleKey(m.title) != plain})
+			}
+		}
+	}
+	qk := titleKey(q)
+	for _, m := range library {
+		if m.id == cur.id || listed[m.id] || slices.Contains(members, m.id) {
+			continue
+		}
+		switch {
+		case same(m):
+			listed[m.id] = true
+			best = append(best, workLinkRow{m: m, inLib: true, variant: plainTitleKey(m.title) != plain})
+		case qk != "" && len(lib) < workLinkGroupSize && (strings.Contains(titleKey(m.title), qk) || strings.Contains(titleKey(m.sourceName), qk)):
+			listed[m.id] = true
+			lib = append(lib, workLinkRow{m: m, inLib: true})
+		}
+	}
 	for _, h := range hits {
 		g := workLinkGroup{src: h.src, current: h.src.id == currentID}
 		for _, m := range h.items {
-			row := workLinkRow{m: m, inLib: h.inLib[m.id]}
-			if key != "" && titleKey(m.title) == key && !slices.Contains(members, m.id) {
-				row.variant = plainTitleKey(m.title) != plain
-				best = append(best, row)
-				continue
-			}
-			if len(g.rows) < workLinkGroupSize {
-				g.rows = append(g.rows, row)
+			if !listed[m.id] && len(g.rows) < workLinkGroupSize {
+				g.rows = append(g.rows, workLinkRow{m: m, inLib: h.inLib[m.id]})
 			}
 		}
 		if len(g.rows) > 0 {
 			groups = append(groups, g)
 		}
 	}
-	return best, groups
+	return best, lib, groups
 }
 
 // plainTitleKey 是不做繁简转换的 titleKey，用来认出「繁简同名」。
@@ -479,9 +501,24 @@ func workLinkProgress(s *workLinkSearch) (done, total int) {
 func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	w := d.work
 	s := w.link
-	switch {
-	case s == nil:
+	if s == nil {
 		return
+	}
+	// 书库里的条目不靠图源搜索，图源列表没取到时也照样列出
+	best, lib, groups := workLinkResults(s.hits, s.currentID, d.m, w.work.MangaIDs, a.mangas, s.q)
+	if len(best) > 0 {
+		workLinkLabel(m.WorkBestMatches())
+		for _, row := range best {
+			a.workLinkRowView(d, row, true, m)
+		}
+	}
+	if len(lib) > 0 {
+		workLinkLabel(m.WorkLibraryGroup())
+		for _, row := range lib {
+			a.workLinkRowView(d, row, false, m)
+		}
+	}
+	switch {
 	case s.srcState.err != nil:
 		problemLine(s.srcState.err(m), act(func() { a.retryWorkLink(d) }))
 		return
@@ -489,15 +526,10 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 		spinner().Label(m.CommonLoading())
 		return
 	case len(s.hits) == 0:
-		emptyBlock(m.WorkNoSources(), "")
-		return
-	}
-	best, groups := workLinkResults(s.hits, s.currentID, d.m.title, w.work.MangaIDs)
-	if len(best) > 0 {
-		workLinkLabel(m.WorkBestMatches())
-		for _, row := range best {
-			a.workLinkRowView(d, row, true, m)
+		if len(best)+len(lib) == 0 {
+			emptyBlock(m.WorkNoSources(), "")
 		}
+		return
 	}
 	for _, g := range groups {
 		label := g.src.name
@@ -520,9 +552,9 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 		problemLine(m.WorkSearchFailedSources(len(failed), strings.Join(failed, m.LibraryListSeparator())), act(func() { a.retryWorkLink(d) }))
 	}
 	switch {
-	case done < total && len(best) == 0 && len(groups) == 0:
+	case done < total && len(best)+len(lib)+len(groups) == 0:
 		spinner().Label(m.CommonLoading()).Style(style.Margin(12, 0))
-	case done == total && len(best) == 0 && len(groups) == 0:
+	case done == total && len(best)+len(lib)+len(groups) == 0:
 		hint := m.WorkSearchEmptyHint()
 		if len(s.spellings) > 1 {
 			hint = m.WorkSearchEmptyAlsoTried(strings.Join(s.spellings[1:], "、"))
@@ -554,7 +586,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 		info = joinNonEmpty(" · ", info, m.MigrationUiInLibrary())
 	}
 	ui.Row().Key("link-"+strconv.Itoa(cand.id)).Style(style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR)).Children(func() {
-		miniCover(cand, 33, 44)
+		a.workMiniCover(cand, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 				ui.Text(cand.title).Tooltip(cand.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))

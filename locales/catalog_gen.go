@@ -32602,3 +32602,15 @@ func LabSameTitleLink() string {
 func (msgs Messages) LabSameTitleLink() string {
 	return Catalog.Format(msgs.locale, "labSameTitleLink", nil)
 }
+
+// WorkLibraryGroup says "书库里"
+// in the language the app shows.
+func WorkLibraryGroup() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLibraryGroup() })
+}
+
+// WorkLibraryGroup says "书库里"
+// in the language of msgs.
+func (msgs Messages) WorkLibraryGroup() string {
+	return Catalog.Format(msgs.locale, "workLibraryGroup", nil)
+}

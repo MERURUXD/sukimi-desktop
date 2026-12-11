@@ -281,7 +281,7 @@ func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool
 				})
 			})
 		}
-		miniCover(mg, 33, 44)
+		a.workMiniCover(mg, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 				ui.Text(mg.title).Tooltip(mg.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))

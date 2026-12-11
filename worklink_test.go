@@ -17,6 +17,9 @@ type memWorks struct {
 	mu     sync.Mutex
 	works  map[int64]backend.Work
 	nextID int64
+	// gate 不为空时新建作品先等它关上；createErr 让新建失败
+	gate      chan struct{}
+	createErr error
 }
 
 func newMemWorks(conn backend.Conn) *memWorks {
@@ -62,8 +65,14 @@ func (s *memWorks) LatestWorkChapter(context.Context, backend.Work) (backend.Wor
 }
 
 func (s *memWorks) CreateWork(_ context.Context, req backend.WorkEdit) (backend.Work, error) {
+	if s.gate != nil {
+		<-s.gate
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.createErr != nil {
+		return backend.Work{}, s.createErr
+	}
 	s.nextID++
 	w := backend.Work{ID: s.nextID, Revision: 1, PrimaryMangaID: req.PrimaryMangaID, MangaIDs: slices.Clone(req.MangaIDs)}
 	s.works[w.ID] = w
@@ -120,7 +129,8 @@ func TestWorkLinkResultsRanksSameTitleFirst(t *testing.T) {
 	other := &manga{id: 6, title: "今朝摇曳依旧 画集"}
 	here := &manga{id: 7, title: "今朝摇曳依旧 单行本"}
 	hits := []*searchHit{hit("1", member, variant, other), hit("2", same), hit("9", here)}
-	best, groups := workLinkResults(hits, "9", "今朝摇曳依旧", []int{3})
+	cur := &manga{id: 1, title: "今朝摇曳依旧"}
+	best, _, groups := workLinkResults(hits, "9", cur, []int{3}, nil, "")
 	if len(best) != 2 || best[0].m != variant || !best[0].variant || best[1].m != same || best[1].variant {
 		t.Fatalf("最可能是同一部的应是繁简同名与只差标点的两部，得到 %+v", best)
 	}
@@ -132,8 +142,72 @@ func TestWorkLinkResultsRanksSameTitleFirst(t *testing.T) {
 	for i := range workLinkGroupSize + 3 {
 		many.items = append(many.items, &manga{id: 100 + i, title: "别的书"})
 	}
-	if _, groups := workLinkResults([]*searchHit{many}, "", "今朝摇曳依旧", nil); len(groups[0].rows) != workLinkGroupSize {
+	if _, _, groups := workLinkResults([]*searchHit{many}, "", cur, nil, nil, ""); len(groups[0].rows) != workLinkGroupSize {
 		t.Fatalf("每个图源最多列 %d 条，得到 %d", workLinkGroupSize, len(groups[0].rows))
+	}
+}
+
+// 图源搜不到的书库条目（本地漫画、书名不同的）也能关联：同名的排最前，含搜索词的列在「书库里」，图源结果里不再重复。
+func TestWorkLinkResultsListsLibrary(t *testing.T) {
+	cur := &manga{id: 1, title: "今朝摇曳依旧"}
+	member := &manga{id: 3, title: "今朝摇曳依旧"}
+	local := &manga{id: 20, title: "今朝搖曳依舊", source: "0"}
+	renamed := &manga{id: 21, title: "今朝摇曳 合订本", source: "0"}
+	byName := &manga{id: 22, title: "别的书", sourceName: "今朝的书架"}
+	unrelated := &manga{id: 23, title: "雨夜邮差"}
+	shared := &manga{id: 24, title: "今朝摇曳 画集"}
+	remote := &manga{id: 25, title: "今朝摇曳 外传"}
+	hits := []*searchHit{{src: source{id: "2", name: "竹林书屋"}, items: []*manga{shared, remote}, inLib: map[int]bool{shared.id: true}}}
+	library := []*manga{cur, member, local, renamed, byName, unrelated, shared}
+	best, lib, groups := workLinkResults(hits, "2", cur, []int{1, 3}, library, "今朝搖曳")
+	if len(best) != 1 || best[0].m != local || !best[0].inLib || !best[0].variant {
+		t.Fatalf("书库里繁简同名的本地条目应排最前，得到 %+v", best)
+	}
+	if len(lib) != 2 || lib[0].m != renamed || lib[1].m != shared || !lib[0].inLib {
+		t.Fatalf("书库里应列出书名含搜索词的，不含正在看的、已关联的和无关的，得到 %+v", lib)
+	}
+	if len(groups) != 1 || len(groups[0].rows) != 1 || groups[0].rows[0].m != remote {
+		t.Fatalf("书库里列过的不应在图源结果里重复，得到 %+v", groups)
+	}
+	if _, lib, _ := workLinkResults(nil, "", cur, nil, library, "今朝的书架"); len(lib) != 1 || lib[0].m != byName {
+		t.Fatalf("图源名含搜索词的也应列出，得到 %+v", lib)
+	}
+}
+
+// 关联进行中关掉了同名面板、之后关联失败：面板重新打开给出重试，放弃后能接着加别的。
+func TestSameTitleSheetReopensWhenLinkFailsAfterDismiss(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	fresh := apitest.FakeManga(602)
+	fresh.Title = "虛構作品 1"
+	h.fake.SetManga(602, fresh)
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	works := newMemWorks(h.a.conn)
+	works.gate, works.createErr = make(chan struct{}), backend.ErrRejected
+	h.a.conn = works
+	m := h.a.mangaRef(602, fresh.Title, "")
+	h.a.openDetailFrom(m, sectionLib)
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.click(zh.LibraryAddToLibrary())
+	h.until("同名面板", func() bool { return h.tt.HasText(zh.LibrarySameTitleQuestion()) })
+	h.click(zh.LibrarySameTitleLink())
+	op := h.a.libraryAdd
+	if op == nil || op.phase != libraryAddSaving {
+		t.Fatal("点关联后应在写入")
+	}
+	act(func() { op.sheet = false })() // 写入时按 Esc 关掉面板
+	h.tt.Frame()
+	if h.a.libraryAdd != op {
+		t.Fatal("写入中关掉面板不应取消这次添加")
+	}
+	close(works.gate)
+	h.until("关联失败后面板重新打开", func() bool {
+		return op.phase == libraryAddLinkFailed && op.sheet && h.tt.HasText(zh.LibrarySameTitleRetryLink())
+	})
+	h.click(zh.LibrarySameTitleLater())
+	h.until("放弃后放开", func() bool { return h.a.libraryAdd == nil })
+	if !h.a.inLibrary(m) {
+		t.Fatal("关联失败时条目已加入书库，应留在书库")
 	}
 }
 

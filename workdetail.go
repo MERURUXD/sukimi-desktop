@@ -524,7 +524,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		if mg != nil {
 			a.wantCover(mg)
 		}
-		miniCover(mg, 36, 48)
+		a.workMiniCover(mg, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 				ui.Text(title).Tooltip(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
@@ -577,7 +577,7 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 		info = joinNonEmpty(" · ", info, m.LibraryChapterCount(cand.total))
 	}
 	ui.Row().Key("cand-"+strconv.Itoa(cand.id)).Style(style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR)).Children(func() {
-		miniCover(cand, 36, 48)
+		a.workMiniCover(cand, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 				ui.Text(cand.title).Tooltip(cand.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))

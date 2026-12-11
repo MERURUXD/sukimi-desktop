@@ -3957,5 +3957,6 @@
   "labWorkSourcesMulti": "作品来源 · 多个来源",
   "labWorkSourcesSingle": "作品来源 · 单来源，书库里有同名",
   "labWorkLinkResults": "关联来源 · 跨图源搜索结果",
-  "labSameTitleLink": "加入书库 · 同名时关联"
+  "labSameTitleLink": "加入书库 · 同名时关联",
+  "workLibraryGroup": "书库里"
 }

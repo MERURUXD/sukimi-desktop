@@ -2800,5 +2800,6 @@
   "labWorkSourcesMulti": "Work sources · several sources",
   "labWorkSourcesSingle": "Work sources · one source, same title in library",
   "labWorkLinkResults": "Link a source · search results",
-  "labSameTitleLink": "Add to library · link on same title"
+  "labSameTitleLink": "Add to library · link on same title",
+  "workLibraryGroup": "In your library"
 }
