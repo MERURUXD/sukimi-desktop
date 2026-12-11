@@ -44,3 +44,14 @@ func TestHeadAgreesWithParse(t *testing.T) {
 		}
 	}
 }
+
+// 整列认号：「下」接在同一话写明的部分之后，只有「下」时仍是最后。
+func TestHeadsResolveLastPart(t *testing.T) {
+	hs := Heads("灯塔之歌", []string{"第9话", "第10话上", "第10话下", "第11话 下", "第12话 上", "第12话 中", "第12话 下"})
+	want := []int8{0, 1, 2, loneLast, 1, 2, 3}
+	for i, h := range hs {
+		if h.Part != want[i] {
+			t.Errorf("第 %d 项拆分号 %d，want %d", i, h.Part, want[i])
+		}
+	}
+}

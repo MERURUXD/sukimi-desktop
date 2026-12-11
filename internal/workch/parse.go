@@ -244,6 +244,25 @@ type Heading struct {
 	Rest string
 }
 
+// Heads 是一整列的 Head：只写了「下 / 后篇」的，这一列里同一话写明了前面几部分时定为接着的那一部分
+// （同 resolveParts，「上 / 下」是 1、2），否则仍记 127。
+func Heads(title string, names []string) []Heading {
+	hs := make([]Heading, len(names))
+	top := map[Num]int8{}
+	for i, name := range names {
+		hs[i] = Head(title, name)
+		if h := hs[i]; h.Kind == Part && h.Part != loneLast {
+			top[h.Num] = max(top[h.Num], h.Part)
+		}
+	}
+	for i := range hs {
+		if h := &hs[i]; h.Kind == Part && h.Part == loneLast && top[h.Num] > 0 {
+			h.Part = top[h.Num] + 1
+		}
+	}
+	return hs
+}
+
 // Head 认出列表里一话的号与剩下的名字。只看这一个名字：同一来源里「下」是第几部分要整列看，这里一律记 127。
 func Head(title, name string) Heading {
 	folded := fold(name)
