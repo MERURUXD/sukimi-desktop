@@ -154,7 +154,14 @@ func (a *app) chapterHead(d *detail) {
 		switch {
 		case v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing:
 			ui.Column().Style(style.Gap(10), style.Padding(20, 12), style.Align(style.Start)).Children(func() {
-				failBlock(v.waiting.err(m), act(func() { a.loadMembers(d) }))
+				failBlock(v.waiting.err(m), act(func() {
+					// 当前这部不在成员队列里（loadMembers 跳过它），直接重取
+					if v.waiting == d {
+						a.refreshDetail(d)
+					} else {
+						a.loadMembers(d)
+					}
+				}))
 			})
 			return
 		case v.loading:
