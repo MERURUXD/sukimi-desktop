@@ -29,7 +29,10 @@ func (s *Session) WorkMarks(ctx context.Context) (backend.WorkMarkSnapshot, erro
 		if len(group.SourceIDs) != len(group.MangaIDs) {
 			return backend.WorkMarkSnapshot{}, backend.ErrIncomplete
 		}
-		g := backend.WorkMarkGroup{Work: workOf(group.Work), Sources: make(map[int]string, len(group.MangaIDs)), Values: group.Values}
+		g := backend.WorkMarkGroup{
+			Work: workOf(group.Work), Sources: make(map[int]string, len(group.MangaIDs)), Values: group.Values,
+			HiddenCoverMangaIDs: ints(group.HiddenCoverMangaIDs),
+		}
 		for i, id := range group.MangaIDs {
 			g.Sources[int(id)] = strconv.FormatInt(group.SourceIDs[i], 10)
 		}
@@ -61,9 +64,9 @@ func (s *Session) MergeWorks(ctx context.Context, target, other backend.Work) (b
 	return workOf(work), err
 }
 
-func (s *Session) UndoWorkMerge(ctx context.Context, work backend.Work) error {
+func (s *Session) UndoWorkLink(ctx context.Context, work backend.Work) error {
 	_, err := callAtAPILevel(ctx, s, workMarksAPILevel, func(c *client.Client) (struct{}, error) {
-		return struct{}{}, c.UndoWorkMerge(ctx, work.ID, work.Revision)
+		return struct{}{}, c.UndoWorkLink(ctx, work.ID, work.Revision)
 	})
 	return err
 }

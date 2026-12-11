@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -117,9 +118,13 @@ func (a *app) isNSFW(m *manga) bool {
 	if a.workNSFW(m) {
 		return true
 	}
-	// 作品放行只覆盖聚合判定，实际封面仍受用户设置的整源警告保护。
+	if !a.nsfwKnown() {
+		return false
+	}
 	source := a.nsfwSource(m)
-	return a.nsfwKnown() && (a.marks.personal.adult[source] || a.personalWork(m.id) != nil && a.nsfwMarks().Sources[source])
+	group := a.marks.personal.groups[m.id]
+	return a.marks.personal.adult[source] || group != nil &&
+		(a.nsfwMarks().Sources[source] || slices.Contains(group.HiddenCoverMangaIDs, m.id))
 }
 
 func (a *app) workNSFW(m *manga) bool {

@@ -207,13 +207,11 @@ func linkWorkMembers(ctx context.Context, works backend.Works, current, candidat
 	return err
 }
 
-// workLinkChange 说 linkWork 改了什么：joined 是并进已有作品的那个条目，created 说新建了作品（两个都是新成员）。
-// 两者都为零值时，两个条目本来就在同一部作品里。
+// linked 记录关联后的作品修订。旧服务端撤销时用 joined 与 created 还原分组。
 type workLinkChange struct {
 	joined  int
 	linked  backend.Work
 	created bool
-	merged  backend.Work
 }
 
 // linkWork 把两个条目放进同一部作品：一方已在作品里就把另一方并进去，都不在就新建。
@@ -235,7 +233,7 @@ func linkWork(ctx context.Context, works backend.Works, current, candidate, prim
 		if personal, ok := works.(backend.WorkMarks); ok {
 			merged, err := personal.MergeWorks(ctx, w, other)
 			if !errors.Is(err, backend.ErrNotSupported) {
-				return workLinkChange{merged: merged}, err
+				return workLinkChange{linked: merged}, err
 			}
 		}
 		return workLinkChange{}, catalogError(locales.Messages.WorkDifferentGroups)

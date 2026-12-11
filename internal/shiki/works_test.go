@@ -55,8 +55,8 @@ func TestWorkLibraryRoundTrip(t *testing.T) {
 		!slices.Equal(work.MangaIDs, edit.MangaIDs) {
 		t.Fatalf("创建作品：%+v，%v", work, err)
 	}
-	if omitted, err := se.WorksOmittedFromBackup(ctx); err != nil || omitted != 1 {
-		t.Fatalf("Mihon 备份遗漏作品关系：%d，%v", omitted, err)
+	if omitted, err := se.WorkBackupOmissions(ctx); err != nil || omitted.Groups != 1 || omitted.MarkedWorks != 0 {
+		t.Fatalf("Mihon 备份遗漏作品关系：%+v，%v", omitted, err)
 	}
 	if got, err := se.WorkForManga(ctx, fog.ID); err != nil || got.ID != work.ID || got.PrimaryMangaID != star.ID {
 		t.Fatalf("按备用条目查作品：%+v，%v", got, err)
@@ -245,8 +245,8 @@ func TestWorksOnOldShiki(t *testing.T) {
 			if got, err := se.WorksSupported(ctx); err != nil || got {
 				t.Fatalf("旧服务器能力：%v，%v", got, err)
 			}
-			if got, err := se.WorksOmittedFromBackup(ctx); err != nil || got != 0 {
-				t.Fatalf("旧服务器的备份预览：%d，%v", got, err)
+			if got, err := se.WorkBackupOmissions(ctx); err != nil || got != (backend.WorkBackupOmissions{}) {
+				t.Fatalf("旧服务器的备份预览：%+v，%v", got, err)
 			}
 			for _, run := range []func() error{
 				func() error { _, err := se.LibraryWorks(ctx); return err },

@@ -3740,7 +3740,9 @@
       }
     }
   },
-  "settingsBackupWorksOmitted": "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki 整库备份保留。",
+  "settingsBackupWorksOmitted": "Mihon 备份按来源恢复，将省略 {count, plural, other {# 个作品分组}}及其首选来源。",
+  "settingsBackupWorkMarksOmitted": "{count, plural, other {# 部作品}}的特别关心、稍后再看、NSFW 和自建标签设置仅能通过 Shiki 整库备份保留。",
+  "settingsBackupWorkPreviewUnavailable": "无法确认遗漏的数量。Mihon 备份会省略作品分组及其特别关心、稍后再看、NSFW 和自建标签设置。",
   "workSources": "作品来源",
   "workLinkSource": "关联来源",
   "workSearchSources": "搜索书名",

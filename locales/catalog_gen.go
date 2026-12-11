@@ -31595,16 +31595,40 @@ func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
 }
 
-// SettingsBackupWorksOmitted says "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki …"
+// SettingsBackupWorksOmitted says "Mihon 备份按来源恢复，将省略 {count, plural, other {# 个作品分组}}及其首选来源。"
 // in the language the app shows.
 func SettingsBackupWorksOmitted(count int) string {
 	return i18n.Say(func(l string) string { return In(l).SettingsBackupWorksOmitted(count) })
 }
 
-// SettingsBackupWorksOmitted says "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki …"
+// SettingsBackupWorksOmitted says "Mihon 备份按来源恢复，将省略 {count, plural, other {# 个作品分组}}及其首选来源。"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupWorksOmitted(count int) string {
 	return Catalog.Format(msgs.locale, "settingsBackupWorksOmitted", map[string]any{"count": count})
+}
+
+// SettingsBackupWorkMarksOmitted says "{count, plural, other {# 部作品}}的特别关心、稍后再看、NSFW 和自建标签设置仅能通过 Shiki …"
+// in the language the app shows.
+func SettingsBackupWorkMarksOmitted(count int) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackupWorkMarksOmitted(count) })
+}
+
+// SettingsBackupWorkMarksOmitted says "{count, plural, other {# 部作品}}的特别关心、稍后再看、NSFW 和自建标签设置仅能通过 Shiki …"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupWorkMarksOmitted(count int) string {
+	return Catalog.Format(msgs.locale, "settingsBackupWorkMarksOmitted", map[string]any{"count": count})
+}
+
+// SettingsBackupWorkPreviewUnavailable says "无法确认遗漏的数量。Mihon 备份会省略作品分组及其特别关心、稍后再看、NSFW …"
+// in the language the app shows.
+func SettingsBackupWorkPreviewUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackupWorkPreviewUnavailable() })
+}
+
+// SettingsBackupWorkPreviewUnavailable says "无法确认遗漏的数量。Mihon 备份会省略作品分组及其特别关心、稍后再看、NSFW …"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupWorkPreviewUnavailable() string {
+	return Catalog.Format(msgs.locale, "settingsBackupWorkPreviewUnavailable", nil)
 }
 
 // WorkSources says "作品来源"

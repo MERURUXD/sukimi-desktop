@@ -49,7 +49,11 @@ type WorkLibraryEntry struct {
 
 // WorkBackupPreview 预估 Mihon 备份无法保留多少组作品关系。
 type WorkBackupPreview interface {
-	WorksOmittedFromBackup(context.Context) (int, error)
+	WorkBackupOmissions(context.Context) (WorkBackupOmissions, error)
+}
+
+type WorkBackupOmissions struct {
+	Groups, MarkedWorks int
 }
 
 // WorkReading 按作品当前成员读取历史与统计。后端版本过旧时返回 ErrNotSupported。
@@ -72,7 +76,7 @@ type WorkMarks interface {
 	WorkMarks(context.Context) (WorkMarkSnapshot, error)
 	SetWorkMarks(context.Context, []WorkMarkEdit) error
 	MergeWorks(context.Context, Work, Work) (Work, error)
-	UndoWorkMerge(context.Context, Work) error
+	UndoWorkLink(context.Context, Work) error
 }
 
 type WorkMarkSnapshot struct {
@@ -83,8 +87,9 @@ type WorkMarkSnapshot struct {
 
 type WorkMarkGroup struct {
 	Work
-	Sources map[int]string
-	Values  map[string]string
+	Sources             map[int]string
+	HiddenCoverMangaIDs []int
+	Values              map[string]string
 }
 
 type WorkMarkEdit struct {

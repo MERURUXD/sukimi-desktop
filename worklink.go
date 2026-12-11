@@ -392,7 +392,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 				a.droppedFromLibrary([]int{u.candidate})
 			}
 			if err != nil {
-				a.fail(m.WorkUndoFailed(errorDetail(m, err)))
+				a.fail(m.WorkUndoFailed(workWriteError(err)(m)))
 			} else {
 				a.say(m.WorkUndone())
 			}
@@ -407,15 +407,20 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 }
 
 func unlinkWorkMember(ctx context.Context, works backend.Works, u workLinkUndo) error {
-	if u.merged.ID != 0 {
-		return works.(backend.WorkMarks).UndoWorkMerge(ctx, u.merged)
+	if personal, ok := works.(backend.WorkMarks); ok && u.linked.ID != 0 {
+		if err := personal.UndoWorkLink(ctx, u.linked); !errors.Is(err, backend.ErrNotSupported) {
+			return err
+		}
 	}
 	if u.joined == 0 {
 		return nil // 本来就在同一部作品里，关联没有改动
 	}
 	w, err := workForManga(ctx, works, u.candidate)
-	if err != nil || w.ID == 0 || !slices.Contains(w.MangaIDs, u.current) {
-		return err // 已经不在同一部作品里了，不用再改
+	if err != nil {
+		return err
+	}
+	if w.ID == 0 || !slices.Contains(w.MangaIDs, u.current) {
+		return backend.ErrRejected
 	}
 	if u.linked.ID != 0 && (u.linked.ID != w.ID || u.linked.Revision != w.Revision) {
 		return backend.ErrRejected

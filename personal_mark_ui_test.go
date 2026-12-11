@@ -110,7 +110,7 @@ func (*workMarkUIBackend) MergeWorks(context.Context, backend.Work, backend.Work
 	return backend.Work{}, backend.ErrNotSupported
 }
 
-func (*workMarkUIBackend) UndoWorkMerge(context.Context, backend.Work) error {
+func (*workMarkUIBackend) UndoWorkLink(context.Context, backend.Work) error {
 	return backend.ErrNotSupported
 }
 

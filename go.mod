@@ -9,7 +9,7 @@ tool (
 
 require (
 	github.com/Khan/genqlient v0.8.1
-	github.com/MERURUXD/shiki v0.0.0-20261211165505-2c64c34a9494
+	github.com/MERURUXD/shiki v0.0.0-20261211191634-7b4ce61941e7
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v1.0.0-beta.10

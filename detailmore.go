@@ -193,7 +193,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 		})
 	})
 	cover.OnClick(act(func() {
-		if a.cover(d.m) == nil || a.nsfwCoverState(d.m) == nsfwCoverPending {
+		if a.cover(d.m) == nil {
 			return
 		}
 		d.zoom = true
@@ -239,12 +239,13 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 			}
 			return max(200, min(680, h-160))
 		}
-		ui.Image(live(func() ui.ImageSource {
+		img := ui.Image(live(func() ui.ImageSource {
 			if d.full != nil {
 				return d.full
 			}
 			return a.cover(d.m)
-		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(
+		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
+		a.nsfwImage(img, d.m, true).Style(
 			style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
 			style.Height(func() style.Length { return style.Px(ch()) }),
 			style.Radius(coverR),
