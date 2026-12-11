@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,6 +17,8 @@ import (
 func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 	t.Helper()
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 11)...), paper(numbered("第 %d 话", 1, 12)...))
+	// The harness can link the fixture while the app is still subscribing.
+	act(u.a.loadLibrary)()
 	u.until("书库知道这部有几个来源", func() bool { c := u.a.shelfWorks[u.ids[0]]; return c != nil && c.work.multi() })
 	act(func() { u.a.closeDetail() })()
 	u.click(zh.NavUpdates())
@@ -71,19 +75,40 @@ func TestUpdatesMergeWorkSources(t *testing.T) {
 	u.until("打开的是 A 的第 11 话", func() bool { return u.reading(0, "第11话", 1) })
 }
 
-// 多来源作品这组的特别关心同书库的作品卡，只看首选来源：只关心了另一个来源时不算，不排到前面（菜单里的标记也改首选来源）。
-func TestUpdatesWorkFavoriteFollowsPrimary(t *testing.T) {
-	u, _ := workUpdates(t)
-	first := func(favs map[int]bool) int {
-		days := u.a.updates.build(testerNow(u.tt), favs, u.a.updateWorks())
-		return u.a.updates.rows[days[0].groups[0][0]].manga
+func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
+	u, rows := workUpdates(t)
+	a, b := u.ids[0], u.ids[1]
+	single := rows[2]
+	single.fetched = rows[0].fetched + 1
+	feed := &updates{rows: []update{single, rows[0], rows[1], rows[3]}}
+	first := func() int {
+		days := feed.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks())
+		return feed.rows[days[0].groups[0][0]].manga
 	}
-	if got := first(map[int]bool{990001: true, u.ids[1]: true}); got != 990001 {
-		t.Errorf("只关心了非首选来源，作品这组不该排在前面；排第一的是 %d", got)
+	u.until("作品状态载入后按默认顺序显示", func() bool {
+		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[b] == a && first() == single.manga
+	})
+	act(func() { u.a.setFavorites([]int{b}, true) })()
+	u.until("从次要来源设为特别关心后整部置顶", func() bool {
+		return u.a.isFavorite(a) && u.a.isFavorite(b) && first() == b
+	})
+	ctx := t.Context()
+	admin := u.s.Admin()
+	work, err := admin.WorkForManga(ctx, int64(a))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := first(map[int]bool{990001: true, u.ids[0]: true}); got == 990001 {
-		t.Error("关心了首选来源，作品这组应排在前面")
+	if _, err := admin.ReplaceWork(ctx, work.ID, api.SaveWork{Revision: work.Revision, PrimaryMangaID: int64(b), MangaIDs: work.MangaIDs}); err != nil {
+		t.Fatal(err)
 	}
+	act(u.a.loadLibrary)()
+	u.until("更换首选后仍按作品标记置顶", func() bool {
+		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[a] == b && first() == b
+	})
+	act(func() { u.a.setFavorites([]int{a}, false) })()
+	u.until("从原来源取消后恢复默认顺序", func() bool {
+		return !u.a.isFavorite(a) && !u.a.isFavorite(b) && first() == single.manga
+	})
 }
 
 // 合成一组的更新页按真实窗口出图。设了 SUKIMI_UPDATES_SHOTS（输出目录）才跑；数据全是虚构的。
