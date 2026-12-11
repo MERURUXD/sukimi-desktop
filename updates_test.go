@@ -43,7 +43,7 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
-	for _, d := range u.build(testerNow(h.tt), h.a.updateFavorites()) {
+	for _, d := range u.build(testerNow(h.tt), h.a.updateFavorites(), h.a.updateWorks()) {
 		out = append(out, feedDayLabel(locales.In(""), d.date, testerNow(h.tt), false))
 		for _, g := range d.groups {
 			out = append(out, "m"+itoa(u.rows[g[0]].manga)+"x"+itoa(len(g)))

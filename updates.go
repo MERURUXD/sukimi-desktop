@@ -56,6 +56,7 @@ type updates struct {
 	rev, builtRev int
 	builtDay      string
 	builtFavs     map[int]bool
+	builtWorks    map[int]int
 	built         []updateDay
 }
 
@@ -439,9 +440,31 @@ func (a *app) strayFrom(m *manga, source string) *manga {
 }
 
 // favs 是要排到每天最前面的特别关心作品（见 updateFavorites）。
-func (u *updates) build(now time.Time, favs map[int]bool) []updateDay {
+// updateDays 是更新页按天、按作品分好的组，连同排序用的特别关心。
+func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
+	favs := a.updateFavorites()
+	return favs, u.build(a.now, favs, a.updateWorks())
+}
+
+// updateWorks 是书库里多来源作品的成员对到作品（值是作品卡的条目号）：同一天里同一部作品各来源的更新合成一组。
+// 只看手上的分组投影，不发请求；服务端不支持作品分组时为空，同以前按条目分。
+func (a *app) updateWorks() map[int]int {
+	var out map[int]int
+	for id, card := range a.shelfWorks {
+		if card.work.multi() {
+			if out == nil {
+				out = map[int]int{}
+			}
+			out[id] = card.id
+		}
+	}
+	return out
+}
+
+// build 按天分组，一天里同一部作品（works 里的按作品，其余按条目）的几话合成一组。
+func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []updateDay {
 	today := now.Format(time.DateOnly)
-	if u.built != nil && u.builtRev == u.rev && u.builtDay == today && maps.Equal(u.builtFavs, favs) {
+	if u.built != nil && u.builtRev == u.rev && u.builtDay == today && maps.Equal(u.builtFavs, favs) && maps.Equal(u.builtWorks, works) {
 		return u.built
 	}
 	out := []updateDay{}
@@ -455,6 +478,9 @@ func (u *updates) build(now time.Time, favs map[int]bool) []updateDay {
 		at := map[int]int{}
 		for k := i; k < j; k++ {
 			id := u.rows[k].manga
+			if w, ok := works[id]; ok {
+				id = w
+			}
 			if g, ok := at[id]; ok {
 				groups[g] = append(groups[g], k)
 			} else {
@@ -466,7 +492,7 @@ func (u *updates) build(now time.Time, favs map[int]bool) []updateDay {
 		out = append(out, updateDay{date: day, count: j - i, groups: groups})
 		i = j
 	}
-	u.built, u.builtRev, u.builtDay, u.builtFavs = out, u.rev, today, favs
+	u.built, u.builtRev, u.builtDay, u.builtFavs, u.builtWorks = out, u.rev, today, favs, works
 	return out
 }
 
@@ -487,13 +513,13 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心、普通排。
+// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心（作品里有一个来源是就算）、普通排。
 func (u *updates) rank(g []int, favs map[int]bool) int {
 	r := 2
 	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
 		r = 0
 	}
-	if !favs[u.rows[g[0]].manga] {
+	if !slices.ContainsFunc(g, func(k int) bool { return favs[u.rows[k].manga] }) {
 		r += 1
 	}
 	return r
@@ -549,8 +575,7 @@ func (a *app) updatesView() {
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
 		epoch.Get()
-		favs := a.updateFavorites()
-		days := u.build(a.now, favs)
+		_, days := a.updateDays(u)
 		cols := colCount.Get()
 		sizes := make([]int, len(days))
 		for i, d := range days {
@@ -612,8 +637,7 @@ func (a *app) updatesView() {
 			case 4:
 				ui.Dynamic(func() {
 					epoch.Get()
-					favs := a.updateFavorites()
-					days := u.build(a.now, favs)
+					_, days := a.updateDays(u)
 					foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
 					foot.Children(func() {
 						switch {
@@ -627,8 +651,7 @@ func (a *app) updatesView() {
 			case 2:
 				ui.Dynamic(func() {
 					epoch.Get()
-					favs := a.updateFavorites()
-					days := u.build(a.now, favs)
+					_, days := a.updateDays(u)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(days) {
 						return
@@ -640,8 +663,7 @@ func (a *app) updatesView() {
 			default:
 				ui.Dynamic(func() {
 					epoch.Get()
-					favs := a.updateFavorites()
-					days := u.build(a.now, favs)
+					favs, days := a.updateDays(u)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(days) {
 						return
@@ -854,16 +876,33 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
-	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
-	m := a.mangaRef(first.manga, first.title, "")
+	m, title := a.mangaRef(first.manga, first.title, ""), first.title
+	// 多来源作品按作品显示：书名、封面与「查看详情」用首选来源，同书库的作品卡
+	if card := a.shelfWorks[first.manga]; card != nil && card.work.multi() {
+		m = a.shelfWorkSource(card)
+		title = m.title
+	}
+	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(m.id)
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
+	fav := slices.ContainsFunc(g, func(k int) bool { return favs[u.rows[k].manga] })
 	feedCell(slot).Children(func() {
 		if len(g) == 1 {
-			a.updateSingle(u, day, first, m, slot, at, favs[first.manga])
+			a.updateSingle(u, day, first, m, title, slot, at, fav)
 		} else {
-			a.updateGroup(u, day, g, m, slot, at, favs[first.manga])
+			a.updateGroup(u, day, g, m, title, slot, at, fav)
 		}
 	})
+}
+
+// groupSources 是一组里各话的来源，按出现先后去重；只有一个时组里的子行不再写来源。
+func groupSources(u *updates, g []int) []string {
+	var out []string
+	for _, k := range g {
+		if s := u.rows[k].source; !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
@@ -873,7 +912,7 @@ func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
 	})
 }
 
-func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at string, fav bool) {
+func (a *app) updateSingle(u *updates, day string, ch update, m *manga, title, slot, at string, fav bool) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
 	state := msg.UpdatesRead()
@@ -882,9 +921,9 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at
 	}
 	hov := ui.NewSignal(false)
 	row := feedHead(ui.Row())
-	row.Label(msg.UpdatesEntryLabel(ch.title, ch.name, state, day, at))
+	row.Label(msg.UpdatesEntryLabel(title, ch.name, state, day, at))
 	menuOpen := a.rowMenuOpen(slot)
-	a.updateMenu(row, slot, ch.title, m)
+	a.updateMenu(row, slot, title, m)
 	row.OnHover(hov.Set)
 	row.Style(style.Background(func() style.Color {
 		if hov.Get() || row.FocusWithin() || menuOpen() {
@@ -896,7 +935,7 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at
 	row.Children(func() {
 		a.feedCover(m, sectionUpdate, slot)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			feedTitleRow(!ch.read, fav, ch.title, ch.read)
+			feedTitleRow(!ch.read, fav, title, ch.read)
 			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
 				feedLine2(msg.CommonOpening(), false)
 			})
@@ -911,9 +950,8 @@ func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at string, fav bool) {
+func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot, at string, fav bool) {
 	c := ui.Current()
-	first := u.rows[g[0]]
 	unread := 0
 	for _, k := range g {
 		if !u.rows[k].read {
@@ -924,15 +962,16 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 	msg := locales.In(c.Locale())
 	summary := groupSummary(msg, u, g, unread)
 	chapters := msg.UpdatesChapterCount(len(g))
-	label := msg.UpdatesGroupLabel(first.title, chapters, day, at)
+	label := msg.UpdatesGroupLabel(title, chapters, day, at)
 	if unread > 0 {
-		label = msg.UpdatesGroupUnreadLabel(first.title, chapters, unread, day, at)
+		label = msg.UpdatesGroupUnreadLabel(title, chapters, unread, day, at)
 	}
+	sources := groupSources(u, g)
 	parts := ui.CollapsibleBase(open)
 	head := feedHead(parts.Trigger)
 	head.Label(label)
 	menuOpen := a.rowMenuOpen(slot)
-	a.updateMenu(head, slot, first.title, m)
+	a.updateMenu(head, slot, title, m)
 	hov := ui.NewSignal(false)
 	head.OnHover(hov.Set)
 	head.Style(style.Background(func() style.Color {
@@ -944,9 +983,9 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 	head.Children(func() {
 		a.feedStack(m, sectionUpdate, slot)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			feedTitleRow(unread > 0, fav, first.title, unread == 0)
+			feedTitleRow(unread > 0, fav, title, unread == 0)
 			feedLine2(summary, unread > 0)
-			feedMeta(joinDot(first.source, at))
+			feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
 		})
 		ui.Icon(iconChevronDown).Style(
 			style.Width(22), style.Height(22), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
@@ -965,13 +1004,14 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at st
 			style.Exit(style.Collapse(true)),
 		)
 		for _, k := range g {
-			a.updateNested(u, day, u.rows[k])
+			a.updateNested(u, day, u.rows[k], len(sources) > 1)
 		}
 		ui.Box().Style(style.Height(8))
 	})
 }
 
-func (a *app) updateNested(u *updates, day string, ch update) {
+// updateNested 是组里的一话；组里有几个来源时（多来源作品）在时间前写出这一话的来源。
+func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msg := locales.In(c.Locale())
@@ -1008,7 +1048,11 @@ func (a *app) updateNested(u *updates, day string, ch update) {
 				feedMeta(msg.CommonOpening())
 			})
 			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
-				feedMeta(at)
+				if withSource {
+					feedMeta(joinDot(ch.source, at))
+				} else {
+					feedMeta(at)
+				}
 			})
 		})
 		a.updateActions(ch, show)
