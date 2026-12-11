@@ -361,9 +361,9 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 		return body{h.state, len(h.items)}
 	})
 	type card struct {
-		item  *manga
-		inLib bool
-		meta  string
+		item *manga
+		mark cardMark
+		meta string
 	}
 	cardAt := func(k int) func() card {
 		return live(func() card {
@@ -377,9 +377,9 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 				if item.unread > 0 {
 					meta = m.BrowseUnreadCount(item.unread)
 				}
-				return card{item, false, meta}
+				return card{item: item, meta: meta}
 			}
-			return card{item, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id])}
+			return card{item, a.cardMarkOf(item, h.inLib[item.id]), detailStatusLabel(m, h.status[item.id])}
 		})
 	}
 	ui.Column().Style(style.Padding(16, 0, 0, 0)).Children(func() {
@@ -415,7 +415,7 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 						stripTile(func() {
 							ui.DynamicOn(cardAt(k), func(cd card) {
 								if cd.item != nil {
-									a.coverCard(cd.item, slot, cd.inLib, cd.meta, 1)
+									a.coverCard(cd.item, slot, cd.mark, cd.meta, 1)
 								}
 							})
 						})

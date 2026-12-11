@@ -719,6 +719,18 @@ func (msgs Messages) BrowseCardInLibraryLabel(title string) string {
 	return Catalog.Format(msgs.locale, "browseCardInLibraryLabel", map[string]any{"title": title})
 }
 
+// BrowseCardLinkedLabel says "{title}，已关联「{work}」，打开详情"
+// in the language the app shows.
+func BrowseCardLinkedLabel(title string, work string) string {
+	return i18n.Say(func(l string) string { return In(l).BrowseCardLinkedLabel(title, work) })
+}
+
+// BrowseCardLinkedLabel says "{title}，已关联「{work}」，打开详情"
+// in the language of msgs.
+func (msgs Messages) BrowseCardLinkedLabel(title string, work string) string {
+	return Catalog.Format(msgs.locale, "browseCardLinkedLabel", map[string]any{"title": title, "work": work})
+}
+
 // BrowseCardOpenLabel says "{title}，打开详情"
 // in the language the app shows.
 func BrowseCardOpenLabel(title string) string {
@@ -729,6 +741,18 @@ func BrowseCardOpenLabel(title string) string {
 // in the language of msgs.
 func (msgs Messages) BrowseCardOpenLabel(title string) string {
 	return Catalog.Format(msgs.locale, "browseCardOpenLabel", map[string]any{"title": title})
+}
+
+// BrowseLinkedWork says "「{work}」已在书库，这是它的另一个来源"
+// in the language the app shows.
+func BrowseLinkedWork(work string) string {
+	return i18n.Say(func(l string) string { return In(l).BrowseLinkedWork(work) })
+}
+
+// BrowseLinkedWork says "「{work}」已在书库，这是它的另一个来源"
+// in the language of msgs.
+func (msgs Messages) BrowseLinkedWork(work string) string {
+	return Catalog.Format(msgs.locale, "browseLinkedWork", map[string]any{"work": work})
 }
 
 // BrowseChooseLanguage says "选择语言"
@@ -32207,6 +32231,54 @@ func (msgs Messages) WorkLinked() string {
 	return Catalog.Format(msgs.locale, "workLinked", nil)
 }
 
+// WorkSourceReadTo says "读到{chapter}"
+// in the language the app shows.
+func WorkSourceReadTo(chapter string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourceReadTo(chapter) })
+}
+
+// WorkSourceReadTo says "读到{chapter}"
+// in the language of msgs.
+func (msgs Messages) WorkSourceReadTo(chapter string) string {
+	return Catalog.Format(msgs.locale, "workSourceReadTo", map[string]any{"chapter": chapter})
+}
+
+// WorkSourceNotStarted says "未开始"
+// in the language the app shows.
+func WorkSourceNotStarted() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourceNotStarted() })
+}
+
+// WorkSourceNotStarted says "未开始"
+// in the language of msgs.
+func (msgs Messages) WorkSourceNotStarted() string {
+	return Catalog.Format(msgs.locale, "workSourceNotStarted", nil)
+}
+
+// WorkSourceLacks says "{count, plural, other {缺 # 话}}"
+// in the language the app shows.
+func WorkSourceLacks(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourceLacks(count) })
+}
+
+// WorkSourceLacks says "{count, plural, other {缺 # 话}}"
+// in the language of msgs.
+func (msgs Messages) WorkSourceLacks(count int) string {
+	return Catalog.Format(msgs.locale, "workSourceLacks", map[string]any{"count": count})
+}
+
+// WorkSourceLacksVolumes says "{count, plural, other {缺 # 卷}}"
+// in the language the app shows.
+func WorkSourceLacksVolumes(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourceLacksVolumes(count) })
+}
+
+// WorkSourceLacksVolumes says "{count, plural, other {缺 # 卷}}"
+// in the language of msgs.
+func (msgs Messages) WorkSourceLacksVolumes(count int) string {
+	return Catalog.Format(msgs.locale, "workSourceLacksVolumes", map[string]any{"count": count})
+}
+
 // WorkLinkingAdd says "正在加入书库并关联…"
 // in the language the app shows.
 func WorkLinkingAdd() string {
@@ -32553,6 +32625,18 @@ func WorkBack() string {
 // in the language of msgs.
 func (msgs Messages) WorkBack() string {
 	return Catalog.Format(msgs.locale, "workBack", nil)
+}
+
+// LabBrowseCardMarks says "浏览结果 · 在书库与已关联"
+// in the language the app shows.
+func LabBrowseCardMarks() string {
+	return i18n.Say(func(l string) string { return In(l).LabBrowseCardMarks() })
+}
+
+// LabBrowseCardMarks says "浏览结果 · 在书库与已关联"
+// in the language of msgs.
+func (msgs Messages) LabBrowseCardMarks() string {
+	return Catalog.Format(msgs.locale, "labBrowseCardMarks", nil)
 }
 
 // LabWorkSourcesMulti says "作品来源 · 多个来源"

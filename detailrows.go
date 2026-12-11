@@ -64,6 +64,17 @@ func chapterNumText(m locales.Messages, h workch.Heading) (text string, word boo
 	return "", false
 }
 
+// chapterTitle 是一话在提示、读屏标签与来源进度里的称呼：有话号的写「第 N 话」，卷、番外、序章写那几个词，
+// 认不出号的用章节名。
+func chapterTitle(m locales.Messages, h workch.Heading, name string) string {
+	text, _ := chapterNumText(m, h)
+	switch h.Kind {
+	case workch.Regular, workch.Decimal, workch.Part:
+		return m.DetailChapterNumbered(text)
+	}
+	return cmp.Or(text, name)
+}
+
 // unifiedSummary 是统一视图标题旁的计数：成员没载齐时只说载入了几个，不给不准的总数。
 func unifiedSummary(m locales.Messages, v *chapterView) string {
 	switch {
@@ -299,6 +310,7 @@ type lineFace struct {
 	ok                                       bool
 	pos                                      int
 	num, name, aside, full                   string
+	title                                    string // 这一话的称呼，见 chapterTitle
 	numWord                                  bool
 	uploaded                                 int64
 	pages, lastPage                          int
@@ -336,7 +348,7 @@ func (a *app) lineFace(d *detail, key lineKey, m locales.Messages, t *ui.Theme) 
 	st := a.lineState(v, l)
 	ch := st.rep.ch()
 	f.num, f.numWord = chapterNumText(m, l.head)
-	f.name, f.full = l.name, ch.name
+	f.name, f.full, f.title = l.name, ch.name, chapterTitle(m, l.head, l.name)
 	f.uploaded, f.pages, f.lastPage = st.uploaded, st.pages, st.lastPage
 	f.read, f.inProgress, f.downloaded, f.bookmarked = st.read, st.inProgress(), st.downloaded, st.bookmarked
 	f.missing, f.offline, f.offlineWait = st.missing, st.offline, st.offlineWait
@@ -582,10 +594,7 @@ func chapterMarks(m locales.Messages, f lineFace) {
 
 // versionsButton 是行尾展开、收起各版本的按钮，只在一话有几个版本时有；和行主体分开点。
 func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messages, t *ui.Theme) {
-	name := cmp.Or(f.num, f.name)
-	if f.num != "" && !f.numWord {
-		name = m.DetailChapterNumbered(f.num)
-	}
+	name := f.title
 	label := m.DetailVersionsShow(name, f.versions)
 	icon := iconChevronDown
 	if f.expanded {

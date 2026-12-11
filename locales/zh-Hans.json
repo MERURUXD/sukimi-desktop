@@ -1097,7 +1097,9 @@
   "browseAddToLibrary": "加入书库",
   "browseAllLanguages": "全部语言",
   "browseCardInLibraryLabel": "{title}，已在书库，打开详情",
+  "browseCardLinkedLabel": "{title}，已关联「{work}」，打开详情",
   "browseCardOpenLabel": "{title}，打开详情",
+  "browseLinkedWork": "「{work}」已在书库，这是它的另一个来源",
   "browseChooseLanguage": "选择语言",
   "browseConfirmRemoveFromLibrary": "确定移出书库",
   "browseConnectBeforeBrowse": "请先连接服务端，再浏览图源",
@@ -3843,6 +3845,31 @@
   },
   "workCurrentSourceGroup": "{source} · 当前来源",
   "workLinked": "已关联",
+  "@workSourceReadTo": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "workSourceReadTo": "读到{chapter}",
+  "workSourceNotStarted": "未开始",
+  "@workSourceLacks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workSourceLacks": "{count, plural, other {缺 # 话}}",
+  "@workSourceLacksVolumes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workSourceLacksVolumes": "{count, plural, other {缺 # 卷}}",
   "workLinkingAdd": "正在加入书库并关联…",
   "workLinking": "正在关联…",
   "@workSearchFailedSources": {
@@ -3954,6 +3981,7 @@
   },
   "librarySameTitleLinkFailed": "{title} 已加入书库，但没能关联：{detail}。可以重试，或者先关掉，之后在作品来源里关联。",
   "workBack": "返回",
+  "labBrowseCardMarks": "浏览结果 · 在书库与已关联",
   "labWorkSourcesMulti": "作品来源 · 多个来源",
   "labWorkSourcesSingle": "作品来源 · 单来源，书库里有同名",
   "labWorkLinkResults": "关联来源 · 跨图源搜索结果",
