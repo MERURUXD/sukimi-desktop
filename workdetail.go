@@ -127,6 +127,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 			changed := w.work.ID != group.ID || w.work.Revision != group.Revision
 			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
 			w.work, w.members = group, members
+			w.linked = nil // 服务端的成员集已经算上刚关联的，乐观标记不再需要
 			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
 				w.view = 0
 			}
@@ -203,34 +204,41 @@ func linkWorkMembers(ctx context.Context, works backend.Works, current, candidat
 	return err
 }
 
-// linkWork 把两个条目放进同一部作品：一方已在作品里就并进去，都不在就新建；created 说是否新建了作品。
+// workLinkChange 说 linkWork 改了什么：joined 是并进已有作品的那个条目，created 说新建了作品（两个都是新成员）。
+// 两者都为零值时，两个条目本来就在同一部作品里。
+type workLinkChange struct {
+	joined  int
+	created bool
+}
+
+// linkWork 把两个条目放进同一部作品：一方已在作品里就把另一方并进去，都不在就新建。
 // primary 只在新建时用，已有作品保留原来的首选。
-func linkWork(ctx context.Context, works backend.Works, current, candidate, primary int) (created bool, err error) {
+func linkWork(ctx context.Context, works backend.Works, current, candidate, primary int) (workLinkChange, error) {
 	w, err := workForManga(ctx, works, current)
 	if err != nil {
-		return false, err
+		return workLinkChange{}, err
 	}
 	other, err := workForManga(ctx, works, candidate)
 	if err != nil {
-		return false, err
+		return workLinkChange{}, err
 	}
 	switch {
 	case w.ID != 0 && other.ID != 0:
 		if w.ID == other.ID {
-			return false, nil
+			return workLinkChange{}, nil
 		}
-		return false, catalogError(locales.Messages.WorkDifferentGroups)
+		return workLinkChange{}, catalogError(locales.Messages.WorkDifferentGroups)
 	case w.ID != 0:
-		return false, replaceWorkMembers(ctx, works, w, w.PrimaryMangaID, append(slices.Clone(w.MangaIDs), candidate))
+		return workLinkChange{joined: candidate}, replaceWorkMembers(ctx, works, w, w.PrimaryMangaID, append(slices.Clone(w.MangaIDs), candidate))
 	case other.ID != 0:
-		return false, replaceWorkMembers(ctx, works, other, other.PrimaryMangaID, append(slices.Clone(other.MangaIDs), current))
+		return workLinkChange{joined: current}, replaceWorkMembers(ctx, works, other, other.PrimaryMangaID, append(slices.Clone(other.MangaIDs), current))
 	default:
 		ids := []int{current, candidate}
 		if primary == candidate {
 			ids[0], ids[1] = ids[1], ids[0]
 		}
 		_, err := works.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: primary, MangaIDs: ids})
-		return err == nil, err
+		return workLinkChange{joined: candidate, created: err == nil}, err
 	}
 }
 
@@ -507,8 +515,13 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	}
 	row.Children(func() {
 		var mg *manga
-		if !missing {
+		switch {
+		case current:
+			mg = d.m // 正在看的条目就是详情里那一个；按摘要重建会丢掉它的封面
+		case !missing:
 			mg = a.workManga(sum)
+		}
+		if mg != nil {
 			a.wantCover(mg)
 		}
 		miniCover(mg, 36, 48)

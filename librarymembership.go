@@ -315,11 +315,13 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || !op.works {
 		return
 	}
-	to := a.mangaByID(op.pick)
+	// 同名的几部来自打开面板时重新取的书库，不一定已在本地书库列表里
+	i := slices.IndexFunc(op.matches, func(m *manga) bool { return m.id == op.pick })
 	works, ok := a.conn.(backend.Works)
-	if to == nil || !ok {
+	if i < 0 || !ok {
 		return
 	}
+	to := op.matches[i]
 	add := false
 	switch op.phase {
 	case libraryAddConfirm, libraryAddFailed:

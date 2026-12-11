@@ -250,7 +250,8 @@ func plainTitleKey(title string) string {
 
 type workLinkUndo struct {
 	current, candidate int
-	created, added     bool
+	workLinkChange     // 撤销时只去掉这次并进去的条目
+	added              bool
 }
 
 // linkWorkCandidate 把搜到的条目关联到正在看的作品；不在书库的先加入书库，关联后可以撤销。
@@ -273,14 +274,14 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga) {
 		if add {
 			added, addErr = conn.AddToLibrary(ctx, candidate)
 		}
-		var created bool
+		var change workLinkChange
 		if addErr == nil {
 			// 正在看的不在书库时，以新加入书库的为首选，书库卡片才有数可显示。
 			primary := candidate
 			if currentInLib {
 				primary = current
 			}
-			created, linkErr = linkWork(ctx, works, current, candidate, primary)
+			change, linkErr = linkWork(ctx, works, current, candidate, primary)
 		}
 		return func() {
 			if add {
@@ -315,7 +316,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga) {
 					w.linked = map[int]bool{}
 				}
 				w.linked[candidate] = true
-				undo := workLinkUndo{current: current, candidate: candidate, created: created, added: add}
+				undo := workLinkUndo{current: current, candidate: candidate, workLinkChange: change, added: add}
 				m := a.messages()
 				a.toast(ui.Toast{
 					ID:       "work-link-" + strconv.Itoa(candidate),
@@ -378,16 +379,19 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 }
 
 func unlinkWorkMember(ctx context.Context, works backend.Works, u workLinkUndo) error {
+	if u.joined == 0 {
+		return nil // 本来就在同一部作品里，关联没有改动
+	}
 	w, err := workForManga(ctx, works, u.candidate)
 	if err != nil || w.ID == 0 || !slices.Contains(w.MangaIDs, u.current) {
 		return err // 已经不在同一部作品里了，不用再改
 	}
-	remaining := slices.DeleteFunc(slices.Clone(w.MangaIDs), func(id int) bool { return id == u.candidate })
+	remaining := slices.DeleteFunc(slices.Clone(w.MangaIDs), func(id int) bool { return id == u.joined })
 	if len(remaining) == 0 || u.created && len(remaining) == 1 {
 		return works.DeleteWork(ctx, w.ID, w.Revision)
 	}
 	primary := w.PrimaryMangaID
-	if primary == u.candidate {
+	if primary == u.joined {
 		primary = remaining[0]
 		if slices.Contains(remaining, u.current) {
 			primary = u.current

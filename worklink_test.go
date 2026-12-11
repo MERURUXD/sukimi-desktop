@@ -166,19 +166,21 @@ func TestUnlinkWorkMemberRestoresGroup(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		work    backend.Work
-		created bool
+		change  workLinkChange
 		gone    bool
 		primary int
 		members []int
 	}{
-		{"新建的分组整个删掉", backend.Work{PrimaryMangaID: candidate, MangaIDs: []int{candidate, current}}, true, true, 0, nil},
-		{"已有分组只去掉这一个", backend.Work{PrimaryMangaID: third, MangaIDs: []int{third, current, candidate}}, false, false, third, []int{third, current}},
-		{"它成了首选就把首选还给正在看的", backend.Work{PrimaryMangaID: candidate, MangaIDs: []int{third, current, candidate}}, false, false, current, []int{third, current}},
+		{"新建的分组整个删掉", backend.Work{PrimaryMangaID: candidate, MangaIDs: []int{candidate, current}}, workLinkChange{joined: candidate, created: true}, true, 0, nil},
+		{"已有分组只去掉这一个", backend.Work{PrimaryMangaID: third, MangaIDs: []int{third, current, candidate}}, workLinkChange{joined: candidate}, false, third, []int{third, current}},
+		{"它成了首选就把首选还给正在看的", backend.Work{PrimaryMangaID: candidate, MangaIDs: []int{third, current, candidate}}, workLinkChange{joined: candidate}, false, current, []int{third, current}},
+		{"候选原本就在分组里，只去掉并进去的正在看的", backend.Work{PrimaryMangaID: third, MangaIDs: []int{third, candidate, current}}, workLinkChange{joined: current}, false, third, []int{third, candidate}},
+		{"本来就在同一组，什么都不改", backend.Work{PrimaryMangaID: third, MangaIDs: []int{third, candidate, current}}, workLinkChange{}, false, third, []int{third, candidate, current}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newMemWorks(nil)
 			w, _ := s.CreateWork(t.Context(), backend.WorkEdit{PrimaryMangaID: tc.work.PrimaryMangaID, MangaIDs: tc.work.MangaIDs})
-			if err := unlinkWorkMember(t.Context(), s, workLinkUndo{current: current, candidate: candidate, created: tc.created}); err != nil {
+			if err := unlinkWorkMember(t.Context(), s, workLinkUndo{current: current, candidate: candidate, workLinkChange: tc.change}); err != nil {
 				t.Fatal(err)
 			}
 			got, err := s.Work(t.Context(), w.ID)
@@ -209,15 +211,20 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	works := newMemWorks(h.a.conn)
 	h.a.conn = works
-	h.a.openDetailFrom(h.a.mangaRef(current, here.Title, ""), sectionLib)
+	h.a.openDetailFrom(h.a.mangaRef(current, here.Title, "/api/v1/manga/602/thumbnail"), sectionLib)
 	h.until("支持分组的详情", func() bool {
 		d := h.a.detail
 		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
 	})
 	h.click(zh.DetailMoreActions())
 	h.until("更多菜单中的作品来源", func() bool { return h.tt.HasText(zh.WorkSources()) })
+	shown := h.a.detail.m
+	cover := shown.path
 	h.click(zh.WorkSources())
 	h.until("单来源的作品来源", func() bool { return h.tt.HasText(zh.WorkSourcesSingle()) })
+	if h.a.detail.m != shown || shown.path != cover || cover == "" {
+		t.Fatalf("打开作品来源后正在看的条目被换掉或丢了封面：%q → %q", cover, shown.path)
+	}
 	h.click(zh.WorkSearchAll())
 	h.until("搜完同语言图源", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) })
 	if !h.tt.HasText(zh.WorkAlsoSearching(there.Title)) || !h.tt.HasText(zh.WorkBestMatches()) || !h.tt.HasText(zh.WorkVariantTitle()) {
@@ -233,6 +240,10 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	if w, _ := works.only(); w.PrimaryMangaID != found || h.fake.Requests("AddLibraryManga") != 1 {
 		t.Fatalf("正在看的不在书库，应以新加入书库的为首选：%+v，加入书库 %d 次", w, h.fake.Requests("AddLibraryManga"))
 	}
+	h.until("服务端成员集到了，乐观标记清掉", func() bool {
+		w := h.a.detail.work
+		return len(w.linked) == 0 && slices.Contains(w.work.MangaIDs, found) && h.tt.HasText(zh.WorkLinked())
+	})
 	h.click(zh.WorkUndo())
 	h.until("撤销关联并移出书库", func() bool {
 		_, n := works.only()
@@ -254,6 +265,8 @@ func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 	m := h.a.mangaRef(602, fresh.Title, "")
 	h.a.openDetailFrom(m, sectionLib)
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	// 书库里那一部是别处刚加的，本地书库列表还没有：同名面板按重新取的书库给出，关联也照样能做
+	act(func() { h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 1 }) })()
 	h.click(zh.LibraryAddToLibrary())
 	h.until("同名面板", func() bool {
 		return h.tt.HasText(zh.LibrarySameTitleQuestion()) && h.tt.HasText(zh.LibrarySameTitleVariant())
