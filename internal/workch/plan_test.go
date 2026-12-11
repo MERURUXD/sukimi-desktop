@@ -786,3 +786,18 @@ func TestPlanKeepsEveryOldID(t *testing.T) {
 		t.Errorf("往回 %v", s.Ref)
 	}
 }
+
+// 换过 ID 的一话：之后首选来源没载入、序列的第一个来源变了，仍能按现在的 ID 接着往下。
+func TestPlanNewIDSurvivesPrimaryLoss(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话")
+	w := newWorld(t, 1, a, b)
+	p := w.start("B:第2话")
+	b.Chapters[1].ID = 2999
+	w.update(1, nil, a, b)
+	p = p.Enter(w.u, Step{Ref: w.ref("B:第2话"), Via: User})
+	w.update(1, []int{1}, b)
+	if n := PlanNext(w.u, p, w.ref("B:第2话")); n.Step.Ref != w.ref("B:第3话") {
+		t.Errorf("首选没载入后：%s", w.show(n))
+	}
+}

@@ -136,6 +136,8 @@ func (p Path) current(u Unified) Path {
 			}
 			steps[i].was = append(slices.Clone(n.was), n.Ref)
 			steps[i].Ref = v
+			// 新 ID 也记进经过：之后序列的第一个来源变了、按键找不回时，还能按它找到这一行
+			steps[i].mark.refs = append(slices.Clone(n.mark.refs), v)
 		}
 	}
 	if steps == nil {
@@ -364,7 +366,10 @@ type planner struct {
 
 func (p Path) planner(u Unified) (*planner, bool) {
 	c := p.steps[len(p.steps)-1]
-	s, i := locate(u, c.mark)
+	s, i := lookup(u, c.Ref)
+	if s == nil {
+		s, i = locate(u, c.mark)
+	}
 	if s == nil {
 		return nil, false
 	}
