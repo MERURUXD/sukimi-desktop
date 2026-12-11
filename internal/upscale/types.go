@@ -2,11 +2,14 @@
 // 服务端隔离派生缓存，以及面向上屏优先级的任务调度。
 package upscale
 
-// EngineID 标识一个可按需下载安装的外部超分组件（基础 DirectML 引擎或扩展模型包）。
+import "runtime"
+
+// EngineID 标识一个可按需下载安装的外部超分组件（运行时引擎或模型包）。
 type EngineID string
 
 const (
 	EngineDirectML     EngineID = "directml"
+	EngineCoreML       EngineID = "coreml-span"
 	EngineAnimeSharpV4 EngineID = "animesharp-v4"
 )
 
@@ -40,8 +43,9 @@ type EngineSpec struct {
 	URL          string
 	SHA256       string
 	ArchiveBytes int64
-	// SingleFile 非空时表示 URL 直接指向单个模型文件而非 zip 压缩包，校验后安装到该相对路径。
+	// SingleFile 是单个模型文件的安装路径。zipModel 非空时只取 ZIP 内该模型的 DEFLATE 数据。
 	SingleFile string
+	zipModel   *zipModelRange
 	// RequiresEngine 非空时表示运行该模型包需要同时安装对应的底层运行时引擎。
 	RequiresEngine EngineID
 	Executable     string
@@ -77,7 +81,7 @@ var defaultEngines = []EngineSpec{
 			"DirectML.dll",
 			"onnxruntime_providers_shared.dll",
 			"models/noise1_scale2x.onnx",
-			"models/ijanai_v3detail_span_2x.onnx",
+			spanFile,
 		},
 		RequiredDirs: []string{"models"},
 	},
@@ -95,12 +99,53 @@ var defaultEngines = []EngineSpec{
 	},
 }
 
+type zipModelRange struct {
+	offset    int64
+	assetSize int64
+}
+
+const (
+	coreMLRuntimeVersion = "1.24.4"
+	coreMLModelFormat    = "MLProgram"
+	coreMLComputeUnits   = "CPUAndNeuralEngine"
+	coreMLTile           = 256
+	coreMLScale          = 2
+	spanFile             = "models/ijanai_v3detail_span_2x.onnx"
+)
+
+var coreMLEngine = EngineSpec{
+	ID:      EngineCoreML,
+	Name:    "illustrationjanai-v3detail-span-coreml",
+	Version: "3.0.0",
+	URL:     "https://github.com/the-database/MangaJaNai/releases/download/3.0.0/IllustrationJaNai_V3detail_onnx.zip?download=1",
+	// Pin the compressed SPAN member so the other models in this release asset need not be downloaded.
+	SHA256:        "04d5bbd656b3deb96f22e34b2474e1151d6ad3d87b705e21a76b7102b1919522",
+	ArchiveBytes:  775_895,
+	SingleFile:    spanFile,
+	zipModel:      &zipModelRange{offset: 7_157_152, assetSize: 139_136_442},
+	RequiredFiles: []string{spanFile},
+}
+
+func platformEngines() []EngineSpec {
+	switch {
+	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64":
+		if Supported {
+			return []EngineSpec{coreMLEngine}
+		}
+		return nil
+	case runtime.GOOS == "windows":
+		return defaultEngines
+	default:
+		return nil
+	}
+}
+
 var defaultModels = []ModelSpec{
 	{
 		ID:            ModelIJaNaiV3SPAN,
 		Engine:        EngineDirectML,
 		RuntimeEngine: EngineDirectML,
-		ModelFile:     "models/ijanai_v3detail_span_2x.onnx",
+		ModelFile:     spanFile,
 		Scale:         2,
 		TileSize:      256,
 		ModelOutCrop:  0,
@@ -133,14 +178,15 @@ var defaultModels = []ModelSpec{
 
 // Engines 返回支持的超分组件清单副本。
 func Engines() []EngineSpec {
-	out := make([]EngineSpec, len(defaultEngines))
-	copy(out, defaultEngines)
+	specs := platformEngines()
+	out := make([]EngineSpec, len(specs))
+	copy(out, specs)
 	return out
 }
 
 // LookupEngine 按 ID 查找组件规格。
 func LookupEngine(id EngineID) (EngineSpec, bool) {
-	for _, e := range defaultEngines {
+	for _, e := range platformEngines() {
 		if e.ID == id {
 			return e, true
 		}
@@ -167,7 +213,7 @@ func LookupModel(id ModelID) (ModelSpec, bool) {
 
 // ModelAvailable 判断指定模型及其依赖的推理运行时是否均已安装就绪。
 func ModelAvailable(id ModelID, installed map[EngineID]bool) bool {
-	spec, ok := LookupModel(id)
+	spec, ok := modelForBackend(id, installed[EngineCoreML])
 	if !ok {
 		return false
 	}
@@ -188,4 +234,19 @@ func HasInstalled(installed map[EngineID]bool) bool {
 		}
 	}
 	return false
+}
+
+func modelForBackend(id ModelID, coreML bool) (ModelSpec, bool) {
+	spec, ok := LookupModel(id)
+	if !coreML {
+		return spec, ok
+	}
+	if id != ModelIJaNaiV3SPAN {
+		return ModelSpec{}, false
+	}
+	spec.Engine = EngineCoreML
+	spec.RuntimeEngine = EngineCoreML
+	spec.TileSize = coreMLTile
+	spec.Scale = coreMLScale
+	return spec, true
 }

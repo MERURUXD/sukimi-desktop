@@ -552,6 +552,44 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	h.until("基础引擎已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineDirectML] })
 }
 
+func TestSettingsCoreMLInstallsAndRemovesSPAN(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+
+	data, digest := makeTestAnimeSharpPayload()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+	const modelPath = "models/ij-span.onnx"
+	spec := upscale.EngineSpec{
+		ID: upscale.EngineCoreML, Version: "test", URL: srv.URL,
+		SHA256: digest, ArchiveBytes: int64(len(data)),
+		SingleFile: modelPath, RequiredFiles: []string{modelPath},
+	}
+	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{spec})
+	h.openSettings(zh.SettingsTabRead())
+	install := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))
+	scrollInto(h, install)
+	if !h.tt.HasText(zh.SettingsUpscaleEngineCoreML()) || h.tt.HasText(zh.SettingsUpscaleEngineDirectML()) {
+		t.Fatal("Core ML 设置应只显示该平台支持的超分插件")
+	}
+	h.click(install)
+	h.until("模型下载完成", func() bool {
+		return h.a.upscaleInstalled()[upscale.EngineCoreML] && h.tt.HasText(zh.SettingsUpscaleUninstall())
+	})
+	if h.tt.HasText(zh.SettingsUpscaleModel()) {
+		t.Fatal("单个模型无需显示选择器")
+	}
+	h.click(zh.SettingsUpscaleUninstall())
+	h.until("模型已卸载", func() bool {
+		return !h.a.upscaleInstalled()[upscale.EngineCoreML] && h.tt.HasText(install)
+	})
+}
+
 func TestUpscaleModelOptionsTiers(t *testing.T) {
 	if opts := upscaleModelOptions(zh, nil); len(opts) != 0 {
 		t.Fatalf("未装插件时不应有模型选项，实际 %d", len(opts))

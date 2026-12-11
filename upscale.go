@@ -478,7 +478,7 @@ func (a *app) scheduleReaderUpscale() {
 			}
 
 			hash := sha256.Sum256(data)
-			ckey := upscale.CacheKey(chID, pageNum, dec.Model, hash)
+			ckey := upscale.CacheKeyForModel(chID, pageNum, dec.Model, hash, installed)
 			if cache != nil {
 				if cached, ok := cache.Get(ckey); ok {
 					if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {

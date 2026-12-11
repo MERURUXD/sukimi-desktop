@@ -5,7 +5,6 @@ package upscale
 import (
 	"context"
 	"fmt"
-	"math"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -16,13 +15,9 @@ import (
 const Supported = true
 
 const (
-	ortAPIVersion = 24
-
-	ortLogError       = 3
 	ortSequential     = 0
 	ortEnableAll      = 99
 	ortElemFloat      = 1
-	ortElemFloat16    = 10
 	ortArenaAllocator = 1
 	ortMemTypeDefault = 0
 
@@ -32,36 +27,7 @@ const (
 	loadWithAlteredSearchPath = 0x00000008
 )
 
-// 以下虚表槽位严格对应官方 Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (ORT_API_VERSION = 24) 的 onnxruntime_c_api.h。
 const (
-	ortSlotGetErrorMessage                = 2
-	ortSlotCreateEnv                      = 3
-	ortSlotCreateSession                  = 7
-	ortSlotRun                            = 9
-	ortSlotCreateSessionOptions           = 10
-	ortSlotSetSessionExecutionMode        = 13
-	ortSlotDisableMemPattern              = 17
-	ortSlotSetSessionGraphOptLevel        = 23
-	ortSlotSessionGetInputTypeInfo        = 33
-	ortSlotSessionGetOutputTypeInfo       = 34
-	ortSlotSessionGetInputName            = 36
-	ortSlotSessionGetOutputName           = 37
-	ortSlotCreateTensorWithDataAsOrtValue = 49
-	ortSlotGetTensorMutableData           = 51
-	ortSlotCastTypeInfoToTensorInfo       = 55
-	ortSlotGetTensorElementType           = 60
-	ortSlotCreateCpuMemoryInfo            = 69
-	ortSlotAllocatorFree                  = 76
-	ortSlotGetAllocatorWithDefaultOptions = 78
-	ortSlotReleaseEnv                     = 92
-	ortSlotReleaseStatus                  = 93
-	ortSlotReleaseMemoryInfo              = 94
-	ortSlotReleaseSession                 = 95
-	ortSlotReleaseValue                   = 96
-	ortSlotReleaseTypeInfo                = 98
-	ortSlotReleaseSessionOptions          = 100
-	ortSlotGetExecutionProviderApi        = 195
-
 	dmlSlotAppendEP  = 0
 	dmlSlotAppendEP2 = 5
 )
@@ -478,59 +444,5 @@ func (s *ortTileSession) Close() {
 	if s.dmlMod != 0 {
 		procFreeLibrary.Call(uintptr(s.dmlMod))
 		s.dmlMod = 0
-	}
-}
-
-// IEEE-754 binary32 <-> binary16 转换，供 FP16 输入输出 ONNX 模型（SPAN / AnimeSharpV4）使用。
-func float32ToFloat16(f float32) uint16 {
-	bits := math.Float32bits(f)
-	sign := uint16((bits >> 16) & 0x8000)
-	exp := int((bits>>23)&0xff) - 127 + 15
-	mant := bits & 0x7fffff
-	if exp <= 0 {
-		if exp < -10 {
-			return sign
-		}
-		mant |= 0x800000
-		shift := uint(14 - exp)
-		return sign | uint16((mant+uint32(1<<(shift-1)))>>shift)
-	}
-	if exp >= 31 {
-		if exp == 143 && mant != 0 {
-			return sign | 0x7e00
-		}
-		return sign | 0x7c00
-	}
-	rounded := (mant + 0x1000) >> 13
-	if rounded == 0x400 {
-		exp++
-		rounded = 0
-		if exp >= 31 {
-			return sign | 0x7c00
-		}
-	}
-	return sign | uint16(exp<<10) | uint16(rounded)
-}
-
-func float16ToFloat32(h uint16) float32 {
-	sign := uint32(h&0x8000) << 16
-	exp := int32((h >> 10) & 0x1f)
-	mant := uint32(h & 0x3ff)
-	switch exp {
-	case 0:
-		if mant == 0 {
-			return math.Float32frombits(sign)
-		}
-		for (mant & 0x400) == 0 {
-			mant <<= 1
-			exp--
-		}
-		exp++
-		mant &= ^uint32(0x400)
-		return math.Float32frombits(sign | (uint32(exp+127-15) << 23) | (mant << 13))
-	case 31:
-		return math.Float32frombits(sign | 0x7f800000 | (mant << 13))
-	default:
-		return math.Float32frombits(sign | (uint32(exp+127-15) << 23) | (mant << 13))
 	}
 }

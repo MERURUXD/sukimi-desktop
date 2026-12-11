@@ -97,7 +97,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 			}
 		}
 
-		if k.hasAI {
+		if _, coreML := a.upscaleManager().Lookup(upscale.EngineCoreML); k.hasAI && !coreML {
 			active := func() string {
 				if model := a.cfg.upscaleModel(); upscale.ModelAvailable(model, installed) {
 					return string(model)
@@ -144,6 +144,8 @@ func (a *app) upscalePluginAvailable() bool {
 
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
 	switch id {
+	case upscale.EngineCoreML:
+		return m.SettingsUpscaleEngineCoreML(), m.SettingsUpscaleEngineCoreMLHint()
 	case upscale.EngineDirectML:
 		return m.SettingsUpscaleEngineDirectML(), m.SettingsUpscaleEngineDirectMLHint()
 	case upscale.EngineAnimeSharpV4:
