@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -36,7 +37,7 @@ func TestCoreMLPluginInstallsOnlyVerifiedModel(t *testing.T) {
 	wantRange := fmt.Sprintf("bytes=%d-%d", len(prefix), end)
 	wantContentRange := fmt.Sprintf("bytes %d-%d/%d", len(prefix), end, len(full))
 
-	for _, name := range []string{"partial", "full", "wrong-range", "wrong-hash"} {
+	for _, name := range []string{"partial", "full", "wrong-range", "wrong-hash", "cancel-final"} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				if got := req.Header.Get("Range"); got != wantRange {
@@ -64,7 +65,22 @@ func TestCoreMLPluginInstallsOnlyVerifiedModel(t *testing.T) {
 				spec.SHA256 = fmt.Sprintf("%x", sha256.Sum256(nil))
 			}
 			mgr := NewManagerWith(t.TempDir(), server.Client(), []EngineSpec{spec})
-			err := mgr.Install(context.Background(), spec.ID, nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			err := mgr.Install(ctx, spec.ID, func(done, total int64) {
+				if name == "cancel-final" && done == total {
+					cancel()
+				}
+			})
+			if name == "cancel-final" {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("cancel at full download: got %v, want context.Canceled", err)
+				}
+				if _, ok := mgr.Installed(spec.ID); ok {
+					t.Fatal("canceled download left an installation")
+				}
+				return
+			}
 			if name == "wrong-range" || name == "wrong-hash" {
 				if err == nil {
 					t.Fatal("unverified download was installed")
@@ -92,6 +108,37 @@ func TestCoreMLPluginInstallsOnlyVerifiedModel(t *testing.T) {
 				t.Fatal("model is still installed")
 			}
 		})
+	}
+}
+
+func TestCoreMLInstalledRejectsStaleDigestAndEmptyModel(t *testing.T) {
+	root := t.TempDir()
+	spec := coreMLEngine
+	mgr := NewManagerWith(root, nil, []EngineSpec{spec})
+	dir := filepath.Join(root, string(spec.ID))
+	path := filepath.Join(dir, spanFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("synthetic model"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAndStamp(dir, spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := mgr.Installed(spec.ID); !ok {
+		t.Fatal("verified model was not recognized")
+	}
+	updated := spec
+	updated.SHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte("different source")))
+	if _, ok := NewManagerWith(root, nil, []EngineSpec{updated}).Installed(spec.ID); ok {
+		t.Error("an old model was accepted after changing the digest without changing the version")
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := mgr.Installed(spec.ID); ok {
+		t.Error("an empty model was accepted as installed")
 	}
 }
 

@@ -76,9 +76,9 @@ func (a *app) upscaleRows(m locales.Messages) {
 					switch {
 					case job != nil:
 						spinner().Style(s.Width(16), s.Height(16))
-						softButton(m.SettingsUpscaleCancel()).OnClick(act(func() {
-							a.cancelEngineInstall(spec.ID)
-						}))
+						softButton(m.SettingsUpscaleCancel()).
+							Disabled(live(func() bool { return job.cancel == nil })).
+							OnClick(act(func() { a.cancelEngineInstall(spec.ID) }))
 					case isInstalled:
 						softButton(m.SettingsUpscaleUninstall()).OnClick(act(func() {
 							a.uninstallEngine(spec.ID)

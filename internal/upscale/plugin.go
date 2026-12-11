@@ -126,18 +126,19 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 		return EngineInstall{}, false
 	}
 	var mf installManifest
-	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version {
+	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version ||
+		!strings.EqualFold(mf.SHA256, spec.SHA256) {
 		return EngineInstall{}, false
 	}
 	var exePath string
 	if spec.Executable != "" {
 		exePath = filepath.Join(dir, filepath.FromSlash(spec.Executable))
-		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		if !validPluginFile(exePath) {
 			return EngineInstall{}, false
 		}
 	}
 	for _, reqFile := range spec.RequiredFiles {
-		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+		if !validPluginFile(filepath.Join(dir, filepath.FromSlash(reqFile))) {
 			return EngineInstall{}, false
 		}
 	}
@@ -212,6 +213,9 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 	if err := zipFile.Close(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	stageDir, err := os.MkdirTemp(m.root, ".stage-"+string(id)+"-*")
 	if err != nil {
@@ -256,7 +260,9 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 	if err := validateAndStamp(stageDir, spec); err != nil {
 		return err
 	}
-
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := swapDir(stageDir, m.engineDir(id), m.root, string(id)); err != nil {
 		return err
 	}
@@ -539,15 +545,20 @@ func copyLimitedFile(outPath string, rc io.Reader, remaining int64) (int64, erro
 	return n, nil
 }
 
+func validPluginFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0
+}
+
 func validateAndStamp(stageDir string, spec EngineSpec) error {
 	if spec.Executable != "" {
 		exePath := filepath.Join(stageDir, filepath.FromSlash(spec.Executable))
-		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		if !validPluginFile(exePath) {
 			return fmt.Errorf("upscale: missing executable %s", spec.Executable)
 		}
 	}
 	for _, reqFile := range spec.RequiredFiles {
-		if info, err := os.Stat(filepath.Join(stageDir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+		if !validPluginFile(filepath.Join(stageDir, filepath.FromSlash(reqFile))) {
 			return fmt.Errorf("upscale: missing required file %s", reqFile)
 		}
 	}

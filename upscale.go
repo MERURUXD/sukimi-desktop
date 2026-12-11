@@ -192,6 +192,7 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 	var lastAt time.Time
 	var lastDone int64
 	go func() {
+		defer cancel()
 		a.stopUpscaleEngine(id)
 		err := mgr.Install(ctx, id, func(done, total int64) {
 			now := time.Now()
@@ -229,18 +230,10 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 }
 
 func (a *app) cancelEngineInstall(id upscale.EngineID) {
-	u := &a.upscale
-	if u.installing == nil {
-		return
-	}
-	job := u.installing[id]
-	if job == nil {
-		return
-	}
-	if job.cancel != nil {
+	if job := a.upscale.installing[id]; job != nil && job.cancel != nil {
 		job.cancel()
+		job.cancel = nil
 	}
-	delete(u.installing, id)
 }
 
 func (a *app) uninstallEngine(id upscale.EngineID) {
