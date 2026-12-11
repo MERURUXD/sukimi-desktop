@@ -97,6 +97,10 @@ func (a *app) applyChanges() {
 		return slices.Contains(d.work.work.MangaIDs, id)
 	})) {
 		a.refreshWorkDetail(d)
+	}
+	// 统一视图里已载入的其他成员：章节、进度与页书签（只有 Meta 的变更）变了都重取，
+	// 不然之后写页书签会把别处刚加的覆盖掉
+	if d := a.detail; d != nil && d.work != nil && (manga || ch.Meta) {
 		a.membersChanged(d, func(id int) bool { return ch.AllManga || ch.Meta || slices.Contains(ch.Manga, id) })
 	}
 	if ch.Settings {

@@ -118,14 +118,18 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	h.click(book.Manga[0].Title)
 	h.until("详情与各来源的章节", func() bool {
 		d := h.a.detail
-		if d == nil || d.loading || d.work == nil || d.work.loading || !d.work.checked {
+		if d == nil || d.loading && d.err == nil || d.work == nil || d.work.loading || !d.work.checked {
 			return false
 		}
 		if len(u.ids) == 1 {
 			return true
 		}
 		missing, failed := d.membersMissing()
-		return d.work.multi() && len(missing) == len(failed)
+		done := len(failed)
+		if d.loading {
+			done++ // 当前这部没取到的不在 failed 里
+		}
+		return d.work.multi() && len(missing) == done
 	})
 	h.settle()
 	return u
@@ -434,4 +438,19 @@ func TestDetailUnifiedMemberChangeRefreshes(t *testing.T) {
 	u.a.changes.Change = backend.Change{Manga: []int{u.ids[1]}}
 	u.a.applyChanges()
 	u.until("第 12 话变成已读", func() bool { return u.a.lineState(u.view(), u.line("12")).read })
+}
+
+// 打开的这部自己没取到（没有快照）：简介处报错，统一列表照样列出其他已载入的来源。
+func TestDetailUnifiedOpenedMemberFails(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
+	), 0)
+	if d := u.a.detail; !d.loading || d.err == nil {
+		t.Fatal("打开的这部应没取到")
+	}
+	u.until("列出 B 的章节", func() bool {
+		v := u.view()
+		return v.mode == listUnified && len(v.chapterLines()) == 30 && v.partial && u.tt.HasText(zh.DetailSourcesLoaded(1, 2))
+	})
 }

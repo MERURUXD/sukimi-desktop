@@ -244,20 +244,15 @@ type Heading struct {
 	Rest string
 }
 
-// Heads 是一整列的 Head：只写了「下 / 后篇」的，这一列里同一话写明了前面几部分时定为接着的那一部分
-// （同 resolveParts，「上 / 下」是 1、2），否则仍记 127。
-func Heads(title string, names []string) []Heading {
-	hs := make([]Heading, len(names))
-	top := map[Num]int8{}
-	for i, name := range names {
-		hs[i] = Head(title, name)
-		if h := hs[i]; h.Kind == Part && h.Part != loneLast {
-			top[h.Num] = max(top[h.Num], h.Part)
-		}
-	}
-	for i := range hs {
-		if h := &hs[i]; h.Kind == Part && h.Part == loneLast && top[h.Num] > 0 {
-			h.Part = top[h.Num] + 1
+// Heads 是一个来源各话的 Head：只写了「下 / 后篇」的是第几部分与统一视图同一套认法（chaptersOf，
+// 在同一季、卷里看写明了前面几部分没有），切换列表看法时同一话的号不变。
+func Heads(s Source) []Heading {
+	chs, _ := chaptersOf(s)
+	hs := make([]Heading, len(s.Chapters))
+	for i, c := range s.Chapters {
+		hs[i] = Head(s.Title, c.Name)
+		if hs[i].Kind == Part {
+			hs[i].Part = chs[i].part
 		}
 	}
 	return hs

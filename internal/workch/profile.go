@@ -97,12 +97,8 @@ type profile struct {
 }
 
 func profileOf(s Source) *profile {
-	chs := make([]chapter, len(s.Chapters))
-	for i, c := range s.Chapters {
-		chs[i] = chapter{ref: Ref{Manga: s.Manga, Chapter: c.ID}, scan: strings.TrimSpace(c.Scanlator), label: parse(s.Title, c.Name)}
-	}
-	p := &profile{manga: s.Manga, scheme: schemeOf(chs), season: firstSeason(s.Title, chs)}
-	resolveParts(chs)
+	chs, scheme := chaptersOf(s)
+	p := &profile{manga: s.Manga, scheme: scheme, season: firstSeason(s.Title, chs)}
 	p.locals = localsOf(chs)
 	p.unitAt = map[group]int{}
 	unit := unitClass(p.scheme)
@@ -112,6 +108,17 @@ func profileOf(s Source) *profile {
 		}
 	}
 	return p
+}
+
+// chaptersOf 认出一个来源的各话：编号方案、每话所在的季（卷），以及只写了「下 / 后篇」的是第几部分。
+func chaptersOf(s Source) ([]chapter, Scheme) {
+	chs := make([]chapter, len(s.Chapters))
+	for i, c := range s.Chapters {
+		chs[i] = chapter{ref: Ref{Manga: s.Manga, Chapter: c.ID}, scan: strings.TrimSpace(c.Scanlator), label: parse(s.Title, c.Name)}
+	}
+	scheme := schemeOf(chs)
+	resolveParts(chs)
+	return chs, scheme
 }
 
 // schemeOf 判断编号方案；按季（卷）重新编号的，顺带把每话所在的季（卷）记进 ctx。

@@ -416,7 +416,7 @@ func (a *app) detailList(d *detail) {
 	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
 		epoch.Get()
 		out := []detailListRow{{kind: 0}}
-		if d.loading {
+		if mode, _ := d.listMode(); d.loading && mode == listSingle {
 			return out
 		}
 		v := a.chapterView(d)

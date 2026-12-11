@@ -135,12 +135,10 @@ func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify 
 	for _, d := range lists {
 		title := d.name()
 		src := workch.Source{Manga: d.m.id, Title: title, Chapters: make([]workch.Chapter, len(d.chapters))}
-		names := make([]string, len(d.chapters))
 		for i, c := range d.chapters {
-			names[i] = c.name
 			src.Chapters[i] = workch.Chapter{ID: c.id, Name: c.name, Scanlator: c.scanlator}
 		}
-		for i, h := range workch.Heads(title, names) {
+		for i, h := range workch.Heads(src) {
 			b.heads[d.chapters[i].id] = h
 		}
 		sources = append(sources, src)
@@ -177,7 +175,8 @@ func (a *app) chapterView(d *detail) *chapterView {
 func (a *app) buildChapterView(d *detail) *chapterView {
 	mode, src := d.listMode()
 	v := &chapterView{mode: mode, index: map[lineKey]int{}}
-	if d.loading {
+	// 统一视图不依赖当前这部自己取没取到：它没取到时同其他没载入的成员一样算缺，照样列出已载入的
+	if d.loading && mode == listSingle {
 		return v
 	}
 	switch mode {
@@ -256,7 +255,12 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 	w.base.update(lists, v.primary, missing, true)
 	u := w.base.unified
 	v.partial, v.loaded, v.members, v.failed = u.Partial, len(lists), len(w.work.MangaIDs), failed
-	defer func() { v.loading = v.counts[0] == 0 && len(missing) > len(failed) }()
+	// 还在取的成员：当前这部没取到的在简介处报错，不在 failed 里，也不算还在取
+	pending := len(missing) - len(failed)
+	if d.loading && d.err != nil && !d.refreshing {
+		pending--
+	}
+	defer func() { v.loading = v.counts[0] == 0 && pending > 0 }()
 	// 最近读过的成员：代表版本在没有读到一半的版本时取它的
 	var latest int64
 	for _, md := range lists {
