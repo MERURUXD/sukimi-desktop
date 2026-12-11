@@ -15071,6 +15071,258 @@ func (msgs Messages) ReaderLastChapter() string {
 	return Catalog.Format(msgs.locale, "readerLastChapter", nil)
 }
 
+// ReaderRouteMenu says "来源与版本"
+// in the language the app shows.
+func ReaderRouteMenu() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteMenu() })
+}
+
+// ReaderRouteMenu says "来源与版本"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteMenu() string {
+	return Catalog.Format(msgs.locale, "readerRouteMenu", nil)
+}
+
+// ReaderRouteSwitchVersion says "换个版本"
+// in the language the app shows.
+func ReaderRouteSwitchVersion() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteSwitchVersion() })
+}
+
+// ReaderRouteSwitchVersion says "换个版本"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteSwitchVersion() string {
+	return Catalog.Format(msgs.locale, "readerRouteSwitchVersion", nil)
+}
+
+// ReaderRouteSkip says "内容重复，跳过这一话"
+// in the language the app shows.
+func ReaderRouteSkip() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteSkip() })
+}
+
+// ReaderRouteSkip says "内容重复，跳过这一话"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteSkip() string {
+	return Catalog.Format(msgs.locale, "readerRouteSkip", nil)
+}
+
+// ReaderRouteBack says "回到换来源之前"
+// in the language the app shows.
+func ReaderRouteBack() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteBack() })
+}
+
+// ReaderRouteBack says "回到换来源之前"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteBack() string {
+	return Catalog.Format(msgs.locale, "readerRouteBack", nil)
+}
+
+// ReaderRoutePick says "选其他章节"
+// in the language the app shows.
+func ReaderRoutePick() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRoutePick() })
+}
+
+// ReaderRoutePick says "选其他章节"
+// in the language of msgs.
+func (msgs Messages) ReaderRoutePick() string {
+	return Catalog.Format(msgs.locale, "readerRoutePick", nil)
+}
+
+// ReaderRouteExtras says "其他来源在此有番外"
+// in the language the app shows.
+func ReaderRouteExtras() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteExtras() })
+}
+
+// ReaderRouteExtras says "其他来源在此有番外"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteExtras() string {
+	return Catalog.Format(msgs.locale, "readerRouteExtras", nil)
+}
+
+// ReaderRouteExtrasShow says "查看"
+// in the language the app shows.
+func ReaderRouteExtrasShow() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteExtrasShow() })
+}
+
+// ReaderRouteExtrasShow says "查看"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteExtrasShow() string {
+	return Catalog.Format(msgs.locale, "readerRouteExtrasShow", nil)
+}
+
+// ReaderRouteExtrasOpen says "查看其他来源的番外"
+// in the language the app shows.
+func ReaderRouteExtrasOpen() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteExtrasOpen() })
+}
+
+// ReaderRouteExtrasOpen says "查看其他来源的番外"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteExtrasOpen() string {
+	return Catalog.Format(msgs.locale, "readerRouteExtrasOpen", nil)
+}
+
+// ReaderRouteExtrasTitle says "其他来源的番外"
+// in the language the app shows.
+func ReaderRouteExtrasTitle() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteExtrasTitle() })
+}
+
+// ReaderRouteExtrasTitle says "其他来源的番外"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteExtrasTitle() string {
+	return Catalog.Format(msgs.locale, "readerRouteExtrasTitle", nil)
+}
+
+// ReaderRouteExtrasNote says "仅在其他来源有，内容可能与已读的重复。"
+// in the language the app shows.
+func ReaderRouteExtrasNote() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteExtrasNote() })
+}
+
+// ReaderRouteExtrasNote says "仅在其他来源有，内容可能与已读的重复。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteExtrasNote() string {
+	return Catalog.Format(msgs.locale, "readerRouteExtrasNote", nil)
+}
+
+// ReaderRouteFilled says "这一话来自 {source}"
+// in the language the app shows.
+func ReaderRouteFilled(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteFilled(source) })
+}
+
+// ReaderRouteFilled says "这一话来自 {source}"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteFilled(source string) string {
+	return Catalog.Format(msgs.locale, "readerRouteFilled", map[string]any{"source": source})
+}
+
+// ReaderRouteSwitched says "已换到 {source}"
+// in the language the app shows.
+func ReaderRouteSwitched(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteSwitched(source) })
+}
+
+// ReaderRouteSwitched says "已换到 {source}"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteSwitched(source string) string {
+	return Catalog.Format(msgs.locale, "readerRouteSwitched", map[string]any{"source": source})
+}
+
+// ReaderRouteReturned says "回到 {source}"
+// in the language the app shows.
+func ReaderRouteReturned(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteReturned(source) })
+}
+
+// ReaderRouteReturned says "回到 {source}"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteReturned(source string) string {
+	return Catalog.Format(msgs.locale, "readerRouteReturned", map[string]any{"source": source})
+}
+
+// ReaderRouteLoading says "正在载入其他来源的章节"
+// in the language the app shows.
+func ReaderRouteLoading() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteLoading() })
+}
+
+// ReaderRouteLoading says "正在载入其他来源的章节"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteLoading() string {
+	return Catalog.Format(msgs.locale, "readerRouteLoading", nil)
+}
+
+// ReaderRouteUnsure says "部分来源的章节未能载入，无法确认是否还有下一话"
+// in the language the app shows.
+func ReaderRouteUnsure() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteUnsure() })
+}
+
+// ReaderRouteUnsure says "部分来源的章节未能载入，无法确认是否还有下一话"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteUnsure() string {
+	return Catalog.Format(msgs.locale, "readerRouteUnsure", nil)
+}
+
+// ReaderRouteAskTitle says "接下来读哪一话"
+// in the language the app shows.
+func ReaderRouteAskTitle() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteAskTitle() })
+}
+
+// ReaderRouteAskTitle says "接下来读哪一话"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteAskTitle() string {
+	return Catalog.Format(msgs.locale, "readerRouteAskTitle", nil)
+}
+
+// ReaderRouteAskConflict says "这几话在各来源中分法不同，无法确认哪些内容相同。"
+// in the language the app shows.
+func ReaderRouteAskConflict() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteAskConflict() })
+}
+
+// ReaderRouteAskConflict says "这几话在各来源中分法不同，无法确认哪些内容相同。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteAskConflict() string {
+	return Catalog.Format(msgs.locale, "readerRouteAskConflict", nil)
+}
+
+// ReaderRouteAskBoundary says "{source} 缺下一话，其他来源在此处的章节无法可靠对应。"
+// in the language the app shows.
+func ReaderRouteAskBoundary(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteAskBoundary(source) })
+}
+
+// ReaderRouteAskBoundary says "{source} 缺下一话，其他来源在此处的章节无法可靠对应。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteAskBoundary(source string) string {
+	return Catalog.Format(msgs.locale, "readerRouteAskBoundary", map[string]any{"source": source})
+}
+
+// ReaderRouteAskChoice says "{source} 缺下一话，以下来源都有。"
+// in the language the app shows.
+func ReaderRouteAskChoice(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteAskChoice(source) })
+}
+
+// ReaderRouteAskChoice says "{source} 缺下一话，以下来源都有。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteAskChoice(source string) string {
+	return Catalog.Format(msgs.locale, "readerRouteAskChoice", map[string]any{"source": source})
+}
+
+// ReaderRouteAskPartial says "部分来源的章节未能载入，无法确认下一话。"
+// in the language the app shows.
+func ReaderRouteAskPartial() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteAskPartial() })
+}
+
+// ReaderRouteAskPartial says "部分来源的章节未能载入，无法确认下一话。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteAskPartial() string {
+	return Catalog.Format(msgs.locale, "readerRouteAskPartial", nil)
+}
+
+// ReaderRouteVersionsNote says "从所选版本自己的进度开始，仅对本次阅读有效。"
+// in the language the app shows.
+func ReaderRouteVersionsNote() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderRouteVersionsNote() })
+}
+
+// ReaderRouteVersionsNote says "从所选版本自己的进度开始，仅对本次阅读有效。"
+// in the language of msgs.
+func (msgs Messages) ReaderRouteVersionsNote() string {
+	return Catalog.Format(msgs.locale, "readerRouteVersionsNote", nil)
+}
+
 // ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
 // in the language the app shows.
 func ReaderLayoutSaveFailed(detail string) string {
@@ -26673,6 +26925,42 @@ func LabChaptersFailedFixture() string {
 // in the language of msgs.
 func (msgs Messages) LabChaptersFailedFixture() string {
 	return Catalog.Format(msgs.locale, "labChaptersFailedFixture", nil)
+}
+
+// LabRouteHint says "阅读路径 · 换来源的提示"
+// in the language the app shows.
+func LabRouteHint() string {
+	return i18n.Say(func(l string) string { return In(l).LabRouteHint() })
+}
+
+// LabRouteHint says "阅读路径 · 换来源的提示"
+// in the language of msgs.
+func (msgs Messages) LabRouteHint() string {
+	return Catalog.Format(msgs.locale, "labRouteHint", nil)
+}
+
+// LabRouteAsk says "阅读路径 · 候选"
+// in the language the app shows.
+func LabRouteAsk() string {
+	return i18n.Say(func(l string) string { return In(l).LabRouteAsk() })
+}
+
+// LabRouteAsk says "阅读路径 · 候选"
+// in the language of msgs.
+func (msgs Messages) LabRouteAsk() string {
+	return Catalog.Format(msgs.locale, "labRouteAsk", nil)
+}
+
+// LabRouteMenu says "阅读路径 · 纠错菜单"
+// in the language the app shows.
+func LabRouteMenu() string {
+	return i18n.Say(func(l string) string { return In(l).LabRouteMenu() })
+}
+
+// LabRouteMenu says "阅读路径 · 纠错菜单"
+// in the language of msgs.
+func (msgs Messages) LabRouteMenu() string {
+	return Catalog.Format(msgs.locale, "labRouteMenu", nil)
 }
 
 // LabNavCharts says "数据与图表"

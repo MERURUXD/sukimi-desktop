@@ -859,6 +859,41 @@
       }
     }
   },
+  "@readerRouteFilled": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerRouteSwitched": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerRouteReturned": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerRouteAskBoundary": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerRouteAskChoice": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "@readerUpscaleStatusDone": {
     "placeholders": {
       "model": {
@@ -2237,6 +2272,27 @@
   "readerJumpToPage": "跳到第 {page} 页",
   "readerKeepAwake": "阅读时屏幕常亮",
   "readerLastChapter": "已经是最后一话",
+  "readerRouteMenu": "来源与版本",
+  "readerRouteSwitchVersion": "换个版本",
+  "readerRouteSkip": "内容重复，跳过这一话",
+  "readerRouteBack": "回到换来源之前",
+  "readerRoutePick": "选其他章节",
+  "readerRouteExtras": "其他来源在此有番外",
+  "readerRouteExtrasShow": "查看",
+  "readerRouteExtrasOpen": "查看其他来源的番外",
+  "readerRouteExtrasTitle": "其他来源的番外",
+  "readerRouteExtrasNote": "仅在其他来源有，内容可能与已读的重复。",
+  "readerRouteFilled": "这一话来自 {source}",
+  "readerRouteSwitched": "已换到 {source}",
+  "readerRouteReturned": "回到 {source}",
+  "readerRouteLoading": "正在载入其他来源的章节",
+  "readerRouteUnsure": "部分来源的章节未能载入，无法确认是否还有下一话",
+  "readerRouteAskTitle": "接下来读哪一话",
+  "readerRouteAskConflict": "这几话在各来源中分法不同，无法确认哪些内容相同。",
+  "readerRouteAskBoundary": "{source} 缺下一话，其他来源在此处的章节无法可靠对应。",
+  "readerRouteAskChoice": "{source} 缺下一话，以下来源都有。",
+  "readerRouteAskPartial": "部分来源的章节未能载入，无法确认下一话。",
+  "readerRouteVersionsNote": "从所选版本自己的进度开始，仅对本次阅读有效。",
   "readerLayoutSaveFailed": "此作品的阅读方式未能保存到服务端：{detail}",
   "readerLibraryUpdating": "正在更新书库，请稍后再试",
   "readerMarkFailed": "标记失败：{detail}",
@@ -3204,6 +3260,9 @@
   "labChaptersSection": "章节列表 · 结构不同的来源",
   "labChaptersPartial": "章节列表 · 部分来源未载入",
   "labChaptersFailedFixture": "虚构的载入失败",
+  "labRouteHint": "阅读路径 · 换来源的提示",
+  "labRouteAsk": "阅读路径 · 候选",
+  "labRouteMenu": "阅读路径 · 纠错菜单",
   "labNavCharts": "数据与图表",
   "labChartsRating": "Bangumi 评分分布",
   "labChartsRatingMine": "有我的评分",

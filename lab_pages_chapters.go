@@ -44,6 +44,7 @@ func (l *labState) chapterSpecimens() {
 	l.labSpecimen(m.LabChaptersPartial(), "pageProblem · DetailSourcesLoaded", func() {
 		l.chapterSample("partial", func(v *chapterView) (int, int) { return 0, 5 })
 	})
+	l.routeSpecimens()
 }
 
 // chapterSample 画样例 name 的标题行和 window 截出的几行（下标按 chapterView.lines）。
@@ -167,6 +168,17 @@ func (l *labState) chapterDetail(name string) *detail {
 		parts = append(parts, labNumbered("第%d話", 28, 32)...)
 		bamboo := &detail{m: labManga(9301, "潮汐之间"), chapters: labChapters(9301, labNamed("第%d话 %s", 1, 30), now, read(27))}
 		sky := &detail{m: labManga(9302, "潮汐之间 连载版"), chapters: labChapters(9302, parts, now, read(27))}
+		d = labWork([]*detail{bamboo, sky}, []string{"竹林书屋", "青空漫画"})
+	case "route":
+		parts := append(labNumbered("第%d話", 1, 26), "第27話（上）告别", "第27話（下）告别")
+		parts = append(parts, labNumbered("第%d話", 28, 32)...)
+		bamboo := &detail{m: labManga(9601, "潮汐之间"), chapters: labChapters(9601, labNamed("第%d话 %s", 1, 30), now, read(26))}
+		sky := &detail{m: labManga(9602, "潮汐之间 连载版"), chapters: labChapters(9602, parts, now, func(n int, c *chapter) {
+			c.read, c.scanlator = n <= 20, "雨夜汉化"
+			if n == 27 {
+				c.lastPage, c.pages, c.lastReadAt = 8, 22, now-7200
+			}
+		})}
 		d = labWork([]*detail{bamboo, sky}, []string{"竹林书屋", "青空漫画"})
 	case "section":
 		bamboo := &detail{m: labManga(9401, "潮汐之间"), chapters: labChapters(9401, labNamed("第%d话 %s", 1, 12), now, read(4))}

@@ -241,25 +241,28 @@ func (d *detail) shownBy(st lineState) bool {
 	return !(d.filter == 1 && st.read || d.filter == 2 && !st.downloaded || d.filter == 3 && !st.bookmarked)
 }
 
-// unifiedLines 排统一视图：主序列在前，结构对不上的序列各起一段跟在后面。
-func (a *app) unifiedLines(d *detail, v *chapterView) {
+// unify 让 work.base 对上各成员此刻的章节，返回载入了章节的成员和缺章节、没取到的成员。统一列表与阅读器的
+// 会话路径共用这一份结果，成员的章节列表没换就不重算。
+func (d *detail) unify() (lists []*detail, missing, failed []int) {
 	w := d.work
-	v.primary = w.work.PrimaryMangaID
-	var lists []*detail
-	missing, failed := d.membersMissing()
+	missing, failed = d.membersMissing()
 	for _, id := range w.work.MangaIDs {
 		if md := d.member(id); md != nil && !md.loading {
 			lists = append(lists, md)
 		}
 	}
-	w.base.update(lists, v.primary, missing, true)
+	w.base.update(lists, w.work.PrimaryMangaID, missing, true)
+	return lists, missing, failed
+}
+
+// unifiedLines 排统一视图：主序列在前，结构对不上的序列各起一段跟在后面。
+func (a *app) unifiedLines(d *detail, v *chapterView) {
+	w := d.work
+	v.primary = w.work.PrimaryMangaID
+	lists, missing, failed := d.unify()
 	u := w.base.unified
 	v.partial, v.loaded, v.members, v.failed = u.Partial, len(lists), len(w.work.MangaIDs), failed
-	// 还在取的成员：当前这部没取到的在简介处报错，不在 failed 里，也不算还在取
-	pending := len(missing) - len(failed)
-	if d.loading && d.err != nil && !d.refreshing {
-		pending--
-	}
+	pending := d.membersPending(missing, failed)
 	defer func() { v.loading = v.counts[0] == 0 && pending > 0 }()
 	// 最近读过的成员：代表版本在没有读到一半的版本时取它的
 	var latest int64

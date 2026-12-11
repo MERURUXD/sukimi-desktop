@@ -150,13 +150,10 @@ func (a *app) flipDir() {
 }
 
 func (a *app) stepChapter(delta int) {
-	r := a.reader
-	nav := r.before
 	if delta > 0 {
-		nav = r.after
-	}
-	if to, ok := nav(r.here()); ok {
-		a.goChapter(to)
+		a.stepNext()
+	} else {
+		a.stepPrev()
 	}
 }
 

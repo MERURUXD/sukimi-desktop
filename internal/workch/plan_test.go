@@ -904,3 +904,27 @@ func TestPlanRefreshMergesSteps(t *testing.T) {
 		t.Errorf("往下：%s", w.show(n))
 	}
 }
+
+// 刚进 A 的第 3 话时提示了排在它前面的 B 番外：回头看番外，第 3 话从路径上拿掉，看完番外接着读 A 的第 3 话，
+// 稳定来源仍是 A。番外排在后面（从路径末尾往后）时同 Enter。
+func TestPlanDetourToEarlierExtra(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话", "第4话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "番外 夏日祭", "第3话")
+	w := newWorld(t, 1, a, b)
+	p := w.start("A:第2话")
+	n := PlanNext(w.u, p, w.ref("A:第2话"))
+	if n.Step.Ref != w.ref("A:第3话") || len(n.Extras) != 1 {
+		t.Fatalf("从第 2 话往下：%s", w.show(n))
+	}
+	p = p.Enter(w.u, n.Step)
+	q, back := p.Detour(w.u, w.ref("A:第3话"), n.Extras[0])
+	if !back || w.steps(q.Steps()) != "A:第2话（选） / B:番外 夏日祭（补）" || q.Stable() != 1 {
+		t.Fatalf("回头看番外：%v，路径 %s，稳定来源 %d", back, w.steps(q.Steps()), q.Stable())
+	}
+	if n := PlanNext(w.u, q, w.ref("B:番外 夏日祭")); n.Step.Ref != w.ref("A:第3话") {
+		t.Errorf("看完番外：%s", w.show(n))
+	}
+	if r, back := q.Detour(w.u, w.ref("B:番外 夏日祭"), Step{Ref: w.ref("A:第4话"), Via: Continue}); back || len(r.Steps()) != 3 {
+		t.Errorf("往后的不是回头：%v，%s", back, w.steps(r.Steps()))
+	}
+}

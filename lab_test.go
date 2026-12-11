@@ -938,4 +938,28 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 	if lab.host.reader != nil || lab.host.screen == screenReader {
 		t.Fatal("点样例行进了阅读器")
 	}
+
+	// 阅读路径的样例：候选由规划器按冲突区算出，点候选、纠错菜单里的项都只记日志
+	for _, text := range []string{zh.ReaderRouteSwitched("青空漫画"), zh.ReaderRouteReturned("竹林书屋"), zh.ReaderRouteAskConflict()} {
+		if _, ok := tt.Find(text); !ok {
+			t.Fatalf("阅读路径样例里没有 %q", text)
+		}
+	}
+	cand := "第27話（上）告别 · 青空漫画 · 雨夜汉化 · " + zh.ReaderStatusAtPage(9)
+	if err := tt.Click(cand); err != nil {
+		t.Fatalf("候选里没有 %q：%v", cand, err)
+	}
+	if err := tt.Click(zh.ReaderRouteMenu()); err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		tt.Frame()
+	}
+	if err := tt.Click(zh.ReaderRouteSkip()); err != nil {
+		t.Fatalf("纠错菜单没打开：%v", err)
+	}
+	tt.Frame()
+	if lab.host.reader != nil || lab.host.screen == screenReader {
+		t.Fatal("点阅读路径样例进了阅读器")
+	}
 }
