@@ -454,6 +454,46 @@ func TestReversedDecimalCrosses(t *testing.T) {
 	}
 }
 
+// 整话对上下篇进冲突区、另一边的小数话排在上下篇前面：并完会把这个来源的先后读反，不合并。
+func TestDecimalBeforeConflictedPartsCrosses(t *testing.T) {
+	a := source(1, "灯塔之歌", "Ch.9", "Ch.10", "Ch.10.5 灯塔守", "Ch.11")
+	b := source(2, "灯塔之歌", "Ch.9", "Ch.10.5 灯塔守", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
+	u := Unify(1, []Source{a, b}, nil)
+	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
+		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
+	}
+}
+
+// 两季拆法不同（第一季拆开、第二季整话）也认得出重新编号。
+func TestSeasonResetAcrossSplitLayouts(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 E1 Part 1", "S1 E1 Part 2", "S2 E1")
+	u := Unify(1, []Source{src}, nil)
+	if units, _ := u.Sequences[0].Count(); u.Sequences[0].Scheme != PerVolume || units != 2 {
+		t.Errorf("方案 %d、计数 %d 话，want 按季、2 话\n%s", u.Sequences[0].Scheme, units, show(renderAll(u, src)))
+	}
+}
+
+// 整体偏移只加在话号上：连载来源里零星的卷照原号合并。
+func TestOffsetLeavesVolumesAlone(t *testing.T) {
+	a := source(1, "灯塔之歌", "Vol.1", "Ch.101 - 出航", "Ch.102 - 雾中信号", "Ch.103 - 旧灯塔")
+	b := source(2, "灯塔之歌 第二季", "Vol.1", "Ch.1 - 出航", "Ch.2 - 雾中信号", "Ch.3 - 旧灯塔")
+	check(t, renderAll(Unify(1, []Source{a, b}, nil), a, b), [][]string{{
+		"= A:Vol.1 B:Vol.1",
+		"= A:Ch.101 - 出航 B:Ch.1 - 出航",
+		"= A:Ch.102 - 雾中信号 B:Ch.2 - 雾中信号",
+		"= A:Ch.103 - 旧灯塔 B:Ch.3 - 旧灯塔",
+	}})
+}
+
+// 副标题里提到别的话（「第1话的后续」）不当话号：取名字里最靠前的那个。
+func TestLeadingChapterMarkerWins(t *testing.T) {
+	src := source(1, "灯塔之歌", "Ch.1|甲组", "Ch.2 - 第1话的后续|乙组", "Ch.3|甲组")
+	u := Unify(1, []Source{src}, nil)
+	if units, _ := u.Sequences[0].Count(); units != 3 {
+		t.Errorf("计数 %d 话，want 3\n%s", units, show(renderAll(u, src)))
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)

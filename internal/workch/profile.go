@@ -54,10 +54,13 @@ func classOf(k Kind) Kind {
 	return Unknown
 }
 
-func (g group) shift(k Num) group {
-	if g.class != Unknown {
-		g.num += k
+// shift 把偏移 k 加到号上。偏移是按方案的单位（整话或卷）认出来的，只加到同一套号上：
+// 连载来源里零星的卷号不跟着话号偏移，单行本来源里零星的话号也不跟着卷号偏移。
+func (g group) shift(k Num, s Scheme) group {
+	if g.class == Unknown || (g.class == Volume) != (s == Volumes) {
+		return g
 	}
+	g.num += k
 	return g
 }
 
@@ -179,22 +182,20 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
 	return ctx
 }
 
-// repeats 看同一个话号（连同拆分；单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
-// 拆开的话也算：只有「S1 E1 Part 1」「S2 E1 Part 1」这类重复时同样是重新编号。
+// repeats 看同一个整话号（单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
+// 按整话比，不管拆没拆：「S1 E1 Part 1」与「S2 E1」同样说明重新编号。
 func repeats(chs []chapter, outer, inner []int16) bool {
 	type key struct {
 		outer int16
 		class Kind
 		num   Num
-		part  int8
-		last  bool
 	}
 	first := make(map[key]int16, len(chs))
 	for i, c := range chs {
 		if c.kind != Regular && c.kind != Part && c.kind != Volume || inner[i] == 0 {
 			continue
 		}
-		k := key{outer[i], classOf(c.kind), c.num, c.part, c.last}
+		k := key{outer[i], classOf(c.kind), c.num}
 		if was, ok := first[k]; !ok {
 			first[k] = inner[i]
 		} else if was != inner[i] {
