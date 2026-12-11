@@ -152,8 +152,8 @@ func (a *app) memberLoaded(md *detail) {
 	if d := a.detail; d != nil && d != md && a.shows(md) {
 		a.pumpMembers(d)
 	}
-	// 阅读器的会话路径在等成员的章节：到了就按新的统一结果看要不要预取下一话
-	if r := a.reader; r != nil && r.rt != nil && len(r.pages) > 0 && r.rt.home.member(md.m.id) == md {
+	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话
+	if r := a.reader; r != nil && r.home != nil && len(r.pages) > 0 && r.home.member(md.m.id) == md {
 		a.readerMoved()
 	}
 }

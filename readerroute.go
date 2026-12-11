@@ -187,22 +187,29 @@ func (a *app) workHome(d *detail) *detail {
 	return nil
 }
 
+// startRoute 在作品详情比阅读器晚知道有几个来源时，从此刻读的这一话开始一条路径。换话（下一话、上一话）
+// 与成员的章节到了（memberLoaded）都先叫它：没有路径时按单来源换话会跳过别的来源补的那一话。
+// 成员的章节由详情页去取（refreshWorkDetail → loadMembers）。
+func (a *app) startRoute() {
+	r := a.reader
+	if r == nil || r.rt != nil || r.home == nil || !r.home.work.multi() || len(r.pages) == 0 {
+		return
+	}
+	r.rt = &route{home: r.home, dupes: map[int]bool{}}
+	r.rt.path = workch.Start(r.rt.unified(), ref(r.here()))
+	// 此前按单来源预取接上的后几话可能与路径不合（缺的那一话在别的来源）：还没读到的去掉，
+	// 由路径重新预取；在途的单来源预取接不上（fetchChapter 按 after 核对）
+	k := slices.Index(r.path, r.here())
+	r.path = r.path[:k+1]
+	r.pages = slices.DeleteFunc(r.pages, func(p page) bool { return p.step > k })
+}
+
 // followRoute 在读到页表里的一话时把它记进路径：顺着读进预取接上的下一话、往回翻进接在前面的一话都按规划
-// 进入，换了来源就在顶栏说。作品详情比阅读器晚知道有几个来源时，从此刻读的这一话开始一条路径。
+// 进入，换了来源就在顶栏说。
 func (a *app) followRoute() {
 	r := a.reader
 	if r.rt == nil {
-		if r.home == nil || !r.home.work.multi() {
-			return
-		}
-		// 成员的章节由详情页去取（refreshWorkDetail → loadMembers），取到时 memberLoaded 叫回阅读器
-		r.rt = &route{home: r.home, dupes: map[int]bool{}}
-		r.rt.path = workch.Start(r.rt.unified(), ref(r.here()))
-		// 此前按单来源预取接上的后几话可能与路径不合（缺的那一话在别的来源）：还没读到的去掉，
-		// 由路径重新预取；在途的单来源预取接不上（fetchChapter 按 after 核对）
-		k := slices.Index(r.path, r.here())
-		r.path = r.path[:k+1]
-		r.pages = slices.DeleteFunc(r.pages, func(p page) bool { return p.step > k })
+		a.startRoute()
 		return
 	}
 	rt, s := r.rt, r.here()
@@ -289,6 +296,7 @@ func (r *reader) shownHint() routeHint {
 
 // stepNext 是「下一话」：接着读规划给的那一话，拿不准就给候选。
 func (a *app) stepNext() {
+	a.startRoute()
 	r := a.reader
 	s := r.here()
 	o := r.onward(s)
@@ -327,6 +335,7 @@ func (a *app) stopAt(s step, o onward) {
 
 // stepPrev 是「上一话」：沿路径往回。
 func (a *app) stepPrev() {
+	a.startRoute()
 	r := a.reader
 	if rt := r.rt; rt != nil {
 		if st, to, ok := rt.back(r.here()); ok {

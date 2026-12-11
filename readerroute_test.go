@@ -365,3 +365,13 @@ func TestReaderRouteRevalidatesPrefetch(t *testing.T) {
 	u.readThrough()
 	u.until("补读 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
 }
+
+// 作品有几个来源晚于阅读器知道、还没翻过页就点「下一话」（A 缺第 11 话）：先开始路径，换到 B 的第 11 话，
+// 不按单来源跳到 A 的第 12 话。
+func TestReaderRouteStartsBeforeStepping(t *testing.T) {
+	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 10), "第12话")...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第10话")
+	act(func() { u.a.reader.rt = nil })() // 打开时还不知道有几个来源
+	u.click(zh.ReaderNextChapter())
+	u.until("换到 B 的第 11 话", func() bool { return u.reading(1, "第 11 话", 1) })
+}
