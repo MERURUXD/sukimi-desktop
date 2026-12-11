@@ -801,3 +801,106 @@ func TestPlanNewIDSurvivesPrimaryLoss(t *testing.T) {
 		t.Errorf("首选没载入后：%s", w.show(n))
 	}
 }
+
+// 随机地重新取章节（一些章节换 ID、换扫描组让行重新分合）：路径上不会有两步是同一话，
+// 阅读器拿着的 ID 一直认得，往回走到头不绕圈。
+func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
+	for seed := range uint64(300) {
+		r := rand.New(rand.NewPCG(seed, 3))
+		var srcs []Source
+		for i := range 1 + r.IntN(4) {
+			if s := randomSource(r, i+1); len(s.Chapters) > 0 {
+				srcs = append(srcs, s)
+			}
+		}
+		if len(srcs) == 0 {
+			continue
+		}
+		primary := srcs[0].Manga
+		u := Unify(primary, srcs, nil)
+		seq := u.Sequences[r.IntN(len(u.Sequences))]
+		cur := seq.Entries[r.IntN(len(seq.Entries))].Versions[0]
+		p := Start(u, cur)
+		fail := func(format string, args ...any) {
+			t.Helper()
+			t.Fatalf("种子 %d：%s", seed, fmt.Sprintf(format, args...))
+		}
+		check := func(when string) {
+			t.Helper()
+			q := p.current(u)
+			if !uniqueSteps(q) {
+				fail("%s：路径上有两步是同一话 %v", when, q.Steps())
+			}
+			if q.index(cur) < 0 {
+				fail("%s：认不得阅读器拿着的 %v", when, cur)
+			}
+		}
+		id := 100000
+	walk:
+		for range 40 {
+			if r.IntN(4) == 0 {
+				for i := range srcs {
+					srcs[i].Chapters = slices.Clone(srcs[i].Chapters)
+					for j := range srcs[i].Chapters {
+						c := &srcs[i].Chapters[j]
+						if r.IntN(3) == 0 {
+							c.ID, id = id, id+1
+						}
+						if r.IntN(3) == 0 {
+							c.Scanlator = []string{"", "甲组", "乙组"}[r.IntN(3)]
+						}
+						if r.IntN(8) == 0 && j > 0 {
+							c.Name = srcs[i].Chapters[j-1].Name // 改成前一话的名字：重新统一后两行可能并成一行
+						}
+					}
+				}
+				u = Unify(primary, srcs, nil)
+				check("重新取章节后")
+			}
+			n := PlanNext(u, p, cur)
+			var to Step
+			switch n.Kind {
+			case Go, GoNotice:
+				to = n.Step
+			case Ask:
+				to = n.Candidates[0]
+			default:
+				break walk
+			}
+			p, cur = p.Enter(u, to), to.Ref
+			check("进入后")
+		}
+		seen := map[Ref]bool{cur: true}
+		for at := cur; ; {
+			s, ok := PlanPrev(u, p, at)
+			if !ok {
+				break
+			}
+			if seen[s.Ref] {
+				fail("往回又到了 %v", s.Ref)
+			}
+			seen[s.Ref] = true
+			p, at = p.Enter(u, s), s.Ref
+		}
+	}
+}
+
+// 重新取章节后两行并成一行（B 的第 3 话改名成乙组的第 2 话、ID 不变，A 的第 2 话换了 ID、第 3 话没了）：
+// 路径上原来的第 2、3 话都找回到同一行，并成一步，往下读到 B 的第 4 话，不在同一话上打转。
+func TestPlanRefreshMergesSteps(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
+	b := source(2, "白饭喵喵", "第1话|甲组", "第2话|甲组", "第3话|甲组", "第4话|甲组")
+	w := newWorld(t, 1, a, b)
+	_, p, _ := w.walk(w.start("A:第1话"))
+	cur := w.ref("A:第3话")
+	a.Chapters = a.Chapters[:2]
+	a.Chapters[1].ID = 1901
+	b.Chapters[2].Name, b.Chapters[2].Scanlator = "第2话", "乙组"
+	w.update(1, nil, a, b)
+	if q := p.current(w.u); !uniqueSteps(q) {
+		t.Errorf("路径上有两步是同一话：%v", q.Steps())
+	}
+	if n := PlanNext(w.u, p, cur); n.Step.Ref != w.ref("B:第4话|甲组") {
+		t.Errorf("往下：%s", w.show(n))
+	}
+}

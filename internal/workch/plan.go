@@ -118,30 +118,34 @@ func (p Path) index(r Ref) int {
 	return slices.IndexFunc(p.steps, func(n node) bool { return n.Ref == r || slices.Contains(n.was, r) })
 }
 
-// current 把路径上 ID 已不在 u 里的步换成同一行里同一来源现在的版本（按经过记录找回那一行），
-// 往回、往前重放时才不会给出已经没有的章节。找不回、或换了会与路径上别的步重复的，照旧。
+// current 把路径对上 u：ID 已不在 u 里的步换成同一行里同一来源现在的版本（按经过记录找回那一行），
+// 往回、往前重放时才不会给出已经没有的章节；找不回的照旧。换完后两步成了同一话的（重新统一把两行并成
+// 一行），并进前面那一步，后面那一步用过的 ID 与经过记录都归它：路径上永远不会有两步是同一话。
 func (p Path) current(u Unified) Path {
-	var steps []node
-	for i, n := range p.steps {
-		if s, _ := lookup(u, n.Ref); s != nil {
-			continue
-		}
-		s, j := locate(u, n.mark)
-		if s == nil {
-			continue
-		}
-		if v, ok := version(s.Entries[j], n.Ref.Manga); ok && p.index(v) < 0 {
-			if steps == nil {
-				steps = slices.Clone(p.steps)
-			}
-			steps[i].was = append(slices.Clone(n.was), n.Ref)
-			steps[i].Ref = v
-			// 新 ID 也记进经过：之后序列的第一个来源变了、按键找不回时，还能按它找到这一行
-			steps[i].mark.refs = append(slices.Clone(n.mark.refs), v)
-		}
-	}
-	if steps == nil {
+	if !slices.ContainsFunc(p.steps, func(n node) bool { s, _ := lookup(u, n.Ref); return s == nil }) {
 		return p
+	}
+	steps := make([]node, 0, len(p.steps))
+	at := make(map[Ref]int, len(p.steps)) // 已排好的步现在的 ID → 位置
+	for _, n := range p.steps {
+		if s, _ := lookup(u, n.Ref); s == nil {
+			if s, j := locate(u, n.mark); s != nil {
+				if v, ok := version(s.Entries[j], n.Ref.Manga); ok {
+					n.was = append(slices.Clone(n.was), n.Ref)
+					// 新 ID 也记进经过：之后序列的第一个来源变了、按键找不回时，还能按它找到这一行
+					n.mark.refs = append(slices.Clone(n.mark.refs), v)
+					n.Ref = v
+				}
+			}
+		}
+		if k, dup := at[n.Ref]; dup {
+			m := &steps[k]
+			m.was = append(slices.Clone(m.was), n.was...)
+			m.mark.refs = append(slices.Clone(m.mark.refs), n.mark.refs...)
+			continue
+		}
+		at[n.Ref] = len(steps)
+		steps = append(steps, n)
 	}
 	return Path{steps: steps, skips: p.skips}
 }
