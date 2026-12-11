@@ -22,4 +22,4 @@ mygo_windows_*.syso
 /.dsh-*/
 /temp/
 
-/resources/darwin-arm64/upscale/
+/resources/darwin/upscale/
