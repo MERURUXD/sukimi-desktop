@@ -559,6 +559,17 @@ func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 	}
 }
 
+// 只有小数话在两季里重复：同样认出按季重编，两季的 1.5 话不当同一话的译本。
+func TestDecimalRepeatsMarkSeasonReset(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 E1|甲组", "S1 E1.5 出航|甲组", "S2 E1.5 返航|乙组", "S2 E2|乙组")
+	u := Unify(1, []Source{src}, nil)
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match == Same {
+			t.Fatalf("两季的 1.5 话被并成一行\n%s", show(renderAll(u, src)))
+		}
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)
