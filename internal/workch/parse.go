@@ -204,21 +204,23 @@ type hit struct {
 	extra string
 }
 
-// find 用第一个认得出的式子。
+// find 取各式子里在名字中最靠前的一处；同一处有几个式子认得出，取排在前面的式子。
+// 「Ch.2 - 第1话的后续」是第 2 话：副标题里提到的别的话不算。
 func find(ps []pattern, s string) (hit, bool) {
+	var best hit
+	found := false
 	for _, p := range ps {
 		if !strings.ContainsAny(s, p.hint) {
 			continue
 		}
-		if m := p.re.FindStringSubmatchIndex(s); m != nil {
-			h := hit{a: m[2], b: m[3], num: s[m[4]:m[5]]}
+		if m := p.re.FindStringSubmatchIndex(s); m != nil && (!found || m[2] < best.a) {
+			best, found = hit{a: m[2], b: m[3], num: s[m[4]:m[5]]}, true
 			if len(m) >= 8 && m[6] >= 0 {
-				h.extra = s[m[6]:m[7]]
+				best.extra = s[m[6]:m[7]]
 			}
-			return h, true
 		}
 	}
-	return hit{}, false
+	return best, found
 }
 
 type numHit struct {

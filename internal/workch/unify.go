@@ -100,10 +100,12 @@ func Unify(primary int, sources []Source, missing []int) Unified {
 	var seqs []*seq
 next:
 	for _, p := range ps {
-		for _, q := range seqs {
+		for i, q := range seqs {
 			if k, ok := q.compatible(p); ok {
-				q.merge(p, k)
-				continue next
+				if c := q.tryMerge(p, k); c != nil {
+					seqs[i] = c
+					continue next
+				}
 			}
 		}
 		q := &seq{scheme: p.scheme, season: p.season}

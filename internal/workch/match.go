@@ -1,9 +1,6 @@
 package workch
 
-import (
-	"cmp"
-	"slices"
-)
+import "slices"
 
 // anchors 是认定两边对得上要的锚点数：重叠的整话数不少于 min(anchors, 较短一方的整话数)；
 // 认定整体偏移、或两边从不同的季开始仍合并，要这么多处副标题一致。
@@ -17,31 +14,20 @@ type exact struct {
 
 // seqIndex 是判断兼容时对序列的索引。
 type seqIndex struct {
-	unitAt  map[group]int      // 整话（单行本为卷）→ 序列里第一行
-	unitEnd map[group]int      // 整话 → 序列里最后一行：进冲突区的章节挂在这后面
-	exactAt map[exact]int      // 整话的每一部分 → 序列里第一行
-	titled  map[string][]exact // 副标题 → 带它的行
-	decimal map[group][]int    // 小数话 → 序列里的行，判断先后时用 sameDecimal 找会并上的那一行
-	q       *seq
+	unitAt map[group]int      // 整话（单行本为卷）→ 序列里第一行
+	titled map[string][]exact // 副标题 → 带它的行
 }
 
 func (q *seq) index() seqIndex {
-	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), unitEnd: make(map[group]int, len(q.rows)), exactAt: make(map[exact]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows)), decimal: map[group][]int{}, q: q}
+	x := seqIndex{unitAt: make(map[group]int, len(q.rows)), titled: make(map[string][]exact, len(q.rows))}
 	unit := unitClass(q.scheme)
 	for i, r := range q.rows {
 		g := r.group()
-		if g.class == Decimal {
-			x.decimal[g] = append(x.decimal[g], i)
-		}
 		if g.class != unit {
 			continue
 		}
 		if _, seen := x.unitAt[g]; !seen {
 			x.unitAt[g] = i
-		}
-		x.unitEnd[g] = i
-		if _, seen := x.exactAt[exact{g, r.part}]; !seen {
-			x.exactAt[exact{g, r.part}] = i
 		}
 		for _, t := range r.titles {
 			x.titled[t] = append(x.titled[t], exact{g, r.part})
@@ -52,11 +38,13 @@ func (q *seq) index() seqIndex {
 
 // compatible 判断来源 p 能否并进序列 q；能的话给出 p 的号要加上的恒定偏移。
 //  1. 方案不同不并；认不出号的来源自成一列。
-//  2. 副标题作证：零偏移下有一致的就按零偏移；一处都没有、而某个恒定偏移下有 anchors 处以上一致且不交叉，
+//  2. 副标题作证：零偏移下有一致的就按零偏移；一处都没有、而某个恒定偏移下有 anchors 处以上一致，
 //     认定整体偏移。副标题不一致不算反证（各家译法不同）。
 //  3. 两边从不同的季开始（作品名写了第二季、或章节从 S2 开始），要 anchors 处副标题一致才并。
 //  4. 重叠的整话不到 min(anchors, 较短一方的整话数)（至少 1）不并：没有锚就不知道往哪插。
-//  5. 重叠的整话在两边先后不一致（交叉）不并。
+//
+// 先后交叉不在这里判断，而是试着并完再看（见 tryMerge）：拆分、小数话、冲突区让章节落在哪一行
+// 很难事先推算，照实际结果查才不会漏。
 func (q *seq) compatible(p *profile) (Num, bool) {
 	if q.scheme == Opaque || q.scheme != p.scheme {
 		return 0, false
@@ -65,16 +53,13 @@ func (q *seq) compatible(p *profile) (Num, bool) {
 	var k Num
 	if x.agreements(p, 0) == 0 {
 		if off, n := x.offset(p); n >= anchors {
-			if _, crossed := x.overlap(p, off); !crossed {
-				k = off
-			}
+			k = off
 		}
 	}
 	if q.season != p.season && x.agreements(p, k) < anchors {
 		return 0, false
 	}
-	n, crossed := x.overlap(p, k)
-	return k, !crossed && n >= max(1, min(anchors, len(x.unitAt), len(p.unitAt)))
+	return k, x.overlap(p, k) >= max(1, min(anchors, len(x.unitAt), len(p.unitAt)))
 }
 
 // agreements 数 p 里有几个整话按偏移 k 对上序列里副标题一致的一行。按整话数：一话拆成几部分、
@@ -86,7 +71,7 @@ func (x seqIndex) agreements(p *profile, k Num) int {
 		if l.class != unit {
 			continue
 		}
-		want := exact{l.group.shift(k), l.part}
+		want := exact{l.group.shift(k, p.scheme), l.part}
 		if slices.ContainsFunc(l.titles, func(t string) bool { return slices.Contains(x.titled[t], want) }) {
 			agreed[l.group] = true
 		}
@@ -131,50 +116,49 @@ func (x seqIndex) offset(p *profile) (Num, int) {
 	return best, most
 }
 
-// overlap 数两边都有的整话，并看它们在来源里的先后与在序列里是否一致。先后按整话比，
-// 也按会并上的每一行比（整话的每一部分、副标题一致的小数话）：「Part 2」排在「Part 1」前面、
-// 1.5 话排到第 2 话后面的来源同样算交叉。
-func (x seqIndex) overlap(p *profile, k Num) (n int, crossed bool) {
-	var units, parts []pair
-	overlapped := map[group]bool{}
-	unit := unitClass(p.scheme)
-	for s, l := range p.locals {
-		g := l.group.shift(k)
-		switch l.class {
-		case unit:
-			// 整话的每一部分都按整话比：「5上、6上、5下」里的 5下 排在 6 之后，同样算交叉
-			if q, ok := x.unitAt[g]; ok {
-				units = append(units, pair{s, q, x.unitEnd[g]})
-				overlapped[g] = true
-			}
-			if q, ok := x.exactAt[exact{g, l.part}]; ok {
-				parts = append(parts, pair{s, q, q})
-			}
-		case Decimal:
-			// 会并上的小数话也要先后一致，只是不算进重叠的整话数
-			if q, ok := x.q.sameDecimal(x.decimal[g], l); ok {
-				parts = append(parts, pair{s, q, q})
-			}
+// overlap 数两边都有的整话。
+func (x seqIndex) overlap(p *profile, k Num) int {
+	n := 0
+	for g := range p.unitAt {
+		if _, ok := x.unitAt[g.shift(k, p.scheme)]; ok {
+			n++
 		}
 	}
-	return len(overlapped), crosses(units) || crosses(parts)
+	return n
 }
 
-// pair 是同一章节在来源里的位置 s 与在序列里占的行 q…end。整话按它在序列里的第一行到最后一行算：
-// 自己排乱的来源（「10上、11、10下」）让第 10 话跨过第 11 话，另一来源的第 10 话会挂到第 11 话后面。
-type pair struct{ s, q, end int }
-
-// crosses 说按来源里的先后排，序列里是否有往回走的：后一个的第一行早于前一个的最后一行。
-// 同一整话的几部分对着同一段行，不算。
-func crosses(ps []pair) bool {
-	slices.SortFunc(ps, func(a, b pair) int { return cmp.Compare(a.s, b.s) })
-	for i := 1; i < len(ps); i++ {
-		a, b := ps[i-1], ps[i]
-		if a.q != b.q && b.q <= a.end {
-			return true
+// tryMerge 在 q 的副本上并入 p，并完后 p 自己的先后不变才算数，否则返回 nil（p 另成一列）。
+// 序列原有的行是骨架、先后本就不变，只需查新来的。同一来源里同号的几话聚在第一次出现处，按逻辑章节查。
+func (q *seq) tryMerge(p *profile, k Num) *seq {
+	c := q.clone()
+	c.merge(p, k)
+	at := make(map[Ref]int, len(c.rows))
+	for i, r := range c.rows {
+		for _, v := range r.versions {
+			at[v] = i
 		}
 	}
-	return false
+	last := -1
+	for _, l := range p.locals {
+		i := at[l.chs[0].ref]
+		if i < last {
+			return nil
+		}
+		last = i
+	}
+	return c
+}
+
+func (q *seq) clone() *seq {
+	c := *q
+	c.members = slices.Clone(q.members)
+	c.rows = make([]*row, len(q.rows))
+	for i, r := range q.rows {
+		rc := *r
+		rc.versions, rc.titles = slices.Clone(r.versions), slices.Clone(r.titles)
+		c.rows[i] = &rc
+	}
+	return &c
 }
 
 // how 是来源里一个逻辑章节并进序列的方式。
@@ -201,7 +185,7 @@ func (q *seq) merge(p *profile, k Num) {
 	q.members = append(q.members, p.manga)
 	locals := slices.Clone(p.locals)
 	for i := range locals {
-		locals[i].group = locals[i].group.shift(k)
+		locals[i].group = locals[i].group.shift(k, p.scheme)
 	}
 	rowsOf := make(map[group][]int, len(q.rows))
 	for i, r := range q.rows {
