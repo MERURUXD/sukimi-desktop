@@ -58,6 +58,7 @@ type label struct {
 const (
 	numPat    = `([0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百千万]+)`
 	arabicPat = `([0-9]+(?:\.[0-9]+)?)`
+	partWords = `上篇|中篇|下篇|前篇|后篇|後篇|前编|后编|後編|上|中|下`
 )
 
 // 每个式子的第 1 组是认出后要从名字里抹掉的一段，第 2 组是号，第 3 组（若有）是「第10-1话」里的拆分序号。
@@ -83,8 +84,10 @@ var (
 	)
 	bareRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+))?`) // 「10-1」的 1 是拆分序号，同「第10-1话」
 	// 紧跟在话号后面的拆分。
-	partNumRe  = regexp.MustCompile(`^\s*([(\[【]\s*([0-9]+)\s*[)\]】])`)
-	partWordRe = regexp.MustCompile(`^\s*([(\[【]?\s*(上篇|中篇|下篇|前篇|后篇|後篇|前编|后编|後編|上|中|下)\s*[)\]】]?)(?:$|[\s:\-~·、,.!?])`)
+	partNumRe = regexp.MustCompile(`^\s*([(\[【]\s*([0-9]+)\s*[)\]】])`)
+	// 带括号的「(上)」后面直接接副标题也算（括号就是边界）；不带括号的「上」后面要有边界，「上半」不算。
+	// 第 1、2 组是带括号的整段与字，第 3、4 组是不带括号的
+	partWordRe = regexp.MustCompile(`^\s*(?:([(\[【]\s*(` + partWords + `)\s*[)\]】])|((` + partWords + `))(?:$|[\s:\-~·、,.!?]))`)
 	partTagRes = compile(
 		"p", `^\s*[-:,]?\s*((?:part|pt)\s*\.?\s*([0-9]+))`,
 		"分", `^\s*(第\s*`+numPat+`\s*部分)`,
@@ -260,6 +263,9 @@ func (l *label) readPart(s string, end int) string {
 		return blank(s, end+m[2], end+m[3])
 	}
 	if m := partWordRe.FindStringSubmatchIndex(rest); m != nil {
+		if m[2] < 0 {
+			m = append(m[:2], m[6:]...) // 不带括号：把第 3、4 组挪到第 1、2 组的位置
+		}
 		switch rest[m[4]:m[5]] {
 		case "上", "上篇", "前篇", "前编":
 			l.part = 1

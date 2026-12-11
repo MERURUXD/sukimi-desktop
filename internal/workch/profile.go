@@ -129,13 +129,20 @@ func schemeOf(chs []chapter) Scheme {
 			vols++
 		}
 	}
+	// 认不出的过半也照样记下季、卷：Opaque 只是不与别的来源合并，自己里面有号的几话仍要分得开
+	scheme := numberedScheme(chs, numbered, vols)
 	if unknown*2 > len(chs) {
 		return Opaque
 	}
+	return scheme
+}
+
+// numberedScheme 按有号的章节判断方案，并把季、卷记进 ctx。
+func numberedScheme(chs []chapter, numbered, vols int) Scheme {
 	season := func(c *chapter) int16 { return c.season }
 	volume := func(c *chapter) int16 { return c.volume }
 	none := make([]int16, len(chs))
-	seasons := ctxOf(chs, season, true)
+	seasons := ctxOf(chs, season, true, nil)
 	bySeason := repeats(chs, none, seasons)
 	if !bySeason {
 		seasons = none
@@ -150,13 +157,13 @@ func schemeOf(chs []chapter) Scheme {
 	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
 	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号。
 	// 卷在同一季里比：每季各自从第 1 卷起的来源，卷号重复不说明卷内重新编号
-	byVolume := repeats(chs, seasons, ctxOf(chs, volume, false))
+	byVolume := repeats(chs, seasons, ctxOf(chs, volume, false, nil))
 	if !bySeason && !byVolume {
 		return Continuous
 	}
 	volumes := none
 	if byVolume {
-		volumes = ctxOf(chs, volume, true)
+		volumes = ctxOf(chs, volume, true, seasons)
 	}
 	for i := range chs {
 		chs[i].ctx = scope{seasons[i], volumes[i]}
@@ -165,10 +172,14 @@ func schemeOf(chs []chapter) Scheme {
 }
 
 // ctxOf 是每话所在的季（卷）。inherit 时没写的沿用前面最近写的，开头没写的算 1；否则没写的为 0。
-func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool) []int16 {
+// within 不为空时，它一变（进了新的一季）就从 1 重新算：上一季最后的卷不带进下一季。
+func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool, within []int16) []int16 {
 	ctx := make([]int16, len(chs))
 	cur := int16(1)
 	for i := range chs {
+		if within != nil && i > 0 && within[i] != within[i-1] {
+			cur = 1
+		}
 		m := marker(&chs[i])
 		if !inherit {
 			ctx[i] = m
@@ -256,6 +267,7 @@ func localsOf(chs []chapter) []local {
 	}
 	at := make(map[key]int, len(chs))
 	ls := make([]local, 0, len(chs))
+	var scattered map[int]bool // 同号的几话中间隔着别的话：不当同一话的几个译本
 	for i, c := range chs {
 		// 多数逻辑章节只有一个版本，直接切 chs；容量卡在 1，有重复时 append 另开数组，不会写到下一话上
 		one := chs[i : i+1 : i+1]
@@ -266,6 +278,12 @@ func localsOf(chs []chapter) []local {
 		}
 		k := key{g, c.part}
 		if j, ok := at[k]; ok {
+			if j != len(ls)-1 {
+				if scattered == nil {
+					scattered = map[int]bool{}
+				}
+				scattered[j] = true
+			}
 			ls[j].chs = append(ls[j].chs, c)
 			continue
 		}
@@ -290,6 +308,9 @@ func localsOf(chs []chapter) []local {
 	for i := range ls {
 		l := &ls[i]
 		l.match = matchOf(l.chs)
+		if scattered[i] {
+			l.match = Ambiguous
+		}
 		for _, c := range l.chs {
 			if c.title != "" && owner[c.title] == i && !slices.Contains(l.titles, c.title) {
 				l.titles = append(l.titles, c.title)
