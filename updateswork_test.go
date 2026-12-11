@@ -71,6 +71,21 @@ func TestUpdatesMergeWorkSources(t *testing.T) {
 	u.until("打开的是 A 的第 11 话", func() bool { return u.reading(0, "第11话", 1) })
 }
 
+// 多来源作品这组的特别关心同书库的作品卡，只看首选来源：只关心了另一个来源时不算，不排到前面（菜单里的标记也改首选来源）。
+func TestUpdatesWorkFavoriteFollowsPrimary(t *testing.T) {
+	u, _ := workUpdates(t)
+	first := func(favs map[int]bool) int {
+		days := u.a.updates.build(testerNow(u.tt), favs, u.a.updateWorks())
+		return u.a.updates.rows[days[0].groups[0][0]].manga
+	}
+	if got := first(map[int]bool{990001: true, u.ids[1]: true}); got != 990001 {
+		t.Errorf("只关心了非首选来源，作品这组不该排在前面；排第一的是 %d", got)
+	}
+	if got := first(map[int]bool{990001: true, u.ids[0]: true}); got == 990001 {
+		t.Error("关心了首选来源，作品这组应排在前面")
+	}
+}
+
 // 合成一组的更新页按真实窗口出图。设了 SUKIMI_UPDATES_SHOTS（输出目录）才跑；数据全是虚构的。
 func TestUpdatesWorkShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UPDATES_SHOTS")

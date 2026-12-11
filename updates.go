@@ -478,10 +478,7 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 		var groups [][]int
 		at := map[int]int{}
 		for k := i; k < j; k++ {
-			id := u.rows[k].manga
-			if w, ok := works[id]; ok {
-				id = w
-			}
+			id := workOf(works, u.rows[k].manga)
 			if g, ok := at[id]; ok {
 				groups[g] = append(groups[g], k)
 			} else {
@@ -489,7 +486,7 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 				groups = append(groups, []int{k})
 			}
 		}
-		slices.SortStableFunc(groups, func(x, y []int) int { return u.rank(x, favs) - u.rank(y, favs) })
+		slices.SortStableFunc(groups, func(x, y []int) int { return u.rank(x, favs, works) - u.rank(y, favs, works) })
 		out = append(out, updateDay{date: day, count: j - i, groups: groups})
 		i = j
 	}
@@ -514,13 +511,22 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心（作品里有一个来源是就算）、普通排。
-func (u *updates) rank(g []int, favs map[int]bool) int {
+// workOf 是这一条目在更新页按哪个条目成组：书库多来源作品的成员对到作品卡（首选来源），其余就是它自己。
+// 成组的星标、排序和右键菜单里的标记都按它，同书库的作品卡。
+func workOf(works map[int]int, id int) int {
+	if w, ok := works[id]; ok {
+		return w
+	}
+	return id
+}
+
+// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心、普通排。
+func (u *updates) rank(g []int, favs map[int]bool, works map[int]int) int {
 	r := 2
 	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
 		r = 0
 	}
-	if !slices.ContainsFunc(g, func(k int) bool { return favs[u.rows[k].manga] }) {
+	if !favs[workOf(works, u.rows[g[0]].manga)] {
 		r += 1
 	}
 	return r
@@ -878,14 +884,14 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
 	m, title := a.mangaRef(first.manga, first.title, ""), first.title
-	// 多来源作品按作品显示：书名、封面与「查看详情」用首选来源，同书库的作品卡
+	// 多来源作品按作品显示：书名、封面、「查看详情」、星标与标记都用首选来源，同书库的作品卡
 	if card := a.shelfWorks[first.manga]; card != nil && card.work.multi() {
 		m = a.shelfWorkSource(card)
 		title = m.title
 	}
 	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(m.id)
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
-	fav := slices.ContainsFunc(g, func(k int) bool { return favs[u.rows[k].manga] })
+	fav := favs[m.id]
 	feedCell(slot).Children(func() {
 		if len(g) == 1 {
 			a.updateSingle(u, day, first, m, title, slot, at, fav)
