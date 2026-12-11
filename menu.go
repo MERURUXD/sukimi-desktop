@@ -252,6 +252,26 @@ func menuWidth(items []menuItem) float32 {
 	return width
 }
 
+// choiceWidth 取能放下最长一项（连同右侧的小注与勾）的宽度，不小于 popMenuW。
+func choiceWidth(items []menuChoice) float32 {
+	padding := float32(2*menuPad + 2*menuRowX)
+	if slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil }) {
+		padding += menuIconW + menuRowX
+	}
+	width := float32(popMenuW)
+	for _, it := range items {
+		w := shapeText(it.label, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + padding
+		if it.hint != "" {
+			w += menuRowX + shapeText(it.hint, style.FontSize(fontBody), 0).Width
+		}
+		if it.on {
+			w += menuRowX + 13
+		}
+		width = max(width, w)
+	}
+	return width
+}
+
 // 带图标菜单的图标列；icon 为 nil 时只占位；悬停或键盘高亮该项时播放图标动效。
 func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
 	menuIconLive(nil, icon, fg, func() bool { return active })
