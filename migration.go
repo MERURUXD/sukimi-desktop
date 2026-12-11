@@ -406,8 +406,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.libraryRev++
 	}
 	a.leaveEmptyLibraryCategory()
-	a.restoreDetailDownloads(a.detail, dl)
-	if d := a.readerDetail(); d != a.detail {
+	for _, d := range a.liveDetails() {
 		a.restoreDetailDownloads(d, dl)
 	}
 	if u := a.updates; u != nil && (r.library != nil || r.added != nil || r.removeAttempted) {
@@ -465,8 +464,8 @@ func (a *app) applyMigrationChapters(book *backend.MigrationBook) {
 	for _, ch := range book.Chapters {
 		states[ch.ID] = ch
 	}
-	for _, d := range []*detail{a.detail, a.readerDetail()} {
-		if d == nil || d.m.id != book.ID {
+	for _, d := range a.liveDetails() {
+		if d.m.id != book.ID {
 			continue
 		}
 		for i := range d.chapters {

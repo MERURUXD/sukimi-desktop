@@ -1,8 +1,6 @@
 package main
 
 import (
-	"slices"
-
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -29,22 +27,6 @@ func (a *app) detailEscape() {
 	default:
 		a.closeDetail()
 	}
-}
-
-func (d *detail) togglePicking() {
-	d.picking, d.picked, d.anchor = !d.picking, map[int]bool{}, -1
-}
-
-func (d *detail) pick(i int, shift bool) {
-	from, to := slices.Index(d.rows, d.anchor), slices.Index(d.rows, i)
-	if shift && from >= 0 && to >= 0 {
-		for _, k := range d.rows[min(from, to) : max(from, to)+1] {
-			d.picked[k] = true
-		}
-	} else {
-		d.picked[i] = !d.picked[i]
-	}
-	d.anchor = i
 }
 
 func (a *app) tagRow(d *detail) {
@@ -176,6 +158,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 		}
 		a.loadDetail(d, true)
 		a.refreshWorkDetail(d)
+		a.reloadMembers(d)
 	}})
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURL(d.realURL, openURL); err != nil {
@@ -316,90 +299,13 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 	})
 }
 
-func (a *app) chapterPickBar(d *detail, w float32) {
+func detailPickBar(w, widest float32, count int, status string, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	var idx []int
-	allPicked := len(d.rows) > 0
-	for _, i := range d.rows {
-		if d.picked[i] {
-			idx = append(idx, i)
-		} else {
-			allPicked = false
-		}
-	}
-	slices.Sort(idx)
-	var kept []int
-	if a.off != nil {
-		for _, i := range idx {
-			if a.offlineHas(d.chapters[i].id) {
-				kept = append(kept, d.chapters[i].id)
-			}
-		}
-	}
-	deleteLocal := len(idx) > 0 && len(kept) == len(idx)
-	deleteLocalConfirmed := deleteLocal && a.offlineDeleteConfirmed(kept)
-	localLabel := m.DetailSaveLocally()
-	if deleteLocal {
-		localLabel = m.DetailDeleteLocalCopy()
-		if deleteLocalConfirmed {
-			localLabel = m.DetailConfirmDeleteLocalCopy()
-		}
-	}
-	bookmarked := d.allBookmarked(idx)
-	bookmarkLabel := m.DetailAddBookmarks()
-	if bookmarked {
-		bookmarkLabel = m.DetailRemoveBookmarks()
-	}
-	actionLabels := []string{m.DetailMarkRead(), m.DetailMarkUnread(), m.DetailDownload(), bookmarkLabel}
-	if a.off != nil {
-		actionLabels = append(actionLabels, localLabel)
-	}
-	a.raiseFloor(20 + barH)
-	detailPickBar(w, 760, len(idx), allPicked, func() {
-		d.picked = map[int]bool{}
-		if !allPicked {
-			for _, i := range d.rows {
-				d.picked[i] = true
-			}
-		}
-	}, func() {
-		a.offlineDeleteConfirm = nil
-		d.togglePicking()
-	}, func(none, compact bool) {
-		barAction("mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).OnClick(act(func() {
-			a.markChapters(d, idx, true)
-			d.togglePicking()
-		}))
-		barAction("mark-unread", m.DetailMarkUnread(), iconCircle, false, none, compact).OnClick(act(func() {
-			a.markChapters(d, idx, false)
-			d.togglePicking()
-		}))
-		barAction("download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).OnClick(act(func() {
-			a.downloadChapters(d, idx)
-		}))
-		if a.off != nil {
-			if deleteLocal {
-				barAction("delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).OnClick(act(func() {
-					a.askDeleteOffline(kept)
-				}))
-			} else {
-				barAction("save-local", localLabel, iconOffline, false, none, compact).OnClick(act(func() {
-					a.saveOffline(d, idx)
-				}))
-			}
-		}
-		barAction("bookmark", bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).OnClick(act(func() {
-			a.setBookmarks(d, idx, !bookmarked)
-		}))
-	}, actionLabels...)
-}
-
-func detailPickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	status := m.DetailPickEmpty()
-	if count > 0 {
+	switch {
+	case count == 0:
+		status = m.DetailPickEmpty()
+	case status == "":
 		status = m.DetailPickSelected(count)
 	}
 	label := m.DetailSelectAll()

@@ -137,12 +137,8 @@ func (a *app) persistDetail(d *detail) {
 // persistOpenDetails 在退出前、进度冲洗完后同步存下开着的详情和阅读器读到的位置：
 // 后台的存可能来不及跑完进程就退出了。
 func (a *app) persistOpenDetails() {
-	ds := []*detail{a.detail}
-	if rd := a.readerDetail(); rd != a.detail {
-		ds = append(ds, rd)
-	}
-	for _, d := range ds {
-		if d == nil || a.snaps == nil || d.loading || !a.inLibrary(d.m) {
+	for _, d := range a.liveDetails() {
+		if a.snaps == nil || d.loading || !a.inLibrary(d.m) {
 			continue
 		}
 		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.account, detailSnapVersion(a.kind()), snapOfDetail(d)); err != nil {
@@ -176,7 +172,7 @@ func (a *app) showDetailSnap(d *detail) {
 			return nil
 		}
 		return func() {
-			if a.detail != d || !d.loading {
+			if !a.shows(d) || !d.loading {
 				return
 			}
 			d.loading = false
@@ -232,9 +228,11 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 		r, err := s.MangaDetail(ctx, id, fromSource)
 		return func() {
 			d.refreshing = false
+			// 统一视图里的其他成员和详情本身一样对待：取到就换上，没取到记下原因
+			shown := a.shows(d)
 			switch {
 			case err != nil:
-				if a.detail == d {
+				if shown {
 					msg := func(m locales.Messages) string { return m.DetailLoadFailed(errorDetail(m, err)) }
 					if fromSource && !d.loading {
 						a.fail(msg(a.messages()))
@@ -242,13 +240,13 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 						d.err = msg
 					}
 				}
-			case d.again && (a.detail == d || a.readerDetail() == d):
+			case d.again && (shown || a.readerDetail() == d):
 				a.refreshDetail(d)
 			case a.readerDetail() == d:
 				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
-			case a.detail == d && a.progressChanges.mangas[d.m.id].revision > progressRevision:
+			case shown && a.progressChanges.mangas[d.m.id].revision > progressRevision:
 				a.refreshDetail(d)
-			case a.detail == d:
+			case shown:
 				a.applyDetail(d, r, bookmarkRevision, downloadRevision)
 			case a.reader == nil:
 				d.fill(r)
@@ -256,8 +254,11 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 				a.restoreDetailDownloads(d, downloadRevision)
 			}
 			// 取的途中页书签没写成：取回来的可能是写之前的，再取一次
-			if err == nil && d.pageMarksStale && (a.detail == d || a.readerDetail() == d) {
+			if err == nil && d.pageMarksStale && (shown || a.readerDetail() == d) {
 				a.syncPageBookmarks(d)
+			}
+			if !d.refreshing {
+				a.memberLoaded(d)
 			}
 		}
 	})
@@ -325,34 +326,10 @@ func (a *app) refreshDetailSnap(m *manga) {
 }
 
 func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
-	var picked []int
-	anchor := -1
-	if d.picking {
-		for i := range d.picked {
-			if d.picked[i] && i < len(d.chapters) {
-				picked = append(picked, d.chapters[i].id)
-			}
-		}
-		if d.anchor >= 0 && d.anchor < len(d.chapters) {
-			anchor = d.chapters[d.anchor].id
-		}
-	}
 	d.loading = false
 	d.fill(r)
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	if d.picking {
-		// 多选按章节下标记，换了列表按章节 id 找回原来选的
-		d.picked, d.anchor = map[int]bool{}, -1
-		for i, c := range d.chapters {
-			if slices.Contains(picked, c.id) {
-				d.picked[i] = true
-			}
-			if c.id == anchor {
-				d.anchor = i
-			}
-		}
-	}
 	a.offlineSeen(d)
 	a.persistDetail(d)
 	a.resumeDetail(d)

@@ -383,7 +383,7 @@ func (a *app) leaveReader() {
 	// 阅读期间章节列表没换成最新的：详情开着就重取，从更新、历史直接进来的就在后台取了存成快照
 	switch {
 	case d == nil || !d.refetch && d.fresh:
-	case d == a.detail:
+	case a.shows(d):
 		a.refreshDetail(d)
 	default:
 		a.refreshDetailSnap(d.m)

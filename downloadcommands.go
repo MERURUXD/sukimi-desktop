@@ -84,10 +84,19 @@ func (q *downloads) ids(state backend.DownloadState) []int {
 }
 
 func (a *app) downloadChapters(d *detail, idx []int) {
+	locs := make([]chapterLoc, len(idx))
+	for k, i := range idx {
+		locs[k] = chapterLoc{d, i}
+	}
+	a.downloadLocs(locs)
+}
+
+// downloadLocs 把几话里还没下载的排进下载队列；统一视图里这几话可能分属几个来源。
+func (a *app) downloadLocs(locs []chapterLoc) {
 	var ids []int
-	for _, i := range idx {
-		if !d.chapters[i].downloaded {
-			ids = append(ids, d.chapters[i].id)
+	for _, l := range locs {
+		if ch := l.ch(); !ch.downloaded && !slices.Contains(ids, ch.id) {
+			ids = append(ids, ch.id)
 		}
 	}
 	if len(ids) == 0 {

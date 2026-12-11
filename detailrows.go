@@ -1,0 +1,715 @@
+package main
+
+import (
+	"cmp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 章节行的栏宽。离线书架的行沿用前四个。
+const (
+	chMarkW = 14
+	chIconW = 18
+	chProgW = 130
+	chDateW = 84
+	chNumW  = 52 // 号栏
+	chVerW  = 68 // 统一视图行尾的「版本」按钮
+	chGap   = 10
+	chPadX  = 12
+	verH    = 28
+	// 版本行、冲突说明从名字栏起排：左内边距 + 标记 + 号栏，各带间距
+	chNameX = chPadX + chMarkW + chGap + chNumW + chGap
+)
+
+func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
+	switch filter {
+	case 1:
+		return m.DetailChapterFilterUnread(count)
+	case 2:
+		return m.DetailChapterFilterDownloaded(count)
+	case 3:
+		return m.DetailChapterFilterBookmarked(count)
+	default:
+		return m.DetailChapterFilterAll(count)
+	}
+}
+
+// chapterNumText 是号栏的字：整话、小数话写号，拆分写「号-第几部分」，单行本写卷，番外、序章写字，认不出的空着。
+func chapterNumText(m locales.Messages, h workch.Heading) (text string, word bool) {
+	n := strconv.FormatFloat(float64(h.Num)/1000, 'f', -1, 64)
+	switch h.Kind {
+	case workch.Regular, workch.Decimal:
+		return n, false
+	case workch.Part:
+		switch {
+		case h.Part == 127:
+			return m.DetailPartLast(n), false
+		case h.Part > 0:
+			return n + "-" + strconv.Itoa(int(h.Part)), false
+		}
+		return n, false
+	case workch.Volume:
+		return m.DetailVolumeMark(n), false
+	case workch.Special:
+		return m.DetailExtraMark(), true
+	case workch.Prologue:
+		return m.DetailPrologueMark(), true
+	}
+	return "", false
+}
+
+// unifiedSummary 是统一视图标题旁的计数：成员没载齐时只说载入了几个，不给不准的总数。
+func unifiedSummary(m locales.Messages, v *chapterView) string {
+	switch {
+	case v.partial:
+		return m.DetailSourcesLoaded(v.loaded, v.members)
+	case v.scheme == workch.Volumes:
+		return m.DetailUnifiedVolumes(v.units)
+	case v.other > 0:
+		return m.DetailUnifiedChaptersExtras(v.units, v.other)
+	}
+	return m.DetailUnifiedChapters(v.units)
+}
+
+func (a *app) chapterHead(d *detail) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
+	type face struct {
+		counts              [4]int
+		summary             string
+		multi               bool
+		source              string
+		sources             int
+		asc, picking, tight bool
+	}
+	winSize := c.Size()
+	filterNames := func(counts [4]int) []string {
+		names := make([]string, len(counts))
+		for k, count := range counts {
+			names[k] = detailChapterFilterLabel(m, k, count)
+		}
+		return names
+	}
+	ui.DynamicOn(live(func() face {
+		v := a.chapterView(d)
+		f := face{counts: v.counts, asc: d.asc, picking: d.picking, multi: d.work.multi()}
+		if v.mode == listUnified {
+			f.summary = unifiedSummary(m, v)
+		} else {
+			f.summary = m.DetailChapterSummary(v.counts[0], v.counts[1])
+		}
+		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
+			capsuleTabsWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
+		if f.multi {
+			f.source = m.DetailAllSources()
+			f.sources = len(d.work.work.MangaIDs)
+			if d.work.view != 0 {
+				f.source, f.sources = d.sourceName(d.work.view), 0
+			}
+			need += sourcePillWidth(f.source, f.sources) + 10
+		}
+		// 标题、分段和几枚按钮排不进一行时，省去计数小字并换小号分段
+		f.tight = need > winSize.Get().Width-pageLeft-32
+		return f
+	}), func(f face) {
+		summary, size := f.summary, sizeMD
+		if f.tight {
+			summary, size = "", sizeSM
+		}
+		sectionHead(m.DetailChaptersHeading(), summary, func() {
+			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: size}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
+				Style(style.NoShrink(false), style.Shrink(1), style.MinWidth(0))
+			if f.multi {
+				a.sourcePill(d, f.source, f.sources)
+			}
+			sort := m.DetailSortNewest()
+			icon := iconSortDesc
+			if f.asc {
+				sort = m.DetailSortFirst()
+				icon = iconSortAsc
+			}
+			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
+			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
+			glassButton(multi, t, f.picking)
+			multi.OnClick(act(func() { d.togglePicking() }))
+		}).Style(style.Padding(0, 0, 12, 12))
+	})
+	ui.Dynamic(func() {
+		epoch.Get()
+		v := a.chapterView(d)
+		if len(v.failed) > 0 {
+			pageProblem(m.DetailMembersFailed(len(v.failed)), act(func() { a.loadMembers(d) })).Style(style.Margin(0, 0, 12, 12))
+		}
+		if len(v.lines) > 0 {
+			return
+		}
+		switch {
+		case v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing:
+			ui.Column().Style(style.Gap(10), style.Padding(20, 12), style.Align(style.Start)).Children(func() {
+				failBlock(v.waiting.err(m), act(func() { a.loadMembers(d) }))
+			})
+			return
+		case v.mode == listSource || v.mode == listUnified && v.loaded == 0:
+			ui.Box().Style(style.Padding(20, 12)).Children(func() { spinner().Label(m.CommonLoading()) })
+			return
+		}
+		var empty string
+		switch {
+		case v.counts[0] == 0 && v.mode == listUnified && v.partial:
+			// 载入了的成员都没有章节，别的还没到：不说「暂无章节」
+			return
+		case v.counts[0] == 0:
+			empty = m.DetailNoChapters()
+		case d.filter == 1:
+			empty = m.DetailAllRead()
+		case d.filter == 2:
+			empty = m.DetailNoDownloadedChapters()
+		case d.filter == 3:
+			empty = m.DetailNoChapterBookmarks()
+		default:
+			empty = m.DetailNoChapters()
+		}
+		ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
+	})
+}
+
+func sourcePillWidth(label string, count int) float32 {
+	w := 14 + shapeText(label, style.FontSize(fontBody), 0).Width + 6 + 14 + 12
+	if count > 0 {
+		w += 6 + shapeText(strconv.Itoa(count), style.FontSize(fontBody), 0).Width
+	}
+	return w
+}
+
+// sourcePill 是多来源作品的来源菜单：全部来源（统一视图）、各成员的原始列表，最底下进来源管理。
+// count 是统一视图合了几个来源，只看一个来源时为 0。
+func (a *app) sourcePill(d *detail, shown string, count int) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	label := m.DetailSourcePicker(shown)
+	b := glassButton(ui.ButtonBase().Key("chapter-source").Label(label).Tooltip(label).Style(
+		style.Height(ctrlH), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6),
+		style.Radius(ctrlR), style.NoShrink(true), style.Align(style.Center),
+	), t, d.work.view != 0)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	face := func() {
+		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		if count > 0 {
+			ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.NoShrink(true))
+		}
+	}
+	b.Children(func() {
+		face()
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+	})
+	glyph := func() {
+		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			face()
+			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
+		})
+	}
+	a.choiceMenuLive("chapter-source"+strconv.Itoa(d.m.id), b, style.AnchorTopEnd, m.DetailChapterSources(), popSource{glass: true, hovered: &hovBool, glyph: glyph}, func() []menuChoice {
+		return a.sourceChoices(d, m)
+	})
+}
+
+func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
+	w := d.work
+	if !w.multi() {
+		return nil
+	}
+	pick := func(id int) func() {
+		return func() {
+			if w.view == id {
+				return
+			}
+			w.view = id
+			d.filter, w.expanded = 0, nil
+			if d.picking {
+				d.togglePicking()
+			}
+		}
+	}
+	v := a.chapterView(d)
+	all := menuChoice{label: m.DetailAllSources(), on: w.view == 0, do: pick(0)}
+	if w.view == 0 && !v.partial {
+		all.hint = unifiedSummary(m, v)
+	}
+	items := []menuChoice{all}
+	for k, sum := range workSheetMembers(w) {
+		name := d.sourceName(sum.ID)
+		if sum.ID == w.work.PrimaryMangaID {
+			name = m.DetailSourcePrimary(name)
+		}
+		it := menuChoice{label: name, on: w.view == sum.ID, gap: k == 0, do: pick(sum.ID)}
+		switch md := d.member(sum.ID); {
+		case md == nil || md.loading && (md.err == nil || md.refreshing):
+			it.hint = m.CommonLoading()
+		case md.loading:
+			it.hint = m.DetailSourceNotLoaded()
+		default:
+			it.hint = memberCount(m, md)
+		}
+		items = append(items, it)
+	}
+	return append(items, menuChoice{label: m.DetailManageSources(), icon: iconVersions, gap: true, do: func() { a.openWorkSources(d) }})
+}
+
+// memberCount 是来源菜单里一个成员的话数：按认出的号数（同一话的几部分算一话），单行本数卷，认不出号的数条。
+func memberCount(m locales.Messages, md *detail) string {
+	md.base.update([]*detail{md}, 0, nil, false)
+	units, vols := map[workch.Num]bool{}, map[workch.Num]bool{}
+	for _, ch := range md.chapters {
+		switch h := md.base.heads[ch.id]; h.Kind {
+		case workch.Regular, workch.Part:
+			units[h.Num] = true
+		case workch.Volume:
+			vols[h.Num] = true
+		}
+	}
+	switch {
+	case len(vols) > len(units):
+		return m.DetailUnifiedVolumes(len(vols))
+	case len(units) > 0:
+		return m.DetailUnifiedChapters(len(units))
+	}
+	return m.DetailSequenceEntries(len(md.chapters))
+}
+
+// lineFace 是章节列表一行建的时候读到的一切，变了才重建这一行。
+type lineFace struct {
+	ok                                       bool
+	pos                                      int
+	num, name, aside, full                   string
+	numWord                                  bool
+	uploaded                                 int64
+	pages, lastPage                          int
+	read, inProgress, downloaded, bookmarked bool
+	missing, next, offline, offlineWait      bool
+	versions                                 int
+	expanded, tail, unified                  bool
+	above, below                             int // 上下相邻的章节行（多选时连成一块），没有为 0
+	repID                                    int
+	text, note                               string // 冲突说明、段头
+	accent, wash                             style.Color
+}
+
+func (a *app) lineFace(d *detail, key lineKey, m locales.Messages, t *ui.Theme) lineFace {
+	v := a.chapterView(d)
+	k, ok := v.index[key]
+	if !ok {
+		return lineFace{}
+	}
+	l := &v.lines[k]
+	f := lineFace{ok: true, pos: k + 2, unified: v.mode == listUnified}
+	switch key.kind {
+	case lineConflict:
+		f.text = conflictCaption(m, l.region)
+		return f
+	case lineSection:
+		names := make([]string, len(l.seqInfo.Members))
+		for i, id := range l.seqInfo.Members {
+			names[i] = d.sourceName(id)
+		}
+		f.text = strings.Join(names, " · ")
+		f.note = sectionNote(m, l.seqInfo.Scheme, l.seqCounts)
+		return f
+	}
+	st := a.lineState(v, l)
+	ch := st.rep.ch()
+	f.num, f.numWord = chapterNumText(m, l.head)
+	f.name, f.full = l.name, ch.name
+	f.uploaded, f.pages, f.lastPage = st.uploaded, st.pages, st.lastPage
+	f.read, f.inProgress, f.downloaded, f.bookmarked = st.read, st.inProgress(), st.downloaded, st.bookmarked
+	f.missing, f.offline, f.offlineWait = st.missing, st.offline, st.offlineWait
+	f.versions, f.expanded, f.tail, f.repID = len(l.versions), l.expanded, l.tail, ch.id
+	switch {
+	case key.kind == lineVersion:
+		f.name = d.sourceName(l.source)
+		f.aside = joinNonEmpty(" · ", ch.scanlator, ch.name)
+	case l.only != 0:
+		f.aside = m.DetailOnlyIn(d.sourceName(l.only))
+	case l.source != 0:
+		f.aside = d.sourceName(l.source)
+	}
+	if key.kind == lineChapter {
+		f.next = key.id == v.next
+		if k > 0 && v.lines[k-1].key.kind == lineChapter {
+			f.above = v.lines[k-1].key.id
+		}
+		if k+1 < len(v.lines) && v.lines[k+1].key.kind == lineChapter {
+			f.below = v.lines[k+1].key.id
+		}
+	}
+	f.accent, _ = coverAccent(d.m, t)
+	f.wash = coverWash(d.m, t)
+	return f
+}
+
+func conflictCaption(m locales.Messages, r region) string {
+	if r.kind != workch.Regular && r.kind != workch.Part {
+		return m.DetailConflictGeneric()
+	}
+	n := strconv.FormatFloat(float64(r.num)/1000, 'f', -1, 64)
+	if r.repeat {
+		return m.DetailConflictRepeat(n)
+	}
+	return m.DetailConflictSources(n)
+}
+
+func sectionNote(m locales.Messages, scheme workch.Scheme, counts [2]int) string {
+	var kind, count string
+	switch scheme {
+	case workch.Volumes:
+		kind, count = m.DetailSchemeVolumes(), m.DetailUnifiedVolumes(counts[0])
+	case workch.PerVolume:
+		kind, count = m.DetailSchemePerSeason(), m.DetailUnifiedChapters(counts[0])
+	case workch.Opaque:
+		kind, count = m.DetailSchemeOpaque(), m.DetailSequenceEntries(counts[0]+counts[1])
+	default:
+		count = m.DetailUnifiedChapters(counts[0])
+	}
+	return joinNonEmpty(" · ", kind, count, m.DetailSequenceApart())
+}
+
+// chapterLineRow 画章节列表的一行，按行的种类分；左右的页边距由外面给。
+func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.DynamicOn(live(func() lineFace { return a.lineFace(d, key, m, ui.Untrack(c.Theme)) }), func(f lineFace) {
+		if !f.ok {
+			return
+		}
+		ui.Untrack(func() bool {
+			switch key.kind {
+			case lineConflict:
+				ui.Row().Style(style.Padding(8, 0, 0, chNameX), style.Height(38), style.Align(style.Center)).Children(func() {
+					ui.Text(f.text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				})
+			case lineSection:
+				ui.Row().Style(style.Padding(28, 0, 8, chPadX), style.Gap(10), style.Align(style.Baseline)).Children(func() {
+					ui.Text(f.text).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(f.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				})
+			case lineVersion:
+				a.versionRow(d, key, f, m, now())
+			default:
+				a.chapterRow(d, key, f, m, now())
+			}
+			return true
+		})
+	})
+}
+
+// groupFill 是展开着的一话连同它的各版本的底：和多选一样淡，连成一块。
+func groupFill(t *ui.Theme) style.Color {
+	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.1, 0.06))
+}
+
+func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	var prog string
+	switch {
+	case f.inProgress && f.pages > 0:
+		prog = m.DetailPageProgress(f.lastPage+1, f.pages)
+	case f.inProgress:
+		prog = m.DetailPageProgressUnknownTotal(f.lastPage + 1)
+	case f.next:
+		prog = m.DetailNextChapter()
+	case f.read:
+		prog = m.DetailRead()
+	}
+	label := m.DetailChapterRowUnread(f.full)
+	if f.read || f.inProgress {
+		label = m.DetailChapterRowProgress(f.full, prog)
+	}
+	menuKey := "chapter" + strconv.Itoa(key.id)
+	menuOpen := a.rowMenuOpen(menuKey)
+	picked := live(func() bool { return d.picking && d.picked[key.id] })
+	picking := live(func() bool { return d.picking })
+	hov := ui.NewSignal(false)
+	entry := entryKey(entryChapter, f.repID)
+
+	line := ui.Row().Style(style.Grow(1)).Children(func() {
+		r := ui.Row().Key(key.id).Label(label).Focusable().Checked(picked).Style(
+			style.Grow(1), style.Height(48), style.Padding(0, chPadX), style.Gap(chGap), style.Radius(rowR), style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				if picked() {
+					cs := pickCorners(f.above != 0 && d.picked[f.above], f.below != 0 && d.picked[f.below])
+					return style.Of(style.Radius(cs[0], cs[1], cs[2], cs[3]), style.Background(style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))))
+				}
+				if hov.Get() || menuOpen() {
+					return style.Of(style.Radius(rowR), style.Background(rowHover))
+				}
+				if f.expanded {
+					return style.Of(style.Radius(rowR, rowR, 0, 0), style.Background(groupFill(t)))
+				}
+				if f.next {
+					return style.Of(style.Radius(rowR), style.Background(f.wash))
+				}
+				return style.Of(style.Radius(rowR), style.Background(style.Transparent))
+			}),
+		)
+		r.OnHover(hov.Set)
+		r.Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(picked, func() {
+					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
+				})
+				ui.Show(func() bool { return !picked() && hov.Get() && !picking() }, func() {
+					ui.Icon(iconPlay).Style(style.Width(11), style.Height(11))
+				})
+				ui.Show(func() bool { return !picked() && !(hov.Get() && !picking()) && !f.read }, func() {
+					col := t.Text
+					if f.next {
+						col = f.accent
+					}
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(col))
+				})
+			})
+			num := ui.Text(f.num).Style(style.Width(chNumW), style.SingleLine(true), style.NoShrink(true), style.FontFeatures("tnum"), style.FontWeight(600))
+			switch {
+			case f.numWord:
+				num.Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			case f.read:
+				num.Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
+			default:
+				num.Style(style.FontSize(fontBody))
+			}
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Baseline)).Children(func() {
+				name := ui.Text(f.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				if f.read {
+					name.Style(style.TextColor(style.Palette.TextMuted))
+				} else {
+					name.Style(style.FontWeight(500))
+				}
+				if f.aside != "" {
+					ui.Text(f.aside).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				}
+			})
+			chapterMarks(m, f)
+			p := ui.Column().Style(style.Width(chProgW), style.Gap(4), style.NoShrink(true))
+			p.Children(func() {
+				text := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true))
+				if f.next && !f.inProgress {
+					text.Style(style.FontWeight(600))
+				} else {
+					text.Style(style.TextColor(style.Palette.TextMuted))
+				}
+				if f.inProgress && f.pages > 0 {
+					share := min(float32(f.lastPage+1)/float32(f.pages), 1)
+					ui.Box().Style(style.Width(96), style.Height(4), style.Radius(2), style.Background(trackColor(t))).Children(func() {
+						ui.Box().Style(style.Width(96*share), style.Height(4), style.Radius(2), style.Background(t.Text))
+					})
+				}
+			})
+			if f.missing {
+				ui.Text(m.DetailChapterMissing()).Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint()).Style(
+					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true),
+				)
+			} else {
+				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true))
+			}
+			if f.unified {
+				ui.Box().Style(style.Width(chVerW), style.NoShrink(true), style.Align(style.End)).Children(func() {
+					if f.versions > 1 {
+						a.versionsButton(d, key, f, m, t)
+					}
+				})
+			}
+		})
+		r.OnClick(act(func() {
+			if d.picking {
+				d.pick(a.chapterView(d), key.id, c.Modifiers()&ui.Shift != 0)
+				return
+			}
+			if loc, ok := a.lineRep(d, key); ok {
+				a.openChapter(loc.d, loc.i, entryKey(entryChapter, loc.ch().id))
+			}
+		}))
+		a.entryAt(entry, r, rowR)
+		a.rowMenu(r, menuKey, m.CommonItemActions(f.full), func() []menuItem {
+			if d.picking {
+				return nil
+			}
+			return a.lineMenuItems(d, key, m)
+		})
+	})
+	rise(line, d.opened, 3*riseStep+time.Duration(min(f.pos, 10))*20*time.Millisecond, 10)
+}
+
+// chapterMarks 是本机副本、已下载、书签三枚小图标，各占一格，没有的留空以对齐。
+func chapterMarks(m locales.Messages, f lineFace) {
+	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+		switch {
+		case f.offline:
+			ui.Icon(iconOffline).Label(m.DetailStoredLocally()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+		case f.offlineWait:
+			spinner().Label(m.DetailSavingLocally()).Style(style.Width(13), style.Height(13))
+		}
+	})
+	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+		if f.downloaded {
+			ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+		}
+	})
+	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+		if f.bookmarked {
+			ui.Icon(iconBookmark).Label(m.DetailChapterBookmarked()).Style(style.Width(14), style.Height(14))
+		}
+	})
+}
+
+// versionsButton 是行尾展开、收起各版本的按钮，只在一话有几个版本时有；和行主体分开点。
+func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messages, t *ui.Theme) {
+	name := cmp.Or(f.num, f.name)
+	if f.num != "" && !f.numWord {
+		name = m.DetailChapterNumbered(f.num)
+	}
+	label := m.DetailVersionsShow(name, f.versions)
+	icon := iconChevronDown
+	if f.expanded {
+		label, icon = m.DetailVersionsHide(name, f.versions), iconUp
+	}
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("versions").Label(label).Tooltip(label).Checked(f.expanded).Style(
+		style.Height(verH), style.Padding(0, 8), style.Gap(4), style.Radius(verH/2), style.Align(style.Center), style.NoShrink(true),
+	)
+	idle, on := fillColor(t), navSelected(t)
+	if f.expanded {
+		idle = on
+	}
+	stateFill(b, idle, style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2)), on)
+	b.OnHover(hov.Set)
+	b.Children(func() {
+		ui.Icon(iconVersions).Style(style.Width(13), style.Height(13), style.Opacity(0.75))
+		ui.Text(strconv.Itoa(f.versions)).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"))
+		animIcon(icon, 12, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+	})
+	b.OnClick(act(func() {
+		w := d.work
+		if w.expanded == nil {
+			w.expanded = map[int]bool{}
+		}
+		w.expanded[key.id] = !w.expanded[key.id]
+	}))
+}
+
+// versionRow 是展开后的一个版本：来源、扫描组与原名、页数、状态、日期；点了读这一版，右键是这一版自己的操作。
+func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	var state string
+	switch {
+	case f.inProgress && f.pages > 0:
+		state = m.DetailPageProgress(f.lastPage+1, f.pages)
+	case f.inProgress:
+		state = m.DetailPageProgressUnknownTotal(f.lastPage + 1)
+	case f.read:
+		state = m.DetailRead()
+	}
+	label := joinNonEmpty(" · ", f.name, f.aside, state)
+	menuKey := "version" + strconv.Itoa(key.id)
+	menuOpen := a.rowMenuOpen(menuKey)
+	hov := ui.NewSignal(false)
+	bottom := float32(0)
+	if f.tail {
+		bottom = rowR
+	}
+	ui.Row().Style(style.Grow(1)).Children(func() {
+		ui.Row().Style(style.Grow(1), style.Padding(0, 4, 4*b2f(f.tail), 4), style.Radius(0, 0, bottom, bottom), style.Background(groupFill(t))).Children(func() {
+			r := ui.Row().Key(key.id).Label(label).Focusable().Style(
+				style.Grow(1), style.Height(36), style.Padding(0, chPadX-4, 0, chNameX-4), style.Gap(chGap), style.Radius(rowR-4), style.Align(style.Center),
+				style.Background(func() style.Color {
+					if hov.Get() || menuOpen() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+			)
+			r.OnHover(hov.Set)
+			r.Children(func() {
+				ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Baseline)).Children(func() {
+					ui.Text(f.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(f.aside).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				})
+				pages := ""
+				if f.pages > 0 {
+					pages = m.DetailVersionPages(f.pages)
+				}
+				ui.Text(pages).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(3*chIconW+2*chGap), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(state).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chProgW), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End), style.NoShrink(true))
+				ui.Row().Style(style.Width(chVerW), style.Justify(style.End), style.NoShrink(true)).Children(func() { chapterMarks(m, f) })
+			})
+			r.OnClick(act(func() {
+				if d.picking {
+					return
+				}
+				if loc, ok := a.chapterAt(d, key.id); ok {
+					a.openChapter(loc.d, loc.i, entryKey(entryChapter, key.id))
+				}
+			}))
+			a.entryAt(entryKey(entryChapter, key.id), r, rowR-4)
+			a.rowMenu(r, menuKey, m.CommonItemActions(f.aside), func() []menuItem {
+				if loc, ok := a.chapterAt(d, key.id); ok && !d.picking {
+					return a.chapterMenuItems(loc.d, loc.ch().id, m)
+				}
+				return nil
+			})
+		})
+	})
+}
+
+func b2f(b bool) float32 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (a *app) detailFooter(d *detail, now time.Time) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	text := live(func() string {
+		latest := int64(0)
+		for _, all := range a.chapterView(d).all {
+			for _, l := range all {
+				for _, loc := range l.versions {
+					latest = max(latest, loc.ch().uploaded)
+				}
+			}
+		}
+		hint := ""
+		if d.picking {
+			hint = m.DetailFooterSelectHint()
+		}
+		switch {
+		case latest > 0 && hint != "":
+			return m.DetailRecentlyUpdated(chapterDate(m, latest, now), hint)
+		case latest > 0:
+			return m.DetailUpdatedOn(chapterDate(m, latest, now))
+		}
+		return hint
+	})
+	ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Dynamic(func() style.Attr {
+		epoch.Get()
+		bottom := float32(56)
+		if d.picking {
+			bottom = 100 // 让开底部的多选操作条
+		}
+		return style.Padding(18, 32, bottom, pageLeft+12)
+	}))
+}

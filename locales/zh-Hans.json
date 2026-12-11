@@ -128,6 +128,158 @@
       }
     }
   },
+  "@detailPartLast": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailVolumeMark": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailSourcesLoaded": {
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailUnifiedChapters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailUnifiedChaptersExtras": {
+    "placeholders": {
+      "chapters": {
+        "type": "int"
+      },
+      "extras": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailUnifiedVolumes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailSequenceEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailSourcePicker": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailSourcePrimary": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailMembersFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailOnlyIn": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailConflictSources": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailConflictRepeat": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailChapterNumbered": {
+    "placeholders": {
+      "num": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailVersionsShow": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailVersionsHide": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailVersionPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailMarkUnreadVersions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailMarkUnreadVersionsConfirmation": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailPickRepresentatives": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@detailCoverOf": {
     "placeholders": {
       "title": {
@@ -1091,6 +1243,38 @@
   "detailChapterRowProgress": "{name} · {progress}",
   "detailChapterRowUnread": "{name} · 未读",
   "detailChapterSummary": "共 {chapters} 话 · 未读 {unread}",
+  "detailPartLast": "{num} 下",
+  "detailVolumeMark": "卷 {num}",
+  "detailExtraMark": "番外",
+  "detailPrologueMark": "序章",
+  "detailSourcesLoaded": "已载入 {loaded}/{total} 个来源",
+  "detailUnifiedChapters": "{count} 话",
+  "detailUnifiedChaptersExtras": "{chapters} 话 · {extras} 番外",
+  "detailUnifiedVolumes": "{count} 卷",
+  "detailSequenceEntries": "{count} 条",
+  "detailAllSources": "全部来源",
+  "detailChapterSources": "章节来源",
+  "detailSourcePicker": "章节来源：{source}",
+  "detailSourcePrimary": "{source} · 首选",
+  "detailSourceNotLoaded": "未载入",
+  "detailManageSources": "管理来源…",
+  "detailMembersFailed": "{count} 个来源的章节未能载入",
+  "detailOnlyIn": "仅 {source}",
+  "detailConflictSources": "第 {num} 话在各来源中分法不同，未合并",
+  "detailConflictRepeat": "第 {num} 话在此来源中出现多次，未合并",
+  "detailConflictGeneric": "以下章节在各来源中无法对应，未合并",
+  "detailSchemeVolumes": "按卷",
+  "detailSchemePerSeason": "每季重新编号",
+  "detailSchemeOpaque": "无法识别话号",
+  "detailSequenceApart": "结构不同，不与上面的章节合并",
+  "detailChapterNumbered": "第 {num} 话",
+  "detailVersionsShow": "展开{chapter}的 {count} 个版本",
+  "detailVersionsHide": "收起{chapter}的 {count} 个版本",
+  "detailVersionPages": "{count} 页",
+  "detailMarkUnreadVersions": "标为未读（{count} 个版本）",
+  "detailMarkUnreadVersionsConfirmation": "将把 {count} 个版本标为未读，再次点击「确定标为未读」确认",
+  "detailConfirmMarkUnread": "确定标为未读",
+  "detailPickRepresentatives": "已选 {count} 话 · 每话 1 个版本",
   "detailChaptersHeading": "章节",
   "detailCloseDescription": "关闭简介",
   "detailCloseEsc": "关闭（Esc）",

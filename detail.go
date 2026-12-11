@@ -3,7 +3,6 @@ package main
 import (
 	"image"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -54,10 +53,12 @@ type detail struct {
 	source         string
 	desc           string
 	genres         []string
-	lastRead       int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
-	chapters       []chapter // 按来源顺序从旧到新
+	lastRead       int         // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
+	chapters       []chapter   // 按来源顺序从旧到新
+	base           chapterBase // 各话的号，chapters 换了才重认
 	list           legacyListState
-	rows           []int // 列表第 k 行对应 chapters[rows[k-2]]
+	view           *chapterView // 章节列表此刻排好的行，见 chapterView
+	viewAt         int
 	opened         time.Time
 	heroEl         ui.Element // 大封面；返回时从它现在的位置起飞
 	sheet          bool
@@ -74,13 +75,16 @@ type detail struct {
 	zoom           bool
 	full           *ui.Bitmap
 	picking        bool
-	picked         map[int]bool
-	anchor         int       // Shift 区间选起点；-1 表示未选
-	flowTime       float64   // 流动背景累计时间（秒），暂停时冻结
-	flowAt         time.Time // 上一帧时间戳，暂停时清零
-	flowImg        *image.RGBA
-	flowBmp        *ui.Bitmap
-	flowKey        flowCacheKey
+	picked         map[int]bool // 按行的身份（chapterLine.key.id），单来源就是章节 id
+	anchor         int          // Shift 区间选起点的行身份；0 表示未选
+	// unreadArm：统一视图里「标为未读」会连带别的读过的版本，先点一次说明、限时内再点才改
+	unreadArm   []int
+	unreadUntil time.Time
+	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
+	flowAt      time.Time // 上一帧时间戳，暂停时清零
+	flowImg     *image.RGBA
+	flowBmp     *ui.Bitmap
+	flowKey     flowCacheKey
 }
 
 type flowCacheKey struct {
@@ -205,17 +209,6 @@ func (a *app) showDetail(m *manga) *detail {
 	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
-	d.list.Key = func(i int) any {
-		switch {
-		case i == 0:
-			return "hero"
-		case i == 1:
-			return "head"
-		case i-1 <= len(d.rows):
-			return d.chapters[d.rows[i-2]].id
-		}
-		return "foot"
-	}
 	a.detail.cancelWorkDetail()
 	a.detail = d
 	a.initWorkDetail(d)
@@ -354,27 +347,6 @@ func (d *detail) indexOf(id int) int {
 	return slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == id })
 }
 
-func (d *detail) upTo(i int) []int {
-	out := make([]int, i+1)
-	for k := range out {
-		out[k] = k
-	}
-	return out
-}
-
-func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
-	switch filter {
-	case 1:
-		return m.DetailChapterFilterUnread(count)
-	case 2:
-		return m.DetailChapterFilterDownloaded(count)
-	case 3:
-		return m.DetailChapterFilterBookmarked(count)
-	default:
-		return m.DetailChapterFilterAll(count)
-	}
-}
-
 const riseStep = 80 * time.Millisecond
 
 // 头部三栏固定为封面高度，保证标题、简介长度不影响下方章节列表位置。
@@ -406,11 +378,10 @@ func heroColumns(w float32) (gap, aside float32) {
 	return gapTight + k*(heroGap-gapTight), asideMinW + k*(asideW-asideMinW)
 }
 
+// detailListRow 是详情列表的一行：0 头部大图，1 章节标题，2 章节列表的一行（见 chapterLine），3 页脚。
 type detailListRow struct {
-	key  int
-	kind uint8 // 0=hero, 1=head, 2=chapter, 3=footer
-	idx  int   // index into d.chapters
-	pos  int   // row position (for pickCorners / rise stagger)
+	kind uint8
+	line lineKey
 }
 
 func (a *app) detailView() {
@@ -444,35 +415,22 @@ func (a *app) detailList(d *detail) {
 	scroll := d.list.state()
 	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
 		epoch.Get()
-		d.rows = d.rows[:0]
-		if !d.loading {
-			for k := range d.chapters {
-				i := len(d.chapters) - 1 - k
-				if d.asc {
-					i = k
-				}
-				ch := d.chapters[i]
-				if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
-					continue
-				}
-				d.rows = append(d.rows, i)
-			}
+		out := []detailListRow{{kind: 0}}
+		if d.loading {
+			return out
 		}
-		out := make([]detailListRow, 0, len(d.rows)+3)
-		out = append(out, detailListRow{key: -1, kind: 0})
-		if !d.loading {
-			out = append(out, detailListRow{key: -2, kind: 1})
+		v := a.chapterView(d)
+		out = append(out, detailListRow{kind: 1})
+		for _, l := range v.lines {
+			out = append(out, detailListRow{kind: 2, line: l.key})
 		}
-		for k, idx := range d.rows {
-			out = append(out, detailListRow{key: d.chapters[idx].id, kind: 2, idx: idx, pos: k + 2})
-		}
-		if len(d.rows) > 0 {
-			out = append(out, detailListRow{key: -3, kind: 3})
+		if len(v.lines) > 0 {
+			out = append(out, detailListRow{kind: 3})
 		}
 		return out
 	}, slices.Equal)
 
-	list := ui.List(rowsMemo.Get, func(r detailListRow) int { return r.key }, func(r detailListRow, _ ui.ListRow) {
+	list := ui.List(rowsMemo.Get, func(r detailListRow) detailListRow { return r }, func(r detailListRow, _ ui.ListRow) {
 		switch r.kind {
 		case 0:
 			a.detailHero(d)
@@ -480,9 +438,7 @@ func (a *app) detailList(d *detail) {
 			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
 			rise(head, d.opened, 2*riseStep, 10)
 		case 2:
-			ui.DynamicOn(live(func() chapterFace { return a.chapterFace(d, r.key, ui.Untrack(c.Theme)) }), func(f chapterFace) {
-				ui.Untrack(func() bool { a.chapterRow(d, f.idx, f.pos, c.Now()); return true })
-			})
+			ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() { a.chapterLineRow(d, r.line, c.Now) })
 		default:
 			a.detailFooter(d, c.Now())
 		}
@@ -838,305 +794,6 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		})
 		a.heroActions(d)
 	})
-}
-
-func (a *app) chapterHead(d *detail) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	m := locales.In(c.Locale())
-	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
-	type face struct {
-		counts              [4]int
-		asc, picking, tight bool
-	}
-	winSize := c.Size()
-	filterNames := func(counts [4]int) []string {
-		names := make([]string, len(counts))
-		for k, count := range counts {
-			names[k] = detailChapterFilterLabel(m, k, count)
-		}
-		return names
-	}
-	ui.DynamicOn(live(func() face {
-		f := face{counts: [4]int{len(d.chapters)}, asc: d.asc, picking: d.picking}
-		for _, ch := range d.chapters {
-			if !ch.read {
-				f.counts[1]++
-			}
-			if ch.downloaded {
-				f.counts[2]++
-			}
-			if ch.bookmarked {
-				f.counts[3]++
-			}
-		}
-		// 标题、分段和两枚按钮排不进一行时，省去话数小字并换小号分段
-		need := 12 + shapeText(m.DetailChaptersHeading(), style.Of(style.FontSize(fontHead), style.FontWeight(600)), 0).Width +
-			capsuleTabsWidth(sizeMD, filterNames(f.counts)) + 2*ctrlH + 4*10
-		f.tight = need > winSize.Get().Width-pageLeft-32
-		return f
-	}), func(f face) {
-		summary, size := m.DetailChapterSummary(f.counts[0], f.counts[1]), sizeMD
-		if f.tight {
-			summary, size = "", sizeSM
-		}
-		sectionHead(m.DetailChaptersHeading(), summary, func() {
-			capsuleTabsWith(&d.filter, capsuleTabsOpts{TrailingCount: true, Size: size}, filterNames(f.counts)...).Label(m.DetailFilterChapters()).
-				Style(style.NoShrink(false), style.Shrink(1), style.MinWidth(0))
-			sort := m.DetailSortNewest()
-			icon := iconSortDesc
-			if f.asc {
-				sort = m.DetailSortFirst()
-				icon = iconSortAsc
-			}
-			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
-			multi := iconPill(m.DetailSelect(), iconMulti).Checked(f.picking)
-			glassButton(multi, t, f.picking)
-			multi.OnClick(act(func() { d.togglePicking() }))
-		}).Style(style.Padding(0, 0, 12, 12))
-	})
-	ui.Show(live(func() bool { return len(d.rows) == 0 }), func() {
-		ui.Text(live(func() string {
-			switch {
-			case len(d.chapters) == 0:
-			case d.filter == 1:
-				return m.DetailAllRead()
-			case d.filter == 2:
-				return m.DetailNoDownloadedChapters()
-			case d.filter == 3:
-				return m.DetailNoChapterBookmarks()
-			}
-			return m.DetailNoChapters()
-		})).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
-	})
-}
-
-const (
-	chMarkW = 14
-	chIconW = 18
-	chProgW = 130
-	chDateW = 84
-)
-
-// chapterFace 是章节行建的时候读到的一切。列表按章节认行，这些变了才重建这一行。
-type chapterFace struct {
-	idx, pos                            int
-	name                                string
-	uploaded                            int64
-	pages, lastPage                     int
-	read, downloaded, bookmarked        bool
-	missing, next, offline, offlineWait bool
-	accent, wash                        style.Color
-}
-
-func (a *app) chapterFace(d *detail, id int, t *ui.Theme) chapterFace {
-	i := d.indexOf(id)
-	if i < 0 {
-		return chapterFace{idx: -1}
-	}
-	ch := d.chapters[i]
-	next, action := nextToReadAction(d.chapters, d.lastRead)
-	accent, _ := coverAccent(d.m, t)
-	f := chapterFace{
-		idx: i, pos: slices.Index(d.rows, i) + 2,
-		name: ch.name, uploaded: ch.uploaded, pages: ch.pages, lastPage: ch.lastPage,
-		read: ch.read, downloaded: ch.downloaded, bookmarked: ch.bookmarked, missing: ch.missing,
-		next:   next == i && action != detailReadActionRestart,
-		accent: accent, wash: coverWash(d.m, t),
-	}
-	if a.off != nil {
-		f.offline, f.offlineWait = a.offlineHas(ch.id), a.offlineQueued(ch.id)
-	}
-	return f
-}
-
-func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	m := locales.In(c.Locale())
-	if i < 0 || i >= len(d.chapters) {
-		return
-	}
-	ch := d.chapters[i]
-	next, action := nextToReadAction(d.chapters, d.lastRead)
-	isNext := next == i && action != detailReadActionRestart
-	var prog string
-	switch {
-	case ch.inProgress() && ch.pages > 0:
-		prog = m.DetailPageProgress(ch.lastPage+1, ch.pages)
-	case ch.inProgress():
-		prog = m.DetailPageProgressUnknownTotal(ch.lastPage + 1)
-	case isNext:
-		prog = m.DetailNextChapter()
-	case ch.read:
-		prog = m.DetailRead()
-	}
-	label := m.DetailChapterRowUnread(ch.name)
-	if ch.read || ch.inProgress() {
-		label = m.DetailChapterRowProgress(ch.name, prog)
-	}
-	accent, _ := coverAccent(d.m, t)
-	menuKey := "chapter" + strconv.Itoa(ch.id)
-	menuOpen := a.rowMenuOpen(menuKey)
-	picked := live(func() bool { return d.picking && d.picked[i] })
-	hov := ui.NewSignal(false)
-
-	line := ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() {
-		r := ui.Row().Key(ch.id).Label(label).Focusable().Checked(picked).Style(
-			style.Grow(1), style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
-			style.Dynamic(func() style.Attr {
-				if picked() {
-					k := row - 2
-					above := k > 0 && k < len(d.rows) && d.picked[d.rows[k-1]]
-					below := k >= 0 && k+1 < len(d.rows) && d.picked[d.rows[k+1]]
-					cs := pickCorners(above, below)
-					return style.Of(
-						style.Radius(cs[0], cs[1], cs[2], cs[3]),
-						style.Background(style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))),
-					)
-				}
-				if hov.Get() || menuOpen() {
-					return style.Of(style.Radius(rowR), style.Background(rowHover))
-				}
-				if isNext {
-					return style.Of(style.Radius(rowR), style.Background(coverWash(d.m, t)))
-				}
-				return style.Of(style.Radius(rowR), style.Background(style.Transparent))
-			}),
-		)
-		r.OnHover(hov.Set)
-		r.Children(func() {
-			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Show(picked, func() {
-					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
-				})
-				ui.Show(func() bool { return !picked() && hov.Get() && !live(func() bool { return d.picking })() }, func() {
-					ui.Icon(iconPlay).Style(style.Width(11), style.Height(11))
-				})
-				ui.Show(func() bool { return !picked() && !(hov.Get() && !live(func() bool { return d.picking })()) && !ch.read }, func() {
-					col := t.Text
-					if isNext {
-						col = accent
-					}
-					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(col))
-				})
-			})
-			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-			if ch.read {
-				name.Style(style.TextColor(style.Palette.TextMuted))
-			} else {
-				name.Style(style.FontWeight(500))
-			}
-			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				switch {
-				case a.off != nil && a.offlineHas(ch.id):
-					ui.Icon(iconOffline).Label(m.DetailStoredLocally()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
-				case a.off != nil && a.offlineQueued(ch.id):
-					spinner().Label(m.DetailSavingLocally()).Style(style.Width(13), style.Height(13))
-				}
-			})
-			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				if ch.downloaded {
-					ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
-				}
-			})
-			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				if ch.bookmarked {
-					ui.Icon(iconBookmark).Label(m.DetailChapterBookmarked()).Style(style.Width(14), style.Height(14))
-				}
-			})
-			p := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true), style.Width(chProgW))
-			if isNext {
-				p.Style(style.FontWeight(600))
-			} else {
-				p.Style(style.TextColor(style.Palette.TextMuted))
-			}
-			if ch.missing {
-				ui.Text(m.DetailChapterMissing()).Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint()).Style(
-					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End),
-				)
-			} else {
-				ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
-			}
-		})
-		r.OnClick(act(func() {
-			if d.picking {
-				d.pick(i, c.Modifiers()&ui.Shift != 0)
-				return
-			}
-			a.openChapter(d, i, entryKey(entryChapter, ch.id))
-		}))
-		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
-		a.rowMenu(r, menuKey, m.CommonItemActions(ch.name), func() []menuItem {
-			if d.picking {
-				return nil
-			}
-			at := func(do func(i int)) func() {
-				return func() {
-					if idx := d.indexOf(ch.id); idx >= 0 {
-						do(idx)
-					}
-				}
-			}
-			items := []menuItem{{label: m.DetailMarkRead(), do: at(func(idx int) { a.markChapters(d, []int{idx}, true) })}}
-			if ch.read {
-				items[0] = menuItem{label: m.DetailMarkUnread(), do: at(func(idx int) { a.markChapters(d, []int{idx}, false) })}
-			}
-			if i > 0 {
-				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: at(func(idx int) { a.markChapters(d, d.upTo(idx), true) })})
-			}
-			lbl := m.DetailAddChapterBookmark()
-			if ch.bookmarked {
-				lbl = m.DetailRemoveChapterBookmark()
-			}
-			if a.bookmarksPending(d, []int{i}) {
-				items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
-			} else {
-				items = append(items, menuItem{label: lbl, do: at(func(idx int) { a.setBookmarks(d, []int{idx}, !ch.bookmarked) })})
-			}
-			switch {
-			case a.off == nil:
-			case a.offlineQueued(ch.id):
-				items = append(items, menuItem{label: m.DetailSavingLocallyBusy()})
-			case a.offlineHas(ch.id):
-				items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline([]int{ch.id}) }})
-			default:
-				items = append(items, menuItem{label: m.DetailSaveLocally(), do: at(func(idx int) { a.saveOffline(d, []int{idx}) })})
-			}
-			return items
-		})
-	})
-	rise(line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
-}
-
-func (a *app) detailFooter(d *detail, now time.Time) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	text := live(func() string {
-		latest := int64(0)
-		for _, ch := range d.chapters {
-			latest = max(latest, ch.uploaded)
-		}
-		hint := ""
-		if d.picking {
-			hint = m.DetailFooterSelectHint()
-		}
-		switch {
-		case latest > 0 && hint != "":
-			return m.DetailRecentlyUpdated(chapterDate(m, latest, now), hint)
-		case latest > 0:
-			return m.DetailUpdatedOn(chapterDate(m, latest, now))
-		}
-		return hint
-	})
-	ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Dynamic(func() style.Attr {
-		epoch.Get()
-		bottom := float32(56)
-		if d.picking {
-			bottom = 100 // 让开底部的多选操作条
-		}
-		return style.Padding(18, 32, bottom, pageLeft+12)
-	}))
 }
 
 func (a *app) descSheet(d *detail) {
