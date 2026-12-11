@@ -193,16 +193,19 @@ func (l *labState) cardsPage() {
 				ui.Text(m.LabCardsPickHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			})
 
+			// sources 大于 1 是多来源作品卡：封面右下标来源数，未读数悬停说明按合并后的统一章节算
 			titles := []struct {
 				title, sub string
 				fav        bool
 				dl         int
 				unread     int
+				sources    int
 			}{
-				{l.copy("葬送的上下文", "葬送的上下文 · Sōsō no Context", "葬送的上下文：在上下文溢出之前记住每一个人的超长标题测试", "Funeral of the Context"), "第 138 话 · 昨日更新", true, 24, 3},
-				{l.copy("迷宫饭", "迷宫饭 · Delicious in Dungeon", "迷宫饭：地下城魔物料理全图鉴与探索手记", "Delicious in Dungeon"), "全 97 话已读完", false, 97, 0},
-				{l.copy("跃动青春", "跃动青春 · Skip and Loafer", "跃动青春：东京高中一年级与朋友们的四季日常", "Skip and Loafer"), "第 64 话 · 3 天前", true, 0, 5},
-				{l.copy("蓝色时期", "蓝色时期 · Blue Period", "蓝色时期：艺大备考与油画色彩探索记录", "Blue Period"), "尚未开始 · 共 72 话", false, 12, 72},
+				{l.copy("葬送的上下文", "葬送的上下文 · Sōsō no Context", "葬送的上下文：在上下文溢出之前记住每一个人的超长标题测试", "Funeral of the Context"), "第 138 话 · 昨日更新", true, 24, 3, 0},
+				{l.copy("迷宫饭", "迷宫饭 · Delicious in Dungeon", "迷宫饭：地下城魔物料理全图鉴与探索手记", "Delicious in Dungeon"), "全 97 话已读完", false, 97, 0, 0},
+				{l.copy("跃动青春", "跃动青春 · Skip and Loafer", "跃动青春：东京高中一年级与朋友们的四季日常", "Skip and Loafer"), "第 64 话 · 3 天前", true, 0, 5, 0},
+				{l.copy("蓝色时期", "蓝色时期 · Blue Period", "蓝色时期：艺大备考与油画色彩探索记录", "Blue Period"), "尚未开始 · 共 72 话", false, 12, 72, 0},
+				{l.copy("潮汐之间", "潮汐之间 · Between Tides", "潮汐之间：三个来源合并成一张作品卡的超长标题测试", "Between Tides"), "", false, 0, 4, 3},
 			}
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Start)).Children(func() {
 				for i, item := range titles {
@@ -226,6 +229,9 @@ func (l *labState) cardsPage() {
 									}
 								})
 							}
+							if !l.cardsPicking && item.sources > 1 {
+								sourcesBadge(m.LibraryWorkSources(item.sources), item.sources)
+							}
 						})
 						liftCover(cover, live(func() bool { return !l.cardsPicking && tileHov.Get() }))
 						if l.cardsPicking && !picked {
@@ -236,7 +242,10 @@ func (l *labState) cardsPage() {
 						}
 						ui.Text(item.title).Style(s.FontSize(fontBody), s.FontWeight(500), s.SingleLine(true))
 						if item.unread > 0 {
-							unreadLine(item.unread)
+							line := unreadLine(item.unread)
+							if item.sources > 1 {
+								line.Tooltip(m.LibraryUnreadUnified(item.sources))
+							}
 						} else {
 							ui.Text(item.sub).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.SingleLine(true))
 						}

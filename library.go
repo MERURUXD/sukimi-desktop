@@ -24,7 +24,7 @@ import (
 // manga 的时间戳单位为秒，0 表示无。
 type manga struct {
 	id                  int
-	workID              int64 // 仅书库上的多来源作品卡使用
+	work                *shelfWork // 仅书库上的作品卡使用
 	title, author, path string
 	search              string
 	categories          []int // 不含搁置分类
@@ -867,6 +867,9 @@ type tileFace struct {
 	title, locale string
 	unread, total int
 	read          int64
+	// 多来源作品卡：来源数与卡上的数怎么算的
+	sources int
+	from    unreadFrom
 	// 最近一次飞回书库的飞行，落地后仍保留，不为清掉它再建一次
 	back  *flight
 	since time.Time
@@ -884,6 +887,9 @@ func (a *app) shelfSlot(i int, tileW float32) {
 			back = f
 		}
 		face := tileFace{m: m, title: m.title, locale: c.Locale(), read: m.read, unread: m.unread, total: m.total, back: back}
+		if w := m.work; w.multi() {
+			face.sources, face.from = len(w.MangaIDs), w.from
+		}
 		if back != nil {
 			face.since = back.start
 		}
@@ -901,8 +907,8 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	key := "tile" + strconv.Itoa(m.id)
-	if m.workID != 0 {
-		key = "work-tile" + strconv.FormatInt(m.workID, 10)
+	if m.work != nil {
+		key = "work-tile" + strconv.FormatInt(m.work.ID, 10)
 	}
 	hov := ui.NewSignal(false)
 	tile := ui.Column().Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
@@ -949,22 +955,33 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 						ui.Show(dl, func() { coverBadge(msgs.LibraryDownloadedBadge(), iconDownloaded) })
 					})
 				})
+				if w := m.work; w.multi() {
+					sourcesBadge(msgs.LibraryWorkSources(len(w.MangaIDs)), len(w.MangaIDs))
+				}
 			})
 		})
 		getSh = liftCover(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
 		a.flyingTo(m, false, "", cover, getSh)
 		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		var status ui.Element
 		switch {
 		case m.read == 0 && m.total > 0:
-			ui.Text(msgs.LibraryNotStarted(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			status = ui.Text(msgs.LibraryNotStarted(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		case m.unread == 0 && m.total > 0:
-			ui.Text(msgs.LibraryCaughtUp(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			status = ui.Text(msgs.LibraryCaughtUp(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		default:
-			unreadLine(m.unread)
+			status = unreadLine(m.unread)
+		}
+		if w := m.work; w.multi() {
+			tip := msgs.LibraryUnreadFromSource(w.from.source)
+			if w.from.unified {
+				tip = msgs.LibraryUnreadUnified(len(w.MangaIDs))
+			}
+			status.Tooltip(tip)
 		}
 	})
 	tile.OnClick(act(func() {
-		if m.workID != 0 {
+		if m.work != nil {
 			a.openDetail(a.shelfWorkSource(m))
 			return
 		}
@@ -994,6 +1011,18 @@ func coverBadge(label string, icon *ui.SVG) {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Background(style.RGBA(0, 0, 0, 0.42)), style.TextColor(style.Hex("#ffffff")),
 	).Children(func() { ui.Icon(icon).Style(style.Width(12), style.Height(12)) })
+}
+
+// sourcesBadge 是多来源作品卡封面右下的叠层图标加来源数。带字，底色同浏览页封面上的「已在书库」，浅色封面上也看得清。
+func sourcesBadge(label string, count int) {
+	ui.Row().Label(label).Tooltip(label).Style(
+		style.Position(style.Absolute), style.Right(8), style.Bottom(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
+		style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
+	).Children(func() {
+		ui.Icon(iconVersions).Style(style.Width(12), style.Height(12))
+		// 读屏读上面的整句，数字不再单读一遍
+		ui.Text(strconv.Itoa(count)).AccessHidden(true).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(style.Hex("#ffffff")))
+	})
 }
 
 func pickDot(on bool, inset float32) {
@@ -1037,17 +1066,20 @@ func pageTitle(title, note string) ui.Element {
 	})
 }
 
-func unreadLine(unread int) {
+// unreadLine 返回其中的文字：悬停说明挂在它上面，读屏读作同一句。
+func unreadLine(unread int) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	var text ui.Element
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		if unread == 0 {
-			ui.Text(m.LibraryFinished()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			text = ui.Text(m.LibraryFinished()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
-		ui.Text(m.LibraryUnreadChapters(unread)).Style(style.FontSize(fontSmall))
+		text = ui.Text(m.LibraryUnreadChapters(unread)).Style(style.FontSize(fontSmall))
 	})
+	return text
 }
 
 var (

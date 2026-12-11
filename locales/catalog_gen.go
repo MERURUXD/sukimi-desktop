@@ -11915,6 +11915,42 @@ func (msgs Messages) LibraryUnreadChapters(count int) string {
 	return Catalog.Format(msgs.locale, "libraryUnreadChapters", map[string]any{"count": count})
 }
 
+// LibraryUnreadFromSource says "来自 {source}"
+// in the language the app shows.
+func LibraryUnreadFromSource(source string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryUnreadFromSource(source) })
+}
+
+// LibraryUnreadFromSource says "来自 {source}"
+// in the language of msgs.
+func (msgs Messages) LibraryUnreadFromSource(source string) string {
+	return Catalog.Format(msgs.locale, "libraryUnreadFromSource", map[string]any{"source": source})
+}
+
+// LibraryUnreadUnified says "合并 {count} 个来源"
+// in the language the app shows.
+func LibraryUnreadUnified(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryUnreadUnified(count) })
+}
+
+// LibraryUnreadUnified says "合并 {count} 个来源"
+// in the language of msgs.
+func (msgs Messages) LibraryUnreadUnified(count int) string {
+	return Catalog.Format(msgs.locale, "libraryUnreadUnified", map[string]any{"count": count})
+}
+
+// LibraryWorkSources says "{count} 个来源"
+// in the language the app shows.
+func LibraryWorkSources(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryWorkSources(count) })
+}
+
+// LibraryWorkSources says "{count} 个来源"
+// in the language of msgs.
+func (msgs Messages) LibraryWorkSources(count int) string {
+	return Catalog.Format(msgs.locale, "libraryWorkSources", map[string]any{"count": count})
+}
+
 // LibraryUnshelve says "取消搁置"
 // in the language the app shows.
 func LibraryUnshelve() string {
