@@ -587,15 +587,12 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 	b := ui.ButtonBase().Key("versions").Label(label).Tooltip(label).Checked(f.expanded).Style(
 		style.Height(verH), style.Padding(0, 8), style.Gap(4), style.Radius(verH/2), style.Align(style.Center), style.NoShrink(true),
 	)
-	idle, on := fillColor(t), navSelected(t)
-	if f.expanded {
-		idle = on
-	}
-	stateFill(b, idle, style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2)), on)
+	// 平时不画底，读起来和日期一样是一栏小字；悬停、按下才显出可点的范围，每行一颗实底胶囊太抢眼
+	stateFill(b, style.RGBA(0, 0, 0, 0), fillColor(t), navSelected(t))
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		ui.Icon(iconVersions).Style(style.Width(13), style.Height(13), style.Opacity(0.75))
-		ui.Text(strconv.Itoa(f.versions)).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"))
+		ui.Icon(iconVersions).Style(style.Width(13), style.Height(13), style.Opacity(0.6))
+		ui.Text(strconv.Itoa(f.versions)).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 		animIcon(icon, 12, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 	})
 	b.OnClick(act(func() {
