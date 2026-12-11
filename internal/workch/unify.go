@@ -180,7 +180,7 @@ func (u Unified) CoverageOf(manga int) Coverage {
 		if g.class != unit {
 			continue
 		}
-		if e.Match == Ambiguous {
+		if e.Match == Ambiguous || e.Conflict != 0 {
 			unsure[g] = true
 			continue
 		}
