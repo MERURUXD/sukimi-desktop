@@ -285,6 +285,10 @@ func TestPlanUnreliableBoundaryAsks(t *testing.T) {
 			[]string{"A:后记", "→B:第10话（补）", "→A:第11话", "完"}},
 		{"换源前夹着番外", []string{"第9话", "第10话"}, []string{"第9话", "第10话", "番外", "第11话"}, "A:第10话",
 			[]string{"问边界：B:番外（换） / B:第11话（换）"}},
+		{"缺的是拆开的上下", []string{"第1话", "第2话", "第4话", "第5话"}, []string{"第1话", "第2话", "第3话上", "第3话下", "第4话", "第5话"}, "A:第2话",
+			[]string{"问边界：B:第3话上（补） / B:第3话下（补） / A:第4话"}},
+		{"缺的只有上半", []string{"第1话", "第2话", "第4话"}, []string{"第1话", "第2话", "第3话上", "第4话"}, "A:第2话",
+			[]string{"问边界：B:第3话上（补） / A:第4话"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWorld(t, 1, source(1, "白饭喵喵", c.a...), source(2, "白饭喵喵", c.b...))
@@ -406,6 +410,21 @@ func TestPlanCorrections(t *testing.T) {
 		if _, ok := p.SwitchVersion(w.u, w.ref("B:Ch.11"), w.ref("A:第12话")); ok {
 			t.Error("换成了别的一话")
 		}
+	})
+	t.Run("冲突区里换回先读的那一版", func(t *testing.T) {
+		whole := source(1, "白饭喵喵", "第9话", "第10话", "第11话")
+		halves := source(2, "白饭喵喵", "第9话", "第10话上", "第10话下", "第11话")
+		w := newWorld(t, 1, whole, halves)
+		_, p, n := w.walk(w.start("A:第10话"))
+		p = w.pick(p, n, "B:第10话上")
+		_, p, _ = w.walk(p)
+		p, ok := p.SwitchVersion(w.u, w.ref("B:第10话下"), w.ref("A:第10话"))
+		if !ok {
+			t.Fatal("没换成")
+		}
+		want(t, w.path(p), "A:第10话（选）")
+		got, _, _ := w.walk(p)
+		want(t, got, "A:第11话", "完")
 	})
 	t.Run("内容重复时跳过", func(t *testing.T) {
 		p := w.start("A:第9话")

@@ -141,7 +141,8 @@ func (p Path) Skip(u Unified, r Ref) Path {
 }
 
 // SwitchVersion 把路径上的 at 换成同一行（或同一冲突区）的另一个版本 to，以 to 的来源为稳定来源；
-// at 之后走过的作废。换掉的那一版也算经过。to 不是 at 的另一个版本时不变，返回 false。
+// at 之后走过的作废。换掉的那一版也算经过。to 已在 at 之前走过（冲突区里换回先读的那一版）时，路径
+// 截回到 to，其间走过的也算经过，路径上不会有两步是同一话。to 不是 at 的另一个版本时不变，返回 false。
 func (p Path) SwitchVersion(u Unified, at, to Ref) (Path, bool) {
 	k := p.index(at)
 	s, i := lookup(u, at)
@@ -151,10 +152,16 @@ func (p Path) SwitchVersion(u Unified, at, to Ref) (Path, bool) {
 	if j := s.IndexOf(to); j < 0 || j != i && (s.Entries[i].Conflict == 0 || s.Entries[j].Conflict != s.Entries[i].Conflict) {
 		return p, false
 	}
+	from := k
+	if j := p.index(to); j >= 0 && j < k {
+		from = j
+	}
 	m := markOf(u, to)
-	m.refs = append(m.refs, p.steps[k].mark.refs...)
+	for _, n := range p.steps[from : k+1] {
+		m.refs = append(m.refs, n.mark.refs...)
+	}
 	n := node{Step: Step{Ref: to, Via: User}, stable: to.Manga, mark: m}
-	return Path{steps: append(slices.Clone(p.steps[:k]), n), skips: p.skips}, true
+	return Path{steps: append(slices.Clone(p.steps[:from]), n), skips: p.skips}, true
 }
 
 // BeforeSwitch 找 at 及之前最近一次离开稳定来源（补章、换源、换版本；补完回到稳定来源不算）之前的那一步，
@@ -385,9 +392,10 @@ func (pl *planner) aside(e Entry) bool {
 	return (e.Key.Kind == Special || e.Key.Kind == Prologue) && !mine
 }
 
-// unit 是认得出号的整话（单行本序列为卷），且不在冲突区：补章的两头只认它。
+// unit 是认得出号的整话（单行本序列为卷），且不在冲突区：补章的两头只认它。上 / 下这类拆开的部分不算，
+// 补进来可能只读了半话。
 func (pl *planner) unit(e Entry) bool {
-	return e.Match != Ambiguous && classOf(e.Key.Kind) == unitClass(pl.s.Scheme)
+	return e.Match != Ambiguous && e.Key.Kind == unitClass(pl.s.Scheme)
 }
 
 // solid 说从别的来源补 l 这一话的边界可靠：l 是整话，往前到最近一条整话（锚）之间都已经过，
