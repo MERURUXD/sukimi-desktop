@@ -193,7 +193,7 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool, within []in
 	return ctx
 }
 
-// repeats 看同一个整话号（单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
+// repeats 看同一个整话号（小数话按自己的号，单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
 // 按整话比，不管拆没拆：「S1 E1 Part 1」与「S2 E1」同样说明重新编号。
 func repeats(chs []chapter, outer, inner []int16) bool {
 	type key struct {
@@ -203,7 +203,7 @@ func repeats(chs []chapter, outer, inner []int16) bool {
 	}
 	first := make(map[key]int16, len(chs))
 	for i, c := range chs {
-		if c.kind != Regular && c.kind != Part && c.kind != Volume || inner[i] == 0 {
+		if classOf(c.kind) == Unknown || inner[i] == 0 {
 			continue
 		}
 		k := key{outer[i], classOf(c.kind), c.num}
