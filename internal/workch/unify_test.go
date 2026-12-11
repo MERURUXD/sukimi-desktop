@@ -494,6 +494,53 @@ func TestLeadingChapterMarkerWins(t *testing.T) {
 	}
 }
 
+// 括号里的上 / 下后面直接接副标题也认作拆分，两半不当同一话的两个版本。
+func TestBracketedPartBeforeSubtitle(t *testing.T) {
+	src := source(1, "灯塔之歌", "第9话", "第10话（上）出航|甲组", "第10话（下）返航|乙组", "第11话")
+	u := Unify(1, []Source{src}, nil)
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match != Single {
+			t.Fatalf("上下两半被并成一行\n%s", show(renderAll(u, src)))
+		}
+	}
+	if e := u.Sequences[0].Entries[1]; e.Key.Kind != Part {
+		t.Errorf("第10话（上）认成 %d", e.Key.Kind)
+	}
+}
+
+// 每季里又按卷重编、新一季开头没写卷：不沿用上一季最后的卷。
+func TestVolumeInheritanceResetsEachSeason(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|甲组", "S2 Ch.1|甲组", "S2 Vol.2 Ch.1|乙组")
+	u := Unify(1, []Source{src}, nil)
+	if units, _ := u.Sequences[0].Count(); units != 4 {
+		t.Errorf("计数 %d 话，want 4\n%s", units, show(renderAll(u, src)))
+	}
+}
+
+// 认不出的名字过半的来源：自己里面写明不同季的同号话仍分得开。
+func TestOpaqueKeepsSeasons(t *testing.T) {
+	src := source(1, "灯塔之歌", "S1 E1|甲组", "海边", "灯塔", "S2 E1|乙组", "归来")
+	u := Unify(1, []Source{src}, nil)
+	for _, e := range u.Sequences[0].Entries {
+		if e.Match == Same {
+			t.Fatalf("不同季的同号话被当成同一话\n%s", show(renderAll(u, src)))
+		}
+	}
+}
+
+// 同一来源里同号的几话中间隔着别的话：不当同一话的几个译本，标成拿不准。相邻的照常算译本。
+func TestScatteredDuplicatesAreAmbiguous(t *testing.T) {
+	src := source(1, "灯塔之歌", "第1话|甲组", "第2话|甲组", "第1话|乙组", "第3话|甲组", "第3话|乙组")
+	u := Unify(1, []Source{src}, nil)
+	var got []MatchKind
+	for _, e := range u.Sequences[0].Entries {
+		got = append(got, e.Match)
+	}
+	if want := []MatchKind{Ambiguous, Ambiguous, Single, Same}; !slices.Equal(got, want) {
+		t.Errorf("got %v，want %v\n%s", got, want, show(renderAll(u, src)))
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)
