@@ -194,6 +194,7 @@ func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 }
 
 func TestChapterNotices(t *testing.T) {
+	a := new(app)
 	row := func(manga, k int, fetched int64, read bool) update {
 		return update{id: manga*1000 + k, manga: manga, name: "第 " + itoa(k) + " 话", title: "作品 " + itoa(manga), fetched: fetched, read: read}
 	}
@@ -207,7 +208,7 @@ func TestChapterNotices(t *testing.T) {
 		}
 		return out
 	}
-	notices := chapterNotices(rows, 100)
+	notices := a.chapterNotices(rows, 100)
 	got := render(notices, "zh-Hans")
 	want := []displayedNotice{
 		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话"},
@@ -221,12 +222,12 @@ func TestChapterNotices(t *testing.T) {
 		english[0].body != "New chapters: 第 3 话 and 1 other chapter" || english[1].body != "New chapter: 第 9 话" {
 		t.Errorf("英文通知 %v", english)
 	}
-	got = render(chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100), "zh-Hans")
+	got = render(a.chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100), "zh-Hans")
 	want = []displayedNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("4 部：%v，应为 %v", got, want)
 	}
-	if got := chapterNotices(rows, 130); got != nil {
+	if got := a.chapterNotices(rows, 130); got != nil {
 		t.Errorf("没有比基线新的也出了通知：%v", got)
 	}
 }

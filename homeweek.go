@@ -288,7 +288,7 @@ func (a *app) weekLanes(p *homePage) []home.Lane {
 	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now), a.homeHideKey()}
 	if key != w.lanesKey {
 		fav := a.markTimes(marks.Favorite)
-		w.lanes = home.Week(a.weekUps(p), func(id int) bool { _, ok := fav[id]; return ok }, w.reads, a.now)
+		w.lanes = home.WeekByWork(a.weekUps(p), func(id int) bool { _, ok := fav[id]; return ok }, w.reads, a.now, a.personalRepresentative)
 		w.lanesKey = key
 	}
 	return w.lanes

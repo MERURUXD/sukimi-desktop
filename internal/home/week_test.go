@@ -304,3 +304,25 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		}
 	})
 }
+
+func TestWeekByWorkKeepsLatestEditionAndCountsOnce(t *testing.T) {
+	now := time.Date(2026, 4, 23, 12, 0, 0, 0, time.UTC)
+	at := now.Unix()
+	updates := []Update{
+		{Manga: 10, Chapter: "甲版新一话", At: at - 10},
+		{Manga: 11, Chapter: "乙版新一话", At: at - 5},
+		{Manga: 10, Chapter: "甲版昨天一话", At: at - 86_400},
+	}
+	rep := func(int) int { return 10 }
+	lanes := WeekByWork(updates, func(int) bool { return true }, nil, now, rep)
+	if len(lanes) != 1 || len(lanes[0].Days[0]) != 1 || lanes[0].Mangas() != 1 {
+		t.Fatalf("作品跨来源重复计数：%+v", lanes)
+	}
+	today := lanes[0].Days[0][0]
+	if today.Manga != 11 || today.Chapters != 2 || today.Chapter != updates[1].Chapter {
+		t.Fatalf("没有保留最近更新的实际来源：%+v", today)
+	}
+	if top := MonthByWork(updates, now, rep).Top(10); len(top) != 1 || top[0].Chapters != 3 {
+		t.Fatalf("月历作品重复计数：%+v", top)
+	}
+}

@@ -119,7 +119,12 @@ func (a *app) reloadMembers(d *detail) {
 		return
 	}
 	for _, id := range w.work.MangaIDs {
-		if md := w.others[id]; md != nil && !md.refreshing && !slices.Contains(w.pending, id) {
+		md := w.others[id]
+		switch {
+		case md == nil || slices.Contains(w.pending, id):
+		case md.refreshing:
+			md.again = true
+		default:
 			w.pending = append(w.pending, id)
 		}
 	}

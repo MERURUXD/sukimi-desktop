@@ -15,8 +15,9 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	day := localDay(time.Unix(entry.at, 0).In(now.Location()))
 	ids := []int{}
 	latest := entry.at
+	ref := a.personalRef(entry.manga)
 	for _, r := range h.rows {
-		if r.manga == entry.manga && localDay(time.Unix(r.at, 0).In(now.Location())).Equal(day) && !r.hidden {
+		if a.personalRef(r.manga) == ref && localDay(time.Unix(r.at, 0).In(now.Location())).Equal(day) && !r.hidden {
 			ids = append(ids, r.id)
 			latest = max(latest, r.at)
 		}

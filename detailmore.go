@@ -178,7 +178,8 @@ func (a *app) heroCover(d *detail) ui.Element {
 	cover.OnHover(hov.Set)
 	cover.Children(func() {
 		ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
-			ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(style.Width(style.Fill), style.Height(style.Fill))
+			img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
+			a.nsfwImage(img, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 		ui.Show(func() bool { return hov.Get() || cover.Focused() }, func() {
 			ui.Box().Style(
@@ -238,12 +239,13 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 			}
 			return max(200, min(680, h-160))
 		}
-		ui.Image(live(func() ui.ImageSource {
+		img := ui.Image(live(func() ui.ImageSource {
 			if d.full != nil {
 				return d.full
 			}
 			return a.cover(d.m)
-		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(
+		})).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
+		a.nsfwImage(img, d.m, true).Style(
 			style.Width(func() style.Length { return style.Px(ch() * 3 / 4) }),
 			style.Height(func() style.Length { return style.Px(ch()) }),
 			style.Radius(coverR),

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
@@ -25,6 +26,16 @@ func (a *app) isFavorite(id int) bool {
 	return ok
 }
 
+func (a *app) favoriteInLibrary(id int) bool {
+	if a.mangaByID(id) != nil {
+		return true
+	}
+	w := a.personalWork(id)
+	return w != nil && slices.ContainsFunc(w.MangaIDs, func(member int) bool {
+		return a.mangaByID(member) != nil
+	})
+}
+
 // favoriteItems 用来显示，可以按上次存下的标记列；离开提醒另外等最新的（checkAway）。
 func (a *app) favoriteItems() []*manga {
 	if !a.marksShown(marks.Favorite) {
@@ -32,10 +43,34 @@ func (a *app) favoriteItems() []*manga {
 	}
 	times := a.markTimes(marks.Favorite)
 	var out []*manga
+	seen := make(map[int64]bool)
 	for _, m := range a.mangas {
-		if _, ok := times[m.id]; ok {
-			out = append(out, m)
+		if _, ok := times[m.id]; !ok {
+			continue
 		}
+		w := a.personalWork(m.id)
+		if w == nil {
+			out = append(out, m)
+			continue
+		}
+		if seen[w.ID] {
+			continue
+		}
+		seen[w.ID] = true
+		if card := a.shelfWorks[w.PrimaryMangaID]; card != nil && card.id == w.PrimaryMangaID &&
+			card.work.ID == w.ID && card.work.Revision == w.Revision {
+			var members []*manga
+			for _, id := range w.MangaIDs {
+				if member := a.mangaByID(id); member != nil {
+					members = append(members, member)
+				}
+			}
+			a.countWork(card, members)
+			m = card
+		} else if primary := a.mangaByID(w.PrimaryMangaID); primary != nil {
+			m = primary
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -62,7 +97,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 		return
 	}
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id int) bool {
-		return a.mangaByID(id) == nil || a.markPending(marks.Favorite, id)
+		return !a.favoriteInLibrary(id) || a.markPending(marks.Favorite, id)
 	})
 	if len(ids) == 0 {
 		return
@@ -89,7 +124,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 func (a *app) allFavorite(ids []int) bool {
 	n := 0
 	for _, id := range ids {
-		if a.mangaByID(id) == nil {
+		if !a.favoriteInLibrary(id) {
 			continue
 		}
 		if !a.isFavorite(id) {
@@ -101,7 +136,7 @@ func (a *app) allFavorite(ids []int) bool {
 }
 
 func (a *app) favoriteMenuItem(id int) []menuItem {
-	if !a.marksReady(marks.Favorite) || a.mangaByID(id) == nil {
+	if !a.marksReady(marks.Favorite) || !a.favoriteInLibrary(id) {
 		return nil
 	}
 	on := a.isFavorite(id)
@@ -125,7 +160,7 @@ func (a *app) markMenuItems(id int) []menuItem {
 func (a *app) favoritePill(m *manga) {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
-	show := live(func() bool { return a.marksReady(marks.Favorite) && a.inLibrary(m) })
+	show := live(func() bool { return a.marksReady(marks.Favorite) && a.favoriteInLibrary(m.id) })
 	ui.Show(show, func() {
 		on := live(func() bool { return a.isFavorite(m.id) })
 		label := live(func() string {
@@ -218,10 +253,42 @@ func (a *app) checkAway() {
 	if *a.marks.user != a.cfg.LeftUser || time.Now().Unix()-since < awayMinSec {
 		return
 	}
-	n := len(awayUpdates(a.favoriteItems(), since))
+	// 书库只带已收藏成员的更新时间，未收藏成员合成一批另取。
+	var missing []int
+	for _, m := range a.favoriteItems() {
+		if group := a.personalWork(m.id); group != nil {
+			for _, id := range group.MangaIDs {
+				if a.mangaByID(id) == nil {
+					missing = append(missing, id)
+				}
+			}
+		}
+	}
+	if len(missing) == 0 || a.conn == nil {
+		a.showAwayUpdates(a.awayUpdateCount(since, nil))
+		return
+	}
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		found, _ := s.MangaSummaries(ctx, missing)
+		return func() {
+			if w.away || a.cfg.LeftAt != since || a.marks.user == nil || a.cfg.LeftUser != *a.marks.user || a.libraryStale {
+				return
+			}
+			byID := make(map[int]backend.Manga, len(found))
+			for _, m := range found {
+				byID[m.ID] = m
+			}
+			a.showAwayUpdates(a.awayUpdateCount(since, byID))
+		}
+	})
+}
+
+func (a *app) showAwayUpdates(n int) {
 	if n == 0 {
 		return
 	}
+	w := &a.awayState
 	w.shown = n
 	w.showSeq++
 	seq := w.showSeq
@@ -234,15 +301,25 @@ func (a *app) checkAway() {
 	})
 }
 
-// 按抓取时间 fetched 而非发布时间比较：旧章节刚被抓取也算离开期间的新更新，对齐网页版。
-func awayUpdates(favorites []*manga, leftAt int64) []*manga {
-	var out []*manga
-	for _, m := range favorites {
-		if m.unread > 0 && m.fetched > leftAt {
-			out = append(out, m)
+// 按抓取时间比较。未读数与抓取时间必须来自同一个成员。
+func (a *app) awayUpdateCount(leftAt int64, outside map[int]backend.Manga) int {
+	n := 0
+	for _, m := range a.favoriteItems() {
+		if w := a.personalWork(m.id); w != nil {
+			if slices.ContainsFunc(w.MangaIDs, func(id int) bool {
+				if member := a.mangaByID(id); member != nil {
+					return member.unread > 0 && member.fetched > leftAt
+				}
+				member := outside[id]
+				return member.Unread > 0 && member.LatestFetchedAt > leftAt
+			}) {
+				n++
+			}
+		} else if m.unread > 0 && m.fetched > leftAt {
+			n++
 		}
 	}
-	return out
+	return n
 }
 
 func (a *app) openFavorites() {

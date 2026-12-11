@@ -124,6 +124,7 @@ const (
 
 type Entry struct {
 	Manga    int
+	work     int
 	Chapter  string // 当天最新一话
 	Chapters int
 	Unread   int
@@ -132,6 +133,13 @@ type Entry struct {
 }
 
 func (e Entry) Done() bool { return e.Unread == 0 }
+
+func (e Entry) identity() int {
+	if e.work != 0 {
+		return e.work
+	}
+	return e.Manga
+}
 
 type Lane struct {
 	ID   string
@@ -145,10 +153,10 @@ const (
 	LaneRecent   = "recent"
 )
 
-func updateLane(id string, ups []Update, now time.Time) Lane {
+func updateLane(id string, ups []Update, now time.Time, representative func(int) int) Lane {
 	l := Lane{ID: id, Kind: Updates}
 	fav := id == LaneFavorite
-	for d, groups := range ByDay(ups, updateAt, updateManga, now) {
+	for d, groups := range ByDay(ups, updateAt, func(u Update) int { return representative(u.Manga) }, now) {
 		entries := updateEntries(groups)
 		if fav {
 			for i := range entries {
@@ -164,13 +172,13 @@ func updateLane(id string, ups []Update, now time.Time) Lane {
 	return l
 }
 
-func updateAt(u Update) int64  { return u.At }
-func updateManga(u Update) int { return u.Manga }
+func updateAt(u Update) int64 { return u.At }
 
 func updateEntries(groups []Group[Update]) []Entry {
 	var out []Entry
 	for _, g := range groups {
-		e := Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Chapters: len(g.Items)}
+		e := Entry{Manga: g.Items[0].Manga, Chapter: g.Items[0].Chapter, Chapters: len(g.Items)}
+		e.work = groupKey(g.Manga, e.Manga)
 		for _, u := range g.Items {
 			if !u.Read {
 				e.Unread++
@@ -181,6 +189,13 @@ func updateEntries(groups []Group[Update]) []Entry {
 	return out
 }
 
+func groupKey(key, mangaID int) int {
+	if key == mangaID {
+		return 0
+	}
+	return key
+}
+
 func boolInt(b bool) int {
 	if b {
 		return 1
@@ -188,13 +203,13 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func readLane(reads []WeekRead, favorite func(manga int) bool, now time.Time) Lane {
+func readLane(reads []WeekRead, favorite func(manga int) bool, now time.Time, representative func(int) int) Lane {
 	l := Lane{ID: LaneRecent, Kind: Reads}
-	for d, groups := range ByDay(reads, func(r WeekRead) int64 { return r.At }, func(r WeekRead) int { return r.Manga }, now) {
+	for d, groups := range ByDay(reads, func(r WeekRead) int64 { return r.At }, func(r WeekRead) int { return representative(r.Manga) }, now) {
 		entries := make([]Entry, 0, len(groups))
 		for _, g := range groups {
 			fav := favorite != nil && favorite(g.Manga)
-			entries = append(entries, Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct, Favorite: fav})
+			entries = append(entries, Entry{Manga: g.Items[0].Manga, work: groupKey(g.Manga, g.Items[0].Manga), Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct, Favorite: fav})
 		}
 		// 进行中（未读完）排在已读完前面，同状态内特别关心在前
 		slices.SortStableFunc(entries, func(a, b Entry) int {
@@ -210,6 +225,10 @@ func readRank(e Entry) int {
 }
 
 func Week(ups []Update, favorite func(manga int) bool, reads []WeekRead, now time.Time) []Lane {
+	return WeekByWork(ups, favorite, reads, now, func(id int) int { return id })
+}
+
+func WeekByWork(ups []Update, favorite func(manga int) bool, reads []WeekRead, now time.Time, representative func(int) int) []Lane {
 	var fav, rest []Update
 	for _, u := range ups {
 		if favorite(u.Manga) {
@@ -219,9 +238,9 @@ func Week(ups []Update, favorite func(manga int) bool, reads []WeekRead, now tim
 		}
 	}
 	all := []Lane{
-		updateLane(LaneFavorite, fav, now),
-		updateLane(LaneUpdates, rest, now),
-		readLane(reads, favorite, now),
+		updateLane(LaneFavorite, fav, now, representative),
+		updateLane(LaneUpdates, rest, now, representative),
+		readLane(reads, favorite, now, representative),
 	}
 	return slices.DeleteFunc(all, func(l Lane) bool { return l.Empty() })
 }
@@ -249,7 +268,7 @@ func (l Lane) Mangas() int {
 	seen := map[int]bool{}
 	for _, d := range l.Days {
 		for _, e := range d {
-			seen[e.Manga] = true
+			seen[e.identity()] = true
 		}
 	}
 	return len(seen)

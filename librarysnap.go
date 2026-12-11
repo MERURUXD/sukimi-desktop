@@ -109,6 +109,9 @@ func (a *app) showLibrarySnap() {
 
 // loadLibraryMarks 读书库要用的几种标记。afterSnap：快照那时已经发起过的，最新书库到了不再重读。
 func (a *app) loadLibraryMarks(afterSnap bool) {
+	if afterSnap && a.marks.personal.ready || a.loadPersonalMarks() {
+		return
+	}
 	for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
 		if afterSnap {
 			if l := a.marks.loads[f]; a.marks.asking || l != nil && (l.ok || l.busy) {

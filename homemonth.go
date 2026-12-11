@@ -31,7 +31,7 @@ func (a *app) weekMonth(p *homePage) home.Month {
 	w := &p.week
 	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now), hide: a.homeHideKey()}
 	if key != w.monthKey {
-		w.month = home.MonthOf(a.weekUps(p), a.now)
+		w.month = home.MonthByWork(a.weekUps(p), a.now, a.personalRepresentative)
 		w.monthKey = key
 	}
 	return w.month

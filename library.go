@@ -620,7 +620,7 @@ func (a *app) refreshShelf() {
 	}
 	visible := a.shelf.applyBy(a.shelfPool(), def, added)
 	if f := a.shelf.filter; f.nsfw != 0 {
-		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.isNSFW(m)) })
+		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.workNSFW(m)) })
 	}
 	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
 		// 仅书库内作品生效
@@ -947,7 +947,7 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 				pickDotLive(picked, 8)
 			})
 			ui.Show(live(func() bool { return !a.picking }), func() {
-				fav := live(func() bool { return a.isFavorite(m.id) && a.inLibrary(m) })
+				fav := live(func() bool { return a.isFavorite(m.id) && a.favoriteInLibrary(m.id) })
 				dl := live(func() bool { return m.downloaded > 0 })
 				ui.Show(func() bool { return fav() || dl() }, func() {
 					ui.Column().Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Gap(4)).Children(func() {

@@ -209,12 +209,22 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 func (a *app) libraryHits(q string, n int) []*manga {
 	q = strings.ToLower(q)
 	var out []*manga
+	seen := make(map[workMarkRef]bool)
 	for _, m := range a.mangas {
-		if strings.Contains(m.search, q) {
-			out = append(out, m)
-			if len(out) == n {
-				break
-			}
+		if !strings.Contains(m.search, q) {
+			continue
+		}
+		ref := a.personalRef(m.id)
+		if seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		if ref.workID != 0 && a.shelfWorks[m.id] != nil {
+			m = a.shelfWorks[m.id]
+		}
+		out = append(out, m)
+		if len(out) == n {
+			break
 		}
 	}
 	return out

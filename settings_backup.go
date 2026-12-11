@@ -30,7 +30,8 @@ type backupView struct {
 	creating           bool
 	notice             func(locales.Messages) string
 	problem            catalogError
-	worksOmitted       int
+	backupOmissions    backend.WorkBackupOmissions
+	previewFailed      bool
 	loadingWorkPreview bool
 
 	checking  bool
@@ -98,11 +99,12 @@ func (a *app) loadWorkBackupPreview(s *backupView) {
 	s.loadingWorkPreview = true
 	ctx := a.sessionCtx
 	a.later(func() func() {
-		count, err := preview.WorksOmittedFromBackup(ctx)
+		omissions, err := preview.WorkBackupOmissions(ctx)
 		return func() {
 			s.loadingWorkPreview = false
+			s.previewFailed = err != nil
 			if err == nil {
-				s.worksOmitted = count
+				s.backupOmissions = omissions
 			}
 		}
 	})
@@ -360,11 +362,19 @@ func (a *app) backupSettingsView() {
 					return m.SettingsBackupGenerating()
 				}
 				return m.SettingsBackupDownload()
-			})).Disabled(busyFn).OnClick(act(a.createBackup))
+			})).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
 		})
-		ui.DynamicOn(live(func() int { return s.worksOmitted }), func(count int) {
-			if count > 0 {
+		ui.Dynamic(func() {
+			epoch.Get()
+			if s.previewFailed {
+				settingsNote(m.SettingsBackupWorkPreviewUnavailable())
+				return
+			}
+			if count := s.backupOmissions.Groups; count > 0 {
 				settingsNote(m.SettingsBackupWorksOmitted(count))
+			}
+			if count := s.backupOmissions.MarkedWorks; count > 0 {
+				settingsNote(m.SettingsBackupWorkMarksOmitted(count))
 			}
 		})
 		ui.Show(live(func() bool { return s.restoring }), func() {

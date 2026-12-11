@@ -149,12 +149,12 @@ func saveWork(req backend.WorkEdit) api.SaveWork {
 	return api.SaveWork{Revision: req.Revision, PrimaryMangaID: int64(req.PrimaryMangaID), MangaIDs: ids64(req.MangaIDs)}
 }
 
-func (s *Session) WorksOmittedFromBackup(ctx context.Context) (int, error) {
+func (s *Session) WorkBackupOmissions(ctx context.Context) (backend.WorkBackupOmissions, error) {
 	c, epoch := s.conn()
 	level, err := s.apiLevel(ctx, c, epoch)
 	if err != nil || level < worksAPILevel {
-		return 0, err
+		return backend.WorkBackupOmissions{}, err
 	}
 	preview, err := callOn(s, c, epoch, func(c *client.Client) (api.BackupExportPreview, error) { return c.PreviewBackupExport(ctx) })
-	return preview.WorksOmitted, err
+	return backend.WorkBackupOmissions{Groups: preview.WorksOmitted, MarkedWorks: preview.WorkMarksOmitted}, err
 }

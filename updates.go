@@ -346,7 +346,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	downloadRevision := a.downloadSnapshot()
 	a.readerRequest++
 	request := a.readerRequest
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, id := a.conn, a.sessionCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
 	a.later(func() func() {
 		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
@@ -354,7 +354,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 		if !cached {
 			snaps = nil
 		}
-		if snap, ok := loadDetailSnap(snaps, server, s.Kind(), m.id); ok &&
+		if snap, ok := loadDetailSnap(snaps, server, s.Kind(), id); ok &&
 			slices.ContainsFunc(snap.Chapters, func(c chapterSnap) bool { return c.ID == chapterID }) {
 			return func() {
 				if request != a.readerRequest {
@@ -368,7 +368,7 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 				a.refreshDetail(d)
 			}
 		}
-		r, err := s.MangaDetail(ctx, m.id, false)
+		r, err := s.MangaDetail(ctx, id, false)
 		return func() {
 			if request != a.readerRequest {
 				failed()
@@ -462,6 +462,13 @@ func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
 // updateWorks 是书库里多来源作品的成员对到作品（值是作品卡的条目号）：同一天里同一部作品各来源的更新合成一组。
 // 只看手上的分组投影，不发请求；服务端不支持作品分组时为空，同以前按条目分。
 func (a *app) updateWorks() map[int]int {
+	if a.personalMarksActive() {
+		out := make(map[int]int, len(a.marks.personal.groups))
+		for id, g := range a.marks.personal.groups {
+			out[id] = g.PrimaryMangaID
+		}
+		return out
+	}
 	var out map[int]int
 	for id, card := range a.shelfWorks {
 		if card.work.multi() {
@@ -551,7 +558,7 @@ func (a *app) updateFavorites() map[int]bool {
 	}
 	var out map[int]bool
 	for id := range a.markTimes(marks.Favorite) {
-		if a.mangaByID(id) != nil {
+		if a.favoriteInLibrary(id) {
 			if out == nil {
 				out = map[int]bool{}
 			}

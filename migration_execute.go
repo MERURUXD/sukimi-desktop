@@ -18,6 +18,20 @@ type migrationMarks struct {
 }
 
 func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair) (migrationMarks, error) {
+	if works, ok := s.(backend.Works); ok {
+		for _, id := range []int{pair.from, pair.to} {
+			work, err := works.WorkForManga(ctx, id)
+			if errors.Is(err, backend.ErrNotSupported) {
+				break
+			}
+			if err != nil && !errors.Is(err, backend.ErrNotFound) {
+				return migrationMarks{}, err
+			}
+			if work.ID != 0 {
+				return migrationMarks{}, backend.ErrRejected
+			}
+		}
+	}
 	values, err := s.GlobalMetaKeys(ctx, migration.MetadataKeys(pair.from, pair.to))
 	if err != nil {
 		return migrationMarks{}, markError(err, locales.Messages.MigrationErrorMissingMarks)

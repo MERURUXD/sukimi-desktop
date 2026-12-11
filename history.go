@@ -48,6 +48,7 @@ type history struct {
 
 type historyBuild struct {
 	rev, seg int
+	marksRev int
 	query    string
 	today    string
 	days     []historyGroup
@@ -135,13 +136,21 @@ func (a *app) loadHistory(h *history, next bool) {
 
 // 按天每部仅保留最后读的一话（对齐网页版与 Mihon）。
 func (h *history) build(now time.Time) historyBuild {
+	return h.buildWorks(now, 0, func(id int) int { return id })
+}
+
+func (a *app) buildHistory(h *history) historyBuild {
+	return h.buildWorks(a.now, a.marks.rev, a.personalRepresentative)
+}
+
+func (h *history) buildWorks(now time.Time, marksRev int, representative func(int) int) historyBuild {
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	today := now.Format(time.DateOnly)
 	b := h.built
-	if b.today != "" && b.rev == h.rev && b.seg == h.seg && b.query == q && b.today == today {
+	if b.today != "" && b.rev == h.rev && b.seg == h.seg && b.marksRev == marksRev && b.query == q && b.today == today {
 		return b
 	}
-	b = historyBuild{rev: h.rev, seg: h.seg, query: q, today: today}
+	b = historyBuild{rev: h.rev, seg: h.seg, marksRev: marksRev, query: q, today: today}
 	// day == -1 表示该项已被筛选排除，同日更早章节不再计数
 	type at struct{ day, entry int }
 	seen := map[string]at{}
@@ -151,7 +160,7 @@ func (h *history) build(now time.Time) historyBuild {
 			continue
 		}
 		d := localDay(time.Unix(r.at, 0).In(now.Location()))
-		key := d.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
+		key := d.Format(time.DateOnly) + "#" + strconv.Itoa(representative(r.manga))
 		if p, ok := seen[key]; ok {
 			if p.day >= 0 {
 				b.days[p.day].entries[p.entry].more++
@@ -252,7 +261,7 @@ func (a *app) historyView() {
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
 		epoch.Get()
-		b := h.build(a.now)
+		b := a.buildHistory(h)
 		cols := colCount.Get()
 		sizes := make([]int, len(b.days))
 		for i, g := range b.days {
@@ -323,12 +332,12 @@ func (a *app) historyView() {
 			case 3:
 				ui.Dynamic(func() {
 					epoch.Get()
-					a.historyFoot(h, h.build(a.now))
+					a.historyFoot(h, a.buildHistory(h))
 				})
 			case 1:
 				ui.Dynamic(func() {
 					epoch.Get()
-					b := h.build(a.now)
+					b := a.buildHistory(h)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(b.days) {
 						return
@@ -340,7 +349,7 @@ func (a *app) historyView() {
 			default:
 				ui.Dynamic(func() {
 					epoch.Get()
-					b := h.build(a.now)
+					b := a.buildHistory(h)
 					ln := r.line
 					if ln.day < 0 || ln.day >= len(b.days) {
 						return

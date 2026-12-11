@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,9 +25,32 @@ func (a *app) tagEdits() map[int]marks.TagEdit {
 	}
 	m.tags, m.tagsRev = map[int]marks.TagEdit{}, m.rev
 	if m.user != nil {
-		m.tags = marks.ParseTags(m.values)
+		values := m.values
+		if a.personalMarksActive() && len(a.tagQueue) > 0 {
+			values = maps.Clone(values)
+			for _, write := range a.tagQueue {
+				for _, edit := range write.personal {
+					a.projectTagEdit(values, edit)
+				}
+			}
+		}
+		m.tags = marks.ParseTags(values)
 	}
 	return m.tags
+}
+
+func (a *app) managedTagEdits() map[int]marks.TagEdit {
+	edits := a.tagEdits()
+	if len(a.marks.personal.groups) == 0 {
+		return edits
+	}
+	out := make(map[int]marks.TagEdit)
+	for id, edit := range edits {
+		if id == a.personalRepresentative(id) {
+			out[id] = edit
+		}
+	}
+	return out
 }
 
 func (a *app) tagEdit(id int) marks.TagEdit { return a.tagEdits()[id] }
@@ -70,8 +94,10 @@ func (a *app) indexTags() {
 	a.libraryRev++
 }
 
-// nil 值表示删除该键。
-type tagWrite map[string]*string
+type tagWrite struct {
+	legacy   map[string]*string // nil 值表示删除该键
+	personal []backend.WorkMarkEdit
+}
 
 // 乐观更新本机后入队串行发送，防止连续点击时读取旧值或请求乱序覆盖；失败则重读服务端纠正。
 func (a *app) saveTags(changes map[int]string) {
@@ -79,7 +105,11 @@ func (a *app) saveTags(changes map[int]string) {
 	if m.user == nil || !a.marksReady(marks.Tags) || len(changes) == 0 {
 		return
 	}
-	w := tagWrite{}
+	if a.personalMarksActive() {
+		a.queuePersonalTags(changes)
+		return
+	}
+	w := make(map[string]*string)
 	m.seq++
 	if m.values == nil {
 		m.values = map[string]string{}
@@ -104,7 +134,7 @@ func (a *app) saveTags(changes map[int]string) {
 	}
 	m.rev++
 	a.marksChanged(marks.Tags, false)
-	a.tagQueue = append(a.tagQueue, w)
+	a.tagQueue = append(a.tagQueue, tagWrite{legacy: w})
 	a.flushTags()
 }
 
@@ -112,9 +142,13 @@ func (a *app) flushTags() {
 	if a.tagBusy || len(a.tagQueue) == 0 {
 		return
 	}
-	w := a.tagQueue[0]
-	a.tagQueue = a.tagQueue[1:]
 	a.tagBusy = true
+	write := a.tagQueue[0]
+	if len(write.personal) != 0 {
+		a.flushPersonalTags(write.personal)
+		return
+	}
+	w := write.legacy
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var set []backend.MetaEntry
@@ -133,7 +167,7 @@ func (a *app) flushTags() {
 			}
 		}
 		// 写与删是两个独立请求，各记各的失败：一半失败时只纠正失败的那一半
-		written, removed := make(tagWrite), make(tagWrite)
+		written, removed := make(map[string]*string), make(map[string]*string)
 		var err error
 		if len(set) > 0 {
 			if writeErr := s.SetGlobalMeta(ctx, set); writeErr != nil {
@@ -152,7 +186,6 @@ func (a *app) flushTags() {
 			}
 		}
 		return func() {
-			a.tagBusy = false
 			// 写完了：之前发出的重读不能再拿旧值盖它，之后发出的照常以服务端为准
 			m := &a.marks
 			m.seq++
@@ -173,7 +206,7 @@ func (a *app) flushTags() {
 				// 撤掉它反而让更早发出的整段重读晚到时把这些键盖回写入前的旧值
 				failed := w
 				if len(written)+len(removed) > 0 && len(written)+len(removed) < len(w) {
-					failed = make(tagWrite, len(written)+len(removed))
+					failed = make(map[string]*string, len(written)+len(removed))
 					for key := range written {
 						failed[key] = w[key]
 					}
@@ -189,10 +222,101 @@ func (a *app) flushTags() {
 					}
 				}))
 			}
-			a.flushTags()
-			a.finishTrackingQuit()
+			a.finishTagWrite()
 		}
 	})
+}
+
+func (a *app) queuePersonalTags(changes map[int]string) {
+	previous := make(map[workMarkRef]string)
+	for _, write := range a.tagQueue {
+		for _, edit := range write.personal {
+			previous[tagEditRef(edit)] = edit.Value
+		}
+	}
+	var edits []backend.WorkMarkEdit
+	seen := make(map[workMarkRef]bool)
+	for _, id := range slices.Sorted(maps.Keys(changes)) {
+		ref := a.personalRef(id)
+		if seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		old, ok := previous[ref]
+		if !ok {
+			old = a.personalMarkValue(marks.Tags, id)
+		}
+		edits = append(edits, backend.WorkMarkEdit{
+			MangaID: id, WorkID: ref.workID, Feature: marks.Tags, Previous: old, Value: changes[id],
+		})
+	}
+	a.tagQueue = append(a.tagQueue, tagWrite{personal: edits})
+	a.marks.rev++
+	a.indexTags()
+	a.flushTags()
+}
+
+func tagEditRef(edit backend.WorkMarkEdit) workMarkRef {
+	if edit.WorkID != 0 {
+		return workMarkRef{workID: edit.WorkID}
+	}
+	return workMarkRef{mangaID: edit.MangaID}
+}
+
+func (a *app) projectTagEdit(values map[string]string, edit backend.WorkMarkEdit) {
+	if a.personalRef(edit.MangaID) != tagEditRef(edit) {
+		return
+	}
+	ids := []int{edit.MangaID}
+	if group := a.personalWork(edit.MangaID); group != nil {
+		ids = group.MangaIDs
+	}
+	for _, id := range ids {
+		key := marks.PersonalKey(marks.Tags, id)
+		if edit.Value == "" {
+			delete(values, key)
+		} else {
+			values[key] = edit.Value
+		}
+	}
+}
+
+func (a *app) flushPersonalTags(edits []backend.WorkMarkEdit) {
+	api, ctx := a.conn.(backend.WorkMarks), a.sessionCtx
+	a.later(func() func() {
+		err := api.SetWorkMarks(ctx, edits)
+		return func() {
+			if err == nil {
+				for _, edit := range edits {
+					a.projectTagEdit(a.marks.values, edit)
+					if g := a.marks.personal.groups[edit.MangaID]; g != nil && g.ID == edit.WorkID {
+						if g.Values == nil {
+							g.Values = make(map[string]string)
+						}
+						g.Values[marks.Tags] = edit.Value
+					}
+				}
+			} else {
+				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+			}
+			// 丢弃较早的快照，进行中的编辑继续覆盖新快照直到写入完成。
+			a.marks.seq++
+			a.marks.rev++
+			a.finishTagWrite()
+			a.indexTags()
+			if err != nil || !a.tagBusy {
+				a.loadPersonalMarks()
+			}
+		}
+	})
+}
+
+func (a *app) finishTagWrite() {
+	a.tagQueue[0] = tagWrite{}
+	a.tagQueue = a.tagQueue[1:]
+	a.tagBusy = false
+	a.flushTags()
+	a.finishTrackingQuit()
 }
 
 func (a *app) editTags(id int, change func(marks.TagEdit) marks.TagEdit) {
@@ -312,7 +436,7 @@ func (a *app) tagSheet(d *detail) {
 						edit := a.tagEdit(id)
 						q := strings.ToLower(marks.CleanTag(d.tags.input))
 						var suggest []string
-						for _, u := range marks.TagUsage(a.tagEdits()) {
+						for _, u := range marks.TagUsage(a.managedTagEdits()) {
 							if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
 								suggest = append(suggest, u.Name)
 							}
@@ -402,7 +526,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 		sb.WriteByte('\x01')
 		sb.WriteString(a.tagManage.confirm)
 		sb.WriteByte('\x01')
-		for _, u := range marks.TagUsage(a.tagEdits()) {
+		for _, u := range marks.TagUsage(a.managedTagEdits()) {
 			sb.WriteString(u.Name)
 			sb.WriteByte('\x00')
 			sb.WriteString(strconv.Itoa(u.Count))
@@ -419,7 +543,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 			settingsNote(msg)
 			return
 		}
-		usage := marks.TagUsage(a.tagEdits())
+		usage := marks.TagUsage(a.managedTagEdits())
 		if len(usage) == 0 {
 			settingsNote(m.LibraryTagsEmpty())
 			return
@@ -437,7 +561,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							if to == "" || to == name {
 								return
 							}
-							a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
+							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 						})
 						row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
 						row.Style(style.Grow(1))
@@ -468,7 +592,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							return
 						}
 						tm.confirm = ""
-						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
 					}))
 				})
 			})

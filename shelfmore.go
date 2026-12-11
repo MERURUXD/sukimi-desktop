@@ -386,7 +386,7 @@ func (a *app) filterPanel() {
 		draft.filter = *d
 		match, n := draft.matcher(a.defaultCategory()), 0
 		for _, mg := range a.shelfPool() {
-			if match(mg) && (d.nsfw == triAny || d.passNSFW(a.isNSFW(mg))) {
+			if match(mg) && (d.nsfw == triAny || d.passNSFW(a.workNSFW(mg))) {
 				n++
 			}
 		}

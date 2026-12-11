@@ -314,8 +314,11 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 	}
 	var out []*manga
 	hide := a.cfg.nsfwHide() && !a.nsfwRevealed
+	seen := make(map[workMarkRef]bool)
 	for _, m := range a.mangas {
-		if !m.shelved && !(hide && a.libNSFW(m)) && pick(m) {
+		ref := a.personalRef(m.id)
+		if !seen[ref] && !m.shelved && !(hide && a.workNSFW(m)) && pick(m) {
+			seen[ref] = true
 			out = append(out, m)
 		}
 	}
@@ -331,11 +334,11 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	msgs := a.messages()
-	shown := map[int]bool{}
+	shown := map[workMarkRef]bool{}
 	for _, r := range p.reads {
-		shown[r.Manga] = true
+		shown[a.personalRef(r.Manga)] = true
 	}
-	works := a.homeWorks(func(m *manga) bool { return !shown[m.id] && home.Stale(a.homeWork(p, m), now) })
+	works := a.homeWorks(func(m *manga) bool { return !shown[a.personalRef(m.id)] && home.Stale(a.homeWork(p, m), now) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
