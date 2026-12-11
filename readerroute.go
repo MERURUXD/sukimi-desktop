@@ -9,7 +9,7 @@ import (
 // 多来源作品的连续阅读：换话、预取、往回与先后都按会话路径（internal/workch 的 PlanNext、PlanPrev），
 // 不按某一部的来源顺序；统一列表只是展示。单来源作品没有路径，换话照来源顺序，同以前。
 
-// route 是一次阅读的会话路径。只在从作品详情里打开、作品有几个来源时有，只在本次阅读里有，不存。
+// route 是一次阅读的会话路径。只在作品有几个来源时有（从作品详情打开，或阅读器自带作品详情），只在本次阅读里有，不存。
 // 路径只记读到过的话：预取接在页表里、还没翻到的不算，翻进去时才按规划进入（followRoute）。
 type route struct {
 	home *detail // 作品详情：各成员的章节与统一结果（work.base）都在它上面
@@ -189,7 +189,7 @@ func (a *app) workHome(d *detail) *detail {
 
 // startRoute 在作品详情比阅读器晚知道有几个来源时，从此刻读的这一话开始一条路径。换话（下一话、上一话）
 // 与成员的章节到了（memberLoaded）都先叫它：没有路径时按单来源换话会跳过别的来源补的那一话。
-// 成员的章节由详情页去取（refreshWorkDetail → loadMembers）。
+// 成员的章节由开着的作品详情去取（refreshWorkDetail → loadMembers），阅读器自带的那份也一样。
 func (a *app) startRoute() {
 	r := a.reader
 	if r == nil || r.rt != nil || r.home == nil || !r.home.work.multi() || len(r.pages) == 0 {

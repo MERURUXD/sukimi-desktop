@@ -29,12 +29,28 @@ func (d *detail) member(id int) *detail {
 	return d.work.others[id]
 }
 
-// shows 说 d 此刻显示在详情页上：当前详情，或它统一视图里的其他成员。
+// workHomes 是此刻开着的作品详情：详情页上的，和阅读器的。从首页、历史、更新等处不经详情页打开阅读器时，
+// 阅读器自带一份（openChapterAlone），同样载入各成员的章节，关掉阅读器就作废。
+func (a *app) workHomes() []*detail {
+	var hs []*detail
+	if a.detail != nil {
+		hs = append(hs, a.detail)
+	}
+	if r := a.reader; r != nil && r.home != nil && r.home != a.detail {
+		hs = append(hs, r.home)
+	}
+	return hs
+}
+
+// hosts 说 d 是开着的作品详情，由它载入成员的章节。
+func (a *app) hosts(d *detail) bool { return d != nil && slices.Contains(a.workHomes(), d) }
+
+// shows 说 d 此刻开着：某份开着的作品详情本身，或它统一视图里的其他成员。
 func (a *app) shows(d *detail) bool {
-	if d == nil || a.detail == nil {
+	if d == nil {
 		return false
 	}
-	return a.detail == d || d.m != nil && a.detail.member(d.m.id) == d
+	return slices.ContainsFunc(a.workHomes(), func(h *detail) bool { return h == d || d.m != nil && h.member(d.m.id) == d })
 }
 
 // liveDetails 是此刻开着的各份详情（详情页、统一视图里的其他成员、阅读器的），去重。
@@ -46,10 +62,12 @@ func (a *app) liveDetails() []*detail {
 			ds = append(ds, d)
 		}
 	}
-	add(a.detail)
-	if d := a.detail; d != nil && d.work != nil {
-		for _, id := range d.work.work.MangaIDs {
-			add(d.work.others[id])
+	for _, h := range a.workHomes() {
+		add(h)
+		if h.work != nil {
+			for _, id := range h.work.work.MangaIDs {
+				add(h.work.others[id])
+			}
 		}
 	}
 	add(a.readerDetail())
@@ -60,7 +78,7 @@ func (a *app) liveDetails() []*detail {
 // 成员集变了（关联、解除）时去掉不在里面的。
 func (a *app) loadMembers(d *detail) {
 	w := d.work
-	if !w.multi() || a.detail != d {
+	if !w.multi() || !a.hosts(d) {
 		return
 	}
 	for id := range w.others {
@@ -108,7 +126,7 @@ func (a *app) reloadMembers(d *detail) {
 // 正在取的那份可能是变之前的，取完再取一次。还没载入的由 loadMembers 照常去取。
 func (a *app) membersChanged(d *detail, changed func(id int) bool) {
 	w := d.work
-	if !w.multi() || a.detail != d {
+	if !w.multi() || !a.hosts(d) {
 		return
 	}
 	for _, id := range w.work.MangaIDs {
@@ -127,7 +145,7 @@ func (a *app) membersChanged(d *detail, changed func(id int) bool) {
 // pumpMembers 在上限内发出排队的成员；每取完一个由 loadDetail 再叫一次。
 func (a *app) pumpMembers(d *detail) {
 	w := d.work
-	if w == nil || a.detail != d {
+	if w == nil || !a.hosts(d) {
 		return
 	}
 	busy := 0
@@ -149,8 +167,10 @@ func (a *app) pumpMembers(d *detail) {
 
 // memberLoaded 在一个成员取完（成或败）时接着发下一个。
 func (a *app) memberLoaded(md *detail) {
-	if d := a.detail; d != nil && d != md && a.shows(md) {
-		a.pumpMembers(d)
+	for _, h := range a.workHomes() {
+		if h != md && h.member(md.m.id) == md {
+			a.pumpMembers(h)
+		}
 	}
 	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话
 	if r := a.reader; r != nil && r.home != nil && len(r.pages) > 0 && r.home.member(md.m.id) == md {

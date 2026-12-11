@@ -353,7 +353,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				snap.fill(d)
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
-				a.openChapter(d, d.indexOf(chapterID), from)
+				a.openChapterAlone(d, d.indexOf(chapterID), from)
 				a.refreshDetail(d)
 			}
 		}
@@ -371,7 +371,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
 			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }); i >= 0 {
-				a.openChapter(d, i, from)
+				a.openChapterAlone(d, i, from)
 			}
 		}
 	})

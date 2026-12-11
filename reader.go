@@ -285,8 +285,15 @@ func (a *app) readerOrigin() readerOrigin {
 
 const readerOpenWait = 350 * time.Millisecond
 
+// openChapter 从详情页（统一视图里哪个成员都算）或离线页打开 d 的第 i 话。
 // from 为入场动画锚点键。页面列表来得慢时，先展开阅读器，再在里面等。
-func (a *app) openChapter(d *detail, i int, from string) {
+func (a *app) openChapter(d *detail, i int, from string) { a.openReaderAt(d, i, from, false) }
+
+// openChapterAlone 不经详情页打开（首页、历史、更新、下载）：d 是只为阅读取的那份，
+// 它在多来源作品里时阅读器自带作品详情，取各成员的章节，换话同从详情页打开一样按会话路径走。
+func (a *app) openChapterAlone(d *detail, i int, from string) { a.openReaderAt(d, i, from, true) }
+
+func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
 	m := a.messages()
 	if i < 0 || i >= len(d.chapters) {
 		return
@@ -386,6 +393,11 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			ch := d.chapters[i]
 			r := a.newReader(d)
 			r.home = a.workHome(d)
+			_, works := a.conn.(backend.Works)
+			own := alone && r.home == nil && works
+			if own {
+				r.home = d
+			}
 			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
 			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
@@ -394,6 +406,10 @@ func (a *app) openChapter(d *detail, i int, from string) {
 				a.enterReader(r)
 			} else {
 				a.reader = r
+			}
+			if own {
+				// 阅读器开着时它才算开着的作品详情（hosts），归属与成员的章节这时才去取
+				a.initWorkDetail(d)
 			}
 			a.readerMoved()
 			if r.mode == "strip" {
