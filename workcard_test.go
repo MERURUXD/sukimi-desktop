@@ -11,6 +11,8 @@ import (
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // workShelf 连上导入了 book 的 Shiki；登录前就把 groups 里每组来源（book 里的下标，第一个为首选）各建成一部作品，
@@ -229,5 +231,32 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	act(func() { w.a.chapterView(d) })()
 	if _, ok := w.a.tallies[id]; ok {
 		t.Fatal("有成员还是快照时记下了合并数")
+	}
+}
+
+// 服务端说某个成员变了（可能是没收藏的成员在别处读过，书库摘要里看不出）：回到书库后含它的合并数作废，
+// 作品卡退回单个来源的数。
+func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
+	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
+	w.click("潮汐之间")
+	w.until("详情载入各来源的章节", func() bool {
+		d := w.a.detail
+		if d == nil || d.loading || d.work == nil || !d.work.multi() {
+			return false
+		}
+		missing, _ := d.membersMissing()
+		return len(missing) == 0
+	})
+	w.settle()
+	work := w.a.detail.work.work
+	w.tt.Key(0, ui.KeyEscape)
+	w.until("回到书库", func() bool { return w.a.detail == nil })
+	if _, ok := w.a.tallies[work.ID]; !ok {
+		t.Fatal("各成员都取到后应记下合并数")
+	}
+	w.a.changes.Change = backend.Change{Manga: []int{work.MangaIDs[2]}}
+	act(w.a.applyChanges)()
+	if _, ok := w.a.tallies[work.ID]; ok {
+		t.Fatal("成员变了以后合并数应作废")
 	}
 }

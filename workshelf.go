@@ -175,6 +175,17 @@ func (a *app) noteTally(w backend.Work, count shelfCount) {
 	a.libraryRev++
 }
 
+// dropTallies 在服务端说某些作品变了时，丢掉含有它们的合并数：没收藏的成员不在书库摘要里，
+// memberMarks 看不出别处读过它，作品卡退回单个来源的数，等再算一次统一视图。
+func (a *app) dropTallies(changed func(id int) bool) {
+	for id, t := range a.tallies {
+		if slices.ContainsFunc(t.members, changed) {
+			delete(a.tallies, id)
+			a.libraryRev++
+		}
+	}
+}
+
 // tally 是作品卡此刻还可信的统一视图计数。
 func (a *app) tally(w *shelfWork) (shelfCount, bool) {
 	t, ok := a.tallies[w.ID]
