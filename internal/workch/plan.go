@@ -76,6 +76,7 @@ type node struct {
 	Step
 	stable int // 进入这一步之后的稳定来源
 	mark   mark
+	was    []Ref // 重新取章节后换掉的旧 ID：阅读器可能还拿着其中任何一个来问
 }
 
 // mark 是经过的一条逻辑章节。重新统一后版本可能换了 ID、并进别的行，所以既按版本认、也按键认；
@@ -111,10 +112,10 @@ func (p Path) Stable() int {
 	return p.steps[len(p.steps)-1].stable
 }
 
-// index 是 r 在路径上的位置。也认进入时的原 ID（mark.refs[0]）：重新取章节后路径上换成了新 ID，
-// 阅读器拿旧 ID 问照样找得到。
+// index 是 r 在路径上的位置。也认这一步用过的旧 ID（was）：重新取章节后路径上换成了新 ID，
+// 阅读器拿此前任何一个 ID 问照样找得到。
 func (p Path) index(r Ref) int {
-	return slices.IndexFunc(p.steps, func(n node) bool { return n.Ref == r || n.mark.refs[0] == r })
+	return slices.IndexFunc(p.steps, func(n node) bool { return n.Ref == r || slices.Contains(n.was, r) })
 }
 
 // current 把路径上 ID 已不在 u 里的步换成同一行里同一来源现在的版本（按经过记录找回那一行），
@@ -133,6 +134,7 @@ func (p Path) current(u Unified) Path {
 			if steps == nil {
 				steps = slices.Clone(p.steps)
 			}
+			steps[i].was = append(slices.Clone(n.was), n.Ref)
 			steps[i].Ref = v
 		}
 	}
@@ -165,6 +167,10 @@ func (p Path) Enter(u Unified, s Step) Path {
 
 // Skip 把 r 这一话当作重复内容：本次会话不再自动进入。不标已读、不写历史，r 在路径上的照样能翻回去。
 func (p Path) Skip(u Unified, r Ref) Path {
+	p = p.current(u)
+	if k := p.index(r); k >= 0 {
+		r = p.steps[k].Ref // 拿旧 ID 跳过路径上的一话
+	}
 	return Path{steps: p.steps, skips: append(p.skips[:len(p.skips):len(p.skips)], markOf(u, r))}
 }
 
@@ -172,9 +178,14 @@ func (p Path) Skip(u Unified, r Ref) Path {
 // at 之后走过的作废。换掉的那一版也算经过。to 已在 at 之前走过（冲突区里换回先读的那一版）时，路径
 // 截回到 to，其间走过的也算经过，路径上不会有两步是同一话。to 不是 at 的另一个版本时不变，返回 false。
 func (p Path) SwitchVersion(u Unified, at, to Ref) (Path, bool) {
+	p = p.current(u)
 	k := p.index(at)
+	if k < 0 {
+		return p, false
+	}
+	at = p.steps[k].Ref
 	s, i := lookup(u, at)
-	if k < 0 || s == nil || to == at {
+	if s == nil || to == at {
 		return p, false
 	}
 	if j := s.IndexOf(to); j < 0 || j != i && (s.Entries[i].Conflict == 0 || s.Entries[j].Conflict != s.Entries[i].Conflict) {
@@ -194,7 +205,8 @@ func (p Path) SwitchVersion(u Unified, at, to Ref) (Path, bool) {
 
 // BeforeSwitch 找 at 及之前最近一次离开稳定来源（补章、换源、换版本；补完回到稳定来源不算）之前的那一步，
 // 路径截到那一步，阅读器回到它。没有这样的一步时返回 false。
-func (p Path) BeforeSwitch(at Ref) (Path, Step, bool) {
+func (p Path) BeforeSwitch(u Unified, at Ref) (Path, Step, bool) {
+	p = p.current(u)
 	for k := p.index(at); k > 0; k-- {
 		if n := p.steps[k]; n.Via != Continue && n.Ref.Manga != p.steps[k-1].Ref.Manga {
 			return Path{steps: p.steps[:k:k], skips: p.skips}, p.steps[k-1].Step, true

@@ -443,18 +443,18 @@ func TestPlanCorrections(t *testing.T) {
 	})
 	t.Run("回到切源前", func(t *testing.T) {
 		_, p, _ := w.walk(w.start("A:第9话"))
-		back, s, ok := p.BeforeSwitch(w.ref("A:第13话"))
+		back, s, ok := p.BeforeSwitch(w.u, w.ref("A:第13话"))
 		if !ok || w.names[s.Ref] != "A:第9话" || back.Stable() != 1 {
 			t.Fatalf("回到 %s（%v），稳定来源 %d", w.names[s.Ref], ok, back.Stable())
 		}
 		want(t, w.path(back), "A:第9话（选）")
-		if _, _, ok := w.start("A:第11话").BeforeSwitch(w.ref("A:第11话")); ok {
+		if _, _, ok := w.start("A:第11话").BeforeSwitch(w.u, w.ref("A:第11话")); ok {
 			t.Error("没换过来源也回去了")
 		}
 
 		w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 10)...), source(2, "白饭喵喵", numbered("Ch.%d", 1, 14)...))
 		_, p, _ = w.walk(w.start("A:第9话"))
-		back, s, _ = p.BeforeSwitch(w.ref("B:Ch.13"))
+		back, s, _ = p.BeforeSwitch(w.u, w.ref("B:Ch.13"))
 		if w.names[s.Ref] != "A:第10话" || back.Stable() != 1 {
 			t.Errorf("换源后回到 %s，稳定来源 %d", w.names[s.Ref], back.Stable())
 		}
@@ -745,5 +745,44 @@ func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 	}
 	if !seen[w.ref("A:第1话")] {
 		t.Errorf("没退到第 1 话：%v", seen)
+	}
+}
+
+// 重新取章节后当前这一话换了 ID：拿旧 ID、新 ID 都能换版本。
+func TestPlanSwitchVersionAfterNewID(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话")
+	w := newWorld(t, 1, a, b)
+	p := w.start("A:第2话")
+	old := w.ref("A:第2话")
+	a.Chapters[1].ID = 1999
+	w.update(1, nil, a, b)
+	for _, at := range []Ref{old, w.ref("A:第2话")} {
+		if _, ok := p.SwitchVersion(w.u, at, w.ref("B:第2话")); !ok {
+			t.Errorf("拿 %v 换版本没换成", at)
+		}
+	}
+}
+
+// 连着两次重新取章节、中间读者进了换过 ID 的那一话：拿中间那个 ID 问也认得。
+func TestPlanKeepsEveryOldID(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
+	w := newWorld(t, 1, a)
+	_, p, _ := w.walk(w.start("A:第1话"))
+	a.Chapters[1].ID = 1099
+	w.update(1, nil, a)
+	s, ok := PlanPrev(w.u, p, w.ref("A:第3话"))
+	if !ok || s.Ref != (Ref{1, 1099}) {
+		t.Fatalf("往回 %v", s.Ref)
+	}
+	p = p.Enter(w.u, s)
+	a.Chapters[1].ID = 1199
+	w.update(1, nil, a)
+	mid := Ref{1, 1099}
+	if n := PlanNext(w.u, p, mid); n.Step.Ref != w.ref("A:第3话") {
+		t.Errorf("往前：%s", w.show(n))
+	}
+	if s, ok := PlanPrev(w.u, p, mid); !ok || s.Ref != w.ref("A:第1话") {
+		t.Errorf("往回 %v", s.Ref)
 	}
 }
