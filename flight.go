@@ -92,10 +92,11 @@ func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	}
 }
 
+// 两端按条目 ID 认：多来源作品卡和它打开的详情是同一条目的不同对象。
 // sh 读目标封面此刻的阴影（悬停抬起时有）；没有抬起效果的传 nil，详情页那一端固定用 heroShadow。
 func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh func() coverShadow) {
 	f := a.flight
-	if f == nil || a.reduceMotion || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
+	if f == nil || a.reduceMotion || f.m.id != m.id || f.toDetail != toDetail || !toDetail && f.slot != slot {
 		return
 	}
 	f.toEl = cover

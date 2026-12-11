@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
@@ -294,4 +295,24 @@ func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
 		_, ok := w.a.tallies[id]
 		return !member.stale && ok
 	})
+}
+
+// 多来源作品卡和它打开的详情是同一条目的不同对象：封面照样飞进详情、飞回格子。
+func TestLibraryWorkCardCoverFlies(t *testing.T) {
+	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
+	w.motionOn()
+	w.click("潮汐之间")
+	if f := w.a.flight; f == nil || !f.toDetail {
+		t.Fatal("点作品卡没有飞进详情")
+	}
+	w.tt.Advance(time.Second)
+	w.tt.Key(0, ui.KeyEscape)
+	f := w.a.flight
+	if f == nil || f.toDetail {
+		t.Fatal("返回书库没有起飞")
+	}
+	w.tt.Advance(16 * time.Millisecond)
+	if f.to.W == 0 {
+		t.Fatal("飞回时没找到作品卡的封面")
+	}
 }

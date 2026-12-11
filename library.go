@@ -981,26 +981,26 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 	})
 	tile.OnClick(act(func() {
-		if m.work != nil {
-			a.openDetail(a.shelfWorkSource(m))
-			return
-		}
-		if a.picking {
+		target := m
+		switch {
+		case m.work != nil:
+			target = a.shelfWorkSource(m)
+		case a.picking:
 			if a.picked == nil {
 				a.picked = map[int]bool{}
 			}
 			a.picked[m.id] = !a.picked[m.id]
 			return
 		}
-		if d := a.openDetail(m); d != nil {
+		if d := a.openDetail(target); d != nil {
 			var sh coverShadow
 			if getSh != nil {
 				sh = getSh()
 			}
-			a.flight = &flight{m: m, from: coverEl.Bounds(), toDetail: true, cellShadow: sh}
+			a.flight = &flight{m: target, from: coverEl.Bounds(), toDetail: true, cellShadow: sh}
 		}
 	}))
-	if !since.IsZero() && a.flight != nil && a.flight.m != m {
+	if !since.IsZero() && a.flight != nil && a.flight.m.id != m.id {
 		rise(tile, since, 0, 0)
 	}
 }
