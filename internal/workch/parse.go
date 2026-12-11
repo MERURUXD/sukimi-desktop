@@ -9,6 +9,7 @@ package workch
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -152,16 +153,41 @@ func isLower(c byte) bool { return 'a' <= c && c <= 'z' }
 
 // parse 认一个章节名。title 是作品名：名字以它开头时先剥掉，书名里的数字不当话号。
 func parse(title, name string) label {
-	s := stripTitle(fold(name), fold(title))
+	l, _ := scan(fold(name), fold(title))
+	return l
+}
+
+// span 是名字里的一段，下标按 fold 之后的名字算。
+type span struct{ a, b int }
+
+// cuts 是认号时用掉的几段（话号、拆分、番外序章字样、单行本的卷号），列表里另起一栏写，名字里不必再写；
+// from 是剥掉作品名之后的起点。
+type cuts struct {
+	from int
+	n    int
+	at   [3]span
+}
+
+func (c *cuts) add(a, b int) {
+	c.at[c.n] = span{c.from + a, c.from + b}
+	c.n++
+}
+
+// scan 认 fold 过的章节名，同时记下用掉的几段。
+func scan(name, title string) (label, cuts) {
+	s := stripTitle(name, title)
+	used := cuts{from: len(name) - len(s)}
 	var l label
 	// 季号、卷号先认出来抹掉，剩下的数字才可能是话号
 	if h, ok := find(seasonRes, s); ok {
 		l.season = small(h.num)
 		s = blank(s, h.a, h.b)
 	}
+	var vol span
 	if h, ok := find(volumeRes, s); ok {
 		l.volume = small(h.num)
 		s = blank(s, h.a, h.b)
+		vol = span{h.a, h.b}
 	}
 
 	at, end := -1, -1
@@ -171,8 +197,9 @@ func parse(title, name string) label {
 			l.part = small8(h.extra)
 		}
 	}
+	var part span
 	if at >= 0 && l.part == 0 {
-		s = l.readPart(s, end)
+		s, part = l.readPart(s, end)
 	}
 
 	// 番外、序章的字样在话号前面、没有话号，或紧跟在话号后面（「12 extra」「第10话 番外」）才算；
@@ -181,7 +208,8 @@ func parse(title, name string) label {
 	if ka >= 0 && (at < 0 || ka < at || kind == Special && ka >= end && strings.TrimSpace(s[end:ka]) == "") {
 		l.kind, l.num, l.part, l.last = kind, 0, 0, false
 		l.title = normTitle(blank(s, ka, kb))
-		return l
+		used.add(ka, kb)
+		return l, used
 	}
 
 	switch {
@@ -193,13 +221,69 @@ func parse(title, name string) label {
 		l.kind = Regular
 	case l.volume > 0:
 		l.kind, l.num = Volume, Num(l.volume)*whole
+		used.add(vol.a, vol.b)
 	}
 	if at >= 0 {
 		s = blank(s, at, end)
+		used.add(at, end)
+		if part.b > part.a {
+			used.add(part.a, part.b)
+		}
 	}
 	l.title = normTitle(s)
-	return l
+	return l, used
 }
+
+// Heading 是列表里一话的写法：号单列一栏，名字里只留号以外的部分。
+type Heading struct {
+	Kind Kind
+	Num  Num  // Regular、Decimal、Part 的话号，Volume 的卷号
+	Part int8 // Part 的第几部分，同 Key.Part：只写了「下 / 后篇」的为 127
+	// Rest 是原名去掉作品名、话号与拆分、番外序章字样（单行本是卷号）之后剩下的，季、卷照留；
+	// 剩下的没有字母或数字时为空
+	Rest string
+}
+
+// Head 认出列表里一话的号与剩下的名字。只看这一个名字：同一来源里「下」是第几部分要整列看，这里一律记 127。
+func Head(title, name string) Heading {
+	folded := fold(name)
+	l, used := scan(folded, fold(title))
+	h := Heading{Kind: l.kind, Num: l.num, Part: l.part}
+	if l.kind == Part && l.last {
+		h.Part = loneLast
+	}
+	// fold 逐字换，换前换后字数相同：按字对回原名的下标
+	at := make([]int, len(folded)+1)
+	for i, j := 0, 0; i < len(name); {
+		_, n := utf8.DecodeRuneInString(name[i:])
+		_, m := utf8.DecodeRuneInString(folded[j:])
+		at[j] = i
+		i, j = i+n, j+m
+	}
+	at[len(folded)] = len(name)
+	cut := used.at[:used.n]
+	slices.SortFunc(cut, func(x, y span) int { return x.a - y.a })
+	var b strings.Builder
+	from := used.from
+	for _, c := range cut {
+		b.WriteString(name[at[from]:at[c.a]])
+		b.WriteByte(' ')
+		from = c.b
+	}
+	b.WriteString(name[at[from]:])
+	rest := emptyBrackets.ReplaceAllString(b.String(), " ")
+	rest = strings.Join(strings.Fields(rest), " ")
+	rest = strings.TrimFunc(rest, func(r rune) bool { return strings.ContainsRune(restTrim, r) })
+	if strings.ContainsFunc(rest, isWordRune) {
+		h.Rest = rest
+	}
+	return h
+}
+
+var emptyBrackets = regexp.MustCompile(`[(\[【（［]\s*[)\]】）］]`)
+
+// restTrim 是剩下的名字两头要去掉的分隔符。
+const restTrim = " \t-–—:：·・|｜_,，.。、~～/"
 
 type hit struct {
 	a, b  int
@@ -255,12 +339,12 @@ func chapterNumber(s string) (numHit, bool) {
 	return h, ok
 }
 
-// readPart 认话号后面的拆分，认出就抹掉。
-func (l *label) readPart(s string, end int) string {
+// readPart 认话号后面的拆分，认出就抹掉，并给出抹掉的是哪一段。
+func (l *label) readPart(s string, end int) (string, span) {
 	rest := s[end:]
 	if m := partNumRe.FindStringSubmatchIndex(rest); m != nil {
 		l.part = small8(rest[m[4]:m[5]])
-		return blank(s, end+m[2], end+m[3])
+		return blank(s, end+m[2], end+m[3]), span{end + m[2], end + m[3]}
 	}
 	if m := partWordRe.FindStringSubmatchIndex(rest); m != nil {
 		if m[2] < 0 {
@@ -274,15 +358,15 @@ func (l *label) readPart(s string, end int) string {
 		default:
 			l.last = true
 		}
-		return blank(s, end+m[2], end+m[3])
+		return blank(s, end+m[2], end+m[3]), span{end + m[2], end + m[3]}
 	}
 	if h, ok := find(partTagRes, rest); ok {
 		if n, ok := parseNum(h.num); ok && n%whole == 0 {
 			l.part = int8(min(n/whole, Num(loneLast)-1))
-			return blank(s, end+h.a, end+h.b)
+			return blank(s, end+h.a, end+h.b), span{end + h.a, end + h.b}
 		}
 	}
-	return s
+	return s, span{}
 }
 
 // fold 把全角字母数字与标点换成半角、转小写。
