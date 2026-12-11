@@ -21,3 +21,5 @@ mygo_windows_*.syso
 /.dsh-acl-recovery/
 /.dsh-*/
 /temp/
+
+/resources/darwin/upscale/

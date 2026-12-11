@@ -3405,6 +3405,8 @@
   "labMotSlideAndReveal": "共享元素滑动与整屏主题揭示",
   "labMotThemeReveal": "触发整屏主题圆形扩散",
   "readerEnhanceAI": "AI 超分",
+  "settingsUpscaleEngineCoreML": "轻量超分模型（IllustrationJaNai SPAN）",
+  "settingsUpscaleEngineCoreMLHint": "通过 Apple 神经网络引擎加速，适用于黑白与彩色页面",
   "settingsUpscaleEngineDirectML": "基础超分引擎（DirectML）",
   "settingsUpscaleEngineDirectMLHint": "内置轻量档（IllustrationJaNai SPAN）与默认均衡档（Waifu2x V3 Art），黑白与彩色通用",
   "settingsUpscaleEngineAnimeSharpV4": "极高画质模型（AnimeSharpV4）",

@@ -6,7 +6,7 @@
 
 Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户端，用 Go 和 [MyGo](https://github.com/egoist/mygo) 的原生界面编写，不嵌网页。
 
-- 平台：Windows 与 macOS，macOS 支持尚未完成。刷新令牌加密后存文件：Windows 用 DPAPI（`internal/backend/dpapi_windows.go`），macOS 用登录钥匙串里的密钥（`internal/backend/keychain_darwin.go`，测试进程只用内存密钥），其他系统返回 `errors.ErrUnsupported`；`scripts/` 下的脚本是 PowerShell。新代码不要假定只有 Windows。
+- 平台：Windows 与 macOS，macOS 支持尚未完成。刷新令牌加密后存文件：Windows 用 DPAPI（`internal/backend/dpapi_windows.go`），macOS 用登录钥匙串里的密钥（`internal/backend/keychain_darwin.go`，测试进程只用内存密钥），其他系统返回 `errors.ErrUnsupported`。新代码不要假定只有 Windows。
 - 环境：Go 版本以 `go.mod` 为准；MyGo 与 genqlient 通过 `go.mod` 的 `tool` 指令以 `go tool` 调用，不需要另装。
 - 根包（`package main`）：窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。
 - `internal/backend/`：与后端无关的接口、领域类型与令牌存储，界面只认它；`internal/connect/` 认出服务端并开会话，是根包里唯一能碰具体后端实现的地方（`backend_guard_test.go` 守着）。
@@ -73,7 +73,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 发布由维护者进行，普通 PR 不涉及：
 
 - 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
-- Windows 发布版用 `scripts/Build-Release.ps1` 打包（`go tool mygo build`，固定带 `mygo_nowebview` 标签）；macOS 在 Mac 上直接运行 `go tool mygo build`，产出 `.app` 与 `.dmg`（该标签只影响 Windows；未指定签名身份时是 ad hoc 签名）。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
+- Windows 和 macOS 发布版均用 `scripts/Build-Release.ps1` 打包。Windows 构建带 `mygo_nowebview` 标签。Apple Silicon 在 Mac 上运行 `pwsh -File ./scripts/Build-Release.ps1 -platform darwin/arm64`，将超分运行时随 `.app` 和 `.dmg` 一起打包。未指定 macOS 签名身份时使用 ad hoc 签名。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
 
 ## 审查与交付
 
