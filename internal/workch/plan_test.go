@@ -606,6 +606,9 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 					}
 					p, cur = p.Enter(u, n.Step), n.Step.Ref
 					enter(cur)
+					if !uniqueSteps(p) {
+						fail("路径上有两步是同一话：%v", p.Steps())
+					}
 				}
 			}
 		}
@@ -652,5 +655,95 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 				t.Fatalf("种子 %d：每行一个版本，走的顺序与来源不同", seed)
 			}
 		}
+	}
+}
+
+func uniqueSteps(p Path) bool {
+	seen := map[Ref]bool{}
+	for _, s := range p.Steps() {
+		if seen[s.Ref] {
+			return false
+		}
+		seen[s.Ref] = true
+	}
+	return true
+}
+
+// 重新取章节后路径上某一话换了 ID：往回、往前重放给的是新 ID，拿旧 ID 问也认得。
+func TestPlanReplayFollowsNewIDs(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话")
+	w := newWorld(t, 1, a)
+	_, p, _ := w.walk(w.start("A:第1话"))
+	old := w.ref("A:第2话")
+	a.Chapters[1].ID = 1999
+	w.update(1, nil, a)
+	fresh := w.ref("A:第2话")
+	if s, ok := PlanPrev(w.u, p, w.ref("A:第3话")); !ok || s.Ref != fresh {
+		t.Errorf("往回 %v，want %v", s.Ref, fresh)
+	}
+	if n := PlanNext(w.u, p, w.ref("A:第1话")); n.Step.Ref != fresh {
+		t.Errorf("往前重放 %v，want %v", n.Step.Ref, fresh)
+	}
+	if n := PlanNext(w.u, p, old); n.Step.Ref != w.ref("A:第3话") {
+		t.Errorf("拿旧 ID 问：%s", w.show(n))
+	}
+}
+
+// 几个来源一样合适而问的时候，前面别的来源独有的番外照样提示，选了候选也不会悄悄越过它。
+func TestPlanChoiceKeepsExtras(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第3话", "第6话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "番外 雨夜", "第3话", "第4话", "第5话", "第6话")
+	c := source(3, "白饭喵喵", numbered("第%d话", 1, 6)...)
+	w := newWorld(t, 1, a, b, c)
+	p := w.start("A:第2话").Skip(w.u, w.ref("A:第3话"))
+	n := PlanNext(w.u, p, w.ref("A:第2话"))
+	if got := w.show(n); got != "问多选：B:第4话（补） / C:第4话（补） ＋B:番外 雨夜（补）" {
+		t.Errorf("got %s", got)
+	}
+}
+
+// 在冲突区里临时补章时稳定来源没载入：不沿补章来源自动读下去，免得它成了新的稳定来源。
+func TestPlanConflictAsksWhenStableMissing(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第4话", "第5话")
+	b := source(2, "白饭喵喵", "第1话", "第2话", "第3话上", "第3话下", "第4话", "第5话")
+	c := source(3, "白饭喵喵", numbered("第%d话", 1, 5)...)
+	w := newWorld(t, 1, a, b, c)
+	_, p, n := w.walk(w.start("A:第2话"))
+	p = w.pick(p, n, "B:第3话上")
+	w.update(1, []int{1}, b, c)
+	if n := PlanNext(w.u, p, w.ref("B:第3话上")); n.Kind != Ask || n.Why != Boundary {
+		t.Errorf("稳定来源没载入：%s", w.show(n))
+	}
+}
+
+// 冲突区里换成更早的一版后，在路径开头往回不会回到路径上已有的那一版，能退到上一话。
+func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
+	a := source(1, "白饭喵喵", "第1话", "第2话", "第2话", "第2话", "第3话")
+	w := newWorld(t, 1, a)
+	v1, v2, v3 := Ref{1, 1002}, Ref{1, 1003}, Ref{1, 1004}
+	p := Start(w.u, v2)
+	n := PlanNext(w.u, p, v2)
+	if n.Step.Ref != v3 {
+		t.Fatalf("v2 之后：%v", n.Step.Ref)
+	}
+	p = p.Enter(w.u, n.Step)
+	p, ok := p.SwitchVersion(w.u, v3, v1)
+	if !ok {
+		t.Fatal("没换成")
+	}
+	seen := map[Ref]bool{v1: true}
+	for at := v1; ; {
+		s, ok := PlanPrev(w.u, p, at)
+		if !ok {
+			break
+		}
+		if seen[s.Ref] {
+			t.Fatalf("往回又到了 %v：%v", s.Ref, p.Steps())
+		}
+		seen[s.Ref] = true
+		p, at = p.Enter(w.u, s), s.Ref
+	}
+	if !seen[w.ref("A:第1话")] {
+		t.Errorf("没退到第 1 话：%v", seen)
 	}
 }

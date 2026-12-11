@@ -111,13 +111,41 @@ func (p Path) Stable() int {
 	return p.steps[len(p.steps)-1].stable
 }
 
+// index 是 r 在路径上的位置。也认进入时的原 ID（mark.refs[0]）：重新取章节后路径上换成了新 ID，
+// 阅读器拿旧 ID 问照样找得到。
 func (p Path) index(r Ref) int {
-	return slices.IndexFunc(p.steps, func(n node) bool { return n.Ref == r })
+	return slices.IndexFunc(p.steps, func(n node) bool { return n.Ref == r || n.mark.refs[0] == r })
+}
+
+// current 把路径上 ID 已不在 u 里的步换成同一行里同一来源现在的版本（按经过记录找回那一行），
+// 往回、往前重放时才不会给出已经没有的章节。找不回、或换了会与路径上别的步重复的，照旧。
+func (p Path) current(u Unified) Path {
+	var steps []node
+	for i, n := range p.steps {
+		if s, _ := lookup(u, n.Ref); s != nil {
+			continue
+		}
+		s, j := locate(u, n.mark)
+		if s == nil {
+			continue
+		}
+		if v, ok := version(s.Entries[j], n.Ref.Manga); ok && p.index(v) < 0 {
+			if steps == nil {
+				steps = slices.Clone(p.steps)
+			}
+			steps[i].Ref = v
+		}
+	}
+	if steps == nil {
+		return p
+	}
+	return Path{steps: steps, skips: p.skips}
 }
 
 // Enter 记下阅读器进入了 s（PlanNext、PlanPrev 给的一步，或 Ask 的候选、Extras 里的一条）。已在路径上的
 // 只是来回翻，路径不变；PlanPrev 在开头往前给的接在最前面；其余接在最后。
 func (p Path) Enter(u Unified, s Step) Path {
+	p = p.current(u)
 	switch {
 	case len(p.steps) == 0:
 		return p.Restart(u, s.Ref)
@@ -184,6 +212,7 @@ func (p Path) BeforeSwitch(at Ref) (Path, Step, bool) {
 //
 // 只在 at 所在的序列里走，结构不兼容的序列永远不自动进入。单来源且每行一个版本时就是来源里的下一话。
 func PlanNext(u Unified, p Path, at Ref) Next {
+	p = p.current(u)
 	k := p.index(at)
 	switch {
 	case k < 0:
@@ -200,6 +229,7 @@ func PlanNext(u Unified, p Path, at Ref) Next {
 
 // PlanPrev 是路径上 at 之前的一话：走过的照原样往回；at 是路径开头时，按开头那一话的来源里的顺序往前。
 func PlanPrev(u Unified, p Path, at Ref) (Step, bool) {
+	p = p.current(u)
 	switch k := p.index(at); {
 	case k < 0:
 		return Step{}, false
@@ -208,10 +238,11 @@ func PlanPrev(u Unified, p Path, at Ref) (Step, bool) {
 	}
 	first := p.steps[0]
 	s, i := locate(u, first.mark)
-	// 同一来源在一行里有几个版本时取最后一个：版本按来源里的顺序排，它是来源里紧挨着的上一条
+	// 同一来源在一行里有几个版本时取最后一个：版本按来源里的顺序排，它是来源里紧挨着的上一条。
+	// 已在路径上的跳过（冲突区里换成过更早的版本时会有），不然往回会在两步之间来回
 	for j := i - 1; s != nil && j >= 0; j-- {
 		for _, r := range slices.Backward(s.Entries[j].Versions) {
-			if r.Manga == first.Ref.Manga {
+			if r.Manga == first.Ref.Manga && p.index(r) < 0 {
 				return Step{Ref: r, Via: Continue, back: true}, true
 			}
 		}
@@ -358,6 +389,11 @@ func (pl *planner) next() Next {
 		return Next{Kind: End, Extras: pl.steps(extras)}
 	}
 	e := es[l]
+	// 稳定来源不在这条序列里（没载入、或重新统一后分开了）：不知道它后面还有什么，一律问，
+	// 冲突区里沿当前来源接着读也不行，否则会把临时补章的来源当成新的稳定来源
+	if !slices.Contains(pl.s.Members, pl.stable) {
+		return pl.ask(Boundary)
+	}
 	if e.Match == Ambiguous && e.Conflict == es[pl.at].Conflict {
 		if v, ok := version(e, pl.cur.Manga); ok {
 			return move(pl.cur, Step{Ref: v, Via: pl.via(l, v)}, pl.steps(extras))
@@ -370,12 +406,12 @@ func (pl *planner) next() Next {
 	switch {
 	case e.Match == Ambiguous:
 		return pl.ask(Conflict)
-	case !slices.Contains(pl.s.Members, pl.stable) || !pl.solid(l):
+	case !pl.solid(l):
 		return pl.ask(Boundary)
 	}
 	srcs := pl.prefer(e)
 	if len(srcs) > 1 {
-		n := Next{Kind: Ask, Why: Choice}
+		n := Next{Kind: Ask, Why: Choice, Extras: pl.steps(extras)}
 		for _, m := range srcs {
 			v, _ := version(e, m)
 			n.Candidates = append(n.Candidates, Step{Ref: v, Via: pl.via(l, v)})
