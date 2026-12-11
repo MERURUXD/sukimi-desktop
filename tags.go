@@ -29,6 +29,20 @@ func (a *app) tagEdits() map[int]marks.TagEdit {
 	return m.tags
 }
 
+func (a *app) managedTagEdits() map[int]marks.TagEdit {
+	edits := a.tagEdits()
+	if len(a.marks.personal.groups) == 0 {
+		return edits
+	}
+	out := make(map[int]marks.TagEdit)
+	for id, edit := range edits {
+		if id == a.personalRepresentative(id) {
+			out[id] = edit
+		}
+	}
+	return out
+}
+
 func (a *app) tagEdit(id int) marks.TagEdit { return a.tagEdits()[id] }
 
 func (a *app) shownTags(id int, genre []string) []string {
@@ -77,6 +91,14 @@ type tagWrite map[string]*string
 func (a *app) saveTags(changes map[int]string) {
 	m := &a.marks
 	if m.user == nil || !a.marksReady(marks.Tags) || len(changes) == 0 {
+		return
+	}
+	if a.personalMarksActive() {
+		a.writePersonalMarks(marks.Tags, changes, func(err error) {
+			if err != nil {
+				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
+			}
+		})
 		return
 	}
 	w := tagWrite{}
@@ -312,7 +334,7 @@ func (a *app) tagSheet(d *detail) {
 						edit := a.tagEdit(id)
 						q := strings.ToLower(marks.CleanTag(d.tags.input))
 						var suggest []string
-						for _, u := range marks.TagUsage(a.tagEdits()) {
+						for _, u := range marks.TagUsage(a.managedTagEdits()) {
 							if len(suggest) < tagSuggestMax && !marks.HasTag(d.genres, edit, u.Name) && (q == "" || strings.Contains(strings.ToLower(u.Name), q)) {
 								suggest = append(suggest, u.Name)
 							}
@@ -402,7 +424,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 		sb.WriteByte('\x01')
 		sb.WriteString(a.tagManage.confirm)
 		sb.WriteByte('\x01')
-		for _, u := range marks.TagUsage(a.tagEdits()) {
+		for _, u := range marks.TagUsage(a.managedTagEdits()) {
 			sb.WriteString(u.Name)
 			sb.WriteByte('\x00')
 			sb.WriteString(strconv.Itoa(u.Count))
@@ -419,7 +441,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 			settingsNote(msg)
 			return
 		}
-		usage := marks.TagUsage(a.tagEdits())
+		usage := marks.TagUsage(a.managedTagEdits())
 		if len(usage) == 0 {
 			settingsNote(m.LibraryTagsEmpty())
 			return
@@ -437,7 +459,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							if to == "" || to == name {
 								return
 							}
-							a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
+							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 						})
 						row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
 						row.Style(style.Grow(1))
@@ -468,7 +490,7 @@ func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 							return
 						}
 						tm.confirm = ""
-						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+						a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
 					}))
 				})
 			})

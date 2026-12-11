@@ -66,3 +66,32 @@ type WorkReadingSummary struct {
 	SessionsWithPages int
 	UniquePages       int64
 }
+
+// WorkMarks returns membership and personal metadata from the same account snapshot.
+type WorkMarks interface {
+	WorkMarks(context.Context) (WorkMarkSnapshot, error)
+	SetWorkMarks(context.Context, []WorkMarkEdit) error
+	MergeWorks(context.Context, Work, Work) (Work, error)
+	UndoWorkMerge(context.Context, Work) error
+}
+
+type WorkMarkSnapshot struct {
+	Groups       []WorkMarkGroup
+	Values       map[string]string
+	AdultSources map[string]bool
+}
+
+type WorkMarkGroup struct {
+	Work
+	Sources map[int]string
+	Values  map[string]string
+}
+
+type WorkMarkEdit struct {
+	MangaID      int
+	WorkID       int64
+	Feature      string
+	Previous     string
+	Value        string
+	RequireUnset bool
+}

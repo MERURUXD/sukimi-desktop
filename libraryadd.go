@@ -318,11 +318,7 @@ func (a *app) sameTitleRow(m *manga) {
 	row := ui.ButtonBase().Key("same-"+strconv.Itoa(m.id)).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
 		Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center), style.Hover(style.Background(fillColor(t))))
 	row.Children(func() {
-		ui.Box().Style(style.Width(33), style.Height(44), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
-			ui.Show(live(func() bool { return m.image != nil }), func() {
-				ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
-			})
-		})
+		a.workMiniCover(m, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			if meta != "" {

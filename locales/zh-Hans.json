@@ -3740,7 +3740,7 @@
       }
     }
   },
-  "settingsBackupWorksOmitted": "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。",
+  "settingsBackupWorksOmitted": "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki 整库备份保留。",
   "workSources": "作品来源",
   "workLinkSource": "关联来源",
   "workSearchSources": "搜索书名",

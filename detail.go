@@ -501,7 +501,8 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 		}
 		ui.Box().Style(style.Width(27), style.Height(36), style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
 			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
-				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+				img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover)
+				a.nsfwImage(img.Element, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 		ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))

@@ -29,21 +29,26 @@ type chapterNotice struct {
 }
 
 // rows 须按抓取时间降序排列（新的在前）。
-func chapterNotices(rows []update, since int64) []chapterNotice {
+func (a *app) chapterNotices(rows []update, since int64) []chapterNotice {
 	type group struct {
+		id    string
 		first update
 		n     int
 	}
 	var groups []*group
-	at := map[int]*group{}
+	at := map[string]*group{}
 	for _, r := range rows {
 		if r.fetched <= since || r.read {
 			continue
 		}
-		g := at[r.manga]
+		id := noticeChapters + "-" + strconv.Itoa(r.manga)
+		if w := a.personalWork(r.manga); w != nil {
+			id = noticeChapters + "-work-" + strconv.FormatInt(w.ID, 10)
+		}
+		g := at[id]
 		if g == nil {
-			g = &group{first: r}
-			at[r.manga] = g
+			g = &group{id: id, first: r}
+			at[id] = g
 			groups = append(groups, g)
 		}
 		g.n++
@@ -59,7 +64,7 @@ func chapterNotices(rows []update, since int64) []chapterNotice {
 	for _, g := range groups {
 		f := g.first
 		out = append(out, chapterNotice{
-			id: noticeChapters + "-" + strconv.Itoa(f.manga), title: f.title, chapter: f.name,
+			id: g.id, title: f.title, chapter: f.name,
 			count: g.n, manga: f.manga, cover: f.cover, source: f.sourceID,
 		})
 	}
@@ -104,15 +109,15 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 // 只提醒特别关心时要等特别关心标记读到最新的才筛得了：开机补发时标记多半还在路上，先攒着（见 flushNotices）。
 // 先筛再分组，几部合并的汇总通知里也只算特别关心的。
 func (a *app) feedNotices(rows []update, since int64) {
-	if !a.cfg.NoticeFavorites {
-		a.sendNotices(chapterNotices(rows, since))
+	if !a.cfg.NoticeFavorites && a.personalMarksKnown() {
+		a.sendNotices(a.chapterNotices(rows, since))
 		return
 	}
 	a.heldFeeds = append(a.heldFeeds, func() {
 		if a.cfg.NoticeFavorites {
 			rows = a.favoriteRows(rows)
 		}
-		if ns := chapterNotices(rows, since); len(ns) > 0 {
+		if ns := a.chapterNotices(rows, since); len(ns) > 0 {
 			a.sendNotices(ns)
 		}
 	})
@@ -193,7 +198,8 @@ func (a *app) sendNotices(ns []chapterNotice) {
 // 书库载入失败、标记读到或读失败、取不到账号时都会调到这里；标记总在书库载入成功后才读，标记到了分类也齐了。
 // 书库和标记都没在读、标记又没到，就是等不来了：照发，判断不了的不带封面；只提醒特别关心的则一条不发。
 func (a *app) flushNotices() {
-	if len(a.heldFeeds) > 0 && (a.marks.noUser || a.marksReady(marks.Favorite) || !a.busy && !a.marksLoading(marks.Favorite)) {
+	ready := a.personalMarksKnown() && (!a.cfg.NoticeFavorites || a.marksReady(marks.Favorite))
+	if len(a.heldFeeds) > 0 && (a.marks.noUser || ready || !a.busy && !a.marksLoading(marks.Favorite)) {
 		feeds := a.heldFeeds
 		a.heldFeeds = nil
 		for _, f := range feeds {

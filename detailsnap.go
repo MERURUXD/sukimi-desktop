@@ -231,6 +231,8 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 			// 统一视图里的其他成员和详情本身一样对待：取到就换上，没取到记下原因
 			shown := a.shows(d)
 			switch {
+			case d.again && (shown || a.readerDetail() == d):
+				a.refreshDetail(d)
 			case err != nil:
 				if shown {
 					msg := func(m locales.Messages) string { return m.DetailLoadFailed(errorDetail(m, err)) }
@@ -240,8 +242,6 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 						d.err = msg
 					}
 				}
-			case d.again && (shown || a.readerDetail() == d):
-				a.refreshDetail(d)
 			case a.readerDetail() == d:
 				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
 			case shown && a.progressChanges.mangas[d.m.id].revision > progressRevision:
@@ -301,9 +301,9 @@ func (a *app) refreshDetailSnap(m *manga) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, id := a.conn, a.sessionCtx, m.id
 	a.later(func() func() {
-		r, err := s.MangaDetail(ctx, m.id, false)
+		r, err := s.MangaDetail(ctx, id, false)
 		if err != nil {
 			return nil
 		}

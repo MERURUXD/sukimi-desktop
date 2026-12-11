@@ -2717,7 +2717,7 @@
   "labIconNameUpload": "Upload",
   "labIconNameWindowRestore": "Restore Window",
   "labIconNameX": "Close",
-  "settingsBackupWorksOmitted": "{count, plural, one {# work group can} other {# work groups can}} only be preserved in a full Shiki backup. Mihon backups restore each source separately.",
+  "settingsBackupWorksOmitted": "Mihon backups restore each source separately. A full Shiki backup preserves {count, plural, one {# work group and its marks} other {# work groups and their marks}}.",
   "workSources": "Work sources",
   "workLinkSource": "Link a source",
   "workSearchSources": "Search by title",

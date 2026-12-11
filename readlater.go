@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"maps"
 	"slices"
 	"strconv"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 const laterCategory = -2
@@ -22,7 +22,14 @@ type laterList struct {
 	busy  bool
 	err   catalogError
 	// 正在自动移出的：同一批只发一次，失败了等下次数据变化再试
-	sweeping map[int]bool
+	sweeping     map[int]bool
+	failedSweeps map[int64]laterSweepAttempt
+}
+
+type laterSweepAttempt struct {
+	added, revision int64
+	libraryQuery    int
+	progress        uint64
 }
 
 // fetched 为真时强制重取，以获得最新未读数与阅读时间用于 sweepLater 判断；本机新增则补取，删除直接滤除。
@@ -44,6 +51,7 @@ func (a *app) syncLater(fetched bool) {
 	l.busy = true
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
+	libraryQuery := a.libraryQuery
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		found, err := s.MangaSummaries(ctx, ids)
@@ -64,6 +72,16 @@ func (a *app) syncLater(fetched bool) {
 				return
 			}
 			l.err, l.got, l.items = nil, ids, nil
+			// 书库对象会覆盖查询结果，只把这次确认的成员摘要交给自动移出。
+			var summaries map[int]shelfCount
+			if libraryQuery == a.libraryQuery {
+				summaries = make(map[int]shelfCount)
+				for _, m := range fresh {
+					if a.personalWork(m.id) != nil && a.progressChanges.mangas[m.id].revision <= progressRevision {
+						summaries[m.id] = countOf(m)
+					}
+				}
+			}
 			a.restoreLibraryDownloads(fresh, downloadRevision)
 			a.restoreLibraryProgress(fresh, progressRevision)
 			for _, m := range fresh {
@@ -71,7 +89,7 @@ func (a *app) syncLater(fetched bool) {
 			}
 			a.indexTags()
 			a.startCoverWorkers()
-			a.sweepLater()
+			a.sweepLaterWithSummaries(summaries)
 		}
 	})
 }
@@ -99,9 +117,22 @@ func (a *app) laterItems() []*manga {
 	}
 	times := a.markTimes(marks.Later)
 	var out []*manga
+	at := make(map[int]int)
 	for _, m := range a.laterList.items {
-		if _, ok := times[m.id]; ok {
+		if _, ok := times[m.id]; !ok {
+			continue
+		}
+		primary := a.personalRepresentative(m.id)
+		if primary != m.id {
+			if member := a.mangaByID(primary); member != nil {
+				m = member
+			}
+		}
+		if i, ok := at[primary]; !ok {
+			at[primary] = len(out)
 			out = append(out, m)
+		} else if m.id == primary {
+			out[i] = m
 		}
 	}
 	return out
@@ -110,15 +141,39 @@ func (a *app) laterItems() []*manga {
 // 自动移出加入后已读完的作品（对齐网页版）；仅在数据到达或关闭详情时调用，禁止在渲染中触发。
 // 书库还是快照时未读数可能过时，按它删会误删标记，等最新书库到了（loadLibrary）再判断。
 func (a *app) sweepLater() {
+	a.sweepLaterWithSummaries(nil)
+}
+
+func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
 	if !a.cfg.laterAutoRemove() || a.libraryStale {
 		return
 	}
 	l := &a.laterList
 	times := a.markTimes(marks.Later)
 	var done []int
+	var workAttempts map[int64]laterSweepAttempt
 	for _, m := range a.laterItems() {
-		if !l.sweeping[m.id] && !a.markPending(marks.Later, m.id) && marks.CaughtUp(m.total > 0, m.unread, m.read, times[m.id]) {
-			done = append(done, m.id)
+		id := a.personalRepresentative(m.id)
+		if l.sweeping[id] || a.markPending(marks.Later, id) {
+			continue
+		}
+		added := times[m.id]
+		caughtUp := marks.CaughtUp(m.total > 0, m.unread, m.read, added)
+		if w := a.personalWork(m.id); w != nil {
+			attempt := laterSweepAttempt{added: added, revision: w.Revision, libraryQuery: a.libraryQuery, progress: a.progressSnapshot()}
+			if failed, ok := l.failedSweeps[w.ID]; ok && failed == attempt {
+				continue
+			}
+			caughtUp = a.laterWorkCaughtUp(w, added, summaries)
+			if caughtUp {
+				if workAttempts == nil {
+					workAttempts = make(map[int64]laterSweepAttempt)
+				}
+				workAttempts[w.ID] = attempt
+			}
+		}
+		if caughtUp {
+			done = append(done, id)
 		}
 	}
 	if len(done) == 0 {
@@ -135,9 +190,40 @@ func (a *app) sweepLater() {
 			delete(l.sweeping, id)
 		}
 		if err != nil {
+			// API 8 写失败也会重读标记，防止同一份数据一直触发删除。
+			if len(workAttempts) > 0 {
+				if l.failedSweeps == nil {
+					l.failedSweeps = make(map[int64]laterSweepAttempt)
+				}
+				maps.Copy(l.failedSweeps, workAttempts)
+			}
 			a.fail(a.messages().LibraryLaterSweepFailed(errorDetail(a.messages(), err)))
+		} else {
+			for id := range workAttempts {
+				delete(l.failedSweeps, id)
+			}
 		}
 	})
+}
+
+func (a *app) laterWorkCaughtUp(w *backend.Work, added int64, summaries map[int]shelfCount) bool {
+	if a.busy || a.marksLoading(marks.Later) || a.changes.AllManga || slices.ContainsFunc(w.MangaIDs, func(id int) bool {
+		return slices.Contains(a.changes.Manga, id)
+	}) {
+		return false
+	}
+	if t, ok := a.tally(&shelfWork{Work: *w}); ok {
+		return marks.CaughtUp(t.total > 0, t.unread, t.read, added)
+	}
+	var lastRead int64
+	for _, id := range w.MangaIDs {
+		c, ok := summaries[id]
+		if !ok || c.total <= 0 || c.unread != 0 {
+			return false
+		}
+		lastRead = max(lastRead, c.read)
+	}
+	return marks.CaughtUp(len(w.MangaIDs) > 0, 0, lastRead, added)
 }
 
 func (a *app) isLater(id int) bool {

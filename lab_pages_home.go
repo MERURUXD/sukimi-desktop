@@ -132,7 +132,7 @@ func labHomePage(now time.Time, reading []*manga) *homePage {
 		})
 	}
 	p.recent = nodes
-	p.fill(nodes, false, ts)
+	p.fill(nodes, false, ts, func(id int) int { return id })
 	return p
 }
 

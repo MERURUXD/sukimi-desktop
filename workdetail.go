@@ -173,6 +173,7 @@ func (a *app) writeWork(d *detail, write workWrite) {
 	a.later(func() func() {
 		err := write(ctx, works)
 		return func() {
+			a.reloadPersonalMembership()
 			a.loadLibrary()
 			if a.detail != d {
 				// 导航后写入仍可能提交。新详情读它自己归属，以免写入前的结果覆盖。
@@ -210,7 +211,9 @@ func linkWorkMembers(ctx context.Context, works backend.Works, current, candidat
 // 两者都为零值时，两个条目本来就在同一部作品里。
 type workLinkChange struct {
 	joined  int
+	linked  backend.Work
 	created bool
+	merged  backend.Work
 }
 
 // linkWork 把两个条目放进同一部作品：一方已在作品里就把另一方并进去，都不在就新建。
@@ -229,18 +232,26 @@ func linkWork(ctx context.Context, works backend.Works, current, candidate, prim
 		if w.ID == other.ID {
 			return workLinkChange{}, nil
 		}
+		if personal, ok := works.(backend.WorkMarks); ok {
+			merged, err := personal.MergeWorks(ctx, w, other)
+			if !errors.Is(err, backend.ErrNotSupported) {
+				return workLinkChange{merged: merged}, err
+			}
+		}
 		return workLinkChange{}, catalogError(locales.Messages.WorkDifferentGroups)
 	case w.ID != 0:
-		return workLinkChange{joined: candidate}, replaceWorkMembers(ctx, works, w, w.PrimaryMangaID, append(slices.Clone(w.MangaIDs), candidate))
+		linked, err := works.ReplaceWork(ctx, w.ID, backend.WorkEdit{Revision: w.Revision, PrimaryMangaID: w.PrimaryMangaID, MangaIDs: append(slices.Clone(w.MangaIDs), candidate)})
+		return workLinkChange{joined: candidate, linked: linked}, err
 	case other.ID != 0:
-		return workLinkChange{joined: current}, replaceWorkMembers(ctx, works, other, other.PrimaryMangaID, append(slices.Clone(other.MangaIDs), current))
+		linked, err := works.ReplaceWork(ctx, other.ID, backend.WorkEdit{Revision: other.Revision, PrimaryMangaID: other.PrimaryMangaID, MangaIDs: append(slices.Clone(other.MangaIDs), current)})
+		return workLinkChange{joined: current, linked: linked}, err
 	default:
 		ids := []int{current, candidate}
 		if primary == candidate {
 			ids[0], ids[1] = ids[1], ids[0]
 		}
-		_, err := works.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: primary, MangaIDs: ids})
-		return workLinkChange{joined: candidate, created: err == nil}, err
+		linked, err := works.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: primary, MangaIDs: ids})
+		return workLinkChange{joined: candidate, linked: linked, created: err == nil}, err
 	}
 }
 

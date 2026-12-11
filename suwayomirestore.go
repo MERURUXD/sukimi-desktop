@@ -97,10 +97,16 @@ func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass s
 
 // moveMarks 把从 Suwayomi 读下的标记写到 to：先写标记，再标搁置。to 上已有的不覆盖。
 func moveMarks(ctx context.Context, src suwayomiMarks, to backend.Conn) (markmove.Plan, error) {
-	dst, err := markSide(ctx, to)
+	dst, err := markIdentity(ctx, to)
 	if err != nil {
 		return markmove.Plan{}, err
 	}
+	works, _ := to.(backend.WorkMarks)
+	snapshot, err := restoreTargetMarks(ctx, to, works)
+	if err != nil {
+		return markmove.Plan{}, err
+	}
+	dst.Marks = snapshot.Values
 	found, err := placeOutside(ctx, to, src, dst)
 	if err != nil {
 		return markmove.Plan{}, err
@@ -111,7 +117,12 @@ func moveMarks(ctx context.Context, src suwayomiMarks, to backend.Conn) (markmov
 			return markmove.Plan{}, err
 		}
 	}
-	p := markmove.Make(src.side, dst, found)
+	p := markmove.MakeWithGroups(src.side, dst, found, snapshot.Groups)
+	if len(p.WorkEdits) > 0 {
+		if err := works.SetWorkMarks(ctx, p.WorkEdits); err != nil {
+			return p, err
+		}
+	}
 	if len(p.Set) > 0 {
 		if err := to.SetGlobalMeta(ctx, p.Set); err != nil {
 			return p, err
@@ -156,7 +167,26 @@ func placeOutside(ctx context.Context, to backend.Conn, src suwayomiMarks, dst m
 	return found, nil
 }
 
+func restoreTargetMarks(ctx context.Context, c backend.Conn, works backend.WorkMarks) (backend.WorkMarkSnapshot, error) {
+	if works != nil {
+		snapshot, err := works.WorkMarks(ctx)
+		if !errors.Is(err, backend.ErrNotSupported) {
+			return snapshot, err
+		}
+	}
+	values, err := legacyRestoreMarks(ctx, c)
+	return backend.WorkMarkSnapshot{Values: values}, err
+}
+
 func markSide(ctx context.Context, c backend.Conn) (markmove.Side, error) {
+	side, err := markIdentity(ctx, c)
+	if err == nil {
+		side.Marks, err = legacyRestoreMarks(ctx, c)
+	}
+	return side, err
+}
+
+func markIdentity(ctx context.Context, c backend.Conn) (markmove.Side, error) {
 	origins, err := c.Origins(ctx)
 	if err != nil {
 		return markmove.Side{}, err
@@ -165,20 +195,25 @@ func markSide(ctx context.Context, c backend.Conn) (markmove.Side, error) {
 	if err != nil {
 		return markmove.Side{}, err
 	}
-	side := markmove.Side{Origins: origins, Marks: map[string]string{}}
+	side := markmove.Side{Origins: origins}
 	for _, cat := range cats {
 		side.Categories = append(side.Categories, cat.Category)
 	}
+	return side, nil
+}
+
+func legacyRestoreMarks(ctx context.Context, c backend.Conn) (map[string]string, error) {
+	values := make(map[string]string)
 	for _, f := range markmove.Features {
 		got, err := c.GlobalMeta(ctx, marks.Prefix(f))
 		if err != nil {
-			return markmove.Side{}, err
+			return nil, err
 		}
 		for k, v := range got {
-			side.Marks[k] = v
+			values[k] = v
 		}
 	}
-	return side, nil
+	return values, nil
 }
 
 // restoreFromSuwayomi 取来 Suwayomi 的备份，校验后弹出与从文件恢复同一个确认面板。

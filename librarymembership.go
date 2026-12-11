@@ -335,15 +335,16 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 	}
 	op.phase, op.err, op.linking = libraryAddSaving, nil, true
 	s, ctx, target := a.conn, a.sessionCtx, op.target
+	targetID, toID := target.id, to.id
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		var added backend.Manga
 		var addErr, linkErr error
 		if add {
-			added, addErr = s.AddToLibrary(ctx, target.id)
+			added, addErr = s.AddToLibrary(ctx, targetID)
 		}
 		if addErr == nil {
-			_, linkErr = linkWork(ctx, works, target.id, to.id, to.id)
+			_, linkErr = linkWork(ctx, works, targetID, toID, toID)
 		}
 		return func() {
 			if add {
@@ -353,6 +354,9 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 				addErr = catalogError(locales.Messages.LibraryAddIncomplete)
 			}
 			defer a.loadLibrary()
+			if addErr == nil {
+				a.reloadPersonalMembership()
+			}
 			if addErr != nil {
 				op.phase, op.linking = libraryAddFailed, false
 				op.err = func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, addErr))) }

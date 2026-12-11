@@ -523,7 +523,10 @@ func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {
 		if a.removalConfirmed([]int{m.id}) {
 			remove = msgs.BrowseConfirmRemoveFromLibrary()
 		}
-		items = append([]menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}, a.favoriteMenuItem(m.id)...)
+		items = []menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}
+	}
+	items = append(items, a.favoriteMenuItem(m.id)...)
+	if inLib {
 		items = append(items, withoutIcons(a.shelveMenuItem(m.id))...)
 	}
 	items = append(items, a.laterMenuItem(m.id)...)

@@ -2,19 +2,130 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"maps"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
+	shikiserver "github.com/MERURUXD/shiki"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/markmove"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
+
+func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
+	ctx := t.Context()
+	s, err := shikiserver.New(ctx, shikiserver.Options{DataDir: t.TempDir(), Embedded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	to, other := shiki.NewLocal(s.Handler()), shiki.NewLocal(s.Handler())
+	ids, err := to.ResolveOrigins(ctx, []backend.MangaRef{
+		{Mihon: "4242", URL: "/m/star", Title: "星海"},
+		{Mihon: "4242", URL: "/m/star-alt", Title: "星海另一版"},
+		{Mihon: "4242", URL: "/m/standalone", Title: "林间"},
+	})
+	if err != nil || len(ids) != 3 {
+		t.Fatalf("准备目标作品 %v，%v", ids, err)
+	}
+	primary, alternate, standalone := ids[0], ids[1], ids[2]
+	for _, id := range []int{primary, standalone} {
+		if _, err := to.AddToLibrary(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst, err := to.Origins(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, err := to.CreateWork(ctx, backend.WorkEdit{
+		PrimaryMangaID: primary, MangaIDs: []int{primary, alternate},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := suwayomiMarks{
+		side: markmove.Side{
+			Origins: backend.OriginIndex{
+				Mihon: map[string][]string{"4242": {"4242"}},
+				Manga: []backend.MangaOrigin{
+					{ID: 101, Source: "4242", URL: "/m/star"},
+					{ID: 103, Source: "4242", URL: "/m/standalone"},
+				},
+			},
+			Marks: map[string]string{
+				"sukimi.favorite.101": "20",
+				"sukimi.favorite.102": "100",
+				"sukimi.later.102":    "130",
+				"sukimi.nsfw.m.101":   "0",
+				"sukimi.nsfw.m.102":   "0",
+				"sukimi.tags.101":     `{"add":["雾"],"hide":["森林"]}`,
+				"sukimi.tags.102":     `{"add":["森林"],"hide":["雾","海洋"]}`,
+				"sukimi.favorite.103": "200",
+				"sukimi.nsfw.s.4242":  "1",
+			},
+		},
+		refs: []backend.MangaRef{{ID: 102, Mihon: "4242", URL: "/m/star-alt"}},
+	}
+	// 用另一会话在读取快照后明确清除标记，事务必须保住这次清除。
+	racing := &interleavedWorkMarkRestore{Session: to, beforeSet: func(ctx context.Context) error {
+		return other.SetWorkMarks(ctx, []backend.WorkMarkEdit{
+			{MangaID: alternate, WorkID: work.ID, Feature: marks.Later, Value: ""},
+		})
+	}}
+	if _, err := moveMarks(ctx, src, racing); !errors.Is(err, backend.ErrRejected) {
+		t.Fatalf("并发清除后应报告冲突，得到 %v", err)
+	}
+	checkWork := func(want map[string]string) {
+		t.Helper()
+		snapshot, err := to.WorkMarks(ctx)
+		if err != nil || len(snapshot.Groups) != 1 || snapshot.Groups[0].ID != work.ID ||
+			!maps.Equal(snapshot.Groups[0].Values, want) {
+			t.Fatalf("作品标记 %+v，%v，应为 %v", snapshot.Groups, err, want)
+		}
+	}
+	checkWork(map[string]string{marks.Later: ""})
+	p, err := moveMarks(ctx, src, to)
+	if err != nil || p.Moved != 5 || p.Kept != 1 || p.Unmatched != 0 || p.Unknown != 0 {
+		t.Fatalf("重试结果 %+v，%v", p, err)
+	}
+	checkWork(map[string]string{
+		marks.Later: "", marks.Favorite: "100", marks.NSFW: "0",
+		marks.Tags: `{"add":["雾","森林"],"hide":["海洋"]}`,
+	})
+	legacy, err := legacyRestoreMarks(ctx, to)
+	wantLegacy := map[string]string{marks.Key(marks.Favorite, standalone): "200"}
+	for _, m := range dst.Manga {
+		wantLegacy[marks.NSFWSourceKey(m.Source)] = "1"
+	}
+	if err != nil || !maps.Equal(legacy, wantLegacy) {
+		t.Fatalf("旧格式标记 %v，%v，应为 %v", legacy, err, wantLegacy)
+	}
+	p, err = moveMarks(ctx, src, to)
+	if err != nil || p.Moved != 0 || p.Kept != 6 {
+		t.Fatalf("重复搬迁 %+v，%v", p, err)
+	}
+}
+
+type interleavedWorkMarkRestore struct {
+	*shiki.Session
+	beforeSet func(context.Context) error
+}
+
+func (c *interleavedWorkMarkRestore) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit) error {
+	if err := c.beforeSet(ctx); err != nil {
+		return err
+	}
+	return c.Session.SetWorkMarks(ctx, edits)
+}
 
 // 连着 Shiki 从一台要登录的 Suwayomi 恢复：那边生成的备份经同一个确认面板恢复到 Shiki，
 // 随后标记按图源与地址对上、换成 Shiki 的作品号、分类号与图源号写过去；Shiki 书库里没有的作品

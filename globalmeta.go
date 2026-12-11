@@ -14,6 +14,8 @@ import (
 // markState 维护与网页版共用的服务端全局元数据标记（键格式见 internal/marks）；
 // rev 递增驱动派生缓存重算。
 type markState struct {
+	personal personalMarkState
+
 	// 旧服务端没有账号查询时和网页版一样用 0（单用户）；
 	// 别的原因查不到时标记功能禁用：回落成 0 会误写到其他账号的键下
 	user    *int
@@ -51,6 +53,9 @@ type markLoad struct {
 var errNoMarkUser = errors.New("还没取得当前账号，无法保存标记")
 
 func (a *app) loadMarks(feature string) {
+	if a.loadPersonalMarks() {
+		return
+	}
 	m := &a.marks
 	if m.user == nil {
 		a.askMarkUser(func() { a.loadMarks(feature) })
@@ -152,7 +157,7 @@ func (a *app) marksLoading(feature string) bool {
 
 func (a *app) marksReady(feature string) bool {
 	l := a.marks.loads[feature]
-	return a.marks.user != nil && l != nil && l.ok
+	return a.personalMarksKnown() && a.marks.user != nil && l != nil && l.ok
 }
 
 func (a *app) markTimes(feature string) map[int]int64 {
@@ -172,7 +177,7 @@ func (a *app) markTimes(feature string) map[int]int64 {
 }
 
 func (a *app) markPending(feature string, id int) bool {
-	return a.marks.user != nil && a.marks.pending[marks.Key(feature, id)]
+	return a.marks.user != nil && a.marks.pending[a.personalPendingKey(feature, id)]
 }
 
 func (a *app) setMark(feature string, id int, value string, done func(error)) {
@@ -193,6 +198,17 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	m := &a.marks
 	if m.user == nil {
 		done(errNoMarkUser)
+		return
+	}
+	if a.personalMarksActive() {
+		changes := make(map[int]string, len(ids))
+		for _, id := range ids {
+			changes[id] = ""
+			if value != nil {
+				changes[id] = *value
+			}
+		}
+		a.writePersonalMarks(feature, changes, done)
 		return
 	}
 	keys := make([]string, len(ids))

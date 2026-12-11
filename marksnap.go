@@ -25,7 +25,7 @@ type marksSnap struct {
 // persistMarks 在标记变了以后存一份：只存读到过（或本来就从快照来）的功能。
 func (a *app) persistMarks() {
 	m := &a.marks
-	if a.snaps == nil || m.user == nil {
+	if a.snaps == nil || m.user == nil || a.personalMarksActive() {
 		return
 	}
 	s := marksSnap{User: *m.user, Values: map[string]string{}}
@@ -48,7 +48,7 @@ func (a *app) persistMarks() {
 
 // marksShown：可以按标记显示了——最新的已读到，或有上次存下的。
 func (a *app) marksShown(feature string) bool {
-	return a.marksReady(feature) || a.marks.user != nil && a.marks.cached[feature]
+	return a.personalMarksKnown() && (a.marksReady(feature) || a.marks.user != nil && a.marks.cached[feature])
 }
 
 // showMarksSnap 在带着已存的令牌恢复会话后调用；已经读到最新的功能不用快照。

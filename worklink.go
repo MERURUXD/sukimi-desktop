@@ -322,6 +322,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 			if add && addErr == nil {
 				a.acceptLibraryManga(libraryManga(added), cand, downloadRevision)
 			}
+			a.reloadPersonalMembership()
 			a.loadLibrary()
 			if a.detail != d {
 				return
@@ -344,13 +345,13 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 				w.linked[candidate] = true
 				undo := workLinkUndo{current: current, candidate: candidate, workLinkChange: change, added: add}
 				m := a.messages()
-				a.toast(ui.Toast{
-					ID:       "work-link-" + strconv.Itoa(candidate),
-					Title:    m.WorkLinkedToast(workSourceName(cand.sourceName, cand.source)),
-					Timeout:  workLinkToastLife,
-					Action:   m.WorkUndo(),
-					OnAction: func() { a.undoWorkLink(undo) },
-				})
+				toast := ui.Toast{
+					ID:      "work-link-" + strconv.Itoa(candidate),
+					Title:   m.WorkLinkedToast(workSourceName(cand.sourceName, cand.source)),
+					Timeout: workLinkToastLife,
+				}
+				toast.Action, toast.OnAction = m.WorkUndo(), func() { a.undoWorkLink(undo) }
+				a.toast(toast)
 			}
 			a.refreshWorkDetail(d)
 		}
@@ -395,6 +396,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 			} else {
 				a.say(m.WorkUndone())
 			}
+			a.reloadPersonalMembership()
 			a.loadLibrary()
 			if d := a.detail; d != nil && d.work != nil {
 				delete(d.work.linked, u.candidate)
@@ -405,12 +407,18 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 }
 
 func unlinkWorkMember(ctx context.Context, works backend.Works, u workLinkUndo) error {
+	if u.merged.ID != 0 {
+		return works.(backend.WorkMarks).UndoWorkMerge(ctx, u.merged)
+	}
 	if u.joined == 0 {
 		return nil // 本来就在同一部作品里，关联没有改动
 	}
 	w, err := workForManga(ctx, works, u.candidate)
 	if err != nil || w.ID == 0 || !slices.Contains(w.MangaIDs, u.current) {
 		return err // 已经不在同一部作品里了，不用再改
+	}
+	if u.linked.ID != 0 && (u.linked.ID != w.ID || u.linked.Revision != w.Revision) {
+		return backend.ErrRejected
 	}
 	remaining := slices.DeleteFunc(slices.Clone(w.MangaIDs), func(id int) bool { return id == u.joined })
 	if len(remaining) == 0 || u.created && len(remaining) == 1 {

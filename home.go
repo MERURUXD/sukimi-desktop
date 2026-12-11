@@ -122,11 +122,11 @@ func (a *app) fillHome(p *homePage) {
 			nodes = append(nodes, n)
 		}
 	}
-	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix())
+	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix(), a.personalRepresentative)
 }
 
 // full：服务端给的条数到了上限，更早几天的阅读可能不全。
-func (p *homePage) fill(nodes []backend.Read, full bool, now int64) {
+func (p *homePage) fill(nodes []backend.Read, full bool, now int64, representative func(int) int) {
 	reads := make([]home.Read, len(nodes))
 	p.anyRead = false
 	for i, n := range nodes {
@@ -146,20 +146,29 @@ func (p *homePage) fill(nodes []backend.Read, full bool, now int64) {
 	p.fillWeekReads(nodes, full, reads)
 	was, _ := p.current()
 	p.reads = nil
-	for _, x := range home.Continue(reads, now, homeReads) {
-		i := 0
-		for nodes[i].Chapter.ID != x.Chapter.ID {
-			i++
+	byChapter := make(map[int]backend.Manga, len(nodes))
+	for _, node := range nodes {
+		byChapter[node.Chapter.ID] = node.Manga
+	}
+	seen := make(map[int]bool)
+	for _, x := range home.Continue(reads, now, len(reads)) {
+		id := representative(x.Manga)
+		if seen[id] {
+			continue
 		}
-		mg := nodes[i].Manga
+		seen[id] = true
+		mg := byChapter[x.Chapter.ID]
 		p.reads = append(p.reads, homeRead{
 			Reading: x, title: mg.Title, cover: mg.Cover, source: mg.SourceID, at: x.Chapter.LastReadAt,
 			author: mg.Author, sourceName: mg.SourceName, status: mg.Status, unread: mg.Unread,
 		})
+		if len(p.reads) == homeReads {
+			break
+		}
 	}
 	p.readsCut = full && len(p.reads) < homeReads
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
-	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return r.Manga == was.Manga }))
+	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return representative(r.Manga) == representative(was.Manga) }))
 }
 
 func (a *app) homeManga(r homeRead) *manga {

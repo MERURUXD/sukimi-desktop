@@ -69,6 +69,12 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 		if entry.ID == 0 {
 			continue
 		}
+		if a.personalMarksActive() {
+			known := a.personalWork(entry.PrimaryMangaID)
+			if known == nil || known.ID != entry.ID || known.Revision != entry.Revision {
+				a.reloadPersonalMembership()
+			}
+		}
 		card := libraryManga(entry.Manga)
 		card.work = &shelfWork{Work: entry.Work, primary: countOf(card)}
 		if old := a.shelfWorks[entry.PrimaryMangaID]; old != nil && old.id == card.id && old.work.ID == entry.ID {

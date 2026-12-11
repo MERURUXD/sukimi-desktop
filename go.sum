@@ -4,6 +4,8 @@ github.com/MERURUXD/shiki v0.0.0-20261205052921-2bf3fb4fde4d h1:yXxAU43r3Mhk9PGj
 github.com/MERURUXD/shiki v0.0.0-20261205052921-2bf3fb4fde4d/go.mod h1:9zVx16G5cH/hWNZtZ9F4vCFSKMlcigqTjOet6lZrzb0=
 github.com/MERURUXD/shiki v0.0.0-20261210093816-37d317d5f13c h1:UUOVImjMh6xmhJ9ZlvJIDAhMHUuXmY1PtK7eNc9uL3g=
 github.com/MERURUXD/shiki v0.0.0-20261210093816-37d317d5f13c/go.mod h1:9zVx16G5cH/hWNZtZ9F4vCFSKMlcigqTjOet6lZrzb0=
+github.com/MERURUXD/shiki v0.0.0-20261211165505-2c64c34a9494 h1:L86Zy3hv2rxTi4XN0k4ABSDcAgs/VDEc126V4Cn7Ps8=
+github.com/MERURUXD/shiki v0.0.0-20261211165505-2c64c34a9494/go.mod h1:9zVx16G5cH/hWNZtZ9F4vCFSKMlcigqTjOet6lZrzb0=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/agnivade/levenshtein v1.1.1 h1:QY8M92nrzkmr798gCo3kmMyqXFzdQVpxLlGPRBij0P8=

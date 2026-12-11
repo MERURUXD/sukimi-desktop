@@ -178,7 +178,8 @@ func (a *app) heroCover(d *detail) ui.Element {
 	cover.OnHover(hov.Set)
 	cover.Children(func() {
 		ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
-			ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) })).Style(style.Width(style.Fill), style.Height(style.Fill))
+			img := ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(live(func() string { return m.DetailCoverOf(d.name()) }))
+			a.nsfwImage(img, d.m, true).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 		ui.Show(func() bool { return hov.Get() || cover.Focused() }, func() {
 			ui.Box().Style(
@@ -192,7 +193,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 		})
 	})
 	cover.OnClick(act(func() {
-		if a.cover(d.m) == nil {
+		if a.cover(d.m) == nil || a.nsfwCoverState(d.m) == nsfwCoverPending {
 			return
 		}
 		d.zoom = true

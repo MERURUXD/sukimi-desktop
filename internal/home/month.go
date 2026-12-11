@@ -35,6 +35,10 @@ type Month struct {
 
 // 略超前于 now 的未来时间戳归入今天。
 func MonthOf(ups []Update, now time.Time) Month {
+	return MonthByWork(ups, now, func(id int) int { return id })
+}
+
+func MonthByWork(ups []Update, now time.Time, representative func(int) int) Month {
 	loc := now.Location()
 	y, m, d := monthFirst(now)
 	first, today := civil(time.Date(y, m, d, 12, 0, 0, 0, loc)), civil(now)
@@ -50,7 +54,7 @@ func MonthOf(ups []Update, now time.Time) Month {
 		}
 		return int(min(civil(time.Unix(at, 0).In(loc)), today) - first)
 	}
-	for i, groups := range groupDays(ups, updateAt, updateManga, day, MonthCells) {
+	for i, groups := range groupDays(ups, updateAt, func(u Update) int { return representative(u.Manga) }, day, MonthCells) {
 		out.Days[i].Entries = updateEntries(groups)
 	}
 	return out
@@ -72,18 +76,22 @@ type MonthTop struct{ Manga, Chapters int }
 
 // Top 是这个月新章节最多的前 n 部（只算本月的日子），话数相同按作品 id 排，免得每次重排换位。
 func (m Month) Top(n int) []MonthTop {
-	per := map[int]int{}
+	per := map[int]MonthTop{}
 	for _, d := range m.Days {
 		if !d.InMonth {
 			continue
 		}
 		for _, e := range d.Entries {
-			per[e.Manga] += e.Chapters
+			id := e.identity()
+			item := per[id]
+			item.Manga = e.Manga
+			item.Chapters += e.Chapters
+			per[id] = item
 		}
 	}
 	out := make([]MonthTop, 0, len(per))
-	for id, k := range per {
-		out = append(out, MonthTop{id, k})
+	for _, item := range per {
+		out = append(out, item)
 	}
 	slices.SortFunc(out, func(a, b MonthTop) int {
 		return cmp.Or(cmp.Compare(b.Chapters, a.Chapters), cmp.Compare(a.Manga, b.Manga))

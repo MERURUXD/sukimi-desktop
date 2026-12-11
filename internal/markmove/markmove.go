@@ -25,18 +25,26 @@ type Side struct {
 
 // Plan 是要在目标上写的与各种计数（按键数）。
 type Plan struct {
-	Set []backend.MetaEntry
+	Set       []backend.MetaEntry
+	WorkEdits []backend.WorkMarkEdit
 	// Shelve 是目标上要标成搁置的分类。
 	Shelve []int
 	// Moved 是要写过去的；Kept 是目标上已经有、不覆盖的；Unmatched 是对不上的（作品不在目标书库、
-	// 分类或图源没有）；Unknown 是认不出的键。
+	// 分类或图源没有）；Unknown 是认不出的键。归组标记按作品的属性计数。
 	Moved, Kept, Unmatched, Unknown int
 }
 
 // Make 算出要写的。found 是书库对不上、另外在目标上找来的作品（来源作品号 → 目标作品号），见 Unplaced。
 // 目标上已有的键不覆盖，所以搬第二次什么也不写。
 func Make(from, to Side, found map[int]int) Plan {
+	return MakeWithGroups(from, to, found, nil)
+}
+
+// MakeWithGroups 把目标成员的个人标记按作品合并，其余键仍按 Make 的规则处理。
+func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkGroup) Plan {
 	var p Plan
+	byManga := groupsByManga(groups)
+	grouped := make(map[int64]*workImport)
 	manga := mangaMap(from.Origins, to.Origins)
 	for src, dst := range found {
 		manga[strconv.Itoa(src)] = dst
@@ -61,6 +69,15 @@ func Make(from, to Side, found map[int]int) Plan {
 		switch target.kind {
 		case 'm':
 			if id, ok := manga[target.id]; ok {
+				if group := byManga[id]; group != nil {
+					work := grouped[group.ID]
+					if work == nil {
+						work = &workImport{group: group, mangaID: id, features: make(map[string]map[string]string)}
+						grouped[group.ID] = work
+					}
+					work.add(id, feature, key, value)
+					continue
+				}
 				mapped = strconv.Itoa(id)
 			}
 		case 'c':
@@ -92,6 +109,7 @@ func Make(from, to Side, found map[int]int) Plan {
 		p.Shelve = append(p.Shelve, id)
 		p.Moved++
 	}
+	p.addWorkEdits(grouped, manga)
 	return p
 }
 

@@ -184,7 +184,8 @@ func (a *app) flightView() {
 		})
 		box.Children(func() {
 			ui.Show(live(func() bool { return a.cover(f.m) != nil }), func() {
-				ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+				img := ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover)
+				a.nsfwImage(img.Element, f.m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 	})

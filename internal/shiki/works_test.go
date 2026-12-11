@@ -380,3 +380,25 @@ func TestWorksCapabilityDiscardsStaleProbe(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkMarksAvoidsNewRoutesOnLevelSeven(t *testing.T) {
+	var unexpected atomic.Int32
+	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info" {
+			json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "fixture", APILevel: 7})
+			return
+		}
+		unexpected.Add(1)
+		http.NotFound(w, r)
+	}))
+	ctx := t.Context()
+	if _, err := se.WorkMarks(ctx); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("旧 Shiki 读取作品标记：%v", err)
+	}
+	if err := se.SetWorkMarks(ctx, []backend.WorkMarkEdit{{MangaID: 123, Feature: "favorite", Value: "1"}}); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("旧 Shiki 写入作品标记：%v", err)
+	}
+	if unexpected.Load() != 0 {
+		t.Fatalf("调用了旧 Shiki 不支持的接口")
+	}
+}

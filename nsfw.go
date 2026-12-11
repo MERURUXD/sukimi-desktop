@@ -3,13 +3,14 @@ package main
 import (
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// 作品/分类/来源 NSFW 标记存服务端全局元数据（与网页版互通，规则见 internal/marks/nsfw.go）；
+// 分类、来源及旧服务端的单部 NSFW 标记与网页版共用全局元数据。
 // 模糊开关仅存本机，Shift + H 临时全显且不持久化。
 
 // 放大一点再模糊，防止边缘透出底色；模糊半径对齐网页版 blur(18px)。
@@ -45,40 +46,118 @@ func (a *app) nsfwMarks() marks.NSFWMarks {
 	return m.nsfw
 }
 
-// 书库中同名对象含完整分类与来源信息，优先以它为准。
+// nsfwReason 判定作品标记，供菜单使用。实际封面可能另有图源警告。
 func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 	if !a.nsfwKnown() {
 		return marks.NotNSFW
 	}
-	if lib := a.mangaByID(m.id); lib != nil {
-		m = lib
+	if a.personalMarksActive() {
+		switch a.personalMarkValue(marks.NSFW, m.id) {
+		case "1":
+			return marks.NSFWManual
+		case "0":
+			return marks.NotNSFW
+		}
+		return a.personalNSFWInherited(m)
 	}
+	m = a.nsfwLibraryManga(m)
 	return a.nsfwMarks().Reason(m.id, m.categories, m.source)
 }
 
-func (a *app) isNSFW(m *manga) bool { return a.nsfwReason(m) != marks.NotNSFW }
+func (a *app) nsfwLibraryManga(m *manga) *manga {
+	if lib := a.mangaByID(m.id); lib != nil {
+		return lib
+	}
+	return m
+}
 
-// libNSFW 只用于 a.mangas 里的书库对象：省去 mangaByID 的线性查找，逐帧遍历整个书库时不至于变成平方级。
-func (a *app) libNSFW(m *manga) bool {
-	return a.nsfwKnown() && a.nsfwMarks().Reason(m.id, m.categories, m.source) != marks.NotNSFW
+func (a *app) nsfwSource(m *manga) string {
+	if m.source != "" {
+		return m.source
+	}
+	if source := a.personalSource(m.id); source != "" {
+		return source
+	}
+	return a.nsfwLibraryManga(m).source
+}
+
+func (a *app) personalNSFWInherited(m *manga) marks.NSFWReason {
+	k := a.nsfwMarks()
+	if work := a.personalWork(m.id); work != nil {
+		return a.workNSFWInherited(k, work)
+	}
+	m = a.nsfwLibraryManga(m)
+	source := a.nsfwSource(m)
+	reason := k.Inherited(m.categories, source)
+	if reason == marks.NotNSFW && a.marks.personal.adult[source] {
+		return marks.NSFWSource
+	}
+	return reason
+}
+
+func (a *app) workNSFWInherited(k marks.NSFWMarks, work *backend.Work) marks.NSFWReason {
+	reason := marks.NotNSFW
+	for _, id := range work.MangaIDs {
+		if m := a.mangaByID(id); m != nil {
+			switch k.Inherited(m.categories, m.source) {
+			case marks.NSFWCategory:
+				return marks.NSFWCategory
+			case marks.NSFWSource:
+				reason = marks.NSFWSource
+			}
+		}
+		if src := a.personalSource(id); k.Sources[src] || a.marks.personal.adult[src] {
+			reason = marks.NSFWSource
+		}
+	}
+	return reason
+}
+
+func (a *app) isNSFW(m *manga) bool {
+	if a.workNSFW(m) {
+		return true
+	}
+	// 作品放行只覆盖聚合判定，实际封面仍受用户设置的整源警告保护。
+	source := a.nsfwSource(m)
+	return a.nsfwKnown() && (a.marks.personal.adult[source] || a.personalWork(m.id) != nil && a.nsfwMarks().Sources[source])
+}
+
+func (a *app) workNSFW(m *manga) bool {
+	return !a.personalMarksKnown() || a.personalMarksActive() && !a.nsfwKnown() || a.nsfwReason(m) != marks.NotNSFW
 }
 
 // nsfwKnown：可以按标记判断了。整个分类、图源标的 NSFW 要靠书库里的分类和图源，
 // 首页、本周更新等处的作品对象不带这些；标记快照可能比书库先到，书库没到时还判断不全。
 func (a *app) nsfwKnown() bool {
-	return a.libraryLoaded && a.marksShown(marks.NSFW)
+	return a.personalMarksKnown() && a.libraryLoaded && (!a.personalMarksActive() || !a.libraryStale) && a.marksShown(marks.NSFW)
 }
 
-// 判断不全时（标记没读到也没有上次存下的，或书库还没到）先全部模糊，避免未遮挡封面闪现；取不到账号时跳过。
-func (a *app) nsfwBlurred(m *manga) bool {
-	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
-		return false
-	}
-	if !a.nsfwKnown() {
-		return !a.marks.noUser
-	}
-	return a.isNSFW(m)
+func (a *app) nsfwPending() bool {
+	return !a.personalMarksKnown() || !a.marks.noUser && !a.nsfwKnown()
 }
+
+type nsfwCoverState int
+
+const (
+	nsfwCoverClear nsfwCoverState = iota
+	nsfwCoverBlur
+	nsfwCoverPending
+)
+
+func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
+	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
+		return nsfwCoverClear
+	}
+	if a.nsfwPending() {
+		return nsfwCoverPending
+	}
+	if a.isNSFW(m) {
+		return nsfwCoverBlur
+	}
+	return nsfwCoverClear
+}
+
+func (a *app) nsfwBlurred(m *manga) bool { return a.nsfwCoverState(m) != nsfwCoverClear }
 
 // homeHidden：首页里不出现的 NSFW 作品（同网页版「隐藏 NSFW 内容」，Shift + H 临时显示时也放开）。
 // 统计照算，只从列出作品的地方去掉。
@@ -86,13 +165,11 @@ func (a *app) homeHidden(m *manga) bool {
 	if !a.cfg.nsfwHide() || a.nsfwRevealed {
 		return false
 	}
-	return a.homeHidePending() || a.isNSFW(m)
+	return a.homeHidePending() || a.workNSFW(m)
 }
 
-// 开着隐藏时，书库和标记都到了才判断得全（整个分类、图源标的 NSFW 要靠书库里的分类和图源，首页各查询不带这些），
-// 之前一律先不列，免得敏感作品先露一下；取不到账号、标记用不了时不拦。书库载入成功后总会接着读标记。
 func (a *app) homeHidePending() bool {
-	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marks.noUser && !a.nsfwKnown()
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && a.nsfwPending()
 }
 
 // homeHideKey 变了，首页按作品筛过的缓存就要重算。
@@ -120,18 +197,27 @@ func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Eleme
 	)
 }
 
-// nsfwBlurLevel 是随 show 渐变的模糊程度：0 清晰，1 全模糊。起始值取此刻应有的状态，
-// 换一部作品即重新建立，NSFW 封面第一帧就是全模糊，不会从上一部的清晰状态渐变过去。
+// 判定尚未完成时立即模糊，悬停只在判定完成后改变动画目标。
 func (a *app) nsfwBlurLevel(m *manga, show func() bool) *ui.Animated {
-	want := live(func() float32 {
-		if (show != nil && show()) || !a.nsfwBlurred(m) {
-			return 0
+	type blurTarget struct {
+		state nsfwCoverState
+		level float32
+	}
+	want := live(func() blurTarget {
+		state := a.nsfwCoverState(m)
+		if state == nsfwCoverClear || state == nsfwCoverBlur && show != nil && show() {
+			return blurTarget{state: state}
 		}
-		return 1
+		return blurTarget{state: state, level: 1}
 	})
-	k := ui.NewAnimated(ui.Untrack(want), nsfwBlurAnim)
-	// 减少动画时 Animated 自己直接跳到目标
-	ui.Watch(want, func(target, _ float32) { k.Set(target) })
+	k := ui.NewAnimated(ui.Untrack(want).level, nsfwBlurAnim)
+	ui.Watch(want, func(target, prev blurTarget) {
+		if target.state == nsfwCoverPending || target.level > 0 && prev.state == nsfwCoverClear {
+			k.Jump(target.level)
+			return
+		}
+		k.Set(target.level)
+	})
 	return k
 }
 
@@ -150,9 +236,21 @@ func (a *app) toggleNSFWReveal() {
 	}
 }
 
-// 与分类/来源继承结果一致时删掉手动覆盖键，对齐网页版 setManga。
+// 与作品的继承判定一致时删除手动键。实际封面的图源警告单独应用。
+func (a *app) personalNSFWWriteValue(m *manga, want bool) string {
+	inherited := a.personalNSFWInherited(m) != marks.NotNSFW
+	switch {
+	case inherited == want:
+		return ""
+	case want:
+		return "1"
+	default:
+		return "0"
+	}
+}
+
 func (a *app) setNSFW(ms []*manga, want bool) {
-	if !a.marksReady(marks.NSFW) {
+	if !a.marksReady(marks.NSFW) || !a.personalMarksKnown() {
 		return
 	}
 	// 单部的值要和分类、图源继承来的比（Write），快照里的分类可能过时，会写成删掉
@@ -160,12 +258,19 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		a.say(a.messages().LibraryStillRefreshing())
 		return
 	}
+	failed := func(err error) {
+		if err != nil {
+			a.fail(a.messages().LibraryNSFWMarkFailed(errorDetail(a.messages(), err)))
+		}
+	}
+	if a.personalMarksActive() {
+		a.writePersonalNSFW(ms, want, failed)
+		return
+	}
 	k := a.nsfwMarks()
 	groups := map[string][]string{} // value -> keys，"" 表示删除
 	for _, m := range ms {
-		if lib := a.mangaByID(m.id); lib != nil {
-			m = lib
-		}
+		m = a.nsfwLibraryManga(m)
 		v := k.Write(m.categories, m.source, want)
 		has := ""
 		if manual, ok := k.Manga[m.id]; ok {
@@ -176,11 +281,6 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		}
 		if v != has {
 			groups[v] = append(groups[v], marks.NSFWMangaKey(m.id))
-		}
-	}
-	failed := func(err error) {
-		if err != nil {
-			a.fail(a.messages().LibraryNSFWMarkFailed(errorDetail(a.messages(), err)))
 		}
 	}
 	for _, v := range []string{"1", "0", ""} {
@@ -224,9 +324,9 @@ func (a *app) writeNSFWWhole(key string, on bool, what nsfwWholeKind) {
 
 func (a *app) nsfwKeyPending(key string) bool { return a.marks.pending[key] }
 
-// 源于分类或来源时，点击将写入单部放行覆盖；标记未就绪时不显示。
+// 源于分类或来源时，点击将写入作品放行覆盖。
 func (a *app) nsfwMenuItem(m *manga) []menuItem {
-	if !a.marksReady(marks.NSFW) {
+	if !a.marksReady(marks.NSFW) || !a.personalMarksKnown() {
 		return nil
 	}
 	messages := a.messages()
@@ -244,7 +344,7 @@ func (a *app) nsfwMenuItem(m *manga) []menuItem {
 
 func (a *app) allNSFW(ms []*manga) bool {
 	for _, m := range ms {
-		if !a.isNSFW(m) {
+		if a.nsfwReason(m) == marks.NotNSFW {
 			return false
 		}
 	}

@@ -31595,13 +31595,13 @@ func (msgs Messages) LabIconNameX() string {
 	return Catalog.Format(msgs.locale, "labIconNameX", nil)
 }
 
-// SettingsBackupWorksOmitted says "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。"
+// SettingsBackupWorksOmitted says "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki …"
 // in the language the app shows.
 func SettingsBackupWorksOmitted(count int) string {
 	return i18n.Say(func(l string) string { return In(l).SettingsBackupWorksOmitted(count) })
 }
 
-// SettingsBackupWorksOmitted says "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。"
+// SettingsBackupWorksOmitted says "Mihon 备份会按来源恢复。{count, plural, other {# 个作品分组}}及其作品标记需要通过 Shiki …"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupWorksOmitted(count int) string {
 	return Catalog.Format(msgs.locale, "settingsBackupWorksOmitted", map[string]any{"count": count})
