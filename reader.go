@@ -136,7 +136,7 @@ type reader struct {
 	home    *detail
 	rt      *route
 	reroute map[step]rerouted
-	// unfinished 是换上新路径时离开、却不算读完的那一话（换了它的版本、回到换来源之前）：
+	// unfinished 是换上新路径时离开、却不算读完的那一话（见 rerouted.finish）：
 	// 离开它时不按先后补记读完，换话一落地（trackProgress）就清掉
 	unfinished    step
 	hint          routeHint
@@ -526,7 +526,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if rerouting && r.rt != nil {
 					r.rt.path = re.path
 					a.setHint(re.hint)
-					if re.keep {
+					if !re.finish {
 						r.unfinished = r.cur
 					}
 				}

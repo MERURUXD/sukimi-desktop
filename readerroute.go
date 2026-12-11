@@ -232,15 +232,12 @@ func (a *app) followRoute() {
 type rerouted struct {
 	path workch.Path
 	hint routeHint
-	keep bool // 离开原来那一话不算读完：换的是它的版本，或者退回换来源之前，不是读完往后走
+	// finish 说离开原来那一话算不算读完。只有读完往后走（「下一话」、读完后在候选里选下一话）才算；
+	// 换版本、回头、选别的章节、跳过重复都不算，离开时不按先后补记读完
+	finish bool
 }
 
-// walk 换到 to 这一话；页取到、换上时路径才换成 path：没取到就还在原来那一话，路径也不变。
-func (a *app) walk(to step, path workch.Path, hint routeHint) {
-	a.reroute(to, rerouted{path: path, hint: hint})
-}
-
-// reroute 同 walk，带上离开原来那一话算不算读完。
+// reroute 换到 to 这一话；页取到、换上时路径才换成 re.path：没取到就还在原来那一话，路径也不变。
 func (a *app) reroute(to step, re rerouted) {
 	r := a.reader
 	if to == r.here() {
@@ -302,7 +299,7 @@ func (a *app) stepNext() {
 			a.goChapter(o.to)
 		}
 	case o.kind == onGo:
-		a.walk(o.to, rt.path.Enter(rt.unified(), o.next.Step), hintOf(o.to, o.next))
+		a.reroute(o.to, rerouted{path: rt.path.Enter(rt.unified(), o.next.Step), hint: hintOf(o.to, o.next), finish: true})
 	default:
 		a.stopAt(s, o)
 	}
@@ -333,7 +330,7 @@ func (a *app) stepPrev() {
 	r := a.reader
 	if rt := r.rt; rt != nil {
 		if st, to, ok := rt.back(r.here()); ok {
-			a.walk(to, rt.path.Enter(rt.unified(), st), routeHint{})
+			a.reroute(to, rerouted{path: rt.path.Enter(rt.unified(), st)})
 		}
 		return
 	}
@@ -346,7 +343,7 @@ func (a *app) stepPrev() {
 func (a *app) pickChapter(s step) {
 	r := a.reader
 	if rt := r.rt; rt != nil {
-		a.walk(s, rt.path.Restart(rt.unified(), ref(s)), routeHint{})
+		a.reroute(s, rerouted{path: rt.path.Restart(rt.unified(), ref(s))})
 		return
 	}
 	a.goChapter(s)
@@ -407,16 +404,16 @@ func (a *app) pickRoute(ask *routeAsk, c workch.Step) {
 	if ask.kind == askExtras {
 		// 刚进这一话时提示的番外排在它前面：回头看，这一话不算读完，看完番外还会接着读它
 		p, back := rt.path.Detour(u, ref(ask.at), c)
-		a.reroute(to, rerouted{path: p, keep: back})
+		a.reroute(to, rerouted{path: p, finish: !back})
 		return
 	}
 	if ask.kind == askVersion {
 		if p, ok := rt.path.SwitchVersion(u, ref(ask.at), c.Ref); ok {
-			a.reroute(to, rerouted{path: p, keep: true})
+			a.reroute(to, rerouted{path: p})
 		}
 		return
 	}
-	a.walk(to, rt.path.Enter(u, c), routeHint{})
+	a.reroute(to, rerouted{path: rt.path.Enter(u, c), finish: true})
 }
 
 // routeFix 是纠错菜单里的一项。都只改本次阅读的路径，不标已读、不写服务端。
@@ -467,7 +464,7 @@ func (a *app) fixRoute(f routeFix) {
 	case fixBack:
 		if p, st, ok := rt.path.BeforeSwitch(u, ref(s)); ok {
 			if to, ok := rt.at(st.Ref); ok {
-				a.reroute(to, rerouted{path: p, keep: true})
+				a.reroute(to, rerouted{path: p})
 			}
 		}
 	case fixPick:
@@ -486,7 +483,7 @@ func (a *app) skipDuplicate(s step) {
 	p := rt.path.Skip(rt.unified(), ref(s))
 	o := rt.plan(p, s)
 	if o.kind == onGo {
-		a.walk(o.to, p.Enter(rt.unified(), o.next.Step), hintOf(o.to, o.next))
+		a.reroute(o.to, rerouted{path: p.Enter(rt.unified(), o.next.Step), hint: hintOf(o.to, o.next)})
 		return
 	}
 	rt.path = p
