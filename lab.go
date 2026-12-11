@@ -169,6 +169,7 @@ type labState struct {
 	chartData *labChartData
 	homeData  *labHomeData
 	trackData *labTrackData
+	workLinks *labWorkLinkData
 
 	// Motion
 	springFired   bool

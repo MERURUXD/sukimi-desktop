@@ -60,6 +60,7 @@ try {
         'github.com/kubai087/kubai-icons (icons and ported motion)' = 'resources/ported/kubai-icons'
         'Space Grotesk (font)' = 'resources/fonts/spacegrotesk'
         'Noto Sans SC (font, subset)' = 'resources/fonts/notosanssc'
+        'OpenCC (dictionary data)' = 'internal/hanzi/opencc'
     }
     foreach ($component in $ported.Keys) {
         $licenses[$component] = @{}

@@ -136,30 +136,35 @@ func (a *app) removeLibrary(ids []int) {
 				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return
 			}
-			removed := map[int]bool{}
-			if a.removedLibrary == nil {
-				a.removedLibrary = map[int]bool{}
-			}
-			for _, id := range ids {
-				removed[id] = true
-				a.removedLibrary[id] = true
-			}
-			if a.strays == nil {
-				a.strays = map[int]*manga{}
-			}
-			for _, m := range a.mangas {
-				if removed[m.id] {
-					a.strays[m.id] = m
-				}
-			}
-			a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
-			a.indexTags()
-			a.leaveEmptyLibraryCategory()
-			a.homeStale() // 更新页仅展示书库内作品，移出后需标记陈旧以重取
+			a.droppedFromLibrary(ids)
 			a.removeConfirm = nil
 			if a.picking {
 				a.togglePicking()
 			}
 		}
 	})
+}
+
+// droppedFromLibrary 记下服务端已移出书库的条目：留作临时对象，界面不必等重载。
+func (a *app) droppedFromLibrary(ids []int) {
+	removed := map[int]bool{}
+	if a.removedLibrary == nil {
+		a.removedLibrary = map[int]bool{}
+	}
+	for _, id := range ids {
+		removed[id] = true
+		a.removedLibrary[id] = true
+	}
+	if a.strays == nil {
+		a.strays = map[int]*manga{}
+	}
+	for _, m := range a.mangas {
+		if removed[m.id] {
+			a.strays[m.id] = m
+		}
+	}
+	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
+	a.indexTags()
+	a.leaveEmptyLibraryCategory()
+	a.homeStale() // 更新页仅展示书库内作品，移出后需标记陈旧以重取
 }

@@ -21,6 +21,7 @@ func (l *labState) composePage() {
 		l.composeDetail()
 	})
 	l.chapterSpecimens()
+	l.workLinkSpecimens()
 }
 
 func (l *labState) composeSettings() {

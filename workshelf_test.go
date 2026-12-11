@@ -92,10 +92,11 @@ func TestWorkShelfLoadsSourceRowsOnlyWhenNeeded(t *testing.T) {
 }
 
 func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
-	const alternateTitle = "星海单行本"
+	const primaryTitle, alternateTitle = "星海旅团", "星海旅團"
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	seed := shikiBook()
+	seed.Manga[0].Title = primaryTitle
 	seed.Sources = append(seed.Sources, shikitest.Source{Name: "虚构单行本图源", SourceID: 4343})
 	seed.Manga = append(seed.Manga, shikitest.Manga{
 		Source: 4343, URL: "/a/volume", Title: alternateTitle, Favorite: true,
@@ -117,28 +118,26 @@ func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("两张来源卡片", func() bool {
-		return h.tt.HasExactText("星海") && h.tt.HasExactText(alternateTitle)
+		return h.tt.HasExactText(primaryTitle) && h.tt.HasExactText(alternateTitle)
 	})
-	h.click("星海")
+	h.click(primaryTitle)
 	h.until("来源操作已启用", func() bool {
 		return h.a.detail != nil && h.a.detail.work != nil && h.a.detail.work.supported && !h.a.detail.work.loading
 	})
 	h.click(zh.DetailMoreActions())
 	h.until("作品来源入口", func() bool { return h.tt.HasText(zh.WorkSources()) })
 	h.click(zh.WorkSources())
-	h.until("关联来源入口", func() bool { return h.tt.HasText(zh.WorkLinkSource()) })
-	h.click(zh.WorkLinkSource())
-	h.until("单行本候选", func() bool { return h.tt.HasText(alternateTitle) })
-	h.click(alternateTitle)
+	h.until("书库里繁简同名的候选", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) && h.tt.HasText(zh.WorkVariantTitle()) })
+	h.click(zh.WorkLinkNamed(joinNonEmpty(" · ", alternateTitle, "虚构单行本图源")))
 	h.until("作品卡和详情都收到关联", func() bool {
 		d := h.a.detail
 		return d != nil && d.work.work.ID != 0 && !d.work.loading && len(h.a.libraryShelfManga()) == 1
 	})
 	work, err := admin.WorkForManga(ctx, ids[alternateTitle])
-	if err != nil || work.PrimaryMangaID != ids["星海"] || len(work.MangaIDs) != 2 {
+	if err != nil || work.PrimaryMangaID != ids[primaryTitle] || len(work.MangaIDs) != 2 {
 		t.Fatalf("关联结果 %+v, %v", work, err)
 	}
-	h.click(alternateTitle)
+	h.click(zh.WorkSwitch())
 	h.until("打开单行本及其实际章节", func() bool {
 		d := h.a.detail
 		return d != nil && d.m.id == int(ids[alternateTitle]) && len(d.chapters) == 1 && d.chapters[0].name == "卷一"

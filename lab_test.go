@@ -963,3 +963,34 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 		t.Fatal("点阅读路径样例进了阅读器")
 	}
 }
+
+// 作品来源与关联的样例不在宿主的书库和详情里：读、切换、关联都不动作，⋯ 只弹出菜单给人看。
+func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
+	t.Cleanup(tt.Close)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { lab.page = labCompose })()
+	tt.Frame()
+	for _, text := range []string{zh.WorkSourcesCount(3), zh.WorkMaybeSame(), zh.WorkBestMatches(), zh.WorkVariantTitle(),
+		zh.WorkLinked(), zh.WorkSearchFailedSources(1, "月見書房"), zh.LibrarySameTitleVariant(), zh.LibrarySameTitleLink()} {
+		if _, ok := tt.Find(text); !ok {
+			t.Fatalf("作品来源样例里没有 %q", text)
+		}
+	}
+	for _, label := range []string{zh.WorkReadThisSource(), zh.WorkSwitch(), zh.WorkLinkNamed("雨夜郵差 · 竹林书屋"),
+		zh.WorkLinkNamed("雨夜邮差 外传 · 竹林书屋"), zh.LibrarySameTitleLink()} {
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("点 %q：%v", label, err)
+		}
+		tt.Frame()
+	}
+	ld := lab.workLinks
+	if lab.host.reader != nil || lab.host.screen == screenReader || ld.search.work.linking != 0 || ld.single.work.linking != 0 ||
+		ld.multi.work.writing || ld.same.phase != libraryAddConfirm {
+		t.Fatal("点样例里的按钮动了宿主")
+	}
+}

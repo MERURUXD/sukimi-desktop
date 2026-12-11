@@ -3740,7 +3740,7 @@
   "settingsBackupWorksOmitted": "有 {count, plural, other {# 个作品分组}}只能通过 Shiki 整库备份保留。Mihon 备份会按来源恢复。",
   "workSources": "作品来源",
   "workLinkSource": "关联来源",
-  "workSearchSources": "搜索书名或来源",
+  "workSearchSources": "搜索书名",
   "workNoMatches": "没有匹配的已知来源条目",
   "workPrimary": "首选来源",
   "workCurrent": "正在查看",
@@ -3768,5 +3768,194 @@
   "workActivitySessions": "{count, plural, other {阅读 # 次}}",
   "workActivityPages": "{count, plural, other {阅读 # 页}}",
   "workNoHistory": "还没有阅读记录",
-  "workMoreHistory": "加载更多记录"
+  "workMoreHistory": "加载更多记录",
+  "workSourcesSingle": "目前只有 1 个来源",
+  "@workSourcesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workSourcesCount": "{count, plural, other {# 个来源合为一部作品}}",
+  "workPrimaryTag": "首选",
+  "workRead": "阅读",
+  "workSwitch": "切换",
+  "@workSourceActions": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workSourceActions": "{name} 的更多操作",
+  "workMaybeSame": "书库里可能是同一部",
+  "workVariantTitle": "繁简同名",
+  "workLink": "关联",
+  "@workLinkNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workLinkNamed": "关联 {name}",
+  "workSearchAll": "在所有图源中搜索",
+  "workSearchAllHint": "找到同一部作品的其他来源，繁简书名都能搜到",
+  "workLinkHint": "关联后，各来源的章节合并在一个列表里，可以随时换来源阅读。",
+  "workLinkMore": "关联其他来源",
+  "workLinkMoreHint": "在所有图源中搜索同一部作品",
+  "workUnlinkPrimaryHint": "它是首选来源，先选一个新的首选",
+  "@workUnlinkKeeps": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workUnlinkKeeps": "{name} 的条目仍留在书库，阅读进度和下载都不受影响。",
+  "@workAlsoSearching": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "workAlsoSearching": "也在搜「{title}」",
+  "@workSearchProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workSearchProgress": "已搜 {done} / {total}",
+  "workBestMatches": "最可能是同一部",
+  "@workCurrentSourceGroup": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "workCurrentSourceGroup": "{source} · 当前来源",
+  "workLinked": "已关联",
+  "workLinkingAdd": "正在加入书库并关联…",
+  "workLinking": "正在关联…",
+  "@workSearchFailedSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "workSearchFailedSources": "{count, plural, other {# 个图源没搜成：{names}}}",
+  "@workSearchEmpty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "workSearchEmpty": "{count, plural, other {# 个图源里没有「{query}」}}",
+  "@workSearchEmptyAlsoTried": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "workSearchEmptyAlsoTried": "也搜过「{title}」。可以试试更短的书名，或者搜全部语言的图源。",
+  "workSearchEmptyHint": "可以试试更短的书名，或者搜全部语言的图源。",
+  "workSearchAllLanguages": "搜索全部语言",
+  "workNoSources": "没有可以搜索的图源",
+  "@workLinkedToast": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "workLinkedToast": "已把 {source} 的条目关联到这部作品",
+  "workUndo": "撤销",
+  "workUndone": "已撤销关联",
+  "@workUndoFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "workUndoFailed": "没能撤销关联：{detail}",
+  "@workLinkAddedButFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "workLinkAddedButFailed": "{name} 已加入书库，但没能关联：{detail}",
+  "librarySameTitleQuestion": "书库里已有这部作品？",
+  "librarySameTitleVariant": "繁简转换后书名相同",
+  "@librarySameTitlePick": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "librarySameTitlePick": "{count, plural, other {找到 # 部同名，选一部关联}}",
+  "librarySameTitleAdding": "正在加入",
+  "librarySameTitleInLibrary": "书库中的同名作品",
+  "@librarySameTitleSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "librarySameTitleSources": "{count, plural, other {已有 # 个来源}}",
+  "librarySameTitleLinkHint": "关联后两个来源算同一部作品：书库只显示一张卡片，章节合并在一个列表里，可以随时换来源读。",
+  "librarySameTitleMigrateProgress": "迁移进度…",
+  "librarySameTitleLink": "关联到这部作品",
+  "librarySameTitleLinkPicked": "关联到所选作品",
+  "@librarySameTitleLinked": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySameTitleLinked": "已加入书库，并关联到「{title}」",
+  "librarySameTitleOpenWork": "打开作品",
+  "librarySameTitleLater": "稍后再说",
+  "librarySameTitleRetryLink": "重试关联",
+  "@librarySameTitleLinkFailed": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySameTitleLinkFailed": "{title} 已加入书库，但没能关联：{detail}。可以重试，或者先关掉，之后在作品来源里关联。",
+  "workBack": "返回",
+  "labWorkSourcesMulti": "作品来源 · 多个来源",
+  "labWorkSourcesSingle": "作品来源 · 单来源，书库里有同名",
+  "labWorkLinkResults": "关联来源 · 跨图源搜索结果",
+  "labSameTitleLink": "加入书库 · 同名时关联"
 }

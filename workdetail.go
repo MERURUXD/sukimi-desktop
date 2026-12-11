@@ -46,8 +46,16 @@ type workDetail struct {
 	mode              workSheetMode
 	search            string
 	unlinkID          int
+	unlinkPick        int // 解除首选来源时选的新首选
 	activitySupported bool
 	activity          *workActivity
+
+	// 关联来源的全局搜索
+	link       *workLinkSearch
+	linkAll    bool         // 搜全部语言的图源
+	linking    int          // 正在关联的条目，0 为没有
+	linkAdding bool         // 正在关联的条目要先加入书库
+	linked     map[int]bool // 这次打开后刚关联上、服务端成员集还没刷新到的
 
 	// 统一章节视图，只在有几个成员时用
 	view     int             // 章节列表看哪个来源：0 为全部来源，否则是那个成员的作品号（原始列表）
@@ -127,7 +135,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 				switch w.mode {
 				case workSheetActivity:
 					a.showWorkActivity(d)
-				case workSheetDissolve, workSheetUnlink, workSheetLink:
+				case workSheetDissolve, workSheetUnlink:
 					if changed {
 						w.mode, w.actionErr = workSheetSources, locales.Messages.WorkChanged
 					}
@@ -142,56 +150,11 @@ func (a *app) openWorkSources(d *detail) {
 		return
 	}
 	w := d.work
-	w.open, w.mode, w.search, w.actionErr = true, workSheetSources, "", nil
+	a.closeWorkLink(d)
+	w.open, w.search = true, ""
 	if !w.loading {
 		a.refreshWorkDetail(d)
 	}
-}
-
-type workLinkChoice struct {
-	id            int
-	title, source string
-	inLibrary     bool
-}
-
-func (a *app) workLinkChoices(d *detail, query string) []workLinkChoice {
-	var choices []workLinkChoice
-	seen := map[int]bool{d.m.id: true}
-	for _, id := range d.work.work.MangaIDs {
-		seen[id] = true
-	}
-	query = strings.ToLower(strings.TrimSpace(query))
-	names := map[string]string{}
-	if a.browse != nil {
-		for _, source := range a.browse.sources {
-			names[source.id] = source.name
-		}
-	}
-	if a.search != nil {
-		for _, hit := range a.search.hits {
-			names[hit.src.id] = hit.src.name
-		}
-	}
-	add := func(m *manga, inLibrary bool) {
-		if seen[m.id] {
-			return
-		}
-		seen[m.id] = true
-		source := workSourceName(m.sourceName, workSourceName(names[m.source], m.source))
-		if strings.Contains(strings.ToLower(m.title+" "+source), query) {
-			choices = append(choices, workLinkChoice{m.id, m.title, source, inLibrary})
-		}
-	}
-	for _, m := range a.mangas {
-		add(m, true)
-	}
-	for _, m := range a.strays {
-		add(m, false)
-	}
-	slices.SortFunc(choices, func(a, b workLinkChoice) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.title), strings.ToLower(b.title)), cmp.Compare(a.source, b.source), cmp.Compare(a.id, b.id))
-	})
-	return choices
 }
 
 type workWrite func(context.Context, backend.Works) error
@@ -235,46 +198,39 @@ func replaceWorkMembers(ctx context.Context, works backend.Works, w backend.Work
 	return err
 }
 
-func (a *app) linkWorkSource(d *detail, choice workLinkChoice) {
-	if choice.id == d.m.id {
-		return
-	}
-	current, candidate := d.m.id, choice.id
-	primary := current
-	if !a.inLibrary(d.m) && choice.inLibrary {
-		primary = candidate
-	}
-	a.writeWork(d, func(ctx context.Context, works backend.Works) error {
-		return linkWorkMembers(ctx, works, current, candidate, primary)
-	})
+func linkWorkMembers(ctx context.Context, works backend.Works, current, candidate, primary int) error {
+	_, err := linkWork(ctx, works, current, candidate, primary)
+	return err
 }
 
-func linkWorkMembers(ctx context.Context, works backend.Works, current, candidate, primary int) error {
+// linkWork 把两个条目放进同一部作品：一方已在作品里就并进去，都不在就新建；created 说是否新建了作品。
+// primary 只在新建时用，已有作品保留原来的首选。
+func linkWork(ctx context.Context, works backend.Works, current, candidate, primary int) (created bool, err error) {
 	w, err := workForManga(ctx, works, current)
 	if err != nil {
-		return err
+		return false, err
 	}
 	other, err := workForManga(ctx, works, candidate)
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch {
 	case w.ID != 0 && other.ID != 0:
 		if w.ID == other.ID {
-			return nil
+			return false, nil
 		}
-		return catalogError(locales.Messages.WorkDifferentGroups)
+		return false, catalogError(locales.Messages.WorkDifferentGroups)
 	case w.ID != 0:
-		return replaceWorkMembers(ctx, works, w, w.PrimaryMangaID, append(slices.Clone(w.MangaIDs), candidate))
+		return false, replaceWorkMembers(ctx, works, w, w.PrimaryMangaID, append(slices.Clone(w.MangaIDs), candidate))
 	case other.ID != 0:
-		return replaceWorkMembers(ctx, works, other, other.PrimaryMangaID, append(slices.Clone(other.MangaIDs), current))
+		return false, replaceWorkMembers(ctx, works, other, other.PrimaryMangaID, append(slices.Clone(other.MangaIDs), current))
 	default:
 		ids := []int{current, candidate}
 		if primary == candidate {
 			ids[0], ids[1] = ids[1], ids[0]
 		}
 		_, err := works.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: primary, MangaIDs: ids})
-		return err
+		return err == nil, err
 	}
 }
 
@@ -303,7 +259,7 @@ func (a *app) unlinkWorkSource(d *detail, id, primary int) {
 	} else if len(remaining) == 1 {
 		primary = remaining[0]
 	} else if !slices.Contains(remaining, primary) {
-		d.work.mode, d.work.unlinkID = workSheetUnlink, id
+		d.work.mode, d.work.unlinkID, d.work.unlinkPick = workSheetUnlink, id, remaining[0]
 		return
 	}
 	a.writeWork(d, func(ctx context.Context, works backend.Works) error {
@@ -378,19 +334,16 @@ func (a *app) workDetailSheet(d *detail) {
 		backdrop.Key("work-sources")
 		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(82)), style.Padding(16, 12), style.Gap(12), style.Radius(sheetR))).Label(m.WorkSources())
-		sheetHead(live(func() string {
-			switch w.mode {
-			case workSheetLink:
-				return m.WorkLinkSource()
-			case workSheetUnlink:
-				return m.WorkChoosePrimary()
-			case workSheetChooseRead:
-				return m.WorkChooseSource()
-			case workSheetActivity:
-				return m.WorkActivity()
-			}
-			return m.WorkSources()
-		}), act(func() { w.open = false }))
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Show(live(func() bool { return w.mode == workSheetLink || w.mode == workSheetUnlink }), func() {
+				kitIconButton(m.WorkBack(), iconBack, kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
+					Style(style.Width(30), style.Height(30), style.Radius(15)).
+					OnClick(act(func() { a.closeWorkLink(d) }))
+			})
+			ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				sheetHead(live(func() string { return a.workSheetTitle(d, m) }), act(func() { w.open = false }))
+			})
+		})
 		type content struct {
 			mode    workSheetMode
 			writing bool
@@ -403,13 +356,15 @@ func (a *app) workDetailSheet(d *detail) {
 			switch view.mode {
 			case workSheetLink:
 				a.workLinkView(d, m)
-			case workSheetUnlink, workSheetChooseRead:
-				a.workPickView(d, m, view.mode)
+			case workSheetUnlink:
+				a.workUnlinkView(d, m)
+			case workSheetChooseRead:
+				a.workPickView(d, m)
 			case workSheetDissolve:
 				ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
 				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 					softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
-					softPill(m.WorkDissolve()).OnClick(act(func() { a.dissolveWork(d) }))
+					kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).OnClick(act(func() { a.dissolveWork(d) }))
 				})
 			case workSheetActivity:
 				a.workActivityView(d, m)
@@ -420,77 +375,233 @@ func (a *app) workDetailSheet(d *detail) {
 	})
 }
 
+func (a *app) workSheetTitle(d *detail, m locales.Messages) string {
+	w := d.work
+	switch w.mode {
+	case workSheetLink:
+		return m.WorkLinkSource()
+	case workSheetUnlink:
+		for _, sum := range workSheetMembers(w) {
+			if sum.ID == w.unlinkID {
+				return m.WorkUnlinkNamed(workSourceName(sum.SourceName, sum.SourceID))
+			}
+		}
+		return m.WorkChoosePrimary()
+	case workSheetChooseRead:
+		return m.WorkChooseSource()
+	case workSheetActivity:
+		return m.WorkActivity()
+	}
+	return m.WorkSources()
+}
+
 func (a *app) workSourcesView(d *detail, m locales.Messages) {
 	w := d.work
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	ui.Dynamic(func() {
 		epoch.Get()
 		if w.actionErr != nil {
 			problemLine(w.actionErr(m), nil)
 		}
 		switch {
-		case w.loading:
+		case w.loading && !w.checked:
 			spinner().Label(m.CommonLoading())
 		case w.loadErr != nil:
 			problemLine(m.WorkLoadFailed(errorDetail(m, w.loadErr)), act(func() { a.refreshWorkDetail(d) }))
 		case !w.supported:
 			emptyBlock(m.WorkUnavailable(), "")
 		default:
-			if w.work.ID != 0 {
-				workList(func() {
-					for _, sum := range workSheetMembers(w) {
-						a.workSourceRow(d, sum, m)
-					}
-				})
+			members := workSheetMembers(w)
+			multi := len(members) > 1
+			sub := m.WorkSourcesSingle()
+			if multi {
+				sub = m.WorkSourcesCount(len(members))
 			}
-			ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-				softPill(m.WorkLinkSource()).OnClick(act(func() {
-					w.mode, w.search, w.actionErr = workSheetLink, "", nil
-				}))
-				if w.work.ID != 0 {
-					if w.activitySupported {
-						softPill(m.WorkActivity()).OnClick(act(func() { a.showWorkActivity(d) }))
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
+			workList(func() {
+				if len(members) == 0 {
+					a.workSourceRow(d, a.workCurrentSummary(d), m)
+				}
+				for _, sum := range members {
+					a.workSourceRow(d, sum, m)
+				}
+				if !multi {
+					if candidates := a.workSameTitleCandidates(d); len(candidates) > 0 {
+						workLinkLabel(m.WorkMaybeSame())
+						for _, cand := range candidates {
+							a.workCandidateRow(d, cand, m)
+						}
 					}
-					softPill(m.WorkDissolve()).OnClick(act(func() { w.mode = workSheetDissolve }))
 				}
 			})
+			if multi {
+				workAddRow(m.WorkLinkMore(), m.WorkLinkMoreHint(), act(func() { a.startWorkLink(d) }))
+			} else {
+				workAddRow(m.WorkSearchAll(), m.WorkSearchAllHint(), act(func() { a.startWorkLink(d) }))
+				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+			}
+			// 只剩一个成员的分组也能解散
+			if w.work.ID != 0 {
+				ui.Box().Style(style.Height(1), style.Background(kitTokens().Border), style.Margin(0, 8))
+				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
+					if w.activitySupported {
+						kitButton(m.WorkActivity(), kitButtonOpts{Variant: btnLink, Icon: iconHistory}).OnClick(act(func() { a.showWorkActivity(d) }))
+					}
+					ui.Spacer()
+					workDangerLink(m.WorkDissolve(), errText(t), func() { w.mode = workSheetDissolve })
+				})
+			}
 		}
 	})
 }
 
+// workCurrentSummary 是还没进作品分组时正在看的条目，按服务端成员的样子排版。
+func (a *app) workCurrentSummary(d *detail) backend.Manga {
+	return backend.Manga{
+		ID: d.m.id, Title: d.m.title, SourceID: cmp.Or(d.sourceID, d.m.source), SourceName: cmp.Or(d.source, d.m.sourceName),
+		Chapters: len(d.chapters), Unread: d.m.unread,
+	}
+}
+
+// workDangerLink 是文字样式的危险操作（解散作品分组）：和 btnLink 一样大小，文字用报错色。
+func workDangerLink(label string, fg style.Color, do func()) ui.Element {
+	tk := kitTokens()
+	b := ui.ButtonBase().Label(label).Style(style.Height(28), style.Padding(0, 8), style.Radius(14),
+		style.Align(style.Center), style.NoShrink(true), ui.Animate(&kitColorTransition))
+	stateFill(b, style.Transparent, tk.DangerWash, tk.DangerWash.Mix(tk.Danger, 0.14))
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg), style.SingleLine(true))
+	})
+	b.OnClick(act(do))
+	return b
+}
+
 func workList(rows func()) {
-	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(352)).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MaxHeight(400)).Children(func() {
 		ui.Column().Style(style.Gap(4), style.Padding(0, 4)).Children(rows)
 	})
 }
 
+// workSourceRow 是作品来源里的一行：封面、书名与标记、来源与话数；按钮读或切换，更多操作收在 ⋯ 里。
 func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	w := d.work
-	ui.Column().Key(sum.ID).Style(style.Gap(4), style.Padding(4, 0)).Children(func() {
-		title := workMemberTitle(sum, m)
-		info := workSourceName(sum.SourceName, sum.SourceID)
-		if sum.Title != "" {
+	tk := kitTokens()
+	missing := sum.Title == ""
+	current := sum.ID == d.m.id
+	grouped := w.work.ID != 0
+	title := workMemberTitle(sum, m)
+	source := workSourceName(sum.SourceName, sum.SourceID)
+	info := source
+	if !missing {
+		if sum.Chapters > 0 {
+			info = joinNonEmpty(" · ", info, m.LibraryChapterCount(sum.Chapters))
+		}
+		if sum.Unread > 0 {
 			info = joinNonEmpty(" · ", info, m.BrowseUnreadCount(sum.Unread))
 		}
-		if sum.ID == w.work.PrimaryMangaID {
-			info = joinNonEmpty(" · ", info, m.WorkPrimary())
+	}
+	row := ui.Row().Key(sum.ID).Style(style.Gap(12), style.Align(style.Center), style.Padding(8, rowPadX), style.Radius(rowR))
+	if current {
+		row.Style(style.Background(tk.SurfaceSubtle))
+	}
+	row.Children(func() {
+		var mg *manga
+		if !missing {
+			mg = a.workManga(sum)
+			a.wantCover(mg)
 		}
-		if sum.ID == d.m.id {
-			info = joinNonEmpty(" · ", info, m.WorkCurrent())
-		}
-		workSourceButton(sum.ID, title, info,
-			sum.Title == "" || sum.ID == d.m.id, act(func() { a.switchWorkSource(d, sum) }))
-		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 8)).Children(func() {
-			if sum.Title != "" && sum.ID == d.m.id {
-				linkButton(m.WorkReadThisSource(), act(func() { a.readWorkSource(d, sum) }))
+		miniCover(mg, 36, 48)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+				ui.Text(title).Tooltip(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				if grouped && sum.ID == w.work.PrimaryMangaID {
+					kitBadge(m.WorkPrimaryTag(), toneAccent)
+				}
+				if current {
+					kitBadge(m.WorkCurrent(), toneNeutral)
+				}
+			})
+			if info != "" {
+				ui.Text(info).Tooltip(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			}
-			if sum.ID != w.work.PrimaryMangaID {
-				linkButton(m.WorkMakePrimary(), act(func() { a.preferWorkSource(d, sum.ID) }))
-			}
-			name := joinNonEmpty(" · ", title, workSourceName(sum.SourceName, sum.SourceID))
-			kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnLink}).
-				Label(m.WorkUnlinkNamed(name)).OnClick(act(func() { a.unlinkWorkSource(d, sum.ID, 0) }))
 		})
+		if !grouped {
+			return
+		}
+		if !missing {
+			if current {
+				kitButton(m.WorkRead(), kitButtonOpts{Variant: btnPrimary, Size: sizeSM}).Label(m.WorkReadThisSource()).
+					OnClick(act(func() { a.readWorkSource(d, sum) }))
+			} else {
+				kitButton(m.WorkSwitch(), kitButtonOpts{Variant: btnGlass, Size: sizeSM}).
+					OnClick(act(func() { a.switchWorkSource(d, sum) }))
+			}
+		}
+		name := joinNonEmpty(" · ", title, source)
+		more := kitIconButton(m.WorkSourceActions(name), iconMore, kitButtonOpts{Variant: btnGhost, Size: sizeSM})
+		more.OnClick(act(func() {
+			var items []menuItem
+			if !missing && sum.ID != w.work.PrimaryMangaID {
+				items = append(items, menuItem{label: m.WorkMakePrimary(), do: func() { a.preferWorkSource(d, sum.ID) }})
+			}
+			if !missing {
+				items = append(items, menuItem{label: m.WorkReadThisSource(), do: func() { a.readWorkSource(d, sum) }})
+			}
+			items = append(items, menuItem{label: m.WorkUnlinkSource(), danger: true, do: func() { a.unlinkWorkSource(d, sum.ID, 0) }})
+			a.openMenuBelow(more, "work-source-"+strconv.Itoa(sum.ID), m.WorkSourceActions(name), items)
+		}))
 	})
+}
+
+// workCandidateRow 是书库里繁简转换后同名的条目，点关联直接并进来。
+func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
+	w := d.work
+	a.wantCover(cand)
+	source := workSourceName(cand.sourceName, cand.source)
+	info := source
+	if cand.total > 0 {
+		info = joinNonEmpty(" · ", info, m.LibraryChapterCount(cand.total))
+	}
+	ui.Row().Key("cand-"+strconv.Itoa(cand.id)).Style(style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR)).Children(func() {
+		miniCover(cand, 36, 48)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+				ui.Text(cand.title).Tooltip(cand.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				if plainTitleKey(cand.title) != plainTitleKey(d.m.title) {
+					kitBadge(m.WorkVariantTitle(), toneNeutral)
+				}
+			})
+			ui.Text(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+		})
+		if w.linking == cand.id {
+			spinner().Label(m.WorkLinking()).Style(style.Width(14), style.Height(14))
+			return
+		}
+		kitButton(m.WorkLink(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: w.linking != 0}).
+			Label(m.WorkLinkNamed(joinNonEmpty(" · ", cand.title, source))).
+			OnClick(act(func() { a.linkWorkCandidate(d, cand) }))
+	})
+}
+
+// workAddRow 是进全局搜索的入口行。
+func workAddRow(title, hint string, click func()) {
+	tk := kitTokens()
+	row := ui.ButtonBase().Key("work-add").Label(title).Style(
+		style.Gap(12), style.Align(style.Center), style.Padding(10, rowPadX), style.Radius(rowR), style.Margin(0, 4),
+		style.BorderWidth(1), style.BorderColor(tk.Border),
+	)
+	stateFill(row, style.Transparent, tk.SurfaceSubtle, tk.SurfaceSelected)
+	row.Children(func() {
+		ui.Box().Style(style.Width(36), style.Height(36), style.Radius(18), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceSubtle), style.NoShrink(true)).Children(func() {
+			ui.Icon(iconSearch).Style(style.Width(16), style.Height(16))
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+		})
+		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.Opacity(0.5), style.NoShrink(true))
+	}).OnClick(click)
 }
 
 func workMemberTitle(sum backend.Manga, m locales.Messages) string {
@@ -516,43 +627,47 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 	}).OnClick(click)
 }
 
-func (a *app) workLinkView(d *detail, m locales.Messages) {
+// workUnlinkView 在解除首选来源前选一个新的首选。
+func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 	w := d.work
-	searchBox(&w.search, m.WorkSearchSources(), 0)
-	choices := ui.NewMemoFunc(live(func() []workLinkChoice { return a.workLinkChoices(d, w.search) }), slices.Equal)
-	ui.Show(func() bool { return len(choices.Get()) == 0 }, func() { emptyBlock(m.WorkNoMatches(), "") })
-	ui.Show(func() bool { return len(choices.Get()) > 0 }, func() {
-		ui.List(choices.Get, func(choice workLinkChoice) int { return choice.id }, func(choice workLinkChoice, _ ui.ListRow) {
-			workSourceButton(choice.id, choice.title, choice.source, false, act(func() { a.linkWorkSource(d, choice) }))
-		}).Style(style.Height(300), style.Width(style.Fill), style.Shrink(1))
+	name := ""
+	for _, sum := range workSheetMembers(w) {
+		if sum.ID == w.unlinkID {
+			name = workSourceName(sum.SourceName, sum.SourceID)
+		}
+	}
+	ui.Text(m.WorkUnlinkPrimaryHint()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
+	ui.RadioGroup(func() {
+		for _, sum := range workSheetMembers(w) {
+			if sum.ID == w.unlinkID {
+				continue
+			}
+			kitRadioRow("primary-"+strconv.Itoa(sum.ID), &w.unlinkPick, sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), false)
+		}
+	}).Style(style.Gap(2))
+	ui.Text(m.WorkUnlinkKeeps(name)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
+	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+		kitButton(m.WorkUnlinkSource(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).
+			OnClick(act(func() { a.unlinkWorkSource(d, w.unlinkID, w.unlinkPick) }))
 	})
-	softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
 }
 
-func (a *app) workPickView(d *detail, m locales.Messages, mode workSheetMode) {
+func (a *app) workPickView(d *detail, m locales.Messages) {
 	w := d.work
-	if mode == workSheetChooseRead {
-		ui.Text(m.WorkLastReadUnavailable()).Style(style.FontSize(fontBody), style.Margin(0, 8))
-		ui.Dynamic(func() {
-			epoch.Get()
-			if w.actionErr != nil {
-				problemLine(w.actionErr(m), nil)
-			}
-		})
-	}
+	ui.Text(m.WorkLastReadUnavailable()).Style(style.FontSize(fontBody), style.Margin(0, 8))
+	ui.Dynamic(func() {
+		epoch.Get()
+		if w.actionErr != nil {
+			problemLine(w.actionErr(m), nil)
+		}
+	})
 	workList(func() {
 		ui.Dynamic(func() {
 			epoch.Get()
 			for _, sum := range workSheetMembers(w) {
-				if mode == workSheetUnlink && sum.ID == w.unlinkID {
-					continue
-				}
-				workSourceButton(sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), sum.Title == "" && mode == workSheetChooseRead, act(func() {
-					if mode == workSheetUnlink {
-						a.unlinkWorkSource(d, w.unlinkID, sum.ID)
-					} else {
-						a.readWorkSource(d, sum)
-					}
+				workSourceButton(sum.ID, workMemberTitle(sum, m), workSourceName(sum.SourceName, sum.SourceID), sum.Title == "", act(func() {
+					a.readWorkSource(d, sum)
 				}))
 			}
 		})

@@ -31595,13 +31595,13 @@ func (msgs Messages) WorkLinkSource() string {
 	return Catalog.Format(msgs.locale, "workLinkSource", nil)
 }
 
-// WorkSearchSources says "搜索书名或来源"
+// WorkSearchSources says "搜索书名"
 // in the language the app shows.
 func WorkSearchSources() string {
 	return i18n.Say(func(l string) string { return In(l).WorkSearchSources() })
 }
 
-// WorkSearchSources says "搜索书名或来源"
+// WorkSearchSources says "搜索书名"
 // in the language of msgs.
 func (msgs Messages) WorkSearchSources() string {
 	return Catalog.Format(msgs.locale, "workSearchSources", nil)
@@ -31941,4 +31941,664 @@ func WorkMoreHistory() string {
 // in the language of msgs.
 func (msgs Messages) WorkMoreHistory() string {
 	return Catalog.Format(msgs.locale, "workMoreHistory", nil)
+}
+
+// WorkSourcesSingle says "目前只有 1 个来源"
+// in the language the app shows.
+func WorkSourcesSingle() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourcesSingle() })
+}
+
+// WorkSourcesSingle says "目前只有 1 个来源"
+// in the language of msgs.
+func (msgs Messages) WorkSourcesSingle() string {
+	return Catalog.Format(msgs.locale, "workSourcesSingle", nil)
+}
+
+// WorkSourcesCount says "{count, plural, other {# 个来源合为一部作品}}"
+// in the language the app shows.
+func WorkSourcesCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourcesCount(count) })
+}
+
+// WorkSourcesCount says "{count, plural, other {# 个来源合为一部作品}}"
+// in the language of msgs.
+func (msgs Messages) WorkSourcesCount(count int) string {
+	return Catalog.Format(msgs.locale, "workSourcesCount", map[string]any{"count": count})
+}
+
+// WorkPrimaryTag says "首选"
+// in the language the app shows.
+func WorkPrimaryTag() string {
+	return i18n.Say(func(l string) string { return In(l).WorkPrimaryTag() })
+}
+
+// WorkPrimaryTag says "首选"
+// in the language of msgs.
+func (msgs Messages) WorkPrimaryTag() string {
+	return Catalog.Format(msgs.locale, "workPrimaryTag", nil)
+}
+
+// WorkRead says "阅读"
+// in the language the app shows.
+func WorkRead() string {
+	return i18n.Say(func(l string) string { return In(l).WorkRead() })
+}
+
+// WorkRead says "阅读"
+// in the language of msgs.
+func (msgs Messages) WorkRead() string {
+	return Catalog.Format(msgs.locale, "workRead", nil)
+}
+
+// WorkSwitch says "切换"
+// in the language the app shows.
+func WorkSwitch() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSwitch() })
+}
+
+// WorkSwitch says "切换"
+// in the language of msgs.
+func (msgs Messages) WorkSwitch() string {
+	return Catalog.Format(msgs.locale, "workSwitch", nil)
+}
+
+// WorkSourceActions says "{name} 的更多操作"
+// in the language the app shows.
+func WorkSourceActions(name string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSourceActions(name) })
+}
+
+// WorkSourceActions says "{name} 的更多操作"
+// in the language of msgs.
+func (msgs Messages) WorkSourceActions(name string) string {
+	return Catalog.Format(msgs.locale, "workSourceActions", map[string]any{"name": name})
+}
+
+// WorkMaybeSame says "书库里可能是同一部"
+// in the language the app shows.
+func WorkMaybeSame() string {
+	return i18n.Say(func(l string) string { return In(l).WorkMaybeSame() })
+}
+
+// WorkMaybeSame says "书库里可能是同一部"
+// in the language of msgs.
+func (msgs Messages) WorkMaybeSame() string {
+	return Catalog.Format(msgs.locale, "workMaybeSame", nil)
+}
+
+// WorkVariantTitle says "繁简同名"
+// in the language the app shows.
+func WorkVariantTitle() string {
+	return i18n.Say(func(l string) string { return In(l).WorkVariantTitle() })
+}
+
+// WorkVariantTitle says "繁简同名"
+// in the language of msgs.
+func (msgs Messages) WorkVariantTitle() string {
+	return Catalog.Format(msgs.locale, "workVariantTitle", nil)
+}
+
+// WorkLink says "关联"
+// in the language the app shows.
+func WorkLink() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLink() })
+}
+
+// WorkLink says "关联"
+// in the language of msgs.
+func (msgs Messages) WorkLink() string {
+	return Catalog.Format(msgs.locale, "workLink", nil)
+}
+
+// WorkLinkNamed says "关联 {name}"
+// in the language the app shows.
+func WorkLinkNamed(name string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkNamed(name) })
+}
+
+// WorkLinkNamed says "关联 {name}"
+// in the language of msgs.
+func (msgs Messages) WorkLinkNamed(name string) string {
+	return Catalog.Format(msgs.locale, "workLinkNamed", map[string]any{"name": name})
+}
+
+// WorkSearchAll says "在所有图源中搜索"
+// in the language the app shows.
+func WorkSearchAll() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchAll() })
+}
+
+// WorkSearchAll says "在所有图源中搜索"
+// in the language of msgs.
+func (msgs Messages) WorkSearchAll() string {
+	return Catalog.Format(msgs.locale, "workSearchAll", nil)
+}
+
+// WorkSearchAllHint says "找到同一部作品的其他来源，繁简书名都能搜到"
+// in the language the app shows.
+func WorkSearchAllHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchAllHint() })
+}
+
+// WorkSearchAllHint says "找到同一部作品的其他来源，繁简书名都能搜到"
+// in the language of msgs.
+func (msgs Messages) WorkSearchAllHint() string {
+	return Catalog.Format(msgs.locale, "workSearchAllHint", nil)
+}
+
+// WorkLinkHint says "关联后，各来源的章节合并在一个列表里，可以随时换来源阅读。"
+// in the language the app shows.
+func WorkLinkHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkHint() })
+}
+
+// WorkLinkHint says "关联后，各来源的章节合并在一个列表里，可以随时换来源阅读。"
+// in the language of msgs.
+func (msgs Messages) WorkLinkHint() string {
+	return Catalog.Format(msgs.locale, "workLinkHint", nil)
+}
+
+// WorkLinkMore says "关联其他来源"
+// in the language the app shows.
+func WorkLinkMore() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkMore() })
+}
+
+// WorkLinkMore says "关联其他来源"
+// in the language of msgs.
+func (msgs Messages) WorkLinkMore() string {
+	return Catalog.Format(msgs.locale, "workLinkMore", nil)
+}
+
+// WorkLinkMoreHint says "在所有图源中搜索同一部作品"
+// in the language the app shows.
+func WorkLinkMoreHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkMoreHint() })
+}
+
+// WorkLinkMoreHint says "在所有图源中搜索同一部作品"
+// in the language of msgs.
+func (msgs Messages) WorkLinkMoreHint() string {
+	return Catalog.Format(msgs.locale, "workLinkMoreHint", nil)
+}
+
+// WorkUnlinkPrimaryHint says "它是首选来源，先选一个新的首选"
+// in the language the app shows.
+func WorkUnlinkPrimaryHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkUnlinkPrimaryHint() })
+}
+
+// WorkUnlinkPrimaryHint says "它是首选来源，先选一个新的首选"
+// in the language of msgs.
+func (msgs Messages) WorkUnlinkPrimaryHint() string {
+	return Catalog.Format(msgs.locale, "workUnlinkPrimaryHint", nil)
+}
+
+// WorkUnlinkKeeps says "{name} 的条目仍留在书库，阅读进度和下载都不受影响。"
+// in the language the app shows.
+func WorkUnlinkKeeps(name string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkUnlinkKeeps(name) })
+}
+
+// WorkUnlinkKeeps says "{name} 的条目仍留在书库，阅读进度和下载都不受影响。"
+// in the language of msgs.
+func (msgs Messages) WorkUnlinkKeeps(name string) string {
+	return Catalog.Format(msgs.locale, "workUnlinkKeeps", map[string]any{"name": name})
+}
+
+// WorkAlsoSearching says "也在搜「{title}」"
+// in the language the app shows.
+func WorkAlsoSearching(title string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkAlsoSearching(title) })
+}
+
+// WorkAlsoSearching says "也在搜「{title}」"
+// in the language of msgs.
+func (msgs Messages) WorkAlsoSearching(title string) string {
+	return Catalog.Format(msgs.locale, "workAlsoSearching", map[string]any{"title": title})
+}
+
+// WorkSearchProgress says "已搜 {done} / {total}"
+// in the language the app shows.
+func WorkSearchProgress(done int, total int) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchProgress(done, total) })
+}
+
+// WorkSearchProgress says "已搜 {done} / {total}"
+// in the language of msgs.
+func (msgs Messages) WorkSearchProgress(done int, total int) string {
+	return Catalog.Format(msgs.locale, "workSearchProgress", map[string]any{"done": done, "total": total})
+}
+
+// WorkBestMatches says "最可能是同一部"
+// in the language the app shows.
+func WorkBestMatches() string {
+	return i18n.Say(func(l string) string { return In(l).WorkBestMatches() })
+}
+
+// WorkBestMatches says "最可能是同一部"
+// in the language of msgs.
+func (msgs Messages) WorkBestMatches() string {
+	return Catalog.Format(msgs.locale, "workBestMatches", nil)
+}
+
+// WorkCurrentSourceGroup says "{source} · 当前来源"
+// in the language the app shows.
+func WorkCurrentSourceGroup(source string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkCurrentSourceGroup(source) })
+}
+
+// WorkCurrentSourceGroup says "{source} · 当前来源"
+// in the language of msgs.
+func (msgs Messages) WorkCurrentSourceGroup(source string) string {
+	return Catalog.Format(msgs.locale, "workCurrentSourceGroup", map[string]any{"source": source})
+}
+
+// WorkLinked says "已关联"
+// in the language the app shows.
+func WorkLinked() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinked() })
+}
+
+// WorkLinked says "已关联"
+// in the language of msgs.
+func (msgs Messages) WorkLinked() string {
+	return Catalog.Format(msgs.locale, "workLinked", nil)
+}
+
+// WorkLinkingAdd says "正在加入书库并关联…"
+// in the language the app shows.
+func WorkLinkingAdd() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkingAdd() })
+}
+
+// WorkLinkingAdd says "正在加入书库并关联…"
+// in the language of msgs.
+func (msgs Messages) WorkLinkingAdd() string {
+	return Catalog.Format(msgs.locale, "workLinkingAdd", nil)
+}
+
+// WorkLinking says "正在关联…"
+// in the language the app shows.
+func WorkLinking() string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinking() })
+}
+
+// WorkLinking says "正在关联…"
+// in the language of msgs.
+func (msgs Messages) WorkLinking() string {
+	return Catalog.Format(msgs.locale, "workLinking", nil)
+}
+
+// WorkSearchFailedSources says "{count, plural, other {# 个图源没搜成：{names}}}"
+// in the language the app shows.
+func WorkSearchFailedSources(count int, names string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchFailedSources(count, names) })
+}
+
+// WorkSearchFailedSources says "{count, plural, other {# 个图源没搜成：{names}}}"
+// in the language of msgs.
+func (msgs Messages) WorkSearchFailedSources(count int, names string) string {
+	return Catalog.Format(msgs.locale, "workSearchFailedSources", map[string]any{"count": count, "names": names})
+}
+
+// WorkSearchEmpty says "{count, plural, other {# 个图源里没有「{query}」}}"
+// in the language the app shows.
+func WorkSearchEmpty(count int, query string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchEmpty(count, query) })
+}
+
+// WorkSearchEmpty says "{count, plural, other {# 个图源里没有「{query}」}}"
+// in the language of msgs.
+func (msgs Messages) WorkSearchEmpty(count int, query string) string {
+	return Catalog.Format(msgs.locale, "workSearchEmpty", map[string]any{"count": count, "query": query})
+}
+
+// WorkSearchEmptyAlsoTried says "也搜过「{title}」。可以试试更短的书名，或者搜全部语言的图源。"
+// in the language the app shows.
+func WorkSearchEmptyAlsoTried(title string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchEmptyAlsoTried(title) })
+}
+
+// WorkSearchEmptyAlsoTried says "也搜过「{title}」。可以试试更短的书名，或者搜全部语言的图源。"
+// in the language of msgs.
+func (msgs Messages) WorkSearchEmptyAlsoTried(title string) string {
+	return Catalog.Format(msgs.locale, "workSearchEmptyAlsoTried", map[string]any{"title": title})
+}
+
+// WorkSearchEmptyHint says "可以试试更短的书名，或者搜全部语言的图源。"
+// in the language the app shows.
+func WorkSearchEmptyHint() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchEmptyHint() })
+}
+
+// WorkSearchEmptyHint says "可以试试更短的书名，或者搜全部语言的图源。"
+// in the language of msgs.
+func (msgs Messages) WorkSearchEmptyHint() string {
+	return Catalog.Format(msgs.locale, "workSearchEmptyHint", nil)
+}
+
+// WorkSearchAllLanguages says "搜索全部语言"
+// in the language the app shows.
+func WorkSearchAllLanguages() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchAllLanguages() })
+}
+
+// WorkSearchAllLanguages says "搜索全部语言"
+// in the language of msgs.
+func (msgs Messages) WorkSearchAllLanguages() string {
+	return Catalog.Format(msgs.locale, "workSearchAllLanguages", nil)
+}
+
+// WorkNoSources says "没有可以搜索的图源"
+// in the language the app shows.
+func WorkNoSources() string {
+	return i18n.Say(func(l string) string { return In(l).WorkNoSources() })
+}
+
+// WorkNoSources says "没有可以搜索的图源"
+// in the language of msgs.
+func (msgs Messages) WorkNoSources() string {
+	return Catalog.Format(msgs.locale, "workNoSources", nil)
+}
+
+// WorkLinkedToast says "已把 {source} 的条目关联到这部作品"
+// in the language the app shows.
+func WorkLinkedToast(source string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkedToast(source) })
+}
+
+// WorkLinkedToast says "已把 {source} 的条目关联到这部作品"
+// in the language of msgs.
+func (msgs Messages) WorkLinkedToast(source string) string {
+	return Catalog.Format(msgs.locale, "workLinkedToast", map[string]any{"source": source})
+}
+
+// WorkUndo says "撤销"
+// in the language the app shows.
+func WorkUndo() string {
+	return i18n.Say(func(l string) string { return In(l).WorkUndo() })
+}
+
+// WorkUndo says "撤销"
+// in the language of msgs.
+func (msgs Messages) WorkUndo() string {
+	return Catalog.Format(msgs.locale, "workUndo", nil)
+}
+
+// WorkUndone says "已撤销关联"
+// in the language the app shows.
+func WorkUndone() string {
+	return i18n.Say(func(l string) string { return In(l).WorkUndone() })
+}
+
+// WorkUndone says "已撤销关联"
+// in the language of msgs.
+func (msgs Messages) WorkUndone() string {
+	return Catalog.Format(msgs.locale, "workUndone", nil)
+}
+
+// WorkUndoFailed says "没能撤销关联：{detail}"
+// in the language the app shows.
+func WorkUndoFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkUndoFailed(detail) })
+}
+
+// WorkUndoFailed says "没能撤销关联：{detail}"
+// in the language of msgs.
+func (msgs Messages) WorkUndoFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "workUndoFailed", map[string]any{"detail": detail})
+}
+
+// WorkLinkAddedButFailed says "{name} 已加入书库，但没能关联：{detail}"
+// in the language the app shows.
+func WorkLinkAddedButFailed(name string, detail string) string {
+	return i18n.Say(func(l string) string { return In(l).WorkLinkAddedButFailed(name, detail) })
+}
+
+// WorkLinkAddedButFailed says "{name} 已加入书库，但没能关联：{detail}"
+// in the language of msgs.
+func (msgs Messages) WorkLinkAddedButFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "workLinkAddedButFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// LibrarySameTitleQuestion says "书库里已有这部作品？"
+// in the language the app shows.
+func LibrarySameTitleQuestion() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleQuestion() })
+}
+
+// LibrarySameTitleQuestion says "书库里已有这部作品？"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleQuestion() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleQuestion", nil)
+}
+
+// LibrarySameTitleVariant says "繁简转换后书名相同"
+// in the language the app shows.
+func LibrarySameTitleVariant() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleVariant() })
+}
+
+// LibrarySameTitleVariant says "繁简转换后书名相同"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleVariant() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleVariant", nil)
+}
+
+// LibrarySameTitlePick says "{count, plural, other {找到 # 部同名，选一部关联}}"
+// in the language the app shows.
+func LibrarySameTitlePick(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitlePick(count) })
+}
+
+// LibrarySameTitlePick says "{count, plural, other {找到 # 部同名，选一部关联}}"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitlePick(count int) string {
+	return Catalog.Format(msgs.locale, "librarySameTitlePick", map[string]any{"count": count})
+}
+
+// LibrarySameTitleAdding says "正在加入"
+// in the language the app shows.
+func LibrarySameTitleAdding() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleAdding() })
+}
+
+// LibrarySameTitleAdding says "正在加入"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleAdding() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleAdding", nil)
+}
+
+// LibrarySameTitleInLibrary says "书库中的同名作品"
+// in the language the app shows.
+func LibrarySameTitleInLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleInLibrary() })
+}
+
+// LibrarySameTitleInLibrary says "书库中的同名作品"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleInLibrary() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleInLibrary", nil)
+}
+
+// LibrarySameTitleSources says "{count, plural, other {已有 # 个来源}}"
+// in the language the app shows.
+func LibrarySameTitleSources(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleSources(count) })
+}
+
+// LibrarySameTitleSources says "{count, plural, other {已有 # 个来源}}"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleSources(count int) string {
+	return Catalog.Format(msgs.locale, "librarySameTitleSources", map[string]any{"count": count})
+}
+
+// LibrarySameTitleLinkHint says "…"
+// in the language the app shows.
+func LibrarySameTitleLinkHint() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLinkHint() })
+}
+
+// LibrarySameTitleLinkHint says "…"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLinkHint() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLinkHint", nil)
+}
+
+// LibrarySameTitleMigrateProgress says "迁移进度…"
+// in the language the app shows.
+func LibrarySameTitleMigrateProgress() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleMigrateProgress() })
+}
+
+// LibrarySameTitleMigrateProgress says "迁移进度…"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleMigrateProgress() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleMigrateProgress", nil)
+}
+
+// LibrarySameTitleLink says "关联到这部作品"
+// in the language the app shows.
+func LibrarySameTitleLink() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLink() })
+}
+
+// LibrarySameTitleLink says "关联到这部作品"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLink() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLink", nil)
+}
+
+// LibrarySameTitleLinkPicked says "关联到所选作品"
+// in the language the app shows.
+func LibrarySameTitleLinkPicked() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLinkPicked() })
+}
+
+// LibrarySameTitleLinkPicked says "关联到所选作品"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLinkPicked() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLinkPicked", nil)
+}
+
+// LibrarySameTitleLinked says "已加入书库，并关联到「{title}」"
+// in the language the app shows.
+func LibrarySameTitleLinked(title string) string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLinked(title) })
+}
+
+// LibrarySameTitleLinked says "已加入书库，并关联到「{title}」"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLinked(title string) string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLinked", map[string]any{"title": title})
+}
+
+// LibrarySameTitleOpenWork says "打开作品"
+// in the language the app shows.
+func LibrarySameTitleOpenWork() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleOpenWork() })
+}
+
+// LibrarySameTitleOpenWork says "打开作品"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleOpenWork() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleOpenWork", nil)
+}
+
+// LibrarySameTitleLater says "稍后再说"
+// in the language the app shows.
+func LibrarySameTitleLater() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLater() })
+}
+
+// LibrarySameTitleLater says "稍后再说"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLater() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLater", nil)
+}
+
+// LibrarySameTitleRetryLink says "重试关联"
+// in the language the app shows.
+func LibrarySameTitleRetryLink() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleRetryLink() })
+}
+
+// LibrarySameTitleRetryLink says "重试关联"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleRetryLink() string {
+	return Catalog.Format(msgs.locale, "librarySameTitleRetryLink", nil)
+}
+
+// LibrarySameTitleLinkFailed says "{title} 已加入书库，但没能关联：{detail}…"
+// in the language the app shows.
+func LibrarySameTitleLinkFailed(title string, detail string) string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLinkFailed(title, detail) })
+}
+
+// LibrarySameTitleLinkFailed says "{title} 已加入书库，但没能关联：{detail}…"
+// in the language of msgs.
+func (msgs Messages) LibrarySameTitleLinkFailed(title string, detail string) string {
+	return Catalog.Format(msgs.locale, "librarySameTitleLinkFailed", map[string]any{"title": title, "detail": detail})
+}
+
+// WorkBack says "返回"
+// in the language the app shows.
+func WorkBack() string {
+	return i18n.Say(func(l string) string { return In(l).WorkBack() })
+}
+
+// WorkBack says "返回"
+// in the language of msgs.
+func (msgs Messages) WorkBack() string {
+	return Catalog.Format(msgs.locale, "workBack", nil)
+}
+
+// LabWorkSourcesMulti says "作品来源 · 多个来源"
+// in the language the app shows.
+func LabWorkSourcesMulti() string {
+	return i18n.Say(func(l string) string { return In(l).LabWorkSourcesMulti() })
+}
+
+// LabWorkSourcesMulti says "作品来源 · 多个来源"
+// in the language of msgs.
+func (msgs Messages) LabWorkSourcesMulti() string {
+	return Catalog.Format(msgs.locale, "labWorkSourcesMulti", nil)
+}
+
+// LabWorkSourcesSingle says "作品来源 · 单来源，书库里有同名"
+// in the language the app shows.
+func LabWorkSourcesSingle() string {
+	return i18n.Say(func(l string) string { return In(l).LabWorkSourcesSingle() })
+}
+
+// LabWorkSourcesSingle says "作品来源 · 单来源，书库里有同名"
+// in the language of msgs.
+func (msgs Messages) LabWorkSourcesSingle() string {
+	return Catalog.Format(msgs.locale, "labWorkSourcesSingle", nil)
+}
+
+// LabWorkLinkResults says "关联来源 · 跨图源搜索结果"
+// in the language the app shows.
+func LabWorkLinkResults() string {
+	return i18n.Say(func(l string) string { return In(l).LabWorkLinkResults() })
+}
+
+// LabWorkLinkResults says "关联来源 · 跨图源搜索结果"
+// in the language of msgs.
+func (msgs Messages) LabWorkLinkResults() string {
+	return Catalog.Format(msgs.locale, "labWorkLinkResults", nil)
+}
+
+// LabSameTitleLink says "加入书库 · 同名时关联"
+// in the language the app shows.
+func LabSameTitleLink() string {
+	return i18n.Say(func(l string) string { return In(l).LabSameTitleLink() })
+}
+
+// LabSameTitleLink says "加入书库 · 同名时关联"
+// in the language of msgs.
+func (msgs Messages) LabSameTitleLink() string {
+	return Catalog.Format(msgs.locale, "labSameTitleLink", nil)
 }

@@ -2,12 +2,14 @@ package main
 
 import (
 	"errors"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
@@ -20,6 +22,7 @@ const (
 	libraryAddConfirm
 	libraryAddSaving
 	libraryAddFailed
+	libraryAddLinkFailed // 已加入书库，关联没成
 )
 
 // 迁移为独立操作，不会在同名检查后自动触发。
@@ -29,11 +32,23 @@ type libraryAddition struct {
 	matches []*manga
 	err     catalogError
 	sheet   bool
+	// works 说服务端能合并作品：同名面板以「关联到这部作品」为主操作
+	works   bool
+	pick    int  // 要关联到的书库条目
+	linking bool // 正在写的是关联，不只是加入书库
 }
 
-// titleKey 与网页版一致：NFKC、转小写，去掉标点、符号和空白；空标题不参与同名比较。
+// titleKey 是同名比较用的书名：NFKC、转小写，去掉标点、符号和空白，再把繁体字转成简体；
+// 空标题不参与同名比较。除了繁简转换，与网页版一致。
 func titleKey(title string) string {
+	return titleKeyWith(title, true)
+}
+
+func titleKeyWith(title string, simplify bool) string {
 	title = cases.Lower(language.Und).String(norm.NFKC.String(title))
+	if simplify {
+		title = hanzi.Simplified(title)
+	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsPunct(r) || unicode.IsSymbol(r) || unicode.IsSpace(r) && r != '\u0085' || r == '\uFEFF' {
 			return -1
@@ -66,6 +81,10 @@ func (a *app) prepareLibraryAdd(target *manga) {
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		lib, err := s.Library(ctx)
+		works := false
+		if w, ok := s.(backend.Works); ok && err == nil {
+			works, _ = w.WorksSupported(ctx)
+		}
 		return func() {
 			if a.libraryAdd != op {
 				return
@@ -94,6 +113,10 @@ func (a *app) prepareLibraryAdd(target *manga) {
 			}
 			op.phase = libraryAddConfirm
 			op.sheet = len(op.matches) > 0
+			op.works = works
+			if choices := a.sameTitleChoices(op.matches); len(choices) > 0 {
+				op.pick = choices[0].id
+			}
 			if len(op.matches) == 0 {
 				a.confirmLibraryAdd(op)
 			}
@@ -114,7 +137,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || op.phase != libraryAddConfirm && op.phase != libraryAddFailed || !a.startLibraryWrite() {
 		return
 	}
-	op.phase, op.err = libraryAddSaving, nil
+	op.phase, op.err, op.linking = libraryAddSaving, nil, false
 	s, ctx, id := a.conn, a.sessionCtx, op.target.id
 	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
@@ -253,6 +276,107 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 			}
 			a.libraryRev++
 			a.leaveEmptyLibraryCategory()
+		}
+	})
+}
+
+// sameTitleChoices 是同名面板里可以关联的作品：已合并的几个来源只列一行，首选在前。
+func (a *app) sameTitleChoices(matches []*manga) []*manga {
+	var out []*manga
+	seen := map[int64]int{}
+	for _, m := range matches {
+		card := a.shelfWorks[m.id]
+		if card == nil || !card.work.multi() {
+			out = append(out, m)
+			continue
+		}
+		if i, ok := seen[card.work.ID]; ok {
+			if m.id == card.work.PrimaryMangaID {
+				out[i] = m
+			}
+			continue
+		}
+		seen[card.work.ID] = len(out)
+		out = append(out, m)
+	}
+	return out
+}
+
+// sameTitleSources 是这一行所在作品已有几个来源；不在多来源作品里为 0。
+func (a *app) sameTitleSources(m *manga) int {
+	if card := a.shelfWorks[m.id]; card != nil && card.work.multi() {
+		return len(card.work.MangaIDs)
+	}
+	return 0
+}
+
+// linkLibraryAdd 加入书库后把它关联到所选的同名作品；入库成功但关联失败时留在面板里重试。
+func (a *app) linkLibraryAdd(op *libraryAddition) {
+	if op == nil || a.libraryAdd != op || !op.works {
+		return
+	}
+	to := a.mangaByID(op.pick)
+	works, ok := a.conn.(backend.Works)
+	if to == nil || !ok {
+		return
+	}
+	add := false
+	switch op.phase {
+	case libraryAddConfirm, libraryAddFailed:
+		if !a.startLibraryWrite() {
+			return
+		}
+		add = true
+	case libraryAddLinkFailed:
+	default:
+		return
+	}
+	op.phase, op.err, op.linking = libraryAddSaving, nil, true
+	s, ctx, target := a.conn, a.sessionCtx, op.target
+	downloadRevision := a.downloadSnapshot()
+	a.later(func() func() {
+		var added backend.Manga
+		var addErr, linkErr error
+		if add {
+			added, addErr = s.AddToLibrary(ctx, target.id)
+		}
+		if addErr == nil {
+			_, linkErr = linkWork(ctx, works, target.id, to.id, to.id)
+		}
+		return func() {
+			if add {
+				a.endLibraryWrite()
+			}
+			if errors.Is(addErr, backend.ErrIncomplete) {
+				addErr = catalogError(locales.Messages.LibraryAddIncomplete)
+			}
+			defer a.loadLibrary()
+			if addErr != nil {
+				op.phase, op.linking = libraryAddFailed, false
+				op.err = func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, addErr))) }
+				return
+			}
+			if add {
+				a.acceptLibraryManga(libraryManga(added), target, downloadRevision)
+			}
+			if linkErr != nil {
+				reason := workWriteError(linkErr)
+				op.phase, op.linking = libraryAddLinkFailed, false
+				op.err = func(m locales.Messages) string { return m.LibrarySameTitleLinkFailed(target.title, reason(m)) }
+				return
+			}
+			if a.libraryAdd == op {
+				a.libraryAdd = nil
+			}
+			m := a.messages()
+			t := ui.Toast{Title: m.LibrarySameTitleLinked(to.title)}
+			if d := a.shownDetail(); d == nil || d.m.id != target.id && d.m.id != to.id {
+				t.Action, t.OnAction = m.LibrarySameTitleOpenWork(), func() { a.openDetailFrom(to, a.section) }
+			}
+			a.toast(t)
+			if d := a.detail; d != nil && (d.m.id == target.id || d.m.id == to.id) {
+				a.refreshWorkDetail(d)
+			}
 		}
 	})
 }

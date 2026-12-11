@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -107,8 +108,16 @@ func (a *app) sameTitleSheet() {
 		saving := live(func() bool { return op.phase == libraryAddSaving })
 		openDialog(&op.sheet, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(m.LibrarySameTitleTitle())
-			sheetHead(m.LibrarySameTitleTitle(), act(func() { a.cancelLibraryAdd() }))
+			title := m.LibrarySameTitleTitle()
+			if op.works {
+				title = m.LibrarySameTitleQuestion()
+			}
+			navGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
+			sheetHead(title, act(func() { a.cancelLibraryAdd() }))
+			if op.works {
+				a.sameTitleLinkBody(op, m, t)
+				return
+			}
 			where := m.LibraryThisVersion()
 			if op.target.sourceName != "" {
 				where = m.LibraryThisVersionFromSource(op.target.sourceName)
@@ -127,21 +136,7 @@ func (a *app) sameTitleSheet() {
 			})
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8)).Children(func() {
 				mig := pill(m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
-				mig.OnClick(act(func() {
-					if op.phase == libraryAddSaving {
-						return
-					}
-					if len(op.matches) == 1 {
-						a.openMigrationTo(op.matches[0], op.target)
-						return
-					}
-					var items []menuItem
-					for _, mg := range op.matches {
-						mg := mg
-						items = append(items, menuItem{label: joinNonEmpty(" · ", mg.title, mg.sourceName), do: func() { a.openMigrationTo(mg, op.target) }})
-					}
-					a.openMenuBelow(mig, "same-migrate", m.LibraryChooseSource(), items)
-				}))
+				mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
 				ui.Spacer()
 				softPill(m.LibraryCancel()).Disabled(saving).OnClick(act(a.cancelLibraryAdd))
 				accent, on := coverAccent(op.target, t)
@@ -162,6 +157,144 @@ func (a *app) sameTitleSheet() {
 					}),
 				}).Disabled(saving).Style(style.Padding(0, 20)).OnClick(act(func() { a.confirmLibraryAdd(op) }))
 			})
+		})
+	})
+}
+
+// sameTitleMigrate 从同名的那一部迁移进度；有几部时先选从哪一部迁。
+func (a *app) sameTitleMigrate(op *libraryAddition, anchor ui.Element) {
+	if op.phase == libraryAddSaving {
+		return
+	}
+	if len(op.matches) == 1 {
+		a.openMigrationTo(op.matches[0], op.target)
+		return
+	}
+	m := a.messages()
+	var items []menuItem
+	for _, mg := range op.matches {
+		items = append(items, menuItem{label: joinNonEmpty(" · ", mg.title, mg.sourceName), do: func() { a.openMigrationTo(mg, op.target) }})
+	}
+	a.openMenuBelow(anchor, "same-migrate", m.LibraryChooseSource(), items)
+}
+
+// sameTitleLinkBody 是服务端能合并作品时的同名面板：主操作是把这一部关联到书库里同名的那部。
+func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.Theme) {
+	saving := live(func() bool { return op.phase == libraryAddSaving })
+	choices := a.sameTitleChoices(op.matches)
+	sub := ""
+	switch {
+	case len(choices) > 1:
+		sub = m.LibrarySameTitlePick(len(choices))
+	case slices.ContainsFunc(choices, func(mg *manga) bool { return plainTitleKey(mg.title) != plainTitleKey(op.target.title) }):
+		sub = m.LibrarySameTitleVariant()
+	}
+	if sub != "" {
+		ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(2, 8, 0, 8))
+	}
+	workLinkLabel(m.LibrarySameTitleAdding())
+	a.sameTitleChoiceRow(op, op.target, false, m)
+	workLinkLabel(m.LibrarySameTitleInLibrary())
+	rows := func() {
+		for _, mg := range choices {
+			a.sameTitleChoiceRow(op, mg, len(choices) > 1, m)
+		}
+	}
+	// 只有一部时没有可选的单选项，不用单选组。
+	if len(choices) > 1 {
+		ui.RadioGroup(rows).Style(style.Gap(2))
+	} else {
+		ui.Column().Style(style.Gap(2)).Children(rows)
+	}
+	ui.Text(m.LibrarySameTitleLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(12, 8, 0, 8))
+	ui.Show(live(func() bool { return op.phase == libraryAddFailed || op.phase == libraryAddLinkFailed }), func() {
+		ui.Text(live(func() string {
+			if op.err == nil {
+				return ""
+			}
+			return op.err(m)
+		})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(errText(t)), style.Margin(12, 8, 0, 8))
+	})
+	accent, on := coverAccent(op.target, t)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 8, 0, 8)).Children(func() {
+		ui.Show(live(func() bool { return op.phase != libraryAddLinkFailed }), func() {
+			mig := kitButton(m.LibrarySameTitleMigrateProgress(), kitButtonOpts{Variant: btnLink, DisabledFn: saving})
+			mig.OnClick(act(func() { a.sameTitleMigrate(op, mig) }))
+			ui.Spacer()
+			softPill(m.LibraryOnlyAddToLibrary()).Disabled(saving).OnClick(act(func() { a.confirmLibraryAdd(op) }))
+		})
+		ui.Show(live(func() bool { return op.phase == libraryAddLinkFailed }), func() {
+			ui.Spacer()
+			softPill(m.LibrarySameTitleLater()).OnClick(act(a.cancelLibraryAdd))
+		})
+		kitButton("", kitButtonOpts{
+			Variant:  btnPrimary,
+			Size:     sizeMD,
+			Accent:   accent,
+			OnAccent: on,
+			Text: live(func() string {
+				switch {
+				case op.phase == libraryAddSaving && op.linking:
+					return m.WorkLinking()
+				case op.phase == libraryAddSaving:
+					return m.LibraryAdding()
+				case op.phase == libraryAddLinkFailed:
+					return m.LibrarySameTitleRetryLink()
+				case len(choices) > 1:
+					return m.LibrarySameTitleLinkPicked()
+				default:
+					return m.LibrarySameTitleLink()
+				}
+			}),
+		}).Disabled(saving).Style(style.Padding(0, 20)).OnClick(act(func() { a.linkLibraryAdd(op) }))
+	})
+}
+
+// sameTitleChoiceRow 是同名面板里的一行；能选时是单选，正在加入的那一部只展示。
+func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool, m locales.Messages) {
+	tk := kitTokens()
+	a.wantCover(mg)
+	meta := mg.sourceName
+	if mg.total > 0 {
+		meta = joinNonEmpty(" · ", meta, m.LibraryChapterCount(mg.total))
+	}
+	var row ui.Element
+	if selectable {
+		row = ui.RadioBase(bridge(&op.pick), mg.id).Label(joinNonEmpty(m.LibraryListSeparator(), mg.title, meta)).Disabled(live(func() bool { return op.phase == libraryAddSaving })).
+			Style(style.Hover(style.Background(tk.SurfaceHover)), style.Checked(style.Background(tk.SurfaceSubtle)))
+	} else {
+		row = ui.Row()
+	}
+	row.Key("same-pick-"+strconv.Itoa(mg.id)).Style(style.MinHeight(60), style.Padding(6, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center))
+	row.Children(func() {
+		if selectable {
+			on := live(func() bool { return op.pick == mg.id })
+			ui.Box().Style(style.Width(18), style.Height(18), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(1.5), style.NoShrink(true),
+				style.BorderColor(func() style.Color {
+					if on() {
+						return tk.Ink
+					}
+					return tk.BorderStrong
+				})).Children(func() {
+				ui.Show(on, func() {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(tk.Ink))
+				})
+			})
+		}
+		miniCover(mg, 33, 44)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+				ui.Text(mg.title).Tooltip(mg.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				if mg != op.target && plainTitleKey(mg.title) != plainTitleKey(op.target.title) {
+					kitBadge(m.WorkVariantTitle(), toneNeutral)
+				}
+				if n := a.sameTitleSources(mg); n > 0 {
+					kitBadge(m.LibrarySameTitleSources(n), toneNeutral)
+				}
+			})
+			if meta != "" {
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			}
 		})
 	})
 }
