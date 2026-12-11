@@ -120,13 +120,9 @@ func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 		}
 	}
 	a.libraryRev++
-	ds := []*detail{a.detail}
-	if rd := a.readerDetail(); rd != a.detail {
-		ds = append(ds, rd)
-	}
 	open := false
-	for _, d := range ds {
-		if d == nil || d.m.id != u.Manga {
+	for _, d := range a.liveDetails() {
+		if d.m.id != u.Manga {
 			continue
 		}
 		open = true
@@ -289,7 +285,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 		}
 	}
 	a.markChapterIDs(ids, read, func(err error) {
-		if a.detail == d {
+		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
 	})
@@ -312,18 +308,19 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 				failed(err)
 				return
 			}
-			if len(unread) == 0 {
-				return
+			// 统一视图一次能标几个来源的章节，每部各回一条未读数
+			var mangas []int
+			for _, u := range unread {
+				a.saved(u, ids, func(c *chapter) {
+					c.read = read
+					if !read {
+						c.lastPage = 0
+					}
+				})
+				mangas = append(mangas, u.Manga)
 			}
-			u := unread[len(unread)-1]
-			a.saved(u, ids, func(c *chapter) {
-				c.read = read
-				if !read {
-					c.lastPage = 0
-				}
-			})
-			if read {
-				a.syncTrackProgressMany([]int{u.Manga})
+			if read && len(mangas) > 0 {
+				a.syncTrackProgressMany(mangas)
 			}
 		}
 	})

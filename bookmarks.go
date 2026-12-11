@@ -70,13 +70,23 @@ func (d *detail) allBookmarked(idx []int) bool {
 }
 
 func (a *app) bookmarksPending(d *detail, idx []int) bool {
+	return a.bookmarkIDsPending(d.chapterIDs(idx))
+}
+
+func (a *app) bookmarkIDsPending(ids []int) bool {
 	a.bookmarkSnapshot()
+	return slices.ContainsFunc(ids, func(id int) bool { return a.bookmarks.chapters[id].pending })
+}
+
+// chapterIDs 是下标对应的章节 id，越界的不要（章节快照可能比界面请求的编号短）。
+func (d *detail) chapterIDs(idx []int) []int {
+	ids := make([]int, 0, len(idx))
 	for _, i := range idx {
-		if i >= 0 && i < len(d.chapters) && a.bookmarks.chapters[d.chapters[i].id].pending {
-			return true
+		if i >= 0 && i < len(d.chapters) {
+			ids = append(ids, d.chapters[i].id)
 		}
 	}
-	return false
+	return ids
 }
 
 func (a *app) bookmarkNotice(d *detail, msg string) {
@@ -95,35 +105,41 @@ func (a *app) bookmarkNotice(d *detail, msg string) {
 }
 
 func (a *app) syncBookmarks(origin *detail, since uint64) {
-	for _, d := range []*detail{origin, a.detail} {
-		if d != nil {
-			a.restoreBookmarks(d, since)
-		}
+	ds := a.liveDetails()
+	if origin != nil && !slices.Contains(ds, origin) {
+		ds = append(ds, origin)
 	}
-	if a.reader != nil {
-		a.restoreBookmarks(a.reader.d, since)
+	for _, d := range ds {
+		a.restoreBookmarks(d, since)
 	}
 }
 
 // setBookmarks 只改章节书签；和阅读进度、页面书签分别写入。
 func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
-	if d.m != nil && a.migrationOwns(d.m.id) {
-		a.bookmarkNotice(d, a.messages().DetailBookmarkMigrationBusy())
-		return
-	}
-	if a.bookmarksPending(d, idx) {
-		return
-	}
-	ids := []int{}
+	var locs []chapterLoc
 	for _, i := range idx {
 		if i >= 0 && i < len(d.chapters) {
-			ch := d.chapters[i]
-			if ch.bookmarked != bookmarked && !slices.Contains(ids, ch.id) {
-				ids = append(ids, ch.id)
-			}
+			locs = append(locs, chapterLoc{d, i})
 		}
 	}
-	if len(ids) == 0 {
+	a.setChapterBookmarks(d, locs, bookmarked)
+}
+
+// setChapterBookmarks 给几话（统一视图里可能分属几个来源）加上或去掉书签，提示说在 d 上。
+func (a *app) setChapterBookmarks(d *detail, locs []chapterLoc, bookmarked bool) {
+	for _, l := range locs {
+		if l.d.m != nil && a.migrationOwns(l.d.m.id) {
+			a.bookmarkNotice(d, a.messages().DetailBookmarkMigrationBusy())
+			return
+		}
+	}
+	ids := []int{}
+	for _, l := range locs {
+		if ch := l.ch(); ch.bookmarked != bookmarked && !slices.Contains(ids, ch.id) {
+			ids = append(ids, ch.id)
+		}
+	}
+	if a.bookmarkIDsPending(ids) || len(ids) == 0 {
 		return
 	}
 	for _, id := range ids {
@@ -225,8 +241,8 @@ func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
 		a.bookmarks.revision++
 		a.bookmarks.pagesDistrusted[origin.m.id] = a.bookmarks.revision
 	}
-	for _, d := range []*detail{origin, a.detail, a.readerDetail()} {
-		if d == nil || d != origin && (d.m == nil || origin.m == nil || d.m.id != origin.m.id) {
+	for _, d := range append(a.liveDetails(), origin) {
+		if d != origin && (d.m == nil || origin.m == nil || d.m.id != origin.m.id) {
 			continue
 		}
 		d.pageMarksStale = true

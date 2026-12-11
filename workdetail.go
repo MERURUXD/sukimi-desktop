@@ -48,6 +48,13 @@ type workDetail struct {
 	unlinkID          int
 	activitySupported bool
 	activity          *workActivity
+
+	// 统一章节视图，只在有几个成员时用
+	view     int             // 章节列表看哪个来源：0 为全部来源，否则是那个成员的作品号（原始列表）
+	others   map[int]*detail // 其他成员的章节，按需载入（loadMembers）
+	pending  []int           // 排队等着取章节的成员
+	expanded map[int]bool    // 展开了版本的行，按行的身份（chapterLine.key.id）
+	base     chapterBase     // 统一的结果，成员的章节列表换了才重算
 }
 
 func (a *app) initWorkDetail(d *detail) {
@@ -112,6 +119,10 @@ func (a *app) refreshWorkDetail(d *detail) {
 			changed := w.work.ID != group.ID || w.work.Revision != group.Revision
 			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
 			w.work, w.members = group, members
+			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
+				w.view = 0
+			}
+			a.loadMembers(d)
 			if w.open && err == nil {
 				switch w.mode {
 				case workSheetActivity:

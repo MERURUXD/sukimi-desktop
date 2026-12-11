@@ -51,7 +51,10 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 	}
 	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
 	h.click(zh.DetailChapterFilterBookmarked(1))
-	h.until("只显示章节书签", func() bool { return len(d.rows) == 1 && d.chapters[d.rows[0]].id == id })
+	h.until("只显示章节书签", func() bool {
+		lines := h.a.chapterView(d).chapterLines()
+		return len(lines) == 1 && lines[0].key.id == id
+	})
 	bookmarkMenu(t, h, zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(3)), zh.DetailRemoveChapterBookmark())
 	h.until("取消后显示书签空态", func() bool {
 		return h.tt.HasText(zh.DetailNoChapterBookmarks()) && h.tt.HasText(zh.DetailChapterFilterBookmarked(0))

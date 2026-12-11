@@ -146,6 +146,15 @@ func offlineManga(d *detail) offline.Manga {
 }
 
 func (a *app) saveOffline(d *detail, idx []int) {
+	locs := make([]chapterLoc, len(idx))
+	for k, i := range idx {
+		locs[k] = chapterLoc{d, i}
+	}
+	a.saveOfflineLocs(locs)
+}
+
+// saveOfflineLocs 存几话的本机副本；统一视图里这几话可能分属几个来源，每个来源的头一话带上它的快照。
+func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	o := a.off
 	if a.offlineMoving {
 		a.fail(a.messages().OfflineMoving())
@@ -156,18 +165,24 @@ func (a *app) saveOffline(d *detail, idx []int) {
 		return
 	}
 	var add []offlineJob
-	for _, i := range idx {
-		ch := d.chapters[i]
-		if !o.store.Has(ch.id) && !a.offlineQueued(ch.id) {
-			add = append(add, offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()})
+	var snapped []*detail
+	for _, l := range locs {
+		d, ch := l.d, l.ch()
+		if o.store.Has(ch.id) || a.offlineQueued(ch.id) || slices.ContainsFunc(add, func(j offlineJob) bool { return j.chapter == ch.id }) {
+			continue
 		}
+		job := offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()}
+		if !slices.Contains(snapped, d) {
+			snapped = append(snapped, d)
+			snap := offlineManga(d)
+			job.snapshot = &snap
+		}
+		add = append(add, job)
 	}
 	if len(add) == 0 {
 		a.say(a.messages().OfflineAlreadySaved())
 		return
 	}
-	snap := offlineManga(d)
-	add[0].snapshot = &snap
 	o.jobs = append(o.jobs, add...)
 	a.pumpOffline()
 }
@@ -364,14 +379,11 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 		a.progressFailed(err)
 		return
 	}
-	ds := []*detail{a.detail, a.readerDetail()}
-	if a.off != nil {
+	ds := a.liveDetails()
+	if a.off != nil && a.off.open != nil && !slices.Contains(ds, a.off.open) {
 		ds = append(ds, a.off.open)
 	}
-	for k, d := range ds {
-		if d == nil || slices.Index(ds[:k], d) >= 0 {
-			continue
-		}
+	for _, d := range ds {
 		for i := range d.chapters {
 			if c := &d.chapters[i]; c.id == w.Chapter {
 				c.lastPage, c.read, c.lastReadAt = w.Page, c.read || w.Read, p.At

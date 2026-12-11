@@ -3143,6 +3143,390 @@ func (msgs Messages) DetailChapterSummary(chapters int, unread int) string {
 	return Catalog.Format(msgs.locale, "detailChapterSummary", map[string]any{"chapters": chapters, "unread": unread})
 }
 
+// DetailPartLast says "{num} 下"
+// in the language the app shows.
+func DetailPartLast(num string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailPartLast(num) })
+}
+
+// DetailPartLast says "{num} 下"
+// in the language of msgs.
+func (msgs Messages) DetailPartLast(num string) string {
+	return Catalog.Format(msgs.locale, "detailPartLast", map[string]any{"num": num})
+}
+
+// DetailVolumeMark says "卷 {num}"
+// in the language the app shows.
+func DetailVolumeMark(num string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailVolumeMark(num) })
+}
+
+// DetailVolumeMark says "卷 {num}"
+// in the language of msgs.
+func (msgs Messages) DetailVolumeMark(num string) string {
+	return Catalog.Format(msgs.locale, "detailVolumeMark", map[string]any{"num": num})
+}
+
+// DetailExtraMark says "番外"
+// in the language the app shows.
+func DetailExtraMark() string {
+	return i18n.Say(func(l string) string { return In(l).DetailExtraMark() })
+}
+
+// DetailExtraMark says "番外"
+// in the language of msgs.
+func (msgs Messages) DetailExtraMark() string {
+	return Catalog.Format(msgs.locale, "detailExtraMark", nil)
+}
+
+// DetailPrologueMark says "序章"
+// in the language the app shows.
+func DetailPrologueMark() string {
+	return i18n.Say(func(l string) string { return In(l).DetailPrologueMark() })
+}
+
+// DetailPrologueMark says "序章"
+// in the language of msgs.
+func (msgs Messages) DetailPrologueMark() string {
+	return Catalog.Format(msgs.locale, "detailPrologueMark", nil)
+}
+
+// DetailSourcesLoaded says "已载入 {loaded}/{total} 个来源"
+// in the language the app shows.
+func DetailSourcesLoaded(loaded int, total int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailSourcesLoaded(loaded, total) })
+}
+
+// DetailSourcesLoaded says "已载入 {loaded}/{total} 个来源"
+// in the language of msgs.
+func (msgs Messages) DetailSourcesLoaded(loaded int, total int) string {
+	return Catalog.Format(msgs.locale, "detailSourcesLoaded", map[string]any{"loaded": loaded, "total": total})
+}
+
+// DetailUnifiedChapters says "{count} 话"
+// in the language the app shows.
+func DetailUnifiedChapters(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailUnifiedChapters(count) })
+}
+
+// DetailUnifiedChapters says "{count} 话"
+// in the language of msgs.
+func (msgs Messages) DetailUnifiedChapters(count int) string {
+	return Catalog.Format(msgs.locale, "detailUnifiedChapters", map[string]any{"count": count})
+}
+
+// DetailUnifiedChaptersExtras says "{chapters} 话 · {extras} 番外"
+// in the language the app shows.
+func DetailUnifiedChaptersExtras(chapters int, extras int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailUnifiedChaptersExtras(chapters, extras) })
+}
+
+// DetailUnifiedChaptersExtras says "{chapters} 话 · {extras} 番外"
+// in the language of msgs.
+func (msgs Messages) DetailUnifiedChaptersExtras(chapters int, extras int) string {
+	return Catalog.Format(msgs.locale, "detailUnifiedChaptersExtras", map[string]any{"chapters": chapters, "extras": extras})
+}
+
+// DetailUnifiedVolumes says "{count} 卷"
+// in the language the app shows.
+func DetailUnifiedVolumes(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailUnifiedVolumes(count) })
+}
+
+// DetailUnifiedVolumes says "{count} 卷"
+// in the language of msgs.
+func (msgs Messages) DetailUnifiedVolumes(count int) string {
+	return Catalog.Format(msgs.locale, "detailUnifiedVolumes", map[string]any{"count": count})
+}
+
+// DetailSequenceEntries says "{count} 条"
+// in the language the app shows.
+func DetailSequenceEntries(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailSequenceEntries(count) })
+}
+
+// DetailSequenceEntries says "{count} 条"
+// in the language of msgs.
+func (msgs Messages) DetailSequenceEntries(count int) string {
+	return Catalog.Format(msgs.locale, "detailSequenceEntries", map[string]any{"count": count})
+}
+
+// DetailAllSources says "全部来源"
+// in the language the app shows.
+func DetailAllSources() string {
+	return i18n.Say(func(l string) string { return In(l).DetailAllSources() })
+}
+
+// DetailAllSources says "全部来源"
+// in the language of msgs.
+func (msgs Messages) DetailAllSources() string {
+	return Catalog.Format(msgs.locale, "detailAllSources", nil)
+}
+
+// DetailChapterSources says "章节来源"
+// in the language the app shows.
+func DetailChapterSources() string {
+	return i18n.Say(func(l string) string { return In(l).DetailChapterSources() })
+}
+
+// DetailChapterSources says "章节来源"
+// in the language of msgs.
+func (msgs Messages) DetailChapterSources() string {
+	return Catalog.Format(msgs.locale, "detailChapterSources", nil)
+}
+
+// DetailSourcePicker says "章节来源：{source}"
+// in the language the app shows.
+func DetailSourcePicker(source string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailSourcePicker(source) })
+}
+
+// DetailSourcePicker says "章节来源：{source}"
+// in the language of msgs.
+func (msgs Messages) DetailSourcePicker(source string) string {
+	return Catalog.Format(msgs.locale, "detailSourcePicker", map[string]any{"source": source})
+}
+
+// DetailSourcePrimary says "{source} · 首选"
+// in the language the app shows.
+func DetailSourcePrimary(source string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailSourcePrimary(source) })
+}
+
+// DetailSourcePrimary says "{source} · 首选"
+// in the language of msgs.
+func (msgs Messages) DetailSourcePrimary(source string) string {
+	return Catalog.Format(msgs.locale, "detailSourcePrimary", map[string]any{"source": source})
+}
+
+// DetailSourceNotLoaded says "未载入"
+// in the language the app shows.
+func DetailSourceNotLoaded() string {
+	return i18n.Say(func(l string) string { return In(l).DetailSourceNotLoaded() })
+}
+
+// DetailSourceNotLoaded says "未载入"
+// in the language of msgs.
+func (msgs Messages) DetailSourceNotLoaded() string {
+	return Catalog.Format(msgs.locale, "detailSourceNotLoaded", nil)
+}
+
+// DetailManageSources says "管理来源…"
+// in the language the app shows.
+func DetailManageSources() string {
+	return i18n.Say(func(l string) string { return In(l).DetailManageSources() })
+}
+
+// DetailManageSources says "管理来源…"
+// in the language of msgs.
+func (msgs Messages) DetailManageSources() string {
+	return Catalog.Format(msgs.locale, "detailManageSources", nil)
+}
+
+// DetailMembersFailed says "{count} 个来源的章节未能载入"
+// in the language the app shows.
+func DetailMembersFailed(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailMembersFailed(count) })
+}
+
+// DetailMembersFailed says "{count} 个来源的章节未能载入"
+// in the language of msgs.
+func (msgs Messages) DetailMembersFailed(count int) string {
+	return Catalog.Format(msgs.locale, "detailMembersFailed", map[string]any{"count": count})
+}
+
+// DetailOnlyIn says "仅 {source}"
+// in the language the app shows.
+func DetailOnlyIn(source string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailOnlyIn(source) })
+}
+
+// DetailOnlyIn says "仅 {source}"
+// in the language of msgs.
+func (msgs Messages) DetailOnlyIn(source string) string {
+	return Catalog.Format(msgs.locale, "detailOnlyIn", map[string]any{"source": source})
+}
+
+// DetailConflictSources says "第 {num} 话在各来源中分法不同，未合并"
+// in the language the app shows.
+func DetailConflictSources(num string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailConflictSources(num) })
+}
+
+// DetailConflictSources says "第 {num} 话在各来源中分法不同，未合并"
+// in the language of msgs.
+func (msgs Messages) DetailConflictSources(num string) string {
+	return Catalog.Format(msgs.locale, "detailConflictSources", map[string]any{"num": num})
+}
+
+// DetailConflictRepeat says "第 {num} 话在此来源中出现多次，未合并"
+// in the language the app shows.
+func DetailConflictRepeat(num string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailConflictRepeat(num) })
+}
+
+// DetailConflictRepeat says "第 {num} 话在此来源中出现多次，未合并"
+// in the language of msgs.
+func (msgs Messages) DetailConflictRepeat(num string) string {
+	return Catalog.Format(msgs.locale, "detailConflictRepeat", map[string]any{"num": num})
+}
+
+// DetailConflictGeneric says "以下章节在各来源中无法对应，未合并"
+// in the language the app shows.
+func DetailConflictGeneric() string {
+	return i18n.Say(func(l string) string { return In(l).DetailConflictGeneric() })
+}
+
+// DetailConflictGeneric says "以下章节在各来源中无法对应，未合并"
+// in the language of msgs.
+func (msgs Messages) DetailConflictGeneric() string {
+	return Catalog.Format(msgs.locale, "detailConflictGeneric", nil)
+}
+
+// DetailSchemeVolumes says "按卷"
+// in the language the app shows.
+func DetailSchemeVolumes() string {
+	return i18n.Say(func(l string) string { return In(l).DetailSchemeVolumes() })
+}
+
+// DetailSchemeVolumes says "按卷"
+// in the language of msgs.
+func (msgs Messages) DetailSchemeVolumes() string {
+	return Catalog.Format(msgs.locale, "detailSchemeVolumes", nil)
+}
+
+// DetailSchemePerSeason says "每季重新编号"
+// in the language the app shows.
+func DetailSchemePerSeason() string {
+	return i18n.Say(func(l string) string { return In(l).DetailSchemePerSeason() })
+}
+
+// DetailSchemePerSeason says "每季重新编号"
+// in the language of msgs.
+func (msgs Messages) DetailSchemePerSeason() string {
+	return Catalog.Format(msgs.locale, "detailSchemePerSeason", nil)
+}
+
+// DetailSchemeOpaque says "无法识别话号"
+// in the language the app shows.
+func DetailSchemeOpaque() string {
+	return i18n.Say(func(l string) string { return In(l).DetailSchemeOpaque() })
+}
+
+// DetailSchemeOpaque says "无法识别话号"
+// in the language of msgs.
+func (msgs Messages) DetailSchemeOpaque() string {
+	return Catalog.Format(msgs.locale, "detailSchemeOpaque", nil)
+}
+
+// DetailSequenceApart says "结构不同，不与上面的章节合并"
+// in the language the app shows.
+func DetailSequenceApart() string {
+	return i18n.Say(func(l string) string { return In(l).DetailSequenceApart() })
+}
+
+// DetailSequenceApart says "结构不同，不与上面的章节合并"
+// in the language of msgs.
+func (msgs Messages) DetailSequenceApart() string {
+	return Catalog.Format(msgs.locale, "detailSequenceApart", nil)
+}
+
+// DetailChapterNumbered says "第 {num} 话"
+// in the language the app shows.
+func DetailChapterNumbered(num string) string {
+	return i18n.Say(func(l string) string { return In(l).DetailChapterNumbered(num) })
+}
+
+// DetailChapterNumbered says "第 {num} 话"
+// in the language of msgs.
+func (msgs Messages) DetailChapterNumbered(num string) string {
+	return Catalog.Format(msgs.locale, "detailChapterNumbered", map[string]any{"num": num})
+}
+
+// DetailVersionsShow says "展开{chapter}的 {count} 个版本"
+// in the language the app shows.
+func DetailVersionsShow(chapter string, count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailVersionsShow(chapter, count) })
+}
+
+// DetailVersionsShow says "展开{chapter}的 {count} 个版本"
+// in the language of msgs.
+func (msgs Messages) DetailVersionsShow(chapter string, count int) string {
+	return Catalog.Format(msgs.locale, "detailVersionsShow", map[string]any{"chapter": chapter, "count": count})
+}
+
+// DetailVersionsHide says "收起{chapter}的 {count} 个版本"
+// in the language the app shows.
+func DetailVersionsHide(chapter string, count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailVersionsHide(chapter, count) })
+}
+
+// DetailVersionsHide says "收起{chapter}的 {count} 个版本"
+// in the language of msgs.
+func (msgs Messages) DetailVersionsHide(chapter string, count int) string {
+	return Catalog.Format(msgs.locale, "detailVersionsHide", map[string]any{"chapter": chapter, "count": count})
+}
+
+// DetailVersionPages says "{count} 页"
+// in the language the app shows.
+func DetailVersionPages(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailVersionPages(count) })
+}
+
+// DetailVersionPages says "{count} 页"
+// in the language of msgs.
+func (msgs Messages) DetailVersionPages(count int) string {
+	return Catalog.Format(msgs.locale, "detailVersionPages", map[string]any{"count": count})
+}
+
+// DetailMarkUnreadVersions says "标为未读（{count} 个版本）"
+// in the language the app shows.
+func DetailMarkUnreadVersions(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailMarkUnreadVersions(count) })
+}
+
+// DetailMarkUnreadVersions says "标为未读（{count} 个版本）"
+// in the language of msgs.
+func (msgs Messages) DetailMarkUnreadVersions(count int) string {
+	return Catalog.Format(msgs.locale, "detailMarkUnreadVersions", map[string]any{"count": count})
+}
+
+// DetailMarkUnreadVersionsConfirmation says "将把 {count} 个版本标为未读，再次点击「确定标为未读」确认"
+// in the language the app shows.
+func DetailMarkUnreadVersionsConfirmation(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailMarkUnreadVersionsConfirmation(count) })
+}
+
+// DetailMarkUnreadVersionsConfirmation says "将把 {count} 个版本标为未读，再次点击「确定标为未读」确认"
+// in the language of msgs.
+func (msgs Messages) DetailMarkUnreadVersionsConfirmation(count int) string {
+	return Catalog.Format(msgs.locale, "detailMarkUnreadVersionsConfirmation", map[string]any{"count": count})
+}
+
+// DetailConfirmMarkUnread says "确定标为未读"
+// in the language the app shows.
+func DetailConfirmMarkUnread() string {
+	return i18n.Say(func(l string) string { return In(l).DetailConfirmMarkUnread() })
+}
+
+// DetailConfirmMarkUnread says "确定标为未读"
+// in the language of msgs.
+func (msgs Messages) DetailConfirmMarkUnread() string {
+	return Catalog.Format(msgs.locale, "detailConfirmMarkUnread", nil)
+}
+
+// DetailPickRepresentatives says "已选 {count} 话 · 每话 1 个版本"
+// in the language the app shows.
+func DetailPickRepresentatives(count int) string {
+	return i18n.Say(func(l string) string { return In(l).DetailPickRepresentatives(count) })
+}
+
+// DetailPickRepresentatives says "已选 {count} 话 · 每话 1 个版本"
+// in the language of msgs.
+func (msgs Messages) DetailPickRepresentatives(count int) string {
+	return Catalog.Format(msgs.locale, "detailPickRepresentatives", map[string]any{"count": count})
+}
+
 // DetailChaptersHeading says "章节"
 // in the language the app shows.
 func DetailChaptersHeading() string {
@@ -26217,6 +26601,78 @@ func LabComposeDetail() string {
 // in the language of msgs.
 func (msgs Messages) LabComposeDetail() string {
 	return Catalog.Format(msgs.locale, "labComposeDetail", nil)
+}
+
+// LabChaptersSingle says "章节列表 · 单来源"
+// in the language the app shows.
+func LabChaptersSingle() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersSingle() })
+}
+
+// LabChaptersSingle says "章节列表 · 单来源"
+// in the language of msgs.
+func (msgs Messages) LabChaptersSingle() string {
+	return Catalog.Format(msgs.locale, "labChaptersSingle", nil)
+}
+
+// LabChaptersUnified says "章节列表 · 全部来源，展开版本"
+// in the language the app shows.
+func LabChaptersUnified() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersUnified() })
+}
+
+// LabChaptersUnified says "章节列表 · 全部来源，展开版本"
+// in the language of msgs.
+func (msgs Messages) LabChaptersUnified() string {
+	return Catalog.Format(msgs.locale, "labChaptersUnified", nil)
+}
+
+// LabChaptersConflict says "章节列表 · 冲突区"
+// in the language the app shows.
+func LabChaptersConflict() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersConflict() })
+}
+
+// LabChaptersConflict says "章节列表 · 冲突区"
+// in the language of msgs.
+func (msgs Messages) LabChaptersConflict() string {
+	return Catalog.Format(msgs.locale, "labChaptersConflict", nil)
+}
+
+// LabChaptersSection says "章节列表 · 结构不同的来源"
+// in the language the app shows.
+func LabChaptersSection() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersSection() })
+}
+
+// LabChaptersSection says "章节列表 · 结构不同的来源"
+// in the language of msgs.
+func (msgs Messages) LabChaptersSection() string {
+	return Catalog.Format(msgs.locale, "labChaptersSection", nil)
+}
+
+// LabChaptersPartial says "章节列表 · 部分来源未载入"
+// in the language the app shows.
+func LabChaptersPartial() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersPartial() })
+}
+
+// LabChaptersPartial says "章节列表 · 部分来源未载入"
+// in the language of msgs.
+func (msgs Messages) LabChaptersPartial() string {
+	return Catalog.Format(msgs.locale, "labChaptersPartial", nil)
+}
+
+// LabChaptersFailedFixture says "虚构的载入失败"
+// in the language the app shows.
+func LabChaptersFailedFixture() string {
+	return i18n.Say(func(l string) string { return In(l).LabChaptersFailedFixture() })
+}
+
+// LabChaptersFailedFixture says "虚构的载入失败"
+// in the language of msgs.
+func (msgs Messages) LabChaptersFailedFixture() string {
+	return Catalog.Format(msgs.locale, "labChaptersFailedFixture", nil)
 }
 
 // LabNavCharts says "数据与图表"

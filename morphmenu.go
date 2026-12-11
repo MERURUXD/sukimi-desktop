@@ -49,6 +49,7 @@ func (m *choiceMenu) repeatsOpening(now time.Time, at ui.Point, have bool) bool 
 // gap 为真时在项前留白（设计约定不用分隔线）。
 type menuChoice struct {
 	label  string
+	hint   string  // 右侧的弱化小注，比如这一项的数量
 	icon   *ui.SVG // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
 	danger bool
 	on     bool
@@ -82,7 +83,7 @@ func (a *app) choiceMenu(key string, b ui.Element, at s.Anchor, label string, sr
 
 func (a *app) choiceMenuLive(key string, b ui.Element, at s.Anchor, label string, src popSource, items func() []menuChoice) {
 	m := a.bindMenuButton(key, b, nil)
-	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return popMenuW }, items)
+	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return choiceWidth(items()) }, items)
 }
 
 // actionMenu 让按钮上的动作菜单（右键菜单同款的项）从按钮水滴变形展开。
@@ -311,6 +312,9 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 									weight = 600
 								}
 								ui.Text(it.label).Style(s.FontSize(fontBody), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+								if it.hint != "" {
+									ui.Text(it.hint).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+								}
 								if it.on {
 									ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.NoShrink(true))
 								}

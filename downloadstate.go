@@ -36,9 +36,8 @@ func (a *app) savedDownloads(r []backend.Downloaded) {
 		d.mangas[ch.Manga] = downloadedManga{ch.MangaDownloaded, d.revision}
 	}
 	a.restoreLibraryDownloads(a.mangas, since)
-	a.restoreDetailDownloads(a.detail, since)
-	if a.reader != nil {
-		a.restoreDetailDownloads(a.reader.d, since)
+	for _, d := range a.liveDetails() {
+		a.restoreDetailDownloads(d, since)
 	}
 	a.libraryRev++
 }

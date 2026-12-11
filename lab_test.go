@@ -635,7 +635,7 @@ func TestComponentLabShots(t *testing.T) {
 
 	// 组合场景（浅色、深色画布；页面较长，临时拉高窗口）
 	lab.page = labCompose
-	tt.Resize(float32(1280), float32(1500))
+	tt.Resize(float32(1280), float32(4600))
 	lab.dark = false
 	save("10-compose-light")
 	lab.dark = true
@@ -907,4 +907,35 @@ func TestComponentLabIconsShots(t *testing.T) {
 	lab.iconVariant = 1
 	lab.iconSelected = "book-open"
 	save("icons-dark-duo")
+}
+
+// 组合场景里的章节样例没连服务端：右键不出菜单、点了不进阅读器，不会走到要连服务端的操作上。
+func TestComponentLabChapterSamplesInert(t *testing.T) {
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, float32(1280), float32(4600))
+	t.Cleanup(tt.Close)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { lab.page = labCompose })()
+	tt.Frame()
+	const row = "公式书 · 角色设定集"
+	if _, ok := tt.Find(row); !ok {
+		t.Fatalf("组合场景里没有单来源样例：%q", tt.Texts())
+	}
+	if err := tt.RightClick(row); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lab.host.menu != nil {
+		t.Fatalf("样例行弹出了菜单：%+v", lab.host.menu.items)
+	}
+	if err := tt.Click(row); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lab.host.reader != nil || lab.host.screen == screenReader {
+		t.Fatal("点样例行进了阅读器")
+	}
 }
