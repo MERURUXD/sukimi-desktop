@@ -243,8 +243,8 @@ func (a *app) sourceView(p *sourcePage) {
 				// 每格按自己的作品与入库状态重建：随版本号整行重建会在每次无关的 touch（封面到了、队列轮询）
 				// 时拆掉有焦点的卡片，同 searchGroup。
 				type card struct {
-					item  *manga
-					inLib bool
+					item *manga
+					mark cardMark
 				}
 				cols := max(r.cols, 1)
 				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
@@ -255,13 +255,13 @@ func (a *app) sourceView(p *sourcePage) {
 								return card{}
 							}
 							item := p.items[i]
-							return card{item, p.inLib[item.id] || a.mangaByID(item.id) != nil}
+							return card{item, a.cardMarkOf(item, p.inLib[item.id])}
 						}), func(cd card) {
 							if cd.item == nil {
 								ui.Box().Style(style.Grow(1), style.Basis(0))
 								return
 							}
-							a.coverCard(cd.item, "source", cd.inLib, "", 2)
+							a.coverCard(cd.item, "source", cd.mark, "", 2)
 						})
 					}
 				})
@@ -280,20 +280,42 @@ func (a *app) sourceView(p *sourcePage) {
 	})
 }
 
+// cardMark 是浏览、搜索结果卡封面上的标记：这个条目已在书库，或者它自己没收藏、但是书库里某部
+// 多来源作品的另一个来源（work 是那部作品的名字）。两者只会有一个。
+type cardMark struct {
+	inLib bool
+	work  string
+}
+
+// cardMarkOf 认出一个结果条目在书库里的身份。inLib 是服务端给的收藏状态，和本机书库一起算。
+// 只用手上的分组投影（a.shelfWorks），不发请求；服务端不支持作品分组时它是空的，卡片同以前。
+func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
+	if inLib || a.mangaByID(m.id) != nil {
+		return cardMark{inLib: true}
+	}
+	if card := a.shelfWorks[m.id]; card != nil && card.work.multi() {
+		return cardMark{work: card.title}
+	}
+	return cardMark{}
+}
+
 // slot 区分同一作品在同一页不同位置的卡片（搜索里书库组与图源组可能是同一个 *manga），供封面飞行定位。
-func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines int) {
+func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	inLibLive := live(func() bool {
 		if a.removedLibrary[m.id] {
 			return false
 		}
-		return inLib
+		return mark.inLib
 	})
 	a.wantCover(m)
 	label := live(func() string {
-		if inLibLive() {
+		switch {
+		case inLibLive():
 			return msgs.BrowseCardInLibraryLabel(m.title)
+		case mark.work != "":
+			return msgs.BrowseCardLinkedLabel(m.title, mark.work)
 		}
 		return msgs.BrowseCardOpenLabel(m.title)
 	})
@@ -323,15 +345,10 @@ func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines in
 					ui.Text(string([]rune(m.title)[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))
 				})
 			})
-			ui.Show(inLibLive, func() {
-				ui.Row().Style(
-					style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
-					style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
-				).Children(func() {
-					ui.Icon(iconCheck).Style(style.Width(11), style.Height(11))
-					ui.Text(msgs.BrowseInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
-				})
-			})
+			ui.Show(inLibLive, func() { cardMarkBadge(msgs.BrowseInLibrary(), "", iconCheck) })
+			if mark.work != "" {
+				cardMarkBadge(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
+			}
 			ui.Show(func() bool { return !inLibLive() && (hover() || adding()) }, func() {
 				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
 					style.Position(style.Absolute), style.Right(8), style.Top(8), style.Width(30), style.Height(30), style.Radius(15),
@@ -362,6 +379,21 @@ func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines in
 	card.OnClick(act(func() {
 		a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: coverEl.Bounds(), r: coverR, sh: getSh()})
 	}))
+}
+
+// cardMarkBadge 是结果卡封面左上的标记胶囊：浅色封面上也看得清，带字。tip 不空时作悬停提示。
+func cardMarkBadge(text, tip string, icon *ui.SVG) {
+	badge := ui.Row().Style(
+		style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
+		style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
+	)
+	if tip != "" {
+		badge.Tooltip(tip)
+	}
+	badge.Children(func() {
+		ui.Icon(icon).Style(style.Width(11), style.Height(11))
+		ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
+	})
 }
 
 func (a *app) sourceBar(p *sourcePage) {

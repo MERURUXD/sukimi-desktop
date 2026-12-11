@@ -147,6 +147,58 @@ func (s Sequence) Count() (units, other int) {
 	return units, other
 }
 
+// Coverage 是一个来源在一条序列里的覆盖情况，界面用它说这个来源比合并后少几话。
+// 数的单位同 Count：整话（单行本序列为卷），番外、小数话这些不算。
+type Coverage struct {
+	// In 说这个来源在这条序列里：没有章节的、结构不兼容另成一列的为假。
+	In bool
+	// Units 是序列里可靠认号的话数，Has 是其中这个来源有的。
+	Units, Has int
+	// Unsure 说序列里有拿不准是不是同一话的（冲突区）：那几话两边都不数，所以 Units 不是全部。
+	Unsure bool
+	Scheme Scheme
+}
+
+// Missing 是这个来源缺的话数。
+func (c Coverage) Missing() int { return c.Units - c.Has }
+
+// CoverageOf 是 manga 相对主序列的覆盖情况。冲突区里的话不算覆盖也不算缺（只让 Unsure 为真）：
+// 认不准是不是同一话时，数出来的「缺几话」两个方向都可能是错的。
+func (u Unified) CoverageOf(manga int) Coverage {
+	if len(u.Sequences) == 0 {
+		return Coverage{}
+	}
+	s := u.Sequences[0]
+	if !slices.Contains(s.Members, manga) {
+		return Coverage{}
+	}
+	c := Coverage{In: true, Scheme: s.Scheme}
+	unit := unitClass(s.Scheme)
+	has, unsure := map[group]bool{}, map[group]bool{}
+	for _, e := range s.Entries {
+		g := group{class: classOf(e.Key.Kind), ctx: scope{e.Key.Season, e.Key.Volume}, num: e.Key.Num}
+		if g.class != unit {
+			continue
+		}
+		if e.Match == Ambiguous {
+			unsure[g] = true
+			continue
+		}
+		has[g] = has[g] || slices.ContainsFunc(e.Versions, func(r Ref) bool { return r.Manga == manga })
+	}
+	c.Unsure = len(unsure) > 0
+	for g, ok := range has {
+		if unsure[g] {
+			continue
+		}
+		c.Units++
+		if ok {
+			c.Has++
+		}
+	}
+	return c
+}
+
 // seq 是合并中的序列。
 type seq struct {
 	members []int

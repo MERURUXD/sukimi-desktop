@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -491,7 +492,64 @@ func workList(rows func()) {
 	})
 }
 
-// workSourceRow 是作品来源里的一行：封面、书名与标记、来源与话数；按钮读或切换，更多操作收在 ⋯ 里。
+// workSourceMeta 是来源行的第二行小字：这个来源读到哪一话，以及它比合并后的章节少几话。
+// 只用手上已有的章节算，不为此取任何成员：这个来源的章节没载入时为空。缺几话在成员没载齐、
+// 序列里有拿不准的话、这个来源不在主序列里（结构不兼容）时不说——宁可不说，也不给错的数。
+func (a *app) workSourceMeta(d *detail, id int, m locales.Messages) string {
+	md := d.member(id)
+	if md == nil || md.loading || len(md.chapters) == 0 {
+		return ""
+	}
+	// 多来源取统一结果里的号（各成员都在里面），单来源按这个来源自己的章节认一次；两者都只在
+	// 章节列表换了时才真的重算，和章节列表此刻看的是哪个来源无关
+	w := d.work
+	var heads map[int]workch.Heading
+	if w.multi() {
+		d.unify()
+		heads = w.base.heads
+	} else {
+		md.base.update([]*detail{md}, 0, nil, false)
+		heads = md.base.heads
+	}
+	var parts []string
+	if i := lastReadIn(md.chapters); i >= 0 {
+		ch := md.chapters[i]
+		parts = append(parts, m.WorkSourceReadTo(chapterTitle(m, heads[ch.id], ch.name)))
+	} else {
+		parts = append(parts, m.WorkSourceNotStarted())
+	}
+	if u := w.base.unified; w.multi() && !u.Partial {
+		if c := u.CoverageOf(id); c.In && !c.Unsure && c.Missing() > 0 {
+			lacks := m.WorkSourceLacks(c.Missing())
+			if c.Scheme == workch.Volumes {
+				lacks = m.WorkSourceLacksVolumes(c.Missing())
+			}
+			parts = append(parts, lacks)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// lastReadIn 是一份章节列表里读到的那一话：最近读过的一话，都没有阅读时间时是标成已读或读到一半的
+// 最新一话（别处「全部标为已读」不带时间）；没读过为 -1。
+func lastReadIn(chs []chapter) int {
+	recent, marked := -1, -1
+	for i, c := range chs {
+		if c.lastReadAt > 0 && (recent < 0 || c.lastReadAt > chs[recent].lastReadAt) {
+			recent = i
+		}
+		if c.read || c.lastPage > 0 {
+			marked = i
+		}
+	}
+	if recent >= 0 {
+		return recent
+	}
+	return marked
+}
+
+// workSourceRow 是作品来源里的一行：封面、书名与标记、来源与话数、读到哪一话与缺几话；
+// 按钮读或切换，更多操作收在 ⋯ 里。
 func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	w := d.work
 	tk := kitTokens()
@@ -500,7 +558,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	grouped := w.work.ID != 0
 	title := workMemberTitle(sum, m)
 	source := workSourceName(sum.SourceName, sum.SourceID)
-	info := source
+	info, meta := source, ""
 	if !missing {
 		if sum.Chapters > 0 {
 			info = joinNonEmpty(" · ", info, m.LibraryChapterCount(sum.Chapters))
@@ -508,6 +566,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		if sum.Unread > 0 {
 			info = joinNonEmpty(" · ", info, m.BrowseUnreadCount(sum.Unread))
 		}
+		meta = a.workSourceMeta(d, sum.ID, m)
 	}
 	row := ui.Row().Key(sum.ID).Style(style.Gap(12), style.Align(style.Center), style.Padding(8, rowPadX), style.Radius(rowR))
 	if current {
@@ -537,6 +596,9 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 			})
 			if info != "" {
 				ui.Text(info).Tooltip(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			}
+			if meta != "" {
+				ui.Text(meta).Tooltip(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			}
 		})
 		if !grouped {

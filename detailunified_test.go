@@ -62,7 +62,8 @@ type unifiedHarness struct {
 	ids     []int
 	mu      sync.Mutex
 	blocked map[int]bool
-	pages   atomic.Bool // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
+	pages   atomic.Bool  // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
+	fetches atomic.Int64 // 取过几次成员的章节（GET /api/v1/manga/<id>）
 }
 
 func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *unifiedHarness {
@@ -92,8 +93,11 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.mu.Lock()
 		stop := false
-		for id := range u.blocked {
-			stop = stop || r.Method == http.MethodGet && r.URL.Path == "/api/v1/manga/"+strconv.Itoa(id)
+		for _, id := range u.ids {
+			if r.Method == http.MethodGet && r.URL.Path == "/api/v1/manga/"+strconv.Itoa(id) {
+				u.fetches.Add(1)
+				stop = stop || u.blocked[id]
+			}
 		}
 		u.mu.Unlock()
 		if stop {

@@ -142,8 +142,8 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 					})
 				default:
 					type card struct {
-						item  *manga
-						inLib bool
+						item *manga
+						mark cardMark
 					}
 					for i := range sh.n {
 						stripTile(func() {
@@ -152,10 +152,10 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 									return card{}
 								}
 								item := r.items[i]
-								return card{item, r.inLib[item.id] || a.mangaByID(item.id) != nil}
+								return card{item, a.cardMarkOf(item, r.inLib[item.id])}
 							}), func(cd card) {
 								if cd.item != nil {
-									a.coverCard(cd.item, "pin:"+src.id, cd.inLib, "", 1)
+									a.coverCard(cd.item, "pin:"+src.id, cd.mark, "", 1)
 								}
 							})
 						})
