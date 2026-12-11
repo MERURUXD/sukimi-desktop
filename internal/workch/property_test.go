@@ -10,7 +10,7 @@ import (
 var subtitlePool = []string{"出航", "雾中信号", "旧灯塔", "潮汐表", "守夜人", "归来", "雨夜", "白饭", "猫的早晨", "远方来信", "风暴", "海图"}
 
 // randomSource 造一个随机的虚构来源：混着各种写法、缺话、番外、序章、小数话、拆分、重复与认不出的名字。
-// 章节按话号先后排，同一话号的副标题按号取，好让不同来源之间有一致的副标题。
+// 章节大体按话号先后排，同一话号的副标题按号取，好让不同来源之间有一致的副标题。
 func randomSource(r *rand.Rand, manga int) Source {
 	styles := []func(n int) string{
 		func(n int) string { return fmt.Sprintf("第%d话", n) },
@@ -61,6 +61,11 @@ func randomSource(r *rand.Rand, manga int) Source {
 				names = append(names, subtitlePool[r.IntN(len(subtitlePool))]+"？")
 			}
 		}
+	}
+	// 偶尔有来源把相邻两话排反（上传顺序错乱）：合并后这个来源自己的先后仍不能变
+	if len(names) > 2 && r.IntN(4) == 0 {
+		i := r.IntN(len(names) - 1)
+		names[i], names[i+1] = names[i+1], names[i]
 	}
 	return source(manga, "灯塔之歌", names...)
 }
@@ -115,21 +120,17 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 			fail("结果里有 %d 个版本，输入 %d 个", len(seen), total)
 		}
 
-		// 同名的重复章节聚在第一次出现处，只看每个名字第一次出现的那一话
+		// 同一来源里同号同拆分的几话聚在第一次出现处，只看每个逻辑章节第一次出现的那一话
 		for _, src := range srcs {
 			for _, s := range u.Sequences {
 				if !slices.Contains(s.Members, src.Manga) {
 					continue
 				}
-				last, names := -1, map[string]bool{}
-				for _, c := range src.Chapters {
-					if names[c.Name] {
-						continue
-					}
-					names[c.Name] = true
-					at := s.IndexOf(Ref{src.Manga, c.ID})
+				last := -1
+				for _, l := range profileOf(src).locals {
+					at := s.IndexOf(l.chs[0].ref)
 					if at < last {
-						fail("来源 %d 的 %s 排到了前一话之前", src.Manga, c.Name)
+						fail("来源 %d 的第 %d 话排到了前一话之前", src.Manga, l.chs[0].ref.Chapter)
 					}
 					last = at
 				}

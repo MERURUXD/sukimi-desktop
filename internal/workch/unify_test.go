@@ -444,6 +444,16 @@ func TestAttachedPartsKeepInterveningChapter(t *testing.T) {
 	}})
 }
 
+// 副标题一致、会并上的小数话在两边位置相反：算交叉，不合并。
+func TestReversedDecimalCrosses(t *testing.T) {
+	a := source(1, "灯塔之歌", "Ch.1", "Ch.1.5 - 灯塔守", "Ch.2", "Ch.3")
+	b := source(2, "灯塔之歌", "Ch.1", "Ch.2", "Ch.1.5 - 灯塔守", "Ch.3")
+	u := Unify(1, []Source{a, b}, nil)
+	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
+		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
+	}
+}
+
 // 7. 按季重新编号的来源与整部连续编号的来源不合并，各成一列；按季编号的几个来源之间照常合并。
 func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	continuous := source(1, "灯塔之歌", numbered("第%d话", 1, 16)...)
