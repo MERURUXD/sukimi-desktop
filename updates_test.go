@@ -782,3 +782,27 @@ func TestGroupSummaryListsShortNamesOnly(t *testing.T) {
 		}
 	}
 }
+
+// 多来源作品的组里，两个来源都只写了「第 N 话」的同一话在摘要里只写一次；带副标题、同一来源、号不同的都照列。
+func TestGroupSummaryMergesSameChapterAcrossSources(t *testing.T) {
+	u := &updates{rows: []update{
+		{manga: 2, name: "第 12 话", title: "潮汐 重制"},
+		{manga: 1, name: "第11话", title: "潮汐"},
+		{manga: 2, name: "第 11 话", title: "潮汐 重制"},
+		{manga: 2, name: "第 11 话 归港", title: "潮汐 重制"},
+		{manga: 1, name: "第11话", title: "潮汐"},
+	}}
+	cases := []struct {
+		g    []int
+		want string
+	}{
+		{[]int{0, 1, 2}, "第 12 话、第11话"},
+		{[]int{1, 3}, "第11话、第 11 话 归港"}, // 带副标题不认
+		{[]int{1, 4}, "第11话、第11话"},      // 同一来源的两话不合
+	}
+	for _, c := range cases {
+		if got := groupSummary(zh, u, c.g, 0); got != c.want {
+			t.Errorf("groupSummary(%v) = %q，应为 %q", c.g, got, c.want)
+		}
+	}
+}

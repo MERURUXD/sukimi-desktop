@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -1035,12 +1036,13 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
 		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
-		// 子行只有话名和时间，排成一行：圆点与标题行的落在同一道空隙里
+		// 子行只有话名、（来源与）时间，排成一行：圆点与标题行的落在同一道空隙里
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
 			if !ch.read {
 				feedGutterDot()
 			}
-			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+			// 话名占满剩下的宽，来源与时间靠右排成一列，不随话名长短参差
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
 			if ch.read {
 				name.Style(style.TextColor(t.TextMuted))
 			}
@@ -1062,12 +1064,19 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 
 // groupSummary 是多话条目的第二行：话名短时直接列出（三话以内），否则写「最新一话 等 N 话」；
 // 全部未读时圆点已经说明，只在读过一部分时补「N 话未读」。
+// 多来源作品的组里，几个来源的同一话在这一行只写一次（各话的行与已读照旧各列各的）。
 func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string {
-	out := msg.UpdatesGroupSummary(u.rows[g[0]].name, len(g))
-	if len(g) <= groupListMax {
-		names := make([]string, len(g))
-		for i, k := range g {
-			names[i] = u.rows[k].name
+	var shown []update
+	for _, k := range g {
+		if r := u.rows[k]; !slices.ContainsFunc(shown, func(s update) bool { return sameChapter(s, r) }) {
+			shown = append(shown, r)
+		}
+	}
+	out := msg.UpdatesGroupSummary(shown[0].name, len(shown))
+	if len(shown) <= groupListMax {
+		names := make([]string, len(shown))
+		for i, r := range shown {
+			names[i] = r.name
 		}
 		if list := strings.Join(names, msg.BrowseListSeparator()); utf8.RuneCountInString(list) <= groupListRunes {
 			out = list
@@ -1077,6 +1086,16 @@ func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string 
 		out = joinDot(out, msg.UpdatesGroupUnread(unread))
 	}
 	return out
+}
+
+// sameChapter 说两个来源的这两话可当作同一话：只认两边都只写了「第 N 话」（没有副标题、季卷）且号相同的，
+// 别的一律当不同的话。只用于摘要里少写一次，宁可重复也不把别处的新剧情当成已列出的。
+func sameChapter(a, b update) bool {
+	if a.manga == b.manga {
+		return false
+	}
+	x, y := workch.Head(a.title, a.name), workch.Head(b.title, b.name)
+	return x.Kind == workch.Regular && y.Kind == workch.Regular && x.Num == y.Num && x.Rest == "" && y.Rest == ""
 }
 
 const (
