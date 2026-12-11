@@ -56,6 +56,15 @@ func (a *app) applyChanges() {
 	ch := a.changes.Change
 	a.changes.Change = backend.Change{}
 	manga := ch.AllManga || len(ch.Manga) > 0
+	if manga {
+		changed := func(id int) bool { return ch.AllManga || slices.Contains(ch.Manga, id) }
+		a.dropTallies(changed)
+		for _, d := range a.liveDetails() {
+			if changed(d.m.id) {
+				d.stale = true
+			}
+		}
+	}
 	if ch.Library || manga || ch.Meta || ch.Settings {
 		// 书库带着未读数、分类（含默认分类的设置）和分类标记
 		a.loadLibrary()

@@ -507,7 +507,7 @@ func (a *app) togglePicking() {
 func (a *app) tileMenu(m *manga) []menuItem {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
-	if m.workID != 0 {
+	if m.work != nil {
 		return []menuItem{
 			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(a.shelfWorkSource(m)) }},
 			{label: messages.WorkSources(), do: func() {

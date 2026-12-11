@@ -113,7 +113,7 @@ func TestWorkCardCoverRemainsAccountedUntilEvicted(t *testing.T) {
 	one := func() *ui.Bitmap { return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))) }
 	shared, replacement, recent := one(), one(), one()
 	source := &manga{id: 1, image: shared}
-	card := &manga{id: 1, workID: 7, image: shared, requested: true}
+	card := &manga{id: 1, work: &shelfWork{}, image: shared, requested: true}
 	newManga := &manga{id: 3, image: recent}
 	a := &app{
 		now: time.Unix(1000, 0), mangas: []*manga{source},

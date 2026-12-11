@@ -578,6 +578,27 @@
       }
     }
   },
+  "@libraryUnreadFromSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryUnreadUnified": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryWorkSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@libraryUnshelvedCount": {
     "placeholders": {
       "count": {
@@ -2009,6 +2030,9 @@
   "libraryUnmarkNSFWCategory": "取消 NSFW（来自分类）",
   "libraryUnmarkNSFWSource": "取消 NSFW（来自来源）",
   "libraryUnreadChapters": "{count} 话未读",
+  "libraryUnreadFromSource": "来自 {source}",
+  "libraryUnreadUnified": "合并 {count} 个来源",
+  "libraryWorkSources": "{count} 个来源",
   "libraryUnshelve": "取消搁置",
   "libraryUnshelvedCount": "已取消 {count} 部的搁置",
   "libraryUnshelvedOne": "已取消搁置",

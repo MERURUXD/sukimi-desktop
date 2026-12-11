@@ -324,6 +324,26 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 		}
 		a.placeSequence(d, v, si, seq, all, regions)
 	}
+	// 书库作品卡只信服务端最后一次说变了之后取到的章节：来自快照的（fresh 为假）、说变了还没重新取到的
+	// （stale：排队、途中作废、取失败）都可能比书库摘要旧
+	if len(missing) == 0 && len(v.all) > 0 && !slices.ContainsFunc(lists, func(md *detail) bool { return !md.fresh || md.stale }) {
+		a.noteTally(w.work, a.mainCount(v))
+	}
+}
+
+// mainCount 是主序列（不看筛选）的行数、未读行数与最近读的时间，书库的作品卡用。结构对不上的序列不算：
+// 它们是同一部作品换个分法，算进来就重复了，换话也从不自动进入。
+func (a *app) mainCount(v *chapterView) shelfCount {
+	var c shelfCount
+	for k := range v.all[0] {
+		st := a.lineState(v, &v.all[0][k])
+		c.total++
+		if !st.read {
+			c.unread++
+		}
+		c.read = max(c.read, st.lastReadAt)
+	}
+	return c
 }
 
 // placeSequence 把一条序列按排序、筛选、展开排进列表。

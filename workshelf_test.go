@@ -23,11 +23,11 @@ func TestWorkShelfKeepsSourceMutationTargets(t *testing.T) {
 	}})
 
 	cards := a.libraryShelfManga()
-	if len(cards) != 2 || cards[0].workID != 9 || cards[0].id != 5 || cards[1] != other ||
+	if len(cards) != 2 || cards[0].work == nil || cards[0].work.ID != 9 || cards[0].id != 5 || cards[1] != other ||
 		!slices.Equal(cards[0].categories, []int{12}) {
 		t.Fatalf("书库作品卡 = %+v", cards)
 	}
-	if member := a.shelfWorkSource(cards[0]); member.id != 5 || member.workID != 0 || len(member.categories) != 0 {
+	if member := a.shelfWorkSource(cards[0]); member.id != 5 || member.work != nil || len(member.categories) != 0 {
 		t.Fatalf("首选条目使用了作品的合并分类: %+v", member)
 	}
 	a.picking = true
@@ -143,4 +143,68 @@ func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
 		d := h.a.detail
 		return d != nil && d.m.id == int(ids[alternateTitle]) && len(d.chapters) == 1 && d.chapters[0].name == "卷一"
 	})
+}
+
+// 多来源作品卡上的数：本次运行算过完整统一视图、成员集与修订号没变、各成员在书库摘要与进度记录里也没变时用合并的；
+// 否则用最近读过的已收藏成员的，都没读过用首选的（首选没收藏时用分组投影里的）。
+func TestWorkCardCountSource(t *testing.T) {
+	work := backend.Work{ID: 9, Revision: 2, PrimaryMangaID: 1, MangaIDs: []int{1, 2, 3}}
+	projection := backend.Manga{ID: 1, Title: "潮汐之间", SourceName: "竹林书屋", Unread: 9, Chapters: 12}
+	primary := func() *manga {
+		return &manga{id: 1, title: "潮汐之间", sourceName: "竹林书屋", unread: 7, total: 12, read: 100}
+	}
+	other := func() *manga {
+		return &manga{id: 2, title: "潮汐之间 连载版", sourceName: "青空漫画", unread: 4, total: 14, read: 300}
+	}
+	shelf := func(members ...*manga) *app {
+		a := &app{mangas: members}
+		a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: work, Manga: projection}}})
+		return a
+	}
+	check := func(name string, a *app, want shelfCount, from unreadFrom) {
+		t.Helper()
+		cards := a.libraryShelfManga()
+		if len(cards) != 1 || cards[0].work == nil {
+			t.Fatalf("%s：书库卡片 %+v", name, cards)
+		}
+		card := cards[0]
+		if got := countOf(card); got != want || card.work.from != from {
+			t.Errorf("%s：卡上 %+v，按 %+v，应为 %+v，按 %+v", name, got, card.work.from, want, from)
+		}
+	}
+
+	check("最近读过的来源", shelf(primary(), other()), shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
+	unread := primary()
+	unread.read = 0
+	fresh := other()
+	fresh.read = 0
+	check("都没读过用首选", shelf(unread, fresh), shelfCount{7, 12, 0}, unreadFrom{source: "竹林书屋"})
+	check("首选没收藏、其他成员没读过用分组投影", shelf(fresh), shelfCount{9, 12, 0}, unreadFrom{source: "竹林书屋"})
+	stray := shelf(other())
+	check("首选没收藏、其他成员读过", stray, shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
+	if got := countOf(stray.shelfWorkSource(stray.libraryShelfManga()[0])); got != (shelfCount{9, 12, 0}) {
+		t.Errorf("从作品卡打开的首选条目带着卡上的数 %+v，应是它自己的", got)
+	}
+
+	b := other()
+	a := shelf(primary(), b)
+	rev := a.libraryRev
+	a.noteTally(work, shelfCount{3, 15, 200})
+	a.noteTally(work, shelfCount{3, 15, 200})
+	if a.libraryRev != rev+1 {
+		t.Errorf("记下合并计数后书库重排 %d 次，应为 1 次（同样的数再记不重排）", a.libraryRev-rev)
+	}
+	check("算过完整统一视图", a, shelfCount{3, 15, 300}, unreadFrom{unified: true})
+
+	a.progressChanges.mangas = map[int]progressManga{3: {unread: 2, revision: 1}}
+	check("没收藏的成员读过之后", a, shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
+	a.noteTally(work, shelfCount{2, 15, 400})
+	check("再算一遍", a, shelfCount{2, 15, 400}, unreadFrom{unified: true})
+	b.unread = 3
+	check("书库摘要变了之后", a, shelfCount{3, 14, 300}, unreadFrom{source: "青空漫画"})
+
+	changed := work
+	changed.Revision, changed.MangaIDs = 3, []int{1, 2}
+	a.noteTally(changed, shelfCount{1, 15, 400})
+	check("统一视图算的是别的成员集", a, shelfCount{3, 14, 300}, unreadFrom{source: "青空漫画"})
 }

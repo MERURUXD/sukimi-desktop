@@ -73,6 +73,7 @@ type app struct {
 	landing        string
 	mangas         []*manga
 	shelfWorks     map[int]*manga
+	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
 	categories     []category
 	shelf          shelf
 	libraryRev     int
@@ -277,7 +278,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
-	a.shelfWorks = nil
+	a.shelfWorks, a.tallies = nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false
