@@ -90,6 +90,7 @@ type workMarkUIBackend struct {
 	requested chan []int
 	removed   chan []backend.WorkMarkEdit
 	removeErr error
+	writeAck  chan error
 }
 
 func (b *workMarkUIBackend) MangaSummaries(_ context.Context, ids []int) ([]backend.Manga, error) {
@@ -101,8 +102,16 @@ func (b *workMarkUIBackend) WorkMarks(context.Context) (backend.WorkMarkSnapshot
 	return b.snapshot, nil
 }
 
-func (b *workMarkUIBackend) SetWorkMarks(_ context.Context, edits []backend.WorkMarkEdit) error {
+func (b *workMarkUIBackend) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit) error {
 	b.removed <- edits
+	if b.writeAck != nil {
+		select {
+		case err := <-b.writeAck:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	return b.removeErr
 }
 
@@ -112,6 +121,131 @@ func (*workMarkUIBackend) MergeWorks(context.Context, backend.Work, backend.Work
 
 func (*workMarkUIBackend) UndoWorkLink(context.Context, backend.Work) error {
 	return backend.ErrNotSupported
+}
+
+func TestShikiTagEditsQueueAcrossMembers(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workID      int64
+		secondManga int
+	}{
+		{name: "单独漫画", secondManga: 10},
+		{name: "同一作品的不同来源", workID: 20, secondManga: 11},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			callbacks := make(chan func(), 4)
+			a := newApp(&config{}, &backend.MemoryTokens{}, func(f func()) { callbacks <- f })
+			t.Cleanup(a.stop)
+			b := &workMarkUIBackend{removed: make(chan []backend.WorkMarkEdit, 2), writeAck: make(chan error, 2)}
+			a.conn = b
+			group := backend.WorkMarkGroup{}
+			if tc.workID != 0 {
+				group = workMarkUIGroup(tc.workID, 10, 10, 11)
+			}
+			setWorkMarkUIFixture(a, group, marks.Tags, nil)
+			first := marks.SerializeTags(marks.TagEdit{Add: []string{"科幻"}})
+			second := marks.SerializeTags(marks.TagEdit{Add: []string{"科幻", "冒险"}})
+			checkWrite := func(want backend.WorkMarkEdit) {
+				t.Helper()
+				select {
+				case got := <-b.removed:
+					if !slices.Equal(got, []backend.WorkMarkEdit{want}) {
+						t.Fatalf("写入为 %+v，期望 %+v", got, want)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("未收到标签写入")
+				}
+			}
+			a.editTags(10, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "科幻") })
+			checkWrite(backend.WorkMarkEdit{MangaID: 10, WorkID: tc.workID, Feature: marks.Tags, Value: first})
+			a.editTags(tc.secondManga, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "冒险") })
+			if got := marks.SerializeTags(a.tagEdit(10)); got != second {
+				t.Fatalf("前一笔写入处理中，界面应显示两个标签，得到 %s", got)
+			}
+			b.writeAck <- nil
+			applyWorkMarkUICallback(t, callbacks)
+			checkWrite(backend.WorkMarkEdit{MangaID: tc.secondManga, WorkID: tc.workID, Feature: marks.Tags, Previous: first, Value: second})
+			if tc.workID == 0 {
+				b.snapshot.Values = map[string]string{marks.Key(marks.Tags, 10): second}
+			} else {
+				group.Values = map[string]string{marks.Tags: second}
+				b.snapshot.Groups = []backend.WorkMarkGroup{group}
+			}
+			b.writeAck <- nil
+			applyWorkMarkUICallback(t, callbacks)
+			if got := marks.SerializeTags(a.tagEdit(10)); got != second {
+				t.Fatalf("写完等刷新时丢失标签，得到 %s", got)
+			}
+			applyWorkMarkUICallback(t, callbacks)
+			if got := marks.SerializeTags(a.tagEdit(tc.secondManga)); got != second {
+				t.Fatalf("刷新后丢失标签，得到 %s", got)
+			}
+		})
+	}
+}
+
+func TestShikiTagConflictReloadsOtherClientsValue(t *testing.T) {
+	callbacks := make(chan func(), 4)
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(f func()) { callbacks <- f })
+	t.Cleanup(a.stop)
+	const id = 10
+	local := marks.SerializeTags(marks.TagEdit{Add: []string{"科幻"}})
+	remote := marks.SerializeTags(marks.TagEdit{Add: []string{"悬疑"}})
+	b := &workMarkUIBackend{
+		snapshot: backend.WorkMarkSnapshot{Values: map[string]string{marks.Key(marks.Tags, id): remote}},
+		removed:  make(chan []backend.WorkMarkEdit, 1), removeErr: backend.ErrRejected,
+	}
+	a.conn = b
+	setWorkMarkUIFixture(a, backend.WorkMarkGroup{}, marks.Tags, nil)
+	a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "科幻") })
+	if got := marks.SerializeTags(a.tagEdit(id)); got != local {
+		t.Fatalf("本机编辑应立即可见，得到 %s", got)
+	}
+	applyWorkMarkUICallback(t, callbacks)
+	if got := <-b.removed; !slices.Equal(got, []backend.WorkMarkEdit{{MangaID: id, Feature: marks.Tags, Value: local}}) {
+		t.Fatalf("写入应以原值为空为前提，得到 %+v", got)
+	}
+	applyWorkMarkUICallback(t, callbacks)
+	if got := marks.SerializeTags(a.tagEdit(id)); got != remote {
+		t.Fatalf("冲突后应采用另一客户端保存的值，得到 %s", got)
+	}
+}
+
+func TestShikiLaterSweepDoesNotRetryUnchangedManga(t *testing.T) {
+	callbacks := make(chan func(), 4)
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(f func()) { callbacks <- f })
+	t.Cleanup(a.stop)
+	const id = 11
+	values := map[string]string{marks.Key(marks.Later, id): "100"}
+	b := &workMarkUIBackend{
+		summaries: []backend.Manga{{ID: id, Chapters: 2, LastRead: &backend.ReadChapter{ReadAt: 120}}},
+		snapshot:  backend.WorkMarkSnapshot{Values: values},
+		requested: make(chan []int, 1), removed: make(chan []backend.WorkMarkEdit, 1), removeErr: backend.ErrIncomplete,
+	}
+	a.conn = b
+	setWorkMarkUIFixture(a, backend.WorkMarkGroup{}, marks.Later, values)
+	a.syncLater(true)
+	applyWorkMarkUICallback(t, callbacks)
+	<-b.requested
+	if !a.markPending(marks.Later, id) {
+		t.Fatal("读完的漫画应触发自动移出")
+	}
+	applyWorkMarkUICallback(t, callbacks) // 移出失败。
+	if got := <-b.removed; !slices.Equal(got, []backend.WorkMarkEdit{{MangaID: id, Feature: marks.Later, Previous: "100"}}) {
+		t.Fatalf("应按漫画移出，得到 %+v", got)
+	}
+	applyWorkMarkUICallback(t, callbacks) // 重读原标记。
+	applyWorkMarkUICallback(t, callbacks) // 重读同一摘要。
+	<-b.requested
+	if !a.isLater(id) || a.markPending(marks.Later, id) {
+		t.Fatal("自动移出失败后应保留漫画，等数据改变再试")
+	}
+	a.progressChanges.revision++
+	a.sweepLater()
+	if !a.markPending(marks.Later, id) {
+		t.Fatal("进度变化后应重新尝试自动移出")
+	}
+	applyWorkMarkUICallback(t, callbacks)
 }
 
 func TestLaterWorkUIPrefersOutsidePrimaryAndRequiresFreshCompletion(t *testing.T) {

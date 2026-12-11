@@ -23,13 +23,14 @@ type laterList struct {
 	err   catalogError
 	// 正在自动移出的：同一批只发一次，失败了等下次数据变化再试
 	sweeping     map[int]bool
-	failedSweeps map[int64]laterSweepAttempt
+	failedSweeps map[workMarkRef]laterSweepAttempt
 }
 
 type laterSweepAttempt struct {
 	added, revision int64
 	libraryQuery    int
 	progress        uint64
+	count           shelfCount
 }
 
 // fetched 为真时强制重取，以获得最新未读数与阅读时间用于 sweepLater 判断；本机新增则补取，删除直接滤除。
@@ -151,7 +152,7 @@ func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
 	l := &a.laterList
 	times := a.markTimes(marks.Later)
 	var done []int
-	var workAttempts map[int64]laterSweepAttempt
+	attempts := make(map[workMarkRef]laterSweepAttempt)
 	for _, m := range a.laterItems() {
 		id := a.personalRepresentative(m.id)
 		if l.sweeping[id] || a.markPending(marks.Later, id) {
@@ -159,21 +160,23 @@ func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
 		}
 		added := times[m.id]
 		caughtUp := marks.CaughtUp(m.total > 0, m.unread, m.read, added)
+		ref := a.personalRef(m.id)
+		attempt := laterSweepAttempt{added: added, libraryQuery: a.libraryQuery, progress: a.progressSnapshot()}
 		if w := a.personalWork(m.id); w != nil {
-			attempt := laterSweepAttempt{added: added, revision: w.Revision, libraryQuery: a.libraryQuery, progress: a.progressSnapshot()}
-			if failed, ok := l.failedSweeps[w.ID]; ok && failed == attempt {
-				continue
-			}
+			attempt.revision = w.Revision
 			caughtUp = a.laterWorkCaughtUp(w, added, summaries)
-			if caughtUp {
-				if workAttempts == nil {
-					workAttempts = make(map[int64]laterSweepAttempt)
-				}
-				workAttempts[w.ID] = attempt
-			}
+		} else {
+			attempt.count = countOf(m)
 		}
-		if caughtUp {
-			done = append(done, id)
+		if !caughtUp {
+			continue
+		}
+		if failed, ok := l.failedSweeps[ref]; ok && failed == attempt {
+			continue
+		}
+		done = append(done, id)
+		if a.personalMarksActive() {
+			attempts[ref] = attempt
 		}
 	}
 	if len(done) == 0 {
@@ -191,16 +194,16 @@ func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
 		}
 		if err != nil {
 			// API 8 写失败也会重读标记，防止同一份数据一直触发删除。
-			if len(workAttempts) > 0 {
+			if len(attempts) > 0 {
 				if l.failedSweeps == nil {
-					l.failedSweeps = make(map[int64]laterSweepAttempt)
+					l.failedSweeps = make(map[workMarkRef]laterSweepAttempt)
 				}
-				maps.Copy(l.failedSweeps, workAttempts)
+				maps.Copy(l.failedSweeps, attempts)
 			}
 			a.fail(a.messages().LibraryLaterSweepFailed(errorDetail(a.messages(), err)))
 		} else {
-			for id := range workAttempts {
-				delete(l.failedSweeps, id)
+			for ref := range attempts {
+				delete(l.failedSweeps, ref)
 			}
 		}
 	})
