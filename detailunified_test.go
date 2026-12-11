@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -413,4 +414,24 @@ func TestDetailSingleSourceListUnchanged(t *testing.T) {
 	if want := u.a.detail.chapters[1]; want.name != "第2话 潮声" || u.a.entry != entryKey(entryChapter, want.id) {
 		t.Fatalf("点行应读第 2 话：%q", u.a.entry)
 	}
+}
+
+// 别处改了某个已载入成员（这里直接在服务端把 B 的第 12 话标为已读）：收到变更通知后重取那个成员，
+// 统一列表跟着变，不必手动刷新。
+func TestDetailUnifiedMemberChangeRefreshes(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
+	))
+	b := u.a.detail.member(u.ids[1])
+	i := slices.IndexFunc(b.chapters, func(c chapter) bool { return c.name == "第 12 话" })
+	if i < 0 || b.chapters[i].read {
+		t.Fatalf("B 的第 12 话：%d", i)
+	}
+	if _, err := u.a.conn.MarkChapters(t.Context(), []int{b.chapters[i].id}, true); err != nil {
+		t.Fatal(err)
+	}
+	u.a.changes.Change = backend.Change{Manga: []int{u.ids[1]}}
+	u.a.applyChanges()
+	u.until("第 12 话变成已读", func() bool { return u.a.lineState(u.view(), u.line("12")).read })
 }

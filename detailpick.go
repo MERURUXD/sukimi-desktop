@@ -117,7 +117,7 @@ func (a *app) scopeOf(v *chapterView, lines []*chapterLine) lineScope {
 	return s
 }
 
-// markIDs 把几话标为已读或未读；失败只在详情还开着时说。
+// markIDs 把几话标为已读或未读；失败只在这份详情还显示着时说（统一视图里的成员也算）。
 func (a *app) markIDs(d *detail, ids []int, read bool) {
 	var change []int
 	for _, l := range a.locsOf(d, ids) {
@@ -126,7 +126,7 @@ func (a *app) markIDs(d *detail, ids []int, read bool) {
 		}
 	}
 	a.markChapterIDs(change, read, func(err error) {
-		if a.detail == d {
+		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
 	})

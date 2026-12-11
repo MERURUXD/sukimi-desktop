@@ -97,6 +97,7 @@ func (a *app) applyChanges() {
 		return slices.Contains(d.work.work.MangaIDs, id)
 	})) {
 		a.refreshWorkDetail(d)
+		a.membersChanged(d, func(id int) bool { return ch.AllManga || ch.Meta || slices.Contains(ch.Manga, id) })
 	}
 	if ch.Settings {
 		a.loadAccountSettings()

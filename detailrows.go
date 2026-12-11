@@ -535,13 +535,14 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 				d.pick(a.chapterView(d), key.id, c.Modifiers()&ui.Shift != 0)
 				return
 			}
-			if loc, ok := a.lineRep(d, key); ok {
+			if loc, ok := a.lineRep(d, key); ok && a.conn != nil {
 				a.openChapter(loc.d, loc.i, entryKey(entryChapter, loc.ch().id))
 			}
 		}))
 		a.entryAt(entry, r, rowR)
 		a.rowMenu(r, menuKey, m.CommonItemActions(f.full), func() []menuItem {
-			if d.picking {
+			// 没连上服务端（组件实验室的样例）时没有可做的操作
+			if d.picking || a.conn == nil {
 				return nil
 			}
 			return a.lineMenuItems(d, key, m)
@@ -652,7 +653,7 @@ func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 				ui.Row().Style(style.Width(chVerW), style.Justify(style.End), style.NoShrink(true)).Children(func() { chapterMarks(m, f) })
 			})
 			r.OnClick(act(func() {
-				if d.picking {
+				if d.picking || a.conn == nil {
 					return
 				}
 				if loc, ok := a.chapterAt(d, key.id); ok {
@@ -661,7 +662,7 @@ func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 			}))
 			a.entryAt(entryKey(entryChapter, key.id), r, rowR-4)
 			a.rowMenu(r, menuKey, m.CommonItemActions(f.aside), func() []menuItem {
-				if loc, ok := a.chapterAt(d, key.id); ok && !d.picking {
+				if loc, ok := a.chapterAt(d, key.id); ok && !d.picking && a.conn != nil {
 					return a.chapterMenuItems(loc.d, loc.ch().id, m)
 				}
 				return nil

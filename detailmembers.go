@@ -104,6 +104,26 @@ func (a *app) reloadMembers(d *detail) {
 	a.loadMembers(d)
 }
 
+// membersChanged 在服务端说某些成员变了时，把已载入的那几份重新排队取（同样受并发上限）；
+// 正在取的那份可能是变之前的，取完再取一次。还没载入的由 loadMembers 照常去取。
+func (a *app) membersChanged(d *detail, changed func(id int) bool) {
+	w := d.work
+	if !w.multi() || a.detail != d {
+		return
+	}
+	for _, id := range w.work.MangaIDs {
+		md := w.others[id]
+		switch {
+		case md == nil || md.loading || !changed(id) || slices.Contains(w.pending, id):
+		case md.refreshing:
+			md.again = true
+		default:
+			w.pending = append(w.pending, id)
+		}
+	}
+	a.pumpMembers(d)
+}
+
 // pumpMembers 在上限内发出排队的成员；每取完一个由 loadDetail 再叫一次。
 func (a *app) pumpMembers(d *detail) {
 	w := d.work

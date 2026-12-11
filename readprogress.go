@@ -285,7 +285,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 		}
 	}
 	a.markChapterIDs(ids, read, func(err error) {
-		if a.detail == d {
+		if a.shows(d) {
 			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
 	})
