@@ -70,12 +70,28 @@ func (s step) beside(delta int) (step, bool) {
 	return step{}, false
 }
 
-// 换话的前后与先后都只问 after、before、ahead：单来源是同一部里按来源顺序相邻、按来源顺序比。
-func (r *reader) after(s step) (step, bool)  { return s.beside(1) }
-func (r *reader) before(s step) (step, bool) { return s.beside(-1) }
+// 换话的前后与先后都只问 onward、after、before、ahead：单来源是同一部里按来源顺序相邻、按来源顺序比，
+// 多来源按会话路径（readerroute.go）。
+func (r *reader) after(s step) (step, bool) {
+	o := r.onward(s)
+	return o.to, o.kind == onGo
+}
+
+func (r *reader) before(s step) (step, bool) {
+	if r.rt != nil {
+		_, to, ok := r.rt.back(s)
+		return to, ok
+	}
+	return s.beside(-1)
+}
 
 // ahead 判断从 from 换到 to 是不是往后读。
-func (r *reader) ahead(from, to step) bool { return from.d.indexOf(from.id) < to.d.indexOf(to.id) }
+func (r *reader) ahead(from, to step) bool {
+	if r.rt != nil {
+		return r.rt.ahead(from, to)
+	}
+	return from.d.indexOf(from.id) < to.d.indexOf(to.id)
+}
 
 func (r *reader) stepOf(p page) step { return r.path[p.step] }
 
@@ -113,7 +129,15 @@ type reader struct {
 	pages []page
 	index int
 	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
-	fetching      map[step]int
+	fetching map[step]int
+	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；
+	// rt 是多来源作品的会话路径，单来源为 nil。reroute 是换话请求到了时要换上的路径，hint 是顶栏上的换源提示，
+	// ask 是开着的候选面板
+	home          *detail
+	rt            *route
+	reroute       map[step]rerouted
+	hint          routeHint
+	ask           *routeAsk
 	notice        string
 	bookmarkError string
 
@@ -179,16 +203,29 @@ const (
 	popSettings
 )
 
+// listed 是换话菜单列的那一部：正读的这一话所在的那部（单来源就是打开的那部）。
+func (r *reader) listed() *detail { return r.here().d }
+
 // chapterAt 是换话菜单第 row 行的话。
 func (r *reader) chapterAt(row int) int {
 	if r.chShown != nil {
 		return r.chShown[row]
 	}
-	return len(r.d.chapters) - 1 - row
+	return len(r.listed().chapters) - 1 - row
 }
 
 // chapterRow 是正读的这一话在换话菜单里的行（新的在前，没在搜索时）。
-func (r *reader) chapterRow() int { return len(r.d.chapters) - 1 - r.d.indexOf(r.here().id) }
+func (r *reader) chapterRow() int {
+	d := r.listed()
+	return len(d.chapters) - 1 - d.indexOf(r.here().id)
+}
+
+// openChapterMenu 打开（或关上）换话菜单，滚到正读的这一话。
+func (r *reader) openChapterMenu() {
+	r.toggle(popChapters)
+	r.chQuery, r.chMatched, r.chShown = "", "", nil
+	r.chList.ScrollTo(r.chapterRow(), style.Center)
+}
 
 func (r *reader) toggle(p readerPop) {
 	if r.pop == p {
@@ -224,7 +261,7 @@ func (a *app) newReader(d *detail) *reader {
 		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
-	r.chList.Key = func(row int) any { return d.chapters[r.chapterAt(row)].id }
+	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
 	return r
 }
 
@@ -345,6 +382,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
+			r.home = a.workHome(d)
 			r.path, r.pages = []step{{d, ch.id}}, pagesOf(0, paths)
 			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
@@ -437,6 +475,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 		return func() {
 			how := r.fetching[s]
 			delete(r.fetching, s)
+			re, rerouting := r.reroute[s]
+			delete(r.reroute, s)
 			if a.reader != r {
 				return
 			}
@@ -479,6 +519,10 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				r.path, r.pages, r.index = []step{s}, pagesOf(0, paths), 0
 				if c := s.chapter(); c.inProgress() && c.lastPage < len(r.pages) {
 					r.index = c.lastPage
+				}
+				if rerouting && r.rt != nil {
+					r.rt.path = re.path
+					a.setHint(re.hint)
 				}
 			}
 			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
@@ -545,6 +589,7 @@ func (a *app) readerMoved() {
 			p.data = nil
 		}
 	}
+	a.followRoute()
 	a.loadPages()
 	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
@@ -727,13 +772,16 @@ func (a *app) turn(delta int) {
 	}
 	if to >= len(r.pages) {
 		to = len(r.pages) - 1
-		switch next, ok := r.after(r.path[len(r.path)-1]); {
-		case !ok:
-			r.notice = a.messages().ReaderLastChapter()
+		last := r.path[len(r.path)-1]
+		switch o := r.onward(last); {
+		case o.kind != onGo && o.kind != onAsk:
+			a.stopAt(last, o)
 		case !a.cfg.autoNext():
 			r.notice = a.messages().ReaderEndNotice()
+		case o.kind == onAsk:
+			a.stopAt(last, o)
 		case r.mode != "strip":
-			a.fetchChapter(r, next, joinAppendGo)
+			a.fetchChapter(r, o.to, joinAppendGo)
 		}
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
@@ -1003,7 +1051,9 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
 	// 已经按了返回、在给过渡拍最后一帧时也不再接。
-	canKey := func() bool { return r.pop == popNone && a.motion == nil || a.motion.entering() }
+	canKey := func() bool {
+		return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
+	}
 	guard := func(fn func()) func() {
 		return act(func() {
 			if canKey() {
@@ -1120,7 +1170,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	barBusy := func() bool {
 		epoch.Get()
-		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone
+		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone || a.anyMenuOpen()
 	}
 	ui.Watch(barBusy, func(busy, wasBusy bool) {
 		r.barHeld = busy
@@ -1218,6 +1268,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				seeking.Set(false)
 			})
 		})
+		// 候选面板不随顶栏收起
+		a.routeSheet(r)
 	})
 	view.OnPointerMove(func(x, y float32) {
 		if a.motion.entering() {
@@ -1680,11 +1732,8 @@ func (a *app) readerTop() ui.Element {
 					}
 					return ""
 				})).
-				OnClick(act(func() {
-					r.toggle(popChapters)
-					r.chQuery, r.chMatched, r.chShown = "", "", nil
-					r.chList.ScrollTo(r.chapterRow(), style.Center)
-				}))
+				OnClick(act(r.openChapterMenu))
+			ui.Show(live(func() bool { return r.rt != nil }), func() { a.routeButton(r) })
 			noticeText := live(func() string {
 				if r.bookmarkError != "" {
 					return r.bookmarkError
@@ -1700,6 +1749,7 @@ func (a *app) readerTop() ui.Element {
 					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
 				})
 			})
+			a.readerHint(r)
 		})
 		ui.Spacer()
 		tools = ui.Row().Style(style.NoShrink(true), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
@@ -1759,7 +1809,7 @@ func (a *app) readerTop() ui.Element {
 		}
 		if in.rowW > 0 && r.toolsW > 0 {
 			chName := in.ch.chapter().name
-			narrow := in.rowW-2*gap-r.toolsW < readerTitleNeed(r.d.name(), chName)
+			narrow := in.rowW-2*gap-r.toolsW < readerTitleNeed(r.d.name(), chName, r.rt != nil)
 			if narrow != r.topNarrow {
 				r.topNarrow = narrow
 				touch()
@@ -1774,11 +1824,16 @@ func (a *app) readerTop() ui.Element {
 
 const readerLeftMaxW = 520
 
-// readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮，加间距与内边距。
-func readerTitleNeed(name, chapter string) float32 {
+// readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮（多来源还有纠错菜单按钮），
+// 加间距与内边距。
+func readerTitleNeed(name, chapter string, route bool) float32 {
 	nw := shapeText(name, style.Of(style.FontSize(fontBody), style.FontWeight(700)), 0).Width
 	cw := shapeText(chapter, style.Of(style.FontSize(fontSmall)), 0).Width
-	return min(readerLeftMaxW, 2*barPad+barBtn+27+12+max(nw, cw)+barBtn+3*4)
+	need := 2*barPad + barBtn + 27 + 12 + max(nw, cw) + barBtn + 3*4
+	if route {
+		need += barBtn + 4
+	}
+	return min(readerLeftMaxW, need)
 }
 
 // readerModeButtons 是顶栏上切分页 / 长条和翻页方向的按钮。
@@ -1839,7 +1894,8 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
 	}, func() {
-		chs := r.d.chapters
+		d := r.listed()
+		chs := d.chapters
 		listH := float32(menuMaxH - 2*menuPad)
 		search := float32(len(chs)*menuItemH) > listH
 		if search {
@@ -1847,7 +1903,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 			menuSearch(&r.chQuery, act(func() {
 				if len(r.chShown) > 0 {
 					r.pop = popNone
-					a.goChapter(step{r.d, chs[r.chShown[0]].id})
+					a.pickChapter(step{d, chs[r.chShown[0]].id})
 				}
 			}))
 		}
@@ -1873,7 +1929,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 			lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
 				ch := chs[i]
-				s := step{r.d, ch.id}
+				s := step{d, ch.id}
 				cur := live(func() bool { return r.here() == s })
 				statusOf := func() (string, bool) {
 					status := m.ReaderStatusUnread()
@@ -1911,7 +1967,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 				item.OnHover(func(in bool) { hovered.Set(in) })
 				item.OnClick(act(func() {
 					r.pop = popNone
-					a.goChapter(s)
+					a.pickChapter(s)
 				})).Children(func() {
 					dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
 					if !ch.read {
@@ -2035,7 +2091,11 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				})
 			}
 			next := func() {
-				chapterButton(m.ReaderNextChapter(), live(func() bool { _, ok := r.after(r.here()); return ok }), !rtl, func() {
+				// 多来源时拿不准、在等、说不准也能点：点了停下来问，或说为什么走不了
+				chapterButton(m.ReaderNextChapter(), live(func() bool {
+					k := r.onward(r.here()).kind
+					return k == onGo || r.rt != nil && k != onEnd
+				}), !rtl, func() {
 					a.stepChapter(1)
 				})
 			}

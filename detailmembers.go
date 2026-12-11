@@ -152,6 +152,10 @@ func (a *app) memberLoaded(md *detail) {
 	if d := a.detail; d != nil && d != md && a.shows(md) {
 		a.pumpMembers(d)
 	}
+	// 阅读器的会话路径在等成员的章节：到了就按新的统一结果看要不要预取下一话
+	if r := a.reader; r != nil && r.rt != nil && len(r.pages) > 0 && r.rt.home.member(md.m.id) == md {
+		a.readerMoved()
+	}
 }
 
 // memberSummary 是成员的资料；归属查询没带回它的资料时只有 id。
@@ -160,6 +164,15 @@ func memberSummary(w *workDetail, id int) backend.Manga {
 		return w.members[i]
 	}
 	return backend.Manga{ID: id}
+}
+
+// membersPending 是 membersMissing 里还在取章节的成员数：当前这部没取到的在简介处报错，不在 failed 里，也不算还在取。
+func (d *detail) membersPending(missing, failed []int) int {
+	n := len(missing) - len(failed)
+	if d.loading && d.err != nil && !d.refreshing {
+		n--
+	}
+	return n
 }
 
 // membersMissing 是统一视图此刻缺章节的成员（还在取或没取到），以及其中没取到的几个。

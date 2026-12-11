@@ -213,7 +213,7 @@ func (a *app) trackProgress() {
 	}
 	ch := r.cur.chapter()
 	sync := a.progress()
-	if r.justLooking(ch) {
+	if r.justLooking(ch) || r.duplicate(ch.id) {
 		sync.Clear(ch.id)
 		return
 	}
@@ -261,7 +261,7 @@ func (a *app) leaveChapter(from, to step) {
 	}
 	r, sync := a.reader, a.progress()
 	c := from.chapter()
-	if r.justLooking(c) {
+	if r.justLooking(c) || r.duplicate(from.id) {
 		sync.Flush()
 		return
 	}
