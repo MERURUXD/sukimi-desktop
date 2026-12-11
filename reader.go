@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -287,18 +288,38 @@ const readerOpenWait = 350 * time.Millisecond
 
 // openChapter 从详情页（统一视图里哪个成员都算）或离线页打开 d 的第 i 话。
 // from 为入场动画锚点键。页面列表来得慢时，先展开阅读器，再在里面等。
-func (a *app) openChapter(d *detail, i int, from string) { a.openReaderAt(d, i, from, false) }
+func (a *app) openChapter(d *detail, i int, from string) { a.openReaderAt(d, i, from, readerStart{}) }
 
 // openChapterAlone 不经详情页打开（首页、历史、更新、下载）：d 是只为阅读取的那份，
 // 它在多来源作品里时阅读器自带作品详情，取各成员的章节，换话同从详情页打开一样按会话路径走。
-func (a *app) openChapterAlone(d *detail, i int, from string) { a.openReaderAt(d, i, from, true) }
+func (a *app) openChapterAlone(d *detail, i int, from string) {
+	a.openReaderAt(d, i, from, readerStart{alone: true})
+}
 
-func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
+// readerStart 说阅读器开在哪份作品详情里。
+type readerStart struct {
+	alone bool // 不经详情页：多来源作品由阅读器自带作品详情
+	// 续读时已按会话路径定好下一话（resumeWork）：home 是规划用的作品详情，path 已走到要打开的这一话，
+	// hint 是进入时顶栏的提示
+	home *detail
+	path workch.Path
+	hint routeHint
+}
+
+func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	m := a.messages()
+	// 没开成时，为续读单独取的作品详情作废
+	abandon := func() {
+		if h := st.home; h != nil && h != a.detail {
+			h.cancelWorkDetail()
+		}
+	}
 	if i < 0 || i >= len(d.chapters) {
+		abandon()
 		return
 	}
 	if a.libraryWriting {
+		abandon()
 		a.say(m.ReaderLibraryUpdating())
 		return
 	}
@@ -363,9 +384,11 @@ func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
 		return func() {
 			finished = true
 			if !valid() {
+				abandon()
 				return
 			}
 			if err != nil {
+				abandon()
 				if opening != nil {
 					a.closeReader()
 				}
@@ -375,6 +398,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
 			// 取页期间详情可能从快照换成了最新的，章节下标会变：按 id 找回这一话
 			i := d.indexOf(ch.id)
 			if i < 0 {
+				abandon()
 				if opening != nil {
 					a.closeReader()
 				}
@@ -392,9 +416,12 @@ func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
-			r.home = a.workHome(d)
+			r.home = st.home
+			if r.home == nil {
+				r.home = a.workHome(d)
+			}
 			_, works := a.conn.(backend.Works)
-			own := alone && r.home == nil && works
+			own := st.alone && r.home == nil && works
 			if own {
 				r.home = d
 			}
@@ -410,6 +437,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, alone bool) {
 			if own {
 				// 阅读器开着时它才算开着的作品详情（hosts），归属与成员的章节这时才去取
 				a.initWorkDetail(d)
+			}
+			if st.home != nil {
+				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
+				a.setHint(st.hint)
 			}
 			a.readerMoved()
 			if r.mode == "strip" {

@@ -180,6 +180,7 @@ type app struct {
 	reduceMotion    bool         // 点击回调内无法读取 Context，每帧缓存
 	afterClick      func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
 	readerRequest   int
+	resuming        *resume    // 续读时在等作品各成员的章节、好规划下一话
 	metaWrites      metaWriter // 按作品记住的阅读方式，写往服务端的队列
 	layoutIndex     *layoutIndex
 	bookmarks       bookmarkState
@@ -280,6 +281,7 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies = nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.resuming = nil // 等着的作品详情属于旧会话：不能再算开着的（liveDetails），在途的已随会话取消
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false

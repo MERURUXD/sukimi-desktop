@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,6 +53,22 @@ func servePages(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(fakePage(ch, n))
 	return true
+}
+
+// serveSourcesAvailable 把备份带来的图源都报成装着插件的：给了页就当它们读得了，同真服务端装了插件时。
+func serveSourcesAvailable(w http.ResponseWriter, r *http.Request, inner http.Handler) {
+	rec := httptest.NewRecorder()
+	inner.ServeHTTP(rec, r)
+	var srcs []api.Source
+	if err := json.Unmarshal(rec.Body.Bytes(), &srcs); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	for i := range srcs {
+		srcs[i].Available = true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(srcs)
 }
 
 var fakePages sync.Map
@@ -400,5 +422,199 @@ func TestReaderRouteWithoutDetail(t *testing.T) {
 	act(func() { u.a.leaveReader() })()
 	if len(u.a.workHomes()) != 0 || home.work.ctx.Err() == nil {
 		t.Fatal("关掉阅读器后，它自带的作品详情应作废")
+	}
+}
+
+// homeRead 是首页继续阅读卡片：读完了第 k 个来源的 last，服务端给的下一话是 next。
+func (u *unifiedHarness) homeRead(k int, last, next string) homeRead {
+	u.t.Helper()
+	md := u.a.detail.member(u.ids[k])
+	id := func(name string) int {
+		i := slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == name })
+		if i < 0 {
+			u.t.Fatalf("第 %d 个来源没有 %s", k, name)
+		}
+		return md.chapters[i].id
+	}
+	var r homeRead
+	r.Manga, r.title = u.ids[k], md.m.title
+	r.Chapter = home.Chapter{ID: id(last), Name: last, Read: true}
+	r.Target = home.Target{Chapter: home.Chapter{ID: id(next), Name: next}, Next: true}
+	return r
+}
+
+// A 缺第 10 话，读完 A 的第 9 话后服务端给的下一话是 A 的第 11 话：从首页续读先按路径定下一话，补读 B 的第 10 话，
+// 顶栏说这一话来自 B；接着读回到 A 的第 11 话。
+func TestHomeResumeFillsGap(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	r := u.homeRead(0, "第9话", "第11话")
+	act(func() { u.a.closeDetail() })()
+	u.until("书库知道这部有几个来源", func() bool { return u.a.multiWork(u.ids[0]) })
+	p := &homePage{}
+	act(func() { u.a.homeContinue(p, r) })()
+	u.until("补读 B 的第 10 话", func() bool {
+		return u.reading(1, "第 10 话", 1) && u.tt.HasText(zh.ReaderRouteFilled("纸上书店"))
+	})
+	if p.opening != 0 || u.a.resuming != nil {
+		t.Fatal("打开后卡片不该还在「打开中」，续读也该收起")
+	}
+	u.readThrough()
+	u.until("补完回到 A 的第 11 话", func() bool { return u.reading(0, "第11话", 1) })
+	u.click(zh.ReaderPreviousChapter())
+	u.until("上一话沿路径回到 B 的第 10 话", func() bool { return u.reading(1, "第 10 话", 1) })
+}
+
+// 本机快照里 A 只到第 9 话，服务端已经出了第 10 话：从首页续读等 A 的最新列表到了才规划，接着读 A 的第 10 话，
+// 不按快照以为 A 缺这一话、从 B 补。
+func TestHomeResumeWaitsForFreshList(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	r := u.homeRead(0, "第9话", "第10话")
+	u.useSnaps()
+	act(func() {
+		d := u.a.detail
+		d.chapters = slices.DeleteFunc(slices.Clone(d.chapters), func(c chapter) bool { return c.name == "第10话" })
+		u.a.closeDetail() // 关掉时按这份存快照
+	})()
+	u.until("A 的快照只到第 9 话", func() bool {
+		snap, ok := loadDetailSnap(u.a.snaps, u.a.account, u.a.conn.Kind(), u.ids[0])
+		return ok && len(snap.Chapters) == 9
+	})
+	u.until("书库知道这部有几个来源", func() bool { return u.a.multiWork(u.ids[0]) })
+	u.mu.Lock()
+	u.slow = map[int]time.Duration{u.ids[0]: 300 * time.Millisecond} // A 的最新列表比 B 的章节晚到
+	u.mu.Unlock()
+	act(func() { u.a.homeContinue(&homePage{}, r) })()
+	u.until("读 A 的第 10 话", func() bool { return u.reading(0, "第10话", 1) })
+}
+
+// B 的章节没取到：从 A 的第 9 话接 A 的第 11 话跳了号，拿不准，不打开阅读器，退回 A 的详情让读者在章节列表里选。
+func TestHomeResumePartialDoesNotGuess(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := newUnifiedHarness(t, unifiedBook(bamboo(a...), paper(numbered("第 %d 话", 1, 30)...)), 1)
+	u.pages.Store(true)
+	r := u.homeRead(0, "第9话", "第11话")
+	act(func() { u.a.closeDetail() })()
+	u.until("书库知道这部有几个来源", func() bool { return u.a.multiWork(u.ids[0]) })
+	p := &homePage{}
+	act(func() { u.a.homeContinue(p, r) })()
+	u.until("退回详情并说明", func() bool {
+		d := u.a.detail
+		return d != nil && d.m.id == u.ids[0] && u.tt.HasText(zh.WorkResumeUnsure())
+	})
+	if u.a.reader != nil || p.opening != 0 || u.a.resuming != nil {
+		t.Fatal("拿不准时不该打开阅读器，卡片与续读都该收起")
+	}
+}
+
+// 单来源作品从首页续读照旧打开服务端给的下一话，不为此等别的来源。
+func TestHomeResumeSingleSourceUnchanged(t *testing.T) {
+	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)...))
+	r := u.homeRead(0, "第9话", "第11话")
+	act(func() { u.a.closeDetail() })()
+	act(func() { u.a.homeContinue(&homePage{}, r) })()
+	u.until("打开 A 的第 11 话", func() bool { return u.reading(0, "第11话", 1) })
+	if u.a.reader.rt != nil {
+		t.Fatal("单来源不该有会话路径")
+	}
+}
+
+// 详情页的「继续阅读」同样：读完 A 的第 9 话（A 缺第 10 话）后，续读补读 B 的第 10 话，不打开 A 的第 11 话。
+func TestDetailResumeFillsGap(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readAt(0, "第9话")
+	for range routePages - 1 {
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+	}
+	u.until("读到 A 第 9 话末页并写下读完", func() bool {
+		read, _, _ := u.state(0, "第9话")
+		return u.reading(0, "第9话", routePages) && u.flushed() && read
+	})
+	act(func() { u.a.leaveReader() })()
+	u.settle()
+	u.click(zh.CommonContinueReading())
+	u.until("补读 B 的第 10 话", func() bool {
+		return u.reading(1, "第 10 话", 1) && u.tt.HasText(zh.ReaderRouteFilled("纸上书店"))
+	})
+	if u.a.resuming != nil || u.a.detail.work.reading {
+		t.Fatal("打开后续读该收起")
+	}
+}
+
+// readThroughOnly 读完 A 的 name 这一话（写下读完）就退出阅读器，回到详情，不接着读下一话。
+func (u *unifiedHarness) readThroughOnly(name string) {
+	u.t.Helper()
+	u.readAt(0, name)
+	for range routePages - 1 {
+		u.tt.Key(0, ui.KeyPageDown)
+		u.tt.Frame()
+	}
+	u.until("读到末页并写下读完", func() bool {
+		read, _, _ := u.state(0, name)
+		return u.reading(0, name, routePages) && u.flushed() && read
+	})
+	act(func() { u.a.leaveReader() })()
+	u.settle()
+}
+
+// 续读定下的那一话撤下了、也没有副本：不打开阅读器，同解析单个来源时一样请读者选。
+func TestDetailResumeChecksDestination(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readThroughOnly("第9话")
+	act(func() {
+		md := u.a.detail.member(u.ids[1])
+		md.chapters[slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == "第 10 话" })].missing = true
+	})()
+	u.settle()
+	u.click(zh.CommonContinueReading())
+	u.until("请读者选", func() bool {
+		w := u.a.detail.work
+		return w.open && w.mode == workSheetChooseRead && !w.reading
+	})
+	if u.a.reader != nil {
+		t.Fatal("撤下了的那一话不该打开")
+	}
+}
+
+// 核对续读定下的那一话读不读得了时，读者打开了作品来源浮层：结果作废，不在浮层上打开阅读器，也不换掉浮层。
+func TestDetailResumeYieldsToSourcesSheet(t *testing.T) {
+	heavyTest(t)
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readThroughOnly("第9话")
+	u.mu.Lock()
+	u.slowPlugins = 400 * time.Millisecond // 解析续读的目标不核对图源，列插件的只有核对定下的那一话
+	u.mu.Unlock()
+	u.click(zh.CommonContinueReading())
+	w := u.a.detail.work
+	u.until("在核对续读定下的那一话", func() bool { return u.slowLists.Load() > 0 && w.reading })
+	act(func() { u.a.openWorkSources(u.a.detail) })()
+	request := u.a.readerRequest
+	u.until("核对完", func() bool { return !w.reading })
+	u.settle()
+	if u.a.readerRequest != request || !w.open || w.mode != workSheetSources {
+		t.Fatalf("动了来源浮层后续读应作废：开过阅读器 %v，浮层 %v / %v", u.a.readerRequest != request, w.open, w.mode)
+	}
+}
+
+// 换账号、断开时还在等的续读一并作废：旧会话的作品详情不再算开着的，不会写进新会话的快照。
+func TestResumeDroppedOnSessionReset(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
+	home := &detail{m: u.a.mangaRef(u.ids[0], "潮汐", "")}
+	act(func() {
+		u.a.resumeWork(&resume{
+			home: home, last: workch.Ref{Manga: u.ids[0], Chapter: 1},
+			valid: func() bool { return true }, done: func() {}, single: func(func()) {}, unsure: func() {},
+		})
+		if !slices.Contains(u.a.liveDetails(), home) {
+			t.Error("续读等着的作品详情应算开着的")
+		}
+		u.a.resetSession()
+	})()
+	if u.a.resuming != nil || slices.Contains(u.a.liveDetails(), home) {
+		t.Fatal("重置会话后续读应作废")
 	}
 }

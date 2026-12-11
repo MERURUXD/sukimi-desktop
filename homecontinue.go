@@ -893,7 +893,13 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	}
 	p.opening, p.editing = r.Target.Chapter.ID, false
 	m := a.homeManga(r)
-	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
+	from, done := entryKey(entryHome, m.id), func() { p.opening = 0 }
+	// 上一话读完了，卡上的下一话是服务端按这一个来源算的：多来源作品先按会话路径定下一话
+	if r.Target.Next && a.multiWork(r.Manga) {
+		a.resumeAlone(m, r.Chapter.ID, r.Target.Chapter.ID, from, done)
+		return
+	}
+	a.readChapterByID(m, r.Target.Chapter.ID, from, done)
 }
 
 // 没读过时是实底卡片，右边叠三张空封面示意。

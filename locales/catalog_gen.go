@@ -15311,6 +15311,18 @@ func (msgs Messages) ReaderRouteUnsure() string {
 	return Catalog.Format(msgs.locale, "readerRouteUnsure", nil)
 }
 
+// WorkResumeUnsure says "无法自动确定下一话，请在章节列表中选择"
+// in the language the app shows.
+func WorkResumeUnsure() string {
+	return i18n.Say(func(l string) string { return In(l).WorkResumeUnsure() })
+}
+
+// WorkResumeUnsure says "无法自动确定下一话，请在章节列表中选择"
+// in the language of msgs.
+func (msgs Messages) WorkResumeUnsure() string {
+	return Catalog.Format(msgs.locale, "workResumeUnsure", nil)
+}
+
 // ReaderRouteAskTitle says "接下来读哪一话"
 // in the language the app shows.
 func ReaderRouteAskTitle() string {
