@@ -19,8 +19,8 @@ type liquid struct {
 	tint        mygostyle.Color
 	interactive bool
 	grow, hover float32
-	rev         int                 // 关联 glassRev，调参后触发材质重绘
-	ambient     bool                // 侧栏：设置开着「外部环境反射」时叠加反射层
+	rev         int // 关联 glassRev，调参后触发材质重绘
+	role        glassRole
 	reflect     *glassReflectParams // Component Lab 的逐元素反射覆写
 }
 
@@ -114,7 +114,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			ambient: g.ambient, reflect: g.reflect,
+			role: g.role, styleMix: 1, reflect: g.reflect,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -411,7 +411,7 @@ type glassShape struct {
 	styleMix      float32
 	alpha         float32
 	frost         bool
-	ambient       bool
+	role          glassRole
 	externalGlass bool
 	reflect       *glassReflectParams
 }
@@ -431,7 +431,7 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
 	short := min(sample.W, sample.H)
 	rim := l.rimFor(short)
-	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.ambient, p.Theme().Dark), short, sh.frost)
+	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.role == glassAmbient, p.Theme().Dark), short, sh.frost)
 	plHover := hover
 	if hasDrop {
 		plHover = 0

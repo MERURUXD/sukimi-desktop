@@ -1691,6 +1691,10 @@ func (a *app) stripView() {
 	}, sync)
 }
 
+func barGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) {
+	setGlassInk(animIcon(icon, size, opts), true)
+}
+
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	return barIconBase(label, icon, size, on).Tooltip(label)
 }
@@ -1714,7 +1718,7 @@ func barIconBase(label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	}
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.Children(func() {
-		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
+		barGlyph(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
 	})
 	return b
 }
@@ -1737,7 +1741,7 @@ func barIconBaseLive(label string, icon *ui.SVG, size float32, on func() bool) u
 	)
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.Children(func() {
-		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: on})
+		barGlyph(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: on})
 	})
 	return b
 }
@@ -1760,7 +1764,7 @@ func (a *app) readerTop() ui.Element {
 	row.Children(func() {
 		// 减 1 像素内边距以计入玻璃描边宽度
 		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
-		navGlass(left).Children(func() {
+		navGlassFor(left, glassClear).Children(func() {
 			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
 			ui.Box().Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 				ui.DynamicOn(live(func() *ui.Bitmap { return a.cover(r.d.m) }), func(img *ui.Bitmap) {
@@ -1805,7 +1809,7 @@ func (a *app) readerTop() ui.Element {
 		})
 		ui.Spacer()
 		tools = ui.Row().Style(style.NoShrink(true), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
-		navGlass(tools).Children(func() {
+		navGlassFor(tools, glassClear).Children(func() {
 			if a.conn != nil {
 				type bmKey struct {
 					ch      step
@@ -1912,9 +1916,9 @@ func (a *app) readerModeButtons(r *reader) {
 			a.setMode("rtl")
 		}
 	})).Children(func() {
-		animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
+		barGlyph(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
 		directions := readerDirectionOptions(m)
-		ui.Text(live(func() string { return directions[pick(directions, r.dir)].label })).
+		readerGlassText(live(func() string { return directions[pick(directions, r.dir)].label })).
 			Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
 }
@@ -2135,7 +2139,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 			return style.Of(style.Left((r.viewW-w)/2), style.Width(w))
 		}),
 	)
-	navGlass(bar).Children(func() {
+	navGlassFor(bar, glassClear).Children(func() {
 		ui.DynamicOn(live(func() bool { return r.mode == "rtl" }), func(rtl bool) {
 			prev := func() {
 				chapterButton(m.ReaderPreviousChapter(), live(func() bool { _, ok := r.before(r.here()); return ok }), rtl, func() {
@@ -2156,7 +2160,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 			} else {
 				prev()
 			}
-			ui.Text(live(func() string {
+			readerGlassText(live(func() string {
 				p := r.pages[r.index]
 				counter := strconv.Itoa(p.num + 1)
 				if sp := r.spread(); len(sp) > 1 {
@@ -2165,7 +2169,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				return fmt.Sprintf("%s / %d", counter, p.total)
 			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
 			a.pageProgress(rtl, seeking)
-			ui.Text(live(func() string {
+			readerGlassText(live(func() string {
 				if r.double() {
 					return m.ReaderPreloadScreens(r.preload)
 				}
@@ -2191,11 +2195,11 @@ func chapterButton(label string, enabled func() bool, after bool, do func()) {
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(do)).Children(func() {
 		if !after {
-			animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
+			barGlyph(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
 		}
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		readerGlassText(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		if after {
-			animIcon(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
+			barGlyph(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
 		}
 	})
 }

@@ -55,7 +55,7 @@ func TestGlassReflectOffIsOriginal(t *testing.T) {
 	pts := fidelityRow(0, 110)
 	for _, dark := range []bool{false, true} {
 		want := renderRow(t, dark, lineGrid(dark), liquid{}, pts)
-		got := renderRow(t, dark, lineGrid(dark), liquid{ambient: true}, pts)
+		got := renderRow(t, dark, lineGrid(dark), liquid{role: glassAmbient}, pts)
 		for _, pt := range pts {
 			if a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y); a != b {
 				t.Errorf("dark=%v 关闭反射的侧栏在 %v 与原版不同：原版 %v 侧栏 %v", dark, pt, a, b)

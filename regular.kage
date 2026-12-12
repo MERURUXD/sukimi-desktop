@@ -11,6 +11,7 @@ var DropTint vec4
 var Sigma float
 var Bridge vec2 // 外置按钮短边和面板局部扩散半径
 var Size float
+var Panel float
 var Light bool
 
 func readScene(p vec2) vec3 {
@@ -166,6 +167,19 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	} else if State.z > 0.5 {
 		// 常驻侧栏少抬暗部，避免大块灰雾。明亮内容沿用面板曲线，环境反射在后面独立叠加。
 		tone -= 0.060 * (1.0-smoothstep(0.12, 0.50, y))
+	}
+	// 功能面板压缩整层亮度，避免依赖轮廓深度的文字保护带。液桥另一端保持按钮原色。
+	weightPanel := Panel
+	if Bridge.x > 0.0 {
+		weightPanel *= info.w
+	}
+	if weightPanel > 0.0 {
+		target := 0.1255 + 0.155*(1.0-exp(-4.0*y))
+		if Light {
+			target = 0.73 + 0.26*y
+		}
+		tone = mix(tone, target, weightPanel)
+		chroma *= 1.0 - 0.66*weightPanel
 	}
 	c = vec3(tone) + (c-vec3(y))*chroma
 	h := max(0.0, depth-0.25)

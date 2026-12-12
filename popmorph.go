@@ -202,11 +202,11 @@ func popLayers(v popView, src popSource, radius float32) {
 	}
 	if src.slide {
 		if f.Settled {
-			navGlass(popWhole(radius))
+			navGlassFor(popWhole(radius), glassPanel)
 			return
 		}
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popWhole(radius))
+			g := navGlassFor(popWhole(radius), glassPanel)
 			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
 				ox, oy := popSlideOrigin(v)
 				g.Style(s.Origin(ox, oy), s.Pose(s.Transform{Scale: f.ContentZoom, Y: f.ContentDY}))
@@ -223,13 +223,13 @@ func popLayers(v popView, src popSource, radius float32) {
 	switch {
 	case f.ReduceMotion:
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popWhole(radius))
+			g := navGlassFor(popWhole(radius), glassPanel)
 			if f.GlassAlpha < 0.999 {
 				g.Style(s.Opacity(f.GlassAlpha))
 			}
 		}
 	case f.Settled:
-		navGlass(popWhole(radius))
+		navGlassFor(popWhole(radius), glassPanel)
 	default:
 		if hideAnchor && !src.glass && src.tint.A > 0 && (1-f.GlassAlpha) > 0.005 && hasDrop {
 			popLayer(f.Drop, f.DropR).Style(s.Background(src.tint), s.Opacity(1-f.GlassAlpha))
@@ -243,6 +243,7 @@ func popLayers(v popView, src popSource, radius float32) {
 					dropRel, dropR = rel(f.Drop), f.DropR
 				}
 				surf := popLayer(u, 0).Material(morphSurface{
+					role:               glassPanel,
 					Platter:            rel(f.Platter),
 					PlatterR:           f.PlatterR,
 					Drop:               dropRel,

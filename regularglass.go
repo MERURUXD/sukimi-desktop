@@ -8,6 +8,16 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
+// 用途与材质偏好独立。未指定用途的旧调用保持按尺寸计算。
+type glassRole uint8
+
+const (
+	glassAuto glassRole = iota
+	glassClear
+	glassPanel
+	glassAmbient
+)
+
 //go:embed regular.kage
 var regularSource string
 
@@ -20,7 +30,7 @@ var (
 	glassInkShader = shader.MustCompile(glassInkSource)
 )
 
-// 仅对玻璃上的中性文字启用，避免让整块面板或正文参与二次合成。
+// 仅对玻璃上的中性文字和图标启用，避免让整块面板或正文参与二次合成。
 func glassText[V ui.StringValue](value V) ui.Element {
 	label := ui.Text(value)
 	applyGlassInk(label)
@@ -37,7 +47,7 @@ func readerGlassText[V ui.StringValue](value V) ui.Element {
 	return label
 }
 
-func setGlassInk(label ui.Element, reader bool) {
+func setGlassInk(label ui.Element, autoPolarity bool) {
 	if glassStyleNow != glassRegular {
 		return
 	}
@@ -46,7 +56,7 @@ func setGlassInk(label ui.Element, reader bool) {
 		return
 	}
 	lightInk := float32(b2i(ui.Untrack(ui.Current().Theme).Dark))
-	label.Effect(glassInkShader.Effect(shader.Options{Uniforms: map[string]any{"LightInk": lightInk, "Reader": reader}}))
+	label.Effect(glassInkShader.Effect(shader.Options{Uniforms: map[string]any{"LightInk": lightInk, "AutoPolarity": autoPolarity}}))
 }
 
 // 透明控件保留原图细节，短边超过 64 DIP 后逐步增加主体扩散。
@@ -65,7 +75,7 @@ func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rec
 		// 两端分开后各自预模糊，按钮恢复独立采样并保留选中和悬停色。
 		r := sh.dropRadius
 		button := glassShape{platter: sh.drop, radii: [4]float32{r, r, r, r}}
-		panel := glassShape{platter: sh.platter, radii: sh.radii}
+		panel := glassShape{platter: sh.platter, radii: sh.radii, role: sh.role, styleMix: sh.styleMix}
 		drawRegularGlass(p, area, panel, panel.platter, plTint, [4]float32{}, alpha)
 		drawRegularGlass(p, area, button, button.platter, drTint, [4]float32{}, alpha)
 		return
@@ -84,7 +94,15 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 	if size <= 0 {
 		return
 	}
-	sigma := regularBlur(size)
+	// 形变从按钮的清透背景起步。功能面板按进度扩散，短菜单也能遮住下层文字。
+	var panel float32
+	switch sh.role {
+	case glassClear:
+		size = min(size, 64)
+	case glassPanel:
+		panel = morphSmoothstep(0.10, 0.85, mix)
+	}
+	sigma := max(regularBlur(size), 7.5*panel)
 	var dropSize, localBlur float32
 	if sh.externalGlass {
 		// 两端共用一张背景时不能把外置按钮一起预模糊，仅在面板一端局部扩散。
@@ -93,7 +111,7 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 		localBlur, sigma = sigma, 0
 	}
 	// 反射随面板短边渐入，不能等水滴移除才开始采样。
-	ambient := min(sh.platter.W, sh.platter.H) > 112 && (!sh.ambient || glassEnvReflectNow)
+	ambient := min(sh.platter.W, sh.platter.H) > 112 && sh.role != glassClear && (sh.role != glassAmbient || glassEnvReflectNow)
 	pad := float32(24) + sh.merge/4
 	draw := ui.Rect{X: area.X + sample.X - pad, Y: area.Y + sample.Y - pad, W: sample.W + 2*pad, H: sample.H + 2*pad}
 	if ambient {
@@ -106,8 +124,8 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 		Float(regularDropRadius, sh.dropRadius).Float(regularMerge, sh.merge).
 		Vec4(regularPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
 		Vec4(regularDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
-		Vec4(regularState, mix, alpha, float32(b2i(sh.ambient)), float32(b2i(ambient))).
-		Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, !p.Theme().Dark)
+		Vec4(regularState, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
+		Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, !p.Theme().Dark)
 	opts := shader.Options{Values: v, BackdropBlur: sigma}
 	if len(glassTestClips) > 0 {
 		drawGlassShaderClipped(p, regularShader, draw, opts, area)
@@ -118,6 +136,7 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 }
 
 var (
+	regularPanel       = regularShader.Uniform("Panel")
 	regularPlatter     = regularShader.Uniform("Platter")
 	regularRadii       = regularShader.Uniform("PlatterRadii")
 	regularDrop        = regularShader.Uniform("Drop")

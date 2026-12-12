@@ -184,7 +184,7 @@ func (a *app) menuView(w, h float32) {
 			panel := ui.Column().Key("popmenu").Label(m.label).AutoFocus().Style(
 				style.Position(style.Absolute), style.Padding(menuPad-1), style.Radius(menuR), style.Dynamic(place),
 			)
-			navGlass(panel)
+			navGlassFor(panel, glassPanel)
 			popIn(panel, menuEnterScale, 0, menuExit)
 			panel.OnShortcut(0, ui.KeyEscape, closeMenu)
 			panel.OnShortcut(0, ui.KeyDown, func() { step(1) })

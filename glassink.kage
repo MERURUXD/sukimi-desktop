@@ -1,7 +1,7 @@
 package main
 
 var LightInk float
-var Reader bool
+var AutoPolarity bool
 
 func inkLuma(p vec2) float {
 	b := backdropSample(p)
@@ -21,8 +21,8 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 	if b.a < 0.95 {
 		y = 0.53
 	}
-	// 白页上高透顶栏即使用纯白字也不够清晰。整行统一判断，避免笔画随漫画网点反色。
-	if Reader && LightInk > 0.5 && b.a >= 0.95 {
+	// 高透工具栏下方可能是白页。每个图标或整行文字统一判断，避免笔画随漫画网点反色。
+	if AutoPolarity && LightInk > 0.5 && b.a >= 0.95 {
 		s := rectSize()
 		mid := s * 0.5
 		d := vec2(s.x*0.33, 0.0)

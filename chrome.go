@@ -53,12 +53,16 @@ func onBack(fn func()) {
 // 1 DIP 透明边用于占位，保持排版尺寸一致。它包裹的都是容器（菜单、浮岛、胶囊），
 // 而不是可交互控件：容器拿到焦点时（AutoFocus）不画焦点环，环只落在里面的控件上。
 func navGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
+	return navGlassFor(e, glassAuto)
+}
+
+func navGlassFor(e ui.Element, role glassRole) ui.Element {
+	return e.Material(liquid{role: role}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
 }
 
 // sidebarGlass 是主侧栏的玻璃：同 navGlass，设置开着「外部环境反射」时再叠加反射层。
 func sidebarGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{ambient: true}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
+	return navGlassFor(e, glassAmbient)
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。

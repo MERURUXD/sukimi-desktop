@@ -50,9 +50,9 @@ func TestRegularGlassResponse(t *testing.T) {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(262), style.Top(69), style.Width(130), style.Height(102), style.Background(style.RGB(235, 58, 170)))
 	}
 	setForTest(t, &glassEnvReflectNow, false)
-	off := pixelAt(renderGlass(true, back, liquid{ambient: true}, panel), 212, 120)
+	off := pixelAt(renderGlass(true, back, liquid{role: glassAmbient}, panel), 212, 120)
 	setGlassEnvReflect(true)
-	on := pixelAt(renderGlass(true, back, liquid{ambient: true}, panel), 212, 120)
+	on := pixelAt(renderGlass(true, back, liquid{role: glassAmbient}, panel), 212, 120)
 	if d := int(on.R) - int(off.R); d < 3 || d > 15 {
 		t.Fatalf("侧栏右侧环境光响应 %v → %v", off, on)
 	}
@@ -116,18 +116,18 @@ func TestRegularGlassSidebarBase(t *testing.T) {
 	useGlassStyle(t, glassRegular)
 	sampleGlassPoints(t, image.Pt(120, 120))
 	panel := ui.Rect{X: 20, Y: 20, W: 216, H: 260}
-	sample := func(sidebar bool, bg uint8) int {
-		im := renderGlass(true, flatBack(style.RGB(bg, bg, bg)), liquid{ambient: sidebar}, panel)
+	sample := func(role glassRole, bg uint8) int {
+		im := renderGlass(true, flatBack(style.RGB(bg, bg, bg)), liquid{role: role}, panel)
 		return int(pixelAt(im, 120, 120).R)
 	}
-	base := sample(true, 24)
+	base := sample(glassAmbient, 24)
 	if base < 37 || base > 42 {
 		t.Errorf("暗底侧栏亮度 %d，应与页面和浮层分别拉开层次", base)
 	}
-	if other := sample(false, 24); other-base < 10 {
+	if other := sample(glassAuto, 24); other-base < 10 {
 		t.Errorf("侧栏 %d 与普通面板 %d 过于接近", base, other)
 	}
-	if sample(true, 160) != sample(false, 160) {
+	if sample(glassAmbient, 160) != sample(glassAuto, 160) {
 		t.Error("亮背景下侧栏不应额外压暗")
 	}
 }
@@ -156,5 +156,37 @@ func TestRegularInkSwitchInThemeScope(t *testing.T) {
 	a, b, c := minInk(glassLiquid), minInk(glassRegular), minInk(glassLiquid)
 	if a < 180 || b > 65 || c != a {
 		t.Fatalf("亮页上切换 Regular 前后最暗像素 %d → %d → %d", a, b, c)
+	}
+}
+
+func TestRegularGlassRolesAndPanelHandoff(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	// 相同的短边既可能是阅读器控件，也可能是两行菜单。
+	box := ui.Rect{X: 32, Y: 40, W: 220, H: 92}
+	pt := image.Pt(146, 86)
+	sampleGlassPoints(t, pt)
+	for _, dark := range []bool{true, false} {
+		bg := uint8(255)
+		if !dark {
+			bg = 0
+		}
+		back := flatBack(style.RGB(bg, bg, bg))
+		pixel := func(m ui.Material) int {
+			return int(pixelAt(renderGlass(dark, back, m, box), pt.X, pt.Y).R)
+		}
+		clear, panel := pixel(liquid{role: glassClear}), pixel(liquid{role: glassPanel})
+		if dark && (panel > 85 || clear < 170) || !dark && (panel < 175 || clear > 115) {
+			t.Errorf("深色=%v 同尺寸控件 %d 和菜单 %d 未正确分层", dark, clear, panel)
+		}
+		m := morphSurface{Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: 24, role: glassPanel, StyleMix: 1, Alpha: 1}
+		if end := pixel(m); end != panel {
+			t.Errorf("深色=%v 形变终点 %d 静态 %d", dark, end, panel)
+		}
+		m.Drop = ui.Rect{X: 80, Y: 25, W: 36, H: 36}
+		m.DropR = 18
+		if end := pixel(m); end != panel {
+			t.Errorf("深色=%v 吸收水滴后 %d 静态 %d", dark, end, panel)
+		}
 	}
 }
