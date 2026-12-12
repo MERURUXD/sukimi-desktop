@@ -106,11 +106,12 @@ func cases() -> [Case] {
     }
 }
 
+// 实测（macOS 27 桌面）；尺寸随显示器变，大号另有 364×382 一档。
 func size(_ family: WidgetFamily) -> CGSize {
     switch family {
-    case .systemSmall: CGSize(width: 170, height: 170)
-    case .systemLarge: CGSize(width: 364, height: 382)
-    default: CGSize(width: 364, height: 170)
+    case .systemSmall: CGSize(width: 164, height: 164)
+    case .systemLarge: CGSize(width: 344, height: 344)
+    default: CGSize(width: 344, height: 164)
     }
 }
 

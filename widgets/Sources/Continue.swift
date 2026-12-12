@@ -159,22 +159,24 @@ struct ContinueBody: View {
 
     var body: some View {
         let t = Strings(lang: entry.snap?.lang)
-        Group {
-            switch continueScreen(entry, t) {
-            case let .reading(main, others, acct, status):
-                if small {
-                    smallReading(main, acct, status, t)
-                } else {
-                    wideReading(main, others, acct, status, t)
+        // 尺寸随显示器变（实测小 / 中号高 164，也有 170 一档），版式按量到的内容高度排，不写死。
+        GeometryReader { geo in
+            Group {
+                switch continueScreen(entry, t) {
+                case let .reading(main, others, acct, status):
+                    if small {
+                        smallReading(main, acct, status, t)
+                    } else {
+                        wideReading(main, others, acct, status, t, box: geo.size.height)
+                    }
+                case let .blank(blank):
+                    blankBody(blank, t, box: geo.size.height)
                 }
-            case let .blank(blank):
-                blankBody(blank, t)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(small ? 14 : 16)
         .environment(\.locale, t.locale) // Text(_:style:.relative) 跟小组件的语言走，不跟系统
-        .widgetAccentable()
         .containerBackground(for: .widget) { ink.background }
     }
 
@@ -209,11 +211,12 @@ struct ContinueBody: View {
 
     // 中：一部主作品加 3 个小封面。大：一部主作品加 4 行也在读的。
     private func wideReading(_ main: ContinueItem, _ others: [ContinueItem], _ acct: String,
-                             _ status: ContinueStatus, _ t: Strings) -> some View
+                             _ status: ContinueStatus, _ t: Strings, box: CGFloat) -> some View
     {
-        VStack(alignment: .leading, spacing: 0) {
+        let top = large ? topHeight : box
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                cover(main, 102, 136, 8, glow: true)
+                cover(main, top * 3 / 4, top, 8, glow: true)
                     .swap(main.manga, seconds: 0.4, reduceMotion: reduceMotion)
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -247,7 +250,7 @@ struct ContinueBody: View {
                     if !large && !others.isEmpty { minisRow(others, acct, t).padding(.top, 10) }
                 }
             }
-            .frame(height: 136)
+            .frame(height: top)
             if large { rowsSection(others, acct, t) }
         }
         .widgetURL(continueURL(main, acct))
@@ -267,27 +270,39 @@ struct ContinueBody: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.45), value: minis.map(\.id))
     }
 
-    // 大号下半的也在读：每行一个链接，行数不够时留一块说明。
+    // 大号下半的也在读：每行一个链接，行数不够时留一块说明。大号的高度随显示器不同（实测 344，也有 382），
+    // 放得下几行就放几行，不按固定行数排。
     private func rowsSection(_ others: [ContinueItem], _ acct: String, _ t: Strings) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1).padding(.vertical, 12)
             Text(t("also")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
                 .frame(height: 16).padding(.bottom, 6)
-            VStack(spacing: 6) {
-                ForEach(others) { row($0, acct, t) }
-                if others.count < 4 {
-                    Text(t("empty.hint"))
-                        .font(.system(size: 11)).foregroundStyle(ink.fg2)
-                        .multilineTextAlignment(.center).padding(.horizontal, 24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-                } else {
-                    Spacer(minLength: 0)
-                }
+            GeometryReader { geo in
+                let fit = rowsThatFit(geo.size.height)
+                rows(Array(others.prefix(fit)), room: fit, acct, t)
             }
-            .animation(reduceMotion ? nil : .spring(duration: 0.45), value: others.map(\.id))
         }
+    }
+
+    private let topHeight: CGFloat = 136 // 大号上半块
+    private let rowHeight: CGFloat = 36
+    private func rowsThatFit(_ height: CGFloat) -> Int { max(0, Int((height + 6) / (rowHeight + 6))) }
+
+    private func rows(_ shown: [ContinueItem], room: Int, _ acct: String, _ t: Strings) -> some View {
+        VStack(spacing: 6) {
+            ForEach(shown) { row($0, acct, t) }
+            if shown.count < room {
+                Text(t("empty.hint"))
+                    .font(.system(size: 11)).foregroundStyle(ink.fg2)
+                    .multilineTextAlignment(.center).padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.45), value: shown.map(\.id))
     }
 
     private func row(_ it: ContinueItem, _ acct: String, _ t: Strings) -> some View {
@@ -306,12 +321,12 @@ struct ContinueBody: View {
                     Text(ageText(t, from: it.at, to: entry.date)).font(.system(size: 11)).foregroundStyle(ink.fg2)
                 }
             }
-            .frame(height: 36)
+            .frame(height: rowHeight)
         }
     }
 
     // 没有可续读、未登录：虚封面做底，一句说明加一处去处。
-    private func blankBody(_ blank: ContinueBlank, _ t: Strings) -> some View {
+    private func blankBody(_ blank: ContinueBlank, _ t: Strings, box: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -333,7 +348,7 @@ struct ContinueBody: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 ghostCovers.offset(x: small ? -16 : -30, y: small ? -2 : 18)
             }
-            .frame(height: small ? 142 : 136)
+            .frame(height: large ? topHeight : box)
             if large { ghostRows(t) }
             Spacer(minLength: 0)
         }
@@ -357,20 +372,26 @@ struct ContinueBody: View {
             Rectangle().fill(ink.line).frame(height: 1).padding(.vertical, 12)
             Text(t("also")).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
                 .frame(height: 16).padding(.bottom, 6)
-            VStack(spacing: 6) {
-                ForEach([(0.62, 0.38), (0.48, 0.30), (0.56, 0.34), (0.40, 0.26)], id: \.0) { bars in
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(ink.ghost).frame(width: 27, height: 36)
-                        GeometryReader { geo in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Capsule().fill(ink.ghost2).frame(width: geo.size.width * bars.0, height: 9)
-                                Capsule().fill(ink.ghost).frame(width: geo.size.width * bars.1, height: 7)
-                            }
-                            .frame(height: geo.size.height, alignment: .center)
+            GeometryReader { box in
+                ghostRowList(rowsThatFit(box.size.height))
+            }
+        }
+    }
+
+    private func ghostRowList(_ count: Int) -> some View {
+        VStack(spacing: 6) {
+            ForEach([(0.62, 0.38), (0.48, 0.30), (0.56, 0.34), (0.40, 0.26)].prefix(count), id: \.0) { bars in
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(ink.ghost).frame(width: 27, height: rowHeight)
+                    GeometryReader { geo in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Capsule().fill(ink.ghost2).frame(width: geo.size.width * bars.0, height: 9)
+                            Capsule().fill(ink.ghost).frame(width: geo.size.width * bars.1, height: 7)
                         }
+                        .frame(height: geo.size.height, alignment: .center)
                     }
-                    .frame(height: 36)
                 }
+                .frame(height: rowHeight)
             }
         }
     }
@@ -379,6 +400,7 @@ struct ContinueBody: View {
     private func brandRow(_ t: Strings, spacing: CGFloat, key: String = "continue.title") -> some View {
         HStack(spacing: spacing) {
             Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand)
+                .widgetAccentable()
             Text(t(key)).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.fg2)
         }
         .frame(height: 14)
@@ -390,6 +412,7 @@ struct ContinueBody: View {
             case .read:
                 if long {
                     Image(systemName: "book").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.brand)
+                        .widgetAccentable()
                 }
             case .offline:
                 Image(systemName: "wifi.slash").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.fg2)
@@ -438,6 +461,7 @@ struct ContinueBody: View {
     private func progressBar(_ it: ContinueItem, height: CGFloat) -> some View {
         ProgressBar(value: it.progress, height: height, track: ink.track,
                     fill: tint(it) ?? ink.fg, reduceMotion: reduceMotion)
+            .widgetAccentable()
     }
 
     private func tint(_ it: ContinueItem) -> Color? { tintColor(it.tint, dark: scheme == .dark) }

@@ -3,7 +3,8 @@ import SwiftUI
 import WidgetKit
 
 // 小组件共用的取色、封面、进度条与时间文字，数值同设计稿。
-// 着色 / 透明外观下系统按 widgetAccentable 分组把内容染白，所以这里照常给浅色、深色的值。
+// 着色外观（桌面上有窗口挡在前面时也是）下 widgetAccentable 分组染强调色、其余染白，所以这里照常给浅色、深色的值；
+// 只把图标与进度条放进强调分组，封面另设全彩，整块放进去会把封面染成白块。
 
 func rgb(_ v: UInt32, _ alpha: Double = 1) -> Color {
     Color(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
