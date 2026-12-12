@@ -115,7 +115,7 @@ var (
 	appIcons     = []option{{value: appIconSakura}, {value: appIconInk}, {value: appIconPaper}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
 	// 下标即 glassStyle
-	glassStyles = []option{{value: "liquid"}, {value: "mygo"}, {value: "frost"}, {value: "solid"}}
+	glassStyles = []option{{value: "liquid"}, {value: "mygo"}, {value: "frost"}, {value: "solid"}, {value: "regular"}}
 )
 
 func (c *config) appIcon() string {

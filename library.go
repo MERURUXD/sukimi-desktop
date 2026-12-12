@@ -1333,7 +1333,7 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 	)
 	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	face := func() {
-		ui.Text(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		glassText(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
 	}
 	btn.Children(face)
@@ -1402,8 +1402,8 @@ func (a *app) libraryIsland() {
 			return m.LibraryResultCount(len(a.visible))
 		})
 		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Text(m.LibraryTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			glassText(m.LibraryTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			glassText(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 	})
 	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(act(func() {
@@ -1497,7 +1497,7 @@ func (a *app) libraryTools() (sortW func() float32) {
 		ui.Show(live(func() bool { return !a.shelf.desc }), func() {
 			ui.Icon(iconSortAsc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
-		ui.Text(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
+		glassText(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(face)
 	sortSize := sort.Size()

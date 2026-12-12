@@ -1772,8 +1772,8 @@ func (a *app) readerTop() ui.Element {
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
 			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
-				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
-				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				glassText(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				glassText(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			})
 			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
 				Style(style.NoShrink(true)).
@@ -1798,7 +1798,7 @@ func (a *app) readerTop() ui.Element {
 					style.Radius(14), style.Align(style.Center),
 					style.Background(func() style.Color { return fillColor(c.Theme()) }),
 				).Children(func() {
-					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
+					glassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
 				})
 			})
 			a.readerHint(r)

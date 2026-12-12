@@ -83,7 +83,7 @@ type labState struct {
 	search        string
 	dark          bool
 	darkInit      bool
-	materialIdx   int // 0 liquid, 1 mygo, 2 frost, 3 solid
+	materialIdx   int // 下标与 glassStyles 一致
 	backdropIdx   int // 0 canvas, 1 stripes, 2 flow, 3 covers
 	textModeIdx   int // 0 normal, 1 long, 2 overflow, 3 english
 	zoomIdx       int // 0 -> 1.0x, 1 -> 1.15x, 2 -> 1.3x
@@ -272,6 +272,8 @@ func newLabState(post func(func())) *labState {
 		l.materialIdx = 2
 	case "solid":
 		l.materialIdx = 3
+	case "regular":
+		l.materialIdx = int(glassRegular)
 	}
 	l.sampleCovers = makeLabSampleCovers()
 	return l
@@ -379,7 +381,7 @@ func (l *labState) syncEnvironment() {
 		l.darkInit = true
 	}
 	// 材质同步到真实全局 glassStyleNow
-	wantStyle := glassStyle(min(max(l.materialIdx, 0), 3))
+	wantStyle := glassStyle(min(max(l.materialIdx, 0), len(glassStyles)-1))
 	if glassStyleNow != wantStyle {
 		setGlassStyle(wantStyle)
 	}
@@ -422,7 +424,7 @@ type labLook struct {
 }
 
 func labMatLabels(m locales.Messages) []string {
-	return []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
+	return []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid(), "Regular"}
 }
 
 func labBgLabels(m locales.Messages) []string {
@@ -910,7 +912,7 @@ func (l *labState) bottomTelemetryBar() {
 			return m.LabReady()
 		})).Style(style.FontSize(fontSmall), style.TextColor(tk.Ink), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		ui.Text(live(func() string {
-			matNames := [4]string{"Liquid", "MyGo", "Frost", "Solid"}
+			matNames := [...]string{"Liquid", "MyGo", "Frost", "Solid", "Regular"}
 			themeName := "Light"
 			if l.dark {
 				themeName = "Dark"

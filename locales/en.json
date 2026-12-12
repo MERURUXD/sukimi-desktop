@@ -1728,6 +1728,7 @@
   "settingsGlassStyle": "Material",
   "settingsGlassStyleFrost": "Frosted",
   "settingsGlassStyleLiquid": "Liquid glass",
+  "settingsGlassStyleRegular": "Liquid glass · Regular",
   "settingsGlassStyleSolid": "Solid",
   "settingsGlassStyleStandard": "Standard glass",
   "settingsGlassTint": "Tint level",

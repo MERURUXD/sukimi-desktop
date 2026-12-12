@@ -1,0 +1,84 @@
+package main
+
+import (
+	"image"
+	"testing"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestRegularGlassSwitch(t *testing.T) {
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings(zh.SettingsTabLook())
+	choose := func(from, to string) {
+		t.Helper()
+		scrollInto(h, zh.SettingsGlassStyle())
+		pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), from), to)
+	}
+	choose(zh.SettingsGlassStyleLiquid(), zh.SettingsGlassStyleRegular())
+	if glassStyleNow != glassRegular || savedConfig(h).glassStyle() != glassRegular || h.tt.HasText(zh.SettingsGlassParams()) || !h.tt.HasText(zh.SettingsGlassReflect()) {
+		t.Fatalf("Regular 材质、保存值或参数可见性错误：%v %v", glassStyleNow, h.tt.Texts())
+	}
+	choose(zh.SettingsGlassStyleRegular(), zh.SettingsGlassStyleLiquid())
+	if glassStyleNow != glassLiquid || !h.tt.HasText(zh.SettingsGlassParams()) {
+		t.Fatal("未恢复原版液态玻璃")
+	}
+}
+
+func TestRegularGlassResponse(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	sampleGlassPoints(t, image.Pt(120, 100), image.Pt(212, 120))
+	bar := ui.Rect{X: 20, Y: 74, W: 200, H: 52}
+	for _, v := range []uint8{0, 255} {
+		got := pixelAt(renderGlass(true, flatBack(style.RGB(v, v, v)), liquid{}, bar), 120, 100)
+		want := 32
+		if v == 255 {
+			want = 185
+		}
+		if d := int(got.R) - want; d < -2 || d > 2 {
+			t.Fatalf("深色背景 %d，主体 %v，期望 %d", v, got, want)
+		}
+	}
+	panel := ui.Rect{X: 20, Y: 20, W: 200, H: 200}
+	back := func() {
+		flatBack(style.RGB(38, 38, 38))()
+		ui.Box().Style(style.Position(style.Absolute), style.Left(262), style.Top(69), style.Width(130), style.Height(102), style.Background(style.RGB(235, 58, 170)))
+	}
+	setForTest(t, &glassEnvReflectNow, false)
+	off := pixelAt(renderGlass(true, back, liquid{ambient: true}, panel), 212, 120)
+	setGlassEnvReflect(true)
+	on := pixelAt(renderGlass(true, back, liquid{ambient: true}, panel), 212, 120)
+	if d := int(on.R) - int(off.R); d < 3 || d > 15 {
+		t.Fatalf("侧栏右侧环境光响应 %v → %v", off, on)
+	}
+}
+
+func TestRegularGlassTextFollowsBackground(t *testing.T) {
+	useGlassStyle(t, glassRegular)
+	bg := ui.NewSignal(uint8(32))
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(style.Width(120), style.Height(56), style.Background(func() style.Color { v := bg.Get(); return style.RGB(v, v, v) })).Children(func() {
+			glassText("HHH").Style(style.FontSize(36), style.TextColor(style.RGB(182, 182, 182)))
+		})
+	}, 120, 56, ui.TesterOptions{Dark: true})
+	defer tt.Close()
+	peak := func(v uint8) uint8 {
+		bg.Set(v)
+		tt.Frame()
+		im := tt.Image()
+		var result uint8
+		for i := 0; i < len(im.Pix); i += 4 {
+			result = max(result, im.Pix[i])
+		}
+		return result
+	}
+	dark, bright, again := peak(32), peak(128), peak(32)
+	if dark <= 182 || bright <= dark || again != dark {
+		t.Fatalf("前景亮度未随背景可逆变化：%d %d %d", dark, bright, again)
+	}
+}

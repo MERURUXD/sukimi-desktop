@@ -226,7 +226,7 @@ func (a *app) menuView(w, h float32) {
 						if iconed {
 							menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
 						}
-						ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
+						glassText(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
 					})
 				}
 			})

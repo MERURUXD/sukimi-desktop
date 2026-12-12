@@ -19727,6 +19727,18 @@ func (msgs Messages) SettingsGlassStyleLiquid() string {
 	return Catalog.Format(msgs.locale, "settingsGlassStyleLiquid", nil)
 }
 
+// SettingsGlassStyleRegular says "液态玻璃 · Regular"
+// in the language the app shows.
+func SettingsGlassStyleRegular() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsGlassStyleRegular() })
+}
+
+// SettingsGlassStyleRegular says "液态玻璃 · Regular"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleRegular() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleRegular", nil)
+}
+
 // SettingsGlassStyleSolid says "实底"
 // in the language the app shows.
 func SettingsGlassStyleSolid() string {

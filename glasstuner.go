@@ -47,6 +47,7 @@ func glassStyleOptions(m locales.Messages) []option {
 		{"mygo", m.SettingsGlassStyleStandard()},
 		{"frost", m.SettingsGlassStyleFrost()},
 		{"solid", m.SettingsGlassStyleSolid()},
+		{"regular", m.SettingsGlassStyleRegular()},
 	}
 }
 
@@ -81,8 +82,7 @@ func (a *app) glassRows(m locales.Messages, mode string, dark bool) {
 			setGlassStyle(a.cfg.glassStyle())
 			a.saveConfig()
 		}))
-	// 其余材质不读这套参数
-	settingsShow(live(func() bool { return a.cfg.glassStyle() == glassLiquid }), func() {
+	settingsShow(live(func() bool { style := a.cfg.glassStyle(); return style == glassLiquid || style == glassRegular }), func() {
 		settingSwitch(m.SettingsGlassReflect(), m.SettingsGlassReflectHint(),
 			live(func() bool { return a.cfg.glassReflect() }), nil,
 			act1(func(v bool) {
@@ -90,6 +90,8 @@ func (a *app) glassRows(m locales.Messages, mode string, dark bool) {
 				setGlassEnvReflect(v)
 				a.saveConfig()
 			}))
+	})
+	settingsShow(live(func() bool { return a.cfg.glassStyle() == glassLiquid }), func() {
 		settingRowLive(m.SettingsGlassParams(), live(func() string {
 			state := m.SettingsGlassDefault()
 			if *glassSaved(a.cfg, dark) != nil {

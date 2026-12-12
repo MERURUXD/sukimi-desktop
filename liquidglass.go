@@ -343,6 +343,7 @@ const (
 	glassMygo              // mygo 自带的 glass.Glass
 	glassFrost
 	glassSolid
+	glassRegular
 )
 
 // [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
@@ -436,6 +437,10 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	}
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
 	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	if glassStyleNow == glassRegular && !kitPainterPrefs(p).HighContrast {
+		paintRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
+		return
+	}
 	ink := inkTarget(l.ink)
 	if !p.Theme().Dark {
 		l.outline *= 1 + hover
@@ -543,31 +548,7 @@ func inkTarget(ink [3]float32) [2]float32 {
 	return [2]float32{float32(g), 0}
 }
 
-var glassShader = shader.MustCompile(`package main
-
-var Platter vec4
-var PlatterRadii vec4
-var Drop vec4
-var DropRadius float
-var Merge float
-var Sample vec4
-var Rim float
-var Shift float
-var Dispersion float
-var Tone vec3
-var Tint vec3
-var TintLevel float
-var Density vec2
-var Ink vec2
-var Lines vec2
-var PlatterTint vec4
-var DropTint vec4
-var StyleMix float
-var Alpha float
-var FrostMode bool
-var ReflectGeom vec4
-var ReflectGain vec4
-
+const glassFieldSource = `
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
 		if q.y < 0.0 {
@@ -636,7 +617,34 @@ func fieldInfo(p vec2) vec4 {
 	n := mix(b.yz, a.yz, h)
 	return vec4(d, n.x, n.y, h)
 }
+`
 
+var glassShader = shader.MustCompile(`package main
+
+var Platter vec4
+var PlatterRadii vec4
+var Drop vec4
+var DropRadius float
+var Merge float
+var Sample vec4
+var Rim float
+var Shift float
+var Dispersion float
+var Tone vec3
+var Tint vec3
+var TintLevel float
+var Density vec2
+var Ink vec2
+var Lines vec2
+var PlatterTint vec4
+var DropTint vec4
+var StyleMix float
+var Alpha float
+var FrostMode bool
+var ReflectGeom vec4
+var ReflectGain vec4
+
+` + glassFieldSource + `
 // snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1：与 mygo plugins/glass 的 lens 同一条曲线
 // （squircle 截面斜率、折射率 1.5 的斯涅尔偏折角，按外沿归一化），无 GPU 时 glass.Effect 画的也是它。
 // 弯折集中在最外沿，外侧一窄条把内侧镜像进来，同 AppKit。

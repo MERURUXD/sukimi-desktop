@@ -45,15 +45,15 @@ func bridgeOnChange[T comparable](el ui.Element, p *T, sig *ui.Signal[T]) {
 	})
 }
 
-// themeScope 在深浅色或无障碍偏好变化时整棵重建 body：过渡层里颜色在构建时读一次。
+// themeScope 在深浅色、无障碍偏好或 Regular 切换时重建 body：字色与文字效果在构建时确定。
 // 代价是这一下滚动位置等元素状态丢失。
 func themeScope(body func()) {
 	type look struct {
-		dark, contrast, motion, transparency bool
+		dark, contrast, motion, transparency, regular bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() look {
 		p := c.Preferences()
-		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency}
+		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency, glassStyleNow == glassRegular}
 	}, func(look) { body() })
 }

@@ -1,0 +1,173 @@
+package main
+
+var Platter vec4
+var PlatterRadii vec4
+var Drop vec4
+var DropRadius float
+var Merge float
+var State vec4
+var PlatterTint vec4
+var DropTint vec4
+var Sigma float
+var Size float
+var Light bool
+
+func readScene(p vec2) vec3 {
+	return backdropSample(p).rgb
+}
+func pair(p vec2, v vec2) vec3 {
+	return readScene(p+v) + readScene(p-v)
+}
+func level(c vec3) float {
+	return dot(c, vec3(0.2126, 0.7152, 0.0722))
+}
+
+// 9.5 DIP 宽核扣除已有扩散。小控件用对称的 24 点近邻，大面板复用预模糊。
+func nearestPair(p vec2, v vec2) vec3 { return backdropAt(p+v).rgb + backdropAt(p-v).rgb }
+func wideApprox(p vec2) vec3 {
+	r := sqrt(90.25 - Sigma*Sigma)
+	v := vec3(0.0)
+	v += nearestPair(p, r*vec2(0.291752, 0.000000))
+	v += nearestPair(p, r*vec2(-0.187269, 0.481657))
+	v += nearestPair(p, r*vec2(-0.504023, -0.461726))
+	v += nearestPair(p, r*vec2(0.744752, -0.367459))
+	v += nearestPair(p, r*vec2(0.084763, 0.965827))
+	v += nearestPair(p, r*vec2(-1.063210, -0.309507))
+	v += nearestPair(p, r*vec2(0.760017, -0.991308))
+	v += nearestPair(p, r*vec2(0.727158, 1.197038))
+	v += nearestPair(p, r*vec2(-1.545808, 0.273432))
+	v += nearestPair(p, r*vec2(0.344489, -1.737400))
+	v += nearestPair(p, r*vec2(1.720699, 1.094568))
+	v += nearestPair(p, r*vec2(-2.032042, 1.492285))
+	return v / 24.0
+}
+func wideSample(p vec2) vec3 {
+	if Sigma < 3.0 {
+		return wideApprox(p)
+	}
+	r := sqrt(90.25-Sigma*Sigma) * 1.46
+	a := vec2(r, 0)
+	b := vec2(0, r)
+	return (readScene(p)*4.0 + (pair(p, a)+pair(p, b))*2.0 + pair(p, a+b) + pair(p, a-b)) / 16.0
+}
+func weight(x float) float {
+	return exp(-x*x/9522.0) * (1.0 - smoothstep(108.0, 144.0, abs(x))) * 0.121
+}
+func edgeDelta(p vec2) vec3 {
+	right := Platter.x + Platter.z
+	v := vec3(0)
+	origin := floor((p.y-Platter.y)/24.0)*24.0 + Platter.y
+	t := p.y - origin
+	// 沿边缘固定采样位置，片元之间仅改变权重，避免形成跟随内容移动的亮带。
+	for i := 0; i < 12; i++ {
+		offset := float(i-5) * 24.0
+		y := origin + offset
+		far := backdropAt(vec2(right+16.0, y)).rgb*0.49 + backdropAt(vec2(right+54.0, y)).rgb*0.51
+		v += (far - backdropAt(vec2(right-30.0, y)).rgb) * weight(t-offset)
+	}
+	return v
+}
+func Fragment(dst vec4, pos vec2) vec4 {
+	info := fieldInfo(pos)
+	d := -info.x
+	aa := clamp(d*pixelScale()+0.5, 0.0, 1.0)
+	if aa <= 0.0 {
+		return vec4(0.0)
+	}
+	n := info.yz / max(length(info.yz), 0.001)
+	size := Size
+	depth := max(0.0, d)
+	rad := min(52.0, size*0.5)
+	t := min(1.0, 2.0*depth/rad)
+	bend := 1.015 * rad * (1.0 - sqrt(t*(2.0-t)))
+	bend += smoothstep(74.0, 120.0, size) * (7.7*exp(-0.45*depth) - 3.35*smoothstep(1.75, 8.0, depth)*(1.0-smoothstep(10.0, 23.0, depth)))
+	p := pos - n*bend
+	core := vec3(0)
+	if Sigma == 0.0 {
+		// 折射后的点在 1 DIP 网格上重采样，按实际显示比例对齐。
+		uv := dst.xy/pixelScale() + (p - pos) - vec2(0.5)
+		frac := uv - floor(uv)
+		a := p - frac
+		row0 := mix(readScene(a), readScene(a+vec2(1.0, 0.0)), frac.x)
+		row1 := mix(readScene(a+vec2(0.0, 1.0)), readScene(a+vec2(1.0)), frac.x)
+		core = mix(row0, row1, frac.y)
+	} else {
+		core = readScene(p)
+		local := (pair(p, vec2(0.5, 0.0)) + pair(p, vec2(0.0, 0.5))) * 0.25
+		diag := (pair(p, vec2(0.5, 0.5)) + pair(p, vec2(0.5, -0.5))) * 0.25
+		core = core*0.25 + local*0.50 + diag*0.25
+		if depth < rad*0.5 {
+			slope := abs(1.0 - 2.0*(1.0-t)/sqrt(max(0.001, t*(2.0-t))))
+			distance := min(2.0, slope*0.25)
+			core = mix(core, pair(p, n*distance)*0.5, 0.58)
+		}
+	}
+	wide := wideSample(pos)
+	if depth < 4.5 && size < 108.0 {
+		wide = mix(wide, wideSample(p), 0.32*smoothstep(0.55, 1.25, depth)*(1.0-smoothstep(1.25, 4.5, depth))*(1.0-smoothstep(72.0, 108.0, size)))
+	}
+	if depth < 12.0 && size > 64.0 && size < 112.0 {
+		extra := (pair(p, vec2(1.6, 1.6)) + pair(p, vec2(-1.6, 1.6))) * 0.25
+		core = mix(core, extra, 0.42*smoothstep(64.0, 74.0, size)*(1.0-smoothstep(80.0, 112.0, size))*(1.0-smoothstep(0.0, 12.0, depth)))
+	}
+	c := mix(core, min(core, wide), 0.675)
+	if Light {
+		c = mix(core, max(core, wide), 0.675)
+	}
+	if depth < 3.5 {
+		exterior := readScene(pos + n*(depth+0.25))
+		blend := 0.735 * exp(-2.6*max(0.0, depth-0.25))
+		// 抑制孤立细线，保留轮廓外连续色块。
+		tangent := vec2(-n.y, n.x)
+		edgePos := pos + n*(depth+0.25)
+		localMean := (pair(edgePos, tangent*2.25) + pair(edgePos+n*3.0, tangent*1.25)) * 0.25
+		variation := length(localMean - exterior)
+		coherence := 1.0 - smoothstep(0.015, 0.17, variation)
+		if Sigma > 0.0 {
+			coherence = 1.0 - smoothstep(0.035, 0.40, variation)
+		}
+		c = mix(c, exterior, blend*coherence)
+	}
+	y := level(c)
+	tone := 0.1255 + 1.0*y - 0.40*y*y
+	sat := max(c.x, max(c.y, c.z)) - min(c.x, min(c.y, c.z))
+	tone -= sat * (0.014 + 0.035*(y-0.5))
+	chroma := clamp(1.051-0.35*(y-0.5), 0.90, 1.20)
+	k := pow(clamp((size-64.0)/48.0, 0.0, 1.0), 0.86)
+	tone -= k * (0.020*y + 0.132*y*y)
+	chroma *= 1.0 - (0.115+0.095*sat)*smoothstep(76.0, 155.0, size)
+	if Light {
+		f := clamp((size-64.0)/108.0, 0.0, 1.0)
+		tone = 0.40 + 0.622*y - 0.030*y*y + f*(0.008+0.095*y*(1.0-y)) + (0.045-0.022*f)*sat
+		chroma = 0.99 + 0.15*y
+		chroma *= 1.0 - f*(0.065+0.195*sat)
+	}
+	c = vec3(tone) + (c-vec3(y))*chroma
+	h := max(0.0, depth-0.25)
+	// 圆角处按法线方向展宽高光。
+	corner := smoothstep(0.0, 0.14, abs(n.x)) * smoothstep(0.0, 0.24, abs(n.y))
+	shoulder := pow(abs(n.y), 2.05) * (0.55 + 0.38*y)
+	angular := mix(pow(abs(n.y), 3.5), shoulder, corner)
+	shine := ((0.124+0.009*y)*exp(-2.15*h) + 0.031*exp(-0.49*h) + 0.021*exp(-45.0*(h-0.5)*(h-0.5))) * angular
+	c = mix(c, vec3(1.47), shine)
+	c *= 1.0 - 0.032*pow(abs(n.x), 3.0)*exp(-3.0*depth)
+	if State.w > 0.5 && Platter.x+Platter.z-pos.x < 156.0 {
+		a := edgeDelta(pos)
+		yEdge := level(a)
+		gain := mix(0.15, 0.26, State.z)
+		luma := mix(0.04, 0.065, State.z)
+		if Light {
+			luma = 0.025
+		}
+		spill := (a-vec3(yEdge))*gain + vec3(yEdge*luma)
+		depthEdge := max(0.0, Platter.x+Platter.z-pos.x)
+		fade := smoothstep(0.0, 36.0, min(pos.y-Platter.y, Platter.y+Platter.w-pos.y))
+		c += clamp(spill, vec3(-0.055), vec3(0.055)) * exp(-depthEdge/54.0) * (1.0 - smoothstep(116.0, 156.0, depthEdge)) * fade * smoothstep(112.0, 180.0, size)
+	}
+	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
+	dt := vec4(DropTint.rgb*DropTint.a, DropTint.a)
+	wash := mix(mix(dt, pt, State.x), pt, info.w)
+	c = clamp(c*(1.0-wash.a)+wash.rgb, vec3(0), vec3(1))
+	aa *= State.y
+	return vec4(c*aa, aa)
+}
