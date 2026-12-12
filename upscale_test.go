@@ -682,3 +682,81 @@ func TestUpscaleModelOptionsTiers(t *testing.T) {
 		t.Fatalf("全装时应提供完整三档：%#v", allOpts)
 	}
 }
+
+func TestUpscaleStripPrioritizesEveryVisiblePage(t *testing.T) {
+	h := stripHarness(t, 12, 400, 100)
+	r := h.a.reader
+	h.until("多页可见", func() bool { first, last := r.shownRange(); return last > first })
+	first, last := r.shownRange()
+	for i := first; i <= last; i++ {
+		if p := pageUpscalePriority(first, last, i); p != 0 {
+			t.Fatalf("visible page %d has priority %d", i, p)
+		}
+	}
+	if pageUpscalePriority(first, last, last+1) != 1 || pageUpscalePriority(first, last, first-1) <= pageUpscalePriority(first, last, last+2) {
+		t.Fatal("incorrect preload order")
+	}
+}
+
+type readerGateRunner struct {
+	started chan string
+	allow   chan struct{}
+	output  []byte
+}
+
+func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
+	out := make(map[string][]byte)
+	for _, it := range items {
+		select {
+		case g.started <- it.ID:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		select {
+		case <-g.allow:
+			out[it.ID] = g.output
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return out, nil
+}
+
+func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	r := h.a.reader
+	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.runner = gate
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	defer h.a.closeUpscale()
+	act(func() { h.a.setEnhance(enhanceAI) })()
+	h.until("三页排队", func() bool {
+		return r.pages[0].upscaleKey != "" && r.pages[1].upscaleKey != "" && r.pages[2].upscaleKey != ""
+	})
+	waitStart := func(i int) {
+		t.Helper()
+		h.until("等待目标页推理", func() bool {
+			for len(gate.started) > 0 {
+				if <-gate.started == r.pages[i].upscaleKey {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	waitStart(0)
+	act(func() { h.a.show(2) })()
+	waitStart(2)
+	gate.allow <- struct{}{}
+	h.until("跳转页先显示", func() bool { return r.pages[2].upscaled != nil })
+	shown := r.pages[2].upscaled
+	act(func() { h.a.show(1) })()
+	waitStart(1)
+	gate.allow <- struct{}{}
+	h.until("回翻页显示", func() bool { return r.pages[1].upscaled != nil })
+	act(func() { h.a.show(2) })()
+	if r.pages[2].upscaled != shown || r.pages[2].upscalePending {
+		t.Fatal("已完成页应保留位图，无需重新排队")
+	}
+}
