@@ -33,6 +33,7 @@ func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 type detail struct {
 	work       *workDetail
 	m          *manga
+	bgmSheet   string            // 从小组件来、评分取到后要打开的 Bangumi 面板（deepLink.sheet），打开即清空
 	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
 	loading    bool              // 还没有内容：快照和最新的都没到
 	refreshing bool

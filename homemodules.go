@@ -312,8 +312,12 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
 	}
+	return a.libraryWorks(a.cfg.nsfwHide() && !a.nsfwRevealed, pick)
+}
+
+// libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
+func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
 	var out []*manga
-	hide := a.cfg.nsfwHide() && !a.nsfwRevealed
 	seen := make(map[workMarkRef]bool)
 	for _, m := range a.mangas {
 		ref := a.personalRef(m.id)

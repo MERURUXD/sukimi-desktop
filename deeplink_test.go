@@ -21,6 +21,9 @@ func TestParseDeepLink(t *testing.T) {
 		{"sukimi://library", deepLink{kind: deepLibrary, back: sectionHome}, true},
 		{"sukimi://updates", deepLink{kind: deepUpdates, back: sectionHome}, true},
 		{"sukimi://manga?id=7&acct=ab", deepLink{kind: deepWork, manga: 7, back: sectionHome, acct: "ab"}, true},
+		{"sukimi://manga?id=7&sheet=bangumi&acct=ab", deepLink{kind: deepWork, manga: 7, back: sectionHome, acct: "ab", sheet: sheetBangumi}, true},
+		{"sukimi://manga?id=7&sheet=bangumi-match", deepLink{kind: deepWork, manga: 7, back: sectionHome, sheet: sheetBangumiMatch}, true},
+		{"sukimi://manga?id=7&sheet=other", deepLink{kind: deepWork, manga: 7, back: sectionHome}, true},
 		{"sukimi://read?manga=7&chapter=7002&acct=ab", deepLink{kind: deepRead, manga: 7, chapter: 7002, back: sectionHome, acct: "ab"}, true},
 		{"sukimi://read?manga=7&chapter=7002&back=updates", deepLink{kind: deepRead, manga: 7, chapter: 7002, back: sectionUpdate}, true},
 		// back 只认更新页，其余回首页

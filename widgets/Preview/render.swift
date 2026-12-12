@@ -7,7 +7,7 @@ import WidgetKit
 //
 //	mkdir -p <输出目录> && cp -R widgets/Resources/*.lproj <输出目录>/
 //	xcrun swiftc -parse-as-library -target arm64-apple-macos14.0 -o <输出目录>/shoot \
-//	    widgets/Sources/{Snapshot,Common,Continue,Updates,Stats}.swift widgets/Preview/render.swift
+//	    widgets/Sources/{Snapshot,Common,Continue,Updates,Stats,Random}.swift widgets/Preview/render.swift
 //	SUKIMI_WIDGET_SHOT=1 <输出目录>/shoot
 //
 // 本地化按可执行文件旁边的 .lproj 取，所以先拷过去。PNG 与样例快照写在可执行文件所在目录。
@@ -213,6 +213,63 @@ func updateCases() -> [Case] {
     }
 }
 
+// 随机推荐：作品、作者、分数、排名、人数都是虚构的。
+struct Pick {
+    let manga: Int, title: String, author: String, chapters: Int, status: String, genres: [String], tint: String
+    let bgm: String? // 整段 bgm 的 JSON
+}
+
+func dist(_ c: [Int]) -> String { "[" + c.map(String.init).joined(separator: ",") + "]" }
+
+let picks = [
+    Pick(manga: 301, title: "林间面包房", author: "丙作者", chapters: 97, status: "已完结", genres: ["奇幻", "美食"], tint: "#7a8f3a",
+         bgm: "{\"state\": \"sure\", \"score\": 8.4, \"word\": \"力荐\", \"rank\": 120, \"votes\": 3412, \"counts\": \(dist([6, 3, 5, 10, 30, 90, 420, 1260, 1150, 438]))}"),
+    Pick(manga: 302, title: "蓝墨水少年", author: "甲作者", chapters: 64, status: "连载中", genres: ["科幻", "悬疑"], tint: "#3e6fb0",
+         bgm: "{\"state\": \"guess\", \"score\": 7.9, \"word\": \"推荐\", \"rank\": 410, \"votes\": 1236, \"counts\": \(dist([4, 2, 6, 9, 40, 130, 420, 430, 140, 55]))}"),
+    Pick(manga: 303, title: "雨后的白鸟", author: "乙作者", chapters: 82, status: "连载中", genres: ["音乐", "日常"], tint: "#d0557a",
+         bgm: "{\"state\": \"sure\", \"counts\": \(dist([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))}"),
+    Pick(manga: 304, title: "虚构短篇合集", author: "佚名", chapters: 12, status: "已完结", genres: ["短篇"], tint: "#8a6e4e",
+         bgm: "{\"state\": \"missing\", \"counts\": \(dist([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))}"),
+]
+
+func pickJSON(_ p: Pick, cover: Bool) -> String {
+    var f = ["\"manga\": \(p.manga)", "\"title\": \"\(p.title)\"", "\"author\": \"\(p.author)\"", "\"chapters\": \(p.chapters)",
+             "\"source\": \"竹林书屋\"", "\"status\": \"\(p.status)\"", "\"genres\": [" + p.genres.map { "\"\($0)\"" }.joined(separator: ", ") + "]"]
+    if cover { f.append("\"cover\": \"\(p.manga).jpg\"") }
+    if let b = p.bgm { f.append("\"bgm\": \(b)") }
+    return "{" + f.joined(separator: ", ") + "}"
+}
+
+func randomJSON(_ list: [Pick], status: String = "ok", day: Date = now, cover: Bool = true) -> String {
+    let data = "{\"day\": \"\(dayString(day))\", \"items\": [" + list.map { pickJSON($0, cover: cover) }.joined(separator: ", ") + "]}"
+    return "{\"v\": 1, \"acct\": \"demo\", \"updatedAt\": \(Int(day.timeIntervalSince1970)), \"status\": \"\(status)\", \"lang\": \"\(lang)\", \"data\": \(data)}"
+}
+
+func randomCases() -> [Case] {
+    let ago = Calendar.current.date(byAdding: .day, value: -3, to: now)!
+    let all: [(String, String?, Int)] = [
+        ("正常", randomJSON(picks), 0),
+        ("自动匹配", randomJSON(picks), 1),
+        ("有条目无评分", randomJSON(picks), 2),
+        ("没找到条目", randomJSON(picks), 3),
+        ("封面缺失", randomJSON(picks, cover: false), 0),
+        ("未连接服务器", randomJSON(picks, status: "offline"), 0),
+        ("快照过期", randomJSON(picks, day: ago), 0),
+        ("只剩一部", randomJSON([picks[0]]), 0),
+        ("都开始读了", randomJSON([]), 0),
+        ("未登录", nil, 0),
+    ]
+    return all.map { name, json, at in
+        let snap: Snapshot<RandomData>? = json.flatMap {
+            try? $0.data(using: .utf8)!.write(to: fake.appendingPathComponent("random.json"))
+            return Snapshots.load("random", as: RandomData.self)
+        }
+        let cursor = snap.map { RandomCursor(manga: $0.data.items.isEmpty ? 0 : $0.data.items[at].manga, at: now) }
+        let entry = RandomEntry(date: now, snap: snap, auto: .daily, ratedOnly: false, cursor: cursor)
+        return Case(name: name) { AnyView(RandomBody(entry: entry, family: $0)) }
+    }
+}
+
 // 实测（macOS 27 桌面）；尺寸随显示器变，大号另有 364×382 一档。
 func size(_ family: WidgetFamily) -> CGSize {
     switch family {
@@ -266,6 +323,10 @@ struct Shoot {
             try? fakeCover(w.tint, NSSize(width: 204, height: 272)).write(to: fake.appendingPathComponent("covers/updates/\(w.manga).jpg"))
         }
         try? fakeCover("#4f8a6e", NSSize(width: 204, height: 272)).write(to: fake.appendingPathComponent("covers/stats/201.jpg"))
+        try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/random"), withIntermediateDirectories: true)
+        for p in picks {
+            try? fakeCover(p.tint, NSSize(width: 234, height: 312)).write(to: fake.appendingPathComponent("covers/random/\(p.manga).jpg"))
+        }
         Snapshots.dir = fake
         for w in works {
             if let cover = w.cover, let tint = w.tint {
@@ -275,7 +336,7 @@ struct Shoot {
         }
         for code in ["zh-Hans", "en"] {
         lang = code
-        for (prefix, list) in [("", cases()), ("updates-", updateCases()), ("stats-", statsCases())] {
+        for (prefix, list) in [("", cases()), ("updates-", updateCases()), ("stats-", statsCases()), ("random-", randomCases())] {
         let probe = Strings(lang: "zh-Hans")("continue.title")
         print("本地化取到：\(probe)")
         for family in [WidgetFamily.systemSmall, .systemMedium, .systemLarge] {

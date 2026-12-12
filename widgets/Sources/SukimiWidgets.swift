@@ -7,5 +7,6 @@ struct SukimiWidgets: WidgetBundle {
         ContinueWidget()
         UpdatesWidget()
         StatsWidget()
+        RandomWidget()
     }
 }
