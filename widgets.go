@@ -67,6 +67,20 @@ func (a *app) syncWidgetStatus() {
 	}
 }
 
+// widgetsBeforeQuit：读着退出时阅读器没离开，小组件还停在进阅读器时；重取一次首页数据再写，退出等它（widgetsPending）。
+// 还没落盘的进度存好后 readprogress 会再触发一次，在途的这次随 homeStale 作废。
+func (a *app) widgetsBeforeQuit() {
+	if a.widgets != nil && a.screen == screenReader {
+		a.homeStale()
+		a.syncWidgets()
+	}
+}
+
+// widgetsPending：小组件要用的首页数据还在取，或快照还在写。
+func (a *app) widgetsPending() bool {
+	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && a.homePage.loading)
+}
+
 func (a *app) reloadWidgets(kinds ...widgetsnap.Kind) {
 	if a.shell.reloadWidget == nil {
 		return
@@ -156,6 +170,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: in.lang}
 	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
 	stamp := store.Stamp(widgetsnap.Continue)
+	a.widgetWrites++
 	reload := a.shell.reloadWidget
 	go func() {
 		var pics []widgetsnap.Picture
@@ -183,6 +198,10 @@ func (a *app) writeContinueWidget(p *homePage) {
 		if written && reload != nil {
 			reload(string(widgetsnap.Continue))
 		}
+		a.post(func() {
+			a.widgetWrites--
+			a.finishTrackingQuit()
+		})
 	}()
 }
 

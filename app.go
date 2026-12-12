@@ -75,6 +75,7 @@ type app struct {
 	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
 	widgets        *widgetsnap.Store
 	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
+	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）

@@ -62,6 +62,7 @@ func (a *app) readyToQuit() bool {
 	if a.syncer != nil {
 		a.syncer.Flush()
 	}
+	a.widgetsBeforeQuit()
 	if !a.quitPending() {
 		a.quitting = quitDone
 		a.persistOpenDetails()

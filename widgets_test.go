@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -226,5 +227,20 @@ func TestStaleHomeRefreshesWidgetOffHome(t *testing.T) {
 	})
 	if h.a.section != sectionLib {
 		t.Errorf("不该跳去首页：%s", h.a.section)
+	}
+}
+
+func TestQuitFromReaderWaitsForWidget(t *testing.T) {
+	setQuitWait(t, time.Hour) // 只能是写完触发的退出
+	h, f := turnedPage(t, "quit")
+	w := withWidgets(h)
+	h.fake.SetWriteDelay(100 * time.Millisecond)
+	if h.a.allowClose() {
+		t.Fatal("进度还在写就关掉了")
+	}
+	h.until("进度与小组件都写完后退出", func() bool { return f.quits > 0 })
+	s, ok := w.read()
+	if !ok || len(s.Data.Items) == 0 || s.Data.Items[0].Manga != 6 {
+		t.Fatalf("退出前小组件应排上刚在读的作品 6：%+v", s.Data.Items)
 	}
 }

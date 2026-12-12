@@ -102,6 +102,7 @@ func (a *app) loadHome(p *homePage) {
 				return
 			}
 			p.loading = false
+			defer a.finishTrackingQuit() // 退出时等着这次取完（小组件要用）
 			if err != nil {
 				p.err = detailOf(err)
 				return
