@@ -131,3 +131,30 @@ func TestRegularGlassSidebarBase(t *testing.T) {
 		t.Error("亮背景下侧栏不应额外压暗")
 	}
 }
+
+func TestRegularInkSwitchInThemeScope(t *testing.T) {
+	useGlassStyle(t, glassLiquid)
+	tt := ui.NewTesterWith(func() {
+		themeScope(func() {
+			ui.Box().Style(style.Width(120), style.Height(44), style.Background(style.RGB(185, 185, 185))).Children(func() {
+				readerGlassText("HHH").Style(style.FontSize(26), style.TextColor(style.RGB(245, 245, 245)))
+			})
+		})
+	}, 120, 44, ui.TesterOptions{Dark: true})
+	defer tt.Close()
+	minInk := func(material glassStyle) uint8 {
+		setGlassStyle(material)
+		touch()
+		tt.Frame()
+		im := tt.Image()
+		v := uint8(255)
+		for i := 0; i < len(im.Pix); i += 4 {
+			v = min(v, im.Pix[i])
+		}
+		return v
+	}
+	a, b, c := minInk(glassLiquid), minInk(glassRegular), minInk(glassLiquid)
+	if a < 180 || b > 65 || c != a {
+		t.Fatalf("亮页上切换 Regular 前后最暗像素 %d → %d → %d", a, b, c)
+	}
+}

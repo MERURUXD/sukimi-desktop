@@ -52,8 +52,8 @@ func themeScope(body func()) {
 		dark, contrast, motion, transparency, regular bool
 	}
 	c := ui.Current()
-	ui.DynamicOn(func() look {
+	ui.DynamicOn(live(func() look {
 		p := c.Preferences()
 		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency, glassStyleNow == glassRegular}
-	}, func(look) { body() })
+	}), func(look) { body() })
 }

@@ -28,6 +28,16 @@ func glassText[V ui.StringValue](value V) ui.Element {
 }
 
 func applyGlassInk(label ui.Element) {
+	setGlassInk(label, false)
+}
+
+func readerGlassText[V ui.StringValue](value V) ui.Element {
+	label := ui.Text(value)
+	setGlassInk(label, true)
+	return label
+}
+
+func setGlassInk(label ui.Element, reader bool) {
 	if glassStyleNow != glassRegular {
 		return
 	}
@@ -36,7 +46,7 @@ func applyGlassInk(label ui.Element) {
 		return
 	}
 	lightInk := float32(b2i(ui.Untrack(ui.Current().Theme).Dark))
-	label.Effect(glassInkShader.Effect(shader.Options{Uniforms: map[string]any{"LightInk": lightInk}}))
+	label.Effect(glassInkShader.Effect(shader.Options{Uniforms: map[string]any{"LightInk": lightInk, "Reader": reader}}))
 }
 
 // 透明控件保留原图细节，短边超过 64 DIP 后逐步增加主体扩散。
