@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -116,6 +118,29 @@ func TestContinueWidgetIgnoresSessionReveal(t *testing.T) {
 		if blurred := strings.HasSuffix(it.Cover, "-b.jpg"); blurred != (it.Manga == 1) {
 			t.Errorf("作品 %d 的封面 %q：只有敏感作品该模糊", it.Manga, it.Cover)
 		}
+	}
+}
+
+// 扩展只能经只读例外读快照目录：例外里的路径、扩展读的路径与主程序写的位置三处一致。
+func TestWidgetSnapshotPathAgrees(t *testing.T) {
+	var app struct {
+		Name string `json:"name"`
+	}
+	raw, _ := os.ReadFile("mygo.json")
+	if err := json.Unmarshal(raw, &app); err != nil || app.Name == "" {
+		t.Fatalf("mygo.json：%v", err)
+	}
+	want := "/Library/Application Support/" + app.Name + "/" + widgetsnap.DirName + "/"
+	ent, _ := os.ReadFile(filepath.Join("widgets", "Entitlements.plist"))
+	if !strings.Contains(string(ent), "<string>"+want+"</string>") {
+		t.Errorf("Entitlements.plist 的只读例外不是 %s", want)
+	}
+	swift, _ := os.ReadFile(filepath.Join("widgets", "Sources", "Snapshot.swift"))
+	if !strings.Contains(string(swift), `"Library/Application Support/`+app.Name+"/"+widgetsnap.DirName+`"`) {
+		t.Errorf("Snapshot.swift 读的目录与 %s 不一致", want)
+	}
+	if m := regexp.MustCompile(`static let version = (\d+)`).FindStringSubmatch(string(swift)); m == nil || m[1] != strconv.Itoa(widgetsnap.Version) {
+		t.Errorf("Snapshot.swift 的版本 %v 与 widgetsnap.Version %d 不一致", m, widgetsnap.Version)
 	}
 }
 

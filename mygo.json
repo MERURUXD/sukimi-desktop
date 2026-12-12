@@ -7,6 +7,11 @@
   "urlSchemes": [
     "sukimi"
   ],
+  "macos": {
+    "extensions": [
+      { "path": "build/widgets/SukimiWidgets.appex" }
+    ]
+  },
   "i18n": {
     "dir": "locales",
     "source": "zh-Hans"
