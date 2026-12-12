@@ -82,17 +82,18 @@ const (
 )
 
 type morphConfig struct {
-	Open            bool
-	AnchorRect      ui.Rect
-	AnchorRadius    float32
-	CardRect        ui.Rect
-	CardRadius      float32
-	HasGlass        bool
-	ExternalTrigger bool
-	Slide           bool
-	AnchorHovered   bool
-	ReduceMotion    bool
-	BlendK          float32
+	Open              bool
+	AnchorRect        ui.Rect
+	AnchorRadius      float32
+	CardRect          ui.Rect
+	CardRadius        float32
+	HasGlass          bool
+	ExternalTrigger   bool
+	Slide             bool
+	AnchorHovered     bool
+	KeepExternalHover bool
+	ReduceMotion      bool
+	BlendK            float32
 }
 
 type morphFrame struct {
@@ -384,6 +385,14 @@ func (e *popMotion) resetToClosed(cfg morphConfig) {
 	}
 }
 
+// 外置玻璃按钮在展开后仍可见，变形替身与实际按钮应交接同一悬停状态。
+func (cfg morphConfig) hoverTarget(open bool) float64 {
+	if cfg.HasGlass && cfg.AnchorHovered && (!open || (cfg.ExternalTrigger && cfg.KeepExternalHover)) {
+		return 1
+	}
+	return 0
+}
+
 func (e *popMotion) settleOpen(cfg morphConfig) {
 	e.phase = popOpen
 	e.targetOpen = true
@@ -406,7 +415,7 @@ func (e *popMotion) settleOpen(cfg morphConfig) {
 	}
 	e.glyphBlur = springChannel{}
 	e.glassAlpha = springChannel{val: 1}
-	e.hoverAlpha = springChannel{}
+	e.hoverAlpha = springChannel{val: cfg.hoverTarget(true)}
 	e.reduceP = 1
 	if cfg.CardRect.W > 0 && cfg.CardRect.H > 0 && cfg.AnchorRect.W > 0 && cfg.AnchorRect.H > 0 {
 		e.snapTracking(cfg)
@@ -1005,10 +1014,9 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	}
 	e.glassAlpha.val, e.glassAlpha.vel = stepSpring(e.glassAlpha.val, e.glassAlpha.vel, glassTarget, dt, glassStiff, 1.0)
 
-	hoverTarget := 0.0
+	hoverTarget := cfg.hoverTarget(e.targetOpen)
 	hoverStiff := 320.0
-	if cfg.HasGlass && !e.targetOpen && cfg.AnchorHovered {
-		hoverTarget = 1.0
+	if hoverTarget > 0 {
 		hoverStiff = 400.0
 	}
 	e.hoverAlpha.val, e.hoverAlpha.vel = stepSpring(e.hoverAlpha.val, e.hoverAlpha.vel, hoverTarget, dt, hoverStiff, 1.0)
@@ -1021,20 +1029,15 @@ func (e *popMotion) checkConverged(cfg morphConfig) bool {
 	targetP := 0.0
 	glyphTarget := 1.0
 	glassTarget := 0.0
-	hoverTarget := 0.0
+	hoverTarget := cfg.hoverTarget(e.targetOpen)
 	if e.targetOpen {
 		targetP = 1.0
 		if !cfg.ExternalTrigger {
 			glyphTarget = 0.0
 		}
 		glassTarget = 1.0
-	} else {
-		if cfg.HasGlass {
-			glassTarget = 1.0
-			if cfg.AnchorHovered {
-				hoverTarget = 1.0
-			}
-		}
+	} else if cfg.HasGlass {
+		glassTarget = 1.0
 	}
 
 	// 图标淡没了之后它的模糊看不见，不必等它归零。
@@ -1339,6 +1342,7 @@ func morphConfigEqual(a, b morphConfig) bool {
 		a.ExternalTrigger == b.ExternalTrigger &&
 		a.Slide == b.Slide &&
 		a.AnchorHovered == b.AnchorHovered &&
+		a.KeepExternalHover == b.KeepExternalHover &&
 		a.ReduceMotion == b.ReduceMotion &&
 		a.BlendK == b.BlendK
 }

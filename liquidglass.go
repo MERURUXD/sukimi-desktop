@@ -401,18 +401,19 @@ func (l glassLook) rimFor(side float32) float32 {
 }
 
 type glassShape struct {
-	platter     ui.Rect
-	radii       [4]float32 // 左上、右上、右下、左下
-	drop        ui.Rect
-	dropRadius  float32
-	merge       float32
-	platterTint mygostyle.Color
-	dropTint    mygostyle.Color
-	styleMix    float32
-	alpha       float32
-	frost       bool
-	ambient     bool
-	reflect     *glassReflectParams
+	platter       ui.Rect
+	radii         [4]float32 // 左上、右上、右下、左下
+	drop          ui.Rect
+	dropRadius    float32
+	merge         float32
+	platterTint   mygostyle.Color
+	dropTint      mygostyle.Color
+	styleMix      float32
+	alpha         float32
+	frost         bool
+	ambient       bool
+	externalGlass bool
+	reflect       *glassReflectParams
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {

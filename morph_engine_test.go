@@ -1017,3 +1017,28 @@ func TestMorphSlideOpenCloseAndInterrupt(t *testing.T) {
 		t.Fatalf("ReduceMotion 滑入态异常：%#v", rmMid)
 	}
 }
+
+func TestMorphExternalHoverHandoff(t *testing.T) {
+	cfg := morphConfig{
+		Open: true, HasGlass: true, AnchorHovered: true, ExternalTrigger: true, KeepExternalHover: true,
+		AnchorRect: ui.Rect{W: 36, H: 36}, AnchorRadius: 18,
+		CardRect: ui.Rect{Y: 36, W: 220, H: 202}, CardRadius: 20,
+	}
+	var motion popMotion
+	now := time.Unix(1000, 0)
+	for i := range 90 {
+		f := motion.update(now, cfg)
+		if f.HoverAlpha < 0.99 {
+			t.Fatalf("外置按钮第 %d 帧悬停强度 %v", i, f.HoverAlpha)
+		}
+		now = now.Add(time.Second / 60)
+		if f.Settled {
+			cfg.Open = false
+			if motion.update(now, cfg).HoverAlpha < 0.99 {
+				t.Fatal("关闭首帧丢失悬停")
+			}
+			return
+		}
+	}
+	t.Fatal("外置按钮持续悬停时面板没有收敛")
+}

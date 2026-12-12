@@ -288,6 +288,7 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 		reduce bool
 	}{
 		{"液态玻璃", glassLiquid, false},
+		{"Regular", glassRegular, false},
 		{"标准玻璃", glassMygo, false},
 		{"磨砂", glassFrost, false},
 		{"实底", glassSolid, false},
@@ -723,3 +724,68 @@ func BenchmarkSolidMorphUniforms(b *testing.B) {
 
 func BenchmarkGlassStandardUniforms(b *testing.B) { BenchmarkStandardGlassUniforms(b) }
 func BenchmarkMorphSolidUniforms(b *testing.B)    { BenchmarkSolidMorphUniforms(b) }
+
+func TestRegularMorphSingle(t *testing.T) {
+	heavyTest(t)
+	for _, dark := range []bool{false, true} {
+		morphSingleCase(t, "Regular", glassRegular, false, dark)
+	}
+}
+
+func TestRegularMorphHandoff(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	card := ui.Rect{X: 40, Y: 80, W: 200, H: 184}
+	button := ui.Rect{X: 40, Y: 24, W: 60, H: 36}
+	pts := []image.Point{{55, 42}, {70, 25}, {90, 42}, {224, 164}, {235, 168}}
+	sampleGlassPoints(t, pts...)
+	back := func() {
+		stripeBack()
+		ui.Box().Style(s.Position(s.Absolute), s.Left(248), s.Top(90), s.Width(120), s.Height(160), s.Background(s.RGB(232, 32, 176)))
+	}
+	for _, dark := range []bool{false, true} {
+		render := func(m morphSurface) *image.RGBA {
+			return renderGlass(dark, back, m, ui.Rect{W: 400, H: 300})
+		}
+		th := lightTheme
+		if dark {
+			th = darkTheme
+		}
+		tint := glassOnTint(th)
+		btn := render(morphSurface{Platter: button, PlatterR: 18, PlatterTint: tint, Alpha: 1})
+		panel := render(morphSurface{Platter: card, PlatterR: 24, Alpha: 1})
+		m := morphSurface{Platter: card, PlatterR: 24, Drop: button, DropR: 18, DropTint: tint, DropInteractive: true, ExternalTrigger: true, StyleMix: 1, Alpha: 1}
+		separate := render(m)
+		m.Platter.Y = button.Y + button.H - 0.2
+		touching := render(m)
+		m.Platter = card
+		m.Merge = 56
+		m.StyleMix = 0.5
+		bridge := render(m)
+		m.Merge = 0
+		m.StyleMix = 1
+		m.Drop = ui.Rect{X: 80, Y: 110, W: 15, H: 9}
+		m.DropR = 4.5
+		m.ExternalTrigger = false
+		inside := render(m)
+		for _, pt := range pts {
+			want := panel
+			if pt.Y < 80 {
+				want = btn
+				if gap := colorGap(pixelAt(touching, pt.X, pt.Y), pixelAt(btn, pt.X, pt.Y)); gap > 2 {
+					t.Errorf("深色=%v 贴边回弹时按钮 %v 与静态相差 %d", dark, pt, gap)
+				}
+				if gap := colorGap(pixelAt(bridge, pt.X, pt.Y), pixelAt(btn, pt.X, pt.Y)); gap > 2 {
+					t.Errorf("深色=%v 液桥按钮端 %v 与静态相差 %d", dark, pt, gap)
+				}
+			}
+			got := pixelAt(separate, pt.X, pt.Y)
+			if gap := colorGap(got, pixelAt(want, pt.X, pt.Y)); gap > 2 {
+				t.Errorf("深色=%v 分离后 %v 与静态相差 %d", dark, pt, gap)
+			}
+			if pt.Y >= 80 && colorGap(pixelAt(inside, pt.X, pt.Y), pixelAt(panel, pt.X, pt.Y)) > 2 {
+				t.Errorf("深色=%v 吸收水滴后 %v 环境色不一致", dark, pt)
+			}
+		}
+	}
+}

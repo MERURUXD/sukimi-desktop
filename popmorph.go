@@ -125,14 +125,15 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
 				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
 				cfg := morphConfig{
-					Open:          *open,
-					AnchorRect:    ui.Rect{W: a.W, H: a.H},
-					AnchorRadius:  min(a.W, a.H) * 0.5,
-					CardRadius:    radius,
-					HasGlass:      src.glass,
-					Slide:         src.slide,
-					AnchorHovered: src.hovered != nil && *src.hovered,
-					ReduceMotion:  kitPrefs().ReduceMotion,
+					Open:              *open,
+					AnchorRect:        ui.Rect{W: a.W, H: a.H},
+					AnchorRadius:      min(a.W, a.H) * 0.5,
+					CardRadius:        radius,
+					HasGlass:          src.glass,
+					Slide:             src.slide,
+					KeepExternalHover: glassStyleNow == glassRegular,
+					AnchorHovered:     src.hovered != nil && *src.hovered,
+					ReduceMotion:      kitPrefs().ReduceMotion,
 				}
 				if ready {
 					cfg.AnchorRect.X, cfg.AnchorRect.Y = a.X-box.X, a.Y-box.Y
@@ -252,6 +253,7 @@ func popLayers(v popView, src popSource, radius float32) {
 					Alpha:              1,
 					DropTint:           src.tint,
 					DropInteractive:    src.glass,
+					ExternalTrigger:    f.ExternalTrigger,
 					PlatterInteractive: false,
 					AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
 					CardMinSide:        min(f.CardRect.W, f.CardRect.H),
