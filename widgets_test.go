@@ -1,0 +1,276 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
+	"github.com/egoist/mygo/ui"
+)
+
+type widgetProbe struct {
+	dir     string
+	mu      sync.Mutex
+	reloads []string
+}
+
+// withWidgets 给 harness 接上一个临时的小组件快照目录，记下请系统重取的次数。
+func withWidgets(h *harness) *widgetProbe {
+	w := &widgetProbe{dir: h.t.TempDir()}
+	h.a.widgets = widgetsnap.Open(w.dir)
+	h.a.shell.reloadWidget = func(kind string) {
+		w.mu.Lock()
+		w.reloads = append(w.reloads, kind)
+		w.mu.Unlock()
+	}
+	return w
+}
+
+type continueSnap struct {
+	widgetsnap.Head
+	Data widgetsnap.ContinueData `json:"data"`
+}
+
+func (w *widgetProbe) read() (continueSnap, bool) {
+	var s continueSnap
+	raw, err := os.ReadFile(filepath.Join(w.dir, widgetsnap.DirName, "continue.json"))
+	return s, err == nil && json.Unmarshal(raw, &s) == nil
+}
+
+func (w *widgetProbe) titles() []string {
+	s, _ := w.read()
+	var out []string
+	for _, it := range s.Data.Items {
+		out = append(out, it.Title)
+	}
+	return out
+}
+
+func (w *widgetProbe) reloaded() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Contains(w.reloads, string(widgetsnap.Continue))
+}
+
+func TestContinueWidgetMatchesHome(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	s, _ := w.read()
+	var home []string
+	for _, r := range h.a.homePage.reads {
+		home = append(home, r.title)
+	}
+	if got := w.titles(); len(got) == 0 || !slices.Equal(got, home) {
+		t.Fatalf("小组件 %q，首页 %q", got, home)
+	}
+	if s.Account != linkAccount(h.a.account) || s.Account == "" || s.Status != widgetsnap.OK || s.Lang != "zh-Hans" {
+		t.Errorf("快照头 %+v", s.Head)
+	}
+	first := s.Data.Items[0]
+	if first.Chapter == 0 || first.ChapterName == "" || first.ReadAt == 0 || first.Cover == "" {
+		t.Errorf("第一部缺字段：%+v", first)
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, widgetsnap.DirName, "covers", "continue", first.Cover)); err != nil {
+		t.Errorf("封面没写下：%v", err)
+	}
+
+	// 退出登录：快照清空，小组件回到未登录
+	h.a.signOut()
+	if _, ok := w.read(); ok {
+		t.Error("退出登录后快照还在")
+	}
+}
+
+func TestContinueWidgetIgnoresSessionReveal(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	if got := w.titles(); slices.Contains(got, "虚构作品 1") || len(got) == 0 {
+		t.Fatalf("隐藏敏感作品时小组件列出 %q", got)
+	}
+	// 本次会话临时全显：首页露出来，小组件照旧不写
+	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide() })()
+	h.until("首页露出作品 1", func() bool {
+		return slices.ContainsFunc(h.a.homePage.reads, func(r homeRead) bool { return r.title == "虚构作品 1" })
+	})
+	if got := w.titles(); slices.Contains(got, "虚构作品 1") {
+		t.Errorf("临时全显后小组件也列出了：%q", got)
+	}
+	// 改成只模糊：作品写进去，封面换成模糊版
+	act(func() { h.a.nsfwRevealed = false; h.a.cfg.NSFWHide = "off" })()
+	h.until("改设置后重写", func() bool { return slices.Contains(w.titles(), "虚构作品 1") })
+	s, _ := w.read()
+	for _, it := range s.Data.Items {
+		if blurred := strings.HasSuffix(it.Cover, "-b.jpg"); blurred != (it.Manga == 1) {
+			t.Errorf("作品 %d 的封面 %q：只有敏感作品该模糊", it.Manga, it.Cover)
+		}
+		// 与首页封面同一判断（含作品放行、单张封面仍要遮的情形）
+		if home := h.a.nsfwBlurred(h.a.mangaRef(it.Manga, "", "")); it.Sensitive != home {
+			t.Errorf("作品 %d：小组件模糊 %v，首页 %v", it.Manga, it.Sensitive, home)
+		}
+	}
+}
+
+// 扩展只能经只读例外读快照目录：例外里的路径、扩展读的路径与主程序写的位置三处一致。
+func TestWidgetSnapshotPathAgrees(t *testing.T) {
+	var app struct {
+		Name string `json:"name"`
+	}
+	raw, _ := os.ReadFile("mygo.json")
+	if err := json.Unmarshal(raw, &app); err != nil || app.Name == "" {
+		t.Fatalf("mygo.json：%v", err)
+	}
+	want := "/Library/Application Support/" + app.Name + "/" + widgetsnap.DirName + "/"
+	ent, _ := os.ReadFile(filepath.Join("widgets", "Entitlements.plist"))
+	if !strings.Contains(string(ent), "<string>"+want+"</string>") {
+		t.Errorf("Entitlements.plist 的只读例外不是 %s", want)
+	}
+	swift, _ := os.ReadFile(filepath.Join("widgets", "Sources", "Snapshot.swift"))
+	if !strings.Contains(string(swift), `"Library/Application Support/`+app.Name+"/"+widgetsnap.DirName+`"`) {
+		t.Errorf("Snapshot.swift 读的目录与 %s 不一致", want)
+	}
+	if m := regexp.MustCompile(`static let version = (\d+)`).FindStringSubmatch(string(swift)); m == nil || m[1] != strconv.Itoa(widgetsnap.Version) {
+		t.Errorf("Snapshot.swift 的版本 %v 与 widgetsnap.Version %d 不一致", m, widgetsnap.Version)
+	}
+}
+
+func TestContinueWidgetMarksOutageAndRecovers(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+
+	h.down.Store(true)
+	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
+	h.until("掉线后标出未连接", func() bool {
+		s, _ := w.read()
+		return h.a.outage && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0
+	})
+
+	h.down.Store(false)
+	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
+	h.until("恢复后不再标未连接", func() bool { s, _ := w.read(); return !h.a.outage && s.Status == widgetsnap.OK })
+}
+
+func TestChangeServerClearsWidget(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	h.post(func() { h.a.changeServer() })
+	h.until("快照清空", func() bool { _, ok := w.read(); return !ok })
+}
+
+// 登录过期同本机快照：不清，同一账号重新登录后接着用；只标出未连接。
+func TestExpiredLoginKeepsWidgetMarkedOffline(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+	h.post(func() { h.a.expired(h.a.conn) })
+	h.until("标出未连接", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0 })
+}
+
+func TestContinueWidgetFollowsLanguage(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	lang := "zh-Hans"
+	h.a.shell.locale = func() string { return lang }
+	h.connect()
+	h.until("写下中文快照", func() bool { s, ok := w.read(); return ok && s.Lang == "zh-Hans" })
+	h.post(func() { lang = "en"; h.a.widgetsFeedback() })
+	h.until("改语言后重写", func() bool { s, _ := w.read(); return s.Lang == "en" })
+}
+
+func TestWidgetCoverNameFollowsCoverVersion(t *testing.T) {
+	a := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, false)
+	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "200"}, false); a == b {
+		t.Errorf("地址不变、封面换了，名字也该换：%s", a)
+	}
+	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, true); a == b {
+		t.Errorf("模糊版应另起名字：%s", a)
+	}
+}
+
+func TestStaleHomeRefreshesWidgetOffHome(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	h.post(func() { h.a.goTo(sectionLib) })
+	w.mu.Lock()
+	before := len(w.reloads)
+	w.mu.Unlock()
+	// 如删掉一条阅读历史、服务端推来变化：只标首页过期，人没回首页
+	h.post(func() { h.a.homeStale() })
+	h.until("不回首页也重取并重写", func() bool {
+		w.mu.Lock()
+		n := len(w.reloads)
+		w.mu.Unlock()
+		p := h.a.homePage
+		return !p.stale && !p.loading && n > before
+	})
+	if h.a.section != sectionLib {
+		t.Errorf("不该跳去首页：%s", h.a.section)
+	}
+}
+
+func TestQuitFromReaderWaitsForWidget(t *testing.T) {
+	setQuitWait(t, time.Hour) // 只能是写完触发的退出
+	h, f := turnedPage(t, "quit")
+	w := withWidgets(h)
+	h.fake.SetWriteDelay(100 * time.Millisecond)
+	if h.a.allowClose() {
+		t.Fatal("进度还在写就关掉了")
+	}
+	h.until("进度与小组件都写完后退出", func() bool { return f.quits > 0 })
+	s, ok := w.read()
+	if !ok || len(s.Data.Items) == 0 || s.Data.Items[0].Manga != 6 {
+		t.Fatalf("退出前小组件应排上刚在读的作品 6：%+v", s.Data.Items)
+	}
+}
+
+func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	count := func() int { w.mu.Lock(); defer w.mu.Unlock(); return len(w.reloads) }
+	h.a.openURL(fmt.Sprintf("sukimi://read?manga=1&chapter=%d&acct=%s", apitest.ChapterID(1, 2), linkAccount(h.a.account)))
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.settle()
+	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	before := count()
+	for range 2 {
+		h.tt.Key(0, ui.KeyPageDown)
+	}
+	saved := itoa(apitest.ChapterID(1, 2)) + ":"
+	h.until("翻页的进度存上", func() bool {
+		return slices.ContainsFunc(h.saves(), func(s string) bool { return strings.HasPrefix(s, saved) && s != saved+"0" })
+	})
+	h.settle()
+	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	if n := count(); n != before {
+		t.Errorf("阅读器里每存一页都重写了小组件：请系统重取 %d 次", n-before)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("离开阅读器后跟上", func() bool { return h.a.screen == screenMain && count() > before })
+}

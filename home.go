@@ -19,10 +19,12 @@ type homePage struct {
 	readsCut bool
 	loaded   bool
 	loading  bool
-	err      catalogError
-	gen      int
-	stale    bool // 进度或历史变更后标记，下次进首页重取
-	cur      int
+	// recentRev：recent 每换一份（取到或从本机快照恢复）加一，小组件据此分辨是不是新取的数据（gen 还会因作废而变）
+	recentRev int
+	err       catalogError
+	gen       int
+	stale     bool // 进度或历史变更后标记，下次进首页重取
+	cur       int
 	// 继续阅读进度条上次停在哪
 	contFrac    float32
 	contFracSet bool
@@ -73,12 +75,18 @@ func (a *app) openHome() *homePage {
 		a.homeLazy(p)
 		return p
 	}
+	p := a.newHomePage(a.homeShows("month")) // 月历露着就一开始从月初取，免得先取这一周再重取
+	a.homeLazy(p)
+	return p
+}
+
+// newHomePage 建首页数据并开始取；不碰首页的模块与布局，小组件没进过首页也能用。
+func (a *app) newHomePage(monthSeen bool) *homePage {
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
-	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
+	p.week.monthSeen = monthSeen
 	a.loadHome(p)
-	a.homeLazy(p)
 	a.showHomeSnap(p)
 	return p
 }
@@ -96,11 +104,13 @@ func (a *app) loadHome(p *homePage) {
 				return
 			}
 			p.loading = false
+			defer a.finishTrackingQuit() // 退出时等着这次取完（小组件要用）
 			if err != nil {
 				p.err = detailOf(err)
 				return
 			}
 			p.err, p.loaded, p.recent = nil, true, r
+			p.recentRev++
 			a.fillHome(p)
 			a.saveHomeRecent(r)
 		}
@@ -123,6 +133,7 @@ func (a *app) fillHome(p *homePage) {
 		}
 	}
 	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix(), a.personalRepresentative)
+	a.writeContinueWidget(p)
 }
 
 // full：服务端给的条数到了上限，更早几天的阅读可能不全。

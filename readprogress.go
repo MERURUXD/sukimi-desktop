@@ -45,6 +45,10 @@ func (a *app) progress() *progress.Syncer {
 					if w.Read {
 						a.syncTrackProgressMany([]int{res.(backend.Unread).Manga})
 					}
+					// 阅读器里只在读完一话时跟上；离开或从阅读器退出时补写的进度落盘后再跟一次
+					if w.Read || a.screen != screenReader || a.quitting == quitFlushing {
+						a.syncWidgets()
+					}
 					if st != nil {
 						// 若章节已存本机则同步记录离线进度
 						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, false)

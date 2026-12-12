@@ -1,0 +1,41 @@
+"continue.name" = "Continue Reading";
+"continue.description" = "Pick up from the page you left off.";
+"continue.title" = "Continue Reading";
+"continue.titleShort" = "Continue";
+"also" = "Also reading";
+
+"status.read" = "Read %@";
+"status.readLong" = "Continue Reading · read %@";
+"status.offline" = "Offline";
+"status.offlineLong" = "Offline · showing your last progress";
+"status.stale" = "%@";
+"status.staleLong" = "Updated %@ ago";
+
+"age.now" = "just now";
+"age.minutes" = "%d min ago";
+"age.hours" = "%d hr ago";
+"age.yesterday" = "yesterday";
+"age.days" = "%d days ago";
+
+"unread" = "%d left";
+"unreadLong" = "%d chapters left";
+"page.next" = "Next chapter";
+"page.nextLong" = "Next chapter · not started";
+"page.start" = "Not started";
+"page.of" = "%1$d / %2$d pages";
+"page.ofLong" = "Page %1$d of %2$d";
+"page.only" = "Page %1$d";
+"page.onlyLong" = "Page %1$d · total unknown";
+
+"empty.never.title" = "Nothing started yet";
+"empty.never.hint" = "Choose a work in your library to start reading";
+"empty.never.cta" = "Open Library";
+"empty.done.title" = "All caught up";
+"empty.done.hint" = "Recent unfinished works appear here";
+"empty.done.cta" = "Open Home";
+"empty.hint" = "Works you read in the last two weeks but haven't finished line up here";
+
+"signedOut" = "Not connected";
+"signedOut.hint" = "Sign in to your server to see what you are reading";
+"signedOut.hintShort" = "Sign in to see what you are reading";
+"signedOut.cta" = "Open Sukimi";

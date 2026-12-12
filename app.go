@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -72,6 +73,10 @@ type app struct {
 	navFocused     bool
 	landing        string
 	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
+	widgets        *widgetsnap.Store
+	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
+	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
+	widgetLast     widgetWritten
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
@@ -358,6 +363,7 @@ func (a *app) enterMain(resumed bool) {
 	}
 	a.subscribe()
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
+	a.syncWidgets()
 }
 
 // 强调色使用黑白单色系，覆盖 mygo 默认蓝色。
@@ -437,6 +443,7 @@ func (a *app) view() {
 		a.now = c.Now()
 		a.downloadFeedback()
 		a.outageFeedback()
+		a.widgetsFeedback()
 	})
 	// 过零点刷新一次：按天分组、「今天 / 昨天」与首页周起点都在依赖版本号的绑定里读 a.now，
 	// 不刷新的话页面一直开着时日期停在挂载那天。

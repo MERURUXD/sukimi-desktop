@@ -6,6 +6,10 @@
 // 构建带 mygo_nowebview 标签，去掉 Windows 的 WebView2 依赖；以后若要嵌网页须先去掉这个标签。
 // 目标含 darwin/arm64 或 darwin/universal 时，先把校验过的 ONNX Runtime 放进 resources/darwin/upscale
 // 随应用打包（universal 的 Intel 切片不会加载它，但整个包共用同一份资源），构建结束后清掉。
+//
+// macOS 目标还会用 swiftc 编出桌面小组件扩展（widgets/，见 widgets.go），由 mygo 嵌进 Contents/PlugIns。
+// 系统不显示临时签名的小组件，所以没给 -sign 时从钥匙串挑一张代码签名证书：
+// SUKIMI_SIGN_IDENTITY 优先，其次 Developer ID Application，再次 Apple Development；都没有则临时签名并提示。
 package main
 
 import (
@@ -55,18 +59,20 @@ func goOutput(args ...string) (string, error) {
 }
 
 // platformArg 从转给 mygo 的参数里取 -platform，遇到 -- 停止。
-func platformArg(args []string) (value string, ok bool) {
+func platformArg(args []string) (value string, ok bool) { return flagArg(args, "platform") }
+
+func flagArg(args []string, name string) (value string, ok bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
 			break
 		}
-		for _, prefix := range []string{"-platform=", "--platform="} {
+		for _, prefix := range []string{"-" + name + "=", "--" + name + "="} {
 			if v, found := strings.CutPrefix(a, prefix); found {
 				value, ok = v, true
 			}
 		}
-		if (a == "-platform" || a == "--platform") && i+1 < len(args) {
+		if (a == "-"+name || a == "--"+name) && i+1 < len(args) {
 			i++
 			value, ok = args[i], true
 		}
@@ -102,6 +108,18 @@ func run(args []string) error {
 		defer os.RemoveAll(stage)
 		if err := stageMacRuntime(stage); err != nil {
 			return err
+		}
+	}
+	if arches := macArches(platforms); len(arches) > 0 {
+		if err := buildWidgets(root, arches); err != nil {
+			return err
+		}
+		if _, given := flagArg(args, "sign"); !given {
+			if id := signingIdentity(); id != "" {
+				args = append([]string{"-sign", id}, args...)
+			} else {
+				fmt.Fprintln(os.Stderr, "release: 钥匙串里没有代码签名证书，将临时签名；系统不会显示临时签名应用的桌面小组件")
+			}
 		}
 	}
 

@@ -346,6 +346,7 @@ func (a *app) expired(s backend.Conn) {
 	a.resetSession()
 	m := a.messages()
 	a.screen, a.authProblem = screenLogin, locales.Messages.AuthExpired
+	a.syncWidgetStatus()
 	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
 		a.shell.notify(noticeExpired, m.AuthExpiredTitle(), m.AuthExpiredBody(), nil)
 	}
@@ -370,6 +371,7 @@ func (a *app) signOut() {
 
 func (a *app) changeServer() {
 	a.resetSession()
+	a.clearWidgets()
 	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
 	a.setupToken, a.password2 = "", ""

@@ -67,10 +67,12 @@ func main() {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
+		var reloadWidget func(kind string)
 		if !demo {
 			a.cacheRoot = cacheRoot()
 			a.snaps = openSnaps(a.cacheRoot)
 			a.dial = connect.NewDialer(localShikiDir(dir))
+			a.widgets, reloadWidget = openWidgets(dir)
 		}
 		dial = a.dial
 		a.setAppearance = mygo.Theme.SetSource
@@ -87,7 +89,10 @@ func main() {
 			Content:   ui.View(a.view),
 			Hidden:    mygo.App.WasOpenedAtLogin(),
 		}))
-		mygo.App.OnLocaleChanged(func(tag string) { win.SetTitle(windowTitle(locales.In(tag), demo)) })
+		mygo.App.OnLocaleChanged(func(tag string) {
+			win.SetTitle(windowTitle(locales.In(tag), demo))
+			win.Update(act(a.widgetsFeedback))
+		})
 		show := func() { win.Show(); win.Focus() }
 		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
 		notices := make(chan *mygo.Notification, 16)
@@ -108,6 +113,7 @@ func main() {
 				}
 				return mygo.Shell.OpenPath(dir)
 			},
+			reloadWidget:   reloadWidget,
 			openPath:       mygo.Shell.OpenPath,
 			show:           show,
 			hide:           win.Hide,

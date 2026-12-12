@@ -394,6 +394,7 @@ func (a *app) leaveReader() {
 	}
 	// 阅读期间压着的变更
 	a.applyChanges()
+	a.syncWidgets()
 }
 
 func (a *app) closeReader() {

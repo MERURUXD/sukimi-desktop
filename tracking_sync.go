@@ -212,7 +212,7 @@ func (a *app) trackingPending() bool {
 }
 
 func (a *app) quitPending() bool {
-	return a.writesPending() || a.trackingPending() || a.migrationActive() || a.offlineMoving || a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0
+	return a.writesPending() || a.trackingPending() || a.migrationActive() || a.offlineMoving || a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0 || a.widgetsPending()
 }
 
 func (a *app) finishTrackingQuit() {

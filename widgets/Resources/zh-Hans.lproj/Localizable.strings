@@ -1,0 +1,41 @@
+"continue.name" = "继续阅读";
+"continue.description" = "从上次那页接着读。";
+"continue.title" = "继续阅读";
+"continue.titleShort" = "继续阅读";
+"also" = "也在读";
+
+"status.read" = "%@读过";
+"status.readLong" = "继续阅读 · %@读过";
+"status.offline" = "未连接服务器";
+"status.offlineLong" = "未连接服务器 · 显示上次的进度";
+"status.stale" = "更新于 %@";
+"status.staleLong" = "更新于 %@前 · 打开 Sukimi 刷新";
+
+"age.now" = "刚刚";
+"age.minutes" = "%d 分钟前";
+"age.hours" = "%d 小时前";
+"age.yesterday" = "昨天";
+"age.days" = "%d 天前";
+
+"unread" = "还剩 %d 话";
+"unreadLong" = "还剩 %d 话未读";
+"page.next" = "下一话";
+"page.nextLong" = "下一话 · 尚未开始";
+"page.start" = "尚未开始";
+"page.of" = "%1$d / %2$d 页";
+"page.ofLong" = "读到第 %1$d 页，共 %2$d 页";
+"page.only" = "第 %1$d 页";
+"page.onlyLong" = "读到第 %1$d 页 · 页数未知";
+
+"empty.never.title" = "尚未开始阅读";
+"empty.never.hint" = "从书库中选一部作品开始阅读";
+"empty.never.cta" = "打开书库";
+"empty.done.title" = "最近的作品均已读完";
+"empty.done.hint" = "两周内读过但未读完的作品将显示在这里";
+"empty.done.cta" = "回到首页";
+"empty.hint" = "两周内读过但未读完的作品将显示在这里";
+
+"signedOut" = "尚未连接服务器";
+"signedOut.hint" = "在 Sukimi 中登录服务器后，将显示在读的作品";
+"signedOut.hintShort" = "登录服务器后显示在读作品";
+"signedOut.cta" = "打开 Sukimi";
