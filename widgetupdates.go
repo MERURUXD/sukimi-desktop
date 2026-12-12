@@ -25,8 +25,13 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 	if (in.hide || in.blur) && a.nsfwPending() {
 		return
 	}
+	// 按持久的隐藏设置筛，不用 weekUps：Shift + H 临时显示只管应用里，不该漏到桌面上
+	ups := p.week.ups
+	if in.hide {
+		ups = slices.DeleteFunc(slices.Clone(ups), func(u home.Update) bool { return a.isNSFW(a.weekManga(p, u.Manga)) })
+	}
 	fav := a.markTimes(marks.Favorite)
-	data := updatesSnapshot(a.weekUps(p), func(id int) bool { _, ok := fav[id]; return ok }, a.personalRepresentative, a.now)
+	data := updatesSnapshot(ups, func(id int) bool { _, ok := fav[id]; return ok }, a.personalRepresentative, a.now)
 	if u := a.updates; u != nil {
 		data.Checked = u.lastCheck
 	}
@@ -91,22 +96,25 @@ func updatesSnapshot(ups []home.Update, favorite func(int) bool, representative 
 			}
 		}
 		data.Last = max(data.Last, u.At)
-		if u.Read || i < n-home.WeekDays {
+		if u.Read {
 			continue
 		}
-		data.Unread++
+		d.Unread++
 		if fav {
-			data.FavUnread++
+			d.FavUnread++
+		}
+		if i < n-home.WeekDays {
+			continue
 		}
 		w := works[id]
 		if w == nil {
 			w = &work{}
 			works[id] = w
 		}
-		w.Unread++
+		w.Unread = append(w.Unread, widgetsnap.UnreadChapter{ID: u.ChapterID, At: u.At})
 		w.Favorite = w.Favorite || fav
 		if w.first == 0 || u.At < w.first {
-			w.first, w.Manga, w.Chapter = u.At, u.Manga, u.ChapterID
+			w.first, w.Manga = u.At, u.Manga
 		}
 		if u.At > w.At {
 			w.At, w.Latest = u.At, u.Chapter
@@ -125,6 +133,9 @@ func updatesSnapshot(ups []home.Update, favorite func(int) bool, representative 
 			favs++
 		}
 		if keep {
+			slices.SortFunc(w.Unread, func(x, y widgetsnap.UnreadChapter) int {
+				return cmp.Or(cmp.Compare(x.At, y.At), cmp.Compare(x.ID, y.ID))
+			})
 			data.Works = append(data.Works, w.UpdatesWork)
 		}
 	}

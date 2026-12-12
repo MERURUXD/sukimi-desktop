@@ -7,8 +7,6 @@ struct UpdatesData: Decodable {
     let from: String // Days[0] 的本地日期 yyyy-MM-dd
     let days: [UpdatesDay]
     let works: [UpdatesWork]
-    let unread: Int
-    let favUnread: Int
     let last: Double?
     let checked: Double?
 }
@@ -18,20 +16,28 @@ struct UpdatesDay: Decodable {
     let fav: Int?
     let works: Int?
     let favWorks: Int?
+    let u: Int? // 当天的新章节里还没读的
+    let favU: Int?
+}
+
+struct UpdatesUnread: Decodable {
+    let c: Int
+    let at: Double
 }
 
 struct UpdatesWork: Decodable, Identifiable {
     let manga: Int
-    let chapter: Int // 本周最早一话未读的新章节
+    var chapters: [UpdatesUnread] // 快照那周未读的新章节，早的在前
     let title: String
     let latest: String
-    let unread: Int
     let at: Double
     let cover: String?
     let fav: Bool?
     let sensitive: Bool?
 
     var id: Int { manga }
+    var chapter: Int { chapters.first?.c ?? 0 } // 点开去本周最早一话未读的
+    var unread: Int { chapters.count }
     var date: Date { Date(timeIntervalSince1970: at) }
     var favorite: Bool { fav == true }
 }
@@ -145,9 +151,26 @@ struct UpdatesModel {
     // 最近 7 天，最早的在前，最后一格是今天。
     var week: [Date] { (0 ..< 7).reversed().map { cal.date(byAdding: .day, value: -$0, to: today) ?? today } }
     var weekChapters: Int { week.reduce(0) { $0 + (count($1)?.n ?? 0) } }
-    var works: [UpdatesWork] { favOnly ? data.works.filter(\.favorite) : data.works }
-    var unread: Int { favOnly ? data.favUnread : data.unread }
-    var othersUnread: Int { data.unread - data.favUnread }
+    // 主程序没开时过了零点，快照那周最早的一天移出本周：未读话数与作品跟着柱子一起按条目日期圈。
+    var weekStart: Date { week[0] }
+    var works: [UpdatesWork] {
+        let start = weekStart.timeIntervalSince1970
+        return data.works.compactMap { w -> UpdatesWork? in
+            guard !favOnly || w.favorite else { return nil }
+            var w = w
+            w.chapters = w.chapters.filter { $0.at >= start }
+            return w.chapters.isEmpty ? nil : w
+        }
+    }
+    private func weekUnread(fav: Bool) -> Int {
+        week.reduce(0) { n, d in
+            let i = cal.dateComponents([.day], from: first, to: d).day ?? -1
+            guard i >= 0, i < data.days.count else { return n }
+            return n + (fav ? data.days[i].favU ?? 0 : data.days[i].u ?? 0)
+        }
+    }
+    var unread: Int { weekUnread(fav: favOnly) }
+    var othersUnread: Int { weekUnread(fav: false) - weekUnread(fav: true) }
     var last: Date? { data.last.map { Date(timeIntervalSince1970: $0) } }
     var checked: Date? { data.checked.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil } }
 

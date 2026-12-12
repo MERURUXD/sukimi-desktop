@@ -245,6 +245,7 @@ func (a *app) loadWeek(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
+			defer a.finishTrackingQuit() // 退出时等着这次取完（「追更新」要用）
 			if gen != p.gen || seq != w.seq {
 				return
 			}

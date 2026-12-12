@@ -80,7 +80,7 @@ func (a *app) widgetsBeforeQuit() {
 
 // widgetsPending：小组件要用的首页数据还在取，或快照还在写。
 func (a *app) widgetsPending() bool {
-	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && a.homePage.loading)
+	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading))
 }
 
 var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates}

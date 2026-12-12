@@ -130,19 +130,19 @@ func upJSON(works: [UpWork], perDay: [Int], status: String = "ok", updatedAt: Da
     for i in 0 ..< n {
         let c = perDay[(n - 1 - i) % perDay.count]
         let fav = c > 2 ? 1 : 0
-        days.append("{\"n\": \(c), \"fav\": \(fav), \"works\": \(min(c, 3)), \"favWorks\": \(fav)}")
+        days.append("{\"n\": \(c), \"fav\": \(fav), \"works\": \(min(c, 3)), \"favWorks\": \(fav), \"u\": \(works.isEmpty ? 0 : min(c, 2)), \"favU\": \(works.isEmpty ? 0 : fav)}")
     }
     let f = DateFormatter()
     f.dateFormat = "yyyy-MM-dd"
     let items = works.enumerated().map { i, w -> String in
-        var s = "{\"manga\": \(w.manga), \"chapter\": \(w.manga * 10), \"title\": \"\(w.title)\", \"latest\": \"\(w.latest)\", \"unread\": \(w.unread), \"at\": \(Int(updatedAt.timeIntervalSince1970 - w.hoursAgo * 3600))"
+        let at = Int(updatedAt.timeIntervalSince1970 - w.hoursAgo * 3600)
+        let chapters = (0 ..< w.unread).map { k in "{\"c\": \(w.manga * 10 + k), \"at\": \(at - (w.unread - 1 - k) * 3600)}" }
+        var s = "{\"manga\": \(w.manga), \"chapters\": [\(chapters.joined(separator: ", "))], \"title\": \"\(w.title)\", \"latest\": \"\(w.latest)\", \"at\": \(at)"
         if !(noCover && i == 0) { s += ", \"cover\": \"\(w.manga).jpg\"" }
         if w.fav { s += ", \"fav\": true" }
         return s + "}"
     }
-    let unread = works.reduce(0) { $0 + $1.unread } + 3
-    let favUnread = works.filter(\.fav).reduce(0) { $0 + $1.unread }
-    var data = "{\"from\": \"\(f.string(from: from))\", \"days\": [\(days.joined(separator: ", "))], \"works\": [\(items.joined(separator: ", "))], \"unread\": \(works.isEmpty ? 0 : unread), \"favUnread\": \(favUnread), \"checked\": \(Int(updatedAt.timeIntervalSince1970 - 7200))"
+    var data = "{\"from\": \"\(f.string(from: from))\", \"days\": [\(days.joined(separator: ", "))], \"works\": [\(items.joined(separator: ", "))], \"checked\": \(Int(updatedAt.timeIntervalSince1970 - 7200))"
     if let last { data += ", \"last\": \(Int(last.timeIntervalSince1970))" }
     data += "}"
     return "{\"v\": 1, \"acct\": \"demo\", \"updatedAt\": \(Int(updatedAt.timeIntervalSince1970)), \"status\": \"\(status)\", \"lang\": \"\(lang)\", \"data\": \(data)}"
