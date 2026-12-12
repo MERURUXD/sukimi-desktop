@@ -83,7 +83,13 @@ func TestRegularGlassTextFollowsBackground(t *testing.T) {
 	}
 }
 
-func TestRegularGlassDarkRim(t *testing.T) {
+func TestRegularGlassButtonRim(t *testing.T) {
+	t.Run("dark", func(t *testing.T) { checkRegularButtonRim(t, true, 24) })
+	t.Run("light", func(t *testing.T) { checkRegularButtonRim(t, false, 239) })
+}
+
+func checkRegularButtonRim(t *testing.T, dark bool, bg uint8) {
+	t.Helper()
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
 	for _, width := range []int{36, 180} {
@@ -91,9 +97,12 @@ func TestRegularGlassDarkRim(t *testing.T) {
 		top, bottom := image.Pt(x, 20), image.Pt(x, 55)
 		side, center := image.Pt(20, 38), image.Pt(x, 38)
 		sampleGlassPoints(t, top, bottom, side, center)
-		im := renderGlass(true, flatBack(style.RGB(24, 24, 24)), liquid{}, ui.Rect{X: 20, Y: 20, W: float32(width), H: 36})
+		im := renderGlass(dark, flatBack(style.RGB(bg, bg, bg)), liquid{}, ui.Rect{X: 20, Y: 20, W: float32(width), H: 36})
 		value := func(p image.Point) int { return int(pixelAt(im, p.X, p.Y).R) }
-		// 均匀暗底下，圆钮和胶囊都不应在纵轴两端形成独立亮斑。
+		if !dark && value(center)-int(bg) < 7 {
+			t.Errorf("宽 %d，浅色按钮主体 %d 与背景 %d 太接近", width, value(center), bg)
+		}
+		// 均匀底色下，圆钮和胶囊都不应在纵轴两端形成独立亮斑。
 		for _, p := range []image.Point{top, bottom} {
 			if value(p)-value(center) > 6 || value(p)-value(side) > 3 {
 				t.Errorf("宽 %d，边缘 %v 亮度 %d，侧面 %d，中心 %d", width, p, value(p), value(side), value(center))
