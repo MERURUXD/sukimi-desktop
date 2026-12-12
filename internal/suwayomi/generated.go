@@ -2399,15 +2399,43 @@ func (v *LibraryOriginsSourcesSourceNodeListNodesSourceType) GetId() string { re
 
 // LibraryResponse is returned by Library on success.
 type LibraryResponse struct {
+	Sources    LibrarySourcesSourceNodeList      `json:"sources"`
 	Categories LibraryCategoriesCategoryNodeList `json:"categories"`
 	Mangas     LibraryMangasMangaNodeList        `json:"mangas"`
 }
+
+// GetSources returns LibraryResponse.Sources, and is useful for accessing the field via an interface.
+func (v *LibraryResponse) GetSources() LibrarySourcesSourceNodeList { return v.Sources }
 
 // GetCategories returns LibraryResponse.Categories, and is useful for accessing the field via an interface.
 func (v *LibraryResponse) GetCategories() LibraryCategoriesCategoryNodeList { return v.Categories }
 
 // GetMangas returns LibraryResponse.Mangas, and is useful for accessing the field via an interface.
 func (v *LibraryResponse) GetMangas() LibraryMangasMangaNodeList { return v.Mangas }
+
+// LibrarySourcesSourceNodeList includes the requested fields of the GraphQL type SourceNodeList.
+type LibrarySourcesSourceNodeList struct {
+	Nodes []LibrarySourcesSourceNodeListNodesSourceType `json:"nodes"`
+}
+
+// GetNodes returns LibrarySourcesSourceNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibrarySourcesSourceNodeList) GetNodes() []LibrarySourcesSourceNodeListNodesSourceType {
+	return v.Nodes
+}
+
+// LibrarySourcesSourceNodeListNodesSourceType includes the requested fields of the GraphQL type SourceType.
+type LibrarySourcesSourceNodeListNodesSourceType struct {
+	Id             string         `json:"id"`
+	ContentWarning ContentWarning `json:"contentWarning"`
+}
+
+// GetId returns LibrarySourcesSourceNodeListNodesSourceType.Id, and is useful for accessing the field via an interface.
+func (v *LibrarySourcesSourceNodeListNodesSourceType) GetId() string { return v.Id }
+
+// GetContentWarning returns LibrarySourcesSourceNodeListNodesSourceType.ContentWarning, and is useful for accessing the field via an interface.
+func (v *LibrarySourcesSourceNodeListNodesSourceType) GetContentWarning() ContentWarning {
+	return v.ContentWarning
+}
 
 // LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdates includes the requested fields of the GraphQL type UpdaterUpdates.
 type LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdates struct {
@@ -16688,6 +16716,12 @@ func LegacyDownloadSettingsWrite(
 // The query executed by Library.
 const Library_Operation = `
 query Library {
+	sources {
+		nodes {
+			id
+			contentWarning
+		}
+	}
 	categories(order: [{by:ORDER}]) {
 		nodes {
 			id

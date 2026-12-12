@@ -65,7 +65,7 @@ func (a *app) uploadExtension(b *browse, up backend.ExtensionUploads, path strin
 			id, version, err = up.UploadExtension(ctx, module)
 		}
 		exts, extErr := s.Extensions(ctx)
-		sources, srcErr := s.Sources(ctx)
+		sources, srcErr := browseSources(ctx, s)
 		return func() {
 			if a.browse != b {
 				return

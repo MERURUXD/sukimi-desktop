@@ -134,6 +134,7 @@ func (a *app) loadCategoryManager() {
 }
 
 type categorySnapshot struct {
+	adultSources            map[string]bool
 	items                   []managedCategory
 	categories              []category
 	mangas                  []*manga
@@ -162,6 +163,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Message
 	snapshot.libraryErr = err
 	if err == nil {
 		snapshot.categories, snapshot.mangas = libraryOf(library)
+		snapshot.adultSources = library.AdultSources
 	}
 	return snapshot
 }
@@ -184,7 +186,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	if err := snapshot.libraryErr; err != nil {
 		problems = append(problems, func(m locales.Messages) string { return m.LibraryLibraryLoadFailed(errorDetail(m, err)) })
 	} else {
-		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, downloadRevision, progressRevision)
+		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, snapshot.adultSources, downloadRevision, progressRevision)
 		a.startCoverWorkers()
 	}
 	if snapshot.categoryErr == nil {

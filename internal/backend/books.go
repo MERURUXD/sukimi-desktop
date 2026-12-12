@@ -76,8 +76,9 @@ type ReadChapter struct {
 }
 
 type Library struct {
-	Categories []Category `json:"categories"` // 按用户排的顺序
-	Manga      []Manga    `json:"manga"`
+	AdultSources map[string]bool `json:"adultSources"`
+	Categories   []Category      `json:"categories"` // 按用户排的顺序
+	Manga        []Manga         `json:"manga"`
 }
 
 // MangaDetail 是一部作品的详情与它的全部章节（按源的顺序）。

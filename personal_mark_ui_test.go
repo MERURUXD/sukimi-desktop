@@ -85,12 +85,13 @@ func applyWorkMarkUICallback(t *testing.T, callbacks <-chan func()) {
 
 type workMarkUIBackend struct {
 	backend.Conn
-	summaries []backend.Manga
-	snapshot  backend.WorkMarkSnapshot
-	requested chan []int
-	removed   chan []backend.WorkMarkEdit
-	removeErr error
-	writeAck  chan error
+	summaries   []backend.Manga
+	snapshot    backend.WorkMarkSnapshot
+	snapshotErr error
+	requested   chan []int
+	removed     chan []backend.WorkMarkEdit
+	removeErr   error
+	writeAck    chan error
 }
 
 func (b *workMarkUIBackend) MangaSummaries(_ context.Context, ids []int) ([]backend.Manga, error) {
@@ -99,7 +100,7 @@ func (b *workMarkUIBackend) MangaSummaries(_ context.Context, ids []int) ([]back
 }
 
 func (b *workMarkUIBackend) WorkMarks(context.Context) (backend.WorkMarkSnapshot, error) {
-	return b.snapshot, nil
+	return b.snapshot, b.snapshotErr
 }
 
 func (b *workMarkUIBackend) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit) error {

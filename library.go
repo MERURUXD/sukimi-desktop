@@ -288,7 +288,7 @@ func (a *app) loadLibrary() {
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
-			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
+			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
 			a.startCoverWorkers()
@@ -307,7 +307,11 @@ func (a *app) loadLibrary() {
 
 // acceptLibrarySnapshot 保留同一作品的对象身份，封面下载回调和详情、阅读器都继续引用当前数据。
 // 收的是服务端刚给的整份书库，本机快照（showLibrarySnap）用完它再标回 stale。
-func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, downloadRevision, progressRevision uint64) {
+func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[string]bool, downloadRevision, progressRevision uint64) {
+	if adult != nil {
+		a.marks.adult = adult
+		a.marks.rev++
+	}
 	a.libraryStale = false
 	a.restoreLibraryDownloads(mangas, downloadRevision)
 	a.restoreLibraryProgress(mangas, progressRevision)
@@ -619,8 +623,8 @@ func (a *app) refreshShelf() {
 		added = func(m *manga) int64 { return times[m.id] }
 	}
 	visible := a.shelf.applyBy(a.shelfPool(), def, added)
-	if f := a.shelf.filter; f.nsfw != 0 {
-		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.workNSFW(m)) })
+	if f := a.shelf.filter; f.nsfw != triAny {
+		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a, m) })
 	}
 	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
 		// 仅书库内作品生效

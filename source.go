@@ -215,6 +215,7 @@ func (a *app) sourceView(p *sourcePage) {
 					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 						ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
 						ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
+						ratingTag(m, p.src.rating)
 						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version

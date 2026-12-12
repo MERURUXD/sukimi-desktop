@@ -2,14 +2,23 @@ package backend
 
 import "context"
 
+type ContentRating string
+
+const (
+	Safe  ContentRating = "safe"
+	Mixed ContentRating = "mixed"
+	Adult ContentRating = "adult"
+)
+
 // Source 是一个可浏览的图源。Icon 是服务端路径，经 Conn.Fetch 取。
 type Source struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Lang   string `json:"lang,omitempty"`
-	Icon   string `json:"icon,omitempty"`
-	NSFW   bool   `json:"nsfw,omitempty"`
-	Latest bool   `json:"latest,omitempty"` // 有「最新」列表
+	Unavailable bool          `json:"unavailable,omitempty"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Lang        string        `json:"lang,omitempty"`
+	Icon        string        `json:"icon,omitempty"`
+	Rating      ContentRating `json:"rating,omitempty"`
+	Latest      bool          `json:"latest,omitempty"` // 有「最新」列表
 	// Extension、Version 是提供它的扩展名与版本。
 	Extension string `json:"extension,omitempty"`
 	Version   string `json:"version,omitempty"`
@@ -17,14 +26,14 @@ type Source struct {
 
 // Extension 是装上的或可装的扩展（Shiki 叫插件）。ID 由实现定，界面只拿它当不透明的键。
 type Extension struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Lang      string `json:"lang,omitempty"`
-	Version   string `json:"version,omitempty"`
-	Icon      string `json:"icon,omitempty"`
-	Installed bool   `json:"installed,omitempty"`
-	Update    bool   `json:"update,omitempty"` // 装上的有新版本
-	NSFW      bool   `json:"nsfw,omitempty"`
+	ID        string        `json:"id"`
+	Name      string        `json:"name"`
+	Lang      string        `json:"lang,omitempty"`
+	Version   string        `json:"version,omitempty"`
+	Icon      string        `json:"icon,omitempty"`
+	Installed bool          `json:"installed,omitempty"`
+	Update    bool          `json:"update,omitempty"` // 装上的有新版本
+	Rating    ContentRating `json:"rating,omitempty"`
 }
 
 type ExtensionAction string

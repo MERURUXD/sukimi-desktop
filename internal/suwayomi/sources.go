@@ -11,6 +11,17 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
+func sourceRating(w ContentWarning) backend.ContentRating {
+	switch w {
+	case ContentWarningNsfw:
+		return backend.Adult
+	case ContentWarningMixed:
+		return backend.Mixed
+	default:
+		return backend.Safe
+	}
+}
+
 func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 	r, err := Sources(ctx, s)
 	if err != nil {
@@ -23,7 +34,7 @@ func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 	for i, n := range r.Sources.Nodes {
 		out[i] = backend.Source{
 			ID: n.Id, Name: n.DisplayName, Lang: n.Lang, Icon: n.IconUrl, Extension: n.Extension.Name,
-			Version: n.Extension.VersionName, Latest: n.SupportsLatest, NSFW: n.ContentWarning != ContentWarningSafe,
+			Version: n.Extension.VersionName, Latest: n.SupportsLatest, Rating: sourceRating(n.ContentWarning),
 		}
 	}
 	return out, nil
@@ -44,7 +55,7 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 		}
 		out = append(out, backend.Extension{
 			ID: n.PkgName, Name: n.Name, Lang: n.Lang, Version: n.VersionName, Icon: n.IconUrl,
-			Installed: n.IsInstalled, Update: n.HasUpdate, NSFW: n.ContentWarning != ContentWarningSafe,
+			Installed: n.IsInstalled, Update: n.HasUpdate, Rating: sourceRating(n.ContentWarning),
 		})
 	}
 	return out, nil

@@ -196,9 +196,13 @@ func TestSourcesAndFilters(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("图源 %+v, %v", got, err)
 	}
-	want := backend.Source{ID: "7", Name: "星海书屋", Lang: "zh", Icon: "/api/v1/plugins/fiction.star/icon", Latest: true, Extension: "fiction.star", Version: "1.0.0"}
+	want := backend.Source{Rating: backend.Safe, ID: "7", Name: "星海书屋", Lang: "zh", Icon: "/api/v1/plugins/fiction.star/icon", Latest: true, Extension: "fiction.star", Version: "1.0.0"}
 	if got[0] != want {
 		t.Fatalf("图源 %+v", got[0])
+	}
+	directory, err := se.SourceDirectory(ctx)
+	if err != nil || len(directory) != 2 || directory[0] != want || !directory[1].Unavailable || directory[1].ID != "8" {
+		t.Fatalf("隐私设置应保留导入来源 %+v, %v", directory, err)
 	}
 	fields, err := se.SourceFilters(ctx, "7")
 	if err != nil || len(fields) != 2 || fields[1].Type != backend.FieldGroup || fields[1].Fields[0].Key != "g.fantasy" {
@@ -223,7 +227,7 @@ func TestExtensionsAndStores(t *testing.T) {
 	if star := exts[0]; star.ID != "fiction.star" || star.Name != "星海书屋" || !star.Installed || !star.Update || star.Lang != "zh" {
 		t.Fatalf("装上的 %+v", star)
 	}
-	if multi := exts[1]; multi.ID != "fiction.multi" || multi.Installed || multi.Lang != "all" || !multi.NSFW {
+	if multi := exts[1]; multi.ID != "fiction.multi" || multi.Installed || multi.Lang != "all" || multi.Rating != backend.Mixed {
 		t.Fatalf("没装的 %+v", multi)
 	}
 	for _, step := range []struct {
@@ -377,5 +381,46 @@ func TestDetailKeepsStoredChaptersWhenFetchIsImpossible(t *testing.T) {
 	f.mu.Unlock()
 	if _, err := se.MangaDetail(ctx, 44, false); !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("登录失效时 %v", err)
+	}
+}
+
+func TestSourceRatingsAndLegacyWarnings(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		adult       bool
+	}{
+		{"legacy", "", false},
+		{"rated", `,"sourceRatings":{"1":"safe","2":"mixed","3":"adult","4":"unknown"}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/info":
+					io.WriteString(w, `{"apiLevel":8}`)
+				case "/api/v1/work-marks":
+					io.WriteString(w, `{"adultSources":[2,3,4],"works":[{"mangaIds":[7,8],"sourceIds":[2,3]}]`+tc.extra+`}`)
+				case "/api/v1/sources":
+					io.WriteString(w, `[{"id":1,"available":true},{"id":2,"available":true,"nsfw":true},{"id":3,"available":true,"contentRating":"adult"},{"id":4,"available":true,"contentRating":"unknown","nsfw":true}]`)
+				case "/api/v1/plugins":
+					io.WriteString(w, `[{"id":"a","sources":[{"contentRating":"adult"}]}]`)
+				case "/api/v1/repos":
+					io.WriteString(w, `[{"plugins":[{"id":"b","sources":[{"contentRating":"safe"},{"contentRating":"adult"}]}]}]`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			snap, err := se.WorkMarks(ctx)
+			if err != nil || len(snap.Groups) != 1 || snap.Groups[0].Sources[8] != "3" || snap.AdultSources["2"] || snap.AdultSources["3"] != tc.adult || snap.AdultSources["4"] {
+				t.Fatalf("分级快照 %+v, %v", snap, err)
+			}
+			sources, err := se.Sources(ctx)
+			if err != nil || len(sources) != 4 || sources[0].Rating != backend.Safe || sources[1].Rating != backend.Mixed || sources[2].Rating != backend.Adult || sources[3].Rating != backend.Mixed {
+				t.Fatalf("图源分级 %+v, %v", sources, err)
+			}
+			plugins, err := se.Extensions(ctx)
+			if err != nil || len(plugins) != 2 || plugins[0].Rating != backend.Adult || plugins[1].Rating != backend.Mixed {
+				t.Fatalf("插件分级 %+v, %v", plugins, err)
+			}
+		})
 	}
 }

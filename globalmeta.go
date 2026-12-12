@@ -38,6 +38,7 @@ type markState struct {
 	timesRev int
 	nsfw     marks.NSFWMarks
 	nsfwRev  int
+	adult    map[string]bool
 	// 键 → 排着队或正在发的标签写入数（tags.go 先改本机再发）。不为 0 时重读不盖它，写完再记 wrote
 	inflight map[string]int
 	tags     map[int]marks.TagEdit

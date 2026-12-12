@@ -21,9 +21,15 @@ func (s *Session) WorkMarks(ctx context.Context) (backend.WorkMarkSnapshot, erro
 	if err != nil {
 		return backend.WorkMarkSnapshot{}, err
 	}
-	out := backend.WorkMarkSnapshot{Values: snapshot.Values, AdultSources: make(map[string]bool, len(snapshot.AdultSources))}
-	for _, id := range snapshot.AdultSources {
-		out.AdultSources[strconv.FormatInt(id, 10)] = true
+	// level 8 的 adultSources 也含混合图源，不能据此推断纯成人分级。
+	out := backend.WorkMarkSnapshot{Values: snapshot.Values}
+	if snapshot.SourceRatings != nil {
+		out.AdultSources = make(map[string]bool)
+	}
+	for id, rating := range snapshot.SourceRatings {
+		if contentRating(rating, false) == backend.Adult {
+			out.AdultSources[id] = true
+		}
 	}
 	for _, group := range snapshot.Works {
 		if len(group.SourceIDs) != len(group.MangaIDs) {

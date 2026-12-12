@@ -385,7 +385,11 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, id := range f.libraryIDs() {
 			nodes = append(nodes, f.libraryMangaJSON(id))
 		}
-		data(`{"categories":` + f.categoryListJSON() + `,` +
+		var ratings []string
+		for _, src := range FakeSources {
+			ratings = append(ratings, fmt.Sprintf(`{"id":"%d","contentWarning":%q}`, src.ID, warning(src.NSFW)))
+		}
+		data(`{"sources":{"nodes":[` + strings.Join(ratings, ",") + `]},"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "LibraryOrigins":
 		var nodes []string

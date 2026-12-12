@@ -86,7 +86,9 @@ func (f shelfFilter) pass(m *manga) bool {
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
 
-func (f shelfFilter) passNSFW(nsfw bool) bool { return f.nsfw.admits(nsfw) }
+func (f shelfFilter) passNSFW(a *app, m *manga) bool {
+	return f.nsfw == triAny || a.nsfwKnown() && f.nsfw.admits(a.isNSFW(m))
+}
 
 func (f *shelfFilter) toggleSource(id string) {
 	var ids []string
@@ -343,7 +345,7 @@ func (a *app) filterPanel() {
 						return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
 					}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
 					ui.Show(live(func() bool {
-						return a.marksReady(marks.NSFW) && (d.nsfw != triAny || slices.ContainsFunc(a.shelfPool(), a.isNSFW))
+						return d.nsfw != triAny || a.marksReady(marks.NSFW) && slices.ContainsFunc(a.shelfPool(), a.isNSFW)
 					}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
 				})
 			})
@@ -386,7 +388,7 @@ func (a *app) filterPanel() {
 		draft.filter = *d
 		match, n := draft.matcher(a.defaultCategory()), 0
 		for _, mg := range a.shelfPool() {
-			if match(mg) && (d.nsfw == triAny || d.passNSFW(a.workNSFW(mg))) {
+			if match(mg) && d.passNSFW(a, mg) {
 				n++
 			}
 		}

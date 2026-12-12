@@ -53,6 +53,11 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 		}
 		return len(h.a.favoriteMenuItem(int(b))) == 1
 	})
+	book := h.a.mangaByID(int(a))
+	h.a.setNSFWSource(book.source, true)
+	h.until("作品继承整源标记", func() bool { return h.a.nsfwBlurred(book) && h.a.nsfwReason(book) == marks.NSFWSource })
+	h.a.nsfwMenuItem(book)[0].do()
+	h.until("作品明确放行", func() bool { return h.a.personalMarkValue(marks.NSFW, int(b)) == "0" && !h.a.nsfwBlurred(book) })
 	h.a.setFavorites([]int{int(b)}, false)
 	h.until("另一个成员取消后，两边都取消", func() bool {
 		return !h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b))
@@ -71,6 +76,11 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 	if err != nil || len(fresh.Works) != 1 || fresh.Works[0].ID != work.ID {
 		t.Fatalf("读回作品标记：%+v，%v", fresh, err)
 	}
+	if fresh.Works[0].Values[marks.NSFW] != "0" || h.a.nsfwBlurred(h.a.mangaByID(int(c))) || h.a.homeHidden(book) {
+		t.Fatal("切换首选来源后未保留整部作品放行")
+	}
+	h.a.setNSFW([]*manga{book}, true)
+	h.until("重新标记恢复保护", func() bool { return h.a.nsfwBlurred(book) && h.a.homeHidden(h.a.mangaByID(int(c))) })
 	if value, exists := fresh.Works[0].Values[marks.Favorite]; !exists || value != "" {
 		t.Fatalf("服务端没有保存明确取消的状态：%+v", fresh)
 	}
@@ -148,11 +158,11 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 		t.Fatalf("追加来源没有保留明确设置并吸收未设置的标记：%+v", s)
 	}
 	h.a.loadLibraryMarks(false)
-	h.until("保留作品放行并保护新成员封面", func() bool {
+	h.until("新成员封面遵循作品放行", func() bool {
 		work := h.a.personalWork(c)
 		m := h.a.mangaByID(c)
 		return work != nil && work.Revision == appendLink.linked.Revision && m != nil &&
-			h.a.nsfwKnown() && !h.a.workNSFW(m) && h.a.nsfwBlurred(m)
+			h.a.nsfwKnown() && !h.a.isNSFW(m) && !h.a.nsfwBlurred(m)
 	})
 	if err := unlinkWorkMember(ctx, works, appendLink); err != nil {
 		t.Fatal(err)

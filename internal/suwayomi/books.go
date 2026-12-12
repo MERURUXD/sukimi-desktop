@@ -27,6 +27,12 @@ func (s *Session) LibraryOf(ctx context.Context, r *LibraryResponse) backend.Lib
 		Categories: make([]backend.Category, len(r.Categories.Nodes)),
 		Manga:      make([]backend.Manga, len(r.Mangas.Nodes)),
 	}
+	lib.AdultSources = make(map[string]bool)
+	for _, src := range r.Sources.Nodes {
+		if sourceRating(src.ContentWarning) == backend.Adult {
+			lib.AdultSources[src.Id] = true
+		}
+	}
 	for i, c := range r.Categories.Nodes {
 		lib.Categories[i] = backend.Category{ID: c.Id, Name: c.Name, Default: c.Default, Meta: metaMap(c.Meta)}
 	}

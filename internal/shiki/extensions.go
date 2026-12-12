@@ -17,6 +17,12 @@ import (
 
 // Sources 只列能浏览的图源（装着插件的）；备份里带来、没有插件的不列。
 func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
+	sources, err := s.SourceDirectory(ctx)
+	return slices.DeleteFunc(sources, func(src backend.Source) bool { return src.Unavailable }), err
+}
+
+// 隐私设置也要能调整从备份导入和已卸载插件的来源。
+func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error) {
 	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
 		return nil, err
@@ -32,11 +38,8 @@ func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 	}
 	var out []backend.Source
 	for _, src := range sources {
-		if !src.Available {
-			continue
-		}
-		out = append(out, backend.Source{ID: strconv.FormatInt(src.ID, 10), Name: src.Name, Lang: src.Lang, Icon: src.IconURL,
-			NSFW: src.NSFW, Latest: src.HasLatest, Extension: src.Plugin, Version: versions[src.Plugin]})
+		out = append(out, backend.Source{Unavailable: !src.Available, ID: strconv.FormatInt(src.ID, 10), Name: src.Name, Lang: src.Lang, Icon: src.IconURL,
+			Rating: contentRating(src.ContentRating, src.NSFW), Latest: src.HasLatest, Extension: src.Plugin, Version: versions[src.Plugin]})
 	}
 	return out, nil
 }
@@ -79,7 +82,12 @@ func extensionOf(id, version, icon string, sources []api.PluginSource) backend.E
 		e.Name = sources[0].Name
 	}
 	for i, src := range sources {
-		e.NSFW = e.NSFW || src.NSFW
+		rating := contentRating(src.ContentRating, src.NSFW)
+		if i == 0 {
+			e.Rating = rating
+		} else if e.Rating != rating {
+			e.Rating = backend.Mixed
+		}
 		switch {
 		case i == 0:
 			e.Lang = src.Lang
