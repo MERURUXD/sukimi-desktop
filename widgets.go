@@ -93,9 +93,19 @@ func (a *app) widgetInputs() widgetInputs {
 	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang()}
 }
 
-// widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写，不联网。
+// widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写。
 func (a *app) widgetsFeedback() {
-	if p := a.homePage; p != nil && a.widgetsFor != a.widgetInputs() {
+	p := a.homePage
+	if a.widgets == nil || p == nil {
+		return
+	}
+	// 首页数据过期（删了阅读历史、服务端有变）而人不在首页：小组件不能等打开首页，先重取，取到后 fillHome 写快照。
+	// 阅读器里每存一页都会标过期，那里不取，离开阅读器时 syncWidgets 再跟
+	if p.stale && a.screen == screenMain {
+		a.syncWidgets()
+		return
+	}
+	if a.widgetsFor != a.widgetInputs() {
 		a.writeContinueWidget(p)
 	}
 }

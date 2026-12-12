@@ -205,3 +205,26 @@ func TestWidgetCoverNameFollowsCoverVersion(t *testing.T) {
 		t.Errorf("模糊版应另起名字：%s", a)
 	}
 }
+
+func TestStaleHomeRefreshesWidgetOffHome(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	h.post(func() { h.a.goTo(sectionLib) })
+	w.mu.Lock()
+	before := len(w.reloads)
+	w.mu.Unlock()
+	// 如删掉一条阅读历史、服务端推来变化：只标首页过期，人没回首页
+	h.post(func() { h.a.homeStale() })
+	h.until("不回首页也重取并重写", func() bool {
+		w.mu.Lock()
+		n := len(w.reloads)
+		w.mu.Unlock()
+		p := h.a.homePage
+		return !p.stale && !p.loading && n > before
+	})
+	if h.a.section != sectionLib {
+		t.Errorf("不该跳去首页：%s", h.a.section)
+	}
+}
