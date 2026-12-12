@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -647,4 +648,20 @@ func TestRandomWidgetSkipsRewriteWhenRatingsUnchanged(t *testing.T) {
 	if n := count(); n != before {
 		t.Fatalf("评分没变也重写了「随机推荐」：请系统重取 %d 次", n-before)
 	}
+}
+
+func TestRandomWidgetDropsWorkJustRead(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	notStartedWorks(h)
+	fakePublicBangumi(t, h, nil)
+	h.connect()
+	has := func(id int) bool {
+		s, _ := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+		return slices.ContainsFunc(s.Data.Items, func(it widgetsnap.RandomItem) bool { return it.Manga == id })
+	}
+	h.until("随机推荐里有 6", func() bool { return has(6) && h.a.widgetWrites == 0 })
+	// 读了一页：书库变了、首页标过期；首页重取后写「继续阅读」，随机推荐也要去掉它
+	act(func() { h.a.saved(backend.Unread{Manga: 6, Count: 2}, nil, func(c *chapter) { c.lastPage = 1 }) })()
+	h.until("随机推荐去掉刚读的 6", func() bool { return !has(6) && h.a.widgetWrites == 0 })
 }

@@ -43,6 +43,7 @@ func (a *app) writeRandomWidget() {
 	if (in.hide || in.blur) && a.nsfwPending() {
 		return
 	}
+	a.randomFor = in
 	msgs := locales.In(in.lang)
 	picked := a.randomPool(in)
 	writes := make([]randomWrite, len(picked))

@@ -48,6 +48,7 @@ func (a *app) clearWidgets() {
 		return
 	}
 	a.widgetLast, a.updatesLast, a.statsLast, a.randomLast, a.randomData = widgetWritten{}, "", "", "", ""
+	a.randomFor = widgetInputs{}
 	if err := a.widgets.Clear(); err != nil {
 		log.Printf("小组件快照删不掉：%v", err)
 	}
@@ -137,7 +138,15 @@ func (a *app) widgetInputs() widgetInputs {
 // widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写。
 func (a *app) widgetsFeedback() {
 	p := a.homePage
-	if a.widgets == nil || p == nil {
+	if a.widgets == nil {
+		return
+	}
+	// 「随机推荐」只取决于书库，不等首页数据，也不跟首页那几个共用检查点：首页重取后写「继续阅读」会推进 widgetsFor，
+	// 读过一部（书库变了）就会被跳过
+	if a.randomFor != a.widgetInputs() {
+		a.writeRandomWidget()
+	}
+	if p == nil {
 		return
 	}
 	// 首页数据过期（删了阅读历史、服务端有变）而人不在首页：小组件不能等打开首页，先重取，取到后 fillHome 写快照。
@@ -150,7 +159,6 @@ func (a *app) widgetsFeedback() {
 		a.writeContinueWidget(p)
 		a.writeUpdatesWidget(p)
 		a.writeStatsWidget(p)
-		a.writeRandomWidget()
 	}
 }
 
