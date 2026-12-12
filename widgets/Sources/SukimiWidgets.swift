@@ -5,5 +5,6 @@ import WidgetKit
 struct SukimiWidgets: WidgetBundle {
     var body: some Widget {
         ContinueWidget()
+        UpdatesWidget()
     }
 }

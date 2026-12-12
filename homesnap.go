@@ -12,7 +12,7 @@ const (
 	homeRecentSnapName = "home/recent"
 	homeWeekSnapName   = "home/week"
 	homeStatsSnapName  = "home/stats"
-	homeSnapFormat     = "3"
+	homeSnapFormat     = "4"
 )
 
 func homeSnapVersion(kind backend.Kind) string { return snapVersion(kind, homeSnapFormat) }

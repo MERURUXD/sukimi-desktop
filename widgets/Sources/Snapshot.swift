@@ -58,10 +58,13 @@ struct Strings {
     }
 }
 
+// path 是 sukimi:// 后面的部分，如 "read"、"home/month"。
 func link(_ path: String, _ query: [String: String] = [:]) -> URL {
     var c = URLComponents()
     c.scheme = "sukimi"
-    c.host = path
+    let parts = path.split(separator: "/", maxSplits: 1)
+    c.host = parts.first.map(String.init)
+    if parts.count > 1 { c.path = "/" + parts[1] }
     if !query.isEmpty {
         c.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
     }

@@ -232,7 +232,7 @@ func (a *app) loadWeek(p *homePage) {
 				if fetched <= n.Manga.AddedAt {
 					continue
 				}
-				ups = append(ups, home.Update{Manga: n.Manga.ID, Chapter: n.Chapter.Name, At: fetched, Read: n.Chapter.Read})
+				ups = append(ups, home.Update{Manga: n.Manga.ID, Chapter: n.Chapter.Name, At: fetched, Read: n.Chapter.Read, ChapterID: n.Chapter.ID})
 				works[n.Manga.ID] = weekWork{title: n.Manga.Title, cover: n.Manga.Cover}
 			}
 			if page.Next == "" {
@@ -245,6 +245,7 @@ func (a *app) loadWeek(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
+			defer a.finishTrackingQuit() // 退出时等着这次取完（「追更新」要用）
 			if gen != p.gen || seq != w.seq {
 				return
 			}
@@ -259,6 +260,7 @@ func (a *app) loadWeek(p *homePage) {
 			w.ups, w.start, w.loaded, w.err = ups, start, true, nil
 			w.rev++
 			a.saveHomeWeek(start, asOf, ups, works)
+			a.writeUpdatesWidget(p)
 		}
 	})
 }

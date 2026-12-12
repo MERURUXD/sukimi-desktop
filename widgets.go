@@ -43,11 +43,11 @@ func (a *app) clearWidgets() {
 	if a.widgets == nil {
 		return
 	}
-	a.widgetLast = widgetWritten{}
+	a.widgetLast, a.updatesLast = widgetWritten{}, ""
 	if err := a.widgets.Clear(); err != nil {
 		log.Printf("小组件快照删不掉：%v", err)
 	}
-	a.reloadWidgets(widgetsnap.Continue)
+	a.reloadWidgets(widgetKinds...)
 }
 
 // syncWidgetStatus 应连接状态变化（掉线、恢复、进离线书架、登录过期、连上进主界面）：连不上或要重新登录时
@@ -65,7 +65,7 @@ func (a *app) syncWidgetStatus() {
 		log.Printf("小组件快照改不了状态：%v", err)
 	}
 	if changed {
-		a.reloadWidgets(widgetsnap.Continue)
+		a.reloadWidgets(widgetKinds...)
 	}
 }
 
@@ -80,8 +80,10 @@ func (a *app) widgetsBeforeQuit() {
 
 // widgetsPending：小组件要用的首页数据还在取，或快照还在写。
 func (a *app) widgetsPending() bool {
-	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && a.homePage.loading)
+	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading))
 }
+
+var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates}
 
 func (a *app) reloadWidgets(kinds ...widgetsnap.Kind) {
 	if a.shell.reloadWidget == nil {
@@ -140,6 +142,7 @@ func (a *app) widgetsFeedback() {
 	}
 	if a.widgetsFor != a.widgetInputs() {
 		a.writeContinueWidget(p)
+		a.writeUpdatesWidget(p)
 	}
 }
 
@@ -191,36 +194,62 @@ func (a *app) writeContinueWidget(p *homePage) {
 		return
 	}
 	a.widgetLast = next
-	head := widgetsnap.Head{Account: next.acct, UpdatedAt: a.now.Unix(), Lang: in.lang}
+	covers := make([]widgetCover, len(works))
+	for i, w := range works {
+		covers[i] = widgetCover{w.item.Manga, w.src, w.blur}
+	}
+	a.writeWidget(widgetsnap.Continue, covers, func(got []coverGot) any {
+		for i, w := range works {
+			it := w.item
+			it.Cover, it.Tint = got[i].name, got[i].tint
+			it.Sensitive = it.Sensitive && it.Cover != ""
+			data.Items = append(data.Items, it)
+		}
+		return data
+	})
+}
+
+type widgetCover struct {
+	manga int
+	src   coverSrc
+	blur  bool
+}
+
+// coverGot 是一张封面落盘后的文件名与主色（#rrggbb，太淡为空）；没有封面或取不到时都为空。
+type coverGot struct{ name, tint string }
+
+// writeWidget 在后台取好封面（本机有就不联网）再写 kind 的快照：fill 按每张封面的结果填好数据交回来。
+// 写进去了才请系统重取；退出时等它写完（widgetWrites）。
+func (a *app) writeWidget(kind widgetsnap.Kind, covers []widgetCover, fill func([]coverGot) any) {
+	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: a.widgetLang()}
 	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
-	stamp := store.Stamp(widgetsnap.Continue)
+	stamp := store.Stamp(kind)
 	a.widgetWrites++
 	reload := a.shell.reloadWidget
 	go func() {
+		got := make([]coverGot, len(covers))
 		var pics []widgetsnap.Picture
-		for _, w := range works {
-			it := w.item
-			if w.src.path != "" {
-				img, err := readCover(ctx, s, disk, w.src, func(b []byte) (image.Image, error) { return decodeImage(b) })
-				if err != nil {
-					it.Sensitive = false
-				} else {
-					it.Cover = widgetCoverName(it.Manga, w.src, w.blur)
-					pics = append(pics, widgetsnap.Picture{Name: it.Cover, Image: img, Blur: w.blur})
-					if hue, sat, ok := coverTint(img); ok {
-						c := hsl(hue, sat, 0.5)
-						it.Tint = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
-					}
-				}
+		for i, c := range covers {
+			if c.src.path == "" {
+				continue
 			}
-			data.Items = append(data.Items, it)
+			img, err := readCover(ctx, s, disk, c.src, func(b []byte) (image.Image, error) { return decodeImage(b) })
+			if err != nil {
+				continue
+			}
+			got[i].name = widgetCoverName(c.manga, c.src, c.blur)
+			pics = append(pics, widgetsnap.Picture{Name: got[i].name, Image: img, Blur: c.blur})
+			if hue, sat, ok := coverTint(img); ok {
+				col := hsl(hue, sat, 0.5)
+				got[i].tint = fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
+			}
 		}
-		written, err := store.Write(widgetsnap.Continue, stamp, head, data, pics)
+		written, err := store.Write(kind, stamp, head, fill(got), pics)
 		if err != nil {
-			log.Printf("继续阅读小组件快照写不了：%v", err)
+			log.Printf("小组件快照（%s）写不了：%v", kind, err)
 		}
 		if written && reload != nil {
-			reload(string(widgetsnap.Continue))
+			reload(string(kind))
 		}
 		a.post(func() {
 			a.widgetWrites--

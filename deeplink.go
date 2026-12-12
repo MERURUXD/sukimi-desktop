@@ -12,6 +12,7 @@ import (
 // 链接只从本机小组件来，不带凭据；acct 是写快照时的账号（linkAccount），与当前账号不同就不直接打开那部作品。
 //
 //	sukimi://home                                 首页（未登录时停在连接 / 登录页，登录后到首页）
+//	sukimi://home/month?day=2006-01-02&acct=…     「追更新」大号月历的格子；先落到首页，月历展开那天另补
 //	sukimi://connect                              同 home：小组件未登录时的入口
 //	sukimi://library  sukimi://updates            书库、更新
 //	sukimi://manga?id=…&acct=…                    作品详情，返回回首页

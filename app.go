@@ -77,6 +77,7 @@ type app struct {
 	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
 	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
 	widgetLast     widgetWritten
+	updatesLast    string // 上次写下的「追更新」（未取封面前），没变就不再写
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
