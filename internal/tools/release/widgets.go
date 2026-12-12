@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // 小组件扩展：widgets/Sources 下的 Swift 用 swiftc 直接编（不需要 Xcode），
@@ -74,8 +76,11 @@ func buildWidgets(root string, arches []string) error {
 	var slicesOut []string
 	for _, arch := range arches {
 		out := filepath.Join(tmp, arch)
+		// 入口须是 Foundation 的 NSExtensionMain（同 Xcode 给扩展加的 -e）：由它按 Info.plist 认出扩展类型再交给 @main 的
+		// WidgetBundle。直接从 WidgetBundle.main 起，ExtensionFoundation 认不出类型，一启动就断言崩溃，小组件库里也就没有它。
 		args := append([]string{"swiftc", "-O", "-parse-as-library", "-application-extension",
-			"-target", arch + "-apple-macos" + widgetsMinMac, "-module-name", widgetsName, "-o", out}, sources...)
+			"-target", arch + "-apple-macos" + widgetsMinMac, "-module-name", widgetsName,
+			"-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-o", out}, sources...)
 		if err := runTool("xcrun", args...); err != nil {
 			return fmt.Errorf("编译小组件扩展（%s）失败: %w", arch, err)
 		}
@@ -96,7 +101,22 @@ func buildWidgets(root string, arches []string) error {
 	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), widgetsInfoPlist(app.Identifier, app.Version), 0o644); err != nil {
 		return err
 	}
-	return runTool("codesign", "--force", "--sign", "-", "--entitlements", filepath.Join(src, "Entitlements.plist"), appex)
+	if err := runTool("codesign", "--force", "--sign", "-", "--entitlements", filepath.Join(src, "Entitlements.plist"), appex); err != nil {
+		return err
+	}
+	return checkExtensionEntry(exe)
+}
+
+// checkExtensionEntry 直接运行编好的扩展：入口是 NSExtensionMain 时它认出自己是扩展、拒绝独立运行并退出；
+// 入口不对时会在 ExtensionFoundation 里断言崩溃，系统同样起不来它，小组件库里就没有。
+func checkExtensionEntry(exe string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, exe).CombinedOutput()
+	if !strings.Contains(string(out), "An XPC Service cannot be run directly.") {
+		return fmt.Errorf("小组件扩展的入口不对，系统无法加载它（直接运行时输出 %q）", strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 func widgetsInfoPlist(identifier, version string) []byte {
