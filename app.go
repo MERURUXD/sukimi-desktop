@@ -71,6 +71,7 @@ type app struct {
 	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色
 	navFocused     bool
 	landing        string
+	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
@@ -340,6 +341,7 @@ func (a *app) saveConfig() {
 // resumed：带着已存的令牌恢复的会话，这时才先显示本机的书库快照；刚登录的可能换了账号，不用。
 func (a *app) enterMain(resumed bool) {
 	a.screen, a.section = screenMain, a.landing
+	defer a.followPendingLink()
 	if a.cfg.OfflineLocked {
 		a.cfg.OfflineLocked = false
 		a.saveConfig()

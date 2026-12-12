@@ -12023,6 +12023,18 @@ func (msgs Messages) LibraryUsedTags() string {
 	return Catalog.Format(msgs.locale, "libraryUsedTags", nil)
 }
 
+// LinkOtherServer says "该内容来自另一个服务器，切换到该服务器后才能打开"
+// in the language the app shows.
+func LinkOtherServer() string {
+	return i18n.Say(func(l string) string { return In(l).LinkOtherServer() })
+}
+
+// LinkOtherServer says "该内容来自另一个服务器，切换到该服务器后才能打开"
+// in the language of msgs.
+func (msgs Messages) LinkOtherServer() string {
+	return Catalog.Format(msgs.locale, "linkOtherServer", nil)
+}
+
 // MigrationAddTarget says "将目标加入书库"
 // in the language the app shows.
 func MigrationAddTarget() string {

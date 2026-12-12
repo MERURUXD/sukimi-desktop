@@ -1086,6 +1086,7 @@
   "libraryUnshelvedCount": "Removed the shelved mark from {count} titles.",
   "libraryUnshelvedOne": "Removed from shelved",
   "libraryUsedTags": "Used tags",
+  "linkOtherServer": "This item is from another server. Switch to that server to open it.",
   "migrationAddTarget": "Add the target to your library",
   "migrationBatchAmbiguous": "{count, plural, one {# result} other {# results}}, choose one",
   "migrationBatchChoose": "Choose",

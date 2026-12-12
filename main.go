@@ -35,6 +35,15 @@ func main() {
 		return
 	}
 	var dial *connect.Dialer
+	// 小组件点按经系统转来的链接：冷启动时可能先于窗口到，先排着，窗口建好后交给界面线程
+	links := make(chan string, 8)
+	mygo.App.OnOpenURL(func(u string) {
+		select {
+		case links <- u:
+		default:
+			log.Printf("链接排不上，丢掉一条")
+		}
+	})
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
@@ -167,6 +176,11 @@ func main() {
 			return applyWindowAndTrayIcon(win, tray, id)
 		}
 		a.start()
+		go func() {
+			for u := range links {
+				win.Update(act(func() { a.openURL(u) }))
+			}
+		}()
 	})
 	err := mygo.App.Run()
 	if dial != nil {
