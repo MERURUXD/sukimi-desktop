@@ -43,7 +43,6 @@ type page struct {
 	upscaleDone     bool
 	upscaleErr      catalogError
 	upscaleRev      uint64
-	upscalePriority int
 	upscaleTargetH  int
 	upscaleLook     pageLook
 }
