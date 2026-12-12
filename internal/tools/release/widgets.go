@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,15 +74,26 @@ func buildWidgets(root string, arches []string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	dev, err := developerDir()
+	if err != nil {
+		return err
+	}
+	protocols := filepath.Join(tmp, "protocols.json")
+	if err := os.WriteFile(protocols, []byte(intentProtocols), 0o644); err != nil {
+		return err
+	}
 	var slicesOut []string
 	for _, arch := range arches {
 		out := filepath.Join(tmp, arch)
 		// 入口须是 Foundation 的 NSExtensionMain（同 Xcode 给扩展加的 -e）：由它按 Info.plist 认出扩展类型再交给 @main 的
 		// WidgetBundle。直接从 WidgetBundle.main 起，ExtensionFoundation 认不出类型，一启动就断言崩溃，小组件库里也就没有它。
-		args := append([]string{"swiftc", "-O", "-parse-as-library", "-application-extension",
+		// 常量表（-emit-const-values-path）供下面提取 App Intents 元数据。
+		args := append([]string{"swiftc", "-O", "-wmo", "-parse-as-library", "-application-extension",
 			"-target", arch + "-apple-macos" + widgetsMinMac, "-module-name", widgetsName,
+			"-emit-const-values-path", out + ".swiftconstvalues",
+			"-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", protocols,
 			"-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-o", out}, sources...)
-		if err := runTool("xcrun", args...); err != nil {
+		if err := runDev(dev, "xcrun", args...); err != nil {
 			return fmt.Errorf("编译小组件扩展（%s）失败: %w", arch, err)
 		}
 		slicesOut = append(slicesOut, out)
@@ -98,13 +110,83 @@ func buildWidgets(root string, arches []string) error {
 	if err := runTool("cp", "-R", filepath.Join(src, "Resources"), filepath.Join(contents, "Resources")); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), widgetsInfoPlist(app.Identifier, app.Version), 0o644); err != nil {
+	if err := extractIntents(dev, tmp, sources, slicesOut[0]+".swiftconstvalues", arches[0], filepath.Join(contents, "Resources")); err != nil {
+		return fmt.Errorf("提取小组件的 App Intents 元数据失败: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), widgetsInfoPlist(app.Identifier, app.Version, buildNumber(time.Now())), 0o644); err != nil {
 		return err
 	}
 	if err := runTool("codesign", "--force", "--sign", "-", "--entitlements", filepath.Join(src, "Entitlements.plist"), appex); err != nil {
 		return err
 	}
 	return checkExtensionEntry(exe)
+}
+
+// 按钮（Button(intent:)）要扩展里带 Metadata.appintents：系统按它找到 AppIntent 再在扩展里执行，少了它按钮点了没反应。
+// Xcode 编译时自动提取，这里照它的步骤：swiftc 按下列协议导出常量表，appintentsmetadataprocessor 读源码与常量表写出元数据。
+// 提取工具只随 Xcode 提供，命令行工具里没有，所以编小组件要装 Xcode。
+const intentProtocols = `["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding",
+"AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider","_IntentValueRepresentable",
+"IntentValueQuery","Resolver","WidgetConfigurationIntent","ControlConfigurationIntent","SetValueIntent"]`
+
+// developerDir 找带 App Intents 提取工具的开发者目录：DEVELOPER_DIR 或 xcode-select 选中的那个有就用它，
+// 否则用 /Applications/Xcode.app（装了 Xcode 但 xcode-select 仍指着命令行工具，是常见情形）。
+func developerDir() (string, error) {
+	var tried []string
+	for _, dir := range []string{os.Getenv("DEVELOPER_DIR"), "/Applications/Xcode.app/Contents/Developer"} {
+		cmd := exec.Command("xcrun", "--find", "appintentsmetadataprocessor")
+		if dir != "" {
+			cmd.Env = append(os.Environ(), "DEVELOPER_DIR="+dir)
+		}
+		if cmd.Run() == nil {
+			return dir, nil
+		}
+		tried = append(tried, cmp.Or(dir, "xcode-select"))
+	}
+	return "", fmt.Errorf("编小组件扩展要 Xcode（App Intents 元数据提取工具只随 Xcode 提供；找过 %s）", strings.Join(tried, "、"))
+}
+
+func extractIntents(dev, tmp string, sources []string, constValues, arch, resources string) error {
+	sourceList, valuesList := filepath.Join(tmp, "sources.txt"), filepath.Join(tmp, "constvalues.txt")
+	if err := os.WriteFile(sourceList, []byte(strings.Join(sources, "\n")+"\n"), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(valuesList, []byte(constValues+"\n"), 0o644); err != nil {
+		return err
+	}
+	query := func(args ...string) (string, error) {
+		cmd := exec.Command("xcrun", args...)
+		if dev != "" {
+			cmd.Env = append(os.Environ(), "DEVELOPER_DIR="+dev)
+		}
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	sdk, err := query("--sdk", "macosx", "--show-sdk-path")
+	if err != nil {
+		return err
+	}
+	swiftc, err := query("--find", "swiftc")
+	if err != nil {
+		return err
+	}
+	xcode, err := query("xcodebuild", "-version")
+	if err != nil {
+		return err
+	}
+	build := xcode[strings.LastIndex(xcode, " ")+1:]
+	toolchain := filepath.Dir(filepath.Dir(filepath.Dir(swiftc))) // …/XcodeDefault.xctoolchain/usr/bin/swiftc
+	if err := runDev(dev, "xcrun", "appintentsmetadataprocessor", "--quiet-warnings",
+		"--output", resources, "--toolchain-dir", toolchain, "--module-name", widgetsName, "--sdk-root", sdk,
+		"--xcode-version", build, "--platform-family", "macOS", "--deployment-target", widgetsMinMac,
+		"--target-triple", arch+"-apple-macos"+widgetsMinMac,
+		"--source-file-list", sourceList, "--swift-const-vals-list", valuesList); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(resources, "Metadata.appintents", "extract.actionsdata")); err != nil {
+		return fmt.Errorf("没有产出 Metadata.appintents: %w", err)
+	}
+	return nil
 }
 
 // checkExtensionEntry 直接运行编好的扩展：入口是 NSExtensionMain 时它认出自己是扩展、拒绝独立运行并退出；
@@ -119,7 +201,13 @@ func checkExtensionEntry(exe string) error {
 	return nil
 }
 
-func widgetsInfoPlist(identifier, version string) []byte {
+// buildNumber 是扩展的 CFBundleVersion，每次打包递增：系统按它判断扩展有没有更新，没变就沿用缓存的小组件列表，
+// 新加的小组件不进小组件库（12-12 实测）。按打包时刻的分钟数取，单调递增即可。
+func buildNumber(t time.Time) string {
+	return fmt.Sprint(t.Unix() / 60)
+}
+
+func widgetsInfoPlist(identifier, version, build string) []byte {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -134,7 +222,7 @@ func widgetsInfoPlist(identifier, version string) []byte {
 	str("CFBundlePackageType", "XPC!")
 	str("CFBundleInfoDictionaryVersion", "6.0")
 	str("CFBundleShortVersionString", version)
-	str("CFBundleVersion", version)
+	str("CFBundleVersion", build)
 	str("CFBundleDevelopmentRegion", "zh-Hans")
 	str("LSMinimumSystemVersion", widgetsMinMac)
 	b.WriteString(`	<key>CFBundleLocalizations</key>
@@ -184,7 +272,15 @@ func pickIdentity(list string) string {
 }
 
 func runTool(name string, args ...string) error {
+	return runDev("", name, args...)
+}
+
+// runDev 在开发者目录 dev（空为系统选中的）下运行工具，输出转到 stderr。
+func runDev(dev, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
+	if dev != "" {
+		cmd.Env = append(os.Environ(), "DEVELOPER_DIR="+dev)
+	}
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()
 }
