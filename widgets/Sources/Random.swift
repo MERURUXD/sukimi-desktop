@@ -158,7 +158,7 @@ struct RandomProvider: AppIntentTimelineProvider {
         entry(.now, config, context)
     }
 
-    // 自动换靠一次排好的条目（往后 24 小时内每个 3 小时档、往后两个零点），不另占刷新额度；
+    // 自动换靠一次排好的条目（往后两个零点，每 3 小时时排满到第二个零点），不另占刷新额度；
     // 零点那条也让「某日的候选」按时出现。主程序写了新快照、点了「换一部」系统都会重取。
     func timeline(for config: RandomConfig, in context: Context) async -> Timeline<RandomEntry> {
         let now = Date.now, cal = Calendar.current
@@ -171,7 +171,7 @@ struct RandomProvider: AppIntentTimelineProvider {
         if config.auto == .every3h {
             let start = entry(now, config, context).cursor?.at ?? now
             var next = start.addingTimeInterval(randomEvery * (now.timeIntervalSince(start) / randomEvery).rounded(.down) + randomEvery)
-            while next < now.addingTimeInterval(86400) {
+            while next < midnight {
                 dates.insert(next)
                 next = next.addingTimeInterval(randomEvery)
             }

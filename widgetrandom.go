@@ -68,19 +68,25 @@ func (a *app) writeRandomWidget() {
 		a.writeRandom(writes, in)
 		return
 	}
-	s, ctx := a.conn, a.sessionCtx
-	a.bangumiLater(func() func() {
+	// 取评分到写下快照整段算一次在写的快照：退出时等它（quitWait 封顶），不然第一次退出后小组件还是旧池子。
+	// 不经 later：会话换了它就不回调，计数减不回来
+	s, ctx, session := a.conn, a.sessionCtx, a.gen
+	a.widgetWrites++
+	a.bangumiWork.Add(1)
+	go func() {
 		bgms := randomBangumi(ctx, s, store, serverID, writes, msgs)
-		return func() {
-			if gen != a.randomGen {
-				return
+		a.bangumiWork.Done()
+		a.post(func() {
+			if gen == a.randomGen && session == a.gen {
+				for i := range writes {
+					writes[i].item.Bgm = bgms[i]
+				}
+				a.writeRandom(writes, in)
 			}
-			for i := range writes {
-				writes[i].item.Bgm = bgms[i]
-			}
-			a.writeRandom(writes, in)
-		}
-	})
+			a.widgetWrites--
+			a.finishTrackingQuit()
+		})
+	}()
 }
 
 // randomBangumi 在后台按顺序取池里每部的评分：绑了追踪的取那个条目，其余按书名匹配（手动选定的照旧）。

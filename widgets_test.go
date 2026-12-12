@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -579,4 +581,45 @@ func TestWidgetLinkFallsBackToBangumiMatch(t *testing.T) {
 	if h.a.trackSheet.kind != trackSheetBgmSearch {
 		t.Fatalf("没有条目时打开了 %v", h.a.trackSheet.kind)
 	}
+}
+
+func TestRandomWidgetRatingsCountAsPendingWrite(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	notStartedWorks(h)
+	gate := make(chan struct{})
+	var hit atomic.Int32
+	fakePublicBangumi(t, h, func(rw http.ResponseWriter, r *http.Request) {
+		hit.Add(1)
+		<-gate
+		http.NotFound(rw, r)
+	})
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			close(gate)
+		}
+	}
+	t.Cleanup(release)
+	h.connect()
+	h.until("开始取评分、其余小组件写完", func() bool {
+		_, c := w.read()
+		_, u := w.readUpdates()
+		_, s := readKind[widgetsnap.StatsData](w, widgetsnap.Stats)
+		p := h.a.homePage
+		return hit.Load() > 0 && c && u && s && !p.loading && !p.week.loading && !p.stats.loading
+	})
+	// 其余快照可能还在重写：等到只剩一份，再给它们一点时间写完
+	h.until("其余快照写完", func() bool { return h.a.widgetWrites <= 1 })
+	time.Sleep(300 * time.Millisecond)
+	h.settle()
+	if !h.a.widgetsPending() {
+		t.Fatal("评分还在取就不等「随机推荐」退出了")
+	}
+	release()
+	h.until("评分取完、快照写下", func() bool {
+		_, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+		return ok && !h.a.widgetsPending()
+	})
 }
