@@ -91,3 +91,59 @@ func TestDeepLinkToMissingChapterOpensDetail(t *testing.T) {
 	h.a.openURL("sukimi://manga?id=2&acct=" + linkAccount(h.a.account))
 	h.until("详情页", func() bool { d := h.a.shownDetail(); return d != nil && d.m.id == 2 })
 }
+
+func TestNewerLinkCancelsPendingRead(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	read := func(m, k int) string {
+		return fmt.Sprintf("sukimi://read?manga=%d&chapter=%d&acct=%s", m, apitest.ChapterID(m, k), linkAccount(h.a.account))
+	}
+	// 同一帧里连点两下：前一条还在取章节列表
+	act(func() {
+		h.a.openURL(read(1, 2))
+		h.a.openURL("sukimi://library")
+	})()
+	h.tt.Advance(time.Second)
+	h.until("停在书库", func() bool { return h.a.screen == screenMain && h.a.section == sectionLib })
+	h.tt.Advance(time.Second)
+	if h.a.screen != screenMain || h.a.shownDetail() != nil {
+		t.Fatalf("作废的链接不该再开阅读器或详情：screen=%v detail=%v", h.a.screen, h.a.shownDetail() != nil)
+	}
+
+	act(func() {
+		h.a.openURL(read(1, 2))
+		h.a.openURL(read(2, 1))
+	})()
+	h.until("开后一条", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 2 · 第 1 话") })
+	h.tt.Advance(time.Second)
+	if h.a.screen != screenReader || !h.tt.HasText("虚构作品 2 · 第 1 话") {
+		t.Fatalf("前一条作废后不该落到它的详情页：screen=%v", h.a.screen)
+	}
+}
+
+func TestLinkInOfflineReaderWaitsForReconnect(t *testing.T) {
+	heavyTest(t)
+	h, id := offlineHarness(t)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+	link := fmt.Sprintf("sukimi://read?manga=2&chapter=%d&acct=%s", id, linkAccount(h.a.account))
+
+	h.down.Store(true)
+	act(func() { h.a.connect() })()
+	h.until("离线书架", func() bool { return h.a.screen == screenOffline })
+	h.click("虚构作品 2")
+	h.click(zh.OfflineChapterUnread("第 3 话"))
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
+	act(func() { h.a.openURL(link) })()
+	h.tt.Advance(time.Second)
+	if h.a.screen != screenReader || h.a.pendingLink == nil {
+		t.Fatalf("离线阅读时链接应留到连上后：screen=%v pending=%v", h.a.screen, h.a.pendingLink != nil)
+	}
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("书架", func() bool { return h.tt.HasText(zh.OfflineReconnect()) })
+	h.down.Store(false)
+	h.click(zh.OfflineReconnect())
+	h.until("连上后开链接那一话", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 2 · 第 3 话") })
+}

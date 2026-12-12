@@ -83,7 +83,7 @@ func linkAccount(acct backend.Account) string {
 	return ""
 }
 
-// openURL 应系统转来的链接：先把窗口叫出来；还没进主界面就记下，进了再走（只留最后一条）。
+// openURL 应系统转来的链接：先把窗口叫出来；没连着服务端（含离线书架里的阅读器）就记下，进了主界面再走（只留最后一条）。
 func (a *app) openURL(raw string) {
 	l, ok := parseDeepLink(raw)
 	if !ok {
@@ -93,10 +93,9 @@ func (a *app) openURL(raw string) {
 	if a.shell.show != nil {
 		a.shell.show()
 	}
-	switch a.screen {
-	case screenMain, screenReader:
+	if a.conn != nil && (a.screen == screenMain || a.screen == screenReader) {
 		a.followLink(l)
-	default:
+	} else {
 		a.pendingLink = &l
 	}
 }
@@ -109,6 +108,8 @@ func (a *app) followPendingLink() {
 }
 
 func (a *app) followLink(l deepLink) {
+	// 新链接作废还在取章节、等着开阅读器的请求（含上一条链接的）
+	a.readerRequest++
 	if a.screen == screenReader {
 		a.leaveReader()
 	}
@@ -134,12 +135,15 @@ func (a *app) followLink(l deepLink) {
 		return
 	}
 	from := entryKey(entryWidget, m.id)
+	var request int
 	a.detailForReading(m, l.chapter, from, func() {
-		// 那一话已删掉或换了编号、取不到章节列表：落到详情页，详情页自己报连不上
-		if a.screen == screenMain && !a.libraryWriting {
+		// 那一话已删掉或换了编号、取不到章节列表：落到详情页，详情页自己报连不上。
+		// 被更新的操作作废时 failed 也会来，此时不动
+		if request == a.readerRequest && a.screen == screenMain && !a.libraryWriting {
 			a.openDetailFrom(m, l.back)
 		}
 	}, func(d *detail) {
 		a.openChapterAlone(d, d.indexOf(l.chapter), from)
 	})
+	request = a.readerRequest
 }
