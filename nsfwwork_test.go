@@ -28,7 +28,7 @@ func nsfwWorkFixture() *app {
 	}
 }
 
-func TestWorkNSFWInheritsAcrossMembersAndProtectsActualSource(t *testing.T) {
+func TestWorkNSFWInheritsAcrossMembersAndRespectsRelease(t *testing.T) {
 	a := nsfwWorkFixture()
 	first := &manga{id: 1, source: "11"}
 	second := &manga{id: 2, source: "22", categories: []int{4}}
@@ -64,13 +64,14 @@ func TestWorkNSFWInheritsAcrossMembersAndProtectsActualSource(t *testing.T) {
 	}
 
 	group.Values[marks.NSFW] = "0"
+	group.HiddenCoverMangaIDs = []int{3}
 	fromWarnedSource := &manga{id: first.id, source: "44"}
 	if a.allNSFW(members) || a.homeHidden(first) || a.nsfwBlurred(second) {
 		t.Error("作品级放行应覆盖聚合判定")
 	}
 	for _, m := range []*manga{uncollected, fromWarnedSource} {
-		if a.homeHidden(m) || !a.nsfwBlurred(m) || a.nsfwReason(m) != marks.NotNSFW {
-			t.Errorf("成员 %d 的实际封面应受整源警告保护，作品标记仍为放行", m.id)
+		if a.homeHidden(m) || a.nsfwBlurred(m) || a.nsfwReason(m) != marks.NotNSFW {
+			t.Errorf("成员 %d 的实际封面未遵循作品放行", m.id)
 		}
 	}
 	group.PrimaryMangaID = second.id
