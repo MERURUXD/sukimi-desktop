@@ -50,6 +50,7 @@ type coreMLSession struct {
 	inName  *byte
 	outName *byte
 	inHalf  []uint16
+	outSide int
 
 	errorMessage       func(uintptr) string
 	releaseStatus      func(uintptr)
@@ -66,27 +67,27 @@ type coreMLSession struct {
 	run                func(uintptr, uintptr, **byte, *uintptr, uintptr, **byte, uintptr, *uintptr) uintptr
 }
 
-func openORTTileSession(_, modelPath string, gpuID int) (tileSession, error) {
+func openORTTileSession(pluginDir, modelPath string, gpuID int) (tileSession, error) {
 	if gpuID != GPUAuto {
 		return nil, errors.ErrUnsupported
 	}
-	return openCoreMLSession(coreMLRuntimePath(), modelPath)
+	return openCoreMLSession(coreMLRuntimePath(), pluginDir, modelPath)
 }
 
-func openCoreMLSession(libraryPath, modelPath string) (*coreMLSession, error) {
+func openCoreMLSession(libraryPath, pluginDir, modelPath string) (*coreMLSession, error) {
 	lib, err := purego.Dlopen(libraryPath, purego.RTLD_LOCAL|purego.RTLD_NOW)
 	if err != nil {
 		return nil, fmt.Errorf("upscale: load Core ML runtime: %w", err)
 	}
 	s := &coreMLSession{library: lib}
-	if err := s.open(modelPath); err != nil {
+	if err := s.open(pluginDir, modelPath); err != nil {
 		s.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *coreMLSession) open(modelPath string) error {
+func (s *coreMLSession) open(pluginDir, modelPath string) error {
 	symbol, err := purego.Dlsym(s.library, "OrtGetApiBase")
 	if err != nil {
 		return err
@@ -163,8 +164,15 @@ func (s *coreMLSession) open(modelPath string) error {
 	if err := s.check(addConfig(opts, "session.disable_cpu_ep_fallback", "1")); err != nil {
 		return err
 	}
-	keys := [...]*byte{cString("ModelFormat"), cString("RequireStaticInputShapes"), cString("MLComputeUnits")}
-	values := [...]*byte{cString(coreMLModelFormat), cString("1"), cString(coreMLComputeUnits)}
+	keys := []*byte{cString("ModelFormat"), cString("RequireStaticInputShapes"), cString("MLComputeUnits")}
+	values := []*byte{cString(coreMLModelFormat), cString("1"), cString(coreMLComputeUnits)}
+	s.outSide = coreMLTile * coreMLScale
+	if filepath.Base(modelPath) == filepath.Base(waifuFile) {
+		s.outSide = swinV3OutTile
+		keys = append(keys, cString("ModelCacheDirectory"))
+		cache := filepath.Join(waifuCacheDir(filepath.Dir(pluginDir)), coreMLRuntimeVersion)
+		values = append(values, cString(cache))
+	}
 	if err := s.check(appendEP(opts, "CoreML", &keys[0], &values[0], uintptr(len(keys)))); err != nil {
 		return err
 	}
@@ -236,7 +244,7 @@ func (s *coreMLSession) RunTile(ctx context.Context, inSide, outSide int, in, ou
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if inSide != coreMLTile || outSide != coreMLTile*coreMLScale || len(in) != 3*inSide*inSide || len(out) != 3*outSide*outSide {
+	if inSide != coreMLTile || outSide != s.outSide || len(in) != 3*inSide*inSide || len(out) != 3*outSide*outSide {
 		return errors.New("upscale: invalid Core ML tile dimensions")
 	}
 	for i, v := range in {
@@ -258,6 +266,9 @@ func (s *coreMLSession) RunTile(ctx context.Context, inSide, outSide int, in, ou
 		return err
 	}
 	for i, v := range values {
+		if v&0x7c00 == 0x7c00 {
+			return errors.New("upscale: non-finite Core ML output")
+		}
 		out[i] = float16ToFloat32(v)
 	}
 	return nil

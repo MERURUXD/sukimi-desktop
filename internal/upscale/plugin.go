@@ -147,11 +147,15 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 			return EngineInstall{}, false
 		}
 	}
+	size := dirSize(dir)
+	if id == EngineCoreMLWaifu {
+		size += dirSize(waifuCacheDir(m.root))
+	}
 	return EngineInstall{
 		Spec:      spec,
 		Dir:       dir,
 		ExePath:   exePath,
-		SizeBytes: dirSize(dir),
+		SizeBytes: size,
 	}, true
 }
 
@@ -257,6 +261,23 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 			return err
 		}
 	}
+	if spec.ID == EngineCoreMLWaifu && spec.zipModel != nil {
+		// A killed worker can leave a partially compiled cache without a manifest.
+		if _, ok := m.Installed(spec.ID); !ok {
+			cache := waifuCacheDir(m.root)
+			if err := os.RemoveAll(cache); err != nil {
+				return err
+			}
+			defer func() {
+				if removeStage {
+					os.RemoveAll(cache)
+				}
+			}()
+		}
+		if err := prepareWaifu(ctx, stageDir, filepath.Join(stageDir, waifuFile)); err != nil {
+			return err
+		}
+	}
 	if err := validateAndStamp(stageDir, spec); err != nil {
 		return err
 	}
@@ -283,6 +304,11 @@ func (m *Manager) Uninstall(id EngineID) error {
 	}
 	defer m.release(id)
 
+	if id == EngineCoreMLWaifu {
+		if err := os.RemoveAll(waifuCacheDir(m.root)); err != nil {
+			return err
+		}
+	}
 	target := m.engineDir(id)
 	if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -310,7 +336,14 @@ func (m *Manager) SweepStale() {
 	cutoff := time.Now().Add(-staleAge)
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, ".dl-") && !strings.HasPrefix(name, ".stage-") &&
+		if name == filepath.Base(waifuCacheDir(m.root)) {
+			if _, known := m.spec(EngineCoreMLWaifu); !known {
+				continue
+			}
+			if _, installed := m.Installed(EngineCoreMLWaifu); installed {
+				continue
+			}
+		} else if !strings.HasPrefix(name, ".dl-") && !strings.HasPrefix(name, ".stage-") &&
 			!strings.HasPrefix(name, ".old-") && !strings.HasPrefix(name, ".trash-") {
 			continue
 		}
@@ -337,6 +370,7 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 	}
 	defer res.Body.Close()
 
+	var skip int64
 	body := io.Reader(res.Body)
 	limit, total := int64(MaxArchiveBytes), res.ContentLength
 	if part := spec.zipModel; part != nil {
@@ -349,9 +383,9 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 			}
 		case http.StatusOK:
 			// A proxy may ignore Range. Read only through the selected member.
-			if _, err := io.CopyN(io.Discard, body, part.offset); err != nil {
-				return err
-			}
+			skip = part.offset
+			total += skip
+			limit = total
 			body = io.LimitReader(body, limit)
 		default:
 			return fmt.Errorf("upscale: download failed with HTTP %d", res.StatusCode)
@@ -379,10 +413,12 @@ func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.
 			if done > limit {
 				return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, limit)
 			}
-			if _, err := dst.Write(buf[:n]); err != nil {
+			start := min(skip, int64(n))
+			skip -= start
+			if _, err := dst.Write(buf[start:n]); err != nil {
 				return err
 			}
-			hasher.Write(buf[:n])
+			hasher.Write(buf[start:n])
 			if onProgress != nil {
 				onProgress(done, total)
 			}

@@ -511,6 +511,9 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	})
 
 	// 2. 安装后模型档位选择出现，支持在轻量档与默认均衡档之间切换
+	if !h.tt.HasText(zh.SettingsUpscaleModelHint()) {
+		t.Fatal("DirectML 应保留第三档安装提示")
+	}
 	modelPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	scrollInto(h, modelPicker)
 	pickMenu(h, modelPicker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
@@ -552,42 +555,101 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	h.until("基础引擎已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineDirectML] })
 }
 
-func TestSettingsCoreMLInstallsAndRemovesSPAN(t *testing.T) {
+func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.cacheRoot = t.TempDir()
 
-	data, digest := makeTestAnimeSharpPayload()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(data)
-	}))
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	const modelPath = "models/ij-span.onnx"
-	spec := upscale.EngineSpec{
-		ID: upscale.EngineCoreML, Version: "test", URL: srv.URL,
-		SHA256: digest, ArchiveBytes: int64(len(data)),
-		SingleFile: modelPath, RequiredFiles: []string{modelPath},
+	model := func(id upscale.EngineID, size int) upscale.EngineSpec {
+		data := bytes.Repeat([]byte{1}, size)
+		sum := sha256.Sum256(data)
+		path := "models/" + string(id) + ".onnx"
+		mux.HandleFunc("/"+path, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) })
+		return upscale.EngineSpec{
+			ID: id, Version: "test", URL: srv.URL + "/" + path,
+			SHA256: hex.EncodeToString(sum[:]), ArchiveBytes: int64(size),
+			SingleFile: path, RequiredFiles: []string{path},
+		}
 	}
-	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{spec})
+	span := model(upscale.EngineCoreML, 1024)
+	waifu := model(upscale.EngineCoreMLWaifu, 1<<20)
+	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{span, waifu})
 	h.openSettings(zh.SettingsTabRead())
-	install := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))
-	scrollInto(h, install)
-	if !h.tt.HasText(zh.SettingsUpscaleEngineCoreML()) || h.tt.HasText(zh.SettingsUpscaleEngineDirectML()) {
-		t.Fatal("Core ML 设置应只显示该平台支持的超分插件")
+	if !h.tt.HasText(zh.SettingsUpscaleEngineCoreML()) || !h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifu()) ||
+		!h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleEngineDirectML()) {
+		t.Fatal("Core ML 设置应显示两款独立模型和首次编译提示")
 	}
-	h.click(install)
-	h.until("模型下载完成", func() bool {
-		return h.a.upscaleInstalled()[upscale.EngineCoreML] && h.tt.HasText(zh.SettingsUpscaleUninstall())
-	})
+	install := func(spec upscale.EngineSpec) {
+		t.Helper()
+		button := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))
+		scrollInto(h, button)
+		h.click(button)
+		h.until("模型下载完成", func() bool {
+			return h.a.upscaleInstalled()[spec.ID] && h.tt.HasText(zh.SettingsUpscaleUninstall())
+		})
+	}
+	install(waifu)
 	if h.tt.HasText(zh.SettingsUpscaleModel()) {
-		t.Fatal("单个模型无需显示选择器")
+		t.Fatal("仅安装 Waifu2x 时无需显示选择器")
 	}
+	enhance := zh.SettingsPickerAria(zh.SettingsReaderEnhance(), zh.ReaderEnhanceOff())
+	scrollInto(h, enhance)
+	pickMenu(h, enhance, zh.ReaderEnhanceAuto())
+	if savedConfig(h).readerEnhance() != enhanceAuto {
+		t.Fatal("仅安装 Waifu2x 时应能开启自动增强")
+	}
+	install(span)
+	if h.tt.HasText(zh.SettingsUpscaleModelHint()) {
+		t.Fatal("Core ML 不应提示安装第三档模型")
+	}
+	picker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
+	scrollInto(h, picker)
+	pickMenu(h, picker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
+	if got := savedConfig(h).upscaleModel(); got != upscale.ModelIJaNaiV3SPAN {
+		t.Fatalf("切换至 SPAN 后保存的模型为 %q", got)
+	}
+	spanPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelIJaNaiV3SPAN())
+	pickMenu(h, spanPicker, zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
+	if got := savedConfig(h).UpscaleModel; got != "" {
+		t.Fatalf("切回 Waifu2x 后应恢复默认值，实际为 %q", got)
+	}
+	act(func() { h.a.uninstallEngine(waifu.ID) })()
+	h.tt.Frame()
+	if !h.a.upscaleInstalled()[span.ID] || h.tt.HasText(zh.SettingsUpscaleModel()) {
+		t.Fatal("卸载 Waifu2x 后应保留 SPAN 并隐藏选择器")
+	}
+	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
-	h.until("模型已卸载", func() bool {
-		return !h.a.upscaleInstalled()[upscale.EngineCoreML] && h.tt.HasText(install)
+	h.until("SPAN 已卸载", func() bool {
+		return !h.a.upscaleInstalled()[span.ID] && h.tt.HasText(zh.SettingsUpscaleInstall(sizeText(zh, span.ArchiveBytes)))
 	})
+}
+
+func TestUpscaleCoreMLReaderModel(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	h.click(zh.ReaderSettings())
+	panelTab(h, zh.ReaderTabPicture())
+	pickMenu(h, zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff()), zh.ReaderEnhanceAI())
+	shows := func(label string) {
+		t.Helper()
+		h.until(label, func() bool { return h.tt.HasExactText(zh.ReaderUpscaleStatusDone(label)) })
+	}
+	shows(zh.SettingsUpscaleModelWaifu2xV3Art())
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreML: true}
+	act(h.a.syncReaderUpscale)()
+	shows(zh.SettingsUpscaleModelIJaNaiV3SPAN())
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreML: true, upscale.EngineCoreMLWaifu: true}
+	act(h.a.syncReaderUpscale)()
+	shows(zh.SettingsUpscaleModelWaifu2xV3Art())
+	act(func() { h.a.setUpscaleModel(string(upscale.ModelIJaNaiV3SPAN)) })()
+	shows(zh.SettingsUpscaleModelIJaNaiV3SPAN())
 }
 
 func TestUpscaleModelOptionsTiers(t *testing.T) {
