@@ -1,6 +1,10 @@
 package main
 
-import "github.com/MERURUXD/sukimi-desktop/internal/backend"
+import (
+	"maps"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
 
 // 浏览页快照：最近一次取到的图源和扩展列表各存一份。浏览页第一次建出来时先按它们列出，
 // 同时发出的查询取回后替换。只用来显示：全局搜索等图源列表取到最新的（srcState.loaded）才开始，
@@ -8,7 +12,7 @@ import "github.com/MERURUXD/sukimi-desktop/internal/backend"
 const (
 	sourcesSnapName    = "browse/sources"
 	extensionsSnapName = "browse/extensions"
-	browseSnapFormat   = "2"
+	browseSnapFormat   = "3"
 )
 
 func browseSnapVersion(kind backend.Kind) string { return snapVersion(kind, browseSnapFormat) }
@@ -20,6 +24,18 @@ func (a *app) takeSources(b *browse, r []backend.Source, err error) {
 		a.searchSources(a.search) // 全局搜索在等图源列表
 	}
 	if err == nil {
+		// 插件安装或更新后，书库和未安装来源的快照可能仍是旧的。
+		adult := maps.Clone(a.marks.adult)
+		if adult == nil {
+			adult = map[string]bool{}
+		}
+		for _, s := range r {
+			adult[s.ID] = s.Rating == backend.Adult
+		}
+		if !maps.Equal(a.marks.adult, adult) {
+			a.marks.adult = adult
+			a.marks.rev++
+		}
 		a.saveSnap(sourcesSnapName, browseSnapVersion(a.kind()), r)
 	}
 }

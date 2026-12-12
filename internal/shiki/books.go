@@ -26,16 +26,16 @@ func (s *Session) Library(ctx context.Context) (backend.Library, error) {
 	if err != nil {
 		return backend.Library{}, err
 	}
-	names, err := s.sourceNames(ctx)
+	catalog, err := s.sourceCatalog(ctx)
 	if err != nil {
 		return backend.Library{}, err
 	}
-	out := backend.Library{Manga: make([]backend.Manga, len(lib.Entries))}
+	out := backend.Library{AdultSources: catalog.adult, Manga: make([]backend.Manga, len(lib.Entries))}
 	for _, c := range categoriesOf(lib.Categories, meta) {
 		out.Categories = append(out.Categories, c.Category)
 	}
 	for i, e := range lib.Entries {
-		out.Manga[i] = libraryMangaOf(e, names, meta)
+		out.Manga[i] = libraryMangaOf(e, catalog.names, meta)
 	}
 	return out, nil
 }
@@ -76,28 +76,37 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 	return m
 }
 
-// sourceNames 是各图源的名字：书库条目只带图源 ID。
-// sourceNames 只给作品配上图源名，是附带的：图源列表一时取不到时用上次取到的（没有就不带名字），
-// 不让书库、继续阅读、下载队列跟着整份报错。
+type sourceCatalog struct {
+	names map[int64]string
+	adult map[string]bool
+}
+
 func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
-	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
+	catalog, err := s.sourceCatalog(ctx)
+	return catalog.names, err
+}
+
+// 书库还需要未安装来源的分级。图源列表暂时不可用时沿用上一次结果。
+func (s *Session) sourceCatalog(ctx context.Context) (sourceCatalog, error) {
+	sources, err := s.ratedSources(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return sourceCatalog{}, ctx.Err()
 		}
-		log.Printf("取不到图源名，先用上次的：%v", err)
+		log.Printf("取不到图源列表，先用上次的：%v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.names, nil
+		return s.catalog, nil
 	}
-	names := make(map[int64]string, len(sources))
+	catalog := sourceCatalog{names: make(map[int64]string, len(sources)), adult: make(map[string]bool)}
 	for _, src := range sources {
-		names[src.ID] = src.Name
+		catalog.names[src.ID] = src.Name
+		catalog.adult[strconv.FormatInt(src.ID, 10)] = contentRating(src.Rating, src.NSFW) == backend.Adult
 	}
 	s.mu.Lock()
-	s.names = names
+	s.catalog = catalog
 	s.mu.Unlock()
-	return names, nil
+	return catalog, nil
 }
 
 // MangaDetail 遇到还没从图源取过详情的漫画（浏览里新出现的只有列表给的标题和封面）就去图源取，

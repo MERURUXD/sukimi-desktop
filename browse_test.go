@@ -35,7 +35,7 @@ func (h *harness) openExtensions() {
 func browseShown(h *harness) []string {
 	var out []string
 	b := h.a.browse
-	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b)), h.a.nsfwMarks().Sources) {
+	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b)), h.a.nsfwMarks()) {
 		switch {
 		case r.group != "":
 			out = append(out, "#"+browseGroupTitle(locales.In("zh-Hans"), r.group))
@@ -50,7 +50,7 @@ func browseShown(h *harness) []string {
 
 func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	h := browseHarness(t)
-	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "竹林书屋", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "Comic Atlas", "#" + zh.BrowseLanguageMultiple(), "本地漫画"}
+	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "竹林书屋", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "#" + zh.BrowseLanguageMultiple(), "本地漫画", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageEnglish()), "Comic Atlas"}
 	if got := browseShown(h); !slices.Equal(got, want) {
 		t.Errorf("图源 %q，应为 %q", got, want)
 	}
@@ -142,6 +142,23 @@ func TestBrowseExtensionLanguages(t *testing.T) {
 	}
 }
 
+func TestBrowseRatingBadges(t *testing.T) {
+	sources := sourcesOf([]backend.Source{{Rating: backend.Safe}, {Rating: backend.Mixed}})
+	exts := extensionsOf([]backend.Extension{{Rating: backend.Adult}})
+	tt := newTester(func() {
+		ui.Row().Children(func() {
+			for _, src := range sources {
+				ratingTag(zh, src.rating)
+			}
+			ratingTag(zh, exts[0].rating)
+		})
+	})
+	tt.Frame()
+	if tt.HasText(zh.BrowseRatingSafe()) || !tt.HasText(zh.BrowseRatingMixed()) || !tt.HasText(zh.BrowseRatingAdult()) {
+		t.Fatalf("分级徽标不符：%q", tt.Texts())
+	}
+}
+
 func TestSourcePagePagesSearchAndBack(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
@@ -215,7 +232,7 @@ func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {
 	h.click(zh.NavBrowse())
 	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	got := browseShown(h)
-	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "Comic Atlas", "#" + zh.BrowseLanguageMultiple(), "本地漫画", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageChinese()), "竹林书屋"}
+	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "#" + zh.BrowseLanguageMultiple(), "本地漫画", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageChinese()), "竹林书屋", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageEnglish()), "Comic Atlas"}
 	if !slices.Equal(got, want) {
 		t.Errorf("图源 %q，应为 %q", got, want)
 	}
@@ -229,7 +246,7 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		{id: "0", name: "Local source", lang: "localsourcelang"},
 	}}
 	var sourceGroups []string
-	for _, row := range b.rows(nil, nil, nil) {
+	for _, row := range b.rows(nil, nil, marks.NSFWMarks{}) {
 		if row.group != "" {
 			sourceGroups = append(sourceGroups, row.group)
 		}
@@ -244,7 +261,7 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		t.Fatalf("图源组代码 %q，应为 %q", sourceGroups, wantSourceGroups)
 	}
 	sourceGroups = sourceGroups[:0]
-	for _, row := range b.rows(nil, nil, map[string]bool{"1": true}) {
+	for _, row := range b.rows(nil, nil, marks.NSFWMarks{Sources: map[string]bool{"1": true}}) {
 		if row.group != "" {
 			sourceGroups = append(sourceGroups, row.group)
 		}
@@ -265,7 +282,7 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		{pkg: "available", name: "Available", lang: "en"},
 	}}
 	var extensionGroups []string
-	for _, row := range b.rows(nil, nil, nil) {
+	for _, row := range b.rows(nil, nil, marks.NSFWMarks{}) {
 		if row.group != "" {
 			extensionGroups = append(extensionGroups, row.group)
 		}

@@ -135,3 +135,78 @@ func TestWorkNSFWFlightBlursPendingCoverOnFirstFrame(t *testing.T) {
 		t.Fatalf("状态就绪后非 NSFW 飞行封面仍模糊：红 %d，蓝 %d", red, blue)
 	}
 }
+
+func TestWorkNSFWSourceOverrideAndPendingFilter(t *testing.T) {
+	a := nsfwWorkFixture()
+	m := &manga{id: 1, source: "11"}
+	a.mangas = []*manga{m}
+	a.shelf.category = allCategories
+	a.shelf.filter.nsfw = triOnly
+	a.marks.personal.adult = map[string]bool{"22": true}
+	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Sources: map[int]string{1: "11", 2: "22"}, Values: map[string]string{}}
+	a.marks.personal.groups = map[int]*backend.WorkMarkGroup{1: group, 2: group}
+	check := func(want bool) {
+		t.Helper()
+		a.marks.rev++
+		a.refreshShelf()
+		if a.isNSFW(m) != want || (len(a.visible) > 0) != want || a.homeHidden(m) != want || a.nsfwBlurred(m) != want {
+			t.Fatalf("期望 NSFW=%v，实际原因 %v，筛选 %d", want, a.nsfwReason(m), len(a.visible))
+		}
+	}
+	a.refreshShelf()
+	if a.isNSFW(m) || len(a.visible) != 0 || !a.nsfwBlurred(m) || !a.homeHidden(m) {
+		t.Fatal("未取得快照时应保护封面且不命中筛选")
+	}
+	a.marks.personal.ready = true
+	check(true)
+	key := marks.NSFWSourceKey("22")
+	a.marks.values[key] = "0"
+	check(false)
+	m.categories = []int{3}
+	a.marks.values[marks.NSFWCategoryKey(3)] = "1"
+	check(true)
+	group.Values[marks.NSFW] = "0"
+	delete(a.marks.values, key)
+	check(false)
+	group.Values[marks.NSFW] = "1"
+	check(true)
+}
+
+func TestNSFWFreshCatalogOverridesOldWorkRatings(t *testing.T) {
+	a := nsfwWorkFixture()
+	a.marks.personal.ready = true
+	a.marks.personal.adult = map[string]bool{"22": true, "33": true}
+	a.marks.adult = map[string]bool{"11": true, "22": false}
+	if !a.isNSFW(&manga{id: 1, source: "11"}) || a.isNSFW(&manga{id: 2, source: "22"}) || !a.isNSFW(&manga{id: 3, source: "33"}) {
+		t.Fatal("已更新的图源使用最新分级，列表外的成员沿用作品快照")
+	}
+}
+
+func TestWorkNSFWFailedSnapshotAndRetry(t *testing.T) {
+	callbacks := make(chan func(), 4)
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(f func()) { callbacks <- f })
+	t.Cleanup(a.stop)
+	b := &workMarkUIBackend{snapshotErr: backend.ErrIncomplete}
+	a.conn = b
+	a.marks.user = new(1)
+	a.libraryLoaded = true
+	a.shelf.category = allCategories
+	a.shelf.filter.nsfw = triOnly
+	m := &manga{id: 1, source: "11"}
+	a.mangas = []*manga{m}
+	reload := func() {
+		a.loadPersonalMarks()
+		applyWorkMarkUICallback(t, callbacks)
+		a.refreshShelf()
+	}
+	reload()
+	if a.nsfwKnown() || !a.nsfwBlurred(m) || len(a.visible) != 0 || a.isNSFW(m) {
+		t.Fatal("加载失败时不能将临时保护当成真实标记")
+	}
+	b.snapshotErr = nil
+	b.snapshot.Values = map[string]string{marks.NSFWMangaKey(m.id): "1"}
+	reload()
+	if !a.nsfwKnown() || len(a.visible) != 1 || !a.isNSFW(m) {
+		t.Fatal("重试成功后未更新筛选")
+	}
+}

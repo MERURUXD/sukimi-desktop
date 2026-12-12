@@ -229,7 +229,7 @@ func (a *app) noticeCoverShown(m *manga) bool {
 		return false
 	}
 	// 整个分类标为 NSFW 要靠书库对象里的分类才判断得出
-	return a.mangaByID(m.id) != nil && !a.isNSFW(m)
+	return a.nsfwKnown() && a.mangaByID(m.id) != nil && !a.isNSFW(m)
 }
 
 // noticeImage 把封面缩到通知图标用得上的大小并统一转成 PNG（服务端封面可能是系统通知不认的 WebP）；解不开返回 nil。

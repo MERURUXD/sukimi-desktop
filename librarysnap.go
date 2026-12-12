@@ -17,7 +17,7 @@ import (
 const (
 	librarySnapName = "library"
 	// librarySnapFormat 在 backend.Library 的字段改了时加一
-	librarySnapFormat = "2"
+	librarySnapFormat = "3"
 )
 
 // kind 是当前连着的后端种类，没连上（离线书架）时为空，对不上任何已存的快照。
@@ -99,7 +99,7 @@ func (a *app) showLibrarySnap() {
 			if query != a.libraryQuery || a.libraryLoaded {
 				return
 			}
-			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
+			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
 			a.libraryLoaded, a.libraryStale = true, true
 			a.libraryRev++
 			a.startCoverWorkers()

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,14 +15,16 @@ import (
 type source struct {
 	id, name, lang, icon string
 	ext, version         string
-	latest, nsfw         bool
+	latest               bool
+	rating               backend.ContentRating
 }
 
 func (s source) local() bool { return s.id == "0" }
 
 type extension struct {
 	pkg, name, lang, version, icon string // pkg 是服务端给的扩展 ID
-	installed, update, nsfw        bool
+	installed, update              bool
+	rating                         backend.ContentRating
 }
 
 type browse struct {
@@ -230,8 +233,8 @@ func (b *browse) match(name string) bool {
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
-// nsfw 为用户标为 NSFW 的图源：按语言另成分组排在普通分组之后（对齐网页版）。
-func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow {
+// 按整源标记的生效结果分组，徽标始终显示图源自身的分级。
+func (b *browse) rows(pins, extLangs []string, nsfw marks.NSFWMarks) []browseRow {
 	var out []browseRow
 	group := func(code string, rows []browseRow, all bool) {
 		if len(rows) > 0 {
@@ -253,7 +256,7 @@ func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow
 				continue
 			}
 			g := langGroup(s.lang)
-			if nsfw[s.id] && !s.local() {
+			if nsfw.SourceMarked(s.id) && !s.local() {
 				nsfwByLang[g] = append(nsfwByLang[g], browseRow{src: s})
 				nsfwOrder = append(nsfwOrder, g)
 				continue
@@ -329,7 +332,7 @@ func (a *app) browseView() {
 		scroll := b.list.state()
 		rowsMemo := ui.NewMemoFunc(func() []browseListRow {
 			epoch.Get()
-			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks())
 			out := make([]browseListRow, 0, 2+len(data))
 			out = append(out, browseListRow{key: browseRowKey{tag: 0}, kind: 0})
 			for i, r := range data {
@@ -376,7 +379,7 @@ func (a *app) browseView() {
 					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 						ui.Dynamic(func() {
 							epoch.Get()
-							data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+							data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks())
 							state := b.srcState
 							if b.tab == 1 {
 								state = b.extState
@@ -482,11 +485,25 @@ func (a *app) iconRef(path string) *manga {
 	return m
 }
 
-func nsfwTag() {
+func ratingLabel(m locales.Messages, rating backend.ContentRating) string {
+	switch rating {
+	case backend.Mixed:
+		return m.BrowseRatingMixed()
+	case backend.Adult:
+		return m.BrowseRatingAdult()
+	default:
+		return m.BrowseRatingSafe()
+	}
+}
+
+func ratingTag(m locales.Messages, rating backend.ContentRating) {
+	if rating != backend.Mixed && rating != backend.Adult {
+		return
+	}
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
-		ui.Text("18+").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		ui.Text(ratingLabel(m, rating)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -511,9 +528,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
-				if s.nsfw {
-					nsfwTag()
-				}
+				ratingTag(m, s.rating)
 			})
 			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
 			if s.local() {
@@ -566,9 +581,7 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
-				if e.nsfw {
-					nsfwTag()
-				}
+				ratingTag(m, e.rating)
 			})
 			// 服务端只说有没有新版本，不给新版本号
 			sub := m.BrowseExtensionSubtitle(languageName(m, langGroup(e.lang)), e.version)

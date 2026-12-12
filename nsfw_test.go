@@ -112,7 +112,7 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)))
 		return v == "1" && h.a.isNSFW(h.a.mangaByID(1))
 	})
-	h.clickSettingControl("MangaHarbor")
+	pickMenu(h, zh.SettingsPickerAria("MangaHarbor", zh.SettingsSourceFollowDefault()), zh.SettingsSourceMark())
 	h.until("来源标上", func() bool {
 		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")))
 		return v == "1" && h.a.isNSFW(h.a.mangaByID(2))
@@ -122,6 +122,30 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 		_, ok := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)))
 		return !ok
 	})
+}
+
+func TestNSFWSourceOverrideAndReset(t *testing.T) {
+	h := nsfwHarness(t, nil)
+	h.openSettings(zh.SettingsTabLook())
+	h.until("标记入口", func() bool { return h.tt.HasText(zh.SettingsNSFWMarks()) && h.a.nsfwMarks().SourceMarked("4") })
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
+	h.tt.Frame()
+	h.click(zh.SettingsNSFWMarks())
+	hint := joinDot(zh.BrowseLanguageEnglish(), zh.BrowseRatingAdult(), zh.SettingsSourceDefaultOn())
+	h.until("来源默认策略", func() bool { return h.tt.HasText(hint) })
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
+	h.tt.Frame()
+	key := marks.NSFWSourceKey("4")
+	pick := func(from, to, want string, marked bool) {
+		t.Helper()
+		pickMenu(h, zh.SettingsPickerAria("Comic Atlas", from), to)
+		h.until(to, func() bool {
+			v, ok := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, key))
+			return !h.a.nsfwKeyPending(key) && ok == (want != "") && v == want && h.a.nsfwMarks().SourceMarked("4") == marked && h.tt.HasText(hint)
+		})
+	}
+	pick(zh.SettingsSourceFollowDefault(), zh.SettingsSourceUnmark(), "0", false)
+	pick(zh.SettingsSourceUnmark(), zh.SettingsSourceFollowDefault(), "", true)
 }
 
 func TestNSFWWholeSourceCoversStrays(t *testing.T) {
@@ -169,6 +193,10 @@ func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
 		t.Fatal("临时全显时还模糊")
 	}
 	h.a.nsfwRevealed, h.a.marks.noUser = false, true
+	adult := &manga{id: 4444, source: "4"}
+	if !h.a.homeHidden(adult) || !h.a.nsfwBlurred(adult) {
+		t.Fatal("取不到账号仍应保护已知的成人来源")
+	}
 	if h.a.nsfwBlurred(m1) {
 		t.Fatal("取不到账号、标记用不了时不该全部模糊")
 	}

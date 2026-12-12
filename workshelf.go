@@ -29,7 +29,7 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 		lib, err := conn.Library(ctx)
 		return lib, projection, err
 	}
-	lib := backend.Library{Categories: projection.Categories, Manga: make([]backend.Manga, 0, len(projection.Entries))}
+	lib := backend.Library{AdultSources: projection.AdultSources, Categories: projection.Categories, Manga: make([]backend.Manga, 0, len(projection.Entries))}
 	for _, entry := range projection.Entries {
 		lib.Manga = append(lib.Manga, entry.Manga)
 	}

@@ -157,7 +157,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 	a.widgetsFor = in
 	var nodes []backend.Read
 	for _, n := range p.recent {
-		if !in.hide || !a.workNSFW(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
+		if !in.hide || !a.isNSFW(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
 			nodes = append(nodes, n)
 		}
 	}
@@ -168,7 +168,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 	for _, r := range picked.reads {
 		m := a.homeManga(r)
 		pr := progressOf(r)
-		blur := in.blur && a.isNSFW(m) // 同首页的封面：作品放行了，单张封面仍可能要遮
+		blur := in.blur && a.isNSFW(m)
 		works = append(works, continueWrite{
 			item: widgetsnap.ContinueItem{
 				Manga: r.Manga, Chapter: r.Target.Chapter.ID, Title: r.title, ChapterName: r.Target.Chapter.Name,

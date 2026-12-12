@@ -127,7 +127,7 @@ func sourcesOf(r []backend.Source) []source {
 	for _, n := range r {
 		out = append(out, source{
 			id: n.ID, name: n.Name, lang: n.Lang, icon: n.Icon, ext: n.Extension,
-			version: n.Version, latest: n.Latest, nsfw: n.NSFW,
+			version: n.Version, latest: n.Latest, rating: n.Rating,
 		})
 	}
 	return out
@@ -147,7 +147,7 @@ func extensionsOf(r []backend.Extension) []extension {
 	for _, n := range r {
 		out = append(out, extension{
 			pkg: n.ID, name: n.Name, lang: n.Lang, version: n.Version, icon: n.Icon,
-			installed: n.Installed, update: n.Update, nsfw: n.NSFW,
+			installed: n.Installed, update: n.Update, rating: n.Rating,
 		})
 	}
 	return out

@@ -37,8 +37,9 @@ type WorkChapter struct {
 }
 
 type WorkLibrary struct {
-	Categories []Category
-	Entries    []WorkLibraryEntry
+	AdultSources map[string]bool
+	Categories   []Category
+	Entries      []WorkLibraryEntry
 }
 
 type WorkLibraryEntry struct {

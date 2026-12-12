@@ -1,7 +1,7 @@
 package main
 
 import (
-	"slices"
+	"maps"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -44,12 +44,20 @@ func (a *app) nsfwMarks() marks.NSFWMarks {
 		values = nil
 	}
 	m.nsfw, m.nsfwRev = marks.ParseNSFW(values), m.rev
+	m.nsfw.AdultSources = m.adult
+	if m.personal.ready && len(m.personal.adult) > 0 {
+		// 图源列表含已知的非成人来源，作品快照补足列表之外的成员。
+		m.nsfw.AdultSources = maps.Clone(m.personal.adult)
+		maps.Copy(m.nsfw.AdultSources, m.adult)
+	}
 	return m.nsfw
 }
 
-// nsfwReason 判定作品标记，供菜单使用。实际封面可能另有图源警告。
 func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 	if !a.nsfwKnown() {
+		if a.marks.noUser && a.marks.adult[a.nsfwLibraryManga(m).source] {
+			return marks.NSFWSource
+		}
 		return marks.NotNSFW
 	}
 	if a.personalMarksActive() {
@@ -72,28 +80,13 @@ func (a *app) nsfwLibraryManga(m *manga) *manga {
 	return m
 }
 
-func (a *app) nsfwSource(m *manga) string {
-	if m.source != "" {
-		return m.source
-	}
-	if source := a.personalSource(m.id); source != "" {
-		return source
-	}
-	return a.nsfwLibraryManga(m).source
-}
-
 func (a *app) personalNSFWInherited(m *manga) marks.NSFWReason {
 	k := a.nsfwMarks()
 	if work := a.personalWork(m.id); work != nil {
 		return a.workNSFWInherited(k, work)
 	}
 	m = a.nsfwLibraryManga(m)
-	source := a.nsfwSource(m)
-	reason := k.Inherited(m.categories, source)
-	if reason == marks.NotNSFW && a.marks.personal.adult[source] {
-		return marks.NSFWSource
-	}
-	return reason
+	return k.Inherited(m.categories, m.source)
 }
 
 func (a *app) workNSFWInherited(k marks.NSFWMarks, work *backend.Work) marks.NSFWReason {
@@ -107,7 +100,7 @@ func (a *app) workNSFWInherited(k marks.NSFWMarks, work *backend.Work) marks.NSF
 				reason = marks.NSFWSource
 			}
 		}
-		if src := a.personalSource(id); k.Sources[src] || a.marks.personal.adult[src] {
+		if src := a.personalSource(id); k.SourceMarked(src) {
 			reason = marks.NSFWSource
 		}
 	}
@@ -115,20 +108,7 @@ func (a *app) workNSFWInherited(k marks.NSFWMarks, work *backend.Work) marks.NSF
 }
 
 func (a *app) isNSFW(m *manga) bool {
-	if a.workNSFW(m) {
-		return true
-	}
-	if !a.nsfwKnown() {
-		return false
-	}
-	source := a.nsfwSource(m)
-	group := a.marks.personal.groups[m.id]
-	return a.marks.personal.adult[source] || group != nil &&
-		(a.nsfwMarks().Sources[source] || slices.Contains(group.HiddenCoverMangaIDs, m.id))
-}
-
-func (a *app) workNSFW(m *manga) bool {
-	return !a.personalMarksKnown() || a.personalMarksActive() && !a.nsfwKnown() || a.nsfwReason(m) != marks.NotNSFW
+	return a.nsfwReason(m) != marks.NotNSFW
 }
 
 // nsfwKnown：可以按标记判断了。整个分类、图源标的 NSFW 要靠书库里的分类和图源，
@@ -170,7 +150,7 @@ func (a *app) homeHidden(m *manga) bool {
 	if !a.cfg.nsfwHide() || a.nsfwRevealed {
 		return false
 	}
-	return a.homeHidePending() || a.workNSFW(m)
+	return a.homeHidePending() || a.isNSFW(m)
 }
 
 func (a *app) homeHidePending() bool {
@@ -241,8 +221,11 @@ func (a *app) toggleNSFWReveal() {
 	}
 }
 
-// 与作品的继承判定一致时删除手动键。实际封面的图源警告单独应用。
+// 与作品的继承判定一致时删除手动键。旧成员的手动标记可能在重新关联时被合并，放行需明确持久化。
 func (a *app) personalNSFWWriteValue(m *manga, want bool) string {
+	if !want && a.personalWork(m.id) != nil {
+		return "0"
+	}
 	inherited := a.personalNSFWInherited(m) != marks.NotNSFW
 	switch {
 	case inherited == want:
@@ -302,22 +285,31 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 }
 
 func (a *app) setNSFWCategory(id int, on bool) {
-	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWCategoryKey(id), on, nsfwWholeCategory)
+	var value *string
+	if on {
+		value = new("1")
 	}
+	a.writeNSFWWhole(marks.NSFWCategoryKey(id), value, nsfwWholeCategory)
+}
+
+func nsfwSourceValue(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
 }
 
 func (a *app) setNSFWSource(id string, on bool) {
-	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWSourceKey(id), on, nsfwWholeSource)
-	}
+	a.writeNSFWWhole(marks.NSFWSourceKey(id), new(nsfwSourceValue(on)), nsfwWholeSource)
 }
 
-func (a *app) writeNSFWWhole(key string, on bool, what nsfwWholeKind) {
-	var value *string
-	if on {
-		one := "1"
-		value = &one
+func (a *app) resetNSFWSource(id string) {
+	a.writeNSFWWhole(marks.NSFWSourceKey(id), nil, nsfwWholeSource)
+}
+
+func (a *app) writeNSFWWhole(key string, value *string, what nsfwWholeKind) {
+	if !a.marksReady(marks.NSFW) {
+		return
 	}
 	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
 		if err != nil {
@@ -331,7 +323,7 @@ func (a *app) nsfwKeyPending(key string) bool { return a.marks.pending[key] }
 
 // 源于分类或来源时，点击将写入作品放行覆盖。
 func (a *app) nsfwMenuItem(m *manga) []menuItem {
-	if !a.marksReady(marks.NSFW) || !a.personalMarksKnown() {
+	if !a.marksReady(marks.NSFW) || !a.nsfwKnown() {
 		return nil
 	}
 	messages := a.messages()
@@ -400,7 +392,7 @@ func (a *app) nsfwSettings() {
 				}
 			}
 			for _, sr := range sources {
-				if k.Sources[sr.id] {
+				if k.SourceMarked(sr.id) {
 					n++
 				}
 			}
@@ -464,12 +456,34 @@ func (a *app) nsfwMarksPage() {
 					sr := sr
 					key := marks.NSFWSourceKey(sr.id)
 					ui.Column().Key(key).Children(func() {
-						settingSwitch(sr.name, languageName(m, langGroup(sr.lang)), live(func() bool { return a.nsfwMarks().Sources[sr.id] }),
-							live(func() bool { return a.nsfwKeyPending(key) }),
-							func(v bool) { a.setNSFWSource(sr.id, v) })
+						a.nsfwSourceSetting(m, sr, key)
 					})
 				}
 			})
+		}
+	})
+}
+
+func (a *app) nsfwSourceSetting(m locales.Messages, sr source, key string) {
+	policy := m.SettingsSourceDefaultOff()
+	if sr.rating == backend.Adult {
+		policy = m.SettingsSourceDefaultOn()
+	}
+	hint := joinDot(languageName(m, langGroup(sr.lang)), ratingLabel(m, sr.rating), policy)
+	opts := [][2]string{
+		{"", m.SettingsSourceFollowDefault()},
+		{"1", m.SettingsSourceMark()},
+		{"0", m.SettingsSourceUnmark()},
+	}
+	value := ""
+	if on, ok := a.nsfwMarks().Sources[sr.id]; ok {
+		value = nsfwSourceValue(on)
+	}
+	a.settingPick(key, sr.name, hint, opts, value, a.nsfwKeyPending(key), func(v string) {
+		if v == "" {
+			a.resetNSFWSource(sr.id)
+		} else {
+			a.setNSFWSource(sr.id, v == "1")
 		}
 	})
 }

@@ -157,8 +157,7 @@ type Session struct {
 	// saveErr 是这一轮最近一次没存上的续期令牌，登录、恢复时报给界面
 	saveErr error
 	admin   bool // 当前账号是管理员，随账号号一起记
-	// names 是上次取到的图源名，图源列表一时取不到时先用它（只整份替换，不就地改）
-	names map[int64]string
+	catalog sourceCatalog
 
 	capability *apiCapability
 }

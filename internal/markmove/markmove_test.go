@@ -44,6 +44,18 @@ func shiki() Side {
 	}
 }
 
+func TestMakePreservesSourceNSFWOverrides(t *testing.T) {
+	from, to := suwayomi(), shiki()
+	from.Marks = map[string]string{"sukimi.nsfw.s.7001": "0", "sukimi.nsfw.s.7002": "1"}
+	from.Categories = nil
+	to.Marks["sukimi.nsfw.s.42"] = "0"
+	p := Make(from, to, nil)
+	want := []backend.MetaEntry{{Key: "sukimi.nsfw.s.41", Value: "0"}}
+	if !slices.Equal(p.Set, want) || p.Moved != 1 || p.Kept != 1 {
+		t.Fatalf("应搬迁显式关闭并保留目标已有的关闭设置：%+v", p)
+	}
+}
+
 func TestMakeRekeysWhatItKnows(t *testing.T) {
 	p := Make(suwayomi(), shiki(), nil)
 	got := map[string]string{}

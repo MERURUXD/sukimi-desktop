@@ -1607,6 +1607,42 @@ func (msgs Messages) BrowsePinSource(name string) string {
 	return Catalog.Format(msgs.locale, "browsePinSource", map[string]any{"name": name})
 }
 
+// BrowseRatingAdult says "18+"
+// in the language the app shows.
+func BrowseRatingAdult() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseRatingAdult() })
+}
+
+// BrowseRatingAdult says "18+"
+// in the language of msgs.
+func (msgs Messages) BrowseRatingAdult() string {
+	return Catalog.Format(msgs.locale, "browseRatingAdult", nil)
+}
+
+// BrowseRatingMixed says "部分 18+"
+// in the language the app shows.
+func BrowseRatingMixed() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseRatingMixed() })
+}
+
+// BrowseRatingMixed says "部分 18+"
+// in the language of msgs.
+func (msgs Messages) BrowseRatingMixed() string {
+	return Catalog.Format(msgs.locale, "browseRatingMixed", nil)
+}
+
+// BrowseRatingSafe says "正常"
+// in the language the app shows.
+func BrowseRatingSafe() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseRatingSafe() })
+}
+
+// BrowseRatingSafe says "正常"
+// in the language of msgs.
+func (msgs Messages) BrowseRatingSafe() string {
+	return Catalog.Format(msgs.locale, "browseRatingSafe", nil)
+}
+
 // BrowseRemoveFromLibrary says "移出书库"
 // in the language the app shows.
 func BrowseRemoveFromLibrary() string {
@@ -8879,13 +8915,13 @@ func (msgs Messages) LibraryAllSourceNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryAllSourceNSFW", nil)
 }
 
-// LibraryAllSourceNSFWHint says "可在作品详情的「更多」中单独取消"
+// LibraryAllSourceNSFWHint says "仅 18+ …"
 // in the language the app shows.
 func LibraryAllSourceNSFWHint() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryAllSourceNSFWHint() })
 }
 
-// LibraryAllSourceNSFWHint says "可在作品详情的「更多」中单独取消"
+// LibraryAllSourceNSFWHint says "仅 18+ …"
 // in the language of msgs.
 func (msgs Messages) LibraryAllSourceNSFWHint() string {
 	return Catalog.Format(msgs.locale, "libraryAllSourceNSFWHint", nil)
@@ -22809,6 +22845,66 @@ func SettingsSourceCount() string {
 // in the language of msgs.
 func (msgs Messages) SettingsSourceCount() string {
 	return Catalog.Format(msgs.locale, "settingsSourceCount", nil)
+}
+
+// SettingsSourceDefaultOff says "默认不标记"
+// in the language the app shows.
+func SettingsSourceDefaultOff() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSourceDefaultOff() })
+}
+
+// SettingsSourceDefaultOff says "默认不标记"
+// in the language of msgs.
+func (msgs Messages) SettingsSourceDefaultOff() string {
+	return Catalog.Format(msgs.locale, "settingsSourceDefaultOff", nil)
+}
+
+// SettingsSourceDefaultOn says "默认标记"
+// in the language the app shows.
+func SettingsSourceDefaultOn() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSourceDefaultOn() })
+}
+
+// SettingsSourceDefaultOn says "默认标记"
+// in the language of msgs.
+func (msgs Messages) SettingsSourceDefaultOn() string {
+	return Catalog.Format(msgs.locale, "settingsSourceDefaultOn", nil)
+}
+
+// SettingsSourceFollowDefault says "跟随默认"
+// in the language the app shows.
+func SettingsSourceFollowDefault() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSourceFollowDefault() })
+}
+
+// SettingsSourceFollowDefault says "跟随默认"
+// in the language of msgs.
+func (msgs Messages) SettingsSourceFollowDefault() string {
+	return Catalog.Format(msgs.locale, "settingsSourceFollowDefault", nil)
+}
+
+// SettingsSourceMark says "始终标记"
+// in the language the app shows.
+func SettingsSourceMark() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSourceMark() })
+}
+
+// SettingsSourceMark says "始终标记"
+// in the language of msgs.
+func (msgs Messages) SettingsSourceMark() string {
+	return Catalog.Format(msgs.locale, "settingsSourceMark", nil)
+}
+
+// SettingsSourceUnmark says "不整源标记"
+// in the language the app shows.
+func SettingsSourceUnmark() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSourceUnmark() })
+}
+
+// SettingsSourceUnmark says "不整源标记"
+// in the language of msgs.
+func (msgs Messages) SettingsSourceUnmark() string {
+	return Catalog.Format(msgs.locale, "settingsSourceUnmark", nil)
 }
 
 // SettingsSourceSection says "来源"

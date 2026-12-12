@@ -30,6 +30,7 @@ mutation RefreshToken($refreshToken: String!) {
 # 整个书库一次取完，分类、搜索、排序、筛选都在本机做（和网页版一样）。
 # 按用户的数据（未读数、加入时间、阅读时间）用 user 下的字段，顶层的已弃用。
 query Library {
+  sources { nodes { id contentWarning } }
   categories(order: [{ by: ORDER }]) {
     nodes {
       id

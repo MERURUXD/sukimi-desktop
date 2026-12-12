@@ -382,7 +382,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 	}
 	if r.library != nil {
 		cats, books := libraryOf(*r.library)
-		a.acceptLibrarySnapshot(books, cats, dl, progress)
+		a.acceptLibrarySnapshot(books, cats, r.library.AdultSources, dl, progress)
 		a.startCoverWorkers()
 	}
 	a.savedDownloads(r.deleted)

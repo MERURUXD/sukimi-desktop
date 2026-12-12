@@ -537,6 +537,27 @@ func TestBatchMigrationStopsThrottledSearch(t *testing.T) {
 	}
 }
 
+func TestCarryNSFWSourceRespectsOverrides(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "0")
+	if err := carryNSFWSource(t.Context(), h.a.conn, "2", []string{"3", "4"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "0" {
+		t.Fatalf("目标图源的显式关闭被覆盖：%q", v)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.4"); v != "1" {
+		t.Fatalf("未设置的目标图源未继承标记：%q", v)
+	}
+	if err := carryNSFWSource(t.Context(), h.a.conn, "3", []string{"5"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := h.fake.GlobalMeta("sukimi.nsfw.1.s.5"); ok {
+		t.Fatalf("旧图源显式关闭不应改变其他图源的默认设置：%q", v)
+	}
+}
+
 // 旧图源整个标了 NSFW：迁完新图源也标上，迁过去的作品照样按图源模糊；旧图源的标记留着。
 func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
 	h := isolatedLibraryHarness(t)
@@ -586,7 +607,7 @@ func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
 		t.Fatalf("新作品已入库，目标图源该标上：%q", v)
 	}
-	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "0") // 当作没标，看重试会不会补上
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "") // 恢复默认，看重试会不会补上
 	h.a.matchBatch("4")
 	h.until("重搜完", func() bool { return !b.searching() })
 	b.items[1].to, b.items[1].state = nil, batchSkipped

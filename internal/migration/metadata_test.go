@@ -55,6 +55,12 @@ func TestPlanMetadata(t *testing.T) {
 			},
 		},
 		{
+			name: "单部迁移不搬迁或清理图源偏好",
+			metas: map[string]string{
+				"sukimi.nsfw.s.11": "1", "sukimi.nsfw.s.22": "0",
+			},
+		},
+		{
 			name: "关闭的清单不清理，忽略无效 NSFW 和相似的分类及漫画键",
 			metas: map[string]string{
 				"sukimi.nsfw.m.11": "true", "sukimi.nsfw.c.11": "1", "sukimi.nsfw.m.111": "1",

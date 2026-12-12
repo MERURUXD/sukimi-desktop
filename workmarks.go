@@ -167,7 +167,8 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 			}
 		}
 	}
-	m.personal.groups, m.personal.adult, m.personal.ready = byManga, snapshot.AdultSources, true
+	m.personal.groups, m.personal.ready = byManga, true
+	m.personal.adult = snapshot.AdultSources
 	m.values = values
 	m.rev++
 	a.libraryRev++

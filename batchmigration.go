@@ -554,8 +554,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 	})
 }
 
-// carryNSFWSource 让迁到新图源的作品接着按图源算 NSFW：旧图源整个标了的，迁成了的目标图源 to 也标上，已标的不动。
-// 旧图源的标记留着，它本身还是那样。
+// carryNSFWSource 只延续旧图源的手动保护。显式关闭仅适用于该图源，不随作品迁到其他图源。
 func carryNSFWSource(ctx context.Context, s backend.Conn, from string, to []string) error {
 	old := marks.NSFWSourceKey(from)
 	keys := []string{old}
@@ -571,7 +570,7 @@ func carryNSFWSource(ctx context.Context, s backend.Conn, from string, to []stri
 	}
 	var set []backend.MetaEntry
 	for _, k := range keys[1:] {
-		if got[k] != "1" {
+		if v := got[k]; v != "0" && v != "1" {
 			set = append(set, backend.MetaEntry{Key: k, Value: "1"})
 		}
 	}

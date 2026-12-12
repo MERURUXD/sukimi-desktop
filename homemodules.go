@@ -317,7 +317,7 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 	seen := make(map[workMarkRef]bool)
 	for _, m := range a.mangas {
 		ref := a.personalRef(m.id)
-		if !seen[ref] && !m.shelved && !(hide && a.workNSFW(m)) && pick(m) {
+		if !seen[ref] && !m.shelved && !(hide && a.isNSFW(m)) && pick(m) {
 			seen[ref] = true
 			out = append(out, m)
 		}
