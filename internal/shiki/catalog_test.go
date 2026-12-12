@@ -200,6 +200,10 @@ func TestSourcesAndFilters(t *testing.T) {
 	if got[0] != want {
 		t.Fatalf("图源 %+v", got[0])
 	}
+	directory, err := se.SourceDirectory(ctx)
+	if err != nil || len(directory) != 2 || directory[0] != want || !directory[1].Unavailable || directory[1].ID != "8" {
+		t.Fatalf("隐私设置应保留导入来源 %+v, %v", directory, err)
+	}
 	fields, err := se.SourceFilters(ctx, "7")
 	if err != nil || len(fields) != 2 || fields[1].Type != backend.FieldGroup || fields[1].Fields[0].Key != "g.fantasy" {
 		t.Fatalf("筛选 %+v, %v", fields, err)

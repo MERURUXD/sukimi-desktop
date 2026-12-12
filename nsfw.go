@@ -1,7 +1,7 @@
 package main
 
 import (
-	"maps"
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -45,11 +45,6 @@ func (a *app) nsfwMarks() marks.NSFWMarks {
 	}
 	m.nsfw, m.nsfwRev = marks.ParseNSFW(values), m.rev
 	m.nsfw.AdultSources = m.adult
-	if m.personal.ready && len(m.personal.adult) > 0 {
-		// 图源列表含已知的非成人来源，作品快照补足列表之外的成员。
-		m.nsfw.AdultSources = maps.Clone(m.personal.adult)
-		maps.Copy(m.nsfw.AdultSources, m.adult)
-	}
 	return m.nsfw
 }
 
@@ -413,7 +408,7 @@ func (a *app) nsfwTargets() (cats []category, sources []source) {
 		}
 	}
 	if b := a.browse; b != nil {
-		for _, s := range b.sources {
+		for _, s := range slices.Concat(b.sources, b.unavailable) {
 			if !s.local() {
 				sources = append(sources, s)
 			}

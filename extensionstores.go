@@ -182,7 +182,7 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 		// 即使写失败也可能已经部分完成，仓库、扩展和图源均按服务端现状重读。
 		stores, storeErr := s.ExtensionStores(ctx)
 		exts, extErr := s.Extensions(ctx)
-		sources, srcErr := s.Sources(ctx)
+		sources, srcErr := browseSources(ctx, s)
 		if errors.Is(extErr, backend.ErrIncomplete) {
 			extErr = localizedSettingError(m.SettingsExtensionServerNoExtensions())
 		}

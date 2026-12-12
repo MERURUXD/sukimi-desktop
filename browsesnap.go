@@ -77,7 +77,7 @@ func (b *browse) applySourcesSnap(r []backend.Source) {
 	if b.srcState.loaded || b.sources != nil {
 		return
 	}
-	b.sources = sourcesOf(r)
+	b.splitSources(r)
 }
 
 func (b *browse) applyExtensionsSnap(r []backend.Extension) {

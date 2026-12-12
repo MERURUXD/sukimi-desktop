@@ -24,7 +24,6 @@ type personalMarkState struct {
 	busy    bool
 	again   bool
 	groups  map[int]*backend.WorkMarkGroup
-	adult   map[string]bool
 	writing int
 }
 
@@ -168,7 +167,9 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 		}
 	}
 	m.personal.groups, m.personal.ready = byManga, true
-	m.personal.adult = snapshot.AdultSources
+	if snapshot.AdultSources != nil {
+		m.adult = snapshot.AdultSources
+	}
 	m.values = values
 	m.rev++
 	a.libraryRev++

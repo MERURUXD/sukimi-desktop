@@ -142,7 +142,7 @@ func TestWorkNSFWSourceOverrideAndPendingFilter(t *testing.T) {
 	a.mangas = []*manga{m}
 	a.shelf.category = allCategories
 	a.shelf.filter.nsfw = triOnly
-	a.marks.personal.adult = map[string]bool{"22": true}
+	a.marks.adult = map[string]bool{"22": true}
 	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Sources: map[int]string{1: "11", 2: "22"}, Values: map[string]string{}}
 	a.marks.personal.groups = map[int]*backend.WorkMarkGroup{1: group, 2: group}
 	check := func(want bool) {
@@ -172,16 +172,6 @@ func TestWorkNSFWSourceOverrideAndPendingFilter(t *testing.T) {
 	check(true)
 }
 
-func TestNSFWFreshCatalogOverridesOldWorkRatings(t *testing.T) {
-	a := nsfwWorkFixture()
-	a.marks.personal.ready = true
-	a.marks.personal.adult = map[string]bool{"22": true, "33": true}
-	a.marks.adult = map[string]bool{"11": true, "22": false}
-	if !a.isNSFW(&manga{id: 1, source: "11"}) || a.isNSFW(&manga{id: 2, source: "22"}) || !a.isNSFW(&manga{id: 3, source: "33"}) {
-		t.Fatal("已更新的图源使用最新分级，列表外的成员沿用作品快照")
-	}
-}
-
 func TestWorkNSFWFailedSnapshotAndRetry(t *testing.T) {
 	callbacks := make(chan func(), 4)
 	a := newApp(&config{}, &backend.MemoryTokens{}, func(f func()) { callbacks <- f })
@@ -204,9 +194,22 @@ func TestWorkNSFWFailedSnapshotAndRetry(t *testing.T) {
 		t.Fatal("加载失败时不能将临时保护当成真实标记")
 	}
 	b.snapshotErr = nil
-	b.snapshot.Values = map[string]string{marks.NSFWMangaKey(m.id): "1"}
+	a.marks.adult = map[string]bool{"11": false}
+	b.snapshot.AdultSources = map[string]bool{"11": true}
 	reload()
 	if !a.nsfwKnown() || len(a.visible) != 1 || !a.isNSFW(m) {
 		t.Fatal("重试成功后未更新筛选")
+	}
+	b.snapshot.AdultSources = map[string]bool{}
+	reload()
+	if a.isNSFW(m) || len(a.visible) != 0 {
+		t.Fatal("旧分级覆盖了新快照")
+	}
+	a.conn = nil
+	a.browse = &browse{}
+	a.takeSources(a.browse, []backend.Source{{ID: "11", Name: "虚构来源", Unavailable: true, Rating: backend.Adult}}, nil)
+	_, targets := a.nsfwTargets()
+	if !a.isNSFW(m) || len(a.browse.sources) != 0 || len(targets) != 1 || targets[0].id != "11" {
+		t.Fatal("已卸载来源应保留分级和隐私设置入口")
 	}
 }

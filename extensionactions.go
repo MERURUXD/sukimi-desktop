@@ -71,7 +71,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 		}
 		// 批量操作也可能部分完成后报错，始终重读，保留服务端已经完成的变化。
 		exts, extErr := s.Extensions(ctx)
-		sources, srcErr := s.Sources(ctx)
+		sources, srcErr := browseSources(ctx, s)
 		return func() {
 			m := a.messages()
 			b.extAction = ""
@@ -119,7 +119,18 @@ func (b *browse) setSources(r []backend.Source, err error) {
 		b.srcState.err = func(m locales.Messages) string { return m.BrowseSourcesLoadFailed(errorDetail(m, err)) }
 		return
 	}
-	b.sources = sourcesOf(r)
+	b.splitSources(r)
+}
+
+func (b *browse) splitSources(r []backend.Source) {
+	b.sources, b.unavailable = nil, nil
+	for i, src := range sourcesOf(r) {
+		if r[i].Unavailable {
+			b.unavailable = append(b.unavailable, src)
+		} else {
+			b.sources = append(b.sources, src)
+		}
+	}
 }
 
 func sourcesOf(r []backend.Source) []source {

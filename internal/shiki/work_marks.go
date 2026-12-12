@@ -15,8 +15,8 @@ const workMarksAPILevel = 8
 var _ backend.WorkMarks = (*Session)(nil)
 
 func (s *Session) WorkMarks(ctx context.Context) (backend.WorkMarkSnapshot, error) {
-	snapshot, err := callAtAPILevel(ctx, s, workMarksAPILevel, func(c *client.Client) (ratedMarks, error) {
-		return ratedResponse[ratedMarks](ctx, c, "/api/v1/work-marks")
+	snapshot, err := callAtAPILevel(ctx, s, workMarksAPILevel, func(c *client.Client) (api.WorkMarks, error) {
+		return c.WorkMarks(ctx)
 	})
 	if err != nil {
 		return backend.WorkMarkSnapshot{}, err

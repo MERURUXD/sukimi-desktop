@@ -12,12 +12,13 @@ const (
 
 // Source 是一个可浏览的图源。Icon 是服务端路径，经 Conn.Fetch 取。
 type Source struct {
-	ID     string        `json:"id"`
-	Name   string        `json:"name"`
-	Lang   string        `json:"lang,omitempty"`
-	Icon   string        `json:"icon,omitempty"`
-	Rating ContentRating `json:"rating,omitempty"`
-	Latest bool          `json:"latest,omitempty"` // 有「最新」列表
+	Unavailable bool          `json:"unavailable,omitempty"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Lang        string        `json:"lang,omitempty"`
+	Icon        string        `json:"icon,omitempty"`
+	Rating      ContentRating `json:"rating,omitempty"`
+	Latest      bool          `json:"latest,omitempty"` // 有「最新」列表
 	// Extension、Version 是提供它的扩展名与版本。
 	Extension string `json:"extension,omitempty"`
 	Version   string `json:"version,omitempty"`

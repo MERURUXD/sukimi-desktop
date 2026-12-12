@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,13 +34,14 @@ type browse struct {
 	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
 	query   string
 
-	sources    []source
-	exts       []extension
-	srcState   loadState
-	extState   loadState
-	extCached  bool // exts 来自本机快照（browsesnap.go），只用来显示
-	extAction  extensionAction
-	actionText string
+	sources     []source
+	unavailable []source
+	exts        []extension
+	srcState    loadState
+	extState    loadState
+	extCached   bool // exts 来自本机快照（browsesnap.go），只用来显示
+	extAction   extensionAction
+	actionText  string
 
 	list   legacyListState
 	bar    pageBar
@@ -85,6 +87,15 @@ func (a *app) openBrowse() *browse {
 	return a.browse
 }
 
+func browseSources(ctx context.Context, s backend.Extensions) ([]backend.Source, error) {
+	if d, ok := s.(interface {
+		SourceDirectory(context.Context) ([]backend.Source, error)
+	}); ok {
+		return d.SourceDirectory(ctx)
+	}
+	return s.Sources(ctx)
+}
+
 func (a *app) loadSources() {
 	b, s, ctx := a.browse, a.conn, a.sessionCtx
 	if b == nil || s == nil || b.srcState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
@@ -92,7 +103,7 @@ func (a *app) loadSources() {
 	}
 	b.srcState.loading = true
 	a.later(func() func() {
-		r, err := s.Sources(ctx)
+		r, err := browseSources(ctx, s)
 		return func() { a.takeSources(b, r, err) }
 	})
 }

@@ -95,19 +95,19 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 	if err != nil {
 		return backend.WorkLibrary{}, err
 	}
-	catalog, err := s.sourceCatalog(ctx)
+	names, err := s.sourceNames(ctx)
 	if err != nil {
 		return backend.WorkLibrary{}, err
 	}
 	if s.current() != epoch {
 		return backend.WorkLibrary{}, backend.ErrNoToken
 	}
-	out := backend.WorkLibrary{AdultSources: catalog.adult, Entries: make([]backend.WorkLibraryEntry, len(lib.Entries))}
+	out := backend.WorkLibrary{Entries: make([]backend.WorkLibraryEntry, len(lib.Entries))}
 	for _, c := range categoriesOf(lib.Categories, meta) {
 		out.Categories = append(out.Categories, c.Category)
 	}
 	for i, e := range lib.Entries {
-		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, catalog.names, meta)}
+		out.Entries[i] = backend.WorkLibraryEntry{Work: workOf(e.Work), Manga: libraryMangaOf(e.LibraryEntry, names, meta)}
 	}
 	return out, nil
 }

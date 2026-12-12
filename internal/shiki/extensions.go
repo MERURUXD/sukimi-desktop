@@ -17,7 +17,13 @@ import (
 
 // Sources 只列能浏览的图源（装着插件的）；备份里带来、没有插件的不列。
 func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
-	sources, err := s.ratedSources(ctx)
+	sources, err := s.SourceDirectory(ctx)
+	return slices.DeleteFunc(sources, func(src backend.Source) bool { return src.Unavailable }), err
+}
+
+// 隐私设置也要能调整从备份导入和已卸载插件的来源。
+func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error) {
+	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
 		return nil, err
 	}
@@ -32,11 +38,8 @@ func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 	}
 	var out []backend.Source
 	for _, src := range sources {
-		if !src.Available {
-			continue
-		}
-		out = append(out, backend.Source{ID: strconv.FormatInt(src.ID, 10), Name: src.Name, Lang: src.Lang, Icon: src.IconURL,
-			Rating: contentRating(src.Rating, src.NSFW), Latest: src.HasLatest, Extension: src.Plugin, Version: versions[src.Plugin]})
+		out = append(out, backend.Source{Unavailable: !src.Available, ID: strconv.FormatInt(src.ID, 10), Name: src.Name, Lang: src.Lang, Icon: src.IconURL,
+			Rating: contentRating(src.ContentRating, src.NSFW), Latest: src.HasLatest, Extension: src.Plugin, Version: versions[src.Plugin]})
 	}
 	return out, nil
 }
@@ -44,15 +47,11 @@ func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
 // Extensions 列装上的插件，再列各仓库里还没装的。扩展 ID 就是插件 ID，装上前后不变；
 // 同一个插件列在几个仓库里时只列一次，装时用列出它的第一个仓库。
 func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
-	plugins, err := call(ctx, s, func(c *client.Client) ([]ratedPlugin, error) {
-		return ratedResponse[[]ratedPlugin](ctx, c, "/api/v1/plugins")
-	})
+	plugins, err := call(ctx, s, func(c *client.Client) ([]api.Plugin, error) { return c.Plugins(ctx) })
 	if err != nil {
 		return nil, err
 	}
-	repos, err := call(ctx, s, func(c *client.Client) ([]ratedRepo, error) {
-		return ratedResponse[[]ratedRepo](ctx, c, "/api/v1/repos")
-	})
+	repos, err := call(ctx, s, func(c *client.Client) ([]api.Repo, error) { return c.Repos(ctx) })
 	if err != nil {
 		return nil, err
 	}
@@ -77,13 +76,13 @@ func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
 }
 
 // extensionOf 用插件的图源起名：只有一个图源的用图源名，几个的用插件 ID；语言不止一种的记作 all。
-func extensionOf(id, version, icon string, sources []ratedSource) backend.Extension {
+func extensionOf(id, version, icon string, sources []api.PluginSource) backend.Extension {
 	e := backend.Extension{ID: id, Name: id, Version: version, Icon: icon}
 	if len(sources) == 1 {
 		e.Name = sources[0].Name
 	}
 	for i, src := range sources {
-		rating := contentRating(src.Rating, src.NSFW)
+		rating := contentRating(src.ContentRating, src.NSFW)
 		if i == 0 {
 			e.Rating = rating
 		} else if e.Rating != rating {
