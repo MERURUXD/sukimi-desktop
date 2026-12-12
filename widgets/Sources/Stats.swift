@@ -142,7 +142,17 @@ struct StatsModel {
         return n
     }
 
-    var monday: Date { add(-((cal.component(.weekday, from: today) + 5) % 7), today) }
+    func monday(of d: Date) -> Date { add(-((cal.component(.weekday, from: d) + 5) % 7), d) }
+    var monday: Date { monday(of: today) }
+    var snapDay: Date { add(data.heat.count - 1, first) }
+
+    // 「本周读过」是快照那周的，条目过了周一就归零（快照之后没开 Sukimi，这周没读过）。
+    var weekWorks: Int { monday(of: snapDay) == monday ? data.weekWorks : 0 }
+    // 连续天数：最后读完那天的次日结束前都还连着，再往后就断了。
+    var streak: Int {
+        let last = (data.heat.last ?? 0) > 0 ? snapDay : add(-1, snapDay)
+        return today <= add(1, last) ? data.streak : 0
+    }
     var week: [Date] { (0 ..< 7).map { add($0, monday) } }
     var weekDone: Int { sum(from: monday, through: today) }
     var weekEmpty: Bool { weekDone == 0 && !stale }
@@ -236,7 +246,7 @@ struct StatsBody: View {
             HStack(spacing: 4) {
                 if m.stale || m.offline { statusIcon(m) }
                 Text(m.offline ? t("status.offline") : m.stale ? updatedText(m, t)
-                    : m.weekEmpty ? t("stats.weekEmpty") : t("stats.streakShort", m.data.streak))
+                    : m.weekEmpty ? t("stats.weekEmpty") : t("stats.streakShort", m.streak))
             }
             .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(1).frame(height: 14).padding(.top, 8)
         }
@@ -252,8 +262,8 @@ struct StatsBody: View {
                     .padding(.top, 4)
                 Spacer(minLength: 0)
                 VStack(spacing: 4) {
-                    figure(t("stats.streak"), t("stats.days", m.data.streak))
-                    figure(t("stats.works"), t("stats.worksN", m.data.weekWorks))
+                    figure(t("stats.streak"), t("stats.days", m.streak))
+                    figure(t("stats.works"), t("stats.worksN", m.weekWorks))
                 }
             }
             .frame(width: 124, alignment: .leading)
