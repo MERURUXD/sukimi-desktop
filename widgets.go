@@ -36,6 +36,9 @@ func (a *app) syncWidgets() {
 	case p.stale && !p.loading && !p.week.loading:
 		a.loadHome(p)
 	}
+	if p := a.homePage; p.stats.gen != p.gen {
+		a.loadStats(p) // 首页的阅读统计等卡片露出才取，小组件不等
+	}
 }
 
 // clearWidgets 应退出登录、换服务端或账号：小组件回到未登录，等新账号的写进来；还在备封面的旧快照不再落盘。
@@ -43,7 +46,7 @@ func (a *app) clearWidgets() {
 	if a.widgets == nil {
 		return
 	}
-	a.widgetLast, a.updatesLast = widgetWritten{}, ""
+	a.widgetLast, a.updatesLast, a.statsLast = widgetWritten{}, "", ""
 	if err := a.widgets.Clear(); err != nil {
 		log.Printf("小组件快照删不掉：%v", err)
 	}
@@ -80,10 +83,10 @@ func (a *app) widgetsBeforeQuit() {
 
 // widgetsPending：小组件要用的首页数据还在取，或快照还在写。
 func (a *app) widgetsPending() bool {
-	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading))
+	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading || a.homePage.stats.loading))
 }
 
-var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates}
+var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates, widgetsnap.Stats}
 
 func (a *app) reloadWidgets(kinds ...widgetsnap.Kind) {
 	if a.shell.reloadWidget == nil {
@@ -143,6 +146,7 @@ func (a *app) widgetsFeedback() {
 	if a.widgetsFor != a.widgetInputs() {
 		a.writeContinueWidget(p)
 		a.writeUpdatesWidget(p)
+		a.writeStatsWidget(p)
 	}
 }
 

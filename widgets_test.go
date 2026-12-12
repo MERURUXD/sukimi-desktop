@@ -326,15 +326,19 @@ func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
 	h.until("离开阅读器后跟上", func() bool { return h.a.screen == screenMain && count() > before })
 }
 
-type updatesWidgetSnap struct {
+type kindSnap[T any] struct {
 	widgetsnap.Head
-	Data widgetsnap.UpdatesData `json:"data"`
+	Data T `json:"data"`
 }
 
-func (w *widgetProbe) readUpdates() (updatesWidgetSnap, bool) {
-	var s updatesWidgetSnap
-	raw, err := os.ReadFile(filepath.Join(w.dir, widgetsnap.DirName, "updates.json"))
+func readKind[T any](w *widgetProbe, k widgetsnap.Kind) (kindSnap[T], bool) {
+	var s kindSnap[T]
+	raw, err := os.ReadFile(filepath.Join(w.dir, widgetsnap.DirName, string(k)+".json"))
 	return s, err == nil && json.Unmarshal(raw, &s) == nil
+}
+
+func (w *widgetProbe) readUpdates() (kindSnap[widgetsnap.UpdatesData], bool) {
+	return readKind[widgetsnap.UpdatesData](w, widgetsnap.Updates)
 }
 
 func TestUpdatesSnapshotCountsDaysAndPicksWorks(t *testing.T) {
@@ -429,4 +433,49 @@ func TestUpdatesWidgetFollowsWeekData(t *testing.T) {
 		s, ok := w.readUpdates()
 		return ok && s.Data.Days[len(s.Data.Days)-1].Chapters == before+1
 	})
+}
+
+func TestStatsSnapshotCutsTwentyWeeksFromMonday(t *testing.T) {
+	loc := time.FixedZone("UTC+8", 8*3600)
+	now := time.Date(2026, 12, 10, 21, 0, 0, 0, loc) // 周四
+	day := func(d int) int64 { return now.AddDate(0, 0, -d).Unix() }
+	s := home.Summarize([]home.StatRead{
+		{Manga: 1, At: day(0), Read: true}, {Manga: 1, At: day(0), Read: true},
+		{Manga: 2, At: day(3), Read: true}, // 周一
+		{Manga: 3, At: day(4), Read: false},
+		{Manga: 4, At: day(400), Read: true}, // 热力图之外
+	}, now)
+	got := statsSnapshot(s, now)
+	if got.From != "2026-07-27" || len(got.Heat) != 19*7+4 {
+		t.Fatalf("从 %s 起 %d 格", got.From, len(got.Heat))
+	}
+	if week := got.Heat[19*7:]; !slices.Equal(week, []int{1, 0, 0, 2}) {
+		t.Fatalf("本周 %v", week)
+	}
+	if got.WeekWorks != 2 || got.Streak != 1 || got.Longest != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestStatsWidgetWritesWithoutHomeCard(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "stats")
+	h.connect()
+	h.until("写下统计快照", func() bool {
+		_, ok := readKind[widgetsnap.StatsData](w, widgetsnap.Stats)
+		return ok && w.reloadedKind(widgetsnap.Stats)
+	})
+	s, _ := readKind[widgetsnap.StatsData](w, widgetsnap.Stats)
+	sum := h.a.homeStatsSum(h.a.homePage)
+	week := 0
+	for _, n := range s.Data.Heat[19*7:] {
+		week += n
+	}
+	if week != sum.WeekDone || s.Data.Streak != sum.Streak {
+		t.Fatalf("快照 %+v 与首页 %d 话、连续 %d 天不符", s.Data, sum.WeekDone, sum.Streak)
+	}
+	if sum.WeekDone > 0 && (s.Data.Top == nil || s.Data.Top.Title == "") {
+		t.Fatalf("读得最多 %+v", s.Data.Top)
+	}
 }
