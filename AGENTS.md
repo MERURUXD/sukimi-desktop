@@ -27,7 +27,7 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 - 修复问题要找到根因，不加临时补丁、延时或特殊分支；修 bug 时补一条在旧实现上失败的回归测试。
 - 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们（`testall -quick` 会列出该标的）。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。
 - 能机械检查的约定写成测试或静态检查（见 `conventions_test.go`、`typography_test.go`、`overlayidentity_test.go`），不只写在文档里。
-- 改动依赖后用 `scripts/Update-ThirdPartyLicenses.ps1` 更新 `resources/third-party-licenses.txt`（`-Check` 只检查）。
+- 改动依赖后用 `go run ./internal/tools/licenses` 更新 `resources/third-party-licenses.txt`（`-check` 只检查）。
 
 ## 数据、安全与环境边界
 
@@ -73,7 +73,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 发布由维护者进行，普通 PR 不涉及：
 
 - 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
-- Windows 和 macOS 发布版均用 `scripts/Build-Release.ps1` 打包。Windows 构建带 `mygo_nowebview` 标签。Apple Silicon 在 Mac 上运行 `pwsh -File ./scripts/Build-Release.ps1 -platform darwin/arm64`，将超分运行时随 `.app` 和 `.dmg` 一起打包。未指定 macOS 签名身份时使用 ad hoc 签名。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
+- Windows 和 macOS 发布版均用 `go run ./internal/tools/release` 打包（额外参数原样转给 `mygo build`）。Windows 构建带 `mygo_nowebview` 标签。Apple Silicon 在 Mac 上运行 `go run ./internal/tools/release -platform darwin/arm64`，将超分运行时随 `.app` 和 `.dmg` 一起打包。未指定 macOS 签名身份时使用 ad hoc 签名。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
 
 ## 审查与交付
 
