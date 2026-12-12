@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
+	"github.com/egoist/mygo/ui"
 )
 
 type widgetProbe struct {
@@ -243,4 +245,32 @@ func TestQuitFromReaderWaitsForWidget(t *testing.T) {
 	if !ok || len(s.Data.Items) == 0 || s.Data.Items[0].Manga != 6 {
 		t.Fatalf("退出前小组件应排上刚在读的作品 6：%+v", s.Data.Items)
 	}
+}
+
+func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	count := func() int { w.mu.Lock(); defer w.mu.Unlock(); return len(w.reloads) }
+	h.a.openURL(fmt.Sprintf("sukimi://read?manga=1&chapter=%d&acct=%s", apitest.ChapterID(1, 2), linkAccount(h.a.account)))
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.settle()
+	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	before := count()
+	for range 2 {
+		h.tt.Key(0, ui.KeyPageDown)
+	}
+	saved := itoa(apitest.ChapterID(1, 2)) + ":"
+	h.until("翻页的进度存上", func() bool {
+		return slices.ContainsFunc(h.saves(), func(s string) bool { return strings.HasPrefix(s, saved) && s != saved+"0" })
+	})
+	h.settle()
+	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	if n := count(); n != before {
+		t.Errorf("阅读器里每存一页都重写了小组件：请系统重取 %d 次", n-before)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("离开阅读器后跟上", func() bool { return h.a.screen == screenMain && count() > before })
 }

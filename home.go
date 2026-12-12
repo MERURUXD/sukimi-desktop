@@ -19,10 +19,12 @@ type homePage struct {
 	readsCut bool
 	loaded   bool
 	loading  bool
-	err      catalogError
-	gen      int
-	stale    bool // 进度或历史变更后标记，下次进首页重取
-	cur      int
+	// recentRev：recent 每换一份（取到或从本机快照恢复）加一，小组件据此分辨是不是新取的数据（gen 还会因作废而变）
+	recentRev int
+	err       catalogError
+	gen       int
+	stale     bool // 进度或历史变更后标记，下次进首页重取
+	cur       int
 	// 继续阅读进度条上次停在哪
 	contFrac    float32
 	contFracSet bool
@@ -108,6 +110,7 @@ func (a *app) loadHome(p *homePage) {
 				return
 			}
 			p.err, p.loaded, p.recent = nil, true, r
+			p.recentRev++
 			a.fillHome(p)
 			a.saveHomeRecent(r)
 		}

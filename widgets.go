@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -42,6 +43,7 @@ func (a *app) clearWidgets() {
 	if a.widgets == nil {
 		return
 	}
+	a.widgetLast = widgetWritten{}
 	if err := a.widgets.Clear(); err != nil {
 		log.Printf("小组件快照删不掉：%v", err)
 	}
@@ -94,6 +96,23 @@ type continueWrite struct {
 	item widgetsnap.ContinueItem
 	src  coverSrc
 	blur bool
+}
+
+// widgetWritten 是上次写下的「继续阅读」：内容（未取封面前）与它出自哪一次首页取数。
+// 两者都没变就不再取封面、写盘、请系统重取——阅读器里每存一页都会动书库版本、触发 widgetsFeedback，
+// 但最近阅读要到离开阅读器或退出时才重取，这期间算出来的内容不变。换了一次取数仍要写，快照的更新时间才跟得上。
+type widgetWritten struct {
+	home  *homePage
+	rev   int
+	acct  string
+	lang  string
+	empty string
+	works []continueWrite
+}
+
+func (w widgetWritten) same(o widgetWritten) bool {
+	return w.home == o.home && w.rev == o.rev && w.acct == o.acct && w.lang == o.lang && w.empty == o.empty &&
+		slices.Equal(w.works, o.works)
 }
 
 // widgetInputs 是快照里除首页数据外还取决于的东西：它们变了，即使首页没重取也要重写。
@@ -167,7 +186,12 @@ func (a *app) writeContinueWidget(p *homePage) {
 			data.Empty = widgetsnap.NeverRead
 		}
 	}
-	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: in.lang}
+	next := widgetWritten{home: p, rev: p.recentRev, acct: linkAccount(a.account), lang: in.lang, empty: data.Empty, works: works}
+	if next.same(a.widgetLast) {
+		return
+	}
+	a.widgetLast = next
+	head := widgetsnap.Head{Account: next.acct, UpdatedAt: a.now.Unix(), Lang: in.lang}
 	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
 	stamp := store.Stamp(widgetsnap.Continue)
 	a.widgetWrites++

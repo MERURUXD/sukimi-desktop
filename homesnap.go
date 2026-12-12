@@ -103,6 +103,7 @@ func (a *app) applyHomeRecent(p *homePage, s homeRecentSnap) {
 		return
 	}
 	p.recent, p.loaded = s.Recent, true
+	p.recentRev++
 	a.fillHome(p)
 }
 
