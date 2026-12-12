@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
+	"image"
 	"log"
 	"maps"
 	"math"
@@ -328,16 +330,15 @@ func pageTargetPxH(r *reader, i int, scale float32) int {
 	return int(math.Round(float64(dispH * scale)))
 }
 
-func pageUpscalePriority(r *reader, i int) int {
-	cur := r.spread()
-	if slices.Contains(cur, i) {
+func pageUpscalePriority(first, last, i int) int {
+	switch {
+	case i > last:
+		return i - last
+	case i < first:
+		return decodeAhead + first - i
+	default:
 		return 0
 	}
-	d := i - r.index
-	if d > 0 {
-		return d
-	}
-	return len(r.pages) - d
 }
 
 func (p *page) clearUpscale() {
@@ -348,7 +349,6 @@ func (p *page) clearUpscale() {
 	p.upscaleDone = false
 	p.upscaleErr = nil
 	p.upscaleRev = 0
-	p.upscalePriority = 0
 	p.upscaleTargetH = 0
 	p.upscaleLook = pageLook{}
 }
@@ -391,15 +391,26 @@ func (a *app) scheduleReaderUpscale() {
 	if r.upscaleRev == 0 {
 		r.upscaleRev = 1
 	}
-	lo, hi := r.window()
+	lo, hi := r.decodeWindow()
+	lo, hi = max(0, lo), min(hi, len(r.pages)-1)
 	if a.upscale.sched != nil {
-		keep := make(map[string]bool)
-		for i := lo; i <= hi && i < len(r.pages); i++ {
-			if i >= 0 && r.pages[i].upscaleKey != "" {
-				keep[r.pages[i].upscaleKey] = true
+		priorities := make(map[string]int)
+		// 原图宽高陆续确定时双页拼版也会变化，此时可能还没有触发 readerMoved。
+		first, last := r.shownRange()
+		for i := range r.pages {
+			p := &r.pages[i]
+			if !p.upscalePending {
+				continue
+			}
+			if i < lo || i > hi {
+				p.clearUpscale()
+				continue
+			}
+			if p.upscaleKey != "" {
+				priorities[p.upscaleKey] = pageUpscalePriority(first, last, i)
 			}
 		}
-		a.upscale.sched.Prune(func(k string) bool { return keep[k] })
+		a.upscale.sched.SetWindow(priorities)
 	}
 
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
@@ -410,19 +421,13 @@ func (a *app) scheduleReaderUpscale() {
 	cacheRoot := a.upscaleCacheRoot()
 	cacheLimit := a.cfg.upscaleCacheLimit()
 
-	for i := lo; i <= hi && i < len(r.pages); i++ {
-		if i < 0 {
-			continue
-		}
+	for i := lo; i <= hi; i++ {
 		p := &r.pages[i]
 		if p.image == nil || len(p.data) == 0 || p.err != nil {
 			continue
 		}
 		targetH := pageTargetPxH(r, i, a.scale)
 		if p.upscaleRev == r.upscaleRev {
-			if p.upscalePending && p.upscaleKey != "" && p.upscalePriority > 0 && pageUpscalePriority(r, i) == 0 && a.upscale.sched != nil {
-				a.submitPageUpscaleJob(r, i, r.key(*p), p.reload, r.upscaleRev, a.upscale.gen, p.upscaleDecision, p.upscaleKey, look, imageExt(p.data), p.data, cache, cacheRoot, cacheLimit)
-			}
 			// 自动模式下原图先前因「高分辨率仅用着色器」跳过时，若渲染目标变大（放大窗口或缩放），重新评估是否改走 AI。
 			if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionShader && p.upscaleDecision.Reason == upscale.ReasonHighRes &&
 				mode == upscale.ModeAuto && targetH > p.upscaleTargetH {
@@ -449,13 +454,9 @@ func (a *app) scheduleReaderUpscale() {
 
 		a.later(func() func() {
 			prof := upscale.ImageProfile{Width: bmpW, Height: bmpH}
-			if img, err := decodeImage(data); err == nil {
-				prof = upscale.Analyze(img)
-			} else if bmpW <= 0 || bmpH <= 0 {
-				dec := upscale.Decision{Kind: upscale.DecisionShader, Reason: upscale.ReasonInvalid}
-				return func() {
-					a.finishPageUpscaleDecision(r, key, reload, rev, dec)
-				}
+			// 路由只需要原始尺寸。显示位图可能已裁边或转向，直接读图头，避免再次整页解码。
+			if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+				prof.Width, prof.Height = cfg.Width, cfg.Height
 			}
 			dec := upscale.Route(upscale.RouteRequest{
 				Mode:      mode,
@@ -485,13 +486,12 @@ func (a *app) scheduleReaderUpscale() {
 			ext := imageExt(data)
 			return func() {
 				k := r.find(key)
-				lo2, hi2 := r.window()
-				if a.reader != r || k < 0 || k < lo2 || k > hi2 ||
-					r.pages[k].reload != reload || r.pages[k].upscaleRev != rev ||
+				if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev ||
 					a.upscale.gen != gen || look != r.look {
-					if a.reader == r && k >= 0 && r.pages[k].upscaleRev == rev {
-						r.pages[k].upscalePending = false
-					}
+					return
+				}
+				if lo, hi := r.decodeWindow(); k < lo || k > hi {
+					r.pages[k].clearUpscale()
 					return
 				}
 				r.pages[k].upscaleDecision = dec
@@ -503,13 +503,11 @@ func (a *app) scheduleReaderUpscale() {
 }
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
-	prio := pageUpscalePriority(r, k)
-	r.pages[k].upscalePriority = prio
-	sched := a.upscaleScheduler()
-	sched.Submit(upscale.Job{
+	first, last := r.shownRange()
+	a.upscaleScheduler().Submit(upscale.Job{
 		Key:        ckey,
 		Generation: gen,
-		Priority:   prio,
+		Priority:   pageUpscalePriority(first, last, k),
 		Model:      dec.Model,
 		Ext:        ext,
 		Data:       data,
@@ -567,7 +565,7 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 		}
 		return
 	}
-	if lo, hi := r.window(); k < lo || k > hi {
+	if lo, hi := r.decodeWindow(); k < lo || k > hi {
 		return
 	}
 	p.upscaled = shown.bmp
