@@ -409,8 +409,8 @@ struct RandomBody: View {
                 if item.bgm?.missing == true {
                     widgetLink(workLink(item, sheet: "bangumi-match")) { missBox(t, height: bars + 38) }
                 } else {
-                    // 链接叠在柱子上面而不是包住它：链接地址随作品变，包在里面的柱子会被当成新视图整块换掉，高度不过渡
-                    distribution(item.bgm, t, height: bars)
+                    // 链接叠在上面，柱子自己做换一部的过渡
+                    distribution(item.bgm, manga: item.manga, t, height: bars)
                         .overlay { widgetLink(workLink(item, sheet: "bangumi")) { Color.white.opacity(0.001) } }
                 }
             }
@@ -419,7 +419,7 @@ struct RandomBody: View {
         }
     }
 
-    private func distribution(_ b: RandomBgm?, _ t: Strings, height: CGFloat) -> some View {
+    private func distribution(_ b: RandomBgm?, manga: Int, _ t: Strings, height: CGFloat) -> some View {
         let rated = b?.rated == true
         let counts = rated ? b!.counts : randomGhost
         let top = max(1, counts.max() ?? 1)
@@ -431,20 +431,27 @@ struct RandomBody: View {
                 Text(distMeta(b, t)).font(.system(size: 11)).lineLimit(1)
             }
             .foregroundStyle(ink.fg2)
-            HStack(alignment: .bottom, spacing: 4) {
-                ForEach(1 ... 10, id: \.self) { i in
-                    let c = i - 1 < counts.count ? counts[i - 1] : 0
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(rated ? (i == hi ? bgmInk.pink : bgmInk.bar) : ink.ghost)
-                        .frame(height: rated ? max(6, (CGFloat(c) / CGFloat(top) * height).rounded()) : CGFloat(c) / 72 * height)
-                        .frame(maxWidth: .infinity)
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: c)
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: i == hi)
+            // 换一部时新的一组柱子从基线升上来、旧的淡出。桌面上实测同一组柱子改高度不会过渡
+            // （按值的隐式动画在小组件里不生效），按 id 换整组再配过渡才动，同作品区的推入。
+            ZStack(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(1 ... 10, id: \.self) { i in
+                        let c = i - 1 < counts.count ? counts[i - 1] : 0
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(rated ? (i == hi ? bgmInk.pink : bgmInk.bar) : ink.ghost)
+                            .frame(height: rated ? max(6, (CGFloat(c) / CGFloat(top) * height).rounded()) : CGFloat(c) / 72 * height)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
+                .frame(height: height, alignment: .bottom)
+                .id(manga)
+                .transition(reduceMotion
+                    ? .opacity.animation(.linear(duration: 0.2))
+                    : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity).animation(.smooth(duration: 0.5)))
             }
             .frame(height: height, alignment: .bottom)
+            .clipped()
             .padding(.top, 8)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: counts)
             HStack(spacing: 4) {
                 ForEach(1 ... 10, id: \.self) { i in
                     Text("\(i)").font(.system(size: 10, design: .rounded).monospacedDigit()).foregroundStyle(ink.fg2)
