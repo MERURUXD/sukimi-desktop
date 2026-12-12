@@ -118,6 +118,10 @@ func TestContinueWidgetIgnoresSessionReveal(t *testing.T) {
 		if blurred := strings.HasSuffix(it.Cover, "-b.jpg"); blurred != (it.Manga == 1) {
 			t.Errorf("作品 %d 的封面 %q：只有敏感作品该模糊", it.Manga, it.Cover)
 		}
+		// 与首页封面同一判断（含作品放行、单张封面仍要遮的情形）
+		if home := h.a.nsfwBlurred(h.a.mangaRef(it.Manga, "", "")); it.Sensitive != home {
+			t.Errorf("作品 %d：小组件模糊 %v，首页 %v", it.Manga, it.Sensitive, home)
+		}
 	}
 }
 
@@ -160,4 +164,44 @@ func TestContinueWidgetMarksOutageAndRecovers(t *testing.T) {
 	h.down.Store(false)
 	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
 	h.until("恢复后不再标未连接", func() bool { s, _ := w.read(); return !h.a.outage && s.Status == widgetsnap.OK })
+}
+
+func TestChangeServerClearsWidget(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	h.post(func() { h.a.changeServer() })
+	h.until("快照清空", func() bool { _, ok := w.read(); return !ok })
+}
+
+// 登录过期同本机快照：不清，同一账号重新登录后接着用；只标出未连接。
+func TestExpiredLoginKeepsWidgetMarkedOffline(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+	h.post(func() { h.a.expired(h.a.conn) })
+	h.until("标出未连接", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0 })
+}
+
+func TestContinueWidgetFollowsLanguage(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	lang := "zh-Hans"
+	h.a.shell.locale = func() string { return lang }
+	h.connect()
+	h.until("写下中文快照", func() bool { s, ok := w.read(); return ok && s.Lang == "zh-Hans" })
+	h.post(func() { lang = "en"; h.a.widgetsFeedback() })
+	h.until("改语言后重写", func() bool { s, _ := w.read(); return s.Lang == "en" })
+}
+
+func TestWidgetCoverNameFollowsCoverVersion(t *testing.T) {
+	a := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, false)
+	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "200"}, false); a == b {
+		t.Errorf("地址不变、封面换了，名字也该换：%s", a)
+	}
+	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, true); a == b {
+		t.Errorf("模糊版应另起名字：%s", a)
+	}
 }

@@ -44,6 +44,9 @@ func (a *app) progress() *progress.Syncer {
 					})
 					if w.Read {
 						a.syncTrackProgressMany([]int{res.(backend.Unread).Manga})
+					}
+					// 阅读器里只在读完一话时跟上；离开时补写的进度（leaveReader 已先 sync 过一次）落盘后再跟一次
+					if w.Read || a.screen != screenReader {
 						a.syncWidgets()
 					}
 					if st != nil {

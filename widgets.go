@@ -48,13 +48,14 @@ func (a *app) clearWidgets() {
 	a.reloadWidgets(widgetsnap.Continue)
 }
 
-// syncWidgetStatus 应连接状态变化（掉线、恢复、进离线书架、连上进主界面）：连不上时小组件留着上次的内容，标出未连接。
+// syncWidgetStatus 应连接状态变化（掉线、恢复、进离线书架、登录过期、连上进主界面）：连不上或要重新登录时
+// 小组件留着上次的内容，标出未连接。
 func (a *app) syncWidgetStatus() {
 	if a.widgets == nil {
 		return
 	}
 	status := widgetsnap.OK
-	if a.conn == nil || a.outage {
+	if a.conn == nil || a.outage || a.screen == screenLogin {
 		status = widgetsnap.Offline
 	}
 	changed, err := a.widgets.SetStatus(status)
@@ -85,13 +86,14 @@ type continueWrite struct {
 type widgetInputs struct {
 	hide, blur  bool
 	marks, libr int
+	lang        string
 }
 
 func (a *app) widgetInputs() widgetInputs {
-	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev}
+	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang()}
 }
 
-// widgetsFeedback 每次状态变化对一次：隐私设置、NSFW 标记或书库变了就按已取到的首页数据重写，不联网。
+// widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写，不联网。
 func (a *app) widgetsFeedback() {
 	if p := a.homePage; p != nil && a.widgetsFor != a.widgetInputs() {
 		a.writeContinueWidget(p)
@@ -118,12 +120,12 @@ func (a *app) writeContinueWidget(p *homePage) {
 	}
 	picked := &homePage{}
 	picked.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix(), a.personalRepresentative)
-	msgs := locales.In(a.widgetLang())
+	msgs := locales.In(in.lang)
 	var works []continueWrite
 	for _, r := range picked.reads {
 		m := a.homeManga(r)
 		pr := progressOf(r)
-		blur := in.blur && a.workNSFW(m)
+		blur := in.blur && a.isNSFW(m) // 同首页的封面：作品放行了，单张封面仍可能要遮
 		works = append(works, continueWrite{
 			item: widgetsnap.ContinueItem{
 				Manga: r.Manga, Chapter: r.Target.Chapter.ID, Title: r.title, ChapterName: r.Target.Chapter.Name,
@@ -141,7 +143,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 			data.Empty = widgetsnap.NeverRead
 		}
 	}
-	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: a.widgetLang()}
+	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: in.lang}
 	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
 	stamp := store.Stamp(widgetsnap.Continue)
 	reload := a.shell.reloadWidget
@@ -154,7 +156,7 @@ func (a *app) writeContinueWidget(p *homePage) {
 				if err != nil {
 					it.Sensitive = false
 				} else {
-					it.Cover = widgetCoverName(it.Manga, w.src.path, w.blur)
+					it.Cover = widgetCoverName(it.Manga, w.src, w.blur)
 					pics = append(pics, widgetsnap.Picture{Name: it.Cover, Image: img, Blur: w.blur})
 					if hue, sat, ok := coverTint(img); ok {
 						c := hsl(hue, sat, 0.5)
@@ -174,9 +176,10 @@ func (a *app) writeContinueWidget(p *homePage) {
 	}()
 }
 
-// widgetCoverName：同一张封面同一个名字，没换就不重写；模糊版另起名字，切换模糊设置后不会拿到旧的那张。
-func widgetCoverName(manga int, path string, blur bool) string {
-	sum := sha256.Sum256([]byte(path))
+// widgetCoverName：同一张封面同一个名字，没换就不重写；地址不变、封面换了（stamp 变）也换名字。
+// 模糊版另起名字，切换模糊设置后不会拿到旧的那张。
+func widgetCoverName(manga int, src coverSrc, blur bool) string {
+	sum := sha256.Sum256([]byte(src.path + "\x00" + src.stamp))
 	name := fmt.Sprintf("%d-%s", manga, hex.EncodeToString(sum[:6]))
 	if blur {
 		name += "-b"

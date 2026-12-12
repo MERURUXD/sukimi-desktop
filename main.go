@@ -89,7 +89,10 @@ func main() {
 			Content:   ui.View(a.view),
 			Hidden:    mygo.App.WasOpenedAtLogin(),
 		}))
-		mygo.App.OnLocaleChanged(func(tag string) { win.SetTitle(windowTitle(locales.In(tag), demo)) })
+		mygo.App.OnLocaleChanged(func(tag string) {
+			win.SetTitle(windowTitle(locales.In(tag), demo))
+			win.Update(act(a.widgetsFeedback))
+		})
 		show := func() { win.Show(); win.Focus() }
 		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
 		notices := make(chan *mygo.Notification, 16)
