@@ -139,3 +139,48 @@ func absDiff(a, b uint8) int {
 	}
 	return int(b - a)
 }
+
+// 每块用不同的常量，确保丢掉重叠带、重复累加或提前量化都会改变接缝。
+func TestSeamBlendingRetainsCornersAndLastRows(t *testing.T) {
+	for _, crop := range []int{0, 2} {
+		for _, alpha := range []uint8{255, 128} {
+			tp := tileParams{TileSize: 8, Scale: 2, ModelOutCrop: crop, InPad: 1, OutBlend: 2}
+			// 每块有效边长 12，步长 10。末行恰好用满，最下面两行没有下一块。
+			src := image.NewNRGBA(image.Rect(0, 0, 11, 16))
+			for i := 3; i < len(src.Pix); i += 4 {
+				src.Pix[i] = alpha
+			}
+			tiles := 0
+			got, err := upscaleWithSeamBlending(context.Background(), src, tp, func(_ context.Context, _, _ int, _, out []float32) error {
+				tiles++
+				for i := range out {
+					out[i] = float32(tiles) / 8
+				}
+				return nil
+			})
+			if err != nil || tiles != 6 {
+				t.Fatalf("crop=%d alpha=%d tiles=%d err=%v", crop, alpha, tiles, err)
+			}
+			for y := range 32 {
+				for x := range 22 {
+					// 逐像素枚举覆盖的块，沿用原版 float32 归一化的舍入顺序。
+					var sum, weight float32
+					for k := range 6 {
+						dx, dy := x-k%2*10, y-k/2*10
+						w := min(3, dx+1, 12-dx, dy+1, 12-dy)
+						if w > 0 {
+							wt := float32(w) / 3
+							sum += float32(k+1) / 8 * wt
+							weight += wt
+						}
+					}
+					want := clampFloatByte(sum * (1 / weight))
+					c := color.NRGBAModel.Convert(got.At(x, y)).(color.NRGBA)
+					if c != (color.NRGBA{R: want, G: want, B: want, A: alpha}) {
+						t.Fatalf("crop=%d alpha=%d (%d,%d) got %v want %d", crop, alpha, x, y, c, want)
+					}
+				}
+			}
+		}
+	}
+}

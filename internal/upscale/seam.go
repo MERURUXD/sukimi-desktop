@@ -184,7 +184,9 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 		wBlocks++
 	}
 
-	outBufH := (hBlocks-1)*outStep + validSide
+	// 一行分块融合后，只有末尾的重叠带还会收到下一行的贡献。
+	// 保留这部分浮点累加值和原加法顺序，避免为整页分配四张浮点平面。
+	outBufH := validSide
 	outBufW := (wBlocks-1)*outStep + validSide
 	outH := h * tp.Scale
 	outW := w * tp.Scale
@@ -198,6 +200,17 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 	outPlane := outSide * outSide
 	inTile := make([]float32, 3*inPlane)
 	outTile := make([]float32, 3*outPlane)
+
+	bounds := image.Rect(0, 0, outW, outH)
+	var dst image.Image
+	var pix []byte
+	if translucent {
+		rgba := image.NewNRGBA(bounds)
+		dst, pix = rgba, rgba.Pix
+	} else {
+		rgba := image.NewRGBA(bounds)
+		dst, pix = rgba, rgba.Pix
+	}
 
 	for hi := range hBlocks {
 		for wi := range wBlocks {
@@ -224,11 +237,9 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 				return nil, err
 			}
 
-			oy0 := hi * outStep
 			ox0 := wi * outStep
 			for ty := range validSide {
-				oy := oy0 + ty
-				dstRow := oy*outBufW + ox0
+				dstRow := ty*outBufW + ox0
 				srcRow := (ty + extraCrop) * outSide
 				bRow := ty * validSide
 				for tx := range validSide {
@@ -242,44 +253,36 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 				}
 			}
 		}
-	}
-
-	if !translucent {
-		dst := image.NewRGBA(image.Rect(0, 0, outW, outH))
-		for y := range outH {
-			dstRow := y * dst.Stride
-			accRow := y * outBufW
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		start := hi * outStep
+		end := start + outStep
+		if hi == hBlocks-1 {
+			end = outH
+		}
+		for y := start; y < end; y++ {
 			for x := range outW {
-				di := accRow + x
-				inv := float32(1.0)
+				di := (y-start)*outBufW + x
+				inv := float32(1)
 				if accW[di] > 0 {
-					inv = 1.0 / accW[di]
+					inv = 1 / accW[di]
 				}
-				p := dstRow + x*4
-				dst.Pix[p+0] = clampFloatByte(accR[di] * inv)
-				dst.Pix[p+1] = clampFloatByte(accG[di] * inv)
-				dst.Pix[p+2] = clampFloatByte(accB[di] * inv)
-				dst.Pix[p+3] = 255
+				p := (y*outW + x) * 4
+				pix[p] = clampFloatByte(accR[di] * inv)
+				pix[p+1] = clampFloatByte(accG[di] * inv)
+				pix[p+2] = clampFloatByte(accB[di] * inv)
+				pix[p+3] = 255
+				if translucent {
+					pix[p+3] = sampleAlphaBilinear(alpha, w, h, x, y, tp.Scale)
+				}
 			}
 		}
-		return dst, nil
-	}
-
-	dst := image.NewNRGBA(image.Rect(0, 0, outW, outH))
-	for y := range outH {
-		dstRow := y * dst.Stride
-		accRow := y * outBufW
-		for x := range outW {
-			di := accRow + x
-			inv := float32(1.0)
-			if accW[di] > 0 {
-				inv = 1.0 / accW[di]
+		if hi+1 < hBlocks {
+			for _, plane := range [][]float32{accR, accG, accB, accW} {
+				n := copy(plane, plane[outStep*outBufW:])
+				clear(plane[n:])
 			}
-			p := dstRow + x*4
-			dst.Pix[p+0] = clampFloatByte(accR[di] * inv)
-			dst.Pix[p+1] = clampFloatByte(accG[di] * inv)
-			dst.Pix[p+2] = clampFloatByte(accB[di] * inv)
-			dst.Pix[p+3] = sampleAlphaBilinear(alpha, w, h, x, y, tp.Scale)
 		}
 	}
 	return dst, nil
