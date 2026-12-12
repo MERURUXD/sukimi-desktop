@@ -409,7 +409,9 @@ struct RandomBody: View {
                 if item.bgm?.missing == true {
                     widgetLink(workLink(item, sheet: "bangumi-match")) { missBox(t, height: bars + 38) }
                 } else {
-                    widgetLink(workLink(item, sheet: "bangumi")) { distribution(item.bgm, t, height: bars) }
+                    // 链接叠在柱子上面而不是包住它：链接地址随作品变，包在里面的柱子会被当成新视图整块换掉，高度不过渡
+                    distribution(item.bgm, t, height: bars)
+                        .overlay { widgetLink(workLink(item, sheet: "bangumi")) { Color.white.opacity(0.001) } }
                 }
             }
             .padding(.top, gap)
@@ -436,6 +438,8 @@ struct RandomBody: View {
                         .fill(rated ? (i == hi ? bgmInk.pink : bgmInk.bar) : ink.ghost)
                         .frame(height: rated ? max(6, (CGFloat(c) / CGFloat(top) * height).rounded()) : CGFloat(c) / 72 * height)
                         .frame(maxWidth: .infinity)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: c)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: i == hi)
                 }
             }
             .frame(height: height, alignment: .bottom)
