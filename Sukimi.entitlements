@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 用证书签名时打包会开 hardened runtime。Shiki 插件跑在 wazero 上，它把 WebAssembly 编成机器码写进
+	     匿名内存再改成可执行（不用 MAP_JIT，所以 allow-jit 不够）；没有这条，一执行插件代码进程就被系统以
+	     代码签名无效杀掉。 -->
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

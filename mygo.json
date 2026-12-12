@@ -8,6 +8,7 @@
     "sukimi"
   ],
   "macos": {
+    "entitlements": "Sukimi.entitlements",
     "extensions": [
       { "path": "build/widgets/SukimiWidgets.appex" }
     ]
