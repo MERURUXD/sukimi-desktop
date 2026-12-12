@@ -1,8 +1,11 @@
 package main
 
 import (
+	"log"
 	"runtime"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetcenter"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -11,6 +14,24 @@ import (
 // macUI 为真时按 macOS 的习惯：系统红绿灯代替自绘窗口按钮，菜单栏代替托盘，⌘ 代替 Ctrl。
 // 测试里默认关掉（见 platform_test.go），两套各自可测。
 var macUI = runtime.GOOS == "darwin"
+
+// openWidgets 打开桌面小组件的快照目录与系统的小组件中心；只有 macOS 有小组件。
+func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
+	if !macUI || dataDir == "" {
+		return nil, nil
+	}
+	store := widgetsnap.Open(dataDir)
+	center, err := widgetcenter.NewCenter()
+	if err != nil {
+		log.Printf("系统的小组件中心用不了，小组件不会自动刷新：%v", err)
+		return store, nil
+	}
+	return store, func(kind string) {
+		if err := center.Reload(kind); err != nil {
+			log.Printf("请小组件重取失败：%v", err)
+		}
+	}
+}
 
 // trafficLights 是关闭按钮左上角的位置：按钮中心落在顶层浮条的中线上，到左边同样远。
 var trafficLights = mygo.Point{X: edge + barH/2 - 7, Y: edge + barH/2 - 7}

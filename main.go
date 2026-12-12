@@ -67,10 +67,12 @@ func main() {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
+		var reloadWidget func(kind string)
 		if !demo {
 			a.cacheRoot = cacheRoot()
 			a.snaps = openSnaps(a.cacheRoot)
 			a.dial = connect.NewDialer(localShikiDir(dir))
+			a.widgets, reloadWidget = openWidgets(dir)
 		}
 		dial = a.dial
 		a.setAppearance = mygo.Theme.SetSource
@@ -108,6 +110,7 @@ func main() {
 				}
 				return mygo.Shell.OpenPath(dir)
 			},
+			reloadWidget:   reloadWidget,
 			openPath:       mygo.Shell.OpenPath,
 			show:           show,
 			hide:           win.Hide,

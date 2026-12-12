@@ -13,6 +13,7 @@ const outageToast = "outage"
 func (a *app) liveChanged(up bool) {
 	if up {
 		a.outage = false
+		a.syncWidgetStatus()
 		return
 	}
 	if !a.wasLive || a.probingOutage || a.outage {
@@ -25,6 +26,7 @@ func (a *app) liveChanged(up bool) {
 		return func() {
 			a.probingOutage = false
 			a.outage = err != nil && !a.live
+			a.syncWidgetStatus()
 		}
 	})
 }

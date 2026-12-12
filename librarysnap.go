@@ -73,6 +73,7 @@ func (a *app) dropSnaps() {
 	if err := a.snaps.Drop(); err != nil {
 		log.Printf("本机快照删不掉：%v", err)
 	}
+	a.clearWidgets()
 }
 
 // saveLibrarySnap 只在最新书库确实被采用后调用。

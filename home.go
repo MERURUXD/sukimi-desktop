@@ -73,13 +73,19 @@ func (a *app) openHome() *homePage {
 		a.homeLazy(p)
 		return p
 	}
+	p := a.newHomePage(a.homeShows("month")) // 月历露着就一开始从月初取，免得先取这一周再重取
+	a.homeLazy(p)
+	a.showHomeSnap(p)
+	return p
+}
+
+// newHomePage 建首页数据并开始取；不碰首页的模块与布局，小组件没进过首页也能用。
+func (a *app) newHomePage(monthSeen bool) *homePage {
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
-	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
+	p.week.monthSeen = monthSeen
 	a.loadHome(p)
-	a.homeLazy(p)
-	a.showHomeSnap(p)
 	return p
 }
 
@@ -123,6 +129,7 @@ func (a *app) fillHome(p *homePage) {
 		}
 	}
 	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix(), a.personalRepresentative)
+	a.writeContinueWidget(p)
 }
 
 // full：服务端给的条数到了上限，更早几天的阅读可能不全。

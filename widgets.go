@@ -1,0 +1,193 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"image"
+	"log"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+// 桌面小组件（macOS）：主程序把要显示的写成快照（internal/widgetsnap），再请系统重取时间线（a.shell.reloadWidget）。
+// a.widgets 为 nil（Windows、演示、没有数据目录）时一概跳过。
+//
+// 「继续阅读」与首页的继续阅读同源：首页数据每次算好（fillHome）就写一份；离开阅读器、读完一话、进主界面时
+// 让过期的首页数据重取（没过期就什么也不做），不按翻页写。
+
+// syncWidgets 让首页数据跟上：还没有或过期了就取，取到后 fillHome 写快照。
+// 不经 openHome：那里要读首页模块表，表里的模块又经阅读器引用回这里，成初始化环。
+func (a *app) syncWidgets() {
+	if a.widgets == nil {
+		return
+	}
+	a.syncWidgetStatus()
+	if a.conn == nil {
+		return
+	}
+	switch p := a.homePage; {
+	case p == nil:
+		a.newHomePage(false)
+	case p.stale && !p.loading && !p.week.loading:
+		a.loadHome(p)
+	}
+}
+
+// clearWidgets 应退出登录、换服务端或账号：小组件回到未登录，等新账号的写进来；还在备封面的旧快照不再落盘。
+func (a *app) clearWidgets() {
+	if a.widgets == nil {
+		return
+	}
+	if err := a.widgets.Clear(); err != nil {
+		log.Printf("小组件快照删不掉：%v", err)
+	}
+	a.reloadWidgets(widgetsnap.Continue)
+}
+
+// syncWidgetStatus 应连接状态变化（掉线、恢复、进离线书架、连上进主界面）：连不上时小组件留着上次的内容，标出未连接。
+func (a *app) syncWidgetStatus() {
+	if a.widgets == nil {
+		return
+	}
+	status := widgetsnap.OK
+	if a.conn == nil || a.outage {
+		status = widgetsnap.Offline
+	}
+	changed, err := a.widgets.SetStatus(status)
+	if err != nil {
+		log.Printf("小组件快照改不了状态：%v", err)
+	}
+	if changed {
+		a.reloadWidgets(widgetsnap.Continue)
+	}
+}
+
+func (a *app) reloadWidgets(kinds ...widgetsnap.Kind) {
+	if a.shell.reloadWidget == nil {
+		return
+	}
+	for _, k := range kinds {
+		a.shell.reloadWidget(string(k))
+	}
+}
+
+type continueWrite struct {
+	item widgetsnap.ContinueItem
+	src  coverSrc
+	blur bool
+}
+
+// widgetInputs 是快照里除首页数据外还取决于的东西：它们变了，即使首页没重取也要重写。
+type widgetInputs struct {
+	hide, blur  bool
+	marks, libr int
+}
+
+func (a *app) widgetInputs() widgetInputs {
+	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev}
+}
+
+// widgetsFeedback 每次状态变化对一次：隐私设置、NSFW 标记或书库变了就按已取到的首页数据重写，不联网。
+func (a *app) widgetsFeedback() {
+	if p := a.homePage; p != nil && a.widgetsFor != a.widgetInputs() {
+		a.writeContinueWidget(p)
+	}
+}
+
+// writeContinueWidget 按首页取到的最近阅读写「继续阅读」快照，挑法同首页（fill），只是不认本次会话的「显示」：
+// 首页隐藏敏感作品时它们不写进去，由后面的补上；模糊时只写模糊后的封面。NSFW 标记还没读到时先不写。
+// 封面在后台取（本机有就不联网）、缩小后落盘。
+func (a *app) writeContinueWidget(p *homePage) {
+	if a.widgets == nil || a.account.Key() == "" || p.recent == nil {
+		return
+	}
+	in := a.widgetInputs()
+	if (in.hide || in.blur) && a.nsfwPending() {
+		return
+	}
+	a.widgetsFor = in
+	var nodes []backend.Read
+	for _, n := range p.recent {
+		if !in.hide || !a.workNSFW(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
+			nodes = append(nodes, n)
+		}
+	}
+	picked := &homePage{}
+	picked.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix(), a.personalRepresentative)
+	msgs := locales.In(a.widgetLang())
+	var works []continueWrite
+	for _, r := range picked.reads {
+		m := a.homeManga(r)
+		pr := progressOf(r)
+		blur := in.blur && a.workNSFW(m)
+		works = append(works, continueWrite{
+			item: widgetsnap.ContinueItem{
+				Manga: r.Manga, Chapter: r.Target.Chapter.ID, Title: r.title, ChapterName: r.Target.Chapter.Name,
+				Next: r.Target.Next, Page: pr.page, Pages: pr.pages, Unread: r.unread, ReadAt: r.at,
+				Meta: joinDot(r.author, r.sourceName, homeMangaStatus(msgs, r.status)), Sensitive: blur,
+			},
+			src:  m.coverSrc(),
+			blur: blur,
+		})
+	}
+	data := widgetsnap.ContinueData{Items: make([]widgetsnap.ContinueItem, 0, len(works))}
+	if len(works) == 0 {
+		data.Empty = widgetsnap.AllRead
+		if !picked.anyRead {
+			data.Empty = widgetsnap.NeverRead
+		}
+	}
+	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: a.widgetLang()}
+	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
+	stamp := store.Stamp(widgetsnap.Continue)
+	reload := a.shell.reloadWidget
+	go func() {
+		var pics []widgetsnap.Picture
+		for _, w := range works {
+			it := w.item
+			if w.src.path != "" {
+				img, err := readCover(ctx, s, disk, w.src, func(b []byte) (image.Image, error) { return decodeImage(b) })
+				if err != nil {
+					it.Sensitive = false
+				} else {
+					it.Cover = widgetCoverName(it.Manga, w.src.path, w.blur)
+					pics = append(pics, widgetsnap.Picture{Name: it.Cover, Image: img, Blur: w.blur})
+					if hue, sat, ok := coverTint(img); ok {
+						c := hsl(hue, sat, 0.5)
+						it.Tint = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+					}
+				}
+			}
+			data.Items = append(data.Items, it)
+		}
+		written, err := store.Write(widgetsnap.Continue, stamp, head, data, pics)
+		if err != nil {
+			log.Printf("继续阅读小组件快照写不了：%v", err)
+		}
+		if written && reload != nil {
+			reload(string(widgetsnap.Continue))
+		}
+	}()
+}
+
+// widgetCoverName：同一张封面同一个名字，没换就不重写；模糊版另起名字，切换模糊设置后不会拿到旧的那张。
+func widgetCoverName(manga int, path string, blur bool) string {
+	sum := sha256.Sum256([]byte(path))
+	name := fmt.Sprintf("%d-%s", manga, hex.EncodeToString(sum[:6]))
+	if blur {
+		name += "-b"
+	}
+	return name + ".jpg"
+}
+
+// widgetLang 是界面当前用的语言（跟随系统时是系统的），小组件跟它。
+func (a *app) widgetLang() string {
+	if a.shell.locale != nil && strings.HasPrefix(a.shell.locale(), "en") {
+		return "en"
+	}
+	return "zh-Hans"
+}

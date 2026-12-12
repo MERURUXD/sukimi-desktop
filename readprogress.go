@@ -44,6 +44,7 @@ func (a *app) progress() *progress.Syncer {
 					})
 					if w.Read {
 						a.syncTrackProgressMany([]int{res.(backend.Unread).Manga})
+						a.syncWidgets()
 					}
 					if st != nil {
 						// 若章节已存本机则同步记录离线进度

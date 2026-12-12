@@ -18,6 +18,7 @@ type shell struct {
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
+	reloadWidget     func(kind string) // 请系统重取某种桌面小组件的时间线；可在后台调用
 	openPath         func(string) error
 	checkUpdate      func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
 	saveCover        func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save

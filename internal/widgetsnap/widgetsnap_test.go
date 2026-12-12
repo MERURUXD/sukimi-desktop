@@ -1,0 +1,178 @@
+package widgetsnap
+
+import (
+	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+func cover(c color.Color) image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 200, 300))
+	for y := range 300 {
+		for x := range 200 {
+			if (x/10+y/10)%2 == 0 {
+				img.Set(x, y, c)
+			}
+		}
+	}
+	return img
+}
+
+func files(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return out
+}
+
+func TestWriteThenSweepCovers(t *testing.T) {
+	data := t.TempDir()
+	s := Open(data)
+	dir := filepath.Join(data, DirName)
+	red := cover(color.RGBA{255, 0, 0, 255})
+	if ok, err := s.Write(Continue, s.Stamp(Continue), Head{Account: "a", UpdatedAt: 100, Lang: "zh-Hans"}, map[string]int{"n": 1},
+		[]Picture{{Name: "1.jpg", Image: red}, {Name: "2.jpg", Image: red, Blur: true}}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if got := files(t, dir); !slices.Equal(got, []string{"continue.json", "covers/continue/1.jpg", "covers/continue/2.jpg"}) {
+		t.Fatalf("写下的文件 %q", got)
+	}
+	var got struct {
+		Head
+		Data map[string]int `json:"data"`
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "continue.json"))
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != Version || got.Account != "a" || got.UpdatedAt != 100 || got.Status != OK || got.Lang != "zh-Hans" || got.Data["n"] != 1 {
+		t.Errorf("读回 %+v", got)
+	}
+	f, _ := os.Open(filepath.Join(dir, "covers/continue/1.jpg"))
+	img, err := jpeg.Decode(f)
+	f.Close()
+	if err != nil || img.Bounds().Dy() != 300 || img.Bounds().Dx() != 200 {
+		t.Errorf("缩略图：%v %v（不到 Thumb 高的不放大）", err, img.Bounds())
+	}
+
+	// 下一份不再引用 2.jpg：删掉；别的小组件的封面不受影响
+	os.MkdirAll(filepath.Join(dir, "covers", "other"), 0o755)
+	os.WriteFile(filepath.Join(dir, "covers", "other", "2.jpg"), []byte("x"), 0o644)
+	if _, err := s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, nil, []Picture{{Name: "1.jpg", Image: red}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := files(t, dir); !slices.Equal(got, []string{"continue.json", "covers/continue/1.jpg", "covers/other/2.jpg"}) {
+		t.Errorf("清理后 %q", got)
+	}
+}
+
+func TestBlurredCoverHidesDetail(t *testing.T) {
+	sharp := thumbnail(cover(color.White), false)
+	blurred := thumbnail(cover(color.White), true)
+	contrast := func(img image.Image) uint32 {
+		lo, hi := uint32(1<<16), uint32(0)
+		b := img.Bounds()
+		for y := b.Min.Y + 20; y < b.Max.Y-20; y++ {
+			for x := b.Min.X + 20; x < b.Max.X-20; x++ {
+				r, _, _, _ := img.At(x, y).RGBA()
+				lo, hi = min(lo, r), max(hi, r)
+			}
+		}
+		return hi - lo
+	}
+	if c := contrast(sharp); c < 0xf000 {
+		t.Fatalf("原图格子对比 %x，测不出模糊", c)
+	}
+	if c := contrast(blurred); c > 0x3000 {
+		t.Errorf("模糊后格子还看得出：对比 %x", c)
+	}
+}
+
+func read(t *testing.T, data string) (got struct {
+	Head
+	Data map[string]int `json:"data"`
+}) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(data, DirName, "continue.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(raw, &got)
+	return got
+}
+
+func TestSetStatusKeepsContent(t *testing.T) {
+	data := t.TempDir()
+	s := Open(data)
+	s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, map[string]int{"n": 2}, nil)
+	if changed, err := s.SetStatus(Offline); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	if got := read(t, data); got.Status != Offline || got.Account != "a" || got.Data["n"] != 2 {
+		t.Errorf("改状态后 %+v", got)
+	}
+	if changed, _ := s.SetStatus(Offline); changed {
+		t.Error("状态没变也算改了")
+	}
+	// 之后写的快照沿用当前状态
+	s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, map[string]int{"n": 3}, nil)
+	if got := read(t, data); got.Status != Offline || got.Data["n"] != 3 {
+		t.Errorf("离线时写的 %+v", got)
+	}
+	s.Clear()
+	if _, err := os.Stat(filepath.Join(data, DirName)); !os.IsNotExist(err) {
+		t.Errorf("Clear 后目录还在：%v", err)
+	}
+	if _, err := s.SetStatus(OK); err != nil {
+		t.Errorf("没有快照时：%v", err)
+	}
+}
+
+func TestLateWriteDoesNotOverwrite(t *testing.T) {
+	data := t.TempDir()
+	s := Open(data)
+	old, fresh := s.Stamp(Continue), s.Stamp(Continue)
+	other := s.Stamp("other")
+	if ok, _ := s.Write(Continue, fresh, Head{Account: "a"}, map[string]int{"n": 2}, nil); !ok {
+		t.Fatal("新的没写")
+	}
+	if ok, _ := s.Write(Continue, old, Head{Account: "a"}, map[string]int{"n": 1}, nil); ok {
+		t.Error("晚到的旧快照盖了新的")
+	}
+	if ok, _ := s.Write("other", other, Head{}, nil, nil); !ok {
+		t.Error("另一种小组件的号被作废了")
+	}
+	if got := read(t, data); got.Data["n"] != 2 {
+		t.Errorf("读回 %+v", got)
+	}
+
+	// 退出登录前开始、之后才备好的快照不再写回
+	pending := s.Stamp(Continue)
+	s.Clear()
+	if ok, _ := s.Write(Continue, pending, Head{Account: "a"}, map[string]int{"n": 3}, nil); ok {
+		t.Error("清空后又写回了旧账号的快照")
+	}
+	if _, err := os.Stat(filepath.Join(data, DirName)); !os.IsNotExist(err) {
+		t.Errorf("清空后目录又出现了：%v", err)
+	}
+}
+
+func TestBadCoverNameRefused(t *testing.T) {
+	s := Open(t.TempDir())
+	for _, name := range []string{"", "..", "a/b", `a\b`} {
+		if _, err := s.Write(Continue, s.Stamp(Continue), Head{}, nil, []Picture{{Name: name, Image: cover(color.White)}}); err == nil {
+			t.Errorf("%q 应被拒", name)
+		}
+	}
+}

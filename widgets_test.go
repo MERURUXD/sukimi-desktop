@@ -1,0 +1,138 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
+)
+
+type widgetProbe struct {
+	dir     string
+	mu      sync.Mutex
+	reloads []string
+}
+
+// withWidgets 给 harness 接上一个临时的小组件快照目录，记下请系统重取的次数。
+func withWidgets(h *harness) *widgetProbe {
+	w := &widgetProbe{dir: h.t.TempDir()}
+	h.a.widgets = widgetsnap.Open(w.dir)
+	h.a.shell.reloadWidget = func(kind string) {
+		w.mu.Lock()
+		w.reloads = append(w.reloads, kind)
+		w.mu.Unlock()
+	}
+	return w
+}
+
+type continueSnap struct {
+	widgetsnap.Head
+	Data widgetsnap.ContinueData `json:"data"`
+}
+
+func (w *widgetProbe) read() (continueSnap, bool) {
+	var s continueSnap
+	raw, err := os.ReadFile(filepath.Join(w.dir, widgetsnap.DirName, "continue.json"))
+	return s, err == nil && json.Unmarshal(raw, &s) == nil
+}
+
+func (w *widgetProbe) titles() []string {
+	s, _ := w.read()
+	var out []string
+	for _, it := range s.Data.Items {
+		out = append(out, it.Title)
+	}
+	return out
+}
+
+func (w *widgetProbe) reloaded() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Contains(w.reloads, string(widgetsnap.Continue))
+}
+
+func TestContinueWidgetMatchesHome(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	s, _ := w.read()
+	var home []string
+	for _, r := range h.a.homePage.reads {
+		home = append(home, r.title)
+	}
+	if got := w.titles(); len(got) == 0 || !slices.Equal(got, home) {
+		t.Fatalf("小组件 %q，首页 %q", got, home)
+	}
+	if s.Account != linkAccount(h.a.account) || s.Account == "" || s.Status != widgetsnap.OK || s.Lang != "zh-Hans" {
+		t.Errorf("快照头 %+v", s.Head)
+	}
+	first := s.Data.Items[0]
+	if first.Chapter == 0 || first.ChapterName == "" || first.ReadAt == 0 || first.Cover == "" {
+		t.Errorf("第一部缺字段：%+v", first)
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, widgetsnap.DirName, "covers", "continue", first.Cover)); err != nil {
+		t.Errorf("封面没写下：%v", err)
+	}
+
+	// 退出登录：快照清空，小组件回到未登录
+	h.a.signOut()
+	if _, ok := w.read(); ok {
+		t.Error("退出登录后快照还在")
+	}
+}
+
+func TestContinueWidgetIgnoresSessionReveal(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	if got := w.titles(); slices.Contains(got, "虚构作品 1") || len(got) == 0 {
+		t.Fatalf("隐藏敏感作品时小组件列出 %q", got)
+	}
+	// 本次会话临时全显：首页露出来，小组件照旧不写
+	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide() })()
+	h.until("首页露出作品 1", func() bool {
+		return slices.ContainsFunc(h.a.homePage.reads, func(r homeRead) bool { return r.title == "虚构作品 1" })
+	})
+	if got := w.titles(); slices.Contains(got, "虚构作品 1") {
+		t.Errorf("临时全显后小组件也列出了：%q", got)
+	}
+	// 改成只模糊：作品写进去，封面换成模糊版
+	act(func() { h.a.nsfwRevealed = false; h.a.cfg.NSFWHide = "off" })()
+	h.until("改设置后重写", func() bool { return slices.Contains(w.titles(), "虚构作品 1") })
+	s, _ := w.read()
+	for _, it := range s.Data.Items {
+		if blurred := strings.HasSuffix(it.Cover, "-b.jpg"); blurred != (it.Manga == 1) {
+			t.Errorf("作品 %d 的封面 %q：只有敏感作品该模糊", it.Manga, it.Cover)
+		}
+	}
+}
+
+func TestContinueWidgetMarksOutageAndRecovers(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+
+	h.down.Store(true)
+	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
+	h.until("掉线后标出未连接", func() bool {
+		s, _ := w.read()
+		return h.a.outage && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0
+	})
+
+	h.down.Store(false)
+	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
+	h.until("恢复后不再标未连接", func() bool { s, _ := w.read(); return !h.a.outage && s.Status == widgetsnap.OK })
+}
