@@ -10,6 +10,7 @@ type EngineID string
 const (
 	EngineDirectML     EngineID = "directml"
 	EngineCoreML       EngineID = "coreml-span"
+	EngineCoreMLWaifu  EngineID = "coreml-waifu"
 	EngineAnimeSharpV4 EngineID = "animesharp-v4"
 )
 
@@ -105,6 +106,7 @@ type zipModelRange struct {
 }
 
 const (
+	waifuFile            = "models/waifu2x-v3-art.onnx"
 	coreMLRuntimeVersion = "1.24.4"
 	coreMLModelFormat    = "MLProgram"
 	coreMLComputeUnits   = "CPUAndNeuralEngine"
@@ -126,11 +128,23 @@ var coreMLEngine = EngineSpec{
 	RequiredFiles: []string{spanFile},
 }
 
+var coreMLWaifuEngine = EngineSpec{
+	ID:            EngineCoreMLWaifu,
+	Name:          "waifu2x-v3-art-noise1-scale2x-coreml",
+	Version:       "3.0.0",
+	URL:           "https://github.com/Kaido-MSVC/AnimeRestoreX/releases/download/models-v3-nunif-0d3d92c/waifu2x-swin_unet_v3-art-onnx-nunif-0d3d92c.zip?download=1",
+	SHA256:        "428b680728586fb83ac00248aec1e76c104ef3c9e51ee4d83c3aa06d60a0de7e",
+	ArchiveBytes:  13_573_460,
+	SingleFile:    waifuFile,
+	zipModel:      &zipModelRange{offset: 62_468_723, assetSize: 116_767_814},
+	RequiredFiles: []string{waifuFile},
+}
+
 func platformEngines() []EngineSpec {
 	switch {
 	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64":
 		if Supported {
-			return []EngineSpec{coreMLEngine}
+			return []EngineSpec{coreMLEngine, coreMLWaifuEngine}
 		}
 		return nil
 	case runtime.GOOS == "windows":
@@ -213,7 +227,7 @@ func LookupModel(id ModelID) (ModelSpec, bool) {
 
 // ModelAvailable 判断指定模型及其依赖的推理运行时是否均已安装就绪。
 func ModelAvailable(id ModelID, installed map[EngineID]bool) bool {
-	spec, ok := modelForBackend(id, installed[EngineCoreML])
+	spec, ok := modelForBackend(id, installed[EngineCoreML] || installed[EngineCoreMLWaifu])
 	if !ok {
 		return false
 	}
@@ -241,12 +255,15 @@ func modelForBackend(id ModelID, coreML bool) (ModelSpec, bool) {
 	if !coreML {
 		return spec, ok
 	}
-	if id != ModelIJaNaiV3SPAN {
+	switch id {
+	case ModelIJaNaiV3SPAN:
+		spec.Engine = EngineCoreML
+	case ModelWaifu2xV3Art:
+		spec.Engine = EngineCoreMLWaifu
+		spec.ModelFile = waifuFile
+	default:
 		return ModelSpec{}, false
 	}
-	spec.Engine = EngineCoreML
-	spec.RuntimeEngine = EngineCoreML
-	spec.TileSize = coreMLTile
-	spec.Scale = coreMLScale
+	spec.RuntimeEngine = spec.Engine
 	return spec, true
 }

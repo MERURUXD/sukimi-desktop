@@ -30,8 +30,8 @@ func (a *app) upscaleRows(m locales.Messages) {
 	// 只按行的结构重建：整组跟着状态重建的话，缓存上限的输入框每打一个字就换一个。
 	// 下载进度、占用这些文字各自更新。
 	type shape struct {
-		engines          string
-		hasAI, cacheRows bool
+		engines   string
+		cacheRows bool
 	}
 	ui.DynamicOn(live(func() shape {
 		installed := a.upscaleInstalled()
@@ -39,12 +39,11 @@ func (a *app) upscaleRows(m locales.Messages) {
 		for _, spec := range a.upscaleManager().Engines() {
 			k.engines += fmt.Sprintf("%s %t %t %q;", spec.ID, installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
 		}
-		k.hasAI = upscale.HasInstalled(installed)
 		if a.upscaleCache() != nil {
 			if !a.upscale.cacheKnown {
 				a.refreshUpscaleCacheUsage()
 			}
-			k.cacheRows = k.hasAI || a.upscale.cacheBytes > 0
+			k.cacheRows = upscale.HasInstalled(installed) || a.upscale.cacheBytes > 0
 		}
 		return k
 	}), func(k shape) {
@@ -59,6 +58,9 @@ func (a *app) upscaleRows(m locales.Messages) {
 			hint := live(func() string {
 				switch job := a.upscale.installing[spec.ID]; {
 				case job != nil:
+					if spec.ID == upscale.EngineCoreMLWaifu && job.total > 0 && job.done == job.total {
+						return m.SettingsUpscaleCompiling()
+					}
 					pct := 0
 					if job.total > 0 {
 						pct = min(100, max(0, int(job.done*100/job.total)))
@@ -97,15 +99,19 @@ func (a *app) upscaleRows(m locales.Messages) {
 			}
 		}
 
-		if _, coreML := a.upscaleManager().Lookup(upscale.EngineCoreML); k.hasAI && !coreML {
+		if opts := upscaleModelOptions(m, installed); len(opts) > 1 {
+			hint := ""
+			if _, hasUltra := a.upscaleManager().Lookup(upscale.EngineAnimeSharpV4); hasUltra {
+				hint = m.SettingsUpscaleModelHint()
+			}
 			active := func() string {
 				if model := a.cfg.upscaleModel(); upscale.ModelAvailable(model, installed) {
 					return string(model)
 				}
 				return string(upscale.ModelWaifu2xV3Art)
 			}
-			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
-				func() [][2]string { return pairs(upscaleModelOptions(m, installed)) }, live(active), nil, a.setUpscaleModel)
+			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), hint,
+				func() [][2]string { return pairs(opts) }, live(active), nil, a.setUpscaleModel)
 		}
 
 		if k.cacheRows {
@@ -146,6 +152,8 @@ func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint str
 	switch id {
 	case upscale.EngineCoreML:
 		return m.SettingsUpscaleEngineCoreML(), m.SettingsUpscaleEngineCoreMLHint()
+	case upscale.EngineCoreMLWaifu:
+		return m.SettingsUpscaleEngineCoreMLWaifu(), m.SettingsUpscaleEngineCoreMLWaifuHint()
 	case upscale.EngineDirectML:
 		return m.SettingsUpscaleEngineDirectML(), m.SettingsUpscaleEngineDirectMLHint()
 	case upscale.EngineAnimeSharpV4:

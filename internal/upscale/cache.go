@@ -45,8 +45,12 @@ func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
 // CacheKeyForModel isolates the output of the Core ML model from existing DirectML entries.
 func CacheKeyForModel(chapter, page int, model ModelID, contentHash [32]byte, installed map[EngineID]bool) string {
 	var variant string
-	if installed[EngineCoreML] {
-		variant = "coreml/" + coreMLRuntimeVersion + "/" + coreMLModelFormat + "/" + coreMLComputeUnits + "/" + strconv.Itoa(coreMLTile) + "/" + coreMLEngine.SHA256
+	if installed[EngineCoreML] || installed[EngineCoreMLWaifu] {
+		digest := coreMLEngine.SHA256
+		if model == ModelWaifu2xV3Art {
+			digest = coreMLWaifuEngine.SHA256 + "/" + coreMLWaifuEngine.Version
+		}
+		variant = "coreml/" + coreMLRuntimeVersion + "/" + coreMLModelFormat + "/" + coreMLComputeUnits + "/" + strconv.Itoa(coreMLTile) + "/" + digest
 	}
 	return cacheKey(chapter, page, model, contentHash, variant)
 }

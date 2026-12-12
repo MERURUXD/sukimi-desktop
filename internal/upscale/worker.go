@@ -379,7 +379,8 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 		return nil, ErrEngineNotInstalled
 	}
 	_, coreML := r.manager.Lookup(EngineCoreML)
-	spec, ok := modelForBackend(model, coreML)
+	_, waifu := r.manager.Lookup(EngineCoreMLWaifu)
+	spec, ok := modelForBackend(model, coreML || waifu)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownModel, model)
 	}
@@ -387,13 +388,12 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrEngineNotInstalled, spec.Engine)
 	}
-	runtimeEngine := spec.RuntimeEngine
-	if runtimeEngine == "" {
-		runtimeEngine = spec.Engine
-	}
-	runtimeInst, ok := r.manager.Installed(runtimeEngine)
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrEngineNotInstalled, runtimeEngine)
+	runtimeInst := modelInst
+	if spec.RuntimeEngine != "" && spec.RuntimeEngine != spec.Engine {
+		runtimeInst, ok = r.manager.Installed(spec.RuntimeEngine)
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", ErrEngineNotInstalled, spec.RuntimeEngine)
+		}
 	}
 	modelPath := filepath.Join(modelInst.Dir, filepath.FromSlash(spec.ModelFile))
 	tp := tileParams{
@@ -529,8 +529,8 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 	<-cancelDone
 
 	if rerr != nil {
-		stderrMsg := summarizeWorkerStderr(tr.Stderr())
 		r.dropWorker(tr, true)
+		stderrMsg := summarizeWorkerStderr(tr.Stderr())
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -616,7 +616,7 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 
 // StopEngine 在卸载或重装任意 ONNX 组件前主动停止常驻子进程，确保 Windows 释放 DLL 与模型文件句柄。
 func (r *ONNXRunner) StopEngine(id EngineID) {
-	if id == EngineDirectML || id == EngineAnimeSharpV4 || id == EngineCoreML {
+	if id == EngineDirectML || id == EngineAnimeSharpV4 || id == EngineCoreML || id == EngineCoreMLWaifu {
 		r.stopWorker(false)
 	}
 }

@@ -7,11 +7,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCoreMLPluginInstallsOnlyVerifiedModel(t *testing.T) {
@@ -68,6 +71,9 @@ func TestCoreMLPluginInstallsOnlyVerifiedModel(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			err := mgr.Install(ctx, spec.ID, func(done, total int64) {
+				if name == "full" && total != int64(len(prefix)+len(payload)) {
+					t.Errorf("full response progress excludes prefix: %d", total)
+				}
 				if name == "cancel-final" && done == total {
 					cancel()
 				}
@@ -164,5 +170,114 @@ func TestCoreMLUsesSPANAndIsolatesOutputCache(t *testing.T) {
 	windows := map[EngineID]bool{EngineDirectML: true}
 	if CacheKeyForModel(1, 2, ModelIJaNaiV3SPAN, hash, windows) != legacy {
 		t.Fatal("existing DirectML cache key changed")
+	}
+}
+
+func TestCoreMLWaifuIndependentInstallAndCache(t *testing.T) {
+	only := map[EngineID]bool{EngineCoreMLWaifu: true}
+	both := map[EngineID]bool{EngineCoreMLWaifu: true, EngineCoreML: true}
+	if !HasInstalled(only) || ModelAvailable(ModelIJaNaiV3SPAN, only) || ModelAvailable(ModelAnimeSharpV4, both) {
+		t.Fatal("incorrect model availability")
+	}
+	for _, installed := range []map[EngineID]bool{only, both} {
+		got := Route(RouteRequest{Mode: ModeAuto, Profile: ImageProfile{Width: 820, Height: 1200}, Installed: installed})
+		if got.Kind != DecisionAI || got.Model != ModelWaifu2xV3Art {
+			t.Fatalf("default route = %+v", got)
+		}
+	}
+	hash := sha256.Sum256([]byte("synthetic page"))
+	key := CacheKeyForModel(1, 2, ModelWaifu2xV3Art, hash, only)
+	if key == CacheKey(1, 2, ModelWaifu2xV3Art, hash) || key != CacheKeyForModel(1, 2, ModelWaifu2xV3Art, hash, both) {
+		t.Fatal("Waifu2x cache depends on DirectML or SPAN")
+	}
+}
+
+func TestCoreMLWaifuWorkerUsesCroppedTiles(t *testing.T) {
+	root := t.TempDir()
+	spec := coreMLWaifuEngine
+	mgr := NewManagerWith(root, nil, []EngineSpec{spec})
+	dir := mgr.engineDir(spec.ID)
+	model := filepath.Join(dir, spec.SingleFile)
+	if err := os.MkdirAll(filepath.Dir(model), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(model, []byte("fake"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAndStamp(dir, spec); err != nil {
+		t.Fatal(err)
+	}
+	sess := &fakeTileSession{onTile: func(ctx context.Context, inSide, outSide int, in, out []float32) error {
+		if inSide != 256 || outSide != 480 {
+			return fmt.Errorf("wrong tile: %d -> %d", inSide, outSide)
+		}
+		return identityTile2x(ctx, inSide, outSide, in, out)
+	}}
+	runner := NewONNXRunner(mgr, GPUAuto)
+	defer runner.Close()
+	runner.spawn = func() (workerTransport, error) {
+		return newPipeWorkerTransport(func(plugin, path string, id int) (tileSession, error) {
+			if plugin != dir || path != model || id != GPUAuto {
+				return nil, errors.New("wrong Core ML session")
+			}
+			return sess, nil
+		}), nil
+	}
+	out, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "a", Data: samplePNGBytes(t, 251, 79)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(out["a"]))
+	if err != nil || img.Bounds() != image.Rect(0, 0, 502, 158) {
+		t.Fatalf("wrong output: %v", err)
+	}
+	for _, x := range []int{0, 471, 472, 479, 480, 501} {
+		r, g, b, _ := img.At(x, 50).RGBA()
+		if r>>8 != 120 || g>>8 != 160 || b>>8 != 200 {
+			t.Fatalf("unexpected seam at %d", x)
+		}
+	}
+	runner.StopEngine(spec.ID)
+	if sess.closed.Load() != 1 {
+		t.Fatal("Waifu2x session still open")
+	}
+	cache := waifuCacheDir(root)
+	if err := os.Mkdir(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-2 * staleAge)
+	if err := os.Chtimes(cache, past, past); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SweepStale()
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatal("sweep removed installed cache")
+	}
+	if err := mgr.Uninstall(spec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(cache); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("compiled model cache still present")
+	}
+}
+
+func TestSweepAbandonedWaifuCompilation(t *testing.T) {
+	root := t.TempDir()
+	mgr := NewManagerWith(root, nil, []EngineSpec{coreMLWaifuEngine})
+	cache := waifuCacheDir(root)
+	if err := os.Mkdir(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SweepStale()
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatal("sweep removed active compilation")
+	}
+	past := time.Now().Add(-2 * staleAge)
+	if err := os.Chtimes(cache, past, past); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SweepStale()
+	if _, err := os.Stat(cache); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("abandoned cache still present")
 	}
 }

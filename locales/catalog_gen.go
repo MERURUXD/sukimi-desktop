@@ -23603,13 +23603,13 @@ func (msgs Messages) SettingsUpscaleCacheUsage() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleCacheUsage", nil)
 }
 
-// SettingsUpscaleCancel says "取消下载"
+// SettingsUpscaleCancel says "取消安装"
 // in the language the app shows.
 func SettingsUpscaleCancel() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleCancel() })
 }
 
-// SettingsUpscaleCancel says "取消下载"
+// SettingsUpscaleCancel says "取消安装"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleCancel() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleCancel", nil)
@@ -29469,6 +29469,42 @@ func SettingsUpscaleEngineCoreMLHint() string {
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleEngineCoreMLHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLHint", nil)
+}
+
+// SettingsUpscaleEngineCoreMLWaifu says "均衡超分模型（Waifu2x V3 Art）"
+// in the language the app shows.
+func SettingsUpscaleEngineCoreMLWaifu() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreMLWaifu() })
+}
+
+// SettingsUpscaleEngineCoreMLWaifu says "均衡超分模型（Waifu2x V3 Art）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineCoreMLWaifu() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLWaifu", nil)
+}
+
+// SettingsUpscaleEngineCoreMLWaifuHint says "通过 Apple 神经网络引擎加速，安装时将在本机编译模型"
+// in the language the app shows.
+func SettingsUpscaleEngineCoreMLWaifuHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreMLWaifuHint() })
+}
+
+// SettingsUpscaleEngineCoreMLWaifuHint says "通过 Apple 神经网络引擎加速，安装时将在本机编译模型"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineCoreMLWaifuHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLWaifuHint", nil)
+}
+
+// SettingsUpscaleCompiling says "正在编译并验证模型…"
+// in the language the app shows.
+func SettingsUpscaleCompiling() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleCompiling() })
+}
+
+// SettingsUpscaleCompiling says "正在编译并验证模型…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCompiling() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCompiling", nil)
 }
 
 // SettingsUpscaleEngineDirectML says "基础超分引擎（DirectML）"
