@@ -623,3 +623,28 @@ func TestRandomWidgetRatingsCountAsPendingWrite(t *testing.T) {
 		return ok && !h.a.widgetsPending()
 	})
 }
+
+func TestRandomWidgetSkipsRewriteWhenRatingsUnchanged(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	notStartedWorks(h)
+	fakePublicBangumi(t, h, nil)
+	h.connect()
+	h.until("写下随机推荐快照", func() bool {
+		s, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+		return ok && len(s.Data.Items) > 0 && s.Data.Items[0].Bgm != nil && h.a.widgetWrites == 0
+	})
+	count := func() int {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(slices.DeleteFunc(slices.Clone(w.reloads), func(k string) bool { return k != string(widgetsnap.Random) }))
+	}
+	before := count()
+	gen := h.a.randomGen
+	// 详情页取到一次 Bangumi 匹配：候选池重取评分，评分没变就不重写
+	act(func() { h.a.bangumiRev++ })()
+	h.until("重取完评分", func() bool { return h.a.randomGen > gen && h.a.widgetWrites == 0 })
+	if n := count(); n != before {
+		t.Fatalf("评分没变也重写了「随机推荐」：请系统重取 %d 次", n-before)
+	}
+}

@@ -126,13 +126,18 @@ struct RandomEntry: TimelineEntry {
     let cursor: RandomCursor?
 
     // 这一刻显示池里第几部：游标那部往后按自动换的间隔数过去。
-    func pick(_ pool: [RandomItem]) -> Int {
-        guard !pool.isEmpty, let snap else { return 0 }
-        var base = 0, from = snap.updated
+    // 从哪一部、哪个时刻往后数：游标那部还在池里就从它和它定下的时刻，否则从第一部和快照写下的时刻。
+    // 选取与排时间线都用它，自动换才落在该换的时刻。
+    func anchor(_ pool: [RandomItem]) -> (base: Int, from: Date)? {
+        guard !pool.isEmpty, let snap else { return nil }
         if let cursor, let i = pool.firstIndex(where: { $0.manga == cursor.manga }) {
-            base = i
-            from = cursor.at
+            return (i, cursor.at)
         }
+        return (0, snap.updated)
+    }
+
+    func pick(_ pool: [RandomItem]) -> Int {
+        guard let (base, from) = anchor(pool) else { return 0 }
         let steps: Int
         switch auto {
         case .never: steps = 0
@@ -169,7 +174,9 @@ struct RandomProvider: AppIntentTimelineProvider {
             dates.insert(midnight)
         }
         if config.auto == .every3h {
-            let start = entry(now, config, context).cursor?.at ?? now
+            let first = entry(now, config, context)
+            let pool = first.snap.map { randomPool($0.data, ratedOnly: config.ratedOnly) } ?? []
+            let start = min(first.anchor(pool)?.from ?? now, now)
             var next = start.addingTimeInterval(randomEvery * (now.timeIntervalSince(start) / randomEvery).rounded(.down) + randomEvery)
             while next < midnight {
                 dates.insert(next)

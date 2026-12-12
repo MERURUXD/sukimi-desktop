@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -145,7 +146,9 @@ func (a *app) writeRandom(writes []randomWrite, in widgetInputs) {
 		data.Items = append(data.Items, w.item)
 		covers[i] = widgetCover{w.item.Manga, w.src, w.blur}
 	}
-	key := fmt.Sprint(linkAccount(a.account), in.lang, data, covers)
+	// 按序列化后的内容比：评分是指针，fmt 打出来的是地址，同样的评分每次都不一样
+	raw, _ := json.Marshal(data)
+	key := fmt.Sprint(linkAccount(a.account), in.lang, string(raw), covers)
 	if key == a.randomData {
 		return
 	}
