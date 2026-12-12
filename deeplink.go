@@ -15,7 +15,9 @@ import (
 //	sukimi://home/month?day=2006-01-02&acct=…     「追更新」大号月历的格子；先落到首页，月历展开那天另补
 //	sukimi://connect                              同 home：小组件未登录时的入口
 //	sukimi://library  sukimi://updates            书库、更新
-//	sukimi://manga?id=…&acct=…                    作品详情，返回回首页
+//	sukimi://manga?id=…&acct=…[&sheet=bangumi|bangumi-match]
+//	                                              作品详情，返回回首页；sheet 是「随机推荐」大号的评分分布，
+//	                                              评分取到后打开 Bangumi 信息，没有条目时改开手动匹配
 //	sukimi://read?manga=…&chapter=…&acct=…[&back=updates]
 //	                                              直接读那一话（上次读到的那页），返回回首页或 back
 type deepKind int
@@ -34,7 +36,13 @@ type deepLink struct {
 	chapter int
 	back    string // 阅读器、详情返回到的栏
 	acct    string
+	sheet   string
 }
+
+const (
+	sheetBangumi      = "bangumi"
+	sheetBangumiMatch = "bangumi-match"
+)
 
 const entryWidget = "widget"
 
@@ -62,6 +70,9 @@ func parseDeepLink(raw string) (deepLink, bool) {
 		l.kind = deepUpdates
 	case "manga":
 		l.kind, l.manga = deepWork, id("id")
+		if s := q.Get("sheet"); s == sheetBangumi || s == sheetBangumiMatch {
+			l.sheet = s
+		}
 	case "read":
 		l.kind, l.manga, l.chapter = deepRead, id("manga"), id("chapter")
 		if q.Get("back") == sectionUpdate {
@@ -133,6 +144,9 @@ func (a *app) followLink(l deepLink) {
 	m := a.mangaRef(l.manga, "", "")
 	if l.kind == deepWork {
 		a.openDetailFrom(m, l.back)
+		if d := a.detail; d != nil && d.m == m {
+			d.bgmSheet = l.sheet
+		}
 		return
 	}
 	from := entryKey(entryWidget, m.id)

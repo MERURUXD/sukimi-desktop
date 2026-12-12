@@ -479,3 +479,104 @@ func TestStatsWidgetWritesWithoutHomeCard(t *testing.T) {
 		t.Fatalf("读得最多 %+v", s.Data.Top)
 	}
 }
+
+// notStartedWorks 让假书库多出两部还没开始读的（作品 6、12）：默认的几部都读过。
+func notStartedWorks(h *harness) {
+	h.fake.Mangas = 12
+	for _, id := range []int{6, 12} {
+		m := apitest.FakeManga(id)
+		m.LastReadAt, m.Unread = 0, 3
+		h.fake.SetManga(id, m)
+	}
+}
+
+func TestRandomWidgetPicksNotStartedWithRatings(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	notStartedWorks(h)
+	fakePublicBangumi(t, h, nil)
+	h.connect()
+	h.until("写下随机推荐快照", func() bool {
+		s, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+		return ok && len(s.Data.Items) > 0 && s.Data.Items[0].Bgm != nil && w.reloadedKind(widgetsnap.Random)
+	})
+	s, _ := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+	works := h.a.libraryWorks(true, func(m *manga) bool { return home.NotStarted(h.a.homeWork(nil, m)) })
+	want := home.Pick(works, randomPoolSize, "widget:"+h.a.now.Format(time.DateOnly), func(m *manga) int { return m.id })
+	var got, ids []int
+	for _, it := range s.Data.Items {
+		got = append(got, it.Manga)
+	}
+	for _, m := range want {
+		ids = append(ids, m.id)
+	}
+	if !slices.Equal(got, ids) || s.Data.Day != h.a.now.Format(time.DateOnly) {
+		t.Fatalf("候选池 %v（%s），应为 %v", got, s.Data.Day, ids)
+	}
+	for _, it := range s.Data.Items {
+		m := h.a.mangaRef(it.Manga, "", "")
+		if m.read > 0 || m.everRead || m.unread == 0 {
+			t.Errorf("池里有读过或没有未读的作品：%+v", it)
+		}
+		if b := it.Bgm; b == nil || b.State != widgetsnap.BgmGuess || b.Score != 8.5 || b.Word == "" || b.Counts[8] != 10 {
+			t.Errorf("评分 %+v", it.Bgm)
+		}
+	}
+	if s.Data.Items[0].Cover == "" {
+		t.Errorf("第一部没写封面：%+v", s.Data.Items[0])
+	}
+}
+
+func TestRandomWidgetIgnoresSessionReveal(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	notStartedWorks(h)
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(6)), "1")
+	h.connect()
+	ids := func() []int {
+		s, _ := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
+		var out []int
+		for _, it := range s.Data.Items {
+			out = append(out, it.Manga)
+		}
+		return out
+	}
+	h.until("写下随机推荐快照", func() bool { return slices.Contains(ids(), 12) })
+	if got := ids(); slices.Contains(got, 6) {
+		t.Fatalf("隐藏敏感作品时池里有作品 6：%v", got)
+	}
+	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide() })()
+	if slices.ContainsFunc(h.a.randomPool(h.a.widgetInputs()), func(m *manga) bool { return m.id == 6 }) {
+		t.Fatal("临时全显后候选池算进了作品 6")
+	}
+}
+
+func TestWidgetLinkOpensBangumiSheet(t *testing.T) {
+	for _, c := range []struct {
+		sheet string
+		want  trackSheetKind
+	}{{sheetBangumi, trackSheetBgmInfo}, {sheetBangumiMatch, trackSheetBgmSearch}} {
+		t.Run(c.sheet, func(t *testing.T) {
+			h := homeHarness(t)
+			fakePublicBangumi(t, h, nil)
+			h.connect()
+			h.until("首页", h.homeLoaded)
+			h.a.openURL(fmt.Sprintf("sukimi://manga?id=2&sheet=%s&acct=%s", c.sheet, linkAccount(h.a.account)))
+			h.until("打开面板", func() bool { return h.a.trackSheet != nil && h.a.trackSheet.mangaID == 2 })
+			if h.a.trackSheet.kind != c.want || h.a.shownDetail() == nil || h.a.shownDetail().m.id != 2 {
+				t.Fatalf("面板 %v，应为 %v", h.a.trackSheet.kind, c.want)
+			}
+		})
+	}
+}
+
+func TestWidgetLinkFallsBackToBangumiMatch(t *testing.T) {
+	h := homeHarness(t) // 默认的假 bgm.tv 搜不到条目
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.a.openURL("sukimi://manga?id=2&sheet=bangumi&acct=" + linkAccount(h.a.account))
+	h.until("打开面板", func() bool { return h.a.trackSheet != nil })
+	if h.a.trackSheet.kind != trackSheetBgmSearch {
+		t.Fatalf("没有条目时打开了 %v", h.a.trackSheet.kind)
+	}
+}

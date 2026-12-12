@@ -168,6 +168,12 @@ func (a *app) trackAside(d *detail) {
 			touch()
 		}
 	})
+	// 侧栏收进对话框时也照样建着，小组件要的面板在这里等评分取到再开
+	ui.Watch(live(func() bool { return a.bgmSheetReady(d) }), func(ready, _ bool) {
+		if ready {
+			a.openBgmSheet(d)
+		}
+	})
 	ui.Column().Style(style.Gap(14), style.Grow(1)).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
 		ui.DynamicOn(live(func() string { return a.asideHeadKey(id) }), func(string) {
 			if v := a.trackView(id); v.bgmRecord != nil {
@@ -980,6 +986,25 @@ func (a *app) openTrackSheet(kind trackSheetKind, mangaID, trackerID, recordID i
 		}
 	}
 	a.trackSheet = sh
+}
+
+func (a *app) bgmSheetReady(d *detail) bool {
+	if d.bgmSheet == sheetBangumiMatch {
+		return true
+	}
+	b := a.bangumiData().mangas[d.m.id]
+	return d.bgmSheet != "" && b != nil && !b.loading && (b.loaded || b.message != "")
+}
+
+// openBgmSheet：取不到条目（没找到、排除了、连不上）就改开手动匹配。
+func (a *app) openBgmSheet(d *detail) {
+	sheet := d.bgmSheet
+	d.bgmSheet = ""
+	if sheet == sheetBangumi && a.trackView(d.m.id).subject != nil {
+		a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0)
+		return
+	}
+	a.openBgmSearch(d)
 }
 
 func (a *app) openBgmSearch(d *detail) {

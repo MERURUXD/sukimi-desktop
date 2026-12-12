@@ -108,22 +108,28 @@ type bangumiRequest struct {
 }
 
 func (a *app) loadBangumi(mangaID int, title string, force bool) {
-	if a.tracking != nil {
-		if m := a.tracking.mangas[mangaID]; m != nil {
-			for _, r := range m.records {
-				for _, t := range a.tracking.trackers {
-					if r.TrackerID == t.ID && strings.Contains(strings.ToLower(t.Name), "bangumi") {
-						id, err := strconv.ParseInt(r.RemoteID, 10, 64)
-						if err == nil && id > 0 {
-							a.loadBangumiSubject(mangaID, id, force)
-							return
-						}
-					}
+	if id := a.boundBangumi(mangaID); id > 0 {
+		a.loadBangumiSubject(mangaID, id, force)
+		return
+	}
+	a.changeBangumi(mangaID, title, bangumiGuess, 0, force)
+}
+
+// boundBangumi 是作品绑定的 Bangumi 追踪记录的条目号；没取到追踪记录或没绑时为 0。
+func (a *app) boundBangumi(mangaID int) int64 {
+	if a.tracking == nil || a.tracking.mangas[mangaID] == nil {
+		return 0
+	}
+	for _, r := range a.tracking.mangas[mangaID].records {
+		for _, t := range a.tracking.trackers {
+			if r.TrackerID == t.ID && strings.Contains(strings.ToLower(t.Name), "bangumi") {
+				if id, err := strconv.ParseInt(r.RemoteID, 10, 64); err == nil && id > 0 {
+					return id
 				}
 			}
 		}
 	}
-	a.changeBangumi(mangaID, title, bangumiGuess, 0, force)
+	return 0
 }
 
 func (a *app) loadBangumiSubject(mangaID int, subjectID int64, force bool) {
@@ -211,6 +217,7 @@ func (a *app) nextBangumi(mangaID int) {
 				return
 			}
 			m.loading = false
+			a.bangumiRev++ // 匹配可能换了，「随机推荐」按它重写
 			// 刷新失败但手里有旧评分就照旧显示，不报错：bgm.tv 时常出错，旧分比空着有用
 			if err != nil && view.Subject == nil {
 				m.message = a.messages().TrackingBgmLoadError(errorDetail(a.messages(), err))

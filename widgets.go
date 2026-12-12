@@ -8,6 +8,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
@@ -46,7 +47,7 @@ func (a *app) clearWidgets() {
 	if a.widgets == nil {
 		return
 	}
-	a.widgetLast, a.updatesLast, a.statsLast = widgetWritten{}, "", ""
+	a.widgetLast, a.updatesLast, a.statsLast, a.randomLast, a.randomData = widgetWritten{}, "", "", "", ""
 	if err := a.widgets.Clear(); err != nil {
 		log.Printf("小组件快照删不掉：%v", err)
 	}
@@ -86,7 +87,7 @@ func (a *app) widgetsPending() bool {
 	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading || a.homePage.stats.loading))
 }
 
-var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates, widgetsnap.Stats}
+var widgetKinds = []widgetsnap.Kind{widgetsnap.Continue, widgetsnap.Updates, widgetsnap.Stats, widgetsnap.Random}
 
 func (a *app) reloadWidgets(kinds ...widgetsnap.Kind) {
 	if a.shell.reloadWidget == nil {
@@ -121,14 +122,16 @@ func (w widgetWritten) same(o widgetWritten) bool {
 }
 
 // widgetInputs 是快照里除首页数据外还取决于的东西：它们变了，即使首页没重取也要重写。
+// day 与 bgm 只「随机推荐」用：过了零点换一批，详情页改了 Bangumi 匹配跟着重写。
 type widgetInputs struct {
 	hide, blur  bool
 	marks, libr int
-	lang        string
+	lang, day   string
+	bgm         int
 }
 
 func (a *app) widgetInputs() widgetInputs {
-	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang()}
+	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang(), a.now.Format(time.DateOnly), a.bangumiRev}
 }
 
 // widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写。
@@ -147,6 +150,7 @@ func (a *app) widgetsFeedback() {
 		a.writeContinueWidget(p)
 		a.writeUpdatesWidget(p)
 		a.writeStatsWidget(p)
+		a.writeRandomWidget()
 	}
 }
 

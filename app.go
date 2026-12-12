@@ -79,6 +79,10 @@ type app struct {
 	widgetLast     widgetWritten
 	updatesLast    string // 上次写下的「追更新」（未取封面前），没变就不再写
 	statsLast      string // 同上，「阅读统计」
+	randomLast     string // 同上，「随机推荐」的候选池（未取评分前）
+	randomData     string // 上次写下的「随机推荐」（取好评分后、未取封面前）
+	randomGen      int    // 每挑一次池子加一，晚到的评分作废
+	bangumiRev     int    // 详情页每取到一次 Bangumi 匹配加一
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
