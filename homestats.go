@@ -87,7 +87,7 @@ type statsKey struct {
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
 
 func (a *app) homeLazy(p *homePage) {
-	if a.homeShows("stats") && p.stats.gen != p.gen {
+	if (a.homeShows("stats") || a.widgets != nil) && p.stats.gen != p.gen {
 		a.loadStats(p)
 	}
 	if a.homeWantsQueue() {
@@ -124,6 +124,7 @@ func (a *app) loadStats(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
+			defer a.finishTrackingQuit() // 退出时等着这次取完（「阅读统计」要用）
 			if seq != st.seq {
 				return
 			}
@@ -138,6 +139,7 @@ func (a *app) loadStats(p *homePage) {
 			st.reads, st.loaded, st.err = reads, true, nil
 			st.rev++
 			a.saveHomeStats(reads)
+			a.writeStatsWidget(p)
 			a.loadStatWorks(p, seq)
 		}
 	})
@@ -168,6 +170,7 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 				a.laterRef(libraryManga(n))
 			}
 			a.startCoverWorkers()
+			a.writeStatsWidget(p) // 「读得最多」可能是刚取到书名的
 		}
 	})
 }

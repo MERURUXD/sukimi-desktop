@@ -7,7 +7,7 @@ import WidgetKit
 //
 //	mkdir -p <输出目录> && cp -R widgets/Resources/*.lproj <输出目录>/
 //	xcrun swiftc -parse-as-library -target arm64-apple-macos14.0 -o <输出目录>/shoot \
-//	    widgets/Sources/{Snapshot,Common,Continue}.swift widgets/Preview/render.swift
+//	    widgets/Sources/{Snapshot,Common,Continue,Updates,Stats}.swift widgets/Preview/render.swift
 //	SUKIMI_WIDGET_SHOT=1 <输出目录>/shoot
 //
 // 本地化按可执行文件旁边的 .lproj 取，所以先拷过去。PNG 与样例快照写在可执行文件所在目录。
@@ -154,6 +154,45 @@ func loadUpdates(_ json: String) -> Snapshot<UpdatesData>? {
     return Snapshots.load("updates", as: UpdatesData.self)
 }
 
+// 阅读统计：140 天按固定花样填，最后一段是本周（周一到今天）。
+func statsJSON(week: [Int], status: String = "ok", updatedAt: Date = now, top: Bool = true) -> String {
+    var cal = Calendar.current
+    cal.firstWeekday = 2
+    let today = cal.startOfDay(for: updatedAt)
+    let monday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: today) + 5) % 7), to: today)!
+    let from = cal.date(byAdding: .day, value: -133, to: monday)!
+    let n = cal.dateComponents([.day], from: from, to: today).day! + 1
+    var heat = (0 ..< n).map { i in max(0, (i * 37 + (i / 7) * 13) % 9 - 2) }
+    let mine = week.prefix(n - 133)
+    for (k, v) in mine.enumerated() { heat[133 + k] = v }
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    var data = "{\"from\": \"\(f.string(from: from))\", \"heat\": [\(heat.map(String.init).joined(separator: ","))], \"weekWorks\": \(week.allSatisfy { $0 == 0 } ? 2 : 6), \"streak\": \(week.allSatisfy { $0 == 0 } ? 0 : 3), \"longest\": 9"
+    if top { data += ", \"top\": {\"manga\": 201, \"title\": \"星海列车\", \"n\": 12, \"cover\": \"201.jpg\"}" }
+    data += "}"
+    return "{\"v\": 1, \"acct\": \"demo\", \"updatedAt\": \(Int(updatedAt.timeIntervalSince1970)), \"status\": \"\(status)\", \"lang\": \"\(lang)\", \"data\": \(data)}"
+}
+
+func statsCases() -> [Case] {
+    let week = [4, 0, 7, 5, 7, 3, 6]
+    let all: [(String, String?, StatsRange)] = [
+        ("正常", statsJSON(week: week), .week),
+        ("月", statsJSON(week: week), .month),
+        ("本周还没读完", statsJSON(week: [0, 0, 0, 0, 0, 0, 0], top: false), .week),
+        ("未连接服务器", statsJSON(week: week, status: "offline"), .week),
+        ("快照过期", statsJSON(week: week, updatedAt: now.addingTimeInterval(-50 * 3600)), .week),
+        ("未登录", nil, .week),
+    ]
+    return all.map { name, json, range in
+        let snap: Snapshot<StatsData>? = json.flatMap {
+            try? $0.data(using: .utf8)!.write(to: fake.appendingPathComponent("stats.json"))
+            return Snapshots.load("stats", as: StatsData.self)
+        }
+        let entry = StatsEntry(date: now, snap: snap, range: range)
+        return Case(name: name) { AnyView(StatsBody(entry: entry, family: $0)) }
+    }
+}
+
 func updateCases() -> [Case] {
     let week = [4, 3, 1, 3, 5, 0, 2]
     let yesterday = Calendar.current.date(byAdding: .hour, value: -14, to: now)!
@@ -222,9 +261,11 @@ struct Shoot {
         _ = NSApplication.shared
         try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/continue"), withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/updates"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/stats"), withIntermediateDirectories: true)
         for w in upWorks {
             try? fakeCover(w.tint, NSSize(width: 204, height: 272)).write(to: fake.appendingPathComponent("covers/updates/\(w.manga).jpg"))
         }
+        try? fakeCover("#4f8a6e", NSSize(width: 204, height: 272)).write(to: fake.appendingPathComponent("covers/stats/201.jpg"))
         Snapshots.dir = fake
         for w in works {
             if let cover = w.cover, let tint = w.tint {
@@ -234,7 +275,7 @@ struct Shoot {
         }
         for code in ["zh-Hans", "en"] {
         lang = code
-        for (prefix, list) in [("", cases()), ("updates-", updateCases())] {
+        for (prefix, list) in [("", cases()), ("updates-", updateCases()), ("stats-", statsCases())] {
         let probe = Strings(lang: "zh-Hans")("continue.title")
         print("本地化取到：\(probe)")
         for family in [WidgetFamily.systemSmall, .systemMedium, .systemLarge] {
