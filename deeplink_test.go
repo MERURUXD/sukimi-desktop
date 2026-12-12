@@ -17,6 +17,7 @@ func TestParseDeepLink(t *testing.T) {
 	}{
 		{"sukimi://home", deepLink{kind: deepHome, back: sectionHome}, true},
 		{"sukimi://connect", deepLink{kind: deepHome, back: sectionHome}, true},
+		{"sukimi://home/month?day=2026-12-03&acct=ab", deepLink{kind: deepHome, back: sectionHome, acct: "ab"}, true},
 		{"sukimi://library", deepLink{kind: deepLibrary, back: sectionHome}, true},
 		{"sukimi://updates", deepLink{kind: deepUpdates, back: sectionHome}, true},
 		{"sukimi://manga?id=7&acct=ab", deepLink{kind: deepWork, manga: 7, back: sectionHome, acct: "ab"}, true},

@@ -85,13 +85,13 @@ func TestMonthBuckets(t *testing.T) {
 	// 2026-11-01 是周日、美东退夏令时（那天 25 小时）；月历从 10/26 起
 	now := time.Date(2026, 11, 4, 9, 0, 0, 0, ny)
 	ups := []Update{
-		{1, "第 3 话", at(11, 1, 23, 30), false}, // 退夏令时那天的末尾仍是 11/1
-		{1, "第 2 话", at(11, 1, 0, 30), true},
-		{2, "第 7 话", at(11, 1, 12, 0), true},
-		{3, "第 1 话", at(11, 2, 0, 0), false},    // 第二天零点
-		{4, "第 9 话", at(10, 31, 23, 59), false}, // 上个月补的格子
-		{5, "第 4 话", at(11, 5, 10, 0), false},   // 时钟快了，算今天
-		{6, "第 1 话", at(10, 25, 23, 59), false}, // 月历第一格之前
+		{1, "第 3 话", at(11, 1, 23, 30), false, 0}, // 退夏令时那天的末尾仍是 11/1
+		{1, "第 2 话", at(11, 1, 0, 30), true, 0},
+		{2, "第 7 话", at(11, 1, 12, 0), true, 0},
+		{3, "第 1 话", at(11, 2, 0, 0), false, 0},    // 第二天零点
+		{4, "第 9 话", at(10, 31, 23, 59), false, 0}, // 上个月补的格子
+		{5, "第 4 话", at(11, 5, 10, 0), false, 0},   // 时钟快了，算今天
+		{6, "第 1 话", at(10, 25, 23, 59), false, 0}, // 月历第一格之前
 	}
 	m := MonthOf(ups, now)
 	byDay := map[string][]Entry{}
@@ -154,11 +154,11 @@ func TestMonthTop(t *testing.T) {
 	now := time.Date(2026, 11, 17, 9, 0, 0, 0, time.Local)
 	at := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 10, 0, 0, 0, time.Local).Unix() }
 	ups := []Update{
-		{2, "第 1 话", at(11, 4), true}, {2, "第 2 话", at(11, 4), true},
-		{1, "第 1 话", at(11, 2), false}, {1, "第 2 话", at(11, 3), false},
-		{3, "第 1 话", at(11, 5), false},
+		{2, "第 1 话", at(11, 4), true, 0}, {2, "第 2 话", at(11, 4), true, 0},
+		{1, "第 1 话", at(11, 2), false, 0}, {1, "第 2 话", at(11, 3), false, 0},
+		{3, "第 1 话", at(11, 5), false, 0},
 		// 上个月补在月历里的格子不算
-		{4, "第 1 话", at(10, 27), false}, {4, "第 2 话", at(10, 28), false}, {4, "第 3 话", at(10, 29), false},
+		{4, "第 1 话", at(10, 27), false, 0}, {4, "第 2 话", at(10, 28), false, 0}, {4, "第 3 话", at(10, 29), false, 0},
 	}
 	got := MonthOf(ups, now).Top(2)
 	if want := []MonthTop{{1, 2}, {2, 2}}; !reflect.DeepEqual(got, want) {

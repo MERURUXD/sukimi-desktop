@@ -90,10 +90,11 @@ func Partial(at []int64, more bool, now time.Time) bool {
 
 // 调用方须已过滤入库时一并抓取的章节。
 type Update struct {
-	Manga   int
-	Chapter string
-	At      int64
-	Read    bool
+	Manga     int
+	Chapter   string
+	At        int64
+	Read      bool
+	ChapterID int
 }
 
 type WeekRead struct {

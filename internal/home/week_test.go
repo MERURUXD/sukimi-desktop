@@ -136,11 +136,11 @@ func TestWeekLanes(t *testing.T) {
 	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
 	at := func(daysAgo, h int) int64 { return time.Date(2026, 11, 14-daysAgo, h, 0, 0, 0, time.Local).Unix() }
 	ups := []Update{
-		{1, "第 5 话", at(0, 9), false}, {1, "第 6 话", at(0, 10), true}, // 特别关心，两话一话没读
-		{2, "第 3 话", at(0, 11), true}, // 读完了，排到没读完的后面
-		{3, "第 9 话", at(0, 8), false},
-		{3, "第 8 话", at(2, 8), false},
-		{4, "第 1 话", at(10, 8), false}, // 超出这一周
+		{1, "第 5 话", at(0, 9), false, 0}, {1, "第 6 话", at(0, 10), true, 0}, // 特别关心，两话一话没读
+		{2, "第 3 话", at(0, 11), true, 0}, // 读完了，排到没读完的后面
+		{3, "第 9 话", at(0, 8), false, 0},
+		{3, "第 8 话", at(2, 8), false, 0},
+		{4, "第 1 话", at(10, 8), false, 0}, // 超出这一周
 	}
 	favorite := func(id int) bool { return id == 1 }
 	lanes := Week(ups, favorite, nil, now)
@@ -161,7 +161,7 @@ func TestWeekLanes(t *testing.T) {
 	if len(open) != 1 || len(done) != 1 || SummarizeUpdates(rest.Days[0]) != (UpdatesSummary{Works: 2, Chapters: 2, Unfinished: 1}) {
 		t.Errorf("分段 %v / %v，托盘 %+v", open, done, SummarizeUpdates(rest.Days[0]))
 	}
-	if got := SummarizeUpdates(Week([]Update{{2, "第 3 话", at(0, 11), true}}, favorite, nil, now)[0].Days[0]); got != (UpdatesSummary{Works: 1, Chapters: 1}) {
+	if got := SummarizeUpdates(Week([]Update{{2, "第 3 话", at(0, 11), true, 0}}, favorite, nil, now)[0].Days[0]); got != (UpdatesSummary{Works: 1, Chapters: 1}) {
 		t.Errorf("都读完了：%+v", got)
 	}
 
@@ -265,10 +265,10 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		at := func(h int) int64 { return time.Date(2026, 11, 14, h, 0, 0, 0, time.Local).Unix() }
 		// 故意让已读更新和已读完的时间更晚，验证优先级压过时间顺序
 		ups := []Update{
-			{1, "第 1 话", at(18), true},  // 特别关心更新已读
-			{2, "第 2 话", at(10), false}, // 特别关心更新未读
-			{3, "第 3 话", at(19), true},  // 普通更新已读
-			{4, "第 4 话", at(11), false}, // 普通更新未读
+			{1, "第 1 话", at(18), true, 0},  // 特别关心更新已读
+			{2, "第 2 话", at(10), false, 0}, // 特别关心更新未读
+			{3, "第 3 话", at(19), true, 0},  // 普通更新已读
+			{4, "第 4 话", at(11), false, 0}, // 普通更新未读
 		}
 		reads := []WeekRead{
 			{5, "第 5 话", at(20), 100}, // 普通阅读已读完

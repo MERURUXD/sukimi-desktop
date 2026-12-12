@@ -79,7 +79,7 @@ func fakeCover(_ hex: String, _ size: NSSize) -> Data {
 
 struct Case {
     let name: String
-    let entry: ContinueEntry
+    let view: (WidgetFamily) -> AnyView
 }
 
 func load(_ json: String) -> Snapshot<ContinueData>? {
@@ -102,7 +102,75 @@ func cases() -> [Case] {
         ("封面缺失", snapJSON([noCover] + Array(works.dropFirst()), empty: nil, status: "ok", updatedAt: now)),
     ]
     return all.map { name, json in
-        Case(name: name, entry: ContinueEntry(date: now, snap: json.flatMap(load)))
+        let entry = ContinueEntry(date: now, snap: json.flatMap(load))
+        return Case(name: name) { AnyView(ContinueBody(entry: entry, family: $0)) }
+    }
+}
+
+// 「追更新」的样例：今天往前每天几话，本周 4 部有未读，其中 2 部特别关心。
+struct UpWork {
+    let manga: Int, title: String, latest: String, unread: Int, hoursAgo: Double, fav: Bool, tint: String
+}
+
+let upWorks = [
+    UpWork(manga: 201, title: "星海列车", latest: "第 129 话", unread: 1, hoursAgo: 2, fav: true, tint: "#4f8a78"),
+    UpWork(manga: 202, title: "雨后的白鸟", latest: "第 74 话", unread: 2, hoursAgo: 4, fav: false, tint: "#b5473a"),
+    UpWork(manga: 203, title: "林间面包房", latest: "第 161 话", unread: 1, hoursAgo: 6, fav: false, tint: "#3e6fb0"),
+    UpWork(manga: 204, title: "蓝墨水少年", latest: "第 113 话", unread: 1, hoursAgo: 30, fav: true, tint: "#c8963e"),
+]
+
+func upJSON(works: [UpWork], perDay: [Int], status: String = "ok", updatedAt: Date = now, noCover: Bool = false, last: Date? = nil) -> String {
+    let cal = Calendar.current
+    let today = cal.startOfDay(for: updatedAt)
+    let monthStart = cal.date(from: cal.dateComponents([.year, .month], from: today))!
+    let back = (cal.component(.weekday, from: monthStart) + 5) % 7
+    let from = min(cal.date(byAdding: .day, value: -back, to: monthStart)!, cal.date(byAdding: .day, value: -6, to: today)!)
+    let n = cal.dateComponents([.day], from: from, to: today).day! + 1
+    var days: [String] = []
+    for i in 0 ..< n {
+        let c = perDay[(n - 1 - i) % perDay.count]
+        let fav = c > 2 ? 1 : 0
+        days.append("{\"n\": \(c), \"fav\": \(fav), \"works\": \(min(c, 3)), \"favWorks\": \(fav)}")
+    }
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    let items = works.enumerated().map { i, w -> String in
+        var s = "{\"manga\": \(w.manga), \"chapter\": \(w.manga * 10), \"title\": \"\(w.title)\", \"latest\": \"\(w.latest)\", \"unread\": \(w.unread), \"at\": \(Int(updatedAt.timeIntervalSince1970 - w.hoursAgo * 3600))"
+        if !(noCover && i == 0) { s += ", \"cover\": \"\(w.manga).jpg\"" }
+        if w.fav { s += ", \"fav\": true" }
+        return s + "}"
+    }
+    let unread = works.reduce(0) { $0 + $1.unread } + 3
+    let favUnread = works.filter(\.fav).reduce(0) { $0 + $1.unread }
+    var data = "{\"from\": \"\(f.string(from: from))\", \"days\": [\(days.joined(separator: ", "))], \"works\": [\(items.joined(separator: ", "))], \"unread\": \(works.isEmpty ? 0 : unread), \"favUnread\": \(favUnread), \"checked\": \(Int(updatedAt.timeIntervalSince1970 - 7200))"
+    if let last { data += ", \"last\": \(Int(last.timeIntervalSince1970))" }
+    data += "}"
+    return "{\"v\": 1, \"acct\": \"demo\", \"updatedAt\": \(Int(updatedAt.timeIntervalSince1970)), \"status\": \"\(status)\", \"lang\": \"\(lang)\", \"data\": \(data)}"
+}
+
+func loadUpdates(_ json: String) -> Snapshot<UpdatesData>? {
+    let file = fake.appendingPathComponent("updates.json")
+    try? json.data(using: .utf8)!.write(to: file)
+    return Snapshots.load("updates", as: UpdatesData.self)
+}
+
+func updateCases() -> [Case] {
+    let week = [4, 3, 1, 3, 5, 0, 2]
+    let yesterday = Calendar.current.date(byAdding: .hour, value: -14, to: now)!
+    let all: [(String, String?, Bool)] = [
+        ("正常", upJSON(works: upWorks, perDay: week), false),
+        ("只看特别关心", upJSON(works: upWorks, perDay: week), true),
+        ("今天还没有", upJSON(works: Array(upWorks.dropFirst(3)), perDay: [0, 3, 1, 3, 5, 0, 2], last: yesterday), false),
+        ("都读完了", upJSON(works: [], perDay: week), false),
+        ("这周没有", upJSON(works: [], perDay: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2]), false),
+        ("封面缺失", upJSON(works: upWorks, perDay: week, noCover: true), false),
+        ("未连接服务器", upJSON(works: upWorks, perDay: week, status: "offline"), false),
+        ("快照过期", upJSON(works: upWorks, perDay: week, updatedAt: now.addingTimeInterval(-50 * 3600)), false),
+        ("未登录", nil, false),
+    ]
+    return all.map { name, json, fav in
+        let entry = UpdatesEntry(date: now, snap: json.flatMap(loadUpdates), favOnly: fav)
+        return Case(name: name) { AnyView(UpdatesBody(entry: entry, family: $0)) }
     }
 }
 
@@ -132,7 +200,7 @@ struct Sheet: View {
                                 .foregroundStyle(dark ? .white : .black)
                             ZStack {
                                 Ink.of(dark ? .dark : .light).background
-                                ContinueBody(entry: item.entry, family: family)
+                                item.view(family)
                             }
                             .frame(width: box.width, height: box.height)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -153,6 +221,10 @@ struct Shoot {
     static func main() {
         _ = NSApplication.shared
         try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/continue"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: fake.appendingPathComponent("covers/updates"), withIntermediateDirectories: true)
+        for w in upWorks {
+            try? fakeCover(w.tint, NSSize(width: 204, height: 272)).write(to: fake.appendingPathComponent("covers/updates/\(w.manga).jpg"))
+        }
         Snapshots.dir = fake
         for w in works {
             if let cover = w.cover, let tint = w.tint {
@@ -162,12 +234,12 @@ struct Shoot {
         }
         for code in ["zh-Hans", "en"] {
         lang = code
-        let list = cases()
+        for (prefix, list) in [("", cases()), ("updates-", updateCases())] {
         let probe = Strings(lang: "zh-Hans")("continue.title")
         print("本地化取到：\(probe)")
         for family in [WidgetFamily.systemSmall, .systemMedium, .systemLarge] {
             for dark in (code == "en" ? [false] : [false, true]) {
-                let name = "\(family == .systemSmall ? "small" : family == .systemLarge ? "large" : "medium")-\(dark ? "dark" : "light")\(code == "en" ? "-en" : "").png"
+                let name = prefix + "\(family == .systemSmall ? "small" : family == .systemLarge ? "large" : "medium")-\(dark ? "dark" : "light")\(code == "en" ? "-en" : "").png"
                 let renderer = ImageRenderer(content: Sheet(family: family, dark: dark, cases: list))
                 renderer.scale = 2
                 guard let image = renderer.cgImage else { print("渲染不出 \(name)"); continue }
@@ -176,6 +248,7 @@ struct Shoot {
                     .write(to: root.appendingPathComponent(name))
                 print("\(name) \(image.width)×\(image.height)")
             }
+        }
         }
         }
     }

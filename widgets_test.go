@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
@@ -29,6 +30,8 @@ type widgetProbe struct {
 func withWidgets(h *harness) *widgetProbe {
 	w := &widgetProbe{dir: h.t.TempDir()}
 	h.a.widgets = widgetsnap.Open(w.dir)
+	// 后注册的先跑：删临时目录前等后台的快照都写完，测试只等了其中一种时另一种还可能在写
+	h.t.Cleanup(func() { h.until("小组件快照写完", func() bool { return h.a.widgetWrites == 0 }) })
 	h.a.shell.reloadWidget = func(kind string) {
 		w.mu.Lock()
 		w.reloads = append(w.reloads, kind)
@@ -57,10 +60,12 @@ func (w *widgetProbe) titles() []string {
 	return out
 }
 
-func (w *widgetProbe) reloaded() bool {
+func (w *widgetProbe) reloaded() bool { return w.reloadedKind(widgetsnap.Continue) }
+
+func (w *widgetProbe) reloadedKind(k widgetsnap.Kind) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return slices.Contains(w.reloads, string(widgetsnap.Continue))
+	return slices.Contains(w.reloads, string(k))
 }
 
 func TestContinueWidgetMatchesHome(t *testing.T) {
@@ -249,6 +254,7 @@ func TestQuitFromReaderWaitsForWidget(t *testing.T) {
 
 func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
 	h := homeHarness(t)
+	h.fake.Pages = 30 // 翻两页不到底：读完一话按设计要跟上，不在这里测
 	w := withWidgets(h)
 	h.connect()
 	h.until("首页", h.homeLoaded)
@@ -273,4 +279,103 @@ func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("离开阅读器后跟上", func() bool { return h.a.screen == screenMain && count() > before })
+}
+
+type updatesWidgetSnap struct {
+	widgetsnap.Head
+	Data widgetsnap.UpdatesData `json:"data"`
+}
+
+func (w *widgetProbe) readUpdates() (updatesWidgetSnap, bool) {
+	var s updatesWidgetSnap
+	raw, err := os.ReadFile(filepath.Join(w.dir, widgetsnap.DirName, "updates.json"))
+	return s, err == nil && json.Unmarshal(raw, &s) == nil
+}
+
+func TestUpdatesSnapshotCountsDaysAndPicksWorks(t *testing.T) {
+	loc := time.FixedZone("UTC+8", 8*3600)
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, loc) // 周五；月历从 11/30（周一）起
+	at := func(d, h int) int64 { return time.Date(2026, 12, d, h, 0, 0, 0, loc).Unix() }
+	ups := []home.Update{
+		{Manga: 1, Chapter: "第 12 话", At: at(11, 9), ChapterID: 112},
+		{Manga: 1, Chapter: "第 11 话", At: at(9, 9), ChapterID: 111},
+		{Manga: 1, Chapter: "第 10 话", At: at(8, 9), Read: true, ChapterID: 110},
+		{Manga: 2, Chapter: "第 5 话", At: at(10, 20), ChapterID: 205},
+		{Manga: 3, Chapter: "第 7 话", At: at(10, 8), ChapterID: 307}, // 与 2 是同一部作品的另一个图源
+		{Manga: 4, Chapter: "第 3 话", At: at(2, 8), ChapterID: 403},  // 本周之前：只进月历
+		{Manga: 5, Chapter: "第 1 话", At: at(7, 8), ChapterID: 501},
+		{Manga: 6, Chapter: "第 9 话", At: at(6, 8), ChapterID: 609},
+		{Manga: 7, Chapter: "第 2 话", At: at(11, 23), ChapterID: 702}, // 时钟快了，算今天
+	}
+	fav := func(id int) bool { return id == 6 || id == 1 }
+	rep := func(id int) int {
+		if id == 3 {
+			return 2
+		}
+		return id
+	}
+	got := updatesSnapshot(ups, fav, rep, now)
+	if got.From != "2026-11-30" || len(got.Days) != 12 {
+		t.Fatalf("从 %s 起 %d 天", got.From, len(got.Days))
+	}
+	today := got.Days[11]
+	if today.Chapters != 2 || today.Works != 2 || today.FavChapters != 1 || today.FavWorks != 1 {
+		t.Fatalf("今天 %+v", today)
+	}
+	if d := got.Days[10]; d.Chapters != 2 || d.Works != 1 { // 同一部作品的两个图源算一部
+		t.Fatalf("昨天 %+v", d)
+	}
+	if got.Days[2].Chapters != 1 || got.Unread != 7 || got.FavUnread != 3 || got.Last != at(11, 23) {
+		t.Fatalf("12/2 %+v，未读 %d / %d，最近 %d", got.Days[2], got.Unread, got.FavUnread, got.Last)
+	}
+	var order []int
+	for _, w := range got.Works {
+		order = append(order, w.Manga)
+	}
+	// 最近的在前，全部取前 3 部，特别关心再补到 3 部（6 排在第 5 也留着）；4 在本周之前，不列
+	if !slices.Equal(order, []int{7, 1, 3, 6}) {
+		t.Fatalf("作品 %v", order)
+	}
+	w1 := got.Works[1]
+	if w1.Chapter != 111 || w1.Latest != "第 12 话" || w1.Unread != 2 || w1.At != at(11, 9) || !w1.Favorite {
+		t.Fatalf("作品 1 %+v：应打开本周最早一话未读的", w1)
+	}
+	if w := got.Works[2]; w.Chapter != 307 || w.Unread != 2 || w.Latest != "第 5 话" {
+		t.Fatalf("合并的作品 %+v", w)
+	}
+}
+
+func TestUpdatesWidgetFollowsWeekData(t *testing.T) {
+	h := homeHarness(t)
+	w := withWidgets(h)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("写下快照", func() bool {
+		s, ok := w.readUpdates()
+		return ok && len(s.Data.Works) > 0 && w.reloadedKind(widgetsnap.Updates)
+	})
+	s, _ := w.readUpdates()
+	if s.Account != linkAccount(h.a.account) || s.Lang != "zh-Hans" {
+		t.Fatalf("快照头 %+v", s.Head)
+	}
+	week := home.WeekStart(h.a.now)
+	for _, it := range s.Data.Works {
+		first := int64(0)
+		want := 0
+		for _, u := range h.a.homePage.week.ups {
+			if u.Manga == it.Manga && !u.Read && u.At >= week && (first == 0 || u.At < first) {
+				first, want = u.At, u.ChapterID
+			}
+		}
+		if want == 0 || it.Chapter != want || it.Title == "" {
+			t.Fatalf("%+v 应打开第 %d 话", it, want)
+		}
+	}
+	before := s.Data.Days[len(s.Data.Days)-1].Chapters
+	h.fake.NewChapter(apitest.ChapterID(2, 1))
+	h.a.roundEnded()
+	h.until("新章节进快照", func() bool {
+		s, ok := w.readUpdates()
+		return ok && s.Data.Days[len(s.Data.Days)-1].Chapters == before+1
+	})
 }

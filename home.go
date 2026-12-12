@@ -85,7 +85,7 @@ func (a *app) newHomePage(monthSeen bool) *homePage {
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
-	p.week.monthSeen = monthSeen
+	p.week.monthSeen = monthSeen || a.widgets != nil // 小组件大号有本月月历
 	a.loadHome(p)
 	a.showHomeSnap(p)
 	return p
