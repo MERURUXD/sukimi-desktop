@@ -1,0 +1,145 @@
+package main
+
+import (
+	"log"
+	"net/url"
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// sukimi:// 链接：桌面小组件点按后经系统交给应用（mygo.App.OnOpenURL）。
+// 链接只从本机小组件来，不带凭据；acct 是写快照时的账号（linkAccount），与当前账号不同就不直接打开那部作品。
+//
+//	sukimi://home                                 首页（未登录时停在连接 / 登录页，登录后到首页）
+//	sukimi://connect                              同 home：小组件未登录时的入口
+//	sukimi://library  sukimi://updates            书库、更新
+//	sukimi://manga?id=…&acct=…                    作品详情，返回回首页
+//	sukimi://read?manga=…&chapter=…&acct=…[&back=updates]
+//	                                              直接读那一话（上次读到的那页），返回回首页或 back
+type deepKind int
+
+const (
+	deepHome deepKind = iota
+	deepLibrary
+	deepUpdates
+	deepWork
+	deepRead
+)
+
+type deepLink struct {
+	kind    deepKind
+	manga   int
+	chapter int
+	back    string // 阅读器、详情返回到的栏
+	acct    string
+}
+
+const entryWidget = "widget"
+
+// parseDeepLink 只认上面列出的写法，其余（含缺参数、id 非正）一律不认。
+func parseDeepLink(raw string) (deepLink, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "sukimi" {
+		return deepLink{}, false
+	}
+	q := u.Query()
+	id := func(key string) int {
+		n, err := strconv.Atoi(q.Get(key))
+		if err != nil || n <= 0 {
+			return 0
+		}
+		return n
+	}
+	l := deepLink{back: sectionHome, acct: q.Get("acct")}
+	switch u.Host {
+	case "home", "connect":
+		l.kind = deepHome
+	case "library":
+		l.kind = deepLibrary
+	case "updates":
+		l.kind = deepUpdates
+	case "manga":
+		l.kind, l.manga = deepWork, id("id")
+	case "read":
+		l.kind, l.manga, l.chapter = deepRead, id("manga"), id("chapter")
+		if q.Get("back") == sectionUpdate {
+			l.back = sectionUpdate
+		}
+	default:
+		return deepLink{}, false
+	}
+	if l.kind == deepWork && l.manga == 0 || l.kind == deepRead && (l.manga == 0 || l.chapter == 0) {
+		return deepLink{}, false
+	}
+	return l, true
+}
+
+// linkAccount 是写进小组件快照与链接的账号名：账号键摘成的短名，不含地址；没查到账号时为空。
+func linkAccount(acct backend.Account) string {
+	if k := acct.Key(); k != "" {
+		return backend.DirName(k)
+	}
+	return ""
+}
+
+// openURL 应系统转来的链接：先把窗口叫出来；还没进主界面就记下，进了再走（只留最后一条）。
+func (a *app) openURL(raw string) {
+	l, ok := parseDeepLink(raw)
+	if !ok {
+		log.Printf("不认识的链接，忽略")
+		return
+	}
+	if a.shell.show != nil {
+		a.shell.show()
+	}
+	switch a.screen {
+	case screenMain, screenReader:
+		a.followLink(l)
+	default:
+		a.pendingLink = &l
+	}
+}
+
+func (a *app) followPendingLink() {
+	if l := a.pendingLink; l != nil {
+		a.pendingLink = nil
+		a.followLink(*l)
+	}
+}
+
+func (a *app) followLink(l deepLink) {
+	if a.screen == screenReader {
+		a.leaveReader()
+	}
+	switch l.kind {
+	case deepHome:
+		a.goTo(sectionHome)
+		return
+	case deepLibrary:
+		a.goTo(sectionLib)
+		return
+	case deepUpdates:
+		a.goTo(sectionUpdate)
+		return
+	}
+	a.goTo(l.back)
+	if l.acct != linkAccount(a.account) {
+		a.say(a.messages().LinkOtherServer())
+		return
+	}
+	m := a.mangaRef(l.manga, "", "")
+	if l.kind == deepWork {
+		a.openDetailFrom(m, l.back)
+		return
+	}
+	from := entryKey(entryWidget, m.id)
+	a.detailForReading(m, l.chapter, from, func() {
+		// 那一话已删掉或换了编号、取不到章节列表：落到详情页，详情页自己报连不上
+		if a.screen == screenMain && !a.libraryWriting {
+			a.openDetailFrom(m, l.back)
+		}
+	}, func(d *detail) {
+		a.openChapterAlone(d, d.indexOf(l.chapter), from)
+	})
+}

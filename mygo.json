@@ -4,7 +4,13 @@
   "identifier": "io.github.meruruxd.sukimi",
   "version": "0.1.0",
   "out": "build",
-  "i18n": { "dir": "locales", "source": "zh-Hans" },
+  "urlSchemes": [
+    "sukimi"
+  ],
+  "i18n": {
+    "dir": "locales",
+    "source": "zh-Hans"
+  },
   "resourcesExclude": [
     "fonts/**/*.ttf",
     "icons"

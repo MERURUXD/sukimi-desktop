@@ -2039,6 +2039,7 @@
   "libraryUnshelvedCount": "已取消 {count} 部的搁置",
   "libraryUnshelvedOne": "已取消搁置",
   "libraryUsedTags": "用过的标签",
+  "linkOtherServer": "该内容来自另一个服务器，切换到该服务器后才能打开",
   "migrationAddTarget": "将目标加入书库",
   "migrationBatchAmbiguous": "{count, number, ::group-off} 个结果，请选择",
   "migrationBatchChoose": "选择",
