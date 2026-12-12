@@ -141,6 +141,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		tone = 0.40 + 0.622*y - 0.030*y*y + f*(0.008+0.095*y*(1.0-y)) + (0.045-0.022*f)*sat
 		chroma = 0.99 + 0.15*y
 		chroma *= 1.0 - f*(0.065+0.195*sat)
+	} else if State.z > 0.5 {
+		// 常驻侧栏少抬暗部，避免大块灰雾。明亮内容沿用面板曲线，环境反射在后面独立叠加。
+		tone -= 0.060 * (1.0-smoothstep(0.12, 0.50, y))
 	}
 	c = vec3(tone) + (c-vec3(y))*chroma
 	h := max(0.0, depth-0.25)

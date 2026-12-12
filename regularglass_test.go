@@ -110,3 +110,24 @@ func checkRegularButtonRim(t *testing.T, dark bool, bg uint8) {
 		}
 	}
 }
+
+func TestRegularGlassSidebarBase(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	sampleGlassPoints(t, image.Pt(120, 120))
+	panel := ui.Rect{X: 20, Y: 20, W: 216, H: 260}
+	sample := func(sidebar bool, bg uint8) int {
+		im := renderGlass(true, flatBack(style.RGB(bg, bg, bg)), liquid{ambient: sidebar}, panel)
+		return int(pixelAt(im, 120, 120).R)
+	}
+	base := sample(true, 24)
+	if base < 37 || base > 42 {
+		t.Errorf("暗底侧栏亮度 %d，应与页面和浮层分别拉开层次", base)
+	}
+	if other := sample(false, 24); other-base < 10 {
+		t.Errorf("侧栏 %d 与普通面板 %d 过于接近", base, other)
+	}
+	if sample(true, 160) != sample(false, 160) {
+		t.Error("亮背景下侧栏不应额外压暗")
+	}
+}
