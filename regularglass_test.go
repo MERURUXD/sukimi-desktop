@@ -82,3 +82,22 @@ func TestRegularGlassTextFollowsBackground(t *testing.T) {
 		t.Fatalf("前景亮度未随背景可逆变化：%d %d %d", dark, bright, again)
 	}
 }
+
+func TestRegularGlassDarkRim(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, width := range []int{36, 180} {
+		x := 20 + width/2
+		top, bottom := image.Pt(x, 20), image.Pt(x, 55)
+		side, center := image.Pt(20, 38), image.Pt(x, 38)
+		sampleGlassPoints(t, top, bottom, side, center)
+		im := renderGlass(true, flatBack(style.RGB(24, 24, 24)), liquid{}, ui.Rect{X: 20, Y: 20, W: float32(width), H: 36})
+		value := func(p image.Point) int { return int(pixelAt(im, p.X, p.Y).R) }
+		// 均匀暗底下，圆钮和胶囊都不应在纵轴两端形成独立亮斑。
+		for _, p := range []image.Point{top, bottom} {
+			if value(p)-value(center) > 6 || value(p)-value(side) > 3 {
+				t.Errorf("宽 %d，边缘 %v 亮度 %d，侧面 %d，中心 %d", width, p, value(p), value(side), value(center))
+			}
+		}
+	}
+}

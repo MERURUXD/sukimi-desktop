@@ -144,13 +144,19 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	}
 	c = vec3(tone) + (c-vec3(y))*chroma
 	h := max(0.0, depth-0.25)
-	// 圆角处按法线方向展宽高光。
-	corner := smoothstep(0.0, 0.14, abs(n.x)) * smoothstep(0.0, 0.24, abs(n.y))
-	shoulder := pow(abs(n.y), 2.05) * (0.55 + 0.38*y)
-	angular := mix(pow(abs(n.y), 3.5), shoulder, corner)
-	shine := ((0.124+0.009*y)*exp(-2.15*h) + 0.031*exp(-0.49*h) + 0.021*exp(-45.0*(h-0.5)*(h-0.5))) * angular
-	c = mix(c, vec3(1.47), shine)
-	c *= 1.0 - 0.032*pow(abs(n.x), 3.0)*exp(-3.0*depth)
+	if Light {
+		// 圆角处按法线方向展宽高光。
+		corner := smoothstep(0.0, 0.14, abs(n.x)) * smoothstep(0.0, 0.24, abs(n.y))
+		shoulder := pow(abs(n.y), 2.05) * (0.55 + 0.38*y)
+		angular := mix(pow(abs(n.y), 3.5), shoulder, corner)
+		shine := ((0.124+0.009*y)*exp(-2.15*h) + 0.031*exp(-0.49*h) + 0.021*exp(-45.0*(h-0.5)*(h-0.5))) * angular
+		c = mix(c, vec3(1.47), shine)
+		c *= 1.0 - 0.032*pow(abs(n.x), 3.0)*exp(-3.0*depth)
+	} else {
+		// 暗底上固定的纵向光源会在圆钮两极聚成亮点。只反映周围比局部更亮的光。
+		reflection := max(0.0, level(wide)-y)
+		c = mix(c, vec3(1.0), 0.085*reflection*exp(-1.35*h))
+	}
 	if State.w > 0.5 && Platter.x+Platter.z-pos.x < 156.0 {
 		a := edgeDelta(pos)
 		yEdge := level(a)
