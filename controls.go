@@ -58,10 +58,15 @@ func fillColor(t *ui.Theme) style.Color {
 }
 
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
-	g := liquid{interactive: true, role: glassClear}
+	tint := style.Transparent
 	if on {
-		g.tint = glassOnTint(t)
+		tint = glassOnTint(t)
 	}
+	return tintedGlassButton(b, tint)
+}
+
+func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
+	g := liquid{interactive: true, role: glassClear, tint: tint}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 

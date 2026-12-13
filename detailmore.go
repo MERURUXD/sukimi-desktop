@@ -98,9 +98,11 @@ func (a *app) heroActions(d *detail) {
 		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(
 			style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true),
 		)
-		glassButton(b, t, true)
+		// 封面取色可能接近普通选中灰，改用随主题反转的中性色。
+		tint := t.Text.Alpha(pickAlpha(t.Dark, 0.23, 0.19))
+		tintedGlassButton(b, tint)
 		b.OnHover(func(in bool) { libHov = in })
-		src := popSource{glass: true, hovered: &libHov, tint: glassOnTint(t), glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
+		src := popSource{glass: true, hovered: &libHov, tint: tint, glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
 		a.actionMenu("library-actions", b, style.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
 			remove := m.DetailRemoveLibrary()
 			if a.removalConfirmed([]int{d.m.id}) {
