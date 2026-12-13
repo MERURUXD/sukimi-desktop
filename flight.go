@@ -128,7 +128,10 @@ func (a *app) flightView() {
 				return false
 			}
 			elapsed := fr.Now.Sub(f.start)
-			if reduce || a.section != home || elapsed >= flightDuration {
+			// 到时先停在落点画一帧，下一帧再换真封面：到时前的最后一帧离落点还差零点几像素，
+			// 直接换会把这一步和交接叠在同一帧，边缘取整跨过一行时就是 1 像素的跳。
+			done := reduce || a.section != home || elapsed >= flightDuration && prog.Peek() == 1
+			if done {
 				a.flight = nil
 				touch()
 				return false
