@@ -180,7 +180,14 @@ func (a *app) favoritePill(m *manga) {
 		b := ui.ButtonBase().Label(label).Tooltip(tip).Checked(on).Disabled(pending).Style(
 			s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		)
-		glassToggle(b, ui.Untrack(c.Theme), on)
+		t := ui.Untrack(c.Theme)
+		ui.Effect(func() {
+			var tint s.Color
+			if on() {
+				tint = heroOnTint(t)
+			}
+			tintedGlassButton(b, tint)
+		})
 		b.OnHover(hov.Set)
 		b.Children(func() {
 			ui.Show(on, func() {

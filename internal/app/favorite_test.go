@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"slices"
 	"strconv"
 	"testing"
@@ -285,5 +286,34 @@ func TestFilterCountOnMarkTabs(t *testing.T) {
 		h.tt.Key(0, ui.KeyEscape)
 		h.tt.Advance(time.Second)
 		h.until("收起筛选面板", func() bool { return !h.a.filterOpen })
+	}
+}
+
+// 详情页头部两颗选中的圆钮要用同一个底色：普通选中灰在封面取色背景上几乎看不出。
+func TestDetailFavoriteTintMatchesInLibrary(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Favorite) })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click(zh.LibraryFavorite())
+	h.until("设为特别关心", func() bool { return h.a.isFavorite(1) && h.tt.HasText(zh.LibraryUnfavorite()) })
+	h.tt.ClickAt(ui.Point{}) // 指针离开按钮，不带悬停色
+	h.settle()
+
+	// 取圆钮左侧图标外的一点
+	face := func(label string) color.RGBA {
+		r, ok := h.tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到 %q；界面文字 %q", label, h.tt.Texts())
+		}
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / testerW
+		return img.RGBAAt(int((r.X+6)*k), int((r.Y+r.H/2)*k))
+	}
+	lib, fav := face(zh.DetailInLibrary()), face(zh.LibraryUnfavorite())
+	if g := colorGap(lib, fav); g > 4 {
+		t.Errorf("特别关心 %v 和已在书库 %v 的底色差 %d", fav, lib, g)
 	}
 }

@@ -98,8 +98,7 @@ func (a *app) heroActions(d *detail) {
 		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(
 			style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true),
 		)
-		// 封面取色可能接近普通选中灰，改用随主题反转的中性色。
-		tint := t.Text.Alpha(pickAlpha(t.Dark, 0.23, 0.19))
+		tint := heroOnTint(t)
 		tintedGlassButton(b, tint)
 		b.OnHover(func(in bool) { libHov = in })
 		src := popSource{glass: true, hovered: &libHov, tint: tint, glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
@@ -125,6 +124,11 @@ func (a *app) heroActions(d *detail) {
 	a.actionMenu("detail-more", more, style.AnchorTopEnd, m.DetailMoreActions(), src, func() []menuItem {
 		return a.detailMoreItems(d, c.OpenURL, m)
 	})
+}
+
+// heroOnTint 是详情页头部按钮的选中色：封面取色可能接近普通选中灰（glassOnTint），改用随主题反转的中性色。
+func heroOnTint(t *ui.Theme) style.Color {
+	return t.Text.Alpha(pickAlpha(t.Dark, 0.23, 0.19))
 }
 
 // 迁移必须从书库内的作品发起，非书库作品不显示。
