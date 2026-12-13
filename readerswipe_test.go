@@ -310,3 +310,30 @@ func TestQuickFlickReleasesWhenQuiet(t *testing.T) {
 		t.Errorf("没有抬手事件时快甩没翻页：%d", r.index)
 	}
 }
+
+// 翻页过渡没走完就接着滑：接住的偏移只管画面，翻不翻按这次手势自己挪的算。
+func TestCaughtSlideDoesNotTurnBack(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(60, 0, 2)
+	h.lift()
+	if r.index != 1 {
+		t.Fatalf("快甩没翻页：%d", r.index)
+	}
+	h.fingers(12, 0, 6) // 过渡中慢慢再往前挪一点
+	h.lift()
+	if r.index != 1 {
+		t.Errorf("接住过渡后小挪一下翻动了：%d", r.index)
+	}
+}
+
+func TestModifierZoomTakesOverSwipe(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(500, 0, 10)
+	h.tt.Wheel(swipeAt, 0, -1, false, zoomMods())
+	z := r.zoom
+	h.fingers(100, 0, 5)
+	h.lift()
+	if r.index != 0 || z <= 1 || r.zoom != z {
+		t.Errorf("修饰键缩放后松手还是翻了页：页 %d 缩放 %v→%v", r.index, z, r.zoom)
+	}
+}

@@ -53,10 +53,12 @@ type pageSwipe struct {
 	kind       swipeKind
 	axis       swipeAxis
 	sumX, sumY float32 // 定性前累计的位移
-	// drag 是跟手翻页时当前屏沿翻页方向挪了多少（向右 / 下为正，未加回弹）
-	drag  float32
-	last  time.Time
-	moves []swipeMove
+	// drag 是这次手势跟手翻页时当前屏沿翻页方向挪了多少（向右 / 下为正，未加回弹）；
+	// caught 是手势开始时接住的上一次过渡的偏移，只管画面接得上，不算进这次翻不翻
+	drag   float32
+	caught float32
+	last   time.Time
+	moves  []swipeMove
 	// 松手后的过渡：from 是起点偏移，at 为零值表示没有；slideY 为真时过渡是竖向的
 	from   float32
 	at     time.Time
@@ -155,7 +157,7 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 	case reduce:
 		return 0, s.following()
 	case s.following():
-		return r.band(s.drag, s.vertical()), true
+		return r.band(s.caught+s.drag, s.vertical()), true
 	case s.at.IsZero():
 		return 0, false
 	}
@@ -168,7 +170,7 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 }
 
 // stopSlide 让当前屏立刻归位：换了页或排法后，之前的滑动不再算数。手势本身（含要吞掉的惯性）不动。
-func (r *reader) stopSlide() { r.swipe.drag, r.swipe.at = 0, time.Time{} }
+func (r *reader) stopSlide() { r.swipe.drag, r.swipe.caught, r.swipe.at = 0, 0, time.Time{} }
 
 // swipeScroll 处理触控板的精细滚动，返回是否收下。
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
@@ -247,7 +249,7 @@ func (a *app) lockSwipe(now time.Time) {
 			caught, _ = r.shift(now, a.reduceMotion)
 		}
 		s.kind, s.at = swipePage, time.Time{}
-		s.drag = caught
+		s.drag, s.caught = 0, caught
 		s.follow(-dx-dy, now)
 	}
 }
@@ -268,7 +270,7 @@ func (a *app) releaseSwipe(lifted, now time.Time) {
 		return
 	}
 	vertical := s.vertical()
-	shown := r.band(s.drag, vertical)
+	shown := r.band(s.caught+s.drag, vertical)
 	delta := r.swipeTurn(s.drag, s.speed(lifted), vertical)
 	from := shown
 	if delta != 0 {
@@ -279,7 +281,7 @@ func (a *app) releaseSwipe(lifted, now time.Time) {
 			from = shown + float32(r.nextSide(vertical)*delta)*r.stride(vertical)
 		}
 	}
-	s.drag, s.moves = 0, s.moves[:0]
+	s.drag, s.caught, s.moves = 0, 0, s.moves[:0]
 	if from != 0 && !a.reduceMotion {
 		s.from, s.at, s.slideY = from, now, vertical
 	}
@@ -301,17 +303,17 @@ func (r *reader) swipeTurn(drag, speed float32, vertical bool) int {
 	return 0
 }
 
-// pinchSwipe 在捏合时交出跟手翻页：当前屏回弹，这次手势剩下的滚动只移动画面。
-func (a *app) pinchSwipe(now time.Time) {
+// yieldSwipe 在捏合或修饰键滚轮缩放时交出跟手翻页：当前屏回弹，这次手势剩下的滚动只移动画面。
+func (a *app) yieldSwipe(now time.Time) {
 	r := a.reader
 	s := &r.swipe
-	if s.kind != swipePage {
+	if !s.following() {
 		return
 	}
 	if off, _ := r.shift(now, a.reduceMotion); off != 0 {
 		s.from, s.at, s.slideY = off, now, s.vertical()
 	}
-	s.kind, s.drag = swipePan, 0
+	s.kind, s.drag, s.caught = swipePan, 0, 0
 }
 
 // scrollPan 按滚动挪动放大或溢出的画面，返回挪动了没有。没放大、只是横向放不下时竖着滚就顺着阅读方向横移。

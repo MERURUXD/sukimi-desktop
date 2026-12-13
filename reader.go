@@ -1437,7 +1437,7 @@ func (a *app) pagedView(showTurn func() bool) {
 		return took
 	})
 	stage.OnPinch(act1(func(p ui.Pinch) {
-		a.pinchSwipe(c.Now())
+		a.yieldSwipe(c.Now())
 		r.zoomAt(p.X, p.Y, p.Scale)
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) { a.pagedPointer(e, c.Now()) })
@@ -2421,6 +2421,7 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	}
 	switch {
 	case ev.Mods&zoomMods() != 0:
+		a.yieldSwipe(now)
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
