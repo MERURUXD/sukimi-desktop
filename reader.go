@@ -836,9 +836,6 @@ type turnTarget struct {
 	held  bool
 }
 
-// moves 判断翻这一下是否换了画面：到头时停在原处。
-func (t turnTarget) moves(r *reader) bool { return t.index != r.index || t.half != r.half }
-
 // target 算翻页的落点，不动阅读器状态：翻页本身与触控板滑动时预览相邻一屏都用它。
 func (r *reader) target(delta int, autoNext bool) turnTarget {
 	// 拆开的宽页先在两半之间走

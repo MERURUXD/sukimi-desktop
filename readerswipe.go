@@ -53,12 +53,10 @@ type pageSwipe struct {
 	kind       swipeKind
 	axis       swipeAxis
 	sumX, sumY float32 // 定性前累计的位移
-	// drag 是这次手势跟手翻页时当前屏沿翻页方向挪了多少（向右 / 下为正，未加回弹）；
-	// caught 是手势开始时接住的上一次过渡的偏移，只管画面接得上，不算进这次翻不翻
-	drag   float32
-	caught float32
-	last   time.Time
-	moves  []swipeMove
+	// drag 是跟手翻页时当前屏沿翻页方向挪了多少（向右 / 下为正，未加回弹）
+	drag  float32
+	last  time.Time
+	moves []swipeMove
 	// 松手后的过渡：from 是起点偏移，at 为零值表示没有；slideY 为真时过渡是竖向的
 	from   float32
 	at     time.Time
@@ -132,7 +130,7 @@ func (r *reader) neighbor(off float32, vertical bool) (turnTarget, bool) {
 		return turnTarget{}, false
 	}
 	t := r.target(r.revealed(off, vertical), r.cfg.autoNext())
-	return t, t.past == 0 && !t.held && t.moves(r)
+	return t, t.past == 0 && !t.held && r.screenAt(t).id != r.current().id
 }
 
 // revealed 是当前屏挪了 off 时露出的那一屏要翻的方向。
@@ -157,7 +155,7 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 	case reduce:
 		return 0, s.following()
 	case s.following():
-		return r.band(s.caught+s.drag, s.vertical()), true
+		return r.band(s.drag, s.vertical()), true
 	case s.at.IsZero():
 		return 0, false
 	}
@@ -170,7 +168,7 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 }
 
 // stopSlide 让当前屏立刻归位：换了页或排法后，之前的滑动不再算数。手势本身（含要吞掉的惯性）不动。
-func (r *reader) stopSlide() { r.swipe.drag, r.swipe.caught, r.swipe.at = 0, 0, time.Time{} }
+func (r *reader) stopSlide() { r.swipe.drag, r.swipe.at = 0, time.Time{} }
 
 // swipeScroll 处理触控板的精细滚动，返回是否收下。
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
@@ -243,13 +241,9 @@ func (a *app) lockSwipe(now time.Time) {
 			s.kind = swipePan // 挪到头了：收下，不翻页也不交给外面
 		}
 	default:
-		// 上一次松手的过渡还没走完就接着滑：从画面停在的地方接住
-		caught := float32(0)
-		if !s.at.IsZero() && s.vertical() == s.slideY {
-			caught, _ = r.shift(now, a.reduceMotion)
-		}
-		s.kind, s.at = swipePage, time.Time{}
-		s.drag, s.caught = 0, caught
+		// 上一次松手的过渡没走完就接着滑时让它直接到位，不接住：偏移始终不超过一屏，
+		// 只画当前屏与一块相邻屏就够，翻不翻也只看这次手势
+		s.kind, s.at, s.drag = swipePage, time.Time{}, 0
 		s.follow(-dx-dy, now)
 	}
 }
@@ -270,18 +264,18 @@ func (a *app) releaseSwipe(lifted, now time.Time) {
 		return
 	}
 	vertical := s.vertical()
-	shown := r.band(s.caught+s.drag, vertical)
+	shown := r.band(s.drag, vertical)
 	delta := r.swipeTurn(s.drag, s.speed(lifted), vertical)
 	from := shown
 	if delta != 0 {
-		index, half := r.index, r.half
+		was := r.current().id
 		a.turn(delta)
-		if r.index != index || r.half != half {
+		if r.current().id != was {
 			// 翻过去的那屏从刚才露出的位置接着滑到位
 			from = shown + float32(r.nextSide(vertical)*delta)*r.stride(vertical)
 		}
 	}
-	s.drag, s.caught, s.moves = 0, 0, s.moves[:0]
+	s.drag, s.moves = 0, s.moves[:0]
 	if from != 0 && !a.reduceMotion {
 		s.from, s.at, s.slideY = from, now, vertical
 	}
@@ -313,7 +307,7 @@ func (a *app) yieldSwipe(now time.Time) {
 	if off, _ := r.shift(now, a.reduceMotion); off != 0 {
 		s.from, s.at, s.slideY = off, now, s.vertical()
 	}
-	s.kind, s.drag, s.caught = swipePan, 0, 0
+	s.kind, s.drag = swipePan, 0
 }
 
 // scrollPan 按滚动挪动放大或溢出的画面，返回挪动了没有。没放大、只是横向放不下时竖着滚就顺着阅读方向横移。
@@ -369,13 +363,21 @@ func (r *reader) screenOf(sp []int, halved bool, half int) pageScreen {
 	return pageScreen{id: id, sp: sp, halved: halved, half: half}
 }
 
+// current 是正显示的一屏。
+func (r *reader) current() pageScreen { return r.screenOf(r.spread(), r.halved(), r.half) }
+
+// screenAt 是落点 t 显示的一屏。
+func (r *reader) screenAt(t turnTarget) pageScreen {
+	return r.screenOf(pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), t.index, t.pin), r.splits(t.index), t.half)
+}
+
 // screens 是这一帧要画的几屏：当前屏，滑动时加上露出的那一屏。
 func (r *reader) screens(now time.Time, reduce bool) []pageScreen {
-	out := []pageScreen{r.screenOf(r.spread(), r.halved(), r.half)}
+	out := []pageScreen{r.current()}
 	vertical := r.swipe.shownVertical()
 	off, _ := r.shift(now, reduce)
 	if t, ok := r.neighbor(off, vertical); ok {
-		n := r.screenOf(pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), t.index, t.pin), r.splits(t.index), t.half)
+		n := r.screenAt(t)
 		n.k = -int(sign(off))
 		out = append(out, n)
 	}

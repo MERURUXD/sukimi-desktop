@@ -337,3 +337,43 @@ func TestModifierZoomTakesOverSwipe(t *testing.T) {
 		t.Errorf("修饰键缩放后松手还是翻了页：页 %d 缩放 %v→%v", r.index, z, r.zoom)
 	}
 }
+
+// 接连快甩：新手势开始时上一次过渡直接到位，偏移始终不超过一屏，露出的不会是空白。
+func TestChainedFlicksStayWithinOneScreen(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(60, 0, 2)
+	h.lift()
+	h.fingers(60, 0, 2)
+	h.lift()
+	if r.index != 2 {
+		t.Fatalf("接连两次快甩应各翻一页：%d", r.index)
+	}
+	stride := r.stride(false)
+	for range 20 {
+		if off, _ := r.shift(testerNow(h.tt), false); off > stride || off < -stride {
+			t.Fatalf("偏移超过一屏：%v", off)
+		}
+		h.tt.Frame()
+	}
+}
+
+// 双页停在本话最后一屏、关了自动进下一话：往后滑没换屏，只回弹，不把这屏挪到另一侧。
+func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	act(func() {
+		h.a.setAutoNext(false)
+		h.a.setDouble(true)
+	})()
+	h.until("第三页的图", func() bool { return r.pages[2].image != nil })
+	act(func() { h.a.show(1) })()
+	h.tt.Frame()
+	last := r.current().id
+	h.fingers(500, 0, 10)
+	h.lift()
+	if r.current().id != last {
+		t.Fatalf("最后一屏往后滑换了屏：%v → %v", last, r.current().id)
+	}
+	if off, _ := r.shift(testerNow(h.tt), false); off > 0 {
+		t.Errorf("没换屏却当作翻过去滑到了另一侧：%v", off)
+	}
+}
