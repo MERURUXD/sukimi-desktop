@@ -2,6 +2,12 @@ module github.com/MERURUXD/sukimi-desktop
 
 go 1.27.4
 
+// 本机留档与量测目录（不进 Git），里面的零散 .go / .m 文件不属于本模块
+ignore (
+	./docs
+	./temp
+)
+
 tool (
 	github.com/Khan/genqlient
 	github.com/egoist/mygo/cmd/mygo
