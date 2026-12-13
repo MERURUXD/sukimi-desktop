@@ -24,3 +24,5 @@ mygo_windows_*.syso
 /temp/
 
 /resources/darwin/upscale/
+# 原生模块的 Swift 构建目录
+/internal/*/swift/.build/

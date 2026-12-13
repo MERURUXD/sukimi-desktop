@@ -110,6 +110,7 @@ func (a *app) setKeepAwake(on bool) {
 
 // 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
 func (a *app) syncAwake() {
+	a.syncTouchBar()
 	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
 	switch {
 	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:
@@ -410,11 +411,8 @@ func (a *app) setFilters(bright, warm int, gray, invert bool) {
 	if bright >= 100 {
 		a.cfg.ReaderBright = 0
 	}
-	a.saveConfig()
-	if r := a.reader; r != nil {
-		r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
-	}
 	a.syncLook()
+	a.saveConfig()
 }
 
 func (a *app) syncLook() {
@@ -422,9 +420,15 @@ func (a *app) syncLook() {
 	if r == nil {
 		return
 	}
+	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	wasPreview := r.previewing
+	r.previewing = false
 	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
 		a.syncReaderUpscale()
 		a.readerMoved()
+	} else if wasPreview {
+		// 拖回原值也要换回预览前的图。
+		a.loadPages()
 	}
 }

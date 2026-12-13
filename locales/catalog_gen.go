@@ -32734,3 +32734,447 @@ func WorkLibraryGroup() string {
 func (msgs Messages) WorkLibraryGroup() string {
 	return Catalog.Format(msgs.locale, "workLibraryGroup", nil)
 }
+
+// TouchBarSetting says "阅读时 Touch Bar"
+// in the language the app shows.
+func TouchBarSetting() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarSetting() })
+}
+
+// TouchBarSetting says "阅读时 Touch Bar"
+// in the language of msgs.
+func (msgs Messages) TouchBarSetting() string {
+	return Catalog.Format(msgs.locale, "touchBarSetting", nil)
+}
+
+// TouchBarFull says "占用整条"
+// in the language the app shows.
+func TouchBarFull() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFull() })
+}
+
+// TouchBarFull says "占用整条"
+// in the language of msgs.
+func (msgs Messages) TouchBarFull() string {
+	return Catalog.Format(msgs.locale, "touchBarFull", nil)
+}
+
+// TouchBarShared says "与控制条并存"
+// in the language the app shows.
+func TouchBarShared() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarShared() })
+}
+
+// TouchBarShared says "与控制条并存"
+// in the language of msgs.
+func (msgs Messages) TouchBarShared() string {
+	return Catalog.Format(msgs.locale, "touchBarShared", nil)
+}
+
+// TouchBarOff says "关闭"
+// in the language the app shows.
+func TouchBarOff() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarOff() })
+}
+
+// TouchBarOff says "关闭"
+// in the language of msgs.
+func (msgs Messages) TouchBarOff() string {
+	return Catalog.Format(msgs.locale, "touchBarOff", nil)
+}
+
+// TouchBarSharedHint says "触控栏设为「展开的控制条」时按整条显示。"
+// in the language the app shows.
+func TouchBarSharedHint() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarSharedHint() })
+}
+
+// TouchBarSharedHint says "触控栏设为「展开的控制条」时按整条显示。"
+// in the language of msgs.
+func (msgs Messages) TouchBarSharedHint() string {
+	return Catalog.Format(msgs.locale, "touchBarSharedHint", nil)
+}
+
+// TouchBarTrack says "页轨"
+// in the language the app shows.
+func TouchBarTrack() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarTrack() })
+}
+
+// TouchBarTrack says "页轨"
+// in the language of msgs.
+func (msgs Messages) TouchBarTrack() string {
+	return Catalog.Format(msgs.locale, "touchBarTrack", nil)
+}
+
+// TouchBarStayHere says "松手不跳页"
+// in the language the app shows.
+func TouchBarStayHere() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarStayHere() })
+}
+
+// TouchBarStayHere says "松手不跳页"
+// in the language of msgs.
+func (msgs Messages) TouchBarStayHere() string {
+	return Catalog.Format(msgs.locale, "touchBarStayHere", nil)
+}
+
+// TouchBarPageRead says "已读"
+// in the language the app shows.
+func TouchBarPageRead() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarPageRead() })
+}
+
+// TouchBarPageRead says "已读"
+// in the language of msgs.
+func (msgs Messages) TouchBarPageRead() string {
+	return Catalog.Format(msgs.locale, "touchBarPageRead", nil)
+}
+
+// TouchBarPageLoaded says "已载入"
+// in the language the app shows.
+func TouchBarPageLoaded() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarPageLoaded() })
+}
+
+// TouchBarPageLoaded says "已载入"
+// in the language of msgs.
+func (msgs Messages) TouchBarPageLoaded() string {
+	return Catalog.Format(msgs.locale, "touchBarPageLoaded", nil)
+}
+
+// TouchBarPagePending says "未载入"
+// in the language the app shows.
+func TouchBarPagePending() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarPagePending() })
+}
+
+// TouchBarPagePending says "未载入"
+// in the language of msgs.
+func (msgs Messages) TouchBarPagePending() string {
+	return Catalog.Format(msgs.locale, "touchBarPagePending", nil)
+}
+
+// TouchBarPageMarked says "书签"
+// in the language the app shows.
+func TouchBarPageMarked() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarPageMarked() })
+}
+
+// TouchBarPageMarked says "书签"
+// in the language of msgs.
+func (msgs Messages) TouchBarPageMarked() string {
+	return Catalog.Format(msgs.locale, "touchBarPageMarked", nil)
+}
+
+// TouchBarMarkAdd says "本页加书签（按住看全部书签）"
+// in the language the app shows.
+func TouchBarMarkAdd() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarMarkAdd() })
+}
+
+// TouchBarMarkAdd says "本页加书签（按住看全部书签）"
+// in the language of msgs.
+func (msgs Messages) TouchBarMarkAdd() string {
+	return Catalog.Format(msgs.locale, "touchBarMarkAdd", nil)
+}
+
+// TouchBarMarkRemove says "移除本页书签（按住看全部书签）"
+// in the language the app shows.
+func TouchBarMarkRemove() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarMarkRemove() })
+}
+
+// TouchBarMarkRemove says "移除本页书签（按住看全部书签）"
+// in the language of msgs.
+func (msgs Messages) TouchBarMarkRemove() string {
+	return Catalog.Format(msgs.locale, "touchBarMarkRemove", nil)
+}
+
+// TouchBarMarkThis says "本页加书签"
+// in the language the app shows.
+func TouchBarMarkThis() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarMarkThis() })
+}
+
+// TouchBarMarkThis says "本页加书签"
+// in the language of msgs.
+func (msgs Messages) TouchBarMarkThis() string {
+	return Catalog.Format(msgs.locale, "touchBarMarkThis", nil)
+}
+
+// TouchBarMarkedThis says "第 {page} 页已加书签"
+// in the language the app shows.
+func TouchBarMarkedThis(page int) string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarMarkedThis(page) })
+}
+
+// TouchBarMarkedThis says "第 {page} 页已加书签"
+// in the language of msgs.
+func (msgs Messages) TouchBarMarkedThis(page int) string {
+	return Catalog.Format(msgs.locale, "touchBarMarkedThis", map[string]any{"page": page})
+}
+
+// TouchBarLayout says "版式"
+// in the language the app shows.
+func TouchBarLayout() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarLayout() })
+}
+
+// TouchBarLayout says "版式"
+// in the language of msgs.
+func (msgs Messages) TouchBarLayout() string {
+	return Catalog.Format(msgs.locale, "touchBarLayout", nil)
+}
+
+// TouchBarBookmarks says "书签"
+// in the language the app shows.
+func TouchBarBookmarks() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarBookmarks() })
+}
+
+// TouchBarBookmarks says "书签"
+// in the language of msgs.
+func (msgs Messages) TouchBarBookmarks() string {
+	return Catalog.Format(msgs.locale, "touchBarBookmarks", nil)
+}
+
+// TouchBarShowControlStrip says "临时显示系统控制条"
+// in the language the app shows.
+func TouchBarShowControlStrip() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarShowControlStrip() })
+}
+
+// TouchBarShowControlStrip says "临时显示系统控制条"
+// in the language of msgs.
+func (msgs Messages) TouchBarShowControlStrip() string {
+	return Catalog.Format(msgs.locale, "touchBarShowControlStrip", nil)
+}
+
+// TouchBarBackToConsole says "回到整条阅读控制台"
+// in the language the app shows.
+func TouchBarBackToConsole() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarBackToConsole() })
+}
+
+// TouchBarBackToConsole says "回到整条阅读控制台"
+// in the language of msgs.
+func (msgs Messages) TouchBarBackToConsole() string {
+	return Catalog.Format(msgs.locale, "touchBarBackToConsole", nil)
+}
+
+// TouchBarReset says "重置"
+// in the language the app shows.
+func TouchBarReset() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarReset() })
+}
+
+// TouchBarReset says "重置"
+// in the language of msgs.
+func (msgs Messages) TouchBarReset() string {
+	return Catalog.Format(msgs.locale, "touchBarReset", nil)
+}
+
+// TouchBarRTL says "右→左"
+// in the language the app shows.
+func TouchBarRTL() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarRTL() })
+}
+
+// TouchBarRTL says "右→左"
+// in the language of msgs.
+func (msgs Messages) TouchBarRTL() string {
+	return Catalog.Format(msgs.locale, "touchBarRTL", nil)
+}
+
+// TouchBarLTR says "左→右"
+// in the language the app shows.
+func TouchBarLTR() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarLTR() })
+}
+
+// TouchBarLTR says "左→右"
+// in the language of msgs.
+func (msgs Messages) TouchBarLTR() string {
+	return Catalog.Format(msgs.locale, "touchBarLTR", nil)
+}
+
+// TouchBarPages says "单双页"
+// in the language the app shows.
+func TouchBarPages() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarPages() })
+}
+
+// TouchBarPages says "单双页"
+// in the language of msgs.
+func (msgs Messages) TouchBarPages() string {
+	return Catalog.Format(msgs.locale, "touchBarPages", nil)
+}
+
+// TouchBarSingle says "单页"
+// in the language the app shows.
+func TouchBarSingle() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarSingle() })
+}
+
+// TouchBarSingle says "单页"
+// in the language of msgs.
+func (msgs Messages) TouchBarSingle() string {
+	return Catalog.Format(msgs.locale, "touchBarSingle", nil)
+}
+
+// TouchBarDouble says "双页"
+// in the language the app shows.
+func TouchBarDouble() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarDouble() })
+}
+
+// TouchBarDouble says "双页"
+// in the language of msgs.
+func (msgs Messages) TouchBarDouble() string {
+	return Catalog.Format(msgs.locale, "touchBarDouble", nil)
+}
+
+// TouchBarFit says "适应"
+// in the language the app shows.
+func TouchBarFit() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFit() })
+}
+
+// TouchBarFit says "适应"
+// in the language of msgs.
+func (msgs Messages) TouchBarFit() string {
+	return Catalog.Format(msgs.locale, "touchBarFit", nil)
+}
+
+// TouchBarFitScreen says "整屏"
+// in the language the app shows.
+func TouchBarFitScreen() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFitScreen() })
+}
+
+// TouchBarFitScreen says "整屏"
+// in the language of msgs.
+func (msgs Messages) TouchBarFitScreen() string {
+	return Catalog.Format(msgs.locale, "touchBarFitScreen", nil)
+}
+
+// TouchBarFitWidth says "宽度"
+// in the language the app shows.
+func TouchBarFitWidth() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFitWidth() })
+}
+
+// TouchBarFitWidth says "宽度"
+// in the language of msgs.
+func (msgs Messages) TouchBarFitWidth() string {
+	return Catalog.Format(msgs.locale, "touchBarFitWidth", nil)
+}
+
+// TouchBarFitHeight says "高度"
+// in the language the app shows.
+func TouchBarFitHeight() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFitHeight() })
+}
+
+// TouchBarFitHeight says "高度"
+// in the language of msgs.
+func (msgs Messages) TouchBarFitHeight() string {
+	return Catalog.Format(msgs.locale, "touchBarFitHeight", nil)
+}
+
+// TouchBarFitOriginal says "原始"
+// in the language the app shows.
+func TouchBarFitOriginal() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarFitOriginal() })
+}
+
+// TouchBarFitOriginal says "原始"
+// in the language of msgs.
+func (msgs Messages) TouchBarFitOriginal() string {
+	return Catalog.Format(msgs.locale, "touchBarFitOriginal", nil)
+}
+
+// TouchBarOffset says "首页错开"
+// in the language the app shows.
+func TouchBarOffset() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarOffset() })
+}
+
+// TouchBarOffset says "首页错开"
+// in the language of msgs.
+func (msgs Messages) TouchBarOffset() string {
+	return Catalog.Format(msgs.locale, "touchBarOffset", nil)
+}
+
+// TouchBarStripWidth says "条宽"
+// in the language the app shows.
+func TouchBarStripWidth() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarStripWidth() })
+}
+
+// TouchBarStripWidth says "条宽"
+// in the language of msgs.
+func (msgs Messages) TouchBarStripWidth() string {
+	return Catalog.Format(msgs.locale, "touchBarStripWidth", nil)
+}
+
+// TouchBarGap says "留缝"
+// in the language the app shows.
+func TouchBarGap() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarGap() })
+}
+
+// TouchBarGap says "留缝"
+// in the language of msgs.
+func (msgs Messages) TouchBarGap() string {
+	return Catalog.Format(msgs.locale, "touchBarGap", nil)
+}
+
+// TouchBarWarm says "色温"
+// in the language the app shows.
+func TouchBarWarm() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarWarm() })
+}
+
+// TouchBarWarm says "色温"
+// in the language of msgs.
+func (msgs Messages) TouchBarWarm() string {
+	return Catalog.Format(msgs.locale, "touchBarWarm", nil)
+}
+
+// TouchBarEnhanceLanczos says "锐利"
+// in the language the app shows.
+func TouchBarEnhanceLanczos() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarEnhanceLanczos() })
+}
+
+// TouchBarEnhanceLanczos says "锐利"
+// in the language of msgs.
+func (msgs Messages) TouchBarEnhanceLanczos() string {
+	return Catalog.Format(msgs.locale, "touchBarEnhanceLanczos", nil)
+}
+
+// TouchBarEnhanceAI says "AI"
+// in the language the app shows.
+func TouchBarEnhanceAI() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarEnhanceAI() })
+}
+
+// TouchBarEnhanceAI says "AI"
+// in the language of msgs.
+func (msgs Messages) TouchBarEnhanceAI() string {
+	return Catalog.Format(msgs.locale, "touchBarEnhanceAI", nil)
+}
+
+// TouchBarScrubPage says "{page} / {total}"
+// in the language the app shows.
+func TouchBarScrubPage(page int, total int) string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarScrubPage(page, total) })
+}
+
+// TouchBarScrubPage says "{page} / {total}"
+// in the language of msgs.
+func (msgs Messages) TouchBarScrubPage(page int, total int) string {
+	return Catalog.Format(msgs.locale, "touchBarScrubPage", map[string]any{"page": page, "total": total})
+}

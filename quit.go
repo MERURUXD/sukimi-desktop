@@ -31,6 +31,7 @@ type shell struct {
 	keepAwake     func() (release func())
 	setFullScreen func(bool)
 	fullScreen    func() bool
+	touchBar      touchBarHost // 没有 Touch Bar 时为 nil
 }
 
 func run(fn func()) {

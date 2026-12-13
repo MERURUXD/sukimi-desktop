@@ -156,10 +156,11 @@ type reader struct {
 	reloading  bool
 	reloads    int
 
-	preload int
-	look    pageLook // 当前的页面处理设置
-	pin     []int    // 双页时钉住的一屏，见 spreads.go
-	half    int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
+	preload    int
+	look       pageLook // 当前的页面处理设置
+	previewing bool     // 仅对可见页生效，不改变预载和超分任务的设置
+	pin        []int    // 双页时钉住的一屏，见 spreads.go
+	half       int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
 	shapeKnown     bool
 	shownW, shownH float32
@@ -195,6 +196,7 @@ type reader struct {
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
+	scrub       int  // 按住 Touch Bar 页轨时指着的页（从 1 起），0 为没在按
 	upscaleRev  uint64
 	upscaleView upscaleViewKey
 }
@@ -673,11 +675,15 @@ func (a *app) loadPages() {
 			return
 		}
 		p := r.pages[i]
-		if p.loading || p.err != nil || p.image != nil && p.look == r.look || p.data != nil && (i < dlo || i > dhi) {
+		look := r.look
+		if shown && r.previewing && p.image != nil {
+			look.bright, look.warm = int(r.bright), int(r.warm)
+		}
+		if p.loading || p.err != nil || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
 			return
 		}
 		busy++
-		a.loadPage(i)
+		a.loadPage(i, look)
 	}
 	for i := first; i <= last; i++ {
 		start(i, true)
@@ -691,11 +697,11 @@ func (a *app) loadPages() {
 }
 
 // loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
-func (a *app) loadPage(i int) {
+func (a *app) loadPage(i int, look pageLook) {
 	r, ctx := a.reader, a.sessionCtx
 	p := &r.pages[i]
 	p.loading = true
-	want, key, look := *p, r.key(*p), r.look
+	want, key, base := *p, r.key(*p), r.look
 	read := a.pageReader(r.stepOf(want), want)
 	a.later(func() func() {
 		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
@@ -727,7 +733,8 @@ func (a *app) loadPage(i int) {
 			p.loading = false
 			lo, hi := r.window()
 			keep := k >= lo && k <= hi
-			if look != r.look {
+			// 拖动中先显示已完成的一档，loadPages 再追最新值，避免连续拖动时一直丢帧。
+			if look != r.look && (!r.previewing || base != r.look) {
 				// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
 				if keep && data != nil {
 					p.data = data
@@ -754,7 +761,9 @@ func (a *app) loadPage(i int) {
 			}
 			if dlo, dhi := r.decodeWindow(); k >= dlo && k <= dhi {
 				p.image, p.look = shown.bmp, look
-				a.scheduleReaderUpscale()
+				if look == r.look {
+					a.scheduleReaderUpscale()
+				}
 			}
 			a.loadPages()
 			a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
@@ -1130,18 +1139,36 @@ func (a *app) readerView() {
 	})
 }
 
+// readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
+// 已经按了返回、在给过渡拍最后一帧时也不再接。
+func (a *app) readerTakesKeys(r *reader) bool {
+	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
+}
+
+// readerEscape 是 Touch Bar 上的虚拟 Esc：它不经键盘分派，所以按键盘 Esc 的先后自己关：
+// 菜单、阅读器弹层，都没开着才关阅读器（候选面板开着时栏已让给系统）。
+func (a *app) readerEscape(r *reader) {
+	switch {
+	case a.menu != nil:
+		a.menu = nil
+	case a.anyMenuOpen():
+		for _, m := range a.menus {
+			m.open = false
+		}
+	case r.pop != popNone:
+		r.pop = popNone
+	case a.readerTakesKeys(r):
+		a.closeReader()
+	}
+}
+
 func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() style.Color) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 
-	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-	// 已经按了返回、在给过渡拍最后一帧时也不再接。
-	canKey := func() bool {
-		return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
-	}
 	guard := func(fn func()) func() {
 		return act(func() {
-			if canKey() {
+			if a.readerTakesKeys(r) {
 				fn()
 			}
 		})
@@ -1183,6 +1210,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
+	// 建好时推一次，此后每次状态变化都推；推什么只看阅读器的字段，不让本视图跟着读到的信号重建
+	ui.Effect(func() {
+		epoch.Get()
+		ui.Untrack(func() struct{} { a.pushTouchBar(); return struct{}{} })
+	})
 
 	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
 	place := func(v ui.Size) {
@@ -1332,6 +1364,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				})
 			})
 		})
+		a.touchBarScrub(r)
 		ui.Show(showBar, func() {
 			// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
 			// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了。
