@@ -122,6 +122,7 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 		Enhances:   touchBarEnhances(m, readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())),
 		Text:       touchBarLabels(m),
 	}
+	s.Text.MarkedThis = m.TouchBarMarkedThis(s.First)
 	if cf.readerTouchBar() == "shared" {
 		s.Placement = touchbar.Shared
 	}

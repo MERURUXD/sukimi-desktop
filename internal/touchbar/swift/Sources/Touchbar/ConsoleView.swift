@@ -8,7 +8,9 @@ final class ConsoleView: Flipped {
     var onTray: () -> Void = {}
 
     private(set) var state: State?
-    var ui = Transient()
+    var ui = Transient() {
+        didSet { if ui.panel != oldValue.panel { dropDial() } }
+    }
     var env = Env() {
         didSet {
             guard env != oldValue else { return }
@@ -476,6 +478,16 @@ final class ConsoleView: Flipped {
     }
 
     // MARK: 刻度尺
+
+    /// 离开刻度尺（换面板、返回）时停掉它的惯性和吸附，丢掉拖动中的临时值：否则换到另一把尺时先显示上一把的值。
+    private func dropDial() {
+        inertia?.invalidate()
+        inertia = nil
+        settle?.cancel()
+        settle = nil
+        if case .ruler? = gesture { gesture = nil }
+        ui.dial = nil
+    }
 
     /// 松手后带惯性滑行，每帧速度衰减到 94%，停下后吸附到 5 的倍数。减弱动态效果时没有惯性。
     private func release(_ d: Dial, samples: [(t: TimeInterval, v: Double)], sent: Int) {

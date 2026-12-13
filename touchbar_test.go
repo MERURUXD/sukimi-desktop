@@ -120,3 +120,20 @@ func TestTouchBarSettingOnlyWithTouchBar(t *testing.T) {
 		t.Fatal("没有 Touch Bar 的电脑上不该出现这一项")
 	}
 }
+
+func TestTouchBarEscapeClosesOverlayFirst(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	h.post(act(func() { h.a.reader.pop = popSettings }))
+	h.until("设置面板开着", func() bool { return h.a.reader.pop == popSettings })
+	f.send(touchbar.Intent{Kind: touchbar.Escape})
+	h.until("先关面板，留在阅读器", func() bool { return h.a.reader != nil && h.a.reader.pop == popNone && h.a.screen == screenReader })
+	f.send(touchbar.Intent{Kind: touchbar.Escape})
+	h.until("再按才关阅读器", func() bool { return h.a.screen != screenReader })
+}
+
+func TestTouchBarLabelsMarkedPage(t *testing.T) {
+	_, f := touchBarHarness(t, "rtl")
+	if got, want := f.last().Text.MarkedThis, locales.In("").TouchBarMarkedThis(1); got != want {
+		t.Fatalf("本页已加书签的说法 = %q，要 %q", got, want)
+	}
+}

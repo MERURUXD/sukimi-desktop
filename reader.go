@@ -1137,13 +1137,22 @@ func (a *app) readerTakesKeys(r *reader) bool {
 	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
 }
 
-// readerEscape 是 Touch Bar 上的虚拟 Esc：同键盘的 Esc，弹层开着时先关弹层。
+// readerEscape 是 Touch Bar 上的虚拟 Esc：它不经键盘分派，所以按键盘 Esc 的先后自己关：
+// 菜单、候选面板、阅读器弹层，都没开着才关阅读器。
 func (a *app) readerEscape(r *reader) {
 	switch {
-	case a.readerTakesKeys(r):
-		a.closeReader()
+	case a.menu != nil:
+		a.menu = nil
+	case a.anyMenuOpen():
+		for _, m := range a.menus {
+			m.open = false
+		}
+	case r.ask != nil:
+		r.ask.open = false
 	case r.pop != popNone:
 		r.pop = popNone
+	case a.readerTakesKeys(r):
+		a.closeReader()
 	}
 }
 
