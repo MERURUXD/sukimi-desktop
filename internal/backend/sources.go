@@ -49,7 +49,35 @@ type Store struct {
 	ID, URL, Name string
 	Badge         string
 	Legacy        bool
+	// Fingerprint 是固定下来的签名公钥指纹（Shiki），别的服务端为空。
+	Fingerprint string
 }
+
+// SignedStores 是按固定公钥验签的扩展仓库（Shiki）。Conn 不一定实现，界面用类型断言取。
+type SignedStores interface {
+	// StoreKeyOptional 报告加仓库时能否不给公钥、由服务端从仓库取来固定。
+	StoreKeyOptional(ctx context.Context) (bool, error)
+	// RefreshExtensionStore 重取仓库列表；公钥变了报 StoreKeyChangedError，固定的公钥不动。
+	RefreshExtensionStore(ctx context.Context, id string) error
+	// TrustStoreKey 把固定的公钥换成 change 里的新公钥，只在管理员确认后调用。
+	TrustStoreKey(ctx context.Context, change StoreKeyChange) error
+}
+
+// StoreKeyChange 是一个仓库改用了别的密钥签名。
+type StoreKeyChange struct {
+	Store                        string // 仓库 ID
+	PublicKey, Fingerprint       string // 固定着的
+	NewPublicKey, NewFingerprint string // 仓库现在公布的
+}
+
+// StoreKeyChangedError：刷新、安装或更新时发现仓库公钥变了。
+type StoreKeyChangedError struct {
+	Change StoreKeyChange
+	Err    error
+}
+
+func (e *StoreKeyChangedError) Error() string { return e.Err.Error() }
+func (e *StoreKeyChangedError) Unwrap() error { return e.Err }
 
 // Setting 是图源的一项设置与它的当前值（没设过时是默认值）。值一律是字符串：
 //

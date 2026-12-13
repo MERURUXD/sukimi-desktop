@@ -79,6 +79,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 			a.takeSources(b, sources, srcErr)
 			var problems []string
 			if actionErr != nil {
+				a.noteStoreKeyChange(actionErr)
 				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
 			}
 			if b.extState.err != nil {

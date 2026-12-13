@@ -1,5 +1,54 @@
 {
   "@@locale": "en",
+  "@settingsExtensionStoreFingerprint": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionStoreRefreshTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionRefreshFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyChangedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyPinned": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyPublished": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionTrustFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "@browseExtensionFileInstalled": {
     "placeholders": {
       "name": {
@@ -1693,6 +1742,26 @@
   "settingsExtensionServerNoSources": "The server did not return the source list.",
   "settingsExtensionStoreAddress": "Extension repository address",
   "settingsExtensionStorePlaceholder": "Repository index URL (index.min.json or repo.json)",
+  "settingsExtensionStoreKeyByHand": "Enter Public Key",
+  "settingsExtensionStoreKeyHide": "Hide",
+  "settingsExtensionStoreIndexPlaceholder": "Repository index address (index.json)",
+  "settingsExtensionStoreKeyAuto": "The key the repository publishes is trusted when first added",
+  "settingsExtensionStoreKeyOptional": "Leave empty to take the key from the repository when first added. To verify it, enter the key obtained from the publisher another way",
+  "settingsExtensionStoreFingerprint": "Key fingerprint {fingerprint}",
+  "settingsExtensionStoreRefreshTooltip": "Refresh extension repository {name}",
+  "settingsExtensionRefreshing": "Refreshing extension repository…",
+  "settingsExtensionRefreshed": "Extension repository refreshed",
+  "settingsExtensionRefreshFailed": "Could not refresh the extension repository: {detail}",
+  "settingsExtensionKeyChangedTitle": "The signing key of “{name}” changed",
+  "settingsExtensionKeyPinned": "Old fingerprint {fingerprint}",
+  "settingsExtensionKeyPublished": "New fingerprint {fingerprint}",
+  "settingsExtensionKeyChangedHint": "Accept only after the publisher confirms the change",
+  "settingsExtensionKeyTrust": "Accept New Key",
+  "settingsExtensionTrusting": "Replacing the key…",
+  "settingsExtensionTrusted": "Key replaced",
+  "settingsExtensionTrustFailed": "Could not replace the key: {detail}",
+  "errorStoreNoKey": "Could not get the repository’s public key (it needs an HTTPS address and a repo.pub file). Enter the key instead",
+  "errorStoreKeyChanged": "The extension repository’s signing key changed. Compare the fingerprints in Settings › Sources and extensions",
   "settingsExtensionStoreKey": "Repository public key",
   "settingsExtensionStoreKeyPlaceholder": "ed25519:… from the repository's publisher",
   "settingsExtensionStores": "Extension repositories",

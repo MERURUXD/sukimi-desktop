@@ -60,6 +60,8 @@ var (
 	ErrTooManyLogins = errors.New("登录失败次数太多，请稍后再试")
 	// ErrNotSupported：连着的服务端没有这个功能
 	ErrNotSupported = errors.New("当前服务端不支持这个功能")
+	// ErrNoStoreKey：加仓库没给公钥，而仓库没有可自动取得的。
+	ErrNoStoreKey = errors.New("取不到扩展仓库的公钥")
 )
 
 // 服务端拒绝或做不成请求的几种情形，见 ServerError。

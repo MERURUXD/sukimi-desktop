@@ -1,5 +1,54 @@
 {
   "@@locale": "zh-Hans",
+  "@settingsExtensionStoreFingerprint": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionStoreRefreshTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionRefreshFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyChangedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyPinned": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionKeyPublished": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsExtensionTrustFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "@authSignOutTokenKept": {
     "placeholders": {
       "detail": {
@@ -2646,6 +2695,26 @@
   "settingsExtensionServerNoSources": "服务端未返回图源列表",
   "settingsExtensionStoreAddress": "扩展仓库地址",
   "settingsExtensionStorePlaceholder": "仓库索引地址（index.min.json / repo.json）",
+  "settingsExtensionStoreKeyByHand": "手动填写公钥",
+  "settingsExtensionStoreKeyHide": "收起",
+  "settingsExtensionStoreIndexPlaceholder": "仓库索引地址（index.json）",
+  "settingsExtensionStoreKeyAuto": "首次添加时信任该仓库提供的公钥",
+  "settingsExtensionStoreKeyOptional": "留空则在首次添加时从仓库取得；如需核对来源，填写从运营方另行取得的公钥",
+  "settingsExtensionStoreFingerprint": "公钥指纹 {fingerprint}",
+  "settingsExtensionStoreRefreshTooltip": "刷新扩展仓库 {name}",
+  "settingsExtensionRefreshing": "正在刷新扩展仓库…",
+  "settingsExtensionRefreshed": "已刷新扩展仓库",
+  "settingsExtensionRefreshFailed": "刷新扩展仓库失败：{detail}",
+  "settingsExtensionKeyChangedTitle": "“{name}”的签名公钥已变化",
+  "settingsExtensionKeyPinned": "原指纹 {fingerprint}",
+  "settingsExtensionKeyPublished": "新指纹 {fingerprint}",
+  "settingsExtensionKeyChangedHint": "向运营方确认更换过密钥后再接受",
+  "settingsExtensionKeyTrust": "接受新公钥",
+  "settingsExtensionTrusting": "正在更换公钥…",
+  "settingsExtensionTrusted": "已更换公钥",
+  "settingsExtensionTrustFailed": "更换公钥失败：{detail}",
+  "errorStoreNoKey": "无法自动取得仓库公钥（仅支持 HTTPS 地址，仓库须提供 repo.pub），请手动填写",
+  "errorStoreKeyChanged": "扩展仓库的签名公钥已变化，请到「设置 › 来源与扩展」核对指纹",
   "settingsExtensionStoreKey": "仓库公钥",
   "settingsExtensionStoreKeyPlaceholder": "ed25519:…，由仓库发布者提供",
   "settingsExtensionStores": "扩展仓库",

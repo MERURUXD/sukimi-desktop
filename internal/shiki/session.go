@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -236,6 +237,7 @@ var serverErrors = map[string]error{
 	api.CodeUpstream:        backend.ErrUpstream,
 	api.CodeTooManyRequests: backend.ErrServerBusy,
 	api.CodeInternal:        backend.ErrServer,
+	api.CodeNoPublicKey:     backend.ErrNoStoreKey,
 }
 
 // serverError 给服务端回的错误标上领域里的种类，原错误留在链上。
@@ -243,6 +245,10 @@ func serverError(err error) error {
 	var ce *client.Error
 	if !errors.As(err, &ce) {
 		return err
+	}
+	if k := ce.KeyChange; ce.Code == api.CodeKeyChanged && k != nil {
+		return &backend.StoreKeyChangedError{Change: backend.StoreKeyChange{Store: strconv.FormatInt(k.RepoID, 10),
+			PublicKey: k.PublicKey, Fingerprint: k.Fingerprint, NewPublicKey: k.NewPublicKey, NewFingerprint: k.NewFingerprint}, Err: err}
 	}
 	kind, ok := serverErrors[ce.Code]
 	if !ok {

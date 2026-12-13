@@ -19307,6 +19307,246 @@ func (msgs Messages) SettingsExtensionStorePlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionStorePlaceholder", nil)
 }
 
+// SettingsExtensionStoreKeyByHand says "手动填写公钥"
+// in the language the app shows.
+func SettingsExtensionStoreKeyByHand() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreKeyByHand() })
+}
+
+// SettingsExtensionStoreKeyByHand says "手动填写公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKeyByHand() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKeyByHand", nil)
+}
+
+// SettingsExtensionStoreKeyHide says "收起"
+// in the language the app shows.
+func SettingsExtensionStoreKeyHide() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreKeyHide() })
+}
+
+// SettingsExtensionStoreKeyHide says "收起"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKeyHide() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKeyHide", nil)
+}
+
+// SettingsExtensionStoreIndexPlaceholder says "仓库索引地址（index.json）"
+// in the language the app shows.
+func SettingsExtensionStoreIndexPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreIndexPlaceholder() })
+}
+
+// SettingsExtensionStoreIndexPlaceholder says "仓库索引地址（index.json）"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreIndexPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreIndexPlaceholder", nil)
+}
+
+// SettingsExtensionStoreKeyAuto says "首次添加时信任该仓库提供的公钥"
+// in the language the app shows.
+func SettingsExtensionStoreKeyAuto() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreKeyAuto() })
+}
+
+// SettingsExtensionStoreKeyAuto says "首次添加时信任该仓库提供的公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKeyAuto() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKeyAuto", nil)
+}
+
+// SettingsExtensionStoreKeyOptional says "留空则在首次添加时从仓库取得；如需核对来源，填写从运营方另行取得的公钥"
+// in the language the app shows.
+func SettingsExtensionStoreKeyOptional() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreKeyOptional() })
+}
+
+// SettingsExtensionStoreKeyOptional says "留空则在首次添加时从仓库取得；如需核对来源，填写从运营方另行取得的公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKeyOptional() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKeyOptional", nil)
+}
+
+// SettingsExtensionStoreFingerprint says "公钥指纹 {fingerprint}"
+// in the language the app shows.
+func SettingsExtensionStoreFingerprint(fingerprint string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreFingerprint(fingerprint) })
+}
+
+// SettingsExtensionStoreFingerprint says "公钥指纹 {fingerprint}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreFingerprint(fingerprint string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreFingerprint", map[string]any{"fingerprint": fingerprint})
+}
+
+// SettingsExtensionStoreRefreshTooltip says "刷新扩展仓库 {name}"
+// in the language the app shows.
+func SettingsExtensionStoreRefreshTooltip(name string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionStoreRefreshTooltip(name) })
+}
+
+// SettingsExtensionStoreRefreshTooltip says "刷新扩展仓库 {name}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreRefreshTooltip(name string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreRefreshTooltip", map[string]any{"name": name})
+}
+
+// SettingsExtensionRefreshing says "正在刷新扩展仓库…"
+// in the language the app shows.
+func SettingsExtensionRefreshing() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionRefreshing() })
+}
+
+// SettingsExtensionRefreshing says "正在刷新扩展仓库…"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionRefreshing() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionRefreshing", nil)
+}
+
+// SettingsExtensionRefreshed says "已刷新扩展仓库"
+// in the language the app shows.
+func SettingsExtensionRefreshed() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionRefreshed() })
+}
+
+// SettingsExtensionRefreshed says "已刷新扩展仓库"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionRefreshed() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionRefreshed", nil)
+}
+
+// SettingsExtensionRefreshFailed says "刷新扩展仓库失败：{detail}"
+// in the language the app shows.
+func SettingsExtensionRefreshFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionRefreshFailed(detail) })
+}
+
+// SettingsExtensionRefreshFailed says "刷新扩展仓库失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionRefreshFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionRefreshFailed", map[string]any{"detail": detail})
+}
+
+// SettingsExtensionKeyChangedTitle says "“{name}”的签名公钥已变化"
+// in the language the app shows.
+func SettingsExtensionKeyChangedTitle(name string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionKeyChangedTitle(name) })
+}
+
+// SettingsExtensionKeyChangedTitle says "“{name}”的签名公钥已变化"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionKeyChangedTitle(name string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionKeyChangedTitle", map[string]any{"name": name})
+}
+
+// SettingsExtensionKeyPinned says "原指纹 {fingerprint}"
+// in the language the app shows.
+func SettingsExtensionKeyPinned(fingerprint string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionKeyPinned(fingerprint) })
+}
+
+// SettingsExtensionKeyPinned says "原指纹 {fingerprint}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionKeyPinned(fingerprint string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionKeyPinned", map[string]any{"fingerprint": fingerprint})
+}
+
+// SettingsExtensionKeyPublished says "新指纹 {fingerprint}"
+// in the language the app shows.
+func SettingsExtensionKeyPublished(fingerprint string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionKeyPublished(fingerprint) })
+}
+
+// SettingsExtensionKeyPublished says "新指纹 {fingerprint}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionKeyPublished(fingerprint string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionKeyPublished", map[string]any{"fingerprint": fingerprint})
+}
+
+// SettingsExtensionKeyChangedHint says "向运营方确认更换过密钥后再接受"
+// in the language the app shows.
+func SettingsExtensionKeyChangedHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionKeyChangedHint() })
+}
+
+// SettingsExtensionKeyChangedHint says "向运营方确认更换过密钥后再接受"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionKeyChangedHint() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionKeyChangedHint", nil)
+}
+
+// SettingsExtensionKeyTrust says "接受新公钥"
+// in the language the app shows.
+func SettingsExtensionKeyTrust() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionKeyTrust() })
+}
+
+// SettingsExtensionKeyTrust says "接受新公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionKeyTrust() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionKeyTrust", nil)
+}
+
+// SettingsExtensionTrusting says "正在更换公钥…"
+// in the language the app shows.
+func SettingsExtensionTrusting() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionTrusting() })
+}
+
+// SettingsExtensionTrusting says "正在更换公钥…"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionTrusting() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionTrusting", nil)
+}
+
+// SettingsExtensionTrusted says "已更换公钥"
+// in the language the app shows.
+func SettingsExtensionTrusted() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionTrusted() })
+}
+
+// SettingsExtensionTrusted says "已更换公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionTrusted() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionTrusted", nil)
+}
+
+// SettingsExtensionTrustFailed says "更换公钥失败：{detail}"
+// in the language the app shows.
+func SettingsExtensionTrustFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExtensionTrustFailed(detail) })
+}
+
+// SettingsExtensionTrustFailed says "更换公钥失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionTrustFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsExtensionTrustFailed", map[string]any{"detail": detail})
+}
+
+// ErrorStoreNoKey says "无法自动取得仓库公钥（仅支持 HTTPS 地址，仓库须提供 repo.pub），请手动填写"
+// in the language the app shows.
+func ErrorStoreNoKey() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorStoreNoKey() })
+}
+
+// ErrorStoreNoKey says "无法自动取得仓库公钥（仅支持 HTTPS 地址，仓库须提供 repo.pub），请手动填写"
+// in the language of msgs.
+func (msgs Messages) ErrorStoreNoKey() string {
+	return Catalog.Format(msgs.locale, "errorStoreNoKey", nil)
+}
+
+// ErrorStoreKeyChanged says "扩展仓库的签名公钥已变化，请到「设置 › 来源与扩展」核对指纹"
+// in the language the app shows.
+func ErrorStoreKeyChanged() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorStoreKeyChanged() })
+}
+
+// ErrorStoreKeyChanged says "扩展仓库的签名公钥已变化，请到「设置 › 来源与扩展」核对指纹"
+// in the language of msgs.
+func (msgs Messages) ErrorStoreKeyChanged() string {
+	return Catalog.Format(msgs.locale, "errorStoreKeyChanged", nil)
+}
+
 // SettingsExtensionStoreKey says "仓库公钥"
 // in the language the app shows.
 func SettingsExtensionStoreKey() string {

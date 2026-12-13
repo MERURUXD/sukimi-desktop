@@ -13,14 +13,17 @@ import (
 type extensionStore struct {
 	id, indexURL, name, badge string
 	legacy                    bool
+	fingerprint               string // 固定的签名公钥指纹，仅 Shiki
 }
 
 type extensionStoreAction string
 
 const (
-	extensionStoreIdle   extensionStoreAction = ""
-	extensionStoreAdd    extensionStoreAction = "add"
-	extensionStoreRemove extensionStoreAction = "remove"
+	extensionStoreIdle    extensionStoreAction = ""
+	extensionStoreAdd     extensionStoreAction = "add"
+	extensionStoreRemove  extensionStoreAction = "remove"
+	extensionStoreRefresh extensionStoreAction = "refresh"
+	extensionStoreTrust   extensionStoreAction = "trust"
 )
 
 type extensionStores struct {
@@ -28,6 +31,9 @@ type extensionStores struct {
 	state         loadState
 	action        extensionStoreAction
 	remove        *extensionStore
+	change        *backend.StoreKeyChange // 等管理员确认的换钥
+	keyOptional   bool                    // 加仓库可以不给公钥（Shiki）
+	showKey       bool                    // keyOptional 时展开了手动填公钥
 	actionText    string
 	actionProblem bool
 	query         int
@@ -59,8 +65,14 @@ func (a *app) loadExtensionStores() {
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		r, err := s.ExtensionStores(ctx)
+		// 问不出来按必须填公钥画：填了公钥的请求新旧服务端都认。
+		optional := false
+		if signed, ok := s.(backend.SignedStores); ok && err == nil {
+			optional, _ = signed.StoreKeyOptional(ctx)
+		}
 		return func() {
 			if a.extensionStores == e && e.query == query {
+				e.keyOptional = optional
 				e.setItems(r, err, m)
 			}
 		}
@@ -78,10 +90,46 @@ func (e *extensionStores) setItems(r []backend.Store, err error, m locales.Messa
 	}
 	e.items = nil
 	for _, n := range r {
-		e.items = append(e.items, extensionStore{id: n.ID, indexURL: n.URL, name: n.Name, badge: n.Badge, legacy: n.Legacy})
+		e.items = append(e.items, extensionStore{id: n.ID, indexURL: n.URL, name: n.Name, badge: n.Badge, legacy: n.Legacy, fingerprint: n.Fingerprint})
 	}
 	if e.remove != nil && !e.hasID(e.remove.id) {
 		e.remove = nil
+	}
+	// 仓库没了，或固定的公钥已经不是要换掉的那个，确认就作废
+	if c := e.change; c != nil && !slices.ContainsFunc(e.items, func(s extensionStore) bool {
+		return s.id == c.Store && s.fingerprint == c.Fingerprint
+	}) {
+		e.change = nil
+	}
+}
+
+// noteStoreKeyChange 记下安装、更新或刷新时发现的换钥，设置页的仓库行据此请管理员确认。
+func (a *app) noteStoreKeyChange(err error) bool {
+	var changed *backend.StoreKeyChangedError
+	if !errors.As(err, &changed) {
+		return false
+	}
+	e := a.openExtensionStores()
+	e.change, e.remove = &changed.Change, nil
+	return true
+}
+
+func (a *app) refreshExtensionStore(id string) {
+	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
+		e.change, e.remove = nil, nil
+		a.writeExtensionStore(id, "", extensionStoreRefresh)
+	}
+}
+
+func (a *app) cancelStoreKeyChange() {
+	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
+		e.change = nil
+	}
+}
+
+func (a *app) trustStoreKey() {
+	if e := a.extensionStores; e != nil && e.change != nil && e.action == extensionStoreIdle {
+		a.writeExtensionStore(e.change.Store, "", extensionStoreTrust)
 	}
 }
 
@@ -124,7 +172,7 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 	}
 	for _, s := range e.items {
 		if s.indexURL == indexURL {
-			e.remove, e.actionText, e.actionProblem = &s, "", false
+			e.remove, e.change, e.actionText, e.actionProblem = &s, nil, "", false
 			return
 		}
 	}
@@ -143,7 +191,7 @@ func (a *app) confirmExtensionStoreRemoval() {
 	}
 }
 
-// target 加仓库时是索引地址，删仓库时是仓库 ID。
+// target 加仓库时是索引地址，删除、刷新与换公钥时是仓库 ID。
 func (a *app) writeExtensionStore(target, publicKey string, action extensionStoreAction) {
 	e, s, ctx := a.extensionStores, a.conn, a.sessionCtx
 	if s == nil || e == nil || a.extensionBusy() {
@@ -153,10 +201,16 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 	e.query++
 	e.actionProblem = false
 	e.action, e.state.loading = action, false
-	if action == extensionStoreAdd {
+	var change backend.StoreKeyChange
+	switch action {
+	case extensionStoreAdd:
 		e.actionText = m.SettingsExtensionAdding()
-	} else {
+	case extensionStoreRemove:
 		e.actionText = m.SettingsExtensionRemoving()
+	case extensionStoreRefresh:
+		e.actionText = m.SettingsExtensionRefreshing()
+	case extensionStoreTrust:
+		e.actionText, change = m.SettingsExtensionTrusting(), *e.change
 	}
 	if a.browse == nil {
 		a.browse = &browse{}
@@ -165,7 +219,8 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 	a.later(func() func() {
 		var actionErr error
 		expected := target
-		if action == extensionStoreAdd {
+		switch action {
+		case extensionStoreAdd:
 			added, err := s.AddExtensionStore(ctx, target, publicKey)
 			actionErr = err
 			if errors.Is(err, backend.ErrIncomplete) {
@@ -173,11 +228,15 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			} else if err == nil {
 				expected = added.ID
 			}
-		} else {
+		case extensionStoreRemove:
 			actionErr = s.RemoveExtensionStore(ctx, target)
 			if errors.Is(actionErr, backend.ErrIncomplete) {
 				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmRemove())
 			}
+		case extensionStoreRefresh:
+			actionErr = s.(backend.SignedStores).RefreshExtensionStore(ctx, target)
+		case extensionStoreTrust:
+			actionErr = s.(backend.SignedStores).TrustStoreKey(ctx, change)
 		}
 		// 即使写失败也可能已经部分完成，仓库、扩展和图源均按服务端现状重读。
 		stores, storeErr := s.ExtensionStores(ctx)
@@ -194,12 +253,29 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			e.setItems(stores, storeErr, m)
 			a.takeExtensions(b, exts, extErr)
 			a.takeSources(b, sources, srcErr)
+			if action == extensionStoreTrust {
+				e.change = nil // 不论成败都作废；仓库又换了钥匙就重新刷新
+			}
+			// 刷新发现换钥不算失败：仓库行里请管理员确认
+			if action == extensionStoreRefresh && a.noteStoreKeyChange(actionErr) {
+				e.actionText, e.actionProblem = "", false
+				return
+			}
+			if errors.Is(actionErr, backend.ErrNoStoreKey) {
+				e.showKey = true
+			}
 			var problems []string
 			if actionErr != nil {
-				if action == extensionStoreAdd {
-					problems = append(problems, m.SettingsExtensionAddFailed(errorDetail(m, actionErr)))
-				} else {
-					problems = append(problems, m.SettingsExtensionRemoveFailed(errorDetail(m, actionErr)))
+				detail := errorDetail(m, actionErr)
+				switch action {
+				case extensionStoreAdd:
+					problems = append(problems, m.SettingsExtensionAddFailed(detail))
+				case extensionStoreRemove:
+					problems = append(problems, m.SettingsExtensionRemoveFailed(detail))
+				case extensionStoreRefresh:
+					problems = append(problems, m.SettingsExtensionRefreshFailed(detail))
+				case extensionStoreTrust:
+					problems = append(problems, m.SettingsExtensionTrustFailed(detail))
 				}
 			}
 			for _, err := range []catalogError{e.state.err, b.extState.err, b.srcState.err} {
@@ -207,24 +283,34 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 					problems = append(problems, err(m))
 				}
 			}
-			if actionErr == nil && e.state.loaded && e.hasID(expected) != (action == extensionStoreAdd) {
+			adding := action == extensionStoreAdd
+			if actionErr == nil && (adding || action == extensionStoreRemove) && e.state.loaded && e.hasID(expected) != adding {
 				actionLabel := m.SettingsActionAdd()
-				if action == extensionStoreRemove {
+				if !adding {
 					actionLabel = m.SettingsRemove()
 				}
 				problems = append(problems, m.SettingsExtensionNotCompleted(actionLabel))
 			}
-			if action == extensionStoreAdd {
+			switch action {
+			case extensionStoreAdd:
 				e.actionText = m.SettingsExtensionAdded()
-			} else {
+			case extensionStoreRemove:
 				e.actionText = m.SettingsExtensionRemoved()
+			case extensionStoreRefresh:
+				e.actionText = m.SettingsExtensionRefreshed()
+			case extensionStoreTrust:
+				e.actionText = m.SettingsExtensionTrusted()
 			}
 			if len(problems) > 0 {
 				e.actionText = strings.Join(problems, m.SettingsListSeparator())
 				e.actionProblem = true
-			} else {
-				e.remove = nil
-				e.actionProblem = false
+				return
+			}
+			e.remove = nil
+			e.actionProblem = false
+			// 增删看列表就知道成了；刷新和换公钥列表多半不变，另说一声
+			if action == extensionStoreRefresh || action == extensionStoreTrust {
+				a.say(e.actionText)
 			}
 		}
 	})
