@@ -53,6 +53,18 @@ enum SystemModal {
     }
 }
 
+/// 系统设置里 Touch Bar 显示什么。只有「App 控制」类时 window.touchBar 才会出现；
+/// 设为「展开的控制条」等时它根本不显示，私有接口的 placement 0 也不显示，只有整条盖住还管用。
+enum SystemMode {
+    static var showsAppControls: Bool {
+        let app = "com.apple.touchbar.agent" as CFString
+        CFPreferencesAppSynchronize(app)
+        // 没设过时系统默认是「App 控制与控制条」
+        guard let mode = CFPreferencesCopyAppValue("PresentationModeGlobal" as CFString, app) as? String else { return true }
+        return mode == "app" || mode == "appWithControlStrip"
+    }
+}
+
 enum SystemTray {
     private typealias Presence = @convention(c) (NSString, Bool) -> Void
     private static let presence = symbol("DFRElementSetControlStripPresenceForIdentifier", as: Presence.self)

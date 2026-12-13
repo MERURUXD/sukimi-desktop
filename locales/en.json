@@ -2816,7 +2816,7 @@
   "touchBarFull": "Use the whole bar",
   "touchBarShared": "Share with Control Strip",
   "touchBarOff": "Off",
-  "touchBarSharedHint": "Not shown when the Touch Bar is set to show the Expanded Control Strip.",
+  "touchBarSharedHint": "Uses the full bar when the Touch Bar is set to show the Expanded Control Strip.",
   "touchBarTrack": "Page track",
   "touchBarStayHere": "Release to stay",
   "touchBarPageRead": "Read",

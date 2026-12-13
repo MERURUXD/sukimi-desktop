@@ -88,7 +88,12 @@ import AppKit
         // 别的窗口成了主窗口（含系统的存储面板）也算离开，让对话框用上 Touch Bar
         guard !closed, let win, let state, !state.suspended, NSApp.isActive, !NSApp.isHidden,
               win.isVisible, win.isKeyWindow, !win.isMiniaturized else { return .none }
-        return state.placement == .full && !tray && SystemModal.available ? .full : .shared
+        return Self.fullWanted(state) && !tray ? .full : .shared
+    }
+
+    /// 并存版在系统不显示 App 控制时看不到，那就也盖住整条（控制条按钮照样可临时让出）。
+    private static func fullWanted(_ s: State) -> Bool {
+        SystemModal.available && (s.placement == .full || !SystemMode.showsAppControls)
     }
 
     func evaluate() {
@@ -119,7 +124,7 @@ import AppKit
         var env = console.env
         env.compact = h == .shared
         env.esc = h == .full && SystemModal.screenWidth > 1004
-        env.tray = state.placement == .full && SystemModal.available && SystemTray.available
+        env.tray = Self.fullWanted(state) && SystemTray.available
         if h != laidOut { env.width = h == .shared ? 685 : max(SystemModal.screenWidth, 1004) }
         laidOut = h
         console.env = env

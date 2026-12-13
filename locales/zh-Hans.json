@@ -4011,7 +4011,7 @@
   "touchBarFull": "占用整条",
   "touchBarShared": "与控制条并存",
   "touchBarOff": "关闭",
-  "touchBarSharedHint": "触控栏设为「展开的控制条」时不显示。",
+  "touchBarSharedHint": "触控栏设为「展开的控制条」时按整条显示。",
   "touchBarTrack": "页轨",
   "touchBarStayHere": "松手不跳页",
   "touchBarPageRead": "已读",
