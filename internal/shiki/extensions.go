@@ -149,7 +149,38 @@ func (s *Session) ExtensionStores(ctx context.Context) ([]backend.Store, error) 
 }
 
 func storeOf(r api.Repo) backend.Store {
-	return backend.Store{ID: strconv.FormatInt(r.ID, 10), URL: r.URL, Name: r.Name}
+	return backend.Store{ID: strconv.FormatInt(r.ID, 10), URL: r.URL, Name: r.Name, Fingerprint: r.Fingerprint}
+}
+
+var _ backend.SignedStores = (*Session)(nil)
+
+// repoKeysAPILevel 起服务端能自己取仓库公钥，也认得出公钥变化。
+const repoKeysAPILevel = 10
+
+func (s *Session) StoreKeyOptional(ctx context.Context) (bool, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	return err == nil && level >= repoKeysAPILevel, err
+}
+
+func (s *Session) RefreshExtensionStore(ctx context.Context, id string) error {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return backend.ErrIncomplete
+	}
+	_, err = call(ctx, s, func(c *client.Client) (api.Repo, error) { return c.RefreshRepo(ctx, n) })
+	return err
+}
+
+func (s *Session) TrustStoreKey(ctx context.Context, change backend.StoreKeyChange) error {
+	n, err := strconv.ParseInt(change.Store, 10, 64)
+	if err != nil {
+		return backend.ErrIncomplete
+	}
+	_, err = callAtAPILevel(ctx, s, repoKeysAPILevel, func(c *client.Client) (api.Repo, error) {
+		return c.SetRepoKey(ctx, n, change.NewPublicKey, change.PublicKey)
+	})
+	return err
 }
 
 func (s *Session) AddExtensionStore(ctx context.Context, url, publicKey string) (backend.Store, error) {

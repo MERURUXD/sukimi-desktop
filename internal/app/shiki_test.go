@@ -384,35 +384,96 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 加插件仓库要填公钥：没填不能加，填了随请求发出，加上后两个输入框都清空。
-// 真 Shiki 加仓库要去取签过名的索引，这里在它前面录好仓库接口的回答。
-func TestShikiAddsRepositoryWithPublicKey(t *testing.T) {
-	const indexURL, key = "https://plugins.example.test/index.json", "ed25519:虚构公钥"
+// shikiRepos 是录好回答的 Shiki 仓库接口。真 Shiki 加仓库要经 HTTPS 去取签过名的索引，
+// 这里在它前面接管 /api/v1/repos 与插件安装。
+type shikiRepos struct {
+	mu      sync.Mutex
+	level   int // 0 用真服务端的
+	sent    []string
+	repos   []api.Repo
+	noKey   bool           // 不给公钥时报取不到
+	changed *api.KeyChange // 刷新与安装报换钥
+}
+
+func (f *shikiRepos) requests() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.sent)
+}
+
+func (f *shikiRepos) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
+func shikiRepoHarness(t *testing.T, f *shikiRepos) *harness {
+	t.Helper()
 	s := shikitest.Start(t)
-	var mu sync.Mutex
-	var sent []api.AddRepoRequest
-	repos := []api.Repo{}
 	h := newHarness(t, "NONE", nil, "")
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/repos" {
-			s.Shiki.Handler().ServeHTTP(w, r)
-			return
+		// 只有接管的路径上锁：转给真服务端的里有长连接的事件流
+		if p := r.URL.Path; p == "/api/v1/info" || strings.HasPrefix(p, "/api/v1/repos") || p == "/api/v1/plugins" {
+			f.mu.Lock()
+			defer f.mu.Unlock()
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		if r.Method == http.MethodPost {
-			var req api.AddRepoRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		reply := func(status int, v any) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(v)
+		}
+		record := func() {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
 				t.Error(err)
 			}
-			sent = append(sent, req)
-			repos = append(repos, api.Repo{ID: int64(len(repos) + 1), URL: req.URL, Name: "虚构插件仓库", PublicKey: req.PublicKey})
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(repos[len(repos)-1])
-			return
+			f.sent = append(f.sent, r.Method+" "+r.URL.Path+" "+strings.TrimSpace(string(body)))
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(repos)
+		keyChanged := func() {
+			reply(http.StatusConflict, api.Error{Code: api.CodeKeyChanged, Message: "the key changed", KeyChange: f.changed})
+		}
+		switch {
+		case r.URL.Path == "/api/v1/info" && f.level != 0:
+			rec := httptest.NewRecorder()
+			s.Shiki.Handler().ServeHTTP(rec, r)
+			var info api.ServerInfo
+			if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+				t.Error(err)
+			}
+			info.APILevel = f.level
+			reply(http.StatusOK, info)
+		case r.URL.Path == "/api/v1/repos" && r.Method == http.MethodGet:
+			reply(http.StatusOK, append([]api.Repo{}, f.repos...))
+		case r.URL.Path == "/api/v1/repos":
+			record()
+			var req api.AddRepoRequest
+			_, body, _ := strings.Cut(f.sent[len(f.sent)-1], "/api/v1/repos ")
+			if err := json.Unmarshal([]byte(body), &req); err != nil {
+				t.Error(err)
+			}
+			if req.PublicKey == "" && f.noKey {
+				reply(http.StatusBadRequest, api.Error{Code: api.CodeNoPublicKey, Message: "no public key to discover"})
+				return
+			}
+			repo := api.Repo{ID: int64(len(f.repos) + 1), URL: req.URL, Name: "虚构插件仓库", PublicKey: "ed25519:旧", Fingerprint: "SHA256:虚构旧指纹",
+				Plugins: []api.RepoPlugin{{ID: "fiction.star", Version: "1.0.0", Sources: []api.PluginSource{{Key: "star", Name: "星海书屋", Lang: "zh"}}}}}
+			f.repos = append(f.repos, repo)
+			reply(http.StatusCreated, repo)
+		case r.URL.Path == "/api/v1/repos/1/refresh", r.URL.Path == "/api/v1/plugins" && r.Method == http.MethodPost:
+			record()
+			if f.changed != nil {
+				keyChanged()
+				return
+			}
+			reply(http.StatusOK, f.repos[0])
+		case r.URL.Path == "/api/v1/repos/1/key":
+			record()
+			f.repos[0].PublicKey, f.repos[0].Fingerprint = f.changed.NewPublicKey, f.changed.NewFingerprint
+			f.changed = nil
+			reply(http.StatusOK, f.repos[0])
+		default:
+			s.Shiki.Handler().ServeHTTP(w, r)
+		}
 	})))
 	t.Cleanup(func() {
 		s.Shiki.CloseStreams()
@@ -423,25 +484,102 @@ func TestShikiAddsRepositoryWithPublicKey(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, "sources")
 	h.until("仓库列表", func() bool { return h.tt.HasText(zh.SettingsNoExtensionStores()) })
-	h.typeInto(zh.SettingsExtensionStoreAddress(), indexURL)
-	h.click(zh.SettingsActionAdd())
-	h.settle()
-	mu.Lock()
-	n := len(sent)
-	mu.Unlock()
-	if n != 0 {
-		t.Fatal("没填公钥就发出了加仓库请求")
+	return h
+}
+
+const shikiIndexURL = "https://plugins.example.test/index.json"
+
+// 默认只填地址，公钥由服务端从仓库取；取不到时展开公钥框，手动填的随请求发出。
+func TestShikiAddsRepositoryByURL(t *testing.T) {
+	f := &shikiRepos{noKey: true}
+	h := shikiRepoHarness(t, f)
+	if h.tt.HasText(zh.SettingsExtensionStoreKey()) || !h.tt.HasText(zh.SettingsExtensionStoreKeyAuto()) {
+		t.Fatal("默认就摆着公钥框，或没说首次添加时信任仓库的公钥")
 	}
-	h.typeInto(zh.SettingsExtensionStoreKey(), "  "+key+" ")
+	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
+	h.click(zh.SettingsActionAdd())
+	h.until("展开公钥框", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreKeyOptional()) })
+	if !h.tt.HasText(zh.SettingsExtensionAddFailed(zh.ErrorStoreNoKey())) {
+		t.Fatalf("没说取不到公钥：%q", h.tt.Texts())
+	}
+	h.typeInto(zh.SettingsExtensionStoreKey(), "  ed25519:虚构公钥 ")
 	h.click(zh.SettingsActionAdd())
 	h.until("加上", func() bool {
-		return h.tt.HasText("虚构插件仓库") && h.a.drafts.repo == "" && h.a.drafts.repoKey == ""
+		return h.tt.HasText("虚构插件仓库") && h.a.drafts.repo == "" && h.a.drafts.repoKey == "" &&
+			h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹"))
 	})
-	mu.Lock()
-	defer mu.Unlock()
-	if len(sent) != 1 || sent[0].URL != indexURL || sent[0].PublicKey != key {
-		t.Fatalf("加仓库发出 %+v", sent)
+	want := []string{
+		`POST /api/v1/repos {"url":"` + shikiIndexURL + `"}`,
+		`POST /api/v1/repos {"url":"` + shikiIndexURL + `","publicKey":"ed25519:虚构公钥"}`,
 	}
+	if got := f.requests(); !slices.Equal(got, want) {
+		t.Fatalf("加仓库发出 %q", got)
+	}
+}
+
+// 仓库换了公钥：刷新后在仓库行里列出新旧指纹，确认了才换；安装时发现的也一样。
+func TestShikiRepositoryKeyChange(t *testing.T) {
+	f := &shikiRepos{}
+	h := shikiRepoHarness(t, f)
+	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
+	h.click(zh.SettingsActionAdd())
+	h.until("加上", func() bool { return h.tt.HasText("虚构插件仓库") })
+	change := &api.KeyChange{RepoID: 1, PublicKey: "ed25519:旧", Fingerprint: "SHA256:虚构旧指纹",
+		NewPublicKey: "ed25519:新", NewFingerprint: "SHA256:虚构新指纹"}
+	f.set(func() { f.changed = change })
+	refresh := zh.SettingsExtensionStoreRefreshTooltip("虚构插件仓库")
+	asked := func() bool {
+		return h.tt.HasText(zh.SettingsExtensionKeyPinned("SHA256:虚构旧指纹")) &&
+			h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构新指纹"))
+	}
+	h.click(refresh)
+	h.until("请确认换钥", asked)
+	h.click(zh.CommonCancel())
+	h.until("取消", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹")) })
+	writes := len(f.requests())
+	h.click(refresh)
+	h.until("再次请确认", asked)
+	h.click(zh.SettingsExtensionKeyTrust())
+	h.until("换上", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构新指纹")) })
+	want := []string{"POST /api/v1/repos/1/refresh ", `PUT /api/v1/repos/1/key {"publicKey":"ed25519:新","replaces":"ed25519:旧"}`}
+	got := f.requests()[writes:]
+	if len(got) != 2 || !strings.HasPrefix(got[0], "POST /api/v1/repos/1/refresh") || got[1] != want[1] {
+		t.Fatalf("发出 %q", got)
+	}
+
+	f.set(func() {
+		change.PublicKey, change.Fingerprint = "ed25519:新", "SHA256:虚构新指纹"
+		change.NewPublicKey, change.NewFingerprint = "ed25519:更新", "SHA256:虚构更新指纹"
+		f.changed = change
+	})
+	h.post(func() { h.a.section = sectionBrowse })
+	h.until("扩展列表", func() bool {
+		return h.a.browse != nil && h.a.browse.extState.loaded && len(h.a.browse.exts) == 1
+	})
+	h.post(func() { h.a.changeExtension("fiction.star", extensionInstall) })
+	h.until("安装失败说换钥", func() bool {
+		return strings.Contains(h.a.browse.actionText, zh.ErrorStoreKeyChanged())
+	})
+	openSettingsTab(h, "sources")
+	h.until("设置里请确认", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构更新指纹")) })
+}
+
+// 旧服务端自己取不了公钥：两项都填，没填公钥不发请求。
+func TestShikiOlderServerRequiresRepositoryKey(t *testing.T) {
+	f := &shikiRepos{level: 9}
+	h := shikiRepoHarness(t, f)
+	if h.tt.HasText(zh.SettingsExtensionStoreKeyByHand()) {
+		t.Fatal("旧服务端上还能省略公钥")
+	}
+	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
+	h.click(zh.SettingsActionAdd())
+	h.settle()
+	if got := f.requests(); len(got) != 0 {
+		t.Fatalf("没填公钥就发出了 %q", got)
+	}
+	h.typeInto(zh.SettingsExtensionStoreKey(), "ed25519:虚构公钥")
+	h.click(zh.SettingsActionAdd())
+	h.until("加上", func() bool { return h.tt.HasText("虚构插件仓库") })
 }
 
 // 普通用户连 Shiki：扩展、图源设置这些只有管理员能用的不列出来，也不去取扩展列表；管理员照常。

@@ -20,6 +20,7 @@ var localizedDomainErrors = []struct {
 	message func(locales.Messages) string
 }{
 	{backend.ErrFileTooLarge, locales.Messages.ErrorFileTooLarge},
+	{backend.ErrNoStoreKey, locales.Messages.ErrorStoreNoKey},
 	{errImageTooLarge, locales.Messages.ErrorImageTooLarge},
 	{backend.ErrSyncSettingsAccess, locales.Messages.SettingsErrorSyncSettingsAccountAccess},
 	{backend.ErrSyncSettingsResponse, locales.Messages.SettingsErrorSyncSettingsResponse},
@@ -65,7 +66,10 @@ func domainErrorDetail(m locales.Messages, err error) string {
 	var bgm *bangumi.HTTPError
 	var request *bangumi.RequestError
 	var server *backend.ServerError
+	var changed *backend.StoreKeyChangedError
 	switch {
+	case errors.As(err, &changed):
+		return m.ErrorStoreKeyChanged()
 	// 服务端的原话只在它就是要点时带上：图源怎么错了、请求哪里不对
 	case errors.As(err, &server) && server.Kind == backend.ErrUpstream:
 		return m.ErrorServerUpstream(server.Detail)

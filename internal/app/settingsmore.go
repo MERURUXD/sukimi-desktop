@@ -290,6 +290,7 @@ func (a *app) extensionSettings() {
 		if e.action == extensionStoreIdle && d.repoSent != "" {
 			if e.contains(strings.TrimSpace(d.repoSent)) {
 				d.repo, d.repoKey = "", ""
+				e.showKey = false
 			}
 			d.repoSent = ""
 		}
@@ -305,6 +306,7 @@ func (a *app) extensionSettings() {
 		extBusy bool
 		remURL  string
 		count   int
+		change  backend.StoreKeyChange
 	}
 	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
 		ui.DynamicOn(live(func() extViewKey {
@@ -312,7 +314,12 @@ func (a *app) extensionSettings() {
 			if e.remove != nil {
 				rem = e.remove.indexURL
 			}
+			var change backend.StoreKeyChange
+			if e.change != nil {
+				change = *e.change
+			}
 			return extViewKey{
+				change:  change,
 				loaded:  e.state.loaded,
 				loading: e.state.loading,
 				hasErr:  e.state.err != nil,
@@ -337,48 +344,7 @@ func (a *app) extensionSettings() {
 			}
 		})
 		settingsShow(live(func() bool { return e.state.loaded }), func() {
-			// Shiki 只装用仓库公钥签过名的插件，加仓库时必须给公钥
-			signed := a.conn != nil && a.conn.Kind() == backend.Shiki
-			busyFn := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
-			emptyFn := live(func() bool {
-				return strings.TrimSpace(d.repo) == "" || signed && strings.TrimSpace(d.repoKey) == ""
-			})
-			add := act(func() {
-				if emptyFn() {
-					return
-				}
-				d.repoSent = d.repo
-				key := ""
-				if signed {
-					key = d.repoKey
-				}
-				a.addExtensionStore(d.repo, key)
-			})
-			input := func(key string, value *string, name, hint string) ui.Element {
-				row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, DisabledFn: busyFn})
-				in.OnSubmit(add)
-				return row.Key(key).Style(style.Grow(1))
-			}
-			settingsTile().Children(func() {
-				ui.Column().Style(style.Gap(8)).Children(func() {
-					if signed {
-						input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
-					}
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						if signed {
-							input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
-						} else {
-							input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
-						}
-						settingsSolidButtonLive("settings-extension-add", live(func() string {
-							if e.action == extensionStoreAdd {
-								return m.SettingsExtensionAdding()
-							}
-							return m.SettingsActionAdd()
-						}), live(func() bool { return busyFn() || emptyFn() }), add)
-					})
-				})
-			})
+			a.storeForm(e)
 		})
 		ui.DynamicOn(live(func() string {
 			if !e.actionProblem {
@@ -393,6 +359,79 @@ func (a *app) extensionSettings() {
 	})
 }
 
+// storeForm 是加仓库的一行。Shiki 只装用仓库公钥签过名的插件：服务端能自己取公钥时默认只填地址，
+// 手动填公钥收在一个按钮后面（核对过来源、或仓库没公布公钥时用）；旧服务端两项都要填。
+func (a *app) storeForm(e *extensionStores) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	d := &a.drafts
+	signed := a.conn != nil && a.conn.Kind() == backend.Shiki
+	type formKey struct{ optional, showKey bool }
+	ui.DynamicOn(live(func() formKey { return formKey{e.keyOptional, e.showKey} }), func(st formKey) {
+		keyed := signed && (!st.optional || st.showKey)
+		busyFn := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
+		emptyFn := live(func() bool {
+			return strings.TrimSpace(d.repo) == "" || signed && !st.optional && strings.TrimSpace(d.repoKey) == ""
+		})
+		add := act(func() {
+			if emptyFn() {
+				return
+			}
+			d.repoSent = d.repo
+			key := ""
+			if keyed {
+				key = d.repoKey
+			}
+			a.addExtensionStore(d.repo, key)
+		})
+		input := func(key string, value *string, name, hint string) ui.Element {
+			row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, DisabledFn: busyFn})
+			in.OnSubmit(add)
+			return row.Key(key).Style(style.Grow(1))
+		}
+		repo := func() {
+			placeholder := m.SettingsExtensionStorePlaceholder()
+			if signed {
+				placeholder = m.SettingsExtensionStoreIndexPlaceholder()
+			}
+			input("repo", &d.repo, m.SettingsExtensionStoreAddress(), placeholder)
+		}
+		settingsTile().Children(func() {
+			ui.Column().Style(style.Gap(8)).Children(func() {
+				if keyed {
+					repo()
+				}
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					if keyed {
+						input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
+					} else {
+						repo()
+					}
+					settingsSolidButtonLive("settings-extension-add", live(func() string {
+						if e.action == extensionStoreAdd {
+							return m.SettingsExtensionAdding()
+						}
+						return m.SettingsActionAdd()
+					}), live(func() bool { return busyFn() || emptyFn() }), add)
+				})
+				if signed && st.optional {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						note, toggleLabel := m.SettingsExtensionStoreKeyAuto(), m.SettingsExtensionStoreKeyByHand()
+						if st.showKey {
+							note, toggleLabel = m.SettingsExtensionStoreKeyOptional(), m.SettingsExtensionStoreKeyHide()
+						}
+						settingHint(note).Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+						softButton(toggleLabel).Style(style.NoShrink(true)).OnClick(act(func() {
+							// 收起后不再随请求发出，草稿一并清掉
+							e.showKey, d.repoKey = !e.showKey, ""
+						}))
+					})
+				}
+			})
+		})
+	})
+}
+
 func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -402,12 +441,28 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 		name = s.indexURL
 	}
 	removing := e.remove != nil && e.remove.indexURL == s.indexURL
+	var change *backend.StoreKeyChange
+	if e.change != nil && e.change.Store == s.id {
+		change = e.change
+	}
+	_, signed := a.conn.(backend.SignedStores)
 	settingsListTile().Key("store-" + s.indexURL).Label(name).Children(func() {
 		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			if removing {
 				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
 				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelExtensionStoreRemoval))
 				settingsSolidButton("settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
+				return
+			}
+			if change != nil {
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+					settingName(m.SettingsExtensionKeyChangedTitle(name))
+					settingHint(m.SettingsExtensionKeyPinned(change.Fingerprint))
+					settingHint(m.SettingsExtensionKeyPublished(change.NewFingerprint))
+					settingHint(m.SettingsExtensionKeyChangedHint())
+				})
+				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelStoreKeyChange))
+				settingsSolidButton("settings-extension-key-trust", m.SettingsExtensionKeyTrust(), busy, a.trustStoreKey)
 				return
 			}
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
@@ -420,7 +475,13 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 					}
 				})
 				ui.Text(s.indexURL).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				if s.fingerprint != "" {
+					ui.Text(m.SettingsExtensionStoreFingerprint(s.fingerprint)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				}
 			})
+			if signed {
+				toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, busy || e.remove != nil, func() { a.refreshExtensionStore(s.id) })
+			}
 			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
 		})
 	})
