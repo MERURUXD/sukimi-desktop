@@ -1,0 +1,12 @@
+Sukimi Desktop
+Copyright 2026 MERURUXD
+
+The original code in this repository is licensed under the Apache License,
+Version 2.0 (see LICENSE). Third-party material keeps its own terms:
+
+- Third-party code, fonts, icons and data: resources/third-party-licenses.txt.
+- internal/suwayomi/schema.graphql is the API schema of Suwayomi-Server
+  (https://github.com/Suwayomi/Suwayomi-Server), Mozilla Public License 2.0.
+- Upscaling models downloaded at run time are not part of this repository and
+  keep their upstream licenses. IllustrationJaNai (CC BY-NC 4.0) and
+  AnimeSharpV4 (CC BY-NC-SA 4.0) are limited to noncommercial use.
