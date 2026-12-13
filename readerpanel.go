@@ -369,11 +369,37 @@ func panelSwitch(label string, on func() bool, set func(bool)) {
 	})
 }
 
-// 滤镜滑条绑在阅读器上，松手前每一档都存一次、重做一遍窗口里的几页。
 // 滤镜的百分比滑块，阅读器面板和设置页共用。
-func percentSlider(label string, v *float64, lo, hi float64, changed func()) {
+func percentSlider(label string, v *float64, lo, hi float64, preview, commit func()) {
 	ui.Row().Key(label).Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150)).OnChange(act(changed))
+		dragging, dirty := false, false
+		sl := slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150))
+		finish := func() {
+			dragging = false
+			if dirty {
+				dirty = false
+				act(commit)()
+			}
+		}
+		ui.OnCleanup(finish)
+		sl.OnPointer(func(e ui.PointerEvent) {
+			switch e.Kind {
+			case ui.PointerPress:
+				dragging = e.Button == 0
+			case ui.PointerRelease, ui.PointerCancel:
+				finish()
+			}
+		})
+		sl.OnChange(act(func() {
+			if !dragging {
+				commit() // 键盘与辅助功能没有松手事件
+				return
+			}
+			dirty = true
+			if preview != nil {
+				preview()
+			}
+		}))
 		ui.Text(live(func() string { return fmt.Sprintf("%d%%", int(*v)) })).
 			Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
 				style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
@@ -384,9 +410,14 @@ func (a *app) filterControls() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	cf := a.cfg
-	set := func() { a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert) }
+	preview := func() { a.previewFilters(int(r.bright), int(r.warm)) }
+	set := func() {
+		if a.reader == r {
+			a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert)
+		}
+	}
 	row := func(label string, v *float64, lo, hi float64) {
-		panelLine(label, func() { percentSlider(label, v, lo, hi, set) })
+		panelLine(label, func() { percentSlider(label, v, lo, hi, preview, set) })
 	}
 	row(m.ReaderBrightness(), &r.bright, 30, 100)
 	row(m.ReaderWarmth(), &r.warm, 0, 60)

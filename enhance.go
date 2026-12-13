@@ -14,6 +14,25 @@ var enhanceShaderOnCPU = false
 // 经实测对比对黑白漫画网点安全且边缘清晰的保守 CAS 锐化强度。
 const enhanceCASSharpness = float32(0.40)
 
+// 预览只采样一次。暖色矩阵与 applyFilters 相同，在预乘颜色上计算并限制到 alpha。
+var previewShader = shader.MustCompile(`package main
+
+var SrcRect vec4
+var Tone vec2
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	lo := SrcRect.xy + vec2(0.5, 0.5)
+	hi := max(lo, SrcRect.xy + SrcRect.zw - vec2(0.5, 0.5))
+	uv := SrcRect.xy + pos / rectSize() * SrcRect.zw
+	c := image0Sample(clamp(uv, lo, hi))
+	sepia := vec3(0.393*c.r + 0.769*c.g + 0.189*c.b,
+		0.349*c.r + 0.686*c.g + 0.168*c.b,
+		0.272*c.r + 0.534*c.g + 0.131*c.b)
+	rgb := (c.rgb*(1.0-Tone.y) + sepia*Tone.y) * Tone.x
+	return vec4(min(rgb, vec3(c.a, c.a, c.a)), c.a)
+}
+`)
+
 var (
 	lanczosShader = shader.MustCompile(`package main
 
@@ -171,7 +190,7 @@ func containRect(dst ui.Rect, srcW, srcH float32) ui.Rect {
 	}
 }
 
-func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, contain bool) {
+func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, contain bool, tone pageTone) {
 	if bmp == nil || r.W <= 0 || r.H <= 0 {
 		return
 	}
@@ -184,6 +203,13 @@ func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, c
 	}
 	if !p.Accelerated() && !enhanceShaderOnCPU {
 		p.ImageRegion(bmp, src, r, ui.ImageOptions{})
+		return
+	}
+	if tone.bright != 0 {
+		v := previewShader.NewValues()
+		v.Vec4(previewShader.Uniform("SrcRect"), src.X, src.Y, src.W, src.H)
+		v.Vec2(previewShader.Uniform("Tone"), float32(tone.bright)/100, float32(tone.warm)/100)
+		previewShader.Draw(p, r, shader.Options{Values: v, Images: [4]*ui.Bitmap{bmp}})
 		return
 	}
 	v := lanczosPool.Get().(*shader.Values)
@@ -212,16 +238,19 @@ func (a *app) holdingOriginal(c *ui.Context) bool {
 	return c.KeyDown(ui.KeyO) && c.Modifiers() == 0
 }
 
+type pageTone struct{ bright, warm int }
+
 // pageArt 是屏上这一页现在该画什么。页槽只管是哪一页、图在不在，
 // 超分结果到达、换增强档、按住 O、换阅读方向都靠这个键换画面。
 type pageArt struct {
 	bmp             *ui.Bitmap
+	tone            pageTone
 	enhanced, sharp bool
 	left            bool // 半页时取左半
 }
 
 // pageArtView 按当前状态画一页。half 小于 0 为整页，否则是宽页的第几半。
-func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
+func (a *app) pageArtView(p page, half int, sliding *ui.Memo[bool], draw func(pageArt)) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
@@ -236,8 +265,19 @@ func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
 		if a.holdingOriginal(c) {
 			mode = enhanceOff
 		}
-		k := pageArt{bmp: a.displayPageBitmap(cur, mode), enhanced: mode != enhanceOff}
-		k.sharp = k.enhanced && a.cfg.readerSharpen()
+		k := pageArt{bmp: a.displayPageBitmap(cur, mode)}
+		look := cur.look
+		if k.bmp == cur.upscaled {
+			look = cur.upscaleLook
+		}
+		// 松手后继续给底图调色，直到后台处理好的位图替换它，避免闪回原色。
+		if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
+			k.tone = pageTone{int(r.bright), int(r.warm)}
+			k.enhanced = true
+		} else if !r.previewing && mode != enhanceOff && (sliding == nil || !sliding.Get()) {
+			// 跟手和预览期间跳过逐帧 Lanczos 重采样和 CAS 锐化。
+			k.enhanced, k.sharp = true, a.cfg.readerSharpen()
+		}
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()
 		}
@@ -248,16 +288,16 @@ func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
 // drawPageArt 画增强过的页或半页；src 为空是整张图等比放进框里。
 func drawPageArt(k pageArt, src ui.Rect, contain bool) {
 	box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
-		paintEnhancedImage(painter, r, k.bmp, src, contain)
+		paintEnhancedImage(painter, r, k.bmp, src, contain, k.tone)
 	})
 	if k.sharp {
 		box.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}
 }
 
-func (a *app) pageImage(p page, label string) ui.Element {
+func (a *app) pageImage(p page, label string, sliding *ui.Memo[bool]) ui.Element {
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, -1, func(k pageArt) {
+		a.pageArtView(p, -1, sliding, func(k pageArt) {
 			if !k.enhanced {
 				ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 				return

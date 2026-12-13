@@ -465,10 +465,10 @@ func (a *app) readSettings() {
 		})
 		bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
 		settingRow(m.SettingsFilterBrightness(), "", func() {
-			percentSlider(m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
+			percentSlider(m.SettingsFilterBrightness(), &bright, 30, 100, nil, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
 		})
 		settingRow(m.SettingsFilterWarmth(), "", func() {
-			percentSlider(m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
+			percentSlider(m.SettingsFilterWarmth(), &warm, 0, 60, nil, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
 		})
 		settingSwitchKey("settings-filter-grayscale", m.SettingsGrayscale(), "", live(func() bool { return cf.ReaderGray }), nil, func(v bool) {
 			a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert)

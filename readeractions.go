@@ -406,6 +406,18 @@ func (a *app) setUpscaleModel(v string) {
 	a.syncReaderUpscale()
 }
 
+func (r *reader) canPreviewTone() bool { return r.accelerated || enhanceShaderOnCPU }
+
+func (a *app) previewFilters(bright, warm int) {
+	r := a.reader
+	r.bright, r.warm = float64(bright), float64(warm)
+	start := !r.previewing
+	r.previewing = true
+	if !r.canPreviewTone() || start && (r.look.bright != 100 || r.look.warm != 0) {
+		a.loadPages()
+	}
+}
+
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
 	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
 	if bright >= 100 {

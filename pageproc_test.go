@@ -355,9 +355,24 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.until("双页", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
 	panelTab(h, zh.ReaderTabPicture())
 	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
-	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
-	slider, _ := h.tt.Find(zh.ReaderWarmth())
-	h.tt.ClickAt(ui.Point{X: slider.X + readerPanelW - 2*panelPad - 60, Y: slider.Y + slider.H/2})
+	slider, ok := h.tt.AccessByRole(ui.RoleSlider, zh.ReaderWarmth())
+	if !ok {
+		t.Fatal("找不到暖色滑条")
+	}
+	at := slider.Bounds.Center()
+	before := h.a.cfg.ReaderWarm
+	r := h.a.reader
+	rev := r.upscaleRev
+	h.tt.PressButton(at, 0, 1)
+	at.X -= 30
+	h.tt.MoveTo(at)
+	if !r.previewing || r.warm == 0 || r.upscaleRev != rev || h.a.cfg.ReaderWarm != before {
+		t.Fatalf("拖动暖色滑条应只预览 preview=%v warm=%v cfg=%d->%d rev=%d->%d", r.previewing, r.warm, before, h.a.cfg.ReaderWarm, rev, r.upscaleRev)
+	}
+	h.tt.ReleaseButton(at, 0)
+	if r.previewing || r.upscaleRev != rev+1 {
+		t.Fatal("松手应只提交一次")
+	}
 	h.tt.Frame()
 	if h.a.cfg.ReaderWarm == 0 || !savedConfig(h).look(false).filtered() {
 		t.Errorf("拖暖色滑条没改到：%d", h.a.cfg.ReaderWarm)

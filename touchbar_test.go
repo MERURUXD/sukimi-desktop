@@ -197,3 +197,31 @@ func TestTouchBarClosingCancelsFilterPreview(t *testing.T) {
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 60})
 	h.until("撤下后恢复原值", func() bool { return !f.on() && r.bright == 100 && r.pages[0].look.bright == 100 })
 }
+
+func TestTouchBarGPUPreviewReusesBitmap(t *testing.T) {
+	fullEnhance(t)
+	h, f := touchBarHarness(t, "rtl")
+	r := h.a.reader
+	h.until("页面就绪", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
+	for _, warm := range []int{0, 25} {
+		if warm != 0 {
+			f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: warm})
+			h.until("暖色已应用", func() bool { return r.pages[0].look.warm == warm && r.pages[1].look.warm == warm })
+		}
+		rev, current, next := r.upscaleRev, r.pages[0].image, r.pages[1].image
+		for _, v := range []int{90, 60, 75} {
+			f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: v})
+			h.until("预览使用未调色底图", func() bool {
+				return r.bright == float64(v) && !r.pages[0].loading && r.pages[0].look.warm == 0
+			})
+			if warm != 0 && v == 90 {
+				current = r.pages[0].image
+			}
+			if r.pages[0].image != current || r.pages[1].image != next || r.upscaleRev != rev || r.pages[0].look.bright != 100 {
+				t.Fatal("调节亮度时重复处理了页面")
+			}
+		}
+		f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 100})
+		h.until("拖回原值", func() bool { return !r.previewing && r.pages[0].look == r.look })
+	}
+}

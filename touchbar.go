@@ -307,8 +307,5 @@ func (a *app) touchBarFilters(in touchbar.Intent, bright, warm int) {
 		a.setFilters(bright, warm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
 		return
 	}
-	r := a.reader
-	r.bright, r.warm = float64(bright), float64(warm)
-	r.previewing = true
-	a.loadPages()
+	a.previewFilters(bright, warm)
 }
