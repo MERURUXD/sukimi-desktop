@@ -12,7 +12,7 @@
 go run ./labs/touchbar -app-controls on
 ```
 
-交互模式（左侧选实验，按右侧步骤在 Touch Bar 上操作，事件记到 `build/touchbarlab/logs/`）：
+交互模式（左侧选实验，按右侧步骤在 Touch Bar 上操作，带状态变化的实验用右侧「下一步」逐步执行，事件记到 `build/touchbarlab/logs/`）：
 
 ```bash
 go run ./labs/touchbar

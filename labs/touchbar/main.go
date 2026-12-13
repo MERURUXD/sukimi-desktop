@@ -207,6 +207,13 @@ func autoRun(binary, dir, only string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	// 中途出错返回时应用还停在截屏点，标准输入关闭也不会让它退出
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	}()
 	finished := false
 	var names, failed []string
 	var mark cpuMark

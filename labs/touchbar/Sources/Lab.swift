@@ -77,6 +77,8 @@ final class Lab: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     private var table: NSTableView!
     private var logView: NSTextView!
     private var manualLabel: NSTextField!
+    private var stepButton: NSButton!
+    private var nextStep = 0
     private var stage: Stage?
     private var logFile: FileHandle?
     private var cpuStart = (cpu: 0.0, wall: 0.0)
@@ -174,12 +176,17 @@ final class Lab: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         manualLabel = NSTextField(wrappingLabelWithString: "")
         manualLabel.isSelectable = false
 
+        // 交互模式下逐步执行 Stage.steps；不接第一响应者，免得换掉焦点实验的栏
+        stepButton = NSButton(title: "", target: self, action: #selector(advance))
+        stepButton.refusesFirstResponder = true
+        stepButton.isHidden = true
+
         let scroll = NSTextView.scrollableTextView()
         logView = (scroll.documentView as! NSTextView)
         logView.isEditable = false
         logView.isSelectable = false
 
-        let right = NSStackView(views: [manualLabel, host, scroll])
+        let right = NSStackView(views: [manualLabel, stepButton, host, scroll])
         right.orientation = .vertical
         right.alignment = .leading
         right.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
@@ -219,9 +226,30 @@ final class Lab: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         if !auto {
             manualLabel.stringValue = s.manual.map { "\(s.title)\n\n手动步骤：\($0)" } ?? s.title
             log("installed")
+            nextStep = 0
+            showNextStep()
         }
         cpuStart = (cpuSeconds(), ProcessInfo.processInfo.systemUptime)
         return next
+    }
+
+    private func showNextStep() {
+        guard let stage, !stage.steps.isEmpty else { return stepButton.isHidden = true }
+        stepButton.isHidden = false
+        stepButton.title = nextStep < stage.steps.count ? "下一步：\(stage.steps[nextStep].name)" : "重新开始"
+    }
+
+    @objc private func advance() {
+        guard let stage else { return }
+        guard nextStep < stage.steps.count else {
+            install(scenarios[table.selectedRow])
+            return
+        }
+        let step = stage.steps[nextStep]
+        nextStep += 1
+        log("step", ["name": step.name])
+        step.run()
+        showNextStep()
     }
 
     private func sample(_ name: String) {
