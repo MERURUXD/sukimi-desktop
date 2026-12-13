@@ -97,6 +97,11 @@ func (a *app) trimAhead() {
 	}
 }
 
+func (a *app) setSwipeVertical(on bool) {
+	a.cfg.ReaderSwipeY = on
+	a.saveConfig()
+}
+
 func (a *app) setKeepAwake(on bool) {
 	a.cfg.setKeepAwake(on)
 	a.saveConfig()

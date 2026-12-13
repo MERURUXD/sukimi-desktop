@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"runtime"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetcenter"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
@@ -61,6 +62,15 @@ func forOS(mac, other string) string {
 		return mac
 	}
 	return other
+}
+
+// swipeQuiet 是触控板滑动安静多久算抬手的兜底：macOS 抬手必补事件，手指按在板上不动时又不来事件，所以放长；
+// 别的系统抬手不补事件，只能靠它。
+func swipeQuiet() time.Duration {
+	if macUI {
+		return time.Second
+	}
+	return 200 * time.Millisecond
 }
 
 func zoomKeyName() string { return forOS("⌘", "Ctrl") }

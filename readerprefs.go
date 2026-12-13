@@ -181,6 +181,7 @@ func (c *config) autoNext() bool      { return c.ReaderAutoNext != "off" }
 func (c *config) keepAwake() bool     { return c.ReaderAwake != "off" }
 func (c *config) setAutoNext(v bool)  { c.ReaderAutoNext = onOff(v) }
 func (c *config) setKeepAwake(v bool) { c.ReaderAwake = onOff(v) }
+func (c *config) swipeVertical() bool { return c.ReaderSwipeY }
 
 // 点击分区：自动时分页左右分、长条上下分。
 func (c *config) tapZones(strip bool) string {
