@@ -173,62 +173,45 @@ func (l *labState) foundationsPage() {
 		})
 	})
 
-	// 4. 液态玻璃材质舞台 + 实时调参面板
-	l.labSpecimen(m.LabFoundGlass(), "Snell Refraction · 4.5:1 Adaptive Ink", func() {
-		glassPreview()
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			kitButton("", kitButtonOpts{
-				Variant: btnSecondary,
-				Size:    sizeSM,
-				Icon:    iconLabTune,
-				Text: live(func() string {
-					if l.showGlassTuner {
-						return m.LabFoundTunerClose()
-					}
-					return m.LabFoundTunerOpen()
-				}),
-			}).OnClick(act(func() {
-				l.showGlassTuner = !l.showGlassTuner
-				if l.showGlassTuner {
-					l.logEvent(m.LabFoundTunerClose())
-				} else {
-					l.logEvent(m.LabFoundTunerOpen())
-				}
-			}))
-			kitButton(m.LabFoundTunerReset(), kitButtonOpts{
-				Variant: btnGhost,
-				Size:    sizeSM,
-			}).OnClick(act(func() {
-				dark := c.Theme().Dark
-				setGlassTuning(dark, glassDefaults(dark))
-				l.logEvent(m.LabFoundTunerReset())
-			}))
+	l.labSpecimen(m.LabFoundGlass(), "Regular · Frost · Solid", glassPreview)
+}
+
+const glassPreviewW = 640
+
+func glassPreview() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	t := ui.Untrack(c.Theme)
+	stripes := []style.Color{
+		style.RGB(236, 92, 112), style.RGB(28, 28, 34), style.RGB(250, 214, 92), style.RGB(72, 132, 230),
+		style.RGB(245, 245, 245), style.RGB(56, 178, 140), style.RGB(150, 90, 210), style.RGB(30, 30, 30),
+	}
+	ui.Box().Style(style.Width(glassPreviewW), style.Height(176), style.Radius(12), style.Overflow(style.Clip), style.Margin(4, 0, 8, 0)).Label(m.SettingsGlassPreview()).Children(func() {
+		ui.Row().Style(style.Position(style.Absolute), style.Left(120), style.Top(0), style.Width(glassPreviewW-120), style.Height(176)).Children(func() {
+			for i := range 20 {
+				ui.Box().Style(style.Width((glassPreviewW-120)/20), style.Height(176), style.Background(stripes[i%len(stripes)]))
+			}
 		})
-		ui.Show(live(func() bool { return l.showGlassTuner }), func() {
-			dark := ui.Untrack(c.Theme).Dark
-			ui.Column().Style(style.Gap(4), style.Margin(4, 0, 0, 0)).Children(func() {
-				for _, gp := range glassParams {
-					gp := gp
-					ui.Row().Style(style.Height(34), style.Gap(12), style.Align(style.Center)).Children(func() {
-						ui.Text(gp.id).Style(style.FontSize(fontSmall), style.FontWeight(500), style.Width(120))
-						ui.Text(live(func() string {
-							cur := glassTuned[b2i(dark)]
-							v := float64(*gp.field(&cur))
-							if gp.format == "%.0f%%" {
-								v *= 100
-							}
-							return fmt.Sprintf(gp.format, v)
-						})).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(44), style.TextAlign(style.End))
-						cur := glassTuned[b2i(dark)]
-						v := float64(*gp.field(&cur))
-						slider(&v, gp.min, gp.max, ui.SliderOptions{Step: gp.step}).Style(style.Width(240)).Label(gp.id).OnChange(act(func() {
-							cur := glassTuned[b2i(dark)]
-							*gp.field(&cur) = float32(v)
-							setGlassTuning(dark, cur)
-						}))
-					})
+		navGlass(ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Padding(4), style.Gap(6), style.Radius(22), style.Align(style.Center), style.Width(glassPreviewW-32), style.Height(44))).
+			Children(func() {
+				ui.Text(m.SettingsGlassPreviewAll(45)).Style(style.FontSize(fontBody), style.FontWeight(600), style.Padding(0, 12))
+				ui.Text(m.SettingsGlassPreviewFollowing(15)).Style(style.FontSize(fontBody), style.Padding(0, 12))
+				ui.Box().Style(style.Grow(1))
+				for _, item := range []struct {
+					key, label string
+					selected   bool
+				}{
+					{"sort", m.SettingsGlassPreviewSort(), false},
+					{"filter", m.SettingsGlassFilter(), true},
+				} {
+					glassButton(ui.ButtonBase().Key("settings-glass-preview-"+item.key).Label(item.label).Style(style.Height(36), style.Padding(0, 14), style.Radius(18)), t, item.selected).
+						Children(func() { ui.Text(item.label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 				}
 			})
-		})
+		panelGlass(ui.Column().Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16), style.Width(260), style.Padding(14, 16), style.Gap(4), style.Radius(sheetR))).
+			Children(func() {
+				ui.Text(m.SettingsGlassPreviewProgress()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+				ui.Text(m.SettingsGlassPreviewCaption()).Style(style.FontSize(fontBody), style.FontWeight(600))
+			})
 	})
 }

@@ -83,17 +83,10 @@ func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 		t.Fatalf("MyGo 标准玻璃滑块镜片不应有色散，实测最大色差 %d", ch)
 	}
 
-	// 液态玻璃模式调参把色散归零后，滑块镜片的色散也应随之消失。
-	savedTuned := glassTuned[1]
-	t.Cleanup(func() { setGlassTuning(true, savedTuned) })
-	zeroDisp := savedTuned
-	zeroDisp.Dispersion = 0
-	setGlassTuning(true, zeroDisp)
-	zeroDispImg := renderSliderLensScene(true, glassLiquid, 1, box)
-	if ch := maxChromaInRect(zeroDispImg, 121, 122, 259, 162); ch > 2 {
-		t.Fatalf("液态玻璃色散调为 0 后，滑块镜片仍出现色差 %d", ch)
+	regular := renderSliderLensScene(true, glassRegular, 1, box)
+	if ch := maxChromaInRect(regular, 121, 122, 259, 162); ch > 2 {
+		t.Fatalf("新版液态玻璃镜片不应产生色散，最大色差 %d", ch)
 	}
-	setGlassTuning(true, savedTuned)
 
 	// 磨砂模式确实对下方条纹做了放大：离中心偏左的条纹边（x=160）会被拉向远离中心的位置。
 	plainImg := renderSliderLensScene(true, glassSolid, 1, box)

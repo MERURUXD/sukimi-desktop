@@ -49,12 +49,12 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 
 	// 验证材质与背景切换
 	act(func() {
-		lab.materialIdx = 2
+		lab.materialIdx = int(glassFrost)
 		lab.backdropIdx = 2
 	})()
 	tt.Frame()
 	if glassStyleNow != glassFrost {
-		t.Fatalf("材质索引 2 应同步 glassStyleNow=glassFrost，实际 %v", glassStyleNow)
+		t.Fatalf("磨砂选项应同步 glassStyleNow=glassFrost，实际 %v", glassStyleNow)
 	}
 
 	// 验证调试检查器弹窗（popMorph）与无障碍开关
@@ -142,6 +142,7 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(960), float32(620))
+	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -179,6 +180,7 @@ func TestComponentLabCharts(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavCharts()); err != nil {
@@ -297,6 +299,7 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2400))
+	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -327,6 +330,7 @@ func TestComponentLabHome(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(2700))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavHome()); err != nil {
@@ -467,6 +471,7 @@ func TestComponentLabTracking(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1600))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavTracking()); err != nil {
@@ -556,6 +561,7 @@ func TestComponentLabShots(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(820))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: false, TextScale: 1})
 
 	save := func(name string) {
@@ -708,6 +714,7 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 	t.Cleanup(func() { lab.host.stop() })
 	lab.textModeIdx = 3
 	tt := ui.NewTester(lab.view, float32(900), float32(720))
+	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1.5})
 	en := locales.In("en")
@@ -743,6 +750,7 @@ func TestComponentLabIcons(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
@@ -836,6 +844,7 @@ func TestComponentLabIconsEnglishLocale(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1400))
+	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -882,6 +891,7 @@ func TestComponentLabIconsShots(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(1280))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 
 	save := func(name string) {

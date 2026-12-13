@@ -12,9 +12,8 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// liquid 材质参考 lumno（kubai087/glasswork，MIT，许可证见第三方清单），去掉了边缘光；
-// 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
-// 须与形变材质（morph_material.go）共用同一着色器与参数，避免切换跳变。
+// liquid 为静态玻璃和形变表面共用的材质入口。Regular 使用自适应前景；
+// 磨砂与高对比度回退沿用 lumno（kubai087/glasswork，MIT，见第三方清单）的亮度保护。
 type liquid struct {
 	tint        mygostyle.Color
 	interactive bool
@@ -339,27 +338,23 @@ func frostTuning(dark bool) glassTuning {
 type glassStyle uint8
 
 const (
-	glassLiquid glassStyle = iota
-	glassMygo              // mygo 自带的 glass.Glass
+	glassRegular glassStyle = iota
 	glassFrost
 	glassSolid
-	glassRegular
+
+	// 旧渲染器仅供光学对照，不参与配置或材质选择。
+	glassLiquid
+	glassMygo
 )
 
-// [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
+// glassRev 递增以触发未重建元素的材质重绘。
 var (
-	glassTuned    = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
 	glassStyleNow glassStyle
 	glassRev      int
 )
 
 func setGlassStyle(s glassStyle) {
 	glassStyleNow = s
-	glassRev++
-}
-
-func setGlassTuning(dark bool, v glassTuning) {
-	glassTuned[b2i(dark)] = v
 	glassRev++
 }
 
@@ -377,7 +372,7 @@ type glassLook struct {
 }
 
 func glassLookFor(dark bool, s glassStyle) glassLook {
-	v := glassTuned[b2i(dark)]
+	v := glassDefaults(dark)
 	if s == glassFrost {
 		v = frostTuning(dark)
 	}
@@ -439,7 +434,8 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	}
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
 	drTint := glassTintRGBA(p, sh.dropTint, hover)
-	if glassStyleNow == glassRegular && !kitPainterPrefs(p).HighContrast {
+	// 光学实验页的反射参数只适用于原来的采样模型。
+	if glassStyleNow == glassRegular && !kitPainterPrefs(p).HighContrast && glassReflectLab == nil && sh.reflect == nil {
 		paintRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
 		return
 	}
@@ -601,6 +597,12 @@ func hasDrop() bool {
 	return Drop.z > 0.0 && Drop.w > 0.0
 }
 
+// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
+// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
+func neckNormLen(n vec2) float {
+	return max(length(n), 0.25)
+}
+
 // fieldInfo 返回 vec4(距离, 解析梯度x, 解析梯度y, smin混合权重h)。
 func fieldInfo(p vec2) vec4 {
 	a := sdBoxGrad(p, Platter, cornerRadius(p-Platter.xy-Platter.zw*0.5, PlatterRadii))
@@ -742,12 +744,6 @@ func rectBend(p vec2, r vec4, rad float) vec2 {
 	local := max(half-abs(q), vec2(0.0, 0.0))
 	bend := cornerBend(local.x, local.y, rd, b)
 	return -vec2(sx, sy) * bend.xy * Shift
-}
-
-// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
-// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
-func neckNormLen(n vec2) float {
-	return max(length(n), 0.25)
 }
 
 // 纯块区用精确 cornerBend，液桥颈部随 wNeck 平滑过渡到解析 smin 梯度折射，消除接缝。

@@ -89,7 +89,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	if aa <= 0.0 {
 		return vec4(0.0)
 	}
-	n := info.yz / max(length(info.yz), 0.001)
+	n := info.yz / neckNormLen(info.yz)
 	size := Size
 	if Bridge.x > 0.0 {
 		size = mix(Bridge.x, Size, info.w)

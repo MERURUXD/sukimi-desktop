@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"math"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +143,7 @@ func grayOf(c color.RGBA) float32 {
 
 func TestGlassTintKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
+	useGlassStyle(t, glassLiquid)
 	fullGlass(t)
 	sampleGlassPoints(t, image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
@@ -178,6 +178,7 @@ func TestFrostKeepsTextLegible(t *testing.T) {
 
 func TestGlassTintFollowsBackdrop(t *testing.T) {
 	heavyTest(t)
+	useGlassStyle(t, glassLiquid)
 	fullGlass(t)
 	sampleGlassPoints(t, image.Pt(220, 140), image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
@@ -216,7 +217,7 @@ func TestGlassOnTint(t *testing.T) {
 	}
 }
 
-var glassStyleNames = map[glassStyle]string{glassLiquid: "液态玻璃", glassMygo: "标准玻璃", glassFrost: "磨砂", glassSolid: "实底"}
+var glassStyleNames = map[glassStyle]string{glassRegular: "液态玻璃", glassLiquid: "旧液态玻璃", glassMygo: "标准玻璃", glassFrost: "磨砂", glassSolid: "实底"}
 
 func useGlassStyle(t *testing.T, s glassStyle) {
 	setGlassStyle(s)
@@ -329,76 +330,8 @@ func TestGlassLookVisual(t *testing.T) {
 		h.tt.Advance(2 * time.Second)
 		shot(h, name("detail"))
 		h.openSettings(zh.SettingsTabLook())
-		h.click(zh.SettingsGlassAdjust())
-		h.until("玻璃一节", func() bool { return h.tt.HasText(zh.SettingsGlassPreview()) })
+		scrollInto(h, zh.SettingsGlassStyle())
 		shot(h, name("settings"))
-	}
-}
-
-func TestGlassTunerSavesPerTheme(t *testing.T) {
-	t.Cleanup(func() { applyGlassConfig(&config{}) })
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings(zh.SettingsTabLook())
-	// 下面「隐私」一节也有「模糊」二字，这里看玻璃一节自己的预览
-	if h.tt.HasText(zh.SettingsGlassPreview()) {
-		t.Fatal("玻璃调参默认就展开了")
-	}
-	h.click(zh.SettingsGlassAdjust())
-	h.until("玻璃一节", func() bool { return h.tt.HasText(zh.SettingsGlassBlur()) })
-	scrollInto(h, zh.SettingsGlassBlur())
-	r, _ := h.tt.Find(zh.SettingsGlassBlur())
-	// 滑块在行最右、宽 220，点击最左端将值设为 0
-	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 219, Y: r.Y + r.H/2})
-	h.tt.Frame()
-	if glassTuned[0].Blur != 0 {
-		t.Fatalf("浅色模糊没调到 0：%v；界面文字 %q", glassTuned[0].Blur, h.tt.Texts())
-	}
-	if glassTuned[1] != glassDefaults(true) {
-		t.Errorf("调浅色时深色也变了：%+v", glassTuned[1])
-	}
-	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
-	if reloaded.GlassLight == nil || reloaded.GlassLight.Blur != 0 || reloaded.GlassDark != nil {
-		t.Errorf("没按主题存：浅色 %+v 深色 %+v", reloaded.GlassLight, reloaded.GlassDark)
-	}
-	scrollInto(h, zh.SettingsGlassRestoreDefault())
-	h.click(zh.SettingsGlassRestoreDefault())
-	h.tt.Frame()
-	if glassTuned[0] != glassDefaults(false) || h.a.cfg.GlassLight != nil {
-		t.Errorf("恢复默认后：%+v，存的 %+v", glassTuned[0], h.a.cfg.GlassLight)
-	}
-}
-
-func TestGlassStyleSettingSaves(t *testing.T) {
-	t.Cleanup(func() { applyGlassConfig(&config{}) })
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings(zh.SettingsTabLook())
-	if !h.tt.HasText(zh.SettingsGlassParams()) {
-		t.Fatal("液态玻璃时没有玻璃参数一行")
-	}
-	scrollInto(h, zh.SettingsGlassStyle())
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), zh.SettingsGlassStyleLiquid()), zh.SettingsGlassStyleFrost())
-	if glassStyleNow != glassFrost {
-		t.Fatalf("选了磨砂，现在的材质是 %v", glassStyleNow)
-	}
-	if h.tt.HasText(zh.SettingsGlassParams()) {
-		t.Error("磨砂不读调参，玻璃参数一行不该显示")
-	}
-	reloaded := savedConfig(h)
-	if reloaded.glassStyle() != glassFrost {
-		t.Fatalf("没存下：%q", reloaded.GlassStyle)
-	}
-	applyGlassConfig(&config{})
-	applyGlassConfig(reloaded)
-	if glassStyleNow != glassFrost {
-		t.Errorf("重新读配置后材质是 %v", glassStyleNow)
-	}
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), zh.SettingsGlassStyleFrost()), zh.SettingsGlassStyleLiquid())
-	if glassStyleNow != glassLiquid || !h.tt.HasText(zh.SettingsGlassParams()) {
-		t.Errorf("切回液态玻璃后材质 %v，玻璃参数一行显示 %v", glassStyleNow, h.tt.HasText(zh.SettingsGlassParams()))
 	}
 }
 
@@ -605,6 +538,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 // 背后铺竖向渐变：折射连续时颈部相邻像素只差一点点，方向翻转处会跳一下（底色较浓，跳变被冲淡，故阈值偏紧）。
 func TestGlassNeckNormalNoFlip(t *testing.T) {
 	heavyTest(t)
+	useGlassStyle(t, glassRegular)
 	fullGlass(t)
 	sampleGlassClips(t, ui.Rect{X: 160, Y: 120, W: 81, H: 51})
 	pl := ui.Rect{X: 60, Y: 150, W: 280, H: 120}
@@ -626,7 +560,7 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 		"液态": func(p *ui.Painter) {
 			paintLiquidGlass(p, ui.Rect{W: 400, H: 300}, glassShape{
 				platter: pl, radii: [4]float32{24, 24, 24, 24}, drop: dr, dropRadius: 24, merge: merge, styleMix: 1, alpha: 1,
-			}, glassLookFor(false, glassLiquid), 0)
+			}, glassLookFor(false, glassRegular), 0)
 		},
 		"标准": func(p *ui.Painter) {
 			paintStandardGlass(p, ui.Rect{W: 400, H: 300}, standardGlassShape{
@@ -657,7 +591,6 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 				}
 			}
 		}
-		// 修复前液态 18、标准 10，修复后均为 2
 		if worst > 6 {
 			t.Errorf("%s玻璃液桥颈部 %v 处相邻像素差 %d，折射方向翻转", name, at, worst)
 		}

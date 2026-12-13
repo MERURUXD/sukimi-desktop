@@ -76,11 +76,12 @@ type config struct {
 	OfflineLimitGB    int    `json:"offlineLimitGB,omitempty"`
 	OfflineExpireDays int    `json:"offlineExpireDays,omitempty"`
 	// 退出登录后为真，再登录上才清掉：这期间连不上服务端也不给看本机存的
-	OfflineLocked bool         `json:"offlineLocked,omitempty"`
-	GlassLight    *glassTuning `json:"glassLight,omitempty"`
-	GlassDark     *glassTuning `json:"glassDark,omitempty"`
-	GlassStyle    string       `json:"glassStyle,omitempty"`
-	GlassReflect  string       `json:"glassReflect,omitempty"` // 液态玻璃外部环境反射，默认开，"off" 为关
+	OfflineLocked bool `json:"offlineLocked,omitempty"`
+	// 旧调参仅随配置往返，降级时仍可恢复，不再应用到渲染器。
+	GlassLight   *glassTuning `json:"glassLight,omitempty"`
+	GlassDark    *glassTuning `json:"glassDark,omitempty"`
+	GlassStyle   string       `json:"glassStyle,omitempty"`
+	GlassReflect string       `json:"glassReflect,omitempty"` // 液态玻璃外部环境反射，默认开，"off" 为关
 	// 读取时经 home.Normalize 兼容旧值与坏值
 	Home home.Layout `json:"home,omitzero"`
 }
@@ -115,7 +116,7 @@ var (
 	appIcons     = []option{{value: appIconSakura}, {value: appIconInk}, {value: appIconPaper}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
 	// 下标即 glassStyle
-	glassStyles = []option{{value: "liquid"}, {value: "mygo"}, {value: "frost"}, {value: "solid"}, {value: "regular"}}
+	glassStyles = []option{glassRegular: {value: "regular"}, glassFrost: {value: "frost"}, glassSolid: {value: "solid"}}
 )
 
 func (c *config) appIcon() string {
@@ -237,6 +238,9 @@ func loadConfig(dir string) *config {
 			keep = c.path
 		}
 		*c = config{path: c.path, problem: keep}
+	} else if c.GlassStyle == "liquid" || c.GlassStyle == "mygo" {
+		// 只迁移已移除的预设，下一次正常保存时落盘。
+		c.GlassStyle = glassStyles[glassRegular].value
 	}
 	return c
 }

@@ -350,18 +350,12 @@ func (l *labState) controlsPage() {
 			// popMorph 下拉选择器
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabCtrlPickerPrefix()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
-				styleNames := map[string]string{
-					"liquid": m.SettingsGlassStyleLiquid(),
-					"mygo":   m.SettingsGlassStyleStandard(),
-					"frost":  m.SettingsGlassStyleFrost(),
-					"solid":  m.SettingsGlassStyleSolid(),
+				styles := glassStyleOptions(m)
+				items := make([]menuChoice, 0, len(styles))
+				for _, o := range styles {
+					items = append(items, menuChoice{label: o.label, on: l.pickVal == o.value, do: act(func() { l.pickVal = o.value; l.logEvent("Picker → " + o.label) })})
 				}
-				l.host.pickButtonAt("lab-pick-style", m.LabCtrlPickerMaterial(), styleNames[l.pickVal], off, s.AnchorTopStart, []menuChoice{
-					{label: styleNames["liquid"], on: l.pickVal == "liquid", do: act(func() { l.pickVal = "liquid"; l.logEvent("Picker → " + styleNames["liquid"]) })},
-					{label: styleNames["mygo"], on: l.pickVal == "mygo", do: act(func() { l.pickVal = "mygo"; l.logEvent("Picker → " + styleNames["mygo"]) })},
-					{label: styleNames["frost"], on: l.pickVal == "frost", do: act(func() { l.pickVal = "frost"; l.logEvent("Picker → " + styleNames["frost"]) })},
-					{label: styleNames["solid"], on: l.pickVal == "solid", do: act(func() { l.pickVal = "solid"; l.logEvent("Picker → " + styleNames["solid"]) })},
-				})
+				l.host.pickButtonAt("lab-pick-style", m.LabCtrlPickerMaterial(), styles[pick(styles, l.pickVal)].label, off, s.AnchorTopStart, items)
 				sortNames := map[string]string{
 					"updated": m.LabCtrlSortUpdated(),
 					"read":    m.LabCtrlSortRead(),

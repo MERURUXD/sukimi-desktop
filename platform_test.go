@@ -99,6 +99,7 @@ func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
 	})
 	lab.page = ""
 	tt := ui.NewTester(lab.view, 1100, 720)
+	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-CN")
 	tt.SetTitleBar(lights)
 	tt.Frame()

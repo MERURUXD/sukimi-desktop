@@ -170,7 +170,6 @@ type app struct {
 	licensesOpen              bool
 	settingsTab, settingsBack string
 	settingsPage              string // 当前栏下打开着的二级页（settingsPages 的键），空为栏本身
-	glassTunerOpen            bool
 	settingsSeen              string
 	settingsFresh             bool
 	drafts                    settingsDrafts

@@ -109,9 +109,6 @@ type labState struct {
 	resets     int // 随重置一起变的档位不记进事件日志
 
 	// 各展示页互动状态
-	// Foundations
-	showGlassTuner bool
-
 	// Controls
 	btnSelected  bool
 	toggleA      bool
@@ -226,7 +223,7 @@ func newLabState(post func(func())) *labState {
 		checkB:        false,
 		checkC:        true,
 		radioVal:      "liquid",
-		pickVal:       "liquid",
+		pickVal:       glassStyles[glassRegular].value,
 		pickSortVal:   "updated",
 		navSideDemo:   "library",
 		cardsPicked:   map[int]bool{0: true, 2: true},
@@ -265,16 +262,7 @@ func newLabState(post func(func())) *labState {
 		l.darkInit = true
 		l.dark = th == "dark"
 	}
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("SUKIMI_LAB_MATERIAL"))) {
-	case "mygo", "standard":
-		l.materialIdx = 1
-	case "frost":
-		l.materialIdx = 2
-	case "solid":
-		l.materialIdx = 3
-	case "regular":
-		l.materialIdx = int(glassRegular)
-	}
+	l.materialIdx = pick(glassStyles, strings.ToLower(strings.TrimSpace(os.Getenv("SUKIMI_LAB_MATERIAL"))))
 	l.sampleCovers = makeLabSampleCovers()
 	return l
 }
@@ -341,8 +329,6 @@ func (l *labState) resetAll() {
 	l.a11yReduceMotion = false
 	l.a11yReduceTransparency = false
 	l.a11yHighContrast = false
-	setGlassTuning(false, glassDefaults(false))
-	setGlassTuning(true, glassDefaults(true))
 	setGlassReflectLab(nil)
 	l.optics = newLabOpticsState()
 	l.iconSearch = ""
@@ -424,7 +410,7 @@ type labLook struct {
 }
 
 func labMatLabels(m locales.Messages) []string {
-	return []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid(), "Regular"}
+	return []string{m.LabMatLiquid(), m.LabMatFrost(), m.LabMatSolid()}
 }
 
 func labBgLabels(m locales.Messages) []string {
@@ -912,7 +898,7 @@ func (l *labState) bottomTelemetryBar() {
 			return m.LabReady()
 		})).Style(style.FontSize(fontSmall), style.TextColor(tk.Ink), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		ui.Text(live(func() string {
-			matNames := [...]string{"Liquid", "MyGo", "Frost", "Solid", "Regular"}
+			matNames := [...]string{"Liquid", "Frost", "Solid"}
 			themeName := "Light"
 			if l.dark {
 				themeName = "Dark"

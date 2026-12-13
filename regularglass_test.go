@@ -19,13 +19,31 @@ func TestRegularGlassSwitch(t *testing.T) {
 		scrollInto(h, zh.SettingsGlassStyle())
 		pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), from), to)
 	}
-	choose(zh.SettingsGlassStyleLiquid(), zh.SettingsGlassStyleRegular())
-	if glassStyleNow != glassRegular || savedConfig(h).glassStyle() != glassRegular || h.tt.HasText(zh.SettingsGlassParams()) || !h.tt.HasText(zh.SettingsGlassReflect()) {
-		t.Fatalf("Regular 材质、保存值或参数可见性错误：%v %v", glassStyleNow, h.tt.Texts())
+	if glassStyleNow != glassRegular || !h.tt.HasText(zh.SettingsGlassReflect()) {
+		t.Fatal("默认应为新版液态玻璃并显示环境反射")
 	}
-	choose(zh.SettingsGlassStyleRegular(), zh.SettingsGlassStyleLiquid())
-	if glassStyleNow != glassLiquid || !h.tt.HasText(zh.SettingsGlassParams()) {
-		t.Fatal("未恢复原版液态玻璃")
+	h.clickSettingControl(zh.SettingsGlassReflect())
+	if glassEnvReflectNow || savedConfig(h).glassReflect() {
+		t.Fatal("环境反射未关闭或未保存")
+	}
+	for _, tc := range []struct {
+		from, to string
+		want     glassStyle
+	}{
+		{zh.SettingsGlassStyleLiquid(), zh.SettingsGlassStyleFrost(), glassFrost},
+		{zh.SettingsGlassStyleFrost(), zh.SettingsGlassStyleSolid(), glassSolid},
+		{zh.SettingsGlassStyleSolid(), zh.SettingsGlassStyleLiquid(), glassRegular},
+	} {
+		choose(tc.from, tc.to)
+		cfg := savedConfig(h)
+		if glassStyleNow != tc.want || cfg.glassStyle() != tc.want || cfg.GlassStyle != glassStyles[tc.want].value || h.tt.HasText(zh.SettingsGlassReflect()) != (tc.want == glassRegular) {
+			t.Fatalf("选择 %s 后材质 %v，保存值 %q，环境反射可见 %v", tc.to, glassStyleNow, cfg.GlassStyle, h.tt.HasText(zh.SettingsGlassReflect()))
+		}
+		applyGlassConfig(&config{})
+		applyGlassConfig(cfg)
+		if glassStyleNow != tc.want || glassEnvReflectNow {
+			t.Fatalf("重载 %s 后材质或环境反射不符", tc.to)
+		}
 	}
 }
 
@@ -133,7 +151,7 @@ func TestRegularGlassSidebarBase(t *testing.T) {
 }
 
 func TestRegularInkSwitchInThemeScope(t *testing.T) {
-	useGlassStyle(t, glassLiquid)
+	useGlassStyle(t, glassFrost)
 	tt := ui.NewTesterWith(func() {
 		themeScope(func() {
 			ui.Box().Style(style.Width(120), style.Height(44), style.Background(style.RGB(185, 185, 185))).Children(func() {
@@ -153,7 +171,7 @@ func TestRegularInkSwitchInThemeScope(t *testing.T) {
 		}
 		return v
 	}
-	a, b, c := minInk(glassLiquid), minInk(glassRegular), minInk(glassLiquid)
+	a, b, c := minInk(glassFrost), minInk(glassRegular), minInk(glassFrost)
 	if a < 180 || b > 65 || c != a {
 		t.Fatalf("亮页上切换 Regular 前后最暗像素 %d → %d → %d", a, b, c)
 	}

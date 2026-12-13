@@ -24,6 +24,7 @@ func TestPilotLabShell(t *testing.T) {
 	lab.page = ""
 	var c *ui.Context
 	tt := ui.NewTester(func() { c = ui.Current(); lab.view() }, 1100, 720)
+	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 	tt.Frame()
@@ -53,7 +54,7 @@ func TestPilotLabShell(t *testing.T) {
 	}
 
 	click(m.LabMatFrost())
-	if lab.materialIdx != 2 || glassStyleNow != glassFrost || last() != "Material → "+m.LabMatFrost() {
+	if lab.materialIdx != int(glassFrost) || glassStyleNow != glassFrost || last() != "Material → "+m.LabMatFrost() {
 		t.Fatalf("材质：idx=%d glass=%v events=%q", lab.materialIdx, glassStyleNow, lab.events)
 	}
 
@@ -80,7 +81,7 @@ func TestPilotLabShell(t *testing.T) {
 	}
 
 	click(m.LabInspectorResetAll())
-	if lab.materialIdx != 0 || lab.zoomIdx != 0 || lab.a11yHighContrast || glassStyleNow != glassLiquid || kitPrefsPreview.Active {
+	if lab.materialIdx != 0 || lab.zoomIdx != 0 || lab.a11yHighContrast || glassStyleNow != glassRegular || kitPrefsPreview.Active {
 		t.Fatalf("重置未还原：idx=%d zoom=%d hc=%v glass=%v preview=%+v", lab.materialIdx, lab.zoomIdx, lab.a11yHighContrast, glassStyleNow, kitPrefsPreview)
 	}
 	if len(lab.events) != 0 || !tt.HasText(m.LabReady()) {
