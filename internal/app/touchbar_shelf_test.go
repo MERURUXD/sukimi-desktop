@@ -23,10 +23,13 @@ func TestLibraryTouchBarCategoryFilterSortSelection(t *testing.T) {
 	}
 	click := func(b *browseBar, label string) { b.actions[barControlIndex(t, b, label)](0) }
 	b := build()
-	if len(b.controls[0].Labels) != 2 {
+	if c := b.controls[0]; c.Kind != "categories" || len(c.Labels) != 2 || c.Current != 0 {
 		t.Fatalf("tabs = %+v", b.controls)
 	}
 	b.actions[0](1)
+	if c := build().controls[0]; c.Current != 1 || c.Label != zh.LibraryCategoryTab(2, "Shelf") {
+		t.Fatalf("切换分类后未选中对应胶囊：%+v", c)
+	}
 	click(panel(zh.LibrarySort()), zh.LibrarySortTitle())
 	if a.cfg.LibrarySort != "title:asc" {
 		t.Fatalf("sort = %q", a.cfg.LibrarySort)

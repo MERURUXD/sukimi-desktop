@@ -32,7 +32,7 @@ func (a *app) libraryTouchBar(b *browseBar) {
 				here = i
 			}
 		}
-		b.track(labels, here, func(i int) {
+		b.indexed("categories", labels, here, func(i int) {
 			if i >= 0 && i < len(tabs) && tabs[i].id != a.shelf.category {
 				a.selectShelfCategory(tabs[i].id)
 			}

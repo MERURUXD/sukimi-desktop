@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 extension State {
     func intent(_ kind: Kind, index: Int = 0, position: Int = 0) -> Intent {
@@ -16,6 +16,7 @@ extension Control {
 
     func width(compact: Bool) -> CGFloat {
         if isRail { return compact ? 220 : 312 }
+        if kind == "categories" { return compact ? 120 : 200 }
         if kind == "back" || kind == "nav" { return 44 }
         let units = label.prefix(20).reduce(0) { $0 + ($1.isASCII ? 7 : 13) }
         return min(compact ? 108 : 156, max(48, CGFloat(units + (kind == "panel" ? 35 : 20))))
@@ -72,6 +73,50 @@ struct BrowseRail {
 }
 
 extension Builder {
+    // 分类区独立翻页，左右两端的导航和工具始终留在原位。
+    mutating func categories(_ c: Control, index: Int, x: CGFloat, width: CGFloat) {
+        let gap: CGFloat = 6
+        let widths = c.labels.map { label in
+            min(G.compact ? 124 : 172, max(50, ceil(Paint.string(label, 12, .medium, .white(1)).size().width) + 24))
+        }
+        let overflow = widths.reduce(0, +) + gap * CGFloat(widths.count - 1) > width
+        let edge: CGFloat = overflow ? 36 : 0
+        let room = width - 2 * edge
+        var starts = [0]
+        var used: CGFloat = 0
+        for (i, w) in widths.enumerated() {
+            let size = min(room, w)
+            if used + size > room {
+                starts.append(i)
+                used = 0
+            }
+            used += size + gap
+        }
+        let selected = starts.lastIndex { $0 <= c.current } ?? 0
+        let page = min(ui.browsePage ?? selected, starts.count - 1)
+        scene.categoryPage = page
+        if overflow {
+            for dir in [-1, 1] {
+                let target = page + dir
+                let active = starts.indices.contains(target)
+                let icon: Icon = dir < 0 ? .chevronLeft : .chevronRight
+                pill("categories.arrow.\(dir)", dir < 0 ? x : x + width - 30, 30, group: .tools,
+                     .label(Label(pieces: [.icon(icon, 13)])), action: active ? .browsePage(target) : nil,
+                     label: "\(dir < 0 ? "‹" : "›") \(page + 1)/\(starts.count)", alpha: active ? 1 : 0.3, radius: 15)
+            }
+        }
+        var left = x + edge
+        let end = page + 1 < starts.count ? starts[page + 1] : widths.count
+        for i in starts[page]..<end {
+            let w = min(widths[i], room)
+            let on = i == c.current
+            let label = Label(pieces: [.text(c.labels[i], 12, .medium, nil, mono: false)], ink: on ? onAccent : .white(1))
+            pill("category.\(i)", left, w, group: .read, fill: on ? .solid(accent) : .key, .label(label),
+                 action: .emit(s.intent(.browse, index: index, position: i)), label: c.labels[i], role: .radio(on), radius: 15)
+            left += w + gap
+        }
+    }
+
     mutating func browse() {
         let gap: CGFloat = 6
         let end = G.W - (env.tray ? 48 : 0)
@@ -90,7 +135,7 @@ extension Builder {
             pages[pages.count - 1].append(i)
             used += widths[i] + gap
         }
-        let page = min(ui.browsePage, pages.count - 1)
+        let page = min(ui.browsePage ?? 0, pages.count - 1)
         let indices = pages[page]
         let extra = available - indices.reduce(0) { $0 + widths[$1] } - gap * CGFloat(indices.count - 1)
         let group: Group = s.controls.first?.kind == "back" || page > 0 ? .panel : .read
@@ -98,6 +143,11 @@ extension Builder {
         for i in indices {
             let c = s.controls[i]
             let width = widths[i] + (c.isRail ? extra : 0)
+            if c.kind == "categories" {
+                categories(c, index: i, x: x, width: width + extra)
+                x += width + extra + gap
+                continue
+            }
             let key = "browse.\(group).\(i).\(c.kind)"
             let enabled = c.enabled && (c.kind != "track" || c.total > 0)
             let content: Content

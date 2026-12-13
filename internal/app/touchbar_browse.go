@@ -44,11 +44,15 @@ func (b *browseBar) panel(label string, build func(*browseBar)) {
 }
 
 func (b *browseBar) track(labels []string, index int, locate func(int)) {
+	b.indexed("track", labels, index, locate)
+}
+
+func (b *browseBar) indexed(kind string, labels []string, index int, locate func(int)) {
 	if len(labels) == 0 {
 		return
 	}
 	index = min(max(index, 0), len(labels)-1)
-	b.controls = append(b.controls, touchbar.Control{Kind: "track", Label: labels[index], Labels: labels, Enabled: locate != nil, Current: index, Total: len(labels)})
+	b.controls = append(b.controls, touchbar.Control{Kind: kind, Label: labels[index], Labels: labels, Enabled: locate != nil, Current: index, Total: len(labels)})
 	b.actions = append(b.actions, locate)
 }
 
@@ -225,7 +229,7 @@ func (a *app) browseIntent(l *touchBarLink, in touchbar.Intent) {
 		l.path = append(l.path, barPanel{b.page, c.Label, i})
 		return
 	}
-	if c.Kind == "track" && (in.Position < 0 || in.Position >= len(c.Labels)) {
+	if len(c.Labels) > 0 && (in.Position < 0 || in.Position >= len(c.Labels)) {
 		return
 	}
 	a.barPreview.Set("")

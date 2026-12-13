@@ -16,7 +16,7 @@ final class ConsoleView: Flipped {
             guard env != oldValue else { return }
             if state?.browseID.isEmpty == false {
                 cancel()
-                ui.browsePage = 0
+                ui.browsePage = nil
             }
             widthLock.constant = env.width
             render(animated: false)
@@ -42,7 +42,7 @@ final class ConsoleView: Flipped {
         case browse(index: Int, rail: BrowseRail, anchorX: CGFloat, start: Int, fingers: Int)
         case track(anchorX: CGFloat, anchorK: Int, fingers: Int)
         case ruler(Dial, anchorX: CGFloat, anchorV: Double, fingers: Int, samples: [(t: TimeInterval, v: Double)], sent: Int)
-        case button(Hit, held: Bool)
+        case button(Hit, held: Bool, start: CGFloat)
     }
 
     override init(frame: NSRect) {
@@ -93,7 +93,8 @@ final class ConsoleView: Flipped {
     func update(state s: State, animated: Bool = true) {
         let old = state
         if let old, old.browseID != s.browseID {
-            let page = ui.browsePage
+            let categories = s.controls.first { $0.kind == "categories" }
+            let page = categories == old.controls.first(where: { $0.kind == "categories" }) ? ui.browsePage : nil
             clearInteraction()
             if s.browseGroup != 0 && s.browseGroup == old.browseGroup && !s.suspended {
                 ui.browsePage = page
@@ -373,7 +374,7 @@ final class ConsoleView: Flipped {
             ui.dial = v
             render(animated: true)
         default:
-            gesture = .button(hit, held: false)
+            gesture = .button(hit, held: false, start: p.x)
             showPress(hit)
             if action == .markTool {
                 holdTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
@@ -426,7 +427,15 @@ final class ConsoleView: Flipped {
             gesture = .ruler(d, anchorX: ax, anchorV: av, fingers: count, samples: samples, sent: sent)
             ui.dial = v
             render(animated: false)
-        case .button(let hit, let held):
+        case .button(let hit, let held, let start):
+            if case .radio = hit.role, let page = scene?.categoryPage, abs(x - start) >= 18 {
+                cancel()
+                let next = page + (x < start ? 1 : -1)
+                if scene?.hits.contains(where: { $0.action == .browsePage(next) }) == true {
+                    perform(.browsePage(next))
+                }
+                return
+            }
             press.opacity = !held && hit.rect.insetBy(dx: -6, dy: -100).contains(CGPoint(x: x, y: hit.rect.midY)) ? 1 : 0
         }
     }
@@ -444,7 +453,7 @@ final class ConsoleView: Flipped {
         case .ruler(let d, _, _, _, let samples, let sent):
             let recent = time.map { end in samples.filter { end - $0.t <= 0.08 } } ?? samples
             release(d, samples: recent, sent: sent)
-        case .button(let hit, let held):
+        case .button(let hit, let held, _):
             // 手指滑出按钮再松开不算点
             guard !held, let x, hit.rect.insetBy(dx: -6, dy: -100).contains(CGPoint(x: x, y: hit.rect.midY)) else { return }
             if state?.browseID.isEmpty == false, scene?.hits.contains(hit) != true { return }
@@ -481,8 +490,8 @@ final class ConsoleView: Flipped {
     }
 
     private func hold() {
-        guard case .button(let hit, false) = gesture, hit.action == .markTool else { return }
-        gesture = .button(hit, held: true)
+        guard case .button(let hit, false, let start) = gesture, hit.action == .markTool else { return }
+        gesture = .button(hit, held: true, start: start)
         hidePress()
         ui.panel = .bookmarks
         render(animated: true)

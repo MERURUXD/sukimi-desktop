@@ -77,7 +77,7 @@ struct Scrub: Equatable {
 
 /// 只属于栏的临时状态，不经主程序。
 struct Transient: Equatable {
-    var browsePage = 0
+    var browsePage: Int?
     var browsePosition: Int?
     var panel: Panel?
     var scrub: Scrub?
@@ -231,6 +231,7 @@ struct Scene: Equatable {
     var width: CGFloat { geo.W }
     var blocks: [Spec] = []
     var hits: [Hit] = []
+    var categoryPage: Int?
 
     /// 点在哪一块上；落在缝里时取 4pt 内最近的一块，免得按钮边缘点不中。
     func hit(at p: CGPoint) -> Hit? {
@@ -379,13 +380,13 @@ struct Builder {
     }
 
     mutating func pill(_ key: String, _ x: CGFloat, _ w: CGFloat, group: Group = .panel, fill: Fill = .key,
-                       _ content: Content, action: Action?, label: String, role: Role = .button, alpha: CGFloat = 1) {
+                       _ content: Content, action: Action?, label: String, role: Role = .button, alpha: CGFloat = 1, radius: CGFloat = 6) {
         let f = CGRect(x: x, y: 0, width: w, height: 30)
         // 进度刷新也会更换 browseID。绘制层沿用原块，读屏动作必须随版本失效。
         let prefix = scene.dial?.chipKey ?? s.browseID
         let hitKey = prefix.isEmpty ? key : "\(prefix).\(key)"
-        add(Spec(key: key, frame: f, group: group, fill: fill, alpha: alpha, content: content),
-            hit: Hit(key: hitKey, rect: f, radius: 6, action: action, label: label, role: role))
+        add(Spec(key: key, frame: f, group: group, fill: fill, alpha: alpha, radius: radius, content: content),
+            hit: Hit(key: hitKey, rect: f, radius: radius, action: action, label: label, role: role))
     }
 
     mutating func build() {

@@ -172,3 +172,42 @@ private func browseSample() -> State {
     #expect(long.bars.count <= 110)
     #expect(long.counter == "2000/2000")
 }
+
+@MainActor @Test func shelfCategoriesTapAndSwipeIndependently() throws {
+    for env in [Env(width: 685, compact: true, tray: true), Env(width: 1004, tray: true)] {
+        let view = ConsoleView(frame: CGRect(x: 0, y: 0, width: env.width, height: 30))
+        view.env = env
+        var s = browseSample()
+        let labels = (0..<27).map { "Shelf \($0) — Long category name" }
+        s.controls[1] = Control(kind: "categories", label: labels[0], selected: false, enabled: true,
+                                current: 0, total: labels.count, labels: labels)
+        var events: [Intent] = []
+        view.emit = { events.append($0) }
+        view.update(state: s)
+        let initial = try #require(view.scene)
+        let selected = try #require(initial.hits.first { $0.role == .radio(true) })
+        #expect(selected.label == labels[0] && selected.radius == 15)
+        #expect(!initial.hits.contains { $0.role == .slider })
+        func swipe(_ hit: Hit, by dx: CGFloat) {
+            view.down(at: CGPoint(x: hit.rect.midX, y: 15), time: 0)
+            view.drag(x: hit.rect.midX + dx, fingers: 1, time: 0.1)
+            view.up(x: hit.rect.midX + dx)
+        }
+        swipe(selected, by: -40)
+        let second = try #require(view.scene)
+        #expect(second.categoryPage == 1 && events.isEmpty)
+        #expect(initial.hits.first { $0.label == "Read" } == second.hits.first { $0.label == "Read" })
+        let next = try #require(second.hits.first { $0.role == .radio(false) })
+        swipe(next, by: 40)
+        #expect(view.scene == initial && events.isEmpty)
+        swipe(selected, by: -40)
+        view.down(at: CGPoint(x: next.rect.midX, y: 15), time: 0)
+        view.up(x: next.rect.midX)
+        let pos = try #require(labels.firstIndex(of: next.label))
+        #expect(events == [s.intent(.browse, index: 1, position: pos)])
+        s.browseID = "external"
+        s.controls[1].current = labels.count - 1
+        view.update(state: s)
+        #expect(view.scene?.hits.contains { $0.role == .radio(true) && $0.label == labels.last } == true)
+    }
+}
