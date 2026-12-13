@@ -1016,6 +1016,13 @@
       }
     }
   },
+  "@settingsUpscaleUpdate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "@settingsUpscaleInstall": {
     "placeholders": {
       "size": {
@@ -2457,7 +2464,7 @@
   "readerUpscaleStatusDone": "当前页：{model}",
   "readerUpscaleStatusError": "增强失败，已退回清晰缩放：{detail}",
   "readerUpscaleStatusHighRes": "原图分辨率已足够，仅做清晰缩放",
-  "readerUpscaleStatusNoEngine": "未安装超分插件，仅做清晰缩放",
+  "readerUpscaleStatusNoEngine": "未安装超分模型，仅做清晰缩放",
   "readerUpscaleStatusProcessing": "当前页处理中…",
   "readerUpscaleStatusShaderFallback": "当前页使用清晰缩放",
   "readerUpscaleStatusTooLarge": "原图尺寸过大，仅做清晰缩放",
@@ -3063,7 +3070,7 @@
   "settingsTrackingStatus": "{name}：{state}",
   "settingsTrustedRepositories": "仅添加可信的仓库",
   "settingsUndo": "撤销",
-  "settingsUpscaleBusy": "该插件正在安装或卸载",
+  "settingsUpscaleBusy": "正在安装或卸载模型",
   "settingsUpscaleCacheLimit": "超分缓存上限",
   "settingsUpscaleCacheLimitError": "上限应为不小于 1 的整数",
   "settingsUpscaleCacheLimitHint": "仅保留本服务端下的最近结果",
@@ -3072,12 +3079,14 @@
   "settingsUpscaleChecksumFailed": "安装包校验未通过，请重试",
   "settingsUpscaleClearCache": "清理缓存",
   "settingsUpscaleDownloading": "正在下载（{percent}%）…",
-  "settingsUpscaleExplanation": "按需下载独立超分组件。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O 对比原图",
+  "settingsUpscaleExplanation": "按需下载超分模型。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O 对比原图",
+  "settingsUpscaleRuntime": "下载大小含共享 DirectML 运行时",
+  "settingsUpscaleUpdate": "更新（{size}）",
   "settingsUpscaleInstall": "下载安装（{size}）",
   "settingsUpscaleInstalled": "已安装 {version} · {size}",
   "settingsUpscaleModelWaifu2xV3Art": "均衡 · Waifu2x V3 Art 2x",
-  "settingsUpscaleNoDirectory": "找不到本机缓存位置，超分插件不可用",
-  "settingsUpscaleSection": "超分插件（可选）",
+  "settingsUpscaleNoDirectory": "找不到本机缓存位置，超分模型不可用",
+  "settingsUpscaleSection": "超分模型",
   "settingsUpscaleUninstall": "卸载",
   "settingsUpscaleUnsafeArchive": "安装包结构异常，已中止安装",
   "settingsUpdateEveryDays": "{count, plural, other {每 # 天}}",
@@ -3557,21 +3566,15 @@
   "labMotSlideAndReveal": "共享元素滑动与整屏主题揭示",
   "labMotThemeReveal": "触发整屏主题圆形扩散",
   "readerEnhanceAI": "AI 超分",
-  "settingsUpscaleEngineCoreML": "轻量超分模型（IllustrationJaNai SPAN）",
   "settingsUpscaleEngineCoreMLHint": "通过 Apple 神经网络引擎加速，适用于黑白与彩色页面",
-  "settingsUpscaleEngineCoreMLWaifu": "均衡超分模型（Waifu2x V3 Art）",
   "settingsUpscaleEngineCoreMLWaifuHint": "通过 Apple 神经网络引擎加速，安装时将在本机编译模型",
   "settingsUpscaleCompiling": "正在编译并验证模型…",
-  "settingsUpscaleEngineDirectML": "基础超分引擎（DirectML）",
-  "settingsUpscaleEngineDirectMLHint": "内置轻量档（IllustrationJaNai SPAN）与默认均衡档（Waifu2x V3 Art），黑白与彩色通用",
-  "settingsUpscaleEngineAnimeSharpV4": "极高画质模型（AnimeSharpV4）",
-  "settingsUpscaleEngineAnimeSharpV4Hint": "独立按需下载，适合精细纹理与重度压缩彩页；需先安装基础超分引擎",
+  "settingsUpscaleEngineAnimeSharpV4Hint": "适合精细纹理与重度压缩彩页",
   "settingsUpscaleModel": "超分模型档位",
-  "settingsUpscaleModelHint": "黑白与彩色共用；安装极高画质模型后可切换第三档",
+  "settingsUpscaleModelHint": "黑白与彩色页面共用",
   "settingsUpscaleModelIJaNaiV3SPAN": "轻量 · IllustrationJaNai V3 SPAN 2x",
   "settingsUpscaleModelWaifu2xV3ArtDefault": "均衡 · Waifu2x V3 Art 2x（默认）",
-  "settingsUpscaleModelAnimeSharpV4": "极高画质 · AnimeSharpV4 RCAN 2x",
-  "settingsUpscaleRequiresBase": "需先安装基础超分引擎",
+  "settingsUpscaleModelAnimeSharpV4": "极高画质 · AnimeSharp V4 RCAN 2x",
   "labNavOptics": "液态玻璃光学",
   "labOpticsModeOriginal": "原版材质",
   "labOpticsControlsTitle": "环境反射层控制与实时调参",

@@ -109,10 +109,7 @@ func installFakeDirectMLManager(t *testing.T, withUltra bool) *Manager {
 				"onnxruntime.dll",
 				"DirectML.dll",
 				"onnxruntime_providers_shared.dll",
-				"models/noise1_scale2x.onnx",
-				"models/ijanai_v3detail_span_2x.onnx",
 			},
-			RequiredDirs: []string{"models"},
 		},
 		{
 			ID:             EngineAnimeSharpV4,
@@ -132,6 +129,23 @@ func installFakeDirectMLManager(t *testing.T, withUltra bool) *Manager {
 	}
 	if err := validateAndStamp(dir, mgr.catalog[EngineDirectML]); err != nil {
 		t.Fatal(err)
+	}
+	for _, spec := range defaultEngines {
+		if spec.ID != EngineSpan && spec.ID != EngineWaifu {
+			continue
+		}
+		mgr.catalog[spec.ID] = spec
+		target := mgr.engineDir(spec.ID)
+		if err := os.MkdirAll(filepath.Join(target, "models"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		name := spec.RequiredFiles[0]
+		if err := os.Rename(filepath.Join(dir, name), filepath.Join(target, name)); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateAndStamp(target, spec); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if withUltra {
 		uDir := mgr.engineDir(EngineAnimeSharpV4)
@@ -251,9 +265,9 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	}
 	openMu.Lock()
 	wantOpened := []string{
-		"directml/noise1_scale2x.onnx",
-		"directml/ijanai_v3detail_span_2x.onnx",
-		"directml/animesharp_v4_fast_rcan_pu_2x.onnx",
+		"directml-runtime/noise1_scale2x.onnx",
+		"directml-runtime/ijanai_v3detail_span_2x.onnx",
+		"directml-runtime/animesharp_v4_fast_rcan_pu_2x.onnx",
 	}
 	for i, w := range wantOpened {
 		if i >= len(openedModels) || openedModels[i] != w {

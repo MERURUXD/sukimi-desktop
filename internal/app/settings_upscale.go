@@ -37,7 +37,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 		installed := a.upscaleInstalled()
 		var k shape
 		for _, spec := range a.upscaleManager().Engines() {
-			k.engines += fmt.Sprintf("%s %t %t %q;", spec.ID, installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
+			k.engines += fmt.Sprintf("%s %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
 		}
 		if a.upscaleCache() != nil {
 			if !a.upscale.cacheKnown {
@@ -50,11 +50,15 @@ func (a *app) upscaleRows(m locales.Messages) {
 		installed := a.upscaleInstalled()
 
 		for _, spec := range a.upscaleManager().Engines() {
-			spec := spec
+			if spec.ID == upscale.EngineDirectML {
+				continue
+			}
 			title, roleHint := upscaleEngineLabel(m, spec.ID)
 			job := a.upscale.installing[spec.ID]
-			isInstalled := installed[spec.ID]
 			requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
+			ready := installed[spec.ID] && !requiresMissing
+			present := a.upscale.present[spec.ID]
+			busy := len(a.upscale.installing) > 0
 			hint := live(func() string {
 				switch job := a.upscale.installing[spec.ID]; {
 				case job != nil:
@@ -66,10 +70,10 @@ func (a *app) upscaleRows(m locales.Messages) {
 						pct = min(100, max(0, int(job.done*100/job.total)))
 					}
 					return m.SettingsUpscaleDownloading(pct)
-				case !isInstalled:
-					return roleHint
 				case requiresMissing:
-					return m.SettingsUpscaleRequiresBase()
+					return m.SettingsUpscaleRuntime()
+				case !ready:
+					return roleHint
 				}
 				return m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
 			})
@@ -81,16 +85,18 @@ func (a *app) upscaleRows(m locales.Messages) {
 						softButton(m.SettingsUpscaleCancel()).
 							Disabled(live(func() bool { return job.cancel == nil })).
 							OnClick(act(func() { a.cancelEngineInstall(spec.ID) }))
-					case isInstalled:
-						softButton(m.SettingsUpscaleUninstall()).OnClick(act(func() {
-							a.uninstallEngine(spec.ID)
-						}))
 					default:
-						softButton(m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
-							Disabled(requiresMissing).
-							OnClick(act(func() {
-								a.startEngineInstall(spec.ID)
-							}))
+						if !ready {
+							size := sizeText(m, a.upscaleDownloadSize(spec))
+							label := m.SettingsUpscaleInstall(size)
+							if present {
+								label = m.SettingsUpscaleUpdate(size)
+							}
+							softButton(label).Disabled(busy).OnClick(act(func() { a.startEngineInstall(spec.ID) }))
+						}
+						if present {
+							softButton(m.SettingsUpscaleUninstall()).Disabled(busy).OnClick(act(func() { a.uninstallEngine(spec.ID) }))
+						}
 					}
 				})
 			})
@@ -108,7 +114,10 @@ func (a *app) upscaleRows(m locales.Messages) {
 				if model := a.cfg.upscaleModel(); upscale.ModelAvailable(model, installed) {
 					return string(model)
 				}
-				return string(upscale.ModelWaifu2xV3Art)
+				if upscale.ModelAvailable(upscale.ModelWaifu2xV3Art, installed) {
+					return string(upscale.ModelWaifu2xV3Art)
+				}
+				return opts[0].value
 			}
 			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), hint,
 				func() [][2]string { return pairs(opts) }, live(active), nil, a.setUpscaleModel)
@@ -151,13 +160,15 @@ func (a *app) upscalePluginAvailable() bool {
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
 	switch id {
 	case upscale.EngineCoreML:
-		return m.SettingsUpscaleEngineCoreML(), m.SettingsUpscaleEngineCoreMLHint()
+		return m.SettingsUpscaleModelIJaNaiV3SPAN(), m.SettingsUpscaleEngineCoreMLHint()
 	case upscale.EngineCoreMLWaifu:
-		return m.SettingsUpscaleEngineCoreMLWaifu(), m.SettingsUpscaleEngineCoreMLWaifuHint()
-	case upscale.EngineDirectML:
-		return m.SettingsUpscaleEngineDirectML(), m.SettingsUpscaleEngineDirectMLHint()
+		return m.SettingsUpscaleModelWaifu2xV3Art(), m.SettingsUpscaleEngineCoreMLWaifuHint()
+	case upscale.EngineSpan:
+		return m.SettingsUpscaleModelIJaNaiV3SPAN(), ""
+	case upscale.EngineWaifu:
+		return m.SettingsUpscaleModelWaifu2xV3Art(), ""
 	case upscale.EngineAnimeSharpV4:
-		return m.SettingsUpscaleEngineAnimeSharpV4(), m.SettingsUpscaleEngineAnimeSharpV4Hint()
+		return m.SettingsUpscaleModelAnimeSharpV4(), m.SettingsUpscaleEngineAnimeSharpV4Hint()
 	default:
 		return string(id), ""
 	}

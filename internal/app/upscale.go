@@ -39,6 +39,7 @@ type upscaleState struct {
 	gen       uint64 // 单调递增代数，避免退出重进阅读器时重置为 0 被调度器丢弃
 
 	installed  map[upscale.EngineID]bool
+	present    map[upscale.EngineID]bool
 	sizes      map[upscale.EngineID]int64
 	installing map[upscale.EngineID]*upscaleInstallJob
 	err        map[upscale.EngineID]string
@@ -106,12 +107,16 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	return u.sched
 }
 
-func (a *app) stopUpscaleEngine(id upscale.EngineID) {
-	if r := a.upscale.ownRunner; r != nil {
-		r.StopEngine(id)
-	}
-	if s, ok := a.upscale.runner.(interface{ StopEngine(upscale.EngineID) }); ok {
-		s.StopEngine(id)
+func (a *app) upscaleStopper(id upscale.EngineID) func() {
+	own := a.upscale.ownRunner
+	other, _ := a.upscale.runner.(interface{ StopEngine(upscale.EngineID) })
+	return func() {
+		if own != nil {
+			own.StopEngine(id)
+		}
+		if other != nil {
+			other.StopEngine(id)
+		}
 	}
 }
 
@@ -150,13 +155,18 @@ func (a *app) refreshUpscaleInstalled() map[upscale.EngineID]bool {
 	engines := mgr.Engines()
 	installed := make(map[upscale.EngineID]bool, len(engines))
 	sizes := make(map[upscale.EngineID]int64, len(engines))
+	present := make(map[upscale.EngineID]bool)
 	for _, spec := range engines {
 		if inst, ok := mgr.Installed(spec.ID); ok {
 			installed[spec.ID] = true
 			sizes[spec.ID] = inst.SizeBytes
+			present[spec.ID] = true
+		} else {
+			present[spec.ID] = mgr.Present(spec.ID)
 		}
 	}
 	a.upscale.installed = installed
+	a.upscale.present = present
 	a.upscale.sizes = sizes
 	return installed
 }
@@ -168,19 +178,28 @@ func (a *app) upscaleInstalled() map[upscale.EngineID]bool {
 	return a.upscale.installed
 }
 
+func (a *app) upscaleDownloadSize(spec upscale.EngineSpec) int64 {
+	installed := a.upscaleInstalled()
+	var size int64
+	if !installed[spec.ID] {
+		size = spec.ArchiveBytes
+	}
+	if dep, ok := a.upscaleManager().Lookup(spec.RequiresEngine); ok && !installed[dep.ID] {
+		size += dep.ArchiveBytes
+	}
+	return size
+}
+
 func (a *app) startEngineInstall(id upscale.EngineID) {
 	mgr := a.upscaleManager()
 	spec, ok := mgr.Lookup(id)
 	if !ok {
 		return
 	}
-	if spec.RequiresEngine != "" && !a.upscaleInstalled()[spec.RequiresEngine] {
+	if len(a.upscale.installing) > 0 {
 		return
 	}
 	u := &a.upscale
-	if u.installing != nil && u.installing[id] != nil {
-		return
-	}
 	if u.installing == nil {
 		u.installing = make(map[upscale.EngineID]*upscaleInstallJob)
 	}
@@ -188,14 +207,15 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 		delete(u.err, id)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	job := &upscaleInstallJob{total: spec.ArchiveBytes, cancel: cancel}
+	job := &upscaleInstallJob{total: a.upscaleDownloadSize(spec), cancel: cancel}
 	u.installing[id] = job
 
 	var lastAt time.Time
 	var lastDone int64
+	stop := a.upscaleStopper(id)
 	go func() {
+		stop()
 		defer cancel()
-		a.stopUpscaleEngine(id)
 		err := mgr.Install(ctx, id, func(done, total int64) {
 			now := time.Now()
 			if done != total && lastDone != 0 && done-lastDone < 256<<10 && now.Sub(lastAt) < 80*time.Millisecond {
@@ -243,7 +263,7 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 	if u.err != nil {
 		delete(u.err, id)
 	}
-	a.stopUpscaleEngine(id)
+	a.upscaleStopper(id)()
 	if err := a.upscaleManager().Uninstall(id); err != nil {
 		if u.err == nil {
 			u.err = make(map[upscale.EngineID]string)

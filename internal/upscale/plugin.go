@@ -111,6 +111,42 @@ func (m *Manager) spec(id EngineID) (EngineSpec, bool) {
 	return e, ok
 }
 
+func readManifest(dir string, id EngineID) (installManifest, bool) {
+	var mf installManifest
+	raw, err := os.ReadFile(filepath.Join(dir, manifestName))
+	ok := err == nil && json.Unmarshal(raw, &mf) == nil && mf.Engine == id
+	return mf, ok
+}
+
+// v2 安装原地使用。只认可原清单和对应的首版组件，后续升级落到独立目录。
+func (m *Manager) legacyDir(spec EngineSpec) (string, bool) {
+	if _, known := legacyComponents[spec.ID]; !known {
+		return "", false
+	}
+	dir := m.engineDir("directml")
+	mf, ok := readManifest(dir, "directml")
+	return dir, ok && mf.Version == "20261205-ort1.24.4" && strings.EqualFold(mf.SHA256, "4308e8c16fc9cefb1c92746777b5d516d0265e5043048c58f67599109c7da90a")
+}
+
+var legacyComponents = map[EngineID]installManifest{
+	EngineDirectML: {Version: "1.24.4-1.15.4", SHA256: "05211322e375570b9f28142e71053857c1f5ac16383205ed8855a5ead1c96d9c"},
+	EngineSpan:     {Version: "3.0.0-op17", SHA256: "913db8b411fdf637e476fea85ed2c0f68ddf52ffd0c3f232dcf69ca339424e4c"},
+	EngineWaifu:    {Version: "3.0.0-fp16", SHA256: "f2f07c8ef458be294119b5e22ad8ffcc261f95b64607d539385381e064108556"},
+}
+
+// Present includes a previous version that can be updated or removed.
+func (m *Manager) Present(id EngineID) bool {
+	spec, ok := m.spec(id)
+	if !ok || m.root == "" {
+		return false
+	}
+	if _, ok := readManifest(m.engineDir(id), id); ok {
+		return true
+	}
+	dir, ok := m.legacyDir(spec)
+	return ok && len(spec.RequiredFiles) > 0 && validPluginFile(filepath.Join(dir, spec.RequiredFiles[0]))
+}
+
 // Installed 检查指定引擎是否完整可用，并返回路径与占用字节。
 func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 	if m.root == "" {
@@ -121,13 +157,15 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 		return EngineInstall{}, false
 	}
 	dir := m.engineDir(id)
-	raw, err := os.ReadFile(filepath.Join(dir, manifestName))
-	if err != nil {
-		return EngineInstall{}, false
-	}
-	var mf installManifest
-	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version ||
-		!strings.EqualFold(mf.SHA256, spec.SHA256) {
+	mf, ok := readManifest(dir, id)
+	legacy := false
+	if !ok {
+		dir, legacy = m.legacyDir(spec)
+		original := legacyComponents[id]
+		if !legacy || spec.Version != original.Version || spec.SHA256 != original.SHA256 {
+			return EngineInstall{}, false
+		}
+	} else if mf.Version != spec.Version || !strings.EqualFold(mf.SHA256, spec.SHA256) {
 		return EngineInstall{}, false
 	}
 	var exePath string
@@ -147,7 +185,16 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 			return EngineInstall{}, false
 		}
 	}
-	size := dirSize(dir)
+	var size int64
+	if legacy {
+		for _, name := range spec.RequiredFiles {
+			if info, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				size += info.Size()
+			}
+		}
+	} else {
+		size = dirSize(dir)
+	}
 	if id == EngineCoreMLWaifu {
 		size += dirSize(waifuCacheDir(m.root))
 	}
@@ -169,24 +216,30 @@ func (m *Manager) InstalledMap() map[EngineID]bool {
 	return out
 }
 
+// Models sharing DLLs must never replace or remove them during another install.
 func (m *Manager) acquire(id EngineID) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.busy[id] {
+	dep := m.catalog[id].RequiresEngine
+	if m.busy[id] || m.busy[dep] {
 		return false
 	}
 	m.busy[id] = true
+	if dep != "" {
+		m.busy[dep] = true
+	}
 	return true
 }
 
 func (m *Manager) release(id EngineID) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	delete(m.busy, id)
-	m.mu.Unlock()
+	delete(m.busy, m.catalog[id].RequiresEngine)
 }
 
 // Install 下载、校验并原子安装指定的超分引擎。
-func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done, total int64)) error {
+func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done, total int64)) (err error) {
 	if m.root == "" {
 		return ErrNoDirectory
 	}
@@ -203,6 +256,97 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 		return err
 	}
 
+	parts := []EngineSpec{spec}
+	if spec.RequiresEngine != "" {
+		dep, ok := m.spec(spec.RequiresEngine)
+		if !ok {
+			return ErrUnknownEngine
+		}
+		if _, ready := m.Installed(dep.ID); !ready {
+			parts = []EngineSpec{dep}
+			if _, ready := m.Installed(id); !ready {
+				parts = append(parts, spec)
+			}
+		}
+	}
+	var total, completed int64
+	for _, part := range parts {
+		total += part.ArchiveBytes
+	}
+	stages := make([]string, len(parts))
+	defer func() {
+		for _, dir := range stages {
+			if dir != "" {
+				os.RemoveAll(dir)
+			}
+		}
+	}()
+	// 同一批次中的运行时、模型和编译缓存均已提交后才可丢弃旧目录。
+	var finishes []func(bool) error
+	defer func() {
+		keep := err == nil
+		for i := len(finishes) - 1; i >= 0; i-- {
+			if finishErr := finishes[i](keep); finishErr != nil {
+				err = errors.Join(err, finishErr)
+			}
+		}
+	}()
+	for index, part := range parts {
+		dir, err := os.MkdirTemp(m.root, ".stage-"+string(part.ID)+"-*")
+		if err != nil {
+			return err
+		}
+
+		stages[index] = dir
+
+		total -= part.ArchiveBytes
+		var received int64
+		err = m.prepare(ctx, part, dir, func(done, size int64) {
+			received = done
+			if onProgress != nil {
+				onProgress(completed+done, completed+size+total)
+			}
+		})
+		if err != nil {
+			return err
+		}
+		if part.ID == EngineCoreMLWaifu && part.zipModel != nil {
+			// Core ML 必须在最终路径编译。升级时先保留旧缓存，失败时随模型一起回滚。
+			if _, ready := m.Installed(part.ID); !ready {
+				empty, makeErr := os.MkdirTemp(m.root, ".stage-coreml-cache-*")
+				if makeErr != nil {
+					return makeErr
+				}
+
+				finish, swapErr := swapDir(empty, waifuCacheDir(m.root), m.root, "coreml-cache")
+				if swapErr != nil {
+					os.RemoveAll(empty)
+					return swapErr
+				}
+				stages = append(stages, empty)
+				finishes = append(finishes, finish)
+			}
+			if err := prepareWaifu(ctx, dir, filepath.Join(dir, waifuFile)); err != nil {
+				return err
+			}
+		}
+		completed += received
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for i, part := range parts {
+		finish, err := swapDir(stages[i], m.engineDir(part.ID), m.root, string(part.ID))
+		if err != nil {
+			return err
+		}
+		finishes = append(finishes, finish)
+	}
+	return nil
+}
+
+func (m *Manager) prepare(ctx context.Context, spec EngineSpec, stageDir string, onProgress func(int64, int64)) error {
+	id := spec.ID
 	zipFile, err := os.CreateTemp(m.root, ".dl-"+string(id)+"-*.zip")
 	if err != nil {
 		return err
@@ -220,17 +364,6 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-
-	stageDir, err := os.MkdirTemp(m.root, ".stage-"+string(id)+"-*")
-	if err != nil {
-		return err
-	}
-	removeStage := true
-	defer func() {
-		if removeStage {
-			os.RemoveAll(stageDir)
-		}
-	}()
 
 	if spec.SingleFile != "" {
 		rel, ok := safeZipRel(spec.SingleFile, "")
@@ -261,34 +394,10 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 			return err
 		}
 	}
-	if spec.ID == EngineCoreMLWaifu && spec.zipModel != nil {
-		// A killed worker can leave a partially compiled cache without a manifest.
-		if _, ok := m.Installed(spec.ID); !ok {
-			cache := waifuCacheDir(m.root)
-			if err := os.RemoveAll(cache); err != nil {
-				return err
-			}
-			defer func() {
-				if removeStage {
-					os.RemoveAll(cache)
-				}
-			}()
-		}
-		if err := prepareWaifu(ctx, stageDir, filepath.Join(stageDir, waifuFile)); err != nil {
-			return err
-		}
-	}
-	if err := validateAndStamp(stageDir, spec); err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := swapDir(stageDir, m.engineDir(id), m.root, string(id)); err != nil {
-		return err
-	}
-	removeStage = false
-	return nil
+	return validateAndStamp(stageDir, spec)
 }
 
 // Uninstall 安全移除已安装的引擎目录。
@@ -304,6 +413,41 @@ func (m *Manager) Uninstall(id EngineID) error {
 	}
 	defer m.release(id)
 
+	for _, other := range m.catalog {
+		if other.RequiresEngine == id && m.Present(other.ID) {
+			return ErrInstallBusy
+		}
+	}
+	spec := m.catalog[id]
+	if err := m.removeComponent(spec); err != nil {
+		return err
+	}
+	if spec.RequiresEngine != "" {
+		for _, other := range m.catalog {
+			if other.RequiresEngine == spec.RequiresEngine && m.Present(other.ID) {
+				return nil
+			}
+		}
+		if dep, ok := m.spec(spec.RequiresEngine); ok {
+			return m.removeComponent(dep)
+		}
+	}
+	return nil
+}
+
+func (m *Manager) removeComponent(spec EngineSpec) error {
+	id := spec.ID
+	if dir, ok := m.legacyDir(spec); ok {
+		if id == EngineDirectML {
+			if err := os.RemoveAll(dir); err != nil {
+				return err
+			}
+		} else {
+			if err := os.Remove(filepath.Join(dir, spec.RequiredFiles[0])); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
 	if id == EngineCoreMLWaifu {
 		if err := os.RemoveAll(waifuCacheDir(m.root)); err != nil {
 			return err
@@ -315,11 +459,11 @@ func (m *Manager) Uninstall(id EngineID) error {
 	}
 	trash, err := os.MkdirTemp(m.root, ".trash-"+string(id)+"-*")
 	if err != nil {
-		return os.RemoveAll(target)
+		return err
 	}
 	os.Remove(trash)
 	if err := os.Rename(target, trash); err != nil {
-		return os.RemoveAll(target)
+		return err
 	}
 	return os.RemoveAll(trash)
 }
@@ -340,7 +484,7 @@ func (m *Manager) SweepStale() {
 			if _, known := m.spec(EngineCoreMLWaifu); !known {
 				continue
 			}
-			if _, installed := m.Installed(EngineCoreMLWaifu); installed {
+			if m.Present(EngineCoreMLWaifu) {
 				continue
 			}
 		} else if !strings.HasPrefix(name, ".dl-") && !strings.HasPrefix(name, ".stage-") &&
@@ -616,16 +760,16 @@ func validateAndStamp(stageDir string, spec EngineSpec) error {
 }
 
 // swapDir 用临时改名在 Windows 上实现原子替换目录；失败时尽可能恢复旧目录。
-func swapDir(stageDir, targetDir, root, id string) error {
+func swapDir(stageDir, targetDir, root, id string) (func(bool) error, error) {
 	var backupDir string
 	if _, err := os.Stat(targetDir); err == nil {
 		tmp, err := os.MkdirTemp(root, ".old-"+id+"-*")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		os.Remove(tmp)
 		if err := os.Rename(targetDir, tmp); err != nil {
-			return err
+			return nil, err
 		}
 		backupDir = tmp
 	}
@@ -633,12 +777,21 @@ func swapDir(stageDir, targetDir, root, id string) error {
 		if backupDir != "" {
 			_ = os.Rename(backupDir, targetDir)
 		}
-		return err
+		return nil, err
 	}
-	if backupDir != "" {
-		os.RemoveAll(backupDir)
-	}
-	return nil
+	return func(keep bool) error {
+		if !keep {
+			if err := os.Rename(targetDir, stageDir); err != nil {
+				return err
+			}
+			if backupDir != "" {
+				return os.Rename(backupDir, targetDir)
+			}
+		} else if backupDir != "" {
+			os.RemoveAll(backupDir)
+		}
+		return nil
+	}, nil
 }
 
 func dirSize(root string) int64 {

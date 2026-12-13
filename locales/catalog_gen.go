@@ -16451,13 +16451,13 @@ func (msgs Messages) ReaderUpscaleStatusHighRes() string {
 	return Catalog.Format(msgs.locale, "readerUpscaleStatusHighRes", nil)
 }
 
-// ReaderUpscaleStatusNoEngine says "未安装超分插件，仅做清晰缩放"
+// ReaderUpscaleStatusNoEngine says "未安装超分模型，仅做清晰缩放"
 // in the language the app shows.
 func ReaderUpscaleStatusNoEngine() string {
 	return i18n.Say(func(l string) string { return In(l).ReaderUpscaleStatusNoEngine() })
 }
 
-// ReaderUpscaleStatusNoEngine says "未安装超分插件，仅做清晰缩放"
+// ReaderUpscaleStatusNoEngine says "未安装超分模型，仅做清晰缩放"
 // in the language of msgs.
 func (msgs Messages) ReaderUpscaleStatusNoEngine() string {
 	return Catalog.Format(msgs.locale, "readerUpscaleStatusNoEngine", nil)
@@ -23723,13 +23723,13 @@ func (msgs Messages) SettingsUndo() string {
 	return Catalog.Format(msgs.locale, "settingsUndo", nil)
 }
 
-// SettingsUpscaleBusy says "该插件正在安装或卸载"
+// SettingsUpscaleBusy says "正在安装或卸载模型"
 // in the language the app shows.
 func SettingsUpscaleBusy() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleBusy() })
 }
 
-// SettingsUpscaleBusy says "该插件正在安装或卸载"
+// SettingsUpscaleBusy says "正在安装或卸载模型"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleBusy() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleBusy", nil)
@@ -23831,16 +23831,40 @@ func (msgs Messages) SettingsUpscaleDownloading(percent int) string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleDownloading", map[string]any{"percent": percent})
 }
 
-// SettingsUpscaleExplanation says "按需下载独立超分组件。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
+// SettingsUpscaleExplanation says "按需下载超分模型。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
 // in the language the app shows.
 func SettingsUpscaleExplanation() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleExplanation() })
 }
 
-// SettingsUpscaleExplanation says "按需下载独立超分组件。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
+// SettingsUpscaleExplanation says "按需下载超分模型。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleExplanation() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleExplanation", nil)
+}
+
+// SettingsUpscaleRuntime says "下载大小含共享 DirectML 运行时"
+// in the language the app shows.
+func SettingsUpscaleRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleRuntime() })
+}
+
+// SettingsUpscaleRuntime says "下载大小含共享 DirectML 运行时"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleRuntime() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleRuntime", nil)
+}
+
+// SettingsUpscaleUpdate says "更新（{size}）"
+// in the language the app shows.
+func SettingsUpscaleUpdate(size string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleUpdate(size) })
+}
+
+// SettingsUpscaleUpdate says "更新（{size}）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleUpdate(size string) string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleUpdate", map[string]any{"size": size})
 }
 
 // SettingsUpscaleInstall says "下载安装（{size}）"
@@ -23879,25 +23903,25 @@ func (msgs Messages) SettingsUpscaleModelWaifu2xV3Art() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelWaifu2xV3Art", nil)
 }
 
-// SettingsUpscaleNoDirectory says "找不到本机缓存位置，超分插件不可用"
+// SettingsUpscaleNoDirectory says "找不到本机缓存位置，超分模型不可用"
 // in the language the app shows.
 func SettingsUpscaleNoDirectory() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleNoDirectory() })
 }
 
-// SettingsUpscaleNoDirectory says "找不到本机缓存位置，超分插件不可用"
+// SettingsUpscaleNoDirectory says "找不到本机缓存位置，超分模型不可用"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleNoDirectory() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleNoDirectory", nil)
 }
 
-// SettingsUpscaleSection says "超分插件（可选）"
+// SettingsUpscaleSection says "超分模型"
 // in the language the app shows.
 func SettingsUpscaleSection() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleSection() })
 }
 
-// SettingsUpscaleSection says "超分插件（可选）"
+// SettingsUpscaleSection says "超分模型"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleSection() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleSection", nil)
@@ -29651,18 +29675,6 @@ func (msgs Messages) ReaderEnhanceAI() string {
 	return Catalog.Format(msgs.locale, "readerEnhanceAI", nil)
 }
 
-// SettingsUpscaleEngineCoreML says "轻量超分模型（IllustrationJaNai SPAN）"
-// in the language the app shows.
-func SettingsUpscaleEngineCoreML() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreML() })
-}
-
-// SettingsUpscaleEngineCoreML says "轻量超分模型（IllustrationJaNai SPAN）"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleEngineCoreML() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreML", nil)
-}
-
 // SettingsUpscaleEngineCoreMLHint says "通过 Apple 神经网络引擎加速，适用于黑白与彩色页面"
 // in the language the app shows.
 func SettingsUpscaleEngineCoreMLHint() string {
@@ -29673,18 +29685,6 @@ func SettingsUpscaleEngineCoreMLHint() string {
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleEngineCoreMLHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLHint", nil)
-}
-
-// SettingsUpscaleEngineCoreMLWaifu says "均衡超分模型（Waifu2x V3 Art）"
-// in the language the app shows.
-func SettingsUpscaleEngineCoreMLWaifu() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineCoreMLWaifu() })
-}
-
-// SettingsUpscaleEngineCoreMLWaifu says "均衡超分模型（Waifu2x V3 Art）"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleEngineCoreMLWaifu() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleEngineCoreMLWaifu", nil)
 }
 
 // SettingsUpscaleEngineCoreMLWaifuHint says "通过 Apple 神经网络引擎加速，安装时将在本机编译模型"
@@ -29711,49 +29711,13 @@ func (msgs Messages) SettingsUpscaleCompiling() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleCompiling", nil)
 }
 
-// SettingsUpscaleEngineDirectML says "基础超分引擎（DirectML）"
-// in the language the app shows.
-func SettingsUpscaleEngineDirectML() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineDirectML() })
-}
-
-// SettingsUpscaleEngineDirectML says "基础超分引擎（DirectML）"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleEngineDirectML() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleEngineDirectML", nil)
-}
-
-// SettingsUpscaleEngineDirectMLHint says "内置轻量档（IllustrationJaNai SPAN）与默认均衡档（Waifu2x V3 Art），黑白与彩色通用"
-// in the language the app shows.
-func SettingsUpscaleEngineDirectMLHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineDirectMLHint() })
-}
-
-// SettingsUpscaleEngineDirectMLHint says "内置轻量档（IllustrationJaNai SPAN）与默认均衡档（Waifu2x V3 Art），黑白与彩色通用"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleEngineDirectMLHint() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleEngineDirectMLHint", nil)
-}
-
-// SettingsUpscaleEngineAnimeSharpV4 says "极高画质模型（AnimeSharpV4）"
-// in the language the app shows.
-func SettingsUpscaleEngineAnimeSharpV4() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineAnimeSharpV4() })
-}
-
-// SettingsUpscaleEngineAnimeSharpV4 says "极高画质模型（AnimeSharpV4）"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleEngineAnimeSharpV4() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleEngineAnimeSharpV4", nil)
-}
-
-// SettingsUpscaleEngineAnimeSharpV4Hint says "独立按需下载，适合精细纹理与重度压缩彩页；需先安装基础超分引擎"
+// SettingsUpscaleEngineAnimeSharpV4Hint says "适合精细纹理与重度压缩彩页"
 // in the language the app shows.
 func SettingsUpscaleEngineAnimeSharpV4Hint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleEngineAnimeSharpV4Hint() })
 }
 
-// SettingsUpscaleEngineAnimeSharpV4Hint says "独立按需下载，适合精细纹理与重度压缩彩页；需先安装基础超分引擎"
+// SettingsUpscaleEngineAnimeSharpV4Hint says "适合精细纹理与重度压缩彩页"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleEngineAnimeSharpV4Hint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineAnimeSharpV4Hint", nil)
@@ -29771,13 +29735,13 @@ func (msgs Messages) SettingsUpscaleModel() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModel", nil)
 }
 
-// SettingsUpscaleModelHint says "黑白与彩色共用；安装极高画质模型后可切换第三档"
+// SettingsUpscaleModelHint says "黑白与彩色页面共用"
 // in the language the app shows.
 func SettingsUpscaleModelHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleModelHint() })
 }
 
-// SettingsUpscaleModelHint says "黑白与彩色共用；安装极高画质模型后可切换第三档"
+// SettingsUpscaleModelHint says "黑白与彩色页面共用"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleModelHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelHint", nil)
@@ -29807,28 +29771,16 @@ func (msgs Messages) SettingsUpscaleModelWaifu2xV3ArtDefault() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelWaifu2xV3ArtDefault", nil)
 }
 
-// SettingsUpscaleModelAnimeSharpV4 says "极高画质 · AnimeSharpV4 RCAN 2x"
+// SettingsUpscaleModelAnimeSharpV4 says "极高画质 · AnimeSharp V4 RCAN 2x"
 // in the language the app shows.
 func SettingsUpscaleModelAnimeSharpV4() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleModelAnimeSharpV4() })
 }
 
-// SettingsUpscaleModelAnimeSharpV4 says "极高画质 · AnimeSharpV4 RCAN 2x"
+// SettingsUpscaleModelAnimeSharpV4 says "极高画质 · AnimeSharp V4 RCAN 2x"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleModelAnimeSharpV4() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelAnimeSharpV4", nil)
-}
-
-// SettingsUpscaleRequiresBase says "需先安装基础超分引擎"
-// in the language the app shows.
-func SettingsUpscaleRequiresBase() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleRequiresBase() })
-}
-
-// SettingsUpscaleRequiresBase says "需先安装基础超分引擎"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleRequiresBase() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleRequiresBase", nil)
 }
 
 // LabNavOptics says "液态玻璃光学"

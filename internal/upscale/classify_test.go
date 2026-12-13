@@ -26,8 +26,8 @@ func TestAnalyzeDimensionsAndTranslucent(t *testing.T) {
 }
 
 func TestRouteAutoAndModelTiers(t *testing.T) {
-	baseOnly := map[EngineID]bool{EngineDirectML: true}
-	both := map[EngineID]bool{EngineDirectML: true, EngineAnimeSharpV4: true}
+	baseOnly := map[EngineID]bool{EngineDirectML: true, EngineSpan: true, EngineWaifu: true}
+	both := map[EngineID]bool{EngineDirectML: true, EngineSpan: true, EngineWaifu: true, EngineAnimeSharpV4: true}
 	addonOnly := map[EngineID]bool{EngineAnimeSharpV4: true}
 	none := map[EngineID]bool{}
 
