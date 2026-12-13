@@ -32783,13 +32783,13 @@ func (msgs Messages) TouchBarOff() string {
 	return Catalog.Format(msgs.locale, "touchBarOff", nil)
 }
 
-// TouchBarSharedHint says "触控栏设为「展开的控制条」时不显示。"
+// TouchBarSharedHint says "触控栏设为「展开的控制条」时按整条显示。"
 // in the language the app shows.
 func TouchBarSharedHint() string {
 	return i18n.Say(func(l string) string { return In(l).TouchBarSharedHint() })
 }
 
-// TouchBarSharedHint says "触控栏设为「展开的控制条」时不显示。"
+// TouchBarSharedHint says "触控栏设为「展开的控制条」时按整条显示。"
 // in the language of msgs.
 func (msgs Messages) TouchBarSharedHint() string {
 	return Catalog.Format(msgs.locale, "touchBarSharedHint", nil)
