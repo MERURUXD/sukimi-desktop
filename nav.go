@@ -39,6 +39,8 @@ var navThemes = map[*ui.Theme]*ui.Theme{
 func navTheme(t *ui.Theme) *ui.Theme {
 	n := *t
 	n.AccentText = t.Text
+	// 详情封面的颜色会透过侧栏，悬停层也要让这层底色透出来。
+	n.SurfaceHover = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.13, 0.08))
 	return &n
 }
 

@@ -22,24 +22,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
 	p := pos - zoom*up*smoothstep(0.0, r*0.68, depth)
 	p -= n*bevel*(0.30+1.35*up)*smoothstep(0.0, r*0.26, depth)
-	c := backdropSample(p).rgb
-	// 同一层包含底轨和已切色的文字，只对接近底轨的颜色提亮。
+	src := backdropSample(p)
+	c := src.rgb
+	// 形变遮罩内只能取到半透明底轨与文字。保留透射率，交给父层合成真实面板。
 	y := dot(c, vec3(0.2126, 0.7152, 0.0722))
-	wash := (0.145-0.045*up)*(1.0-smoothstep(0.28, 0.70, y))
+	// 半透明底轨在镜片下面已经绘制过，扣除重复叠加的白色。
+	wash := (0.145-0.045*up-0.045*(1.0-src.a))*(1.0-smoothstep(0.28, 0.70, y))
 	if Light {
-		wash = (0.79-0.22*up)*smoothstep(0.38, 0.86, y)
+		wash = (0.79-0.22*up)*smoothstep(0.38, 0.86, y+1.0-src.a)
 	}
 	c = mix(c, vec3(1.0), wash)
-	// 深色轨道上固定的白色反光会显成两段亮弧，靠折射与轻微的明度变化表现曲面。
-	if Light {
-		angle := dot(n, vec2(-0.72, -0.694))
-		shine := pow(abs(angle), 6.0)*smoothstep(0.08, 0.6, abs(n.x))
-		edge := exp(-1.28*max(depth-0.25, 0.0))
-		c *= 1.0 - (0.029+0.020*up)*bevel*(1.0-shine)
-		c += vec3(0.085*shine*edge)
-		c = mix(c, vec3(1.0), shine*edge*(0.22+0.29*up))
-	} else {
-		c *= 1.0 - 0.045*bevel
-	}
-	return vec4(c*aa, aa)
+	alpha := mix(src.a, 1.0, wash)
+	// 两种主题都只靠柔和的明度变化表现曲面，避免固定的亮弧。
+	c *= 1.0 - mix(0.045, 0.025, smoothstep(0.28, 0.70, y))*bevel
+	return vec4(c*aa, alpha*aa)
 }

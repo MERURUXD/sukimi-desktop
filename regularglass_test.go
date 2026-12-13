@@ -232,3 +232,57 @@ func TestRegularInkIgnoresThinLine(t *testing.T) {
 		}
 	}
 }
+
+func TestRegularGlassNearWhiteOutline(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	sampleGlassPoints(t, image.Pt(70, 20), image.Pt(70, 38))
+	im := renderGlass(false, flatBack(style.RGB(250, 250, 250)), liquid{interactive: true, role: glassClear}, ui.Rect{X: 20, Y: 20, W: 100, H: 36})
+	center, rim := int(pixelAt(im, 70, 38).R), int(pixelAt(im, 70, 20).R)
+	if center-rim < 12 || rim < 210 {
+		t.Errorf("近白卡片上按钮中心 %d，轮廓 %d", center, rim)
+	}
+}
+
+func TestSidebarHoverTranslucent(t *testing.T) {
+	for theme, nav := range navThemes {
+		if a := nav.SurfaceHover.A; a <= 0 || a >= navSelected(theme).A {
+			t.Errorf("深色=%v，悬停底色应比选中底色更透明，得到 %v", theme.Dark, nav.SurfaceHover)
+		}
+	}
+}
+
+func TestRegularGlassMaskedControls(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	sampleGlassPoints(t, image.Pt(24, 16), image.Pt(72, 16))
+	for _, bg := range []uint8{55, 210} {
+		dark := bg == 55
+		render := func(mask bool) [2]int {
+			tt := ui.NewTesterWith(func() {
+				ui.Box().Style(style.Width(96), style.Height(32), style.Background(style.RGB(bg, bg, bg))).Children(func() {
+					el := ui.Box().Style(style.Width(96), style.Height(32))
+					if mask {
+						el.Effect(morphMaskEffect{Platter: ui.Rect{W: 96, H: 32}, Alpha: 1, Zoom: 1})
+					}
+					el.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+						track := ui.Rect{W: 48, H: 32}
+						p.Fill(track, tabsTrackColor(p.Theme()), 16)
+						paintRegularTabsLens(p, track, 0)
+						liquid{interactive: true, role: glassClear}.PaintMaterial(p, ui.Rect{X: 48, W: 48, H: 32}, [4]float32{16, 16, 16, 16})
+					})
+				})
+			}, 96, 32, ui.TesterOptions{Dark: dark})
+			defer tt.Close()
+			im := tt.Image()
+			scale := im.Bounds().Dx() / 96
+			return [2]int{int(im.RGBAAt(24*scale, 16*scale).G), int(im.RGBAAt(72*scale, 16*scale).G)}
+		}
+		idle, moving := render(false), render(true)
+		for i, name := range []string{"分段", "按钮"} {
+			if d := moving[i] - idle[i]; moving[i] <= int(bg) || d < -20 || d > 20 {
+				t.Errorf("深色=%v，%s 底色 %d，静止 %d，遮罩内 %d", dark, name, bg, idle[i], moving[i])
+			}
+		}
+	}
+}
