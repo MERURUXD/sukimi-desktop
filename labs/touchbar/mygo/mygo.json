@@ -1,0 +1,7 @@
+{
+  "name": "TouchBarMyGo",
+  "slug": "touchbar-mygo",
+  "identifier": "io.github.meruruxd.sukimi.touchbarlab",
+  "version": "0.0.1",
+  "out": "../../../build/touchbarlab/mygo"
+}
