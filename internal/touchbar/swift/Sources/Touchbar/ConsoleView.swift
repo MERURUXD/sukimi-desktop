@@ -546,7 +546,7 @@ final class ConsoleView: Flipped {
     override func accessibilityChildren() -> [Any]? {
         guard let scene else { return [] }
         return scene.hits.filter { !$0.label.isEmpty }.map { h -> NSAccessibilityElement in
-            let el = NSAccessibilityElement()
+            let el = ActionElement()
             el.setAccessibilityParent(self)
             el.setAccessibilityLabel(h.label)
             el.setAccessibilityFrameInParentSpace(CGRect(x: h.rect.minX, y: bounds.height - h.rect.maxY, width: h.rect.width, height: h.rect.height))
@@ -556,9 +556,19 @@ final class ConsoleView: Flipped {
             case .slider:
                 el.setAccessibilityRole(.slider)
                 if let state, case .ruler(let d)? = h.action {
-                    el.setAccessibilityValue(Int((ui.dial ?? Double(d.value(state))).rounded()))
+                    let v = Int((ui.dial ?? Double(d.value(state))).rounded())
+                    el.setAccessibilityValue(v)
+                    // 读屏调值按 5 一档，同刻度尺吸附
+                    el.adjust = { [weak self] dir in
+                        let next = min(d.range.upperBound, max(d.range.lowerBound, notch(Double(v)) + 5 * dir))
+                        self?.emit(Intent.set(d.setting, value: next))
+                    }
                 } else if let state {
                     el.setAccessibilityValue(state.firstPage)
+                    el.adjust = { [weak self] dir in
+                        let next = min(state.pageCount, max(1, (dir > 0 ? state.lastPage : state.firstPage) + dir))
+                        if !(state.firstPage...state.lastPage).contains(next) { self?.emit(Intent.of(.jump, next)) }
+                    }
                 }
             case .radio(let on):
                 el.setAccessibilityRole(.radioButton)
@@ -566,6 +576,9 @@ final class ConsoleView: Flipped {
             case .toggle(let on):
                 el.setAccessibilityRole(.checkBox)
                 el.setAccessibilityValue(on ? 1 : 0)
+            }
+            if h.role != .slider, let action = h.action {
+                el.press = { [weak self] in self?.perform(action) }
             }
             return el
         }
@@ -580,3 +593,27 @@ extension Block {
 
 /// 刻度尺拖动中按 5 一档预览，同主窗口的滑条：主程序每收到一档都要重做窗口里的几页，逐个整数发太密。
 private func notch(_ v: Double) -> Int { Int((v / 5).rounded()) * 5 }
+
+/// 读屏能按下、能调值的元素：触摸之外的另一条路，动作与点按、拖动走同一套。
+private final class ActionElement: NSAccessibilityElement {
+    var press: (() -> Void)?
+    var adjust: ((Int) -> Void)?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let press else { return false }
+        press()
+        return true
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        guard let adjust else { return false }
+        adjust(1)
+        return true
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        guard let adjust else { return false }
+        adjust(-1)
+        return true
+    }
+}
