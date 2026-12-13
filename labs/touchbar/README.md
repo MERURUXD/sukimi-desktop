@@ -32,12 +32,15 @@ go run ./labs/touchbar -mygo -capture build/touchbarlab/mygo-capture
 
 `-only I,M6` 只跑 id 以这些前缀开头的实验。截屏借用终端的屏幕录制授权。
 
+`T` 组用私有 API 接管整条 Touch Bar（`presentSystemModalTouchBar`），在任何显示方式下都能出来，不需要 `-app-controls`。接管期间控制条按键不可用，退出 Lab 即归还。
+
 ## 代码
 
 | 路径 | 内容 |
 |---|---|
 | `Sources/Lab.swift` | 实验的数据形状（`Scenario` / `Stage` / `Step`）、窗口、记录与自动模式 |
 | `Sources/Surfaces.swift` | 可复用的底件：定宽画布、CADisplayLink 视图、Metal 视图、帧节拍统计 |
+| `Sources/Takeover.swift` | 私有 API 接管的封装 `SystemModal` 与 `T` 组实验 |
 | `Sources/Input.swift` | 原始触摸记录器 `TouchSurface`、分页轨道 `PageTrack`、原生滑块的松手探针 |
 | 其余 `Sources/*.swift` | 每个文件一组实验 |
 | `main.go`、`sheet.go` | 构建、驱动、截屏、系统进程占用、拼图 |

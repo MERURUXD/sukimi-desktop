@@ -26,7 +26,7 @@ struct Step {
 
 let labGroups: [[Scenario]] = [
     layoutScenarios, controlScenarios, renderingScenarios, materialScenarios,
-    inputScenarios, dynamicScenarios, perfScenarios, systemScenarios,
+    inputScenarios, dynamicScenarios, perfScenarios, systemScenarios, takeoverScenarios,
 ]
 
 // MARK: - 构造辅助

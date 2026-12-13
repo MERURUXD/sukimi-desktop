@@ -216,7 +216,7 @@ private final class ProbeSlider: NSSlider {
     }
 }
 
-private final class ProbeSliderTarget: NSObject {
+final class ProbeSliderTarget: NSObject {
     var log: ((String, [String: Any]) -> Void)?
     @objc func moved(_ item: NSSliderTouchBarItem) {
         log?("slider.action", ["value": item.doubleValue, "currentEvent": NSApp.currentEvent.map { Int($0.type.rawValue) } ?? -1])
