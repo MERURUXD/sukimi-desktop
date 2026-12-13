@@ -187,6 +187,11 @@ type app struct {
 	readerTab       int    // 阅读设置停在哪一栏，下次打开仍在这一栏
 	windowAway      bool   // 窗口藏到托盘或最小化了
 	touchBar        *touchBarLink
+	barHomeID       int
+	barChapterID    int
+	barBlocked      bool
+	barPreview      *ui.Signal[string]
+	barSearch       *ui.Signal[bool]
 	entry           string // 进阅读器时点的入口
 	doors           map[string]readerDoor
 	motion          *readerMotion
@@ -305,6 +310,7 @@ func (a *app) resetSession() {
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.homePage = nil
+	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
@@ -530,11 +536,17 @@ func (a *app) view() {
 			}
 		})
 		a.toastView()
+		ui.Watch(epoch.Get, func(_, _ int) {
+			if a.screen != screenMain && a.shell.touchBar != nil {
+				a.syncTouchBar()
+			}
+		})
 	})
 }
 
 // 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
 func (a *app) mainView() {
+	watchBar := a.prepareBrowseBar()
 	type navState struct {
 		section    string
 		tab        string
@@ -556,28 +568,7 @@ func (a *app) mainView() {
 	})
 
 	ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
-	ui.Shortcut(0, ui.KeyEscape, act(func() {
-		if a.section == sectionSettings {
-			a.settingsBackStep()
-			return
-		}
-		if d := a.shownDetail(); d != nil {
-			if !d.sheet && !d.zoom {
-				a.detailEscape()
-			}
-			return
-		}
-		switch {
-		case a.section == sectionLib && a.picking:
-			a.togglePicking()
-		case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
-			a.homePage.drag.gesture = homeSpent // 拎着时 Esc 只放回原位
-		case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":
-			a.homePage.toggleHomeEdit()
-		case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():
-			a.homePage.week.closeTray()
-		}
-	}))
+	ui.Shortcut(0, ui.KeyEscape, act(a.mainEscape))
 	onBack(func() {
 		switch {
 		case a.section == sectionSettings:
@@ -693,5 +684,34 @@ func (a *app) mainView() {
 		a.menuView(0, 0)
 		a.readerCover(0, 0)
 		a.shiftCover()
+		if a.shell.touchBar != nil {
+			barScrubOverlay(func() bool { return a.barPreview.Get() != "" }, a.barPreview.Get)
+		}
 	})
+	if watchBar != nil {
+		watchBar()
+	}
+}
+
+func (a *app) mainEscape() {
+	if a.section == sectionSettings {
+		a.settingsBackStep()
+		return
+	}
+	if d := a.shownDetail(); d != nil {
+		if !d.sheet && !d.zoom {
+			a.detailEscape()
+		}
+		return
+	}
+	switch {
+	case a.section == sectionLib && a.picking:
+		a.togglePicking()
+	case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
+		a.homePage.drag.gesture = homeSpent // 拎着时 Esc 只放回原位
+	case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":
+		a.homePage.toggleHomeEdit()
+	case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():
+		a.homePage.week.closeTray()
+	}
 }

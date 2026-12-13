@@ -239,6 +239,15 @@ enum Paint {
 
     static func counter(_ t: Track) {
         let f = t.counterFrame
+        if t.browse {
+            let count = string(t.counter, 11, .semibold, .white(0.8), mono: true, align: .right)
+            let w = min(f.width * 0.48, ceil(count.size().width))
+            let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+            count.draw(with: CGRect(x: f.maxX - w, y: 3, width: w, height: 15), options: options)
+            string(t.chapter, 12, .medium, .white(1)).draw(
+                with: CGRect(x: f.minX, y: 2, width: f.width - w - 6, height: 17), options: options)
+            return
+        }
         let align: NSTextAlignment = t.alignRight ? .right : .left
         let top = string(t.counter, 12, .semibold, .white(1), mono: true, align: align)
         let sub = string(t.chapter, 8.5, .regular, .white(0.55), align: align)

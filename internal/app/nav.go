@@ -121,6 +121,14 @@ func (a *app) globalSearch() {
 	row, in := kitTextInput(&a.searchInput, o)
 	row.Style(style.Margin(10, navInset-1, 4, navInset-1))
 	in.OnSubmit(act(a.startSearch))
+	if a.barSearch != nil {
+		ui.Watch(a.barSearch.Get, func(want, _ bool) {
+			if want {
+				a.barSearch.Set(false)
+				in.Focus()
+			}
+		})
+	}
 }
 
 // ui.Sidebar 会滚动，内部 Spacer 撑不开，按容器高度定 MinHeight 让底行落到底部；

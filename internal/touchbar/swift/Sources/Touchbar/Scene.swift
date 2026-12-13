@@ -77,6 +77,8 @@ struct Scrub: Equatable {
 
 /// 只属于栏的临时状态，不经主程序。
 struct Transient: Equatable {
+    var browsePage = 0
+    var browsePosition: Int?
     var panel: Panel?
     var scrub: Scrub?
     /// 刻度尺拖动与吸附期间的读数；其余时候读 State。
@@ -143,6 +145,7 @@ struct Track: Equatable {
     var bars: [Stroke]
     var dots: [Stroke]
     var needle: Stroke?
+    var browse = false
 }
 
 struct Lens: Equatable {
@@ -201,6 +204,8 @@ struct Spec: Equatable {
 }
 
 enum Action: Equatable {
+    case browsePage(Int)
+    case browseTrack(Int)
     case emit(Intent)
     case show(Panel?)
     case jumpMark(Int)
@@ -308,12 +313,12 @@ extension State {
 
 extension Intent {
     /// 不带设置项的意图；setting 占位，主程序只在 Set 时读它。
-    static func of(_ k: Kind, _ v: Int = 0) -> Intent { Intent(kind: k, setting: .setMode, value: v, text: "", on: false) }
+    static func of(_ k: Kind, _ v: Int = 0) -> Intent { Intent(kind: k, position: 0, setting: .setMode, value: v, text: "", on: false) }
     static func preview(_ s: Setting, value: Int) -> Intent {
-        Intent(kind: .preview, setting: s, value: value, text: "", on: false)
+        Intent(kind: .preview, position: 0, setting: s, value: value, text: "", on: false)
     }
     static func set(_ s: Setting, value: Int = 0, text: String = "", on: Bool = false) -> Intent {
-        Intent(kind: .set, setting: s, value: value, text: text, on: on)
+        Intent(kind: .set, position: 0, setting: s, value: value, text: text, on: on)
     }
 }
 
@@ -346,7 +351,7 @@ extension Scene {
     static let rulerUnit: CGFloat = 5
 }
 
-private struct Builder {
+struct Builder {
     let s: State
     let ui: Transient
     let env: Env
@@ -376,8 +381,11 @@ private struct Builder {
     mutating func pill(_ key: String, _ x: CGFloat, _ w: CGFloat, group: Group = .panel, fill: Fill = .key,
                        _ content: Content, action: Action?, label: String, role: Role = .button, alpha: CGFloat = 1) {
         let f = CGRect(x: x, y: 0, width: w, height: 30)
+        // 进度刷新也会更换 browseID。绘制层沿用原块，读屏动作必须随版本失效。
+        let prefix = scene.dial?.chipKey ?? s.browseID
+        let hitKey = prefix.isEmpty ? key : "\(prefix).\(key)"
         add(Spec(key: key, frame: f, group: group, fill: fill, alpha: alpha, content: content),
-            hit: Hit(key: scene.dial.map { "\($0.chipKey).\(key)" } ?? key, rect: f, radius: 6, action: action, label: label, role: role))
+            hit: Hit(key: hitKey, rect: f, radius: 6, action: action, label: label, role: role))
     }
 
     mutating func build() {
@@ -385,8 +393,9 @@ private struct Builder {
             let f = CGRect(x: 0, y: 0, width: 64, height: 30)
             add(Spec(key: "esc", frame: f, group: .esc, fill: .solid(.hex(0x3A3A3C)),
                      content: .label(Label(pieces: [text("esc", 13, .regular)]))),
-                hit: Hit(key: "esc", rect: f, radius: 6, action: .emit(.of(.escape)), label: "esc"))
+                hit: Hit(key: s.browseID.isEmpty ? "esc" : "\(s.browseID).esc", rect: f, radius: 6, action: .emit(s.intent(.escape)), label: "esc"))
         }
+        if !s.browseID.isEmpty { return browse() }
         if let p = ui.panel { panel(p) } else { reading() }
         tools()
     }

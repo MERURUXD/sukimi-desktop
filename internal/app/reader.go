@@ -1216,12 +1216,6 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
-	// 建好时推一次，此后每次状态变化都推；推什么只看阅读器的字段，不让本视图跟着读到的信号重建
-	ui.Effect(func() {
-		epoch.Get()
-		ui.Untrack(func() struct{} { a.pushTouchBar(); return struct{}{} })
-	})
-
 	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
 	place := func(v ui.Size) {
 		if v.Width > 0 && v.Height > 0 {

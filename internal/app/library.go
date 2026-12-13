@@ -1398,14 +1398,7 @@ func (a *app) libraryIsland() {
 					label: tb.label(m),
 					on:    tb.id == a.shelf.category,
 					do: func() {
-						a.shelf.category = tb.id
-						a.shelfScrollTop()
-						switch a.shelf.category {
-						case laterCategory:
-							a.loadMarks(marks.Later)
-						case favoriteCategory:
-							a.loadMarks(marks.Favorite)
-						}
+						a.selectShelfCategory(tb.id)
 					},
 				}
 			}
@@ -1443,6 +1436,17 @@ const (
 	shelfToolsFixedW = searchMinW + 3*ctrlH + 4*8
 )
 
+func (a *app) selectShelfCategory(id int) {
+	a.shelf.category = id
+	a.shelfScrollTop()
+	switch a.shelf.category {
+	case laterCategory:
+		a.loadMarks(marks.Later)
+	case favoriteCategory:
+		a.loadMarks(marks.Favorite)
+	}
+}
+
 func (a *app) libraryTabs() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -1474,14 +1478,7 @@ func (a *app) libraryTabs() {
 				if sel < 0 || sel >= len(tabs) || tabs[sel].id == a.shelf.category {
 					return
 				}
-				a.shelf.category = tabs[sel].id
-				a.shelfScrollTop()
-				switch a.shelf.category {
-				case laterCategory:
-					a.loadMarks(marks.Later)
-				case favoriteCategory:
-					a.loadMarks(marks.Favorite)
-				}
+				a.selectShelfCategory(tabs[sel].id)
 				touch()
 			})
 		})
@@ -1526,34 +1523,7 @@ func (a *app) libraryTools() (sortW func() float32) {
 		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(face)
 	}
 	a.choiceMenuLive("sort", sort, style.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, hovered: &sortHov, glyph: glyph}, func() []menuChoice {
-		ls := librarySorts[sortIndex(a.shelf.sort)]
-		var items []menuChoice
-		for _, sr := range librarySorts {
-			sr := sr
-			items = append(items, menuChoice{label: librarySortLabel(m, sr.key), on: sr.key == ls.key, do: func() {
-				a.shelf.sort, a.shelf.desc = sr.key, sr.desc
-				a.saveSort()
-			}})
-		}
-		for _, dir := range []struct {
-			label string
-			desc  bool
-		}{{m.LibrarySortAscending(), false}, {m.LibrarySortDescending(), true}} {
-			dir := dir
-			items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
-				a.shelf.desc = dir.desc
-				a.saveSort()
-			}})
-		}
-		if a.marksReady(marks.Favorite) {
-			on := a.cfg.favoriteFirst()
-			items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
-				a.cfg.FavoriteFirst = onOff(!on)
-				a.saveConfig()
-				a.libraryRev++
-			}})
-		}
-		return items
+		return a.librarySortChoices(m)
 	})
 	a.filterButton()
 	multi := iconPill(m.LibraryMultiSelect(), iconMulti).Checked(live(func() bool { return a.picking })).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
@@ -1572,6 +1542,37 @@ func (a *app) libraryTools() (sortW func() float32) {
 		a.say(m.LibraryCheckUpdatesStarted())
 	}))
 	return sortW
+}
+
+func (a *app) librarySortChoices(m locales.Messages) []menuChoice {
+	ls := librarySorts[sortIndex(a.shelf.sort)]
+	var items []menuChoice
+	for _, sr := range librarySorts {
+		sr := sr
+		items = append(items, menuChoice{label: librarySortLabel(m, sr.key), on: sr.key == ls.key, do: func() {
+			a.shelf.sort, a.shelf.desc = sr.key, sr.desc
+			a.saveSort()
+		}})
+	}
+	for _, dir := range []struct {
+		label string
+		desc  bool
+	}{{m.LibrarySortAscending(), false}, {m.LibrarySortDescending(), true}} {
+		dir := dir
+		items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
+			a.shelf.desc = dir.desc
+			a.saveSort()
+		}})
+	}
+	if a.marksReady(marks.Favorite) {
+		on := a.cfg.favoriteFirst()
+		items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
+			a.cfg.FavoriteFirst = onOff(!on)
+			a.saveConfig()
+			a.libraryRev++
+		}})
+	}
+	return items
 }
 
 // 仅持久化排序，分类与筛选不保存。

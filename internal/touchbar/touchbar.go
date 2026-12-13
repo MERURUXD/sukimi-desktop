@@ -1,5 +1,5 @@
-// Package touchbar 把阅读器的控制台放到 Touch Bar 上：栏的绘制、触摸、动效和何时让出整条在 swift/，
-// 阅读器的状态和动作在主程序。接口按「推状态、收意图」：主程序每次推完整的 State，栏上拖动中的预览不经主程序来回，
+// Package touchbar 把应用控制台放到 Touch Bar 上：栏的绘制、触摸、动效和何时让出整条在 swift/，
+// 页面的状态和动作在主程序。接口按「推状态、收意图」：主程序每次推完整的 State，栏上拖动中的预览不经主程序来回，
 // 松手才发 Intent。
 //
 // 其余平台没有实现，NewBar 返回 errors.ErrUnsupported。生成文件用 go tool mygo generate 更新。
@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// Bar 是阅读器的 Touch Bar 控制台。
+// Bar 是应用的 Touch Bar 控制台。
 //
 //mygo:native
 //mygo:mainthread
@@ -39,6 +39,9 @@ const (
 // State 是控制台要显示的一切。页码从 1 起，都按正读的这一话算。
 type State struct {
 	Placement Placement
+	// BrowseID 非空时显示浏览控件。意图带回同一个标识，避免切页后操作新的对象。
+	BrowseID string
+	Controls []Control
 	// Suspended 为真时暂时把整条还给系统（如换话菜单的搜索框要显示输入法候选），为假时再占回。
 	Suspended bool
 
@@ -78,6 +81,20 @@ type State struct {
 	// OnAccent 是强调色上的文字色。
 	OnAccent uint32
 	Text     Labels
+}
+
+// Control 是浏览页上的一项。轨道的 Current 和回传的 Position 均从 0 起。
+type Control struct {
+	Kind, Label       string
+	Selected, Enabled bool
+	Current, Total    int
+	Labels            []string
+	// Chapters 与章节标签一一对应，日期和分类轨道留空。
+	Chapters []ChapterState
+}
+
+type ChapterState struct {
+	Read, Started, Downloaded, Bookmarked bool
 }
 
 // Mark 是一个页书签。
@@ -125,6 +142,8 @@ type Labels struct {
 type Kind string
 
 const (
+	Browse        Kind = "browse"
+	BrowsePreview Kind = "browsePreview"
 	// Jump 跳到 Value 页（松手提交）。
 	Jump Kind = "jump"
 	// Scrub 是按住页轨时指着的页 Value，主窗口只显示页码；Value 为 0 表示松手或取消。
@@ -162,9 +181,10 @@ const (
 
 // Intent 是用户在栏上做的一件事。
 type Intent struct {
-	Kind    Kind
-	Setting Setting
-	Value   int
-	Text    string
-	On      bool
+	Kind     Kind
+	Position int
+	Setting  Setting
+	Value    int
+	Text     string
+	On       bool
 }

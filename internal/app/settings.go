@@ -268,6 +268,13 @@ func (a *app) generalSettings() {
 	if a.hasLanguagePicker() {
 		settingsSection("", "", func() { a.languageSetting() })
 	}
+	if a.shell.touchBar != nil {
+		settingsSection("", "", func() {
+			a.settingPickLive("settings-browse-touchbar", m.TouchBarBrowseSetting(), m.TouchBarSharedHint(),
+				func() [][2]string { return pairs(readerTouchBarOptions(m)) },
+				live(a.cfg.browseTouchBar), nil, a.setBrowseTouchBar)
+		})
+	}
 	settingsSection(m.SettingsGeneralStartup(), "", func() {
 		startName := forOS(m.SettingsStartAtLoginMac(), m.SettingsStartAtLogin())
 		settingSwitchKey("settings-at-login", startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()),

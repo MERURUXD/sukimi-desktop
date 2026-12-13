@@ -67,7 +67,7 @@ func TestTouchBarFollowsReader(t *testing.T) {
 	h.until("换到下一话", func() bool { return h.at("第 2 话", "1 / 3") && f.last().First == 1 })
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("离开阅读器就撤下", func() bool { return h.a.screen != screenReader && !f.on() })
+	h.until("离开阅读器后恢复浏览控制台", func() bool { return h.a.screen == screenMain && f.on() && f.last().BrowseID != "" })
 }
 
 func TestTouchBarScrubShowsOnlyPageNumber(t *testing.T) {
@@ -224,4 +224,81 @@ func TestTouchBarGPUPreviewReusesBitmap(t *testing.T) {
 		f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 100})
 		h.until("拖回原值", func() bool { return !r.previewing && r.pages[0].look == r.look })
 	}
+}
+
+func (f *fakeTouchBar) browseTap(label string) touchbar.Intent {
+	f.h.t.Helper()
+	s := f.last()
+	for i, c := range s.Controls {
+		if c.Label == label && c.Enabled {
+			return touchbar.Intent{Kind: touchbar.Browse, Text: s.BrowseID, Value: i}
+		}
+	}
+	f.h.t.Fatalf("缺少可用控件 %q，当前为 %+v", label, s.Controls)
+	return touchbar.Intent{}
+}
+
+func TestTouchBarBrowseNavigationAndFocus(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	f := &fakeTouchBar{h: h}
+	h.a.shell.touchBar = f.host
+	h.connect()
+	h.until("书库控制台", func() bool { return len(f.shown) > 0 && h.tt.HasText("虚构作品 2") && len(f.last().Controls) > 1 })
+	f.send(f.browseTap(zh.NavNavigation()))
+	h.until("导航面板", func() bool { return len(h.a.touchBar.path) > 0 })
+	old := f.browseTap(zh.NavHistory())
+	h.post(func() { h.a.libraryRev++ })
+	f.send(f.browseTap(zh.NavSettings()))
+	h.until("浏览设置", func() bool { return h.tt.HasText(zh.TouchBarBrowseSetting()) && len(h.a.touchBar.path) == 0 })
+	f.send(old)
+	f.send(f.browseTap(zh.TouchBarBrowseSetting()))
+	h.until("设置面板", func() bool { return len(h.a.touchBar.path) > 0 })
+	f.send(f.browseTap(zh.TouchBarShared()))
+	h.until("独立并存", func() bool { return f.last().Placement == touchbar.Shared && h.a.cfg.ReaderTouchBar == "" })
+	f.send(f.browseTap(zh.ReaderBack()))
+	h.until("收起面板", func() bool { return len(h.a.touchBar.path) == 0 })
+	f.send(f.browseTap(zh.ReaderBack()))
+	h.until("返回书库", func() bool { return h.a.section == sectionLib && h.tt.HasText("虚构作品 2") })
+	f.send(f.browseTap(zh.LibrarySearch()))
+	h.until("搜索输入让出触控栏", func() bool { return f.last().Suspended })
+	h.click("虚构作品 2")
+	h.until("详情接回触控栏", func() bool { return h.a.shownDetail() != nil && !f.last().Suspended })
+	h.post(act(func() { h.a.closeAsk = &closeAsk{open: true, pick: "tray"} }))
+	h.until("对话框让出触控栏", func() bool { return f.last().Suspended && h.tt.HasText(zh.CloseWindowPrompt()) })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关闭对话框后恢复", func() bool { return !f.last().Suspended && h.a.closeAsk == nil })
+	h.post(act(func() { h.a.setBrowseTouchBar("off") }))
+	h.until("浏览关闭", func() bool { return !f.on() })
+}
+
+func TestTouchBarChapterPreviewAndCommit(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回详情", func() bool { return h.a.screen == screenMain && f.last().BrowseID != "" && len(f.last().Controls) > 2 })
+	s := f.last()
+	for i, c := range s.Controls {
+		if c.Kind != "track" {
+			continue
+		}
+		pos := (c.Current + 1) % c.Total
+		in := touchbar.Intent{Kind: touchbar.BrowsePreview, Text: s.BrowseID, Value: i, Position: pos}
+		f.send(in)
+		h.until("预览章节", func() bool { return h.a.barPreview.Get() == c.Labels[pos] && h.a.barChapterID == 0 })
+		in.Kind = touchbar.Browse
+		f.send(in)
+		h.until("定位后仍在详情", func() bool { return h.a.barPreview.Get() == "" && h.a.barChapterID != 0 && h.a.screen == screenMain })
+		return
+	}
+	t.Fatal("未显示章节轨道")
+}
+
+func barControlIndex(t *testing.T, b *browseBar, label string) int {
+	t.Helper()
+	for i, c := range b.controls {
+		if c.Label == label {
+			return i
+		}
+	}
+	t.Fatalf("未找到 %q，当前控件 %+v", label, b.controls)
+	return -1
 }

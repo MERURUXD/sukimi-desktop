@@ -32927,6 +32927,18 @@ func (msgs Messages) WorkLibraryGroup() string {
 	return Catalog.Format(msgs.locale, "workLibraryGroup", nil)
 }
 
+// TouchBarBrowseSetting says "浏览时 Touch Bar"
+// in the language the app shows.
+func TouchBarBrowseSetting() string {
+	return i18n.Say(func(l string) string { return In(l).TouchBarBrowseSetting() })
+}
+
+// TouchBarBrowseSetting says "浏览时 Touch Bar"
+// in the language of msgs.
+func (msgs Messages) TouchBarBrowseSetting() string {
+	return Catalog.Format(msgs.locale, "touchBarBrowseSetting", nil)
+}
+
 // TouchBarSetting says "阅读时 Touch Bar"
 // in the language the app shows.
 func TouchBarSetting() string {
@@ -33143,13 +33155,13 @@ func (msgs Messages) TouchBarShowControlStrip() string {
 	return Catalog.Format(msgs.locale, "touchBarShowControlStrip", nil)
 }
 
-// TouchBarBackToConsole says "回到整条阅读控制台"
+// TouchBarBackToConsole says "回到整条控制台"
 // in the language the app shows.
 func TouchBarBackToConsole() string {
 	return i18n.Say(func(l string) string { return In(l).TouchBarBackToConsole() })
 }
 
-// TouchBarBackToConsole says "回到整条阅读控制台"
+// TouchBarBackToConsole says "回到整条控制台"
 // in the language of msgs.
 func (msgs Messages) TouchBarBackToConsole() string {
 	return Catalog.Format(msgs.locale, "touchBarBackToConsole", nil)

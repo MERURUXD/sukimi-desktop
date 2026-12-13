@@ -52,7 +52,9 @@ func popIn(e ui.Element, from, rise float32, exit style.Attr) *ui.Animated {
 
 // openDialog 是对话框的唯一入口。
 func openDialog(open *bool, fn func(backdrop, panel ui.Element)) {
-	ui.DialogBase(bridgeBool(open), fn)
+	sig := bridgeBool(open)
+	blockBrowseBar(sig.Get)
+	ui.DialogBase(sig, fn)
 }
 
 // 退场淡出挂在 backdrop 上，随其子元素 panel 一同淡出。

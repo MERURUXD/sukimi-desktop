@@ -37,7 +37,8 @@ type config struct {
 	ReaderCrop          bool   `json:"readerCrop,omitempty"`
 	ReaderSplit         bool   `json:"readerSplit,omitempty"`         // 跨页大图拆成两半，按阅读方向分两次显示
 	ReaderSwipeY        bool   `json:"readerSwipeVertical,omitempty"` // 分页时两指上下滑动也翻页
-	ReaderTouchBar      string `json:"readerTouchBar,omitempty"`      // 阅读时 Touch Bar：空为占用整条，"shared" 与控制条并存，"off" 关
+	BrowseTouchBar      string `json:"browseTouchBar,omitempty"`
+	ReaderTouchBar      string `json:"readerTouchBar,omitempty"` // 阅读时 Touch Bar：空为占用整条，"shared" 与控制条并存，"off" 关
 	ReaderEnhance       string `json:"readerEnhance,omitempty"`
 	ReaderSharpen       bool   `json:"readerSharpen,omitempty"`
 	UpscaleModel        string `json:"upscaleModel,omitempty"`

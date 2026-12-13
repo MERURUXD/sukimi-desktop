@@ -14,6 +14,10 @@ final class ConsoleView: Flipped {
     var env = Env() {
         didSet {
             guard env != oldValue else { return }
+            if state?.browseID.isEmpty == false {
+                cancel()
+                ui.browsePage = 0
+            }
             widthLock.constant = env.width
             render(animated: false)
         }
@@ -35,6 +39,7 @@ final class ConsoleView: Flipped {
     private var observer: NSObjectProtocol?
 
     private enum Gesture {
+        case browse(index: Int, rail: BrowseRail, anchorX: CGFloat, start: Int, fingers: Int)
         case track(anchorX: CGFloat, anchorK: Int, fingers: Int)
         case ruler(Dial, anchorX: CGFloat, anchorV: Double, fingers: Int, samples: [(t: TimeInterval, v: Double)], sent: Int)
         case button(Hit, held: Bool)
@@ -87,6 +92,17 @@ final class ConsoleView: Flipped {
 
     func update(state s: State, animated: Bool = true) {
         let old = state
+        if let old, old.browseID != s.browseID {
+            clearInteraction()
+        } else if !s.browseID.isEmpty {
+            if s.suspended {
+                clearInteraction()
+            } else if case .browse(let i, _, _, _, _) = gesture,
+                      !s.controls.indices.contains(i) || !s.controls[i].enabled ||
+                      s.controls[i].kind != "track" || old?.controls[i].total != s.controls[i].total {
+                cancel()
+            }
+        }
         state = s
         if let old, ui.scrub != nil, old.total != s.total || old.chapter != s.chapter { cancelScrub() }
         // 面板依赖的条件没了就退回去
@@ -98,8 +114,10 @@ final class ConsoleView: Flipped {
         render(animated: animated)
     }
 
-    /// 回到阅读组、收起拖动；离开阅读器或让出整条时调用。
-    func reset() {
+    private func clearInteraction() {
+        if case .browse(let i, _, _, _, _) = gesture, let state {
+            emit(state.intent(.browsePreview, index: i, position: -1))
+        }
         holdTimer?.invalidate()
         inertia?.invalidate()
         settle?.cancel()
@@ -107,6 +125,10 @@ final class ConsoleView: Flipped {
         gesture = nil
         ui = Transient()
         press.opacity = 0
+    }
+
+    func reset() {
+        clearInteraction()
         render(animated: false)
     }
 
@@ -328,8 +350,13 @@ final class ConsoleView: Flipped {
     // 手势按坐标与指数处理，不碰 NSEvent，离屏也能驱动。
 
     func down(at p: CGPoint, time: TimeInterval) {
-        guard gesture == nil, let state, let scene, let hit = scene.hit(at: p), let action = hit.action else { return }
+        guard gesture == nil, let state, !state.suspended, let scene, let hit = scene.hit(at: p), let action = hit.action else { return }
         switch action {
+        case .browseTrack(let i):
+            let rail = BrowseRail(rect: hit.rect)
+            let value = rail.position(at: p.x, total: state.controls[i].total)
+            gesture = .browse(index: i, rail: rail, anchorX: p.x, start: value, fingers: 1)
+            previewBrowse(i, value)
         case .track:
             beginScrub(x: p.x, state)
         case .ruler(let d):
@@ -355,6 +382,17 @@ final class ConsoleView: Flipped {
     func drag(x: CGFloat, fingers count: Int, time: TimeInterval) {
         guard let state, let geo = scene?.geo, let g = gesture else { return }
         switch g {
+        case .browse(let i, let rail, var ax, var start, let fingers):
+            let total = state.controls[i].total
+            // 抬起第二指时以剩余手指重新锚定，保留已微调的位置。
+            if count != fingers {
+                ax = x
+                start = ui.browsePosition ?? start
+            }
+            let delta = count > 1 ? Int(((x - ax) / 12).rounded(.towardZero))
+                : rail.position(at: x, total: total) - rail.position(at: ax, total: total)
+            gesture = .browse(index: i, rail: rail, anchorX: ax, start: start, fingers: count)
+            previewBrowse(i, min(total - 1, max(0, start + delta)))
         case .track(var ax, var ak, let fingers):
             let n = state.pageCount
             if count != fingers { ax = x; ak = ui.scrub?.preview ?? ak }
@@ -395,6 +433,8 @@ final class ConsoleView: Flipped {
         holdTimer?.invalidate()
         hidePress()
         switch g {
+        case .browse(let i, _, _, _, _):
+            finishBrowse(i, commit: true)
         case .track:
             endScrub(commit: true)
         case .ruler(let d, _, _, _, let samples, let sent):
@@ -403,6 +443,7 @@ final class ConsoleView: Flipped {
         case .button(let hit, let held):
             // 手指滑出按钮再松开不算点
             guard !held, let x, hit.rect.insetBy(dx: -6, dy: -100).contains(CGPoint(x: x, y: hit.rect.midY)) else { return }
+            if state?.browseID.isEmpty == false, scene?.hits.contains(hit) != true { return }
             perform(hit.action)
         }
     }
@@ -413,10 +454,26 @@ final class ConsoleView: Flipped {
         holdTimer?.invalidate()
         hidePress()
         switch g {
+        case .browse(let i, _, _, _, _): finishBrowse(i, commit: false)
         case .track: endScrub(commit: false)
         case .ruler(let d, _, _, _, _, let sent): release(d, samples: [], sent: sent)
         case .button: break
         }
+    }
+
+    private func previewBrowse(_ index: Int, _ position: Int) {
+        guard let state, ui.browsePosition != position else { return }
+        ui.browsePosition = position
+        emit(state.intent(.browsePreview, index: index, position: position))
+        render(animated: false)
+    }
+
+    private func finishBrowse(_ index: Int, commit: Bool) {
+        guard let state, let position = ui.browsePosition else { return }
+        ui.browsePosition = nil
+        emit(state.intent(.browsePreview, index: index, position: -1))
+        if commit { emit(state.intent(.browse, index: index, position: position)) }
+        render(animated: true)
     }
 
     private func hold() {
@@ -428,8 +485,12 @@ final class ConsoleView: Flipped {
     }
 
     private func perform(_ action: Action?) {
-        guard let action, let state else { return }
+        guard let action, let state, !state.suspended else { return }
         switch action {
+        case .browsePage(let page):
+            cancel()
+            ui.browsePage = page
+            render(animated: true)
         case .emit(let i): emit(i)
         case .show(let p):
             ui.panel = p
@@ -456,7 +517,7 @@ final class ConsoleView: Flipped {
         case .tray:
             ui.panel = nil
             onTray()
-        case .track, .ruler: break
+        case .track, .ruler, .browseTrack: break
         }
     }
 
@@ -626,7 +687,19 @@ final class ConsoleView: Flipped {
             case .button: el.setAccessibilityRole(.button)
             case .slider:
                 el.setAccessibilityRole(.slider)
-                if let state, case .ruler(let d)? = h.action {
+                if let state, case .browseTrack(let i)? = h.action {
+                    let c = state.controls[i]
+                    el.setAccessibilityValue(ui.browsePosition ?? c.current)
+                    el.setAccessibilityValueDescription(c.caption(at: ui.browsePosition ?? c.current))
+                    el.adjust = { [weak self] dir in
+                        guard let self, let current = self.state, !current.suspended else { return }
+                        let c = current.controls[i]
+                        let next = c.current + dir
+                        if (0..<c.total).contains(next) {
+                            self.emit(current.intent(.browse, index: i, position: next))
+                        }
+                    }
+                } else if let state, case .ruler(let d)? = h.action {
                     let v = Int((ui.dial ?? Double(d.value(state))).rounded())
                     el.setAccessibilityValue(v)
                     // 读屏调值按 5 一档，同刻度尺吸附
@@ -638,7 +711,7 @@ final class ConsoleView: Flipped {
                         let next = min(d.range.upperBound, max(d.range.lowerBound, notch(value) + 5 * dir))
                         self.emit(Intent.set(d.setting, value: next))
                     }
-                } else if let state {
+                } else if let state, h.action == .track {
                     el.setAccessibilityValue(state.firstPage)
                     el.adjust = { [weak self] dir in
                         guard let self, let current = self.state else { return }
