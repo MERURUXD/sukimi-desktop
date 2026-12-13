@@ -438,6 +438,7 @@ func (a *app) readSettings() {
 		}, func() { a.preloadStepper(double) })
 		settingSwitchKey("settings-auto-next", m.SettingsAutoNext(), "", live(func() bool { return a.cfg.autoNext() }), nil, a.setAutoNext)
 		settingSwitchKey("settings-keep-awake", m.SettingsKeepAwake(), "", live(func() bool { return a.cfg.keepAwake() }), nil, a.setKeepAwake)
+		settingSwitchKey("settings-swipe-vertical", m.SettingsSwipeVertical(), m.SettingsSwipeVerticalHint(), live(func() bool { return a.cfg.swipeVertical() }), nil, a.setSwipeVertical)
 		a.pageCacheRow()
 	})
 	settingsSection(m.SettingsImposition(), "", func() {

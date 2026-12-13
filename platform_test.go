@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -66,7 +67,7 @@ func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
 
 	// ⌘ + 滚轮缩放
 	r := h.a.reader
-	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400})
+	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400}, time.Time{})
 	if r.zoom != 1.25 {
 		t.Errorf("⌘+滚轮没有放大：%v", r.zoom)
 	}

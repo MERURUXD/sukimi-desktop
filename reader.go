@@ -172,6 +172,7 @@ type reader struct {
 	viewW, viewH     float32 // 上一帧看图区域尺寸
 	click            pageClick
 	glide            zoomGlide
+	swipe            pageSwipe
 
 	list        legacyListState
 	stripWidth  float64 // float64 以直接绑定 ui.Slider
@@ -800,30 +801,13 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice, r.bookmarkError = "", ""
-	// 拆开的宽页先在两半之间走
-	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
-		a.showSpread(r.index, nil, h)
-		return
-	}
-	// 双页时从当前这一屏接着走，不按全局重新配对
-	cur := r.spread()
-	to, pin := cur[len(cur)-1]+1, []int(nil)
-	if delta < 0 {
-		to = cur[0] - 1
-		if prev := prevOf(r.pages, r.double(), r.cfg.offsetFirst(), cur); prev != nil {
-			to, pin = prev[0], prev
-		}
-	} else if to < len(r.pages) {
-		pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), to)
-	}
-	if to < 0 {
+	t := r.target(delta, a.cfg.autoNext())
+	switch {
+	case t.past < 0:
 		if prev, ok := r.before(r.path[0]); ok {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
-		to = 0
-	}
-	if to >= len(r.pages) {
-		to = len(r.pages) - 1
+	case t.past > 0:
 		last := r.path[len(r.path)-1]
 		switch o := r.onward(last); {
 		case o.kind != onGo && o.kind != onAsk:
@@ -836,22 +820,60 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, o.to, joinAppendGo)
 		}
 	}
-	// 后面已接上下一话时，关了自动进下一话也停在本话末页
-	if delta > 0 && !a.cfg.autoNext() && r.pages[to].step != r.pages[r.index].step {
-		to, pin, r.notice = r.index, cur, a.messages().ReaderEndNotice()
+	if t.held {
+		r.notice = a.messages().ReaderEndNotice()
 	}
-	if !r.double() || !slices.Contains(pin, to) {
-		pin = nil
+	a.showSpread(t.index, t.pin, t.half)
+}
+
+// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（停在头尾那页），
+// held 表示后面已接上下一话、但关了自动进下一话而停在本话末页。
+type turnTarget struct {
+	index int
+	pin   []int
+	half  int
+	past  int
+	held  bool
+}
+
+// target 算翻页的落点，不动阅读器状态：翻页本身与触控板滑动时预览相邻一屏都用它。
+func (r *reader) target(delta int, autoNext bool) turnTarget {
+	// 拆开的宽页先在两半之间走
+	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
+		return turnTarget{index: r.index, half: h}
+	}
+	// 双页时从当前这一屏接着走，不按全局重新配对
+	cur := r.spread()
+	t := turnTarget{index: cur[len(cur)-1] + 1}
+	if delta < 0 {
+		t.index = cur[0] - 1
+		if prev := prevOf(r.pages, r.double(), r.cfg.offsetFirst(), cur); prev != nil {
+			t.index, t.pin = prev[0], prev
+		}
+	} else if t.index < len(r.pages) {
+		t.pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), t.index)
+	}
+	switch {
+	case t.index < 0:
+		t.index, t.past = 0, -1
+	case t.index >= len(r.pages):
+		t.index, t.past = len(r.pages)-1, 1
+	}
+	// 后面已接上下一话时，关了自动进下一话也停在本话末页
+	if delta > 0 && !autoNext && r.pages[t.index].step != r.pages[r.index].step {
+		t.index, t.pin, t.held = r.index, cur, true
+	}
+	if !r.double() || !slices.Contains(t.pin, t.index) {
+		t.pin = nil
 	}
 	// 往回翻停在后一半：宽窄还不知道的页也先这么记，载完判定是宽页就停对了
-	half := 0
 	switch {
-	case to == r.index:
-		half = r.half // 到头没翻动，留在原来那半
+	case t.index == r.index:
+		t.half = r.half // 到头没翻动，留在原来那半
 	case delta < 0:
-		half = 1
+		t.half = 1
 	}
-	a.showSpread(to, pin, half)
+	return t
 }
 
 // splits 判断第 i 页是否拆成两半：双页时跨页大图本来就独占一屏，无缝长条拆开会错开接缝。
@@ -943,6 +965,7 @@ func (a *app) reflow() {
 func (a *app) resetZoom() {
 	r := a.reader
 	r.zoom, r.dragging, r.glide = 1, false, zoomGlide{}
+	r.stopSlide()
 	r.click.cancel() // 换了页或排法，之前那一下单击不再算数
 	r.homePan()
 	// 以回到起点时的尺寸为准：目标页还没载完时尺寸未知，载完后 settlePan 才会再回起点
@@ -953,17 +976,20 @@ func (a *app) resetZoom() {
 
 // 页面比窗口大时从起始角看：顶上，横向从阅读方向的起点
 func (r *reader) homePan() {
-	r.panX, r.panY = 0, 0
-	if r.fit == "screen" {
-		return
-	}
 	w, h := r.shownSize()
-	r.panY = max(0, (h-r.viewH)/2)
-	if mx := max(0, (w-r.viewW)/2); r.mode == "rtl" {
-		r.panX = -mx
-	} else {
-		r.panX = mx
+	r.panX, r.panY = r.homeOf(w, h)
+}
+
+// homeOf 是显示尺寸为 w×h 的一屏从起始角看的偏移。
+func (r *reader) homeOf(w, h float32) (x, y float32) {
+	if r.fit == "screen" {
+		return 0, 0
 	}
+	y = max(0, (h-r.viewH)/2)
+	if x = max(0, (w-r.viewW)/2); r.mode == "rtl" {
+		x = -x
+	}
+	return x, y
 }
 
 func (r *reader) zoomAt(x, y, scale float32) { r.zoomTo(x, y, r.zoom*scale) }
@@ -985,22 +1011,29 @@ func (r *reader) clampPan() {
 }
 
 // spreadShape 是这一屏并排后的宽高比与像素宽；有一页还不知道比例时为 0。
-func (r *reader) spreadShape() (aspect, width float32) {
-	for _, i := range r.spread() {
+func (r *reader) spreadShape() (aspect, width float32) { return r.shapeOf(r.spread(), r.halved()) }
+
+func (r *reader) shapeOf(sp []int, halved bool) (aspect, width float32) {
+	for _, i := range sp {
 		p := r.pages[i]
 		if p.aspect == 0 {
 			return 0, 0
 		}
 		aspect, width = aspect+p.aspect, width+p.width
 	}
-	if r.halved() {
+	if halved {
 		return aspect / 2, width / 2
 	}
 	return aspect, width
 }
 
 func (r *reader) shownSize() (float32, float32) {
-	aspect, width := r.spreadShape()
+	w, h := r.fitSize(r.spreadShape())
+	return w * r.zoom, h * r.zoom
+}
+
+// fitSize 是宽高比 aspect、像素宽 width 的一屏按适配方式不缩放时的显示尺寸。
+func (r *reader) fitSize(aspect, width float32) (float32, float32) {
 	if aspect == 0 || r.viewW == 0 || r.viewH == 0 {
 		return r.viewW, r.viewH
 	}
@@ -1011,7 +1044,7 @@ func (r *reader) shownSize() (float32, float32) {
 	case r.fit == "original" && width > 0:
 		w, h = width, width/aspect
 	}
-	return w * r.zoom, h * r.zoom
+	return w, h
 }
 
 // settlePan 在这一屏显示尺寸变了时校正偏移：比例刚知道就从起始角看，否则收回到新范围里。
@@ -1371,93 +1404,75 @@ func (a *app) pageBody(i int) {
 func (a *app) pagedView(showTurn func() bool) {
 	r := a.reader
 	c := ui.Current()
-	m := locales.In(c.Locale())
 
-	// 缩放过渡按帧走自己的信号，不经 epoch。
+	// 缩放与滑动翻页的过渡按帧走自己的信号，不经 epoch。
 	frame := ui.NewSignal(0)
+	moving := func(now time.Time) bool {
+		_, zooming := r.shownPose(now)
+		_, sliding := r.shift(now, a.reduceMotion)
+		return zooming || sliding
+	}
 	loop := ui.OnFrame(func(f ui.Frame) bool {
+		if r.swipe.following() && f.Now.Sub(r.swipe.last) >= swipeQuiet() {
+			a.quietRelease(f.Now)
+			touch()
+		}
 		frame.Update(func(n int) int { return n + 1 })
-		_, moving := r.shownPose(f.Now)
-		return moving
+		return moving(f.Now)
 	})
 	ui.Effect(func() {
 		epoch.Get()
-		if _, moving := r.shownPose(c.Now()); moving {
+		if moving(c.Now()) {
 			loop.Start()
 		}
 	})
 
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
-		took := a.pagedScroll(ev)
+		took := a.pagedScroll(ev, c.Now())
 		touch()
 		return took
 	})
-	stage.OnPinch(act1(func(p ui.Pinch) { r.zoomAt(p.X, p.Y, p.Scale) }))
+	stage.OnPinch(act1(func(p ui.Pinch) {
+		a.yieldSwipe(c.Now())
+		r.zoomAt(p.X, p.Y, p.Scale)
+	}))
 	stage.OnPointer(func(e ui.PointerEvent) { a.pagedPointer(e, c.Now()) })
 	stage.Children(func() {
-		spread := live(func() []pageSlot {
-			sp := slices.Clone(r.spread())
-			if r.mode == "rtl" {
-				slices.Reverse(sp)
-			}
-			out := make([]pageSlot, 0, len(sp))
-			for _, i := range sp {
-				q := r.pages[i]
-				s := pageSlot{at: r.key(q), image: q.image, failed: q.err != nil, halved: r.halved()}
-				if s.halved {
-					s.half = r.half
-				}
-				out = append(out, s)
-			}
-			return out
-		})
-		// 行按页认；找回下标时页表可能已经接过前后章节。
-		index := r.find
-		shown := func() (zoomPose, float32, float32) {
+		shown := func() []pageScreen {
 			epoch.Get()
 			frame.Get()
-			// 页面比例要等图载完才知道，位置在用到之前校正。
-			if r.viewW > 0 && r.viewH > 0 {
-				r.settlePan()
-			}
-			pose, _ := r.shownPose(c.Now())
-			w, h := r.shownSize()
-			return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
+			return r.screens(c.Now(), a.reduceMotion)
 		}
-		ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
-			pose, w, h := shown()
-			return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
-		})).Children(func() {
-			ui.For(spread, func(s pageSlot) [2]int { return s.at }, func(s pageSlot) {
-				ui.Box().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
-					_, w, h := shown()
-					i := index(s.at)
-					switch aspect, _ := r.spreadShape(); {
-					case s.halved:
-						return style.Of(style.Width(w), style.Height(h))
-					case aspect > 0 && i >= 0:
-						return style.Of(style.Width(h*r.pages[i].aspect), style.Height(h))
-					default:
-						return style.Of(style.Width(w/float32(len(r.spread()))), style.Height(h))
+		ids := func() []screenID {
+			ss := shown()
+			out := make([]screenID, len(ss))
+			for i, s := range ss {
+				out[i] = s.id
+			}
+			return out
+		}
+		ui.For(ids, func(id screenID) screenID { return id }, func(id screenID) {
+			find := func() (pageScreen, bool) {
+				for _, s := range shown() {
+					if s.id == id {
+						return s, true
 					}
-				})).Children(func() {
-					i := index(s.at)
-					if i < 0 {
-						return
-					}
-					q := r.pages[i]
-					fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
-					switch {
-					case q.image != nil && s.halved:
-						a.halfImage(q, s.half).Style(fill)
-					case q.image != nil:
-						a.pageImage(q, m.ReaderPage(q.num+1)).Style(fill)
-					default:
-						a.pageBody(i)
-					}
-				})
-			})
+				}
+				return pageScreen{}, false
+			}
+			// 每屏框在看图区域大小里：溢出的画面滑动时不压到相邻那屏上
+			ui.Box().Style(style.Position(style.Absolute), style.Overflow(style.Clip), style.Dynamic(func() style.Attr {
+				s, _ := find()
+				off, _ := r.shift(c.Now(), a.reduceMotion)
+				vertical := r.swipe.shownVertical()
+				at := off + float32(s.k)*r.stride(vertical)
+				x, y := at, float32(0)
+				if vertical {
+					x, y = 0, at
+				}
+				return style.Of(style.Left(x), style.Top(y), style.Width(r.viewW), style.Height(r.viewH))
+			})).Children(func() { a.screenView(find) })
 		})
 		ui.DynamicOn(live(func() string {
 			if r.zoom > 1 {
@@ -1472,6 +1487,75 @@ func (a *app) pagedView(showTurn func() bool) {
 			for _, first := range []bool{true, false} {
 				turnZone(zones, first, showTurn)
 			}
+		})
+	})
+}
+
+// screenView 画一屏：当前屏按缩放与偏移，滑动时露出的相邻一屏不缩放、从起始角看。
+func (a *app) screenView(find func() (pageScreen, bool)) {
+	r := a.reader
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	slots := func() []pageSlot {
+		s, ok := find()
+		if !ok {
+			return nil
+		}
+		return r.slots(s)
+	}
+	// 行按页认；找回下标时页表可能已经接过前后章节。
+	index := r.find
+	shown := func() (zoomPose, float32, float32) {
+		s, ok := find()
+		switch {
+		case !ok:
+			return zoomPose{zoom: 1}, 0, 0
+		case s.k != 0:
+			w, h := r.fitSize(r.shapeOf(s.sp, s.halved))
+			x, y := r.homeOf(w, h)
+			return zoomPose{1, x, y}, w, h
+		}
+		// 页面比例要等图载完才知道，位置在用到之前校正。
+		if r.viewW > 0 && r.viewH > 0 {
+			r.settlePan()
+		}
+		pose, _ := r.shownPose(c.Now())
+		w, h := r.shownSize()
+		return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
+	}
+	ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
+		pose, w, h := shown()
+		return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
+	})).Children(func() {
+		ui.For(slots, func(s pageSlot) [2]int { return s.at }, func(sl pageSlot) {
+			ui.Box().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+				_, w, h := shown()
+				s, _ := find()
+				i := index(sl.at)
+				switch aspect, _ := r.shapeOf(s.sp, s.halved); {
+				case sl.halved:
+					return style.Of(style.Width(w), style.Height(h))
+				case aspect > 0 && i >= 0:
+					return style.Of(style.Width(h*r.pages[i].aspect), style.Height(h))
+				default:
+					return style.Of(style.Width(w/float32(max(1, len(s.sp)))), style.Height(h))
+				}
+			})).Children(func() {
+				i := index(sl.at)
+				if i < 0 {
+					return
+				}
+				q := r.pages[i]
+				fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+				switch {
+				case q.image != nil && sl.halved:
+					a.halfImage(q, sl.half).Style(fill)
+				case q.image != nil:
+					a.pageImage(q, m.ReaderPage(q.num+1)).Style(fill)
+				default:
+					a.pageBody(i)
+				}
+			})
 		})
 	})
 }
@@ -2322,7 +2406,7 @@ type pageSlot struct {
 }
 
 // pagedScroll 处理滚轮与触控板滚动，返回是否用掉了。
-func (a *app) pagedScroll(ev ui.ScrollEvent) bool {
+func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	turnBy := func(dy float32) {
 		switch {
@@ -2334,35 +2418,24 @@ func (a *app) pagedScroll(ev ui.ScrollEvent) bool {
 	}
 	switch {
 	case ev.Mods&zoomMods() != 0:
+		a.yieldSwipe(now)
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
 		case ev.DY > 0:
 			r.zoomAt(ev.X, ev.Y, 0.8)
 		}
+	case ev.Precise:
+		return a.swipeScroll(ev, now)
 	case r.zoom > 1:
-		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
-		r.clampPan()
+		r.scrollPan(ev.DX, ev.DY)
 	case r.overflows():
-		x, y := r.panX, r.panY
-		dx, dy := ev.DX, ev.DY
-		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
-			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
-			dx, dy = dy, 0
-			if r.mode == "rtl" {
-				dx = -dx
-			}
-		}
-		r.panX, r.panY = r.panX-dx, r.panY-dy
-		r.clampPan()
-		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
-		if x == r.panX && y == r.panY && !ev.Precise {
+		// 滚到头再滚才翻页
+		if !r.scrollPan(ev.DX, ev.DY) {
 			turnBy(ev.DY)
 		}
-	case !ev.Precise:
-		turnBy(ev.DY)
 	default:
-		return false
+		turnBy(ev.DY)
 	}
 	return true
 }

@@ -185,7 +185,7 @@ func (a *app) readerPictureTab() {
 	a.bgSwatches()
 }
 
-// 操作栏：点哪里翻页、预加载、读完接下一话、屏幕常亮。
+// 操作栏：点哪里翻页、预加载、读完接下一话、屏幕常亮、触控板竖着滑翻页（仅分页）。
 func (a *app) readerControlsTab() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -205,6 +205,9 @@ func (a *app) readerControlsTab() {
 	})
 	panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
 	panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
+	ui.Show(live(func() bool { return r.mode != "strip" }), func() {
+		panelSwitch(m.ReaderSwipeVertical(), live(func() bool { return a.cfg.swipeVertical() }), a.setSwipeVertical)
+	})
 }
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距

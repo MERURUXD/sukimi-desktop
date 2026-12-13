@@ -185,12 +185,12 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 	if r.zoom != 1.5 {
 		t.Fatalf("捏合没有放大：%v", r.zoom)
 	}
-	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: -1, X: 500, Y: 400})
+	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: -1, X: 500, Y: 400}, time.Time{})
 	if r.zoom != 1.5*1.25 {
 		t.Fatalf("Ctrl+滚轮往上没有放大：%v", r.zoom)
 	}
 	for range 100 {
-		h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: 1, X: 500, Y: 400})
+		h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: 1, X: 500, Y: 400}, time.Time{})
 	}
 	if r.zoom != 1 || r.panX != 0 || r.panY != 0 {
 		t.Errorf("缩回去应停在整页：缩放 %v 偏移 %v,%v", r.zoom, r.panX, r.panY)

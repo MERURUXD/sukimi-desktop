@@ -16259,6 +16259,18 @@ func (msgs Messages) ReaderStripWidth() string {
 	return Catalog.Format(msgs.locale, "readerStripWidth", nil)
 }
 
+// ReaderSwipeVertical says "两指上下滑动翻页"
+// in the language the app shows.
+func ReaderSwipeVertical() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderSwipeVertical() })
+}
+
+// ReaderSwipeVertical says "两指上下滑动翻页"
+// in the language of msgs.
+func (msgs Messages) ReaderSwipeVertical() string {
+	return Catalog.Format(msgs.locale, "readerSwipeVertical", nil)
+}
+
 // ReaderSwitchPageDirection says "切换翻页方向"
 // in the language the app shows.
 func ReaderSwitchPageDirection() string {
@@ -19953,6 +19965,30 @@ func SettingsKOUsernamePlaceholder() string {
 // in the language of msgs.
 func (msgs Messages) SettingsKOUsernamePlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsKOUsernamePlaceholder", nil)
+}
+
+// SettingsSwipeVertical says "两指上下滑动翻页"
+// in the language the app shows.
+func SettingsSwipeVertical() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSwipeVertical() })
+}
+
+// SettingsSwipeVertical says "两指上下滑动翻页"
+// in the language of msgs.
+func (msgs Messages) SettingsSwipeVertical() string {
+	return Catalog.Format(msgs.locale, "settingsSwipeVertical", nil)
+}
+
+// SettingsSwipeVerticalHint says "仅适用于单页与双页"
+// in the language the app shows.
+func SettingsSwipeVerticalHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSwipeVerticalHint() })
+}
+
+// SettingsSwipeVerticalHint says "仅适用于单页与双页"
+// in the language of msgs.
+func (msgs Messages) SettingsSwipeVerticalHint() string {
+	return Catalog.Format(msgs.locale, "settingsSwipeVerticalHint", nil)
 }
 
 // SettingsKeepAwake says "阅读时屏幕常亮"
