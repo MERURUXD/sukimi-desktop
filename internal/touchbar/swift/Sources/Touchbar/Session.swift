@@ -8,7 +8,7 @@ import AppKit
         case none
         /// 私有接口盖住整条。
         case full
-        /// window.touchBar，右侧留给系统控制条。
+        /// window.touchBar，按系统设置决定是否留出控制条。
         case shared
     }
 
@@ -22,8 +22,7 @@ import AppKit
     private var trayItem: NSCustomTouchBarItem?
     private var closed = false
     private var entered = false
-    /// 上次按哪种占用方式排的版；方式不变时宽度以栏实际给的为准。
-    private var laidOut = Hold.none
+    private var mode = SystemMode.withStrip
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     private static let itemID = NSTouchBarItem.Identifier("app.sukimi.reader.console")
@@ -88,12 +87,13 @@ import AppKit
         // 别的窗口成了主窗口（含系统的存储面板）也算离开，让对话框用上 Touch Bar
         guard !closed, let win, let state, !state.suspended, NSApp.isActive, !NSApp.isHidden,
               win.isVisible, win.isKeyWindow, !win.isMiniaturized else { return .none }
-        return Self.fullWanted(state) && !tray ? .full : .shared
+        if hold == .none { mode = .current }
+        return fullWanted(state) && !tray ? .full : .shared
     }
 
     /// 并存版在系统不显示 App 控制时看不到，那就也盖住整条（控制条按钮照样可临时让出）。
-    private static func fullWanted(_ s: State) -> Bool {
-        SystemModal.available && (s.placement == .full || !SystemMode.showsAppControls)
+    private func fullWanted(_ s: State) -> Bool {
+        SystemModal.available && (s.placement == .full || mode == .system)
     }
 
     func evaluate() {
@@ -121,13 +121,16 @@ import AppKit
 
     private func configure(for h: Hold) {
         guard h != .none, let state else { return }
-        var env = console.env
-        env.compact = h == .shared
-        env.esc = h == .full && SystemModal.screenWidth > 1004
-        env.tray = Self.fullWanted(state) && SystemTray.available
-        if h != laidOut { env.width = h == .shared ? 685 : max(SystemModal.screenWidth, 1004) }
-        laidOut = h
-        console.env = env
+        console.env = Self.layout(for: h, mode: mode, screenWidth: SystemModal.screenWidth,
+                                  tray: fullWanted(state) && SystemTray.available)
+    }
+
+    static func layout(for hold: Hold, mode: SystemMode, screenWidth: CGFloat, tray: Bool) -> Env {
+        // 带虚拟 Esc 的机型在公开接口下由系统保留左端，只有接管整条时才自己画 Esc。
+        let compact = hold == .shared && mode != .appOnly
+        let width = hold == .full ? max(screenWidth, 1004) : (compact ? 685 : 1004)
+        return Env(width: width, compact: compact, esc: hold == .full && screenWidth > 1004,
+                   tray: tray && mode != .appOnly)
     }
 
     private func enter(_ h: Hold) -> Hold {
