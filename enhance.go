@@ -221,7 +221,7 @@ type pageArt struct {
 }
 
 // pageArtView 按当前状态画一页。half 小于 0 为整页，否则是宽页的第几半。
-func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
+func (a *app) pageArtView(p page, half int, sliding *ui.Memo[bool], draw func(pageArt)) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
@@ -237,6 +237,10 @@ func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
 			mode = enhanceOff
 		}
 		k := pageArt{bmp: a.displayPageBitmap(cur, mode), enhanced: mode != enhanceOff}
+		// 跟手和过渡期间保留超分位图，避免两屏逐帧做 Lanczos 重采样和 CAS 锐化。
+		if k.enhanced && sliding != nil && sliding.Get() {
+			k.enhanced = false
+		}
 		k.sharp = k.enhanced && a.cfg.readerSharpen()
 		if half >= 0 {
 			k.left = (half == 0) == r.firstHalfLeft()
@@ -255,9 +259,9 @@ func drawPageArt(k pageArt, src ui.Rect, contain bool) {
 	}
 }
 
-func (a *app) pageImage(p page, label string) ui.Element {
+func (a *app) pageImage(p page, label string, sliding *ui.Memo[bool]) ui.Element {
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, -1, func(k pageArt) {
+		a.pageArtView(p, -1, sliding, func(k pageArt) {
 			if !k.enhanced {
 				ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 				return

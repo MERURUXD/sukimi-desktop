@@ -1477,6 +1477,13 @@ func (a *app) pagedView(showTurn func() bool) {
 			frame.Get()
 			return r.screens(c.Now(), a.reduceMotion)
 		}
+		// 过渡结束只更新 frame，画面也要在这一帧恢复滤镜。
+		sliding := ui.NewMemo(func() bool {
+			epoch.Get()
+			frame.Get()
+			off, _ := r.shift(c.Now(), a.reduceMotion)
+			return off != 0
+		})
 		ids := func() []screenID {
 			ss := shown()
 			out := make([]screenID, len(ss))
@@ -1505,7 +1512,7 @@ func (a *app) pagedView(showTurn func() bool) {
 					x, y = 0, at
 				}
 				return style.Of(style.Left(x), style.Top(y), style.Width(r.viewW), style.Height(r.viewH))
-			})).Children(func() { a.screenView(find) })
+			})).Children(func() { a.screenView(find, sliding) })
 		})
 		ui.DynamicOn(live(func() string {
 			if r.zoom > 1 {
@@ -1525,7 +1532,7 @@ func (a *app) pagedView(showTurn func() bool) {
 }
 
 // screenView 画一屏：当前屏按缩放与偏移，滑动时露出的相邻一屏不缩放、从起始角看。
-func (a *app) screenView(find func() (pageScreen, bool)) {
+func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool]) {
 	r := a.reader
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -1582,9 +1589,9 @@ func (a *app) screenView(find func() (pageScreen, bool)) {
 				fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
 				switch {
 				case q.image != nil && sl.halved:
-					a.halfImage(q, sl.half).Style(fill)
+					a.halfImage(q, sl.half, sliding).Style(fill)
 				case q.image != nil:
-					a.pageImage(q, m.ReaderPage(q.num+1)).Style(fill)
+					a.pageImage(q, m.ReaderPage(q.num+1), sliding).Style(fill)
 				default:
 					a.pageBody(i)
 				}
@@ -1730,7 +1737,7 @@ func (a *app) stripView() {
 					}
 					for h := range 2 {
 						if s.image != nil {
-							a.halfImage(p, h).Style(boxStyle(halfAspect))
+							a.halfImage(p, h, nil).Style(boxStyle(halfAspect))
 						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
 							box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
 						}
@@ -1742,7 +1749,7 @@ func (a *app) stripView() {
 					aspect = 2.0 / 3
 				}
 				if s.image != nil {
-					a.pageImage(p, m.ReaderPage(p.num+1)).Style(boxStyle(aspect))
+					a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect))
 					return
 				}
 				ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) })
@@ -2402,7 +2409,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 }
 
 // halfImage 显示宽页的一半：原图按半页的比例框住整张，Cover 铺满后只露出要的那一半。
-func (a *app) halfImage(p page, half int) ui.Element {
+func (a *app) halfImage(p page, half int, sliding *ui.Memo[bool]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	label := m.ReaderPageFirstHalf(p.num + 1)
@@ -2410,7 +2417,7 @@ func (a *app) halfImage(p page, half int) ui.Element {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, half, func(k pageArt) {
+		a.pageArtView(p, half, sliding, func(k pageArt) {
 			if !k.enhanced {
 				x := float32(1)
 				if k.left {

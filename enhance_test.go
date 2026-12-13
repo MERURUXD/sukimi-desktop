@@ -175,7 +175,7 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	a.reader = &reader{mode: "ltr", path: []step{{}}, pages: []page{p}}
 
 	tt := ui.NewTester(func() {
-		a.halfImage(p, 0).Style(style.Width(20), style.Height(10))
+		a.halfImage(p, 0, nil).Style(style.Width(20), style.Height(10))
 	}, float32(20), float32(10))
 	img := tt.Image()
 	for x := range 20 {
@@ -269,5 +269,37 @@ func TestReadSettingsEnhanceSaves(t *testing.T) {
 	saved := savedConfig(h)
 	if saved.readerEnhance() != enhanceLanczos || !saved.readerSharpen() {
 		t.Fatalf("设置页未保存画面增强或锐化：(%q, %v)", saved.readerEnhance(), saved.readerSharpen())
+	}
+}
+
+func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
+	fullEnhance(t)
+	cfg := &config{ReaderEnhance: enhanceAI, ReaderSharpen: true}
+	p := page{image: solidBitmap(4, 4, color.RGBA{G: 255, A: 255}), upscaled: splitColorBitmap(8, 8), aspect: 1}
+	r := &reader{cfg: cfg, mode: "ltr", zoom: 1, viewW: 16, viewH: 16, path: []step{{}}, pages: []page{p, p}}
+	r.pages[1].num = 1
+	a := &app{cfg: cfg, reader: r}
+	tt := ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 16, 16)
+	edge := func(img *image.RGBA, x int) color.RGBA { return img.RGBAAt(x, 8) }
+	still := edge(tt.Image(), 7)
+	plain := ui.NewTester(func() {
+		ui.Image(p.upscaled).Fit(ui.Contain).Style(style.Width(16), style.Height(16))
+	}, 16, 16)
+	want := edge(plain.Image(), 7)
+	if still == want {
+		t.Fatalf("测试图无法区分两种采样方式 %v", still)
+	}
+	act(func() {
+		r.swipe = pageSwipe{down: true, kind: swipePage, drag: -4, last: testerNow(tt)}
+	})()
+	tt.Frame()
+	if got := edge(tt.Image(), 3); got != want {
+		t.Errorf("跟手时应普通采样超分图，得到 %v，期望 %v", got, want)
+	}
+	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt)) })()
+	tt.Frame()
+	tt.Advance(swipeSettle)
+	if got := edge(tt.Image(), 7); got != still {
+		t.Errorf("回弹结束未恢复滤镜，得到 %v，期望 %v", got, still)
 	}
 }
