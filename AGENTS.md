@@ -46,7 +46,7 @@ go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH �
 SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 ```
 
-改动后至少跑相关测试（`-run` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套和 `-race`。testall 的静态检查任一不过即失败，不必另跑。仓库的 CI 不做构建和测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
+改动后至少跑相关测试（`-run` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套和 `-race`。testall 的静态检查任一不过即失败，不必另跑。仓库的 CI 不跑测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
 
 ## 工作流程
 
@@ -75,6 +75,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 
 - 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
 - Windows 和 macOS 发布版均用 `go run ./internal/tools/release` 打包（额外参数原样转给 `mygo build`）。Windows 构建带 `mygo_nowebview` 标签。Apple Silicon 在 Mac 上运行 `go run ./internal/tools/release -platform darwin/arm64`，将超分运行时随 `.app` 和 `.dmg` 一起打包。未指定 macOS 签名身份时使用 ad hoc 签名。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
+- 滚动 Dev Build 由 `.github/workflows/dev-build.yml` 打：main 每次更新或在 Actions 页手动运行时，在 GitHub 的 Windows 与 macOS 机器上用同一个 release 工具打包（未签名）；在 main 上的运行发到预发布 Release `dev` 并把 `dev` 标签移到该提交，其他分支只留运行的 Artifacts。预发布不会被客户端当成更新，正式发布不受影响；不要手动改这个标签和 Release。
 
 ## 审查与交付
 
