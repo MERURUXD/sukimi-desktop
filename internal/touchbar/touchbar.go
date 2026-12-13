@@ -135,6 +135,8 @@ const (
 	ToggleMark Kind = "mark"
 	// Set 改一项阅读设置，见 Setting。
 	Set Kind = "set"
+	// Preview 是拖动刻度尺时的 Set：只改显示不存配置，松手时还会发一次 Set。
+	Preview Kind = "preview"
 	// Escape 是虚拟 Esc 键。
 	Escape Kind = "escape"
 )

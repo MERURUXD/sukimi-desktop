@@ -407,11 +407,16 @@ func (a *app) setUpscaleModel(v string) {
 }
 
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
+	a.previewFilters(bright, warm, gray, invert)
+	a.saveConfig()
+}
+
+// previewFilters 只换显示不存配置：拖动中每一档都存的话，每档要同步写一次盘，卡住主线程。
+func (a *app) previewFilters(bright, warm int, gray, invert bool) {
 	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
 	if bright >= 100 {
 		a.cfg.ReaderBright = 0
 	}
-	a.saveConfig()
 	if r := a.reader; r != nil {
 		r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	}

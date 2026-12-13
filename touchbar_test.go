@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"path/filepath"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/touchbar"
@@ -136,4 +137,17 @@ func TestTouchBarLabelsMarkedPage(t *testing.T) {
 	if got, want := f.last().Text.MarkedThis, locales.In("").TouchBarMarkedThis(1); got != want {
 		t.Fatalf("本页已加书签的说法 = %q，要 %q", got, want)
 	}
+}
+
+func TestTouchBarRulerPreviewDoesNotSave(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	dir := t.TempDir()
+	h.post(func() { h.a.cfg.path = filepath.Join(dir, "config.json") })
+	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
+	h.until("拖动中亮度跟着变", func() bool { return h.a.reader != nil && h.a.reader.bright == 60 })
+	if loadConfig(dir).ReaderBright == 60 {
+		t.Fatal("拖动中不该存配置")
+	}
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 60})
+	h.until("松手后存下", func() bool { return loadConfig(dir).ReaderBright == 60 })
 }

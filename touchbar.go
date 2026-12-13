@@ -227,10 +227,10 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 		a.reader.stripWidth = float64(min(stripMax, max(stripMin, in.Value)))
 	},
 	touchbar.SetBright: func(a *app, in touchbar.Intent) {
-		a.setFilters(min(100, max(30, in.Value)), a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		a.filtersBy(in)(min(100, max(30, in.Value)), a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
 	},
 	touchbar.SetWarm: func(a *app, in touchbar.Intent) {
-		a.setFilters(a.cfg.bright(), min(60, max(0, in.Value)), a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		a.filtersBy(in)(a.cfg.bright(), min(60, max(0, in.Value)), a.cfg.ReaderGray, a.cfg.ReaderInvert)
 	},
 	touchbar.SetGray: func(a *app, in touchbar.Intent) {
 		a.setFilters(a.cfg.bright(), a.cfg.ReaderWarm, in.On, a.cfg.ReaderInvert)
@@ -262,7 +262,7 @@ func (a *app) touchBarIntent(in touchbar.Intent) {
 		a.stepChapter(in.Value)
 	case touchbar.ToggleMark:
 		a.toggleCurrentBookmark(false)
-	case touchbar.Set:
+	case touchbar.Set, touchbar.Preview:
 		if set := touchBarSetters[in.Setting]; set != nil {
 			set(a, in)
 		}
@@ -285,4 +285,12 @@ func (a *app) touchBarScrub(r *reader) {
 			})
 		})
 	})
+}
+
+// filtersBy 按意图选存不存配置：刻度尺拖动中发 Preview，松手才发 Set。
+func (a *app) filtersBy(in touchbar.Intent) func(bright, warm int, gray, invert bool) {
+	if in.Kind == touchbar.Preview {
+		return a.previewFilters
+	}
+	return a.setFilters
 }

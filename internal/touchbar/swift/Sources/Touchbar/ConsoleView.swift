@@ -18,7 +18,7 @@ final class ConsoleView: Flipped {
             render(animated: false)
         }
     }
-    // 宽度按排版方式定死：低优先级的「占满」约束在玻璃容器里会被压到 10pt，整条只剩黑底
+    // 宽度按排版方式定死：低优先级的「占满」约束在实机上会被压到 10pt，整条只剩黑底
     private var widthLock: NSLayoutConstraint!
     private(set) var scene: Scene?
     var material = Material.current
@@ -40,10 +40,9 @@ final class ConsoleView: Flipped {
     }
 
     override init(frame: NSRect) {
-        // 不用 NSGlassEffectContainerView：实机上容器把合并后的玻璃画在整层最上面，盖住块里的字和页段
         stage = Flipped(frame: frame)
         super.init(frame: frame)
-        // Touch Bar 不一定继承深色外观；不定死的话玻璃按浅色画成灰白
+        // Touch Bar 不一定继承深色外观；不定死的话文字与图标可能按浅色外观取色
         appearance = NSAppearance(named: .darkAqua)
         layer?.backgroundColor = CGColor.black
         allowedTouchTypes = [.direct]
@@ -349,7 +348,7 @@ final class ConsoleView: Flipped {
             samples.removeAll { time - $0.t > 0.08 }
             if notch(v) != sent {
                 sent = notch(v)
-                emit(Intent.set(d.setting, value: sent))
+                emit(Intent.preview(d.setting, value: sent))
             }
             gesture = .ruler(d, anchorX: ax, anchorV: av, fingers: count, samples: samples, sent: sent)
             ui.dial = v
@@ -506,7 +505,7 @@ final class ConsoleView: Flipped {
                 self.ui.dial = v
                 if notch(v) != sent {
                     sent = notch(v)
-                    self.emit(Intent.set(d.setting, value: sent))
+                    self.emit(Intent.preview(d.setting, value: sent))
                 }
                 self.render(animated: false)
                 if abs(velocity) < 0.05 || v == Double(r.lowerBound) || v == Double(r.upperBound) {
