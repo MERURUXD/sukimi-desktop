@@ -381,6 +381,8 @@ func TestReconnectFromOutageToastRefreshesHome(t *testing.T) {
 	h.until("重连后的首页", func() bool { return h.a.gen != gen && h.a.screen == screenMain && h.homeLoaded() })
 
 	// 页面上的按钮改的得是现在这一页
+	h.tt.Resize(1280, 3200) // 编辑入口在首页末尾
+	h.tt.Frame()
 	h.click(zh.HomeEdit())
 	h.until("进入编辑", func() bool { return h.a.homePage.editing })
 }

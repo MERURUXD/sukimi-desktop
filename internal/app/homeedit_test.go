@@ -31,6 +31,33 @@ func (h *harness) enterHomeEdit() {
 	h.until("编辑首页", func() bool { _, ok := h.tt.AccessNamed(zh.HomeFinishEditing()); return ok })
 }
 
+// 入口跟在卡片后面，进编辑后的浮条钉在窗口里：从页面末尾进去、滚回顶部都够得着「完成」。
+func TestHomeEditEntryAtBottomBarStaysOnScreen(t *testing.T) {
+	h := homeHarness(t)
+	h.tt.Resize(1280, 640)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	scrollTo := func(y float32) {
+		act(func() { h.a.homePage.scroll.ScrollTo(0, y) })()
+		h.settle()
+	}
+	scrollTo(h.a.homePage.scroll.MaxY())
+	h.click(zh.HomeEdit())
+	h.settle()
+	for _, y := range []float32{h.a.homePage.scroll.MaxY(), 0} {
+		scrollTo(y)
+		r, ok := h.tt.Find(zh.HomeFinishEditing())
+		if !ok || r.Y < 0 || r.Y+r.H > 640 {
+			t.Fatalf("滚到 %v 时完成钮在 %v", y, r)
+		}
+	}
+	h.click(zh.HomeFinishEditing())
+	h.tt.Frame()
+	if h.a.homePage.editing {
+		t.Fatal("点完成还在编辑")
+	}
+}
+
 func (h *harness) homeOrder() []string { return h.a.homeLayout().Visible() }
 
 func TestHomeEditEntersAndExits(t *testing.T) {

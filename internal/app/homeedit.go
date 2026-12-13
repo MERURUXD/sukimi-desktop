@@ -43,17 +43,30 @@ type (
 	homeSlideW struct{}
 )
 
-func (a *app) homeTitle(p *homePage) {
+func (a *app) homeTitle() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	p.ctrlY = shelfTop
 	row := ui.Row().Style(style.Height(ctrlH), style.Margin(0, 0, homeTitleGap, 0), style.Align(style.Center))
 	row.Children(func() {
 		ui.Text(m.HomeHome()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	})
 }
 
-// homeBar 画在窗口拖动条之后才点得到；跟着标题行滚动，右边让出窗口按钮。
+// homeEditButton 是进编辑的入口，跟在最后一张卡片后面。
+func (p *homePage) homeEditButton() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.Justify(style.Center), style.Margin(homeEditGap, 0, 0, 0)).Children(func() {
+		ui.Show(live(func() bool { return !p.editing }), func() {
+			glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
+				Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+				OnClick(act(p.toggleHomeEdit))
+		})
+	})
+}
+
+// homeBar 是编辑中的底部浮条，以及它唤起的面板。浮条钉在窗口底部：入口在页面末尾，
+// 进编辑后空模块露出、拖卡片时页面滚动，「完成」都得够得着。
 func (a *app) homeBar() {
 	c := ui.Current()
 	ui.Show(live(func() bool { return a.homePage != nil }), func() {
@@ -62,43 +75,39 @@ func (a *app) homeBar() {
 			return
 		}
 		m := locales.In(c.Locale())
-		ui.Row().Key("homeBar").Style(
-			style.Position(style.Absolute),
-			style.Top(func() float32 {
-				if p.scroll != nil {
-					y := shelfTop - p.scroll.Y()
-					p.ctrlY = y
-					return y
-				}
-				return shelfTop
-			}),
-			style.Right(capsRoom()), style.Height(ctrlH), style.Gap(10), style.Align(style.Center),
-		).Children(func() {
-			ui.Show(live(func() bool { return p.editing }), func() {
-				add := glassButton(ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(style.Height(ctrlH), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
-					Children(func() {
+		ui.Show(live(func() bool { return p.editing }), func() {
+			a.raiseFloor(homeBarBottom + barH)
+			// 外层只管在内容区居中，不接指针
+			ui.Row().Key("homeBar").PassThrough(true).Style(
+				style.Position(style.Absolute), style.Left(sideRoom), style.Right(0), style.Bottom(homeBarBottom),
+				style.Justify(style.Center),
+			).Children(func() {
+				bar := ui.Row().Style(style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2))
+				navGlass(bar).Children(func() {
+					ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(
+						style.Height(barBtn), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(barBtn/2),
+						style.Align(style.Center), style.Hover(style.Background(rowHover)),
+					).Children(func() {
 						ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
 						ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
-					})
-				add.OnClick(act(func() {
-					p.addAt = add.Bounds()
-					p.adding = !p.adding
-				}))
-				solidFace(ui.ButtonBase().Key("homeDone").Label(m.HomeFinishEditing()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).
-					Children(func() {
-						ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText), style.SingleLine(true))
-					}).
-					OnClick(act(p.toggleHomeEdit))
-			}, func() {
-				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), ui.Untrack(c.Theme), false).
-					Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
-					OnClick(act(p.toggleHomeEdit))
+					}).OnClick(act(func() { p.adding = !p.adding }))
+					solidFace(ui.ButtonBase().Key("homeDone").Label(m.HomeFinishEditing()).Style(style.Height(barBtn), style.Padding(0, 18), style.Radius(barBtn/2)), style.Palette.Accent, barBtn/2).
+						Children(func() {
+							ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText), style.SingleLine(true))
+						}).
+						OnClick(act(p.toggleHomeEdit))
+				})
 			})
 		})
 		a.homeAddPanel(p)
 		a.homeSheet(p)
 	})
 }
+
+const (
+	homeBarBottom = 20
+	homeEditGap   = 24
+)
 
 // 添加小组件面板：列出移除了的模块，加回的放在最后。
 func (a *app) homeAddPanel(p *homePage) {
@@ -115,17 +124,15 @@ func (a *app) homeAddPanel(p *homePage) {
 				dim = style.RGBA(0, 0, 0, 0.32)
 			}
 			ui.Box().Key("homeAddDim").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(dim)).OnClick(close)
-			top := max(p.addAt.Y+p.addAt.H+8, edge)
-			if p.addAt.H == 0 {
-				top = max(shelfTop+ctrlH+8, edge)
-			}
+			bottom := float32(homeBarBottom + barH + 8)
 			panel := ui.Column().Key("homeAddPanel").Style(
-				style.Position(style.Absolute), style.Top(top), style.Right(capsRoom()),
+				style.Position(style.Absolute), style.Bottom(bottom),
+				style.Left(func() float32 { return sideRoom + max((winSize.Get().Width-sideRoom-homeAddW)/2, 0) }),
 				style.Width(homeAddW), style.Padding(menuPad-1), style.Gap(6), style.Radius(menuR),
-				style.Origin(1, 0),
+				style.Origin(0.5, 1),
 				style.MaxHeight(func() float32 {
 					if winH := winSize.Get().Height; winH > 0 {
-						return max(winH-top-edge, 160)
+						return max(winH-bottom-edge, 160)
 					}
 					return 480
 				}),
