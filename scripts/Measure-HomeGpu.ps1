@@ -29,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$AppDir = [IO.Path]::GetFullPath((Join-Path $RepoRoot 'internal\app'))
 $WorkRoot = [IO.Path]::GetFullPath((Join-Path $RepoRoot '.claude\work\home-gpu'))
 $RunRoot = [IO.Path]::GetFullPath((Join-Path $WorkRoot ('run-' + $Label)))
 $MyGoCopy = [IO.Path]::GetFullPath((Join-Path $WorkRoot 'mygo'))
