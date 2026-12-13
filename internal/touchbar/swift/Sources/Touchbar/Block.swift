@@ -88,7 +88,7 @@ final class Block: Flipped {
         let old = self.spec
         self.spec = spec
         if surfaceKind != spec.fill || surfaceMaterial != material || surface == nil { rebuildSurface(material) }
-        ink.content = spec.content
+        if case .ruler = spec.content { ink.content = nil } else { ink.content = spec.content }
         ink.layer?.cornerRadius = spec.radius
         ink.layer?.borderWidth = material.contrast ? 1 : 0
         ink.layer?.borderColor = RGBA.white(0.55).cg
@@ -96,7 +96,7 @@ final class Block: Flipped {
         case .segment(let options, let sel):
             updateIndicator(options.count, sel, animated: animated && old.content != spec.content && indicator != nil, material)
         case .track(let t):
-            updateTrack(t, animated: animated, reshaped: old.content.trackShape != spec.content.trackShape)
+            updateTrack(t, animated: animated && !material.reduceMotion && t.needle == nil, reshaped: old.content.trackShape != spec.content.trackShape)
         case .lens(let l):
             ink.layer?.borderWidth = l.ring != nil ? 1 : (material.contrast ? 1 : 0)
             ink.layer?.borderColor = (l.ring ?? .white(0.55)).cg
@@ -142,7 +142,7 @@ final class Block: Flipped {
             indicator = l
             return l
         }()
-        let from = layer.position
+        let from = layer.presentation()?.position ?? layer.position
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.frame = frame
@@ -153,9 +153,9 @@ final class Block: Flipped {
         a.fromValue = from.x
         a.toValue = layer.position.x
         a.mass = 1
-        a.stiffness = 320
-        a.damping = 22
-        a.duration = a.settlingDuration
+        a.stiffness = 680
+        a.damping = 46
+        a.duration = Motion.panel
         layer.add(a, forKey: "slide")
     }
 
@@ -216,8 +216,11 @@ private extension Content {
         mask.startPoint = CGPoint(x: 0, y: 0.5)
         mask.endPoint = CGPoint(x: 1, y: 0.5)
         mask.colors = [CGColor.clear, CGColor.black, CGColor.black, CGColor.clear]
-        mask.locations = [0, 0.14, 0.86, 1]
+        mask.locations = [0, 0.32, 0.68, 1]
         needle.cornerRadius = 1
+        needle.shadowOpacity = 0.55
+        needle.shadowOffset = .zero
+        needle.shadowRadius = 2
         clip.mask = mask
         [wash, strip, needle].forEach(clip.addSublayer)
         host.addSublayer(clip)
@@ -241,7 +244,7 @@ private extension Content {
         guard animated, !reduceMotion, abs(from - strip.position.x) > 0.5 else { return }
         let a = CABasicAnimation(keyPath: "position.x")
         a.fromValue = from
-        a.duration = 0.22
+        a.duration = Motion.panel
         a.timingFunction = Motion.ease
         strip.add(a, forKey: "move")
     }
@@ -250,16 +253,16 @@ private extension Content {
         strip.removeAnimation(forKey: "move")
     }
 
-    /// 松手吸附：200ms 的弹簧弹到最近的 5。
+    /// 松手吸附到最近的 5。
     func snap(from value: Double, _ r: Ruler, width: CGFloat) {
         var start = r
         start.value = value
         let a = CASpringAnimation(keyPath: "position.x")
         a.fromValue = offset(start, width: width) + strip.bounds.width / 2
         a.mass = 1
-        a.stiffness = 600
-        a.damping = 49
-        a.duration = 0.2
+        a.stiffness = 1200
+        a.damping = 64
+        a.duration = Motion.snap
         strip.add(a, forKey: "move")
     }
 
@@ -288,7 +291,15 @@ private extension Content {
 }
 
 enum Motion {
+    static let panel = 0.22
+    static let snap = 0.17
+    static let fade = 0.12
+
+    // 对指数衰减的速度积分；即使主线程漏帧，同一时刻的滑行距离仍然一致。
+    static func coast(velocity: Double, elapsed: TimeInterval) -> Double {
+        velocity * (1 - exp(-12 * elapsed)) / 12
+    }
+
     /// 应用里通用的缓出（0.22, 1, 0.36, 1）。
     static let ease = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-    static let linear = CAMediaTimingFunction(name: .linear)
 }

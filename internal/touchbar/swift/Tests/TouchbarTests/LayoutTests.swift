@@ -13,7 +13,7 @@ import Testing
     }
 }
 
-@MainActor @Test func filterDragTracksFingerAndCommitsOnce() {
+private func sampleState() -> State {
     let labels = Labels(
         prevChapter: "", nextChapter: "", track: "", stayHere: "", pageRead: "", pageLoaded: "",
         pagePending: "", pageMarked: "", markAdd: "", markRemove: "", markThis: "", markedThis: "",
@@ -21,10 +21,14 @@ import Testing
         back: "", done: "", reset: "", readingMode: "", paged: "", stripMode: "", direction: "",
         rtl: "", ltr: "", pages: "", single: "", double: "", fit: "", offset: "", stripWidth: "",
         gap: "", bright: "Brightness", warm: "Warmth", gray: "", invert: "", enhance: "", background: "")
-    let state = State(placement: .shared, suspended: false, chapter: "A", first: 1, last: 1, total: 1,
+    return State(placement: .shared, suspended: false, chapter: "A", first: 1, last: 1, total: 1,
                       canMark: false, canPrev: false, canNext: false, strip: false, rtl: false, twoUp: false,
                       offset: false, fit: "", gap: false, stripWidth: 50, bright: 80, warm: 30, gray: false,
                       invert: false, enhance: "", background: "", accent: 0, onAccent: 0, text: labels)
+}
+
+@MainActor @Test func filterDragTracksFingerAndCommitsOnce() {
+    let state = sampleState()
     for dial in [Dial.bright, .warm] {
         let view = ConsoleView(frame: CGRect(x: 0, y: 0, width: 1004, height: 30))
         view.material.reduceMotion = dial == .bright
@@ -41,5 +45,61 @@ import Testing
         view.up(x: 527)
         view.ui.panel = .picture
         #expect(events == [.preview(dial.setting, value: target), .set(dial.setting, value: target)])
+    }
+}
+
+@MainActor @Test func lensKeepsItsSideUntilItRunsOutOfRoom() throws {
+    for compact in [false, true] {
+        for rtl in [false, true] {
+            var state = sampleState()
+            state.total = 100
+            state.rtl = rtl
+            let width: CGFloat = compact ? 685 : 1004
+            let view = ConsoleView(frame: CGRect(x: 0, y: 0, width: width, height: 30))
+            view.env = Env(width: width, compact: compact)
+            view.update(state: state)
+            let geo = try #require(view.scene?.geo)
+            let mid = (geo.t0 + geo.t1) / 2
+            view.down(at: CGPoint(x: mid - 20, y: 15), time: 0)
+            for x in [mid + 20, mid - 5, geo.t1, mid, geo.t0] {
+                view.drag(x: x, fingers: 1, time: 0.1)
+                let lens = try #require(view.scene?.blocks.first { $0.group == .lens })
+                #expect(lens.frame.minX >= 0 && lens.frame.maxX <= width)
+                #expect((lens.frame.maxX < x) == (x == geo.t1 || x == mid))
+                #expect(view.ui.scrub?.preview == geo.page(at: x, state.total))
+            }
+            view.up(x: geo.t0)
+            #expect(view.ui.scrub == nil)
+        }
+    }
+}
+
+@MainActor @Test func pauseBeforeReleaseStopsMomentum() {
+    let view = ConsoleView(frame: CGRect(x: 0, y: 0, width: 1004, height: 30))
+    view.material.reduceMotion = false
+    view.ui.panel = .dial(.bright)
+    view.update(state: sampleState())
+    var events: [Intent] = []
+    view.emit = { events.append($0) }
+    view.down(at: CGPoint(x: 500, y: 15), time: 0)
+    view.drag(x: 550, fingers: 1, time: 0.03)
+    view.up(x: 550, time: 0.3)
+    #expect(events == [.preview(.setBright, value: 70), .set(.setBright, value: 70)])
+}
+
+@Test func dialKeepsSourceControlAndFitsBothWidths() throws {
+    for compact in [false, true] {
+        let env = Env(width: compact ? 685 : 1004, compact: compact)
+        for dial in [Dial.bright, .warm, .stripWidth] {
+            var state = sampleState()
+            state.strip = dial == .stripWidth
+            let source = Scene.build(state, Transient(panel: state.strip ? .layout : .picture), env)
+            let opened = Scene.build(state, Transient(panel: .dial(dial)), env)
+            #expect(source.blocks.contains { $0.key == dial.chipKey })
+            #expect(opened.blocks.contains { $0.key == dial.chipKey })
+            let ruler = try #require(opened.blocks.first { $0.key == "dial.ruler" })
+            #expect(ruler.frame.width > 0 && ruler.frame.maxX < opened.geo.Lend)
+            #expect(Set(opened.blocks.map(\.key)).count == opened.blocks.count)
+        }
     }
 }

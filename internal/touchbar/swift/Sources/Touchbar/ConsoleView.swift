@@ -116,33 +116,45 @@ final class ConsoleView: Flipped {
         if next == scene && !force { return }
         let old = scene
         scene = next
-        apply(next, old: old, animated: animated && window != nil)
+        apply(next, old: old, animated: animated && window != nil, force: force)
     }
 
     // MARK: 摆块
 
-    private func apply(_ s: Scene, old: Scene?, animated: Bool) {
+    private func apply(_ s: Scene, old: Scene?, animated: Bool, force: Bool) {
         let rm = material.reduceMotion
         let keys = Set(s.blocks.map(\.key))
         let reshaped = old?.width != s.width
+        let chip = (s.dial ?? old?.dial)?.chipKey
+        func chipFrame(in scene: Scene?) -> CGRect? {
+            scene?.blocks.first { $0.key == chip }?.frame
+        }
 
         for spec in s.blocks {
             if let b = blocks[spec.key] {
+                if b.spec == spec && !force { continue }
                 // 先定位置再更新内容：内容按新尺寸排
                 move(b, to: spec, animated: animated && !reshaped, rm: rm)
                 b.update(spec, material: material, animated: animated && !reshaped)
             } else {
                 let b = exiting.removeValue(forKey: spec.key) ?? Block(spec)
                 b.exiting = false
+                b.frame = spec.frame
                 if b.superview == nil { host.addSubview(b) }
                 blocks[spec.key] = b
                 b.update(spec, material: material, animated: false)
-                enter(b, spec, animated: animated && !reshaped, rm: rm)
+                enter(b, spec, from: spec.key == "dial.ruler" ? chipFrame(in: old) : nil, animated: animated && !reshaped, rm: rm)
             }
         }
         for (k, b) in blocks where !keys.contains(k) {
             blocks[k] = nil
-            exit(b, animated: animated && !reshaped, rm: rm)
+            var target: CGRect?
+            if k == "dial.ruler" { target = chipFrame(in: s) }
+            if k == "lens", let old, let cap = old.blocks.first(where: { $0.key == "cap" }),
+               case .track(let track) = cap.content, let needle = track.needle {
+                target = CGRect(x: cap.frame.minX + needle.rect.midX - 4, y: 8, width: 8, height: 14)
+            }
+            exit(b, to: target, animated: animated && !reshaped, rm: rm)
         }
         // 镜片始终在最上
         if let lens = blocks["lens"], host.subviews.last !== lens {
@@ -173,16 +185,15 @@ final class ConsoleView: Flipped {
 
     private func move(_ b: Block, to spec: Spec, animated: Bool, rm: Bool) {
         if b.frame != spec.frame {
-            // 镜片跟手：70ms 线性；其余块 260ms 缓出
-            let lens = spec.key == "lens"
-            run(lens ? 0.07 : 0.26, lens ? Motion.linear : Motion.ease, animated: animated && !rm) { b.frame = spec.frame }
+            run(Motion.panel, animated: animated && !rm && spec.group != .lens) { b.frame = spec.frame }
         }
         if b.alphaValue != spec.alpha {
-            run(rm ? 0.12 : 0.14, animated: animated) { b.alphaValue = spec.alpha }
+            run(Motion.fade, animated: animated) { b.alphaValue = spec.alpha }
         }
     }
 
-    private func enter(_ b: Block, _ spec: Spec, animated: Bool, rm: Bool) {
+    private func enter(_ b: Block, _ spec: Spec, from source: CGRect?, animated: Bool, rm: Bool) {
+        b.layer?.removeAnimation(forKey: "fold")
         guard animated else {
             run(0, animated: false) {
                 b.frame = spec.frame
@@ -192,9 +203,9 @@ final class ConsoleView: Flipped {
         }
         var start = spec.frame
         if !rm {
-            if spec.group == .lens {
-                start = spec.frame.insetBy(dx: spec.frame.width * 0.07, dy: spec.frame.height * 0.07)
-            } else {
+            if let source {
+                fold(b, toward: source, entering: true)
+            } else if spec.group != .lens {
                 start.origin.x += spec.group.slide
             }
         }
@@ -202,25 +213,41 @@ final class ConsoleView: Flipped {
             b.frame = start
             b.alphaValue = 0
         }
-        let duration = rm ? 0.12 : spec.group == .lens ? 0.16 : 0.2
+        let duration = rm || spec.group == .lens ? Motion.fade : Motion.panel
         run(duration, animated: true) {
             b.frame = spec.frame
             b.alphaValue = spec.alpha
         }
     }
 
-    private func exit(_ b: Block, animated: Bool, rm: Bool) {
+    // 仅变换显示层，命中区和刻度排版始终使用最终尺寸。
+    private func fold(_ block: Block, toward target: CGRect, entering: Bool) {
+        guard let layer = block.layer, block.bounds.width > 0 else { return }
+        let anchor = layer.anchorPoint
+        let dy = target.minY - block.frame.minY + anchor.y * (target.height - block.bounds.height)
+        let dx = target.minX - block.frame.minX + anchor.x * (target.width - block.bounds.width)
+        let t = CATransform3DMakeTranslation(dx, dy, 0)
+        let folded = CATransform3DScale(t, target.width / block.bounds.width, target.height / block.bounds.height, 1)
+        let a = CABasicAnimation(keyPath: "transform")
+        a.fromValue = NSValue(caTransform3D: entering ? folded : (layer.presentation()?.transform ?? CATransform3DIdentity))
+        a.toValue = NSValue(caTransform3D: entering ? CATransform3DIdentity : folded)
+        a.duration = entering ? Motion.panel : Motion.snap
+        a.timingFunction = Motion.ease
+        layer.add(a, forKey: "fold")
+    }
+
+    private func exit(_ b: Block, to target: CGRect?, animated: Bool, rm: Bool) {
         b.exiting = true
         exiting[b.key] = b
         var end = b.frame
         if !rm {
-            if b.spec.group == .lens {
-                end = end.insetBy(dx: end.width * 0.07, dy: end.height * 0.07)
-            } else {
+            if let target, animated {
+                fold(b, toward: target, entering: false)
+            } else if b.spec.group != .lens {
                 end.origin.x += b.spec.group.slide
             }
         }
-        run(rm ? 0.12 : 0.12, animated: animated, {
+        run(!rm && target != nil ? Motion.snap : Motion.fade, animated: animated, {
             b.frame = end
             b.alphaValue = 0
         }, done: { [weak self, weak b] in
@@ -292,7 +319,7 @@ final class ConsoleView: Flipped {
 
     override func touchesEnded(with e: NSEvent) {
         if let (x, count) = points(e) { return drag(x: x, fingers: count, time: e.timestamp) }
-        up(x: e.touches(matching: .ended, in: self).first?.location(in: self).x)
+        up(x: e.touches(matching: .ended, in: self).first?.location(in: self).x, time: e.timestamp)
     }
 
     override func touchesCancelled(with e: NSEvent) { cancel() }
@@ -307,6 +334,7 @@ final class ConsoleView: Flipped {
         case .ruler(let d):
             inertia?.invalidate()
             settle?.cancel()
+            blocks["dial.ruler"]?.layer?.removeAnimation(forKey: "fold")
             blocks["dial.ruler"]?.rulerLayers?.stopMotion()
             let v = ui.dial ?? Double(d.value(state))
             gesture = .ruler(d, anchorX: p.x, anchorV: v, fingers: 1, samples: [(time, v)], sent: Int(v.rounded()))
@@ -360,7 +388,7 @@ final class ConsoleView: Flipped {
         }
     }
 
-    func up(x: CGFloat?) {
+    func up(x: CGFloat?, time: TimeInterval? = nil) {
         guard let g = gesture else { return }
         gesture = nil
         holdTimer?.invalidate()
@@ -369,7 +397,8 @@ final class ConsoleView: Flipped {
         case .track:
             endScrub(commit: true)
         case .ruler(let d, _, _, _, let samples, let sent):
-            release(d, samples: samples, sent: sent)
+            let recent = time.map { end in samples.filter { end - $0.t <= 0.08 } } ?? samples
+            release(d, samples: recent, sent: sent)
         case .button(let hit, let held):
             // 手指滑出按钮再松开不算点
             guard !held, let x, hit.rect.insetBy(dx: -6, dy: -100).contains(CGPoint(x: x, y: hit.rect.midY)) else { return }
@@ -433,15 +462,23 @@ final class ConsoleView: Flipped {
     private func showPress(_ hit: Hit) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        press.removeAllAnimations()
         press.frame = hit.rect
         press.cornerRadius = hit.radius
         press.opacity = 1
         CATransaction.commit()
+        if !material.reduceMotion {
+            let a = CABasicAnimation(keyPath: "transform.scale")
+            a.fromValue = 0.94
+            a.toValue = 1
+            a.duration = 0.08
+            press.add(a, forKey: "press")
+        }
     }
 
     private func hidePress() {
         CATransaction.begin()
-        CATransaction.setAnimationDuration(0.12)
+        CATransaction.setAnimationDuration(Motion.fade)
         press.opacity = 0
         CATransaction.commit()
     }
@@ -456,7 +493,11 @@ final class ConsoleView: Flipped {
         scrub(to: first)
     }
 
-    private func scrub(to next: Scrub) {
+    private func scrub(to value: Scrub) {
+        guard let geo = scene?.geo, let state else { return }
+        var next = value
+        let x = geo.seg(next.preview, state.pageCount).c
+        next.lensOnLeft = geo.lensOnLeft(at: x, previous: ui.scrub?.lensOnLeft)
         guard ui.scrub != next else { return }
         let changed = ui.scrub?.preview != next.preview
         ui.scrub = next
@@ -504,27 +545,28 @@ final class ConsoleView: Flipped {
         ui.dial = nil
     }
 
-    /// 松手后带惯性滑行，每帧速度衰减到 94%，停下后吸附到 5 的倍数。减弱动态效果时没有惯性。
+    /// 快甩最多再滑两档，慢拖直接吸附。
     private func release(_ d: Dial, samples: [(t: TimeInterval, v: Double)], sent: Int) {
-        var velocity = 0.0
-        if let a = samples.first, let b = samples.last, b.t - a.t > 0.01 {
-            velocity = (b.v - a.v) / (b.t - a.t) / 60
-        }
+        guard !material.reduceMotion, let start = ui.dial, let a = samples.first, let b = samples.last,
+              b.t - a.t > 0.01 else { return snap(d) }
+        let velocity = min(120, max(-120, (b.v - a.v) / (b.t - a.t)))
+        guard abs(velocity) > 18 else { return snap(d) }
         var sent = sent
         let r = d.range
-        guard abs(velocity) > 0.15, !material.reduceMotion else { return snap(d) }
+        let began = CACurrentMediaTime()
         inertia = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self, var v = self.ui.dial else { return timer.invalidate() }
-                velocity *= 0.94
-                v = min(Double(r.upperBound), max(Double(r.lowerBound), v + velocity))
+                guard let self, self.ui.dial != nil else { return timer.invalidate() }
+                let elapsed = CACurrentMediaTime() - began
+                let distance = Motion.coast(velocity: velocity, elapsed: elapsed)
+                let v = min(Double(r.upperBound), max(Double(r.lowerBound), start + distance))
                 self.ui.dial = v
                 if notch(v) != sent {
                     sent = notch(v)
                     self.preview(d, value: sent)
                 }
                 self.render(animated: false)
-                if abs(velocity) < 0.05 || v == Double(r.lowerBound) || v == Double(r.upperBound) {
+                if elapsed >= Motion.panel || v == Double(r.lowerBound) || v == Double(r.upperBound) {
                     timer.invalidate()
                     self.snap(d)
                 }

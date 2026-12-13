@@ -154,8 +154,13 @@ enum Paint {
 
     /// 一行居中的图标与文字。
     static func label(_ l: Label, in bounds: CGRect, ctx: CGContext) {
-        let sizes = l.pieces.map { pieceSize($0, ink: l.ink) }
+        var sizes = l.pieces.map { pieceSize($0, ink: l.ink) }
         let total = sizes.reduce(0) { $0 + $1.width } + l.gap * CGFloat(max(sizes.count - 1, 0))
+        // 窄按钮优先保留百分比，长语言只截断名称。
+        if total > bounds.width - 10, l.pieces.count == 3,
+           case .text(_, _, _, _, true) = l.pieces[2] {
+            sizes[1].width = max(0, sizes[1].width - (total - bounds.width + 10))
+        }
         var x = (bounds.width - min(total, bounds.width - 8)) / 2
         ctx.saveGState()
         if l.disabled { ctx.setAlpha(0.3) }
@@ -216,8 +221,8 @@ enum Paint {
 
     static func tools(_ list: [Tool], ctx: CGContext) {
         for t in list {
-            if t.active {
-                ctx.setFillColor(RGBA.white(0.26).cg)
+            if let selection = t.selection {
+                ctx.setFillColor(selection.cg)
                 ctx.addPath(CGPath(roundedRect: t.rect, cornerWidth: t.radius, cornerHeight: t.radius, transform: nil))
                 ctx.fillPath()
             }

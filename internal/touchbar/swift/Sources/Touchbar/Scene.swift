@@ -34,6 +34,14 @@ enum Dial: Equatable {
         }
     }
 
+    var chipKey: String {
+        switch self {
+        case .bright: "picture.bright"
+        case .warm: "picture.warm"
+        case .stripWidth: "layout.width"
+        }
+    }
+
     var setting: Setting {
         switch self {
         case .bright: .setBright
@@ -64,6 +72,7 @@ enum Panel: Equatable {
 struct Scrub: Equatable {
     var preview: Int
     var snapped: Bool
+    var lensOnLeft = false
 }
 
 /// 只属于栏的临时状态，不经主程序。
@@ -113,7 +122,7 @@ struct Tool: Equatable {
     var rect: CGRect
     var radius: CGFloat
     var icon: Icon
-    var active: Bool
+    var selection: RGBA?
     var fill: RGBA?
 }
 
@@ -212,6 +221,7 @@ struct Hit: Equatable {
 
 struct Scene: Equatable {
     var geo: Geo
+    var dial: Dial?
     var width: CGFloat { geo.W }
     var blocks: [Spec] = []
     var hits: [Hit] = []
@@ -262,6 +272,15 @@ struct Geo: Equatable {
         f = max(0, min(0.9999, f))
         if rtl { f = 0.9999 - f }
         return max(1, min(n, Int(floor(f * CGFloat(n))) + 1))
+    }
+
+    static let lensWidth: CGFloat = 120
+
+    func lensOnLeft(at x: CGFloat, previous: Bool?) -> Bool {
+        let room = Self.lensWidth + 32
+        if x - capX < room { return false }
+        if capX + capW - x < room { return true }
+        return previous ?? (x > (t0 + t1) / 2)
     }
 
     /// 手指在书签附近时吸到书签上。
@@ -409,7 +428,7 @@ private struct Builder {
                 let sg = G.seg(k, n)
                 let cur = spread.contains(k)
                 var h: CGFloat = cur ? 14 : 6
-                var col: RGBA = cur ? accent : k < first ? .white(0.55) : loaded(k) ? .white(0.30) : .white(0.13)
+                var col: RGBA = cur ? accent : k < first ? .white(0.55) : loaded(k) ? .white(0.30) : .white(0.16)
                 var outline: RGBA?
                 if let sc = scrub {
                     if sc.preview == k && !cur { h = 18; col = .white(1) }
@@ -427,7 +446,7 @@ private struct Builder {
                 let left = G.rtl ? G.t1 - b : G.t0 + a
                 bars.append(Stroke(key: key, rect: CGRect(x: rel(left), y: 12, width: b - a, height: 6), color: col, outline: nil, radius: 1.5))
             }
-            bar("bg", 0, len, .white(0.13))
+            bar("bg", 0, len, .white(0.16))
             var k = 1, run = 0
             while k <= n {
                 if loaded(k) {
@@ -468,8 +487,8 @@ private struct Builder {
         // 读数镜片：放在手指的另一侧，免得被挡住
         if let sc = scrub {
             let pv = G.seg(sc.preview, n).c
-            let lensW: CGFloat = 120
-            var lx = pv > (G.t0 + G.t1) / 2 ? pv - 30 - lensW : pv + 30
+            let lensW = Geo.lensWidth
+            var lx = sc.lensOnLeft ? pv - 30 - lensW : pv + 30
             lx = max(G.X0 + 2, min(G.W - lensW - 2, lx))
             let status: (String, RGBA) = sc.snapped ? (L.pageMarked, accent)
                 : sc.preview < first ? (L.pageRead, .white(0.55))
@@ -521,7 +540,7 @@ private struct Builder {
                 set(.setMode, text: $0 == 1 ? "strip" : "paged")
             }
             if s.strip {
-                chip("\(prefix).width", &x, w(112), icon: .width, text: L.stripWidth, value: "\(s.stripWidth)%",
+                chip(Dial.stripWidth.chipKey, &x, w(112), icon: .width, text: L.stripWidth, value: "\(s.stripWidth)%",
                      action: .show(.dial(.stripWidth)), label: L.stripWidth)
                 toggle("\(prefix).gap", &x, w(76), L.gap, s.gap, action: set(.setGap, on: !s.gap))
             } else {
@@ -543,9 +562,9 @@ private struct Builder {
                 }
             }
         case .picture:
-            chip("\(prefix).bright", &x, w(104), icon: .sun, text: C ? "" : L.bright, value: "\(s.bright)%",
+            chip(Dial.bright.chipKey, &x, w(104), icon: .sun, text: C ? "" : L.bright, value: "\(s.bright)%",
                  action: .show(.dial(.bright)), label: L.bright)
-            chip("\(prefix).warm", &x, w(104), icon: .warm, text: C ? "" : L.warm, value: "\(s.warm)%",
+            chip(Dial.warm.chipKey, &x, w(104), icon: .warm, text: C ? "" : L.warm, value: "\(s.warm)%",
                  action: .show(.dial(.warm)), label: L.warm)
             toggle("\(prefix).gray", &x, w(60), L.gray, s.gray, action: set(.setGray, on: !s.gray))
             toggle("\(prefix).invert", &x, w(60), L.invert, s.invert, action: set(.setInvert, on: !s.invert))
@@ -577,18 +596,19 @@ private struct Builder {
                      action: .jumpMark(m.page), label: m.label)
             }
         case .dial(let d):
+            scene.dial = d
             let v = ui.dial ?? Double(d.value(s))
             let (icon, name): (Icon, String) = switch d {
             case .bright: (.sun, L.bright)
             case .warm: (.warm, L.warm)
             case .stripWidth: (.width, L.stripWidth)
             }
-            chip("dial.chip", &x, 104, icon: icon, text: name, value: "\(Int(v.rounded()))%", action: nil, label: name)
+            chip(d.chipKey, &x, 128, icon: icon, text: name, value: "\(Int(v.rounded()))%", action: nil, label: name)
             let resetW: CGFloat = 52
             let rulerW = G.Lend - resetW - Scene.gap - x
             let wash: [RGBA] = switch d {
-            case .bright: [.white(0.03), .white(0.34)]
-            case .warm: [.white(0.10), RGBA(r: 1, g: 170 / 255, b: 90 / 255, a: 0.42)]
+            case .bright: [.hex(0x101012, 0.85), .white(0.06), .white(0.36)]
+            case .warm: [.white(0.08), .hex(0xFFD8A6, 0.20), .hex(0xFF9038, 0.48)]
             case .stripWidth: [.white(0.05), .white(0.18)]
             }
             let ruler = Ruler(range: d.range, value: v, wash: wash, needle: accent, dragging: ui.dial != nil)
@@ -634,7 +654,7 @@ private struct Builder {
         let p = ui.panel
         if G.compact {
             let f = CGRect(x: G.toolsX, y: 0, width: G.T, height: 30)
-            let tool = Tool(rect: CGRect(x: 0, y: 0, width: G.T, height: 30), radius: 6, icon: .more, active: p != nil, fill: nil)
+            let tool = Tool(rect: CGRect(x: 0, y: 0, width: G.T, height: 30), radius: 6, icon: .more, selection: p != nil ? accent.with(0.28) : nil, fill: nil)
             add(Spec(key: "tools", frame: f, group: .tools, alpha: dim, content: .tools([tool])),
                 hit: Hit(rect: f, radius: 6, action: .show(p == nil ? .layout : nil), label: L.settings))
             return
@@ -652,7 +672,7 @@ private struct Builder {
         var tools: [Tool] = []
         for (i, t) in list.enumerated() {
             let r = CGRect(x: 2 + CGFloat(i) * 40, y: 2, width: 38, height: 26)
-            tools.append(Tool(rect: r, radius: 4, icon: t.0, active: t.1, fill: t.4))
+            tools.append(Tool(rect: r, radius: 4, icon: t.0, selection: t.1 ? accent.with(0.28) : nil, fill: t.4))
             scene.hits.append(Hit(rect: r.offsetBy(dx: G.toolsX, dy: 0), radius: 4, action: t.2, label: t.3,
                                   role: t.0 == .sys || t.0 == .markTool ? .button : .toggle(t.1)))
         }
