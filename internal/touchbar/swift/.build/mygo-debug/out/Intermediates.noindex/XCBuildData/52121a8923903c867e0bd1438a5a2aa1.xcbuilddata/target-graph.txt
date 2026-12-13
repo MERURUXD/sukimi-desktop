@@ -1,4 +1,0 @@
-Target dependency graph (2 targets)
-Target 'Touchbar-product' in project 'Touchbar'
-➜ Explicit dependency on target 'Touchbar' in project 'Touchbar'
-Target 'Touchbar' in project 'Touchbar' (no dependencies)

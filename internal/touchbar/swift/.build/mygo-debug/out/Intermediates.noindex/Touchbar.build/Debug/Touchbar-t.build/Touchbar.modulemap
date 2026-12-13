@@ -1,4 +1,0 @@
-module Touchbar {
-header "Touchbar-Swift.h"
-export *
-}
