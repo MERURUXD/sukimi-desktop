@@ -1,0 +1,469 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/bmp"
+)
+
+type coverActionHarness struct {
+	a       coverActions
+	tt      *ui.Tester
+	pending chan func()
+	message string
+	notices int
+	cancel  context.CancelFunc
+	ui      *ui.Context
+	msg     *ui.Signal[string]
+}
+
+func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
+	t.Helper()
+	h := &coverActionHarness{pending: make(chan func(), 1), msg: ui.NewSignal("")}
+	ctx, cancel := context.WithCancel(context.Background())
+	h.cancel = cancel
+	t.Cleanup(cancel)
+	h.a = coverActions{
+		ctx: ctx,
+		fetch: func(context.Context, string) ([]byte, error) {
+			return data, nil
+		},
+		later: func(work func() func()) {
+			go func() { h.pending <- work() }()
+		},
+		report: func(message string) {
+			h.message, h.notices = message, h.notices+1
+			h.msg.Set(message)
+		},
+		messages: locales.In("zh-Hans"),
+		saveDialog: func(mygo.SaveDialogOptions) (string, error) {
+			return "", errors.New("测试没有设置保存位置")
+		},
+	}
+	h.tt = ui.NewTester(func() {
+		c := ui.Current()
+		h.ui = c
+		ui.Column().Children(func() {
+			ui.Button("保存封面").OnClick(func() {
+				h.a.save("虚构作品", "/cover")
+			})
+			ui.Button("复制图片").OnClick(func() {
+				h.a.copy(c, "/cover")
+			})
+			// 1.0 的 Text 跟着信号走，字符串实参只在构建时读一次。
+			ui.Text(h.msg.Get)
+		})
+	}, float32(360), float32(180))
+	h.tt.Frame()
+	return h
+}
+
+func (h *coverActionHarness) workResult(t *testing.T) func() {
+	t.Helper()
+	select {
+	case apply := <-h.pending:
+		return apply
+	case <-time.After(5 * time.Second):
+		t.Fatal("封面操作没有结束")
+		return nil
+	}
+}
+
+func (h *coverActionHarness) complete(t *testing.T) {
+	t.Helper()
+	if apply := h.workResult(t); apply != nil {
+		apply()
+	}
+	h.tt.Frame()
+}
+
+func (h *coverActionHarness) click(t *testing.T, label string) {
+	t.Helper()
+	if err := h.tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func coverTestImage(t *testing.T, format string) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 3, 4))
+	for y := range 4 {
+		for x := range 3 {
+			img.SetNRGBA(x, y, color.NRGBA{R: 210, G: 90, B: 45, A: 255})
+		}
+	}
+	var out bytes.Buffer
+	var err error
+	switch format {
+	case "png":
+		err = png.Encode(&out, img)
+	case "jpeg":
+		err = jpeg.Encode(&out, img, nil)
+	case "gif":
+		err = gif.Encode(&out, img, nil)
+	case "bmp":
+		err = bmp.Encode(&out, img)
+	default:
+		t.Fatalf("未知测试图片格式 %q", format)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestCoverActionsSaveSelectedPathAndFormat(t *testing.T) {
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".PNG", ".JPEG"} {
+		t.Run(ext, func(t *testing.T) {
+			h := newCoverActionHarness(t, coverTestImage(t, "png"))
+			dir := t.TempDir()
+			selected := filepath.Join(dir, "用户选定"+ext)
+			h.a.saveDialog = func(opts mygo.SaveDialogOptions) (string, error) {
+				if opts.DefaultPath != "封面-虚构作品.png" || opts.Title == "" || len(opts.Filters) != 2 {
+					t.Errorf("保存对话框没有建议的文件名或格式 %v", opts)
+				}
+				return selected, nil
+			}
+			h.click(t, "保存封面")
+			h.complete(t)
+			data, err := os.ReadFile(selected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, format, err := image.Decode(bytes.NewReader(data))
+			wantFormat := "jpeg"
+			if strings.EqualFold(ext, ".png") {
+				wantFormat = "png"
+			}
+			if err != nil || format != wantFormat || img.Bounds() != image.Rect(0, 0, 3, 4) {
+				t.Fatalf("保存结果不是完整的 %s 图片，格式 %q，错误 %v", wantFormat, format, err)
+			}
+			if !h.tt.HasText(zh.LibraryCoverSaved()) || h.notices != 1 {
+				t.Fatalf("没有显示保存成功 %q，提示次数 %d", h.message, h.notices)
+			}
+			files, err := os.ReadDir(dir)
+			if err != nil || len(files) != 1 || files[0].Name() != filepath.Base(selected) {
+				t.Fatalf("写入了用户选定路径之外的文件 %v，错误 %v", files, err)
+			}
+		})
+	}
+}
+
+func TestCoverActionsCancelSaveDoesNotFetchOrWrite(t *testing.T) {
+	h := newCoverActionHarness(t, nil)
+	var fetches atomic.Int32
+	h.a.fetch = func(context.Context, string) ([]byte, error) {
+		fetches.Add(1)
+		return nil, errors.New("不该下载")
+	}
+	h.a.saveDialog = func(mygo.SaveDialogOptions) (string, error) { return "", nil }
+	h.click(t, "保存封面")
+	h.complete(t)
+	if fetches.Load() != 0 || h.notices != 0 {
+		t.Fatalf("取消后还下载或弹提示，下载 %d 次，提示 %q", fetches.Load(), h.message)
+	}
+}
+
+func TestCoverActionsWaitsForSaveSelection(t *testing.T) {
+	h := newCoverActionHarness(t, coverTestImage(t, "png"))
+	selected := filepath.Join(t.TempDir(), "选择后才写.png")
+	opened, selectedPath := make(chan struct{}), make(chan string, 1)
+	defer close(selectedPath)
+	var fetches atomic.Int32
+	fetch := h.a.fetch
+	h.a.fetch = func(ctx context.Context, path string) ([]byte, error) {
+		fetches.Add(1)
+		return fetch(ctx, path)
+	}
+	h.a.saveDialog = func(mygo.SaveDialogOptions) (string, error) {
+		close(opened)
+		return <-selectedPath, nil
+	}
+	h.click(t, "保存封面")
+	select {
+	case <-opened:
+	case <-time.After(5 * time.Second):
+		t.Fatal("没有打开保存对话框")
+	}
+	h.tt.Frame()
+	if _, err := os.Stat(selected); !errors.Is(err, os.ErrNotExist) || fetches.Load() != 0 {
+		t.Fatal("用户选择之前已经下载或写了文件")
+	}
+	selectedPath <- selected
+	h.complete(t)
+	if _, err := os.Stat(selected); err != nil || !h.tt.HasText(zh.LibraryCoverSaved()) {
+		t.Fatalf("用户选择后没有保存，错误 %v，提示 %q", err, h.message)
+	}
+}
+
+func TestCoverActionsSaveFailuresPreserveExistingFile(t *testing.T) {
+	for _, tc := range []struct {
+		name, ext, message  string
+		data                []byte
+		dialogErr, fetchErr error
+	}{
+		{name: "对话框错误", ext: ".png", dialogErr: errors.New("系统错误"), message: zh.LibraryCoverDialogFailed()},
+		{name: "未知扩展名", ext: ".exe", message: zh.LibraryCoverExtensionRequired()},
+		{name: "没有扩展名", ext: "", message: zh.LibraryCoverExtensionRequired()},
+		{name: "下载错误", ext: ".png", fetchErr: errors.New("不得显示的内部请求信息"), message: zh.LibraryCoverDownloadFailed()},
+		{name: "错误页", ext: ".png", data: []byte("<html>错误</html>"), message: zh.LibraryCoverDecodeFailed()},
+		{name: "损坏图片", ext: ".png", data: coverTestImage(t, "png")[:40], message: zh.LibraryCorruptCover()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newCoverActionHarness(t, tc.data)
+			selected := filepath.Join(t.TempDir(), "已有文件"+tc.ext)
+			if err := os.WriteFile(selected, []byte("原来的内容"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h.a.saveDialog = func(mygo.SaveDialogOptions) (string, error) { return selected, tc.dialogErr }
+			h.a.fetch = func(context.Context, string) ([]byte, error) { return tc.data, tc.fetchErr }
+			h.click(t, "保存封面")
+			h.complete(t)
+			data, err := os.ReadFile(selected)
+			if err != nil || string(data) != "原来的内容" {
+				t.Fatalf("失败操作改写了已有文件 %q，错误 %v", data, err)
+			}
+			if !strings.Contains(h.message, tc.message) || strings.Contains(h.message, "内部请求信息") {
+				t.Fatalf("失败提示 %q，应包含 %q", h.message, tc.message)
+			}
+		})
+	}
+}
+
+func TestCoverActionsWriteFailure(t *testing.T) {
+	h := newCoverActionHarness(t, coverTestImage(t, "png"))
+	selected := filepath.Join(t.TempDir(), "目录.png")
+	if err := os.Mkdir(selected, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.a.saveDialog = func(mygo.SaveDialogOptions) (string, error) { return selected, nil }
+	h.click(t, "保存封面")
+	h.complete(t)
+	if !strings.Contains(h.message, zh.LibraryCoverSaveFailed()) {
+		t.Fatalf("没有提示文件写入失败 %q", h.message)
+	}
+}
+
+func TestCoverActionsCopyImageRepresentations(t *testing.T) {
+	for _, format := range []string{"png", "jpeg", "gif", "bmp"} {
+		t.Run(format, func(t *testing.T) {
+			h := newCoverActionHarness(t, coverTestImage(t, format))
+			var fetches atomic.Int32
+			fetch := h.a.fetch
+			h.a.fetch = func(ctx context.Context, path string) ([]byte, error) {
+				fetches.Add(1)
+				if path != "/cover" {
+					t.Errorf("没有重新下载原始封面 %q", path)
+				}
+				return fetch(ctx, path)
+			}
+			h.tt.SetClipboard("原来的文字")
+			h.click(t, "复制图片")
+			apply := h.workResult(t)
+			if h.tt.Clipboard() != "原来的文字" {
+				t.Fatal("后台任务直接写了剪贴板")
+			}
+			apply()
+			h.tt.Frame()
+			data := h.tt.ClipboardData()
+			if !slices.Equal(data.Formats(), []transfer.Format{transfer.PNG}) {
+				t.Fatalf("剪贴板不是单独的图片表示 %v", data.Formats())
+			}
+			encoded, err := data.Read(transfer.PNG)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(bytes.NewReader(encoded))
+			if err != nil || img.Bounds() != image.Rect(0, 0, 3, 4) {
+				t.Fatalf("复制的图片无法还原原始尺寸，错误 %v", err)
+			}
+			r, g, b, alpha := img.At(1, 1).RGBA()
+			if r <= g || g <= b || alpha != 0xffff {
+				t.Fatalf("复制后丢失图片内容 %d %d %d %d", r, g, b, alpha)
+			}
+			if h.tt.Clipboard() != "" || !h.tt.HasText(zh.LibraryCopiedImage()) {
+				t.Fatalf("复制了文字或没有成功提示 %q", h.message)
+			}
+			h.tt.Advance(time.Second)
+			if fetches.Load() != 1 || h.notices != 1 {
+				t.Fatal("重建界面重复执行了复制操作")
+			}
+		})
+	}
+}
+
+func TestCoverActionsCopyFailurePreservesClipboard(t *testing.T) {
+	h := newCoverActionHarness(t, []byte("不是图片"))
+	h.tt.SetClipboard("保留原内容")
+	h.click(t, "复制图片")
+	h.complete(t)
+	if h.tt.Clipboard() != "保留原内容" || !strings.Contains(h.message, zh.LibraryCoverDecodeFailed()) {
+		t.Fatalf("复制失败后剪贴板或提示不对 %q，%q", h.tt.Clipboard(), h.message)
+	}
+}
+
+func TestCoverActionsMissingCoverOrSession(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, message string
+		fetch               func(context.Context, string) ([]byte, error)
+	}{
+		{name: "没有封面", path: "", message: zh.LibraryCoverNoURL()},
+		{name: "没有会话", path: "/cover", message: zh.LibraryCoverNoSource()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newCoverActionHarness(t, nil)
+			h.a.fetch = tc.fetch
+			h.a.copy(h.ui, tc.path)
+			h.complete(t)
+			if !strings.Contains(h.message, tc.message) {
+				t.Fatalf("提示 %q，应包含 %q", h.message, tc.message)
+			}
+		})
+	}
+}
+
+func TestCoverActionsUseSelectedLanguage(t *testing.T) {
+	h := newCoverActionHarness(t, nil)
+	h.a.messages = locales.In("en")
+	h.a.fetch = nil
+	en := locales.In("en")
+	if _, err := h.a.load("/cover"); err == nil || errorDetail(en, err) != "Connect to the server before loading covers." {
+		t.Fatalf("英文封面错误为 %v", err)
+	}
+	if _, err := h.a.load(""); err == nil || errorDetail(en, err) != "This manga has no usable cover." {
+		t.Fatalf("英文缺图错误为 %v", err)
+	}
+	if got := coverFileNameIn(locales.In("en"), "Moon Rabbit"); got != "Cover-Moon Rabbit.png" {
+		t.Fatalf("英文封面文件名为 %q", got)
+	}
+}
+
+func TestCoverActionsFetchDoesNotBlockUI(t *testing.T) {
+	data := coverTestImage(t, "png")
+	h := newCoverActionHarness(t, data)
+	started, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	h.a.fetch = func(ctx context.Context, path string) ([]byte, error) {
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return data, nil
+	}
+	h.click(t, "复制图片")
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("后台下载没有开始")
+	}
+	h.tt.Frame()
+	h.cancel()
+	h.complete(t)
+	if h.notices != 0 || len(h.tt.ClipboardData().Items()) != 0 {
+		t.Fatal("取消中的任务还返回了提示或剪贴板数据")
+	}
+}
+
+func TestCoverActionsCancelledSessionDoesNotWrite(t *testing.T) {
+	for _, phase := range []string{"开始前", "对话框中", "下载中", "复制完成后"} {
+		t.Run(phase, func(t *testing.T) {
+			data := coverTestImage(t, "png")
+			h := newCoverActionHarness(t, data)
+			selected := filepath.Join(t.TempDir(), "封面.png")
+			h.a.saveDialog = func(mygo.SaveDialogOptions) (string, error) {
+				if phase == "对话框中" {
+					h.cancel()
+				}
+				return selected, nil
+			}
+			h.a.fetch = func(context.Context, string) ([]byte, error) {
+				if phase == "下载中" {
+					h.cancel()
+				}
+				return data, nil
+			}
+			if phase == "开始前" {
+				h.cancel()
+			}
+			if phase == "复制完成后" {
+				h.tt.SetClipboard("原来的文字")
+				h.click(t, "复制图片")
+				apply := h.workResult(t)
+				h.cancel()
+				apply()
+				if h.tt.Clipboard() != "原来的文字" {
+					t.Fatal("旧会话的晚到结果改写了剪贴板")
+				}
+			} else {
+				h.click(t, "保存封面")
+				h.complete(t)
+			}
+			if _, err := os.Stat(selected); !errors.Is(err, os.ErrNotExist) || h.notices != 0 {
+				t.Fatalf("取消后仍有文件或提示，文件错误 %v，提示 %q", err, h.message)
+			}
+		})
+	}
+}
+
+func TestCoverFileNameIsWindowsSafe(t *testing.T) {
+	for _, title := range []string{"", " . ", `../虚构:作品<>"\|?*`, "CON", "AUX.txt", "作品\x00\n名", strings.Repeat("漫", 200)} {
+		name := coverFileName(title)
+		if filepath.Base(name) != name || strings.ContainsAny(name, `<>:"/\|?*`+"\x00\r\n") ||
+			!strings.HasSuffix(name, ".png") || len([]rune(name)) > 87 {
+			t.Errorf("不安全或过长的建议文件名 %q", name)
+		}
+		stem, _, _ := strings.Cut(name, ".")
+		if slices.Contains([]string{"CON", "AUX", "PRN", "NUL", "COM1", "LPT1"}, strings.ToUpper(stem)) {
+			t.Errorf("建议文件名用了 Windows 保留名称 %q", name)
+		}
+	}
+}
+
+func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
+	var open func(string)
+	tt := ui.NewTester(func() {
+		open = ui.Current().OpenURL
+	}, float32(100), float32(100))
+	tt.Frame()
+	for _, raw := range []string{"https://example.invalid/作品?id=7#top", "http://example.invalid:8080/manga/2", "HTTPS://example.invalid/"} {
+		if err := openMangaURL(raw, open); err != nil {
+			t.Fatalf("拒绝合法网页 %q，错误 %v", raw, err)
+		}
+	}
+	if len(tt.OpenedURLs()) != 3 {
+		t.Fatalf("没有交给浏览器 %v", tt.OpenedURLs())
+	}
+	for _, raw := range []string{
+		"", " \t ", "/manga/1", "//example.invalid/1", "file:///C:/test.exe", `C:\test.exe`, `\\host\test.exe`,
+		"javascript:alert(1)", "mailto:test@example.invalid", "ftp://example.invalid/", "https://", "https:///manga/1",
+		"https://:80/", "https:example.invalid", "https://example.invalid/a b", "https://example.invalid/\n",
+		"https://example.invalid:65536/", "https://example.invalid:0/", "https://example.invalid:abc/",
+		"https://example.invalid/\x00", `https://example.invalid\test`, "https://name:password@example.invalid/",
+	} {
+		if err := openMangaURL(raw, open); err == nil {
+			t.Errorf("放行了无效地址 %q", raw)
+		}
+	}
+	if len(tt.OpenedURLs()) != 3 {
+		t.Fatalf("不安全地址交给了浏览器 %v", tt.OpenedURLs())
+	}
+}

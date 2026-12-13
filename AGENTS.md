@@ -8,16 +8,17 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 
 - 平台：Windows 与 macOS，macOS 支持尚未完成。刷新令牌加密后存文件：Windows 用 DPAPI（`internal/backend/dpapi_windows.go`），macOS 用登录钥匙串里的密钥（`internal/backend/keychain_darwin.go`，测试进程只用内存密钥），其他系统返回 `errors.ErrUnsupported`。新代码不要假定只有 Windows。
 - 环境：Go 版本以 `go.mod` 为准；MyGo 与 genqlient 通过 `go.mod` 的 `tool` 指令以 `go tool` 调用，不需要另装。
-- 根包（`package main`）：窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。
-- `internal/backend/`：与后端无关的接口、领域类型与令牌存储，界面只认它；`internal/connect/` 认出服务端并开会话，是根包里唯一能碰具体后端实现的地方（`backend_guard_test.go` 守着）。
+- 根目录的 `main.go`：只是启动入口，不放应用代码。
+- `internal/app/`（`package app`）：启动流程、窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。下文只写文件名的应用层代码与检查都在这里。
+- `internal/backend/`：与后端无关的接口、领域类型与令牌存储，界面只认它；`internal/connect/` 认出服务端并开会话，界面这一侧只有它能碰具体后端实现（`backend_guard_test.go` 守着）。
 - `internal/suwayomi/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/suwayomi/apitest/` 是测试和演示共用的虚构服务端。
 - `internal/shiki/`：Shiki 的实现（REST 与事件流，也能以内置模式在进程内运行 Shiki）；测试连进程内的真 Shiki 并导入虚构数据。
 - `internal/` 其余子包：首页、迁移、离线副本、阅读进度、标记、Bangumi 追踪等独立逻辑；`internal/tools/` 是开发工具（`testall`、`fetchschema`）。
 - `labs/touchbar/`：macOS Touch Bar 的能力实验程序与 MyGo 集成实验，不随应用打包，用法见其中的 `README.md`。
 - `locales/`：`zh-Hans.json`（源语言）与 `en.json`，`catalog_gen.go` 由 MyGo 生成。
-- `resources/`：图标、字体、第三方许可证；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
+- `resources/`：图标、字体、第三方许可证，嵌入声明在 `resources/resources.go`；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
 - `mygo.json`：应用名、标识符、版本号和打包配置。
-- `design/`：长期设计规范。设置页按 [design/settings.md](design/settings.md)：各栏只用 `settings_kit.go` 的分组、行与状态原语，新设置先按规范找归属与控件。
+- `design/`：长期设计规范。设置页按 [design/settings.md](design/settings.md)：各栏只用 `internal/app/settings_kit.go` 的分组、行与状态原语，新设置先按规范找归属与控件。
 
 ## 开发约定
 
@@ -41,10 +42,12 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 ```sh
 go run ./internal/tools/testall          # 全套测试，同时跑 gofmt、go vet、mygo vet 与消息目录检查
 go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试
-go run ./internal/tools/testall -run X   # 只跑根包名字匹配的测试（静态检查照跑）
+go run ./internal/tools/testall -run X   # 只跑应用包名字匹配的测试（静态检查照跑）
 go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
 SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 ```
+
+界面测试在 `internal/app`，直接用 `go test` 时写 `go test ./internal/app -run X`；截图目录这类相对路径的环境变量按仓库根算。
 
 改动后至少跑相关测试（`-run` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套和 `-race`。testall 的静态检查任一不过即失败，不必另跑。仓库的 CI 不跑测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
 
@@ -73,7 +76,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 
 发布由维护者进行，普通 PR 不涉及：
 
-- 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
+- 版本号同时写在 `mygo.json` 和 `internal/app/settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
 - Windows 和 macOS 发布版均用 `go run ./internal/tools/release` 打包（额外参数原样转给 `mygo build`）。Windows 构建带 `mygo_nowebview` 标签。Apple Silicon 在 Mac 上运行 `go run ./internal/tools/release -platform darwin/arm64`，将超分运行时随 `.app` 和 `.dmg` 一起打包。未指定 macOS 签名身份时使用 ad hoc 签名。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
 - 滚动 Dev Build 由 `.github/workflows/dev-build.yml` 打：main 每次更新或在 Actions 页手动运行时，在 GitHub 的 Windows 与 macOS 机器上用同一个 release 工具打包（未签名）；在 main 上的运行发到预发布 Release `dev` 并把 `dev` 标签移到该提交，其他分支只留运行的 Artifacts。预发布不会被客户端当成更新，正式发布不受影响；不要手动改这个标签和 Release。
 

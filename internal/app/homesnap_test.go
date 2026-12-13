@@ -1,0 +1,122 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+)
+
+func homeSnapSaved(h *harness) bool {
+	var r homeRecentSnap
+	var w homeWeekSnap
+	var s homeStatsSnap
+	v := homeSnapVersion(backend.Suwayomi)
+	return h.a.snaps.Load(homeRecentSnapName, h.owner(), v, &r) && r.Recent != nil &&
+		h.a.snaps.Load(homeWeekSnapName, h.owner(), v, &w) && w.Ups != nil &&
+		h.a.snaps.Load(homeStatsSnapName, h.owner(), v, &s) && len(s.Reads) > 0
+}
+
+// homeSnapHarness 连上一次进首页，等首页三份快照都存好。
+func homeSnapHarness(t *testing.T) *harness {
+	t.Helper()
+	h := homeHarness(t)
+	h.useSnaps()
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("首页快照存好", func() bool { return homeSnapSaved(h) })
+	return h
+}
+
+// 重新连上时继续阅读、本周更新、阅读统计都先按上次的显示，最新的到了替换。
+func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
+	h := homeSnapHarness(t)
+	var releases []func()
+	for _, op := range []string{"RecentReads", "WeekUpdates", "ReadStats"} {
+		release := h.fake.Hold(op)
+		defer release()
+		releases = append(releases, release)
+	}
+	h.a.connect()
+	h.until("先显示快照", func() bool {
+		p := h.a.homePage
+		return h.homeLoaded() && p.week.loaded && p.stats.loaded
+	})
+	p := h.a.homePage
+	if !p.loading || !p.week.loading || !p.stats.loading {
+		t.Fatal("最新的还没到就不在取了")
+	}
+	if p.stats.enterAt.IsZero() {
+		t.Fatal("快照里的统计没有入场时刻，以后也不会播入场")
+	}
+	h.settle()
+	if !h.tt.HasText("虚构作品 1") {
+		t.Fatalf("快照里的继续阅读没列出来：%q", h.tt.Texts())
+	}
+	cached, ups, reads := p.recent, len(p.week.ups), len(p.stats.reads)
+	if ups == 0 || reads == 0 {
+		t.Fatalf("快照里的本周更新 %d 条、统计 %d 条", ups, reads)
+	}
+	for _, release := range releases {
+		release()
+	}
+	h.until("换成最新的", func() bool {
+		return !p.loading && !p.week.loading && !p.stats.loading && len(p.recent) > 0 && &p.recent[0] != &cached[0]
+	})
+}
+
+// 查询还在等时不说「标记没读到」：首页快照让 p.loaded 立刻成立，标记和书库可能都还没到。
+func TestHomeSnapNoFalseMarksNotice(t *testing.T) {
+	h := homeSnapHarness(t)
+	h.a.snaps.Remove(h.a.snaps.Ticket(), marksSnapName)
+	h.a.snaps.Remove(h.a.snaps.Ticket(), librarySnapName)
+	for _, op := range []string{"Library", "GlobalMetas", "RecentReads"} {
+		release := h.fake.Hold(op)
+		defer release()
+	}
+	h.a.connect()
+	h.until("先显示快照", func() bool { return h.a.homePage != nil && h.a.homePage.loaded })
+	h.settle()
+	for _, what := range []string{zh.HomeLibraryFailed(), zh.HomeNsfwMarksFailed()} {
+		if h.tt.HasText(zh.HomeHiddenNsfwNotice(what)) {
+			t.Fatalf("还在取就提示了 %q", what)
+		}
+	}
+}
+
+func TestHomeSnapDroppedOnSignOut(t *testing.T) {
+	h := homeSnapHarness(t)
+	h.a.signOut()
+	for _, name := range []string{homeRecentSnapName, homeWeekSnapName, homeStatsSnapName} {
+		var v map[string]any
+		if h.a.snaps.Load(name, h.owner(), homeSnapVersion(backend.Suwayomi), &v) {
+			t.Fatalf("退出登录后 %s 还在", name)
+		}
+	}
+}
+
+// 最新的先到了，晚到的快照不盖它；本周更新的起点对不上的快照不用。
+func TestHomeSnapNeverReplacesFresh(t *testing.T) {
+	a := &app{}
+	fresh := []backend.Read{{Manga: backend.Manga{ID: 1}}}
+	p := &homePage{recent: fresh, loaded: true}
+	a.applyHomeRecent(p, homeRecentSnap{Recent: []backend.Read{}})
+	if len(p.recent) != 1 {
+		t.Fatal("快照盖了最新的继续阅读")
+	}
+	p.week = homeWeek{want: 100, asOf: 100, loaded: true, ups: []home.Update{{Manga: 1}}}
+	a.applyHomeWeek(p, homeWeekSnap{Start: 100, AsOf: 100, Ups: []home.Update{}})
+	if len(p.week.ups) != 1 {
+		t.Fatal("快照盖了最新的本周更新")
+	}
+	p.week = homeWeek{want: 100, asOf: 100}
+	a.applyHomeWeek(p, homeWeekSnap{Start: 90, AsOf: 100, Ups: []home.Update{{Manga: 1}}})
+	if p.week.loaded {
+		t.Fatal("起点对不上的本周更新快照被用了")
+	}
+	p.stats = homeStats{loaded: true, reads: []statRead{{}}}
+	a.applyHomeStats(p, homeStatsSnap{Reads: []statReadSnap{}})
+	if len(p.stats.reads) != 1 {
+		t.Fatal("快照盖了最新的统计")
+	}
+}

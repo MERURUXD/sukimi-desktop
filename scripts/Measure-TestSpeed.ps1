@@ -10,7 +10,7 @@
   各层命令：
     quick        go run ./internal/tools/testall -quick
     full         go run ./internal/tools/testall
-    race-subpkg  go test -race -count=1 -short ./internal/...
+    race-subpkg  go test -race -count=1 -short <./internal/... 里除 internal/app 外的包>
 
   A/B 对比（-Root 与 -AbRoot）：
     逐层、逐轮交错跑两棵树，奇数轮先 A 后 B、偶数轮先 B 后 A，
@@ -706,7 +706,7 @@ function New-TimesRunEntry {
 }
 
 function Get-LayerCommand {
-    param([string]$Layer, $Shard)
+    param([string]$Layer, $Shard, [string]$GoExe, [string]$RootPath)
 
     switch ($Layer) {
         'quick' {
@@ -720,7 +720,9 @@ function Get-LayerCommand {
             return @{ Args = @('run', './internal/tools/testall') }
         }
         'race-subpkg' {
-            return @{ Args = @('test', '-race', '-count=1', '-short', './internal/...') }
+            # 应用包的界面测试不在这一层（竞态下由 testall 分片跑）
+            $packages = @(& $GoExe -C $RootPath list ./internal/... | Where-Object { $_ -notlike '*/internal/app' })
+            return @{ Args = @('test', '-race', '-count=1', '-short') + $packages }
         }
     }
 }
@@ -1418,7 +1420,7 @@ foreach ($step in $Plan) {
     if ($null -ne $shard) { $title = "$layer -n $shard" }
     Write-Host "[$stepIndex/$($Plan.Count)] $($rootSpec.Name) $title 第 $runIndex 轮"
 
-    $command = Get-LayerCommand -Layer $layer -Shard $shard
+    $command = Get-LayerCommand -Layer $layer -Shard $shard -GoExe $GoExe -RootPath $rootPath
 
     # -PinTimes：每轮开始前把种子写回，保证两棵树的分片输入完全相同。
     $seedForRun = $null

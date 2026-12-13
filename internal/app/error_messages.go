@@ -1,0 +1,116 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+var localizedDomainErrors = []struct {
+	kind    error
+	message func(locales.Messages) string
+}{
+	{backend.ErrFileTooLarge, locales.Messages.ErrorFileTooLarge},
+	{errImageTooLarge, locales.Messages.ErrorImageTooLarge},
+	{backend.ErrSyncSettingsAccess, locales.Messages.SettingsErrorSyncSettingsAccountAccess},
+	{backend.ErrSyncSettingsResponse, locales.Messages.SettingsErrorSyncSettingsResponse},
+	{backend.ErrSyncSettingsRead, locales.Messages.SettingsErrorSyncLoad},
+	{backend.ErrSyncSettingsSave, locales.Messages.SettingsErrorSyncSettingsWrite},
+	{backend.ErrSyncSettingsUnconfirmed, locales.Messages.SettingsErrorSyncSettingsUnconfirmed},
+	{backend.ErrSyncSettingsNoChanges, locales.Messages.SettingsErrorSyncEmpty},
+	{backend.ErrInvalidSyncSettings, locales.Messages.SettingsErrorSyncInvalid},
+	{backend.ErrKoSyncResponse, locales.Messages.SettingsErrorSyncKOResponse},
+	{backend.ErrKoSyncRead, locales.Messages.SettingsErrorSyncKOLoad},
+	{backend.ErrKoSyncConnect, locales.Messages.SettingsErrorSyncKOConnect},
+	{backend.ErrKoSyncDisconnect, locales.Messages.SettingsErrorSyncKODisconnect},
+	{backend.ErrInvalidKoSyncCredentials, locales.Messages.SettingsErrorSyncKOIncomplete},
+	{backend.ErrSyncTaskResponse, locales.Messages.SettingsErrorSyncTaskResponse},
+	{backend.ErrStartSync, locales.Messages.SettingsErrorSyncTaskStart},
+	{backend.ErrReadSyncStatus, locales.Messages.SettingsErrorSyncLastLoad},
+	{backend.ErrNoToken, locales.Messages.ErrorNoToken},
+	{backend.ErrNotSupported, locales.Messages.ErrorNotSupported},
+	{backend.ErrSetupRequired, locales.Messages.ErrorSetupRequired},
+	{backend.ErrTooManyLogins, locales.Messages.ErrorTooManyLogins},
+	{backend.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
+	{backend.ErrForbidden, locales.Messages.ErrorServerForbidden},
+	{backend.ErrNotFound, locales.Messages.ErrorServerNotFound},
+	{backend.ErrUnavailable, locales.Messages.ErrorServerUnavailable},
+	{backend.ErrServerBusy, locales.Messages.ErrorServerBusy},
+	{backend.ErrServer, locales.Messages.ErrorServerFailed},
+	{errNoMarkUser, locales.Messages.LibraryErrorNoMarkUser},
+	{bangumi.ErrInvalidInput, locales.Messages.TrackingErrorBgmInput},
+	{bangumi.ErrMissing, locales.Messages.TrackingErrorBgmMissing},
+	{bangumi.ErrInvalidResponse, locales.Messages.TrackingErrorBgmResponse},
+	{bangumi.ErrResponseTooLarge, locales.Messages.TrackingErrorBgmResponseSize},
+	{bangumi.ErrRateLimited, locales.Messages.TrackingErrorBgmRateLimit},
+	{bangumi.ErrPersistence, locales.Messages.TrackingErrorBgmCache},
+}
+
+func domainErrorDetail(m locales.Messages, err error) string {
+	if detail, ok := offlineStoreErrorDetail(m, err); ok {
+		return detail
+	}
+	var auth *backend.AuthResponseError
+	var fetch *backend.FileStatusError
+	var token *backend.TokenSaveError
+	var bgm *bangumi.HTTPError
+	var request *bangumi.RequestError
+	var server *backend.ServerError
+	switch {
+	// 服务端的原话只在它就是要点时带上：图源怎么错了、请求哪里不对
+	case errors.As(err, &server) && server.Kind == backend.ErrUpstream:
+		return m.ErrorServerUpstream(server.Detail)
+	case errors.As(err, &server) && server.Kind == backend.ErrRejected:
+		return m.ErrorServerRejected(server.Detail)
+	case errors.As(err, &auth):
+		if auth.StatusCode != 0 {
+			return m.ErrorAuthHTTPStatus(strconv.Itoa(auth.StatusCode))
+		}
+		return m.ErrorAuthResponse()
+	case errors.As(err, &fetch):
+		return m.ErrorServerFileStatus(fetch.Path, fetch.Status)
+	case errors.As(err, &token):
+		return m.ErrorTokenSave(errorDetail(m, token.Unwrap()))
+	case errors.As(err, &bgm):
+		return m.TrackingErrorBgmHTTP(strconv.Itoa(bgm.StatusCode))
+	case errors.As(err, &request):
+		detail := errorDetail(m, request.Unwrap())
+		if request.Reading {
+			return m.TrackingErrorBgmResponseRead(detail)
+		}
+		return m.TrackingErrorBgmRequest(detail)
+	}
+	for _, entry := range localizedDomainErrors {
+		if errors.Is(err, entry.kind) {
+			return entry.message(m)
+		}
+	}
+	var netErr net.Error
+	var urlErr *url.Error
+	var syntaxErr *json.SyntaxError
+	var unmarshalErr *json.UnmarshalTypeError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
+		return m.ErrorNetworkTimeout()
+	case errors.Is(err, context.Canceled):
+		return m.ErrorRequestCanceled()
+	case errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return m.ErrorNetworkUnavailable()
+	case errors.As(err, &syntaxErr) || errors.As(err, &unmarshalErr):
+		return m.ErrorInvalidResponse()
+	case errors.Is(err, fs.ErrPermission):
+		return m.ErrorPermissionDenied()
+	case errors.Is(err, fs.ErrNotExist):
+		return m.ErrorPathNotFound()
+	}
+	return err.Error()
+}

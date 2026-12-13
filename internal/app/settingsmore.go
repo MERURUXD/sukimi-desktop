@@ -1,0 +1,534 @@
+package app
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 异步提交后暂存已发内容，待服务端确认写回后再清空输入，失败时保留草稿。
+type settingsDrafts struct {
+	newCat, newCatSent string
+	newCatBefore       int // 提交前同名分类有几个，服务端可能允许重名
+	renameID           int // 0 表示没在改名；默认分类的 id 也是 0，但它不能改
+	rename             string
+	renameSent         bool
+	repo, repoSent     string
+	repoKey            string // 仓库公钥，仅 Shiki
+}
+
+// categoryTabShown 时分类的结果在分栏里原地说，不在页顶再说一遍。
+func (a *app) categoryTabShown() bool {
+	return a.section == sectionSettings && a.settingsTab == "library"
+}
+
+func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
+	kitIconButton(label, icon, kitButtonOpts{
+		Variant:  btnGhost,
+		Size:     sizeSM,
+		Disabled: off,
+	}).Key(key).OnClick(act(do))
+}
+
+func settingsSolidButton(key, label string, off bool, do func()) {
+	kitButton(label, kitButtonOpts{
+		Variant:  btnPrimary,
+		Size:     sizeSM,
+		Disabled: off,
+	}).Key(key).Style(style.Padding(0, 16)).OnClick(act(do))
+}
+
+func settingsSolidButtonLive(key string, label func() string, off func() bool, do func()) {
+	kitButton("", kitButtonOpts{
+		Variant:    btnPrimary,
+		Size:       sizeSM,
+		Text:       label,
+		DisabledFn: off,
+	}).Key(key).Style(style.Padding(0, 16)).OnClick(act(do))
+}
+
+func rowText(title, sub string, subColor style.Color) {
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+		ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+		if sub != "" {
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(subColor), style.SingleLine(true))
+		}
+	})
+}
+
+func (a *app) categorySettings() {
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	if a.settingsFresh && a.categoryManager != nil {
+		a.loadCategoryManager()
+	}
+	m := a.openCategoryManager()
+	d := &a.drafts
+
+	syncDrafts := func() {
+		idle := m.action == categoryIdle
+		if idle && d.renameSent {
+			d.renameSent = false
+			if k := m.find(d.renameID); k == nil || k.name == strings.TrimSpace(d.rename) {
+				d.renameID = 0
+			}
+		}
+		if idle && d.newCatSent != "" {
+			if sameName(m.items, d.newCatSent) > d.newCatBefore {
+				d.newCat = ""
+			}
+			d.newCatSent = ""
+		}
+		if d.renameID != 0 && m.find(d.renameID) == nil {
+			d.renameID = 0
+		}
+	}
+	syncDrafts()
+	ui.Watch(epoch.Get, func(_, _ int) { syncDrafts() })
+
+	type catViewKey struct {
+		loaded   bool
+		loading  bool
+		hasErr   bool
+		action   categoryAction
+		writing  bool
+		removeID int
+		renameID int
+		count    int
+		hash     uint64
+	}
+	catHash := func() uint64 {
+		var h uint64
+		for _, k := range m.items {
+			h = h*131 + uint64(k.id)*31 + uint64(k.count)*7
+			for i := 0; i < len(k.includeInUpdate); i++ {
+				h = h*31 + uint64(k.includeInUpdate[i])
+			}
+			for i := 0; i < len(k.name); i++ {
+				h = h*31 + uint64(k.name[i])
+			}
+		}
+		return h
+	}
+
+	settingsSection(msgs.SettingsCategories(), "", func() {
+		ui.DynamicOn(live(func() catViewKey {
+			remID := -1
+			if m.remove != nil {
+				remID = m.remove.id
+			}
+			return catViewKey{
+				loaded:   m.state.loaded,
+				loading:  m.state.loading,
+				hasErr:   m.state.err != nil,
+				action:   m.action,
+				writing:  a.libraryWriting,
+				removeID: remID,
+				renameID: d.renameID,
+				count:    len(m.items),
+				hash:     catHash(),
+			}
+		}), func(st catViewKey) {
+			busy := st.action != categoryIdle || st.loading || st.writing
+			if st.loading && !st.loaded {
+				settingsLoading()
+			}
+			if m.state.err != nil {
+				settingsProblem(m.state.err(msgs), a.loadCategoryManager)
+			}
+			editable := m.visibleItems()
+			for _, k := range m.items {
+				pos := -1
+				for i, e := range editable {
+					if e.id == k.id {
+						pos = i
+					}
+				}
+				a.manageCategoryRow(m, k, pos, len(editable), busy)
+			}
+		})
+		settingsShow(live(func() bool { return m.state.loaded }), func() {
+			busyFn := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
+			settingsForm(func() {
+				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), DisabledFn: busyFn})
+				row.Style(style.Grow(1))
+				in.OnSubmit(act(a.submitNewCategory))
+				softButton(msgs.SettingsCategoryCreate()).Disabled(live(func() bool {
+					return m.action != categoryIdle || m.state.loading || a.libraryWriting || strings.TrimSpace(d.newCat) == ""
+				})).OnClick(act(a.submitNewCategory))
+			})
+		})
+		ui.DynamicOn(live(func() string {
+			if !m.actionProblem {
+				return ""
+			}
+			return m.actionText
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
+	})
+}
+
+func sameName(items []managedCategory, name string) int {
+	n := 0
+	for _, k := range items {
+		if k.name == strings.TrimSpace(name) {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *app) submitNewCategory() {
+	d, m := &a.drafts, a.categoryManager
+	if m == nil || strings.TrimSpace(d.newCat) == "" {
+		return
+	}
+	d.newCatSent, d.newCatBefore = d.newCat, sameName(m.items, d.newCat)
+	a.createCategory(d.newCat)
+}
+
+func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, total int, busy bool) {
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+
+	d := &a.drafts
+	id := k.id
+	hovered := ui.NewSignal(false)
+	tile := settingsTile().Key("cat-" + k.name)
+	tile.OnHover(func(in bool) { hovered.Set(in) })
+	show := func() bool { return hovered.Get() || tile.FocusWithin() }
+	if pos >= 0 {
+		tile.Style(style.Background(func() style.Color {
+			tk := kitTokens()
+			if show() {
+				return tk.Surface.Mix(tk.Ink, 0.04)
+			}
+			return tk.Surface
+		}))
+	}
+	deleting := m.remove != nil && m.remove.id == id
+	tile.Children(func() {
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+			switch {
+			case deleting:
+				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
+				softButton(msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(act(a.cancelCategoryDeletion))
+				settingsSolidButton("settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
+			case pos >= 0 && d.renameID == id:
+				cancel := act(func() { d.renameID, d.renameSent = 0, false })
+				save := act(func() {
+					d.renameSent = true
+					a.renameCategory(id, d.rename)
+				})
+				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
+				row.Style(style.Grow(1))
+				in.OnSubmit(save).AutoFocus().OnShortcut(0, ui.KeyEscape, cancel)
+				softButton(msgs.CommonCancel()).OnClick(cancel)
+				settingsSolidButtonLive("settings-category-rename-save", func() string { return msgs.SettingsActionSave() },
+					live(func() bool { return busy || strings.TrimSpace(d.rename) == "" }), save)
+			default:
+				inc := k.includeInUpdate != backend.InclusionExclude
+				meta := msgs.SettingsCategoryCount(k.count)
+				name := k.name
+				switch {
+				case k.isDefault:
+					name = msgs.SettingsDefault()
+				case pos < 0:
+					// 网页版用来存书架的分类，在这里改了网页版会乱
+					meta += msgs.SettingsWebShelfSuffix()
+				case !inc:
+					meta += msgs.SettingsNoUpdateSuffix()
+				}
+				rowText(name, meta, style.Palette.TextMuted)
+				if pos < 0 {
+					return
+				}
+				ui.Show(show, func() {
+					off := busy || m.remove != nil
+					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
+					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
+					toolButton("rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
+						d.renameID, d.rename, d.renameSent = id, k.name, false
+						m.actionText, m.actionProblem = "", false
+					})
+					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
+				})
+				toggle(live(func() bool {
+					if cur := m.find(id); cur != nil {
+						return cur.includeInUpdate != backend.InclusionExclude
+					}
+					return inc
+				}), func(v bool) {
+					if cur := m.find(id); cur != nil && (cur.includeInUpdate != backend.InclusionExclude) != v {
+						a.toggleCategoryUpdate(id)
+					}
+				}).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Style(style.Margin(0, 0, 0, 6)).Disabled(busy || m.remove != nil)
+			}
+		})
+	})
+}
+
+func (a categoryAction) idle() bool { return a == categoryIdle }
+
+func (a *app) extensionSettings() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	if a.settingsFresh && a.extensionStores != nil {
+		a.loadExtensionStores()
+	}
+	e := a.openExtensionStores()
+	d := &a.drafts
+
+	syncDraft := func() {
+		if e.action == extensionStoreIdle && d.repoSent != "" {
+			if e.contains(strings.TrimSpace(d.repoSent)) {
+				d.repo, d.repoKey = "", ""
+			}
+			d.repoSent = ""
+		}
+	}
+	syncDraft()
+	ui.Watch(epoch.Get, func(_, _ int) { syncDraft() })
+
+	type extViewKey struct {
+		loaded  bool
+		loading bool
+		hasErr  bool
+		action  extensionStoreAction
+		extBusy bool
+		remURL  string
+		count   int
+	}
+	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
+		ui.DynamicOn(live(func() extViewKey {
+			rem := ""
+			if e.remove != nil {
+				rem = e.remove.indexURL
+			}
+			return extViewKey{
+				loaded:  e.state.loaded,
+				loading: e.state.loading,
+				hasErr:  e.state.err != nil,
+				action:  e.action,
+				extBusy: a.extensionBusy(),
+				remURL:  rem,
+				count:   len(e.items),
+			}
+		}), func(st extViewKey) {
+			busy := st.action != extensionStoreIdle || st.loading || st.extBusy
+			if st.loading && !st.loaded {
+				settingsLoading()
+			}
+			if e.state.err != nil {
+				settingsProblem(e.state.err(m), a.loadExtensionStores)
+			}
+			for _, s := range e.items {
+				a.storeRow(e, s, busy)
+			}
+			if st.loaded && len(e.items) == 0 {
+				settingsNote(m.SettingsNoExtensionStores())
+			}
+		})
+		settingsShow(live(func() bool { return e.state.loaded }), func() {
+			// Shiki 只装用仓库公钥签过名的插件，加仓库时必须给公钥
+			signed := a.conn != nil && a.conn.Kind() == backend.Shiki
+			busyFn := live(func() bool { return e.action != extensionStoreIdle || e.state.loading || a.extensionBusy() })
+			emptyFn := live(func() bool {
+				return strings.TrimSpace(d.repo) == "" || signed && strings.TrimSpace(d.repoKey) == ""
+			})
+			add := act(func() {
+				if emptyFn() {
+					return
+				}
+				d.repoSent = d.repo
+				key := ""
+				if signed {
+					key = d.repoKey
+				}
+				a.addExtensionStore(d.repo, key)
+			})
+			input := func(key string, value *string, name, hint string) ui.Element {
+				row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, DisabledFn: busyFn})
+				in.OnSubmit(add)
+				return row.Key(key).Style(style.Grow(1))
+			}
+			settingsTile().Children(func() {
+				ui.Column().Style(style.Gap(8)).Children(func() {
+					if signed {
+						input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
+					}
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						if signed {
+							input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
+						} else {
+							input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
+						}
+						settingsSolidButtonLive("settings-extension-add", live(func() string {
+							if e.action == extensionStoreAdd {
+								return m.SettingsExtensionAdding()
+							}
+							return m.SettingsActionAdd()
+						}), live(func() bool { return busyFn() || emptyFn() }), add)
+					})
+				})
+			})
+		})
+		ui.DynamicOn(live(func() string {
+			if !e.actionProblem {
+				return ""
+			}
+			return e.actionText
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
+	})
+}
+
+func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	t := ui.Untrack(c.Theme)
+	name := s.name
+	if name == "" {
+		name = s.indexURL
+	}
+	removing := e.remove != nil && e.remove.indexURL == s.indexURL
+	settingsListTile().Key("store-" + s.indexURL).Label(name).Children(func() {
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
+			if removing {
+				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
+				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelExtensionStoreRemoval))
+				settingsSolidButton("settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
+				return
+			}
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+					if s.legacy {
+						ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
+							ui.Text(m.SettingsExtensionLegacy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+						})
+					}
+				})
+				ui.Text(s.indexURL).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			})
+			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+		})
+	})
+}
+
+func (a *app) trackingSettings() {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	t := ui.Untrack(c.Theme)
+	tr := a.trackingData()
+	if a.settingsFresh || !tr.loaded && !tr.loading && tr.problem == nil {
+		a.loadTrackers()
+	}
+	_, logins := a.conn.(backend.TrackerLogins)
+	note := ""
+	if !logins {
+		note = m.SettingsTrackingHint()
+	}
+	type trKey struct {
+		loaded     bool
+		loading    bool
+		hasErr     bool
+		loggingOut int
+		loginID    int
+		count      int
+		hash       uint64
+	}
+	trHash := func() uint64 {
+		var h uint64
+		for _, k := range tr.trackers {
+			h = h*131 + uint64(k.ID)*17
+			if k.LoggedIn {
+				h += 3
+			}
+			if k.TokenExpired {
+				h += 5
+			}
+		}
+		return h
+	}
+	settingsSection(m.SettingsTrackingSites(), note, func() {
+		ui.DynamicOn(live(func() trKey {
+			lid := 0
+			if a.trackerLogin != nil {
+				lid = a.trackerLogin.tracker
+			}
+			return trKey{
+				loaded:     tr.loaded,
+				loading:    tr.loading,
+				hasErr:     tr.problem != nil,
+				loggingOut: tr.loggingOut,
+				loginID:    lid,
+				count:      len(tr.trackers),
+				hash:       trHash(),
+			}
+		}), func(st trKey) {
+			if tr.problem != nil {
+				var listErr trackerListError
+				if errors.As(tr.problem, &listErr) {
+					settingsProblem(m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
+				} else {
+					settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
+				}
+				return
+			}
+			if st.loading && !st.loaded {
+				settingsLoading()
+				return
+			}
+			for _, k := range tr.trackers {
+				k := k
+				state, color := m.SettingsTrackingLoggedIn(), style.Palette.TextMuted
+				switch {
+				case k.TokenExpired && logins:
+					state, color = m.TrackingLoginExpired(), errText(t)
+				case k.TokenExpired:
+					state, color = m.SettingsTrackingExpired(), errText(t)
+				case !k.LoggedIn && logins:
+					state = m.TrackingLoggedOut()
+				case !k.LoggedIn:
+					state = m.SettingsTrackingLoggedOut()
+				}
+				l := a.trackerLogin
+				open := l != nil && l.tracker == k.ID
+				settingsTile().Key("tracker-" + k.Name).Children(func() {
+					row := ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(12), style.Align(style.Center)).
+						Label(m.SettingsTrackingStatus(k.Name, state))
+					if !k.LoggedIn && !k.TokenExpired && !logins {
+						row.Style(style.Opacity(0.55))
+					}
+					row.Children(func() {
+						trackerBadge(k.Name, 30)
+						rowText(k.Name, state, color)
+						switch {
+						case !logins || open:
+						case k.LoggedIn && !k.TokenExpired:
+							softButton(m.TrackingLogout()).Disabled(st.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
+								OnClick(act(func() { a.logoutTracker(k) }))
+						default:
+							softButton(m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
+								OnClick(act(func() { a.startTrackerLogin(c.OpenURL, k) }))
+						}
+					})
+					if open {
+						a.trackerLoginPanel(l)
+					}
+				})
+			}
+		})
+	})
+}

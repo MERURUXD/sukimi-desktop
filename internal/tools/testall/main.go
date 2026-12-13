@@ -1,10 +1,10 @@
-// testall 跑全仓测试，根包按进程分片并行：
+// testall 跑全仓测试，应用包（internal/app）按进程分片并行：
 //
 //	go run ./internal/tools/testall          # 全套，等同 CGO_ENABLED=0 go test ./...
 //	go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试（-short）
 //	go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
 //
-// 根包的界面测试（含 CPU 着色器与文字排版）因 mygo 的 Tester 共用进程级信号图与包级状态，
+// 应用包的界面测试（含 CPU 着色器与文字排版）因 mygo 的 Tester 共用进程级信号图与包级状态，
 // 同一进程里不能 t.Parallel，所以只编译一次测试程序，起多个进程动态领取互不重叠的测试批。
 // 每次跑完把各测试耗时记进用户缓存目录（全套、快速层与竞态各一份），下次按耗时从重到轻分批，
 // 快核自动多领批，避免大小核或长尾单测拖慢整轮。
@@ -33,7 +33,10 @@ import (
 	"time"
 )
 
-const rootPkg = "github.com/MERURUXD/sukimi-desktop"
+const (
+	appDir = "internal/app"
+	appPkg = "github.com/MERURUXD/sukimi-desktop/" + appDir
+)
 
 // 没记过耗时的测试按这个估，大多数界面测试在这一档
 const unknownCost = 0.3
@@ -48,11 +51,11 @@ const (
 )
 
 var (
-	shards    = flag.Int("n", max(2, min(runtime.NumCPU(), 12)), "根包测试并行的进程数")
+	shards    = flag.Int("n", max(2, min(runtime.NumCPU(), 12)), "应用包测试并行的进程数")
 	race      = flag.Bool("race", false, "开竞态检测；默认同时跳过重测试（等同 -quick）")
 	quick     = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
-	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于根包的顶层测试名；给了它其余包不跑）")
-	timeout   = flag.Duration("timeout", 10*time.Minute, "根包每个分片的超时")
+	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于应用包的顶层测试名；给了它其余包不跑）")
+	timeout   = flag.Duration("timeout", 10*time.Minute, "应用包每个分片的超时")
 	raceHeavy = flag.Bool("race-heavy", false, "竞态检测下也跑重测试（排查用，会很慢，每个分片要吃掉十几分钟）")
 )
 
@@ -84,7 +87,7 @@ func main() {
 	var checks sync.WaitGroup
 	checks.Go(func() { checkFails = staticChecks(env) })
 
-	// 其余包和根包编译同时起：go list 与子包测试不挡住根包编译
+	// 其余包和应用包编译同时起：go list 与子包测试不挡住应用包编译
 	var otherOut []byte
 	var otherErr error
 	var wg sync.WaitGroup
@@ -93,7 +96,7 @@ func main() {
 			pkgs := goList(env)
 			var others []string
 			for _, p := range pkgs {
-				if p != rootPkg {
+				if p != appPkg {
 					others = append(others, p)
 				}
 			}
@@ -111,20 +114,20 @@ func main() {
 		fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	bin := filepath.Join(dir, "root.test.exe")
-	build := exec.Command("go", append(append([]string{"test", "-c", "-o", bin}, raceArgs...), ".")...)
+	bin := filepath.Join(dir, "app.test.exe")
+	build := exec.Command("go", append(append([]string{"test", "-c", "-o", bin}, raceArgs...), "./"+appDir)...)
 	build.Env, build.Stdout, build.Stderr = env, os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		wg.Wait()
 		checks.Wait()
 		printChecks(checkFails)
-		fatal(fmt.Errorf("编译根包测试失败：%w", err))
+		fatal(fmt.Errorf("编译应用包测试失败：%w", err))
 	}
 
 	names := listTests(bin, *run)
 	if len(names) == 0 {
 		wg.Wait()
-		fatal(fmt.Errorf("根包没有名字匹配 -run %q 的测试", *run))
+		fatal(fmt.Errorf("应用包没有名字匹配 -run %q 的测试", *run))
 	}
 	times := loadTimes()
 	workers := max(1, min(*shards, len(names)))
@@ -134,7 +137,7 @@ func main() {
 	}
 	groups := balance(names, times, batchCount)
 
-	// 多进程并行跑根包时给每个子进程收紧 GOMAXPROCS，避免 N×CPU 个线程争抢核心与 GC 抖动
+	// 多进程并行跑应用包时给每个子进程收紧 GOMAXPROCS，避免 N×CPU 个线程争抢核心与 GC 抖动
 	shardEnv := env
 	if workers >= 4 && os.Getenv("GOMAXPROCS") == "" {
 		shardEnv = append(slices.Clone(env), "GOMAXPROCS=2")
@@ -196,7 +199,7 @@ func main() {
 	// 选中的测试全被 -short 跳过时 go test 照样退出 0，这里不当作通过
 	if ran == 0 {
 		failed = true
-		fmt.Println("testall: 选中的根包测试全部被跳过（多半是 -quick 下只选中了重测试），没有一个真正运行")
+		fmt.Println("testall: 选中的应用包测试全部被跳过（多半是 -quick 下只选中了重测试），没有一个真正运行")
 	}
 	status := "ok"
 	if failed {
@@ -207,10 +210,10 @@ func main() {
 		note = fmt.Sprintf("（跳过 %d 个）", skipped)
 	}
 	if *run != "" {
-		note += "；-run 只作用于根包，其余包未跑"
+		note += "；-run 只作用于应用包，其余包未跑"
 	}
 	fmt.Printf("%s\t%s\t%d 个测试分 %d 个进程%s，最慢一份 %.1fs，总计 %.1fs\n",
-		status, rootPkg, len(names), workers, note, slowest, time.Since(start).Seconds())
+		status, appPkg, len(names), workers, note, slowest, time.Since(start).Seconds())
 	if failed {
 		os.Exit(1)
 	}
@@ -237,7 +240,7 @@ func goList(env []string) []string {
 func listTests(bin, filter string) []string {
 	out, err := exec.Command(bin, "-test.list", "^Test").Output()
 	if err != nil {
-		fatal(fmt.Errorf("列不出根包测试：%w", err))
+		fatal(fmt.Errorf("列不出应用包测试：%w", err))
 	}
 	var match *regexp.Regexp
 	if filter != "" {
@@ -329,7 +332,8 @@ func runShard(bin string, env []string, names []string, short bool) shardResult 
 		args = append(args, "-test.short")
 	}
 	cmd := exec.Command(bin, args...)
-	cmd.Env = env
+	// 同 go test：测试在包目录里跑
+	cmd.Dir, cmd.Env = appDir, env
 	out, err := cmd.CombinedOutput()
 	r := shardResult{out: out, err: err, wall: time.Since(start), times: map[string]float64{}, skippedNames: map[string]bool{}}
 	sc := bufio.NewScanner(bytes.NewReader(out))
