@@ -8,6 +8,7 @@ let package = Package(
     dependencies: [],
     targets: [
         .target(name: "Touchbar"),
+        .testTarget(name: "TouchbarTests", dependencies: ["Touchbar"]),
     ],
     swiftLanguageModes: [.v5]
 )
