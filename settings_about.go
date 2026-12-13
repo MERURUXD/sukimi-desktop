@@ -122,7 +122,7 @@ func (a *app) licensesSheet() {
 	m := locales.In(c.Locale())
 	openDialog(&a.licensesOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(style.Width(620), style.MaxHeight(560), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).
+		panelGlass(panel.Style(style.Width(620), style.MaxHeight(560), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).
 			Label(m.SettingsAboutLicensesTitle())
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(m.SettingsAboutLicensesTitle()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1))

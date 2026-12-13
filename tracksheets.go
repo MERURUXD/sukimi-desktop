@@ -53,7 +53,7 @@ func (a *app) trackSheetsView() {
 		})
 		openDialog(&sh.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxHeight(640), style.Radius(sheetR)))
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxHeight(640), style.Radius(sheetR)))
 			body := func(draw func(*detail, *trackSheet, trackView)) {
 				ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
 					draw(d, sh, a.trackView(d.m.id))
@@ -638,7 +638,7 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 	})
 	openDialog(&open, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(style.Width(420), style.Padding(20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).TrackingUnbindService(name))
+		panelGlass(panel.Style(style.Width(420), style.Padding(20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).TrackingUnbindService(name))
 		ui.Text(locales.In(c.Locale()).TrackingConfirmUnbind(name)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Margin(0, rowPadX), style.Wrap(true))
 		ui.Show(func() bool { return tk.SupportsDeletion }, func() {
 			checkRow("del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "",

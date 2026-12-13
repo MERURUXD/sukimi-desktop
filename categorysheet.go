@@ -53,7 +53,7 @@ func (a *app) categorySheetView() {
 		})
 		openDialog(&sh.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(s.Width(440), s.MaxHeight(560), s.Padding(20, 12, 20, 12), s.Radius(sheetR))).Label(sh.title)
+			panelGlass(panel.Style(s.Width(440), s.MaxHeight(560), s.Padding(20, 12, 20, 12), s.Radius(sheetR))).Label(sh.title)
 			sheetHead(sh.title, act(func() { sh.open = false }))
 			ui.Box().Style(s.Height(12))
 			ui.Show(live(func() bool { return len(a.libraryCategoryChoices(sh.ids)) == 0 }), func() {

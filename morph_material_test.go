@@ -40,11 +40,11 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 			ui.Box().Style(s.Width(400), s.Height(300)).Style(s.Background(s.Palette.Background)).Children(func() {
 				stripeBack()
 				if !interactive {
-					navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Style(s.Width(box.W), s.Height(box.H)))
+					panelGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Style(s.Width(box.W), s.Height(box.H)))
 					return
 				}
 				b := ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Style(s.Width(box.W), s.Height(box.H))
-				g := liquid{interactive: true, tint: tint}
+				g := liquid{interactive: true, tint: tint, role: glassClear}
 				b.Style(s.Background(s.Transparent)).Material(g).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 			})
 		}, float32(400), float32(300), ui.TesterOptions{
@@ -78,15 +78,16 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		th = darkTheme
 	}
 
-	// 1. 普通面板（与 navGlass 对比）
+	// 1. 普通面板（与 panelGlass 对比）
 	wantPanel := renderStatic(dark, reduce, false, s.Color{}, false)
 	gotPanel := renderMorph(dark, reduce, morphSurface{
+		role:    glassPanel,
 		Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
 	})
 	for ptName, pt := range points {
 		a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)
 		if gap := colorGap(a, b); gap > 2 {
-			t.Errorf("%s 深色=%v 普通面板 %s: navGlass=%v morph=%v (差=%d)", name, dark, ptName, a, b, gap)
+			t.Errorf("%s 深色=%v 普通面板 %s: panelGlass=%v morph=%v (差=%d)", name, dark, ptName, a, b, gap)
 		}
 	}
 
@@ -107,6 +108,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 			h = 1
 		}
 		gotBtn := renderMorph(dark, reduce, morphSurface{
+			role:    glassClear,
 			Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
 			PlatterInteractive: true, PlatterTint: st.tint,
 			Hover: h, StyleMix: 1, Alpha: 1,
@@ -219,10 +221,10 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 			}
 		}
 
-		// 终点：styleMix=1，应与静态 navGlass 面板 100% 像素一致
+		// 终点：styleMix=1，应与静态 panelGlass 面板 100% 像素一致
 		staticPanel := ui.NewTesterWith(func() {
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
-				navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(card.X), s.Top(card.Y), s.Radius(24)).Style(s.Width(card.W), s.Height(card.H)))
+				panelGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(card.X), s.Top(card.Y), s.Radius(24)).Style(s.Width(card.W), s.Height(card.H)))
 			})
 		}, float32(320), float32(260), ui.TesterOptions{}).Image()
 		endImg := ui.NewTesterWith(func() {
@@ -753,8 +755,8 @@ func TestRegularMorphHandoff(t *testing.T) {
 		}
 		tint := glassOnTint(th)
 		btn := render(morphSurface{Platter: button, PlatterR: 18, PlatterTint: tint, Alpha: 1})
-		panel := render(morphSurface{Platter: card, PlatterR: 24, Alpha: 1})
-		m := morphSurface{Platter: card, PlatterR: 24, Drop: button, DropR: 18, DropTint: tint, DropInteractive: true, ExternalTrigger: true, StyleMix: 1, Alpha: 1}
+		panel := render(morphSurface{Platter: card, PlatterR: 24, Alpha: 1, role: glassPanel, StyleMix: 1})
+		m := morphSurface{role: glassPanel, Platter: card, PlatterR: 24, Drop: button, DropR: 18, DropTint: tint, DropInteractive: true, ExternalTrigger: true, StyleMix: 1, Alpha: 1}
 		separate := render(m)
 		m.Platter.Y = button.Y + button.H - 0.2
 		touching := render(m)

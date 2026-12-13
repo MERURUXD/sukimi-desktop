@@ -28,7 +28,7 @@ func (a *app) closePromptView() {
 		})
 		openDialog(&q.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.CloseWindowPromptLabel())
+			panelGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.CloseWindowPromptLabel())
 			glassText(m.CloseWindowPrompt()).Style(s.FontSize(fontTitle), s.FontWeight(s.Bold), s.Margin(0, rowPadX))
 			ui.RadioGroup(func() {
 				for _, o := range []option{

@@ -125,7 +125,7 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 		Vec4(regularPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
 		Vec4(regularDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Vec4(regularState, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
-		Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, !p.Theme().Dark)
+		Float(regularLensZoom, sh.lensZoom).Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, !p.Theme().Dark)
 	opts := shader.Options{Values: v, BackdropBlur: sigma}
 	if len(glassTestClips) > 0 {
 		drawGlassShaderClipped(p, regularShader, draw, opts, area)
@@ -136,6 +136,7 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 }
 
 var (
+	regularLensZoom    = regularShader.Uniform("LensZoom")
 	regularPanel       = regularShader.Uniform("Panel")
 	regularPlatter     = regularShader.Uniform("Platter")
 	regularRadii       = regularShader.Uniform("PlatterRadii")

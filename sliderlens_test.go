@@ -114,6 +114,7 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	saved := glassStyleNow
 	t.Cleanup(func() { setGlassStyle(saved) })
 
+	var highContrast bool
 	check := func(style glassStyle, reduce bool, want sliderLensKind) {
 		setGlassStyle(style)
 		var got sliderLensKind
@@ -122,8 +123,9 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 				got = sliderLensMode(p)
 			})
 		}, float32(100), float32(100), ui.TesterOptions{
-			Preferences: ui.Preferences{ReduceTransparency: reduce},
+			Preferences: ui.Preferences{ReduceTransparency: reduce, HighContrast: highContrast},
 		})
+		defer tt.Close()
 		tt.Frame()
 		if got != want {
 			t.Errorf("style=%d reduce=%v: got %d, want %d", style, reduce, got, want)
@@ -136,6 +138,12 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check(glassSolid, false, sliderLensSolid)
 	check(glassLiquid, true, sliderLensSolid)
 	check(glassFrost, true, sliderLensSolid)
+	check(glassRegular, false, sliderLensSolid) // 无 GPU
+	fullGlass(t)
+	check(glassRegular, false, sliderLensRegular)
+	check(glassRegular, true, sliderLensSolid)
+	highContrast = true
+	check(glassRegular, false, sliderLensSolid)
 }
 
 func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
@@ -884,5 +892,47 @@ func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 	count := minLuma(r.X+r.W*0.72, r.X+r.W)
 	if count-name < 30 {
 		t.Fatalf("选中段的数量应比名称浅一档：名称最深=%.1f 数量最深=%.1f", name, count)
+	}
+}
+
+func TestRegularCapsuleTabsLens(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	// 在两段文字外侧取样，避免受字体栅格化影响。
+	sampleGlassPoints(t, image.Pt(40, 18), image.Pt(240, 18))
+	sel := 0
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Width(400), s.Background(s.RGB(239, 239, 239))).Children(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{Fill: true}, "A", "B")
+		})
+	}, 400, 64, ui.TesterOptions{})
+	defer tt.Close()
+	tt.Advance(time.Second)
+	check := func(x int) {
+		t.Helper()
+		im := tt.Image()
+		on, off := pixelAt(im, x, 18).R, pixelAt(im, 280-x, 18).R
+		if on < 240 || on >= 254 || off >= 235 {
+			t.Fatalf("选中位置 %d 的 Regular 镜片与底轨亮度异常 %d / %d", x, on, off)
+		}
+	}
+	check(40)
+	tt.PressButton(ui.Point{X: 100, Y: 18}, 0, 1)
+	tt.Advance(200 * time.Millisecond)
+	check(40)
+	tt.MoveTo(ui.Point{X: 300, Y: 18})
+	tt.Advance(200 * time.Millisecond)
+	check(240)
+	tt.ReleaseButton(ui.Point{X: 300, Y: 18}, 0)
+	tt.Advance(time.Second)
+	check(240)
+	tt.SetFocused(false)
+	tt.Frame()
+	check(240)
+	tt.SetFocused(true)
+	tt.Frame()
+	check(240)
+	if sel != 1 {
+		t.Fatalf("拖动后选中项 %d", sel)
 	}
 }

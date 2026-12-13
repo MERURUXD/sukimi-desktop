@@ -130,7 +130,7 @@ func (a *app) homeAddPanel(p *homePage) {
 					return 480
 				}),
 			).Label(m.HomeAddWidget())
-			navGlass(panel).AutoFocus()
+			panelGlass(panel).AutoFocus()
 			popIn(panel, menuEnterScale, 0, menuExit)
 			panel.OnShortcut(0, ui.KeyEscape, close)
 			panel.Children(func() {

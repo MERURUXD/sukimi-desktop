@@ -16,14 +16,21 @@ const (
 	sliderLensSolid    sliderLensKind = iota // 实底或减少透明度：不采样背景，只用实色滑块
 	sliderLensMagnify                        // 磨砂模式：Sukimi 网页式轻透放大胶囊（无折射色散）
 	sliderLensStandard                       // MyGo 标准玻璃：通透折射镜片（无色散，不吃液态玻璃调参）
+	sliderLensRegular                        // 使用 Regular 清透材质，不叠加旧镜片的色散和固定高光
 	sliderLensLiquid                         // 液态玻璃：通透折射镜片 + 色散，折射/色散/色调跟随液态玻璃调参
 )
 
 func sliderLensMode(p *ui.Painter) sliderLensKind {
-	if kitPainterPrefs(p).ReduceTransparency {
+	prefs := kitPainterPrefs(p)
+	if prefs.ReduceTransparency {
 		return sliderLensSolid
 	}
 	switch glassStyleNow {
+	case glassRegular:
+		if prefs.HighContrast || (!p.Accelerated() && !glassShaderOnCPU) {
+			return sliderLensSolid
+		}
+		return sliderLensRegular
 	case glassSolid:
 		return sliderLensSolid
 	case glassFrost:
@@ -53,6 +60,7 @@ type sliderLensParams struct {
 }
 
 // paintSliderLens 在已绘制好的底轨或文字上方叠加滑块镜片：
+//   - Regular：清透玻璃随抬起程度放大背景，分段文字在镜片之后绘制；
 //   - 液态玻璃模式：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
 //   - MyGo 标准玻璃：通透折射镜片 + 交互光照（无色散）；
 //   - 磨砂模式：轻透半透明胶囊 + 干净放大 + 交互光照（无折射色散）；
@@ -75,6 +83,19 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	dark := p.Theme().Dark
 	// 光学响应曲线：起落两端斜率归零，折射、色散、倍率与色调从静息滑块无接缝过渡到清透镜片。
 	opt := lift * lift * (3 - 2*lift)
+
+	if kind == sliderLensRegular {
+		platter := ui.Rect{W: box.W, H: box.H}
+		zoom := params.zoom * opt
+		sh := glassShape{platter: platter, radii: [4]float32{rad, rad, rad, rad}, role: glassClear, styleMix: 1, lensZoom: zoom / (1 + zoom)}
+		var tint [4]float32
+		if !dark {
+			// 浅色轨道接近白色，静止时拉开选中块与轨道的明度。
+			tint = [4]float32{1, 1, 1, 0.45 - 0.25*opt}
+		}
+		drawRegularGlass(p, box, sh, platter, tint, [4]float32{}, alpha)
+		return
+	}
 
 	// 抬起时的柔和投影，让镜片浮于轨道与文字之上；随 lift 平滑收拢，落定柔光阶段不再重复叠重影。
 	if lift > 0.004 {

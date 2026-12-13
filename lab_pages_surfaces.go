@@ -74,7 +74,7 @@ func (l *labState) navigationPage() {
 		l.labSpecimen(m.LabNavSidebarHeading(), "rowSlide · Unread Badge · Section Head", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Start)).Children(func() {
 				// 嵌入式模拟侧栏面板
-				navGlass(ui.Column().Key("nav-demo-side").Style(s.Width(220), s.Padding(12, 8), s.Gap(2), s.Radius(chromeR))).Children(func() {
+				sidebarGlass(ui.Column().Key("nav-demo-side").Style(s.Width(220), s.Padding(12, 8), s.Gap(2), s.Radius(chromeR))).Children(func() {
 					navGroup(ui.Untrack(c.Theme), m.LabNavReadingSpace())
 					items := []struct {
 						id, label string

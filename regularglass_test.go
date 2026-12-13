@@ -190,3 +190,27 @@ func TestRegularGlassRolesAndPanelHandoff(t *testing.T) {
 		}
 	}
 }
+
+func TestRegularInkIgnoresThinLine(t *testing.T) {
+	useGlassStyle(t, glassRegular)
+	y := ui.NewSignal(float32(0))
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(style.Width(96), style.Height(32), style.Background(style.RGB(185, 185, 185))).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Top(y.Get), style.Width(96), style.Height(2), style.Background(style.RGB(55, 55, 55)))
+			readerGlassText("HHH").Style(style.Width(96), style.Height(32), style.FontSize(24), style.TextColor(style.RGB(245, 245, 245)))
+		})
+	}, 96, 32, ui.TesterOptions{Dark: true})
+	defer tt.Close()
+	for i := 12; i <= 20; i++ {
+		y.Set(float32(i))
+		tt.Frame()
+		im := tt.Image()
+		lo, hi := uint8(255), uint8(0)
+		for j := 0; j < len(im.Pix); j += 4 {
+			lo, hi = min(lo, im.Pix[j]), max(hi, im.Pix[j])
+		}
+		if lo > 40 || hi > 200 {
+			t.Fatalf("背景细线位于 %d 时文字发生反色，亮度 %d..%d", i, lo, hi)
+		}
+	}
+}

@@ -53,7 +53,12 @@ func onBack(fn func()) {
 // 1 DIP 透明边用于占位，保持排版尺寸一致。它包裹的都是容器（菜单、浮岛、胶囊），
 // 而不是可交互控件：容器拿到焦点时（AutoFocus）不画焦点环，环只落在里面的控件上。
 func navGlass(e ui.Element) ui.Element {
-	return navGlassFor(e, glassAuto)
+	return navGlassFor(e, glassClear)
+}
+
+// 文字密集的浮层即使很窄也需要扩散底图，避免下层内容穿透。
+func panelGlass(e ui.Element) ui.Element {
+	return navGlassFor(e, glassPanel)
 }
 
 func navGlassFor(e ui.Element, role glassRole) ui.Element {

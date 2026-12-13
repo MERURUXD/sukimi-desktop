@@ -96,7 +96,7 @@ func (a *app) homeSheet(p *homePage) {
 				top := max(float32(edge), (w.Height-ps.Height)/2)
 				return mygostyle.Of(mygostyle.Width(cw), mygostyle.Left((w.Width-cw)/2), mygostyle.Top(top))
 			}))
-			navGlass(panel).AutoFocus()
+			panelGlass(panel).AutoFocus()
 			popIn(panel, menuEnterScale, 0, menuExit)
 			// 挂在窗口上而非面板上：翻到头时按过的箭头变为禁用、丢掉焦点
 			ui.Shortcut(0, ui.KeyEscape, close)

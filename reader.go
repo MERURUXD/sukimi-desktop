@@ -1692,7 +1692,11 @@ func (a *app) stripView() {
 }
 
 func barGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) {
-	setGlassInk(animIcon(icon, size, opts), true)
+	glyph := animIcon(icon, size, opts)
+	// 浅色工具栏上的主图标本身就是深色，无需为每枚图标创建背景采样层。
+	if glassStyleNow == glassRegular && ui.Untrack(ui.Current().Theme).Dark {
+		setGlassInk(glyph, true)
+	}
 }
 
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
@@ -1764,7 +1768,7 @@ func (a *app) readerTop() ui.Element {
 	row.Children(func() {
 		// 减 1 像素内边距以计入玻璃描边宽度
 		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
-		navGlassFor(left, glassClear).Children(func() {
+		navGlass(left).Children(func() {
 			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
 			ui.Box().Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 				ui.DynamicOn(live(func() *ui.Bitmap { return a.cover(r.d.m) }), func(img *ui.Bitmap) {
@@ -1809,7 +1813,7 @@ func (a *app) readerTop() ui.Element {
 		})
 		ui.Spacer()
 		tools = ui.Row().Style(style.NoShrink(true), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
-		navGlassFor(tools, glassClear).Children(func() {
+		navGlass(tools).Children(func() {
 			if a.conn != nil {
 				type bmKey struct {
 					ch      step
@@ -2139,7 +2143,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 			return style.Of(style.Left((r.viewW-w)/2), style.Width(w))
 		}),
 	)
-	navGlassFor(bar, glassClear).Children(func() {
+	navGlass(bar).Children(func() {
 		ui.DynamicOn(live(func() bool { return r.mode == "rtl" }), func(rtl bool) {
 			prev := func() {
 				chapterButton(m.ReaderPreviousChapter(), live(func() bool { _, ok := r.before(r.here()); return ok }), rtl, func() {

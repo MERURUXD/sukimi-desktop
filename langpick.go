@@ -123,7 +123,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
 	b := iconPill("", iconGlobe).Label(labelOf).Style(s.Width(ctrlH), s.Height(ctrlH), s.NoShrink(true), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent))
 	ui.Effect(func() {
-		g := liquid{interactive: true}
+		g := liquid{interactive: true, role: glassClear}
 		if narrowed() {
 			g.tint = glassOnTint(c.Theme())
 		}

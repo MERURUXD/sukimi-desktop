@@ -401,6 +401,7 @@ func (l glassLook) rimFor(side float32) float32 {
 }
 
 type glassShape struct {
+	lensZoom      float32
 	platter       ui.Rect
 	radii         [4]float32 // 左上、右上、右下、左下
 	drop          ui.Rect

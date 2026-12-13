@@ -183,7 +183,7 @@ func glassPreview() {
 						Children(func() { ui.Text(item.label).Style(s.FontSize(fontBody), s.SingleLine(true)) })
 				}
 			})
-		navGlass(ui.Column().Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Width(260), s.Padding(14, 16), s.Gap(4), s.Radius(sheetR))).
+		panelGlass(ui.Column().Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Width(260), s.Padding(14, 16), s.Gap(4), s.Radius(sheetR))).
 			Children(func() {
 				ui.Text(m.SettingsGlassPreviewProgress()).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted))
 				ui.Text(m.SettingsGlassPreviewCaption()).Style(s.FontSize(fontBody), s.FontWeight(600))

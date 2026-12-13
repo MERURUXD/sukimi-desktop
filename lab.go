@@ -601,7 +601,7 @@ func (l *labState) sidebarView() {
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 	side, hasLights := sideFrame("lab-sidebar")
-	navGlass(side.Style(style.PaddingBottom(10))).Children(func() {
+	sidebarGlass(side.Style(style.PaddingBottom(10))).Children(func() {
 		ui.Show(hasLights, func() { sideTopRow(nil, l.labThemeToggle) })
 		ui.Show(func() bool { return !hasLights() }, func() {
 			sideTopRow(func() {
@@ -801,7 +801,7 @@ func (l *labState) topWorkbenchBar() {
 		}).Key("lab-inspector-btn").Style(style.NoShrink(true))
 		t := ui.Untrack(c.Theme)
 		insp.MaterialFunc(live(func() ui.Material {
-			g := liquid{interactive: true}
+			g := liquid{interactive: true, role: glassClear}
 			if l.inspectorOpen || l.activeDebugFlagCount() > 0 {
 				g.tint = glassOnTint(t)
 			}

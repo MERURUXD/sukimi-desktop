@@ -25,8 +25,11 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 	if AutoPolarity && LightInk > 0.5 && b.a >= 0.95 {
 		s := rectSize()
 		mid := s * 0.5
-		d := vec2(s.x*0.33, 0.0)
-		if min(inkLuma(mid), min(inkLuma(mid-d), inkLuma(mid+d))) > 0.52 {
+		// 取三行的中位亮度，避免一条漫画网线扫过中心时反转整行。
+		d := vec2(s.x*0.30, min(4.0, s.y*0.25))
+		top := (inkLuma(mid-d) + inkLuma(mid+vec2(d.x,-d.y)))*0.5
+		bottom := (inkLuma(mid+d) + inkLuma(mid+vec2(-d.x,d.y)))*0.5
+		if clamp(inkLuma(mid), min(top,bottom), max(top,bottom)) > 0.52 {
 			return vec4(vec3(0.065*color.a), color.a)
 		}
 	}

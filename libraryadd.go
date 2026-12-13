@@ -112,7 +112,7 @@ func (a *app) sameTitleSheet() {
 			if op.works {
 				title = m.LibrarySameTitleQuestion()
 			}
-			navGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
+			panelGlass(panel.Style(style.Width(480), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
 			sheetHead(title, act(func() { a.cancelLibraryAdd() }))
 			if op.works {
 				a.sameTitleLinkBody(op, m, t)

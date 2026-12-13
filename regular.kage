@@ -13,6 +13,7 @@ var Bridge vec2 // 外置按钮短边和面板局部扩散半径
 var Size float
 var Panel float
 var Light bool
+var LensZoom float
 
 func readScene(p vec2) vec3 {
 	return backdropSample(p).rgb
@@ -99,6 +100,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	bend := 1.015 * rad * (1.0 - sqrt(t*(2.0-t)))
 	bend += smoothstep(74.0, 120.0, size) * (7.7*exp(-0.45*depth) - 3.35*smoothstep(1.75, 8.0, depth)*(1.0-smoothstep(10.0, 23.0, depth)))
 	p := pos - n*bend
+	p += (Platter.xy + Platter.zw*0.5 - p)*LensZoom
 	core := vec3(0)
 	diffusion := smoothstep(0.0, 0.8, Sigma)
 	if diffusion < 1.0 {
@@ -171,7 +173,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	// 功能面板压缩整层亮度，避免依赖轮廓深度的文字保护带。液桥另一端保持按钮原色。
 	weightPanel := Panel
 	if Bridge.x > 0.0 {
-		weightPanel *= info.w
+		// 在按钮端以零斜率退出，防止面板压色渗到仍然独立可见的按钮上。
+		weightPanel *= smoothstep(0.0, 1.0, info.w)
 	}
 	if weightPanel > 0.0 {
 		target := 0.1255 + 0.155*(1.0-exp(-4.0*y))

@@ -558,7 +558,7 @@ func (a *app) restoreSheet(s *backupView) {
 		}
 		openDialog(&s.sheet, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
+			panelGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
 			ui.Text(m.SettingsRestorePrompt(v.Name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
 			settingHint(m.SettingsRestoreMergeHint())
 			if miss := v.MissingSources(); len(miss) > 0 {

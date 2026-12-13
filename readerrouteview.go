@@ -195,7 +195,7 @@ func (a *app) routeSheet(r *reader) {
 
 // routeSheetPanel 是候选面板的外形。
 func routeSheetPanel(panel ui.Element, title string) {
-	navGlass(panel.Style(style.Width(440), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
+	panelGlass(panel.Style(style.Width(440), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
 }
 
 // routeSheetBody 是候选面板里的内容。

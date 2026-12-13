@@ -681,14 +681,18 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			dy = max((min(base.H*0.28, tm.swellHMax)-1.0*stretchU)*up, 0)
 		}
 		lensBox := ui.Rect{X: base.X - dx, Y: base.Y - dy, W: max(base.W+2*dx, 0), H: max(base.H+2*dy, 0)}
-		restA := float32(1)
-		if kind != sliderLensSolid {
-			frost := max(1-up01*1.45, 0)
-			restA = frost * frost
+		if kind == sliderLensRegular {
+			// 选中块从静止到拖动只采样一次底轨，文字在其上切色，避免跨段时扭曲笔画。
+			paintSliderLens(p, sliderLensParams{box: lensBox, alpha: 1, lift: up01, zoom: 0.10})
+		} else {
+			restA := float32(1)
+			if kind != sliderLensSolid {
+				frost := max(1-up01*1.45, 0)
+				restA = frost * frost
+			}
+			paintRestPill(p, lensBox, restA)
 		}
-		paintRestPill(p, lensBox, restA)
 
-		// 同帧按镜片边缘切色：画在透镜之前，抬起时一起被放大折射
 		splitL, splitR := lensBox.X, lensBox.X+lensBox.W
 		for i, sp := range spans {
 			if !split[i].Peek() {
@@ -721,7 +725,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				paintSplit(func(col style.Color) { p.Text(countLy, cx, cy, col) }, cx, countLy.Width, ink.count.Mix(ink.countOn, hv), ink.countOn)
 			}
 		}
-		if up01 > 0.004 && kind != sliderLensSolid {
+		if up01 > 0.004 && kind != sliderLensSolid && kind != sliderLensRegular {
 			paintSliderLens(p, sliderLensParams{
 				box:        lensBox,
 				lift:       up01,
