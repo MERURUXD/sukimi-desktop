@@ -377,3 +377,38 @@ func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
 		t.Errorf("没换屏却当作翻过去滑到了另一侧：%v", off)
 	}
 }
+
+// 关了自动进下一话时往回翻进已接上的上一话：过渡中离开的那一屏照样留着，不因规则不让翻回去就消失。
+func TestBackwardChapterTurnKeepsOutgoingScreen(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	r := h.a.reader
+	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("接上第 1 话", func() bool { return h.at("第 1 话", "3 / 3") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("回到第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
+	act(func() { h.a.setAutoNext(false) })()
+	was := r.current().id
+	h.fingers(-60, 0, 2)
+	h.lift()
+	if !h.at("第 1 话", "3 / 3") {
+		t.Fatal("往回快甩没翻进上一话")
+	}
+	ss := r.screens(testerNow(h.tt), false)
+	if len(ss) != 2 || ss[1].id != was {
+		t.Errorf("过渡中离开的那一屏没留着：%+v", ss)
+	}
+}
+
+// 过渡中窗口变小：偏移按一屏的间距计，不会超出新的一屏。
+func TestSlideFollowsViewportResize(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(60, 0, 2)
+	h.lift()
+	h.tt.Resize(float32(testerW)/2, 800)
+	h.tt.Frame()
+	if off, moving := r.shift(testerNow(h.tt), false); !moving || off > r.stride(false) {
+		t.Errorf("窗口变小后偏移超出一屏：%v（一屏 %v）", off, r.stride(false))
+	}
+}

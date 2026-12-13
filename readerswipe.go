@@ -57,10 +57,42 @@ type pageSwipe struct {
 	drag  float32
 	last  time.Time
 	moves []swipeMove
-	// 松手后的过渡：from 是起点偏移，at 为零值表示没有；slideY 为真时过渡是竖向的
+	// 松手后的过渡：from 是起点偏移，按一屏的间距计，窗口变了也对得上；at 为零值表示没有；slideY 为真时过渡是竖向的。
+	// out 是翻过去时离开的那一屏，过渡中照它画在另一侧，不按翻页规则重算（关了自动进下一话时往回翻，
+	// 规则不让翻回去，那一屏也要留着）；回弹时为空
 	from   float32
 	at     time.Time
 	slideY bool
+	out    shownScreen
+}
+
+// shownScreen 按页认一屏，页表在前面接上一话、下标整体后移也找得回。
+type shownScreen struct {
+	pages  []pageKey
+	halved bool
+	half   int
+}
+
+func (r *reader) remember(s pageScreen) shownScreen {
+	keys := make([]pageKey, len(s.sp))
+	for i, p := range s.sp {
+		keys[i] = r.key(r.pages[p])
+	}
+	return shownScreen{keys, s.halved, s.half}
+}
+
+// recall 找回记下的那一屏；有页已不在页表里时没有。
+func (r *reader) recall(o shownScreen) (pageScreen, bool) {
+	if len(o.pages) == 0 {
+		return pageScreen{}, false
+	}
+	sp := make([]int, len(o.pages))
+	for i, k := range o.pages {
+		if sp[i] = r.find(k); sp[i] < 0 {
+			return pageScreen{}, false
+		}
+	}
+	return r.screenOf(sp, o.halved, o.half), true
 }
 
 func (s *pageSwipe) vertical() bool { return s.axis == axisY }
@@ -164,11 +196,13 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 		return 0, false
 	}
 	k := 1 - (1-t)*(1-t)*(1-t)
-	return s.from * (1 - k), true
+	return s.from * (1 - k) * r.stride(s.slideY), true
 }
 
 // stopSlide 让当前屏立刻归位：换了页或排法后，之前的滑动不再算数。手势本身（含要吞掉的惯性）不动。
-func (r *reader) stopSlide() { r.swipe.drag, r.swipe.at = 0, time.Time{} }
+func (r *reader) stopSlide() {
+	r.swipe.drag, r.swipe.at, r.swipe.out = 0, time.Time{}, shownScreen{}
+}
 
 // swipeScroll 处理触控板的精细滚动，返回是否收下。
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
@@ -243,7 +277,8 @@ func (a *app) lockSwipe(now time.Time) {
 	default:
 		// 上一次松手的过渡没走完就接着滑时让它直接到位，不接住：偏移始终不超过一屏，
 		// 只画当前屏与一块相邻屏就够，翻不翻也只看这次手势
-		s.kind, s.at, s.drag = swipePage, time.Time{}, 0
+		r.stopSlide()
+		s.kind = swipePage
 		s.follow(-dx-dy, now)
 	}
 }
@@ -266,18 +301,20 @@ func (a *app) releaseSwipe(lifted, now time.Time) {
 	vertical := s.vertical()
 	shown := r.band(s.drag, vertical)
 	delta := r.swipeTurn(s.drag, s.speed(lifted), vertical)
-	from := shown
+	stride := r.stride(vertical)
+	from, out := shown/stride, shownScreen{}
 	if delta != 0 {
-		was := r.current().id
+		was := r.current()
 		a.turn(delta)
-		if r.current().id != was {
+		if r.current().id != was.id {
 			// 翻过去的那屏从刚才露出的位置接着滑到位
-			from = shown + float32(r.nextSide(vertical)*delta)*r.stride(vertical)
+			from += float32(r.nextSide(vertical) * delta)
+			out = r.remember(was)
 		}
 	}
 	s.drag, s.moves = 0, s.moves[:0]
 	if from != 0 && !a.reduceMotion {
-		s.from, s.at, s.slideY = from, now, vertical
+		s.from, s.at, s.slideY, s.out = from, now, vertical, out
 	}
 }
 
@@ -305,7 +342,7 @@ func (a *app) yieldSwipe(now time.Time) {
 		return
 	}
 	if off, _ := r.shift(now, a.reduceMotion); off != 0 {
-		s.from, s.at, s.slideY = off, now, s.vertical()
+		s.from, s.at, s.slideY, s.out = off/r.stride(s.vertical()), now, s.vertical(), shownScreen{}
 	}
 	s.kind, s.drag = swipePan, 0
 }
@@ -376,8 +413,16 @@ func (r *reader) screens(now time.Time, reduce bool) []pageScreen {
 	out := []pageScreen{r.current()}
 	vertical := r.swipe.shownVertical()
 	off, _ := r.shift(now, reduce)
-	if t, ok := r.neighbor(off, vertical); ok {
-		n := r.screenAt(t)
+	if off == 0 {
+		return out
+	}
+	n, ok := r.recall(r.swipe.out)
+	if r.swipe.following() || len(r.swipe.out.pages) == 0 {
+		var t turnTarget
+		t, ok = r.neighbor(off, vertical)
+		n = r.screenAt(t)
+	}
+	if ok {
 		n.k = -int(sign(off))
 		out = append(out, n)
 	}
