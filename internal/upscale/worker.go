@@ -616,7 +616,7 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 
 // StopEngine 在卸载或重装任意 ONNX 组件前主动停止常驻子进程，确保 Windows 释放 DLL 与模型文件句柄。
 func (r *ONNXRunner) StopEngine(id EngineID) {
-	if id == EngineDirectML || id == EngineAnimeSharpV4 || id == EngineCoreML || id == EngineCoreMLWaifu {
+	if id == EngineDirectML || id == EngineSpan || id == EngineWaifu || id == EngineAnimeSharpV4 || id == EngineCoreML || id == EngineCoreMLWaifu {
 		r.stopWorker(false)
 	}
 }

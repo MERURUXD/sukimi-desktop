@@ -8,7 +8,9 @@ import "runtime"
 type EngineID string
 
 const (
-	EngineDirectML     EngineID = "directml"
+	EngineDirectML     EngineID = "directml-runtime"
+	EngineSpan         EngineID = "directml-span"
+	EngineWaifu        EngineID = "directml-waifu"
 	EngineCoreML       EngineID = "coreml-span"
 	EngineCoreMLWaifu  EngineID = "coreml-waifu"
 	EngineAnimeSharpV4 EngineID = "animesharp-v4"
@@ -69,22 +71,37 @@ type ModelSpec struct {
 	CacheRev byte
 }
 
+const windowsAssets = "https://github.com/MERURUXD/sukimi-desktop/releases/download/upscale-models-v3/"
+
 var defaultEngines = []EngineSpec{
 	{
-		ID:           EngineDirectML,
-		Name:         "sukimi-upscale-directml",
-		Version:      "20261205-ort1.24.4",
-		URL:          "https://github.com/MERURUXD/sukimi-desktop/releases/download/upscale-models-v2/sukimi-upscale-directml-windows-x64.zip",
-		SHA256:       "4308e8c16fc9cefb1c92746777b5d516d0265e5043048c58f67599109c7da90a",
-		ArchiveBytes: 23_409_732,
-		RequiredFiles: []string{
-			"onnxruntime.dll",
-			"DirectML.dll",
-			"onnxruntime_providers_shared.dll",
-			"models/noise1_scale2x.onnx",
-			spanFile,
-		},
-		RequiredDirs: []string{"models"},
+		ID:            EngineDirectML,
+		Name:          "DirectML",
+		Version:       "1.24.4-1.15.4",
+		URL:           windowsAssets + "directml-runtime-x64.zip",
+		SHA256:        "05211322e375570b9f28142e71053857c1f5ac16383205ed8855a5ead1c96d9c",
+		ArchiveBytes:  15_571_047,
+		RequiredFiles: []string{"onnxruntime.dll", "DirectML.dll", "onnxruntime_providers_shared.dll"},
+	},
+	{
+		ID:             EngineSpan,
+		Name:           "IllustrationJaNai SPAN",
+		Version:        "3.0.0-op17",
+		URL:            windowsAssets + "directml-span.zip",
+		SHA256:         "913db8b411fdf637e476fea85ed2c0f68ddf52ffd0c3f232dcf69ca339424e4c",
+		ArchiveBytes:   775_792,
+		RequiresEngine: EngineDirectML,
+		RequiredFiles:  []string{spanFile},
+	},
+	{
+		ID:             EngineWaifu,
+		Name:           "Waifu2x V3 Art",
+		Version:        "3.0.0-fp16",
+		URL:            windowsAssets + "directml-waifu.zip",
+		SHA256:         "f2f07c8ef458be294119b5e22ad8ffcc261f95b64607d539385381e064108556",
+		ArchiveBytes:   6_831_798,
+		RequiresEngine: EngineDirectML,
+		RequiredFiles:  []string{"models/noise1_scale2x.onnx"},
 	},
 	{
 		ID:             EngineAnimeSharpV4,
@@ -147,7 +164,7 @@ func platformEngines() []EngineSpec {
 			return []EngineSpec{coreMLEngine, coreMLWaifuEngine}
 		}
 		return nil
-	case runtime.GOOS == "windows":
+	case runtime.GOOS == "windows" && Supported:
 		return defaultEngines
 	default:
 		return nil
@@ -157,7 +174,7 @@ func platformEngines() []EngineSpec {
 var defaultModels = []ModelSpec{
 	{
 		ID:            ModelIJaNaiV3SPAN,
-		Engine:        EngineDirectML,
+		Engine:        EngineSpan,
 		RuntimeEngine: EngineDirectML,
 		ModelFile:     spanFile,
 		Scale:         2,
@@ -168,7 +185,7 @@ var defaultModels = []ModelSpec{
 	},
 	{
 		ID:            ModelWaifu2xV3Art,
-		Engine:        EngineDirectML,
+		Engine:        EngineWaifu,
 		RuntimeEngine: EngineDirectML,
 		ModelFile:     "models/noise1_scale2x.onnx",
 		Scale:         2,

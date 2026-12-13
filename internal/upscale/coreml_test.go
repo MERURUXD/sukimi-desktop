@@ -281,3 +281,38 @@ func TestSweepAbandonedWaifuCompilation(t *testing.T) {
 		t.Fatal("abandoned cache still present")
 	}
 }
+
+func TestWaifuUpgradeRestoresCacheOnConversionFailure(t *testing.T) {
+	root := t.TempDir()
+	cache := waifuCacheDir(root)
+	if err := os.Mkdir(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(cache, "compiled")
+	if err := os.WriteFile(marker, []byte("previous"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	spec := coreMLWaifuEngine
+	var buf bytes.Buffer
+	w, err := flate.NewWriter(&buf, flate.DefaultCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("invalid graph"))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	spec.ArchiveBytes = int64(buf.Len())
+	spec.zipModel = &zipModelRange{assetSize: spec.ArchiveBytes}
+	spec.SHA256 = fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(buf.Bytes()) }))
+	defer srv.Close()
+	spec.URL = srv.URL
+	m := NewManagerWith(root, srv.Client(), []EngineSpec{spec})
+	if err := m.Install(t.Context(), spec.ID, nil); err == nil {
+		t.Fatal("accepted invalid graph")
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "previous" {
+		t.Fatalf("lost previous cache: %v", err)
+	}
+}

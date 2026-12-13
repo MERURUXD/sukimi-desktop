@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -136,16 +137,15 @@ func TestManagerInstallSingleFileAddon(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "plugins")
 	mgr := NewManagerWith(root, srv.Client(), []EngineSpec{
 		{
-			ID:             EngineAnimeSharpV4,
-			Name:           "animesharp-v4",
-			Version:        "v1",
-			URL:            srv.URL,
-			SHA256:         sumHex,
-			ArchiveBytes:   int64(len(rawONNX)),
-			SingleFile:     "models/animesharp_v4_fast_rcan_pu_2x.onnx",
-			RequiresEngine: EngineDirectML,
-			RequiredFiles:  []string{"models/animesharp_v4_fast_rcan_pu_2x.onnx"},
-			RequiredDirs:   []string{"models"},
+			ID:            EngineAnimeSharpV4,
+			Name:          "animesharp-v4",
+			Version:       "v1",
+			URL:           srv.URL,
+			SHA256:        sumHex,
+			ArchiveBytes:  int64(len(rawONNX)),
+			SingleFile:    "models/animesharp_v4_fast_rcan_pu_2x.onnx",
+			RequiredFiles: []string{"models/animesharp_v4_fast_rcan_pu_2x.onnx"},
+			RequiredDirs:  []string{"models"},
 		},
 	})
 
@@ -297,5 +297,117 @@ func TestManagerRequiredFilesForDLLPlugin(t *testing.T) {
 	}
 	if _, ok := mgr.Installed(EngineDirectML); ok {
 		t.Fatal("缺少必需模型文件后不应仍报告已安装")
+	}
+}
+
+func TestIndependentWindowsModels(t *testing.T) {
+	root := t.TempDir()
+	runtimeZip, hash := buildTestZip(t, map[string]string{"ort.dll": "runtime"})
+	model := []byte("weights")
+	sum := sha256.Sum256(model)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/runtime" {
+			requests.Add(1)
+			w.Write(runtimeZip)
+			return
+		}
+		w.Write(model)
+	}))
+	defer srv.Close()
+	specs := []EngineSpec{{ID: EngineDirectML, URL: srv.URL + "/runtime", SHA256: hash, ArchiveBytes: int64(len(runtimeZip)), RequiredFiles: []string{"ort.dll"}}}
+	for _, id := range []EngineID{EngineAnimeSharpV4, EngineSpan, EngineWaifu} {
+		specs = append(specs, EngineSpec{ID: id, RequiresEngine: EngineDirectML, Version: "1", URL: srv.URL, SHA256: hex.EncodeToString(sum[:]), ArchiveBytes: int64(len(model)), SingleFile: "weights", RequiredFiles: []string{"weights"}})
+	}
+	restart := func() *Manager { return NewManagerWith(root, srv.Client(), specs) }
+	m := restart()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	total := int64(len(runtimeZip) + len(model))
+	if err := m.Install(ctx, EngineAnimeSharpV4, func(done, size int64) {
+		if size != total {
+			t.Errorf("download size = %d, want %d", size, total)
+		}
+		if done == total {
+			cancel()
+		}
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if m.Present(EngineDirectML) || m.Present(EngineAnimeSharpV4) {
+		t.Fatal("cancel committed a partial installation")
+	}
+	specs[1].SHA256 = "bad"
+	if err := restart().Install(t.Context(), EngineAnimeSharpV4, nil); !errors.Is(err, ErrChecksumMismatch) || m.Present(EngineDirectML) {
+		t.Fatalf("failed verification left runtime: %v", err)
+	}
+	specs[1].SHA256 = hex.EncodeToString(sum[:])
+	requests.Store(0)
+	for _, spec := range specs[1:] {
+		if err := restart().Install(t.Context(), spec.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !restart().InstalledMap()[spec.ID] {
+			t.Fatal(spec.ID)
+		}
+	}
+	specs[1].Version = "2"
+	next := restart()
+	if _, ok := next.Installed(EngineAnimeSharpV4); ok || !next.Present(EngineAnimeSharpV4) {
+		t.Fatal("missing update")
+	}
+	if err := next.Install(t.Context(), EngineAnimeSharpV4, nil); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("runtime downloaded %d times", requests.Load())
+	}
+	if err := next.Uninstall(EngineDirectML); !errors.Is(err, ErrInstallBusy) {
+		t.Fatal(err)
+	}
+	for i, spec := range specs[1:] {
+		if err := next.Uninstall(spec.ID); err != nil {
+			t.Fatal(err)
+		}
+		if restart().Present(spec.ID) || restart().Present(EngineDirectML) != (i < 2) {
+			t.Fatalf("wrong dependency lifetime after removing %s", spec.ID)
+		}
+	}
+}
+
+func TestLegacyDirectMLInPlace(t *testing.T) {
+	root := t.TempDir()
+	old := EngineSpec{ID: "directml", Version: "20261205-ort1.24.4", SHA256: "4308e8c16fc9cefb1c92746777b5d516d0265e5043048c58f67599109c7da90a"}
+	dir := filepath.Join(root, string(old.ID))
+	if err := os.MkdirAll(filepath.Join(dir, "models"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range defaultEngines[:3] {
+		for _, name := range spec.RequiredFiles {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := validateAndStamp(dir, old); err != nil {
+		t.Fatal(err)
+	}
+	restart := func() *Manager { return NewManagerWith(root, nil, defaultEngines) }
+	m := restart()
+	if !ModelAvailable(ModelIJaNaiV3SPAN, m.InstalledMap()) || !ModelAvailable(ModelWaifu2xV3Art, m.InstalledMap()) {
+		t.Fatal("legacy models unavailable")
+	}
+	if err := m.Uninstall(EngineWaifu); err != nil {
+		t.Fatal(err)
+	}
+	ready := restart().InstalledMap()
+	if ready[EngineWaifu] || !ModelAvailable(ModelIJaNaiV3SPAN, ready) {
+		t.Fatal(ready)
+	}
+	if err := restart().Uninstall(EngineSpan); err != nil {
+		t.Fatal(err)
+	}
+	if restart().Present(EngineDirectML) {
+		t.Fatal("legacy runtime left behind")
 	}
 }

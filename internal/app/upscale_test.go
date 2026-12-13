@@ -76,8 +76,6 @@ func makeTestDirectMLArchive(t *testing.T) ([]byte, string) {
 	for _, name := range []string{
 		"onnxruntime.dll",
 		"DirectML.dll",
-		"models/noise1_scale2x.onnx",
-		"models/ijanai_v3detail_span_2x.onnx",
 	} {
 		w, err := zw.Create(name)
 		if err != nil {
@@ -102,6 +100,11 @@ func makeTestAnimeSharpPayload() ([]byte, string) {
 }
 
 func testEngineSpecs(urlBase, shaBase string, sizeBase int64, urlHQ, shaHQ string, sizeHQ int64) []upscale.EngineSpec {
+	model := func(id upscale.EngineID, n int) upscale.EngineSpec {
+		raw := make([]byte, n)
+		sum := sha256.Sum256(raw)
+		return upscale.EngineSpec{ID: id, RequiresEngine: upscale.EngineDirectML, URL: urlBase + "/" + string(id), SingleFile: "model.onnx", RequiredFiles: []string{"model.onnx"}, Version: "1", ArchiveBytes: int64(n), SHA256: hex.EncodeToString(sum[:])}
+	}
 	return []upscale.EngineSpec{
 		{
 			ID:           upscale.EngineDirectML,
@@ -113,12 +116,11 @@ func testEngineSpecs(urlBase, shaBase string, sizeBase int64, urlHQ, shaHQ strin
 			RequiredFiles: []string{
 				"onnxruntime.dll",
 				"DirectML.dll",
-				"models/noise1_scale2x.onnx",
-				"models/ijanai_v3detail_span_2x.onnx",
 			},
 		},
-		{
-			ID:             upscale.EngineAnimeSharpV4,
+		model(upscale.EngineSpan, 8192),
+		model(upscale.EngineWaifu, 65536),
+		{ID: upscale.EngineAnimeSharpV4,
 			Name:           "2x-AnimeSharpV4-Fast-RCAN-PU",
 			Version:        "20250107-op17",
 			URL:            urlHQ,
@@ -137,6 +139,10 @@ func installFakeEngines(t *testing.T, a *app, root string) {
 	rawHQ, shaHQ := makeTestAnimeSharpPayload()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/directml.zip/directml-span":
+			w.Write(make([]byte, 8192))
+		case "/directml.zip/directml-waifu":
+			w.Write(make([]byte, 65536))
 		case "/directml.zip":
 			_, _ = w.Write(zipBase)
 		case "/animesharp.onnx":
@@ -240,7 +246,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 		t.Fatal("当前选中 auto 时应保留 auto 选项避免选择框失配")
 	}
 
-	withBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true}
+	withBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true}
 	aiOpts := readerEnhanceOptionsFor(zh, withBase, enhanceOff)
 	if len(aiOpts) != 4 {
 		t.Fatalf("安装基础引擎后应有 4 个画面增强选项，实际 %d", len(aiOpts))
@@ -361,7 +367,7 @@ func TestUpscaleTargetPxHLayouts(t *testing.T) {
 		Mode:      upscale.ModeAuto,
 		Profile:   upscale.ImageProfile{Width: 1000, Height: 2000},
 		TargetH:   pageTargetPxH(r, 0, 1),
-		Installed: map[upscale.EngineID]bool{upscale.EngineDirectML: true},
+		Installed: map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true},
 	})
 	if dec.Kind != upscale.DecisionAI {
 		t.Fatalf("1000x2000 在 3000px 显示高度下应路由到 AI，实际 %+v", dec)
@@ -473,6 +479,10 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	rawHQ, shaHQ := makeTestAnimeSharpPayload()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/directml.zip/directml-span":
+			w.Write(make([]byte, 8192))
+		case "/directml.zip/directml-waifu":
+			w.Write(make([]byte, 65536))
 		case "/directml.zip":
 			_, _ = w.Write(zipBase)
 		case "/animesharp.onnx":
@@ -502,17 +512,22 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 
 	h.openSettings(zh.SettingsTabRead())
 
-	// 1. 安装基础 DirectML 引擎
-	installBaseBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(zipBase))))
-	scrollInto(h, installBaseBtn)
-	h.click(installBaseBtn)
-	h.until("基础引擎安装完成", func() bool {
-		return h.a.upscaleInstalled()[upscale.EngineDirectML] && h.tt.HasText(zh.SettingsUpscaleUninstall())
-	})
-
+	// 首个模型含运行时，后续只下载所选模型。
+	install := func(id upscale.EngineID, size int64) {
+		t.Helper()
+		btn := zh.SettingsUpscaleInstall(sizeText(zh, size))
+		scrollInto(h, btn)
+		h.click(btn)
+		h.until("模型已安装", func() bool { return h.a.upscaleInstalled()[id] && h.tt.HasText(zh.SettingsUpscaleUninstall()) })
+	}
+	install(upscale.EngineSpan, int64(len(zipBase))+8192)
+	if !h.a.upscaleInstalled()[upscale.EngineDirectML] || h.a.upscaleInstalled()[upscale.EngineWaifu] || h.tt.HasText(zh.SettingsUpscaleModel()) {
+		t.Fatal("首次安装应仅含轻量模型和运行时")
+	}
+	install(upscale.EngineWaifu, 65536)
 	// 2. 安装后模型档位选择出现，支持在轻量档与默认均衡档之间切换
 	if !h.tt.HasText(zh.SettingsUpscaleModelHint()) {
-		t.Fatal("DirectML 应保留第三档安装提示")
+		t.Fatal("应显示模型作用范围")
 	}
 	modelPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	scrollInto(h, modelPicker)
@@ -552,7 +567,9 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	// 5. 卸载插件
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
-	h.until("基础引擎已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineDirectML] })
+	h.until("轻量已卸载", func() bool {
+		return !h.a.upscaleInstalled()[upscale.EngineSpan] && h.a.upscaleInstalled()[upscale.EngineDirectML]
+	})
 }
 
 func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
@@ -580,8 +597,8 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	waifu := model(upscale.EngineCoreMLWaifu, 1<<20)
 	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{span, waifu})
 	h.openSettings(zh.SettingsTabRead())
-	if !h.tt.HasText(zh.SettingsUpscaleEngineCoreML()) || !h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifu()) ||
-		!h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleEngineDirectML()) {
+	if !h.tt.HasText(zh.SettingsUpscaleModelIJaNaiV3SPAN()) || !h.tt.HasText(zh.SettingsUpscaleModelWaifu2xV3Art()) ||
+		!h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
 		t.Fatal("Core ML 设置应显示两款独立模型和首次编译提示")
 	}
 	install := func(spec upscale.EngineSpec) {
@@ -661,17 +678,17 @@ func TestUpscaleModelOptionsTiers(t *testing.T) {
 		t.Fatalf("仅装附加模型缺少基础引擎时不应有可用模型，实际 %d", len(opts))
 	}
 
-	onlyBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true}
+	onlyBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true}
 	baseOpts := upscaleModelOptions(zh, onlyBase)
 	if len(baseOpts) != 2 ||
 		baseOpts[0].value != string(upscale.ModelIJaNaiV3SPAN) ||
 		baseOpts[1].value != string(upscale.ModelWaifu2xV3Art) ||
 		baseOpts[1].label != zh.SettingsUpscaleModelWaifu2xV3ArtDefault() {
-		t.Fatalf("仅装基础引擎时应提供轻量+均衡两档：%#v", baseOpts)
+		t.Fatalf("已安装轻量和均衡时应提供两档：%#v", baseOpts)
 	}
 
 	both := map[upscale.EngineID]bool{
-		upscale.EngineDirectML:     true,
+		upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true,
 		upscale.EngineAnimeSharpV4: true,
 	}
 	allOpts := upscaleModelOptions(zh, both)

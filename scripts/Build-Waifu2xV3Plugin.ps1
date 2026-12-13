@@ -1,9 +1,9 @@
-﻿# 打包 Sukimi Desktop Windows x64 DirectML 基础超分插件压缩包：
+﻿# 打包 Sukimi Desktop Windows x64 DirectML 运行时与独立模型：
 #   - ONNX Runtime DirectML 1.24.4 + DirectML 1.15.4
 #   - 均衡默认档：Waifu2x V3 Art 2x Noise 1 (models/noise1_scale2x.onnx, MIT)
 #   - 轻量快速档：IllustrationJaNai V3detail SPAN 2x opset-17 (models/ijanai_v3detail_span_2x.onnx, CC BY-NC 4.0)
 #
-# 产物默认输出到 build/sukimi-upscale-directml-windows-x64.zip，并打印 SHA256 与字节数供 internal/upscale/types.go 使用。
+# 产物默认输出到 build/upscale，并打印 SHA256 与字节数供 internal/upscale/types.go 使用。
 #
 # 用法示例：
 #   .\scripts\Build-Waifu2xV3Plugin.ps1 -OnnxPath <noise1_scale2x.onnx> -SpanOnnxPath <ijanai_v3detail_span_2x_op17.onnx>
@@ -18,27 +18,28 @@ param(
     [string]$PythonExe = 'python',
     [string]$NunifDir = '',
     [string]$ModelPth = '',
-    [string]$OutZip = '',
+    [string]$OutDir = '',
     [string]$CacheDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-if (-not $OutZip) {
-    $OutZip = Join-Path $root 'build\sukimi-upscale-directml-windows-x64.zip'
+if (-not $OutDir) {
+    $OutDir = Join-Path $root 'build\upscale'
 }
 if (-not $CacheDir) {
-    $CacheDir = Join-Path $env:TEMP 'sukimi-upscale-directml-pack'
+    $CacheDir = Join-Path ([IO.Path]::GetTempPath()) 'sukimi-upscale-directml-pack'
 }
-New-Item -ItemType Directory -Force -Path $CacheDir, (Split-Path -Parent $OutZip) | Out-Null
+New-Item -ItemType Directory -Force -Path $CacheDir, $OutDir | Out-Null
 
+$curl = if ($IsWindows -or $env:OS -eq 'Windows_NT') { 'curl.exe' } else { 'curl' }
 # 1. 下载官方 Microsoft.ML.OnnxRuntime.DirectML 与 Microsoft.AI.DirectML NuGet 包
 $ortDir = Join-Path $CacheDir "ort-$OrtVersion"
 if (-not (Test-Path (Join-Path $ortDir 'runtimes\win-x64\native\onnxruntime.dll'))) {
     $ortPkg = Join-Path $CacheDir "ort-$OrtVersion.zip"
     $ortUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/$OrtVersion/microsoft.ml.onnxruntime.directml.$OrtVersion.nupkg"
     Write-Host "下载 ONNX Runtime DirectML $OrtVersion ..."
-    & curl.exe -fL --retry 3 -o $ortPkg $ortUrl
+    & $curl -fL --retry 3 -o $ortPkg $ortUrl
     if ($LASTEXITCODE -ne 0) { throw "下载 $ortUrl 失败" }
     Expand-Archive -Path $ortPkg -DestinationPath $ortDir -Force
     Remove-Item $ortPkg -Force
@@ -49,7 +50,7 @@ if (-not (Test-Path (Join-Path $dmlDir 'bin\x64-win\DirectML.dll'))) {
     $dmlPkg = Join-Path $CacheDir "dml-$DmlVersion.zip"
     $dmlUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/$DmlVersion/microsoft.ai.directml.$DmlVersion.nupkg"
     Write-Host "下载 DirectML $DmlVersion ..."
-    & curl.exe -fL --retry 3 -o $dmlPkg $dmlUrl
+    & $curl -fL --retry 3 -o $dmlPkg $dmlUrl
     if ($LASTEXITCODE -ne 0) { throw "下载 $dmlUrl 失败" }
     Expand-Archive -Path $dmlPkg -DestinationPath $dmlDir -Force
     Remove-Item $dmlPkg -Force
@@ -159,41 +160,12 @@ if (-not (Test-Path $SpanOnnxPath)) {
     throw "找不到 IllustrationJaNai SPAN ONNX 模型文件：$SpanOnnxPath"
 }
 
-# 4. 组装干净的插件目录并压缩
-$stage = Join-Path $CacheDir 'stage'
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path (Join-Path $stage 'models') | Out-Null
-
-Copy-Item (Join-Path $ortDir 'runtimes\win-x64\native\onnxruntime.dll') $stage -Force
-Copy-Item (Join-Path $ortDir 'runtimes\win-x64\native\onnxruntime_providers_shared.dll') $stage -Force
-Copy-Item (Join-Path $dmlDir 'bin\x64-win\DirectML.dll') $stage -Force
-Copy-Item $OnnxPath (Join-Path $stage 'models\noise1_scale2x.onnx') -Force
-Copy-Item $SpanOnnxPath (Join-Path $stage 'models\ijanai_v3detail_span_2x.onnx') -Force
-
-if (Test-Path (Join-Path $ortDir 'LICENSE')) {
-    Copy-Item (Join-Path $ortDir 'LICENSE') (Join-Path $stage 'LICENSE-onnxruntime.txt') -Force
+$license = Join-Path $CacheDir 'LICENSE-nunif.txt'
+if ($NunifDir) {
+    $license = Join-Path $NunifDir 'LICENSE'
+} else {
+    & $curl -fL --retry 3 -o $license https://raw.githubusercontent.com/nagadomi/nunif/master/LICENSE
+    if ($LASTEXITCODE -ne 0) { throw 'nunif 许可证下载失败' }
 }
-if (Test-Path (Join-Path $ortDir 'ThirdPartyNotices.txt')) {
-    Copy-Item (Join-Path $ortDir 'ThirdPartyNotices.txt') (Join-Path $stage 'ThirdPartyNotices-onnxruntime.txt') -Force
-}
-if (Test-Path (Join-Path $dmlDir 'LICENSE.txt')) {
-    Copy-Item (Join-Path $dmlDir 'LICENSE.txt') (Join-Path $stage 'LICENSE-DirectML.txt') -Force
-}
-if ($NunifDir -and (Test-Path (Join-Path $NunifDir 'LICENSE'))) {
-    Copy-Item (Join-Path $NunifDir 'LICENSE') (Join-Path $stage 'LICENSE-nunif.txt') -Force
-}
-@"
-IllustrationJaNai V3detail SPAN 2x (models/ijanai_v3detail_span_2x.onnx)
-Source: https://github.com/the-database/MangaJaNai/releases/tag/3.0.0
-License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
-https://creativecommons.org/licenses/by-nc/4.0/
-"@ | Set-Content -Path (Join-Path $stage 'LICENSE-IllustrationJaNai.txt') -Encoding UTF8
-
-if (Test-Path $OutZip) { Remove-Item $OutZip -Force }
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $OutZip -CompressionLevel Optimal
-
-$info = Get-Item $OutZip
-$hash = (Get-FileHash -Path $OutZip -Algorithm SHA256).Hash.ToLowerInvariant()
-Write-Host "产物: $($info.FullName)"
-Write-Host "ArchiveBytes: $($info.Length)"
-Write-Host "SHA256: $hash"
+& $PythonExe (Join-Path $PSScriptRoot 'pack-directml.py') --ort $ortDir --dml $dmlDir --waifu $OnnxPath --span $SpanOnnxPath --license $license --output $OutDir
+if ($LASTEXITCODE -ne 0) { throw 'DirectML 分包失败' }
