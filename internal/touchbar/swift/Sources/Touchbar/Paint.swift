@@ -29,7 +29,7 @@ enum Paint {
     /// 背景色块在块内的位置：等距排开（space-evenly），20×16。
     static func swatchSlots(count: Int, width: CGFloat) -> [CGRect] {
         let gap = (width - CGFloat(count) * 20) / CGFloat(count + 1)
-        return (0..<count).map { CGRect(x: gap * CGFloat($0 + 1) + 20 * CGFloat($0), y: 5, width: 20, height: 16) }
+        return (0..<count).map { CGRect(x: gap * CGFloat($0 + 1) + 20 * CGFloat($0), y: 7, width: 20, height: 16) }
     }
 
     static func iconSize(_ icon: Icon, _ size: CGFloat) -> CGSize {

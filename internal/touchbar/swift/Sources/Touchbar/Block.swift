@@ -1,17 +1,14 @@
 import AppKit
 import QuartzCore
 
-/// 材质随系统辅助设置变化：降低透明度或系统低于 26 时用实色，增加对比度时加描边。
+/// 随系统辅助设置变化：增加对比度时加描边，减弱动态效果时不做惯性与回弹。
 struct Material: Equatable {
-    var glass: Bool
     var contrast: Bool
     var reduceMotion: Bool
 
     @MainActor static var current: Material {
         let ws = NSWorkspace.shared
-        var glass = !ws.accessibilityDisplayShouldReduceTransparency
-        if #unavailable(macOS 26.0) { glass = false }
-        return Material(glass: glass, contrast: ws.accessibilityDisplayShouldIncreaseContrast,
+        return Material(contrast: ws.accessibilityDisplayShouldIncreaseContrast,
                         reduceMotion: ws.accessibilityDisplayShouldReduceMotion)
     }
 }
@@ -58,8 +55,8 @@ final class Ink: Flipped {
     }
 }
 
-/// 一块：底下是玻璃或实色，上面是 deco（要单独动的图层：分段指示条、页段、刻度）与 Ink。
-/// 不把内容放进玻璃的 contentView：那里会被拉满，页轨的指针也要伸出块外。
+/// 一块：底下是同系统按键的灰底或强调色，上面是 deco（要单独动的图层：分段指示条、页段、刻度）与 Ink。
+/// 不用液态玻璃：Touch Bar 底是纯黑，玻璃看不出来，只剩边缘高光。
 final class Block: Flipped {
     let key: String
     private(set) var spec: Spec
@@ -116,16 +113,8 @@ final class Block: Flipped {
         surfaceMaterial = material
         let v: NSView
         switch spec.fill {
-        case .glass where material.glass:
-            if #available(macOS 26.0, *) {
-                let g = NSGlassEffectView(frame: bounds)
-                g.cornerRadius = spec.radius
-                v = g
-            } else {
-                v = solid(.hex(0x1C1C1E))
-            }
-        case .glass:
-            v = solid(.hex(0x1C1C1E))
+        case .key:
+            v = solid(.hex(0x3A3A3C))
         case .solid(let c):
             v = solid(c)
         }
@@ -144,15 +133,11 @@ final class Block: Flipped {
 
     private func updateIndicator(_ n: Int, _ sel: Int, animated: Bool, _ m: Material) {
         let iw = (bounds.width - 4) / CGFloat(n)
-        let frame = CGRect(x: 2 + CGFloat(max(sel, 0)) * iw, y: 2, width: iw, height: 22)
+        let frame = CGRect(x: 2 + CGFloat(max(sel, 0)) * iw, y: 2, width: iw, height: 26)
         let layer = indicator ?? {
             let l = CALayer()
             l.backgroundColor = RGBA.white(0.26).cg
             l.cornerRadius = 4
-            // 顶边一道细高光
-            let hi = CALayer()
-            hi.backgroundColor = RGBA.white(0.45).cg
-            l.addSublayer(hi)
             deco.layer?.addSublayer(l)
             indicator = l
             return l
@@ -161,7 +146,6 @@ final class Block: Flipped {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.frame = frame
-        layer.sublayers?.first?.frame = CGRect(x: 4, y: 0, width: max(iw - 8, 0), height: 0.5)
         CATransaction.commit()
         guard animated, !m.reduceMotion else { return }
         // 选中指示带一点回弹地滑过去
@@ -249,7 +233,7 @@ private extension Content {
         for l in [clip, wash, mask] as [CALayer] { l.frame = l === clip ? bounds : CGRect(origin: .zero, size: bounds.size) }
         wash.colors = r.wash.map(\.cg)
         needle.backgroundColor = r.needle.cg
-        needle.frame = CGRect(x: bounds.width / 2 - 1, y: 1, width: 2, height: 24)
+        needle.frame = CGRect(x: bounds.width / 2 - 1, y: 3, width: 2, height: 24)
         if range != r.range { rebuildTicks(r.range) }
         let from = strip.position.x
         strip.frame.origin.x = offset(r, width: bounds.width)
@@ -279,11 +263,11 @@ private extension Content {
         self.range = range
         strip.sublayers?.forEach { $0.removeFromSuperlayer() }
         let span = CGFloat(range.upperBound - range.lowerBound) * Scene.rulerUnit
-        strip.frame = CGRect(x: 0, y: 0, width: span + 1, height: 26)
+        strip.frame = CGRect(x: 0, y: 0, width: span + 1, height: 30)
         for t in Scene.ticks(range) {
             let x = CGFloat(t.value - range.lowerBound) * Scene.rulerUnit
             let tick = CALayer()
-            tick.frame = CGRect(x: x - 0.5, y: t.major ? 4 : 7, width: 1, height: t.major ? 9 : 5)
+            tick.frame = CGRect(x: x - 0.5, y: t.major ? 6 : 9, width: 1, height: t.major ? 9 : 5)
             tick.backgroundColor = RGBA.white(t.major ? 0.75 : 0.4).cg
             strip.addSublayer(tick)
             guard t.labeled else { continue }
@@ -293,7 +277,7 @@ private extension Content {
             ])
             text.alignmentMode = .center
             text.contentsScale = 2
-            text.frame = CGRect(x: x - 12, y: 14, width: 24, height: 11)
+            text.frame = CGRect(x: x - 12, y: 16, width: 24, height: 11)
             strip.addSublayer(text)
         }
     }

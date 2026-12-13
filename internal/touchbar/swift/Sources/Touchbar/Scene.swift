@@ -164,7 +164,7 @@ enum Content: Equatable {
 }
 
 enum Fill: Equatable {
-    case glass
+    case key
     case solid(RGBA)
 }
 
@@ -185,7 +185,7 @@ struct Spec: Equatable {
     var key: String
     var frame: CGRect
     var group: Group
-    var fill: Fill = .glass
+    var fill: Fill = .key
     var alpha: CGFloat = 1
     var radius: CGFloat = 6
     var content: Content
@@ -289,6 +289,9 @@ extension State {
 extension Intent {
     /// 不带设置项的意图；setting 占位，主程序只在 Set 时读它。
     static func of(_ k: Kind, _ v: Int = 0) -> Intent { Intent(kind: k, setting: .setMode, value: v, text: "", on: false) }
+    static func preview(_ s: Setting, value: Int) -> Intent {
+        Intent(kind: .preview, setting: s, value: value, text: "", on: false)
+    }
     static func set(_ s: Setting, value: Int = 0, text: String = "", on: Bool = false) -> Intent {
         Intent(kind: .set, setting: s, value: value, text: text, on: on)
     }
@@ -350,9 +353,9 @@ private struct Builder {
         if let hit { scene.hits.append(hit) }
     }
 
-    mutating func pill(_ key: String, _ x: CGFloat, _ w: CGFloat, group: Group = .panel, fill: Fill = .glass,
+    mutating func pill(_ key: String, _ x: CGFloat, _ w: CGFloat, group: Group = .panel, fill: Fill = .key,
                        _ content: Content, action: Action?, label: String, role: Role = .button, alpha: CGFloat = 1) {
-        let f = CGRect(x: x, y: 2, width: w, height: 26)
+        let f = CGRect(x: x, y: 0, width: w, height: 30)
         add(Spec(key: key, frame: f, group: group, fill: fill, alpha: alpha, content: content),
             hit: Hit(rect: f, radius: 6, action: action, label: label, role: role))
     }
@@ -386,7 +389,7 @@ private struct Builder {
             if !G.compact { pieces.append(text(name, 12, .semibold)) }
             if !left { pieces.append(.icon(.chevronRight, 14)) }
             let label = Label(pieces: pieces, gap: 2, ink: hot ? onAccent : .white(1), disabled: !enabled)
-            return (.label(label), hot ? .solid(accent) : .glass)
+            return (.label(label), hot ? .solid(accent) : .key)
         }
         let prevX = G.rtl ? G.Lend - G.chW : G.X0
         let nextX = G.rtl ? G.X0 : G.Lend - G.chW
@@ -413,7 +416,7 @@ private struct Builder {
                     if cur { col = .clear; outline = accent }
                     if sc.preview == k && cur { h = 18; col = accent; outline = nil }
                 }
-                bars.append(Stroke(key: "s\(k)", rect: CGRect(x: rel(sg.x), y: 13 - h / 2, width: sg.w, height: h),
+                bars.append(Stroke(key: "s\(k)", rect: CGRect(x: rel(sg.x), y: 15 - h / 2, width: sg.w, height: h),
                                 color: col, outline: outline, radius: min(1.5, sg.w / 2)))
             }
         } else if s.total > 0 {
@@ -422,7 +425,7 @@ private struct Builder {
             func bar(_ key: String, _ a: CGFloat, _ b: CGFloat, _ col: RGBA) {
                 guard b > a else { return }
                 let left = G.rtl ? G.t1 - b : G.t0 + a
-                bars.append(Stroke(key: key, rect: CGRect(x: rel(left), y: 10, width: b - a, height: 6), color: col, outline: nil, radius: 1.5))
+                bars.append(Stroke(key: key, rect: CGRect(x: rel(left), y: 12, width: b - a, height: 6), color: col, outline: nil, radius: 1.5))
             }
             bar("bg", 0, len, .white(0.13))
             var k = 1, run = 0
@@ -437,27 +440,27 @@ private struct Builder {
             }
             bar("read", 0, fx(first - 1), .white(0.55))
             let c = G.seg(first, n).c
-            bars.append(Stroke(key: "cur", rect: CGRect(x: rel(c - 2), y: 6, width: 4, height: 14), color: accent, outline: nil, radius: 1.5))
+            bars.append(Stroke(key: "cur", rect: CGRect(x: rel(c - 2), y: 8, width: 4, height: 14), color: accent, outline: nil, radius: 1.5))
             if let sc = scrub {
                 let p = G.seg(sc.preview, n).c
-                bars.append(Stroke(key: "pv", rect: CGRect(x: rel(p - 2), y: 4, width: 4, height: 18), color: .white(1), outline: nil, radius: 1.5))
+                bars.append(Stroke(key: "pv", rect: CGRect(x: rel(p - 2), y: 6, width: 4, height: 18), color: .white(1), outline: nil, radius: 1.5))
             }
         }
         let dots = s.markPages.map { m -> Stroke in
             let hot = scrub?.snapped == true && scrub?.preview == m
             let d: CGFloat = hot ? 5 : 3
-            return Stroke(key: "m\(m)", rect: CGRect(x: rel(G.seg(m, n).c - d / 2), y: hot ? 0.5 : 1.5, width: d, height: d),
+            return Stroke(key: "m\(m)", rect: CGRect(x: rel(G.seg(m, n).c - d / 2), y: hot ? 2.5 : 3.5, width: d, height: d),
                        color: accent, outline: nil, radius: d / 2)
         }
         var needle: Stroke?
         if let sc = scrub {
-            needle = Stroke(key: "needle", rect: CGRect(x: rel(G.seg(sc.preview, n).c) - 0.5, y: -2, width: 1, height: 30),
+            needle = Stroke(key: "needle", rect: CGRect(x: rel(G.seg(sc.preview, n).c) - 0.5, y: 0, width: 1, height: 30),
                          color: accent.with(0.9), outline: nil, radius: 0)
         }
         let cw = G.cntW - 12
         let counter = s.twoUp && !s.strip && last > first ? "\(first)-\(last) / \(s.total)" : "\(first) / \(s.total)"
         let track = Track(counter: counter, chapter: s.chapter,
-                          counterFrame: CGRect(x: G.rtl ? G.capW - 8 - cw : 10, y: 1, width: cw, height: 24),
+                          counterFrame: CGRect(x: G.rtl ? G.capW - 8 - cw : 10, y: 3, width: cw, height: 24),
                           alignRight: G.rtl, bars: bars, dots: dots, needle: needle)
         pill("cap", G.capX, G.capW, group: .read, .track(track), action: ui.panel == nil && s.total > 0 ? .track : nil,
              label: L.track, role: .slider)
@@ -473,7 +476,7 @@ private struct Builder {
                 : loaded(sc.preview) ? (L.pageLoaded, .white(0.85)) : (L.pagePending, .white(0.25))
             let lens = Lens(stay: spread.contains(sc.preview) ? L.stayHere : nil, num: "\(sc.preview)", total: "/ \(s.total)",
                             dot: status.1, status: status.0, ring: sc.snapped ? accent : nil)
-            add(Spec(key: "lens", frame: CGRect(x: lx, y: 2, width: lensW, height: 26), group: .lens, content: .lens(lens)))
+            add(Spec(key: "lens", frame: CGRect(x: lx, y: 0, width: lensW, height: 30), group: .lens, content: .lens(lens)))
         }
     }
 
@@ -557,10 +560,10 @@ private struct Builder {
                 if !bgs.isEmpty, fits(bw) {
                     let sel = bgs.firstIndex { $0.value == s.background } ?? -1
                     let sw = bgs.map { Swatch(color: .hex($0.swatch), alt: $0.split ? .hex($0.swatchAlt) : nil) }
-                    add(Spec(key: "\(prefix).bg", frame: CGRect(x: x, y: 2, width: bw, height: 26), group: .panel,
+                    add(Spec(key: "\(prefix).bg", frame: CGRect(x: x, y: 0, width: bw, height: 30), group: .panel,
                              content: .swatches(sw, selected: sel, ring: accent)))
                     for (i, r) in Paint.swatchSlots(count: bgs.count, width: bw).enumerated() {
-                        scene.hits.append(Hit(rect: r.offsetBy(dx: x, dy: 2), radius: 3, action: set(.setBackground, text: bgs[i].value),
+                        scene.hits.append(Hit(rect: r.offsetBy(dx: x, dy: 0), radius: 3, action: set(.setBackground, text: bgs[i].value),
                                               label: bgs[i].label, role: .radio(i == sel)))
                     }
                     x += bw + Scene.gap
@@ -597,10 +600,10 @@ private struct Builder {
     mutating func segment(_ key: String, _ x: inout CGFloat, _ width: CGFloat, _ options: [String], _ sel: Int,
                           label: String, pick: (Int) -> Action) {
         guard x + width <= G.Lend + 0.5 else { return }
-        add(Spec(key: key, frame: CGRect(x: x, y: 2, width: width, height: 26), group: .panel, content: .segment(options, selected: sel)))
+        add(Spec(key: key, frame: CGRect(x: x, y: 0, width: width, height: 30), group: .panel, content: .segment(options, selected: sel)))
         let iw = (width - 4) / CGFloat(options.count)
         for i in options.indices {
-            scene.hits.append(Hit(rect: CGRect(x: x + 2 + CGFloat(i) * iw, y: 2, width: iw, height: 26), radius: 4,
+            scene.hits.append(Hit(rect: CGRect(x: x + 2 + CGFloat(i) * iw, y: 0, width: iw, height: 30), radius: 4,
                                   action: pick(i), label: options[i], role: .radio(i == sel)))
         }
         x += width + Scene.gap
@@ -620,7 +623,7 @@ private struct Builder {
         guard x + width <= G.Lend + 0.5 else { return }
         let ink: RGBA = on ? onAccent : .white(1)
         let label = Label(pieces: [.dot(6, on ? onAccent : .white(0.35)), text(t)], ink: ink)
-        pill(key, x, width, fill: on ? .solid(accent) : .glass, .label(label), action: action, label: t, role: .toggle(on))
+        pill(key, x, width, fill: on ? .solid(accent) : .key, .label(label), action: action, label: t, role: .toggle(on))
         x += width + Scene.gap
     }
 
@@ -630,8 +633,8 @@ private struct Builder {
         let dim: CGFloat = ui.scrub == nil ? 1 : 0.22
         let p = ui.panel
         if G.compact {
-            let f = CGRect(x: G.toolsX, y: 2, width: G.T, height: 26)
-            let tool = Tool(rect: CGRect(x: 0, y: 0, width: G.T, height: 26), radius: 6, icon: .more, active: p != nil, fill: nil)
+            let f = CGRect(x: G.toolsX, y: 0, width: G.T, height: 30)
+            let tool = Tool(rect: CGRect(x: 0, y: 0, width: G.T, height: 30), radius: 6, icon: .more, active: p != nil, fill: nil)
             add(Spec(key: "tools", frame: f, group: .tools, alpha: dim, content: .tools([tool])),
                 hit: Hit(rect: f, radius: 6, action: .show(p == nil ? .layout : nil), label: L.settings))
             return
@@ -648,12 +651,12 @@ private struct Builder {
         if env.tray { list.append((.sys, false, .tray, L.showControlStrip, nil)) }
         var tools: [Tool] = []
         for (i, t) in list.enumerated() {
-            let r = CGRect(x: 2 + CGFloat(i) * 40, y: 2, width: 38, height: 22)
+            let r = CGRect(x: 2 + CGFloat(i) * 40, y: 2, width: 38, height: 26)
             tools.append(Tool(rect: r, radius: 4, icon: t.0, active: t.1, fill: t.4))
-            scene.hits.append(Hit(rect: r.offsetBy(dx: G.toolsX, dy: 2), radius: 4, action: t.2, label: t.3,
+            scene.hits.append(Hit(rect: r.offsetBy(dx: G.toolsX, dy: 0), radius: 4, action: t.2, label: t.3,
                                   role: t.0 == .sys || t.0 == .markTool ? .button : .toggle(t.1)))
         }
-        add(Spec(key: "tools", frame: CGRect(x: G.toolsX, y: 2, width: G.T, height: 26), group: .tools, alpha: dim, content: .tools(tools)))
+        add(Spec(key: "tools", frame: CGRect(x: G.toolsX, y: 0, width: G.T, height: 30), group: .tools, alpha: dim, content: .tools(tools)))
     }
 }
 
