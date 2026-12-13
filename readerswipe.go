@@ -175,11 +175,11 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	s := &r.swipe
 	if s.down && now.Sub(s.last) >= swipeQuiet() {
-		a.releaseSwipe(now)
+		a.quietRelease(now)
 	}
 	if ev.Momentum {
 		if s.down {
-			a.releaseSwipe(now)
+			a.releaseSwipe(now, now)
 		}
 		switch s.kind {
 		case swipePan:
@@ -193,7 +193,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	if ev.DX == 0 && ev.DY == 0 {
 		// macOS 落指与抬手：挪过之后的是抬手
 		if s.down {
-			a.releaseSwipe(now)
+			a.releaseSwipe(now, now)
 		}
 		return s.kind != swipePass
 	}
@@ -252,8 +252,15 @@ func (a *app) lockSwipe(now time.Time) {
 	}
 }
 
-// releaseSwipe 是手指离开：跟手翻页的按位移与速度翻过去或回弹。
-func (a *app) releaseSwipe(now time.Time) {
+// quietRelease 是靠安静兜底推断的抬手：抬手发生在最后一次挪动之后，速度按那时算，
+// 不然兜底时刻离最后一次挪动总超过 swipeSample，快甩也算成停住再松手。
+func (a *app) quietRelease(now time.Time) {
+	s := &a.reader.swipe
+	a.releaseSwipe(s.last, now)
+}
+
+// releaseSwipe 是手指离开：跟手翻页的按 lifted 时的位移与速度翻过去或回弹，过渡从 now 起。
+func (a *app) releaseSwipe(lifted, now time.Time) {
 	r := a.reader
 	s := &r.swipe
 	s.down, s.sumX, s.sumY = false, 0, 0
@@ -262,7 +269,7 @@ func (a *app) releaseSwipe(now time.Time) {
 	}
 	vertical := s.vertical()
 	shown := r.band(s.drag, vertical)
-	delta := r.swipeTurn(s.drag, s.speed(now), vertical)
+	delta := r.swipeTurn(s.drag, s.speed(lifted), vertical)
 	from := shown
 	if delta != 0 {
 		index, half := r.index, r.half

@@ -1417,7 +1417,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	}
 	loop := ui.OnFrame(func(f ui.Frame) bool {
 		if r.swipe.following() && f.Now.Sub(r.swipe.last) >= swipeQuiet() {
-			a.releaseSwipe(f.Now)
+			a.quietRelease(f.Now)
 			touch()
 		}
 		frame.Update(func(n int) int { return n + 1 })

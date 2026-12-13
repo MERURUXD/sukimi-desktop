@@ -300,3 +300,13 @@ func TestSwipeBandsAtFirstPage(t *testing.T) {
 		t.Errorf("没有回弹归位：%v", off)
 	}
 }
+
+// 靠安静兜底推断抬手时，速度按最后一次挪动时算：快甩一下也翻。
+func TestQuickFlickReleasesWhenQuiet(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(60, 0, 2)
+	h.tt.Advance(swipeQuiet() + 50*time.Millisecond)
+	if r.index != 1 {
+		t.Errorf("没有抬手事件时快甩没翻页：%d", r.index)
+	}
+}
