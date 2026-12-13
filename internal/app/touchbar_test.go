@@ -253,10 +253,17 @@ func TestTouchBarBrowseNavigationAndFocus(t *testing.T) {
 	f.send(old)
 	f.send(f.browseTap(zh.TouchBarBrowseSetting()))
 	h.until("设置面板", func() bool { return len(h.a.touchBar.path) > 0 })
+	before := f.last()
 	f.send(f.browseTap(zh.TouchBarShared()))
 	h.until("独立并存", func() bool { return f.last().Placement == touchbar.Shared && h.a.cfg.ReaderTouchBar == "" })
+	if after := f.last(); after.BrowseGroup != before.BrowseGroup || after.BrowseID == before.BrowseID {
+		t.Fatal("改选后应保留面板并撤销旧操作")
+	}
 	f.send(f.browseTap(zh.ReaderBack()))
 	h.until("收起面板", func() bool { return len(h.a.touchBar.path) == 0 })
+	if f.last().BrowseGroup == before.BrowseGroup {
+		t.Fatal("离开面板应重置分页")
+	}
 	f.send(f.browseTap(zh.ReaderBack()))
 	h.until("返回书库", func() bool { return h.a.section == sectionLib && h.tt.HasText("虚构作品 2") })
 	f.send(f.browseTap(zh.LibrarySearch()))

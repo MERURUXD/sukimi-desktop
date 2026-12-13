@@ -41,7 +41,9 @@ type State struct {
 	Placement Placement
 	// BrowseID 非空时显示浏览控件。意图带回同一个标识，避免切页后操作新的对象。
 	BrowseID string
-	Controls []Control
+	// BrowseGroup 只在页面或面板切换时变化，同一组内更新选中值时保留翻页位置。
+	BrowseGroup int
+	Controls    []Control
 	// Suspended 为真时暂时把整条还给系统（如换话菜单的搜索框要显示输入法候选），为假时再占回。
 	Suspended bool
 

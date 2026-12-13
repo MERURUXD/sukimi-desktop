@@ -5,6 +5,7 @@ import Testing
 private func browseSample() -> State {
     var state = sampleState()
     state.browseID = "detail"
+    state.browseGroup = 1
     state.controls = [
         Control(kind: "back", label: "Back", selected: false, enabled: true, current: 0, total: 0),
         Control(kind: "track", label: "Chapters", selected: false, enabled: true, current: 0, total: 1001,
@@ -86,6 +87,16 @@ private func browseSample() -> State {
         #expect(events.allSatisfy { $0.text == "detail" })
         #expect(events.contains { $0.kind == .escape } == env.esc)
         #expect(Set(events.filter { $0.kind == .browse }.map(\.value)) == Set(state.controls.indices))
+        let last = try #require(view.scene?.hits.first { $0.label == state.controls.last?.label })
+        view.down(at: CGPoint(x: last.rect.midX, y: 15), time: 0)
+        let before = events.count
+        state.controls[state.controls.count - 1].selected = true
+        state.browseID = "changed"
+        view.update(state: state)
+        view.up(x: last.rect.midX)
+        #expect(events.count == before)
+        #expect(view.scene?.hits.contains { $0.label == last.label && $0.role == .toggle(true) } == true)
+        state.browseGroup = 2
         state.browseID = "new"
         view.update(state: state)
         #expect(view.scene?.hits.contains { $0.label == "Read" } == true)

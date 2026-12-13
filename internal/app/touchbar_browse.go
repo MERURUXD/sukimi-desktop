@@ -142,7 +142,7 @@ func (a *app) browseControls(l *touchBarLink) *browseBar {
 		if b.controls[panel.index].Kind == "nav" {
 			key = b.page
 		}
-		child := &browseBar{page: b.page, key: key, tint: b.tint}
+		child := &browseBar{page: b.page + "/" + panel.label, key: key, tint: b.tint}
 		child.scope(panel.label)
 		child.button(m.ReaderBack(), false, func() { l.path = l.path[:depth] })
 		child.controls[0].Kind = "back"
@@ -157,7 +157,7 @@ func (a *app) pushBrowseBar(l *touchBarLink) {
 	s := touchbar.State{
 		Placement: touchbar.Full, Controls: b.controls, Suspended: b.suspended,
 		Accent: 0xECECEE, OnAccent: 0x111111, Text: touchBarLabels(a.messages()),
-		BrowseID: l.last.BrowseID,
+		BrowseID: l.last.BrowseID, BrowseGroup: l.last.BrowseGroup,
 	}
 	if a.cfg.BrowseTouchBar == "shared" {
 		s.Placement = touchbar.Shared
@@ -169,6 +169,9 @@ func (a *app) pushBrowseBar(l *touchBarLink) {
 	l.browse = b
 	if old != nil && old.key == b.key && reflect.DeepEqual(l.last, s) {
 		return
+	}
+	if old == nil || old.page != b.page {
+		s.BrowseGroup++
 	}
 	l.revision++
 	s.BrowseID = strconv.Itoa(l.revision)

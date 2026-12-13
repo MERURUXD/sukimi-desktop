@@ -93,7 +93,11 @@ final class ConsoleView: Flipped {
     func update(state s: State, animated: Bool = true) {
         let old = state
         if let old, old.browseID != s.browseID {
+            let page = ui.browsePage
             clearInteraction()
+            if s.browseGroup != 0 && s.browseGroup == old.browseGroup && !s.suspended {
+                ui.browsePage = page
+            }
         } else if !s.browseID.isEmpty {
             if s.suspended {
                 clearInteraction()
