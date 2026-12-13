@@ -697,7 +697,7 @@ func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() flo
 		style.Enter(style.Scale(0.94), style.Opacity(0)), style.Exit(style.Scale(0.94), style.Opacity(0)),
 		ui.Animate(&ui.Transition{Animation: heatTipSlide, Position: true, Pose: true, Opacity: true}),
 	).IgnoreInput(true)
-	navGlass(tip)
+	panelGlass(tip)
 	tip.Children(func() {
 		ui.DynamicOn(day, func(i int) {
 			n := s.Heat[i]

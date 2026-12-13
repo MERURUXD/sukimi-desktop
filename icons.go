@@ -159,8 +159,8 @@ var (
 	iconPlay            = registerLineIcon("play", lineicon.VariantOutline)
 	iconRepo            = registerLineIcon("book", lineicon.VariantOutline)
 	iconBookOpen        = registerLineIcon("book-open", lineicon.VariantOutline)
-	iconLibraryCheck    = registerLineIcon("book-check", lineicon.VariantOutline)
-	iconBookCheck       = iconLibraryCheck
+	iconLibraryCheck    = registerLineIcon("book-check", lineicon.VariantFill)
+	iconBookCheck       = registerLineIcon("book-check", lineicon.VariantOutline)
 	iconBookmarkOutline = registerLineIcon("bookmark", lineicon.VariantOutline)
 	iconBookmark        = registerLineIcon("bookmark", lineicon.VariantFill)
 	iconPin             = registerLineIcon("pin", lineicon.VariantOutline)

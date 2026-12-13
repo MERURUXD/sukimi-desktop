@@ -1,0 +1,39 @@
+package main
+
+var LightInk float
+var AutoPolarity bool
+
+func inkLuma(p vec2) float {
+	b := backdropSample(p)
+	return dot(b.rgb, vec3(0.2126, 0.7152, 0.0722))
+}
+
+func ColorEffect(pos vec2, color vec4) vec4 {
+	if color.a < 0.004 {
+		return color
+	}
+	rgb := color.rgb / color.a
+	if max(rgb.r, max(rgb.g, rgb.b))-min(rgb.r, min(rgb.g, rgb.b)) > 0.10 || abs(rgb.g-LightInk) > 0.5 {
+		return color
+	}
+	b := backdropAt(pos)
+	// 高透工具栏下方可能是白页。每个图标或整行文字统一判断，避免笔画随漫画网点反色。
+	if AutoPolarity && LightInk > 0.5 && b.a >= 0.95 {
+		s := rectSize()
+		mid := s * 0.5
+		// 取三行的中位亮度，避免一条漫画网线扫过中心时反转整行。
+		d := vec2(s.x*0.30, min(4.0, s.y*0.25))
+		top := (inkLuma(mid-d) + inkLuma(mid+vec2(d.x,-d.y)))*0.5
+		bottom := (inkLuma(mid+d) + inkLuma(mid+vec2(-d.x,d.y)))*0.5
+		if clamp(inkLuma(mid), min(top,bottom), max(top,bottom)) > 0.52 {
+			return vec4(vec3(0.065*color.a), color.a)
+		}
+	}
+	y := dot(b.rgb, vec3(0.2126, 0.7152, 0.0722))
+	if b.a < 0.95 {
+		y = 0.53
+	}
+	pressure := mix(1.0-y, y, LightInk)
+	strength := 0.18 + 0.82*smoothstep(0.12, 0.52, pressure)
+	return vec4(mix(color.rgb, vec3(LightInk*color.a), strength), color.a)
+}

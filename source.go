@@ -277,7 +277,6 @@ func (a *app) sourceView(p *sourcePage) {
 			}
 			return -1, -1
 		}
-		topEdgeScrimLive("source-scrim", func() bool { return p.bar.stuck(&p.list) })
 	})
 }
 

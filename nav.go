@@ -39,6 +39,8 @@ var navThemes = map[*ui.Theme]*ui.Theme{
 func navTheme(t *ui.Theme) *ui.Theme {
 	n := *t
 	n.AccentText = t.Text
+	// 详情封面的颜色会透过侧栏，悬停层也要让这层底色透出来。
+	n.SurfaceHover = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.13, 0.08))
 	return &n
 }
 
@@ -62,7 +64,7 @@ func (a *app) sidebar() {
 			ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
 			ui.Show(func() bool { return !hasLights() }, func() {
 				sideTopRow(func() {
-					ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+					glassText("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
 				}, a.themeToggle)
 			})
 			a.globalSearch()
@@ -173,7 +175,7 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 			animIcon(iconServer, 15, iconAnimOpts{Hovered: srvHov.Get})
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-			ui.Text(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			glassText(live(func() string { return serverHost(m, a.server) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
 					if a.live {
@@ -181,7 +183,7 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 					}
 					return t.TextMuted
 				})))
-				ui.Text(live(func() string {
+				glassText(live(func() string {
 					if a.live {
 						return m.NavLiveOnline()
 					}
@@ -225,9 +227,9 @@ func (a *app) navList(t *ui.Theme) {
 		n := n
 		switch n.section {
 		case sectionHome:
-			navGroup(t, m.NavReadingGroup())
+			applyGlassInk(navGroup(t, m.NavReadingGroup()))
 		case sectionBrowse:
-			navGroup(t, m.NavDiscoverGroup())
+			applyGlassInk(navGroup(t, m.NavDiscoverGroup()))
 		}
 		on := live(func() bool { return n.section == a.section })
 		hov := ui.NewSignal(false)
@@ -280,7 +282,7 @@ func (a *app) navList(t *ui.Theme) {
 			}
 			if n.section == sectionDownload {
 				ui.Show(live(func() bool { return a.downloads != nil && a.downloads.pending() > 0 }), func() {
-					ui.Text(live(func() string {
+					glassText(live(func() string {
 						if a.downloads == nil {
 							return ""
 						}

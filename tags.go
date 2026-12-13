@@ -337,7 +337,7 @@ func (a *app) tagSheet(d *detail) {
 	m := locales.In(c.Locale())
 	openDialog(&d.tags.open, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20, 20, 22, 20), style.Gap(16), style.Radius(sheetR))).Label(m.DetailEditTags())
+		panelGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20, 20, 22, 20), style.Gap(16), style.Radius(sheetR))).Label(m.DetailEditTags())
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(m.DetailEditTags()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
 			closeBtn := glassButton(ui.ButtonBase().Label(m.LibraryCloseSheet()).Style(

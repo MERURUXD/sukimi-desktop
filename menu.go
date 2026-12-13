@@ -184,7 +184,7 @@ func (a *app) menuView(w, h float32) {
 			panel := ui.Column().Key("popmenu").Label(m.label).AutoFocus().Style(
 				style.Position(style.Absolute), style.Padding(menuPad-1), style.Radius(menuR), style.Dynamic(place),
 			)
-			navGlass(panel)
+			panelGlass(panel)
 			popIn(panel, menuEnterScale, 0, menuExit)
 			panel.OnShortcut(0, ui.KeyEscape, closeMenu)
 			panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
@@ -226,7 +226,11 @@ func (a *app) menuView(w, h float32) {
 						if iconed {
 							menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
 						}
-						ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
+						if it.danger {
+							ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
+						} else {
+							glassText(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
+						}
 					})
 				}
 			})

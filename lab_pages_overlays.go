@@ -135,7 +135,7 @@ func (l *labState) overlayDialogs() {
 
 	openDialog(&l.sheetOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(s.Width(440), s.MaxHeight(520), s.Padding(20, 12, 20, 12), s.Radius(sheetR))).Label(m.LabOvSheetTitle())
+		panelGlass(panel.Style(s.Width(440), s.MaxHeight(520), s.Padding(20, 12, 20, 12), s.Radius(sheetR))).Label(m.LabOvSheetTitle())
 		sheetHead(m.LabOvSheetTitle(), act(func() { l.sheetOpen = false }))
 		ui.Box().Style(s.Height(10))
 		names := [4]string{"正在追更", "完结收藏", "科幻与悬疑", "待补经典"}
@@ -163,7 +163,7 @@ func (l *labState) overlayDialogs() {
 
 	openDialog(&l.dialogOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.LabOvDialogTitle())
+		panelGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.LabOvDialogTitle())
 		ui.Text(m.LabOvDialogTitle()).Style(s.FontSize(fontTitle), s.FontWeight(s.Bold), s.Margin(0, rowPadX))
 		ui.RadioGroup(func() {
 			kitRadioRow("lab-dlg-tray", &l.dialogChoice, "tray", m.CloseMinimizeToTray(), "", false)

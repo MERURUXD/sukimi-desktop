@@ -116,7 +116,7 @@ func kitCard(opts kitCardOpts, body func()) ui.Element {
 	col := ui.Column().Style(s.Padding(pad), s.Gap(gap), s.Radius(rad))
 	switch opts.Kind {
 	case cardGlass:
-		navGlass(col)
+		panelGlass(col)
 	case cardSubtle:
 		col.Style(s.Background(tk.SurfaceSubtle))
 	default:

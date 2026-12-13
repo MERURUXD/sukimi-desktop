@@ -98,9 +98,11 @@ func (a *app) heroActions(d *detail) {
 		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(
 			style.Width(36), style.Height(36), style.Radius(18), style.NoShrink(true),
 		)
-		glassButton(b, t, true)
+		// 封面取色可能接近普通选中灰，改用随主题反转的中性色。
+		tint := t.Text.Alpha(pickAlpha(t.Dark, 0.23, 0.19))
+		tintedGlassButton(b, tint)
 		b.OnHover(func(in bool) { libHov = in })
-		src := popSource{glass: true, hovered: &libHov, tint: glassOnTint(t), glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
+		src := popSource{glass: true, hovered: &libHov, tint: tint, glyph: func() { ui.Icon(iconLibraryCheck).Style(style.Width(15), style.Height(15)) }}
 		a.actionMenu("library-actions", b, style.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
 			remove := m.DetailRemoveLibrary()
 			if a.removalConfirmed([]int{d.m.id}) {
@@ -223,13 +225,25 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	white := style.Hex("#ffffff")
-	glassy := style.RGBA(255, 255, 255, 0.14)
 	ui.Watch(live(func() bool { return d.zoom }), func(open, _ bool) {
 		if !open {
 			d.full = nil
 		}
 	})
 	openDialog(&d.zoom, func(backdrop, panel ui.Element) {
+		ink := white
+		theme := ui.Untrack(c.Theme)
+		if glassStyleNow == glassRegular {
+			ink = kitTokens().Ink
+		}
+		coverButton := func(b ui.Element) {
+			b.Style(style.TextColor(ink))
+			if glassStyleNow == glassRegular {
+				glassButton(b, theme, false)
+			} else {
+				b.Style(style.Background(style.RGBA(255, 255, 255, 0.14)))
+			}
+		}
 		sheetEnter(backdrop, panel, 0.72)
 		panel.Label(m.DetailZoomedCover()).Style(style.Gap(18), style.Align(style.Center))
 		ch := func() float32 {
@@ -267,11 +281,12 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 				}
 				b := ui.ButtonBase().Key(key).Label(x.label).Style(
 					style.Height(36), style.Padding(0, 16), style.Gap(7), style.Radius(18),
-					style.Align(style.Center), style.Background(glassy), style.TextColor(white),
+					style.Align(style.Center),
 				)
+				coverButton(b)
 				b.Children(func() {
 					ui.Icon(x.icon).Style(style.Width(14), style.Height(14))
-					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(white))
+					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
 				})
 				b.OnClick(act(func() {
 					s, ctx := a.conn, a.sessionCtx
@@ -291,11 +306,12 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 		closeBtn := ui.ButtonBase().Key("zoomclose").Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Style(
 			style.Position(style.Absolute), style.Top(0), style.Right(-barBtn-16),
 			style.Width(barBtn), style.Height(barBtn), style.Radius(barBtn/2),
-			style.Align(style.Center), style.Justify(style.Center), style.Background(glassy), style.TextColor(white),
+			style.Align(style.Center), style.Justify(style.Center),
 		)
+		coverButton(closeBtn)
 		closeBtn.OnHover(closeHov.Set)
 		closeBtn.Children(func() {
-			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: white})
+			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: ink})
 		})
 		closeBtn.OnClick(act(func() { d.zoom = false }))
 	})

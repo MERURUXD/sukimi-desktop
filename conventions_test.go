@@ -121,7 +121,7 @@ func TestBackShortcutsUseOnBack(t *testing.T) {
 // 同一种状态在每一栏长得一样。规则见 design/settings.md。
 func TestSettingsPagesUseKit(t *testing.T) {
 	settingsFile := func(name string) bool {
-		return strings.HasPrefix(name, "settings") || name == "suwayomirestore.go" || name == "glasstuner.go"
+		return strings.HasPrefix(name, "settings") || name == "suwayomirestore.go"
 	}
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if !settingsFile(filepath.Base(pos.Filename)) {

@@ -58,10 +58,15 @@ func fillColor(t *ui.Theme) style.Color {
 }
 
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
-	g := liquid{interactive: true}
+	tint := style.Transparent
 	if on {
-		g.tint = glassOnTint(t)
+		tint = glassOnTint(t)
 	}
+	return tintedGlassButton(b, tint)
+}
+
+func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
+	g := liquid{interactive: true, role: glassClear, tint: tint}
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
@@ -681,14 +686,15 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			dy = max((min(base.H*0.28, tm.swellHMax)-1.0*stretchU)*up, 0)
 		}
 		lensBox := ui.Rect{X: base.X - dx, Y: base.Y - dy, W: max(base.W+2*dx, 0), H: max(base.H+2*dy, 0)}
-		restA := float32(1)
-		if kind != sliderLensSolid {
-			frost := max(1-up01*1.45, 0)
-			restA = frost * frost
+		if kind != sliderLensRegular {
+			restA := float32(1)
+			if kind != sliderLensSolid {
+				frost := max(1-up01*1.45, 0)
+				restA = frost * frost
+			}
+			paintRestPill(p, lensBox, restA)
 		}
-		paintRestPill(p, lensBox, restA)
 
-		// 同帧按镜片边缘切色：画在透镜之前，抬起时一起被放大折射
 		splitL, splitR := lensBox.X, lensBox.X+lensBox.W
 		for i, sp := range spans {
 			if !split[i].Peek() {
@@ -721,7 +727,10 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				paintSplit(func(col style.Color) { p.Text(countLy, cx, cy, col) }, cx, countLy.Width, ink.count.Mix(ink.countOn, hv), ink.countOn)
 			}
 		}
-		if up01 > 0.004 && kind != sliderLensSolid {
+		if kind == sliderLensRegular {
+			// 连同文字采样，静止时保持原始字形，抬起时放大镜片内的笔画。
+			paintRegularTabsLens(p, lensBox, up01)
+		} else if up01 > 0.004 && kind != sliderLensSolid {
 			paintSliderLens(p, sliderLensParams{
 				box:        lensBox,
 				lift:       up01,

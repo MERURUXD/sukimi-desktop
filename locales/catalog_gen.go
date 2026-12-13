@@ -19403,126 +19403,6 @@ func (msgs Messages) SettingsGlass() string {
 	return Catalog.Format(msgs.locale, "settingsGlass", nil)
 }
 
-// SettingsGlassAdjust says "调整"
-// in the language the app shows.
-func SettingsGlassAdjust() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassAdjust() })
-}
-
-// SettingsGlassAdjust says "调整"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassAdjust() string {
-	return Catalog.Format(msgs.locale, "settingsGlassAdjust", nil)
-}
-
-// SettingsGlassBackgroundBusy says "底色（背后花）"
-// in the language the app shows.
-func SettingsGlassBackgroundBusy() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassBackgroundBusy() })
-}
-
-// SettingsGlassBackgroundBusy says "底色（背后花）"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassBackgroundBusy() string {
-	return Catalog.Format(msgs.locale, "settingsGlassBackgroundBusy", nil)
-}
-
-// SettingsGlassBackgroundPlain says "底色（背后素）"
-// in the language the app shows.
-func SettingsGlassBackgroundPlain() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassBackgroundPlain() })
-}
-
-// SettingsGlassBackgroundPlain says "底色（背后素）"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassBackgroundPlain() string {
-	return Catalog.Format(msgs.locale, "settingsGlassBackgroundPlain", nil)
-}
-
-// SettingsGlassBlur says "模糊"
-// in the language the app shows.
-func SettingsGlassBlur() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassBlur() })
-}
-
-// SettingsGlassBlur says "模糊"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassBlur() string {
-	return Catalog.Format(msgs.locale, "settingsGlassBlur", nil)
-}
-
-// SettingsGlassBrightness says "亮度"
-// in the language the app shows.
-func SettingsGlassBrightness() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassBrightness() })
-}
-
-// SettingsGlassBrightness says "亮度"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassBrightness() string {
-	return Catalog.Format(msgs.locale, "settingsGlassBrightness", nil)
-}
-
-// SettingsGlassCollapse says "收起"
-// in the language the app shows.
-func SettingsGlassCollapse() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassCollapse() })
-}
-
-// SettingsGlassCollapse says "收起"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassCollapse() string {
-	return Catalog.Format(msgs.locale, "settingsGlassCollapse", nil)
-}
-
-// SettingsGlassDark says "深色"
-// in the language the app shows.
-func SettingsGlassDark() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassDark() })
-}
-
-// SettingsGlassDark says "深色"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassDark() string {
-	return Catalog.Format(msgs.locale, "settingsGlassDark", nil)
-}
-
-// SettingsGlassDefault says "默认"
-// in the language the app shows.
-func SettingsGlassDefault() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassDefault() })
-}
-
-// SettingsGlassDefault says "默认"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassDefault() string {
-	return Catalog.Format(msgs.locale, "settingsGlassDefault", nil)
-}
-
-// SettingsGlassDispersion says "色散"
-// in the language the app shows.
-func SettingsGlassDispersion() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassDispersion() })
-}
-
-// SettingsGlassDispersion says "色散"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassDispersion() string {
-	return Catalog.Format(msgs.locale, "settingsGlassDispersion", nil)
-}
-
-// SettingsGlassEdgeStrength says "折射强度"
-// in the language the app shows.
-func SettingsGlassEdgeStrength() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassEdgeStrength() })
-}
-
-// SettingsGlassEdgeStrength says "折射强度"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassEdgeStrength() string {
-	return Catalog.Format(msgs.locale, "settingsGlassEdgeStrength", nil)
-}
-
 // SettingsGlassFilter says "筛选"
 // in the language the app shows.
 func SettingsGlassFilter() string {
@@ -19533,54 +19413,6 @@ func SettingsGlassFilter() string {
 // in the language of msgs.
 func (msgs Messages) SettingsGlassFilter() string {
 	return Catalog.Format(msgs.locale, "settingsGlassFilter", nil)
-}
-
-// SettingsGlassHairline says "内侧细线"
-// in the language the app shows.
-func SettingsGlassHairline() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassHairline() })
-}
-
-// SettingsGlassHairline says "内侧细线"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassHairline() string {
-	return Catalog.Format(msgs.locale, "settingsGlassHairline", nil)
-}
-
-// SettingsGlassLight says "浅色"
-// in the language the app shows.
-func SettingsGlassLight() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassLight() })
-}
-
-// SettingsGlassLight says "浅色"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassLight() string {
-	return Catalog.Format(msgs.locale, "settingsGlassLight", nil)
-}
-
-// SettingsGlassParams says "玻璃参数"
-// in the language the app shows.
-func SettingsGlassParams() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassParams() })
-}
-
-// SettingsGlassParams says "玻璃参数"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassParams() string {
-	return Catalog.Format(msgs.locale, "settingsGlassParams", nil)
-}
-
-// SettingsGlassParamsHint says "{mode}玻璃正在使用{modeState}参数，深浅色分别保存"
-// in the language the app shows.
-func SettingsGlassParamsHint(mode string, modeState string) string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassParamsHint(mode, modeState) })
-}
-
-// SettingsGlassParamsHint says "{mode}玻璃正在使用{modeState}参数，深浅色分别保存"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassParamsHint(mode string, modeState string) string {
-	return Catalog.Format(msgs.locale, "settingsGlassParamsHint", map[string]any{"mode": mode, "modeState": modeState})
 }
 
 // SettingsGlassPreview says "玻璃预览"
@@ -19655,42 +19487,6 @@ func (msgs Messages) SettingsGlassPreviewSort() string {
 	return Catalog.Format(msgs.locale, "settingsGlassPreviewSort", nil)
 }
 
-// SettingsGlassRestoreDefault says "恢复默认"
-// in the language the app shows.
-func SettingsGlassRestoreDefault() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassRestoreDefault() })
-}
-
-// SettingsGlassRestoreDefault says "恢复默认"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassRestoreDefault() string {
-	return Catalog.Format(msgs.locale, "settingsGlassRestoreDefault", nil)
-}
-
-// SettingsGlassRim says "折射边宽"
-// in the language the app shows.
-func SettingsGlassRim() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassRim() })
-}
-
-// SettingsGlassRim says "折射边宽"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassRim() string {
-	return Catalog.Format(msgs.locale, "settingsGlassRim", nil)
-}
-
-// SettingsGlassSaturation says "饱和度"
-// in the language the app shows.
-func SettingsGlassSaturation() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassSaturation() })
-}
-
-// SettingsGlassSaturation says "饱和度"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassSaturation() string {
-	return Catalog.Format(msgs.locale, "settingsGlassSaturation", nil)
-}
-
 // SettingsGlassStyle says "材质"
 // in the language the app shows.
 func SettingsGlassStyle() string {
@@ -19737,42 +19533,6 @@ func SettingsGlassStyleSolid() string {
 // in the language of msgs.
 func (msgs Messages) SettingsGlassStyleSolid() string {
 	return Catalog.Format(msgs.locale, "settingsGlassStyleSolid", nil)
-}
-
-// SettingsGlassStyleStandard says "标准玻璃"
-// in the language the app shows.
-func SettingsGlassStyleStandard() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassStyleStandard() })
-}
-
-// SettingsGlassStyleStandard says "标准玻璃"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassStyleStandard() string {
-	return Catalog.Format(msgs.locale, "settingsGlassStyleStandard", nil)
-}
-
-// SettingsGlassTint says "底色灰度"
-// in the language the app shows.
-func SettingsGlassTint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassTint() })
-}
-
-// SettingsGlassTint says "底色灰度"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassTint() string {
-	return Catalog.Format(msgs.locale, "settingsGlassTint", nil)
-}
-
-// SettingsGlassTuned says "调过"
-// in the language the app shows.
-func SettingsGlassTuned() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGlassTuned() })
-}
-
-// SettingsGlassTuned says "调过"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassTuned() string {
-	return Catalog.Format(msgs.locale, "settingsGlassTuned", nil)
 }
 
 // SettingsGrayscale says "灰度"
@@ -27635,18 +27395,6 @@ func (msgs Messages) LabMatLiquid() string {
 	return Catalog.Format(msgs.locale, "labMatLiquid", nil)
 }
 
-// LabMatStandard says "标准"
-// in the language the app shows.
-func LabMatStandard() string {
-	return i18n.Say(func(l string) string { return In(l).LabMatStandard() })
-}
-
-// LabMatStandard says "标准"
-// in the language of msgs.
-func (msgs Messages) LabMatStandard() string {
-	return Catalog.Format(msgs.locale, "labMatStandard", nil)
-}
-
 // LabMatFrost says "磨砂"
 // in the language the app shows.
 func LabMatFrost() string {
@@ -28067,52 +27815,16 @@ func (msgs Messages) LabFoundConcentric() string {
 	return Catalog.Format(msgs.locale, "labFoundConcentric", nil)
 }
 
-// LabFoundGlass says "液态玻璃材质与调参"
+// LabFoundGlass says "玻璃材质"
 // in the language the app shows.
 func LabFoundGlass() string {
 	return i18n.Say(func(l string) string { return In(l).LabFoundGlass() })
 }
 
-// LabFoundGlass says "液态玻璃材质与调参"
+// LabFoundGlass says "玻璃材质"
 // in the language of msgs.
 func (msgs Messages) LabFoundGlass() string {
 	return Catalog.Format(msgs.locale, "labFoundGlass", nil)
-}
-
-// LabFoundTunerOpen says "展开实时着色器参数"
-// in the language the app shows.
-func LabFoundTunerOpen() string {
-	return i18n.Say(func(l string) string { return In(l).LabFoundTunerOpen() })
-}
-
-// LabFoundTunerOpen says "展开实时着色器参数"
-// in the language of msgs.
-func (msgs Messages) LabFoundTunerOpen() string {
-	return Catalog.Format(msgs.locale, "labFoundTunerOpen", nil)
-}
-
-// LabFoundTunerClose says "收起着色器参数"
-// in the language the app shows.
-func LabFoundTunerClose() string {
-	return i18n.Say(func(l string) string { return In(l).LabFoundTunerClose() })
-}
-
-// LabFoundTunerClose says "收起着色器参数"
-// in the language of msgs.
-func (msgs Messages) LabFoundTunerClose() string {
-	return Catalog.Format(msgs.locale, "labFoundTunerClose", nil)
-}
-
-// LabFoundTunerReset says "恢复默认参数"
-// in the language the app shows.
-func LabFoundTunerReset() string {
-	return i18n.Say(func(l string) string { return In(l).LabFoundTunerReset() })
-}
-
-// LabFoundTunerReset says "恢复默认参数"
-// in the language of msgs.
-func (msgs Messages) LabFoundTunerReset() string {
-	return Catalog.Format(msgs.locale, "labFoundTunerReset", nil)
 }
 
 // LabCtrlButtons says "按钮层级与变体"
@@ -28571,13 +28283,13 @@ func (msgs Messages) LabCtrlRadioLiquid() string {
 	return Catalog.Format(msgs.locale, "labCtrlRadioLiquid", nil)
 }
 
-// LabCtrlRadioLiquidHint says "Snell 折射边 + 自适应对比度"
+// LabCtrlRadioLiquidHint says "边缘折射与自适应文字"
 // in the language the app shows.
 func LabCtrlRadioLiquidHint() string {
 	return i18n.Say(func(l string) string { return In(l).LabCtrlRadioLiquidHint() })
 }
 
-// LabCtrlRadioLiquidHint says "Snell 折射边 + 自适应对比度"
+// LabCtrlRadioLiquidHint says "边缘折射与自适应文字"
 // in the language of msgs.
 func (msgs Messages) LabCtrlRadioLiquidHint() string {
 	return Catalog.Format(msgs.locale, "labCtrlRadioLiquidHint", nil)

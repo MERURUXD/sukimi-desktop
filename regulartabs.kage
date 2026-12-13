@@ -1,0 +1,46 @@
+package main
+
+var Lift float
+var Light bool
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	half := rectSize()*0.5
+	r := min(half.x, half.y)
+	q := pos-half
+	v := q-clamp(q, vec2(r)-half, half-vec2(r))
+	dist := length(v)
+	depth := r-dist
+	aa := clamp(depth*pixelScale()+0.5, 0.0, 1.0)
+	if aa <= 0.0 {
+		return vec4(0.0)
+	}
+	up := smoothstep(0.0, 1.0, Lift)
+	// 短边决定曲面宽度。限制长标签的横向位移，避免跨段时吞掉整列笔画。
+	bevel := 1.0 - smoothstep(0.0, r*0.46, depth)
+	p := pos
+	if up > 0.0 || bevel > 0.0 {
+		if up > 0.0 {
+			zoom := q * min(0.125, 4.5/max(half.x, 1.0))
+			// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
+			p -= zoom * up * smoothstep(0.0, r*0.68, depth)
+		}
+		if bevel > 0.0 {
+			n := v / max(dist, 0.001)
+			p -= n * bevel * (0.30 + 1.35*up) * smoothstep(0.0, r*0.26, depth)
+		}
+	}
+	src := backdropSample(p)
+	c := src.rgb
+	// 形变遮罩内只能取到半透明底轨与文字。保留透射率，交给父层合成真实面板。
+	y := dot(c, vec3(0.2126, 0.7152, 0.0722))
+	// 半透明底轨在镜片下面已经绘制过，扣除重复叠加的白色。
+	wash := (0.145-0.045*up-0.045*(1.0-src.a))*(1.0-smoothstep(0.28, 0.70, y))
+	if Light {
+		wash = (0.79-0.22*up)*smoothstep(0.38, 0.86, y+1.0-src.a)
+	}
+	c = mix(c, vec3(1.0), wash)
+	alpha := mix(src.a, 1.0, wash)
+	// 两种主题都只靠柔和的明度变化表现曲面，避免固定的亮弧。
+	c *= 1.0 - mix(0.045, 0.025, smoothstep(0.28, 0.70, y))*bevel
+	return vec4(c*aa, alpha*aa)
+}

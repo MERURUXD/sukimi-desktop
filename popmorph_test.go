@@ -193,12 +193,15 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		style  glassStyle
 		reduce bool
 	}{
-		{"液态玻璃", glassLiquid, false},
+		{"液态玻璃", glassRegular, false},
+		{"旧液态对照", glassLiquid, false},
 		{"标准玻璃", glassMygo, false},
 		{"磨砂", glassFrost, false},
 		{"实底", glassSolid, false},
-		{"减少透明度", glassLiquid, true},
+		{"减少透明度", glassRegular, true},
 	} {
+		// 每次独立建窗使用自己的信号，防止上一个组件实验室随 touch 再次同步全局材质。
+		epoch = ui.NewSignal(0)
 		setGlassStyle(mc.style)
 		open := false
 		var motion popMotion
@@ -235,6 +238,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		}, float32(320), float32(260), ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
 		})
+		defer tt.Close()
 		tt.MoveTo(ui.Point{X: 10, Y: 10})
 		closedImg := shaderStepClipped(t, tt, 0, samplePointClips(image.Pt(286, 34))...)
 
@@ -266,21 +270,26 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		if settledImg.RGBAAt(sx, sy) == closedImg.RGBAAt(sx, sy) {
 			t.Errorf("%s 停稳后左下角未显示面板", mc.name)
 		}
-		// 对照静态 navGlass 面板像素
+		// 对照静态 panelGlass 面板像素
 		setForTest(t, &glassShaderOnCPU, true)
 		setForTest(t, &glassTestClips, samplePointClips(image.Pt(sx, sy)))
-		staticImg := ui.NewTesterWith(func() {
+		reference := ui.NewTesterWith(func() {
 			ui.Box().Style(mygostyle.Width(320), mygostyle.Height(260)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 				stripeBack()
-				navGlass(ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(panelRect.X), mygostyle.Top(panelRect.Y), mygostyle.Radius(20)).Style(mygostyle.Width(panelRect.W), mygostyle.Height(panelRect.H)))
+				panelGlass(ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(panelRect.X), mygostyle.Top(panelRect.Y), mygostyle.Radius(20)).Style(mygostyle.Width(panelRect.W), mygostyle.Height(panelRect.H)))
 			})
 		}, float32(320), float32(260), ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
-		}).Image()
+		})
+		staticImg := reference.Image()
+		reference.Close()
 		setForTest(t, &glassTestClips, nil)
 		setForTest(t, &glassShaderOnCPU, false)
+		if glassStyleNow != mc.style {
+			t.Fatalf("预期材质 %v，被其他视图改为 %v", mc.style, glassStyleNow)
+		}
 		if gap := colorGap(settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy)); gap > 3 {
-			t.Errorf("%s 停稳面板像素与静态 navGlass 偏差过大：morph=%v static=%v (gap=%d)",
+			t.Errorf("%s 停稳面板像素与静态 panelGlass 偏差过大：morph=%v static=%v (gap=%d)",
 				mc.name, settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy), gap)
 		}
 
@@ -313,11 +322,11 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	h := shelfHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
-	setGlassStyle(glassLiquid)
+	setGlassStyle(glassRegular)
 
 	h.click(zh.LibraryFilter())
 	h.tt.Advance(48 * time.Millisecond)
-	setGlassStyle(glassMygo)
+	setGlassStyle(glassFrost)
 	h.tt.Advance(32 * time.Millisecond)
 	setGlassStyle(glassSolid)
 	h.tt.Advance(32 * time.Millisecond)
@@ -334,7 +343,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	h.tt.Advance(48 * time.Millisecond)
-	setGlassStyle(glassLiquid)
+	setGlassStyle(glassRegular)
 	h.tt.Advance(time.Second)
 	if h.a.filterOpen || !h.a.filterMotion.closed() {
 		t.Fatalf("关闭中途热切材质后未顺利关闭：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)

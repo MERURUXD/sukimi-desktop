@@ -68,6 +68,7 @@ func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
 	t.Cleanup(func() { lab.host.stop() })
 	lab.page = labIcons
 	tt := ui.NewTester(lab.view, 1280, 1400)
+	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-CN")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()

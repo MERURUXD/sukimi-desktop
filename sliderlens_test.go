@@ -9,6 +9,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rect) *image.RGBA {
@@ -83,17 +84,10 @@ func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 		t.Fatalf("MyGo 标准玻璃滑块镜片不应有色散，实测最大色差 %d", ch)
 	}
 
-	// 液态玻璃模式调参把色散归零后，滑块镜片的色散也应随之消失。
-	savedTuned := glassTuned[1]
-	t.Cleanup(func() { setGlassTuning(true, savedTuned) })
-	zeroDisp := savedTuned
-	zeroDisp.Dispersion = 0
-	setGlassTuning(true, zeroDisp)
-	zeroDispImg := renderSliderLensScene(true, glassLiquid, 1, box)
-	if ch := maxChromaInRect(zeroDispImg, 121, 122, 259, 162); ch > 2 {
-		t.Fatalf("液态玻璃色散调为 0 后，滑块镜片仍出现色差 %d", ch)
+	regular := renderSliderLensScene(true, glassRegular, 1, box)
+	if ch := maxChromaInRect(regular, 121, 122, 259, 162); ch > 2 {
+		t.Fatalf("新版液态玻璃镜片不应产生色散，最大色差 %d", ch)
 	}
-	setGlassTuning(true, savedTuned)
 
 	// 磨砂模式确实对下方条纹做了放大：离中心偏左的条纹边（x=160）会被拉向远离中心的位置。
 	plainImg := renderSliderLensScene(true, glassSolid, 1, box)
@@ -114,6 +108,7 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	saved := glassStyleNow
 	t.Cleanup(func() { setGlassStyle(saved) })
 
+	var highContrast bool
 	check := func(style glassStyle, reduce bool, want sliderLensKind) {
 		setGlassStyle(style)
 		var got sliderLensKind
@@ -122,8 +117,9 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 				got = sliderLensMode(p)
 			})
 		}, float32(100), float32(100), ui.TesterOptions{
-			Preferences: ui.Preferences{ReduceTransparency: reduce},
+			Preferences: ui.Preferences{ReduceTransparency: reduce, HighContrast: highContrast},
 		})
+		defer tt.Close()
 		tt.Frame()
 		if got != want {
 			t.Errorf("style=%d reduce=%v: got %d, want %d", style, reduce, got, want)
@@ -136,6 +132,12 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check(glassSolid, false, sliderLensSolid)
 	check(glassLiquid, true, sliderLensSolid)
 	check(glassFrost, true, sliderLensSolid)
+	check(glassRegular, false, sliderLensSolid) // 无 GPU
+	fullGlass(t)
+	check(glassRegular, false, sliderLensRegular)
+	check(glassRegular, true, sliderLensSolid)
+	highContrast = true
+	check(glassRegular, false, sliderLensSolid)
 }
 
 func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
@@ -884,5 +886,120 @@ func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 	count := minLuma(r.X+r.W*0.72, r.X+r.W)
 	if count-name < 30 {
 		t.Fatalf("选中段的数量应比名称浅一档：名称最深=%.1f 数量最深=%.1f", name, count)
+	}
+}
+
+func TestRegularCapsuleTabsLens(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	// 在两段文字外侧取样，避免受字体栅格化影响。
+	sampleGlassPoints(t, image.Pt(40, 18), image.Pt(240, 18))
+	sel := 0
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Width(400), s.Background(s.RGB(239, 239, 239))).Children(func() {
+			capsuleTabsWith(&sel, capsuleTabsOpts{Fill: true}, "A", "B")
+		})
+	}, 400, 64, ui.TesterOptions{})
+	defer tt.Close()
+	tt.Advance(time.Second)
+	check := func(x int) {
+		t.Helper()
+		im := tt.Image()
+		on, off := pixelAt(im, x, 18).R, pixelAt(im, 280-x, 18).R
+		if on < 240 || on >= 254 || off >= 235 {
+			t.Fatalf("选中位置 %d 的 Regular 镜片与底轨亮度异常 %d / %d", x, on, off)
+		}
+	}
+	check(40)
+	tt.PressButton(ui.Point{X: 100, Y: 18}, 0, 1)
+	tt.Advance(200 * time.Millisecond)
+	check(40)
+	tt.MoveTo(ui.Point{X: 300, Y: 18})
+	tt.Advance(200 * time.Millisecond)
+	check(240)
+	tt.ReleaseButton(ui.Point{X: 300, Y: 18}, 0)
+	tt.Advance(time.Second)
+	check(240)
+	tt.SetFocused(false)
+	tt.Frame()
+	check(240)
+	tt.SetFocused(true)
+	tt.Frame()
+	check(240)
+	if sel != 1 {
+		t.Fatalf("拖动后选中项 %d", sel)
+	}
+}
+
+// 只检查底轨色无法区分镜片画在文字上方还是下方。以同一段文字的横向跨度验证按下与松开。
+func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, dark := range []bool{true, false} {
+		sel := 0
+		tt := ui.NewTesterWith(func() {
+			ui.Column().Style(s.Width(180), s.Height(48), s.Background(s.Palette.Background)).Children(func() {
+				capsuleTabsWith(&sel, capsuleTabsOpts{Fill: true}, "HHHH", "B")
+			})
+		}, 180, 48, ui.TesterOptions{Dark: dark})
+		defer tt.Close()
+		tt.Advance(time.Second)
+		width := func() int {
+			im := tt.Image()
+			scale := im.Bounds().Dx() / 180
+			lo, hi := 80*scale, 0
+			for y := 8 * scale; y < 28*scale; y++ {
+				for x := 12 * scale; x < 80*scale; x++ {
+					v := im.RGBAAt(x, y).G
+					if (dark && v > 160) || (!dark && v < 130) {
+						lo, hi = min(lo, x), max(hi, x)
+					}
+				}
+			}
+			return hi - lo + 1
+		}
+		pos := ui.Point{X: 45, Y: 18}
+		idle := width()
+		tt.PressButton(pos, 0, 1)
+		tt.Advance(200 * time.Millisecond)
+		held := width()
+		tt.ReleaseButton(pos, 0)
+		tt.Advance(time.Second)
+		released := width()
+		if idle <= 0 || held < idle+2 || released != idle {
+			t.Errorf("深色=%v，分段文字宽度为 %d → %d → %d，按下应放大，松开应恢复", dark, idle, held, released)
+		}
+	}
+}
+
+func TestRegularTabsRim(t *testing.T) {
+	// 在无字的均匀轨道上扫过整个轮廓，包含容易出现固定反光的斜向圆弧。
+	for _, bg := range []uint8{36, 228} {
+		for _, lift := range []float32{0, 0.5, 1} {
+			tt := ui.NewTesterWith(func() {
+				ui.Box().Style(s.Width(108), s.Height(40), s.Background(s.RGB(bg, bg, bg))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+					paintRegularTabsLens(p, ui.Rect{X: 4, Y: 4, W: 100, H: 32}, lift)
+				})
+			}, 108, 40, ui.TesterOptions{Dark: bg == 36})
+			im := tt.Image()
+			tt.Close()
+			center := int(im.RGBAAt(im.Bounds().Dx()/2, im.Bounds().Dy()/2).G)
+			peak := 0
+			for i := 1; i < len(im.Pix); i += 4 {
+				peak = max(peak, int(im.Pix[i]))
+			}
+			if center <= int(bg) || peak > center+2 {
+				t.Errorf("底色 %d，抬起程度 %.1f，镜片中心亮度 %d，峰值 %d", bg, lift, center, peak)
+			}
+		}
+	}
+}
+
+func BenchmarkRegularTabsUniforms(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		v := regularTabsValuesPool.Get().(*shader.Values)
+		v.Float(uRegularTabsLift, 0.6).Bool(uRegularTabsLight, true)
+		regularTabsValuesPool.Put(v)
 	}
 }

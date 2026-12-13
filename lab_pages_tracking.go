@@ -170,7 +170,7 @@ func (l *labState) trackingPage() {
 			// 宽度与 trackSheetsView 里各面板一致
 			width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
 			panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
-			navGlass(panel.Style(style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Children(func() {
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Children(func() {
 				switch sh.kind {
 				case trackSheetAll:
 					a.allTrackersSheet(d, sh, v)

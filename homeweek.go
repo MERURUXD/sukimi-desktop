@@ -736,7 +736,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 		style.Position(style.Absolute), style.Left(x), style.Width(tipW), style.Bottom(chartH+weekTipGap),
 		style.Padding(10-1, 12-1, 10-1, 12-1), style.Gap(6), style.Radius(16), style.ZIndex(5), style.Origin(0.5, 1),
 	).IgnoreInput(true)
-	navGlass(tip)
+	panelGlass(tip)
 
 	tip.Children(func() {
 		entries := home.WeekDayEntries(lanes, day, kind.LaneID())
@@ -1207,7 +1207,7 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 		style.Width(popW), style.Height(h), style.Padding(popPadT-1, popPadX-1, popPadB-1, popPadX-1),
 		style.Radius(chromeR), style.ZIndex(4),
 	)
-	navGlass(tray)
+	panelGlass(tray)
 	tray.OnPressOutside(act(w.closeTray))
 	ui.Shortcut(0, ui.KeyEscape, act(w.closeTray))
 	tray.Children(func() {

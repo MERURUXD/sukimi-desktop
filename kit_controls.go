@@ -181,6 +181,9 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			label = ui.Text(text)
 		}
 		if opts.Text != nil || text != "" {
+			if opts.Variant == btnGlass && !off {
+				applyGlassInk(label)
+			}
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
 		}
 		if opts.TrailIcon != nil {

@@ -38,7 +38,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 		title := live(titleText)
 		openDialog(&a.prefsOpen, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(style.Width(560), style.MaxHeight(640), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(title)
+			panelGlass(panel.Style(style.Width(560), style.MaxHeight(640), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(title)
 			sheetHead(title, act(func() { a.prefsOpen = false }))
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
 				ui.Column().Style(style.Padding(0, 8)).Children(func() {

@@ -1691,6 +1691,14 @@ func (a *app) stripView() {
 	}, sync)
 }
 
+func barGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) {
+	glyph := animIcon(icon, size, opts)
+	// 浅色工具栏上的主图标本身就是深色，无需为每枚图标创建背景采样层。
+	if glassStyleNow == glassRegular && ui.Untrack(ui.Current().Theme).Dark {
+		setGlassInk(glyph, true)
+	}
+}
+
 func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	return barIconBase(label, icon, size, on).Tooltip(label)
 }
@@ -1714,7 +1722,7 @@ func barIconBase(label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	}
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.Children(func() {
-		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
+		barGlyph(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
 	})
 	return b
 }
@@ -1737,7 +1745,7 @@ func barIconBaseLive(label string, icon *ui.SVG, size float32, on func() bool) u
 	)
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.Children(func() {
-		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: on})
+		barGlyph(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: on})
 	})
 	return b
 }
@@ -1772,8 +1780,8 @@ func (a *app) readerTop() ui.Element {
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
 			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
-				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
-				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				readerGlassText(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				readerGlassText(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			})
 			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
 				Style(style.NoShrink(true)).
@@ -1798,7 +1806,7 @@ func (a *app) readerTop() ui.Element {
 					style.Radius(14), style.Align(style.Center),
 					style.Background(func() style.Color { return fillColor(c.Theme()) }),
 				).Children(func() {
-					ui.Text(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
+					readerGlassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
 				})
 			})
 			a.readerHint(r)
@@ -1900,7 +1908,7 @@ func (a *app) readerModeButtons(r *reader) {
 	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).
 		Disabled(func() bool { return !paged() }).
 		Style(
-			style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+			style.Height(barBtn), style.Padding(0, 14), style.Radius(barBtn/2),
 			style.Hover(style.Background(rowHover)),
 			style.Disabled(style.Opacity(0.4)),
 		)
@@ -1912,10 +1920,14 @@ func (a *app) readerModeButtons(r *reader) {
 			a.setMode("rtl")
 		}
 	})).Children(func() {
-		animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
-		directions := readerDirectionOptions(m)
-		ui.Text(live(func() string { return directions[pick(directions, r.dir)].label })).
-			Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
+		setGlassInk(face, true)
+		face.Children(func() {
+			animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
+			directions := readerDirectionOptions(m)
+			ui.Text(live(func() string { return directions[pick(directions, r.dir)].label })).
+				Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		})
 	})
 }
 
@@ -2156,7 +2168,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 			} else {
 				prev()
 			}
-			ui.Text(live(func() string {
+			readerGlassText(live(func() string {
 				p := r.pages[r.index]
 				counter := strconv.Itoa(p.num + 1)
 				if sp := r.spread(); len(sp) > 1 {
@@ -2165,7 +2177,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				return fmt.Sprintf("%s / %d", counter, p.total)
 			})).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
 			a.pageProgress(rtl, seeking)
-			ui.Text(live(func() string {
+			readerGlassText(live(func() string {
 				if r.double() {
 					return m.ReaderPreloadScreens(r.preload)
 				}
@@ -2184,19 +2196,23 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 func chapterButton(label string, enabled func() bool, after bool, do func()) {
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(label).Label(label).Disabled(func() bool { return !enabled() }).Style(
-		style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+		style.Height(barBtn), style.Padding(0, 14), style.Radius(barBtn/2),
 		style.Hover(style.Background(rowHover)),
 		style.Disabled(style.Opacity(0.4)),
 	)
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(do)).Children(func() {
-		if !after {
-			animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
-		}
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-		if after {
-			animIcon(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
-		}
+		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
+		setGlassInk(face, true)
+		face.Children(func() {
+			if !after {
+				animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
+			}
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			if after {
+				animIcon(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
+			}
+		})
 	})
 }
 

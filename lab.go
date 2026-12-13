@@ -83,7 +83,7 @@ type labState struct {
 	search        string
 	dark          bool
 	darkInit      bool
-	materialIdx   int // 0 liquid, 1 mygo, 2 frost, 3 solid
+	materialIdx   int // 下标与 glassStyles 一致
 	backdropIdx   int // 0 canvas, 1 stripes, 2 flow, 3 covers
 	textModeIdx   int // 0 normal, 1 long, 2 overflow, 3 english
 	zoomIdx       int // 0 -> 1.0x, 1 -> 1.15x, 2 -> 1.3x
@@ -109,9 +109,6 @@ type labState struct {
 	resets     int // 随重置一起变的档位不记进事件日志
 
 	// 各展示页互动状态
-	// Foundations
-	showGlassTuner bool
-
 	// Controls
 	btnSelected  bool
 	toggleA      bool
@@ -226,7 +223,7 @@ func newLabState(post func(func())) *labState {
 		checkB:        false,
 		checkC:        true,
 		radioVal:      "liquid",
-		pickVal:       "liquid",
+		pickVal:       glassStyles[glassRegular].value,
 		pickSortVal:   "updated",
 		navSideDemo:   "library",
 		cardsPicked:   map[int]bool{0: true, 2: true},
@@ -265,14 +262,7 @@ func newLabState(post func(func())) *labState {
 		l.darkInit = true
 		l.dark = th == "dark"
 	}
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("SUKIMI_LAB_MATERIAL"))) {
-	case "mygo", "standard":
-		l.materialIdx = 1
-	case "frost":
-		l.materialIdx = 2
-	case "solid":
-		l.materialIdx = 3
-	}
+	l.materialIdx = pick(glassStyles, strings.ToLower(strings.TrimSpace(os.Getenv("SUKIMI_LAB_MATERIAL"))))
 	l.sampleCovers = makeLabSampleCovers()
 	return l
 }
@@ -339,8 +329,6 @@ func (l *labState) resetAll() {
 	l.a11yReduceMotion = false
 	l.a11yReduceTransparency = false
 	l.a11yHighContrast = false
-	setGlassTuning(false, glassDefaults(false))
-	setGlassTuning(true, glassDefaults(true))
 	setGlassReflectLab(nil)
 	l.optics = newLabOpticsState()
 	l.iconSearch = ""
@@ -379,7 +367,7 @@ func (l *labState) syncEnvironment() {
 		l.darkInit = true
 	}
 	// 材质同步到真实全局 glassStyleNow
-	wantStyle := glassStyle(min(max(l.materialIdx, 0), 3))
+	wantStyle := glassStyle(min(max(l.materialIdx, 0), len(glassStyles)-1))
 	if glassStyleNow != wantStyle {
 		setGlassStyle(wantStyle)
 	}
@@ -422,7 +410,7 @@ type labLook struct {
 }
 
 func labMatLabels(m locales.Messages) []string {
-	return []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
+	return []string{m.LabMatLiquid(), m.LabMatFrost(), m.LabMatSolid()}
 }
 
 func labBgLabels(m locales.Messages) []string {
@@ -599,7 +587,7 @@ func (l *labState) sidebarView() {
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 	side, hasLights := sideFrame("lab-sidebar")
-	navGlass(side.Style(style.PaddingBottom(10))).Children(func() {
+	sidebarGlass(side.Style(style.PaddingBottom(10))).Children(func() {
 		ui.Show(hasLights, func() { sideTopRow(nil, l.labThemeToggle) })
 		ui.Show(func() bool { return !hasLights() }, func() {
 			sideTopRow(func() {
@@ -799,7 +787,7 @@ func (l *labState) topWorkbenchBar() {
 		}).Key("lab-inspector-btn").Style(style.NoShrink(true))
 		t := ui.Untrack(c.Theme)
 		insp.MaterialFunc(live(func() ui.Material {
-			g := liquid{interactive: true}
+			g := liquid{interactive: true, role: glassClear}
 			if l.inspectorOpen || l.activeDebugFlagCount() > 0 {
 				g.tint = glassOnTint(t)
 			}
@@ -910,7 +898,7 @@ func (l *labState) bottomTelemetryBar() {
 			return m.LabReady()
 		})).Style(style.FontSize(fontSmall), style.TextColor(tk.Ink), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		ui.Text(live(func() string {
-			matNames := [4]string{"Liquid", "MyGo", "Frost", "Solid"}
+			matNames := [...]string{"Liquid", "Frost", "Solid"}
 			themeName := "Light"
 			if l.dark {
 				themeName = "Dark"

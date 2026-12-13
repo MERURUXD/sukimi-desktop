@@ -28,8 +28,8 @@ func (a *app) closePromptView() {
 		})
 		openDialog(&q.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			navGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.CloseWindowPromptLabel())
-			ui.Text(m.CloseWindowPrompt()).Style(s.FontSize(fontTitle), s.FontWeight(s.Bold), s.Margin(0, rowPadX))
+			panelGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.CloseWindowPromptLabel())
+			glassText(m.CloseWindowPrompt()).Style(s.FontSize(fontTitle), s.FontWeight(s.Bold), s.Margin(0, rowPadX))
 			ui.RadioGroup(func() {
 				for _, o := range []option{
 					{"tray", forOS(m.CloseMinimizeToTrayMac(), m.CloseMinimizeToTray())},
@@ -38,7 +38,7 @@ func (a *app) closePromptView() {
 					kitRadioRow("close-"+o.value, &q.pick, o.value, o.label, "", false)
 				}
 			}).Style(s.Gap(2), s.Margin(14, 0, 0, 0))
-			ui.Text(m.ClosePromptHint()).Style(s.FontSize(fontSmall), s.TextColor(kitTokens().InkSecondary), s.Margin(12, rowPadX, 0, rowPadX))
+			glassText(m.ClosePromptHint()).Style(s.FontSize(fontSmall), s.TextColor(kitTokens().InkSecondary), s.Margin(12, rowPadX, 0, rowPadX))
 			ui.Row().Style(s.Gap(8), s.Margin(18, 8, 0, 8)).Children(func() {
 				ui.Spacer()
 				softPill(m.CommonCancel()).OnClick(act(func() { q.open = false }))

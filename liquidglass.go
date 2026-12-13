@@ -12,15 +12,14 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// liquid 材质参考 lumno（kubai087/glasswork，MIT，许可证见第三方清单），去掉了边缘光；
-// 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
-// 须与形变材质（morph_material.go）共用同一着色器与参数，避免切换跳变。
+// liquid 为静态玻璃和形变表面共用的材质入口。Regular 使用自适应前景；
+// 磨砂与高对比度回退沿用 lumno（kubai087/glasswork，MIT，见第三方清单）的亮度保护。
 type liquid struct {
 	tint        mygostyle.Color
 	interactive bool
 	grow, hover float32
-	rev         int                 // 关联 glassRev，调参后触发材质重绘
-	ambient     bool                // 侧栏：设置开着「外部环境反射」时叠加反射层
+	rev         int // 关联 glassRev，调参后触发材质重绘
+	role        glassRole
 	reflect     *glassReflectParams // Component Lab 的逐元素反射覆写
 }
 
@@ -114,7 +113,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
 			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
-			ambient: g.ambient, reflect: g.reflect,
+			role: g.role, styleMix: 1, reflect: g.reflect,
 		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
@@ -339,26 +338,23 @@ func frostTuning(dark bool) glassTuning {
 type glassStyle uint8
 
 const (
-	glassLiquid glassStyle = iota
-	glassMygo              // mygo 自带的 glass.Glass
+	glassRegular glassStyle = iota
 	glassFrost
 	glassSolid
+
+	// 旧渲染器仅供光学对照，不参与配置或材质选择。
+	glassLiquid
+	glassMygo
 )
 
-// [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
+// glassRev 递增以触发未重建元素的材质重绘。
 var (
-	glassTuned    = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
 	glassStyleNow glassStyle
 	glassRev      int
 )
 
 func setGlassStyle(s glassStyle) {
 	glassStyleNow = s
-	glassRev++
-}
-
-func setGlassTuning(dark bool, v glassTuning) {
-	glassTuned[b2i(dark)] = v
 	glassRev++
 }
 
@@ -376,7 +372,7 @@ type glassLook struct {
 }
 
 func glassLookFor(dark bool, s glassStyle) glassLook {
-	v := glassTuned[b2i(dark)]
+	v := glassDefaults(dark)
 	if s == glassFrost {
 		v = frostTuning(dark)
 	}
@@ -400,18 +396,20 @@ func (l glassLook) rimFor(side float32) float32 {
 }
 
 type glassShape struct {
-	platter     ui.Rect
-	radii       [4]float32 // 左上、右上、右下、左下
-	drop        ui.Rect
-	dropRadius  float32
-	merge       float32
-	platterTint mygostyle.Color
-	dropTint    mygostyle.Color
-	styleMix    float32
-	alpha       float32
-	frost       bool
-	ambient     bool
-	reflect     *glassReflectParams
+	lensZoom      float32
+	platter       ui.Rect
+	radii         [4]float32 // 左上、右上、右下、左下
+	drop          ui.Rect
+	dropRadius    float32
+	merge         float32
+	platterTint   mygostyle.Color
+	dropTint      mygostyle.Color
+	styleMix      float32
+	alpha         float32
+	frost         bool
+	role          glassRole
+	externalGlass bool
+	reflect       *glassReflectParams
 }
 
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
@@ -419,23 +417,32 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {
 		return
 	}
-	hairK := 1 + 0.5*hover
-	bri := l.Bri + 0.02*hover
-	hair := l.Hair
-	if kitPainterPrefs(p).HighContrast {
-		hair = min(hair+0.3, 1)
-	}
+	prefs := kitPainterPrefs(p)
 	sample := glassSampleRect(sh.platter, sh.drop)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
-	short := min(sample.W, sample.H)
-	rim := l.rimFor(short)
-	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.ambient, p.Theme().Dark), short, sh.frost)
 	plHover := hover
 	if hasDrop {
 		plHover = 0
 	}
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
-	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	var drTint [4]float32
+	if hasDrop {
+		drTint = glassTintRGBA(p, sh.dropTint, hover)
+	}
+	// 光学实验页的反射参数只适用于原来的采样模型。
+	if glassStyleNow == glassRegular && !prefs.HighContrast && glassReflectLab == nil && sh.reflect == nil {
+		paintRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
+		return
+	}
+	hairK := 1 + 0.5*hover
+	bri := l.Bri + 0.02*hover
+	hair := l.Hair
+	if prefs.HighContrast {
+		hair = min(hair+0.3, 1)
+	}
+	short := min(sample.W, sample.H)
+	rim := l.rimFor(short)
+	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.role == glassAmbient, p.Theme().Dark), short, sh.frost)
 	ink := inkTarget(l.ink)
 	if !p.Theme().Dark {
 		l.outline *= 1 + hover
@@ -543,31 +550,7 @@ func inkTarget(ink [3]float32) [2]float32 {
 	return [2]float32{float32(g), 0}
 }
 
-var glassShader = shader.MustCompile(`package main
-
-var Platter vec4
-var PlatterRadii vec4
-var Drop vec4
-var DropRadius float
-var Merge float
-var Sample vec4
-var Rim float
-var Shift float
-var Dispersion float
-var Tone vec3
-var Tint vec3
-var TintLevel float
-var Density vec2
-var Ink vec2
-var Lines vec2
-var PlatterTint vec4
-var DropTint vec4
-var StyleMix float
-var Alpha float
-var FrostMode bool
-var ReflectGeom vec4
-var ReflectGain vec4
-
+const glassFieldSource = `
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
 		if q.y < 0.0 {
@@ -618,6 +601,12 @@ func hasDrop() bool {
 	return Drop.z > 0.0 && Drop.w > 0.0
 }
 
+// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
+// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
+func neckNormLen(n vec2) float {
+	return max(length(n), 0.25)
+}
+
 // fieldInfo 返回 vec4(距离, 解析梯度x, 解析梯度y, smin混合权重h)。
 func fieldInfo(p vec2) vec4 {
 	a := sdBoxGrad(p, Platter, cornerRadius(p-Platter.xy-Platter.zw*0.5, PlatterRadii))
@@ -636,7 +625,34 @@ func fieldInfo(p vec2) vec4 {
 	n := mix(b.yz, a.yz, h)
 	return vec4(d, n.x, n.y, h)
 }
+`
 
+var glassShader = shader.MustCompile(`package main
+
+var Platter vec4
+var PlatterRadii vec4
+var Drop vec4
+var DropRadius float
+var Merge float
+var Sample vec4
+var Rim float
+var Shift float
+var Dispersion float
+var Tone vec3
+var Tint vec3
+var TintLevel float
+var Density vec2
+var Ink vec2
+var Lines vec2
+var PlatterTint vec4
+var DropTint vec4
+var StyleMix float
+var Alpha float
+var FrostMode bool
+var ReflectGeom vec4
+var ReflectGain vec4
+
+` + glassFieldSource + `
 // snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1：与 mygo plugins/glass 的 lens 同一条曲线
 // （squircle 截面斜率、折射率 1.5 的斯涅尔偏折角，按外沿归一化），无 GPU 时 glass.Effect 画的也是它。
 // 弯折集中在最外沿，外侧一窄条把内侧镜像进来，同 AppKit。
@@ -732,12 +748,6 @@ func rectBend(p vec2, r vec4, rad float) vec2 {
 	local := max(half-abs(q), vec2(0.0, 0.0))
 	bend := cornerBend(local.x, local.y, rd, b)
 	return -vec2(sx, sy) * bend.xy * Shift
-}
-
-// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
-// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
-func neckNormLen(n vec2) float {
-	return max(length(n), 0.25)
 }
 
 // 纯块区用精确 cornerBend，液桥颈部随 wNeck 平滑过渡到解析 smin 梯度折射，消除接缝。

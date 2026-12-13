@@ -31,6 +31,8 @@ type morphSurface struct {
 	DropTint           mygostyle.Color
 	PlatterInteractive bool
 	DropInteractive    bool
+	ExternalTrigger    bool
+	role               glassRole
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
@@ -128,7 +130,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
 			platterTint: platterTint, dropTint: dropTint,
 			styleMix: m.StyleMix, alpha: alpha, frost: style == glassFrost,
-			reflect: m.Reflect,
+			role: m.role, externalGlass: hasDrop && m.ExternalTrigger && m.DropInteractive, reflect: m.Reflect,
 		}, glassLookFor(p.Theme().Dark, style), m.Hover)
 	}
 }

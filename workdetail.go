@@ -352,7 +352,7 @@ func (a *app) workDetailSheet(d *detail) {
 	openDialog(&w.open, func(backdrop, panel ui.Element) {
 		backdrop.Key("work-sources")
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(82)), style.Padding(16, 12), style.Gap(12), style.Radius(sheetR))).Label(m.WorkSources())
+		panelGlass(panel.Style(style.Width(520), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(82)), style.Padding(16, 12), style.Gap(12), style.Radius(sheetR))).Label(m.WorkSources())
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Show(live(func() bool { return w.mode == workSheetLink || w.mode == workSheetUnlink }), func() {
 				kitIconButton(m.WorkBack(), iconBack, kitButtonOpts{Variant: btnGlass, Size: sizeSM}).

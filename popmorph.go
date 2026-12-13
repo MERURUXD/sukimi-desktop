@@ -125,14 +125,15 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
 				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
 				cfg := morphConfig{
-					Open:          *open,
-					AnchorRect:    ui.Rect{W: a.W, H: a.H},
-					AnchorRadius:  min(a.W, a.H) * 0.5,
-					CardRadius:    radius,
-					HasGlass:      src.glass,
-					Slide:         src.slide,
-					AnchorHovered: src.hovered != nil && *src.hovered,
-					ReduceMotion:  kitPrefs().ReduceMotion,
+					Open:              *open,
+					AnchorRect:        ui.Rect{W: a.W, H: a.H},
+					AnchorRadius:      min(a.W, a.H) * 0.5,
+					CardRadius:        radius,
+					HasGlass:          src.glass,
+					Slide:             src.slide,
+					KeepExternalHover: glassStyleNow == glassRegular,
+					AnchorHovered:     src.hovered != nil && *src.hovered,
+					ReduceMotion:      kitPrefs().ReduceMotion,
 				}
 				if ready {
 					cfg.AnchorRect.X, cfg.AnchorRect.Y = a.X-box.X, a.Y-box.Y
@@ -201,11 +202,11 @@ func popLayers(v popView, src popSource, radius float32) {
 	}
 	if src.slide {
 		if f.Settled {
-			navGlass(popWhole(radius))
+			panelGlass(popWhole(radius))
 			return
 		}
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popWhole(radius))
+			g := panelGlass(popWhole(radius))
 			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
 				ox, oy := popSlideOrigin(v)
 				g.Style(s.Origin(ox, oy), s.Pose(s.Transform{Scale: f.ContentZoom, Y: f.ContentDY}))
@@ -222,13 +223,13 @@ func popLayers(v popView, src popSource, radius float32) {
 	switch {
 	case f.ReduceMotion:
 		if f.GlassAlpha > 0.005 {
-			g := navGlass(popWhole(radius))
+			g := panelGlass(popWhole(radius))
 			if f.GlassAlpha < 0.999 {
 				g.Style(s.Opacity(f.GlassAlpha))
 			}
 		}
 	case f.Settled:
-		navGlass(popWhole(radius))
+		panelGlass(popWhole(radius))
 	default:
 		if hideAnchor && !src.glass && src.tint.A > 0 && (1-f.GlassAlpha) > 0.005 && hasDrop {
 			popLayer(f.Drop, f.DropR).Style(s.Background(src.tint), s.Opacity(1-f.GlassAlpha))
@@ -242,6 +243,7 @@ func popLayers(v popView, src popSource, radius float32) {
 					dropRel, dropR = rel(f.Drop), f.DropR
 				}
 				surf := popLayer(u, 0).Material(morphSurface{
+					role:               glassPanel,
 					Platter:            rel(f.Platter),
 					PlatterR:           f.PlatterR,
 					Drop:               dropRel,
@@ -252,6 +254,7 @@ func popLayers(v popView, src popSource, radius float32) {
 					Alpha:              1,
 					DropTint:           src.tint,
 					DropInteractive:    src.glass,
+					ExternalTrigger:    f.ExternalTrigger,
 					PlatterInteractive: false,
 					AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
 					CardMinSide:        min(f.CardRect.W, f.CardRect.H),

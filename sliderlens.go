@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"math"
 	"sync"
 
@@ -16,14 +17,21 @@ const (
 	sliderLensSolid    sliderLensKind = iota // 实底或减少透明度：不采样背景，只用实色滑块
 	sliderLensMagnify                        // 磨砂模式：Sukimi 网页式轻透放大胶囊（无折射色散）
 	sliderLensStandard                       // MyGo 标准玻璃：通透折射镜片（无色散，不吃液态玻璃调参）
-	sliderLensLiquid                         // 液态玻璃：通透折射镜片 + 色散，折射/色散/色调跟随液态玻璃调参
+	sliderLensRegular                        // 使用 Regular 清透材质，不叠加旧镜片的色散和固定高光
+	sliderLensLiquid                         // 旧液态玻璃对照镜片
 )
 
 func sliderLensMode(p *ui.Painter) sliderLensKind {
-	if kitPainterPrefs(p).ReduceTransparency {
+	prefs := kitPainterPrefs(p)
+	if prefs.ReduceTransparency {
 		return sliderLensSolid
 	}
 	switch glassStyleNow {
+	case glassRegular:
+		if prefs.HighContrast || (!p.Accelerated() && !glassShaderOnCPU) {
+			return sliderLensSolid
+		}
+		return sliderLensRegular
 	case glassSolid:
 		return sliderLensSolid
 	case glassFrost:
@@ -53,7 +61,8 @@ type sliderLensParams struct {
 }
 
 // paintSliderLens 在已绘制好的底轨或文字上方叠加滑块镜片：
-//   - 液态玻璃模式：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
+//   - Regular：清透玻璃随抬起程度放大背景，分段控件单独处理文字折射；
+//   - 旧液态玻璃对照：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
 //   - MyGo 标准玻璃：通透折射镜片 + 交互光照（无色散）；
 //   - 磨砂模式：轻透半透明胶囊 + 干净放大 + 交互光照（无折射色散）；
 //   - 实底 / 减少透明度：不绘制镜片（由调用方保留实底滑块）。
@@ -75,6 +84,19 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	dark := p.Theme().Dark
 	// 光学响应曲线：起落两端斜率归零，折射、色散、倍率与色调从静息滑块无接缝过渡到清透镜片。
 	opt := lift * lift * (3 - 2*lift)
+
+	if kind == sliderLensRegular {
+		platter := ui.Rect{W: box.W, H: box.H}
+		zoom := params.zoom * opt
+		sh := glassShape{platter: platter, radii: [4]float32{rad, rad, rad, rad}, role: glassClear, styleMix: 1, lensZoom: zoom / (1 + zoom)}
+		var tint [4]float32
+		if !dark {
+			// 浅色轨道接近白色，静止时拉开选中块与轨道的明度。
+			tint = [4]float32{1, 1, 1, 0.45 - 0.25*opt}
+		}
+		drawRegularGlass(p, box, sh, platter, tint, [4]float32{}, alpha)
+		return
+	}
 
 	// 抬起时的柔和投影，让镜片浮于轨道与文字之上；随 lift 平滑收拢，落定柔光阶段不再重复叠重影。
 	if lift > 0.004 {
@@ -103,24 +125,11 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	rimRamp := 0.62 + 0.38*opt
 	switch kind {
 	case sliderLensLiquid:
-		// 跟随设置里的液态玻璃调参（边宽、折射强度、色散、饱和度、亮度、细线），
-		// 但滑块镜片要透出下方文字与轨道，故不叠加面板的 Thin/Dense 高浓底色。
-		v := glassTuned[b2i(dark)]
-		def := glassDefaults(dark)
-		rimScale := float32(0)
-		if def.Rim > 0 {
-			rimScale = min(max(v.Rim/def.Rim, 0), 1.6)
-		}
-		edgeScale := float32(0)
-		if def.Edge > 0 {
-			edgeScale = min(max(v.Edge/def.Edge, 0), 1.6)
-		}
+		v := glassDefaults(dark)
 		short := min(box.W, box.H)
-		rim = min(short*params.rimRatio*rimScale, params.rimMax*rimScale) * rimRamp
-		shift = rim * params.shiftRatio * edgeScale * opt
-		if def.Dispersion > 0 {
-			disp = min(max(params.dispersion*(v.Dispersion/def.Dispersion), 0), 0.40) * opt
-		}
+		rim = min(short*params.rimRatio, params.rimMax) * rimRamp
+		shift = rim * params.shiftRatio * opt
+		disp = min(max(params.dispersion, 0), 0.40) * opt
 		zoom = params.zoom * opt
 		sat := 1 + (min(max(1+(v.Sat-1)*0.4, 0.8), 1.8)-1)*opt
 		bri := 1 + (min(max(v.Bri, 0.7), 1.25)-1)*opt
@@ -462,3 +471,28 @@ var (
 
 	sliderLensValuesPool = sync.Pool{New: func() any { return sliderLensShader.NewValues() }}
 )
+
+//go:embed regulartabs.kage
+var regularTabsSource string
+
+var (
+	regularTabsShader     = shader.MustCompile(regularTabsSource)
+	uRegularTabsLift      = regularTabsShader.Uniform("Lift")
+	uRegularTabsLight     = regularTabsShader.Uniform("Light")
+	regularTabsValuesPool = sync.Pool{New: func() any { return regularTabsShader.NewValues() }}
+)
+
+func paintRegularTabsLens(p *ui.Painter, box ui.Rect, lift float32) {
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	v := regularTabsValuesPool.Get().(*shader.Values)
+	v.Float(uRegularTabsLift, lift).Bool(uRegularTabsLight, !p.Theme().Dark)
+	opts := shader.Options{Values: v}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, regularTabsShader, box, opts, box)
+	} else {
+		regularTabsShader.Draw(p, box, opts)
+	}
+	regularTabsValuesPool.Put(v)
+}

@@ -807,7 +807,7 @@ func (a *app) descSheet(d *detail) {
 	m := locales.In(c.Locale())
 	openDialog(&d.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
+		panelGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
 		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
 			ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
 			closeBtn := glassButton(ui.ButtonBase().Label(m.DetailCloseDescription()).Style(

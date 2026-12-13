@@ -70,33 +70,6 @@ func settingsKoreaderStrategies(m locales.Messages) [][2]string {
 	}
 }
 
-func settingsGlassParamLabel(m locales.Messages, id string) string {
-	switch id {
-	case "tint":
-		return m.SettingsGlassTint()
-	case "background-plain":
-		return m.SettingsGlassBackgroundPlain()
-	case "background-busy":
-		return m.SettingsGlassBackgroundBusy()
-	case "blur":
-		return m.SettingsGlassBlur()
-	case "saturation":
-		return m.SettingsGlassSaturation()
-	case "brightness":
-		return m.SettingsGlassBrightness()
-	case "rim":
-		return m.SettingsGlassRim()
-	case "edge-strength":
-		return m.SettingsGlassEdgeStrength()
-	case "dispersion":
-		return m.SettingsGlassDispersion()
-	case "hairline":
-		return m.SettingsGlassHairline()
-	default:
-		return id
-	}
-}
-
 type settingsGroup string
 
 const (
