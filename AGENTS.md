@@ -13,6 +13,7 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 - `internal/suwayomi/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/suwayomi/apitest/` 是测试和演示共用的虚构服务端。
 - `internal/shiki/`：Shiki 的实现（REST 与事件流，也能以内置模式在进程内运行 Shiki）；测试连进程内的真 Shiki 并导入虚构数据。
 - `internal/` 其余子包：首页、迁移、离线副本、阅读进度、标记、Bangumi 追踪等独立逻辑；`internal/tools/` 是开发工具（`testall`、`fetchschema`）。
+- `labs/touchbar/`：macOS Touch Bar 的能力实验程序与 MyGo 集成实验，不随应用打包，用法见其中的 `README.md`。
 - `locales/`：`zh-Hans.json`（源语言）与 `en.json`，`catalog_gen.go` 由 MyGo 生成。
 - `resources/`：图标、字体、第三方许可证；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
 - `mygo.json`：应用名、标识符、版本号和打包配置。
