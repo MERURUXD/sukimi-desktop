@@ -9,7 +9,15 @@ final class ConsoleView: Flipped {
 
     private(set) var state: State?
     var ui = Transient()
-    var env = Env() { didSet { if env != oldValue { render(animated: false) } } }
+    var env = Env() {
+        didSet {
+            guard env != oldValue else { return }
+            widthLock.constant = env.width
+            render(animated: false)
+        }
+    }
+    // 宽度按排版方式定死：低优先级的「占满」约束在玻璃容器里会被压到 10pt，整条只剩黑底
+    private var widthLock: NSLayoutConstraint!
     private(set) var scene: Scene?
     var material = Material.current
 
@@ -30,23 +38,16 @@ final class ConsoleView: Flipped {
     }
 
     override init(frame: NSRect) {
-        if #available(macOS 26.0, *) {
-            // 同一容器里的玻璃块靠近时会融合
-            let c = NSGlassEffectContainerView(frame: frame)
-            let content = Flipped(frame: frame)
-            c.contentView = content
-            stage = c
-        } else {
-            stage = Flipped(frame: frame)
-        }
+        // 不用 NSGlassEffectContainerView：实机上容器把合并后的玻璃画在整层最上面，盖住块里的字和页段
+        stage = Flipped(frame: frame)
         super.init(frame: frame)
+        // Touch Bar 不一定继承深色外观；不定死的话玻璃按浅色画成灰白
+        appearance = NSAppearance(named: .darkAqua)
         layer?.backgroundColor = CGColor.black
         allowedTouchTypes = [.direct]
         translatesAutoresizingMaskIntoConstraints = false
-        // 占满可用宽度；优先级须低于 Touch Bar 自己的排版约束，否则会被裁掉
-        let w = widthAnchor.constraint(equalToConstant: 2000)
-        w.priority = .init(1)
-        w.isActive = true
+        widthLock = widthAnchor.constraint(equalToConstant: frame.width)
+        widthLock.isActive = true
         heightAnchor.constraint(equalToConstant: 30).isActive = true
         stage.frame = bounds
         stage.autoresizingMask = [.width, .height]
@@ -71,10 +72,7 @@ final class ConsoleView: Flipped {
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
     }
 
-    private var host: NSView {
-        if #available(macOS 26.0, *), let c = stage as? NSGlassEffectContainerView, let v = c.contentView { return v }
-        return stage
-    }
+    private var host: NSView { stage }
 
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize.width != frame.width
