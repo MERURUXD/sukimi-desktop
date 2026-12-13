@@ -1,0 +1,89 @@
+{
+  "" : {
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar-primary.dia",
+    "emit-module-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar-primary-emit-module.dia",
+    "pch" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar-primary.swiftdeps"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Block.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Block~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/ConsoleView.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/ConsoleView~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Paint.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Paint~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Private.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Private~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Scene.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Scene~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Session.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Session~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Touchbar.mygo.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.mygo~partial.swiftmodule"
+  },
+  "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/Sources/Touchbar/Touchbar.swift" : {
+    "const-values" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.swiftconstvalues",
+    "dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.d",
+    "diagnostics" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.dia",
+    "index-unit-output-path" : "/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.o",
+    "llvm-bc" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.bc",
+    "object" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.o",
+    "swift-dependencies" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar.swiftdeps",
+    "swiftmodule" : "/Users/meruru/Developer/sukimi-desktop/internal/touchbar/swift/.build/mygo-debug/out/Intermediates.noindex/Touchbar.build/Debug/Touchbar-t.build/Objects-normal/arm64/Touchbar~partial.swiftmodule"
+  }
+}
