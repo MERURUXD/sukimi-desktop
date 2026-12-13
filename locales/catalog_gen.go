@@ -1043,6 +1043,18 @@ func (msgs Messages) BrowseFilterAny() string {
 	return Catalog.Format(msgs.locale, "browseFilterAny", nil)
 }
 
+// BrowseFilterFind says "找选项"
+// in the language the app shows.
+func BrowseFilterFind() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseFilterFind() })
+}
+
+// BrowseFilterFind says "找选项"
+// in the language of msgs.
+func (msgs Messages) BrowseFilterFind() string {
+	return Catalog.Format(msgs.locale, "browseFilterFind", nil)
+}
+
 // BrowseFilterGroupTooDeep says "此分组层级过深，暂不支持修改"
 // in the language the app shows.
 func BrowseFilterGroupTooDeep() string {
@@ -1053,6 +1065,18 @@ func BrowseFilterGroupTooDeep() string {
 // in the language of msgs.
 func (msgs Messages) BrowseFilterGroupTooDeep() string {
 	return Catalog.Format(msgs.locale, "browseFilterGroupTooDeep", nil)
+}
+
+// BrowseFilterNoMatch says "没有匹配的选项"
+// in the language the app shows.
+func BrowseFilterNoMatch() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseFilterNoMatch() })
+}
+
+// BrowseFilterNoMatch says "没有匹配的选项"
+// in the language of msgs.
+func (msgs Messages) BrowseFilterNoMatch() string {
+	return Catalog.Format(msgs.locale, "browseFilterNoMatch", nil)
 }
 
 // BrowseFilterPanel says "筛选{sources}"
@@ -1893,6 +1917,18 @@ func BrowseSortDescending() string {
 // in the language of msgs.
 func (msgs Messages) BrowseSortDescending() string {
 	return Catalog.Format(msgs.locale, "browseSortDescending", nil)
+}
+
+// BrowseSortHint says "再点一次已选的项切换升降序"
+// in the language the app shows.
+func BrowseSortHint() string {
+	return i18n.Say(func(l string) string { return In(l).BrowseSortHint() })
+}
+
+// BrowseSortHint says "再点一次已选的项切换升降序"
+// in the language of msgs.
+func (msgs Messages) BrowseSortHint() string {
+	return Catalog.Format(msgs.locale, "browseSortHint", nil)
 }
 
 // BrowseSourceBack says "返回浏览"
@@ -10043,6 +10079,18 @@ func (msgs Messages) LibraryFilterAll() string {
 	return Catalog.Format(msgs.locale, "libraryFilterAll", nil)
 }
 
+// LibraryFilterAllSources says "全部图源"
+// in the language the app shows.
+func LibraryFilterAllSources() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryFilterAllSources() })
+}
+
+// LibraryFilterAllSources says "全部图源"
+// in the language of msgs.
+func (msgs Messages) LibraryFilterAllSources() string {
+	return Catalog.Format(msgs.locale, "libraryFilterAllSources", nil)
+}
+
 // LibraryFilterApply says "显示 {count} 部"
 // in the language the app shows.
 func LibraryFilterApply(count int) string {
@@ -10055,49 +10103,49 @@ func (msgs Messages) LibraryFilterApply(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFilterApply", map[string]any{"count": count})
 }
 
-// LibraryFilterCaughtUp says "已追平"
+// LibraryFilterCaughtUp says "追平"
 // in the language the app shows.
 func LibraryFilterCaughtUp() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryFilterCaughtUp() })
 }
 
-// LibraryFilterCaughtUp says "已追平"
+// LibraryFilterCaughtUp says "追平"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterCaughtUp() string {
 	return Catalog.Format(msgs.locale, "libraryFilterCaughtUp", nil)
 }
 
-// LibraryFilterCompleted says "已完结"
+// LibraryFilterCompleted says "完结"
 // in the language the app shows.
 func LibraryFilterCompleted() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryFilterCompleted() })
 }
 
-// LibraryFilterCompleted says "已完结"
+// LibraryFilterCompleted says "完结"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterCompleted() string {
 	return Catalog.Format(msgs.locale, "libraryFilterCompleted", nil)
 }
 
-// LibraryFilterDownloaded says "有下载"
+// LibraryFilterDownloaded says "已下载"
 // in the language the app shows.
 func LibraryFilterDownloaded() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryFilterDownloaded() })
 }
 
-// LibraryFilterDownloaded says "有下载"
+// LibraryFilterDownloaded says "已下载"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterDownloaded() string {
 	return Catalog.Format(msgs.locale, "libraryFilterDownloaded", nil)
 }
 
-// LibraryFilterHasUnread says "有未读"
+// LibraryFilterHasUnread says "未读"
 // in the language the app shows.
 func LibraryFilterHasUnread() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryFilterHasUnread() })
 }
 
-// LibraryFilterHasUnread says "有未读"
+// LibraryFilterHasUnread says "未读"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterHasUnread() string {
 	return Catalog.Format(msgs.locale, "libraryFilterHasUnread", nil)
@@ -10151,16 +10199,28 @@ func (msgs Messages) LibraryFilterReadingProgress() string {
 	return Catalog.Format(msgs.locale, "libraryFilterReadingProgress", nil)
 }
 
-// LibraryFilterShelved says "已搁置"
+// LibraryFilterShelved says "搁置"
 // in the language the app shows.
 func LibraryFilterShelved() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryFilterShelved() })
 }
 
-// LibraryFilterShelved says "已搁置"
+// LibraryFilterShelved says "搁置"
 // in the language of msgs.
 func (msgs Messages) LibraryFilterShelved() string {
 	return Catalog.Format(msgs.locale, "libraryFilterShelved", nil)
+}
+
+// LibraryFilterSourceCount says "{count} 个图源"
+// in the language the app shows.
+func LibraryFilterSourceCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryFilterSourceCount(count) })
+}
+
+// LibraryFilterSourceCount says "{count} 个图源"
+// in the language of msgs.
+func (msgs Messages) LibraryFilterSourceCount(count int) string {
+	return Catalog.Format(msgs.locale, "libraryFilterSourceCount", map[string]any{"count": count})
 }
 
 // LibraryFilterState says "状态"
@@ -11723,18 +11783,6 @@ func (msgs Messages) LibraryTags() string {
 	return Catalog.Format(msgs.locale, "libraryTags", nil)
 }
 
-// LibraryTagsAll says "全部 {count} 个"
-// in the language the app shows.
-func LibraryTagsAll(count int) string {
-	return i18n.Say(func(l string) string { return In(l).LibraryTagsAll(count) })
-}
-
-// LibraryTagsAll says "全部 {count} 个"
-// in the language of msgs.
-func (msgs Messages) LibraryTagsAll(count int) string {
-	return Catalog.Format(msgs.locale, "libraryTagsAll", map[string]any{"count": count})
-}
-
 // LibraryTagsEmpty says "暂无自建标签。可在作品详情的标签行添加。"
 // in the language the app shows.
 func LibraryTagsEmpty() string {
@@ -11757,18 +11805,6 @@ func LibraryTagsHint() string {
 // in the language of msgs.
 func (msgs Messages) LibraryTagsHint() string {
 	return Catalog.Format(msgs.locale, "libraryTagsHint", nil)
-}
-
-// LibraryTagsLess says "收起"
-// in the language the app shows.
-func LibraryTagsLess() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryTagsLess() })
-}
-
-// LibraryTagsLess says "收起"
-// in the language of msgs.
-func (msgs Messages) LibraryTagsLess() string {
-	return Catalog.Format(msgs.locale, "libraryTagsLess", nil)
 }
 
 // LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
@@ -26565,6 +26601,66 @@ func CommonClear() string {
 // in the language of msgs.
 func (msgs Messages) CommonClear() string {
 	return Catalog.Format(msgs.locale, "commonClear", nil)
+}
+
+// FilterBack says "返回"
+// in the language the app shows.
+func FilterBack() string {
+	return i18n.Say(func(l string) string { return In(l).FilterBack() })
+}
+
+// FilterBack says "返回"
+// in the language of msgs.
+func (msgs Messages) FilterBack() string {
+	return Catalog.Format(msgs.locale, "filterBack", nil)
+}
+
+// FilterBackTo says "返回{title}"
+// in the language the app shows.
+func FilterBackTo(title string) string {
+	return i18n.Say(func(l string) string { return In(l).FilterBackTo(title) })
+}
+
+// FilterBackTo says "返回{title}"
+// in the language of msgs.
+func (msgs Messages) FilterBackTo(title string) string {
+	return Catalog.Format(msgs.locale, "filterBackTo", map[string]any{"title": title})
+}
+
+// FilterClearGroup says "清除{title}"
+// in the language the app shows.
+func FilterClearGroup(title string) string {
+	return i18n.Say(func(l string) string { return In(l).FilterClearGroup(title) })
+}
+
+// FilterClearGroup says "清除{title}"
+// in the language of msgs.
+func (msgs Messages) FilterClearGroup(title string) string {
+	return Catalog.Format(msgs.locale, "filterClearGroup", map[string]any{"title": title})
+}
+
+// FilterOpenRow says "{name}：{value}，打开"
+// in the language the app shows.
+func FilterOpenRow(name string, value string) string {
+	return i18n.Say(func(l string) string { return In(l).FilterOpenRow(name, value) })
+}
+
+// FilterOpenRow says "{name}：{value}，打开"
+// in the language of msgs.
+func (msgs Messages) FilterOpenRow(name string, value string) string {
+	return Catalog.Format(msgs.locale, "filterOpenRow", map[string]any{"name": name, "value": value})
+}
+
+// FilterValueSeparator says "、"
+// in the language the app shows.
+func FilterValueSeparator() string {
+	return i18n.Say(func(l string) string { return In(l).FilterValueSeparator() })
+}
+
+// FilterValueSeparator says "、"
+// in the language of msgs.
+func (msgs Messages) FilterValueSeparator() string {
+	return Catalog.Format(msgs.locale, "filterValueSeparator", nil)
 }
 
 // LabCatalogGroup says "组件目录"

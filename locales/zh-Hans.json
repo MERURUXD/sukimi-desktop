@@ -508,6 +508,13 @@
       }
     }
   },
+  "@libraryFilterSourceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@libraryLaterTab": {
     "placeholders": {
       "count": {
@@ -558,13 +565,6 @@
     }
   },
   "@libraryTagCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@libraryTagsAll": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1124,7 +1124,9 @@
   "browseExtensionsTab": "{count, plural, =0 {扩展} other {扩展 {count}}}",
   "browseFilter": "筛选",
   "browseFilterAny": "不限",
+  "browseFilterFind": "找选项",
   "browseFilterGroupTooDeep": "此分组层级过深，暂不支持修改",
+  "browseFilterNoMatch": "没有匹配的选项",
   "browseFilterPanel": "筛选{sources}",
   "browseFilterPathInvalid": "图源筛选路径或选项无效",
   "browseFilterReset": "重置",
@@ -1195,6 +1197,7 @@
   "browseSortAscending": "从低到高",
   "browseSortBy": "按{option}排序",
   "browseSortDescending": "从高到低",
+  "browseSortHint": "再点一次已选的项切换升降序",
   "browseSourceBack": "返回浏览",
   "browseSourceBackShortcut": "返回（{keys}）",
   "browseSourceEmpty": "此图源没有作品",
@@ -1874,16 +1877,18 @@
   "libraryFilter": "筛选",
   "libraryFilterActiveCount": "筛选（已设 {count} 项）",
   "libraryFilterAll": "全部",
+  "libraryFilterAllSources": "全部图源",
   "libraryFilterApply": "显示 {count} 部",
-  "libraryFilterCaughtUp": "已追平",
-  "libraryFilterCompleted": "已完结",
-  "libraryFilterDownloaded": "有下载",
-  "libraryFilterHasUnread": "有未读",
+  "libraryFilterCaughtUp": "追平",
+  "libraryFilterCompleted": "完结",
+  "libraryFilterDownloaded": "已下载",
+  "libraryFilterHasUnread": "未读",
   "libraryFilterLibrary": "筛选书库",
   "libraryFilterNSFW": "NSFW",
   "libraryFilterNotStarted": "未开始",
   "libraryFilterReadingProgress": "阅读进度",
-  "libraryFilterShelved": "已搁置",
+  "libraryFilterShelved": "搁置",
+  "libraryFilterSourceCount": "{count} 个图源",
   "libraryFilterState": "状态",
   "libraryFinished": "已读完",
   "libraryGenreAction": "动作",
@@ -2014,10 +2019,8 @@
   "libraryTagFind": "找标签",
   "libraryTagIncludeSuffix": "，包含",
   "libraryTags": "标签",
-  "libraryTagsAll": "全部 {count} 个",
   "libraryTagsEmpty": "暂无自建标签。可在作品详情的标签行添加。",
   "libraryTagsHint": "改为已有名称时将合并",
-  "libraryTagsLess": "收起",
   "libraryTagsLoadFailed": "标签载入失败，重新打开将重试",
   "libraryTagsNoMatch": "没有匹配的标签",
   "libraryTagsNoUser": "未取得当前账号，无法使用标签",
@@ -3251,6 +3254,11 @@
   "settingsSuwayomiImportMarksDone": "标记已带来 {moved, number, ::group-off} 个，这边已有 {kept, number, ::group-off} 个，对不上 {unmatched, number, ::group-off} 个（作品在 Suwayomi 上已删除，或没有对应的分类、图源），无法识别 {unknown, number, ::group-off} 个",
   "settingsSuwayomiImportMarksFailed": "备份已恢复，但标记未能带来：{detail}",
   "commonClear": "清除",
+  "filterBack": "返回",
+  "filterBackTo": "返回{title}",
+  "filterClearGroup": "清除{title}",
+  "filterOpenRow": "{name}：{value}，打开",
+  "filterValueSeparator": "、",
   "labCatalogGroup": "组件目录",
   "labSearchPlaceholder": "筛选组件类别…",
   "labSearchLabel": "筛选组件类别",

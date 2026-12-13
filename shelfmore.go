@@ -248,7 +248,7 @@ func (a *app) filterButton() {
 	ui.Show(live(func() bool { return !a.filterFromIsland }), func() {
 		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopEnd) },
-			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(420), style.MaxHeight(560)) },
+			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
 			func() { a.filterPanel() },
 		)
 	})
@@ -310,7 +310,7 @@ func (a *app) islandFilterButton() {
 	ui.Show(live(func() bool { return a.filterFromIsland }), func() {
 		popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR,
 			func() ui.Placement { return morphPlacement(b, style.AnchorTopStart) },
-			func(p ui.Element) { p.Label(m.LibraryFilterLibrary()).Style(style.Width(420), style.MaxHeight(560)) },
+			func(p ui.Element) { filterPanelBox(p, m.LibraryFilterLibrary()) },
 			func() { a.filterPanel() },
 		)
 	})
@@ -320,65 +320,40 @@ func (a *app) filterPanel() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	d := &a.filterDraft
-	ui.ScrollView().Style(style.Shrink(1)).Children(func() {
-		ui.Column().Style(style.Padding(20, 20, 6, 20), style.Gap(22)).Children(func() {
-			group := func(title string, body func()) {
-				ui.Column().Style(style.Gap(8)).Children(func() {
-					filterHeading(title)
-					body()
-				})
-			}
-			group(m.LibraryFilterReadingProgress(), func() {
-				capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
-			})
-			group(m.LibraryFilterState(), func() {
-				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-					triChip := func(label string, f *tri) {
-						suffix := [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}
-						filterChip(label, live(func() chipState { return f.chip() }), chipOpts{Label: live(func() string { return label + suffix[*f] })}).
-							Key("tri" + label).OnClick(act(func() { *f = f.next() }))
-					}
-					triChip(m.LibraryFilterCompleted(), &d.done)
-					triChip(m.LibraryFilterDownloaded(), &d.dl)
-					// 搁置作品默认照常列出（对齐网页版），只在这里筛掉或单看
-					ui.Show(live(func() bool {
-						return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
-					}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
-					ui.Show(live(func() bool {
-						return d.nsfw != triAny || a.marksReady(marks.NSFW) && slices.ContainsFunc(a.shelfPool(), a.isNSFW)
-					}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
-				})
-			})
-			ui.Show(live(func() bool { return d.tags != "" || len(a.shelfTags()) > 0 }), func() { a.filterTags(m, d) })
-			ui.Dynamic(func() {
-				epoch.Get()
-				srcs := a.shelfSources()
-				if d.sources != "" {
-					seen := make(map[string]bool, len(srcs))
-					for _, s := range srcs {
-						seen[s[0]] = true
-					}
-					var extra [][2]string
-					for _, id := range strings.Split(d.sources, ",") {
-						if id != "" && !seen[id] {
-							extra = append(extra, [2]string{id, a.sourceLabel(id)})
-						}
-					}
-					slices.SortFunc(extra, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
-					srcs = append(srcs, extra...)
+	nav := newFilterDrill()
+	nav.view(func() {
+		filterCaption(m.LibraryFilterReadingProgress())
+		filterInset(func() {
+			capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM, Fill: true, FitText: true}, readFilters(m)...).Label(m.LibraryFilterReadingProgress())
+		})
+		filterCaption(m.LibraryFilterState())
+		filterInset(func() {
+			// 状态一行放下：几颗按文字宽再平分剩下的宽；译文长到放不下时折到第二行
+			ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
+				triChip := func(label string, f *tri) {
+					suffix := [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}
+					filterChip(label, live(func() chipState { return f.chip() }), chipOpts{Cell: true, Label: live(func() string { return label + suffix[*f] })}).
+						Key("tri" + label).OnClick(act(func() { *f = f.next() }))
 				}
-				if len(srcs) > 1 || d.sources != "" {
-					group(m.LibrarySource(), func() {
-						ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-							for _, sr := range srcs {
-								sr := sr
-								filterChip(sr[1], chipIs(d.hasSource(sr[0])), chipOpts{}).OnClick(act(func() {
-									d.toggleSource(sr[0])
-								}))
-							}
-						})
-					})
-				}
+				triChip(m.LibraryFilterCompleted(), &d.done)
+				triChip(m.LibraryFilterDownloaded(), &d.dl)
+				// 搁置作品默认照常列出（对齐网页版），只在这里筛掉或单看
+				ui.Show(live(func() bool {
+					return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
+				}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
+				ui.Show(live(func() bool {
+					return d.nsfw != triAny || a.marksReady(marks.NSFW) && slices.ContainsFunc(a.shelfPool(), a.isNSFW)
+				}), func() { triChip(m.LibraryFilterNSFW(), &d.nsfw) })
+			})
+		})
+		ui.Show(live(func() bool { return d.tags != "" || len(a.shelfTags()) > 0 }), func() {
+			nav.navRow("tags", m.LibraryTags(), func() (string, bool) { return a.filterTagsValue(m, d) }, func() filterLevel {
+				return a.filterTagsLevel(m, d)
+			})
+		})
+		ui.Show(live(func() bool { return len(a.filterSourceList(d)) > 1 || d.sources != "" }), func() {
+			nav.navRow("sources", m.LibrarySource(), func() (string, bool) { return a.filterSourcesValue(m, d) }, func() filterLevel {
+				return a.filterSourcesLevel(m, d)
 			})
 		})
 	})
@@ -395,7 +370,7 @@ func (a *app) filterPanel() {
 		return n
 	})
 	emptyDraft := live(func() bool { return *d == (shelfFilter{}) })
-	ui.Row().Style(style.Padding(12, 14, 14, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
 				return 0.4
@@ -422,82 +397,154 @@ func (a *app) filterPanel() {
 	})
 }
 
-func filterHeading(title string) ui.Element {
-	return ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
-}
-
-// tagFold 是标签区收起时露出的个数，约两行；多于它才给找标签的输入框和展开按钮。
+// tagFold 是标签多于它个时二级顶上才给找标签的输入框。
 const tagFold = 9
 
-// filterTags 画筛选面板的标签区。打开面板时已选的标签排在最前，收起时也看得到；
-// 排序只按打开时算一次，点选时胶囊不在指针下挪位。
-func (a *app) filterTags(m locales.Messages, d *shelfFilter) {
-	first := d.tagPicks()
-	query, open := "", false
-	ui.Column().Style(style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			filterHeading(m.LibraryTags()).Style(style.Grow(1))
-			ui.Show(live(func() bool { return len(a.shelfTags()) > tagFold }), func() {
-				kitTextInput(&query, kitInputOpts{Search: true, Size: sizeSM, Label: m.LibraryTagFind(), Placeholder: m.LibraryTagFind(), Width: 160})
-			})
-		})
-		ui.Dynamic(func() {
-			epoch.Get()
-			tags := a.shelfTags()
-			picks := d.tagPicks()
-			seen := make(map[string]bool, len(tags))
-			for _, tg := range tags {
-				seen[tg.Name] = true
-			}
-			var extra []marks.TagCount
-			for name := range picks {
-				if !seen[name] {
-					extra = append(extra, marks.TagCount{Name: name})
-				}
-			}
-			slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
-			tags = append(tags, extra...)
-			slices.SortStableFunc(tags, func(x, y marks.TagCount) int { return b2i(first[y.Name] != 0) - b2i(first[x.Name] != 0) })
+// filterTagList 是标签二级要列的标签：书库里的，连同已选但书库里已经没有的（排在后面，点一下就清掉）。
+func (a *app) filterTagList(d *shelfFilter) []marks.TagCount {
+	tags := slices.Clone(a.shelfTags())
+	picks := d.tagPicks()
+	seen := make(map[string]bool, len(tags))
+	for _, tg := range tags {
+		seen[tg.Name] = true
+	}
+	var extra []marks.TagCount
+	for name := range picks {
+		if !seen[name] {
+			extra = append(extra, marks.TagCount{Name: name})
+		}
+	}
+	slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
+	return append(tags, extra...)
+}
 
-			q := strings.ToLower(strings.TrimSpace(query))
-			shown := tags[:0:0]
-			for i, tg := range tags {
-				switch {
-				case q != "":
-					if !strings.Contains(strings.ToLower(a.shelfTagLabel(m, tg.Name)), q) {
+// filterTagsValue 是一级标签行右边的值：选了的按书库里的顺序列出，排除的前面带减号。
+func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool) {
+	if d.tags == "" {
+		return m.BrowseFilterAny(), false
+	}
+	picks := d.tagPicks()
+	var out []string
+	for _, tg := range a.filterTagList(d) {
+		switch picks[tg.Name] {
+		case 1:
+			out = append(out, a.shelfTagLabel(m, tg.Name))
+		case 2:
+			out = append(out, "−"+a.shelfTagLabel(m, tg.Name))
+		}
+	}
+	return strings.Join(out, m.FilterValueSeparator()), true
+}
+
+// filterTagsLevel 是标签二级。打开时已选的排在最前，只在进来那一刻排一次，点的时候不挪位。
+func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
+	first := d.tagPicks()
+	query := ""
+	return filterLevel{
+		title: m.LibraryTags(),
+		dirty: func() bool { return d.tags != "" },
+		clear: func() { d.tags = "" },
+		body: func() {
+			ui.Show(live(func() bool { return len(a.shelfTags()) > tagFold }), func() { filterSearch(&query, m.LibraryTagFind()) })
+			type key struct {
+				q string
+				n int
+			}
+			ui.DynamicOn(live(func() key { return key{strings.ToLower(strings.TrimSpace(query)), len(a.shelfTags())} }), func(k key) {
+				tags := a.filterTagList(d)
+				slices.SortStableFunc(tags, func(x, y marks.TagCount) int { return b2i(first[y.Name] != 0) - b2i(first[x.Name] != 0) })
+				shown := 0
+				for _, tg := range tags {
+					name := a.shelfTagLabel(m, tg.Name)
+					if k.q != "" && !strings.Contains(strings.ToLower(name), k.q) {
 						continue
 					}
-				case !open && i >= tagFold && picks[tg.Name] == 0:
-					continue
-				}
-				shown = append(shown, tg)
-			}
-			ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-				for _, tg := range shown {
-					name := a.shelfTagLabel(m, tg.Name)
-					pick := picks[tg.Name]
-					spoken := name + [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
-					filterChip(name, func() chipState { return tri(pick).chip() }, chipOpts{Label: func() string { return spoken }}).Key("tag" + tg.Name).OnClick(act(func() {
-						if tg.Count == 0 {
-							d.clearTag(tg.Name)
-						} else {
-							d.cycleTag(tg.Name)
-						}
-					}))
-				}
-				if q == "" && len(tags) > tagFold {
-					label := m.LibraryTagsAll(len(tags))
-					if open {
-						label = m.LibraryTagsLess()
+					shown++
+					tg := tg
+					pick := live(func() int { return d.tagPicks()[tg.Name] })
+					count := ""
+					if tg.Count > 0 {
+						count = strconv.Itoa(tg.Count)
 					}
-					kitButton(label, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("fold").OnClick(act(func() { open = !open }))
+					filterTriRow("tag"+tg.Name, name, count,
+						func() chipState { return tri(pick()).chip() },
+						func() string {
+							return name + [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick()]
+						},
+						func() {
+							if tg.Count == 0 {
+								d.clearTag(tg.Name)
+							} else {
+								d.cycleTag(tg.Name)
+							}
+						})
+				}
+				if shown == 0 {
+					filterHint(m.LibraryTagsNoMatch())
 				}
 			})
-			if q != "" && len(shown) == 0 {
-				ui.Text(m.LibraryTagsNoMatch()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-			}
-		})
-	})
+		},
+	}
+}
+
+// filterSourceList 是图源二级要列的图源：书库里的，连同已选但书库里已经没有的。
+func (a *app) filterSourceList(d *shelfFilter) [][2]string {
+	srcs := a.shelfSources()
+	if d.sources == "" {
+		return srcs
+	}
+	seen := make(map[string]bool, len(srcs))
+	for _, s := range srcs {
+		seen[s[0]] = true
+	}
+	var extra [][2]string
+	for _, id := range strings.Split(d.sources, ",") {
+		if id != "" && !seen[id] {
+			extra = append(extra, [2]string{id, a.sourceLabel(id)})
+		}
+	}
+	slices.SortFunc(extra, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
+	return append(srcs, extra...)
+}
+
+func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bool) {
+	if d.sources == "" {
+		return m.CommonAll(), false
+	}
+	ids := strings.Split(d.sources, ",")
+	if len(ids) == 1 {
+		return a.sourceLabel(ids[0]), true
+	}
+	return m.LibraryFilterSourceCount(len(ids)), true
+}
+
+// filterSourcesLevel 是图源二级：顶上「全部图源」，下面每个图源可多选，右边是书库里的部数。
+func (a *app) filterSourcesLevel(m locales.Messages, d *shelfFilter) filterLevel {
+	return filterLevel{
+		title: m.LibrarySource(),
+		dirty: func() bool { return d.sources != "" },
+		clear: func() { d.sources = "" },
+		body: func() {
+			filterRadioRow("all", m.LibraryFilterAllSources(), live(func() bool { return d.sources == "" }), func() { d.sources = "" })
+			ui.Dynamic(func() {
+				epoch.Get()
+				counts := map[string]int{}
+				for _, mg := range a.shelfPool() {
+					counts[mg.source]++
+				}
+				for _, sr := range a.filterSourceList(d) {
+					sr := sr
+					count := ""
+					if n := counts[sr[0]]; n > 0 {
+						count = strconv.Itoa(n)
+					}
+					on := live(func() bool { return d.hasSource(sr[0]) })
+					filterTriRow("src"+sr[0], sr[1], count, func() chipState { return chipIs(on())() },
+						func() string { return sr[1] }, func() { d.toggleSource(sr[0]) })
+				}
+			})
+		},
+	}
 }
 
 func (a *app) togglePicking() {
