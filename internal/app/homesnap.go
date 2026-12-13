@@ -1,0 +1,137 @@
+package app
+
+import (
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+)
+
+// 首页快照：继续阅读（最近阅读记录和账号 id）、本周更新、阅读统计各存一份，取到最新的就存。
+// 首页第一次打开时先按它们显示，同时发出的查询取回后替换；三份各自独立，哪份最新的先到哪份就不用快照。
+// 登录、退出登录、换服务端时整个快照目录删掉，读回来的一定是同一个账号的。
+const (
+	homeRecentSnapName = "home/recent"
+	homeWeekSnapName   = "home/week"
+	homeStatsSnapName  = "home/stats"
+	homeSnapFormat     = "4"
+)
+
+func homeSnapVersion(kind backend.Kind) string { return snapVersion(kind, homeSnapFormat) }
+
+type homeRecentSnap struct {
+	Recent []backend.Read `json:"recent"`
+}
+
+type homeWeekSnap struct {
+	Start int64                `json:"start"`
+	AsOf  int64                `json:"asOf"`
+	Ups   []home.Update        `json:"ups"`
+	Works map[int]weekWorkSnap `json:"works"`
+}
+
+type weekWorkSnap struct {
+	Title  string `json:"title"`
+	Cover  string `json:"cover"`
+	Source string `json:"source"`
+}
+
+type homeStatsSnap struct {
+	Reads []statReadSnap `json:"reads"`
+}
+
+type statReadSnap struct {
+	home.StatRead
+	HiddenAt int64 `json:"hiddenAt,omitempty"`
+}
+
+func (a *app) saveHomeRecent(r []backend.Read) {
+	s := homeRecentSnap{Recent: r}
+	a.saveSnap(homeRecentSnapName, homeSnapVersion(a.kind()), s)
+}
+
+// works 是这次取到的作品资料，不是 homeWeek.works：后者界面线程还会往里加。
+func (a *app) saveHomeWeek(start, asOf int64, ups []home.Update, works map[int]weekWork) {
+	if ups == nil {
+		ups = []home.Update{} // 本周没有更新也是取到了，nil 留给读不出的旧文件
+	}
+	s := homeWeekSnap{Start: start, AsOf: asOf, Ups: ups, Works: make(map[int]weekWorkSnap, len(works))}
+	for id, x := range works {
+		s.Works[id] = weekWorkSnap{x.title, x.cover, x.source}
+	}
+	a.saveSnap(homeWeekSnapName, homeSnapVersion(a.kind()), s)
+}
+
+func (a *app) saveHomeStats(reads []statRead) {
+	s := homeStatsSnap{Reads: make([]statReadSnap, len(reads))}
+	for i, r := range reads {
+		s.Reads[i] = statReadSnap{r.StatRead, r.hiddenAt}
+	}
+	a.saveSnap(homeStatsSnapName, homeSnapVersion(a.kind()), s)
+}
+
+// showHomeSnap 在首页刚建出来、查询已经发出后调用。
+func (a *app) showHomeSnap(p *homePage) {
+	if a.snaps == nil {
+		return
+	}
+	snaps, server, version := a.snaps, a.account, homeSnapVersion(a.kind())
+	a.later(func() func() {
+		var recent homeRecentSnap
+		var week homeWeekSnap
+		var stats homeStatsSnap
+		hasRecent := snaps.Load(homeRecentSnapName, server, version, &recent) && recent.Recent != nil
+		hasWeek := snaps.Load(homeWeekSnapName, server, version, &week) && week.Ups != nil
+		hasStats := snaps.Load(homeStatsSnapName, server, version, &stats) && stats.Reads != nil
+		return func() {
+			if a.homePage != p {
+				return
+			}
+			if hasRecent {
+				a.applyHomeRecent(p, recent)
+			}
+			if hasWeek {
+				a.applyHomeWeek(p, week)
+			}
+			if hasStats {
+				a.applyHomeStats(p, stats)
+			}
+		}
+	})
+}
+
+func (a *app) applyHomeRecent(p *homePage, s homeRecentSnap) {
+	if p.recent != nil {
+		return
+	}
+	p.recent, p.loaded = s.Recent, true
+	p.recentRev++
+	a.fillHome(p)
+}
+
+// 起点（周或月初）对不上的不用：跨了周、或月历的开关变了，按它排出来的日子是错的。
+func (a *app) applyHomeWeek(p *homePage, s homeWeekSnap) {
+	w := &p.week
+	if w.loaded || s.Start != w.want || s.AsOf != w.asOf {
+		return
+	}
+	for id, x := range s.Works {
+		if _, ok := w.works[id]; !ok {
+			w.work(id, x.Title, x.Cover, x.Source)
+		}
+	}
+	w.ups, w.start, w.loaded = s.Ups, s.Start, true
+	w.rev++
+}
+
+// 不动 st.gen：homeLazy 照样发出最新的统计查询。
+func (a *app) applyHomeStats(p *homePage, s homeStatsSnap) {
+	st := &p.stats
+	if st.loaded {
+		return
+	}
+	reads := make([]statRead, len(s.Reads))
+	for i, r := range s.Reads {
+		reads[i] = statRead{r.StatRead, r.HiddenAt}
+	}
+	st.reads, st.loaded, st.enterAt = reads, true, a.now
+	st.rev++
+}

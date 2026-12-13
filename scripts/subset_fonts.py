@@ -1,4 +1,4 @@
-"""把 Noto Sans SC 可变字体裁成常用字子集，供 fonts.go 嵌入。
+"""把 Noto Sans SC 可变字体裁成常用字子集，供 resources/resources.go 嵌入。
 
 用法：python scripts/subset_fonts.py <NotoSansSC[wght].ttf> [输出路径]
 原字体取自 github.com/google/fonts 的 ofl/notosanssc。需要 fonttools。

@@ -1,0 +1,412 @@
+package app
+
+import (
+	"bytes"
+	"image"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+type sentNotice struct{ id, title, body string }
+
+// 假书库第 n 部的前 n%3 话已读。
+func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = mangas, 5
+	h.fake.Now = testerNow(h.tt)
+	sent := &[]sentNotice{}
+	h.a.shell.notify = func(id, title, body string, _ []byte) { *sent = append(*sent, sentNotice{id, title, body}) }
+	h.connect()
+	h.until("基线", func() bool { return h.a.cfg.NoticeSince > 0 && len(h.a.mangas) == mangas })
+	return h, sent
+}
+
+func TestChapterNoticeFirstConnectOnlyRecordsBaseline(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	if len(*sent) != 0 {
+		t.Errorf("头一次连上就把已有的更新提醒了一遍：%v", *sent)
+	}
+	if got := loadConfig(filepath.Dir(h.a.cfg.path)).NoticeSince; got != h.a.cfg.NoticeSince {
+		t.Errorf("基线没存下来：文件里 %d，内存里 %d", got, h.a.cfg.NoticeSince)
+	}
+}
+
+func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	var sent []string
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
+	h.connect()
+	h.until("提醒", func() bool { return len(sent) > 0 })
+	want := []string{noticeChapters + "-3", noticeChapters + "-2", noticeChapters + "-1"}
+	slices.Sort(sent)
+	slices.Sort(want)
+	if !slices.Equal(sent, want) {
+		t.Errorf("通知 %v，应为 %v", sent, want)
+	}
+}
+
+func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
+	a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
+	var sent []string
+	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	a.cfg.NoticeSince = 100
+	rows := []update{{id: 1, manga: 7, name: "第 2 话", title: "作品 7", fetched: 200}}
+	a.job = &updateJob{running: true, total: 3}
+	a.noticeFeed(rows, 200)
+	if len(sent) != 0 || a.cfg.NoticeSince != 100 {
+		t.Fatalf("检查途中：通知 %v，基线 %d", sent, a.cfg.NoticeSince)
+	}
+	a.job = &updateJob{total: 3, done: 3}
+	a.noticeFeed(rows, 200)
+	if len(sent) != 1 || a.cfg.NoticeSince != 200 {
+		t.Errorf("结束后：通知 %v，基线 %d", sent, a.cfg.NoticeSince)
+	}
+}
+
+func TestChapterNoticeAfterCheckRound(t *testing.T) {
+	heavyTest(t)
+	h, sent := noticeHarness(t, 3)
+	release := h.fake.Hold("UpdateStatus")
+	defer release()
+	base := h.a.cfg.NoticeSince
+	h.fake.NewChapter(apitest.ChapterID(3, 1))
+	h.click(zh.NavUpdates())
+	h.click(zh.UpdatesCheck())
+	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
+	u := h.a.updates
+	feeds := h.fake.Requests("UpdatesFeed")
+	// 卡住更新检查的逐部进度，让「检查途中」成为确定状态：不靠 CheckTime 和真实时钟赛跑，
+	// 这里也不能再按时间窗跳过，否则「途中不提醒」这条保护会随机器快慢时有时无。
+	h.a.loadUpdates(u, false, updatesPage)
+	h.until("途中重取", func() bool { return h.fake.Requests("UpdatesFeed") > feeds && !u.loading })
+	if !h.a.job.running {
+		t.Fatalf("检查已经结束，没测到途中这一段：重取太慢或 UpdateStatus 没被卡住")
+	}
+	if len(*sent) != 0 || h.a.cfg.NoticeSince != base {
+		t.Fatalf("检查途中就提醒或挪了基线：%v，基线 %d → %d", *sent, base, h.a.cfg.NoticeSince)
+	}
+	release()
+	h.until("提醒", func() bool { return len(*sent) > 0 })
+	want := []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 1 话"}}
+	if !slices.Equal(*sent, want) {
+		t.Errorf("通知 %v，应为 %v", *sent, want)
+	}
+	h.a.loadUpdates(u, false, updatesPage)
+	h.until("再取一次", func() bool { return !u.loading })
+	if len(*sent) != 1 {
+		t.Errorf("同一话又提醒了：%v", *sent)
+	}
+}
+
+func TestChapterNoticeCatchesUpAfterReconnect(t *testing.T) {
+	h, sent := noticeHarness(t, 4)
+	libs := h.fake.Requests("Library")
+	feeds := h.fake.Requests("UpdatesFeed")
+	status := h.fake.Requests("LastUpdate")
+	h.until("检查时间", func() bool { return h.a.updates.lastCheck > 0 })
+	h.a.catchUp()
+	h.until("查过了", func() bool { return h.fake.Requests("LastUpdate") > status })
+	time.Sleep(50 * time.Millisecond)
+	h.drain("界面", func() bool { return true })
+	if h.fake.Requests("UpdatesFeed") != feeds {
+		t.Error("检查时间没变也重取了更新列表")
+	}
+
+	// 第 3 部两话、第 1 部一话；第 2 部的第 1 话在别处读过了，不提醒
+	for _, id := range []int{apitest.ChapterID(1, 2), apitest.ChapterID(2, 1), apitest.ChapterID(3, 1), apitest.ChapterID(3, 2)} {
+		h.fake.NewChapter(id)
+	}
+	h.a.catchUp()
+	h.until("提醒", func() bool { return len(*sent) > 0 })
+	want := []sentNotice{
+		{noticeChapters + "-3", "虚构作品 3", "新章节：第 2 话 等 2 话"},
+		{noticeChapters + "-1", "虚构作品 1", "新章节：第 2 话"},
+	}
+	if !slices.Equal(*sent, want) {
+		t.Errorf("通知 %v，应为 %v", *sent, want)
+	}
+	h.until("书库也重取", func() bool { return h.fake.Requests("Library") > libs })
+}
+
+func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	focused := true
+	h.a.shell.focused = func() bool { return focused }
+	base := h.a.cfg.NoticeSince
+	h.fake.NewChapter(apitest.ChapterID(3, 1))
+	h.a.catchUp()
+	h.until("基线前进", func() bool { return h.a.cfg.NoticeSince > base })
+	if len(*sent) != 0 {
+		t.Errorf("人就在窗口前也发了通知：%v", *sent)
+	}
+
+	focused = false
+	h.click(zh.NavSettings())
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	if h.a.cfg.chapterNotice() || loadConfig(filepath.Dir(h.a.cfg.path)).chapterNotice() {
+		t.Fatal("开关没关上或没存下")
+	}
+	base = h.a.cfg.NoticeSince
+	h.fake.NewChapter(apitest.ChapterID(3, 2))
+	h.a.catchUp()
+	h.until("基线前进", func() bool { return h.a.cfg.NoticeSince > base })
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	if !h.a.cfg.chapterNotice() {
+		t.Fatal("开关没打开")
+	}
+	h.a.loadUpdates(h.a.updates, false, updatesPage)
+	h.until("重取", func() bool { return !h.a.updates.loading })
+	if len(*sent) != 0 {
+		t.Errorf("关着时出的章节在打开后又提醒了：%v", *sent)
+	}
+	h.fake.NewChapter(apitest.ChapterID(3, 3))
+	h.a.catchUp()
+	h.until("提醒", func() bool { return len(*sent) == 1 })
+}
+
+func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	old := h.a.cfg.NoticeSince
+	other := apitest.New("NONE")
+	other.Mangas, other.Chapters = 3, 5
+	// B 的时间戳故意设在 A 的基线之后
+	other.Now = testerNow(h.tt).AddDate(0, 0, 3)
+	srv := httptest.NewServer(other)
+	defer srv.Close()
+	h.a.server = srv.URL
+	h.a.connect()
+	h.until("B 的基线", func() bool { return h.a.cfg.Server == srv.URL && h.a.cfg.NoticeSince > old })
+	if len(*sent) != 0 {
+		t.Errorf("换服务端后把 B 已有的更新都提醒了：%v", *sent)
+	}
+}
+
+func TestChapterNotices(t *testing.T) {
+	a := new(app)
+	row := func(manga, k int, fetched int64, read bool) update {
+		return update{id: manga*1000 + k, manga: manga, name: "第 " + itoa(k) + " 话", title: "作品 " + itoa(manga), fetched: fetched, read: read}
+	}
+	rows := []update{row(1, 3, 130, false), row(2, 9, 130, false), row(1, 2, 120, false), row(3, 1, 110, true), row(4, 1, 105, false), row(5, 7, 100, false), row(6, 1, 90, false)}
+	type displayedNotice struct{ id, title, body string }
+	render := func(notices []chapterNotice, tag string) []displayedNotice {
+		var out []displayedNotice
+		for _, n := range notices {
+			title, body := n.text(locales.In(tag))
+			out = append(out, displayedNotice{n.id, title, body})
+		}
+		return out
+	}
+	notices := a.chapterNotices(rows, 100)
+	got := render(notices, "zh-Hans")
+	want := []displayedNotice{
+		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话"},
+		{noticeChapters + "-2", "作品 2", "新章节：第 9 话"},
+		{noticeChapters + "-4", "作品 4", "新章节：第 1 话"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("3 部：%v，应为 %v", got, want)
+	}
+	if english := render(notices, "en"); len(english) != 3 ||
+		english[0].body != "New chapters: 第 3 话 and 1 other chapter" || english[1].body != "New chapter: 第 9 话" {
+		t.Errorf("英文通知 %v", english)
+	}
+	got = render(a.chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100), "zh-Hans")
+	want = []displayedNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("4 部：%v，应为 %v", got, want)
+	}
+	if got := a.chapterNotices(rows, 130); got != nil {
+		t.Errorf("没有比基线新的也出了通知：%v", got)
+	}
+}
+
+func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
+	a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
+	var sent []string
+	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	a.noticeFeed(nil, 0)
+	if a.cfg.NoticeSince == 0 || len(sent) != 0 {
+		t.Fatalf("空列表没记基线：%d，通知 %v", a.cfg.NoticeSince, sent)
+	}
+	// 入库自带章节被更新流滤掉，仅推进基线
+	a.noticeFeed(nil, 500)
+	if a.cfg.NoticeSince != 500 || len(sent) != 0 {
+		t.Fatalf("刚入库的作品：基线 %d，通知 %v", a.cfg.NoticeSince, sent)
+	}
+	a.noticeFeed([]update{{id: 1, manga: 7, name: "第 2 话", title: "作品 7", fetched: 600}}, 600)
+	if !slices.Equal(sent, []string{noticeChapters + "-7"}) {
+		t.Errorf("第一批新章节没提醒：%v", sent)
+	}
+}
+
+func TestNoticeClickOpensUpdates(t *testing.T) {
+	h, _ := noticeHarness(t, 3)
+	h.click(zh.NavSettings())
+	h.until("设置页", func() bool { return h.a.section == sectionSettings })
+	h.a.noticeClicked(noticeExpired)
+	if h.a.section != sectionSettings {
+		t.Error("别的通知也跳到了更新页")
+	}
+	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
+	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
+	h.a.screen = screenReader
+	h.a.section = sectionLib
+	h.a.noticeClicked(noticeChapters)
+	if h.a.section != sectionLib {
+		t.Error("在阅读器里点通知改了栏")
+	}
+	h.a.screen = screenMain
+}
+
+func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(2)), "1")
+	images := map[string][]byte{}
+	var order []string
+	h.a.shell.notify = func(id, _, _ string, image []byte) {
+		images[id] = image
+		order = append(order, id)
+	}
+	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
+	h.connect()
+	h.until("提醒", func() bool { return len(order) == 3 })
+	for _, k := range []int{1, 3} {
+		id := noticeChapters + "-" + itoa(k)
+		img, _, err := image.Decode(bytes.NewReader(images[id]))
+		if err != nil {
+			t.Fatalf("%s 没带上能解开的封面：%v", id, err)
+		}
+		if b := img.Bounds(); max(b.Dx(), b.Dy()) > noticeImageMax {
+			t.Errorf("%s 封面没缩小：%v", id, b)
+		}
+	}
+	if images[noticeChapters+"-2"] != nil {
+		t.Error("NSFW 作品的通知带了封面")
+	}
+	h.a.cfg.setNSFWBlur(false)
+	h.a.sendNotices([]chapterNotice{{id: "x", manga: 2}})
+	h.until("关了模糊再发", func() bool { return len(order) == 4 })
+	if images["x"] == nil {
+		t.Error("关了模糊，NSFW 作品的通知也该带封面")
+	}
+}
+
+func TestChapterNoticeSentWhenLibraryFails(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	h.fake.FailDownload("Library", 1)
+	var sent []string
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
+	h.connect()
+	h.until("书库失败也照发提醒", func() bool { return len(sent) == 3 })
+}
+
+func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	focused := false
+	h.a.shell.focused = func() bool { return focused }
+	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
+	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
+	focused = true
+	h.runFor(60 * time.Millisecond)
+	if len(*sent) != 0 {
+		t.Fatalf("回到窗口前之后还是发了：%v", *sent)
+	}
+	focused = false
+	h.a.sendNotices([]chapterNotice{{id: "y", title: "作品 1", manga: 1}})
+	h.until("不在窗口前照发", func() bool { return len(*sent) == 1 })
+}
+
+func TestChapterNoticeFavoritesOnly(t *testing.T) {
+	heavyTest(t)
+	for _, c := range []struct {
+		name      string
+		mangas    int
+		favorites []int
+		want      []sentNotice
+	}{
+		{"只发特别关心的", 3, []int{3}, []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 5 话 等 4 话"}}},
+		// 5 部都有新章节，汇总里只算 4 部特别关心（汇总正文列哪几部看抓取先后，不比）
+		{"汇总只算特别关心", 5, []int{1, 2, 3, 4}, []sentNotice{{noticeChapters, "4 部漫画有新章节", ""}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas, h.fake.Chapters = c.mangas, 5
+			h.fake.Now = testerNow(h.tt)
+			for _, id := range c.favorites {
+				h.fake.SetGlobalMeta(favoriteKey(id), "1800000000")
+			}
+			var sent []sentNotice
+			h.a.shell.notify = func(id, title, body string, _ []byte) { sent = append(sent, sentNotice{id, title, body}) }
+			h.a.cfg.Server, h.a.cfg.NoticeSince, h.a.cfg.NoticeFavorites = h.url, 1, true
+			// 更新列表回来时特别关心标记还没读到：要等读到再筛，而不是当成没有特别关心一条不发
+			h.connect()
+			h.until("提醒", func() bool { return len(sent) > 0 })
+			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && !h.a.busy })
+			h.runFor(60 * time.Millisecond)
+			if c.want[0].body == "" {
+				for i := range sent {
+					sent[i].body = ""
+				}
+			}
+			if !slices.Equal(sent, c.want) {
+				t.Errorf("通知 %v，应为 %v", sent, c.want)
+			}
+		})
+	}
+}
+
+func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = testerNow(h.tt)
+	h.fake.NoUser = true
+	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
+	var sent []string
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	h.a.cfg.Server, h.a.cfg.NoticeSince, h.a.cfg.NoticeFavorites = h.url, 1, true
+	h.connect()
+	h.until("等不来标记", func() bool {
+		return h.a.cfg.NoticeSince > 1 && h.a.marks.noUser && !h.a.busy && len(h.a.heldFeeds) == 0
+	})
+	h.runFor(60 * time.Millisecond)
+	if len(sent) != 0 {
+		t.Errorf("查不到账号、分不出特别关心时还是发了：%v", sent)
+	}
+}
+
+func TestChapterNoticeFavoritesSetting(t *testing.T) {
+	h, _ := noticeHarness(t, 3)
+	h.click(zh.NavSettings())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if !h.a.cfg.NoticeFavorites || !loadConfig(filepath.Dir(h.a.cfg.path)).NoticeFavorites {
+		t.Fatal("只提醒特别关心没打开或没存下")
+	}
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if !h.a.cfg.NoticeFavorites {
+		t.Error("新章节提醒关着时还能改只提醒特别关心")
+	}
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if h.a.cfg.NoticeFavorites || loadConfig(filepath.Dir(h.a.cfg.path)).NoticeFavorites {
+		t.Error("只提醒特别关心没关上或没存下")
+	}
+}

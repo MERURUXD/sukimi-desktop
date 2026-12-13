@@ -1,0 +1,509 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/egoist/mygo/ui"
+)
+
+// 模拟真实服务端整份读取与补丁合并回写语义（all/merge 假定已持有 s.mu）。
+type fakeServerSettings struct {
+	mu     sync.Mutex
+	values map[string]any
+	writes []map[string]any
+}
+
+func newFakeServerSettings() *fakeServerSettings {
+	return &fakeServerSettings{values: map[string]any{
+		"globalUpdateInterval": 12.0, "maxSourcesInParallel": 6, "localSourcePath": "", "kcefEnabled": false,
+		"flareSolverrEnabled": false, "flareSolverrUrl": "http://127.0.0.1:8191", "flareSolverrTimeout": 60,
+		"flareSolverrSessionName": "suwayomi", "flareSolverrSessionTtl": 15, "flareSolverrAsResponseFallback": false,
+		"excludeUnreadChapters": false, "excludeNotStarted": true, "excludeCompleted": true, "updateMangas": false,
+		"backupInterval": 1, "backupTime": "03:00", "backupTTL": 14, "backupPath": "",
+		"autoBackupIncludeManga": true, "autoBackupIncludeCategories": true, "autoBackupIncludeChapters": true,
+		"autoBackupIncludeHistory": true, "autoBackupIncludeTracking": true, "autoBackupIncludeClientData": true,
+		"autoBackupIncludeServerSettings": true, "autoBackupIncludeUserSettings": true,
+	}}
+}
+
+func (s *fakeServerSettings) all() string {
+	b, _ := json.Marshal(s.values)
+	return string(b)
+}
+
+func (s *fakeServerSettings) merge(patch any) {
+	m, _ := patch.(map[string]any)
+	s.writes = append(s.writes, m)
+	for k, v := range m {
+		s.values[k] = v
+	}
+}
+
+func (s *fakeServerSettings) serve(op string, vars map[string]any) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch op {
+	case "LibrarySourceSettingsAccount", "BackupSettingsAccount":
+		return `{"user":{"id":1,"roles":["ADMIN"],"permissions":[]}}`, true
+	case "GlobalLibrarySourceSettingsRead", "AutoBackupSettings", "AutoBackupUserSettings":
+		return `{"settings":` + s.all() + `}`, true
+	case "PersonalLibraryUpdateSettingsRead":
+		return `{"userSettings":` + s.all() + `}`, true
+	case "GlobalLibrarySourceSettingsWrite":
+		s.merge(vars["patch"])
+		return `{"setSettings":{"settings":` + s.all() + `}}`, true
+	case "PersonalLibraryUpdateSettingsWrite":
+		s.merge(vars["patch"])
+		return `{"setUserSettings":{"userSettings":` + s.all() + `}}`, true
+	case "SaveAutoBackupSettings":
+		in, _ := vars["input"].(map[string]any)
+		s.merge(in["settings"])
+		return `{"setSettings":{"settings":` + s.all() + `}}`, true
+	}
+	return "", false
+}
+
+func (h *harness) lastWrite(s *fakeServerSettings) map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n := len(s.writes); n > 0 {
+		return s.writes[n-1]
+	}
+	return nil
+}
+
+func serverSettingsHarness(t *testing.T) (*harness, *fakeServerSettings) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	s := newFakeServerSettings()
+	h.fake.Extra = s.serve
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	return h, s
+}
+
+func scrollInto(h *harness, text string) {
+	h.t.Helper()
+	for range 20 {
+		r, ok := h.tt.Find(text)
+		if !ok {
+			h.t.Fatalf("没有 %q；界面文字 %q", text, h.tt.Texts())
+		}
+		if r.Y+r.H < 640 && r.Y > 60 {
+			return
+		}
+		dy := float32(200)
+		if r.Y <= 60 {
+			dy = -200
+		}
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, dy)
+		h.tt.Frame()
+	}
+}
+
+func clickControl(h *harness, name string) {
+	h.t.Helper()
+	scrollInto(h, name)
+	h.clickSettingControl(name)
+}
+
+func pickMenu(h *harness, label, item string) {
+	h.t.Helper()
+	h.click(label)
+	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
+	// 菜单浮在最上层、最后建出；页面里有同名文字（如「跟随系统」）时点菜单里那一项
+	var hit *ui.AccessInfo
+	for _, n := range h.tt.AccessAll() {
+		if n.Name == item {
+			hit = &n
+		}
+	}
+	if hit == nil {
+		h.t.Fatalf("菜单里没有 %q；界面文字 %q", item, h.tt.Texts())
+	}
+	h.tt.ClickAt(ui.Point{X: hit.Bounds.X + hit.Bounds.W/2, Y: hit.Bounds.Y + hit.Bounds.H/2})
+	h.tt.Frame()
+}
+
+func TestLibraryUpdateSettingsPickAndSwitch(t *testing.T) {
+	h, s := serverSettingsHarness(t)
+	openSettingsTab(h, "library")
+	h.until("自动检查更新", func() bool {
+		return h.tt.HasText(zh.SettingsCheckFrequency()) && h.tt.HasText(zh.SettingsUpdateEveryHours(12))
+	})
+
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)), zh.SettingsDaily())
+	h.until("存频率", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsDaily()) })
+	if w := h.lastWrite(s); w["globalUpdateInterval"] != 24.0 {
+		t.Fatalf("写进去的是 %v", w)
+	}
+
+	clickControl(h, zh.SettingsSkipUnread())
+	h.until("存开关", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Personal.ExcludeUnreadChapters })
+	if w := h.lastWrite(s); w["excludeUnreadChapters"] != true || len(w) != 1 {
+		t.Fatalf("开关应只写这一项，写了 %v", w)
+	}
+}
+
+func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
+	h, s := serverSettingsHarness(t)
+	openSettingsTab(h, "sources")
+	h.until("来源设置", func() bool {
+		return h.tt.HasText(zh.SettingsMaxSources()) && h.tt.HasText(zh.SettingsUseFlareSolverr())
+	})
+	if h.tt.HasText(zh.SettingsSessionName()) {
+		t.Fatal("FlareSolverr 关着时不该列出它的细项")
+	}
+	clickControl(h, zh.SettingsUseFlareSolverr())
+	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
+
+	d := h.a.draftText("par", "6")
+	act(func() { d.text = "abc" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.tt.Frame()
+	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
+		t.Fatalf("填错的数字不该写进去：%v", w)
+	}
+	act(func() { d.text = "3" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("存来源数", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
+	h.tt.Frame()
+	if hasLabel(h, zh.SettingsActionUndo()) {
+		t.Fatal("存上之后输入框不该还是改过的样子")
+	}
+}
+
+func TestDownloadSettingsCBZAndConversionRule(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "downloads")
+	h.until("下载设置", func() bool {
+		return h.tt.HasText(zh.SettingsSaveCBZ()) && h.tt.HasText(zh.SettingsConvertOnDownload())
+	})
+
+	clickControl(h, zh.SettingsSaveCBZ())
+	h.until("存 CBZ", func() bool { s := h.a.downloadSettings; return !s.saving && s.global.CBZ })
+
+	scrollInto(h, zh.SettingsActionAddSourceFormat())
+	h.click(zh.SettingsActionAddSourceFormat())
+	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
+	h.click("PNG")
+	h.until("加规则", func() bool {
+		s := h.a.downloadSettings
+		return !s.saving && len(s.global.Conversions.Rules) == 1 && s.global.Conversions.Rules[0].MIMEType == "image/png"
+	})
+	h.until("规则那行", func() bool { return hasLabel(h, zh.SettingsConversionDelete("PNG")) })
+	scrollInto(h, "PNG")
+	h.click(zh.SettingsConversionDelete("PNG"))
+	h.until("删规则", func() bool { s := h.a.downloadSettings; return !s.saving && len(s.global.Conversions.Rules) == 0 })
+}
+
+func TestAutoBackupSettingsSave(t *testing.T) {
+	h, s := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool {
+		return h.tt.HasText(zh.SettingsBackupInterval()) && h.tt.HasText(zh.SettingsUserSettings())
+	})
+	clickControl(h, zh.SettingsRestoreTracking())
+	h.until("存追踪", func() bool {
+		b := h.a.backupView
+		return b.saving == "" && !b.snap.Settings.IncludeTracking
+	})
+	if w := h.lastWrite(s); w["autoBackupIncludeTracking"] != false || len(w) != 1 {
+		t.Fatalf("应只写追踪这一项，写了 %v", w)
+	}
+}
+
+// 恢复选项是这次恢复的表单回答：勾上只记下，点「开始恢复」才用上。
+func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	act(func() { b.validated, b.sheet = suwayomi.ValidatedBackup{}, true })()
+	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	for _, label := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
+		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
+			t.Fatalf("「%s」应是勾选框", label)
+		}
+	}
+	h.click(zh.SettingsRestorePersonalSettings())
+	h.click(zh.SettingsRestoreServerSettings())
+	if !b.opts.IncludeUserSettings || !b.opts.IncludeServerSettings || b.restoring {
+		t.Fatalf("勾选后应只记下选项、不开始恢复：%+v restoring=%v", b.opts, b.restoring)
+	}
+	saveShot(t, h, "restore-sheet.png")
+	h.click(zh.SettingsRestoreServerSettings())
+	if b.opts.IncludeServerSettings {
+		t.Fatal("再点一下没有取消")
+	}
+}
+
+func TestAboutCheckUpdateAndLicenses(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	h.a.shell.checkUpdate = func(context.Context) (clientUpdate, error) {
+		return clientUpdate{State: clientUpdateAvailable, Current: appVersion, Latest: "v0.2.0", Page: "https://example.com/release"}, nil
+	}
+	openSettingsTab(h, "about")
+	h.clickSettingControl(zh.SettingsAboutUpdateCheck())
+	h.until("查到新版本", func() bool {
+		return h.tt.HasText(zh.SettingsAboutUpdateAvailable("0.2.0")) && hasLabel(h, zh.SettingsActionDownload())
+	})
+
+	h.click(zh.SettingsAboutLicensesTitle())
+	h.until("开源许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
+	if len(licenseParagraphs()) < 10 {
+		t.Fatal("许可文本没切成段")
+	}
+	h.click(zh.SettingsAboutLicensesCloseAria())
+	h.until("关掉", func() bool { return !h.a.licensesOpen })
+}
+
+type fakeSyncBackend struct {
+	mu       sync.Mutex
+	settings backend.SyncSettings
+	ko       backend.KoSyncStatus
+	last     *backend.SyncStatus
+	keys     []string
+	connects []backend.KoSyncCredentials
+	next     *backend.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
+	lag      int
+	saveErr  error         // 非 nil 时保存失败
+	gate     chan struct{} // 非 nil 时保存等它关上才返回
+}
+
+func (b *fakeSyncBackend) ReadDownloadSettingsAccess(context.Context) (backend.DownloadSettingsAccess, error) {
+	return backend.DownloadSettingsAccess{UserID: 1, CanManageGlobal: true}, nil
+}
+func (b *fakeSyncBackend) ReadSyncSettings(context.Context, backend.DownloadSettingsAccess) (backend.SyncSettings, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.settings, nil
+}
+func (b *fakeSyncBackend) SaveSyncSettings(ctx context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
+	b.mu.Lock()
+	gate := b.gate
+	b.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return backend.SyncSettings{}, ctx.Err()
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.saveErr != nil {
+		return backend.SyncSettings{}, b.saveErr
+	}
+	if p.SyncYomiEnabled != nil {
+		b.settings.SyncYomi.Enabled = *p.SyncYomiEnabled
+	}
+	if p.SyncInterval != nil {
+		b.settings.SyncYomi.Interval = *p.SyncInterval
+	}
+	if p.KoreaderSyncChecksumMethod != nil {
+		b.settings.KOReader.ChecksumMethod = *p.KoreaderSyncChecksumMethod
+	}
+	if key != nil {
+		b.keys = append(b.keys, *key)
+	}
+	return b.settings, nil
+}
+func (b *fakeSyncBackend) ReadKoSyncStatus(context.Context, backend.DownloadSettingsAccess) (backend.KoSyncStatus, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ko, nil
+}
+func (b *fakeSyncBackend) ConnectKoSync(_ context.Context, _ backend.DownloadSettingsAccess, c backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.connects = append(b.connects, c)
+	user, addr := c.Username, c.ServerAddress
+	b.ko = backend.KoSyncStatus{IsLoggedIn: true, Username: &user, ServerAddress: &addr}
+	return backend.KoSyncConnectResult{Status: b.ko}, nil
+}
+func (b *fakeSyncBackend) DisconnectKoSync(context.Context, backend.DownloadSettingsAccess) (backend.KoSyncStatus, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ko = backend.KoSyncStatus{}
+	return b.ko, nil
+}
+func (b *fakeSyncBackend) StartSync(context.Context, backend.DownloadSettingsAccess) (backend.StartSyncResult, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	end := time.Date(2026, 11, 8, 9, 20, 0, 0, time.Local)
+	b.next, b.lag = &backend.SyncStatus{State: backend.SyncStateSuccess, StartDate: end.Add(-time.Minute), EndDate: &end}, 2
+	return backend.StartSyncSuccess, nil
+}
+func (b *fakeSyncBackend) ReadLastSyncStatus(context.Context, backend.DownloadSettingsAccess) (*backend.SyncStatus, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.next != nil {
+		if b.lag--; b.lag < 0 {
+			b.last, b.next = b.next, nil
+		}
+	}
+	return b.last, nil
+}
+
+func newFakeSyncBackend() *fakeSyncBackend {
+	old := time.Date(2026, 11, 7, 8, 0, 0, 0, time.Local)
+	return &fakeSyncBackend{last: &backend.SyncStatus{State: backend.SyncStateSuccess, StartDate: old, EndDate: &old}, settings: backend.SyncSettings{
+		SyncYomi: backend.SyncYomiSettings{Enabled: true, Host: "https://sync.example.com", Interval: "PT1H",
+			Data: backend.SyncDataSelection{Manga: true, Chapters: true, History: true, Categories: true}},
+		KOReader: backend.KoreaderSettings{ChecksumMethod: backend.KoreaderChecksumBinary, PercentageTolerance: 0.015,
+			StrategyForward: backend.KoreaderConflictPrompt, StrategyBackward: backend.KoreaderConflictDisabled},
+	}}
+}
+
+func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := newFakeSyncBackend()
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("同步设置", func() bool {
+		return h.tt.HasText(zh.SettingsSyncEnable()) && h.tt.HasText(zh.SettingsKOReader())
+	})
+	if d := h.a.settingTexts["sy-interval"]; d == nil || d.base != "60" {
+		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
+	}
+
+	act(func() { h.a.settingTexts["sy-key"].text = "demo-key-123" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("存 Key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
+	b.mu.Lock()
+	keys := append([]string(nil), b.keys...)
+	b.mu.Unlock()
+	if len(keys) != 1 || keys[0] != "demo-key-123" {
+		t.Fatalf("API Key 没按原样交给服务端：%d 次", len(b.keys))
+	}
+
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("存间隔", func() bool {
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
+	})
+
+	syncPollEvery = 20 * time.Millisecond
+	t.Cleanup(func() { syncPollEvery = 2 * time.Second })
+	libraryReads := h.fake.Requests("Library")
+	clickControl(h, zh.SettingsSyncNow())
+	h.until("读到旧的一次", func() bool { return h.a.syncView.polls >= 1 })
+	if !h.a.syncView.starting || h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20")) {
+		t.Fatal("读回的还是上一次同步，不该当成这次已结束")
+	}
+	h.until("同步完", func() bool {
+		return !h.a.syncView.starting && h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20"))
+	})
+	h.until("同步成功后重读书库", func() bool { return h.fake.Requests("Library") > libraryReads })
+
+	docLabel := zh.SettingsPickerAria(zh.SettingsKODocumentMatch(), zh.SettingsKOFileContent())
+	scrollInto(h, docLabel)
+	pickMenu(h, docLabel, zh.SettingsKOFilename())
+	h.until("存识别方式", func() bool {
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == backend.KoreaderChecksumFilename
+	})
+
+	s := h.a.syncView
+	s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass"
+	h.tt.Frame()
+	h.click(zh.SettingsConnect())
+	h.until("连上", func() bool { return h.tt.HasText(zh.SettingsConnected("reader-demo")) })
+	if s.koPass != "" {
+		t.Fatal("连上后 KOReader 密码还留在内存里")
+	}
+	b.mu.Lock()
+	connects := append([]backend.KoSyncCredentials(nil), b.connects...)
+	b.mu.Unlock()
+	if len(connects) != 1 || connects[0].Password != "demo-ko-pass" {
+		t.Fatal("连接时没把表单里的账号交给服务端")
+	}
+	clickControl(h, zh.SettingsConnected("reader-demo"))
+	h.until("断开", func() bool { return hasLabel(h, zh.SettingsKOPassword()) })
+}
+
+func TestIsoMinutes(t *testing.T) {
+	for in, want := range map[string]int{"PT1H": 60, "PT30M": 30, "P1D": 1440, "PT0S": 0, "PT90S": -1, "PT1.5H": -1, "P1DT2H": 1560} {
+		got, ok := isoMinutes(in)
+		if !ok {
+			got = -1
+		}
+		if got != want {
+			t.Errorf("%s：得到 %d，应为 %d", in, got, want)
+		}
+	}
+}
+
+func TestSettingsRestVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	for _, dark := range []bool{true, false} {
+		h, _ := serverSettingsHarness(t)
+		h.a.syncBackend = newFakeSyncBackend()
+		h.tt.SetDark(dark)
+		mode := map[bool]string{true: "dark", false: "light"}[dark]
+		for _, tab := range []struct{ id, wait string }{
+			{"library", zh.SettingsCheckFrequency()}, {"downloads", zh.SettingsConvertOnDownload()}, {"sources", zh.SettingsUseFlareSolverr()},
+			{"backup", zh.SettingsBackupInterval()}, {"sync", zh.SettingsKOReader()}, {"about", zh.SettingsAboutLicensesTitle()},
+		} {
+			openSettingsTab(h, tab.id)
+			h.until(tab.id, func() bool { return h.tt.HasText(tab.wait) })
+			saveShot(t, h, "settings-"+tab.id+"-"+mode+".png")
+			if dark {
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 560)
+				h.tt.Frame()
+				saveShot(t, h, "settings-"+tab.id+"-"+mode+"-2.png")
+				h.tt.Scroll(ui.Point{X: 600, Y: 400}, 0, -3000)
+				h.tt.Frame()
+			}
+		}
+		h.click(zh.SettingsAboutLicensesTitle())
+		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
+		saveShot(t, h, "settings-licenses-"+mode+".png")
+	}
+}
+
+// 保存失败后点「重试」：保存中的状态当场显示，不等结果回来；报错行随即撤下。
+func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	b := newFakeSyncBackend()
+	b.saveErr = errors.New("虚构的保存失败")
+	act(func() { h.a.syncBackend = b })()
+	openSettingsTab(h, "sync")
+	h.until("同步设置", func() bool { return h.tt.HasText(zh.SettingsSyncEnable()) })
+
+	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("保存失败", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
+
+	gate := make(chan struct{})
+	b.mu.Lock()
+	b.saveErr, b.gate = nil, gate
+	b.mu.Unlock()
+	h.click(zh.CommonRetry())
+	h.tt.Frame()
+	if h.a.syncView.saving == "" {
+		t.Fatal("点重试没有再存一次")
+	}
+	if hasLabel(h, zh.CommonRetry()) {
+		t.Fatal("重试已发出，报错行和「重试」还留在界面上")
+	}
+	close(gate)
+	h.until("重试存好", func() bool {
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
+	})
+}

@@ -29,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$AppDir = [IO.Path]::GetFullPath((Join-Path $RepoRoot 'internal\app'))
 $WorkRoot = [IO.Path]::GetFullPath((Join-Path $RepoRoot '.claude\work\home-gpu'))
 $RunRoot = [IO.Path]::GetFullPath((Join-Path $WorkRoot ('run-' + $Label)))
 $MyGoCopy = [IO.Path]::GetFullPath((Join-Path $WorkRoot 'mygo'))
@@ -151,7 +152,7 @@ try {
                     (Join-Path $MyGoCopy 'ui\tester.go') = $GeneratedTester
                     (Join-Path $MyGoCopy 'ui\sukimi_gpu_bridge.go') = $GeneratedBridge
                     (Join-Path $MyGoCopy 'internal\gpu\d3d11\sukimi_gpu_overlay.go') = $GeneratedD3D
-                    (Join-Path $RepoRoot 'zz_homegpu_overlay_test.go') = $GeneratedProbe
+                    (Join-Path $AppDir 'zz_homegpu_overlay_test.go') = $GeneratedProbe
                 }
             }
             Write-Utf8Lf $Overlay ($overlayMap | ConvertTo-Json -Depth 5)
@@ -170,7 +171,7 @@ try {
             Push-Location $RepoRoot
             try {
                 $env:GOWORK = 'off'
-                & $Go test -c -modfile $GeneratedMod -overlay $Overlay -o $TestBinary .
+                & $Go test -c -modfile $GeneratedMod -overlay $Overlay -o $TestBinary ./internal/app
                 if ($LASTEXITCODE -ne 0) {
                     throw "构建测试二进制失败"
                 }
@@ -185,7 +186,7 @@ try {
     if (Test-Path -LiteralPath $Jsonl) {
         Remove-Item -LiteralPath $Jsonl
     }
-    Push-Location $RepoRoot
+    Push-Location $AppDir
     try {
         & $TestBinary '-test.run=^TestHomeGPUProbe$' '-test.v'
         $testExit = $LASTEXITCODE

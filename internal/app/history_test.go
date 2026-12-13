@@ -1,0 +1,194 @@
+package app
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
+)
+
+// 假数据默认阅读状态：作品 1 至第 2 话第 3 页，作品 2 读完前 2 话，作品 3 至第 1 话第 3 页。
+func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
+	t.Helper()
+	// 假数据的阅读时间是相对现在往前推 7 / 14 / 21 小时，从墙钟起跑时凌晨全落进「昨天」；定在当天中午。
+	y, mo, d := time.Now().Date()
+	h := newHarnessAt(t, "NONE", nil, "", nil, time.Date(y, mo, d, 12, 0, 0, 0, time.Local))
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
+	h.a.cfg.Reading = "ltr"
+	if setup != nil {
+		setup(h.fake)
+	}
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavHistory())
+	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading })
+	return h
+}
+
+func historyShown(h *harness) []string {
+	var out []string
+	for _, g := range h.a.history.build(testerNow(h.tt)).days {
+		for _, r := range g.entries {
+			out = append(out, "m"+itoa(r.r.manga)+":"+itoa(r.r.id))
+		}
+	}
+	return out
+}
+
+func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
+	h := historyHarness(t, nil)
+	want := []string{"m1:1002", "m2:2002", "m3:3001"}
+	if got := historyShown(h); !slices.Equal(got, want) {
+		t.Errorf("历史 %q，应为 %q", got, want)
+	}
+	// 第二行只写话名与进度，时间和「这天还读了」落到小字一行
+	for _, s := range []string{joinDot("第 2 话", zh.HistoryReadPage(3)), joinDot("第 2 话", zh.HistoryFinished())} {
+		if !h.tt.HasText(s) {
+			t.Errorf("没有显示「%s」；界面文字 %q", s, h.tt.Texts())
+		}
+	}
+	if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasSuffix(x, " · "+zh.HistoryReadMore(1)) }) {
+		t.Errorf("小字一行没有「时间 · %s」；界面文字 %q", zh.HistoryReadMore(1), h.tt.Texts())
+	}
+	h.tt.Click(zh.HistoryUnfinished())
+	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
+		t.Errorf("未读完 %q", got)
+	}
+	h.tt.Click(zh.CommonAll())
+	h.typeInto(zh.HistorySearch(), "作品 3")
+	h.tt.Frame()
+	if got := historyShown(h); !slices.Equal(got, []string{"m3:3001"}) {
+		t.Errorf("搜索后 %q", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if h.a.history.query != "" {
+		t.Error("Esc 没有清除搜索")
+	}
+}
+
+func TestHistoryRespectsWebHidden(t *testing.T) {
+	far := int64(4_000_000_000)
+	h := historyHarness(t, func(f *apitest.Server) {
+		f.Hidden = map[int]int64{apitest.ChapterID(2, 1): far, apitest.ChapterID(2, 2): far}
+	})
+	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
+		t.Errorf("移除过的还在：%q", got)
+	}
+	h = historyHarness(t, func(f *apitest.Server) {
+		f.Hidden = map[int]int64{apitest.ChapterID(2, 2): far}
+		f.NoUser = true
+	})
+	if got := historyShown(h); len(got) != 3 {
+		t.Errorf("查不到账号时 %q", got)
+	}
+}
+
+func TestHistoryContinueAndBack(t *testing.T) {
+	h := historyHarness(t, nil)
+	h.click("虚构作品 1")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到历史", func() bool { return h.a.screen == screenMain && h.a.section == sectionHistory })
+}
+
+func TestHistoryMenuOpensDetailAndReturns(t *testing.T) {
+	h := historyHarness(t, nil)
+	if err := h.tt.RightClick("虚构作品 3"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	if !h.tt.HasText(zh.HistoryHide()) {
+		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
+	}
+	h.click(zh.CommonViewDetails())
+	h.until("详情页", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
+	})
+	if h.a.menu != nil {
+		t.Error("选了一项菜单还开着")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到历史", func() bool { return h.a.section == sectionHistory && h.a.detail == nil })
+}
+
+func TestHistoryMenuClosesOnEscape(t *testing.T) {
+	h := historyHarness(t, nil)
+	if err := h.tt.RightClick("虚构作品 1"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if h.a.menu != nil {
+		t.Error("Esc 没有关掉菜单")
+	}
+}
+
+func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
+	heavyTest(t)
+	h := historyHarness(t, nil)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 1")); !ok {
+		t.Error("没读完的没有继续阅读按钮")
+	}
+	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 2")); ok {
+		t.Error("读完的也有继续阅读按钮")
+	}
+	h.click(zh.FeedDetailsFor("虚构作品 3"))
+	h.until("详情页", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
+	})
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if f := h.a.flight; h.a.section != sectionHistory || f == nil || f.section != sectionHistory || f.to.W != feedCoverW {
+		t.Fatalf("封面没飞回历史：%v %+v", h.a.section, f)
+	}
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	if h.a.flight != nil {
+		t.Error("飞完了还留着")
+	}
+}
+
+func TestHistoryHoverRemove(t *testing.T) {
+	h := historyHarness(t, nil)
+	h.click(zh.HistoryHideTitle("虚构作品 3"))
+	h.until("移除", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
+}
+
+// 历史页开着时别处改了进度：标记陈旧后当场重取，不等离开再回来。
+func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
+	h := historyHarness(t, nil)
+	reqs := h.fake.Requests("History")
+	c := h.fake.ChapterState(apitest.ChapterID(2, 3))
+	c.LastReadAt, c.LastPage = testerNow(h.tt).Add(time.Minute).Unix(), 1
+	h.fake.SetChapter(c.ID, c)
+	h.post(func() {
+		h.a.changes.Change = backend.Change{Manga: []int{2}}
+		h.a.applyChanges()
+	})
+	h.until("重取历史", func() bool {
+		return h.fake.Requests("History") > reqs && !h.a.history.loading && slices.Contains(historyShown(h), "m2:2003")
+	})
+}
+
+// 历史页开着过零点：「今天」改称「昨天」，不等重开页面。
+func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
+	h := historyHarness(t, nil)
+	h.settle()
+	if !h.hasTextLike(zh.FormatToday(), "") {
+		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+	}
+	now := testerNow(h.tt)
+	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
+	h.tt.Frame()
+	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
+		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+	}
+}

@@ -1,0 +1,165 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MERURUXD/shiki"
+	"github.com/MERURUXD/shiki/client"
+	"github.com/MERURUXD/shiki/shikitest"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+)
+
+// freshShiki 起一台还没有账号的 Shiki，返回地址与数据目录里的初始化令牌。
+func freshShiki(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+	dir := t.TempDir()
+	s, err := shiki.New(context.Background(), shiki.Options{DataDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(func() {
+		s.CloseStreams()
+		ts.Close()
+		s.Close()
+	})
+	tok, err := os.ReadFile(filepath.Join(dir, shiki.SetupTokenFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ts, strings.TrimSpace(string(tok))
+}
+
+// 连上还没有账号的 Shiki：去初始化页建第一个管理员；令牌不对、两遍密码不同时说明，输入发出即清。
+func TestShikiFirstRunSetup(t *testing.T) {
+	ts, token := freshShiki(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(1100), float32(1000))
+	h.url = ts.URL
+	h.connect()
+	h.until("初始化页", func() bool { return h.a.screen == screenSetup && !h.a.busy && h.tt.HasText(zh.AuthSetupTitle()) })
+
+	fill := func(tok, pw, again string) {
+		t.Helper()
+		h.typeInto(zh.AuthSetupToken(), tok)
+		h.a.username = "管理员甲"
+		h.typeInto(zh.AuthPassword(), pw)
+		h.typeInto(zh.AuthPasswordAgain(), again)
+		h.click(zh.AuthSetupSubmit())
+	}
+	fill(token, "secret-pass-1", "secret-pass-2")
+	if !h.tt.HasText(zh.AuthPasswordMismatch()) || h.a.password != "" || h.a.password2 != "" || h.a.setupToken != "" {
+		t.Fatal("两遍密码不同时没说明，或没清掉输入")
+	}
+	fill("wrong-token", "secret-pass-1", "secret-pass-1")
+	h.until("令牌不对", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthSetupBadToken()) })
+	fill(token, "secret-pass-1", "secret-pass-1")
+	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	if _, err := h.store.Load(); err != nil {
+		t.Fatal("初始化后没存令牌")
+	}
+	c := client.New(ts.URL, nil)
+	if _, err := c.Login(context.Background(), "管理员甲", "secret-pass-1"); err != nil {
+		t.Fatalf("建好的管理员登不上：%v", err)
+	}
+}
+
+// 改自己的密码：当前密码不对时就地说；改成了回登录页说明要重新登录，新密码登得上。
+func TestShikiChangePassword(t *testing.T) {
+	s := shikitest.Start(t)
+	s.AddUser("读者乙", "reader-pass-1")
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(testerW), float32(1600))
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin("读者乙", "reader-pass-1")
+	openSettingsTab(h, tabServer)
+	h.until("账号一节", func() bool { return h.tt.HasText(zh.SettingsChangePassword()) })
+	if h.tt.HasText(zh.SettingsUsers()) {
+		t.Error("普通账号不该看到账号管理")
+	}
+	h.click(zh.SettingsChangePasswordAction())
+	h.tt.Frame()
+	h.typeInto(zh.SettingsCurrentPassword(), "nope-nope-1")
+	h.typeInto(zh.SettingsNewPassword(), "reader-pass-2")
+	h.typeInto(zh.AuthPasswordAgain(), "reader-pass-2")
+	h.click(zh.SettingsActionSave())
+	h.until("当前密码不对", func() bool { return h.tt.HasText(zh.SettingsCurrentPasswordWrong()) })
+	if v := h.a.accounts; v.current != "" || v.next != "" || v.again != "" {
+		t.Fatal("发出后没清掉密码")
+	}
+	h.typeInto(zh.SettingsCurrentPassword(), "reader-pass-1")
+	h.typeInto(zh.SettingsNewPassword(), "reader-pass-2")
+	h.typeInto(zh.AuthPasswordAgain(), "reader-pass-2")
+	h.click(zh.SettingsActionSave())
+	h.until("回登录页", func() bool { return h.a.screen == screenLogin && h.tt.HasText(zh.AuthPasswordChanged()) })
+	if _, err := h.store.Load(); err == nil {
+		t.Fatal("旧令牌还留着")
+	}
+	act(func() { h.a.username = "" })()
+	h.shikiLogin("读者乙", "reader-pass-2")
+}
+
+// 管理员管账号：新建、重置别人的密码、确认后删除；自己那行不给删。
+func TestShikiUserManagement(t *testing.T) {
+	s := shikitest.Start(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.Resize(float32(testerW), float32(1800))
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	openSettingsTab(h, tabServer)
+	h.until("账号管理", func() bool { return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(zh.SettingsNewUser()) })
+
+	h.a.accounts.newName = "读者丙"
+	h.typeInto(zh.AuthPassword(), "short")
+	h.click(zh.SettingsCreateUser())
+	h.until("密码太短", func() bool { return h.tt.HasText(zh.AuthPasswordTooShort("8")) })
+	h.typeInto(zh.AuthPassword(), "reader-pass-1")
+	h.click(zh.SettingsCreateUser())
+	h.until("新账号列出", func() bool { return !h.a.accounts.busy && h.tt.HasText("读者丙") && h.a.accounts.newName == "" })
+	s.Login("读者丙", "reader-pass-1")
+
+	hoverRow(h, "读者丙")
+	h.click(zh.SettingsResetPassword())
+	h.tt.Frame()
+	h.typeInto(zh.SettingsNewPasswordFor("读者丙"), "reader-pass-9")
+	h.click(zh.SettingsActionSave())
+	h.until("重置完", func() bool { return !h.a.accounts.busy && h.a.accounts.resetFor == 0 && !h.a.accounts.loading })
+	s.Login("读者丙", "reader-pass-9")
+
+	hoverRow(h, "读者丙")
+	h.click(zh.SettingsDeleteUser("读者丙"))
+	h.until("确认删除", func() bool { return h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丙")) })
+	h.click(zh.SettingsActionDelete())
+	h.until("删掉了", func() bool { return !h.a.accounts.busy && !h.a.accounts.loading && !h.tt.HasText("读者丙") })
+
+	hoverRow(h, shikitest.AdminName)
+	if h.tt.HasText(zh.SettingsResetPassword()) {
+		t.Error("自己那行不该给重置和删除")
+	}
+}
+
+// 已登录上、只是本机没存下令牌（初始化后）：照常进主界面，提示条说下次要重新登录。
+func TestSignedInWithWarningEntersMain(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.a.signIn(func(ctx context.Context, s backend.Conn) error {
+		if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
+			return err
+		}
+		return signedIn{errors.New("凭据管理器不可用")}
+	}, func(error) catalogError { t.Fatal("不该按失败处理"); return nil })
+	h.until("进主界面并提示", func() bool {
+		return h.a.screen == screenMain && h.tt.HasText(zh.AuthTokenNotSaved("凭据管理器不可用"))
+	})
+}

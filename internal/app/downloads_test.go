@@ -1,0 +1,262 @@
+package app
+
+import (
+	"image/color"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
+)
+
+func init() { downloadsPoll = 20 * time.Millisecond }
+
+func TestDownloadsGroupedAndRefreshed(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavDownloads())
+	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	// 失败逐话一格；下载中与排队并为「队列」，按作品归拢：作品 1 只剩下载中的一话，作品 2、3 各两话
+	var got []string
+	for _, r := range h.a.downloads.listRows(1) {
+		switch r.kind {
+		case 1:
+			got = append(got, string(r.state)+":"+itoa(r.count))
+		case 2:
+			k := r.cells[0]
+			got = append(got, "m"+itoa(k.manga)+"×"+itoa(len(h.a.downloads.chapters(k))))
+		}
+	}
+	if want := "error:1 m1×1 queued:5 m1×1 m2×2 m3×2"; joinWords(got) != want {
+		t.Errorf("分组 %q，应为 %q", joinWords(got), want)
+	}
+	if !h.tt.HasText(zh.DownloadsStatusDownloading(1) + " · " + zh.DownloadsStatusQueued(4) + " · " + zh.DownloadsStatusFailed(1)) {
+		t.Errorf("状态行不对；界面文字 %q", h.tt.Texts())
+	}
+	if !h.tt.HasText(zh.NavPendingDownloads(5)) {
+		t.Error("侧栏「下载」后面没有话数")
+	}
+	q := apitest.FakeQueue(3)
+	q[2].State = "FINISHED"
+	h.fake.SetQueue(q)
+	h.until("重取", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
+}
+
+func TestDownloadsEnglishQueueBehavior(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavDownloads())
+	h.until("downloads queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.tt.SetLocale("en")
+	h.a.shell.locale = func() string { return "en" }
+
+	for _, text := range []string{
+		"Failed",
+		"Queue",
+		"1 chapter downloading · 4 chapters queued · 1 chapter failed",
+		"Download failed after 3 retries",
+	} {
+		if !h.tt.HasText(text) {
+			t.Errorf("English download queue is missing %q; text %q", text, h.tt.Texts())
+		}
+	}
+	if got := h.a.downloads.listRows(1)[1]; got.state != backend.DownloadFailed || got.count != 1 {
+		t.Fatalf("first download group = %+v, want one failed chapter", got)
+	}
+	h.click("More")
+	if !h.tt.HasText("Clear queue (4 chapters)") || !h.tt.HasText("Retry all failed downloads") {
+		t.Fatalf("English download menu is incomplete; text %q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+
+	h.click("Pause all")
+	waitDownload(h, "Downloads paused")
+	if !h.tt.HasText("Resume all") {
+		t.Fatalf("paused English queue has no resume action; text %q", h.tt.Texts())
+	}
+	h.click("Resume all")
+	waitDownload(h, "Downloads resumed")
+	if !h.tt.HasText("Pause all") {
+		t.Fatalf("resumed English queue has no pause action; text %q", h.tt.Texts())
+	}
+
+	h.fake.SetQueue([]apitest.Download{})
+	h.until("empty English download queue", func() bool {
+		return len(h.a.downloads.queue) == 0 && h.tt.HasText("Nothing to download")
+	})
+	if !h.tt.HasText("Select chapters on a manga page and choose Download to add them here.") {
+		t.Fatalf("English empty queue has no guidance; text %q", h.tt.Texts())
+	}
+}
+
+func joinWords(s []string) string {
+	out := ""
+	for i, w := range s {
+		if i > 0 {
+			out += " "
+		}
+		out += w
+	}
+	return out
+}
+
+// 下载命令在书库等页面结束后，轮询链要接着排，不然首页与更新页的下载状态会冻住。
+func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
+	oldPoll, oldIdle := downloadsPoll, downloadsIdlePoll
+	downloadsPoll, downloadsIdlePoll = 5*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { downloadsPoll, downloadsIdlePoll = oldPoll, oldIdle })
+
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Queue = []apitest.Download{}
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.click(zh.NavDownloads())
+	h.until("下载页", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	q := h.a.downloads
+	h.click(zh.NavLibrary())
+	h.until("书库页", func() bool { return h.a.section == sectionLib })
+
+	// 命令结束后（不在下载页）由产品自己排下一次：这里只驱动产品的 scheduleDownloads
+	q.loading, q.command, q.err = false, nil, nil
+	before := h.fake.Requests("Downloads")
+	h.a.scheduleDownloads(q)
+	h.until("离开下载页后按到点再取一次", func() bool { return h.fake.Requests("Downloads") > before })
+}
+
+// 下载页封面和别处一样走 NSFW 模糊：标了的作品、整源标了且不在书库的作品都模糊，Shift + H 临时显示后看清。
+func TestDownloadsCoverBlursNSFW(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	checker := makeTestPNG(t, func(x, y int) color.RGBA {
+		if (x/2+y/2)%2 == 0 {
+			return color.RGBA{255, 255, 255, 255}
+		}
+		return color.RGBA{0, 0, 0, 255}
+	})
+	h.fake.CoverImage = func(int) []byte { return checker }
+	// 假作品 1 手动标 NSFW；作品 2 属于图源 3，整源标 NSFW；作品 3 没标
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
+	h.fake.SetQueue([]apitest.Download{
+		{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "QUEUED"},
+		{Manga: 2, Chapter: apitest.ChapterID(2, 1), State: "QUEUED"},
+		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "QUEUED"},
+	})
+	h.connect()
+	h.until("书库和标记", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
+	// 作品 2 拿出书库，只能靠下载队列带回的图源判断
+	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
+	delete(h.a.strays, 2)
+	h.a.libraryRev++
+	h.click(zh.NavDownloads())
+	h.until("封面", func() bool {
+		if h.a.downloads == nil || !h.a.downloads.loaded {
+			return false
+		}
+		for _, id := range []int{1, 2, 3} {
+			if m := h.a.mangaRef(id, "", ""); m.image == nil {
+				return false
+			}
+		}
+		return true
+	})
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	// 封面在标题左边：36×50，与文字列隔 14，文字列在 60 高的行里居中
+	sharp := func(title string) int {
+		r, ok := h.tt.Find(title)
+		if !ok {
+			t.Fatalf("找不到 %q；界面文字 %q", title, h.tt.Texts())
+		}
+		img := h.tt.Image()
+		s := h.a.scale
+		x0, x1 := int((r.X-14-36+4)*s), int((r.X-14-4)*s)
+		y0, y1 := int((r.Y)*s), int((r.Y+35)*s)
+		sum := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				a, b := img.RGBAAt(x, y), img.RGBAAt(x+1, y)
+				sum += max(int(a.R), int(b.R)) - min(int(a.R), int(b.R))
+			}
+		}
+		return sum
+	}
+	h.settle()
+	clean := sharp("虚构作品 3")
+	if clean == 0 {
+		t.Fatal("没标的封面没画出来")
+	}
+	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
+		if got := sharp(title); got*4 > clean {
+			t.Errorf("%s 的下载封面没模糊：锐度 %d，清晰的是 %d", title, got, clean)
+		}
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
+		if got := sharp(title); got*2 < clean {
+			t.Errorf("Shift + H 后 %s 的下载封面还模糊：锐度 %d，清晰的是 %d", title, got, clean)
+		}
+	}
+}
+
+// 同作品多话归拢成一格：展开看到各话；整部置顶保持原先后挪到队首，全部移出只动这部；
+// 失败多于一话时组标题旁能一起重试；宽窗口两格并排。
+func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
+	h := downloadHarness(t)
+	group := func(manga, n int) string { return zh.DownloadsGroupAccessible(apitest.FakeManga(manga).Title, n) }
+	sub := downloadRowLabel(apitest.Download{Manga: 3, Chapter: 3002, State: "QUEUED"})
+	if _, ok := h.tt.Find(sub); ok {
+		t.Fatal("作品格没展开就露出了子行")
+	}
+	h.click(group(3, 2))
+	h.until("展开", func() bool { _, ok := h.tt.Find(sub); return ok })
+
+	h.tt.Resize(2048, 1000)
+	h.settle()
+	single, _ := h.tt.Find(downloadRowLabel(apitest.Download{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}))
+	beside, _ := h.tt.Find(group(2, 2))
+	if beside.X <= single.X+single.W/2 || max(beside.Y-single.Y, single.Y-beside.Y) > 1 {
+		t.Errorf("宽窗口里作品 2 没排在作品 1 右边：%+v 与 %+v", beside, single)
+	}
+	h.tt.Resize(1280, 820)
+	h.settle()
+
+	if err := h.tt.RightClick(group(3, 2)); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.DownloadsMoveAllToTop())
+	waitDownload(h, zh.DownloadsCommandTopSuccess())
+	if got := queueIDs(h.fake.DownloadQueue()); !slices.Equal(got[:2], []int{3001, 3002}) {
+		t.Fatalf("整部置顶后队列 %v，应以 3001、3002 开头", got)
+	}
+
+	if err := h.tt.RightClick(group(2, 2)); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.DownloadsRemoveAllFromQueue())
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
+	if got := queueIDs(h.fake.DownloadQueue()); slices.Contains(got, 2001) || slices.Contains(got, 2002) || !slices.Contains(got, 3001) {
+		t.Fatalf("全部移出后队列 %v", got)
+	}
+
+	h.fake.SetQueue([]apitest.Download{
+		{Manga: 1, Chapter: 1001, State: "ERROR"},
+		{Manga: 2, Chapter: 2001, State: "ERROR"},
+		{Manga: 3, Chapter: 3001, State: "QUEUED"},
+	})
+	h.until("两话失败", func() bool { return h.tt.HasText(zh.DownloadsRetryAllFailed()) })
+	h.click(zh.DownloadsRetryAllFailed())
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) {
+		t.Fatal("一起重试后仍有失败组")
+	}
+}

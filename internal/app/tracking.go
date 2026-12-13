@@ -1,0 +1,280 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+type trackingLoad struct {
+	loading, loaded bool
+	message         string
+	version         uint64
+}
+
+type trackSearchState struct {
+	trackingLoad
+	query string
+	items []backend.TrackSearchResult
+}
+
+type mangaTracking struct {
+	trackingLoad
+	records      []backend.Track
+	searches     map[int]*trackSearchState
+	queue        []trackCommand
+	running      bool
+	confirmation *trackRemoval
+	result       trackingResult
+}
+
+type trackingResult struct {
+	changed int
+	message string
+}
+
+type trackingState struct {
+	loading, loaded bool
+	version         uint64
+	problem         error
+	discovering     int
+	loggingOut      int // 正在退出登录的网站
+	trackers        []backend.Tracker
+	mangas          map[int]*mangaTracking
+}
+
+func (a *app) trackingData() *trackingState {
+	if a.tracking == nil {
+		a.tracking = &trackingState{mangas: map[int]*mangaTracking{}}
+	}
+	return a.tracking
+}
+
+func (a *app) mangaTracking(id int) *mangaTracking {
+	t := a.trackingData()
+	if t.mangas[id] == nil {
+		t.mangas[id] = &mangaTracking{searches: map[int]*trackSearchState{}}
+	}
+	return t.mangas[id]
+}
+
+// trackerNotice 说这个网站还不能用、到哪登录：能在这台登录的（backend.TrackerLogins）指到设置，否则到网页版。
+func trackerNotice(s backend.Conn, t backend.Tracker) error {
+	_, here := s.(backend.TrackerLogins)
+	switch {
+	case t.TokenExpired && here:
+		return catalogError(locales.Messages.TrackingReauthInSettings)
+	case t.TokenExpired:
+		return catalogError(locales.Messages.TrackingReauth)
+	case !t.LoggedIn && here:
+		return catalogError(locales.Messages.TrackingSignInInSettings)
+	case !t.LoggedIn:
+		return catalogError(locales.Messages.TrackingSignInOnWeb)
+	}
+	return nil
+}
+
+func usableTracker(s backend.Conn, trackers []backend.Tracker, id int) (backend.Tracker, error) {
+	for _, t := range trackers {
+		if t.ID == id {
+			if notice := trackerNotice(s, t); notice != nil {
+				return t, notice
+			}
+			return t, nil
+		}
+	}
+	return backend.Tracker{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
+}
+
+// incomplete 把服务端没确认的结果换成这一步的说法。
+func incomplete(err error, msg catalogError) error {
+	if errors.Is(err, backend.ErrIncomplete) {
+		return msg
+	}
+	return err
+}
+
+type trackerListError struct{ cause error }
+
+func (e trackerListError) Error() string { return e.text(locales.In("")) }
+func (e trackerListError) Unwrap() error { return e.cause }
+func (e trackerListError) text(m locales.Messages) string {
+	return m.TrackingTrackersLoadError(errorDetail(m, e.cause))
+}
+
+func (a *app) loadTrackers() {
+	if a.conn == nil {
+		return
+	}
+	t := a.trackingData()
+	t.version++
+	v := t.version
+	t.loading, t.problem = true, nil
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		trackers, err := s.Trackers(ctx)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingTrackerList)
+		return func() {
+			if t.version != v {
+				return
+			}
+			t.loading = false
+			if err != nil {
+				t.problem = trackerListError{err}
+				return
+			}
+			t.trackers, t.loaded = trackers, true
+		}
+	})
+}
+
+func (a *app) loadMangaTracks(id int) {
+	if a.conn == nil || id <= 0 {
+		return
+	}
+	m := a.mangaTracking(id)
+	if m.running || len(m.queue) > 0 {
+		return
+	}
+	m.version++
+	v := m.version
+	m.loading, m.message = true, ""
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		records, err := s.Tracks(ctx, id)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
+		return func() {
+			if m.version != v {
+				return
+			}
+			m.loading = false
+			if err != nil {
+				m.message = a.messages().TrackingRecordsLoadError(errorDetail(a.messages(), err))
+				return
+			}
+			m.records, m.loaded = records, true
+		}
+	})
+}
+
+func (a *app) searchTracker(mangaID, trackerID int, query string) {
+	if a.conn == nil || mangaID <= 0 {
+		return
+	}
+	m := a.mangaTracking(mangaID)
+	search := m.searches[trackerID]
+	if search == nil {
+		search = &trackSearchState{}
+		m.searches[trackerID] = search
+	}
+	search.version++
+	v := search.version
+	search.query = strings.TrimSpace(query)
+	search.loading, search.message = false, ""
+	if search.query == "" {
+		search.items, search.loaded = nil, false
+		return
+	}
+	if _, err := usableTracker(a.conn, a.trackingData().trackers, trackerID); err != nil {
+		search.message = errorDetail(a.messages(), err)
+		return
+	}
+	search.loading = true
+	q, s, ctx := search.query, a.conn, a.sessionCtx
+	a.later(func() func() {
+		items, err := s.SearchTracker(ctx, trackerID, q)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingSearchResults)
+		return func() {
+			if search.version != v {
+				return
+			}
+			search.loading = false
+			if err != nil {
+				search.message = a.messages().TrackingSearchError(errorDetail(a.messages(), err))
+				return
+			}
+			search.items, search.loaded = items, true
+		}
+	})
+}
+
+type trackPatch struct {
+	status          *int
+	lastChapterRead *float64
+	score           *string
+	private         *bool
+}
+
+type trackRemoval struct {
+	recordID     int
+	deleteRemote bool
+}
+
+func (a *app) askUnbindTrack(mangaID, recordID int) {
+	m := a.mangaTracking(mangaID)
+	if slices.ContainsFunc(m.records, func(r backend.Track) bool { return r.ID == recordID }) {
+		m.confirmation = &trackRemoval{recordID: recordID}
+	}
+}
+
+func (a *app) cancelUnbindTrack(mangaID int) {
+	a.mangaTracking(mangaID).confirmation = nil
+}
+
+func (a *app) askDeleteRemoteTrack(mangaID int) {
+	m := a.mangaTracking(mangaID)
+	if m.confirmation == nil {
+		return
+	}
+	for _, r := range m.records {
+		if r.ID == m.confirmation.recordID {
+			t, err := usableTracker(a.conn, a.trackingData().trackers, r.TrackerID)
+			if err == nil && t.SupportsDeletion {
+				m.confirmation = &trackRemoval{recordID: r.ID, deleteRemote: true}
+				return
+			}
+		}
+	}
+	m.result = trackingResult{message: a.messages().TrackingCannotDelete()}
+}
+
+func (a *app) confirmUnbindTrack(mangaID int, confirmation *trackRemoval) {
+	m := a.mangaTracking(mangaID)
+	if confirmation == nil || m.confirmation != confirmation {
+		return
+	}
+	m.confirmation = nil
+	a.enqueueTrack(mangaID, trackCommand{kind: trackUnbind, recordID: confirmation.recordID, deleteRemote: confirmation.deleteRemote})
+}
+
+func (a *app) bindTrack(mangaID, trackerID int, remoteID string, keywords []string, private *bool) {
+	a.enqueueTrack(mangaID, trackCommand{kind: trackBind, trackerID: trackerID, remoteID: remoteID, keywords: slices.Clone(keywords), private: copyTrackValue(private)})
+}
+
+func (a *app) updateTrack(mangaID, recordID int, patch trackPatch) {
+	patch = trackPatch{copyTrackValue(patch.status), copyTrackValue(patch.lastChapterRead), copyTrackValue(patch.score), copyTrackValue(patch.private)}
+	a.enqueueTrack(mangaID, trackCommand{kind: trackUpdate, recordID: recordID, patch: patch})
+}
+
+func copyTrackValue[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func (a *app) fetchTrack(mangaID, recordID int) {
+	a.enqueueTrack(mangaID, trackCommand{kind: trackFetch, recordID: recordID})
+}
+
+func (a *app) pushTrackProgress(mangaID int) {
+	a.enqueueTrack(mangaID, trackCommand{kind: trackPush})
+}
+
+func (a *app) pullTrackProgress(mangaID int) {
+	a.enqueueTrack(mangaID, trackCommand{kind: trackPull})
+}
