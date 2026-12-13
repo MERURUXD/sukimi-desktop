@@ -3259,6 +3259,7 @@
   "filterClearGroup": "清除{title}",
   "filterOpenRow": "{name}：{value}，打开",
   "filterValueSeparator": "、",
+  "filterValueNeutral": "{name}不限",
   "labCatalogGroup": "组件目录",
   "labSearchPlaceholder": "筛选组件类别…",
   "labSearchLabel": "筛选组件类别",

@@ -2306,6 +2306,7 @@
   "filterClearGroup": "Clear {title}",
   "filterOpenRow": "{name}: {value}, open",
   "filterValueSeparator": ", ",
+  "filterValueNeutral": "{name}: any",
   "labCatalogGroup": "Catalog",
   "labSearchPlaceholder": "Filter categories…",
   "labSearchLabel": "Filter categories",

@@ -332,10 +332,14 @@ func sourceFilterSummary(p *sourcePage, m locales.Messages, f sourceFilter, key 
 				parts = append(parts, "−"+f.name)
 			}
 		case sourceFilterTriState:
-			if v.tri == backend.TriExclude {
+			switch v.tri {
+			case backend.TriExclude:
 				parts = append(parts, "−"+f.name)
-			} else if v.tri == backend.TriInclude {
+			case backend.TriInclude:
 				parts = append(parts, f.name)
+			default:
+				// 图源默认包含或排除、改回不限也算改过，一级要看得出、二级也要能清除
+				parts = append(parts, m.FilterValueNeutral(f.name))
 			}
 		case sourceFilterSelect:
 			parts = append(parts, f.options[v.index])

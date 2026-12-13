@@ -158,6 +158,28 @@ func TestSourceFilterGroupDrillsAndClears(t *testing.T) {
 	h.until("关掉", func() bool { return !p.filters.editing })
 }
 
+// 图源默认包含的三态改回不限也是改过：一级的分组行写出来，二级能清除。
+func TestSourceFilterGroupNeutralOverrideCounts(t *testing.T) {
+	h, p := sourcePanelHarnessWith(t, []map[string]any{
+		{"__typename": "GroupFilter", "name": "题材", "filters": []map[string]any{
+			{"__typename": "TriStateFilter", "name": "热血", "triStateDefault": "INCLUDE"},
+		}},
+		{"__typename": "SortFilter", "name": "顺序", "values": []string{"编号"}, "sortDefault": nil},
+	})
+	h.click(zh.FilterOpenRow("题材", zh.BrowseFilterAny()))
+	h.click(zh.BrowseTriStateIncluded("热血"))
+	h.click(zh.BrowseTriStateExcluded("热血"))
+	h.until("改回不限", func() bool { v, ok := p.filters.draft["0.0"]; return ok && v.tri == backend.TriIgnore })
+	if !hasLabel(h, zh.FilterClearGroup("题材")) {
+		t.Fatal("改回不限后二级没有清除")
+	}
+	h.click(zh.FilterBack())
+	h.until("一级", func() bool { return hasLabel(h, zh.FilterOpenRow("题材", zh.FilterValueNeutral("热血"))) })
+	h.click(zh.FilterOpenRow("题材", zh.FilterValueNeutral("热血")))
+	h.click(zh.FilterClearGroup("题材"))
+	h.until("清掉", func() bool { _, ok := p.filters.draft["0.0"]; return !ok })
+}
+
 func hasLabel(h *harness, label string) bool {
 	_, ok := h.tt.Find(label)
 	return ok

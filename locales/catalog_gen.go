@@ -26663,6 +26663,18 @@ func (msgs Messages) FilterValueSeparator() string {
 	return Catalog.Format(msgs.locale, "filterValueSeparator", nil)
 }
 
+// FilterValueNeutral says "{name}不限"
+// in the language the app shows.
+func FilterValueNeutral(name string) string {
+	return i18n.Say(func(l string) string { return In(l).FilterValueNeutral(name) })
+}
+
+// FilterValueNeutral says "{name}不限"
+// in the language of msgs.
+func (msgs Messages) FilterValueNeutral(name string) string {
+	return Catalog.Format(msgs.locale, "filterValueNeutral", map[string]any{"name": name})
+}
+
 // LabCatalogGroup says "组件目录"
 // in the language the app shows.
 func LabCatalogGroup() string {
