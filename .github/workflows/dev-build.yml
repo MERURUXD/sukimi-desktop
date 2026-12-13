@@ -142,32 +142,10 @@ jobs:
           cd ..
           files=(dist/*)
 
+          # 说明只留提交和构建，方便看出页面上是哪一次的文件
           subject=$(git log -1 --format=%s)
-          built=$(date -u '+%Y-%m-%d %H:%M UTC')
           title="Dev Build #${BUILD} (${GITHUB_SHA::7})"
-          {
-            echo "滚动构建：main 每次更新后自动重建并替换本页文件，不是正式版本。"
-            echo
-            echo "- 提交：${GITHUB_SHA::7} ${subject}"
-            echo "- 构建：[#${BUILD}](${RUN_URL})，${built}"
-            echo
-            echo "| 文件 | 平台 |"
-            echo "| --- | --- |"
-            for f in "${files[@]}"; do
-              n=$(basename "$f")
-              case "$n" in
-                *-windows-amd64-setup.exe) p="Windows x64 安装包" ;;
-                *-windows-amd64-portable.zip) p="Windows x64 免安装" ;;
-                *-macos-arm64.dmg) p="macOS Apple Silicon" ;;
-                SHA256SUMS.txt) p="SHA-256 校验和" ;;
-                *) p="" ;;
-              esac
-              echo "| \`$n\` | $p |"
-            done
-            echo
-            echo "未签名：Windows 可能弹出 SmartScreen 提示；macOS 为临时签名，首次打开要在 Finder 里右键选「打开」，桌面小组件也不会出现。"
-            echo "应用内显示的版本号与正式版相同，以文件名里的构建号和提交区分；与正式版共用配置与数据。"
-          } > notes.md
+          printf '%s\n' "${GITHUB_SHA::7} ${subject}" "" "[#${BUILD}](${RUN_URL})" > notes.md
 
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             # 先传新文件再移标签，中途失败时页面上仍有能用的文件
