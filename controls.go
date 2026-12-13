@@ -98,6 +98,8 @@ type capsuleTabsOpts struct {
 	TrailingCount bool
 	// Fill 让各段等分容器宽度（面板里一行只放这一个控件时），默认按文字宽。
 	Fill bool
+	// FitText 配合 Fill：各段先按文字宽，再平分剩下的宽，长的译文不会被等分挤出省略号。
+	FitText bool
 }
 
 // splitTrailingCount 拆出标签末尾以空格隔开的数字（可带千分位），拆不出时 count 为空。
@@ -519,7 +521,10 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			i, lbl := i, lbl
 			// 轨道被允许收缩时段跟着收，字按省略号截断
 			seg := parts.Segment().Style(style.Padding(0, tm.padX), style.Radius(segR), style.Align(style.Center), style.Justify(style.Center), style.MinWidth(0), style.Shrink(1))
-			if opts.Fill {
+			switch {
+			case opts.Fill && opts.FitText:
+				seg.Style(style.Grow(1), style.Basis(style.Auto))
+			case opts.Fill:
 				seg.Style(style.Grow(1), style.Basis(0))
 			}
 			segEls[i] = seg

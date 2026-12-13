@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
@@ -72,16 +73,23 @@ func TestWorkShelfFiltersUseDisplayedSource(t *testing.T) {
 	}}})
 	a.indexTags()
 	tt := newTester(a.filterPanel)
-	for _, label := range []string{primarySource, primaryTag} {
-		if err := tt.Click(label); err != nil {
-			t.Errorf("书库应提供首选版本的筛选项 %q：%v", label, err)
+	levels := []struct{ open, pick, hidden string }{
+		{zh.FilterOpenRow(zh.LibrarySource(), zh.CommonAll()), primarySource, "收藏版本图源"},
+		{zh.FilterOpenRow(zh.LibraryTags(), zh.BrowseFilterAny()), primaryTag, "收藏版本标签"},
+	}
+	for _, lv := range levels {
+		if err := tt.Click(lv.open); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if t.Failed() {
-		return
-	}
-	if tt.HasText("收藏版本图源") || tt.HasText("收藏版本标签") {
-		t.Fatal("筛选项不应来自未显示的收藏版")
+		if err := tt.Click(lv.pick); err != nil {
+			t.Fatalf("书库应提供首选版本的筛选项 %q：%v", lv.pick, err)
+		}
+		if tt.HasText(lv.hidden) {
+			t.Fatalf("筛选项不应来自未显示的收藏版：%q", lv.hidden)
+		}
+		if err := tt.Click(zh.FilterBack()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := tt.Click(zh.LibraryFilterApply(1)); err != nil {
 		t.Fatal(err)
@@ -159,7 +167,7 @@ func TestShelfTileMenu(t *testing.T) {
 	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
 }
 
-func TestShelfFilterPanelTriChipsAndTagFold(t *testing.T) {
+func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 	var all []*manga
 	for i := 1; i <= 12; i++ {
 		genre := make([]string, i)
@@ -173,35 +181,103 @@ func TestShelfFilterPanelTriChipsAndTagFold(t *testing.T) {
 	a.filterDraft.cycleTag("标签12") // 打开前就选了用得最少的标签
 	tt := newTester(a.filterPanel)
 
-	for _, want := range []tri{triOnly, triExclude, triAny} {
-		if err := tt.Click(zh.LibraryFilterDownloaded()); err != nil {
+	spoken := []string{zh.LibraryFilterDownloaded(), zh.LibraryFilterDownloaded() + zh.LibraryTagIncludeSuffix(), zh.LibraryFilterDownloaded() + zh.LibraryTagExcludeSuffix()}
+	for i, want := range []tri{triOnly, triExclude, triAny} {
+		if err := tt.Click(spoken[i]); err != nil {
 			t.Fatal(err)
 		}
 		if a.filterDraft.dl != want {
-			t.Fatalf("点「有下载」后是 %d，应为 %d", a.filterDraft.dl, want)
+			t.Fatalf("点「%s」后是 %d，应为 %d", zh.LibraryFilterDownloaded(), a.filterDraft.dl, want)
 		}
 	}
 
-	lastShown, firstHidden := fmt.Sprintf("标签%02d", tagFold-1), fmt.Sprintf("标签%02d", tagFold)
-	if !tt.HasText("标签12") || !tt.HasText(lastShown) || tt.HasText(firstHidden) {
-		t.Errorf("收起时应露出已选的标签12和用得最多的前 %d 个；界面文字 %q", tagFold-1, tt.Texts())
+	// 标签不铺在一级，一级只有一行写着选了什么
+	if tt.HasText("标签01") || !tt.HasText("标签12") {
+		t.Errorf("一级应只在标签行里写出已选的标签12；界面文字 %q", tt.Texts())
 	}
-	if err := tt.Click(zh.LibraryTagsAll(12)); err != nil {
+	if err := tt.Click(zh.FilterOpenRow(zh.LibraryTags(), "标签12")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(firstHidden) || !tt.HasText("标签11") || !tt.HasText(zh.LibraryTagsLess()) {
-		t.Errorf("展开后应列出全部标签；界面文字 %q", tt.Texts())
+	tt.Advance(time.Second)
+	texts := tt.Texts()
+	first, last := slices.Index(texts, "标签12"), slices.Index(texts, "标签01")
+	if first < 0 || last < 0 || first > last {
+		t.Errorf("二级应列出全部标签，已选的标签12排最前；界面文字 %q", texts)
+	}
+	if err := tt.Click("标签01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.filterDraft.tagPicks()["标签01"]; got != 1 {
+		t.Fatalf("点标签01后是 %d，应为包含", got)
+	}
+	if texts := tt.Texts(); slices.Index(texts, "标签01") > slices.Index(texts, "标签02") || slices.Index(texts, "标签12") > slices.Index(texts, "标签01") {
+		t.Errorf("点选时不应挪位；界面文字 %q", texts)
 	}
 
 	if err := tt.Click(zh.LibraryTagFind()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("11")
-	if !tt.HasText("标签11") || tt.HasText("标签01") || tt.HasText(zh.LibraryTagsLess()) {
+	tt.Frame()
+	if !tt.HasText("标签11") || tt.HasText("标签02") {
 		t.Errorf("找「11」应只剩标签11；界面文字 %q", tt.Texts())
 	}
 	tt.Type("x")
+	tt.Frame()
 	if !tt.HasText(zh.LibraryTagsNoMatch()) {
 		t.Errorf("没有匹配时应说明；界面文字 %q", tt.Texts())
+	}
+
+	if err := tt.Click(zh.CommonClear()); err != nil {
+		t.Fatal(err)
+	}
+	if a.filterDraft.tags != "" {
+		t.Errorf("清除后标签应不限，草稿是 %q", a.filterDraft.tags)
+	}
+	if err := tt.Click(zh.FilterBack()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText(zh.LibraryFilterReadingProgress()) || tt.HasText(zh.LibraryTagFind()) {
+		t.Errorf("返回后应回到一级；界面文字 %q", tt.Texts())
+	}
+}
+
+// 进二级的过渡走到一半就按 Esc 退回、再马上点进去：落定后只剩一层，面板高度跟着这一层，标签都点得到。
+func TestShelfFilterDrillInterrupted(t *testing.T) {
+	h := shelfHarness(t)
+	h.motionOn()
+	h.click(zh.LibraryFilter())
+	h.tt.Advance(time.Second)
+	root, ok := h.tt.Find(zh.LibraryFilterLibrary())
+	if !ok {
+		t.Fatal("筛选面板没打开")
+	}
+	open := zh.FilterOpenRow(zh.LibraryTags(), zh.BrowseFilterAny())
+	h.click(open)
+	h.tt.Advance(60 * time.Millisecond)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(60 * time.Millisecond)
+	if !h.a.filterOpen {
+		t.Fatal("二级里按 Esc 把面板关了")
+	}
+	h.click(open)
+	if settled(h) {
+		t.Fatal("打断后动画停不下来")
+	}
+	if !hasLabel(h, zh.FilterBack()) || hasLabel(h, open) {
+		t.Fatalf("落定后应只剩标签这一层；界面文字 %q", h.tt.Texts())
+	}
+	tags, _ := h.tt.Find(zh.LibraryFilterLibrary())
+	if tags.H == root.H {
+		t.Fatalf("面板高度没跟着二级变：%v → %v", root, tags)
+	}
+	h.click(zh.FilterBack())
+	if settled(h) {
+		t.Fatal("退回后动画停不下来")
+	}
+	back, _ := h.tt.Find(zh.LibraryFilterLibrary())
+	if back.H != root.H || !hasLabel(h, open) {
+		t.Fatalf("退回一级后高度 %v，原来 %v", back, root)
 	}
 }

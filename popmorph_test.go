@@ -1047,7 +1047,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	}
 }
 
-// 面板停稳后内容变高（展开标签）：帧循环已睡着，玻璃要跟着布局盖住新的底边，收起也从新尺寸起步。
+// 面板停稳后内容变高（点进标签二级）：帧循环已睡着，玻璃要跟着布局盖住新的底边，收起也从新尺寸起步。
 func TestPopMorphSettledPanelGrows(t *testing.T) {
 	for _, motion := range []bool{false, true} {
 		t.Run(fmt.Sprintf("motion=%v", motion), func(t *testing.T) {
@@ -1071,11 +1071,11 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 			h.click(zh.LibraryFilter())
 			h.tt.Advance(time.Second)
 			folded, _ := h.tt.Find(zh.LibraryFilterLibrary())
-			h.click(zh.LibraryTagsAll(len(h.a.shelfTags())))
+			h.click(zh.FilterOpenRow(zh.LibraryTags(), zh.BrowseFilterAny()))
 			h.tt.Advance(time.Second)
 			grown, _ := h.tt.Find(zh.LibraryFilterLibrary())
 			if grown.H < folded.H+40 {
-				t.Fatalf("展开标签后面板没变高：%v → %v", folded.H, grown.H)
+				t.Fatalf("点进标签后面板没变高：%v → %v", folded.H, grown.H)
 			}
 			x, y := int(grown.X+20), int(grown.Y+grown.H-6)
 			p, q := h.tt.Image().RGBAAt(x, y), closed.RGBAAt(x, y)
@@ -1084,6 +1084,10 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 				t.Errorf("面板新底边没盖上玻璃：%v，背后 %v", p, q)
 			}
 
+			// 二级里 Esc 先退回一级，再按一次才收起
+			h.tt.Key(0, ui.KeyEscape)
+			h.tt.Advance(time.Second)
+			grown, _ = h.tt.Find(zh.LibraryFilterLibrary())
 			h.tt.Key(0, ui.KeyEscape)
 			h.tt.Advance(16 * time.Millisecond)
 			if card := h.a.filterMotion.lastFrame.CardRect; math.Abs(float64(card.H-grown.H)) > 1 {

@@ -34,10 +34,13 @@ func sourcePanelHarnessWith(t *testing.T, filters []map[string]any) (*harness, *
 
 func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h, p := sourcePanelHarness(t)
-	for _, want := range []string{zh.BrowseFilterPanel("虚构图源"), "书名包含", "仅书库", "已完结", "编号", "更多", "编号条件", "三的倍数"} {
+	for _, want := range []string{zh.BrowseFilterPanel("虚构图源"), "书名包含", "仅书库", "已完结", "编号", "更多"} {
 		if !h.tt.HasText(want) {
 			t.Fatalf("面板里没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
+	}
+	if h.tt.HasText("三的倍数") {
+		t.Fatal("分组里的条件应收进二级，不该铺在一级")
 	}
 	h.click(zh.BrowseTriStateNeutral("已完结"))
 	h.until("包含", func() bool { return p.filters.draft["3"].tri == backend.TriInclude })
@@ -46,18 +49,23 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h.click(zh.BrowseTriStateExcluded("已完结"))
 	h.until("取消", func() bool { return p.filters.draft["3"].tri == backend.TriIgnore })
 
-	// 标题与输入框同名，坐标下移以点中输入框。
-	r, _ := h.tt.Find("书名包含")
-	h.tt.ClickAt(ui.Point{X: r.X + 40, Y: r.Y + r.H + 8 + 17})
-	h.tt.Frame()
+	h.click("书名包含")
 	typeKeys(h.tt, "雾")
 	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })
 	h.click(zh.BrowseFilterReset())
 	h.until("重置", func() bool { return len(p.filters.draft) == 0 && !h.tt.HasText("雾") })
 
 	h.click("偶数")
+	h.click(zh.FilterOpenRow("顺序", zh.BrowseFilterAny()))
 	h.click(zh.BrowseSortBy("编号"))
 	h.until("排序草稿", func() bool { s := p.filters.draft["5"].sort; return s != nil && !s.Ascending })
+	// 再点已选的项切升降序
+	h.click(zh.BrowseSortActive("编号", zh.BrowseSortDescending()))
+	h.until("升序", func() bool { s := p.filters.draft["5"].sort; return s != nil && s.Ascending })
+	h.click(zh.BrowseSortActive("编号", zh.BrowseSortAscending()))
+	h.until("降序", func() bool { s := p.filters.draft["5"].sort; return s != nil && !s.Ascending })
+	h.click(zh.FilterBack())
+	h.until("回到一级", func() bool { return hasLabel(h, zh.FilterOpenRow("顺序", "编号 ↓")) })
 	if len(p.filters.applied) != 0 {
 		t.Fatal("没点显示结果就生效了")
 	}
@@ -107,21 +115,69 @@ func TestSourceFilterLongSelectIsPicker(t *testing.T) {
 	if h.tt.HasText("悬疑") {
 		t.Fatal("六个选项不该铺开成胶囊")
 	}
-	h.click(zh.SettingsPickerAria("题材", "全部"))
-	h.until("下拉", func() bool { return h.tt.HasText("悬疑") })
-	saveShot(t, h, "source-filter-select.png")
+	h.click(zh.FilterOpenRow("题材", "全部"))
+	h.until("二级", func() bool { return h.tt.HasText("悬疑") })
 	h.click("悬疑")
 	h.until("草稿", func() bool { return p.filters.draft["0"].index == 3 })
 	h.tt.Advance(time.Second)
 	if !p.filters.editing || !h.tt.HasText("顺序") {
-		t.Fatal("在下拉里选了一项，筛选面板却关了")
+		t.Fatal("在二级里选了一项，筛选面板却关了")
 	}
-	if !hasLabel(h, zh.SettingsPickerAria("题材", "悬疑")) {
-		t.Fatalf("下拉按钮没显示选中的值；界面文字 %q", h.tt.Texts())
+	if !hasLabel(h, zh.FilterOpenRow("题材", "悬疑")) {
+		t.Fatalf("选完没有自动回到一级，或一级没显示选中的值；界面文字 %q", h.tt.Texts())
 	}
 	if len(p.filters.applied) != 0 {
 		t.Fatal("没点显示结果就生效了")
 	}
+	h.click(zh.FilterOpenRow("题材", "悬疑"))
+	saveShot(t, h, "source-filter-select.png")
+}
+
+// 分组点进二级，组里的分组再往里推一层；Esc 和返回都只退一层，面板不关。
+func TestSourceFilterGroupDrillsAndClears(t *testing.T) {
+	h, p := sourcePanelHarness(t)
+	h.click(zh.FilterOpenRow("更多", zh.BrowseFilterAny()))
+	h.until("更多", func() bool { return h.tt.HasText("另一个关键词") })
+	h.click(zh.FilterOpenRow("编号条件", zh.BrowseFilterAny()))
+	h.until("编号条件", func() bool { return h.tt.HasText("三的倍数") })
+	h.click("三的倍数")
+	h.until("勾上", func() bool { return p.filters.draft["7.1.0"].checked })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("退回更多", func() bool { return hasLabel(h, zh.FilterOpenRow("编号条件", "三的倍数")) })
+	if !p.filters.editing {
+		t.Fatal("在二级按 Esc 把整个面板关了")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("退回一级", func() bool { return hasLabel(h, zh.FilterOpenRow("更多", "三的倍数")) })
+	h.click(zh.FilterOpenRow("更多", "三的倍数"))
+	h.click(zh.FilterClearGroup("更多"))
+	h.until("清掉", func() bool { _, ok := p.filters.draft["7.1.0"]; return !ok })
+	h.click(zh.FilterBack())
+	h.until("一级", func() bool { return hasLabel(h, zh.FilterOpenRow("更多", zh.BrowseFilterAny())) })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关掉", func() bool { return !p.filters.editing })
+}
+
+// 图源默认包含的三态改回不限也是改过：一级的分组行写出来，二级能清除。
+func TestSourceFilterGroupNeutralOverrideCounts(t *testing.T) {
+	h, p := sourcePanelHarnessWith(t, []map[string]any{
+		{"__typename": "GroupFilter", "name": "题材", "filters": []map[string]any{
+			{"__typename": "TriStateFilter", "name": "热血", "triStateDefault": "INCLUDE"},
+		}},
+		{"__typename": "SortFilter", "name": "顺序", "values": []string{"编号"}, "sortDefault": nil},
+	})
+	h.click(zh.FilterOpenRow("题材", zh.BrowseFilterAny()))
+	h.click(zh.BrowseTriStateIncluded("热血"))
+	h.click(zh.BrowseTriStateExcluded("热血"))
+	h.until("改回不限", func() bool { v, ok := p.filters.draft["0.0"]; return ok && v.tri == backend.TriIgnore })
+	if !hasLabel(h, zh.FilterClearGroup("题材")) {
+		t.Fatal("改回不限后二级没有清除")
+	}
+	h.click(zh.FilterBack())
+	h.until("一级", func() bool { return hasLabel(h, zh.FilterOpenRow("题材", zh.FilterValueNeutral("热血"))) })
+	h.click(zh.FilterOpenRow("题材", zh.FilterValueNeutral("热血")))
+	h.click(zh.FilterClearGroup("题材"))
+	h.until("清掉", func() bool { _, ok := p.filters.draft["0.0"]; return !ok })
 }
 
 func hasLabel(h *harness, label string) bool {
@@ -137,8 +193,10 @@ func TestSourceFilterPanelVisual(t *testing.T) {
 	h.click(zh.BrowseTriStateNeutral("已完结"))
 	h.click(zh.BrowseTriStateIncluded("已完结"))
 	h.click("偶数")
-	h.click(zh.BrowseSortBy("编号"))
 	saveShot(t, h, "source-filters.png")
+	h.click(zh.FilterOpenRow("更多", zh.BrowseFilterAny()))
+	h.tt.Advance(time.Second)
+	saveShot(t, h, "source-filters-group.png")
 	h.tt.SetDark(true)
 	saveShot(t, h, "source-filters-dark.png")
 }

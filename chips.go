@@ -34,6 +34,9 @@ type chipOpts struct {
 	Count string
 	// Label 是读屏文字，留空则用名称。
 	Label func() string
+	// Cell 让胶囊和同一行的其余几颗分宽度（先按文字宽，再平分剩下的）、文字居中、不带图标：排除时名称前写减号。
+	// 一行固定几项的三态（书库筛选的状态）用它，一行放得下不折行。
+	Cell bool
 }
 
 // chipFill 是未选胶囊的淡底：比 SurfaceSubtle 轻，一排胶囊铺开时不显得一片灰块。
@@ -73,6 +76,9 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 		}),
 		style.Disabled(style.Opacity(0.4)),
 	)
+	if opts.Cell {
+		b.Style(style.Padding(0, 12), style.Grow(1), style.Basis(style.Auto), style.MinWidth(0), style.Justify(style.Center))
+	}
 	if opts.Label != nil {
 		b.Label(opts.Label)
 	} else {
@@ -91,6 +97,14 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 	}
 	b.Children(func() {
 		ui.DynamicOn(state, func(st chipState) {
+			if opts.Cell {
+				text := label
+				if st == chipExcluded {
+					text = "−" + label
+				}
+				ui.Text(text).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.TextColor(ink))
+				return
+			}
 			switch st {
 			case chipOn:
 				ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(ink))

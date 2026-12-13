@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
@@ -23,6 +24,10 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	a.indexTags()
 	tt := newTester(a.filterPanel)
 	tt.SetLocale("en")
+	en := locales.In("en")
+	if err := tt.Click(en.FilterOpenRow(en.LibraryTags(), en.BrowseFilterAny())); err != nil {
+		t.Fatal(err)
+	}
 	for _, label := range []string{"Science Fiction", "Mystery", "Drama", "恋爱", "校园", "奇幻", "原创标签"} {
 		if !tt.HasText(label) {
 			t.Errorf("英文筛选缺少 %q，实际显示 %q", label, tt.Texts())
@@ -49,6 +54,10 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	a.mangas = append(a.mangas[:1], a.mangas[2:]...)
 	a.indexTags()
 	tt.SetLocale("en")
+	// 换语言会重建面板，回到一级。
+	if err := tt.Click(en.FilterOpenRow(en.LibraryTags(), "Science Fiction")); err != nil {
+		t.Fatal(err)
+	}
 	for _, label := range []string{"Romance", "School Life", "奇幻"} {
 		if !tt.HasText(label) {
 			t.Errorf("移出同名原文所属作品后缺少 %q，实际显示 %q", label, tt.Texts())
