@@ -936,3 +936,44 @@ func TestRegularCapsuleTabsLens(t *testing.T) {
 		t.Fatalf("拖动后选中项 %d", sel)
 	}
 }
+
+// 只检查底轨色无法区分镜片画在文字上方还是下方。以同一段文字的横向跨度验证按下与松开。
+func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	for _, dark := range []bool{true, false} {
+		sel := 0
+		tt := ui.NewTesterWith(func() {
+			ui.Column().Style(s.Width(180), s.Height(48), s.Background(s.Palette.Background)).Children(func() {
+				capsuleTabsWith(&sel, capsuleTabsOpts{Fill: true}, "HHHH", "B")
+			})
+		}, 180, 48, ui.TesterOptions{Dark: dark})
+		defer tt.Close()
+		tt.Advance(time.Second)
+		width := func() int {
+			im := tt.Image()
+			scale := im.Bounds().Dx() / 180
+			lo, hi := 80*scale, 0
+			for y := 8 * scale; y < 28*scale; y++ {
+				for x := 12 * scale; x < 80*scale; x++ {
+					v := im.RGBAAt(x, y).G
+					if (dark && v > 160) || (!dark && v < 130) {
+						lo, hi = min(lo, x), max(hi, x)
+					}
+				}
+			}
+			return hi - lo + 1
+		}
+		pos := ui.Point{X: 45, Y: 18}
+		idle := width()
+		tt.PressButton(pos, 0, 1)
+		tt.Advance(200 * time.Millisecond)
+		held := width()
+		tt.ReleaseButton(pos, 0)
+		tt.Advance(time.Second)
+		released := width()
+		if idle <= 0 || held < idle+2 || released != idle {
+			t.Errorf("深色=%v，分段文字宽度为 %d → %d → %d，按下应放大，松开应恢复", dark, idle, held, released)
+		}
+	}
+}

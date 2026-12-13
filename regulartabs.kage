@@ -1,0 +1,45 @@
+package main
+
+var Lift float
+var Light bool
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	half := rectSize()*0.5
+	r := min(half.x, half.y)
+	q := pos-half
+	v := q-clamp(q, vec2(r)-half, half-vec2(r))
+	dist := length(v)
+	depth := r-dist
+	aa := clamp(depth*pixelScale()+0.5, 0.0, 1.0)
+	if aa <= 0.0 {
+		return vec4(0.0)
+	}
+	n := v/max(dist, 0.001)
+	up := smoothstep(0.0, 1.0, Lift)
+	// 短边决定曲面宽度。限制长标签的横向位移，避免跨段时吞掉整列笔画。
+	bevel := 1.0-smoothstep(0.0, r*0.46, depth)
+	zoom := q*min(0.125, 4.5/max(half.x, 1.0))
+	// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
+	p := pos - zoom*up*smoothstep(0.0, r*0.68, depth)
+	p -= n*bevel*(0.30+1.35*up)*smoothstep(0.0, r*0.26, depth)
+	c := backdropSample(p).rgb
+	// 同一层包含底轨和已切色的文字，只对接近底轨的颜色提亮。
+	y := dot(c, vec3(0.2126, 0.7152, 0.0722))
+	wash := (0.145-0.045*up)*(1.0-smoothstep(0.28, 0.70, y))
+	if Light {
+		wash = (0.79-0.22*up)*smoothstep(0.38, 0.86, y)
+	}
+	c = mix(c, vec3(1.0), wash)
+	// 斜向反光集中在两侧肩部，长直边不画亮线。
+	angle := dot(n, vec2(-0.72, -0.694))
+	shine := pow(abs(angle), 6.0)*smoothstep(0.08, 0.6, abs(n.x))
+	edge := exp(-1.28*max(depth-0.25, 0.0))
+	if Light {
+		c *= 1.0 - (0.029+0.020*up)*bevel*(1.0-shine)
+		c += vec3(0.085*shine*edge)
+	} else {
+		c *= 1.0 - 0.105*bevel
+	}
+	c = mix(c, vec3(1.0), shine*edge*(0.22+0.29*up))
+	return vec4(c*aa, aa)
+}

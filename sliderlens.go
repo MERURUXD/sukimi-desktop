@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"math"
 	"sync"
 
@@ -60,7 +61,7 @@ type sliderLensParams struct {
 }
 
 // paintSliderLens 在已绘制好的底轨或文字上方叠加滑块镜片：
-//   - Regular：清透玻璃随抬起程度放大背景，分段文字在镜片之后绘制；
+//   - Regular：清透玻璃随抬起程度放大背景，分段控件单独处理文字折射；
 //   - 液态玻璃模式：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
 //   - MyGo 标准玻璃：通透折射镜片 + 交互光照（无色散）；
 //   - 磨砂模式：轻透半透明胶囊 + 干净放大 + 交互光照（无折射色散）；
@@ -483,3 +484,20 @@ var (
 
 	sliderLensValuesPool = sync.Pool{New: func() any { return sliderLensShader.NewValues() }}
 )
+
+//go:embed regulartabs.kage
+var regularTabsSource string
+
+var regularTabsShader = shader.MustCompile(regularTabsSource)
+
+func paintRegularTabsLens(p *ui.Painter, box ui.Rect, lift float32) {
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	opts := shader.Options{Uniforms: map[string]any{"Lift": lift, "Light": !p.Theme().Dark}}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, regularTabsShader, box, opts, box)
+		return
+	}
+	regularTabsShader.Draw(p, box, opts)
+}
