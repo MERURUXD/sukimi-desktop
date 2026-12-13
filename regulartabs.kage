@@ -14,14 +14,21 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	if aa <= 0.0 {
 		return vec4(0.0)
 	}
-	n := v/max(dist, 0.001)
 	up := smoothstep(0.0, 1.0, Lift)
 	// 短边决定曲面宽度。限制长标签的横向位移，避免跨段时吞掉整列笔画。
-	bevel := 1.0-smoothstep(0.0, r*0.46, depth)
-	zoom := q*min(0.125, 4.5/max(half.x, 1.0))
-	// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
-	p := pos - zoom*up*smoothstep(0.0, r*0.68, depth)
-	p -= n*bevel*(0.30+1.35*up)*smoothstep(0.0, r*0.26, depth)
+	bevel := 1.0 - smoothstep(0.0, r*0.46, depth)
+	p := pos
+	if up > 0.0 || bevel > 0.0 {
+		if up > 0.0 {
+			zoom := q * min(0.125, 4.5/max(half.x, 1.0))
+			// 位移在轮廓处归零，保证跨过镜片边界的数字连续。
+			p -= zoom * up * smoothstep(0.0, r*0.68, depth)
+		}
+		if bevel > 0.0 {
+			n := v / max(dist, 0.001)
+			p -= n * bevel * (0.30 + 1.35*up) * smoothstep(0.0, r*0.26, depth)
+		}
+	}
 	src := backdropSample(p)
 	c := src.rgb
 	// 形变遮罩内只能取到半透明底轨与文字。保留透射率，交给父层合成真实面板。

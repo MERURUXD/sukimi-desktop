@@ -9,6 +9,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rect) *image.RGBA {
@@ -991,5 +992,14 @@ func TestRegularTabsRim(t *testing.T) {
 				t.Errorf("底色 %d，抬起程度 %.1f，镜片中心亮度 %d，峰值 %d", bg, lift, center, peak)
 			}
 		}
+	}
+}
+
+func BenchmarkRegularTabsUniforms(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		v := regularTabsValuesPool.Get().(*shader.Values)
+		v.Float(uRegularTabsLift, 0.6).Bool(uRegularTabsLight, true)
+		regularTabsValuesPool.Put(v)
 	}
 }

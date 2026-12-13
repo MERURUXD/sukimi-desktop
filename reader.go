@@ -1908,7 +1908,7 @@ func (a *app) readerModeButtons(r *reader) {
 	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).
 		Disabled(func() bool { return !paged() }).
 		Style(
-			style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+			style.Height(barBtn), style.Padding(0, 14), style.Radius(barBtn/2),
 			style.Hover(style.Background(rowHover)),
 			style.Disabled(style.Opacity(0.4)),
 		)
@@ -1920,10 +1920,14 @@ func (a *app) readerModeButtons(r *reader) {
 			a.setMode("rtl")
 		}
 	})).Children(func() {
-		barGlyph(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
-		directions := readerDirectionOptions(m)
-		readerGlassText(live(func() string { return directions[pick(directions, r.dir)].label })).
-			Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
+		setGlassInk(face, true)
+		face.Children(func() {
+			animIcon(iconDir, 18, iconAnimOpts{Hovered: hovered.Get})
+			directions := readerDirectionOptions(m)
+			ui.Text(live(func() string { return directions[pick(directions, r.dir)].label })).
+				Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		})
 	})
 }
 
@@ -2192,19 +2196,23 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 func chapterButton(label string, enabled func() bool, after bool, do func()) {
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(label).Label(label).Disabled(func() bool { return !enabled() }).Style(
-		style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2),
+		style.Height(barBtn), style.Padding(0, 14), style.Radius(barBtn/2),
 		style.Hover(style.Background(rowHover)),
 		style.Disabled(style.Opacity(0.4)),
 	)
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(do)).Children(func() {
-		if !after {
-			barGlyph(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
-		}
-		readerGlassText(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-		if after {
-			barGlyph(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
-		}
+		face := ui.Row().Style(style.Gap(6), style.Align(style.Center))
+		setGlassInk(face, true)
+		face.Children(func() {
+			if !after {
+				animIcon(iconBack, 18, iconAnimOpts{Hovered: hovered.Get})
+			}
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			if after {
+				animIcon(iconChevron, 18, iconAnimOpts{Hovered: hovered.Get})
+			}
+		})
 	})
 }
 

@@ -2,10 +2,12 @@ package main
 
 import (
 	"image"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 func TestRegularGlassSwitch(t *testing.T) {
@@ -285,4 +287,196 @@ func TestRegularGlassMaskedControls(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestRegularPadForAlignment(t *testing.T) {
+	for _, sigma := range []float32{0, 1.5, 3.0, 5.0, 7.5} {
+		padL, padR, padY := regularPadFor(sigma, 0)
+		if sigma <= 0 {
+			if padL != 20 || padR != 20 || padY != 20 {
+				t.Errorf("sigma=%v 应返回 20 DIP，实际 (%v, %v, %v)", sigma, padL, padR, padY)
+			}
+			continue
+		}
+		if int(padL)%8 != 0 || int(padY)%8 != 0 || int(padR)%4 != 0 {
+			t.Errorf("sigma=%v 边距未对齐 8/4 DIP：(%v, %v, %v)", sigma, padL, padR, padY)
+		}
+		r := float32(math.Sqrt(max(0, 90.25-float64(sigma*sigma))))
+		if sigma <= 2.5 {
+			if padL < r*2.033+1 || padY < r*1.738+1 {
+				t.Errorf("sigma=%v 边距不足以覆盖 wideApprox：(%v, %v) < r=%v", sigma, padL, padY, r)
+			}
+		} else if padR < r*1.46+2 {
+			t.Errorf("sigma=%v 右边距不足以覆盖 broad：%v < r=%v", sigma, padR, r)
+		}
+	}
+}
+
+func TestRegularEdgeDeltaRecurrence(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	setGlassEnvReflect(true)
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+
+	panel := ui.Rect{X: 16, Y: 16, W: 200, H: 240}
+	back := func() {
+		flatBack(style.RGB(38, 38, 38))()
+		ui.Box().Style(style.Position(style.Absolute), style.Left(248), style.Top(40), style.Width(130), style.Height(180), style.Background(style.RGB(235, 58, 170)))
+	}
+	// 沿 24 DIP 分块边界附近采样（y=87,88,89,111,112,113）确认无接缝，且在各种缩放下右侧溢光随距离平滑衰减。
+	pts := []image.Point{{210, 87}, {210, 88}, {210, 89}, {210, 111}, {210, 112}, {210, 113}, {120, 112}}
+	for _, scale := range []float32{1.0, 1.25, 1.5, 2.0} {
+		setForTest(t, &glassTestClips, sampleScaledPointClips(scale, pts...))
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
+				back()
+				ui.Box().Style(style.Position(style.Absolute), style.Left(panel.X), style.Top(panel.Y), style.Radius(20)).Style(style.Width(panel.W), style.Height(panel.H)).Material(liquid{role: glassAmbient})
+			})
+		}, 400, 300, ui.TesterOptions{Dark: true})
+		tt.SetScale(scale)
+		tt.Frame()
+		im := tt.Image()
+		tt.Close()
+		sx := float32(im.Bounds().Dx()) / 400
+		at := func(pt image.Point) int {
+			return int(im.RGBAAt(int(math.Round(float64(float32(pt.X)*sx))), int(math.Round(float64(float32(pt.Y)*sx)))).R)
+		}
+		edge := at(image.Pt(210, 112))
+		mid := at(image.Pt(120, 112))
+		if edge <= mid+3 {
+			t.Errorf("scale=%.2f 右侧边缘溢光不足：edge=%d mid=%d", scale, edge, mid)
+		}
+		for _, y := range []int{87, 88, 89, 111, 113} {
+			if d := at(image.Pt(210, y)) - edge; d < -3 || d > 3 {
+				t.Errorf("scale=%.2f y=%d 跨越 24 DIP 边界出现跳变：%d vs %d", scale, y, at(image.Pt(210, y)), edge)
+			}
+		}
+	}
+}
+
+func TestRegularDetachedClipped(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	card := ui.Rect{X: 40, Y: 80, W: 200, H: 184}
+	button := ui.Rect{X: 40, Y: 24, W: 60, H: 36}
+	pts := []image.Point{{55, 42}, {90, 42}, {70, 68}, {140, 164}, {224, 164}}
+	for _, scale := range []float32{1.0, 1.25, 1.5, 2.0} {
+		setForTest(t, &glassTestClips, sampleScaledPointClips(scale, pts...))
+		render := func(m ui.Material) *image.RGBA {
+			tt := ui.NewTesterWith(func() {
+				ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
+					stripeBack()
+					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Material(m)
+				})
+			}, 400, 300, ui.TesterOptions{Dark: true})
+			tt.SetScale(scale)
+			tt.Frame()
+			im := tt.Image()
+			tt.Close()
+			return im
+		}
+		tint := glassOnTint(darkTheme)
+		wantBtn := render(morphSurface{Platter: button, PlatterR: 18, PlatterTint: tint, Alpha: 1})
+		wantPanel := render(morphSurface{role: glassPanel, Platter: card, PlatterR: 24, StyleMix: 1, Alpha: 1})
+		got := render(morphSurface{
+			role: glassPanel, Platter: card, PlatterR: 24,
+			Drop: button, DropR: 18, DropTint: tint,
+			DropInteractive: true, ExternalTrigger: true, StyleMix: 1, Alpha: 1,
+		})
+		sx := float32(got.Bounds().Dx()) / 400
+		at := func(im *image.RGBA, pt image.Point) [4]uint8 {
+			c := im.RGBAAt(int(math.Round(float64(float32(pt.X)*sx))), int(math.Round(float64(float32(pt.Y)*sx))))
+			return [4]uint8{c.R, c.G, c.B, c.A}
+		}
+		for _, pt := range pts {
+			if pt.Y < 60 {
+				if at(got, pt) != at(wantBtn, pt) {
+					t.Errorf("scale=%.2f 分离按钮 %v 不一致：got=%v want=%v", scale, pt, at(got, pt), at(wantBtn, pt))
+				}
+			} else if pt.Y >= 80 {
+				if at(got, pt) != at(wantPanel, pt) {
+					t.Errorf("scale=%.2f 分离面板 %v 不一致：got=%v want=%v", scale, pt, at(got, pt), at(wantPanel, pt))
+				}
+			}
+		}
+	}
+}
+
+func TestRegularGlassZeroAlloc(t *testing.T) {
+	useGlassStyle(t, glassRegular)
+	box := ui.Rect{X: 2, Y: 2, W: 8, H: 8}
+	sample := ui.Rect{W: box.W, H: box.H}
+	sh := glassShape{platter: sample, radii: [4]float32{4, 4, 4, 4}, role: glassClear, styleMix: 1, alpha: 1}
+	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
+
+	var inkAllocs, glassAllocs, tabsAllocs float64
+	tt := ui.NewTesterWith(func() {
+		lbl := ui.Text("Sample")
+		inkAllocs = testing.AllocsPerRun(20, func() {
+			setGlassInk(lbl, true)
+		})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			for range 32 {
+				drawRegularGlass(p, box, sh, sample, tint, [4]float32{}, 1)
+				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5)
+			}
+			if raceEnabled {
+				v := regularShader.NewValues()
+				glassAllocs = testing.AllocsPerRun(20, func() {
+					fillRegularGlassValues(v, sh, sample, 20, 20, 1, 1, false, 0, 0, 0, 8, 0, tint, [4]float32{}, true)
+				})
+				tv := regularTabsShader.NewValues()
+				tabsAllocs = testing.AllocsPerRun(20, func() {
+					tv.Float(uRegularTabsLift, 0.5).Bool(uRegularTabsLight, true)
+				})
+				return
+			}
+			glassAllocs = testing.AllocsPerRun(20, func() {
+				drawRegularGlass(p, box, sh, sample, tint, [4]float32{}, 1)
+			})
+			tabsAllocs = testing.AllocsPerRun(20, func() {
+				paintRegularTabsLens(p, ui.Rect{X: 1, Y: 1, W: 8, H: 4}, 0.5)
+			})
+		})
+	}, 16, 16, ui.TesterOptions{})
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if inkAllocs > 0 || glassAllocs > 0 || tabsAllocs > 0 {
+		t.Errorf("Regular 渲染路径应为零分配：ink=%.1f glass=%.1f tabs=%.1f", inkAllocs, glassAllocs, tabsAllocs)
+	}
+}
+
+func BenchmarkRegularGlassUniforms(b *testing.B) {
+	sh := glassShape{
+		platter:    ui.Rect{X: 0, Y: 0, W: 180, H: 80},
+		radii:      [4]float32{20, 20, 20, 20},
+		drop:       ui.Rect{X: 12, Y: 24, W: 44, H: 44},
+		dropRadius: 22,
+		merge:      36,
+		alpha:      1,
+		role:       glassPanel,
+		styleMix:   0.5,
+	}
+	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
+	b.ReportAllocs()
+	for b.Loop() {
+		v := regularValues.Get().(*shader.Values)
+		fillRegularGlassValues(v, sh, sh.platter, 16, 16, 0.5, 1, false, 0, 0, 7.5, 80, 0.5, tint, tint, false)
+		regularValues.Put(v)
+	}
+}
+
+func BenchmarkGlassInkEffect(b *testing.B) {
+	setForTest(b, &glassStyleNow, glassRegular)
+	tt := ui.NewTesterWith(func() {
+		lbl := ui.Text("Sample")
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			setGlassInk(lbl, true)
+		}
+		b.StopTimer()
+	}, 32, 32, ui.TesterOptions{Dark: true})
+	tt.Close()
 }

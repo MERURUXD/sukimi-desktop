@@ -475,16 +475,24 @@ var (
 //go:embed regulartabs.kage
 var regularTabsSource string
 
-var regularTabsShader = shader.MustCompile(regularTabsSource)
+var (
+	regularTabsShader     = shader.MustCompile(regularTabsSource)
+	uRegularTabsLift      = regularTabsShader.Uniform("Lift")
+	uRegularTabsLight     = regularTabsShader.Uniform("Light")
+	regularTabsValuesPool = sync.Pool{New: func() any { return regularTabsShader.NewValues() }}
+)
 
 func paintRegularTabsLens(p *ui.Painter, box ui.Rect, lift float32) {
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
-	opts := shader.Options{Uniforms: map[string]any{"Lift": lift, "Light": !p.Theme().Dark}}
+	v := regularTabsValuesPool.Get().(*shader.Values)
+	v.Float(uRegularTabsLift, lift).Bool(uRegularTabsLight, !p.Theme().Dark)
+	opts := shader.Options{Values: v}
 	if len(glassTestClips) > 0 {
 		drawGlassShaderClipped(p, regularTabsShader, box, opts, box)
-		return
+	} else {
+		regularTabsShader.Draw(p, box, opts)
 	}
-	regularTabsShader.Draw(p, box, opts)
+	regularTabsValuesPool.Put(v)
 }

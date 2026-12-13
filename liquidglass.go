@@ -417,28 +417,32 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {
 		return
 	}
-	hairK := 1 + 0.5*hover
-	bri := l.Bri + 0.02*hover
-	hair := l.Hair
-	if kitPainterPrefs(p).HighContrast {
-		hair = min(hair+0.3, 1)
-	}
+	prefs := kitPainterPrefs(p)
 	sample := glassSampleRect(sh.platter, sh.drop)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
-	short := min(sample.W, sample.H)
-	rim := l.rimFor(short)
-	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.role == glassAmbient, p.Theme().Dark), short, sh.frost)
 	plHover := hover
 	if hasDrop {
 		plHover = 0
 	}
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
-	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	var drTint [4]float32
+	if hasDrop {
+		drTint = glassTintRGBA(p, sh.dropTint, hover)
+	}
 	// 光学实验页的反射参数只适用于原来的采样模型。
-	if glassStyleNow == glassRegular && !kitPainterPrefs(p).HighContrast && glassReflectLab == nil && sh.reflect == nil {
+	if glassStyleNow == glassRegular && !prefs.HighContrast && glassReflectLab == nil && sh.reflect == nil {
 		paintRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
 		return
 	}
+	hairK := 1 + 0.5*hover
+	bri := l.Bri + 0.02*hover
+	hair := l.Hair
+	if prefs.HighContrast {
+		hair = min(hair+0.3, 1)
+	}
+	short := min(sample.W, sample.H)
+	rim := l.rimFor(short)
+	ref := resolveReflect(activeGlassReflect(sh.reflect, sh.role == glassAmbient, p.Theme().Dark), short, sh.frost)
 	ink := inkTarget(l.ink)
 	if !p.Theme().Dark {
 		l.outline *= 1 + hover

@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"math"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -25,9 +26,23 @@ var regularSource string
 var glassInkSource string
 
 var (
-	regularShader  = shader.MustCompile(regularSource + glassFieldSource)
-	regularValues  = sync.Pool{New: func() any { return regularShader.NewValues() }}
-	glassInkShader = shader.MustCompile(glassInkSource)
+	regularShader        = shader.MustCompile(regularSource + glassFieldSource)
+	regularValues        = sync.Pool{New: func() any { return regularShader.NewValues() }}
+	glassInkShader       = shader.MustCompile(glassInkSource)
+	glassInkLightInk     = glassInkShader.Uniform("LightInk")
+	glassInkAutoPolarity = glassInkShader.Uniform("AutoPolarity")
+	glassInkEffects      = func() [2][2]ui.ElementEffect {
+		var fx [2][2]ui.ElementEffect
+		for dark := range 2 {
+			for auto := range 2 {
+				v := glassInkShader.NewValues().
+					Float(glassInkLightInk, float32(dark)).
+					Bool(glassInkAutoPolarity, auto == 1)
+				fx[dark][auto] = glassInkShader.Effect(shader.Options{Values: v})
+			}
+		}
+		return fx
+	}()
 )
 
 // 仅对玻璃上的中性文字和图标启用，避免让整块面板或正文参与二次合成。
@@ -55,8 +70,8 @@ func setGlassInk(label ui.Element, autoPolarity bool) {
 	if prefs.HighContrast || prefs.ReduceTransparency {
 		return
 	}
-	lightInk := float32(b2i(ui.Untrack(ui.Current().Theme).Dark))
-	label.Effect(glassInkShader.Effect(shader.Options{Uniforms: map[string]any{"LightInk": lightInk, "AutoPolarity": autoPolarity}}))
+	dark := b2i(ui.Untrack(ui.Current().Theme).Dark)
+	label.Effect(glassInkEffects[dark][b2i(autoPolarity)])
 }
 
 // 透明控件保留原图细节，短边超过 64 DIP 后逐步增加主体扩散。
@@ -66,8 +81,17 @@ func regularBlur(size float32) float32 {
 
 // 平滑并集失效后，贴边回弹落在半个 DIP 的边缘带内也视作已分离。
 func regularDetached(a, b ui.Rect, merge float32) bool {
-	gap := max(a.X-(b.X+b.W), b.X-(a.X+a.W), a.Y-(b.Y+b.H), b.Y-(a.Y+a.H))
+	gap := max(a.X-(b.X+b.W), b.X-(a.X+a.W), a.Y-(b.Y+b.H), b.Y-(a.Y+b.H))
 	return gap >= merge || (merge == 0 && gap >= -0.5)
+}
+
+func intersectClip(a, b ui.Rect) ui.Rect {
+	x0, y0 := max(a.X, b.X), max(a.Y, b.Y)
+	x1, y1 := min(a.X+a.W, b.X+b.W), min(a.Y+a.H, b.Y+b.H)
+	if x1 <= x0 || y1 <= y0 {
+		return ui.Rect{}
+	}
+	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect, plTint, drTint [4]float32, alpha float32) {
@@ -76,14 +100,52 @@ func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rec
 		r := sh.dropRadius
 		button := glassShape{platter: sh.drop, radii: [4]float32{r, r, r, r}}
 		panel := glassShape{platter: sh.platter, radii: sh.radii, role: sh.role, styleMix: sh.styleMix}
-		drawRegularGlass(p, area, panel, panel.platter, plTint, [4]float32{}, alpha)
-		drawRegularGlass(p, area, button, button.platter, drTint, [4]float32{}, alpha)
+		clipFor := func(box ui.Rect) ui.Rect {
+			return intersectClip(area, ui.Rect{X: area.X + box.X - glassPad, Y: area.Y + box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad})
+		}
+		if clip := clipFor(panel.platter); clip.W > 0 && clip.H > 0 {
+			drawRegularGlassClipped(p, area, clip, panel, panel.platter, plTint, [4]float32{}, alpha)
+		}
+		if clip := clipFor(button.platter); clip.W > 0 && clip.H > 0 {
+			drawRegularGlassClipped(p, area, clip, button, button.platter, drTint, [4]float32{}, alpha)
+		}
 		return
 	}
-	drawRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
+	drawRegularGlassClipped(p, area, area, sh, sample, plTint, drTint, alpha)
+}
+
+func regularPadFor(sigma float32, mergePad float32) (padL, padR, padY float32) {
+	// 对齐到 4 DIP（sigma>0 时左侧/顶侧对齐到 8 DIP），使 1×/1.25×/1.5×/2× 缩放下的整数像素与 BackdropOf 下采样相位一致。
+	align := func(v float32, step int) float32 {
+		return float32(((int(math.Ceil(float64(v))) + step - 1) / step) * step)
+	}
+	switch {
+	case sigma <= 0:
+		p := 20 + mergePad
+		return p, p, p
+	case sigma >= 3.5:
+		r := float32(math.Sqrt(max(0, 90.25-float64(sigma*sigma)))) * 1.46
+		pl := align(r+3, 8) + mergePad
+		pr := align(r+3, 4) + mergePad
+		return pl, pr, pl
+	default:
+		r := float32(math.Sqrt(max(0, 90.25-float64(sigma*sigma))))
+		px := align(r*2.033+2, 8) + mergePad
+		py := align(r*1.738+2, 8) + mergePad
+		if sigma > 2.5 {
+			broadPad := align(r*1.46+3, 8) + mergePad
+			px = max(px, broadPad)
+			py = max(py, broadPad)
+		}
+		return px, px, py
+	}
 }
 
 func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect, plTint, drTint [4]float32, alpha float32) {
+	drawRegularGlassClipped(p, area, area, sh, sample, plTint, drTint, alpha)
+}
+
+func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, sample ui.Rect, plTint, drTint [4]float32, alpha float32) {
 	size := min(sh.platter.W, sh.platter.H)
 	mix := clamp01(sh.styleMix)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
@@ -112,27 +174,41 @@ func drawRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect
 	}
 	// 反射随面板短边渐入，不能等水滴移除才开始采样。
 	ambient := min(sh.platter.W, sh.platter.H) > 112 && sh.role != glassClear && (sh.role != glassAmbient || glassEnvReflectNow)
-	pad := float32(24) + sh.merge/4
-	draw := ui.Rect{X: area.X + sample.X - pad, Y: area.Y + sample.Y - pad, W: sample.W + 2*pad, H: sample.H + 2*pad}
+	mergePad := sh.merge / 4
+	padL, padR, padY := regularPadFor(sigma, mergePad)
+	padT, padB := padY, padY
 	if ambient {
-		draw.W += 84
+		// edgeDelta 沿上下固定 24 DIP 步长采样、右侧最远读 right+54，保持上下边距一致。
+		padT = 24 + mergePad
+		padB = 24 + mergePad
+		padR = max(padR, (sh.platter.X+sh.platter.W+56)-(sample.X+sample.W))
+	}
+	draw := ui.Rect{
+		X: area.X + sample.X - padL,
+		Y: area.Y + sample.Y - padT,
+		W: sample.W + padL + padR,
+		H: sample.H + padT + padB,
 	}
 	v := regularValues.Get().(*shader.Values)
-	v.Vec4(regularPlatter, sh.platter.X-sample.X+pad, sh.platter.Y-sample.Y+pad, sh.platter.W, sh.platter.H).
+	fillRegularGlassValues(v, sh, sample, padL, padT, mix, alpha, ambient, dropSize, localBlur, sigma, size, panel, plTint, drTint, !p.Theme().Dark)
+	opts := shader.Options{Values: v, BackdropBlur: sigma}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, regularShader, draw, opts, clip)
+	} else {
+		p.Clip(clip, 0, func() { regularShader.Draw(p, draw, opts) })
+	}
+	regularValues.Put(v)
+}
+
+func fillRegularGlassValues(v *shader.Values, sh glassShape, sample ui.Rect, padL, padT, mix, alpha float32, ambient bool, dropSize, localBlur, sigma, size, panel float32, plTint, drTint [4]float32, light bool) {
+	v.Vec4(regularPlatter, sh.platter.X-sample.X+padL, sh.platter.Y-sample.Y+padT, sh.platter.W, sh.platter.H).
 		Vec4(regularRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
-		Vec4(regularDrop, sh.drop.X-sample.X+pad, sh.drop.Y-sample.Y+pad, sh.drop.W, sh.drop.H).
+		Vec4(regularDrop, sh.drop.X-sample.X+padL, sh.drop.Y-sample.Y+padT, sh.drop.W, sh.drop.H).
 		Float(regularDropRadius, sh.dropRadius).Float(regularMerge, sh.merge).
 		Vec4(regularPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
 		Vec4(regularDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Vec4(regularState, mix, alpha, float32(b2i(sh.role == glassAmbient)), float32(b2i(ambient))).
-		Float(regularLensZoom, sh.lensZoom).Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, !p.Theme().Dark)
-	opts := shader.Options{Values: v, BackdropBlur: sigma}
-	if len(glassTestClips) > 0 {
-		drawGlassShaderClipped(p, regularShader, draw, opts, area)
-	} else {
-		p.Clip(area, 0, func() { regularShader.Draw(p, draw, opts) })
-	}
-	regularValues.Put(v)
+		Float(regularLensZoom, sh.lensZoom).Float(regularPanel, panel).Vec2(regularBridge, dropSize, localBlur).Float(regularSigma, sigma).Float(regularSize, size).Bool(regularLight, light)
 }
 
 var (
