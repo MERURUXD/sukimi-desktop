@@ -409,6 +409,9 @@ final class ConsoleView: Flipped {
                 emit(Intent.of(.jump, page))
             }
         case .reset(let d):
+            // 先停掉还在滑的惯性，否则它随后吸附的值会盖掉重置
+            dropDial()
+            render(animated: true)
             emit(Intent.set(d.setting, value: d.reset))
         case .markTool:
             if ui.panel == .bookmarks {

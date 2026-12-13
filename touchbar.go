@@ -94,7 +94,8 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 	}
 	s := touchbar.State{
 		Placement: touchbar.Full,
-		Suspended: r.pop == popChapters, // 换话菜单的搜索框一开就聚焦，让输入法候选显示
+		// 换话菜单的搜索框一开就聚焦，让输入法候选显示；候选面板开着时不能在它背后换页换话
+		Suspended: r.pop == popChapters || r.ask != nil,
 		Chapter:   here.chapter().name,
 		First:     first.num + 1,
 		Last:      last.num + 1,
@@ -245,7 +246,8 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 // touchBarIntent 执行栏上的一件事。栏可能比阅读器晚一拍：离开阅读器后到的、页表还没到时的都不理。
 func (a *app) touchBarIntent(in touchbar.Intent) {
 	r := a.reader
-	if r == nil || a.screen != screenReader || len(r.pages) == 0 {
+	// 栏已让出时还在路上的意图也不收：候选面板选完会回到它记下的那一话
+	if r == nil || a.screen != screenReader || len(r.pages) == 0 || r.ask != nil {
 		return
 	}
 	switch in.Kind {

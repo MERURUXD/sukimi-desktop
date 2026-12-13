@@ -151,3 +151,16 @@ func TestTouchBarRulerPreviewDoesNotSave(t *testing.T) {
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 60})
 	h.until("松手后存下", func() bool { return loadConfig(dir).ReaderBright == 60 })
 }
+
+func TestTouchBarYieldsWhileRouteAskOpen(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	h.post(act(func() { h.a.reader.ask = &routeAsk{open: true} }))
+	h.until("候选面板开着时让出", func() bool { return f.last().Suspended })
+	at := h.a.reader.index
+	f.send(touchbar.Intent{Kind: touchbar.Chapter, Value: 1})
+	f.send(touchbar.Intent{Kind: touchbar.Escape})
+	h.post(func() {})
+	if h.a.reader.index != at || h.a.reader.ask == nil {
+		t.Fatal("候选面板开着时不该收栏上的意图")
+	}
+}

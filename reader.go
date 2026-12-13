@@ -1138,7 +1138,7 @@ func (a *app) readerTakesKeys(r *reader) bool {
 }
 
 // readerEscape 是 Touch Bar 上的虚拟 Esc：它不经键盘分派，所以按键盘 Esc 的先后自己关：
-// 菜单、候选面板、阅读器弹层，都没开着才关阅读器。
+// 菜单、阅读器弹层，都没开着才关阅读器（候选面板开着时栏已让给系统）。
 func (a *app) readerEscape(r *reader) {
 	switch {
 	case a.menu != nil:
@@ -1147,8 +1147,6 @@ func (a *app) readerEscape(r *reader) {
 		for _, m := range a.menus {
 			m.open = false
 		}
-	case r.ask != nil:
-		r.ask.open = false
 	case r.pop != popNone:
 		r.pop = popNone
 	case a.readerTakesKeys(r):
