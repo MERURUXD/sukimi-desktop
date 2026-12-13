@@ -8,8 +8,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +95,21 @@ func (c *collector) addDir(component, dir, base string) error {
 	return nil
 }
 
+// goLicense 找 Go 发行版的许可文件。Homebrew 把它放在 GOROOT（libexec）的上一级。
+func goLicense(goroot string) (string, error) {
+	for _, dir := range []string{goroot, filepath.Dir(goroot)} {
+		path := filepath.Join(dir, "LICENSE")
+		_, err := os.Stat(path)
+		if err == nil {
+			return path, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("%s 及其上一级都没有 Go 的 LICENSE", goroot)
+}
+
 func run(check bool) error {
 	root, err := os.Getwd()
 	if err != nil {
@@ -123,6 +140,11 @@ func run(check bool) error {
 	if err := c.addDir(goComponent, goRoot, goRoot); err != nil {
 		return err
 	}
+	license, err := goLicense(goRoot)
+	if err != nil {
+		return err
+	}
+	c.licenses[goComponent]["LICENSE"] = license
 	vendor := filepath.Join(goRoot, "src", "vendor")
 	for line := range strings.SplitSeq(listing, "\n") {
 		f := strings.Split(strings.TrimSpace(line), "|")
