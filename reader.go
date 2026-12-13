@@ -156,10 +156,11 @@ type reader struct {
 	reloading  bool
 	reloads    int
 
-	preload int
-	look    pageLook // 当前的页面处理设置
-	pin     []int    // 双页时钉住的一屏，见 spreads.go
-	half    int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
+	preload    int
+	look       pageLook // 当前的页面处理设置
+	previewing bool     // 仅对可见页生效，不改变预载和超分任务的设置
+	pin        []int    // 双页时钉住的一屏，见 spreads.go
+	half       int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
 	shapeKnown     bool
 	shownW, shownH float32
@@ -674,11 +675,15 @@ func (a *app) loadPages() {
 			return
 		}
 		p := r.pages[i]
-		if p.loading || p.err != nil || p.image != nil && p.look == r.look || p.data != nil && (i < dlo || i > dhi) {
+		look := r.look
+		if shown && r.previewing && p.image != nil {
+			look.bright, look.warm = int(r.bright), int(r.warm)
+		}
+		if p.loading || p.err != nil || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
 			return
 		}
 		busy++
-		a.loadPage(i)
+		a.loadPage(i, look)
 	}
 	for i := first; i <= last; i++ {
 		start(i, true)
@@ -692,11 +697,11 @@ func (a *app) loadPages() {
 }
 
 // loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
-func (a *app) loadPage(i int) {
+func (a *app) loadPage(i int, look pageLook) {
 	r, ctx := a.reader, a.sessionCtx
 	p := &r.pages[i]
 	p.loading = true
-	want, key, look := *p, r.key(*p), r.look
+	want, key, base := *p, r.key(*p), r.look
 	read := a.pageReader(r.stepOf(want), want)
 	a.later(func() func() {
 		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
@@ -728,7 +733,8 @@ func (a *app) loadPage(i int) {
 			p.loading = false
 			lo, hi := r.window()
 			keep := k >= lo && k <= hi
-			if look != r.look {
+			// 拖动中先显示已完成的一档，loadPages 再追最新值，避免连续拖动时一直丢帧。
+			if look != r.look && (!r.previewing || base != r.look) {
 				// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
 				if keep && data != nil {
 					p.data = data
@@ -755,7 +761,9 @@ func (a *app) loadPage(i int) {
 			}
 			if dlo, dhi := r.decodeWindow(); k >= dlo && k <= dhi {
 				p.image, p.look = shown.bmp, look
-				a.scheduleReaderUpscale()
+				if look == r.look {
+					a.scheduleReaderUpscale()
+				}
 			}
 			a.loadPages()
 			a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数

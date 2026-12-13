@@ -164,3 +164,36 @@ func TestTouchBarYieldsWhileRouteAskOpen(t *testing.T) {
 		t.Fatal("候选面板开着时不该收栏上的意图")
 	}
 }
+
+func TestTouchBarFilterDragOnlyProcessesVisiblePages(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	r := h.a.reader
+	h.until("当前页与下一页已载入", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
+	rev, next := r.upscaleRev, r.pages[1].image
+	for _, v := range []int{10, 15, 25} {
+		f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetWarm, Value: v})
+	}
+	h.until("预览追上最后一档", func() bool { return r.pages[0].look.warm == 25 })
+	if r.upscaleRev != rev || r.pages[1].loading || r.pages[1].image != next || h.a.cfg.ReaderWarm != 0 {
+		t.Fatal("拖动中重置了超分、重做了邻页或写入了配置")
+	}
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: 25})
+	h.until("松手后邻页应用滤镜", func() bool { return r.pages[1].look.warm == 25 })
+	if r.upscaleRev != rev+1 || h.a.cfg.ReaderWarm != 25 {
+		t.Fatal("松手后应提交一次")
+	}
+	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
+	h.until("亮度预览", func() bool { return r.pages[0].look.bright == 60 })
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 100})
+	h.until("拖回原值", func() bool { return r.pages[0].look == r.look })
+}
+
+func TestTouchBarClosingCancelsFilterPreview(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	r := h.a.reader
+	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
+	h.until("预览生效", func() bool { return r.pages[0].look.bright == 60 })
+	h.post(func() { h.a.setReaderTouchBar("off") })
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 60})
+	h.until("撤下后恢复原值", func() bool { return !f.on() && r.bright == 100 && r.pages[0].look.bright == 100 })
+}

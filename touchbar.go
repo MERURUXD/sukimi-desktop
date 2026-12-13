@@ -54,12 +54,19 @@ func (a *app) syncTouchBar() {
 	switch {
 	case want && a.touchBar == nil:
 		l := &touchBarLink{}
-		l.show, l.sub = a.shell.touchBar(a.touchBarIntent)
+		l.show, l.sub = a.shell.touchBar(func(in touchbar.Intent) {
+			if a.touchBar == l {
+				a.touchBarIntent(in)
+			}
+		})
 		a.touchBar = l
 		a.pushTouchBar()
 	case !want && a.touchBar != nil:
 		a.touchBar.sub.Close()
 		a.touchBar = nil
+		if r := a.reader; r != nil && r.previewing {
+			a.syncLook()
+		}
 	case want:
 		a.pushTouchBar()
 	}
@@ -228,10 +235,10 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 		a.reader.stripWidth = float64(min(stripMax, max(stripMin, in.Value)))
 	},
 	touchbar.SetBright: func(a *app, in touchbar.Intent) {
-		a.filtersBy(in)(min(100, max(30, in.Value)), a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		a.touchBarFilters(in, min(100, max(30, in.Value)), a.cfg.ReaderWarm)
 	},
 	touchbar.SetWarm: func(a *app, in touchbar.Intent) {
-		a.filtersBy(in)(a.cfg.bright(), min(60, max(0, in.Value)), a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		a.touchBarFilters(in, a.cfg.bright(), min(60, max(0, in.Value)))
 	},
 	touchbar.SetGray: func(a *app, in touchbar.Intent) {
 		a.setFilters(a.cfg.bright(), a.cfg.ReaderWarm, in.On, a.cfg.ReaderInvert)
@@ -247,7 +254,13 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 func (a *app) touchBarIntent(in touchbar.Intent) {
 	r := a.reader
 	// 栏已让出时还在路上的意图也不收：候选面板选完会回到它记下的那一话
-	if r == nil || a.screen != screenReader || len(r.pages) == 0 || r.ask != nil {
+	if r == nil || a.screen != screenReader || len(r.pages) == 0 {
+		return
+	}
+	if r.ask != nil {
+		if r.previewing {
+			a.syncLook()
+		}
 		return
 	}
 	switch in.Kind {
@@ -289,10 +302,13 @@ func (a *app) touchBarScrub(r *reader) {
 	})
 }
 
-// filtersBy 按意图选存不存配置：刻度尺拖动中发 Preview，松手才发 Set。
-func (a *app) filtersBy(in touchbar.Intent) func(bright, warm int, gray, invert bool) {
-	if in.Kind == touchbar.Preview {
-		return a.previewFilters
+func (a *app) touchBarFilters(in touchbar.Intent, bright, warm int) {
+	if in.Kind == touchbar.Set {
+		a.setFilters(bright, warm, a.cfg.ReaderGray, a.cfg.ReaderInvert)
+		return
 	}
-	return a.setFilters
+	r := a.reader
+	r.bright, r.warm = float64(bright), float64(warm)
+	r.previewing = true
+	a.loadPages()
 }

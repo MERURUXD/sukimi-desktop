@@ -30,6 +30,7 @@ final class ConsoleView: Flipped {
     private var gesture: Gesture?
     private var holdTimer: Timer?
     private var inertia: Timer?
+    private var pendingFilter: Intent?
     private var settle: DispatchWorkItem?
     private var observer: NSObjectProtocol?
 
@@ -306,6 +307,7 @@ final class ConsoleView: Flipped {
         case .ruler(let d):
             inertia?.invalidate()
             settle?.cancel()
+            blocks["dial.ruler"]?.rulerLayers?.stopMotion()
             let v = ui.dial ?? Double(d.value(state))
             gesture = .ruler(d, anchorX: p.x, anchorV: v, fingers: 1, samples: [(time, v)], sent: Int(v.rounded()))
             ui.dial = v
@@ -348,7 +350,7 @@ final class ConsoleView: Flipped {
             samples.removeAll { time - $0.t > 0.08 }
             if notch(v) != sent {
                 sent = notch(v)
-                emit(Intent.preview(d.setting, value: sent))
+                preview(d, value: sent)
             }
             gesture = .ruler(d, anchorX: ax, anchorV: av, fingers: count, samples: samples, sent: sent)
             ui.dial = v
@@ -410,6 +412,7 @@ final class ConsoleView: Flipped {
             }
         case .reset(let d):
             // 先停掉还在滑的惯性，否则它随后吸附的值会盖掉重置
+            pendingFilter = nil
             dropDial()
             render(animated: true)
             emit(Intent.set(d.setting, value: d.reset))
@@ -481,8 +484,18 @@ final class ConsoleView: Flipped {
 
     // MARK: 刻度尺
 
+    private func preview(_ d: Dial, value: Int) {
+        if d != .stripWidth { pendingFilter = .set(d.setting, value: value) }
+        emit(.preview(d.setting, value: value))
+    }
+
     /// 离开刻度尺（换面板、返回）时停掉它的惯性和吸附，丢掉拖动中的临时值：否则换到另一把尺时先显示上一把的值。
     private func dropDial() {
+        // 惯性滑行中切面板时不会再吸附，提交最后预览的一档。
+        if let pendingFilter {
+            self.pendingFilter = nil
+            emit(pendingFilter)
+        }
         inertia?.invalidate()
         inertia = nil
         settle?.cancel()
@@ -508,7 +521,7 @@ final class ConsoleView: Flipped {
                 self.ui.dial = v
                 if notch(v) != sent {
                     sent = notch(v)
-                    self.emit(Intent.preview(d.setting, value: sent))
+                    self.preview(d, value: sent)
                 }
                 self.render(animated: false)
                 if abs(velocity) < 0.05 || v == Double(r.lowerBound) || v == Double(r.upperBound) {
@@ -523,6 +536,7 @@ final class ConsoleView: Flipped {
         guard let v = ui.dial else { return }
         let r = d.range
         let target = min(r.upperBound, max(r.lowerBound, Int((v / 5).rounded()) * 5))
+        pendingFilter = nil
         emit(Intent.set(d.setting, value: target))
         ui.dial = Double(target)
         render(animated: false)

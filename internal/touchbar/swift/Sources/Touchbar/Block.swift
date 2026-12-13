@@ -246,6 +246,10 @@ private extension Content {
         strip.add(a, forKey: "move")
     }
 
+    func stopMotion() {
+        strip.removeAnimation(forKey: "move")
+    }
+
     /// 松手吸附：200ms 的弹簧弹到最近的 5。
     func snap(from value: Double, _ r: Ruler, width: CGFloat) {
         var start = r

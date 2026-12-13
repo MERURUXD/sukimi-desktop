@@ -196,7 +196,7 @@ func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, c
 }
 
 func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
-	if isAIEnhance(mode) && p.upscaled != nil && a.reader != nil && p.upscaleLook == a.reader.look {
+	if isAIEnhance(mode) && p.upscaled != nil && a.reader != nil && p.upscaleLook == a.reader.look && (!a.reader.previewing || p.look == a.reader.look) {
 		return p.upscaled
 	}
 	return p.image

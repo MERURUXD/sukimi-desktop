@@ -407,20 +407,12 @@ func (a *app) setUpscaleModel(v string) {
 }
 
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
-	a.previewFilters(bright, warm, gray, invert)
-	a.saveConfig()
-}
-
-// previewFilters 只换显示不存配置：拖动中每一档都存的话，每档要同步写一次盘，卡住主线程。
-func (a *app) previewFilters(bright, warm int, gray, invert bool) {
 	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
 	if bright >= 100 {
 		a.cfg.ReaderBright = 0
 	}
-	if r := a.reader; r != nil {
-		r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
-	}
 	a.syncLook()
+	a.saveConfig()
 }
 
 func (a *app) syncLook() {
@@ -428,9 +420,15 @@ func (a *app) syncLook() {
 	if r == nil {
 		return
 	}
+	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	wasPreview := r.previewing
+	r.previewing = false
 	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
 		a.syncReaderUpscale()
 		a.readerMoved()
+	} else if wasPreview {
+		// 拖回原值也要换回预览前的图。
+		a.loadPages()
 	}
 }
