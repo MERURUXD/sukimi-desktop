@@ -30,7 +30,7 @@ MyGo 集成实验：
 go run ./labs/touchbar -mygo -capture build/touchbarlab/mygo-capture
 ```
 
-`-only I,M6` 只跑 id 以这些前缀开头的实验。截屏借用终端的屏幕录制授权。
+`-only I,M6` 只跑 id 以这些前缀开头的实验（不适用于 `-mygo`）。截屏借用终端的屏幕录制授权。
 
 `T` 组用私有 API 接管整条 Touch Bar（`presentSystemModalTouchBar`），在任何显示方式下都能出来，不需要 `-app-controls`。接管期间控制条按键不可用，退出 Lab 即归还。
 

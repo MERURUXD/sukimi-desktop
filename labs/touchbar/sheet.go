@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -48,6 +49,10 @@ func writeSheet(out, dir string, names []string) error {
 		height += img.Bounds().Dy() + gap
 	}
 	if len(shots) == 0 {
+		// 整组都没截到时，上一轮的对照图也一并去掉
+		if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return nil
 	}
 	sheet := image.NewRGBA(image.Rect(0, 0, label+width, height))

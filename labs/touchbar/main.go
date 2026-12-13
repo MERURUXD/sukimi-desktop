@@ -70,6 +70,9 @@ func run(capture, only, appControls string, buildOnly, mygoSpike bool) error {
 	default:
 		return errors.New("-app-controls 只接受 on 或 off")
 	}
+	if mygoSpike && only != "" {
+		return errors.New("-only 不适用于 -mygo：集成实验的步骤前后依赖，只能整套运行")
+	}
 	root, err := repoRoot()
 	if err != nil {
 		return err
@@ -205,7 +208,7 @@ func autoRun(binary, dir, only string) error {
 		return err
 	}
 	finished := false
-	var captured []string
+	var names, failed []string
 	var mark cpuMark
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
@@ -225,14 +228,25 @@ func autoRun(binary, dir, only string) error {
 		// 系统进程的占用按累计 CPU 时间差算，从装上实验或上一次截屏起
 		now := systemCPU()
 		sample := map[string]any{"capture": name, "cpuPercent": now.since(mark)}
-		if err := passthrough("screencapture", "-b", filepath.Join(dir, name+".png")); err != nil {
-			fmt.Fprintln(os.Stderr, "截屏失败：", err)
+		shot := filepath.Join(dir, name+".png")
+		// 先删掉上一轮的同名图，截屏失败时旧图不会混进这一轮的对照图
+		if err := os.Remove(shot); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		err := passthrough("screencapture", "-b", shot)
+		if err == nil {
+			_, err = os.Stat(shot)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "截屏失败：", name, err)
+			failed = append(failed, name)
+		} else {
+			fmt.Println("captured", name)
 		}
 		if err := json.NewEncoder(host).Encode(sample); err != nil {
 			return err
 		}
-		captured = append(captured, name)
-		fmt.Println("captured", name)
+		names = append(names, name)
 		mark = systemCPU()
 		if _, err := io.WriteString(in, "next\n"); err != nil {
 			break
@@ -244,7 +258,13 @@ func autoRun(binary, dir, only string) error {
 	if !finished {
 		return errors.New("Lab 在跑完之前退出")
 	}
-	return writeSheets(dir, captured)
+	if err := writeSheets(dir, names); err != nil {
+		return err
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d 张截屏失败：%s", len(failed), strings.Join(failed, "、"))
+	}
+	return nil
 }
 
 // cpuMark 是某一刻几个系统进程的累计 CPU 时间。
