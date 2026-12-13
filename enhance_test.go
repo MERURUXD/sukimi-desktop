@@ -105,7 +105,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 				return
 			}
 			el := ui.Box().Style(style.Width(float32(dstW)), style.Height(float32(dstH))).Draw(func(p *ui.Painter, r ui.Rect) {
-				paintEnhancedImage(p, r, src, ui.Rect{}, false)
+				paintEnhancedImage(p, r, src, ui.Rect{}, false, pageTone{})
 			})
 			if withCAS {
 				el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
@@ -156,7 +156,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	flat := solidBitmap(12, 12, color.RGBA{R: 180, G: 180, B: 180, A: 255})
 	flatCAS := ui.NewTester(func() {
 		ui.Box().Style(style.Width(24), style.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
-			paintEnhancedImage(p, r, flat, ui.Rect{}, false)
+			paintEnhancedImage(p, r, flat, ui.Rect{}, false, pageTone{})
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}, float32(24), float32(24)).Image()
 	for _, px := range [][2]int{{0, 0}, {23, 0}, {0, 23}, {23, 23}, {12, 12}} {
@@ -192,7 +192,7 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 	bmp := solidBitmap(8, 8, color.RGBA{R: 40, G: 180, B: 90, A: 255})
 	img := ui.NewTester(func() {
 		ui.Box().Style(style.Width(16), style.Height(16)).Draw(func(p *ui.Painter, r ui.Rect) {
-			paintEnhancedImage(p, r, bmp, ui.Rect{}, true)
+			paintEnhancedImage(p, r, bmp, ui.Rect{}, true, pageTone{})
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}, float32(16), float32(16)).Image()
 	if c := img.RGBAAt(8, 8); c != (color.RGBA{R: 40, G: 180, B: 90, A: 255}) {
@@ -301,5 +301,30 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	tt.Advance(swipeSettle)
 	if got := edge(tt.Image(), 7); got != still {
 		t.Errorf("回弹结束未恢复滤镜，得到 %v，期望 %v", got, still)
+	}
+}
+
+func TestFilterPreviewSamplesAIWithoutSharpen(t *testing.T) {
+	fullEnhance(t)
+	cfg := &config{ReaderEnhance: enhanceAI, ReaderSharpen: true}
+	look := cfg.look(false)
+	col := color.RGBA{R: 181, G: 122, B: 63, A: 255}
+	p := page{image: splitColorBitmap(4, 4), look: look, upscaled: solidBitmap(8, 8, col), upscaleLook: look}
+	r := &reader{cfg: cfg, path: []step{{}}, pages: []page{p}, look: look}
+	a := &app{reader: r, cfg: cfg}
+	tt := ui.NewTester(func() {
+		a.pageImage(p, "test", nil).Style(style.Width(4), style.Height(4))
+	}, 4, 4)
+	for _, tone := range []pageTone{{60, 0}, {100, 55}, {75, 30}} {
+		act(func() { a.previewFilters(tone.bright, tone.warm) })()
+		tt.Frame()
+		pix := []byte{col.R, col.G, col.B, col.A}
+		applyFilters(pix, pageLook{bright: tone.bright, warm: tone.warm})
+		got := tt.Image().RGBAAt(2, 2)
+		for i, v := range []byte{got.R, got.G, got.B, got.A} {
+			if math.Abs(float64(v)-float64(pix[i])) > 1 {
+				t.Fatalf("预览 %v 得到 %v，期望 %v", tone, got, pix)
+			}
+		}
 	}
 }

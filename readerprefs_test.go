@@ -370,7 +370,7 @@ func TestExpiredSessionReleasesReaderState(t *testing.T) {
 	}
 }
 
-// 设置页的滤镜亮度、暖色和阅读器面板一样用滑块，拖动即存。
+// 设置页的滤镜亮度、暖色和阅读器面板一样用滑块，松手后保存，键盘修改立即保存。
 func TestReadSettingsFilterSliders(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -383,8 +383,17 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 		}
 	}
 	el, _ := h.tt.AccessByRole(ui.RoleSlider, zh.SettingsFilterBrightness())
-	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
+	at := el.Bounds.Center()
+	h.tt.PressButton(at, 0, 1)
+	if savedConfig(h).bright() != 100 {
+		t.Fatal("拖动亮度滑条中途写了配置")
+	}
+	h.tt.ReleaseButton(at, 0)
+	committed := savedConfig(h).bright()
 	h.tt.Key(0, ui.KeyLeft)
+	if savedConfig(h).bright() != committed-5 {
+		t.Fatal("键盘调整亮度没有立即提交")
+	}
 	h.tt.Frame()
 	saveShot(t, h, "read-settings-sliders.png")
 	if b := savedConfig(h).bright(); b >= 100 || b < 30 || b%5 != 0 {

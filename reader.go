@@ -156,11 +156,12 @@ type reader struct {
 	reloading  bool
 	reloads    int
 
-	preload    int
-	look       pageLook // 当前的页面处理设置
-	previewing bool     // 仅对可见页生效，不改变预载和超分任务的设置
-	pin        []int    // 双页时钉住的一屏，见 spreads.go
-	half       int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
+	preload     int
+	look        pageLook // 当前的页面处理设置
+	accelerated bool
+	previewing  bool  // 仅对可见页生效，不改变预载和超分任务的设置
+	pin         []int // 双页时钉住的一屏，见 spreads.go
+	half        int   // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
 	shapeKnown     bool
 	shownW, shownH float32
@@ -676,8 +677,13 @@ func (a *app) loadPages() {
 		}
 		p := r.pages[i]
 		look := r.look
-		if shown && r.previewing && p.image != nil {
-			look.bright, look.warm = int(r.bright), int(r.warm)
+		if shown && r.previewing {
+			// 已经烘入位图的亮度和暖色无法无损撤销。拖动开始时至多还原一次。
+			if r.canPreviewTone() {
+				look.bright, look.warm = 100, 0
+			} else {
+				look.bright, look.warm = int(r.bright), int(r.warm)
+			}
 		}
 		if p.loading || p.err != nil || p.image != nil && p.look == look || p.data != nil && (i < dlo || i > dhi) {
 			return
@@ -733,7 +739,7 @@ func (a *app) loadPage(i int, look pageLook) {
 			p.loading = false
 			lo, hi := r.window()
 			keep := k >= lo && k <= hi
-			// 拖动中先显示已完成的一档，loadPages 再追最新值，避免连续拖动时一直丢帧。
+			// 预览底图只在同一套已提交设置下有效。
 			if look != r.look && (!r.previewing || base != r.look) {
 				// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
 				if keep && data != nil {
@@ -1336,7 +1342,10 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	}
 
 	view := a.readerStage(bg, func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) {
+			a.scale = p.Scale()
+			r.accelerated = p.Accelerated()
+		})
 		ui.DynamicOn(live(func() string {
 			if r.mode == "strip" {
 				return "strip"
