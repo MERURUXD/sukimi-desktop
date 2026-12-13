@@ -186,6 +186,7 @@ type app struct {
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
 	readerTab       int    // 阅读设置停在哪一栏，下次打开仍在这一栏
 	windowAway      bool   // 窗口藏到托盘或最小化了
+	touchBar        *touchBarLink
 	entry           string // 进阅读器时点的入口
 	doors           map[string]readerDoor
 	motion          *readerMotion

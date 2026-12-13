@@ -208,6 +208,13 @@ func (a *app) readerControlsTab() {
 	ui.Show(live(func() bool { return r.mode != "strip" }), func() {
 		panelSwitch(m.ReaderSwipeVertical(), live(func() bool { return a.cfg.swipeVertical() }), a.setSwipeVertical)
 	})
+	if a.shell.touchBar != nil {
+		bars := readerTouchBarOptions(m)
+		a.panelPick("reader-touchbar", m.TouchBarSetting(), func() []option { return bars }, live(func() string { return a.cfg.readerTouchBar() }), a.setReaderTouchBar)
+		ui.Show(live(func() bool { return a.cfg.readerTouchBar() == "shared" }), func() {
+			panelHint(m.TouchBarSharedHint())
+		})
+	}
 }
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距

@@ -1,0 +1,122 @@
+package main
+
+import (
+	"io"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/touchbar"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// fakeTouchBar 代替原生控制台：记下推来的状态，测试替栏发动作。
+type fakeTouchBar struct {
+	h        *harness
+	attached int
+	closed   int
+	shown    []touchbar.State
+	intent   func(touchbar.Intent)
+}
+
+func (f *fakeTouchBar) host(onIntent func(touchbar.Intent)) (func(touchbar.State), io.Closer) {
+	f.attached++
+	f.intent = onIntent
+	return func(s touchbar.State) { f.shown = append(f.shown, s) }, closerFunc(func() { f.closed++ })
+}
+
+type closerFunc func()
+
+func (c closerFunc) Close() error { c(); return nil }
+
+func (f *fakeTouchBar) on() bool { return f.attached > f.closed }
+
+func (f *fakeTouchBar) last() touchbar.State { return f.shown[len(f.shown)-1] }
+
+func (f *fakeTouchBar) send(in touchbar.Intent) { f.h.post(act(func() { f.intent(in) })) }
+
+func touchBarHarness(t *testing.T, mode string) (*harness, *fakeTouchBar) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = mode
+	f := &fakeTouchBar{h: h}
+	h.a.shell.touchBar = func(on func(touchbar.Intent)) (func(touchbar.State), io.Closer) {
+		show, sub := f.host(on)
+		return show, sub
+	}
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.until("控制台挂上并收到这一话", func() bool { return f.on() && len(f.shown) > 0 && f.last().Total == 3 })
+	return h, f
+}
+
+func TestTouchBarFollowsReader(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	s := f.last()
+	if s.Placement != touchbar.Full || !s.RTL || s.Strip || s.First != 1 || s.Last != 1 || len(s.Loaded) != 3 {
+		t.Fatalf("进阅读器时的状态不对：%+v", s)
+	}
+	if s.Text.NextChapter != locales.In("").ReaderNextChapter() {
+		t.Fatalf("栏上文字没按界面语言给：%q", s.Text.NextChapter)
+	}
+	f.send(touchbar.Intent{Kind: touchbar.Jump, Value: 3})
+	h.until("松手跳到第 3 页", func() bool { return h.at("第 1 话", "3 / 3") && f.last().First == 3 })
+	f.send(touchbar.Intent{Kind: touchbar.Chapter, Value: 1})
+	h.until("换到下一话", func() bool { return h.at("第 2 话", "1 / 3") && f.last().First == 1 })
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("离开阅读器就撤下", func() bool { return h.a.screen != screenReader && !f.on() })
+}
+
+func TestTouchBarScrubShowsOnlyPageNumber(t *testing.T) {
+	h, f := touchBarHarness(t, "ltr")
+	label := locales.In("").TouchBarScrubPage(2, 3)
+	f.send(touchbar.Intent{Kind: touchbar.Scrub, Value: 2})
+	h.until("按住页轨时主窗口显示页码", func() bool { return h.tt.HasText(label) && h.at("第 1 话", "1 / 3") })
+	f.send(touchbar.Intent{Kind: touchbar.Scrub, Value: 0})
+	h.until("松手后页码收起，没有跳页", func() bool { return !h.tt.HasText(label) && h.at("第 1 话", "1 / 3") })
+}
+
+func TestTouchBarSettingsUseReaderActions(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetDirection, Text: "ltr"})
+	h.until("改成左到右", func() bool { return h.a.reader.mode == "ltr" && !f.last().RTL })
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetBright, Value: 70})
+	h.until("亮度同阅读设置", func() bool { return h.a.cfg.ReaderBright == 70 && f.last().Bright == 70 })
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetMode, Text: "strip"})
+	h.until("切到长条", func() bool { return h.a.reader.mode == "strip" && f.last().Strip })
+	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetStripWidth, Value: 999})
+	h.until("条宽夹在范围内", func() bool { return f.last().StripWidth == stripMax })
+}
+
+func TestTouchBarPlacementSetting(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	h.post(act(func() { h.a.setReaderTouchBar("shared") }))
+	h.until("并存版", func() bool { return f.on() && f.last().Placement == touchbar.Shared })
+	if h.a.cfg.ReaderTouchBar != "shared" {
+		t.Fatalf("设置没存：%q", h.a.cfg.ReaderTouchBar)
+	}
+	h.post(act(func() { h.a.setReaderTouchBar("off") }))
+	h.until("关闭后立刻撤下", func() bool { return !f.on() })
+	h.post(act(func() { h.a.setReaderTouchBar("full") }))
+	h.until("再打开就挂回整条", func() bool { return f.on() && f.last().Placement == touchbar.Full && h.a.cfg.ReaderTouchBar == "" })
+}
+
+func TestTouchBarSuspendsForChapterSearch(t *testing.T) {
+	h, f := touchBarHarness(t, "rtl")
+	h.post(act(h.a.reader.openChapterMenu))
+	h.until("换话菜单开着时让出整条", func() bool { return f.last().Suspended })
+	h.post(act(func() { h.a.reader.pop = popNone }))
+	h.until("关掉后占回", func() bool { return !f.last().Suspended })
+}
+
+func TestTouchBarSettingOnlyWithTouchBar(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.post(act(func() { h.a.reader.pop, h.a.readerTab = popSettings, 2 }))
+	m := locales.In("")
+	h.until("操作栏", func() bool { return h.tt.HasText(m.ReaderKeepAwake()) })
+	if h.tt.HasText(m.TouchBarSetting()) {
+		t.Fatal("没有 Touch Bar 的电脑上不该出现这一项")
+	}
+}

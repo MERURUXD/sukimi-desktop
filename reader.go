@@ -195,6 +195,7 @@ type reader struct {
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
+	scrub       int  // 按住 Touch Bar 页轨时指着的页（从 1 起），0 为没在按
 	upscaleRev  uint64
 	upscaleView upscaleViewKey
 }
@@ -1130,18 +1131,29 @@ func (a *app) readerView() {
 	})
 }
 
+// readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
+// 已经按了返回、在给过渡拍最后一帧时也不再接。
+func (a *app) readerTakesKeys(r *reader) bool {
+	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
+}
+
+// readerEscape 是 Touch Bar 上的虚拟 Esc：同键盘的 Esc，弹层开着时先关弹层。
+func (a *app) readerEscape(r *reader) {
+	switch {
+	case a.readerTakesKeys(r):
+		a.closeReader()
+	case r.pop != popNone:
+		r.pop = popNone
+	}
+}
+
 func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() style.Color) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 
-	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-	// 已经按了返回、在给过渡拍最后一帧时也不再接。
-	canKey := func() bool {
-		return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
-	}
 	guard := func(fn func()) func() {
 		return act(func() {
-			if canKey() {
+			if a.readerTakesKeys(r) {
 				fn()
 			}
 		})
@@ -1183,6 +1195,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
+	// 建好时推一次，此后每次状态变化都推；推什么只看阅读器的字段，不让本视图跟着读到的信号重建
+	ui.Effect(func() {
+		epoch.Get()
+		ui.Untrack(func() struct{} { a.pushTouchBar(); return struct{}{} })
+	})
 
 	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
 	place := func(v ui.Size) {
@@ -1332,6 +1349,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				})
 			})
 		})
+		a.touchBarScrub(r)
 		ui.Show(showBar, func() {
 			// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
 			// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了。

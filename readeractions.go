@@ -110,6 +110,7 @@ func (a *app) setKeepAwake(on bool) {
 
 // 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
 func (a *app) syncAwake() {
+	a.syncTouchBar()
 	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
 	switch {
 	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:

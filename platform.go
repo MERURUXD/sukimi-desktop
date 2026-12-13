@@ -1,10 +1,12 @@
 package main
 
 import (
+	"io"
 	"log"
 	"runtime"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/touchbar"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetcenter"
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -31,6 +33,25 @@ func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 		if err := center.Reload(kind); err != nil {
 			log.Printf("请小组件重取失败：%v", err)
 		}
+	}
+}
+
+// openTouchBar 打开阅读器的 Touch Bar 控制台；不是 macOS 或这台 Mac 没有 Touch Bar 时返回 nil，阅读设置里也不出现这一项。
+func openTouchBar(win *mygo.Window) touchBarHost {
+	if !macUI {
+		return nil
+	}
+	bar, err := touchbar.NewBar()
+	if err != nil {
+		log.Printf("Touch Bar 控制台用不了：%v", err)
+		return nil
+	}
+	if !bar.Present() {
+		return nil
+	}
+	return func(onIntent func(touchbar.Intent)) (func(touchbar.State), io.Closer) {
+		sub := bar.Attach(win, func(in touchbar.Intent) { win.Update(act(func() { onIntent(in) })) })
+		return bar.Show, sub
 	}
 }
 

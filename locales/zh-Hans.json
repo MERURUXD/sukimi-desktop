@@ -3982,6 +3982,23 @@
       }
     }
   },
+  "@touchBarMarkedThis": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@touchBarScrubPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "librarySameTitleLinkFailed": "{title} 已加入书库，但没能关联：{detail}。可以重试，或者先关掉，之后在作品来源里关联。",
   "workBack": "返回",
   "labBrowseCardMarks": "浏览结果 · 在书库与已关联",
@@ -3989,5 +4006,42 @@
   "labWorkSourcesSingle": "作品来源 · 单来源，书库里有同名",
   "labWorkLinkResults": "关联来源 · 跨图源搜索结果",
   "labSameTitleLink": "加入书库 · 同名时关联",
-  "workLibraryGroup": "书库里"
+  "workLibraryGroup": "书库里",
+  "touchBarSetting": "阅读时 Touch Bar",
+  "touchBarFull": "占用整条",
+  "touchBarShared": "与控制条并存",
+  "touchBarOff": "关闭",
+  "touchBarSharedHint": "触控栏设为「展开的控制条」时不显示。",
+  "touchBarTrack": "页轨",
+  "touchBarStayHere": "松手不跳页",
+  "touchBarPageRead": "已读",
+  "touchBarPageLoaded": "已载入",
+  "touchBarPagePending": "未载入",
+  "touchBarPageMarked": "书签",
+  "touchBarMarkAdd": "本页加书签（按住看全部书签）",
+  "touchBarMarkRemove": "移除本页书签（按住看全部书签）",
+  "touchBarMarkThis": "本页加书签",
+  "touchBarMarkedThis": "第 {page} 页已加书签",
+  "touchBarLayout": "版式",
+  "touchBarBookmarks": "书签",
+  "touchBarShowControlStrip": "临时显示系统控制条",
+  "touchBarBackToConsole": "回到整条阅读控制台",
+  "touchBarReset": "重置",
+  "touchBarRTL": "右→左",
+  "touchBarLTR": "左→右",
+  "touchBarPages": "单双页",
+  "touchBarSingle": "单页",
+  "touchBarDouble": "双页",
+  "touchBarFit": "适应",
+  "touchBarFitScreen": "整屏",
+  "touchBarFitWidth": "宽度",
+  "touchBarFitHeight": "高度",
+  "touchBarFitOriginal": "原始",
+  "touchBarOffset": "首页错开",
+  "touchBarStripWidth": "条宽",
+  "touchBarGap": "留缝",
+  "touchBarWarm": "色温",
+  "touchBarEnhanceLanczos": "锐利",
+  "touchBarEnhanceAI": "AI",
+  "touchBarScrubPage": "{page} / {total}"
 }

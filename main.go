@@ -143,6 +143,7 @@ func main() {
 			},
 			focused: func() bool { return win.IsVisible() && win.IsFocused() },
 		}
+		a.shell.touchBar = openTouchBar(win)
 		mygo.App.OnNotificationClick(func(id string) {
 			show()
 			win.Update(act(func() { a.noticeClicked(id) }))
