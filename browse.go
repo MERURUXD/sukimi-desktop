@@ -453,7 +453,6 @@ func (a *app) browseView() {
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
 			list.TrackScroll(scroll)
 			b.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
-			topEdgeScrimLive("browse-scrim", func() bool { return b.bar.stuck(&b.list) })
 		})
 	})
 }

@@ -373,7 +373,6 @@ func (a *app) historyView() {
 			}
 			return -1, -1
 		}
-		topEdgeScrimLive("history-scrim", live(func() bool { return h.bar.stuck(&h.list) }))
 	})
 }
 

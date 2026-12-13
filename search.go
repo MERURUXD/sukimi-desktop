@@ -319,7 +319,6 @@ func (a *app) searchView() {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		s.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
-		topEdgeScrimLive("search-scrim", func() bool { return s.bar.stuck(&s.list) })
 	})
 }
 

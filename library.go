@@ -699,12 +699,16 @@ type shelfListRow struct {
 	tileW float32
 }
 
+func (a *app) hasShelfItems() bool {
+	return len(a.mangas) > 0 || len(a.laterItems()) > 0
+}
+
 // 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
 func (a *app) libraryView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 
-	hasAny := live(func() bool { return len(a.mangas) > 0 || len(a.laterItems()) > 0 })
+	hasAny := live(a.hasShelfItems)
 	ui.Show(func() bool { return !hasAny() }, func() {
 		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
 			pageTitle(m.LibraryTitle(), "")
@@ -832,7 +836,6 @@ func (a *app) libraryView() {
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
 			list.TrackScroll(scroll)
 			a.shelfList.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
-			topEdgeScrimLive("shelf-scrim", func() bool { return scroll.Y() > 60 })
 		})
 	})
 }
@@ -841,7 +844,7 @@ func (a *app) libraryView() {
 func (a *app) libraryFloat(w float32) {
 	c := ui.Current()
 	winSize := c.Size()
-	ui.Show(live(func() bool { return a.picking && (len(a.mangas) > 0 || len(a.laterItems()) > 0) }), func() {
+	ui.Show(live(func() bool { return a.picking && a.hasShelfItems() }), func() {
 		ui.Dynamic(func() {
 			epoch.Get()
 			ww := winSize.Get().Width
@@ -1093,28 +1096,43 @@ var (
 )
 
 type (
-	islandSlideKey  struct{}
-	islandAlphaKey  struct{}
-	topScrimFadeKey struct{}
+	islandSlideKey struct{}
+	islandAlphaKey struct{}
 )
 
-// topEdgeScrim 在滚动内容区顶部铺一层柔和渐隐遮罩，避免封面顶边直接撞进窗口顶部。
-func topEdgeScrim(key string, show bool) {
-	if !show {
-		return
+func (a *app) pageScrim(section string) {
+	listScrim := func(bar *pageBar, list *legacyListState) {
+		topEdgeScrimLive("list-scrim", live(func() bool { return bar.stuck(list) }))
 	}
-	bg := style.Palette.Background
-	ui.Box().Key(key).IgnoreInput(true).Style(
-		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(dragH+20),
-		ui.GradientFill(ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{Color: bg.Alpha(0.76), At: 0},
-				{Color: bg.Alpha(0.34), At: 0.52},
-				{Color: bg.Alpha(0), At: 1},
-			},
-		}),
-	)
+	switch section {
+	case sectionLib:
+		ui.Show(live(a.hasShelfItems), func() {
+			scroll := a.shelfList.state()
+			topEdgeScrimLive("shelf-scrim", func() bool { return scroll.Y() > 60 })
+		})
+	case sectionBrowse:
+		b := a.browse
+		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
+			if p != nil {
+				listScrim(&p.bar, &p.list)
+			} else {
+				listScrim(&b.bar, &b.list)
+			}
+		})
+	case sectionSearch:
+		if s := a.search; s != nil {
+			listScrim(&s.bar, &s.list)
+		}
+	case sectionUpdate:
+		u := a.updates
+		listScrim(&u.bar, &u.list)
+	case sectionHistory:
+		h := a.history
+		listScrim(&h.bar, &h.list)
+	case sectionDownload:
+		q := a.downloads
+		listScrim(&q.bar, &q.list)
+	}
 }
 
 func topEdgeScrimLive(key string, show func() bool) {
@@ -1351,7 +1369,7 @@ func islandBackToTop(onTop func()) {
 
 func (a *app) libraryBar() {
 	show := live(func() bool {
-		if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
+		if !a.hasShelfItems() {
 			return false
 		}
 		return a.shelfStuck()

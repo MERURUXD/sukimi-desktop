@@ -12,7 +12,23 @@ import (
 // 飞回书库落地那帧换成真封面时不能跳：阴影、圆角与悬停抬起都要和格子封面一致。
 func TestFlightBackLandsWithoutJump(t *testing.T) {
 	heavyTest(t)
+	checkFlightLanding(t, false)
+}
+
+func TestFlightBackUnderShelfScrim(t *testing.T) {
+	heavyTest(t)
+	checkFlightLanding(t, true)
+}
+
+func checkFlightLanding(t *testing.T, scrolled bool) {
+	t.Helper()
 	h := shelfHarness(t)
+	if scrolled {
+		h.tt.Resize(900, 540)
+		h.settle()
+		h.a.shelfList.state().ScrollTo(0, 158)
+		h.settle()
+	}
 	h.motionOn()
 	h.click("虚构作品 1") // 指针留在格子上，飞回时目标封面是悬停抬起的
 	h.tt.Advance(time.Second)
@@ -33,6 +49,9 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 			img := h.tt.Image()
 			if to.W == 0 {
 				t.Fatal("飞回目标封面没排出来")
+			}
+			if scrolled && (to.Y >= dragH || to.Y+to.H < dragH+20) {
+				t.Fatalf("封面未进入顶部遮罩：%+v", to)
 			}
 			if last == nil {
 				t.Fatal("落地前一帧未截到")

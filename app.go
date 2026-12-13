@@ -649,8 +649,13 @@ func (a *app) mainView() {
 				}
 			})
 		})
-		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
+		// 飞行封面和列表里的封面共用一层顶部渐隐，导航玻璃不受遮罩影响。
 		a.flightView()
+		ui.DynamicOn(pane, func(p paneKey) {
+			if p.detail == nil {
+				a.pageScrim(p.section)
+			}
+		})
 		a.windowChrome()
 		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
 		ui.DynamicOn(pane, func(p paneKey) {

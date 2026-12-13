@@ -713,7 +713,6 @@ func (a *app) updatesView() {
 			}
 			return -1, -1
 		}
-		topEdgeScrimLive("updates-scrim", live(func() bool { return u.bar.stuck(&u.list) }))
 	})
 }
 
