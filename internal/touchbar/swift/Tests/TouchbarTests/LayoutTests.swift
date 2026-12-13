@@ -13,7 +13,7 @@ import Testing
     }
 }
 
-private func sampleState() -> State {
+func sampleState() -> State {
     let labels = Labels(
         prevChapter: "", nextChapter: "", track: "Pages", stayHere: "", pageRead: "", pageLoaded: "",
         pagePending: "", pageMarked: "", markAdd: "", markRemove: "", markThis: "", markedThis: "",
@@ -21,7 +21,7 @@ private func sampleState() -> State {
         back: "", done: "", reset: "", readingMode: "", paged: "", stripMode: "", direction: "",
         rtl: "", ltr: "", pages: "", single: "", double: "", fit: "", offset: "", stripWidth: "",
         gap: "", bright: "Brightness", warm: "Warmth", gray: "Grayscale", invert: "", enhance: "", background: "")
-    return State(placement: .shared, suspended: false, chapter: "A", first: 1, last: 1, total: 1,
+    return State(placement: .shared, browseID: "", browseGroup: 0, suspended: false, chapter: "A", first: 1, last: 1, total: 1,
                       canMark: false, canPrev: false, canNext: false, strip: false, rtl: false, twoUp: false,
                       offset: false, fit: "", gap: false, stripWidth: 50, bright: 80, warm: 30, gray: false,
                       invert: false, enhance: "", background: "", accent: 0, onAccent: 0, text: labels)

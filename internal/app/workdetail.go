@@ -837,10 +837,11 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 // openWorkStep 打开续读按路径定下的那一话：同解析单个来源的下一话一样先核对读得了，撤下了或图源没装就请读者选。
 func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, valid func() bool) {
 	w, conn, store, ch := d.work, a.conn, a.offStore(), to.chapter()
+	sourceID := to.d.m.source // 书库刷新会原地替换作品，后台只读本次续读选定的来源。
 	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
 	w.reading = true
 	a.later(func() func() {
-		ok, err := readable(w.ctx, conn, ch, to.d.m.source, hasLocal)
+		ok, err := readable(w.ctx, conn, ch, sourceID, hasLocal)
 		return func() {
 			w.reading = false
 			if !valid() {

@@ -36,7 +36,7 @@ func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	}
 }
 
-// openTouchBar 打开阅读器的 Touch Bar 控制台；不是 macOS 或这台 Mac 没有 Touch Bar 时返回 nil，阅读设置里也不出现这一项。
+// openTouchBar 打开应用的 Touch Bar 控制台；不是 macOS 或这台 Mac 没有 Touch Bar 时返回 nil，阅读设置里也不出现这一项。
 func openTouchBar(win *mygo.Window) touchBarHost {
 	if !macUI {
 		return nil
@@ -50,7 +50,14 @@ func openTouchBar(win *mygo.Window) touchBarHost {
 		return nil
 	}
 	return func(onIntent func(touchbar.Intent)) (func(touchbar.State), io.Closer) {
-		sub := bar.Attach(win, func(in touchbar.Intent) { win.Update(act(func() { onIntent(in) })) })
+		sub := bar.Attach(win, func(in touchbar.Intent) {
+			if in.Kind == touchbar.BrowsePreview {
+				// 拖动仅更新预览信号，不让整套章节列表随手指反复重排。
+				win.Update(func() { onIntent(in) })
+			} else {
+				win.Update(act(func() { onIntent(in) }))
+			}
+		})
 		return bar.Show, sub
 	}
 }

@@ -436,6 +436,7 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 			})
 		}
 		in := ui.TextInput(sig)
+		blockBrowseBar(in.Focused)
 		if opts.Placeholder != "" {
 			in.Placeholder(opts.Placeholder)
 		}

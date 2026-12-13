@@ -215,6 +215,7 @@ func (a *app) showDetail(m *manga) *detail {
 	a.loadTrackPanel(m.id)
 	a.detail.cancelWorkDetail()
 	a.detail = d
+	a.barChapterID = 0
 	a.initWorkDetail(d)
 	return d
 }

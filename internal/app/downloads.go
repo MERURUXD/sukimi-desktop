@@ -34,6 +34,7 @@ type downloads struct {
 	pollID    int
 	err       catalogError
 	list      legacyListState
+	listCols  int
 	bar       pageBar
 	opening   int
 	revision  int
@@ -328,7 +329,8 @@ func (a *app) downloadsView() {
 	})
 	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
 		epoch.Get()
-		return q.listRows(cols.Get())
+		q.listCols = cols.Get()
+		return q.listRows(q.listCols)
 	}, slices.Equal)
 
 	box.Children(func() {

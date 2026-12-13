@@ -41,33 +41,51 @@ func (a *app) setReaderTouchBar(v string) {
 
 // touchBarLink 是挂着的控制台；show 每帧按需推一次完整状态。
 type touchBarLink struct {
-	show func(touchbar.State)
-	sub  io.Closer
-	last touchbar.State
-	sent bool
+	show     func(touchbar.State)
+	sub      io.Closer
+	last     touchbar.State
+	sent     bool
+	browsing bool
+	browse   *browseBar
+	path     []barPanel
+	revision int
 }
 
-// syncTouchBar 按是否在阅读器里、设置开没开挂上或撤下控制台。应用切走、窗口最小化、系统对话框时让出整条由原生一侧自己管，
-// 这里只管阅读器的进出：窗口藏到托盘也不撤，回来时不必重挂。
+// 浏览与阅读独立设置。切换时撤销旧订阅，已经排队的回调不能操作新控制台。
 func (a *app) syncTouchBar() {
-	want := a.reader != nil && a.screen == screenReader && a.shell.touchBar != nil && a.cfg.readerTouchBar() != "off"
-	switch {
-	case want && a.touchBar == nil:
-		l := &touchBarLink{}
+	browsing := a.screen == screenMain
+	want := a.shell.touchBar != nil && (browsing && a.cfg.BrowseTouchBar != "off" || a.screen == screenReader && a.reader != nil && a.cfg.readerTouchBar() != "off")
+	if old := a.touchBar; old != nil && (!want || old.browsing != browsing) {
+		a.touchBar = nil
+		old.sub.Close()
+		if a.barPreview != nil {
+			a.barPreview.Set("")
+		}
+		a.barChapterID = 0
+		if r := a.reader; r != nil && r.previewing {
+			a.syncLook()
+		}
+	}
+	if !want {
+		return
+	}
+	if a.touchBar == nil {
+		l := &touchBarLink{browsing: browsing}
 		l.show, l.sub = a.shell.touchBar(func(in touchbar.Intent) {
-			if a.touchBar == l {
+			if a.touchBar != l {
+				return
+			}
+			if l.browsing {
+				a.browseIntent(l, in)
+			} else {
 				a.touchBarIntent(in)
 			}
 		})
 		a.touchBar = l
-		a.pushTouchBar()
-	case !want && a.touchBar != nil:
-		a.touchBar.sub.Close()
-		a.touchBar = nil
-		if r := a.reader; r != nil && r.previewing {
-			a.syncLook()
-		}
-	case want:
+	}
+	if browsing {
+		a.pushBrowseBar(a.touchBar)
+	} else {
 		a.pushTouchBar()
 	}
 }
@@ -75,7 +93,7 @@ func (a *app) syncTouchBar() {
 // pushTouchBar 推送阅读器当前的状态，与上次一样时不推。
 func (a *app) pushTouchBar() {
 	l, r := a.touchBar, a.reader
-	if l == nil || r == nil || len(r.pages) == 0 {
+	if l == nil || l.browsing || r == nil || len(r.pages) == 0 {
 		return
 	}
 	s := a.touchBarState(r)
@@ -289,14 +307,17 @@ func (a *app) touchBarIntent(in touchbar.Intent) {
 // touchBarScrub 是按住 Touch Bar 页轨时主窗口中间的页码：拖动中不载入任何图片，只说松手会到哪一页。
 func (a *app) touchBarScrub(r *reader) {
 	c := ui.Current()
-	ui.Show(live(func() bool { return r.scrub > 0 }), func() {
-		label := live(func() string {
-			p := r.pages[r.index]
-			return locales.In(c.Locale()).TouchBarScrubPage(r.scrub, p.total)
-		})
+	barScrubOverlay(func() bool { return r.scrub > 0 }, func() string {
+		p := r.pages[r.index]
+		return locales.In(c.Locale()).TouchBarScrubPage(r.scrub, p.total)
+	})
+}
+
+func barScrubOverlay(show func() bool, label func() string) {
+	ui.Show(live(show), func() {
 		ui.Column().Key("touchbar-scrub").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
 			navGlass(ui.Row().Style(style.Padding(10, 22), style.Radius(capsR))).Children(func() {
-				ui.Text(label).Label(label).Style(style.FontSize(fontTitle), style.FontWeight(700), style.FontFeatures("tnum"))
+				ui.Text(live(label)).Label(live(label)).Style(style.FontSize(fontTitle), style.FontWeight(700), style.FontFeatures("tnum"))
 			})
 		})
 	})
