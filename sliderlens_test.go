@@ -977,3 +977,24 @@ func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 		}
 	}
 }
+
+func TestRegularTabsDarkRim(t *testing.T) {
+	// 在无字的均匀轨道上扫过整个轮廓，包含容易出现固定反光的斜向圆弧。
+	for _, lift := range []float32{0, 0.5, 1} {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(s.Width(108), s.Height(40), s.Background(s.RGB(36, 36, 36))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				paintRegularTabsLens(p, ui.Rect{X: 4, Y: 4, W: 100, H: 32}, lift)
+			})
+		}, 108, 40, ui.TesterOptions{Dark: true})
+		im := tt.Image()
+		tt.Close()
+		center := int(im.RGBAAt(im.Bounds().Dx()/2, im.Bounds().Dy()/2).G)
+		peak := 0
+		for i := 1; i < len(im.Pix); i += 4 {
+			peak = max(peak, int(im.Pix[i]))
+		}
+		if center <= 36 || peak > center+2 {
+			t.Errorf("抬起程度 %.1f，深色镜片中心亮度 %d，峰值 %d", lift, center, peak)
+		}
+	}
+}
