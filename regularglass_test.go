@@ -402,6 +402,30 @@ func TestRegularDetachedClipped(t *testing.T) {
 	}
 }
 
+func TestRegularDetachedBelowPanel(t *testing.T) {
+	a := ui.Rect{X: 20, Y: 24, W: 200, H: 184}
+	overlap := ui.Rect{X: 100, Y: 198, W: 36, H: 36}
+	if regularDetached(a, overlap, 36) {
+		t.Error("重叠在面板下边缘的触发器不应判定为分离（merge=36）")
+	}
+	if regularDetached(a, overlap, 0) {
+		t.Error("重叠在面板下边缘的触发器不应判定为分离（merge=0）")
+	}
+
+	beyond := ui.Rect{X: 100, Y: 244, W: 36, H: 36}
+	if !regularDetached(a, beyond, 36) {
+		t.Error("超出 merge 距离的下方触发器应判定为分离")
+	}
+
+	touching := ui.Rect{X: 100, Y: 208, W: 36, H: 36}
+	if regularDetached(a, touching, 36) {
+		t.Error("紧贴面板下边缘的触发器在 merge=36 时不应判定为分离")
+	}
+	if !regularDetached(a, touching, 0) {
+		t.Error("紧贴面板下边缘的触发器在 merge=0 时应判定为分离")
+	}
+}
+
 func TestRegularGlassZeroAlloc(t *testing.T) {
 	useGlassStyle(t, glassRegular)
 	box := ui.Rect{X: 2, Y: 2, W: 8, H: 8}

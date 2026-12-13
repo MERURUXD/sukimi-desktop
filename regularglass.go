@@ -81,7 +81,7 @@ func regularBlur(size float32) float32 {
 
 // 平滑并集失效后，贴边回弹落在半个 DIP 的边缘带内也视作已分离。
 func regularDetached(a, b ui.Rect, merge float32) bool {
-	gap := max(a.X-(b.X+b.W), b.X-(a.X+a.W), a.Y-(b.Y+b.H), b.Y-(a.Y+b.H))
+	gap := max(a.X-(b.X+b.W), b.X-(a.X+a.W), a.Y-(b.Y+b.H), b.Y-(a.Y+a.H))
 	return gap >= merge || (merge == 0 && gap >= -0.5)
 }
 
