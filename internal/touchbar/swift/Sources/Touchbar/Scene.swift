@@ -212,6 +212,7 @@ enum Action: Equatable {
 enum Role: Equatable { case button, slider, radio(Bool), toggle(Bool) }
 
 struct Hit: Equatable {
+    var key: String
     var rect: CGRect
     var radius: CGFloat
     var action: Action?
@@ -376,7 +377,7 @@ private struct Builder {
                        _ content: Content, action: Action?, label: String, role: Role = .button, alpha: CGFloat = 1) {
         let f = CGRect(x: x, y: 0, width: w, height: 30)
         add(Spec(key: key, frame: f, group: group, fill: fill, alpha: alpha, content: content),
-            hit: Hit(rect: f, radius: 6, action: action, label: label, role: role))
+            hit: Hit(key: scene.dial.map { "\($0.chipKey).\(key)" } ?? key, rect: f, radius: 6, action: action, label: label, role: role))
     }
 
     mutating func build() {
@@ -384,7 +385,7 @@ private struct Builder {
             let f = CGRect(x: 0, y: 0, width: 64, height: 30)
             add(Spec(key: "esc", frame: f, group: .esc, fill: .solid(.hex(0x3A3A3C)),
                      content: .label(Label(pieces: [text("esc", 13, .regular)]))),
-                hit: Hit(rect: f, radius: 6, action: .emit(.of(.escape)), label: "esc"))
+                hit: Hit(key: "esc", rect: f, radius: 6, action: .emit(.of(.escape)), label: "esc"))
         }
         if let p = ui.panel { panel(p) } else { reading() }
         tools()
@@ -582,7 +583,7 @@ private struct Builder {
                     add(Spec(key: "\(prefix).bg", frame: CGRect(x: x, y: 0, width: bw, height: 30), group: .panel,
                              content: .swatches(sw, selected: sel, ring: accent)))
                     for (i, r) in Paint.swatchSlots(count: bgs.count, width: bw).enumerated() {
-                        scene.hits.append(Hit(rect: r.offsetBy(dx: x, dy: 0), radius: 3, action: set(.setBackground, text: bgs[i].value),
+                        scene.hits.append(Hit(key: "bg.\(bgs[i].value)", rect: r.offsetBy(dx: x, dy: 0), radius: 3, action: set(.setBackground, text: bgs[i].value),
                                               label: bgs[i].label, role: .radio(i == sel)))
                     }
                     x += bw + Scene.gap
@@ -623,7 +624,7 @@ private struct Builder {
         add(Spec(key: key, frame: CGRect(x: x, y: 0, width: width, height: 30), group: .panel, content: .segment(options, selected: sel)))
         let iw = (width - 4) / CGFloat(options.count)
         for i in options.indices {
-            scene.hits.append(Hit(rect: CGRect(x: x + 2 + CGFloat(i) * iw, y: 0, width: iw, height: 30), radius: 4,
+            scene.hits.append(Hit(key: "\(key).\(i)", rect: CGRect(x: x + 2 + CGFloat(i) * iw, y: 0, width: iw, height: 30), radius: 4,
                                   action: pick(i), label: options[i], role: .radio(i == sel)))
         }
         x += width + Scene.gap
@@ -656,7 +657,7 @@ private struct Builder {
             let f = CGRect(x: G.toolsX, y: 0, width: G.T, height: 30)
             let tool = Tool(rect: CGRect(x: 0, y: 0, width: G.T, height: 30), radius: 6, icon: .more, selection: p != nil ? accent.with(0.28) : nil, fill: nil)
             add(Spec(key: "tools", frame: f, group: .tools, alpha: dim, content: .tools([tool])),
-                hit: Hit(rect: f, radius: 6, action: .show(p == nil ? .layout : nil), label: L.settings))
+                hit: Hit(key: "more", rect: f, radius: 6, action: .show(p == nil ? .layout : nil), label: L.settings))
             return
         }
         var list: [(Icon, Bool, Action, String, RGBA?)] = []
@@ -673,7 +674,7 @@ private struct Builder {
         for (i, t) in list.enumerated() {
             let r = CGRect(x: 2 + CGFloat(i) * 40, y: 2, width: 38, height: 26)
             tools.append(Tool(rect: r, radius: 4, icon: t.0, selection: t.1 ? accent.with(0.28) : nil, fill: t.4))
-            scene.hits.append(Hit(rect: r.offsetBy(dx: G.toolsX, dy: 0), radius: 4, action: t.2, label: t.3,
+            scene.hits.append(Hit(key: "tool.\(t.0)", rect: r.offsetBy(dx: G.toolsX, dy: 0), radius: 4, action: t.2, label: t.3,
                                   role: t.0 == .sys || t.0 == .markTool ? .button : .toggle(t.1)))
         }
         add(Spec(key: "tools", frame: CGRect(x: G.toolsX, y: 0, width: G.T, height: 30), group: .tools, alpha: dim, content: .tools(tools)))

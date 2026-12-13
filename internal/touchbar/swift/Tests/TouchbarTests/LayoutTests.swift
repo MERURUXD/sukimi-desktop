@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Touchbar
 
@@ -15,12 +15,12 @@ import Testing
 
 private func sampleState() -> State {
     let labels = Labels(
-        prevChapter: "", nextChapter: "", track: "", stayHere: "", pageRead: "", pageLoaded: "",
+        prevChapter: "", nextChapter: "", track: "Pages", stayHere: "", pageRead: "", pageLoaded: "",
         pagePending: "", pageMarked: "", markAdd: "", markRemove: "", markThis: "", markedThis: "",
         layout: "", picture: "", bookmarks: "", settings: "", showControlStrip: "", backToConsole: "",
         back: "", done: "", reset: "", readingMode: "", paged: "", stripMode: "", direction: "",
         rtl: "", ltr: "", pages: "", single: "", double: "", fit: "", offset: "", stripWidth: "",
-        gap: "", bright: "Brightness", warm: "Warmth", gray: "", invert: "", enhance: "", background: "")
+        gap: "", bright: "Brightness", warm: "Warmth", gray: "Grayscale", invert: "", enhance: "", background: "")
     return State(placement: .shared, suspended: false, chapter: "A", first: 1, last: 1, total: 1,
                       canMark: false, canPrev: false, canNext: false, strip: false, rtl: false, twoUp: false,
                       offset: false, fit: "", gap: false, stripWidth: 50, bright: 80, warm: 30, gray: false,
@@ -102,4 +102,52 @@ private func sampleState() -> State {
             #expect(Set(opened.blocks.map(\.key)).count == opened.blocks.count)
         }
     }
+}
+
+@MainActor @Test func retainedAccessibilityControlsFollowReader() throws {
+    let view = ConsoleView(frame: CGRect(x: 0, y: 0, width: 1004, height: 30))
+    var state = sampleState()
+    state.total = 10
+    var events: [Intent] = []
+    view.emit = { events.append($0) }
+    func element(_ label: String) throws -> NSAccessibilityElement {
+        let children = view.accessibilityChildren() as? [NSAccessibilityElement] ?? []
+        return try #require(children.first { $0.accessibilityLabel() == label })
+    }
+    view.update(state: state)
+    let pages = try element("Pages")
+    _ = pages.accessibilityPerformIncrement()
+    state.first = 2
+    state.last = 2
+    view.update(state: state)
+    _ = pages.accessibilityPerformIncrement()
+    #expect(pages.accessibilityValue() as? Int == 2)
+    #expect(events == [.of(.jump, 2), .of(.jump, 3)])
+
+    events.removeAll()
+    view.ui.panel = .dial(.bright)
+    view.update(state: state)
+    let slider = try elementWithSliderRole(view)
+    _ = slider.accessibilityPerformIncrement()
+    state.bright = 85
+    view.update(state: state)
+    _ = slider.accessibilityPerformIncrement()
+    #expect(slider.accessibilityValue() as? Int == 85)
+    #expect(events == [.set(.setBright, value: 85), .set(.setBright, value: 90)])
+
+    events.removeAll()
+    view.ui.panel = .picture
+    view.update(state: state)
+    _ = slider.accessibilityPerformIncrement()
+    let gray = try element("Grayscale")
+    _ = gray.accessibilityPerformPress()
+    state.gray = true
+    view.update(state: state)
+    _ = gray.accessibilityPerformPress()
+    #expect(events == [.set(.setGray, on: true), .set(.setGray, on: false)])
+}
+
+@MainActor private func elementWithSliderRole(_ view: ConsoleView) throws -> NSAccessibilityElement {
+    let children = view.accessibilityChildren() as? [NSAccessibilityElement] ?? []
+    return try #require(children.first { $0.accessibilityRole() == .slider })
 }

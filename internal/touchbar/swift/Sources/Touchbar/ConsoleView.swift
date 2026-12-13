@@ -116,6 +116,7 @@ final class ConsoleView: Flipped {
         if next == scene && !force { return }
         let old = scene
         scene = next
+        if accessibilityItems != nil { refreshAccessibility(next) }
         apply(next, old: old, animated: animated && window != nil, force: force)
     }
 
@@ -599,12 +600,24 @@ final class ConsoleView: Flipped {
 
     // MARK: 读屏
 
+    // VoiceOver 会保留焦点元素；只有请求过读屏树时才随场景更新这些对象。
+    private var accessibilityItems: [String: ActionElement]?
+
     override func isAccessibilityElement() -> Bool { false }
 
     override func accessibilityChildren() -> [Any]? {
         guard let scene else { return [] }
-        return scene.hits.filter { !$0.label.isEmpty }.map { h -> NSAccessibilityElement in
-            let el = ActionElement()
+        if accessibilityItems == nil { refreshAccessibility(scene) }
+        return scene.hits.compactMap { accessibilityItems?[$0.key] }
+    }
+
+    private func refreshAccessibility(_ scene: Scene) {
+        var items: [String: ActionElement] = [:]
+        for h in scene.hits where !h.label.isEmpty {
+            let el = accessibilityItems?[h.key] ?? ActionElement()
+            items[h.key] = el
+            el.press = nil
+            el.adjust = nil
             el.setAccessibilityParent(self)
             el.setAccessibilityLabel(h.label)
             el.setAccessibilityFrameInParentSpace(CGRect(x: h.rect.minX, y: bounds.height - h.rect.maxY, width: h.rect.width, height: h.rect.height))
@@ -618,14 +631,19 @@ final class ConsoleView: Flipped {
                     el.setAccessibilityValue(v)
                     // 读屏调值按 5 一档，同刻度尺吸附
                     el.adjust = { [weak self] dir in
-                        let next = min(d.range.upperBound, max(d.range.lowerBound, notch(Double(v)) + 5 * dir))
-                        self?.emit(Intent.set(d.setting, value: next))
+                        guard let self, let current = self.state else { return }
+                        let value = self.ui.dial ?? Double(d.value(current))
+                        self.pendingFilter = nil
+                        self.dropDial()
+                        let next = min(d.range.upperBound, max(d.range.lowerBound, notch(value) + 5 * dir))
+                        self.emit(Intent.set(d.setting, value: next))
                     }
                 } else if let state {
                     el.setAccessibilityValue(state.firstPage)
                     el.adjust = { [weak self] dir in
-                        let next = min(state.pageCount, max(1, (dir > 0 ? state.lastPage : state.firstPage) + dir))
-                        if !(state.firstPage...state.lastPage).contains(next) { self?.emit(Intent.of(.jump, next)) }
+                        guard let self, let current = self.state else { return }
+                        let next = (dir > 0 ? current.lastPage : current.firstPage) + dir
+                        if (1...current.pageCount).contains(next) { self.emit(Intent.of(.jump, next)) }
                     }
                 }
             case .radio(let on):
@@ -638,8 +656,14 @@ final class ConsoleView: Flipped {
             if h.role != .slider, let action = h.action {
                 el.press = { [weak self] in self?.perform(action) }
             }
-            return el
         }
+        for (key, el) in accessibilityItems ?? [:] where items[key] == nil {
+            el.press = nil
+            el.adjust = nil
+            el.setAccessibilityEnabled(false)
+            el.setAccessibilityParent(nil)
+        }
+        accessibilityItems = items
     }
 }
 
@@ -649,7 +673,7 @@ extension Block {
     }
 }
 
-/// 刻度尺拖动中按 5 一档预览，同主窗口的滑条：主程序每收到一档都要重做窗口里的几页，逐个整数发太密。
+/// 刻度尺拖动中按 5 一档预览，同主窗口的滑条：主程序每收到一档都要重做可见页，逐个整数发太密。
 private func notch(_ v: Double) -> Int { Int((v / 5).rounded()) * 5 }
 
 /// 读屏能按下、能调值的元素：触摸之外的另一条路，动作与点按、拖动走同一套。
