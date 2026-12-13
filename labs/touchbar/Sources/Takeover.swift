@@ -54,6 +54,40 @@ enum SystemModal {
     }
 }
 
+/// 系统弹出项在接管下打不开，二级面板改为在同一套栏里换项。
+private final class PanelBar: NSObject {
+    let bar = NSTouchBar()
+    let slider = NSSliderTouchBarItem(identifier: ident("page"))
+    private weak var lab: Lab?
+    private let main = [ident("page"), ident("open")]
+    private let panel = [ident("close"), ident("layout"), .flexibleSpace]
+
+    init(lab: Lab) {
+        self.lab = lab
+        super.init()
+        slider.label = "页"
+        slider.slider.maxValue = 40
+        slider.slider.doubleValue = 12
+        bar.templateItems = [
+            slider,
+            NSButtonTouchBarItem(identifier: ident("open"), title: "设置", target: self, action: #selector(open)),
+            NSButtonTouchBarItem(identifier: ident("close"), title: "返回", target: self, action: #selector(close)),
+            custom("layout", NSSegmentedControl(labels: ["单页", "双页", "长条"], trackingMode: .selectOne, target: nil, action: nil)),
+        ]
+        bar.defaultItemIdentifiers = main
+    }
+
+    @objc func open() {
+        bar.defaultItemIdentifiers = panel
+        lab?.log("panel.open")
+    }
+
+    @objc func close() {
+        bar.defaultItemIdentifiers = main
+        lab?.log("panel.close")
+    }
+}
+
 /// 一套用于接管的栏和挂在窗口上的普通栏：普通栏作对照，也是退出接管后该看到的东西。
 private func takeover(_ modal: NSTouchBar, view: NSView, steps: [Step] = []) -> Stage {
     Stage(bar: makeBar([custom("normal", ruler())]), steps: steps,
@@ -97,7 +131,7 @@ let takeoverScenarios: [Scenario] = [
         ])
     },
     Scenario(id: "T3-native", title: "接管下的原生控件与弹出",
-             manual: "拖滑块并松手；点「设置」看面板能否展开、能否收回。") { lab in
+             manual: "拖滑块并松手。「设置」是系统弹出项，接管下打不开，对照 T5。") { lab in
         let slider = NSSliderTouchBarItem(identifier: ident("slider"))
         let probe = ProbeSliderTarget()
         probe.log = { [weak lab] in lab?.log($0, $1) }
@@ -120,6 +154,20 @@ let takeoverScenarios: [Scenario] = [
         // target 是弱引用，跟着实验一起留住
         let cleanup = stage.cleanup
         stage.cleanup = { _ = probe; cleanup() }
+        return stage
+    },
+    Scenario(id: "T5-panel", title: "接管下的设置面板：同一套栏换项代替弹出项",
+             manual: "点「设置」进面板，点「返回」退出，来回几次，看有没有点不中或闪动。") { lab in
+        let panel = PanelBar(lab: lab)
+        SystemModal.showsCloseBox(false)
+        SystemModal.present(panel.bar, placement: 1)
+        var stage = takeover(panel.bar, view: panel.slider.slider, steps: [
+            Step(name: "opened", wait: 1.5) { panel.open() },
+            Step(name: "back", wait: 1.5) { panel.close() },
+        ])
+        // 按钮的 target 是弱引用，跟着实验一起留住
+        let cleanup = stage.cleanup
+        stage.cleanup = { _ = panel; cleanup() }
         return stage
     },
     Scenario(id: "T4-touch", title: "接管下的原始触摸",
