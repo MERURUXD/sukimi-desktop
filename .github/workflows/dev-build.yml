@@ -1,0 +1,192 @@
+# 滚动 Dev Build：main 每次更新（或在 Actions 页手动运行）都重新打 Windows 与 macOS 包。
+# 在 main 上运行时，产物发到预发布 Release「dev」：先传新文件，再把 dev 标签移到这次的提交、改说明，最后删掉旧文件。
+# 预发布不算最新正式版（/releases/latest 不返回它，客户端也拒收预发布），不会被当成客户端更新推给用户。
+# 在其他分支手动运行只构建，产物留在这次运行的 Artifacts 里，不动 Release。
+#
+# 未签名：没有代码签名证书时 internal/tools/release 对 macOS 做临时签名，Windows 不签。
+# 应用内版本号仍是 mygo.json 的版本，构建靠文件名里的构建号和短提交区分。
+name: dev-build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一分支上新的运行取消旧的，只留最新提交的构建
+concurrency:
+  group: dev-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27.5"
+  GOTOOLCHAIN: local
+  BUILD: ${{ github.run_number }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.sum
+      # 安装包用 NSIS 打，mygo 在 Windows 上没装 NSIS 时自己下载
+      - name: Build
+        run: go run ./internal/tools/release -platform windows/amd64
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="sukimi-dev-${BUILD}-${GITHUB_SHA::7}-windows-amd64"
+          out=build/windows-amd64
+          mkdir -p dist stage
+          setup=("$out"/sukimi-setup-*-amd64.exe)
+          if [ ${#setup[@]} -ne 1 ] || [ ! -f "${setup[0]}" ]; then
+            echo "::error::没有找到唯一的安装包"; ls -la "$out"; exit 1
+          fi
+          cp "${setup[0]}" "dist/$name-setup.exe"
+          # 免安装包：安装包以外的文件放进 Sukimi 文件夹
+          cp -R "$out" stage/Sukimi
+          rm stage/Sukimi/sukimi-setup-*-amd64.exe
+          (cd stage && 7z a -tzip -bso0 "../dist/$name-portable.zip" Sukimi)
+          ls -la dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-amd64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.sum
+      # 小组件扩展要 Xcode 里的 App Intents 元数据提取工具，原生模块要 Swift 6
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      # 钥匙串里没有签名证书，release 会提示后临时签名
+      - name: Build
+        run: go run ./internal/tools/release -platform darwin/arm64
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="sukimi-dev-${BUILD}-${GITHUB_SHA::7}-macos-arm64"
+          mkdir -p dist
+          dmg=(build/darwin-arm64/*.dmg)
+          if [ ${#dmg[@]} -ne 1 ] || [ ! -f "${dmg[0]}" ]; then
+            echo "::error::没有找到唯一的磁盘映像"; ls -la build/darwin-arm64; exit 1
+          fi
+          cp "${dmg[0]}" "dist/$name.dmg"
+          ls -la dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-arm64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [windows, macos]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 只有这一步要写：移动 dev 标签、改 Release、传删文件
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: dev
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        run: |
+          set -euo pipefail
+          # 重跑旧的运行时 main 可能已经往前走了，不拿旧提交盖掉新构建
+          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::main 已是 ${head::7}，不发布 ${GITHUB_SHA::7} 的构建"
+            exit 0
+          fi
+
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          cd ..
+          files=(dist/*)
+
+          subject=$(git log -1 --format=%s)
+          built=$(date -u '+%Y-%m-%d %H:%M UTC')
+          title="Dev Build #${BUILD} (${GITHUB_SHA::7})"
+          {
+            echo "滚动构建：main 每次更新后自动重建并替换本页文件，不是正式版本。"
+            echo
+            echo "- 提交：${GITHUB_SHA::7} ${subject}"
+            echo "- 构建：[#${BUILD}](${RUN_URL})，${built}"
+            echo
+            echo "| 文件 | 平台 |"
+            echo "| --- | --- |"
+            for f in "${files[@]}"; do
+              n=$(basename "$f")
+              case "$n" in
+                *-windows-amd64-setup.exe) p="Windows x64 安装包" ;;
+                *-windows-amd64-portable.zip) p="Windows x64 免安装" ;;
+                *-macos-arm64.dmg) p="macOS Apple Silicon" ;;
+                SHA256SUMS.txt) p="SHA-256 校验和" ;;
+                *) p="" ;;
+              esac
+              echo "| \`$n\` | $p |"
+            done
+            echo
+            echo "未签名：Windows 可能弹出 SmartScreen 提示；macOS 为临时签名，首次打开要在 Finder 里右键选「打开」，桌面小组件也不会出现。"
+            echo "应用内显示的版本号与正式版相同，以文件名里的构建号和提交区分；与正式版共用配置与数据。"
+          } > notes.md
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            # 先传新文件再移标签，中途失败时页面上仍有能用的文件
+            gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
+            gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit "$TAG" --repo "$REPO" --title "$title" --notes-file notes.md --prerelease --latest=false
+          else
+            if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            else
+              gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+            fi
+            gh release create "$TAG" "${files[@]}" --repo "$REPO" --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
+          fi
+
+          # 删掉上一次构建留下的文件
+          keep=$(for f in "${files[@]}"; do basename "$f"; done)
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' | while IFS= read -r asset; do
+            if ! grep -qxF -- "$asset" <<<"$keep"; then
+              gh release delete-asset "$TAG" "$asset" --repo "$REPO" --yes
+            fi
+          done
