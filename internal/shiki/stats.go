@@ -27,8 +27,12 @@ func (s *Session) ReadingStats(ctx context.Context, q backend.StatsQuery) (backe
 	}
 	// 按作品合并来源要等作品阅读那一级
 	byWork := level >= workReadingAPILevel
+	if q.WorkID != 0 && !byWork {
+		return backend.StatsReport{}, backend.ErrNotSupported
+	}
 	st, err := callOn(s, c, epoch, func(c *client.Client) (api.Stats, error) {
-		return c.Stats(ctx, client.StatsQuery{Since: q.Since, Until: q.Until, UTCOffset: q.Offset, Top: q.Top, GroupByWork: byWork})
+		return c.Stats(ctx, client.StatsQuery{Since: q.Since, Until: q.Until, UTCOffset: q.Offset, Top: q.Top, GroupByWork: byWork,
+			WorkID: q.WorkID, MangaID: q.MangaID})
 	})
 	if err != nil {
 		return backend.StatsReport{}, err

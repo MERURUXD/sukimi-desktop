@@ -12,11 +12,14 @@ type ReadingStats interface {
 }
 
 // StatsQuery 的 Since 含、Until 不含，零值不设边界；Offset 是本地与 UTC 的时差，决定一天从哪开始。
-// Top 是排行取几项，0 用服务端的默认。
+// Top 是排行取几项，0 用服务端的默认。WorkID、MangaID 只算一部作品或一个条目；
+// 按作品要等后端支持作品阅读，不支持时返回 ErrNotSupported。
 type StatsQuery struct {
 	Since, Until time.Time
 	Offset       time.Duration
 	Top          int
+	WorkID       int64
+	MangaID      int64
 }
 
 type StatsReport struct {

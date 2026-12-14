@@ -17,11 +17,15 @@ import (
 
 const (
 	statsTopN = 5
-	// statsTopAll 是按段取的作品时长有几部：作品列表和读完与重读用它补上导入的时长
-	statsTopAll = 100
+	// statsFillJobs 是逐部补时长时同时发几个请求
+	statsFillJobs = 4
 	// 回到统计页时隔了这么久才重取，免得来回切栏时反复请求
 	statsRefresh = 30 * time.Second
 )
+
+// statsTopAll 是按段取的作品时长有几部（服务端最多给这么多）：作品列表和读完与重读用它补上导入的时长；
+// 测试里调小，好试排行满了的情形。
+var statsTopAll = 100
 
 type readStatsPage struct {
 	rng    readstats.Range
@@ -62,8 +66,13 @@ type statsSpan struct {
 
 // statsSlice 是一段里要另取的：排行、不重复页数。
 type statsSlice struct {
-	top     []statsRank
-	all     []statsRank // 按时长排的前 statsTopAll 部：作品列表拿它补上导入的时长
+	top []statsRank
+	all []statsRank // 按时长排的前 statsTopAll 部：作品列表拿它补上导入的时长
+	// 排行满了 statsTopAll 部时，排不进的作品逐部再取一次时长（含导入的），记在 more
+	more    map[int64]time.Duration
+	filling bool
+	filled  bool
+	fillGen int
 	byWork  bool
 	unique  int
 	loading bool
@@ -73,6 +82,7 @@ type statsSlice struct {
 
 type statsRank struct {
 	m        *manga
+	workID   int64 // 按作品排时服务端给的作品编号
 	duration time.Duration
 	chapters int
 }
@@ -212,6 +222,7 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 		p.slices = map[statsSpan]*statsSlice{}
 	}
 	if sl := p.slices[k]; sl != nil && (sl.loaded || sl.loading) {
+		a.fillStatsSlice(p, sl)
 		return
 	}
 	sl := &statsSlice{}
@@ -243,10 +254,11 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 			sl.err, sl.loaded = nil, true
 			sl.unique, sl.byWork = rep.UniquePages, rep.ByWork
 			for _, w := range rep.Top {
-				sl.all = append(sl.all, statsRank{m: a.laterRef(libraryManga(w.Manga)), duration: w.Duration})
+				sl.all = append(sl.all, statsRank{m: a.laterRef(libraryManga(w.Manga)), workID: w.WorkID, duration: w.Duration})
 			}
 			sl.top = sl.all[:min(len(sl.all), statsTopN)]
 			a.startCoverWorkers()
+			a.fillStatsSlice(p, sl)
 		}
 	})
 }

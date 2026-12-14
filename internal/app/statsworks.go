@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -81,6 +82,14 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 				return
 			}
 			p.log, p.sig = a.statsLogOf(entries, reads), sig
+			// 排不进排行的作品是按旧记录挑的，换了记录要重挑
+			for _, sl := range p.slices {
+				sl.more, sl.filled = nil, false
+				sl.fillGen++
+			}
+			if sl := p.slice(); sl != nil {
+				a.fillStatsSlice(p, sl)
+			}
 		}
 	})
 }
@@ -123,12 +132,133 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 	return &statsLog{log: readstats.NewLog(sessions, hist, loc), info: info}
 }
 
+// statsWorkGroup 是条目所在的作品：先看个人分组，服务端还没有个人分组时看书库的作品卡，与按作品的排行一致。
+func (a *app) statsWorkGroup(id int) *backend.Work {
+	if w := a.personalWork(id); w != nil {
+		return w
+	}
+	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
+		return &card.work.Work
+	}
+	return nil
+}
+
 // statsWorkKey 把条目归到作品：分了组的用作品编号，没分组的用负的条目编号。
 func (a *app) statsWorkKey(id int) int64 {
-	if w := a.personalWork(id); w != nil {
+	if w := a.statsWorkGroup(id); w != nil {
 		return w.ID
 	}
 	return -int64(id)
+}
+
+// statsRankKey 是排行一项归到的作品：服务端按作品排时直接用它给的编号。
+func (a *app) statsRankKey(r statsRank) int64 {
+	if r.workID != 0 {
+		return r.workID
+	}
+	return a.statsWorkKey(r.m.id)
+}
+
+// statsWorkMembers 是作品的全部条目：分了组的是组里所有来源（含这段没读的），没分组的就是读过的那些。
+func (a *app) statsWorkMembers(read []int) []int {
+	if len(read) > 0 {
+		if w := a.statsWorkGroup(read[0]); w != nil {
+			out := slices.Clone(read)
+			for _, id := range append([]int{w.PrimaryMangaID}, w.MangaIDs...) {
+				if !slices.Contains(out, id) {
+					out = append(out, id)
+				}
+			}
+			return out
+		}
+	}
+	return read
+}
+
+// fillStatsSlice 在排行满了 statsTopAll 部时，给这段读过、却排不进排行的作品逐部取一次时长，
+// 好把它们导入的时长也算上；排行没满时排行本身就是全部。
+func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
+	if !p.timed || !sl.loaded || sl.filling || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
+		return
+	}
+	rs, ok := a.conn.(backend.ReadingStats)
+	if !ok {
+		sl.filled = true
+		return
+	}
+	ranked := map[int64]bool{}
+	for _, r := range sl.all {
+		ranked[a.statsRankKey(r)] = true
+	}
+	per := p.period
+	type ask struct {
+		key   int64
+		query []backend.StatsQuery
+	}
+	var asks []ask
+	for _, w := range p.log.log.Works(per.Start, per.End, a.statsWorkKey) {
+		if ranked[w.Key] {
+			continue
+		}
+		q := backend.StatsQuery{Since: per.Start, Until: per.End, Top: 1}
+		k := ask{key: w.Key}
+		if w.Key > 0 && sl.byWork {
+			q.WorkID = w.Key
+			k.query = append(k.query, q)
+		} else {
+			for _, id := range w.Mangas {
+				q.MangaID = int64(id)
+				k.query = append(k.query, q)
+			}
+		}
+		asks = append(asks, k)
+	}
+	if len(asks) == 0 {
+		sl.filled = true
+		return
+	}
+	sl.filling = true
+	gen, fill := p.gen, sl.fillGen
+	ctx := a.sessionCtx
+	a.later(func() func() {
+		more := make(map[int64]time.Duration, len(asks))
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		next := make(chan ask)
+		for range min(statsFillJobs, len(asks)) {
+			wg.Go(func() {
+				for k := range next {
+					var d time.Duration
+					for _, q := range k.query {
+						rep, err := rs.ReadingStats(ctx, q)
+						if err != nil {
+							d = 0 // 取不到就不补，照会话算
+							break
+						}
+						d += rep.Duration
+					}
+					mu.Lock()
+					more[k.key] = d
+					mu.Unlock()
+				}
+			})
+		}
+		for _, k := range asks {
+			if ctx.Err() != nil {
+				break
+			}
+			next <- k
+		}
+		close(next)
+		wg.Wait()
+		return func() {
+			if gen != p.gen || fill != sl.fillGen {
+				sl.filling = false
+				return
+			}
+			sl.filling, sl.filled, sl.more = false, true, more
+		}
+	})
 }
 
 // 作品的读完状态：看书库里的条目（有话数、没读的话和连载状态）。
@@ -159,6 +289,7 @@ type statsWorksKey struct {
 	log    *statsLog
 	slice  *statsSlice
 	loaded bool
+	filled bool
 	marks  int
 	lib    int
 }
@@ -175,7 +306,7 @@ func (a *app) statsWorks(p *readStatsPage) []statsWork {
 	}
 	k := statsWorksKey{span: p.key(), log: p.log, slice: p.slice(), marks: a.marks.rev, lib: a.libraryRev}
 	if k.slice != nil {
-		k.loaded = k.slice.loaded
+		k.loaded, k.filled = k.slice.loaded, k.slice.filled
 	}
 	if p.wrows.key == k && p.wrows.rows != nil {
 		return p.wrows.rows
@@ -193,11 +324,14 @@ func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 	refs := map[int64]*manga{}
 	if sl := p.slice(); sl != nil && sl.loaded {
 		for _, r := range sl.all {
-			k := a.statsWorkKey(r.m.id)
+			k := a.statsRankKey(r)
 			extra[k] += r.duration
 			if refs[k] == nil {
 				refs[k] = r.m
 			}
+		}
+		for k, d := range sl.more {
+			extra[k] = max(extra[k], d)
 		}
 	}
 	out := make([]statsWork, 0, len(ws)+len(extra))
@@ -209,7 +343,8 @@ func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 			chapters: w.Chapters, rereads: w.Rereads, last: w.Last, first: w.First,
 			fresh: per.Range != readstats.All && w.New(per.Start, per.End),
 		}
-		for _, id := range w.Mangas {
+		// 书库里的条目可能是这段没读的那个来源
+		for _, id := range a.statsWorkMembers(w.Mangas) {
 			if lm := a.mangaByID(id); lm != nil {
 				r.lib = lm
 				break
@@ -231,8 +366,11 @@ func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 			continue
 		}
 		r := statsWork{key: k, m: refs[k], sources: 1, duration: d}
-		if lm := a.mangaByID(r.m.id); lm != nil {
-			r.lib, r.m, r.name = lm, lm, lm.readName
+		for _, id := range a.statsWorkMembers([]int{r.m.id}) {
+			if lm := a.mangaByID(id); lm != nil {
+				r.lib, r.m, r.name = lm, lm, lm.readName
+				break
+			}
 		}
 		r.state = statsStateOf(r.lib)
 		out = append(out, r)

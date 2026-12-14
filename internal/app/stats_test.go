@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -219,4 +220,109 @@ func TestShikiStatsWorks(t *testing.T) {
 	h.until("作品列表", func() bool { return p.works != nil })
 	h.click("星海 " + zh.StatsDurationM(15) + " " + zh.HomeChapters(3))
 	h.until("作品详情", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
+}
+
+// 服务端还没有个人分组时，会话按书库作品卡归到作品，与按作品的排行对得上；
+// 书库里的条目是这段没读的那个来源时，也认得出来。
+func TestStatsWorksGroupByShelf(t *testing.T) {
+	a := &app{now: time.Now()}
+	in := &manga{id: 2, title: "星海", total: 3, status: backend.StatusCompleted}
+	a.mangas = []*manga{in}
+	card := &manga{id: 2, title: "星海", work: &shelfWork{Work: backend.Work{ID: 9, PrimaryMangaID: 2, MangaIDs: []int{1, 2}}}}
+	a.shelfWorks = map[int]*manga{1: card, 2: card}
+	if k := a.statsWorkKey(1); k != 9 {
+		t.Fatalf("分组里的条目归到 %d", k)
+	}
+	if k := a.statsWorkKey(3); k != -3 {
+		t.Fatalf("没分组的条目归到 %d", k)
+	}
+	if k := a.statsRankKey(statsRank{m: &manga{id: 1}}); k != 9 {
+		t.Fatalf("按来源的排行归到 %d", k)
+	}
+	if k := a.statsRankKey(statsRank{m: &manga{id: 3}, workID: 9}); k != 9 {
+		t.Fatalf("按作品的排行归到 %d", k)
+	}
+	if got := a.statsWorkMembers([]int{1}); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("作品成员 %v", got)
+	}
+	now := a.now
+	day := readstats.Midnight(now, now.Location())
+	p := &readStatsPage{timed: true, period: readstats.Period{Range: readstats.Week, Start: day.AddDate(0, 0, -7), End: day.AddDate(0, 0, 1)}}
+	start := now.Add(-time.Hour)
+	p.log = a.statsLogOf([]backend.ReadingEntry{
+		{Manga: 1, Chapter: 11, Started: start, Active: 10 * time.Minute, Completed: start.Add(11 * time.Minute)},
+		{Manga: 2, Chapter: 21, Started: start.Add(20 * time.Minute), Active: 5 * time.Minute, Completed: start.Add(26 * time.Minute)},
+	}, []statsRead{{manga: 1, title: "星海（别的来源）", chapter: "第 1 话", at: start.Unix(), read: true}})
+	k := p.key()
+	p.slices = map[statsSpan]*statsSlice{k: {loaded: true, all: []statsRank{{m: card, workID: 9, duration: 20 * time.Minute}}}}
+	rows := a.statsWorksOf(p)
+	if len(rows) != 1 {
+		t.Fatalf("两个来源该合成一行：%+v", rows)
+	}
+	if r := rows[0]; r.key != 9 || r.duration != 20*time.Minute || r.chapters != 2 || r.lib != in || r.state != statsDone {
+		t.Fatalf("合成的一行 %+v", r)
+	}
+}
+
+// 排行满了时，排不进的作品逐部再取一次时长，导入的累计时长也算上。
+func TestShikiStatsFillsBeyondTop(t *testing.T) {
+	defer func(n int) { statsTopAll = n }(statsTopAll)
+	statsTopAll = 1
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	b := shikiBook()
+	moon := b.Manga[0]
+	moon.URL, moon.Title, moon.Chapters = "/m/moon", "月下小径", nil
+	for k := 2; k >= 1; k-- {
+		moon.Chapters = append(moon.Chapters, shikitest.Chapter{URL: "/m/moon/" + strconv.Itoa(k), Name: "第 " + strconv.Itoa(k) + " 话", ChapterNumber: float32(k), SourceOrder: int64(2 - k), Read: k == 1})
+	}
+	two := time.Now().Add(-49 * time.Hour).UnixMilli()
+	moon.History = []shikitest.History{{URL: "/m/moon/1", LastRead: two, ReadDuration: (7 * time.Minute).Milliseconds()}}
+	b.Manga = append(b.Manga, moon)
+	s.Import(admin, b)
+	lib, err := admin.Library(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var star int64
+	for _, e := range lib.Entries {
+		if e.Manga.Title == "星海" {
+			star = e.Manga.ID
+		}
+	}
+	d, err := admin.Manga(context.Background(), star)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-30 * time.Minute)
+	end := start.Add(25 * time.Minute)
+	if _, err := admin.RecordReading(context.Background(), api.ReadingSession{
+		ChapterID: d.Chapters[0].ID, StartedAt: start, DurationMs: (20 * time.Minute).Milliseconds(), SessionID: "s1",
+		EndedAt: &end, CompletedAt: &end, PageCount: new(4), Pages: &[]api.PageRange{{Start: 0, End: 4}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("月下小径") })
+	h.click(zh.NavStats())
+	p := h.a.stats
+	h.until("统计页", h.readStatsLoaded)
+	act(func() { h.a.setStatsRange(p, readstats.All) })()
+	h.until("补齐", func() bool {
+		sl := p.slice()
+		return h.readStatsLoaded() && p.log != nil && p.log.log != nil && sl.filled
+	})
+	if n := len(p.slice().all); n != 1 {
+		t.Fatalf("排行该只有 1 部：%d", n)
+	}
+	got := map[string]time.Duration{}
+	for _, w := range h.a.statsWorks(p) {
+		got[w.m.title] = w.duration
+	}
+	if got["星海"] != 20*time.Minute || got["月下小径"] != 7*time.Minute {
+		t.Fatalf("作品时长 %v", got)
+	}
 }
