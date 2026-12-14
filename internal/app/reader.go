@@ -1726,7 +1726,6 @@ func (a *app) stripView() {
 			return false
 		})
 		row.OnPinch(act1(a.stripPinch))
-		r.trackPage(at, row)
 
 		type stripSlot struct {
 			image  *ui.Bitmap
@@ -1771,11 +1770,15 @@ func (a *app) stripView() {
 					if halfAspect <= 0 {
 						halfAspect = 2.0 / 3
 					}
+					// 右键按画面认页：登记图本身（拆开的两半各一个），不登记整行，行的留白和页间距不算页
 					for h := range 2 {
 						if s.image != nil {
-							a.halfImage(p, h, nil).Style(boxStyle(halfAspect))
+							r.trackPage(at, a.halfImage(p, h, nil).Style(boxStyle(halfAspect)))
 						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
+							r.trackPage(at, box)
 							box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
+						} else {
+							r.trackPage(at, box)
 						}
 					}
 					return
@@ -1785,10 +1788,10 @@ func (a *app) stripView() {
 					aspect = 2.0 / 3
 				}
 				if s.image != nil {
-					a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect))
+					r.trackPage(at, a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect)))
 					return
 				}
-				ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) })
+				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
 			})
 		})
 	})

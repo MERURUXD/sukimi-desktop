@@ -167,3 +167,46 @@ func TestReaderTrackPageKeepsOtherScreens(t *testing.T) {
 		t.Fatal("留着的画面应量得出位置")
 	}
 }
+
+// 单击翻页还在等双击间隔时右键开菜单：那一下翻页作废，菜单对着的页不会在底下被翻走。
+func TestReaderPageMenuCancelsPendingTap(t *testing.T) {
+	h := pagedReader(t, false)
+	r := h.a.reader
+	at := h.pageCenter(0)
+	fire := holdClicks(h)
+	h.tt.ClickAt(ui.Point{X: r.viewW - 20, Y: r.viewH / 2})
+	h.tt.RightClickAt(at)
+	h.tt.Frame()
+	fire()
+	if h.a.menu == nil || r.index != 0 || !h.tt.HasText("1 / 5") {
+		t.Fatalf("开菜单后不该再翻页：菜单 %v，第 %d 页", h.a.menu != nil, r.index)
+	}
+}
+
+// 长条页宽不足 100% 时，右键页两边的留白不开菜单；右键图上照开。
+func TestReaderPageMenuStripMargin(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 5
+	h.a.cfg.Reading = "strip"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	act(func() { r.stripWidth = 50 })()
+	h.settle()
+	at := h.pageCenter(0)
+	b, _ := r.pageBounds(pageKey{r.path[0].id, 0})
+	if b.X < 8 {
+		t.Fatalf("页两边应有留白：%+v", b)
+	}
+	h.tt.RightClickAt(ui.Point{X: b.X / 2, Y: at.Y})
+	h.tt.Frame()
+	if h.a.menu != nil {
+		t.Fatal("右键留白不该开菜单")
+	}
+	h.tt.RightClickAt(at)
+	h.tt.Frame()
+	if h.a.menu == nil {
+		t.Fatal("右键图上应开菜单")
+	}
+}

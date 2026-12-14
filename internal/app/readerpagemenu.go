@@ -100,6 +100,7 @@ func (a *app) openPageMenuAt(c *ui.Context, at ui.Point) {
 		return
 	}
 	k := r.key(r.pages[i])
+	r.click.cancel() // 还在等双击间隔的单击翻页作废，否则会在菜单底下翻走
 	a.setMenu(&popMenu{key: pageMenuKey{page: k, one: true}, x: at.X, y: at.Y, ox: at.X, oy: at.Y,
 		label: a.messages().ReaderPage(r.pages[i].num + 1), items: a.pageMenuItems(c, []pageKey{k})})
 }
@@ -125,6 +126,7 @@ func (a *app) openPageMenuByKey(c *ui.Context) {
 	if x == 0 {
 		x, y = r.viewW/2, r.viewH/3
 	}
+	r.click.cancel()
 	a.setMenu(&popMenu{key: pageMenuKey{}, x: x, y: y, ox: x, oy: y, keyboard: true,
 		label: a.messages().ReaderPage(r.pages[r.find(keys[0])].num + 1), items: a.pageMenuItems(c, keys)})
 }
