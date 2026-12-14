@@ -103,7 +103,10 @@ type rsBarDraw struct {
 	rl, rr          float32
 	kind            rsBarKind
 	hot, opaque     bool
+	span            [2]int64 // 这根柱子是哪段时间（起止的 Unix 秒）：被打断时按它对上新的柱子
 }
+
+func rsSpanOf(b readstats.Bucket) [2]int64 { return [2]int64{b.Start.Unix(), b.End.Unix()} }
 
 func rsSteady(s *rsBars, W, H float32, hover int, grow func(i int) float32) []rsBarDraw {
 	n := len(s.bs)
@@ -114,7 +117,7 @@ func rsSteady(s *rsBars, W, H float32, hover int, grow func(i int) float32) []rs
 		if grow != nil {
 			h *= grow(i)
 		}
-		out[i] = rsBarDraw{x: float32(i) / float32(n), w: 1 / float32(n), pad: pad, h: h, o: 1, rl: 1, rr: 1, kind: s.kinds[i], hot: i == hover}
+		out[i] = rsBarDraw{span: rsSpanOf(s.bs[i]), x: float32(i) / float32(n), w: 1 / float32(n), pad: pad, h: h, o: 1, rl: 1, rr: 1, kind: s.kinds[i], hot: i == hover}
 	}
 	return out
 }
@@ -272,13 +275,13 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 		switch {
 		case c >= 0 && rsSame(O.bs[i], N.bs[c]):
 			b := R(c, nN)
-			out = append(out, rsBarDraw{x: rsLerp(a.x, b.x, k), w: rsLerp(a.w, b.w, k), pad: rsLerp(padO, padN, k), h: rsLerp(hO, N.height(c, H), k),
+			out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, b.x, k), w: rsLerp(a.w, b.w, k), pad: rsLerp(padO, padN, k), h: rsLerp(hO, N.height(c, H), k),
 				o: 1, rl: 1, rr: 1, kind: pick(O.kinds[i], N.kinds[c])})
 		case c >= 0:
 			q, K, empty := seat(O, g.kidsN[c], i)
 			if empty {
 				z := gapAt(R(c, nN), padN, q, K)
-				out = append(out, rsBarDraw{x: rsLerp(a.x, z.x, k), w: rsLerp(a.w, z.w, k), pad: rsLerp(padO, 0, k), h: hO,
+				out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, z.x, k), w: rsLerp(a.w, z.w, k), pad: rsLerp(padO, 0, k), h: hO,
 					o: 1 - clamp01(t/0.6), rl: 1, rr: 1, kind: O.kinds[i]})
 				continue
 			}
@@ -288,12 +291,12 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 				o = 0
 			}
 			l, r := sideR(q, K, 1-k)
-			out = append(out, rsBarDraw{x: rsLerp(a.x, z.x, k), w: rsLerp(a.w, z.w, k), pad: rsLerp(padO, 0, k), h: rsLerp(hO, N.height(c, H), kM),
+			out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, z.x, k), w: rsLerp(a.w, z.w, k), pad: rsLerp(padO, 0, k), h: rsLerp(hO, N.height(c, H), kM),
 				o: o, rl: l, rr: r, kind: pick(O.kinds[i], N.kinds[c]), opaque: true})
 		case len(g.kidsO[i]) > 0:
 			// 拆成几根：由下面的小柱子接着画
 		default:
-			out = append(out, rsBarDraw{x: rsLerp(a.x, g.f(a.x), k), w: a.w * rsLerp(1, g.a, k), pad: padO * rsLerp(1, g.a, k), h: hO * (1 - k),
+			out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, g.f(a.x), k), w: a.w * rsLerp(1, g.a, k), pad: padO * rsLerp(1, g.a, k), h: hO * (1 - k),
 				o: 1 - clamp01(k/0.7), rl: 1, rr: 1, kind: O.kinds[i]})
 		}
 	}
@@ -306,23 +309,172 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 		switch {
 		case len(g.kidsN[j]) > 0:
 			if done {
-				out = append(out, rsBarDraw{x: b.x, w: b.w, pad: padN, h: hN, o: 1, rl: 1, rr: 1, kind: N.kinds[j]})
+				out = append(out, rsBarDraw{span: rsSpanOf(N.bs[j]), x: b.x, w: b.w, pad: padN, h: hN, o: 1, rl: 1, rr: 1, kind: N.kinds[j]})
 			}
 		case g.pOf[j] >= 0:
 			i := g.pOf[j]
 			q, K, empty := seat(N, g.kidsO[i], j)
 			if empty {
 				z := gapAt(R(i, nO), padO, q, K)
-				out = append(out, rsBarDraw{x: rsLerp(z.x, b.x, k), w: rsLerp(z.w, b.w, k), pad: rsLerp(0, padN, k), h: hN,
+				out = append(out, rsBarDraw{span: rsSpanOf(N.bs[j]), x: rsLerp(z.x, b.x, k), w: rsLerp(z.w, b.w, k), pad: rsLerp(0, padN, k), h: hN,
 					o: clamp01((t - 0.35) / 0.5), rl: 1, rr: 1, kind: N.kinds[j]})
 				continue
 			}
 			z := slice(R(i, nO), padO, q, K)
 			l, r := sideR(q, K, k)
-			out = append(out, rsBarDraw{x: rsLerp(z.x, b.x, k), w: rsLerp(z.w, b.w, k), pad: rsLerp(0, padN, k), h: rsLerp(O.height(i, H), hN, k),
+			out = append(out, rsBarDraw{span: rsSpanOf(N.bs[j]), x: rsLerp(z.x, b.x, k), w: rsLerp(z.w, b.w, k), pad: rsLerp(0, padN, k), h: rsLerp(O.height(i, H), hN, k),
 				o: 1, rl: l, rr: r, kind: pick(O.kinds[i], N.kinds[j]), opaque: true})
 		default:
-			out = append(out, rsBarDraw{x: rsLerp(g.fi(b.x), b.x, k), w: b.w * rsLerp(1/g.a, 1, k), pad: padN * rsLerp(1/g.a, 1, k), h: hN * k,
+			out = append(out, rsBarDraw{span: rsSpanOf(N.bs[j]), x: rsLerp(g.fi(b.x), b.x, k), w: b.w * rsLerp(1/g.a, 1, k), pad: padN * rsLerp(1/g.a, 1, k), h: hN * k,
+				o: clamp01(k / 0.4), rl: 1, rr: 1, kind: N.kinds[j]})
+		}
+	}
+	return out
+}
+
+// rsRetarget 是换范围或指标打断了上一次变化时 el 这一刻的柱子：从打断那刻画出的样子（src）接着变到 N，
+// 按每根柱子的时间对上：落在新柱子里的几根并拢成它，包着新柱子的那根拆开，对不上的随镜头收窄淡掉或长出来。
+func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32) []rsBarDraw {
+	nN := len(N.bs)
+	padN := rsSlot(nN, W)
+	t := clamp01(float32(el) / float32(dur))
+	k := kitEaseOut(t)
+	kM := kitEaseOut(clamp01(t / 0.55))
+	done := el >= dur
+	ov := 1 / W
+	pickKind := func(a, b rsBarKind) rsBarKind {
+		if k < 0.5 {
+			return a
+		}
+		return b
+	}
+	inside := func(x, y [2]int64) bool { return x[0] >= y[0] && x[1] <= y[1] }
+	// 看得见的部分（去掉两边的空）
+	inner := func(b rsBarDraw) (float32, float32) { return b.x + b.pad/W, max(0, b.w-2*b.pad/W) }
+	used := make([]bool, len(src))
+	parent := make([]int, nN) // 包着这根新柱子、要拆开的那根
+	kids := make([][]int, nN) // 落在这根新柱子里、要并拢的那几根
+	for j, b := range N.bs {
+		sp := rsSpanOf(b)
+		parent[j] = -1
+		for i, d := range src {
+			if d.span != sp && inside(sp, d.span) && (parent[j] < 0 || d.o > src[parent[j]].o) {
+				parent[j] = i
+			}
+		}
+		if parent[j] >= 0 {
+			used[parent[j]] = true
+			continue
+		}
+		for i, d := range src {
+			if inside(d.span, sp) {
+				kids[j] = append(kids[j], i)
+				used[i] = true
+			}
+		}
+	}
+	// 镜头：对上的那些柱子从旧位置到新位置大致是 a·x + b，对不上的跟着它移
+	var s0, s1, d0, d1 float32
+	seen := false
+	for j := range nN {
+		var ix []int
+		if parent[j] >= 0 {
+			ix = []int{parent[j]}
+		} else {
+			ix = kids[j]
+		}
+		for _, i := range ix {
+			x, w := src[i].x, src[i].w
+			bx := float32(j) / float32(nN)
+			if !seen {
+				s0, s1, d0, d1, seen = x, x+w, bx, bx+1/float32(nN), true
+				continue
+			}
+			s0, s1, d0, d1 = min(s0, x), max(s1, x+w), min(d0, bx), max(d1, bx+1/float32(nN))
+		}
+	}
+	ca, cb := float32(1), float32(0)
+	if seen && s1 > s0 && d1 > d0 {
+		ca = (d1 - d0) / (s1 - s0)
+		cb = d0 - ca*s0
+	}
+	var out []rsBarDraw
+	for i, d := range src {
+		if used[i] {
+			continue
+		}
+		d.x, d.w, d.pad = rsLerp(d.x, ca*d.x+cb, k), d.w*rsLerp(1, ca, k), d.pad*rsLerp(1, ca, k)
+		d.h *= 1 - k
+		d.o *= 1 - clamp01(k/0.7)
+		d.hot = false
+		out = append(out, d)
+	}
+	for j := range nN {
+		bx, bw := float32(j)/float32(nN), 1/float32(nN)
+		hN := N.height(j, H)
+		sp := rsSpanOf(N.bs[j])
+		switch {
+		case parent[j] >= 0:
+			// 拆开：几根新柱子先平分那一根的可见部分，再各自长到自己的位置和高度
+			pi := parent[j]
+			var sib []int
+			for y := range nN {
+				if parent[y] == pi {
+					sib = append(sib, y)
+				}
+			}
+			q, K := 0, len(sib)
+			for x, y := range sib {
+				if y == j {
+					q = x
+				}
+			}
+			ix, iw := inner(src[pi])
+			zw := iw / float32(K)
+			if q < K-1 {
+				zw += ov
+			}
+			zx := ix + float32(q)/float32(K)*iw
+			l, r := float32(k), float32(k)
+			if q == 0 {
+				l = rsLerp(src[pi].rl, 1, k)
+			}
+			if q == K-1 {
+				r = rsLerp(src[pi].rr, 1, k)
+			}
+			out = append(out, rsBarDraw{span: sp, x: rsLerp(zx, bx, k), w: rsLerp(zw, bw, k), pad: rsLerp(0, padN, k), h: rsLerp(src[pi].h, hN, k),
+				o: rsLerp(src[pi].o, 1, k), rl: l, rr: r, kind: pickKind(src[pi].kind, N.kinds[j]), opaque: true})
+		case len(kids[j]) > 0:
+			// 并拢：落在里面的几根升降到它的高度，横着拼成它；放完换成它本身
+			if done {
+				out = append(out, rsBarDraw{span: sp, x: bx, w: bw, pad: padN, h: hN, o: 1, rl: 1, rr: 1, kind: N.kinds[j]})
+				continue
+			}
+			K := len(kids[j])
+			iw := bw - 2*padN/W
+			for q, i := range kids[j] {
+				d := src[i]
+				zw := iw / float32(K)
+				if q < K-1 {
+					zw += ov
+				}
+				zx := bx + padN/W + float32(q)/float32(K)*iw
+				l, r := rsLerp(d.rl, 0, k), rsLerp(d.rr, 0, k)
+				if q == 0 {
+					l = rsLerp(d.rl, 1, k)
+				}
+				if q == K-1 {
+					r = rsLerp(d.rr, 1, k)
+				}
+				hk := kM
+				if K == 1 {
+					hk = k
+				}
+				out = append(out, rsBarDraw{span: d.span, x: rsLerp(d.x, zx, k), w: rsLerp(d.w, zw, k), pad: rsLerp(d.pad, 0, k), h: rsLerp(d.h, hN, hk),
+					o: rsLerp(d.o, 1, k), rl: l, rr: r, kind: pickKind(d.kind, N.kinds[j]), opaque: K > 1})
+			}
+		default:
+			out = append(out, rsBarDraw{span: sp, x: rsLerp((bx-cb)/ca, bx, k), w: bw * rsLerp(1/ca, 1, k), pad: padN * rsLerp(1/ca, 1, k), h: hN * k,
 				o: clamp01(k / 0.4), rl: 1, rr: 1, kind: N.kinds[j]})
 		}
 	}
@@ -416,15 +568,7 @@ func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBa
 			}
 			return bars, false
 		}
-		for _, b := range src {
-			b.o *= 1 - k
-			bars = append(bars, b)
-		}
-		for _, b := range rsSteady(L.N, W, H, -1, nil) {
-			b.o *= k
-			bars = append(bars, b)
-		}
-		return bars, false
+		return rsRetarget(src, L.N, t.Sub(mo.at), mo.dur(), W, H), false
 	case L.g != nil && mo.kind == rsZoom && el < rsZoomDur:
 		return rsMorph(L.O, L.N, L.g, el, rsZoomDur, W, H), false
 	case L.O != nil && mo.kind == rsFlip && el < rsFlipDur:
@@ -457,6 +601,10 @@ func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBa
 // rsChart 画趋势图；ch[0].N 是现在这段，变化中从被打断的样子或上一段变过来。
 func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h float32, ink statsInk, aria string) {
 	cur, old, g := ch[0].N, ch[0].O, ch[0].g
+	var pg *rsRelation // 被这次打断的那次的镜头：旧刻度从它在打断那刻的位置淡出
+	if len(ch) > 1 {
+		pg = ch[1].g
+	}
 	n := len(cur.bs)
 	if n == 0 {
 		return
@@ -532,9 +680,9 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 					return
 				}
 				if old != nil && (mo.kind == rsZoom || mo.kind == rsFlip) {
-					ui.Show(func() bool { return mo.running(p.rsTime()) }, func() { a.rsTicks(m, p, old, true, g, w, ink) })
+					ui.Show(func() bool { return mo.running(p.rsTime()) }, func() { a.rsTicks(m, p, old, true, g, pg, w, ink) })
 				}
-				a.rsTicks(m, p, cur, false, g, w, ink)
+				a.rsTicks(m, p, cur, false, g, pg, w, ink)
 			})
 		})
 		ui.Show(func() bool { return hv.Get() >= 0 && !p.rsMoving() }, func() {
@@ -554,18 +702,36 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 	})
 }
 
+// rsTickAtCut 是被打断的那次（prev，镜头 g）在 cut 那一刻把它的新刻度 x 画在哪、多不透明。
+func rsTickAtCut(prev *rsMotion, g *rsRelation, cut time.Time, x float32) (float32, float32) {
+	if prev == nil || prev.reduce || !prev.running(cut) {
+		return x, 1
+	}
+	kc := prev.prog(cut, 0, prev.dur())
+	switch {
+	case prev.cuts(cut) && prev.kind != rsFlip:
+		return x, kc
+	case prev.kind == rsZoom && g != nil && cut.Sub(prev.at) < rsZoomDur:
+		return rsLerp(g.fi(x), x, kc), clamp01((kc - 0.3) / 0.7)
+	case prev.kind == rsFlip && cut.Sub(prev.at) < rsFlipDur:
+		return x + float32(prev.dir)*(1-kc), 1
+	}
+	return x, 1
+}
+
 // rsTicks 画一组柱子的刻度；变化中跟着镜头移动、淡入淡出。
-func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool, g *rsRelation, w float32, ink statsInk) {
+func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool, g, pg *rsRelation, w float32, ink statsInk) {
 	n := len(s.bs)
 	mo := p.motion
 	place := func(x float32) (float32, float32) {
 		now := p.rsTime()
 		switch {
 		case mo.cuts(now) && mo.kind != rsFlip:
-			// 打断了上一次的缩放：旧刻度停在原处淡出
+			// 打断了上一次：旧刻度停在打断那刻的位置，从那时的透明度淡出
 			k := mo.prog(now, 0, mo.dur())
 			if old {
-				return x, 1 - k
+				cx, co := rsTickAtCut(mo.prev, pg, mo.cut, x)
+				return cx, co * (1 - k)
 			}
 			return x, k
 		case g != nil && mo.moves(rsZoom, now):

@@ -340,3 +340,135 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 		t.Fatalf("重补没有完成：filling=%v more=%v", p.slice().filling, p.slice().more)
 	}
 }
+
+// 老数据只有读到哪、读完没有，没有时长和页数：读得最多按读完的话数排，作品表的占比条按话数，趋势默认按话数画。
+func TestShikiStatsWithoutDurations(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	b := shikiBook()
+	star := &b.Manga[0]
+	two := time.Now().Add(-30 * time.Hour).UnixMilli()
+	for i := range star.Chapters {
+		star.Chapters[i].Read = true
+	}
+	star.History = []shikitest.History{{URL: "/m/star/1", LastRead: two}, {URL: "/m/star/2", LastRead: two + 1000}, {URL: "/m/star/3", LastRead: two + 2000}}
+	moon := b.Manga[0]
+	moon.URL, moon.Title, moon.Chapters = "/m/moon", "月下小径", nil
+	moon.Chapters = []shikitest.Chapter{{URL: "/m/moon/1", Name: "第 1 话", ChapterNumber: 1, Read: true}}
+	moon.History = []shikitest.History{{URL: "/m/moon/1", LastRead: two + 3000}}
+	b.Manga = append(b.Manga, moon)
+	s.Import(admin, b)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("月下小径") })
+	h.click(zh.NavStats())
+	p := h.a.stats
+	h.until("统计页", h.readStatsLoaded)
+	if !p.timed {
+		t.Fatal("接着 Shiki 时应按时长统计")
+	}
+	if p.rsMetric() != 1 {
+		t.Errorf("一点时长都没有时趋势该默认按话数，现在 %d", p.rsMetric())
+	}
+	act(func() { h.a.setStatsRange(p, readstats.All) })()
+	h.until("读得最多按话数", func() bool {
+		return h.readStatsLoaded() && h.tt.HasText(zh.StatsTopByChapters()) && h.tt.HasText(zh.HomeChapters(3))
+	})
+	top, by := h.a.rsTop(p, p.slice())
+	if by != rsTopByChapters || len(top) != 2 || top[0].m.title != "星海" || top[0].chapters != 3 {
+		t.Fatalf("读得最多 %v %+v", by, top)
+	}
+	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	h.until("作品页", func() bool { return h.tt.HasText(zh.StatsWorks()) })
+	if p.works.sort != statsByTime {
+		t.Fatalf("排序 %d", p.works.sort)
+	}
+	shown := h.a.rsWorksShown(p)
+	if fr := rsWorkFracs(shown, true); len(fr) != 2 || fr[0] != 1 || fr[1] <= 0 || fr[1] >= 1 {
+		t.Errorf("没有时长时占比条该按话数：%v", fr)
+	}
+	act(func() { h.a.setStatsMetric(p, 0) })()
+	if !p.picked || p.rsMetric() != 0 {
+		t.Error("自己选的指标该留着")
+	}
+}
+
+// 没接 Shiki、这段又没有读完的话：读得最多按最近读排，最近的在前。
+func TestStatsRankRecent(t *testing.T) {
+	a := &app{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+	p := &readStatsPage{reads: []statsRead{
+		{manga: 1, title: "甲", at: 100},
+		{manga: 2, title: "乙", at: 300},
+		{manga: 1, title: "甲", at: 200},
+		{manga: 3, title: "丙", at: 9999}, // 段外
+	}}
+	sl := &statsSlice{}
+	a.rankReads(p, sl, readstats.Period{Start: time.Unix(0, 0), End: time.Unix(1000, 0)})
+	if !sl.recent || len(sl.top) != 2 || sl.top[0].m.title != "乙" || sl.top[1].last.Unix() != 200 {
+		t.Fatalf("按最近读 %+v", sl.top)
+	}
+	top, by := a.rsTop(p, sl)
+	if by != rsTopByRecent || len(top) != 2 {
+		t.Fatalf("排法 %v %+v", by, top)
+	}
+	ws := []statsWork{{key: 1, m: &manga{title: "甲"}, last: time.Unix(5, 0)}, {key: 2, m: &manga{title: "乙"}, last: time.Unix(9, 0)}, {key: 3, m: &manga{title: "丙"}}}
+	if top, by := rsTopFromWorks(ws); by != rsTopByRecent || len(top) != 2 || top[0].m.title != "乙" {
+		t.Fatalf("作品表兜底 %v %+v", by, top)
+	}
+	ws[0].chapters = 2
+	if top, by := rsTopFromWorks(ws); by != rsTopByChapters || len(top) != 1 || top[0].m.title != "甲" {
+		t.Fatalf("作品表按话数 %v %+v", by, top)
+	}
+}
+
+// 指针在日历格子之间的缝里、小月历之间的空里时说明还在最近的那格上；离远了才收起。
+func TestStatsCalHitBetweenCells(t *testing.T) {
+	els := []rsCalEl{
+		{x: 0, y: 0, w: 10, h: 10, hover: true, o: 1},
+		{x: 12, y: 0, w: 10, h: 10, hover: true, o: 1},
+		{x: 0, y: 40, w: 10, h: 10, hover: true, o: 1},
+		{x: 30, y: 0, w: 10, h: 10, o: 1}, // 标签：不算
+	}
+	cases := []struct {
+		x, y float32
+		want int
+	}{{5, 5, 0}, {11.5, 5, 1}, {10.4, 5, 0}, {5, 30, 2}, {5, 20, 0}, {200, 200, -1}}
+	for _, c := range cases {
+		if got := rsCalHit(els, c.x, c.y); got != c.want {
+			t.Errorf("(%v,%v) 落在 %d，该是 %d", c.x, c.y, got, c.want)
+		}
+	}
+}
+
+// 作品页换排序还没滑完又换：各行从滑到一半的位置和透明度接着滑，不先跳到上一次的终点。
+func TestStatsWorksMoveContinues(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	wp := &statsWorksPage{from: map[int64]rsWorkPos{1: {0, 1}, 2: {1, 1}}, at: t0}
+	mid := t0.Add(rsWorkMove / 3)
+	// 第一次换后 1 排到第 2、2 排到第 1、3 是新出现的
+	order := []int64{2, 1, 3}
+	before := map[int64]rsWorkPos{}
+	for i, k := range order {
+		before[k] = wp.pos(k, i, mid)
+	}
+	if p := before[3]; p.o <= 0 || p.o >= 1 {
+		t.Fatalf("新出现的一行该在淡入途中：%+v", p)
+	}
+	// 这时再换：记下滑到一半的样子
+	from := map[int64]rsWorkPos{}
+	for i, k := range order {
+		from[k] = wp.pos(k, i, mid)
+	}
+	wp.from, wp.at = from, mid
+	// 第二次换后 3、1、2
+	for i, k := range []int64{3, 1, 2} {
+		if got := wp.pos(k, i, mid); !rsNear(got.y, before[k].y) || !rsNear(got.o, before[k].o) {
+			t.Errorf("%d 号从 %+v 跳到 %+v", k, before[k], got)
+		}
+	}
+	if got := wp.pos(3, 0, mid.Add(rsWorkMove)); got.y != 0 || got.o != 1 {
+		t.Errorf("滑完该落在第一行：%+v", got)
+	}
+}

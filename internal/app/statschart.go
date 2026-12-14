@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -194,81 +196,146 @@ func (a *app) rsRanking(p *readStatsPage, innerW float32) ui.Element {
 	m := locales.In(c.Locale())
 	ink := statsColors(ui.Untrack(c.Theme))
 	sl := p.slice()
-	note := m.StatsTopByChapters()
-	if p.timed {
-		note = m.StatsTopBySource()
-		if sl != nil && sl.byWork {
-			note = m.StatsTopByWork()
-		}
-	}
 	valueW := float32(130)
 	if innerW < 400 {
 		valueW = 92
 	}
 	card := rsCard("stats-top")
+	// 老数据没有时长时要等阅读记录取到才排得出来：记录到了再重建
 	card.Role(ui.RoleGroup).Label(m.StatsTop()).Children(func() {
-		rsCardHead(m.StatsTop(), note, nil)
-		switch {
-		case sl != nil && sl.err != nil:
-			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-				cardProblem(homeStatsErrorMessage(m, sl.err), m.HomeRetryStats(), func() { a.retryStats(p) })
-			})
-		case sl == nil || !sl.loaded:
-			ui.Row().Style(style.Height(rsRankRowH), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
-		case len(sl.top) == 0:
-			empty := m.StatsTopEmptyChapters()
-			if p.timed {
-				empty = m.StatsTopEmpty()
-			}
-			ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(ink.muted))
-		default:
-			best := sl.top[0]
-			for i, r := range sl.top {
-				frac := float32(1)
-				var value string
-				if p.timed {
-					value = rsDuration(m, r.duration)
-					if best.duration > 0 {
-						frac = float32(r.duration) / float32(best.duration)
-					}
-				} else {
-					value = m.HomeChapters(r.chapters)
-					if best.chapters > 0 {
-						frac = float32(r.chapters) / float32(best.chapters)
-					}
-				}
-				bar := ink.soft
-				if i == 0 {
-					bar = ink.strong
-				}
-				mg := r.m
-				row := ui.ButtonBase().Key("top:"+strconv.Itoa(mg.id)).Label(mg.title+" "+value).Style(
-					style.Height(rsRankRowH), style.Gap(12), style.Align(style.Center), style.Radius(10), style.Padding(0, 6), style.Margin(0, -6),
-					style.Hover(style.Background(rowHover)),
-				)
-				row.OnClick(act(func() { a.openDetailFrom(mg, sectionStats) })).Children(func() {
-					cover := ui.Box().Style(style.Width(rsRankCoverW), style.Height(rsRankCoverH), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
-					cover.Children(func() { a.coverArt(cover, mg, false) })
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(7)).Children(func() {
-						ui.Text(mg.title).Style(style.FontSize(fontBody), style.SingleLine(true))
-						ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track)).Draw(func(pt *ui.Painter, r ui.Rect) {
-							// 进页面时从左长出来，一行比一行晚一点
-							k := float32(1)
-							if mo := p.motion; mo.moves(rsEnter, pt.Now()) {
-								k = mo.prog(pt.Now(), rsRankAt+time.Duration(i)*rsRankStep, enterCellPop)
-								pt.AnimationFrame()
-							}
-							if k > 0 {
-								pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.H, r.W*frac) * k, H: r.H}, bar, 2)
-							}
-						})
-					})
-					ui.Text(value).Style(style.Width(valueW), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"),
-						style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
-				})
-			}
-			a.rsWorksAll(p)
-		}
+		ui.DynamicOn(live(func() rsWorksSig { return a.rsWorksSigOf(p) }), func(rsWorksSig) {
+			a.rsRankingBody(p, sl, valueW, m, ink)
+		})
 	})
 	return card
+}
+
+func (a *app) rsRankingBody(p *readStatsPage, sl *statsSlice, valueW float32, m locales.Messages, ink statsInk) {
+	top, by := a.rsTop(p, sl)
+	note := m.StatsTopByChapters()
+	switch {
+	case by == rsTopByRecent:
+		note = m.StatsTopByRecent()
+	case by == rsTopByTime && sl != nil && sl.byWork:
+		note = m.StatsTopByWork()
+	case by == rsTopByTime:
+		note = m.StatsTopBySource()
+	}
+	rsCardHead(m.StatsTop(), note, nil)
+	switch {
+	case sl != nil && sl.err != nil:
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			cardProblem(homeStatsErrorMessage(m, sl.err), m.HomeRetryStats(), func() { a.retryStats(p) })
+		})
+	case sl == nil || !sl.loaded:
+		ui.Row().Style(style.Height(rsRankRowH), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
+	case p.timed && p.log != nil && p.log.loading && len(top) == 0:
+		ui.Row().Style(style.Height(rsRankRowH), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
+	case len(top) == 0:
+		ui.Text(m.StatsTopEmptyAny()).Style(style.FontSize(fontBody), style.TextColor(ink.muted))
+	default:
+		best := top[0]
+		for i, r := range top {
+			frac := float32(1)
+			var value string
+			switch by {
+			case rsTopByTime:
+				value = rsDuration(m, r.duration)
+				if best.duration > 0 {
+					frac = float32(r.duration) / float32(best.duration)
+				}
+			case rsTopByRecent:
+				// 没有可比的量：条按名次递减，越近读的越长
+				value = a.rsDate(m, r.last)
+				frac = 1 - float32(i)/float32(len(top)+1)
+			default:
+				value = m.HomeChapters(r.chapters)
+				if best.chapters > 0 {
+					frac = float32(r.chapters) / float32(best.chapters)
+				}
+			}
+			bar := ink.soft
+			if i == 0 {
+				bar = ink.strong
+			}
+			mg := r.m
+			row := ui.ButtonBase().Key("top:"+strconv.Itoa(mg.id)).Label(mg.title+" "+value).Style(
+				style.Height(rsRankRowH), style.Gap(12), style.Align(style.Center), style.Radius(10), style.Padding(0, 6), style.Margin(0, -6),
+				style.Hover(style.Background(rowHover)),
+			)
+			row.OnClick(act(func() { a.openDetailFrom(mg, sectionStats) })).Children(func() {
+				cover := ui.Box().Style(style.Width(rsRankCoverW), style.Height(rsRankCoverH), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
+				cover.Children(func() { a.coverArt(cover, mg, false) })
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(7)).Children(func() {
+					ui.Text(mg.title).Style(style.FontSize(fontBody), style.SingleLine(true))
+					ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track)).Draw(func(pt *ui.Painter, r ui.Rect) {
+						// 进页面时从左长出来，一行比一行晚一点
+						k := float32(1)
+						if mo := p.motion; mo.moves(rsEnter, pt.Now()) {
+							k = mo.prog(pt.Now(), rsRankAt+time.Duration(i)*rsRankStep, enterCellPop)
+							pt.AnimationFrame()
+						}
+						if k > 0 {
+							pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.H, r.W*frac) * k, H: r.H}, bar, 2)
+						}
+					})
+				})
+				ui.Text(value).Style(style.Width(valueW), style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"),
+					style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
+			})
+		}
+		a.rsWorksAll(p)
+	}
+}
+
+type rsTopBy int
+
+const (
+	rsTopByTime     rsTopBy = iota
+	rsTopByChapters         // 没有时长（老数据、没接 Shiki）时按读完的话数
+	rsTopByRecent           // 连读完的话都没记时按最近读
+)
+
+// rsTop 是「读得最多」的几行和排法：有时长按时长；这段一点时长都没有时按读完的话数，再没有就按最近读。
+func (a *app) rsTop(p *readStatsPage, sl *statsSlice) ([]statsRank, rsTopBy) {
+	if sl == nil {
+		return nil, rsTopByChapters
+	}
+	if !p.timed {
+		if sl.recent {
+			return sl.top, rsTopByRecent
+		}
+		return sl.top, rsTopByChapters
+	}
+	for _, r := range sl.top {
+		if r.duration > 0 {
+			return sl.top, rsTopByTime
+		}
+	}
+	return rsTopFromWorks(a.statsWorks(p))
+}
+
+func rsTopFromWorks(ws []statsWork) ([]statsRank, rsTopBy) {
+	ws = slices.Clone(ws)
+	slices.SortStableFunc(ws, func(x, y statsWork) int {
+		if c := cmp.Compare(y.chapters, x.chapters); c != 0 {
+			return c
+		}
+		return y.last.Compare(x.last)
+	})
+	by := rsTopByChapters
+	if len(ws) > 0 && ws[0].chapters == 0 {
+		by = rsTopByRecent
+	}
+	var out []statsRank
+	for _, w := range ws {
+		if len(out) == statsTopN {
+			break
+		}
+		if by == rsTopByChapters && w.chapters == 0 || by == rsTopByRecent && w.last.IsZero() {
+			break
+		}
+		out = append(out, statsRank{m: w.m, chapters: w.chapters, last: w.last})
+	}
+	return out, by
 }
