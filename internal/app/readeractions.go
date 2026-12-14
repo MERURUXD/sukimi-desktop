@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -223,43 +222,43 @@ func (a *app) reloadChapter() {
 	})
 }
 
-// 原样存服务端（或本机副本）给的图，不重新编码。
-// 原样存服务端（或本机副本）给的图，不重新编码；双页时这一屏两页逐页问存哪里（同网页版）。
+// savePage 存这一屏：双页时两页逐页问存哪里（同网页版）。
 func (a *app) savePage() {
+	r := a.reader
+	var keys []pageKey
+	for _, i := range r.spread() {
+		keys = append(keys, r.key(r.pages[i]))
+	}
+	a.savePages(keys)
+}
+
+// savePages 原样存服务端（或本机副本）给的图，不重新编码，逐页问存哪里。
+func (a *app) savePages(keys []pageKey) {
 	r := a.reader
 	m := a.messages()
 	var ps []page
-	for _, i := range r.spread() {
-		ps = append(ps, r.pages[i])
-	}
-	s, st, ctx, dialog := a.conn, a.offStore(), a.sessionCtx, a.saveDialog()
-	names := make([]string, len(ps))
-	ids := make([]int, len(ps))
-	for k, p := range ps {
-		at := r.stepOf(p)
-		names[k] = m.ReaderSaveName(at.d.m.title, at.chapter().name, p.num+1)
-		ids[k] = at.id
-	}
-	report := func(text string) func() {
-		return func() {
-			if a.reader == r {
-				r.notice = text
-			}
+	var loads []func() ([]byte, error)
+	var names []string
+	for _, k := range keys {
+		i := r.find(k)
+		if i < 0 {
+			continue
 		}
+		p := r.pages[i]
+		at := r.stepOf(p)
+		ps = append(ps, p)
+		loads = append(loads, a.pageSource(p))
+		names = append(names, m.ReaderSaveName(at.d.m.title, at.chapter().name, p.num+1))
 	}
+	if len(ps) == 0 {
+		return
+	}
+	dialog := a.saveDialog()
+	report := func(text string) func() { return a.readerReport(r, text) }
 	a.later(func() func() {
 		saved := 0
 		for k, p := range ps {
-			var data []byte
-			var err error
-			switch {
-			case p.local:
-				data, err = st.Page(ids[k], p.num)
-			case s == nil:
-				err = catalogError(locales.Messages.ReaderNotConnected)
-			default:
-				data, err = s.Fetch(ctx, p.path)
-			}
+			data, err := loads[k]()
 			if err != nil {
 				return report(m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err)))
 			}
