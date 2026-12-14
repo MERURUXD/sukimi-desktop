@@ -330,14 +330,22 @@ func rsCalHit(els []rsCalEl, px, py float32) int {
 	return hit
 }
 
-// rsCalLayerFrom 把画到一半的格子收成一层；翻页途中同一格可能出现两次，留看得清的那个。
+// rsCalLayerFrom 把画到一半的格子收成一层。翻页途中同一格可能有两份都看得见：
+// 看得清的那份留原名，接着变到新的位置；另一份换个名字，从它所在的地方淡出，不会一下子没了。
 func rsCalLayerFrom(els []rsCalEl) *rsCalLayer {
-	l := &rsCalLayer{els: map[string]rsCalEl{}}
-	for _, e := range els {
-		if old, ok := l.els[e.key]; ok && old.o >= e.o {
-			continue
+	best := map[string]int{}
+	for i, e := range els {
+		if j, ok := best[e.key]; !ok || e.o > els[j].o {
+			best[e.key] = i
 		}
-		l.put(e.key, e)
+	}
+	l := &rsCalLayer{els: map[string]rsCalEl{}}
+	for i, e := range els {
+		key := e.key
+		if best[key] != i {
+			key += "\x00" + strconv.Itoa(i)
+		}
+		l.put(key, e)
 	}
 	return l
 }

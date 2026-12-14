@@ -488,3 +488,34 @@ func TestStatsRecentIncludesUnfinished(t *testing.T) {
 		t.Fatalf("只读到哪的历史 %v %+v", by, top)
 	}
 }
+
+// 翻页途中打断：同一格两份都看得见时，另一份从原处淡出，不会一下子没了。
+func TestStatsCalLayerKeepsBothCopies(t *testing.T) {
+	els := []rsCalEl{
+		{key: "d1", x: 10, o: 0.6},
+		{key: "d1", x: 210, o: 0.4},
+		{key: "d2", x: 40, o: 1},
+	}
+	L := rsCalLayerFrom(els)
+	if len(L.keys) != 3 || L.els["d1"].x != 10 {
+		t.Fatalf("层 %v", L.keys)
+	}
+	B := &rsCalLayer{els: map[string]rsCalEl{}}
+	B.put("d1", rsCalEl{x: 50, o: 1})
+	B.put("d2", rsCalEl{x: 80, o: 1})
+	at0 := rsCalMix(L, B, 0)
+	var xs []float32
+	for _, e := range at0 {
+		if e.o > 0 {
+			xs = append(xs, e.x)
+		}
+	}
+	if len(xs) != 3 || !slices.Contains(xs, 210) {
+		t.Fatalf("打断那一刻该和原来一样：%v", xs)
+	}
+	for _, e := range rsCalMix(L, B, 1) {
+		if e.x == 210 && e.o != 0 {
+			t.Fatalf("多出的一份该淡出：%+v", e)
+		}
+	}
+}
