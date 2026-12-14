@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -206,4 +207,168 @@ func TestWorkCardCountSource(t *testing.T) {
 	changed.Revision, changed.MangaIDs = 3, []int{1, 2}
 	a.noteTally(changed, shelfCount{1, 15, 400})
 	check("统一视图算的是别的成员集", a, shelfCount{3, 14, 300}, unreadFrom{source: "青空漫画"})
+}
+
+func TestWorkLibraryActionsFromAlternate(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	seed := shikiBook()
+	seed.Manga = append(seed.Manga, shikitest.Manga{Source: seed.Manga[0].Source, URL: "/second", Title: "备用", Favorite: true})
+	s.Import(admin, seed)
+	ctx := t.Context()
+	lib, err := admin.Library(ctx)
+	if err != nil || len(lib.Entries) != 2 {
+		t.Fatalf("书库 %+v %v", lib, err)
+	}
+	first, second := lib.Entries[0].Manga.ID, lib.Entries[1].Manga.ID
+	w, err := admin.CreateWork(ctx, api.SaveWork{PrimaryMangaID: first, MangaIDs: []int64{first, second}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := admin.CreateCategory(ctx, "连载")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.RemoveFromLibrary(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	a := h.a
+	h.until("合并书库", func() bool { return a.shelfWorks[int(second)] != nil })
+	a.togglePicking()
+	if got := a.libraryShelfManga(); len(got) != 1 || got[0].id != int(first) {
+		t.Fatalf("多选应只显示一张作品卡，得到 %d 张", len(got))
+	}
+	if got := a.pickedSources([]int{int(first)}); !slices.Equal(got, []int{int(second)}) {
+		t.Fatalf("选择作品执行章节操作时应只作用于收藏的来源，得到 %v", got)
+	}
+	ids := []int{int(second)}
+	a.askRemoveLibrary(ids)
+	if !a.removalConfirmed(ids) {
+		t.Fatal("第一次点击未记下移出目标")
+	}
+	a.changeLibraryCategory([]int{int(first), int(second)}, int(cat.ID), true)
+	h.until("未收藏的首选能更改分类", func() bool {
+		card := a.libraryCard(int(first))
+		return card != nil && card.work != nil && card.work.Revision > w.Revision && slices.Contains(card.categories, int(cat.ID))
+	})
+	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != second || !slices.Equal(got.Entries[0].Categories, []int64{cat.ID}) {
+		t.Fatalf("更改分类不应额外收藏首选 %+v %v", got, err)
+	}
+	a.removeUntil = a.now.Add(removeArm)
+	if a.removalConfirmed(ids) {
+		t.Error("作品版本变动后还沿用旧的移出确认")
+	}
+	a.togglePicking()
+	act(func() { a.shelf.category = int(cat.ID) })()
+	h.tt.Frame()
+	act(func() { a.changeLibraryCategory(ids, int(cat.ID), false) })()
+	h.until("作品已移出分类", func() bool {
+		card := a.libraryCard(int(first))
+		return !a.libraryWriting && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
+	})
+	if a.shelf.category != allCategories || !h.tt.HasExactText(lib.Entries[0].Manga.Title) {
+		t.Fatal("移走最后一部作品后没有回到全部")
+	}
+	alt := a.mangaByID(int(second))
+	a.removeLibrary([]int{int(second)})
+	h.until("从备用来源移出整部作品", func() bool { return !a.libraryWriting && len(a.mangas) == 0 })
+	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 0 {
+		t.Fatalf("仍有收藏 %+v %v", got, err)
+	}
+	if got, err := admin.WorkForManga(ctx, second); err != nil || got.ID != w.ID {
+		t.Fatalf("移出丢失关联 %+v %v", got, err)
+	}
+	// 另一台设备已经改过版本，失败后的重试必须重新读取作品。
+	a.libraryAdd = &libraryAddition{target: alt, phase: libraryAddConfirm, membership: backend.WorkLibraryTarget{MangaID: alt.id, WorkID: w.ID, Revision: w.Revision}}
+	a.confirmLibraryAdd(a.libraryAdd)
+	h.until("旧版本被拒绝", func() bool { return a.libraryAdd != nil && a.libraryAdd.phase == libraryAddFailed })
+	a.startLibraryAdd(alt)
+	h.until("从备用重新入库", func() bool {
+		return !a.libraryWriting && a.libraryCard(int(second)) != nil && a.mangaByID(int(first)) != nil
+	})
+	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != first {
+		t.Fatalf("重新入库只收藏首选 %+v %v", got, err)
+	}
+}
+
+func TestWorkLibrarySameTitleDoesNotFavoriteAlternate(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	seed := shikiBook()
+	seed.Manga = append(seed.Manga, shikitest.Manga{Source: seed.Manga[0].Source, URL: "/second", Title: seed.Manga[0].Title, Favorite: true})
+	s.Import(admin, seed)
+	ctx := t.Context()
+	lib, err := admin.Library(ctx)
+	if err != nil || len(lib.Entries) != 2 {
+		t.Fatalf("书库 %+v %v", lib, err)
+	}
+	alt := lib.Entries[1].Manga
+	if err := admin.RemoveFromLibrary(ctx, alt.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	a := h.a
+	h.until("书库载入", func() bool { return len(a.mangas) == 1 })
+	a.startLibraryAdd(&manga{id: int(alt.ID), title: alt.Title})
+	h.until("同名候选", func() bool { return h.tt.HasText(zh.LibrarySameTitleLink()) })
+	h.click(zh.LibrarySameTitleLink())
+	h.until("已关联", func() bool { return a.shelfWorks[int(alt.ID)] != nil && !a.libraryWriting })
+	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID == alt.ID {
+		t.Fatalf("关联不应额外收藏备用来源 %+v %v", got, err)
+	}
+}
+
+func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第%d话", 1, 2)},
+	))
+	act(u.a.closeDetail)()
+	act(u.a.loadLibrary)()
+	u.until("书库作品卡", func() bool {
+		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
+	})
+	u.settle()
+	u.click(zh.LibraryMultiSelect())
+	u.tt.Frame()
+	for _, want := range []bool{true, false} {
+		u.click("潮汐")
+		u.tt.Frame()
+		if u.a.shownDetail() != nil || u.a.picked[u.ids[0]] != want {
+			t.Fatalf("多选点击应切换作品选中状态，期望 %v，实际 %v", want, u.a.picked)
+		}
+	}
+	act(u.a.togglePicking)()
+	u.settle()
+	remove := func(label string) {
+		t.Helper()
+		if err := u.tt.RightClick("潮汐"); err != nil {
+			t.Fatal(err)
+		}
+		u.tt.Frame()
+		if !u.tt.HasText(zh.LibraryEditCategories()) {
+			t.Fatal("作品右键菜单缺少分类入口")
+		}
+		u.click(label)
+	}
+	remove(zh.LibraryRemoveFromLibrary())
+	u.settle()
+	if !u.a.removalConfirmed(u.ids[:1]) || !u.tt.HasText(zh.LibraryRemoveWorkConfirmation()) {
+		t.Fatalf("确认目标 %+v，界面 %q", u.a.removeConfirm, u.tt.Texts())
+	}
+	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 2 {
+		t.Fatal(lib, err)
+	}
+	remove(zh.LibraryConfirmRemoveFromLibrary())
+	u.until("移出整部作品", func() bool { return len(u.a.mangas) == 0 && !u.a.libraryWriting })
+	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 0 {
+		t.Fatal(lib, err)
+	}
 }

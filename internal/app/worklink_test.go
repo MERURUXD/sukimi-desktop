@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/MERURUXD/shiki/shikitest"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
@@ -393,4 +395,44 @@ func TestWorkLinkKeepsEntryCollectedElsewhere(t *testing.T) {
 	if add, rm := h.fake.Requests("AddLibraryManga"), h.fake.Requests("RemoveLibraryMangas"); add != 1 || rm != 0 {
 		t.Fatalf("只应有别处那一次收藏，不应移出：加入 %d 次，移出 %d 次", add, rm)
 	}
+}
+
+func TestWorkLinkAlternatePreservesLibrary(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	seed := shikiBook()
+	seed.Manga = append(seed.Manga, shikitest.Manga{Source: 4242, URL: "/alternate", Title: "备用版", Favorite: true})
+	s.Import(admin, seed)
+	ctx := t.Context()
+	lib, err := admin.Library(ctx)
+	if err != nil || len(lib.Entries) != 2 {
+		t.Fatal(lib, err)
+	}
+	current, alternate := lib.Entries[0].Manga.ID, lib.Entries[1].Manga.ID
+	if err := admin.RemoveFromLibrary(ctx, alternate); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	a := h.a
+	h.until("作品书库", func() bool { return a.workEditor != nil && a.mangaByID(int(current)) != nil })
+	a.openDetailFrom(a.mangaByID(int(current)), sectionLib)
+	h.until("来源详情", func() bool {
+		d := a.detail
+		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
+	})
+	a.linkWorkCandidate(a.detail, a.mangaRef(int(alternate), "备用", ""), false)
+	h.until("备用已关联", func() bool { return a.shelfWorks[int(alternate)] != nil })
+	check := func() {
+		t.Helper()
+		if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != current {
+			t.Fatalf("关联不应收藏备用来源 %+v %v", got, err)
+		}
+	}
+	check()
+	h.click(zh.WorkUndo())
+	h.until("撤销关联", func() bool { return a.shelfWorks[int(alternate)] == nil })
+	check()
 }

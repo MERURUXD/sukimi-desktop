@@ -86,8 +86,15 @@ func callAtAPILevel[T any](ctx context.Context, s *Session, minLevel int, fn fun
 }
 
 func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error) {
-	epoch := s.current()
-	lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil {
+		return backend.WorkLibrary{}, err
+	}
+	if level < worksAPILevel {
+		return backend.WorkLibrary{}, backend.ErrNotSupported
+	}
+	lib, err := callOn(s, c, epoch, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
 	if err != nil {
 		return backend.WorkLibrary{}, err
 	}
@@ -103,6 +110,9 @@ func (s *Session) LibraryWorks(ctx context.Context) (backend.WorkLibrary, error)
 		return backend.WorkLibrary{}, backend.ErrNoToken
 	}
 	out := backend.WorkLibrary{Entries: make([]backend.WorkLibraryEntry, len(lib.Entries))}
+	if level >= workLibraryAPILevel {
+		out.Editor = s
+	}
 	for _, c := range categoriesOf(lib.Categories, meta) {
 		out.Categories = append(out.Categories, c.Category)
 	}
@@ -157,4 +167,17 @@ func (s *Session) WorkBackupOmissions(ctx context.Context) (backend.WorkBackupOm
 	}
 	preview, err := callOn(s, c, epoch, func(c *client.Client) (api.BackupExportPreview, error) { return c.PreviewBackupExport(ctx) })
 	return backend.WorkBackupOmissions{Groups: preview.WorksOmitted, MarkedWorks: preview.WorkMarksOmitted}, err
+}
+
+const workLibraryAPILevel = 11
+
+func (s *Session) EditWorkLibrary(ctx context.Context, edit backend.WorkLibraryEdit) error {
+	_, err := callAtAPILevel(ctx, s, workLibraryAPILevel, func(c *client.Client) (struct{}, error) {
+		req := api.WorkLibraryEdit{Action: edit.Action, Categories: ids64(edit.Categories), Remove: ids64(edit.Remove)}
+		for _, t := range edit.Targets {
+			req.Targets = append(req.Targets, api.WorkLibraryTarget{MangaID: int64(t.MangaID), WorkID: t.WorkID, Revision: t.Revision})
+		}
+		return struct{}{}, c.EditWorkLibrary(ctx, req)
+	})
+	return err
 }

@@ -309,6 +309,8 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		}
 		return mark.inLib
 	})
+	// 徽标和读屏标签描述来源自身，书库操作则针对整部作品。
+	workInLibrary := live(func() bool { return inLibLive() || a.workEditor != nil && a.shelfWorks[m.id] != nil })
 	a.wantCover(m)
 	label := live(func() string {
 		switch {
@@ -324,7 +326,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	card.OnHover(hov.Set)
 	menuOpen := a.rowMenuOpen("card" + strconv.Itoa(m.id))
 	a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem {
-		return a.cardMenu(msgs, m, inLibLive())
+		return a.cardMenu(msgs, m, workInLibrary())
 	})
 	hover := func() bool { return hov.Get() || card.FocusWithin() || menuOpen() }
 	_, addingNow := a.addingPhase(m)
@@ -349,7 +351,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 			if mark.work != "" {
 				cardMarkBadge(msgs.WorkLinked(), msgs.BrowseLinkedWork(mark.work), iconVersions)
 			}
-			ui.Show(func() bool { return !inLibLive() && (hover() || adding()) }, func() {
+			ui.Show(func() bool { return !workInLibrary() && (hover() || adding()) }, func() {
 				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Disabled(adding).Style(
 					style.Position(style.Absolute), style.Right(8), style.Top(8), style.Width(30), style.Height(30), style.Radius(15),
 					style.Align(style.Center), style.Justify(style.Center),
@@ -527,6 +529,9 @@ func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {
 	}
 	items = append(items, a.favoriteMenuItem(m.id)...)
 	if inLib {
+		if a.libraryCard(m.id) != nil {
+			items = append(items, menuItem{label: msgs.LibraryEditCategories(), do: func() { a.openCategorySheet([]int{m.id}) }})
+		}
 		items = append(items, withoutIcons(a.shelveMenuItem(m.id))...)
 	}
 	items = append(items, a.laterMenuItem(m.id)...)

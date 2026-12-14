@@ -279,14 +279,15 @@ type workLinkUndo struct {
 	added              bool
 }
 
-// linkWorkCandidate 把搜到的条目关联到正在看的作品；不在书库的先加入书库，关联后可以撤销。
+// linkWorkCandidate 只改变关联。旧服务端沿用先收藏再关联的流程。
 // inLib 是搜索结果里服务端给的收藏状态：别处刚收藏、本地书库还没刷新的条目不再加入书库，撤销时也不移出。
 func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 	w := d.work
 	if a.shownDetail() != d || w == nil || !w.supported || w.writing || w.linking != 0 || cand == nil || cand.id == d.m.id {
 		return
 	}
-	add := !inLib && !a.inLibrary(cand)
+	linkOnly := a.workEditor != nil
+	add := !linkOnly && !inLib && !a.inLibrary(cand)
 	if add && !a.startLibraryWrite() {
 		return
 	}
@@ -302,9 +303,8 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 		}
 		var change workLinkChange
 		if addErr == nil {
-			// 正在看的不在书库时，以新加入书库的为首选，书库卡片才有数可显示。
 			primary := candidate
-			if currentInLib {
+			if linkOnly || currentInLib {
 				primary = current
 			}
 			change, linkErr = linkWork(ctx, works, current, candidate, primary)

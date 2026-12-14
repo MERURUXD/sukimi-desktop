@@ -2017,6 +2017,7 @@
   "libraryReadAgain": "从头重新阅读",
   "libraryReadLater": "稍后再看",
   "libraryRemoveConfirmation": "再次点击「确定移出书库」确认，已下载的文件将保留",
+  "libraryRemoveWorkConfirmation": "再次点击将移出所选作品的所有来源，保留下载和阅读进度。",
   "libraryRemoveFailed": "无法移出书库：{detail}",
   "libraryRemoveFromLater": "移出稍后再看",
   "libraryRemoveFromLibrary": "移出书库",

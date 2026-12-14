@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -27,11 +28,12 @@ const (
 
 // 迁移为独立操作，不会在同名检查后自动触发。
 type libraryAddition struct {
-	target  *manga
-	phase   libraryAddPhase
-	matches []*manga
-	err     catalogError
-	sheet   bool
+	target     *manga
+	membership backend.WorkLibraryTarget
+	phase      libraryAddPhase
+	matches    []*manga
+	err        catalogError
+	sheet      bool
 	// works 说服务端能合并作品：同名面板以「关联到这部作品」为主操作
 	works   bool
 	pick    int  // 要关联到的书库条目
@@ -72,14 +74,34 @@ func sameTitleMangas(library []*manga, target *manga) []*manga {
 }
 
 func (a *app) prepareLibraryAdd(target *manga) {
-	if target == nil || target.id <= 0 || a.conn == nil || a.inLibrary(target) || a.libraryAdd != nil || !a.startLibraryAction() {
+	if target == nil || target.id <= 0 || a.conn == nil || a.libraryCard(target.id) != nil || a.libraryAdd != nil || !a.startLibraryAction() {
 		return
 	}
-	op := &libraryAddition{target: target, phase: libraryAddChecking}
+	op := &libraryAddition{target: target, phase: libraryAddChecking, membership: backend.WorkLibraryTarget{MangaID: target.id}}
+	editor := a.workEditor
 	a.libraryAdd = op
 	s, ctx, id := a.conn, a.sessionCtx, target.id
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
+		if w, ok := s.(backend.Works); ok && editor != nil {
+			group, err := w.WorkForManga(ctx, id)
+			if !errors.Is(err, backend.ErrNotFound) {
+				return func() {
+					if a.libraryAdd != op {
+						return
+					}
+					a.endLibraryWrite()
+					if err != nil {
+						a.libraryAdd = nil
+						a.fail(a.messages().LibraryAddFailed(errorDetail(a.messages(), err)))
+						return
+					}
+					op.membership.WorkID, op.membership.Revision = group.ID, group.Revision
+					op.phase = libraryAddConfirm
+					a.confirmLibraryAdd(op)
+				}
+			}
+		}
 		lib, err := s.Library(ctx)
 		works := false
 		if w, ok := s.(backend.Works); ok && err == nil {
@@ -134,21 +156,40 @@ func (a *app) cancelLibraryAdd() {
 }
 
 func (a *app) confirmLibraryAdd(op *libraryAddition) {
-	if op == nil || a.libraryAdd != op || op.phase != libraryAddConfirm && op.phase != libraryAddFailed || !a.startLibraryWrite() {
+	if op == nil || a.libraryAdd != op || op.phase != libraryAddConfirm && op.phase != libraryAddFailed {
+		return
+	}
+	// 重试先重新取得归属和版本，避免一直提交过期的作品。
+	if a.workEditor != nil && op.phase == libraryAddFailed && !op.sheet {
+		a.cancelLibraryAdd()
+		a.prepareLibraryAdd(op.target)
+		return
+	}
+	if !a.startLibraryWrite() {
 		return
 	}
 	op.phase, op.err, op.linking = libraryAddSaving, nil, false
 	s, ctx, id := a.conn, a.sessionCtx, op.target.id
+	editor, membership := a.workEditor, op.membership
 	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
-		added, err := s.AddToLibrary(ctx, id)
+		var added backend.Manga
+		var err error
+		if editor != nil {
+			err = editor.EditWorkLibrary(ctx, backend.WorkLibraryEdit{Action: "add", Targets: []backend.WorkLibraryTarget{membership}})
+		} else {
+			added, err = s.AddToLibrary(ctx, id)
+		}
 		return func() {
 			a.endLibraryWrite()
 			if errors.Is(err, backend.ErrIncomplete) {
 				err = catalogError(locales.Messages.LibraryAddIncomplete)
 			}
 			if err != nil {
+				if editor != nil && errors.Is(err, backend.ErrRejected) {
+					op.sheet = false
+				}
 				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
 				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
 				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
@@ -157,8 +198,12 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				a.loadLibrary()
 				return
 			}
-			a.acceptLibraryManga(libraryManga(added), op.target, downloadRevision)
 			a.libraryAdd = nil
+			if editor != nil {
+				a.refreshLibraryEdit([]backend.WorkLibraryTarget{membership})
+				return
+			}
+			a.acceptLibraryManga(libraryManga(added), op.target, downloadRevision)
 			a.loadLibrary()
 		}
 	})
@@ -210,7 +255,7 @@ func (a *app) libraryCategoryChoices(ids []int) []libraryCategoryChoice {
 		return nil
 	}
 	for _, id := range ids {
-		if a.mangaByID(id) == nil {
+		if a.libraryCard(id) == nil {
 			return nil
 		}
 	}
@@ -221,7 +266,7 @@ func (a *app) libraryCategoryChoices(ids []int) []libraryCategoryChoice {
 		}
 		all := true
 		for _, id := range ids {
-			all = all && slices.Contains(a.mangaByID(id).categories, c.id)
+			all = all && slices.Contains(a.libraryCard(id).categories, c.id)
 		}
 		choices = append(choices, libraryCategoryChoice{category: c, inAll: all})
 	}
@@ -251,11 +296,15 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	}
 	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
+	selection := a.librarySelection(ids)
 	a.later(func() func() {
-		changed, err := s.ChangeCategories(ctx, ids, additions, removals)
+		changed, err := selection.changeCategories(ctx, s, additions, removals)
 		return func() {
 			a.endLibraryWrite()
 			a.categoryWrite.pending = false
+			if selection.editor != nil {
+				defer a.refreshLibraryEdit(selection.targets)
+			}
 			if errors.Is(err, backend.ErrIncomplete) {
 				err = catalogError(locales.Messages.LibraryCategoryChangeNotConfirmed)
 			}
@@ -268,6 +317,9 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				return
 			}
 			a.categoryWrite.failed = false
+			if selection.editor != nil {
+				return
+			}
 			for _, n := range changed {
 				categories, shelved := splitShelf(n.Categories)
 				for _, m := range a.libraryMangaRefs(n.Manga) {
@@ -310,7 +362,7 @@ func (a *app) sameTitleSources(m *manga) int {
 	return 0
 }
 
-// linkLibraryAdd 加入书库后把它关联到所选的同名作品；入库成功但关联失败时留在面板里重试。
+// 同名目标已在书库，新来源只需关联。旧服务端保留先收藏再关联的流程。
 func (a *app) linkLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || !op.works {
 		return
@@ -322,13 +374,14 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 		return
 	}
 	to := op.matches[i]
+	linkOnly := a.workEditor != nil
 	add := false
 	switch op.phase {
 	case libraryAddConfirm, libraryAddFailed:
 		if !a.startLibraryWrite() {
 			return
 		}
-		add = true
+		add = !linkOnly
 	case libraryAddLinkFailed:
 	default:
 		return
@@ -347,7 +400,7 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			_, linkErr = linkWork(ctx, works, targetID, toID, toID)
 		}
 		return func() {
-			if add {
+			if add || linkOnly {
 				a.endLibraryWrite()
 			}
 			if errors.Is(addErr, backend.ErrIncomplete) {
@@ -367,6 +420,13 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			}
 			if linkErr != nil {
 				reason := workWriteError(linkErr)
+				if linkOnly {
+					op.phase, op.linking, op.err = libraryAddFailed, false, reason
+					if a.libraryAdd == op {
+						op.sheet = true
+					}
+					return
+				}
 				op.phase, op.linking = libraryAddLinkFailed, false
 				op.err = func(m locales.Messages) string { return m.LibrarySameTitleLinkFailed(target.title, reason(m)) }
 				// 关联进行中关掉了面板：重新打开，留在这里重试或放弃，不让这次添加卡住后面的添加
@@ -380,6 +440,9 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			}
 			m := a.messages()
 			t := ui.Toast{Title: m.LibrarySameTitleLinked(to.title)}
+			if linkOnly {
+				t.Title = m.WorkLinkedToast(workSourceName(target.sourceName, target.source))
+			}
 			if d := a.shownDetail(); d == nil || d.m.id != target.id && d.m.id != to.id {
 				t.Action, t.OnAction = m.LibrarySameTitleOpenWork(), func() { a.openDetailFrom(to, a.section) }
 			}
@@ -389,4 +452,11 @@ func (a *app) linkLibraryAdd(op *libraryAddition) {
 			}
 		}
 	})
+}
+
+func (sel librarySelection) changeCategories(ctx context.Context, s backend.Conn, add, remove []int) ([]backend.MangaCategories, error) {
+	if sel.editor == nil {
+		return s.ChangeCategories(ctx, sel.ids, add, remove)
+	}
+	return nil, sel.editor.EditWorkLibrary(ctx, backend.WorkLibraryEdit{Action: "change", Targets: sel.targets, Categories: add, Remove: remove})
 }

@@ -11087,6 +11087,18 @@ func (msgs Messages) LibraryRemoveConfirmation() string {
 	return Catalog.Format(msgs.locale, "libraryRemoveConfirmation", nil)
 }
 
+// LibraryRemoveWorkConfirmation says "再次点击将移出所选作品的所有来源，保留下载和阅读进度。"
+// in the language the app shows.
+func LibraryRemoveWorkConfirmation() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryRemoveWorkConfirmation() })
+}
+
+// LibraryRemoveWorkConfirmation says "再次点击将移出所选作品的所有来源，保留下载和阅读进度。"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveWorkConfirmation() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveWorkConfirmation", nil)
+}
+
 // LibraryRemoveFailed says "无法移出书库：{detail}"
 // in the language the app shows.
 func LibraryRemoveFailed(detail string) string {
