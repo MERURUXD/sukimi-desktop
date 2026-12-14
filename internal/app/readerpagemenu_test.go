@@ -210,3 +210,18 @@ func TestReaderPageMenuStripMargin(t *testing.T) {
 		t.Fatal("右键图上应开菜单")
 	}
 }
+
+// 菜单开着时换了屏（滑动收尾、定时翻页等），菜单收起，不留在已经换掉的页上。
+func TestReaderPageMenuClosesWhenScreenChanges(t *testing.T) {
+	h := pagedReader(t, false)
+	h.tt.RightClickAt(h.pageCenter(0))
+	h.tt.Frame()
+	if h.a.menu == nil {
+		t.Fatal("应打开逐页菜单")
+	}
+	act(func() { h.a.turn(1) })()
+	h.tt.Frame()
+	if h.a.menu != nil || h.a.reader.index != 1 {
+		t.Fatalf("换屏后菜单应收起：菜单 %v，第 %d 页", h.a.menu != nil, h.a.reader.index)
+	}
+}

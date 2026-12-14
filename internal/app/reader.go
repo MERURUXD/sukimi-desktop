@@ -940,6 +940,10 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
 	r.index, r.pin, r.half = i, pin, half
+	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
+	if a.pageMenuOpen() {
+		a.menu = nil
+	}
 	a.resetZoom()
 	if r.mode == "strip" {
 		r.list.ScrollTo(i, style.Start)

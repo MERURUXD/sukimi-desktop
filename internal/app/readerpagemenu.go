@@ -92,6 +92,13 @@ func (r *reader) pageAt(at ui.Point) int {
 	return -1
 }
 
+// settleForMenu 在开逐页菜单前停下还没落定的翻页：等双击间隔的单击作废，跟手的滑动让出（回弹）。
+// 漏网的换屏由 showSpread 收起菜单兜底。
+func (a *app) settleForMenu() {
+	a.reader.click.cancel()
+	a.yieldSwipe(a.now)
+}
+
 // openPageMenuAt 在右键处打开点中那一页的菜单；点在页外不开。不翻页。
 func (a *app) openPageMenuAt(c *ui.Context, at ui.Point) {
 	r := a.reader
@@ -100,7 +107,7 @@ func (a *app) openPageMenuAt(c *ui.Context, at ui.Point) {
 		return
 	}
 	k := r.key(r.pages[i])
-	r.click.cancel() // 还在等双击间隔的单击翻页作废，否则会在菜单底下翻走
+	a.settleForMenu()
 	a.setMenu(&popMenu{key: pageMenuKey{page: k, one: true}, x: at.X, y: at.Y, ox: at.X, oy: at.Y,
 		label: a.messages().ReaderPage(r.pages[i].num + 1), items: a.pageMenuItems(c, []pageKey{k})})
 }
@@ -126,7 +133,7 @@ func (a *app) openPageMenuByKey(c *ui.Context) {
 	if x == 0 {
 		x, y = r.viewW/2, r.viewH/3
 	}
-	r.click.cancel()
+	a.settleForMenu()
 	a.setMenu(&popMenu{key: pageMenuKey{}, x: x, y: y, ox: x, oy: y, keyboard: true,
 		label: a.messages().ReaderPage(r.pages[r.find(keys[0])].num + 1), items: a.pageMenuItems(c, keys)})
 }
