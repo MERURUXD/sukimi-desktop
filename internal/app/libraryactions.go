@@ -110,17 +110,31 @@ func (a *app) askRemoveLibrary(ids []int) {
 		return
 	}
 	if !a.removalConfirmed(ids) {
-		a.removeConfirm = slices.Clone(ids)
+		selection := a.librarySelection(ids)
+		a.removeConfirm = &selection
 		a.removeUntil = a.now.Add(removeArm)
 		// 提示和确认的时限一样长：提示收起了，再点就是重新开始
-		a.sayFor(a.messages().LibraryRemoveConfirmation(), removeArm)
+		message := a.messages().LibraryRemoveConfirmation()
+		if a.workEditor != nil && slices.ContainsFunc(ids, func(id int) bool {
+			card := a.shelfWorks[id]
+			return card != nil && card.work.multi()
+		}) {
+			message = a.messages().LibraryRemoveWorkConfirmation()
+		}
+		a.sayFor(message, removeArm)
 		return
 	}
 	a.removeLibrary(ids)
 }
 
 func (a *app) removalConfirmed(ids []int) bool {
-	return len(ids) > 0 && slices.Equal(a.removeConfirm, ids) && a.now.Before(a.removeUntil)
+	prev := a.removeConfirm
+	if prev == nil || len(ids) == 0 || !a.now.Before(a.removeUntil) {
+		return false
+	}
+	// 两次点击之间其他设备可能已把同一个来源并入另一部作品。
+	current := a.librarySelection(ids)
+	return slices.Equal(prev.ids, current.ids) && slices.Equal(prev.targets, current.targets)
 }
 
 func (a *app) removeLibrary(ids []int) {
@@ -128,15 +142,35 @@ func (a *app) removeLibrary(ids []int) {
 		return
 	}
 	s, ctx := a.conn, a.sessionCtx
+	selection := a.librarySelection(ids)
 	a.later(func() func() {
-		err := s.RemoveFromLibrary(ctx, ids)
+		var err error
+		if selection.editor != nil {
+			err = selection.editor.EditWorkLibrary(ctx, backend.WorkLibraryEdit{Targets: selection.targets, Action: "remove"})
+		} else {
+			err = s.RemoveFromLibrary(ctx, selection.ids)
+		}
 		return func() {
 			a.endLibraryWrite()
+			if selection.editor != nil {
+				defer a.refreshLibraryEdit(selection.targets)
+			}
 			if err != nil {
 				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return
 			}
-			a.droppedFromLibrary(ids)
+			removed := slices.Clone(ids)
+			if selection.editor != nil {
+				for _, target := range selection.targets {
+					if card := a.shelfWorks[target.MangaID]; card != nil {
+						removed = append(removed, card.work.MangaIDs...)
+						for _, id := range card.work.MangaIDs {
+							delete(a.shelfWorks, id)
+						}
+					}
+				}
+			}
+			a.droppedFromLibrary(removed)
 			a.removeConfirm = nil
 			if a.picking {
 				a.togglePicking()

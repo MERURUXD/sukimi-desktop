@@ -1057,6 +1057,7 @@
   "libraryReadAgain": "Read again from the start",
   "libraryReadLater": "Read later",
   "libraryRemoveConfirmation": "Click Remove from library again to confirm. Downloaded files will be kept.",
+  "libraryRemoveWorkConfirmation": "Click again to remove all sources of the selected works from your library. Downloads and reading progress will be kept.",
   "libraryRemoveFailed": "Could not remove from the library: {detail}",
   "libraryRemoveFromLater": "Remove from Read later",
   "libraryRemoveFromLibrary": "Remove from library",

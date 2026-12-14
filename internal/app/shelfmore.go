@@ -557,7 +557,7 @@ func (a *app) tileMenu(m *manga) []menuItem {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
 	if m.work != nil {
-		return []menuItem{
+		items := []menuItem{
 			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(a.shelfWorkSource(m)) }},
 			{label: messages.WorkSources(), do: func() {
 				if d := a.openDetail(a.shelfWorkSource(m)); d != nil {
@@ -565,11 +565,22 @@ func (a *app) tileMenu(m *manga) []menuItem {
 				}
 			}},
 		}
+		if a.workEditor != nil {
+			remove := messages.LibraryRemoveFromLibrary()
+			if a.removalConfirmed([]int{m.id}) {
+				remove = messages.LibraryConfirmRemoveFromLibrary()
+			}
+			items = append(items, menuItem{label: messages.LibraryEditCategories(), do: func() { a.openCategorySheet([]int{m.id}) }})
+			items = append(items, withoutIcons(a.shelveMenuItem(m.id))...)
+			items = append(items, menuItem{label: messages.LibrarySelect(), do: func() { a.picking, a.picked = true, map[int]bool{m.id: true} }},
+				menuItem{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }})
+		}
+		return items
 	}
 	pick := menuItem{label: messages.LibrarySelect(), do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
 	}}
-	if !a.inLibrary(m) {
+	if a.libraryCard(m.id) == nil {
 		items := []menuItem{
 			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(m) }},
 			{label: messages.LibraryAddToLibrary(), do: func() { a.startLibraryAdd(m) }},
@@ -773,7 +784,7 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 	if a.marksReady(marks.NSFW) {
 		var picked []*manga
 		for _, id := range ids {
-			if item := a.mangaByID(id); item != nil {
+			if item := a.libraryCard(id); item != nil {
 				picked = append(picked, item)
 			}
 		}
@@ -790,11 +801,11 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 	}
 	writePending := a.libraryWriting
 	return append(actions,
-		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(ids, true) }},
-		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(ids, false) }},
+		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(a.pickedSources(ids), true) }},
+		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.pickedSources(ids), false) }},
 		shelfPickAction{key: "categories", label: m.LibraryBulkEditCategories(), icon: iconFolders, disabled: writePending, run: func() { a.openCategorySheet(ids) }},
 		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
-			run: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: ids}) }},
+			run: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: a.pickedSources(ids)}) }},
 		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},
 	)
 }

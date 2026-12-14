@@ -71,7 +71,7 @@ func libraryOf(lib backend.Library) ([]category, []*manga) {
 func (a *app) shelveTargets(ids []int) []int {
 	var out []int
 	for _, id := range ids {
-		if a.mangaByID(id) != nil && !slices.Contains(out, id) {
+		if a.libraryCard(id) != nil && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}
@@ -80,7 +80,7 @@ func (a *app) shelveTargets(ids []int) []int {
 }
 
 func (a *app) isShelved(id int) bool {
-	m := a.mangaByID(id)
+	m := a.libraryCard(id)
 	return m != nil && m.shelved
 }
 
@@ -95,7 +95,7 @@ func (a *app) allShelved(ids []int) bool {
 }
 
 func (a *app) shelveMenuItem(id int) []menuItem {
-	if a.mangaByID(id) == nil {
+	if a.libraryCard(id) == nil {
 		return nil
 	}
 	m := a.messages()
@@ -111,8 +111,9 @@ func (a *app) setShelved(ids []int, on bool) {
 		return
 	}
 	s, ctx := a.conn, a.sessionCtx
+	selection := a.librarySelection(ids)
 	a.later(func() func() {
-		err := shelve(ctx, s, ids, on)
+		err := selection.shelve(ctx, s, on)
 		return func() {
 			a.endLibraryWrite()
 			m := a.messages()
@@ -122,7 +123,7 @@ func (a *app) setShelved(ids []int, on bool) {
 				a.say(shelveDone(m, len(ids), on))
 			}
 			// 成功失败都重读：可能新建了分类，也可能只写成了一部分
-			a.loadLibrary()
+			a.refreshLibraryEdit(selection.targets)
 		}
 	})
 }
@@ -140,7 +141,7 @@ func shelveDone(m locales.Messages, n int, on bool) string {
 }
 
 // 先拉取最新分类（避免与多设备并发重复建分类），缺失时再创建。
-func shelve(ctx context.Context, s backend.Conn, ids []int, on bool) error {
+func (sel librarySelection) shelve(ctx context.Context, s backend.Conn, on bool) error {
 	cats, err := s.Categories(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
 		err = catalogError(locales.Messages.LibraryMissingCategories)
@@ -159,7 +160,7 @@ func shelve(ctx context.Context, s backend.Conn, ids []int, on bool) error {
 		if len(shelf) == 0 {
 			return nil
 		}
-		_, err := s.ChangeCategories(ctx, ids, nil, shelf)
+		_, err := sel.changeCategories(ctx, s, nil, shelf)
 		return err
 	}
 	if len(shelf) == 0 {
@@ -169,7 +170,7 @@ func shelve(ctx context.Context, s backend.Conn, ids []int, on bool) error {
 		}
 		shelf = []int{id}
 	}
-	_, err = s.ChangeCategories(ctx, ids, []int{shelf[0]}, nil)
+	_, err = sel.changeCategories(ctx, s, []int{shelf[0]}, nil)
 	return err
 }
 

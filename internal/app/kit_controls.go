@@ -200,8 +200,11 @@ func primaryStateColor(bg, canvas s.Color, hover, press float32) s.Color {
 }
 
 // primaryFace 是实底主按钮的整套状态外观：底色随悬停、按下往画布色靠，按下按 squeeze 微缩，浅色主题画顶沿高光。
+// bg 可以是 style.Palette 里的颜色：那是主题令牌，Mix 会把它当黑色混，悬停、按下就成了一块黑，
+// 所以先按当前主题解析成实色再算（主题变了整棵树会重建，与 tk 一样跟得上）。
 func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg style.Color, radius, squeeze float32) {
-	stateFill(b, bg, primaryStateColor(bg, tk.Canvas, 1, 0), primaryStateColor(bg, tk.Canvas, 1, 1))
+	solid := ui.Untrack(ui.Current().Theme).Resolve(bg)
+	stateFill(b, bg, primaryStateColor(solid, tk.Canvas, 1, 0), primaryStateColor(solid, tk.Canvas, 1, 1))
 	pressSqueeze(b, reduceMotion, squeeze)
 	if !tk.Dark {
 		b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, radius) })
