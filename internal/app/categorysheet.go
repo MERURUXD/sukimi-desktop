@@ -29,7 +29,7 @@ func (a *app) openCategorySheet(ids []int) {
 	m := a.messages()
 	title := m.LibraryEditCategoriesCount(len(ids))
 	if len(ids) == 1 {
-		if mg := a.mangaByID(ids[0]); mg != nil {
+		if mg := a.libraryCard(ids[0]); mg != nil {
 			title = a.messages().LibraryCategoriesForTitle(mg.title)
 		}
 	}
@@ -111,7 +111,7 @@ func (a *app) categoryRow(sh *categorySheet, k libraryCategoryChoice, busy bool)
 	some := 0
 	if len(sh.ids) > 1 && !k.inAll {
 		for _, id := range sh.ids {
-			if mg := a.mangaByID(id); mg != nil && slices.Contains(mg.categories, k.id) {
+			if mg := a.libraryCard(id); mg != nil && slices.Contains(mg.categories, k.id) {
 				some++
 			}
 		}

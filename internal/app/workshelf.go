@@ -33,7 +33,7 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 	for _, entry := range projection.Entries {
 		lib.Manga = append(lib.Manga, entry.Manga)
 	}
-	return lib, backend.WorkLibrary{}, nil
+	return lib, backend.WorkLibrary{Editor: projection.Editor}, nil
 }
 
 // shelfWork 是书库上一张作品卡的作品分组。
@@ -87,13 +87,12 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 		}
 	}
 	a.shelfWorks = works
+	a.workEditor = library.Editor
 }
 
-// The shelf displays work cards, but picking and source-specific writes
-// use the original favorite manga. A work is visible while any member is
-// still a favorite, including right after a local removal.
+// 旧服务端多选仍按实际收藏操作，支持作品写入时则始终显示同一组卡片。
 func (a *app) libraryShelfManga() []*manga {
-	if a.picking || len(a.shelfWorks) == 0 {
+	if (a.picking && a.workEditor == nil) || len(a.shelfWorks) == 0 {
 		return a.mangas
 	}
 	books := make([]*manga, 0, len(a.mangas))
@@ -221,4 +220,73 @@ func (a *app) shelfWorkSource(card *manga) *manga {
 	}
 	a.strays[member.id] = &member
 	return &member
+}
+
+// libraryCard 只供书库操作使用，下载、阅读和来源管理仍按各自的漫画 ID。
+func (a *app) libraryCard(id int) *manga {
+	if a.workEditor != nil && a.shelfWorks[id] != nil {
+		return a.shelfWorks[id]
+	}
+	return a.mangaByID(id)
+}
+
+// 在界面线程固定操作范围。后台请求只发作品和版本，成员由服务端在事务里解析。
+type librarySelection struct {
+	editor  backend.WorkLibraryEditor
+	targets []backend.WorkLibraryTarget
+	ids     []int
+}
+
+func (a *app) librarySelection(ids []int) librarySelection {
+	if a.workEditor == nil {
+		return librarySelection{ids: slices.Clone(ids)}
+	}
+	seen := map[int]bool{}
+	var targets []backend.WorkLibraryTarget
+	for _, id := range ids {
+		t := backend.WorkLibraryTarget{MangaID: id}
+		if card := a.shelfWorks[id]; card != nil {
+			t.MangaID, t.WorkID, t.Revision = card.id, card.work.ID, card.work.Revision
+		}
+		if !seen[t.MangaID] {
+			targets = append(targets, t)
+			seen[t.MangaID] = true
+		}
+	}
+	return librarySelection{editor: a.workEditor, targets: targets}
+}
+
+func (a *app) refreshLibraryEdit(targets []backend.WorkLibraryTarget) {
+	if d := a.detail; d != nil && d.work != nil && slices.ContainsFunc(targets, func(t backend.WorkLibraryTarget) bool { return t.WorkID != 0 && d.work.work.ID == t.WorkID }) {
+		a.refreshWorkDetail(d)
+	}
+	a.loadLibrary()
+	for _, target := range targets {
+		if target.WorkID != 0 {
+			a.reloadPersonalMembership()
+			break
+		}
+	}
+}
+
+// 批量已读和下载仍针对实际收藏的来源。首选只负责展示，可能没有收藏。
+func (a *app) pickedSources(ids []int) []int {
+	if a.workEditor == nil || len(a.shelfWorks) == 0 {
+		return ids
+	}
+	selected := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		selected[id] = true
+		if card := a.shelfWorks[id]; card != nil {
+			selected[card.id] = true
+		}
+	}
+	var sources []int
+	for _, m := range a.mangas {
+		card := a.shelfWorks[m.id]
+		if selected[m.id] || card != nil && selected[card.id] {
+			sources = append(sources, m.id)
+		}
+	}
+	return sources
 }

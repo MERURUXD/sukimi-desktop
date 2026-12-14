@@ -92,7 +92,7 @@ func (a *app) heroActions(d *detail) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	inLib := live(func() bool { return a.inLibrary(d.m) })
+	inLib := live(func() bool { return a.libraryCard(d.m.id) != nil })
 	ui.Show(inLib, func() {
 		var libHov bool
 		b := iconPill(m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).Checked(true).Style(

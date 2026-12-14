@@ -37,6 +37,7 @@ type WorkChapter struct {
 }
 
 type WorkLibrary struct {
+	Editor     WorkLibraryEditor // 旧服务端只提供逐来源写入。
 	Categories []Category
 	Entries    []WorkLibraryEntry
 }
@@ -99,4 +100,20 @@ type WorkMarkEdit struct {
 	Previous     string
 	Value        string
 	RequireUnset bool
+}
+
+// WorkLibraryEditor 接收用户看到的作品版本。未分组的条目只填 MangaID。
+type WorkLibraryEditor interface {
+	EditWorkLibrary(context.Context, WorkLibraryEdit) error
+}
+
+type WorkLibraryTarget struct {
+	MangaID          int
+	WorkID, Revision int64
+}
+
+type WorkLibraryEdit struct {
+	Targets            []WorkLibraryTarget
+	Action             string
+	Categories, Remove []int
 }

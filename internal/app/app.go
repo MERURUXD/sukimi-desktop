@@ -87,6 +87,7 @@ type app struct {
 	bangumiRev     int          // 详情页每取到一次 Bangumi 匹配加一
 	mangas         []*manga
 	shelfWorks     map[int]*manga
+	workEditor     backend.WorkLibraryEditor
 	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
 	categories     []category
 	shelf          shelf
@@ -104,7 +105,7 @@ type app struct {
 	trackSheet           *trackSheet
 	categoryWrite        categoryWrite
 	libraryQuery         int
-	removeConfirm        []int
+	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
 	removeUntil          time.Time
 	offlineDeleteConfirm []int
@@ -302,7 +303,7 @@ func (a *app) resetSession() {
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
-	a.shelfWorks, a.tallies = nil, nil
+	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.resuming = nil // 等着的作品详情属于旧会话：不能再算开着的（liveDetails），在途的已随会话取消
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
