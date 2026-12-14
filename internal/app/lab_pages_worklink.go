@@ -15,6 +15,10 @@ import (
 type labWorkLinkData struct {
 	multi, single, search *detail
 	same                  *libraryAddition
+
+	// unlink 是同一部多来源作品的另一份，来源面板停在解除首选来源或解散分组的确认上
+	unlink    *detail
+	unlinkIdx int // 0 解除首选来源、1 解散分组
 }
 
 const labWorkLinkBaseID = 993001
@@ -59,6 +63,9 @@ func (l *labState) workLinkData() *labWorkLinkData {
 	ld.multi.work.members = []backend.Manga{sum(sea, 12), sum(sky, 4), sum(moon, 40)}
 	ld.multi.work.others[sea.id] = &detail{m: sea, chapters: labChapters(sea.id, labNamed("第%d话 %s", 1, 96), now, read(84))}
 	ld.multi.work.others[moon.id] = &detail{m: moon, chapters: labChapters(moon.id, labNumbered("第%d話", 1, 40), now, nil)}
+	ld.unlink = &detail{m: sky, chapters: ld.multi.chapters}
+	ld.unlink.work = &workDetail{supported: true, checked: true, others: ld.multi.work.others, linked: map[int]bool{},
+		work: ld.multi.work.work, members: ld.multi.work.members, mode: workSheetUnlink, unlinkID: sea.id, unlinkPick: sky.id}
 
 	// 只有一个来源：书库里有一部繁简同名的
 	rain := ref(3, "雨夜邮差", "青空漫画", 52)
@@ -114,11 +121,41 @@ func (l *labState) workLinkSpecimens() {
 			})
 		})
 	})
+	l.labSpecimen(m.LabWorkUnlinkPanel(), "workSheetTitle · workUnlinkView · workDissolveView", func() {
+		l.workUnlinkSpecimen(ld)
+	})
 	l.labSpecimen(m.LabSameTitleLink(), "sameTitleLinkBody · sameTitleChoiceRow", func() {
 		t := ui.Untrack(c.Theme)
 		panel(func() { a.sameTitleLinkBody(ld.same, m, t) })
 	})
 	l.labSpecimen(m.LabBrowseCardMarks(), "cardMarkOf · cardMarkBadge", func() { l.browseMarkCards(m) })
+}
+
+// workUnlinkSpecimen 是来源面板里两种确认：解除首选来源前选新的首选，解散作品分组前的确认。
+// 这部作品不是宿主正开着的详情，确认按钮不会写服务端；取消回到来源列表，在那里解除首选来源又会回到确认。
+func (l *labState) workUnlinkSpecimen(ld *labWorkLinkData) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	a, d := l.host, ld.unlink
+	w := d.work
+	confirm := func() { w.mode = [...]workSheetMode{workSheetUnlink, workSheetDissolve}[ld.unlinkIdx] }
+	ui.Row().Children(func() {
+		capsuleTabs(&ld.unlinkIdx, m.LabWorkUnlinkPrimary(), m.WorkDissolve()).OnChange(act(confirm))
+	})
+	panel := ui.Column().Style(s.Width(520), s.AlignSelf(s.Start), s.Padding(16, 12), s.Gap(12), s.Radius(sheetR))
+	panelGlass(panel).Children(func() {
+		sheetHead(live(func() string { return a.workSheetTitle(d, m) }), act(confirm))
+		ui.DynamicOn(live(func() workSheetMode { return w.mode }), func(mode workSheetMode) {
+			switch mode {
+			case workSheetUnlink:
+				a.workUnlinkView(d, m)
+			case workSheetDissolve:
+				a.workDissolveView(d, m)
+			default:
+				a.workSourcesView(d, m)
+			}
+		})
+	})
 }
 
 // browseMarkCards 是浏览与搜索结果卡封面上的三种标记：已在书库、已关联（条目自己没收藏，但是书库里

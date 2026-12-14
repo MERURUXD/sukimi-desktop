@@ -381,11 +381,7 @@ func (a *app) workDetailSheet(d *detail) {
 			case workSheetChooseRead:
 				a.workPickView(d, m)
 			case workSheetDissolve:
-				ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
-				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-					softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
-					kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).OnClick(act(func() { a.dissolveWork(d) }))
-				})
+				a.workDissolveView(d, m)
 			case workSheetActivity:
 				a.workActivityView(d, m)
 			default:
@@ -711,6 +707,16 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 			ui.Text(info).Tooltip(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		}
 	}).OnClick(click)
+}
+
+// workDissolveView 是解散作品分组前的确认：各来源回到各自独立的作品。
+func (a *app) workDissolveView(d *detail, m locales.Messages) {
+	w := d.work
+	ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
+	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+		softPill(m.CommonCancel()).OnClick(act(func() { w.mode = workSheetSources }))
+		kitButton(m.WorkDissolve(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).OnClick(act(func() { a.dissolveWork(d) }))
+	})
 }
 
 // workUnlinkView 在解除首选来源前选一个新的首选。

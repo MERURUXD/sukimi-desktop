@@ -34535,6 +34535,222 @@ func (msgs Messages) LabSameTitleLink() string {
 	return Catalog.Format(msgs.locale, "labSameTitleLink", nil)
 }
 
+// LabNavScreens says "页面部件"
+// in the language the app shows.
+func LabNavScreens() string {
+	return i18n.Say(func(l string) string { return In(l).LabNavScreens() })
+}
+
+// LabNavScreens says "页面部件"
+// in the language of msgs.
+func (msgs Messages) LabNavScreens() string {
+	return Catalog.Format(msgs.locale, "labNavScreens", nil)
+}
+
+// LabScreensInertHint says "这些部件的按钮会读写服务端、打开阅读器或改本机设置，Lab …"
+// in the language the app shows.
+func LabScreensInertHint() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreensInertHint() })
+}
+
+// LabScreensInertHint says "这些部件的按钮会读写服务端、打开阅读器或改本机设置，Lab …"
+// in the language of msgs.
+func (msgs Messages) LabScreensInertHint() string {
+	return Catalog.Format(msgs.locale, "labScreensInertHint", nil)
+}
+
+// LabScreenReaderInertHint says "这些部件会翻页、换话、改本机设置，Lab …"
+// in the language the app shows.
+func LabScreenReaderInertHint() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenReaderInertHint() })
+}
+
+// LabScreenReaderInertHint says "这些部件会翻页、换话、改本机设置，Lab …"
+// in the language of msgs.
+func (msgs Messages) LabScreenReaderInertHint() string {
+	return Catalog.Format(msgs.locale, "labScreenReaderInertHint", nil)
+}
+
+// LabScreenHero says "详情页 · 头部"
+// in the language the app shows.
+func LabScreenHero() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenHero() })
+}
+
+// LabScreenHero says "详情页 · 头部"
+// in the language of msgs.
+func (msgs Messages) LabScreenHero() string {
+	return Catalog.Format(msgs.locale, "labScreenHero", nil)
+}
+
+// LabScreenHeroWide says "三栏"
+// in the language the app shows.
+func LabScreenHeroWide() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenHeroWide() })
+}
+
+// LabScreenHeroWide says "三栏"
+// in the language of msgs.
+func (msgs Messages) LabScreenHeroWide() string {
+	return Catalog.Format(msgs.locale, "labScreenHeroWide", nil)
+}
+
+// LabScreenHeroStacked says "两栏"
+// in the language the app shows.
+func LabScreenHeroStacked() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenHeroStacked() })
+}
+
+// LabScreenHeroStacked says "两栏"
+// in the language of msgs.
+func (msgs Messages) LabScreenHeroStacked() string {
+	return Catalog.Format(msgs.locale, "labScreenHeroStacked", nil)
+}
+
+// LabScreenHeroDesc says "简介全文"
+// in the language the app shows.
+func LabScreenHeroDesc() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenHeroDesc() })
+}
+
+// LabScreenHeroDesc says "简介全文"
+// in the language of msgs.
+func (msgs Messages) LabScreenHeroDesc() string {
+	return Catalog.Format(msgs.locale, "labScreenHeroDesc", nil)
+}
+
+// LabScreenUpdates says "更新 · 单话、多话与多来源"
+// in the language the app shows.
+func LabScreenUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenUpdates() })
+}
+
+// LabScreenUpdates says "更新 · 单话、多话与多来源"
+// in the language of msgs.
+func (msgs Messages) LabScreenUpdates() string {
+	return Catalog.Format(msgs.locale, "labScreenUpdates", nil)
+}
+
+// LabScreenDownloads says "下载 · 下载中、排队、失败与已完成"
+// in the language the app shows.
+func LabScreenDownloads() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenDownloads() })
+}
+
+// LabScreenDownloads says "下载 · 下载中、排队、失败与已完成"
+// in the language of msgs.
+func (msgs Messages) LabScreenDownloads() string {
+	return Catalog.Format(msgs.locale, "labScreenDownloads", nil)
+}
+
+// LabScreenRunning says "下载中"
+// in the language the app shows.
+func LabScreenRunning() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenRunning() })
+}
+
+// LabScreenRunning says "下载中"
+// in the language of msgs.
+func (msgs Messages) LabScreenRunning() string {
+	return Catalog.Format(msgs.locale, "labScreenRunning", nil)
+}
+
+// LabScreenPaused says "已暂停"
+// in the language the app shows.
+func LabScreenPaused() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenPaused() })
+}
+
+// LabScreenPaused says "已暂停"
+// in the language of msgs.
+func (msgs Messages) LabScreenPaused() string {
+	return Catalog.Format(msgs.locale, "labScreenPaused", nil)
+}
+
+// LabScreenBrowse says "浏览 · 图源与扩展"
+// in the language the app shows.
+func LabScreenBrowse() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenBrowse() })
+}
+
+// LabScreenBrowse says "浏览 · 图源与扩展"
+// in the language of msgs.
+func (msgs Messages) LabScreenBrowse() string {
+	return Catalog.Format(msgs.locale, "labScreenBrowse", nil)
+}
+
+// LabScreenReaderBars says "阅读器 · 顶栏与底栏"
+// in the language the app shows.
+func LabScreenReaderBars() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenReaderBars() })
+}
+
+// LabScreenReaderBars says "阅读器 · 顶栏与底栏"
+// in the language of msgs.
+func (msgs Messages) LabScreenReaderBars() string {
+	return Catalog.Format(msgs.locale, "labScreenReaderBars", nil)
+}
+
+// LabScreenReaderShort says "分段进度"
+// in the language the app shows.
+func LabScreenReaderShort() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenReaderShort() })
+}
+
+// LabScreenReaderShort says "分段进度"
+// in the language of msgs.
+func (msgs Messages) LabScreenReaderShort() string {
+	return Catalog.Format(msgs.locale, "labScreenReaderShort", nil)
+}
+
+// LabScreenReaderLong says "长话滑条"
+// in the language the app shows.
+func LabScreenReaderLong() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenReaderLong() })
+}
+
+// LabScreenReaderLong says "长话滑条"
+// in the language of msgs.
+func (msgs Messages) LabScreenReaderLong() string {
+	return Catalog.Format(msgs.locale, "labScreenReaderLong", nil)
+}
+
+// LabScreenReaderPanels says "阅读器 · 换话菜单与阅读设置"
+// in the language the app shows.
+func LabScreenReaderPanels() string {
+	return i18n.Say(func(l string) string { return In(l).LabScreenReaderPanels() })
+}
+
+// LabScreenReaderPanels says "阅读器 · 换话菜单与阅读设置"
+// in the language of msgs.
+func (msgs Messages) LabScreenReaderPanels() string {
+	return Catalog.Format(msgs.locale, "labScreenReaderPanels", nil)
+}
+
+// LabWorkUnlinkPanel says "作品来源 · 解除首选来源与解散分组"
+// in the language the app shows.
+func LabWorkUnlinkPanel() string {
+	return i18n.Say(func(l string) string { return In(l).LabWorkUnlinkPanel() })
+}
+
+// LabWorkUnlinkPanel says "作品来源 · 解除首选来源与解散分组"
+// in the language of msgs.
+func (msgs Messages) LabWorkUnlinkPanel() string {
+	return Catalog.Format(msgs.locale, "labWorkUnlinkPanel", nil)
+}
+
+// LabWorkUnlinkPrimary says "解除首选来源"
+// in the language the app shows.
+func LabWorkUnlinkPrimary() string {
+	return i18n.Say(func(l string) string { return In(l).LabWorkUnlinkPrimary() })
+}
+
+// LabWorkUnlinkPrimary says "解除首选来源"
+// in the language of msgs.
+func (msgs Messages) LabWorkUnlinkPrimary() string {
+	return Catalog.Format(msgs.locale, "labWorkUnlinkPrimary", nil)
+}
+
 // WorkLibraryGroup says "书库里"
 // in the language the app shows.
 func WorkLibraryGroup() string {

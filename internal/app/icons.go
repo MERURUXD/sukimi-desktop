@@ -224,6 +224,7 @@ var (
 	iconLabHome     = iconHome
 	iconLabTrack    = iconStar
 	iconLabTune     = iconSettings2
+	iconLabScreens  = iconPaged
 )
 
 // appIconGroup 用于 Component Lab 的图标页面按业务场景分组展示全部图标。
