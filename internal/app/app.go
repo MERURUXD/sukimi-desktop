@@ -590,6 +590,8 @@ func (a *app) mainView() {
 			}
 		case a.section == sectionBrowse && a.browse != nil && a.browse.open != nil:
 			a.closeSource()
+		case a.statsWorksOpen():
+			a.closeStatsWorks()
 		}
 	})
 
@@ -728,5 +730,7 @@ func (a *app) mainEscape() {
 		a.homePage.toggleHomeEdit()
 	case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():
 		a.homePage.week.closeTray()
+	case a.statsWorksOpen():
+		a.closeStatsWorks()
 	}
 }

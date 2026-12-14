@@ -267,6 +267,7 @@ func (a *app) rsRanking(p *readStatsPage, innerW float32) ui.Element {
 						style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
 				})
 			}
+			a.rsWorksAll(p)
 		}
 	})
 	return card

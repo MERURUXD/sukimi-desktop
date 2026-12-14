@@ -50,6 +50,18 @@ func (a *app) readStatsView() {
 			p.motion.head = true
 		}
 	}
+	// 作品列表是统计页里的一层：开着时整页换成它，回来时不再播进场
+	ui.DynamicOn(live(func() bool { return p.works != nil }), func(works bool) {
+		if works {
+			a.rsWorksView(p)
+			return
+		}
+		a.rsMainView(p)
+	})
+}
+
+func (a *app) rsMainView(p *readStatsPage) {
+	c := ui.Current()
 	scroll := p.list.state()
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
@@ -116,23 +128,27 @@ func (a *app) rsHead(p *readStatsPage) {
 	m := locales.In(c.Locale())
 	p.rsRise(ui.Column(), 0).Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 		pageTitle(m.StatsTitle(), "")
-		ui.Dynamic(func() {
-			sel := int(p.rng)
-			p.bar.inFlow(&p.list, "stats-ctrl", 0, func() {
-				capsuleTabs(&sel, m.StatsWeek(), m.StatsMonth(), m.StatsYear(), m.CommonAll()).Label(m.StatsRange()).Style(style.NoShrink(true)).OnChange(func() {
-					if readstats.Range(sel) == p.rng {
-						return
-					}
-					a.setStatsRange(p, readstats.Range(sel))
-					touch()
-				})
-				ui.Watch(live(func() int { return int(p.rng) }), func(v, _ int) {
-					if v != sel {
-						sel = v
-						touch()
-					}
-				})
-			}, func() { a.rsStepper(p) })
+		p.bar.inFlow(&p.list, "stats-ctrl", 0, func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
+	})
+}
+
+// rsRangeTabs 是周、月、年、全部的切换；统计页和作品列表共用。
+func (a *app) rsRangeTabs(p *readStatsPage) {
+	m := locales.In(ui.Current().Locale())
+	ui.Dynamic(func() {
+		sel := int(p.rng)
+		capsuleTabs(&sel, m.StatsWeek(), m.StatsMonth(), m.StatsYear(), m.CommonAll()).Label(m.StatsRange()).Style(style.NoShrink(true)).OnChange(func() {
+			if readstats.Range(sel) == p.rng {
+				return
+			}
+			a.setStatsRange(p, readstats.Range(sel))
+			touch()
+		})
+		ui.Watch(live(func() int { return int(p.rng) }), func(v, _ int) {
+			if v != sel {
+				sel = v
+				touch()
+			}
 		})
 	})
 }
@@ -262,10 +278,12 @@ func (a *app) rsBody(p *readStatsPage, w float32) {
 				a.rsCalendar(p, rsCalW, true).Style(style.NoShrink(true))
 				a.rsRanking(p, cw-rsCalW-2*rsCardPadX-rsCardGap).Style(style.Grow(1), style.MinWidth(0))
 			})
+			p.rsRise(a.rsDone(p, cw), 4)
 			return
 		}
 		p.rsRise(a.rsCalendar(p, cw-2*rsCardPadX, false), 3)
 		p.rsRise(a.rsRanking(p, cw-2*rsCardPadX), 4)
+		p.rsRise(a.rsDone(p, cw), 5)
 	})
 }
 
@@ -529,10 +547,23 @@ func (a *app) readStatsBar() {
 	if p == nil {
 		return
 	}
-	floatIslandLive("stats-island", live(func() bool { return p.bar.stuck(&p.list) }), func() { a.readStatsIsland(p) })
+	ui.DynamicOn(live(func() bool { return p.works != nil }), func(works bool) {
+		if works {
+			wp := p.works
+			floatIslandLive("stats-works-island", live(func() bool { return wp.bar.stuck(&wp.list) }), func() { a.readStatsWorksIsland(p) })
+			return
+		}
+		floatIslandLive("stats-island", live(func() bool { return p.bar.stuck(&p.list) }), func() { a.readStatsIsland(p) })
+	})
 }
 
 func (a *app) readStatsIsland(p *readStatsPage) {
+	a.readStatsRangeIsland(p)
+	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
+}
+
+// readStatsRangeIsland 是小岛上的范围选择和前后翻页；统计页和作品列表共用。
+func (a *app) readStatsRangeIsland(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	labels := []string{m.StatsWeek(), m.StatsMonth(), m.StatsYear(), m.CommonAll()}
@@ -552,5 +583,4 @@ func (a *app) readStatsIsland(p *readStatsPage) {
 		})
 	barIcon(m.StatsEarlier(), iconBack, 15, false).OnClick(act(func() { a.stepStats(p, -1) }))
 	barIcon(m.StatsLater(), iconChevron, 15, false).OnClick(act(func() { a.stepStats(p, 1) }))
-	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 }

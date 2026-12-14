@@ -17,9 +17,15 @@ import (
 
 const (
 	statsTopN = 5
+	// statsFillJobs 是逐部补时长时同时发几个请求
+	statsFillJobs = 4
 	// 回到统计页时隔了这么久才重取，免得来回切栏时反复请求
 	statsRefresh = 30 * time.Second
 )
+
+// statsTopAll 是按段取的作品时长有几部（服务端最多给这么多）：作品列表和读完与重读用它补上导入的时长；
+// 测试里调小，好试排行满了的情形。
+var statsTopAll = 100
 
 type readStatsPage struct {
 	rng    readstats.Range
@@ -36,6 +42,11 @@ type readStatsPage struct {
 	gen      int
 
 	slices map[statsSpan]*statsSlice
+	log    *statsLog // 按作品汇总用的会话和历史
+	logGen int
+	sig    statsBookSig    // 上次取到的按天记录：没变就不重取会话
+	works  *statsWorksPage // 开着「读过的作品」
+	wrows  statsWorksMemo
 
 	list legacyListState
 	bar  pageBar
@@ -55,7 +66,14 @@ type statsSpan struct {
 
 // statsSlice 是一段里要另取的：排行、不重复页数。
 type statsSlice struct {
-	top     []statsRank
+	per readstats.Period // 这份排行是哪一段的：补时长按它，不按页面这会儿选的段
+	top []statsRank
+	all []statsRank // 按时长排的前 statsTopAll 部：作品列表拿它补上导入的时长
+	// 排行满了 statsTopAll 部时，排不进的作品逐部再取一次时长（含导入的），记在 more
+	more    map[int64]time.Duration
+	filling bool
+	filled  bool
+	fillGen int
 	byWork  bool
 	unique  int
 	loading bool
@@ -65,6 +83,7 @@ type statsSlice struct {
 
 type statsRank struct {
 	m        *manga
+	workID   int64 // 按作品排时服务端给的作品编号
 	duration time.Duration
 	chapters int
 }
@@ -73,6 +92,7 @@ type statsRead struct {
 	manga        int
 	title, cover string
 	source       string
+	chapter      string
 	at           int64
 	read         bool
 }
@@ -140,6 +160,12 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			}
 			p.slices = nil
 			a.loadStatsSlice(p)
+			sig := statsSigOf(rep.Days)
+			if !timed {
+				p.log, p.sig = a.statsLogOf(nil, reads), sig
+			} else if p.log == nil || p.log.err != nil || p.sig != sig {
+				a.loadStatsLog(p, sig)
+			}
 		}
 	})
 }
@@ -156,7 +182,7 @@ func statsHistory(ctx context.Context, s backend.Conn) ([]statsRead, error) {
 			if !home.Visible(n.Chapter.LastReadAt, n.Chapter.HiddenAt) {
 				continue
 			}
-			out = append(out, statsRead{manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, at: n.Chapter.LastReadAt, read: n.Chapter.Read})
+			out = append(out, statsRead{manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, chapter: n.Chapter.Name, at: n.Chapter.LastReadAt, read: n.Chapter.Read})
 		}
 		if page.Next == "" {
 			return out, nil
@@ -197,11 +223,12 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 		p.slices = map[statsSpan]*statsSlice{}
 	}
 	if sl := p.slices[k]; sl != nil && (sl.loaded || sl.loading) {
+		a.fillStatsSlice(p, sl)
 		return
 	}
-	sl := &statsSlice{}
-	p.slices[k] = sl
 	per := p.period
+	sl := &statsSlice{per: per}
+	p.slices[k] = sl
 	if !p.timed {
 		a.rankReads(p, sl, per)
 		return
@@ -215,7 +242,7 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 	gen := p.gen
 	ctx, off := a.sessionCtx, a.statsOffset()
 	a.later(func() func() {
-		rep, err := rs.ReadingStats(ctx, backend.StatsQuery{Since: per.Start, Until: per.End, Offset: off, Top: statsTopN})
+		rep, err := rs.ReadingStats(ctx, backend.StatsQuery{Since: per.Start, Until: per.End, Offset: off, Top: statsTopAll})
 		return func() {
 			if gen != p.gen || p.slices[k] != sl {
 				return
@@ -228,10 +255,11 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 			sl.err, sl.loaded = nil, true
 			sl.unique, sl.byWork = rep.UniquePages, rep.ByWork
 			for _, w := range rep.Top {
-				m := a.laterRef(libraryManga(w.Manga))
-				sl.top = append(sl.top, statsRank{m: m, duration: w.Duration})
+				sl.all = append(sl.all, statsRank{m: a.laterRef(libraryManga(w.Manga)), workID: w.WorkID, duration: w.Duration})
 			}
+			sl.top = sl.all[:min(len(sl.all), statsTopN)]
 			a.startCoverWorkers()
+			a.fillStatsSlice(p, sl)
 		}
 	})
 }
@@ -273,6 +301,10 @@ func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
 	if p.rng == r {
 		return
 	}
+	a.rsWorksMove(p)
+	if wp := p.works; wp != nil && r == readstats.All && wp.filter == statsShowNew {
+		wp.filter = statsShowAll
+	}
 	from := p.rsShotOf()
 	p.rng = r
 	var first time.Time
@@ -285,7 +317,7 @@ func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
 	}
 	p.period = readstats.Current(r, at, first)
 	a.loadStatsSlice(p)
-	if p.book != nil && p.placed {
+	if p.book != nil && p.placed && p.works == nil {
 		p.rsPlay(rsZoom, 0, from)
 	}
 }
@@ -297,10 +329,13 @@ func (a *app) stepStats(p *readStatsPage, dir int) {
 	if dir < 0 && !p.period.HasPrev(p.book.First()) || dir > 0 && !p.period.HasNext(a.now) {
 		return
 	}
+	a.rsWorksMove(p)
 	from := p.rsShotOf()
 	p.period = p.period.Step(dir)
 	a.loadStatsSlice(p)
-	p.rsPlay(rsFlip, dir, from)
+	if p.works == nil {
+		p.rsPlay(rsFlip, dir, from)
+	}
 }
 
 func (a *app) setStatsMetric(p *readStatsPage, metric int) {
@@ -316,6 +351,9 @@ func (a *app) retryStats(p *readStatsPage) {
 	if p.book == nil || p.err != nil {
 		a.loadStatsBook(p)
 		return
+	}
+	if p.log != nil && p.log.err != nil {
+		a.loadStatsLog(p, p.sig)
 	}
 	if sl := p.slice(); sl != nil && sl.err != nil {
 		delete(p.slices, p.key())
