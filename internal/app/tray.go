@@ -92,3 +92,42 @@ func applyWindowAndTrayIcon(win *mygo.Window, tray *mygo.Tray, id string) error 
 	}
 	return errors.Join(errs...)
 }
+
+// menuBarToggle 给菜单栏图标的左键：面板开着就收起，否则在图标下弹出系统 Popover（mygo 的托盘浮层）。
+// 面板每次新建、收起即销毁，状态都在 app 里，不必留着窗口。
+func menuBarToggle(a *app, win *mygo.Window, tray *mygo.Tray) (toggle, hide func()) {
+	var panel *mygo.Window
+	hide = func() {
+		if panel != nil {
+			panel.Close()
+		}
+	}
+	toggle = func() {
+		if panel != nil {
+			panel.Close()
+			return
+		}
+		p := mygo.NewFlyout(mygo.FlyoutOptions{
+			Tray:       tray,
+			Placement:  mygo.PlacementBottom,
+			Width:      mbW,
+			Height:     240,
+			FitContent: true,
+			MinWidth:   mbW,
+			MaxWidth:   mbW,
+			MaxHeight:  mbMaxH,
+			Focusable:  true,
+			Popover:    true,
+			Content:    ui.View(func() { a.menuBarView(hide) }),
+		})
+		panel = p
+		p.OnClosed(func() {
+			if panel == p {
+				panel = nil
+			}
+			win.Update(act(a.mbClosed))
+		})
+		win.Update(act(a.mbOpened))
+	}
+	return toggle, hide
+}

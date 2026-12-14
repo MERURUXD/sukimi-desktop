@@ -31,12 +31,7 @@ func (a *app) syncWidgets() {
 	if a.conn == nil {
 		return
 	}
-	switch p := a.homePage; {
-	case p == nil:
-		a.newHomePage(false)
-	case p.stale && !p.loading && !p.week.loading:
-		a.loadHome(p)
-	}
+	a.freshenHome()
 	if p := a.homePage; p.stats.gen != p.gen {
 		a.loadStats(p) // 首页的阅读统计等卡片露出才取，小组件不等
 	}

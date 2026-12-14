@@ -147,7 +147,10 @@ func (a *app) openDownloads() *downloads {
 // downloadsSlow 决定下一轮按哪档间隔取：离开窗口时没人看，一律放慢；在窗口里只有不在下载页
 // 且队列没有在排的任务时才放慢，首页与更新页的进度仍按活跃间隔走。
 func (a *app) downloadsSlow(q *downloads) bool {
-	return a.windowAway || a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
+	if a.windowAway && !a.mbOpen {
+		return true
+	}
+	return a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
 }
 
 // quickenDownloads 在放慢的理由不成立后（回到窗口、切到下载页）作废正在等的那一轮空闲间隔并立即重取，

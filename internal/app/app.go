@@ -75,6 +75,7 @@ type app struct {
 	navFocused     bool
 	landing        string
 	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
+	mbOpen         bool      // 菜单栏面板开着：窗口不在前台时下载队列也按活跃间隔取
 	widgets        *widgetsnap.Store
 	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
 	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
