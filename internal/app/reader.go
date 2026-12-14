@@ -1689,8 +1689,9 @@ func (a *app) stripView() {
 		)
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
+			// 在同一张长图里滚动不换可见页，也算在读
+			a.readingSeen()
 			if a.stripScroll(ev) {
-				a.readingSeen()
 				touch()
 				return true
 			}

@@ -29,6 +29,8 @@ type readingState struct {
 	outbox   []readingEntry
 	rev      int
 	sending  bool
+	// loaded：本机快照里上次没发完的已经并进 outbox。并进来之前不能拿 outbox 覆盖或删掉快照
+	loaded, loading bool
 	// unsupported：这台服务端太旧，收不了阅读会话，这个会话里不再记
 	unsupported bool
 }
@@ -47,8 +49,12 @@ func (a *app) readingTarget() bool {
 		_, ok := a.conn.(backend.ReadingSessions)
 		return ok
 	}
-	return a.account.Kind == backend.Shiki && a.account.Resolved()
+	o := a.readingOwner()
+	return o.Kind == backend.Shiki && o.Resolved()
 }
+
+// readingOwner 是阅读记录属于的账号：连着时是会话的，离线书架上是书架所属的（没连上过时 a.account 还是空的）。
+func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 
 // readingSeen 跟着阅读器的位置和输入走：换了一话或隔了太久就另起一次，记下这一屏看到的页。
 func (a *app) readingSeen() {
@@ -69,12 +75,17 @@ func (a *app) readingSeen() {
 	}
 	v := st.visit
 	if v == nil {
+		a.loadReading()
 		v = readsession.Start(readsession.NewID(), id, p.total, now, a.front)
 		st.visit, st.reported = v, now
 	}
 	v.Touch(now)
-	// 只记这一屏里属于当前这一话的页；预加载的不算
+	// 只记这一屏里属于当前这一话的页；预加载的不算。双页时图没载完不知道宽窄，配对只是暂定，
+	// 载完可能拆开（跨页大图独占一屏），这时只记当前页，载完后会再走到这里
 	first, last := r.shownRange()
+	if r.mode != "strip" && first != last && slices.ContainsFunc(r.spread(), func(i int) bool { return r.pages[i].orig == 0 }) {
+		first, last = r.index, r.index
+	}
 	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
 		if q := r.pages[i]; q.step == p.step {
 			v.See(q.num, now)
@@ -156,54 +167,87 @@ func (st *readingState) sessions() []backend.ReadingSession {
 
 func readingSnapVersion() string { return snapVersion(backend.Shiki, readingSnapFormat) }
 
-// saveReading 把没发出去的存进本机快照；发完了就删掉。
-func (a *app) saveReading() {
-	if a.snaps == nil {
-		return
+// mergeSaved 把快照里读出的并进 outbox；这次又报过的以新的为准。
+func (st *readingState) mergeSaved(saved []backend.ReadingSession) {
+	for _, s := range saved {
+		if s.ID == "" || slices.ContainsFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == s.ID }) {
+			continue
+		}
+		st.rev++
+		st.outbox = append(st.outbox, readingEntry{s: s, rev: st.rev})
 	}
-	if len(a.reading.outbox) == 0 {
-		snaps, t := a.snaps, a.snaps.Ticket()
-		snaps.Go(func() { snaps.Remove(t, readingSnapName) })
-		return
-	}
-	a.saveSnap(readingSnapName, readingSnapVersion(), a.reading.sessions())
 }
 
-// persistReading 在退出前同步落盘，不等后台队列。
+// saveReading 把没发出去的排进后台存进本机快照；发完了就删掉。
+// 快照还没读进来时不存：读进来并上以后会存一次。
+func (a *app) saveReading() {
+	st := &a.reading
+	if a.snaps == nil || !st.loaded {
+		return
+	}
+	snaps, t, owner, sessions := a.snaps, a.snaps.Ticket(), a.readingOwner(), st.sessions()
+	snaps.Go(func() {
+		if len(sessions) == 0 {
+			snaps.Remove(t, readingSnapName)
+			return
+		}
+		if err := snaps.Save(t, readingSnapName, owner, readingSnapVersion(), sessions); err != nil {
+			log.Printf("阅读记录存不了：%v", err)
+		}
+	})
+}
+
+// persistReading 在退出、换会话前同步落盘，不等后台队列。快照还没读进来时先读出来并上，
+// 免得把上次没发完的覆盖掉；这时才在界面线程上等一下读盘。
 func (a *app) persistReading() {
+	st := &a.reading
 	if a.snaps == nil {
 		return
 	}
+	owner := a.readingOwner()
+	if !st.loaded {
+		if len(st.outbox) == 0 {
+			return
+		}
+		var saved []backend.ReadingSession
+		if a.snaps.Load(readingSnapName, owner, readingSnapVersion(), &saved) {
+			st.mergeSaved(saved)
+		}
+		st.loaded = true
+	}
 	t := a.snaps.Ticket()
-	if len(a.reading.outbox) == 0 {
+	if len(st.outbox) == 0 {
 		a.snaps.Remove(t, readingSnapName)
 		return
 	}
-	if err := a.snaps.Save(t, readingSnapName, a.account, readingSnapVersion(), a.reading.sessions()); err != nil {
+	if err := a.snaps.Save(t, readingSnapName, owner, readingSnapVersion(), st.sessions()); err != nil {
 		log.Printf("阅读记录存不了：%v", err)
 	}
 }
 
-// loadReading 在进主界面时读出上次没发完的，并上这次的再发。
+// loadReading 读出上次没发完的，并上这次的再发：进主界面时，或在离线书架上开始读时。
 func (a *app) loadReading() {
-	if a.snaps == nil || !a.readingTarget() {
+	st := &a.reading
+	if st.loaded || st.loading || !a.readingTarget() {
 		return
 	}
-	snaps, owner := a.snaps, a.account
+	if a.snaps == nil {
+		st.loaded = true
+		return
+	}
+	st.loading = true
+	snaps, owner := a.snaps, a.readingOwner()
 	a.later(func() func() {
 		var saved []backend.ReadingSession
-		if !snaps.Load(readingSnapName, owner, readingSnapVersion(), &saved) || len(saved) == 0 {
-			return nil
-		}
+		ok := snaps.Load(readingSnapName, owner, readingSnapVersion(), &saved)
 		return func() {
 			st := &a.reading
-			for _, s := range saved {
-				// 这次会话里又报过的以新的为准
-				if s.ID == "" || slices.ContainsFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == s.ID }) {
-					continue
-				}
-				st.rev++
-				st.outbox = append(st.outbox, readingEntry{s: s, rev: st.rev})
+			st.loading, st.loaded = false, true
+			if ok {
+				st.mergeSaved(saved)
+			}
+			if ok || len(st.outbox) > 0 {
+				a.saveReading()
 			}
 			a.sendReading()
 		}
@@ -258,6 +302,9 @@ func (a *app) resetReading() {
 		// 只存不发：旧会话的连接马上作废，下次连上同一个账号时再发
 		a.reading.sending = true
 		a.endVisit(a.now)
+		if !a.reading.loaded {
+			a.persistReading()
+		}
 	}
 	a.reading = readingState{}
 }
