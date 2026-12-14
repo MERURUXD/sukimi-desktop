@@ -289,6 +289,9 @@ func (a *app) loadLibrary() {
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
 			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
+			if works.Editor != nil {
+				a.leaveEmptyLibraryCategory()
+			}
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
 			a.startCoverWorkers()
@@ -383,7 +386,7 @@ func (a *app) leaveEmptyLibraryCategory() {
 		return
 	}
 	def := a.defaultCategory()
-	if !slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.inCategory(cat, def) }) {
+	if !slices.ContainsFunc(a.libraryShelfManga(), func(m *manga) bool { return m.inCategory(cat, def) }) {
 		a.shelf.category = allCategories
 	}
 }
@@ -988,16 +991,16 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		}
 	})
 	tile.OnClick(act(func() {
-		target := m
-		switch {
-		case m.work != nil:
-			target = a.shelfWorkSource(m)
-		case a.picking:
+		if a.picking {
 			if a.picked == nil {
 				a.picked = map[int]bool{}
 			}
 			a.picked[m.id] = !a.picked[m.id]
 			return
+		}
+		target := m
+		if m.work != nil {
+			target = a.shelfWorkSource(m)
 		}
 		if d := a.openDetail(target); d != nil {
 			var sh coverShadow

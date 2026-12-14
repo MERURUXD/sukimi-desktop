@@ -263,6 +263,16 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 		t.Error("作品版本变动后还沿用旧的移出确认")
 	}
 	a.togglePicking()
+	act(func() { a.shelf.category = int(cat.ID) })()
+	h.tt.Frame()
+	act(func() { a.changeLibraryCategory(ids, int(cat.ID), false) })()
+	h.until("作品已移出分类", func() bool {
+		card := a.libraryCard(int(first))
+		return !a.libraryWriting && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
+	})
+	if a.shelf.category != allCategories || !h.tt.HasExactText(lib.Entries[0].Manga.Title) {
+		t.Fatal("移走最后一部作品后没有回到全部")
+	}
 	alt := a.mangaByID(int(second))
 	a.removeLibrary([]int{int(second)})
 	h.until("从备用来源移出整部作品", func() bool { return !a.libraryWriting && len(a.mangas) == 0 })
@@ -325,6 +335,17 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 	u.until("书库作品卡", func() bool {
 		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
 	})
+	u.settle()
+	u.click(zh.LibraryMultiSelect())
+	u.tt.Frame()
+	for _, want := range []bool{true, false} {
+		u.click("潮汐")
+		u.tt.Frame()
+		if u.a.shownDetail() != nil || u.a.picked[u.ids[0]] != want {
+			t.Fatalf("多选点击应切换作品选中状态，期望 %v，实际 %v", want, u.a.picked)
+		}
+	}
+	act(u.a.togglePicking)()
 	u.settle()
 	remove := func(label string) {
 		t.Helper()
