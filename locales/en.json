@@ -2312,6 +2312,8 @@
   "trackingErrorLinkUnconfirmed": "The server did not confirm the linked record. Reload and try again.",
   "trackingErrorMissingBindings": "The server returned no linked tracker list.",
   "trackingErrorMissingChapters": "The server returned no chapter list.",
+  "trackingErrorConflict": "Sources of this work are linked to different entries. Unlink the extra one to sync.",
+  "trackingConflict": "Conflicting link",
   "trackingErrorMissingRecords": "The server returned no linked records",
   "trackingErrorMissingRemoteEntry": "The server could not find that entry. Search for a different term.",
   "trackingErrorMissingRemoteID": "Enter a tracker entry ID.",

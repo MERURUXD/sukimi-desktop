@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 
@@ -52,6 +53,7 @@ func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error
 }
 
 // TrackedMangas 不带作品时什么也不问：Shiki 的追踪列表不带作品就列全部。
+// 支持作品级追踪时，多来源作品的成员只要作品绑了就算：旧绑定可能只在别的成员上。
 func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error) {
 	var out []int
 	for chunk := range slices.Chunk(manga, api.MaxBatch) {
@@ -63,6 +65,37 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 			if !slices.Contains(out, int(t.MangaID)) {
 				out = append(out, int(t.MangaID))
 			}
+		}
+	}
+	if len(out) == len(manga) {
+		return out, nil
+	}
+	if ok, err := s.WorkTrackingSupported(ctx); err != nil || !ok {
+		return out, err
+	}
+	bound := map[int64]bool{}
+	for _, id := range manga {
+		if slices.Contains(out, id) {
+			continue
+		}
+		w, err := s.WorkForManga(ctx, id)
+		if errors.Is(err, backend.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		has, seen := bound[w.ID]
+		if !seen {
+			tracks, err := s.WorkTracks(ctx, w.ID)
+			if err != nil {
+				return nil, err
+			}
+			has = len(tracks) > 0
+			bound[w.ID] = has
+		}
+		if has {
+			out = append(out, id)
 		}
 	}
 	return out, nil

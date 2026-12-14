@@ -147,8 +147,12 @@ func TestTrackingRoundTrip(t *testing.T) {
 	f, se := recordedSession(t, map[string]func(string) any{
 		"GET /api/v1/trackers": answer([]api.Tracker{{ID: 2, Name: "虚构追踪", LoggedIn: true, Scores: []string{"1", "8"},
 			Statuses: []api.TrackerStatus{{Value: 1, Name: "在读"}}, SupportsDeletion: true}}),
-		"GET /api/v1/tracks?manga=41":               answer(api.Tracks{Tracks: []api.Track{track}}),
-		"GET /api/v1/tracks?manga=41&manga=42":      answer(api.Tracks{Tracks: []api.Track{track}}),
+		"GET /api/v1/tracks?manga=41":          answer(api.Tracks{Tracks: []api.Track{track}}),
+		"GET /api/v1/tracks?manga=41&manga=42": answer(api.Tracks{Tracks: []api.Track{track}}),
+		// 42 自己没绑，但和 41 是同一部作品，作品绑了就算
+		"GET /api/v1/info":                          answer(api.ServerInfo{Name: "Shiki", APILevel: 12}),
+		"GET /api/v1/works?mangaId=42":              answer(api.Work{ID: 9, Revision: 1, PrimaryMangaID: 42, MangaIDs: []int64{41, 42}}),
+		"GET /api/v1/works/9/tracks":                answer(api.WorkTracks{Tracks: []api.WorkTrack{{Track: track, MangaIDs: []int64{41}}}}),
 		"GET /api/v1/trackers/2/search?q=%E9%9B%BE": answer(api.TrackSearchResults{Results: []api.TrackSearchResult{{RemoteID: 1 << 54, Title: "雾港"}}}),
 		"POST /api/v1/manga/41/tracks":              answer(track),
 		"PATCH /api/v1/tracks/5":                    answer(track),
@@ -163,7 +167,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 	if err != nil || len(tracks) != 1 || tracks[0].RemoteID != "18014398509481984" || tracks[0].DisplayScore != "8" {
 		t.Fatalf("绑定 %+v, %v", tracks, err)
 	}
-	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41}) {
+	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41, 42}) {
 		t.Fatalf("绑过的 %v, %v", got, err)
 	}
 	if got, err := se.TrackedMangas(ctx, nil); err != nil || got != nil {

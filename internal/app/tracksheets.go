@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -93,72 +94,96 @@ func (a *app) trackSheetKey(mangaID int) string {
 
 func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	sheetHead(locales.In(c.Locale()).TrackingTitle(), act(func() { sh.open = false }))
 	ui.Column().Style(style.Gap(2), style.Margin(8, 0, 0, 0)).Children(func() {
 		for _, tk := range v.trackers {
-			tk := tk
-			r := v.record(tk.ID)
-			sub, actLabel := locales.In(c.Locale()).TrackingNotLinked(), locales.In(c.Locale()).TrackingSearchAndLink()
-			var do func()
-			switch {
-			case tk.TokenExpired:
-				sub, actLabel = locales.In(c.Locale()).TrackingExpired(), ""
-				if _, here := a.conn.(backend.TrackerLogins); here {
-					sub = locales.In(c.Locale()).TrackingExpiredInSettings()
+			rows := []*backend.Track{v.record(tk.ID)}
+			conflict := slices.Contains(v.conflicts, tk.ID)
+			if conflict {
+				rows = nil
+				for i := range v.records {
+					if v.records[i].TrackerID == tk.ID {
+						rows = append(rows, &v.records[i])
+					}
 				}
-			case r != nil:
-				sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r), trackScoreText(locales.In(c.Locale()), *r))
-				actLabel = ""
-				do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
-			case isBangumiTracker(tk) && v.subject != nil:
-				actLabel = locales.In(c.Locale()).TrackingLink()
-				do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
-			case isBangumiTracker(tk):
-				do = func() { a.openBgmSearch(d) }
-				actLabel = locales.In(c.Locale()).TrackingChooseEntry()
-			default:
-				do = func() { a.openTrackerSearch(d, tk.ID) }
 			}
-			hov := ui.NewSignal(false)
-			row := ui.ButtonBase().Key("tk-"+strconv.Itoa(tk.ID)).Label(tk.Name+"："+sub).Style(
-				style.Height(52), style.Padding(0, rowPadX), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
-				style.Background(func() style.Color {
-					if hov.Get() && do != nil {
-						return fillColor(t)
-					}
-					return style.Transparent
-				}),
-			)
-			row.Disabled(do == nil)
-			row.OnHover(hov.Set)
-			row.Children(func() {
-				op := float32(1)
-				if tk.TokenExpired {
-					op = 0.5
-				}
-				trackerBadge(tk.Name, 30).Style(style.Opacity(op))
-				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-					ui.Text(tk.Name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-					s := ui.Text(sub).Style(style.FontSize(fontSmall), style.SingleLine(true))
-					if tk.TokenExpired {
-						s.Style(style.TextColor(errText(t)))
-					} else {
-						s.Style(style.TextColor(style.Palette.TextMuted))
-					}
-				})
-				ui.Show(func() bool { return actLabel != "" }, func() {
-					ui.Text(actLabel).Style(
-						style.FontSize(fontSmall), style.FontWeight(600), style.Height(26), style.Padding(0, 10),
-						style.Radius(13), style.Background(fillColor(t)), style.Align(style.Center), style.Justify(style.Center),
-					)
-				})
-			})
-			if do != nil {
-				row.OnClick(act(do))
+			for _, r := range rows {
+				a.trackerSheetRow(d, sh, v, tk, r, conflict)
 			}
 		}
 	})
+}
+
+// trackerSheetRow 是「追踪」面板里一个网站的一行；冲突时每个条目各一行，点开去解除多余的。
+func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend.Tracker, r *backend.Track, conflict bool) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	key := "tk-" + strconv.Itoa(tk.ID)
+	if conflict {
+		key += "-" + strconv.Itoa(r.ID)
+	}
+	sub, actLabel := locales.In(c.Locale()).TrackingNotLinked(), locales.In(c.Locale()).TrackingSearchAndLink()
+	var do func()
+	switch {
+	case tk.TokenExpired:
+		sub, actLabel = locales.In(c.Locale()).TrackingExpired(), ""
+		if _, here := a.conn.(backend.TrackerLogins); here {
+			sub = locales.In(c.Locale()).TrackingExpiredInSettings()
+		}
+	case conflict:
+		sub = joinNonEmpty(" · ", locales.In(c.Locale()).TrackingConflict(), r.Title, readToText(locales.In(c.Locale()), *r))
+		actLabel = ""
+		do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
+	case r != nil:
+		sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r), trackScoreText(locales.In(c.Locale()), *r))
+		actLabel = ""
+		do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
+	case isBangumiTracker(tk) && v.subject != nil:
+		actLabel = locales.In(c.Locale()).TrackingLink()
+		do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
+	case isBangumiTracker(tk):
+		do = func() { a.openBgmSearch(d) }
+		actLabel = locales.In(c.Locale()).TrackingChooseEntry()
+	default:
+		do = func() { a.openTrackerSearch(d, tk.ID) }
+	}
+	hov := ui.NewSignal(false)
+	row := ui.ButtonBase().Key(key).Label(tk.Name+"："+sub).Style(
+		style.Height(52), style.Padding(0, rowPadX), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() && do != nil {
+				return fillColor(t)
+			}
+			return style.Transparent
+		}),
+	)
+	row.Disabled(do == nil)
+	row.OnHover(hov.Set)
+	row.Children(func() {
+		op := float32(1)
+		if tk.TokenExpired {
+			op = 0.5
+		}
+		trackerBadge(tk.Name, 30).Style(style.Opacity(op))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(tk.Name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			s := ui.Text(sub).Style(style.FontSize(fontSmall), style.SingleLine(true))
+			if tk.TokenExpired {
+				s.Style(style.TextColor(errText(t)))
+			} else {
+				s.Style(style.TextColor(style.Palette.TextMuted))
+			}
+		})
+		ui.Show(func() bool { return actLabel != "" }, func() {
+			ui.Text(actLabel).Style(
+				style.FontSize(fontSmall), style.FontWeight(600), style.Height(26), style.Padding(0, 10),
+				style.Radius(13), style.Background(fillColor(t)), style.Align(style.Center), style.Justify(style.Center),
+			)
+		})
+	})
+	if do != nil {
+		row.OnClick(act(do))
+	}
 }
 
 func trackScoreText(m locales.Messages, r backend.Track) string {
@@ -172,7 +197,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	tk, ok := v.tracker(sh.trackerID)
-	r := v.record(sh.trackerID)
+	r := v.recordByID(sh.recordID, sh.trackerID)
 	if !ok || r == nil {
 		sh.open = false
 		return
@@ -207,6 +232,9 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	})
 	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(14, 0, 0, 0)).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
+			if slices.Contains(v.conflicts, tk.ID) {
+				ui.Column().Key("conflict").Style(style.Margin(0, rowPadX)).Children(func() { problemLine(m.TrackingErrorConflict(), nil) })
+			}
 			trackProgressCard("progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
 				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
 				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})

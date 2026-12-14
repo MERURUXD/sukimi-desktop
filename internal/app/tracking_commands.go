@@ -108,16 +108,20 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		}
 		out.trackers = trackers
 	}
-	if !loaded || command.kind == trackPull {
-		records, err := s.Tracks(ctx, mangaID)
-		if err != nil {
-			out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
-			return out
-		}
-		out.records, out.loaded = records, true
+	sc, err := trackScopeOf(ctx, s, mangaID)
+	if err != nil {
+		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
+		return out
 	}
+	// 一律重读：界面上的记录可能是按作品载入的投影（ID 是别的成员的），归属变了以后不能拿来写。
+	fresh, err := trackRecords(ctx, s, sc, mangaID)
+	if err != nil {
+		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
+		return out
+	}
+	out.records, out.loaded = fresh, true
 	if command.kind == trackPush || command.kind == trackPull {
-		return syncTrackCommand(ctx, s, mangaID, command.kind, trackers, out)
+		return syncTrackCommand(ctx, s, mangaID, sc, command.kind, trackers, out)
 	}
 	var record backend.Track
 	if command.kind != trackBind {
@@ -181,6 +185,16 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		if out.err = ctx.Err(); out.err != nil {
 			break
 		}
+		if sc.byWork() {
+			u, read, err := workChapters(ctx, s, sc)
+			if err != nil {
+				out.err = incomplete(err, locales.Messages.TrackingErrorMissingChapters)
+				break
+			}
+			w, err := s.(backend.WorkTracking).BindWorkTrack(ctx, sc.work, tracker.ID, command.remoteID, command.private, workTrackProgress(u, read))
+			out.err = out.acceptWork(ctx, s, sc, mangaID, w, err, tracker.ID, command.remoteID, locales.Messages.TrackingErrorRecordUnconfirmed)
+			break
+		}
 		r, err := s.BindTrack(ctx, mangaID, tracker.ID, command.remoteID, command.private)
 		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
@@ -192,12 +206,22 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 			out.err = err
 			break
 		}
+		if sc.byWork() {
+			w, err := s.(backend.WorkTracking).UpdateWorkTrack(ctx, sc.work, record.TrackerID, record.RemoteID, patch)
+			out.err = out.acceptWork(ctx, s, sc, mangaID, w, err, record.TrackerID, record.RemoteID, locales.Messages.TrackingErrorUpdateUnconfirmed)
+			break
+		}
 		r, err := s.UpdateTrack(ctx, record.ID, patch)
 		out.err = incomplete(err, locales.Messages.TrackingErrorUpdateUnconfirmed)
 		if err == nil {
 			out.err = out.accept(r, mangaID, tracker.ID, record.ID, "")
 		}
 	case trackFetch:
+		if sc.byWork() {
+			w, err := s.(backend.WorkTracking).RefreshWorkTrack(ctx, sc.work, record.TrackerID, record.RemoteID)
+			out.err = out.acceptWork(ctx, s, sc, mangaID, w, err, record.TrackerID, record.RemoteID, locales.Messages.TrackingErrorRecordUnconfirmed)
+			break
+		}
 		r, err := s.RefreshTrack(ctx, record.ID)
 		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
@@ -208,14 +232,20 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 			out.err = catalogError(locales.Messages.TrackingErrorRemoteDeleteUnsupported)
 			break
 		}
-		out.err = incomplete(s.UnbindTrack(ctx, record.ID, command.deleteRemote), locales.Messages.TrackingErrorUnlinkUnconfirmed)
+		var err error
+		if sc.byWork() {
+			err = s.(backend.WorkTracking).UnbindWorkTrack(ctx, sc.work, record.TrackerID, record.RemoteID, command.deleteRemote)
+		} else {
+			err = s.UnbindTrack(ctx, record.ID, command.deleteRemote)
+		}
+		out.err = incomplete(err, locales.Messages.TrackingErrorUnlinkUnconfirmed)
 		if out.err == nil {
 			out.records = slices.DeleteFunc(out.records, func(r backend.Track) bool { return r.ID == record.ID })
 			out.changed++
 		}
 	}
 	if out.err != nil {
-		out.recover(ctx, s, mangaID)
+		out.recover(ctx, s, sc, mangaID)
 	}
 	return out
 }
@@ -234,11 +264,11 @@ func (out *trackCommandResult) accept(r backend.Track, mangaID, trackerID, recor
 	return nil
 }
 
-func (out *trackCommandResult) recover(ctx context.Context, s backend.Conn, mangaID int) {
+func (out *trackCommandResult) recover(ctx context.Context, s backend.Conn, sc trackScope, mangaID int) {
 	if ctx.Err() != nil {
 		return
 	}
-	records, err := s.Tracks(ctx, mangaID)
+	records, err := trackRecords(ctx, s, sc, mangaID)
 	if err != nil {
 		out.loaded = false
 		return

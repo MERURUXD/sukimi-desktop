@@ -62,12 +62,15 @@ func readTrackProgress(chapters []trackingChapter) float64 {
 	return progress
 }
 
-func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, kind trackCommandKind, trackers []backend.Tracker, out trackCommandResult) trackCommandResult {
+func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc trackScope, kind trackCommandKind, trackers []backend.Tracker, out trackCommandResult) trackCommandResult {
 	var usable []backend.Track
 	for _, r := range out.records {
 		if _, err := usableTracker(s, trackers, r.TrackerID); err == nil {
 			usable = append(usable, r)
 		}
+	}
+	if sc.byWork() {
+		return syncWorkTrackCommand(ctx, s, mangaID, sc, kind, usable, out)
 	}
 	if len(usable) == 0 {
 		return out
@@ -131,9 +134,95 @@ func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, kind tra
 	}
 	out.err = errors.Join(failures...)
 	if out.err != nil {
-		out.recover(ctx, s, mangaID)
+		out.recover(ctx, s, sc, mangaID)
 	}
 	return out
+}
+
+// syncWorkTrackCommand 按统一章节推拉多来源作品：每个绑定只调一次，冲突的网站跳过并报出来。
+// 推走只前进的接口，旧进度、几台同时推都不会让网站回退。
+func syncWorkTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc trackScope, kind trackCommandKind, usable []backend.Track, out trackCommandResult) trackCommandResult {
+	wt := s.(backend.WorkTracking)
+	var failures []error
+	if conflicted := conflictedTrackers(out.records); len(conflicted) > 0 {
+		failures = append(failures, catalogError(locales.Messages.TrackingErrorConflict))
+		usable = slices.DeleteFunc(usable, func(r backend.Track) bool { return slices.Contains(conflicted, r.TrackerID) })
+	}
+	if len(usable) > 0 && kind == trackPush {
+		u, read, err := workChapters(ctx, s, sc)
+		if err != nil {
+			out.err = incomplete(err, locales.Messages.TrackingErrorMissingChapters)
+			return out
+		}
+		progress := workTrackProgress(u, read)
+		for _, r := range usable {
+			if progress <= r.LastChapterRead {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				failures = append(failures, err)
+				break
+			}
+			w, err := wt.AdvanceWorkTrack(ctx, sc.work, r.TrackerID, r.RemoteID, progress)
+			if err := out.acceptWork(ctx, s, sc, mangaID, w, err, r.TrackerID, r.RemoteID, locales.Messages.TrackingErrorPushUnconfirmed); err != nil {
+				failures = append(failures, err)
+			}
+		}
+	} else if len(usable) > 0 {
+		remote, fresh := 0.0, false
+		for _, r := range usable {
+			if err := ctx.Err(); err != nil {
+				failures = append(failures, err)
+				break
+			}
+			w, err := wt.RefreshWorkTrack(ctx, sc.work, r.TrackerID, r.RemoteID)
+			if err := out.acceptWork(ctx, s, sc, mangaID, w, err, r.TrackerID, r.RemoteID, locales.Messages.TrackingErrorRecordUnconfirmed); err != nil {
+				failures = append(failures, err)
+			} else if n := w.LastChapterRead; n >= 0 && !math.IsNaN(n) && !math.IsInf(n, 0) {
+				remote, fresh = math.Max(remote, n), true
+			}
+		}
+		out.changed = 0
+		if fresh && remote > 0 && ctx.Err() == nil {
+			if err := out.markPulledWork(ctx, s, sc, remote); err != nil {
+				failures = append(failures, err)
+			}
+		}
+	}
+	out.err = errors.Join(failures...)
+	if out.err != nil {
+		out.recover(ctx, s, sc, mangaID)
+	}
+	return out
+}
+
+// markPulledWork 把网站进度覆盖到的、可靠认号的话在各来源都标成已读。
+func (out *trackCommandResult) markPulledWork(ctx context.Context, s backend.Conn, sc trackScope, remote float64) error {
+	u, read, err := workChapters(ctx, s, sc)
+	if err != nil {
+		return incomplete(err, locales.Messages.TrackingErrorMissingChapters)
+	}
+	var ids []int
+	for _, r := range workPullTargets(u, read, remote) {
+		ids = append(ids, r.Chapter)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	unread, err := s.MarkChapters(ctx, ids, true)
+	if err != nil {
+		return incomplete(err, locales.Messages.TrackingErrorPullUnconfirmed)
+	}
+	out.saved, out.changed = ids, len(ids)
+	for _, u := range unread {
+		if slices.Contains(sc.members, u.Manga) {
+			out.unread = append(out.unread, u)
+		}
+	}
+	return nil
 }
 
 // markPulled 把话号不超过网站进度的未读章节标成已读。

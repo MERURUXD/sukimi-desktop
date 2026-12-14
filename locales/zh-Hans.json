@@ -3272,6 +3272,8 @@
   "trackingErrorLinkUnconfirmed": "服务端未确认绑定记录，请重新载入",
   "trackingErrorMissingBindings": "服务端未返回绑定列表",
   "trackingErrorMissingChapters": "服务端未返回章节列表",
+  "trackingErrorConflict": "这部作品的来源绑定了不同条目，解除多余的一个后才能同步",
+  "trackingConflict": "绑定冲突",
   "trackingErrorMissingRecords": "服务端未返回绑定记录列表",
   "trackingErrorMissingRemoteEntry": "服务端搜索未找到目标条目，请换关键词后重试",
   "trackingErrorMissingRemoteID": "追踪条目编号不能为空",

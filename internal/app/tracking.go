@@ -144,7 +144,11 @@ func (a *app) loadMangaTracks(id int) {
 	m.loading, m.message = true, ""
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		records, err := s.Tracks(ctx, id)
+		sc, err := trackScopeOf(ctx, s, id)
+		var records []backend.Track
+		if err == nil {
+			records, err = trackRecords(ctx, s, sc, id)
+		}
 		err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return func() {
 			if m.version != v {
