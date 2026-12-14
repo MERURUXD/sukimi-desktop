@@ -15,7 +15,9 @@ func TestFileTokens(t *testing.T) {
 	}
 	// 虚构的令牌，长度接近真服务端的 JWT
 	token := "eyJhbGciOiJIUzI1NiJ9." + string(bytes.Repeat([]byte("x"), 600)) + ".sig"
-	if err := f.Save(token); err != nil {
+	if err := f.Save(token); errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("本系统没有令牌加密（只做 Windows 与 macOS）")
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	sealed, _ := os.ReadFile(f.Path)
