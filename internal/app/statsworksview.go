@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -31,9 +32,30 @@ type statsWorksPage struct {
 	sort   int
 	list   legacyListState
 	bar    pageBar
-	// from 是上次换筛选、排序或段之前各行的位置，at 是换的时刻：各行从旧位置滑过来
-	from map[int64]int
+	// from 是上次换筛选、排序或段那一刻各行画在哪（第几行、多不透明），at 是换的时刻：各行从那里滑过来。
+	// 上一次还没滑完就再换，记的是滑到一半的样子，接着滑，不先跳到上一次的终点。
+	from map[int64]rsWorkPos
 	at   time.Time
+}
+
+type rsWorkPos struct{ y, o float32 }
+
+// moved 是从 at 起滑了多少：0 到 1。
+func (wp *statsWorksPage) moved(now time.Time) float32 {
+	return kitEaseOut(clamp01(float32(now.Sub(wp.at)) / float32(rsWorkMove)))
+}
+
+// pos 是排第 i 的这一行在 now 画在哪。
+func (wp *statsWorksPage) pos(key int64, i int, now time.Time) rsWorkPos {
+	if wp.from == nil {
+		return rsWorkPos{float32(i), 1}
+	}
+	k := wp.moved(now)
+	old, had := wp.from[key]
+	if !had {
+		return rsWorkPos{float32(i), k}
+	}
+	return rsWorkPos{rsLerp(old.y, float32(i), k), rsLerp(old.o, 1, k)}
 }
 
 func (a *app) openStatsWorks(p *readStatsPage, filter int) {
@@ -68,15 +90,16 @@ func (a *app) rsWorksMove(p *readStatsPage) {
 	if wp == nil {
 		return
 	}
-	wp.from = nil
 	if clk == nil || ui.Untrack(clk.ctx.Preferences).ReduceMotion {
+		wp.from = nil
 		return
 	}
-	wp.from = map[int64]int{}
+	now := clk.ctx.Now()
+	from := map[int64]rsWorkPos{}
 	for i, w := range a.rsWorksShown(p) {
-		wp.from[w.key] = i
+		from[w.key] = wp.pos(w.key, i, now)
 	}
-	wp.at = clk.ctx.Now()
+	wp.from, wp.at = from, now
 	if end := wp.at.Add(rsWorkMove); end.After(p.busy) {
 		p.busy = end
 	}
@@ -138,22 +161,9 @@ func (a *app) rsWorksView(p *readStatsPage) {
 		if len(shown) > 0 {
 			out = append(out, rsWorkItem{kind: rsWorkCols, timed: p.timed, wide: wide, barW: rsWorkBarW(w)})
 		}
-		var top float64
-		value := func(x statsWork) float64 {
-			if !p.timed || wp.sort == statsByChapters {
-				return float64(x.chapters)
-			}
-			return float64(x.duration)
-		}
-		for _, x := range shown {
-			top = max(top, value(x))
-		}
+		fracs := rsWorkFracs(shown, p.timed && wp.sort != statsByChapters)
 		for i, x := range shown {
-			it := rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: p.timed, wide: wide, barW: rsWorkBarW(w)}
-			if top > 0 {
-				it.frac = float32(value(x) / top)
-			}
-			out = append(out, it)
+			out = append(out, rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: p.timed, wide: wide, barW: rsWorkBarW(w), frac: fracs[i]})
 		}
 		return append(out, rsWorkItem{kind: rsWorkFoot})
 	})
@@ -182,6 +192,28 @@ func (a *app) rsWorksView(p *readStatsPage) {
 			return -1, -1
 		}
 	})
+}
+
+// rsWorkFracs 是各行占比条的长短：按时长排时按时长比；这段一点时长都没有（老数据）或按话数排时按读完的话数比。
+func rsWorkFracs(shown []statsWork, byTime bool) []float32 {
+	byTime = byTime && slices.ContainsFunc(shown, func(x statsWork) bool { return x.duration > 0 })
+	value := func(x statsWork) float64 {
+		if byTime {
+			return float64(x.duration)
+		}
+		return float64(x.chapters)
+	}
+	var top float64
+	for _, x := range shown {
+		top = max(top, value(x))
+	}
+	out := make([]float32, len(shown))
+	for i, x := range shown {
+		if top > 0 {
+			out[i] = float32(value(x) / top)
+		}
+	}
+	return out
 }
 
 func (a *app) rsWorksHead(p *readStatsPage) {
@@ -327,21 +359,11 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 	wp, w := p.works, it.w
 	mg := w.m
 	// 换筛选、排序时从旧位置滑过来；刚出现的淡入
-	moved := func() float32 { return kitEaseOut(clamp01(float32(p.rsTime().Sub(wp.at)) / float32(rsWorkMove))) }
 	// 每帧现读 from：同一行可能跨过几次换排序都没重建
 	dy := func() float32 {
-		old, had := wp.from[w.key]
-		if wp.from == nil || !had {
-			return 0
-		}
-		return float32(old-(it.rank-1)) * rsWorkStep * (1 - moved())
+		return (wp.pos(w.key, it.rank-1, p.rsTime()).y - float32(it.rank-1)) * rsWorkStep
 	}
-	op := func() float32 {
-		if _, had := wp.from[w.key]; wp.from == nil || had {
-			return 1
-		}
-		return moved()
-	}
+	op := func() float32 { return wp.pos(w.key, it.rank-1, p.rsTime()).o }
 	done := m.HomeChapters(w.chapters)
 	spoken := mg.title + " " + done
 	timeText := m.StatsNoValue()

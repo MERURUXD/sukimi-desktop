@@ -16079,6 +16079,18 @@ func (msgs Messages) StatsTopByChapters() string {
 	return Catalog.Format(msgs.locale, "statsTopByChapters", nil)
 }
 
+// StatsTopByRecent says "按最近读"
+// in the language the app shows.
+func StatsTopByRecent() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopByRecent() })
+}
+
+// StatsTopByRecent says "按最近读"
+// in the language of msgs.
+func (msgs Messages) StatsTopByRecent() string {
+	return Catalog.Format(msgs.locale, "statsTopByRecent", nil)
+}
+
 // StatsTopBySource says "按来源"
 // in the language the app shows.
 func StatsTopBySource() string {
@@ -16103,28 +16115,16 @@ func (msgs Messages) StatsTopByWork() string {
 	return Catalog.Format(msgs.locale, "statsTopByWork", nil)
 }
 
-// StatsTopEmpty says "这段时间没有阅读时长记录"
+// StatsTopEmptyAny says "这段时间没有读过的作品"
 // in the language the app shows.
-func StatsTopEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).StatsTopEmpty() })
+func StatsTopEmptyAny() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopEmptyAny() })
 }
 
-// StatsTopEmpty says "这段时间没有阅读时长记录"
+// StatsTopEmptyAny says "这段时间没有读过的作品"
 // in the language of msgs.
-func (msgs Messages) StatsTopEmpty() string {
-	return Catalog.Format(msgs.locale, "statsTopEmpty", nil)
-}
-
-// StatsTopEmptyChapters says "这段时间没有读完的话"
-// in the language the app shows.
-func StatsTopEmptyChapters() string {
-	return i18n.Say(func(l string) string { return In(l).StatsTopEmptyChapters() })
-}
-
-// StatsTopEmptyChapters says "这段时间没有读完的话"
-// in the language of msgs.
-func (msgs Messages) StatsTopEmptyChapters() string {
-	return Catalog.Format(msgs.locale, "statsTopEmptyChapters", nil)
+func (msgs Messages) StatsTopEmptyAny() string {
+	return Catalog.Format(msgs.locale, "statsTopEmptyAny", nil)
 }
 
 // StatsTrendAria says "{title}：{range}"

@@ -34,6 +34,7 @@ type rsCalEl struct {
 	center        bool    // 文字居中（只用于文字）
 	head          bool    // 月历上方的星期：翻页时留在原地
 	hover         bool    // 悬停有说明
+	key           string  // 在层里的名字：被打断时按它从当时的样子接着变
 }
 
 type rsCalLayer struct {
@@ -43,6 +44,7 @@ type rsCalLayer struct {
 }
 
 func (l *rsCalLayer) put(key string, e rsCalEl) {
+	e.key = key
 	if _, ok := l.els[key]; !ok {
 		l.keys = append(l.keys, key)
 	}
@@ -304,6 +306,50 @@ func rsCalMix(A, B *rsCalLayer, k float32) []rsCalEl {
 }
 
 // rsCalShift 把一层整体横移 dx；head 为真时星期那一行留在原地。
+// rsCalHit 是指针下的那格：格子之间的缝和小月历之间的空也算离得最近的那格，
+// 指针在格子间滑过时说明一直在，跟着滑过去，不会每格都收起再飞入一次。
+// rsCalReach 是离格子多远还算在它上面：盖得住年视图里上下两个小月历之间的月名和空。
+const rsCalReach = 28
+
+func rsCalHit(els []rsCalEl, px, py float32) int {
+	hit, best := -1, float32(0)
+	for i, e := range els {
+		if !e.hover || e.o <= 0.5 || e.w <= 1 {
+			continue
+		}
+		dx := max(e.x-px, 0, px-(e.x+e.w))
+		dy := max(e.y-py, 0, py-(e.y+e.h))
+		d := max(dx, dy)
+		if d > max(0.6*max(e.w, e.h), rsCalReach) {
+			continue
+		}
+		if hit < 0 || d < best {
+			hit, best = i, d
+		}
+	}
+	return hit
+}
+
+// rsCalLayerFrom 把画到一半的格子收成一层。翻页途中同一格可能有两份都看得见：
+// 看得清的那份留原名，接着变到新的位置；另一份换个名字，从它所在的地方淡出，不会一下子没了。
+func rsCalLayerFrom(els []rsCalEl) *rsCalLayer {
+	best := map[string]int{}
+	for i, e := range els {
+		if j, ok := best[e.key]; !ok || e.o > els[j].o {
+			best[e.key] = i
+		}
+	}
+	l := &rsCalLayer{els: map[string]rsCalEl{}}
+	for i, e := range els {
+		key := e.key
+		if best[key] != i {
+			key += "\x00" + strconv.Itoa(i)
+		}
+		l.put(key, e)
+	}
+	return l
+}
+
 func rsCalShift(els []rsCalEl, dx float32, head bool, out []rsCalEl) []rsCalEl {
 	for _, e := range els {
 		if e.head {
@@ -451,23 +497,13 @@ func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCal
 		// 打断了上一次：从上一次在打断那刻的样子接着变
 		src, _ := rsCalFrame(ch, lv+1, mo.cut, calW)
 		k := mo.prog(t, 0, mo.dur())
-		steady := rsCalSteady(L.Lb, nil)
 		if mo.kind == rsFlip {
 			d := float32(mo.dir)
 			els = rsCalShift(src, -d*k*gap, false, nil)
-			return rsCalShift(steady, d*(1-k)*gap, true, els), false
+			return rsCalShift(rsCalSteady(L.Lb, nil), d*(1-k)*gap, true, els), false
 		}
-		for _, e := range src {
-			e.o *= 1 - k
-			e.hover = false
-			els = append(els, e)
-		}
-		for _, e := range steady {
-			e.o *= k
-			e.hover = false
-			els = append(els, e)
-		}
-		return els, false
+		// 换范围：同一格从打断那刻的位置和大小接着缩放过去，不再整片交叉淡入
+		return rsCalMix(rsCalLayerFrom(src), L.Lb, k), false
 	case L.La != nil && el < mo.dur():
 		k := mo.prog(t, 0, mo.dur())
 		if L.mix {
@@ -603,15 +639,7 @@ func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, sid
 	var keys []string
 	steady := rsCalSteady(Lb, &keys)
 	hv := ui.NewSignal(-1)
-	box.OnPointerMove(func(px, py float32) {
-		for i, e := range steady {
-			if e.hover && e.o > 0.5 && e.w > 1 && px >= e.x && px < e.x+e.w && py >= e.y && py < e.y+e.h {
-				hv.Set(i)
-				return
-			}
-		}
-		hv.Set(-1)
-	})
+	box.OnPointerMove(func(px, py float32) { hv.Set(rsCalHit(steady, px, py)) })
 	box.OnHover(func(in bool) {
 		if !in {
 			hv.Set(-1)

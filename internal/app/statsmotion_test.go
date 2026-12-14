@@ -265,6 +265,20 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	before = seen(clock())
 	act(func() { h.a.setStatsRange(p, readstats.Year) })()
 	same("连着换范围", seen(clock()), before)
+	// 接着变的途中不是交叉淡入：看得见高度的柱子都不透明，日历格也不半透明地叠着
+	h.tt.Advance(rsZoomDur / 2)
+	h.tt.Frame()
+	mid := seen(clock())
+	for _, b := range mid.bars {
+		if b.h > 4 && b.o < 0.9 {
+			t.Errorf("连着换范围的途中柱子半透明：%+v", b)
+		}
+	}
+	for _, e := range mid.cal {
+		if e.kind != rsCalLabel && e.o < 0.9 {
+			t.Errorf("连着换范围的途中日历格半透明：%+v", e)
+		}
+	}
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
 	if p.rsMoving() || clock().Before(p.busy) {

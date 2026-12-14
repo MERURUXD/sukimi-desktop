@@ -21,6 +21,7 @@ import (
 type statsLog struct {
 	log     *readstats.Log
 	info    map[int]statsRead
+	reads   []statsRead // 历史里有时间的每一条，含没标读完的：读得最多按最近读兜底时用
 	loading bool
 	err     error
 }
@@ -120,16 +121,20 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 	}
 	info := map[int]statsRead{}
 	var hist []readstats.Read
+	var seen []statsRead
 	for _, r := range reads {
 		// 历史从新到旧：每个条目先碰到的就是最近读的一话
 		if _, ok := info[r.manga]; !ok {
 			info[r.manga] = r
 		}
-		if r.read && r.at > 0 {
-			hist = append(hist, readstats.Read{Manga: r.manga, At: time.Unix(r.at, 0)})
+		if r.at > 0 {
+			seen = append(seen, r)
+			if r.read {
+				hist = append(hist, readstats.Read{Manga: r.manga, At: time.Unix(r.at, 0)})
+			}
 		}
 	}
-	return &statsLog{log: readstats.NewLog(sessions, hist, loc), info: info}
+	return &statsLog{log: readstats.NewLog(sessions, hist, loc), info: info, reads: seen}
 }
 
 // statsWorkGroup 是条目所在的作品：先看个人分组，服务端还没有个人分组时看书库的作品卡，与按作品的排行一致。

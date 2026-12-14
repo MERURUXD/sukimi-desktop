@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -29,7 +30,8 @@ var statsTopAll = 100
 
 type readStatsPage struct {
 	rng    readstats.Range
-	metric int // 0 时长 1 话数 2 页数
+	metric int  // 0 时长 1 话数 2 页数
+	picked bool // 指标是自己选的：之后不再按有没有时长自动换
 	period readstats.Period
 	placed bool // period 已按第一次取到的记录定下
 
@@ -75,6 +77,7 @@ type statsSlice struct {
 	filled  bool
 	fillGen int
 	byWork  bool
+	recent  bool // 没接 Shiki、这段又没有读完的话：按最近读排
 	unique  int
 	loading bool
 	loaded  bool
@@ -86,6 +89,7 @@ type statsRank struct {
 	workID   int64 // 按作品排时服务端给的作品编号
 	duration time.Duration
 	chapters int
+	last     time.Time // 按最近读排时这部最后读的时间
 }
 
 type statsRead struct {
@@ -150,6 +154,13 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			p.timed, p.reads = timed, reads
 			if timed {
 				p.book = readstats.NewBook(rep.Days, loc)
+				// 一点时长都没记的（老数据）趋势默认按话数画，不然柱子全是空的
+				if !p.picked {
+					p.metric = 0
+					if p.book.Summarize(p.book.First(), a.now.AddDate(0, 0, 1)).Duration <= 0 {
+						p.metric = 1
+					}
+				}
 			} else {
 				p.book = readstats.NewBook(statsReadDays(reads, loc), loc)
 			}
@@ -292,7 +303,38 @@ func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) 
 		r := first[id]
 		sl.top = append(sl.top, statsRank{m: a.strayFrom(a.mangaRef(id, r.title, r.cover), r.source), chapters: count[id]})
 	}
+	if len(ids) == 0 {
+		a.rankRecent(p, sl, from, to)
+	}
 	sl.loaded = true
+}
+
+// rankRecent 在这段没有读完的话时，按最近读过的排：老数据可能只记了读到哪、没标读完。
+func (a *app) rankRecent(p *readStatsPage, sl *statsSlice, from, to int64) {
+	last := map[int]statsRead{}
+	for _, r := range p.reads {
+		if r.at < from || r.at >= to || r.at <= 0 {
+			continue
+		}
+		if l, ok := last[r.manga]; !ok || r.at > l.at {
+			last[r.manga] = r
+		}
+	}
+	ids := make([]int, 0, len(last))
+	for id := range last {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(x, y int) int {
+		if c := cmp.Compare(last[y].at, last[x].at); c != 0 {
+			return c
+		}
+		return x - y
+	})
+	for _, id := range ids[:min(len(ids), statsTopN)] {
+		r := last[id]
+		sl.top = append(sl.top, statsRank{m: a.strayFrom(a.mangaRef(id, r.title, r.cover), r.source), last: time.Unix(r.at, 0)})
+	}
+	sl.recent = len(sl.top) > 0
 }
 
 // 换范围时落到含原来那段定位日的那段（含今天就是含今天的那段），好让柱子和日历连着缩放；
@@ -343,7 +385,7 @@ func (a *app) setStatsMetric(p *readStatsPage, metric int) {
 		return
 	}
 	from := p.rsShotOf()
-	p.metric = metric
+	p.metric, p.picked = metric, true
 	p.rsPlay(rsMetric, 0, from)
 }
 
