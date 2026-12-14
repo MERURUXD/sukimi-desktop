@@ -13919,6 +13919,18 @@ func (msgs Messages) NavSettingsTabs() string {
 	return Catalog.Format(msgs.locale, "navSettingsTabs", nil)
 }
 
+// NavStats says "统计"
+// in the language the app shows.
+func NavStats() string {
+	return i18n.Say(func(l string) string { return In(l).NavStats() })
+}
+
+// NavStats says "统计"
+// in the language of msgs.
+func (msgs Messages) NavStats() string {
+	return Catalog.Format(msgs.locale, "navStats", nil)
+}
+
 // NavUnreadUpdates says "{count, number, ::group-off} 话更新未读"
 // in the language the app shows.
 func NavUnreadUpdates(count int) string {
@@ -15393,6 +15405,942 @@ func ReaderRouteUnsure() string {
 // in the language of msgs.
 func (msgs Messages) ReaderRouteUnsure() string {
 	return Catalog.Format(msgs.locale, "readerRouteUnsure", nil)
+}
+
+// StatsAllTime says "全部时间"
+// in the language the app shows.
+func StatsAllTime() string {
+	return i18n.Say(func(l string) string { return In(l).StatsAllTime() })
+}
+
+// StatsAllTime says "全部时间"
+// in the language of msgs.
+func (msgs Messages) StatsAllTime() string {
+	return Catalog.Format(msgs.locale, "statsAllTime", nil)
+}
+
+// StatsAmountHours says "{hours} 小时"
+// in the language the app shows.
+func StatsAmountHours(hours string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsAmountHours(hours) })
+}
+
+// StatsAmountHours says "{hours} 小时"
+// in the language of msgs.
+func (msgs Messages) StatsAmountHours(hours string) string {
+	return Catalog.Format(msgs.locale, "statsAmountHours", map[string]any{"hours": hours})
+}
+
+// StatsAmountMinutes says "{count, number} 分钟"
+// in the language the app shows.
+func StatsAmountMinutes(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsAmountMinutes(count) })
+}
+
+// StatsAmountMinutes says "{count, number} 分钟"
+// in the language of msgs.
+func (msgs Messages) StatsAmountMinutes(count int) string {
+	return Catalog.Format(msgs.locale, "statsAmountMinutes", map[string]any{"count": count})
+}
+
+// StatsAxisHours says "{count, number} 小时"
+// in the language the app shows.
+func StatsAxisHours(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsAxisHours(count) })
+}
+
+// StatsAxisHours says "{count, number} 小时"
+// in the language of msgs.
+func (msgs Messages) StatsAxisHours(count int) string {
+	return Catalog.Format(msgs.locale, "statsAxisHours", map[string]any{"count": count})
+}
+
+// StatsAxisMinutes says "{count, number} 分"
+// in the language the app shows.
+func StatsAxisMinutes(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsAxisMinutes(count) })
+}
+
+// StatsAxisMinutes says "{count, number} 分"
+// in the language of msgs.
+func (msgs Messages) StatsAxisMinutes(count int) string {
+	return Catalog.Format(msgs.locale, "statsAxisMinutes", map[string]any{"count": count})
+}
+
+// StatsBaseMonth says " {month, number} 月"
+// in the language the app shows.
+func StatsBaseMonth(month int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseMonth(month) })
+}
+
+// StatsBaseMonth says " {month, number} 月"
+// in the language of msgs.
+func (msgs Messages) StatsBaseMonth(month int) string {
+	return Catalog.Format(msgs.locale, "statsBaseMonth", map[string]any{"month": month})
+}
+
+// StatsBaseMonthSoFar says " {month, number} 月同期"
+// in the language the app shows.
+func StatsBaseMonthSoFar(month int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseMonthSoFar(month) })
+}
+
+// StatsBaseMonthSoFar says " {month, number} 月同期"
+// in the language of msgs.
+func (msgs Messages) StatsBaseMonthSoFar(month int) string {
+	return Catalog.Format(msgs.locale, "statsBaseMonthSoFar", map[string]any{"month": month})
+}
+
+// StatsBaseWeek says "上周"
+// in the language the app shows.
+func StatsBaseWeek() string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseWeek() })
+}
+
+// StatsBaseWeek says "上周"
+// in the language of msgs.
+func (msgs Messages) StatsBaseWeek() string {
+	return Catalog.Format(msgs.locale, "statsBaseWeek", nil)
+}
+
+// StatsBaseWeekSoFar says "上周同期"
+// in the language the app shows.
+func StatsBaseWeekSoFar() string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseWeekSoFar() })
+}
+
+// StatsBaseWeekSoFar says "上周同期"
+// in the language of msgs.
+func (msgs Messages) StatsBaseWeekSoFar() string {
+	return Catalog.Format(msgs.locale, "statsBaseWeekSoFar", nil)
+}
+
+// StatsBaseYear says " {year, number, ::group-off} 年"
+// in the language the app shows.
+func StatsBaseYear(year int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseYear(year) })
+}
+
+// StatsBaseYear says " {year, number, ::group-off} 年"
+// in the language of msgs.
+func (msgs Messages) StatsBaseYear(year int) string {
+	return Catalog.Format(msgs.locale, "statsBaseYear", map[string]any{"year": year})
+}
+
+// StatsBaseYearSoFar says " {year, number, ::group-off} 年同期"
+// in the language the app shows.
+func StatsBaseYearSoFar(year int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsBaseYearSoFar(year) })
+}
+
+// StatsBaseYearSoFar says " {year, number, ::group-off} 年同期"
+// in the language of msgs.
+func (msgs Messages) StatsBaseYearSoFar(year int) string {
+	return Catalog.Format(msgs.locale, "statsBaseYearSoFar", map[string]any{"year": year})
+}
+
+// StatsCalendar says "阅读日历"
+// in the language the app shows.
+func StatsCalendar() string {
+	return i18n.Say(func(l string) string { return In(l).StatsCalendar() })
+}
+
+// StatsCalendar says "阅读日历"
+// in the language of msgs.
+func (msgs Messages) StatsCalendar() string {
+	return Catalog.Format(msgs.locale, "statsCalendar", nil)
+}
+
+// StatsCompareLess says "比{base}少 {amount}"
+// in the language the app shows.
+func StatsCompareLess(base string, amount string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsCompareLess(base, amount) })
+}
+
+// StatsCompareLess says "比{base}少 {amount}"
+// in the language of msgs.
+func (msgs Messages) StatsCompareLess(base string, amount string) string {
+	return Catalog.Format(msgs.locale, "statsCompareLess", map[string]any{"base": base, "amount": amount})
+}
+
+// StatsCompareMore says "比{base}多 {amount}"
+// in the language the app shows.
+func StatsCompareMore(base string, amount string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsCompareMore(base, amount) })
+}
+
+// StatsCompareMore says "比{base}多 {amount}"
+// in the language of msgs.
+func (msgs Messages) StatsCompareMore(base string, amount string) string {
+	return Catalog.Format(msgs.locale, "statsCompareMore", map[string]any{"base": base, "amount": amount})
+}
+
+// StatsCompareSame says "和{base}差不多"
+// in the language the app shows.
+func StatsCompareSame(base string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsCompareSame(base) })
+}
+
+// StatsCompareSame says "和{base}差不多"
+// in the language of msgs.
+func (msgs Messages) StatsCompareSame(base string) string {
+	return Catalog.Format(msgs.locale, "statsCompareSame", map[string]any{"base": base})
+}
+
+// StatsDayTick says "{day, number} 日"
+// in the language the app shows.
+func StatsDayTick(day int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsDayTick(day) })
+}
+
+// StatsDayTick says "{day, number} 日"
+// in the language of msgs.
+func (msgs Messages) StatsDayTick(day int) string {
+	return Catalog.Format(msgs.locale, "statsDayTick", map[string]any{"day": day})
+}
+
+// StatsDurationH says "{hours, number} 小时"
+// in the language the app shows.
+func StatsDurationH(hours int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsDurationH(hours) })
+}
+
+// StatsDurationH says "{hours, number} 小时"
+// in the language of msgs.
+func (msgs Messages) StatsDurationH(hours int) string {
+	return Catalog.Format(msgs.locale, "statsDurationH", map[string]any{"hours": hours})
+}
+
+// StatsDurationHM says "{hours, number} 小时 {minutes, number} 分"
+// in the language the app shows.
+func StatsDurationHM(hours int, minutes int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsDurationHM(hours, minutes) })
+}
+
+// StatsDurationHM says "{hours, number} 小时 {minutes, number} 分"
+// in the language of msgs.
+func (msgs Messages) StatsDurationHM(hours int, minutes int) string {
+	return Catalog.Format(msgs.locale, "statsDurationHM", map[string]any{"hours": hours, "minutes": minutes})
+}
+
+// StatsDurationM says "{minutes, number} 分钟"
+// in the language the app shows.
+func StatsDurationM(minutes int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsDurationM(minutes) })
+}
+
+// StatsDurationM says "{minutes, number} 分钟"
+// in the language of msgs.
+func (msgs Messages) StatsDurationM(minutes int) string {
+	return Catalog.Format(msgs.locale, "statsDurationM", map[string]any{"minutes": minutes})
+}
+
+// StatsEarlier says "往前"
+// in the language the app shows.
+func StatsEarlier() string {
+	return i18n.Say(func(l string) string { return In(l).StatsEarlier() })
+}
+
+// StatsEarlier says "往前"
+// in the language of msgs.
+func (msgs Messages) StatsEarlier() string {
+	return Catalog.Format(msgs.locale, "statsEarlier", nil)
+}
+
+// StatsElapsed says "已过 {count, number} 天"
+// in the language the app shows.
+func StatsElapsed(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsElapsed(count) })
+}
+
+// StatsElapsed says "已过 {count, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsElapsed(count int) string {
+	return Catalog.Format(msgs.locale, "statsElapsed", map[string]any{"count": count})
+}
+
+// StatsEmpty says "还没有阅读记录"
+// in the language the app shows.
+func StatsEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).StatsEmpty() })
+}
+
+// StatsEmpty says "还没有阅读记录"
+// in the language of msgs.
+func (msgs Messages) StatsEmpty() string {
+	return Catalog.Format(msgs.locale, "statsEmpty", nil)
+}
+
+// StatsEmptyHint says "读完的话和阅读时长会记在这里"
+// in the language the app shows.
+func StatsEmptyHint() string {
+	return i18n.Say(func(l string) string { return In(l).StatsEmptyHint() })
+}
+
+// StatsEmptyHint says "读完的话和阅读时长会记在这里"
+// in the language of msgs.
+func (msgs Messages) StatsEmptyHint() string {
+	return Catalog.Format(msgs.locale, "statsEmptyHint", nil)
+}
+
+// StatsFigChapters says "读完"
+// in the language the app shows.
+func StatsFigChapters() string {
+	return i18n.Say(func(l string) string { return In(l).StatsFigChapters() })
+}
+
+// StatsFigChapters says "读完"
+// in the language of msgs.
+func (msgs Messages) StatsFigChapters() string {
+	return Catalog.Format(msgs.locale, "statsFigChapters", nil)
+}
+
+// StatsFigDays says "阅读天数"
+// in the language the app shows.
+func StatsFigDays() string {
+	return i18n.Say(func(l string) string { return In(l).StatsFigDays() })
+}
+
+// StatsFigDays says "阅读天数"
+// in the language of msgs.
+func (msgs Messages) StatsFigDays() string {
+	return Catalog.Format(msgs.locale, "statsFigDays", nil)
+}
+
+// StatsFigDuration says "阅读时长"
+// in the language the app shows.
+func StatsFigDuration() string {
+	return i18n.Say(func(l string) string { return In(l).StatsFigDuration() })
+}
+
+// StatsFigDuration says "阅读时长"
+// in the language of msgs.
+func (msgs Messages) StatsFigDuration() string {
+	return Catalog.Format(msgs.locale, "statsFigDuration", nil)
+}
+
+// StatsFigPages says "读过页数"
+// in the language the app shows.
+func StatsFigPages() string {
+	return i18n.Say(func(l string) string { return In(l).StatsFigPages() })
+}
+
+// StatsFigPages says "读过页数"
+// in the language of msgs.
+func (msgs Messages) StatsFigPages() string {
+	return Catalog.Format(msgs.locale, "statsFigPages", nil)
+}
+
+// StatsFigSpeed says "平均速度"
+// in the language the app shows.
+func StatsFigSpeed() string {
+	return i18n.Say(func(l string) string { return In(l).StatsFigSpeed() })
+}
+
+// StatsFigSpeed says "平均速度"
+// in the language of msgs.
+func (msgs Messages) StatsFigSpeed() string {
+	return Catalog.Format(msgs.locale, "statsFigSpeed", nil)
+}
+
+// StatsFinished says "读完 {count, number} 话"
+// in the language the app shows.
+func StatsFinished(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsFinished(count) })
+}
+
+// StatsFinished says "读完 {count, number} 话"
+// in the language of msgs.
+func (msgs Messages) StatsFinished(count int) string {
+	return Catalog.Format(msgs.locale, "statsFinished", map[string]any{"count": count})
+}
+
+// StatsLater says "往后"
+// in the language the app shows.
+func StatsLater() string {
+	return i18n.Say(func(l string) string { return In(l).StatsLater() })
+}
+
+// StatsLater says "往后"
+// in the language of msgs.
+func (msgs Messages) StatsLater() string {
+	return Catalog.Format(msgs.locale, "statsLater", nil)
+}
+
+// StatsLongestRun says "最长连续 {count, number} 天"
+// in the language the app shows.
+func StatsLongestRun(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsLongestRun(count) })
+}
+
+// StatsLongestRun says "最长连续 {count, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsLongestRun(count int) string {
+	return Catalog.Format(msgs.locale, "statsLongestRun", map[string]any{"count": count})
+}
+
+// StatsMetric says "指标"
+// in the language the app shows.
+func StatsMetric() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMetric() })
+}
+
+// StatsMetric says "指标"
+// in the language of msgs.
+func (msgs Messages) StatsMetric() string {
+	return Catalog.Format(msgs.locale, "statsMetric", nil)
+}
+
+// StatsMetricChapters says "话数"
+// in the language the app shows.
+func StatsMetricChapters() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMetricChapters() })
+}
+
+// StatsMetricChapters says "话数"
+// in the language of msgs.
+func (msgs Messages) StatsMetricChapters() string {
+	return Catalog.Format(msgs.locale, "statsMetricChapters", nil)
+}
+
+// StatsMetricPages says "页数"
+// in the language the app shows.
+func StatsMetricPages() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMetricPages() })
+}
+
+// StatsMetricPages says "页数"
+// in the language of msgs.
+func (msgs Messages) StatsMetricPages() string {
+	return Catalog.Format(msgs.locale, "statsMetricPages", nil)
+}
+
+// StatsMetricTime says "时长"
+// in the language the app shows.
+func StatsMetricTime() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMetricTime() })
+}
+
+// StatsMetricTime says "时长"
+// in the language of msgs.
+func (msgs Messages) StatsMetricTime() string {
+	return Catalog.Format(msgs.locale, "statsMetricTime", nil)
+}
+
+// StatsMonth says "月"
+// in the language the app shows.
+func StatsMonth() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMonth() })
+}
+
+// StatsMonth says "月"
+// in the language of msgs.
+func (msgs Messages) StatsMonth() string {
+	return Catalog.Format(msgs.locale, "statsMonth", nil)
+}
+
+// StatsMonthCells says "每格一个月 · 斜线是没有时长记录的月份"
+// in the language the app shows.
+func StatsMonthCells() string {
+	return i18n.Say(func(l string) string { return In(l).StatsMonthCells() })
+}
+
+// StatsMonthCells says "每格一个月 · 斜线是没有时长记录的月份"
+// in the language of msgs.
+func (msgs Messages) StatsMonthCells() string {
+	return Catalog.Format(msgs.locale, "statsMonthCells", nil)
+}
+
+// StatsMonthLabel says "{year, number, ::group-off} 年 {month, number} 月"
+// in the language the app shows.
+func StatsMonthLabel(year int, month int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsMonthLabel(year, month) })
+}
+
+// StatsMonthLabel says "{year, number, ::group-off} 年 {month, number} 月"
+// in the language of msgs.
+func (msgs Messages) StatsMonthLabel(year int, month int) string {
+	return Catalog.Format(msgs.locale, "statsMonthLabel", map[string]any{"year": year, "month": month})
+}
+
+// StatsNoTime says "没有时长记录"
+// in the language the app shows.
+func StatsNoTime() string {
+	return i18n.Say(func(l string) string { return In(l).StatsNoTime() })
+}
+
+// StatsNoTime says "没有时长记录"
+// in the language of msgs.
+func (msgs Messages) StatsNoTime() string {
+	return Catalog.Format(msgs.locale, "statsNoTime", nil)
+}
+
+// StatsNoValue says "—"
+// in the language the app shows.
+func StatsNoValue() string {
+	return i18n.Say(func(l string) string { return In(l).StatsNoValue() })
+}
+
+// StatsNoValue says "—"
+// in the language of msgs.
+func (msgs Messages) StatsNoValue() string {
+	return Catalog.Format(msgs.locale, "statsNoValue", nil)
+}
+
+// StatsNotRead says "没有读"
+// in the language the app shows.
+func StatsNotRead() string {
+	return i18n.Say(func(l string) string { return In(l).StatsNotRead() })
+}
+
+// StatsNotRead says "没有读"
+// in the language of msgs.
+func (msgs Messages) StatsNotRead() string {
+	return Catalog.Format(msgs.locale, "statsNotRead", nil)
+}
+
+// StatsNotYet says "还没到"
+// in the language the app shows.
+func StatsNotYet() string {
+	return i18n.Say(func(l string) string { return In(l).StatsNotYet() })
+}
+
+// StatsNotYet says "还没到"
+// in the language of msgs.
+func (msgs Messages) StatsNotYet() string {
+	return Catalog.Format(msgs.locale, "statsNotYet", nil)
+}
+
+// StatsOfDays says "共 {count, number} 天"
+// in the language the app shows.
+func StatsOfDays(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsOfDays(count) })
+}
+
+// StatsOfDays says "共 {count, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsOfDays(count int) string {
+	return Catalog.Format(msgs.locale, "statsOfDays", map[string]any{"count": count})
+}
+
+// StatsPageUnit says "{count, plural, other {页}}"
+// in the language the app shows.
+func StatsPageUnit(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsPageUnit(count) })
+}
+
+// StatsPageUnit says "{count, plural, other {页}}"
+// in the language of msgs.
+func (msgs Messages) StatsPageUnit(count int) string {
+	return Catalog.Format(msgs.locale, "statsPageUnit", map[string]any{"count": count})
+}
+
+// StatsPages says "{count, number} 页"
+// in the language the app shows.
+func StatsPages(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsPages(count) })
+}
+
+// StatsPages says "{count, number} 页"
+// in the language of msgs.
+func (msgs Messages) StatsPages(count int) string {
+	return Catalog.Format(msgs.locale, "statsPages", map[string]any{"count": count})
+}
+
+// StatsPagesTimedOnly says "只算有时长记录的部分"
+// in the language the app shows.
+func StatsPagesTimedOnly() string {
+	return i18n.Say(func(l string) string { return In(l).StatsPagesTimedOnly() })
+}
+
+// StatsPagesTimedOnly says "只算有时长记录的部分"
+// in the language of msgs.
+func (msgs Messages) StatsPagesTimedOnly() string {
+	return Catalog.Format(msgs.locale, "statsPagesTimedOnly", nil)
+}
+
+// StatsPerPage says "约 {count, number} 秒一页"
+// in the language the app shows.
+func StatsPerPage(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsPerPage(count) })
+}
+
+// StatsPerPage says "约 {count, number} 秒一页"
+// in the language of msgs.
+func (msgs Messages) StatsPerPage(count int) string {
+	return Catalog.Format(msgs.locale, "statsPerPage", map[string]any{"count": count})
+}
+
+// StatsPerReadingDay says "每个阅读日 {value} 话"
+// in the language the app shows.
+func StatsPerReadingDay(value string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsPerReadingDay(value) })
+}
+
+// StatsPerReadingDay says "每个阅读日 {value} 话"
+// in the language of msgs.
+func (msgs Messages) StatsPerReadingDay(value string) string {
+	return Catalog.Format(msgs.locale, "statsPerReadingDay", map[string]any{"value": value})
+}
+
+// StatsRange says "统计范围"
+// in the language the app shows.
+func StatsRange() string {
+	return i18n.Say(func(l string) string { return In(l).StatsRange() })
+}
+
+// StatsRange says "统计范围"
+// in the language of msgs.
+func (msgs Messages) StatsRange() string {
+	return Catalog.Format(msgs.locale, "statsRange", nil)
+}
+
+// StatsReadDaysLongest says "读了 {count, number} 天 · 最长连续 {longest, number} 天"
+// in the language the app shows.
+func StatsReadDaysLongest(count int, longest int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsReadDaysLongest(count, longest) })
+}
+
+// StatsReadDaysLongest says "读了 {count, number} 天 · 最长连续 {longest, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsReadDaysLongest(count int, longest int) string {
+	return Catalog.Format(msgs.locale, "statsReadDaysLongest", map[string]any{"count": count, "longest": longest})
+}
+
+// StatsSince says "{year, number, ::group-off} 年 {month, number} 月起"
+// in the language the app shows.
+func StatsSince(year int, month int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsSince(year, month) })
+}
+
+// StatsSince says "{year, number, ::group-off} 年 {month, number} 月起"
+// in the language of msgs.
+func (msgs Messages) StatsSince(year int, month int) string {
+	return Catalog.Format(msgs.locale, "statsSince", map[string]any{"year": year, "month": month})
+}
+
+// StatsStreakMonth says "连续在读 {streak, number} 天 · 本月最长 {longest, number} 天"
+// in the language the app shows.
+func StatsStreakMonth(streak int, longest int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsStreakMonth(streak, longest) })
+}
+
+// StatsStreakMonth says "连续在读 {streak, number} 天 · 本月最长 {longest, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsStreakMonth(streak int, longest int) string {
+	return Catalog.Format(msgs.locale, "statsStreakMonth", map[string]any{"streak": streak, "longest": longest})
+}
+
+// StatsThisWeek says "本周"
+// in the language the app shows.
+func StatsThisWeek() string {
+	return i18n.Say(func(l string) string { return In(l).StatsThisWeek() })
+}
+
+// StatsThisWeek says "本周"
+// in the language of msgs.
+func (msgs Messages) StatsThisWeek() string {
+	return Catalog.Format(msgs.locale, "statsThisWeek", nil)
+}
+
+// StatsTitle says "阅读统计"
+// in the language the app shows.
+func StatsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTitle() })
+}
+
+// StatsTitle says "阅读统计"
+// in the language of msgs.
+func (msgs Messages) StatsTitle() string {
+	return Catalog.Format(msgs.locale, "statsTitle", nil)
+}
+
+// StatsTop says "读得最多"
+// in the language the app shows.
+func StatsTop() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTop() })
+}
+
+// StatsTop says "读得最多"
+// in the language of msgs.
+func (msgs Messages) StatsTop() string {
+	return Catalog.Format(msgs.locale, "statsTop", nil)
+}
+
+// StatsTopByChapters says "按读完的话数"
+// in the language the app shows.
+func StatsTopByChapters() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopByChapters() })
+}
+
+// StatsTopByChapters says "按读完的话数"
+// in the language of msgs.
+func (msgs Messages) StatsTopByChapters() string {
+	return Catalog.Format(msgs.locale, "statsTopByChapters", nil)
+}
+
+// StatsTopBySource says "按来源"
+// in the language the app shows.
+func StatsTopBySource() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopBySource() })
+}
+
+// StatsTopBySource says "按来源"
+// in the language of msgs.
+func (msgs Messages) StatsTopBySource() string {
+	return Catalog.Format(msgs.locale, "statsTopBySource", nil)
+}
+
+// StatsTopByWork says "按作品合并来源"
+// in the language the app shows.
+func StatsTopByWork() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopByWork() })
+}
+
+// StatsTopByWork says "按作品合并来源"
+// in the language of msgs.
+func (msgs Messages) StatsTopByWork() string {
+	return Catalog.Format(msgs.locale, "statsTopByWork", nil)
+}
+
+// StatsTopEmpty says "这段时间没有阅读时长记录"
+// in the language the app shows.
+func StatsTopEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopEmpty() })
+}
+
+// StatsTopEmpty says "这段时间没有阅读时长记录"
+// in the language of msgs.
+func (msgs Messages) StatsTopEmpty() string {
+	return Catalog.Format(msgs.locale, "statsTopEmpty", nil)
+}
+
+// StatsTopEmptyChapters says "这段时间没有读完的话"
+// in the language the app shows.
+func StatsTopEmptyChapters() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTopEmptyChapters() })
+}
+
+// StatsTopEmptyChapters says "这段时间没有读完的话"
+// in the language of msgs.
+func (msgs Messages) StatsTopEmptyChapters() string {
+	return Catalog.Format(msgs.locale, "statsTopEmptyChapters", nil)
+}
+
+// StatsTrendAria says "{title}：{range}"
+// in the language the app shows.
+func StatsTrendAria(title string, range_ string) string {
+	return i18n.Say(func(l string) string { return In(l).StatsTrendAria(title, range_) })
+}
+
+// StatsTrendAria says "{title}：{range}"
+// in the language of msgs.
+func (msgs Messages) StatsTrendAria(title string, range_ string) string {
+	return Catalog.Format(msgs.locale, "statsTrendAria", map[string]any{"title": title, "range": range_})
+}
+
+// StatsTrendDays says "每天阅读"
+// in the language the app shows.
+func StatsTrendDays() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTrendDays() })
+}
+
+// StatsTrendDays says "每天阅读"
+// in the language of msgs.
+func (msgs Messages) StatsTrendDays() string {
+	return Catalog.Format(msgs.locale, "statsTrendDays", nil)
+}
+
+// StatsTrendMonths says "每月阅读"
+// in the language the app shows.
+func StatsTrendMonths() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTrendMonths() })
+}
+
+// StatsTrendMonths says "每月阅读"
+// in the language of msgs.
+func (msgs Messages) StatsTrendMonths() string {
+	return Catalog.Format(msgs.locale, "statsTrendMonths", nil)
+}
+
+// StatsTrendYears says "每年阅读"
+// in the language the app shows.
+func StatsTrendYears() string {
+	return i18n.Say(func(l string) string { return In(l).StatsTrendYears() })
+}
+
+// StatsTrendYears says "每年阅读"
+// in the language of msgs.
+func (msgs Messages) StatsTrendYears() string {
+	return Catalog.Format(msgs.locale, "statsTrendYears", nil)
+}
+
+// StatsUniquePages says "不重复 {count, number, ::group-off} 页"
+// in the language the app shows.
+func StatsUniquePages(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsUniquePages(count) })
+}
+
+// StatsUniquePages says "不重复 {count, number, ::group-off} 页"
+// in the language of msgs.
+func (msgs Messages) StatsUniquePages(count int) string {
+	return Catalog.Format(msgs.locale, "statsUniquePages", map[string]any{"count": count})
+}
+
+// StatsUnitHours says "小时"
+// in the language the app shows.
+func StatsUnitHours() string {
+	return i18n.Say(func(l string) string { return In(l).StatsUnitHours() })
+}
+
+// StatsUnitHours says "小时"
+// in the language of msgs.
+func (msgs Messages) StatsUnitHours() string {
+	return Catalog.Format(msgs.locale, "statsUnitHours", nil)
+}
+
+// StatsUnitMinutes says "分钟"
+// in the language the app shows.
+func StatsUnitMinutes() string {
+	return i18n.Say(func(l string) string { return In(l).StatsUnitMinutes() })
+}
+
+// StatsUnitMinutes says "分钟"
+// in the language of msgs.
+func (msgs Messages) StatsUnitMinutes() string {
+	return Catalog.Format(msgs.locale, "statsUnitMinutes", nil)
+}
+
+// StatsUnitPerChapter says "分钟/话"
+// in the language the app shows.
+func StatsUnitPerChapter() string {
+	return i18n.Say(func(l string) string { return In(l).StatsUnitPerChapter() })
+}
+
+// StatsUnitPerChapter says "分钟/话"
+// in the language of msgs.
+func (msgs Messages) StatsUnitPerChapter() string {
+	return Catalog.Format(msgs.locale, "statsUnitPerChapter", nil)
+}
+
+// StatsUntimedDays says "有 {count, number} 天没有时长记录"
+// in the language the app shows.
+func StatsUntimedDays(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsUntimedDays(count) })
+}
+
+// StatsUntimedDays says "有 {count, number} 天没有时长记录"
+// in the language of msgs.
+func (msgs Messages) StatsUntimedDays(count int) string {
+	return Catalog.Format(msgs.locale, "statsUntimedDays", map[string]any{"count": count})
+}
+
+// StatsUntimedServer says "这台服务端只记录读完的话，不记时长和页数"
+// in the language the app shows.
+func StatsUntimedServer() string {
+	return i18n.Say(func(l string) string { return In(l).StatsUntimedServer() })
+}
+
+// StatsUntimedServer says "这台服务端只记录读完的话，不记时长和页数"
+// in the language of msgs.
+func (msgs Messages) StatsUntimedServer() string {
+	return Catalog.Format(msgs.locale, "statsUntimedServer", nil)
+}
+
+// StatsWeek says "周"
+// in the language the app shows.
+func StatsWeek() string {
+	return i18n.Say(func(l string) string { return In(l).StatsWeek() })
+}
+
+// StatsWeek says "周"
+// in the language of msgs.
+func (msgs Messages) StatsWeek() string {
+	return Catalog.Format(msgs.locale, "statsWeek", nil)
+}
+
+// StatsWeekDays says "这周读了 {count, number} 天"
+// in the language the app shows.
+func StatsWeekDays(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsWeekDays(count) })
+}
+
+// StatsWeekDays says "这周读了 {count, number} 天"
+// in the language of msgs.
+func (msgs Messages) StatsWeekDays(count int) string {
+	return Catalog.Format(msgs.locale, "statsWeekDays", map[string]any{"count": count})
+}
+
+// StatsWeekOfYear says "{year, number, ::group-off} 年 {month, number} 月 {day, number} 日那周"
+// in the language the app shows.
+func StatsWeekOfYear(year int, month int, day int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsWeekOfYear(year, month, day) })
+}
+
+// StatsWeekOfYear says "{year, number, ::group-off} 年 {month, number} 月 {day, number} 日那周"
+// in the language of msgs.
+func (msgs Messages) StatsWeekOfYear(year int, month int, day int) string {
+	return Catalog.Format(msgs.locale, "statsWeekOfYear", map[string]any{"year": year, "month": month, "day": day})
+}
+
+// StatsWeekSpan says "{fromMonth, number} 月 {fromDay, number} 日 – {toMonth, number} 月 {toDay, number} 日"
+// in the language the app shows.
+func StatsWeekSpan(fromMonth int, fromDay int, toMonth int, toDay int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsWeekSpan(fromMonth, fromDay, toMonth, toDay) })
+}
+
+// StatsWeekSpan says "{fromMonth, number} 月 {fromDay, number} 日 – {toMonth, number} 月 {toDay, number} 日"
+// in the language of msgs.
+func (msgs Messages) StatsWeekSpan(fromMonth int, fromDay int, toMonth int, toDay int) string {
+	return Catalog.Format(msgs.locale, "statsWeekSpan", map[string]any{"fromMonth": fromMonth, "fromDay": fromDay, "toMonth": toMonth, "toDay": toDay})
+}
+
+// StatsWeekSpanSameMonth says "{month, number} 月 {fromDay, number} 日 – {toDay, number} 日"
+// in the language the app shows.
+func StatsWeekSpanSameMonth(month int, fromDay int, toDay int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsWeekSpanSameMonth(month, fromDay, toDay) })
+}
+
+// StatsWeekSpanSameMonth says "{month, number} 月 {fromDay, number} 日 – {toDay, number} 日"
+// in the language of msgs.
+func (msgs Messages) StatsWeekSpanSameMonth(month int, fromDay int, toDay int) string {
+	return Catalog.Format(msgs.locale, "statsWeekSpanSameMonth", map[string]any{"month": month, "fromDay": fromDay, "toDay": toDay})
+}
+
+// StatsYear says "年"
+// in the language the app shows.
+func StatsYear() string {
+	return i18n.Say(func(l string) string { return In(l).StatsYear() })
+}
+
+// StatsYear says "年"
+// in the language of msgs.
+func (msgs Messages) StatsYear() string {
+	return Catalog.Format(msgs.locale, "statsYear", nil)
+}
+
+// StatsYearLabel says "{year, number, ::group-off} 年"
+// in the language the app shows.
+func StatsYearLabel(year int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsYearLabel(year) })
+}
+
+// StatsYearLabel says "{year, number, ::group-off} 年"
+// in the language of msgs.
+func (msgs Messages) StatsYearLabel(year int) string {
+	return Catalog.Format(msgs.locale, "statsYearLabel", map[string]any{"year": year})
+}
+
+// StatsYearTick says "{year, number, ::group-off}"
+// in the language the app shows.
+func StatsYearTick(year int) string {
+	return i18n.Say(func(l string) string { return In(l).StatsYearTick(year) })
+}
+
+// StatsYearTick says "{year, number, ::group-off}"
+// in the language of msgs.
+func (msgs Messages) StatsYearTick(year int) string {
+	return Catalog.Format(msgs.locale, "statsYearTick", map[string]any{"year": year})
 }
 
 // WorkResumeUnsure says "无法自动确定下一话，请在章节列表中选择"

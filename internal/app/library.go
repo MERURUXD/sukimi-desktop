@@ -1129,6 +1129,10 @@ func (a *app) pageScrim(section string) {
 	case sectionHistory:
 		h := a.history
 		listScrim(&h.bar, &h.list)
+	case sectionStats:
+		if p := a.stats; p != nil {
+			listScrim(&p.bar, &p.list)
+		}
 	case sectionDownload:
 		q := a.downloads
 		listScrim(&q.bar, &q.list)

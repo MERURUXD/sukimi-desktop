@@ -1,0 +1,429 @@
+package app
+
+import (
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 阅读统计页的版式：页头（标题、范围、翻页），下面依次是概览、趋势，日历和排行宽时并排、窄时上下。
+const (
+	rsCardR      = 20
+	rsCardPadY   = 18
+	rsCardPadX   = 20
+	rsCardGap    = 16
+	rsSideMin    = 760 // 卡片区够宽时日历和排行并排
+	rsCalW       = 282 // 并排时日历的宽
+	rsChartH     = 160
+	rsChartLow   = 140 // 卡片窄于 700 时
+	rsChartTop   = 24  // 顶线离图顶，上面放刻度
+	rsTickH      = 18
+	rsTickGap    = 6
+	rsBarMaxW    = 40
+	rsRankRowH   = 50
+	rsRankCoverW = 30
+	rsRankCoverH = 40
+	rsStepLabelW = 132
+	rsTipW       = 220
+	rsLegend     = 10
+)
+
+func (a *app) readStatsView() {
+	p := a.openStats()
+	c := ui.Current()
+	scroll := p.list.state()
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
+	width := func() float32 {
+		if w := boxSize.Get().Width; w > 0 {
+			return w
+		}
+		return winSize.Get().Width
+	}
+	rows := []string{"head", "body"}
+	box.Children(func() {
+		list := ui.List(func() []string { return rows }, func(r string) string { return r }, func(r string, _ ui.ListRow) {
+			if r == "head" {
+				a.rsHead(p)
+				return
+			}
+			ui.DynamicOn(live(func() rsSig { return a.rsSigOf(c, p, width()) }), func(sig rsSig) {
+				a.rsBody(p, sig.w)
+			})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		p.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		p.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
+	})
+}
+
+// rsSig 涵盖正文用到的一切状态：只在它变了时重建，悬停等局部状态不被别处的刷新打断。
+type rsSig struct {
+	w       float32
+	rng     readstats.Range
+	metric  int
+	start   int64
+	today   int64
+	book    *readstats.Book
+	timed   bool
+	loading bool
+	failed  bool
+	slice   *statsSlice
+	sliceOK bool
+	sliceNG bool
+	dark    bool
+}
+
+func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, w float32) rsSig {
+	s := rsSig{
+		w: float32(math.Floor(float64(w))), rng: p.rng, metric: p.metric, start: p.period.Start.Unix(),
+		today: readstats.Midnight(a.now, a.now.Location()).Unix(), book: p.book, timed: p.timed,
+		loading: p.loading, failed: p.err != nil, dark: c.Theme().Dark,
+	}
+	if sl := p.slice(); sl != nil {
+		s.slice, s.sliceOK, s.sliceNG = sl, sl.loaded, sl.err != nil
+	}
+	return s
+}
+
+func (a *app) rsHead(p *readStatsPage) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+		pageTitle(m.StatsTitle(), "")
+		ui.Dynamic(func() {
+			sel := int(p.rng)
+			p.bar.inFlow(&p.list, "stats-ctrl", 0, func() {
+				capsuleTabs(&sel, m.StatsWeek(), m.StatsMonth(), m.StatsYear(), m.CommonAll()).Label(m.StatsRange()).Style(style.NoShrink(true)).OnChange(func() {
+					if readstats.Range(sel) == p.rng {
+						return
+					}
+					a.setStatsRange(p, readstats.Range(sel))
+					touch()
+				})
+				ui.Watch(live(func() int { return int(p.rng) }), func(v, _ int) {
+					if v != sel {
+						sel = v
+						touch()
+					}
+				})
+			}, func() { a.rsStepper(p) })
+		})
+	})
+}
+
+func (a *app) rsStepper(p *readStatsPage) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	kitIconButton(m.StatsEarlier(), iconBack, kitButtonOpts{DisabledFn: live(func() bool {
+		return p.book == nil || !p.period.HasPrev(p.book.First())
+	})}).OnClick(act(func() { a.stepStats(p, -1) }))
+	ui.Text(live(func() string { return a.rsPeriodLabel(m, p) })).Style(
+		style.Width(rsStepLabelW), style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"),
+		style.TextAlign(style.Center), style.SingleLine(true),
+	)
+	kitIconButton(m.StatsLater(), iconChevron, kitButtonOpts{DisabledFn: live(func() bool {
+		return p.book == nil || !p.period.HasNext(a.now)
+	})}).OnClick(act(func() { a.stepStats(p, 1) }))
+}
+
+func (a *app) rsPeriodLabel(m locales.Messages, p *readStatsPage) string {
+	per := p.period
+	if !p.placed {
+		per = readstats.Current(p.rng, a.now, time.Time{})
+	}
+	switch per.Range {
+	case readstats.Week:
+		if per.Contains(a.now) {
+			return m.StatsThisWeek()
+		}
+		from, to := per.Start, per.End.AddDate(0, 0, -1)
+		switch {
+		case from.Year() != a.now.Year() && to.Year() != a.now.Year():
+			return m.StatsWeekOfYear(from.Year(), int(from.Month()), from.Day())
+		case from.Month() == to.Month():
+			return m.StatsWeekSpanSameMonth(int(from.Month()), from.Day(), to.Day())
+		}
+		return m.StatsWeekSpan(int(from.Month()), from.Day(), int(to.Month()), to.Day())
+	case readstats.Month:
+		return m.StatsMonthLabel(per.Start.Year(), int(per.Start.Month()))
+	case readstats.Year:
+		return m.StatsYearLabel(per.Start.Year())
+	}
+	return m.StatsAllTime()
+}
+
+func (a *app) rsBody(p *readStatsPage, w float32) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	cw := max(w-pageLeft-shelfRight, 200)
+	ui.Column().Style(style.Padding(22, shelfRight, 40, pageLeft), style.Gap(rsCardGap)).Children(func() {
+		if p.book == nil {
+			switch {
+			case p.err != nil:
+				pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
+			default:
+				ui.Row().Style(style.Height(120), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
+			}
+			return
+		}
+		if p.err != nil {
+			pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
+		}
+		if p.book.Empty() {
+			ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), m.StatsEmptyHint()) })
+			return
+		}
+		a.rsOverview(p, cw)
+		a.rsTrend(p, cw)
+		if cw >= rsSideMin {
+			ui.Row().Style(style.Gap(rsCardGap), style.Align(style.Stretch)).Children(func() {
+				a.rsCalendar(p, rsCalW).Style(style.NoShrink(true))
+				a.rsRanking(p, cw-rsCalW-2*rsCardPadX-rsCardGap).Style(style.Grow(1), style.MinWidth(0))
+			})
+			return
+		}
+		a.rsCalendar(p, cw-2*rsCardPadX)
+		a.rsRanking(p, cw-2*rsCardPadX)
+	})
+}
+
+func rsCard(key string) ui.Element {
+	t := ui.Untrack(ui.Current().Theme)
+	return ui.Column().Key(key).Style(style.Radius(rsCardR), style.Padding(rsCardPadY, rsCardPadX), style.Background(homeCardColor(t)), style.Gap(14))
+}
+
+func rsCardHead(title, note string, right func()) {
+	ui.Row().Style(style.Height(28), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+		if note != "" {
+			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+		}
+		ui.Spacer()
+		if right != nil {
+			right()
+		}
+	})
+}
+
+// ── 概览 ───────────────────────────────────────────────────────
+
+type rsFigure struct {
+	key, label, value, unit, note string
+}
+
+// rsFigureCols 是概览一行放几项：五项放不下时分成三加二，不留一项单独一行。
+func rsFigureCols(cw float32) int {
+	if cw < 700 {
+		return 3
+	}
+	return 5
+}
+
+func (a *app) rsOverview(p *readStatsPage, cw float32) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	figs := a.rsFigures(m, p)
+	cols := rsFigureCols(cw)
+	rsCard("stats-overview").Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
+		for i := 0; i < len(figs); i += cols {
+			ui.Row().Style(style.Gap(16)).Children(func() {
+				for j := i; j < i+cols; j++ {
+					if j >= len(figs) {
+						ui.Box().Style(style.Grow(1), style.Basis(0))
+						continue
+					}
+					rsFigureView(figs[j])
+				}
+			})
+		}
+		if !p.timed {
+			ui.Text(m.StatsUntimedServer()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+		}
+	})
+}
+
+func rsFigureView(f rsFigure) {
+	label := strings.TrimSpace(f.label + " " + f.value + " " + f.unit)
+	ui.Column().Key("fig:"+f.key).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4), style.Overflow(style.Clip)).Label(label).Children(func() {
+		ui.Text(f.label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		ui.Row().Style(style.Gap(4), style.Align(style.Baseline)).Children(func() {
+			ui.Text(f.value).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			if f.unit != "" {
+				ui.Text(f.unit).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+			}
+		})
+		ui.Text(f.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.Height(16))
+	})
+}
+
+func rsDecimal(v float64) string {
+	if v >= 100 {
+		return strconv.Itoa(int(math.Round(v)))
+	}
+	return strconv.FormatFloat(math.Round(v*10)/10, 'f', 1, 64)
+}
+
+func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
+	per := p.period
+	s := p.book.Summarize(per.Start, per.End)
+	none := m.StatsNoValue()
+	dur := rsFigure{key: "time", label: m.StatsFigDuration(), value: none}
+	pages := rsFigure{key: "pages", label: m.StatsFigPages(), value: none}
+	speed := rsFigure{key: "speed", label: m.StatsFigSpeed(), value: none}
+	if p.timed {
+		dur.value, dur.unit = rsDecimal(s.Duration.Hours()), m.StatsUnitHours()
+		if s.Duration < time.Hour {
+			dur.value, dur.unit = strconv.Itoa(int(math.Round(s.Duration.Minutes()))), m.StatsUnitMinutes()
+		}
+		pages.value, pages.unit = strconv.Itoa(s.Pages), m.StatsPageUnit(s.Pages)
+		switch {
+		case s.UntimedDays > 0:
+			dur.note = m.StatsUntimedDays(s.UntimedDays)
+			pages.note = m.StatsPagesTimedOnly()
+		default:
+			dur.note = a.rsCompare(m, p, s.Duration)
+			if sl := p.slice(); sl != nil && sl.loaded && sl.unique > 0 {
+				pages.note = m.StatsUniquePages(sl.unique)
+			}
+		}
+		if per := s.PerChapter(); per > 0 {
+			speed.value, speed.unit = rsDecimal(per.Minutes()), m.StatsUnitPerChapter()
+			if pp := s.PerPage(); pp > 0 {
+				speed.note = m.StatsPerPage(int(math.Round(pp.Seconds())))
+			}
+		}
+	}
+	if per.Range == readstats.All && dur.note == "" {
+		if f := p.book.First(); !f.IsZero() {
+			dur.note = m.StatsSince(f.Year(), int(f.Month()))
+		}
+	}
+	done := rsFigure{key: "done", label: m.StatsFigChapters(), value: strconv.Itoa(s.Chapters), unit: m.HomeStatsChapterUnit(s.Chapters)}
+	if s.ReadDays > 0 {
+		done.note = m.StatsPerReadingDay(rsDecimal(float64(s.Chapters) / float64(s.ReadDays)))
+	}
+	days := rsFigure{key: "days", label: m.StatsFigDays(), value: strconv.Itoa(s.ReadDays), unit: m.HomeStatsDayUnit(s.ReadDays)}
+	switch {
+	case per.Range == readstats.All:
+		days.note = m.StatsLongestRun(p.book.Longest(per.Start, per.End))
+	case per.Contains(a.now):
+		days.note = m.StatsElapsed(per.Elapsed(a.now))
+	default:
+		days.note = m.StatsOfDays(per.Days())
+	}
+	return []rsFigure{dur, done, days, pages, speed}
+}
+
+// rsCompare 和前一段比时长：这段还没过完时比前一段的同样天数。
+func (a *app) rsCompare(m locales.Messages, p *readStatsPage, cur time.Duration) string {
+	per := p.period
+	from, to, ok := per.Compare(a.now)
+	if !ok {
+		return ""
+	}
+	// 那段还没开始记录：没有可比的
+	if f := p.book.First(); f.IsZero() || !f.Before(to) {
+		return ""
+	}
+	prev := p.book.Summarize(from, to)
+	if prev.UntimedDays > 0 && prev.Duration == 0 {
+		return ""
+	}
+	soFar := per.Contains(a.now)
+	var base string
+	switch per.Range {
+	case readstats.Week:
+		base = m.StatsBaseWeek()
+		if soFar {
+			base = m.StatsBaseWeekSoFar()
+		}
+	case readstats.Month:
+		base = m.StatsBaseMonth(int(from.Month()))
+		if soFar {
+			base = m.StatsBaseMonthSoFar(int(from.Month()))
+		}
+	default:
+		base = m.StatsBaseYear(from.Year())
+		if soFar {
+			base = m.StatsBaseYearSoFar(from.Year())
+		}
+	}
+	d := cur - prev.Duration
+	abs := d
+	if abs < 0 {
+		abs = -abs
+	}
+	if abs < 3*time.Minute {
+		return m.StatsCompareSame(base)
+	}
+	amount := m.StatsAmountMinutes(int(math.Round(abs.Minutes())))
+	if abs >= time.Hour {
+		amount = m.StatsAmountHours(rsDecimal(abs.Hours()))
+	}
+	if d > 0 {
+		return m.StatsCompareMore(base, amount)
+	}
+	return m.StatsCompareLess(base, amount)
+}
+
+// rsDuration 写成「1 小时 5 分」；不到一分钟也记一分钟。
+func rsDuration(m locales.Messages, d time.Duration) string {
+	mins := int(math.Round(d.Minutes()))
+	if d > 0 {
+		mins = max(mins, 1)
+	}
+	h, mm := mins/60, mins%60
+	switch {
+	case h > 0 && mm > 0:
+		return m.StatsDurationHM(h, mm)
+	case h > 0:
+		return m.StatsDurationH(h)
+	}
+	return m.StatsDurationM(mm)
+}
+
+// readStatsBar 是页头滚走后浮起的小岛：范围、前后翻页和回到顶部。
+func (a *app) readStatsBar() {
+	p := a.stats
+	if p == nil {
+		return
+	}
+	floatIslandLive("stats-island", live(func() bool { return p.bar.stuck(&p.list) }), func() { a.readStatsIsland(p) })
+}
+
+func (a *app) readStatsIsland(p *readStatsPage) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	labels := []string{m.StatsWeek(), m.StatsMonth(), m.StatsYear(), m.CommonAll()}
+	a.islandChoiceButtonLive("stats-range", m.StatsRange(),
+		func() string { return labels[min(max(int(p.rng), 0), len(labels)-1)] },
+		func() []menuChoice {
+			items := make([]menuChoice, len(labels))
+			for i, label := range labels {
+				r := readstats.Range(i)
+				items[i] = menuChoice{label: label, on: p.rng == r, do: func() {
+					if r != p.rng {
+						a.setStatsRange(p, r)
+					}
+				}}
+			}
+			return items
+		})
+	barIcon(m.StatsEarlier(), iconBack, 15, false).OnClick(act(func() { a.stepStats(p, -1) }))
+	barIcon(m.StatsLater(), iconChevron, 15, false).OnClick(act(func() { a.stepStats(p, 1) }))
+	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
+}

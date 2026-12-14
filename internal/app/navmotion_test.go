@@ -20,6 +20,7 @@ var navMotionRefs = []struct {
 	{motionLibrary, iconLibrary},
 	{motionUpdates, iconUpdates},
 	{motionHistory, iconHistory},
+	{motionStats, iconStats},
 	{motionBrowse, iconBrowse},
 	{motionDownloads, iconDownloads},
 	{motionSettings, iconSettings},
@@ -121,26 +122,26 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(time.Second)
-	rest = navIconCrop(t, h, zh.NavBrowse())
+	rest = navIconCrop(t, h, zh.NavStats())
 	h.tt.Key(0, ui.KeyDown)
-	h.until("换到浏览", func() bool { return h.a.section == sectionBrowse })
+	h.until("换到统计", func() bool { return h.a.section == sectionStats })
 	h.tt.Advance(120 * time.Millisecond)
-	if diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())) == 0 {
-		t.Error("方向键换到浏览，图标没动")
+	if diffStrokes(rest, navIconCrop(t, h, zh.NavStats())) == 0 {
+		t.Error("方向键换到统计，图标没动")
 	}
 	h.tt.Advance(1300 * time.Millisecond)
-	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())); d > 0 {
+	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavStats())); d > 0 {
 		t.Errorf("换栏的动效播完，图标笔画和原样差 %d 个像素", d)
 	}
 
 	// 播到一半打开减少动态效果，立即回到原样
-	rest = navIconCrop(t, h, zh.NavDownloads())
+	rest = navIconCrop(t, h, zh.NavBrowse())
 	h.tt.Key(0, ui.KeyDown)
-	h.until("换到下载", func() bool { return h.a.section == sectionDownload })
+	h.until("换到浏览", func() bool { return h.a.section == sectionBrowse })
 	h.tt.Advance(100 * time.Millisecond)
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
-	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavDownloads())); d > 0 {
+	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())); d > 0 {
 		t.Errorf("播到一半打开减少动态效果，图标笔画和原样差 %d 个像素", d)
 	}
 }
@@ -156,7 +157,7 @@ func TestNavGlyphClickSelectsItem(t *testing.T) {
 }
 
 func TestNavMotionHasKubaiEffects(t *testing.T) {
-	for _, m := range []*navMotion{motionHome, motionLibrary, motionUpdates, motionHistory, motionBrowse, motionDownloads, motionSettings} {
+	for _, m := range []*navMotion{motionHome, motionLibrary, motionUpdates, motionHistory, motionStats, motionBrowse, motionDownloads, motionSettings} {
 		if m.whole == nil || m.icon == nil || m.motion == nil || !m.motion.HasEffects() {
 			t.Fatalf("侧栏图标动效未正确初始化：%+v", m)
 		}

@@ -1,0 +1,297 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
+)
+
+// 阅读统计页：服务端按天给的时长、读完和页数一次取全，各段的汇总、柱子和日历都在本地算；
+// 「读得最多」和不重复页数要按段另取。不记时长的服务端（Suwayomi、旧 Shiki）退回按历史里的
+// 最后阅读时间数读完的话。
+
+const (
+	statsTopN = 5
+	// 回到统计页时隔了这么久才重取，免得来回切栏时反复请求
+	statsRefresh = 30 * time.Second
+)
+
+type readStatsPage struct {
+	rng    readstats.Range
+	metric int // 0 时长 1 话数 2 页数
+	period readstats.Period
+	placed bool // period 已按第一次取到的记录定下
+
+	book     *readstats.Book
+	timed    bool        // 服务端记了时长和页
+	reads    []statsRead // 不记时长时用的历史
+	loading  bool
+	err      error
+	loadedAt time.Time
+	gen      int
+
+	slices map[statsSpan]*statsSlice
+
+	list legacyListState
+	bar  pageBar
+}
+
+type statsSpan struct {
+	rng   readstats.Range
+	start int64
+}
+
+// statsSlice 是一段里要另取的：排行、不重复页数。
+type statsSlice struct {
+	top     []statsRank
+	byWork  bool
+	unique  int
+	loading bool
+	loaded  bool
+	err     error
+}
+
+type statsRank struct {
+	m        *manga
+	duration time.Duration
+	chapters int
+}
+
+type statsRead struct {
+	manga        int
+	title, cover string
+	source       string
+	at           int64
+	read         bool
+}
+
+func (a *app) openStats() *readStatsPage {
+	p := a.stats
+	if p == nil {
+		p = &readStatsPage{rng: readstats.Week}
+		a.stats = p
+	}
+	if !p.loading && (p.book == nil || a.now.Sub(p.loadedAt) >= statsRefresh) {
+		a.loadStatsBook(p)
+	}
+	return p
+}
+
+func (a *app) statsOffset() time.Duration {
+	_, off := a.now.Zone()
+	return time.Duration(off) * time.Second
+}
+
+// loadStatsBook 取全部的按天记录；取到后重取当前这段的排行。
+func (a *app) loadStatsBook(p *readStatsPage) {
+	p.gen++
+	gen := p.gen
+	p.loading = true
+	s, ctx := a.conn, a.sessionCtx
+	off, loc := a.statsOffset(), a.now.Location()
+	a.later(func() func() {
+		var rep backend.StatsReport
+		var reads []statsRead
+		var err error
+		timed := false
+		if rs, ok := s.(backend.ReadingStats); ok {
+			rep, err = rs.ReadingStats(ctx, backend.StatsQuery{Offset: off, Top: 1})
+			timed = err == nil
+			if errors.Is(err, backend.ErrNotSupported) {
+				err = nil
+			}
+		}
+		if !timed && err == nil {
+			reads, err = statsHistory(ctx, s)
+		}
+		return func() {
+			if gen != p.gen {
+				return
+			}
+			p.loading = false
+			p.loadedAt = a.now
+			if err != nil {
+				p.err = err
+				return
+			}
+			p.err = nil
+			p.timed, p.reads = timed, reads
+			if timed {
+				p.book = readstats.NewBook(rep.Days, loc)
+			} else {
+				p.book = readstats.NewBook(statsReadDays(reads, loc), loc)
+			}
+			// 全部时间的起止跟着记录和今天走：取回更早的记录、跨了年都要重算
+			if !p.placed || p.period.Range == readstats.All {
+				p.period = readstats.Current(p.rng, a.now, p.book.First())
+				p.placed = true
+			}
+			p.slices = nil
+			a.loadStatsSlice(p)
+		}
+	})
+}
+
+// statsHistory 翻完全部历史：没有阅读会话的服务端只有每话最后一次阅读的时间。
+func statsHistory(ctx context.Context, s backend.Conn) ([]statsRead, error) {
+	var out []statsRead
+	for cursor := ""; ; {
+		page, err := s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: statsPage})
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range page.Items {
+			if !home.Visible(n.Chapter.LastReadAt, n.Chapter.HiddenAt) {
+				continue
+			}
+			out = append(out, statsRead{manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, at: n.Chapter.LastReadAt, read: n.Chapter.Read})
+		}
+		if page.Next == "" {
+			return out, nil
+		}
+		if len(page.Items) == 0 {
+			return nil, errStatsIncomplete
+		}
+		cursor = page.Next
+	}
+}
+
+// statsReadDays 把读完的话按最后阅读那天归天，没有时长和页。
+func statsReadDays(reads []statsRead, loc *time.Location) []backend.StatsDay {
+	count := map[time.Time]int{}
+	for _, r := range reads {
+		if r.read && r.at > 0 {
+			count[readstats.Midnight(time.Unix(r.at, 0).In(loc), loc)]++
+		}
+	}
+	out := make([]backend.StatsDay, 0, len(count))
+	for d, n := range count {
+		out = append(out, backend.StatsDay{Date: d, Chapters: n})
+	}
+	return out
+}
+
+func (p *readStatsPage) key() statsSpan { return statsSpan{p.period.Range, p.period.Start.Unix()} }
+
+func (p *readStatsPage) slice() *statsSlice { return p.slices[p.key()] }
+
+// loadStatsSlice 取当前这段的排行；同一段取过就不再取。
+func (a *app) loadStatsSlice(p *readStatsPage) {
+	if !p.placed {
+		return
+	}
+	k := p.key()
+	if p.slices == nil {
+		p.slices = map[statsSpan]*statsSlice{}
+	}
+	if sl := p.slices[k]; sl != nil && (sl.loaded || sl.loading) {
+		return
+	}
+	sl := &statsSlice{}
+	p.slices[k] = sl
+	per := p.period
+	if !p.timed {
+		a.rankReads(p, sl, per)
+		return
+	}
+	rs, ok := a.conn.(backend.ReadingStats)
+	if !ok {
+		sl.loaded = true
+		return
+	}
+	sl.loading = true
+	gen := p.gen
+	ctx, off := a.sessionCtx, a.statsOffset()
+	a.later(func() func() {
+		rep, err := rs.ReadingStats(ctx, backend.StatsQuery{Since: per.Start, Until: per.End, Offset: off, Top: statsTopN})
+		return func() {
+			if gen != p.gen || p.slices[k] != sl {
+				return
+			}
+			sl.loading = false
+			if err != nil {
+				sl.err = err
+				return
+			}
+			sl.err, sl.loaded = nil, true
+			sl.unique, sl.byWork = rep.UniquePages, rep.ByWork
+			for _, w := range rep.Top {
+				m := a.laterRef(libraryManga(w.Manga))
+				sl.top = append(sl.top, statsRank{m: m, duration: w.Duration})
+			}
+			a.startCoverWorkers()
+		}
+	})
+}
+
+// rankReads 按这段里读完的话数排，没有时长可排。
+func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) {
+	from, to := per.Start.Unix(), per.End.Unix()
+	count := map[int]int{}
+	first := map[int]statsRead{}
+	for _, r := range p.reads {
+		if !r.read || r.at < from || r.at >= to {
+			continue
+		}
+		if count[r.manga] == 0 {
+			first[r.manga] = r
+		}
+		count[r.manga]++
+	}
+	ids := make([]int, 0, len(count))
+	for id := range count {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(x, y int) int {
+		if count[x] != count[y] {
+			return count[y] - count[x]
+		}
+		return x - y
+	})
+	for _, id := range ids[:min(len(ids), statsTopN)] {
+		r := first[id]
+		sl.top = append(sl.top, statsRank{m: a.strayFrom(a.mangaRef(id, r.title, r.cover), r.source), chapters: count[id]})
+	}
+	sl.loaded = true
+}
+
+// 换范围时落到含今天的那段；翻页时不越过最早的记录和今天。
+func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
+	if p.rng == r {
+		return
+	}
+	p.rng = r
+	var first time.Time
+	if p.book != nil {
+		first = p.book.First()
+	}
+	p.period = readstats.Current(r, a.now, first)
+	a.loadStatsSlice(p)
+}
+
+func (a *app) stepStats(p *readStatsPage, dir int) {
+	if p.book == nil {
+		return
+	}
+	if dir < 0 && !p.period.HasPrev(p.book.First()) || dir > 0 && !p.period.HasNext(a.now) {
+		return
+	}
+	p.period = p.period.Step(dir)
+	a.loadStatsSlice(p)
+}
+
+func (a *app) retryStats(p *readStatsPage) {
+	if p.book == nil || p.err != nil {
+		a.loadStatsBook(p)
+		return
+	}
+	if sl := p.slice(); sl != nil && sl.err != nil {
+		delete(p.slices, p.key())
+		a.loadStatsSlice(p)
+	}
+}

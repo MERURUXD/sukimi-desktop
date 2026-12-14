@@ -121,6 +121,7 @@ var (
 	iconLibrary   = registerLineIcon("library", lineicon.VariantOutline)
 	iconUpdates   = registerLineIcon("bell", lineicon.VariantOutline)
 	iconHistory   = registerLineIcon("history", lineicon.VariantOutline)
+	iconStats     = registerLineIcon("chart-bar", lineicon.VariantOutline)
 	iconBrowse    = registerLineIcon("compass", lineicon.VariantOutline)
 	iconDownloads = registerLineIcon("download", lineicon.VariantOutline)
 	iconSettings  = registerLineIcon("settings", lineicon.VariantOutline)
