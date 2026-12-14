@@ -82,7 +82,7 @@ func TestNSFWFromDetailMoreMenuShowsReason(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailMoreActions())
-	h.click(zh.LibraryUnmarkNSFWCategory())
+	h.click(zh.LibraryMarkNSFW())
 	h.until("单独放行", func() bool {
 		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)))
 		return v == "0" && !h.a.isNSFW(h.a.mangaByID(1))

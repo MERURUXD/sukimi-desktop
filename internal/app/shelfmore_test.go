@@ -154,6 +154,7 @@ func TestShelfTileMenu(t *testing.T) {
 	if !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
 		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
 	}
+	h.click(zh.LibraryOrganize())
 	h.click(zh.LibrarySelect())
 	h.until("进多选并选上这部", func() bool {
 		return h.a.picking && h.a.picked[3] && h.tt.HasText(zh.LibrarySelectedCount(1, zh.LibraryUnitTitle()))

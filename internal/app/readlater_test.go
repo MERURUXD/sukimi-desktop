@@ -89,7 +89,10 @@ func TestLaterToggleFromDetail(t *testing.T) {
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("加入时间写成了 %q，网页版要整数秒", value)
 	}
-	h.click(zh.LibraryRemoveFromLater())
+	if !h.tt.Checked(zh.LibraryReadLater()) {
+		t.Fatal("已加入稍后再看，菜单里没打勾")
+	}
+	h.click(zh.LibraryReadLater())
 	h.until("移出稍后再看", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(1))
 		return !ok && !h.a.isLater(1)
@@ -143,17 +146,20 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	for _, label := range []string{zh.LibraryAddToLibrary(), zh.LibraryRemoveFromLater()} {
+	for _, label := range []string{zh.LibraryAddToLibrary(), zh.LibraryReadLater()} {
 		if !h.tt.HasText(label) {
 			t.Fatalf("右键菜单没有 %q：%q", label, h.tt.Texts())
 		}
+	}
+	if !h.tt.Checked(zh.LibraryReadLater()) {
+		t.Fatal("稍后再看里的作品，菜单里没打勾")
 	}
 	for _, label := range []string{zh.LibraryRemoveFromLibrary(), zh.LibraryEditCategories(), zh.LibraryMarkAllRead()} {
 		if h.tt.HasText(label) {
 			t.Fatalf("不在书库的作品右键出现了 %q", label)
 		}
 	}
-	h.click(zh.LibraryRemoveFromLater())
+	h.click(zh.LibraryReadLater())
 	h.until("移出", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(9))
 		return !ok && h.tt.HasText(zh.LibraryNoLibrary())

@@ -933,7 +933,7 @@ func groupSources(u *updates, g []int) []string {
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
 	c := ui.Current()
 	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
-		return append([]menuItem{{label: locales.In(c.Locale()).UpdatesViewDetails(), do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
+		return append([]menuItem{detailItem(locales.In(c.Locale()).UpdatesViewDetails(), func() { a.openDetailFrom(m, sectionUpdate) })}, a.markMenuItems(m.id)...)
 	})
 }
 

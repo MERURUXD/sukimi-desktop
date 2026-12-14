@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"image"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,10 +83,11 @@ func changedPixels(a, b *image.RGBA) (n int) {
 	return n
 }
 
-// 浮层只经定了键的 openDialog 和 popMorph 打开。
+// 浮层只经定了键的 openDialog、popMorph 和右键菜单的 popPanel（二级菜单挂在父菜单项上）打开。
 func TestOverlaysAreKeyed(t *testing.T) {
 	// 1.0 的弹出层是 AttachTo，不再有 Popover。
-	entry := map[string]string{"DialogBase": "openDialog", "Dialog": "openDialog", "Modal": "openDialog", "PopoverBase": "popMorph", "Popover": "popMorph", "AttachTo": "popMorph"}
+	entry := map[string][]string{"DialogBase": {"openDialog"}, "Dialog": {"openDialog"}, "Modal": {"openDialog"},
+		"PopoverBase": {"popMorph"}, "Popover": {"popMorph"}, "AttachTo": {"popMorph", "popPanel"}}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -113,19 +115,19 @@ func TestOverlaysAreKeyed(t *testing.T) {
 				}
 				pkg, ok := sel.X.(*ast.Ident)
 				want := entry[sel.Sel.Name]
-				if !ok || pkg.Name != "ui" || want == "" {
+				if !ok || pkg.Name != "ui" || want == nil {
 					return true
 				}
-				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == want {
+				if fn, ok := decl.(*ast.FuncDecl); ok && slices.Contains(want, fn.Name.Name) {
 					seen++
 				} else {
-					t.Errorf("%s 直接调用 ui.%s，请经 %s 打开", fset.Position(call.Pos()), sel.Sel.Name, want)
+					t.Errorf("%s 直接调用 ui.%s，请经 %s 打开", fset.Position(call.Pos()), sel.Sel.Name, strings.Join(want, " 或 "))
 				}
 				return true
 			})
 		}
 	}
-	if seen != 2 {
-		t.Errorf("openDialog 和 popMorph 里应各有一处浮层调用，实有 %d 处", seen)
+	if seen != 3 {
+		t.Errorf("openDialog、popMorph 和 popPanel 里应各有一处浮层调用，实有 %d 处", seen)
 	}
 }

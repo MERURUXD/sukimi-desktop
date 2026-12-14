@@ -134,12 +134,6 @@ func heroOnTint(t *ui.Theme) style.Color {
 // 迁移必须从书库内的作品发起，非书库作品不显示。
 func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Messages) []menuItem {
 	items := a.laterMenuItem(d.m.id)
-	for i := range items {
-		items[i].icon = iconClockPlus
-		if a.isLater(d.m.id) {
-			items[i].icon = iconClockCheck
-		}
-	}
 	if d.work != nil && d.work.supported {
 		items = append(items, menuItem{label: m.WorkSources(), icon: iconLink, do: func() { a.openWorkSources(d) }})
 	}

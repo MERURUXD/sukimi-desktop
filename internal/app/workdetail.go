@@ -119,6 +119,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 				return
 			}
 			defer a.resumeCheck()
+			defer a.resumeDetail(d)
 			w.loading, w.loadErr = false, err
 			if !membershipKnown {
 				w.supported = w.supported || supported
@@ -628,12 +629,12 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		more.OnClick(act(func() {
 			var items []menuItem
 			if !missing && sum.ID != w.work.PrimaryMangaID {
-				items = append(items, menuItem{label: m.WorkMakePrimary(), do: func() { a.preferWorkSource(d, sum.ID) }})
+				items = append(items, menuItem{label: m.WorkMakePrimary(), icon: iconPin, do: func() { a.preferWorkSource(d, sum.ID) }})
 			}
 			if !missing {
-				items = append(items, menuItem{label: m.WorkReadThisSource(), do: func() { a.readWorkSource(d, sum) }})
+				items = append(items, menuItem{label: m.WorkReadThisSource(), icon: iconPlay, do: func() { a.readWorkSource(d, sum) }})
 			}
-			items = append(items, menuItem{label: m.WorkUnlinkSource(), danger: true, do: func() { a.unlinkWorkSource(d, sum.ID, 0) }})
+			items = append(items, menuItem{label: m.WorkUnlinkSource(), icon: iconLink, danger: true, do: func() { a.unlinkWorkSource(d, sum.ID, 0) }})
 			a.openMenuBelow(more, "work-source-"+strconv.Itoa(sum.ID), m.WorkSourceActions(name), items)
 		}))
 	})

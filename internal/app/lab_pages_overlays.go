@@ -118,6 +118,11 @@ func (l *labState) overlaysPage() {
 				l.host.openMenuBelow(ctxArea, "lab-ctx", m.LabOvOpenContext(), []menuItem{
 					{label: m.CommonViewDetails(), icon: iconArrowUpRight, do: act(func() { l.logEvent("ContextMenu → Open") })},
 					{label: m.UpdatesMarkRead(), icon: iconCheckAll, do: act(func() { l.logEvent("ContextMenu → Mark read") })},
+					{label: m.LibraryFavorite(), icon: iconStarFill, on: true, do: act(func() { l.logEvent("ContextMenu → Favorite") })},
+					{label: m.LibraryOrganize(), icon: iconMore, sub: []menuItem{
+						{label: m.LibraryShelve(), icon: iconArchive, do: act(func() { l.logEvent("ContextMenu → Organize → Shelve") })},
+						{label: m.LibraryMarkNSFW(), hint: m.LibraryNSFWFromCategory(), icon: iconEyeOff, on: true, do: act(func() { l.logEvent("ContextMenu → Organize → NSFW") })},
+					}},
 					{separator: true},
 					{label: m.SettingsActionDelete(), icon: iconTrash, danger: true, do: act(func() { l.logEvent("ContextMenu → Delete") })},
 				})

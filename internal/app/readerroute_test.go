@@ -543,6 +543,22 @@ func TestDetailResumeFillsGap(t *testing.T) {
 	}
 }
 
+// 从右键菜单「继续阅读」同详情主按钮：跨来源续读，补读 B 的第 10 话，不在 A 里自己找下一话。
+func TestMenuResumeFollowsWork(t *testing.T) {
+	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
+	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
+	u.readThroughOnly("第9话")
+	act(u.a.closeDetail)()
+	u.settle()
+	act(func() {
+		m := u.a.mangaByID(u.ids[0])
+		u.a.resumeItem(m, func() *detail { return u.a.openDetail(m) }).do()
+	})()
+	u.until("补读 B 的第 10 话", func() bool {
+		return u.reading(1, "第 10 话", 1) && u.tt.HasText(zh.ReaderRouteFilled("纸上书店"))
+	})
+}
+
 // readThroughOnly 读完 A 的 name 这一话（写下读完）就退出阅读器，回到详情，不接着读下一话。
 func (u *unifiedHarness) readThroughOnly(name string) {
 	u.t.Helper()

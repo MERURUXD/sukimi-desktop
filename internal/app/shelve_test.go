@@ -43,7 +43,10 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 		t.Fatal("搁置分类出现在分类列表里")
 	}
 	h.click(zh.DetailMoreActions())
-	h.click(zh.LibraryUnshelve())
+	if !h.tt.Checked(zh.LibraryShelve()) {
+		t.Fatal("已搁置，菜单里没打勾")
+	}
+	h.click(zh.LibraryShelve())
 	h.until("取消搁置", func() bool { return !h.a.isShelved(1) && !h.a.libraryWriting })
 	if got := h.fake.MangaCategories(1); !slices.Equal(got, []int{1}) {
 		t.Fatalf("取消后作品 1 的分类：%v", got)

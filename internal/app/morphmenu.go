@@ -145,7 +145,7 @@ func menuChoices(items []menuItem) []menuChoice {
 			gap = true
 			continue
 		}
-		out = append(out, menuChoice{label: it.label, icon: it.icon, danger: it.danger, gap: gap, do: it.do})
+		out = append(out, menuChoice{label: it.label, hint: it.hint, icon: it.icon, danger: it.danger, on: it.on, gap: gap, do: it.do})
 		gap = false
 	}
 	return out

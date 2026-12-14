@@ -64,7 +64,7 @@ func TestPilotOverlays(t *testing.T) {
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 
-	// 1. 右键菜单：右键打开、方向键下移到第二项并回车执行
+	// 1. 右键菜单：鼠标打开时不预先高亮，方向键两下到第二项并回车执行
 	if err := tt.RightClick("目标行"); err != nil {
 		t.Fatalf("右键目标行: %v", err)
 	}
@@ -72,6 +72,7 @@ func TestPilotOverlays(t *testing.T) {
 	if !tt.HasText("第一项") || !tt.HasText("危险项") {
 		t.Fatalf("右键菜单未显示：%q", tt.Texts())
 	}
+	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(150 * time.Millisecond)

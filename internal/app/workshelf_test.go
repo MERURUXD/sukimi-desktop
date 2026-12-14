@@ -372,3 +372,95 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 		t.Fatal(lib, err)
 	}
 }
+
+// 多来源作品卡的右键菜单与单来源同一套，另有「作品来源」；按话去重的下载在统一章节规则接上之前不列。
+func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第%d话", 1, 2)},
+	))
+	act(u.a.closeDetail)()
+	act(u.a.loadLibrary)()
+	u.until("书库作品卡", func() bool {
+		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
+	})
+	u.settle()
+	if err := u.tt.RightClick("潮汐"); err != nil {
+		t.Fatal(err)
+	}
+	u.tt.Frame()
+	for _, label := range []string{zh.LibraryOpenDetails(), zh.WorkSources(), zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+		if !u.tt.HasText(label) {
+			t.Fatalf("作品卡菜单缺少 %q：%q", label, u.tt.Texts())
+		}
+	}
+	if !slices.ContainsFunc([]string{zh.LibraryContinueReading(), zh.LibraryStartFirstChapter(), zh.LibraryReadAgain()}, u.tt.HasText) {
+		t.Fatalf("作品卡菜单缺少继续阅读：%q", u.tt.Texts())
+	}
+	if err := u.tt.Hover(zh.LibraryOrganize()); err != nil {
+		t.Fatal(err)
+	}
+	u.tt.Frame()
+	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
+		if !u.tt.HasText(label) {
+			t.Fatalf("整理里缺少 %q：%q", label, u.tt.Texts())
+		}
+	}
+	if u.tt.HasText(zh.LibraryDownloadUnread()) {
+		t.Fatal("多来源作品不应逐来源下载未读")
+	}
+	u.click(zh.WorkSources())
+	u.until("作品来源浮层", func() bool {
+		return u.a.shownDetail() != nil && u.a.shownDetail().work != nil && u.a.shownDetail().work.open
+	})
+}
+
+// 服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作：它们会退回只动首选来源。
+func TestWorkCardMenuWithoutEditor(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	var labels []string
+	act(func() {
+		m := &manga{id: 1, title: "潮汐", work: &shelfWork{Work: backend.Work{ID: 8, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
+		h.a.mangas = []*manga{m}
+		h.a.shelfWorks = map[int]*manga{1: m, 2: m}
+		h.a.workEditor = nil
+		for _, it := range h.a.tileMenu(m) {
+			labels = append(labels, it.label)
+		}
+	})()
+	for _, banned := range []string{zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+		if slices.Contains(labels, banned) {
+			t.Fatalf("没有 workEditor 时不该列 %q：%q", banned, labels)
+		}
+	}
+	if !slices.Contains(labels, zh.WorkSources()) || !slices.Contains(labels, zh.LibraryOpenDetails()) {
+		t.Fatalf("应仍有作品来源与打开详情：%q", labels)
+	}
+}
+
+// 首选来源没收藏、只收藏了别的成员时，作品卡仍算在书库里：有「作品来源」，没有「加入书库」。
+func TestWorkCardMenuUncollectedPrimary(t *testing.T) {
+	for _, editor := range []bool{false, true} {
+		h := newHarness(t, "NONE", nil, "")
+		var labels []string
+		act(func() {
+			card := &manga{id: 1, title: "潮汐", work: &shelfWork{Work: backend.Work{ID: 8, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
+			h.a.mangas = []*manga{{id: 2, title: "潮汐 重制"}}
+			h.a.shelfWorks = map[int]*manga{1: card, 2: card}
+			h.a.workEditor = nil
+			if editor {
+				h.a.workEditor = nopWorkEditor{}
+			}
+			for _, it := range h.a.tileMenu(card) {
+				labels = append(labels, it.label)
+			}
+		})()
+		if !slices.Contains(labels, zh.WorkSources()) || slices.Contains(labels, zh.LibraryAddToLibrary()) {
+			t.Fatalf("editor=%v：首选没收藏的作品卡应按书库里的作品列：%q", editor, labels)
+		}
+	}
+}
+
+type nopWorkEditor struct{}
+
+func (nopWorkEditor) EditWorkLibrary(context.Context, backend.WorkLibraryEdit) error { return nil }

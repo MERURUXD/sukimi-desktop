@@ -316,22 +316,22 @@ func (a *app) writeNSFWWhole(key string, value *string, what nsfwWholeKind) {
 
 func (a *app) nsfwKeyPending(key string) bool { return a.marks.pending[key] }
 
-// 源于分类或来源时，点击将写入作品放行覆盖。
+// 标记来自分类或来源时右侧注明出处，点击将写入作品放行覆盖。
 func (a *app) nsfwMenuItem(m *manga) []menuItem {
 	if !a.marksReady(marks.NSFW) || !a.nsfwKnown() {
 		return nil
 	}
 	messages := a.messages()
-	label, icon, want := messages.LibraryMarkNSFW(), iconEyeOff, true
-	switch a.nsfwReason(m) {
-	case marks.NSFWManual:
-		label, icon, want = messages.LibraryUnmarkNSFW(), iconEye, false
+	reason := a.nsfwReason(m)
+	hint := ""
+	switch reason {
 	case marks.NSFWCategory:
-		label, icon, want = messages.LibraryUnmarkNSFWCategory(), iconEye, false
+		hint = messages.LibraryNSFWFromCategory()
 	case marks.NSFWSource:
-		label, icon, want = messages.LibraryUnmarkNSFWSource(), iconEye, false
+		hint = messages.LibraryNSFWFromSource()
 	}
-	return []menuItem{{label: label, icon: icon, do: func() { a.setNSFW([]*manga{m}, want) }}}
+	on := reason != marks.NotNSFW
+	return []menuItem{{label: messages.LibraryMarkNSFW(), hint: hint, icon: iconEyeOff, on: on, do: func() { a.setNSFW([]*manga{m}, !on) }}}
 }
 
 func (a *app) allNSFW(ms []*manga) bool {

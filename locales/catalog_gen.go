@@ -10727,6 +10727,42 @@ func (msgs Messages) LibraryMarkNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryMarkNSFW", nil)
 }
 
+// LibraryNSFWFromCategory says "来自分类"
+// in the language the app shows.
+func LibraryNSFWFromCategory() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryNSFWFromCategory() })
+}
+
+// LibraryNSFWFromCategory says "来自分类"
+// in the language of msgs.
+func (msgs Messages) LibraryNSFWFromCategory() string {
+	return Catalog.Format(msgs.locale, "libraryNSFWFromCategory", nil)
+}
+
+// LibraryNSFWFromSource says "来自来源"
+// in the language the app shows.
+func LibraryNSFWFromSource() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryNSFWFromSource() })
+}
+
+// LibraryNSFWFromSource says "来自来源"
+// in the language of msgs.
+func (msgs Messages) LibraryNSFWFromSource() string {
+	return Catalog.Format(msgs.locale, "libraryNSFWFromSource", nil)
+}
+
+// LibraryOrganize says "整理"
+// in the language the app shows.
+func LibraryOrganize() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryOrganize() })
+}
+
+// LibraryOrganize says "整理"
+// in the language of msgs.
+func (msgs Messages) LibraryOrganize() string {
+	return Catalog.Format(msgs.locale, "libraryOrganize", nil)
+}
+
 // LibraryMissingCategories says "服务端未返回分类列表"
 // in the language the app shows.
 func LibraryMissingCategories() string {
@@ -11985,30 +12021,6 @@ func LibraryUnmarkNSFW() string {
 // in the language of msgs.
 func (msgs Messages) LibraryUnmarkNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryUnmarkNSFW", nil)
-}
-
-// LibraryUnmarkNSFWCategory says "取消 NSFW（来自分类）"
-// in the language the app shows.
-func LibraryUnmarkNSFWCategory() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryUnmarkNSFWCategory() })
-}
-
-// LibraryUnmarkNSFWCategory says "取消 NSFW（来自分类）"
-// in the language of msgs.
-func (msgs Messages) LibraryUnmarkNSFWCategory() string {
-	return Catalog.Format(msgs.locale, "libraryUnmarkNSFWCategory", nil)
-}
-
-// LibraryUnmarkNSFWSource says "取消 NSFW（来自来源）"
-// in the language the app shows.
-func LibraryUnmarkNSFWSource() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryUnmarkNSFWSource() })
-}
-
-// LibraryUnmarkNSFWSource says "取消 NSFW（来自来源）"
-// in the language of msgs.
-func (msgs Messages) LibraryUnmarkNSFWSource() string {
-	return Catalog.Format(msgs.locale, "libraryUnmarkNSFWSource", nil)
 }
 
 // LibraryUnreadChapters says "{count} 话未读"

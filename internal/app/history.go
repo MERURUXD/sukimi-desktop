@@ -418,11 +418,11 @@ func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time
 		menuOpen := a.rowMenuOpen(slot)
 		a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {
 			items := []menuItem{
-				{label: msg.CommonContinueReading(), do: func() { a.readFromHistory(h, r) }},
-				{label: msg.CommonViewDetails(), do: func() { a.openDetailFrom(m, sectionHistory) }},
+				{label: msg.CommonContinueReading(), icon: iconPlay, do: func() { a.readFromHistory(h, r) }},
+				detailItem(msg.CommonViewDetails(), func() { a.openDetailFrom(m, sectionHistory) }),
 			}
 			return append(append(items, a.markMenuItems(r.manga)...),
-				menuItem{separator: true}, menuItem{label: msg.HistoryHide(), danger: true, do: func() { a.hideHistory(h, *r, now) }})
+				menuItem{separator: true}, menuItem{label: msg.HistoryHide(), icon: iconTrash, danger: true, do: func() { a.hideHistory(h, *r, now) }})
 		})
 		row.OnHover(hov.Set)
 		row.Style(style.Background(func() style.Color {

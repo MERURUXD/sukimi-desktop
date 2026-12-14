@@ -681,20 +681,20 @@ func (a *app) homeCardMenu(p *homePage, m homeModule, i, n int) []menuItem {
 	}
 	var items []menuItem
 	if len(m.styles) > 1 {
-		items = append(items, menuItem{label: msgs.HomeEditWidget(), do: func() { p.openSheet(m.id) }})
+		items = append(items, menuItem{label: msgs.HomeEditWidget(), icon: iconPencil, do: func() { p.openSheet(m.id) }})
 	}
-	items = append(items, menuItem{label: size, do: func() { a.toggleHomeSpan(m.id) }})
+	items = append(items, menuItem{label: size, icon: iconLabGrid, do: func() { a.toggleHomeSpan(m.id) }})
 	if i > 0 {
-		items = append(items, menuItem{label: msgs.HomeMoveEarlier(), do: func() { a.homeMove(m.id, -1) }})
+		items = append(items, menuItem{label: msgs.HomeMoveEarlier(), icon: iconArrowUp, do: func() { a.homeMove(m.id, -1) }})
 	}
 	if i < n-1 {
-		items = append(items, menuItem{label: msgs.HomeMoveLater(), do: func() { a.homeMove(m.id, 1) }})
+		items = append(items, menuItem{label: msgs.HomeMoveLater(), icon: iconArrowDown, do: func() { a.homeMove(m.id, 1) }})
 	}
 	if !p.editing {
-		items = append(items, menuItem{label: msgs.HomeEdit(), do: p.toggleHomeEdit})
+		items = append(items, menuItem{label: msgs.HomeEdit(), icon: iconSettings2, do: p.toggleHomeEdit})
 	}
 	return append(items, menuItem{separator: true},
-		menuItem{label: msgs.HomeRemoveFromHome(), danger: true, do: func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }})
+		menuItem{label: msgs.HomeRemoveFromHome(), icon: iconTrash, danger: true, do: func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }})
 }
 
 const (
