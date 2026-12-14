@@ -87,11 +87,11 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 				}
 			})
 		})
-		a.rsChart(m, buckets, metric, top, axis, h, ink, m.StatsTrendAria(title, a.rsPeriodLabel(m, p)))
+		a.rsChart(m, per.Range, buckets, metric, top, axis, h, ink, m.StatsTrendAria(title, a.rsPeriodLabel(m, p)))
 	})
 }
 
-func (a *app) rsChart(m locales.Messages, buckets []readstats.Bucket, metric int, top float64, axis string, h float32, ink statsInk, aria string) {
+func (a *app) rsChart(m locales.Messages, rng readstats.Range, buckets []readstats.Bucket, metric int, top float64, axis string, h float32, ink statsInk, aria string) {
 	n := len(buckets)
 	if n == 0 {
 		return
@@ -173,7 +173,7 @@ func (a *app) rsChart(m locales.Messages, buckets []readstats.Bucket, metric int
 			}
 			sw := slot(w)
 			for i, b := range buckets {
-				label, ok := rsTick(m, b, i, n)
+				label, ok := rsTick(m, rng, b, i, n)
 				if !ok {
 					continue
 				}
@@ -210,17 +210,17 @@ func rsHatch(pt *ui.Painter, r ui.Rect, radius float32, line, fill style.Color) 
 	})
 }
 
-// rsTick 是第 i 根柱子下的刻度：周标星期，月标 1、8、15、22 和月底，年标 1、4、7、10、12 月，全部标年份。
-func rsTick(m locales.Messages, b readstats.Bucket, i, n int) (string, bool) {
-	switch {
-	case n == 7:
+// rsTick 是第 i 根柱子下的刻度：周标星期，月标 1、8、15、22 和月底，年标 1、4、7、10、12 月，全部标年份（多于十年时隔几年标一个）。
+func rsTick(m locales.Messages, rng readstats.Range, b readstats.Bucket, i, n int) (string, bool) {
+	switch rng {
+	case readstats.Week:
 		return m.HomeWeekdayNarrow(b.Start), true
-	case n <= 12 && n > 7:
-		mo := int(b.Start.Month())
-		return m.HomeMonthShort(mo), mo == 1 || mo == 4 || mo == 7 || mo == 10 || mo == 12
-	case n > 12 && b.Start.Month() == b.End.AddDate(0, 0, -1).Month() && b.End.Sub(b.Start) < 48*time.Hour:
+	case readstats.Month:
 		d := b.Start.Day()
 		return m.StatsDayTick(d), d == 1 || d == 8 || d == 15 || d == 22 || i == n-1
+	case readstats.Year:
+		mo := int(b.Start.Month())
+		return m.HomeMonthShort(mo), mo == 1 || mo == 4 || mo == 7 || mo == 10 || mo == 12
 	}
 	every := max(1, (n+9)/10)
 	return m.StatsYearTick(b.Start.Year()), i%every == 0 || i == n-1

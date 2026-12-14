@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 	"github.com/egoist/mygo/style"
 )
 
@@ -86,6 +87,16 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if len(top) != 2 || top[0].chapters != 2 || top[1].chapters != 1 {
 		t.Fatalf("本周排行 %+v", top)
 	}
+	// 书库外的作品也带着图源，按图源设的 NSFW 才遮得住封面
+	act(func() {
+		at := p.period.Start.Add(time.Hour).Unix()
+		stray := &readStatsPage{reads: []statsRead{{manga: 99999, title: "书库外", source: "77", at: at, read: true}}}
+		sl := &statsSlice{}
+		h.a.rankReads(stray, sl, p.period)
+		if len(sl.top) != 1 || sl.top[0].m.source != "77" {
+			t.Errorf("书库外的排行 %+v", sl.top)
+		}
+	})()
 	if s := p.book.Summarize(p.period.Start, p.period.End); s.Chapters != 3 || s.ReadDays != 3 {
 		t.Fatalf("本周 %+v（今天 %v）", s, now)
 	}
@@ -98,5 +109,34 @@ func TestStatsPageFromHistory(t *testing.T) {
 	h.until("全部", h.readStatsLoaded)
 	if !h.tt.HasText(zh.StatsMonthCells()) {
 		t.Errorf("全部没有月格说明；界面文字 %q", h.tt.Texts())
+	}
+	// 重取后全部时间的起止按记录和今天重算，不沿用上次的
+	want := p.period
+	act(func() {
+		p.period.Start, p.period.End = want.End, want.End.AddDate(1, 0, 0)
+		h.a.loadStatsBook(p)
+	})()
+	h.until("重取", h.readStatsLoaded)
+	if !p.period.Start.Equal(want.Start) || !p.period.End.Equal(want.End) {
+		t.Errorf("重取后全部时间 %v–%v，想要 %v–%v", p.period.Start, p.period.End, want.Start, want.End)
+	}
+}
+
+// 全部时间的柱子每根一年，不论几年都标年份，不会因为根数凑巧被当成星期或月份。
+func TestStatsTicksFollowRange(t *testing.T) {
+	for _, years := range []int{7, 9, 12} {
+		start := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		for i := range years {
+			b := readstats.Bucket{Start: start.AddDate(i, 0, 0), End: start.AddDate(i+1, 0, 0)}
+			got, ok := rsTick(zh, readstats.All, b, i, years)
+			// 多于十年时隔着标
+			if want := zh.StatsYearTick(2020 + i); got != want || ok != (years <= 10 || i%2 == 0 || i == years-1) {
+				t.Errorf("%d 年里第 %d 根：%q %v，想要 %q", years, i, got, ok, want)
+			}
+		}
+	}
+	feb := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	if got, _ := rsTick(zh, readstats.Year, readstats.Bucket{Start: feb, End: feb.AddDate(0, 1, 0)}, 1, 12); got != zh.HomeMonthShort(2) {
+		t.Errorf("年里的二月标成 %q", got)
 	}
 }

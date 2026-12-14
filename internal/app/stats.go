@@ -65,6 +65,7 @@ type statsRank struct {
 type statsRead struct {
 	manga        int
 	title, cover string
+	source       string
 	at           int64
 	read         bool
 }
@@ -125,7 +126,8 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			} else {
 				p.book = readstats.NewBook(statsReadDays(reads, loc), loc)
 			}
-			if !p.placed {
+			// 全部时间的起止跟着记录和今天走：取回更早的记录、跨了年都要重算
+			if !p.placed || p.period.Range == readstats.All {
 				p.period = readstats.Current(p.rng, a.now, p.book.First())
 				p.placed = true
 			}
@@ -147,7 +149,7 @@ func statsHistory(ctx context.Context, s backend.Conn) ([]statsRead, error) {
 			if !home.Visible(n.Chapter.LastReadAt, n.Chapter.HiddenAt) {
 				continue
 			}
-			out = append(out, statsRead{manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, at: n.Chapter.LastReadAt, read: n.Chapter.Read})
+			out = append(out, statsRead{manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, at: n.Chapter.LastReadAt, read: n.Chapter.Read})
 		}
 		if page.Next == "" {
 			return out, nil
@@ -253,7 +255,7 @@ func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) 
 	})
 	for _, id := range ids[:min(len(ids), statsTopN)] {
 		r := first[id]
-		sl.top = append(sl.top, statsRank{m: a.mangaRef(id, r.title, r.cover), chapters: count[id]})
+		sl.top = append(sl.top, statsRank{m: a.strayFrom(a.mangaRef(id, r.title, r.cover), r.source), chapters: count[id]})
 	}
 	sl.loaded = true
 }
