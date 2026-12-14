@@ -34,6 +34,7 @@ const (
 	sectionLib      = "library"
 	sectionUpdate   = "updates"
 	sectionHistory  = "history"
+	sectionStats    = "stats"
 	sectionBrowse   = "browse"
 	sectionDownload = "downloads"
 	sectionSettings = "settings"
@@ -130,6 +131,7 @@ type app struct {
 	job                                *updateJob
 	updates                            *updates
 	history                            *history
+	stats                              *readStatsPage
 	homePage                           *homePage
 	browse                             *browse
 	search                             *search
@@ -312,6 +314,7 @@ func (a *app) resetSession() {
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	a.stats = nil
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
@@ -638,6 +641,8 @@ func (a *app) mainView() {
 					a.settingsView()
 				case sectionHistory:
 					a.historyView()
+				case sectionStats:
+					a.readStatsView()
 				case sectionBrowse:
 					a.browseView()
 				case sectionSearch:
@@ -673,6 +678,8 @@ func (a *app) mainView() {
 				a.updatesBar()
 			case sectionHistory:
 				a.historyBar()
+			case sectionStats:
+				a.readStatsBar()
 			case sectionBrowse:
 				a.browseBar()
 			case sectionSearch:

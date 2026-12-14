@@ -21,6 +21,7 @@ var navItems = []navItem{
 	{sectionLib, locales.Messages.NavLibrary, motionLibrary},
 	{sectionUpdate, locales.Messages.NavUpdates, motionUpdates},
 	{sectionHistory, locales.Messages.NavHistory, motionHistory},
+	{sectionStats, locales.Messages.NavStats, motionStats},
 	{sectionBrowse, locales.Messages.NavBrowse, motionBrowse},
 	{sectionDownload, locales.Messages.NavDownloads, motionDownloads},
 }

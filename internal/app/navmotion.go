@@ -35,6 +35,7 @@ var (
 	motionLibrary   = makeNavMotion(iconLibrary)
 	motionUpdates   = makeNavMotion(iconUpdates)
 	motionHistory   = makeNavMotion(iconHistory)
+	motionStats     = makeNavMotion(iconStats)
 	motionBrowse    = makeNavMotion(iconBrowse)
 	motionDownloads = makeNavMotion(iconDownloads)
 	motionSettings  = makeNavMotion(iconSettings)
