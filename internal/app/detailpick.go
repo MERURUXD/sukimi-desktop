@@ -160,13 +160,13 @@ func (a *app) lineMenuItems(d *detail, key lineKey, m locales.Messages) []menuIt
 	items := []menuItem{}
 	if len(s.read) > 0 {
 		ids := s.read
-		items = append(items, menuItem{label: m.DetailMarkRead(), do: func() { a.markIDs(d, ids, true) }})
+		items = append(items, menuItem{label: m.DetailMarkRead(), icon: iconCheck, do: func() { a.markIDs(d, ids, true) }})
 	} else {
 		ids, label := s.unread, m.DetailMarkUnread()
 		if len(ids) > 1 {
 			label = m.DetailMarkUnreadVersions(len(ids))
 		}
-		items = append(items, menuItem{label: label, do: func() { a.markIDs(d, ids, false) }})
+		items = append(items, menuItem{label: label, icon: iconCircle, do: func() { a.markIDs(d, ids, false) }})
 	}
 	if through := v.through(key); len(through) > 1 {
 		ptrs := make([]*chapterLine, len(through))
@@ -174,7 +174,7 @@ func (a *app) lineMenuItems(d *detail, key lineKey, m locales.Messages) []menuIt
 			ptrs[k] = &through[k]
 		}
 		ids := a.scopeOf(v, ptrs).read
-		items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: func() { a.markIDs(d, ids, true) }})
+		items = append(items, menuItem{label: m.DetailMarkThroughRead(), icon: iconCheckAll, do: func() { a.markIDs(d, ids, true) }})
 	}
 	return append(items, a.keepItems(d, s, m)...)
 }
@@ -187,9 +187,9 @@ func (a *app) chapterMenuItems(d *detail, id int, m locales.Messages) []menuItem
 	}
 	v := a.chapterView(d)
 	s := a.scopeOf(v, []*chapterLine{{versions: []chapterLoc{loc}}})
-	items := []menuItem{{label: m.DetailMarkRead(), do: func() { a.markIDs(d, []int{id}, true) }}}
+	items := []menuItem{{label: m.DetailMarkRead(), icon: iconCheck, do: func() { a.markIDs(d, []int{id}, true) }}}
 	if ch := loc.ch(); ch.read {
-		items[0] = menuItem{label: m.DetailMarkUnread(), do: func() { a.markIDs(d, []int{id}, false) }}
+		items[0] = menuItem{label: m.DetailMarkUnread(), icon: iconCircle, do: func() { a.markIDs(d, []int{id}, false) }}
 	}
 	return append(items, a.keepItems(d, s, m)...)
 }
@@ -199,24 +199,24 @@ func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 	var items []menuItem
 	switch {
 	case a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...)):
-		items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
+		items = append(items, menuItem{label: m.DetailSavingChapterBookmark(), icon: iconBookmark})
 	case s.allBookmarked:
 		ids := s.unbookmark
-		items = append(items, menuItem{label: m.DetailRemoveChapterBookmark(), do: func() { a.setChapterBookmarks(d, a.locsOf(d, ids), false) }})
+		items = append(items, menuItem{label: m.DetailRemoveChapterBookmark(), icon: iconBookmark, do: func() { a.setChapterBookmarks(d, a.locsOf(d, ids), false) }})
 	default:
 		ids := s.bookmark
-		items = append(items, menuItem{label: m.DetailAddChapterBookmark(), do: func() { a.setChapterBookmarks(d, a.locsOf(d, ids), true) }})
+		items = append(items, menuItem{label: m.DetailAddChapterBookmark(), icon: iconBookmarkOutline, do: func() { a.setChapterBookmarks(d, a.locsOf(d, ids), true) }})
 	}
 	switch {
 	case a.off == nil:
 	case s.anyOfflineWait:
-		items = append(items, menuItem{label: m.DetailSavingLocallyBusy()})
+		items = append(items, menuItem{label: m.DetailSavingLocallyBusy(), icon: iconOffline})
 	case s.allStored:
 		ids := s.stored
-		items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline(ids) }})
+		items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), icon: iconTrash, do: func() { a.deleteOffline(ids) }})
 	default:
 		ids := s.save
-		items = append(items, menuItem{label: m.DetailSaveLocally(), do: func() { a.saveOfflineLocs(a.locsOf(d, ids)) }})
+		items = append(items, menuItem{label: m.DetailSaveLocally(), icon: iconOffline, do: func() { a.saveOfflineLocs(a.locsOf(d, ids)) }})
 	}
 	return items
 }

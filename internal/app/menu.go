@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -21,23 +22,25 @@ type popMenu struct {
 	ox, oy     float32 // 缩放动画原点（窗口坐标）
 	width      float32
 	alignRight bool
+	// keyboard：用键盘打开，一开就高亮第一项；用鼠标打开时不预先高亮，免得第一项的图标一开就播动效
+	keyboard bool
+	child    *popMenu // 开着的二级菜单
+	childOf  int      // child 由哪一项展开
+	leave    uint64   // 指针移到别的项后延迟收起二级菜单，序号变了就作废
+	// highlight 高亮第 i 项（含画面），菜单画出来后才有：指针移进二级菜单时父菜单要回到展开它的那一项
+	highlight func(i int)
 }
 
 // separator 仅占位留白，按设计约定不画分隔线。
 type menuItem struct {
 	label     string
+	hint      string // 右侧的弱化小注
 	danger    bool
 	separator bool
-	icon      *ui.SVG // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
+	on        bool       // 开关类操作此刻是开着的：右侧打勾
+	icon      *ui.SVG    // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
+	sub       []menuItem // 二级菜单；有它时 do 不用
 	do        func()
-}
-
-// 清除图标避免无图标菜单多出空白列。
-func withoutIcons(items []menuItem) []menuItem {
-	for i := range items {
-		items[i].icon = nil
-	}
-	return items
 }
 
 // 右键菜单、选项菜单与阅读器换话菜单共用；比例照网页版 .opt 菜单（外 24、内边距 12、项 12）。
@@ -49,16 +52,28 @@ const (
 	menuItemH = 36
 	menuRowX  = 12 // 菜单项左右内边距与图标文字间距
 	menuIconW = 15
+	menuMarkW = 13 // 右侧的勾与二级菜单箭头
 	menuMaxH  = 360
 	popMenuW  = 220
+	// subLeave 是指针移到别的项后二级菜单还留多久：斜着移向二级菜单时会擦过下面的项
+	subLeave = 300 * time.Millisecond
 )
 
 // setMenu 打开右键菜单。没有可选项时不开：开着的菜单会压住提示条，
 // 而空菜单没有面板，点外面和 Esc 都关不掉它。
 func (a *app) setMenu(m *popMenu) {
 	if len(m.items) > 0 {
+		m.childOf = -1
+		m.hi = -1
+		if m.keyboard {
+			m.hi = firstChoosable(m.items)
+		}
 		a.menu = m
 	}
+}
+
+func firstChoosable(items []menuItem) int {
+	return slices.IndexFunc(items, func(it menuItem) bool { return !it.separator })
 }
 
 func (a *app) openMenuAtPoint(at ui.Point, key any, label string, items []menuItem) {
@@ -68,7 +83,7 @@ func (a *app) openMenuAtPoint(at ui.Point, key any, label string, items []menuIt
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
 	b := e.Bounds()
 	x, y := b.X+60, b.Y+b.H-8
-	a.setMenu(&popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y})
+	a.setMenu(&popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y, keyboard: byKey})
 }
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
@@ -110,135 +125,228 @@ func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuIt
 func (a *app) menuView(w, h float32) {
 	c := ui.Current()
 	winSize := c.Size()
+	// 开着的时候窗口可能缩小，避让边缘要跟着窗口尺寸重算
+	bounds := func() (float32, float32) {
+		if sz := winSize.Get(); sz.Width > 0 && sz.Height > 0 {
+			return sz.Width, sz.Height
+		}
+		return w, h
+	}
 	ui.DynamicOn(live(func() *popMenu { return a.menu }), func(m *popMenu) {
 		if m == nil {
 			return
 		}
-		t := ui.Untrack(c.Theme)
-		closeMenu := act(func() { a.menu = nil })
-		choosable := func(i int) bool { return i >= 0 && i < len(m.items) && !m.items[i].separator }
-		initHi := m.hi
-		if !choosable(initHi) {
-			initHi = -1
-			for i := range m.items {
-				if choosable(i) {
-					initHi = i
-					break
-				}
-			}
-		}
-		m.hi = initHi
-		hi := ui.NewSignal(initHi)
-		step := func(d int) {
-			cur := hi.Peek()
-			for k := 1; k <= len(m.items); k++ {
-				i := ((cur+d*k)%len(m.items) + len(m.items)) % len(m.items)
-				if choosable(i) {
-					m.hi = i
-					hi.Set(i)
-					return
-				}
-			}
-		}
-		runItem := act1(func(it menuItem) {
-			a.menu = nil
-			if it.do != nil {
-				it.do()
+		ui.Overlay(func() { a.popPanel(m, nil, bounds) })
+	})
+}
+
+// popPanel 画一层菜单。二级菜单作为附着在父面板里的浮层画：在它上面按下不算按在父面板外面。
+func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	closeAll := act(func() { a.menu = nil })
+	closeSelf := closeAll
+	if parent != nil {
+		closeSelf = act(func() {
+			if parent.child == m {
+				parent.child, parent.childOf = nil, -1
 			}
 		})
-		tall := float32(2 * menuPad)
-		iconed := slices.ContainsFunc(m.items, func(it menuItem) bool { return it.icon != nil })
-		for _, it := range m.items {
+	}
+	choosable := func(i int) bool { return i >= 0 && i < len(m.items) && !m.items[i].separator }
+	hi := ui.NewSignal(m.hi)
+	setHi := func(i int) {
+		m.hi = i
+		hi.Set(i)
+	}
+	m.highlight = setHi
+	step := func(d int) {
+		n := len(m.items)
+		cur := hi.Peek()
+		if cur < 0 && d < 0 {
+			cur = n
+		}
+		for k := 1; k <= n; k++ {
+			i := ((cur+d*k)%n + n) % n
+			if choosable(i) {
+				setHi(i)
+				return
+			}
+		}
+	}
+	tall := float32(2 * menuPad)
+	iconed := slices.ContainsFunc(m.items, func(it menuItem) bool { return it.icon != nil })
+	for _, it := range m.items {
+		if it.separator {
+			tall += 8
+		} else {
+			tall += menuItemH
+		}
+	}
+	if m.width == 0 {
+		m.width = menuWidth(m.items)
+	}
+	place := func() style.Attr {
+		bw, bh := bounds()
+		width := m.width
+		if bw > 2*edge {
+			width = min(width, bw-2*edge)
+		}
+		x, y := m.x, m.y
+		if m.alignRight {
+			x -= width
+		}
+		if bw > 0 {
+			x = max(edge, min(x, bw-width-edge))
+		}
+		if bh > 0 {
+			y = max(edge, min(y, bh-tall-edge))
+		}
+		return style.Of(style.Left(x), style.Top(y), style.Width(width), style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)))
+	}
+	// openSub 展开第 i 项的二级菜单，挂在这一项旁边（见下面的 AttachTo）。
+	openSub := func(i int, byKey bool) {
+		if m.child != nil && m.childOf == i {
+			return
+		}
+		sub := &popMenu{label: m.items[i].label, items: m.items[i].sub, childOf: -1, hi: -1, keyboard: byKey}
+		if byKey {
+			sub.hi = firstChoosable(sub.items)
+		}
+		m.child, m.childOf = sub, i
+		m.leave++
+	}
+	runItem := act1(func(it menuItem) {
+		a.menu = nil
+		if it.do != nil {
+			it.do()
+		}
+	})
+	key := "popmenu"
+	if parent != nil {
+		key = "popmenu-sub"
+	}
+	panel := ui.Column().Key(key).Label(m.label).AutoFocus().Style(style.Padding(menuPad-1), style.Radius(menuR))
+	if parent == nil {
+		panel.Style(style.Position(style.Absolute), style.Dynamic(place))
+	} else {
+		// 上移一个内边距，第一项与展开它的那一项对齐
+		panel.Style(style.Width(m.width), style.Margin(-menuPad, 0, 0, 0))
+	}
+	panelGlass(panel)
+	popIn(panel, menuEnterScale, 0, menuExit)
+	panel.OnShortcut(0, ui.KeyEscape, closeSelf)
+	panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
+	panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
+	if parent != nil {
+		panel.OnShortcut(0, ui.KeyLeft, closeSelf)
+		// 指针回到二级菜单上：取消收起，父菜单仍高亮展开它的那一项
+		panel.OnHover(func(in bool) {
+			if in {
+				parent.leave++
+				if parent.childOf >= 0 && parent.highlight != nil {
+					parent.highlight(parent.childOf)
+				}
+			}
+		})
+	} else {
+		panel.OnPressOutside(closeAll)
+	}
+	items := make([]ui.Element, len(m.items))
+	enter := func(byKey bool) {
+		idx := hi.Peek()
+		switch {
+		case !choosable(idx):
+		case m.items[idx].sub != nil:
+			openSub(idx, byKey)
+		default:
+			runItem(m.items[idx])
+		}
+	}
+	panel.OnShortcut(0, ui.KeyEnter, act(func() { enter(true) }))
+	panel.OnShortcut(0, ui.KeyRight, act(func() {
+		if idx := hi.Peek(); choosable(idx) && m.items[idx].sub != nil {
+			openSub(idx, true)
+		}
+	}))
+	panel.Children(func() {
+		for i, it := range m.items {
+			i, it := i, it
 			if it.separator {
-				tall += 8
-			} else {
-				tall += menuItemH
+				ui.Box().Style(style.Height(8))
+				continue
 			}
-		}
-		if m.width == 0 {
-			m.width = menuWidth(m.items)
-		}
-		// 开着的时候窗口可能缩小，避让边缘要跟着窗口尺寸重算
-		place := func() style.Attr {
-			bw, bh := w, h
-			if sz := winSize.Get(); sz.Width > 0 && sz.Height > 0 {
-				bw, bh = sz.Width, sz.Height
+			fg := style.Palette.Text
+			if it.danger {
+				fg = dangerText(t)
 			}
-			width := m.width
-			if bw > 2*edge {
-				width = min(width, bw-2*edge)
-			}
-			x, y := m.x, m.y
-			if m.alignRight {
-				x -= width
-			}
-			if bw > 0 {
-				x = max(edge, min(x, bw-width-edge))
-			}
-			if bh > 0 {
-				y = max(edge, min(y, bh-tall-edge))
-			}
-			return style.Of(style.Left(x), style.Top(y), style.Width(width), style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)))
-		}
-		ui.Overlay(func() {
-			panel := ui.Column().Key("popmenu").Label(m.label).AutoFocus().Style(
-				style.Position(style.Absolute), style.Padding(menuPad-1), style.Radius(menuR), style.Dynamic(place),
+			hov := ui.NewSignal(false)
+			item := ui.ButtonBase().Key(i).Label(it.label).Checked(it.on).Style(
+				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+				style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start),
 			)
-			panelGlass(panel)
-			popIn(panel, menuEnterScale, 0, menuExit)
-			panel.OnShortcut(0, ui.KeyEscape, closeMenu)
-			panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
-			panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-			panel.OnShortcut(0, ui.KeyEnter, func() {
-				if idx := hi.Peek(); choosable(idx) {
-					runItem(m.items[idx])
+			items[i] = item
+			item.OnHover(func(in bool) {
+				hov.Set(in)
+				if !in {
+					return
+				}
+				setHi(i)
+				switch {
+				case it.sub != nil:
+					openSub(i, false)
+					touch()
+				case m.child != nil:
+					m.leave++
+					seq := m.leave
+					c.After(subLeave, act(func() {
+						if m.leave == seq && m.child != nil && m.hi != m.childOf {
+							m.child, m.childOf = nil, -1
+						}
+					}))
 				}
 			})
-			panel.OnPressOutside(closeMenu)
-			panel.Children(func() {
-				for i, it := range m.items {
-					i, it := i, it
-					if it.separator {
-						ui.Box().Style(style.Height(8))
-						continue
-					}
-					fg := style.Palette.Text
-					if it.danger {
-						fg = dangerText(t)
-					}
-					hov := ui.NewSignal(false)
-					item := ui.ButtonBase().Key(i).Label(it.label).Style(
-						style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
-						style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start),
-					)
-					item.OnHover(func(in bool) {
-						hov.Set(in)
-						if in {
-							m.hi = i
-							hi.Set(i)
-						}
-					})
-					item.OnClick(func() { runItem(it) })
-					item.Children(func() {
-						ui.Show(func() bool { return hi.Get() == i }, func() {
-							rowSlide(m, style.RGBA(128, 128, 128, 0.16), menuItemR)
-						})
-						if iconed {
-							menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
-						}
-						if it.danger {
-							ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
-						} else {
-							glassText(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
-						}
-					})
+			item.OnClick(act(func() {
+				setHi(i)
+				enter(false)
+			}))
+			item.Children(func() {
+				ui.Show(func() bool { return hi.Get() == i }, func() {
+					rowSlide(m, style.RGBA(128, 128, 128, 0.16), menuItemR)
+				})
+				if iconed {
+					menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
 				}
+				label := style.Of(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
+				if it.danger {
+					ui.Text(it.label).Style(label)
+				} else {
+					glassText(it.label).Style(label)
+				}
+				if it.hint != "" {
+					ui.Text(it.hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				}
+				switch {
+				case it.sub != nil:
+					ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+				case it.on:
+					ui.Icon(iconCheck).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true))
+				}
+			})
+		}
+		// 挂在展开它的那一项上：在二级菜单里按下不算按在父菜单外面；右边放不下时框架翻到左边
+		ui.DynamicOn(live(func() *popMenu { return m.child }), func(sub *popMenu) {
+			if sub == nil || m.childOf < 0 || m.childOf >= len(items) {
+				return
+			}
+			ui.AttachTo(items[m.childOf], ui.Placement{Side: ui.SideRight, Offset: menuPad, EdgeMargin: edge}, func(ui.Element) {
+				a.popPanel(sub, m, bounds)
 			})
 		})
 	})
 }
 
-// menuWidth 取能放下最长一项的宽度，不小于 popMenuW。
+// menuWidth 取能放下最长一项（连同右侧的小注、勾或箭头）的宽度，不小于 popMenuW。
 func menuWidth(items []menuItem) float32 {
 	padding := float32(2*menuPad + 2*menuRowX)
 	if slices.ContainsFunc(items, func(it menuItem) bool { return it.icon != nil }) {
@@ -250,8 +358,14 @@ func menuWidth(items []menuItem) float32 {
 		if it.separator {
 			continue
 		}
-		textWidth := shapeText(it.label, attr, 0).Width
-		width = max(width, textWidth+padding)
+		w := shapeText(it.label, attr, 0).Width + padding
+		if it.hint != "" {
+			w += menuRowX + shapeText(it.hint, attr, 0).Width
+		}
+		if it.on || it.sub != nil {
+			w += menuRowX + menuMarkW
+		}
+		width = max(width, w)
 	}
 	return width
 }

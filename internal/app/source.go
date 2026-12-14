@@ -519,21 +519,20 @@ func (a *app) sourceTools(p *sourcePage) {
 }
 
 func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {
-	items := []menuItem{{label: msgs.BrowseAddToLibrary(), do: func() { a.startLibraryAdd(m) }}}
-	if inLib {
-		remove := msgs.BrowseRemoveFromLibrary()
-		if a.removalConfirmed([]int{m.id}) {
-			remove = msgs.BrowseConfirmRemoveFromLibrary()
-		}
-		items = []menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}
+	items := []menuItem{detailItem(msgs.BrowseOpenDetails(), func() { a.openDetailFrom(m, a.section) })}
+	if !inLib {
+		items = append(items, menuItem{label: msgs.BrowseAddToLibrary(), icon: iconPlus, do: func() { a.startLibraryAdd(m) }})
 	}
+	items = append(items, menuItem{separator: true})
 	items = append(items, a.favoriteMenuItem(m.id)...)
-	if inLib {
-		if a.libraryCard(m.id) != nil {
-			items = append(items, menuItem{label: msgs.LibraryEditCategories(), do: func() { a.openCategorySheet([]int{m.id}) }})
-		}
-		items = append(items, withoutIcons(a.shelveMenuItem(m.id))...)
-	}
 	items = append(items, a.laterMenuItem(m.id)...)
-	return append(items, menuItem{label: msgs.BrowseOpenDetails(), do: func() { a.openDetailFrom(m, a.section) }})
+	if !inLib {
+		return items
+	}
+	if a.libraryCard(m.id) != nil {
+		items = append(items, a.categoriesItem([]int{m.id}))
+	}
+	items = append(items, a.shelveMenuItem(m.id)...)
+	return append(items, menuItem{separator: true},
+		a.removeItem([]int{m.id}, msgs.BrowseRemoveFromLibrary(), msgs.BrowseConfirmRemoveFromLibrary()))
 }

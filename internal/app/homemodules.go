@@ -299,14 +299,6 @@ func homeTileMarks(x homeTile) {
 	}
 }
 
-func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
-	items := []menuItem{{label: a.messages().HomeOpenDetails(), do: open}}
-	if more := append(a.laterMenuItem(m.id), withoutIcons(a.nsfwMenuItem(m))...); len(more) > 0 {
-		items = append(append(items, menuItem{separator: true}), more...)
-	}
-	return items
-}
-
 // 排除已搁置作品和要隐藏的 NSFW 作品。
 func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 	if a.homeHidePending() {

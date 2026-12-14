@@ -179,6 +179,7 @@ func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
+	h.click(zh.LibraryOrganize())
 	h.click(zh.LibraryDownloadUnread())
 	waitDownload(h, zh.DownloadsCommandUnreadSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1004, 1002, 1003}) {

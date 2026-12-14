@@ -262,10 +262,10 @@ func (a *app) laterMenuItem(id int) []menuItem {
 	if !a.marksReady(marks.Later) {
 		return nil
 	}
-	m := a.messages()
-	label := m.LibraryReadLater()
-	if a.isLater(id) {
-		label = m.LibraryRemoveFromLater()
+	on := a.isLater(id)
+	icon := iconClockPlus
+	if on {
+		icon = iconClockCheck
 	}
-	return []menuItem{{label: label, do: func() { a.toggleLater(id) }}}
+	return []menuItem{{label: a.messages().LibraryReadLater(), icon: icon, on: on, do: func() { a.toggleLater(id) }}}
 }

@@ -140,21 +140,11 @@ func (a *app) favoriteMenuItem(id int) []menuItem {
 		return nil
 	}
 	on := a.isFavorite(id)
-	messages := a.messages()
-	label := messages.LibraryFavorite()
+	icon := iconStar
 	if on {
-		label = messages.LibraryUnfavorite()
+		icon = iconStarFill
 	}
-	return []menuItem{{label: label, do: func() { a.setFavorites([]int{id}, !on) }}}
-}
-
-// markMenuItems 是更新、历史这类列表右键里的作品标记：特别关心（仅书库内）和稍后再看，前面带一条分隔线。
-func (a *app) markMenuItems(id int) []menuItem {
-	items := append(a.favoriteMenuItem(id), a.laterMenuItem(id)...)
-	if len(items) == 0 {
-		return nil
-	}
-	return append([]menuItem{{separator: true}}, items...)
+	return []menuItem{{label: a.messages().LibraryFavorite(), icon: icon, on: on, do: func() { a.setFavorites([]int{id}, !on) }}}
 }
 
 func (a *app) favoritePill(m *manga) {

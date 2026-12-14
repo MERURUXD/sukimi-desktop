@@ -372,3 +372,45 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 		t.Fatal(lib, err)
 	}
 }
+
+// 多来源作品卡的右键菜单与单来源同一套，另有「作品来源」；按话去重的下载在统一章节规则接上之前不列。
+func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第%d话", 1, 2)},
+	))
+	act(u.a.closeDetail)()
+	act(u.a.loadLibrary)()
+	u.until("书库作品卡", func() bool {
+		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
+	})
+	u.settle()
+	if err := u.tt.RightClick("潮汐"); err != nil {
+		t.Fatal(err)
+	}
+	u.tt.Frame()
+	for _, label := range []string{zh.LibraryOpenDetails(), zh.WorkSources(), zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+		if !u.tt.HasText(label) {
+			t.Fatalf("作品卡菜单缺少 %q：%q", label, u.tt.Texts())
+		}
+	}
+	if !slices.ContainsFunc([]string{zh.LibraryContinueReading(), zh.LibraryStartFirstChapter(), zh.LibraryReadAgain()}, u.tt.HasText) {
+		t.Fatalf("作品卡菜单缺少继续阅读：%q", u.tt.Texts())
+	}
+	if err := u.tt.Hover(zh.LibraryOrganize()); err != nil {
+		t.Fatal(err)
+	}
+	u.tt.Frame()
+	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
+		if !u.tt.HasText(label) {
+			t.Fatalf("整理里缺少 %q：%q", label, u.tt.Texts())
+		}
+	}
+	if u.tt.HasText(zh.LibraryDownloadUnread()) {
+		t.Fatal("多来源作品不应逐来源下载未读")
+	}
+	u.click(zh.WorkSources())
+	u.until("作品来源浮层", func() bool {
+		return u.a.shownDetail() != nil && u.a.shownDetail().work != nil && u.a.shownDetail().work.open
+	})
+}

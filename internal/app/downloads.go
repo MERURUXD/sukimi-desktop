@@ -548,12 +548,12 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 // downloadGroupItems 是作品格的菜单：队列里能整部置顶、整部移出，最近完成里能整部删掉下载。
 func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) []menuItem {
 	m := a.messages()
-	detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
+	detail := menuItem{label: m.CommonViewDetails(), icon: iconBookOpen, do: func() { a.openDetailFrom(ref, sectionDownload) }}
 	if k.section == backend.DownloadFinished {
 		items := []menuItem{detail}
 		if a.admin() {
 			items = append(items, menuItem{separator: true},
-				menuItem{label: m.DownloadsDeleteChapters(len(ids)), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+				menuItem{label: m.DownloadsDeleteChapters(len(ids)), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
 		}
 		return items
 	}
@@ -565,10 +565,10 @@ func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) 
 	}
 	var items []menuItem
 	if len(queued) > 0 {
-		items = append(items, menuItem{label: m.DownloadsMoveAllToTop(), do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: queued}) }})
+		items = append(items, menuItem{label: m.DownloadsMoveAllToTop(), icon: iconArrowUp, do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: queued}) }})
 	}
 	return append(items, detail, menuItem{separator: true},
-		menuItem{label: m.DownloadsRemoveAllFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+		menuItem{label: m.DownloadsRemoveAllFromQueue(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 }
 
 // dlBar 是进度列下的细条；暂停时变灰。
@@ -684,23 +684,23 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 		if d == nil {
 			return nil
 		}
-		detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
+		detail := menuItem{label: m.CommonViewDetails(), icon: iconBookOpen, do: func() { a.openDetailFrom(ref, sectionDownload) }}
 		switch d.state {
 		case backend.DownloadFinished:
-			items := []menuItem{{label: m.DownloadsStartReading(), do: func() { a.readDownload(q, d) }}, detail}
+			items := []menuItem{{label: m.DownloadsStartReading(), icon: iconPlay, do: func() { a.readDownload(q, d) }}, detail}
 			if !a.admin() {
 				return items
 			}
 			return append(items, menuItem{separator: true},
-				menuItem{label: m.DownloadsDeleteChapter(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{chapter}}) }})
+				menuItem{label: m.DownloadsDeleteChapter(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{chapter}}) }})
 		case backend.DownloadFailed:
-			return []menuItem{{label: m.CommonRetry(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }}, detail, {separator: true},
-				{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
+			return []menuItem{{label: m.CommonRetry(), icon: iconRefresh, do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }}, detail, {separator: true},
+				{label: m.DownloadsRemoveFromQueue(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
 		case backend.DownloadDownloading:
-			return []menuItem{detail, {separator: true}, {label: m.DownloadsCancelDownload(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
+			return []menuItem{detail, {separator: true}, {label: m.DownloadsCancelDownload(), icon: iconClose, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
 		}
-		return []menuItem{{label: m.DownloadsMoveToTop(), do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: []int{chapter}}) }}, detail, {separator: true},
-			{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
+		return []menuItem{{label: m.DownloadsMoveToTop(), icon: iconArrowUp, do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: []int{chapter}}) }}, detail, {separator: true},
+			{label: m.DownloadsRemoveFromQueue(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{chapter}}) }}}
 	}
 	a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
 	show := func() bool { return hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() }
@@ -899,15 +899,15 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	var items []menuItem
 	if k := n[backend.DownloadQueued]; k > 0 {
 		ids := q.ids(backend.DownloadQueued)
-		items = append(items, menuItem{label: m.DownloadsClearQueued(k), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+		items = append(items, menuItem{label: m.DownloadsClearQueued(k), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 	}
 	if ids := q.ids(backend.DownloadFailed); len(ids) > 0 {
-		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
+		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), icon: iconRefresh, do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
 	}
 	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 && a.admin() {
-		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
 	}
-	return append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})
+	return append(items, menuItem{label: m.DownloadsViewDownloaded(), icon: iconLibrary, do: a.showDownloadedLibrary})
 }
 
 func (a *app) downloadsTools(q *downloads) {

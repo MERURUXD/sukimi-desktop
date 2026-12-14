@@ -98,11 +98,8 @@ func (a *app) shelveMenuItem(id int) []menuItem {
 	if a.libraryCard(id) == nil {
 		return nil
 	}
-	m := a.messages()
-	if a.isShelved(id) {
-		return []menuItem{{label: m.LibraryUnshelve(), icon: iconArchiveRestore, do: func() { a.setShelved([]int{id}, false) }}}
-	}
-	return []menuItem{{label: m.LibraryShelve(), icon: iconArchive, do: func() { a.setShelved([]int{id}, true) }}}
+	on := a.isShelved(id)
+	return []menuItem{{label: a.messages().LibraryShelve(), icon: iconArchive, on: on, do: func() { a.setShelved([]int{id}, !on) }}}
 }
 
 func (a *app) setShelved(ids []int, on bool) {

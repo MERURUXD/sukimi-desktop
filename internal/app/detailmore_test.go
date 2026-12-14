@@ -263,14 +263,14 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	if menu() == nil || menu().open || menu().motion.closed() {
 		t.Fatal("选稍后再看后菜单应在播收起动画")
 	}
-	if h.tt.HasText(zh.LibraryRemoveFromLater()) || !h.tt.HasText(zh.LibraryReadLater()) {
-		t.Errorf("缩回途中菜单文字跟着状态翻了：%q", h.tt.Texts())
+	if h.tt.Checked(zh.LibraryReadLater()) {
+		t.Errorf("缩回途中菜单的勾跟着状态翻了：%q", h.tt.Texts())
 	}
 	h.tt.Advance(time.Second)
 	h.click(zh.DetailMoreActions())
 	h.tt.Advance(time.Second)
-	if !h.tt.HasText(zh.LibraryRemoveFromLater()) {
-		t.Errorf("重开后没按新状态列项：%q", h.tt.Texts())
+	if !h.tt.Checked(zh.LibraryReadLater()) {
+		t.Errorf("重开后没按新状态打勾：%q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
