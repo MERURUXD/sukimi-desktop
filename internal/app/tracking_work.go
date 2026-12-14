@@ -87,9 +87,22 @@ func conflictedTrackers(records []backend.Track) []int {
 
 // workChapters 取各成员的章节并统一；read 是读完的实际版本。
 func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Unified, map[workch.Ref]bool, error) {
-	var sources []workch.Source
+	u, chs, err := unifyMembers(ctx, s, sc.primary, sc.members)
 	read := map[workch.Ref]bool{}
-	for _, id := range sc.members {
+	for r, c := range chs {
+		if c.Read {
+			read[r] = true
+		}
+	}
+	return u, read, err
+}
+
+// unifyMembers 从服务端取各成员此刻的章节并统一，连同每个实际版本的章节。任一成员取不到就报错：
+// 缺了成员的统一结果会把别的来源独有的话当成缺话去补，或把同一话当成两话。
+func unifyMembers(ctx context.Context, s backend.Books, primary int, members []int) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
+	var sources []workch.Source
+	chs := map[workch.Ref]backend.Chapter{}
+	for _, id := range members {
 		if err := ctx.Err(); err != nil {
 			return workch.Unified{}, nil, err
 		}
@@ -100,13 +113,11 @@ func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Un
 		src := workch.Source{Manga: id, Title: d.Title, Chapters: make([]workch.Chapter, len(d.Chapters))}
 		for i, c := range d.Chapters {
 			src.Chapters[i] = workch.Chapter{ID: c.ID, Name: c.Name, Scanlator: c.Scanlator}
-			if c.Read {
-				read[workch.Ref{Manga: id, Chapter: c.ID}] = true
-			}
+			chs[workch.Ref{Manga: id, Chapter: c.ID}] = c
 		}
 		sources = append(sources, src)
 	}
-	return workch.Unify(sc.primary, sources, nil), read, nil
+	return workch.Unify(primary, sources, nil), chs, nil
 }
 
 // trackableEntries 是统一视图里号能对上追踪网站话数的行：主序列连续编号时，不在冲突区的整话与它的拆分。
