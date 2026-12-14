@@ -145,3 +145,20 @@ func TestMenuBarBusyIconKeepsTemplateSize(t *testing.T) {
 		t.Errorf("下载中的图标 %dx%d，原图 %dx%d", busy.Width, busy.Height, src.Width, src.Height)
 	}
 }
+
+func TestDockMenuListsRecentReads(t *testing.T) {
+	h := homeHarness(t)
+	var got []dockEntry
+	h.a.shell.setDockMenu = func(e []dockEntry) { got = e }
+	h.connect()
+	h.until("Dock 菜单有最近阅读", func() bool { return len(got) > 0 && got[0].label == "虚构作品 1" })
+	var labels []string
+	for _, e := range got {
+		labels = append(labels, e.label)
+	}
+	if n := len(labels); n < 4 || !slices.Equal(labels[n-4:], []string{"", zh.NavUpdates(), zh.NavDownloads(), zh.NavSettings()}) {
+		t.Errorf("Dock 菜单 %q", labels)
+	}
+	act(func() { h.a.openLink(got[0].link) })()
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+}

@@ -179,6 +179,9 @@ func Run() {
 			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
 		tray := addTray(a, win, show, a.cfg.appIcon())
+		if macUI {
+			a.shell.setDockMenu = func(entries []dockEntry) { mygo.App.Dock.SetMenu(dockMenu(entries, win, a.openLink)) }
+		}
 		a.shell.setAppIcon = func(id string) error {
 			return applyWindowAndTrayIcon(win, tray, id)
 		}

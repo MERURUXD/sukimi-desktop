@@ -122,6 +122,42 @@ func (a *app) mbDownload() (left int, progress float32) {
 	return q.pending(), -1
 }
 
+// dockEntry 是 Dock 菜单的一项，label 为空是分隔。
+type dockEntry struct {
+	label string
+	link  deepLink
+}
+
+// dockFeedback 在最近阅读、账号或界面语言变了时重建 Dock 菜单：最近读的几部（点按续读），再是更新、下载、设置。
+// 系统自己会加窗口列表与退出。
+func (a *app) dockFeedback(lang string) {
+	if a.shell.setDockMenu == nil {
+		return
+	}
+	// 同首页：NSFW 标记或隐藏开关变了按新口径重挑（首页没打开时没人替 Dock 做）
+	a.syncHomeHide()
+	reads, acct := a.mbReadList(), linkAccount(a.account)
+	key := lang + "|" + acct + "|" + mbReadsKey(reads)
+	if key == a.dockKey {
+		return
+	}
+	a.dockKey = key
+	m := locales.In(lang)
+	var out []dockEntry
+	for _, r := range reads {
+		out = append(out, dockEntry{r.title, deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}})
+	}
+	if len(out) > 0 {
+		out = append(out, dockEntry{})
+	}
+	out = append(out,
+		dockEntry{m.NavUpdates(), deepLink{kind: deepUpdates, back: sectionHome}},
+		dockEntry{m.NavDownloads(), deepLink{kind: deepDownloads, back: sectionHome}},
+		dockEntry{m.NavSettings(), deepLink{kind: deepSettings, back: sectionHome}},
+	)
+	a.shell.setDockMenu(out)
+}
+
 func (a *app) menuBarView(closeBar func()) {
 	c := ui.Current()
 	ui.Watch(func() bool { return c.Preferences().HighContrast }, func(hc, _ bool) {
@@ -129,7 +165,6 @@ func (a *app) menuBarView(closeBar func()) {
 		c.SetThemes(&light, &dark)
 	})
 	c.Root().Style(style.Background(style.Transparent))
-	// 同首页：NSFW 标记或隐藏开关变了按新口径重挑最近阅读（首页没打开时没人替面板做）
 	a.syncHomeHide()
 	ui.Watch(epoch.Get, func(_, _ int) { a.syncHomeHide() })
 	m := locales.In(c.Locale())

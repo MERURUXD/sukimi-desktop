@@ -24671,13 +24671,13 @@ func (msgs Messages) SettingsMenuBarIcon() string {
 	return Catalog.Format(msgs.locale, "settingsMenuBarIcon", nil)
 }
 
-// SettingsMenuBarIconHint says "按住 ⌘ 把图标拖出菜单栏也会关闭此项"
+// SettingsMenuBarIconHint says "按住 Command 键把图标拖出菜单栏也会关闭此项"
 // in the language the app shows.
 func SettingsMenuBarIconHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIconHint() })
 }
 
-// SettingsMenuBarIconHint says "按住 ⌘ 把图标拖出菜单栏也会关闭此项"
+// SettingsMenuBarIconHint says "按住 Command 键把图标拖出菜单栏也会关闭此项"
 // in the language of msgs.
 func (msgs Messages) SettingsMenuBarIconHint() string {
 	return Catalog.Format(msgs.locale, "settingsMenuBarIconHint", nil)

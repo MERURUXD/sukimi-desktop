@@ -171,3 +171,18 @@ func menuBarIcon(busy bool) []byte {
 	}
 	return resources.MenuTemplate
 }
+
+func dockMenu(entries []dockEntry, win *mygo.Window, open func(deepLink)) *mygo.Menu {
+	items := make([]*mygo.MenuItem, 0, len(entries))
+	for _, e := range entries {
+		if e.label == "" {
+			items = append(items, mygo.Separator())
+			continue
+		}
+		l := e.link
+		items = append(items, &mygo.MenuItem{Label: e.label, Click: func(*mygo.MenuItem, *mygo.Window) {
+			win.Update(act(func() { open(l) }))
+		}})
+	}
+	return mygo.NewMenu(items)
+}
