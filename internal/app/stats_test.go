@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func (h *harness) readStatsLoaded() bool {
@@ -100,6 +102,17 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if s := p.book.Summarize(p.period.Start, p.period.End); s.Chapters != 3 || s.ReadDays != 3 {
 		t.Fatalf("本周 %+v（今天 %v）", s, now)
 	}
+	// 没有时长时作品列表按话数排，也认不出重读
+	h.until("作品表", func() bool { return p.log != nil && p.log.log != nil })
+	if rows := h.a.statsWorks(p); len(rows) != 2 || rows[0].chapters+rows[1].chapters != 3 || rows[0].duration != 0 || rows[0].rereads != 0 {
+		t.Fatalf("本周作品 %+v", rows)
+	}
+	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
+	h.tt.Frame()
+	if p.works.sort != statsByChapters || slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
+		t.Errorf("没有时长的作品列表 sort=%d；界面文字 %q", p.works.sort, h.tt.Texts())
+	}
+	act(h.a.closeStatsWorks)()
 	act(func() { h.a.stepStats(p, -1) })()
 	h.until("上周", h.readStatsLoaded)
 	if top := p.slice().top; len(top) != 1 || top[0].chapters != 1 {
@@ -139,4 +152,71 @@ func TestStatsTicksFollowRange(t *testing.T) {
 	if got, _ := rsTick(zh, readstats.Year, readstats.Bucket{Start: feb, End: feb.AddDate(0, 1, 0)}, 1, 12); got != zh.HomeMonthShort(2) {
 		t.Errorf("年里的二月标成 %q", got)
 	}
+}
+
+// 同一话读完两次算一次重读；「读完与重读」和作品列表都按作品合并，从「全部 N 部」进去、Esc 回来。
+func TestShikiStatsWorks(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	now := time.Now()
+	var sessions []api.ReadingSession
+	for i, at := range []struct {
+		ch  int
+		ago time.Duration
+	}{{0, 40 * time.Minute}, {1, 30 * time.Minute}, {0, 20 * time.Minute}} {
+		start := now.Add(-at.ago)
+		end := start.Add(6 * time.Minute)
+		sessions = append(sessions, api.ReadingSession{
+			ChapterID: int64(chapters[at.ch]), StartedAt: start, DurationMs: (5 * time.Minute).Milliseconds(), SessionID: "s" + strconv.Itoa(i),
+			EndedAt: &end, CompletedAt: &end, PageCount: new(4), Pages: &[]api.PageRange{{Start: 0, End: 4}},
+		})
+	}
+	if _, err := admin.RecordReading(context.Background(), sessions...); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.click(zh.NavStats())
+	p := h.a.stats
+	h.until("作品表", func() bool { return h.readStatsLoaded() && p.log != nil && p.log.log != nil })
+	rows := h.a.statsWorks(p)
+	if len(rows) != 1 || rows[0].chapters != 3 || rows[0].rereads != 1 || rows[0].duration != 15*time.Minute || rows[0].m.title != "星海" {
+		t.Fatalf("作品表 %+v", rows)
+	}
+	act(func() { p.list.jump(1, style.End) })()
+	h.tt.Frame()
+	for _, want := range []string{zh.StatsDone(), zh.StatsDoneNew(2), zh.StatsDoneReread(1), zh.StatsDoneShare(33), zh.StatsGroupNone()} {
+		if !h.tt.HasText(want) {
+			t.Errorf("统计页没有 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	h.click(zh.StatsWorksAll(1))
+	h.until("作品列表", func() bool { return p.works != nil && h.tt.HasText(zh.StatsWorks()) })
+	if p.works.sort != statsByTime || p.works.filter != statsShowAll {
+		t.Errorf("作品列表默认 sort=%d filter=%d", p.works.sort, p.works.filter)
+	}
+	for _, want := range []string{zh.StatsWorksSummaryTimed(1, zh.StatsDurationM(15), 3), zh.StatsFilterReread(), zh.StatsMetricTime()} {
+		if !h.tt.HasText(want) {
+			t.Errorf("作品列表没有 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	act(func() {
+		h.a.rsWorksMove(p)
+		p.works.filter = statsShowDone
+	})()
+	h.tt.Frame()
+	if len(h.a.rsWorksShown(p)) != 0 || !h.tt.HasText(zh.StatsWorksFilterEmpty()) {
+		t.Errorf("读完全本不该有作品；界面文字 %q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到统计页", func() bool { return p.works == nil && h.tt.HasText(zh.StatsTitle()) })
+	h.click(zh.StatsWorksAll(1))
+	h.until("作品列表", func() bool { return p.works != nil })
+	h.click("星海 " + zh.StatsDurationM(15) + " " + zh.HomeChapters(3))
+	h.until("作品详情", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
 }

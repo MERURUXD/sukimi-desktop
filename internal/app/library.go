@@ -1131,7 +1131,13 @@ func (a *app) pageScrim(section string) {
 		listScrim(&h.bar, &h.list)
 	case sectionStats:
 		if p := a.stats; p != nil {
-			listScrim(&p.bar, &p.list)
+			ui.DynamicOn(live(func() *statsWorksPage { return p.works }), func(wp *statsWorksPage) {
+				if wp != nil {
+					listScrim(&wp.bar, &wp.list)
+				} else {
+					listScrim(&p.bar, &p.list)
+				}
+			})
 		}
 	case sectionDownload:
 		q := a.downloads

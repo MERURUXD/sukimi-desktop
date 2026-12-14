@@ -33,3 +33,24 @@ type PageRange struct {
 	Start int `json:"start"`
 	End   int `json:"end"`
 }
+
+// ReadingLog 列出记下的阅读会话，从新到旧分页（Shiki）。服务端太旧时报 ErrNotSupported。
+type ReadingLog interface {
+	ReadingLog(ctx context.Context, q ReadingLogQuery) (Page[ReadingEntry], error)
+}
+
+// ReadingLogQuery 的 Since 含、Until 不含，按会话开始的时间；零值不设边界。Cursor 为空从最新的取。
+type ReadingLogQuery struct {
+	Since, Until time.Time
+	Cursor       string
+	Limit        int
+}
+
+// ReadingEntry 是记下的一次阅读。导入的累计时长没有单次记录，不在这里。
+type ReadingEntry struct {
+	Manga     int
+	Chapter   int
+	Started   time.Time
+	Active    time.Duration
+	Completed time.Time // 没读到最后为零值
+}

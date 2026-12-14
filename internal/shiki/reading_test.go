@@ -88,3 +88,47 @@ func TestRecordReadingRequiresLevelFive(t *testing.T) {
 		t.Fatalf("级别 4：%v，意外请求 %d 次", err, unexpected.Load())
 	}
 }
+
+// 记下的会话按开始时间从新到旧分页列出，带条目、读完的时刻；限定时间只列这段里开始的。
+func TestReadingLogPages(t *testing.T) {
+	srv := shikitest.Start(t)
+	srv.Import(srv.Admin(), library())
+	se := login(t, srv, &backend.MemoryTokens{}, nil)
+	ctx := t.Context()
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	star := byTitle(t, lib, "星海")
+	detail, err := se.MangaDetail(ctx, star.ID, false)
+	if err != nil || len(detail.Chapters) < 2 {
+		t.Fatalf("详情 %+v，%v", detail, err)
+	}
+	start := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
+	for i, r := range []backend.ReadingSession{
+		{ID: "a", Chapter: detail.Chapters[0].ID, Started: start, Active: 3 * time.Minute, Completed: start.Add(4 * time.Minute)},
+		{ID: "b", Chapter: detail.Chapters[1].ID, Started: start.Add(time.Hour), Active: 2 * time.Minute},
+	} {
+		if err := se.RecordReading(ctx, r); err != nil {
+			t.Fatalf("第 %d 次：%v", i, err)
+		}
+	}
+	first, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Limit: 1})
+	if err != nil || len(first.Items) != 1 || first.Next == "" {
+		t.Fatalf("第一页 %+v，%v", first, err)
+	}
+	if b := first.Items[0]; b.Manga != star.ID || b.Chapter != detail.Chapters[1].ID || b.Active != 2*time.Minute || !b.Completed.IsZero() {
+		t.Fatalf("最新的一次 %+v", b)
+	}
+	second, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Limit: 1, Cursor: first.Next})
+	if err != nil || len(second.Items) != 1 {
+		t.Fatalf("第二页 %+v，%v", second, err)
+	}
+	if a := second.Items[0]; !a.Started.Equal(start) || !a.Completed.Equal(start.Add(4*time.Minute)) {
+		t.Fatalf("早的一次 %+v", a)
+	}
+	only, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Since: start.Add(30 * time.Minute)})
+	if err != nil || len(only.Items) != 1 || only.Next != "" || only.Items[0].Chapter != detail.Chapters[1].ID {
+		t.Fatalf("限定时间 %+v，%v", only, err)
+	}
+}
