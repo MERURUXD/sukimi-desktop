@@ -74,6 +74,28 @@ type Tracking interface {
 	UnbindTrack(ctx context.Context, track int, deleteRemote bool) error
 }
 
+// WorkTracking 是多来源作品的作品级追踪（Shiki）：作品在一个网站上只绑一个条目，写操作对网站只调一次、
+// 写给每个成员。Conn 不一定实现，界面用类型断言取；服务端过旧时 WorkTrackingSupported 为假。
+// 条目用 tracker 与 remoteID 指明：成员绑了不同条目（冲突）时，除了 UnbindWorkTrack 都报 ErrRejected。
+type WorkTracking interface {
+	WorkTrackingSupported(ctx context.Context) (bool, error)
+	WorkTracks(ctx context.Context, work int64) ([]WorkTrack, error)
+	// BindWorkTrack 把网站条目补到 progress（界面按统一章节算的进度，服务端不比不同来源的话号）。
+	BindWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, private *bool, progress float64) (WorkTrack, error)
+	UpdateWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, p TrackPatch) (WorkTrack, error)
+	RefreshWorkTrack(ctx context.Context, work int64, tracker int, remoteID string) (WorkTrack, error)
+	// AdvanceWorkTrack 只往前推：服务端先取网站上的进度，不比它高就不写，用户从列表删掉的条目不再加回。
+	AdvanceWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, progress float64) (WorkTrack, error)
+	UnbindWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, deleteRemote bool) error
+}
+
+// WorkTrack 是作品在一个网站上绑的一个条目：Track 取首选成员的那条（没有就取另一个成员的），
+// MangaIDs 是绑着它的成员。同一网站出现两条是冲突。
+type WorkTrack struct {
+	Track
+	MangaIDs []int
+}
+
 // TrackerLogins 是在服务端上登录、退出追踪网站（Shiki）。Conn 不一定实现，界面用类型断言取。
 type TrackerLogins interface {
 	// LoginTracker 用网站送回的地址（callbackURL）或用户贴的令牌（token）登录，二者只给一个。

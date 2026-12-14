@@ -26135,6 +26135,30 @@ func (msgs Messages) TrackingErrorMissingChapters() string {
 	return Catalog.Format(msgs.locale, "trackingErrorMissingChapters", nil)
 }
 
+// TrackingErrorConflict says "这部作品的来源绑定了不同条目，解除多余的一个后才能同步"
+// in the language the app shows.
+func TrackingErrorConflict() string {
+	return i18n.Say(func(l string) string { return In(l).TrackingErrorConflict() })
+}
+
+// TrackingErrorConflict says "这部作品的来源绑定了不同条目，解除多余的一个后才能同步"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorConflict() string {
+	return Catalog.Format(msgs.locale, "trackingErrorConflict", nil)
+}
+
+// TrackingConflict says "绑定冲突"
+// in the language the app shows.
+func TrackingConflict() string {
+	return i18n.Say(func(l string) string { return In(l).TrackingConflict() })
+}
+
+// TrackingConflict says "绑定冲突"
+// in the language of msgs.
+func (msgs Messages) TrackingConflict() string {
+	return Catalog.Format(msgs.locale, "trackingConflict", nil)
+}
+
 // TrackingErrorMissingRecords says "服务端未返回绑定记录列表"
 // in the language the app shows.
 func TrackingErrorMissingRecords() string {

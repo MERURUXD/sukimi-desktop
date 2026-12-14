@@ -73,6 +73,7 @@ func isBangumiTracker(t backend.Tracker) bool {
 type trackView struct {
 	trackers  []backend.Tracker
 	records   []backend.Track
+	conflicts []int // 绑了不止一个条目的网站（多来源作品的成员各绑各的）
 	bgm       *backend.Tracker
 	bgmRecord *backend.Track
 	public    *mangaBangumi
@@ -94,6 +95,7 @@ func (a *app) trackView(mangaID int) trackView {
 		}
 	}
 	v.records = a.mangaTracking(mangaID).records
+	v.conflicts = conflictedTrackers(v.records)
 	if v.bgm != nil {
 		for i := range v.records {
 			if v.records[i].TrackerID == v.bgm.ID {
@@ -121,6 +123,16 @@ func (v trackView) record(trackerID int) *backend.Track {
 		}
 	}
 	return nil
+}
+
+// recordByID 找编辑面板打开的那一条：冲突时同一网站有几条。
+func (v trackView) recordByID(id, trackerID int) *backend.Track {
+	for i := range v.records {
+		if v.records[i].ID == id {
+			return &v.records[i]
+		}
+	}
+	return v.record(trackerID)
 }
 
 func (v trackView) tracker(id int) (backend.Tracker, bool) {
@@ -223,7 +235,11 @@ func (a *app) asideHeadKey(id int) string {
 
 func (a *app) asideMessages(id int) []string {
 	mt := a.mangaTracking(id)
-	return []string{errorDetail(a.messages(), a.trackingData().problem), mt.message, mt.result.message, a.publicMessage(id)}
+	conflict := ""
+	if len(conflictedTrackers(mt.records)) > 0 {
+		conflict = a.messages().TrackingErrorConflict()
+	}
+	return []string{errorDetail(a.messages(), a.trackingData().problem), mt.message, conflict, mt.result.message, a.publicMessage(id)}
 }
 
 func (a *app) asideFootKey(id int) string {
@@ -976,7 +992,7 @@ func (a *app) openTrackSheet(kind trackSheetKind, mangaID, trackerID, recordID i
 	if kind == trackSheetEdit {
 		v := a.trackView(mangaID)
 		if tk, ok := v.tracker(trackerID); ok {
-			if r := v.record(trackerID); r != nil {
+			if r := v.recordByID(recordID, trackerID); r != nil {
 				for i, s := range tk.Statuses {
 					if s.Value == r.Status {
 						sh.status = i
