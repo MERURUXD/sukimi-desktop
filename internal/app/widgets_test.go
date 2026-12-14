@@ -186,6 +186,46 @@ func TestChangeServerClearsWidget(t *testing.T) {
 	h.until("快照清空", func() bool { _, ok := w.read(); return !ok })
 }
 
+// 连上另一台服务端：上一台留下的本机快照与小组件等新会话接手时（界面线程上）才删，新账号的随后写下，不被一起删。
+func TestConnectOtherServerReplacesWidgetAndSnaps(t *testing.T) {
+	h := homeHarness(t)
+	h.useSnaps()
+	w := withWidgets(h)
+	old := suwayomiAccount("http://old.example")
+	lib := backend.Library{Categories: []backend.Category{}, Manga: []backend.Manga{{}}}
+	act(func() {
+		h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, old, snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
+		stamp := h.a.widgets.Stamp(widgetsnap.Continue)
+		h.a.widgets.Write(widgetsnap.Continue, stamp, widgetsnap.Head{Account: linkAccount(old)}, widgetsnap.ContinueData{}, nil)
+	})()
+	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); !ok {
+		t.Fatal("没能造出上一台的书库快照")
+	}
+	if s, ok := w.read(); !ok || s.Account != linkAccount(old) {
+		t.Fatal("没能造出上一台的小组件快照")
+	}
+	// 卡在查当前账号：探测已通、会话还在后台开，上一台的东西还不能动
+	release := h.fake.Hold("CurrentUser")
+	defer release()
+	h.connect()
+	h.until("后台开会话卡在查账号", func() bool { n, _ := h.fake.Held("CurrentUser"); return n == 1 })
+	if s, ok := w.read(); !ok || s.Account != linkAccount(old) {
+		t.Error("新会话还没接手，上一台的小组件快照就被删了")
+	}
+	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); !ok {
+		t.Error("新会话还没接手，上一台的书库快照就被删了")
+	}
+	release()
+	h.until("新账号的小组件写下", func() bool {
+		s, ok := w.read()
+		return ok && s.Account != linkAccount(old) && s.Account == linkAccount(h.a.account)
+	})
+	h.until("新书库快照存好", h.snapSaved)
+	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); ok {
+		t.Error("上一台的书库快照还在")
+	}
+}
+
 // 登录过期同本机快照：不清，同一账号重新登录后接着用；只标出未连接。
 func TestExpiredLoginKeepsWidgetMarkedOffline(t *testing.T) {
 	h := homeHarness(t)

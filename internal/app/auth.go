@@ -85,9 +85,6 @@ func (a *app) connect() {
 		// 令牌按地址与实例分槽：换了一台不删旧的（切回来不用重新登录），也不会把 A 的令牌发给 B。
 		// 同一地址换了后端或重装了服务端，也是另一台
 		other := switched || info.Instance != last.Instance
-		if other {
-			a.dropSnaps()
-		}
 		store := keys.For(addr, info.Instance)
 		var s backend.Conn
 		s = dial.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
@@ -105,6 +102,9 @@ func (a *app) connect() {
 			// 本机副本与账号等会话恢复或登录后再换上（useAccount），登录页上不开
 			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
 			if other {
+				// 删本机快照会清小组件的记录（界面线程的状态），所以在这里做而不在后台；
+				// 新会话的快照与小组件都在这之后才写，不会被一起删掉
+				a.dropSnaps()
 				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
 				if addr == connect.LocalAddr && a.cfg.Server != connect.LocalAddr {
 					a.cfg.LastRemote = a.cfg.Server
