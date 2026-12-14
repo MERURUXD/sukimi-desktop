@@ -7,70 +7,42 @@ import (
 	"image/png"
 	"sync"
 
+	"golang.org/x/image/draw"
+
 	"github.com/MERURUXD/sukimi-desktop/resources"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
+// 滚动构建用 MYGO_LDFLAGS 注入，mygo dev 自行选取 icon-dev.png。
+var buildIcon = appIconCoral
+
+func init() {
+	if mygo.IsDev() {
+		buildIcon = appIconDev
+	}
+}
+
 func appIconRaw(id string) []byte {
-	switch id {
-	case appIconInk:
-		return resources.IconInk
-	case appIconPaper:
-		return resources.IconPaper
-	default:
-		return resources.Icon
+	if id == appIconDev {
+		return resources.IconDev
 	}
+	return resources.Icon
 }
 
-// downscaleImage 将图标箱式平均缩为 size×size（避免系统缩大图发糊，且按预乘 RGBA 求均值避免边缘发黑）。
-func downscaleImage(src image.Image, size int) *image.RGBA {
-	b := src.Bounds()
-	dst := image.NewRGBA(image.Rect(0, 0, size, size))
-	for y := range size {
-		y0, y1 := b.Min.Y+y*b.Dy()/size, b.Min.Y+(y+1)*b.Dy()/size
-		for x := range size {
-			x0, x1 := b.Min.X+x*b.Dx()/size, b.Min.X+(x+1)*b.Dx()/size
-			var r, g, bl, al, n uint64
-			for sy := y0; sy < y1; sy++ {
-				for sx := x0; sx < x1; sx++ {
-					cr, cg, cb, ca := src.At(sx, sy).RGBA()
-					r, g, bl, al, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), al+uint64(ca), n+1
-				}
-			}
-			if n == 0 {
-				continue
-			}
-			i := dst.PixOffset(x, y)
-			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r/n>>8), uint8(g/n>>8), uint8(bl/n>>8), uint8(al/n>>8)
-		}
+func trayOptions(id string) mygo.TrayOptions {
+	opt := mygo.TrayOptions{ID: "main", ToolTip: "Sukimi", Icon: resources.Tray}
+	if macUI {
+		opt.Icon, opt.IconIsTemplate = resources.MenuTemplate, true
+	} else if id == appIconDev {
+		opt.Icon = resources.TrayDev
 	}
-	return dst
+	return opt
 }
 
-func downscaleIconPNG(raw []byte, size int) ([]byte, error) {
-	src, err := png.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	if err := png.Encode(&out, downscaleImage(src, size)); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
-}
-
-func trayIcon() ([]byte, error) {
-	return trayIconFor(appIconSakura)
-}
-
-func trayIconFor(id string) ([]byte, error) {
-	return downscaleIconPNG(appIconRaw(id), 32)
-}
-
-// 默认图标传 nil 以恢复应用 exe 内置的多尺寸 .ico，其余传嵌入的 256×256 PNG。
+// nil 恢复包内的分层图标或 EXE 多尺寸资源。
 func windowIconFor(id string) []byte {
-	if id == "" || id == appIconSakura {
+	if id == "" || id == buildIcon {
 		return nil
 	}
 	return appIconRaw(id)
@@ -83,7 +55,9 @@ var appIconPreviews = sync.OnceValue(func() map[string]*ui.Bitmap {
 		if err != nil {
 			continue
 		}
-		out[opt.value] = ui.NewBitmap(downscaleImage(src, 128))
+		preview := image.NewRGBA(image.Rect(0, 0, 128, 128))
+		draw.ApproxBiLinear.Scale(preview, preview.Bounds(), src, src.Bounds(), draw.Src, nil)
+		out[opt.value] = ui.NewBitmap(preview)
 	}
 	return out
 })
@@ -93,7 +67,7 @@ func appIconPreview(id string) *ui.Bitmap {
 	if bmp := m[id]; bmp != nil {
 		return bmp
 	}
-	return m[appIconSakura]
+	return m[buildIcon]
 }
 
 // setWindowIcon 换运行时图标：macOS 的窗口没有图标，换的是 Dock 里的。
@@ -111,10 +85,8 @@ func applyWindowAndTrayIcon(win *mygo.Window, tray *mygo.Tray, id string) error 
 			errs = append(errs, err)
 		}
 	}
-	if tray != nil {
-		if png, err := trayIconFor(id); err != nil {
-			errs = append(errs, err)
-		} else if err := tray.SetIcon(png, false); err != nil {
+	if tray != nil && !macUI {
+		if err := tray.SetIcon(trayOptions(id).Icon, false); err != nil {
 			errs = append(errs, err)
 		}
 	}

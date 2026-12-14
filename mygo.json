@@ -3,11 +3,13 @@
   "slug": "sukimi",
   "identifier": "io.github.meruruxd.sukimi",
   "version": "0.1.0",
+  "icon": "resources/icon.png",
   "out": "build",
   "urlSchemes": [
     "sukimi"
   ],
   "macos": {
+    "icon": "design/brand/Default.icon",
     "entitlements": "Sukimi.entitlements",
     "extensions": [
       { "path": "build/widgets/SukimiWidgets.appex" }
@@ -19,6 +21,8 @@
   },
   "resourcesExclude": [
     "fonts/**/*.ttf",
+    "icon.png",
+    "icon-dev.png",
     "icons"
   ]
 }

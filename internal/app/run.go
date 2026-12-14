@@ -169,7 +169,7 @@ func Run() {
 		win.OnShow(back)
 		win.OnRestore(back)
 		followMaximize(win)
-		if iconID := a.cfg.appIcon(); iconID != appIconSakura {
+		if iconID := a.cfg.appIcon(); iconID != buildIcon {
 			if err := setWindowIcon(win, iconID); err != nil {
 				log.Printf("窗口图标设不上：%v", err)
 			}
@@ -277,11 +277,7 @@ func cacheRoot() string {
 }
 
 func addTray(show func(), iconID string) *mygo.Tray {
-	icon, err := trayIconFor(iconID)
-	if err != nil {
-		log.Printf("托盘图标读不出：%v", err)
-	}
-	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: icon, ToolTip: "Sukimi"})
+	tray, err := mygo.NewTray(trayOptions(iconID))
 	if err != nil {
 		log.Printf("托盘图标加不上：%v", err)
 		return nil
