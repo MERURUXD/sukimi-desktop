@@ -177,3 +177,130 @@ func TestStatsRangeMotion(t *testing.T) {
 		t.Errorf("减少动态效果时数字应直接跳到 7，现在 %v", rsRaw)
 	}
 }
+
+// 上一次还没放完就再点：柱子、日历和概览的数从这会儿画出的样子接着变，不先跳到上一次的终点。
+func TestStatsInterruptedMotionContinues(t *testing.T) {
+	h, _ := statsHarness(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	act(func() { h.a.goTo(sectionStats) })()
+	h.until("统计页", h.readStatsLoaded)
+	p := h.a.stats
+	clock := func() time.Time { return p.clock.ctx.Now() }
+	h.tt.Advance(2 * time.Second)
+	h.tt.Frame()
+	ink := statsColors(ui.LightTheme())
+	const W, H, calW = 700, 120, 520
+	all := readstats.Current(readstats.All, h.a.now, p.book.First())
+	geo := rsCalGeom(calW, all.Start.Year(), all.End.Year()-all.Start.Year())
+	type look struct {
+		bars []rsBarDraw
+		cal  []rsCalEl
+		roll float64
+	}
+	seen := func(at time.Time) look {
+		var l look
+		act(func() {
+			ch := h.a.rsBarChain(zh, p, h.a.rsBarsOf(zh, p, p.period, p.rsMetric()), at)
+			bars, _ := rsBarFrame(ch, 0, at, W, H)
+			for _, b := range bars {
+				// 只看画在框里的
+				if b.o > 0.01 && b.x+b.w > 0 && b.x < 1 {
+					l.bars = append(l.bars, b)
+				}
+			}
+			cc := h.a.rsCalChain(zh, p, geo, h.a.rsCalMonthsOf(p, geo), ink, at)
+			for _, e := range func() []rsCalEl { els, _ := rsCalFrame(cc, 0, at, calW); return els }() {
+				if e.o > 0.01 && e.x+e.w > 0 && e.x < calW {
+					l.cal = append(l.cal, e)
+				}
+			}
+			l.roll = p.rsRoll(1, rsRaws(p)[1])
+		})()
+		return l
+	}
+	same := func(name string, got, want look) {
+		t.Helper()
+		if got.roll != want.roll {
+			t.Errorf("%s：读完从 %v 跳到 %v", name, want.roll, got.roll)
+		}
+		if len(got.bars) != len(want.bars) {
+			t.Fatalf("%s：打断后画了 %d 根柱子，打断前 %d 根", name, len(got.bars), len(want.bars))
+		}
+		for i := range got.bars {
+			g, w := got.bars[i], want.bars[i]
+			if !rsNear(g.x, w.x) || !rsNear(g.w, w.w) || !rsNear(g.h, w.h) || !rsNear(g.o, w.o) {
+				t.Fatalf("%s：第 %d 根柱子 %+v，打断前 %+v", name, i, g, w)
+			}
+		}
+		if len(got.cal) != len(want.cal) {
+			t.Fatalf("%s：打断后画了 %d 个日历格，打断前 %d 个", name, len(got.cal), len(want.cal))
+		}
+		for i := range got.cal {
+			g, w := got.cal[i], want.cal[i]
+			if !rsNear(g.x, w.x) || !rsNear(g.y, w.y) || !rsNear(g.w, w.w) || !rsNear(g.o, w.o) {
+				t.Fatalf("%s：第 %d 个日历格 %+v，打断前 %+v", name, i, g, w)
+			}
+		}
+	}
+
+	// 往前翻一页，没翻完又翻回来
+	act(func() { h.a.stepStats(p, -1) })()
+	h.tt.Advance(120 * time.Millisecond)
+	h.tt.Frame()
+	before := seen(clock())
+	act(func() { h.a.stepStats(p, 1) })()
+	if p.motion.prev == nil || p.motion.prev.kind != rsFlip {
+		t.Fatalf("第二次翻页没有接上第一次 %+v", p.motion)
+	}
+	same("连着翻页", seen(clock()), before)
+
+	// 换范围还在缩放时再换
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	act(func() { h.a.setStatsRange(p, readstats.Month) })()
+	h.tt.Advance(150 * time.Millisecond)
+	h.tt.Frame()
+	before = seen(clock())
+	act(func() { h.a.setStatsRange(p, readstats.Year) })()
+	same("连着换范围", seen(clock()), before)
+	h.tt.Advance(2 * time.Second)
+	h.tt.Frame()
+	if p.rsMoving() || clock().Before(p.busy) {
+		t.Error("打断后的动画放完了还在动")
+	}
+}
+
+// 换范围还在缩放时换指标：时钟走到缩放放完，日历的高度落到终点。
+func TestStatsMetricKeepsRangeClock(t *testing.T) {
+	h, _ := statsHarness(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	act(func() { h.a.goTo(sectionStats) })()
+	h.until("统计页", h.readStatsLoaded)
+	p := h.a.stats
+	clock := func() time.Time { return p.clock.ctx.Now() }
+	h.tt.Advance(2 * time.Second)
+	h.tt.Frame()
+	act(func() { h.a.setStatsRange(p, readstats.Month) })()
+	zoomEnd := clock().Add(rsZoomDur)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
+	act(func() { h.a.setStatsMetric(p, 1) })()
+	if p.busy.Before(zoomEnd) {
+		t.Fatalf("换指标把时钟缩短到 %v，缩放到 %v 才放完", p.busy, zoomEnd)
+	}
+	h.tt.Advance(rsMetricDur + 50*time.Millisecond)
+	h.tt.Frame()
+	if !clock().Before(zoomEnd) {
+		t.Skip("测试时钟一步走过了缩放")
+	}
+	if !p.clock.loop.Running() {
+		t.Error("换指标放完时缩放还没放完，时钟不该停")
+	}
+	if p.motion.prev == nil || p.motion.prev.kind != rsZoom {
+		t.Errorf("换指标没有接上还在缩放的那次 %+v", p.motion)
+	}
+}

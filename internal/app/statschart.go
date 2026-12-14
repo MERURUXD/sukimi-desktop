@@ -72,12 +72,7 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 		// 换指标只重画图，指标的滑块留着弹过去
 		ui.DynamicOn(live(func() int { return p.rsMetric() }), func(metric int) {
 			cur := a.rsBarsOf(m, p, per, metric)
-			var old *rsBars
-			mo := p.motion
-			if mo.running(c.Now()) && (mo.kind == rsZoom || mo.kind == rsFlip || mo.kind == rsMetric) {
-				old = a.rsBarsOf(m, p, mo.from.per, mo.from.metric)
-			}
-			a.rsChart(m, p, cur, old, h, ink, m.StatsTrendAria(title, a.rsPeriodLabel(m, p)))
+			a.rsChart(m, p, a.rsBarChain(m, p, cur, c.Now()), h, ink, m.StatsTrendAria(title, a.rsPeriodLabel(m, p)))
 		})
 	})
 }

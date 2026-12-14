@@ -52,6 +52,30 @@ type rsMotion struct {
 	reduce bool
 	head   bool // 页头也跟着浮现：进来时数据已经在了
 	seq    int
+	// prev 是被这次打断、还没放完的那次；cut 是打断的时刻。打断时从 prev 在 cut 那一刻画出的样子接着变，不跳回它的终点。
+	prev *rsMotion
+	cut  time.Time
+}
+
+// rsChainDepth 是最多往回接几次被打断的变化；再早的直接落到它的终点。
+const rsChainDepth = 3
+
+// dur 是柱子和日历这次变化的时长（不含数字滚动和刻度淡出）。
+func (mo rsMotion) dur() time.Duration {
+	switch mo.kind {
+	case rsZoom:
+		return rsZoomDur
+	case rsFlip:
+		return rsFlipDur
+	case rsMetric:
+		return rsMetricDur
+	}
+	return 0
+}
+
+// cuts 说这次是不是打断了上一次、而且还在接着变。
+func (mo rsMotion) cuts(now time.Time) bool {
+	return mo.prev != nil && !mo.reduce && now.Sub(mo.at) < mo.dur()
 }
 
 // span 是这次变化要动多久。
@@ -110,7 +134,8 @@ func (a *app) rsStartClock(p *readStatsPage, c *ui.Context) {
 	clk := p.clock
 	clk.loop = ui.OnFrame(func(f ui.Frame) bool {
 		clk.now.Set(f.Now)
-		return p.motion.running(f.Now)
+		// 被打断的那次可能比这次放得久（换指标打断换范围时日历还在缩放），时钟走到最晚的那个结束
+		return f.Now.Before(p.busy)
 	})
 }
 
@@ -124,9 +149,10 @@ func (p *readStatsPage) rsTime() time.Time {
 
 // rsMoving 说这会儿是不是正在变：悬停提示等它停下再出来。
 func (p *readStatsPage) rsMoving() bool {
-	now := p.rsTime()
-	return p.motion.running(now) && p.motion.kind != rsEnter && p.motion.kind != rsStill
+	return p.rsMovingAt(p.rsTime())
 }
+
+func (p *readStatsPage) rsMovingAt(now time.Time) bool { return now.Before(p.moving) }
 
 // rsPlay 开始一次变化；from 是变化前的样子。
 func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
@@ -135,7 +161,29 @@ func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
 		return
 	}
 	now := clk.ctx.Now()
-	p.motion = rsMotion{kind: kind, at: now, dir: dir, from: from, reduce: ui.Untrack(clk.ctx.Preferences).ReduceMotion, seq: p.motion.seq + 1}
+	next := rsMotion{kind: kind, at: now, dir: dir, from: from, reduce: ui.Untrack(clk.ctx.Preferences).ReduceMotion, seq: p.motion.seq + 1}
+	if cur := p.motion; cur.kind != rsStill && !cur.reduce && !next.reduce && now.Before(p.busy) {
+		next.prev, next.cut = &cur, now
+		// 只往回接几层，再早的就当已经放完
+		at := next.prev
+		for range rsChainDepth - 1 {
+			if at.prev == nil {
+				break
+			}
+			c := *at.prev
+			at.prev = &c
+			at = at.prev
+		}
+		at.prev = nil
+	}
+	p.motion = next
+	end := now.Add(next.span())
+	if end.After(p.busy) {
+		p.busy = end
+	}
+	if kind != rsEnter && end.After(p.moving) {
+		p.moving = end
+	}
 	clk.loop.Start()
 }
 
@@ -143,7 +191,13 @@ func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
 func (p *readStatsPage) rsShotOf() rsShot {
 	s := rsShot{per: p.period, metric: p.rsMetric()}
 	if p.book != nil {
+		// 概览的数记这会儿显示的那个：上一次还在滚时从滚到一半的数接着滚
 		s.figs = rsRaws(p)
+		for i, v := range s.figs {
+			if v >= 0 {
+				s.figs[i] = p.rsRoll(i, v)
+			}
+		}
 	}
 	return s
 }
@@ -168,9 +222,12 @@ func (p *readStatsPage) rsRise(el ui.Element, i int) ui.Element {
 
 // rsRoll 是概览第 i 项这会儿显示的数：进页面从 0 滚上来，换段从旧值滚到新值。
 func (p *readStatsPage) rsRoll(i int, v float64) float64 {
-	now := p.rsTime()
 	mo := p.motion
-	if mo.reduce || !mo.running(now) {
+	return rsRollAt(&mo, i, v, p.rsTime())
+}
+
+func rsRollAt(mo *rsMotion, i int, v float64, now time.Time) float64 {
+	if mo == nil || mo.reduce || !mo.running(now) && mo.kind != rsMetric {
 		return v
 	}
 	switch mo.kind {
@@ -179,10 +236,13 @@ func (p *readStatsPage) rsRoll(i int, v float64) float64 {
 		return v * float64(statsEase(clamp01(x)))
 	case rsZoom, rsFlip:
 		old := mo.from.figs[i]
-		if old < 0 {
+		if old < 0 || now.Sub(mo.at) >= rsRollDur {
 			return v
 		}
 		return old + (v-old)*float64(mo.prog(now, 0, rsRollDur))
+	case rsMetric:
+		// 换指标不改概览的数：被它打断的那次接着滚
+		return rsRollAt(mo.prev, i, v, now)
 	}
 	return v
 }

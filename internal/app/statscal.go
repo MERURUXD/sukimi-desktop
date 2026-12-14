@@ -32,6 +32,7 @@ type rsCalEl struct {
 	text          string
 	ring          float32 // 描边宽，0 为不描
 	center        bool    // 文字居中（只用于文字）
+	head          bool    // 月历上方的星期：翻页时留在原地
 	hover         bool    // 悬停有说明
 }
 
@@ -247,7 +248,7 @@ func (a *app) rsCalLayerOf(m locales.Messages, p *readStatsPage, view readstats.
 	}
 	monday := time.Date(2024, 1, 1, 0, 0, 0, 0, loc)
 	for i := range 7 {
-		e := rsCalEl{x: g.ox + float32(i)*g.P, y: 0, w: rsCalCell * g.P, h: 14, kind: rsCalLabel, center: true, text: m.HomeWeekdayNarrow(monday.AddDate(0, 0, i))}
+		e := rsCalEl{x: g.ox + float32(i)*g.P, y: 0, w: rsCalCell * g.P, h: 14, kind: rsCalLabel, center: true, head: true, text: m.HomeWeekdayNarrow(monday.AddDate(0, 0, i))}
 		if zoom {
 			e.o = 1
 		}
@@ -303,10 +304,9 @@ func rsCalMix(A, B *rsCalLayer, k float32) []rsCalEl {
 }
 
 // rsCalShift 把一层整体横移 dx；head 为真时星期那一行留在原地。
-func rsCalShift(L *rsCalLayer, dx float32, head bool, out []rsCalEl) []rsCalEl {
-	for _, key := range L.keys {
-		e := L.els[key]
-		if key[0] == 'w' {
+func rsCalShift(els []rsCalEl, dx float32, head bool, out []rsCalEl) []rsCalEl {
+	for _, e := range els {
+		if e.head {
 			if head {
 				out = append(out, e)
 			}
@@ -428,72 +428,173 @@ func (a *app) rsCalendar(p *readStatsPage, calW float32, side bool) ui.Element {
 	return card
 }
 
+// rsCalLevel 是日历的一次变化：从 La 变到 Lb。第 0 层是这次，往后是被它打断的那几次；换指标那层日历不动，原样接着画下一层。
+type rsCalLevel struct {
+	mo     *rsMotion
+	La, Lb *rsCalLayer
+	mix    bool
+}
+
+// rsCalFrame 是第 lv 层在 t 时画出的格子；settled 说已经不动了。
+func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCalEl, settled bool) {
+	L := ch[lv]
+	mo := L.mo
+	el := t.Sub(mo.at)
+	gap := calW + 24
+	switch {
+	case mo.kind == rsMetric:
+		if lv+1 < len(ch) {
+			return rsCalFrame(ch, lv+1, t, calW)
+		}
+	case mo.reduce:
+	case mo.cuts(t) && lv+1 < len(ch):
+		// 打断了上一次：从上一次在打断那刻的样子接着变
+		src, _ := rsCalFrame(ch, lv+1, mo.cut, calW)
+		k := mo.prog(t, 0, mo.dur())
+		steady := rsCalSteady(L.Lb, nil)
+		if mo.kind == rsFlip {
+			d := float32(mo.dir)
+			els = rsCalShift(src, -d*k*gap, false, nil)
+			return rsCalShift(steady, d*(1-k)*gap, true, els), false
+		}
+		for _, e := range src {
+			e.o *= 1 - k
+			e.hover = false
+			els = append(els, e)
+		}
+		for _, e := range steady {
+			e.o *= k
+			e.hover = false
+			els = append(els, e)
+		}
+		return els, false
+	case L.La != nil && el < mo.dur():
+		k := mo.prog(t, 0, mo.dur())
+		if L.mix {
+			return rsCalMix(L.La, L.Lb, k), false
+		}
+		d := float32(mo.dir)
+		els = rsCalShift(rsCalSteady(L.La, nil), -d*k*gap, false, nil)
+		return rsCalShift(rsCalSteady(L.Lb, nil), d*(1-k)*gap, true, els), false
+	case mo.moves(rsEnter, t):
+		els = rsCalSteady(L.Lb, nil)
+		for i := range els {
+			e := &els[i]
+			if e.kind == rsCalLabel {
+				continue
+			}
+			k := mo.prog(t, rsCalAt+time.Duration(float32(rsCalSweep)*max(0, e.x)/calW), enterCellIn)
+			sc := 0.6 + 0.4*k
+			e.o *= k
+			e.x += e.w * (1 - sc) / 2
+			e.y += e.h * (1 - sc) / 2
+			e.w *= sc
+			e.h *= sc
+		}
+		return els, false
+	}
+	return rsCalSteady(L.Lb, nil), true
+}
+
+// rsCalHeight 是上下排时日历在 t 时的高：跟着格子一起缩放。
+func rsCalHeight(ch []rsCalLevel, lv int, t time.Time) float32 {
+	L := ch[lv]
+	mo := L.mo
+	switch {
+	case mo.kind == rsMetric:
+		if lv+1 < len(ch) {
+			return rsCalHeight(ch, lv+1, t)
+		}
+	case mo.reduce:
+	case mo.cuts(t) && lv+1 < len(ch):
+		return rsLerp(rsCalHeight(ch, lv+1, mo.cut), L.Lb.h, mo.prog(t, 0, mo.dur()))
+	case L.La != nil && t.Sub(mo.at) < mo.dur():
+		return rsLerp(L.La.h, L.Lb.h, mo.prog(t, 0, mo.dur()))
+	}
+	return L.Lb.h
+}
+
+// rsCalChain 把日历这次变化和被它打断、还在接着画的那几次列出来。
+func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons rsCalMonths, ink statsInk, now time.Time) []rsCalLevel {
+	per := p.period
+	loc := a.now.Location()
+	cache := map[string]*rsCalLayer{}
+	// layer 是 q 这段的格子；全部视图的日格画 Y 那一年（跟着另一头）。
+	layer := func(q readstats.Period, Y int) *rsCalLayer {
+		key := strconv.Itoa(int(q.Range)) + q.Start.Format("20060102") + strconv.Itoa(Y)
+		if l, ok := cache[key]; ok {
+			return l
+		}
+		month := time.Date(Y, time.January, 1, 0, 0, 0, 0, loc)
+		if q.Range == readstats.Week || q.Range == readstats.Month {
+			month = rsShownMonth(q)
+		}
+		l := a.rsCalLayerOf(m, p, q.Range, q, Y, month, g, mons, ink)
+		cache[key] = l
+		return l
+	}
+	yearOf := func(q, other readstats.Period) int {
+		if y := rsCalYear(q); y >= 0 {
+			return y
+		}
+		if y := rsCalYear(other); y >= 0 {
+			return y
+		}
+		return a.now.Year()
+	}
+	mo := p.motion
+	var ch []rsCalLevel
+	to := per
+	for at := &mo; at != nil; at = at.prev {
+		L := rsCalLevel{mo: at}
+		if at.kind == rsMetric {
+			// 换指标不动日历：这一层原样画下一层，下一层的终点仍是 to
+			ch = append(ch, L)
+			continue
+		}
+		from := at.from.per
+		L.Lb = layer(to, yearOf(to, from))
+		if (at.kind == rsZoom || at.kind == rsFlip) && now.Before(p.busy) {
+			L.La = layer(from, yearOf(from, to))
+			L.mix = at.kind == rsZoom || from.Range == readstats.Week && to.Range == readstats.Week && rsShownMonth(from).Equal(rsShownMonth(to))
+		}
+		ch = append(ch, L)
+		if L.La == nil {
+			break
+		}
+		to = from
+	}
+	// 换指标那层没有自己的格子：用下一层的终点；最后一层是换指标时就画现在这段
+	for i := len(ch) - 1; i >= 0; i-- {
+		if ch[i].Lb == nil {
+			if i+1 < len(ch) {
+				ch[i].Lb = ch[i+1].Lb
+			} else {
+				ch[i].Lb = layer(per, yearOf(per, per))
+			}
+		}
+	}
+	return ch
+}
+
 // rsCalBoard 画日历的格子；换范围时同一个格子连续移过去，翻页时整块推过去，进页面时从左到右浮现。
 func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, side bool, ink statsInk, aria string) {
 	now := ui.Current().Now()
-	per := p.period
-	mo := p.motion
-	loc := a.now.Location()
 	all := readstats.Current(readstats.All, a.now, p.book.First())
 	g := rsCalGeom(calW, all.Start.Year(), all.End.Year()-all.Start.Year())
+	loc := a.now.Location()
 	mons := a.rsCalMonthsOf(p, g)
-	monthOf := func(q readstats.Period) time.Time {
-		if q.Range == readstats.Week || q.Range == readstats.Month {
-			return rsShownMonth(q)
-		}
-		return time.Date(rsCalYear(q), time.January, 1, 0, 0, 0, 0, loc)
-	}
-	yB := rsCalYear(per)
-	var La *rsCalLayer
-	mix := false
-	dur := rsZoomDur
-	if !mo.reduce && mo.running(now) && (mo.kind == rsZoom || mo.kind == rsFlip) {
-		from := mo.from.per
-		yA := rsCalYear(from)
-		if yA < 0 {
-			yA = yB
-		}
-		if yB < 0 {
-			yB = yA
-		}
-		if yA < 0 {
-			yA, yB = a.now.Year(), a.now.Year()
-		}
-		fm := monthOf(from)
-		if from.Range == readstats.All {
-			fm = time.Date(yA, time.January, 1, 0, 0, 0, 0, loc)
-		}
-		La = a.rsCalLayerOf(m, p, from.Range, from, yA, fm, g, mons, ink)
-		mix = mo.kind == rsZoom || from.Range == readstats.Week && per.Range == readstats.Week && rsShownMonth(from).Equal(rsShownMonth(per))
-		if mo.kind == rsFlip {
-			dur = rsFlipDur
-		}
-	}
-	if yB < 0 {
-		yB = a.now.Year()
-	}
-	bm := monthOf(per)
-	if per.Range == readstats.All {
-		bm = time.Date(yB, time.January, 1, 0, 0, 0, 0, loc)
-	}
-	Lb := a.rsCalLayerOf(m, p, per.Range, per, yB, bm, g, mons, ink)
-	moving := func(t time.Time) (float32, bool) {
-		if La == nil || !mo.running(t) || t.Sub(mo.at) >= dur {
-			return 1, false
-		}
-		return mo.prog(t, 0, dur), true
-	}
+	ch := a.rsCalChain(m, p, g, mons, ink, now)
+	mo := ch[0].mo
+	Lb := ch[0].Lb
 	height := func(t time.Time) float32 {
 		if side {
 			return g.fixH()
 		}
-		if k, ok := moving(t); ok {
-			return rsLerp(La.h, Lb.h, k)
-		}
-		return Lb.h
+		return rsCalHeight(ch, 0, t)
 	}
 	var hStyle style.Attr
-	if side || La == nil {
+	if side || !now.Before(p.busy) {
 		hStyle = style.Height(height(now))
 	} else {
 		hStyle = style.Height(func() float32 { return height(p.rsTime()) })
@@ -517,45 +618,17 @@ func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, sid
 		}
 	})
 	ui.Watch(hv.Get, func(_, _ int) { box.Repaint() })
-	gap := calW + 24
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		t := pt.Now()
-		var els []rsCalEl
+		els, settled := rsCalFrame(ch, 0, t, calW)
 		hot := -1
-		if k, ok := moving(t); ok {
-			if mix {
-				els = rsCalMix(La, Lb, k)
-			} else {
-				d := float32(mo.dir)
-				els = rsCalShift(La, -d*k*gap, false, nil)
-				els = rsCalShift(Lb, d*(1-k)*gap, true, els)
-			}
-		} else {
-			els = steady
-			if mo.moves(rsEnter, t) {
-				els = make([]rsCalEl, len(steady))
-				copy(els, steady)
-				for i := range els {
-					e := &els[i]
-					if e.kind == rsCalLabel {
-						continue
-					}
-					k := mo.prog(t, rsCalAt+time.Duration(float32(rsCalSweep)*max(0, e.x)/calW), enterCellIn)
-					sc := 0.6 + 0.4*k
-					e.o *= k
-					e.x += e.w * (1 - sc) / 2
-					e.y += e.h * (1 - sc) / 2
-					e.w *= sc
-					e.h *= sc
-				}
-			} else if !mo.running(t) || mo.kind == rsEnter {
-				hot = hv.Peek()
-			}
+		if settled && !p.rsMovingAt(t) {
+			hot = hv.Peek()
 		}
 		pt.Clip(ui.Rect{X: r.X - 3, Y: r.Y - 3, W: r.W + 6, H: r.H + 6}, 0, func() {
 			rsCalPaint(pt, r, els, r.H, ink, mo.fade(t), hot)
 		})
-		if mo.running(t) {
+		if t.Before(p.busy) {
 			pt.AnimationFrame()
 		}
 	})

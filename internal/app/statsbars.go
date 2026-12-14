@@ -364,17 +364,104 @@ func rsPaintBars(pt *ui.Painter, r ui.Rect, bottom float32, bars []rsBarDraw, in
 	}
 }
 
-// rsChart 画趋势图；变化中从 old 变到 cur。
-func (a *app) rsChart(m locales.Messages, p *readStatsPage, cur, old *rsBars, h float32, ink statsInk, aria string) {
+// rsBarLevel 是趋势图的一次变化：从 O 变到 N。第 0 层是这次，往后是被它打断的那几次。
+type rsBarLevel struct {
+	mo   *rsMotion
+	O, N *rsBars
+	g    *rsRelation
+}
+
+// rsBarChain 把这次变化和被它打断、还在接着画的那几次列出来。
+func (a *app) rsBarChain(m locales.Messages, p *readStatsPage, cur *rsBars, now time.Time) []rsBarLevel {
+	mo := p.motion
+	if !now.Before(p.busy) {
+		return []rsBarLevel{{mo: &mo, N: cur}}
+	}
+	var ch []rsBarLevel
+	N := cur
+	for at := &mo; at != nil && N != nil; at = at.prev {
+		L := rsBarLevel{mo: at, N: N}
+		if at.kind == rsZoom || at.kind == rsFlip || at.kind == rsMetric {
+			L.O = a.rsBarsOf(m, p, at.from.per, at.from.metric)
+			if at.kind == rsZoom && at.prev == nil {
+				L.g = rsRelate(L.O, L.N)
+			}
+		}
+		ch = append(ch, L)
+		N = L.O
+	}
+	return ch
+}
+
+// rsBarFrame 是第 lv 层在 t 时画出的柱子；settled 说已经不动了。
+func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBarDraw, settled bool) {
+	L := ch[lv]
+	mo := L.mo
+	el := t.Sub(mo.at)
+	switch {
+	case mo.reduce:
+	case mo.cuts(t) && lv+1 < len(ch):
+		// 打断了上一次：从上一次在打断那刻的样子接着变
+		src, _ := rsBarFrame(ch, lv+1, mo.cut, W, H)
+		k := mo.prog(t, 0, mo.dur())
+		if mo.kind == rsFlip {
+			d := float32(mo.dir)
+			for _, b := range src {
+				b.x -= d * k
+				bars = append(bars, b)
+			}
+			for _, b := range rsSteady(L.N, W, H, -1, nil) {
+				b.x += d * (1 - k)
+				bars = append(bars, b)
+			}
+			return bars, false
+		}
+		for _, b := range src {
+			b.o *= 1 - k
+			bars = append(bars, b)
+		}
+		for _, b := range rsSteady(L.N, W, H, -1, nil) {
+			b.o *= k
+			bars = append(bars, b)
+		}
+		return bars, false
+	case L.g != nil && mo.kind == rsZoom && el < rsZoomDur:
+		return rsMorph(L.O, L.N, L.g, el, rsZoomDur, W, H), false
+	case L.O != nil && mo.kind == rsFlip && el < rsFlipDur:
+		k := mo.prog(t, 0, rsFlipDur)
+		d := float32(mo.dir)
+		for _, b := range rsSteady(L.O, W, H, -1, nil) {
+			b.x -= d * k
+			bars = append(bars, b)
+		}
+		for _, b := range rsSteady(L.N, W, H, -1, nil) {
+			b.x += d * (1 - k)
+			bars = append(bars, b)
+		}
+		return bars, false
+	case L.O != nil && mo.kind == rsMetric && el < rsMetricDur && len(L.O.bs) == len(L.N.bs):
+		k := mo.prog(t, 0, rsMetricDur)
+		bars = rsSteady(L.N, W, H, -1, nil)
+		for i := range bars {
+			bars[i].h = rsLerp(L.O.height(i, H), L.N.height(i, H), k)
+		}
+		return bars, false
+	case mo.moves(rsEnter, t):
+		return rsSteady(L.N, W, H, -1, func(i int) float32 {
+			return mo.prog(t, rsBarAt+time.Duration(i)*enterColStep, enterCellIn)
+		}), false
+	}
+	return rsSteady(L.N, W, H, -1, nil), true
+}
+
+// rsChart 画趋势图；ch[0].N 是现在这段，变化中从被打断的样子或上一段变过来。
+func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h float32, ink statsInk, aria string) {
+	cur, old, g := ch[0].N, ch[0].O, ch[0].g
 	n := len(cur.bs)
 	if n == 0 {
 		return
 	}
 	mo := p.motion
-	var g *rsRelation
-	if old != nil && mo.kind == rsZoom {
-		g = rsRelate(old, cur)
-	}
 	box := ui.Box().Key("chart").Style(style.Height(h), style.Width(style.Fill)).Role(ui.RoleImage).Label(aria)
 	size := box.Size()
 	plotTop, plotBottom := float32(rsChartTop), h-rsTickH-rsTickGap
@@ -403,41 +490,14 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, cur, old *rsBars, h 
 		}
 		pt.Fill(ui.Rect{X: r.X, Y: r.Y + plotBottom, W: r.W, H: 1}, ink.track, 0)
 		now := pt.Now()
-		el := now.Sub(mo.at)
-		var bars []rsBarDraw
-		switch {
-		case g != nil && mo.moves(rsZoom, now) && el < rsZoomDur:
-			bars = rsMorph(old, cur, g, el, rsZoomDur, r.W, H)
-		case old != nil && mo.moves(rsFlip, now):
-			k := mo.prog(now, 0, rsFlipDur)
-			d := float32(mo.dir)
-			for _, b := range rsSteady(old, r.W, H, -1, nil) {
-				b.x -= d * k
-				bars = append(bars, b)
+		bars, settled := rsBarFrame(ch, 0, now, r.W, H)
+		if settled && !p.rsMovingAt(now) {
+			if hot := hv.Peek(); hot >= 0 && hot < len(bars) {
+				bars[hot].hot = true
 			}
-			for _, b := range rsSteady(cur, r.W, H, -1, nil) {
-				b.x += d * (1 - k)
-				bars = append(bars, b)
-			}
-		case old != nil && mo.moves(rsMetric, now) && len(old.bs) == n:
-			k := mo.prog(now, 0, rsMetricDur)
-			bars = rsSteady(cur, r.W, H, -1, nil)
-			for i := range bars {
-				bars[i].h = rsLerp(old.height(i, H), cur.height(i, H), k)
-			}
-		case mo.moves(rsEnter, now):
-			bars = rsSteady(cur, r.W, H, -1, func(i int) float32 {
-				return mo.prog(now, rsBarAt+time.Duration(i)*enterColStep, enterCellIn)
-			})
-		default:
-			hot := hv.Peek()
-			if mo.running(now) && mo.kind != rsEnter {
-				hot = -1
-			}
-			bars = rsSteady(cur, r.W, H, hot, nil)
 		}
 		pt.Clip(r, 0, func() { rsPaintBars(pt, r, r.Y+plotBottom, bars, ink, mo.fade(now)) })
-		if mo.running(now) {
+		if now.Before(p.busy) {
 			pt.AnimationFrame()
 		}
 	})
@@ -501,6 +561,13 @@ func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool,
 	place := func(x float32) (float32, float32) {
 		now := p.rsTime()
 		switch {
+		case mo.cuts(now) && mo.kind != rsFlip:
+			// 打断了上一次的缩放：旧刻度停在原处淡出
+			k := mo.prog(now, 0, mo.dur())
+			if old {
+				return x, 1 - k
+			}
+			return x, k
 		case g != nil && mo.moves(rsZoom, now):
 			k := mo.prog(now, 0, rsZoomDur)
 			if old {

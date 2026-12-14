@@ -42,8 +42,10 @@ type readStatsPage struct {
 
 	clock    *rsClock
 	motion   rsMotion
-	enter    bool // 进页面时数据还没到：到了再播进场
-	toDetail bool // 离开时是去了作品详情：回来不再播进场
+	busy     time.Time // 动画时钟走到这时为止
+	moving   time.Time // 换范围、翻页、换指标的变化到这时放完（进场不算）：放完前不出悬停浮层
+	enter    bool      // 进页面时数据还没到：到了再播进场
+	toDetail bool      // 离开时是去了作品详情：回来不再播进场
 }
 
 type statsSpan struct {
