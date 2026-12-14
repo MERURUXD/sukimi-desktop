@@ -82,11 +82,27 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 // rsHatch 画没有时长记录的格子或柱子：浅底加斜线。
 func rsHatch(pt *ui.Painter, r ui.Rect, radius float32, line, fill style.Color) {
 	pt.Fill(r, fill, radius)
-	pt.Clip(r, radius, func() {
-		for x := r.X - r.H; x < r.X+r.W; x += 5 {
-			pt.Line(x, r.Y+r.H, x+r.H, r.Y, 1.2, line)
-		}
-	})
+	path := rsHatchPath(r)
+	if path == nil {
+		return
+	}
+	pt.Clip(r, radius, func() { pt.StrokePath(path, 1.2, line) })
+}
+
+// rsHatchStep 是斜线的间距。
+const rsHatchStep = 5
+
+// rsHatchPath 是盖满 r 的 45° 斜线，一笔一段。Painter.Line 只画横线和竖线，斜着画会变成贴在顶上的一条横线
+// 或几条竖线，所以斜线要用路径画。
+func rsHatchPath(r ui.Rect) *ui.Path {
+	if r.W <= 0 || r.H <= 0 {
+		return nil
+	}
+	path := &ui.Path{}
+	for x := r.X - r.H; x < r.X+r.W; x += rsHatchStep {
+		path.MoveTo(x, r.Y+r.H).LineTo(x+r.H, r.Y)
+	}
+	return path
 }
 
 // rsTick 是第 i 根柱子下的刻度：周标星期，月标 1、8、15、22 和月底，年标 1、4、7、10、12 月，全部标年份（多于十年时隔几年标一个）。
