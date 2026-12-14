@@ -373,7 +373,7 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 	}
 }
 
-// 多来源作品卡的右键菜单与单来源同一套，另有「作品来源」；按话去重的下载在统一章节规则接上之前不列。
+// 多来源作品卡的右键菜单与单来源同一套，另有「作品来源」。
 func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
@@ -401,13 +401,10 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.tt.Frame()
-	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
+	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryDownloadUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
 		if !u.tt.HasText(label) {
 			t.Fatalf("整理里缺少 %q：%q", label, u.tt.Texts())
 		}
-	}
-	if u.tt.HasText(zh.LibraryDownloadUnread()) {
-		t.Fatal("多来源作品不应逐来源下载未读")
 	}
 	u.click(zh.WorkSources())
 	u.until("作品来源浮层", func() bool {
@@ -464,3 +461,46 @@ func TestWorkCardMenuUncollectedPrimary(t *testing.T) {
 type nopWorkEditor struct{}
 
 func (nopWorkEditor) EditWorkLibrary(context.Context, backend.WorkLibraryEdit) error { return nil }
+
+// 多来源作品的下载未读每话只下一个版本：首选两边都有的话下首选的，只有备用来源有的从备用补；
+// 全部标为已读连没收藏的成员一起标。
+func TestWorkCardDownloadAndMarkByUnifiedChapters(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(
+		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
+		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第%d话", 1, 3)},
+	))
+	act(u.a.closeDetail)()
+	act(u.a.loadLibrary)()
+	u.until("书库作品卡", func() bool {
+		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
+	})
+	u.settle()
+	organize := func(label string) {
+		t.Helper()
+		if err := u.tt.RightClick("潮汐"); err != nil {
+			t.Fatal(err)
+		}
+		u.tt.Frame()
+		u.click(zh.LibraryOrganize())
+		u.click(label)
+	}
+	organize(zh.LibraryDownloadUnread())
+	waitDownload(u.harness, zh.DownloadsCommandUnreadSuccess())
+	q, err := u.a.conn.DownloadQueue(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	perManga := map[int]int{}
+	for _, d := range q.Items {
+		perManga[d.Manga]++
+	}
+	if len(q.Items) != 3 || perManga[u.ids[0]] != 2 || perManga[u.ids[1]] != 1 {
+		t.Fatalf("应下首选的第 1、2 话和备用的第 3 话，实际 %+v", q.Items)
+	}
+
+	organize(zh.LibraryMarkAllRead())
+	u.until("各来源都标已读", func() bool {
+		chs, err := u.a.conn.ChaptersOf(t.Context(), u.ids)
+		return err == nil && len(chs) == 5 && !slices.ContainsFunc(chs, func(c backend.ChapterOf) bool { return !c.Read })
+	})
+}

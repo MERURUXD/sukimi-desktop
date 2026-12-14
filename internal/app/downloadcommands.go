@@ -28,6 +28,14 @@ const (
 type downloadCommand struct {
 	kind downloadKind
 	ids  []int
+	// works 是 downloadUnread 里的多来源作品，按统一章节挑版本（workUnreadChapters）
+	works []workUnread
+}
+
+// downloadConn 是执行下载命令要的服务端能力：多来源作品挑版本要读章节。
+type downloadConn interface {
+	backend.Downloads
+	backend.Books
 }
 
 func (cmd downloadCommand) label(m locales.Messages) string {
@@ -117,7 +125,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	if a.downloadBusy() || a.migrationActive() {
 		return
 	}
-	if cmd.kind != downloadStart && cmd.kind != downloadStop && len(cmd.ids) == 0 {
+	if cmd.kind != downloadStart && cmd.kind != downloadStop && len(cmd.ids) == 0 && len(cmd.works) == 0 {
 		return
 	}
 	if a.downloads == nil {
@@ -164,13 +172,28 @@ func (a *app) runDownload(cmd downloadCommand) {
 	})
 }
 
-func executeDownload(ctx context.Context, s backend.Downloads, cmd downloadCommand, m locales.Messages) ([]backend.Downloaded, int, error) {
+func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m locales.Messages) ([]backend.Downloaded, int, error) {
 	ids := cmd.ids
 	var err error
 	switch cmd.kind {
 	case downloadUnread:
-		n, err := s.EnqueueUnread(ctx, ids)
-		return nil, n, downloadResultError(err, m)
+		n := 0
+		if len(ids) > 0 {
+			if n, err = s.EnqueueUnread(ctx, ids); err != nil {
+				return nil, n, downloadResultError(err, m)
+			}
+		}
+		if len(cmd.works) > 0 {
+			chapters, err := workUnreadChapters(ctx, s, cmd.works)
+			if err == nil && len(chapters) > 0 {
+				err = s.EnqueueDownloads(ctx, chapters)
+			}
+			if err != nil {
+				return nil, n, downloadResultError(err, m)
+			}
+			n += len(chapters)
+		}
+		return nil, n, nil
 	case downloadEnqueue:
 		err = s.EnqueueDownloads(ctx, ids)
 	case downloadRetry:

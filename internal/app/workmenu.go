@@ -73,13 +73,9 @@ func (a *app) tileMenu(m *manga) []menuItem {
 	}
 	items = append(items, a.categoriesItem([]int{m.id}))
 	organize := []menuItem{
-		{label: msgs.LibraryMarkAllRead(), icon: iconCheckAll, do: func() { a.markLibrary(a.pickedSources([]int{m.id}), true) }},
-		{label: msgs.LibraryMarkAllUnread(), icon: iconCircle, do: func() { a.markLibrary(a.pickedSources([]int{m.id}), false) }},
-	}
-	if !m.work.multi() {
-		organize = append(organize, menuItem{label: msgs.LibraryDownloadUnread(), icon: iconDownloads, do: func() {
-			a.runDownload(downloadCommand{kind: downloadUnread, ids: a.pickedSources([]int{m.id})})
-		}})
+		{label: msgs.LibraryMarkAllRead(), icon: iconCheckAll, do: func() { a.markLibrary(a.markTargets([]int{m.id}), true) }},
+		{label: msgs.LibraryMarkAllUnread(), icon: iconCircle, do: func() { a.markLibrary(a.markTargets([]int{m.id}), false) }},
+		{label: msgs.LibraryDownloadUnread(), icon: iconDownloads, do: func() { a.downloadUnread([]int{m.id}) }},
 	}
 	organize = append(organize, a.shelveMenuItem(m.id)...)
 	organize = append(organize, a.nsfwMenuItem(m)...)
