@@ -192,6 +192,7 @@ func (a *app) readerDetail() *detail {
 }
 
 func (a *app) trackProgress() {
+	a.readingSeen()
 	if a.libraryWriting {
 		return
 	}

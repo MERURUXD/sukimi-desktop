@@ -120,6 +120,8 @@ type app struct {
 	covers               map[*ui.Bitmap]*coverUse
 	coverBytes           int
 	now                  time.Time
+	front                bool // 窗口在前台（有焦点且没藏起来），阅读会话据此停表、接着记
+	reading              readingState
 	scale                float32 // 仅 Draw 阶段能读取，供封面尺寸计算
 	live                 bool
 	wasLive              bool // 会话内推送曾连上：再连上表示断过线，需补查
@@ -285,6 +287,7 @@ func (a *app) resetSession() {
 	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
 	a.toasts, a.toastsReset = nil, true
 	touch()
+	a.resetReading()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -365,6 +368,7 @@ func (a *app) enterMain(resumed bool) {
 		a.saveConfig()
 	}
 	a.syncOffline()
+	a.loadReading()
 	a.offlineExpire()
 	a.startAway()
 	// 封面 worker 跟着会话起，不等书库：书库载入失败时首页、更新、历史的封面照样要取
@@ -451,6 +455,10 @@ func (a *app) view() {
 	a.shiftDriver()
 	ui.Watch(func() bool { return c.Preferences().ReduceMotion }, func(v, _ bool) {
 		a.reduceMotion = v
+	})
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(front, _ bool) {
+		a.readingFront(front)
 	})
 	ui.Watch(epoch.Get, func(_, _ int) {
 		a.now = c.Now()

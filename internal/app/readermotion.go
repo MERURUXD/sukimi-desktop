@@ -370,6 +370,10 @@ func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 
 func (a *app) leaveReader() {
 	a.progress().Flush()
+	if a.reading.visit != nil {
+		tick()
+		a.endVisit(a.now)
+	}
 	a.resetReaderUpscale()
 	var d *detail
 	if r := a.reader; r != nil {

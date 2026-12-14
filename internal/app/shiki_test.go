@@ -620,3 +620,65 @@ func TestShikiAdminKeepsAdminActions(t *testing.T) {
 		t.Fatal("管理员没被认出来")
 	}
 }
+
+// 在 Shiki 上读一话：报上去的阅读会话只算窗口在前台的时间，记下看过的页，读到最后一页算读完；
+// 关阅读器时带上结束时刻，同一次阅读的几次上报在服务端并成一条。
+func TestShikiReaderReportsSession(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(withPages(t, s.Shiki.Handler(), 3)))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.tt.SetLocale("zh-Hans")
+	h.click("星海")
+	start := zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")
+	h.until("阅读入口", func() bool { return h.tt.HasText(start) })
+	h.read(start)
+	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
+	h.tt.Advance(time.Minute)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("翻到第 2 页", func() bool { return h.readerAt(1) })
+	// 窗口切走的两分钟不算（测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟）
+	h.tt.SetWindowActive(false)
+	h.tt.Frame()
+	h.tt.Advance(2 * time.Minute)
+	h.tt.SetWindowActive(true)
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("翻到末页", func() bool { return h.readerAt(2) })
+	h.tt.Advance(30 * time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关掉阅读器", func() bool { return h.a.screen != screenReader })
+
+	var got api.ReadingEntry
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].EndedAt == nil {
+			return false
+		}
+		got = page.Entries[0]
+		return !h.a.reading.sending && len(h.a.reading.outbox) == 0
+	})
+	if got.SessionID == "" || got.PageCount == nil || *got.PageCount != 3 ||
+		got.Pages == nil || !slices.Equal(*got.Pages, []api.PageRange{{Start: 0, End: 3}}) || got.CompletedAt == nil {
+		t.Fatalf("阅读会话 %+v", got)
+	}
+	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
+		t.Errorf("阅读时长 %d ms，应只算前台的一分半", got.DurationMs)
+	}
+}
+
+func (h *harness) readerAt(num int) bool {
+	r := h.a.reader
+	return r != nil && r.index < len(r.pages) && r.pages[r.index].num == num
+}

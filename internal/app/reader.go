@@ -1401,6 +1401,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 		now := c.Now()
 		r.px, r.py = x, y
+		a.readingSeen()
 		turnWake.Set(true)
 		hideTurn()
 		if y < barWake || y >= r.viewH-barWake {
@@ -1466,6 +1467,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := a.pagedScroll(ev, c.Now())
+		a.readingSeen()
 		touch()
 		return took
 	})
@@ -1688,6 +1690,7 @@ func (a *app) stripView() {
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
 			if a.stripScroll(ev) {
+				a.readingSeen()
 				touch()
 				return true
 			}
