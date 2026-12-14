@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"image/png"
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -95,5 +98,50 @@ func TestDownloadsPollFastWhileMenuBarOpen(t *testing.T) {
 	a.mbOpen = true
 	if a.downloadsSlow(q) {
 		t.Error("面板开着、队列在排时应按活跃间隔取")
+	}
+}
+
+func TestMenuBarIconDotFollowsDownloader(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	var got []bool
+	h.a.shell.menuBarBusy = func(busy bool) { got = append(got, busy) }
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	act(func() { h.a.openDownloads() })()
+	h.until("下载中画点", func() bool { return slices.Equal(got, []bool{true}) })
+	act(func() { h.a.downloads.running = false })()
+	h.until("下载器停了收起点", func() bool { return slices.Equal(got, []bool{true, false}) })
+}
+
+func TestMenuBarIconSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	var shown []bool
+	h.a.shell.showMenuBar = func(v bool) { shown = append(shown, v) }
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings(zh.SettingsTabGeneral())
+	h.clickSettingControl(zh.SettingsMenuBarIcon())
+	if !slices.Equal(shown, []bool{false}) || h.a.cfg.MenuBarIcon != "off" {
+		t.Fatalf("关掉开关：设了 %v，配置 %q", shown, h.a.cfg.MenuBarIcon)
+	}
+	// 用户 ⌘ 拖回来（系统回报可见）：配置跟上，同一状态不再回设
+	act(func() { h.a.setMenuBarIcon(true) })()
+	act(func() { h.a.setMenuBarIcon(true) })()
+	if !slices.Equal(shown, []bool{false, true}) || !h.a.cfg.menuBarIcon() {
+		t.Errorf("回报可见：设了 %v，配置 %q", shown, h.a.cfg.MenuBarIcon)
+	}
+}
+
+func TestMenuBarBusyIconKeepsTemplateSize(t *testing.T) {
+	src, err := png.DecodeConfig(bytes.NewReader(menuBarIcon(false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy, err := png.DecodeConfig(bytes.NewReader(menuBarIcon(true)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if busy.Width != src.Width || busy.Height != src.Height || bytes.Equal(menuBarIcon(true), menuBarIcon(false)) {
+		t.Errorf("下载中的图标 %dx%d，原图 %dx%d", busy.Width, busy.Height, src.Width, src.Height)
 	}
 }

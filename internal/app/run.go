@@ -296,6 +296,16 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string) *mygo.Tray {
 	if macUI {
 		click, hidePanel = menuBarToggle(a, win, tray)
 	}
+	if macUI {
+		a.shell.showMenuBar = tray.SetVisible
+		a.shell.menuBarBusy = func(busy bool) {
+			if err := tray.SetIcon(menuBarIcon(busy), true); err != nil {
+				log.Printf("菜单栏图标换不了：%v", err)
+			}
+		}
+		tray.SetVisible(a.cfg.menuBarIcon())
+		tray.OnVisibleChange(func(visible bool) { win.Update(act(func() { a.setMenuBarIcon(visible) })) })
+	}
 	tray.OnClick(click)
 	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
 	tray.OnRightClick(func() {

@@ -285,6 +285,10 @@ func (a *app) generalSettings() {
 		settingsShow(live(func() bool { return a.atLoginErr != nil }), func() {
 			settingsProblem(m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
 		})
+		if a.shell.showMenuBar != nil {
+			settingSwitchKey("settings-menu-bar-icon", m.SettingsMenuBarIcon(), m.SettingsMenuBarIconHint(),
+				live(a.cfg.menuBarIcon), nil, a.setMenuBarIcon)
+		}
 		a.settingPickLive("settings-close-window", m.SettingsChangeWindowClose(), "",
 			func() [][2]string { return pairs(settingsCloseOptions(m)) },
 			live(func() string { return closeActions[pick(closeActions, a.cfg.OnClose)].value }),

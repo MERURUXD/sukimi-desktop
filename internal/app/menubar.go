@@ -35,6 +35,33 @@ func (a *app) mbOpened() {
 
 func (a *app) mbClosed() { a.mbOpen = false }
 
+// menuBarFeedback 每次状态变化对一次菜单栏图标：下载器在跑、队列里还有没下完的才画点。
+// 新章节不画：读者多半常年有没读的，点一直亮着就不再传达什么。
+func (a *app) menuBarFeedback() {
+	q := a.downloads
+	busy := a.conn != nil && q != nil && q.running && q.pending() > 0
+	if busy == a.mbBusy {
+		return
+	}
+	a.mbBusy = busy
+	if a.shell.menuBarBusy != nil {
+		a.shell.menuBarBusy(busy)
+	}
+}
+
+// setMenuBarIcon 应设置里的开关与用户按住 ⌘ 把图标拖出菜单栏（系统回报不可见）。
+// Dock 图标一直在，关掉菜单栏图标、窗口关到后台后仍能从 Dock 叫回窗口。
+func (a *app) setMenuBarIcon(on bool) {
+	if a.cfg.menuBarIcon() == on {
+		return
+	}
+	a.cfg.setMenuBarIcon(on)
+	a.saveConfig()
+	if a.shell.showMenuBar != nil {
+		a.shell.showMenuBar(on)
+	}
+}
+
 // freshenHome 让首页数据跟上而不经 openHome（那里要读首页模块表）：还没有就建，过期了就重取。
 func (a *app) freshenHome() {
 	switch p := a.homePage; {

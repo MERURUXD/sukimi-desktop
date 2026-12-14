@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	"image/png"
+	"math"
 	"sync"
 
 	"golang.org/x/image/draw"
@@ -33,7 +35,7 @@ func appIconRaw(id string) []byte {
 func trayOptions(id string) mygo.TrayOptions {
 	opt := mygo.TrayOptions{ID: "main", ToolTip: "Sukimi", Icon: resources.Tray}
 	if macUI {
-		opt.Icon, opt.IconIsTemplate = resources.MenuTemplate, true
+		opt.Icon, opt.IconIsTemplate, opt.Removable = resources.MenuTemplate, true, true
 	} else if id == appIconDev {
 		opt.Icon = resources.TrayDev
 	}
@@ -130,4 +132,42 @@ func menuBarToggle(a *app, win *mygo.Window, tray *mygo.Tray) (toggle, hide func
 		win.Update(act(a.mbOpened))
 	}
 	return toggle, hide
+}
+
+// menuIconBusy 是下载中的菜单栏图标：单色模板图右下角加一个实心点，点外抠出一圈透明，跟图标本体分开。
+var menuIconBusy = sync.OnceValue(func() []byte {
+	src, err := png.Decode(bytes.NewReader(resources.MenuTemplate))
+	if err != nil {
+		return resources.MenuTemplate
+	}
+	b := src.Bounds()
+	img := image.NewNRGBA(b)
+	draw.Copy(img, b.Min, src, b, draw.Src, nil)
+	side := float64(min(b.Dx(), b.Dy()))
+	r, ring := side*0.17, side*0.26
+	cx, cy := float64(b.Max.X)-r-0.5, float64(b.Max.Y)-r-0.5
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			dx, dy := float64(x)+0.5-cx, float64(y)+0.5-cy
+			d := math.Sqrt(dx*dx + dy*dy)
+			switch {
+			case d <= r:
+				img.SetNRGBA(x, y, color.NRGBA{A: uint8(255 * min(1, r-d+0.5))})
+			case d < ring:
+				img.SetNRGBA(x, y, color.NRGBA{})
+			}
+		}
+	}
+	var out bytes.Buffer
+	if png.Encode(&out, img) != nil {
+		return resources.MenuTemplate
+	}
+	return out.Bytes()
+})
+
+func menuBarIcon(busy bool) []byte {
+	if busy {
+		return menuIconBusy()
+	}
+	return resources.MenuTemplate
 }

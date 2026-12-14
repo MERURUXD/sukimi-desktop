@@ -24659,6 +24659,30 @@ func (msgs Messages) SettingsStartAtLoginHintMac() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginHintMac", nil)
 }
 
+// SettingsMenuBarIcon says "在菜单栏显示图标"
+// in the language the app shows.
+func SettingsMenuBarIcon() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIcon() })
+}
+
+// SettingsMenuBarIcon says "在菜单栏显示图标"
+// in the language of msgs.
+func (msgs Messages) SettingsMenuBarIcon() string {
+	return Catalog.Format(msgs.locale, "settingsMenuBarIcon", nil)
+}
+
+// SettingsMenuBarIconHint says "按住 ⌘ 把图标拖出菜单栏也会关闭此项"
+// in the language the app shows.
+func SettingsMenuBarIconHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIconHint() })
+}
+
+// SettingsMenuBarIconHint says "按住 ⌘ 把图标拖出菜单栏也会关闭此项"
+// in the language of msgs.
+func (msgs Messages) SettingsMenuBarIconHint() string {
+	return Catalog.Format(msgs.locale, "settingsMenuBarIconHint", nil)
+}
+
 // SettingsStartRestore says "开始恢复"
 // in the language the app shows.
 func SettingsStartRestore() string {

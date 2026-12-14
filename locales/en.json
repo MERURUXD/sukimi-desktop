@@ -2188,6 +2188,8 @@
   "settingsStartAtLoginFailed": "Could not enable startup: {detail}",
   "settingsStartAtLoginHint": "Start in the system tray without opening a window",
   "settingsStartAtLoginHintMac": "Starts in the menu bar without opening a window",
+  "settingsMenuBarIcon": "Show Icon in Menu Bar",
+  "settingsMenuBarIconHint": "Dragging the icon out of the menu bar while holding ⌘ also turns this off",
   "settingsStartRestore": "Start restore",
   "settingsSyncAPIKeyHint": "Leave empty to keep the current key.",
   "settingsSyncAutoInterval": "Automatic sync interval",
