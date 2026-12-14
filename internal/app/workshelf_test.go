@@ -437,3 +437,30 @@ func TestWorkCardMenuWithoutEditor(t *testing.T) {
 		t.Fatalf("应仍有作品来源与打开详情：%q", labels)
 	}
 }
+
+// 首选来源没收藏、只收藏了别的成员时，作品卡仍算在书库里：有「作品来源」，没有「加入书库」。
+func TestWorkCardMenuUncollectedPrimary(t *testing.T) {
+	for _, editor := range []bool{false, true} {
+		h := newHarness(t, "NONE", nil, "")
+		var labels []string
+		act(func() {
+			card := &manga{id: 1, title: "潮汐", work: &shelfWork{Work: backend.Work{ID: 8, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
+			h.a.mangas = []*manga{{id: 2, title: "潮汐 重制"}}
+			h.a.shelfWorks = map[int]*manga{1: card, 2: card}
+			h.a.workEditor = nil
+			if editor {
+				h.a.workEditor = nopWorkEditor{}
+			}
+			for _, it := range h.a.tileMenu(card) {
+				labels = append(labels, it.label)
+			}
+		})()
+		if !slices.Contains(labels, zh.WorkSources()) || slices.Contains(labels, zh.LibraryAddToLibrary()) {
+			t.Fatalf("editor=%v：首选没收藏的作品卡应按书库里的作品列：%q", editor, labels)
+		}
+	}
+}
+
+type nopWorkEditor struct{}
+
+func (nopWorkEditor) EditWorkLibrary(context.Context, backend.WorkLibraryEdit) error { return nil }

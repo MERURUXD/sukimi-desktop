@@ -36,9 +36,10 @@ func (a *app) removeItem(ids []int, label, confirm string) menuItem {
 	return menuItem{label: label, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary(ids) }}
 }
 
-// tileMenu 是书库作品卡的菜单。多来源作品与单来源共用，另有「作品来源」；
-// 低频的整理操作收进二级菜单。服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作：
-// 它们会退回只动首选来源，却显得是在动整部作品。
+// tileMenu 是书库作品卡的菜单。多来源作品与单来源共用，另有「作品来源」；低频的整理操作收进二级菜单。
+//   - 在不在书库：作品卡本身就在书库里，首选来源没收藏时也是；别的卡看条目自己。
+//   - 能不能改书库：服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作，
+//     它们会退回只动首选来源，却显得是在动整部作品。
 func (a *app) tileMenu(m *manga) []menuItem {
 	msgs := a.messages()
 	src := m
@@ -50,7 +51,8 @@ func (a *app) tileMenu(m *manga) []menuItem {
 	pick := menuItem{label: msgs.LibrarySelect(), icon: iconMulti, do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
 	}}
-	if a.libraryCard(m.id) == nil {
+	grouped := m.work != nil && a.shelfWorks[m.id] == m
+	if !grouped && a.libraryCard(m.id) == nil {
 		// 稍后再看里没入库的作品
 		items := []menuItem{details, {label: msgs.LibraryAddToLibrary(), icon: iconPlus, do: func() { a.startLibraryAdd(m) }}, {separator: true}}
 		return append(append(items, a.laterMenuItem(m.id)...), pick)
