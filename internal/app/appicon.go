@@ -8,9 +8,8 @@ import (
 
 func appIconOptions(m locales.Messages) []option {
 	return []option{
-		{value: appIconSakura, label: m.SettingsAppIconSakura()},
-		{value: appIconInk, label: m.SettingsAppIconInk()},
-		{value: appIconPaper, label: m.SettingsAppIconPaper()},
+		{value: appIconCoral, label: m.SettingsAppIconCoral()},
+		{value: appIconDev, label: m.SettingsAppIconDev()},
 	}
 }
 
@@ -25,6 +24,9 @@ func (a *app) setAppIcon(id string) {
 			a.fail(m.SettingsAppIconFailed(errorDetail(m, err)))
 			return
 		}
+	}
+	if id == buildIcon {
+		id = ""
 	}
 	a.cfg.AppIcon = id
 	a.saveConfig()

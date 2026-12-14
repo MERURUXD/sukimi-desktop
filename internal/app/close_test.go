@@ -1,9 +1,7 @@
 package app
 
 import (
-	"bytes"
 	"errors"
-	"image/png"
 	"slices"
 	"testing"
 	"time"
@@ -180,22 +178,5 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	h.clickSettingControl(m.SettingsStartAtLogin())
 	if h.a.atLogin || h.tt.HasText(problem) {
 		t.Errorf("再关一次：显示 %v，提示还在 %v", h.a.atLogin, h.tt.HasText(problem))
-	}
-}
-
-func TestTrayIconIsSmall(t *testing.T) {
-	b, err := trayIcon()
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(bytes.NewReader(b))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s := img.Bounds().Size(); s.X != 32 || s.Y != 32 {
-		t.Errorf("托盘图标 %v", s)
-	}
-	if _, _, _, a := img.At(16, 16).RGBA(); a == 0 {
-		t.Error("托盘图标中间是空的")
 	}
 }

@@ -13,6 +13,7 @@ import (
 )
 
 func TestPilotSettingsPages(t *testing.T) {
+	setForTest(t, &buildIcon, appIconCoral)
 	m := locales.In("zh-CN")
 	fake := apitest.New("NONE")
 	srv := httptest.NewServer(fake)
@@ -76,11 +77,11 @@ func TestPilotSettingsPages(t *testing.T) {
 	if !tt.HasText(m.SettingsTheme()) {
 		t.Fatalf("外观栏未渲染：%q", tt.Texts())
 	}
-	if err := tt.Click(m.SettingsAppIconInk()); err != nil {
-		t.Fatalf("切换墨色图标: %v", err)
+	if err := tt.Click(m.SettingsAppIconDev()); err != nil {
+		t.Fatalf("切换蓝紫图标: %v", err)
 	}
 	tt.Frame()
-	if a.cfg.appIcon() != appIconInk {
+	if a.cfg.appIcon() != appIconDev {
 		t.Fatalf("应用图标=%q", a.cfg.appIcon())
 	}
 

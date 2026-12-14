@@ -17819,6 +17819,30 @@ func (msgs Messages) SettingsAppIcon() string {
 	return Catalog.Format(msgs.locale, "settingsAppIcon", nil)
 }
 
+// SettingsAppIconCoral says "珊瑚"
+// in the language the app shows.
+func SettingsAppIconCoral() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppIconCoral() })
+}
+
+// SettingsAppIconCoral says "珊瑚"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconCoral() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconCoral", nil)
+}
+
+// SettingsAppIconDev says "蓝紫"
+// in the language the app shows.
+func SettingsAppIconDev() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppIconDev() })
+}
+
+// SettingsAppIconDev says "蓝紫"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconDev() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconDev", nil)
+}
+
 // SettingsAppIconFailed says "切换应用图标失败：{detail}"
 // in the language the app shows.
 func SettingsAppIconFailed(detail string) string {
@@ -17843,52 +17867,16 @@ func (msgs Messages) SettingsAppIconHint() string {
 	return Catalog.Format(msgs.locale, "settingsAppIconHint", nil)
 }
 
-// SettingsAppIconHintMac says "仅更改运行时的 Dock 与菜单栏图标，不改变访达中的应用图标"
+// SettingsAppIconHintMac says "仅更改运行时的 Dock 图标，访达与菜单栏图标不变"
 // in the language the app shows.
 func SettingsAppIconHintMac() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsAppIconHintMac() })
 }
 
-// SettingsAppIconHintMac says "仅更改运行时的 Dock 与菜单栏图标，不改变访达中的应用图标"
+// SettingsAppIconHintMac says "仅更改运行时的 Dock 图标，访达与菜单栏图标不变"
 // in the language of msgs.
 func (msgs Messages) SettingsAppIconHintMac() string {
 	return Catalog.Format(msgs.locale, "settingsAppIconHintMac", nil)
-}
-
-// SettingsAppIconInk says "墨纸"
-// in the language the app shows.
-func SettingsAppIconInk() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAppIconInk() })
-}
-
-// SettingsAppIconInk says "墨纸"
-// in the language of msgs.
-func (msgs Messages) SettingsAppIconInk() string {
-	return Catalog.Format(msgs.locale, "settingsAppIconInk", nil)
-}
-
-// SettingsAppIconPaper says "宣纸"
-// in the language the app shows.
-func SettingsAppIconPaper() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAppIconPaper() })
-}
-
-// SettingsAppIconPaper says "宣纸"
-// in the language of msgs.
-func (msgs Messages) SettingsAppIconPaper() string {
-	return Catalog.Format(msgs.locale, "settingsAppIconPaper", nil)
-}
-
-// SettingsAppIconSakura says "墨纸樱点"
-// in the language the app shows.
-func SettingsAppIconSakura() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAppIconSakura() })
-}
-
-// SettingsAppIconSakura says "墨纸樱点"
-// in the language of msgs.
-func (msgs Messages) SettingsAppIconSakura() string {
-	return Catalog.Format(msgs.locale, "settingsAppIconSakura", nil)
 }
 
 // SettingsAppearance says "外观"

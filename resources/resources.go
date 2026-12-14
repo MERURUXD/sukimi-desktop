@@ -17,10 +17,14 @@ var (
 var (
 	//go:embed icon.png
 	Icon []byte
-	//go:embed icons/ink.png
-	IconInk []byte
-	//go:embed icons/paper.png
-	IconPaper []byte
+	//go:embed icon-dev.png
+	IconDev []byte
+	//go:embed icons/menu.png
+	MenuTemplate []byte
+	//go:embed icons/tray.png
+	Tray []byte
+	//go:embed icons/tray-dev.png
+	TrayDev []byte
 )
 
 // ThirdPartyLicenses 由 go run ./internal/tools/licenses 生成。

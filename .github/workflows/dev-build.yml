@@ -23,6 +23,7 @@ concurrency:
 env:
   GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
+  MYGO_LDFLAGS: -X github.com/MERURUXD/sukimi-desktop/internal/app.buildIcon=dev
   BUILD: ${{ github.run_number }}
 
 jobs:
@@ -42,7 +43,9 @@ jobs:
           cache-dependency-path: go.sum
       # 安装包用 NSIS 打，mygo 在 Windows 上没装 NSIS 时自己下载
       - name: Build
-        run: go run ./internal/tools/release -platform windows/amd64
+        run: |
+          node scripts/dev-icons.cjs
+          go run ./internal/tools/release -platform windows/amd64
       - name: Package
         run: |
           set -euo pipefail
@@ -87,7 +90,9 @@ jobs:
           swift --version
       # 钥匙串里没有签名证书，release 会提示后临时签名
       - name: Build
-        run: go run ./internal/tools/release -platform darwin/arm64
+        run: |
+          node scripts/dev-icons.cjs
+          go run ./internal/tools/release -platform darwin/arm64
       - name: Package
         run: |
           set -euo pipefail

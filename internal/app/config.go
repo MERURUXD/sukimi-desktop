@@ -108,22 +108,25 @@ func (c *config) lastAccount() backend.Account {
 type option struct{ value, label string }
 
 const (
-	appIconSakura = "sakura"
-	appIconInk    = "ink"
-	appIconPaper  = "paper"
+	appIconCoral = "coral"
+	appIconDev   = "dev"
 )
 
 var (
 	readingModes = []option{{value: "rtl"}, {value: "ltr"}, {value: "strip"}}
 	appearances  = []option{{value: "system"}, {value: "light"}, {value: "dark"}}
-	appIcons     = []option{{value: appIconSakura}, {value: appIconInk}, {value: appIconPaper}}
+	appIcons     = []option{{value: appIconCoral}, {value: appIconDev}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
 	// 下标即 glassStyle
 	glassStyles = []option{glassRegular: {value: "regular"}, glassFrost: {value: "frost"}, glassSolid: {value: "solid"}}
 )
 
 func (c *config) appIcon() string {
-	return appIcons[pick(appIcons, c.AppIcon)].value
+	switch c.AppIcon {
+	case appIconCoral, appIconDev:
+		return c.AppIcon
+	}
+	return buildIcon
 }
 
 func (c *config) reading() string {

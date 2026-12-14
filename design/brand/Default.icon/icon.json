@@ -1,0 +1,23 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.135,0.125,0.14,1.0"
+  },
+  "groups": [
+    {
+      "name": "Pages",
+      "layers": [
+        {
+          "name": "Pages",
+          "image-name": "Pages.png"
+        }
+      ],
+      "specular": false,
+      "glass": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
