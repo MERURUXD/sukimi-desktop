@@ -39,6 +39,11 @@ type readStatsPage struct {
 
 	list legacyListState
 	bar  pageBar
+
+	clock    *rsClock
+	motion   rsMotion
+	enter    bool // 进页面时数据还没到：到了再播进场
+	toDetail bool // 离开时是去了作品详情：回来不再播进场
 }
 
 type statsSpan struct {
@@ -260,18 +265,27 @@ func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) 
 	sl.loaded = true
 }
 
-// 换范围时落到含今天的那段；翻页时不越过最早的记录和今天。
+// 换范围时落到含原来那段定位日的那段（含今天就是含今天的那段），好让柱子和日历连着缩放；
+// 翻页时不越过最早的记录和今天。
 func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
 	if p.rng == r {
 		return
 	}
+	from := p.rsShotOf()
 	p.rng = r
 	var first time.Time
 	if p.book != nil {
 		first = p.book.First()
 	}
-	p.period = readstats.Current(r, a.now, first)
+	at := a.now
+	if p.placed && r != readstats.All {
+		at = rsAnchor(p.period, a.now)
+	}
+	p.period = readstats.Current(r, at, first)
 	a.loadStatsSlice(p)
+	if p.book != nil && p.placed {
+		p.rsPlay(rsZoom, 0, from)
+	}
 }
 
 func (a *app) stepStats(p *readStatsPage, dir int) {
@@ -281,8 +295,19 @@ func (a *app) stepStats(p *readStatsPage, dir int) {
 	if dir < 0 && !p.period.HasPrev(p.book.First()) || dir > 0 && !p.period.HasNext(a.now) {
 		return
 	}
+	from := p.rsShotOf()
 	p.period = p.period.Step(dir)
 	a.loadStatsSlice(p)
+	p.rsPlay(rsFlip, dir, from)
+}
+
+func (a *app) setStatsMetric(p *readStatsPage, metric int) {
+	if p.metric == metric {
+		return
+	}
+	from := p.rsShotOf()
+	p.metric = metric
+	p.rsPlay(rsMetric, 0, from)
 }
 
 func (a *app) retryStats(p *readStatsPage) {

@@ -37,6 +37,19 @@ const (
 func (a *app) readStatsView() {
 	p := a.openStats()
 	c := ui.Current()
+	// 从侧栏进来时播进场；从作品详情回来不播
+	back := p.toDetail
+	p.toDetail = false
+	a.rsStartClock(p, c)
+	ui.OnCleanup(func() { p.toDetail = a.detail != nil })
+	if !back {
+		p.enter = true
+		if p.book != nil && !p.book.Empty() {
+			p.enter = false
+			p.rsPlay(rsEnter, 0, rsShot{})
+			p.motion.head = true
+		}
+	}
 	scroll := p.list.state()
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
@@ -74,7 +87,6 @@ func (a *app) readStatsView() {
 type rsSig struct {
 	w       float32
 	rng     readstats.Range
-	metric  int
 	start   int64
 	today   int64
 	book    *readstats.Book
@@ -89,7 +101,7 @@ type rsSig struct {
 
 func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, w float32) rsSig {
 	s := rsSig{
-		w: float32(math.Floor(float64(w))), rng: p.rng, metric: p.metric, start: p.period.Start.Unix(),
+		w: float32(math.Floor(float64(w))), rng: p.rng, start: p.period.Start.Unix(),
 		today: readstats.Midnight(a.now, a.now.Location()).Unix(), book: p.book, timed: p.timed,
 		loading: p.loading, failed: p.err != nil, dark: c.Theme().Dark,
 	}
@@ -102,7 +114,7 @@ func (a *app) rsSigOf(c *ui.Context, p *readStatsPage, w float32) rsSig {
 func (a *app) rsHead(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+	p.rsRise(ui.Column(), 0).Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 		pageTitle(m.StatsTitle(), "")
 		ui.Dynamic(func() {
 			sel := int(p.rng)
@@ -131,19 +143,71 @@ func (a *app) rsStepper(p *readStatsPage) {
 	kitIconButton(m.StatsEarlier(), iconBack, kitButtonOpts{DisabledFn: live(func() bool {
 		return p.book == nil || !p.period.HasPrev(p.book.First())
 	})}).OnClick(act(func() { a.stepStats(p, -1) }))
-	ui.Text(live(func() string { return a.rsPeriodLabel(m, p) })).Style(
-		style.Width(rsStepLabelW), style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"),
-		style.TextAlign(style.Center), style.SingleLine(true),
-	)
+	// 翻页时旧的段名推出去、新的推进来；换范围时淡入淡出
+	h := (kitButtonOpts{}).Size.height()
+	ui.Box().Style(style.Width(rsStepLabelW), style.Height(h), style.Overflow(style.Clip), style.NoShrink(true)).Children(func() {
+		ui.DynamicOn(live(func() int { return p.motion.seq }), func(int) {
+			mo := p.motion
+			in := func() float32 {
+				if mo.reduce {
+					return 1
+				}
+				switch mo.kind {
+				case rsFlip:
+					return mo.prog(p.rsTime(), 0, rsFlipDur)
+				case rsZoom:
+					return mo.prog(p.rsTime(), 0, rsZoomDur)
+				}
+				return 1
+			}
+			label := func(text any, op func() float32, dx func() float32) {
+				row := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0),
+					style.Align(style.Center), style.Justify(style.Center),
+					ui.LiveOpacity(op), ui.LivePose(func() style.Transform { return style.Transform{X: dx()} }))
+				row.Children(func() {
+					var t ui.Element
+					switch v := text.(type) {
+					case string:
+						t = ui.Text(v)
+					case func() string:
+						t = ui.Text(v)
+					}
+					t.Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
+				})
+			}
+			slide := func(sign float32) func() float32 {
+				return func() float32 {
+					if mo.kind != rsFlip {
+						return 0
+					}
+					k := in()
+					if sign < 0 {
+						return -float32(mo.dir) * k * 60
+					}
+					return float32(mo.dir) * (1 - k) * 60
+				}
+			}
+			if (mo.kind == rsFlip || mo.kind == rsZoom) && !mo.reduce {
+				old := a.rsPeriodLabelOf(m, mo.from.per, true)
+				ui.Show(func() bool { return mo.running(p.rsTime()) }, func() {
+					label(old, func() float32 { return 1 - in() }, slide(-1))
+				})
+			}
+			label(live(func() string { return a.rsPeriodLabel(m, p) }), in, slide(1))
+		})
+	})
 	kitIconButton(m.StatsLater(), iconChevron, kitButtonOpts{DisabledFn: live(func() bool {
 		return p.book == nil || !p.period.HasNext(a.now)
 	})}).OnClick(act(func() { a.stepStats(p, 1) }))
 }
 
 func (a *app) rsPeriodLabel(m locales.Messages, p *readStatsPage) string {
-	per := p.period
-	if !p.placed {
-		per = readstats.Current(p.rng, a.now, time.Time{})
+	return a.rsPeriodLabelOf(m, p.period, p.placed)
+}
+
+func (a *app) rsPeriodLabelOf(m locales.Messages, per readstats.Period, placed bool) string {
+	if !placed {
+		per = readstats.Current(per.Range, a.now, time.Time{})
 	}
 	switch per.Range {
 	case readstats.Week:
@@ -187,17 +251,21 @@ func (a *app) rsBody(p *readStatsPage, w float32) {
 			ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), m.StatsEmptyHint()) })
 			return
 		}
+		if p.enter {
+			p.enter = false
+			p.rsPlay(rsEnter, 0, rsShot{})
+		}
 		a.rsOverview(p, cw)
 		a.rsTrend(p, cw)
 		if cw >= rsSideMin {
-			ui.Row().Style(style.Gap(rsCardGap), style.Align(style.Stretch)).Children(func() {
-				a.rsCalendar(p, rsCalW).Style(style.NoShrink(true))
+			p.rsRise(ui.Row(), 3).Style(style.Gap(rsCardGap), style.Align(style.Stretch)).Children(func() {
+				a.rsCalendar(p, rsCalW, true).Style(style.NoShrink(true))
 				a.rsRanking(p, cw-rsCalW-2*rsCardPadX-rsCardGap).Style(style.Grow(1), style.MinWidth(0))
 			})
 			return
 		}
-		a.rsCalendar(p, cw-2*rsCardPadX)
-		a.rsRanking(p, cw-2*rsCardPadX)
+		p.rsRise(a.rsCalendar(p, cw-2*rsCardPadX, false), 3)
+		p.rsRise(a.rsRanking(p, cw-2*rsCardPadX), 4)
 	})
 }
 
@@ -207,8 +275,38 @@ func rsCard(key string) ui.Element {
 }
 
 func rsCardHead(title, note string, right func()) {
+	rsCardHeadWith(func() { ui.Text(title).Style(rsTitleStyle()) }, note, right)
+}
+
+func rsTitleStyle() style.Attr {
+	return style.Of(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+}
+
+// rsCrossTitle 是换范围时淡入淡出的卡片标题。
+func (p *readStatsPage) rsCrossTitle(old, cur string, dur time.Duration) {
+	if old == "" || old == cur {
+		ui.Text(cur).Style(rsTitleStyle())
+		return
+	}
+	mo := p.motion
+	in := func() float32 {
+		if mo.reduce {
+			return 1
+		}
+		return mo.prog(p.rsTime(), 0, dur)
+	}
+	ui.Box().Style(style.NoShrink(true)).Children(func() {
+		ui.Text(cur).Style(rsTitleStyle(), ui.LiveOpacity(in))
+		ui.Show(func() bool { return mo.running(p.rsTime()) }, func() {
+			ui.Text(old).Style(rsTitleStyle(), style.Position(style.Absolute), style.Left(0), style.Top(0),
+				ui.LiveOpacity(func() float32 { return 1 - in() }))
+		})
+	})
+}
+
+func rsCardHeadWith(title func(), note string, right func()) {
 	ui.Row().Style(style.Height(28), style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+		title()
 		if note != "" {
 			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		}
@@ -223,6 +321,8 @@ func rsCardHead(title, note string, right func()) {
 
 type rsFigure struct {
 	key, label, value, unit, note string
+	raw                           float64              // 滚动用的数；小于 0 时不滚
+	show                          func(float64) string // 把滚到一半的数写出来
 }
 
 // rsFigureCols 是概览一行放几项：五项放不下时分成三加二，不留一项单独一行。
@@ -238,7 +338,7 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 	m := locales.In(c.Locale())
 	figs := a.rsFigures(m, p)
 	cols := rsFigureCols(cw)
-	rsCard("stats-overview").Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
+	p.rsRise(rsCard("stats-overview"), 1).Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
 		for i := 0; i < len(figs); i += cols {
 			ui.Row().Style(style.Gap(16)).Children(func() {
 				for j := i; j < i+cols; j++ {
@@ -246,7 +346,7 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 						ui.Box().Style(style.Grow(1), style.Basis(0))
 						continue
 					}
-					rsFigureView(figs[j])
+					rsFigureView(p, j, figs[j])
 				}
 			})
 		}
@@ -256,12 +356,18 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 	})
 }
 
-func rsFigureView(f rsFigure) {
+func rsFigureView(p *readStatsPage, i int, f rsFigure) {
 	label := strings.TrimSpace(f.label + " " + f.value + " " + f.unit)
 	ui.Column().Key("fig:"+f.key).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4), style.Overflow(style.Clip)).Label(label).Children(func() {
 		ui.Text(f.label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		ui.Row().Style(style.Gap(4), style.Align(style.Baseline)).Children(func() {
-			ui.Text(f.value).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			var value ui.Element
+			if f.show != nil && f.raw >= 0 {
+				value = ui.Text(func() string { return f.show(p.rsRoll(i, f.raw)) })
+			} else {
+				value = ui.Text(f.value)
+			}
+			value.Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			if f.unit != "" {
 				ui.Text(f.unit).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			}
@@ -284,12 +390,18 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 	dur := rsFigure{key: "time", label: m.StatsFigDuration(), value: none}
 	pages := rsFigure{key: "pages", label: m.StatsFigPages(), value: none}
 	speed := rsFigure{key: "speed", label: m.StatsFigSpeed(), value: none}
+	raws := rsRaws(p)
+	whole := func(v float64) string { return strconv.Itoa(int(math.Round(v))) }
 	if p.timed {
 		dur.value, dur.unit = rsDecimal(s.Duration.Hours()), m.StatsUnitHours()
+		dur.show = func(v float64) string { return rsDecimal(v / 60) }
 		if s.Duration < time.Hour {
 			dur.value, dur.unit = strconv.Itoa(int(math.Round(s.Duration.Minutes()))), m.StatsUnitMinutes()
+			dur.show = whole
 		}
+		dur.raw = raws[0]
 		pages.value, pages.unit = strconv.Itoa(s.Pages), m.StatsPageUnit(s.Pages)
+		pages.raw, pages.show = raws[3], whole
 		switch {
 		case s.UntimedDays > 0:
 			dur.note = m.StatsUntimedDays(s.UntimedDays)
@@ -302,6 +414,7 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 		}
 		if per := s.PerChapter(); per > 0 {
 			speed.value, speed.unit = rsDecimal(per.Minutes()), m.StatsUnitPerChapter()
+			speed.raw, speed.show = raws[4], rsDecimal
 			if pp := s.PerPage(); pp > 0 {
 				speed.note = m.StatsPerPage(int(math.Round(pp.Seconds())))
 			}
@@ -312,11 +425,11 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 			dur.note = m.StatsSince(f.Year(), int(f.Month()))
 		}
 	}
-	done := rsFigure{key: "done", label: m.StatsFigChapters(), value: strconv.Itoa(s.Chapters), unit: m.HomeStatsChapterUnit(s.Chapters)}
+	done := rsFigure{key: "done", label: m.StatsFigChapters(), value: strconv.Itoa(s.Chapters), unit: m.HomeStatsChapterUnit(s.Chapters), raw: raws[1], show: whole}
 	if s.ReadDays > 0 {
 		done.note = m.StatsPerReadingDay(rsDecimal(float64(s.Chapters) / float64(s.ReadDays)))
 	}
-	days := rsFigure{key: "days", label: m.StatsFigDays(), value: strconv.Itoa(s.ReadDays), unit: m.HomeStatsDayUnit(s.ReadDays)}
+	days := rsFigure{key: "days", label: m.StatsFigDays(), value: strconv.Itoa(s.ReadDays), unit: m.HomeStatsDayUnit(s.ReadDays), raw: raws[2], show: whole}
 	switch {
 	case per.Range == readstats.All:
 		days.note = m.StatsLongestRun(p.book.Longest(per.Start, per.End))
@@ -326,6 +439,20 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 		days.note = m.StatsOfDays(per.Days())
 	}
 	return []rsFigure{dur, done, days, pages, speed}
+}
+
+// rsRaws 是概览五项的数：时长（分）、读完、天数、页数、每话分钟；写不出的是 -1。
+func rsRaws(p *readStatsPage) [5]float64 {
+	per := p.period
+	s := p.book.Summarize(per.Start, per.End)
+	out := [5]float64{-1, float64(s.Chapters), float64(s.ReadDays), -1, -1}
+	if p.timed {
+		out[0], out[3] = s.Duration.Minutes(), float64(s.Pages)
+		if per := s.PerChapter(); per > 0 {
+			out[4] = per.Minutes()
+		}
+	}
+	return out
 }
 
 // rsCompare 和前一段比时长：这段还没过完时比前一段的同样天数。
