@@ -113,15 +113,13 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return out
 	}
-	// 按作品时记录可能是在按条目时载入的（或反过来），一律重读。
-	if !loaded || command.kind == trackPull || sc.byWork() {
-		records, err := trackRecords(ctx, s, sc, mangaID)
-		if err != nil {
-			out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
-			return out
-		}
-		out.records, out.loaded = records, true
+	// 一律重读：界面上的记录可能是按作品载入的投影（ID 是别的成员的），归属变了以后不能拿来写。
+	fresh, err := trackRecords(ctx, s, sc, mangaID)
+	if err != nil {
+		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
+		return out
 	}
+	out.records, out.loaded = fresh, true
 	if command.kind == trackPush || command.kind == trackPull {
 		return syncTrackCommand(ctx, s, mangaID, sc, command.kind, trackers, out)
 	}

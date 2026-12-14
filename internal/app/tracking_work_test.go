@@ -161,6 +161,22 @@ func TestWorkTrackPushUsesUnifiedChapters(t *testing.T) {
 	}
 }
 
+// 面板载入后这一部被移出作品：界面上的投影记录是别的成员的，不能拿它按条目写。
+func TestWorkTrackDetachedMemberDoesNotWriteProjection(t *testing.T) {
+	f := &detachedTrackFake{newWorkTrackFake(nil, nil)}
+	projected := backend.Track{ID: 1, MangaID: 3, TrackerID: 5, RemoteID: "77"} // 1 是成员 2 的记录
+	status := 1
+	out := runTrackCommand(context.Background(), f, 3, trackCommand{kind: trackUpdate, recordID: 1, patch: trackPatch{status: &status}},
+		[]backend.Track{projected}, true, []backend.Tracker{workTrackTracker}, true)
+	if out.err == nil || len(out.records) != 0 {
+		t.Fatalf("写了投影记录：%+v，%v", out.records, out.err)
+	}
+}
+
+type detachedTrackFake struct{ *workTrackFake }
+
+func (f *detachedTrackFake) Tracks(context.Context, int) ([]backend.Track, error) { return nil, nil }
+
 // 成员绑了不同条目时不推，说出冲突，由用户解除多余的。
 func TestWorkTrackConflictBlocksSync(t *testing.T) {
 	f := newWorkTrackFake(chapterNames(1, 10), chapterNames(1, 10))
@@ -239,6 +255,9 @@ func TestWorkTrackProgressRules(t *testing.T) {
 	}{
 		{"拆开的一话只读了上篇不算", []string{"第1话", "第2话上"}, [][]string{{"第1话", "第2话上", "第2话下"}}, 1},
 		{"拆开的一话读完几部分算", []string{"第1话", "第2话上", "第2话下"}, [][]string{{"第1话", "第2话上", "第2话下"}}, 2},
+		{"只有下篇时读完也不算", []string{"第1话", "第2话下"}, [][]string{{"第1话", "第2话下"}}, 1},
+		{"只有一部分时读完也不算", []string{"第1话", "第2话上"}, [][]string{{"第1话", "第2话上"}}, 1},
+		{"只有第二部分时读完也不算", []string{"第1话", "第2话 Part 2"}, [][]string{{"第1话", "第2话 Part 2"}}, 1},
 		{"番外与小数话不算", []string{"第1话", "第1.5话", "番外"}, [][]string{{"第1话", "第1.5话", "番外", "第2话"}}, 1},
 		{"按季重新编号不推", []string{"第一季 第3话"}, [][]string{{"第一季 第1话", "第一季 第2话", "第一季 第3话", "第二季 第1话", "第二季 第2话", "第二季 第3话"}}, 0},
 	}

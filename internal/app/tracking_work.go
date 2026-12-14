@@ -127,34 +127,43 @@ func trackableEntries(u workch.Unified) []workch.Entry {
 }
 
 // workTrackProgress 是作品读到的话数：可靠认号的整话里读过的最高一话，任一版本读完即算；
-// 拆开的一话几部分都读完才算。
+// 拆开的一话要看得出拆法完整（从第 1 部分起连续、至少两部分、没有认不出位置的「下篇」）且都读完才算。
 func workTrackProgress(u workch.Unified, read map[workch.Ref]bool) float64 {
 	whole := map[workch.Num]bool{}
-	parts := map[workch.Num]bool{}
+	parts := map[workch.Num]map[int8]bool{}
 	for _, e := range trackableEntries(u) {
 		done := slices.ContainsFunc(e.Versions, func(r workch.Ref) bool { return read[r] })
 		if e.Key.Kind == workch.Regular {
 			whole[e.Key.Num] = whole[e.Key.Num] || done
 			continue
 		}
-		if all, seen := parts[e.Key.Num]; seen {
-			parts[e.Key.Num] = all && done
-		} else {
-			parts[e.Key.Num] = done
+		if parts[e.Key.Num] == nil {
+			parts[e.Key.Num] = map[int8]bool{}
 		}
+		parts[e.Key.Num][e.Key.Part] = parts[e.Key.Num][e.Key.Part] || done
 	}
 	var top workch.Num
 	for n, done := range whole {
-		if done || parts[n] {
-			top = max(top, n)
-		}
-	}
-	for n, done := range parts {
 		if done {
 			top = max(top, n)
 		}
 	}
+	for n, ps := range parts {
+		if len(ps) >= 2 && splitDone(ps) {
+			top = max(top, n)
+		}
+	}
 	return float64(top) / 1000
+}
+
+// splitDone：各部分编号是 1..n 且都读过。认不出位置的部分（只有「下篇」时）编号不在其中，自然不算。
+func splitDone(ps map[int8]bool) bool {
+	for i := 1; i <= len(ps); i++ {
+		if !ps[int8(i)] {
+			return false
+		}
+	}
+	return true
 }
 
 // workPullTargets 是网站进度 remote 覆盖到的未读版本：只看 trackableEntries，同一话的各版本都标。
