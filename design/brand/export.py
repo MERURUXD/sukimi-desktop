@@ -1,7 +1,9 @@
 """Export the two approved finishes and the optically simplified status symbol."""
 
 from pathlib import Path
+import argparse
 import json
+import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -9,9 +11,9 @@ here = Path(__file__).resolve().parent
 root = here.parents[1]
 res = root / "resources"
 icons = res / "icons"
-# At 18 pt the gaps are deliberately wider than the folded glass in the Dock.
+# Wider strokes keep the coloured Windows tray legible on its dark plate.
 # Each cubic continues from the previous endpoint, on an 18 × 18 grid.
-pages = [
+tray_pages = [
     [
         (1, 12),
         (1, 6, 1, 5, 3.5, 3.8),
@@ -42,7 +44,17 @@ pages = [
 ]
 
 
-def symbol(colors, plate=None):
+def menu_pages():
+    # Each leaf in menu.svg is one closed M C… Z contour in point coordinates.
+    for path in ET.parse(here / "menu.svg").getroot():
+        d = path.attrib["d"]
+        yield [
+            tuple(map(float, s.split()))
+            for s in d.removeprefix("M").removesuffix(" Z").split(" C")
+        ]
+
+
+def symbol(pages, colors, plate=None):
     im = Image.new("RGBA", (576, 576))
     draw = ImageDraw.Draw(im)
     if plate:
@@ -66,16 +78,22 @@ def symbol(colors, plate=None):
 
 
 if __name__ == "__main__":
-    mask = Image.open(root / "build/brand/matte.png").getchannel("A")
-    slate = Image.open(here / "source/slate.png").convert("RGB")
-    mono = symbol(["black"] * 3)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--menu-only", action="store_true")
+    args = parser.parse_args()
+    mono = symbol(menu_pages(), ["black"] * 3)
     mono.save(here / "symbol.png")
     mono.resize((36, 36), Image.Resampling.LANCZOS).save(icons / "menu.png")
+    if args.menu_only:
+        raise SystemExit(0)
+
+    mask = Image.open(root / "build/brand/matte.png").getchannel("A")
+    slate = Image.open(here / "source/slate.png").convert("RGB")
     for suffix, name, accent, rear in [
         ("", "Default", "#ff9e92", "#dc7974"),
         ("-dev", "Dev", "#b4b5ff", "#8f90e1"),
     ]:
-        tray = symbol(["#fff8e9", accent, rear], "#252326")
+        tray = symbol(tray_pages, ["#fff8e9", accent, rear], "#252326")
         tray.resize((32, 32), Image.Resampling.LANCZOS).save(
             icons / ("tray" + suffix + ".png")
         )
