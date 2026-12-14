@@ -117,20 +117,11 @@ func (a *app) homeSheet(p *homePage) {
 				at := live(curStyleIdx)
 				span := live(func() home.Span { return a.homeSpan(m.id) })
 				shape := live(func() [2]float32 {
-					win := winSize.Get()
-					curPw := float32(homeSheetW)
-					if win.Width > 0 {
-						curPw = min(curPw, win.Width-2*edge)
-					}
 					w := p.full
 					if a.homeSpan(m.id) == home.Half {
 						w = home.HalfW(p.full)
 					}
-					sc := min(1, (curPw-2*homeSheetPad-2*(homeSheetArrow+homeSheetArrowGap))/max(w, 1))
-					if win.Height > 0 {
-						sc = min(sc, (win.Height-2*edge-homeSheetChrome)/home.CardH)
-					}
-					return [2]float32{w, max(sc, homeSheetMinScale)}
+					return [2]float32{w, homeSheetFit(winSize.Get(), w)}
 				})
 				ui.Row().Style(mygostyle.Height(func() float32 { return home.CardH * shape()[1] }), mygostyle.Align(mygostyle.Center)).Children(func() {
 					a.homeSheetArrow("prevStyle", msgs.HomePrevStyle(), iconBack, func() bool { return at() > 0 }, func() { pick(at() - 1) })
@@ -169,6 +160,20 @@ func (a *app) homeSheet(p *homePage) {
 	})
 }
 
+// homeSheetFit 是宽 w 的卡片在 win 大小的窗口里当预览要缩的比例：横向放进两个箭头之间，
+// 纵向给面板其余部分留够高度，不放大。
+func homeSheetFit(win ui.Size, w float32) float32 {
+	pw := float32(homeSheetW)
+	if win.Width > 0 {
+		pw = min(pw, win.Width-2*edge)
+	}
+	sc := min(1, (pw-2*homeSheetPad-2*(homeSheetArrow+homeSheetArrowGap))/max(w, 1))
+	if win.Height > 0 {
+		sc = min(sc, (win.Height-2*edge-homeSheetChrome)/home.CardH)
+	}
+	return max(sc, homeSheetMinScale)
+}
+
 // 预览按卡片真实宽度 w 排版，整块缩放 s；不接指针，只看。
 func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 	c := ui.Current()
@@ -185,7 +190,9 @@ func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 		face := ui.Column().Key("face").Style(
 			mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Top(0),
 			mygostyle.Width(w), mygostyle.Height(home.CardH), mygostyle.Radius(chromeR),
-			mygostyle.Origin(0, 0), mygostyle.Pose(mygostyle.Transform{Scale: sc}),
+			// 原点写进 Transform：Pose 会把没写的部分（包括 Origin 给的原点）复位，单独的 Origin 写在前面不起作用，
+			// 卡片就绕中心缩小，往右下偏、被裁掉右边和底边
+			mygostyle.Pose(mygostyle.Transform{Scale: sc, OriginX: mygostyle.Frac(0), OriginY: mygostyle.Frac(0)}),
 		)
 		homeCardFrame(face, m, ui.Untrack(c.Theme))
 		face.Children(func() { homeCardFace(m, b, true) })
