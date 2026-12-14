@@ -312,7 +312,57 @@ func (a *app) rsTop(p *readStatsPage, sl *statsSlice) ([]statsRank, rsTopBy) {
 			return sl.top, rsTopByTime
 		}
 	}
-	return rsTopFromWorks(a.statsWorks(p))
+	ws := a.statsWorks(p)
+	if top, by := rsTopFromWorks(ws); by == rsTopByChapters && len(top) > 0 {
+		return top, by
+	}
+	return a.rsRecentFromLog(p, ws), rsTopByRecent
+}
+
+// rsRecentFromLog 按最近读排这段读过的作品：作品表里的（会话和读完的话）加上历史里只记了读到哪、
+// 没标读完的，同一部作品取最近的一次。
+func (a *app) rsRecentFromLog(p *readStatsPage, ws []statsWork) []statsRank {
+	last := map[int64]statsRank{}
+	for _, w := range ws {
+		if !w.last.IsZero() {
+			last[w.key] = statsRank{m: w.m, last: w.last}
+		}
+	}
+	if p.log != nil {
+		from, to := p.period.Start.Unix(), p.period.End.Unix()
+		for _, r := range p.log.reads {
+			if r.at < from || r.at >= to {
+				continue
+			}
+			k := a.statsWorkKey(r.manga)
+			at := time.Unix(r.at, 0)
+			if l, ok := last[k]; ok && !at.After(l.last) {
+				continue
+			}
+			m := a.mangaByID(r.manga)
+			if l, ok := last[k]; ok {
+				m = l.m
+			} else if m == nil {
+				m = a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
+			}
+			last[k] = statsRank{m: m, last: at}
+		}
+	}
+	keys := make([]int64, 0, len(last))
+	for k := range last {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(x, y int64) int {
+		if c := last[y].last.Compare(last[x].last); c != 0 {
+			return c
+		}
+		return cmp.Compare(x, y)
+	})
+	out := make([]statsRank, 0, min(len(keys), statsTopN))
+	for _, k := range keys[:min(len(keys), statsTopN)] {
+		out = append(out, last[k])
+	}
+	return out
 }
 
 func rsTopFromWorks(ws []statsWork) ([]statsRank, rsTopBy) {

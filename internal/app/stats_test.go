@@ -472,3 +472,19 @@ func TestStatsWorksMoveContinues(t *testing.T) {
 		t.Errorf("滑完该落在第一行：%+v", got)
 	}
 }
+
+// 接着 Shiki、这段只有读到哪没标读完的历史：读得最多也按最近读排出来。
+func TestStatsRecentIncludesUnfinished(t *testing.T) {
+	a := &app{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+	p := &readStatsPage{timed: true, period: readstats.Period{Start: time.Unix(0, 0), End: time.Unix(1000, 0)}}
+	p.log = a.statsLogOf(nil, []statsRead{
+		{manga: 2, title: "乙", at: 300},
+		{manga: 1, title: "甲", at: 200},
+		{manga: 1, title: "甲", at: 100},
+		{manga: 3, title: "丙", at: 9999, read: true}, // 段外
+	})
+	top, by := a.rsTop(p, &statsSlice{loaded: true})
+	if by != rsTopByRecent || len(top) != 2 || top[0].m.title != "乙" || top[1].m.title != "甲" || top[1].last.Unix() != 200 {
+		t.Fatalf("只读到哪的历史 %v %+v", by, top)
+	}
+}
