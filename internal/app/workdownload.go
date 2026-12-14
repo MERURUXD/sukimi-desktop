@@ -9,56 +9,37 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// workUnread 是「下载未读」里的一部多来源作品。成员在后台按服务端此刻的归属取；
-// stable 是发命令时最近在读的成员（都没读过为首选），每话优先下它的版本。
-type workUnread struct {
-	manga, stable int
-}
-
-// downloadUnread 下载几部作品的未读章节。单来源按条目交给服务端；多来源作品按统一章节每话只下一个版本，
+// downloadUnread 下载几部作品的未读章节。单来源按条目交给服务端；整部多来源作品按统一章节每话只下一个版本，
 // 免得各来源把同一话都下一遍。
 func (a *app) downloadUnread(ids []int) {
 	cmd := downloadCommand{kind: downloadUnread}
 	var plain []int
-	seen := map[*manga]bool{}
 	for _, id := range ids {
-		card := a.shelfWorks[id]
-		if card == nil || !card.work.multi() {
+		card := a.wholeWork(id)
+		if card == nil {
 			plain = append(plain, id)
 			continue
 		}
-		if !seen[card] {
-			seen[card] = true
-			cmd.works = append(cmd.works, workUnread{manga: card.id, stable: a.stableMember(card.work.Work)})
+		if !slices.Contains(cmd.works, card.id) {
+			cmd.works = append(cmd.works, card.id)
 		}
 	}
 	cmd.ids = a.pickedSources(plain)
 	a.runDownload(cmd)
 }
 
-// stableMember 是已收藏成员里最近读过的那一部，都没读过为首选。
-func (a *app) stableMember(w backend.Work) int {
-	stable, at := w.PrimaryMangaID, int64(0)
-	for _, id := range w.MangaIDs {
-		if m := a.mangaByID(id); m != nil && m.read > at {
-			stable, at = id, m.read
-		}
-	}
-	return stable
-}
-
-// workUnreadChapters 是几部多来源作品要排进下载队列的章节。
-func workUnreadChapters(ctx context.Context, s downloadConn, works []workUnread) ([]int, error) {
+// workUnreadChapters 是几部多来源作品要排进下载队列的章节。works 是各部里的一个成员，归属按服务端此刻的算。
+func workUnreadChapters(ctx context.Context, s downloadConn, works []int) ([]int, error) {
 	ws, ok := s.(backend.Works)
 	if !ok {
 		return nil, errors.ErrUnsupported
 	}
 	var out []int
-	for _, wu := range works {
-		w, err := ws.WorkForManga(ctx, wu.manga)
+	for _, manga := range works {
+		w, err := ws.WorkForManga(ctx, manga)
 		switch {
 		case errors.Is(err, backend.ErrNotFound):
-			w = backend.Work{PrimaryMangaID: wu.manga, MangaIDs: []int{wu.manga}}
+			w = backend.Work{PrimaryMangaID: manga, MangaIDs: []int{manga}}
 		case err != nil:
 			return nil, err
 		}
@@ -66,9 +47,21 @@ func workUnreadChapters(ctx context.Context, s downloadConn, works []workUnread)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, unreadVersions(u, chs, wu.stable)...)
+		out = append(out, unreadVersions(u, chs, recentMember(chs, w.PrimaryMangaID))...)
 	}
 	return out, nil
+}
+
+// recentMember 是最近读过的成员：按各成员章节的阅读时间，连没收藏的成员也算（同续读看全作品的阅读记录）；
+// 都没读过为首选。
+func recentMember(chs map[workch.Ref]backend.Chapter, primary int) int {
+	stable, at := primary, int64(0)
+	for r, c := range chs {
+		if c.LastReadAt > at || c.LastReadAt == at && at > 0 && r.Manga < stable {
+			stable, at = r.Manga, c.LastReadAt
+		}
+	}
+	return stable
 }
 
 // unreadVersions 沿 stable 所在的序列挑要下载的版本，每话一个，按阅读顺序：

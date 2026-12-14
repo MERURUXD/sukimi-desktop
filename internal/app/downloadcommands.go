@@ -28,8 +28,8 @@ const (
 type downloadCommand struct {
 	kind downloadKind
 	ids  []int
-	// works 是 downloadUnread 里的多来源作品，按统一章节挑版本（workUnreadChapters）
-	works []workUnread
+	// works 是 downloadUnread 里的多来源作品（各取一个成员），按统一章节挑版本（workUnreadChapters）
+	works []int
 }
 
 // downloadConn 是执行下载命令要的服务端能力：多来源作品挑版本要读章节。
