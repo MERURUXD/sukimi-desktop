@@ -1449,7 +1449,7 @@ func (a *app) pagedView(showTurn func() bool) {
 		return zooming || sliding
 	}
 	loop := ui.OnFrame(func(f ui.Frame) bool {
-		if r.swipe.following() && f.Now.Sub(r.swipe.last) >= swipeQuiet() {
+		if r.swipe.following() && r.swipe.stale(f.Now) {
 			a.quietRelease(f.Now)
 			touch()
 		}
