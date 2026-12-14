@@ -325,4 +325,18 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 	if got["星海"] != 20*time.Minute || got["月下小径"] != 7*time.Minute {
 		t.Fatalf("作品时长 %v", got)
 	}
+	if sl := p.slice(); sl.per != p.period {
+		t.Fatalf("排行记的段 %v，页面的段 %v", sl.per, p.period)
+	}
+	// 补时长的时候阅读记录刷新了：旧的一趟作废，得按新记录重新补上
+	act(func() {
+		sl := p.slice()
+		sl.filled, sl.more = false, nil
+		h.a.fillStatsSlice(p, sl)
+		sl.fillGen++
+	})()
+	h.until("重补", func() bool { return p.slice().filled })
+	if p.slice().filling || p.slice().more == nil {
+		t.Fatalf("重补没有完成：filling=%v more=%v", p.slice().filling, p.slice().more)
+	}
 }

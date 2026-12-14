@@ -66,6 +66,7 @@ type statsSpan struct {
 
 // statsSlice 是一段里要另取的：排行、不重复页数。
 type statsSlice struct {
+	per readstats.Period // 这份排行是哪一段的：补时长按它，不按页面这会儿选的段
 	top []statsRank
 	all []statsRank // 按时长排的前 statsTopAll 部：作品列表拿它补上导入的时长
 	// 排行满了 statsTopAll 部时，排不进的作品逐部再取一次时长（含导入的），记在 more
@@ -225,9 +226,9 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 		a.fillStatsSlice(p, sl)
 		return
 	}
-	sl := &statsSlice{}
-	p.slices[k] = sl
 	per := p.period
+	sl := &statsSlice{per: per}
+	p.slices[k] = sl
 	if !p.timed {
 		a.rankReads(p, sl, per)
 		return

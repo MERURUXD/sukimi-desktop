@@ -190,7 +190,7 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 	for _, r := range sl.all {
 		ranked[a.statsRankKey(r)] = true
 	}
-	per := p.period
+	per := sl.per
 	type ask struct {
 		key   int64
 		query []backend.StatsQuery
@@ -252,11 +252,16 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 		close(next)
 		wg.Wait()
 		return func() {
-			if gen != p.gen || fill != sl.fillGen {
-				sl.filling = false
+			sl.filling = false
+			if gen != p.gen {
 				return
 			}
-			sl.filling, sl.filled, sl.more = false, true, more
+			if fill != sl.fillGen {
+				// 取的时候阅读记录刷新了：按新记录重挑重取
+				a.fillStatsSlice(p, sl)
+				return
+			}
+			sl.filled, sl.more = true, more
 		}
 	})
 }
