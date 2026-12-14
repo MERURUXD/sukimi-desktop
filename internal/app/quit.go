@@ -21,7 +21,7 @@ type shell struct {
 	reloadWidget     func(kind string) // 请系统重取某种桌面小组件的时间线；可在后台调用
 	// 菜单栏图标（仅 macOS）：显示与否、是否画下载中的点
 	showMenuBar, menuBarBusy func(bool)
-	setDockMenu              func([]dockEntry) // Dock 右键菜单（仅 macOS）
+	setShortcuts             func([]shortcut) // Dock 与菜单栏右键菜单的入口（仅 macOS）
 	openPath                 func(string) error
 	checkUpdate              func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
 	saveCover                func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save

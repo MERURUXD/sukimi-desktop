@@ -178,10 +178,15 @@ func Run() {
 			mygo.App.SetMenu(macMenu(mygo.App.Locale(), settings))
 			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
-		tray := addTray(a, win, show, a.cfg.appIcon())
+		// 入口在主线程给出、在主线程弹菜单时读，不用加锁
+		var shortcuts []shortcut
 		if macUI {
-			a.shell.setDockMenu = func(entries []dockEntry) { mygo.App.Dock.SetMenu(dockMenu(entries, win, a.openLink)) }
+			a.shell.setShortcuts = func(s []shortcut) {
+				shortcuts = s
+				mygo.App.Dock.SetMenu(mygo.NewMenu(shortcutItems(s, win, a.openLink)))
+			}
 		}
+		tray := addTray(a, win, show, a.cfg.appIcon(), func() []shortcut { return shortcuts })
 		a.shell.setAppIcon = func(id string) error {
 			return applyWindowAndTrayIcon(win, tray, id)
 		}
@@ -278,22 +283,25 @@ func cacheRoot() string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-func addTray(a *app, win *mygo.Window, show func(), iconID string) *mygo.Tray {
+// addTray 加托盘（macOS 菜单栏）图标。右键菜单每次弹出时现建：前面是 shortcuts 给的入口（只有 macOS 有），后面是打开与退出。
+func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts func() []shortcut) *mygo.Tray {
 	tray, err := mygo.NewTray(trayOptions(iconID))
 	if err != nil {
 		log.Printf("托盘图标加不上：%v", err)
 		return nil
 	}
-	menuFor := func(tag string) *mygo.Menu {
-		m := locales.In(tag)
-		return mygo.NewMenu([]*mygo.MenuItem{
-			{Label: m.AppTrayOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+	menu := func() *mygo.Menu {
+		m := locales.In(mygo.App.Locale())
+		items := shortcutItems(shortcuts(), win, a.openLink)
+		if len(items) > 0 {
+			items = append(items, mygo.Separator())
+		}
+		return mygo.NewMenu(append(items,
+			&mygo.MenuItem{Label: m.AppTrayOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 			mygo.Separator(),
-			{Label: m.AppTrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-		})
+			&mygo.MenuItem{Label: m.AppTrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		))
 	}
-	menu := menuFor(mygo.App.Locale())
-	stopLocale := mygo.App.OnLocaleChanged(func(tag string) { menu = menuFor(tag) })
 	// 左键：macOS 弹菜单栏面板，其他系统叫出窗口
 	click, hidePanel := show, func() {}
 	if macUI {
@@ -313,14 +321,11 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string) *mygo.Tray {
 	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
 	tray.OnRightClick(func() {
 		hidePanel()
-		tray.SetMenu(menu)
+		tray.SetMenu(menu())
 		defer tray.SetMenu(nil)
 		tray.PopUpMenu()
 	})
-	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
-		stopLocale()
-		tray.Destroy()
-	})
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { tray.Destroy() })
 	return tray
 }
 

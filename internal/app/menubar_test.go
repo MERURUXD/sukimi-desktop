@@ -146,10 +146,10 @@ func TestMenuBarBusyIconKeepsTemplateSize(t *testing.T) {
 	}
 }
 
-func TestDockMenuListsRecentReads(t *testing.T) {
+func TestShortcutsListRecentReads(t *testing.T) {
 	h := homeHarness(t)
-	var got []dockEntry
-	h.a.shell.setDockMenu = func(e []dockEntry) { got = e }
+	var got []shortcut
+	h.a.shell.setShortcuts = func(e []shortcut) { got = e }
 	h.connect()
 	h.until("Dock 菜单有最近阅读", func() bool { return len(got) > 0 && got[0].label == "虚构作品 1" })
 	var labels []string

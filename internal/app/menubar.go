@@ -122,40 +122,40 @@ func (a *app) mbDownload() (left int, progress float32) {
 	return q.pending(), -1
 }
 
-// dockEntry 是 Dock 菜单的一项，label 为空是分隔。
-type dockEntry struct {
+// shortcut 是 Dock 菜单与菜单栏右键菜单里的一项入口，label 为空是分隔。
+type shortcut struct {
 	label string
 	link  deepLink
 }
 
-// dockFeedback 在最近阅读、账号或界面语言变了时重建 Dock 菜单：最近读的几部（点按续读），再是更新、下载、设置。
-// 系统自己会加窗口列表与退出。
-func (a *app) dockFeedback(lang string) {
-	if a.shell.setDockMenu == nil {
+// shortcutsFeedback 在最近阅读、账号或界面语言变了时重算 Dock 与菜单栏右键菜单的入口：
+// 最近读的几部（点按续读），再是更新、下载、设置。打开与退出由系统（Dock）或托盘菜单自己加。
+func (a *app) shortcutsFeedback(lang string) {
+	if a.shell.setShortcuts == nil {
 		return
 	}
-	// 同首页：NSFW 标记或隐藏开关变了按新口径重挑（首页没打开时没人替 Dock 做）
+	// 同首页：NSFW 标记或隐藏开关变了按新口径重挑（首页没打开时没人替这两个菜单做）
 	a.syncHomeHide()
 	reads, acct := a.mbReadList(), linkAccount(a.account)
 	key := lang + "|" + acct + "|" + mbReadsKey(reads)
-	if key == a.dockKey {
+	if key == a.shortcutsKey {
 		return
 	}
-	a.dockKey = key
+	a.shortcutsKey = key
 	m := locales.In(lang)
-	var out []dockEntry
+	var out []shortcut
 	for _, r := range reads {
-		out = append(out, dockEntry{r.title, deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}})
+		out = append(out, shortcut{r.title, deepLink{kind: deepRead, manga: r.Manga, chapter: r.Target.Chapter.ID, back: sectionHome, acct: acct}})
 	}
 	if len(out) > 0 {
-		out = append(out, dockEntry{})
+		out = append(out, shortcut{})
 	}
 	out = append(out,
-		dockEntry{m.NavUpdates(), deepLink{kind: deepUpdates, back: sectionHome}},
-		dockEntry{m.NavDownloads(), deepLink{kind: deepDownloads, back: sectionHome}},
-		dockEntry{m.NavSettings(), deepLink{kind: deepSettings, back: sectionHome}},
+		shortcut{m.NavUpdates(), deepLink{kind: deepUpdates, back: sectionHome}},
+		shortcut{m.NavDownloads(), deepLink{kind: deepDownloads, back: sectionHome}},
+		shortcut{m.NavSettings(), deepLink{kind: deepSettings, back: sectionHome}},
 	)
-	a.shell.setDockMenu(out)
+	a.shell.setShortcuts(out)
 }
 
 func (a *app) menuBarView(closeBar func()) {

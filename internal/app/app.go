@@ -77,7 +77,7 @@ type app struct {
 	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
 	mbOpen         bool      // 菜单栏面板开着：窗口不在前台时下载队列也按活跃间隔取
 	mbBusy         bool      // 菜单栏图标此刻画着下载中的点
-	dockKey        string    // 上次装上的 Dock 菜单按什么建的，没变不重装
+	shortcutsKey   string    // 上次给出的入口按什么算的，没变不重给
 	widgets        *widgetsnap.Store
 	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
 	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
@@ -479,7 +479,7 @@ func (a *app) view() {
 		a.outageFeedback()
 		a.widgetsFeedback()
 		a.menuBarFeedback()
-		a.dockFeedback(c.Locale())
+		a.shortcutsFeedback(c.Locale())
 	})
 	// 过零点刷新一次：按天分组、「今天 / 昨天」与首页周起点都在依赖版本号的绑定里读 a.now，
 	// 不刷新的话页面一直开着时日期停在挂载那天。
