@@ -27,7 +27,9 @@ type readingState struct {
 	outbox   []readingEntry
 	rev      int
 	sending  bool
-	loaded   bool // 离线目录里上次没发完的已经并进 outbox
+	// synced 是 outbox 已经对过的离线目录：上次没发完的并了进来，这边有的也存了进去。
+	// 目录换了（迁移后重新接上、晚接上）就要再对一次
+	synced *offline.Store
 	// unsupported：这台服务端太旧，收不了阅读会话，这个会话里不再记
 	unsupported bool
 }
@@ -98,12 +100,15 @@ func (a *app) readingSeen(input bool) {
 	if r.mode != "strip" && first != last && slices.ContainsFunc(r.spread(), func(i int) bool { return r.pages[i].orig == 0 }) {
 		first, last = r.index, r.index
 	}
+	// 长条一屏里可能同时有这一话的末页和接上的下一话开头，末页在可见范围里就算读完
+	end := r.atEnd()
 	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
 		if q := r.pages[i]; q.step == p.step {
 			v.Show(q.num, now)
+			end = end || r.mode == "strip" && q.num == q.total-1
 		}
 	}
-	if r.atEnd() {
+	if end {
 		v.ReachEnd(now)
 	}
 	if now.Sub(st.reported) >= readingReportEvery {
@@ -191,19 +196,19 @@ func (a *app) readingStore() *offline.Store {
 }
 
 // loadReading 把离线目录里上次没发完的并进来再发：进主界面时、离线目录接上时，或在离线书架上开始读时。
-// 这次又报过的以新的为准。离线目录还没接上（正在迁移、还在打开）时先不算并过，接上后再来；
+// 这次又报过的以新的为准。离线目录还没接上（正在迁移、还在打开）时先不对，接上后再来；
 // 其间报的只在内存里，接上时补存进去。
 func (a *app) loadReading() {
 	st := &a.reading
-	if st.loaded || !a.readingTarget() {
+	if !a.readingTarget() {
 		return
 	}
 	store := a.readingStore()
-	if store == nil {
+	if store == nil || store == st.synced {
 		a.sendReading()
 		return
 	}
-	st.loaded = true
+	st.synced = store
 	stored := store.Reading()
 	for _, s := range stored {
 		if s.ID == "" || slices.ContainsFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == s.ID }) {

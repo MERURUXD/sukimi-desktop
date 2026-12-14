@@ -736,8 +736,8 @@ func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 		// 进主界面时离线目录还没接上
 		h.a.off, h.a.reading = nil, readingState{}
 		h.a.loadReading()
-		if h.a.reading.loaded {
-			t.Error("没有离线目录时不该算并过")
+		if h.a.reading.synced != nil {
+			t.Error("没有离线目录时不该算对过")
 		}
 		h.a.reopenOffline(backend.Account{}, false)
 	})()

@@ -41,3 +41,33 @@ func TestReadingKeptOnOfflineShelf(t *testing.T) {
 		t.Fatalf("待发 %v，离线目录里 %v，应为 %v", ids, stored, want)
 	}
 }
+
+// 离线目录迁移时拿下来，其间报的只在内存里；重新接上后存进新的目录，不因为之前对过就跳过。
+func TestReadingKeptAcrossOfflineMove(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	owner := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "shiki-test"}, 1)
+	st := h.openStore(owner)
+	act(func() { h.a.showOffline(st, nil) })()
+	h.a.loadReading()
+	if h.a.reading.synced != st {
+		t.Fatal("接着离线目录时应已对过")
+	}
+	h.a.off = nil // 迁移中
+	now := time.Unix(1_700_000_100, 0)
+	v := readsession.Start(readsession.NewID(), 8, 3, now, true)
+	v.See(0, now)
+	h.a.reading.visit = v
+	h.a.endVisit(now.Add(time.Minute))
+	if len(st.Reading()) != 0 {
+		t.Fatal("迁移中不该写进旧目录")
+	}
+	moved := h.openStore(owner)
+	h.a.off = &offlineState{store: moved}
+	h.a.loadReading()
+	if got := moved.Reading(); len(got) != 1 || got[0].ID != v.ID() {
+		t.Fatalf("重新接上后目录里 %v，应有这次的 %s", got, v.ID())
+	}
+	if got := h.openStore(owner).Reading(); len(got) != 1 || got[0].ID != v.ID() {
+		t.Fatalf("重开目录读到 %v", got)
+	}
+}
