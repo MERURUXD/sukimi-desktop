@@ -183,7 +183,7 @@ func (a *app) memberLoaded(md *detail) {
 	}
 	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话
 	if r := a.reader; r != nil && r.home != nil && len(r.pages) > 0 && r.home.member(md.m.id) == md {
-		a.readerMoved()
+		a.readerSettled()
 	}
 	a.resumeCheck()
 }

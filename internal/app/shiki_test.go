@@ -620,3 +620,130 @@ func TestShikiAdminKeepsAdminActions(t *testing.T) {
 		t.Fatal("管理员没被认出来")
 	}
 }
+
+// 在 Shiki 上读一话：报上去的阅读会话只算窗口在前台的时间，记下看过的页，读到最后一页算读完；
+// 关阅读器时带上结束时刻，同一次阅读的几次上报在服务端并成一条。
+func TestShikiReaderReportsSession(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(withPages(t, s.Shiki.Handler(), 3)))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.tt.SetLocale("zh-Hans")
+	h.click("星海")
+	start := zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")
+	h.until("阅读入口", func() bool { return h.tt.HasText(start) })
+	h.read(start)
+	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
+	h.tt.Advance(time.Minute)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("翻到第 2 页", func() bool { return h.readerAt(1) })
+	// 窗口切走的两分钟不算（测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟）
+	h.tt.SetWindowActive(false)
+	h.tt.Frame()
+	h.tt.Advance(2 * time.Minute)
+	h.tt.SetWindowActive(true)
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("翻到末页", func() bool { return h.readerAt(2) })
+	h.tt.Advance(30 * time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关掉阅读器", func() bool { return h.a.screen != screenReader })
+
+	var got api.ReadingEntry
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].EndedAt == nil {
+			return false
+		}
+		got = page.Entries[0]
+		return !h.a.reading.sending && len(h.a.reading.outbox) == 0
+	})
+	if got.SessionID == "" || got.PageCount == nil || *got.PageCount != 3 ||
+		got.Pages == nil || !slices.Equal(*got.Pages, []api.PageRange{{Start: 0, End: 3}}) || got.CompletedAt == nil {
+		t.Fatalf("阅读会话 %+v", got)
+	}
+	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
+		t.Errorf("阅读时长 %d ms，应只算前台的一分半", got.DurationMs)
+	}
+}
+
+func (h *harness) readerAt(num int) bool {
+	r := h.a.reader
+	return r != nil && r.index < len(r.pages) && r.pages[r.index].num == num
+}
+
+// 登录过期时没发出去的阅读会话存在账号的离线目录里，重新登录同一个账号后照样发出去（不随本机快照删掉）。
+func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	st := h.a.offStore()
+	if st == nil {
+		t.Fatal("没有离线目录")
+	}
+	act(func() {
+		h.a.expired(h.a.conn)
+		h.a.username, h.a.password = "", "" // 登录页记着上次的用户名，重新输入
+	})()
+	if err := st.KeepReading(backend.ReadingSession{ID: "pending-1", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
+		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 2}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-1" && len(h.a.offStore().Reading()) == 0
+	})
+}
+
+// 登录赶在离线目录接回来之前进了主界面：那时没有目录可读，接上时把里面没发完的阅读会话补发出去。
+func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	st := h.a.offStore()
+	if st == nil {
+		t.Fatal("没有离线目录")
+	}
+	if err := st.KeepReading(backend.ReadingSession{ID: "pending-2", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
+		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	act(func() {
+		// 进主界面时离线目录还没接上
+		h.a.off, h.a.reading = nil, readingState{}
+		h.a.loadReading()
+		if h.a.reading.synced != nil {
+			t.Error("没有离线目录时不该算对过")
+		}
+		h.a.reopenOffline(backend.Account{}, false)
+	})()
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		st := h.a.offStore()
+		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-2" && st != nil && len(st.Reading()) == 0
+	})
+}

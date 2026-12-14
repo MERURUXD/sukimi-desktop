@@ -248,8 +248,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				return
 			}
 			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
-			// 登录若赶在副本接回来之前进了主界面，那时没有副本可回放，待回传的进度在这里补发
+			// 登录若赶在副本接回来之前进了主界面，那时没有副本可回放，待回传的进度和阅读会话在这里补发
 			a.syncOffline()
+			a.loadReading()
 		})
 	}()
 }
