@@ -2132,131 +2132,136 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
-	}, func() {
-		d := r.listed()
-		chs := d.chapters
-		listH := float32(menuMaxH - 2*menuPad)
-		search := float32(len(chs)*menuItemH) > listH
-		if search {
-			listH -= menuItemH + menuPad - 1
-			menuSearch(&r.chQuery, act(func() {
-				if len(r.chShown) > 0 {
-					r.pop = popNone
-					a.pickChapter(step{d, chs[r.chShown[0]].id})
-				}
-			}))
-		}
-		rows := ui.NewMemoFunc(func() []int {
-			epoch.Get()
-			if search && r.chQuery != "" {
-				matched := menuMatches(len(chs), func(row int) string { return chs[len(chs)-1-row].name }, r.chQuery)
-				out := make([]int, len(matched))
-				for k, row := range matched {
-					out[k] = len(chs) - 1 - row
-				}
-				r.chShown = out
-				return out
-			}
-			r.chShown = nil
-			out := make([]int, len(chs))
-			for row := range chs {
-				out[row] = len(chs) - 1 - row
-			}
-			return out
-		}, slices.Equal)
+	}, a.chapterMenuBody)
+}
 
-		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-			lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
-				ch := chs[i]
-				s := step{d, ch.id}
-				cur := live(func() bool { return r.here() == s })
-				statusOf := func() (string, bool) {
-					status := m.ReaderStatusUnread()
-					showStatus := cur() || ch.inProgress() || ch.read
-					switch {
-					case cur():
-						status = m.ReaderCurrentReading()
-					case ch.inProgress():
-						status = m.ReaderStatusAtPage(ch.lastPage + 1)
-					case ch.read:
-						status = m.ReaderStatusRead()
-					}
-					if a.conn == nil && !a.offlineHas(ch.id) {
-						status, showStatus = m.ReaderStatusLocalMissing(), true
-					}
-					return status, showStatus
+// chapterMenuBody 是换话菜单的内容：话多时带搜索框，新的在前，正读的一话滚到中间。
+func (a *app) chapterMenuBody() {
+	c := ui.Current()
+	r, m := a.reader, locales.In(c.Locale())
+	d := r.listed()
+	chs := d.chapters
+	listH := float32(menuMaxH - 2*menuPad)
+	search := float32(len(chs)*menuItemH) > listH
+	if search {
+		listH -= menuItemH + menuPad - 1
+		menuSearch(&r.chQuery, act(func() {
+			if len(r.chShown) > 0 {
+				r.pop = popNone
+				a.pickChapter(step{d, chs[r.chShown[0]].id})
+			}
+		}))
+	}
+	rows := ui.NewMemoFunc(func() []int {
+		epoch.Get()
+		if search && r.chQuery != "" {
+			matched := menuMatches(len(chs), func(row int) string { return chs[len(chs)-1-row].name }, r.chQuery)
+			out := make([]int, len(matched))
+			for k, row := range matched {
+				out[k] = len(chs) - 1 - row
+			}
+			r.chShown = out
+			return out
+		}
+		r.chShown = nil
+		out := make([]int, len(chs))
+		for row := range chs {
+			out[row] = len(chs) - 1 - row
+		}
+		return out
+	}, slices.Equal)
+
+	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
+		lst := ui.List(rows, func(i int) int { return chs[i].id }, func(i int, _ ui.ListRow) {
+			ch := chs[i]
+			s := step{d, ch.id}
+			cur := live(func() bool { return r.here() == s })
+			statusOf := func() (string, bool) {
+				status := m.ReaderStatusUnread()
+				showStatus := cur() || ch.inProgress() || ch.read
+				switch {
+				case cur():
+					status = m.ReaderCurrentReading()
+				case ch.inProgress():
+					status = m.ReaderStatusAtPage(ch.lastPage + 1)
+				case ch.read:
+					status = m.ReaderStatusRead()
 				}
-				hovered := ui.NewSignal(false)
-				item := ui.ButtonBase().Label(func() string {
-					st, _ := statusOf()
-					return ch.name + " · " + st
-				}).Style(
-					style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
-					style.Radius(menuItemR), style.Justify(style.Start),
-					style.Background(func() style.Color {
+				if a.conn == nil && !a.offlineHas(ch.id) {
+					status, showStatus = m.ReaderStatusLocalMissing(), true
+				}
+				return status, showStatus
+			}
+			hovered := ui.NewSignal(false)
+			item := ui.ButtonBase().Label(func() string {
+				st, _ := statusOf()
+				return ch.name + " · " + st
+			}).Style(
+				style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+				style.Radius(menuItemR), style.Justify(style.Start),
+				style.Background(func() style.Color {
+					if cur() {
+						return navSelected(c.Theme())
+					}
+					if hovered.Get() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+			)
+			item.OnHover(func(in bool) { hovered.Set(in) })
+			item.OnClick(act(func() {
+				r.pop = popNone
+				a.pickChapter(s)
+			})).Children(func() {
+				dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
+				if !ch.read {
+					dot.Style(style.Background(style.Palette.Text))
+				}
+				ui.Text(ch.name).Style(
+					style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0),
+					style.FontWeight(func() style.Weight {
 						if cur() {
-							return navSelected(c.Theme())
+							return 600
 						}
-						if hovered.Get() {
-							return rowHover
-						}
-						return style.Transparent
+						return 400
 					}),
 				)
-				item.OnHover(func(in bool) { hovered.Set(in) })
-				item.OnClick(act(func() {
-					r.pop = popNone
-					a.pickChapter(s)
-				})).Children(func() {
-					dot := ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3))
-					if !ch.read {
-						dot.Style(style.Background(style.Palette.Text))
-					}
-					ui.Text(ch.name).Style(
-						style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0),
-						style.FontWeight(func() style.Weight {
-							if cur() {
-								return 600
-							}
-							return 400
-						}),
-					)
-					ui.Show(func() bool {
-						_, show := statusOf()
-						return show
-					}, func() {
-						ui.Text(func() string {
-							st, _ := statusOf()
-							return st
-						}).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
-					})
+				ui.Show(func() bool {
+					_, show := statusOf()
+					return show
+				}, func() {
+					ui.Text(func() string {
+						st, _ := statusOf()
+						return st
+					}).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				})
 			})
-			lst.RowHeight(menuItemH)
-			lst.Style(
-				style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
-				style.Margin(menuPad-1),
-			)
-			r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
-			ui.OnCleanup(func() { r.chList.jump = nil })
-			ui.Watch(live(func() string { return r.chQuery }), func(q, _ string) {
-				if q != r.chMatched {
-					r.chMatched = q
-					lst.ScrollTo(0, style.Start)
-				}
-			})
-			if r.chQuery == "" {
-				target := r.chapterRow()
-				ui.OnFrame(func(_ ui.Frame) bool {
-					lst.ScrollTo(target, style.Center)
-					return false
-				}).Start()
+		})
+		lst.RowHeight(menuItemH)
+		lst.Style(
+			style.Height(func() float32 { return min(float32(len(rows.Get())*menuItemH), listH) }),
+			style.Margin(menuPad-1),
+		)
+		r.chList.jump = func(row int, al style.Alignment) { lst.ScrollTo(row, al) }
+		ui.OnCleanup(func() { r.chList.jump = nil })
+		ui.Watch(live(func() string { return r.chQuery }), func(q, _ string) {
+			if q != r.chMatched {
+				r.chMatched = q
+				lst.ScrollTo(0, style.Start)
 			}
-		}, func() {
-			ui.Column().Style(style.Padding(menuPad - 1)).Children(func() {
-				ui.DynamicOn(live(func() string { return r.chQuery }), func(q string) {
-					menuNoMatch(q)
-				})
+		})
+		if r.chQuery == "" {
+			target := r.chapterRow()
+			ui.OnFrame(func(_ ui.Frame) bool {
+				lst.ScrollTo(target, style.Center)
+				return false
+			}).Start()
+		}
+	}, func() {
+		ui.Column().Style(style.Padding(menuPad - 1)).Children(func() {
+			ui.DynamicOn(live(func() string { return r.chQuery }), func(q string) {
+				menuNoMatch(q)
 			})
 		})
 	})

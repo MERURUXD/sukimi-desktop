@@ -31,6 +31,7 @@ const (
 	labFeedback    = "feedback"
 	labMotion      = "motion"
 	labCompose     = "compose"
+	labScreens     = "screens"
 )
 
 type labBackdrop uint8
@@ -73,6 +74,7 @@ var labNavEntries = []labNavEntry{
 	{labFeedback, locales.Messages.LabNavFeedback, "Feedback", "toast badge status progress skeleton shimmer empty error 提示 徽章 进度 骨架屏 空状态", iconLabBell},
 	{labMotion, locales.Messages.LabNavMotion, "Motion", "spring morph sdf lens slide theme reveal 动效 弹簧 水滴 折射 过渡", iconLabSparkles},
 	{labCompose, locales.Messages.LabNavCompose, "Compositions", "compose scene settings toolbar detail 组合 场景 设置 工具条 详情", iconLabLayout},
+	{labScreens, locales.Messages.LabNavScreens, "Screen Parts", "screen detail hero header updates downloads queue browse source extension reader bar chapter menu settings 页面 详情 头部 更新 下载 队列 浏览 图源 扩展 阅读器 顶栏 底栏 换话 阅读设置", iconLabScreens},
 }
 
 // labState 持有 Component Lab 的全部交互状态、预览开关、事件日志与性能指标。
@@ -167,6 +169,8 @@ type labState struct {
 	homeData  *labHomeData
 	trackData *labTrackData
 	workLinks *labWorkLinkData
+	// screenData 是「页面部件」页的示例数据，连同它自己的应用（见 labScreenData）
+	screenData *labScreenData
 
 	// Motion
 	springFired   bool
@@ -976,6 +980,8 @@ func (l *labState) stageView() {
 						l.motionPage()
 					case labCompose:
 						l.composePage()
+					case labScreens:
+						l.screensPage()
 					}
 				})
 			})

@@ -1023,3 +1023,145 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 		}
 	}
 }
+
+// 「页面部件」页：各部件按示例数据画出来，切换钮只改 Lab 自己的状态，点部件本身不动示例应用。
+func TestComponentLabScreenParts(t *testing.T) {
+	heavyTest(t)
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
+	t.Cleanup(tt.Close)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { lab.page = labScreens })()
+	tt.Frame()
+	sd := lab.screenData
+	if sd == nil || sd.host == lab.host {
+		t.Fatal("页面部件应建在自己的示例应用里")
+	}
+	t.Cleanup(func() { sd.host.stop() })
+	for _, text := range []string{
+		zh.LabScreenHero(), "葬送的上下文", "山野 灯",
+		zh.LabScreenUpdates(), "第 52 话 海图", zh.UpdatesDownloading(45), zh.UpdatesDownloadFailed(),
+		zh.LabScreenDownloads(), zh.DownloadsGroupQueue(), zh.DownloadsGroupFailed(), zh.DownloadsGroupFinished(),
+		zh.LabScreenBrowse(), "MangaHarbor", zh.BrowseLocalSource(), zh.BrowseRatingMixed(), zh.BrowseActionUpdate(), zh.BrowseActionInstall(),
+		zh.LabScreenReaderBars(), "8 / 18", zh.ReaderPreviousChapter(), zh.ReaderNextChapter(),
+		zh.LabScreenReaderPanels(), zh.ReaderSettings(), zh.ReaderCurrentReading(),
+		zh.LabScreensInertHint(),
+	} {
+		if _, ok := tt.Find(text); !ok {
+			t.Fatalf("页面部件里没有 %q", text)
+		}
+	}
+	want := sd.host.cfg.PinnedSources[0]
+	// 部件不接指针：点了不读写、不换阅读器
+	for _, label := range []string{zh.ReaderPreviousChapter(), zh.ReaderNextChapter(), zh.BrowseActionInstall(), zh.BrowseActionUpdate(), zh.DownloadsGroupQueue()} {
+		if r, ok := tt.Find(label); ok {
+			tt.ClickAt(r.Center())
+			tt.Frame()
+		}
+	}
+	if sd.host.downloads.command != nil || sd.host.reader != sd.readers[0] || sd.readers[0].index != 7 ||
+		len(sd.host.cfg.PinnedSources) != 1 || sd.host.cfg.PinnedSources[0] != want || lab.host.reader != nil {
+		t.Fatal("点部件动了示例应用")
+	}
+
+	// 切换钮：下载暂停、阅读器换成长话（进度改成滑条）、头部收成两栏、阅读设置换栏
+	for _, label := range []string{zh.LabScreenPaused(), zh.LabScreenReaderLong(), zh.LabScreenHeroStacked(), zh.ReaderTabPicture()} {
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("点 %q：%v", label, err)
+		}
+		tt.Frame()
+	}
+	if sd.dl.running || sd.readerIdx != 1 || sd.host.reader != sd.readers[1] || sd.heroStack != 1 || sd.host.readerTab != 1 {
+		t.Fatalf("切换钮没换上：running=%v reader=%d stack=%d tab=%d", sd.dl.running, sd.readerIdx, sd.heroStack, sd.host.readerTab)
+	}
+	if _, ok := tt.Find("64 / 120"); !ok {
+		t.Fatal("长话的页数没显示")
+	}
+	if _, ok := tt.Find(zh.ReaderJumpPage()); !ok {
+		t.Fatal("长话的进度应是滑条")
+	}
+
+	// 简介全文：打开 Lab 自己的面板
+	if err := tt.Click(zh.LabScreenHeroDesc()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !sd.hero.sheet {
+		t.Fatal("简介全文没打开")
+	}
+	if err := tt.Click(zh.DetailCloseDescription()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if sd.hero.sheet {
+		t.Fatal("简介面板关不上")
+	}
+}
+
+// 作品来源的两种确认：选新首选、解散。确认按钮不写服务端，取消回到来源列表。
+func TestComponentLabWorkUnlinkPanel(t *testing.T) {
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, float32(1280), float32(9000))
+	t.Cleanup(tt.Close)
+	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	act(func() { lab.page = labCompose })()
+	tt.Frame()
+	w := lab.workLinks.unlink.work
+	for _, text := range []string{zh.WorkUnlinkNamed("青空漫画"), zh.WorkUnlinkPrimaryHint(), zh.WorkUnlinkKeeps("青空漫画")} {
+		if _, ok := tt.Find(text); !ok {
+			t.Fatalf("解除首选来源的确认里没有 %q", text)
+		}
+	}
+	if err := tt.Click(zh.WorkUnlinkSource()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if w.writing || len(w.work.MangaIDs) != 3 {
+		t.Fatal("点解除写了服务端")
+	}
+	// 来源列表样例里也有「解散作品分组」，点和「解除首选来源」同一排的那个胶囊
+	var tab ui.Rect
+	for _, el := range tt.AccessAll() {
+		if el.Name == zh.LabWorkUnlinkPrimary() {
+			tab = el.Bounds
+		}
+	}
+	for _, el := range tt.AccessAll() {
+		if el.Name == zh.WorkDissolve() && el.Bounds.Y == tab.Y {
+			tt.ClickAt(el.Bounds.Center())
+			tt.Frame()
+		}
+	}
+	if w.mode != workSheetDissolve {
+		t.Fatalf("切到解散后应是解散确认，实际 %v", w.mode)
+	}
+	if _, ok := tt.Find(zh.WorkDissolveHint()); !ok {
+		t.Fatal("解散确认没有说明")
+	}
+	// 胶囊和确认按钮同名，点面板里说明下面的那个
+	hint, _ := tt.Find(zh.WorkDissolveHint())
+	clicked := false
+	for _, el := range tt.AccessAll() {
+		if el.Name == zh.WorkDissolve() && el.Bounds.Y > hint.Y {
+			tt.ClickAt(el.Bounds.Center())
+			tt.Frame()
+			clicked = true
+		}
+	}
+	if !clicked || w.writing {
+		t.Fatal("解散确认按钮没点到，或写了服务端")
+	}
+	if err := tt.Click(zh.CommonCancel()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if w.mode != workSheetSources {
+		t.Fatalf("取消后应回到来源列表，实际 %v", w.mode)
+	}
+}
