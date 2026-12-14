@@ -269,6 +269,37 @@ func (a *app) refreshLibraryEdit(targets []backend.WorkLibraryTarget) {
 	}
 }
 
+// wholeWork 是 id 代表的整部多来源作品卡，按来源操作时为 nil。旧服务端多选时书库按来源分行列出
+// （libraryShelfManga），选中的就是那一个来源，不能扩成整部。
+func (a *app) wholeWork(id int) *manga {
+	card := a.shelfWorks[id]
+	if card == nil || !card.work.multi() || a.picking && a.workEditor == nil {
+		return nil
+	}
+	return card
+}
+
+// markTargets 是标已读、未读要动的条目：整部多来源作品是它的全部成员，连没收藏的也算，
+// 否则只有那个来源才有的话在统一视图里还是未读。
+func (a *app) markTargets(ids []int) []int {
+	var out []int
+	for _, id := range a.pickedSources(ids) {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	for _, id := range ids {
+		if card := a.wholeWork(id); card != nil {
+			for _, member := range card.work.MangaIDs {
+				if !slices.Contains(out, member) {
+					out = append(out, member)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // 批量已读和下载仍针对实际收藏的来源。首选只负责展示，可能没有收藏。
 func (a *app) pickedSources(ids []int) []int {
 	if a.workEditor == nil || len(a.shelfWorks) == 0 {
