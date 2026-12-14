@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -180,28 +181,31 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool
 
-	detail          *detail
-	flight          *flight
-	shift           *themeShift
-	themeOverride   string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
-	syncer          *progress.Syncer
-	updatePoll      int // 更新检查轮询链的编号，见 pollUpdates
-	reader          *reader
-	awakeRelease    func() // 阅读时屏幕常亮的解除函数
-	readerFull      bool   // 全屏是阅读器开的，退出时还原
-	readerTab       int    // 阅读设置停在哪一栏，下次打开仍在这一栏
-	windowAway      bool   // 窗口藏到托盘或最小化了
-	touchBar        *touchBarLink
-	barHomeID       int
-	barChapterID    int
-	barBlocked      bool
-	barPreview      *ui.Signal[string]
-	barSearch       *ui.Signal[bool]
-	entry           string // 进阅读器时点的入口
-	doors           map[string]readerDoor
-	motion          *readerMotion
-	reduceMotion    bool         // 点击回调内无法读取 Context，每帧缓存
-	afterClick      func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
+	detail        *detail
+	flight        *flight
+	shift         *themeShift
+	themeOverride string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
+	syncer        *progress.Syncer
+	updatePoll    int // 更新检查轮询链的编号，见 pollUpdates
+	reader        *reader
+	awakeRelease  func() // 阅读时屏幕常亮的解除函数
+	readerFull    bool   // 全屏是阅读器开的，退出时还原
+	readerTab     int    // 阅读设置停在哪一栏，下次打开仍在这一栏
+	windowAway    bool   // 窗口藏到托盘或最小化了
+	touchBar      *touchBarLink
+	barHomeID     int
+	barChapterID  int
+	barBlocked    bool
+	barPreview    *ui.Signal[string]
+	barSearch     *ui.Signal[bool]
+	entry         string // 进阅读器时点的入口
+	doors         map[string]readerDoor
+	motion        *readerMotion
+	reduceMotion  bool         // 点击回调内无法读取 Context，每帧缓存
+	afterClick    func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
+	// inflight 是 later 派出去、结果还没回到界面线程的任务数。测试按它定虚拟时钟走多快：
+	// 等后台结果时时钟不能比真实时间快，否则界面上到点就变的状态（顶栏收起、提示过期）会抢在结果前面。
+	inflight        atomic.Int32
 	readerRequest   int
 	resuming        *resume    // 续读时在等作品各成员的章节、好规划下一话
 	metaWrites      metaWriter // 按作品记住的阅读方式，写往服务端的队列
@@ -273,9 +277,11 @@ func (a *app) start() {
 // later 在后台跑 fn，结果经 post 送回；期间换了会话就丢弃。
 func (a *app) later(fn func() func()) {
 	gen := a.gen
+	a.inflight.Add(1)
 	go func() {
 		apply := fn()
 		a.post(func() {
+			a.inflight.Add(-1)
 			if gen == a.gen && apply != nil {
 				apply()
 			}

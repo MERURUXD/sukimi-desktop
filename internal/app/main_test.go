@@ -254,14 +254,21 @@ func (h *harness) post(fn func()) {
 
 // timerSoon 说有没有快到期的定时器，要出帧让它跑。过零点刷新（dayTurn）这类几小时后才到的不算，
 // 否则等后台结果时每轮都出帧，把测试时钟推着走。
+// testerRefresh 是 Tester 每帧拨快的时间（mygo 的 refresh）。
+const testerRefresh = 16 * time.Millisecond
+
 func timerSoon(tt *ui.Tester) bool {
 	d, ok := tt.NextTimer()
 	return ok && d < time.Hour
 }
 
+// until 跑后台回调、出帧，直到 cond 成立。有定时器或动画等着时推帧（每帧拨快 16ms）：
+// 后台空闲时尽管推，好让到点的定时器触发；有 later 任务在途时，帧间至少隔同样长的真实时间，
+// 虚拟时钟不跑在真实时间前面。否则机器一忙、后台慢一点，顶栏收起、提示过期之类就会抢在结果之前发生。
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
+	var framed time.Time
 	for iter := 0; ; iter++ {
 		h.mu.Lock()
 		fns := h.pending
@@ -275,8 +282,11 @@ func (h *harness) until(what string, cond func() bool) {
 			}
 			touch()
 		}
-		if iter == 0 || len(fns) > 0 || h.tt.FrameRequested() || timerSoon(h.tt) {
+		waiting := h.tt.FrameRequested() || timerSoon(h.tt)
+		paced := h.a.inflight.Load() == 0 || time.Since(framed) >= testerRefresh
+		if iter == 0 || len(fns) > 0 || waiting && paced {
 			h.tt.Frame()
+			framed = time.Now()
 		}
 		if cond() {
 			return
