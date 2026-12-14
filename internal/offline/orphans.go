@@ -89,7 +89,7 @@ func Discard(root string, owner backend.Account, addr string) error {
 		bad = errors.Join(bad, removeFile(filepath.Join(dir, coverFile)), removeFile(filepath.Join(dir, mangaFile)))
 		os.Remove(dir) // 里面还有用户的文件时删不掉，留着
 	}
-	if err := errors.Join(bad, removeFile(filepath.Join(s.dir, pendingFile))); err != nil {
+	if err := errors.Join(bad, removeFile(filepath.Join(s.dir, pendingFile)), removeFile(filepath.Join(s.dir, readingFile))); err != nil {
 		return err
 	}
 	if err := removeFile(filepath.Join(s.dir, ownerFile)); err != nil {

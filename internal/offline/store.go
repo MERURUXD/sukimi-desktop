@@ -4,6 +4,7 @@
 //
 //	owner.json              目录属于哪个账号、在哪个地址上（目录名是摘要，看不出来）
 //	pending.json            待回传的进度
+//	reading.json            没报到服务端的阅读会话
 //	m<作品 id>/manga.json    这部作品的清单（全部章节和进度）
 //	m<作品 id>/cover         封面原图
 //	m<作品 id>/c<章节 id>/0000 …   一话的页图，按页序号命名
@@ -101,6 +102,8 @@ type Store struct {
 	owned bool // 目录里已记下 owner.json
 	idx   index
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
+	// reading 是没报到服务端的阅读会话（reading.go）
+	reading []backend.ReadingSession
 }
 
 // 本进程所有还没写完的临时目录。同一进程里可能同时开着几个 Store（另一个窗口、
@@ -213,6 +216,9 @@ func (s *Store) load() error {
 		return err
 	}
 	if err := readJSON(filepath.Join(s.dir, pendingFile), &s.idx.Pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := s.loadReading(); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(s.dir)
@@ -720,8 +726,8 @@ func sweepTrash(dir string) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
-			// 根目录下只有待回传进度与归属的临时文件，不会和 m<id> 目录重名
-			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
+			// 根目录下只有待回传进度、阅读会话与归属的临时文件，不会和 m<id> 目录重名
+			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), readingFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
 				found = append(found, path)
 			}
 			continue

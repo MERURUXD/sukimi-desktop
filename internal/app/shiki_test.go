@@ -682,3 +682,33 @@ func (h *harness) readerAt(num int) bool {
 	r := h.a.reader
 	return r != nil && r.index < len(r.pages) && r.pages[r.index].num == num
 }
+
+// 登录过期时没发出去的阅读会话存在账号的离线目录里，重新登录同一个账号后照样发出去（不随本机快照删掉）。
+func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	st := h.a.offStore()
+	if st == nil {
+		t.Fatal("没有离线目录")
+	}
+	act(func() {
+		h.a.expired(h.a.conn)
+		h.a.username, h.a.password = "", "" // 登录页记着上次的用户名，重新输入
+	})()
+	if err := st.KeepReading(backend.ReadingSession{ID: "pending-1", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
+		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 2}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-1" && len(h.a.offStore().Reading()) == 0
+	})
+}

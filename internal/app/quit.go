@@ -71,7 +71,6 @@ func (a *app) readyToQuit() bool {
 	if !a.quitPending() {
 		a.quitting = quitDone
 		a.persistOpenDetails()
-		a.persistReading()
 		a.closeUpscale()
 		return true
 	}
@@ -107,7 +106,6 @@ func (a *app) finishQuit() {
 	}
 	a.quitting = quitDone
 	a.persistOpenDetails()
-	a.persistReading()
 	a.closeUpscale()
 	run(a.shell.quit)
 }
