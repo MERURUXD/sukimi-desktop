@@ -146,7 +146,6 @@ func Run() {
 		}
 		a.shell.touchBar = openTouchBar(win)
 		mygo.App.OnNotificationClick(func(id string) {
-			show()
 			win.Update(act(func() { a.noticeClicked(id) }))
 		})
 		win.OnClose(func(e *mygo.CloseEvent) {
@@ -179,7 +178,10 @@ func Run() {
 			mygo.App.SetMenu(macMenu(mygo.App.Locale(), settings))
 			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
-		tray := addTray(show, a.cfg.appIcon())
+		tray := addTray(a, win, show, a.cfg.appIcon())
+		if macUI {
+			a.shell.setDockMenu = func(entries []dockEntry) { mygo.App.Dock.SetMenu(dockMenu(entries, win, a.openLink)) }
+		}
 		a.shell.setAppIcon = func(id string) error {
 			return applyWindowAndTrayIcon(win, tray, id)
 		}
@@ -276,7 +278,7 @@ func cacheRoot() string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-func addTray(show func(), iconID string) *mygo.Tray {
+func addTray(a *app, win *mygo.Window, show func(), iconID string) *mygo.Tray {
 	tray, err := mygo.NewTray(trayOptions(iconID))
 	if err != nil {
 		log.Printf("托盘图标加不上：%v", err)
@@ -291,24 +293,30 @@ func addTray(show func(), iconID string) *mygo.Tray {
 		})
 	}
 	menu := menuFor(mygo.App.Locale())
-	stopLocale := mygo.App.OnLocaleChanged(func(tag string) {
-		menu = menuFor(tag)
-		if macUI {
-			tray.SetMenu(menu)
-		}
-	})
+	stopLocale := mygo.App.OnLocaleChanged(func(tag string) { menu = menuFor(tag) })
+	// 左键：macOS 弹菜单栏面板，其他系统叫出窗口
+	click, hidePanel := show, func() {}
 	if macUI {
-		// 菜单栏图标单击就出菜单
-		tray.SetMenu(menu)
-	} else {
-		tray.OnClick(show)
-		// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
-		tray.OnRightClick(func() {
-			tray.SetMenu(menu)
-			defer tray.SetMenu(nil)
-			tray.PopUpMenu()
-		})
+		click, hidePanel = menuBarToggle(a, win, tray)
 	}
+	if macUI {
+		a.shell.showMenuBar = tray.SetVisible
+		a.shell.menuBarBusy = func(busy bool) {
+			if err := tray.SetIcon(menuBarIcon(busy), true); err != nil {
+				log.Printf("菜单栏图标换不了：%v", err)
+			}
+		}
+		tray.SetVisible(a.cfg.menuBarIcon())
+		tray.OnVisibleChange(func(visible bool) { win.Update(act(func() { a.setMenuBarIcon(visible) })) })
+	}
+	tray.OnClick(click)
+	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
+	tray.OnRightClick(func() {
+		hidePanel()
+		tray.SetMenu(menu)
+		defer tray.SetMenu(nil)
+		tray.PopUpMenu()
+	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		stopLocale()
 		tray.Destroy()

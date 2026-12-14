@@ -261,13 +261,17 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 	}
 	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
 	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
-	h.a.screen = screenReader
-	h.a.section = sectionLib
-	h.a.noticeClicked(noticeChapters)
-	if h.a.section != sectionLib {
-		t.Error("在阅读器里点通知改了栏")
+}
+
+// 冷启动点通知：通知比主界面先到，连上后照样去更新页。
+func TestNoticeClickBeforeConnectWaitsForMain(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
+	if h.a.screen == screenMain || h.a.pendingLink == nil {
+		t.Fatalf("还没连上：screen=%v pending=%v", h.a.screen, h.a.pendingLink != nil)
 	}
-	h.a.screen = screenMain
+	h.connect()
+	h.until("连上后到更新页", func() bool { return h.a.screen == screenMain && h.a.section == sectionUpdate })
 }
 
 func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {

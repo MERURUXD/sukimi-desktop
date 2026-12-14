@@ -19,11 +19,14 @@ type shell struct {
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
 	reloadWidget     func(kind string) // 请系统重取某种桌面小组件的时间线；可在后台调用
-	openPath         func(string) error
-	checkUpdate      func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
-	saveCover        func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save
-	openFile         func(mygo.OpenDialogOptions) ([]string, error)
-	notify           func(id, title, body string, image []byte) // image 为编码好的 PNG / JPEG，可为空
+	// 菜单栏图标（仅 macOS）：显示与否、是否画下载中的点
+	showMenuBar, menuBarBusy func(bool)
+	setDockMenu              func([]dockEntry) // Dock 右键菜单（仅 macOS）
+	openPath                 func(string) error
+	checkUpdate              func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
+	saveCover                func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save
+	openFile                 func(mygo.OpenDialogOptions) ([]string, error)
+	notify                   func(id, title, body string, image []byte) // image 为编码好的 PNG / JPEG，可为空
 	// close 走窗口关闭流程，会触发 OnClose
 	minimize, toggleMaximize, close func()
 	maximized                       func() bool

@@ -250,9 +250,12 @@ func noticeImage(data []byte) []byte {
 	return buf.Bytes()
 }
 
+// noticeClicked 应通知点按（含应用退出后从通知中心点开、重新启动的那次）：新章节通知去更新页，其余只叫出窗口。
 func (a *app) noticeClicked(id string) {
-	if strings.HasPrefix(id, noticeChapters) && a.screen == screenMain {
-		a.goTo(sectionUpdate)
+	if strings.HasPrefix(id, noticeChapters) {
+		a.openLink(deepLink{kind: deepUpdates, back: sectionHome})
+	} else if a.shell.show != nil {
+		a.shell.show()
 	}
 }
 

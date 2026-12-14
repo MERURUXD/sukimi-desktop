@@ -83,6 +83,102 @@ func (msgs Messages) AppTrayQuit() string {
 	return Catalog.Format(msgs.locale, "appTrayQuit", nil)
 }
 
+// MenuBarRecent says "最近阅读"
+// in the language the app shows.
+func MenuBarRecent() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarRecent() })
+}
+
+// MenuBarRecent says "最近阅读"
+// in the language of msgs.
+func (msgs Messages) MenuBarRecent() string {
+	return Catalog.Format(msgs.locale, "menuBarRecent", nil)
+}
+
+// MenuBarNoReads says "暂无阅读记录"
+// in the language the app shows.
+func MenuBarNoReads() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarNoReads() })
+}
+
+// MenuBarNoReads says "暂无阅读记录"
+// in the language of msgs.
+func (msgs Messages) MenuBarNoReads() string {
+	return Catalog.Format(msgs.locale, "menuBarNoReads", nil)
+}
+
+// MenuBarDownloading says "{count, plural, other {下载中 · 剩 # 话}}"
+// in the language the app shows.
+func MenuBarDownloading(count int) string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarDownloading(count) })
+}
+
+// MenuBarDownloading says "{count, plural, other {下载中 · 剩 # 话}}"
+// in the language of msgs.
+func (msgs Messages) MenuBarDownloading(count int) string {
+	return Catalog.Format(msgs.locale, "menuBarDownloading", map[string]any{"count": count})
+}
+
+// MenuBarNewChapters says "{count, plural, other {本周 # 话新章节未读}}"
+// in the language the app shows.
+func MenuBarNewChapters(count int) string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarNewChapters(count) })
+}
+
+// MenuBarNewChapters says "{count, plural, other {本周 # 话新章节未读}}"
+// in the language of msgs.
+func (msgs Messages) MenuBarNewChapters(count int) string {
+	return Catalog.Format(msgs.locale, "menuBarNewChapters", map[string]any{"count": count})
+}
+
+// MenuBarSignedOut says "未登录"
+// in the language the app shows.
+func MenuBarSignedOut() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarSignedOut() })
+}
+
+// MenuBarSignedOut says "未登录"
+// in the language of msgs.
+func (msgs Messages) MenuBarSignedOut() string {
+	return Catalog.Format(msgs.locale, "menuBarSignedOut", nil)
+}
+
+// MenuBarDisconnected says "无法连接服务端"
+// in the language the app shows.
+func MenuBarDisconnected() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarDisconnected() })
+}
+
+// MenuBarDisconnected says "无法连接服务端"
+// in the language of msgs.
+func (msgs Messages) MenuBarDisconnected() string {
+	return Catalog.Format(msgs.locale, "menuBarDisconnected", nil)
+}
+
+// MenuBarOfflineShelf says "正在看本机副本"
+// in the language the app shows.
+func MenuBarOfflineShelf() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarOfflineShelf() })
+}
+
+// MenuBarOfflineShelf says "正在看本机副本"
+// in the language of msgs.
+func (msgs Messages) MenuBarOfflineShelf() string {
+	return Catalog.Format(msgs.locale, "menuBarOfflineShelf", nil)
+}
+
+// MenuBarChecking says "正在检查更新…"
+// in the language the app shows.
+func MenuBarChecking() string {
+	return i18n.Say(func(l string) string { return In(l).MenuBarChecking() })
+}
+
+// MenuBarChecking says "正在检查更新…"
+// in the language of msgs.
+func (msgs Messages) MenuBarChecking() string {
+	return Catalog.Format(msgs.locale, "menuBarChecking", nil)
+}
+
 // AppMenuSettings says "设置…"
 // in the language the app shows.
 func AppMenuSettings() string {
@@ -24561,6 +24657,30 @@ func SettingsStartAtLoginHintMac() string {
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginHintMac() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginHintMac", nil)
+}
+
+// SettingsMenuBarIcon says "在菜单栏显示图标"
+// in the language the app shows.
+func SettingsMenuBarIcon() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIcon() })
+}
+
+// SettingsMenuBarIcon says "在菜单栏显示图标"
+// in the language of msgs.
+func (msgs Messages) SettingsMenuBarIcon() string {
+	return Catalog.Format(msgs.locale, "settingsMenuBarIcon", nil)
+}
+
+// SettingsMenuBarIconHint says "按住 Command 键把图标拖出菜单栏也会关闭此项"
+// in the language the app shows.
+func SettingsMenuBarIconHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIconHint() })
+}
+
+// SettingsMenuBarIconHint says "按住 Command 键把图标拖出菜单栏也会关闭此项"
+// in the language of msgs.
+func (msgs Messages) SettingsMenuBarIconHint() string {
+	return Catalog.Format(msgs.locale, "settingsMenuBarIconHint", nil)
 }
 
 // SettingsStartRestore says "开始恢复"
