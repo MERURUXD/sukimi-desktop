@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"image/png"
+	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/transfer"
@@ -36,17 +37,31 @@ func (a *app) pageMenuOpen() bool {
 	return ok
 }
 
-// trackPage 记下一页画面的元素，右键时按位置找是哪一页。
+// trackPage 记下一页画面的元素，右键时按位置找是哪一页。同一页可能同时有几个画面
+// （拆开的宽页滑向另一半时两半各一屏），各自登记、各自撤下。
 func (r *reader) trackPage(at pageKey, el ui.Element) {
 	if r.pageEls == nil {
-		r.pageEls = map[pageKey]ui.Element{}
+		r.pageEls = map[pageKey][]ui.Element{}
 	}
-	r.pageEls[at] = el
+	r.pageEls[at] = append(r.pageEls[at], el)
 	ui.OnCleanup(func() {
-		if r.pageEls[at] == el {
+		els := slices.DeleteFunc(r.pageEls[at], func(e ui.Element) bool { return e == el })
+		if len(els) == 0 {
 			delete(r.pageEls, at)
+			return
 		}
+		r.pageEls[at] = els
 	})
+}
+
+// pageBounds 是一页此刻各个画面里第一个排好了的框。
+func (r *reader) pageBounds(k pageKey) (ui.Rect, bool) {
+	for _, el := range r.pageEls[k] {
+		if b := el.Bounds(); b.W > 0 && b.H > 0 {
+			return b, true
+		}
+	}
+	return ui.Rect{}, false
 }
 
 // shownPages 是此刻看得到的页：翻页模式是这一屏，长条是可见的各行。
@@ -68,12 +83,10 @@ func (r *reader) shownPages() []int {
 // pageAt 是窗口里 at 这一点落在哪一页上，落在页外为 -1。
 func (r *reader) pageAt(at ui.Point) int {
 	for _, i := range r.shownPages() {
-		el, ok := r.pageEls[r.key(r.pages[i])]
-		if !ok {
-			continue
-		}
-		if b := el.Bounds(); at.X >= b.X && at.X < b.X+b.W && at.Y >= b.Y && at.Y < b.Y+b.H {
-			return i
+		for _, el := range r.pageEls[r.key(r.pages[i])] {
+			if b := el.Bounds(); at.X >= b.X && at.X < b.X+b.W && at.Y >= b.Y && at.Y < b.Y+b.H {
+				return i
+			}
 		}
 	}
 	return -1
@@ -99,8 +112,7 @@ func (a *app) openPageMenuByKey(c *ui.Context) {
 	for _, i := range r.shownPages() {
 		k := r.key(r.pages[i])
 		keys = append(keys, k)
-		if el, ok := r.pageEls[k]; ok && x == 0 {
-			b := el.Bounds()
+		if b, ok := r.pageBounds(k); ok && x == 0 {
 			x, y = b.X+b.W/2, b.Y+b.H/3
 		}
 	}
@@ -175,11 +187,12 @@ func (a *app) pageSource(p page) func() ([]byte, error) {
 	}
 }
 
-// readerReport 把后台结果说在阅读器顶栏上；阅读器已换掉时不说。
+// readerReport 把后台结果说在阅读器顶栏上，并亮出顶栏（从逐页菜单发起时顶栏可能已收起），随后照常收起；
+// 阅读器已换掉时不说。
 func (a *app) readerReport(r *reader, text string) func() {
 	return func() {
 		if a.reader == r {
-			r.notice = text
+			r.notice, r.barSince = text, a.now
 		}
 	}
 }
@@ -210,7 +223,7 @@ func (a *app) copyPage(c *ui.Context, k pageKey) {
 		return func() {
 			if a.reader == r {
 				c.Clipboard().SetData(clip)
-				r.notice = m.ReaderPageCopied()
+				a.readerReport(r, m.ReaderPageCopied())()
 			}
 		}
 	})

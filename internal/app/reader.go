@@ -129,7 +129,7 @@ type reader struct {
 	pages []page
 	index int
 	// pageEls 是各页画面的元素，右键按位置认页（pageAt）
-	pageEls map[pageKey]ui.Element
+	pageEls map[pageKey][]ui.Element
 	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching map[step]int
 	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；

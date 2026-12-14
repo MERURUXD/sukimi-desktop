@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"image/png"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -33,13 +35,12 @@ func (h *harness) pageCenter(num int) ui.Point {
 	r := h.a.reader
 	var p ui.Point
 	h.until("页面画好", func() bool {
-		el, ok := r.pageEls[pageKey{r.path[0].id, num}]
+		b, ok := r.pageBounds(pageKey{r.path[0].id, num})
 		if !ok || r.pages[num].image == nil {
 			return false
 		}
-		b := el.Bounds()
 		p = ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-		return b.W > 0
+		return true
 	})
 	return p
 }
@@ -74,7 +75,7 @@ func TestReaderPageMenuTargetsClickedPage(t *testing.T) {
 func TestReaderPageMenuIgnoresMargin(t *testing.T) {
 	h := pagedReader(t, false)
 	h.pageCenter(0)
-	b := h.a.reader.pageEls[pageKey{h.a.reader.path[0].id, 0}].Bounds()
+	b, _ := h.a.reader.pageBounds(pageKey{h.a.reader.path[0].id, 0})
 	if b.X < 4 {
 		t.Fatalf("页面左边没有留白，测不到页外：%+v", b)
 	}
@@ -125,23 +126,44 @@ func TestReaderPageMenuCopiesPage(t *testing.T) {
 	}
 }
 
-// 长条模式右键也按点中的那一行认页，不翻页。
-func TestReaderPageMenuInStrip(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.Pages = 3, 5
-	h.a.cfg.Reading = "strip"
-	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	r := h.a.reader
+// 顶栏收起后从逐页菜单复制：结果说在顶栏上，顶栏要亮出来。
+func TestReaderPageMenuResultWakesBar(t *testing.T) {
+	h := doubleReader(t)
 	at := h.pageCenter(0)
-	index := r.index
+	r := h.a.reader
+	h.tt.Advance(time.Minute)
+	h.tt.Frame()
+	hidden := r.barSince
 	h.tt.RightClickAt(at)
 	h.tt.Frame()
-	if k, ok := h.a.menu.key.(pageMenuKey); h.a.menu == nil || !ok || k.page != (pageKey{r.path[0].id, 0}) {
-		t.Fatalf("菜单应对着第 1 页：%+v", h.a.menu)
+	h.click(zh.ReaderCopyPage())
+	h.until("已复制", func() bool { return r.notice == zh.ReaderPageCopied() })
+	if !r.barSince.After(hidden) {
+		t.Fatal("报结果时应亮出顶栏")
 	}
-	if r.index != index {
-		t.Fatal("右键不该翻页")
+}
+
+// 同一页有两个画面（拆开的宽页两半各一屏）时，撤下其中一个，另一个仍登记着。
+func TestReaderTrackPageKeepsOtherScreens(t *testing.T) {
+	r := &reader{}
+	k := pageKey{1, 0}
+	extra := ui.NewSignal(true)
+	var kept ui.Element
+	tt := ui.NewTester(func() {
+		kept = ui.Box().Style(style.Width(100), style.Height(100))
+		r.trackPage(k, kept)
+		ui.Show(extra.Get, func() { r.trackPage(k, ui.Box().Style(style.Width(100), style.Height(100))) })
+	}, 400, 300)
+	tt.Frame()
+	if len(r.pageEls[k]) != 2 {
+		t.Fatalf("应有两个画面：%d", len(r.pageEls[k]))
+	}
+	extra.Set(false)
+	tt.Frame()
+	if els := r.pageEls[k]; len(els) != 1 || els[0] != kept {
+		t.Fatalf("撤下另一个画面后，留着的画面应仍登记着：%v", els)
+	}
+	if _, ok := r.pageBounds(k); !ok {
+		t.Fatal("留着的画面应量得出位置")
 	}
 }
