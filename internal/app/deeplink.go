@@ -8,13 +8,15 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// sukimi:// 链接：桌面小组件点按后经系统交给应用（mygo.App.OnOpenURL）。
+// deepLink 是应用外的入口要去的地方：小组件经系统转来的 sukimi:// 链接（mygo.App.OnOpenURL）、
+// 通知点按、菜单栏与 Dock 菜单都换成它，经 openLink 走，冷启动、未连上与阅读中的处理只在这一处。
 // 链接只从本机小组件来，不带凭据；acct 是写快照时的账号（linkAccount），与当前账号不同就不直接打开那部作品。
 //
 //	sukimi://home                                 首页（未登录时停在连接 / 登录页，登录后到首页）
 //	sukimi://home/month?day=2006-01-02&acct=…     「追更新」大号月历的格子；先落到首页，月历展开那天另补
 //	sukimi://connect                              同 home：小组件未登录时的入口
 //	sukimi://library  sukimi://updates            书库、更新
+//	sukimi://downloads  sukimi://settings         下载、设置（菜单栏与 Dock 的入口）
 //	sukimi://manga?id=…&acct=…[&sheet=bangumi|bangumi-match]
 //	                                              作品详情，返回回首页；sheet 是「随机推荐」大号的评分分布，
 //	                                              评分取到后打开 Bangumi 信息，没有条目时改开手动匹配
@@ -26,6 +28,8 @@ const (
 	deepHome deepKind = iota
 	deepLibrary
 	deepUpdates
+	deepDownloads
+	deepSettings
 	deepWork
 	deepRead
 )
@@ -68,6 +72,10 @@ func parseDeepLink(raw string) (deepLink, bool) {
 		l.kind = deepLibrary
 	case "updates":
 		l.kind = deepUpdates
+	case "downloads":
+		l.kind = deepDownloads
+	case "settings":
+		l.kind = deepSettings
 	case "manga":
 		l.kind, l.manga = deepWork, id("id")
 		if s := q.Get("sheet"); s == sheetBangumi || s == sheetBangumiMatch {
@@ -95,13 +103,17 @@ func linkAccount(acct backend.Account) string {
 	return ""
 }
 
-// openURL 应系统转来的链接：先把窗口叫出来；没连着服务端（含离线书架里的阅读器）就记下，进了主界面再走（只留最后一条）。
 func (a *app) openURL(raw string) {
 	l, ok := parseDeepLink(raw)
 	if !ok {
 		log.Printf("不认识的链接，忽略")
 		return
 	}
+	a.openLink(l)
+}
+
+// openLink 先把窗口叫出来；没连着服务端（含离线书架里的阅读器）就记下，进了主界面再走（只留最后一条）。
+func (a *app) openLink(l deepLink) {
 	if a.shell.show != nil {
 		a.shell.show()
 	}
@@ -134,6 +146,12 @@ func (a *app) followLink(l deepLink) {
 		return
 	case deepUpdates:
 		a.goTo(sectionUpdate)
+		return
+	case deepDownloads:
+		a.goTo(sectionDownload)
+		return
+	case deepSettings:
+		a.goTo(sectionSettings)
 		return
 	}
 	a.goTo(l.back)

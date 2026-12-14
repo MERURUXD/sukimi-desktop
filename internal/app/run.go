@@ -146,7 +146,6 @@ func Run() {
 		}
 		a.shell.touchBar = openTouchBar(win)
 		mygo.App.OnNotificationClick(func(id string) {
-			show()
 			win.Update(act(func() { a.noticeClicked(id) }))
 		})
 		win.OnClose(func(e *mygo.CloseEvent) {

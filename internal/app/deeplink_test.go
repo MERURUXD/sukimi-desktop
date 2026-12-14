@@ -31,7 +31,9 @@ func TestParseDeepLink(t *testing.T) {
 		{"sukimi://read?manga=7", deepLink{}, false},
 		{"sukimi://manga?id=-1", deepLink{}, false},
 		{"sukimi://manga?id=x", deepLink{}, false},
-		{"sukimi://settings", deepLink{}, false},
+		{"sukimi://downloads", deepLink{kind: deepDownloads, back: sectionHome}, true},
+		{"sukimi://settings", deepLink{kind: deepSettings, back: sectionHome}, true},
+		{"sukimi://history", deepLink{}, false},
 		{"https://home", deepLink{}, false},
 		{"::", deepLink{}, false},
 	} {
