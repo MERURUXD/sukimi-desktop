@@ -185,14 +185,19 @@ func (a *app) showDetailSnap(d *detail) {
 	})
 }
 
-// resumeDetail 在详情第一次有内容时（快照或最新的）按「继续阅读」打开要读的那一话，只开一次。
+// resumeDetail 在详情有了内容（快照或最新的）、作品归属也查清时，照详情主按钮「继续阅读」，只开一次：
+// 多来源作品要跨来源接着读，不能只看打开的这一部。
 func (a *app) resumeDetail(d *detail) {
-	if !d.resume {
+	if !d.resume || d.loading {
 		return
 	}
+	_, _, click := a.detailReadTarget(d, a.messages(), entryHero)
+	if click == nil && d.work != nil && !d.work.checked && d.work.loadErr == nil {
+		return // 归属查清时再来
+	}
 	d.resume = false
-	if i, _ := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-		a.openChapter(d, i, entryHero)
+	if click != nil {
+		click()
 	}
 }
 

@@ -119,6 +119,7 @@ func (a *app) refreshWorkDetail(d *detail) {
 				return
 			}
 			defer a.resumeCheck()
+			defer a.resumeDetail(d)
 			w.loading, w.loadErr = false, err
 			if !membershipKnown {
 				w.supported = w.supported || supported

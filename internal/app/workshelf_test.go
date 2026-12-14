@@ -414,3 +414,26 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 		return u.a.shownDetail() != nil && u.a.shownDetail().work != nil && u.a.shownDetail().work.open
 	})
 }
+
+// 服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作：它们会退回只动首选来源。
+func TestWorkCardMenuWithoutEditor(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	var labels []string
+	act(func() {
+		m := &manga{id: 1, title: "潮汐", work: &shelfWork{Work: backend.Work{ID: 8, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
+		h.a.mangas = []*manga{m}
+		h.a.shelfWorks = map[int]*manga{1: m, 2: m}
+		h.a.workEditor = nil
+		for _, it := range h.a.tileMenu(m) {
+			labels = append(labels, it.label)
+		}
+	})()
+	for _, banned := range []string{zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
+		if slices.Contains(labels, banned) {
+			t.Fatalf("没有 workEditor 时不该列 %q：%q", banned, labels)
+		}
+	}
+	if !slices.Contains(labels, zh.WorkSources()) || !slices.Contains(labels, zh.LibraryOpenDetails()) {
+		t.Fatalf("应仍有作品来源与打开详情：%q", labels)
+	}
+}

@@ -37,7 +37,8 @@ func (a *app) removeItem(ids []int, label, confirm string) menuItem {
 }
 
 // tileMenu 是书库作品卡的菜单。多来源作品与单来源共用，另有「作品来源」；
-// 低频的整理操作收进二级菜单。
+// 低频的整理操作收进二级菜单。服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作：
+// 它们会退回只动首选来源，却显得是在动整部作品。
 func (a *app) tileMenu(m *manga) []menuItem {
 	msgs := a.messages()
 	src := m
@@ -65,6 +66,9 @@ func (a *app) tileMenu(m *manga) []menuItem {
 	items = append(items, menuItem{separator: true})
 	items = append(items, a.favoriteMenuItem(m.id)...)
 	items = append(items, a.laterMenuItem(m.id)...)
+	if m.work.multi() && a.workEditor == nil {
+		return append(items, a.nsfwMenuItem(m)...)
+	}
 	items = append(items, a.categoriesItem([]int{m.id}))
 	organize := []menuItem{
 		{label: msgs.LibraryMarkAllRead(), icon: iconCheckAll, do: func() { a.markLibrary(a.pickedSources([]int{m.id}), true) }},
