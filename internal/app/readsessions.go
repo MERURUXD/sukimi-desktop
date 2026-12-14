@@ -54,7 +54,9 @@ func (a *app) readingTarget() bool {
 func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 
 // readingSeen 跟着阅读器的位置和输入走：换了一话或隔了太久就另起一次，记下这一屏看到的页。
-func (a *app) readingSeen() {
+// input 为假时是图载完、排版定下来这类不是人动的变化：只补记这一屏的页，不算操作，
+// 不把停手后的空闲往后推；停了手就不另起一次。
+func (a *app) readingSeen(input bool) {
 	r := a.reader
 	if r == nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
 		return
@@ -67,16 +69,29 @@ func (a *app) readingSeen() {
 		return
 	}
 	st := &a.reading
+	var prev *readsession.Visit
 	if v := st.visit; v != nil && (v.Chapter() != id || v.PageCount() != readingPageCount(p.total) || v.Stale(now)) {
+		if !v.Stale(now) {
+			prev = v
+		}
 		a.endVisit(now)
 	}
 	v := st.visit
 	if v == nil {
+		// 不是人动的变化只在还读着时（长条图载完、可见的换到了下一话）接着记，沿用上一次的最后操作
+		if !input && (prev == nil || prev.Idle(now)) {
+			return
+		}
 		a.loadReading()
 		v = readsession.Start(readsession.NewID(), id, p.total, now, a.front)
+		if !input {
+			v.Continue(prev)
+		}
 		st.visit, st.reported = v, now
 	}
-	v.Touch(now)
+	if input {
+		v.Touch(now)
+	}
 	// 只记这一屏里属于当前这一话的页；预加载的不算。双页时图没载完不知道宽窄，配对只是暂定，
 	// 载完可能拆开（跨页大图独占一屏），这时只记当前页，载完后会再走到这里
 	first, last := r.shownRange()
@@ -85,11 +100,11 @@ func (a *app) readingSeen() {
 	}
 	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
 		if q := r.pages[i]; q.step == p.step {
-			v.See(q.num, now)
+			v.Show(q.num, now)
 		}
 	}
 	if r.atEnd() {
-		v.Complete(now)
+		v.ReachEnd(now)
 	}
 	if now.Sub(st.reported) >= readingReportEvery {
 		a.reportVisit(now, false)
@@ -119,7 +134,7 @@ func (a *app) readingFront(front bool) {
 	}
 	if v.Stale(now) {
 		a.endVisit(now)
-		a.readingSeen()
+		a.readingSeen(true)
 		return
 	}
 	v.Resume(now)
@@ -175,21 +190,34 @@ func (a *app) readingStore() *offline.Store {
 	return st
 }
 
-// loadReading 把离线目录里上次没发完的并进来再发：进主界面时，或在离线书架上开始读时。
-// 这次又报过的以新的为准。
+// loadReading 把离线目录里上次没发完的并进来再发：进主界面时、离线目录接上时，或在离线书架上开始读时。
+// 这次又报过的以新的为准。离线目录还没接上（正在迁移、还在打开）时先不算并过，接上后再来；
+// 其间报的只在内存里，接上时补存进去。
 func (a *app) loadReading() {
 	st := &a.reading
 	if st.loaded || !a.readingTarget() {
 		return
 	}
+	store := a.readingStore()
+	if store == nil {
+		a.sendReading()
+		return
+	}
 	st.loaded = true
-	if store := a.readingStore(); store != nil {
-		for _, s := range store.Reading() {
-			if s.ID == "" || slices.ContainsFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == s.ID }) {
-				continue
-			}
-			st.rev++
-			st.outbox = append(st.outbox, readingEntry{s: s, rev: st.rev})
+	stored := store.Reading()
+	for _, s := range stored {
+		if s.ID == "" || slices.ContainsFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == s.ID }) {
+			continue
+		}
+		st.rev++
+		st.outbox = append(st.outbox, readingEntry{s: s, rev: st.rev})
+	}
+	for _, e := range st.outbox {
+		if slices.ContainsFunc(stored, func(s backend.ReadingSession) bool { return offline.SameReading(s, e.s) }) {
+			continue
+		}
+		if err := store.KeepReading(e.s); err != nil {
+			log.Printf("阅读记录存不了：%v", err)
 		}
 	}
 	a.sendReading()

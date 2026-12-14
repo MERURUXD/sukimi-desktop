@@ -712,3 +712,38 @@ func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-1" && len(h.a.offStore().Reading()) == 0
 	})
 }
+
+// 登录赶在离线目录接回来之前进了主界面：那时没有目录可读，接上时把里面没发完的阅读会话补发出去。
+func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	st := h.a.offStore()
+	if st == nil {
+		t.Fatal("没有离线目录")
+	}
+	if err := st.KeepReading(backend.ReadingSession{ID: "pending-2", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
+		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	act(func() {
+		// 进主界面时离线目录还没接上
+		h.a.off, h.a.reading = nil, readingState{}
+		h.a.loadReading()
+		if h.a.reading.loaded {
+			t.Error("没有离线目录时不该算并过")
+		}
+		h.a.reopenOffline(backend.Account{}, false)
+	})()
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
+		st := h.a.offStore()
+		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-2" && st != nil && len(st.Reading()) == 0
+	})
+}

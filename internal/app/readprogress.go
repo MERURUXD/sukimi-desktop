@@ -191,8 +191,9 @@ func (a *app) readerDetail() *detail {
 	return a.reader.d
 }
 
-func (a *app) trackProgress() {
-	a.readingSeen()
+// trackProgress 在位置或排版变了时记进度；input 为假时是图载完这类不是人动的变化，阅读会话不当它是操作。
+func (a *app) trackProgress(input bool) {
+	a.readingSeen(input)
 	if a.libraryWriting {
 		return
 	}

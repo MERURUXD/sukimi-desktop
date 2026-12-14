@@ -141,3 +141,34 @@ func TestReportFitsMilliseconds(t *testing.T) {
 		t.Fatalf("开始 %v 结束 %v 时长 %v", s.Started, s.Ended, s.Active)
 	}
 }
+
+// 图载完这类不是人动的变化只补记页和读完，不把停手后的空闲往后推。
+func TestShowDoesNotExtendIdle(t *testing.T) {
+	v := Start("v", 1, 3, at(0), true)
+	v.See(0, at(time.Minute))
+	v.Show(1, at(4*time.Minute))
+	v.ReachEnd(at(5 * time.Minute))
+	v.Show(2, at(9*time.Minute))
+	if !v.Idle(at(9 * time.Minute)) {
+		t.Fatal("没操作也不该算还在读")
+	}
+	s := v.Report(at(10*time.Minute), true)
+	if s.Active != time.Minute+Idle {
+		t.Errorf("时长 %v，应只算到最后一次操作后五分钟", s.Active)
+	}
+	if want := []backend.PageRange{{Start: 0, End: 3}}; !slices.Equal(s.Pages, want) || !s.Completed.Equal(at(5*time.Minute)) {
+		t.Errorf("页 %v 读完 %v", s.Pages, s.Completed)
+	}
+}
+
+// 没人动时换到下一话接着记，最后一次操作沿用上一次的。
+func TestContinueKeepsLastInput(t *testing.T) {
+	prev := Start("a", 1, 3, at(0), true)
+	prev.See(2, at(2*time.Minute))
+	next := Start("b", 2, 3, at(3*time.Minute), true)
+	next.Continue(prev)
+	next.Show(0, at(3*time.Minute))
+	if s := next.Report(at(20*time.Minute), true); s.Active != 4*time.Minute {
+		t.Errorf("时长 %v，应算到上一次最后操作后五分钟", s.Active)
+	}
+}

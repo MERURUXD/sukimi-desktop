@@ -107,8 +107,18 @@ func (v *Visit) Resume(now time.Time) {
 	v.Touch(now)
 }
 
+// Idle 是离最后一次操作已经过了 Idle：停手了，再往后不算时长。
+func (v *Visit) Idle(now time.Time) bool { return !now.Before(v.input.Add(Idle)) }
+
+// Continue 让这一次接着 prev 读：最后一次操作沿用 prev 的，没人动时自己换到下一话不把空闲往后推。
+func (v *Visit) Continue(prev *Visit) {
+	if prev.input.Before(v.input) {
+		v.input = prev.input
+	}
+}
+
 // Stale 是从上一次算进时长到 now 已经超过 Split：这一次算结束了，接着读要开新的一次。
-// 要在 Touch、See、Resume 之前问，它们会把这一刻算成在读。
+// 要在 Touch、See、Complete、Resume 之前问，它们会把这一刻算成在读。
 func (v *Visit) Stale(now time.Time) bool {
 	last := v.counted
 	if v.running {
@@ -123,9 +133,16 @@ func (v *Visit) Stale(now time.Time) bool {
 	return now.Sub(last) > Split
 }
 
-// See 记 page（从 0 起）进了画面。页号超出页数或上限的不记。
+// See 记一次操作，并记 page（从 0 起）进了画面。
 func (v *Visit) See(page int, now time.Time) {
 	v.Touch(now)
+	v.Show(page, now)
+}
+
+// Show 记 page（从 0 起）进了画面，不算一次操作：图载完、排版定下来这类不是人动的变化用它，
+// 不会把停手后的空闲往后推。页号超出页数或上限的不记。
+func (v *Visit) Show(page int, now time.Time) {
+	v.advance(now)
 	limit := MaxPages
 	if v.pageCount > 0 {
 		limit = v.pageCount
@@ -136,9 +153,15 @@ func (v *Visit) See(page int, now time.Time) {
 	v.pages = addPage(v.pages, page)
 }
 
-// Complete 记看到了这一话的最后一页，一次只记最早的那一回。
+// Complete 记一次操作，并记看到了这一话的最后一页。
 func (v *Visit) Complete(now time.Time) {
 	v.Touch(now)
+	v.ReachEnd(now)
+}
+
+// ReachEnd 记看到了这一话的最后一页，不算一次操作；一次只记最早的那一回。
+func (v *Visit) ReachEnd(now time.Time) {
+	v.advance(now)
 	if v.completed.IsZero() {
 		v.completed = now
 	}

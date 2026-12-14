@@ -594,7 +594,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.mode == "strip" && how >= joinPrepend {
 				r.list.ScrollTo(r.index, style.Start)
 			}
-			a.readerMoved()
+			// 换话、往回翻进上一话是人要的跳转；悄悄接在后面的预取不算操作
+			a.readerShift(how != joinAppend)
 		}
 	})
 }
@@ -631,7 +632,12 @@ func (r *reader) decodeWindow() (lo, hi int) {
 	return first - decodeBehind, last + min(r.preload*r.perScreen(), decodeAhead)
 }
 
-func (a *app) readerMoved() {
+func (a *app) readerMoved() { a.readerShift(true) }
+
+// readerSettled 同 readerMoved，用在不是人动的变化上（续上的一话、成员章节到了）：阅读会话不当它是操作。
+func (a *app) readerSettled() { a.readerShift(false) }
+
+func (a *app) readerShift(input bool) {
 	r := a.reader
 	lo, hi := r.window()
 	dlo, dhi := r.decodeWindow()
@@ -655,7 +661,7 @@ func (a *app) readerMoved() {
 		a.fetchChapter(r, next, joinAppend)
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
-	a.trackProgress()
+	a.trackProgress(input)
 }
 
 // loadPages 按当前屏、身前、身后的顺序补齐保留范围里缺的页；
@@ -772,7 +778,7 @@ func (a *app) loadPage(i int, look pageLook) {
 				}
 			}
 			a.loadPages()
-			a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
+			a.trackProgress(false) // 宽窄定下来，双页这一屏是否含末页才作数
 		}
 	})
 }
@@ -1176,6 +1182,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		return act(func() {
 			if a.readerTakesKeys(r) {
 				fn()
+				a.readingSeen(true) // 长条按键滚动只经可见页同步，那里不算操作，在这里记
 			}
 		})
 	}
@@ -1401,7 +1408,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 		now := c.Now()
 		r.px, r.py = x, y
-		a.readingSeen()
+		a.readingSeen(true)
 		turnWake.Set(true)
 		hideTurn()
 		if y < barWake || y >= r.viewH-barWake {
@@ -1467,7 +1474,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := a.pagedScroll(ev, c.Now())
-		a.readingSeen()
+		a.readingSeen(true)
 		touch()
 		return took
 	})
@@ -1690,7 +1697,7 @@ func (a *app) stripView() {
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
 			// 在同一张长图里滚动不换可见页，也算在读
-			a.readingSeen()
+			a.readingSeen(true)
 			if a.stripScroll(ev) {
 				touch()
 				return true
@@ -1789,7 +1796,8 @@ func (a *app) stripView() {
 	sync := func() {
 		if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
 			r.index, r.lastVisible = first, last
-			a.readerMoved()
+			// 可见页也会随图载完、行高变了而变：滚动和按键各自记操作，这里不算
+			a.readerSettled()
 			touch()
 		}
 	}
