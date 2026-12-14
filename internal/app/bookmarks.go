@@ -279,25 +279,36 @@ func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on boo
 	return b
 }
 
-func (a *app) pageBookmarkButton(r *reader, p page) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
+// pageBookmark 是一页书签此刻的样子，顶栏按钮和逐页菜单共用。
+type pageBookmark struct {
+	d               *detail
+	id              int
+	label           string
+	icon            *ui.SVG
+	marked, pending bool
+}
+
+func (a *app) pageBookmarkState(m locales.Messages, r *reader, p page) pageBookmark {
 	s := r.stepOf(p)
-	d, id := s.d, s.id
+	b := pageBookmark{d: s.d, id: s.id, label: m.DetailAddPageBookmark(), icon: iconBookmarkOutline}
 	a.bookmarkSnapshot()
-	marked := slices.Contains(s.chapter().pageMarks, p.num)
-	label, icon := m.DetailAddPageBookmark(), iconBookmarkOutline
-	if marked {
-		label, icon = m.DetailRemovePageBookmark(), iconBookmark
+	b.marked = slices.Contains(s.chapter().pageMarks, p.num)
+	if b.marked {
+		b.label, b.icon = m.DetailRemovePageBookmark(), iconBookmark
 	}
 	// 不可信时手里的只是旧的：照画出来，但不说「添加」「移除」
-	if !d.pageMarksTrusted() {
-		label = untrustedPageMarks(m, d)
+	if !s.d.pageMarksTrusted() {
+		b.label = untrustedPageMarks(m, s.d)
 	}
-	pending := a.bookmarks.pages[id].pending
-	if pending {
-		label = m.DetailBookmarkSavingPage()
+	if b.pending = a.bookmarks.pages[s.id].pending; b.pending {
+		b.label = m.DetailBookmarkSavingPage()
 	}
-	pageBookmarkBarButton("page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
-		OnClick(act(func() { a.togglePageBookmark(d, id, p.num) }))
+	return b
+}
+
+func (a *app) pageBookmarkButton(r *reader, p page) {
+	c := ui.Current()
+	b := a.pageBookmarkState(locales.In(c.Locale()), r, p)
+	pageBookmarkBarButton("page-bookmark", b.label, b.icon, 20, b.marked).Checked(b.marked).Disabled(b.pending).
+		OnClick(act(func() { a.togglePageBookmark(b.d, b.id, p.num) }))
 }

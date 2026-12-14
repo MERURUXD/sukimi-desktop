@@ -128,6 +128,8 @@ type reader struct {
 	path  []step
 	pages []page
 	index int
+	// pageEls 是各页画面的元素，右键按位置认页（pageAt）
+	pageEls map[pageKey][]ui.Element
 	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching map[step]int
 	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；
@@ -938,6 +940,10 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
 	r.index, r.pin, r.half = i, pin, half
+	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
+	if a.pageMenuOpen() {
+		a.menu = nil
+	}
 	a.resetZoom()
 	if r.mode == "strip" {
 		r.list.ScrollTo(i, style.Start)
@@ -1149,6 +1155,7 @@ func (a *app) readerView() {
 			})
 		})
 	})
+	a.menuView(0, 0)
 }
 
 // readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
@@ -1217,6 +1224,8 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.Shortcut(0, ui.KeyF, guard(a.toggleFullScreen))
 	ui.Shortcut(0, ui.KeyB, guard(func() { a.toggleCurrentBookmark(false) }))
 	ui.Shortcut(ui.Shift, ui.KeyB, guard(func() { a.toggleCurrentBookmark(true) }))
+	ui.Shortcut(0, ui.KeyContextMenu, guard(func() { a.openPageMenuByKey(c) }))
+	ui.Shortcut(ui.Shift, ui.KeyF10, guard(func() { a.openPageMenuByKey(c) }))
 	ui.Shortcut(0, ui.KeyZ, guard(func() {
 		if r.mode != "strip" {
 			a.setFit(cycleOption(readerFits, r.fit))
@@ -1294,7 +1303,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	barBusy := func() bool {
 		epoch.Get()
-		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone || a.anyMenuOpen()
+		return topHover.Get() || bottomHover.Get() || capsHover.Get() || seeking.Get() || r.pop != popNone || a.anyMenuOpen() && !a.pageMenuOpen()
 	}
 	ui.Watch(barBusy, func(busy, wasBusy bool) {
 		r.barHeld = busy
@@ -1482,7 +1491,15 @@ func (a *app) pagedView(showTurn func() bool) {
 		a.yieldSwipe(c.Now())
 		r.zoomAt(p.X, p.Y, p.Scale)
 	}))
-	stage.OnPointer(func(e ui.PointerEvent) { a.pagedPointer(e, c.Now()) })
+	stage.OnPointer(func(e ui.PointerEvent) {
+		// 右键开点中那一页的菜单，不当作点按翻页
+		if e.Kind == ui.PointerPress && e.Button == 1 {
+			a.openPageMenuAt(c, e.Window)
+			touch()
+			return
+		}
+		a.pagedPointer(e, c.Now())
+	})
 	stage.Children(func() {
 		shown := func() []pageScreen {
 			epoch.Get()
@@ -1580,7 +1597,15 @@ func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool])
 		return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
 	})).Children(func() {
 		ui.For(slots, func(s pageSlot) [2]int { return s.at }, func(sl pageSlot) {
-			ui.Box().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+			box := ui.Box()
+			r.trackPage(sl.at, box)
+			box.Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+				epoch.Get()
+				if a.pageDimmed(sl.at) {
+					return style.Opacity(dimmedPage)
+				}
+				return style.Opacity(1)
+			}), style.Dynamic(func() style.Attr {
 				_, w, h := shown()
 				s, _ := find()
 				i := index(sl.at)
@@ -1749,11 +1774,15 @@ func (a *app) stripView() {
 					if halfAspect <= 0 {
 						halfAspect = 2.0 / 3
 					}
+					// 右键按画面认页：登记图本身（拆开的两半各一个），不登记整行，行的留白和页间距不算页
 					for h := range 2 {
 						if s.image != nil {
-							a.halfImage(p, h, nil).Style(boxStyle(halfAspect))
+							r.trackPage(at, a.halfImage(p, h, nil).Style(boxStyle(halfAspect)))
 						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
+							r.trackPage(at, box)
 							box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
+						} else {
+							r.trackPage(at, box)
 						}
 					}
 					return
@@ -1763,16 +1792,23 @@ func (a *app) stripView() {
 					aspect = 2.0 / 3
 				}
 				if s.image != nil {
-					a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect))
+					r.trackPage(at, a.pageImage(p, m.ReaderPage(p.num+1), nil).Style(boxStyle(aspect)))
 					return
 				}
-				ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) })
+				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
 			})
 		})
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
-	lst.ObserveInput(act1(a.stripTap))
+	lst.ObserveInput(act1(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
+			b := lst.Bounds()
+			a.openPageMenuAt(c, ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y})
+			return
+		}
+		a.stripTap(ev)
+	}))
 	r.list.jump = func(i int, al style.Alignment) { lst.ScrollTo(i, al) }
 	r.list.visible = func() (int, int) {
 		f, e := lst.Visible()

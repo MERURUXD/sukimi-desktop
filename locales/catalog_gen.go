@@ -17123,6 +17123,30 @@ func (msgs Messages) ReaderNotConnected() string {
 	return Catalog.Format(msgs.locale, "readerNotConnected", nil)
 }
 
+// ReaderCopyFailed says "无法复制第 {page} 页，图片格式不受支持"
+// in the language the app shows.
+func ReaderCopyFailed(page int) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCopyFailed(page) })
+}
+
+// ReaderCopyFailed says "无法复制第 {page} 页，图片格式不受支持"
+// in the language of msgs.
+func (msgs Messages) ReaderCopyFailed(page int) string {
+	return Catalog.Format(msgs.locale, "readerCopyFailed", map[string]any{"page": page})
+}
+
+// ReaderCopyPage says "复制此页"
+// in the language the app shows.
+func ReaderCopyPage() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCopyPage() })
+}
+
+// ReaderCopyPage says "复制此页"
+// in the language of msgs.
+func (msgs Messages) ReaderCopyPage() string {
+	return Catalog.Format(msgs.locale, "readerCopyPage", nil)
+}
+
 // ReaderOffsetFirst says "首页单独显示"
 // in the language the app shows.
 func ReaderOffsetFirst() string {
@@ -17145,6 +17169,18 @@ func ReaderPage(page int) string {
 // in the language of msgs.
 func (msgs Messages) ReaderPage(page int) string {
 	return Catalog.Format(msgs.locale, "readerPage", map[string]any{"page": page})
+}
+
+// ReaderPageCopied says "已复制此页"
+// in the language the app shows.
+func ReaderPageCopied() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderPageCopied() })
+}
+
+// ReaderPageCopied says "已复制此页"
+// in the language of msgs.
+func (msgs Messages) ReaderPageCopied() string {
+	return Catalog.Format(msgs.locale, "readerPageCopied", nil)
 }
 
 // ReaderPageDirection says "翻页方向"

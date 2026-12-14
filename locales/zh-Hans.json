@@ -915,6 +915,13 @@
       }
     }
   },
+  "@readerCopyFailed": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
   "@readerSaveWriteFailed": {
     "placeholders": {
       "page": {
@@ -2520,8 +2527,11 @@
   "readerNextChapter": "下一话",
   "readerNoPages": "此话没有页面",
   "readerNotConnected": "未连接服务端",
+  "readerCopyFailed": "无法复制第 {page} 页，图片格式不受支持",
+  "readerCopyPage": "复制此页",
   "readerOffsetFirst": "首页单独显示",
   "readerPage": "第 {page} 页",
+  "readerPageCopied": "已复制此页",
   "readerPageDirection": "翻页方向",
   "readerPageFetchFailed": "第 {page} 页获取失败：{detail}",
   "readerPageFilenameFallback": "页面",
