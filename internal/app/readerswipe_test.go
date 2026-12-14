@@ -10,16 +10,34 @@ import (
 var swipeAt = ui.Point{X: 500, Y: 400}
 
 // fingers 是两指在触控板上挪 (dx, dy)，分 n 下（每下隔一帧 16ms），手指不抬。
+// 按 macOS 报的阶段：落指先来一个不带位移的 ScrollBegan，挪动是 ScrollMoved。
 func (h *harness) fingers(dx, dy float32, n int) {
+	if !h.touching {
+		h.touching = true
+		h.tt.SendScroll(swipeAt, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan})
+	}
+	for range n {
+		h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: dx / float32(n), DY: dy / float32(n), Precise: true, Phase: ui.ScrollMoved})
+	}
+}
+
+// lift 是抬手（ScrollEnded）。
+func (h *harness) lift() { h.end(ui.ScrollEnded) }
+
+// end 以 phase 结束这次手势。
+func (h *harness) end(phase ui.ScrollPhase) {
+	h.touching = false
+	h.tt.SendScroll(swipeAt, ui.ScrollEvent{Precise: true, Phase: phase})
+}
+
+// unphased 是不报阶段的设备挪 (dx, dy)，分 n 下：只有精细滚动，抬手不来事件。
+func (h *harness) unphased(dx, dy float32, n int) {
 	for range n {
 		h.tt.Wheel(swipeAt, dx/float32(n), dy/float32(n), true, 0)
 	}
 }
 
-// lift 是抬手：macOS 补的那个位移为零的事件。
-func (h *harness) lift() { h.tt.Wheel(swipeAt, 0, 0, true, 0) }
-
-// momentum 是抬手后的惯性，Tester 发不出，直接交给阅读器。返回是否都收下了。
+// momentum 是抬手后的惯性（不带阶段），直接交给阅读器，好看收没收下。返回是否都收下了。
 func (h *harness) momentum(dx, dy float32, n int) bool {
 	took := true
 	for range n {
@@ -121,6 +139,7 @@ func TestFlickTurnsAndBackFlickCancels(t *testing.T) {
 func TestSwipeMomentumNeverTurns(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(500, 0, 10)
+	h.lift()
 	if !h.momentum(40, 0, 30) {
 		t.Fatal("惯性没收下，会交给外面当滑动返回")
 	}
@@ -135,11 +154,84 @@ func TestSwipeMomentumNeverTurns(t *testing.T) {
 	}
 }
 
-// 没有抬手事件的系统靠安静一阵兜底。
-func TestSwipeReleasesWhenQuiet(t *testing.T) {
+// 手指按在板上不动时不来事件：不论停多久都还跟着手，抬手才定。
+func TestSwipeHoldsWhileFingersRest(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(500, 0, 10)
-	h.tt.Advance(swipeQuiet() + 50*time.Millisecond)
+	h.tt.Advance(2 * time.Second)
+	if r.index != 0 || !r.swipe.following() {
+		t.Fatalf("手指停在板上没抬就按松手处理了：页 %d 跟手 %v", r.index, r.swipe.following())
+	}
+	if off, _ := r.shift(testerNow(h.tt), false); off >= -300 {
+		t.Errorf("手指停住后画面没留在手指处：%v", off)
+	}
+	h.lift()
+	if r.index != 1 {
+		t.Errorf("停住后抬手没翻页：%d", r.index)
+	}
+}
+
+// 快甩出去又停住再抬手：速度按抬手时算，停住就不算甩，挪得不够只回弹。
+func TestFlickThenRestDoesNotTurn(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(60, 0, 2)
+	h.tt.Advance(300 * time.Millisecond)
+	h.lift()
+	if r.index != 0 {
+		t.Errorf("甩出去停住再抬手也翻了：%d", r.index)
+	}
+}
+
+// 手势作废（系统收走了手指）：挪得再远也只回弹。
+func TestCanceledSwipeSpringsBack(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.fingers(500, 0, 10)
+	h.end(ui.ScrollCanceled)
+	if r.index != 0 || r.swipe.down {
+		t.Fatalf("作废的手势翻了页或还在跟手：页 %d", r.index)
+	}
+	if off, moving := r.shift(testerNow(h.tt), false); !moving || off >= 0 {
+		t.Errorf("作废后没有回弹：%v %v", off, moving)
+	}
+}
+
+// Windows 精密触控板的 ScrollBegan 随第一下挪动一起来，那一下也算进位移。
+func TestSwipeBeganCarriesFirstMove(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 300, Precise: true, Phase: ui.ScrollBegan})
+	h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 100, Precise: true, Phase: ui.ScrollMoved})
+	if off, _ := r.shift(testerNow(h.tt), false); off > -390 {
+		t.Errorf("ScrollBegan 带的位移没算上：%v", off)
+	}
+	h.lift()
+	if r.index != 1 {
+		t.Errorf("抬手没翻页：%d", r.index)
+	}
+}
+
+// 没报 ScrollBegan 就来挪动（手势从别处开始）：照样跟手，抬手翻页。
+func TestSwipeWithoutBegan(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	for range 10 {
+		h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 50, Precise: true, Phase: ui.ScrollMoved})
+	}
+	if !r.swipe.following() {
+		t.Fatal("没有 ScrollBegan 的挪动没跟手")
+	}
+	h.lift()
+	if r.index != 1 {
+		t.Errorf("抬手没翻页：%d", r.index)
+	}
+}
+
+// 不报阶段的设备没有抬手事件，靠安静一阵推断。
+func TestUnphasedSwipeReleasesWhenQuiet(t *testing.T) {
+	h, r := swipeReader(t, "ltr")
+	h.unphased(500, 0, 10)
+	if r.index != 0 || !r.swipe.following() {
+		t.Fatalf("不报阶段的挪动没跟手：页 %d", r.index)
+	}
+	h.tt.Advance(swipeQuiet + 50*time.Millisecond)
 	if r.index != 1 {
 		t.Errorf("手指不动一阵后没按松手处理：%d", r.index)
 	}
@@ -301,11 +393,11 @@ func TestSwipeBandsAtFirstPage(t *testing.T) {
 	}
 }
 
-// 靠安静兜底推断抬手时，速度按最后一次挪动时算：快甩一下也翻。
-func TestQuickFlickReleasesWhenQuiet(t *testing.T) {
+// 不报阶段的设备靠安静推断抬手时，速度按最后一次挪动时算：快甩一下也翻。
+func TestUnphasedFlickReleasesWhenQuiet(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
-	h.fingers(60, 0, 2)
-	h.tt.Advance(swipeQuiet() + 50*time.Millisecond)
+	h.unphased(60, 0, 2)
+	h.tt.Advance(swipeQuiet + 50*time.Millisecond)
 	if r.index != 1 {
 		t.Errorf("没有抬手事件时快甩没翻页：%d", r.index)
 	}

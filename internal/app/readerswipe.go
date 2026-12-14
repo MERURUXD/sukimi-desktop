@@ -7,12 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 触控板翻页。MyGo 的滚动事件只带 Precise / Momentum，没有手势的起止（NSEvent 的 phase），这里按事件流推断：
-// 手指在板上时是不带惯性的精细滚动；macOS 落指与抬手各补一个位移为零的事件，甩出去时接着来惯性。
-// 抬手不补事件的系统（Windows 精密触控板）靠安静了 swipeQuiet 兜底。
+// 触控板翻页。手指在板上时是不带惯性的精细滚动，手势的起止看 ScrollEvent.Phase：ScrollBegan 开始一次手势
+// （macOS 落指时就来，不带位移；Windows 精密触控板随第一下挪动一起来），ScrollEnded 是抬手，ScrollCanceled 是手势作废，
+// 抬手后接着来的惯性不带阶段。手指按在板上不动时不来事件，照样跟手，等抬手再定。
+// 不报阶段的设备（高精度滚轮、Linux 的 X11 等）只能推断：安静了 swipeQuiet、或惯性开始算抬手。
 //
 // 一次手势挪够 swipeLock 时定性，之后整段（含惯性）不变：放大时、或画面溢出且能往这个方向挪时只移动画面，
-// 挪到头也不翻，翻页要新的一次手势；否则跟手翻页，松手时按位移与速度决定翻过去还是回弹，
+// 挪到头也不翻，翻页要新的一次手势；否则跟手翻页，抬手时按位移与速度决定翻过去还是回弹，作废的只回弹，
 // 一次手势最多翻一屏，惯性不翻。阅读器收下的滚动不再交给 MyGo 当作两指滑动返回。
 const (
 	swipeLock     = 8                      // 挪够这么远才定方向与性质
@@ -22,6 +23,7 @@ const (
 	swipeSample   = 80 * time.Millisecond  // 估松手速度用的最近一段
 	swipeSettle   = 280 * time.Millisecond // 松手后翻过去或回弹的过渡
 	swipeBand     = 0.55                   // 没有相邻一屏时的回弹阻尼
+	swipeQuiet    = 200 * time.Millisecond // 不报阶段的设备上手指安静这么久算抬手
 	pageGap       = 24                     // 滑动时相邻两屏之间的空隙
 )
 
@@ -49,7 +51,9 @@ type swipeMove struct {
 
 // pageSwipe 是一次两指滑动与它松手后的过渡。手指离开后 kind 留着，惯性按它处理，直到下一次手势开始。
 type pageSwipe struct {
-	down       bool
+	down bool
+	// phased 表示这次手势报阶段，抬手等 ScrollEnded / ScrollCanceled，不靠安静推断
+	phased     bool
 	kind       swipeKind
 	axis       swipeAxis
 	sumX, sumY float32 // 定性前累计的位移
@@ -98,6 +102,11 @@ func (r *reader) recall(o shownScreen) (pageScreen, bool) {
 func (s *pageSwipe) vertical() bool { return s.axis == axisY }
 
 func (s *pageSwipe) following() bool { return s.down && s.kind == swipePage }
+
+// stale 是不报阶段的手势安静够久，按抬手算。
+func (s *pageSwipe) stale(now time.Time) bool {
+	return s.down && !s.phased && now.Sub(s.last) >= swipeQuiet
+}
 
 // shownVertical 是画面正沿哪个方向滑：跟手时按手势，过渡时按过渡。
 func (s *pageSwipe) shownVertical() bool {
@@ -208,31 +217,42 @@ func (r *reader) stopSlide() {
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	s := &r.swipe
-	if s.down && now.Sub(s.last) >= swipeQuiet() {
-		a.quietRelease(now)
-	}
-	if ev.Momentum {
+	switch ev.Phase {
+	case ui.ScrollEnded, ui.ScrollCanceled:
 		if s.down {
-			a.releaseSwipe(now, now)
-		}
-		switch s.kind {
-		case swipePan:
-			r.scrollPan(s.along(ev.DX, ev.DY))
-		case swipePage:
-		default:
-			return false
-		}
-		return true
-	}
-	if ev.DX == 0 && ev.DY == 0 {
-		// macOS 落指与抬手：挪过之后的是抬手
-		if s.down {
-			a.releaseSwipe(now, now)
+			a.releaseSwipe(now, now, ev.Phase == ui.ScrollEnded)
 		}
 		return s.kind != swipePass
+	case ui.ScrollBegan:
+		a.beginSwipe(true, now)
+	case ui.ScrollMoved:
+		if !s.down || !s.phased {
+			a.beginSwipe(true, now) // 开头的 ScrollBegan 给了别处
+		}
+	default:
+		// 不报阶段：抬手后的惯性，或不报阶段的设备上手指在板上
+		if s.stale(now) {
+			a.quietRelease(now)
+		}
+		if ev.Momentum {
+			if s.down {
+				a.releaseSwipe(now, now, true) // 惯性来了，手指已离开
+			}
+			switch s.kind {
+			case swipePan:
+				r.scrollPan(s.along(ev.DX, ev.DY))
+			case swipePage:
+			default:
+				return false
+			}
+			return true
+		}
+		if !s.down && (ev.DX != 0 || ev.DY != 0) {
+			a.beginSwipe(false, now)
+		}
 	}
-	if !s.down {
-		s.down, s.kind, s.axis, s.sumX, s.sumY, s.moves = true, swipeOpen, axisFree, 0, 0, s.moves[:0]
+	if !s.down || ev.DX == 0 && ev.DY == 0 {
+		return s.kind != swipePass // macOS 落指的 ScrollBegan 不带位移
 	}
 	s.last = now
 	switch s.kind {
@@ -254,6 +274,15 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 		s.follow(d, now)
 	}
 	return s.kind != swipePass
+}
+
+// beginSwipe 开始一次手势；上一次还没等到抬手的，按它最后一次挪动时抬手算。
+func (a *app) beginSwipe(phased bool, now time.Time) {
+	s := &a.reader.swipe
+	if s.down {
+		a.releaseSwipe(s.last, now, true)
+	}
+	s.down, s.phased, s.kind, s.axis, s.sumX, s.sumY, s.moves = true, phased, swipeOpen, axisFree, 0, 0, s.moves[:0]
 }
 
 // lockSwipe 在手势挪够时定方向与性质，补上之前攒下的位移。
@@ -283,24 +312,28 @@ func (a *app) lockSwipe(now time.Time) {
 	}
 }
 
-// quietRelease 是靠安静兜底推断的抬手：抬手发生在最后一次挪动之后，速度按那时算，
-// 不然兜底时刻离最后一次挪动总超过 swipeSample，快甩也算成停住再松手。
+// quietRelease 是不报阶段的设备上靠安静推断的抬手：抬手发生在最后一次挪动之后，速度按那时算，
+// 不然推断时刻离最后一次挪动总超过 swipeSample，快甩也算成停住再松手。
 func (a *app) quietRelease(now time.Time) {
 	s := &a.reader.swipe
-	a.releaseSwipe(s.last, now)
+	a.releaseSwipe(s.last, now, true)
 }
 
-// releaseSwipe 是手指离开：跟手翻页的按 lifted 时的位移与速度翻过去或回弹，过渡从 now 起。
-func (a *app) releaseSwipe(lifted, now time.Time) {
+// releaseSwipe 是手指离开：跟手翻页的按 lifted 时的位移与速度翻过去或回弹，过渡从 now 起；
+// commit 为假是手势作废，只回弹。
+func (a *app) releaseSwipe(lifted, now time.Time, commit bool) {
 	r := a.reader
 	s := &r.swipe
-	s.down, s.sumX, s.sumY = false, 0, 0
+	s.down, s.phased, s.sumX, s.sumY = false, false, 0, 0
 	if s.kind != swipePage {
 		return
 	}
 	vertical := s.vertical()
 	shown := r.band(s.drag, vertical)
-	delta := r.swipeTurn(s.drag, s.speed(lifted), vertical)
+	delta := 0
+	if commit {
+		delta = r.swipeTurn(s.drag, s.speed(lifted), vertical)
+	}
 	stride := r.stride(vertical)
 	from, out := shown/stride, shownScreen{}
 	if delta != 0 {

@@ -44,6 +44,8 @@ type harness struct {
 	wake    chan struct{}
 
 	down atomic.Bool // 为真时拒绝连接，模拟断网
+
+	touching bool // 两指按在触控板上（fingers 到 lift 之间）
 }
 
 func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {

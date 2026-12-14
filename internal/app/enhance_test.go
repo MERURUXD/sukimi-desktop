@@ -296,7 +296,7 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	if got := edge(tt.Image(), 3); got != want {
 		t.Errorf("跟手时应普通采样超分图，得到 %v，期望 %v", got, want)
 	}
-	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt)) })()
+	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt), true) })()
 	tt.Frame()
 	tt.Advance(swipeSettle)
 	if got := edge(tt.Image(), 7); got != still {
