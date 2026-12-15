@@ -230,6 +230,13 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 			// 连上就断（服务端关停中、反代掐流）不算恢复：撑过 retryMax 才从头退避，
 			// 不然每秒重连一次、界面每秒重读一次书库
 			since := time.Now()
+			if !first {
+				// 断开多半是服务端重启，可能已经换了版本：忘掉这次登录探到的接口级别，
+				// 之后的调用按新版本重新探测，不再去调旧版本没有的接口、也不漏掉新版本的能力
+				s.mu.Lock()
+				s.capability = nil
+				s.mu.Unlock()
+			}
 			w.Live(true)
 			err = s.follow(ctx, events, w, !first)
 			first = false
