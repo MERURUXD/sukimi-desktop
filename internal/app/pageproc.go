@@ -56,7 +56,7 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 		return shownPage{bmp, w, h, float32(w) / float32(h)}, nil
 	}
 	out, orig := lookImage(img, look, exifOrientation(data))
-	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
+	return shownPage{lookBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
 }
 
 // processImage 把已经解码好的图（超分结果）做成页面位图，不再编码成字节又解开。
@@ -68,7 +68,16 @@ func processImage(img image.Image, look pageLook) shownPage {
 		return shownPage{bmp, w, h, float32(w) / float32(h)}
 	}
 	out, orig := lookImage(img, look, 1)
-	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}
+	return shownPage{lookBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}
+}
+
+// lookBitmap 把 lookImage 的结果做成位图。全不透明时不预乘与预乘的字节相同，
+// 直接当 *image.RGBA 交给 NewBitmap 共用像素，省掉再换算拷贝一整页。
+func lookBitmap(out *image.NRGBA) *ui.Bitmap {
+	if out.Opaque() {
+		return ui.NewBitmap(&image.RGBA{Pix: out.Pix, Stride: out.Stride, Rect: out.Rect})
+	}
+	return ui.NewBitmap(out)
 }
 
 // lookImage 裁边、套滤镜，再按 EXIF 方向 o 转正；orig 是裁之前、转正后的宽高比。

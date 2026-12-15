@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"slices"
 	"strconv"
@@ -646,5 +647,25 @@ func TestProcessImageMatchesProcessPage(t *testing.T) {
 		if got.bmp == nil || got.w != want.w || got.h != want.h || got.orig != want.orig {
 			t.Errorf("%+v：像素直出 %d×%d %v，老路 %d×%d %v", look, got.w, got.h, got.orig, want.w, want.h, want.orig)
 		}
+	}
+}
+
+// lookBitmap 对全不透明的页直接把 NRGBA 字节当 RGBA 用：这依赖两者在 A=255 时逐字节相同，
+// 即与 NewBitmap 原本的换算（draw.Src 画到 RGBA）结果一致。
+func TestOpaqueNRGBAIsRGBA(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 256, 3))
+	for x := range 256 {
+		src.SetNRGBA(x, 0, color.NRGBA{uint8(x), uint8(255 - x), uint8(x * 7), 255})
+		src.SetNRGBA(x, 1, color.NRGBA{uint8(x * 3), uint8(x), 0, 255})
+		src.SetNRGBA(x, 2, color.NRGBA{255, uint8(x * 5), uint8(x), 255})
+	}
+	dst := image.NewRGBA(src.Rect)
+	draw.Draw(dst, dst.Rect, src, image.Point{}, draw.Src)
+	if !bytes.Equal(dst.Pix, src.Pix) {
+		t.Fatal("全不透明时 NRGBA 换成 RGBA 改了字节")
+	}
+	src.Pix[3] = 254
+	if src.Opaque() {
+		t.Fatal("有一点透明就不能当 RGBA 用")
 	}
 }
