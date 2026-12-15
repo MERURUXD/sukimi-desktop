@@ -223,28 +223,30 @@ func (a *app) pumpOffline() {
 	})
 }
 
+// 清单里还没有存好任何一话的作品，删除、清理、回传收尾时会被当成没用的收掉；Begin 之后才受 Writer 保护。
+// 所以先腾地方、取页面列表，作品紧挨着 Begin 记进清单，封面等 Begin 之后再存。
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
+	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
+		return errOfflineFull
+	}
+	paths, err := chapterPages(ctx, s, job.chapter)
+	if err != nil {
+		return err
+	}
 	if job.snapshot != nil {
 		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
 			return err
 		}
 	}
-	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
-		return errOfflineFull
+	w, err := st.Begin(job.manga, job.chapter)
+	if err != nil {
+		return err
 	}
 	if job.cover.path != "" && !st.HasCover(job.manga) {
 		// 封面只是断网书架上好看，存不上不算失败
 		if data, err := readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil }); err == nil {
 			st.SaveCover(job.manga, data)
 		}
-	}
-	paths, err := chapterPages(ctx, s, job.chapter)
-	if err != nil {
-		return err
-	}
-	w, err := st.Begin(job.manga, job.chapter)
-	if err != nil {
-		return err
 	}
 	for i, p := range paths {
 		data, err := s.Fetch(ctx, p)
