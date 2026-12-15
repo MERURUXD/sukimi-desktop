@@ -165,7 +165,8 @@ type reader struct {
 	pin         []int // 双页时钉住的一屏，见 spreads.go
 	half        int   // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
-	shapeKnown     bool
+	layoutKnown    bool // 至少一页比例已知，整屏已有可用尺寸
+	shapeKnown     bool // 这一屏所有页的比例都已知道
 	shownW, shownH float32
 	// 滤镜滑条绑定的值，打开阅读器时取自设置
 	bright, warm float64
@@ -995,8 +996,10 @@ func (a *app) resetZoom() {
 	r.stopSlide()
 	r.click.cancel() // 换了页或排法，之前那一下单击不再算数
 	r.homePan()
-	// 以回到起点时的尺寸为准：目标页还没载完时尺寸未知，载完后 settlePan 才会再回起点
-	aspect, _ := r.spreadShape()
+	// 以回到起点时的尺寸为准：目标页还没载完时，settlePan 会在初次可排和比例齐全时再回起点
+	aspect, _ := r.layoutShape(r.spread(), r.halved())
+	r.layoutKnown = aspect > 0
+	aspect, _ = r.spreadShape()
 	r.shapeKnown = aspect > 0
 	r.shownW, r.shownH = r.shownSize()
 }
@@ -1118,20 +1121,24 @@ func (r *reader) fitSize(aspect, width float32) (float32, float32) {
 	return w, h
 }
 
-// settlePan 在这一屏显示尺寸变了时校正偏移：比例刚知道就从起始角看，否则收回到新范围里。
+// settlePan 在这一屏显示尺寸变了时校正偏移：第一次能排或比例刚齐全时从起始角看，否则收回到新范围里。
 func (r *reader) settlePan() {
+	layoutAspect, _ := r.layoutShape(r.spread(), r.halved())
+	layoutKnown := layoutAspect > 0
 	aspect, _ := r.spreadShape()
 	known := aspect > 0
 	w, h := r.shownSize()
-	if known == r.shapeKnown && w == r.shownW && h == r.shownH {
+	if layoutKnown == r.layoutKnown && known == r.shapeKnown && w == r.shownW && h == r.shownH {
 		return
 	}
-	if known && !r.shapeKnown && r.zoom == 1 {
+	firstLayout := layoutKnown && !r.layoutKnown
+	fullArrived := known && !r.shapeKnown
+	if r.zoom == 1 && (firstLayout || fullArrived) {
 		r.homePan()
 	} else {
 		r.clampPan()
 	}
-	r.shapeKnown, r.shownW, r.shownH = known, w, h
+	r.layoutKnown, r.shapeKnown, r.shownW, r.shownH = layoutKnown, known, w, h
 }
 
 // 适配后比窗口大（不算缩放）时滚轮先移动画面

@@ -290,6 +290,24 @@ func TestJumpToUnloadedPageStartsAtTop(t *testing.T) {
 	}
 }
 
+func TestPartialDoubleSpreadStartsEveryLayoutAtTop(t *testing.T) {
+	r := &reader{cfg: &config{ReaderOffset: "off"}, mode: "ltr", twoUp: true, fit: "width", zoom: 1, viewW: 1200, viewH: 700}
+	r.pages = []page{{num: 0, total: 2}, {num: 1, total: 2}}
+	r.settlePan()
+
+	r.pages[0].aspect, r.pages[0].width = 0.5, 600
+	r.settlePan()
+	if want := float32(250); abs(r.panY-want) > 0.5 {
+		t.Errorf("一页先用平均比例补位时该停在顶上（panY=%v），实际 %v", want, r.panY)
+	}
+
+	r.pages[1].aspect, r.pages[1].width = 0.4, 480
+	r.settlePan()
+	if want := (float32(1200)/0.9 - 700) / 2; abs(r.panY-want) > 0.5 {
+		t.Errorf("两页比例齐全后该重新停在顶上（panY=%v），实际 %v", want, r.panY)
+	}
+}
+
 func TestCropKeepsFittedPageInView(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
