@@ -594,15 +594,16 @@ func TestPageControlsThroughUI(t *testing.T) {
 	at := slider.Bounds.Center()
 	before := h.a.cfg.ReaderWarm
 	r := h.a.reader
-	rev := r.upscaleRev
+	rev, looks := r.upscaleRev, r.lookRev
 	h.tt.PressButton(at, 0, 1)
 	at.X -= 30
 	h.tt.MoveTo(at)
-	if !r.previewing || r.warm == 0 || r.upscaleRev != rev || h.a.cfg.ReaderWarm != before {
+	if !r.previewing || r.warm == 0 || r.upscaleRev != rev || r.lookRev != looks || h.a.cfg.ReaderWarm != before {
 		t.Fatalf("拖动暖色滑条应只预览 preview=%v warm=%v cfg=%d->%d rev=%d->%d", r.previewing, r.warm, before, h.a.cfg.ReaderWarm, rev, r.upscaleRev)
 	}
 	h.tt.ReleaseButton(at, 0)
-	if r.previewing || r.upscaleRev != rev+1 {
+	// 提交改的是 look，只提交一次；改观感不重置超分（见 relookReaderUpscale）
+	if r.previewing || r.look.warm == 0 || r.lookRev != looks+1 || r.upscaleRev != rev {
 		t.Fatal("松手应只提交一次")
 	}
 	h.tt.Frame()

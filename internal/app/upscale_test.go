@@ -790,3 +790,36 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 		t.Fatal("已完成页应保留位图，无需重新排队")
 	}
 }
+
+// 超分输出与裁边、滤镜无关：推理途中改了观感，在途那页照常跑完，按新设置处理后显示，不取消重跑。
+func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	r := h.a.reader
+	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 4), output: solidImage(32, 48, color.RGBA{R: 200, G: 40, B: 40, A: 255})}
+	h.a.upscale.runner = gate
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	defer h.a.closeUpscale()
+	act(func() { h.a.setEnhance(enhanceAI) })()
+	h.until("第一页开始推理", func() bool {
+		return r.pages[0].upscaleKey != "" && len(gate.started) > 0 && <-gate.started == r.pages[0].upscaleKey
+	})
+	key := r.pages[0].upscaleKey
+	act(func() { h.a.setFilters(100, 0, true, false) })()
+	if !r.look.gray {
+		t.Fatal("灰度应已生效")
+	}
+	gate.allow <- struct{}{}
+	h.until("第一页按新设置显示超分图", func() bool {
+		p := r.pages[0]
+		return p.upscaled != nil && p.upscaleLook == r.look
+	})
+	if w, h := r.pages[0].upscaled.Size(); w != 32 || h != 48 || !r.pages[0].upscaleLook.gray {
+		t.Fatalf("超分图应是推理输出按新设置（灰度）处理的结果：%dx%d %+v", w, h, r.pages[0].upscaleLook)
+	}
+	for len(gate.started) > 0 {
+		if id := <-gate.started; id == key {
+			t.Fatal("改观感不应取消在途推理再从头跑一遍")
+		}
+	}
+}
