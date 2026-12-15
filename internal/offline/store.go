@@ -102,6 +102,9 @@ type Store struct {
 	owned bool // 目录里已记下 owner.json
 	idx   index
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
+	// writing 是各作品还没提交或作废的 Writer 数：头一话还在存的作品没有存好的话，
+	// 删除收尾时也不能当成没用的清单收掉
+	writing map[int]int
 	// reading 是没报到服务端的阅读会话（reading.go）
 	reading []backend.ReadingSession
 }
@@ -566,6 +569,7 @@ type Writer struct {
 	tmp            string
 	pages          int
 	bytes          int64
+	released       bool // 已从 Store.writing 里去掉登记，由 Store.mu 保护
 }
 
 // Begin 为这次写入开一个独占的临时目录：同一话可以有多个 Writer 同时写，
@@ -574,20 +578,47 @@ type Writer struct {
 func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	s.mu.Lock()
 	m, c := s.chapter(chapter)
-	s.mu.Unlock()
 	if c == nil || m.ID != manga {
+		s.mu.Unlock()
 		return nil, ErrChapterNotListed
 	}
+	// 在锁里登记：之后的删除收尾不会把这部作品连同要建临时目录的 m<id> 一起收掉
+	if s.writing == nil {
+		s.writing = map[int]int{}
+	}
+	s.writing[manga]++
+	s.mu.Unlock()
+	w := &Writer{s: s, manga: manga, chapter: chapter}
 	base := s.chapterDir(manga, chapter)
 	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
+		w.release()
 		return nil, err
 	}
 	tmp, err := os.MkdirTemp(filepath.Dir(base), filepath.Base(base)+tmpMark+"*")
 	if err != nil {
+		w.release()
 		return nil, err
 	}
 	markTmp(tmp, true)
-	return &Writer{s: s, manga: manga, chapter: chapter, tmp: tmp}, nil
+	w.tmp = tmp
+	return w, nil
+}
+
+func (w *Writer) release() {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	w.releaseLocked()
+}
+
+// releaseLocked 去掉这个 Writer 的登记，只去一次。须持 Store.mu。
+func (w *Writer) releaseLocked() {
+	if w.released {
+		return
+	}
+	w.released = true
+	if w.s.writing[w.manga]--; w.s.writing[w.manga] <= 0 {
+		delete(w.s.writing, w.manga)
+	}
 }
 
 func (w *Writer) Add(data []byte) error {
@@ -603,6 +634,17 @@ func (w *Writer) Add(data []byte) error {
 }
 
 func (w *Writer) Abort() {
+	w.release()
+	w.discard()
+}
+
+// abortLocked 同 Abort，在已持 Store.mu 时用。
+func (w *Writer) abortLocked() {
+	w.releaseLocked()
+	w.discard()
+}
+
+func (w *Writer) discard() {
 	markTmp(w.tmp, false)
 	os.RemoveAll(w.tmp)
 }
@@ -618,15 +660,16 @@ func (w *Writer) Commit(now int64) error {
 	defer s.mu.Unlock()
 	m, c := s.chapter(w.chapter)
 	if c == nil {
-		w.Abort()
+		w.abortLocked()
 		return ErrChapterNotListed
 	}
 	final := s.chapterDir(w.manga, w.chapter)
 	if err := publishDir(w.tmp, final); err != nil {
 		// 换不上去的这份不会再用：不清掉的话它一直登记成写入中，本进程里的清扫也碰不了它
-		w.Abort()
+		w.abortLocked()
 		return err
 	}
+	w.releaseLocked()
 	markTmp(w.tmp, false)
 	c.Pages, c.Bytes, c.SavedAt, c.DoneAt = w.pages, w.bytes, now, 0
 	if c.Read {
@@ -794,7 +837,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 		changed[m] = true
 	}
 	s.idx.Mangas = slices.DeleteFunc(s.idx.Mangas, func(m *Manga) bool {
-		if slices.ContainsFunc(m.Chapters, Chapter.Saved) {
+		if slices.ContainsFunc(m.Chapters, Chapter.Saved) || s.writing[m.ID] > 0 {
 			return false
 		}
 		// 还有没回传的进度时清单先留着：回传要靠它知道读到了哪
