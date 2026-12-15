@@ -165,7 +165,8 @@ type reader struct {
 	pin         []int // 双页时钉住的一屏，见 spreads.go
 	half        int   // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
-	shapeKnown     bool
+	layoutKnown    bool // 至少一页比例已知，整屏已有可用尺寸
+	shapeKnown     bool // 这一屏所有页的比例都已知道
 	shownW, shownH float32
 	// 滤镜滑条绑定的值，打开阅读器时取自设置
 	bright, warm float64
@@ -995,8 +996,10 @@ func (a *app) resetZoom() {
 	r.stopSlide()
 	r.click.cancel() // 换了页或排法，之前那一下单击不再算数
 	r.homePan()
-	// 以回到起点时的尺寸为准：目标页还没载完时尺寸未知，载完后 settlePan 才会再回起点
-	aspect, _ := r.spreadShape()
+	// 以回到起点时的尺寸为准：目标页还没载完时，settlePan 会在初次可排和比例齐全时再回起点
+	aspect, _ := r.layoutShape(r.spread(), r.halved())
+	r.layoutKnown = aspect > 0
+	aspect, _ = r.spreadShape()
 	r.shapeKnown = aspect > 0
 	r.shownW, r.shownH = r.shownSize()
 }
@@ -1040,6 +1043,50 @@ func (r *reader) clampPan() {
 // spreadShape 是这一屏并排后的宽高比与像素宽；有一页还不知道比例时为 0。
 func (r *reader) spreadShape() (aspect, width float32) { return r.shapeOf(r.spread(), r.halved()) }
 
+// pageFrame 是一屏按适配方式算好的显示框；双页共用它的高度，各页只按比例取宽。
+type pageFrame struct {
+	width, height float32
+}
+
+func (r *reader) frameOf(sp []int, halved bool) pageFrame {
+	w, h := r.fitSize(r.layoutShape(sp, halved))
+	return pageFrame{width: w, height: h}
+}
+
+func (f pageFrame) pageWidth(aspect float32, pages int) float32 {
+	if aspect > 0 {
+		return f.height * aspect
+	}
+	return f.width / float32(max(1, pages))
+}
+
+// layoutShape 在双页里还有一页没给出比例时，用已知页的平均比例补位。
+// 先到的页也按同一高度铺满，不会在另一页完成裁边前缩成一块。
+func (r *reader) layoutShape(sp []int, halved bool) (aspect, width float32) {
+	var known, missing int
+	for _, i := range sp {
+		p := r.pages[i]
+		if p.aspect == 0 {
+			missing++
+			continue
+		}
+		known++
+		aspect, width = aspect+p.aspect, width+p.width
+	}
+	if known == 0 {
+		return 0, 0
+	}
+	if missing > 0 {
+		n := float32(known)
+		aspect += float32(missing) * aspect / n
+		width += float32(missing) * width / n
+	}
+	if halved {
+		return aspect / 2, width / 2
+	}
+	return aspect, width
+}
+
 func (r *reader) shapeOf(sp []int, halved bool) (aspect, width float32) {
 	for _, i := range sp {
 		p := r.pages[i]
@@ -1055,8 +1102,8 @@ func (r *reader) shapeOf(sp []int, halved bool) (aspect, width float32) {
 }
 
 func (r *reader) shownSize() (float32, float32) {
-	w, h := r.fitSize(r.spreadShape())
-	return w * r.zoom, h * r.zoom
+	f := r.frameOf(r.spread(), r.halved())
+	return f.width * r.zoom, f.height * r.zoom
 }
 
 // fitSize 是宽高比 aspect、像素宽 width 的一屏按适配方式不缩放时的显示尺寸。
@@ -1074,20 +1121,24 @@ func (r *reader) fitSize(aspect, width float32) (float32, float32) {
 	return w, h
 }
 
-// settlePan 在这一屏显示尺寸变了时校正偏移：比例刚知道就从起始角看，否则收回到新范围里。
+// settlePan 在这一屏显示尺寸变了时校正偏移：第一次能排或比例刚齐全时从起始角看，否则收回到新范围里。
 func (r *reader) settlePan() {
+	layoutAspect, _ := r.layoutShape(r.spread(), r.halved())
+	layoutKnown := layoutAspect > 0
 	aspect, _ := r.spreadShape()
 	known := aspect > 0
 	w, h := r.shownSize()
-	if known == r.shapeKnown && w == r.shownW && h == r.shownH {
+	if layoutKnown == r.layoutKnown && known == r.shapeKnown && w == r.shownW && h == r.shownH {
 		return
 	}
-	if known && !r.shapeKnown && r.zoom == 1 {
+	firstLayout := layoutKnown && !r.layoutKnown
+	fullArrived := known && !r.shapeKnown
+	if r.zoom == 1 && (firstLayout || fullArrived) {
 		r.homePan()
 	} else {
 		r.clampPan()
 	}
-	r.shapeKnown, r.shownW, r.shownH = known, w, h
+	r.layoutKnown, r.shapeKnown, r.shownW, r.shownH = layoutKnown, known, w, h
 }
 
 // 适配后比窗口大（不算缩放）时滚轮先移动画面
@@ -1574,27 +1625,27 @@ func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool])
 	}
 	// 行按页认；找回下标时页表可能已经接过前后章节。
 	index := r.find
-	shown := func() (zoomPose, float32, float32) {
+	shown := func() (zoomPose, pageFrame) {
 		s, ok := find()
 		switch {
 		case !ok:
-			return zoomPose{zoom: 1}, 0, 0
+			return zoomPose{zoom: 1}, pageFrame{}
 		case s.k != 0:
-			w, h := r.fitSize(r.shapeOf(s.sp, s.halved))
-			x, y := r.homeOf(w, h)
-			return zoomPose{1, x, y}, w, h
+			f := r.frameOf(s.sp, s.halved)
+			x, y := r.homeOf(f.width, f.height)
+			return zoomPose{1, x, y}, f
 		}
 		// 页面比例要等图载完才知道，位置在用到之前校正。
 		if r.viewW > 0 && r.viewH > 0 {
 			r.settlePan()
 		}
 		pose, _ := r.shownPose(c.Now())
-		w, h := r.shownSize()
-		return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
+		f := r.frameOf(s.sp, s.halved)
+		return pose, pageFrame{width: f.width * pose.zoom, height: f.height * pose.zoom}
 	}
 	ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
-		pose, w, h := shown()
-		return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
+		pose, f := shown()
+		return style.Of(style.Left((r.viewW-f.width)/2+pose.x), style.Top((r.viewH-f.height)/2+pose.y), style.Width(f.width), style.Height(f.height))
 	})).Children(func() {
 		ui.For(slots, func(s pageSlot) [2]int { return s.at }, func(sl pageSlot) {
 			box := ui.Box()
@@ -1606,16 +1657,16 @@ func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool])
 				}
 				return style.Opacity(1)
 			}), style.Dynamic(func() style.Attr {
-				_, w, h := shown()
+				_, f := shown()
 				s, _ := find()
 				i := index(sl.at)
 				switch aspect, _ := r.shapeOf(s.sp, s.halved); {
 				case sl.halved:
-					return style.Of(style.Width(w), style.Height(h))
+					return style.Of(style.Width(f.width), style.Height(f.height))
 				case aspect > 0 && i >= 0:
-					return style.Of(style.Width(h*r.pages[i].aspect), style.Height(h))
+					return style.Of(style.Width(f.pageWidth(r.pages[i].aspect, len(s.sp))), style.Height(f.height))
 				default:
-					return style.Of(style.Width(w/float32(max(1, len(s.sp)))), style.Height(h))
+					return style.Of(style.Width(f.pageWidth(0, len(s.sp))), style.Height(f.height))
 				}
 			})).Children(func() {
 				i := index(sl.at)

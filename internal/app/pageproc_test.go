@@ -34,6 +34,26 @@ func marginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
 	return buf.Bytes()
 }
 
+// grayMarginPNG 的留白是浅灰，裁边后仍能同白色阅读背景分开，看出实际画出的整页。
+func grayMarginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.RGBA{230, 230, 230, 255}
+			if (image.Point{x, y}).In(inner) {
+				c = color.RGBA{20, 20, 20, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 func TestCropFindsContent(t *testing.T) {
 	data := marginPNG(t, 200, 300, image.Rect(30, 45, 170, 255))
 	img, _, _ := image.Decode(bytes.NewReader(data))
@@ -270,6 +290,24 @@ func TestJumpToUnloadedPageStartsAtTop(t *testing.T) {
 	}
 }
 
+func TestPartialDoubleSpreadStartsEveryLayoutAtTop(t *testing.T) {
+	r := &reader{cfg: &config{ReaderOffset: "off"}, mode: "ltr", twoUp: true, fit: "width", zoom: 1, viewW: 1200, viewH: 700}
+	r.pages = []page{{num: 0, total: 2}, {num: 1, total: 2}}
+	r.settlePan()
+
+	r.pages[0].aspect, r.pages[0].width = 0.5, 600
+	r.settlePan()
+	if want := float32(250); abs(r.panY-want) > 0.5 {
+		t.Errorf("一页先用平均比例补位时该停在顶上（panY=%v），实际 %v", want, r.panY)
+	}
+
+	r.pages[1].aspect, r.pages[1].width = 0.4, 480
+	r.settlePan()
+	if want := (float32(1200)/0.9 - 700) / 2; abs(r.panY-want) > 0.5 {
+		t.Errorf("两页比例齐全后该重新停在顶上（panY=%v），实际 %v", want, r.panY)
+	}
+}
+
 func TestCropKeepsFittedPageInView(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -290,6 +328,200 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	if lim := (short - r.viewH) / 2; r.panY < -lim-0.5 || r.panY > lim+0.5 {
 		t.Errorf("裁边后偏移 %v 超出范围 ±%v，页面跑出窗口", r.panY, lim)
 	}
+}
+
+func TestDoublePageCropUsesSharedHeight(t *testing.T) {
+	pages := []struct {
+		w, h int
+		ink  image.Rectangle
+	}{
+		{900, 1400, image.Rect(20, 220, 880, 1180)},
+		{800, 1200, image.Rect(100, 80, 700, 1120)},
+	}
+	images := make([][]byte, len(pages))
+	for i, p := range pages {
+		images[i] = grayMarginPNG(t, p.w, p.h, p.ink)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 2, 6
+	h.fake.PageImage = func(_, page int) []byte { return images[page%len(images)] }
+	act(func() {
+		h.a.cfg.Reading, h.a.cfg.ReaderFit, h.a.cfg.ReaderBg = "ltr", "width", "white"
+		h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = true, "off"
+	})()
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("两页先载入", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && len(r.pages) >= 2 &&
+			r.pages[0].image != nil && r.pages[1].image != nil
+	})
+	assertSharedPageHeight(t, h, 0, 1, false)
+
+	act(func() { h.a.setCrop(true) })()
+	h.until("两页分别裁好", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && len(r.pages) >= 2 &&
+			r.pages[0].image != nil && r.pages[0].look.crop &&
+			r.pages[1].image != nil && r.pages[1].look.crop
+	})
+	assertSharedPageHeight(t, h, 0, 1, true)
+
+	for _, fit := range []string{"screen", "width", "height", "original"} {
+		act(func() { h.a.setFit(fit) })()
+		h.until("换成"+fit, func() bool { return h.a.reader.fit == fit })
+		assertSharedPageHeight(t, h, 0, 1, true)
+	}
+	act(func() { h.a.setFit("width") })()
+	h.until("回到适应宽度", func() bool { return h.a.reader.fit == "width" })
+
+	act(func() { h.a.setMode("rtl") })()
+	h.until("从右往左", func() bool { return h.a.reader.mode == "rtl" })
+	assertSharedPageHeight(t, h, 0, 1, true)
+
+	h.widen(720)
+	assertSharedPageHeight(t, h, 0, 1, true)
+
+	act(func() { h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 1.5) })()
+	h.tt.Frame()
+	assertEqualPageFrames(t, h, 0, 1)
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 3-4 页", func() bool { return h.tt.HasText("3-4 / 6") })
+	h.until("两页裁好", func() bool {
+		r := h.a.reader
+		return len(r.pages) >= 4 && r.pages[2].image != nil && r.pages[2].look.crop &&
+			r.pages[3].image != nil && r.pages[3].look.crop
+	})
+	assertSharedPageHeight(t, h, 2, 3, true)
+
+	cropped := [2]*ui.Bitmap{h.a.reader.pages[2].image, h.a.reader.pages[3].image}
+	act(func() { h.a.setCrop(false) })()
+	h.until("两页恢复整页", func() bool {
+		r := h.a.reader
+		return r.pages[2].image != nil && !r.pages[2].look.crop && r.pages[2].image != cropped[0] &&
+			r.pages[3].image != nil && !r.pages[3].look.crop && r.pages[3].image != cropped[1]
+	})
+	assertSharedPageHeight(t, h, 2, 3, false)
+}
+
+func TestDoublePageCropSettlesAfterAsyncPage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 2, 3
+	pages := map[int][]byte{
+		0: grayMarginPNG(t, 900, 1400, image.Rect(20, 220, 880, 1180)),
+		1: grayMarginPNG(t, 800, 1200, image.Rect(100, 80, 700, 1120)),
+	}
+	gate := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseGate := func() { releaseOnce.Do(func() { close(gate) }) }
+	t.Cleanup(releaseGate)
+	h.fake.PageImage = func(_, page int) []byte {
+		if page == 1 {
+			<-gate
+		}
+		return pages[page]
+	}
+	act(func() {
+		h.a.cfg.Reading, h.a.cfg.ReaderFit, h.a.cfg.ReaderBg = "ltr", "width", "white"
+		h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset, h.a.cfg.ReaderCrop = true, "off", true
+	})()
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页与第二页占位", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && len(r.pages) >= 2 &&
+			r.pages[0].image != nil && r.pages[1].loading
+	})
+	h.tt.Frame()
+	first, ok := h.a.reader.pageBounds(h.a.reader.key(h.a.reader.pages[0]))
+	if !ok {
+		t.Fatal("第一页没排好")
+	}
+	if got := pageVisualBounds(h, first).Dy(); got < int(first.H)-2 {
+		t.Fatalf("第二页载入前，第一页只画了 %d 高，少于共享框 %v", got, first.H)
+	}
+	releaseGate()
+	h.until("第二页裁好", func() bool {
+		r := h.a.reader
+		return len(r.pages) >= 2 && r.pages[1].image != nil && r.pages[1].look.crop
+	})
+	assertSharedPageHeight(t, h, 0, 1, true)
+}
+
+func assertSharedPageHeight(t *testing.T, h *harness, first, second int, crop bool) {
+	t.Helper()
+	h.tt.Frame()
+	a, b := assertEqualPageFrames(t, h, first, second)
+	r := h.a.reader
+	for i, box := range []ui.Rect{a, b} {
+		p := r.pages[first+i]
+		if p.look.crop != crop {
+			t.Fatalf("第 %d 页裁边状态 %v，应为 %v", first+i+1, p.look.crop, crop)
+		}
+		if abs(box.W/box.H-p.aspect) > 0.001 {
+			t.Errorf("第 %d 页画框比例 %v，图片比例 %v", first+i+1, box.W/box.H, p.aspect)
+		}
+	}
+	if !crop {
+		return
+	}
+	if a.Y < -1 || b.Y < -1 || a.Y+a.H > r.viewH+1 || b.Y+b.H > r.viewH+1 {
+		return
+	}
+	shot := h.tt.Image()
+	bg := readerBackground(lightTheme, "white")
+	rgb := color.RGBA{bg.R, bg.G, bg.B, 255}
+	va, vb := pageVisualBoundsAt(shot, a, rgb), pageVisualBoundsAt(shot, b, rgb)
+	if va.Empty() || vb.Empty() {
+		t.Fatalf("截图里找不到两页：%v %v", va, vb)
+	}
+	if abs(float32(va.Min.Y-vb.Min.Y)) > 1 || abs(float32(va.Dy()-vb.Dy())) > 1 {
+		t.Fatalf("实际画出的两页上下边界不同：%v %v", va, vb)
+	}
+	if va.Dy() < int(a.H)-2 || vb.Dy() < int(b.H)-2 {
+		t.Fatalf("页图没有铺满等高画框：%v %v", va, vb)
+	}
+}
+
+func pageVisualBounds(h *harness, box ui.Rect) image.Rectangle {
+	h.t.Helper()
+	bg := readerBackground(lightTheme, "white")
+	return pageVisualBoundsAt(h.tt.Image(), box, color.RGBA{bg.R, bg.G, bg.B, 255})
+}
+
+func pageVisualBoundsAt(shot *image.RGBA, box ui.Rect, bg color.RGBA) image.Rectangle {
+	out := image.Rectangle{Min: image.Pt(int(box.X+box.W), int(box.Y+box.H))}
+	near := func(a, b uint8) bool {
+		d := int(a) - int(b)
+		return d >= -1 && d <= 1
+	}
+	for y := int(box.Y); y < int(box.Y+box.H); y++ {
+		for x := int(box.X); x < int(box.X+box.W); x++ {
+			c := color.NRGBAModel.Convert(shot.At(x, y)).(color.NRGBA)
+			if !near(c.R, bg.R) || !near(c.G, bg.G) || !near(c.B, bg.B) {
+				out = out.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return out
+}
+
+func assertEqualPageFrames(t *testing.T, h *harness, first, second int) (ui.Rect, ui.Rect) {
+	t.Helper()
+	r := h.a.reader
+	a, ok1 := r.pageBounds(r.key(r.pages[first]))
+	b, ok2 := r.pageBounds(r.key(r.pages[second]))
+	if !ok1 || !ok2 {
+		t.Fatalf("两页没排好：%v %v", a, b)
+	}
+	if abs(a.Y-b.Y) > 0.5 || abs(a.H-b.H) > 0.5 {
+		t.Fatalf("双页上下边界不同：%+v %+v", a, b)
+	}
+	if abs(a.W-b.W) < 1 {
+		t.Fatalf("两张不同比例的页画成了同宽，样本没有覆盖问题：%+v %+v", a, b)
+	}
+	return a, b
 }
 
 func TestDoublePinClearedOnChapterSwitch(t *testing.T) {
