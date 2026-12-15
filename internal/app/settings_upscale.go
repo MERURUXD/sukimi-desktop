@@ -37,7 +37,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 		installed := a.upscaleInstalled()
 		var k shape
 		for _, spec := range a.upscaleManager().Engines() {
-			k.engines += fmt.Sprintf("%s %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.err[spec.ID])
+			k.engines += fmt.Sprintf("%s %t %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.removing[spec.ID], a.upscale.err[spec.ID])
 		}
 		if a.upscaleCache() != nil {
 			if !a.upscale.cacheKnown {
@@ -58,7 +58,8 @@ func (a *app) upscaleRows(m locales.Messages) {
 			requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
 			ready := installed[spec.ID] && !requiresMissing
 			present := a.upscale.present[spec.ID]
-			busy := len(a.upscale.installing) > 0
+			removing := a.upscale.removing[spec.ID]
+			busy := len(a.upscale.installing) > 0 || len(a.upscale.removing) > 0
 			hint := live(func() string {
 				switch job := a.upscale.installing[spec.ID]; {
 				case job != nil:
@@ -80,6 +81,8 @@ func (a *app) upscaleRows(m locales.Messages) {
 			settingRowLive(title, hint, func() {
 				ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					switch {
+					case removing:
+						spinner().Style(s.Width(16), s.Height(16))
 					case job != nil:
 						spinner().Style(s.Width(16), s.Height(16))
 						softButton(m.SettingsUpscaleCancel()).

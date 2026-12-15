@@ -308,7 +308,8 @@ func (a *app) resetSession() {
 	a.sessionCtx = ctx
 	a.stop = func() {
 		cancel()
-		a.closeUpscale()
+		// 停子进程最长要等几秒，放到后台：旧调度器关闭后不再回调，在途结果按阅读器和代数丢弃
+		a.retireUpscale()
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
