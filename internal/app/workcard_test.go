@@ -170,8 +170,10 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 		if _, ok := w.tt.AccessNamed(zh.LibraryWorkSources(members)); !ok {
 			t.Fatalf("作品卡上没有「%s」", zh.LibraryWorkSources(members))
 		}
+		// 进主界面时还派出侧栏角标要的更新列表（Updates 连带取图源）等后台任务：
+		// 不等 later 派出的都回来，它们可能落进下面量的窗口，把与成员数无关的请求算进去
 		idle := func() bool {
-			if w.a.busy || w.a.marks.asking {
+			if w.a.busy || w.a.marks.asking || w.a.inflight.Load() > 0 {
 				return false
 			}
 			for _, l := range w.a.marks.loads {
