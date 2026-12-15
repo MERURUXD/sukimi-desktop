@@ -106,7 +106,8 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 // boundOf 成批问这些条目的追踪记录，绑过的记进 bound，新记下的按回答的顺序返回。
 func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) ([]int, error) {
 	var out []int
-	for chunk := range slices.Chunk(manga, api.MaxBatch) {
+	// 作品号放在查询串里：按长度分批，整库上万部一次问会超过服务端和反代收的请求头
+	for chunk := range queryBatches("manga", manga, strconv.Itoa) {
 		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
 		if err != nil {
 			return nil, err
