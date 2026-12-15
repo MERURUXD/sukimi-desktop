@@ -141,3 +141,20 @@ func TestChangeDuringTrackingLoad(t *testing.T) {
 		t.Fatal("正在取的追踪数据应重取")
 	}
 }
+
+// 别的设备装卸插件、改了图源设置：浏览页建过就重取图源与扩展列表，切到别栏也一样。
+func TestSourcesChangeReloadsBrowseLists(t *testing.T) {
+	h := browseHarness(t)
+	h.until("扩展列表", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extState.loading })
+	h.click(zh.NavLibrary())
+	h.settle()
+	b := h.a.browse
+	act(func() {
+		h.a.changes.Change = backend.Change{Sources: true}
+		h.a.applyChanges()
+	})()
+	if !b.srcState.loading || !b.extState.loading {
+		t.Fatalf("图源 %+v、扩展 %+v 没有重取", b.srcState, b.extState)
+	}
+	h.until("重取完", func() bool { return b.srcState.loaded && !b.srcState.loading && !b.extState.loading })
+}

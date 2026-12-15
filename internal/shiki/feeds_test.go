@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -232,5 +233,17 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	mu.Unlock()
 	if all {
 		t.Error("第一次连上不该报全部变了")
+	}
+}
+
+// 管理员在别的设备上装卸、更新插件或改图源设置，Shiki 向所有人推 sources：要报成图源变了；
+// 重连时漏掉的也算在「全都变了」里。
+func TestSourcesEventIsAChange(t *testing.T) {
+	ch, ok := sk.ChangeOf(api.Event{Type: api.EventSources, Changed: &api.Changed{}})
+	if !ok || !ch.Sources || ch.IsZero() {
+		t.Fatalf("sources 事件报成 %+v, %v", ch, ok)
+	}
+	if !backend.ChangedAll.Sources {
+		t.Fatal("重连后的「全都变了」没带图源")
 	}
 }
