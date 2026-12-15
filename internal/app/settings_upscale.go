@@ -136,17 +136,12 @@ func (a *app) upscaleRows(m locales.Messages) {
 					if err != nil || n < 1 {
 						return localizedSettingError(m.SettingsUpscaleCacheLimitError())
 					}
-					a.cfg.UpscaleCacheLimitMB = n
-					a.saveConfig()
-					if root := a.upscaleCacheRoot(); root != "" {
-						upscale.Trim(root, a.cfg.upscaleCacheLimit())
-						a.refreshUpscaleCacheUsage()
-					}
+					a.setUpscaleCacheLimit(n)
 					return nil
 				})
 			settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
 				softButton(m.SettingsUpscaleClearCache()).
-					Disabled(live(func() bool { return a.upscale.cacheBytes == 0 })).
+					Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
 					OnClick(act(a.clearUpscaleCache))
 			})
 		}

@@ -44,9 +44,18 @@ type upscaleState struct {
 	installing map[upscale.EngineID]*upscaleInstallJob
 	err        map[upscale.EngineID]string
 
-	cacheBytes int64
-	cacheKnown bool
+	cacheBytes    int64
+	cacheKnown    bool
+	cacheSeq      uint64 // 每次统计、清空占一个序号，只认领最新一次的结果
+	cacheClearing bool
 }
+
+// 缓存目录的统计、裁剪、清空都要走遍目录，只在后台调用；测试可换成慢的替身。
+var (
+	upscaleCacheUsage = (*upscale.Cache).Usage
+	upscaleCacheClear = (*upscale.Cache).Clear
+	upscaleCacheTrim  = upscale.Trim
+)
 
 func (a *app) upscalePluginRoot() string {
 	if a.cacheRoot == "" {
@@ -127,6 +136,8 @@ func (a *app) resetUpscaleSession() {
 	u.cacheServer = ""
 	u.cacheBytes = 0
 	u.cacheKnown = false
+	u.cacheSeq++
+	u.cacheClearing = false
 }
 
 func (a *app) closeUpscale() {
@@ -274,31 +285,83 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 	a.syncReaderUpscale()
 }
 
+// refreshUpscaleCacheUsage 在后台重新统计占用，统计期间沿用上次的数字。
 func (a *app) refreshUpscaleCacheUsage() {
-	cache := a.upscaleCache()
-	if cache == nil {
-		a.upscale.cacheBytes = 0
-		a.upscale.cacheKnown = true
-		return
-	}
-	a.upscale.cacheBytes = cache.Usage()
-	a.upscale.cacheKnown = true
+	a.scanUpscaleCache(nil)
 }
 
+// scanUpscaleCache 在后台先跑 before（可为 nil），再统计当前服务端的占用。
+// 期间换了缓存、清空或开了新的统计，这次的结果就作废。
+func (a *app) scanUpscaleCache(before func()) {
+	u := &a.upscale
+	cache := a.upscaleCache()
+	u.cacheKnown = true
+	u.cacheSeq++
+	seq := u.cacheSeq
+	if cache == nil {
+		u.cacheBytes = 0
+		if before == nil {
+			return
+		}
+	}
+	a.later(func() func() {
+		if before != nil {
+			before()
+		}
+		if cache == nil {
+			return nil
+		}
+		n := upscaleCacheUsage(cache)
+		return func() {
+			if u.cacheSeq == seq && u.cache == cache {
+				u.cacheBytes = n
+			}
+		}
+	})
+}
+
+// clearUpscaleCache 在后台删除当前服务端的派生缓存，删完再让阅读器重新取图。
 func (a *app) clearUpscaleCache() {
+	u := &a.upscale
 	cache := a.upscaleCache()
 	if cache == nil {
-		a.upscale.cacheBytes = 0
-		a.upscale.cacheKnown = true
+		u.cacheBytes = 0
+		u.cacheKnown = true
 		return
 	}
-	if err := cache.Clear(); err != nil {
-		a.fail(errorDetail(a.messages(), err))
+	if u.cacheClearing {
 		return
 	}
-	a.upscale.cacheBytes = 0
-	a.upscale.cacheKnown = true
-	a.syncReaderUpscale()
+	u.cacheClearing = true
+	a.later(func() func() {
+		err := upscaleCacheClear(cache)
+		return func() {
+			if u.cache != cache {
+				return
+			}
+			u.cacheClearing = false
+			// 清空期间开始的统计可能只数到一半，一律作废
+			u.cacheSeq++
+			if err != nil {
+				u.cacheKnown = false
+				a.fail(errorDetail(a.messages(), err))
+				return
+			}
+			u.cacheBytes = 0
+			u.cacheKnown = true
+			a.syncReaderUpscale()
+		}
+	})
+}
+
+// setUpscaleCacheLimit 保存缓存上限，并在后台按新上限裁剪、重新统计。
+func (a *app) setUpscaleCacheLimit(mb int) {
+	a.cfg.UpscaleCacheLimitMB = mb
+	a.saveConfig()
+	if root := a.upscaleCacheRoot(); root != "" {
+		limit := a.cfg.upscaleCacheLimit()
+		a.scanUpscaleCache(func() { upscaleCacheTrim(root, limit) })
+	}
 }
 
 func pageTargetPxH(r *reader, i int, scale float32) int {
