@@ -182,6 +182,10 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 	go func() {
 		var curKey sessionKey
 		var curSess tileSession
+		// 打开会话失败多因插件文件或运行时不对（DirectML 不可用时已在打开时退回 CPU），
+		// 每页重试只会把加载 DLL、编译模型的开销再付一遍、得到同一个错误。
+		// 失败按会话键记到本进程退出为止：换模型换键会重试；安装、卸载、换会话或闲置回收都会重启子进程。
+		failed := make(map[sessionKey]error)
 		defer func() {
 			if curSess != nil {
 				curSess.Close()
@@ -208,12 +212,17 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 					gpuID:     job.hdr.GPUID,
 				}
 				if curSess == nil || curKey != key {
+					if err := failed[key]; err != nil {
+						_ = sendResp(workerRespHeader{ID: job.hdr.ID, Err: err.Error()}, nil)
+						return
+					}
 					if curSess != nil {
 						curSess.Close()
 						curSess = nil
 					}
 					sess, err := opener(key.pluginDir, key.modelPath, key.gpuID)
 					if err != nil {
+						failed[key] = err
 						_ = sendResp(workerRespHeader{ID: job.hdr.ID, Err: err.Error()}, nil)
 						return
 					}

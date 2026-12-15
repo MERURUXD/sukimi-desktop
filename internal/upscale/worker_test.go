@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -343,5 +344,72 @@ func (s *closeNotifySession) Close() {
 	select {
 	case s.closedCh <- struct{}{}:
 	default:
+	}
+}
+
+func TestONNXRunnerRemembersSessionOpenFailure(t *testing.T) {
+	mgr := installFakeDirectMLManager(t, false)
+
+	var spawns atomic.Int32
+	var mu sync.Mutex
+	opens := map[string]int{}
+	runner := &ONNXRunner{
+		manager:     mgr,
+		gpuID:       GPUAuto,
+		idleTimeout: time.Minute,
+		cancelGrace: time.Second,
+		spawn: func() (workerTransport, error) {
+			spawns.Add(1)
+			return newPipeWorkerTransport(func(_, modelPath string, _ int) (tileSession, error) {
+				name := filepath.Base(modelPath)
+				mu.Lock()
+				opens[name]++
+				mu.Unlock()
+				if name == "noise1_scale2x.onnx" {
+					return nil, errors.New("load model: corrupt")
+				}
+				return &fakeTileSession{}, nil
+			}), nil
+		},
+	}
+	defer runner.Close()
+	count := func(name string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return opens[name]
+	}
+
+	in := samplePNGBytes(t, 16, 16)
+	for _, id := range []string{"p1", "p2", "p3"} {
+		_, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: id, Data: in}})
+		if err == nil || !strings.Contains(err.Error(), "load model: corrupt") {
+			t.Fatalf("%s 应报告打开会话的原始错误，实际 %v", id, err)
+		}
+	}
+	if got := count("noise1_scale2x.onnx"); got != 1 {
+		t.Fatalf("同一会话打开失败后每页都重试打开：opens=%d", got)
+	}
+
+	// 换模型是另一把会话键，照常打开；之后再回到失败的模型也不重试，也不赶走正常会话。
+	if _, err := runner.RunBatch(context.Background(), ModelIJaNaiV3SPAN, []BatchInput{{ID: "span", Data: in}}); err != nil {
+		t.Fatalf("其他模型应能正常推理：%v", err)
+	}
+	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p4", Data: in}}); err == nil {
+		t.Fatal("失败的模型应继续报错")
+	}
+	if _, err := runner.RunBatch(context.Background(), ModelIJaNaiV3SPAN, []BatchInput{{ID: "span2", Data: in}}); err != nil {
+		t.Fatalf("其他模型应能正常推理：%v", err)
+	}
+	if a, b := count("noise1_scale2x.onnx"), count("ijanai_v3detail_span_2x.onnx"); a != 1 || b != 1 {
+		t.Fatalf("打开次数 waifu=%d span=%d，期望各 1 次", a, b)
+	}
+
+	// 停掉子进程（安装、卸载插件时）后失败记录随进程作废，重新尝试打开。
+	runner.StopEngine(EngineWaifu)
+	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p5", Data: in}}); err == nil {
+		t.Fatal("模型仍损坏时应报错")
+	}
+	if got, sp := count("noise1_scale2x.onnx"), spawns.Load(); got != 2 || sp != 2 {
+		t.Fatalf("重启子进程后应重新尝试打开一次：opens=%d spawns=%d", got, sp)
 	}
 }
