@@ -48,6 +48,8 @@ type upscaleState struct {
 	// retiring 是已从界面摘下、正在后台关闭的调度器与执行器，关完时各自关闭。
 	// 停子进程最长要等几秒，界面线程不能等；装卸插件前要等它们放开插件文件。
 	retiring []chan struct{}
+	// removals 是后台进行中的卸载，删完文件时各自关闭；退出前要等它们做完，免得卸载半途被丢下。
+	removals []chan struct{}
 
 	cacheBytes int64
 	cacheKnown bool
@@ -179,12 +181,16 @@ func (a *app) retireUpscale() {
 	}()
 }
 
-// waitUpscale 等后台关闭全部结束，只在退出时用：退出前要把子进程收掉。
+// waitUpscale 等后台关闭与卸载全部结束，只在退出时用：退出前要把子进程收掉，卸载也要做完。
 func (a *app) waitUpscale() {
 	for _, done := range a.upscale.retiring {
 		<-done
 	}
 	a.upscale.retiring = nil
+	for _, done := range a.upscale.removals {
+		<-done
+	}
+	a.upscale.removals = nil
 }
 
 func (a *app) closeUpscale() {
@@ -316,9 +322,19 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 	u.removing[id] = true
 	mgr := a.upscaleManager()
 	stop := a.upscaleStopper(id)
+	done := make(chan struct{})
+	u.removals = append(slices.DeleteFunc(u.removals, func(c chan struct{}) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}), done)
 	go func() {
 		stop()
 		err := mgr.Uninstall(id)
+		close(done)
 		a.post(func() {
 			delete(u.removing, id)
 			if err != nil {

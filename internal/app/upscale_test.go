@@ -907,3 +907,39 @@ func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
 		t.Fatalf("应先等旧执行器关完再停子进程、删文件：%v", got)
 	}
 }
+
+// 退出时要等后台卸载做完：卸载在后台跑，退出若不等它，删插件就半途被丢下了。
+func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+
+	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
+	h.a.upscale.runner = runner
+	h.a.upscaleScheduler()
+	promptly(t, "换会话", runner.release, h.a.resetSession)
+	promptly(t, "卸载插件", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
+
+	quit := make(chan struct{})
+	go func() {
+		defer close(quit)
+		h.a.closeUpscale()
+	}()
+	select {
+	case <-quit:
+		t.Fatal("卸载还没做完，退出就不等了")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(runner.release)
+	select {
+	case <-quit:
+	case <-time.After(5 * time.Second):
+		t.Fatal("卸载做完后退出仍在等")
+	}
+	if _, ok := h.a.upscaleManager().Installed(upscale.EngineSpan); ok {
+		t.Fatal("退出前卸载应已删掉插件")
+	}
+}
