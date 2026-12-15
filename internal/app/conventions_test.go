@@ -310,6 +310,42 @@ func TestImageDecodeGoesThroughLimit(t *testing.T) {
 	})
 }
 
+// mygo 的整图解码（ui.DecodeBitmap 一族）同样只走先查像素上限的入口：decodePage 与 makeCover。
+// 当函数值传出去（如交给 readCover）也算，所以查的是选择子而不只是调用。
+func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
+	allowed := map[string]bool{"decodePage": true, "makeCover": true}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("解析 %s 失败：%v", name, err)
+		}
+		for _, decl := range f.Decls {
+			fnName := ""
+			if fd, ok := decl.(*ast.FuncDecl); ok {
+				fnName = fd.Name.Name
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "ui" && strings.HasPrefix(sel.Sel.Name, "Decode") && !allowed[fnName] {
+					t.Errorf("%s 直接用了 ui.%s，请用 decodePage（先查像素上限）", fset.Position(sel.Pos()), sel.Sel.Name)
+				}
+				return true
+			})
+		}
+	}
+}
+
 // 存下来稍后显示的错误要在显示时按当时的界面语言出字（catalogError），
 // 存成本地化好的字符串会在切换语言后停在旧语言。
 func TestStoredErrorsFollowLocale(t *testing.T) {

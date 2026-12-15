@@ -208,10 +208,11 @@ func (a *app) heroCover(d *detail) ui.Element {
 }
 
 // 内存里留的是缩略图，放大时另取原图以避免模糊；书库作品的原图在本机缓存里。
+// 原图整张解码，和页图一样先按像素上限拒掉异常大的图。
 func (a *app) loadFullCover(d *detail) {
 	s, ctx, disk, src := a.conn, a.sessionCtx, a.coverCache(), d.m.coverSrc()
 	a.later(func() func() {
-		bmp, err := readCover(ctx, s, disk, src, ui.DecodeBitmap)
+		bmp, err := readCover(ctx, s, disk, src, decodePage)
 		if err != nil {
 			return nil
 		}

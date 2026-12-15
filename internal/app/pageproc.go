@@ -94,12 +94,29 @@ func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {
 		}
 	}
 	// 用不预乘的 NRGBA：滤镜按直通色计算，半透明像素反色后才不会变色
-	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(out, out.Bounds(), img, b.Min, draw.Src)
+	out := nrgbaOf(img, b)
 	if look.filtered() {
 		applyFilters(out.Pix, look)
 	}
 	return orientNRGBA(out, o), orig
+}
+
+// nrgbaOf 把 img 的 b 范围拷成从原点起的 NRGBA。
+// 不透明的图预乘与否字节相同，借 draw 给 RGBA 的快路（JPEG 的 YCbCr、灰度图、不透明的 RGBA），
+// 结果与直接画进 NRGBA 逐字节一致；画进 NRGBA 走的是逐像素的通用路，慢一倍多。
+func nrgbaOf(img image.Image, b image.Rectangle) *image.NRGBA {
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	var dst draw.Image = out
+	switch src := img.(type) {
+	case *image.YCbCr, *image.Gray:
+		dst = &image.RGBA{Pix: out.Pix, Stride: out.Stride, Rect: out.Rect}
+	case *image.RGBA:
+		if src.SubImage(b).(*image.RGBA).Opaque() {
+			dst = &image.RGBA{Pix: out.Pix, Stride: out.Stride, Rect: out.Rect}
+		}
+	}
+	draw.Draw(dst, out.Rect, img, b.Min, draw.Src)
+	return out
 }
 
 const (
@@ -119,11 +136,19 @@ func contentBox(img image.Image) (image.Rectangle, bool) {
 	if w < 8 || h < 8 {
 		return b, false
 	}
+	// 标准库的图都有 RGBA64At，值与 At().RGBA() 相同，但不必每个像素装箱成 color.Color
+	at := func(x, y int) (r, g, b, a uint32) { return img.At(x, y).RGBA() }
+	if fast, ok := img.(image.RGBA64Image); ok {
+		at = func(x, y int) (r, g, b, a uint32) {
+			c := fast.RGBA64At(x, y)
+			return uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)
+		}
+	}
 	lum := make([]float64, w*h)
 	for y := range h {
 		sy := b.Min.Y + y*b.Dy()/h
 		for x := range w {
-			r, g, bl, _ := img.At(b.Min.X+x*b.Dx()/w, sy).RGBA()
+			r, g, bl, _ := at(b.Min.X+x*b.Dx()/w, sy)
 			lum[y*w+x] = (0.299*float64(r) + 0.587*float64(g) + 0.114*float64(bl)) / 257
 		}
 	}
