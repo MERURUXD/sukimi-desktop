@@ -395,6 +395,9 @@ func TestDoublePageCropSettlesAfterAsyncPage(t *testing.T) {
 		1: grayMarginPNG(t, 800, 1200, image.Rect(100, 80, 700, 1120)),
 	}
 	gate := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseGate := func() { releaseOnce.Do(func() { close(gate) }) }
+	t.Cleanup(releaseGate)
 	h.fake.PageImage = func(_, page int) []byte {
 		if page == 1 {
 			<-gate
@@ -412,7 +415,7 @@ func TestDoublePageCropSettlesAfterAsyncPage(t *testing.T) {
 		return h.a.screen == screenReader && len(r.pages) >= 2 &&
 			r.pages[0].image != nil && r.pages[1].loading
 	})
-	close(gate)
+	releaseGate()
 	h.until("第二页裁好", func() bool {
 		r := h.a.reader
 		return len(r.pages) >= 2 && r.pages[1].image != nil && r.pages[1].look.crop
