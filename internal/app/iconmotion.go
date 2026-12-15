@@ -35,16 +35,18 @@ type iconAnimState struct {
 
 // iconAnimOpts 配置动态图标的触发源、外观与参数。
 type iconAnimOpts struct {
-	Hovered  func() bool        // 宿主悬停态（读信号），nil 表示不随悬停播放
-	Active   func() bool        // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
-	PlaySeq  func() uint64      // 外部主动重播序号（递增即触发重播）
-	Color    style.Color        // 图标墨色；零值时取当前主题 Text 色
-	ColorOf  func() style.Color // 非 nil 时每帧取色（侧栏要跟着窗口是否在前台变淡）
-	Bg       style.Color        // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
-	Opacity  float32            // 额外透明度（0 表示 1.0）
-	Disabled bool               // 禁用时不响应悬停动效
-	Stroke   float64            // 线宽（0 表示默认 2.0）
-	Variant  lineicon.Variant   // 变体（空值跟随注册表默认变体）
+	Hovered func() bool   // 宿主悬停态（读信号），nil 表示不随悬停播放
+	Active  func() bool   // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
+	PlaySeq func() uint64 // 外部主动重播序号（递增即触发重播）
+	// PlayOnMount 让出现时已经悬停或激活的图标也播一次，用于随交互才出现的控件。
+	PlayOnMount bool
+	Color       style.Color        // 图标墨色；零值时取当前主题 Text 色
+	ColorOf     func() style.Color // 非 nil 时每帧取色（侧栏要跟着窗口是否在前台变淡）
+	Bg          style.Color        // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
+	Opacity     float32            // 额外透明度（0 表示 1.0）
+	Disabled    bool               // 禁用时不响应悬停动效
+	Stroke      float64            // 线宽（0 表示默认 2.0）
+	Variant     lineicon.Variant   // 变体（空值跟随注册表默认变体）
 }
 
 // animIcon 在当前布局中画出一个带 Kubai Line 悬停动效的图标。
@@ -96,6 +98,7 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 			switch {
 			case first:
 				first = false
+				wantPlay = opts.PlayOnMount && (hovered || active)
 			case seq != st.playSeq:
 				wantPlay = true
 			case hovered && !st.hovered:

@@ -549,7 +549,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		ui.Show(show, func() {
 			link := func(key, label string, kind backend.Listing) {
 				l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
-					Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+					Children(func() { glassText(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
 				l.OnClick(act(func() { a.openSource(*s, kind) }))
 			}
 			link("popular", m.BrowseActionPopular(), backend.Popular)

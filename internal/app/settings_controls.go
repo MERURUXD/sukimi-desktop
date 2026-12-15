@@ -254,8 +254,8 @@ func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, 
 	), t, false)
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
-		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: off})
+		glassText(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: off})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -285,8 +285,8 @@ func (a *app) pickButtonAtLive(key, label string, shown func() string, off func(
 	}
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
-		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: disabledNow})
+		glassText(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: disabledNow})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {

@@ -359,20 +359,26 @@ func (a *app) awayView(w float32) {
 				s.Height(barBtn), s.Grow(1), s.MinWidth(0), s.Padding(0, 10, 0, 12), s.Gap(8),
 				s.Radius(barBtn/2), s.Align(s.Center), s.Hover(s.Background(rowHover)),
 			)
+			openHov := ui.NewSignal(false)
+			open.OnHover(openHov.Set)
 			open.Children(func() {
-				ui.Icon(iconStarFill).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+				glassGlyph(iconStarFill, 16, iconAnimOpts{Hovered: openHov.Get})
 				ui.Text(text).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				ui.Spacer()
-				ui.Icon(iconChevronRight).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+				glassGlyph(iconChevronRight, 14, iconAnimOpts{Hovered: openHov.Get, Color: s.Palette.TextMuted})
 			})
 			open.OnClick(act(a.openFavorites))
 
+			closeHov := ui.NewSignal(false)
 			closeB := ui.ButtonBase().Key("away-close").Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
 				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
 				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
 			)
-			closeB.Children(func() { ui.Icon(iconClose).Style(s.Width(13), s.Height(13)) })
+			closeB.OnHover(closeHov.Set)
+			closeB.Children(func() {
+				glassGlyph(iconClose, 13, iconAnimOpts{Hovered: closeHov.Get, Color: s.Palette.TextMuted})
+			})
 			closeB.OnClick(act(func() { a.awayState.shown = 0 }))
 		})
 	})

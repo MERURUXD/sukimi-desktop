@@ -93,11 +93,7 @@ func (a *app) batchMigrationView() {
 			panelGlass(panel.Style(style.Width(640), style.MaxHeight(780), style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Label(m.MigrationBatchSheetTitle(b.fromName))
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 				ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				glassButton(ui.ButtonBase().Key("batch-close").Label(m.MigrationUiClosePanel()).Style(
-					style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-				), t, false).Children(func() {
-					ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
-				}).OnClick(act(a.closeBatchMigration))
+				glassIconButton("batch-close", m.MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeBatchMigration))
 			})
 			a.batchControls(b)
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {

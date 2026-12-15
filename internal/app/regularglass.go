@@ -5,6 +5,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -26,24 +27,32 @@ var regularSource string
 var glassInkSource string
 
 var (
-	regularShader        = shader.MustCompile(regularSource + glassFieldSource)
-	regularValues        = sync.Pool{New: func() any { return regularShader.NewValues() }}
-	glassInkShader       = shader.MustCompile(glassInkSource)
-	glassInkLightInk     = glassInkShader.Uniform("LightInk")
-	glassInkAutoPolarity = glassInkShader.Uniform("AutoPolarity")
-	glassInkEffects      = func() [2][2]ui.ElementEffect {
-		var fx [2][2]ui.ElementEffect
+	regularShader     = shader.MustCompile(regularSource + glassFieldSource)
+	regularValues     = sync.Pool{New: func() any { return regularShader.NewValues() }}
+	glassInkShader    = shader.MustCompile(glassInkSource)
+	glassInkLightInk  = glassInkShader.Uniform("LightInk")
+	glassInkTextLuma  = glassInkShader.Uniform("TextLuma")
+	glassInkMutedLuma = glassInkShader.Uniform("MutedLuma")
+	glassInkEffects   = func() [2]ui.ElementEffect {
+		var fx [2]ui.ElementEffect
 		for dark := range 2 {
-			for auto := range 2 {
-				v := glassInkShader.NewValues().
-					Float(glassInkLightInk, float32(dark)).
-					Bool(glassInkAutoPolarity, auto == 1)
-				fx[dark][auto] = glassInkShader.Effect(shader.Options{Values: v})
+			th := lightTheme
+			if dark == 1 {
+				th = darkTheme
 			}
+			v := glassInkShader.NewValues().
+				Float(glassInkLightInk, float32(dark)).
+				Float(glassInkTextLuma, glassInkColorLuma(th.Text)).
+				Float(glassInkMutedLuma, glassInkColorLuma(th.TextMuted))
+			fx[dark] = glassInkShader.Effect(shader.Options{Values: v})
 		}
 		return fx
 	}()
 )
+
+func glassInkColorLuma(c style.Color) float32 {
+	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
+}
 
 // 仅对玻璃上的中性文字和图标启用，避免让整块面板或正文参与二次合成。
 func glassText[V ui.StringValue](value V) ui.Element {
@@ -53,16 +62,22 @@ func glassText[V ui.StringValue](value V) ui.Element {
 }
 
 func applyGlassInk(label ui.Element) {
-	setGlassInk(label, false)
+	setGlassInk(label)
 }
 
-func readerGlassText[V ui.StringValue](value V) ui.Element {
-	label := ui.Text(value)
-	setGlassInk(label, true)
-	return label
+// glassGlyph 把动画绘制留在子元素，墨色效果挂在外层：Element.Effect 只随子元素重绘更新内容，
+// 直接包住会自行 Draw 的动画元素会把第一帧缓存住。
+func glassGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
+	if glassStyleNow != glassRegular {
+		return animIcon(icon, size, opts)
+	}
+	box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
+	box.Children(func() { animIcon(icon, size, opts) })
+	setGlassInk(box)
+	return box
 }
 
-func setGlassInk(label ui.Element, autoPolarity bool) {
+func setGlassInk(label ui.Element) {
 	if glassStyleNow != glassRegular {
 		return
 	}
@@ -71,7 +86,7 @@ func setGlassInk(label ui.Element, autoPolarity bool) {
 		return
 	}
 	dark := b2i(ui.Untrack(ui.Current().Theme).Dark)
-	label.Effect(glassInkEffects[dark][b2i(autoPolarity)])
+	label.Effect(glassInkEffects[dark])
 }
 
 // 透明控件保留原图细节，短边超过 64 DIP 后逐步增加主体扩散。

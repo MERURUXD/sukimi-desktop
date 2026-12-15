@@ -1,11 +1,31 @@
 package main
 
 var LightInk float
-var AutoPolarity bool
+var TextLuma float
+var MutedLuma float
 
 func inkLuma(p vec2) float {
 	b := backdropSample(p)
+	if b.a < 0.95 {
+		return 0.5
+	}
 	return dot(b.rgb, vec3(0.2126, 0.7152, 0.0722))
+}
+
+func localInkLuma() float {
+	s := rectSize()
+	mid := s * 0.5
+	d := vec2(s.x*0.30, min(4.0, s.y*0.25))
+	top := (inkLuma(mid-vec2(d.x,d.y)) + inkLuma(mid+vec2(d.x,-d.y)))*0.5
+	bottom := (inkLuma(mid+vec2(d.x,d.y)) + inkLuma(mid+vec2(-d.x,d.y)))*0.5
+	return clamp(inkLuma(mid), min(top,bottom), max(top,bottom))
+}
+
+func mutedAmount(y float) float {
+	if abs(MutedLuma-TextLuma) < 0.001 {
+		return 0.0
+	}
+	return clamp((y-TextLuma)/(MutedLuma-TextLuma), 0.0, 1.0)
 }
 
 func ColorEffect(pos vec2, color vec4) vec4 {
@@ -17,22 +37,19 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 		return color
 	}
 	b := backdropAt(pos)
-	// 高透工具栏下方可能是白页。每个图标或整行文字统一判断，避免笔画随漫画网点反色。
-	if AutoPolarity && LightInk > 0.5 && b.a >= 0.95 {
-		s := rectSize()
-		mid := s * 0.5
-		// 取三行的中位亮度，避免一条漫画网线扫过中心时反转整行。
-		d := vec2(s.x*0.30, min(4.0, s.y*0.25))
-		top := (inkLuma(mid-d) + inkLuma(mid+vec2(d.x,-d.y)))*0.5
-		bottom := (inkLuma(mid+d) + inkLuma(mid+vec2(-d.x,d.y)))*0.5
-		if clamp(inkLuma(mid), min(top,bottom), max(top,bottom)) > 0.52 {
-			return vec4(vec3(0.065*color.a), color.a)
-		}
+	// 高透工具栏下方可能是白页或黑页。整枚图标共用局部中位亮度，笔画本身不随漫画网点逐像素反色。
+	if b.a >= 0.95 {
+		// 黑白在中间亮度处对比度相同；连续混色反而会在中点失去对比度，因此只做一次极性切换。
+		lightBackdrop := step(0.5, localInkLuma())
+		primary := mix(0.965, 0.045, lightBackdrop)
+		muted := mix(0.80, 0.28, lightBackdrop)
+		y := dot(rgb, vec3(0.2126, 0.7152, 0.0722))
+		target := mix(primary, muted, mutedAmount(y))
+		return vec4(vec3(target*color.a), color.a)
 	}
 	y := dot(b.rgb, vec3(0.2126, 0.7152, 0.0722))
-	if b.a < 0.95 {
-		y = 0.53
-	}
+	// 读不到玻璃后的实际亮度时沿用主题墨色，避免在混合窗口或未绘制区域猜反。
+	y = 0.53
 	pressure := mix(1.0-y, y, LightInk)
 	strength := 0.18 + 0.82*smoothstep(0.12, 0.52, pressure)
 	return vec4(mix(color.rgb, vec3(LightInk*color.a), strength), color.a)

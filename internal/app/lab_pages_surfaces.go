@@ -277,16 +277,18 @@ func (l *labState) cardsPage() {
 				}
 				for i, r := range rows {
 					idx, title := i, r.title
-					kitListRow(r.title, r.sub, func() {
+					rowHov := ui.NewSignal(false)
+					row := kitListRow(r.title, r.sub, func() {
 						ui.Box().Style(s.Width(33), s.Height(44), s.Radius(miniR), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
 							ui.Image(l.sampleCovers[r.coverIdx%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 						})
 					}, func() {
 						kitBadge(r.badge, r.tone)
-						ui.Icon(iconChevron).Style(s.Width(14), s.Height(14), s.Opacity(0.5), s.NoShrink(true))
+						animIcon(iconChevron, 14, iconAnimOpts{Hovered: rowHov.Get, Opacity: 0.5})
 					}).OnClick(act(func() {
 						l.logEvent(fmt.Sprintf("列表行 #%d → %s", idx+1, title))
 					}))
+					row.OnHover(rowHov.Set)
 				}
 			})
 

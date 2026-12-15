@@ -206,12 +206,15 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 		}
 		if g.more > 0 {
 			filter := g.filter
-			ui.ButtonBase().Key("done-more:"+strconv.Itoa(filter)).Label(m.StatsGroupMore(g.more)).Style(
+			row := ui.ButtonBase().Key("done-more:"+strconv.Itoa(filter)).Label(m.StatsGroupMore(g.more)).Style(
 				style.Gap(2), style.Align(style.Center), style.Radius(6), style.Padding(2, 6), style.Margin(0, -6), style.AlignSelf(style.Start),
 				style.Hover(style.Background(rowHover)),
-			).OnClick(act(func() { a.openStatsWorks(p, filter) })).Children(func() {
+			)
+			hov := ui.NewSignal(false)
+			row.OnHover(hov.Set)
+			row.OnClick(act(func() { a.openStatsWorks(p, filter) })).Children(func() {
 				ui.Text(m.StatsGroupMore(g.more)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true))
-				ui.Icon(iconChevronRight).Style(style.Width(12), style.Height(12), style.TextColor(ink.muted), style.NoShrink(true))
+				animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 			})
 		}
 	})
@@ -246,12 +249,15 @@ func (a *app) rsWorksAll(p *readStatsPage) {
 		if n == 0 {
 			return
 		}
-		ui.ButtonBase().Key("stats-works-all").Label(m.StatsWorksAll(n)).Style(
+		row := ui.ButtonBase().Key("stats-works-all").Label(m.StatsWorksAll(n)).Style(
 			style.Gap(2), style.Align(style.Center), style.Radius(6), style.Padding(4, 6), style.Margin(-4, -6), style.AlignSelf(style.Start),
 			style.Hover(style.Background(rowHover)),
-		).OnClick(act(func() { a.openStatsWorks(p, statsShowAll) })).Children(func() {
+		)
+		hov := ui.NewSignal(false)
+		row.OnHover(hov.Set)
+		row.OnClick(act(func() { a.openStatsWorks(p, statsShowAll) })).Children(func() {
 			ui.Text(m.StatsWorksAll(n)).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.FontFeatures("tnum"), style.SingleLine(true))
-			ui.Icon(iconChevronRight).Style(style.Width(12), style.Height(12), style.TextColor(ink.muted), style.NoShrink(true))
+			animIcon(iconChevronRight, 12, iconAnimOpts{Hovered: hov.Get, Color: ink.muted})
 		})
 	})
 }

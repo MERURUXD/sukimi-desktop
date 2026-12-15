@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -14,6 +15,41 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestHeroCoverZoomBadgeKeepsWhiteInk(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.tt.SetDark(false)
+	h.fake.SetCoverImage(func(int) []byte {
+		return makeTestPNG(t, func(_, _ int) color.RGBA { return color.RGBA{A: 255} })
+	})
+	h.fake.Chapters = 3
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情封面", func() bool {
+		return h.a.detail != nil && !h.a.detail.loading && h.a.detail.m.image != nil
+	})
+	h.settle()
+
+	cover, ok := h.tt.Find(zh.DetailZoomCover())
+	if !ok {
+		t.Fatal("找不到详情封面")
+	}
+	h.tt.MoveTo(ui.Point{X: cover.X + cover.W/2, Y: cover.Y + cover.H/2})
+	h.tt.Frame()
+
+	img := cropDIP(h.tt, testerW, cover.X+cover.W-42, cover.Y+cover.H-42, 32, 32)
+	bright := 0
+	for i := 0; i < len(img.Pix); i += 4 {
+		if min(img.Pix[i], img.Pix[i+1], img.Pix[i+2]) >= 180 {
+			bright++
+		}
+	}
+	if bright < 4 {
+		t.Fatalf("浅色主题的深色封面上，放大角标只找到 %d 个浅色像素", bright)
+	}
+}
 
 func detailHarness(t *testing.T, chapters int) *harness {
 	h := newHarness(t, "NONE", nil, "")

@@ -403,7 +403,11 @@ func (a *app) searchGroup(s *search, h *searchHit) {
 							style.TextColor(style.Palette.TextMuted),
 						).Children(func() {
 							ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-							ui.Icon(iconChevronRight).Style(style.Width(14), style.Height(14))
+						})
+						allHov := ui.NewSignal(false)
+						all.OnHover(allHov.Set)
+						all.Children(func() {
+							animIcon(iconChevronRight, 14, iconAnimOpts{Hovered: allHov.Get, Color: style.Palette.TextMuted})
 						})
 						all.OnClick(act(func() {
 							a.goTo(sectionBrowse)

@@ -674,15 +674,17 @@ func workAddRow(title, hint string, click func()) {
 		style.BorderWidth(1), style.BorderColor(tk.Border),
 	)
 	stateFill(row, style.Transparent, tk.SurfaceSubtle, tk.SurfaceSelected)
+	hov := ui.NewSignal(false)
+	row.OnHover(hov.Set)
 	row.Children(func() {
 		ui.Box().Style(style.Width(36), style.Height(36), style.Radius(18), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceSubtle), style.NoShrink(true)).Children(func() {
-			ui.Icon(iconSearch).Style(style.Width(16), style.Height(16))
+			animIcon(iconSearch, 16, iconAnimOpts{Hovered: hov.Get})
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
-		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.Opacity(0.5), style.NoShrink(true))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
 	}).OnClick(click)
 }
 

@@ -28,6 +28,7 @@ type kitButtonOpts struct {
 	Loading    bool    // 加载态：显示旋转指示器并自动禁用点击
 	Disabled   bool
 	DisabledFn func() bool
+	GlassInk   bool // 控件位于玻璃上、本身不是玻璃材质时，前景色仍跟随玻璃局部背景
 	Tooltip    string
 	Label      string        // 无障碍标签，留空时默认取按钮可见文案
 	Text       func() string // 会变化的文案，非 nil 时代替参数里的文案
@@ -163,6 +164,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	if opts.Icon != nil || opts.TrailIcon != nil {
 		b.OnHover(hovered.Set)
 	}
+	glassInk := opts.Variant == btnGlass || opts.GlassInk
 	b.Children(func() {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
@@ -171,7 +173,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			if opts.Variant == btnGhost && !opts.On && !off {
 				op = 0.78
 			}
-			animIcon(opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+			controlGlyph(glassInk, opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
 		}
 		var label ui.Element
 		switch {
@@ -181,16 +183,23 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			label = ui.Text(text)
 		}
 		if opts.Text != nil || text != "" {
-			if opts.Variant == btnGlass && !off {
+			if glassInk {
 				applyGlassInk(label)
 			}
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
 		}
 		if opts.TrailIcon != nil {
-			animIcon(opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
+			controlGlyph(glassInk, opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
 		}
 	})
 	return b
+}
+
+func controlGlyph(onGlass bool, icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
+	if onGlass {
+		return glassGlyph(icon, size, opts)
+	}
+	return animIcon(icon, size, opts)
 }
 
 // primaryStateColor 让实底按钮悬停、按下时都往画布色靠：黑按钮提亮、白按钮压暗、封面色按钮变淡，
@@ -306,7 +315,22 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 				op = 0.28
 			}
 		}
-		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+		controlGlyph(opts.Variant == btnGlass || opts.GlassInk, icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+	})
+	return b
+}
+
+// glassIconButton 是浮层标题行里的独立图标操作；动效、玻璃自适应墨色和命中范围一起收敛在这里。
+func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
+	c := ui.Current()
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
+		style.Width(size), style.Height(size), style.Radius(size/2),
+		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+	), ui.Untrack(c.Theme), false)
+	hovered := ui.NewSignal(false)
+	b.OnHover(hovered.Set)
+	b.Children(func() {
+		glassGlyph(icon, iconSize, iconAnimOpts{Hovered: hovered.Get})
 	})
 	return b
 }

@@ -113,7 +113,7 @@ func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 			b.OnHover(hov.Set)
 			b.OnClick(act(func() { run(do) }))
 			return b.Children(func() {
-				animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get})
+				glassGlyph(icon, 14, iconAnimOpts{Hovered: hov.Get})
 			})
 		}
 		button(m.ChromeMinimize(), iconMinimize, a.shell.minimize)
@@ -133,10 +133,10 @@ func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 		maxBtn.OnClick(act(func() { run(a.shell.toggleMaximize) }))
 		maxBtn.Children(func() {
 			ui.Show(live(func() bool { return a.shell.maximized != nil && a.shell.maximized() }), func() {
-				animIcon(iconRestore, 14, iconAnimOpts{Hovered: maxHov.Get})
+				glassGlyph(iconRestore, 14, iconAnimOpts{Hovered: maxHov.Get})
 			})
 			ui.Show(live(func() bool { return a.shell.maximized == nil || !a.shell.maximized() }), func() {
-				animIcon(iconMaximize, 14, iconAnimOpts{Hovered: maxHov.Get})
+				glassGlyph(iconMaximize, 14, iconAnimOpts{Hovered: maxHov.Get})
 			})
 		})
 
@@ -153,7 +153,7 @@ func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: s.Hex("#ffffff")})
 			})
 			ui.Show(func() bool { return !closeHov.Get() }, func() {
-				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get})
+				glassGlyph(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get})
 			})
 		})
 	})

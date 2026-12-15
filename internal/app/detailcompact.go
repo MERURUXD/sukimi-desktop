@@ -111,7 +111,7 @@ func (a *app) trackRow(d *detail, shape heroShape) {
 				if f.expired {
 					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(t.Danger), style.NoShrink(true))
 				}
-				chevronEnd().Style(style.Opacity(0.5), style.Margin(0))
+				chevronEnd(hov.Get, style.Transparent).Style(style.Margin(0))
 			})
 			row.OnClick(act(func() { a.openTrackSheet(trackSheetPanel, d.m.id, 0, 0) }))
 		})

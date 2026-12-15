@@ -113,13 +113,9 @@ func (a *app) migrationSheetView() {
 
 func (a *app) migrationHead(s *migrationSheet, canBack bool) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
 		if canBack {
-			back := glassButton(ui.ButtonBase().Key("mig-back").Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Style(
-				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-			), t, false)
-			back.Children(func() { ui.Icon(iconBack).Style(style.Width(14), style.Height(14)) })
+			back := glassIconButton("mig-back", locales.In(c.Locale()).MigrationUiChooseDifferent(), iconBack, 30, 14)
 			back.OnClick(act(func() {
 				a.cancelMigration()
 				s.to = nil
@@ -129,11 +125,7 @@ func (a *app) migrationHead(s *migrationSheet, canBack bool) {
 			}))
 		}
 		ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-		glassButton(ui.ButtonBase().Key("sheet-close").Label(locales.In(c.Locale()).MigrationUiClosePanel()).Style(
-			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-		), t, false).Children(func() {
-			ui.Icon(iconClose).Style(style.Width(12), style.Height(12))
-		}).OnClick(act(a.closeMigrationSheet))
+		glassIconButton("sheet-close", locales.In(c.Locale()).MigrationUiClosePanel(), iconClose, 30, 12).OnClick(act(a.closeMigrationSheet))
 	})
 }
 

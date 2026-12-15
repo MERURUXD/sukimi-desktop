@@ -357,10 +357,12 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 					style.Align(style.Center), style.Justify(style.Center),
 					style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff")),
 				)
+				addHov := ui.NewSignal(false)
+				add.OnHover(addHov.Set)
 				add.Children(func() {
 					ui.Show(adding, func() { spinnerColored(style.Hex("#ffffff")).Style(style.Width(14), style.Height(14)) })
 					ui.Show(func() bool { return !adding() }, func() {
-						ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
+						animIcon(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get, Color: style.Hex("#ffffff")})
 					})
 				})
 				add.OnClick(act(func() { a.startLibraryAdd(m) }))

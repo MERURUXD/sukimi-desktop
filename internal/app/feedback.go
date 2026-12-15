@@ -141,27 +141,35 @@ func (a *app) toastView() {
 		}
 		failed := p.Type == toastError
 		box.Children(func() {
-			text := ui.Text(p.Title).Style(s.FontSize(fontBody), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			var text ui.Element
 			if failed {
+				text = ui.Text(p.Title)
 				text.Style(s.TextColor(errText(t)))
+			} else {
+				text = glassText(p.Title)
 			}
+			text.Style(s.FontSize(fontBody), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
 			if p.Action != "" {
 				ab := p.ActionButton().Style(
 					s.Height(barBtn), s.Padding(0, 14), s.Radius(barBtn/2),
 					s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 					s.Hover(s.Background(rowHover)),
 				)
-				ab.Children(func() { ui.Text(p.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
+				ab.Children(func() { glassText(p.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
 			}
 			if !failed {
 				return
 			}
+			closeHov := ui.NewSignal(false)
 			closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
 				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
 				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
 			)
-			closeB.Children(func() { ui.Icon(iconClose).Style(s.Width(13), s.Height(13)) })
+			closeB.OnHover(closeHov.Set)
+			closeB.Children(func() {
+				glassGlyph(iconClose, 13, iconAnimOpts{Hovered: closeHov.Get, Color: s.Palette.TextMuted})
+			})
 		})
 	})
 }

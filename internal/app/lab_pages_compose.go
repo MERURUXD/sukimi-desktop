@@ -121,12 +121,14 @@ func (l *labState) composeDetail() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(14, 0, 0, 0)).Children(func() {
 				verb := l.copy("开始阅读", "继续阅读", "从上次读到的地方继续阅读", "Read")
 				ch := l.copy("第 12 话", "第 12 话 · 魂眠之地", "第 12 话 · 魂眠之地（上）与勇者一行的旧日回忆", "Ch. 12")
-				read := ui.ButtonBase().Key("compose-read").Label(verb+" "+ch).Style(s.Height(36), s.Padding(0, 18, 0, 16), s.Gap(8), s.Radius(18)).Disabled(l.forceDisabled).
-					Children(func() {
-						ui.Icon(iconPlay).Style(s.Width(13), s.Height(13), s.TextColor(on))
-						ui.Text(verb).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(on))
-						ui.Text(ch).Style(s.FontSize(fontBody), s.TextColor(on), s.Opacity(0.7), s.SingleLine(true), s.MaxWidth(220))
-					}).OnClick(act(func() { l.logEvent("Read") }))
+				read := ui.ButtonBase().Key("compose-read").Label(verb+" "+ch).Style(s.Height(36), s.Padding(0, 18, 0, 16), s.Gap(8), s.Radius(18)).Disabled(l.forceDisabled)
+				readHov := ui.NewSignal(false)
+				read.OnHover(readHov.Set)
+				read.Children(func() {
+					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on, Disabled: l.forceDisabled})
+					ui.Text(verb).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(on))
+					ui.Text(ch).Style(s.FontSize(fontBody), s.TextColor(on), s.Opacity(0.7), s.SingleLine(true), s.MaxWidth(220))
+				}).OnClick(act(func() { l.logEvent("Read") }))
 				solidFace(read, accent, 18)
 				iconPill(l.copy("已在书库", "已在书库", "已在书库中", "In library"), iconLibraryCheck)
 				iconPill(l.copy("稍后再看", "稍后再看", "加入稍后再看", "Later"), iconClockPlus)

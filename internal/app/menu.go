@@ -324,13 +324,15 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 					glassText(it.label).Style(label)
 				}
 				if it.hint != "" {
-					ui.Text(it.hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+					glassText(it.hint).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				}
 				switch {
 				case it.sub != nil:
-					ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+					mark := ui.Icon(iconChevron).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true), style.TextColor(style.Palette.TextMuted))
+					applyGlassInk(mark)
 				case it.on:
-					ui.Icon(iconCheck).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true))
+					mark := ui.Icon(iconCheck).Style(style.Width(menuMarkW), style.Height(menuMarkW), style.NoShrink(true))
+					applyGlassInk(mark)
 				}
 			})
 		}
@@ -400,7 +402,7 @@ func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func
 		ui.Box().Style(style.Width(menuIconW), style.Height(menuIconW), style.NoShrink(true))
 		return
 	}
-	animIcon(icon, menuIconW, iconAnimOpts{
+	glassGlyph(icon, menuIconW, iconAnimOpts{
 		Hovered: hovered,
 		Active:  active,
 		Color:   fg,
@@ -429,7 +431,7 @@ func menuSearch(query *string, submit func()) {
 
 func menuNoMatch(query string) {
 	c := ui.Current()
-	ui.Text(locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8, menuRowX))
+	glassText(locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8, menuRowX))
 }
 
 // menuMatches 按 query 筛菜单项，返回命中项的原下标，空 query 时全部。从词首命中的排前面
