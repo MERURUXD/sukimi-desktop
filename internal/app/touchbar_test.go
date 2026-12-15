@@ -226,6 +226,30 @@ func TestTouchBarGPUPreviewReusesBitmap(t *testing.T) {
 	}
 }
 
+// tap 像用户一样点 label，直到这一下送达。书库等页面的触控栏键里带着数据修订号，后台重载书库时
+// 会重新下发一条看起来一样的栏，按设计作废旧编号上的点按；用户这时会再点一次，这里也照新编号再点。
+// 是否作废按 browseIntent 的判断：先 pushBrowseBar（它本来也先做这一步），再比编号。
+func (f *fakeTouchBar) tap(label string) {
+	f.h.t.Helper()
+	for range 5 {
+		in := f.browseTap(label)
+		handled, dropped := false, false
+		f.h.post(act(func() {
+			if l := f.h.a.touchBar; f.h.a.screen == screenMain && l != nil && l.browse != nil {
+				f.h.a.pushBrowseBar(l)
+				dropped = in.Text != l.last.BrowseID
+			}
+			f.intent(in)
+			handled = true
+		}))
+		f.h.until("点按送达", func() bool { return handled })
+		if !dropped {
+			return
+		}
+	}
+	f.h.t.Fatalf("触控栏一直在重新下发，点不到 %q", label)
+}
+
 func (f *fakeTouchBar) browseTap(label string) touchbar.Intent {
 	f.h.t.Helper()
 	s := f.last()
@@ -244,29 +268,29 @@ func TestTouchBarBrowseNavigationAndFocus(t *testing.T) {
 	h.a.shell.touchBar = f.host
 	h.connect()
 	h.until("书库控制台", func() bool { return len(f.shown) > 0 && h.tt.HasText("虚构作品 2") && len(f.last().Controls) > 1 })
-	f.send(f.browseTap(zh.NavNavigation()))
+	f.tap(zh.NavNavigation())
 	h.until("导航面板", func() bool { return len(h.a.touchBar.path) > 0 })
 	old := f.browseTap(zh.NavHistory())
 	h.post(func() { h.a.libraryRev++ })
 	f.send(f.browseTap(zh.NavSettings()))
 	h.until("浏览设置", func() bool { return h.tt.HasText(zh.TouchBarBrowseSetting()) && len(h.a.touchBar.path) == 0 })
 	f.send(old)
-	f.send(f.browseTap(zh.TouchBarBrowseSetting()))
+	f.tap(zh.TouchBarBrowseSetting())
 	h.until("设置面板", func() bool { return len(h.a.touchBar.path) > 0 })
 	before := f.last()
-	f.send(f.browseTap(zh.TouchBarShared()))
+	f.tap(zh.TouchBarShared())
 	h.until("独立并存", func() bool { return f.last().Placement == touchbar.Shared && h.a.cfg.ReaderTouchBar == "" })
 	if after := f.last(); after.BrowseGroup != before.BrowseGroup || after.BrowseID == before.BrowseID {
 		t.Fatal("改选后应保留面板并撤销旧操作")
 	}
-	f.send(f.browseTap(zh.ReaderBack()))
+	f.tap(zh.ReaderBack())
 	h.until("收起面板", func() bool { return len(h.a.touchBar.path) == 0 })
 	if f.last().BrowseGroup == before.BrowseGroup {
 		t.Fatal("离开面板应重置分页")
 	}
-	f.send(f.browseTap(zh.ReaderBack()))
+	f.tap(zh.ReaderBack())
 	h.until("返回书库", func() bool { return h.a.section == sectionLib && h.tt.HasText("虚构作品 2") })
-	f.send(f.browseTap(zh.LibrarySearch()))
+	f.tap(zh.LibrarySearch())
 	h.until("搜索输入让出触控栏", func() bool { return f.last().Suspended })
 	h.click("虚构作品 2")
 	h.until("详情接回触控栏", func() bool { return h.a.shownDetail() != nil && !f.last().Suspended })
