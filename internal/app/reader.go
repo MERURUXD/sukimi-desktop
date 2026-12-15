@@ -776,7 +776,8 @@ func (a *app) loadPage(i int, look pageLook) {
 			err = process(data)
 		}
 		processing := err != nil && data != nil // 取到了但解不开
-		if err != nil && ctx.Err() == nil { // 取消的是用不上的页，不算失败
+		// 取消的是用不上的页，不算失败
+		if err != nil && ctx.Err() == nil {
 			log.Printf("页面载入失败：%v", err)
 		}
 		return func() {
