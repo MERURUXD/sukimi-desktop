@@ -175,3 +175,67 @@ func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 		t.Fatal("Abort 后临时目录还在")
 	}
 }
+
+// 一部作品的头一话正在存时，删掉别的作品的离线话（或清理、回传进度后收尾）：
+// 这部作品此刻还没有存好的话，但不能被当成没用的清单一起收掉，否则写到一半的页连同目录被删、提交也找不到清单。
+func TestDeleteKeepsMangaWithWriterInProgress(t *testing.T) {
+	st, _ := newStore(t)
+	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w0, err := st.Begin(1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w0.Add([]byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w0.Commit(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 2, Chapters: []offline.Chapter{{ID: 20, Order: 1}}}, 2); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(2, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("p0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Delete(10); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("p1")); err != nil {
+		t.Fatalf("删别的话后，正在写的这一话加页失败：%v", err)
+	}
+	if err := w.Commit(3); err != nil {
+		t.Fatalf("删别的话后，正在写的这一话提交失败：%v", err)
+	}
+	if n := st.Pages(20); n != 2 {
+		t.Fatalf("提交后页数 %d，应为 2", n)
+	}
+	if got := len(st.Mangas()); got != 1 {
+		t.Fatalf("离线书架上应只剩刚存好的那部，得到 %d 部", got)
+	}
+}
+
+// 写入作废（Abort）后，只为它留着的空清单照常在下次删除时收掉。
+func TestAbortedWriterLetsEmptyMangaGo(t *testing.T) {
+	st, _ := newStore(t)
+	if err := st.PutManga(offline.Manga{ID: 2, Chapters: []offline.Chapter{{ID: 20, Order: 1}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(2, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Abort()
+	w.Abort() // 重复作废不能把别的写入的登记也减掉
+	if err := st.Delete(); err != nil {
+		t.Fatal(err)
+	}
+	if st.Tracks(2) {
+		t.Fatal("写入作废后，没有存好任何一话的作品应从清单收掉")
+	}
+}

@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"testing"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -132,6 +134,63 @@ func TestProgressAnswersUnread(t *testing.T) {
 	ch := d.Chapters[1]
 	if ch.Read || ch.LastPage != 0 || ch.LastReadAt != 1_770_000_100 || d.LastReadChapter != second {
 		t.Fatalf("标未读后：%+v，最近读 %d", ch, d.LastReadChapter)
+	}
+}
+
+// 书库整个标已读时章节常常过万，Shiki 一次只收 api.MaxBatch 话：要分批发，
+// 跨批的作品回最后一批的未读数。
+func TestMarkChaptersSplitsPastServerBatch(t *testing.T) {
+	chapters := func(prefix string, n int) []shikitest.Chapter {
+		out := make([]shikitest.Chapter, n)
+		for i := range out {
+			k := n - i
+			out[i] = shikitest.Chapter{URL: prefix + "/" + strconv.Itoa(k), Name: "第 " + strconv.Itoa(k) + " 话",
+				ChapterNumber: float32(k), SourceOrder: int64(i)}
+		}
+		return out
+	}
+	se := seededWith(t, shikitest.Backup{
+		Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}},
+		Manga: []shikitest.Manga{
+			{Source: 4242, URL: "/m/long", Title: "长卷", Favorite: true, Chapters: chapters("/m/long", api.MaxBatch)},
+			{Source: 4242, URL: "/m/short", Title: "短篇", Favorite: true, Chapters: chapters("/m/short", 3)},
+		},
+	})
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, short := byTitle(t, lib, "长卷").ID, byTitle(t, lib, "短篇").ID
+	states, err := se.ChaptersOf(ctx, []int{long, short})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var longIDs, shortIDs []int
+	for _, ch := range states {
+		if ch.Manga == long {
+			longIDs = append(longIDs, ch.ID)
+		} else {
+			shortIDs = append(shortIDs, ch.ID)
+		}
+	}
+	if len(longIDs) != api.MaxBatch || len(shortIDs) != 3 {
+		t.Fatalf("章节数 %d、%d", len(longIDs), len(shortIDs))
+	}
+	// 两部作品都跨两批
+	ids := slices.Concat(longIDs[:api.MaxBatch-1], shortIDs, longIDs[api.MaxBatch-1:])
+	got, err := se.MarkChapters(ctx, ids, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(got, func(a, b backend.Unread) int { return a.Manga - b.Manga })
+	want := []backend.Unread{{Manga: long, Count: 0}, {Manga: short, Count: 0}}
+	slices.SortFunc(want, func(a, b backend.Unread) int { return a.Manga - b.Manga })
+	if !slices.Equal(got, want) {
+		t.Fatalf("未读 %+v", got)
+	}
+	lib, _ = se.Library(ctx)
+	if m := byTitle(t, lib, "长卷"); m.Unread != 0 {
+		t.Fatalf("长卷还有 %d 话没读", m.Unread)
 	}
 }
 

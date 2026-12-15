@@ -50,6 +50,53 @@ func TestBrokenConfigKeptAside(t *testing.T) {
 	}
 }
 
+// 打不开（不只是解不出）的配置同样改名留底，不能当没有配置、等下一次保存把它盖掉。
+func TestUnopenableConfigKeptAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	// 同名的是个目录：读它报错但不是「不存在」
+	if err := os.MkdirAll(filepath.Join(path, "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := loadConfig(dir)
+	if c.problem == "" {
+		t.Fatal("打不开的配置没有记下问题")
+	}
+	if fi, err := os.Stat(filepath.Join(c.problem, "inner")); err != nil || !fi.IsDir() {
+		t.Fatalf("原来的东西没有改名留底：%v", err)
+	}
+	c.Server = "https://other.example.test"
+	if err := c.save(); err != nil {
+		t.Fatalf("留底后应能写出新配置：%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.problem, "inner")); err != nil {
+		t.Fatal("保存设置动了留底的原配置")
+	}
+}
+
+// 读不出又改不了名时，这次只用内存里的设置，原文件不能被保存盖掉。
+func TestBrokenConfigNotOverwrittenWhenRenameFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	const broken = `{"reading":"strip",`
+	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	renameConfig = func(string, string) error { return errors.New("文件被占用") }
+	t.Cleanup(func() { renameConfig = os.Rename })
+	c := loadConfig(dir)
+	if c.problem == "" {
+		t.Fatal("读不出的配置没有记下问题")
+	}
+	c.Reading = "ltr"
+	if err := c.save(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != broken {
+		t.Fatalf("改不了名的原配置被保存盖掉了：%q，%v", b, err)
+	}
+}
+
 // 保存走临时文件再改名：成功后目录里不留临时文件，上次没改名完的残留在下次启动清掉。
 func TestConfigSaveReplacesAtomically(t *testing.T) {
 	dir := t.TempDir()
