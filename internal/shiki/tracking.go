@@ -54,18 +54,13 @@ func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error
 
 // TrackedMangas 不带作品时什么也不问：Shiki 的追踪列表不带作品就列全部。
 // 支持作品级追踪时，多来源作品的成员只要作品绑了就算：旧绑定可能只在别的成员上。
+// 作品绑没绑与 /works/{id}/tracks 同源，就看成员有没有追踪记录，所以没问过的成员
+// 并成一批去问追踪列表，不再逐部作品问。
 func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error) {
-	var out []int
-	for chunk := range slices.Chunk(manga, api.MaxBatch) {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range got {
-			if !slices.Contains(out, int(t.MangaID)) {
-				out = append(out, int(t.MangaID))
-			}
-		}
+	bound := map[int]bool{}
+	out, err := s.boundOf(ctx, manga, bound)
+	if err != nil {
+		return nil, err
 	}
 	if len(out) == len(manga) {
 		return out, nil
@@ -73,11 +68,88 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	if ok, err := s.WorkTrackingSupported(ctx); err != nil || !ok {
 		return out, err
 	}
-	bound := map[int64]bool{}
+	var rest []int
 	for _, id := range manga {
-		if slices.Contains(out, id) {
+		if !bound[id] {
+			rest = append(rest, id)
+		}
+	}
+	works, err := s.worksOf(ctx, rest)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[int]bool{}
+	for _, id := range manga {
+		asked[id] = true
+	}
+	var members []int
+	for _, w := range works {
+		for _, id := range w.MangaIDs {
+			if !asked[id] {
+				asked[id] = true
+				members = append(members, id)
+			}
+		}
+	}
+	slices.Sort(members)
+	if _, err := s.boundOf(ctx, members, bound); err != nil {
+		return nil, err
+	}
+	for _, id := range rest {
+		if w, ok := works[id]; ok && slices.ContainsFunc(w.MangaIDs, func(m int) bool { return bound[m] }) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// boundOf 成批问这些条目的追踪记录，绑过的记进 bound，新记下的按回答的顺序返回。
+func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) ([]int, error) {
+	var out []int
+	for chunk := range slices.Chunk(manga, api.MaxBatch) {
+		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range got {
+			if id := int(t.MangaID); !bound[id] {
+				bound[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
+}
+
+// workLookupLibraryMin 以下逐部问作品：书库的作品表每张卡都带摘要，只问几部时反而更重。
+const workLookupLibraryMin = 8
+
+// worksOf 是这些条目各自所在的作品，不在作品里的不列。条目多时先拿书库的作品表一次认全，
+// 表里没有的（不在书库、所在作品也没有成员在书库）再逐部问。
+func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Work, error) {
+	out := map[int]backend.Work{}
+	known := map[int]bool{}
+	if len(manga) >= workLookupLibraryMin {
+		lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range lib.Entries {
+			w := workOf(e.Work)
+			known[w.PrimaryMangaID] = true
+			for _, id := range w.MangaIDs {
+				known[id] = true
+				if w.ID != 0 {
+					out[id] = w
+				}
+			}
+		}
+	}
+	for _, id := range manga {
+		if known[id] {
 			continue
 		}
+		known[id] = true
 		w, err := s.WorkForManga(ctx, id)
 		if errors.Is(err, backend.ErrNotFound) {
 			continue
@@ -85,18 +157,7 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 		if err != nil {
 			return nil, err
 		}
-		has, seen := bound[w.ID]
-		if !seen {
-			tracks, err := s.WorkTracks(ctx, w.ID)
-			if err != nil {
-				return nil, err
-			}
-			has = len(tracks) > 0
-			bound[w.ID] = has
-		}
-		if has {
-			out = append(out, id)
-		}
+		out[id] = w
 	}
 	return out, nil
 }

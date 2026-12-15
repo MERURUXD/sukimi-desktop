@@ -1,11 +1,22 @@
 package shiki_test
 
 import (
+	"encoding/binary"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
 // 本客户端钉的 Shiki 带作品级追踪；没绑过的作品不算追踪中，也不为此报错。
@@ -17,5 +28,169 @@ func TestWorkTrackingSupported(t *testing.T) {
 	}
 	if got, err := se.TrackedMangas(ctx, []int{1, 2}); err != nil || len(got) != 0 {
 		t.Fatalf("追踪中的作品 %v，%v", got, err)
+	}
+}
+
+// counted 把会话的请求经由一层转发记下来，好数一次调用发了几个请求。
+type counted struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func (c *counted) take() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.paths
+	c.paths = nil
+	return out
+}
+
+func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
+	t.Helper()
+	target, err := url.Parse(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &counted{}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		c.paths = append(c.paths, r.Method+" "+r.URL.Path)
+		c.mu.Unlock()
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	se := sk.NewSession(ts.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	return c, se
+}
+
+// anilistEntry 是 Mihon 备份里条目的一条 AniList 追踪（字段 18），导入后成为追踪记录。
+func anilistEntry(media uint64) []byte {
+	inner := []byte{0x08, 0x02, 0xa0, 0x06}
+	inner = binary.AppendUvarint(inner, media)
+	return append(binary.AppendUvarint([]byte{0x92, 0x01}, uint64(len(inner))), inner...)
+}
+
+// trackedMangasPerWork 是逐部问作品的老做法，用来对照结果和请求数。
+func trackedMangasPerWork(t *testing.T, se *sk.Session, manga []int) []int {
+	t.Helper()
+	tracks, err := se.SelfTracked(ctx, manga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, bound := tracks, map[int64]bool{}
+	for _, id := range manga {
+		if slices.Contains(out, id) {
+			continue
+		}
+		w, err := se.WorkForManga(ctx, id)
+		if errors.Is(err, backend.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		has, seen := bound[w.ID]
+		if !seen {
+			wt, err := se.WorkTracks(ctx, w.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			has = len(wt) > 0
+			bound[w.ID] = has
+		}
+		if has {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// 整库同步追踪进度时，没自己绑过的条目不再逐部问作品：请求数不随书库大小增长，
+// 结果与逐部问作品一样。书库外的条目仍逐部问。
+func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
+	const favorites = 30
+	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
+	entry := func(name string, favorite bool, media uint64) shikitest.Manga {
+		m := shikitest.Manga{Source: 4242, URL: "/t/" + name, Title: "条目" + name, Favorite: favorite,
+			Chapters: []shikitest.Chapter{{URL: "/t/" + name + "/1", Name: "第 1 话", ChapterNumber: 1}}}
+		if media != 0 {
+			m.Unknown = anilistEntry(media)
+		}
+		return m
+	}
+	// 绑过的：作品 0、2、4 的首个成员，单独的 20；书库外的 x0（与 10、11 同一作品）和 x2（与书库外的 x1 同一作品）
+	selfBound := map[int]uint64{0: 100, 4: 104, 8: 108, 20: 120}
+	for i := range favorites {
+		backup.Manga = append(backup.Manga, entry(strconv.Itoa(i), true, selfBound[i]))
+	}
+	backup.Manga = append(backup.Manga, entry("x0", false, 200), entry("x1", false, 0), entry("x2", false, 202), entry("x3", false, 0))
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), backup)
+	refs := make([]api.MihonManga, len(backup.Manga))
+	for i, m := range backup.Manga {
+		refs[i] = api.MihonManga{Source: m.Source, URL: m.URL}
+	}
+	ids64, err := s.Admin().ResolveManga(ctx, refs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(i int) int { return int(ids64[i]) }
+	x := func(k int) int { return id(favorites + k) }
+
+	c, se := countedLogin(t, s)
+	work := func(members ...int) {
+		t.Helper()
+		if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: members[0], MangaIDs: members}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for k := range 10 {
+		if k != 5 {
+			work(id(2*k), id(2*k+1))
+		}
+	}
+	work(id(10), id(11), x(0))
+	work(x(1), x(2))
+	if got, err := se.SelfTracked(ctx, []int{id(0), x(0), x(2)}); err != nil || len(got) != 3 {
+		t.Fatalf("导入的追踪记录 %v，%v", got, err)
+	}
+
+	var all []int
+	for i := range favorites {
+		all = append(all, id(i))
+	}
+	all = append(all, x(1), x(3))
+	c.take()
+	want := trackedMangasPerWork(t, se, all)
+	before := c.take()
+	got, err := se.TrackedMangas(ctx, all)
+	after := c.take()
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("追踪中的 %v，%v；逐部问作品是 %v", got, err, want)
+	}
+	if exp := []int{id(0), id(4), id(8), id(20), id(1), id(5), id(9), id(10), id(11), x(1)}; !slices.Equal(want, exp) {
+		t.Fatalf("对照结果 %v，应为 %v", want, exp)
+	}
+	// 自己的追踪一批、书库作品表一次、书库外的 x1 和 x3 各问一次作品、作品里没问过的成员一批
+	if len(after) != 5 {
+		t.Fatalf("整库同步发了 %d 个请求：%v", len(after), after)
+	}
+	t.Logf("%d 部条目：逐部问作品 %d 个请求，现在 %d 个", len(all), len(before), len(after))
+
+	// 只问几部时逐部问作品，结果仍一样
+	few := []int{id(1), id(3), id(11)}
+	c.take()
+	want = trackedMangasPerWork(t, se, few)
+	before = c.take()
+	if got, err := se.TrackedMangas(ctx, few); err != nil || !slices.Equal(got, want) || !slices.Equal(got, []int{id(1), id(11)}) {
+		t.Fatalf("少数几部：%v，%v；逐部问作品是 %v", got, err, want)
+	}
+	after = c.take()
+	if len(after) > len(before) || slices.Contains(after, "GET /api/v1/library/works") {
+		t.Fatalf("少数几部发了 %v，逐部问作品是 %v", after, before)
 	}
 }
