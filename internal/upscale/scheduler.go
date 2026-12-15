@@ -24,6 +24,8 @@ type queuedJob struct {
 
 // Scheduler 复用同一推理会话。worker 逐页执行，逐页交付才能让读者
 // 看到已完成的页，也能在两页之间重排任务或跳过已离开窗口的页。
+// 交付（OnDone：存缓存、解码放大后的页）在另一个 goroutine 上按完成顺序跑，与下一页的推理重叠，
+// 推理不用等上一页解码完；交付最多积压一页，再多时推理等着，免得放大后的结果堆在内存里。
 type Scheduler struct {
 	runner   Runner
 	mu       sync.Mutex
@@ -33,12 +35,21 @@ type Scheduler struct {
 	active   *queuedJob
 	cancel   context.CancelFunc
 	wake     chan struct{}
+	deliver  chan func()
 	done     chan struct{}
 }
 
 func NewScheduler(runner Runner) *Scheduler {
-	s := &Scheduler{runner: runner, queue: make(map[string]*queuedJob), wake: make(chan struct{}, 1), done: make(chan struct{})}
-	go s.loop()
+	s := &Scheduler{runner: runner, queue: make(map[string]*queuedJob), wake: make(chan struct{}, 1),
+		deliver: make(chan func(), 1), done: make(chan struct{})}
+	delivered := make(chan struct{})
+	go func() {
+		defer close(delivered)
+		for fn := range s.deliver {
+			fn()
+		}
+	}()
+	go s.loop(delivered)
 	return s
 }
 
@@ -148,8 +159,13 @@ func (s *Scheduler) Close() {
 	<-s.done
 }
 
-func (s *Scheduler) loop() {
-	defer close(s.done)
+// loop 退出时等交付跑完才算结束：Close 返回后不会再有 OnDone。
+func (s *Scheduler) loop(delivered <-chan struct{}) {
+	defer func() {
+		close(s.deliver)
+		<-delivered
+		close(s.done)
+	}()
 	for range s.wake {
 		for {
 			ctx, q := s.next()
@@ -205,5 +221,5 @@ func (s *Scheduler) run(ctx context.Context, q *queuedJob) {
 	if err == nil && !ok {
 		err = errors.New("upscale: missing page output")
 	}
-	fn(out, err)
+	s.deliver <- func() { fn(out, err) }
 }
