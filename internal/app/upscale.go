@@ -320,6 +320,8 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 		u.removing = make(map[upscale.EngineID]bool)
 	}
 	u.removing[id] = true
+	// 阅读器立即停用 AI 超分，卸载完成后的回调再按新的安装情况重排
+	a.syncReaderUpscale()
 	mgr := a.upscaleManager()
 	stop := a.upscaleStopper(id)
 	done := make(chan struct{})
@@ -510,6 +512,10 @@ func (a *app) scheduleReaderUpscale() {
 
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
+	if len(a.upscale.removing) > 0 {
+		// 卸载进行中不派新推理：子进程停下、插件文件删完之前，不能再拉起执行器占住这些文件
+		clear(installed)
+	}
 	model := a.cfg.upscaleModel()
 	look := r.look
 	cache := a.upscaleCache()

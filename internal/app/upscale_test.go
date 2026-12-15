@@ -943,3 +943,31 @@ func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 		t.Fatal("退出前卸载应已删掉插件")
 	}
 }
+
+// 卸载进行中阅读器不派新推理：否则新拉起的执行器会占住正要删除的插件文件。
+func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	r := h.a.reader
+	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	defer h.a.closeUpscale()
+	h.a.upscale.removing = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	act(func() { h.a.setEnhance(enhanceAI) })()
+	// 先定路线再派推理：等第 1 页要么排进推理，要么定成不走 AI
+	h.until("第 1 页定下路线", func() bool { return r.pages[0].upscaleKey != "" || r.pages[0].upscaleDone })
+	h.settle()
+	for i := range r.pages {
+		if r.pages[i].upscaleKey != "" {
+			t.Fatalf("卸载中第 %d 页仍派了推理", i)
+		}
+	}
+	if h.a.upscale.sched != nil {
+		t.Fatal("卸载中不应建调度器")
+	}
+	act(func() {
+		delete(h.a.upscale.removing, upscale.EngineCoreMLWaifu)
+		h.a.syncReaderUpscale()
+	})()
+	h.until("卸载结束后照常排队", func() bool { return r.pages[0].upscaleKey != "" })
+}
