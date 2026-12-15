@@ -169,18 +169,18 @@ func TestTouchBarFilterDragOnlyProcessesVisiblePages(t *testing.T) {
 	h, f := touchBarHarness(t, "rtl")
 	r := h.a.reader
 	h.until("当前页与下一页已载入", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
-	rev, next := r.upscaleRev, r.pages[1].image
+	rev, looks, next := r.upscaleRev, r.lookRev, r.pages[1].image
 	for _, v := range []int{10, 15, 25} {
 		f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetWarm, Value: v})
 	}
 	h.until("预览追上最后一档", func() bool { return r.pages[0].look.warm == 25 })
-	if r.upscaleRev != rev || r.pages[1].loading || r.pages[1].image != next || h.a.cfg.ReaderWarm != 0 {
+	if r.upscaleRev != rev || r.lookRev != looks || r.pages[1].loading || r.pages[1].image != next || h.a.cfg.ReaderWarm != 0 {
 		t.Fatal("拖动中重置了超分、重做了邻页或写入了配置")
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: 25})
 	h.until("松手后邻页应用滤镜", func() bool { return r.pages[1].look.warm == 25 })
-	// 改观感不重置超分（输出与滤镜无关，见 relookReaderUpscale），提交只改设置与 look
-	if r.upscaleRev != rev || r.look.warm != 25 || h.a.cfg.ReaderWarm != 25 {
+	// 改观感不重置超分（输出与滤镜无关，见 relookReaderUpscale），提交只改设置与 look，且只提交一次
+	if r.lookRev != looks+1 || r.upscaleRev != rev || r.look.warm != 25 || h.a.cfg.ReaderWarm != 25 {
 		t.Fatal("松手后应提交一次")
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})

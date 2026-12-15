@@ -435,6 +435,7 @@ func (a *app) syncLook() {
 	r.previewing = false
 	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
+		r.lookRev++
 		a.relookReaderUpscale()
 		a.readerMoved()
 	} else if wasPreview {

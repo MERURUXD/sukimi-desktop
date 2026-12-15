@@ -202,6 +202,8 @@ type reader struct {
 	scrub       int  // 按住 Touch Bar 页轨时指着的页（从 1 起），0 为没在按
 	upscaleRev  uint64
 	upscaleView upscaleViewKey
+	// lookRev 每提交一次新的观感（裁边、滤镜）加一；超分不随观感重置，靠它分辨一次提交和多次提交
+	lookRev uint64
 }
 
 type readerPop uint8
