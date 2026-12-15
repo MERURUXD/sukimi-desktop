@@ -364,12 +364,15 @@ func (a *app) resetSession() {
 }
 
 // 写盘失败时界面继续使用内存配置，并提示这次改动没存上。
-func (a *app) saveConfig() {
+// 返回是否存上了：要等配置落盘才能做的事（如删掉搬走的旧离线目录）据此决定做不做。
+func (a *app) saveConfig() bool {
 	if err := a.cfg.save(); err != nil {
 		log.Printf("设置没存上：%v", err)
 		m := a.messages()
 		a.fail(m.SettingsConfigSaveFailed(errorDetail(m, err)))
+		return false
 	}
+	return true
 }
 
 // resumed：带着已存的令牌恢复的会话，这时才先显示本机的书库快照；刚登录的可能换了账号，不用。
