@@ -120,7 +120,7 @@ func (s *Session) metaMap(ctx context.Context, q client.MetaQuery) (map[string]s
 
 // setMeta 与 deleteMeta 空着不发：服务端照样会回成功，省一次请求。服务端回了成功就是写进去了。
 func (s *Session) setMeta(ctx context.Context, entries []api.MetaEntry) error {
-	for chunk := range slices.Chunk(entries, api.MaxBatch) {
+	for chunk := range bodyBatches(entries) {
 		if err := do(ctx, s, func(c *client.Client) error { return c.SetMeta(ctx, chunk...) }); err != nil {
 			return err
 		}
@@ -129,7 +129,7 @@ func (s *Session) setMeta(ctx context.Context, entries []api.MetaEntry) error {
 }
 
 func (s *Session) deleteMeta(ctx context.Context, keys []api.MetaKey) error {
-	for chunk := range slices.Chunk(keys, api.MaxBatch) {
+	for chunk := range bodyBatches(keys) {
 		if err := do(ctx, s, func(c *client.Client) error { return c.DeleteMeta(ctx, chunk...) }); err != nil {
 			return err
 		}

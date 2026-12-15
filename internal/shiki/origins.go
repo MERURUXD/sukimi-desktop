@@ -3,7 +3,6 @@ package shiki
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/shiki/api"
@@ -36,16 +35,17 @@ func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
 }
 
 func (s *Session) ResolveOrigins(ctx context.Context, refs []backend.MangaRef) ([]int, error) {
-	out := make([]int, 0, len(refs))
-	for chunk := range slices.Chunk(refs, api.MaxBatch) {
-		req := make([]api.MihonManga, len(chunk))
-		for i, r := range chunk {
-			mihon, err := strconv.ParseInt(r.Mihon, 10, 64)
-			if err != nil {
-				return nil, fmt.Errorf("mihon source %q: %w", r.Mihon, err)
-			}
-			req[i] = api.MihonManga{Source: mihon, SourceName: r.SourceName, URL: r.URL, Title: r.Title}
+	all := make([]api.MihonManga, len(refs))
+	for i, r := range refs {
+		mihon, err := strconv.ParseInt(r.Mihon, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("mihon source %q: %w", r.Mihon, err)
 		}
+		all[i] = api.MihonManga{Source: mihon, SourceName: r.SourceName, URL: r.URL, Title: r.Title}
+	}
+	out := make([]int, 0, len(refs))
+	// 标题和地址都不短，整批一万部常超过 Shiki 收的请求体大小，按字节分批
+	for req := range bodyBatches(all) {
 		ids, err := call(ctx, s, func(c *client.Client) ([]int64, error) { return c.ResolveManga(ctx, req...) })
 		if err != nil {
 			return nil, err
