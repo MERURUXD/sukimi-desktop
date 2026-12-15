@@ -415,6 +415,14 @@ func TestDoublePageCropSettlesAfterAsyncPage(t *testing.T) {
 		return h.a.screen == screenReader && len(r.pages) >= 2 &&
 			r.pages[0].image != nil && r.pages[1].loading
 	})
+	h.tt.Frame()
+	first, ok := h.a.reader.pageBounds(h.a.reader.key(h.a.reader.pages[0]))
+	if !ok {
+		t.Fatal("第一页没排好")
+	}
+	if got := pageVisualBounds(h, first).Dy(); got < int(first.H)-2 {
+		t.Fatalf("第二页载入前，第一页只画了 %d 高，少于共享框 %v", got, first.H)
+	}
 	releaseGate()
 	h.until("第二页裁好", func() bool {
 		r := h.a.reader
@@ -444,19 +452,9 @@ func assertSharedPageHeight(t *testing.T, h *harness, first, second int, crop bo
 		return
 	}
 	shot := h.tt.Image()
-	visual := func(box ui.Rect) image.Rectangle {
-		out := image.Rectangle{Min: image.Pt(int(box.X+box.W), int(box.Y+box.H))}
-		for y := int(box.Y); y < int(box.Y+box.H); y++ {
-			for x := int(box.X); x < int(box.X+box.W); x++ {
-				c := color.NRGBAModel.Convert(shot.At(x, y)).(color.NRGBA)
-				if c.R < 250 || c.G < 250 || c.B < 250 {
-					out = out.Union(image.Rect(x, y, x+1, y+1))
-				}
-			}
-		}
-		return out
-	}
-	va, vb := visual(a), visual(b)
+	bg := readerBackground(lightTheme, "white")
+	rgb := color.RGBA{bg.R, bg.G, bg.B, 255}
+	va, vb := pageVisualBoundsAt(shot, a, rgb), pageVisualBoundsAt(shot, b, rgb)
 	if va.Empty() || vb.Empty() {
 		t.Fatalf("截图里找不到两页：%v %v", va, vb)
 	}
@@ -466,6 +464,29 @@ func assertSharedPageHeight(t *testing.T, h *harness, first, second int, crop bo
 	if va.Dy() < int(a.H)-2 || vb.Dy() < int(b.H)-2 {
 		t.Fatalf("页图没有铺满等高画框：%v %v", va, vb)
 	}
+}
+
+func pageVisualBounds(h *harness, box ui.Rect) image.Rectangle {
+	h.t.Helper()
+	bg := readerBackground(lightTheme, "white")
+	return pageVisualBoundsAt(h.tt.Image(), box, color.RGBA{bg.R, bg.G, bg.B, 255})
+}
+
+func pageVisualBoundsAt(shot *image.RGBA, box ui.Rect, bg color.RGBA) image.Rectangle {
+	out := image.Rectangle{Min: image.Pt(int(box.X+box.W), int(box.Y+box.H))}
+	near := func(a, b uint8) bool {
+		d := int(a) - int(b)
+		return d >= -1 && d <= 1
+	}
+	for y := int(box.Y); y < int(box.Y+box.H); y++ {
+		for x := int(box.X); x < int(box.X+box.W); x++ {
+			c := color.NRGBAModel.Convert(shot.At(x, y)).(color.NRGBA)
+			if !near(c.R, bg.R) || !near(c.G, bg.G) || !near(c.B, bg.B) {
+				out = out.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return out
 }
 
 func assertEqualPageFrames(t *testing.T, h *harness, first, second int) (ui.Rect, ui.Rect) {

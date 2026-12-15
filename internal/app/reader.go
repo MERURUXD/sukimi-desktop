@@ -1046,7 +1046,7 @@ type pageFrame struct {
 }
 
 func (r *reader) frameOf(sp []int, halved bool) pageFrame {
-	w, h := r.fitSize(r.shapeOf(sp, halved))
+	w, h := r.fitSize(r.layoutShape(sp, halved))
 	return pageFrame{width: w, height: h}
 }
 
@@ -1055,6 +1055,33 @@ func (f pageFrame) pageWidth(aspect float32, pages int) float32 {
 		return f.height * aspect
 	}
 	return f.width / float32(max(1, pages))
+}
+
+// layoutShape 在双页里还有一页没给出比例时，用已知页的平均比例补位。
+// 先到的页也按同一高度铺满，不会在另一页完成裁边前缩成一块。
+func (r *reader) layoutShape(sp []int, halved bool) (aspect, width float32) {
+	var known, missing int
+	for _, i := range sp {
+		p := r.pages[i]
+		if p.aspect == 0 {
+			missing++
+			continue
+		}
+		known++
+		aspect, width = aspect+p.aspect, width+p.width
+	}
+	if known == 0 {
+		return 0, 0
+	}
+	if missing > 0 {
+		n := float32(known)
+		aspect += float32(missing) * aspect / n
+		width += float32(missing) * width / n
+	}
+	if halved {
+		return aspect / 2, width / 2
+	}
+	return aspect, width
 }
 
 func (r *reader) shapeOf(sp []int, halved bool) (aspect, width float32) {
