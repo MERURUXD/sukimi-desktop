@@ -405,3 +405,24 @@ func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	h.click(zh.DetailConfirmDeleteLocalCopy())
 	h.until("二次确认后删掉本机副本", func() bool { return !h.a.offlineHas(id) })
 }
+
+// 本机副本到了上限时存另一部作品的头一话：先清掉读完的旧话腾地方，
+// 不能把刚记进清单、还没存好任何一话的这部作品一起当成没用的清单收掉，害得这一话存不上。
+func TestSavingFirstChapterOfNewMangaAtLimit(t *testing.T) {
+	h, _ := offlineHarness(t)
+	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
+	step := func(int, int) {}
+	old := offline.Manga{ID: 2, Title: "虚构作品 2", Chapters: []offline.Chapter{{ID: apitest.ChapterID(2, 1), Order: 1, Read: true}}}
+	if err := storeChapter(ctx, s, nil, st, offlineJob{manga: 2, chapter: apitest.ChapterID(2, 1), snapshot: &old}, 1<<30, step); err != nil {
+		t.Fatal(err)
+	}
+	limit := st.Usage()
+	fresh := offline.Manga{ID: 1, Title: "虚构作品 1", Chapters: []offline.Chapter{{ID: apitest.ChapterID(1, 1), Order: 1}}}
+	job := offlineJob{manga: 1, chapter: apitest.ChapterID(1, 1), snapshot: &fresh}
+	if err := storeChapter(ctx, s, nil, st, job, limit, step); err != nil {
+		t.Fatalf("清掉读完的旧话后应能存下新作品的头一话：%v", err)
+	}
+	if !st.Has(job.chapter) || st.Has(apitest.ChapterID(2, 1)) {
+		t.Fatalf("应留下新存的一话、删掉读完的旧话：new=%v old=%v", st.Has(job.chapter), st.Has(apitest.ChapterID(2, 1)))
+	}
+}

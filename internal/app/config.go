@@ -2,7 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -242,20 +244,25 @@ func labels(opts []option) []string {
 	return out
 }
 
+// renameConfig 是把读不出的配置改名留底用的，测试里换成会失败的实现。
+var renameConfig = os.Rename
+
 func loadConfig(dir string) *config {
 	c := &config{path: filepath.Join(dir, "config.json")}
 	sweepConfigTemps(c.path)
 	b, err := os.ReadFile(c.path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return c
 	}
-	// 读不出时改名留底再按默认值跑：当空配置用的话，下一次保存就把原文件盖掉了
-	if decodeErr := json.Unmarshal(b, c); decodeErr != nil {
+	// 读不出（打不开或解不出）时改名留底再按默认值跑：当空配置用的话，下一次保存就把原文件盖掉了。
+	// 改名也不成时这次不落盘，原文件原样留着
+	if err != nil || json.Unmarshal(b, c) != nil {
 		keep := fmt.Sprintf("%s.bad-%s", c.path, time.Now().Format("20060102-150405"))
-		if err := os.Rename(c.path, keep); err != nil {
-			keep = c.path
+		path := c.path
+		if err := renameConfig(c.path, keep); err != nil {
+			keep, path = c.path, ""
 		}
-		*c = config{path: c.path, problem: keep}
+		*c = config{path: path, problem: keep}
 	} else if c.GlassStyle == "liquid" || c.GlassStyle == "mygo" {
 		// 只迁移已移除的预设，下一次正常保存时落盘。
 		c.GlassStyle = glassStyles[glassRegular].value

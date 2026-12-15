@@ -288,10 +288,57 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 	return dst, nil
 }
 
+// extractInputPlanes 把 src 转成不预乘的 0–1 浮点 RGB（与可选的 Alpha）。每个像素都按
+// color.NRGBAModel 换算；常见的图按类型直接取像素，免得每个像素经 At 与 Convert 装箱两次。
 func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	const inv255 = float32(1.0 / 255.0)
+	put := func(idx int, c color.NRGBA) {
+		rgb[idx*3+0] = float32(c.R) * inv255
+		rgb[idx*3+1] = float32(c.G) * inv255
+		rgb[idx*3+2] = float32(c.B) * inv255
+		if alpha != nil {
+			alpha[idx] = c.A
+		}
+	}
+	switch s := src.(type) {
+	case *image.NRGBA:
+		// NRGBAModel 对 color.NRGBA 原样返回
+		for y := range h {
+			row := s.Pix[s.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := range w {
+				p := row[4*x : 4*x+4 : 4*x+4]
+				put(y*w+x, color.NRGBA{p[0], p[1], p[2], p[3]})
+			}
+		}
+		return
+	case *image.Paletted:
+		if len(s.Palette) == 0 {
+			break // At 返回 nil，走下面的原路
+		}
+		lut := make([]color.NRGBA, len(s.Palette))
+		for i, c := range s.Palette {
+			lut[i] = color.NRGBAModel.Convert(c).(color.NRGBA)
+		}
+		for y := range h {
+			row := s.Pix[s.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := range w {
+				put(y*w+x, lut[row[x]])
+			}
+		}
+		return
+	case *image.YCbCr, *image.Gray, *image.RGBA, *image.Gray16, *image.RGBA64, *image.NRGBA64, *image.CMYK, *image.NYCbCrA:
+		// 这些类型的 At 都不返回 color.NRGBA，RGBA64At 与 At().RGBA() 相同，按 nrgbaModel 的算式换算
+		fast := src.(image.RGBA64Image)
+		for y := range h {
+			for x := range w {
+				c := fast.RGBA64At(b.Min.X+x, b.Min.Y+y)
+				put(y*w+x, nrgbaOf64(uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)))
+			}
+		}
+		return
+	}
 	for y := range h {
 		for x := range w {
 			idx := y*w + x
@@ -304,6 +351,20 @@ func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 			}
 		}
 	}
+}
+
+// nrgbaOf64 是 color.NRGBAModel 对预乘 16 位分量的换算。
+func nrgbaOf64(r, g, b, a uint32) color.NRGBA {
+	switch a {
+	case 0xffff:
+		return color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 0xff}
+	case 0:
+		return color.NRGBA{}
+	}
+	r = (r * 0xffff) / a
+	g = (g * 0xffff) / a
+	b = (b * 0xffff) / a
+	return color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}
 }
 
 // dilateTransparentRGB 把全透明像素的颜色用相邻不透明像素平均外扩，避免超分边缘渗出黑边。

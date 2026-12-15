@@ -17,6 +17,9 @@ import (
 // openOffline 可在测试里换成会失败的实现。
 var openOffline = offline.Open
 
+// moveOfflineRoot 可在测试里换成跨卷搬（带 cleanup）的实现。
+var moveOfflineRoot = offline.MoveRoot
+
 // 离线阅读设置仅保存在本机配置，不提交服务端。
 func (a *app) offlineSettings() {
 	c := ui.Current()
@@ -281,7 +284,7 @@ func (a *app) pickOfflineDir() error {
 	a.offlineMoving, a.off = true, nil
 	// 不走 later：换会话也得把搬完的结果记下来，不然配置还指着旧位置
 	go func() {
-		cleanup, err := offline.MoveRoot(from, to)
+		cleanup, err := moveOfflineRoot(from, to)
 		a.post(func() {
 			a.offlineMoving = false
 			m := a.messages()
@@ -290,8 +293,11 @@ func (a *app) pickOfflineDir() error {
 			} else {
 				// 文件已搬走：清单打不开也要改指新目录
 				a.offlineRoot, a.cfg.OfflineDir = to, to
-				a.saveConfig()
-				if cleanup != nil {
+				// 配置没存上时下次启动还指着旧位置：旧目录得留着，不然离线副本和没回传的进度在那边全没了
+				saved := a.saveConfig()
+				if cleanup != nil && !saved {
+					log.Printf("设置没存上，旧的离线目录先留着")
+				} else if cleanup != nil {
 					go func() {
 						if err := cleanup(); err != nil {
 							log.Printf("旧的离线目录没删干净：%v", err)

@@ -466,6 +466,21 @@ func (a *app) syncReaderUpscale() {
 	}
 }
 
+// relookReaderUpscale 在裁边或滤镜改了时调用：超分输出与这些设置无关，在途和排队的推理照常跑完，
+// 到了再按新设置处理；已经做好的位图烘入了旧设置，清掉后按新设置重做（磁盘缓存里有就不再推理）。
+func (a *app) relookReaderUpscale() {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	for i := range r.pages {
+		if p := &r.pages[i]; !p.upscalePending {
+			p.clearUpscale()
+		}
+	}
+	a.scheduleReaderUpscale()
+}
+
 func (a *app) scheduleReaderUpscale() {
 	r := a.reader
 	if r == nil || !isAIEnhance(a.cfg.readerEnhance()) {
@@ -560,7 +575,7 @@ func (a *app) scheduleReaderUpscale() {
 				if cached, ok := cache.Get(ckey); ok {
 					if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {
 						return func() {
-							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, false)
+							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, false, cached)
 						}
 					}
 				}
@@ -569,8 +584,8 @@ func (a *app) scheduleReaderUpscale() {
 			ext := imageExt(data)
 			return func() {
 				k := r.find(key)
-				if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev ||
-					a.upscale.gen != gen || look != r.look {
+				// 不比 look：超分结果与裁边、滤镜无关，到了时按那时的设置处理（见 finishPageUpscaleResult）
+				if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 					return
 				}
 				if lo, hi := r.decodeWindow(); k < lo || k > hi {
@@ -579,7 +594,7 @@ func (a *app) scheduleReaderUpscale() {
 				}
 				r.pages[k].upscaleDecision = dec
 				r.pages[k].upscaleKey = ckey
-				a.submitPageUpscaleJob(r, k, key, reload, rev, gen, dec, ckey, look, ext, data, cache, cacheRoot, cacheLimit)
+				a.submitPageUpscaleJob(r, k, key, reload, rev, gen, dec, ckey, r.look, ext, data, cache, cacheRoot, cacheLimit)
 			}
 		})
 	}
@@ -611,7 +626,7 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 				}
 			}
 			a.post(func() {
-				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, true)
+				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, true, out)
 			})
 		},
 	})
@@ -632,7 +647,8 @@ func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev 
 	}
 }
 
-func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool) {
+// raw 是超分输出的原字节：处理途中改了裁边或滤镜，就按新设置重新处理它，不重新推理。
+func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool, raw []byte) {
 	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 		return
@@ -649,6 +665,20 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 		return
 	}
 	if lo, hi := r.decodeWindow(); k < lo || k > hi {
+		return
+	}
+	if look != r.look && len(raw) > 0 {
+		p.upscalePending = true
+		now := r.look
+		a.later(func() func() {
+			shown, err := processPage(raw, now)
+			if err == nil && shown.bmp == nil {
+				err = errors.New("empty upscaled image")
+			}
+			return func() {
+				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, now, shown, err, fromInference, raw)
+			}
+		})
 		return
 	}
 	p.upscaled = shown.bmp

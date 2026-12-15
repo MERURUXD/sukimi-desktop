@@ -3,8 +3,11 @@ package upscale
 import (
 	"context"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 type gatedRunner struct {
@@ -165,5 +168,68 @@ func TestSchedulerAtomicDequeueInFlightPrune(t *testing.T) {
 	s.run(ctx, q)
 	if ctx.Err() == nil || len(r.started) != 0 || len(done) != 0 {
 		t.Fatal("pruned task ran")
+	}
+}
+
+type instantRunner struct{ started []string }
+
+func (r *instantRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
+	out := make(map[string][]byte)
+	for _, it := range items {
+		r.started = append(r.started, it.ID)
+		out[it.ID] = it.Data
+	}
+	return out, nil
+}
+
+// 交付（存缓存、解码放大后的页）不占推理：上一页的 OnDone 还没跑完，下一页已经开始推理；
+// 交付仍按完成顺序逐个进行，Close 返回前全部跑完。
+func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &instantRunner{}
+		s := NewScheduler(r)
+		hold := make(chan struct{})
+		var done []string
+		first := pageJob("first", 0, &done)
+		deliver := first.OnDone
+		first.OnDone = func(out []byte, err error) { <-hold; deliver(out, err) }
+		s.Submit(first)
+		synctest.Wait()
+		s.Submit(pageJob("second", 1, &done))
+		synctest.Wait()
+		if !slices.Equal(r.started, []string{"first", "second"}) || len(done) != 0 {
+			t.Fatalf("first 交付未完时 started %v，delivered %v", r.started, done)
+		}
+		close(hold)
+		s.Close()
+		if !slices.Equal(done, []string{"first", "second"}) {
+			t.Fatalf("delivered %v", done)
+		}
+	})
+}
+
+type sleepRunner struct{ d time.Duration }
+
+func (r sleepRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
+	time.Sleep(r.d)
+	out := make(map[string][]byte)
+	for _, it := range items {
+		out[it.ID] = it.Data
+	}
+	return out, nil
+}
+
+// BenchmarkSchedulerPipeline 量一章 8 页连续超分的总时长：每页推理 20ms、交付（解码放大结果）10ms。
+func BenchmarkSchedulerPipeline(b *testing.B) {
+	for b.Loop() {
+		s := NewScheduler(sleepRunner{20 * time.Millisecond})
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Add(1)
+			s.Submit(Job{Key: strconv.Itoa(i), Generation: 1, Priority: i, Model: ModelWaifu2xV3Art, Data: []byte{1},
+				OnDone: func([]byte, error) { time.Sleep(10 * time.Millisecond); wg.Done() }})
+		}
+		wg.Wait()
+		s.Close()
 	}
 }

@@ -690,20 +690,22 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) == 2 })
 	h.post(h.a.checkUpdates)
 	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
-	window := func() int {
-		before := h.fake.Requests("UpdateStatus")
-		h.runFor(10 * pollEvery)
-		return h.fake.Requests("UpdateStatus") - before
-	}
-	one := window()
 	for range 3 {
 		h.post(func() {
 			h.a.jobChanged(updateJob{})
 			h.a.jobChanged(updateJob{running: true, total: 2})
 		})
 	}
-	if after := window(); one == 0 || after > 2*one {
-		t.Errorf("重连 3 次后轮询 %d 次，之前同样时长 %d 次", after, one)
+	// 重连前派出的请求回来、旧链各自的下一步到点，都要先过去，旧链才停得下
+	h.runFor(5 * pollEvery)
+	// 一条轮询链同一时刻最多一个 UpdateStatus 在路上：扣住服务端的回答，扣住的请求数就是还在跑的链数。
+	// 不按真实时间窗口比次数：每次轮询都走一趟请求，机器忙闲能让同样时长里的次数差好几倍
+	release := h.fake.Hold("UpdateStatus")
+	t.Cleanup(release)
+	h.until("轮询到服务端", func() bool { waiting, _ := h.fake.Held("UpdateStatus"); return waiting > 0 })
+	h.runFor(5 * pollEvery)
+	if waiting, _ := h.fake.Held("UpdateStatus"); waiting != 1 {
+		t.Errorf("重连 3 次后同时有 %d 条轮询在跑", waiting)
 	}
 }
 
