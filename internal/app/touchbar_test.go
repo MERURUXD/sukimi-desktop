@@ -179,7 +179,8 @@ func TestTouchBarFilterDragOnlyProcessesVisiblePages(t *testing.T) {
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: 25})
 	h.until("松手后邻页应用滤镜", func() bool { return r.pages[1].look.warm == 25 })
-	if r.upscaleRev != rev+1 || h.a.cfg.ReaderWarm != 25 {
+	// 改观感不重置超分（输出与滤镜无关，见 relookReaderUpscale），提交只改设置与 look
+	if r.upscaleRev != rev || r.look.warm != 25 || h.a.cfg.ReaderWarm != 25 {
 		t.Fatal("松手后应提交一次")
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Preview, Setting: touchbar.SetBright, Value: 60})
