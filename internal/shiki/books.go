@@ -200,14 +200,26 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 	return s.patchChapters(ctx, patch)
 }
 
+// patchChapters 按 Shiki 一次最多收的章节数分批改（整个书库标已读很容易过万话）。
+// 一部作品的章节跨了几批时，未读数取最后一批回的，那是全部改完后的数；作品按第一次出现的顺序列。
+// 中途失败时已改的几批不回滚，服务端会推这些作品的变更。
 func (s *Session) patchChapters(ctx context.Context, p api.PatchChapters) ([]backend.Unread, error) {
-	unread, err := call(ctx, s, func(c *client.Client) ([]api.MangaUnread, error) { return c.PatchChapters(ctx, p) })
-	if err != nil {
-		return nil, err
-	}
-	out := make([]backend.Unread, len(unread))
-	for i, u := range unread {
-		out[i] = backend.Unread{Manga: int(u.ID), Count: u.UnreadCount}
+	var out []backend.Unread
+	at := map[int64]int{}
+	for chunk := range slices.Chunk(p.ChapterIDs, api.MaxBatch) {
+		p.ChapterIDs = chunk
+		unread, err := call(ctx, s, func(c *client.Client) ([]api.MangaUnread, error) { return c.PatchChapters(ctx, p) })
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range unread {
+			if i, ok := at[u.ID]; ok {
+				out[i].Count = u.UnreadCount
+				continue
+			}
+			at[u.ID] = len(out)
+			out = append(out, backend.Unread{Manga: int(u.ID), Count: u.UnreadCount})
+		}
 	}
 	return out, nil
 }
