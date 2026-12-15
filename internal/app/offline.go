@@ -716,7 +716,7 @@ func (a *app) offlineWorkView(d *detail) {
 	back := glassButton(ui.ButtonBase().Key("back").Label(m.OfflineBackToShelf()).
 		Tooltip(m.OfflineBackToShelfShortcut()).Style(style.Width(barH), style.Height(barH), style.Radius(barH/2), style.Align(style.Center), style.Justify(style.Center)), t, false)
 	back.OnHover(backHov.Set)
-	back.Children(func() { animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
+	back.Children(func() { glassGlyph(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
 	back.OnClick(act(func() { o.open = nil }))
 
 	rows := make([]int, 0, len(d.chapters))

@@ -259,7 +259,7 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 	return m.DetailBookmarkSyncing()
 }
 
-func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on, disabled bool) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	hovered := ui.NewSignal(false)
@@ -274,7 +274,7 @@ func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on boo
 	}
 	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.Children(func() {
-		animIcon(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }})
+		barGlyph(icon, size, iconAnimOpts{Hovered: hovered.Get, Active: func() bool { return on }, Disabled: disabled})
 	})
 	return b
 }
@@ -309,6 +309,6 @@ func (a *app) pageBookmarkState(m locales.Messages, r *reader, p page) pageBookm
 func (a *app) pageBookmarkButton(r *reader, p page) {
 	c := ui.Current()
 	b := a.pageBookmarkState(locales.In(c.Locale()), r, p)
-	pageBookmarkBarButton("page-bookmark", b.label, b.icon, 20, b.marked).Checked(b.marked).Disabled(b.pending).
+	pageBookmarkBarButton("page-bookmark", b.label, b.icon, 20, b.marked, b.pending).Checked(b.marked).Disabled(b.pending).
 		OnClick(act(func() { a.togglePageBookmark(b.d, b.id, p.num) }))
 }

@@ -60,7 +60,9 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 					style.Position(style.Absolute), place, style.Top(10+stripCoverH/2-ctrlH/2),
 					style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
 				), t, false)
-				btn.Children(func() { ui.Icon(icon).Style(style.Width(16), style.Height(16)) })
+				arrowHov := ui.NewSignal(false)
+				btn.OnHover(arrowHov.Set)
+				btn.Children(func() { glassGlyph(icon, 16, iconAnimOpts{Hovered: arrowHov.Get}) })
 				btn.OnClick(act(func() { step(dir) }))
 			})
 		}

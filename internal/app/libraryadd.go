@@ -52,14 +52,16 @@ func (a *app) addPill(m *manga) {
 		style.Height(36), style.Padding(0, 16, 0, 14), style.Gap(7), style.Radius(18),
 		style.Align(style.Center), style.NoShrink(true),
 	), t, false)
+	addHov := ui.NewSignal(false)
+	b.OnHover(addHov.Set)
 	b.Children(func() {
 		ui.Show(isBusy, func() {
 			spinner().Style(style.Width(14), style.Height(14))
 		})
 		ui.Show(func() bool { return !isBusy() }, func() {
-			ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
+			glassGlyph(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get})
 		})
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+		glassText(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 	})
 	b.OnClick(act(func() { a.startLibraryAdd(m) }))
 }
@@ -317,6 +319,8 @@ func (a *app) sameTitleRow(m *manga) {
 	}
 	row := ui.ButtonBase().Key("same-"+strconv.Itoa(m.id)).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
 		Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center), style.Hover(style.Background(fillColor(t))))
+	rowHov := ui.NewSignal(false)
+	row.OnHover(rowHov.Set)
 	row.Children(func() {
 		a.workMiniCover(m, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
@@ -331,7 +335,7 @@ func (a *app) sameTitleRow(m *manga) {
 				st.Style(style.TextColor(style.Palette.TextMuted))
 			}
 		}
-		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.Opacity(0.5), style.NoShrink(true))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: rowHov.Get, Opacity: 0.5})
 	}).OnClick(act(func() {
 		a.cancelLibraryAdd()
 		a.openDetailFrom(m, a.section)
@@ -342,7 +346,7 @@ func sheetHead[V ui.StringValue](title V, close func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
-		ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		glassText(title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		kitIconButton(m.LibraryCloseSheet(), iconClose, kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeSM,

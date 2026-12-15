@@ -255,7 +255,7 @@ func settingsTitle(title, parent string, sub bool, back func()) {
 			), ui.Untrack(c.Theme), false)
 			b.OnHover(hov.Set)
 			b.Children(func() {
-				animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
+				glassGlyph(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
 			}).OnClick(back)
 		}
 		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))

@@ -554,7 +554,10 @@ func (l *labState) opticsMockSidebarContent() {
 			id := it.id
 			row.OnClick(act(func() { o.sideNav = id }))
 			row.Children(func() {
-				ui.Icon(it.icon).Style(style.Width(15), style.Height(15), style.TextColor(tk.Ink), style.Opacity(pickAlpha(on, 1, 0.72)), style.NoShrink(true))
+				animIcon(it.icon, 15, iconAnimOpts{
+					Hovered: rowHov.Get, Color: tk.Ink, Opacity: pickAlpha(on, 1, 0.72),
+					Active: func() bool { return on }, PlayOnMount: true,
+				})
 				weight := 400
 				if on {
 					weight = 600

@@ -1363,13 +1363,17 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 		}),
 	)
 	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
-	face := func() {
+	face := func(animated bool) {
 		glassText(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		if animated {
+			animIcon(iconChevronDown, 14, iconAnimOpts{Hovered: hov.Get, Active: menuOpen, Color: style.Palette.TextMuted})
+			return
+		}
 		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
 	}
-	btn.Children(face)
+	btn.Children(func() { face(true) })
 	glyph := func() {
-		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(face)
+		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
 	a.choiceMenuLive(key, btn, style.AnchorTopStart, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
@@ -1516,24 +1520,36 @@ func (a *app) libraryTools() (sortW func() float32) {
 
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
 	var sortHov bool
+	sortHovSig := ui.NewSignal(false)
 	sort := ui.ButtonBase().Label(m.LibrarySort()).Tooltip(live(func() string { return m.LibrarySortTooltip(sortLabel()) })).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
-	sort.OnHover(func(in bool) { sortHov = in })
-	face := func() {
+	sort.OnHover(func(in bool) {
+		sortHov = in
+		sortHovSig.Set(in)
+	})
+	face := func(animated bool) {
 		ui.Show(live(func() bool { return a.shelf.desc }), func() {
+			if animated {
+				animIcon(iconSortDesc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				return
+			}
 			ui.Icon(iconSortDesc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
 		ui.Show(live(func() bool { return !a.shelf.desc }), func() {
+			if animated {
+				animIcon(iconSortAsc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				return
+			}
 			ui.Icon(iconSortAsc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
 		glassText(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
-	glassButton(sort, t, false).Children(face)
+	glassButton(sort, t, false).Children(func() { face(true) })
 	sortSize := sort.Size()
 	sortW = func() float32 { return sortSize.Get().Width }
 	glyph := func() {
-		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(face)
+		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(func() { face(false) })
 	}
 	a.choiceMenuLive("sort", sort, style.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, hovered: &sortHov, glyph: glyph}, func() []menuChoice {
 		return a.librarySortChoices(m)

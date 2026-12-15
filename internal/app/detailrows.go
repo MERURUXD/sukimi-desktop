@@ -221,19 +221,31 @@ func (a *app) sourcePill(d *detail, shown string, count int) {
 		style.Radius(ctrlR), style.NoShrink(true), style.Align(style.Center),
 	), t, d.work.view != 0)
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
-	face := func() {
-		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+	face := func(animated bool) {
+		var text ui.Element
+		if animated {
+			text = glassText(shown)
+		} else {
+			text = ui.Text(shown)
+		}
+		text.Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 		if count > 0 {
-			ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.NoShrink(true))
+			var n ui.Element
+			if animated {
+				n = glassText(strconv.Itoa(count))
+			} else {
+				n = ui.Text(strconv.Itoa(count))
+			}
+			n.Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.NoShrink(true))
 		}
 	}
 	b.Children(func() {
-		face()
-		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
+		face(true)
+		glassGlyph(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
-			face()
+			face(false)
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})
 	}
@@ -488,7 +500,7 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
 				})
 				ui.Show(func() bool { return !picked() && hov.Get() && !picking() }, func() {
-					ui.Icon(iconPlay).Style(style.Width(11), style.Height(11))
+					animIcon(iconPlay, 11, iconAnimOpts{Hovered: hov.Get, PlayOnMount: true})
 				})
 				ui.Show(func() bool { return !picked() && !(hov.Get() && !picking()) && !f.read }, func() {
 					col := t.Text
@@ -608,7 +620,7 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 	stateFill(b, style.RGBA(0, 0, 0, 0), fillColor(t), navSelected(t))
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		ui.Icon(iconVersions).Style(style.Width(13), style.Height(13), style.Opacity(0.6))
+		animIcon(iconVersions, 13, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 		ui.Text(strconv.Itoa(f.versions)).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 		animIcon(icon, 12, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 	})

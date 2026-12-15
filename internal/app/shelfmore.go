@@ -606,7 +606,7 @@ func selectionBar(w, widest float32, text selectionBarText, all, exit func(), la
 		style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2),
 	)
 	navGlass(bar).Children(func() {
-		ui.Text(text.status).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
+		glassText(text.status).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
 		softButton(text.toggle).OnClick(act(all))
 		ui.Spacer()
 		actions(compact)
@@ -618,7 +618,7 @@ func selectionBar(w, widest float32, text selectionBarText, all, exit func(), la
 		)
 		exitB.OnHover(exitHov.Set)
 		exitB.Children(func() {
-			animIcon(iconClose, 13, iconAnimOpts{Hovered: exitHov.Get})
+			glassGlyph(iconClose, 13, iconAnimOpts{Hovered: exitHov.Get})
 		})
 		exitB.OnClick(act(exit))
 	})
@@ -650,9 +650,15 @@ func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.E
 	}
 	b.OnHover(hov.Set)
 	b.Children(func() {
-		animIcon(icon, 15, iconAnimOpts{Hovered: hov.Get, Color: fg, Disabled: none})
+		controlGlyph(!danger, icon, 15, iconAnimOpts{Hovered: hov.Get, Color: fg, Disabled: none})
 		if !compact {
-			ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true))
+			var text ui.Element
+			if danger {
+				text = ui.Text(label)
+			} else {
+				text = glassText(label)
+			}
+			text.Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true))
 		}
 	})
 	return b

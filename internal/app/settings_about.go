@@ -127,10 +127,8 @@ func (a *app) licensesSheet() {
 			Label(m.SettingsAboutLicensesTitle())
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(m.SettingsAboutLicensesTitle()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1))
-			glassButton(ui.ButtonBase().Key("settings-licenses-close").Label(m.SettingsAboutLicensesCloseAria()).
-				Style(style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).
-				OnClick(act(func() { a.licensesOpen = false })).
-				Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			glassIconButton("settings-licenses-close", m.SettingsAboutLicensesCloseAria(), iconClose, 30, 12).
+				OnClick(act(func() { a.licensesOpen = false }))
 		})
 		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.Margin(6, 0, 0, 0)).Children(func() {
 			ui.Column().Style(style.Gap(12)).Children(func() {

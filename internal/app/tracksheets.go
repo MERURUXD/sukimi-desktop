@@ -213,22 +213,14 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			ui.Text(rec.Title).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(rec.Title)
 		})
 		ui.Show(func() bool { return rec.URL != "" }, func() {
-			open := glassButton(ui.ButtonBase().Key("remote").Label(m.TrackingOpenIn(tk.Name)).Tooltip(m.TrackingOpenIn(tk.Name)).Style(
-				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-			), t, false)
-			open.Children(func() { ui.Icon(iconExternal).Style(style.Width(13), style.Height(13)) })
+			open := glassIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 30, 13)
 			open.OnClick(act(func() {
 				if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
 					mt.result.message = errorDetail(a.messages(), err)
 				}
 			}))
 		})
-		closeHov := ui.NewSignal(false)
-		closeBtn := glassButton(ui.ButtonBase().Key("sheet-close").Label(m.CommonClose()).Style(
-			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-		), t, false)
-		closeBtn.OnHover(closeHov.Set)
-		closeBtn.Children(func() { animIcon(iconClose, 12, iconAnimOpts{Hovered: closeHov.Get}) }).OnClick(act(func() { sh.open = false }))
+		glassIconButton("sheet-close", m.CommonClose(), iconClose, 30, 12).OnClick(act(func() { sh.open = false }))
 	})
 	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(14, 0, 0, 0)).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
@@ -554,17 +546,9 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 				}
 			})
 		})
-		open := glassButton(ui.ButtonBase().Key("bgm-open").Label(m.TrackingOpenBangumi()).Tooltip(m.TrackingOpenBangumi()).Style(
-			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-		), t, false)
-		open.Children(func() { ui.Icon(iconExternal).Style(style.Width(13), style.Height(13)) })
+		open := glassIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 30, 13)
 		open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
-		closeHov := ui.NewSignal(false)
-		closeBtn := glassButton(ui.ButtonBase().Key("sheet-close").Label(m.CommonClose()).Style(
-			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-		), t, false)
-		closeBtn.OnHover(closeHov.Set)
-		closeBtn.Children(func() { animIcon(iconClose, 12, iconAnimOpts{Hovered: closeHov.Get}) }).OnClick(act(func() { sh.open = false }))
+		glassIconButton("sheet-close", m.CommonClose(), iconClose, 30, 12).OnClick(act(func() { sh.open = false }))
 	})
 	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(16, 0, 0, 0)).Children(func() {
 		ui.Column().Style(style.Gap(20)).Children(func() {

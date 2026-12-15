@@ -57,7 +57,9 @@ func (a *app) tagRow(d *detail) {
 			style.NoShrink(true), style.Background(fillColor(t)),
 			style.Hover(style.Background(style.RGBA(128, 128, 128, 0.24))),
 		)
-		edit.Children(func() { ui.Icon(iconPencil).Style(style.Width(11), style.Height(11)) })
+		editHov := ui.NewSignal(false)
+		edit.OnHover(editHov.Set)
+		edit.Children(func() { animIcon(iconPencil, 11, iconAnimOpts{Hovered: editHov.Get}) })
 		edit.OnClick(act(func() {
 			d.tags = tagEditor{open: true}
 			if !a.marksReady(marks.Tags) {
@@ -188,7 +190,7 @@ func (a *app) heroCover(d *detail) ui.Element {
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Background(style.RGBA(0, 0, 0, 0.45)), style.TextColor(style.Hex("#ffffff")),
 			).Children(func() {
-				ui.Icon(iconZoom).Style(style.Width(15), style.Height(15))
+				animIcon(iconZoom, 15, iconAnimOpts{Hovered: hov.Get, Active: cover.Focused, PlayOnMount: true})
 			})
 		})
 	})
@@ -282,8 +284,10 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 					style.Align(style.Center),
 				)
 				coverButton(b)
+				hov := ui.NewSignal(false)
+				b.OnHover(hov.Set)
 				b.Children(func() {
-					ui.Icon(x.icon).Style(style.Width(14), style.Height(14))
+					animIcon(x.icon, 14, iconAnimOpts{Hovered: hov.Get, Color: ink})
 					ui.Text(x.label).Style(style.FontSize(fontBody), style.TextColor(ink))
 				})
 				b.OnClick(act(func() {

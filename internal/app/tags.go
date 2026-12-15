@@ -340,10 +340,7 @@ func (a *app) tagSheet(d *detail) {
 		panelGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20, 20, 22, 20), style.Gap(16), style.Radius(sheetR))).Label(m.DetailEditTags())
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(m.DetailEditTags()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-			closeBtn := glassButton(ui.ButtonBase().Label(m.LibraryCloseSheet()).Style(
-				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
-			), t, false)
-			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			closeBtn := glassIconButton("tags-close", m.LibraryCloseSheet(), iconClose, 30, 12)
 			closeBtn.OnClick(act(func() { d.tags.open = false }))
 		})
 		// 只按加载状态切换骨架；就绪后保持 ScrollView 与输入框不随击键重建，避免丢焦点和跳回顶部。
@@ -486,16 +483,18 @@ func tagChip(key, text, label string, off, strong bool) ui.Element {
 		style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center),
 		style.Background(bg), style.Hover(style.Background(hovBg)),
 	)
+	hov := ui.NewSignal(false)
+	b.OnHover(hov.Set)
 	b.Children(func() {
 		if off {
-			ui.Icon(iconEyeOff).Style(style.Width(12), style.Height(12), style.Opacity(0.7))
+			animIcon(iconEyeOff, 12, iconAnimOpts{Hovered: hov.Get, Opacity: 0.7})
 		}
 		txt := ui.Text(text).Style(style.FontSize(fontBody), style.SingleLine(true))
 		if off {
 			txt.Style(style.TextColor(style.Palette.TextMuted))
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			ui.Icon(iconClose).Style(style.Width(9), style.Height(9), style.Opacity(0.6))
+			animIcon(iconClose, 9, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6})
 		}
 	})
 	return b

@@ -811,10 +811,7 @@ func (a *app) descSheet(d *detail) {
 		panelGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
 		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
 			ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-			closeBtn := glassButton(ui.ButtonBase().Label(m.DetailCloseDescription()).Style(
-				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
-			), t, false)
-			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			closeBtn := glassIconButton("description-close", m.DetailCloseDescription(), iconClose, 30, 12)
 			closeBtn.OnClick(act(func() { d.sheet = false }))
 		})
 		meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · "))

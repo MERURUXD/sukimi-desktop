@@ -295,10 +295,13 @@ func (a *app) asideFoot(d *detail) {
 		buttons.Children(func() {
 			if f.bindable {
 				accent, on := coverAccent(d.m, t)
-				solidFace(ui.ButtonBase().Key("bgm-bind").Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(
+				bind := solidFace(ui.ButtonBase().Key("bgm-bind").Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Style(
 					style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center),
-				).Disabled(live(func() bool { return mt.running })), accent, 16).Children(func() {
-					ui.Icon(iconLink).Style(style.Width(14), style.Height(14), style.TextColor(on))
+				).Disabled(live(func() bool { return mt.running })), accent, 16)
+				bindHov := ui.NewSignal(false)
+				bind.OnHover(bindHov.Set)
+				bind.Children(func() {
+					animIcon(iconLink, 14, iconAnimOpts{Hovered: bindHov.Get, Color: on, Disabled: mt.running})
 					ui.Text(bindText).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
 				}).OnClick(act(func() { a.bindBangumiTrack(id, v.bgm.ID) }))
 				chipButton(locales.In(c.Locale()).TrackingWrongTitle(), act(func() { a.setBangumiMatch(id, 0) }))
@@ -326,7 +329,7 @@ func (a *app) asideFoot(d *detail) {
 		row.Children(func() {
 			ui.Text(locales.In(c.Locale()).TrackingNotSignedIn()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 			ui.Text(locales.In(c.Locale()).TrackingGoToSettings()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			chevronEnd().Style(style.Opacity(0.5))
+			chevronEnd(hov.Get, style.Transparent)
 		}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "tracking" }))
 	case f.others:
 		pin()
@@ -937,7 +940,7 @@ func (a *app) otherTrackersRow(d *detail, v trackView) {
 		ui.Show(func() bool { return expired }, func() {
 			ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(t.Danger), style.NoShrink(true))
 		})
-		chevronEnd().Style(style.Opacity(0.5))
+		chevronEnd(hov.Get, style.Transparent)
 	}).OnClick(act(func() { a.openTrackSheet(trackSheetAll, d.m.id, 0, 0) }))
 }
 
@@ -967,23 +970,32 @@ func trackerBadge(name string, size float32) ui.Element {
 func bgmBadge(size float32) { trackerBadge("Bangumi", size) }
 
 func moreLink(label, aria string, do func()) {
-	ui.ButtonBase().Key("more-"+label).Label(aria).Style(style.Height(24), style.Gap(2), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("more-"+label).Label(aria).Style(style.Height(24), style.Gap(2), style.NoShrink(true), style.Align(style.Center))
+	b.OnHover(hov.Set)
+	b.Children(func() {
 		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		chevronEnd().Style(style.TextColor(style.Palette.TextMuted))
+		chevronEnd(hov.Get, style.Palette.TextMuted)
 	}).OnClick(do)
 }
 
 // chevronEnd 是行尾的小箭头。箭头笔画只占图标中间，右边留白约 4.7px，用负外边距把笔画推到行的右缘，
 // 和分布图等贴满整行宽度的内容右边对齐。
-func chevronEnd() ui.Element {
-	return ui.Icon(iconChevron).Style(style.Width(chevronSize), style.Height(chevronSize), style.NoShrink(true), style.Margin(0, -chevronInset, 0, 0))
+func chevronEnd(hovered func() bool, color style.Color) ui.Element {
+	opts := iconAnimOpts{Hovered: hovered, Opacity: 0.5}
+	if color.A > 0 {
+		opts.Color, opts.Opacity = color, 0
+	}
+	return animIcon(iconChevron, chevronSize, opts).Style(style.Margin(0, -chevronInset, 0, 0))
 }
 
 func chipButton(label string, do func()) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	b := glassButton(ui.ButtonBase().Key("chip-"+label).Label(label).Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center)), t, false).
-		Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true)) })
+		Children(func() {
+			glassText(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+		})
 	b.OnClick(do)
 }
 

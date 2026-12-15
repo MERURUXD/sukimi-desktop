@@ -90,14 +90,14 @@ func routeHintPill(text func() string, extras func() bool, open func()) {
 		style.Radius(14), style.Align(style.Center),
 		style.Background(func() style.Color { return fillColor(c.Theme()) }),
 	).Children(func() {
-		ui.Text(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(text)
+		glassText(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(text)
 		ui.Show(extras, func() {
 			// 提示条高 28、圆角 14；按钮离右沿 4，圆角同心取 10
 			ui.ButtonBase().Key("route-extras").Label(m.ReaderRouteExtrasOpen()).Style(
 				style.Height(20), style.Padding(0, 8), style.Margin(0, -8, 0, 0), style.Radius(10), style.NoShrink(true),
 				style.Align(style.Center), style.Hover(style.Background(rowHover)),
 			).OnClick(open).Children(func() {
-				ui.Text(m.ReaderRouteExtrasShow()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
+				glassText(m.ReaderRouteExtrasShow()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 			})
 		})
 	})
@@ -201,7 +201,7 @@ func routeSheetPanel(panel ui.Element, title string) {
 // routeSheetBody 是候选面板里的内容。
 func routeSheetBody(v routeSheetView, pick func(routeChoice), close func()) {
 	sheetHead(v.title, act(close))
-	ui.Text(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
+	glassText(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))
 	ui.Column().Style(style.Gap(2)).Children(func() {
 		for _, row := range v.rows {
 			routeChoiceRow(row, pick)
@@ -213,18 +213,20 @@ func routeChoiceRow(row routeChoice, pick func(routeChoice)) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	key := "route-" + strconv.Itoa(row.step.Ref.Manga) + "-" + strconv.Itoa(row.step.Ref.Chapter)
+	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(joinNonEmpty(" · ", row.name, row.source, row.note)).Style(
 		style.Height(52), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
 		style.Hover(style.Background(fillColor(t))),
 	)
+	b.OnHover(func(in bool) { hovered.Set(in) })
 	b.OnClick(act(func() { pick(row) })).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(row.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(row.source).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			glassText(row.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			glassText(row.source).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 		if row.note != "" {
-			ui.Text(row.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			glassText(row.note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 		}
-		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.Opacity(0.5), style.NoShrink(true))
+		glassGlyph(iconChevron, 14, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.5})
 	})
 }

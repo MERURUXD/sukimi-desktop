@@ -205,7 +205,7 @@ func glassPreview() {
 					{"filter", m.SettingsGlassFilter(), true},
 				} {
 					glassButton(ui.ButtonBase().Key("settings-glass-preview-"+item.key).Label(item.label).Style(style.Height(36), style.Padding(0, 14), style.Radius(18)), t, item.selected).
-						Children(func() { ui.Text(item.label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+						Children(func() { glassText(item.label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 				}
 			})
 		panelGlass(ui.Column().Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16), style.Width(260), style.Padding(14, 16), style.Gap(4), style.Radius(sheetR))).

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"testing"
@@ -87,20 +88,93 @@ func TestRegularGlassTextFollowsBackground(t *testing.T) {
 		})
 	}, 120, 56, ui.TesterOptions{Dark: true})
 	defer tt.Close()
-	peak := func(v uint8) uint8 {
+	ink := func(v uint8) (lo, hi uint8) {
 		bg.Set(v)
 		tt.Frame()
-		im := tt.Image()
-		var result uint8
-		for i := 0; i < len(im.Pix); i += 4 {
-			result = max(result, im.Pix[i])
+		return inkRange(tt.Image(), v)
+	}
+	_, dark := ink(32)
+	bright, _ := ink(232)
+	_, again := ink(32)
+	if dark <= 182 || bright >= 90 || again != dark {
+		t.Fatalf("前景亮度未随背景反向变化：浅 %d，深 %d，再浅 %d", dark, bright, again)
+	}
+}
+
+func TestRegularGlassInkFollowsBackdropPolarity(t *testing.T) {
+	useGlassStyle(t, glassRegular)
+	for _, dark := range []bool{false, true} {
+		for _, tc := range []struct {
+			name  string
+			build func()
+		}{
+			{name: "text", build: func() { glassText("HHH").Style(style.FontSize(36), style.TextColor(style.Palette.Text)) }},
+			{name: "bar", build: func() { barGlyph(iconBookmarkOutline, 28, iconAnimOpts{}) }},
+			{name: "bookmark", build: func() { pageBookmarkBarButton("ink-bookmark", "书签", iconBookmarkOutline, 28, false, false) }},
+		} {
+			for _, backdrop := range []struct {
+				name string
+				bg   uint8
+				ink  string
+			}{
+				{name: "dark", bg: 24, ink: "light"},
+				{name: "light", bg: 232, ink: "dark"},
+			} {
+				t.Run(fmt.Sprintf("%s/%s/%s", tc.name, backdrop.name, map[bool]string{true: "dark-theme", false: "light-theme"}[dark]), func(t *testing.T) {
+					bg := ui.NewSignal(backdrop.bg)
+					tt := ui.NewTesterWith(func() {
+						ui.Box().Style(
+							style.Width(120), style.Height(64), style.Align(style.Center), style.Justify(style.Center),
+							style.Background(func() style.Color {
+								v := bg.Get()
+								return style.RGB(v, v, v)
+							}),
+						).Children(tc.build)
+					}, 120, 64, ui.TesterOptions{Dark: dark})
+					defer tt.Close()
+					check := func(want string) {
+						t.Helper()
+						tt.Frame()
+						_, hi := inkRange(tt.Image(), bg.Peek())
+						switch want {
+						case "light":
+							if hi < 180 {
+								t.Fatalf("深色背景上的 %s 未转成浅色：最亮 %d", tc.name, hi)
+							}
+						case "dark":
+							lo, _ := inkRange(tt.Image(), bg.Peek())
+							if lo > 90 {
+								t.Fatalf("浅色背景上的 %s 未转成深色：最暗 %d", tc.name, lo)
+							}
+						}
+					}
+					check(backdrop.ink)
+					other, otherInk := uint8(232), "dark"
+					if backdrop.bg == other {
+						other, otherInk = 24, "light"
+					}
+					bg.Set(other)
+					check(otherInk)
+					bg.Set(backdrop.bg)
+					check(backdrop.ink)
+				})
+			}
 		}
-		return result
 	}
-	dark, bright, again := peak(32), peak(128), peak(32)
-	if dark <= 182 || bright <= dark || again != dark {
-		t.Fatalf("前景亮度未随背景可逆变化：%d %d %d", dark, bright, again)
+}
+
+func inkRange(img *image.RGBA, bg uint8) (lo, hi uint8) {
+	lo, hi = 255, 0
+	for i := 0; i < len(img.Pix); i += 4 {
+		if img.Pix[i+3] == 0 {
+			continue
+		}
+		if max(img.Pix[i]-bg, bg-img.Pix[i]) <= 2 {
+			continue
+		}
+		lo, hi = min(lo, img.Pix[i]), max(hi, img.Pix[i])
 	}
+	return lo, hi
 }
 
 func TestRegularGlassButtonRim(t *testing.T) {
@@ -157,7 +231,7 @@ func TestRegularInkSwitchInThemeScope(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		themeScope(func() {
 			ui.Box().Style(style.Width(120), style.Height(44), style.Background(style.RGB(185, 185, 185))).Children(func() {
-				readerGlassText("HHH").Style(style.FontSize(26), style.TextColor(style.RGB(245, 245, 245)))
+				glassText("HHH").Style(style.FontSize(26), style.TextColor(style.RGB(245, 245, 245)))
 			})
 		})
 	}, 120, 44, ui.TesterOptions{Dark: true})
@@ -217,7 +291,7 @@ func TestRegularInkIgnoresThinLine(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(96), style.Height(32), style.Background(style.RGB(185, 185, 185))).Children(func() {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(y.Get), style.Width(96), style.Height(2), style.Background(style.RGB(55, 55, 55)))
-			readerGlassText("HHH").Style(style.Width(96), style.Height(32), style.FontSize(24), style.TextColor(style.RGB(245, 245, 245)))
+			glassText("HHH").Style(style.Width(96), style.Height(32), style.FontSize(24), style.TextColor(style.RGB(245, 245, 245)))
 		})
 	}, 96, 32, ui.TesterOptions{Dark: true})
 	defer tt.Close()
@@ -437,7 +511,7 @@ func TestRegularGlassZeroAlloc(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		lbl := ui.Text("Sample")
 		inkAllocs = testing.AllocsPerRun(20, func() {
-			setGlassInk(lbl, true)
+			setGlassInk(lbl)
 		})
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			for range 32 {
@@ -498,7 +572,7 @@ func BenchmarkGlassInkEffect(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
-			setGlassInk(lbl, true)
+			setGlassInk(lbl)
 		}
 		b.StopTimer()
 	}, 32, 32, ui.TesterOptions{Dark: true})

@@ -311,22 +311,31 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 	if len(left) == 0 {
 		return
 	}
-	face := func() {
-		ui.Icon(iconPlus).Style(style.Width(14), style.Height(14), style.Opacity(0.75))
+	label := func() {
 		ui.Text(m.SettingsActionAddSourceFormat()).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	var add ui.Element
 	var hovBool bool
+	addHov := ui.NewSignal(false)
 	src := popSource{tint: style.Transparent, hovered: &hovBool, glyph: func() {
-		ui.Row().Style(style.Padding(0, 14), style.Gap(6), style.Align(style.Center)).Children(face)
+		ui.Row().Style(style.Padding(0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Icon(iconPlus).Style(style.Width(14), style.Height(14), style.Opacity(0.75))
+			label()
+		})
 	}}
 	settingsForm(func() {
 		add = ui.ButtonBase().Key(key+"-add").Label(m.SettingsActionAddSourceFormat()).Style(
 			style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16),
 			style.Align(style.Center), style.Margin(0, 0, 0, -14),
 			style.Hover(style.Background(fillColor(t))),
-		).Children(face)
-		add.OnHover(func(in bool) { hovBool = in })
+		).Children(func() {
+			animIcon(iconPlus, 14, iconAnimOpts{Hovered: addHov.Get, Opacity: 0.75})
+			label()
+		})
+		add.OnHover(func(in bool) {
+			hovBool = in
+			addHov.Set(in)
+		})
 	})
 	items := make([]menuChoice, 0, len(left))
 	for _, o := range left {

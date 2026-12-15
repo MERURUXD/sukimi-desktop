@@ -254,7 +254,7 @@ func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv fu
 		l.key = key
 		d.push(l)
 	})
-	b, _ := filterRowBase("nav"+key, func() string {
+	b, hov := filterRowBase("nav"+key, func() string {
 		v, _ := value()
 		return m.FilterOpenRow(name, v)
 	})
@@ -287,7 +287,7 @@ func (d *filterDrill) navRow(key, name string, read func() (string, bool), lv fu
 				return style.Palette.TextMuted
 			}),
 		)
-		ui.Icon(iconChevron).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Opacity(0.5))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
 	})
 }
 

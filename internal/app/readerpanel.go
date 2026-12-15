@@ -47,13 +47,13 @@ func (a *app) readerPanelHead() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
-		ui.Text(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		glassText(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
 			label := m.ReaderReloadChapter()
 			if reloading {
 				label = m.ReaderReloading()
 			}
-			kitIconButton(label, iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Disabled: reloading, Tooltip: joinDot(label, m.ReaderReloadChapterHint())}).
+			kitIconButton(label, iconRefresh, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Disabled: reloading, Tooltip: joinDot(label, m.ReaderReloadChapterHint())}).
 				Key("reload").OnClick(act(a.reloadChapter))
 		})
 		ui.DynamicOn(live(func() bool { return len(r.spread()) > 1 }), func(isSpread bool) {
@@ -61,7 +61,7 @@ func (a *app) readerPanelHead() {
 			if isSpread {
 				label = m.ReaderSaveSpread()
 			}
-			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
+			kitIconButton(label, iconDownloads, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM}).Key("save").OnClick(act(a.savePage))
 		})
 		if a.shell.setFullScreen != nil {
 			ui.DynamicOn(live(func() bool { return a.readerFull }), func(fullOn bool) {
@@ -69,7 +69,7 @@ func (a *app) readerPanelHead() {
 				if fullOn {
 					label, shortcut, icon = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut(), iconRestore
 				}
-				kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, Size: sizeSM, Tooltip: shortcut}).Key("full").OnClick(act(a.toggleFullScreen))
+				kitIconButton(label, icon, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: shortcut}).Key("full").OnClick(act(a.toggleFullScreen))
 			})
 		}
 	})
@@ -219,16 +219,17 @@ func (a *app) readerControlsTab() {
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
 func panelGroup(title string) {
-	navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
+	group := navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
+	applyGlassInk(group)
 }
 
 func panelHint(s string) {
-	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+	glassText(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 }
 
 func panelLine(label string, control func()) {
 	ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
-		ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+		glassText(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
 		control()
 	})
 }
@@ -357,7 +358,7 @@ func (a *app) bookmarkChips() {
 				label := m.ReaderPage(n + 1)
 				glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
 					OnClick(act(func() { a.show(lo + n) })).
-					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+					Children(func() { glassText(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
 			}
 		})
 	})

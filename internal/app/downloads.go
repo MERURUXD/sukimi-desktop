@@ -526,7 +526,7 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 			a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
 				a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
 			})
-			ui.Icon(iconChevronDown).Style(
+			animIcon(iconChevronDown, 18, iconAnimOpts{Hovered: hov.Get, Active: open.Get}).Style(
 				style.Width(18), style.Height(18), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
 				style.Rotate(func() float32 {
 					if open.Get() {
@@ -763,7 +763,7 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 				btnKey := "downloads-retry-" + strconv.Itoa(chapter)
 				label := m.DownloadsRetryChapter(d.name)
 				b := glassButton(ui.ButtonBase().Key(btnKey).Label(label).Disabled(live(func() bool { return q.command != nil })).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
-					Children(func() { ui.Text(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+					Children(func() { glassText(m.CommonRetry()).Style(style.FontSize(fontBody)) })
 				b.OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{chapter}}) }))
 				return
 			}
@@ -923,7 +923,7 @@ func (a *app) downloadsTools(q *downloads) {
 		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 	), t, false)
 	more.OnHover(moreHov.Set)
-	more.Children(func() { animIcon(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
+	more.Children(func() { glassGlyph(iconMore, 15, iconAnimOpts{Hovered: moreHov.Get}) })
 	more.OnClick(act(func() {
 		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
 	}))
