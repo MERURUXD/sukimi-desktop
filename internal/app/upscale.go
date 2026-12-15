@@ -497,7 +497,7 @@ func (a *app) scheduleReaderUpscale() {
 				if cached, ok := cache.Get(ckey); ok {
 					if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {
 						return func() {
-							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, false)
+							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil)
 						}
 					}
 				}
@@ -531,25 +531,27 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 		Model:      dec.Model,
 		Ext:        ext,
 		Data:       data,
-		OnDone: func(out []byte, err error) {
+		OnDone: func(out image.Image, err error) {
 			var shown shownPage
-			if err == nil && len(out) == 0 {
+			if err == nil && out.Bounds().Empty() {
 				err = errors.New("empty upscaled image")
 			}
 			if err == nil {
-				if cache != nil {
-					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" {
-						upscale.Trim(cacheRoot, cacheLimit)
-					}
-				}
-				shown, err = processPage(out, look)
-				if err == nil && shown.bmp == nil {
-					err = errors.New("empty upscaled image")
-				}
+				shown = processImage(out, look)
 			}
 			a.post(func() {
-				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, true)
+				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err)
 			})
+			// 先换上放大的页再写缓存：编码 PNG 要上百毫秒，不该让读者等。
+			// out 与位图共用像素，编码只读不写。
+			if err == nil && cache != nil {
+				if cache.PutImage(ckey, out) == nil {
+					if cacheRoot != "" {
+						upscale.Trim(cacheRoot, cacheLimit)
+					}
+					a.post(func() { a.upscale.cacheKnown = false })
+				}
+			}
 		},
 	})
 }
@@ -569,7 +571,7 @@ func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev 
 	}
 }
 
-func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool) {
+func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error) {
 	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 		return
@@ -591,9 +593,6 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 	p.upscaled = shown.bmp
 	p.upscaleLook = look
 	p.upscaleDone = true
-	if fromInference {
-		a.upscale.cacheKnown = false
-	}
 }
 
 func upscaleErrorMessage(m locales.Messages, err error) string {

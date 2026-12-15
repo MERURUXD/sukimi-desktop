@@ -1,12 +1,15 @@
 package upscale
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"image"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -96,7 +99,31 @@ func (c *Cache) Get(key string) ([]byte, bool) {
 
 // Put 通过临时文件与原子重命名写入缓存条目。
 func (c *Cache) Put(key string, data []byte) error {
-	if c == nil || key == "" || len(data) == 0 {
+	if len(data) == 0 {
+		return nil
+	}
+	return c.put(key, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// PutImage 把放大结果编码成 PNG 直接写进缓存条目，格式与 Put 存的 PNG 相同，不在内存里另留一份编码结果。
+func (c *Cache) PutImage(key string, img image.Image) error {
+	if img == nil || img.Bounds().Empty() {
+		return nil
+	}
+	return c.put(key, func(w io.Writer) error {
+		bw := bufio.NewWriterSize(w, 64<<10)
+		if err := EncodePNG(bw, img); err != nil {
+			return err
+		}
+		return bw.Flush()
+	})
+}
+
+func (c *Cache) put(key string, write func(io.Writer) error) error {
+	if c == nil || key == "" {
 		return nil
 	}
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
@@ -108,7 +135,7 @@ func (c *Cache) Put(key string, data []byte) error {
 	}
 	_, err = f.WriteString(cacheMagic)
 	if err == nil {
-		_, err = f.Write(data)
+		err = write(f)
 	}
 	if err == nil {
 		err = f.Sync()

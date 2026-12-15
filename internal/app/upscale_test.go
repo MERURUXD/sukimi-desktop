@@ -23,11 +23,11 @@ type stubUpscaleRunner struct {
 	mu         sync.Mutex
 	calls      []upscale.ModelID
 	callsByKey map[string]int
-	out        []byte
+	out        image.Image
 	err        error
 }
 
-func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
+func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
 	r.mu.Lock()
 	r.calls = append(r.calls, model)
 	if r.callsByKey == nil {
@@ -42,7 +42,7 @@ func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, i
 	if err != nil {
 		return nil, err
 	}
-	res := make(map[string][]byte, len(items))
+	res := make(map[string]image.Image, len(items))
 	for _, it := range items {
 		res[it.ID] = out
 	}
@@ -55,15 +55,19 @@ func (r *stubUpscaleRunner) keyCalls(k string) int {
 	return r.callsByKey[k]
 }
 
-func encodeSolidPNG(w, h int, c color.RGBA) []byte {
+func solidImage(w, h int, c color.RGBA) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
 		for x := range w {
 			img.SetRGBA(x, y, c)
 		}
 	}
+	return img
+}
+
+func encodeSolidPNG(w, h int, c color.RGBA) []byte {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := png.Encode(&buf, solidImage(w, h, c)); err != nil {
 		panic(err)
 	}
 	return buf.Bytes()
@@ -264,8 +268,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	cacheDir := t.TempDir()
 	h.a.cacheRoot = cacheDir
 
-	upscaledPNG := encodeSolidPNG(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})
-	runner := &stubUpscaleRunner{out: upscaledPNG}
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -318,6 +321,11 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	if calls := runner.keyCalls(p0Key); calls != 1 {
 		t.Fatalf("第 1 页首次超分期望推理 1 次，实际 %d 次", calls)
 	}
+	// 结果先换上屏，随后才写进缓存
+	h.until("结果写进缓存", func() bool {
+		_, ok := h.a.upscaleCache().Get(p0Key)
+		return ok
+	})
 	h.a.setEnhance(enhanceLanczos)
 	h.a.setEnhance(enhanceAuto)
 	h.until("切换档位后再次命中缓存", func() bool {
@@ -384,7 +392,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.a.cacheRoot = t.TempDir()
 
-	runner := &stubUpscaleRunner{out: encodeSolidPNG(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
+	runner := &stubUpscaleRunner{out: solidImage(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -422,8 +430,8 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.a.cacheRoot = t.TempDir()
 
-	upscaledPNG := encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
-	runner := &stubUpscaleRunner{out: upscaledPNG}
+	upscaled := solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
+	runner := &stubUpscaleRunner{out: upscaled}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -447,10 +455,15 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 		t.Fatalf("命中损坏缓存时应回退推理 1 次，实际 %d", runner.keyCalls(p0.upscaleKey))
 	}
 	// 推理完成后应把有效结果写回缓存覆盖损坏文件
-	cached, ok := cache.Get(p0.upscaleKey)
-	if !ok || !bytes.Equal(cached, upscaledPNG) {
-		t.Fatalf("写回缓存未覆盖损坏项：ok=%v len=%d", ok, len(cached))
-	}
+	h.until("写回缓存覆盖损坏项", func() bool {
+		cached, ok := cache.Get(p0.upscaleKey)
+		if !ok {
+			return false
+		}
+		img, err := png.Decode(bytes.NewReader(cached))
+		rgba, isRGBA := img.(*image.RGBA)
+		return err == nil && isRGBA && bytes.Equal(rgba.Pix, upscaled.Pix)
+	})
 }
 
 func TestSettingsUpscaleHiddenWhereUnsupported(t *testing.T) {
@@ -649,7 +662,7 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 
 func TestUpscaleCoreMLReaderModel(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
@@ -718,11 +731,11 @@ func TestUpscaleStripPrioritizesEveryVisiblePage(t *testing.T) {
 type readerGateRunner struct {
 	started chan string
 	allow   chan struct{}
-	output  []byte
+	output  image.Image
 }
 
-func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
-	out := make(map[string][]byte)
+func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
+	out := make(map[string]image.Image)
 	for _, it := range items {
 		select {
 		case g.started <- it.ID:
@@ -743,7 +756,7 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
-	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.runner = gate
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()

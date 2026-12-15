@@ -59,6 +59,18 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
 }
 
+// processImage 把已经解码好的图（超分结果）做成页面位图，不再编码成字节又解开。
+// 平常的样子直接交给 NewBitmap：紧排的 *image.RGBA 它不拷贝，位图与 img 共用像素，之后谁也不能改 img。
+func processImage(img image.Image, look pageLook) shownPage {
+	if look.plain() {
+		bmp := ui.NewBitmap(img)
+		w, h := bmp.Size()
+		return shownPage{bmp, w, h, float32(w) / float32(h)}
+	}
+	out, orig := lookImage(img, look, 1)
+	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}
+}
+
 // lookImage 裁边、套滤镜，再按 EXIF 方向 o 转正；orig 是裁之前、转正后的宽高比。
 // 裁边和滤镜都与方向无关，放在转正前做，转正只搬一次已经裁小的像素。
 func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {

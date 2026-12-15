@@ -629,3 +629,22 @@ func TestPageControlsThroughUI(t *testing.T) {
 		t.Errorf("设置页亮度没存下：%d", b)
 	}
 }
+
+// 超分结果直接以像素做成页面位图，尺寸与原图比例要与先编成 PNG 再走 processPage 的老路一样。
+func TestProcessImageMatchesProcessPage(t *testing.T) {
+	data := marginPNG(t, 200, 300, image.Rect(30, 45, 170, 255))
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, look := range []pageLook{{bright: 100}, {crop: true, bright: 100}, {bright: 70, warm: 20, gray: true}} {
+		want, err := processPage(data, look)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := processImage(img, look)
+		if got.bmp == nil || got.w != want.w || got.h != want.h || got.orig != want.orig {
+			t.Errorf("%+v：像素直出 %d×%d %v，老路 %d×%d %v", look, got.w, got.h, got.orig, want.w, want.h, want.orig)
+		}
+	}
+}

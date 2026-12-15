@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"strings"
 )
 
@@ -28,7 +29,8 @@ type BatchInput struct {
 
 // Runner 抽象超分推理批次执行器，便于测试替换。
 type Runner interface {
-	RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string][]byte, error)
+	// 结果按 ID 给出放大后的整图；全不透明为 *image.RGBA，含透明为 *image.NRGBA。
+	RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string]image.Image, error)
 }
 
 type limitedWriter struct {

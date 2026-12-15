@@ -2,6 +2,7 @@ package upscale
 
 import (
 	"context"
+	"image"
 	"slices"
 	"strconv"
 	"sync"
@@ -16,8 +17,8 @@ type gatedRunner struct {
 	release  chan struct{}
 }
 
-func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
-	out := make(map[string][]byte)
+func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInput) (map[string]image.Image, error) {
+	out := make(map[string]image.Image)
 	for _, it := range items {
 		g.started = append(g.started, it.ID)
 		select {
@@ -25,7 +26,7 @@ func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInpu
 			g.canceled = append(g.canceled, it.ID)
 			return nil, ctx.Err()
 		case <-g.release:
-			out[it.ID] = it.Data
+			out[it.ID] = tagImage(it.Data)
 		}
 	}
 	return out, nil
@@ -33,9 +34,14 @@ func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInpu
 
 func pageJob(key string, priority int, done *[]string) Job {
 	return Job{Key: key, Generation: 1, Priority: priority, Model: ModelWaifu2xV3Art, Data: []byte(key),
-		OnDone: func(out []byte, err error) {
-			*done = append(*done, string(out))
+		OnDone: func(out image.Image, err error) {
+			*done = append(*done, string(out.(*image.Gray).Pix))
 		}}
+}
+
+// tagImage 把输入字节原样放进一张单行灰度图，测试按它认出交付的是哪一页。
+func tagImage(data []byte) image.Image {
+	return &image.Gray{Pix: data, Stride: len(data), Rect: image.Rect(0, 0, len(data), 1)}
 }
 
 func TestSchedulerDeliversEachPreloadBeforeNextFinishes(t *testing.T) {
@@ -173,16 +179,16 @@ func TestSchedulerAtomicDequeueInFlightPrune(t *testing.T) {
 
 type instantRunner struct{ started []string }
 
-func (r *instantRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
-	out := make(map[string][]byte)
+func (r *instantRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string]image.Image, error) {
+	out := make(map[string]image.Image)
 	for _, it := range items {
 		r.started = append(r.started, it.ID)
-		out[it.ID] = it.Data
+		out[it.ID] = tagImage(it.Data)
 	}
 	return out, nil
 }
 
-// 交付（存缓存、解码放大后的页）不占推理：上一页的 OnDone 还没跑完，下一页已经开始推理；
+// 交付（做成位图、存缓存）不占推理：上一页的 OnDone 还没跑完，下一页已经开始推理；
 // 交付仍按完成顺序逐个进行，Close 返回前全部跑完。
 func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -192,7 +198,7 @@ func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
 		var done []string
 		first := pageJob("first", 0, &done)
 		deliver := first.OnDone
-		first.OnDone = func(out []byte, err error) { <-hold; deliver(out, err) }
+		first.OnDone = func(out image.Image, err error) { <-hold; deliver(out, err) }
 		s.Submit(first)
 		synctest.Wait()
 		s.Submit(pageJob("second", 1, &done))
@@ -210,11 +216,11 @@ func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
 
 type sleepRunner struct{ d time.Duration }
 
-func (r sleepRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
+func (r sleepRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) (map[string]image.Image, error) {
 	time.Sleep(r.d)
-	out := make(map[string][]byte)
+	out := make(map[string]image.Image)
 	for _, it := range items {
-		out[it.ID] = it.Data
+		out[it.ID] = tagImage(it.Data)
 	}
 	return out, nil
 }
@@ -227,7 +233,7 @@ func BenchmarkSchedulerPipeline(b *testing.B) {
 		for i := range 8 {
 			wg.Add(1)
 			s.Submit(Job{Key: strconv.Itoa(i), Generation: 1, Priority: i, Model: ModelWaifu2xV3Art, Data: []byte{1},
-				OnDone: func([]byte, error) { time.Sleep(10 * time.Millisecond); wg.Done() }})
+				OnDone: func(image.Image, error) { time.Sleep(10 * time.Millisecond); wg.Done() }})
 		}
 		wg.Wait()
 		s.Close()

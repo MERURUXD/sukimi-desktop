@@ -3,6 +3,8 @@ package upscale
 import (
 	"bytes"
 	"crypto/sha256"
+	"image"
+	"image/png"
 	"os"
 	"testing"
 	"time"
@@ -91,5 +93,44 @@ func TestCacheNilSafe(t *testing.T) {
 	}
 	if c.Usage() != 0 {
 		t.Fatal("nil Cache Usage 应为 0")
+	}
+}
+
+// PutImage 存的是与原来一样的 BestSpeed PNG，读出来能还原同样的像素；旧版写下的条目照样能读。
+func TestCachePutImageStoresPNG(t *testing.T) {
+	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com/"))
+	img := image.NewRGBA(image.Rect(0, 0, 31, 17))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i*13) | 0x0f
+	}
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	if err := c.PutImage("k", img); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := c.Get("k")
+	if !ok {
+		t.Fatal("PutImage 后未命中")
+	}
+	var want bytes.Buffer
+	if err := EncodePNG(&want, img); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want.Bytes()) {
+		t.Fatal("PutImage 存的字节与直接编码的 PNG 不同")
+	}
+	dec, err := png.Decode(bytes.NewReader(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rgba, ok := dec.(*image.RGBA); !ok || !bytes.Equal(rgba.Pix, img.Pix) {
+		t.Fatal("读回的像素不对")
+	}
+	if err := c.PutImage("empty", image.NewRGBA(image.Rect(0, 0, 0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get("empty"); ok {
+		t.Fatal("空图不应写缓存")
 	}
 }

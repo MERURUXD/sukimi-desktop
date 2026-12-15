@@ -8,6 +8,7 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"math"
 
 	_ "golang.org/x/image/webp"
@@ -125,22 +126,18 @@ func buildBlendFilter(tileSize, blendSize int) []float32 {
 	return f
 }
 
-// upscaleDecodedBytes 解码输入字节，经 SeamBlending 分块推理后编码为无损 PNG 返回。
-func upscaleDecodedBytes(ctx context.Context, raw []byte, tp tileParams, runTile tileFunc) ([]byte, error) {
+// upscaleDecoded 解码输入字节，经 SeamBlending 分块推理得到放大后的整图。
+func upscaleDecoded(ctx context.Context, raw []byte, tp tileParams, runTile tileFunc) (image.Image, error) {
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
-	out, err := upscaleWithSeamBlending(ctx, img, tp, runTile)
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, out); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return upscaleWithSeamBlending(ctx, img, tp, runTile)
+}
+
+// EncodePNG 把放大结果编码成无损 PNG（BestSpeed），派生缓存按这个格式存。
+func EncodePNG(w io.Writer, img image.Image) error {
+	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, img)
 }
 
 // upscaleWithSeamBlending 对整图做重叠分块推理与线性边缘融合（兼顾内置裁剪与常规无裁剪 SR 模型）。
