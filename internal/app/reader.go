@@ -655,6 +655,7 @@ func (a *app) readerShift(input bool) {
 		}
 	}
 	a.followRoute()
+	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
