@@ -190,7 +190,9 @@ func (a *app) heroCover(d *detail) ui.Element {
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Background(style.RGBA(0, 0, 0, 0.45)), style.TextColor(style.Hex("#ffffff")),
 			).Children(func() {
-				animIcon(iconZoom, 15, iconAnimOpts{Hovered: hov.Get, Active: cover.Focused, PlayOnMount: true})
+				animIcon(iconZoom, 15, iconAnimOpts{
+					Hovered: hov.Get, Active: cover.Focused, PlayOnMount: true, Color: style.Hex("#ffffff"),
+				})
 			})
 		})
 	})

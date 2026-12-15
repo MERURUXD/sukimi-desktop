@@ -1,9 +1,10 @@
 package app
 
 import (
-	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"image"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -474,16 +475,52 @@ func TestReaderIconsUseSharedMotionAndInk(t *testing.T) {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, line := range bytes.Split(data, []byte("\n")) {
-			if bytes.Contains(line, []byte("ui.Icon(")) && !bytes.Contains(line, []byte("glyph: func() { ui.Icon")) {
-				t.Errorf("%s:%d 仍在直接绘制 ui.Icon；阅读器操作图标须走 barGlyph 或 animIcon，morph 快照除外", path, i+1)
+		var stack []ast.Node
+		ast.Inspect(file, func(node ast.Node) bool {
+			if node == nil {
+				stack = stack[:len(stack)-1]
+				return false
 			}
+			stack = append(stack, node)
+			call, ok := node.(*ast.CallExpr)
+			if ok && isUIconCall(call) && !insideGlyphSnapshot(stack) {
+				t.Errorf("%s 仍在直接绘制 ui.Icon；阅读器操作图标须走 barGlyph、glassGlyph 或 animIcon，morph 快照除外", fset.Position(call.Pos()))
+			}
+			return true
+		})
+	}
+}
+
+func isUIconCall(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Icon" {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "ui"
+}
+
+func insideGlyphSnapshot(stack []ast.Node) bool {
+	for i, node := range stack[:len(stack)-1] {
+		fn, ok := node.(*ast.FuncLit)
+		if !ok || i == 0 {
+			continue
+		}
+		kv, ok := stack[i-1].(*ast.KeyValueExpr)
+		if !ok || kv.Value != fn {
+			continue
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if ok && key.Name == "glyph" {
+			return true
 		}
 	}
+	return false
 }
 
 func inkBackdrop(label string, bg uint8) func() {

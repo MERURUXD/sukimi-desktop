@@ -1012,8 +1012,10 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 			feedLine2(summary, unread > 0)
 			feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
 		})
-		animIcon(iconChevronDown, 22, iconAnimOpts{Hovered: hov.Get, Active: open.Get}).Style(
-			style.Width(22), style.Height(22), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+		animIcon(iconChevronDown, 22, iconAnimOpts{
+			Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+		}).Style(
+			style.Width(22), style.Height(22), style.NoShrink(true),
 			style.Rotate(func() float32 {
 				if open.Get() {
 					return 180

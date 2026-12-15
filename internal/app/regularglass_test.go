@@ -169,7 +169,7 @@ func inkRange(img *image.RGBA, bg uint8) (lo, hi uint8) {
 		if img.Pix[i+3] == 0 {
 			continue
 		}
-		if max(img.Pix[i]-bg, bg-img.Pix[i]) <= 2 {
+		if absInt(int(img.Pix[i])-int(bg)) <= 2 {
 			continue
 		}
 		lo, hi = min(lo, img.Pix[i]), max(hi, img.Pix[i])

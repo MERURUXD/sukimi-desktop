@@ -526,8 +526,10 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 			a.downloadMoreButton("downloads-more-"+key, show, func(more ui.Element) {
 				a.openMenuBelow(more, "downloads-more-"+key, m.CommonItemActions(title), items())
 			})
-			animIcon(iconChevronDown, 18, iconAnimOpts{Hovered: hov.Get, Active: open.Get}).Style(
-				style.Width(18), style.Height(18), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+			animIcon(iconChevronDown, 18, iconAnimOpts{
+				Hovered: hov.Get, Active: open.Get, Color: style.Palette.TextMuted,
+			}).Style(
+				style.Width(18), style.Height(18), style.NoShrink(true),
 				style.Rotate(func() float32 {
 					if open.Get() {
 						return 180

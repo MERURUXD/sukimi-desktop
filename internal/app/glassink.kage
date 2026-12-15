@@ -39,6 +39,7 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 	b := backdropAt(pos)
 	// 高透工具栏下方可能是白页或黑页。整枚图标共用局部中位亮度，笔画本身不随漫画网点逐像素反色。
 	if b.a >= 0.95 {
+		// 黑白在中间亮度处对比度相同；连续混色反而会在中点失去对比度，因此只做一次极性切换。
 		lightBackdrop := step(0.5, localInkLuma())
 		primary := mix(0.965, 0.045, lightBackdrop)
 		muted := mix(0.80, 0.28, lightBackdrop)

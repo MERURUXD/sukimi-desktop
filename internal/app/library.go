@@ -1531,14 +1531,14 @@ func (a *app) libraryTools() (sortW func() float32) {
 	face := func(animated bool) {
 		ui.Show(live(func() bool { return a.shelf.desc }), func() {
 			if animated {
-				animIcon(iconSortDesc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				glassGlyph(iconSortDesc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
 				return
 			}
 			ui.Icon(iconSortDesc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
 		})
 		ui.Show(live(func() bool { return !a.shelf.desc }), func() {
 			if animated {
-				animIcon(iconSortAsc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
+				glassGlyph(iconSortAsc, 15, iconAnimOpts{Hovered: sortHovSig.Get, PlayOnMount: true})
 				return
 			}
 			ui.Icon(iconSortAsc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
