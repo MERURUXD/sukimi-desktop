@@ -35446,3 +35446,15 @@ func ReaderCrossExit() string {
 func (msgs Messages) ReaderCrossExit() string {
 	return Catalog.Format(msgs.locale, "readerCrossExit", nil)
 }
+
+// ReaderBackToDetail says "返回作品详情"
+// in the language the app shows.
+func ReaderBackToDetail() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderBackToDetail() })
+}
+
+// ReaderBackToDetail says "返回作品详情"
+// in the language of msgs.
+func (msgs Messages) ReaderBackToDetail() string {
+	return Catalog.Format(msgs.locale, "readerBackToDetail", nil)
+}

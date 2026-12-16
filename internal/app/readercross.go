@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -51,11 +50,12 @@ type crossing struct {
 	seq    uint64 // 每换一次加一：胶囊据此重新计时
 }
 
-// missed 是后台预取下一话没取到：长条末尾据此给重试，取到或重试前不再自动预取；
-// 分页翻到头时照常再取（joinAppendGo）。
+// missed 是下一话没取到（后台预取，或长条末尾的「继续读」）：长条末尾据此给重试，照 how 再取；
+// 取到或重试前不再自动预取，分页翻到头时照常再取（joinAppendGo）。
 type missed struct {
 	to  step
 	err error
+	how int
 }
 
 // cross 换上这次跨话；换了来源（多来源作品里进了另一个成员）就记下新来源。
@@ -143,7 +143,7 @@ func (a *app) settleCross() {
 		return
 	}
 	r.cross = crossing{}
-	if slices.Contains(r.spread(), len(r.pages)-1) {
+	if r.atLast() {
 		a.pastEnd(a.cfg.autoNext())
 	}
 }
@@ -154,7 +154,7 @@ func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error)
 	r := a.reader
 	switch {
 	case how == joinAppend, how == joinAppendGo && r.mode == "strip":
-		r.miss = missed{s, err}
+		r.miss = missed{s, err, how}
 		return
 	case r.mode == "strip":
 		r.notice = readerLoadMessage(a.messages(), err)

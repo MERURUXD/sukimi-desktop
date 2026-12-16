@@ -3114,5 +3114,6 @@
   },
   "readerCrossContinue": "Continue to {chapter}",
   "readerCrossContinueAny": "Continue",
-  "readerCrossExit": "Exit Reader"
+  "readerCrossExit": "Exit Reader",
+  "readerBackToDetail": "Back to Details"
 }

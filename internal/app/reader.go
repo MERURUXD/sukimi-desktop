@@ -156,6 +156,8 @@ type reader struct {
 	crossSeq uint64
 	ended    map[step]bool
 	miss     missed
+	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
+	edgeEls map[pageKey]ui.Element
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        step
@@ -579,7 +581,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 			}
 			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
-			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
+			if how == joinAppendGo && (!r.atLast() || r.halved() && r.half == 0) {
 				how = joinAppend
 			}
 			left := r.here()
@@ -629,13 +631,21 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			case joinReplace:
 				a.cross(crossing{kind: crossJump, from: left, to: s})
 			}
-			if r.mode == "strip" && how >= joinPrepend {
+			if r.mode == "strip" && how != joinAppend {
 				r.list.ScrollTo(r.index, style.Start)
 			}
 			// 换话、往回翻进上一话是人要的跳转；悄悄接在后面的预取不算操作
 			a.readerShift(how != joinAppend)
 		}
 	})
+}
+
+// atLast 说页表的最后一页正显示着：分页是在这一屏里，长条是露出来了。
+func (r *reader) atLast() bool {
+	if r.mode == "strip" {
+		return r.lastVisible >= len(r.pages)-1
+	}
+	return slices.Contains(r.spread(), len(r.pages)-1)
 }
 
 // shownRange 是正在看的页：分页取当前这一屏，长条取可见的几页。
@@ -1933,14 +1943,28 @@ func (a *app) stripView() {
 				}
 				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
 			})
+			// 分隔与页同宽
+			a.stripEdgeView(at, style.Dynamic(func() style.Attr {
+				epoch.Get()
+				pct := float32(r.stripWidth)
+				if r.viewW > 0 {
+					return style.Width(r.viewW * pct / 100)
+				}
+				return style.Width(style.Percent(pct))
+			}))
 		})
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
 	lst.ObserveInput(act1(func(ev ui.InputEvent) {
+		b := lst.Bounds()
+		at := ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
 		if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
-			b := lst.Bounds()
-			a.openPageMenuAt(c, ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y})
+			a.openPageMenuAt(c, at)
+			return
+		}
+		// 末尾块的按钮自己接点击，不再当成点翻页区
+		if ev.Kind == ui.InputPointerDown && r.onEdgeControls(at) {
 			return
 		}
 		a.stripTap(ev)
