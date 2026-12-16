@@ -707,6 +707,38 @@ func TestStripFinishWaitsForLastImage(t *testing.T) {
 	h.until("滚到真的底再拉，打开完成界面", func() bool { return r.end != nil })
 }
 
+// 多来源作品用长条读，窗口高、长条窄：最上面一行还在第 1 话，预取接上的第 2 话整个露在下面、到了底。第 2 话还没
+// 进路径，也照规划接着取第 3 话，不说到头、不拉开完成界面；拉到第 3 话的底进完成界面，往回的「上一话」是第 2 话，
+// 路径里没漏掉它。
+func TestStripRouteTailNotEnd(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))
+	u.a.cfg.Reading = "strip"
+	u.tt.Resize(float32(testerW), 2400)
+	u.readAt(0, "第1话")
+	r := u.a.reader
+	act(func() { r.stripWidth = stripMin })()
+	u.until("接上第 3 话", func() bool { return len(r.path) == 3 })
+	if first, _ := r.list.Visible(); r.stepOf(r.pages[first]).chapter().name != "第1话" {
+		t.Fatalf("最上面一行该还在第 1 话，才测得到：第 %d 行", first)
+	}
+	u.stripToEnd()
+	u.until("末尾说继续下拉", func() bool { return u.tt.HasText(zh.ReaderEndPull()) })
+	u.stripToEnd()
+	u.pullDown()
+	u.until("完成界面说的是第 3 话", func() bool { return r.end != nil && u.tt.HasText("潮汐 · 第3话") })
+	u.tt.Key(0, ui.KeyPageUp)
+	u.until("回到最后一页", func() bool { return r.end == nil })
+	// 窗口改矮、滚到底，最上面一行才进第 3 话
+	u.tt.Resize(float32(testerW), 700)
+	u.stripToEnd()
+	u.until("最上面一行在第 3 话", func() bool { return r.here().chapter().name == "第3话" })
+	u.tt.Key(0, ui.KeyBracketLeft)
+	u.until("上一话是第 2 话", func() bool {
+		s := r.here()
+		return s.d.m.id == u.ids[0] && s.chapter().name == "第2话" && len(r.fetching) == 0
+	})
+}
+
 // 长条往下拉进了完成界面，又把窗口拉高：底下的长条跟着重排，最上面一行往前挪了，可完成界面盖着页面，不记进度。
 func TestStripFinishKeepsProgressOnResize(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")

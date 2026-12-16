@@ -168,11 +168,12 @@ func (rt *route) versions(s step) []workch.Step {
 // duplicate 说这一话在本次阅读里标成了重复：不写进度（读到的页、读完都不记）。
 func (r *reader) duplicate(id int) bool { return r.rt != nil && r.rt.dupes[id] }
 
-// onward 是从 s 往后读的打算：多来源按路径规划，单来源是同一部里的下一话。这部到头了而作品有几个来源
-// 还不清楚（归属在查、没查成，或刚查到有几个、路径还没开始）时不说到头：别的来源可能接得上，同 plan 里没载入的成员。
+// onward 是从 s 往后读的打算：多来源按读到 s 时的路径（routeAt）规划，单来源是同一部里的下一话。这部到头了而作品
+// 有几个来源还不清楚（归属在查、没查成，或刚查到有几个、路径还没开始）时不说到头：别的来源可能接得上，同 plan 里没载入的成员。
 func (r *reader) onward(s step) onward {
 	if r.rt != nil {
-		return r.rt.plan(r.rt.path, s)
+		p, _ := r.routeAt(s)
+		return r.rt.plan(p, s)
 	}
 	if to, ok := s.beside(1); ok {
 		return onward{kind: onGo, to: to}
@@ -213,35 +214,57 @@ func (a *app) startRoute() {
 	r.pages = slices.DeleteFunc(r.pages, func(p page) bool { return p.step > k })
 }
 
-// followRoute 在读到页表里的一话时把它记进路径：顺着读进预取接上的下一话、往回翻进接在前面的一话都按规划
-// 进入，换了来源就在顶栏说。
+// followRoute 在读到页表里的一话时把它记进路径（routeAt），换了来源就在顶栏说。
 func (a *app) followRoute() {
 	r := a.reader
 	if r.rt == nil {
 		a.startRoute()
 		return
 	}
-	rt, s := r.rt, r.here()
-	if rt.has(s) {
-		return
+	s := r.here()
+	p, n := r.routeAt(s)
+	r.rt.path = p
+	if n.Kind == workch.Go || n.Kind == workch.GoNotice {
+		a.setHint(hintOf(s, n))
 	}
-	u := rt.unified()
+}
+
+// routeAt 是读到页表里的 s 时的路径。路径只记读到过的话，可页表里还没读到的也要能往后规划：长条窗口高时，
+// 最上面一行还在前一话，预取接上的整话已经露在下面、到了底；照读到它时会怎样进入来规划，不当成路径外的一话说到头。
+//
+// 已在路径上的、不在页表里的照旧。接在后面的，从页表里它之前最近的、路径上有的那一话起，一话话按规划进入；
+// 接在前面的（往回翻进上一话）按规划往回进入；规划不认的（预取之后统一结果变了）读者已经读到了，照实记成读者选的。
+// n 是按规划往后进入 s 的那一步，换了来源时顶栏据此提示；不是这样进入的为空。
+func (r *reader) routeAt(s step) (workch.Path, workch.Next) {
+	rt := r.rt
+	p, u := rt.path, rt.unified()
 	k := slices.Index(r.path, s)
-	if k > 0 {
-		if n := workch.PlanNext(u, rt.path, ref(r.path[k-1])); (n.Kind == workch.Go || n.Kind == workch.GoNotice) && n.Step.Ref == ref(s) {
-			rt.path = rt.path.Enter(u, n.Step)
-			a.setHint(hintOf(s, n))
-			return
-		}
+	if k < 0 || rt.has(s) {
+		return p, workch.Next{}
 	}
-	if k >= 0 && k+1 < len(r.path) {
-		if st, ok := workch.PlanPrev(u, rt.path, ref(r.path[k+1])); ok && st.Ref == ref(s) {
-			rt.path = rt.path.Enter(u, st)
-			return
-		}
+	j := k - 1
+	for j >= 0 && !rt.has(r.path[j]) {
+		j--
 	}
-	// 规划已经不认这一话（预取之后统一结果变了）：读者已经在读它，照实记下
-	rt.path = rt.path.Enter(u, workch.Step{Ref: ref(s), Via: workch.User})
+	if j < 0 {
+		if k+1 < len(r.path) {
+			if st, ok := workch.PlanPrev(u, p, ref(r.path[k+1])); ok && st.Ref == ref(s) {
+				return p.Enter(u, st), workch.Next{}
+			}
+		}
+		return p.Enter(u, workch.Step{Ref: ref(s), Via: workch.User}), workch.Next{}
+	}
+	var n workch.Next
+	for i := j + 1; i <= k; i++ {
+		at := ref(r.path[i])
+		if n = workch.PlanNext(u, p, ref(r.path[i-1])); (n.Kind == workch.Go || n.Kind == workch.GoNotice) && n.Step.Ref == at {
+			p = p.Enter(u, n.Step)
+			continue
+		}
+		n = workch.Next{}
+		p = p.Enter(u, workch.Step{Ref: at, Via: workch.User})
+	}
+	return p, n
 }
 
 // rerouted 是换话请求到了时要换上的路径与提示。
