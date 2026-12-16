@@ -419,7 +419,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 	render := func(ft float32) *image.RGBA {
 		tt := ui.NewTester(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#0b0b0d"))).Draw(func(p *ui.Painter, box ui.Rect) {
-				paintFlowShader(p, box, pal, ft, 0.6)
+				paintFlowShader(p, box, pal, flowFrame{time: ft, alpha: 0.6})
 			})
 		}, float32(120), float32(80))
 		tt.Frame()

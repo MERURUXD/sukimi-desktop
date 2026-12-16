@@ -86,15 +86,7 @@ type detail struct {
 	unreadUntil time.Time
 	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
 	flowAt      time.Time // 上一帧时间戳，暂停时清零
-	flowImg     *image.RGBA
-	flowBmp     *ui.Bitmap
-	flowKey     flowCacheKey
-}
-
-type flowCacheKey struct {
-	pal flowPalette
-	t   float32
-	asp float32
+	flow        flowCanvas
 }
 
 type detailReadAction uint8
@@ -211,6 +203,7 @@ func (a *app) showDetail(m *manga) *detail {
 		a.say(a.messages().DetailLibraryUpdating())
 		return nil
 	}
+	a.detailExit = nil
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
 	a.detail.cancelWorkDetail()
@@ -303,6 +296,9 @@ func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
+		if a.section == d.host() {
+			a.startDetailExit(d)
+		}
 		a.detail = nil
 		d.cancelWorkDetail()
 		a.persistDetail(d)
@@ -616,9 +612,7 @@ func (a *app) detailBackdrop(h float32) {
 				}),
 			)
 			box.Children(func() {
-				clear := t.Background
-				clear.A = 0
-				alpha := pickAlpha(t.Dark, 0.6, 0.5)
+				alpha := detailFlowAlpha(t)
 				reduce := kitPrefs().ReduceMotion
 				fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
 				ui.Show(live(func() bool { return d.m.palette.ok }), func() {
@@ -636,12 +630,20 @@ func (a *app) detailBackdrop(h float32) {
 						} else {
 							d.flowAt = time.Time{}
 						}
-						in := float32(1)
-						if k := float32(now.Sub(d.opened)) / float32(riseDuration); !reduce && !d.opened.IsZero() && k < 1 {
-							in = flightEase(max(k, 0))
+						raw := float32(1)
+						if k := float32(now.Sub(d.opened)) / float32(detailBackdropEnter); !reduce && !d.opened.IsZero() && k < 1 {
+							raw = max(k, 0)
 							p.AnimationFrame()
 						}
-						paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha*in)
+						frame := flowFrame{
+							time:  float32(d.flowTime),
+							alpha: alpha * min(raw/0.18, 1),
+							fade:  detailFlowFade(t),
+						}
+						if raw < 1 {
+							frame.reveal = backdropEnterReveal(d.heroEl.Bounds(), rect, raw)
+						}
+						paintFlow(p, rect, &d.flow, d.m.palette, frame)
 					})
 					// 停住后不再自己要帧，条件变回来时重画一次接上
 					ui.Effect(func() {
@@ -662,11 +664,13 @@ func (a *app) detailBackdrop(h float32) {
 							style.Opacity(alpha), style.Blur(90),
 						)
 					})
+					clear := t.Background
+					clear.A = 0
+					ui.Box().Style(fill, ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: clear, At: 0.05},
+						{Color: t.Background, At: 0.72},
+					}}))
 				})
-				ui.Box().Style(fill, ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-					{Color: clear, At: 0.05},
-					{Color: t.Background, At: 0.72},
-				}}))
 			})
 		})
 	})
@@ -677,30 +681,29 @@ const (
 	flowCPUH = 40
 )
 
-func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime, alpha float32) {
-	if box.W <= 0 || box.H <= 0 || alpha <= 0 {
+func paintFlow(p *ui.Painter, box ui.Rect, canvas *flowCanvas, pal flowPalette, frame flowFrame) {
+	if box.W <= 0 || box.H <= 0 || frame.alpha <= 0 {
 		return
 	}
 	if p.Accelerated() || flowShaderOnCPU {
-		paintFlowShader(p, box, pal, flowTime, alpha)
+		paintFlowShader(p, box, pal, frame)
 		return
 	}
 	asp := box.W / box.H
-	key := flowCacheKey{pal: pal, t: flowTime, asp: asp}
-	if d.flowBmp == nil || d.flowKey != key {
-		if d.flowImg == nil {
-			d.flowImg = image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
+	key := flowCacheKey{pal: pal, frame: frame, asp: asp}
+	if canvas.bmp == nil || canvas.key != key {
+		if canvas.img == nil {
+			canvas.img = image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
 		}
-		paintFlowCPU(d.flowImg, pal, flowTime, asp)
-		if d.flowBmp == nil {
-			d.flowBmp = ui.NewBitmap(d.flowImg)
+		paintFlowCPUFrame(canvas.img, pal, frame, asp, box.W, box.H)
+		if canvas.bmp == nil {
+			canvas.bmp = ui.NewBitmap(canvas.img)
 		} else {
-			d.flowBmp.Update(d.flowImg)
+			canvas.bmp.Update(canvas.img)
 		}
-		d.flowKey = key
+		canvas.key = key
 	}
-	tint := style.RGBA(255, 255, 255, min(max(alpha, 0), 1))
-	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
+	p.ImageRegion(canvas.bmp, ui.Rect{}, box)
 }
 
 func (a *app) detailInfo(d *detail, shape heroShape) {

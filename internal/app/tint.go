@@ -326,17 +326,27 @@ func flowCenters(flowTime, asp float32) (p01, p23 [4]float32) {
 
 // 无 GPU 时的 CPU 回退，公式需与 flowShader 保持一致。
 func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
+	paintFlowCPUFrame(img, pal, flowFrame{time: flowTime, alpha: 1}, asp, asp, 1)
+}
+
+func paintFlowCPUFrame(img *image.RGBA, pal flowPalette, frame flowFrame, asp, boxW, boxH float32) {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if w <= 0 || h <= 0 {
 		return
 	}
-	t := float64(flowTime) * 0.26
-	p01, p23 := flowCenters(flowTime, asp)
+	t := float64(frame.time) * 0.26
+	p01, p23 := flowCenters(frame.time, asp)
 	px := [4]float64{float64(p01[0]), float64(p01[2]), float64(p23[0]), float64(p23[2])}
 	py := [4]float64{float64(p01[1]), float64(p01[3]), float64(p23[1]), float64(p23[3])}
 	for iy := range h {
 		yNorm := (0.5 - (float64(iy)+0.5)/float64(h))
+		fade := float32(0)
+		if frame.fade.on {
+			fade = clamp01((float32(iy)+0.5)/float32(h) - frame.fade.start)
+			fade /= max(frame.fade.end-frame.fade.start, 0.0001)
+			fade = clamp01(fade)
+		}
 		for ix := range w {
 			xNorm := (((float64(ix)+0.5)/float64(w) - 0.5) * float64(asp))
 			qx := xNorm + 0.16*(math.Sin(yNorm*2.1+t*1.3)+math.Sin(yNorm*3.7-t*0.9+xNorm))
@@ -351,11 +361,24 @@ func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 				cb += float64(pal.colors[i][2]) * wi
 				wSum += wi
 			}
+			coverage := float32(1)
+			if frame.reveal.radius > 0 {
+				x := (float32(ix)+0.5)/float32(w)*boxW - frame.reveal.cx
+				y := (float32(iy)+0.5)/float32(h)*boxH - frame.reveal.cy
+				dist := float32(math.Hypot(float64(x), float64(y)))
+				edge := max(frame.reveal.radius-max(frame.reveal.feather, 0.001), 0)
+				coverage = 1 - morphSmoothstep(edge, frame.reveal.radius, dist)
+			}
+			alpha := clamp01(frame.alpha)
+			opacity := (alpha*(1-fade) + fade) * coverage
 			off := img.PixOffset(b.Min.X+ix, b.Min.Y+iy)
-			img.Pix[off+0] = uint8(min(max(cr/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+1] = uint8(min(max(cg/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+2] = uint8(min(max(cb/wSum, 0), 1)*255 + 0.5)
-			img.Pix[off+3] = 255
+			r := (clamp01(float32(cr/wSum))*alpha*(1-fade) + frame.fade.bg[0]*fade) * coverage
+			g := (clamp01(float32(cg/wSum))*alpha*(1-fade) + frame.fade.bg[1]*fade) * coverage
+			bl := (clamp01(float32(cb/wSum))*alpha*(1-fade) + frame.fade.bg[2]*fade) * coverage
+			img.Pix[off+0] = uint8(r*255 + 0.5)
+			img.Pix[off+1] = uint8(g*255 + 0.5)
+			img.Pix[off+2] = uint8(bl*255 + 0.5)
+			img.Pix[off+3] = uint8(opacity*255 + 0.5)
 		}
 	}
 }
@@ -375,6 +398,9 @@ var P01 vec4
 var P23 vec4
 var Time float
 var Alpha float
+var Reveal vec4
+var Fade vec4
+var Bg vec3
 
 func hash(p vec2) float {
 	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
@@ -405,15 +431,34 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 	col += (hash(dst.xy+fract(Time)*61.0) - 0.5) * (2.0 / 255.0)
 	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	alpha := clamp(Alpha, 0.0, 1.0)
+
+	fade := 0.0
+	if Fade.z > 0.5 {
+		y := pos.y / max(sz.y, 1.0)
+		fade = clamp((y-Fade.x) / max(Fade.y-Fade.x, 0.0001), 0.0, 1.0)
+	}
+	col = col*alpha*(1.0-fade) + Bg*fade
+	a := alpha*(1.0-fade) + fade
+	if Reveal.z > 0.0 {
+		edge := max(Reveal.z-max(Reveal.w, 0.001), 0.0)
+		coverage := 1.0 - smoothstep(edge, Reveal.z, distance(pos, Reveal.xy))
+		col = col * coverage
+		a = a * coverage
+	}
+	return vec4(col, a)
 }
 `)
 
-func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime, alpha float32) {
-	if box.W <= 0 || box.H <= 0 || alpha <= 0 {
+func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, frame flowFrame) {
+	if box.W <= 0 || box.H <= 0 || frame.alpha <= 0 {
 		return
 	}
-	p01, p23 := flowCenters(flowTime, box.W/box.H)
+	p01, p23 := flowCenters(frame.time, box.W/box.H)
+	fadeOn := float32(0)
+	if frame.fade.on {
+		fadeOn = 1
+	}
 	opts := shader.Options{
 		Uniforms: map[string]any{
 			"C0":    pal.colors[0][:],
@@ -423,8 +468,13 @@ func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime, alph
 			"K":     pal.weights[:],
 			"P01":   p01[:],
 			"P23":   p23[:],
-			"Time":  flowTime,
-			"Alpha": alpha,
+			"Time":  frame.time,
+			"Alpha": frame.alpha,
+			"Reveal": []float32{
+				frame.reveal.cx, frame.reveal.cy, frame.reveal.radius, frame.reveal.feather,
+			},
+			"Fade": []float32{frame.fade.start, frame.fade.end, fadeOn, 0},
+			"Bg":   frame.fade.bg[:],
 		},
 	}
 	if len(glassTestClips) > 0 {

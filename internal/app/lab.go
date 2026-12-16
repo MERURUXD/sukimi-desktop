@@ -555,7 +555,7 @@ func (l *labState) backdropLayer() {
 			box.Draw(func(p *ui.Painter, r ui.Rect) {
 				t := ft.Peek()
 				if p.Accelerated() || flowShaderOnCPU {
-					paintFlowShader(p, r, l.samplePal, t, 1)
+					paintFlowShader(p, r, l.samplePal, flowFrame{time: t, alpha: 1})
 					return
 				}
 				img := image.NewRGBA(image.Rect(0, 0, 192, 120))
