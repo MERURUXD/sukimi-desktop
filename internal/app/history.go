@@ -26,21 +26,22 @@ type read struct {
 }
 
 type history struct {
-	rows    []read // 按服务端返回倒序（含已隐藏项）
-	more    bool
-	next    string // 下一页的游标
-	loading bool
-	err     catalogError
-	gen     int
-	seg     int
-	query   string
-	list    legacyListState
-	lines   []feedLine
-	bar     pageBar
-	search  ui.Element
-	opening int
-	hiding  bool
-	stale   bool
+	rows        []read // 按服务端返回倒序（含已隐藏项）
+	more        bool
+	next        string // 下一页的游标
+	loading     bool
+	err         catalogError
+	gen         int
+	seg         int
+	query       string
+	list        legacyListState
+	lines       []feedLine
+	bar         pageBar
+	search      ui.Element
+	opening     int
+	hiding      bool
+	pendingUndo []int
+	stale       bool
 
 	rev   int
 	built historyBuild

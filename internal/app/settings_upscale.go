@@ -165,6 +165,16 @@ func (a *app) upscalePluginAvailable() bool {
 	return a.upscalePluginRoot() != "" || (a.upscale.manager != nil && !a.upscale.autoManager)
 }
 
+func (a *app) readerEnhanceHint(m locales.Messages) string {
+	if !upscaleSupported || !a.upscalePluginAvailable() {
+		return m.SettingsReaderEnhanceHint()
+	}
+	if upscale.HasInstalled(a.upscaleInstalled()) {
+		return m.SettingsReaderEnhanceHintReady()
+	}
+	return m.SettingsReaderEnhanceHintInstall()
+}
+
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
 	switch id {
 	case upscale.EngineCoreML:

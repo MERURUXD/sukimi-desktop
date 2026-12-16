@@ -220,7 +220,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 			case deleting:
 				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
 				softButton(msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(act(a.cancelCategoryDeletion))
-				settingsSolidButton("settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
+				kitButton(msgs.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-category-delete-confirm").OnClick(act(a.confirmCategoryDeletion))
 			case pos >= 0 && d.renameID == id:
 				cancel := act(func() { d.renameID, d.renameSent = 0, false })
 				save := act(func() {
@@ -245,6 +245,10 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 					meta += msgs.SettingsWebShelfSuffix()
 				case !inc:
 					meta += msgs.SettingsNoUpdateSuffix()
+				case k.includeInUpdate == backend.InclusionInclude:
+					meta += " · " + msgs.SettingsCategoryUpdateIncluded()
+				default:
+					meta += " · " + msgs.SettingsCategoryUpdateDefault()
 				}
 				rowText(name, meta, style.Palette.TextMuted)
 				if pos < 0 {
@@ -451,7 +455,7 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 			if removing {
 				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
 				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(act(a.cancelExtensionStoreRemoval))
-				settingsSolidButton("settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
+				kitButton(m.SettingsRemove(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: busy}).Key("settings-extension-remove-confirm").OnClick(act(a.confirmExtensionStoreRemoval))
 				return
 			}
 			if change != nil {

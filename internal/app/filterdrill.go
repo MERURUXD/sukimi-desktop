@@ -216,8 +216,8 @@ func filterLevelHead(m locales.Messages, lv filterLevel, parent string, back fun
 
 // filterCaption 是一级里一组控件上的小标题，也用作说明行。
 func filterCaption(text string) ui.Element {
-	return ui.Text(text).Style(style.Height(filterCapH), style.Padding(0, menuRowX), style.FontSize(fontSmall),
-		style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Align(style.Center))
+	return glassText(text).Style(style.Height(filterCapH), style.Padding(0, menuRowX), style.FontSize(fontSmall),
+		style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.SingleLine(true), style.Align(style.Center))
 }
 
 func filterGap() { ui.Box().Style(style.Height(filterGapH), style.NoShrink(true)) }
@@ -357,7 +357,7 @@ func filterTriRow(key any, label, count string, state func() chipState, spoken f
 			}))
 		if count != "" {
 			ui.Text(count).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true),
-				style.TextColor(style.Palette.TextMuted))
+				style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 		}
 	})
 	return b

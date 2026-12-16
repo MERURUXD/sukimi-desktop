@@ -496,30 +496,32 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 			if k.section != backend.DownloadQueued {
 				return
 			}
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(live(func() string {
-					if d := cur(); d != nil {
-						return d.name
-					}
-					return ""
-				})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				ui.Text(live(func() string {
-					if d := cur(); d != nil {
-						return q.note(d, m)
-					}
-					return ""
-				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			})
-			ui.Show(live(func() bool {
-				d := cur()
-				return d != nil && d.state == backend.DownloadDownloading
-			}), func() {
-				dlBar(q, t, live(func() float64 {
-					if d := cur(); d != nil {
-						return d.progress
-					}
-					return 0
-				}))
+			ui.Show(live(func() bool { return !open.Get() }), func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(live(func() string {
+						if d := cur(); d != nil {
+							return d.name
+						}
+						return ""
+					})).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					ui.Text(live(func() string {
+						if d := cur(); d != nil {
+							return q.note(d, m)
+						}
+						return ""
+					})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				})
+				ui.Show(live(func() bool {
+					d := cur()
+					return d != nil && d.state == backend.DownloadDownloading
+				}), func() {
+					dlBar(q, t, live(func() float64 {
+						if d := cur(); d != nil {
+							return d.progress
+						}
+						return 0
+					}))
+				})
 			})
 		})
 		ui.Row().Style(style.Width(dlActionsW), style.NoShrink(true), style.Gap(4), style.Align(style.Center), style.Justify(style.End)).Children(func() {
@@ -716,37 +718,46 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			cover := ui.Box().Style(style.Width(look.coverW), style.Height(look.coverH), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
 			cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
 		}
+		nameText := live(func() string {
+			d := cur()
+			if d == nil {
+				return ""
+			}
+			if q.opening == chapter {
+				return m.DownloadsOpening()
+			}
+			return d.name
+		})
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(dlTitleMax), style.Gap(3)).Children(func() {
 			if !sub {
 				ui.Text(d.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+				return
 			}
-			name := ui.Text(live(func() string {
-				d := cur()
-				if d == nil {
-					return ""
-				}
-				if q.opening == chapter {
-					return m.DownloadsOpening()
-				}
-				return d.name
-			})).Style(style.SingleLine(true))
-			if sub {
-				name.Style(style.FontSize(fontBody))
-			} else {
-				name.Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-			}
+			ui.Text(nameText).Style(style.FontSize(fontBody), style.SingleLine(true))
 		})
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7), style.Align(style.End)).Children(func() {
+		statusCol := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(dlStatusW), style.Gap(7))
+		if sub {
+			statusCol.Style(style.Align(style.End))
+		}
+		statusCol.Children(func() {
 			fg := style.Palette.TextMuted
 			if d.state == backend.DownloadFailed {
 				fg = errText(t)
 			}
-			ui.Text(live(func() string {
+			noteText := live(func() string {
 				if x := cur(); x != nil {
 					return q.note(x, m)
 				}
 				return ""
-			})).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true))
+			})
+			if !sub {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(nameText).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					ui.Text(noteText).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				})
+			} else {
+				ui.Text(noteText).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true))
+			}
 			// 排队的不画空进度条，进度只给正在下的那话
 			ui.Show(live(func() bool {
 				x := cur()

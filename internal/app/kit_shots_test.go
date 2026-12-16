@@ -52,25 +52,44 @@ func TestKitDesignShots(t *testing.T) {
 		setGlassStyle(savedStyle)
 		setKitPrefsOverride(kitPrefsOverride{})
 	})
-	setGlassStyle(glassLiquid)
 
-	for _, sc := range kitShotCases() {
-		for _, dark := range sc.themes {
-			name := sc.name + "-" + pickString(dark, "dark", "light")
-			if !want(name) {
-				continue
+	passes := []struct {
+		name  string
+		style glassStyle
+		sub   string
+	}{
+		{name: "regular", style: glassRegular, sub: ""},
+		{name: "liquid", style: glassLiquid, sub: "liquid"},
+	}
+	for _, pass := range passes {
+		t.Run(pass.name, func(t *testing.T) {
+			outDir := dir
+			if pass.sub != "" {
+				outDir = filepath.Join(dir, pass.sub)
+				if err := os.MkdirAll(outDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
 			}
-			var img image.Image
-			switch {
-			case sc.cells != nil:
-				img = kitStateMatrix(t, sc, dark)
-			case sc.film != "":
-				img = kitFilmstrip(t, sc, dark)
-			default:
-				img = kitScene(t, sc, dark)
+			setGlassStyle(pass.style)
+			for _, sc := range kitShotCases() {
+				for _, dark := range sc.themes {
+					name := sc.name + "-" + pickString(dark, "dark", "light")
+					if !want(name) {
+						continue
+					}
+					var img image.Image
+					switch {
+					case sc.cells != nil:
+						img = kitStateMatrix(t, sc, dark)
+					case sc.film != "":
+						img = kitFilmstrip(t, sc, dark)
+					default:
+						img = kitScene(t, sc, dark)
+					}
+					writePNG(t, filepath.Join(outDir, name+".png"), img)
+				}
 			}
-			writePNG(t, filepath.Join(dir, name+".png"), img)
-		}
+		})
 	}
 }
 
@@ -270,7 +289,9 @@ func kitStageView(l *labState, dark bool, body func(l *labState)) func() {
 
 func newKitStage(t *testing.T, sc kitShotCase, dark bool, scale float32) (*ui.Tester, *labState) {
 	t.Helper()
+	material := glassStyleNow
 	l := newLabState(func(fn func()) { fn() })
+	setGlassStyle(material)
 	t.Cleanup(func() { l.host.stop() })
 	l.backdropIdx = int(sc.bg)
 	tt := ui.NewTester(kitStageView(l, dark, sc.body), float32(sc.w), float32(sc.h))

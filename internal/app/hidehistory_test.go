@@ -82,3 +82,57 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveHistoryShowsCountToastAndUndoRestoresBatchOnly(t *testing.T) {
+	h := historyHarness(t, func(f *apitest.Server) {
+		// 预先隐藏作品 3 的记录，验证后续批次的撤销只恢复本批次。
+		f.Hidden = map[int]int64{apitest.ChapterID(3, 1): time.Now().Unix()}
+	})
+	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m2:2002"}) {
+		t.Fatalf("初始历史列表不对：%v", got)
+	}
+	removeHistoryRow(t, h, "虚构作品 1")
+	h.until("显示批量隐藏提示", func() bool {
+		return h.shownText(zh.HistoryHiddenCount(2)) != "" && h.tt.HasText(zh.SettingsUndo())
+	})
+	if got := historyShown(h); !slices.Equal(got, []string{"m2:2002"}) {
+		t.Fatalf("隐藏后列表不对：%v", got)
+	}
+	h.click(zh.SettingsUndo())
+	h.until("撤销恢复本批次", func() bool {
+		return slices.Equal(historyShown(h), []string{"m1:1002", "m2:2002"}) && !h.a.history.loading && !h.a.busy
+	})
+	if h.fake.Hidden[apitest.ChapterID(3, 1)] == 0 {
+		t.Fatal("撤销把之前已隐藏的其他记录也恢复了")
+	}
+	if h.fake.Hidden[apitest.ChapterID(1, 1)] != 0 || h.fake.Hidden[apitest.ChapterID(1, 2)] != 0 {
+		t.Fatal("本批次的隐藏标记没有清零")
+	}
+}
+
+func TestRemoveHistoryToastExpiresAfterTimeout(t *testing.T) {
+	h := historyHarness(t, nil)
+	removeHistoryRow(t, h, "虚构作品 1")
+	h.until("显示批量隐藏提示", func() bool {
+		return h.shownText(zh.HistoryHiddenCount(2)) != ""
+	})
+	h.tt.Advance(undoLife + time.Second)
+	if h.shownText(zh.HistoryHiddenCount(2)) != "" {
+		t.Fatal("限时撤销提示到期后没有收起")
+	}
+}
+
+func TestUndoHistoryDuringSecondHide(t *testing.T) {
+	h := historyHarness(t, nil)
+	removeHistoryRow(t, h, "虚构作品 1")
+	h.until("第一次移除完成", func() bool { return !h.a.history.loading && !h.a.busy && h.tt.HasText(zh.SettingsUndo()) })
+	release := h.fake.Hold("HideHistory")
+	defer release()
+	removeHistoryRow(t, h, "虚构作品 2")
+	h.until("第二次移除在途", func() bool { n, _ := h.fake.Held("HideHistory"); return n == 1 })
+	h.click(zh.SettingsUndo())
+	release()
+	h.until("只恢复第一批", func() bool {
+		return !h.a.history.hiding && !h.a.history.loading && slices.Equal(historyShown(h), []string{"m1:1002", "m3:3001"})
+	})
+}

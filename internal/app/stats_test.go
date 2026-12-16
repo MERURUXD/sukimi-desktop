@@ -519,3 +519,29 @@ func TestStatsCalLayerKeepsBothCopies(t *testing.T) {
 		}
 	}
 }
+
+func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 5, 3
+	h.fake.Now = testerNow(h.tt)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 2 })
+	h.click(zh.NavStats())
+	h.until("统计页", h.readStatsLoaded)
+	if h.a.stats.timed {
+		t.Fatal("expected untimed server")
+	}
+	if !h.tt.HasText(zh.StatsUntimedServer()) {
+		t.Fatal("expected StatsUntimedServer note")
+	}
+	p := h.a.stats
+	act(func() { h.a.setStatsRange(p, readstats.All) })()
+	h.until("全部统计", h.readStatsLoaded)
+	first := p.book.First()
+	h.until("统计起始月份", func() bool { return h.tt.HasText(zh.StatsSince(first.Year(), int(first.Month()))) })
+	for _, hidden := range []string{zh.StatsFigDuration(), zh.StatsFigPages(), zh.StatsFigSpeed()} {
+		if h.tt.HasText(hidden) {
+			t.Errorf("untimed stats overview should collapse placeholder column %q", hidden)
+		}
+	}
+}

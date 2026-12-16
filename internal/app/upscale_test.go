@@ -1603,3 +1603,19 @@ func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderEnhanceHintCopy(t *testing.T) {
+	a := &app{}
+	prev := upscaleSupported
+	defer func() { upscaleSupported = prev }()
+
+	upscaleSupported = false
+	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHint() {
+		t.Errorf("unsupported hint = %q", got)
+	}
+
+	upscaleSupported = true
+	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHint() {
+		t.Errorf("no-plugin-dir hint = %q", got)
+	}
+}

@@ -540,7 +540,11 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				ratingTag(m, s.rating)
 			})
-			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
+			lang := languageName(m, langGroup(s.lang))
+			sub := m.BrowseSourceSubtitle(lang, s.ext)
+			if s.ext == "" || strings.EqualFold(strings.TrimSpace(s.ext), strings.TrimSpace(s.name)) {
+				sub = lang
+			}
 			if s.local() {
 				sub = m.BrowseLocalSource()
 			}
@@ -761,11 +765,20 @@ func (a *app) browseTools(b *browse) {
 	// 条件不变就不重建，打字时输入框和焦点都留着
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
-		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-			OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
-		ui.Show(live(a.canUploadExtension), func() {
-			iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-				Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+		win := c.Size()
+		ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
+			button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
+				opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
+				if compact {
+					return kitIconButton(label, icon, opts)
+				}
+				opts.Icon = icon
+				return kitButton(label, opts)
+			}
+			button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+			ui.Show(live(a.canUploadExtension), func() {
+				button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
+			})
 		})
 	})
 }

@@ -51,56 +51,70 @@ func (a *app) categorySheetView() {
 				touch()
 			}
 		})
-		openDialog(&sh.open, func(backdrop, panel ui.Element) {
-			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(s.Width(440), s.MaxHeight(560), s.Padding(20, 12, 20, 12), s.Radius(sheetR))).Label(sh.title)
-			sheetHead(sh.title, act(func() { sh.open = false }))
-			ui.Box().Style(s.Height(12))
-			ui.Show(live(func() bool { return len(a.libraryCategoryChoices(sh.ids)) == 0 }), func() {
-				ui.Text(m.LibraryNoCustomCategories()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.Margin(0, rowPadX))
-			})
-			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Label(m.LibraryCategories()).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
-						choices := a.libraryCategoryChoices(sh.ids)
-						w := a.categoryWrite
-						for _, k := range choices {
-							a.categoryRow(sh, k, w.pending && w.id == k.id)
-						}
+		close := act(func() { sh.open = false })
+		openSheet(&sh.open, sheetSpec{
+			label:     sh.title,
+			width:     440,
+			maxHeight: 560,
+			header: sheetHeaderSpec{
+				title:      sh.title,
+				closeLabel: m.LibraryCloseSheet(),
+			},
+			onClose: close,
+			body: func() {
+				ui.Box().Style(s.Height(12))
+				ui.Show(live(func() bool { return len(a.libraryCategoryChoices(sh.ids)) == 0 }), func() {
+					ui.Text(m.LibraryNoCustomCategories()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.Margin(0, rowPadX))
+				})
+				ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+					ui.Column().Style(s.Gap(2)).Label(m.LibraryCategories()).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							choices := a.libraryCategoryChoices(sh.ids)
+							w := a.categoryWrite
+							for _, k := range choices {
+								a.categoryRow(sh, k, w.pending && w.id == k.id)
+							}
+						})
 					})
 				})
-			})
-			ui.Show(live(func() bool { return a.categoryWrite.failed }), func() {
-				ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(12, 8, 0, 8)).Children(func() {
-					ui.Text(live(func() string {
-						name := ""
-						for _, k := range a.libraryCategoryChoices(sh.ids) {
-							if k.id == a.categoryWrite.id {
-								name = k.name
+				ui.Show(live(func() bool { return a.categoryWrite.failed }), func() {
+					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(12, 8, 0, 8)).Children(func() {
+						ui.Text(live(func() string {
+							name := ""
+							for _, k := range a.libraryCategoryChoices(sh.ids) {
+								if k.id == a.categoryWrite.id {
+									name = k.name
+								}
 							}
+							return m.LibraryCategoryChangeFailed(name)
+						})).Style(s.FontSize(fontBody), s.TextColor(errText(t)), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						linkButton(m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, a.categoryWrite.id, a.categoryWrite.add) })
+					})
+				})
+			},
+			leftFooter: []sheetAction{
+				{
+					key:        "manage",
+					label:      m.LibraryManageCategoriesEllipsis(),
+					accessible: m.LibraryManageCategories(),
+					kind:       sheetActionLink,
+					onClick: act(func() {
+						sh.open = false
+						if a.shownDetail() != nil {
+							a.closeDetail()
 						}
-						return m.LibraryCategoryChangeFailed(name)
-					})).Style(s.FontSize(fontBody), s.TextColor(errText(t)), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-					linkButton(m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, a.categoryWrite.id, a.categoryWrite.add) })
-				})
-			})
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(18, 8, 0, 8)).Children(func() {
-				manage := ui.ButtonBase().Key("manage").Label(m.LibraryManageCategories()).Style(s.Height(28), s.Padding(0, 2))
-				manage.Children(func() {
-					ui.Text(m.LibraryManageCategoriesEllipsis()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted))
-				})
-				manage.OnClick(act(func() {
-					sh.open = false
-					if a.shownDetail() != nil {
-						a.closeDetail()
-					}
-					a.section, a.settingsTab = sectionSettings, "library"
-				}))
-				ui.Spacer()
-				kitButton(m.LibraryDone(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Style(s.Padding(0, 20)).
-					OnClick(act(func() { sh.open = false }))
-			})
+						a.section, a.settingsTab = sectionSettings, "library"
+					}),
+				},
+			},
+			footer: []sheetAction{
+				{
+					label:   m.LibraryDone(),
+					kind:    sheetActionPrimary,
+					onClick: close,
+				},
+			},
 		})
 	})
 }

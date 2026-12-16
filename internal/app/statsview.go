@@ -338,6 +338,7 @@ func rsCardHeadWith(title func(), note string, right func()) {
 // ── 概览 ───────────────────────────────────────────────────────
 
 type rsFigure struct {
+	slot                          int
 	key, label, value, unit, note string
 	raw                           float64              // 滚动用的数；小于 0 时不滚
 	show                          func(float64) string // 把滚到一半的数写出来
@@ -355,7 +356,7 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	figs := a.rsFigures(m, p)
-	cols := rsFigureCols(cw)
+	cols := max(1, min(rsFigureCols(cw), len(figs)))
 	p.rsRise(rsCard("stats-overview"), 1).Role(ui.RoleGroup).Label(a.rsPeriodLabel(m, p)).Children(func() {
 		for i := 0; i < len(figs); i += cols {
 			ui.Row().Style(style.Gap(16)).Children(func() {
@@ -364,11 +365,14 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 						ui.Box().Style(style.Grow(1), style.Basis(0))
 						continue
 					}
-					rsFigureView(p, j, figs[j])
+					rsFigureView(p, figs[j].slot, figs[j])
 				}
 			})
 		}
 		if !p.timed {
+			if f := p.book.First(); p.period.Range == readstats.All && !f.IsZero() {
+				ui.Text(m.StatsSince(f.Year(), int(f.Month()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			}
 			ui.Text(m.StatsUntimedServer()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 		}
 	})
@@ -405,9 +409,9 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 	per := p.period
 	s := p.book.Summarize(per.Start, per.End)
 	none := m.StatsNoValue()
-	dur := rsFigure{key: "time", label: m.StatsFigDuration(), value: none}
-	pages := rsFigure{key: "pages", label: m.StatsFigPages(), value: none}
-	speed := rsFigure{key: "speed", label: m.StatsFigSpeed(), value: none}
+	dur := rsFigure{slot: 0, key: "time", label: m.StatsFigDuration(), value: none}
+	pages := rsFigure{slot: 3, key: "pages", label: m.StatsFigPages(), value: none}
+	speed := rsFigure{slot: 4, key: "speed", label: m.StatsFigSpeed(), value: none}
 	raws := rsRaws(p)
 	whole := func(v float64) string { return strconv.Itoa(int(math.Round(v))) }
 	if p.timed {
@@ -438,16 +442,16 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 			}
 		}
 	}
-	if per.Range == readstats.All && dur.note == "" {
+	if p.timed && per.Range == readstats.All && dur.note == "" {
 		if f := p.book.First(); !f.IsZero() {
 			dur.note = m.StatsSince(f.Year(), int(f.Month()))
 		}
 	}
-	done := rsFigure{key: "done", label: m.StatsFigChapters(), value: strconv.Itoa(s.Chapters), unit: m.HomeStatsChapterUnit(s.Chapters), raw: raws[1], show: whole}
+	done := rsFigure{slot: 1, key: "done", label: m.StatsFigChapters(), value: strconv.Itoa(s.Chapters), unit: m.HomeStatsChapterUnit(s.Chapters), raw: raws[1], show: whole}
 	if s.ReadDays > 0 {
 		done.note = m.StatsPerReadingDay(rsDecimal(float64(s.Chapters) / float64(s.ReadDays)))
 	}
-	days := rsFigure{key: "days", label: m.StatsFigDays(), value: strconv.Itoa(s.ReadDays), unit: m.HomeStatsDayUnit(s.ReadDays), raw: raws[2], show: whole}
+	days := rsFigure{slot: 2, key: "days", label: m.StatsFigDays(), value: strconv.Itoa(s.ReadDays), unit: m.HomeStatsDayUnit(s.ReadDays), raw: raws[2], show: whole}
 	switch {
 	case per.Range == readstats.All:
 		days.note = m.StatsLongestRun(p.book.Longest(per.Start, per.End))
@@ -455,6 +459,9 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 		days.note = m.StatsElapsed(per.Elapsed(a.now))
 	default:
 		days.note = m.StatsOfDays(per.Days())
+	}
+	if !p.timed {
+		return []rsFigure{done, days}
 	}
 	return []rsFigure{dur, done, days, pages, speed}
 }

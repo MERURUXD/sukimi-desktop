@@ -788,7 +788,7 @@ func (a *app) libraryView() {
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
 						ui.Row().Style(style.Gap(10), style.Align(style.Baseline)).Children(func() {
 							ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
-							ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+							ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 						})
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
@@ -814,11 +814,28 @@ func (a *app) libraryView() {
 						}
 						if noLibrary {
 							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
-								ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted))
+								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 								softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
 							})
+						} else if a.shelf.query != "" || a.shelf.filter != (shelfFilter{}) {
+							clearLabel := m.FilterClearGroup(m.LibraryFilter())
+							if a.shelf.query != "" && a.shelf.filter == (shelfFilter{}) {
+								clearLabel = m.CommonClearSearch()
+							}
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
+								softButton(clearLabel).OnClick(act(func() {
+									if a.shelf.filter == (shelfFilter{}) {
+										a.shelf.query = ""
+										return
+									}
+									a.shelf.filter = shelfFilter{}
+									a.filterDraft = shelfFilter{}
+									a.filterOpen = false
+								}))
+							})
 						} else {
-							ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted), style.Padding(60, shelfRight, 0, pageLeft))
+							ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.Padding(60, shelfRight, 0, pageLeft))
 						}
 					})
 				case 3:

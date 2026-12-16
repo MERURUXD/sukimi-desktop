@@ -19,6 +19,7 @@ import (
 const (
 	toastError = "error"
 	failLife   = 10 * time.Second
+	undoLife   = 8 * time.Second
 )
 
 // say 提示一次操作的结果，几秒后自动收起。
@@ -27,6 +28,14 @@ func (a *app) say(text string) { a.sayFor(text, 0) }
 // sayFor 是指定显示多久的 say，0 为默认的几秒。
 func (a *app) sayFor(text string, life time.Duration) {
 	a.toast(ui.Toast{ID: text, Title: text, Timeout: life})
+}
+
+// sayAction 提示一次操作的结果并附带动作钮（如限时撤销），到时自动收起。
+func (a *app) sayAction(text, action string, life time.Duration, onAction func()) {
+	if life == 0 {
+		life = undoLife
+	}
+	a.toast(ui.Toast{Title: text, Action: action, OnAction: onAction, Timeout: life})
 }
 
 // fail 报告一次操作失败，带关闭钮。
