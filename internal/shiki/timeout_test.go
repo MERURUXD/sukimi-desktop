@@ -92,11 +92,11 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 	}
 }
 
-// 普通请求同源跳到备份路径：上限按最初的请求定，跳过去的回复照样截住。
+// 普通请求同源跳到导出备份的路径（那里本身不限大小）：上限按最初的请求定，跳过去的回复照样截住。
 func TestResponseLimitSurvivesRedirect(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/backup/") {
-			http.Redirect(w, r, "/backup/huge", http.StatusFound)
+			http.Redirect(w, r, "/api/v1/backup/export", http.StatusFound)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
