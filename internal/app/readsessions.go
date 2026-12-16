@@ -32,6 +32,8 @@ type readingState struct {
 	synced *offline.Store
 	// unsupported：这台服务端太旧，收不了阅读会话，这个会话里不再记
 	unsupported bool
+	// settled 是等此刻报了的都发完再做的事（afterReading）
+	settled []func(sent bool)
 }
 
 type readingEntry struct {
@@ -228,6 +230,17 @@ func (a *app) loadReading() {
 	a.sendReading()
 }
 
+// afterReading 等此刻报了的阅读会话都发完再调 fn：服务端的阅读统计这才算上它们。sent 为假是有没发出去的
+// （断网、服务端忙），这时取到的统计不全。
+func (a *app) afterReading(fn func(sent bool)) {
+	st := &a.reading
+	if st.sending {
+		st.settled = append(st.settled, fn)
+		return
+	}
+	fn(len(st.outbox) == 0)
+}
+
 // sendReading 一次发一条，按记下的先后发。
 func (a *app) sendReading() {
 	st := &a.reading
@@ -271,6 +284,13 @@ func (a *app) readingSent(e readingEntry, err error) {
 	default:
 		// 断网、服务端忙：留着，下次报的时候或下次连上再发
 		log.Printf("阅读记录没发出去：%v", err)
+	}
+	if !st.sending {
+		settled := st.settled
+		st.settled = nil
+		for _, fn := range settled {
+			fn(len(st.outbox) == 0)
+		}
 	}
 	if a.quitting == quitFlushing && !a.quitPending() {
 		a.finishQuit()

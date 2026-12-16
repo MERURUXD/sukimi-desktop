@@ -209,13 +209,21 @@ func (a *app) finish(last step) {
 		q = backend.StatsQuery{WorkID: r.home.work.work.ID}
 	}
 	ctx := a.sessionCtx
-	a.later(func() func() {
-		rep, err := rs.ReadingStats(ctx, q)
-		return func() {
-			if a.reader == r && r.end == e && err == nil {
-				e.spent, e.timed = rep.Duration, true
-			}
+	// 正读的这一次还没报（隔一阵、换话、关阅读器才报）：先报上去，发完再取，时长里才有它；没发出去就不显示
+	tick()
+	a.reportVisit(a.now, false)
+	a.afterReading(func(sent bool) {
+		if !sent || a.reader != r || r.end != e {
+			return
 		}
+		a.later(func() func() {
+			rep, err := rs.ReadingStats(ctx, q)
+			return func() {
+				if a.reader == r && r.end == e && err == nil {
+					e.spent, e.timed = rep.Duration, true
+				}
+			}
+		})
 	})
 }
 

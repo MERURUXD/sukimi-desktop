@@ -2,12 +2,14 @@ package app
 
 import (
 	"log"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
@@ -81,6 +83,31 @@ func TestFinishCountsUnifiedWork(t *testing.T) {
 	})
 	e := u.a.reader.end
 	u.until("已读 11 话", func() bool { return e.timed && u.tt.HasText(zh.ReaderEndStats(11, rsDuration(zh, e.spent))) })
+}
+
+// 在 Shiki 上读完最后一话：完成界面的阅读时长算上刚读的这一次，不是只有以前报过的。
+func TestFinishCountsThisVisit(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(withPages(t, s.Shiki.Handler(), 3)))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.tt.SetLocale("zh-Hans")
+	h.openReader("星海", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.tt.Advance(time.Minute)
+	h.pageDown(3)
+	h.until("完成界面带阅读时长", func() bool { e := h.a.reader.end; return e != nil && e.timed })
+	if e := h.a.reader.end; e.spent < time.Minute {
+		t.Fatalf("阅读时长 %v，没算上刚读的这一分钟", e.spent)
+	}
 }
 
 // 完成界面不是页：进去不写进度、不动页表与当前页；往回翻回到最后一页。
