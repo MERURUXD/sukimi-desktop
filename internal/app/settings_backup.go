@@ -301,15 +301,26 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				return
 			}
 			s.restoring = false
+			// 恢复可能写了页书签（失败时已恢复的部分也留着）：开着的详情、阅读器里那份是恢复前的，
+			// 照它整份写回会冲掉恢复来的
+			a.distrustAllPageMarks()
+			// 离开备份这一栏后才恢复完，栏里的结果看不到，用提示条说
+			offPage := !a.backupTabShown()
 			if st.Succeeded() {
 				s.notice = locales.Messages.SettingsRestoreComplete
 				if n := st.Failed; n > 0 {
 					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
 				}
 				s.bookmarkNote = restoreBookmarkNote(st, s.restoredAccount)
-				// 离开备份这一栏后才恢复完，栏里的那行看不到，用提示条说
-				if note := s.bookmarkNote; note != nil && !a.backupTabShown() {
-					a.say(note(a.messages()))
+				if offPage {
+					if st.Failed > 0 {
+						a.fail(s.notice(a.messages()))
+					} else {
+						a.say(s.notice(a.messages()))
+					}
+					if note := s.bookmarkNote; note != nil {
+						a.say(note(a.messages()))
+					}
 				}
 				a.loadLibrary()
 				if carry != nil {
@@ -317,6 +328,9 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				}
 			} else {
 				s.problem = locales.Messages.SettingsRestoreFailedKeep
+				if offPage {
+					a.fail(s.problem(a.messages()))
+				}
 				// 提示说恢复了的部分留在书库里，书库就得读出它们
 				a.loadLibrary()
 			}

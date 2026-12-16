@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -342,7 +343,7 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	openSettingsTab(h, "backup")
 	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
-	b.ctrl.client = unclaimedBackups{b.ctrl.client}
+	b.ctrl.client = restoredBackups{b.ctrl.client, backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}}
 	note := zh.SettingsRestoreBookmarksUnclaimed(2)
 
 	// 提示条交给窗口后也是界面文字：栏开着时只有栏里那一行
@@ -377,10 +378,70 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	}
 }
 
-type unclaimedBackups struct{ backend.Backups }
+// 离开备份这一栏后恢复才完成：有作品没恢复成、恢复失败也用提示条说，不只说页书签。
+func TestRestoreResultSaidOffPage(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	client := b.ctrl.client
+	openSettingsTab(h, "library")
+	h.settle()
+	finish := func(st backend.RestoreStatus) {
+		t.Helper()
+		b.ctrl.client = restoredBackups{client, st}
+		b.restoring = true
+		h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+		h.until("恢复完", func() bool { return !b.restoring })
+		h.settle()
+	}
 
-func (unclaimedBackups) RestoreStatus(context.Context, backend.RestoreJob) (backend.RestoreStatus, error) {
-	return backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}, nil
+	finish(backend.RestoreStatus{State: backend.RestoreSuccess, Failed: 2, UnclaimedMetaAccounts: []int{0, 7}})
+	for _, want := range []string{zh.SettingsRestoreCompletePartial(2), zh.SettingsRestoreBookmarksUnclaimed(2)} {
+		if !h.tt.HasText(want) {
+			t.Fatalf("离开备份栏后恢复完，没用提示条说「%s」：%q", want, h.tt.Texts())
+		}
+	}
+	finish(backend.RestoreStatus{State: backend.RestoreFailure})
+	if !h.tt.HasText(zh.SettingsRestoreFailedKeep()) {
+		t.Fatalf("离开备份栏后恢复失败，没用提示条说：%q", h.tt.Texts())
+	}
+}
+
+// 阅读器开着时恢复写了页书签：阅读器里那份是恢复前的，重取到之前不能改，
+// 否则整份写回会冲掉恢复来的页书签；重取后照服务端的改。
+func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	r := h.a.reader
+	id := r.here().id
+	key := apitest.PageBookmarkKey(apitest.UserID)
+	restored := h.fake.ChapterState(id)
+	restored.PageBookmarks = map[string]string{key: "2"}
+	h.fake.SetChapter(id, restored) // 恢复在服务端写进的
+
+	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
+	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
+	h.a.togglePageBookmark(r.d, id, 0)
+	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
+		t.Fatalf("恢复后没重取就照恢复前的页书签整份写回：%q", r.bookmarkError)
+	}
+	h.until("重取到恢复后的", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+}
+
+type restoredBackups struct {
+	backend.Backups
+	st backend.RestoreStatus
+}
+
+func (b restoredBackups) RestoreStatus(context.Context, backend.RestoreJob) (backend.RestoreStatus, error) {
+	return b.st, nil
 }
 
 type fakeRestoreJob struct{}

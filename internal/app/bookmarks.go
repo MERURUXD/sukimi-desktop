@@ -32,6 +32,8 @@ type bookmarkState struct {
 	// pagesDistrusted：按作品 id，记最近一次页书签没写成时的 revision；在那之前发出的详情请求
 	// 取回来的页书签可能是写之前的，不能当成可信的
 	pagesDistrusted map[int]uint64
+	// allPagesDistrusted：同上，对所有作品，记最近一次恢复备份结束时的 revision
+	allPagesDistrusted uint64
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
@@ -52,7 +54,7 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 			ch.pageMarks = slices.Clone(saved.pages)
 		}
 	}
-	if d.m != nil && a.bookmarks.pagesDistrusted[d.m.id] > since {
+	if d.m != nil && max(a.bookmarks.pagesDistrusted[d.m.id], a.bookmarks.allPagesDistrusted) > since {
 		d.pageMarksStale = true
 	}
 }
@@ -249,6 +251,19 @@ func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
 		d.pageMarksUnknown = d.pageMarksUnknown || accountUnknown
 	}
 	a.syncPageBookmarks(origin)
+}
+
+// distrustAllPageMarks 在恢复备份结束后把开着的详情（含阅读器里那份）都标成待重取并重取：
+// 恢复在服务端写了页书签，手里的是恢复前的。阅读器开着时服务端的变更压着不读（applyChanges），
+// 不标的话下次改页书签会照旧列表整份写回，冲掉恢复来的。这之前发出的详情请求取回来的也不算数。
+func (a *app) distrustAllPageMarks() {
+	a.bookmarkSnapshot()
+	a.bookmarks.revision++
+	a.bookmarks.allPagesDistrusted = a.bookmarks.revision
+	for _, d := range a.liveDetails() {
+		d.pageMarksStale = true
+		a.syncPageBookmarks(d)
+	}
 }
 
 // untrustedPageMarks 说页书签为什么现在不能改。
