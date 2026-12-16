@@ -149,13 +149,34 @@ func (a *app) confirmEnd(again bool) {
 	if r.endAsked == nil {
 		r.endAsked = map[*detail]uint64{}
 	}
+	h := r.home
 	for _, d := range r.endLists(last) {
-		if gen, asked := r.endAsked[d]; asked && (d.listed > gen || d.refreshing || !again) {
+		if gen, asked := r.endAsked[d]; asked && (d.listed > gen || r.checking(d) || !again) {
 			continue
 		}
 		r.endAsked[d] = d.listed
-		a.refreshDetail(d) // 正在取的不再发，那一份到了也算核对过
+		switch {
+		case r.checking(d):
+			// 在取、排着的不再发，那一份到了也算核对过
+		case h != nil && d != h && h.member(d.m.id) == d:
+			// 其他成员排进取成员的队列，同受并发上限
+			h.work.pending = append(h.work.pending, d.m.id)
+		default:
+			a.refreshDetail(d)
+		}
 	}
+	if h != nil {
+		a.pumpMembers(h)
+	}
+}
+
+// checking 说 d 的章节列表在取，或作为其他成员排着等取（pumpMembers）。
+func (r *reader) checking(d *detail) bool {
+	if d.refreshing {
+		return true
+	}
+	h := r.home
+	return h != nil && d != h && h.work != nil && slices.Contains(h.work.pending, d.m.id)
 }
 
 // endState 看决定有没有下一话的章节列表读到最后时核对过没有（confirmEnd）。
@@ -168,7 +189,7 @@ func (a *app) endState(last step) endSure {
 	for _, d := range r.endLists(last) {
 		gen, asked := r.endAsked[d]
 		switch {
-		case d.refreshing:
+		case r.checking(d):
 			return endPending
 		case d.newer:
 			sure = endNewer

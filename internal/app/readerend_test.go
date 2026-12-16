@@ -354,6 +354,44 @@ func TestFinishRetryRechecksMember(t *testing.T) {
 	u.until("重取到另一个来源，进完成界面", func() bool { return u.a.reader.end != nil })
 }
 
+// 多来源作品读到最后时向各来源核对章节列表：同时在取的成员同样不超过 memberLoads，排着的也算在核对；
+// 翻过末页时等它们，都核对完了才进完成界面。
+func TestFinishChecksMembersWithinLimit(t *testing.T) {
+	n := memberLoads + 2
+	names, titles := numbered("书源 %d", 1, n), numbered("潮汐 %d", 1, n)
+	var srcs []unifiedSource
+	for k := range n {
+		srcs = append(srcs, unifiedSource{source: names[k], title: titles[k], chapters: numbered("第%d话", 1, 3)})
+	}
+	u := routeHarness(t, srcs...)
+	hold := make(chan struct{})
+	defer func() {
+		if hold != nil {
+			close(hold)
+		}
+	}()
+	u.mu.Lock()
+	u.holdMembers = hold
+	u.mu.Unlock()
+	before := u.fetches.Load()
+	u.readAt(0, "第3话")
+	// 读着的这部自己一份，其余成员在上限内
+	most := int64(1 + memberLoads)
+	u.until("读到最后一话，核对发出", func() bool { return u.fetches.Load()-before >= most })
+	time.Sleep(100 * time.Millisecond) // 超出上限的那几份要是一起发了，这时也到了
+	if got := u.fetches.Load() - before; got > most {
+		t.Fatalf("同时取了 %d 份章节列表，上限是 %d", got, most)
+	}
+	u.readThrough()
+	u.until("翻过末页等核对", func() bool { return u.tt.HasText(zh.ReaderEndChecking()) && u.a.reader.end == nil })
+	close(hold)
+	hold = nil
+	u.until("都核对完了进完成界面", func() bool { return u.a.reader.end != nil })
+	if got := u.fetches.Load() - before; got != int64(n) {
+		t.Fatalf("核对了 %d 份章节列表，该是每个来源一份（%d）", got, n)
+	}
+}
+
 // 读的途中服务端多出了新话：阅读器开着时变更通知压着不处理、章节列表也不换，读到最后核对时才知道，
 // 不说读到了最后一话。重取也换不了阅读器手上的列表，所以不给重试，给「返回作品详情」，回去就看到新的那一话。
 func TestFinishNotWhenServerHasMore(t *testing.T) {
