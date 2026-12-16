@@ -164,36 +164,76 @@ func TestFinishReadsFirstUnread(t *testing.T) {
 	h.until("去读第 1 话", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
 }
 
-// 章节列表不是这次从服务端取到的：不进完成界面，只说无法确认；重试取到了就照翻过末页进完成界面。
-func TestFinishWaitsForFreshList(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 3 话")
+// endHarness 打开最后一话（第 3 话）的第 1 页，每话 crossPages 页、只预载一屏：读到末页附近才向服务端核对章节列表，
+// 打开后再改服务端，碰到的就是读到最后时的那一次核对。
+func endHarness(t *testing.T, mode string) *harness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, crossPages, 400, 600
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload = mode, preloadMin
+	h.connect()
+	h.openReader("虚构作品 2", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	return h
+}
+
+// 读到最后时向服务端核对章节列表没成：不进完成界面，只说无法确认；重试取到了就照翻过末页进完成界面。
+func TestFinishWaitsForListCheck(t *testing.T) {
+	h := endHarness(t, "ltr")
 	r := h.a.reader
-	r.d.fresh = false
-	h.pageDown(3)
+	h.fake.SetFailOperation("MangaDetail", true)
+	h.pageDown(crossPages)
 	h.until("说章节列表可能不是最新的", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
 	if r.end != nil {
-		t.Fatal("拿不准时不该进完成界面")
+		t.Fatal("没核对成时不该进完成界面")
 	}
+	asked := h.fake.Requests("MangaDetail")
+	h.tt.Advance(time.Second)
+	h.settle()
+	if got := h.fake.Requests("MangaDetail"); got != asked {
+		t.Fatalf("没核对成之后自己一直在重取：%d → %d", asked, got)
+	}
+	h.fake.SetFailOperation("MangaDetail", false)
 	h.click(zh.CommonRetry())
 	h.until("重取到了进完成界面", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
 }
 
-// 读的途中服务端多出了新话（阅读器开着，章节列表没换）：不说读到了最后一话。重取也换不了阅读器手上的列表，
-// 所以不给重试，给「返回作品详情」，回去就看到新的那一话。
+// 多来源作品里另一个来源的章节来自快照、读到最后时核对又没成：重试照样重取它，取到了进完成界面，
+// 不因它已有章节就跳过、一直停在无法确认。
+func TestFinishRetryRechecksMember(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 12)...), paper(numbered("第 %d 话", 1, 10)...)))
+	u.pages.Store(true)
+	u.a.cfg.Reading = "ltr"
+	other := u.a.detail.member(u.ids[1])
+	act(func() { other.fresh = false })()
+	u.mu.Lock()
+	u.blocked[u.ids[1]] = true
+	u.mu.Unlock()
+	u.readAt(0, "第12话")
+	u.readThrough()
+	u.until("说无法确认、给重试", func() bool { return u.tt.HasText(zh.ReaderEndUnsure()) && u.tt.HasText(zh.CommonRetry()) })
+	u.unblock()
+	u.click(zh.CommonRetry())
+	u.until("重取到另一个来源，进完成界面", func() bool { return u.a.reader.end != nil })
+}
+
+// 读的途中服务端多出了新话：阅读器开着时变更通知压着不处理、章节列表也不换，读到最后核对时才知道，
+// 不说读到了最后一话。重取也换不了阅读器手上的列表，所以不给重试，给「返回作品详情」，回去就看到新的那一话。
 func TestFinishNotWhenServerHasMore(t *testing.T) {
 	for _, mode := range []string{"ltr", "strip"} {
 		t.Run(mode, func(t *testing.T) {
-			h := readerHarness(t, mode, 2, "第 3 话")
+			h := endHarness(t, mode)
 			r := h.a.reader
 			h.fake.Chapters = 4
-			act(func() { h.a.refreshDetail(r.d) })()
-			h.until("取到了最新的", func() bool { return !r.d.refreshing && r.d.newer })
 			if mode == "strip" {
 				h.stripToEnd()
 			} else {
-				h.pageDown(3)
+				h.pageDown(crossPages)
 			}
 			h.until("说无法确认", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+			if mode == "strip" {
+				h.stripToEnd() // 核对完末尾块换了样子、变高了
+			}
 			if r.end != nil || h.tt.HasText(zh.CommonRetry()) {
 				t.Fatalf("服务端多出了新话：完成界面 %v，界面文字 %q", r.end != nil, h.tt.Texts())
 			}
@@ -209,6 +249,7 @@ func TestStripPullOpensFinish(t *testing.T) {
 	r := h.a.reader
 	h.stripToEnd()
 	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.stripToEnd() // 核对完末尾块换了样子、变高了
 	at := ui.Point{X: 500, Y: 400}
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()

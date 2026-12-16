@@ -163,6 +163,8 @@ type reader struct {
 	end    *readerEnd
 	pull   *ui.Signal[float32]
 	pullAt time.Time
+	// endAsked 是读到最后时向服务端核对的章节列表（confirmEnd），记着核对时它的 listed：之后又换上、合进过才算核对过
+	endAsked map[*detail]uint64
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        step
@@ -714,6 +716,9 @@ func (a *app) readerShift(input bool) {
 		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(next.id)) {
 		a.fetchChapter(r, next, joinAppend)
 	}
+	if hi >= len(r.pages)-1 {
+		a.confirmEnd(false)
+	}
 	a.settleCross()
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress(input)
@@ -941,6 +946,8 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
+		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
+		a.confirmEnd(true)
 		a.pastEnd(autoNext)
 	}
 	if t.held {

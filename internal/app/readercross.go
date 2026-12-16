@@ -118,15 +118,13 @@ func (a *app) retryCross() {
 	}
 }
 
-// reloadEnd 重取决定后面有没有下一话的章节：没载入的来源，和不是这次从服务端取到的章节列表。
+// reloadEnd 重取决定后面有没有下一话的章节：没载入的来源，和读到最后时没核对成的章节列表。
 func (a *app) reloadEnd() {
 	r := a.reader
 	if r.home != nil {
 		a.loadMembers(r.home)
 	}
-	if d := r.path[len(r.path)-1].d; a.conn != nil && !d.refreshing && !d.fresh {
-		a.refreshDetail(d)
-	}
+	a.confirmEnd(true)
 }
 
 // settleCross 在等着的章节到了时（memberLoaded → readerSettled）收起「正在载入」；

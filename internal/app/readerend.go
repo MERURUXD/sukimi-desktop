@@ -113,17 +113,13 @@ type endSure uint8
 const (
 	endKnown   endSure = iota
 	endPending         // 章节列表在重取：等它
-	endUnknown         // 断网、章节列表来自快照或没取到：重取再说
+	endUnknown         // 断网、读到最后时没核对成：重取再说
 	// endNewer 是读的途中服务端多出了新话：阅读器开着时不换章节列表，重取也一样，回作品详情才看得到
 	endNewer
 )
 
-// endState 看手上的章节列表是不是最新的：多来源作品看每个成员（规划说到头时它们都已载入）。
-func (a *app) endState(last step) endSure {
-	r := a.reader
-	if a.conn == nil {
-		return endUnknown
-	}
+// endLists 是决定 last 之后有没有下一话的章节列表：这部，多来源作品再加上其他成员（规划说到头时它们都已载入）。
+func (r *reader) endLists(last step) []*detail {
 	ds := []*detail{last.d}
 	if r.rt != nil && r.home.work != nil {
 		for _, id := range r.home.work.work.MangaIDs {
@@ -132,14 +128,45 @@ func (a *app) endState(last step) endSure {
 			}
 		}
 	}
+	return ds
+}
+
+// confirmEnd 在最后一话的末页进了预载范围时（readerShift）向服务端再取一次决定有没有下一话的章节列表：
+// 手上的可能是打开详情时取的，阅读器开着时服务端的变更通知压着不处理（applyChanges），读的途中多出的新话
+// 只有再取一次才知道。每份在本次阅读里核对一次；没核对成的，again 时（翻过末页、重试）再取。
+func (a *app) confirmEnd(again bool) {
+	r := a.reader
+	last := r.path[len(r.path)-1]
+	if a.conn == nil || r.onward(last).kind != onEnd {
+		return
+	}
+	if r.endAsked == nil {
+		r.endAsked = map[*detail]uint64{}
+	}
+	for _, d := range r.endLists(last) {
+		if gen, asked := r.endAsked[d]; asked && (d.listed > gen || d.refreshing || !again) {
+			continue
+		}
+		r.endAsked[d] = d.listed
+		a.refreshDetail(d) // 正在取的不再发，那一份到了也算核对过
+	}
+}
+
+// endState 看决定有没有下一话的章节列表读到最后时核对过没有（confirmEnd）。
+func (a *app) endState(last step) endSure {
+	r := a.reader
+	if a.conn == nil {
+		return endUnknown
+	}
 	sure := endKnown
-	for _, d := range ds {
+	for _, d := range r.endLists(last) {
+		gen, asked := r.endAsked[d]
 		switch {
 		case d.refreshing:
 			return endPending
 		case d.newer:
 			sure = endNewer
-		case !d.fresh && sure == endKnown:
+		case (!asked || d.listed == gen) && sure == endKnown:
 			sure = endUnknown
 		}
 	}

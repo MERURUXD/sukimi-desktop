@@ -286,6 +286,7 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 	}
 	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, true, fresh.pageMarksUnknown, false
 	d.newer = d.newer || slices.ContainsFunc(fresh.chapters, func(c chapter) bool { return d.indexOf(c.id) < 0 })
+	d.listed++
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
 }
