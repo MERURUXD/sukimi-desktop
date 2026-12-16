@@ -808,3 +808,26 @@ func TestGroupSummaryMergesSameChapterAcrossSources(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatesExpandedCondensesSummaryAndNoDupLive(t *testing.T) {
+	h := updatesHarness(t, 1)
+	// Collapsed group shows chapter summary "第 5 话、第 4 话"
+	if !h.tt.HasText("第 5 话、第 4 话") {
+		t.Fatalf("collapsed group missing chapter summary: %v", h.tt.Texts())
+	}
+	// Header should not duplicate live offline text (only sidebar has it)
+	checkBtn, ok := h.tt.Find(zh.UpdatesCheck())
+	if !ok {
+		t.Fatal("missing UpdatesCheck button")
+	}
+	if liveBox, ok := h.tt.Find(zh.NavLiveOffline()); ok && liveBox.X > checkBtn.X-900 && liveBox.Y < checkBtn.Y+checkBtn.H+10 {
+		if liveBox.X > 260 {
+			t.Errorf("updates header should not duplicate NavLiveOffline: %+v", liveBox)
+		}
+	}
+	// Click the group trigger containing 第 5 话、第 4 话
+	h.click("第 5 话、第 4 话")
+	h.until("expanded", func() bool {
+		return !h.tt.HasText("第 5 话、第 4 话") && h.tt.HasText(zh.UpdatesChapterCount(2))
+	})
+}

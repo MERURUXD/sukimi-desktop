@@ -465,7 +465,7 @@ func (a *app) readSettings() {
 		settingSwitchKey("settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), live(func() bool { return cf.ReaderSplit }), nil, a.setSplit)
 	})
 	settingsSection("", "", func() {
-		a.settingPickLive("settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
+		a.settingPickHinted("settings-reader-enhance", m.SettingsReaderEnhance(), live(func() string { return a.readerEnhanceHint(m) }),
 			func() [][2]string { return pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())) },
 			live(func() string { return cf.readerEnhance() }), nil, a.setEnhance)
 		settingsSub(func() {

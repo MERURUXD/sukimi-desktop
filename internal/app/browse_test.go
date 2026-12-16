@@ -427,3 +427,25 @@ func TestBrowseSearchBoxOnlyOnExtensions(t *testing.T) {
 		t.Fatal("切回图源页签后搜索框还在")
 	}
 }
+
+func TestBrowseSourceHidesRedundantExtName(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.section = sectionBrowse
+	h.a.browse = &browse{
+		sources:  []source{{id: "1", name: "SameName", lang: "ja", ext: "SameName"}},
+		srcState: loadState{loaded: true},
+		extState: loadState{loaded: true},
+	}
+	h.tt = newTester(func() {
+		h.a.browseView()
+		h.a.browseBar()
+	})
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Frame()
+	if h.tt.HasText(zh.BrowseSourceSubtitle("日文", "SameName")) {
+		t.Errorf("redundant extension name should be omitted from source subtitle: %v", h.tt.Texts())
+	}
+	if !h.tt.HasText("日文") {
+		t.Errorf("expected language subtitle 日文: %v", h.tt.Texts())
+	}
+}

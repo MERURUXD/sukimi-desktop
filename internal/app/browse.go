@@ -540,7 +540,11 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				ratingTag(m, s.rating)
 			})
-			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
+			lang := languageName(m, langGroup(s.lang))
+			sub := m.BrowseSourceSubtitle(lang, s.ext)
+			if s.ext == "" || strings.EqualFold(strings.TrimSpace(s.ext), strings.TrimSpace(s.name)) {
+				sub = lang
+			}
 			if s.local() {
 				sub = m.BrowseLocalSource()
 			}

@@ -260,3 +260,35 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 		t.Fatal("一起重试后仍有失败组")
 	}
 }
+
+func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
+	h := downloadHarness(t)
+	// Single-chapter downloading row (manga 1, ch 1001) and multi-chapter group (manga 2, ch 2001+2002)
+	singleCh, ok := h.tt.Find(h.a.downloads.byChapter(1001).name)
+	if !ok {
+		t.Fatal("missing single-chapter name")
+	}
+	groupCh, ok := h.tt.Find(h.a.downloads.byChapter(2001).name)
+	if !ok {
+		t.Fatal("missing group current-chapter name")
+	}
+	if max(singleCh.X-groupCh.X, groupCh.X-singleCh.X) > 1 {
+		t.Errorf("single-chapter and multi-chapter chapter name X misaligned: %+v vs %+v", singleCh, groupCh)
+	}
+	group := zh.DownloadsGroupAccessible(apitest.FakeManga(2).Title, 2)
+	h.click(group)
+	h.until("expanded", func() bool {
+		_, ok := h.tt.Find(downloadRowLabel(apitest.Download{Manga: 2, Chapter: 2002, State: "QUEUED"}))
+		return ok
+	})
+	// Expanded group header should suppress the repeated current-chapter summary in the middle column
+	// while the child row for ch 2001 appears below the header.
+	child2001, ok := h.tt.Find(downloadRowLabel(apitest.Download{Manga: 2, Chapter: 2001, State: "QUEUED"}))
+	if !ok {
+		t.Fatal("missing expanded child ch 2001")
+	}
+	header, _ := h.tt.Find(group)
+	if child2001.Y <= header.Y+header.H-1 {
+		t.Errorf("ch 2001 child row should appear below header, got %+v vs header %+v", child2001, header)
+	}
+}
