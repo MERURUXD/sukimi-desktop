@@ -261,7 +261,6 @@ type app struct {
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
-	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	applyGlassConfig(cfg)
 	a.resetSession()
@@ -332,6 +331,8 @@ func (a *app) resetSession() {
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
+	// 搜索词是上一个人打的，分类号是旧服务端的：留着会在新会话里显示旧搜索、按别的分类筛书库
+	a.shelf.query, a.shelf.category = "", allCategories
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false
