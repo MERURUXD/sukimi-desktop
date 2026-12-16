@@ -46,11 +46,11 @@ func TestDownloadsShots(t *testing.T) {
 		h.tt.SetDark(dark)
 		settingsShot(t, h, dir, name)
 	}
-	shot("1280-dark", 1280, 820, true)
-	shot("1280-light", 1280, 820, false)
-	shot("900-dark", 900, 820, true)
-	shot("2048-dark", 2048, 1000, true)
+	shot("downloads-1280-dark", 1280, 820, true)
+	shot("downloads-1280-light", 1280, 820, false)
+	shot("downloads-900-dark", 900, 820, true)
+	shot("downloads-2048-dark", 2048, 1000, true)
 	h.click(zh.DownloadsGroupAccessible("虚构作品 1", 2))
-	shot("2048-open-dark", 2048, 1000, true)
-	shot("1280-open-dark", 1280, 820, true)
+	shot("downloads-2048-open-dark", 2048, 1000, true)
+	shot("downloads-1280-open-dark", 1280, 820, true)
 }
