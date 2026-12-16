@@ -119,8 +119,8 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 	}
 	s := touchbar.State{
 		Placement: touchbar.Full,
-		// 换话菜单的搜索框一开就聚焦，让输入法候选显示；候选面板开着时不能在它背后换页换话
-		Suspended: r.pop == popChapters || r.ask != nil,
+		// 换话菜单的搜索框一开就聚焦，让输入法候选显示；候选面板、完成界面开着时不能在它背后换页换话
+		Suspended: r.pop == popChapters || r.ask != nil || r.end != nil,
 		Chapter:   here.chapter().name,
 		First:     first.num + 1,
 		Last:      last.num + 1,
@@ -268,11 +268,12 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 	touchbar.SetBackground: func(a *app, in touchbar.Intent) { a.setReaderBg(in.Text) },
 }
 
-// touchBarIntent 执行栏上的一件事。栏可能比阅读器晚一拍：离开阅读器后到的、页表还没到时的都不理。
+// touchBarIntent 执行栏上的一件事。栏可能比阅读器晚一拍：离开阅读器后到的、页表还没到时的都不理；
+// 完成界面开着时页面在它底下，也不理。
 func (a *app) touchBarIntent(in touchbar.Intent) {
 	r := a.reader
 	// 栏已让出时还在路上的意图也不收：候选面板选完会回到它记下的那一话
-	if r == nil || a.screen != screenReader || len(r.pages) == 0 {
+	if r == nil || a.screen != screenReader || len(r.pages) == 0 || r.end != nil {
 		return
 	}
 	if r.ask != nil {

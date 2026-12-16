@@ -269,6 +269,34 @@ func (a *app) endView(e *readerEnd) {
 			return readerBackground(c.Theme(), a.cfg.readerBg())
 		}),
 	)
+	// 底下的页面不接键（readerTakesKeys），这里只接 Esc、Enter 和往回翻：往回回到最后一页（turn），往后没有了
+	key := func(mods ui.Modifiers, k ui.Key, fn func()) {
+		ui.Shortcut(mods, k, act(func() {
+			if a.readerKeysFree(r) {
+				fn()
+			}
+		}))
+	}
+	key(0, ui.KeyEscape, a.closeReader)
+	key(0, ui.KeyEnter, a.endPrimary)
+	key(0, ui.KeyPageUp, a.unfinish)
+	key(ui.Shift, ui.KeySpace, a.unfinish)
+	key(0, ui.KeyUp, func() {
+		if r.mode == "strip" {
+			a.unfinish()
+		}
+	})
+	key(0, ui.KeyLeft, func() {
+		if r.mode != "strip" {
+			a.turn(r.forward(true))
+		}
+	})
+	key(0, ui.KeyRight, func() {
+		if r.mode != "strip" {
+			a.turn(r.forward(false))
+		}
+	})
+
 	// 往回滚、往回横移回到最后一页：过 swipeLock 才算，免得碰一下触控板就走
 	var back float32
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {

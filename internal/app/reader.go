@@ -1314,8 +1314,13 @@ func (a *app) readerView() {
 }
 
 // readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-// 已经按了返回、在给过渡拍最后一帧时也不再接。
+// 已经按了返回、在给过渡拍最后一帧时也不再接。完成界面开着时页面在它底下，只接它自己的几个键（endView）。
 func (a *app) readerTakesKeys(r *reader) bool {
+	return r.end == nil && a.readerKeysFree(r)
+}
+
+// readerKeysFree 说阅读器这一层此刻能接键：没有弹层、候选面板和菜单盖在上面，也没在退场。
+func (a *app) readerKeysFree(r *reader) bool {
 	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
 }
 
@@ -1331,7 +1336,7 @@ func (a *app) readerEscape(r *reader) {
 		}
 	case r.pop != popNone:
 		r.pop = popNone
-	case a.readerTakesKeys(r):
+	case a.readerKeysFree(r):
 		a.closeReader()
 	}
 }
@@ -1387,11 +1392,6 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
-	ui.Shortcut(0, ui.KeyEnter, guard(func() {
-		if r.end != nil {
-			a.endPrimary()
-		}
-	}))
 	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
 	place := func(v ui.Size) {
 		if v.Width > 0 && v.Height > 0 {

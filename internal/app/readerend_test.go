@@ -83,6 +83,27 @@ func TestFinishKeys(t *testing.T) {
 	}
 }
 
+// 完成界面开着时底下的页面不接键：[ 不换话、B 不加页书签、M 不换阅读方式；往回翻照样回到最后一页。
+func TestFinishOwnsKeys(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.pageDown(3)
+	h.until("完成界面", func() bool { return r.end != nil })
+	for _, k := range []struct {
+		mods ui.Modifiers
+		key  ui.Key
+	}{{0, ui.KeyBracketLeft}, {0, ui.KeyB}, {ui.Shift, ui.KeyB}, {0, ui.KeyM}} {
+		h.tt.Key(k.mods, k.key)
+		h.until("后台的都回来了", func() bool { return h.a.inflight.Load() == 0 })
+		if r.end == nil || !h.reading("第 3 话", 3) || r.mode != "ltr" || len(r.here().chapter().pageMarks) > 0 {
+			t.Fatalf("完成界面开着时按 %v 动了底下的页面：完成界面 %v，%s 第 %d 页，阅读方式 %s，页书签 %v", k.key,
+				r.end != nil, r.here().chapter().name, r.pages[r.index].num+1, r.mode, r.here().chapter().pageMarks)
+		}
+	}
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回翻回到最后一页", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
+}
+
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
 func TestFinishReadsFirstUnread(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
