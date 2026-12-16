@@ -373,8 +373,6 @@ func (a *app) endView(e *readerEnd) {
 			})
 		})
 	})
-	a.dragStrip()
-	a.windowButtons()
 }
 
 const endIconD = 104

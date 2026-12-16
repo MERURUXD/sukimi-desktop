@@ -1,7 +1,10 @@
 package app
 
 import (
+	"log"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,6 +105,27 @@ func TestFinishOwnsKeys(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("往回翻回到最后一页", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
+}
+
+// 完成界面与顶栏共用一份窗口按钮和拖动条：顶栏收起时它们留着，进出完成界面时不会同一个键建出两份。
+func TestFinishSharesWindowChrome(t *testing.T) {
+	var logged syncBuffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.pageDown(3)
+	h.until("完成界面", func() bool { return r.end != nil })
+	h.settle()
+	if h.tt.HasText(zh.ReaderNextChapter()) || !h.tt.HasText(zh.ChromeMinimize()) {
+		t.Fatalf("完成界面开着时该收起顶栏、底栏，留着窗口按钮：%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("回到最后一页", func() bool { return r.end == nil })
+	h.settle()
+	if s := logged.String(); strings.Contains(s, "given twice") {
+		t.Fatalf("进出完成界面时窗口按钮建了两份：%s", s)
+	}
 }
 
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。

@@ -1552,26 +1552,30 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			})
 		})
 		a.touchBarScrub(r)
-		ui.Show(showBar, func() {
-			// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
-			// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了。
-			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
-				IgnoreInput(live(func() bool { return r.pop == popNone })).
-				OnClick(act(func() { r.pop = popNone }))
-			// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
+		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；完成界面开着时顶栏、底栏收起，窗口按钮留着，也只在这里建。
+		// 拖动条垫在下面，顶栏的按钮照样点得到
+		ui.Show(func() bool { return showBar() || r.end != nil }, func() {
+			ui.Show(showBar, func() {
+				// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。弹层关着时也建着、只是不接输入
+				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
+					IgnoreInput(live(func() bool { return r.pop == popNone })).
+					OnClick(act(func() { r.pop = popNone }))
+			})
 			a.dragStrip()
-			top := a.readerTop()
-			top.OnHover(topHover.Set)
-			bottom := a.readerBottom(seeking)
-			bottom.OnHover(bottomHover.Set)
+			ui.Show(showBar, func() {
+				top := a.readerTop()
+				top.OnHover(topHover.Set)
+				bottom := a.readerBottom(seeking)
+				bottom.OnHover(bottomHover.Set)
+				ui.OnCleanup(func() {
+					topHover.Set(false)
+					bottomHover.Set(false)
+					seeking.Set(false)
+				})
+			})
 			caps := a.windowButtons()
 			caps.OnHover(capsHover.Set)
-			ui.OnCleanup(func() {
-				topHover.Set(false)
-				bottomHover.Set(false)
-				capsHover.Set(false)
-				seeking.Set(false)
-			})
+			ui.OnCleanup(func() { capsHover.Set(false) })
 		})
 		// 候选面板不随顶栏收起
 		a.routeSheet(r)
