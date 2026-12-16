@@ -482,6 +482,18 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
 		}
 	}
+	// 封面名按接上前缀后的整个名字认设备名：“Cover-NUL.png”能存，不该和 _NUL 的封面撞成同一个名字
+	en := locales.In("en")
+	for title, want := range map[string]string{"NUL": "Cover-NUL.png", "_NUL": "Cover-_NUL.png"} {
+		if got := coverFileNameIn(en, title); got != want {
+			t.Errorf("%q 的封面建议名 = %q，应为 %q", title, got, want)
+		}
+	}
+	for _, title := range []string{"NUL", "con .作品", "COM¹"} {
+		if name := coverFileNameIn(m, title); isWindowsDevice(name) || strings.HasPrefix(name, "_") {
+			t.Errorf("封面建议名 %q 不该是设备名，也不必加下划线", name)
+		}
+	}
 	for _, ok := range []string{"CONSOLE.png", "COM10.png", "NULL 第1页.png", "作品 CON.png"} {
 		if isWindowsDevice(ok) {
 			t.Errorf("%q 不是设备名，却被当成了", ok)
@@ -528,6 +540,23 @@ func TestSavePageNameKeepsPageNumber(t *testing.T) {
 	}
 	if got := savePageName(zh, "短书名", "第1话", 3); got != zh.ReaderSaveName("短书名", "第1话", 3) {
 		t.Fatalf("不长的名字不该截：%q", got)
+	}
+}
+
+// 话名很长时书名也要留下一截：两部漫画同名的长话名，建议名不能撞成一样。
+func TestSavePageNameKeepsTitleWithLongChapter(t *testing.T) {
+	chapter := strings.Repeat("😀", 59)
+	for _, m := range []locales.Messages{zh, locales.In("en")} {
+		a := safeFileName(savePageName(m, "A", chapter, 1), "x")
+		b := safeFileName(savePageName(m, "B", chapter, 1), "x")
+		if a == b || !strings.HasPrefix(a, "A ") || !strings.HasPrefix(b, "B ") {
+			t.Fatalf("两部漫画第 1 页的建议名应各带书名：%q / %q", a, b)
+		}
+		for _, name := range []string{a, b} {
+			if !strings.HasSuffix(name, m.ReaderSaveName("", "", 1)[2:]) || len(name)+len(".png") > 255 {
+				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+			}
+		}
 	}
 }
 

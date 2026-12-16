@@ -160,15 +160,32 @@ func coverFileName(title string) string {
 }
 
 func coverFileNameIn(m locales.Messages, title string) string {
-	if name := safeFileName(title, ""); name != "" {
-		return m.LibraryCoverFilename(name)
+	if name := cleanFileName(title); name != "" {
+		// 设备名按接上前缀后的整个名字认：“封面-NUL.png”本来就能存，不必再加下划线
+		return avoidDeviceName(m.LibraryCoverFilename(name))
 	}
 	return m.LibraryCoverFilenameDefault()
 }
 
-// 换掉 Windows 文件名里不能用的字符，限 80 字、safeNameBytes 字节；为空时给 fallback。
-// 结果在调用方接上扩展名或前缀后用作保存对话框的建议文件名。
+// 换掉 Windows 文件名里不能用的字符，限 80 字、safeNameBytes 字节，是设备名时前面加下划线；为空时给 fallback。
+// 结果在调用方接上以点开头的扩展名后用作保存对话框的建议文件名；要在前面接前缀的改用 cleanFileName。
 func safeFileName(s, fallback string) string {
+	if name := cleanFileName(s); name != "" {
+		return avoidDeviceName(name)
+	}
+	return fallback
+}
+
+// avoidDeviceName 在 name 整个是 Windows 设备名时前面加下划线，name 要是拼好的完整文件名（或只差扩展名）。
+func avoidDeviceName(name string) string {
+	if windowsReservedStem(name) {
+		return "_" + name
+	}
+	return name
+}
+
+// cleanFileName 是 safeFileName 不查设备名的部分：换掉不能用的字符、截到上限，可能为空。
+func cleanFileName(s string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
 			return '_'
@@ -184,33 +201,28 @@ func safeFileName(s, fallback string) string {
 		_, size := utf8.DecodeLastRuneInString(name)
 		name = name[:len(name)-size]
 	}
-	if name == "" {
-		return fallback
-	}
-	if windowsReservedStem(name) {
-		name = "_" + name
-	}
 	return name
 }
 
-// savePageName 是存页的建议文件名。太长时先截书名、再截话名，页码留在名字里：
-// 整个名字一起截的话，同一话的几页会截成同一个名字。
+// savePageName 是存页的建议文件名。太长时每次从书名、话名里较长的那段末尾去掉一个字，页码留在名字里：
+// 整个名字一起截的话，同一话的几页会截成同一个名字；先把书名整个截掉的话，
+// 话名很长的两部漫画会得到同一个名字。
 func savePageName(m locales.Messages, title, chapter string, page int) string {
 	fits := func(name string) bool {
 		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
 	}
 	// 先把各段截到整个名字的上限以内：比上限还长的段怎么都放不下，
-	// 这样下面逐字回退最多几十轮，不随服务端给的标题长度变成平方级。
-	for _, part := range []*string{&title, &chapter} {
-		*part = clipName(*part)
-	}
+	// 这样下面逐字回退最多几百轮，不随服务端给的标题长度变成平方级。
+	title, chapter = clipName(title), clipName(chapter)
 	name := m.ReaderSaveName(title, chapter, page)
-	for _, part := range []*string{&title, &chapter} {
-		for !fits(name) && *part != "" {
-			_, size := utf8.DecodeLastRuneInString(*part)
-			*part = (*part)[:len(*part)-size]
-			name = m.ReaderSaveName(title, chapter, page)
+	for !fits(name) && (title != "" || chapter != "") {
+		part := &title
+		if len(chapter) > len(title) {
+			part = &chapter
 		}
+		_, size := utf8.DecodeLastRuneInString(*part)
+		*part = (*part)[:len(*part)-size]
+		name = m.ReaderSaveName(title, chapter, page)
 	}
 	return name
 }
