@@ -493,6 +493,9 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 		p := h.a.reader.pages[0]
 		return p.upscaled != nil && p.upscaleErr == nil
 	})
+	if got := h.a.upscaleCache().Usage(); got != 0 {
+		t.Fatalf("清空期间写入了 %d 字节", got)
+	}
 	if _, err := os.Stat(other); err != nil {
 		t.Fatalf("清空进行中存页后的裁剪删了别的服务端的缓存：%v", err)
 	}
@@ -558,15 +561,7 @@ func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 	g := &ioGate{}
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error {
 		g.wait()
-		// 阅读器还可能在往同一目录写别的页，RemoveAll 撞上会报目录非空：重试到删干净，
-		// 不让清空失败（那样不论新旧实现都不会去碰阅读器）
-		var err error
-		for range 100 {
-			if err = c.Clear(); err == nil {
-				break
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
+		err := c.Clear()
 		if err != nil {
 			t.Errorf("清空没做成：%v", err)
 		}

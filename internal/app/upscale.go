@@ -65,8 +65,11 @@ type upscaleState struct {
 	cacheScans sync.WaitGroup
 	// trimMu 让设置里改上限引起的裁剪与清空一个接一个做；trimGen 是最新一次保存的上限的序号，
 	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
-	trimMu  sync.Mutex
-	trimGen atomic.Uint64
+	trimMu sync.Mutex
+	// 清空跨会话保护同一目录。清空前提交的页即使稍后才完成，也不能把缓存写回来。
+	clearMu  sync.RWMutex
+	clearGen atomic.Uint64
+	trimGen  atomic.Uint64
 	// trimRetry 表示阅读器存页时没抢到 trimMu、补一次裁剪已排进界面线程还没开始走目录：
 	// 再有存页抢不到锁就不必重复排。
 	trimRetry atomic.Bool
@@ -501,7 +504,10 @@ func (a *app) clearUpscaleCache() {
 		// 和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空的话，
 		// 已被清掉的文件删不成、总量不减，会接着把别的服务端的缓存多删掉。
 		u.trimMu.Lock()
+		u.clearMu.Lock()
+		u.clearGen.Add(1)
 		err := upscaleCacheClear(cache)
+		u.clearMu.Unlock()
 		u.trimMu.Unlock()
 		// 收尾不随会话作废：期间退出登录又登上同一台服务端，新会话数的占用也可能是删完前数的
 		finish(func() {
@@ -808,6 +814,7 @@ func (a *app) scheduleReaderUpscale() {
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
 	first, last := r.shownRange()
+	clearGen := a.upscale.clearGen.Load()
 	trimMu, trimRetry := &a.upscale.trimMu, &a.upscale.trimRetry
 	a.upscaleScheduler().Submit(upscale.Job{
 		Key:        ckey,
@@ -822,10 +829,12 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 				err = errors.New("empty upscaled image")
 			}
 			if err == nil {
-				if cache != nil {
+				if cache != nil && a.upscale.clearMu.TryRLock() {
+					saved := clearGen == a.upscale.clearGen.Load() && cache.Put(ckey, out) == nil
+					a.upscale.clearMu.RUnlock()
 					// 裁剪和设置里的清空、裁剪共用一把锁：同时清空会让裁剪把别的服务端的缓存多删掉。
 					// 锁被占着就不等，不让出图等慢的清空，改排一次补裁剪到后台排队。
-					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" {
+					if saved && cacheRoot != "" {
 						if trimMu.TryLock() {
 							upscaleCacheTrim(cacheRoot, cacheLimit)
 							trimMu.Unlock()
