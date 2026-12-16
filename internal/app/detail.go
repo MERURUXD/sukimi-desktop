@@ -424,7 +424,7 @@ func (a *app) detailView() {
 		return
 	}
 	if d.opened.IsZero() {
-		d.opened = c.Now()
+		d.opened = a.detailOpenedAt(d, c.Now())
 	}
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()

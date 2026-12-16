@@ -171,12 +171,19 @@ func TestDetailFocusOpeningRunsWithCoverFlight(t *testing.T) {
 
 	h.click("虚构作品 1")
 	h.tt.Frame()
+	h.tt.Frame()
 	x := h.a.detailFocus
 	if x == nil || x.phase != detailFocusFade {
 		t.Fatalf("打开详情没有开始来源页失焦：%+v", x)
 	}
 	if h.a.flight == nil || !h.a.flight.toDetail {
 		t.Fatal("打开详情没有同时起飞封面")
+	}
+	if h.a.detail == nil || h.a.detail.opened.IsZero() {
+		t.Fatal("进入淡出没有安排详情内容入场")
+	}
+	if got, want := h.a.detail.opened, x.start.Add(detailFocusContentDelay); !got.Equal(want) {
+		t.Fatalf("详情内容入场被截图层盖住：opened=%v want=%v", got, want)
 	}
 
 	h.tt.Advance(120 * time.Millisecond)

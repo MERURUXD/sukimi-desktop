@@ -12,6 +12,8 @@ import (
 // 不画几何遮罩，也不缩放内容；封面飞行仍在最上层独立完成空间衔接。
 const (
 	detailFocusDuration = 320 * time.Millisecond
+	// 旧画面淡到一半时再开始详情内容原有 rise，避免截图层把整段入场动画盖掉。
+	detailFocusContentDelay = detailFocusDuration / 2
 	// 截屏通常下一帧就有；窗口不可见等情况不能把点击永远挂住。
 	detailFocusShotPatience = 8
 )
@@ -76,6 +78,16 @@ func detailFlowFade(t *ui.Theme) flowFade {
 // 旧画面由同一个 p 淡出，反向播放即严格对称的退出。
 func detailFocusOpacityAt(p float32) float32 {
 	return 1 - morphSmoothstep(0.08, 0.62, clamp01(p))
+}
+
+func (a *app) detailOpenedAt(d *detail, now time.Time) time.Time {
+	if x := a.detailFocus; x != nil && x.phase == detailFocusFade && x.host == d.host() {
+		if x.start.IsZero() {
+			return now.Add(detailFocusContentDelay)
+		}
+		return x.start.Add(detailFocusContentDelay)
+	}
+	return now
 }
 
 func (x *detailFocusTransition) progress(now time.Time) float32 {
