@@ -162,6 +162,20 @@ func TestCrossHeldContinues(t *testing.T) {
 	}
 }
 
+// 停下等人的胶囊说的是翻过末页时那一屏：不翻页、用底栏的分段跳到别的页也收起，不留在别的页上。
+func TestCrossHeldClearsOnJump(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cfg.ReaderAutoNext = "off"
+	h.pageDown(3)
+	h.until("停在末页，给继续读", func() bool { return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
+	h.tt.MoveTo(ui.Point{X: 500, Y: h.a.reader.viewH - 4})
+	h.until("底栏的分段", func() bool { return h.tt.HasText(zh.ReaderJumpToPage(1)) })
+	h.click(zh.ReaderJumpToPage(1))
+	h.until("跳到第 1 页，胶囊收起", func() bool {
+		return h.reading("第 1 话", 1) && !h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
+	})
+}
+
 // 下一话在取：胶囊转圈说正在载入；取到了换成已读完。
 func TestCrossLoadingThenLands(t *testing.T) {
 	h := crossHarness(t)

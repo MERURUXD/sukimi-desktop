@@ -11,7 +11,7 @@ import (
 
 // 跨话时告诉人发生了什么。分页模式是顶上居中的一颗玻璃胶囊，长条是话与话之间的分隔（readerstrip.go），
 // 两处认的是同一件事。胶囊一次只有一颗：连续跨话时换字、重新计时，不叠第二颗；
-// 停下来等人的几种（关了连续阅读、在取、没取到、无法确认）不自动收，翻页或处理掉为止。
+// 停下来等人的几种（关了连续阅读、在取、没取到、无法确认）不自动收，换了屏（showSpread）或处理掉为止。
 
 // crossKind 是跨话时的那件事。
 type crossKind uint8
@@ -34,7 +34,7 @@ const (
 	crossUnsure
 )
 
-// lasting 说这一种等人处理，不按时收起；翻页就作废。
+// lasting 说这一种等人处理，不按时收起；换了屏就作废（showSpread）。
 func (k crossKind) lasting() bool { return k >= crossHeld }
 
 // crossStay 是转瞬的几种（读完、跳话、往回）展开后停留多久再收起。

@@ -933,9 +933,6 @@ func (a *app) turn(delta int) {
 	r.notice, r.bookmarkError = "", ""
 	// 关了连续阅读停在末页时，再往后翻一次也算继续
 	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
-	if r.cross.kind.lasting() {
-		r.cross = crossing{}
-	}
 	from := r.here()
 	t := r.target(delta, autoNext)
 	switch {
@@ -1045,6 +1042,10 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 // 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
+	// 停下等人的胶囊说的是翻过末页时的那一屏：不论哪条路径换了屏（翻页、底栏、书签、Touch Bar）都作废
+	if (i != r.index || half != r.half) && r.cross.kind.lasting() {
+		r.cross = crossing{}
+	}
 	r.index, r.pin, r.half = i, pin, half
 	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
 	if a.pageMenuOpen() {
