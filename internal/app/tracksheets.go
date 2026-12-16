@@ -54,7 +54,7 @@ func (a *app) trackSheetsView() {
 		})
 		openDialog(&sh.open, func(backdrop, panel ui.Element) {
 			sheetEnter(backdrop, panel, sheetDim(t))
-			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxHeight(640), style.Radius(sheetR)))
+			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.MaxWidth(style.Percent(92)), style.MaxHeight(640), style.Radius(sheetR)))
 			body := func(draw func(*detail, *trackSheet, trackView)) {
 				ui.DynamicOn(live(func() string { return a.trackSheetKey(d.m.id) }), func(string) {
 					draw(d, sh, a.trackView(d.m.id))
@@ -63,7 +63,7 @@ func (a *app) trackSheetsView() {
 			switch sh.kind {
 			case trackSheetPanel:
 				panel.Style(style.Width(asideW + 40)).Label(locales.In(c.Locale()).TrackingTitle())
-				sheetHead(locales.In(c.Locale()).TrackingTitle(), act(func() { sh.open = false }))
+				sheetHeader(sheetHeaderSpec{title: locales.In(c.Locale()).TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
 				ui.Column().Style(style.Margin(12, rowPadX, 0, rowPadX), style.MinHeight(coverH)).Children(func() { a.trackAside(d) })
 			case trackSheetAll:
 				panel.Style(style.Width(440)).Label(locales.In(c.Locale()).TrackingTitle())
@@ -94,7 +94,9 @@ func (a *app) trackSheetKey(mangaID int) string {
 
 func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
-	sheetHead(locales.In(c.Locale()).TrackingTitle(), act(func() { sh.open = false }))
+	m := locales.In(c.Locale())
+	close := act(func() { sh.open = false })
+	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: close})
 	ui.Column().Style(style.Gap(2), style.Margin(8, 0, 0, 0)).Children(func() {
 		for _, tk := range v.trackers {
 			rows := []*backend.Track{v.record(tk.ID)}
@@ -112,6 +114,7 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 			}
 		}
 	})
+	sheetFooter(8, 16, nil, []sheetAction{{key: "done", label: m.CommonDone(), kind: sheetActionPrimary, onClick: close}})
 }
 
 // trackerSheetRow 是「追踪」面板里一个网站的一行；冲突时每个条目各一行，点开去解除多余的。
@@ -206,21 +209,23 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	m := locales.In(c.Locale())
 	mt := a.mangaTracking(d.m.id)
 	accent, onAccent := coverAccent(d.m, t)
-	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, rowPadX)).Label(m.TrackingRecordFor(tk.Name)).Children(func() {
-		trackerBadge(tk.Name, 34)
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-			ui.Text(tk.Name).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
-			ui.Text(rec.Title).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(rec.Title)
-		})
-		ui.Show(func() bool { return rec.URL != "" }, func() {
-			open := glassIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 30, 13)
-			open.OnClick(act(func() {
-				if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
-					mt.result.message = errorDetail(a.messages(), err)
-				}
-			}))
-		})
-		glassIconButton("sheet-close", m.CommonClose(), iconClose, 30, 12).OnClick(act(func() { sh.open = false }))
+	close := act(func() { sh.open = false })
+	sheetHeader(sheetHeaderSpec{
+		title:    tk.Name,
+		subtitle: rec.Title,
+		padX:     rowPadX,
+		onClose:  close,
+		leading:  func() { trackerBadge(tk.Name, 34) },
+		trailing: func() {
+			ui.Show(func() bool { return rec.URL != "" }, func() {
+				open := glassIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 30, 13)
+				open.OnClick(act(func() {
+					if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
+						mt.result.message = errorDetail(a.messages(), err)
+					}
+				}))
+			})
+		},
 	})
 	ui.ScrollView().Key("edit-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(14, 0, 0, 0)).Children(func() {
 		ui.Column().Style(style.Gap(18), style.Padding(0, 0, 2, 0)).Children(func() {
@@ -300,20 +305,23 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 		})
 	})
-	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(18, rowPadX, 0, rowPadX)).Children(func() {
-		ui.ButtonBase().Key("unbind").Label(m.TrackingUnbind()).Style(style.Height(28)).Children(func() {
-			ui.Text(m.TrackingUnbind()).Style(style.FontSize(fontBody), style.TextColor(dangerText(t)))
-		}).OnClick(act(func() {
-			sh.open = false
-			a.askUnbindTrack(d.m.id, rec.ID)
-		}))
-		ui.Spacer()
-		solidFace(ui.ButtonBase().Key("done").Label(m.CommonDone()).Style(style.Height(36), style.Padding(0, 20), style.Radius(18), style.Align(style.Center), style.Justify(style.Center)), t.Text, 18).
-			Children(func() {
-				ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(t.Background))
-			}).
-			OnClick(act(func() { sh.open = false }))
-	})
+	sheetFooter(rowPadX, 18,
+		[]sheetAction{{
+			key:   "unbind",
+			label: m.TrackingUnbind(),
+			kind:  sheetActionDanger,
+			onClick: act(func() {
+				sh.open = false
+				a.askUnbindTrack(d.m.id, rec.ID)
+			}),
+		}},
+		[]sheetAction{{
+			key:     "done",
+			label:   m.CommonDone(),
+			kind:    sheetActionPrimary,
+			onClick: close,
+		}},
+	)
 }
 
 // trackScoreField：分档是 0…n 的整数时画成分数条，右上写当前分（十分制另带 Bangumi 的评语）和「不评分」；
@@ -384,7 +392,8 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		tk, _ = v.tracker(sh.trackerID)
 		title = locales.In(c.Locale()).TrackingSearchIn(tk.Name)
 	}
-	sheetHead(title, act(func() { sh.open = false }))
+	close := act(func() { sh.open = false })
+	sheetHeader(sheetHeaderSpec{title: title, padX: 8, onClose: close})
 	ui.Show(func() bool { return bgmSearch }, func() {
 		ui.Text(locales.In(c.Locale()).TrackingBgmOnlyRatings()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8, 0, 8))
 	})
@@ -486,22 +495,28 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			act(func() { sh.private = !sh.private }), nil,
 		).Style(style.Margin(8, 0, 0, 0))
 	})
-	ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(16, 8, 0, 8)).Children(func() {
-		ui.Spacer()
-		softPill(locales.In(c.Locale()).CommonCancel()).OnClick(act(func() { sh.open = false }))
-		ok := locales.In(c.Locale()).TrackingLink()
-		if bgmSearch {
-			ok = locales.In(c.Locale()).TrackingUseEntry()
-		}
-		accent, on := coverAccent(d.m, t)
-		solidFace(ui.ButtonBase().Key("search-ok").Label(ok).Style(
-			style.Height(36), style.Padding(0, 20), style.Radius(18), style.Align(style.Center), style.Justify(style.Center),
-		).Disabled(live(func() bool {
-			hits, loading, _ := results()
-			return loading || sh.pick >= len(hits)
-		})), accent, 18).
-			Children(func() { ui.Text(ok).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on)) }).
-			OnClick(act(func() {
+	ok := locales.In(c.Locale()).TrackingLink()
+	if bgmSearch {
+		ok = locales.In(c.Locale()).TrackingUseEntry()
+	}
+	accent, on := coverAccent(d.m, t)
+	sheetFooter(8, 16, nil, []sheetAction{
+		{
+			label:   locales.In(c.Locale()).CommonCancel(),
+			kind:    sheetActionSecondary,
+			onClick: close,
+		},
+		{
+			key:      "search-ok",
+			label:    ok,
+			kind:     sheetActionPrimary,
+			accent:   accent,
+			onAccent: on,
+			disabledFn: live(func() bool {
+				hits, loading, _ := results()
+				return loading || sh.pick >= len(hits)
+			}),
+			onClick: act(func() {
 				sh.open = false
 				if bgmSearch {
 					a.setBangumiMatch(d.m.id, a.bangumiData().items[sh.pick].ID)
@@ -513,7 +528,8 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					priv = &sh.private
 				}
 				a.bindTrack(d.m.id, sh.trackerID, st.items[sh.pick].RemoteID, []string{st.query}, priv)
-			}))
+			}),
+		},
 	})
 }
 
@@ -528,27 +544,33 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 		return
 	}
 	accent, onAccent := coverAccent(d.m, t)
-	ui.Row().Style(style.Gap(12), style.Align(style.Start), style.Padding(0, rowPadX)).Label(m.TrackingBangumiSubject(s.DisplayName())).Children(func() {
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Text(s.DisplayName()).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.LineHeight(1.3), style.Wrap(true), style.MaxLines(2)).Tooltip(s.DisplayName())
-			ui.Show(func() bool { return s.NameCN != "" && s.Name != s.NameCN }, func() {
-				ui.Text(s.Name).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(s.Name)
-			})
-			facts := []string{s.Platform}
-			if s.Rating.Rank > 0 {
-				facts = append(facts, m.TrackingRank("#"+strconv.Itoa(s.Rating.Rank)))
-			}
-			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Margin(6, 0, 0, 0)).Children(func() {
+	close := act(func() { sh.open = false })
+	alt := ""
+	if s.NameCN != "" && s.Name != s.NameCN {
+		alt = s.Name
+	}
+	facts := []string{s.Platform}
+	if s.Rating.Rank > 0 {
+		facts = append(facts, m.TrackingRank("#"+strconv.Itoa(s.Rating.Rank)))
+	}
+	sheetHeader(sheetHeaderSpec{
+		title:    s.DisplayName(),
+		subtitle: alt,
+		padX:     rowPadX,
+		onClose:  close,
+		badge: func() {
+			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Margin(4, 0, 0, 0)).Children(func() {
 				for _, f := range facts {
 					if f != "" {
 						kitBadge(f, toneNeutral)
 					}
 				}
 			})
-		})
-		open := glassIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 30, 13)
-		open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
-		glassIconButton("sheet-close", m.CommonClose(), iconClose, 30, 12).OnClick(act(func() { sh.open = false }))
+		},
+		trailing: func() {
+			open := glassIconButton("bgm-open", m.TrackingOpenBangumi(), iconExternal, 30, 13)
+			open.OnClick(act(func() { c.OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) }))
+		},
 	})
 	ui.ScrollView().Key("bgm-body").Style(style.Shrink(1), style.MinHeight(0), style.Margin(16, 0, 0, 0)).Children(func() {
 		ui.Column().Style(style.Gap(20)).Children(func() {
@@ -603,34 +625,32 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 		})
 	})
 	guess := v.bgmRecord == nil && !v.sure
-	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(20, rowPadX, 0, rowPadX)).Children(func() {
-		if guess && v.bgm != nil {
-			ui.Spacer()
-			softPill(m.TrackingWrongTitle()).OnClick(act(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) }))
-			solidFace(ui.ButtonBase().Key("bgm-yes").Label(m.TrackingCertifyAndLink()).Style(
-				style.Height(36), style.Padding(0, 20), style.Radius(18), style.Align(style.Center), style.Justify(style.Center),
-			), accent, 18).
-				Children(func() {
-					ui.Text(m.TrackingCertifyAndLink()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(onAccent))
-				}).
-				OnClick(act(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) }))
-			return
-		}
-		softPill(m.TrackingChooseAnother()).OnClick(act(func() { a.openBgmSearch(d) }))
-		ui.Spacer()
-		solidFace(ui.ButtonBase().Key("done").Label(m.CommonDone()).Style(
-			style.Height(36), style.Padding(0, 20), style.Radius(18), style.Align(style.Center), style.Justify(style.Center),
-		), t.Text, 18).
-			Children(func() {
-				ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(t.Background))
-			}).
-			OnClick(act(func() { sh.open = false }))
-	})
+	if guess && v.bgm != nil {
+		sheetFooter(rowPadX, 20, nil, []sheetAction{
+			{
+				label:   m.TrackingWrongTitle(),
+				kind:    sheetActionSecondary,
+				onClick: act(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) }),
+			},
+			{
+				key:      "bgm-yes",
+				label:    m.TrackingCertifyAndLink(),
+				kind:     sheetActionPrimary,
+				accent:   accent,
+				onAccent: onAccent,
+				onClick:  act(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) }),
+			},
+		})
+	} else {
+		sheetFooter(rowPadX, 20,
+			[]sheetAction{{label: m.TrackingChooseAnother(), kind: sheetActionSecondary, onClick: act(func() { a.openBgmSearch(d) })}},
+			[]sheetAction{{key: "done", label: m.CommonDone(), kind: sheetActionPrimary, onClick: close}},
+		)
+	}
 }
 
 func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	recordID := mt.confirmation.recordID
 	remote := live(func() bool { return mt.confirmation != nil && mt.confirmation.deleteRemote })
 	name := locales.In(c.Locale()).TrackingService()
@@ -648,39 +668,41 @@ func (a *app) unbindSheet(d *detail, mt *mangaTracking) {
 			touch()
 		}
 	})
-	openDialog(&open, func(backdrop, panel ui.Element) {
-		sheetEnter(backdrop, panel, sheetDim(t))
-		panelGlass(panel.Style(style.Width(420), style.Padding(20, 12), style.Radius(sheetR))).Label(locales.In(c.Locale()).TrackingUnbindService(name))
-		ui.Text(locales.In(c.Locale()).TrackingConfirmUnbind(name)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Margin(0, rowPadX), style.Wrap(true))
-		ui.Show(func() bool { return tk.SupportsDeletion }, func() {
-			checkRow("del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "",
-				remote, nil,
-				act(func() {
-					if remote() {
-						a.askUnbindTrack(d.m.id, recordID)
-					} else {
-						a.askDeleteRemoteTrack(d.m.id)
-					}
-				}), nil,
-			).Style(style.Margin(12, 0, 0, 0))
-		})
-		ui.Row().Style(style.Gap(8), style.Margin(18, 8, 0, 8)).Children(func() {
-			ui.Spacer()
-			softPill(locales.In(c.Locale()).CommonCancel()).OnClick(act(func() { a.cancelUnbindTrack(d.m.id) }))
-			m := locales.In(c.Locale())
-			ok := func() string {
-				if remote() {
-					return m.TrackingDetachDelete()
-				}
-				return m.TrackingDetach()
-			}
-			ui.ButtonBase().Key("unbind-ok").Label(ok).Style(
-				style.Height(36), style.Padding(0, 20), style.Radius(18), style.Background(t.Danger),
-				style.Align(style.Center), style.Justify(style.Center),
-			).Children(func() {
-				ui.Text(ok).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
-			}).OnClick(act(func() { a.confirmUnbindTrack(d.m.id, mt.confirmation) }))
-		})
+	m := locales.In(c.Locale())
+	cancel := act(func() { a.cancelUnbindTrack(d.m.id) })
+	ok := func() string {
+		if remote() {
+			return m.TrackingDetachDelete()
+		}
+		return m.TrackingDetach()
+	}
+	openSheet(&open, sheetSpec{
+		label: m.TrackingUnbindService(name),
+		width: 420,
+		header: sheetHeaderSpec{
+			title:      m.TrackingUnbindService(name),
+			closeLabel: m.CommonClose(),
+		},
+		onClose: cancel,
+		body: func() {
+			ui.Text(m.TrackingConfirmUnbind(name)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Margin(10, rowPadX, 0, rowPadX), style.Wrap(true))
+			ui.Show(func() bool { return tk.SupportsDeletion }, func() {
+				checkRow("del-remote", m.TrackingDeleteRemote(name), "",
+					remote, nil,
+					act(func() {
+						if remote() {
+							a.askUnbindTrack(d.m.id, recordID)
+						} else {
+							a.askDeleteRemoteTrack(d.m.id)
+						}
+					}), nil,
+				).Style(style.Margin(12, 0, 0, 0))
+			})
+		},
+		footer: []sheetAction{
+			{label: m.CommonCancel(), kind: sheetActionSecondary, onClick: cancel},
+			{key: "unbind-ok", labelFn: ok, kind: sheetActionDanger, onClick: act(func() { a.confirmUnbindTrack(d.m.id, mt.confirmation) })},
+		},
 	})
 }
 
