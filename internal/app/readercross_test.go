@@ -242,6 +242,30 @@ func TestCrossFailedRetries(t *testing.T) {
 	})
 }
 
+// 翻过末页在取下一话时又往回翻：之后没取到不在别的页上冒出胶囊，记下留给末页；再翻过末页时照常再取、在胶囊上说。
+func TestCrossFailAfterLeavingEnd(t *testing.T) {
+	h := crossHarness(t)
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.pageDown(crossPages)
+	h.until("翻过末页等下一话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回一页，在取的胶囊收起", func() bool {
+		return h.reading("第 1 话", crossPages-1) && !h.tt.HasText(zh.ReaderCrossLoading())
+	})
+	h.fake.SetFailOperation("ChapterPages", true)
+	release()
+	h.until("取完了", func() bool { return h.a.inflight.Load() == 0 })
+	h.settle()
+	if h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) {
+		t.Fatal("离开了末页，没取到的胶囊冒在了别的页上")
+	}
+	h.pageDown(2)
+	h.until("再翻过末页，再取一次后说没取到", func() bool {
+		return h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.reading("第 1 话", crossPages)
+	})
+}
+
 // 胶囊上的「退出阅读」关掉阅读器。
 func TestCrossFailedExits(t *testing.T) {
 	h := crossHarness(t)

@@ -146,7 +146,8 @@ func (a *app) settleCross() {
 	}
 }
 
-// crossFail 是取 s 失败：下一话的后台预取（长条里接着读的也是）记下留给长条末尾；
+// crossFail 是取 s 失败：下一话的后台预取（长条里接着读的、分页里等的时候翻离了末页的也是）记下，
+// 留给长条末尾和下一次翻过末页；
 // 人要的那次在胶囊上说，带重试；长条里没有胶囊，往回、跳话没取到照旧在顶栏说。
 func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error) {
 	r := a.reader

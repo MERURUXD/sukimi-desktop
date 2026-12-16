@@ -568,7 +568,13 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.cross.kind == crossLoading && r.cross.to == s {
 				r.cross = crossing{}
 			}
+			// 等的时候翻离了末页（拆开的末页退回前一半也算）：不再拽进下一话，只接上；没取到也只记下，
+			// 不在别的页上冒出胶囊，再翻过末页时照常再取
+			gone := how == joinAppendGo && (!r.atLast() || r.halved() && r.half == 0)
 			if err != nil {
+				if gone {
+					how = joinAppend
+				}
 				a.crossFail(s, how, re, rerouting, err)
 				return
 			}
@@ -587,8 +593,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					return
 				}
 			}
-			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
-			if how == joinAppendGo && (!r.atLast() || r.halved() && r.half == 0) {
+			if gone {
 				how = joinAppend
 			}
 			left := r.here()
