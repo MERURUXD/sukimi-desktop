@@ -193,6 +193,23 @@ func safeFileName(s, fallback string) string {
 	return name
 }
 
+// savePageName 是存页的建议文件名。太长时先截书名、再截话名，页码留在名字里：
+// 整个名字一起截的话，同一话的几页会截成同一个名字。
+func savePageName(m locales.Messages, title, chapter string, page int) string {
+	fits := func(name string) bool {
+		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
+	}
+	name := m.ReaderSaveName(title, chapter, page)
+	for _, part := range []*string{&title, &chapter} {
+		for !fits(name) && *part != "" {
+			_, size := utf8.DecodeLastRuneInString(*part)
+			*part = (*part)[:len(*part)-size]
+			name = m.ReaderSaveName(title, chapter, page)
+		}
+	}
+	return name
+}
+
 // safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
 const safeNameBytes = 240
 

@@ -511,3 +511,22 @@ func isWindowsDevice(name string) bool {
 	}
 	return slices.Contains(devices, stem)
 }
+
+// 书名很长时截书名不截页码：同一话的两页建议名不同，都在字节上限内。
+func TestSavePageNameKeepsPageNumber(t *testing.T) {
+	for _, title := range []string{strings.Repeat("😀", 60), strings.Repeat("长", 90)} {
+		one := safeFileName(savePageName(zh, title, "1", 1), "x")
+		two := safeFileName(savePageName(zh, title, "1", 2), "x")
+		if one == two {
+			t.Fatalf("两页的建议名一样：%q", one)
+		}
+		for i, name := range []string{one, two} {
+			if !strings.HasSuffix(name, zh.ReaderSaveName("", "", i+1)[2:]) || len(name)+len(".png") > 255 {
+				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+			}
+		}
+	}
+	if got := savePageName(zh, "短书名", "第1话", 3); got != zh.ReaderSaveName("短书名", "第1话", 3) {
+		t.Fatalf("不长的名字不该截：%q", got)
+	}
+}
