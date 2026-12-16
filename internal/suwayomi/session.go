@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -19,10 +20,13 @@ import (
 )
 
 // 认证响应体可能含令牌或回显的凭据。保留错误链，展示时只用状态码。
+// 回复过大的不包：它不带正文，界面要显示“回复过大”那一句；状态码照样经 errors.As 取得到。
 func authResponseError(err error) error {
 	var status *graphql.HTTPError
 	var list gqlerror.List
 	switch {
+	case errors.Is(err, backend.ErrResponseTooLarge):
+		return err
 	case errors.As(err, &status):
 		return &backend.AuthResponseError{StatusCode: status.StatusCode, Err: err}
 	case errors.As(err, &list):
@@ -410,7 +414,8 @@ func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// graphQLDoer 是交给 genqlient 的 bearer：出错回复在这里先读完。
+// graphQLDoer 是交给 genqlient 的 bearer：出错回复在这里读完，直接报成 genqlient 同样的 *graphql.HTTPError。
+// 读好的正文不再交回 genqlient：它会整个再读一份，接近上限的出错回复就要占两份内存。
 type graphQLDoer struct{ bearer }
 
 func gqlClient(url string, b bearer) graphql.Client { return graphql.NewClient(url, graphQLDoer{b}) }
@@ -421,19 +426,26 @@ func (d graphQLDoer) Do(r *http.Request) (*http.Response, error) {
 		return res, err
 	}
 	// genqlient 把出错回复的读取错误转成纯文本塞进 HTTPError，界面认不出“响应过大”，
-	// 只能把那行英文诊断原样显示。这里先读完，过大就报一个两边都认得的错误。
+	// 只能把那行英文诊断原样显示。过大就报一个两边都认得的错误。
 	body, err := io.ReadAll(res.Body)
 	_ = res.Body.Close()
 	if errors.Is(err, backend.ErrResponseTooLarge) {
 		return nil, oversizeStatus{&graphql.HTTPError{StatusCode: res.StatusCode}}
 	}
-	var rest io.Reader = bytes.NewReader(body)
 	if err != nil {
-		// 别的读取错误照旧交给 genqlient 报
-		rest = io.MultiReader(rest, failReader{err})
+		body = []byte(fmt.Sprintf("<unreadable: %v>", err))
 	}
-	res.Body = io.NopCloser(rest)
-	return res, nil
+	return nil, httpError(res.StatusCode, body)
+}
+
+// httpError 照 genqlient（v0.8.1 graphql/client.go 的 MakeRequest）把非 200 的回复做成 *graphql.HTTPError：
+// 正文是 GraphQL 回复就解出来，不是就整段当一条错误消息。Do 报的错 genqlient 原样返回。
+func httpError(status int, body []byte) *graphql.HTTPError {
+	var resp graphql.Response
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return &graphql.HTTPError{StatusCode: status, Response: graphql.Response{Errors: gqlerror.List{&gqlerror.Error{Message: string(body)}}}}
+	}
+	return &graphql.HTTPError{StatusCode: status, Response: resp}
 }
 
 // oversizeStatus 是出错回复过大：错误链上只有 backend.ErrResponseTooLarge，界面按消息目录显示一句；
@@ -492,8 +504,3 @@ func jwtExpiry(tok string) (time.Time, bool) {
 	}
 	return time.Unix(c.Exp, 0), true
 }
-
-// failReader 读出 err。
-type failReader struct{ err error }
-
-func (r failReader) Read([]byte) (int, error) { return 0, r.err }

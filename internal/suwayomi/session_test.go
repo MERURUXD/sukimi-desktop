@@ -471,3 +471,60 @@ func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
 		t.Fatalf("401 的正文卡住时应凭响应头续期后取到封面：%v", err)
 	}
 }
+
+// 出错回复读完就在 Do 里报成 *graphql.HTTPError，不把读好的正文交回 genqlient 再整个读一份。
+// 报出来的错误要和 genqlient 自己报的一样：GraphQL 回复解出错误，别的正文整段当消息。
+func TestGraphQLErrorResponseNotReplayed(t *testing.T) {
+	for _, tc := range []struct{ body, msg string }{
+		{`{"errors":[{"message":"synthetic failure"}]}`, "synthetic failure"},
+		{"plain synthetic failure", "plain synthetic failure"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := graphQLDoer{bearer{c: srv.Client()}}.Do(req)
+		if res != nil {
+			_ = res.Body.Close()
+			t.Fatalf("%q：出错回复又交回给 genqlient 读", tc.body)
+		}
+		var h *graphql.HTTPError
+		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError ||
+			len(h.Response.Errors) != 1 || h.Response.Errors[0].Message != tc.msg {
+			t.Fatalf("%q：应报状态码 500、消息 %q 的 HTTPError，得到 %#v", tc.body, tc.msg, err)
+		}
+		c := gqlClient(srv.URL, bearer{c: srv.Client()})
+		err = c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
+		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError || h.Response.Errors[0].Message != tc.msg {
+			t.Fatalf("%q：经 genqlient 应原样报 HTTPError，得到 %v", tc.body, err)
+		}
+		srv.Close()
+	}
+}
+
+// 登录时出错的回复过大：不包成鉴权回复错误（界面会只显示状态码），留着“过大”与状态码。
+func TestLoginOversizeErrorResponseNotWrappedAsAuthError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	err := s.Login(t.Context(), apitest.Username, apitest.Password)
+	var auth *backend.AuthResponseError
+	if errors.As(err, &auth) {
+		t.Fatalf("过大的出错回复被包成了鉴权回复错误：%v", err)
+	}
+	if !errors.Is(err, backend.ErrResponseTooLarge) || !isHTTPStatus(err, http.StatusBadGateway) {
+		t.Fatalf("应既是 ErrResponseTooLarge 又留着状态码 502，得到 %v", err)
+	}
+}

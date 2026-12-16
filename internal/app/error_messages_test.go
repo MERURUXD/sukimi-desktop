@@ -287,3 +287,24 @@ func TestOversizeErrorResponseShowsOnlySizeMessage(t *testing.T) {
 		}
 	}
 }
+
+// 登录时出错的回复过大：登录提示说回复过大，而不是笼统的鉴权失败加状态码。
+func TestLoginOversizeErrorResponseShowsSizeMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		chunk := make([]byte, 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	err := s.Login(t.Context(), "synthetic-user", "synthetic-password")
+	for _, m := range []locales.Messages{zh, locales.In("en")} {
+		if got, want := errorDetail(m, err), m.ErrorResponseTooLarge(); got != want {
+			t.Fatalf("文案 = %q，应为 %q", got, want)
+		}
+	}
+}
