@@ -159,11 +159,18 @@ func TestStripPullOpensFinish(t *testing.T) {
 	at := ui.Point{X: 500, Y: 400}
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()
-	if r.pull <= 0 || r.end != nil {
-		t.Fatalf("到底往下拉一点该跟着拉、不该打开：拉了 %v", r.pull)
+	if r.pull.Peek() <= 0 || r.end != nil {
+		t.Fatalf("到底往下拉一点该跟着拉、不该打开：拉了 %v", r.pull.Peek())
 	}
 	h.tt.Advance(swipeQuiet + 100*time.Millisecond)
-	h.until("停下没拉够就回弹", func() bool { return r.pull == 0 })
+	h.until("停下没拉够就回弹", func() bool { return r.pull.Peek() == 0 })
+	// 第二次拉也跟着转、照样回弹：圆圈按帧重画，回弹也是它做的
+	h.tt.Scroll(at, 0, 40)
+	h.tt.Frame()
+	if r.pull.Peek() <= 0 {
+		t.Fatal("第二次往下拉没跟着拉")
+	}
+	h.until("第二次没拉够也回弹", func() bool { return r.pull.Peek() == 0 })
 	for range 20 {
 		if r.end != nil {
 			break

@@ -126,7 +126,8 @@ func (a *app) reachEnd(last step) {
 func (a *app) finish(last step) {
 	r := a.reader
 	e := endOf(last)
-	r.end, r.cross, r.pull = e, crossing{}, 0
+	r.end, r.cross = e, crossing{}
+	r.pull.Set(0)
 	rs, ok := a.conn.(backend.ReadingStats)
 	if !ok {
 		return
@@ -192,21 +193,23 @@ func (r *reader) pullFull() float32 { return max(r.viewH/3, 1) }
 // 惯性不算拉。
 func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
+	pull := r.pull.Peek()
 	switch {
 	case ev.Phase == ui.ScrollEnded || ev.Phase == ui.ScrollCanceled:
-		r.pull = 0
+		r.pull.Set(0)
 		return false
 	case ev.Momentum || !a.pullable():
-		r.pull = 0
+		r.pull.Set(0)
 		return false
-	case ev.DY <= 0 && r.pull == 0:
+	case ev.DY <= 0 && pull == 0:
 		return false
 	}
 	if now.Sub(r.pullAt) >= swipeQuiet {
-		r.pull = 0
+		pull = 0
 	}
-	r.pull, r.pullAt = max(0, r.pull+ev.DY), now
-	if r.pull >= r.pullFull() {
+	pull, r.pullAt = max(0, pull+ev.DY), now
+	r.pull.Set(pull)
+	if pull >= r.pullFull() {
 		a.finish(r.path[len(r.path)-1])
 	}
 	return true
@@ -218,13 +221,13 @@ func (a *app) pullRing(col, track style.Color) {
 	ring := ui.Box().Style(style.Width(pullRingD), style.Height(pullRingD), style.NoShrink(true))
 	// 拉着的时候按帧重画，安静够久就回弹清零
 	loop := ui.OnFrame(func(f ui.Frame) bool {
-		if r.pull > 0 && f.Now.Sub(r.pullAt) >= swipeQuiet {
-			r.pull = 0
+		if r.pull.Peek() > 0 && f.Now.Sub(r.pullAt) >= swipeQuiet {
+			r.pull.Set(0)
 		}
 		ring.Repaint()
-		return r.pull > 0
+		return r.pull.Peek() > 0
 	})
-	ui.Watch(live(func() bool { return r.pull > 0 }), func(on, _ bool) {
+	ui.Watch(func() bool { return r.pull.Get() > 0 }, func(on, _ bool) {
 		if on {
 			loop.Start()
 		}
@@ -233,7 +236,7 @@ func (a *app) pullRing(col, track style.Color) {
 		const w = 3
 		cx, cy, rad := b.X+b.W/2, b.Y+b.H/2, b.W/2-w/2
 		p.StrokePath(new(ui.Path).Circle(cx, cy, rad), w, track)
-		if k := min(r.pull/r.pullFull(), 1); k > 0 {
+		if k := min(r.pull.Peek()/r.pullFull(), 1); k > 0 {
 			p.StrokePath(topCircle(cx, cy, rad).Trim(0, k), w, col)
 		}
 	})

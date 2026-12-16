@@ -158,9 +158,10 @@ type reader struct {
 	miss     missed
 	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
 	edgeEls map[pageKey]ui.Element
-	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远，pullAt 是最后一次拉的时刻
+	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远（末尾的圆圈跟着它转，
+	// 归零也要叫醒圆圈，所以是信号），pullAt 是最后一次拉的时刻
 	end    *readerEnd
-	pull   float32
+	pull   *ui.Signal[float32]
 	pullAt time.Time
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
@@ -287,7 +288,7 @@ const (
 func (a *app) newReader(d *detail) *reader {
 	l := a.readerLayout(d)
 	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
-		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault}
+		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
