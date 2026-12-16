@@ -74,7 +74,8 @@ func detailFlowFade(t *ui.Theme) flowFade {
 		on:    true,
 		bg:    [3]float32{float32(bg.R) / 255, float32(bg.G) / 255, float32(bg.B) / 255},
 		start: 0.05,
-		end:   0.72,
+		// 渐隐贯穿整个背景，避免底部提前落成一条静态色带。
+		end: 1,
 	}
 }
 

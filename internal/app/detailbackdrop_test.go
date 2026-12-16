@@ -57,6 +57,22 @@ func TestDetailFocusProgressIsDirectionIndependent(t *testing.T) {
 	}
 }
 
+func TestDetailFlowFadeCoversFullHeight(t *testing.T) {
+	fade := detailFlowFade(&ui.Theme{Background: style.Hex("#efefef")})
+	if fade.end != 1 {
+		t.Fatalf("背景应在容器底部才完全落到主题色：end=%v", fade.end)
+	}
+	at := func(y float32) float32 {
+		return clamp01((y - fade.start) / max(fade.end-fade.start, 0.0001))
+	}
+	if k := at(0.75); k <= 0 || k >= 1 {
+		t.Fatalf("视口 75%% 处应仍在渐隐：%v", k)
+	}
+	if k := at(1); k != 1 {
+		t.Fatalf("容器底部应完全落到主题色：%v", k)
+	}
+}
+
 func TestFlowShaderFade(t *testing.T) {
 	setForTest(t, &flowShaderOnCPU, true)
 	pal := flowPalette{
@@ -295,6 +311,7 @@ func TestDetailFocusTransitionVisual(t *testing.T) {
 	}
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	save("detail-focus-open")
 
 	act(h.a.closeDetail)()
 	h.tt.Frame()
