@@ -706,3 +706,23 @@ func TestStripFinishWaitsForLastImage(t *testing.T) {
 	h.pullDown()
 	h.until("滚到真的底再拉，打开完成界面", func() bool { return r.end != nil })
 }
+
+// 长条往下拉进了完成界面，又把窗口拉高：底下的长条跟着重排，最上面一行往前挪了，可完成界面盖着页面，不记进度。
+func TestStripFinishKeepsProgressOnResize(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 3 话")
+	r := h.a.reader
+	h.stripToEnd()
+	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.stripToEnd()
+	h.pullDown()
+	h.until("完成界面", func() bool { return r.end != nil })
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	saves, first := h.saves(), r.index
+	h.tt.Resize(float32(testerW), 1400)
+	h.until("底下的长条重排，最上面一行往前挪", func() bool { return r.index < first })
+	h.settle()
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	if got := h.saves(); !slices.Equal(got, saves) {
+		t.Fatalf("完成界面开着时记了进度：%v → %v", saves, got)
+	}
+}

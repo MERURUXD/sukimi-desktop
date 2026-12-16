@@ -192,12 +192,13 @@ func (a *app) readerDetail() *detail {
 }
 
 // trackProgress 在位置或排版变了时记进度；input 为假时是图载完这类不是人动的变化，阅读会话不当它是操作。
+// 完成界面盖着页面时不记：底下的长条随窗口重排、图载完挪了可见的页，都不是人在页上读（进去前已记到末页，finish）。
 func (a *app) trackProgress(input bool) {
 	a.readingSeen(input)
-	if a.libraryWriting {
+	r := a.reader
+	if a.libraryWriting || r.end != nil {
 		return
 	}
-	r := a.reader
 	p := r.pages[r.index]
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
