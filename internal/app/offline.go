@@ -125,6 +125,22 @@ func (a *app) offStore() *offline.Store {
 	return a.off.store
 }
 
+// holdOpenChapters 告诉离线副本阅读器里接着哪几话：离线的页是翻到才读盘的，
+// 后台存新的一话腾地方（Trim）、清过期（Expire）时不能把它们删掉。阅读器关了就放开。
+func (a *app) holdOpenChapters() {
+	st := a.offStore()
+	if st == nil {
+		return
+	}
+	var ids []int
+	if r := a.reader; r != nil {
+		for _, s := range r.path {
+			ids = append(ids, s.id)
+		}
+	}
+	st.SetOpen(ids)
+}
+
 func (a *app) offlineHas(chapter int) bool {
 	st := a.offStore()
 	return st != nil && st.Has(chapter)
