@@ -25,15 +25,15 @@ func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group, 3: group}}
 
-	notStarted := a.libraryWorks(false, func(m *manga) bool { return home.NotStarted(a.homeWork(nil, m)) })
+	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != single {
 		t.Errorf("还没开始读 = %v，应只有单来源的作品 4", mangaIDs(notStarted))
 	}
-	staleWorks := a.libraryWorks(false, func(m *manga) bool { return home.Stale(a.homeWork(nil, m), now) })
+	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
 		t.Errorf("好久没看 = %v，作品刚在来源 3 读过", mangaIDs(staleWorks))
 	}
-	all := a.libraryWorks(false, func(*manga) bool { return true })
+	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
 	if len(all) != 2 || all[0] != readRecently || all[1] != single {
 		t.Errorf("作品 = %v，多来源作品应只出一次，并以最近读的来源 3 为代表", mangaIDs(all))
 	}
@@ -51,9 +51,30 @@ func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
 	}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 
-	notStarted := a.libraryWorks(false, func(m *manga) bool { return home.NotStarted(a.homeWork(nil, m)) })
+	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != withChapters {
 		t.Errorf("还没开始读 = %v，应以有未读章节的来源 2 代表整部作品", mangaIDs(notStarted))
+	}
+}
+
+// 多来源作品最近读的来源已经读完、读得早的来源还有未读时，整部仍算「好久没看」：
+// 阅读时间按最近读的来源算，有没有未读按整部算。
+func TestLibraryWorksStaleCountsUnreadAcrossSources(t *testing.T) {
+	a := nsfwWorkFixture()
+	now := int64(1_800_000_000)
+	older := &manga{id: 1, unread: 4, read: now - 90*24*3600}
+	finished := &manga{id: 2, read: now - 60*24*3600, everRead: true}
+	a.mangas = []*manga{older, finished}
+	group := &backend.WorkMarkGroup{
+		Work:   backend.Work{ID: 9, PrimaryMangaID: older.id, MangaIDs: []int{1, 2}},
+		Values: map[string]string{},
+	}
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
+
+	var judged home.Work
+	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { judged = w; return home.Stale(w, now) })
+	if len(staleWorks) != 1 || staleWorks[0] != finished || judged.LastReadAt != finished.read {
+		t.Errorf("好久没看 = %v（按 %+v 判断），应以最近读的来源 2 代表、按整部的未读算入", mangaIDs(staleWorks), judged)
 	}
 }
 

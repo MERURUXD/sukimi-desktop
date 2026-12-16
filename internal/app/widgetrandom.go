@@ -31,7 +31,7 @@ type randomWrite struct {
 
 // randomPool 是这天的候选池，顺序即「换一部」的顺序。
 func (a *app) randomPool(in widgetInputs) []*manga {
-	works := a.libraryWorks(in.hide, func(m *manga) bool { return home.NotStarted(a.homeWork(nil, m)) })
+	works := a.libraryWorks(in.hide, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	return home.Pick(works, randomPoolSize, "widget:"+in.day, func(m *manga) int { return m.id })
 }
 

@@ -300,7 +300,7 @@ func homeTileMarks(x homeTile) {
 }
 
 // 排除已搁置作品和要隐藏的 NSFW 作品。
-func (a *app) homeWorks(pick func(*manga) bool) []*manga {
+func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
 	}
@@ -308,10 +308,13 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 }
 
 // libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
-// 多来源作品按最近读过的已收藏成员判断（同书库作品卡的数），不让没读过或读得早的来源单独入选；
-// 都没读过时取还有未读章节的成员，不因排在前面的来源没有章节就让整部作品落选。
-func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
+// 多来源作品按整部判断：阅读时间看最近读过的已收藏成员（同书库作品卡的数），
+// 有没有未读、读没读过看全部已收藏成员，不让没读过或读得早的来源单独入选，
+// 也不因代表的来源读完了或没有章节，就让别的来源还有未读的作品落选。
+// 返回的是代表成员：最近读过的，都没读过时取还有未读章节的。
+func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*manga {
 	var out []*manga
+	var works []home.Work
 	at := make(map[workMarkRef]int)
 	for _, m := range a.mangas {
 		if m.shelved || hide && a.isNSFW(m) {
@@ -322,11 +325,23 @@ func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
 		if !ok {
 			at[ref] = len(out)
 			out = append(out, m)
-		} else if workRepBetter(m, out[i]) {
-			out[i] = m
+			works = append(works, homeWork(m))
+			continue
+		}
+		w := works[i]
+		if workRepBetter(m, out[i]) {
+			out[i], works[i] = m, homeWork(m)
+		}
+		works[i].Unread = max(works[i].Unread, w.Unread, m.unread)
+		works[i].EverRead = works[i].EverRead || w.EverRead || m.everRead
+	}
+	picked := out[:0]
+	for i, m := range out {
+		if pick(m, works[i]) {
+			picked = append(picked, m)
 		}
 	}
-	return slices.DeleteFunc(out, func(m *manga) bool { return !pick(m) })
+	return picked
 }
 
 // workRepBetter 判断 m 是否比 r 更适合代表同一部作品：读得更近的优先，
@@ -341,7 +356,7 @@ func workRepBetter(m, r *manga) bool {
 	return m.unread > 0 && r.unread <= 0
 }
 
-func (a *app) homeWork(p *homePage, m *manga) home.Work {
+func homeWork(m *manga) home.Work {
 	return home.Work{Unread: m.unread, LastReadAt: m.read, EverRead: m.everRead,
 		Visible: home.Visible(m.read, m.readHiddenAt)}
 }
@@ -354,7 +369,7 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	for _, r := range p.reads {
 		shown[a.personalRef(r.Manga)] = true
 	}
-	works := a.homeWorks(func(m *manga) bool { return !shown[a.personalRef(m.id)] && home.Stale(a.homeWork(p, m), now) })
+	works := a.homeWorks(func(m *manga, w home.Work) bool { return !shown[a.personalRef(m.id)] && home.Stale(w, now) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
@@ -399,7 +414,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
-	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
+	works := a.homeWorks(func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
