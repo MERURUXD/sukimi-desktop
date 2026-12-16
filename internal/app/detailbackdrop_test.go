@@ -14,34 +14,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestDetailFocusFrameStaysSubtle(t *testing.T) {
-	start := detailFocusFrameAt(0)
-	end := detailFocusFrameAt(1)
-	if start.opacity != 1 || start.blur != 0 {
-		t.Fatalf("开始帧应保持来源页原样：%+v", start)
+func TestDetailFocusOpacityStaysSubtle(t *testing.T) {
+	if opacity := detailFocusOpacityAt(0); opacity != 1 {
+		t.Fatalf("开始帧应保持来源页原样：%v", opacity)
 	}
-	if end.opacity != 0 || end.blur != float64(detailFocusBlur) {
-		t.Fatalf("结束帧应完全露出目标页：%+v", end)
+	if opacity := detailFocusOpacityAt(1); opacity != 0 {
+		t.Fatalf("结束帧应完全露出目标页：%v", opacity)
 	}
 
-	prev := start
+	prev := detailFocusOpacityAt(0)
 	for i := 1; i <= 100; i++ {
-		frame := detailFocusFrameAt(float32(i) / 100)
-		if frame.opacity > prev.opacity+0.0001 {
-			t.Fatalf("透明度没有单调下降：%v -> %v", prev.opacity, frame.opacity)
+		opacity := detailFocusOpacityAt(float32(i) / 100)
+		if opacity > prev+0.0001 {
+			t.Fatalf("透明度没有单调下降：%v -> %v", prev, opacity)
 		}
-		if frame.blur < prev.blur-0.0001 {
-			t.Fatalf("模糊没有单调增加：%v -> %v", prev.blur, frame.blur)
-		}
-		prev = frame
+		prev = opacity
 	}
 
-	mid := detailFocusFrameAt(0.5)
-	if mid.opacity < 0.05 || mid.opacity > 0.3 {
-		t.Fatalf("中途应已基本完成交叉淡化：opacity=%v", mid.opacity)
-	}
-	if mid.blur < 5 || mid.blur > float64(detailFocusBlur) {
-		t.Fatalf("描边级模糊越界：blur=%v", mid.blur)
+	mid := detailFocusOpacityAt(0.5)
+	if mid < 0.05 || mid > 0.3 {
+		t.Fatalf("中途应已基本完成交叉淡化：opacity=%v", mid)
 	}
 }
 

@@ -8,11 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情页进出用同一段“旧画面失焦淡出”：进入时旧画面是来源页，退出时是详情页。
+// 详情页进出用同一段“旧画面淡出”：进入时旧画面是来源页，退出时是详情页。
 // 不画几何遮罩，也不缩放内容；封面飞行仍在最上层独立完成空间衔接。
 const (
 	detailFocusDuration = 320 * time.Millisecond
-	detailFocusBlur     = 7
 	// 截屏通常下一帧就有；窗口不可见等情况不能把点击永远挂住。
 	detailFocusShotPatience = 8
 )
@@ -33,11 +32,6 @@ type detailFocusTransition struct {
 	frames    int
 	// commit 在来源画面截到后执行；返回 false 表示目标页没有打开，不再叠旧画面。
 	commit func() bool
-}
-
-type detailFocusFrame struct {
-	opacity float32
-	blur    float64
 }
 
 type flowFade struct {
@@ -79,13 +73,9 @@ func detailFlowFade(t *ui.Theme) flowFade {
 	}
 }
 
-// 先让来源页轻微失焦，再淡出；两者都由同一个 p 决定，反向播放即严格对称的退出。
-func detailFocusFrameAt(p float32) detailFocusFrame {
-	p = clamp01(p)
-	return detailFocusFrame{
-		opacity: 1 - morphSmoothstep(0.08, 0.62, p),
-		blur:    float64(detailFocusBlur) * float64(morphSmoothstep(0, 0.5, p)),
-	}
+// 旧画面由同一个 p 淡出，反向播放即严格对称的退出。
+func detailFocusOpacityAt(p float32) float32 {
+	return 1 - morphSmoothstep(0.08, 0.62, clamp01(p))
 }
 
 func (x *detailFocusTransition) progress(now time.Time) float32 {
@@ -182,22 +172,18 @@ func (a *app) detailFocusView() {
 		})
 	}
 
-	frame := detailFocusFrameAt(0)
-	opacity := ui.NewSignal(frame.opacity)
-	blur := ui.NewSignal(frame.blur)
+	opacity := ui.NewSignal(detailFocusOpacityAt(0))
 	ui.OnFrame(func(f ui.Frame) bool {
 		if a.detailFocus != x {
 			return false
 		}
-		frame := detailFocusFrameAt(x.progress(f.Now))
-		opacity.Set(frame.opacity)
-		blur.Set(frame.blur)
+		opacity.Set(detailFocusOpacityAt(x.progress(f.Now)))
 		return x.progress(f.Now) < 1
 	})
 
 	box := ui.Box().Key("detail-focus").IgnoreInput(true).Style(
 		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-		style.Overflow(style.Clip), style.Opacity(opacity.Get), style.Blur(blur.Get),
+		style.Overflow(style.Clip), style.Opacity(opacity.Get),
 	)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W != x.size.X || r.H != x.size.Y {
