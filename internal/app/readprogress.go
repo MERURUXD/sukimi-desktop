@@ -75,9 +75,12 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
-// progressFailed 是 w 没写成（服务端没写成，本机也没存下）：阅读器开着时在顶栏说，也记下来留给完成界面
-// （unsavedProgress）；关着时在底部提示。
+// progressFailed 是 w 没写成（服务端没写成，本机也没存下）。这一话之后又记了进度、还没发出时，w 已经过时：已读并过去，
+// 成败等那一次再说。否则阅读器开着时在顶栏说，也记下来留给完成界面（unsavedProgress）；关着时在底部提示。
 func (a *app) progressFailed(w progress.Write, err error) {
+	if a.progress().Absorb(w) {
+		return
+	}
 	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
 	if r := a.reader; r != nil {
 		r.notice = msg
@@ -90,11 +93,20 @@ func (a *app) progressFailed(w progress.Write, err error) {
 // progressSaved 是这一话的进度写成了（服务端，或本机副本）：之前没写成的作废。
 func (a *app) progressSaved(chapter int) {
 	if r := a.reader; r != nil {
-		r.unsaved.drop(chapter)
+		r.unsaved.take(chapter)
 	}
 }
 
-// unsavedProgress 是这次阅读里没写成的进度，每话留一条（合并同 Syncer），那一话后来写成了就去掉。顶栏上的报错
+// setProgress 把这一话最新的进度 w 交给 Syncer：之前没写成的就此过时，不再留着重试，它的已读并进 w（只增不减）。
+func (a *app) setProgress(w progress.Write) {
+	if old, ok := a.reader.unsaved.take(w.Chapter); ok {
+		w.Read = w.Read || old.Read
+	}
+	a.progress().Set(w)
+}
+
+// unsavedProgress 是这次阅读里没写成的进度，每话至多一条，是那一话最新的进度：这一话又记了进度（setProgress）、
+// 写成了就去掉，没写成的那次之后已记了新的也不留（progressFailed），所以 Syncer 里没有这一话的写入。顶栏上的报错
 // 一翻页就清掉，完成界面又盖住了顶栏：完成界面据此说进度没保存、给重试，没写成的那一话也不算读过。
 type unsavedProgress struct {
 	writes []progress.Write
@@ -103,24 +115,24 @@ type unsavedProgress struct {
 
 func (u *unsavedProgress) add(w progress.Write, err error) {
 	u.err = err
-	for i := range u.writes {
-		if q := &u.writes[i]; q.Chapter == w.Chapter {
-			q.Page, q.Read = w.Page, q.Read || w.Read
-			return
-		}
-	}
 	u.writes = append(u.writes, w)
 }
 
-func (u *unsavedProgress) drop(chapter int) {
-	u.writes = slices.DeleteFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+func (u *unsavedProgress) take(chapter int) (progress.Write, bool) {
+	i := slices.IndexFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+	if i < 0 {
+		return progress.Write{}, false
+	}
+	w := u.writes[i]
+	u.writes = slices.Delete(u.writes, i, i+1)
+	return w, true
 }
 
 func (u *unsavedProgress) has(chapter int) bool {
 	return slices.ContainsFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
 }
 
-// retryProgress 把没写成的进度再写一次；又没写成的照旧记回来。
+// retryProgress 把没写成的进度原样再写一次（都是各话最新的，Syncer 里没有更新的）；又没写成的照旧记回来。
 func (a *app) retryProgress() {
 	r, sync := a.reader, a.progress()
 	ws := r.unsaved.writes
@@ -286,7 +298,7 @@ func (a *app) trackProgress(input bool) {
 		return
 	}
 	w.Chapter = ch.id
-	sync.Set(w)
+	a.setProgress(w)
 }
 
 type spot struct {
@@ -332,7 +344,7 @@ func (a *app) leaveChapter(from, to step) {
 	forward := r.ahead(from, to) && from != r.unfinished
 	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, forward, r.curTotal-1); ok {
 		w.Chapter = from.id
-		sync.Set(w)
+		a.setProgress(w)
 	}
 	sync.Flush()
 }

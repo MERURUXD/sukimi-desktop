@@ -193,3 +193,29 @@ func TestSyncerStaleTimerDoesNothing(t *testing.T) {
 		t.Errorf("过期的计时器又写了一次：%+v", r.saved)
 	}
 }
+
+// 没写成的那次已经过时（同一话后面还有没发出的写入）：已读并过去，页码照新的；在途的改不了、别的话的不算。
+func TestSyncerAbsorbFoldsReadIntoLaterWrite(t *testing.T) {
+	r := newRig(t)
+	r.gate = make(chan struct{})
+	r.s.Set(Write{Chapter: 8, Page: 1})
+	r.s.Flush() // 在途，卡在服务端
+	r.s.Set(Write{Chapter: 7, Page: 1})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 7, Page: 2})
+	if !r.s.Absorb(Write{Chapter: 7, Page: 9, Read: true}) {
+		t.Fatal("第 7 话还有没发出的写入，没写成的那次应算过时")
+	}
+	if r.s.Absorb(Write{Chapter: 8, Page: 0, Read: true}) || r.s.Absorb(Write{Chapter: 9, Page: 3}) {
+		t.Error("只有在途的或没有写入的话，没写成的那次不算过时")
+	}
+	r.fire()
+	for range 2 {
+		r.gate <- struct{}{}
+		r.settle(len(r.done) + 1)
+	}
+	want := []Write{{Chapter: 8, Page: 1}, {Chapter: 7, Page: 2, Read: true}}
+	if !slices.Equal(r.saved, want) {
+		t.Errorf("服务端收到 %+v，应为 %+v", r.saved, want)
+	}
+}

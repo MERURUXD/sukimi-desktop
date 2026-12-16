@@ -220,9 +220,9 @@ func TestFinishFollowsProgressWrites(t *testing.T) {
 	})
 }
 
-// 读完最后一话进了完成界面，那一话的进度没写成（服务端回错、本机也没存）：顶栏收着，完成界面上说进度保存失败、
-// 给重试，没写成的那一话不算读过；重试写成了就不再说，算上它。
-func TestFinishSaysProgressNotSaved(t *testing.T) {
+// readLastChapter 打开虚构作品 2 没读的第 3 话：共 3 话、每话 3 页，前两话读过。
+func readLastChapter(t *testing.T) (*harness, int) {
+	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.a.cfg.Reading = "ltr"
@@ -233,6 +233,13 @@ func TestFinishSaysProgressNotSaved(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	return h, ch3
+}
+
+// 读完最后一话进了完成界面，那一话的进度没写成（服务端回错、本机也没存）：顶栏收着，完成界面上说进度保存失败、
+// 给重试，没写成的那一话不算读过；重试写成了就不再说，算上它。
+func TestFinishSaysProgressNotSaved(t *testing.T) {
+	h, ch3 := readLastChapter(t)
 	r := h.a.reader
 	h.fake.SetFailWrites(true)
 	h.pageDown(3)
@@ -245,6 +252,64 @@ func TestFinishSaysProgressNotSaved(t *testing.T) {
 	h.until("重试写成了，算上第 3 话", func() bool {
 		return !h.tt.HasText(failed) && h.tt.HasText(zh.ReaderEndSeries()) && h.fake.ChapterState(ch3).Read
 	})
+}
+
+// 第 2 页的进度没写成，接着读到末页进了完成界面：末页的进度还在写，它才是这一话最新的。完成界面不拿第 2 页那次
+// 说没保存、给重试（重试会把页码写回第 2 页，或盖掉在等的末页连同已读），第 3 话算读过；写成后服务端记在末页、已读。
+func TestFinishDropsProgressSupersededByLastPage(t *testing.T) {
+	h, ch3 := readLastChapter(t)
+	r := h.a.reader
+	failed := zh.ReaderProgressSaveFailed("")
+	h.fake.SetFailWrites(true)
+	h.pageDown(1)
+	h.until("第 2 页的进度没写成", func() bool { return h.tt.HasText(failed) })
+	h.fake.SetFailWrites(false)
+	release := h.fake.Hold("SaveProgress")
+	defer release()
+	h.pageDown(2)
+	h.until("完成界面，末页的进度在写", func() bool {
+		waiting, _ := h.fake.Held("SaveProgress")
+		return r.end != nil && waiting == 1
+	})
+	h.settle()
+	if h.tt.HasText(failed) || !h.tt.HasText(zh.ReaderEndSeries()) {
+		t.Fatalf("末页的进度还在写，完成界面却拿第 2 页没写成的那次说事：%q", h.tt.Texts())
+	}
+	release()
+	h.until("末页写成了", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
+	if h.tt.HasText(failed) {
+		t.Fatalf("末页写成了还说进度没保存：%q", h.tt.Texts())
+	}
+}
+
+// 第 2 页的进度还在写时读到末页进了完成界面，第 2 页的随后没写成：末页的排在它后面，才是这一话最新的，完成界面不拿
+// 第 2 页那次说事；末页的写成了，服务端记在末页、已读。
+func TestFinishIgnoresStaleProgressFailingLate(t *testing.T) {
+	h, ch3 := readLastChapter(t)
+	r := h.a.reader
+	failed := zh.ReaderProgressSaveFailed("")
+	h.fake.SetFailWrites(true)
+	first := h.fake.Hold("SaveProgress")
+	defer first()
+	h.pageDown(1)
+	h.until("第 2 页的进度在写", func() bool { waiting, _ := h.fake.Held("SaveProgress"); return waiting == 1 })
+	h.pageDown(2)
+	h.until("完成界面", func() bool { return r.end != nil })
+	last := h.fake.Hold("SaveProgress")
+	defer last()
+	first()
+	// 计数在放行后先减再记请求：记到 1 次时第 2 页那次已经回了错，再扣着 1 个就是末页的
+	h.until("第 2 页的没写成，末页的在写", func() bool {
+		waiting, _ := h.fake.Held("SaveProgress")
+		return h.fake.Requests("SaveProgress") == 1 && waiting == 1
+	})
+	h.fake.SetFailWrites(false)
+	h.settle()
+	if h.tt.HasText(failed) || !h.tt.HasText(zh.ReaderEndSeries()) {
+		t.Fatalf("末页的进度还在写，完成界面却拿第 2 页没写成的那次说事：%q", h.tt.Texts())
+	}
+	last()
+	h.until("末页写成了", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
 }
 
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
