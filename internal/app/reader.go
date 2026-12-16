@@ -952,6 +952,11 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
+		// 长条的末页比一屏高时先滚到底露出末尾块：到了底再往后才算翻过末页（同往下拉）
+		if r.mode == "strip" && !r.atBottom() {
+			r.list.ScrollToEnd()
+			return
+		}
 		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
 		a.confirmEnd(true)
 		// 翻过末页不换屏（长条也不滚回末页顶上）：往回还是这一屏，停下等人的胶囊也不因换了屏收起
@@ -2044,7 +2049,13 @@ func (a *app) stripView() {
 	ui.Watch(func() [2]float32 {
 		s := r.list.state()
 		return [2]float32{s.Y(), s.MaxY()}
-	}, func(_, _ [2]float32) { sync() })
+	}, func(_, _ [2]float32) {
+		sync()
+		// 翻过末页停下的那一下属于滚到底的位置：滚离了底就作废，同分页换了屏（showSpread）
+		if r.cross.past && !r.atBottom() {
+			r.cross = crossing{}
+		}
+	})
 	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。
 	type stripLayout struct {
 		win                 ui.Size

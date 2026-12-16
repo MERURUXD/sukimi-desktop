@@ -318,12 +318,12 @@ func (a *app) stepNext() {
 	case o.kind == onGo:
 		a.reroute(o.to, rerouted{path: rt.path.Enter(rt.unified(), o.next.Step), hint: hintOf(o.to, o.next), finish: true})
 	default:
-		a.stopAt(s, o)
+		a.stopAt(s, o, false)
 	}
 }
 
-// stopAt 是往后读读不下去时：问、等或说到头了。
-func (a *app) stopAt(s step, o onward) {
+// stopAt 是往后读读不下去时：问、等或说到头了。past 说是翻过末页停下的（pastEnd），不是按了「下一话」、跳过重复。
+func (a *app) stopAt(s step, o onward, past bool) {
 	r, m := a.reader, a.messages()
 	if len(o.next.Extras) > 0 {
 		h := r.shownHint()
@@ -334,9 +334,9 @@ func (a *app) stopAt(s step, o onward) {
 	case onAsk:
 		a.askRoute(s, o.ask, o.next.Candidates)
 	case onWait:
-		a.cross(crossing{kind: crossLoading, from: s})
+		a.cross(crossing{kind: crossLoading, from: s, past: past})
 	case onUnsure:
-		a.cross(crossing{kind: crossUnsure, from: s})
+		a.cross(crossing{kind: crossUnsure, from: s, past: past})
 	case onEnd:
 		r.notice = m.ReaderLastChapter()
 	}
@@ -505,5 +505,5 @@ func (a *app) skipDuplicate(s step) {
 		return
 	}
 	rt.path = p
-	a.stopAt(s, o)
+	a.stopAt(s, o, false)
 }

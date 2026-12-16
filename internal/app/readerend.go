@@ -193,9 +193,9 @@ func (a *app) reachEnd(last step) {
 	case endKnown:
 		a.finish(last)
 	case endPending:
-		a.cross(crossing{kind: crossLoading, from: last, list: true})
+		a.cross(crossing{kind: crossLoading, from: last, list: true, past: true})
 	default:
-		a.cross(crossing{kind: crossUnsure, from: last, list: true})
+		a.cross(crossing{kind: crossUnsure, from: last, list: true, past: true})
 	}
 }
 

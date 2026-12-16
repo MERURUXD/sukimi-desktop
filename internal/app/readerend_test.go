@@ -480,3 +480,36 @@ func TestFinishWaitsForLastPageSize(t *testing.T) {
 		})
 	}
 }
+
+// 长条到了最后一话的底上、章节列表还在核对时按了翻页键，又在比一屏高的末页里往上滚了一点：那一下作废，
+// 核对完不把人拽回底上、也不进完成界面；滚回底上再核对完也一样，要再往后翻一次。
+func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		name := "stay"
+		if back {
+			name = "back"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := endHarness(t, "strip")
+			r := h.a.reader
+			release := h.fake.Hold("MangaDetail")
+			defer release()
+			h.stripToEnd()
+			h.until("在核对章节列表", func() bool { return h.tt.HasText(zh.ReaderEndChecking()) })
+			h.tt.Key(0, ui.KeyPageDown)
+			h.tt.Frame()
+			h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, -120)
+			h.until("往上滚了一点，还在末页里", func() bool { return !r.atBottom() && r.lastVisible == len(r.pages)-1 })
+			if back {
+				h.stripToEnd()
+			}
+			release()
+			h.until("核对完", func() bool { return !r.d.refreshing && h.a.inflight.Load() == 0 })
+			h.settle()
+			// 核对完末尾块换了样子、变高了：滚回底上的那一次之后也不在底上，只看没被拽回去
+			if r.end != nil || !back && r.atBottom() {
+				t.Fatalf("离开了底，那一下还在：完成界面 %v，在底上 %v", r.end != nil, r.atBottom())
+			}
+		})
+	}
+}
