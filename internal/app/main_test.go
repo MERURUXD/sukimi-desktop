@@ -112,9 +112,10 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-// stopApp 停掉会话并等公开评分任务退出：它们在后台写缓存文件，不等完临时目录删不干净。
+// stopApp 停掉会话并等公开评分任务退出：它们在后台写缓存文件，不等完临时目录删不干净。超分执行器在后台关闭，也一并等完。
 func stopApp(a *app) {
 	a.stop()
+	a.waitUpscale()
 	a.bangumiWork.Wait()
 }
 
