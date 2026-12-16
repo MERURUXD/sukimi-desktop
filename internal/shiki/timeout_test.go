@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +88,28 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 	t.Cleanup(srv.Close)
 	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
 		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
+// 普通请求同源跳到备份路径：上限按最初的请求定，跳过去的回复照样截住。
+func TestResponseLimitSurvivesRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "/backup/") {
+			http.Redirect(w, r, "/backup/huge", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"Shiki","instanceId":"synthetic","apiLevel":12,"version":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("跳转后的超大响应应报 ErrResponseTooLarge，得到 %v", err)
 	}
 }

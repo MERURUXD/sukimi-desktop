@@ -48,7 +48,12 @@ func newHTTP() *http.Client {
 type deadlines struct{ next http.RoundTripper }
 
 func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
-	if unbounded(req.URL.Path) {
+	// 跳转过来的请求按最初那一个定：普通请求跳到备份或事件流的路径，调用方照样当 JSON 解码，不能放开上限
+	first := req
+	for first.Response != nil && first.Response.Request != nil {
+		first = first.Response.Request
+	}
+	if unbounded(first.URL.Path) {
 		return d.next.RoundTrip(req)
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
