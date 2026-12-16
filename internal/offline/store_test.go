@@ -407,6 +407,31 @@ func TestExpireDeletesCopiesFinishedBeforeCutoff(t *testing.T) {
 	}
 }
 
+// 阅读器开着的话，页是翻到才读盘的：腾地方、清过期都不能删，关掉阅读器后照常清。
+func TestTrimAndExpireKeepChaptersOpenInReader(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "1234567890", "1234567890")
+	saveChapter(t, s, 7, 72, "1234567890")
+	s.Record(Progress{Chapter: 71, Read: true, At: 50}, false)
+	s.Record(Progress{Chapter: 72, Read: true, At: 60}, false)
+	s.SetOpen([]int{71})
+
+	if s.Trim(5, 0) || !s.Has(71) || s.Has(72) {
+		t.Fatal("腾地方删了阅读器开着的话，或没去删别的话")
+	}
+	if b, err := s.Page(71, 1); err != nil || string(b) != "1234567890" {
+		t.Fatalf("开着的话后面的页读不出：%q, %v", b, err)
+	}
+	if n, err := s.Expire(100); err != nil || n != 0 || !s.Has(71) {
+		t.Fatalf("清过期删了阅读器开着的话：删了 %d，%v", n, err)
+	}
+	s.SetOpen(nil)
+	if n, err := s.Expire(100); err != nil || n != 1 || s.Has(71) {
+		t.Fatalf("阅读器关了还留着：删了 %d，%v", n, err)
+	}
+}
+
 func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
 	s := open(t, from)

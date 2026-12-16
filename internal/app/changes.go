@@ -26,6 +26,7 @@ func (a *app) changed(ch backend.Change) {
 	p.Meta = p.Meta || ch.Meta
 	p.Settings = p.Settings || ch.Settings
 	p.Trackers = p.Trackers || ch.Trackers
+	p.Sources = p.Sources || ch.Sources
 	for _, id := range ch.Manga {
 		if !slices.Contains(p.Manga, id) {
 			p.Manga = append(p.Manga, id)
@@ -117,5 +118,12 @@ func (a *app) applyChanges() {
 	}
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
+	}
+	// 浏览页建过就一直留着（切走也在），图源与扩展列表只在建时取过：别的设备装卸插件、改图源设置后要重取
+	if ch.Sources && a.browse != nil {
+		a.loadSources()
+		if a.admin() {
+			a.loadExtensions()
+		}
 	}
 }

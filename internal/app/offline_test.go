@@ -263,6 +263,40 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	}
 }
 
+// 阅读器里开着的离线话是翻到哪页才读盘的：后台存新的一话腾地方时，不能把它删了让后面的页读不出。
+func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
+	h, third := offlineHarness(t, func(h *harness) { h.fake.Pages = 12 })
+	first := apitest.ChapterID(2, 1)
+	h.saveToThisComputer("第 1 话 · 已读", first)
+	h.click("第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 12") })
+	r := h.a.reader
+	h.until("第一页", func() bool { return r.pages[0].image != nil })
+
+	// 空间只够再存一点：存第 3 话就得删读完的话，唯一读完的正开在阅读器里
+	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
+	job := offlineJob{manga: 2, chapter: third}
+	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != errOfflineFull {
+		t.Fatalf("只能删开着的话腾地方时应报空间不够：%v", err)
+	}
+	if !st.Has(first) || st.Has(third) {
+		t.Fatalf("开着的第 1 话被删了，或没腾出地方的第 3 话留下了：1=%v 3=%v", st.Has(first), st.Has(third))
+	}
+	last := len(r.pages) - 1
+	act(func() { h.a.showSpread(last, nil, 0) })()
+	h.until("翻到最后一页", func() bool { return r.pages[last].image != nil || r.pages[last].err != nil })
+	if err := r.pages[last].err; err != nil {
+		t.Fatalf("开着的话后面的页读不出：%s", err(zh))
+	}
+
+	// 关掉阅读器后照常可以删
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != nil || st.Has(first) || !st.Has(third) {
+		t.Fatalf("阅读器关了，读完的第 1 话该腾给第 3 话：err=%v 1=%v 3=%v", err, st.Has(first), st.Has(third))
+	}
+}
+
 func TestReplayTakesTheFurtherProgress(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
