@@ -34,6 +34,8 @@ type bookmarkState struct {
 	pagesDistrusted map[int]uint64
 	// allPagesDistrusted：同上，对所有作品，记最近一次恢复备份结束时的 revision
 	allPagesDistrusted uint64
+	// pagesIdle 是等发出的页书签写入都回来后再做的事（见 afterPageWrites）
+	pagesIdle []func()
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
@@ -217,6 +219,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 				state.pages, state.revision = pages, a.bookmarks.revision
 			}
 			a.bookmarks.pages[id] = state
+			defer a.pageWritesSettled()
 			if err != nil {
 				a.distrustPageMarks(d, errors.Is(err, backend.ErrAccountUnknown))
 				a.bookmarkNotice(d, pageBookmarkError(a.messages(), err))
@@ -225,6 +228,33 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 			a.syncBookmarks(d, since)
 		}
 	})
+}
+
+// afterPageWrites 等已经发出的页书签写入都回来再做 fn，没有在写的就马上做。
+// 恢复备份要等它们：晚于导入落到服务端的整份写入会冲掉恢复来的页书签。
+func (a *app) afterPageWrites(fn func()) {
+	a.bookmarkSnapshot()
+	for _, st := range a.bookmarks.pages {
+		if st.pending {
+			a.bookmarks.pagesIdle = append(a.bookmarks.pagesIdle, fn)
+			return
+		}
+	}
+	fn()
+}
+
+// pageWritesSettled 在一份页书签写入回来后，没有别的在写时做 afterPageWrites 排着的事。
+func (a *app) pageWritesSettled() {
+	for _, st := range a.bookmarks.pages {
+		if st.pending {
+			return
+		}
+	}
+	idle := a.bookmarks.pagesIdle
+	a.bookmarks.pagesIdle = nil
+	for _, fn := range idle {
+		fn()
+	}
 }
 
 func pageBookmarkError(m locales.Messages, err error) string {

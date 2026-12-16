@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"strconv"
 	"sync"
@@ -792,4 +793,157 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	h.until("重试存好", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
 	})
+}
+
+// scriptedBackups 记下恢复什么时候发出，读进度按 status 答。
+type scriptedBackups struct {
+	backend.Backups
+	submitted chan struct{}
+	status    func() (backend.RestoreStatus, error)
+}
+
+type fakeValidated struct{ backend.ValidatedBackup }
+
+type fakeConfirmation struct{}
+
+func (fakeConfirmation) Options() backend.RestoreOptions { return backend.RestoreOptions{} }
+
+func (b *scriptedBackups) ConfirmRestore(backend.ValidatedBackup, backend.RestoreOptions) backend.RestoreConfirmation {
+	return fakeConfirmation{}
+}
+
+func (b *scriptedBackups) RestoreBackup(context.Context, backend.ValidatedBackup, io.ReadSeeker, backend.RestoreConfirmation) (backend.RestoreJob, error) {
+	b.submitted <- struct{}{}
+	return fakeRestoreJob{}, nil
+}
+
+func (b *scriptedBackups) RestoreStatus(context.Context, backend.RestoreJob) (backend.RestoreStatus, error) {
+	return b.status()
+}
+
+// 一时读不到恢复进度：导入可能还在写页书签，仍算在恢复、页书签不让改，过一阵再问到结束为止；
+// 再也问不到这个任务时才不等，且开着的页书签当恢复前的重取。
+func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
+	heavyTest(t) // 要等 1 秒后再问
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	r := h.a.reader
+
+	var mu sync.Mutex
+	answers := []error{errors.New("connection reset")}
+	asked := 0
+	client := &scriptedBackups{status: func() (backend.RestoreStatus, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked++
+		if len(answers) > 0 {
+			err := answers[0]
+			answers = answers[1:]
+			return backend.RestoreStatus{}, err
+		}
+		return backend.RestoreStatus{State: backend.RestoreSuccess}, nil
+	}}
+	b := &backupView{ctrl: &backupController{client: client}, restoring: true}
+	h.a.backupView = b
+	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+	h.until("读进度出错", func() bool { return b.problem != nil })
+	if !b.restoring || h.a.pageMarksWritable(r.d) {
+		t.Fatal("一时读不到进度就当恢复结束了，页书签又能照恢复前的改")
+	}
+	h.until("再问到恢复完", func() bool { return !b.restoring })
+	if b.problem != nil || b.notice == nil {
+		t.Fatal("再问到恢复完后仍报读不到进度")
+	}
+
+	mark := h.a.restoreMark()
+	b.restoring, b.notice = true, nil
+	mu.Lock()
+	answers = []error{backend.ErrBackupSessionChanged}
+	mu.Unlock()
+	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+	h.until("问不到任务就不等", func() bool { return !b.restoring })
+	if b.problem == nil || !h.a.restoredSince(mark) {
+		t.Fatal("问不到恢复任务时没说，或没让开着的页书签重取")
+	}
+}
+
+// 恢复前已经发出的页书签写入等它落了再发恢复：晚于导入写到服务端会冲掉恢复来的页书签。
+func TestRestoreWaitsForPendingPageBookmarkWrite(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	r := h.a.reader
+	id := r.here().id
+	release := h.fake.Hold("SetPageBookmarks")
+	defer release()
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("页书签在写", func() bool { n, _ := h.fake.Held("SetPageBookmarks"); return n == 1 })
+
+	client := &scriptedBackups{submitted: make(chan struct{}, 1), status: func() (backend.RestoreStatus, error) {
+		return backend.RestoreStatus{State: backend.RestoreSuccess}, nil
+	}}
+	b := &backupView{ctrl: &backupController{client: client}, validated: fakeValidated{}, data: []byte("backup")}
+	h.a.backupView = b
+	submitted := false
+	sent := func() bool {
+		select {
+		case <-client.submitted:
+			submitted = true
+		default:
+		}
+		return submitted
+	}
+	act(h.a.startRestore)()
+	time.Sleep(300 * time.Millisecond)
+	h.settle()
+	if sent() {
+		t.Fatal("页书签还在写就发出了恢复")
+	}
+	if !b.restoring || h.a.pageMarksWritable(r.d) {
+		t.Fatal("等页书签写完期间没挡住新的修改")
+	}
+	release()
+	h.until("页书签写完后发出恢复", sent)
+	h.until("恢复完", func() bool { return !b.restoring })
+}
+
+// originsFail 让读图源失败，搬标记因此失败。
+type originsFail struct{ backend.Conn }
+
+func (originsFail) Origins(context.Context) (backend.OriginIndex, error) {
+	return backend.OriginIndex{}, errors.New("connection reset")
+}
+
+// 离开备份这一栏后从 Suwayomi 恢复完：提示条已说备份恢复了，搬标记的结果也要用提示条说，
+// 不只留在看不到的栏里。
+func TestCarryMarksResultSaidOffPage(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "library")
+	h.settle()
+	conn := h.a.conn
+	carry := func() {
+		t.Helper()
+		f := &suwayomiImport{}
+		h.a.suwayomiImport = f
+		act(func() { h.a.carryMarks(&suwayomiMarks{}) })()
+		h.until("搬完", func() bool { return !f.carrying })
+		h.settle()
+	}
+
+	h.a.conn = originsFail{conn}
+	carry()
+	h.a.conn = conn
+	failed := zh.SettingsSuwayomiImportMarksFailed(errorDetail(zh, errors.New("connection reset")))
+	if !h.tt.HasText(failed) {
+		t.Fatalf("离开备份栏后搬标记失败，没用提示条说：%q", h.tt.Texts())
+	}
+	carry()
+	if done := zh.SettingsSuwayomiImportMarksDone(0, 0, 0, 0); !h.tt.HasText(done) {
+		t.Fatalf("离开备份栏后搬完标记，没用提示条说「%s」：%q", done, h.tt.Texts())
+	}
 }

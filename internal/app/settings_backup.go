@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -258,6 +260,11 @@ func (a *app) startRestore() {
 	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
 	s.notice, s.bookmarkNote, s.restoredAccount = nil, nil, opts.SuwayomiAccount
 	ctx, ctrl := a.sessionCtx, s.ctrl
+	// restoring 已经挡住新的页书签修改；已经发出的等它们落了再恢复，免得晚于导入写进去、冲掉恢复来的
+	a.afterPageWrites(func() { a.submitRestore(ctx, s, ctrl, v, path, data, carry, opts) })
+}
+
+func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupController, v backend.ValidatedBackup, path string, data []byte, carry *suwayomiMarks, opts backend.RestoreOptions) {
 	a.later(func() func() {
 		var job backend.RestoreJob
 		var err error
@@ -295,12 +302,25 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 		}
 		st, err := ctrl.status(ctx, job)
 		return func() {
+			// 离开备份这一栏后才恢复完，栏里的结果看不到，用提示条说
+			offPage := !a.backupTabShown()
 			if err != nil {
-				s.restoring = false
 				s.problem = func(m locales.Messages) string { return m.SettingsRestoreProgressFailed(backupErrorDetail(m, err)) }
+				if !restoreJobLost(err) {
+					// 一时读不到进度不等于恢复停了：仍算在恢复，页书签照旧不让改，隔一阵再问
+					a.pollRestore(job, carry, min(max(2*delay, time.Second), restorePollMax))
+					return
+				}
+				// 再也问不到这个任务了：不知道恢复写了什么，开着的页书签当恢复前的重取
+				s.restoring = false
+				a.distrustAllPageMarks()
+				if offPage {
+					a.fail(s.problem(a.messages()))
+				}
+				a.loadLibrary()
 				return
 			}
-			s.status = st
+			s.problem, s.status = nil, st
 			if !st.Terminal() {
 				a.pollRestore(job, carry, time.Second)
 				return
@@ -309,8 +329,6 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 			// 恢复可能写了页书签（失败时已恢复的部分也留着）：开着的详情、阅读器里那份是恢复前的，
 			// 照它整份写回会冲掉恢复来的
 			a.distrustAllPageMarks()
-			// 离开备份这一栏后才恢复完，栏里的结果看不到，用提示条说
-			offPage := !a.backupTabShown()
 			if st.Succeeded() {
 				s.notice = locales.Messages.SettingsRestoreComplete
 				if n := st.Failed; n > 0 {
@@ -344,6 +362,21 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 }
 
 // backupTabShown：设置里正显示着备份这一栏（不经 shownSettingsTab：那会让分栏表的初始化绕回自己）。
+// restorePollMax 是读不到恢复进度时重问的最长间隔。
+const restorePollMax = 30 * time.Second
+
+// restoreJobLost：读进度的错误说明再也问不到这个恢复任务（会话换了、任务没了、回的结果读不懂），
+// 重问没用；别的（网络、服务端一时出错）过一阵再问。
+func restoreJobLost(err error) bool {
+	for _, lost := range []error{backend.ErrBackupSessionChanged, backend.ErrBackupNoSession, backend.ErrNotFound,
+		backend.ErrBackupRestoreResult, backend.ErrBackupRestoreState} {
+		if errors.Is(err, lost) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) backupTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "backup"
 }
