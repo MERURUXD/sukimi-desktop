@@ -60,6 +60,9 @@ type upscaleState struct {
 	cacheClearing bool
 	// cacheJobs 是后台进行中的裁剪与清空，做完时各自关闭；退出前要等它们，免得删到一半被丢下。
 	cacheJobs []chan struct{}
+	// cacheScans 记后台进行中的统计（包括先裁剪再统计的）。统计只读不写，退出不等它；
+	// 测试收尾要等它走完，才能删缓存目录、换回统计的替身钩子。
+	cacheScans sync.WaitGroup
 	// trimMu 让设置里改上限引起的裁剪与清空一个接一个做；trimGen 是最新一次保存的上限的序号，
 	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
 	trimMu  sync.Mutex
@@ -452,7 +455,9 @@ func (a *app) scanUpscaleCache(before func()) {
 	if before != nil {
 		finish = a.cacheJob()
 	}
+	u.cacheScans.Add(1)
 	a.later(func() func() {
+		defer u.cacheScans.Done()
 		if before != nil {
 			before()
 			// 裁剪走遍所有服务端的缓存：裁剪做完前开始的统计（包括换了会话后新会话的）都可能数到已删的文件，
@@ -512,8 +517,10 @@ func (a *app) clearUpscaleCache() {
 				a.fail(errorDetail(a.messages(), err))
 				return
 			}
-			u.cacheBytes = 0
-			u.cacheKnown, u.cacheMeasured = true, true
+			// 先显示为 0，但不当作量出来的定数：删完到这里之间阅读器可能已经存了新页，
+			// 它交回时作废的占用又被这里盖回去的话，会一直显示 0、清空按钮也一直不可用。
+			// cacheDeleted 已把占用标成待统计，设置页开着就马上重新统计，没开着等下次打开。
+			u.cacheBytes, u.cacheMeasured = 0, true
 			// 清空期间新打开的阅读器取图时已经按当时的缓存来，不去重置它
 			if r != nil && a.reader == r {
 				a.syncReaderUpscale()

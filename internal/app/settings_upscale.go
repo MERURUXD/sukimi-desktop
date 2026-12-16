@@ -32,6 +32,8 @@ func (a *app) upscaleRows(m locales.Messages) {
 	type shape struct {
 		engines   string
 		cacheRows bool
+		// cacheProbe：没装插件、占用还没量出来，还不知道有没有残留的缓存要管，先只占一行载入中
+		cacheProbe bool
 	}
 	ui.DynamicOn(live(func() shape {
 		installed := a.upscaleInstalled()
@@ -44,6 +46,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 				a.refreshUpscaleCacheUsage()
 			}
 			k.cacheRows = upscale.HasInstalled(installed) || a.upscale.cacheBytes > 0
+			k.cacheProbe = !k.cacheRows && !a.upscale.cacheMeasured
 		}
 		return k
 	}), func(k shape) {
@@ -126,6 +129,9 @@ func (a *app) upscaleRows(m locales.Messages) {
 				func() [][2]string { return pairs(opts) }, live(active), nil, a.setUpscaleModel)
 		}
 
+		if k.cacheProbe {
+			settingsLoading()
+		}
 		if k.cacheRows {
 			limit := func() string {
 				if mb := a.cfg.UpscaleCacheLimitMB; mb > 0 {
