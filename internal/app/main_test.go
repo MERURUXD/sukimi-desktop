@@ -116,6 +116,7 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 func stopApp(a *app) {
 	a.stop()
 	a.waitUpscale()
+	a.upscale.cacheScans.Wait()
 	a.bangumiWork.Wait()
 }
 
@@ -1121,6 +1122,31 @@ func TestChangeServerClearsLoginForm(t *testing.T) {
 	h.until("连接页", func() bool { return h.a.screen == screenConnect })
 	if h.a.username != "" || h.a.password != "" {
 		t.Fatalf("换服务端后登录表单还留着：用户名 %q，密码非空 %v", h.a.username, h.a.password != "")
+	}
+}
+
+// 书库里打的搜索词和选的分类属于上一个会话：退出登录后再登录（可能是另一个人）不能还留在搜索框里、
+// 还按旧服务端的分类号筛书库。
+func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	act(func() { h.a.shelf.query, h.a.shelf.category = "只属于上一个人的搜索", 2 })()
+	h.tt.Frame()
+
+	act(func() { h.a.signOut() })()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	act(func() { h.a.username = "" })()
+	h.login(apitest.Password)
+	h.until("进主界面", func() bool { return h.a.screen == screenMain && h.a.libraryLoaded })
+	h.settle()
+	if h.a.shelf.query != "" || h.a.shelf.category != allCategories {
+		t.Fatalf("换会话后书库还留着旧的搜索 %q、分类 %d", h.a.shelf.query, h.a.shelf.category)
+	}
+	if got := visibleIDs(h); len(got) != 3 {
+		t.Fatalf("换会话后书库只显示 %v", got)
 	}
 }
 

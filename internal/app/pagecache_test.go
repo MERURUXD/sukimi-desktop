@@ -53,7 +53,7 @@ func pageCacheHarness(t *testing.T) (*harness, *pageHits) {
 		}
 		return imgs[ch%3][n%3]
 	}
-	h.a.cacheRoot = t.TempDir()
+	h.useCacheRoot(t.TempDir())
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	return h, hits

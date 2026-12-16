@@ -248,7 +248,7 @@ func (a *app) savePages(keys []pageKey) {
 		at := r.stepOf(p)
 		ps = append(ps, p)
 		loads = append(loads, a.pageSource(p))
-		names = append(names, m.ReaderSaveName(at.d.m.title, at.chapter().name, p.num+1))
+		names = append(names, savePageName(m, at.d.m.title, at.chapter().name, p.num+1))
 	}
 	if len(ps) == 0 {
 		return

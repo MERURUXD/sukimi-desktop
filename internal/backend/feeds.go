@@ -92,11 +92,13 @@ type Change struct {
 	Settings bool
 	// Trackers：追踪网站登录、退出或令牌失效。
 	Trackers bool
+	// Sources：插件、图源或图源设置变了（别的设备装卸、更新插件或改图源设置），图源与扩展列表要重取。
+	Sources bool
 }
 
 func (c Change) IsZero() bool {
-	return !c.Library && !c.AllManga && len(c.Manga) == 0 && !c.Meta && !c.Settings && !c.Trackers
+	return !c.Library && !c.AllManga && len(c.Manga) == 0 && !c.Meta && !c.Settings && !c.Trackers && !c.Sources
 }
 
 // ChangedAll 是什么都可能变了。
-var ChangedAll = Change{Library: true, AllManga: true, Meta: true, Settings: true, Trackers: true}
+var ChangedAll = Change{Library: true, AllManga: true, Meta: true, Settings: true, Trackers: true, Sources: true}

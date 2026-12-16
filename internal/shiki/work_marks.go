@@ -2,7 +2,6 @@ package shiki
 
 import (
 	"context"
-	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/shiki/api"
@@ -53,7 +52,7 @@ func (s *Session) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit
 		out[i] = api.WorkMarkEdit{MangaID: int64(e.MangaID), WorkID: e.WorkID, Feature: e.Feature, Previous: e.Previous, Value: e.Value, RequireUnset: e.RequireUnset}
 	}
 	_, err := callAtAPILevel(ctx, s, workMarksAPILevel, func(c *client.Client) (struct{}, error) {
-		for batch := range slices.Chunk(out, api.MaxBatch) {
+		for batch := range bodyBatches(out) {
 			if err := c.SetWorkMarks(ctx, batch); err != nil {
 				return struct{}{}, err
 			}
