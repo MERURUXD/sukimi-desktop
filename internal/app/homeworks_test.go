@@ -85,3 +85,24 @@ func mangaIDs(ms []*manga) []int {
 	}
 	return ids
 }
+
+// 服务端没有个人分组、只有书库作品卡时，首页也按作品卡把几个来源算成一部：
+// 一个来源已经开始读，另一个没读的来源不再进「还没开始读」。
+func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
+	a := nsfwWorkFixture()
+	now := int64(1_800_000_000)
+	started := &manga{id: 1, unread: 3, read: now - 3600, everRead: true}
+	unread := &manga{id: 2, unread: 5}
+	a.mangas = []*manga{started, unread}
+	card := &manga{id: 1, work: &shelfWork{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}}}
+	a.shelfWorks = map[int]*manga{1: card, 2: card}
+
+	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	if len(notStarted) != 0 {
+		t.Errorf("还没开始读 = %v，作品已在来源 1 开始读", mangaIDs(notStarted))
+	}
+	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
+	if len(all) != 1 || all[0] != started {
+		t.Errorf("作品 = %v，按书库作品卡应只出一次", mangaIDs(all))
+	}
+}

@@ -320,7 +320,7 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 		if m.shelved || hide && a.isNSFW(m) {
 			continue
 		}
-		ref := a.personalRef(m.id)
+		ref := a.homeWorkRef(m.id)
 		i, ok := at[ref]
 		if !ok {
 			at[ref] = len(out)
@@ -342,6 +342,18 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 		}
 	}
 	return picked
+}
+
+// homeWorkRef 是首页把条目归到的作品：先看个人分组，服务端没有个人分组（Shiki 接口级别 6–7 有书库作品卡、
+// 没有作品标记）时看书库的作品卡，与统计的 statsWorkGroup 一致。
+func (a *app) homeWorkRef(id int) workMarkRef {
+	if ref := a.personalRef(id); ref.workID != 0 {
+		return ref
+	}
+	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
+		return workMarkRef{workID: card.work.ID}
+	}
+	return workMarkRef{mangaID: id}
 }
 
 // workRepBetter 判断 m 是否比 r 更适合代表同一部作品：读得更近的优先，
@@ -367,9 +379,9 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
 	shown := map[workMarkRef]bool{}
 	for _, r := range p.reads {
-		shown[a.personalRef(r.Manga)] = true
+		shown[a.homeWorkRef(r.Manga)] = true
 	}
-	works := a.homeWorks(func(m *manga, w home.Work) bool { return !shown[a.personalRef(m.id)] && home.Stale(w, now) })
+	works := a.homeWorks(func(m *manga, w home.Work) bool { return !shown[a.homeWorkRef(m.id)] && home.Stale(w, now) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
