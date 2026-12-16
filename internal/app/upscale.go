@@ -50,13 +50,19 @@ type upscaleState struct {
 	retiring []chan struct{}
 	// removals 是后台进行中的卸载，删完文件时各自关闭；退出前要等它们做完，免得卸载半途被丢下。
 	removals []chan struct{}
-	// unsaved 是放大完、还在写进缓存的结果（按缓存键）：写完之前改裁边或滤镜，就地重做，不再推理。
+	// unsaved 是放大完、还在写进缓存的结果（按缓存与缓存键）：写完之前改裁边或滤镜，就地重做，不再推理。
 	// unsavedN 是每个键在写的份数。只在界面线程读写。
-	unsaved  map[string]image.Image
-	unsavedN map[string]int
+	// 键带着写入的那个缓存：换会话后旧会话迟到的回调只碰得到旧缓存名下的条目，新会话查不到也删不掉。
+	unsaved  map[unsavedKey]image.Image
+	unsavedN map[unsavedKey]int
 
 	cacheBytes int64
 	cacheKnown bool
+}
+
+type unsavedKey struct {
+	cache *upscale.Cache
+	key   string
 }
 
 func (a *app) upscalePluginRoot() string {
@@ -143,6 +149,7 @@ func (a *app) resetUpscaleSession() {
 	u.cacheServer = ""
 	u.cacheBytes = 0
 	u.cacheKnown = false
+	u.unsaved, u.unsavedN = nil, nil
 }
 
 // retireUpscale 取消在途安装，把调度器和执行器从界面状态摘下并在后台关闭，不等它们退出。
@@ -373,13 +380,22 @@ func (a *app) clearUpscaleCache() {
 		a.upscale.cacheKnown = true
 		return
 	}
-	if err := cache.Clear(); err != nil {
-		a.fail(errorDetail(a.messages(), err))
-		return
-	}
-	a.upscale.cacheBytes = 0
-	a.upscale.cacheKnown = true
-	a.syncReaderUpscale()
+	// Clear 要等在写的缓存写完（编码 PNG 加落盘），放到后台，界面线程不等
+	a.later(func() func() {
+		err := cache.Clear()
+		return func() {
+			if cache != a.upscale.cache {
+				return // 期间换了缓存目录：结果不属于现在的缓存
+			}
+			if err != nil {
+				a.fail(errorDetail(a.messages(), err))
+				return
+			}
+			a.upscale.cacheBytes = 0
+			a.upscale.cacheKnown = true
+			a.syncReaderUpscale()
+		}
+	})
 }
 
 func pageTargetPxH(r *reader, i int, scale float32) int {
@@ -497,7 +513,7 @@ func (a *app) relookReaderUpscale() {
 			continue
 		}
 		// 刚放大完、缓存还没写好：按新样子重做手上的结果，不然缓存未命中又得推理一遍
-		if out := a.upscale.unsaved[p.upscaleKey]; out != nil && p.upscaleDone {
+		if out := a.upscale.unsavedOf(p.upscaleKey); out != nil && p.upscaleDone {
 			a.relookUnsaved(r, i, out)
 			continue
 		}
@@ -520,17 +536,27 @@ func (a *app) relookUnsaved(r *reader, i int, out image.Image) {
 	})
 }
 
-// holdUnsaved 记下正在写进缓存的放大结果；同一个键可能前后有两份在写，按次数配对。
-func (u *upscaleState) holdUnsaved(key string, out image.Image) {
-	if u.unsaved == nil {
-		u.unsaved = make(map[string]image.Image)
-		u.unsavedN = make(map[string]int)
+// unsavedOf 返回当前缓存里键 key 还没写好的放大结果；别的缓存（旧会话）名下的不算。
+func (u *upscaleState) unsavedOf(key string) image.Image {
+	if u.cache == nil {
+		return nil
 	}
+	return u.unsaved[unsavedKey{u.cache, key}]
+}
+
+// holdUnsaved 记下正在写进 cache 的放大结果；同一个键可能前后有两份在写，按次数配对。
+func (u *upscaleState) holdUnsaved(cache *upscale.Cache, ckey string, out image.Image) {
+	if u.unsaved == nil {
+		u.unsaved = make(map[unsavedKey]image.Image)
+		u.unsavedN = make(map[unsavedKey]int)
+	}
+	key := unsavedKey{cache, ckey}
 	u.unsaved[key] = out
 	u.unsavedN[key]++
 }
 
-func (u *upscaleState) dropUnsaved(key string) {
+func (u *upscaleState) dropUnsaved(cache *upscale.Cache, ckey string) {
+	key := unsavedKey{cache, ckey}
 	if u.unsavedN[key] <= 1 {
 		delete(u.unsaved, key)
 		delete(u.unsavedN, key)
@@ -657,7 +683,7 @@ func (a *app) scheduleReaderUpscale() {
 				r.pages[k].upscaleDecision = dec
 				r.pages[k].upscaleKey = ckey
 				// 同一键刚放大完、缓存还没写好（例如切走增强档又切回来）：用手上的结果重做，不再推理
-				if out := a.upscale.unsaved[ckey]; out != nil {
+				if out := a.upscale.unsavedOf(ckey); out != nil {
 					a.relookUnsaved(r, k, out)
 					return
 				}
@@ -690,7 +716,7 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 			saving := err == nil && cache != nil
 			a.post(func() {
 				if saving {
-					a.upscale.holdUnsaved(ckey, out)
+					a.upscale.holdUnsaved(cache, ckey, out)
 				}
 				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, func(l pageLook) (shownPage, error) { return processImage(out, l), nil })
 			})
@@ -702,7 +728,7 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 					upscale.Trim(cacheRoot, cacheLimit)
 				}
 				a.post(func() {
-					a.upscale.dropUnsaved(ckey)
+					a.upscale.dropUnsaved(cache, ckey)
 					if saved {
 						a.upscale.cacheKnown = false
 					}
