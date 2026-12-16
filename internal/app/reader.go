@@ -132,6 +132,11 @@ type reader struct {
 	pageEls map[pageKey][]ui.Element
 	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching map[step]int
+	// ctx 管这个阅读器发出的页表与页图下载，离开阅读器时取消（换会话时随会话一起取消），关掉后不再接着下；
+	// loads 是在途的页图下载，那一页移出页表或换成重新载入的那份时单独取消（见 cancelStaleLoads）。
+	ctx   context.Context
+	stop  context.CancelFunc
+	loads map[pageKey]*pageLoad
 	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；
 	// rt 是多来源作品的会话路径，单来源为 nil。reroute 是换话请求到了时要换上的路径，hint 是顶栏上的换源提示，
 	// ask 是开着的候选面板
@@ -527,7 +532,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 		return
 	}
 	r.fetching[s] = how
-	load, ctx := a.pageLoader(), a.sessionCtx
+	load, ctx := a.pageLoader(), a.readerCtx(r)
 	a.later(func() func() {
 		paths, err := load(ctx, s.id)
 		return func() {
@@ -669,10 +674,43 @@ func (a *app) readerShift(input bool) {
 	a.trackProgress(input)
 }
 
+// pageLoad 是一页在途的下载；reload 记着发起时那一页是第几次重新载入的。
+type pageLoad struct {
+	reload int
+	cancel context.CancelFunc
+}
+
+// readerCtx 是 r 的下载用的 context，头一次用时从会话的派生出来。
+func (a *app) readerCtx(r *reader) context.Context {
+	if r.ctx == nil {
+		r.ctx, r.stop = context.WithCancel(a.sessionCtx)
+	}
+	return r.ctx
+}
+
+// stopLoads 取消 r 还在下载的页表和页图：回调本就因阅读器换了而丢弃，不必再占着网络和解码。
+func (r *reader) stopLoads() {
+	if r.stop != nil {
+		r.stop()
+	}
+}
+
+// cancelStaleLoads 取消已经用不上的页图下载：那一页移出了页表（换话、截掉后面接着的话），
+// 或换成了重新载入的那份。它们回来也会被丢掉，却占着 loadLimit 之外的网络和解码。
+func (r *reader) cancelStaleLoads() {
+	for key, l := range r.loads {
+		if k := r.find(key); k < 0 || r.pages[k].reload != l.reload {
+			l.cancel()
+			delete(r.loads, key)
+		}
+	}
+}
+
 // loadPages 按当前屏、身前、身后的顺序补齐保留范围里缺的页；
 // 超过 loadLimit 的留着，等某一页载完再补，翻页时当前屏不用排队。
 func (a *app) loadPages() {
 	r := a.reader
+	r.cancelStaleLoads()
 	first, last := r.shownRange()
 	lo, hi := r.window()
 	dlo, dhi := r.decodeWindow()
@@ -715,10 +753,16 @@ func (a *app) loadPages() {
 
 // loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
 func (a *app) loadPage(i int, look pageLook) {
-	r, ctx := a.reader, a.sessionCtx
+	r := a.reader
 	p := &r.pages[i]
 	p.loading = true
 	want, key, base := *p, r.key(*p), r.look
+	ctx, cancel := context.WithCancel(a.readerCtx(r))
+	l := &pageLoad{want.reload, cancel}
+	if r.loads == nil {
+		r.loads = map[pageKey]*pageLoad{}
+	}
+	r.loads[key] = l
 	read := a.pageReader(r.stepOf(want), want)
 	a.later(func() func() {
 		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
@@ -734,11 +778,19 @@ func (a *app) loadPage(i int, look pageLook) {
 			err = process(data)
 		}
 		processing := err != nil && data != nil // 取到了但解不开
-		if err != nil {
+		// 取消的是用不上的页，不算失败
+		if err != nil && ctx.Err() == nil {
 			log.Printf("页面载入失败：%v", err)
 		}
 		return func() {
-			if a.reader != r {
+			if r.loads[key] == l {
+				delete(r.loads, key)
+			}
+			// 取消了说明这一页已经用不上（阅读器关了、页移出了页表或重新载入了），
+			// 回来的只是取消的错误，不能记成这一页载入失败
+			stale := ctx.Err() != nil
+			cancel()
+			if a.reader != r || stale {
 				return
 			}
 			// 接上前后几话会挪动下标，按 key 找回这一页
