@@ -568,6 +568,18 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.cross.kind == crossLoading && r.cross.to == s {
 				r.cross = crossing{}
 			}
+			// 取的途中可能换过话：结果只归发起时紧挨着的那个位置，取到、没取到都先认这一条。不然接上了读下去会跳过
+			// 中间的话，没取到的胶囊也会冒在别的话上
+			switch how {
+			case joinAppend, joinAppendGo:
+				if next, _ := r.after(r.path[len(r.path)-1]); next != s {
+					return
+				}
+			case joinPrepend:
+				if prev, _ := r.before(r.path[0]); prev != s {
+					return
+				}
+			}
 			// 等的时候翻离了末页（拆开的末页退回前一半也算）：不再拽进下一话，只接上；没取到也只记下，
 			// 不在别的页上冒出胶囊，再翻过末页时照常再取
 			gone := how == joinAppendGo && (!r.atLast() || r.halved() && r.half == 0)
@@ -581,17 +593,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.miss.to == s {
 				r.miss = missed{}
 			}
-			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
-			switch how {
-			case joinAppend, joinAppendGo:
-				// 等着的时候关了自动进下一话：长条不再接
-				if next, _ := r.after(r.path[len(r.path)-1]); next != s || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
-					return
-				}
-			case joinPrepend:
-				if prev, _ := r.before(r.path[0]); prev != s {
-					return
-				}
+			// 等着的时候关了自动进下一话：长条不再接
+			if how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
+				return
 			}
 			if gone {
 				how = joinAppend

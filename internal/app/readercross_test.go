@@ -279,6 +279,33 @@ func TestCrossFailAfterLeavingEnd(t *testing.T) {
 	})
 }
 
+// 翻过末页在取第 2 话时从换话菜单跳到第 3 话、读到它的末页：之后第 2 话没取到，那次请求已经不属于这里的末尾，
+// 不冒「没取到」的胶囊，在第 3 话的末页上照常翻。
+func TestCrossFailAfterJumpAway(t *testing.T) {
+	h := crossHarness(t)
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.pageDown(crossPages)
+	h.until("翻过末页等第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
+	h.fake.Hold("ChapterPages")() // 之后的取页不再扣住，第 2 话那次照旧扣着
+	h.tt.MoveTo(ui.Point{X: 500, Y: 10})
+	h.until("顶栏", func() bool { return h.tt.HasText(zh.ReaderChapters()) })
+	h.click(zh.ReaderChapters())
+	third := "第 3 话 · " + zh.ReaderStatusUnread()
+	h.until("换话菜单", func() bool { return h.tt.HasText(third) })
+	h.click(third)
+	h.until("跳到第 3 话", func() bool { return h.reading("第 3 话", 1) })
+	h.pageDown(crossPages - 1)
+	h.until("第 3 话的末页", func() bool { return h.reading("第 3 话", crossPages) && h.a.reader.atLast() })
+	h.fake.SetFailOperation("ChapterPages", true)
+	release()
+	h.until("第 2 话取完了", func() bool { return len(h.a.reader.fetching) == 0 && h.a.inflight.Load() == 0 })
+	h.settle()
+	if h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) {
+		t.Fatal("跳到别的一话后，第 2 话没取到的胶囊冒在了第 3 话的末页上")
+	}
+}
+
 // 胶囊上的「退出阅读」关掉阅读器。
 func TestCrossFailedExits(t *testing.T) {
 	h := crossHarness(t)
