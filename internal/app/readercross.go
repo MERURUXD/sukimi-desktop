@@ -236,7 +236,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 				style.Height(crossH), style.MaxWidth(560), style.MinWidth(0), style.Shrink(1),
 				style.Padding(4), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
 			)
-			navGlass(box)
+			navGlass(box).PassThrough(true)
 			// 从中间往两边展开成胶囊，收起时反过来；减少动画时只淡入淡出
 			pill := style.ClipInset(style.Inset{Left: 50, Right: 50, Percent: true, Radius: crossH / 2})
 			if reduce {
@@ -272,7 +272,8 @@ func playOnce() func() bool {
 	return on.Get
 }
 
-// crossBody 是胶囊里的一行：图标、文字，停下等人的几种带按钮。
+// crossBody 是胶囊里的一行：图标、文字，停下等人的几种带按钮。只有按钮接输入，图标与文字不挡点击和触控板滑动，
+// 截断的字也就没有悬停提示。
 func (a *app) crossBody(m locales.Messages, v crossView) {
 	r := a.reader
 	t := ui.Untrack(ui.Current().Theme)
@@ -280,10 +281,10 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		return glassText(text).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 	}
 	bold := func(text string) ui.Element {
-		return glassText(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(text)
+		return glassText(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	}
 	glyph := func(icon *ui.SVG, col style.Color) {
-		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).Children(func() {
+		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).IgnoreInput(true).Children(func() {
 			glassGlyph(icon, 20, iconAnimOpts{Active: playOnce(), Color: col})
 		})
 	}
@@ -295,7 +296,7 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 	text := func(build func()) {
 		// 没有按钮时右边留出与图标那侧一样的边
 		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center),
-			style.Margin(0, 8, 0, 0)).Children(build)
+			style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(build)
 	}
 	from := func() {
 		if v.source != 0 && r.home != nil {
@@ -326,14 +327,14 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		})
 	case crossHeld:
 		glyph(iconCircleCheck, style.Color{})
-		muted(m.ReaderCrossFinished(name(v.from)))
+		muted(m.ReaderCrossFinished(name(v.from))).IgnoreInput(true)
 		label := m.ReaderCrossContinueAny()
 		if v.to.d != nil {
 			label = m.ReaderCrossContinue(name(v.to))
 		}
 		button(label, btnPrimary, iconArrowRight, func() { a.turn(1) })
 	case crossLoading:
-		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).Children(func() { spinner() })
+		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).IgnoreInput(true).Children(func() { spinner() })
 		text(func() {
 			switch {
 			case v.to.d == nil && v.list:
@@ -348,10 +349,10 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		})
 	case crossFailed:
 		glyph(iconUpdates, errText(t))
-		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).IgnoreInput(true).Children(func() {
 			glassText(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 			reason := crossReason(m, r.cross.err)
-			glassText(reason).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(reason)
+			glassText(reason).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 		})
 		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
 		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
@@ -361,8 +362,8 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		if v.list {
 			say = m.ReaderEndUnsure()
 		}
-		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).Children(func() {
-			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0)).Tooltip(say)
+		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
+			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 		})
 		// 断网时重取不到，不给重试
 		if a.conn != nil {

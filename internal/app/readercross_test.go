@@ -85,6 +85,23 @@ func unreadHarness(t *testing.T, mode string) *harness {
 	return h
 }
 
+// 胶囊不挡翻页：从胶囊上开始的触控板横滑照样翻页。只有胶囊上的按钮接输入。
+func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.pageDown(3)
+	h.until("进第 2 话，胶囊说第 1 话已读完", func() bool {
+		return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
+	})
+	at, _ := h.tt.Find(zh.ReaderCrossFinished("第 1 话"))
+	p := ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
+	h.tt.SendScroll(p, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan})
+	for range 10 {
+		h.tt.SendScroll(p, ui.ScrollEvent{DX: 40, Precise: true, Phase: ui.ScrollMoved})
+	}
+	h.tt.SendScroll(p, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded})
+	h.until("从胶囊上开始的横滑翻到下一页", func() bool { return h.reading("第 2 话", 2) })
+}
+
 // 用「下一话」跳过去：没看完上一话，只写新话名。
 func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
