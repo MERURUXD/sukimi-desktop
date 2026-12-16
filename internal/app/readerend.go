@@ -203,13 +203,8 @@ func (a *app) endState(last step) endSure {
 // listNewer 说 from 之后拿不准有没有下一话是因为服务端多出了新话：这时给「返回作品详情」而不是重试。
 func (a *app) listNewer(from step) bool { return a.endState(from) == endNewer }
 
-// reachEnd 是翻过了最后一话的末页：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
-// 分页的末页要算读到了（atEnd，同进度）：双页、拆页时末页还在载，宽窄未定，载完可能独占一屏或拆开，这一下不算。
-// 长条翻到这里已经到了底。
+// reachEnd 是翻过了最后一话的末页（seesEnd）：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
 func (a *app) reachEnd(last step) {
-	if r := a.reader; r.mode != "strip" && !r.atEnd() {
-		return
-	}
 	switch a.endState(last) {
 	case endKnown:
 		a.finish(last)
@@ -287,14 +282,25 @@ func (a *app) originLabel(m locales.Messages) string {
 	return m.ReaderBack()
 }
 
-// pullable 说长条正停在最后一话的底上，往下拉能打开完成界面。
+// pullable 说长条正停在最后一话的底上（seesEnd），往下拉能打开完成界面。
 func (a *app) pullable() bool {
 	r := a.reader
-	if r.mode != "strip" || r.end != nil || !r.atLast() {
+	if r.mode != "strip" || r.end != nil || !r.seesEnd() {
 		return false
 	}
 	last := r.path[len(r.path)-1]
-	return r.onward(last).kind == onEnd && a.endState(last) == endKnown && r.atBottom()
+	return r.onward(last).kind == onEnd && a.endState(last) == endKnown
+}
+
+// seesEnd 说人看到了页表最后一页的末尾、排版已定：翻过末页、往下拉、等到的东西接着处理只认这一处。
+// 分页是这一屏含末页、照进度算读到了它（atEnd：双页配对、拆不拆已定，拆开的到了后一半）；长条是滚到了底、
+// 末页的比例已知：还在载（或没载成）时按占位的比例排，载完可能更高，底就不在这里了。
+func (r *reader) seesEnd() bool {
+	last := len(r.pages) - 1
+	if r.mode == "strip" {
+		return r.atBottom() && r.pages[last].aspect > 0
+	}
+	return slices.Contains(r.spread(), last) && r.atEnd()
 }
 
 // atBottom 说长条滚到了底：末尾块整个露出来了。

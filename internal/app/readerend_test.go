@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"log"
 	"net/http/httptest"
 	"os"
@@ -636,4 +639,70 @@ func TestFinishPausesReading(t *testing.T) {
 	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
 		t.Errorf("阅读时长 %d ms，应只算页上的一分半，不算停在完成界面的两分钟", got.DurationMs)
 	}
+}
+
+// pagePNG 是 w×h 的一张页图。
+func pagePNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// pullDown 在长条上往下拉，拉够了（完成界面打开）就停。
+func (h *harness) pullDown() {
+	r := h.a.reader
+	at := ui.Point{X: 500, Y: 400}
+	for range 20 {
+		if r.end != nil {
+			return
+		}
+		h.tt.Scroll(at, 0, 60)
+		h.tt.Frame()
+	}
+}
+
+// 长条最后一话的末页还在载：按占位的比例排，到了占位的底不算看到了末尾，往下拉、按翻页键都不进完成界面；
+// 载完比占位高，底挪到了下面，滚到真的底再拉才打开。
+func TestStripFinishWaitsForLastImage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 600
+	tall, open := pagePNG(t, 100, 600), make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(open) }) }
+	t.Cleanup(release)
+	h.fake.PageImage = func(_, n int) []byte {
+		if n != 2 {
+			return nil
+		}
+		<-open
+		return tall
+	}
+	h.a.cfg.Reading = "strip"
+	h.connect()
+	h.openReader("虚构作品 2", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	r := h.a.reader
+	h.until("核对完章节列表", func() bool { return h.a.endState(r.path[0]) == endKnown })
+	h.until("滚到占位的底", func() bool {
+		r.list.ScrollToEnd()
+		h.tt.Frame()
+		return h.tt.HasText(zh.ReaderEndPull()) && r.atBottom() && r.lastVisible == len(r.pages)-1
+	})
+	if r.pages[2].aspect != 0 {
+		t.Fatal("末页已经载完，测不出")
+	}
+	h.pullDown()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.settle()
+	if r.end != nil {
+		t.Fatal("末页还在载、没看到它的底就打开了完成界面")
+	}
+	release()
+	h.until("末页载完，比占位高", func() bool { return r.pages[2].aspect > 0 && !r.atBottom() })
+	h.stripToEnd()
+	h.pullDown()
+	h.until("滚到真的底再拉，打开完成界面", func() bool { return r.end != nil })
 }

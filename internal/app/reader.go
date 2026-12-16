@@ -580,9 +580,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					return
 				}
 			}
-			// 等的时候翻离了末页（拆开的末页退回前一半也算）：不再拽进下一话，只接上；没取到也只记下，
+			// 等的时候离开了末尾（seesEnd）：不再拽进下一话，只接上；没取到也只记下，
 			// 不在别的页上冒出胶囊，再翻过末页时照常再取
-			gone := how == joinAppendGo && (!r.atLast() || r.halved() && r.half == 0)
+			gone := how == joinAppendGo && !r.seesEnd()
 			if err != nil {
 				if gone {
 					how = joinAppend
@@ -655,14 +655,6 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			a.readerShift(how != joinAppend)
 		}
 	})
-}
-
-// atLast 说页表的最后一页正显示着：分页是在这一屏里，长条是露出来了。
-func (r *reader) atLast() bool {
-	if r.mode == "strip" {
-		return r.lastVisible >= len(r.pages)-1
-	}
-	return slices.Contains(r.spread(), len(r.pages)-1)
 }
 
 // shownRange 是正在看的页：分页取当前这一屏，长条取可见的几页。
@@ -956,9 +948,11 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
-		// 长条的末页比一屏高时先滚到底露出末尾块：到了底再往后才算翻过末页（同往下拉）
-		if r.mode == "strip" && !r.atBottom() {
-			r.list.ScrollToEnd()
+		// 看到了末尾才算翻过末页（seesEnd，同往下拉）：长条的末页比一屏高时先滚到底露出末尾块；末页还在载时这一下不算
+		if !r.seesEnd() {
+			if r.mode == "strip" {
+				r.list.ScrollToEnd()
+			}
 			return
 		}
 		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
@@ -2055,8 +2049,8 @@ func (a *app) stripView() {
 		return [2]float32{s.Y(), s.MaxY()}
 	}, func(_, _ [2]float32) {
 		sync()
-		// 翻过末页停下的那一下属于滚到底的位置：滚离了底就作废，同分页换了屏（showSpread）
-		if r.cross.past && !r.atBottom() {
+		// 翻过末页停下的那一下属于看到了末尾的位置：滚离了底就作废，同分页换了屏（showSpread）
+		if r.cross.past && !r.seesEnd() {
 			r.cross = crossing{}
 		}
 	})

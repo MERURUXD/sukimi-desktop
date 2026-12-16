@@ -23,7 +23,7 @@ func stripEdgeHarness(t *testing.T, autoNext bool) *harness {
 	return h
 }
 
-// stripToEnd 把长条滚到底，等排版定下来（图载完改了行高、末尾块换了样子）再滚一次，直到真在底上。
+// stripToEnd 把长条滚到底，等排版定下来（图载完改了行高、末尾块换了样子）再滚一次，直到真在底上、末页的比例已知。
 func (h *harness) stripToEnd() {
 	h.t.Helper()
 	r := h.a.reader
@@ -31,7 +31,7 @@ func (h *harness) stripToEnd() {
 		r.list.ScrollToEnd()
 		h.tt.Frame()
 		s := r.list.state()
-		return s.MaxY() > 0 && s.Y() >= s.MaxY()-0.5 && r.lastVisible == len(r.pages)-1
+		return s.MaxY() > 0 && r.seesEnd() && r.lastVisible == len(r.pages)-1
 	})
 }
 

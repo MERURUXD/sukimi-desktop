@@ -144,7 +144,7 @@ func (a *app) settleCross() {
 		return
 	}
 	r.cross = crossing{}
-	if c.past && r.atLast() {
+	if c.past && r.seesEnd() {
 		a.pastEnd(a.cfg.autoNext())
 	}
 }
