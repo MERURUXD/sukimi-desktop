@@ -146,6 +146,32 @@ func TestFinishSharesWindowChrome(t *testing.T) {
 	}
 }
 
+// 前一话的已读还在写时读完最后一话：完成界面先按手上的数，写成了跟着变，不一直把那一话算成没读。
+func TestFinishFollowsProgressWrites(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	ch2 := apitest.ChapterID(2, 2)
+	c := h.fake.ChapterState(ch2)
+	c.Read, c.LastPage = false, 0
+	h.fake.SetChapter(ch2, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 2 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 2 话", 1) })
+	release := h.fake.Hold("SaveProgress")
+	defer release()
+	h.pageDown(3)
+	h.until("进第 3 话", func() bool { return h.reading("第 3 话", 1) })
+	h.pageDown(3)
+	h.until("第 2 话的已读还没写成，先说还有 1 话没读", func() bool {
+		return h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1))
+	})
+	release()
+	h.until("写成了，改说全作阅读完成", func() bool {
+		return h.tt.HasText(zh.ReaderEndSeries()) && !h.tt.HasText(zh.ReaderEndUnread(1))
+	})
+}
+
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
 func TestFinishReadsFirstUnread(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")

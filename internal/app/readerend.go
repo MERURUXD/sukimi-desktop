@@ -26,19 +26,24 @@ const (
 )
 
 type readerEnd struct {
-	last   step
-	title  endTitle
-	read   int  // 读过的话数，刚读完的这一话算上
-	unread int  // 没读的话数，图源上已经没有的不算
-	first  step // 第一话没读的
+	last step
 	// spent 是这部作品读过的时长；timed 为假是没取到（Suwayomi 没有阅读统计），整行不显示
 	spent time.Duration
 	timed bool
 }
 
+// endSummary 是完成界面的标题与读过、没读的话数。按各话此刻的已读现算：前几话的已读写成了才记上（saved），
+// 完成界面开着时写成的跟着变。
+type endSummary struct {
+	title  endTitle
+	read   int  // 读过的话数，刚读完的这一话算上
+	unread int  // 没读的话数，图源上已经没有的不算
+	first  step // 第一话没读的
+}
+
 // endOf 按作品状态与作品各话的已读定完成界面要说的：一话有一个来源的版本读过就算读过，同详情的统一列表。
-func (r *reader) endOf(last step) *readerEnd {
-	e := &readerEnd{last: last}
+func (r *reader) endOf(last step) endSummary {
+	var e endSummary
 	for _, vs := range r.workChapters(last) {
 		switch {
 		case slices.ContainsFunc(vs, func(s step) bool { return s == last || s.chapter().read }):
@@ -191,7 +196,7 @@ func (a *app) reachEnd(last step) {
 // finish 打开完成界面，按作品取一次阅读时长。
 func (a *app) finish(last step) {
 	r := a.reader
-	e := r.endOf(last)
+	e := &readerEnd{last: last}
 	r.end, r.cross = e, crossing{}
 	r.pull.Set(0)
 	rs, ok := a.conn.(backend.ReadingStats)
@@ -406,25 +411,30 @@ func (a *app) endView(e *readerEnd) {
 		return el.Style(style.Enter(from...),
 			ui.Animate(&ui.Transition{Opacity: true, Pose: rise, Animation: ui.Animation{Duration: dur, Delay: delay, Ease: kitEaseOut}}))
 	}
+	sum := ui.NewMemo(live(func() endSummary { return r.endOf(e.last) }))
 	stage.Children(func() {
 		ui.Show(armed.Get, func() {
 			enter(ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
 				style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 24, 0)), 0, 360*time.Millisecond, true).
 				Children(func() { animIcon(iconBooks, 56, iconAnimOpts{Active: play.Get, Color: ink}) })
-			enter(ui.Text(e.title.text(m)), 300*time.Millisecond, 240*time.Millisecond, false).
+			enter(ui.Text(func() string { return sum.Get().title.text(m) }), 300*time.Millisecond, 240*time.Millisecond, false).
 				Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
 			enter(ui.Column(), 360*time.Millisecond, 240*time.Millisecond, false).Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
 				ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
 				ui.Show(live(func() bool { return e.timed }), func() {
-					ui.Text(m.ReaderEndStats(e.read, rsDuration(m, e.spent))).Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
+					ui.Text(live(func() string { return m.ReaderEndStats(sum.Get().read, rsDuration(m, e.spent)) })).
+						Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
 				})
-				if e.title == endFinal {
+				ui.DynamicOn(sum.Get, func(s endSummary) {
+					if s.title != endFinal {
+						return
+					}
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(m.ReaderEndUnread(e.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
-						kitButton(m.ReaderEndRead(e.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
-							OnClick(act(func() { a.readEnd(e.first) }))
+						ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
+						kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+							OnClick(act(func() { a.readEnd(s.first) }))
 					})
-				}
+				})
 				ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
 					kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
 					if !a.readerFromDetail() {
