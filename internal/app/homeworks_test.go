@@ -39,6 +39,24 @@ func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 	}
 }
 
+// 多来源作品都没读过时，排在前面的来源没有章节，也要按另一个有未读章节的来源算「还没开始读」。
+func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
+	a := nsfwWorkFixture()
+	empty := &manga{id: 1}
+	withChapters := &manga{id: 2, unread: 6}
+	a.mangas = []*manga{empty, withChapters}
+	group := &backend.WorkMarkGroup{
+		Work:   backend.Work{ID: 9, PrimaryMangaID: empty.id, MangaIDs: []int{1, 2}},
+		Values: map[string]string{},
+	}
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
+
+	notStarted := a.libraryWorks(false, func(m *manga) bool { return home.NotStarted(a.homeWork(nil, m)) })
+	if len(notStarted) != 1 || notStarted[0] != withChapters {
+		t.Errorf("还没开始读 = %v，应以有未读章节的来源 2 代表整部作品", mangaIDs(notStarted))
+	}
+}
+
 func mangaIDs(ms []*manga) []int {
 	ids := make([]int, len(ms))
 	for i, m := range ms {

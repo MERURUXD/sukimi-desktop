@@ -308,7 +308,8 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 }
 
 // libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
-// 多来源作品按最近读过的已收藏成员判断（同书库作品卡的数），不让没读过或读得早的来源单独入选。
+// 多来源作品按最近读过的已收藏成员判断（同书库作品卡的数），不让没读过或读得早的来源单独入选；
+// 都没读过时取还有未读章节的成员，不因排在前面的来源没有章节就让整部作品落选。
 func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
 	var out []*manga
 	at := make(map[workMarkRef]int)
@@ -321,11 +322,23 @@ func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
 		if !ok {
 			at[ref] = len(out)
 			out = append(out, m)
-		} else if r := out[i]; m.read > r.read || m.read == r.read && m.everRead && !r.everRead {
+		} else if workRepBetter(m, out[i]) {
 			out[i] = m
 		}
 	}
 	return slices.DeleteFunc(out, func(m *manga) bool { return !pick(m) })
+}
+
+// workRepBetter 判断 m 是否比 r 更适合代表同一部作品：读得更近的优先，
+// 读的时间相同时读过的优先，再相同时有未读章节的优先。
+func workRepBetter(m, r *manga) bool {
+	if m.read != r.read {
+		return m.read > r.read
+	}
+	if m.everRead != r.everRead {
+		return m.everRead
+	}
+	return m.unread > 0 && r.unread <= 0
 }
 
 func (a *app) homeWork(p *homePage, m *manga) home.Work {
