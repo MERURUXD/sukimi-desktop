@@ -1,18 +1,22 @@
 package upscale
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"image"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -26,7 +30,12 @@ const (
 )
 
 // Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
-type Cache struct{ dir string }
+// mu 让清空等进行中的写入：写入（含编码 PNG）持读锁，Clear 持写锁。不然 Windows 上删不掉
+// 正开着的临时文件，清空只删一半就报错；写完晚到的条目也会在清空之后又出现。
+type Cache struct {
+	dir string
+	mu  sync.RWMutex
+}
 
 // OpenCache 按服务端（见 backend.Instance）隔离打开派生缓存目录；root 为空或不知道是哪台时返回 nil。
 func OpenCache(root string, server backend.Instance) *Cache {
@@ -96,9 +105,35 @@ func (c *Cache) Get(key string) ([]byte, bool) {
 
 // Put 通过临时文件与原子重命名写入缓存条目。
 func (c *Cache) Put(key string, data []byte) error {
-	if c == nil || key == "" || len(data) == 0 {
+	if len(data) == 0 {
 		return nil
 	}
+	return c.put(key, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// PutImage 把放大结果编码成 PNG 直接写进缓存条目，格式与 Put 存的 PNG 相同，不在内存里另留一份编码结果。
+func (c *Cache) PutImage(key string, img image.Image) error {
+	if img == nil || img.Bounds().Empty() {
+		return nil
+	}
+	return c.put(key, func(w io.Writer) error {
+		bw := bufio.NewWriterSize(w, 64<<10)
+		if err := EncodePNG(bw, img); err != nil {
+			return err
+		}
+		return bw.Flush()
+	})
+}
+
+func (c *Cache) put(key string, write func(io.Writer) error) error {
+	if c == nil || key == "" {
+		return nil
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return err
 	}
@@ -108,7 +143,7 @@ func (c *Cache) Put(key string, data []byte) error {
 	}
 	_, err = f.WriteString(cacheMagic)
 	if err == nil {
-		_, err = f.Write(data)
+		err = write(f)
 	}
 	if err == nil {
 		err = f.Sync()
@@ -148,6 +183,8 @@ func (c *Cache) Clear() error {
 	if c == nil {
 		return nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return os.RemoveAll(c.dir)
 }
 

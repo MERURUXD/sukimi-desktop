@@ -3,7 +3,11 @@ package upscale
 import (
 	"bytes"
 	"crypto/sha256"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,5 +95,89 @@ func TestCacheNilSafe(t *testing.T) {
 	}
 	if c.Usage() != 0 {
 		t.Fatal("nil Cache Usage 应为 0")
+	}
+}
+
+// PutImage 存的是与原来一样的 BestSpeed PNG，读出来能还原同样的像素；旧版写下的条目照样能读。
+func TestCachePutImageStoresPNG(t *testing.T) {
+	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com/"))
+	img := image.NewRGBA(image.Rect(0, 0, 31, 17))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i*13) | 0x0f
+	}
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	if err := c.PutImage("k", img); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := c.Get("k")
+	if !ok {
+		t.Fatal("PutImage 后未命中")
+	}
+	var want bytes.Buffer
+	if err := EncodePNG(&want, img); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want.Bytes()) {
+		t.Fatal("PutImage 存的字节与直接编码的 PNG 不同")
+	}
+	dec, err := png.Decode(bytes.NewReader(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rgba, ok := dec.(*image.RGBA); !ok || !bytes.Equal(rgba.Pix, img.Pix) {
+		t.Fatal("读回的像素不对")
+	}
+	if err := c.PutImage("empty", image.NewRGBA(image.Rect(0, 0, 0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get("empty"); ok {
+		t.Fatal("空图不应写缓存")
+	}
+}
+
+// blockingImage 在第一次取像素时停住，模拟正在编码 PNG 的写入。
+type blockingImage struct {
+	image.Image
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockingImage) At(x, y int) color.Color {
+	b.once.Do(func() {
+		close(b.started)
+		<-b.release
+	})
+	return b.Image.At(x, y)
+}
+
+// 清空等进行中的写入做完再删：Windows 上删不掉开着的临时文件，写完晚到的条目也不能在清空后冒出来。
+func TestCacheClearWaitsForInFlightPut(t *testing.T) {
+	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com"))
+	img := &blockingImage{Image: image.NewNRGBA(image.Rect(0, 0, 4, 4)), started: make(chan struct{}), release: make(chan struct{})}
+	put := make(chan error, 1)
+	go func() { put <- c.PutImage("k", img) }()
+	<-img.started
+
+	cleared := make(chan error, 1)
+	go func() { cleared <- c.Clear() }()
+	select {
+	case err := <-cleared:
+		close(img.release)
+		<-put
+		t.Fatalf("写入还在编码时清空就做了：%v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(img.release)
+	if err := <-put; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-cleared; err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get("k"); ok {
+		t.Fatal("清空前开始的写入在清空后还留着条目")
 	}
 }

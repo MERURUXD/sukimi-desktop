@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"os/exec"
@@ -59,6 +60,8 @@ type workerReqHeader struct {
 	ModelOutCrop int    `json:"model_out_crop,omitempty"`
 	InPad        int    `json:"in_pad,omitempty"`
 	OutBlend     int    `json:"out_blend,omitempty"`
+	// RawPixels 请工作进程直接回传像素而不是 PNG；不认识这个字段的工作进程照旧回 PNG。
+	RawPixels bool `json:"raw_pixels,omitempty"`
 }
 
 func (h workerReqHeader) tileParams() tileParams {
@@ -75,6 +78,63 @@ type workerRespHeader struct {
 	ID       uint64 `json:"id,omitempty"`
 	Canceled bool   `json:"canceled,omitempty"`
 	Err      string `json:"err,omitempty"`
+	// Pixels 为 pixelsRGBA 或 pixelsNRGBA 时，载荷是 Width×Height 的紧排像素；为空时载荷是 PNG。
+	Pixels string `json:"pixels,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+}
+
+const (
+	pixelsRGBA  = "rgba"  // *image.RGBA，全不透明的页
+	pixelsNRGBA = "nrgba" // *image.NRGBA，带透明通道的页
+)
+
+// encodeWorkerResult 按请求把放大结果装进响应帧。传像素省掉工作进程编码与主进程解码 PNG
+// （2400×3600 的页两头合计约 380 ms），代价是管道多搬几十 MB，本机管道只要十几毫秒。
+// 超出帧上限或不是紧排的图仍回 PNG。
+func encodeWorkerResult(img image.Image, raw bool) (workerRespHeader, []byte, error) {
+	if raw {
+		var kind string
+		var pix []byte
+		var stride int
+		var rect image.Rectangle
+		switch m := img.(type) {
+		case *image.RGBA:
+			kind, pix, stride, rect = pixelsRGBA, m.Pix, m.Stride, m.Rect
+		case *image.NRGBA:
+			kind, pix, stride, rect = pixelsNRGBA, m.Pix, m.Stride, m.Rect
+		}
+		w, h := rect.Dx(), rect.Dy()
+		if kind != "" && rect.Min == (image.Point{}) && w > 0 && h > 0 && stride == 4*w &&
+			len(pix) == 4*w*h && len(pix) <= maxWorkerPayloadBytes {
+			return workerRespHeader{Pixels: kind, Width: w, Height: h}, pix, nil
+		}
+	}
+	var buf bytes.Buffer
+	if err := EncodePNG(&buf, img); err != nil {
+		return workerRespHeader{}, nil, err
+	}
+	return workerRespHeader{}, buf.Bytes(), nil
+}
+
+// decodeWorkerResult 把响应载荷还原成图：像素帧直接包成图不拷贝，PNG 帧照常解码。
+func decodeWorkerResult(resp workerRespHeader, payload []byte) (image.Image, error) {
+	if resp.Pixels == "" {
+		img, _, err := image.Decode(bytes.NewReader(payload))
+		return img, err
+	}
+	w, h := resp.Width, resp.Height
+	if w <= 0 || h <= 0 || int64(w)*int64(h)*4 != int64(len(payload)) {
+		return nil, fmt.Errorf("upscale: onnx worker sent %d bytes for %dx%d pixels", len(payload), w, h)
+	}
+	rect := image.Rect(0, 0, w, h)
+	switch resp.Pixels {
+	case pixelsRGBA:
+		return &image.RGBA{Pix: payload, Stride: 4 * w, Rect: rect}, nil
+	case pixelsNRGBA:
+		return &image.NRGBA{Pix: payload, Stride: 4 * w, Rect: rect}, nil
+	}
+	return nil, fmt.Errorf("upscale: onnx worker sent unknown pixels %q", resp.Pixels)
 }
 
 func writeFrame(w io.Writer, hdr any, payload []byte) error {
@@ -230,7 +290,7 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 					curKey = key
 				}
 
-				out, err := upscaleDecodedBytes(job.ctx, job.payload, job.hdr.tileParams(), curSess.RunTile)
+				img, err := upscaleDecoded(job.ctx, job.payload, job.hdr.tileParams(), curSess.RunTile)
 				if err != nil {
 					if errors.Is(err, context.Canceled) || job.ctx.Err() != nil {
 						_ = sendResp(workerRespHeader{ID: job.hdr.ID, Canceled: true}, nil)
@@ -239,7 +299,13 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 					_ = sendResp(workerRespHeader{ID: job.hdr.ID, Err: err.Error()}, nil)
 					return
 				}
-				_ = sendResp(workerRespHeader{ID: job.hdr.ID}, out)
+				resp, out, err := encodeWorkerResult(img, job.hdr.RawPixels)
+				if err != nil {
+					_ = sendResp(workerRespHeader{ID: job.hdr.ID, Err: err.Error()}, nil)
+					return
+				}
+				resp.ID = job.hdr.ID
+				_ = sendResp(resp, out)
 			}()
 		}
 		workerDone <- nil
@@ -380,9 +446,9 @@ func NewONNXRunner(m *Manager, gpuID int) *ONNXRunner {
 	}
 }
 
-func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string][]byte, error) {
+func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string]image.Image, error) {
 	if len(items) == 0 {
-		return map[string][]byte{}, nil
+		return map[string]image.Image{}, nil
 	}
 	if r.manager == nil {
 		return nil, ErrEngineNotInstalled
@@ -419,7 +485,7 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 	r.stopIdleTimer()
 	defer r.armIdleTimer()
 
-	out := make(map[string][]byte, len(items))
+	out := make(map[string]image.Image, len(items))
 	for _, it := range items {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -465,7 +531,7 @@ func (r *ONNXRunner) dropWorker(tr workerTransport, kill bool) {
 	_ = tr.Wait()
 }
 
-func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, tp tileParams, data []byte) ([]byte, error) {
+func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, tp tileParams, data []byte) (image.Image, error) {
 	tr, err := r.ensureWorker()
 	if err != nil {
 		return nil, err
@@ -483,6 +549,7 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 		ModelOutCrop: tp.ModelOutCrop,
 		InPad:        tp.InPad,
 		OutBlend:     tp.OutBlend,
+		RawPixels:    true,
 	}
 
 	r.writeMu.Lock()
@@ -561,7 +628,7 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 	if len(payload) == 0 {
 		return nil, errors.New("upscale: empty onnx output")
 	}
-	return payload, nil
+	return decodeWorkerResult(resp, payload)
 }
 
 func (r *ONNXRunner) stopIdleTimer() {

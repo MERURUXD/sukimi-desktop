@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -227,9 +226,9 @@ func TestCoreMLWaifuWorkerUsesCroppedTiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := png.Decode(bytes.NewReader(out["a"]))
-	if err != nil || img.Bounds() != image.Rect(0, 0, 502, 158) {
-		t.Fatalf("wrong output: %v", err)
+	img := out["a"]
+	if img == nil || img.Bounds() != image.Rect(0, 0, 502, 158) {
+		t.Fatalf("wrong output: %v", img)
 	}
 	for _, x := range []int{0, 471, 472, 479, 480, 501} {
 		r, g, b, _ := img.At(x, 50).RGBA()

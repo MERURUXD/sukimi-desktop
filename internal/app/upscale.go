@@ -52,6 +52,14 @@ type upscaleState struct {
 	retiring []chan struct{}
 	// removals 是后台进行中的卸载，删完文件时各自关闭；退出前要等它们做完，免得卸载半途被丢下。
 	removals []chan struct{}
+	// unsaved 是放大完、还在写进缓存的结果（按缓存与缓存键）：写完之前改裁边或滤镜，就地重做，不再推理。
+	// unsavedN 是每个键在写的份数。只在界面线程读写。
+	// 键带着写入的那个缓存：换会话后旧会话迟到的回调只碰得到旧缓存名下的条目，新会话查不到也删不掉。
+	unsaved  map[unsavedKey]image.Image
+	unsavedN map[unsavedKey]int
+	// saves 是写好的缓存份数，只增不减。后台查缓存未命中、回到界面线程之前若有写好的，
+	// 那一份可能正是这一页，已从 unsaved 摘掉，要再查一次盘（见 lookupPageUpscale）。
+	saves uint64
 
 	cacheBytes    int64
 	cacheKnown    bool
@@ -65,14 +73,18 @@ type upscaleState struct {
 	cacheScans sync.WaitGroup
 	// trimMu 让设置里改上限引起的裁剪与清空一个接一个做；trimGen 是最新一次保存的上限的序号，
 	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
-	trimMu sync.Mutex
-	// 清空跨会话保护同一目录。清空前提交的页即使稍后才完成，也不能把缓存写回来。
+	trimMu   sync.Mutex
+	trimGen  atomic.Uint64
 	clearMu  sync.RWMutex
 	clearGen atomic.Uint64
-	trimGen  atomic.Uint64
 	// trimRetry 表示阅读器存页时没抢到 trimMu、补一次裁剪已排进界面线程还没开始走目录：
 	// 再有存页抢不到锁就不必重复排。
 	trimRetry atomic.Bool
+}
+
+type unsavedKey struct {
+	cache *upscale.Cache
+	key   string
 }
 
 // 缓存目录的统计、裁剪、清空都要走遍目录，只在后台调用；测试可换成慢的替身。
@@ -165,6 +177,7 @@ func (a *app) resetUpscaleSession() {
 	u.cacheRoot = ""
 	u.cacheServer = ""
 	u.cacheBytes = 0
+	u.unsaved, u.unsavedN = nil, nil
 	u.cacheKnown, u.cacheMeasured = false, false
 	u.cacheSeq++
 	u.cacheClearing = false
@@ -181,6 +194,11 @@ func (a *app) retireUpscale() {
 	}
 	u.installing = nil
 	sched, own := u.sched, u.ownRunner
+	if sched != nil {
+		// 先撤销旧会话的排队和在途任务，避免后台 Close 开始前仍交付结果。
+		u.gen++
+		sched.Reset(u.gen)
+	}
 	u.sched, u.ownRunner = nil, nil
 	other, _ := u.runner.(interface{ Close() })
 	u.retiring = slices.DeleteFunc(u.retiring, func(done chan struct{}) bool {
@@ -682,11 +700,61 @@ func (a *app) relookReaderUpscale() {
 		return
 	}
 	for i := range r.pages {
-		if p := &r.pages[i]; !p.upscalePending {
-			p.clearUpscale()
+		p := &r.pages[i]
+		if p.upscalePending {
+			continue
 		}
+		// 刚放大完、缓存还没写好：按新样子重做手上的结果，不然缓存未命中又得推理一遍
+		if out := a.upscale.unsavedOf(p.upscaleKey); out != nil && p.upscaleDone {
+			a.relookUnsaved(r, i, out)
+			continue
+		}
+		p.clearUpscale()
 	}
 	a.scheduleReaderUpscale()
+}
+
+// relookUnsaved 把第 i 页还没写进缓存的放大结果按当前裁边与滤镜重新处理。
+func (a *app) relookUnsaved(r *reader, i int, out image.Image) {
+	p := &r.pages[i]
+	p.upscalePending = true
+	key, reload, rev, gen, dec, ckey, look := r.key(*p), p.reload, p.upscaleRev, a.upscale.gen, p.upscaleDecision, p.upscaleKey, r.look
+	redo := func(l pageLook) (shownPage, error) { return processImage(out, l), nil }
+	a.later(func() func() {
+		shown, err := redo(look)
+		return func() {
+			a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, redo)
+		}
+	})
+}
+
+// unsavedOf 返回当前缓存里键 key 还没写好的放大结果；别的缓存（旧会话）名下的不算。
+func (u *upscaleState) unsavedOf(key string) image.Image {
+	if u.cache == nil {
+		return nil
+	}
+	return u.unsaved[unsavedKey{u.cache, key}]
+}
+
+// holdUnsaved 记下正在写进 cache 的放大结果；同一个键可能前后有两份在写，按次数配对。
+func (u *upscaleState) holdUnsaved(cache *upscale.Cache, ckey string, out image.Image) {
+	if u.unsaved == nil {
+		u.unsaved = make(map[unsavedKey]image.Image)
+		u.unsavedN = make(map[unsavedKey]int)
+	}
+	key := unsavedKey{cache, ckey}
+	u.unsaved[key] = out
+	u.unsavedN[key]++
+}
+
+func (u *upscaleState) dropUnsaved(cache *upscale.Cache, ckey string) {
+	key := unsavedKey{cache, ckey}
+	if u.unsavedN[key] <= 1 {
+		delete(u.unsaved, key)
+		delete(u.unsavedN, key)
+		return
+	}
+	u.unsavedN[key]--
 }
 
 func (a *app) scheduleReaderUpscale() {
@@ -759,6 +827,7 @@ func (a *app) scheduleReaderUpscale() {
 		reload := p.reload
 		rev := r.upscaleRev
 		gen := a.upscale.gen
+		saves := a.upscale.saves
 		data := p.data
 		bmpW, bmpH := p.image.Size()
 
@@ -783,34 +852,57 @@ func (a *app) scheduleReaderUpscale() {
 
 			hash := sha256.Sum256(data)
 			ckey := upscale.CacheKeyForModel(chID, pageNum, dec.Model, hash, installed)
-			if cache != nil {
-				if cached, ok := cache.Get(ckey); ok {
-					if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {
-						return func() {
-							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, false, cached)
-						}
-					}
-				}
-			}
-
-			ext := imageExt(data)
-			return func() {
-				k := r.find(key)
-				// 不比 look：超分结果与裁边、滤镜无关，到了时按那时的设置处理（见 finishPageUpscaleResult）
-				if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
-					return
-				}
-				if lo, hi := r.decodeWindow(); k < lo || k > hi {
-					r.pages[k].clearUpscale()
-					return
-				}
-				r.pages[k].upscaleDecision = dec
-				r.pages[k].upscaleKey = ckey
-				a.submitPageUpscaleJob(r, k, key, reload, rev, gen, dec, ckey, r.look, ext, data, cache, cacheRoot, cacheLimit)
-			}
+			return a.lookupPageUpscale(r, key, reload, rev, gen, dec, ckey, look, imageExt(data), data, cache, cacheRoot, cacheLimit, saves)
 		})
 	}
 }
+
+// lookupPageUpscale 在后台查磁盘缓存，返回回到界面线程后的处理：命中就用缓存，
+// 未命中先看手上还没写好的结果，都没有才排推理。saves 是查盘之前界面线程上的 upscaleState.saves。
+func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64, saves uint64) func() {
+	if cache != nil {
+		if cached, ok := upscaleCacheGet(cache, ckey); ok {
+			if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {
+				return func() {
+					a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, func(l pageLook) (shownPage, error) { return processPage(cached, l) })
+				}
+			}
+		}
+	}
+	return func() {
+		k := r.find(key)
+		// 不比 look：超分结果与裁边、滤镜无关，到了时按那时的设置处理（见 finishPageUpscaleResult）
+		if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
+			return
+		}
+		if lo, hi := r.decodeWindow(); k < lo || k > hi {
+			r.pages[k].clearUpscale()
+			return
+		}
+		r.pages[k].upscaleDecision = dec
+		r.pages[k].upscaleKey = ckey
+		// 同一键刚放大完、缓存还没写好（例如切走增强档又切回来）：用手上的结果重做，不再推理
+		if out := a.upscale.unsavedOf(ckey); out != nil {
+			a.relookUnsaved(r, k, out)
+			return
+		}
+		// 查盘之后有缓存写好了：可能正是这一页，查盘时还没换名到位、现在已从 unsaved 摘掉。再查一次盘
+		if cache != nil && a.upscale.saves != saves {
+			saves, look := a.upscale.saves, r.look
+			a.later(func() func() {
+				return a.lookupPageUpscale(r, key, reload, rev, gen, dec, ckey, look, ext, data, cache, cacheRoot, cacheLimit, saves)
+			})
+			return
+		}
+		a.submitPageUpscaleJob(r, k, key, reload, rev, gen, dec, ckey, r.look, ext, data, cache, cacheRoot, cacheLimit)
+	}
+}
+
+// upscaleCacheGet 读磁盘缓存；测试可换成卡在查完之后的替身。
+var upscaleCacheGet = (*upscale.Cache).Get
+
+// upscalePutImage 把放大结果写进缓存；测试可换成慢的替身。
+var upscalePutImage = (*upscale.Cache).PutImage
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
 	first, last := r.shownRange()
@@ -823,35 +915,45 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 		Model:      dec.Model,
 		Ext:        ext,
 		Data:       data,
-		OnDone: func(out []byte, err error) {
+		OnDone: func(out image.Image, err error) {
 			var shown shownPage
-			if err == nil && len(out) == 0 {
+			if err == nil && out.Bounds().Empty() {
 				err = errors.New("empty upscaled image")
 			}
 			if err == nil {
-				if cache != nil && a.upscale.clearMu.TryRLock() {
-					saved := clearGen == a.upscale.clearGen.Load() && cache.Put(ckey, out) == nil
+				shown = processImage(out, look)
+			}
+			saving := err == nil && cache != nil
+			a.post(func() {
+				if saving {
+					a.upscale.holdUnsaved(cache, ckey, out)
+				}
+				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, func(l pageLook) (shownPage, error) { return processImage(out, l), nil })
+			})
+			// 先换上放大的页再写缓存：编码 PNG 要上百毫秒，不该让读者等。
+			// out 与位图共用像素，编码只读不写。写完之前 unsaved 留着 out，这时改裁边或滤镜不用重新推理。
+			if saving {
+				saved := false
+				if a.upscale.clearMu.TryRLock() {
+					saved = clearGen == a.upscale.clearGen.Load() && upscalePutImage(cache, ckey, out) == nil
 					a.upscale.clearMu.RUnlock()
-					// 裁剪和设置里的清空、裁剪共用一把锁：同时清空会让裁剪把别的服务端的缓存多删掉。
-					// 锁被占着就不等，不让出图等慢的清空，改排一次补裁剪到后台排队。
-					if saved && cacheRoot != "" {
-						if trimMu.TryLock() {
-							upscaleCacheTrim(cacheRoot, cacheLimit)
-							trimMu.Unlock()
-						} else if trimRetry.CompareAndSwap(false, true) {
-							// 占着锁的那次可能已走过这页的目录、没数到它：等它做完再按当前上限补裁一次
-							a.post(a.retryUpscaleTrim)
-						}
+				}
+				if saved && cacheRoot != "" {
+					if trimMu.TryLock() {
+						upscaleCacheTrim(cacheRoot, cacheLimit)
+						trimMu.Unlock()
+					} else if trimRetry.CompareAndSwap(false, true) {
+						a.post(a.retryUpscaleTrim)
 					}
 				}
-				shown, err = processPage(out, look)
-				if err == nil && shown.bmp == nil {
-					err = errors.New("empty upscaled image")
-				}
+				a.post(func() {
+					a.upscale.dropUnsaved(cache, ckey)
+					if saved {
+						a.upscale.saves++
+						a.upscale.cacheKnown = false
+					}
+				})
 			}
-			a.post(func() {
-				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, true, out)
-			})
 		},
 	})
 }
@@ -871,8 +973,8 @@ func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev 
 	}
 }
 
-// raw 是超分输出的原字节：处理途中改了裁边或滤镜，就按新设置重新处理它，不重新推理。
-func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool, raw []byte) {
+// redo 按给定样子重新处理超分输出：处理途中改了裁边或滤镜，就按新设置重做，不重新推理。
+func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, redo func(pageLook) (shownPage, error)) {
 	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 		return
@@ -891,16 +993,16 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 	if lo, hi := r.decodeWindow(); k < lo || k > hi {
 		return
 	}
-	if look != r.look && len(raw) > 0 {
+	if look != r.look && redo != nil {
 		p.upscalePending = true
 		now := r.look
 		a.later(func() func() {
-			shown, err := processPage(raw, now)
+			shown, err := redo(now)
 			if err == nil && shown.bmp == nil {
 				err = errors.New("empty upscaled image")
 			}
 			return func() {
-				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, now, shown, err, fromInference, raw)
+				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, now, shown, err, redo)
 			}
 		})
 		return
@@ -908,9 +1010,6 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 	p.upscaled = shown.bmp
 	p.upscaleLook = look
 	p.upscaleDone = true
-	if fromInference {
-		a.upscale.cacheKnown = false
-	}
 }
 
 func upscaleErrorMessage(m locales.Messages, err error) string {

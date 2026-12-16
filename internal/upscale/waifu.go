@@ -48,12 +48,11 @@ func prepareWaifu(ctx context.Context, dir, path string) error {
 	}
 	runner := NewONNXRunner(nil, GPUAuto)
 	defer runner.Close()
-	data, err := runner.inferOne(ctx, dir, path, defaultWaifu2xV3TileParams(), input.Bytes())
+	out, err := runner.inferOne(ctx, dir, path, defaultWaifu2xV3TileParams(), input.Bytes())
 	if err != nil {
 		return err
 	}
-	out, err := png.Decode(bytes.NewReader(data))
-	if err != nil || out.Bounds() != image.Rect(0, 0, 64, 32) {
+	if out.Bounds() != image.Rect(0, 0, 64, 32) {
 		return errors.New("upscale: invalid Waifu2x probe output")
 	}
 	dark, _, _, _ := out.At(12, 16).RGBA()

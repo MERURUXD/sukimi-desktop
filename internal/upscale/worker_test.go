@@ -241,9 +241,9 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 		if err != nil {
 			t.Fatalf("推理 %s 失败：%v", id, err)
 		}
-		img, err := png.Decode(bytes.NewReader(outMap[id]))
-		if err != nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
-			t.Fatalf("输出尺寸异常：err=%v bounds=%v", err, img)
+		img := outMap[id]
+		if img == nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
+			t.Fatalf("输出尺寸异常：%v", img)
 		}
 	}
 	if spawns.Load() != 1 || opens.Load() != 1 {
@@ -256,9 +256,9 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 		if err != nil {
 			t.Fatalf("切换模型 %s 推理失败：%v", mid, err)
 		}
-		img, err := png.Decode(bytes.NewReader(outMap[string(mid)]))
-		if err != nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
-			t.Fatalf("模型 %s 输出尺寸异常：err=%v bounds=%v", mid, err, img)
+		img := outMap[string(mid)]
+		if img == nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
+			t.Fatalf("模型 %s 输出尺寸异常：%v", mid, img)
 		}
 	}
 	if spawns.Load() != 1 || opens.Load() != 3 {
@@ -344,6 +344,85 @@ func (s *closeNotifySession) Close() {
 	select {
 	case s.closedCh <- struct{}{}:
 	default:
+	}
+}
+
+// 工作进程按请求回传像素：不透明页是 *image.RGBA、透明页是 *image.NRGBA，像素与 PNG 帧解出来的一样；
+// 没要像素的请求（旧版主进程）仍回 PNG。
+func TestWorkerRawPixelsMatchPNG(t *testing.T) {
+	opaque := image.NewRGBA(image.Rect(0, 0, 37, 23))
+	trans := image.NewNRGBA(image.Rect(0, 0, 37, 23))
+	for y := range 23 {
+		for x := range 37 {
+			v := uint8(x*7 + y*11)
+			opaque.SetRGBA(x, y, color.RGBA{v, 255 - v, v / 2, 255})
+			trans.SetNRGBA(x, y, color.NRGBA{v, 255 - v, v / 2, uint8(x * 6)})
+		}
+	}
+	tr := newPipeWorkerTransport(func(string, string, int) (tileSession, error) { return &fakeTileSession{}, nil })
+	defer tr.Wait()
+	infer := func(t *testing.T, src image.Image, raw bool) (workerRespHeader, []byte) {
+		t.Helper()
+		var in bytes.Buffer
+		if err := png.Encode(&in, src); err != nil {
+			t.Fatal(err)
+		}
+		hdr := workerReqHeader{Op: "infer", ID: 1, RawPixels: raw}
+		if err := writeFrame(tr.Writer(), hdr, in.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		var resp workerRespHeader
+		payload, err := readFrame(tr.Reader(), &resp)
+		if err != nil || resp.Err != "" {
+			t.Fatalf("推理失败：%v %s", err, resp.Err)
+		}
+		return resp, payload
+	}
+	for _, c := range []struct {
+		name string
+		src  image.Image
+		kind string
+	}{{"opaque", opaque, pixelsRGBA}, {"translucent", trans, pixelsNRGBA}} {
+		t.Run(c.name, func(t *testing.T) {
+			resp, payload := infer(t, c.src, true)
+			if resp.Pixels != c.kind || resp.Width != 74 || resp.Height != 46 || len(payload) != 74*46*4 {
+				t.Fatalf("像素帧 = %q %dx%d，%d 字节", resp.Pixels, resp.Width, resp.Height, len(payload))
+			}
+			got, err := decodeWorkerResult(resp, payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, payload = infer(t, c.src, false)
+			if resp.Pixels != "" {
+				t.Fatalf("没要像素却回了 %q", resp.Pixels)
+			}
+			want, err := decodeWorkerResult(resp, payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Bounds() != want.Bounds() {
+				t.Fatalf("尺寸 %v，PNG 帧 %v", got.Bounds(), want.Bounds())
+			}
+			for y := range 46 {
+				for x := range 74 {
+					if g, w := color.NRGBAModel.Convert(got.At(x, y)), color.NRGBAModel.Convert(want.At(x, y)); g != w {
+						t.Fatalf("(%d,%d) 像素帧 %v，PNG 帧 %v", x, y, g, w)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDecodeWorkerResultRejectsBadFrame(t *testing.T) {
+	for _, resp := range []workerRespHeader{
+		{Pixels: pixelsRGBA, Width: 4, Height: 4},
+		{Pixels: pixelsRGBA, Width: -2, Height: -2},
+		{Pixels: "bgra", Width: 2, Height: 2},
+	} {
+		if _, err := decodeWorkerResult(resp, make([]byte, 16)); err == nil {
+			t.Errorf("%+v 应报错", resp)
+		}
 	}
 }
 

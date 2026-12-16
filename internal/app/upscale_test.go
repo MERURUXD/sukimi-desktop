@@ -27,11 +27,11 @@ type stubUpscaleRunner struct {
 	mu         sync.Mutex
 	calls      []upscale.ModelID
 	callsByKey map[string]int
-	out        []byte
+	out        image.Image
 	err        error
 }
 
-func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
+func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
 	r.mu.Lock()
 	r.calls = append(r.calls, model)
 	if r.callsByKey == nil {
@@ -46,7 +46,7 @@ func (r *stubUpscaleRunner) RunBatch(_ context.Context, model upscale.ModelID, i
 	if err != nil {
 		return nil, err
 	}
-	res := make(map[string][]byte, len(items))
+	res := make(map[string]image.Image, len(items))
 	for _, it := range items {
 		res[it.ID] = out
 	}
@@ -59,15 +59,19 @@ func (r *stubUpscaleRunner) keyCalls(k string) int {
 	return r.callsByKey[k]
 }
 
-func encodeSolidPNG(w, h int, c color.RGBA) []byte {
+func solidImage(w, h int, c color.RGBA) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
 		for x := range w {
 			img.SetRGBA(x, y, c)
 		}
 	}
+	return img
+}
+
+func encodeSolidPNG(w, h int, c color.RGBA) []byte {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := png.Encode(&buf, solidImage(w, h, c)); err != nil {
 		panic(err)
 	}
 	return buf.Bytes()
@@ -262,14 +266,377 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 	}
 }
 
+// 放大的页刚上屏、缓存还没写好时改裁边：按新设置重做手上的结果，不再推理一遍。
+func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	cacheRoot := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	h.a.cacheRoot = cacheRoot
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	// 缓存写入卡在门口，交付是一页接一页的：先放大完的那一页上屏，其余的排在它后面
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	if h.a.upscale.unsavedOf(key) == nil {
+		t.Fatal("缓存还没写好时没留着放大结果")
+	}
+
+	act(func() { h.a.setCrop(true) })()
+	h.until("按新裁边重做", func() bool {
+		p := h.a.reader.pages[shown]
+		return p.upscaleDone && p.upscaled != nil && p.upscaleLook.crop
+	})
+	if calls := runner.keyCalls(key); calls != 1 {
+		t.Fatalf("缓存写好之前改裁边又推理了：%d 次", calls)
+	}
+
+	open()
+	h.until("写完缓存后放掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	if _, ok := h.a.upscaleCache().Get(key); !ok {
+		t.Fatal("放大结果没写进缓存")
+	}
+}
+
+// 放大的页刚上屏、缓存还没写好时切走增强档再切回：用手上的结果，不再推理一遍。
+func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	cacheRoot := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	h.a.cacheRoot = cacheRoot
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	if h.a.upscale.unsavedOf(key) == nil {
+		t.Fatal("缓存还没写好时没留着放大结果")
+	}
+
+	act(func() {
+		h.a.setEnhance(enhanceLanczos)
+		h.a.setEnhance(enhanceAuto)
+	})()
+	// 缓存写入卡住时交付也排在它后面：要是又排了推理，这一页要等写完才回得来
+	h.until("缓存写好之前切回就重新上屏", func() bool {
+		p := h.a.reader.pages[shown]
+		return p.upscaleDone && p.upscaled != nil
+	})
+
+	open()
+	h.until("写完缓存后放掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	if calls := runner.keyCalls(key); calls != 1 {
+		t.Fatalf("缓存写好之前切换增强档又推理了：%d 次", calls)
+	}
+}
+
+// 换会话后旧会话还没写好的放大结果不能拿来用：新服务端同一章同一页的缓存未命中时要重新推理。
+func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	cacheRoot, otherRoot := t.TempDir(), t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	h.a.cacheRoot = cacheRoot
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	// 缓存写入卡在门口，交付一页接一页：先放大完的那一页上屏
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	if len(h.a.upscale.unsaved) == 0 {
+		t.Fatal("缓存还没写好时没留着放大结果")
+	}
+
+	// 模拟换到另一台缓存同样没写好的服务端：缓存句柄换新，阅读器里这一页重新排
+	act(func() {
+		h.a.resetUpscaleSession()
+		// 新会话的缓存放在另一个目录：同一个目录的话旧写入放开后落下的 PNG 会被新会话正当命中
+		u := &h.a.upscale
+		u.cache = upscale.OpenCache(otherRoot, h.a.serverInstance())
+		u.cacheRoot, u.cacheServer = h.a.upscaleCacheRoot(), h.a.serverInstance().Key()
+		h.a.setEnhance(enhanceLanczos)
+		h.a.setEnhance(enhanceAuto)
+	})()
+	// 交付排在卡住的写入后面，放开写入后新排的推理才回得来
+	open()
+	h.until("重新推理", func() bool { return runner.keyCalls(key) == 2 })
+	h.until("写完缓存后放掉留着的结果", func() bool { return len(h.a.upscale.unsaved) == 0 })
+}
+
+// 旧缓存名下迟到的登记与注销碰不到新缓存的同键条目。
+func TestUpscaleUnsavedScopedToCache(t *testing.T) {
+	var u upscaleState
+	oldCache, newCache := &upscale.Cache{}, &upscale.Cache{}
+	oldImg, newImg := solidImage(1, 1, color.RGBA{A: 255}), solidImage(2, 2, color.RGBA{A: 255})
+	u.cache = oldCache
+	u.holdUnsaved(oldCache, "k", oldImg)
+	u.cache = newCache
+	if u.unsavedOf("k") != nil {
+		t.Fatal("新缓存查到了旧缓存在写的结果")
+	}
+	u.holdUnsaved(oldCache, "k", oldImg) // 旧会话迟到的登记
+	u.holdUnsaved(newCache, "k", newImg)
+	u.dropUnsaved(oldCache, "k")
+	u.dropUnsaved(oldCache, "k")
+	if u.unsavedOf("k") != newImg {
+		t.Fatal("旧缓存的注销删掉了新缓存的条目")
+	}
+	u.dropUnsaved(newCache, "k")
+	if len(u.unsaved) != 0 || len(u.unsavedN) != 0 {
+		t.Fatalf("登记与注销没有配平：%v %v", u.unsaved, u.unsavedN)
+	}
+}
+
+// blockingImage 在编码读第一个像素时停住，直到 release 关闭；用来让缓存写入停在写锁里。
+type blockingImage struct {
+	image.Image
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockingImage) At(x, y int) color.Color {
+	b.once.Do(func() {
+		close(b.entered)
+		<-b.release
+	})
+	return b.Image.At(x, y)
+}
+
+// 清缓存要等在写的缓存写完，不能在界面线程上等。
+func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	cache := h.a.upscaleCache()
+	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
+		t.Fatal(err)
+	}
+	img := &blockingImage{Image: solidImage(4, 4, color.RGBA{A: 255}), entered: make(chan struct{}), release: make(chan struct{})}
+	var releaseOnce sync.Once
+	releaseWrite := func() { releaseOnce.Do(func() { close(img.release) }) }
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		cache.PutImage("new", img)
+	}()
+	t.Cleanup(func() {
+		releaseWrite()
+		<-wrote
+	})
+	<-img.entered
+
+	// promptly 超时会关 waitRelease 放开写入；没超时就由 stopHelper 关掉，两条路都等帮手退出
+	waitRelease, helperDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(helperDone)
+		<-waitRelease
+		releaseWrite()
+	}()
+	stopHelper := func() {
+		select {
+		case <-waitRelease:
+		default:
+			close(waitRelease)
+		}
+		<-helperDone
+	}
+	t.Cleanup(stopHelper)
+	promptly(t, "清缓存", waitRelease, act(h.a.clearUpscaleCache))
+	stopHelper()
+	<-wrote
+	h.until("后台清完缓存", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
+	if _, ok := cache.Get("old"); ok {
+		t.Fatal("清缓存后旧条目还在")
+	}
+}
+
+// 退出时要等后台的清空缓存做完：点了清空马上退出，缓存不能删到一半就被丢下。
+func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	cache := h.a.upscaleCache()
+	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
+		t.Fatal(err)
+	}
+	// 一份写入停在写锁里，清空只能等它写完
+	img := &blockingImage{Image: solidImage(4, 4, color.RGBA{A: 255}), entered: make(chan struct{}), release: make(chan struct{})}
+	var releaseOnce sync.Once
+	releaseWrite := func() { releaseOnce.Do(func() { close(img.release) }) }
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		cache.PutImage("new", img)
+	}()
+	t.Cleanup(func() {
+		releaseWrite()
+		<-wrote
+	})
+	<-img.entered
+
+	act(h.a.clearUpscaleCache)()
+	var released atomic.Bool
+	timerDone := make(chan struct{})
+	go func() {
+		defer close(timerDone)
+		time.Sleep(100 * time.Millisecond)
+		released.Store(true)
+		releaseWrite()
+	}()
+	h.a.waitUpscale()
+	waited := released.Load()
+	<-timerDone
+	if !waited {
+		t.Fatal("退出没等后台清空缓存做完")
+	}
+	if _, ok := cache.Get("old"); ok {
+		t.Fatal("退出前清空缓存没做完，旧条目还在")
+	}
+	<-wrote
+	h.until("清空的回调回到界面线程", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
+}
+
+// 后台查缓存刚未命中、回到界面线程之前这一页恰好写好缓存并从 unsaved 摘掉：要再查一次盘，不能再推理一遍。
+func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	var target atomic.Value
+	missed, resume := make(chan struct{}), make(chan struct{})
+	var missOnce, resumeOnce sync.Once
+	doResume := func() { resumeOnce.Do(func() { close(resume) }) }
+	setForTest(t, &upscaleCacheGet, func(c *upscale.Cache, key string) ([]byte, bool) {
+		data, ok := c.Get(key)
+		if want, _ := target.Load().(string); !ok && key == want {
+			missOnce.Do(func() {
+				close(missed)
+				<-resume
+			})
+		}
+		return data, ok
+	})
+	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	cacheRoot := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	t.Cleanup(doResume)
+	h.a.cacheRoot = cacheRoot
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	target.Store(key)
+
+	// 切走再切回：这一页重新查盘，写入还卡着，查盘未命中后停住
+	act(func() {
+		h.a.setEnhance(enhanceLanczos)
+		h.a.setEnhance(enhanceAuto)
+	})()
+	select {
+	case <-missed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("切回后没有重新查盘")
+	}
+	// 查盘与回到界面线程之间：写入放开，缓存写好，留着的结果摘掉
+	open()
+	h.until("写好缓存后摘掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	doResume()
+	h.until("重新上屏", func() bool {
+		p := h.a.reader.pages[shown]
+		return p.upscaleDone && p.upscaled != nil
+	})
+	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	if calls := runner.keyCalls(key); calls != 1 {
+		t.Fatalf("查盘未命中后缓存才写好，又推理了：%d 次", calls)
+	}
+}
+
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	cacheDir := t.TempDir()
 	h.useCacheRoot(cacheDir)
 
-	upscaledPNG := encodeSolidPNG(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})
-	runner := &stubUpscaleRunner{out: upscaledPNG}
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -322,6 +689,11 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	if calls := runner.keyCalls(p0Key); calls != 1 {
 		t.Fatalf("第 1 页首次超分期望推理 1 次，实际 %d 次", calls)
 	}
+	// 结果先换上屏，随后才写进缓存
+	h.until("结果写进缓存", func() bool {
+		_, ok := h.a.upscaleCache().Get(p0Key)
+		return ok
+	})
 	h.a.setEnhance(enhanceLanczos)
 	h.a.setEnhance(enhanceAuto)
 	h.until("切换档位后再次命中缓存", func() bool {
@@ -389,7 +761,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.useCacheRoot(t.TempDir())
 
-	runner := &stubUpscaleRunner{out: encodeSolidPNG(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
+	runner := &stubUpscaleRunner{out: solidImage(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -427,8 +799,8 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.useCacheRoot(t.TempDir())
 
-	upscaledPNG := encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
-	runner := &stubUpscaleRunner{out: upscaledPNG}
+	upscaled := solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
+	runner := &stubUpscaleRunner{out: upscaled}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -452,10 +824,15 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 		t.Fatalf("命中损坏缓存时应回退推理 1 次，实际 %d", runner.keyCalls(p0.upscaleKey))
 	}
 	// 推理完成后应把有效结果写回缓存覆盖损坏文件
-	cached, ok := cache.Get(p0.upscaleKey)
-	if !ok || !bytes.Equal(cached, upscaledPNG) {
-		t.Fatalf("写回缓存未覆盖损坏项：ok=%v len=%d", ok, len(cached))
-	}
+	h.until("写回缓存覆盖损坏项", func() bool {
+		cached, ok := cache.Get(p0.upscaleKey)
+		if !ok {
+			return false
+		}
+		img, err := png.Decode(bytes.NewReader(cached))
+		rgba, isRGBA := img.(*image.RGBA)
+		return err == nil && isRGBA && bytes.Equal(rgba.Pix, upscaled.Pix)
+	})
 }
 
 // 阅读器存下超分页后的裁剪和设置里的清空共用一把锁：清空进行中时跳过这次裁剪，
@@ -469,7 +846,7 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	h.a.cfg.UpscaleCacheLimitMB = 1
-	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 	// 另一台服务端的旧缓存，单是它就超过上限：按上限裁剪的话最先删它
 	other := filepath.Join(h.a.cacheRoot, "upscale-cache", "other-server", "old")
@@ -524,7 +901,7 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
-	runner := &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
@@ -543,7 +920,7 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 				return false
 			}
 		}
-		return true
+		return h.a.upscale.saves > 0 && len(h.a.upscale.unsaved) == 0
 	})
 	if got := calls(); len(got) != 1 {
 		t.Fatalf("锁占着时存页不应自己裁剪：%v", got)
@@ -571,7 +948,7 @@ func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
-	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 	act(func() { h.a.leaveReader() })()
 	if h.a.reader != nil {
@@ -790,7 +1167,7 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 
 func TestUpscaleCoreMLReaderModel(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
@@ -859,11 +1236,11 @@ func TestUpscaleStripPrioritizesEveryVisiblePage(t *testing.T) {
 type readerGateRunner struct {
 	started chan string
 	allow   chan struct{}
-	output  []byte
+	output  image.Image
 }
 
-func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
-	out := make(map[string][]byte)
+func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
+	out := make(map[string]image.Image)
 	for _, it := range items {
 		select {
 		case g.started <- it.ID:
@@ -884,7 +1261,7 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
-	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.runner = gate
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()
@@ -1389,12 +1766,12 @@ type slowStopRunner struct {
 	order   []string
 }
 
-func (r *slowStopRunner) RunBatch(_ context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
+func (r *slowStopRunner) RunBatch(_ context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string]image.Image, error) {
 	r.started <- struct{}{}
 	<-r.release
-	out := make(map[string][]byte)
+	out := make(map[string]image.Image)
 	for _, it := range items {
-		out[it.ID] = encodeSolidPNG(4, 4, color.RGBA{A: 255})
+		out[it.ID] = solidImage(4, 4, color.RGBA{A: 255})
 	}
 	return out, nil
 }
@@ -1448,7 +1825,7 @@ func TestUpscaleSessionSwitchClosesRunnerInBackground(t *testing.T) {
 	h.a.upscale.runner = runner
 	var delivered atomic.Int32
 	h.a.upscaleScheduler().Submit(upscale.Job{Key: "k", Generation: h.a.upscale.gen, Data: []byte("x"), Model: upscale.ModelWaifu2xV3Art,
-		OnDone: func([]byte, error) { delivered.Add(1) }})
+		OnDone: func(image.Image, error) { delivered.Add(1) }})
 	<-runner.started
 
 	promptly(t, "换会话", runner.release, h.a.resetSession)
@@ -1548,7 +1925,7 @@ func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
-	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()
 	h.a.upscale.removing = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
@@ -1576,7 +1953,7 @@ func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
-	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 4), output: encodeSolidPNG(32, 48, color.RGBA{R: 200, G: 40, B: 40, A: 255})}
+	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 4), output: solidImage(32, 48, color.RGBA{R: 200, G: 40, B: 40, A: 255})}
 	h.a.upscale.runner = gate
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()

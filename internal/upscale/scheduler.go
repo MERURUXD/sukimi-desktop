@@ -3,6 +3,7 @@ package upscale
 import (
 	"context"
 	"errors"
+	"image"
 	"sync"
 )
 
@@ -14,7 +15,7 @@ type Job struct {
 	Model      ModelID
 	Ext        string
 	Data       []byte
-	OnDone     func(out []byte, err error)
+	OnDone     func(out image.Image, err error)
 }
 
 type queuedJob struct {
@@ -24,7 +25,7 @@ type queuedJob struct {
 
 // Scheduler 复用同一推理会话。worker 逐页执行，逐页交付才能让读者
 // 看到已完成的页，也能在两页之间重排任务或跳过已离开窗口的页。
-// 交付（OnDone：存缓存、解码放大后的页）在另一个 goroutine 上按完成顺序跑，与下一页的推理重叠，
+// 交付（OnDone：把放大后的页做成位图、存缓存）在另一个 goroutine 上按完成顺序跑，与下一页的推理重叠，
 // 推理不用等上一页解码完；交付最多积压一页，再多时推理等着，免得放大后的结果堆在内存里。
 type Scheduler struct {
 	runner   Runner
@@ -196,7 +197,7 @@ func (s *Scheduler) next() (context.Context, *queuedJob) {
 }
 
 func (s *Scheduler) run(ctx context.Context, q *queuedJob) {
-	var results map[string][]byte
+	var results map[string]image.Image
 	err := ctx.Err()
 	if err == nil {
 		if s.runner == nil {
@@ -218,7 +219,7 @@ func (s *Scheduler) run(ctx context.Context, q *queuedJob) {
 		return
 	}
 	out, ok := results[q.job.Key]
-	if err == nil && !ok {
+	if err == nil && (!ok || out == nil) {
 		err = errors.New("upscale: missing page output")
 	}
 	s.deliver <- func() { fn(out, err) }
