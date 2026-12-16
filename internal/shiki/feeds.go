@@ -301,6 +301,8 @@ func changeOf(ev api.Event) (backend.Change, bool) {
 		ch.Settings = true
 	case api.EventTrackers:
 		ch.Trackers = true
+	case api.EventSources:
+		ch.Sources = true
 	default:
 		return ch, false
 	}
