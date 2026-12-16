@@ -343,6 +343,8 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
 	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
+	// 打开途中恢复完的话，详情还没装进阅读器、不算开着的，没被标成待重取（distrustAllPageMarks）
+	restores := a.restoreMark()
 	origin := a.readerOrigin()
 	gen, post := a.gen, a.post
 	var opening *reader
@@ -450,6 +452,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			if own {
 				// 阅读器开着时它才算开着的作品详情（hosts），归属与成员的章节这时才去取
 				a.initWorkDetail(d)
+			}
+			if a.restoredSince(restores) {
+				// 手里的页书签可能是恢复写之前的：这会儿装进阅读器了，补标待重取
+				a.refetchLivePageMarks()
 			}
 			if st.home != nil {
 				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}}
@@ -2109,7 +2115,7 @@ func (a *app) readerTop() ui.Element {
 						num:     p.num,
 						rev:     a.bookmarks.revision,
 						pending: a.bookmarks.pages[s.id].pending,
-						trusted: s.d.pageMarksTrusted(),
+						trusted: a.pageMarksWritable(s.d),
 						unknown: s.d.pageMarksUnknown,
 					}
 				}), func(_ bmKey) {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -27,8 +29,10 @@ type backupView struct {
 	saveErr catalogError
 	retry   func()
 
-	creating           bool
-	notice             func(locales.Messages) string
+	creating bool
+	notice   func(locales.Messages) string
+	// bookmarkNote 跟在恢复完成的提示后面：备份里按账号存的页书签有没有成为自己的
+	bookmarkNote       catalogError
 	problem            catalogError
 	backupOmissions    backend.WorkBackupOmissions
 	previewFailed      bool
@@ -45,10 +49,17 @@ type backupView struct {
 	opts      backend.RestoreOptions
 	restoring bool
 	status    backend.RestoreStatus
+	// restoredAccount 是正在进行的恢复认领页书签的 Suwayomi 账号号，nil 是没指定
+	restoredAccount *int
 }
 
 func (s *backupView) busy() bool {
 	return s.creating || s.checking || s.fetching || s.restoring
+}
+
+// restoreRunning：恢复备份已经发出、还没结束。
+func (a *app) restoreRunning() bool {
+	return a.backupView != nil && a.backupView.restoring
 }
 
 // dropValidated 丢掉这次校验和要恢复的备份。
@@ -158,7 +169,7 @@ func (a *app) createBackup() {
 	if s == nil || s.busy() {
 		return
 	}
-	s.creating, s.notice, s.problem = true, nil, nil
+	s.creating, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog()
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
@@ -209,7 +220,7 @@ func (a *app) pickRestoreFile() {
 	if s == nil || s.busy() {
 		return
 	}
-	s.checking, s.notice, s.problem = true, nil, nil
+	s.checking, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.openDialog()
 	a.later(func() func() {
 		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsChooseBackup(), ButtonLabel: m.SettingsRestoreSelectButton(), Filters: backupFileFilter(m)})
@@ -247,7 +258,13 @@ func (a *app) startRestore() {
 		opts.IncludeServerSettings = false
 	}
 	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
+	s.notice, s.bookmarkNote, s.restoredAccount = nil, nil, opts.SuwayomiAccount
 	ctx, ctrl := a.sessionCtx, s.ctrl
+	// restoring 已经挡住新的页书签修改；已经发出的等它们落了再恢复，免得晚于导入写进去、冲掉恢复来的
+	a.afterPageWrites(func() { a.submitRestore(ctx, s, ctrl, v, path, data, carry, opts) })
+}
+
+func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupController, v backend.ValidatedBackup, path string, data []byte, carry *suwayomiMarks, opts backend.RestoreOptions) {
 	a.later(func() func() {
 		var job backend.RestoreJob
 		var err error
@@ -256,7 +273,7 @@ func (a *app) startRestore() {
 		} else {
 			f, openErr := os.Open(path)
 			if openErr != nil {
-				return func() { s.restoring, s.problem = false, locales.Messages.SettingsRestoreMoved }
+				return func() { a.restoreNotStarted(s, locales.Messages.SettingsRestoreMoved) }
 			}
 			job, err = ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
 			f.Close()
@@ -264,13 +281,19 @@ func (a *app) startRestore() {
 		return func() {
 			s.dropValidated()
 			if err != nil {
-				s.restoring = false
-				s.problem = func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) }
+				a.restoreNotStarted(s, func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) })
 				return
 			}
 			a.pollRestore(job, carry, 0)
 		}
 	})
+}
+
+func (a *app) restoreNotStarted(s *backupView, problem catalogError) {
+	s.restoring, s.problem = false, problem
+	if !a.backupTabShown() {
+		a.fail(problem(a.messages()))
+	}
 }
 
 // pollRestore 等恢复结束；carry 不为 nil 时恢复的是 Suwayomi 的备份，成功后接着搬标记。
@@ -285,21 +308,48 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 		}
 		st, err := ctrl.status(ctx, job)
 		return func() {
+			// 离开备份这一栏后才恢复完，栏里的结果看不到，用提示条说
+			offPage := !a.backupTabShown()
 			if err != nil {
-				s.restoring = false
 				s.problem = func(m locales.Messages) string { return m.SettingsRestoreProgressFailed(backupErrorDetail(m, err)) }
+				if !restoreJobLost(err) {
+					// 一时读不到进度不等于恢复停了：仍算在恢复，页书签照旧不让改，隔一阵再问
+					a.pollRestore(job, carry, min(max(2*delay, time.Second), restorePollMax))
+					return
+				}
+				// 再也问不到这个任务了：不知道恢复写了什么，开着的页书签当恢复前的重取
+				s.restoring = false
+				a.distrustAllPageMarks()
+				if offPage {
+					a.fail(s.problem(a.messages()))
+				}
+				a.loadLibrary()
 				return
 			}
-			s.status = st
+			s.problem, s.status = nil, st
 			if !st.Terminal() {
 				a.pollRestore(job, carry, time.Second)
 				return
 			}
 			s.restoring = false
+			// 恢复可能写了页书签（失败时已恢复的部分也留着）：开着的详情、阅读器里那份是恢复前的，
+			// 照它整份写回会冲掉恢复来的
+			a.distrustAllPageMarks()
 			if st.Succeeded() {
 				s.notice = locales.Messages.SettingsRestoreComplete
 				if n := st.Failed; n > 0 {
 					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
+				}
+				s.bookmarkNote = restoreBookmarkNote(st, s.restoredAccount)
+				if offPage {
+					if st.Failed > 0 {
+						a.fail(s.notice(a.messages()))
+					} else {
+						a.say(s.notice(a.messages()))
+					}
+					if note := s.bookmarkNote; note != nil {
+						a.say(note(a.messages()))
+					}
 				}
 				a.loadLibrary()
 				if carry != nil {
@@ -307,11 +357,48 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				}
 			} else {
 				s.problem = locales.Messages.SettingsRestoreFailedKeep
+				if offPage {
+					a.fail(s.problem(a.messages()))
+				}
 				// 提示说恢复了的部分留在书库里，书库就得读出它们
 				a.loadLibrary()
 			}
 		}
 	})
+}
+
+// backupTabShown：设置里正显示着备份这一栏（不经 shownSettingsTab：那会让分栏表的初始化绕回自己）。
+// restorePollMax 是读不到恢复进度时重问的最长间隔。
+const restorePollMax = 30 * time.Second
+
+// restoreJobLost：读进度的错误说明再也问不到这个恢复任务（会话换了、任务没了、回的结果读不懂），
+// 重问没用；别的（网络、服务端一时出错）过一阵再问。
+func restoreJobLost(err error) bool {
+	for _, lost := range []error{backend.ErrBackupSessionChanged, backend.ErrBackupNoSession, backend.ErrNotFound,
+		backend.ErrBackupRestoreResult, backend.ErrBackupRestoreState} {
+		if errors.Is(err, lost) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) backupTabShown() bool {
+	return a.section == sectionSettings && a.settingsTab == "backup"
+}
+
+// restoreBookmarkNote 说备份里按账号存的页书签没有成为自己的：没选账号而备份里有好几个，
+// 或选了的账号在备份里没有。都不是就没什么要说。
+func restoreBookmarkNote(st backend.RestoreStatus, account *int) catalogError {
+	switch {
+	case st.MetaAccountMissing && account != nil:
+		id := strconv.Itoa(*account)
+		return func(m locales.Messages) string { return m.SettingsRestoreBookmarksAccountMissing(id) }
+	case len(st.UnclaimedMetaAccounts) > 0:
+		n := len(st.UnclaimedMetaAccounts)
+		return func(m locales.Messages) string { return m.SettingsRestoreBookmarksUnclaimed(n) }
+	}
+	return nil
 }
 
 func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32) {
@@ -414,6 +501,16 @@ func (a *app) backupSettingsView() {
 				return ""
 			}
 			return s.notice(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsNote(msg)
+			}
+		})
+		ui.DynamicOn(live(func() string {
+			if s.problem != nil || s.notice == nil || s.bookmarkNote == nil {
+				return ""
+			}
+			return s.bookmarkNote(m)
 		}), func(msg string) {
 			if msg != "" {
 				settingsNote(msg)
@@ -547,6 +644,9 @@ func (a *app) backupSettingsView() {
 	})
 }
 
+// missingSourcesMaxH 是恢复面板里缺失源列表的最大高度：三行标签。
+const missingSourcesMaxH = 26*3 + 6*2
+
 func (a *app) restoreSheet(s *backupView) {
 	c := ui.Current()
 	ui.Show(live(func() bool { return s.sheet && s.validated != nil }), func() {
@@ -563,16 +663,19 @@ func (a *app) restoreSheet(s *backupView) {
 			settingHint(m.SettingsRestoreMergeHint())
 			if miss := v.MissingSources(); len(miss) > 0 {
 				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
-				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
-					for _, ms := range miss {
-						name := ms.Name
-						if name == "" {
-							name = ms.ID
+				// 缺的源可能很多：限高可滚，窗口矮时下面的账号选择和按钮仍在面板里
+				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
+						for _, ms := range miss {
+							name := ms.Name
+							if name == "" {
+								name = ms.ID
+							}
+							ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+								ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
+							})
 						}
-						ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
-							ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
-						})
-					}
+					})
 				})
 			}
 			if miss := v.MissingTrackers(); len(miss) > 0 {
@@ -581,6 +684,31 @@ func (a *app) restoreSheet(s *backupView) {
 					names[i] = ms.Name
 				}
 				settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
+			}
+			// 好几个 Suwayomi 账号的页书签在一份文件里：不选就哪个都不会成为自己的。
+			// 从 Suwayomi 直接取的备份已经知道是哪个账号，不用选
+			if accounts := v.MetaAccounts(); len(accounts) > 1 && s.carry == nil {
+				opts := [][2]string{{"", m.SettingsRestoreBookmarkAccountNone()}}
+				for _, id := range accounts {
+					opts = append(opts, [2]string{strconv.Itoa(id), m.SettingsRestoreBookmarkAccountOption(strconv.Itoa(id))})
+				}
+				settingsBare(func() {
+					a.settingPickLive("restore-meta-account", m.SettingsRestoreBookmarkAccount(), m.SettingsRestoreBookmarkAccountHint(),
+						func() [][2]string { return opts },
+						live(func() string {
+							if id := s.opts.SuwayomiAccount; id != nil {
+								return strconv.Itoa(*id)
+							}
+							return ""
+						}),
+						func() bool { return false },
+						act1(func(v string) {
+							s.opts.SuwayomiAccount = nil
+							if id, err := strconv.Atoi(v); err == nil {
+								s.opts.SuwayomiAccount = &id
+							}
+						}))
+				})
 			}
 			acc := s.snap.Access
 			// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸

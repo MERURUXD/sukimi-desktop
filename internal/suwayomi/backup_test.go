@@ -895,6 +895,27 @@ func TestRestoreUploadDoesNotReplayAfterUnauthorized(t *testing.T) {
 	}
 }
 
+func TestRestoreStatusMissingJob(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data map[string]any
+		want error
+	}{
+		{"null", map[string]any{"restoreStatus": nil}, backend.ErrNotFound},
+		{"missing field", map[string]any{}, backend.ErrBackupRestoreStatus},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _, _, session := newBackupTestClient(t, func(string, map[string]any, *backupFakeUpload) (any, []string, int) {
+				return tc.data, nil, 0
+			}, nil)
+			job := RestoreJob{valid: true, id: "restore-1", session: session, sessionEpoch: session.currentEpoch()}
+			if _, err := client.RestoreStatus(context.Background(), job); !errors.Is(err, tc.want) {
+				t.Fatalf("RestoreStatus: %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestRestoreStatusFailureAndUnknownState(t *testing.T) {
 	client, _, _, session := newBackupTestClient(t, func(op string, _ map[string]any, _ *backupFakeUpload) (any, []string, int) {
 		if op != "RestoreStatus" {

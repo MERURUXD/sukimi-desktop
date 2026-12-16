@@ -3067,5 +3067,11 @@
   "touchBarWarm": "Warmth",
   "touchBarEnhanceLanczos": "Crisp",
   "touchBarEnhanceAI": "AI",
-  "touchBarScrubPage": "{page} / {total}"
+  "touchBarScrubPage": "{page} / {total}",
+  "settingsRestoreBookmarkAccount": "Page bookmarks from",
+  "settingsRestoreBookmarkAccountHint": "This backup has page bookmarks from several Suwayomi accounts. Only the chosen account’s become yours; the others stay in Shiki under their original accounts and are included in later backups.",
+  "settingsRestoreBookmarkAccountOption": "Suwayomi account {id}",
+  "settingsRestoreBookmarkAccountNone": "Don’t claim any",
+  "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup didn’t become yours and stay in Shiki under their original accounts. To claim them, restore this backup again and choose an account.",
+  "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts."
 }

@@ -32,6 +32,10 @@ type bookmarkState struct {
 	// pagesDistrusted：按作品 id，记最近一次页书签没写成时的 revision；在那之前发出的详情请求
 	// 取回来的页书签可能是写之前的，不能当成可信的
 	pagesDistrusted map[int]uint64
+	// allPagesDistrusted：同上，对所有作品，记最近一次恢复备份结束时的 revision
+	allPagesDistrusted uint64
+	// pagesIdle 是等发出的页书签写入都回来后再做的事（见 afterPageWrites）
+	pagesIdle []func()
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
@@ -52,7 +56,7 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 			ch.pageMarks = slices.Clone(saved.pages)
 		}
 	}
-	if d.m != nil && a.bookmarks.pagesDistrusted[d.m.id] > since {
+	if d.m != nil && max(a.bookmarks.pagesDistrusted[d.m.id], a.bookmarks.allPagesDistrusted) > since {
 		d.pageMarksStale = true
 	}
 }
@@ -180,9 +184,12 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 		return
 	}
 	// 页书签整份覆盖写回：按快照里或没取到时沿用的旧列表改，会删掉别处加的
-	if !d.pageMarksTrusted() {
+	if !a.pageMarksWritable(d) {
 		a.bookmarkNotice(d, untrustedPageMarks(a.messages(), d))
-		a.syncPageBookmarks(d)
+		// 只因恢复在进行就不用重取：取回来的照样可能是恢复写之前的，恢复完会让开着的都重取
+		if !d.pageMarksTrusted() {
+			a.syncPageBookmarks(d)
+		}
 		return
 	}
 	a.bookmarkSnapshot()
@@ -212,6 +219,7 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 				state.pages, state.revision = pages, a.bookmarks.revision
 			}
 			a.bookmarks.pages[id] = state
+			defer a.pageWritesSettled()
 			if err != nil {
 				a.distrustPageMarks(d, errors.Is(err, backend.ErrAccountUnknown))
 				a.bookmarkNotice(d, pageBookmarkError(a.messages(), err))
@@ -220,6 +228,33 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 			a.syncBookmarks(d, since)
 		}
 	})
+}
+
+// afterPageWrites 等已经发出的页书签写入都回来再做 fn，没有在写的就马上做。
+// 恢复备份要等它们：晚于导入落到服务端的整份写入会冲掉恢复来的页书签。
+func (a *app) afterPageWrites(fn func()) {
+	a.bookmarkSnapshot()
+	for _, st := range a.bookmarks.pages {
+		if st.pending {
+			a.bookmarks.pagesIdle = append(a.bookmarks.pagesIdle, fn)
+			return
+		}
+	}
+	fn()
+}
+
+// pageWritesSettled 在一份页书签写入回来后，没有别的在写时做 afterPageWrites 排着的事。
+func (a *app) pageWritesSettled() {
+	for _, st := range a.bookmarks.pages {
+		if st.pending {
+			return
+		}
+	}
+	idle := a.bookmarks.pagesIdle
+	a.bookmarks.pagesIdle = nil
+	for _, fn := range idle {
+		fn()
+	}
 }
 
 func pageBookmarkError(m locales.Messages, err error) string {
@@ -249,6 +284,41 @@ func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
 		d.pageMarksUnknown = d.pageMarksUnknown || accountUnknown
 	}
 	a.syncPageBookmarks(origin)
+}
+
+// distrustAllPageMarks 在恢复备份结束后把开着的详情（含阅读器里那份）都标成待重取并重取：
+// 恢复在服务端写了页书签，手里的是恢复前的。阅读器开着时服务端的变更压着不读（applyChanges），
+// 不标的话下次改页书签会照旧列表整份写回，冲掉恢复来的。这之前发出的详情请求取回来的也不算数。
+func (a *app) distrustAllPageMarks() {
+	a.bookmarkSnapshot()
+	a.bookmarks.revision++
+	a.bookmarks.allPagesDistrusted = a.bookmarks.revision
+	a.refetchLivePageMarks()
+}
+
+// restoredSince 说记下 mark（restoreMark 取的）之后有没有恢复结束过。
+func (a *app) restoredSince(mark uint64) bool {
+	a.bookmarkSnapshot()
+	return a.bookmarks.allPagesDistrusted != mark
+}
+
+func (a *app) restoreMark() uint64 {
+	a.bookmarkSnapshot()
+	return a.bookmarks.allPagesDistrusted
+}
+
+// refetchLivePageMarks 把开着的详情都标成待重取并重取。
+func (a *app) refetchLivePageMarks() {
+	for _, d := range a.liveDetails() {
+		d.pageMarksStale = true
+		a.syncPageBookmarks(d)
+	}
+}
+
+// pageMarksWritable：手里的页书签此刻可以照着改。恢复备份进行中服务端随时会写进页书签，
+// 哪份都可能是恢复写之前的，一律不改；恢复完由 distrustAllPageMarks 让开着的重取。
+func (a *app) pageMarksWritable(d *detail) bool {
+	return d.pageMarksTrusted() && !a.restoreRunning()
 }
 
 // untrustedPageMarks 说页书签为什么现在不能改。
@@ -297,7 +367,7 @@ func (a *app) pageBookmarkState(m locales.Messages, r *reader, p page) pageBookm
 		b.label, b.icon = m.DetailRemovePageBookmark(), iconBookmark
 	}
 	// 不可信时手里的只是旧的：照画出来，但不说「添加」「移除」
-	if !s.d.pageMarksTrusted() {
+	if !a.pageMarksWritable(s.d) {
 		b.label = untrustedPageMarks(m, s.d)
 	}
 	if b.pending = a.bookmarks.pages[s.id].pending; b.pending {

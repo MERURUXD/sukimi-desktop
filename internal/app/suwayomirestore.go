@@ -229,7 +229,7 @@ func (a *app) restoreFromSuwayomi() {
 	}
 	user, pass := f.user, f.pass
 	f.pass, f.err, f.marks, f.markErr, f.retry = "", nil, nil, nil, nil
-	s.fetching, s.notice, s.problem = true, nil, nil
+	s.fetching, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dial := a.sessionCtx, s.ctrl, a.dial
 	a.later(func() func() {
 		data, carry, err := fetchSuwayomi(ctx, dial, addr, user, pass)
@@ -297,6 +297,15 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 				f.retry = func() { a.carryMarks(carry) }
 			} else {
 				f.marks = &plan
+			}
+			// 离开备份这一栏后才搬完：之前的提示条只说了备份已恢复，搬得怎样也用提示条说
+			if !a.backupTabShown() {
+				m := a.messages()
+				if f.markErr != nil {
+					a.fail(f.markErr(m))
+				} else {
+					a.say(m.SettingsSuwayomiImportMarksDone(plan.Moved, plan.Kept, plan.Unmatched, plan.Unknown))
+				}
 			}
 			a.loadLibraryMarks(false)
 		}
