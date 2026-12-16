@@ -34,6 +34,7 @@ type kitButtonOpts struct {
 	Text       func() string // 会变化的文案，非 nil 时代替参数里的文案
 	Accent     style.Color   // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
 	OnAccent   style.Color   // btnPrimary 自定义文字色；零值取主题反色
+	Shrink     bool          // 放不下时跟着收窄、文字截断（读屏标签仍是全称）；默认按文字定宽
 }
 
 type (
@@ -78,7 +79,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	}
 
 	b := ui.ButtonBase().Style(style.Height(h), style.Padding(0, padR, 0, padL), style.Gap(gap), style.Radius(r),
-		style.Align(style.Center), style.NoShrink(true), ui.Animate(&kitColorTransition))
+		style.Align(style.Center), style.NoShrink(!opts.Shrink), ui.Animate(&kitColorTransition))
 	switch {
 	case opts.Label != "":
 		b.Label(opts.Label)
@@ -187,6 +188,9 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 				applyGlassInk(label)
 			}
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
+			if opts.Shrink {
+				label.Style(style.MinWidth(0), style.Shrink(1))
+			}
 		}
 		if opts.TrailIcon != nil {
 			controlGlyph(glassInk, opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})

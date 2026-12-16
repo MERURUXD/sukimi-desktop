@@ -243,7 +243,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 	place.Children(func() {
 		ui.Show(shown, func() {
 			box := ui.Row().Style(
-				style.Height(crossH), style.MaxWidth(560), style.MinWidth(0), style.Shrink(1),
+				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
 				style.Padding(4), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
 			)
 			navGlass(box).PassThrough(true)
@@ -270,7 +270,10 @@ func (a *app) crossCapsule(showBar func() bool) {
 	})
 }
 
-const crossH = 40
+const (
+	crossH = 40
+	crossW = 560
+)
 
 // playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
 func playOnce() func() bool {
@@ -336,19 +339,20 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 			from()
 		})
 	case crossHeld:
-		// 同长条的分隔：往回瞄一眼没读过的上一话的末页再往后翻，只写这一话的名字，不说已读完
+		// 同长条的分隔：往回瞄一眼没读过的上一话的末页再往后翻，只写这一话的名字，不说已读完。
+		// 这一句从零长起（Grow），只占「继续读」剩下的：话名长时先截短它，按钮里的话名还放不下才截
+		icon, said := iconBookOpen, name(v.from)
 		if v.ended {
-			glyph(iconCircleCheck, style.Color{})
-			muted(m.ReaderCrossFinished(name(v.from))).IgnoreInput(true)
-		} else {
-			glyph(iconBookOpen, style.Color{})
-			muted(name(v.from)).IgnoreInput(true)
+			icon, said = iconCircleCheck, m.ReaderCrossFinished(name(v.from))
 		}
+		glyph(icon, style.Color{})
+		muted(said).Style(style.MinWidth(0), style.Grow(1)).IgnoreInput(true)
 		label := m.ReaderCrossContinueAny()
 		if v.to.d != nil {
 			label = m.ReaderCrossContinue(name(v.to))
 		}
-		button(label, btnPrimary, iconArrowRight, func() { a.turn(1) })
+		kitButton(label, kitButtonOpts{Variant: btnPrimary, Size: sizeSM, TrailIcon: iconArrowRight, Shrink: true}).
+			OnClick(act(func() { a.turn(1) }))
 	case crossLoading:
 		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).IgnoreInput(true).Children(func() { spinner() })
 		text(func() {

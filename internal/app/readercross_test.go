@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -331,4 +332,49 @@ func TestCrossUnsureRetries(t *testing.T) {
 	u.until("重取到 B，接着读 B 的第 11 话", func() bool {
 		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderCrossFrom("纸上书店")) && !u.tt.HasText(zh.ReaderRouteUnsure())
 	})
+}
+
+// 关了连续阅读停在末页、话名很长：上一话的名字先截短，「继续读」整颗留在胶囊里、不截一个字；
+// 下一话的名字也长时才截按钮里的。
+func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
+	long := strings.Repeat("很长的话名", 12)
+	var whole float32 // 话名都短时「继续读」有多宽
+	for _, c := range []struct{ name, from, to string }{
+		{"short", "第 1 话", "第 2 话"},
+		{"from", "第 1 话" + long, "第 2 话"},
+		{"both", "第 1 话" + long, "第 2 话" + long},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+			h.a.cfg.ReaderAutoNext = "off"
+			d := h.a.reader.d
+			act(func() {
+				for i := range d.chapters {
+					switch d.chapters[i].id {
+					case apitest.ChapterID(2, 1):
+						d.chapters[i].name = c.from
+					case apitest.ChapterID(2, 2):
+						d.chapters[i].name = c.to
+					}
+				}
+			})()
+			h.pageDown(3)
+			label := zh.ReaderCrossContinue(c.to)
+			h.until("停在末页，给继续读", func() bool { return h.tt.HasText(label) })
+			b, _ := h.tt.Find(label)
+			if lo, hi := float32(testerW-crossW)/2, float32(testerW+crossW)/2; b.X < lo || b.X+b.W > hi+0.5 {
+				t.Fatalf("「继续读」在 %v–%v，出了胶囊（%v–%v）", b.X, b.X+b.W, lo, hi)
+			}
+			switch c.name {
+			case "short":
+				whole = b.W
+			case "from":
+				if b.W < whole-0.01 {
+					t.Fatalf("只有上一话的名字长，「继续读」却从 %v 收窄到了 %v：按钮里的话名被截了", whole, b.W)
+				}
+			}
+			h.click(label)
+			h.until("接着读第 2 话", func() bool { return h.reading(c.to, 1) })
+		})
+	}
 }
