@@ -150,8 +150,8 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
-	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是看到过末页的话，
-	// 跨话时据此说「已读完」；miss 是后台预取没取到的下一话
+	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
+	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
@@ -707,7 +707,6 @@ func (a *app) readerShift(input bool) {
 	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()
-	r.seeEnds()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
 	// 长条接上就会读进去，关了「读完自动进下一话」就不接；没取到的等重试或翻到头再取
 	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok && r.miss.to != next &&

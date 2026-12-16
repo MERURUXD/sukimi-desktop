@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,6 +51,38 @@ func TestCrossFinishedThenBack(t *testing.T) {
 	h.until("往回翻进第 1 话：回到，不说已读完", func() bool {
 		return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossBack()) && !h.tt.HasText(zh.ReaderCrossFinished("第 2 话"))
 	})
+}
+
+// 往回瞄一眼没读过的上一话的末页再翻回来：进度不把那一话记成读完，胶囊也不说已读完。
+func TestCrossBackGlanceNotFinished(t *testing.T) {
+	h := unreadHarness(t, "ltr")
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回进第 2 话的末页", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossBack()) })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("翻回第 3 话", func() bool { return h.reading("第 3 话", 1) && !h.tt.HasText(zh.ReaderCrossBack()) })
+	if h.tt.HasText(zh.ReaderCrossFinished("第 2 话")) {
+		t.Fatal("只是往回看了一眼末页，胶囊说第 2 话已读完")
+	}
+	h.settle()
+	if h.fake.ChapterState(apitest.ChapterID(2, 2)).Read {
+		t.Fatal("往回看了一眼末页就把第 2 话记成了已读")
+	}
+}
+
+// unreadHarness 打开第 3 话第 1 页，第 2 话没读过。
+func unreadHarness(t *testing.T, mode string) *harness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 600
+	h.a.cfg.Reading = mode
+	ch2 := apitest.ChapterID(2, 2)
+	c := h.fake.ChapterState(ch2)
+	c.Read, c.LastPage = false, 0
+	h.fake.SetChapter(ch2, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	return h
 }
 
 // 用「下一话」跳过去：没看完上一话，只写新话名。

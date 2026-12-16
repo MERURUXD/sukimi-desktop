@@ -224,6 +224,13 @@ func (a *app) trackProgress(input bool) {
 		sync.Clear(ch.id)
 		return
 	}
+	// 跨话的胶囊和长条的分隔说「已读完」认的就是这里：读到末页、进度也按读完记的才算
+	if at.end {
+		if r.ended == nil {
+			r.ended = map[step]bool{}
+		}
+		r.ended[r.cur] = true
+	}
 	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, at.end)
 	if !ok {
 		sync.Clear(ch.id)

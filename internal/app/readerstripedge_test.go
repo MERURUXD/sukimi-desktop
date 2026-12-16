@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // stripEdgeHarness 用长条打开第 1 话：每话 crossPages 页、只预载一屏，打开后再弄坏取页，碰到的就是滚到底时的那一次。
@@ -42,6 +43,20 @@ func TestStripSeparatorBetweenChapters(t *testing.T) {
 	h.until("第 1 话末页下面说已读完", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 	r.list.ScrollTo(3, style.Start)
 	h.until("第 4 行就是第 2 话第 1 页", func() bool { return r.index == 3 && h.reading("第 2 话", 1) })
+}
+
+// 长条往回接上没读过的上一话、停在它的末页：分隔照样说接着是哪一话，但不说上一话已读完。
+func TestStripBackGlanceNotFinished(t *testing.T) {
+	h := unreadHarness(t, "strip")
+	r := h.a.reader
+	h.tt.Key(0, ui.KeyUp)
+	h.until("接上第 2 话、停在它的末页", func() bool { return len(r.path) == 2 && h.reading("第 2 话", 3) })
+	h.until("末页下面的分隔", func() bool {
+		return h.tt.HasExactText("第 2 话") || h.tt.HasText(zh.ReaderCrossFinished("第 2 话"))
+	})
+	if h.tt.HasText(zh.ReaderCrossFinished("第 2 话")) {
+		t.Fatal("只是往回接上了第 2 话的末页，分隔说它已读完")
+	}
 }
 
 // 关了连续阅读：一话读到底给「继续读」和「返回作品详情」；继续读把下一话接在下面并滚过去。

@@ -71,7 +71,8 @@ func (a *app) cross(c crossing) {
 	r.cross = c
 }
 
-// crossed 是翻页从 from 进了 to 这一话：往后读时看过 from 的末页才算读完。
+// crossed 是翻页从 from 进了 to 这一话：往后读时 from 读到了末页、进度也记成读完（ended）才说已读完，
+// 往回瞄一眼上一话的末页再翻回来不算。
 func (a *app) crossed(from, to step, forward bool) {
 	r := a.reader
 	k := crossBack
@@ -82,28 +83,6 @@ func (a *app) crossed(from, to step, forward bool) {
 		}
 	}
 	a.cross(crossing{kind: k, from: from, to: to})
-}
-
-// seeEnds 记下此刻看到了末页的话：分页按 atEnd（拆开、双页配对未定的不算），长条是末页那一行露出来。
-func (r *reader) seeEnds() {
-	mark := func(s step) {
-		if r.ended == nil {
-			r.ended = map[step]bool{}
-		}
-		r.ended[s] = true
-	}
-	if r.mode != "strip" {
-		if r.atEnd() {
-			mark(r.here())
-		}
-		return
-	}
-	first, last := r.shownRange()
-	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
-		if p := r.pages[i]; p.num == p.total-1 {
-			mark(r.stepOf(p))
-		}
-	}
 }
 
 // pastEnd 是翻过了页表最后一页：接着取下一话、停下等人，或说到头了。autoNext 为假时停在末页给「继续读」。
