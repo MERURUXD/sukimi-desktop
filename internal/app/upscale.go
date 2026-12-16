@@ -194,6 +194,11 @@ func (a *app) retireUpscale() {
 	}
 	u.installing = nil
 	sched, own := u.sched, u.ownRunner
+	if sched != nil {
+		// 先撤销旧会话的排队和在途任务，避免后台 Close 开始前仍交付结果。
+		u.gen++
+		sched.Reset(u.gen)
+	}
 	u.sched, u.ownRunner = nil, nil
 	other, _ := u.runner.(interface{ Close() })
 	u.retiring = slices.DeleteFunc(u.retiring, func(done chan struct{}) bool {
