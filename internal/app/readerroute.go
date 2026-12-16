@@ -330,13 +330,21 @@ func (a *app) stopAt(s step, o onward, past bool) {
 		h.at, h.extras = s, o.next.Extras
 		a.setHint(h)
 	}
+	// 长条里没有胶囊：翻过末页停下的由末尾块说；按钮、跳过重复时末尾块不一定在眼前，在顶栏说（同往回、跳话没取到）
+	say := func(c crossing, notice string) {
+		if r.mode == "strip" && !past {
+			r.notice = notice
+			return
+		}
+		a.cross(c)
+	}
 	switch o.kind {
 	case onAsk:
 		a.askRoute(s, o.ask, o.next.Candidates)
 	case onWait:
-		a.cross(crossing{kind: crossLoading, from: s, past: past})
+		say(crossing{kind: crossLoading, from: s, past: past}, m.ReaderRouteLoading())
 	case onUnsure:
-		a.cross(crossing{kind: crossUnsure, from: s, past: past})
+		say(crossing{kind: crossUnsure, from: s, past: past}, m.ReaderRouteUnsure())
 	case onEnd:
 		r.notice = m.ReaderLastChapter()
 	}

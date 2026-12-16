@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -141,4 +142,29 @@ func TestStripTailUnsure(t *testing.T) {
 	u.readAt(0, "第10话")
 	u.a.reader.list.ScrollToEnd()
 	u.until("末尾说无法确认", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.tt.HasText(zh.CommonRetry()) })
+}
+
+// 多来源作品在长条里、有来源的章节没取到：没滚到末尾就点「下一话」，在顶栏说无法确认，不是点了没反应。
+func TestStripNextChapterSaysUnsure(t *testing.T) {
+	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
+	u.pages.Store(true)
+	u.a.cfg.Reading = "strip"
+	u.readAt(0, "第10话")
+	r := u.a.reader
+	u.tt.Frame()
+	if r.lastVisible >= len(r.pages)-1 {
+		t.Fatalf("末尾块已经在眼前，测不出：可见到第 %d 页", r.lastVisible+1)
+	}
+	// 末尾块在屏外也建着、也写着无法确认：顶栏说了就多出一处
+	said := func() (n int) {
+		for _, s := range u.tt.Texts() {
+			if strings.Contains(s, zh.ReaderRouteUnsure()) {
+				n++
+			}
+		}
+		return n
+	}
+	before := said()
+	u.click(zh.ReaderNextChapter())
+	u.until("顶栏说无法确认", func() bool { return said() > before })
 }
