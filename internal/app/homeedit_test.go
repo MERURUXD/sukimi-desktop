@@ -196,11 +196,17 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	h := homeEditHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
+	// 本周更新和阅读统计各自异步加载，没到之前不编辑时不占位：要等两者都排上，
+	// 否则下面量到的静止位置是空的，或阅读统计随后被本周更新挤到别处
 	h.until("首页", func() bool {
-		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
+		return h.weekLoaded() && h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) &&
+			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
 	h.settle()
-	still, _ := h.tt.Find(zh.HomeModuleStats())
+	still, ok := h.tt.Find(zh.HomeModuleStats())
+	if !ok {
+		t.Fatalf("没有阅读统计卡片；界面文字 %q", h.tt.Texts())
+	}
 	h.enterHomeEdit()
 	h.settle()
 	// 两拍各看一眼：同一张卡片位置不同，相邻两张往相反方向偏

@@ -378,12 +378,14 @@ func (a *app) leaveReader() {
 	var d *detail
 	if r := a.reader; r != nil {
 		d = r.d
+		r.stopLoads()
 		// 阅读器自带的作品详情随阅读器作废：在途的归属查询不再回来
 		if r.home != nil && r.home != a.detail {
 			r.home.cancelWorkDetail()
 		}
 	}
 	a.reader, a.screen = nil, a.home()
+	a.holdOpenChapters()
 	a.syncAwake()
 	a.leaveFullScreen()
 	// 刚冲洗的进度写完时 saved 会再存一次（详情没开着时补进快照）；这里先存下阅读期间攒的
