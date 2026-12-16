@@ -142,10 +142,14 @@ func (a *app) upscaleRows(m locales.Messages) {
 					a.setUpscaleCacheLimit(n)
 					return nil
 				})
-			settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
-				softButton(m.SettingsUpscaleClearCache()).
-					Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
-					OnClick(act(a.clearUpscaleCache))
+			// 第一次统计出来之前 cacheBytes 的 0 不是量出来的：先占一行载入中，量出来再换成占用
+			settingsShow(live(func() bool { return !a.upscale.cacheMeasured }), settingsLoading)
+			settingsShow(live(func() bool { return a.upscale.cacheMeasured }), func() {
+				settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
+					softButton(m.SettingsUpscaleClearCache()).
+						Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
+						OnClick(act(a.clearUpscaleCache))
+				})
 			})
 		}
 	})

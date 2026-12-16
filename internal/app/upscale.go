@@ -11,6 +11,8 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
@@ -53,8 +55,15 @@ type upscaleState struct {
 
 	cacheBytes    int64
 	cacheKnown    bool
+	cacheMeasured bool   // 当前缓存的占用已统计出来过；之前 cacheBytes 的 0 不是量出来的
 	cacheSeq      uint64 // 每次统计、清空占一个序号，只认领最新一次的结果
 	cacheClearing bool
+	// cacheJobs 是后台进行中的裁剪与清空，做完时各自关闭；退出前要等它们，免得删到一半被丢下。
+	cacheJobs []chan struct{}
+	// trimMu 让设置里改上限引起的裁剪一个接一个做；trimGen 是最新一次保存的上限的序号，
+	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
+	trimMu  sync.Mutex
+	trimGen atomic.Uint64
 }
 
 // 缓存目录的统计、裁剪、清空都要走遍目录，只在后台调用；测试可换成慢的替身。
@@ -102,7 +111,7 @@ func (a *app) upscaleCache() *upscale.Cache {
 	if u.cache == nil || u.cacheRoot != root || u.cacheServer != server {
 		u.cache = upscale.OpenCache(root, a.serverInstance())
 		u.cacheRoot, u.cacheServer = root, server
-		u.cacheKnown = false
+		u.cacheKnown, u.cacheMeasured = false, false
 	}
 	return u.cache
 }
@@ -147,7 +156,7 @@ func (a *app) resetUpscaleSession() {
 	u.cacheRoot = ""
 	u.cacheServer = ""
 	u.cacheBytes = 0
-	u.cacheKnown = false
+	u.cacheKnown, u.cacheMeasured = false, false
 	u.cacheSeq++
 	u.cacheClearing = false
 }
@@ -202,6 +211,29 @@ func (a *app) waitUpscale() {
 		<-done
 	}
 	a.upscale.removals = nil
+	for _, done := range a.upscale.cacheJobs {
+		<-done
+	}
+	a.upscale.cacheJobs = nil
+}
+
+// cacheJob 登记一项后台的缓存删除，返回做完时调用的收尾；退出时 waitUpscale 等它。
+func (a *app) cacheJob() func() {
+	done := make(chan struct{})
+	a.upscale.cacheJobs = append(a.upscale.cacheJobs, done)
+	return func() { close(done) }
+}
+
+// dropCacheJobs 把已做完的从登记里摘掉，只在界面线程调用。
+func (a *app) dropCacheJobs() {
+	a.upscale.cacheJobs = slices.DeleteFunc(a.upscale.cacheJobs, func(done chan struct{}) bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	})
 }
 
 func (a *app) closeUpscale() {
@@ -376,22 +408,28 @@ func (a *app) scanUpscaleCache(before func()) {
 	u.cacheSeq++
 	seq := u.cacheSeq
 	if cache == nil {
-		u.cacheBytes = 0
+		u.cacheBytes, u.cacheMeasured = 0, true
 		if before == nil {
 			return
 		}
 	}
+	finish := func() {}
+	if before != nil {
+		finish = a.cacheJob()
+	}
 	a.later(func() func() {
 		if before != nil {
 			before()
+			finish()
 		}
 		if cache == nil {
-			return nil
+			return a.dropCacheJobs
 		}
 		n := upscaleCacheUsage(cache)
 		return func() {
+			a.dropCacheJobs()
 			if u.cacheSeq == seq && u.cache == cache {
-				u.cacheBytes = n
+				u.cacheBytes, u.cacheMeasured = n, true
 			}
 		}
 	})
@@ -410,9 +448,12 @@ func (a *app) clearUpscaleCache() {
 		return
 	}
 	u.cacheClearing = true
+	finish := a.cacheJob()
 	a.later(func() func() {
 		err := upscaleCacheClear(cache)
+		finish()
 		return func() {
+			a.dropCacheJobs()
 			if u.cache != cache {
 				return
 			}
@@ -425,7 +466,7 @@ func (a *app) clearUpscaleCache() {
 				return
 			}
 			u.cacheBytes = 0
-			u.cacheKnown = true
+			u.cacheKnown, u.cacheMeasured = true, true
 			a.syncReaderUpscale()
 		}
 	})
@@ -436,8 +477,17 @@ func (a *app) setUpscaleCacheLimit(mb int) {
 	a.cfg.UpscaleCacheLimitMB = mb
 	a.saveConfig()
 	if root := a.upscaleCacheRoot(); root != "" {
-		limit := a.cfg.upscaleCacheLimit()
-		a.scanUpscaleCache(func() { upscaleCacheTrim(root, limit) })
+		u := &a.upscale
+		limit, gen := a.cfg.upscaleCacheLimit(), u.trimGen.Add(1)
+		a.scanUpscaleCache(func() {
+			u.trimMu.Lock()
+			defer u.trimMu.Unlock()
+			// 排队时又存了新上限：交给那一次按新上限裁，旧的、可能更小的上限不再删文件
+			if u.trimGen.Load() != gen {
+				return
+			}
+			upscaleCacheTrim(root, limit)
+		})
 	}
 }
 
