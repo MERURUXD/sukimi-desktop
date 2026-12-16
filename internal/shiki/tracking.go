@@ -56,7 +56,8 @@ func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error
 // 支持作品级追踪时，多来源作品的成员只要作品绑了就算：旧绑定可能只在别的成员上。
 func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error) {
 	var out []int
-	for chunk := range slices.Chunk(manga, api.MaxBatch) {
+	// 作品号放在查询串里：按长度分批，整库上万部一次问会超过服务端和反代收的请求头
+	for chunk := range queryBatches("manga", manga, strconv.Itoa) {
 		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
 		if err != nil {
 			return nil, err
