@@ -506,6 +506,21 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 			}
 		}
 	}
+	// 按整个封面名的字节上限截，不先按 safeNameBytes 截书名：
+	// 60 个表情后只差一个字母的两个书名，接上前缀和扩展名后仍放得下，建议名不该撞成同一个
+	for _, loc := range []string{"en", "zh-Hans"} {
+		lm := locales.In(loc)
+		emoji := strings.Repeat("😀", 60)
+		a, b := coverFileNameIn(lm, emoji+"A"), coverFileNameIn(lm, emoji+"B")
+		if a == b || len(a) > 255 || len(b) > 255 {
+			t.Errorf("%s：只在末尾不同的两个书名得到 %q 与 %q（%d、%d 字节）", loc, a, b, len(a), len(b))
+		}
+		for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
+			if name := coverFileNameIn(lm, title); len(name) > 255 || !utf8.ValidString(name) || !strings.HasSuffix(name, ".png") {
+				t.Errorf("%s：封面建议名 %d 字节，超过上限、截断了半个字或丢了扩展名：%q", loc, len(name), name)
+			}
+		}
+	}
 	if got := safeFileName(strings.Repeat("漫", 80), ""); got != strings.Repeat("漫", 80) {
 		t.Errorf("80 个汉字不该再截短，得到 %d 字", len([]rune(got)))
 	}

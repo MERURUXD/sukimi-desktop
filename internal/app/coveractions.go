@@ -160,9 +160,16 @@ func coverFileName(title string) string {
 }
 
 func coverFileNameIn(m locales.Messages, title string) string {
-	if name := cleanFileName(title); name != "" {
+	// 按接上前缀与扩展名后的整个名字截：先按 safeNameBytes 截书名的话，
+	// 前缀和扩展名本来还放得下的那几个字会被截掉，只在末尾不同的两个长书名得到同一个名字。
+	name := cleanFileChars(title)
+	for name != "" {
 		// 设备名按接上前缀后的整个名字认：“封面-NUL.png”本来就能存，不必再加下划线
-		return avoidDeviceName(m.LibraryCoverFilename(name))
+		if full := avoidDeviceName(m.LibraryCoverFilename(name)); len(full) <= nameMaxBytes {
+			return full
+		}
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
 	}
 	return m.LibraryCoverFilenameDefault()
 }
@@ -186,6 +193,17 @@ func avoidDeviceName(name string) string {
 
 // cleanFileName 是 safeFileName 不查设备名的部分：换掉不能用的字符、截到上限，可能为空。
 func cleanFileName(s string) string {
+	name := cleanFileChars(s)
+	// macOS 的文件名上限按 UTF-8 算 255 字节，80 个四字节的字（表情等）就超了；按字边界截
+	for len(name) > safeNameBytes {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return name
+}
+
+// cleanFileChars 换掉文件名里不能用的字符、去掉首尾的空白和点，限 80 字，不按字节截。
+func cleanFileChars(s string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
 			return '_'
@@ -195,11 +213,6 @@ func cleanFileName(s string) string {
 	name = strings.Trim(name, " .\t\r\n")
 	if runes := []rune(name); len(runes) > 80 {
 		name = string(runes[:80])
-	}
-	// macOS 的文件名上限按 UTF-8 算 255 字节，80 个四字节的字（表情等）就超了；按字边界截
-	for len(name) > safeNameBytes {
-		_, size := utf8.DecodeLastRuneInString(name)
-		name = name[:len(name)-size]
 	}
 	return name
 }
@@ -245,6 +258,10 @@ func clipName(s string) string {
 
 // safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
 const safeNameBytes = 240
+
+// nameMaxBytes 是 macOS 按 UTF-8 计的文件名上限。NTFS 限 255 个 UTF-16 单位，
+// 同一个名字的 UTF-8 字节数不会少于 UTF-16 单位数，按字节截两边都放得下。
+const nameMaxBytes = 255
 
 // windowsReservedStem 判断 name 第一个点之前（去掉末尾空格）是不是 Windows 的设备名：
 // “NUL.作品 第1页.png”在 Windows 上和 NUL 是同一个设备，存不成文件。
