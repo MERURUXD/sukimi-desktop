@@ -64,6 +64,9 @@ type upscaleState struct {
 	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
 	trimMu  sync.Mutex
 	trimGen atomic.Uint64
+	// trimRetry 表示阅读器存页时没抢到 trimMu、补一次裁剪已排进界面线程还没开始走目录：
+	// 再有存页抢不到锁就不必重复排。
+	trimRetry atomic.Bool
 }
 
 // 缓存目录的统计、裁剪、清空都要走遍目录，只在后台调用；测试可换成慢的替身。
@@ -417,11 +420,25 @@ func (a *app) refreshUpscaleCacheUsage() {
 	a.scanUpscaleCache(nil)
 }
 
-// scanUpscaleCache 在后台先跑 before（可为 nil），再统计当前服务端的占用。
+// cacheDeleted 在界面线程上记下 root 下的缓存刚删过（server 为空时是所有服务端的）：
+// 删完之前开始的统计可能数到了已删的文件，当前会话用的缓存目录在其中就作废这些统计、重新统计。
+// 按目录比对而不是按缓存对象：退出登录后又登上同一台服务端，新会话用的还是这个目录。
+// 返回当前会话的占用是否因此作废。
+func (a *app) cacheDeleted(root, server string) bool {
+	u := &a.upscale
+	if u.cache == nil || u.cacheRoot != root || server != "" && u.cacheServer != server {
+		return false
+	}
+	u.cacheSeq++
+	u.cacheKnown = false
+	return true
+}
+
+// scanUpscaleCache 在后台先跑 before（可为 nil，是对整个缓存根目录的裁剪），再统计当前服务端的占用。
 // 期间换了缓存、清空或开了新的统计，这次的结果就作废。
 func (a *app) scanUpscaleCache(before func()) {
 	u := &a.upscale
-	cache := a.upscaleCache()
+	cache, root := a.upscaleCache(), a.upscaleCacheRoot()
 	u.cacheKnown = true
 	u.cacheSeq++
 	seq := u.cacheSeq
@@ -438,12 +455,13 @@ func (a *app) scanUpscaleCache(before func()) {
 	a.later(func() func() {
 		if before != nil {
 			before()
-			// 裁剪走遍所有服务端的缓存：期间换了会话，下面的结果会被丢掉，
-			// 新会话的占用也可能是裁剪前数的，作废它重新统计，但不套用旧会话数出的字节数。
+			// 裁剪走遍所有服务端的缓存：裁剪做完前开始的统计（包括换了会话后新会话的）都可能数到已删的文件，
+			// 一律作废。还是同一个缓存的话，下面这次统计在删完之后才数，认领它；换了会话就重新统计，
+			// 不套用旧会话数出的字节数（下面的结果会随会话丢掉）。
 			finish(func() {
-				if u.cache != cache {
-					u.cacheKnown = false
-					u.cacheSeq++
+				if a.cacheDeleted(root, "") && u.cache == cache {
+					seq = u.cacheSeq
+					u.cacheKnown = true
 				}
 			})
 		}
@@ -459,7 +477,7 @@ func (a *app) scanUpscaleCache(before func()) {
 	})
 }
 
-// clearUpscaleCache 在后台删除当前服务端的派生缓存，删完再让阅读器重新取图。
+// clearUpscaleCache 在后台删除当前服务端的派生缓存，删完再让开始清空时开着的阅读器重新取图。
 func (a *app) clearUpscaleCache() {
 	u := &a.upscale
 	cache := a.upscaleCache()
@@ -472,6 +490,7 @@ func (a *app) clearUpscaleCache() {
 		return
 	}
 	u.cacheClearing = true
+	root, server, r := u.cacheRoot, u.cacheServer, a.reader
 	finish := a.cacheJob()
 	a.later(func() func() {
 		// 和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空的话，
@@ -479,23 +498,28 @@ func (a *app) clearUpscaleCache() {
 		u.trimMu.Lock()
 		err := upscaleCacheClear(cache)
 		u.trimMu.Unlock()
-		finish(nil)
-		return func() {
-			if u.cache != cache {
+		// 收尾不随会话作废：期间退出登录又登上同一台服务端，新会话数的占用也可能是删完前数的
+		finish(func() {
+			same := u.cache == cache
+			if same {
+				u.cacheClearing = false
+			}
+			// 清空期间开始的统计可能只数到一半，一律作废
+			if !a.cacheDeleted(root, server) || !same {
 				return
 			}
-			u.cacheClearing = false
-			// 清空期间开始的统计可能只数到一半，一律作废
-			u.cacheSeq++
 			if err != nil {
-				u.cacheKnown = false
 				a.fail(errorDetail(a.messages(), err))
 				return
 			}
 			u.cacheBytes = 0
 			u.cacheKnown, u.cacheMeasured = true, true
-			a.syncReaderUpscale()
-		}
+			// 清空期间新打开的阅读器取图时已经按当时的缓存来，不去重置它
+			if r != nil && a.reader == r {
+				a.syncReaderUpscale()
+			}
+		})
+		return nil
 	})
 }
 
@@ -503,12 +527,29 @@ func (a *app) clearUpscaleCache() {
 func (a *app) setUpscaleCacheLimit(mb int) {
 	a.cfg.UpscaleCacheLimitMB = mb
 	a.saveConfig()
+	a.trimUpscaleCache()
+}
+
+// retryUpscaleTrim 补做阅读器存页时没抢到锁的裁剪，只在界面线程调用：
+// 正在做的裁剪或清空可能早已走过那页的目录，不补的话缓存会一直超过上限。
+func (a *app) retryUpscaleTrim() {
+	if a.quitting == quitDone || a.upscaleCacheRoot() == "" {
+		a.upscale.trimRetry.Store(false)
+		return
+	}
+	a.trimUpscaleCache()
+}
+
+// trimUpscaleCache 在后台按当前保存的上限裁剪，再重新统计。
+func (a *app) trimUpscaleCache() {
 	if root := a.upscaleCacheRoot(); root != "" {
 		u := &a.upscale
 		limit, gen := a.cfg.upscaleCacheLimit(), u.trimGen.Add(1)
 		a.scanUpscaleCache(func() {
 			u.trimMu.Lock()
 			defer u.trimMu.Unlock()
+			// 从这里起走目录，之后存的页都数得到，存页时抢不到锁要再排一次补裁剪
+			u.trimRetry.Store(false)
 			// 排队时又存了新上限：交给那一次按新上限裁，旧的、可能更小的上限不再删文件
 			if u.trimGen.Load() != gen {
 				return
@@ -760,7 +801,7 @@ func (a *app) scheduleReaderUpscale() {
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
 	first, last := r.shownRange()
-	trimMu := &a.upscale.trimMu
+	trimMu, trimRetry := &a.upscale.trimMu, &a.upscale.trimRetry
 	a.upscaleScheduler().Submit(upscale.Job{
 		Key:        ckey,
 		Generation: gen,
@@ -776,10 +817,15 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 			if err == nil {
 				if cache != nil {
 					// 裁剪和设置里的清空、裁剪共用一把锁：同时清空会让裁剪把别的服务端的缓存多删掉。
-					// 锁被占着就跳过，不让出图等慢的清空：设置那边正在按上限收拾，下一页存盘时再裁。
-					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" && trimMu.TryLock() {
-						upscaleCacheTrim(cacheRoot, cacheLimit)
-						trimMu.Unlock()
+					// 锁被占着就不等，不让出图等慢的清空，改排一次补裁剪到后台排队。
+					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" {
+						if trimMu.TryLock() {
+							upscaleCacheTrim(cacheRoot, cacheLimit)
+							trimMu.Unlock()
+						} else if trimRetry.CompareAndSwap(false, true) {
+							// 占着锁的那次可能已走过这页的目录、没数到它：等它做完再按当前上限补裁一次
+							a.post(a.retryUpscaleTrim)
+						}
 					}
 				}
 				shown, err = processPage(out, look)

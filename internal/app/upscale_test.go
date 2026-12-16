@@ -463,8 +463,10 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	g := &ioGate{}
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
+	// 临时目录先于测试台登记：收尾后登记先跑，停掉调度器、等它把在途的存页做完，才删目录
+	dir := t.TempDir()
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.a.cacheRoot = t.TempDir()
+	h.a.cacheRoot = dir
 	joinCacheWorkers(t, h, g)
 	h.a.cfg.UpscaleCacheLimitMB = 1
 	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
@@ -496,6 +498,107 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	}
 	g.open()
 	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+}
+
+// 设置里的裁剪占着锁时阅读器存了页：那次裁剪可能早已走过这页的目录，做完后要按当前上限补裁一次，
+// 出图不等它。
+func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
+	g := &ioGate{}
+	var mu sync.Mutex
+	var trimmed []int64
+	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) {
+		mu.Lock()
+		trimmed = append(trimmed, limit)
+		mu.Unlock()
+		g.wait()
+	})
+	calls := func() []int64 {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(trimmed)
+	}
+	dir := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cacheRoot = dir
+	joinCacheWorkers(t, h, g)
+	runner := &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+
+	g.shut()
+	h.a.setUpscaleCacheLimit(1)
+	h.until("设置里的裁剪开始", func() bool { return len(calls()) == 1 })
+	h.a.setEnhance(enhanceAuto)
+	h.until("裁剪进行中超分页照常显示", func() bool {
+		p := h.a.reader.pages[0]
+		return p.upscaled != nil && p.upscaleErr == nil
+	})
+	h.until("超分都做完", func() bool {
+		for _, p := range h.a.reader.pages {
+			if p.upscalePending {
+				return false
+			}
+		}
+		return true
+	})
+	if got := calls(); len(got) != 1 {
+		t.Fatalf("锁占着时存页不应自己裁剪：%v", got)
+	}
+	g.open()
+	h.until("补裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	mb := int64(1 << 20)
+	if got := calls(); !slices.Equal(got, []int64{1 * mb, 1 * mb}) {
+		t.Fatalf("存页时没抢到锁，之后没有按当前上限补裁一次：%v", got)
+	}
+}
+
+// 清空还在后台做时打开了阅读器：清空做完只更新占用，不去重置这个新打开的阅读器。
+func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error {
+		g.wait()
+		// 阅读器还可能在往同一目录写别的页，RemoveAll 撞上会报目录非空：重试到删干净，
+		// 不让清空失败（那样不论新旧实现都不会去碰阅读器）
+		var err error
+		for range 100 {
+			if err = c.Clear(); err == nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if err != nil {
+			t.Errorf("清空没做成：%v", err)
+		}
+		return err
+	})
+	dir := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cacheRoot = dir
+	joinCacheWorkers(t, h, g)
+	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	act(func() { h.a.leaveReader() })()
+	if h.a.reader != nil {
+		t.Fatal("没离开阅读器")
+	}
+
+	g.shut()
+	h.a.clearUpscaleCache()
+	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.setEnhance(enhanceAuto)
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("新打开的阅读器出了超分页", func() bool {
+		r := h.a.reader
+		return r != nil && len(r.pages) > 0 && r.pages[0].upscaled != nil && r.pages[0].upscaleErr == nil
+	})
+	r, gen := h.a.reader, h.a.upscale.gen
+	rev := r.upscaleRev
+	g.open()
+	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	if h.a.reader != r || h.a.upscale.gen != gen || r.upscaleRev != rev || r.pages[0].upscaled == nil {
+		t.Fatal("清空做完把清空期间新打开的阅读器重置了")
+	}
 }
 
 func TestSettingsUpscaleHiddenWhereUnsupported(t *testing.T) {
@@ -1067,6 +1170,62 @@ func TestSettingsUpscaleCacheTrimOutlivesSession(t *testing.T) {
 	h.until("重新统计", func() bool { return h.a.inflight.Load() == 0 })
 	if got := h.a.upscale.cacheBytes; got != 0 {
 		t.Fatalf("裁剪后重新统计的占用：%d", got)
+	}
+}
+
+// 清空期间退出登录又登上同一台服务端：新会话用的还是这个缓存目录，删完前数的占用要作废重数，
+// 旧会话清空的结果不套到新会话上。
+func TestSettingsUpscaleCacheClearOutlivesSameServerLogin(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
+	h, cache := cacheHarness(t, g)
+	want := cache.Usage()
+
+	g.shut()
+	h.a.clearUpscaleCache()
+	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.resetSession()
+	next := h.a.upscaleCache()
+	if next == nil || next == cache {
+		t.Fatal("换会话后应重新打开缓存")
+	}
+	h.a.refreshUpscaleCacheUsage()
+	h.until("新会话数出清空前的占用", func() bool { return h.a.upscale.cacheMeasured })
+	if got := h.a.upscale.cacheBytes; got != want {
+		t.Fatalf("新会话清空前的占用：%d，应为 %d", got, want)
+	}
+	g.open()
+	h.until("清空做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	if h.a.upscale.cacheKnown {
+		t.Fatalf("清空做完后新会话仍沿用清空前数的占用 %d，不会重新统计", h.a.upscale.cacheBytes)
+	}
+	h.a.refreshUpscaleCacheUsage()
+	h.until("重新统计", func() bool { return h.a.inflight.Load() == 0 })
+	if got := h.a.upscale.cacheBytes; got != 0 {
+		t.Fatalf("清空后重新统计的占用：%d", got)
+	}
+}
+
+// 裁剪进行中又开了一次统计（存了新页、回到设置页）：那次统计数在删除之前，
+// 裁剪做完后不能留着它，而要用裁剪之后数的占用。
+func TestSettingsUpscaleCacheTrimSupersedesEarlierScan(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { g.wait(); upscale.Trim(root, 1) })
+	h, cache := cacheHarness(t, g)
+	want := cache.Usage()
+
+	g.shut()
+	h.a.setUpscaleCacheLimit(1)
+	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.upscale.cacheKnown = false // 存了新页（finishPageUpscaleResult）后回到设置页
+	h.a.refreshUpscaleCacheUsage()
+	h.until("裁剪前数出占用", func() bool { return h.a.upscale.cacheMeasured && h.a.upscale.cacheBytes == want })
+	g.open()
+	h.until("裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	if u := &h.a.upscale; u.cacheKnown && u.cacheBytes != 0 {
+		t.Fatalf("裁剪做完后仍沿用裁剪前数的占用 %d", u.cacheBytes)
 	}
 }
 
