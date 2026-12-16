@@ -90,9 +90,12 @@ func (a *app) edgeAfter(i int) stripEdge {
 	return e
 }
 
-// stripGo 是末尾块上的「继续读」：取下一话接在下面并滚过去。
+// stripGo 是末尾块上的「继续读」：同翻过末页（先滚到底，记下 pushed），取下一话接在下面，取到时那一下还作数就滚过去。
 func (a *app) stripGo(to step) {
-	a.fetchChapter(a.reader, to, joinAppendGo)
+	r := a.reader
+	r.list.ScrollToEnd()
+	r.pushed = true
+	a.fetchChapter(r, to, joinAppendGo)
 }
 
 // stripRetry 是末尾块上的「重试」：没取到的下一话照原来的接法再取，无法确认时重取没载入的来源。
@@ -102,6 +105,10 @@ func (a *app) stripRetry(e stripEdge) {
 	case edgeFailed:
 		how := r.miss.how
 		r.miss = missed{}
+		if how == joinAppendGo {
+			a.stripGo(e.to) // 没取到的是「继续读」那次
+			return
+		}
 		a.fetchChapter(r, e.to, how)
 	case edgeUnsure:
 		a.reloadEnd()

@@ -209,9 +209,9 @@ func (a *app) reachEnd(last step) {
 	case endKnown:
 		a.finish(last)
 	case endPending:
-		a.cross(crossing{kind: crossLoading, from: last, list: true, past: true})
+		a.cross(crossing{kind: crossLoading, from: last, list: true})
 	default:
-		a.cross(crossing{kind: crossUnsure, from: last, list: true, past: true})
+		a.cross(crossing{kind: crossUnsure, from: last, list: true})
 	}
 }
 
@@ -225,7 +225,7 @@ func (a *app) finish(last step) {
 		a.readerSettled()
 	}
 	e := &readerEnd{last: last}
-	r.end, r.cross = e, crossing{}
+	r.end, r.cross, r.pushed = e, crossing{}, false
 	r.pull.Set(0)
 	// 完成界面不是页：停表，回到页上（unfinish）再接着记。正读的这一次还没报（隔一阵、换话、关阅读器才报），
 	// 停表时报上去
@@ -301,6 +301,22 @@ func (r *reader) seesEnd() bool {
 		return r.atBottom() && r.pages[last].aspect > 0
 	}
 	return slices.Contains(r.spread(), last) && r.atEnd()
+}
+
+// stillPushed 说翻过末页的那一下（pushed）还作数：人离开了末尾（seesEnd 不再成立）就作废，回到末尾也不复活。
+func (r *reader) stillPushed() bool {
+	if r.pushed && !r.seesEnd() {
+		r.pushed = false
+	}
+	return r.pushed
+}
+
+// dropWait 是人离开了停下等人的那个位置：翻过末页的那一下和停下等人的胶囊都作废。
+func (r *reader) dropWait() {
+	r.pushed = false
+	if r.cross.kind.lasting() {
+		r.cross = crossing{}
+	}
 }
 
 // atBottom 说长条滚到了底：末尾块整个露出来了。

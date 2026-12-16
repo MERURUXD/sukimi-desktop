@@ -151,11 +151,13 @@ type reader struct {
 	notice        string
 	bookmarkError string
 	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
-	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话
+	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
+	// （往后翻、长条末尾块的「继续读」），离开了末尾就作废（stillPushed）
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
 	miss     missed
+	pushed   bool
 	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
 	edgeEls map[pageKey]ui.Element
 	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远（末尾的圆圈跟着它转，
@@ -580,9 +582,9 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					return
 				}
 			}
-			// 等的时候离开了末尾（seesEnd）：不再拽进下一话，只接上；没取到也只记下，
+			// 等的时候离开了末尾，翻过末页的那一下作废（stillPushed）：不再拽进下一话，只接上；没取到也只记下，
 			// 不在别的页上冒出胶囊，再翻过末页时照常再取
-			gone := how == joinAppendGo && !r.seesEnd()
+			gone := how == joinAppendGo && !r.stillPushed()
 			if err != nil {
 				if gone {
 					how = joinAppend
@@ -637,6 +639,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
 				}
 				r.notice = ""
+				r.pushed = false
 				r.end = nil // 取的途中翻进的完成界面接在原来的末页后面：换了页表就不算数
 				a.resetZoom()
 			}
@@ -955,6 +958,7 @@ func (a *app) turn(delta int) {
 			}
 			return
 		}
+		r.pushed = true
 		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
 		a.confirmEnd(true)
 		// 翻过末页不换屏（长条也不滚回末页顶上）：往回还是这一屏，停下等人的胶囊也不因换了屏收起
@@ -1061,9 +1065,9 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 // 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
-	// 停下等人的胶囊说的是翻过末页时的那一屏：不论哪条路径换了屏（翻页、底栏、书签、Touch Bar）都作废
-	if (i != r.index || half != r.half) && r.cross.kind.lasting() {
-		r.cross = crossing{}
+	// 停下等人的胶囊和翻过末页的那一下说的是那时的那一屏：不论哪条路径换了屏（翻页、底栏、书签、Touch Bar）都作废
+	if i != r.index || half != r.half {
+		r.dropWait()
 	}
 	r.index, r.pin, r.half = i, pin, half
 	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
@@ -2049,9 +2053,9 @@ func (a *app) stripView() {
 		return [2]float32{s.Y(), s.MaxY()}
 	}, func(_, _ [2]float32) {
 		sync()
-		// 翻过末页停下的那一下属于看到了末尾的位置：滚离了底就作废，同分页换了屏（showSpread）
-		if r.cross.past && !r.seesEnd() {
-			r.cross = crossing{}
+		// 滚离了底（末页载完变高、底挪走了也算）：翻过末页的那一下和它停下等的作废，同分页换了屏（showSpread）
+		if r.pushed && !r.seesEnd() {
+			r.dropWait()
 		}
 	})
 	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。

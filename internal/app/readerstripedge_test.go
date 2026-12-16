@@ -168,3 +168,36 @@ func TestStripNextChapterSaysUnsure(t *testing.T) {
 	u.click(zh.ReaderNextChapter())
 	u.until("顶栏说无法确认", func() bool { return said() > before })
 }
+
+// 关了连续阅读，长条读到一话的底点「继续读」，下一话还在取时又在比一屏高的末页里往上滚了一点：那一下作废，
+// 取到了照样接在下面，不把人拽进下一话；滚回底上也不复活。没滚到最底下就点的，先滚到底再算。
+func TestStripContinueDropsWhenLeavingBottom(t *testing.T) {
+	for _, move := range []string{"stay", "leave", "back"} {
+		t.Run(move, func(t *testing.T) {
+			h := stripEdgeHarness(t, false)
+			r := h.a.reader
+			h.stripToEnd()
+			h.until("末尾给继续读", func() bool { return h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
+			// 按钮露着、末尾块底下唤起底栏的那一段还没滚出来
+			h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, -40)
+			h.until("没在最底下", func() bool { return !r.atBottom() })
+			release := h.fake.Hold("ChapterPages")
+			defer release()
+			h.click(zh.ReaderCrossContinue("第 2 话"))
+			h.until("在取第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) })
+			if move != "stay" {
+				h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, -120)
+				h.until("往上滚了一点，还在末页里", func() bool { return !r.atBottom() && r.lastVisible == len(r.pages)-1 })
+			}
+			if move == "back" {
+				h.stripToEnd()
+			}
+			release()
+			h.until("第 2 话接在下面", func() bool { return len(r.path) == 2 && len(r.fetching) == 0 })
+			h.settle()
+			if got, want := h.reading("第 2 话", 1), move == "stay"; got != want {
+				t.Fatalf("%s：进了第 2 话 %v，停在 %s 第 %d 页", move, got, r.here().chapter().name, r.pages[r.index].num+1)
+			}
+		})
+	}
+}

@@ -342,9 +342,9 @@ func (a *app) stopAt(s step, o onward, past bool) {
 	case onAsk:
 		a.askRoute(s, o.ask, o.next.Candidates)
 	case onWait:
-		say(crossing{kind: crossLoading, from: s, past: past}, m.ReaderRouteLoading())
+		say(crossing{kind: crossLoading, from: s}, m.ReaderRouteLoading())
 	case onUnsure:
-		say(crossing{kind: crossUnsure, from: s, past: past}, m.ReaderRouteUnsure())
+		say(crossing{kind: crossUnsure, from: s}, m.ReaderRouteUnsure())
 	case onEnd:
 		r.notice = m.ReaderLastChapter()
 	}

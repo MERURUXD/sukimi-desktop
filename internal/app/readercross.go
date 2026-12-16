@@ -12,8 +12,9 @@ import (
 // 跨话时告诉人发生了什么。分页模式是顶上居中的一颗玻璃胶囊，长条是话与话之间的分隔（readerstrip.go），
 // 两处认的是同一件事。胶囊一次只有一颗：连续跨话时换字、重新计时，不叠第二颗；
 // 停下来等人的几种（关了连续阅读、在取、没取到、无法确认）不自动收，换了屏（showSpread）或处理掉为止。
-// 翻过末页停下的（past）也是翻过末页的那一下在等：只在人还在末尾时有效，分页换了屏、长条滚离了底就作废，
-// 等的东西到了照翻过去再处理一次（settleCross）。长条里没有胶囊，它只剩这一层用处。
+// 翻过末页的那一下（往后翻、长条末尾块的「继续读」）不记在胶囊上，记在阅读器上（pushed）：只在人还看着末尾时
+// （seesEnd）作数，分页换了屏、长条滚离了底就作废，回到末尾也不复活；等的东西到了，还作数才照翻过去再处理一次
+// （settleCross）、拽进取到的下一话（joinAppendGo）。
 
 // crossKind 是跨话时的那件事。
 type crossKind uint8
@@ -51,8 +52,6 @@ type crossing struct {
 	retry  func() // crossFailed：照原来的接法再取一次
 	// list 说在等的、拿不准的是这部的章节列表（重取中、读到最后时没核对成、断网），不是其他来源的章节
 	list bool
-	// past 说是翻过末页停下的（pastEnd），不是按「下一话」、跳过重复时停下的
-	past bool
 	seq  uint64 // 每换一次加一：胶囊据此重新计时
 }
 
@@ -89,7 +88,8 @@ func (a *app) crossed(from, to step, forward bool) {
 	a.cross(crossing{kind: k, from: from, to: to})
 }
 
-// pastEnd 是翻过了页表最后一页（长条要到了底）：接着取下一话、停下等人，或说到头了。autoNext 为假时停在末页给「继续读」。
+// pastEnd 是翻过了页表最后一页（看到了末尾，记下了 pushed）：接着取下一话、停下等人，或说到头了。
+// autoNext 为假时停在末页给「继续读」。
 func (a *app) pastEnd(autoNext bool) {
 	r := a.reader
 	last := r.path[len(r.path)-1]
@@ -99,11 +99,11 @@ func (a *app) pastEnd(autoNext bool) {
 	case o.kind != onGo && o.kind != onAsk:
 		a.stopAt(last, o, true)
 	case !autoNext:
-		a.cross(crossing{kind: crossHeld, from: last, to: o.to, past: true})
+		a.cross(crossing{kind: crossHeld, from: last, to: o.to})
 	case o.kind == onAsk:
 		a.stopAt(last, o, true)
 	case r.mode != "strip":
-		a.cross(crossing{kind: crossLoading, from: last, to: o.to, past: true})
+		a.cross(crossing{kind: crossLoading, from: last, to: o.to})
 		a.fetchChapter(r, o.to, joinAppendGo)
 	}
 }
@@ -117,7 +117,7 @@ func (a *app) retryCross() {
 		c.retry()
 	case crossUnsure:
 		a.reloadEnd()
-		a.cross(crossing{kind: crossLoading, from: c.from, list: c.list, past: c.past})
+		a.cross(crossing{kind: crossLoading, from: c.from, list: c.list})
 		a.settleCross() // 没有可重取的时当场再说一次
 	}
 }
@@ -136,7 +136,7 @@ func (a *app) reloadEnd() {
 }
 
 // settleCross 在等着的章节到了时（memberLoaded → readerSettled）收起「正在载入」；
-// 是翻过末页停下等的（离开了末尾就已作废，换了阅读模式也还要停在末页），就照翻过去处理一次。
+// 翻过末页的那一下还作数（stillPushed：没离开过末尾，换了阅读模式也还看着末尾），就照翻过去处理一次。
 func (a *app) settleCross() {
 	r := a.reader
 	c, last := r.cross, r.path[len(r.path)-1]
@@ -144,7 +144,7 @@ func (a *app) settleCross() {
 		return
 	}
 	r.cross = crossing{}
-	if c.past && r.seesEnd() {
+	if r.stillPushed() {
 		a.pastEnd(a.cfg.autoNext())
 	}
 }
