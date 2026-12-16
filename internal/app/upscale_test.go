@@ -779,10 +779,11 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 	}
 }
 
-// ioGate 让替身的磁盘操作停在门口，直到测试放行。
+// ioGate 让替身的磁盘操作停在门口，直到测试放行。arrived 数走到门口的次数（门开着也算）。
 type ioGate struct {
-	mu sync.Mutex
-	ch chan struct{}
+	mu      sync.Mutex
+	ch      chan struct{}
+	arrived atomic.Int32
 }
 
 func (g *ioGate) shut() {
@@ -806,6 +807,7 @@ func (g *ioGate) wait() {
 	g.mu.Lock()
 	ch := g.ch
 	g.mu.Unlock()
+	g.arrived.Add(1)
 	if ch != nil {
 		<-ch
 	}
@@ -830,18 +832,17 @@ func returnsPromptly(t *testing.T, what string, release func(), fn func()) {
 
 func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
-	g := &ioGate{}
-	t.Cleanup(g.open)
+	scanG, clearG, trimG := &ioGate{}, &ioGate{}, &ioGate{}
 	// 统计先数好再等门：放行晚了交回的就是过时的数字
-	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { n := c.Usage(); g.wait(); return n })
-	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { g.wait(); upscale.Trim(root, limit) })
-	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
+	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { n := c.Usage(); scanG.wait(); return n })
+	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { trimG.wait(); upscale.Trim(root, limit) })
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { clearG.wait(); return c.Clear() })
 
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.cacheRoot = t.TempDir()
-	joinCacheWorkers(t, h, g)
+	joinCacheWorkers(t, h, scanG, clearG, trimG)
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 	cache := h.a.upscaleCache()
 	if err := cache.Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
@@ -854,61 +855,87 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	}
 
 	// 1. 打开设置页时统计占用放在后台，统计出来之前是载入中，不把还没量的 0 当占用显示。
-	g.shut()
-	returnsPromptly(t, "打开设置页", g.open, func() { h.openSettings(zh.SettingsTabRead()) })
+	scanG.shut()
+	returnsPromptly(t, "打开设置页", scanG.open, func() { h.openSettings(zh.SettingsTabRead()) })
 	h.tt.Frame()
 	if h.tt.HasText(zh.SettingsUpscaleCacheUsage()) || h.tt.HasText(zh.SettingsUpscaleClearCache()) {
 		t.Fatal("占用还没统计出来就显示了占用行")
 	}
-	g.open()
+	scanG.open()
 	settle("统计出占用", func() bool { return h.tt.HasText(zh.SettingsUpscaleClearCache()) })
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	settle("统计出占用", func() bool { return h.a.upscale.cacheBytes == want && h.tt.HasText(sizeText(zh, want)) })
 
-	// 2. 清空在后台进行，期间按钮不可用；清空期间开始的统计交回的旧数字不能盖掉清空的结果。
-	g.shut()
-	returnsPromptly(t, "清空缓存", g.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
+	// 2. 清空在后台进行，期间按钮不可用；清空期间开始的统计交回的旧数字不能盖掉清空的结果：
+	// 统计先数到清空前的占用，等清空连同界面上的收尾都做完，才放它交回。
+	clearG.shut()
+	returnsPromptly(t, "清空缓存", clearG.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
 	if !h.a.upscale.cacheClearing {
 		t.Fatal("清空应在后台进行")
 	}
 	if _, ok := cache.Get("entry"); !ok {
 		t.Fatal("放行前缓存不应已被删除")
 	}
-	returnsPromptly(t, "重新统计", g.open, h.a.refreshUpscaleCacheUsage)
-	g.open()
-	settle("清空完成", func() bool { return !h.a.upscale.cacheClearing })
+	scanG.shut()
+	counted := scanG.arrived.Load()
+	returnsPromptly(t, "重新统计", scanG.open, h.a.refreshUpscaleCacheUsage)
+	h.until("统计数到清空前的占用", func() bool { return scanG.arrived.Load() > counted })
+	clearG.open()
+	h.until("清空完成", func() bool { return !h.a.upscale.cacheClearing })
 	if _, ok := cache.Get("entry"); ok || h.a.upscale.cacheBytes != 0 {
 		t.Fatalf("清空后应无缓存且占用为 0：%d", h.a.upscale.cacheBytes)
+	}
+	scanG.open()
+	settle("过时的统计交回", func() bool { return true })
+	if got := h.a.upscale.cacheBytes; got != 0 {
+		t.Fatalf("清空前数的占用晚到后盖掉了清空的结果：%d", got)
 	}
 
 	// 3. 改上限后裁剪与统计都在后台。
 	if err := cache.Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
 		t.Fatal(err)
 	}
-	g.shut()
-	returnsPromptly(t, "修改缓存上限", g.open, func() { h.a.setUpscaleCacheLimit(64) })
+	trimG.shut()
+	returnsPromptly(t, "修改缓存上限", trimG.open, func() { h.a.setUpscaleCacheLimit(64) })
 	if got := savedConfig(h).UpscaleCacheLimitMB; got != 64 {
 		t.Fatalf("上限应立即保存：%d", got)
 	}
-	g.open()
+	trimG.open()
 	settle("按新上限重新统计", func() bool { return h.a.upscale.cacheBytes == want })
 }
 
 // joinCacheWorkers 登记在临时目录与替身钩子之后、先于它们执行的收尾（t.Cleanup 后登记先跑）：
 // 放行并等后台的缓存任务都做完，测试中途失败时也不让任务在钩子换回、目录删掉之后接着跑。
-func joinCacheWorkers(t *testing.T, h *harness, g *ioGate) {
+func joinCacheWorkers(t *testing.T, h *harness, gates ...*ioGate) {
 	t.Cleanup(func() {
-		g.open()
+		for _, g := range gates {
+			g.open()
+		}
 		// 做完的任务还有交回界面线程的收尾排着，一并跑掉
-		if err := h.drainWithin("缓存任务收尾", func() bool { return h.a.inflight.Load() == 0 }, 5*time.Second); err != nil {
+		if err := h.drainWithin("缓存任务收尾", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() }, 5*time.Second); err != nil {
 			t.Error(err)
 		}
 	})
 }
 
-// 设置里连着存几次缓存上限：排队的裁剪轮到时已被新上限取代就不删，只按最新的上限裁；
-// 退出时等进行中的清空做完。
-func TestSettingsUpscaleCacheTrimsSerializeAndQuitWaitsClear(t *testing.T) {
+// cacheHarness 连上虚构服务端、把缓存放进临时目录，并在当前服务端的缓存里放一份 4 KiB 的派生图。
+func cacheHarness(t *testing.T, gates ...*ioGate) (*harness, *upscale.Cache) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	joinCacheWorkers(t, h, gates...)
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	cache := h.a.upscaleCache()
+	if err := cache.Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
+		t.Fatal(err)
+	}
+	return h, cache
+}
+
+// 设置里连着存几次缓存上限：排队的裁剪轮到时已被新上限取代就不删，只按最新的上限裁。
+func TestSettingsUpscaleCacheTrimsSerialize(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
 	var mu sync.Mutex
@@ -919,18 +946,7 @@ func TestSettingsUpscaleCacheTrimsSerializeAndQuitWaitsClear(t *testing.T) {
 		mu.Unlock()
 		g.wait()
 	})
-	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
-
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.a.cacheRoot = t.TempDir()
-	joinCacheWorkers(t, h, g)
-	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	cache := h.a.upscaleCache()
-	if err := cache.Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
-		t.Fatal(err)
-	}
+	h, _ := cacheHarness(t, g)
 	calls := func() []int64 {
 		mu.Lock()
 		defer mu.Unlock()
@@ -952,25 +968,97 @@ func TestSettingsUpscaleCacheTrimsSerializeAndQuitWaitsClear(t *testing.T) {
 	if got := calls(); !slices.Equal(got, []int64{1 * mb, 3 * mb}) {
 		t.Fatalf("被取代的上限也裁了，或最新的上限没裁：%v", got)
 	}
+}
+
+// 清空和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空会让它把别的服务端的缓存多删掉。
+func TestSettingsUpscaleCacheClearWaitsTrim(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	g := &ioGate{}
+	var cleared atomic.Int32
+	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { g.wait() })
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { cleared.Add(1); return c.Clear() })
+	h, cache := cacheHarness(t, g)
+
+	g.shut()
+	h.a.setUpscaleCacheLimit(1)
+	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.clearUpscaleCache()
+	time.Sleep(50 * time.Millisecond) // 给清空机会抢在裁剪做完之前开跑：排队时它只能等锁
+	if cleared.Load() != 0 {
+		t.Fatal("裁剪还没做完，清空就开始了")
+	}
+	g.open()
+	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	if _, ok := cache.Get("entry"); ok || cleared.Load() != 1 {
+		t.Fatalf("裁剪做完后清空没做：清空 %d 次", cleared.Load())
+	}
+}
+
+// 裁剪走遍所有服务端的缓存：裁剪期间换了会话，新会话裁剪前数的占用要作废重数，
+// 旧会话那次统计的结果不能套到新会话上。
+func TestSettingsUpscaleCacheTrimOutlivesSession(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { g.wait(); upscale.Trim(root, 1) })
+	h, cache := cacheHarness(t, g)
+	want := cache.Usage()
+
+	g.shut()
+	h.a.setUpscaleCacheLimit(1)
+	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.resetSession()
+	next := h.a.upscaleCache()
+	if next == nil || next == cache {
+		t.Fatal("换会话后应重新打开缓存")
+	}
+	h.a.refreshUpscaleCacheUsage()
+	h.until("新会话数出裁剪前的占用", func() bool { return h.a.upscale.cacheMeasured })
+	if got := h.a.upscale.cacheBytes; got != want {
+		t.Fatalf("新会话裁剪前的占用：%d，应为 %d", got, want)
+	}
+	g.open()
+	h.until("裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	if h.a.upscale.cacheKnown {
+		t.Fatalf("裁剪做完后新会话仍沿用裁剪前数的占用 %d，不会重新统计", h.a.upscale.cacheBytes)
+	}
+	h.a.refreshUpscaleCacheUsage()
+	h.until("重新统计", func() bool { return h.a.inflight.Load() == 0 })
+	if got := h.a.upscale.cacheBytes; got != 0 {
+		t.Fatalf("裁剪后重新统计的占用：%d", got)
+	}
+}
+
+// 清空还在后台做时退出：窗口先藏起来，界面线程不等磁盘；清空做完才退出，超过退出等待的时限也不丢下它。
+func TestQuitWaitsUpscaleCacheClearOffUIThread(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	setForTest(t, &quitWait, 20*time.Millisecond)
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
+	h, cache := cacheHarness(t, g)
+	f := &fakeShell{}
+	f.install(h.a)
 
 	g.shut()
 	h.a.clearUpscaleCache()
-	waited := make(chan struct{})
-	go func() {
-		defer close(waited)
-		h.a.waitUpscale()
-	}()
-	select {
-	case <-waited:
-		t.Fatal("退出时没等进行中的清空")
-	case <-time.After(50 * time.Millisecond):
+	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	var ready bool
+	returnsPromptly(t, "退出", g.open, func() { ready = h.a.readyToQuit() })
+	if ready {
+		t.Fatal("清空还没做完就退出")
+	}
+	if f.hidden != 1 || f.quits != 0 {
+		t.Fatalf("藏窗口 %d 次，退出 %d 次", f.hidden, f.quits)
+	}
+	time.Sleep(5 * quitWait) // 退出等待的时限过了，到点的收尾已排进界面线程
+	returnsPromptly(t, "退出等待到点后收尾", g.open, func() { h.drain("退出等待到点", func() bool { return true }) })
+	if f.quits != 0 {
+		t.Fatal("退出等待的时限一到就丢下了进行中的清空")
+	}
+	if _, ok := cache.Get("entry"); !ok {
+		t.Fatal("放行前缓存不应已被删除")
 	}
 	g.open()
-	select {
-	case <-waited:
-	case <-time.After(5 * time.Second):
-		t.Fatal("清空做完后退出仍在等")
-	}
+	h.until("清空做完后退出", func() bool { return f.quits == 1 })
 	if _, ok := cache.Get("entry"); ok {
 		t.Fatal("退出前清空没做完")
 	}

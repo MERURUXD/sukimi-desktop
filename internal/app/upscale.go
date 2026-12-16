@@ -60,7 +60,7 @@ type upscaleState struct {
 	cacheClearing bool
 	// cacheJobs 是后台进行中的裁剪与清空，做完时各自关闭；退出前要等它们，免得删到一半被丢下。
 	cacheJobs []chan struct{}
-	// trimMu 让设置里改上限引起的裁剪一个接一个做；trimGen 是最新一次保存的上限的序号，
+	// trimMu 让设置里改上限引起的裁剪与清空一个接一个做；trimGen 是最新一次保存的上限的序号，
 	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
 	trimMu  sync.Mutex
 	trimGen atomic.Uint64
@@ -201,7 +201,8 @@ func (a *app) retireUpscale() {
 	}()
 }
 
-// waitUpscale 等后台关闭与卸载全部结束，只在退出时用：退出前要把子进程收掉，卸载也要做完。
+// waitUpscale 等后台关闭、卸载与缓存删除全部结束，只在退出时用：退出前要把子进程收掉，卸载也要做完。
+// 退出流程等缓存删除做完才走到这里（见 finishQuit），界面线程不会在这里等磁盘。
 func (a *app) waitUpscale() {
 	for _, done := range a.upscale.retiring {
 		<-done
@@ -217,11 +218,28 @@ func (a *app) waitUpscale() {
 	a.upscale.cacheJobs = nil
 }
 
-// cacheJob 登记一项后台的缓存删除，返回做完时调用的收尾；退出时 waitUpscale 等它。
-func (a *app) cacheJob() func() {
+// cacheJob 登记一项后台的缓存删除，返回删完时在后台调用的收尾。
+// 收尾把 then（可为 nil）送回界面线程，不随会话作废：删除不分会话做完，退出也在等它。
+// 退出时窗口先藏起来，等登记的删除都做完才收尾（见 quitPending、finishQuit），不在界面线程上干等。
+func (a *app) cacheJob() func(then func()) {
 	done := make(chan struct{})
 	a.upscale.cacheJobs = append(a.upscale.cacheJobs, done)
-	return func() { close(done) }
+	return func(then func()) {
+		close(done)
+		a.post(func() {
+			a.dropCacheJobs()
+			if then != nil {
+				then()
+			}
+			a.finishMigrationQuit()
+		})
+	}
+}
+
+// cacheJobsActive 报告还有没做完的后台缓存删除，只在界面线程调用。
+func (a *app) cacheJobsActive() bool {
+	a.dropCacheJobs()
+	return len(a.upscale.cacheJobs) > 0
 }
 
 // dropCacheJobs 把已做完的从登记里摘掉，只在界面线程调用。
@@ -413,21 +431,27 @@ func (a *app) scanUpscaleCache(before func()) {
 			return
 		}
 	}
-	finish := func() {}
+	var finish func(then func())
 	if before != nil {
 		finish = a.cacheJob()
 	}
 	a.later(func() func() {
 		if before != nil {
 			before()
-			finish()
+			// 裁剪走遍所有服务端的缓存：期间换了会话，下面的结果会被丢掉，
+			// 新会话的占用也可能是裁剪前数的，作废它重新统计，但不套用旧会话数出的字节数。
+			finish(func() {
+				if u.cache != cache {
+					u.cacheKnown = false
+					u.cacheSeq++
+				}
+			})
 		}
 		if cache == nil {
-			return a.dropCacheJobs
+			return nil
 		}
 		n := upscaleCacheUsage(cache)
 		return func() {
-			a.dropCacheJobs()
 			if u.cacheSeq == seq && u.cache == cache {
 				u.cacheBytes, u.cacheMeasured = n, true
 			}
@@ -450,10 +474,13 @@ func (a *app) clearUpscaleCache() {
 	u.cacheClearing = true
 	finish := a.cacheJob()
 	a.later(func() func() {
+		// 和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空的话，
+		// 已被清掉的文件删不成、总量不减，会接着把别的服务端的缓存多删掉。
+		u.trimMu.Lock()
 		err := upscaleCacheClear(cache)
-		finish()
+		u.trimMu.Unlock()
+		finish(nil)
 		return func() {
-			a.dropCacheJobs()
 			if u.cache != cache {
 				return
 			}
