@@ -267,3 +267,25 @@ func TestHeatLevel(t *testing.T) {
 		}
 	}
 }
+
+// 按代表成员汇总时，各段时间只记这段里真读过的来源：一年里别处读过的来源不算进这一天、这一周。
+func TestSummarizeSourcesPerPeriod(t *testing.T) {
+	loc := time.UTC
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, loc)
+	at := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 10, 0, 0, 0, loc).Unix() }
+	// 作品以 1 代表：今天在来源 2 上读完，几个月前在来源 1 上读完
+	reads := []StatRead{{1, at(11, 15), true}, {1, at(8, 1), true}}
+	s := SummarizeSources(reads, []int{2, 1}, now)
+	if got := s.Works[s.Today]; len(got) != 1 || !slices.Equal(got[0].Sources, []int{2}) {
+		t.Errorf("今天的作品 %+v，来源应只有 2", got)
+	}
+	if got := s.WeekSources[1]; !slices.Equal(got, []int{2}) {
+		t.Errorf("本周来源 %v，应只有 2", got)
+	}
+	if len(s.Top) != 1 || !slices.Equal(s.Top[0].Sources, []int{2}) {
+		t.Errorf("读得最多 %+v，近 %d 天只在来源 2 上读过", s.Top, TopDays)
+	}
+	if s := Summarize(reads, now); !slices.Equal(s.Top[0].Sources, []int{1}) {
+		t.Errorf("不给来源时来源就是作品本身，得到 %v", s.Top[0].Sources)
+	}
+}

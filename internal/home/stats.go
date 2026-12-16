@@ -26,7 +26,30 @@ type StatRead struct {
 type WorkCount struct {
 	Manga int
 	N     int
-	last  int64
+	// Sources 是这段时间里读完过的来源，最近读的在前
+	Sources []int
+	last    int64
+	src     map[int]int64
+}
+
+func (w *WorkCount) add(r StatRead, src int) {
+	w.N++
+	w.last = max(w.last, r.At)
+	w.src[src] = max(w.src[src], r.At)
+}
+
+func newWorkCount(r StatRead, src int) *WorkCount {
+	return &WorkCount{Manga: r.Manga, N: 1, last: r.At, src: map[int]int64{src: r.At}}
+}
+
+// recentFirst 把来源按最近读的时间排，同时间按编号。
+func recentFirst(src map[int]int64) []int {
+	out := make([]int, 0, len(src))
+	for id := range src {
+		out = append(out, id)
+	}
+	slices.SortFunc(out, func(a, b int) int { return cmp.Or(cmp.Compare(src[b], src[a]), cmp.Compare(a, b)) })
+	return out
 }
 
 func heatFirst(now time.Time) (int, time.Month, int) {
@@ -53,7 +76,9 @@ type Stats struct {
 	Works     [HeatDays][]WorkCount
 	WeekDone  int
 	WeekWorks []int // 本周读过的作品（含未读完），最近读的在前
-	Streak    int   // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
+	// WeekSources 是本周各作品读过的来源，最近读的在前
+	WeekSources map[int][]int
+	Streak      int // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
 	// 热力图范围内最长的一段连续阅读，并列取较晚的（同网页版 bestRun）
 	Longest    int
 	LongestEnd int
@@ -68,7 +93,11 @@ type Stats struct {
 }
 
 // 略超前于 now 的未来时间戳归入今天。
-func Summarize(reads []StatRead, now time.Time) Stats {
+func Summarize(reads []StatRead, now time.Time) Stats { return SummarizeSources(reads, nil, now) }
+
+// SummarizeSources 同 Summarize，sources[i] 是 reads[i] 实际读的来源：多来源作品按代表成员（Manga）
+// 汇总时，各段时间里读过哪些来源记进 Sources、WeekSources。sources 为 nil 时来源就是 Manga。
+func SummarizeSources(reads []StatRead, sources []int, now time.Time) Stats {
 	loc := now.Location()
 	y, m, d := heatFirst(now)
 	s := Stats{First: time.Date(y, m, d, 12, 0, 0, 0, loc)}
@@ -87,10 +116,15 @@ func Summarize(reads []StatRead, now time.Time) Stats {
 	type key struct{ day, manga int }
 	perDay := map[key]*WorkCount{}
 	weekLast := map[int]int64{}
+	weekSrc := map[int]map[int]int64{}
 	top := map[int]*WorkCount{}
-	for _, r := range reads {
+	for ri, r := range reads {
 		if r.At <= 0 {
 			continue
+		}
+		src := r.Manga
+		if sources != nil {
+			src = sources[ri]
 		}
 		c := min(civil(time.Unix(r.At, 0).In(loc)), today)
 		i := int(c - first)
@@ -107,16 +141,19 @@ func Summarize(reads []StatRead, now time.Time) Stats {
 		s.Any = true
 		if i >= week {
 			weekLast[r.Manga] = max(weekLast[r.Manga], r.At)
+			if weekSrc[r.Manga] == nil {
+				weekSrc[r.Manga] = map[int]int64{}
+			}
+			weekSrc[r.Manga][src] = max(weekSrc[r.Manga][src], r.At)
 		}
 		if !r.Read {
 			continue
 		}
 		s.Heat[i]++
 		if w := perDay[key{i, r.Manga}]; w != nil {
-			w.N++
-			w.last = max(w.last, r.At)
+			w.add(r, src)
 		} else {
-			perDay[key{i, r.Manga}] = &WorkCount{Manga: r.Manga, N: 1, last: r.At}
+			perDay[key{i, r.Manga}] = newWorkCount(r, src)
 		}
 		if i >= week {
 			s.WeekDone++
@@ -129,25 +166,28 @@ func Summarize(reads []StatRead, now time.Time) Stats {
 		}
 		if i > t-TopDays {
 			if w := top[r.Manga]; w != nil {
-				w.N++
-				w.last = max(w.last, r.At)
+				w.add(r, src)
 			} else {
-				top[r.Manga] = &WorkCount{Manga: r.Manga, N: 1, last: r.At}
+				top[r.Manga] = newWorkCount(r, src)
 			}
 		}
 	}
 	for k, w := range perDay {
+		w.Sources = recentFirst(w.src)
 		s.Works[k.day] = append(s.Works[k.day], *w)
 	}
 	for i := range s.Works {
 		slices.SortFunc(s.Works[i], byCount)
 	}
 	s.WeekWorks = make([]int, 0, len(weekLast))
+	s.WeekSources = make(map[int][]int, len(weekLast))
 	for id := range weekLast {
 		s.WeekWorks = append(s.WeekWorks, id)
+		s.WeekSources[id] = recentFirst(weekSrc[id])
 	}
 	slices.SortFunc(s.WeekWorks, func(a, b int) int { return cmp.Or(cmp.Compare(weekLast[b], weekLast[a]), cmp.Compare(a, b)) })
 	for _, w := range top {
+		w.Sources = recentFirst(w.src)
 		s.Top = append(s.Top, *w)
 	}
 	slices.SortFunc(s.Top, byCount)

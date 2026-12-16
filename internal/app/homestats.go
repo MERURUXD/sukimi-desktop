@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"errors"
 	"math"
 	"slices"
@@ -74,10 +73,9 @@ type homeStats struct {
 	// sumReads 是上次汇总用的、已按作品换成代表成员的记录；sumLibrary 是那时的书库修订号。
 	// 书库修订号只变了（多半只是存了阅读进度）而合并结果没变时，不重算一年的汇总
 	sumReads   []home.StatRead
+	sumSources []int
 	sumLibrary int
-	// alts 是代表成员所在作品里读过的其他成员，近的在前：代表按某处的设置要隐藏时换一个露出
-	alts    map[int][]int
-	enterAt time.Time // 第一次取到的时刻；重取不重播入场
+	enterAt    time.Time // 第一次取到的时刻；重取不重播入场
 }
 
 // 移出历史的记录汇总时才筛掉。
@@ -195,14 +193,14 @@ func (a *app) statManga(id int) *manga {
 	return nil
 }
 
-// 最多 n 部能在首页露出的作品，跳过没取到的和要隐藏的。
+// 最多 n 部能在首页露出的作品，跳过没取到的和要隐藏的。sources[id] 是作品 id 在这段时间里读过的来源。
 // reps 是各项对应的汇总里的作品（代表成员）编号：露出的来源可能是同一作品里的另一个。
-func (a *app) statWorks(ids []int, n int) (out []*manga, reps []int) {
+func (a *app) statWorks(ids []int, sources func(id int) []int, n int) (out []*manga, reps []int) {
 	for _, id := range ids {
 		if len(out) == n {
 			break
 		}
-		if m := a.statShown(id, func(m *manga) bool { return !a.homeHidden(m) }); m != nil {
+		if m := a.statShown(id, sources(id), func(m *manga) bool { return !a.homeHidden(m) }); m != nil {
 			out, reps = append(out, m), append(reps, id)
 		}
 	}
@@ -218,17 +216,15 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 	reads := make([]home.StatRead, 0, len(st.reads))
 	// 多来源作品按作品算一部（同阅读统计页的 statsWorkKey，没有个人分组时看书库的作品卡），
 	// 用一个成员代表：优先在书库里的（书名封面一定在手上），再取最近读的
+	// sources 是各条实际读的来源：代表成员要隐藏时，只换成这段时间里真读过的来源露出
+	var sources []int
 	latest := map[int64]home.StatRead{}
-	byWork := map[int64][]home.StatRead{}
 	for _, r := range st.reads {
 		if home.Visible(r.At, r.hiddenAt) {
-			reads = append(reads, r.StatRead)
+			reads, sources = append(reads, r.StatRead), append(sources, r.Manga)
 			k := a.statsWorkKey(r.Manga)
 			if l, ok := latest[k]; !ok || a.statRepBetter(r.StatRead, l) {
 				latest[k] = r.StatRead
-			}
-			if !slices.ContainsFunc(byWork[k], func(x home.StatRead) bool { return x.Manga == r.Manga }) {
-				byWork[k] = append(byWork[k], r.StatRead)
 			}
 		}
 	}
@@ -237,36 +233,36 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 	}
 	st.sumLibrary = a.libraryRev
 	// 书库只是别处变了（存进度、下载状态等），分组与代表成员都没动：汇总照旧
-	if key == st.sumKey && slices.Equal(reads, st.sumReads) {
+	if key == st.sumKey && slices.Equal(reads, st.sumReads) && slices.Equal(sources, st.sumSources) {
 		return st.sum
 	}
-	st.alts = map[int][]int{}
-	for k, members := range byWork {
-		rep := latest[k].Manga
-		slices.SortStableFunc(members, func(x, y home.StatRead) int { return cmp.Compare(y.At, x.At) })
-		for _, r := range members {
-			if r.Manga != rep {
-				st.alts[rep] = append(st.alts[rep], r.Manga)
-			}
-		}
-	}
-	st.sum, st.sumKey, st.sumReads = home.Summarize(reads, a.now), key, reads
+	st.sum, st.sumKey, st.sumReads, st.sumSources = home.SummarizeSources(reads, sources, a.now), key, reads, sources
 	return st.sum
 }
 
-// statShown 是作品 id（代表成员）此刻能露出的那个来源：代表取不到书名或按 shown 要隐藏时，
-// 换同一作品里读过的别的成员，都不行为 nil。
-func (a *app) statShown(id int, shown func(*manga) bool) *manga {
-	var alts []int
-	if p := a.homePage; p != nil {
-		alts = p.stats.alts[id]
+// statShown 是作品 id（代表成员）此刻能露出的那个来源，只在 sources（这段时间里读过的来源，
+// 近的在前）里挑：代表也读过时先用代表；取不到书名或按 shown 要隐藏的跳过，都不行为 nil。
+// 不换成这段时间没读过的来源，免得隐藏的来源上的阅读借别的来源露出来。
+func (a *app) statShown(id int, sources []int, shown func(*manga) bool) *manga {
+	cands := sources
+	if slices.Contains(sources, id) {
+		cands = append([]int{id}, slices.DeleteFunc(slices.Clone(sources), func(c int) bool { return c == id })...)
 	}
-	for _, c := range append([]int{id}, alts...) {
+	for _, c := range cands {
 		if m := a.statManga(c); m != nil && shown(m) {
 			return m
 		}
 	}
 	return nil
+}
+
+// countSources 把读得最多、某天读完的作品各自读过的来源按作品编号排好，给 statWorks 用。
+func countSources(ws []home.WorkCount) func(int) []int {
+	m := make(map[int][]int, len(ws))
+	for _, w := range ws {
+		m[w.Manga] = w.Sources
+	}
+	return func(id int) []int { return m[id] }
 }
 
 // statRepBetter 判断 r 是否比 l 更适合代表同一部作品：在书库里的优先，
@@ -440,7 +436,7 @@ func (a *app) statsFigureRow(s home.Stats, k float32, ink statsInk, count int) {
 		{rank: 1, label: m.HomeStatsWeekDone(), n: s.WeekDone, unit: homeStatsChapterUnit(m, s.WeekDone),
 			aria: m.HomeStatsWeekDoneAria(s.WeekDone), mini: func(k float32) { weekBars(week, s.Today%7, k, ink) }},
 		{rank: 4, label: m.HomeStatsWeekRead(), n: len(s.WeekWorks), unit: homeStatsWorkUnit(m, len(s.WeekWorks)),
-			aria: m.HomeStatsWeekReadAria(len(s.WeekWorks)), mini: func(k float32) { a.weekCovers(s.WeekWorks, k, ink) }},
+			aria: m.HomeStatsWeekReadAria(len(s.WeekWorks)), mini: func(k float32) { a.weekCovers(s.WeekWorks, s.WeekSources, k, ink) }},
 		{rank: 2, label: m.HomeStatsStreak(), n: s.Streak, unit: homeStatsDayUnit(m, s.Streak),
 			aria: m.HomeStatsStreakAria(s.Streak), mini: func(k float32) { streakDots(s.Heat[max(0, s.Today-6):s.Today+1], k, ink) }},
 		{rank: 3, label: month, n: s.MonthDone, unit: homeStatsChapterUnit(m, s.MonthDone), chip: homeStatsMonthChip(m, delta),
@@ -560,8 +556,8 @@ func streakDots(days []int, k float32, ink statsInk) {
 	})
 }
 
-func (a *app) weekCovers(ids []int, k float32, ink statsInk) {
-	works, _ := a.statWorks(ids, 3)
+func (a *app) weekCovers(ids []int, sources map[int][]int, k float32, ink statsInk) {
+	works, _ := a.statWorks(ids, func(id int) []int { return sources[id] }, 3)
 	ui.Row().Style(style.Margin(0, 0, 3, 0), style.NoShrink(true)).Children(func() {
 		for j, m := range works {
 			op := clamp01(k*3 - float32(j)*0.6)
@@ -782,7 +778,7 @@ func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() flo
 				ui.Text(head).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				ui.Text(date).Style(style.FontSize(fontSmall), style.TextColor(ink.muted), style.SingleLine(true), style.NoShrink(true))
 			})
-			works, reps := a.statWorks(ids, 3)
+			works, reps := a.statWorks(ids, countSources(s.Works[i]), 3)
 			for j, m := range works {
 				ui.Row().Key("tip:"+strconv.Itoa(m.id)).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					box := ui.Box().Style(style.Width(18), style.Height(24), style.Radius(4), style.Overflow(style.Clip), style.NoShrink(true), style.Background(ink.track))
@@ -803,7 +799,7 @@ func (a *app) statsTop(s home.Stats, k float32, ink statsInk) {
 	for j, w := range s.Top {
 		ids[j], count[w.Manga] = w.Manga, w.N
 	}
-	works, reps := a.statWorks(ids, 3)
+	works, reps := a.statWorks(ids, countSources(s.Top), 3)
 	most := 1
 	for _, id := range reps {
 		most = max(most, count[id])

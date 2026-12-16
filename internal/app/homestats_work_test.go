@@ -91,7 +91,7 @@ func TestHomeStatsRepresentsWorkByLibraryMember(t *testing.T) {
 	if !slices.Equal(sum.WeekWorks, []int{2}) || sum.Top[0].Manga != 2 || sum.Top[0].N != 3 {
 		t.Fatalf("本周作品 %v、读得最多 %+v，应以书库里的来源 2 代表整部作品的 3 话", sum.WeekWorks, sum.Top)
 	}
-	if got, _ := a.statWorks(sum.WeekWorks, 4); len(got) != 1 || got[0] != inLibrary {
+	if got, _ := a.statWorks(sum.WeekWorks, func(id int) []int { return sum.WeekSources[id] }, 4); len(got) != 1 || got[0] != inLibrary {
 		t.Errorf("首页露出的作品 = %v，应为书库里的来源 2", got)
 	}
 }
@@ -124,27 +124,50 @@ func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	}
 }
 
-// 代表成员在某处要隐藏（比如只有它标了敏感）时，换同一作品里读过的别的来源露出，不让整部作品消失。
+// 代表成员在某处要隐藏（比如只有它标了敏感）时，换同一作品在这段时间里读过的别的来源露出，
+// 不让整部作品消失；这段时间没读过的来源不拿来露出，免得隐藏来源上的阅读借它露出来。
 func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 	a.mangas = []*manga{{id: 1, title: "来源一"}, {id: 2, title: "来源二"}}
 	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
-	at := a.now.Add(-time.Hour).Unix()
-	p := &homePage{}
-	a.homePage = p
-	for i, id := range []int{1, 2} {
-		p.stats.reads = append(p.stats.reads, statRead{StatRead: home.StatRead{Manga: id, At: at - int64(i), Read: true}})
+	hidden := func(m *manga) bool { return m.id != 1 }
+	// 同 statWorks，只是隐藏的按 hidden 算
+	shownAll := func(ids []int, sources func(int) []int) (out []int, reps []int) {
+		for _, id := range ids {
+			if m := a.statShown(id, sources(id), hidden); m != nil {
+				out, reps = append(out, m.id), append(reps, id)
+			}
+		}
+		return out, reps
 	}
-	p.stats.rev++
-	sum := a.homeStatsSum(p)
+	summarize := func(at2 time.Time) home.Stats {
+		p := &homePage{}
+		p.stats.reads = []statRead{
+			{StatRead: home.StatRead{Manga: 1, At: a.now.Add(-time.Hour).Unix(), Read: true}},
+			{StatRead: home.StatRead{Manga: 2, At: at2.Unix(), Read: true}},
+		}
+		p.stats.rev++
+		return a.homeStatsSum(p)
+	}
+	// 两个来源这周都读过：代表 1 要隐藏，换来源 2
+	sum := summarize(a.now.Add(-2 * time.Hour))
 	rep := sum.WeekWorks[0]
-	if m := a.statShown(rep, func(m *manga) bool { return m.id != rep }); m == nil || m.id == rep {
-		t.Fatalf("代表 %d 要隐藏时露出的是 %v，应换成同一作品的另一个来源", rep, m)
+	week := func(id int) []int { return sum.WeekSources[id] }
+	if got, reps := shownAll(sum.WeekWorks, week); len(got) != 1 || got[0] != 2 || reps[0] != rep {
+		t.Fatalf("代表 %d 要隐藏时露出 %v（计数按 %v），应换成同一作品的来源 2", rep, got, reps)
 	}
-	if m := a.statShown(rep, func(*manga) bool { return false }); m != nil {
-		t.Errorf("都要隐藏时仍露出了 %d", m.id)
+	if top := sum.Top[0]; a.statShown(top.Manga, top.Sources, hidden) == nil {
+		t.Errorf("读得最多里两个来源都读过，应换成来源 2 露出")
+	}
+	// 来源 2 几个月前读过，这周和近 30 天只在要隐藏的 1 上读：不借 2 露出
+	sum = summarize(a.now.AddDate(0, -3, 0))
+	if got, _ := shownAll(sum.WeekWorks, func(id int) []int { return sum.WeekSources[id] }); len(got) != 0 {
+		t.Errorf("本周只读了要隐藏的来源，仍露出了 %v", got)
+	}
+	if top := sum.Top[0]; a.statShown(top.Manga, top.Sources, hidden) != nil {
+		t.Errorf("近 %d 天只读了要隐藏的来源，读得最多仍露出了作品", home.TopDays)
 	}
 }
 
@@ -172,3 +195,4 @@ func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 		t.Errorf("解除关联后本周作品 %v，作废的个人分组不该再把两个来源合成一部", sum.WeekWorks)
 	}
 }
+
