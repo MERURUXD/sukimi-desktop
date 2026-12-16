@@ -394,9 +394,10 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}
 	if err := st.Record(p, true); err != nil {
-		a.progressFailed(err)
+		a.progressFailed(w, err)
 		return
 	}
+	a.progressSaved(w.Chapter)
 	ds := a.liveDetails()
 	if a.off != nil && a.off.open != nil && !slices.Contains(ds, a.off.open) {
 		ds = append(ds, a.off.open)

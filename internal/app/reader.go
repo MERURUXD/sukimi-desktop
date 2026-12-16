@@ -150,6 +150,7 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
+	unsaved       unsavedProgress
 	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
 	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
 	// （往后翻、长条末尾块的「继续读」），离开了末尾就作废（stillPushed）

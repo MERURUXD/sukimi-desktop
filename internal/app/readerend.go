@@ -36,7 +36,7 @@ type readerEnd struct {
 // 完成界面开着时写成的跟着变。
 type endSummary struct {
 	title  endTitle
-	read   int  // 读过的话数，刚读完的这一话算上
+	read   int  // 读过的话数，刚读完的这一话算上（还在写），没写成的（unsaved）不算
 	unread int  // 没读的话数，图源上已经没有的不算
 	first  step // 第一话没读的
 }
@@ -47,7 +47,7 @@ func (r *reader) endOf(last step) endSummary {
 	for _, vs := range r.workChapters(last) {
 		there := slices.IndexFunc(vs, func(s step) bool { return !s.chapter().missing })
 		switch {
-		case slices.ContainsFunc(vs, func(s step) bool { return s == last || s.chapter().read }):
+		case slices.ContainsFunc(vs, func(s step) bool { return s == last && !r.unsaved.has(s.id) || s.chapter().read }):
 			e.read++
 		case there < 0:
 			// 各版本在图源上都已经没有了：不算没读
@@ -500,6 +500,17 @@ func (a *app) endView(e *readerEnd) {
 						kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
 							OnClick(act(func() { a.readEnd(s.first) }))
 					})
+				})
+				// 顶栏收着，进度没写成在这里说
+				ui.DynamicOn(live(func() string {
+					if len(r.unsaved.writes) == 0 {
+						return ""
+					}
+					return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
+				}), func(msg string) {
+					if msg != "" {
+						problemLine(msg, act(a.retryProgress))
+					}
 				})
 				ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
 					kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))

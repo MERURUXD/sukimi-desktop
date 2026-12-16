@@ -37,6 +37,7 @@ func (a *app) progress() *progress.Syncer {
 				st := a.offStore()
 				switch {
 				case err == nil:
+					a.progressSaved(w.Chapter)
 					at := a.now.Unix()
 					a.saved(res.(backend.Unread), []int{w.Chapter}, func(c *chapter) {
 						c.lastPage, c.lastReadAt = w.Page, at
@@ -57,7 +58,7 @@ func (a *app) progress() *progress.Syncer {
 					// 本机副本写服务端失败时先记离线进度，待连上后回传
 					a.keepProgress(st, w)
 				default:
-					a.progressFailed(err)
+					a.progressFailed(w, err)
 				}
 			}
 			// 等待退出时，期间新记下的进度（如衔接下一话后产生的）也立即冲洗；失败也推进退出，避免干等超时
@@ -74,13 +75,60 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
-func (a *app) progressFailed(err error) {
+// progressFailed 是 w 没写成（服务端没写成，本机也没存下）：阅读器开着时在顶栏说，也记下来留给完成界面
+// （unsavedProgress）；关着时在底部提示。
+func (a *app) progressFailed(w progress.Write, err error) {
 	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
-	if a.reader != nil {
-		a.reader.notice = msg
-	} else {
-		a.fail(msg)
+	if r := a.reader; r != nil {
+		r.notice = msg
+		r.unsaved.add(w, err)
+		return
 	}
+	a.fail(msg)
+}
+
+// progressSaved 是这一话的进度写成了（服务端，或本机副本）：之前没写成的作废。
+func (a *app) progressSaved(chapter int) {
+	if r := a.reader; r != nil {
+		r.unsaved.drop(chapter)
+	}
+}
+
+// unsavedProgress 是这次阅读里没写成的进度，每话留一条（合并同 Syncer），那一话后来写成了就去掉。顶栏上的报错
+// 一翻页就清掉，完成界面又盖住了顶栏：完成界面据此说进度没保存、给重试，没写成的那一话也不算读过。
+type unsavedProgress struct {
+	writes []progress.Write
+	err    error // 最近一次没写成的原因
+}
+
+func (u *unsavedProgress) add(w progress.Write, err error) {
+	u.err = err
+	for i := range u.writes {
+		if q := &u.writes[i]; q.Chapter == w.Chapter {
+			q.Page, q.Read = w.Page, q.Read || w.Read
+			return
+		}
+	}
+	u.writes = append(u.writes, w)
+}
+
+func (u *unsavedProgress) drop(chapter int) {
+	u.writes = slices.DeleteFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+}
+
+func (u *unsavedProgress) has(chapter int) bool {
+	return slices.ContainsFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+}
+
+// retryProgress 把没写成的进度再写一次；又没写成的照旧记回来。
+func (a *app) retryProgress() {
+	r, sync := a.reader, a.progress()
+	ws := r.unsaved.writes
+	r.unsaved = unsavedProgress{}
+	for _, w := range ws {
+		sync.Set(w)
+	}
+	sync.Flush()
 }
 
 type progressManga struct {

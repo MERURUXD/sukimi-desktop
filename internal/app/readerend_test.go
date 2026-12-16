@@ -220,6 +220,33 @@ func TestFinishFollowsProgressWrites(t *testing.T) {
 	})
 }
 
+// 读完最后一话进了完成界面，那一话的进度没写成（服务端回错、本机也没存）：顶栏收着，完成界面上说进度保存失败、
+// 给重试，没写成的那一话不算读过；重试写成了就不再说，算上它。
+func TestFinishSaysProgressNotSaved(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	ch3 := apitest.ChapterID(2, 3)
+	c := h.fake.ChapterState(ch3)
+	c.Read, c.LastPage = false, 0
+	h.fake.SetChapter(ch3, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	r := h.a.reader
+	h.fake.SetFailWrites(true)
+	h.pageDown(3)
+	failed := zh.ReaderProgressSaveFailed("")
+	h.until("完成界面说进度没保存，第 3 话不算读过", func() bool {
+		return r.end != nil && h.tt.HasText(failed) && h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1))
+	})
+	h.fake.SetFailWrites(false)
+	h.click(zh.CommonRetry())
+	h.until("重试写成了，算上第 3 话", func() bool {
+		return !h.tt.HasText(failed) && h.tt.HasText(zh.ReaderEndSeries()) && h.fake.ChapterState(ch3).Read
+	})
+}
+
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
 func TestFinishReadsFirstUnread(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
