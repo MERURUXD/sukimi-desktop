@@ -183,7 +183,12 @@ func (a *app) endState(last step) endSure {
 func (a *app) listNewer(from step) bool { return a.endState(from) == endNewer }
 
 // reachEnd 是翻过了最后一话的末页：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
+// 分页的末页要算读到了（atEnd，同进度）：双页、拆页时末页还在载，宽窄未定，载完可能独占一屏或拆开，这一下不算。
+// 长条翻到这里已经到了底。
 func (a *app) reachEnd(last step) {
+	if r := a.reader; r.mode != "strip" && !r.atEnd() {
+		return
+	}
 	switch a.endState(last) {
 	case endKnown:
 		a.finish(last)

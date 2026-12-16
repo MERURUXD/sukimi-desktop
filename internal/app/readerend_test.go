@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -426,4 +427,56 @@ func TestStripPullOpensFinish(t *testing.T) {
 	h.until("拉够了打开完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
 	h.tt.Scroll(at, 0, -40)
 	h.until("往上滚回到最后一页", func() bool { return r.end == nil && !h.tt.HasText(zh.ReaderEndSeries()) })
+}
+
+// 双页的最后一屏里末页还在载：宽窄未定，这一屏不一定是最后一屏，翻过去不算读到了头；载完是跨页大图就独占一屏，
+// 翻到它再往后才进完成界面。宽页拆两半时同样：末页还在载时翻过去不算，载完先看前一半、后一半。
+func TestFinishWaitsForLastPageSize(t *testing.T) {
+	for _, layout := range []string{"double", "split"} {
+		t.Run(layout, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 3, 4
+			wide, open := twoTonePNG(t), make(chan struct{})
+			var once sync.Once
+			release := func() { once.Do(func() { close(open) }) }
+			t.Cleanup(release)
+			h.fake.PageImage = func(_, n int) []byte {
+				if n != 3 {
+					return nil
+				}
+				<-open
+				return wide
+			}
+			h.a.cfg.Reading, h.a.cfg.ReaderOffset, h.a.cfg.ReaderSplit = "ltr", "off", layout == "split"
+			h.connect()
+			h.openReader("虚构作品 2", "第 3 话")
+			h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+			r := h.a.reader
+			if layout == "double" {
+				act(func() { h.a.setDouble(true) })()
+				h.until("双页", func() bool { return r.double() })
+				h.pageDown(1)
+				h.until("最后一屏，末页还在载", func() bool { return h.reading("第 3 话", 3) && slices.Contains(r.spread(), 3) })
+			} else {
+				h.pageDown(3)
+				h.until("末页还在载", func() bool { return h.reading("第 3 话", 4) })
+			}
+			h.until("核对完章节列表", func() bool { return h.a.endState(r.path[0]) == endKnown })
+			h.pageDown(1)
+			h.settle()
+			if r.end != nil {
+				t.Fatal("末页还在载、宽窄未定时翻过去就进了完成界面")
+			}
+			release()
+			h.until("末页载完", func() bool { return r.pages[3].orig != 0 })
+			h.pageDown(1)
+			if layout == "double" {
+				h.until("跨页大图独占一屏", func() bool { return h.reading("第 3 话", 4) && len(r.spread()) == 1 && r.end == nil })
+			} else {
+				h.until("拆开的末页到了后一半", func() bool { return h.reading("第 3 话", 4) && r.half == 1 && r.end == nil })
+			}
+			h.pageDown(1)
+			h.until("看完末页再往后，进完成界面", func() bool { return r.end != nil })
+		})
+	}
 }
