@@ -196,3 +196,18 @@ func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 	}
 }
 
+// 个人分组作废、重新取的路上：不在书库的条目没有作品卡可看，仍按留着的分组归到作品，
+// 不让没动过的作品在统计页拆成几个来源、又和服务端按作品排的时长对不上。
+func TestStatsWorkKeyKeepsStaleGroupOutsideLibrary(t *testing.T) {
+	a := nsfwWorkFixture()
+	a.mangas = []*manga{{id: 1}}
+	other := &backend.WorkMarkGroup{Work: backend.Work{ID: 7, PrimaryMangaID: 3, MangaIDs: []int{3, 4}}, Values: map[string]string{}}
+	split := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
+	a.marks.personal = personalMarkState{groups: map[int]*backend.WorkMarkGroup{1: split, 2: split, 3: other, 4: other}}
+	if k := a.statsWorkKey(3); k != 7 {
+		t.Errorf("不在书库的条目归到 %d，应仍按留着的分组归到作品 7", k)
+	}
+	if k := a.statsWorkKey(1); k != -1 {
+		t.Errorf("书库里的条目不在作品卡上，归到 %d，应按没分组算", k)
+	}
+}
