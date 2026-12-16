@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -253,11 +254,14 @@ func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 type accountsBackup struct {
 	suwayomi.ValidatedBackup
 	accounts []int
+	missing  []backend.MissingBackupSource
 }
 
 func (b accountsBackup) MetaAccounts() []int { return b.accounts }
 
-// 备份里有好几个 Suwayomi 账号的页书签：确认框让选认领哪个账号，默认都不导入；
+func (b accountsBackup) MissingSources() []backend.MissingBackupSource { return b.missing }
+
+// 备份里有好几个 Suwayomi 账号的页书签：确认框让选认领哪个账号，默认都不认领；
 // 选了就记进这次恢复的选项。只有一个账号时不问。恢复完再说没认领的页书签。
 func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
@@ -278,7 +282,7 @@ func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	})()
 	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) })
 	if !h.tt.HasText(zh.SettingsRestoreBookmarkAccountNone()) {
-		t.Fatalf("默认应是都不导入：%q", h.tt.Texts())
+		t.Fatalf("默认应是都不认领：%q", h.tt.Texts())
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountNone()), zh.SettingsRestoreBookmarkAccountOption("7"))
 	if a := b.opts.SuwayomiAccount; a == nil || *a != 7 || b.restoring {
@@ -286,7 +290,7 @@ func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountOption("7")), zh.SettingsRestoreBookmarkAccountNone())
 	if b.opts.SuwayomiAccount != nil {
-		t.Fatalf("改回都不导入后选项 %+v", b.opts)
+		t.Fatalf("改回都不认领后选项 %+v", b.opts)
 	}
 	act(func() { b.sheet = false; b.dropValidated() })()
 
@@ -296,6 +300,92 @@ func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	})()
 	h.until("恢复完的说明", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarksUnclaimed(2)) })
 }
+
+// 缺的源很多、窗口矮到最小高度时，认领账号的下拉和「开始恢复」仍在窗口里点得到。
+func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	h.tt.Resize(float32(testerW), 480)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	var miss []backend.MissingBackupSource
+	for i := range 80 {
+		miss = append(miss, backend.MissingBackupSource{ID: strconv.Itoa(i), Name: "虚构图源 " + strconv.Itoa(i)})
+	}
+	act(func() {
+		b.validated, b.sheet, b.opts = accountsBackup{accounts: []int{0, 7}, missing: miss}, true, backend.RestoreOptions{}
+	})()
+	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.settle()
+	for _, name := range []string{
+		zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountNone()),
+		zh.SettingsRestoreStart(),
+	} {
+		var found bool
+		for _, n := range h.tt.AccessAll() {
+			if n.Name == name {
+				found = true
+				if n.Bounds.H <= 0 || n.Bounds.Y < 0 || n.Bounds.Y+n.Bounds.H > 480 {
+					t.Fatalf("「%s」在窗口外：%+v", name, n.Bounds)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("恢复对话框里找不到「%s」", name)
+		}
+	}
+}
+
+// 离开备份这一栏后恢复才完成：页书签没认领的说明用提示条说，不只留在看不到的栏里。
+func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+	b.ctrl.client = unclaimedBackups{b.ctrl.client}
+	note := zh.SettingsRestoreBookmarksUnclaimed(2)
+
+	// 提示条交给窗口后也是界面文字：栏开着时只有栏里那一行
+	shown := func() int {
+		n := 0
+		for _, x := range h.tt.Texts() {
+			if x == note {
+				n++
+			}
+		}
+		return n
+	}
+	finish := func(when string) {
+		t.Helper()
+		act(func() { b.bookmarkNote, b.notice = nil, nil })()
+		b.restoring = true
+		h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+		h.until(when+"恢复完", func() bool { return !b.restoring })
+		h.settle()
+	}
+
+	finish("栏开着")
+	if b.bookmarkNote == nil || shown() != 1 {
+		t.Fatalf("备份栏开着：说明 %v，界面上出现 %d 次", b.bookmarkNote != nil, shown())
+	}
+
+	openSettingsTab(h, "library")
+	h.until("换到别的栏", func() bool { return shown() == 0 })
+	finish("离开后")
+	if shown() != 1 {
+		t.Fatal("离开备份栏后恢复完，页书签没认领的事没用提示条说")
+	}
+}
+
+type unclaimedBackups struct{ backend.Backups }
+
+func (unclaimedBackups) RestoreStatus(context.Context, backend.RestoreJob) (backend.RestoreStatus, error) {
+	return backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}, nil
+}
+
+type fakeRestoreJob struct{}
+
+func (fakeRestoreJob) ID() string { return "fake" }
 
 func TestRestoreBookmarkNote(t *testing.T) {
 	seven := 7

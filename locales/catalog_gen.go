@@ -35231,13 +35231,13 @@ func (msgs Messages) SettingsRestoreBookmarkAccount() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarkAccount", nil)
 }
 
-// SettingsRestoreBookmarkAccountHint says "备份里有多个 Suwayomi 账号的页书签，只有选中账号的会成为你的书签"
+// SettingsRestoreBookmarkAccountHint says "备份里有多个 Suwayomi …"
 // in the language the app shows.
 func SettingsRestoreBookmarkAccountHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsRestoreBookmarkAccountHint() })
 }
 
-// SettingsRestoreBookmarkAccountHint says "备份里有多个 Suwayomi 账号的页书签，只有选中账号的会成为你的书签"
+// SettingsRestoreBookmarkAccountHint says "备份里有多个 Suwayomi …"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreBookmarkAccountHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarkAccountHint", nil)
@@ -35255,37 +35255,37 @@ func (msgs Messages) SettingsRestoreBookmarkAccountOption(id string) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarkAccountOption", map[string]any{"id": id})
 }
 
-// SettingsRestoreBookmarkAccountNone says "都不导入"
+// SettingsRestoreBookmarkAccountNone says "都不认领"
 // in the language the app shows.
 func SettingsRestoreBookmarkAccountNone() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsRestoreBookmarkAccountNone() })
 }
 
-// SettingsRestoreBookmarkAccountNone says "都不导入"
+// SettingsRestoreBookmarkAccountNone says "都不认领"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreBookmarkAccountNone() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarkAccountNone", nil)
 }
 
-// SettingsRestoreBookmarksUnclaimed says "备份里 {count, plural, other {# 个 Suwayomi 账号}}…"
+// SettingsRestoreBookmarksUnclaimed says "备份里 {count, plural, other {# 个 Suwayomi 账号}}的页书签没有成为你的书签，仍按原账号留在 …"
 // in the language the app shows.
 func SettingsRestoreBookmarksUnclaimed(count int) string {
 	return i18n.Say(func(l string) string { return In(l).SettingsRestoreBookmarksUnclaimed(count) })
 }
 
-// SettingsRestoreBookmarksUnclaimed says "备份里 {count, plural, other {# 个 Suwayomi 账号}}…"
+// SettingsRestoreBookmarksUnclaimed says "备份里 {count, plural, other {# 个 Suwayomi 账号}}的页书签没有成为你的书签，仍按原账号留在 …"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreBookmarksUnclaimed(count int) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarksUnclaimed", map[string]any{"count": count})
 }
 
-// SettingsRestoreBookmarksAccountMissing says "备份里没有 Suwayomi 账号 {id} 的页书签，其他账号的页书签没有导入"
+// SettingsRestoreBookmarksAccountMissing says "备份里没有 Suwayomi 账号 {id} …"
 // in the language the app shows.
 func SettingsRestoreBookmarksAccountMissing(id string) string {
 	return i18n.Say(func(l string) string { return In(l).SettingsRestoreBookmarksAccountMissing(id) })
 }
 
-// SettingsRestoreBookmarksAccountMissing says "备份里没有 Suwayomi 账号 {id} 的页书签，其他账号的页书签没有导入"
+// SettingsRestoreBookmarksAccountMissing says "备份里没有 Suwayomi 账号 {id} …"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreBookmarksAccountMissing(id string) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarksAccountMissing", map[string]any{"id": id})

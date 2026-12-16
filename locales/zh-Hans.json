@@ -4278,9 +4278,9 @@
   "touchBarEnhanceAI": "AI",
   "touchBarScrubPage": "{page} / {total}",
   "settingsRestoreBookmarkAccount": "页书签取自",
-  "settingsRestoreBookmarkAccountHint": "备份里有多个 Suwayomi 账号的页书签，只有选中账号的会成为你的书签",
+  "settingsRestoreBookmarkAccountHint": "备份里有多个 Suwayomi 账号的页书签，只有选中账号的会成为你的书签。其余的仍按原账号留在 Shiki 里，之后导出的备份也会带上",
   "settingsRestoreBookmarkAccountOption": "Suwayomi 账号 {id}",
-  "settingsRestoreBookmarkAccountNone": "都不导入",
-  "settingsRestoreBookmarksUnclaimed": "备份里 {count, plural, other {# 个 Suwayomi 账号}}的页书签没有导入。要导入，再从这份备份恢复一次并选择账号",
-  "settingsRestoreBookmarksAccountMissing": "备份里没有 Suwayomi 账号 {id} 的页书签，其他账号的页书签没有导入"
+  "settingsRestoreBookmarkAccountNone": "都不认领",
+  "settingsRestoreBookmarksUnclaimed": "备份里 {count, plural, other {# 个 Suwayomi 账号}}的页书签没有成为你的书签，仍按原账号留在 Shiki 里。要认领，再从这份备份恢复一次并选择账号",
+  "settingsRestoreBookmarksAccountMissing": "备份里没有 Suwayomi 账号 {id} 的页书签。其他账号的页书签没有成为你的书签，仍按原账号留在 Shiki 里"
 }

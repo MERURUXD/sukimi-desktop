@@ -307,6 +307,10 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
 				}
 				s.bookmarkNote = restoreBookmarkNote(st, s.restoredAccount)
+				// 离开备份这一栏后才恢复完，栏里的那行看不到，用提示条说
+				if note := s.bookmarkNote; note != nil && !a.backupTabShown() {
+					a.say(note(a.messages()))
+				}
 				a.loadLibrary()
 				if carry != nil {
 					a.carryMarks(carry)
@@ -318,6 +322,11 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 			}
 		}
 	})
+}
+
+// backupTabShown：设置里正显示着备份这一栏（不经 shownSettingsTab：那会让分栏表的初始化绕回自己）。
+func (a *app) backupTabShown() bool {
+	return a.section == sectionSettings && a.settingsTab == "backup"
 }
 
 // restoreBookmarkNote 说备份里按账号存的页书签没有成为自己的：没选账号而备份里有好几个，
@@ -577,6 +586,9 @@ func (a *app) backupSettingsView() {
 	})
 }
 
+// missingSourcesMaxH 是恢复面板里缺失源列表的最大高度：三行标签。
+const missingSourcesMaxH = 26*3 + 6*2
+
 func (a *app) restoreSheet(s *backupView) {
 	c := ui.Current()
 	ui.Show(live(func() bool { return s.sheet && s.validated != nil }), func() {
@@ -593,16 +605,19 @@ func (a *app) restoreSheet(s *backupView) {
 			settingHint(m.SettingsRestoreMergeHint())
 			if miss := v.MissingSources(); len(miss) > 0 {
 				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
-				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
-					for _, ms := range miss {
-						name := ms.Name
-						if name == "" {
-							name = ms.ID
+				// 缺的源可能很多：限高可滚，窗口矮时下面的账号选择和按钮仍在面板里
+				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
+						for _, ms := range miss {
+							name := ms.Name
+							if name == "" {
+								name = ms.ID
+							}
+							ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+								ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
+							})
 						}
-						ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
-							ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
-						})
-					}
+					})
 				})
 			}
 			if miss := v.MissingTrackers(); len(miss) > 0 {
