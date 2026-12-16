@@ -140,6 +140,17 @@ func TestMovingToNextChapterMarksCurrentRead(t *testing.T) {
 	}
 }
 
+// 末页的进度（带已读）没写成，往回翻一页：这一页的进度带上已读，同末页写成了再往回翻的结果一样。
+func TestUnsavedReadCarriesIntoLaterWrite(t *testing.T) {
+	h, ch3 := readLastChapter(t)
+	h.fake.SetFailWrites(true)
+	h.pageDown(2)
+	h.until("末页的进度没写成", func() bool { return h.tt.HasText(zh.ReaderProgressSaveFailed("")) })
+	h.fake.SetFailWrites(false)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("第 2 页写成了，带上已读", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 1 })
+}
+
 func TestProgressFailureIsShown(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.fake.SetFailWrites(true)

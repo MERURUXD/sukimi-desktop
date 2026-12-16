@@ -307,8 +307,8 @@ func TestReaderRoutePartialDoesNotGuess(t *testing.T) {
 	u.until("同一来源的第 10 话照读", func() bool { return u.reading(0, "第10话", 1) })
 	u.readThrough()
 	u.until("说没法确认", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) })
-	if u.tt.HasText(zh.ReaderLastChapter()) || !u.reading(0, "第10话", routePages) {
-		t.Fatal("有来源没取到时不该说最后一话，也不该换话")
+	if u.a.reader.end != nil || u.tt.HasText(zh.ReaderLastChapter()) || !u.reading(0, "第10话", routePages) {
+		t.Fatal("有来源没取到时不该说读到了最后一话，也不该换话")
 	}
 }
 
@@ -324,7 +324,7 @@ func TestReaderRouteSingleSourceUnchanged(t *testing.T) {
 	u.click(zh.ReaderNextChapter())
 	u.until("第 2 话", func() bool { return u.reading(0, "第2话", 1) })
 	u.readThrough()
-	u.until("最后一话", func() bool { return u.tt.HasText(zh.ReaderLastChapter()) })
+	u.until("读完最后一话进完成界面", func() bool { return u.a.reader.end != nil && u.tt.HasText(zh.ReaderEndLast()) })
 }
 
 // 长条：预取把 B 的第 11 话接在 A 的第 10 话后面，还没读到时不提示；滚进去才算换了来源。

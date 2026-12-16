@@ -208,17 +208,21 @@ func cycleOption(opts []option, cur string) string {
 
 // 背景上的文字色：选了黑、深灰时浅色外观下也用浅字，白底时用深字。
 func readerInk(t *ui.Theme, bg string) (ink, muted s.Color) {
-	dark := t.Dark
-	switch bg {
-	case "black", "gray":
-		dark = true
-	case "white":
-		dark = false
-	}
-	if dark {
+	if readerDark(t, bg) {
 		return s.RGBA(255, 255, 255, 0.92), s.RGBA(255, 255, 255, 0.6)
 	}
 	return s.RGBA(0, 0, 0, 0.88), s.RGBA(0, 0, 0, 0.55)
+}
+
+// readerDark 说阅读背景是深色：选了黑、灰就是，选了白就不是，否则跟主题。
+func readerDark(t *ui.Theme, bg string) bool {
+	switch bg {
+	case "black", "gray":
+		return true
+	case "white":
+		return false
+	}
+	return t.Dark
 }
 
 func readerBackground(t *ui.Theme, bg string) s.Color {

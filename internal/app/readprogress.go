@@ -37,6 +37,7 @@ func (a *app) progress() *progress.Syncer {
 				st := a.offStore()
 				switch {
 				case err == nil:
+					a.progressSaved(w.Chapter)
 					at := a.now.Unix()
 					a.saved(res.(backend.Unread), []int{w.Chapter}, func(c *chapter) {
 						c.lastPage, c.lastReadAt = w.Page, at
@@ -57,7 +58,7 @@ func (a *app) progress() *progress.Syncer {
 					// 本机副本写服务端失败时先记离线进度，待连上后回传
 					a.keepProgress(st, w)
 				default:
-					a.progressFailed(err)
+					a.progressFailed(w, err)
 				}
 			}
 			// 等待退出时，期间新记下的进度（如衔接下一话后产生的）也立即冲洗；失败也推进退出，避免干等超时
@@ -74,13 +75,72 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
-func (a *app) progressFailed(err error) {
-	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
-	if a.reader != nil {
-		a.reader.notice = msg
-	} else {
-		a.fail(msg)
+// progressFailed 是 w 没写成（服务端没写成，本机也没存下）。这一话之后又记了进度、还没发出时，w 已经过时：已读并过去，
+// 成败等那一次再说。否则阅读器开着时在顶栏说，也记下来留给完成界面（unsavedProgress）；关着时在底部提示。
+func (a *app) progressFailed(w progress.Write, err error) {
+	if a.progress().Absorb(w) {
+		return
 	}
+	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
+	if r := a.reader; r != nil {
+		r.notice = msg
+		r.unsaved.add(w, err)
+		return
+	}
+	a.fail(msg)
+}
+
+// progressSaved 是这一话的进度写成了（服务端，或本机副本）：之前没写成的作废。
+func (a *app) progressSaved(chapter int) {
+	if r := a.reader; r != nil {
+		r.unsaved.take(chapter)
+	}
+}
+
+// setProgress 把这一话最新的进度 w 交给 Syncer：之前没写成的就此过时，不再留着重试，它的已读并进 w（只增不减）。
+func (a *app) setProgress(w progress.Write) {
+	if old, ok := a.reader.unsaved.take(w.Chapter); ok {
+		w.Read = w.Read || old.Read
+	}
+	a.progress().Set(w)
+}
+
+// unsavedProgress 是这次阅读里没写成的进度，每话至多一条，是那一话最新的进度：这一话又记了进度（setProgress）、
+// 写成了就去掉，没写成的那次之后已记了新的也不留（progressFailed），所以 Syncer 里没有这一话的写入。顶栏上的报错
+// 一翻页就清掉，完成界面又盖住了顶栏：完成界面据此说进度没保存、给重试，没写成的那一话也不算读过。
+type unsavedProgress struct {
+	writes []progress.Write
+	err    error // 最近一次没写成的原因
+}
+
+func (u *unsavedProgress) add(w progress.Write, err error) {
+	u.err = err
+	u.writes = append(u.writes, w)
+}
+
+func (u *unsavedProgress) take(chapter int) (progress.Write, bool) {
+	i := slices.IndexFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+	if i < 0 {
+		return progress.Write{}, false
+	}
+	w := u.writes[i]
+	u.writes = slices.Delete(u.writes, i, i+1)
+	return w, true
+}
+
+func (u *unsavedProgress) has(chapter int) bool {
+	return slices.ContainsFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
+}
+
+// retryProgress 把没写成的进度原样再写一次（都是各话最新的，Syncer 里没有更新的）；又没写成的照旧记回来。
+func (a *app) retryProgress() {
+	r, sync := a.reader, a.progress()
+	ws := r.unsaved.writes
+	r.unsaved = unsavedProgress{}
+	for _, w := range ws {
+		sync.Set(w)
+	}
+	sync.Flush()
 }
 
 type progressManga struct {
@@ -192,12 +252,13 @@ func (a *app) readerDetail() *detail {
 }
 
 // trackProgress 在位置或排版变了时记进度；input 为假时是图载完这类不是人动的变化，阅读会话不当它是操作。
+// 完成界面盖着页面时不记：底下的长条随窗口重排、图载完挪了可见的页，都不是人在页上读（进去前已记到末页，finish）。
 func (a *app) trackProgress(input bool) {
 	a.readingSeen(input)
-	if a.libraryWriting {
+	r := a.reader
+	if a.libraryWriting || r.end != nil {
 		return
 	}
-	r := a.reader
 	p := r.pages[r.index]
 	if s := r.stepOf(p); s != r.cur {
 		if r.cur.d != nil {
@@ -224,13 +285,20 @@ func (a *app) trackProgress(input bool) {
 		sync.Clear(ch.id)
 		return
 	}
+	// 跨话的胶囊和长条的分隔说「已读完」认的就是这里：读到末页、进度也按读完记的才算
+	if at.end {
+		if r.ended == nil {
+			r.ended = map[step]bool{}
+		}
+		r.ended[r.cur] = true
+	}
 	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, at.end)
 	if !ok {
 		sync.Clear(ch.id)
 		return
 	}
 	w.Chapter = ch.id
-	sync.Set(w)
+	a.setProgress(w)
 }
 
 type spot struct {
@@ -276,7 +344,7 @@ func (a *app) leaveChapter(from, to step) {
 	forward := r.ahead(from, to) && from != r.unfinished
 	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, forward, r.curTotal-1); ok {
 		w.Chapter = from.id
-		sync.Set(w)
+		a.setProgress(w)
 	}
 	sync.Flush()
 }

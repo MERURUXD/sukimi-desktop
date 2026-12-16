@@ -1382,7 +1382,6 @@
   "readerDirectionLTR": "Left to right",
   "readerDirectionRTL": "Right to left",
   "readerDoublePage": "Two-page view",
-  "readerEndNotice": "You reached the end of this chapter. Press ] for the next chapter.",
   "readerEnhance": "Image enhancement",
   "readerEnhanceAuto": "Automatic",
   "readerEnhanceHint": "Hold O to preview the original",
@@ -3079,5 +3078,77 @@
   "settingsRestoreBookmarkAccountOption": "Suwayomi account {id}",
   "settingsRestoreBookmarkAccountNone": "Don’t claim any",
   "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup didn’t become yours and stay in Shiki under their original accounts. To claim them, restore this backup again and choose an account.",
-  "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts."
+  "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts.",
+  "@readerCrossFinished": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFinished": "Finished {chapter}",
+  "@readerCrossFrom": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFrom": "· from {source}",
+  "readerCrossBack": "Back to",
+  "readerCrossLoading": "Loading",
+  "@readerCrossFailed": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFailed": "Couldn't load {chapter}",
+  "@readerCrossContinue": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossContinue": "Continue to {chapter}",
+  "readerCrossContinueAny": "Continue",
+  "readerCrossExit": "Exit Reader",
+  "readerBackToDetail": "Back to Details",
+  "readerEndCaughtUp": "All caught up",
+  "readerEndSeries": "Finished the series",
+  "readerEndFinal": "Finished the final chapter",
+  "readerEndLast": "Reached the last chapter",
+  "@readerEndStats": {
+    "placeholders": {
+      "chapters": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndStats": "{chapters, plural, one {# chapter} other {# chapters}} read · {time} in total",
+  "@readerEndUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerEndUnread": "{count, plural, one {# chapter} other {# chapters}} left unread",
+  "@readerEndRead": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndRead": "Read {chapter}",
+  "readerEndChecking": "Checking for the next chapter",
+  "readerEndUnsure": "The chapter list may be out of date, so there may be more chapters",
+  "readerEndPull": "Keep pulling",
+  "labIconNameBooks": "Books"
 }

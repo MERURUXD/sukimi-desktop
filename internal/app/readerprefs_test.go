@@ -89,12 +89,12 @@ func TestAutoNextOffStopsAtChapterEnd(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	for range 4 {
+	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 		h.tt.Frame()
 	}
-	h.until("停在末页并提示", func() bool {
-		return h.at("第 1 话", "3 / 3") && h.tt.HasText(h.a.messages().ReaderEndNotice())
+	h.until("停在末页并给继续读", func() bool {
+		return h.at("第 1 话", "3 / 3") && h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
 	})
 	h.tt.Key(0, ui.KeyBracketRight)
 	h.until("] 进下一话", func() bool { return h.at("第 2 话", "1 / 3") })

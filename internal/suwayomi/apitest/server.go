@@ -542,6 +542,10 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(`{"libraryUpdateStatus":` + f.job.json() + `}`)
 	case "ChapterPages":
+		if f.failOps["ChapterPages"] {
+			fail("chapter unavailable")
+			return
+		}
 		id := int(req.Variables["chapterId"].(float64))
 		var pages []string
 		for i := range f.Pages {

@@ -68,6 +68,11 @@ type unifiedHarness struct {
 	// 取作品摘要配图源名不列：核对读得了时，读者有空在这之间动别的
 	slowPlugins time.Duration
 	slowLists   atomic.Int32
+	// holdWorks 非空时查作品归属（GET /api/v1/works?mangaId=）等它关上再回；failWorks 为真时回错
+	holdWorks chan struct{}
+	failWorks bool
+	// holdMembers 非空时取成员的章节等它关上再回，fetches 照样在到达时就记上
+	holdMembers chan struct{}
 	pages       atomic.Bool  // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
 	fetches     atomic.Int64 // 取过几次成员的章节（GET /api/v1/manga/<id>）
 }
@@ -98,17 +103,37 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	inner := s.Shiki.Handler()
 	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.mu.Lock()
-		stop := false
+		stop, member := false, false
 		var wait time.Duration
 		for _, id := range u.ids {
 			if r.Method == http.MethodGet && r.URL.Path == "/api/v1/manga/"+strconv.Itoa(id) {
 				u.fetches.Add(1)
+				member = true
 				stop = stop || u.blocked[id]
 				wait = max(wait, u.slow[id])
 			}
 		}
+		lookup := r.Method == http.MethodGet && r.URL.Path == "/api/v1/works" && r.URL.Query().Has("mangaId")
+		var hold chan struct{}
+		switch {
+		case lookup:
+			hold = u.holdWorks
+		case member:
+			hold = u.holdMembers
+		}
 		u.mu.Unlock()
 		time.Sleep(wait)
+		if hold != nil {
+			select {
+			case <-hold:
+			case <-r.Context().Done():
+			}
+		}
+		if lookup {
+			u.mu.Lock()
+			stop = u.failWorks
+			u.mu.Unlock()
+		}
 		if stop {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)

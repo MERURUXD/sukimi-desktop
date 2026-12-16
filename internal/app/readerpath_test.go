@@ -66,7 +66,9 @@ func TestReaderPathFollowsSourceOrder(t *testing.T) {
 	h.click(zh.ReaderNextChapter())
 	h.until("下一话是第 3 话", func() bool { return h.at("第 3 话", "1 / 3") && idle() && slices.Equal(path(), []int{ch(3)}) })
 	turn(ui.KeyPageDown, 3)
-	h.until("最后一话往后翻提示到头", func() bool { return h.tt.HasText(zh.ReaderLastChapter()) && h.at("第 3 话", "3 / 3") })
+	h.until("最后一话往后翻进完成界面", func() bool { return r.end != nil && h.reading("第 3 话", 3) })
+	turn(ui.KeyPageUp, 1)
+	h.until("往回翻回到末页", func() bool { return r.end == nil && h.at("第 3 话", "3 / 3") })
 	h.click(zh.ReaderNextChapter())
 	h.tt.Frame()
 	if !h.at("第 3 话", "3 / 3") || !idle() || len(r.path) != 1 {

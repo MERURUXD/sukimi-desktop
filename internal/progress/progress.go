@@ -77,6 +77,21 @@ func (s *Syncer) Clear(chapter int) {
 	}
 }
 
+// Absorb 处理没写成的 w（在 Done 里调）：这一话之后又记了写入、还没发出（排着的或在等的）时 w 已经过时，它的已读
+// 并过去（只增不减），返回真；没有就返回假，w 仍是这一话最新的进度。在途的不改。
+func (s *Syncer) Absorb(w Write) bool {
+	found := false
+	if p := s.pending; p != nil && p.Chapter == w.Chapter {
+		p.Read, found = p.Read || w.Read, true
+	}
+	for i := range s.queue {
+		if q := &s.queue[i]; q.Chapter == w.Chapter && !(s.writing && i == 0) {
+			q.Read, found = q.Read || w.Read, true
+		}
+	}
+	return found
+}
+
 func (s *Syncer) Flush() {
 	s.stopTimer()
 	if s.pending == nil {

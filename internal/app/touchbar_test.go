@@ -104,6 +104,24 @@ func TestTouchBarPlacementSetting(t *testing.T) {
 	h.until("再打开就挂回整条", func() bool { return f.on() && f.last().Placement == touchbar.Full && h.a.cfg.ReaderTouchBar == "" })
 }
 
+// 完成界面开着时让出整条；还在路上的跳页、换话也不在它背后动页面。
+func TestTouchBarSuspendsForFinish(t *testing.T) {
+	h, f := touchBarHarness(t, "ltr")
+	r := h.a.reader
+	f.send(touchbar.Intent{Kind: touchbar.Chapter, Value: 1})
+	h.until("第 2 话", func() bool { return h.reading("第 2 话", 1) })
+	f.send(touchbar.Intent{Kind: touchbar.Chapter, Value: 1})
+	h.until("第 3 话", func() bool { return h.reading("第 3 话", 1) })
+	h.pageDown(3)
+	h.until("完成界面开着时让出整条", func() bool { return r.end != nil && f.last().Suspended })
+	f.send(touchbar.Intent{Kind: touchbar.Jump, Value: 1})
+	f.send(touchbar.Intent{Kind: touchbar.Chapter, Value: -1})
+	h.settle()
+	if r.end == nil || !h.reading("第 3 话", 3) {
+		t.Fatalf("完成界面背后换了页：完成界面 %v，第 %s 第 %d 页", r.end != nil, r.here().chapter().name, r.pages[r.index].num+1)
+	}
+}
+
 func TestTouchBarSuspendsForChapterSearch(t *testing.T) {
 	h, f := touchBarHarness(t, "rtl")
 	h.post(act(h.a.reader.openChapterMenu))

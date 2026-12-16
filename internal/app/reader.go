@@ -150,6 +150,24 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
+	unsaved       unsavedProgress
+	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
+	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
+	// （往后翻、长条末尾块的「继续读」），离开了末尾就作废（stillPushed）
+	cross    crossing
+	crossSeq uint64
+	ended    map[step]bool
+	miss     missed
+	pushed   bool
+	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
+	edgeEls map[pageKey]ui.Element
+	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远（末尾的圆圈跟着它转，
+	// 归零也要叫醒圆圈，所以是信号），pullAt 是最后一次拉的时刻
+	end    *readerEnd
+	pull   *ui.Signal[float32]
+	pullAt time.Time
+	// endAsked 是读到最后时向服务端核对的章节列表（confirmEnd），记着核对时它的 listed：之后又换上、合进过才算核对过
+	endAsked map[*detail]uint64
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        step
@@ -275,7 +293,7 @@ const (
 func (a *app) newReader(d *detail) *reader {
 	l := a.readerLayout(d)
 	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
-		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault}
+		fetching: map[step]int{}, zoom: 1, stripWidth: stripDefault, pull: ui.NewSignal(float32(0))}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.key(r.pages[i]) }
 	r.chList.Key = func(row int) any { return r.listed().chapters[r.chapterAt(row)].id }
@@ -549,15 +567,15 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if a.reader != r {
 				return
 			}
-			if err != nil {
-				r.notice = readerLoadMessage(a.messages(), err)
-				return
+			// 在取的胶囊由这次的结果接替；接不上、悄悄接在后面时就收起
+			if r.cross.kind == crossLoading && r.cross.to == s {
+				r.cross = crossing{}
 			}
-			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
+			// 取的途中可能换过话：结果只归发起时紧挨着的那个位置，取到、没取到都先认这一条。不然接上了读下去会跳过
+			// 中间的话，没取到的胶囊也会冒在别的话上
 			switch how {
 			case joinAppend, joinAppendGo:
-				// 等着的时候关了自动进下一话：长条不再接
-				if next, _ := r.after(r.path[len(r.path)-1]); next != s || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
+				if next, _ := r.after(r.path[len(r.path)-1]); next != s {
 					return
 				}
 			case joinPrepend:
@@ -565,10 +583,27 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					return
 				}
 			}
-			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
-			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
+			// 等的时候离开了末尾，翻过末页的那一下作废（stillPushed）：不再拽进下一话，只接上；没取到也只记下，
+			// 不在别的页上冒出胶囊，再翻过末页时照常再取
+			gone := how == joinAppendGo && !r.stillPushed()
+			if err != nil {
+				if gone {
+					how = joinAppend
+				}
+				a.crossFail(s, how, re, rerouting, err)
+				return
+			}
+			if r.miss.to == s {
+				r.miss = missed{}
+			}
+			// 等着的时候关了自动进下一话：长条不再接
+			if how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
+				return
+			}
+			if gone {
 				how = joinAppend
 			}
+			left := r.here()
 			switch how {
 			case joinAppend, joinAppendGo:
 				if how == joinAppendGo {
@@ -605,9 +640,19 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
 				}
 				r.notice = ""
+				r.pushed = false
+				r.end = nil // 取的途中翻进的完成界面接在原来的末页后面：换了页表就不算数
 				a.resetZoom()
 			}
-			if r.mode == "strip" && how >= joinPrepend {
+			switch how {
+			case joinAppendGo:
+				a.crossed(left, s, true)
+			case joinPrepend:
+				a.crossed(left, s, false)
+			case joinReplace:
+				a.cross(crossing{kind: crossJump, from: left, to: s})
+			}
+			if r.mode == "strip" && how != joinAppend {
 				r.list.ScrollTo(r.index, style.Start)
 			}
 			// 换话、往回翻进上一话是人要的跳转；悄悄接在后面的预取不算操作
@@ -672,11 +717,15 @@ func (a *app) readerShift(input bool) {
 	a.loadPages()
 	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
-	// 长条接上就会读进去，关了「读完自动进下一话」就不接
-	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok &&
+	// 长条接上就会读进去，关了「读完自动进下一话」就不接；没取到的等重试或翻到头再取
+	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok && r.miss.to != next &&
 		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(next.id)) {
 		a.fetchChapter(r, next, joinAppend)
 	}
+	if hi >= len(r.pages)-1 {
+		a.confirmEnd(false)
+	}
+	a.settleCross()
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress(input)
 }
@@ -885,33 +934,48 @@ func (a *app) turn(delta int) {
 	if r == nil {
 		return
 	}
+	// 完成界面接在最后一页后面：往回翻回到最后一页，往后没有了
+	if r.end != nil {
+		if delta < 0 {
+			a.unfinish()
+		}
+		return
+	}
 	r.notice, r.bookmarkError = "", ""
-	t := r.target(delta, a.cfg.autoNext())
+	// 关了连续阅读停在末页时，再往后翻一次也算继续
+	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
+	from := r.here()
+	t := r.target(delta, autoNext)
 	switch {
 	case t.past < 0:
 		if prev, ok := r.before(r.path[0]); ok {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
-		last := r.path[len(r.path)-1]
-		switch o := r.onward(last); {
-		case o.kind != onGo && o.kind != onAsk:
-			a.stopAt(last, o)
-		case !a.cfg.autoNext():
-			r.notice = a.messages().ReaderEndNotice()
-		case o.kind == onAsk:
-			a.stopAt(last, o)
-		case r.mode != "strip":
-			a.fetchChapter(r, o.to, joinAppendGo)
+		// 看到了末尾才算翻过末页（seesEnd，同往下拉）：长条的末页比一屏高时先滚到底露出末尾块；末页还在载时这一下不算
+		if !r.seesEnd() {
+			if r.mode == "strip" {
+				r.list.ScrollToEnd()
+			}
+			return
 		}
+		r.pushed = true
+		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
+		a.confirmEnd(true)
+		// 翻过末页不换屏（长条也不滚回末页顶上）：往回还是这一屏，停下等人的胶囊也不因换了屏收起
+		a.pastEnd(autoNext)
+		return
 	}
 	if t.held {
-		r.notice = a.messages().ReaderEndNotice()
+		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
 	}
 	a.showSpread(t.index, t.pin, t.half)
+	if to := r.here(); to != from {
+		a.crossed(from, to, delta > 0)
+	}
 }
 
-// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（停在头尾那页），
+// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（留在这一屏），
 // held 表示后面已接上下一话、但关了自动进下一话而停在本话末页。
 type turnTarget struct {
 	index int
@@ -938,11 +1002,12 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	} else if t.index < len(r.pages) {
 		t.pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), t.index)
 	}
+	// 越过了头尾就留在这一屏：双页时最后一屏从它的第一页起，夹到末页会换成另一种配对
 	switch {
 	case t.index < 0:
-		t.index, t.past = 0, -1
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: -1}
 	case t.index >= len(r.pages):
-		t.index, t.past = len(r.pages)-1, 1
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: 1}
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
 	if delta > 0 && !autoNext && r.pages[t.index].step != r.pages[r.index].step {
@@ -1001,6 +1066,10 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 // 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
+	// 停下等人的胶囊和翻过末页的那一下说的是那时的那一屏：不论哪条路径换了屏（翻页、底栏、书签、Touch Bar）都作废
+	if i != r.index || half != r.half {
+		r.dropWait()
+	}
 	r.index, r.pin, r.half = i, pin, half
 	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
 	if a.pageMenuOpen() {
@@ -1271,8 +1340,13 @@ func (a *app) readerView() {
 }
 
 // readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-// 已经按了返回、在给过渡拍最后一帧时也不再接。
+// 已经按了返回、在给过渡拍最后一帧时也不再接。完成界面开着时页面在它底下，只接它自己的几个键（endView）。
 func (a *app) readerTakesKeys(r *reader) bool {
+	return r.end == nil && a.readerKeysFree(r)
+}
+
+// readerKeysFree 说阅读器这一层此刻能接键：没有弹层、候选面板和菜单盖在上面，也没在退场。
+func (a *app) readerKeysFree(r *reader) bool {
 	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
 }
 
@@ -1288,7 +1362,7 @@ func (a *app) readerEscape(r *reader) {
 		}
 	case r.pop != popNone:
 		r.pop = popNone
-	case a.readerTakesKeys(r):
+	case a.readerKeysFree(r):
 		a.closeReader()
 	}
 }
@@ -1450,7 +1524,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	showBar := func() bool {
 		epoch.Get()
-		if a.motion.entering() {
+		if a.motion.entering() || r.end != nil {
 			return false
 		}
 		return barWakeSig.Get() || barBusy()
@@ -1480,6 +1554,12 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				a.pagedView(showTurn)
 			}
 		})
+		a.crossCapsule(showBar)
+		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
+			if e != nil {
+				a.endView(e)
+			}
+		})
 		ui.Show(compareOrig, func() {
 			ui.Row().Style(
 				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
@@ -1496,26 +1576,30 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			})
 		})
 		a.touchBarScrub(r)
-		ui.Show(showBar, func() {
-			// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
-			// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了。
-			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
-				IgnoreInput(live(func() bool { return r.pop == popNone })).
-				OnClick(act(func() { r.pop = popNone }))
-			// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
+		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；完成界面开着时顶栏、底栏收起，窗口按钮留着，也只在这里建。
+		// 拖动条垫在下面，顶栏的按钮照样点得到
+		ui.Show(func() bool { return showBar() || r.end != nil }, func() {
+			ui.Show(showBar, func() {
+				// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。弹层关着时也建着、只是不接输入
+				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
+					IgnoreInput(live(func() bool { return r.pop == popNone })).
+					OnClick(act(func() { r.pop = popNone }))
+			})
 			a.dragStrip()
-			top := a.readerTop()
-			top.OnHover(topHover.Set)
-			bottom := a.readerBottom(seeking)
-			bottom.OnHover(bottomHover.Set)
+			ui.Show(showBar, func() {
+				top := a.readerTop()
+				top.OnHover(topHover.Set)
+				bottom := a.readerBottom(seeking)
+				bottom.OnHover(bottomHover.Set)
+				ui.OnCleanup(func() {
+					topHover.Set(false)
+					bottomHover.Set(false)
+					seeking.Set(false)
+				})
+			})
 			caps := a.windowButtons()
 			caps.OnHover(capsHover.Set)
-			ui.OnCleanup(func() {
-				topHover.Set(false)
-				bottomHover.Set(false)
-				capsHover.Set(false)
-				seeking.Set(false)
-			})
+			ui.OnCleanup(func() { capsHover.Set(false) })
 		})
 		// 候选面板不随顶栏收起
 		a.routeSheet(r)
@@ -1835,7 +1919,8 @@ func (a *app) stripView() {
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
 			// 在同一张长图里滚动不换可见页，也算在读
 			a.readingSeen(true)
-			if a.stripScroll(ev) {
+			// 按住缩放键的滚动先给缩放：到了底也不当成往下拉
+			if a.stripScroll(ev) || a.stripPull(ev, c.Now()) {
 				touch()
 				return true
 			}
@@ -1909,14 +1994,28 @@ func (a *app) stripView() {
 				}
 				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
 			})
+			// 分隔与页同宽
+			a.stripEdgeView(at, style.Dynamic(func() style.Attr {
+				epoch.Get()
+				pct := float32(r.stripWidth)
+				if r.viewW > 0 {
+					return style.Width(r.viewW * pct / 100)
+				}
+				return style.Width(style.Percent(pct))
+			}))
 		})
 	})
 	lst.Style(style.Width(style.Fill), style.Height(style.Fill))
 	lst.TrackScroll(r.list.state())
 	lst.ObserveInput(act1(func(ev ui.InputEvent) {
+		b := lst.Bounds()
+		at := ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
 		if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
-			b := lst.Bounds()
-			a.openPageMenuAt(c, ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y})
+			a.openPageMenuAt(c, at)
+			return
+		}
+		// 末尾块的按钮自己接点击，不再当成点翻页区
+		if ev.Kind == ui.InputPointerDown && r.onEdgeControls(at) {
 			return
 		}
 		a.stripTap(ev)
@@ -1953,7 +2052,13 @@ func (a *app) stripView() {
 	ui.Watch(func() [2]float32 {
 		s := r.list.state()
 		return [2]float32{s.Y(), s.MaxY()}
-	}, func(_, _ [2]float32) { sync() })
+	}, func(_, _ [2]float32) {
+		sync()
+		// 滚离了底（末页载完变高、底挪走了也算）：翻过末页的那一下和它停下等的作废，同分页换了屏（showSpread）
+		if r.pushed && !r.seesEnd() {
+			r.dropWait()
+		}
+	})
 	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。
 	type stripLayout struct {
 		win                 ui.Size
