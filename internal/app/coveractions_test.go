@@ -530,3 +530,15 @@ func TestSavePageNameKeepsPageNumber(t *testing.T) {
 		t.Fatalf("不长的名字不该截：%q", got)
 	}
 }
+
+// 服务端给的标题再长，截名的工作量也不该跟着涨：旧实现每去掉一个字就重排一遍整个名字。
+func TestSavePageNameBoundedWork(t *testing.T) {
+	title, chapter := strings.Repeat("长", 20000), strings.Repeat("话", 20000)
+	allocs := testing.AllocsPerRun(1, func() { savePageName(zh, title, chapter, 1) })
+	if allocs > 2000 {
+		t.Fatalf("截一个超长名字分配了 %.0f 次，工作量随标题长度增长", allocs)
+	}
+	if name := savePageName(zh, title, chapter, 1); utf8.RuneCountInString(name) > 80 || len(name) > safeNameBytes {
+		t.Fatalf("截出的名字超了上限：%d 字、%d 字节", utf8.RuneCountInString(name), len(name))
+	}
+}

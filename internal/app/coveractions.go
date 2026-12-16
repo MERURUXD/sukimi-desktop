@@ -199,6 +199,11 @@ func savePageName(m locales.Messages, title, chapter string, page int) string {
 	fits := func(name string) bool {
 		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
 	}
+	// 先把各段截到整个名字的上限以内：比上限还长的段怎么都放不下，
+	// 这样下面逐字回退最多几十轮，不随服务端给的标题长度变成平方级。
+	for _, part := range []*string{&title, &chapter} {
+		*part = clipName(*part)
+	}
 	name := m.ReaderSaveName(title, chapter, page)
 	for _, part := range []*string{&title, &chapter} {
 		for !fits(name) && *part != "" {
@@ -208,6 +213,22 @@ func savePageName(m locales.Messages, title, chapter string, page int) string {
 		}
 	}
 	return name
+}
+
+// clipName 把 s 截到 80 个字、safeNameBytes 字节以内，不切开多字节字符。
+func clipName(s string) string {
+	n, runes := 0, 0
+	for i, r := range s {
+		size := utf8.RuneLen(r)
+		if size < 0 {
+			size = 1
+		}
+		if runes == 80 || i+size > safeNameBytes {
+			return s[:i]
+		}
+		n, runes = i+size, runes+1
+	}
+	return s[:n]
 }
 
 // safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
