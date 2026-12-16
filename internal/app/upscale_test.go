@@ -11,6 +11,8 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -454,6 +456,46 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	if !ok || !bytes.Equal(cached, upscaledPNG) {
 		t.Fatalf("写回缓存未覆盖损坏项：ok=%v len=%d", ok, len(cached))
 	}
+}
+
+// 阅读器存下超分页后的裁剪和设置里的清空共用一把锁：清空进行中时跳过这次裁剪，
+// 不按清空前数到的总量把别的服务端的缓存多删掉，也不让出图等着清空。
+func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
+	g := &ioGate{}
+	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cacheRoot = t.TempDir()
+	joinCacheWorkers(t, h, g)
+	h.a.cfg.UpscaleCacheLimitMB = 1
+	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	// 另一台服务端的旧缓存，单是它就超过上限：按上限裁剪的话最先删它
+	other := filepath.Join(h.a.cacheRoot, "upscale-cache", "other-server", "old")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, make([]byte, 2<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(other, old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+
+	g.shut()
+	h.a.clearUpscaleCache()
+	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.a.setEnhance(enhanceAuto)
+	h.until("清空进行中超分页照常显示", func() bool {
+		p := h.a.reader.pages[0]
+		return p.upscaled != nil && p.upscaleErr == nil
+	})
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("清空进行中存页后的裁剪删了别的服务端的缓存：%v", err)
+	}
+	g.open()
+	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 }
 
 func TestSettingsUpscaleHiddenWhereUnsupported(t *testing.T) {

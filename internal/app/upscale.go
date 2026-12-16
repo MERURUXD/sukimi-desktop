@@ -760,6 +760,7 @@ func (a *app) scheduleReaderUpscale() {
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
 	first, last := r.shownRange()
+	trimMu := &a.upscale.trimMu
 	a.upscaleScheduler().Submit(upscale.Job{
 		Key:        ckey,
 		Generation: gen,
@@ -774,8 +775,11 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 			}
 			if err == nil {
 				if cache != nil {
-					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" {
-						upscale.Trim(cacheRoot, cacheLimit)
+					// 裁剪和设置里的清空、裁剪共用一把锁：同时清空会让裁剪把别的服务端的缓存多删掉。
+					// 锁被占着就跳过，不让出图等慢的清空：设置那边正在按上限收拾，下一页存盘时再裁。
+					if putErr := cache.Put(ckey, out); putErr == nil && cacheRoot != "" && trimMu.TryLock() {
+						upscaleCacheTrim(cacheRoot, cacheLimit)
+						trimMu.Unlock()
 					}
 				}
 				shown, err = processPage(out, look)
