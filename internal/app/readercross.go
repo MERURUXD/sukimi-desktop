@@ -1,0 +1,363 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 跨话时告诉人发生了什么。分页模式是顶上居中的一颗玻璃胶囊，长条是话与话之间的分隔（readerstrip.go），
+// 两处认的是同一件事。胶囊一次只有一颗：连续跨话时换字、重新计时，不叠第二颗；
+// 停下来等人的几种（关了连续阅读、在取、没取到、无法确认）不自动收，翻页或处理掉为止。
+
+// crossKind 是跨话时的那件事。
+type crossKind uint8
+
+const (
+	crossNone crossKind = iota
+	// crossFinished 是看过上一话的末页翻进下一话
+	crossFinished
+	// crossJump 是没看完上一话就进了别的一话（按钮、换话菜单、候选面板）：不说已读完
+	crossJump
+	// crossBack 是往回翻进上一话
+	crossBack
+	// crossHeld 是关了连续阅读，翻过末页停下；to 为空是下一话要在候选里选
+	crossHeld
+	// crossLoading 是下一话在取；to 为空是规划在等其他来源的章节
+	crossLoading
+	// crossFailed 是要去的那一话没取到
+	crossFailed
+	// crossUnsure 是有来源的章节没取到，无法确认还有没有下一话
+	crossUnsure
+)
+
+// lasting 说这一种等人处理，不按时收起；翻页就作废。
+func (k crossKind) lasting() bool { return k >= crossHeld }
+
+// crossStay 是转瞬的几种（读完、跳话、往回）展开后停留多久再收起。
+const crossStay = 2300 * time.Millisecond
+
+type crossing struct {
+	kind     crossKind
+	from, to step
+	// source 是换了来源时进入的那个成员（多来源作品），没换为 0
+	source int
+	err    error
+	retry  func() // crossFailed：照原来的接法再取一次
+	seq    uint64 // 每换一次加一：胶囊据此重新计时
+}
+
+// missed 是后台预取下一话没取到：长条末尾据此给重试，取到或重试前不再自动预取；
+// 分页翻到头时照常再取（joinAppendGo）。
+type missed struct {
+	to  step
+	err error
+}
+
+// cross 换上这次跨话；换了来源（多来源作品里进了另一个成员）就记下新来源。
+func (a *app) cross(c crossing) {
+	r := a.reader
+	if r.rt != nil && c.from.d != nil && c.to.d != nil && c.from.d != c.to.d {
+		c.source = c.to.d.m.id
+	}
+	r.crossSeq++
+	c.seq = r.crossSeq
+	r.cross = c
+}
+
+// crossed 是翻页从 from 进了 to 这一话：往后读时看过 from 的末页才算读完。
+func (a *app) crossed(from, to step, forward bool) {
+	r := a.reader
+	k := crossBack
+	if forward {
+		k = crossJump
+		if r.ended[from] {
+			k = crossFinished
+		}
+	}
+	a.cross(crossing{kind: k, from: from, to: to})
+}
+
+// seeEnds 记下此刻看到了末页的话：分页按 atEnd（拆开、双页配对未定的不算），长条是末页那一行露出来。
+func (r *reader) seeEnds() {
+	mark := func(s step) {
+		if r.ended == nil {
+			r.ended = map[step]bool{}
+		}
+		r.ended[s] = true
+	}
+	if r.mode != "strip" {
+		if r.atEnd() {
+			mark(r.here())
+		}
+		return
+	}
+	first, last := r.shownRange()
+	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
+		if p := r.pages[i]; p.num == p.total-1 {
+			mark(r.stepOf(p))
+		}
+	}
+}
+
+// pastEnd 是翻过了页表最后一页：接着取下一话、停下等人，或说到头了。autoNext 为假时停在末页给「继续读」。
+func (a *app) pastEnd(autoNext bool) {
+	r := a.reader
+	last := r.path[len(r.path)-1]
+	switch o := r.onward(last); {
+	case o.kind != onGo && o.kind != onAsk:
+		a.stopAt(last, o)
+	case !autoNext:
+		a.cross(crossing{kind: crossHeld, from: last, to: o.to})
+	case o.kind == onAsk:
+		a.stopAt(last, o)
+	case r.mode != "strip":
+		a.cross(crossing{kind: crossLoading, from: last, to: o.to})
+		a.fetchChapter(r, o.to, joinAppendGo)
+	}
+}
+
+// retryCross 是胶囊上的「重试」：没取到的那一话再取，无法确认时重取没载入的来源。
+func (a *app) retryCross() {
+	r := a.reader
+	switch c := r.cross; c.kind {
+	case crossFailed:
+		a.cross(crossing{kind: crossLoading, from: c.from, to: c.to})
+		c.retry()
+	case crossUnsure:
+		a.loadMembers(r.home)
+		a.cross(crossing{kind: crossLoading, from: c.from})
+		a.settleCross() // 没有可重取的来源时当场再说一次
+	}
+}
+
+// settleCross 在规划等着的来源章节到了时（memberLoaded → readerSettled）收起「正在载入」；
+// 人翻过了末页还停在那里，就照翻过去处理一次。
+func (a *app) settleCross() {
+	r := a.reader
+	if c := r.cross; c.kind != crossLoading || c.to.d != nil || r.onward(r.path[len(r.path)-1]).kind == onWait {
+		return
+	}
+	r.cross = crossing{}
+	if slices.Contains(r.spread(), len(r.pages)-1) {
+		a.pastEnd(a.cfg.autoNext())
+	}
+}
+
+// crossFail 是取 s 失败：下一话的后台预取（长条里接着读的也是）记下留给长条末尾；
+// 人要的那次在胶囊上说，带重试；长条里没有胶囊，往回、跳话没取到照旧在顶栏说。
+func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error) {
+	r := a.reader
+	switch {
+	case how == joinAppend, how == joinAppendGo && r.mode == "strip":
+		r.miss = missed{s, err}
+		return
+	case r.mode == "strip":
+		r.notice = readerLoadMessage(a.messages(), err)
+		return
+	}
+	from := r.here()
+	if how == joinAppendGo {
+		from = r.path[len(r.path)-1]
+	}
+	retry := func() { a.fetchChapter(r, s, how) }
+	if rerouting {
+		retry = func() { a.reroute(s, re) }
+	}
+	a.cross(crossing{kind: crossFailed, from: from, to: s, err: err, retry: retry})
+}
+
+// crossReason 是没取到的原因，不带「页面载入失败」的前缀：胶囊前半句已经说了。
+func crossReason(m locales.Messages, err error) string {
+	if errors.Is(err, errReaderNoPages) {
+		return m.ReaderNoPages()
+	}
+	var pe readerPagesError
+	if errors.As(err, &pe) {
+		return errorDetail(m, pe.cause)
+	}
+	return errorDetail(m, err)
+}
+
+// crossView 是胶囊此刻的内容；seq 变了就重建，连续跨话时胶囊本身留着、只换字。
+type crossView struct {
+	kind     crossKind
+	from, to step
+	source   int
+	seq      uint64
+}
+
+// crossCapsule 画分页模式跨话的胶囊：顶部居中，顶栏出来时让到它下面。只有按钮接输入。
+func (a *app) crossCapsule(showBar func() bool) {
+	c := ui.Current()
+	r := a.reader
+	m := locales.In(c.Locale())
+
+	// 转瞬的几种展开 crossStay 后收起；换了一次就重新计时
+	expired := ui.NewSignal(false)
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	ui.Watch(live(func() uint64 { return r.cross.seq }), func(_, _ uint64) {
+		stop()
+		expired.Set(false)
+		cancel = c.After(crossStay, func() {
+			cancel = nil
+			expired.Set(true)
+		})
+	})
+	ui.OnCleanup(stop)
+	shown := func() bool {
+		epoch.Get()
+		k := r.cross.kind
+		return r.mode != "strip" && k != crossNone && (k.lasting() || !expired.Get()) && !a.motion.entering()
+	}
+
+	reduce := kitPrefs().ReduceMotion
+	place := ui.Row().Style(
+		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Padding(0, 16), style.Justify(style.Center),
+		style.Top(func() float32 {
+			if showBar() {
+				return edge + barH + 8
+			}
+			return edge
+		}),
+	).PassThrough(true)
+	if !reduce {
+		place.Style(ui.Animate(&ui.Transition{Position: true, Animation: ui.Animation{Duration: 320 * time.Millisecond, Ease: kitEaseOut}}))
+	}
+	place.Children(func() {
+		ui.Show(shown, func() {
+			box := ui.Row().Style(
+				style.Height(crossH), style.MaxWidth(560), style.MinWidth(0), style.Shrink(1),
+				style.Padding(4), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
+			)
+			navGlass(box)
+			// 从中间往两边展开成胶囊，收起时反过来；减少动画时只淡入淡出
+			pill := style.ClipInset(style.Inset{Left: 50, Right: 50, Percent: true, Radius: crossH / 2})
+			if reduce {
+				box.Style(style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)),
+					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 150 * time.Millisecond}}))
+			} else {
+				box.Style(
+					style.Enter(style.Opacity(0), style.Scale(0.8), pill),
+					style.Exit(style.Opacity(0), style.Scale(0.8), pill),
+					ui.Animate(&ui.Transition{Opacity: true, Pose: true, ClipInset: true,
+						Animation: ui.Animation{Duration: 480 * time.Millisecond, Ease: kitEaseOut}, ExitDuration: 320 * time.Millisecond}),
+				)
+			}
+			box.Children(func() {
+				ui.DynamicOn(live(func() crossView {
+					x := r.cross
+					return crossView{x.kind, x.from, x.to, x.source, x.seq}
+				}), func(v crossView) { a.crossBody(m, v) })
+			})
+		})
+	})
+}
+
+const crossH = 40
+
+// playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
+func playOnce() func() bool {
+	on := ui.NewSignal(false)
+	ui.OnFrame(func(ui.Frame) bool {
+		on.Set(true)
+		return false
+	}).Start()
+	return on.Get
+}
+
+// crossBody 是胶囊里的一行：图标、文字，停下等人的几种带按钮。
+func (a *app) crossBody(m locales.Messages, v crossView) {
+	r := a.reader
+	t := ui.Untrack(ui.Current().Theme)
+	muted := func(text string) ui.Element {
+		return glassText(text).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+	}
+	bold := func(text string) ui.Element {
+		return glassText(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(text)
+	}
+	glyph := func(icon *ui.SVG, col style.Color) {
+		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).Children(func() {
+			glassGlyph(icon, 20, iconAnimOpts{Active: playOnce(), Color: col})
+		})
+	}
+	button := func(text string, variant kitButtonVariant, trail *ui.SVG, do func()) {
+		kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM, TrailIcon: trail, GlassInk: variant != btnPrimary}).
+			Style(style.NoShrink(true)).OnClick(act(do))
+	}
+	name := func(s step) string { return s.chapter().name }
+	text := func(build func()) {
+		// 没有按钮时右边留出与图标那侧一样的边
+		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center),
+			style.Margin(0, 8, 0, 0)).Children(build)
+	}
+	from := func() {
+		if v.source != 0 && r.home != nil {
+			muted(m.ReaderCrossFrom(r.home.sourceName(v.source)))
+		}
+	}
+	switch v.kind {
+	case crossFinished:
+		glyph(iconCircleCheck, style.Color{})
+		text(func() {
+			muted(m.ReaderCrossFinished(name(v.from)))
+			glassGlyph(iconArrowRight, 14, iconAnimOpts{Color: style.Palette.TextMuted, Opacity: 0.55, Disabled: true})
+			bold(name(v.to))
+			from()
+		})
+	case crossJump:
+		glyph(iconBookOpen, style.Color{})
+		text(func() {
+			bold(name(v.to))
+			from()
+		})
+	case crossBack:
+		glyph(iconHistory, style.Color{})
+		text(func() {
+			muted(m.ReaderCrossBack())
+			bold(name(v.to))
+			from()
+		})
+	case crossHeld:
+		glyph(iconCircleCheck, style.Color{})
+		muted(m.ReaderCrossFinished(name(v.from)))
+		label := m.ReaderCrossContinueAny()
+		if v.to.d != nil {
+			label = m.ReaderCrossContinue(name(v.to))
+		}
+		button(label, btnPrimary, iconArrowRight, func() { a.turn(1) })
+	case crossLoading:
+		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).Children(func() { spinner() })
+		text(func() {
+			if v.to.d == nil {
+				muted(m.ReaderRouteLoading())
+				return
+			}
+			muted(m.ReaderCrossLoading())
+			bold(name(v.to))
+		})
+	case crossFailed:
+		glyph(iconUpdates, errText(t))
+		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() {
+			glassText(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+			reason := crossReason(m, r.cross.err)
+			glassText(reason).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(reason)
+		})
+		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
+	case crossUnsure:
+		glyph(iconRefresh, style.Color{})
+		glassText(m.ReaderRouteUnsure()).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(m.ReaderRouteUnsure())
+		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+	}
+}

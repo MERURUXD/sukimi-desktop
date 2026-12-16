@@ -14987,18 +14987,6 @@ func (msgs Messages) ReaderDoublePage() string {
 	return Catalog.Format(msgs.locale, "readerDoublePage", nil)
 }
 
-// ReaderEndNotice says "本话已读完，按 ] 进入下一话"
-// in the language the app shows.
-func ReaderEndNotice() string {
-	return i18n.Say(func(l string) string { return In(l).ReaderEndNotice() })
-}
-
-// ReaderEndNotice says "本话已读完，按 ] 进入下一话"
-// in the language of msgs.
-func (msgs Messages) ReaderEndNotice() string {
-	return Catalog.Format(msgs.locale, "readerEndNotice", nil)
-}
-
 // ReaderEnhance says "画面增强"
 // in the language the app shows.
 func ReaderEnhance() string {
@@ -35361,4 +35349,100 @@ func SettingsRestoreBookmarksAccountMissing(id string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreBookmarksAccountMissing(id string) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreBookmarksAccountMissing", map[string]any{"id": id})
+}
+
+// ReaderCrossFinished says "{chapter} 已读完"
+// in the language the app shows.
+func ReaderCrossFinished(chapter string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossFinished(chapter) })
+}
+
+// ReaderCrossFinished says "{chapter} 已读完"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossFinished(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerCrossFinished", map[string]any{"chapter": chapter})
+}
+
+// ReaderCrossFrom says "· 来自 {source}"
+// in the language the app shows.
+func ReaderCrossFrom(source string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossFrom(source) })
+}
+
+// ReaderCrossFrom says "· 来自 {source}"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossFrom(source string) string {
+	return Catalog.Format(msgs.locale, "readerCrossFrom", map[string]any{"source": source})
+}
+
+// ReaderCrossBack says "回到"
+// in the language the app shows.
+func ReaderCrossBack() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossBack() })
+}
+
+// ReaderCrossBack says "回到"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossBack() string {
+	return Catalog.Format(msgs.locale, "readerCrossBack", nil)
+}
+
+// ReaderCrossLoading says "正在载入"
+// in the language the app shows.
+func ReaderCrossLoading() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossLoading() })
+}
+
+// ReaderCrossLoading says "正在载入"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossLoading() string {
+	return Catalog.Format(msgs.locale, "readerCrossLoading", nil)
+}
+
+// ReaderCrossFailed says "{chapter} 载入失败"
+// in the language the app shows.
+func ReaderCrossFailed(chapter string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossFailed(chapter) })
+}
+
+// ReaderCrossFailed says "{chapter} 载入失败"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossFailed(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerCrossFailed", map[string]any{"chapter": chapter})
+}
+
+// ReaderCrossContinue says "继续读 {chapter}"
+// in the language the app shows.
+func ReaderCrossContinue(chapter string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossContinue(chapter) })
+}
+
+// ReaderCrossContinue says "继续读 {chapter}"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossContinue(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerCrossContinue", map[string]any{"chapter": chapter})
+}
+
+// ReaderCrossContinueAny says "继续读"
+// in the language the app shows.
+func ReaderCrossContinueAny() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossContinueAny() })
+}
+
+// ReaderCrossContinueAny says "继续读"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossContinueAny() string {
+	return Catalog.Format(msgs.locale, "readerCrossContinueAny", nil)
+}
+
+// ReaderCrossExit says "退出阅读"
+// in the language the app shows.
+func ReaderCrossExit() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderCrossExit() })
+}
+
+// ReaderCrossExit says "退出阅读"
+// in the language of msgs.
+func (msgs Messages) ReaderCrossExit() string {
+	return Catalog.Format(msgs.locale, "readerCrossExit", nil)
 }

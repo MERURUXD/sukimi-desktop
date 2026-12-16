@@ -150,6 +150,12 @@ type reader struct {
 	ask           *routeAsk
 	notice        string
 	bookmarkError string
+	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是看到过末页的话，
+	// 跨话时据此说「已读完」；miss 是后台预取没取到的下一话
+	cross    crossing
+	crossSeq uint64
+	ended    map[step]bool
+	miss     missed
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        step
@@ -549,9 +555,16 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if a.reader != r {
 				return
 			}
+			// 在取的胶囊由这次的结果接替；接不上、悄悄接在后面时就收起
+			if r.cross.kind == crossLoading && r.cross.to == s {
+				r.cross = crossing{}
+			}
 			if err != nil {
-				r.notice = readerLoadMessage(a.messages(), err)
+				a.crossFail(s, how, re, rerouting, err)
 				return
+			}
+			if r.miss.to == s {
+				r.miss = missed{}
 			}
 			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
 			switch how {
@@ -569,6 +582,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
 				how = joinAppend
 			}
+			left := r.here()
 			switch how {
 			case joinAppend, joinAppendGo:
 				if how == joinAppendGo {
@@ -606,6 +620,14 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				}
 				r.notice = ""
 				a.resetZoom()
+			}
+			switch how {
+			case joinAppendGo:
+				a.crossed(left, s, true)
+			case joinPrepend:
+				a.crossed(left, s, false)
+			case joinReplace:
+				a.cross(crossing{kind: crossJump, from: left, to: s})
 			}
 			if r.mode == "strip" && how >= joinPrepend {
 				r.list.ScrollTo(r.index, style.Start)
@@ -671,12 +693,14 @@ func (a *app) readerShift(input bool) {
 	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()
+	r.seeEnds()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
-	// 长条接上就会读进去，关了「读完自动进下一话」就不接
-	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok &&
+	// 长条接上就会读进去，关了「读完自动进下一话」就不接；没取到的等重试或翻到头再取
+	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok && r.miss.to != next &&
 		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(next.id)) {
 		a.fetchChapter(r, next, joinAppend)
 	}
+	a.settleCross()
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress(input)
 }
@@ -886,29 +910,28 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice, r.bookmarkError = "", ""
-	t := r.target(delta, a.cfg.autoNext())
+	// 关了连续阅读停在末页时，再往后翻一次也算继续
+	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
+	if r.cross.kind.lasting() {
+		r.cross = crossing{}
+	}
+	from := r.here()
+	t := r.target(delta, autoNext)
 	switch {
 	case t.past < 0:
 		if prev, ok := r.before(r.path[0]); ok {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
-		last := r.path[len(r.path)-1]
-		switch o := r.onward(last); {
-		case o.kind != onGo && o.kind != onAsk:
-			a.stopAt(last, o)
-		case !a.cfg.autoNext():
-			r.notice = a.messages().ReaderEndNotice()
-		case o.kind == onAsk:
-			a.stopAt(last, o)
-		case r.mode != "strip":
-			a.fetchChapter(r, o.to, joinAppendGo)
-		}
+		a.pastEnd(autoNext)
 	}
 	if t.held {
-		r.notice = a.messages().ReaderEndNotice()
+		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
 	}
 	a.showSpread(t.index, t.pin, t.half)
+	if to := r.here(); to != from {
+		a.crossed(from, to, delta > 0)
+	}
 }
 
 // turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（停在头尾那页），
@@ -1480,6 +1503,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 				a.pagedView(showTurn)
 			}
 		})
+		a.crossCapsule(showBar)
 		ui.Show(compareOrig, func() {
 			ui.Row().Style(
 				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),

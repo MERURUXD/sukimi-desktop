@@ -2349,7 +2349,6 @@
   "readerDirectionLTR": "左到右",
   "readerDirectionRTL": "右到左",
   "readerDoublePage": "双页",
-  "readerEndNotice": "本话已读完，按 ] 进入下一话",
   "readerEnhance": "画面增强",
   "readerEnhanceAuto": "自动",
   "readerEnhanceHint": "按住 O 可临时查看原图对比",
@@ -4288,5 +4287,41 @@
   "settingsRestoreBookmarkAccountOption": "Suwayomi 账号 {id}",
   "settingsRestoreBookmarkAccountNone": "都不认领",
   "settingsRestoreBookmarksUnclaimed": "备份里 {count, plural, other {# 个 Suwayomi 账号}}的页书签没有成为你的书签，仍按原账号留在 Shiki 里。要认领，再从这份备份恢复一次并选择账号",
-  "settingsRestoreBookmarksAccountMissing": "备份里没有 Suwayomi 账号 {id} 的页书签。其他账号的页书签没有成为你的书签，仍按原账号留在 Shiki 里"
+  "settingsRestoreBookmarksAccountMissing": "备份里没有 Suwayomi 账号 {id} 的页书签。其他账号的页书签没有成为你的书签，仍按原账号留在 Shiki 里",
+  "@readerCrossFinished": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFinished": "{chapter} 已读完",
+  "@readerCrossFrom": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFrom": "· 来自 {source}",
+  "readerCrossBack": "回到",
+  "readerCrossLoading": "正在载入",
+  "@readerCrossFailed": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossFailed": "{chapter} 载入失败",
+  "@readerCrossContinue": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerCrossContinue": "继续读 {chapter}",
+  "readerCrossContinueAny": "继续读",
+  "readerCrossExit": "退出阅读"
 }
