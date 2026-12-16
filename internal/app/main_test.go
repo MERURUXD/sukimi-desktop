@@ -1125,6 +1125,31 @@ func TestChangeServerClearsLoginForm(t *testing.T) {
 	}
 }
 
+// 书库里打的搜索词和选的分类属于上一个会话：退出登录后再登录（可能是另一个人）不能还留在搜索框里、
+// 还按旧服务端的分类号筛书库。
+func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	act(func() { h.a.shelf.query, h.a.shelf.category = "只属于上一个人的搜索", 2 })()
+	h.tt.Frame()
+
+	act(func() { h.a.signOut() })()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	act(func() { h.a.username = "" })()
+	h.login(apitest.Password)
+	h.until("进主界面", func() bool { return h.a.screen == screenMain && h.a.libraryLoaded })
+	h.settle()
+	if h.a.shelf.query != "" || h.a.shelf.category != allCategories {
+		t.Fatalf("换会话后书库还留着旧的搜索 %q、分类 %d", h.a.shelf.query, h.a.shelf.category)
+	}
+	if got := visibleIDs(h); len(got) != 3 {
+		t.Fatalf("换会话后书库只显示 %v", got)
+	}
+}
+
 // gql 是测试里直接发 Suwayomi 请求用的会话；连的不是 Suwayomi 时为 nil。
 func (a *app) gql() *suwayomi.Session {
 	s, _ := a.conn.(*suwayomi.Session)

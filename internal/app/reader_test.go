@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -544,5 +545,63 @@ func TestTurnBackCancelsPendingJumpToNextChapter(t *testing.T) {
 	h.tt.Frame()
 	if !h.at("第 1 话", "7 / 8") {
 		t.Fatalf("往回翻后第 2 话的页表回来，把人带到了第 %d 话第 %d 页", r.chapterIndex(r.index)+1, r.pages[r.index].num+1)
+	}
+}
+
+// pageGate 把假服务端的页图请求扣在半路，blocked 为 -1 时扣所有话，否则只扣那一话；
+// 测试结束先放行，服务端才能关掉。started 是进了服务端的页图请求数。
+type pageGate struct {
+	blocked atomic.Int64
+	started atomic.Int32
+}
+
+func gatePages(t *testing.T, h *harness) *pageGate {
+	g, open := &pageGate{}, make(chan struct{})
+	g.blocked.Store(-1)
+	h.fake.PageImage = func(ch, n int) []byte {
+		if b := g.blocked.Load(); b < 0 || int64(ch) == b {
+			g.started.Add(1)
+			<-open
+		}
+		return nil // 照常自动生成
+	}
+	t.Cleanup(func() { close(open) })
+	return g
+}
+
+// 关掉阅读器后，还在路上的页图下载要跟着取消，不再接着下载、解码一堆用不上的页。
+func TestClosingReaderCancelsPageLoads(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 12
+	g := gatePages(t, h)
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.until("页图下载都在路上", func() bool { return g.started.Load() >= 4 })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.until("关掉阅读器后没有还在跑的下载", func() bool { return h.a.inflight.Load() == 0 })
+}
+
+// 换话后上一话还在路上的页图下载要取消：它们回来也会被丢掉，却占着网络和解码。
+func TestSwitchingChapterCancelsOldPageLoads(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 12
+	g := gatePages(t, h)
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 2 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && len(h.a.reader.pages) > 0 })
+	r := h.a.reader
+	g.blocked.Store(int64(r.path[0].id))
+	h.until("页图下载都在路上", func() bool { return g.started.Load() >= 4 })
+	h.click(zh.ReaderPreviousChapter())
+	h.until("换成第 1 话", func() bool { return h.at("第 1 话", "1 / 12") && len(r.fetching) == 0 })
+	h.until("第 1 话的页载完、第 2 话的下载都取消", func() bool {
+		return r.pages[0].image != nil && h.a.inflight.Load() == 0
+	})
+	if r.pages[0].err != nil {
+		t.Fatalf("第 1 话第一页报错：%q", r.pages[0].err(zh))
 	}
 }

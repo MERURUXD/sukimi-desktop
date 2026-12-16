@@ -105,6 +105,8 @@ type Store struct {
 	// writing 是各作品还没提交或作废的 Writer 数：头一话还在存的作品没有存好的话，
 	// 删除收尾时也不能当成没用的清单收掉
 	writing map[int]int
+	// open 是阅读器里正开着的话（SetOpen）：页是翻到才从盘上读的，清理（Trim、Expire）不能删
+	open map[int]bool
 	// reading 是没报到服务端的阅读会话（reading.go）
 	reading []backend.ReadingSession
 }
@@ -476,6 +478,20 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 
 func (s *Store) Cover(manga int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.mangaDir(manga), coverFile))
+}
+
+// SetOpen 换上阅读器里正开着的各话，nil 表示阅读器关了。这些话在 Trim、Expire 里留着，
+// 免得读到一半后面的页从盘上没了；用户亲手删除（Delete）不受影响。
+func (s *Store) SetOpen(chapters []int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open = nil
+	for _, id := range chapters {
+		if s.open == nil {
+			s.open = map[int]bool{}
+		}
+		s.open[id] = true
+	}
 }
 
 func (s *Store) Has(chapter int) bool {
@@ -918,7 +934,7 @@ func (s *Store) Settle(p Progress) error {
 	return errors.Join(err, removeTrash(trash))
 }
 
-// Trim 仅清理已读离线话且不删 keep；删尽后仍超 limit 时返回 false。
+// Trim 仅清理已读离线话且不删 keep 与阅读器开着的话（SetOpen）；删尽后仍超 limit 时返回 false。
 func (s *Store) Trim(limit int64, keep int) bool {
 	var trash []string
 	s.mu.Lock()
@@ -937,7 +953,7 @@ func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
 	var old []Chapter
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
-			if c.Saved() && c.Read && c.ID != keep {
+			if c.Saved() && c.Read && c.ID != keep && !s.open[c.ID] {
 				old = append(old, c)
 			}
 		}
@@ -968,7 +984,7 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 	var ids []int
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
-			if c.Saved() && c.Read && c.DoneAt > 0 && c.DoneAt < before {
+			if c.Saved() && c.Read && c.DoneAt > 0 && c.DoneAt < before && !s.open[c.ID] {
 				ids = append(ids, c.ID)
 			}
 		}
