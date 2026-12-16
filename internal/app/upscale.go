@@ -656,6 +656,11 @@ func (a *app) scheduleReaderUpscale() {
 				}
 				r.pages[k].upscaleDecision = dec
 				r.pages[k].upscaleKey = ckey
+				// 同一键刚放大完、缓存还没写好（例如切走增强档又切回来）：用手上的结果重做，不再推理
+				if out := a.upscale.unsaved[ckey]; out != nil {
+					a.relookUnsaved(r, k, out)
+					return
+				}
 				a.submitPageUpscaleJob(r, k, key, reload, rev, gen, dec, ckey, r.look, ext, data, cache, cacheRoot, cacheLimit)
 			}
 		})

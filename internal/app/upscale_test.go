@@ -314,6 +314,57 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	}
 }
 
+// 放大的页刚上屏、缓存还没写好时切走增强档再切回：用手上的结果，不再推理一遍。
+func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	h.a.cacheRoot = t.TempDir()
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	if h.a.upscale.unsaved[key] == nil {
+		t.Fatal("缓存还没写好时没留着放大结果")
+	}
+
+	act(func() {
+		h.a.setEnhance(enhanceLanczos)
+		h.a.setEnhance(enhanceAuto)
+	})()
+	// 缓存写入卡住时交付也排在它后面：要是又排了推理，这一页要等写完才回得来
+	h.until("缓存写好之前切回就重新上屏", func() bool {
+		p := h.a.reader.pages[shown]
+		return p.upscaleDone && p.upscaled != nil
+	})
+
+	open()
+	h.until("写完缓存后放掉留着的结果", func() bool { return h.a.upscale.unsaved[key] == nil })
+	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	if calls := runner.keyCalls(key); calls != 1 {
+		t.Fatalf("缓存写好之前切换增强档又推理了：%d 次", calls)
+	}
+}
+
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
