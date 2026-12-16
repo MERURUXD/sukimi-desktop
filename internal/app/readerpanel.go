@@ -332,7 +332,7 @@ func (a *app) bookmarkChips() {
 			ch:       s,
 			num:      p.num,
 			rev:      a.bookmarks.revision,
-			trusted:  s.d.pageMarksTrusted(),
+			trusted:  a.pageMarksWritable(s.d),
 			unknown:  s.d.pageMarksUnknown,
 			markCnt:  len(s.chapter().pageMarks),
 			total:    p.total,

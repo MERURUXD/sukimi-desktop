@@ -55,6 +55,11 @@ func (s *backupView) busy() bool {
 	return s.creating || s.checking || s.fetching || s.restoring
 }
 
+// restoreRunning：恢复备份已经发出、还没结束。
+func (a *app) restoreRunning() bool {
+	return a.backupView != nil && a.backupView.restoring
+}
+
 // dropValidated 丢掉这次校验和要恢复的备份。
 func (s *backupView) dropValidated() {
 	s.validated, s.path, s.data, s.carry = nil, "", nil, nil

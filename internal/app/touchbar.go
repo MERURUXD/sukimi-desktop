@@ -156,7 +156,7 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 	for _, o := range readerBgOptions(m) {
 		s.Backgrounds = append(s.Backgrounds, touchBarSwatch(o))
 	}
-	if a.conn != nil && here.d.pageMarksTrusted() {
+	if a.conn != nil && a.pageMarksWritable(here.d) {
 		s.CanMark = true
 		for _, n := range here.chapter().pageMarks {
 			if n < first.total {

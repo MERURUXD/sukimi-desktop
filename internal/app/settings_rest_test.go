@@ -435,6 +435,74 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
+// 恢复进行中服务端随时会写进页书签：开着的阅读器里那份是恢复前的，这时改会整份写回、冲掉恢复来的，
+// 恢复完重取后才照服务端的改。
+func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	r := h.a.reader
+	id := r.here().id
+	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
+	key := apitest.PageBookmarkKey(apitest.UserID)
+	restored := h.fake.ChapterState(id)
+	restored.PageBookmarks = map[string]string{key: "2"}
+	h.fake.SetChapter(id, restored) // 恢复已经写进、桌面端还没轮询到结束
+
+	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkSyncing() {
+		t.Fatalf("恢复进行中页书签按钮仍说能改：%q", st.label)
+	}
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.settle()
+	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
+		t.Fatalf("恢复进行中照恢复前的页书签整份写回了：%q", r.bookmarkError)
+	}
+
+	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
+	h.until("重取到恢复后的", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+}
+
+// 从更新直接开一话：详情取到了、还在等页面列表时恢复完。那份详情还没装进阅读器、不算开着的，
+// 装进阅读器后也要当恢复前的，重取前不能照着改。
+func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	m := h.a.mangas[0]
+	id := apitest.ChapterID(m.id, 1)
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.a.readChapterByID(m, id, entryUpdate, func() {})
+	h.until("详情取到、在等页面列表", func() bool { n, _ := h.fake.Held("ChapterPages"); return n == 1 })
+
+	key := apitest.PageBookmarkKey(apitest.UserID)
+	restored := h.fake.ChapterState(id)
+	restored.PageBookmarks = map[string]string{key: "2"}
+	h.fake.SetChapter(id, restored) // 恢复在服务端写进的
+	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
+	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
+	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
+	if h.a.reader != nil {
+		t.Fatal("前提不成立：恢复完时阅读器已经占位，详情已算开着的")
+	}
+	release()
+	h.until("阅读器开好", func() bool { return h.a.reader != nil && len(h.a.reader.path) > 0 })
+	r := h.a.reader
+	h.a.togglePageBookmark(r.d, id, 0)
+	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
+		t.Fatalf("打开途中恢复完，阅读器照恢复前的页书签整份写回：%q", r.bookmarkError)
+	}
+	h.until("重取到恢复后的", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
+	h.a.togglePageBookmark(r.d, id, 0)
+	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+}
+
 type restoredBackups struct {
 	backend.Backups
 	st backend.RestoreStatus
