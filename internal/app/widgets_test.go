@@ -544,7 +544,7 @@ func TestRandomWidgetPicksNotStartedWithRatings(t *testing.T) {
 		return ok && len(s.Data.Items) > 0 && s.Data.Items[0].Bgm != nil && w.reloadedKind(widgetsnap.Random)
 	})
 	s, _ := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
-	works := h.a.libraryWorks(true, func(m *manga) bool { return home.NotStarted(h.a.homeWork(nil, m)) })
+	works := h.a.libraryWorks(true, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	want := home.Pick(works, randomPoolSize, "widget:"+h.a.now.Format(time.DateOnly), func(m *manga) int { return m.id })
 	var got, ids []int
 	for _, it := range s.Data.Items {

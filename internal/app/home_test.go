@@ -317,7 +317,7 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	}
 	act(func() { h.a.marks.loads[marks.NSFW].ok = false })()
 	h.settle()
-	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga) bool { return true })) != 0 {
+	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga, home.Work) bool { return true })) != 0 {
 		t.Fatal("标记没读到时首页先列出了作品")
 	}
 	act(func() { h.a.marks.loads[marks.NSFW].ok = true })()

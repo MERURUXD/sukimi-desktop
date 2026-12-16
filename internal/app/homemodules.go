@@ -300,7 +300,7 @@ func homeTileMarks(x homeTile) {
 }
 
 // 排除已搁置作品和要隐藏的 NSFW 作品。
-func (a *app) homeWorks(pick func(*manga) bool) []*manga {
+func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
 	}
@@ -308,46 +308,126 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 }
 
 // libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
-func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
+// 多来源作品按整部判断：阅读时间看最近读过的已收藏成员（同书库作品卡的数），
+// 有没有未读、读没读过看全部已收藏成员，不让没读过或读得早的来源单独入选，
+// 也不因代表的来源读完了或没有章节，就让别的来源还有未读的作品落选。
+// 返回的是代表成员：最近读过的，都没读过时取还有未读章节的。
+func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*manga {
 	var out []*manga
-	seen := make(map[workMarkRef]bool)
+	var works []home.Work
+	at := make(map[workMarkRef]int)
+	// 搁置的来源不入选、不算未读，但读过它的作品已经开始读了，最近在它上面读过也不算好久没看
+	type shelvedProgress struct {
+		ever bool
+		last int64
+	}
+	shelved := make(map[workMarkRef]shelvedProgress)
 	for _, m := range a.mangas {
-		ref := a.personalRef(m.id)
-		if !seen[ref] && !m.shelved && !(hide && a.isNSFW(m)) && pick(m) {
-			seen[ref] = true
+		if m.shelved {
+			ref := a.homeWorkRef(m.id)
+			p := shelved[ref]
+			p.ever = p.ever || m.everRead || m.read > 0
+			p.last = max(p.last, m.read)
+			shelved[ref] = p
+			continue
+		}
+		if hide && a.isNSFW(m) {
+			continue
+		}
+		ref := a.homeWorkRef(m.id)
+		i, ok := at[ref]
+		if !ok {
+			at[ref] = len(out)
 			out = append(out, m)
+			works = append(works, homeWork(m))
+			continue
+		}
+		w := works[i]
+		if workRepBetter(m, out[i]) {
+			out[i], works[i] = m, homeWork(m)
+		}
+		works[i].Unread = max(works[i].Unread, w.Unread, m.unread)
+		works[i].EverRead = works[i].EverRead || w.EverRead || m.everRead
+	}
+	for ref, i := range at {
+		p := shelved[ref]
+		works[i].EverRead = works[i].EverRead || p.ever
+		works[i].LastReadAt = max(works[i].LastReadAt, p.last)
+	}
+	picked := out[:0]
+	for i, m := range out {
+		if pick(m, works[i]) {
+			picked = append(picked, m)
 		}
 	}
-	return out
+	return picked
 }
 
-func (a *app) homeWork(p *homePage, m *manga) home.Work {
+// homeWorkRef 是首页把条目归到的作品：先看个人分组，服务端没有个人分组（Shiki 接口级别 6–7 有书库作品卡、
+// 没有作品标记）时看书库的作品卡，与统计的 statsWorkGroup 一致。
+func (a *app) homeWorkRef(id int) workMarkRef {
+	if ref := a.personalRef(id); ref.workID != 0 {
+		return ref
+	}
+	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
+		return workMarkRef{workID: card.work.ID}
+	}
+	return workMarkRef{mangaID: id}
+}
+
+// workRepBetter 判断 m 是否比 r 更适合代表同一部作品：读得更近的优先，
+// 读的时间相同时读过的优先，再相同时有未读章节的优先。
+func workRepBetter(m, r *manga) bool {
+	if m.read != r.read {
+		return m.read > r.read
+	}
+	if m.everRead != r.everRead {
+		return m.everRead
+	}
+	return m.unread > 0 && r.unread <= 0
+}
+
+func homeWork(m *manga) home.Work {
 	return home.Work{Unread: m.unread, LastReadAt: m.read, EverRead: m.everRead,
 		Visible: home.Visible(m.read, m.readHiddenAt)}
 }
 
 // 排除继续阅读和也在读里已有的作品，避免重复。
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
-	now := a.now.Unix()
-	msgs := a.messages()
-	shown := map[workMarkRef]bool{}
-	for _, r := range p.reads {
-		shown[a.personalRef(r.Manga)] = true
-	}
-	works := a.homeWorks(func(m *manga) bool { return !shown[a.personalRef(m.id)] && home.Stale(a.homeWork(p, m), now) })
-	if len(works) == 0 {
+	n := homeTileCount(w)
+	tiles := a.staleTiles(p, n)
+	if len(tiles) == 0 {
 		return homeBlock{}, false
 	}
-	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
-	n := homeTileCount(w)
-	tiles := make([]homeTile, 0, n)
-	for _, m := range works[:min(n, len(works))] {
-		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-m.read)))})
-	}
+	msgs := a.messages()
 	return homeBlock{
 		meta: msgs.HomeHalfwayStale(home.StaleDays),
 		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
 	}, true
+}
+
+func (a *app) staleTiles(p *homePage, n int) []homeTile {
+	now := a.now.Unix()
+	msgs := a.messages()
+	shown := map[workMarkRef]bool{}
+	for _, r := range p.reads {
+		shown[a.homeWorkRef(r.Manga)] = true
+	}
+	// 最近读的可能是已搁置的来源，卡片仍打开未搁置的代表成员。
+	last := make(map[*manga]int64)
+	works := a.homeWorks(func(m *manga, w home.Work) bool {
+		if shown[a.homeWorkRef(m.id)] || !home.Stale(w, now) {
+			return false
+		}
+		last[m] = w.LastReadAt
+		return true
+	})
+	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(last[y], last[x]) })
+	var tiles []homeTile
+	for _, m := range works[:min(n, len(works))] {
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-last[m])))})
+	}
+	return tiles
 }
 
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
@@ -379,7 +459,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
-	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
+	works := a.homeWorks(func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
