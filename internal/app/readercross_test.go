@@ -177,6 +177,19 @@ func TestCrossHeldContinues(t *testing.T) {
 	}
 }
 
+// 关了连续阅读时往回瞄一眼没读过的上一话的末页再往后翻：停下给继续读，但不说上一话已读完。
+func TestCrossHeldAfterGlanceNotFinished(t *testing.T) {
+	h := unreadHarness(t, "ltr")
+	h.a.cfg.ReaderAutoNext = "off"
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回进第 2 话的末页", func() bool { return h.reading("第 2 话", 3) })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("停在末页，给继续读", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 3 话")) })
+	if h.tt.HasText(zh.ReaderCrossFinished("第 2 话")) {
+		t.Fatal("只是往回看了一眼末页，胶囊说第 2 话已读完")
+	}
+}
+
 // 停下等人的胶囊说的是翻过末页时那一屏：不翻页、用底栏的分段跳到别的页也收起，不留在别的页上。
 func TestCrossHeldClearsOnJump(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")

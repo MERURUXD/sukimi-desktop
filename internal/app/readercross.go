@@ -30,7 +30,7 @@ const (
 	crossLoading
 	// crossFailed 是要去的那一话没取到
 	crossFailed
-	// crossUnsure 是无法确认还有没有下一话：有来源的章节没取到，或这部的列表不是最新的（list）
+	// crossUnsure 是无法确认还有没有下一话：有来源的章节没取到，或这部的列表没核对成（list）
 	crossUnsure
 )
 
@@ -47,7 +47,7 @@ type crossing struct {
 	source int
 	err    error
 	retry  func() // crossFailed：照原来的接法再取一次
-	// list 说在等的、拿不准的是这部的章节列表（重取中、来自快照、断网），不是其他来源的章节
+	// list 说在等的、拿不准的是这部的章节列表（重取中、读到最后时没核对成、断网），不是其他来源的章节
 	list bool
 	seq  uint64 // 每换一次加一：胶囊据此重新计时
 }
@@ -183,11 +183,13 @@ func crossReason(m locales.Messages, err error) string {
 }
 
 // crossView 是胶囊此刻的内容；seq 变了就重建，连续跨话时胶囊本身留着、只换字。
+// ended 是 from 读到了末页、进度也记成读完（停下给继续读时据此说不说已读完）。
 type crossView struct {
 	kind     crossKind
 	from, to step
 	source   int
 	list     bool
+	ended    bool
 	seq      uint64
 }
 
@@ -258,7 +260,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 			box.Children(func() {
 				ui.DynamicOn(live(func() crossView {
 					x := r.cross
-					return crossView{x.kind, x.from, x.to, x.source, x.list, x.seq}
+					return crossView{x.kind, x.from, x.to, x.source, x.list, r.ended[x.from], x.seq}
 				}), func(v crossView) { a.crossBody(m, v) })
 			})
 		})
@@ -331,8 +333,14 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 			from()
 		})
 	case crossHeld:
-		glyph(iconCircleCheck, style.Color{})
-		muted(m.ReaderCrossFinished(name(v.from))).IgnoreInput(true)
+		// 同长条的分隔：往回瞄一眼没读过的上一话的末页再往后翻，只写这一话的名字，不说已读完
+		if v.ended {
+			glyph(iconCircleCheck, style.Color{})
+			muted(m.ReaderCrossFinished(name(v.from))).IgnoreInput(true)
+		} else {
+			glyph(iconBookOpen, style.Color{})
+			muted(name(v.from)).IgnoreInput(true)
+		}
 		label := m.ReaderCrossContinueAny()
 		if v.to.d != nil {
 			label = m.ReaderCrossContinue(name(v.to))
