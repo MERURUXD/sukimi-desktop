@@ -35,7 +35,13 @@ func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 		t.Errorf("本周读完 %d 话，应为 4", sum.WeekDone)
 	}
 
-	// 作品拆开后（标记修订号变了）重新按来源算
+	// 解除关联后个人分组先刷新，书库仍有旧作品卡。
+	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
+		Work: group.Work, Manga: backend.Manga{ID: 2, Title: "来源二"},
+	}}})
+	if a.shelfWorks[2] == nil {
+		t.Fatal("未建立旧作品卡")
+	}
 	a.marks.personal.groups = nil
 	a.marks.rev++
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 3 {

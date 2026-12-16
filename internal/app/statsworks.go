@@ -141,16 +141,14 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 // 个人分组作废（重新取的路上，比如刚改过关联）时，书库里的条目先看书库的作品卡：留着的分组是改之前的，
 // 书库里的条目不在哪张作品卡上就是没分组。不在书库的条目仍用留着的分组，不让没动过的作品拆开。
 func (a *app) statsWorkGroup(id int) *backend.Work {
-	stale := !a.marks.personal.ready
-	if !stale {
-		if w := a.personalWork(id); w != nil {
-			return w
-		}
+	// 完整快照中缺席即未分组，解除关联后书库卡可能还没刷新。
+	if a.personalMarksActive() {
+		return a.personalWork(id)
 	}
 	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
 		return &card.work.Work
 	}
-	if stale && a.mangaByID(id) == nil {
+	if !a.marks.personal.ready && a.mangaByID(id) == nil {
 		return a.personalWork(id)
 	}
 	return nil
