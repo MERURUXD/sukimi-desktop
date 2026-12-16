@@ -42,7 +42,14 @@ type upscaleState struct {
 	present    map[upscale.EngineID]bool
 	sizes      map[upscale.EngineID]int64
 	installing map[upscale.EngineID]*upscaleInstallJob
+	removing   map[upscale.EngineID]bool // 卸载在后台进行，期间安装、卸载按钮都不可用
 	err        map[upscale.EngineID]string
+
+	// retiring 是已从界面摘下、正在后台关闭的调度器与执行器，关完时各自关闭。
+	// 停子进程最长要等几秒，界面线程不能等；装卸插件前要等它们放开插件文件。
+	retiring []chan struct{}
+	// removals 是后台进行中的卸载，删完文件时各自关闭；退出前要等它们做完，免得卸载半途被丢下。
+	removals []chan struct{}
 
 	cacheBytes    int64
 	cacheKnown    bool
@@ -116,10 +123,15 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	return u.sched
 }
 
+// upscaleStopper 返回在后台调用的停止函数：先等退役中的执行器关完，再停当前执行器的子进程。
 func (a *app) upscaleStopper(id upscale.EngineID) func() {
 	own := a.upscale.ownRunner
 	other, _ := a.upscale.runner.(interface{ StopEngine(upscale.EngineID) })
+	retiring := slices.Clone(a.upscale.retiring)
 	return func() {
+		for _, done := range retiring {
+			<-done
+		}
 		if own != nil {
 			own.StopEngine(id)
 		}
@@ -140,7 +152,9 @@ func (a *app) resetUpscaleSession() {
 	u.cacheClearing = false
 }
 
-func (a *app) closeUpscale() {
+// retireUpscale 取消在途安装，把调度器和执行器从界面状态摘下并在后台关闭，不等它们退出。
+// 关闭后调度器不再回调；已在路上的结果由 finishPageUpscaleResult 按阅读器与代数丢弃。
+func (a *app) retireUpscale() {
 	u := &a.upscale
 	for _, job := range u.installing {
 		if job != nil && job.cancel != nil {
@@ -148,17 +162,51 @@ func (a *app) closeUpscale() {
 		}
 	}
 	u.installing = nil
-	if u.sched != nil {
-		u.sched.Close()
-		u.sched = nil
+	sched, own := u.sched, u.ownRunner
+	u.sched, u.ownRunner = nil, nil
+	other, _ := u.runner.(interface{ Close() })
+	u.retiring = slices.DeleteFunc(u.retiring, func(done chan struct{}) bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	})
+	if sched == nil && own == nil && other == nil {
+		return
 	}
-	if u.ownRunner != nil {
-		u.ownRunner.Close()
-		u.ownRunner = nil
+	done := make(chan struct{})
+	u.retiring = append(u.retiring, done)
+	go func() {
+		defer close(done)
+		if sched != nil {
+			sched.Close()
+		}
+		if own != nil {
+			own.Close()
+		}
+		if other != nil {
+			other.Close()
+		}
+	}()
+}
+
+// waitUpscale 等后台关闭与卸载全部结束，只在退出时用：退出前要把子进程收掉，卸载也要做完。
+func (a *app) waitUpscale() {
+	for _, done := range a.upscale.retiring {
+		<-done
 	}
-	if c, ok := u.runner.(interface{ Close() }); ok {
-		c.Close()
+	a.upscale.retiring = nil
+	for _, done := range a.upscale.removals {
+		<-done
 	}
+	a.upscale.removals = nil
+}
+
+func (a *app) closeUpscale() {
+	a.retireUpscale()
+	a.waitUpscale()
 }
 
 func (a *app) refreshUpscaleInstalled() map[upscale.EngineID]bool {
@@ -207,7 +255,7 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 	if !ok {
 		return
 	}
-	if len(a.upscale.installing) > 0 {
+	if len(a.upscale.installing) > 0 || len(a.upscale.removing) > 0 {
 		return
 	}
 	u := &a.upscale
@@ -269,20 +317,49 @@ func (a *app) cancelEngineInstall(id upscale.EngineID) {
 	}
 }
 
+// uninstallEngine 在后台停子进程、删插件：停子进程最长要等几秒。
+// 结果不随会话作废，插件目录不分服务端。
 func (a *app) uninstallEngine(id upscale.EngineID) {
 	u := &a.upscale
+	if len(u.installing) > 0 || u.removing[id] {
+		return
+	}
 	if u.err != nil {
 		delete(u.err, id)
 	}
-	a.upscaleStopper(id)()
-	if err := a.upscaleManager().Uninstall(id); err != nil {
-		if u.err == nil {
-			u.err = make(map[upscale.EngineID]string)
-		}
-		u.err[id] = upscaleErrorMessage(a.messages(), err)
+	if u.removing == nil {
+		u.removing = make(map[upscale.EngineID]bool)
 	}
-	a.refreshUpscaleInstalled()
+	u.removing[id] = true
+	// 阅读器立即停用 AI 超分，卸载完成后的回调再按新的安装情况重排
 	a.syncReaderUpscale()
+	mgr := a.upscaleManager()
+	stop := a.upscaleStopper(id)
+	done := make(chan struct{})
+	u.removals = append(slices.DeleteFunc(u.removals, func(c chan struct{}) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}), done)
+	go func() {
+		stop()
+		err := mgr.Uninstall(id)
+		close(done)
+		a.post(func() {
+			delete(u.removing, id)
+			if err != nil {
+				if u.err == nil {
+					u.err = make(map[upscale.EngineID]string)
+				}
+				u.err[id] = upscaleErrorMessage(a.messages(), err)
+			}
+			a.refreshUpscaleInstalled()
+			a.syncReaderUpscale()
+		})
+	}()
 }
 
 // refreshUpscaleCacheUsage 在后台重新统计占用，统计期间沿用上次的数字。
@@ -513,6 +590,10 @@ func (a *app) scheduleReaderUpscale() {
 
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
+	if len(a.upscale.removing) > 0 {
+		// 卸载进行中不派新推理：子进程停下、插件文件删完之前，不能再拉起执行器占住这些文件
+		clear(installed)
+	}
 	model := a.cfg.upscaleModel()
 	look := r.look
 	cache := a.upscaleCache()

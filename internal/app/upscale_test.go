@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -636,7 +637,7 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 		t.Fatalf("切回 Waifu2x 后应恢复默认值，实际为 %q", got)
 	}
 	act(func() { h.a.uninstallEngine(waifu.ID) })()
-	h.tt.Frame()
+	h.until("Waifu2x 已卸载", func() bool { return !h.a.upscaleInstalled()[waifu.ID] })
 	if !h.a.upscaleInstalled()[span.ID] || h.tt.HasText(zh.SettingsUpscaleModel()) {
 		t.Fatal("卸载 Waifu2x 后应保留 SPAN 并隐藏选择器")
 	}
@@ -885,6 +886,198 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	}
 	g.open()
 	settle("按新上限重新统计", func() bool { return h.a.upscale.cacheBytes == want })
+}
+
+// slowStopRunner 模拟收尾很慢的执行器：推理不理会取消、Close 与 StopEngine 都要等 release，
+// 和真实子进程在取消宽限期、关闭等待里耗掉的几秒一样。
+type slowStopRunner struct {
+	release chan struct{}
+	started chan struct{}
+	closed  atomic.Bool
+	mu      sync.Mutex
+	order   []string
+}
+
+func (r *slowStopRunner) RunBatch(_ context.Context, _ upscale.ModelID, items []upscale.BatchInput) (map[string][]byte, error) {
+	r.started <- struct{}{}
+	<-r.release
+	out := make(map[string][]byte)
+	for _, it := range items {
+		out[it.ID] = encodeSolidPNG(4, 4, color.RGBA{A: 255})
+	}
+	return out, nil
+}
+
+func (r *slowStopRunner) Close() {
+	<-r.release
+	r.mark("close")
+	r.closed.Store(true)
+}
+
+func (r *slowStopRunner) StopEngine(upscale.EngineID) {
+	<-r.release
+	r.mark("stop")
+}
+
+func (r *slowStopRunner) mark(s string) {
+	r.mu.Lock()
+	r.order = append(r.order, s)
+	r.mu.Unlock()
+}
+
+func (r *slowStopRunner) marks() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.order)
+}
+
+// promptly 在另一个协程里跑界面线程上的调用，超时就判失败（先放开执行器，免得卡住整个测试）。
+func promptly(t *testing.T, what string, release chan struct{}, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn()
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		close(release)
+		<-done
+		t.Fatalf("%s在界面线程上等执行器收尾", what)
+	}
+}
+
+func TestUpscaleSessionSwitchClosesRunnerInBackground(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+
+	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
+	h.a.upscale.runner = runner
+	var delivered atomic.Int32
+	h.a.upscaleScheduler().Submit(upscale.Job{Key: "k", Generation: h.a.upscale.gen, Data: []byte("x"), Model: upscale.ModelWaifu2xV3Art,
+		OnDone: func([]byte, error) { delivered.Add(1) }})
+	<-runner.started
+
+	promptly(t, "换会话", runner.release, h.a.resetSession)
+	if h.a.upscale.sched != nil || len(h.a.upscale.retiring) != 1 {
+		t.Fatalf("旧调度器应摘下并在后台关闭：sched=%v retiring=%d", h.a.upscale.sched, len(h.a.upscale.retiring))
+	}
+
+	close(runner.release)
+	waited := make(chan struct{})
+	go func() {
+		h.a.waitUpscale()
+		close(waited)
+	}()
+	select {
+	case <-waited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("后台关闭没有结束")
+	}
+	if !runner.closed.Load() {
+		t.Fatal("执行器没有关闭")
+	}
+	if n := delivered.Load(); n != 0 {
+		t.Fatalf("关闭后旧会话的结果不应再回调：%d 次", n)
+	}
+}
+
+func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+
+	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
+	h.a.upscale.runner = runner
+	h.a.upscaleScheduler()
+	// 先换一次会话留下一个后台关闭中的执行器：卸载要等它放开插件文件再动手。
+	promptly(t, "换会话", runner.release, h.a.resetSession)
+
+	promptly(t, "卸载插件", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
+	if !h.a.upscale.removing[upscale.EngineSpan] || !h.a.upscaleInstalled()[upscale.EngineSpan] {
+		t.Fatal("卸载应在后台进行，期间标记为卸载中")
+	}
+	h.a.startEngineInstall(upscale.EngineAnimeSharpV4)
+	if len(h.a.upscale.installing) != 0 {
+		t.Fatal("卸载中不应再开始安装")
+	}
+
+	close(runner.release)
+	h.until("卸载完成", func() bool {
+		return !h.a.upscale.removing[upscale.EngineSpan] && !h.a.upscaleInstalled()[upscale.EngineSpan]
+	})
+	if got := runner.marks(); !slices.Equal(got, []string{"close", "stop"}) {
+		t.Fatalf("应先等旧执行器关完再停子进程、删文件：%v", got)
+	}
+}
+
+// 退出时要等后台卸载做完：卸载在后台跑，退出若不等它，删插件就半途被丢下了。
+func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+
+	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
+	h.a.upscale.runner = runner
+	h.a.upscaleScheduler()
+	promptly(t, "换会话", runner.release, h.a.resetSession)
+	promptly(t, "卸载插件", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
+
+	quit := make(chan struct{})
+	go func() {
+		defer close(quit)
+		h.a.closeUpscale()
+	}()
+	select {
+	case <-quit:
+		t.Fatal("卸载还没做完，退出就不等了")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(runner.release)
+	select {
+	case <-quit:
+	case <-time.After(5 * time.Second):
+		t.Fatal("卸载做完后退出仍在等")
+	}
+	if _, ok := h.a.upscaleManager().Installed(upscale.EngineSpan); ok {
+		t.Fatal("退出前卸载应已删掉插件")
+	}
+}
+
+// 卸载进行中阅读器不派新推理：否则新拉起的执行器会占住正要删除的插件文件。
+func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	r := h.a.reader
+	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	h.a.upscale.runner = &stubUpscaleRunner{out: encodeSolidPNG(32, 48, color.RGBA{A: 255})}
+	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	defer h.a.closeUpscale()
+	h.a.upscale.removing = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
+	act(func() { h.a.setEnhance(enhanceAI) })()
+	// 先定路线再派推理：等第 1 页要么排进推理，要么定成不走 AI
+	h.until("第 1 页定下路线", func() bool { return r.pages[0].upscaleKey != "" || r.pages[0].upscaleDone })
+	h.settle()
+	for i := range r.pages {
+		if r.pages[i].upscaleKey != "" {
+			t.Fatalf("卸载中第 %d 页仍派了推理", i)
+		}
+	}
+	if h.a.upscale.sched != nil {
+		t.Fatal("卸载中不应建调度器")
+	}
+	act(func() {
+		delete(h.a.upscale.removing, upscale.EngineCoreMLWaifu)
+		h.a.syncReaderUpscale()
+	})()
+	h.until("卸载结束后照常排队", func() bool { return r.pages[0].upscaleKey != "" })
 }
 
 // 超分输出与裁边、滤镜无关：推理途中改了观感，在途那页照常跑完，按新设置处理后显示，不取消重跑。
