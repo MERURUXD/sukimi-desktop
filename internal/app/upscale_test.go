@@ -378,7 +378,7 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 		<-release
 		return c.PutImage(key, img)
 	})
-	cacheRoot := t.TempDir()
+	cacheRoot, otherRoot := t.TempDir(), t.TempDir()
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
@@ -407,6 +407,10 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 	// 模拟换到另一台缓存同样没写好的服务端：缓存句柄换新，阅读器里这一页重新排
 	act(func() {
 		h.a.resetUpscaleSession()
+		// 新会话的缓存放在另一个目录：同一个目录的话旧写入放开后落下的 PNG 会被新会话正当命中
+		u := &h.a.upscale
+		u.cache = upscale.OpenCache(otherRoot, h.a.serverInstance())
+		u.cacheRoot, u.cacheServer = h.a.upscaleCacheRoot(), h.a.serverInstance().Key()
 		h.a.setEnhance(enhanceLanczos)
 		h.a.setEnhance(enhanceAuto)
 	})()
@@ -480,17 +484,147 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	})
 	<-img.entered
 
-	waitRelease := make(chan struct{})
+	// promptly 超时会关 waitRelease 放开写入；没超时就由 stopHelper 关掉，两条路都等帮手退出
+	waitRelease, helperDone := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(helperDone)
 		<-waitRelease
 		releaseWrite()
 	}()
+	stopHelper := func() {
+		select {
+		case <-waitRelease:
+		default:
+			close(waitRelease)
+		}
+		<-helperDone
+	}
+	t.Cleanup(stopHelper)
 	promptly(t, "清缓存", waitRelease, act(h.a.clearUpscaleCache))
-	releaseWrite()
+	stopHelper()
 	<-wrote
 	h.until("后台清完缓存", func() bool { return h.a.upscale.cacheKnown && h.a.upscale.cacheBytes == 0 })
 	if _, ok := cache.Get("old"); ok {
 		t.Fatal("清缓存后旧条目还在")
+	}
+}
+
+// 退出时要等后台的清空缓存做完：点了清空马上退出，缓存不能删到一半就被丢下。
+func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	cache := h.a.upscaleCache()
+	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
+		t.Fatal(err)
+	}
+	// 一份写入停在写锁里，清空只能等它写完
+	img := &blockingImage{Image: solidImage(4, 4, color.RGBA{A: 255}), entered: make(chan struct{}), release: make(chan struct{})}
+	var releaseOnce sync.Once
+	releaseWrite := func() { releaseOnce.Do(func() { close(img.release) }) }
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		cache.PutImage("new", img)
+	}()
+	t.Cleanup(func() {
+		releaseWrite()
+		<-wrote
+	})
+	<-img.entered
+
+	act(h.a.clearUpscaleCache)()
+	var released atomic.Bool
+	timerDone := make(chan struct{})
+	go func() {
+		defer close(timerDone)
+		time.Sleep(100 * time.Millisecond)
+		released.Store(true)
+		releaseWrite()
+	}()
+	h.a.waitUpscale()
+	waited := released.Load()
+	<-timerDone
+	if !waited {
+		t.Fatal("退出没等后台清空缓存做完")
+	}
+	if _, ok := cache.Get("old"); ok {
+		t.Fatal("退出前清空缓存没做完，旧条目还在")
+	}
+	<-wrote
+	h.until("清空的回调回到界面线程", func() bool { return h.a.upscale.cacheKnown && h.a.upscale.cacheBytes == 0 })
+}
+
+// 后台查缓存刚未命中、回到界面线程之前这一页恰好写好缓存并从 unsaved 摘掉：要再查一次盘，不能再推理一遍。
+func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	setForTest(t, &upscalePutImage, func(c *upscale.Cache, key string, img image.Image) error {
+		<-release
+		return c.PutImage(key, img)
+	})
+	var target atomic.Value
+	missed, resume := make(chan struct{}), make(chan struct{})
+	var missOnce, resumeOnce sync.Once
+	doResume := func() { resumeOnce.Do(func() { close(resume) }) }
+	setForTest(t, &upscaleCacheGet, func(c *upscale.Cache, key string) ([]byte, bool) {
+		data, ok := c.Get(key)
+		if want, _ := target.Load().(string); !ok && key == want {
+			missOnce.Do(func() {
+				close(missed)
+				<-resume
+			})
+		}
+		return data, ok
+	})
+	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	cacheRoot := t.TempDir()
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	t.Cleanup(open)
+	t.Cleanup(doResume)
+	h.a.cacheRoot = cacheRoot
+	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	act(func() { h.a.setEnhance(enhanceAuto) })()
+	shown := -1
+	h.until("一页放大上屏", func() bool {
+		for i, p := range h.a.reader.pages {
+			if p.upscaleDone && p.upscaled != nil {
+				shown = i
+				return true
+			}
+		}
+		return false
+	})
+	key := h.a.reader.pages[shown].upscaleKey
+	target.Store(key)
+
+	// 切走再切回：这一页重新查盘，写入还卡着，查盘未命中后停住
+	act(func() {
+		h.a.setEnhance(enhanceLanczos)
+		h.a.setEnhance(enhanceAuto)
+	})()
+	select {
+	case <-missed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("切回后没有重新查盘")
+	}
+	// 查盘与回到界面线程之间：写入放开，缓存写好，留着的结果摘掉
+	open()
+	h.until("写好缓存后摘掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	doResume()
+	h.until("重新上屏", func() bool {
+		p := h.a.reader.pages[shown]
+		return p.upscaleDone && p.upscaled != nil
+	})
+	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	if calls := runner.keyCalls(key); calls != 1 {
+		t.Fatalf("查盘未命中后缓存才写好，又推理了：%d 次", calls)
 	}
 }
 
