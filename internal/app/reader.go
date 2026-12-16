@@ -633,6 +633,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
 				}
 				r.notice = ""
+				r.end = nil // 取的途中翻进的完成界面接在原来的末页后面：换了页表就不算数
 				a.resetZoom()
 			}
 			switch how {

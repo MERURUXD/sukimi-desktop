@@ -231,6 +231,27 @@ func TestFinishReadsFirstUnread(t *testing.T) {
 	h.until("去读第 1 话", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
 }
 
+// 在最后一话的末页换去别的一话、还在取时又往后翻进了完成界面：换上那一话时完成界面收起，看到的是换去的那一话，
+// 不盖在它上面。
+func TestFinishClosesWhenSwitchLands(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.pageDown(2)
+	h.until("最后一话的末页", func() bool { return h.reading("第 3 话", 3) })
+	h.settle()
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.tt.Key(0, ui.KeyBracketLeft)
+	h.pageDown(1)
+	h.until("第 2 话还在取时进了完成界面", func() bool { return r.end != nil })
+	release()
+	h.until("换上第 2 话", func() bool { return r.here().chapter().name == "第 2 话" && len(r.fetching) == 0 })
+	h.settle()
+	if r.end != nil || h.tt.HasText(zh.ReaderEndSeries()) {
+		t.Fatal("换上了第 2 话，完成界面还盖在上面")
+	}
+}
+
 // endHarness 打开最后一话（第 3 话）的第 1 页，每话 crossPages 页、只预载一屏：读到末页附近才向服务端核对章节列表，
 // 打开后再改服务端，碰到的就是读到最后时的那一次核对。
 func endHarness(t *testing.T, mode string) *harness {
