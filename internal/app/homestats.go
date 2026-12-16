@@ -84,6 +84,8 @@ type statsKey struct {
 	day int
 	// marks 是标记修订号：多来源作品的成员换了，按作品合并的结果也要重算
 	marks int
+	// library 是书库修订号：书库的作品卡分组或收藏的条目变了，合并与代表成员也要重算
+	library int
 }
 
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
@@ -204,26 +206,36 @@ func (a *app) statWorks(ids []int, n int) []*manga {
 
 func (a *app) homeStatsSum(p *homePage) home.Stats {
 	st := &p.stats
-	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay(), a.marks.rev}
+	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay(), a.marks.rev, a.libraryRev}
 	if key != st.sumKey {
 		reads := make([]home.StatRead, 0, len(st.reads))
-		// 多来源作品按作品算一部，用最近读的那个成员代表（它取得到书名封面）
-		latest := map[workMarkRef]home.StatRead{}
+		// 多来源作品按作品算一部（同阅读统计页的 statsWorkKey，没有个人分组时看书库的作品卡），
+		// 用一个成员代表：优先在书库里的（书名封面一定在手上），再取最近读的
+		latest := map[int64]home.StatRead{}
 		for _, r := range st.reads {
 			if home.Visible(r.At, r.hiddenAt) {
 				reads = append(reads, r.StatRead)
-				ref := a.personalRef(r.Manga)
-				if l, ok := latest[ref]; !ok || r.At > l.At || r.At == l.At && r.Manga < l.Manga {
-					latest[ref] = r.StatRead
+				k := a.statsWorkKey(r.Manga)
+				if l, ok := latest[k]; !ok || a.statRepBetter(r.StatRead, l) {
+					latest[k] = r.StatRead
 				}
 			}
 		}
 		for i := range reads {
-			reads[i].Manga = latest[a.personalRef(reads[i].Manga)].Manga
+			reads[i].Manga = latest[a.statsWorkKey(reads[i].Manga)].Manga
 		}
 		st.sum, st.sumKey = home.Summarize(reads, a.now), key
 	}
 	return st.sum
+}
+
+// statRepBetter 判断 r 是否比 l 更适合代表同一部作品：在书库里的优先，
+// 不在书库的要另取书名封面，取不到时整部作品就露不出来；同样在不在书库时取最近读的。
+func (a *app) statRepBetter(r, l home.StatRead) bool {
+	if in := a.mangaByID(r.Manga) != nil; in != (a.mangaByID(l.Manga) != nil) {
+		return in
+	}
+	return r.At > l.At || r.At == l.At && r.Manga < l.Manga
 }
 
 func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
