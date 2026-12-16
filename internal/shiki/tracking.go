@@ -3,6 +3,7 @@ package shiki
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strconv"
 
@@ -137,9 +138,9 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 	if len(manga) >= workLookupLibraryMin {
 		lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
 		switch {
-		case err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
-			// 整库的作品表只是省请求的捷径：大书库在单个请求的时限内没传完时，退回下面逐部问，
-			// 不让选中的条目因此推不了进度
+		case err != nil && ctx.Err() == nil && libraryWorksTimedOut(err):
+			// 整库的作品表只是省请求的捷径：大书库在单个请求的时限内没传完（或反代先超时答了 504）时，
+			// 退回下面逐部问，不让选中的条目因此推不了进度
 			lib = api.WorkLibrary{}
 		case err != nil:
 			return nil, err
@@ -171,6 +172,13 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 		out[id] = w
 	}
 	return out, nil
+}
+
+// libraryWorksTimedOut：整库作品表的请求是超时没拿到，不是服务端拒了：本地时限到了，
+// 或服务端前面的反代等不及答了 504。
+func libraryWorksTimedOut(err error) bool {
+	var ce *client.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ce) && ce.Status == http.StatusGatewayTimeout
 }
 
 func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) ([]backend.TrackSearchResult, error) {

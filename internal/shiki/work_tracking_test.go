@@ -41,6 +41,8 @@ type counted struct {
 	// stall 不为 nil 时，转发到这个路径的请求先等它关上（或请求被取消）
 	stall     chan struct{}
 	stallPath string
+	// gateway 不为 0 时，stallPath 不转发，直接以这个状态码作答（像反代超时）
+	gateway int
 }
 
 func (c *counted) take() []string {
@@ -65,11 +67,15 @@ func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 		if r.URL.Path == "/api/v1/tracks" {
 			c.tracked = append(c.tracked, r.URL.Query()["manga"])
 		}
-		stall := c.stall
+		stall, gateway := c.stall, c.gateway
 		if r.URL.Path != c.stallPath {
-			stall = nil
+			stall, gateway = nil, 0
 		}
 		c.mu.Unlock()
+		if gateway != 0 {
+			http.Error(w, http.StatusText(gateway), gateway)
+			return
+		}
 		if stall != nil {
 			select {
 			case <-stall:
@@ -270,6 +276,12 @@ func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 
 // 整库的作品表在单个请求的时限内没回来：退回逐部问，结果与逐部问作品一样，不整批报错。
 func TestTrackedMangasFallsBackWhenLibraryWorksTimesOut(t *testing.T) {
+	t.Run("请求超时", func(t *testing.T) { trackedFallsBack(t, 0) })
+	// 反代先超时，答 504；逐部问的小请求照样答得上来
+	t.Run("网关超时", func(t *testing.T) { trackedFallsBack(t, http.StatusGatewayTimeout) })
+}
+
+func trackedFallsBack(t *testing.T, gateway int) {
 	const favorites = 12
 	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
 	for i := range favorites {
@@ -304,9 +316,11 @@ func TestTrackedMangasFallsBackWhenLibraryWorksTimesOut(t *testing.T) {
 	stall := make(chan struct{})
 	t.Cleanup(func() { close(stall) })
 	c.mu.Lock()
-	c.stall, c.stallPath = stall, "/api/v1/library/works"
+	c.stall, c.stallPath, c.gateway = stall, "/api/v1/library/works", gateway
 	c.mu.Unlock()
-	t.Cleanup(sk.SetRequestTimeout(200 * time.Millisecond))
+	if gateway == 0 {
+		t.Cleanup(sk.SetRequestTimeout(200 * time.Millisecond))
+	}
 	got, err := se.TrackedMangas(ctx, batch)
 	if err != nil || !slices.Equal(got, []int{id(1)}) {
 		t.Fatalf("作品表超时后追踪中的 %v，%v；应退回逐部问得到 [%d]", got, err, id(1))
