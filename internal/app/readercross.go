@@ -193,8 +193,8 @@ func (a *app) crossCapsule(showBar func() bool) {
 	r := a.reader
 	m := locales.In(c.Locale())
 
-	// 转瞬的几种展开 crossStay 后收起；换了一次就重新计时
-	expired := ui.NewSignal(false)
+	// 转瞬的几种展开 crossStay 后收起，换了一次就重新计时。到时从阅读器状态里清掉：胶囊跟着换主题、减少动画重建时，
+	// 收起了的不会再冒出来
 	var cancel func()
 	stop := func() {
 		if cancel != nil {
@@ -204,17 +204,18 @@ func (a *app) crossCapsule(showBar func() bool) {
 	}
 	ui.Watch(live(func() uint64 { return r.cross.seq }), func(_, _ uint64) {
 		stop()
-		expired.Set(false)
-		cancel = c.After(crossStay, func() {
+		if k := r.cross.kind; k == crossNone || k.lasting() {
+			return
+		}
+		cancel = c.After(crossStay, act(func() {
 			cancel = nil
-			expired.Set(true)
-		})
+			r.cross = crossing{}
+		}))
 	})
 	ui.OnCleanup(stop)
 	shown := func() bool {
 		epoch.Get()
-		k := r.cross.kind
-		return r.mode != "strip" && r.end == nil && k != crossNone && (k.lasting() || !expired.Get()) && !a.motion.entering()
+		return r.mode != "strip" && r.end == nil && r.cross.kind != crossNone && !a.motion.entering()
 	}
 
 	reduce := kitPrefs().ReduceMotion

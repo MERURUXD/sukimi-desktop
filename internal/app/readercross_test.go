@@ -102,6 +102,21 @@ func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 	h.until("从胶囊上开始的横滑翻到下一页", func() bool { return h.reading("第 2 话", 2) })
 }
 
+// 胶囊停够收起后就没了：换主题、减少动画让胶囊重建时，收起了的不再冒出来。
+func TestCrossExpiredStaysGone(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.pageDown(3)
+	h.until("进第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.tt.Advance(crossStay + time.Second)
+	h.until("停够了收起", func() bool { return !h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.tt.SetDark(true)
+	h.tt.SetReduceMotion(false)
+	h.settle()
+	if h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) {
+		t.Fatal("胶囊重建后又冒出了已经收起的那一颗")
+	}
+}
+
 // 用「下一话」跳过去：没看完上一话，只写新话名。
 func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
