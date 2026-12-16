@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -466,4 +467,47 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 	if len(tt.OpenedURLs()) != 3 {
 		t.Fatalf("不安全地址交给了浏览器 %v", tt.OpenedURLs())
 	}
+}
+
+// 阅读器存页的建议名以标题开头：标题是“NUL.”打头时，Windows 会把整个文件名当成设备 NUL；
+// 四字节的字（表情等）凑满 80 字会超过 macOS 按 UTF-8 计的 255 字节上限。
+func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
+	m := locales.In("")
+	for _, title := range []string{"NUL.虚构", "con .作品", "Aux", "COM1.x", "lpt9", "COM¹.x", "CONIN$"} {
+		name := safeFileName(m.ReaderSaveName(title, "第1话", 1), "页面") + ".png"
+		if isWindowsDevice(name) {
+			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+		}
+		if name := safeFileName(title, "页面") + ".png"; isWindowsDevice(name) {
+			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+		}
+	}
+	for _, ok := range []string{"CONSOLE.png", "COM10.png", "NULL 第1页.png", "作品 CON.png"} {
+		if isWindowsDevice(ok) {
+			t.Errorf("%q 不是设备名，却被当成了", ok)
+		}
+	}
+	for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
+		for _, name := range []string{coverFileName(title), safeFileName(title, "页面") + ".avif"} {
+			if len(name) > 255 || !utf8.ValidString(name) {
+				t.Errorf("建议文件名 %d 字节，超过 macOS 的 255 字节上限或截断了半个字：%q", len(name), name)
+			}
+		}
+	}
+	if got := safeFileName(strings.Repeat("漫", 80), ""); got != strings.Repeat("漫", 80) {
+		t.Errorf("80 个汉字不该再截短，得到 %d 字", len([]rune(got)))
+	}
+}
+
+// isWindowsDevice 按 Windows 的规则独立判断：第一个点之前去掉末尾空格后是设备名。
+func isWindowsDevice(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	devices := []string{"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+	for _, p := range []string{"COM", "LPT"} {
+		for _, d := range []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"} {
+			devices = append(devices, p+d)
+		}
+	}
+	return slices.Contains(devices, stem)
 }

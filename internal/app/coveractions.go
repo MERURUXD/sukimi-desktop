@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -165,7 +166,8 @@ func coverFileNameIn(m locales.Messages, title string) string {
 	return m.LibraryCoverFilenameDefault()
 }
 
-// 换掉 Windows 文件名里不能用的字符，限 80 字；为空时给 fallback。
+// 换掉 Windows 文件名里不能用的字符，限 80 字、safeNameBytes 字节；为空时给 fallback。
+// 结果在调用方接上扩展名或前缀后用作保存对话框的建议文件名。
 func safeFileName(s, fallback string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
@@ -177,10 +179,36 @@ func safeFileName(s, fallback string) string {
 	if runes := []rune(name); len(runes) > 80 {
 		name = string(runes[:80])
 	}
+	// macOS 的文件名上限按 UTF-8 算 255 字节，80 个四字节的字（表情等）就超了；按字边界截
+	for len(name) > safeNameBytes {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
 	if name == "" {
 		return fallback
 	}
+	if windowsReservedStem(name) {
+		name = "_" + name
+	}
 	return name
+}
+
+// safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
+const safeNameBytes = 240
+
+// windowsReservedStem 判断 name 第一个点之前（去掉末尾空格）是不是 Windows 的设备名：
+// “NUL.作品 第1页.png”在 Windows 上和 NUL 是同一个设备，存不成文件。
+func windowsReservedStem(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	if r := []rune(stem); len(r) == 4 && (string(r[:3]) == "COM" || string(r[:3]) == "LPT") {
+		return r[3] >= '0' && r[3] <= '9' || r[3] == '¹' || r[3] == '²' || r[3] == '³'
+	}
+	return false
 }
 
 func openMangaURL(realURL string, openURL func(string)) error {
