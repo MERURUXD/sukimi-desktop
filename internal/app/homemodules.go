@@ -308,17 +308,24 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 }
 
 // libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
+// 多来源作品按最近读过的已收藏成员判断（同书库作品卡的数），不让没读过或读得早的来源单独入选。
 func (a *app) libraryWorks(hide bool, pick func(*manga) bool) []*manga {
 	var out []*manga
-	seen := make(map[workMarkRef]bool)
+	at := make(map[workMarkRef]int)
 	for _, m := range a.mangas {
+		if m.shelved || hide && a.isNSFW(m) {
+			continue
+		}
 		ref := a.personalRef(m.id)
-		if !seen[ref] && !m.shelved && !(hide && a.isNSFW(m)) && pick(m) {
-			seen[ref] = true
+		i, ok := at[ref]
+		if !ok {
+			at[ref] = len(out)
 			out = append(out, m)
+		} else if r := out[i]; m.read > r.read || m.read == r.read && m.everRead && !r.everRead {
+			out[i] = m
 		}
 	}
-	return out
+	return slices.DeleteFunc(out, func(m *manga) bool { return !pick(m) })
 }
 
 func (a *app) homeWork(p *homePage, m *manga) home.Work {
