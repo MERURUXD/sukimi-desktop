@@ -273,7 +273,7 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 		} else {
 			f, openErr := os.Open(path)
 			if openErr != nil {
-				return func() { s.restoring, s.problem = false, locales.Messages.SettingsRestoreMoved }
+				return func() { a.restoreNotStarted(s, locales.Messages.SettingsRestoreMoved) }
 			}
 			job, err = ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
 			f.Close()
@@ -281,13 +281,19 @@ func (a *app) submitRestore(ctx context.Context, s *backupView, ctrl *backupCont
 		return func() {
 			s.dropValidated()
 			if err != nil {
-				s.restoring = false
-				s.problem = func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) }
+				a.restoreNotStarted(s, func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) })
 				return
 			}
 			a.pollRestore(job, carry, 0)
 		}
 	})
+}
+
+func (a *app) restoreNotStarted(s *backupView, problem catalogError) {
+	s.restoring, s.problem = false, problem
+	if !a.backupTabShown() {
+		a.fail(problem(a.messages()))
+	}
 }
 
 // pollRestore 等恢复结束；carry 不为 nil 时恢复的是 Suwayomi 的备份，成功后接着搬标记。

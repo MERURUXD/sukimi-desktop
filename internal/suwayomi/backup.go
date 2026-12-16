@@ -512,13 +512,15 @@ func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (backe
 	if !job.valid || job.session != b.session || job.sessionEpoch != b.session.currentEpoch() {
 		return backend.RestoreStatus{}, backend.ErrBackupSessionChanged
 	}
-	var data struct {
-		RestoreStatus *struct {
-			State         *string `json:"state"`
-			MangaProgress *int    `json:"mangaProgress"`
-			TotalManga    *int    `json:"totalManga"`
-		} `json:"restoreStatus"`
+	type progress struct {
+		State         *string `json:"state"`
+		MangaProgress *int    `json:"mangaProgress"`
+		TotalManga    *int    `json:"totalManga"`
 	}
+	// 只有明确返回 null 才表示任务不存在，缺字段时仍按读取失败处理。
+	data := struct {
+		RestoreStatus *progress `json:"restoreStatus"`
+	}{RestoreStatus: &progress{}}
 	err := b.graphQLAt(ctx, &graphql.Request{
 		Query: `query RestoreStatus($id: String!) {
   restoreStatus(id: $id) { state mangaProgress totalManga }
@@ -526,7 +528,10 @@ func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (backe
 		OpName:    "RestoreStatus",
 		Variables: map[string]any{"id": job.id},
 	}, &data, job.sessionEpoch)
-	if err != nil || data.RestoreStatus == nil ||
+	if err == nil && data.RestoreStatus == nil {
+		return backend.RestoreStatus{}, backend.ErrNotFound
+	}
+	if err != nil ||
 		data.RestoreStatus.State == nil || data.RestoreStatus.MangaProgress == nil || data.RestoreStatus.TotalManga == nil {
 		if backupBoundaryError(err) {
 			return backend.RestoreStatus{}, err

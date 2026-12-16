@@ -799,6 +799,7 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 type scriptedBackups struct {
 	backend.Backups
 	submitted chan struct{}
+	submitErr error
 	status    func() (backend.RestoreStatus, error)
 }
 
@@ -813,12 +814,30 @@ func (b *scriptedBackups) ConfirmRestore(backend.ValidatedBackup, backend.Restor
 }
 
 func (b *scriptedBackups) RestoreBackup(context.Context, backend.ValidatedBackup, io.ReadSeeker, backend.RestoreConfirmation) (backend.RestoreJob, error) {
+	if b.submitErr != nil {
+		return nil, b.submitErr
+	}
 	b.submitted <- struct{}{}
 	return fakeRestoreJob{}, nil
 }
 
 func (b *scriptedBackups) RestoreStatus(context.Context, backend.RestoreJob) (backend.RestoreStatus, error) {
 	return b.status()
+}
+
+func TestRestoreSubmissionFailedOffPage(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "library")
+	h.settle()
+	client := &scriptedBackups{submitErr: backend.ErrBackupUploadFailed}
+	b := &backupView{ctrl: &backupController{client: client}, validated: fakeValidated{}, data: []byte("backup")}
+	h.a.backupView = b
+	act(h.a.startRestore)()
+	h.until("提交失败", func() bool { return !b.restoring && b.problem != nil })
+	h.settle()
+	if !h.tt.HasText(zh.SettingsRestoreNotStarted(zh.SettingsBackupErrorUploadFailed())) {
+		t.Fatalf("离开备份栏后未提示提交失败：%q", h.tt.Texts())
+	}
 }
 
 // 一时读不到恢复进度：导入可能还在写页书签，仍算在恢复、页书签不让改，过一阵再问到结束为止；
