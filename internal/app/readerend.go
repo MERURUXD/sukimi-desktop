@@ -45,14 +45,15 @@ type endSummary struct {
 func (r *reader) endOf(last step) endSummary {
 	var e endSummary
 	for _, vs := range r.workChapters(last) {
+		there := slices.IndexFunc(vs, func(s step) bool { return !s.chapter().missing })
 		switch {
 		case slices.ContainsFunc(vs, func(s step) bool { return s == last || s.chapter().read }):
 			e.read++
-		case !slices.ContainsFunc(vs, func(s step) bool { return !s.chapter().missing }):
+		case there < 0:
 			// 各版本在图源上都已经没有了：不算没读
 		default:
 			if e.unread == 0 {
-				e.first = vs[0]
+				e.first = vs[there] // 首选来源的版本没有了，就去图源上还在的那个
 			}
 			e.unread++
 		}

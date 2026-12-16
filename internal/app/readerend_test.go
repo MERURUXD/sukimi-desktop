@@ -51,6 +51,20 @@ func TestEndTitleByStatus(t *testing.T) {
 	}
 }
 
+// 第一话没读的那一话，首选来源的版本在图源上已经没有了：「读第 N 话」去别的来源还在的版本。
+func TestEndFirstUnreadReadable(t *testing.T) {
+	a := &detail{m: labManga(9301, "虚构作品"), status: backend.StatusCompleted, chapters: labChapters(9301, labNumbered("第%d话", 1, 3), 0, func(n int, c *chapter) {
+		c.read, c.missing = n != 2, n == 2
+	})}
+	b := &detail{m: labManga(9302, "虚构作品 连载版"), chapters: labChapters(9302, labNumbered("第 %d 话", 1, 3), 0, nil)}
+	d := labWork([]*detail{a, b}, []string{"竹林书屋", "纸上书店"})
+	r := &reader{home: d, rt: &route{home: d}}
+	e := r.endOf(step{a, a.chapters[2].id})
+	if e.title != endFinal || e.unread != 1 || e.first.d != b || e.first.chapter().name != "第 2 话" {
+		t.Fatalf("标题 %d、没读 %d 话、第一话没读的是 %d 的 %q", e.title, e.unread, e.first.d.m.id, e.first.chapter().name)
+	}
+}
+
 // 多来源作品按统一结果数：别的来源读过的那几话算读过，没读的只剩两边都没读的那一话。
 func TestFinishCountsUnifiedWork(t *testing.T) {
 	a := bamboo(numbered("第%d话", 1, 10)...)
