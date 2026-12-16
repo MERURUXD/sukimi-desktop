@@ -82,6 +82,8 @@ type statRead struct {
 type statsKey struct {
 	rev int
 	day int
+	// marks 是标记修订号：多来源作品的成员换了，按作品合并的结果也要重算
+	marks int
 }
 
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
@@ -202,13 +204,22 @@ func (a *app) statWorks(ids []int, n int) []*manga {
 
 func (a *app) homeStatsSum(p *homePage) home.Stats {
 	st := &p.stats
-	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay()}
+	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay(), a.marks.rev}
 	if key != st.sumKey {
 		reads := make([]home.StatRead, 0, len(st.reads))
+		// 多来源作品按作品算一部，用最近读的那个成员代表（它取得到书名封面）
+		latest := map[workMarkRef]home.StatRead{}
 		for _, r := range st.reads {
 			if home.Visible(r.At, r.hiddenAt) {
 				reads = append(reads, r.StatRead)
+				ref := a.personalRef(r.Manga)
+				if l, ok := latest[ref]; !ok || r.At > l.At || r.At == l.At && r.Manga < l.Manga {
+					latest[ref] = r.StatRead
+				}
 			}
+		}
+		for i := range reads {
+			reads[i].Manga = latest[a.personalRef(reads[i].Manga)].Manga
 		}
 		st.sum, st.sumKey = home.Summarize(reads, a.now), key
 	}
