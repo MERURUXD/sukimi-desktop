@@ -138,9 +138,12 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 }
 
 // statsWorkGroup 是条目所在的作品：先看个人分组，服务端还没有个人分组时看书库的作品卡，与按作品的排行一致。
+// 个人分组作废（重新取的路上，比如刚解除关联）时不用它：留着的是解除前的成员，书库重新载入的作品卡才是新的。
 func (a *app) statsWorkGroup(id int) *backend.Work {
-	if w := a.personalWork(id); w != nil {
-		return w
+	if a.marks.personal.ready {
+		if w := a.personalWork(id); w != nil {
+			return w
+		}
 	}
 	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
 		return &card.work.Work

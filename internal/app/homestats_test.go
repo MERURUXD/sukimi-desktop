@@ -347,7 +347,8 @@ func TestHomeStatsVisual(t *testing.T) {
 				top[i] = w.Manga
 			}
 			for _, ids := range [][]int{s.WeekWorks, top} {
-				for _, m := range h.a.statWorks(ids, 3) {
+				works, _ := h.a.statWorks(ids, 3)
+				for _, m := range works {
 					if h.a.cover(m) == nil {
 						return false
 					}

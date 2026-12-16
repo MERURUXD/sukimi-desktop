@@ -27,9 +27,9 @@ func (a *app) writeStatsWidget(p *homePage) {
 	var top widgetsnap.StatsTop
 	var covers []widgetCover
 	for _, w := range sum.Top {
-		if m := a.statManga(w.Manga); m != nil && !(in.hide && a.isNSFW(m)) {
-			top = widgetsnap.StatsTop{Manga: w.Manga, Title: m.title, N: w.N, Sensitive: in.blur && a.isNSFW(m)}
-			covers = []widgetCover{{w.Manga, m.coverSrc(), top.Sensitive}}
+		if m := a.statShown(w.Manga, func(m *manga) bool { return !(in.hide && a.isNSFW(m)) }); m != nil {
+			top = widgetsnap.StatsTop{Manga: m.id, Title: m.title, N: w.N, Sensitive: in.blur && a.isNSFW(m)}
+			covers = []widgetCover{{m.id, m.coverSrc(), top.Sensitive}}
 			break
 		}
 	}
