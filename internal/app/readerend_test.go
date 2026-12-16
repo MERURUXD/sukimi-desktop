@@ -398,6 +398,44 @@ func TestStripZoomAtEndNotPull(t *testing.T) {
 	}
 }
 
+// 长条到了底，最上面一行还在上一话，短短的最后一话整个露在它下面：往下拉进完成界面时最后一话照读到末页记成读过，
+// 完成界面数的读过与详情对得上。
+func TestStripFinishRecordsShortLastChapter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 100
+	h.a.cfg.Reading = "strip"
+	ch2, ch3 := apitest.ChapterID(2, 2), apitest.ChapterID(2, 3)
+	c := h.fake.ChapterState(ch2)
+	c.Read, c.LastPage = false, 0
+	h.fake.SetChapter(ch2, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 2 话")
+	h.until("阅读器接上第 3 话", func() bool { r := h.a.reader; return r != nil && len(r.path) == 2 })
+	r := h.a.reader
+	// 图载完才知道行高：没载完时按占位的高度排，滚到底时最上面一行会暂时落进第 3 话
+	h.until("各页的图载完", func() bool {
+		return !slices.ContainsFunc(r.pages, func(p page) bool { return p.aspect == 0 })
+	})
+	h.stripToEnd()
+	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.stripToEnd()
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	first, _ := r.list.Visible()
+	if r.stepOf(r.pages[first]).id != ch2 || h.fake.ChapterState(ch3).Read {
+		t.Fatalf("到底时最上面一行该在第 2 话、第 3 话还没记读过：第 %d 行，可见到第 %d 行，共 %d 行，写了 %v", first, r.lastVisible, len(r.pages), h.saves())
+	}
+	at := ui.Point{X: 500, Y: 400}
+	for range 20 {
+		if r.end != nil {
+			break
+		}
+		h.tt.Scroll(at, 0, 60)
+		h.tt.Frame()
+	}
+	h.until("拉够了打开完成界面", func() bool { return r.end != nil })
+	h.until("第 3 话记成读过", func() bool { return !h.a.progress().Pending() && h.fake.ChapterState(ch3).Read })
+}
+
 // 长条到底后往下拉：拉够约三分之一屏打开完成界面，没拉够就回弹；往上滚回到最后一页。
 func TestStripPullOpensFinish(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")

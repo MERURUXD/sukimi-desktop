@@ -12,7 +12,7 @@ import (
 )
 
 // 完成界面：翻过最后一话的末页、确知没有下一话时接在后面，像多出来的一页。它不是页：不算页数、双页配对、
-// 书签、进度、预载和超分队列，页表与当前页原样留着，往回翻就是最后一页。
+// 书签、进度、预载和超分队列，页表原样留着，往回翻就是最后一页。
 // 读到这里多半是追平了更新而不是读完全作，标题按作品状态说。
 
 // endTitle 是完成界面的标题。
@@ -202,6 +202,12 @@ func (a *app) reachEnd(last step) {
 // finish 打开完成界面，按作品取一次阅读时长。
 func (a *app) finish(last step) {
 	r := a.reader
+	// 长条的当前页是最上面一行：到了底它可能还在前一话，短短的最后一话整个露在下面、从没当过当前页。完成界面接在
+	// 末页后面，先把当前页挪到末页，照读到末页记进度，详情里的读过才与完成界面数的一样
+	if r.mode == "strip" && r.here() != last {
+		r.index = len(r.pages) - 1
+		a.readerSettled()
+	}
 	e := &readerEnd{last: last}
 	r.end, r.cross = e, crossing{}
 	r.pull.Set(0)
