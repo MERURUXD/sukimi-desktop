@@ -18,6 +18,28 @@ func (w *workDetail) multi() bool {
 	return w != nil && w.work.ID != 0 && len(w.work.MangaIDs) > 1
 }
 
+// sourcesState 是作品有几个来源此刻清不清楚。
+type sourcesState uint8
+
+const (
+	sourcesOne     sourcesState = iota // 只有这一个：后端不支持作品分组、不在作品里，或作品只有这一部
+	sourcesMany                        // 有几个来源
+	sourcesPending                     // 归属在查
+	sourcesUnknown                     // 归属没查成
+)
+
+func (w *workDetail) sources() sourcesState {
+	switch {
+	case w == nil || !w.loading && w.loadErr == nil && w.checked && !w.multi():
+		return sourcesOne
+	case w.loading || !w.checked && w.loadErr == nil:
+		return sourcesPending
+	case w.loadErr != nil:
+		return sourcesUnknown
+	}
+	return sourcesMany
+}
+
 // member 是成员 id 的章节所在的详情：当前这部是 d 本身，其余从 others 里取，没开过为 nil。
 func (d *detail) member(id int) *detail {
 	if d.m != nil && d.m.id == id {

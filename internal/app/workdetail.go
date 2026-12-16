@@ -120,6 +120,10 @@ func (a *app) refreshWorkDetail(d *detail) {
 			}
 			defer a.resumeCheck()
 			defer a.resumeDetail(d)
+			// 阅读器读到这部的最后一话时在等作品有几个来源（onward）：查完了（成或败）接着走
+			if r := a.reader; r != nil && r.home == d && len(r.pages) > 0 {
+				defer a.readerSettled()
+			}
 			w.loading, w.loadErr = false, err
 			if !membershipKnown {
 				w.supported = w.supported || supported

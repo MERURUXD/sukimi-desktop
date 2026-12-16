@@ -123,11 +123,15 @@ func (a *app) retryCross() {
 	}
 }
 
-// reloadEnd 重取决定后面有没有下一话的章节：没载入的来源，和读到最后时没核对成的章节列表。
+// reloadEnd 重取决定后面有没有下一话的章节：没查成的作品归属（查到了再取成员），没载入的来源，
+// 和读到最后时没核对成的章节列表。
 func (a *app) reloadEnd() {
 	r := a.reader
-	if r.home != nil {
-		a.loadMembers(r.home)
+	if h := r.home; h != nil {
+		if h.work.sources() == sourcesUnknown {
+			a.refreshWorkDetail(h)
+		}
+		a.loadMembers(h)
 	}
 	a.confirmEnd(true)
 }

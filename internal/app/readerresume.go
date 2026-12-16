@@ -95,18 +95,17 @@ func (a *app) resumeCheck() {
 		drop()
 		return
 	}
-	w := rs.home.work
-	switch {
-	case w == nil || !w.loading && w.loadErr == nil && w.checked && !w.multi():
+	switch rs.home.work.sources() {
+	case sourcesOne:
 		// 照旧打开的那一路自己管 done
 		done := rs.done
 		rs.done = func() {}
 		drop()
 		rs.single(done)
 		return
-	case w.loading || !w.checked && w.loadErr == nil:
+	case sourcesPending:
 		return
-	case w.loadErr != nil:
+	case sourcesUnknown:
 		drop()
 		rs.unsure()
 		return

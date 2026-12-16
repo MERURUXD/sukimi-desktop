@@ -168,13 +168,22 @@ func (rt *route) versions(s step) []workch.Step {
 // duplicate 说这一话在本次阅读里标成了重复：不写进度（读到的页、读完都不记）。
 func (r *reader) duplicate(id int) bool { return r.rt != nil && r.rt.dupes[id] }
 
-// onward 是从 s 往后读的打算：多来源按路径规划，单来源是同一部里的下一话。
+// onward 是从 s 往后读的打算：多来源按路径规划，单来源是同一部里的下一话。这部到头了而作品有几个来源
+// 还不清楚（归属在查、没查成，或刚查到有几个、路径还没开始）时不说到头：别的来源可能接得上，同 plan 里没载入的成员。
 func (r *reader) onward(s step) onward {
 	if r.rt != nil {
 		return r.rt.plan(r.rt.path, s)
 	}
 	if to, ok := s.beside(1); ok {
 		return onward{kind: onGo, to: to}
+	}
+	if r.home != nil {
+		switch r.home.work.sources() {
+		case sourcesPending, sourcesMany:
+			return onward{kind: onWait}
+		case sourcesUnknown:
+			return onward{kind: onUnsure}
+		}
 	}
 	return onward{}
 }

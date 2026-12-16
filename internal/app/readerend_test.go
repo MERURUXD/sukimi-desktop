@@ -252,6 +252,51 @@ func TestFinishClosesWhenSwitchLands(t *testing.T) {
 	}
 }
 
+// 从更新、历史直接打开多来源作品里一个来源的最后一话，作品有几个来源还没查清就读过了末页：先等，不说读到了最后一话；
+// 没查成说无法确认、给重试，查清了照规划接着读另一个来源的下一话。
+func TestFinishWaitsForWorkMembership(t *testing.T) {
+	u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 5)...))
+	act(func() { u.a.closeDetail() })()
+	hold := make(chan struct{})
+	u.mu.Lock()
+	u.holdWorks, u.failWorks = hold, true
+	u.mu.Unlock()
+	defer func() {
+		select {
+		case <-hold:
+		default:
+			close(hold)
+		}
+	}()
+	md, err := u.s.Admin().Manga(t.Context(), int64(u.ids[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last int
+	for _, c := range md.Chapters {
+		if c.Name == "第3话" {
+			last = int(c.ID)
+		}
+	}
+	act(func() { u.a.readChapterByID(u.a.mangaRef(u.ids[0], "潮汐", ""), last, "", func() {}) })()
+	u.until("打开 A 的第 3 话", func() bool { return u.reading(0, "第3话", 1) })
+	u.readThrough()
+	u.until("翻过末页", func() bool { return u.a.reader.end != nil || u.tt.HasText(zh.ReaderRouteLoading()) })
+	if u.a.reader.end != nil {
+		t.Fatal("作品有几个来源还没查清就进了完成界面")
+	}
+	close(hold)
+	u.until("没查成，说无法确认、给重试", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.tt.HasText(zh.CommonRetry()) })
+	if u.a.reader.end != nil {
+		t.Fatal("作品有几个来源没查成就进了完成界面")
+	}
+	u.mu.Lock()
+	u.failWorks = false
+	u.mu.Unlock()
+	u.click(zh.CommonRetry())
+	u.until("查清后接着读 B 的第 4 话", func() bool { return u.reading(1, "第 4 话", 1) && u.a.reader.end == nil })
+}
+
 // endHarness 打开最后一话（第 3 话）的第 1 页，每话 crossPages 页、只预载一屏：读到末页附近才向服务端核对章节列表，
 // 打开后再改服务端，碰到的就是读到最后时的那一次核对。
 func endHarness(t *testing.T, mode string) *harness {
