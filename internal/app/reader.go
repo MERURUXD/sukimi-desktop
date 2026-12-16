@@ -1905,11 +1905,8 @@ func (a *app) stripView() {
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
 			// 在同一张长图里滚动不换可见页，也算在读
 			a.readingSeen(true)
-			if a.stripPull(ev, c.Now()) {
-				touch()
-				return true
-			}
-			if a.stripScroll(ev) {
+			// 按住缩放键的滚动先给缩放：到了底也不当成往下拉
+			if a.stripScroll(ev) || a.stripPull(ev, c.Now()) {
 				touch()
 				return true
 			}

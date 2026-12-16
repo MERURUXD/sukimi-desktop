@@ -243,6 +243,24 @@ func TestFinishNotWhenServerHasMore(t *testing.T) {
 	}
 }
 
+// 长条到了最后一话的底上，按住缩放键滚动照样调宽窄，不当成往下拉打开完成界面。
+func TestStripZoomAtEndNotPull(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 3 话")
+	r := h.a.reader
+	h.stripToEnd()
+	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.stripToEnd()
+	width := r.stripWidth
+	at := ui.Point{X: 500, Y: 400}
+	for range 20 {
+		h.tt.SendScroll(at, ui.ScrollEvent{DY: 60, Mods: zoomMods()})
+		h.tt.Frame()
+	}
+	if r.end != nil || r.pull.Peek() > 0 || r.stripWidth >= width {
+		t.Fatalf("缩放键加滚动：完成界面 %v，拉了 %v，宽度 %v → %v", r.end != nil, r.pull.Peek(), width, r.stripWidth)
+	}
+}
+
 // 长条到底后往下拉：拉够约三分之一屏打开完成界面，没拉够就回弹；往上滚回到最后一页。
 func TestStripPullOpensFinish(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
