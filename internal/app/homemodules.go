@@ -352,7 +352,6 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 	for ref, i := range at {
 		p := shelved[ref]
 		works[i].EverRead = works[i].EverRead || p.ever
-		// 只在更近时才换：入选的作品按代表成员显示读的时间，搁置的读得更近就不会再入「好久没看」
 		works[i].LastReadAt = max(works[i].LastReadAt, p.last)
 	}
 	picked := out[:0]
@@ -395,26 +394,40 @@ func homeWork(m *manga) home.Work {
 
 // 排除继续阅读和也在读里已有的作品，避免重复。
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
+	n := homeTileCount(w)
+	tiles := a.staleTiles(p, n)
+	if len(tiles) == 0 {
+		return homeBlock{}, false
+	}
+	msgs := a.messages()
+	return homeBlock{
+		meta: msgs.HomeHalfwayStale(home.StaleDays),
+		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
+	}, true
+}
+
+func (a *app) staleTiles(p *homePage, n int) []homeTile {
 	now := a.now.Unix()
 	msgs := a.messages()
 	shown := map[workMarkRef]bool{}
 	for _, r := range p.reads {
 		shown[a.homeWorkRef(r.Manga)] = true
 	}
-	works := a.homeWorks(func(m *manga, w home.Work) bool { return !shown[a.homeWorkRef(m.id)] && home.Stale(w, now) })
-	if len(works) == 0 {
-		return homeBlock{}, false
-	}
-	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
-	n := homeTileCount(w)
-	tiles := make([]homeTile, 0, n)
+	// 最近读的可能是已搁置的来源，卡片仍打开未搁置的代表成员。
+	last := make(map[*manga]int64)
+	works := a.homeWorks(func(m *manga, w home.Work) bool {
+		if shown[a.homeWorkRef(m.id)] || !home.Stale(w, now) {
+			return false
+		}
+		last[m] = w.LastReadAt
+		return true
+	})
+	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(last[y], last[x]) })
+	var tiles []homeTile
 	for _, m := range works[:min(n, len(works))] {
-		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-m.read)))})
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-last[m])))})
 	}
-	return homeBlock{
-		meta: msgs.HomeHalfwayStale(home.StaleDays),
-		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
-	}, true
+	return tiles
 }
 
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {

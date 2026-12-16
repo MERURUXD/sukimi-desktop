@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -145,5 +146,25 @@ func TestLibraryWorksShelvedRecentReadNotStale(t *testing.T) {
 	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
 		t.Errorf("好久没看 = %v，作品刚在搁置的来源 1 上读过", mangaIDs(staleWorks))
+	}
+}
+
+func TestStaleTilesUseShelvedReadTime(t *testing.T) {
+	a := nsfwWorkFixture()
+	a.now = time.Unix(1_800_000_000, 0)
+	const age = 30 * 24 * 3600
+	target := &manga{id: 2, unread: 4}
+	a.mangas = []*manga{
+		{id: 3, unread: 1, read: a.now.Unix() - 2*age},
+		{id: 1, shelved: true, read: a.now.Unix() - age},
+		target,
+	}
+	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 2, MangaIDs: []int{1, 2}}}
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
+	tiles := a.staleTiles(&homePage{}, 1)
+	msgs := a.messages()
+	want := msgs.HomeNotOpenedFor(homeElapsed(msgs, age))
+	if len(tiles) != 1 || tiles[0].m != target || tiles[0].sub != want {
+		t.Fatalf("好久没看首项 = %+v，应打开来源 2 并显示 %q", tiles, want)
 	}
 }
