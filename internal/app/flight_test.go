@@ -33,6 +33,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 	h.click("虚构作品 1") // 指针留在格子上，飞回时目标封面是悬停抬起的
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
 	if h.a.flight == nil || h.a.flight.toDetail {
 		t.Fatal("返回书库没有起飞")
 	}

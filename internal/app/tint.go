@@ -361,20 +361,12 @@ func paintFlowCPUFrame(img *image.RGBA, pal flowPalette, frame flowFrame, asp, b
 				cb += float64(pal.colors[i][2]) * wi
 				wSum += wi
 			}
-			coverage := float32(1)
-			if frame.reveal.radius > 0 {
-				x := (float32(ix)+0.5)/float32(w)*boxW - frame.reveal.cx
-				y := (float32(iy)+0.5)/float32(h)*boxH - frame.reveal.cy
-				dist := float32(math.Hypot(float64(x), float64(y)))
-				edge := max(frame.reveal.radius-max(frame.reveal.feather, 0.001), 0)
-				coverage = 1 - morphSmoothstep(edge, frame.reveal.radius, dist)
-			}
 			alpha := clamp01(frame.alpha)
-			opacity := (alpha*(1-fade) + fade) * coverage
+			opacity := alpha*(1-fade) + fade
 			off := img.PixOffset(b.Min.X+ix, b.Min.Y+iy)
-			r := (clamp01(float32(cr/wSum))*alpha*(1-fade) + frame.fade.bg[0]*fade) * coverage
-			g := (clamp01(float32(cg/wSum))*alpha*(1-fade) + frame.fade.bg[1]*fade) * coverage
-			bl := (clamp01(float32(cb/wSum))*alpha*(1-fade) + frame.fade.bg[2]*fade) * coverage
+			r := clamp01(float32(cr/wSum))*alpha*(1-fade) + frame.fade.bg[0]*fade
+			g := clamp01(float32(cg/wSum))*alpha*(1-fade) + frame.fade.bg[1]*fade
+			bl := clamp01(float32(cb/wSum))*alpha*(1-fade) + frame.fade.bg[2]*fade
 			img.Pix[off+0] = uint8(r*255 + 0.5)
 			img.Pix[off+1] = uint8(g*255 + 0.5)
 			img.Pix[off+2] = uint8(bl*255 + 0.5)
@@ -398,7 +390,6 @@ var P01 vec4
 var P23 vec4
 var Time float
 var Alpha float
-var Reveal vec4
 var Fade vec4
 var Bg vec3
 
@@ -440,12 +431,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	}
 	col = col*alpha*(1.0-fade) + Bg*fade
 	a := alpha*(1.0-fade) + fade
-	if Reveal.z > 0.0 {
-		edge := max(Reveal.z-max(Reveal.w, 0.001), 0.0)
-		coverage := 1.0 - smoothstep(edge, Reveal.z, distance(pos, Reveal.xy))
-		col = col * coverage
-		a = a * coverage
-	}
 	return vec4(col, a)
 }
 `)
@@ -470,11 +455,8 @@ func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, frame flowFram
 			"P23":   p23[:],
 			"Time":  frame.time,
 			"Alpha": frame.alpha,
-			"Reveal": []float32{
-				frame.reveal.cx, frame.reveal.cy, frame.reveal.radius, frame.reveal.feather,
-			},
-			"Fade": []float32{frame.fade.start, frame.fade.end, fadeOn, 0},
-			"Bg":   frame.fade.bg[:],
+			"Fade":  []float32{frame.fade.start, frame.fade.end, fadeOn, 0},
+			"Bg":    frame.fade.bg[:],
 		},
 	}
 	if len(glassTestClips) > 0 {

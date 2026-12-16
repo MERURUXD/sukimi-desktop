@@ -2,25 +2,42 @@ package app
 
 import (
 	"image"
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情背景从大封面背后洇开，返回时收回封面。封面飞行继续独立盖在最上层，
-// 两段动画共用同一个离开方向，但互不依赖布局时刻。
+// 详情页进出用同一段“旧画面失焦淡出”：进入时旧画面是来源页，退出时是详情页。
+// 不画几何遮罩，也不缩放内容；封面飞行仍在最上层独立完成空间衔接。
 const (
-	detailBackdropEnter   = 560 * time.Millisecond
-	detailBackdropExitDur = 420 * time.Millisecond
-	detailBackdropFeather = 76
+	detailFocusDuration = 320 * time.Millisecond
+	detailFocusBlur     = 7
+	// 截屏通常下一帧就有；窗口不可见等情况不能把点击永远挂住。
+	detailFocusShotPatience = 8
 )
 
-type flowReveal struct {
-	cx, cy  float32
-	radius  float32
-	feather float32
+type detailFocusPhase uint8
+
+const (
+	detailFocusShoot detailFocusPhase = iota
+	detailFocusFade
+)
+
+type detailFocusTransition struct {
+	screenShot
+	phase     detailFocusPhase
+	host      string
+	start     time.Time
+	scheduled bool
+	frames    int
+	// commit 在来源画面截到后执行；返回 false 表示目标页没有打开，不再叠旧画面。
+	commit func() bool
+}
+
+type detailFocusFrame struct {
+	opacity float32
+	blur    float64
 }
 
 type flowFade struct {
@@ -30,10 +47,9 @@ type flowFade struct {
 }
 
 type flowFrame struct {
-	time   float32
-	alpha  float32
-	reveal flowReveal
-	fade   flowFade
+	time  float32
+	alpha float32
+	fade  flowFade
 }
 
 type flowCanvas struct {
@@ -46,18 +62,6 @@ type flowCacheKey struct {
 	pal   flowPalette
 	frame flowFrame
 	asp   float32
-}
-
-type detailBackdropExit struct {
-	m         *manga
-	host      string
-	hero      ui.Rect
-	scrollY   float32
-	flowTime  float64
-	entered   float32
-	started   time.Time
-	flow      flowCanvas
-	scheduled bool
 }
 
 func detailFlowAlpha(t *ui.Theme) float32 {
@@ -74,156 +78,130 @@ func detailFlowFade(t *ui.Theme) flowFade {
 	}
 }
 
-func backdropEnterReveal(hero, box ui.Rect, raw float32) flowReveal {
-	raw = clamp01(raw)
-	if hero.W <= 0 || hero.H <= 0 || raw >= 1 {
-		return flowReveal{}
-	}
-	cx := hero.X + hero.W/2 - box.X
-	cy := hero.Y + hero.H/2 - box.Y
-	start := float32(math.Hypot(float64(hero.W), float64(hero.H))) / 2
-	end := backdropCornerRadius(box, cx, cy) + 1
-	radius := lerp(start, end, flightEase(raw))
-	return flowReveal{
-		cx:      cx,
-		cy:      cy,
-		radius:  radius,
-		feather: detailBackdropFeather * (1 - raw),
+// 先让来源页轻微失焦，再淡出；两者都由同一个 p 决定，反向播放即严格对称的退出。
+func detailFocusFrameAt(p float32) detailFocusFrame {
+	p = clamp01(p)
+	return detailFocusFrame{
+		opacity: 1 - morphSmoothstep(0.08, 0.62, p),
+		blur:    float64(detailFocusBlur) * float64(morphSmoothstep(0, 0.5, p)),
 	}
 }
 
-func backdropCornerRadius(box ui.Rect, cx, cy float32) float32 {
-	var far float32
-	for _, p := range [][2]float32{
-		{box.X, box.Y},
-		{box.X + box.W, box.Y},
-		{box.X, box.Y + box.H},
-		{box.X + box.W, box.Y + box.H},
-	} {
-		far = max(far, float32(math.Hypot(float64(p[0]-cx), float64(p[1]-cy))))
+func (x *detailFocusTransition) progress(now time.Time) float32 {
+	if x.start.IsZero() {
+		return 0
 	}
-	return far
+	return clamp01(float32(now.Sub(x.start)) / float32(detailFocusDuration))
 }
 
-func (a *app) startDetailExit(d *detail) {
-	a.detailExit = nil
-	if a.reduceMotion || d.opened.IsZero() || a.cover(d.m) == nil {
+// beginDetailFocus 在来源页上先截一帧，截到后才执行 commit 并开始淡出。
+// 返回 false 时由调用方直接执行 commit，没有可用动画。
+func (a *app) beginDetailFocus(host string, commit func() bool) bool {
+	if a.reduceMotion || a.screen != screenMain {
+		return false
+	}
+	a.detailFocus = nil
+	x := &detailFocusTransition{host: host, commit: commit}
+	a.detailFocus = x
+	touch()
+	return true
+}
+
+func (a *app) detailFocusDriver() {
+	loop := ui.OnFrame(func(ui.Frame) bool {
+		x := a.detailFocus
+		if x == nil || x.phase != detailFocusShoot {
+			return false
+		}
+		if x.shot || x.frames >= detailFocusShotPatience {
+			a.captureDetailFocus(x)
+			return false
+		}
+		x.frames++
+		return true
+	})
+	ui.Watch(live(func() *detailFocusTransition {
+		if x := a.detailFocus; x != nil && x.phase == detailFocusShoot {
+			return x
+		}
+		return nil
+	}), func(x, _ *detailFocusTransition) {
+		if x != nil {
+			loop.Start()
+		}
+	})
+}
+
+func (a *app) captureDetailFocus(x *detailFocusTransition) {
+	if a.detailFocus != x || x.phase != detailFocusShoot {
 		return
 	}
-	hero := d.heroEl.Bounds()
-	if hero.W <= 0 || hero.H <= 0 {
+	commit := x.commit
+	x.commit = nil
+	a.detailFocus = nil
+	ok := commit != nil && commit()
+	if !ok || !x.shot {
+		touch()
 		return
 	}
-	entered := float32(a.now.Sub(d.opened)) / float32(detailBackdropEnter)
-	a.detailExit = &detailBackdropExit{
-		m:        d.m,
-		host:     d.host(),
-		hero:     hero,
-		scrollY:  d.list.state().Y(),
-		flowTime: d.flowTime,
-		entered:  clamp01(entered),
-		started:  a.now,
-		flow:     d.flow,
-	}
+	x.phase = detailFocusFade
+	a.detailFocus = x
+	touch()
 }
 
-func (a *app) detailExitView() {
-	c := ui.Current()
-	x := a.detailExit
+func (a *app) cancelDetailFocus(commitPending bool) {
+	x := a.detailFocus
 	if x == nil {
 		return
 	}
-	t := ui.Untrack(c.Theme)
-	win := c.Size()
-	box := ui.Box().Key("detail-backdrop-exit").IgnoreInput(true).Style(
-		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-		style.Overflow(style.Clip),
-	)
-	box.Children(func() {
-		top := -x.scrollY
-		layer := ui.Box().Style(
-			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(top),
-			style.Height(func() style.Length {
-				h := win.Get().Height
-				if h <= 0 {
-					h = 400
-				}
-				return style.Px(max(h, 400))
-			}),
-		)
-		if x.m.palette.ok {
-			layer.Draw(func(p *ui.Painter, r ui.Rect) {
-				now := p.Now()
-				if now.Sub(x.started) < detailBackdropExitDur {
-					// 帧请求须由实际绘制流动背景的元素发出，重绘外层不会重跑这里。
-					p.RepaintNext()
-				}
-				paintFlow(p, r, &x.flow, x.m.palette, x.frame(now, r, t))
-			})
-		} else {
-			alpha := ui.NewSignal(x.alpha(c.Now()))
-			ui.OnFrame(func(f ui.Frame) bool {
-				if a.detailExit != x {
-					return false
-				}
-				alpha.Set(x.alpha(f.Now))
-				return x.progress(f.Now) < 1
-			})
-			layer.Style(style.Opacity(alpha.Get))
-			fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
-			ui.Image(live(func() ui.ImageSource { return x.m.image })).Fit(ui.Cover).Style(
-				style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
-				style.Opacity(detailFlowAlpha(t)), style.Blur(90),
-			)
-			clear := t.Background
-			clear.A = 0
-			ui.Box().Style(fill, ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: clear, At: 0.05},
-				{Color: t.Background, At: 0.72},
-			}}))
-		}
-	})
+	commit := x.commit
+	a.detailFocus = nil
+	if commitPending && x.phase == detailFocusShoot && commit != nil {
+		commit()
+	}
+}
+
+func (a *app) detailFocusView() {
+	c := ui.Current()
+	x := a.detailFocus
+	if x == nil || x.phase != detailFocusFade || x.snap == nil {
+		return
+	}
+	if x.start.IsZero() {
+		x.start = c.Now()
+	}
 	if !x.scheduled {
 		x.scheduled = true
-		c.After(max(detailBackdropExitDur-c.Now().Sub(x.started), 0), func() {
-			if a.detailExit != x {
+		c.After(detailFocusDuration, func() {
+			if a.detailFocus != x {
 				return
 			}
-			a.detailExit = nil
+			a.detailFocus = nil
 			touch()
 		})
 	}
-}
 
-func (x *detailBackdropExit) progress(now time.Time) float32 {
-	return clamp01(float32(now.Sub(x.started)) / float32(detailBackdropExitDur))
-}
+	frame := detailFocusFrameAt(0)
+	opacity := ui.NewSignal(frame.opacity)
+	blur := ui.NewSignal(frame.blur)
+	ui.OnFrame(func(f ui.Frame) bool {
+		if a.detailFocus != x {
+			return false
+		}
+		frame := detailFocusFrameAt(x.progress(f.Now))
+		opacity.Set(frame.opacity)
+		blur.Set(frame.blur)
+		return x.progress(f.Now) < 1
+	})
 
-func (x *detailBackdropExit) alpha(now time.Time) float32 {
-	return 1 - morphSmoothstep(0.65, 1, x.progress(now))
-}
-
-func (x *detailBackdropExit) frame(now time.Time, box ui.Rect, t *ui.Theme) flowFrame {
-	raw := x.progress(now)
-	k := ui.EaseOut(raw)
-	enter := backdropEnterReveal(x.hero, box, x.entered)
-	start := enter.radius
-	feather := enter.feather
-	if start <= 0 {
-		start = backdropCornerRadius(box, x.hero.X+x.hero.W/2-box.X, x.hero.Y+x.hero.H/2-box.Y) + detailBackdropFeather + 1
-		feather = 0
-	}
-	end := float32(math.Hypot(float64(x.hero.W), float64(x.hero.H))) / 2
-	alpha := detailFlowAlpha(t) * (1 - morphSmoothstep(0.65, 1, raw))
-	return flowFrame{
-		time:  float32(x.flowTime) + float32(now.Sub(x.started).Seconds()*flowSpeed),
-		alpha: alpha,
-		reveal: flowReveal{
-			cx:      x.hero.X + x.hero.W/2 - box.X,
-			cy:      x.hero.Y + x.hero.H/2 - box.Y,
-			radius:  lerp(start, end, k),
-			feather: lerp(feather, 36, k),
-		},
-		fade: detailFlowFade(t),
-	}
+	box := ui.Box().Key("detail-focus").IgnoreInput(true).Style(
+		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+		style.Overflow(style.Clip), style.Opacity(opacity.Get), style.Blur(blur.Get),
+	)
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W != x.size.X || r.H != x.size.Y {
+			return
+		}
+		p.ImageRegion(x.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+	})
 }

@@ -197,6 +197,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
+	h.tt.Frame()
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
 		t.Fatalf("从图源卡片打开详情没有封面飞行：%+v", f)
 	}
@@ -206,6 +207,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	}
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
 	if f := h.a.flight; f == nil || f.toDetail || f.slot != "source" {
 		t.Fatalf("返回图源没有飞回卡片：%+v", f)
 	}

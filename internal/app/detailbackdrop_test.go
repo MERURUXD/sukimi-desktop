@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"image/png"
@@ -13,26 +14,50 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestBackdropEnterRevealGrowsFromHero(t *testing.T) {
-	hero := ui.Rect{X: 240, Y: 100, W: coverW, H: coverH}
-	box := ui.Rect{W: 1200, H: 800}
-	start := backdropEnterReveal(hero, box, 0)
-	mid := backdropEnterReveal(hero, box, 0.5)
-	if start.radius <= 0 || mid.radius <= start.radius {
-		t.Fatalf("背景没有从封面向外展开：start=%+v mid=%+v", start, mid)
+func TestDetailFocusFrameStaysSubtle(t *testing.T) {
+	start := detailFocusFrameAt(0)
+	end := detailFocusFrameAt(1)
+	if start.opacity != 1 || start.blur != 0 {
+		t.Fatalf("开始帧应保持来源页原样：%+v", start)
 	}
-	if start.cx != hero.X+hero.W/2 || start.cy != hero.Y+hero.H/2 {
-		t.Fatalf("展开中心不在大封面上：%+v", start)
+	if end.opacity != 0 || end.blur != float64(detailFocusBlur) {
+		t.Fatalf("结束帧应完全露出目标页：%+v", end)
 	}
-	if start.feather <= mid.feather {
-		t.Fatalf("展开边缘没有逐渐收紧：start=%v mid=%v", start.feather, mid.feather)
+
+	prev := start
+	for i := 1; i <= 100; i++ {
+		frame := detailFocusFrameAt(float32(i) / 100)
+		if frame.opacity > prev.opacity+0.0001 {
+			t.Fatalf("透明度没有单调下降：%v -> %v", prev.opacity, frame.opacity)
+		}
+		if frame.blur < prev.blur-0.0001 {
+			t.Fatalf("模糊没有单调增加：%v -> %v", prev.blur, frame.blur)
+		}
+		prev = frame
 	}
-	if full := backdropEnterReveal(hero, box, 1); full != (flowReveal{}) {
-		t.Fatalf("展开结束应完全落到全屏：%+v", full)
+
+	mid := detailFocusFrameAt(0.5)
+	if mid.opacity < 0.05 || mid.opacity > 0.3 {
+		t.Fatalf("中途应已基本完成交叉淡化：opacity=%v", mid.opacity)
+	}
+	if mid.blur < 5 || mid.blur > float64(detailFocusBlur) {
+		t.Fatalf("描边级模糊越界：blur=%v", mid.blur)
 	}
 }
 
-func TestFlowShaderRevealAndFade(t *testing.T) {
+func TestDetailFocusProgressIsDirectionIndependent(t *testing.T) {
+	start := time.Unix(100, 0)
+	enter := &detailFocusTransition{start: start}
+	exit := &detailFocusTransition{start: start}
+	for i := 0; i <= 10; i++ {
+		now := start.Add(time.Duration(i) * detailFocusDuration / 10)
+		if a, b := enter.progress(now), exit.progress(now); a != b {
+			t.Fatalf("进入与退出使用的时间曲线不同：%v != %v", a, b)
+		}
+	}
+}
+
+func TestFlowShaderFade(t *testing.T) {
 	setForTest(t, &flowShaderOnCPU, true)
 	pal := flowPalette{
 		colors:  [4][3]float32{{0.2, 0.35, 0.45}, {0.65, 0.3, 0.25}, {0.25, 0.55, 0.4}, {0.6, 0.55, 0.2}},
@@ -49,22 +74,7 @@ func TestFlowShaderRevealAndFade(t *testing.T) {
 		return tt.Image()
 	}
 
-	revealed := draw(flowFrame{
-		alpha:  0.6,
-		reveal: flowReveal{cx: 100, cy: 60, radius: 18, feather: 8},
-	})
 	full := draw(flowFrame{alpha: 0.6})
-	bg := color.RGBA{11, 11, 13, 255}
-	if revealed.RGBAAt(4, 4) != bg {
-		t.Fatal("小半径展开没有让外围透明")
-	}
-	if revealed.RGBAAt(100, 60) == bg {
-		t.Fatal("展开中心没有保留流动背景")
-	}
-	if full.RGBAAt(4, 4) == bg {
-		t.Fatal("完整背景没有铺满外围")
-	}
-
 	faded := draw(flowFrame{
 		alpha: 0.6,
 		fade: flowFade{
@@ -87,24 +97,12 @@ func TestFlowShaderRevealAndFade(t *testing.T) {
 	}
 }
 
-func TestFlowCPUFrameRevealAndFade(t *testing.T) {
+func TestFlowCPUFrameFade(t *testing.T) {
 	pal := flowPalette{
 		colors:  [4][3]float32{{0.2, 0.35, 0.45}, {0.65, 0.3, 0.25}, {0.25, 0.55, 0.4}, {0.6, 0.55, 0.2}},
 		weights: [4]float32{0.25, 0.25, 0.25, 0.25},
 		ok:      true,
 	}
-	img := image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
-	paintFlowCPUFrame(img, pal, flowFrame{
-		alpha:  0.6,
-		reveal: flowReveal{cx: 320, cy: 60, radius: 18, feather: 8},
-	}, 640.0/120.0, 640, 120)
-	if img.RGBAAt(2, 2).A != 0 {
-		t.Fatal("CPU 展开外围没有透明")
-	}
-	if img.RGBAAt(32, 20).A < 150 {
-		t.Fatal("CPU 展开中心没有保留流动背景")
-	}
-
 	base := image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
 	faded := image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
 	baseFrame := flowFrame{time: 1.25, alpha: 0.6}
@@ -128,8 +126,8 @@ func TestFlowCPUFrameRevealAndFade(t *testing.T) {
 	}
 }
 
-func TestDetailBackdropExitRunsWithCoverFlight(t *testing.T) {
-	heavyTest(t)
+func focusHarness(t *testing.T, motion bool) *harness {
+	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	quad := makeTestPNG(t, func(x, y int) color.RGBA {
@@ -145,93 +143,120 @@ func TestDetailBackdropExitRunsWithCoverFlight(t *testing.T) {
 		}
 	})
 	h.fake.CoverImage = func(int) []byte { return quad }
+	h.tt.Resize(1280, 800)
 	h.connect()
-	h.until("带调色盘的封面", func() bool {
+	h.until("封面调色盘", func() bool {
 		return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil && h.a.mangas[0].palette.ok
 	})
-	h.motionOn()
-	h.tt.Resize(1280, 800)
+	if motion {
+		h.motionOn()
+	}
 	h.tt.Frame()
 	h.settle()
-	clean := h.tt.Image().RGBAAt(900, 600)
-	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.settle()
+	return h
+}
 
-	start := h.tt.Image().RGBAAt(900, 100)
-	act(h.a.closeDetail)()
+func TestDetailFocusOpeningRunsWithCoverFlight(t *testing.T) {
+	heavyTest(t)
+	h := focusHarness(t, true)
+	before := h.tt.Image()
+
+	h.click("虚构作品 1")
 	h.tt.Frame()
-	if h.a.detailExit == nil {
-		t.Fatal("关闭详情没有开始背景退场")
+	x := h.a.detailFocus
+	if x == nil || x.phase != detailFocusFade {
+		t.Fatalf("打开详情没有开始来源页失焦：%+v", x)
 	}
-	if h.a.flight == nil {
-		t.Fatal("关闭详情没有同时起飞封面")
+	if h.a.flight == nil || !h.a.flight.toDetail {
+		t.Fatal("打开详情没有同时起飞封面")
 	}
-	h.tt.Advance(250 * time.Millisecond)
-	h.tt.Frame()
-	if h.a.detailExit == nil {
-		t.Fatal("背景退场过早结束")
+
+	h.tt.Advance(120 * time.Millisecond)
+	if h.a.detailFocus == nil {
+		t.Fatal("进入淡出过早结束")
 	}
-	mid := h.tt.Image().RGBAAt(900, 100)
-	if mid == start {
-		t.Fatal("背景退场期间画面没有变化")
-	}
-	if got := h.tt.Image().RGBAAt(900, 600); got != clean {
-		t.Fatalf("退场背景没有收回到封面周围：clean=%v got=%v", clean, got)
+	if bytes.Equal(before.Pix, h.tt.Image().Pix) {
+		t.Fatal("进入淡出期间画面没有变化")
 	}
 	h.tt.Advance(300 * time.Millisecond)
-	h.tt.Frame()
-	if h.a.detailExit != nil {
-		t.Fatalf("背景退场超时未结束：started=%v now=%v elapsed=%v progress=%v",
-			h.a.detailExit.started, testerNow(h.tt), testerNow(h.tt).Sub(h.a.detailExit.started),
-			h.a.detailExit.progress(testerNow(h.tt)))
+	if h.a.detailFocus != nil {
+		t.Fatal("进入淡出超时未结束")
 	}
 }
 
-func TestDetailBackdropExitSkipsReduceMotion(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters = 3
-	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.settle()
-	if !h.a.reduceMotion {
-		t.Fatal("测试没有以「减少动画」运行")
-	}
-	act(h.a.closeDetail)()
-	h.tt.Frame()
-	if h.a.detailExit != nil {
-		t.Fatal("减少动画时仍播放背景退场")
-	}
-}
-
-func TestDetailBackdropExitStopsWhenReduceMotionTurnsOn(t *testing.T) {
+func TestDetailFocusClosingRunsWithCoverFlight(t *testing.T) {
 	heavyTest(t)
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters = 3
-	h.connect()
-	h.until("封面", func() bool {
-		return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil
-	})
-	h.motionOn()
+	h := focusHarness(t, true)
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	before := h.tt.Image()
 
 	act(h.a.closeDetail)()
 	h.tt.Frame()
-	if h.a.detailExit == nil {
-		t.Fatal("关闭详情没有开始背景退场")
+	h.tt.Frame()
+	x := h.a.detailFocus
+	if x == nil || x.phase != detailFocusFade {
+		t.Fatalf("关闭详情没有开始详情页失焦：%+v", x)
+	}
+	if h.a.detail != nil {
+		t.Fatal("关闭详情后逻辑页没有切回来源栏")
+	}
+	if h.a.flight == nil || h.a.flight.toDetail {
+		t.Fatal("关闭详情没有同时起飞封面")
+	}
+
+	h.tt.Advance(120 * time.Millisecond)
+	if h.a.detailFocus == nil {
+		t.Fatal("退出淡出过早结束")
+	}
+	if bytes.Equal(before.Pix, h.tt.Image().Pix) {
+		t.Fatal("退出淡出期间画面没有变化")
+	}
+	h.tt.Advance(300 * time.Millisecond)
+	if h.a.detailFocus != nil {
+		t.Fatal("退出淡出超时未结束")
+	}
+}
+
+func TestDetailFocusSkipsReduceMotion(t *testing.T) {
+	h := focusHarness(t, false)
+	h.click("虚构作品 1")
+	if h.a.detailFocus != nil {
+		t.Fatal("减少动画时仍播放进入淡出")
+	}
+	if h.a.detail == nil {
+		t.Fatal("减少动画时没有直接打开详情")
+	}
+	h.settle()
+	act(h.a.closeDetail)()
+	h.tt.Frame()
+	if h.a.detailFocus != nil {
+		t.Fatal("减少动画时仍播放退出淡出")
+	}
+	if h.a.detail != nil {
+		t.Fatal("减少动画时关闭详情没有立即切换")
+	}
+}
+
+func TestDetailFocusStopsWhenReduceMotionTurnsOn(t *testing.T) {
+	heavyTest(t)
+	h := focusHarness(t, true)
+	h.click("虚构作品 1")
+	if h.a.detailFocus == nil {
+		t.Fatal("打开详情没有开始来源页失焦")
 	}
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
-	if h.a.detailExit != nil {
-		t.Fatal("切到减少动画后背景退场没有立即取消")
+	if h.a.detailFocus != nil {
+		t.Fatal("切到减少动画后进入淡出没有立即取消")
+	}
+	if h.a.detail == nil {
+		t.Fatal("取消进入淡出时详情没有保留")
 	}
 }
 
-// 动画逐帧自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DetailBackdropTransitionVisual
-func TestDetailBackdropTransitionVisual(t *testing.T) {
+// 动画逐帧自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DetailFocusTransitionVisual
+func TestDetailFocusTransitionVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
 		t.Skip("只在导出界面截图时运行")
@@ -239,15 +264,7 @@ func TestDetailBackdropTransitionVisual(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	h := newHarness(t, "NONE", nil, "")
-	_ = useDemoData(h.fake, demoDataDir)
-	h.tt.Resize(1280, 800)
-	h.connect()
-	h.until("封面", func() bool {
-		return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil && h.a.mangas[0].palette.ok
-	})
-	h.motionOn()
-
+	h := focusHarness(t, true)
 	save := func(name string) {
 		t.Helper()
 		f, err := os.Create(filepath.Join(dir, name+".png"))
@@ -260,26 +277,39 @@ func TestDetailBackdropTransitionVisual(t *testing.T) {
 		}
 	}
 
-	m := h.a.mangas[0]
-	act(func() { h.a.openDetail(m) })()
+	h.click("虚构作品 1")
 	h.tt.Frame()
-	save("detail-enter-000")
-	h.tt.Advance(120 * time.Millisecond)
-	save("detail-enter-120")
-	h.tt.Advance(160 * time.Millisecond)
-	save("detail-enter-280")
-	h.tt.Advance(360 * time.Millisecond)
-	save("detail-enter-640")
+	h.tt.Frame()
+	save("detail-focus-enter-000")
+	for _, step := range []struct {
+		after time.Duration
+		name  string
+	}{
+		{80 * time.Millisecond, "detail-focus-enter-080"},
+		{80 * time.Millisecond, "detail-focus-enter-160"},
+		{80 * time.Millisecond, "detail-focus-enter-240"},
+		{80 * time.Millisecond, "detail-focus-enter-320"},
+	} {
+		h.tt.Advance(step.after)
+		save(step.name)
+	}
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 
 	act(h.a.closeDetail)()
 	h.tt.Frame()
-	save("detail-exit-000")
-	h.tt.Advance(100 * time.Millisecond)
-	save("detail-exit-100")
-	h.tt.Advance(140 * time.Millisecond)
-	save("detail-exit-240")
-	h.tt.Advance(220 * time.Millisecond)
-	save("detail-exit-460")
+	h.tt.Frame()
+	save("detail-focus-exit-000")
+	for _, step := range []struct {
+		after time.Duration
+		name  string
+	}{
+		{80 * time.Millisecond, "detail-focus-exit-080"},
+		{80 * time.Millisecond, "detail-focus-exit-160"},
+		{80 * time.Millisecond, "detail-focus-exit-240"},
+		{80 * time.Millisecond, "detail-focus-exit-320"},
+	} {
+		h.tt.Advance(step.after)
+		save(step.name)
+	}
 }

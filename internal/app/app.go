@@ -185,7 +185,7 @@ type app struct {
 	askOut                    bool
 
 	detail        *detail
-	detailExit    *detailBackdropExit
+	detailFocus   *detailFocusTransition
 	flight        *flight
 	shift         *themeShift
 	themeOverride string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
@@ -314,7 +314,7 @@ func (a *app) resetSession() {
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
-	a.detail, a.detailExit, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, false, false
+	a.detail, a.detailFocus, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, false, false
 	// 阅读器随会话关了，开着的话不再留着
 	a.holdOpenChapters()
 	a.resuming = nil // 等着的作品详情属于旧会话：不能再算开着的（liveDetails），在途的已随会话取消
@@ -474,10 +474,12 @@ func (a *app) view() {
 		c.SetThemes(&light, &dark)
 	})
 	a.shiftDriver()
+	a.detailFocusDriver()
 	ui.Watch(func() bool { return c.Preferences().ReduceMotion }, func(v, _ bool) {
 		a.reduceMotion = v
 		if v {
-			a.detailExit = nil
+			a.cancelDetailFocus(true)
+			touch()
 		}
 	})
 	active, hidden := c.WindowActive(), c.WindowHidden()
@@ -621,11 +623,13 @@ func (a *app) mainView() {
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	ui.Effect(func() {
 		epoch.Get()
-		switch m, s := a.motion, a.shift; {
+		switch m, s, f := a.motion, a.shift, a.detailFocus; {
 		case m != nil && !m.exit && !m.run:
 			root.Effect(shotCamera{&m.screenShot})
 		case s != nil && s.stage == shiftShoot:
 			root.Effect(shotCamera{&s.screenShot})
+		case f != nil && f.phase == detailFocusShoot:
+			root.Effect(shotCamera{&f.screenShot})
 		default:
 			root.Effect(nil)
 		}
@@ -679,12 +683,12 @@ func (a *app) mainView() {
 				}
 			})
 		})
-		// 退场背景、飞行封面和列表里的封面共用一层顶部渐隐，导航玻璃不受遮罩影响。
+		// 来源页退出和飞行封面共用一层顶部渐隐，导航玻璃不受遮罩影响。
 		ui.Show(live(func() bool {
-			x := a.detailExit
-			return x != nil && a.section == x.host
+			x := a.detailFocus
+			return x != nil && x.phase == detailFocusFade && a.section == x.host
 		}), func() {
-			a.detailExitView()
+			a.detailFocusView()
 		})
 		a.flightView()
 		ui.DynamicOn(pane, func(p paneKey) {

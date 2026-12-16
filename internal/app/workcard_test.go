@@ -304,11 +304,13 @@ func TestLibraryWorkCardCoverFlies(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.motionOn()
 	w.click("潮汐之间")
+	w.tt.Frame()
 	if f := w.a.flight; f == nil || !f.toDetail {
 		t.Fatal("点作品卡没有飞进详情")
 	}
 	w.tt.Advance(time.Second)
 	w.tt.Key(0, ui.KeyEscape)
+	w.tt.Frame()
 	f := w.a.flight
 	if f == nil || f.toDetail {
 		t.Fatal("返回书库没有起飞")

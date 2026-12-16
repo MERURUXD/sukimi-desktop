@@ -1019,12 +1019,20 @@ func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 		if m.work != nil {
 			target = a.shelfWorkSource(m)
 		}
-		if d := a.openDetail(target); d != nil {
+		commit := func() bool {
+			d := a.openDetail(target)
+			if d == nil {
+				return false
+			}
 			var sh coverShadow
 			if getSh != nil {
 				sh = getSh()
 			}
 			a.flight = &flight{m: target, from: coverEl.Bounds(), toDetail: true, cellShadow: sh}
+			return true
+		}
+		if !a.beginDetailFocus(sectionLib, commit) {
+			commit()
 		}
 	}))
 	if !since.IsZero() && a.flight != nil && a.flight.m.id != m.id {

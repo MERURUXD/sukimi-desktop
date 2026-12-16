@@ -203,7 +203,7 @@ func (a *app) showDetail(m *manga) *detail {
 		a.say(a.messages().DetailLibraryUpdating())
 		return nil
 	}
-	a.detailExit = nil
+	a.cancelDetailFocus(false)
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
 	a.detail.cancelWorkDetail()
@@ -279,26 +279,44 @@ func (a *app) shownDetail() *detail {
 }
 
 func (a *app) openDetailFrom(m *manga, from string) {
-	if d := a.openDetail(m); d != nil {
+	commit := func() bool {
+		d := a.openDetail(m)
+		if d == nil {
+			return false
+		}
 		d.from = from
 		a.section = d.host()
+		return true
+	}
+	host := from
+	if host == "" {
+		host = sectionLib
+	}
+	if !a.beginDetailFocus(host, commit) {
+		commit()
 	}
 }
 
 func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
-	if d := a.openDetail(m); d != nil {
+	commit := func() bool {
+		d := a.openDetail(m)
+		if d == nil {
+			return false
+		}
 		d.from, d.slot, d.slotR = from, ff.slot, ff.r
 		a.section = d.host()
 		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r, cellShadow: ff.sh}
+		return true
+	}
+	if !a.beginDetailFocus(from, commit) {
+		commit()
 	}
 }
 
 func (a *app) dropDetail() *detail {
 	d := a.detail
 	if d != nil {
-		if a.section == d.host() {
-			a.startDetailExit(d)
-		}
+		a.cancelDetailFocus(false)
 		a.detail = nil
 		d.cancelWorkDetail()
 		a.persistDetail(d)
@@ -317,10 +335,24 @@ func (a *app) goTo(section string) {
 }
 
 func (a *app) closeDetail() {
-	d := a.dropDetail()
+	d := a.detail
 	if d == nil {
 		return
 	}
+	commit := func() bool {
+		if a.detail != d {
+			return false
+		}
+		a.closeDetailNow(d)
+		return true
+	}
+	if !a.beginDetailFocus(d.host(), commit) {
+		commit()
+	}
+}
+
+func (a *app) closeDetailNow(d *detail) {
+	a.dropDetail()
 	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from
@@ -630,18 +662,10 @@ func (a *app) detailBackdrop(h float32) {
 						} else {
 							d.flowAt = time.Time{}
 						}
-						raw := float32(1)
-						if k := float32(now.Sub(d.opened)) / float32(detailBackdropEnter); !reduce && !d.opened.IsZero() && k < 1 {
-							raw = max(k, 0)
-							p.AnimationFrame()
-						}
 						frame := flowFrame{
 							time:  float32(d.flowTime),
-							alpha: alpha * min(raw/0.18, 1),
+							alpha: alpha,
 							fade:  detailFlowFade(t),
-						}
-						if raw < 1 {
-							frame.reveal = backdropEnterReveal(d.heroEl.Bounds(), rect, raw)
 						}
 						paintFlow(p, rect, &d.flow, d.m.palette, frame)
 					})
@@ -655,9 +679,7 @@ func (a *app) detailBackdrop(h float32) {
 					})
 				})
 				ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
-					// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
 					in := ui.Box().Style(fill)
-					rise(in, d.opened, 0, 0)
 					in.Children(func() {
 						ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
 							style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
