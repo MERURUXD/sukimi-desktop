@@ -27,8 +27,10 @@ type backupView struct {
 	saveErr catalogError
 	retry   func()
 
-	creating           bool
-	notice             func(locales.Messages) string
+	creating bool
+	notice   func(locales.Messages) string
+	// bookmarkNote 跟在恢复完成的提示后面：备份里按账号存的页书签有没有成为自己的
+	bookmarkNote       catalogError
 	problem            catalogError
 	backupOmissions    backend.WorkBackupOmissions
 	previewFailed      bool
@@ -45,6 +47,8 @@ type backupView struct {
 	opts      backend.RestoreOptions
 	restoring bool
 	status    backend.RestoreStatus
+	// restoredAccount 是正在进行的恢复认领页书签的 Suwayomi 账号号，nil 是没指定
+	restoredAccount *int
 }
 
 func (s *backupView) busy() bool {
@@ -158,7 +162,7 @@ func (a *app) createBackup() {
 	if s == nil || s.busy() {
 		return
 	}
-	s.creating, s.notice, s.problem = true, nil, nil
+	s.creating, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog()
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
@@ -209,7 +213,7 @@ func (a *app) pickRestoreFile() {
 	if s == nil || s.busy() {
 		return
 	}
-	s.checking, s.notice, s.problem = true, nil, nil
+	s.checking, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.openDialog()
 	a.later(func() func() {
 		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsChooseBackup(), ButtonLabel: m.SettingsRestoreSelectButton(), Filters: backupFileFilter(m)})
@@ -247,6 +251,7 @@ func (a *app) startRestore() {
 		opts.IncludeServerSettings = false
 	}
 	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
+	s.notice, s.bookmarkNote, s.restoredAccount = nil, nil, opts.SuwayomiAccount
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		var job backend.RestoreJob
@@ -301,6 +306,7 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				if n := st.Failed; n > 0 {
 					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
 				}
+				s.bookmarkNote = restoreBookmarkNote(st, s.restoredAccount)
 				a.loadLibrary()
 				if carry != nil {
 					a.carryMarks(carry)
@@ -312,6 +318,20 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 			}
 		}
 	})
+}
+
+// restoreBookmarkNote 说备份里按账号存的页书签没有成为自己的：没选账号而备份里有好几个，
+// 或选了的账号在备份里没有。都不是就没什么要说。
+func restoreBookmarkNote(st backend.RestoreStatus, account *int) catalogError {
+	switch {
+	case st.MetaAccountMissing && account != nil:
+		id := strconv.Itoa(*account)
+		return func(m locales.Messages) string { return m.SettingsRestoreBookmarksAccountMissing(id) }
+	case len(st.UnclaimedMetaAccounts) > 0:
+		n := len(st.UnclaimedMetaAccounts)
+		return func(m locales.Messages) string { return m.SettingsRestoreBookmarksUnclaimed(n) }
+	}
+	return nil
 }
 
 func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32) {
@@ -414,6 +434,16 @@ func (a *app) backupSettingsView() {
 				return ""
 			}
 			return s.notice(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsNote(msg)
+			}
+		})
+		ui.DynamicOn(live(func() string {
+			if s.problem != nil || s.notice == nil || s.bookmarkNote == nil {
+				return ""
+			}
+			return s.bookmarkNote(m)
 		}), func(msg string) {
 			if msg != "" {
 				settingsNote(msg)
@@ -581,6 +611,31 @@ func (a *app) restoreSheet(s *backupView) {
 					names[i] = ms.Name
 				}
 				settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
+			}
+			// 好几个 Suwayomi 账号的页书签在一份文件里：不选就哪个都不会成为自己的。
+			// 从 Suwayomi 直接取的备份已经知道是哪个账号，不用选
+			if accounts := v.MetaAccounts(); len(accounts) > 1 && s.carry == nil {
+				opts := [][2]string{{"", m.SettingsRestoreBookmarkAccountNone()}}
+				for _, id := range accounts {
+					opts = append(opts, [2]string{strconv.Itoa(id), m.SettingsRestoreBookmarkAccountOption(strconv.Itoa(id))})
+				}
+				settingsBare(func() {
+					a.settingPickLive("restore-meta-account", m.SettingsRestoreBookmarkAccount(), m.SettingsRestoreBookmarkAccountHint(),
+						func() [][2]string { return opts },
+						live(func() string {
+							if id := s.opts.SuwayomiAccount; id != nil {
+								return strconv.Itoa(*id)
+							}
+							return ""
+						}),
+						func() bool { return false },
+						act1(func(v string) {
+							s.opts.SuwayomiAccount = nil
+							if id, err := strconv.Atoi(v); err == nil {
+								s.opts.SuwayomiAccount = &id
+							}
+						}))
+				})
 			}
 			acc := s.snap.Access
 			// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸

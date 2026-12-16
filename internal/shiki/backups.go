@@ -28,12 +28,14 @@ type validated struct {
 	sum      [sha256.Size]byte
 	sources  []backend.MissingBackupSource
 	trackers []backend.MissingBackupTracker
+	accounts []int
 }
 
 func (v *validated) Name() string                                    { return v.name }
 func (v *validated) Size() int64                                     { return v.size }
 func (v *validated) MissingSources() []backend.MissingBackupSource   { return v.sources }
 func (v *validated) MissingTrackers() []backend.MissingBackupTracker { return v.trackers }
+func (v *validated) MetaAccounts() []int                             { return v.accounts }
 
 type confirmation struct {
 	v    *validated
@@ -72,6 +74,9 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	}
 	for _, m := range got.MissingTrackers {
 		v.trackers = append(v.trackers, backend.MissingBackupTracker{Name: m.Name})
+	}
+	for _, a := range got.MetaAccounts {
+		v.accounts = append(v.accounts, int(a))
 	}
 	return v, nil
 }
@@ -135,7 +140,11 @@ func restoreStatus(j api.Job) (backend.RestoreStatus, error) {
 		if err := json.Unmarshal(j.Result, &r); err != nil {
 			return backend.RestoreStatus{}, backend.ErrBackupRestoreResult
 		}
-		return backend.RestoreStatus{State: backend.RestoreSuccess, Failed: len(r.Failed)}, nil
+		st := backend.RestoreStatus{State: backend.RestoreSuccess, Failed: len(r.Failed), MetaAccountMissing: r.MetaAccountWarning != ""}
+		for _, a := range r.MetaAccounts {
+			st.UnclaimedMetaAccounts = append(st.UnclaimedMetaAccounts, int(a))
+		}
+		return st, nil
 	case api.JobFailed:
 		return backend.RestoreStatus{State: backend.RestoreFailure}, nil
 	}

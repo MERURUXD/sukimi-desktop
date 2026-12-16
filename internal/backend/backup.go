@@ -35,6 +35,9 @@ type ValidatedBackup interface {
 	Size() int64
 	MissingSources() []MissingBackupSource
 	MissingTrackers() []MissingBackupTracker
+	// MetaAccounts 是备份里按账号存的页书签涉及的 Suwayomi 账号号，升序；
+	// 不按账号存或服务端不报时为空。有好几个时要在恢复时选一个，不然哪个都不会成为自己的书签。
+	MetaAccounts() []int
 }
 
 type RestoreConfirmation interface {
@@ -150,6 +153,11 @@ type RestoreStatus struct {
 	TotalManga    int
 	// Failed 是恢复成功时没能恢复的漫画数。
 	Failed int
+	// UnclaimedMetaAccounts 是恢复没选账号、备份里又有好几个账号的页书签时，这些账号的号：
+	// 它们原样留在服务端，没有成为自己的书签。
+	UnclaimedMetaAccounts []int
+	// MetaAccountMissing：选了的账号在备份里没有页书签，而别的账号有，别人的没有当作自己的。
+	MetaAccountMissing bool
 }
 
 func (s RestoreStatus) Terminal() bool {

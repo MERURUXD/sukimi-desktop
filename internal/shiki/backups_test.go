@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
 type forgedBackup struct{ backend.ValidatedBackup }
@@ -166,5 +167,92 @@ func TestBackupKeepsMihonLocalSource(t *testing.T) {
 	}
 	if !slices.ContainsFunc(v.MissingSources(), func(m backend.MissingBackupSource) bool { return m.ID == "0" }) {
 		t.Fatalf("备份里没有本地图源的作品：%+v", v.MissingSources())
+	}
+}
+
+// 一份备份里有好几个 Suwayomi 账号的页书签：校验时报出这些账号，恢复时不选就原样留着、
+// 结果里说没认领；选了哪个就是哪个的书签；选的账号在备份里没有书签也报出来。
+func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
+	src := shikitest.Start(t)
+	src.Import(src.Admin(), shikitest.Backup{
+		Sources: []shikitest.Source{{Name: "虚构源", SourceID: 42}},
+		Manga: []shikitest.Manga{{Source: 42, URL: "/comic/甲", Title: "甲", Favorite: true, Chapters: []shikitest.Chapter{
+			{URL: "/comic/甲/1", Name: "第1话", ChapterNumber: 1, Meta: map[string]string{"sukimi.pageBookmarks.0": "2", "sukimi.pageBookmarks.7": "5,9"}},
+		}}},
+	})
+	var file bytes.Buffer
+	if _, err := login(t, src, &backend.MemoryTokens{}, nil).CreateBackup(ctx, &file); err != nil {
+		t.Fatal(err)
+	}
+	backup := file.Bytes()
+
+	restore := func(to *sk.Session, account *int) (backend.ValidatedBackup, backend.RestoreStatus) {
+		t.Helper()
+		v, err := to.ValidateBackup(ctx, bytes.NewReader(backup), "accounts.tachibk")
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := to.RestoreBackup(ctx, v, bytes.NewReader(backup), to.ConfirmRestore(v, backend.RestoreOptions{SuwayomiAccount: account}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			st, err := to.RestoreStatus(ctx, job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Terminal() {
+				if !st.Succeeded() {
+					t.Fatalf("恢复结束于 %+v", st)
+				}
+				return v, st
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("恢复一直没完：%+v", st)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	bookmarks := func(to *sk.Session) []int {
+		t.Helper()
+		lib, err := to.Library(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := to.MangaDetail(ctx, byTitle(t, lib, "甲").ID, false)
+		if err != nil || len(d.Chapters) != 1 {
+			t.Fatalf("详情 %+v，%v", d.Chapters, err)
+		}
+		return d.Chapters[0].PageBookmarks
+	}
+	account := func(n int) *int { return &n }
+
+	to := login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
+	v, st := restore(to, nil)
+	if !slices.Equal(v.MetaAccounts(), []int{0, 7}) {
+		t.Fatalf("校验报出的账号 %v", v.MetaAccounts())
+	}
+	if !slices.Equal(st.UnclaimedMetaAccounts, []int{0, 7}) || st.MetaAccountMissing {
+		t.Fatalf("不选账号的恢复结果 %+v", st)
+	}
+	if got := bookmarks(to); len(got) != 0 {
+		t.Fatalf("没选账号却认领了页书签 %v", got)
+	}
+
+	to = login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
+	if _, st := restore(to, account(7)); len(st.UnclaimedMetaAccounts) != 0 || st.MetaAccountMissing {
+		t.Fatalf("选了账号 7 的恢复结果 %+v", st)
+	}
+	if got := bookmarks(to); !slices.Equal(got, []int{5, 9}) {
+		t.Fatalf("选了账号 7，页书签 %v", got)
+	}
+
+	to = login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
+	if _, st := restore(to, account(3)); !st.MetaAccountMissing || len(st.UnclaimedMetaAccounts) != 0 {
+		t.Fatalf("选了备份里没有的账号 3，恢复结果 %+v", st)
+	}
+	if got := bookmarks(to); len(got) != 0 {
+		t.Fatalf("选了备份里没有的账号却认领了页书签 %v", got)
 	}
 }

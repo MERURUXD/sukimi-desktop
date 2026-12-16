@@ -15,6 +15,7 @@ func (foreignValidatedBackup) Name() string                                    {
 func (foreignValidatedBackup) Size() int64                                     { return 11 }
 func (foreignValidatedBackup) MissingSources() []backend.MissingBackupSource   { return nil }
 func (foreignValidatedBackup) MissingTrackers() []backend.MissingBackupTracker { return nil }
+func (foreignValidatedBackup) MetaAccounts() []int                             { return nil }
 
 type foreignConfirmation struct{}
 

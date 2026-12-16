@@ -229,7 +229,7 @@ func (a *app) restoreFromSuwayomi() {
 	}
 	user, pass := f.user, f.pass
 	f.pass, f.err, f.marks, f.markErr, f.retry = "", nil, nil, nil, nil
-	s.fetching, s.notice, s.problem = true, nil, nil
+	s.fetching, s.notice, s.bookmarkNote, s.problem = true, nil, nil, nil
 	ctx, ctrl, dial := a.sessionCtx, s.ctrl, a.dial
 	a.later(func() func() {
 		data, carry, err := fetchSuwayomi(ctx, dial, addr, user, pass)

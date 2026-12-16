@@ -3067,5 +3067,11 @@
   "touchBarWarm": "Warmth",
   "touchBarEnhanceLanczos": "Crisp",
   "touchBarEnhanceAI": "AI",
-  "touchBarScrubPage": "{page} / {total}"
+  "touchBarScrubPage": "{page} / {total}",
+  "settingsRestoreBookmarkAccount": "Page bookmarks from",
+  "settingsRestoreBookmarkAccountHint": "This backup has page bookmarks from several Suwayomi accounts. Only the chosen account’s become yours.",
+  "settingsRestoreBookmarkAccountOption": "Suwayomi account {id}",
+  "settingsRestoreBookmarkAccountNone": "Don’t import",
+  "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup weren’t imported. To import them, restore this backup again and choose an account.",
+  "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks weren’t imported."
 }

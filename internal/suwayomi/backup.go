@@ -72,6 +72,9 @@ func (v ValidatedBackup) MissingTrackers() []backend.MissingBackupTracker {
 	return append([]backend.MissingBackupTracker(nil), v.missingTrackers...)
 }
 
+// MetaAccounts：恢复到 Suwayomi 时按账号存的页书签原样写回各账号，不用选。
+func (v ValidatedBackup) MetaAccounts() []int { return nil }
+
 // RestoreConfirmation 是调用方在用户明确确认后，从某个具体校验结果生成的一次性确认。
 type RestoreConfirmation struct {
 	valid        bool

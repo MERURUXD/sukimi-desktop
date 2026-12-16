@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -245,6 +246,72 @@ func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	h.click(zh.SettingsRestoreServerSettings())
 	if b.opts.IncludeServerSettings {
 		t.Fatal("再点一下没有取消")
+	}
+}
+
+// accountsBackup 是带着好几个 Suwayomi 账号页书签的校验结果。
+type accountsBackup struct {
+	suwayomi.ValidatedBackup
+	accounts []int
+}
+
+func (b accountsBackup) MetaAccounts() []int { return b.accounts }
+
+// 备份里有好几个 Suwayomi 账号的页书签：确认框让选认领哪个账号，默认都不导入；
+// 选了就记进这次恢复的选项。只有一个账号时不问。恢复完再说没认领的页书签。
+func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	b := h.a.backupView
+
+	act(func() { b.validated, b.sheet = accountsBackup{accounts: []int{3}}, true })()
+	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	if h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) {
+		t.Fatal("只有一个账号的页书签也问了认领哪个")
+	}
+	act(func() { b.sheet = false; b.dropValidated() })()
+	h.until("关掉", func() bool { return !h.tt.HasText(zh.SettingsRestoreStart()) })
+
+	act(func() {
+		b.validated, b.sheet, b.opts = accountsBackup{accounts: []int{0, 7}}, true, backend.RestoreOptions{}
+	})()
+	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) })
+	if !h.tt.HasText(zh.SettingsRestoreBookmarkAccountNone()) {
+		t.Fatalf("默认应是都不导入：%q", h.tt.Texts())
+	}
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountNone()), zh.SettingsRestoreBookmarkAccountOption("7"))
+	if a := b.opts.SuwayomiAccount; a == nil || *a != 7 || b.restoring {
+		t.Fatalf("选了账号 7 后选项 %+v restoring=%v", b.opts, b.restoring)
+	}
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountOption("7")), zh.SettingsRestoreBookmarkAccountNone())
+	if b.opts.SuwayomiAccount != nil {
+		t.Fatalf("改回都不导入后选项 %+v", b.opts)
+	}
+	act(func() { b.sheet = false; b.dropValidated() })()
+
+	act(func() {
+		b.notice = locales.Messages.SettingsRestoreComplete
+		b.bookmarkNote = restoreBookmarkNote(backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}, nil)
+	})()
+	h.until("恢复完的说明", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarksUnclaimed(2)) })
+}
+
+func TestRestoreBookmarkNote(t *testing.T) {
+	seven := 7
+	ok := backend.RestoreStatus{State: backend.RestoreSuccess}
+	if restoreBookmarkNote(ok, nil) != nil || restoreBookmarkNote(ok, &seven) != nil {
+		t.Fatal("页书签都认领了还有说明")
+	}
+	missing := ok
+	missing.MetaAccountMissing = true
+	if n := restoreBookmarkNote(missing, &seven); n == nil || n(zh) != zh.SettingsRestoreBookmarksAccountMissing("7") {
+		t.Fatal("选的账号在备份里没有页书签，没说")
+	}
+	unclaimed := ok
+	unclaimed.UnclaimedMetaAccounts = []int{0, 7}
+	if n := restoreBookmarkNote(unclaimed, nil); n == nil || n(zh) != zh.SettingsRestoreBookmarksUnclaimed(2) {
+		t.Fatal("没认领的页书签没说")
 	}
 }
 
