@@ -93,7 +93,7 @@ func TestRemoveHistoryShowsCountToastAndUndoRestoresBatchOnly(t *testing.T) {
 	}
 	removeHistoryRow(t, h, "虚构作品 1")
 	h.until("显示批量隐藏提示", func() bool {
-		return h.shownText("已隐藏 2 条") != "" && h.tt.HasText(zh.SettingsUndo())
+		return h.shownText(zh.HistoryHiddenCount(2)) != "" && h.tt.HasText(zh.SettingsUndo())
 	})
 	if got := historyShown(h); !slices.Equal(got, []string{"m2:2002"}) {
 		t.Fatalf("隐藏后列表不对：%v", got)
@@ -114,10 +114,25 @@ func TestRemoveHistoryToastExpiresAfterTimeout(t *testing.T) {
 	h := historyHarness(t, nil)
 	removeHistoryRow(t, h, "虚构作品 1")
 	h.until("显示批量隐藏提示", func() bool {
-		return h.shownText("已隐藏 2 条") != ""
+		return h.shownText(zh.HistoryHiddenCount(2)) != ""
 	})
 	h.tt.Advance(undoLife + time.Second)
-	if h.shownText("已隐藏 2 条") != "" {
+	if h.shownText(zh.HistoryHiddenCount(2)) != "" {
 		t.Fatal("限时撤销提示到期后没有收起")
 	}
+}
+
+func TestUndoHistoryDuringSecondHide(t *testing.T) {
+	h := historyHarness(t, nil)
+	removeHistoryRow(t, h, "虚构作品 1")
+	h.until("第一次移除完成", func() bool { return !h.a.history.loading && !h.a.busy && h.tt.HasText(zh.SettingsUndo()) })
+	release := h.fake.Hold("HideHistory")
+	defer release()
+	removeHistoryRow(t, h, "虚构作品 2")
+	h.until("第二次移除在途", func() bool { n, _ := h.fake.Held("HideHistory"); return n == 1 })
+	h.click(zh.SettingsUndo())
+	release()
+	h.until("只恢复第一批", func() bool {
+		return !h.a.history.hiding && !h.a.history.loading && slices.Equal(historyShown(h), []string{"m1:1002", "m3:3001"})
+	})
 }

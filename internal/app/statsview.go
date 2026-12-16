@@ -370,6 +370,9 @@ func (a *app) rsOverview(p *readStatsPage, cw float32) {
 			})
 		}
 		if !p.timed {
+			if f := p.book.First(); p.period.Range == readstats.All && !f.IsZero() {
+				ui.Text(m.StatsSince(f.Year(), int(f.Month()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			}
 			ui.Text(m.StatsUntimedServer()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 		}
 	})
@@ -439,7 +442,7 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 			}
 		}
 	}
-	if per.Range == readstats.All && dur.note == "" {
+	if p.timed && per.Range == readstats.All && dur.note == "" {
 		if f := p.book.First(); !f.IsZero() {
 			dur.note = m.StatsSince(f.Year(), int(f.Month()))
 		}

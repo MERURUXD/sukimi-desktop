@@ -61,6 +61,7 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	act(func() { h.a.section = sectionBrowse })()
 	h.tt.Frame()
 	h.until("扩展列表", func() bool { b := h.a.browse; return b != nil && b.extState.loaded && b.srcState.loaded })
+	h.tt.Resize(860, 700)
 	act(func() { h.a.browse.tab = 1 })()
 	h.tt.Frame()
 

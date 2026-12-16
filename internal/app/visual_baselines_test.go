@@ -47,7 +47,8 @@ func TestBrowseDownloadDarkBaselines(t *testing.T) {
 
 	hb.click("竹林书屋")
 	hb.until("打开图源", func() bool {
-		return hb.a.browse != nil && hb.a.browse.open != nil && !hb.a.browse.open.loading
+		p := hb.a.browse.open
+		return p != nil && !p.loading && p.err == nil && len(p.items) > 0 && p.items[0].id == 1
 	})
 	saveShot(t, hb, "browse-source-open-dark.png")
 	assertUniqueShot(t, dir, "browse-source-open-dark.png", seen)

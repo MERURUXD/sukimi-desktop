@@ -62,36 +62,36 @@ func (a *app) categorySheetView() {
 			},
 			onClose: close,
 			body: func() {
-			ui.Box().Style(s.Height(12))
-			ui.Show(live(func() bool { return len(a.libraryCategoryChoices(sh.ids)) == 0 }), func() {
-				ui.Text(m.LibraryNoCustomCategories()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.Margin(0, rowPadX))
-			})
-			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Label(m.LibraryCategories()).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
-						choices := a.libraryCategoryChoices(sh.ids)
-						w := a.categoryWrite
-						for _, k := range choices {
-							a.categoryRow(sh, k, w.pending && w.id == k.id)
-						}
+				ui.Box().Style(s.Height(12))
+				ui.Show(live(func() bool { return len(a.libraryCategoryChoices(sh.ids)) == 0 }), func() {
+					ui.Text(m.LibraryNoCustomCategories()).Style(s.FontSize(fontBody), s.TextColor(s.Palette.TextMuted), s.Margin(0, rowPadX))
+				})
+				ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+					ui.Column().Style(s.Gap(2)).Label(m.LibraryCategories()).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							choices := a.libraryCategoryChoices(sh.ids)
+							w := a.categoryWrite
+							for _, k := range choices {
+								a.categoryRow(sh, k, w.pending && w.id == k.id)
+							}
+						})
 					})
 				})
-			})
-			ui.Show(live(func() bool { return a.categoryWrite.failed }), func() {
-				ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(12, 8, 0, 8)).Children(func() {
-					ui.Text(live(func() string {
-						name := ""
-						for _, k := range a.libraryCategoryChoices(sh.ids) {
-							if k.id == a.categoryWrite.id {
-								name = k.name
+				ui.Show(live(func() bool { return a.categoryWrite.failed }), func() {
+					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(12, 8, 0, 8)).Children(func() {
+						ui.Text(live(func() string {
+							name := ""
+							for _, k := range a.libraryCategoryChoices(sh.ids) {
+								if k.id == a.categoryWrite.id {
+									name = k.name
+								}
 							}
-						}
-						return m.LibraryCategoryChangeFailed(name)
-					})).Style(s.FontSize(fontBody), s.TextColor(errText(t)), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-					linkButton(m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, a.categoryWrite.id, a.categoryWrite.add) })
+							return m.LibraryCategoryChangeFailed(name)
+						})).Style(s.FontSize(fontBody), s.TextColor(errText(t)), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						linkButton(m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, a.categoryWrite.id, a.categoryWrite.add) })
+					})
 				})
-			})
 			},
 			leftFooter: []sheetAction{
 				{

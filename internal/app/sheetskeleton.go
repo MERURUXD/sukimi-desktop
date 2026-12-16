@@ -175,7 +175,7 @@ func sheetHeader(spec sheetHeaderSpec) {
 			case spec.titleFn != nil:
 				glassText(spec.titleFn).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
 			case spec.title != "":
-				glassText(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+				glassText(spec.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true)).Tooltip(spec.title)
 			}
 			switch {
 			case spec.subtitleFn != nil:

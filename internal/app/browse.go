@@ -765,13 +765,20 @@ func (a *app) browseTools(b *browse) {
 	// 条件不变就不重建，打字时输入框和焦点都留着
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
-		kitButton(m.BrowseExtensionRepositories(), kitButtonOpts{
-			Variant: btnGlass, Size: sizeMD, Icon: iconRepo,
-		}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
-		ui.Show(live(a.canUploadExtension), func() {
-			kitButton(m.BrowseExtensionFromFile(), kitButtonOpts{
-				Variant: btnGlass, Size: sizeMD, Icon: iconFilePlus, DisabledFn: a.extensionLocked,
-			}).OnClick(act(a.pickExtensionFile))
+		win := c.Size()
+		ui.DynamicOn(func() bool { return win.Get().Width < 1100 }, func(compact bool) {
+			button := func(label string, icon *ui.SVG, disabled func() bool) ui.Element {
+				opts := kitButtonOpts{Variant: btnGlass, Size: sizeMD, DisabledFn: disabled}
+				if compact {
+					return kitIconButton(label, icon, opts)
+				}
+				opts.Icon = icon
+				return kitButton(label, opts)
+			}
+			button(m.BrowseExtensionRepositories(), iconRepo, nil).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+			ui.Show(live(a.canUploadExtension), func() {
+				button(m.BrowseExtensionFromFile(), iconFilePlus, a.extensionLocked).OnClick(act(a.pickExtensionFile))
+			})
 		})
 	})
 }

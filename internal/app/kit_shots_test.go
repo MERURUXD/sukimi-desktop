@@ -289,7 +289,9 @@ func kitStageView(l *labState, dark bool, body func(l *labState)) func() {
 
 func newKitStage(t *testing.T, sc kitShotCase, dark bool, scale float32) (*ui.Tester, *labState) {
 	t.Helper()
+	material := glassStyleNow
 	l := newLabState(func(fn func()) { fn() })
+	setGlassStyle(material)
 	t.Cleanup(func() { l.host.stop() })
 	l.backdropIdx = int(sc.bg)
 	tt := ui.NewTester(kitStageView(l, dark, sc.body), float32(sc.w), float32(sc.h))

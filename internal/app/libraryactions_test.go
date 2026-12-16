@@ -638,3 +638,17 @@ func TestBulkRemoveConfirmationExpiresOnItsOwn(t *testing.T) {
 		t.Fatal("没再确认就移出了书库")
 	}
 }
+
+func TestLibraryClearFiltersKeepsSearch(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	act(func() {
+		h.a.screen = screenMain
+		h.a.shelf.query = "虚构作品 2"
+		h.a.shelf.filter = shelfFilter{sources: "ghost-src"}
+	})()
+	h.tt.Frame()
+	h.click(zh.FilterClearGroup(zh.LibraryFilter()))
+	h.until("保留搜索结果", func() bool {
+		return h.a.shelf.query == "虚构作品 2" && h.a.shelf.filter == (shelfFilter{}) && len(h.a.visible) == 1
+	})
+}

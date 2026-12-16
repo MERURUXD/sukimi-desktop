@@ -262,9 +262,17 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 }
 
 func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
-	h := downloadHarness(t)
-	// Single-chapter downloading row (manga 1, ch 1001) and multi-chapter group (manga 2, ch 2001+2002)
-	singleCh, ok := h.tt.Find(h.a.downloads.byChapter(1001).name)
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetQueue([]apitest.Download{
+		{Manga: 1, Chapter: 1002, State: "DOWNLOADING"},
+		{Manga: 2, Chapter: 2001, State: "QUEUED"},
+		{Manga: 2, Chapter: 2002, State: "QUEUED"},
+	})
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavDownloads())
+	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	singleCh, ok := h.tt.Find(h.a.downloads.byChapter(1002).name)
 	if !ok {
 		t.Fatal("missing single-chapter name")
 	}
@@ -287,7 +295,14 @@ func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
 	if !ok {
 		t.Fatal("missing expanded child ch 2001")
 	}
-	header, _ := h.tt.Find(group)
+	header, ok := h.tt.Find(group)
+	if !ok {
+		t.Fatal("展开后缺少组标题")
+	}
+	name, ok := h.tt.Find(h.a.downloads.byChapter(2001).name)
+	if !ok || name.Y < child2001.Y || name.Y >= child2001.Y+child2001.H {
+		t.Fatalf("展开后话名应仅在子行显示：%+v，子行 %+v", name, child2001)
+	}
 	if child2001.Y <= header.Y+header.H-1 {
 		t.Errorf("ch 2001 child row should appear below header, got %+v vs header %+v", child2001, header)
 	}

@@ -6035,6 +6035,18 @@ func (msgs Messages) HistoryHide() string {
 	return Catalog.Format(msgs.locale, "historyHide", nil)
 }
 
+// HistoryHiddenCount says "已隐藏 {count, plural, other {# 条}}"
+// in the language the app shows.
+func HistoryHiddenCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).HistoryHiddenCount(count) })
+}
+
+// HistoryHiddenCount says "已隐藏 {count, plural, other {# 条}}"
+// in the language of msgs.
+func (msgs Messages) HistoryHiddenCount(count int) string {
+	return Catalog.Format(msgs.locale, "historyHiddenCount", map[string]any{"count": count})
+}
+
 // HistoryHideFailed says "无法移除历史记录：{detail}"
 // in the language the app shows.
 func HistoryHideFailed(detail string) string {
@@ -22449,6 +22461,30 @@ func SettingsNoExtensionStores() string {
 // in the language of msgs.
 func (msgs Messages) SettingsNoExtensionStores() string {
 	return Catalog.Format(msgs.locale, "settingsNoExtensionStores", nil)
+}
+
+// SettingsCategoryUpdateIncluded says "参与更新"
+// in the language the app shows.
+func SettingsCategoryUpdateIncluded() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsCategoryUpdateIncluded() })
+}
+
+// SettingsCategoryUpdateIncluded says "参与更新"
+// in the language of msgs.
+func (msgs Messages) SettingsCategoryUpdateIncluded() string {
+	return Catalog.Format(msgs.locale, "settingsCategoryUpdateIncluded", nil)
+}
+
+// SettingsCategoryUpdateDefault says "更新跟随服务器默认设置"
+// in the language the app shows.
+func SettingsCategoryUpdateDefault() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsCategoryUpdateDefault() })
+}
+
+// SettingsCategoryUpdateDefault says "更新跟随服务器默认设置"
+// in the language of msgs.
+func (msgs Messages) SettingsCategoryUpdateDefault() string {
+	return Catalog.Format(msgs.locale, "settingsCategoryUpdateDefault", nil)
 }
 
 // SettingsNoUpdateSuffix says " · 不检查更新"

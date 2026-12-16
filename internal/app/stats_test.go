@@ -534,6 +534,11 @@ func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
 	if !h.tt.HasText(zh.StatsUntimedServer()) {
 		t.Fatal("expected StatsUntimedServer note")
 	}
+	p := h.a.stats
+	act(func() { h.a.setStatsRange(p, readstats.All) })()
+	h.until("全部统计", h.readStatsLoaded)
+	first := p.book.First()
+	h.until("统计起始月份", func() bool { return h.tt.HasText(zh.StatsSince(first.Year(), int(first.Month()))) })
 	for _, hidden := range []string{zh.StatsFigDuration(), zh.StatsFigPages(), zh.StatsFigSpeed()} {
 		if h.tt.HasText(hidden) {
 			t.Errorf("untimed stats overview should collapse placeholder column %q", hidden)

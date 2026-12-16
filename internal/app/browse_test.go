@@ -337,6 +337,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		srcState: loadState{loaded: true},
 		extState: loadState{loaded: true},
 	}
+	h.tt.Close()
 	h.tt = newTester(func() {
 		h.a.browseView()
 		h.a.browseBar()
@@ -356,6 +357,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	e := &extension{pkg: "fake.extension", name: "Fictional Extension", lang: "en"}
+	h.tt.Close()
 	h.tt = newTester(func() {
 		c := ui.Current()
 		h.a.extRow(locales.In(c.Locale()), e)
@@ -436,6 +438,7 @@ func TestBrowseSourceHidesRedundantExtName(t *testing.T) {
 		srcState: loadState{loaded: true},
 		extState: loadState{loaded: true},
 	}
+	h.tt.Close()
 	h.tt = newTester(func() {
 		h.a.browseView()
 		h.a.browseBar()

@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -36,7 +35,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	a.later(func() func() {
 		err := s.HideHistory(ctx, ids, latest)
 		return func() {
-			h.hiding = false
+			defer a.finishHistoryWrite(h)
 			switch {
 			case errors.Is(err, backend.ErrAccountUnknown):
 				a.fail(a.messages().HistoryUserNotReady())
@@ -58,7 +57,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 			// Shiki 删掉阅读时间、最后阅读退回更早一话），按服务端重读，不在本地猜
 			a.loadLibrary()
 
-			msg := fmt.Sprintf("已隐藏 %d 条", len(ids))
+			msg := a.messages().HistoryHiddenCount(len(ids))
 			if s.Kind() == backend.Shiki {
 				a.say(msg)
 				return
@@ -71,9 +70,18 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	})
 }
 
+func (a *app) finishHistoryWrite(h *history) {
+	h.hiding = false
+	if ids := h.pendingUndo; len(ids) > 0 {
+		h.pendingUndo = nil
+		a.unhideHistory(h, ids)
+	}
+}
+
 // unhideHistory 只恢复该批次隐藏的章节，不动其它已隐藏记录。
 func (a *app) unhideHistory(h *history, ids []int) {
-	if h.hiding || len(ids) == 0 {
+	if h.hiding {
+		h.pendingUndo = append(h.pendingUndo, ids...)
 		return
 	}
 	h.hiding = true
@@ -82,7 +90,7 @@ func (a *app) unhideHistory(h *history, ids []int) {
 	a.later(func() func() {
 		err := s.HideHistory(ctx, batch, 0)
 		return func() {
-			h.hiding = false
+			defer a.finishHistoryWrite(h)
 			switch {
 			case errors.Is(err, backend.ErrAccountUnknown):
 				a.fail(a.messages().HistoryUserNotReady())

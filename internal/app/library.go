@@ -825,7 +825,10 @@ func (a *app) libraryView() {
 							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
 								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 								softButton(clearLabel).OnClick(act(func() {
-									a.shelf.query = ""
+									if a.shelf.filter == (shelfFilter{}) {
+										a.shelf.query = ""
+										return
+									}
 									a.shelf.filter = shelfFilter{}
 									a.filterDraft = shelfFilter{}
 									a.filterOpen = false
