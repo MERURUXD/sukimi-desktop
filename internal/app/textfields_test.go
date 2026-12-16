@@ -51,7 +51,7 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	heavyTest(t)
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
-	h.a.cacheRoot = t.TempDir()
+	h.useCacheRoot(t.TempDir())
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	// 超分缓存那一行只在占了空间时出现；第一次打开缓存会清掉统计

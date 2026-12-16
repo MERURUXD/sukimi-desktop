@@ -116,6 +116,7 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 func stopApp(a *app) {
 	a.stop()
 	a.waitUpscale()
+	a.upscale.cacheScans.Wait()
 	a.bangumiWork.Wait()
 }
 

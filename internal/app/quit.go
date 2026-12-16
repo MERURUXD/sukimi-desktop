@@ -104,7 +104,8 @@ func (a *app) finishMigrationQuit() {
 }
 
 func (a *app) finishQuit() {
-	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving {
+	// 缓存删除和迁移一样不设时限：做完时 cacheJob 的收尾会再来
+	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.cacheJobsActive() {
 		return
 	}
 	a.quitting = quitDone
