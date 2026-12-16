@@ -1,0 +1,342 @@
+package app
+
+import (
+	"math"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 完成界面：翻过最后一话的末页、确知没有下一话时接在后面，像多出来的一页。它不是页：不算页数、双页配对、
+// 书签、进度、预载和超分队列，页表与当前页原样留着，往回翻就是最后一页。
+// 读到这里多半是追平了更新而不是读完全作，标题按作品状态说。
+
+// endTitle 是完成界面的标题。
+type endTitle uint8
+
+const (
+	endLast     endTitle = iota // 状态未知、停更、授权：已读到最后一话
+	endCaughtUp                 // 连载中、休载：已追至最新话
+	endSeries                   // 已完结且每话都读过：全作阅读完成
+	endFinal                    // 已完结但中间有没读的：最终话已读完
+)
+
+type readerEnd struct {
+	last   step
+	title  endTitle
+	read   int  // 读过的话数，刚读完的这一话算上
+	unread int  // 没读的话数，图源上已经没有的不算
+	first  step // 第一话没读的
+	// spent 是这部作品读过的时长；timed 为假是没取到（Suwayomi 没有阅读统计），整行不显示
+	spent time.Duration
+	timed bool
+}
+
+// endOf 按作品状态与 last 所在那部各话的已读定完成界面要说的。
+func endOf(last step) *readerEnd {
+	d := last.d
+	e := &readerEnd{last: last}
+	for _, c := range d.chapters {
+		switch {
+		case c.read || c.id == last.id:
+			e.read++
+		case c.missing:
+		default:
+			if e.unread == 0 {
+				e.first = step{d, c.id}
+			}
+			e.unread++
+		}
+	}
+	switch d.status {
+	case backend.StatusOngoing, backend.StatusOnHiatus:
+		e.title = endCaughtUp
+	case backend.StatusCompleted, backend.StatusPublishingFinished:
+		e.title = endSeries
+		if e.unread > 0 {
+			e.title = endFinal
+		}
+	}
+	return e
+}
+
+func (t endTitle) text(m locales.Messages) string {
+	switch t {
+	case endCaughtUp:
+		return m.ReaderEndCaughtUp()
+	case endSeries:
+		return m.ReaderEndSeries()
+	case endFinal:
+		return m.ReaderEndFinal()
+	}
+	return m.ReaderEndLast()
+}
+
+// endSure 是翻过最后一话的末页时能不能确知没有下一话。
+type endSure uint8
+
+const (
+	endKnown   endSure = iota
+	endPending         // 章节列表在重取：等它
+	endUnknown         // 断网、章节列表来自快照或没取到、读的途中服务端多出了新话
+)
+
+// endState 看手上的章节列表是不是最新的：多来源作品看每个成员（规划说到头时它们都已载入）。
+func (a *app) endState(last step) endSure {
+	r := a.reader
+	if a.conn == nil {
+		return endUnknown
+	}
+	ds := []*detail{last.d}
+	if r.rt != nil && r.home.work != nil {
+		for _, id := range r.home.work.work.MangaIDs {
+			if md := r.home.member(id); md != nil && md != last.d {
+				ds = append(ds, md)
+			}
+		}
+	}
+	sure := endKnown
+	for _, d := range ds {
+		switch {
+		case d.refreshing:
+			return endPending
+		case !d.fresh || d.newer:
+			sure = endUnknown
+		}
+	}
+	return sure
+}
+
+// reachEnd 是翻过了最后一话的末页：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
+func (a *app) reachEnd(last step) {
+	switch a.endState(last) {
+	case endKnown:
+		a.finish(last)
+	case endPending:
+		a.cross(crossing{kind: crossLoading, from: last, list: true})
+	default:
+		a.cross(crossing{kind: crossUnsure, from: last, list: true})
+	}
+}
+
+// finish 打开完成界面，按作品取一次阅读时长。
+func (a *app) finish(last step) {
+	r := a.reader
+	e := endOf(last)
+	r.end, r.cross, r.pull = e, crossing{}, 0
+	rs, ok := a.conn.(backend.ReadingStats)
+	if !ok {
+		return
+	}
+	q := backend.StatsQuery{MangaID: int64(last.d.m.id)}
+	if r.home != nil && r.home.work.multi() {
+		q = backend.StatsQuery{WorkID: r.home.work.work.ID}
+	}
+	ctx := a.sessionCtx
+	a.later(func() func() {
+		rep, err := rs.ReadingStats(ctx, q)
+		return func() {
+			if a.reader == r && r.end == e && err == nil {
+				e.spent, e.timed = rep.Duration, true
+			}
+		}
+	})
+}
+
+// unfinish 从完成界面回到最后一页。
+func (a *app) unfinish() {
+	r := a.reader
+	r.end, r.barSince = nil, a.now
+}
+
+// endPrimary 是完成界面的主按钮（Enter）：返回作品详情。
+func (a *app) endPrimary() { a.readerToDetail() }
+
+// readEnd 是完成界面上的「读第 N 话」：去第一话没读的。
+func (a *app) readEnd(to step) {
+	a.reader.end = nil
+	a.pickChapter(to)
+}
+
+// originLabel 是「返回」打开阅读器之前那一栏的按钮文字。
+func (a *app) originLabel(m locales.Messages) string {
+	for _, n := range navItems {
+		if n.section == a.section {
+			return m.DetailBackTo(n.label(m))
+		}
+	}
+	return m.ReaderBack()
+}
+
+// pullable 说长条正停在最后一话的底上，往下拉能打开完成界面。
+func (a *app) pullable() bool {
+	r := a.reader
+	if r.mode != "strip" || r.end != nil || !r.atLast() {
+		return false
+	}
+	last := r.path[len(r.path)-1]
+	if r.onward(last).kind != onEnd || a.endState(last) != endKnown {
+		return false
+	}
+	s := r.list.state()
+	return s.Y() >= s.MaxY()-0.5
+}
+
+// pullFull 是往下拉多远打开完成界面：约三分之一屏。
+func (r *reader) pullFull() float32 { return max(r.viewH/3, 1) }
+
+// stripPull 是长条到了底还往下拉：拉够 pullFull 打开完成界面，没拉够松手（或安静了 swipeQuiet）就回弹。
+// 惯性不算拉。
+func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
+	r := a.reader
+	switch {
+	case ev.Phase == ui.ScrollEnded || ev.Phase == ui.ScrollCanceled:
+		r.pull = 0
+		return false
+	case ev.Momentum || !a.pullable():
+		r.pull = 0
+		return false
+	case ev.DY <= 0 && r.pull == 0:
+		return false
+	}
+	if now.Sub(r.pullAt) >= swipeQuiet {
+		r.pull = 0
+	}
+	r.pull, r.pullAt = max(0, r.pull+ev.DY), now
+	if r.pull >= r.pullFull() {
+		a.finish(r.path[len(r.path)-1])
+	}
+	return true
+}
+
+// pullRing 是末尾块里跟着往下拉填满的小圆圈。
+func (a *app) pullRing(col, track style.Color) {
+	r := a.reader
+	ring := ui.Box().Style(style.Width(pullRingD), style.Height(pullRingD), style.NoShrink(true))
+	// 拉着的时候按帧重画，安静够久就回弹清零
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		if r.pull > 0 && f.Now.Sub(r.pullAt) >= swipeQuiet {
+			r.pull = 0
+		}
+		ring.Repaint()
+		return r.pull > 0
+	})
+	ui.Watch(live(func() bool { return r.pull > 0 }), func(on, _ bool) {
+		if on {
+			loop.Start()
+		}
+	})
+	ring.Draw(func(p *ui.Painter, b ui.Rect) {
+		const w = 3
+		cx, cy, rad := b.X+b.W/2, b.Y+b.H/2, b.W/2-w/2
+		p.StrokePath(new(ui.Path).Circle(cx, cy, rad), w, track)
+		if k := min(r.pull/r.pullFull(), 1); k > 0 {
+			p.StrokePath(topCircle(cx, cy, rad).Trim(0, k), w, col)
+		}
+	})
+}
+
+const pullRingD = 44
+
+// topCircle 是从正上方起、顺时针的一整圈。
+func topCircle(cx, cy, r float32) *ui.Path {
+	const k = 0.5522847498
+	p := new(ui.Path).MoveTo(cx, cy-r)
+	p.CubeTo(cx+r*k, cy-r, cx+r, cy-r*k, cx+r, cy)
+	p.CubeTo(cx+r, cy+r*k, cx+r*k, cy+r, cx, cy+r)
+	p.CubeTo(cx-r*k, cy+r, cx-r, cy+r*k, cx-r, cy)
+	p.CubeTo(cx-r, cy-r*k, cx-r*k, cy-r, cx, cy-r)
+	return p
+}
+
+// endView 是完成界面：盖住页面，中间一摞书、标题、作品与最后一话、阅读统计和去处。
+func (a *app) endView(e *readerEnd) {
+	c := ui.Current()
+	r := a.reader
+	m := locales.In(c.Locale())
+	t := ui.Untrack(c.Theme)
+	ink, muted, fill, _ := a.stripTone(t)
+	reduce := kitPrefs().ReduceMotion
+
+	stage := ui.Column().Style(
+		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+		style.Align(style.Center), style.Justify(style.Center), style.Padding(barH, 24),
+		style.Background(func() style.Color {
+			epoch.Get()
+			return readerBackground(c.Theme(), a.cfg.readerBg())
+		}),
+	)
+	// 往回滚、往回横移回到最后一页：过 swipeLock 才算，免得碰一下触控板就走
+	var back float32
+	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.Momentum {
+			return true
+		}
+		d := ev.DY
+		if r.mode != "strip" && math.Abs(float64(ev.DX)) > math.Abs(float64(ev.DY)) {
+			d = ev.DX * float32(r.nextSide(false))
+		}
+		if back = min(back+d, 0); back <= -swipeLock {
+			act(a.unfinish)()
+		}
+		return true
+	})
+
+	// 出现后的下一帧才放进里面的东西：它们的父元素上一帧已在，才演进场
+	armed := ui.NewSignal(false)
+	ui.OnFrame(func(ui.Frame) bool {
+		armed.Set(true)
+		return false
+	}).Start()
+	// 一摞书在圆浮起之后落下
+	play := ui.NewSignal(false)
+	stop := c.After(300*time.Millisecond, func() { play.Set(true) })
+	ui.OnCleanup(stop)
+
+	enter := func(el ui.Element, delay, dur time.Duration, rise bool) ui.Element {
+		if reduce {
+			delay, dur, rise = 0, 150*time.Millisecond, false
+		}
+		from := []style.Attr{style.Opacity(0)}
+		if rise {
+			from = append(from, style.Scale(0.94))
+		}
+		return el.Style(style.Enter(from...),
+			ui.Animate(&ui.Transition{Opacity: true, Pose: rise, Animation: ui.Animation{Duration: dur, Delay: delay, Ease: kitEaseOut}}))
+	}
+	stage.Children(func() {
+		ui.Show(armed.Get, func() {
+			enter(ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
+				style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 24, 0)), 0, 360*time.Millisecond, true).
+				Children(func() { animIcon(iconBooks, 56, iconAnimOpts{Active: play.Get, Color: ink}) })
+			enter(ui.Text(e.title.text(m)), 300*time.Millisecond, 240*time.Millisecond, false).
+				Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
+			enter(ui.Column(), 360*time.Millisecond, 240*time.Millisecond, false).Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
+				ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
+				ui.Show(live(func() bool { return e.timed }), func() {
+					ui.Text(m.ReaderEndStats(e.read, rsDuration(m, e.spent))).Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
+				})
+				if e.title == endFinal {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(m.ReaderEndUnread(e.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
+						kitButton(m.ReaderEndRead(e.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+							OnClick(act(func() { a.readEnd(e.first) }))
+					})
+				}
+				ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
+					kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
+					if !a.readerFromDetail() {
+						kitButton(a.originLabel(m), kitButtonOpts{Variant: btnSecondary, Size: sizeLG}).OnClick(act(a.closeReader))
+					}
+				})
+			})
+		})
+	})
+	a.dragStrip()
+	a.windowButtons()
+}
+
+const endIconD = 104

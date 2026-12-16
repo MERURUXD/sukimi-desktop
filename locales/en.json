@@ -3115,5 +3115,40 @@
   "readerCrossContinue": "Continue to {chapter}",
   "readerCrossContinueAny": "Continue",
   "readerCrossExit": "Exit Reader",
-  "readerBackToDetail": "Back to Details"
+  "readerBackToDetail": "Back to Details",
+  "readerEndCaughtUp": "All caught up",
+  "readerEndSeries": "Finished the series",
+  "readerEndFinal": "Finished the final chapter",
+  "readerEndLast": "Reached the last chapter",
+  "@readerEndStats": {
+    "placeholders": {
+      "chapters": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndStats": "{chapters, plural, one {# chapter} other {# chapters}} read · {time} in total",
+  "@readerEndUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerEndUnread": "{count, plural, one {# chapter} other {# chapters}} left unread",
+  "@readerEndRead": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndRead": "Read {chapter}",
+  "readerEndChecking": "Checking for the next chapter",
+  "readerEndUnsure": "The chapter list may be out of date, so there may be more chapters",
+  "readerEndPull": "Keep pulling",
+  "labIconNameBooks": "Books"
 }

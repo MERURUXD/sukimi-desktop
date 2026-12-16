@@ -14,14 +14,16 @@ import (
 type edgeKind uint8
 
 const (
-	edgeNone    edgeKind = iota
-	edgeNext             // 下一话已接在下面
-	edgeLoading          // 下一话在取（或马上要取）
-	edgeWait             // 规划在等其他来源的章节
-	edgeFailed           // 下一话没取到
-	edgeHeld             // 关了连续阅读：停在这里给继续读
-	edgeUnsure           // 无法确认还有没有下一话
-	edgeDone             // 到头或要在候选里选：只说这一话读完了
+	edgeNone     edgeKind = iota
+	edgeNext              // 下一话已接在下面
+	edgeLoading           // 下一话在取（或马上要取）
+	edgeWait              // 规划在等其他来源的章节
+	edgeFailed            // 下一话没取到
+	edgeHeld              // 关了连续阅读：停在这里给继续读
+	edgeUnsure            // 无法确认还有没有下一话
+	edgeChecking          // 这部的章节列表在重取：等它再说有没有下一话
+	edgeEnd               // 确实到头了：往下拉打开完成界面
+	edgeDone              // 要在候选里选下一话：只说这一话读完了
 )
 
 // stripEdge 是一话末页下面那一块此刻的样子；值变了才重建。
@@ -30,6 +32,7 @@ type stripEdge struct {
 	from, to step
 	ended    bool
 	source   int
+	list     bool // edgeUnsure：拿不准的是这部的章节列表，不是其他来源的章节
 	dark     bool // 阅读背景是深色：换了背景设置或主题就重画
 }
 
@@ -72,6 +75,15 @@ func (a *app) edgeAfter(i int) stripEdge {
 		e.kind = edgeWait
 	case onUnsure:
 		e.kind = edgeUnsure
+	case onEnd:
+		switch a.endState(s) {
+		case endKnown:
+			e.kind = edgeEnd
+		case endPending:
+			e.kind = edgeChecking
+		default:
+			e.kind, e.list = edgeUnsure, true
+		}
 	default:
 		e.kind = edgeDone
 	}
@@ -92,7 +104,7 @@ func (a *app) stripRetry(e stripEdge) {
 		r.miss = missed{}
 		a.fetchChapter(r, e.to, how)
 	case edgeUnsure:
-		a.loadMembers(r.home)
+		a.reloadEnd()
 	}
 }
 
@@ -233,8 +245,26 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 			})
 		case edgeUnsure:
 			block(finished, func() {
-				text(m.ReaderRouteUnsure(), muted, 0, true)
-				button(m.CommonRetry(), btnSecondary, nil, func() { a.stripRetry(e) })
+				say := m.ReaderRouteUnsure()
+				if e.list {
+					say = m.ReaderEndUnsure()
+				}
+				text(say, muted, 0, true)
+				if a.conn != nil {
+					button(m.CommonRetry(), btnSecondary, nil, func() { a.stripRetry(e) })
+				}
+			})
+		case edgeChecking:
+			line(func() {
+				spinnerColored(muted)
+				text(m.ReaderEndChecking(), muted, 0, true)
+			})
+		case edgeEnd:
+			block(finished, func() {
+				ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
+					a.pullRing(ink, hair)
+					text(m.ReaderEndPull(), muted, 0, false)
+				})
 			})
 		case edgeDone:
 			line(finished)

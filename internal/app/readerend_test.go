@@ -1,0 +1,156 @@
+package app
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
+)
+
+// 完成界面的标题按作品状态说；已完结但中间有没读的，说还有几话、去第一话没读的。刚读完的这一话算读过，
+// 图源上已经没有的不算没读。
+func TestEndTitleByStatus(t *testing.T) {
+	d := func(status backend.MangaStatus, read ...bool) *detail {
+		d := &detail{status: status}
+		for i, r := range read {
+			d.chapters = append(d.chapters, chapter{id: i + 1, read: r})
+		}
+		return d
+	}
+	for _, c := range []struct {
+		what   string
+		d      *detail
+		want   endTitle
+		unread int
+		first  int
+	}{
+		{"连载中，中间没读也是追平", d(backend.StatusOngoing, true, false, false), endCaughtUp, 1, 2},
+		{"休载", d(backend.StatusOnHiatus, true, true, false), endCaughtUp, 0, 0},
+		{"已完结每话都读过", d(backend.StatusCompleted, true, true, false), endSeries, 0, 0},
+		{"出版完结每话都读过", d(backend.StatusPublishingFinished, true, false), endSeries, 0, 0},
+		{"已完结中间有没读的", d(backend.StatusCompleted, true, false, false, false), endFinal, 2, 2},
+		{"停更", d(backend.StatusCancelled, false, false), endLast, 1, 1},
+		{"状态未知", d(backend.StatusUnknown, true), endLast, 0, 0},
+	} {
+		last := step{c.d, len(c.d.chapters)}
+		e := endOf(last)
+		if e.title != c.want || e.unread != c.unread || e.first.id != c.first || e.read != len(c.d.chapters)-c.unread {
+			t.Errorf("%s：标题 %d、没读 %d 话、第一话没读的 %d、读过 %d 话", c.what, e.title, e.unread, e.first.id, e.read)
+		}
+	}
+	gone := d(backend.StatusCompleted, true, false, false)
+	gone.chapters[1].missing = true
+	if e := endOf(step{gone, 3}); e.title != endSeries || e.unread != 0 {
+		t.Errorf("图源上已经没有的那一话不该算没读：标题 %d、没读 %d 话", e.title, e.unread)
+	}
+}
+
+// 完成界面不是页：进去不写进度、不动页表与当前页；往回翻回到最后一页。
+func TestFinishIsNotAPage(t *testing.T) {
+	h := progressHarness(t, 2)
+	h.read("第 3 话")
+	r := h.a.reader
+	h.pageDown(2)
+	h.until("末页标已读", func() bool { return h.reading("第 3 话", 3) && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
+	h.settle()
+	saves, pages := h.saves(), len(r.pages)
+	h.pageDown(1)
+	h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+	h.settle()
+	h.pageDown(2)
+	h.settle()
+	if got := h.saves(); !slices.Equal(got, saves) || len(r.pages) != pages || r.index != pages-1 {
+		t.Fatalf("完成界面被当成了页：进度 %v → %v，页表 %d → %d 页，当前第 %d 页", saves, got, pages, len(r.pages), r.index+1)
+	}
+	h.tt.Key(0, ui.KeyLeft)
+	h.until("← 回到最后一页", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
+}
+
+// 完成界面里 Enter 是主按钮：从详情页打开的回到详情；Esc 关掉阅读器。
+func TestFinishKeys(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
+		h := readerHarness(t, "ltr", 2, "第 3 话")
+		h.pageDown(3)
+		h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+		if h.tt.HasText(zh.DetailBackTo(zh.NavLibrary())) {
+			t.Fatal("从详情页打开的，两个去处一样，只留返回作品详情")
+		}
+		h.tt.Key(0, key)
+		h.until("离开阅读器回到详情", func() bool { return h.a.screen != screenReader && h.a.shownDetail() != nil })
+	}
+}
+
+// 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
+func TestFinishReadsFirstUnread(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	ch1 := apitest.ChapterID(2, 1)
+	c := h.fake.ChapterState(ch1)
+	c.Read, c.LastPage = false, 0
+	h.fake.SetChapter(ch1, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.pageDown(3)
+	h.until("最终话已读完，还有 1 话没读", func() bool { return h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1)) })
+	h.click(zh.ReaderEndRead("第 1 话"))
+	h.until("去读第 1 话", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
+}
+
+// 章节列表不是这次从服务端取到的：不进完成界面，只说无法确认；重试取到了就照翻过末页进完成界面。
+func TestFinishWaitsForFreshList(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	r.d.fresh = false
+	h.pageDown(3)
+	h.until("说章节列表可能不是最新的", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+	if r.end != nil {
+		t.Fatal("拿不准时不该进完成界面")
+	}
+	h.click(zh.CommonRetry())
+	h.until("重取到了进完成界面", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
+}
+
+// 读的途中服务端多出了新话（阅读器开着，章节列表没换）：不说读到了最后一话。
+func TestFinishNotWhenServerHasMore(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.fake.Chapters = 4
+	act(func() { h.a.refreshDetail(r.d) })()
+	h.until("取到了最新的", func() bool { return !r.d.refreshing && r.d.newer })
+	h.pageDown(3)
+	h.until("说无法确认", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+	if r.end != nil {
+		t.Fatal("服务端多出了新话还进了完成界面")
+	}
+}
+
+// 长条到底后往下拉：拉够约三分之一屏打开完成界面，没拉够就回弹；往上滚回到最后一页。
+func TestStripPullOpensFinish(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 3 话")
+	r := h.a.reader
+	h.stripToEnd()
+	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	at := ui.Point{X: 500, Y: 400}
+	h.tt.Scroll(at, 0, 40)
+	h.tt.Frame()
+	if r.pull <= 0 || r.end != nil {
+		t.Fatalf("到底往下拉一点该跟着拉、不该打开：拉了 %v", r.pull)
+	}
+	h.tt.Advance(swipeQuiet + 100*time.Millisecond)
+	h.until("停下没拉够就回弹", func() bool { return r.pull == 0 })
+	for range 20 {
+		if r.end != nil {
+			break
+		}
+		h.tt.Scroll(at, 0, 60)
+		h.tt.Frame()
+	}
+	h.until("拉够了打开完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+	h.tt.Scroll(at, 0, -40)
+	h.until("往上滚回到最后一页", func() bool { return r.end == nil && !h.tt.HasText(zh.ReaderEndSeries()) })
+}

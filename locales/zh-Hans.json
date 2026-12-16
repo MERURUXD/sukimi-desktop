@@ -4324,5 +4324,40 @@
   "readerCrossContinue": "继续读 {chapter}",
   "readerCrossContinueAny": "继续读",
   "readerCrossExit": "退出阅读",
-  "readerBackToDetail": "返回作品详情"
+  "readerBackToDetail": "返回作品详情",
+  "readerEndCaughtUp": "已追至最新话",
+  "readerEndSeries": "全作阅读完成",
+  "readerEndFinal": "最终话已读完",
+  "readerEndLast": "已读到最后一话",
+  "@readerEndStats": {
+    "placeholders": {
+      "chapters": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndStats": "已读 {chapters, number} 话 · 共读 {time}",
+  "@readerEndUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerEndUnread": "还有 {count, number} 话没读",
+  "@readerEndRead": {
+    "placeholders": {
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "readerEndRead": "读{chapter}",
+  "readerEndChecking": "正在确认是否还有下一话",
+  "readerEndUnsure": "章节列表可能不是最新的，无法确认是否还有下一话",
+  "readerEndPull": "继续下拉",
+  "labIconNameBooks": "一摞书"
 }

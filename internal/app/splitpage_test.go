@@ -119,11 +119,13 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("末页后半标已读", func() bool { return h.fake.ChapterState(ch3).Read })
-	h.tt.Key(0, ui.KeyPageDown) // 到头不动，也不跳回前半
-	h.tt.Frame()
-	if _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); !ok || !h.tt.HasText(zh.ReaderLastChapter()) {
-		t.Errorf("到头该停在后半并提示；界面文字 %q", h.tt.Texts())
+	h.tt.Key(0, ui.KeyPageDown) // 到头进完成界面，页还停在后半
+	h.until("完成界面", func() bool { return h.a.reader.end != nil })
+	if r := h.a.reader; r.half != 1 || r.index != len(r.pages)-1 {
+		t.Errorf("进完成界面时页该停在末页后半：第 %d 页第 %d 半", r.index+1, r.half+1)
 	}
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回翻回到末页后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); return ok && h.a.reader.end == nil })
 }
 
 func TestSplitOnlyWhereItFits(t *testing.T) {

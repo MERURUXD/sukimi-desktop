@@ -158,6 +158,10 @@ type reader struct {
 	miss     missed
 	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
 	edgeEls map[pageKey]ui.Element
+	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远，pullAt 是最后一次拉的时刻
+	end    *readerEnd
+	pull   float32
+	pullAt time.Time
 
 	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        step
@@ -919,6 +923,13 @@ func (a *app) turn(delta int) {
 	if r == nil {
 		return
 	}
+	// 完成界面接在最后一页后面：往回翻回到最后一页，往后没有了
+	if r.end != nil {
+		if delta < 0 {
+			a.unfinish()
+		}
+		return
+	}
 	r.notice, r.bookmarkError = "", ""
 	// 关了连续阅读停在末页时，再往后翻一次也算继续
 	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
@@ -1377,6 +1388,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
+	ui.Shortcut(0, ui.KeyEnter, guard(func() {
+		if r.end != nil {
+			a.endPrimary()
+		}
+	}))
 	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
 	place := func(v ui.Size) {
 		if v.Width > 0 && v.Height > 0 {
@@ -1483,7 +1499,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	showBar := func() bool {
 		epoch.Get()
-		if a.motion.entering() {
+		if a.motion.entering() || r.end != nil {
 			return false
 		}
 		return barWakeSig.Get() || barBusy()
@@ -1514,6 +1530,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			}
 		})
 		a.crossCapsule(showBar)
+		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
+			if e != nil {
+				a.endView(e)
+			}
+		})
 		ui.Show(compareOrig, func() {
 			ui.Row().Style(
 				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Justify(style.Center),
@@ -1869,6 +1890,10 @@ func (a *app) stripView() {
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
 			// 在同一张长图里滚动不换可见页，也算在读
 			a.readingSeen(true)
+			if a.stripPull(ev, c.Now()) {
+				touch()
+				return true
+			}
 			if a.stripScroll(ev) {
 				touch()
 				return true

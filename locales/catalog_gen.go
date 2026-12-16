@@ -35458,3 +35458,135 @@ func ReaderBackToDetail() string {
 func (msgs Messages) ReaderBackToDetail() string {
 	return Catalog.Format(msgs.locale, "readerBackToDetail", nil)
 }
+
+// ReaderEndCaughtUp says "已追至最新话"
+// in the language the app shows.
+func ReaderEndCaughtUp() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndCaughtUp() })
+}
+
+// ReaderEndCaughtUp says "已追至最新话"
+// in the language of msgs.
+func (msgs Messages) ReaderEndCaughtUp() string {
+	return Catalog.Format(msgs.locale, "readerEndCaughtUp", nil)
+}
+
+// ReaderEndSeries says "全作阅读完成"
+// in the language the app shows.
+func ReaderEndSeries() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndSeries() })
+}
+
+// ReaderEndSeries says "全作阅读完成"
+// in the language of msgs.
+func (msgs Messages) ReaderEndSeries() string {
+	return Catalog.Format(msgs.locale, "readerEndSeries", nil)
+}
+
+// ReaderEndFinal says "最终话已读完"
+// in the language the app shows.
+func ReaderEndFinal() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndFinal() })
+}
+
+// ReaderEndFinal says "最终话已读完"
+// in the language of msgs.
+func (msgs Messages) ReaderEndFinal() string {
+	return Catalog.Format(msgs.locale, "readerEndFinal", nil)
+}
+
+// ReaderEndLast says "已读到最后一话"
+// in the language the app shows.
+func ReaderEndLast() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndLast() })
+}
+
+// ReaderEndLast says "已读到最后一话"
+// in the language of msgs.
+func (msgs Messages) ReaderEndLast() string {
+	return Catalog.Format(msgs.locale, "readerEndLast", nil)
+}
+
+// ReaderEndStats says "已读 {chapters, number} 话 · 共读 {time}"
+// in the language the app shows.
+func ReaderEndStats(chapters int, time_ string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndStats(chapters, time_) })
+}
+
+// ReaderEndStats says "已读 {chapters, number} 话 · 共读 {time}"
+// in the language of msgs.
+func (msgs Messages) ReaderEndStats(chapters int, time_ string) string {
+	return Catalog.Format(msgs.locale, "readerEndStats", map[string]any{"chapters": chapters, "time": time_})
+}
+
+// ReaderEndUnread says "还有 {count, number} 话没读"
+// in the language the app shows.
+func ReaderEndUnread(count int) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndUnread(count) })
+}
+
+// ReaderEndUnread says "还有 {count, number} 话没读"
+// in the language of msgs.
+func (msgs Messages) ReaderEndUnread(count int) string {
+	return Catalog.Format(msgs.locale, "readerEndUnread", map[string]any{"count": count})
+}
+
+// ReaderEndRead says "读{chapter}"
+// in the language the app shows.
+func ReaderEndRead(chapter string) string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndRead(chapter) })
+}
+
+// ReaderEndRead says "读{chapter}"
+// in the language of msgs.
+func (msgs Messages) ReaderEndRead(chapter string) string {
+	return Catalog.Format(msgs.locale, "readerEndRead", map[string]any{"chapter": chapter})
+}
+
+// ReaderEndChecking says "正在确认是否还有下一话"
+// in the language the app shows.
+func ReaderEndChecking() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndChecking() })
+}
+
+// ReaderEndChecking says "正在确认是否还有下一话"
+// in the language of msgs.
+func (msgs Messages) ReaderEndChecking() string {
+	return Catalog.Format(msgs.locale, "readerEndChecking", nil)
+}
+
+// ReaderEndUnsure says "章节列表可能不是最新的，无法确认是否还有下一话"
+// in the language the app shows.
+func ReaderEndUnsure() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndUnsure() })
+}
+
+// ReaderEndUnsure says "章节列表可能不是最新的，无法确认是否还有下一话"
+// in the language of msgs.
+func (msgs Messages) ReaderEndUnsure() string {
+	return Catalog.Format(msgs.locale, "readerEndUnsure", nil)
+}
+
+// ReaderEndPull says "继续下拉"
+// in the language the app shows.
+func ReaderEndPull() string {
+	return i18n.Say(func(l string) string { return In(l).ReaderEndPull() })
+}
+
+// ReaderEndPull says "继续下拉"
+// in the language of msgs.
+func (msgs Messages) ReaderEndPull() string {
+	return Catalog.Format(msgs.locale, "readerEndPull", nil)
+}
+
+// LabIconNameBooks says "一摞书"
+// in the language the app shows.
+func LabIconNameBooks() string {
+	return i18n.Say(func(l string) string { return In(l).LabIconNameBooks() })
+}
+
+// LabIconNameBooks says "一摞书"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBooks() string {
+	return Catalog.Format(msgs.locale, "labIconNameBooks", nil)
+}

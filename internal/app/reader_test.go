@@ -79,12 +79,13 @@ func TestPagedPrependsPreviousChapter(t *testing.T) {
 	h.until("再往后回到第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 }
 
-func TestLastChapterSaysSo(t *testing.T) {
+// 已完结、每话都读过的作品读完最后一话：完成界面说全作阅读完成，页还停在最后一页。
+func TestLastChapterOpensFinish(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
-	for range 4 {
+	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("提示最后一话", func() bool { return h.tt.HasText(zh.ReaderLastChapter()) && h.at("第 3 话", "3 / 3") })
+	h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) && h.reading("第 3 话", 3) })
 }
 
 func TestJumpChapterButtons(t *testing.T) {
@@ -421,14 +422,15 @@ func TestStaleChapterResultIsDropped(t *testing.T) {
 	}
 }
 
-func TestLastChapterNoticeClearsOnTurnBack(t *testing.T) {
+// 完成界面接在最后一页后面：往回翻回到最后一页。
+func TestFinishTurnsBackToLastPage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("提示最后一话", func() bool { return h.tt.HasText(zh.ReaderLastChapter()) })
+	h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻后提示消失", func() bool { return !h.tt.HasText(zh.ReaderLastChapter()) })
+	h.until("往回翻回到最后一页", func() bool { return !h.tt.HasText(zh.ReaderEndSeries()) && h.at("第 3 话", "3 / 3") })
 }
 
 func TestStripLoadsAheadWithinTallPage(t *testing.T) {

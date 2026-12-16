@@ -181,8 +181,10 @@ func (a *app) memberLoaded(md *detail) {
 			a.pumpMembers(h)
 		}
 	}
-	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话
-	if r := a.reader; r != nil && r.home != nil && len(r.pages) > 0 && r.home.member(md.m.id) == md {
+	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话；
+	// 读着的这部重取完了，翻过末页时在等它的「有没有下一话」也接着走（settleCross）
+	if r := a.reader; r != nil && len(r.pages) > 0 &&
+		(r.home != nil && r.home.member(md.m.id) == md || slices.ContainsFunc(r.path, func(s step) bool { return s.d == md })) {
 		a.readerSettled()
 	}
 	a.resumeCheck()

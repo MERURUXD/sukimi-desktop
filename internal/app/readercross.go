@@ -26,11 +26,11 @@ const (
 	crossBack
 	// crossHeld 是关了连续阅读，翻过末页停下；to 为空是下一话要在候选里选
 	crossHeld
-	// crossLoading 是下一话在取；to 为空是规划在等其他来源的章节
+	// crossLoading 是下一话在取；to 为空是在等决定有没有下一话的章节（其他来源的，或重取中的这部的列表，见 list）
 	crossLoading
 	// crossFailed 是要去的那一话没取到
 	crossFailed
-	// crossUnsure 是有来源的章节没取到，无法确认还有没有下一话
+	// crossUnsure 是无法确认还有没有下一话：有来源的章节没取到，或这部的列表不是最新的（list）
 	crossUnsure
 )
 
@@ -47,7 +47,9 @@ type crossing struct {
 	source int
 	err    error
 	retry  func() // crossFailed：照原来的接法再取一次
-	seq    uint64 // 每换一次加一：胶囊据此重新计时
+	// list 说在等的、拿不准的是这部的章节列表（重取中、来自快照、断网），不是其他来源的章节
+	list bool
+	seq  uint64 // 每换一次加一：胶囊据此重新计时
 }
 
 // missed 是下一话没取到（后台预取，或长条末尾的「继续读」）：长条末尾据此给重试，照 how 再取；
@@ -109,6 +111,8 @@ func (a *app) pastEnd(autoNext bool) {
 	r := a.reader
 	last := r.path[len(r.path)-1]
 	switch o := r.onward(last); {
+	case o.kind == onEnd:
+		a.reachEnd(last)
 	case o.kind != onGo && o.kind != onAsk:
 		a.stopAt(last, o)
 	case !autoNext:
@@ -121,7 +125,7 @@ func (a *app) pastEnd(autoNext bool) {
 	}
 }
 
-// retryCross 是胶囊上的「重试」：没取到的那一话再取，无法确认时重取没载入的来源。
+// retryCross 是胶囊上的「重试」：没取到的那一话再取；无法确认时重取没载入的来源与不是最新的列表，等它们到了再说。
 func (a *app) retryCross() {
 	r := a.reader
 	switch c := r.cross; c.kind {
@@ -129,17 +133,29 @@ func (a *app) retryCross() {
 		a.cross(crossing{kind: crossLoading, from: c.from, to: c.to})
 		c.retry()
 	case crossUnsure:
-		a.loadMembers(r.home)
-		a.cross(crossing{kind: crossLoading, from: c.from})
-		a.settleCross() // 没有可重取的来源时当场再说一次
+		a.reloadEnd()
+		a.cross(crossing{kind: crossLoading, from: c.from, list: c.list})
+		a.settleCross() // 没有可重取的时当场再说一次
 	}
 }
 
-// settleCross 在规划等着的来源章节到了时（memberLoaded → readerSettled）收起「正在载入」；
+// reloadEnd 重取决定后面有没有下一话的章节：没载入的来源，和不是这次从服务端取到的章节列表。
+func (a *app) reloadEnd() {
+	r := a.reader
+	if r.home != nil {
+		a.loadMembers(r.home)
+	}
+	if d := r.path[len(r.path)-1].d; a.conn != nil && !d.refreshing && !d.fresh {
+		a.refreshDetail(d)
+	}
+}
+
+// settleCross 在等着的章节到了时（memberLoaded → readerSettled）收起「正在载入」；
 // 人翻过了末页还停在那里，就照翻过去处理一次。
 func (a *app) settleCross() {
 	r := a.reader
-	if c := r.cross; c.kind != crossLoading || c.to.d != nil || r.onward(r.path[len(r.path)-1]).kind == onWait {
+	c, last := r.cross, r.path[len(r.path)-1]
+	if c.kind != crossLoading || c.to.d != nil || r.onward(last).kind == onWait || c.list && a.endState(last) == endPending {
 		return
 	}
 	r.cross = crossing{}
@@ -188,6 +204,7 @@ type crossView struct {
 	kind     crossKind
 	from, to step
 	source   int
+	list     bool
 	seq      uint64
 }
 
@@ -218,7 +235,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 	shown := func() bool {
 		epoch.Get()
 		k := r.cross.kind
-		return r.mode != "strip" && k != crossNone && (k.lasting() || !expired.Get()) && !a.motion.entering()
+		return r.mode != "strip" && r.end == nil && k != crossNone && (k.lasting() || !expired.Get()) && !a.motion.entering()
 	}
 
 	reduce := kitPrefs().ReduceMotion
@@ -257,7 +274,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 			box.Children(func() {
 				ui.DynamicOn(live(func() crossView {
 					x := r.cross
-					return crossView{x.kind, x.from, x.to, x.source, x.seq}
+					return crossView{x.kind, x.from, x.to, x.source, x.list, x.seq}
 				}), func(v crossView) { a.crossBody(m, v) })
 			})
 		})
@@ -339,7 +356,11 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 	case crossLoading:
 		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).Children(func() { spinner() })
 		text(func() {
-			if v.to.d == nil {
+			switch {
+			case v.to.d == nil && v.list:
+				muted(m.ReaderEndChecking())
+				return
+			case v.to.d == nil:
 				muted(m.ReaderRouteLoading())
 				return
 			}
@@ -357,7 +378,16 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		button(m.ReaderCrossExit(), btnGhost, nil, a.closeReader)
 	case crossUnsure:
 		glyph(iconRefresh, style.Color{})
-		glassText(m.ReaderRouteUnsure()).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(m.ReaderRouteUnsure())
-		button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+		say := m.ReaderRouteUnsure()
+		if v.list {
+			say = m.ReaderEndUnsure()
+		}
+		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).Children(func() {
+			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0)).Tooltip(say)
+		})
+		// 断网时重取不到，不给重试
+		if a.conn != nil {
+			button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+		}
 	}
 }
