@@ -316,8 +316,16 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 	var out []*manga
 	var works []home.Work
 	at := make(map[workMarkRef]int)
+	// 搁置的来源不入选、不算未读，但读过它的作品已经开始读了
+	shelvedRead := make(map[workMarkRef]bool)
 	for _, m := range a.mangas {
-		if m.shelved || hide && a.isNSFW(m) {
+		if m.shelved {
+			if m.everRead || m.read > 0 {
+				shelvedRead[a.homeWorkRef(m.id)] = true
+			}
+			continue
+		}
+		if hide && a.isNSFW(m) {
 			continue
 		}
 		ref := a.homeWorkRef(m.id)
@@ -334,6 +342,9 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 		}
 		works[i].Unread = max(works[i].Unread, w.Unread, m.unread)
 		works[i].EverRead = works[i].EverRead || w.EverRead || m.everRead
+	}
+	for ref, i := range at {
+		works[i].EverRead = works[i].EverRead || shelvedRead[ref]
 	}
 	picked := out[:0]
 	for i, m := range out {

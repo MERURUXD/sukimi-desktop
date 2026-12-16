@@ -106,3 +106,25 @@ func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
 		t.Errorf("作品 = %v，按书库作品卡应只出一次", mangaIDs(all))
 	}
 }
+
+// 搁置了唯一读过的来源、另一个没读的来源还留着时，作品已经开始读了，不进「还没开始读」。
+func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
+	a := nsfwWorkFixture()
+	read := &manga{id: 1, read: 1_700_000_000, everRead: true, shelved: true}
+	unread := &manga{id: 2, unread: 5}
+	a.mangas = []*manga{read, unread}
+	group := &backend.WorkMarkGroup{
+		Work:   backend.Work{ID: 9, PrimaryMangaID: read.id, MangaIDs: []int{1, 2}},
+		Values: map[string]string{},
+	}
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
+
+	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	if len(notStarted) != 0 {
+		t.Errorf("还没开始读 = %v，作品在搁置的来源 1 上读过", mangaIDs(notStarted))
+	}
+	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
+	if len(all) != 1 || all[0] != unread {
+		t.Errorf("作品 = %v，搁置的来源不该入选", mangaIDs(all))
+	}
+}
