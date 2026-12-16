@@ -78,32 +78,6 @@ func TestLibraryWorksStaleCountsUnreadAcrossSources(t *testing.T) {
 	}
 }
 
-// 一个来源早已读完，另一个来源只有同几话的未读副本：统一视图里这些话都读过了，不算还有未读。
-func TestLibraryWorksStaleUsesUnifiedTally(t *testing.T) {
-	a := nsfwWorkFixture()
-	now := int64(1_800_000_000)
-	finished := &manga{id: 1, read: now - 60*24*3600, everRead: true}
-	copies := &manga{id: 2, unread: 5}
-	a.mangas = []*manga{finished, copies}
-	work := backend.Work{ID: 9, PrimaryMangaID: finished.id, MangaIDs: []int{1, 2}, Revision: 3}
-	group := &backend.WorkMarkGroup{Work: work, Values: map[string]string{}}
-	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
-	card := &manga{id: 1, work: &shelfWork{Work: work}}
-	a.shelfWorks = map[int]*manga{1: card, 2: card}
-	a.tallies = map[int64]workTally{9: {revision: 3, members: []int{1, 2}, marks: a.memberMarks(work.MangaIDs),
-		count: shelfCount{unread: 0, total: 5, read: finished.read}}}
-
-	if stale := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) }); len(stale) != 0 {
-		t.Errorf("好久没看 = %v，统一视图里没有未读，不该入选", mangaIDs(stale))
-	}
-	// 统一计数不可信（修订号变了）时仍按各来源的未读算
-	a.shelfWorks[1].work.Revision = 4
-	a.shelfWorks[2].work.Revision = 4
-	if stale := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) }); len(stale) != 1 {
-		t.Errorf("好久没看 = %v，没有可信统一计数时应按来源的未读入选", mangaIDs(stale))
-	}
-}
-
 func mangaIDs(ms []*manga) []int {
 	ids := make([]int, len(ms))
 	for i, m := range ms {

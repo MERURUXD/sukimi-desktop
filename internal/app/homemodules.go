@@ -311,7 +311,6 @@ func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 // 多来源作品按整部判断：阅读时间看最近读过的已收藏成员（同书库作品卡的数），
 // 有没有未读、读没读过看全部已收藏成员，不让没读过或读得早的来源单独入选，
 // 也不因代表的来源读完了或没有章节，就让别的来源还有未读的作品落选。
-// 书库作品卡有可信的统一视图计数时，未读按它算（同一话的几个版本算一话）。
 // 返回的是代表成员：最近读过的，都没读过时取还有未读章节的。
 func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*manga {
 	var out []*manga
@@ -335,15 +334,6 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 		}
 		works[i].Unread = max(works[i].Unread, w.Unread, m.unread)
 		works[i].EverRead = works[i].EverRead || w.EverRead || m.everRead
-	}
-	for i, m := range out {
-		// 统一视图把各来源同一话的版本合成一话，任一版本读过就算读了：有可信的统一计数时，
-		// 未读按它算，别的来源上同一话的未读副本不把读完的作品算成还有未读
-		if card := a.shelfWorks[m.id]; card != nil && card.work.multi() {
-			if t, ok := a.tally(card.work); ok {
-				works[i].Unread = t.unread
-			}
-		}
 	}
 	picked := out[:0]
 	for i, m := range out {
