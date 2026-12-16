@@ -116,35 +116,49 @@ const (
 func (a *app) homeAddPanel(p *homePage) {
 	c := ui.Current()
 	winSize := c.Size()
-	ui.Show(live(func() bool { return p.editing && p.adding }), func() {
-		t := ui.Untrack(c.Theme)
+	ui.Show(live(func() bool { return p.editing }), func() {
 		m := locales.In(c.Locale())
 		def := homeDefaults()
 		close := act(func() { p.adding = false })
-		ui.Overlay(func() {
-			dim := style.RGBA(0, 0, 0, 0.14)
-			if t.Dark {
-				dim = style.RGBA(0, 0, 0, 0.32)
-			}
-			ui.Box().Key("homeAddDim").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(dim)).OnClick(close)
-			bottom := float32(homeBarBottom + barH + 8)
-			panel := ui.Column().Key("homeAddPanel").Style(
-				style.Position(style.Absolute), style.Bottom(bottom),
-				style.Left(func() float32 { return sideRoom + max((winSize.Get().Width-sideRoom-homeAddW)/2, 0) }),
-				style.Width(homeAddW), style.Padding(menuPad-1), style.Gap(6), style.Radius(menuR),
-				style.Origin(0.5, 1),
-				style.MaxHeight(func() float32 {
-					if winH := winSize.Get().Height; winH > 0 {
-						return max(winH-bottom-edge, 160)
-					}
-					return 480
-				}),
-			).Label(m.HomeAddWidget())
-			panelGlass(panel).AutoFocus()
-			popIn(panel, menuEnterScale, 0, menuExit)
-			panel.OnShortcut(0, ui.KeyEscape, close)
-			panel.Children(func() {
-				ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(1), style.TextColor(kitTokens().InkSecondary), style.Padding(0, 8, 4, 8), style.NoShrink(true))
+		bottom := float32(homeBarBottom + barH + 8)
+		openSheet(&p.adding, sheetSpec{
+			key:    "homeAddDim",
+			label:  m.HomeAddWidget(),
+			padX:   12,
+			padY:   16,
+			gap:    8,
+			radius: sheetR,
+			header: sheetHeaderSpec{
+				title:      m.HomeAddWidget(),
+				closeKey:   "homeAddClose",
+				closeLabel: m.CommonClose(),
+			},
+			onClose: close,
+			setup: func(_ ui.Element, panel ui.Element) {
+				panel.Key("homeAddPanel").Style(
+					style.Position(style.Absolute), style.Bottom(bottom),
+					style.Left(func() float32 {
+						w := winSize.Get().Width
+						pw := min(float32(homeAddW), max(w-2*edge, 220))
+						centered := sideRoom + max((w-sideRoom-pw)/2, 0)
+						return max(float32(edge), min(centered, w-pw-edge))
+					}),
+					style.Width(func() float32 {
+						if w := winSize.Get().Width; w > 0 {
+							return min(float32(homeAddW), max(w-2*edge, 220))
+						}
+						return homeAddW
+					}),
+					style.Origin(0.5, 1),
+					style.MaxHeight(func() float32 {
+						if winH := winSize.Get().Height; winH > 0 {
+							return max(winH-bottom-edge, 160)
+						}
+						return 480
+					}),
+				)
+			},
+			body: func() {
 				ui.DynamicOn(live(func() string {
 					return strings.Join(a.homeLayout().Hidden, "\x00")
 				}), func(string) {
@@ -174,17 +188,27 @@ func (a *app) homeAddPanel(p *homePage) {
 						}
 					})
 				})
-				ui.ButtonBase().Key("homeReset").Label(m.HomeResetLayout()).Style(
-					style.Height(32), style.Padding(0, 8), style.Radius(menuItemR),
-					style.Margin(4, 0, 0, 0), style.AlignSelf(style.Start), style.NoShrink(true),
-					style.Hover(style.Background(rowHover)),
-				).Children(func() {
-					ui.Text(m.HomeResetLayout()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-				}).OnClick(act(func() {
-					a.setHomeLayout(home.Layout{})
-					p.adding = false
-				}))
-			})
+			},
+			footerTop: 6,
+			leftFooter: []sheetAction{
+				{
+					key:   "homeReset",
+					label: m.HomeResetLayout(),
+					kind:  sheetActionSecondary,
+					onClick: act(func() {
+						a.setHomeLayout(home.Layout{})
+						p.adding = false
+					}),
+				},
+			},
+			footer: []sheetAction{
+				{
+					key:     "homeAddDone",
+					label:   m.CommonDone(),
+					kind:    sheetActionPrimary,
+					onClick: close,
+				},
+			},
 		})
 	})
 }

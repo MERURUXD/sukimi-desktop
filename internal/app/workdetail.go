@@ -671,7 +671,6 @@ func workAddRow(title, hint string, click func()) {
 	tk := kitTokens()
 	row := ui.ButtonBase().Key("work-add").Label(title).Style(
 		style.Gap(12), style.Align(style.Center), style.Padding(10, rowPadX), style.Radius(rowR), style.Margin(0, 4),
-		style.BorderWidth(1), style.BorderColor(tk.Border),
 	)
 	stateFill(row, style.Transparent, tk.SurfaceSubtle, tk.SurfaceSelected)
 	hov := ui.NewSignal(false)

@@ -333,16 +333,23 @@ type tagEditor struct {
 
 func (a *app) tagSheet(d *detail) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	openDialog(&d.tags.open, func(backdrop, panel ui.Element) {
-		sheetEnter(backdrop, panel, sheetDim(t))
-		panelGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20, 20, 22, 20), style.Gap(16), style.Radius(sheetR))).Label(m.DetailEditTags())
-		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(m.DetailEditTags()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
-			closeBtn := glassIconButton("tags-close", m.LibraryCloseSheet(), iconClose, 30, 12)
-			closeBtn.OnClick(act(func() { d.tags.open = false }))
-		})
+	close := act(func() { d.tags.open = false })
+	openSheet(&d.tags.open, sheetSpec{
+		label:     m.DetailEditTags(),
+		width:     480,
+		maxHeight: 560,
+		padX:      20,
+		padY:      20,
+		gap:       16,
+		header: sheetHeaderSpec{
+			title:      m.DetailEditTags(),
+			closeKey:   "tags-close",
+			closeLabel: m.LibraryCloseSheet(),
+			padX:       0,
+		},
+		onClose: close,
+		body: func() {
 		// 只按加载状态切换骨架；就绪后保持 ScrollView 与输入框不随击键重建，避免丢焦点和跳回顶部。
 		ui.DynamicOn(live(func() int {
 			if a.marksReady(marks.Tags) {
@@ -456,6 +463,16 @@ func (a *app) tagSheet(d *detail) {
 				})
 			})
 		})
+		},
+		footerTop: 2,
+		footer: []sheetAction{
+			{
+				key:     "tags-done",
+				label:   m.CommonDone(),
+				kind:    sheetActionPrimary,
+				onClick: close,
+			},
+		},
 	})
 }
 
