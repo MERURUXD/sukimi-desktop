@@ -42,6 +42,25 @@ func TestProbe(t *testing.T) {
 	}
 }
 
+// 异常或恶意的服务端回一个超大的 JSON：genqlient 会把它整个解码进内存，响应体得在上限处截住。
+func TestProbeStopsAtResponseLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"aboutServer":{"name":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `","version":"v2.4.2366"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := Probe(t.Context(), srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
 func TestRestoreServerErrorKeepsCauseWithoutExposingResponse(t *testing.T) {
 	const private = "synthetic-private-response"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -397,5 +416,115 @@ func TestSignOutReportsTokenClearFailure(t *testing.T) {
 	s := NewSession("https://example.invalid", backend.AuthLogin, &clearFails{}, nil)
 	if err := s.SignOut(); err == nil {
 		t.Fatal("令牌删不掉时 SignOut 应报错")
+	}
+}
+
+// 出错的回复过大：错误要同时认作 ErrResponseTooLarge（界面按消息目录显示）并留着状态码（鉴权失效靠它认）。
+func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := gqlClient(srv.URL, bearer{c: srv.Client()})
+	err := c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
+	if !errors.Is(err, backend.ErrResponseTooLarge) || !isUnauthorized(err) {
+		t.Fatalf("过大的 401 回复应既是 ErrResponseTooLarge 又认作鉴权失效，得到 %v", err)
+	}
+	if strings.Contains(err.Error(), "aaaa") {
+		t.Fatal("错误里带出了回复正文")
+	}
+}
+
+// 取文件拿到 401 的响应头就去续期，不等出错回复的正文：正文卡住或超大时，续期也不该被拖住或被“过大”截掉。
+func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
+	f := apitest.New("UI_LOGIN")
+	stall := make(chan struct{})
+	t.Cleanup(sync.OnceFunc(func() { close(stall) }))
+	var stalled atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/manga/1/thumbnail" && stalled.Add(1) == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.(http.Flusher).Flush()
+			select {
+			case <-stall:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	s := NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := s.Login(t.Context(), apitest.Username, apitest.Password); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	b, err := s.Fetch(ctx, "/api/v1/manga/1/thumbnail")
+	if err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		t.Fatalf("401 的正文卡住时应凭响应头续期后取到封面：%v", err)
+	}
+}
+
+// 出错回复读完就在 Do 里报成 *graphql.HTTPError，不把读好的正文交回 genqlient 再整个读一份。
+// 报出来的错误要和 genqlient 自己报的一样：GraphQL 回复解出错误，别的正文整段当消息。
+func TestGraphQLErrorResponseNotReplayed(t *testing.T) {
+	for _, tc := range []struct{ body, msg string }{
+		{`{"errors":[{"message":"synthetic failure"}]}`, "synthetic failure"},
+		{"plain synthetic failure", "plain synthetic failure"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := graphQLDoer{bearer{c: srv.Client()}}.Do(req)
+		if res != nil {
+			_ = res.Body.Close()
+			t.Fatalf("%q：出错回复又交回给 genqlient 读", tc.body)
+		}
+		var h *graphql.HTTPError
+		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError ||
+			len(h.Response.Errors) != 1 || h.Response.Errors[0].Message != tc.msg {
+			t.Fatalf("%q：应报状态码 500、消息 %q 的 HTTPError，得到 %#v", tc.body, tc.msg, err)
+		}
+		c := gqlClient(srv.URL, bearer{c: srv.Client()})
+		err = c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
+		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError || h.Response.Errors[0].Message != tc.msg {
+			t.Fatalf("%q：经 genqlient 应原样报 HTTPError，得到 %v", tc.body, err)
+		}
+		srv.Close()
+	}
+}
+
+// 登录时出错的回复过大：不包成鉴权回复错误（界面会只显示状态码），留着“过大”与状态码。
+func TestLoginOversizeErrorResponseNotWrappedAsAuthError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	err := s.Login(t.Context(), apitest.Username, apitest.Password)
+	var auth *backend.AuthResponseError
+	if errors.As(err, &auth) {
+		t.Fatalf("过大的出错回复被包成了鉴权回复错误：%v", err)
+	}
+	if !errors.Is(err, backend.ErrResponseTooLarge) || !isHTTPStatus(err, http.StatusBadGateway) {
+		t.Fatalf("应既是 ErrResponseTooLarge 又留着状态码 502，得到 %v", err)
 	}
 }

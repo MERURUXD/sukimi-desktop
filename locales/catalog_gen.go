@@ -5555,6 +5555,18 @@ func (msgs Messages) ErrorFileTooLarge() string {
 	return Catalog.Format(msgs.locale, "errorFileTooLarge", nil)
 }
 
+// ErrorResponseTooLarge says "服务端的回复超过 64 MB，未载入"
+// in the language the app shows.
+func ErrorResponseTooLarge() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorResponseTooLarge() })
+}
+
+// ErrorResponseTooLarge says "服务端的回复超过 64 MB，未载入"
+// in the language of msgs.
+func (msgs Messages) ErrorResponseTooLarge() string {
+	return Catalog.Format(msgs.locale, "errorResponseTooLarge", nil)
+}
+
 // ErrorImageTooLarge says "图片尺寸过大（超过 6400 万像素），无法显示"
 // in the language the app shows.
 func ErrorImageTooLarge() string {

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -18,10 +20,13 @@ import (
 )
 
 // 认证响应体可能含令牌或回显的凭据。保留错误链，展示时只用状态码。
+// 回复过大的不包：它不带正文，界面要显示“回复过大”那一句；状态码照样经 errors.As 取得到。
 func authResponseError(err error) error {
 	var status *graphql.HTTPError
 	var list gqlerror.List
 	switch {
+	case errors.Is(err, backend.ErrResponseTooLarge):
+		return err
 	case errors.As(err, &status):
 		return &backend.AuthResponseError{StatusCode: status.StatusCode, Err: err}
 	case errors.As(err, &list):
@@ -72,7 +77,7 @@ func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, on
 		auth:   auth,
 		store:  store,
 		http:   hc,
-		anon:   graphql.NewClient(base+"/api/graphql", hc),
+		anon:   gqlClient(base+"/api/graphql", bearer{hc, ""}),
 		now:    time.Now,
 		signal: onSignedOut,
 	}
@@ -96,7 +101,7 @@ func sameOriginURL(a, b *url.URL) bool {
 
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
-	c := graphql.NewClient(base+"/api/graphql", serverHTTPClient(15*time.Second))
+	c := gqlClient(base+"/api/graphql", bearer{serverHTTPClient(15 * time.Second), ""})
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
@@ -302,7 +307,7 @@ func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *g
 }
 
 func (s *Session) graphQLClient(token string) graphql.Client {
-	return graphql.NewClient(s.base+"/api/graphql", bearer{s.http, token})
+	return gqlClient(s.base+"/api/graphql", bearer{s.http, token})
 }
 
 func hasGraphQLResult(data json.RawMessage) bool {
@@ -394,11 +399,67 @@ type bearer struct {
 	token string
 }
 
+// Do 带上令牌（为空时不带）发请求，响应体限在 backend.MaxResponseBytes：
+// genqlient 把 JSON 回复整个解码进内存，异常或恶意的服务端回几个 GB 也会照读。
+// 拿到响应头就返回，文件请求（Fetch）凭状态码就能续期或报错，不必等出错回复读完。
 func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	if b.token != "" {
 		r.Header.Set("Authorization", "Bearer "+b.token)
 	}
-	return b.c.Do(r)
+	res, err := b.c.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	res.Body = backend.LimitBody(res.Body)
+	return res, nil
+}
+
+// graphQLDoer 是交给 genqlient 的 bearer：出错回复在这里读完，直接报成 genqlient 同样的 *graphql.HTTPError。
+// 读好的正文不再交回 genqlient：它会整个再读一份，接近上限的出错回复就要占两份内存。
+type graphQLDoer struct{ bearer }
+
+func gqlClient(url string, b bearer) graphql.Client { return graphql.NewClient(url, graphQLDoer{b}) }
+
+func (d graphQLDoer) Do(r *http.Request) (*http.Response, error) {
+	res, err := d.bearer.Do(r)
+	if err != nil || res.StatusCode == http.StatusOK {
+		return res, err
+	}
+	// genqlient 把出错回复的读取错误转成纯文本塞进 HTTPError，界面认不出“响应过大”，
+	// 只能把那行英文诊断原样显示。过大就报一个两边都认得的错误。
+	body, err := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if errors.Is(err, backend.ErrResponseTooLarge) {
+		return nil, oversizeStatus{&graphql.HTTPError{StatusCode: res.StatusCode}}
+	}
+	if err != nil {
+		body = []byte(fmt.Sprintf("<unreadable: %v>", err))
+	}
+	return nil, httpError(res.StatusCode, body)
+}
+
+// httpError 照 genqlient（v0.8.1 graphql/client.go 的 MakeRequest）把非 200 的回复做成 *graphql.HTTPError：
+// 正文是 GraphQL 回复就解出来，不是就整段当一条错误消息。Do 报的错 genqlient 原样返回。
+func httpError(status int, body []byte) *graphql.HTTPError {
+	var resp graphql.Response
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return &graphql.HTTPError{StatusCode: status, Response: graphql.Response{Errors: gqlerror.List{&gqlerror.Error{Message: string(body)}}}}
+	}
+	return &graphql.HTTPError{StatusCode: status, Response: resp}
+}
+
+// oversizeStatus 是出错回复过大：错误链上只有 backend.ErrResponseTooLarge，界面按消息目录显示一句；
+// 状态码只经 As 交给 errors.As(*graphql.HTTPError)（鉴权失效靠它认），不当成另一条原因显示。
+type oversizeStatus struct{ status *graphql.HTTPError }
+
+func (e oversizeStatus) Error() string { return backend.ErrResponseTooLarge.Error() }
+func (e oversizeStatus) Unwrap() error { return backend.ErrResponseTooLarge }
+func (e oversizeStatus) As(target any) bool {
+	if p, ok := target.(**graphql.HTTPError); ok {
+		*p = e.status
+		return true
+	}
+	return false
 }
 
 // Suwayomi 会在 HTTP 200 中以 GraphQL Unauthorized 错误返回鉴权失效。

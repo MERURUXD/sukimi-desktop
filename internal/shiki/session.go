@@ -44,12 +44,22 @@ func newHTTP() *http.Client {
 	}}
 }
 
-// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开。
+// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开；响应体限在 backend.MaxResponseBytes。
 type deadlines struct{ next http.RoundTripper }
 
 func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
-	if unbounded(req.URL.Path) {
-		return d.next.RoundTrip(req)
+	// 跳转过来的请求按最初那一个定：普通请求跳到备份或事件流的路径，调用方照样当 JSON 解码，不能放开上限
+	first := req
+	for first.Response != nil && first.Response.Request != nil {
+		first = first.Response.Request
+	}
+	path := first.URL.Path
+	if untimed(path) {
+		resp, err := d.next.RoundTrip(req)
+		if err == nil && !streamed(path) {
+			resp.Body = backend.LimitBody(resp.Body)
+		}
+		return resp, err
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
 	resp, err := d.next.RoundTrip(req.WithContext(ctx))
@@ -57,12 +67,20 @@ func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, err
 	}
-	resp.Body = &cancelBody{resp.Body, cancel}
+	// client 包把 JSON 回复整个解码进内存：普通响应限在 backend.MaxResponseBytes，异常或恶意的服务端回几个 GB 也读不进来
+	resp.Body = &cancelBody{backend.LimitBody(resp.Body), cancel}
 	return resp, nil
 }
 
-func unbounded(path string) bool {
+// untimed 是不套 requestTimeout 的请求：事件流一直开着，备份上传下载可能很久。
+func untimed(path string) bool {
 	return strings.HasSuffix(path, "/events") || strings.Contains(path, "/backup/")
+}
+
+// streamed 是响应体不解码进内存、不受大小上限管的请求：事件流和导出的备份文件。
+// 备份的校验、导入、预览回的是 JSON，照样限。
+func streamed(path string) bool {
+	return strings.HasSuffix(path, "/events") || strings.HasSuffix(path, "/backup/export")
 }
 
 type cancelBody struct {
@@ -104,7 +122,8 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	var ne net.Error
 	var ce *client.Error
 	switch {
-	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil:
+	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil || errors.Is(err, backend.ErrResponseTooLarge):
+		// 回了超大响应的也照实报，不当成「不是 Shiki」再按 Suwayomi 试一遍
 		return backend.ServerInfo{}, err
 	case errors.As(err, &ce) && (ce.Status >= 500 || ce.Status == http.StatusTooManyRequests):
 		// 服务端（或它前面的反代）这会儿答不上来，换 Suwayomi 再问只会把原因盖成认证错误。

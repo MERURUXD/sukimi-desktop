@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
@@ -23,3 +24,6 @@ func (s *Session) SelfTracked(ctx context.Context, manga []int) ([]int, error) {
 
 // ChangeOf 把一条事件换成界面认的变更。
 func ChangeOf(ev api.Event) (backend.Change, bool) { return changeOf(ev) }
+
+// HTTPClient 是连远端 Shiki 用的 http.Client，测试直接拿它发请求。
+func HTTPClient() *http.Client { return newHTTP() }

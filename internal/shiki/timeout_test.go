@@ -1,14 +1,18 @@
 package shiki_test
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -66,5 +70,66 @@ func TestStalledResponseTimesOut(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("卡住的响应没有超时")
+	}
+}
+
+// 异常或恶意的服务端回一个超大的 JSON：client 包会把它整个解码进内存，响应体得在上限处截住。
+func TestProbeStopsAtResponseLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"Shiki","instanceId":"synthetic","apiLevel":12,"version":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
+// 普通请求同源跳到导出备份的路径（那里本身不限大小）：上限按最初的请求定，跳过去的回复照样截住。
+func TestResponseLimitSurvivesRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "/backup/") {
+			http.Redirect(w, r, "/api/v1/backup/export", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"Shiki","instanceId":"synthetic","apiLevel":12,"version":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("跳转后的超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
+// 备份路径只是不套超时：预览、校验、导入回的是 JSON，照样限大小。
+func TestBackupPreviewResponseLimited(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"manga":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := client.New(srv.URL, sk.HTTPClient()).PreviewBackupExport(ctx); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("备份预览的超大响应应报 ErrResponseTooLarge，得到 %v", err)
 	}
 }
