@@ -138,12 +138,18 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 }
 
 // statsWorkGroup 是条目所在的作品：先看个人分组，服务端还没有个人分组时看书库的作品卡，与按作品的排行一致。
+// 个人分组作废（重新取的路上，比如刚改过关联）时，书库里的条目先看书库的作品卡：留着的分组是改之前的，
+// 书库里的条目不在哪张作品卡上就是没分组。不在书库的条目仍用留着的分组，不让没动过的作品拆开。
 func (a *app) statsWorkGroup(id int) *backend.Work {
-	if w := a.personalWork(id); w != nil {
-		return w
+	// 完整快照中缺席即未分组，解除关联后书库卡可能还没刷新。
+	if a.personalMarksActive() {
+		return a.personalWork(id)
 	}
 	if card := a.shelfWorks[id]; card != nil && card.work != nil && card.work.ID != 0 {
 		return &card.work.Work
+	}
+	if !a.marks.personal.ready && a.mangaByID(id) == nil {
+		return a.personalWork(id)
 	}
 	return nil
 }
@@ -169,8 +175,10 @@ func (a *app) statsWorkMembers(read []int) []int {
 	if len(read) > 0 {
 		if w := a.statsWorkGroup(read[0]); w != nil {
 			out := slices.Clone(read)
+			key := a.statsWorkKey(read[0])
 			for _, id := range append([]int{w.PrimaryMangaID}, w.MangaIDs...) {
-				if !slices.Contains(out, id) {
+				// 个人分组作废期间留着的分组可能还列着已经拆出去的成员：只认此刻仍归到这部作品的
+				if !slices.Contains(out, id) && a.statsWorkKey(id) == key {
 					out = append(out, id)
 				}
 			}
