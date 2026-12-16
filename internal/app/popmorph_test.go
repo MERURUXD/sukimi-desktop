@@ -672,13 +672,14 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 		saveMorphPNG(t, dir, name, shaderStep(t, h.tt, d))
 	}
 
-	// 1. 四种材质 × 浅/深色（开中帧 + 停稳帧）
-	for _, s := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
+	// 1. 五种材质 × 浅/深色（开中帧 + 停稳帧，含发行默认 regular 与旧液态对照 liquid）
+	for _, s := range []glassStyle{glassRegular, glassLiquid, glassMygo, glassFrost, glassSolid} {
 		name := map[glassStyle]string{
-			glassLiquid: "liquid",
-			glassMygo:   "mygo",
-			glassFrost:  "frost",
-			glassSolid:  "solid",
+			glassRegular: "regular",
+			glassLiquid:  "liquid",
+			glassMygo:    "mygo",
+			glassFrost:   "frost",
+			glassSolid:   "solid",
 		}[s]
 		for _, dark := range []bool{false, true} {
 			mode := "light"
@@ -699,7 +700,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 
 	// 2. 宽胶囊 sort + 带角标 filter + 打断反转 + 开合全程内容 SDF 遮罩裁剪关键帧
 	h := shelfHarness(t)
-	setGlassStyle(glassLiquid)
+	setGlassStyle(glassRegular)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
@@ -735,12 +736,13 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	h.tt.Advance(64 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEscape)
 	shotAt(h, 48*time.Millisecond, "interrupt-closing-48ms.png")
-	h.click(zh.LibraryFilterActiveCount(1))
+	clickSpot(h, zh.LibraryFilterActiveCount(1))
 	shotAt(h, 48*time.Millisecond, "interrupt-reopen-48ms.png")
 	shotAt(h, time.Second, "interrupt-settled.png")
 
 	// 3. 阅读器外部触发器 settings 关键帧
 	hr := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	setGlassStyle(glassRegular)
 	setPrefs(hr.tt, ui.Preferences{TextScale: 1})
 	hr.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	hr.tt.Advance(time.Second)

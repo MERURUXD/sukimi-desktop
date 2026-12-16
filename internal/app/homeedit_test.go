@@ -381,12 +381,26 @@ func TestHomeEditShots(t *testing.T) {
 			}
 		}
 	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h.tt.Resize(float32(1100), float32(1500))
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	h.until("封面", h.tilesCovered)
+	scrollTo := func(y float32) {
+		act(func() { h.a.homePage.scroll.ScrollTo(0, y) })()
+		h.settle()
+	}
+	scrollTo(h.a.homePage.scroll.MaxY())
 	h.enterHomeEdit()
-	h.settle()
+	scrollTo(0)
+	for _, label := range []string{zh.HomeModuleStats(), zh.HomeModuleStale(), zh.HomeResizeModule(zh.HomeModuleStats(), zh.HomeWidthFull())} {
+		r, ok := h.tt.Find(label)
+		if !ok || r.Y < 0 || r.Y+r.H > 1500 {
+			t.Fatalf("目标 %q 不在可视窗口内: ok=%v rect=%v", label, ok, r)
+		}
+	}
 	save := func(name string) {
 		t.Helper()
 		h.tt.Advance(time.Second)
