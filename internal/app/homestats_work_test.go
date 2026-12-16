@@ -211,3 +211,19 @@ func TestStatsWorkKeyKeepsStaleGroupOutsideLibrary(t *testing.T) {
 		t.Errorf("书库里的条目不在作品卡上，归到 %d，应按没分组算", k)
 	}
 }
+
+// 个人分组作废期间拆开了作品：不在书库的来源仍按留着的分组归作品，但书库里那个来源已经不归它，
+// 不拿来给拆出去的这一行当书名、封面和点开的目标。
+func TestStatsWorkMembersSkipDetachedLibrarySource(t *testing.T) {
+	a := nsfwWorkFixture()
+	a.mangas = []*manga{{id: 1}}
+	split := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
+	a.marks.personal = personalMarkState{groups: map[int]*backend.WorkMarkGroup{1: split, 2: split}}
+	if got := a.statsWorkMembers([]int{2}); !slices.Equal(got, []int{2}) {
+		t.Errorf("拆出去的来源 2 的成员 = %v，书库里的来源 1 已不归这部作品", got)
+	}
+	a.marks.personal.ready = true
+	if got := a.statsWorkMembers([]int{2}); !slices.Equal(got, []int{2, 1}) {
+		t.Errorf("分组可用时成员 = %v，应为 [2 1]", got)
+	}
+}

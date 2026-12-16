@@ -177,8 +177,10 @@ func (a *app) statsWorkMembers(read []int) []int {
 	if len(read) > 0 {
 		if w := a.statsWorkGroup(read[0]); w != nil {
 			out := slices.Clone(read)
+			key := a.statsWorkKey(read[0])
 			for _, id := range append([]int{w.PrimaryMangaID}, w.MangaIDs...) {
-				if !slices.Contains(out, id) {
+				// 个人分组作废期间留着的分组可能还列着已经拆出去的成员：只认此刻仍归到这部作品的
+				if !slices.Contains(out, id) && a.statsWorkKey(id) == key {
 					out = append(out, id)
 				}
 			}
