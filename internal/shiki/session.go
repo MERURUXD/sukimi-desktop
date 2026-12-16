@@ -53,8 +53,13 @@ func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
 	for first.Response != nil && first.Response.Request != nil {
 		first = first.Response.Request
 	}
-	if unbounded(first.URL.Path) {
-		return d.next.RoundTrip(req)
+	path := first.URL.Path
+	if untimed(path) {
+		resp, err := d.next.RoundTrip(req)
+		if err == nil && !streamed(path) {
+			resp.Body = backend.LimitBody(resp.Body)
+		}
+		return resp, err
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
 	resp, err := d.next.RoundTrip(req.WithContext(ctx))
@@ -67,8 +72,15 @@ func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func unbounded(path string) bool {
+// untimed 是不套 requestTimeout 的请求：事件流一直开着，备份上传下载可能很久。
+func untimed(path string) bool {
 	return strings.HasSuffix(path, "/events") || strings.Contains(path, "/backup/")
+}
+
+// streamed 是响应体不解码进内存、不受大小上限管的请求：事件流和导出的备份文件。
+// 备份的校验、导入、预览回的是 JSON，照样限。
+func streamed(path string) bool {
+	return strings.HasSuffix(path, "/events") || strings.HasSuffix(path, "/backup/export")
 }
 
 type cancelBody struct {

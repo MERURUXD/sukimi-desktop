@@ -418,3 +418,25 @@ func TestSignOutReportsTokenClearFailure(t *testing.T) {
 		t.Fatal("令牌删不掉时 SignOut 应报错")
 	}
 }
+
+// 出错的回复过大：错误要同时认作 ErrResponseTooLarge（界面按消息目录显示）并留着状态码（鉴权失效靠它认）。
+func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := graphql.NewClient(srv.URL, bearer{c: srv.Client()})
+	err := c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
+	if !errors.Is(err, backend.ErrResponseTooLarge) || !isUnauthorized(err) {
+		t.Fatalf("过大的 401 回复应既是 ErrResponseTooLarge 又认作鉴权失效，得到 %v", err)
+	}
+	if strings.Contains(err.Error(), "aaaa") {
+		t.Fatal("错误里带出了回复正文")
+	}
+}

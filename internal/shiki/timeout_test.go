@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -111,5 +112,24 @@ func TestResponseLimitSurvivesRedirect(t *testing.T) {
 	t.Cleanup(srv.Close)
 	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
 		t.Fatalf("跳转后的超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
+// 备份路径只是不套超时：预览、校验、导入回的是 JSON，照样限大小。
+func TestBackupPreviewResponseLimited(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"manga":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := client.New(srv.URL, sk.HTTPClient()).PreviewBackupExport(ctx); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("备份预览的超大响应应报 ErrResponseTooLarge，得到 %v", err)
 	}
 }
