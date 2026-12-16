@@ -948,7 +948,9 @@ func (a *app) turn(delta int) {
 	case t.past > 0:
 		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
 		a.confirmEnd(true)
+		// 翻过末页不换屏（长条也不滚回末页顶上）：往回还是这一屏，停下等人的胶囊也不因换了屏收起
 		a.pastEnd(autoNext)
+		return
 	}
 	if t.held {
 		a.cross(crossing{kind: crossHeld, from: from, to: r.path[slices.Index(r.path, from)+1]})
@@ -959,7 +961,7 @@ func (a *app) turn(delta int) {
 	}
 }
 
-// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（停在头尾那页），
+// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（留在这一屏），
 // held 表示后面已接上下一话、但关了自动进下一话而停在本话末页。
 type turnTarget struct {
 	index int
@@ -986,11 +988,12 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	} else if t.index < len(r.pages) {
 		t.pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), t.index)
 	}
+	// 越过了头尾就留在这一屏：双页时最后一屏从它的第一页起，夹到末页会换成另一种配对
 	switch {
 	case t.index < 0:
-		t.index, t.past = 0, -1
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: -1}
 	case t.index >= len(r.pages):
-		t.index, t.past = len(r.pages)-1, 1
+		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: 1}
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
 	if delta > 0 && !autoNext && r.pages[t.index].step != r.pages[r.index].step {

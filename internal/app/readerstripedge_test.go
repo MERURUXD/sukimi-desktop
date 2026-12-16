@@ -112,6 +112,27 @@ func TestStripTailLastChapter(t *testing.T) {
 	}
 }
 
+// 最后一话的末页比一屏高：在它顶上按翻页键先滚到底露出末尾块，不当成翻过了末页；到了底再按才打开完成界面。
+func TestStripTurnAtTallLastPage(t *testing.T) {
+	h := endHarness(t, "strip")
+	r := h.a.reader
+	h.until("停在末页顶上", func() bool {
+		r.list.ScrollTo(len(r.pages)-1, style.Start)
+		h.tt.Frame()
+		return r.index == len(r.pages)-1 && r.lastVisible == len(r.pages)-1
+	})
+	h.until("核对完章节列表", func() bool { return h.a.inflight.Load() == 0 })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("滚到底，露出末尾块", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.settle()
+	if r.end != nil {
+		t.Fatal("末页还没看完就打开了完成界面")
+	}
+	h.stripToEnd()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("到了底再按，打开完成界面", func() bool { return r.end != nil })
+}
+
 // 多来源作品有来源的章节没取到：长条末尾只说无法确认、给重试，不说读到头。
 func TestStripTailUnsure(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)

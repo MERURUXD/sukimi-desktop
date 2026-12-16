@@ -245,9 +245,11 @@ func (a *app) pullable() bool {
 		return false
 	}
 	last := r.path[len(r.path)-1]
-	if r.onward(last).kind != onEnd || a.endState(last) != endKnown {
-		return false
-	}
+	return r.onward(last).kind == onEnd && a.endState(last) == endKnown && r.atBottom()
+}
+
+// atBottom 说长条滚到了底：末尾块整个露出来了。
+func (r *reader) atBottom() bool {
 	s := r.list.state()
 	return s.Y() >= s.MaxY()-0.5
 }

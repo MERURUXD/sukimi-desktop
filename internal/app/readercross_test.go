@@ -204,6 +204,24 @@ func TestCrossLoadingThenLands(t *testing.T) {
 	})
 }
 
+// 双页时最后一屏从它的第一页起：翻过末页时不动这一屏，在取下一话的胶囊留着，不因落到末页那一页被当成换了屏收起。
+func TestCrossDoublePastEndKeepsSpread(t *testing.T) {
+	h := crossHarness(t)
+	h.a.cfg.ReaderOffset = "off"
+	act(func() { h.a.setDouble(true) })()
+	h.until("双页", func() bool { return h.a.reader.double() && h.reading("第 1 话", 1) })
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.pageDown(crossPages/2 - 1)
+	h.until("最后一屏，从第 7 页起", func() bool { return h.reading("第 1 话", crossPages-1) })
+	h.pageDown(1)
+	h.until("翻过末页等下一话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) })
+	h.settle()
+	if !h.tt.HasText(zh.ReaderCrossLoading()) || !h.reading("第 1 话", crossPages-1) {
+		t.Fatalf("翻过末页换了屏：第 %d 页，界面文字 %q", h.a.reader.index+1, h.tt.Texts())
+	}
+}
+
 // 下一话没取到：胶囊写明原因，带重试与退出阅读，不自动收；重试取到就接着读。
 func TestCrossFailedRetries(t *testing.T) {
 	h := crossHarness(t)

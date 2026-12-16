@@ -88,6 +88,11 @@ func (a *app) crossed(from, to step, forward bool) {
 // pastEnd 是翻过了页表最后一页：接着取下一话、停下等人，或说到头了。autoNext 为假时停在末页给「继续读」。
 func (a *app) pastEnd(autoNext bool) {
 	r := a.reader
+	// 长条的末页比一屏高时先滚到底露出末尾块：到了底再往后才算翻过末页（同往下拉）
+	if r.mode == "strip" && !r.atBottom() {
+		r.list.ScrollToEnd()
+		return
+	}
 	last := r.path[len(r.path)-1]
 	switch o := r.onward(last); {
 	case o.kind == onEnd:
