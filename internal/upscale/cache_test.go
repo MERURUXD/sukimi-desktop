@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,5 +134,50 @@ func TestCachePutImageStoresPNG(t *testing.T) {
 	}
 	if _, ok := c.Get("empty"); ok {
 		t.Fatal("空图不应写缓存")
+	}
+}
+
+// blockingImage 在第一次取像素时停住，模拟正在编码 PNG 的写入。
+type blockingImage struct {
+	image.Image
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockingImage) At(x, y int) color.Color {
+	b.once.Do(func() {
+		close(b.started)
+		<-b.release
+	})
+	return b.Image.At(x, y)
+}
+
+// 清空等进行中的写入做完再删：Windows 上删不掉开着的临时文件，写完晚到的条目也不能在清空后冒出来。
+func TestCacheClearWaitsForInFlightPut(t *testing.T) {
+	c := OpenCache(t.TempDir(), backend.SuwayomiAt("https://a.example.com"))
+	img := &blockingImage{Image: image.NewNRGBA(image.Rect(0, 0, 4, 4)), started: make(chan struct{}), release: make(chan struct{})}
+	put := make(chan error, 1)
+	go func() { put <- c.PutImage("k", img) }()
+	<-img.started
+
+	cleared := make(chan error, 1)
+	go func() { cleared <- c.Clear() }()
+	select {
+	case err := <-cleared:
+		close(img.release)
+		<-put
+		t.Fatalf("写入还在编码时清空就做了：%v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(img.release)
+	if err := <-put; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-cleared; err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get("k"); ok {
+		t.Fatal("清空前开始的写入在清空后还留着条目")
 	}
 }

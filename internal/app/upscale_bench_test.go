@@ -77,8 +77,8 @@ func BenchmarkUpscaleShow(b *testing.B) {
 		b.Run("pixels/"+l.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				// 每轮一张新收到的像素帧，与从管道读出来的一样
-				processImage(&image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}, l.look)
+				// 帧由 readFrame 读好、decodeWorkerResult 原样包成图交来，这一段不拷贝它（收帧另见 pipeRaw）
+				processImage(img, l.look)
 			}
 		})
 	}

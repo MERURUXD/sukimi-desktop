@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -29,7 +30,12 @@ const (
 )
 
 // Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
-type Cache struct{ dir string }
+// mu 让清空等进行中的写入：写入（含编码 PNG）持读锁，Clear 持写锁。不然 Windows 上删不掉
+// 正开着的临时文件，清空只删一半就报错；写完晚到的条目也会在清空之后又出现。
+type Cache struct {
+	dir string
+	mu  sync.RWMutex
+}
 
 // OpenCache 按服务端（见 backend.Instance）隔离打开派生缓存目录；root 为空或不知道是哪台时返回 nil。
 func OpenCache(root string, server backend.Instance) *Cache {
@@ -126,6 +132,8 @@ func (c *Cache) put(key string, write func(io.Writer) error) error {
 	if c == nil || key == "" {
 		return nil
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return err
 	}
@@ -175,6 +183,8 @@ func (c *Cache) Clear() error {
 	if c == nil {
 		return nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return os.RemoveAll(c.dir)
 }
 
