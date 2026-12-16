@@ -263,3 +263,27 @@ func TestDomainErrorDetailHidesRawTransportAndSystemErrors(t *testing.T) {
 		})
 	}
 }
+
+// Suwayomi 出错的回复过大：书库提示只说回复过大这一句，不把 genqlient 的英文诊断当另一条原因带出来。
+func TestOversizeErrorResponseShowsOnlySizeMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		chunk := make([]byte, 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	_, err := s.Library(t.Context())
+	if !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("过大的出错回复应报 ErrResponseTooLarge，得到 %v", err)
+	}
+	for _, m := range []locales.Messages{zh, locales.In("en")} {
+		if got, want := errorDetail(m, err), m.ErrorResponseTooLarge(); got != want {
+			t.Fatalf("文案 = %q，应为 %q", got, want)
+		}
+	}
+}

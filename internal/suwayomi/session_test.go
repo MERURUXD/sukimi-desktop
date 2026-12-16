@@ -431,12 +431,43 @@ func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	c := graphql.NewClient(srv.URL, bearer{c: srv.Client()})
+	c := gqlClient(srv.URL, bearer{c: srv.Client()})
 	err := c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
 	if !errors.Is(err, backend.ErrResponseTooLarge) || !isUnauthorized(err) {
 		t.Fatalf("过大的 401 回复应既是 ErrResponseTooLarge 又认作鉴权失效，得到 %v", err)
 	}
 	if strings.Contains(err.Error(), "aaaa") {
 		t.Fatal("错误里带出了回复正文")
+	}
+}
+
+// 取文件拿到 401 的响应头就去续期，不等出错回复的正文：正文卡住或超大时，续期也不该被拖住或被“过大”截掉。
+func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
+	f := apitest.New("UI_LOGIN")
+	stall := make(chan struct{})
+	t.Cleanup(sync.OnceFunc(func() { close(stall) }))
+	var stalled atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/manga/1/thumbnail" && stalled.Add(1) == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.(http.Flusher).Flush()
+			select {
+			case <-stall:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	s := NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := s.Login(t.Context(), apitest.Username, apitest.Password); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	b, err := s.Fetch(ctx, "/api/v1/manga/1/thumbnail")
+	if err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		t.Fatalf("401 的正文卡住时应凭响应头续期后取到封面：%v", err)
 	}
 }
