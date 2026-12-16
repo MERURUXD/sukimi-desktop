@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -35,23 +36,23 @@ type readerEnd struct {
 	timed bool
 }
 
-// endOf 按作品状态与 last 所在那部各话的已读定完成界面要说的。
-func endOf(last step) *readerEnd {
-	d := last.d
+// endOf 按作品状态与作品各话的已读定完成界面要说的：一话有一个来源的版本读过就算读过，同详情的统一列表。
+func (r *reader) endOf(last step) *readerEnd {
 	e := &readerEnd{last: last}
-	for _, c := range d.chapters {
+	for _, vs := range r.workChapters(last) {
 		switch {
-		case c.read || c.id == last.id:
+		case slices.ContainsFunc(vs, func(s step) bool { return s == last || s.chapter().read }):
 			e.read++
-		case c.missing:
+		case !slices.ContainsFunc(vs, func(s step) bool { return !s.chapter().missing }):
+			// 各版本在图源上都已经没有了：不算没读
 		default:
 			if e.unread == 0 {
-				e.first = step{d, c.id}
+				e.first = vs[0]
 			}
 			e.unread++
 		}
 	}
-	switch d.status {
+	switch last.d.status {
 	case backend.StatusOngoing, backend.StatusOnHiatus:
 		e.title = endCaughtUp
 	case backend.StatusCompleted, backend.StatusPublishingFinished:
@@ -61,6 +62,37 @@ func endOf(last step) *readerEnd {
 		}
 	}
 	return e
+}
+
+// workChapters 是 last 所在作品按阅读顺序的各话，每话是手上有的各个版本，首选来源在前：多来源作品是统一结果里
+// last 所在的那一串（规划说到头时各成员都已载入），单来源是这部的章节。
+func (r *reader) workChapters(last step) [][]step {
+	if rt := r.rt; rt != nil {
+		for _, seq := range rt.unified().Sequences {
+			if seq.IndexOf(ref(last)) < 0 {
+				continue
+			}
+			var out [][]step
+			for _, en := range seq.Entries {
+				var vs []step
+				for _, v := range en.Versions {
+					if s, ok := rt.at(v); ok {
+						vs = append(vs, s)
+					}
+				}
+				if len(vs) > 0 {
+					out = append(out, vs)
+				}
+			}
+			return out
+		}
+	}
+	d := last.d
+	out := make([][]step, len(d.chapters))
+	for i, c := range d.chapters {
+		out[i] = []step{{d, c.id}}
+	}
+	return out
 }
 
 func (t endTitle) text(m locales.Messages) string {
@@ -132,7 +164,7 @@ func (a *app) reachEnd(last step) {
 // finish 打开完成界面，按作品取一次阅读时长。
 func (a *app) finish(last step) {
 	r := a.reader
-	e := endOf(last)
+	e := r.endOf(last)
 	r.end, r.cross = e, crossing{}
 	r.pull.Set(0)
 	rs, ok := a.conn.(backend.ReadingStats)

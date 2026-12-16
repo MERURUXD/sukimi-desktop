@@ -39,16 +39,34 @@ func TestEndTitleByStatus(t *testing.T) {
 		{"状态未知", d(backend.StatusUnknown, true), endLast, 0, 0},
 	} {
 		last := step{c.d, len(c.d.chapters)}
-		e := endOf(last)
+		e := (&reader{}).endOf(last)
 		if e.title != c.want || e.unread != c.unread || e.first.id != c.first || e.read != len(c.d.chapters)-c.unread {
 			t.Errorf("%s：标题 %d、没读 %d 话、第一话没读的 %d、读过 %d 话", c.what, e.title, e.unread, e.first.id, e.read)
 		}
 	}
 	gone := d(backend.StatusCompleted, true, false, false)
 	gone.chapters[1].missing = true
-	if e := endOf(step{gone, 3}); e.title != endSeries || e.unread != 0 {
+	if e := (&reader{}).endOf(step{gone, 3}); e.title != endSeries || e.unread != 0 {
 		t.Errorf("图源上已经没有的那一话不该算没读：标题 %d、没读 %d 话", e.title, e.unread)
 	}
+}
+
+// 多来源作品按统一结果数：别的来源读过的那几话算读过，没读的只剩两边都没读的那一话。
+func TestFinishCountsUnifiedWork(t *testing.T) {
+	a := bamboo(numbered("第%d话", 1, 10)...)
+	a.read = a.chapters
+	book := unifiedBook(a, paper(numbered("第 %d 话", 1, 12)...))
+	book.Manga[1].Status = 2 // Mihon 的「已完结」
+	u := newUnifiedHarness(t, book)
+	u.pages.Store(true)
+	u.a.cfg.Reading = "ltr"
+	u.readAt(1, "第 12 话")
+	u.readThrough()
+	u.until("最终话已读完，还有 1 话没读", func() bool {
+		return u.tt.HasText(zh.ReaderEndFinal()) && u.tt.HasText(zh.ReaderEndUnread(1)) && u.tt.HasText(zh.ReaderEndRead("第 11 话"))
+	})
+	e := u.a.reader.end
+	u.until("已读 11 话", func() bool { return e.timed && u.tt.HasText(zh.ReaderEndStats(11, rsDuration(zh, e.spent))) })
 }
 
 // 完成界面不是页：进去不写进度、不动页表与当前页；往回翻回到最后一页。
