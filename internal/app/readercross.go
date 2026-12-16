@@ -365,9 +365,13 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
 			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 		})
-		// 断网时重取不到，不给重试
-		if a.conn != nil {
-			button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
-		}
+		// 服务端多出了新话时重取也换不了手上的列表，回作品详情去看；断网时重取不到，不给重试
+		ui.Show(live(func() bool { return v.list && a.listNewer(v.from) }), func() {
+			button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
+		}, func() {
+			if a.conn != nil {
+				button(m.CommonRetry(), btnSecondary, nil, a.retryCross)
+			}
+		})
 	}
 }

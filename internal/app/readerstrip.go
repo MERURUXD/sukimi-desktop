@@ -250,9 +250,14 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 					say = m.ReaderEndUnsure()
 				}
 				text(say, muted, 0, true)
-				if a.conn != nil {
-					button(m.CommonRetry(), btnSecondary, nil, func() { a.stripRetry(e) })
-				}
+				// 同分页的胶囊：服务端多出了新话时回作品详情，断网时不给重试
+				ui.Show(live(func() bool { return e.list && a.listNewer(e.from) }), func() {
+					button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
+				}, func() {
+					if a.conn != nil {
+						button(m.CommonRetry(), btnSecondary, nil, func() { a.stripRetry(e) })
+					}
+				})
 			})
 		case edgeChecking:
 			line(func() {

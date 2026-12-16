@@ -81,7 +81,9 @@ type endSure uint8
 const (
 	endKnown   endSure = iota
 	endPending         // 章节列表在重取：等它
-	endUnknown         // 断网、章节列表来自快照或没取到、读的途中服务端多出了新话
+	endUnknown         // 断网、章节列表来自快照或没取到：重取再说
+	// endNewer 是读的途中服务端多出了新话：阅读器开着时不换章节列表，重取也一样，回作品详情才看得到
+	endNewer
 )
 
 // endState 看手上的章节列表是不是最新的：多来源作品看每个成员（规划说到头时它们都已载入）。
@@ -103,12 +105,17 @@ func (a *app) endState(last step) endSure {
 		switch {
 		case d.refreshing:
 			return endPending
-		case !d.fresh || d.newer:
+		case d.newer:
+			sure = endNewer
+		case !d.fresh && sure == endKnown:
 			sure = endUnknown
 		}
 	}
 	return sure
 }
+
+// listNewer 说 from 之后拿不准有没有下一话是因为服务端多出了新话：这时给「返回作品详情」而不是重试。
+func (a *app) listNewer(from step) bool { return a.endState(from) == endNewer }
 
 // reachEnd 是翻过了最后一话的末页：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
 func (a *app) reachEnd(last step) {

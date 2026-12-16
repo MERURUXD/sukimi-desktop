@@ -136,17 +136,28 @@ func TestFinishWaitsForFreshList(t *testing.T) {
 	h.until("重取到了进完成界面", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
 }
 
-// 读的途中服务端多出了新话（阅读器开着，章节列表没换）：不说读到了最后一话。
+// 读的途中服务端多出了新话（阅读器开着，章节列表没换）：不说读到了最后一话。重取也换不了阅读器手上的列表，
+// 所以不给重试，给「返回作品详情」，回去就看到新的那一话。
 func TestFinishNotWhenServerHasMore(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 3 话")
-	r := h.a.reader
-	h.fake.Chapters = 4
-	act(func() { h.a.refreshDetail(r.d) })()
-	h.until("取到了最新的", func() bool { return !r.d.refreshing && r.d.newer })
-	h.pageDown(3)
-	h.until("说无法确认", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
-	if r.end != nil {
-		t.Fatal("服务端多出了新话还进了完成界面")
+	for _, mode := range []string{"ltr", "strip"} {
+		t.Run(mode, func(t *testing.T) {
+			h := readerHarness(t, mode, 2, "第 3 话")
+			r := h.a.reader
+			h.fake.Chapters = 4
+			act(func() { h.a.refreshDetail(r.d) })()
+			h.until("取到了最新的", func() bool { return !r.d.refreshing && r.d.newer })
+			if mode == "strip" {
+				h.stripToEnd()
+			} else {
+				h.pageDown(3)
+			}
+			h.until("说无法确认", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+			if r.end != nil || h.tt.HasText(zh.CommonRetry()) {
+				t.Fatalf("服务端多出了新话：完成界面 %v，界面文字 %q", r.end != nil, h.tt.Texts())
+			}
+			h.click(zh.ReaderBackToDetail())
+			h.until("回到详情，看到第 4 话", func() bool { return h.a.screen != screenReader && h.tt.HasText("第 4 话") })
+		})
 	}
 }
 
