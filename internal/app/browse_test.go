@@ -198,6 +198,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
 		t.Fatalf("从图源卡片打开详情没有封面飞行：%+v", f)
 	}
@@ -208,6 +209,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if f := h.a.flight; f == nil || f.toDetail || f.slot != "source" {
 		t.Fatalf("返回图源没有飞回卡片：%+v", f)
 	}
@@ -220,6 +222,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.until("再进详情", func() bool { return h.a.shownDetail() != nil })
 	h.tt.Key(backMods, backKey) // 返回只关详情，不连带关掉底下的图源
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if h.a.detail != nil || h.a.browse.open == nil {
 		t.Fatalf("返回后详情 %v、图源 %v，应回到图源", h.a.detail != nil, h.a.browse.open != nil)
 	}

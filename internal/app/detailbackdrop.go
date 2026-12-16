@@ -4,35 +4,21 @@ import (
 	"image"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情页进出用同一段“旧画面淡出”：进入时旧画面是来源页，退出时是详情页。
-// 不画几何遮罩，也不缩放内容；封面飞行仍在最上层独立完成空间衔接。
+// 详情页进出只淡真实页面内容：先让来源页淡到背景，再在同一层淡入目标页。
+// 不截屏、不画几何遮罩，也不缩放内容；封面飞行仍在最上层独立完成空间衔接。
 const (
 	detailFocusDuration = 320 * time.Millisecond
-	// 旧画面淡到一半时再开始详情内容原有 rise，避免截图层把整段入场动画盖掉。
-	detailFocusContentDelay = detailFocusDuration / 2
-	// 截屏通常下一帧就有；窗口不可见等情况不能把点击永远挂住。
-	detailFocusShotPatience = 8
-)
-
-type detailFocusPhase uint8
-
-const (
-	detailFocusShoot detailFocusPhase = iota
-	detailFocusFade
+	detailFocusHalf     = detailFocusDuration / 2
 )
 
 type detailFocusTransition struct {
-	screenShot
-	phase     detailFocusPhase
 	host      string
 	start     time.Time
-	scheduled bool
-	frames    int
-	// commit 在来源画面截到后执行；返回 false 表示目标页没有打开，不再叠旧画面。
+	committed bool
+	// commit 在旧页完全淡出后执行；返回 false 表示目标页没有打开。
 	commit func() bool
 }
 
@@ -75,17 +61,21 @@ func detailFlowFade(t *ui.Theme) flowFade {
 	}
 }
 
-// 旧画面由同一个 p 淡出，反向播放即严格对称的退出。
+// 前半段旧页淡出，后半段新页淡入；两半使用同一条曲线，反向播放完全对称。
 func detailFocusOpacityAt(p float32) float32 {
-	return 1 - morphSmoothstep(0.08, 0.62, clamp01(p))
+	p = clamp01(p)
+	if p <= 0.5 {
+		return 1 - morphSmoothstep(0, 0.5, p)
+	}
+	return morphSmoothstep(0.5, 1, p)
 }
 
 func (a *app) detailOpenedAt(d *detail, now time.Time) time.Time {
-	if x := a.detailFocus; x != nil && x.phase == detailFocusFade && x.host == d.host() {
+	if x := a.detailFocus; x != nil && x.committed && x.host == d.host() {
 		if x.start.IsZero() {
-			return now.Add(detailFocusContentDelay)
+			return now.Add(detailFocusHalf)
 		}
-		return x.start.Add(detailFocusContentDelay)
+		return x.start.Add(detailFocusHalf)
 	}
 	return now
 }
@@ -108,59 +98,70 @@ func (x *detailFocusTransition) progress(now time.Time) float32 {
 	return clamp01(float32(now.Sub(x.start)) / float32(detailFocusDuration))
 }
 
-// beginDetailFocus 在来源页上先截一帧，截到后才执行 commit 并开始淡出。
+// beginDetailFocus 从当前真实页面开始淡出。
 // 返回 false 时由调用方直接执行 commit，没有可用动画。
 func (a *app) beginDetailFocus(host string, commit func() bool) bool {
 	if a.reduceMotion || a.screen != screenMain {
 		return false
 	}
-	a.detailFocus = nil
+	a.cancelDetailFocus(false)
 	x := &detailFocusTransition{host: host, commit: commit}
 	a.detailFocus = x
+	a.detailFocusAlphaSignal().Set(1)
 	touch()
 	return true
 }
 
 func (a *app) detailFocusDriver() {
-	loop := ui.OnFrame(func(ui.Frame) bool {
+	loop := ui.OnFrame(func(f ui.Frame) bool {
 		x := a.detailFocus
-		if x == nil || x.phase != detailFocusShoot {
+		if x == nil {
 			return false
 		}
-		if x.shot || x.frames >= detailFocusShotPatience {
-			a.captureDetailFocus(x)
+		now := f.Now
+		if x.start.IsZero() {
+			x.start = now
+		}
+		p := x.progress(now)
+		alpha := a.detailFocusAlphaSignal()
+		// 过渡中切到别的栏或界面时，不再把页面拽回原来的详情。
+		if a.screen != screenMain || a.section != x.host {
+			alpha.Set(1)
+			a.detailFocus = nil
+			touch()
 			return false
 		}
-		x.frames++
+		if !x.committed && p >= 0.5 {
+			x.committed = true
+			alpha.Set(0)
+			commit := x.commit
+			x.commit = nil
+			// showDetail 会取消当前过渡；先摘下来，提交后再接回同一条曲线。
+			a.detailFocus = nil
+			if commit == nil || !commit() {
+				alpha.Set(1)
+				touch()
+				return false
+			}
+			a.detailFocus = x
+			touch()
+		}
+		if p >= 1 {
+			alpha.Set(1)
+			if a.detailFocus == x {
+				a.detailFocus = nil
+				touch()
+			}
+			return false
+		}
+		alpha.Set(detailFocusOpacityAt(p))
 		return true
 	})
-	ui.Watch(live(func() *detailFocusTransition {
-		if x := a.detailFocus; x != nil && x.phase == detailFocusShoot {
-			return x
-		}
-		return nil
-	}), func(x, _ *detailFocusTransition) {
+	ui.Watch(live(func() *detailFocusTransition { return a.detailFocus }), func(x, _ *detailFocusTransition) {
 		if x != nil {
 			loop.Start()
 		}
 	})
-}
-
-func (a *app) captureDetailFocus(x *detailFocusTransition) {
-	if a.detailFocus != x || x.phase != detailFocusShoot {
-		return
-	}
-	commit := x.commit
-	x.commit = nil
-	a.detailFocus = nil
-	ok := commit != nil && commit()
-	if !ok || !x.shot {
-		touch()
-		return
-	}
-	x.phase = detailFocusFade
-	a.detailFocus = x
-	touch()
 }
 
 func (a *app) cancelDetailFocus(commitPending bool) {
@@ -170,48 +171,17 @@ func (a *app) cancelDetailFocus(commitPending bool) {
 	}
 	commit := x.commit
 	a.detailFocus = nil
-	if commitPending && x.phase == detailFocusShoot && commit != nil {
+	if commitPending && !x.committed && commit != nil {
+		x.committed = true
 		commit()
 	}
+	a.detailFocusAlphaSignal().Set(1)
+	touch()
 }
 
-func (a *app) detailFocusView() {
-	c := ui.Current()
-	x := a.detailFocus
-	if x == nil || x.phase != detailFocusFade || x.snap == nil {
-		return
+func (a *app) detailFocusAlphaSignal() *ui.Signal[float32] {
+	if a.detailFocusAlpha == nil {
+		a.detailFocusAlpha = ui.NewSignal(float32(1))
 	}
-	if x.start.IsZero() {
-		x.start = c.Now()
-	}
-	if !x.scheduled {
-		x.scheduled = true
-		c.After(detailFocusDuration, func() {
-			if a.detailFocus != x {
-				return
-			}
-			a.detailFocus = nil
-			touch()
-		})
-	}
-
-	opacity := ui.NewSignal(detailFocusOpacityAt(0))
-	ui.OnFrame(func(f ui.Frame) bool {
-		if a.detailFocus != x {
-			return false
-		}
-		opacity.Set(detailFocusOpacityAt(x.progress(f.Now)))
-		return x.progress(f.Now) < 1
-	})
-
-	box := ui.Box().Key("detail-focus").IgnoreInput(true).Style(
-		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-		style.Overflow(style.Clip), style.Opacity(opacity.Get),
-	)
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W != x.size.X || r.H != x.size.Y {
-			return
-		}
-		p.ImageRegion(x.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
-	})
+	return a.detailFocusAlpha
 }

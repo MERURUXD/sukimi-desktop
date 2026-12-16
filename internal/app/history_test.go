@@ -146,6 +146,7 @@ func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if f := h.a.flight; h.a.section != sectionHistory || f == nil || f.section != sectionHistory || f.to.W != feedCoverW {
 		t.Fatalf("封面没飞回历史：%v %+v", h.a.section, f)
 	}

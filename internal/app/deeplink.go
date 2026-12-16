@@ -161,10 +161,11 @@ func (a *app) followLink(l deepLink) {
 	}
 	m := a.mangaRef(l.manga, "", "")
 	if l.kind == deepWork {
-		a.openDetailFrom(m, l.back)
-		if d := a.detail; d != nil && d.m == m {
-			d.bgmSheet = l.sheet
-		}
+		a.openDetailFromThen(m, l.back, func(d *detail) {
+			if d.m == m {
+				d.bgmSheet = l.sheet
+			}
+		})
 		return
 	}
 	from := entryKey(entryWidget, m.id)

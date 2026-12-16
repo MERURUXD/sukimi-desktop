@@ -34,6 +34,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if h.a.flight == nil || h.a.flight.toDetail {
 		t.Fatal("返回书库没有起飞")
 	}

@@ -279,6 +279,10 @@ func (a *app) shownDetail() *detail {
 }
 
 func (a *app) openDetailFrom(m *manga, from string) {
+	a.openDetailFromThen(m, from, nil)
+}
+
+func (a *app) openDetailFromThen(m *manga, from string, then func(*detail)) {
 	commit := func() bool {
 		d := a.openDetail(m)
 		if d == nil {
@@ -286,6 +290,9 @@ func (a *app) openDetailFrom(m *manga, from string) {
 		}
 		d.from = from
 		a.section = d.host()
+		if then != nil {
+			then(d)
+		}
 		return true
 	}
 	host := from
@@ -626,6 +633,9 @@ func (a *app) detailBackdrop(h float32) {
 	d := a.detail
 	if d == nil {
 		return
+	}
+	if d.opened.IsZero() {
+		d.opened = a.detailOpenedAt(d, c.Now())
 	}
 	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()

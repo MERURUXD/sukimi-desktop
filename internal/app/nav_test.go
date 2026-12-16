@@ -366,6 +366,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	tt.Advance(detailFocusHalf + testerRefresh)
 	if a.detail == nil || a.flight == nil {
 		t.Fatalf("没进入详情页或没起飞：detail=%v flight=%v", a.detail, a.flight)
 	}
@@ -381,6 +382,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
+	tt.Advance(detailFocusHalf + testerRefresh)
 	if a.detail != nil || a.flight == nil {
 		t.Fatalf("没返回书库或没飞回：detail=%v flight=%v", a.detail, a.flight)
 	}

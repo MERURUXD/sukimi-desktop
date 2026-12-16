@@ -474,6 +474,7 @@ func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
 	h.click(zh.FeedDetailsFor("虚构作品 2"))
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if f := h.a.flight; f == nil || !f.toDetail || f.m.id != 2 || f.from.W != feedCoverW {
 		t.Fatalf("封面没飞起来：%+v", f)
 	}
@@ -486,6 +487,7 @@ func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
+	h.tt.Advance(detailFocusHalf + testerRefresh)
 	if h.a.section != sectionUpdate || h.a.detail != nil {
 		t.Fatalf("没回到更新页：%v", h.a.section)
 	}

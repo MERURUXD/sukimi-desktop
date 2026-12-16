@@ -37,6 +37,7 @@ func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
 	return h
 }
 

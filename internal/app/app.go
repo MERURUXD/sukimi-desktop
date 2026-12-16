@@ -184,29 +184,30 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool
 
-	detail        *detail
-	detailFocus   *detailFocusTransition
-	flight        *flight
-	shift         *themeShift
-	themeOverride string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
-	syncer        *progress.Syncer
-	updatePoll    int // 更新检查轮询链的编号，见 pollUpdates
-	reader        *reader
-	awakeRelease  func() // 阅读时屏幕常亮的解除函数
-	readerFull    bool   // 全屏是阅读器开的，退出时还原
-	readerTab     int    // 阅读设置停在哪一栏，下次打开仍在这一栏
-	windowAway    bool   // 窗口藏到托盘或最小化了
-	touchBar      *touchBarLink
-	barHomeID     int
-	barChapterID  int
-	barBlocked    bool
-	barPreview    *ui.Signal[string]
-	barSearch     *ui.Signal[bool]
-	entry         string // 进阅读器时点的入口
-	doors         map[string]readerDoor
-	motion        *readerMotion
-	reduceMotion  bool         // 点击回调内无法读取 Context，每帧缓存
-	afterClick    func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
+	detail           *detail
+	detailFocus      *detailFocusTransition
+	detailFocusAlpha *ui.Signal[float32]
+	flight           *flight
+	shift            *themeShift
+	themeOverride    string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
+	syncer           *progress.Syncer
+	updatePoll       int // 更新检查轮询链的编号，见 pollUpdates
+	reader           *reader
+	awakeRelease     func() // 阅读时屏幕常亮的解除函数
+	readerFull       bool   // 全屏是阅读器开的，退出时还原
+	readerTab        int    // 阅读设置停在哪一栏，下次打开仍在这一栏
+	windowAway       bool   // 窗口藏到托盘或最小化了
+	touchBar         *touchBarLink
+	barHomeID        int
+	barChapterID     int
+	barBlocked       bool
+	barPreview       *ui.Signal[string]
+	barSearch        *ui.Signal[bool]
+	entry            string // 进阅读器时点的入口
+	doors            map[string]readerDoor
+	motion           *readerMotion
+	reduceMotion     bool         // 点击回调内无法读取 Context，每帧缓存
+	afterClick       func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
 	// inflight 是 later 派出去、结果还没回到界面线程的任务数。测试按它定虚拟时钟走多快：
 	// 等后台结果时时钟不能比真实时间快，否则界面上到点就变的状态（顶栏收起、提示过期）会抢在结果前面。
 	inflight        atomic.Int32
@@ -315,6 +316,9 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.detailFocus, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, false, false
+	if a.detailFocusAlpha != nil {
+		a.detailFocusAlpha.Set(1)
+	}
 	// 阅读器随会话关了，开着的话不再留着
 	a.holdOpenChapters()
 	a.resuming = nil // 等着的作品详情属于旧会话：不能再算开着的（liveDetails），在途的已随会话取消
@@ -623,13 +627,11 @@ func (a *app) mainView() {
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	ui.Effect(func() {
 		epoch.Get()
-		switch m, s, f := a.motion, a.shift, a.detailFocus; {
+		switch m, s := a.motion, a.shift; {
 		case m != nil && !m.exit && !m.run:
 			root.Effect(shotCamera{&m.screenShot})
 		case s != nil && s.stage == shiftShoot:
 			root.Effect(shotCamera{&s.screenShot})
-		case f != nil && f.phase == detailFocusShoot:
-			root.Effect(shotCamera{&f.screenShot})
 		default:
 			root.Effect(nil)
 		}
@@ -650,45 +652,43 @@ func (a *app) mainView() {
 			return paneKey{section: a.section}
 		})
 
-		ui.DynamicOn(pane, func(p paneKey) {
-			if p.detail != nil {
-				a.detailBackdrop(ui.Untrack(rootSize.Get).Height)
-			}
-		})
-		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Box().Key("page-content").Style(
+			style.Width(style.Fill), style.Height(style.Fill),
+			ui.LiveOpacity(a.detailFocusAlphaSignal()),
+		).Children(func() {
 			ui.DynamicOn(pane, func(p paneKey) {
 				if p.detail != nil {
-					a.detailView()
-					return
-				}
-				switch p.section {
-				case sectionHome:
-					a.homeView()
-				case sectionUpdate:
-					a.updatesView()
-				case sectionSettings:
-					a.settingsView()
-				case sectionHistory:
-					a.historyView()
-				case sectionStats:
-					a.readStatsView()
-				case sectionBrowse:
-					a.browseView()
-				case sectionSearch:
-					a.searchView()
-				case sectionDownload:
-					a.downloadsView()
-				default:
-					a.libraryView()
+					a.detailBackdrop(ui.Untrack(rootSize.Get).Height)
 				}
 			})
-		})
-		// 来源页退出和飞行封面共用一层顶部渐隐，导航玻璃不受遮罩影响。
-		ui.Show(live(func() bool {
-			x := a.detailFocus
-			return x != nil && x.phase == detailFocusFade && a.section == x.host
-		}), func() {
-			a.detailFocusView()
+			ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.DynamicOn(pane, func(p paneKey) {
+					if p.detail != nil {
+						a.detailView()
+						return
+					}
+					switch p.section {
+					case sectionHome:
+						a.homeView()
+					case sectionUpdate:
+						a.updatesView()
+					case sectionSettings:
+						a.settingsView()
+					case sectionHistory:
+						a.historyView()
+					case sectionStats:
+						a.readStatsView()
+					case sectionBrowse:
+						a.browseView()
+					case sectionSearch:
+						a.searchView()
+					case sectionDownload:
+						a.downloadsView()
+					default:
+						a.libraryView()
+					}
+				})
+			})
 		})
 		a.flightView()
 		ui.DynamicOn(pane, func(p paneKey) {

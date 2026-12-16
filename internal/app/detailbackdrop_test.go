@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"image"
 	"image/color"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,26 +11,38 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestDetailFocusOpacityStaysSubtle(t *testing.T) {
+func TestDetailFocusOpacityIsSymmetric(t *testing.T) {
 	if opacity := detailFocusOpacityAt(0); opacity != 1 {
-		t.Fatalf("开始帧应保持来源页原样：%v", opacity)
+		t.Fatalf("开始帧应显示来源页：%v", opacity)
 	}
-	if opacity := detailFocusOpacityAt(1); opacity != 0 {
-		t.Fatalf("结束帧应完全露出目标页：%v", opacity)
+	if opacity := detailFocusOpacityAt(0.5); opacity != 0 {
+		t.Fatalf("中点应完全落到背景：%v", opacity)
+	}
+	if opacity := detailFocusOpacityAt(1); opacity != 1 {
+		t.Fatalf("结束帧应显示目标页：%v", opacity)
+	}
+
+	for i := 0; i <= 100; i++ {
+		p := float32(i) / 100
+		if a, b := detailFocusOpacityAt(p), detailFocusOpacityAt(1-p); abs(a-b) > 0.0001 {
+			t.Fatalf("进出曲线不对称：%v 与 %v 的透明度为 %v/%v", p, 1-p, a, b)
+		}
 	}
 
 	prev := detailFocusOpacityAt(0)
-	for i := 1; i <= 100; i++ {
+	for i := 1; i <= 50; i++ {
 		opacity := detailFocusOpacityAt(float32(i) / 100)
 		if opacity > prev+0.0001 {
-			t.Fatalf("透明度没有单调下降：%v -> %v", prev, opacity)
+			t.Fatalf("前半段没有单调淡出：%v -> %v", prev, opacity)
 		}
 		prev = opacity
 	}
-
-	mid := detailFocusOpacityAt(0.5)
-	if mid < 0.05 || mid > 0.3 {
-		t.Fatalf("中途应已基本完成交叉淡化：opacity=%v", mid)
+	for i := 51; i <= 100; i++ {
+		opacity := detailFocusOpacityAt(float32(i) / 100)
+		if opacity < prev-0.0001 {
+			t.Fatalf("后半段没有单调淡入：%v -> %v", prev, opacity)
+		}
+		prev = opacity
 	}
 }
 
@@ -190,27 +199,39 @@ func TestDetailFocusOpeningRunsWithCoverFlight(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Frame()
 	x := h.a.detailFocus
-	if x == nil || x.phase != detailFocusFade {
-		t.Fatalf("打开详情没有开始来源页失焦：%+v", x)
+	if x == nil || x.committed {
+		t.Fatalf("打开详情没有开始来源页淡出：%+v", x)
 	}
-	if h.a.flight == nil || !h.a.flight.toDetail {
-		t.Fatal("打开详情没有同时起飞封面")
+	if h.a.detail != nil {
+		t.Fatal("来源页淡出完成前已经切到详情")
 	}
-	if h.a.detail == nil || h.a.detail.opened.IsZero() {
-		t.Fatal("进入淡出没有安排详情内容入场")
-	}
-	if got, want := h.a.detail.opened, x.start.Add(detailFocusContentDelay); !got.Equal(want) {
-		t.Fatalf("详情内容入场被截图层盖住：opened=%v want=%v", got, want)
+	if h.a.flight != nil {
+		t.Fatal("来源页淡出完成前已经起飞封面")
 	}
 
-	h.tt.Advance(120 * time.Millisecond)
+	h.tt.Advance(detailFocusHalf / 2)
 	if h.a.detailFocus == nil {
 		t.Fatal("进入淡出过早结束")
+	}
+	if h.a.detail != nil {
+		t.Fatal("进入淡出未到中点就切到了详情")
 	}
 	if bytes.Equal(before.Pix, h.tt.Image().Pix) {
 		t.Fatal("进入淡出期间画面没有变化")
 	}
-	h.tt.Advance(300 * time.Millisecond)
+
+	h.tt.Advance(detailFocusHalf / 2)
+	if h.a.detail == nil {
+		t.Fatal("进入淡出中点到时没有打开详情")
+	}
+	if h.a.flight == nil || !h.a.flight.toDetail {
+		t.Fatal("进入淡出中点到时没有同时起飞封面")
+	}
+	if got, want := h.a.detail.opened, x.start.Add(detailFocusHalf); !got.Equal(want) {
+		t.Fatalf("详情内容没有从淡入起点开始入场：opened=%v want=%v", got, want)
+	}
+
+	h.tt.Advance(detailFocusHalf)
 	if h.a.detailFocus != nil {
 		t.Fatal("进入淡出超时未结束")
 	}
@@ -228,24 +249,36 @@ func TestDetailFocusClosingRunsWithCoverFlight(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Frame()
 	x := h.a.detailFocus
-	if x == nil || x.phase != detailFocusFade {
-		t.Fatalf("关闭详情没有开始详情页失焦：%+v", x)
+	if x == nil || x.committed {
+		t.Fatalf("关闭详情没有开始详情页淡出：%+v", x)
 	}
-	if h.a.detail != nil {
-		t.Fatal("关闭详情后逻辑页没有切回来源栏")
+	if h.a.detail == nil {
+		t.Fatal("详情页淡出完成前已经切回来源栏")
 	}
-	if h.a.flight == nil || h.a.flight.toDetail {
-		t.Fatal("关闭详情没有同时起飞封面")
+	if h.a.flight != nil {
+		t.Fatal("详情页淡出完成前已经起飞封面")
 	}
 
-	h.tt.Advance(120 * time.Millisecond)
+	h.tt.Advance(detailFocusHalf / 2)
 	if h.a.detailFocus == nil {
 		t.Fatal("退出淡出过早结束")
+	}
+	if h.a.detail == nil {
+		t.Fatal("退出淡出未到中点就切回了来源栏")
 	}
 	if bytes.Equal(before.Pix, h.tt.Image().Pix) {
 		t.Fatal("退出淡出期间画面没有变化")
 	}
-	h.tt.Advance(300 * time.Millisecond)
+
+	h.tt.Advance(detailFocusHalf / 2)
+	if h.a.detail != nil {
+		t.Fatal("退出淡出中点到时没有切回来源栏")
+	}
+	if h.a.flight == nil || h.a.flight.toDetail {
+		t.Fatal("退出淡出中点到时没有同时起飞封面")
+	}
+
+	h.tt.Advance(detailFocusHalf)
 	if h.a.detailFocus != nil {
 		t.Fatal("退出淡出超时未结束")
 	}
@@ -276,7 +309,7 @@ func TestDetailFocusStopsWhenReduceMotionTurnsOn(t *testing.T) {
 	h := focusHarness(t, true)
 	h.click("虚构作品 1")
 	if h.a.detailFocus == nil {
-		t.Fatal("打开详情没有开始来源页失焦")
+		t.Fatal("打开详情没有开始来源页淡出")
 	}
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	if h.a.detailFocus != nil {
@@ -284,65 +317,5 @@ func TestDetailFocusStopsWhenReduceMotionTurnsOn(t *testing.T) {
 	}
 	if h.a.detail == nil {
 		t.Fatal("取消进入淡出时详情没有保留")
-	}
-}
-
-// 动画逐帧自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DetailFocusTransitionVisual
-func TestDetailFocusTransitionVisual(t *testing.T) {
-	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
-	if dir == "" {
-		t.Skip("只在导出界面截图时运行")
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	h := focusHarness(t, true)
-	save := func(name string) {
-		t.Helper()
-		f, err := os.Create(filepath.Join(dir, name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, h.tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	h.click("虚构作品 1")
-	h.tt.Frame()
-	h.tt.Frame()
-	save("detail-focus-enter-000")
-	for _, step := range []struct {
-		after time.Duration
-		name  string
-	}{
-		{80 * time.Millisecond, "detail-focus-enter-080"},
-		{80 * time.Millisecond, "detail-focus-enter-160"},
-		{80 * time.Millisecond, "detail-focus-enter-240"},
-		{80 * time.Millisecond, "detail-focus-enter-320"},
-	} {
-		h.tt.Advance(step.after)
-		save(step.name)
-	}
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.settle()
-	save("detail-focus-open")
-
-	act(h.a.closeDetail)()
-	h.tt.Frame()
-	h.tt.Frame()
-	save("detail-focus-exit-000")
-	for _, step := range []struct {
-		after time.Duration
-		name  string
-	}{
-		{80 * time.Millisecond, "detail-focus-exit-080"},
-		{80 * time.Millisecond, "detail-focus-exit-160"},
-		{80 * time.Millisecond, "detail-focus-exit-240"},
-		{80 * time.Millisecond, "detail-focus-exit-320"},
-	} {
-		h.tt.Advance(step.after)
-		save(step.name)
 	}
 }
