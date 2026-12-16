@@ -43,7 +43,7 @@ var (
 			v := glassInkShader.NewValues().
 				Float(glassInkLightInk, float32(dark)).
 				Float(glassInkTextLuma, glassInkColorLuma(th.Text)).
-				Float(glassInkMutedLuma, glassInkColorLuma(th.TextMuted))
+				Float(glassInkMutedLuma, glassInkColorLuma(kitTokensFor(th, false).InkSecondary))
 			fx[dark] = glassInkShader.Effect(shader.Options{Values: v})
 		}
 		return fx
@@ -179,7 +179,7 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 	case glassPanel:
 		panel = morphSmoothstep(0.10, 0.85, mix)
 	}
-	sigma := max(regularBlur(size), 7.5*panel)
+	sigma := max(regularBlur(size), 10.5*panel)
 	var dropSize, localBlur float32
 	if sh.externalGlass {
 		// 两端共用一张背景时不能把外置按钮一起预模糊，仅在面板一端局部扩散。

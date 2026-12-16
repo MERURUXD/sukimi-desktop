@@ -373,7 +373,7 @@ func (a *app) filterPanel() {
 	ui.Row().Style(style.Padding(6, menuRowX, menuRowX), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		reset := softButton(m.LibraryReset()).Disabled(emptyDraft).Style(style.Opacity(func() float32 {
 			if emptyDraft() {
-				return 0.4
+				return 0.58
 			}
 			return 1
 		}))

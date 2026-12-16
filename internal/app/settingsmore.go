@@ -245,6 +245,8 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 					meta += msgs.SettingsWebShelfSuffix()
 				case !inc:
 					meta += msgs.SettingsNoUpdateSuffix()
+				default:
+					meta += " · " + msgs.SettingsAutoCheckUpdates()
 				}
 				rowText(name, meta, style.Palette.TextMuted)
 				if pos < 0 {

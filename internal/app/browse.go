@@ -761,11 +761,13 @@ func (a *app) browseTools(b *browse) {
 	// 条件不变就不重建，打字时输入框和焦点都留着
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
-		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-			OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+		kitButton(m.BrowseExtensionRepositories(), kitButtonOpts{
+			Variant: btnGlass, Size: sizeMD, Icon: iconRepo,
+		}).OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
 		ui.Show(live(a.canUploadExtension), func() {
-			iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
-				Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+			kitButton(m.BrowseExtensionFromFile(), kitButtonOpts{
+				Variant: btnGlass, Size: sizeMD, Icon: iconFilePlus, DisabledFn: a.extensionLocked,
+			}).OnClick(act(a.pickExtensionFile))
 		})
 	})
 }
