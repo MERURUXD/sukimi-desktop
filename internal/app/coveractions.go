@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -159,14 +160,50 @@ func coverFileName(title string) string {
 }
 
 func coverFileNameIn(m locales.Messages, title string) string {
-	if name := safeFileName(title, ""); name != "" {
-		return m.LibraryCoverFilename(name)
+	// 按接上前缀与扩展名后的整个名字截：先按 safeNameBytes 截书名的话，
+	// 前缀和扩展名本来还放得下的那几个字会被截掉，只在末尾不同的两个长书名得到同一个名字。
+	name := cleanFileChars(title)
+	for name != "" {
+		// 设备名按接上前缀后的整个名字认：“封面-NUL.png”本来就能存，不必再加下划线
+		if full := avoidDeviceName(m.LibraryCoverFilename(name)); len(full) <= nameMaxBytes {
+			return full
+		}
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
 	}
 	return m.LibraryCoverFilenameDefault()
 }
 
-// 换掉 Windows 文件名里不能用的字符，限 80 字；为空时给 fallback。
+// 换掉 Windows 文件名里不能用的字符，限 80 字、safeNameBytes 字节，是设备名时前面加下划线；为空时给 fallback。
+// 结果在调用方接上以点开头的扩展名后用作保存对话框的建议文件名；要在前面接前缀的改用 cleanFileName。
 func safeFileName(s, fallback string) string {
+	if name := cleanFileName(s); name != "" {
+		return avoidDeviceName(name)
+	}
+	return fallback
+}
+
+// avoidDeviceName 在 name 整个是 Windows 设备名时前面加下划线，name 要是拼好的完整文件名（或只差扩展名）。
+func avoidDeviceName(name string) string {
+	if windowsReservedStem(name) {
+		return "_" + name
+	}
+	return name
+}
+
+// cleanFileName 是 safeFileName 不查设备名的部分：换掉不能用的字符、截到上限，可能为空。
+func cleanFileName(s string) string {
+	name := cleanFileChars(s)
+	// macOS 的文件名上限按 UTF-8 算 255 字节，80 个四字节的字（表情等）就超了；按字边界截
+	for len(name) > safeNameBytes {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return name
+}
+
+// cleanFileChars 换掉文件名里不能用的字符、去掉首尾的空白和点，限 80 字，不按字节截。
+func cleanFileChars(s string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
 			return '_'
@@ -177,10 +214,68 @@ func safeFileName(s, fallback string) string {
 	if runes := []rune(name); len(runes) > 80 {
 		name = string(runes[:80])
 	}
-	if name == "" {
-		return fallback
+	return name
+}
+
+// savePageName 是存页的建议文件名。太长时每次从书名、话名里较长的那段末尾去掉一个字，页码留在名字里：
+// 整个名字一起截的话，同一话的几页会截成同一个名字；先把书名整个截掉的话，
+// 话名很长的两部漫画会得到同一个名字。
+func savePageName(m locales.Messages, title, chapter string, page int) string {
+	fits := func(name string) bool {
+		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
+	}
+	// 先把各段截到整个名字的上限以内：比上限还长的段怎么都放不下，
+	// 这样下面逐字回退最多几百轮，不随服务端给的标题长度变成平方级。
+	title, chapter = clipName(title), clipName(chapter)
+	name := m.ReaderSaveName(title, chapter, page)
+	for !fits(name) && (title != "" || chapter != "") {
+		part := &title
+		if len(chapter) > len(title) {
+			part = &chapter
+		}
+		_, size := utf8.DecodeLastRuneInString(*part)
+		*part = (*part)[:len(*part)-size]
+		name = m.ReaderSaveName(title, chapter, page)
 	}
 	return name
+}
+
+// clipName 把 s 截到 80 个字、safeNameBytes 字节以内，不切开多字节字符。
+func clipName(s string) string {
+	n, runes := 0, 0
+	for i, r := range s {
+		size := utf8.RuneLen(r)
+		if size < 0 {
+			size = 1
+		}
+		if runes == 80 || i+size > safeNameBytes {
+			return s[:i]
+		}
+		n, runes = i+size, runes+1
+	}
+	return s[:n]
+}
+
+// safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
+const safeNameBytes = 240
+
+// nameMaxBytes 是 macOS 按 UTF-8 计的文件名上限。NTFS 限 255 个 UTF-16 单位，
+// 同一个名字的 UTF-8 字节数不会少于 UTF-16 单位数，按字节截两边都放得下。
+const nameMaxBytes = 255
+
+// windowsReservedStem 判断 name 第一个点之前（去掉末尾空格）是不是 Windows 的设备名：
+// “NUL.作品 第1页.png”在 Windows 上和 NUL 是同一个设备，存不成文件。
+func windowsReservedStem(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	if r := []rune(stem); len(r) == 4 && (string(r[:3]) == "COM" || string(r[:3]) == "LPT") {
+		return r[3] >= '0' && r[3] <= '9' || r[3] == '¹' || r[3] == '²' || r[3] == '³'
+	}
+	return false
 }
 
 func openMangaURL(realURL string, openURL func(string)) error {

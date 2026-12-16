@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -465,5 +466,123 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 	}
 	if len(tt.OpenedURLs()) != 3 {
 		t.Fatalf("不安全地址交给了浏览器 %v", tt.OpenedURLs())
+	}
+}
+
+// 阅读器存页的建议名以标题开头：标题是“NUL.”打头时，Windows 会把整个文件名当成设备 NUL；
+// 四字节的字（表情等）凑满 80 字会超过 macOS 按 UTF-8 计的 255 字节上限。
+func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
+	m := locales.In("")
+	for _, title := range []string{"NUL.虚构", "con .作品", "Aux", "COM1.x", "lpt9", "COM¹.x", "CONIN$"} {
+		name := safeFileName(m.ReaderSaveName(title, "第1话", 1), "页面") + ".png"
+		if isWindowsDevice(name) {
+			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+		}
+		if name := safeFileName(title, "页面") + ".png"; isWindowsDevice(name) {
+			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+		}
+	}
+	// 封面名按接上前缀后的整个名字认设备名：“Cover-NUL.png”能存，不该和 _NUL 的封面撞成同一个名字
+	en := locales.In("en")
+	for title, want := range map[string]string{"NUL": "Cover-NUL.png", "_NUL": "Cover-_NUL.png"} {
+		if got := coverFileNameIn(en, title); got != want {
+			t.Errorf("%q 的封面建议名 = %q，应为 %q", title, got, want)
+		}
+	}
+	for _, title := range []string{"NUL", "con .作品", "COM¹"} {
+		if name := coverFileNameIn(m, title); isWindowsDevice(name) || strings.HasPrefix(name, "_") {
+			t.Errorf("封面建议名 %q 不该是设备名，也不必加下划线", name)
+		}
+	}
+	for _, ok := range []string{"CONSOLE.png", "COM10.png", "NULL 第1页.png", "作品 CON.png"} {
+		if isWindowsDevice(ok) {
+			t.Errorf("%q 不是设备名，却被当成了", ok)
+		}
+	}
+	for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
+		for _, name := range []string{coverFileName(title), safeFileName(title, "页面") + ".avif"} {
+			if len(name) > 255 || !utf8.ValidString(name) {
+				t.Errorf("建议文件名 %d 字节，超过 macOS 的 255 字节上限或截断了半个字：%q", len(name), name)
+			}
+		}
+	}
+	// 按整个封面名的字节上限截，不先按 safeNameBytes 截书名：
+	// 60 个表情后只差一个字母的两个书名，接上前缀和扩展名后仍放得下，建议名不该撞成同一个
+	for _, loc := range []string{"en", "zh-Hans"} {
+		lm := locales.In(loc)
+		emoji := strings.Repeat("😀", 60)
+		a, b := coverFileNameIn(lm, emoji+"A"), coverFileNameIn(lm, emoji+"B")
+		if a == b || len(a) > 255 || len(b) > 255 {
+			t.Errorf("%s：只在末尾不同的两个书名得到 %q 与 %q（%d、%d 字节）", loc, a, b, len(a), len(b))
+		}
+		for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
+			if name := coverFileNameIn(lm, title); len(name) > 255 || !utf8.ValidString(name) || !strings.HasSuffix(name, ".png") {
+				t.Errorf("%s：封面建议名 %d 字节，超过上限、截断了半个字或丢了扩展名：%q", loc, len(name), name)
+			}
+		}
+	}
+	if got := safeFileName(strings.Repeat("漫", 80), ""); got != strings.Repeat("漫", 80) {
+		t.Errorf("80 个汉字不该再截短，得到 %d 字", len([]rune(got)))
+	}
+}
+
+// isWindowsDevice 按 Windows 的规则独立判断：第一个点之前去掉末尾空格后是设备名。
+func isWindowsDevice(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	stem = strings.ToUpper(strings.TrimRight(stem, " "))
+	devices := []string{"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+	for _, p := range []string{"COM", "LPT"} {
+		for _, d := range []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"} {
+			devices = append(devices, p+d)
+		}
+	}
+	return slices.Contains(devices, stem)
+}
+
+// 书名很长时截书名不截页码：同一话的两页建议名不同，都在字节上限内。
+func TestSavePageNameKeepsPageNumber(t *testing.T) {
+	for _, title := range []string{strings.Repeat("😀", 60), strings.Repeat("长", 90)} {
+		one := safeFileName(savePageName(zh, title, "1", 1), "x")
+		two := safeFileName(savePageName(zh, title, "1", 2), "x")
+		if one == two {
+			t.Fatalf("两页的建议名一样：%q", one)
+		}
+		for i, name := range []string{one, two} {
+			if !strings.HasSuffix(name, zh.ReaderSaveName("", "", i+1)[2:]) || len(name)+len(".png") > 255 {
+				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+			}
+		}
+	}
+	if got := savePageName(zh, "短书名", "第1话", 3); got != zh.ReaderSaveName("短书名", "第1话", 3) {
+		t.Fatalf("不长的名字不该截：%q", got)
+	}
+}
+
+// 话名很长时书名也要留下一截：两部漫画同名的长话名，建议名不能撞成一样。
+func TestSavePageNameKeepsTitleWithLongChapter(t *testing.T) {
+	chapter := strings.Repeat("😀", 59)
+	for _, m := range []locales.Messages{zh, locales.In("en")} {
+		a := safeFileName(savePageName(m, "A", chapter, 1), "x")
+		b := safeFileName(savePageName(m, "B", chapter, 1), "x")
+		if a == b || !strings.HasPrefix(a, "A ") || !strings.HasPrefix(b, "B ") {
+			t.Fatalf("两部漫画第 1 页的建议名应各带书名：%q / %q", a, b)
+		}
+		for _, name := range []string{a, b} {
+			if !strings.HasSuffix(name, m.ReaderSaveName("", "", 1)[2:]) || len(name)+len(".png") > 255 {
+				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+			}
+		}
+	}
+}
+
+// 服务端给的标题再长，截名的工作量也不该跟着涨：旧实现每去掉一个字就重排一遍整个名字。
+func TestSavePageNameBoundedWork(t *testing.T) {
+	title, chapter := strings.Repeat("长", 20000), strings.Repeat("话", 20000)
+	allocs := testing.AllocsPerRun(1, func() { savePageName(zh, title, chapter, 1) })
+	if allocs > 2000 {
+		t.Fatalf("截一个超长名字分配了 %.0f 次，工作量随标题长度增长", allocs)
+	}
+	if name := savePageName(zh, title, chapter, 1); utf8.RuneCountInString(name) > 80 || len(name) > safeNameBytes {
+		t.Fatalf("截出的名字超了上限：%d 字、%d 字节", utf8.RuneCountInString(name), len(name))
 	}
 }
