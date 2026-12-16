@@ -826,32 +826,15 @@ func (a *app) updatesStatus(u *updates) {
 				)
 			})
 		})
-		ui.Show(live(func() bool { return a.job == nil || !a.job.running }), func() {
-			ui.Show(live(func() bool { return u.lastCheck > 0 }), func() {
-				ui.Text(live(func() string {
-					return m.UpdatesLastCheck(ago(m, time.Unix(u.lastCheck, 0), c.Now()))
-				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-				ui.Text("·").Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-				// 「几分钟前」相对时间：有上次检查时每分钟刷一次
-				ui.Effect(func() {
-					_ = live(func() int64 { return u.lastCheck })()
-					cancel := c.After(time.Minute, touch)
-					ui.OnCleanup(cancel)
-				})
-			})
-			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
-					if a.live {
-						return t.Success
-					}
-					return t.TextMuted
-				})))
-				ui.Text(live(func() string {
-					if a.live {
-						return m.NavLiveOnline()
-					}
-					return m.NavLiveOffline()
-				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		ui.Show(live(func() bool { return (a.job == nil || !a.job.running) && u.lastCheck > 0 }), func() {
+			ui.Text(live(func() string {
+				return m.UpdatesLastCheck(ago(m, time.Unix(u.lastCheck, 0), c.Now()))
+			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			// 「几分钟前」相对时间：有上次检查时每分钟刷一次
+			ui.Effect(func() {
+				_ = live(func() int64 { return u.lastCheck })()
+				cancel := c.After(time.Minute, touch)
+				ui.OnCleanup(cancel)
 			})
 		})
 	})
@@ -987,6 +970,10 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 	msg := locales.In(c.Locale())
 	summary := groupSummary(msg, u, g, unread)
 	chapters := msg.UpdatesChapterCount(len(g))
+	expandedSummary := chapters
+	if unread > 0 && unread < len(g) {
+		expandedSummary = joinDot(chapters, msg.UpdatesGroupUnread(unread))
+	}
 	label := msg.UpdatesGroupLabel(title, chapters, day, at)
 	if unread > 0 {
 		label = msg.UpdatesGroupUnreadLabel(title, chapters, unread, day, at)
@@ -1009,7 +996,12 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 		a.feedStack(m, sectionUpdate, slot)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			feedTitleRow(unread > 0, fav, title, unread == 0)
-			feedLine2(summary, unread > 0)
+			ui.Show(live(func() bool { return !open.Get() }), func() {
+				feedLine2(summary, unread > 0)
+			})
+			ui.Show(open.Get, func() {
+				feedLine2(expandedSummary, unread > 0)
+			})
 			feedMeta(joinDot(strings.Join(sources, msg.BrowseListSeparator()), at))
 		})
 		animIcon(iconChevronDown, 22, iconAnimOpts{

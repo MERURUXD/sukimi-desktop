@@ -17555,13 +17555,13 @@ func (msgs Messages) ReaderRememberLayoutGroup() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutGroup", nil)
 }
 
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，各设备通用"
+// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
 // in the language the app shows.
 func ReaderRememberLayoutHint() string {
 	return i18n.Say(func(l string) string { return In(l).ReaderRememberLayoutHint() })
 }
 
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，各设备通用"
+// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
 // in the language of msgs.
 func (msgs Messages) ReaderRememberLayoutHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutHint", nil)
@@ -17579,13 +17579,13 @@ func (msgs Messages) ReaderRememberLayoutOffHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutOffHint", nil)
 }
 
-// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，仅作用于本机"
+// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品记住，仅作用于这台电脑"
 // in the language the app shows.
 func ReaderRememberLayoutPerDeviceHint() string {
 	return i18n.Say(func(l string) string { return In(l).ReaderRememberLayoutPerDeviceHint() })
 }
 
-// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，仅作用于本机"
+// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品记住，仅作用于这台电脑"
 // in the language of msgs.
 func (msgs Messages) ReaderRememberLayoutPerDeviceHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutPerDeviceHint", nil)
@@ -22943,16 +22943,40 @@ func (msgs Messages) SettingsReaderEnhance() string {
 	return Catalog.Format(msgs.locale, "settingsReaderEnhance", nil)
 }
 
-// SettingsReaderEnhanceHint says "改善缩放清晰度；安装下方插件后可开启 AI 超分，按住 O 对比原图"
+// SettingsReaderEnhanceHint says "改善缩放清晰度"
 // in the language the app shows.
 func SettingsReaderEnhanceHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHint() })
 }
 
-// SettingsReaderEnhanceHint says "改善缩放清晰度；安装下方插件后可开启 AI 超分，按住 O 对比原图"
+// SettingsReaderEnhanceHint says "改善缩放清晰度"
 // in the language of msgs.
 func (msgs Messages) SettingsReaderEnhanceHint() string {
 	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHint", nil)
+}
+
+// SettingsReaderEnhanceHintInstall says "改善缩放清晰度；在下方「超分模型」下载后可开启 AI 超分，按住 O 对比原图"
+// in the language the app shows.
+func SettingsReaderEnhanceHintInstall() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHintInstall() })
+}
+
+// SettingsReaderEnhanceHintInstall says "改善缩放清晰度；在下方「超分模型」下载后可开启 AI 超分，按住 O 对比原图"
+// in the language of msgs.
+func (msgs Messages) SettingsReaderEnhanceHintInstall() string {
+	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHintInstall", nil)
+}
+
+// SettingsReaderEnhanceHintReady says "改善缩放清晰度；开启 AI 超分时，阅读时按住 O 对比原图"
+// in the language the app shows.
+func SettingsReaderEnhanceHintReady() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHintReady() })
+}
+
+// SettingsReaderEnhanceHintReady says "改善缩放清晰度；开启 AI 超分时，阅读时按住 O 对比原图"
+// in the language of msgs.
+func (msgs Messages) SettingsReaderEnhanceHintReady() string {
+	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHintReady", nil)
 }
 
 // SettingsReaderFit says "缩放适配"
@@ -23207,13 +23231,13 @@ func (msgs Messages) SettingsRememberLayout() string {
 	return Catalog.Format(msgs.locale, "settingsRememberLayout", nil)
 }
 
-// SettingsRememberLayoutHint says "在阅读器中的修改按作品保存，网页版和其他设备通用"
+// SettingsRememberLayoutHint says "在阅读器中调整的阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
 // in the language the app shows.
 func SettingsRememberLayoutHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsRememberLayoutHint() })
 }
 
-// SettingsRememberLayoutHint says "在阅读器中的修改按作品保存，网页版和其他设备通用"
+// SettingsRememberLayoutHint says "在阅读器中调整的阅读方式、方向、拼版和缩放按作品记住，网页版和其他设备通用"
 // in the language of msgs.
 func (msgs Messages) SettingsRememberLayoutHint() string {
 	return Catalog.Format(msgs.locale, "settingsRememberLayoutHint", nil)
