@@ -128,3 +128,22 @@ func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
 		t.Errorf("作品 = %v，搁置的来源不该入选", mangaIDs(all))
 	}
 }
+
+// 最近在搁置的来源上读完、没搁置的来源读得早还有未读时，作品不算「好久没看」。
+func TestLibraryWorksShelvedRecentReadNotStale(t *testing.T) {
+	a := nsfwWorkFixture()
+	now := int64(1_800_000_000)
+	recent := &manga{id: 1, read: now - 3600, everRead: true, shelved: true}
+	old := &manga{id: 2, unread: 4, read: now - 90*24*3600, everRead: true}
+	a.mangas = []*manga{recent, old}
+	group := &backend.WorkMarkGroup{
+		Work:   backend.Work{ID: 9, PrimaryMangaID: old.id, MangaIDs: []int{1, 2}},
+		Values: map[string]string{},
+	}
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
+
+	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
+	if len(staleWorks) != 0 {
+		t.Errorf("好久没看 = %v，作品刚在搁置的来源 1 上读过", mangaIDs(staleWorks))
+	}
+}

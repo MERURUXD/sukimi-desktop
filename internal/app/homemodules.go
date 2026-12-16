@@ -316,13 +316,19 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 	var out []*manga
 	var works []home.Work
 	at := make(map[workMarkRef]int)
-	// 搁置的来源不入选、不算未读，但读过它的作品已经开始读了
-	shelvedRead := make(map[workMarkRef]bool)
+	// 搁置的来源不入选、不算未读，但读过它的作品已经开始读了，最近在它上面读过也不算好久没看
+	type shelvedProgress struct {
+		ever bool
+		last int64
+	}
+	shelved := make(map[workMarkRef]shelvedProgress)
 	for _, m := range a.mangas {
 		if m.shelved {
-			if m.everRead || m.read > 0 {
-				shelvedRead[a.homeWorkRef(m.id)] = true
-			}
+			ref := a.homeWorkRef(m.id)
+			p := shelved[ref]
+			p.ever = p.ever || m.everRead || m.read > 0
+			p.last = max(p.last, m.read)
+			shelved[ref] = p
 			continue
 		}
 		if hide && a.isNSFW(m) {
@@ -344,7 +350,10 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 		works[i].EverRead = works[i].EverRead || w.EverRead || m.everRead
 	}
 	for ref, i := range at {
-		works[i].EverRead = works[i].EverRead || shelvedRead[ref]
+		p := shelved[ref]
+		works[i].EverRead = works[i].EverRead || p.ever
+		// 只在更近时才换：入选的作品按代表成员显示读的时间，搁置的读得更近就不会再入「好久没看」
+		works[i].LastReadAt = max(works[i].LastReadAt, p.last)
 	}
 	picked := out[:0]
 	for i, m := range out {
