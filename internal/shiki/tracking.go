@@ -130,6 +130,10 @@ const workLookupLibraryMin = 8
 func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Work, error) {
 	out := map[int]backend.Work{}
 	known := map[int]bool{}
+	wanted := map[int]bool{}
+	for _, id := range manga {
+		wanted[id] = true
+	}
 	if len(manga) >= workLookupLibraryMin {
 		lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
 		if err != nil {
@@ -140,7 +144,8 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 			known[w.PrimaryMangaID] = true
 			for _, id := range w.MangaIDs {
 				known[id] = true
-				if w.ID != 0 {
+				// 只留问到的条目：书库别的作品不归这一批，不然调用方会把整库的成员都拿去问追踪
+				if w.ID != 0 && wanted[id] {
 					out[id] = w
 				}
 			}

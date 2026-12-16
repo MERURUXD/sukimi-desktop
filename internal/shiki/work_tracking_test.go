@@ -35,6 +35,8 @@ func TestWorkTrackingSupported(t *testing.T) {
 type counted struct {
 	mu    sync.Mutex
 	paths []string
+	// tracked 是每次问追踪列表时带的条目号
+	tracked [][]string
 }
 
 func (c *counted) take() []string {
@@ -56,6 +58,9 @@ func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
 		c.paths = append(c.paths, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/api/v1/tracks" {
+			c.tracked = append(c.tracked, r.URL.Query()["manga"])
+		}
 		c.mu.Unlock()
 		proxy.ServeHTTP(w, r)
 	}))
@@ -192,5 +197,58 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	after = c.take()
 	if len(after) > len(before) || slices.Contains(after, "GET /api/v1/library/works") {
 		t.Fatalf("少数几部发了 %v，逐部问作品是 %v", after, before)
+	}
+}
+
+// 只问书库里的一部分：作品表虽然整库拿回来，问追踪的只有这一批所在作品的成员，
+// 不把书库别的作品的成员也拿去问。
+func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
+	const favorites = 40
+	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
+	for i := range favorites {
+		name := strconv.Itoa(i)
+		backup.Manga = append(backup.Manga, shikitest.Manga{Source: 4242, URL: "/t/" + name, Title: "条目" + name, Favorite: true,
+			Chapters: []shikitest.Chapter{{URL: "/t/" + name + "/1", Name: "第 1 话", ChapterNumber: 1}}})
+	}
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), backup)
+	refs := make([]api.MihonManga, len(backup.Manga))
+	for i, m := range backup.Manga {
+		refs[i] = api.MihonManga{Source: m.Source, URL: m.URL}
+	}
+	ids64, err := s.Admin().ResolveManga(ctx, refs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(i int) int { return int(ids64[i]) }
+	c, se := countedLogin(t, s)
+	for k := range favorites / 2 {
+		if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: id(2 * k), MangaIDs: []int{id(2 * k), id(2*k + 1)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 作品 0–4 各取前一个成员，后一个没在这一批里，要一并问
+	var batch []int
+	for k := range 10 {
+		batch = append(batch, id(2*k))
+	}
+	allowed := map[string]bool{}
+	for i := range 20 {
+		allowed[strconv.Itoa(id(i))] = true
+	}
+	c.mu.Lock()
+	c.tracked = nil
+	c.mu.Unlock()
+	if _, err := se.TrackedMangas(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, q := range c.tracked {
+		for _, m := range q {
+			if !allowed[m] {
+				t.Fatalf("问了这一批以外的作品成员 %s：%v", m, c.tracked)
+			}
+		}
 	}
 }
