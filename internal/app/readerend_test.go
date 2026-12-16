@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -511,5 +514,50 @@ func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
 				t.Fatalf("离开了底，那一下还在：完成界面 %v，在底上 %v", r.end != nil, r.atBottom())
 			}
 		})
+	}
+}
+
+// 在 Shiki 上读完最后一话、在完成界面停了两分钟又回到最后一页：完成界面不是页，那两分钟不算阅读时长，回到页上接着记。
+func TestFinishPausesReading(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	_, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(withPages(t, s.Shiki.Handler(), 3)))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.tt.SetLocale("zh-Hans")
+	h.openReader("星海", "第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.tt.Advance(time.Minute)
+	h.pageDown(3)
+	h.until("完成界面", func() bool { return h.a.reader.end != nil })
+	// 测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟
+	h.tt.Advance(2 * time.Minute)
+	h.tt.Frame()
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("回到最后一页", func() bool { return h.a.reader.end == nil && h.reading("第 3 话", 3) })
+	h.tt.Advance(30 * time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关掉阅读器", func() bool { return h.a.screen != screenReader })
+
+	var got api.ReadingEntry
+	h.until("阅读会话报到服务端", func() bool {
+		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[2])})
+		if err != nil || len(page.Entries) != 1 || page.Entries[0].EndedAt == nil {
+			return false
+		}
+		got = page.Entries[0]
+		return !h.a.reading.sending && len(h.a.reading.outbox) == 0
+	})
+	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
+		t.Errorf("阅读时长 %d ms，应只算页上的一分半，不算停在完成界面的两分钟", got.DurationMs)
 	}
 }

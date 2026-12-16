@@ -59,10 +59,10 @@ func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 
 // readingSeen 跟着阅读器的位置和输入走：换了一话或隔了太久就另起一次，记下这一屏看到的页。
 // input 为假时是图载完、排版定下来这类不是人动的变化：只补记这一屏的页，不算操作，
-// 不把停手后的空闲往后推；停了手就不另起一次。
+// 不把停手后的空闲往后推；停了手就不另起一次。完成界面开着时不记：它不是页。
 func (a *app) readingSeen(input bool) {
 	r := a.reader
-	if r == nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
+	if r == nil || r.end != nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
 		return
 	}
 	tick()
@@ -125,26 +125,41 @@ func readingPageCount(n int) int {
 	return n
 }
 
-// readingFront 跟着窗口在不在前台：切走时停表并报一次，回来接着记；离开太久回来算新的一次。
+// readingFront 跟着窗口在不在前台：切走时停表并报一次，回来接着记。
 func (a *app) readingFront(front bool) {
 	a.front = front
+	if front {
+		a.readingResume()
+	} else {
+		a.readingPause()
+	}
+}
+
+// readingPause 停表并报一次：窗口切走，或打开了完成界面。
+func (a *app) readingPause() {
 	v := a.reading.visit
 	if v == nil {
 		return
 	}
 	tick()
-	now := a.now
-	if !front {
-		v.Pause(now)
-		a.reportVisit(now, false)
+	v.Pause(a.now)
+	a.reportVisit(a.now, false)
+}
+
+// readingResume 回到页上接着记：窗口回到前台，或从完成界面回到页上。窗口在后台、完成界面开着时不走表；
+// 离开太久回来算新的一次。
+func (a *app) readingResume() {
+	v := a.reading.visit
+	if v == nil || !a.front || a.reader != nil && a.reader.end != nil {
 		return
 	}
-	if v.Stale(now) {
-		a.endVisit(now)
+	tick()
+	if v.Stale(a.now) {
+		a.endVisit(a.now)
 		a.readingSeen(true)
 		return
 	}
-	v.Resume(now)
+	v.Resume(a.now)
 }
 
 // endVisit 结束这一次访问并报上去：离开阅读器、换一话、退出、换会话时调用。

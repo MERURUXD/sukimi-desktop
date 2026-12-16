@@ -205,6 +205,9 @@ func (a *app) finish(last step) {
 	e := &readerEnd{last: last}
 	r.end, r.cross = e, crossing{}
 	r.pull.Set(0)
+	// 完成界面不是页：停表，回到页上（unfinish）再接着记。正读的这一次还没报（隔一阵、换话、关阅读器才报），
+	// 停表时报上去
+	a.readingPause()
 	rs, ok := a.conn.(backend.ReadingStats)
 	if !ok {
 		return
@@ -214,9 +217,7 @@ func (a *app) finish(last step) {
 		q = backend.StatsQuery{WorkID: r.home.work.work.ID}
 	}
 	ctx := a.sessionCtx
-	// 正读的这一次还没报（隔一阵、换话、关阅读器才报）：先报上去，发完再取，时长里才有它；没发出去就不显示
-	tick()
-	a.reportVisit(a.now, false)
+	// 刚报的发完再取，时长里才有这一次；没发出去就不显示
 	a.afterReading(func(sent bool) {
 		if !sent || a.reader != r || r.end != e {
 			return
@@ -236,6 +237,7 @@ func (a *app) finish(last step) {
 func (a *app) unfinish() {
 	r := a.reader
 	r.end, r.barSince = nil, a.now
+	a.readingResume()
 }
 
 // endPrimary 是完成界面的主按钮（Enter）：返回作品详情。
@@ -244,6 +246,7 @@ func (a *app) endPrimary() { a.readerToDetail() }
 // readEnd 是完成界面上的「读第 N 话」：去第一话没读的。
 func (a *app) readEnd(to step) {
 	a.reader.end = nil
+	a.readingResume() // 没换成时人还在最后一页上读
 	a.pickChapter(to)
 }
 
