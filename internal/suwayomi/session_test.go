@@ -42,6 +42,25 @@ func TestProbe(t *testing.T) {
 	}
 }
 
+// 异常或恶意的服务端回一个超大的 JSON：genqlient 会把它整个解码进内存，响应体得在上限处截住。
+func TestProbeStopsAtResponseLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"aboutServer":{"name":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `","version":"v2.4.2366"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := Probe(t.Context(), srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+	}
+}
+
 func TestRestoreServerErrorKeepsCauseWithoutExposingResponse(t *testing.T) {
 	const private = "synthetic-private-response"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

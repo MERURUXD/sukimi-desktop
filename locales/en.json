@@ -596,6 +596,7 @@
   "errorAuthHTTPStatus": "Server authentication failed (HTTP {status}).",
   "errorAuthResponse": "Server authentication failed.",
   "errorFileTooLarge": "The file from the server is larger than 64 MB and wasn’t loaded.",
+  "errorResponseTooLarge": "The reply from the server is larger than 64 MB and wasn’t loaded.",
   "errorImageTooLarge": "The image is larger than 64 megapixels and can’t be shown.",
   "errorInvalidResponse": "Unrecognized data format.",
   "errorNetworkTimeout": "Request timed out. Try again later.",

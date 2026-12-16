@@ -1,7 +1,9 @@
 package shiki_test
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -66,5 +68,24 @@ func TestStalledResponseTimesOut(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("卡住的响应没有超时")
+	}
+}
+
+// 异常或恶意的服务端回一个超大的 JSON：client 包会把它整个解码进内存，响应体得在上限处截住。
+func TestProbeStopsAtResponseLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"Shiki","instanceId":"synthetic","apiLevel":12,"version":"`)
+		chunk := bytes.Repeat([]byte("a"), 1<<20)
+		for range backend.MaxResponseBytes>>20 + 1 {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
+		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
 	}
 }

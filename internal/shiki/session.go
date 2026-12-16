@@ -44,7 +44,7 @@ func newHTTP() *http.Client {
 	}}
 }
 
-// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开。
+// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开；响应体限在 backend.MaxResponseBytes。
 type deadlines struct{ next http.RoundTripper }
 
 func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -57,7 +57,8 @@ func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, err
 	}
-	resp.Body = &cancelBody{resp.Body, cancel}
+	// client 包把 JSON 回复整个解码进内存：普通响应限在 backend.MaxResponseBytes，异常或恶意的服务端回几个 GB 也读不进来
+	resp.Body = &cancelBody{backend.LimitBody(resp.Body), cancel}
 	return resp, nil
 }
 
@@ -104,7 +105,8 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	var ne net.Error
 	var ce *client.Error
 	switch {
-	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil:
+	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil || errors.Is(err, backend.ErrResponseTooLarge):
+		// 回了超大响应的也照实报，不当成「不是 Shiki」再按 Suwayomi 试一遍
 		return backend.ServerInfo{}, err
 	case errors.As(err, &ce) && (ce.Status >= 500 || ce.Status == http.StatusTooManyRequests):
 		// 服务端（或它前面的反代）这会儿答不上来，换 Suwayomi 再问只会把原因盖成认证错误。

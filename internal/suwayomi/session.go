@@ -72,7 +72,7 @@ func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, on
 		auth:   auth,
 		store:  store,
 		http:   hc,
-		anon:   graphql.NewClient(base+"/api/graphql", hc),
+		anon:   graphql.NewClient(base+"/api/graphql", bearer{hc, ""}),
 		now:    time.Now,
 		signal: onSignedOut,
 	}
@@ -96,7 +96,7 @@ func sameOriginURL(a, b *url.URL) bool {
 
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
-	c := graphql.NewClient(base+"/api/graphql", serverHTTPClient(15*time.Second))
+	c := graphql.NewClient(base+"/api/graphql", bearer{serverHTTPClient(15 * time.Second), ""})
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
@@ -394,11 +394,18 @@ type bearer struct {
 	token string
 }
 
+// Do 带上令牌（为空时不带）发请求，响应体限在 backend.MaxResponseBytes：
+// genqlient 把 JSON 回复整个解码进内存，异常或恶意的服务端回几个 GB 也会照读。
 func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	if b.token != "" {
 		r.Header.Set("Authorization", "Bearer "+b.token)
 	}
-	return b.c.Do(r)
+	res, err := b.c.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	res.Body = backend.LimitBody(res.Body)
+	return res, nil
 }
 
 // Suwayomi 会在 HTTP 200 中以 GraphQL Unauthorized 错误返回鉴权失效。
