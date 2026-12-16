@@ -663,9 +663,13 @@ func (a *app) detailBackdrop(h float32) {
 						} else {
 							d.flowAt = time.Time{}
 						}
+						in := detailBackdropEntryAlpha(d.opened, now, reduce)
+						if in < 1 {
+							p.AnimationFrame()
+						}
 						frame := flowFrame{
 							time:  float32(d.flowTime),
-							alpha: alpha,
+							alpha: alpha * in,
 							fade:  detailFlowFade(t),
 						}
 						paintFlow(p, rect, &d.flow, d.m.palette, frame)
@@ -680,7 +684,9 @@ func (a *app) detailBackdrop(h float32) {
 					})
 				})
 				ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
+					// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
 					in := ui.Box().Style(fill)
+					rise(in, d.opened, 0, 0)
 					in.Children(func() {
 						ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
 							style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),

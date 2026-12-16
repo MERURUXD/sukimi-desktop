@@ -49,6 +49,23 @@ func TestDetailFocusProgressIsDirectionIndependent(t *testing.T) {
 	}
 }
 
+func TestDetailBackdropFadesWithOriginalEntry(t *testing.T) {
+	start := time.Unix(100, 0)
+	if got := detailBackdropEntryAlpha(start, start, false); got != 0 {
+		t.Fatalf("详情背景应从透明开始：%v", got)
+	}
+	mid := detailBackdropEntryAlpha(start, start.Add(riseDuration/2), false)
+	if mid <= 0 || mid >= 1 {
+		t.Fatalf("详情背景应在原入场时长内淡入：%v", mid)
+	}
+	if got := detailBackdropEntryAlpha(start, start.Add(riseDuration), false); got != 1 {
+		t.Fatalf("详情背景入场结束后应完全显示：%v", got)
+	}
+	if got := detailBackdropEntryAlpha(start, start, true); got != 1 {
+		t.Fatalf("减少动画时详情背景应直接显示：%v", got)
+	}
+}
+
 func TestDetailFlowFadeCoversFullHeight(t *testing.T) {
 	fade := detailFlowFade(&ui.Theme{Background: style.Hex("#efefef")})
 	if fade.end != 1 {

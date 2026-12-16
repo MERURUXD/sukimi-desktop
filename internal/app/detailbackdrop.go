@@ -90,6 +90,17 @@ func (a *app) detailOpenedAt(d *detail, now time.Time) time.Time {
 	return now
 }
 
+func detailBackdropEntryAlpha(opened, now time.Time, reduce bool) float32 {
+	if opened.IsZero() || reduce {
+		return 1
+	}
+	k := float32(now.Sub(opened)) / float32(riseDuration)
+	if k >= 1 {
+		return 1
+	}
+	return flightEase(max(k, 0))
+}
+
 func (x *detailFocusTransition) progress(now time.Time) float32 {
 	if x.start.IsZero() {
 		return 0
