@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
@@ -37,6 +38,9 @@ type counted struct {
 	paths []string
 	// tracked 是每次问追踪列表时带的条目号
 	tracked [][]string
+	// stall 不为 nil 时，转发到这个路径的请求先等它关上（或请求被取消）
+	stall     chan struct{}
+	stallPath string
 }
 
 func (c *counted) take() []string {
@@ -61,7 +65,18 @@ func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 		if r.URL.Path == "/api/v1/tracks" {
 			c.tracked = append(c.tracked, r.URL.Query()["manga"])
 		}
+		stall := c.stall
+		if r.URL.Path != c.stallPath {
+			stall = nil
+		}
 		c.mu.Unlock()
+		if stall != nil {
+			select {
+			case <-stall:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(ts.Close)
@@ -250,5 +265,50 @@ func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 				t.Fatalf("问了这一批以外的作品成员 %s：%v", m, c.tracked)
 			}
 		}
+	}
+}
+
+// 整库的作品表在单个请求的时限内没回来：退回逐部问，结果与逐部问作品一样，不整批报错。
+func TestTrackedMangasFallsBackWhenLibraryWorksTimesOut(t *testing.T) {
+	const favorites = 12
+	backup := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}
+	for i := range favorites {
+		name := strconv.Itoa(i)
+		m := shikitest.Manga{Source: 4242, URL: "/t/" + name, Title: "条目" + name, Favorite: true,
+			Chapters: []shikitest.Chapter{{URL: "/t/" + name + "/1", Name: "第 1 话", ChapterNumber: 1}}}
+		if i == 0 {
+			m.Unknown = anilistEntry(300)
+		}
+		backup.Manga = append(backup.Manga, m)
+	}
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), backup)
+	refs := make([]api.MihonManga, len(backup.Manga))
+	for i, m := range backup.Manga {
+		refs[i] = api.MihonManga{Source: m.Source, URL: m.URL}
+	}
+	ids64, err := s.Admin().ResolveManga(ctx, refs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(i int) int { return int(ids64[i]) }
+	c, se := countedLogin(t, s)
+	// 0 绑过，和 1 同一作品：1 自己没绑，靠作品算追踪中
+	if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: id(0), MangaIDs: []int{id(0), id(1)}}); err != nil {
+		t.Fatal(err)
+	}
+	var batch []int
+	for i := 1; i < favorites; i++ {
+		batch = append(batch, id(i))
+	}
+	stall := make(chan struct{})
+	t.Cleanup(func() { close(stall) })
+	c.mu.Lock()
+	c.stall, c.stallPath = stall, "/api/v1/library/works"
+	c.mu.Unlock()
+	t.Cleanup(sk.SetRequestTimeout(200 * time.Millisecond))
+	got, err := se.TrackedMangas(ctx, batch)
+	if err != nil || !slices.Equal(got, []int{id(1)}) {
+		t.Fatalf("作品表超时后追踪中的 %v，%v；应退回逐部问得到 [%d]", got, err, id(1))
 	}
 }

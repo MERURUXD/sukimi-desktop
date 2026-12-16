@@ -136,7 +136,12 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 	}
 	if len(manga) >= workLookupLibraryMin {
 		lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
-		if err != nil {
+		switch {
+		case err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
+			// 整库的作品表只是省请求的捷径：大书库在单个请求的时限内没传完时，退回下面逐部问，
+			// 不让选中的条目因此推不了进度
+			lib = api.WorkLibrary{}
+		case err != nil:
 			return nil, err
 		}
 		for _, e := range lib.Entries {
