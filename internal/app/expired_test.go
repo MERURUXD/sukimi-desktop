@@ -16,18 +16,18 @@ func TestExpiredLoginNotifiesWhenHidden(t *testing.T) {
 		h.a.shell.visible = func() bool { return !hidden }
 		h.a.shell.notify = func(id, title, _ string, _ []byte) { got = append(got, notice{id, title}) }
 		h.connect()
-		h.until("登录页", func() bool { return h.a.screen == screenLogin })
+		h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 		h.login(apitest.Password)
-		h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 		h.fake.RevokeRefresh()
 		h.fake.ExpireAll()
 		h.a.loadLibrary()
-		h.until("回到登录页", func() bool { return h.tt.HasText(zh.AuthExpired()) })
+		h.until("return to sign-in", func() bool { return h.tt.HasText(zh.AuthExpired()) })
 		switch {
 		case hidden && (len(got) != 1 || got[0].id != noticeExpired):
-			t.Errorf("窗口藏着时应发一条登录过期通知：%v", got)
+			t.Errorf("Expected one expired sign-in notification with the window hidden: %v", got)
 		case !hidden && len(got) != 0:
-			t.Errorf("窗口开着也发了通知：%v", got)
+			t.Errorf("An expired sign-in notification was sent with the window visible: %v", got)
 		}
 	}
 }

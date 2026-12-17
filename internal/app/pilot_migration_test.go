@@ -56,7 +56,7 @@ func TestPilotMigrationSheet(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；screen=%v migSheet=%v texts=%q",
+				t.Fatalf("timed out waiting for %s; screen=%v migSheet=%v texts=%q",
 					what, a.screen, a.migSheet != nil, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -64,17 +64,17 @@ func TestPilotMigrationSheet(t *testing.T) {
 	}
 
 	a.start()
-	until("进入主界面", func() bool {
+	until("main window opened", func() bool {
 		return a.screen == screenMain && a.libraryLoaded && a.mangaByID(1) != nil
 	})
 
 	act(func() { a.openMigration(a.mangaByID(1)) })()
-	until("迁移面板", func() bool {
+	until("migration panel", func() bool {
 		return a.migSheet != nil && a.migSheet.open &&
 			tt.HasText(m.MigrationUiTitle()) &&
 			(tt.HasText(m.MigrationUiIncludeLanguages()) || a.migrationSearch != nil)
 	})
-	until("候选搜索结束", func() bool {
+	until("candidate search completed", func() bool {
 		s := a.migrationSearch
 		if s == nil || s.srcState.loading {
 			return false

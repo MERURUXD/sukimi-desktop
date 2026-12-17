@@ -56,7 +56,7 @@ func shownColor(t *testing.T, h *harness, label string) color.RGBA {
 	h.tt.Frame()
 	el, ok := h.tt.Find(label)
 	if !ok {
-		t.Fatalf("找不到「%s」；界面文字 %q", label, h.tt.Texts())
+		t.Fatalf("Missing %s; UI text: %q", label, h.tt.Texts())
 	}
 	r, g, b, _ := h.tt.Image().At(int(el.X+el.W/2), int(el.Y+el.H/2)).RGBA()
 	return color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255}
@@ -77,27 +77,27 @@ func TestSplitWidePageFollowsReadingOrder(t *testing.T) {
 			h.a.cfg.Reading, h.a.cfg.ReaderSplit = dir, true
 			h.connect()
 			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-			h.until("阅读器", func() bool { return h.a.screen == screenReader })
-			h.until("宽页载入", func() bool { return h.a.reader.pages[1].image != nil })
+			h.until("reader", func() bool { return h.a.screen == screenReader })
+			h.until("wide page loaded", func() bool { return h.a.reader.pages[1].image != nil })
 			first, second := splitRight, splitLeft // 右到左先读右半
 			if dir == "ltr" {
 				first, second = second, first
 			}
 			h.tt.Key(0, ui.KeyPageDown)
-			h.until("第 2 页前半", func() bool { return h.tt.HasText("2 / 3") })
+			h.until("First half of page 2", func() bool { return h.tt.HasText("2 / 3") })
 			if got := shownColor(t, h, zh.ReaderPageFirstHalf(2)); !halfColorIs(got, first) {
-				t.Errorf("前半该是 %v，显示的是 %v", first, got)
+				t.Errorf("first half should be %v; got %v", first, got)
 			}
 			h.tt.Key(0, ui.KeyPageDown)
 			if got := shownColor(t, h, zh.ReaderPageSecondHalf(2)); !halfColorIs(got, second) {
-				t.Errorf("后半该是 %v，显示的是 %v", second, got)
+				t.Errorf("second half should be %v; got %v", second, got)
 			}
 			h.tt.Key(0, ui.KeyPageDown)
-			h.until("第 3 页", func() bool { return h.tt.HasText("3 / 3") })
+			h.until("page 3", func() bool { return h.tt.HasText("3 / 3") })
 			h.tt.Key(0, ui.KeyPageUp)
-			h.until("往回翻停在后半", func() bool { return h.tt.HasText("2 / 3") })
+			h.until("second half after paging back", func() bool { return h.tt.HasText("2 / 3") })
 			if _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); !ok {
-				t.Errorf("往回翻进宽页该停在后半；界面文字 %q", h.tt.Texts())
+				t.Errorf("paging back into a wide page should stop on its second half; visible text: %q", h.tt.Texts())
 			}
 		})
 	}
@@ -109,41 +109,41 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 	h.a.cfg.ReaderSplit = true
 	ch3 := apitest.ChapterID(2, 3)
 	h.read("第 3 话")
-	h.until("第 1 页", func() bool { return h.tt.HasText("1 / 3") })
+	h.until("page 1", func() bool { return h.tt.HasText("1 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("末页前半", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(3)); return ok })
+	h.until("first half of the last page", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(3)); return ok })
 	h.settle()
 	if h.fake.ChapterState(ch3).Read || h.a.reader.atEnd() {
-		t.Fatal("末页才看了前半就标了已读")
+		t.Fatal("the last page was marked read after seeing only its first half")
 	}
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("末页后半标已读", func() bool { return h.fake.ChapterState(ch3).Read })
+	h.until("last page to be marked read on its second half", func() bool { return h.fake.ChapterState(ch3).Read })
 	h.tt.Key(0, ui.KeyPageDown) // 到头进完成界面，页还停在后半
-	h.until("完成界面", func() bool { return h.a.reader.end != nil })
+	h.until("completion screen", func() bool { return h.a.reader.end != nil })
 	if r := h.a.reader; r.half != 1 || r.index != len(r.pages)-1 {
-		t.Errorf("进完成界面时页该停在末页后半：第 %d 页第 %d 半", r.index+1, r.half+1)
+		t.Errorf("entering completion should leave the reader on the second half of the last page; page %d, half %d", r.index+1, r.half+1)
 	}
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻回到末页后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); return ok && h.a.reader.end == nil })
+	h.until("back to the second half of the last page", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); return ok && h.a.reader.end == nil })
 }
 
 func TestSplitOnlyWhereItFits(t *testing.T) {
 	r := &reader{cfg: &config{ReaderSplit: true}, layout: layout{mode: "rtl", dir: "rtl"}, pages: []page{{orig: 1.6}, {orig: 0.7}, {}}}
 	if !r.splits(0) || r.splits(1) || r.splits(2) {
-		t.Error("单页时只拆已知的宽页")
+		t.Error("single-page mode should split only known wide pages")
 	}
 	r.twoUp = true
 	if r.splits(0) {
-		t.Error("双页时宽页本来就独占一屏，不拆")
+		t.Error("two-page mode should not split wide pages because they already take a whole screen")
 	}
 	r.twoUp, r.mode = false, "strip"
 	if r.splits(0) {
-		t.Error("无缝长条不拆")
+		t.Error("seamless strip mode should not split pages")
 	}
 	r.gap = true
 	if !r.splits(0) {
-		t.Error("留缝的长条要拆")
+		t.Error("strip mode with gaps should split wide pages")
 	}
 }
 
@@ -154,15 +154,15 @@ func TestSplitStripStacksHalves(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.PagedDir, h.a.cfg.ReaderSplit, h.a.cfg.ReaderGap = "strip", "ltr", true, true
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.until("wide page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.tt.Frame()
 	a, ok1 := h.tt.Find(zh.ReaderPageFirstHalf(1))
 	b, ok2 := h.tt.Find(zh.ReaderPageSecondHalf(1))
 	if !ok1 || !ok2 || b.Y <= a.Y {
-		t.Fatalf("两半该上下排：%v %v", a, b)
+		t.Fatalf("the two halves should stack vertically: %v %v", a, b)
 	}
 	if got := shownColor(t, h, zh.ReaderPageFirstHalf(1)); !halfColorIs(got, splitLeft) {
-		t.Errorf("左到右时长条也先读左半：%v", got)
+		t.Errorf("left-to-right strip mode should also show the left half first: %v", got)
 	}
 }
 
@@ -173,16 +173,16 @@ func TestSplitHalfFollowsChapterSwitch(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("首页前半", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(1)); return ok })
+	h.until("first half of the first page", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(1)); return ok })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("首页后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(1)); return ok })
+	h.until("second half of the first page", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(1)); return ok })
 	h.tt.Key(0, ui.KeyBracketRight)
-	h.until("下一话从前半看起", func() bool {
+	h.until("first half at the start of the next chapter", func() bool {
 		_, ok := h.tt.Find(zh.ReaderPageFirstHalf(1))
 		return ok && h.tt.HasText("第 2 话")
 	})
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻进上一话末页的后半", func() bool {
+	h.until("second half of the previous chapter's last page when paging back", func() bool {
 		_, ok := h.tt.Find(zh.ReaderPageSecondHalf(3))
 		return ok && h.tt.HasText("第 1 话")
 	})
@@ -211,12 +211,12 @@ func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	h.a.show(2)
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 3") })
+	h.until("page 2", func() bool { return h.tt.HasText("2 / 3") })
 	close(gate)
-	h.until("载完停在后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); return ok })
+	h.until("second half after loading", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); return ok })
 }
 
 // 长条里拆开的宽页滑出窗口释放了图，行高不变，后面的页不跟着挪
@@ -227,25 +227,25 @@ func TestSplitStripRowKeepsHeightWhenReleased(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderGap = "strip", true, true
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("载入", func() bool {
+	h.until("load", func() bool {
 		r := h.a.reader
 		return h.a.screen == screenReader && r.pages[0].image != nil && r.pages[1].image != nil
 	})
 	h.tt.Frame()
 	before, ok := h.tt.Find(zh.ReaderPage(2))
 	if !ok {
-		t.Fatalf("找不到第 2 页；界面文字 %q", h.tt.Texts())
+		t.Fatalf("could not find page 2; visible text: %q", h.tt.Texts())
 	}
 	h.a.reader.pages[0].image = nil
 	h.tt.Frame()
 	if after, _ := h.tt.Find(zh.ReaderPage(2)); after.Y != before.Y {
-		t.Errorf("释放第 1 页的图后第 2 页从 %v 挪到了 %v", before.Y, after.Y)
+		t.Errorf("releasing the page 1 image moved page 2 from %v to %v", before.Y, after.Y)
 	}
 }
 
 func TestSplitShots(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -253,7 +253,7 @@ func TestSplitShots(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "rtl", true
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
+	h.until("wide page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
 	h.tt.Key(0, ui.KeyPageDown)
 	saveShot(t, h, "split-paged.png")
 	h.a.setGap(true)

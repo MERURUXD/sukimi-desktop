@@ -25,7 +25,7 @@ func TestThrottled(t *testing.T) {
 	} {
 		after, ok := Throttled(c.err)
 		if ok != c.ok || after != c.after {
-			t.Errorf("%s：得到 %v %v，应为 %v %v", c.name, after, ok, c.after, c.ok)
+			t.Errorf("%s: got %v %v, want %v %v", c.name, after, ok, c.after, c.ok)
 		}
 	}
 }

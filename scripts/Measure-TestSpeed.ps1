@@ -899,7 +899,7 @@ function Test-AssertEqual {
         $script:SelfTestPassed++
     } else {
         $script:SelfTestFailed++
-        Write-Host ("FAIL  {0}：期望 [{1}]，实际 [{2}]" -f $Name, $Expected, $Actual)
+        Write-Host ("FAIL  {0}: expected [{1}], got [{2}]" -f $Name, $Expected, $Actual)
     }
 }
 
@@ -930,22 +930,22 @@ if ($SelfTest) {
     }
 
     # -- Get-Median --
-    Test-AssertEqual (Get-Median -Values $null) $null 'Get-Median：null 返回 null'
-    Test-AssertEqual (Get-Median -Values @()) $null 'Get-Median：空数组返回 null'
-    Test-AssertEqual (Get-Median -Values ([double[]]@(3, 1, 2))) 2 'Get-Median：奇数取中间'
-    Test-AssertEqual (Get-Median -Values ([double[]]@(4, 1, 3, 2))) 2.5 'Get-Median：偶数取平均'
-    Test-AssertEqual (Get-Median -Values ([double[]]@(1.2345, 2.3456))) 1.79 'Get-Median：保留 3 位'
-    Test-AssertEqual (Get-Median -Values ([double[]]@(1.1111, 2.2222, 3.3333))) 2.222 'Get-Median：单值也保留 3 位'
+    Test-AssertEqual (Get-Median -Values $null) $null 'Get-Median: null input returns null'
+    Test-AssertEqual (Get-Median -Values @()) $null 'Get-Median: empty input returns null'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(3, 1, 2))) 2 'Get-Median: odd count uses the middle value'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(4, 1, 3, 2))) 2.5 'Get-Median: even count averages the central pair'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(1.2345, 2.3456))) 1.79 'Get-Median: rounds to three decimals'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(1.1111, 2.2222, 3.3333))) 2.222 'Get-Median: rounds a single item as well'
 
     # -- Get-PerTestRatioMedian --
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline $null -Candidate @{ a = 1.0 }) $null 'perTest：baseline 为 null'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate $null) $null 'perTest：candidate 为 null'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{} -Candidate @{}) $null 'perTest：两边都空'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ b = 1.0 }) $null 'perTest：没有同名测试'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.19 } -Candidate @{ a = 0.19 }) $null 'perTest：都低于 0.2s 门槛'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.0 } -Candidate @{ a = 1.0 }) $null 'perTest：baseline 为 0 跳过'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ a = 1.5 }) 1.5 'perTest：单对同名测试'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0; b = 2.0 } -Candidate @{ a = 1.5; b = 1.0 }) 1.0 'perTest：多对取中位数'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline $null -Candidate @{ a = 1.0 }) $null 'perTest: baseline is null'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate $null) $null 'perTest: candidate is null'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{} -Candidate @{}) $null 'perTest: both inputs empty'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ b = 1.0 }) $null 'perTest: no test names in common'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.19 } -Candidate @{ a = 0.19 }) $null 'perTest: both timings are below 0.2s'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.0 } -Candidate @{ a = 1.0 }) $null 'perTest: skip a zero baseline'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ a = 1.5 }) 1.5 'perTest: one matching test'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0; b = 2.0 } -Candidate @{ a = 1.5; b = 1.0 }) 1.0 'perTest: median across matched tests'
 
     # -- 归因计数 --
     $baselineRounds = @(
@@ -957,32 +957,32 @@ if ($SelfTest) {
         @{ A = 1.2; B = 0.6; C = 0.4; D = 0.15; E = 0.0; G = 0.5; H = 0.1; I = 0.25 }
     )
     $breakdown = Get-PerTestBreakdown -BaselineRounds $baselineRounds -CandidateRounds $candidateRounds
-    Test-AssertEqual (($breakdown.matchedTests -join ',')) 'A,B,C' '归因：同名 matched 与序数排序'
-    Test-AssertEqual $breakdown.matchedCount 3 '归因：matched 计数'
-    Test-AssertEqual (($breakdown.candidateOnlyTests -join ',')) 'G' '归因：candidateOnly（低于 0.2s 与另一侧出现过的都不算）'
-    Test-AssertEqual $breakdown.candidateOnlyCount 1 '归因：candidateOnly 数量'
-    Test-AssertEqual $breakdown.candidateOnlySum 0.5 '归因：candidateOnly 合计'
-    Test-AssertEqual (($breakdown.baselineOnlyTests -join ',')) 'F' '归因：baselineOnly'
-    Test-AssertEqual $breakdown.baselineOnlyCount 1 '归因：baselineOnly 数量'
-    Test-AssertEqual $breakdown.baselineOnlySum 1.2 '归因：baselineOnly 合计'
+    Test-AssertEqual (($breakdown.matchedTests -join ',')) 'A,B,C' 'attribution: matched names in ordinal order'
+    Test-AssertEqual $breakdown.matchedCount 3 'attribution: matched count'
+    Test-AssertEqual (($breakdown.candidateOnlyTests -join ',')) 'G' 'attribution: candidateOnly excludes sub-0.2s and any baseline matches'
+    Test-AssertEqual $breakdown.candidateOnlyCount 1 'attribution: candidateOnly count'
+    Test-AssertEqual $breakdown.candidateOnlySum 0.5 'attribution: candidateOnly total'
+    Test-AssertEqual (($breakdown.baselineOnlyTests -join ',')) 'F' 'attribution: baselineOnly'
+    Test-AssertEqual $breakdown.baselineOnlyCount 1 'attribution: baselineOnly count'
+    Test-AssertEqual $breakdown.baselineOnlySum 1.2 'attribution: baselineOnly total'
 
     $emptyBreakdown = Get-PerTestBreakdown -BaselineRounds @() -CandidateRounds @()
-    Test-AssertEqual $emptyBreakdown.matchedCount 0 '归因：没有数据时计数为 0'
-    Test-AssertEqual $emptyBreakdown.candidateOnlySum $null '归因：没有数据时 sum 为 null'
+    Test-AssertEqual $emptyBreakdown.matchedCount 0 'attribution: count is zero without data'
+    Test-AssertEqual $emptyBreakdown.candidateOnlySum $null 'attribution: sum is null without data'
 
     # -- 归因门槛与 perTest 同向：较大者过 0.2s，不因 candidate 侧变小就丢样本 --
     # 2.0s 降到 0.19s 是典型的性能优化，必须仍然算同名（旧实现只按 candidate < 0.2 跳过，会把它弄丢）。
     $fastBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ X = 2.0; Y = 1.0 }) -CandidateRounds @(@{ X = 0.19; Y = 1.0 })
-    Test-AssertEqual (($fastBreakdown.matchedTests -join ',')) 'X,Y' '归因：baseline 2.0s / candidate 0.19s 仍进 matched'
-    Test-AssertEqual $fastBreakdown.matchedCount 2 '归因：大幅加速的名字不被当成消失'
-    Test-AssertEqual $fastBreakdown.candidateOnlyCount 0 '归因：同名测试不进 candidateOnly'
-    Test-AssertEqual $fastBreakdown.baselineOnlyCount 0 '归因：同名测试不进 baselineOnly'
-    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ X = 2.0; Y = 1.0 } -Candidate @{ X = 0.19; Y = 1.0 }) 0.548 '归因：同一组数据 perTest 也含 2.0s→0.19s 的名字'
+    Test-AssertEqual (($fastBreakdown.matchedTests -join ',')) 'X,Y' 'attribution: 2.0s baseline and 0.19s candidate still match'
+    Test-AssertEqual $fastBreakdown.matchedCount 2 'attribution: substantially faster tests are not marked missing'
+    Test-AssertEqual $fastBreakdown.candidateOnlyCount 0 'attribution: matched tests are excluded from candidateOnly'
+    Test-AssertEqual $fastBreakdown.baselineOnlyCount 0 'attribution: matched tests are excluded from baselineOnly'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ X = 2.0; Y = 1.0 } -Candidate @{ X = 0.19; Y = 1.0 }) 0.548 'attribution: perTest includes the 2.0s to 0.19s match'
 
     # 0.2s 精确边界：两边都是 0.2 进 matched；只在 candidate 的 0.2 进 candidateOnly。
     $edgeBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ B = 0.2 }) -CandidateRounds @(@{ B = 0.2; C = 0.2 })
-    Test-AssertEqual (($edgeBreakdown.matchedTests -join ',')) 'B' '归因：0.2s 边界计入 matched'
-    Test-AssertEqual (($edgeBreakdown.candidateOnlyTests -join ',')) 'C' '归因：0.2s 边界计入 candidateOnly'
+    Test-AssertEqual (($edgeBreakdown.matchedTests -join ',')) 'B' 'attribution: exact 0.2s boundary counts as matched'
+    Test-AssertEqual (($edgeBreakdown.candidateOnlyTests -join ',')) 'C' 'attribution: exact 0.2s boundary counts as candidateOnly'
 
     # 同一组数据走 A/B 层：perTest 与 matchedCount 都含 X，console 的「同名 N 个」不再少报。
     $fastAb = Get-AbLayerResult -CandidateRuns @((New-SelfTestRun -Run 1 -Seconds 10.0), (New-SelfTestRun -Run 2 -Seconds 10.0)) `
@@ -993,39 +993,39 @@ if ($SelfTest) {
             'baseline|quick|1'  = @{ X = 2.0; Y = 1.0 }
             'baseline|quick|2'  = @{ X = 2.0; Y = 1.0 }
         } -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 2
-    Test-AssertEqual $fastAb.perTestCandidateOverBaselineMedian 0.548 'A/B：perTest 含大幅加速的同名测试'
-    Test-AssertEqual $fastAb.matchedCount 2 'A/B：同名计数与 perTest 样本同向'
+    Test-AssertEqual $fastAb.perTestCandidateOverBaselineMedian 0.548 'A/B: perTest includes matching tests with large speedups'
+    Test-AssertEqual $fastAb.matchedCount 2 'A/B: matched count and perTest samples agree'
 
     # 两边同名但都低于 0.2s：两边都不算（与 perTest 跳过一致），不是「消失」也不是「新加」。
     $smallBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ S = 0.19 }) -CandidateRounds @(@{ S = 0.19 })
-    Test-AssertEqual ($smallBreakdown.matchedCount + $smallBreakdown.candidateOnlyCount + $smallBreakdown.baselineOnlyCount) 0 '归因：同名且都低于门槛两边都不算'
+    Test-AssertEqual ($smallBreakdown.matchedCount + $smallBreakdown.candidateOnlyCount + $smallBreakdown.baselineOnlyCount) 0 'attribution: a matched test below the threshold on both sides is excluded'
 
     # -- A/B 成功配对过滤与 withheld --
     $baseRuns = @(1..3 | ForEach-Object { New-SelfTestRun -Run $_ -Seconds 12.0 })
     $candRuns = @(1..3 | ForEach-Object { New-SelfTestRun -Run $_ -Seconds 10.0 })
     $ab = Get-AbLayerResult -CandidateRuns $candRuns -BaselineRuns $baseRuns -TimesByRun @{} `
         -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
-    Test-AssertEqual $ab.withheld $false 'A/B：3 个成功配对不出 withheld'
-    Test-AssertEqual $ab.validPairs 3 'A/B：全部成功时配对 3 轮'
-    Test-AssertEqual $ab.candidateMedianSeconds 10.0 'A/B：candidate 中位数'
-    Test-AssertEqual $ab.baselineMedianSeconds 12.0 'A/B：baseline 中位数'
-    Test-AssertEqual $ab.candidateOverBaselineMedian 0.833 'A/B：配对墙钟比中位数'
+    Test-AssertEqual $ab.withheld $false 'A/B: three successful pairs do not withhold results'
+    Test-AssertEqual $ab.validPairs 3 'A/B: all three successful pairs included'
+    Test-AssertEqual $ab.candidateMedianSeconds 10.0 'A/B: candidate median'
+    Test-AssertEqual $ab.baselineMedianSeconds 12.0 'A/B: baseline median'
+    Test-AssertEqual $ab.candidateOverBaselineMedian 0.833 'A/B: median paired wall-clock ratio'
 
     $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), $candRuns[2]) `
         -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
-    Test-AssertEqual $ab.withheld $false 'A/B：失败一轮后仍有 2 轮成功配对'
-    Test-AssertEqual $ab.validPairs 2 'A/B：status=FAIL 的轮被剔除'
+    Test-AssertEqual $ab.withheld $false 'A/B: two successful pairs remain after one failure'
+    Test-AssertEqual $ab.validPairs 2 'A/B: runs with FAIL status are excluded'
 
     $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'ok' -ExitCode 1), $candRuns[2]) `
         -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
-    Test-AssertEqual $ab.validPairs 2 'A/B：status=ok 但 exitCode 非 0 也被剔除'
+    Test-AssertEqual $ab.validPairs 2 'A/B: good status with nonzero exit code is still excluded'
 
     $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), (New-SelfTestRun -Run 3 -Seconds 10.0 -Status 'FAIL' -ExitCode 1)) `
         -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
-    Test-AssertEqual $ab.withheld $true 'A/B：成功配对 < 2 轮时 withheld'
-    Test-AssertEqual $ab.validPairs 1 'A/B：withheld 时记录成功配对数'
-    Test-AssertEqual $ab.candidateMedianSeconds $null 'A/B：withheld 时中位数置空'
-    Test-AssertTrue ($ab.reason -like '*少于 2 轮*') 'A/B：withheld 原因可读'
+    Test-AssertEqual $ab.withheld $true 'A/B: results withheld with fewer than two successful pairs'
+    Test-AssertEqual $ab.validPairs 1 'A/B: successful pair count recorded when results are withheld'
+    Test-AssertEqual $ab.candidateMedianSeconds $null 'A/B: median is null when results are withheld'
+    Test-AssertTrue ($ab.reason -like '*少于 2 轮*') 'A/B: readable reason for withholding results'
 
     $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), $candRuns[2]) `
         -BaselineRuns $baseRuns -TimesByRun @{
@@ -1037,33 +1037,33 @@ if ($SelfTest) {
             'baseline|quick|2'  = @{ t = 1.0; OnlyFailedBase = 7.0 }
             'baseline|quick|3'  = @{ t = 1.0 }
         } -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
-    Test-AssertEqual (@($ab.perTestRatiosByRound).Count) 2 'A/B：逐测试比只来自成功配对轮'
-    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian 2.0 'A/B：失败轮的 100 倍比不参与中位数'
-    Test-AssertEqual $ab.matchedCount 1 'A/B：归因只用成功配对轮'
-    Test-AssertEqual (@($ab.candidateOnlyTests).Count) 0 'A/B：失败轮独有的测试不进 candidateOnly'
-    Test-AssertEqual $ab.candidateOnlySum 0 'A/B：失败轮独有测试不计入 candidateOnlySum'
-    Test-AssertEqual (@($ab.baselineOnlyTests).Count) 0 'A/B：失败轮独有的 baseline 测试不进 baselineOnly'
-    Test-AssertEqual $ab.baselineOnlySum 0 'A/B：失败轮独有测试不计入 baselineOnlySum'
+    Test-AssertEqual (@($ab.perTestRatiosByRound).Count) 2 'A/B: per-test ratios use only successful pairs'
+    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian 2.0 'A/B: failed runs with a 100x ratio do not affect the median'
+    Test-AssertEqual $ab.matchedCount 1 'A/B: attribution uses only successful pairs'
+    Test-AssertEqual (@($ab.candidateOnlyTests).Count) 0 'A/B: tests unique to failed runs excluded from candidateOnly'
+    Test-AssertEqual $ab.candidateOnlySum 0 'A/B: tests unique to failed runs excluded from candidateOnlySum'
+    Test-AssertEqual (@($ab.baselineOnlyTests).Count) 0 'A/B: baseline tests unique to failed runs excluded from baselineOnly'
+    Test-AssertEqual $ab.baselineOnlySum 0 'A/B: baseline tests unique to failed runs excluded from baselineOnlySum'
 
     $ab = Get-AbLayerResult -CandidateRuns $candRuns -BaselineRuns $baseRuns -TimesByRun @{} `
         -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'race-subpkg' -Rounds 3
-    Test-AssertEqual $ab.withheld $false 'A/B：没有耗时表的层仍可出墙钟结论'
-    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian $null 'A/B：没有耗时表时 perTest 为 null'
-    Test-AssertEqual $ab.candidateOnlySum $null 'A/B：没有耗时表时归因 sum 为 null'
+    Test-AssertEqual $ab.withheld $false 'A/B: wall-clock results are available without timing tables'
+    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian $null 'A/B: perTest is null without a timing table'
+    Test-AssertEqual $ab.candidateOnlySum $null 'A/B: attribution sum is null without a timing table'
 
     # -- 未跟踪指纹 --
-    Test-AssertTrue (Test-MachinePath -Path '.zcode') '指纹：.zcode 是机器目录'
-    Test-AssertTrue (Test-MachinePath -Path '.zcode/agents/x') '指纹：.zcode/ 子路径是机器目录'
-    Test-AssertTrue (Test-MachinePath -Path 'temp/out.json') '指纹：temp/ 是机器目录'
-    Test-AssertTrue (-not (Test-MachinePath -Path 'a/.zcode')) '指纹：子目录里的 .zcode 不是根机器目录'
-    Test-AssertTrue (-not (Test-MachinePath -Path '.zcodex')) '指纹：前缀相同的其他目录不算机器目录'
+    Test-AssertTrue (Test-MachinePath -Path '.zcode') 'fingerprint: .zcode is machine-local'
+    Test-AssertTrue (Test-MachinePath -Path '.zcode/agents/x') 'fingerprint: .zcode/ children are machine-local'
+    Test-AssertTrue (Test-MachinePath -Path 'temp/out.json') 'fingerprint: temp/ is machine-local'
+    Test-AssertTrue (-not (Test-MachinePath -Path 'a/.zcode')) 'fingerprint: nested .zcode is not a root machine-local directory'
+    Test-AssertTrue (-not (Test-MachinePath -Path '.zcodex')) 'fingerprint: similar prefixes are not machine-local'
 
     $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("sukimi-measure-selftest-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     try {
         $gitExe = Get-Executable 'git'
         $init = Invoke-Native -FilePath $gitExe -Arguments @('-C', $tempRoot, 'init', '-q')
-        Test-AssertEqual $init.ExitCode 0 '指纹：临时仓库 git init'
+        Test-AssertEqual $init.ExitCode 0 'fingerprint: initialize a temporary Git repository'
         if ($init.ExitCode -eq 0) {
             New-Item -ItemType Directory -Path (Join-Path $tempRoot 'sub') -Force | Out-Null
             New-Item -ItemType Directory -Path (Join-Path $tempRoot '.zcode') -Force | Out-Null
@@ -1075,19 +1075,19 @@ if ($SelfTest) {
             [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot 'temp') 'output.json'), 'y', $utf8)
 
             $first = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
-            Test-AssertTrue ($null -ne $first) '指纹：能列出未跟踪文件'
+            Test-AssertTrue ($null -ne $first) 'fingerprint: untracked files can be listed'
             if ($null -ne $first) {
-                Test-AssertEqual ((@($first.entries | ForEach-Object { $_.path }) -join ',')) 'a.txt,b.txt,sub/c.txt' '指纹：按序数排序并排除机器目录'
+                Test-AssertEqual ((@($first.entries | ForEach-Object { $_.path }) -join ',')) 'a.txt,b.txt,sub/c.txt' 'fingerprint: ordinal sorting excludes machine-local directories'
                 $firstSha = [string]$first.sha256
-                Test-AssertTrue ($firstSha.Length -eq 64) '指纹：sha256 为 64 位'
+                Test-AssertTrue ($firstSha.Length -eq 64) 'fingerprint: SHA-256 has 64 digits'
                 $second = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
-                Test-AssertEqual ([string]$second.sha256) $firstSha '指纹：内容不变时稳定'
+                Test-AssertEqual ([string]$second.sha256) $firstSha 'fingerprint: unchanged content has a stable fingerprint'
                 [IO.File]::WriteAllText((Join-Path $tempRoot 'a.txt'), 'alpha2', $utf8)
                 $third = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
-                Test-AssertTrue ([string]$third.sha256 -ne $firstSha) '指纹：文件内容变化会改变指纹'
+                Test-AssertTrue ([string]$third.sha256 -ne $firstSha) 'fingerprint: changed file contents change the fingerprint'
                 [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot '.zcode') 'machine.txt'), 'changed', $utf8)
                 $fourth = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
-                Test-AssertEqual ([string]$fourth.sha256) ([string]$third.sha256) '指纹：机器目录变化不影响指纹'
+                Test-AssertEqual ([string]$fourth.sha256) ([string]$third.sha256) 'fingerprint: machine-local changes do not affect the fingerprint'
             }
         }
 
@@ -1098,7 +1098,7 @@ if ($SelfTest) {
         $gitRoot = Join-Path $tempRoot 'gitinfo-repo'
         New-Item -ItemType Directory -Path $gitRoot -Force | Out-Null
         $gitInit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'init', '-q')
-        Test-AssertEqual $gitInit.ExitCode 0 'Get-GitInfo：临时仓库 git init'
+        Test-AssertEqual $gitInit.ExitCode 0 'Get-GitInfo: initialize a temporary Git repository'
         if ($gitInit.ExitCode -eq 0) {
             # 不让本机全局 git 配置（换行、签名、钩子、身份）决定自测结果。
             foreach ($config in @(
@@ -1118,103 +1118,103 @@ if ($SelfTest) {
             [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot 'temp') 'out.json'), '{}', $utf8)
             [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt', 'sub/c.txt'))
             $firstCommit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'commit', '-q', '-m', 'first')
-            Test-AssertEqual $firstCommit.ExitCode 0 'Get-GitInfo：临时仓库首次提交'
+            Test-AssertEqual $firstCommit.ExitCode 0 'Get-GitInfo: initial commit created'
 
             $clean = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertTrue ($clean.commit.Length -ge 40) 'Get-GitInfo：记录 commit'
-            Test-AssertTrue (-not [string]::IsNullOrWhiteSpace($clean.branch)) 'Get-GitInfo：记录 branch'
-            Test-AssertEqual (([string]$clean.diffSha256).Length) 64 'Get-GitInfo：干净树的 diff 也有 64 位哈希'
-            Test-AssertEqual $clean.untrackedCount 0 'Get-GitInfo：干净树没有未跟踪文件（机器目录被排除）'
-            Test-AssertEqual (([string]$clean.fingerprint).Length) 64 'Get-GitInfo：合成指纹为 64 位'
+            Test-AssertTrue ($clean.commit.Length -ge 40) 'Get-GitInfo: record the commit'
+            Test-AssertTrue (-not [string]::IsNullOrWhiteSpace($clean.branch)) 'Get-GitInfo: record the branch'
+            Test-AssertEqual (([string]$clean.diffSha256).Length) 64 'Get-GitInfo: clean tree still has a 64-digit diff hash'
+            Test-AssertEqual $clean.untrackedCount 0 'Get-GitInfo: clean tree has no untracked files after machine-local exclusions'
+            Test-AssertEqual (([string]$clean.fingerprint).Length) 64 'Get-GitInfo: combined fingerprint has 64 digits'
 
             # 只暂存不留在工作区：普通 git diff 为空，diff HEAD 必须能看到。
             [IO.File]::WriteAllText((Join-Path $gitRoot 'a.txt'), 'alpha-staged', $utf8)
             [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt'))
             $plainDiff = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'diff')
-            Test-AssertEqual (([string]$plainDiff.StdOut).Trim()) '' 'Get-GitInfo：仅暂存时普通 git diff 为空（所以要用 diff HEAD）'
+            Test-AssertEqual (([string]$plainDiff.StdOut).Trim()) '' 'Get-GitInfo: git diff without HEAD skips staged-only changes'
             $staged = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertEqual ([string]$staged.commit) ([string]$clean.commit) 'Get-GitInfo：暂存改动不改 commit'
-            Test-AssertTrue ([string]$staged.diffSha256 -ne [string]$clean.diffSha256) 'Get-GitInfo：暂存改动进入 diff'
-            Test-AssertTrue ([string]$staged.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo：暂存改动改变 fingerprint'
+            Test-AssertEqual ([string]$staged.commit) ([string]$clean.commit) 'Get-GitInfo: staged changes do not change the commit'
+            Test-AssertTrue ([string]$staged.diffSha256 -ne [string]$clean.diffSha256) 'Get-GitInfo: staged changes appear in the diff'
+            Test-AssertTrue ([string]$staged.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo: staged changes alter the fingerprint'
 
             # 回到干净树，只改工作区、不暂存。
             [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'checkout', '-q', 'HEAD', '--', 'a.txt'))
             [IO.File]::WriteAllText((Join-Path $gitRoot 'a.txt'), 'alpha-unstaged', $utf8)
             $unstaged = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertEqual ([string]$unstaged.commit) ([string]$clean.commit) 'Get-GitInfo：未暂存改动不改 commit'
-            Test-AssertTrue ([string]$unstaged.diffSha256 -ne [string]$staged.diffSha256) 'Get-GitInfo：未暂存改动进入 diff'
-            Test-AssertTrue ([string]$unstaged.fingerprint -ne [string]$staged.fingerprint) 'Get-GitInfo：未暂存改动改变 fingerprint'
+            Test-AssertEqual ([string]$unstaged.commit) ([string]$clean.commit) 'Get-GitInfo: unstaged changes do not change the commit'
+            Test-AssertTrue ([string]$unstaged.diffSha256 -ne [string]$staged.diffSha256) 'Get-GitInfo: unstaged changes appear in the diff'
+            Test-AssertTrue ([string]$unstaged.fingerprint -ne [string]$staged.fingerprint) 'Get-GitInfo: unstaged changes alter the fingerprint'
 
             # 新增未跟踪文件：diff 不变，untracked 与 fingerprint 必须变。
             [IO.File]::WriteAllText((Join-Path $gitRoot 'new.txt'), 'delta', $utf8)
             $withUntracked = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertEqual $withUntracked.untrackedCount 1 'Get-GitInfo：新增未跟踪文件进 untracked'
-            Test-AssertEqual ((@($withUntracked.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo：untracked 列出路径'
-            Test-AssertTrue ([string]$withUntracked.fingerprint -ne [string]$unstaged.fingerprint) 'Get-GitInfo：新增未跟踪文件改变 fingerprint'
+            Test-AssertEqual $withUntracked.untrackedCount 1 'Get-GitInfo: newly untracked file is included'
+            Test-AssertEqual ((@($withUntracked.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo: untracked listing includes the path'
+            Test-AssertTrue ([string]$withUntracked.fingerprint -ne [string]$unstaged.fingerprint) 'Get-GitInfo: newly untracked file alters the fingerprint'
 
             # 修改已有未跟踪文件的内容：路径与数量不变，内容哈希与 fingerprint 必须变。
             # 没有这条，把内容哈希退化成路径/数量仍会通过自测。
             [IO.File]::WriteAllText((Join-Path $gitRoot 'new.txt'), 'delta-changed', $utf8)
             $untrackedEdited = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertEqual $untrackedEdited.untrackedCount 1 'Get-GitInfo：修改未跟踪文件内容不改数量'
-            Test-AssertEqual ((@($untrackedEdited.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo：修改未跟踪文件内容不改路径'
-            Test-AssertTrue ([string]$untrackedEdited.untrackedSha256 -ne [string]$withUntracked.untrackedSha256) 'Get-GitInfo：修改未跟踪文件内容改变 untrackedSha256'
-            Test-AssertTrue ([string]$untrackedEdited.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo：修改未跟踪文件内容改变 fingerprint'
+            Test-AssertEqual $untrackedEdited.untrackedCount 1 'Get-GitInfo: editing an untracked file does not change the count'
+            Test-AssertEqual ((@($untrackedEdited.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo: editing an untracked file does not change its path'
+            Test-AssertTrue ([string]$untrackedEdited.untrackedSha256 -ne [string]$withUntracked.untrackedSha256) 'Get-GitInfo: editing an untracked file changes untrackedSha256'
+            Test-AssertTrue ([string]$untrackedEdited.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo: editing an untracked file changes the fingerprint'
 
             # 提交后变回干净树：commit 与 fingerprint 都必须变。
             [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt', 'new.txt'))
             $secondCommit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'commit', '-q', '-m', 'second')
-            Test-AssertEqual $secondCommit.ExitCode 0 'Get-GitInfo：临时仓库第二次提交'
+            Test-AssertEqual $secondCommit.ExitCode 0 'Get-GitInfo: create a second commit in the temporary repository'
             $committed = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertTrue ([string]$committed.commit -ne [string]$clean.commit) 'Get-GitInfo：新 commit 改变 commit'
-            Test-AssertEqual $committed.untrackedCount 0 'Get-GitInfo：提交后未跟踪列表清空'
-            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo：新 commit 改变 fingerprint'
-            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo：不同 commit 的干净树指纹不同'
+            Test-AssertTrue ([string]$committed.commit -ne [string]$clean.commit) 'Get-GitInfo: a new commit changes the commit ID'
+            Test-AssertEqual $committed.untrackedCount 0 'Get-GitInfo: untracked list is empty after committing'
+            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo: a new commit changes the fingerprint'
+            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo: clean trees at different commits have distinct fingerprints'
 
             # 机器目录只在工作区里改：untracked 已排除，diff 与 fingerprint 都不能变。
             [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot '.zcode') 'state.txt'), 'machine-changed', $utf8)
             [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot 'temp') 'out.json'), '{"changed":true}', $utf8)
             $machine = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
-            Test-AssertEqual ([string]$machine.untrackedSha256) ([string]$committed.untrackedSha256) 'Get-GitInfo：机器目录变化不影响 untracked'
-            Test-AssertEqual ([string]$machine.diffSha256) ([string]$committed.diffSha256) 'Get-GitInfo：机器目录变化不影响 diff'
-            Test-AssertEqual ([string]$machine.fingerprint) ([string]$committed.fingerprint) 'Get-GitInfo：机器目录变化不影响 fingerprint'
-            Test-AssertEqual $machine.untrackedCount 0 'Get-GitInfo：机器目录不进 untracked'
+            Test-AssertEqual ([string]$machine.untrackedSha256) ([string]$committed.untrackedSha256) 'Get-GitInfo: machine-local changes do not affect untracked files'
+            Test-AssertEqual ([string]$machine.diffSha256) ([string]$committed.diffSha256) 'Get-GitInfo: machine-local changes do not affect the diff'
+            Test-AssertEqual ([string]$machine.fingerprint) ([string]$committed.fingerprint) 'Get-GitInfo: machine-local changes do not affect the fingerprint'
+            Test-AssertEqual $machine.untrackedCount 0 'Get-GitInfo: machine-local directories excluded from the untracked list'
         }
 
         # -- 耗时表快照：只解析一次，count / top 从 values 派生 --
         $timesFile = Join-Path $tempRoot 'times.json'
         [IO.File]::WriteAllText($timesFile, '{"b":1.5,"a":0.5,"c":2.5}', $utf8)
         $snapshot = Get-TestTimes -Path $timesFile
-        Test-AssertTrue ($null -ne $snapshot) '耗时表：能解析'
+        Test-AssertTrue ($null -ne $snapshot) 'timing table: parse successfully'
         if ($null -ne $snapshot) {
-            Test-AssertEqual $snapshot.count 3 '耗时表：count'
-            Test-AssertEqual $snapshot.sum 4.5 '耗时表：sum'
-            Test-AssertEqual ((@($snapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,b,a' '耗时表：top 按耗时降序'
-            Test-AssertEqual $snapshot.values.Count 3 '耗时表：values 与 count 一致'
+            Test-AssertEqual $snapshot.count 3 'timing table: count'
+            Test-AssertEqual $snapshot.sum 4.5 'timing table: sum'
+            Test-AssertEqual ((@($snapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,b,a' 'timing table: top results in descending duration order'
+            Test-AssertEqual $snapshot.values.Count 3 'timing table: values count matches the count field'
         }
         [IO.File]::WriteAllText($timesFile, '{"b":1.0,"a":1.0,"c":2.0}', $utf8)
         $tieSnapshot = Get-TestTimes -Path $timesFile
-        Test-AssertEqual ((@($tieSnapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,a,b' '耗时表：同耗时按名字次序数排序'
-        Test-AssertEqual (Get-TestTimes -Path (Join-Path $tempRoot 'missing-times.json')) $null '耗时表：文件不存在返回 null'
+        Test-AssertEqual ((@($tieSnapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,a,b' 'timing table: equal durations sorted by ordinal name'
+        Test-AssertEqual (Get-TestTimes -Path (Join-Path $tempRoot 'missing-times.json')) $null 'timing table: missing file returns null'
     } finally {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     $serial = Get-SerializableTimes -Snapshot ([ordered]@{ sum = 1.0; count = 2; top = @(); values = @{ a = 1.0 }; file = 'f'; lastWrite = 'l' })
-    Test-AssertEqual ((@($serial.Keys) -join ',')) 'sum,count,top,file,lastWrite' '序列化：字段投影与顶层 times 一致'
-    Test-AssertTrue (-not ($serial.Keys -contains 'values')) '序列化：values 被丢弃'
+    Test-AssertEqual ((@($serial.Keys) -join ',')) 'sum,count,top,file,lastWrite' 'serialization: projected fields match top-level times'
+    Test-AssertTrue (-not ($serial.Keys -contains 'values')) 'serialization: values are omitted'
     $entry = New-TimesRunEntry -Snapshot ([ordered]@{ sum = 1.0; count = 2; top = @(); values = @{ a = 1.0 }; file = 'f'; lastWrite = 'l' }) -Root 'r' -Layer 'quick' -Shard $null -Run 1
-    Test-AssertEqual ((@($entry.Keys) -join ',')) 'root,layer,shard,run,sum,count,top,file,lastWrite' 'timesRuns：身份字段 + times 投影'
-    Test-AssertTrue (-not ($entry.Keys -contains 'values')) 'timesRuns：不含 values'
+    Test-AssertEqual ((@($entry.Keys) -join ',')) 'root,layer,shard,run,sum,count,top,file,lastWrite' 'timesRuns: identity fields and projected timings'
+    Test-AssertTrue (-not ($entry.Keys -contains 'values')) 'timesRuns: values are omitted'
 
-    Test-AssertEqual ((@(Get-OutputTail -Text "a`n`nb`nc" -Lines 2) -join ',')) 'b,c' '输出末尾：跳过空行取末尾'
+    Test-AssertEqual ((@(Get-OutputTail -Text "a`n`nb`nc" -Lines 2) -join ',')) 'b,c' 'output tail: find the last nonempty line'
 
     Write-Host ''
     if ($script:SelfTestFailed -gt 0) {
-        Write-Host ("自测失败：{0} 项通过，{1} 项失败" -f $script:SelfTestPassed, $script:SelfTestFailed)
+        Write-Host ("Self-test failed: {0} passed, {1} failed" -f $script:SelfTestPassed, $script:SelfTestFailed)
         exit 1
     }
-    Write-Host ("自测通过：{0} 项" -f $script:SelfTestPassed)
+    Write-Host ("Self-test passed: {0} checks" -f $script:SelfTestPassed)
     exit 0
 }
 

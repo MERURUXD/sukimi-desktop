@@ -54,7 +54,7 @@ func TestPilotReader(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；界面文字 %q", what, tt.Texts())
+				t.Fatalf("Timed out waiting for %s; visible text: %q", what, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
@@ -64,7 +64,7 @@ func TestPilotReader(t *testing.T) {
 	}
 
 	a.start()
-	until("连上服务端", func() bool { return a.conn != nil })
+	until("connection to the server", func() bool { return a.conn != nil })
 	r, err := a.conn.MangaDetail(context.Background(), 1, false)
 	if err != nil {
 		t.Fatal(err)
@@ -73,33 +73,33 @@ func TestPilotReader(t *testing.T) {
 	d.fill(r)
 	a.screen = screenMain
 	a.openChapter(d, 0, "")
-	until("第 1 页", showing(1))
+	until("page 1", showing(1))
 	start := a.reader.index
 	box, _ := tt.Find(m.ReaderPage(start + 1))
 	if box.W <= 0 || box.H <= 0 || box.H > 600.5 {
-		t.Fatalf("页面框 %+v", box)
+		t.Fatalf("Page bounds: %+v", box)
 	}
 
 	tt.Key(0, ui.KeyRight)
-	until("方向键翻到第 2 页", showing(2))
+	until("arrow key turns to page 2", showing(2))
 	if showing(1)() {
-		t.Fatal("上一页还在")
+		t.Fatal("Previous page is still visible")
 	}
 	tt.Key(0, ui.KeyLeft)
-	until("方向键翻回第 1 页", showing(1))
+	until("arrow key returns to page 1", showing(1))
 	tt.Wheel(ui.Point{X: 400, Y: 300}, 0, 1, false, 0)
-	until("滚轮翻页", showing(2))
+	until("page turn with the mouse wheel", showing(2))
 
 	// 点击右侧区域：等过双击间隔才翻
 	tt.ClickAt(ui.Point{X: 760, Y: 300})
-	until("点击翻页", func() bool { tt.Advance(50 * time.Millisecond); return showing(3)() })
+	until("page turn with a click", func() bool { tt.Advance(50 * time.Millisecond); return showing(3)() })
 
 	fit, _ := tt.Find(m.ReaderPage(3))
 	tt.Pinch(ui.Point{X: 400, Y: 300}, 2)
 	tt.Frame()
 	zoomed, _ := tt.Find(m.ReaderPage(3))
 	if zoomed.W <= fit.W*1.5 {
-		t.Fatalf("捏合没有放大：%+v → %+v", fit, zoomed)
+		t.Fatalf("Pinch did not zoom in: %+v → %+v", fit, zoomed)
 	}
 	tt.Press(ui.Point{X: 400, Y: 300}, 0)
 	tt.MoveTo(ui.Point{X: 400, Y: 240})
@@ -107,14 +107,14 @@ func TestPilotReader(t *testing.T) {
 	tt.Frame()
 	panned, _ := tt.Find(m.ReaderPage(3))
 	if panned.Y >= zoomed.Y {
-		t.Fatalf("拖动没有平移：%+v → %+v", zoomed, panned)
+		t.Fatalf("Drag did not pan the page: %+v → %+v", zoomed, panned)
 	}
 	if a.reader.index != 2 {
-		t.Fatalf("拖动被当成翻页：%d", a.reader.index)
+		t.Fatalf("Drag was treated as a page turn: %d", a.reader.index)
 	}
 
 	tt.Key(0, ui.KeyEscape)
-	until("关闭阅读器", func() bool { return a.screen != screenReader })
+	until("reader closed", func() bool { return a.screen != screenReader })
 	pilotReports(t, tt)
 }
 
@@ -161,14 +161,14 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；界面文字 %q", what, tt.Texts())
+				t.Fatalf("Timed out waiting for %s; visible text: %q", what, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
 
 	a.start()
-	until("连上服务端", func() bool { return a.conn != nil })
+	until("connection to the server", func() bool { return a.conn != nil })
 	r, err := a.conn.MangaDetail(context.Background(), 1, false)
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	d.fill(r)
 	a.screen = screenMain
 	a.openChapter(d, 0, "")
-	until("第 1 页和顶底栏", func() bool {
+	until("page 1 and both reader bars", func() bool {
 		_, p1 := tt.Find(m.ReaderPage(1))
 		_, chBtn := tt.Find(m.ReaderChapters())
 		_, setBtn := tt.Find(m.ReaderSettings())
@@ -186,14 +186,14 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 
 	// 1. 底栏分段跳到第 4 页
 	tt.Click(m.ReaderJumpToPage(4))
-	until("跳到第 4 页", func() bool {
+	until("jump to page 4", func() bool {
 		_, ok := tt.Find(m.ReaderPage(4))
 		return ok && a.reader.index == 3
 	})
 
 	// 2. 顶栏页书签切换
 	tt.Click(m.DetailAddPageBookmark())
-	until("页书签已添加", func() bool {
+	until("page bookmark added", func() bool {
 		_, ok := tt.Find(m.DetailRemovePageBookmark())
 		return ok
 	})
@@ -203,14 +203,14 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	for range 25 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	until("设置面板打开", func() bool {
+	until("settings panel opened", func() bool {
 		_, ok := tt.Find(m.ReaderDoublePage())
 		return ok && a.reader.pop == popSettings
 	})
 	tt.Click(m.ReaderDoublePage())
 	tt.Frame()
 	if !a.reader.twoUp {
-		t.Fatal("开启双页未生效")
+		t.Fatal("Enabling two-page mode had no effect")
 	}
 	// 背景色块在「画面」栏，预加载步进器在「操作」栏
 	tt.Click(m.ReaderTabPicture())
@@ -218,7 +218,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
 	tt.Frame()
 	if a.cfg.readerBg() != "black" {
-		t.Fatalf("切换背景色块失败：got %q", a.cfg.readerBg())
+		t.Fatalf("Could not change the background swatch: got %q", a.cfg.readerBg())
 	}
 	tt.Click(m.ReaderTabControls())
 	tt.Frame()
@@ -226,14 +226,14 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	tt.Click(m.ReaderIncreasePreloadScreen())
 	tt.Frame()
 	if a.cfg.readerPreload() != beforePreload+1 {
-		t.Fatalf("预加载步进未生效：%d -> %d", beforePreload, a.cfg.readerPreload())
+		t.Fatalf("Preload stepper did not take effect: %d -> %d", beforePreload, a.cfg.readerPreload())
 	}
 	tt.Key(0, ui.KeyEscape)
 	for range 30 {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if a.reader.pop != popNone || a.screen != screenReader {
-		t.Fatalf("Esc 应只关闭设置弹层：pop=%v screen=%v", a.reader.pop, a.screen)
+		t.Fatalf("Esc should close only the settings popup: pop=%v screen=%v", a.reader.pop, a.screen)
 	}
 
 	// 4. 换话菜单切到另一话
@@ -243,18 +243,18 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		for range 25 {
 			tt.Advance(16 * time.Millisecond)
 		}
-		until("换话菜单打开", func() bool {
+		until("chapter picker opened", func() bool {
 			return a.reader.pop == popChapters
 		})
 		tt.Click(targetCh)
-		until("切到第 2 话", func() bool {
+		until("switch to chapter 2", func() bool {
 			return a.reader.chapterIndex(a.reader.index) == 1
 		})
 	}
 
 	// 5. 切到长条模式，校验渲染、滚轮滚动与 Ctrl/Cmd 滚轮调宽
 	tt.Click(m.ReaderStrip())
-	until("长条模式生效", func() bool {
+	until("long-strip mode takes effect", func() bool {
 		return a.reader.mode == "strip"
 	})
 	tt.Frame()
@@ -262,12 +262,12 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -1, false, zoomMods())
 	tt.Frame()
 	if a.reader.stripWidth <= w0 {
-		t.Fatalf("长条缩放未增大宽度：%v -> %v", w0, a.reader.stripWidth)
+		t.Fatalf("Zooming the strip did not increase its width: %v -> %v", w0, a.reader.stripWidth)
 	}
 	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 1200, true, 0)
 	tt.Frame()
 	if a.reader.list.state().Y() <= 0 {
-		t.Fatalf("长条列表未向下滚动：y=%v", a.reader.list.state().Y())
+		t.Fatalf("Strip list did not scroll down: y=%v", a.reader.list.state().Y())
 	}
 
 	// 6. 工具栏空闲自动收起，指针移到顶部边缘重新唤起
@@ -276,12 +276,12 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	tt.Advance(barIdle + 100*time.Millisecond)
 	tt.Frame()
 	if _, ok := tt.Find(m.ReaderSettings()); ok {
-		t.Fatal("空闲超过 barIdle 后工具栏未收起")
+		t.Fatal("Toolbar did not hide after barIdle elapsed")
 	}
 	tt.MoveTo(ui.Point{X: 600, Y: 20})
 	tt.Frame()
 	if _, ok := tt.Find(m.ReaderSettings()); !ok {
-		t.Fatal("指针移到顶部边缘未唤起工具栏")
+		t.Fatal("Moving the pointer to the top edge did not reveal the toolbar")
 	}
 
 	pilotReports(t, tt)

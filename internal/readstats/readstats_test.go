@@ -33,28 +33,28 @@ func TestCurrentAndStep(t *testing.T) {
 	b := book()
 	w := Current(Week, now, b.First())
 	if !w.Start.Equal(at(2026, 12, 7)) || !w.End.Equal(at(2026, 12, 14)) || w.Days() != 7 || w.Elapsed(now) != 4 {
-		t.Fatalf("本周 %v–%v，%d 天，过了 %d", w.Start, w.End, w.Days(), w.Elapsed(now))
+		t.Fatalf("Unexpected week range: %v to %v, %d days, %d elapsed", w.Start, w.End, w.Days(), w.Elapsed(now))
 	}
 	if w.HasNext(now) || !w.HasPrev(b.First()) {
-		t.Fatal("本周应能往前、不能往后")
+		t.Fatal("The current week should allow stepping back but not forward")
 	}
 	if p := w.Step(-1); !p.Start.Equal(at(2026, 11, 30)) || !p.HasNext(now) {
-		t.Fatalf("上周 %v", p.Start)
+		t.Fatalf("Unexpected previous week: %v", p.Start)
 	}
 	m := Current(Month, now, b.First())
 	if !m.Start.Equal(at(2026, 12, 1)) || m.Days() != 31 || m.Step(-1).Days() != 30 {
-		t.Fatalf("本月 %v，%d 天", m.Start, m.Days())
+		t.Fatalf("Unexpected current month: %v, %d days", m.Start, m.Days())
 	}
 	y := Current(Year, now, b.First())
 	if y.Step(-1).HasPrev(b.First()) {
-		t.Fatal("2025 年已是最早那年，不能再往前")
+		t.Fatal("2025 is the earliest year; stepping back should not be possible")
 	}
 	all := Current(All, now, b.First())
 	if !all.Start.Equal(at(2025, 1, 1)) || !all.End.Equal(at(2027, 1, 1)) || all.HasPrev(b.First()) || all.HasNext(now) {
-		t.Fatalf("全部 %v–%v", all.Start, all.End)
+		t.Fatalf("Unexpected all-time range: %v to %v", all.Start, all.End)
 	}
 	if empty := Current(All, now, time.Time{}); !empty.Start.Equal(at(2026, 1, 1)) || empty.HasPrev(time.Time{}) {
-		t.Fatalf("没有记录时的全部 %v", empty.Start)
+		t.Fatalf("Unexpected all-time range with no records: %v", empty.Start)
 	}
 }
 
@@ -63,32 +63,32 @@ func TestSummaryAndCompare(t *testing.T) {
 	m := Current(Month, now, b.First())
 	s := b.Summarize(m.Start, m.End)
 	if s.Duration != 195*time.Minute || s.Chapters != 10 || s.Pages != 200 || s.ReadDays != 4 || s.UntimedDays != 0 {
-		t.Fatalf("本月 %+v", s)
+		t.Fatalf("Unexpected summary for this month: %+v", s)
 	}
 	if s.PerChapter() != 195*time.Minute/10 || s.PerPage() != 195*time.Minute/200 {
-		t.Fatalf("速度 %v %v", s.PerChapter(), s.PerPage())
+		t.Fatalf("Unexpected reading rates: %v %v", s.PerChapter(), s.PerPage())
 	}
 	// 本月过了 10 天，比上月的前 10 天
 	from, to, ok := m.Compare(now)
 	if !ok || !from.Equal(at(2026, 11, 1)) || !to.Equal(at(2026, 11, 11)) {
-		t.Fatalf("比较 %v–%v", from, to)
+		t.Fatalf("Unexpected comparison range: %v to %v", from, to)
 	}
 	if p := b.Summarize(from, to); p.Duration != 50*time.Minute {
-		t.Fatalf("上月同期 %+v", p)
+		t.Fatalf("Unexpected summary for the same period last month: %+v", p)
 	}
 	// 过完的一段比前一整段
 	from, to, _ = m.Step(-1).Compare(now)
 	if !from.Equal(at(2026, 10, 1)) || !to.Equal(at(2026, 11, 1)) {
-		t.Fatalf("上月的比较 %v–%v", from, to)
+		t.Fatalf("Unexpected comparison range for last month: %v to %v", from, to)
 	}
 	// 只有读完的日子不算进速度
 	y := Current(Year, now, b.First()).Step(-1)
 	old := b.Summarize(y.Start, y.End)
 	if old.UntimedDays != 1 || old.Chapters != 4 || old.PerChapter() != 0 {
-		t.Fatalf("2025 年 %+v", old)
+		t.Fatalf("Unexpected summary for 2025: %+v", old)
 	}
 	if _, _, ok := Current(All, now, b.First()).Compare(now); ok {
-		t.Fatal("全部时间没有可比的")
+		t.Fatal("All time should have no comparison period")
 	}
 }
 
@@ -96,29 +96,29 @@ func TestBucketsAndStreaks(t *testing.T) {
 	b := book()
 	w := b.Buckets(Current(Week, now, b.First()), now)
 	if len(w) != 7 || w[1].Duration != 20*time.Minute || w[3].Chapters != 4 || w[3].Future || !w[4].Future {
-		t.Fatalf("本周柱子 %+v", w)
+		t.Fatalf("Unexpected chart bars for this week: %+v", w)
 	}
 	y := b.Buckets(Current(Year, now, b.First()), now)
 	if len(y) != 12 || y[10].Duration != 50*time.Minute || y[11].Duration != 195*time.Minute || y[11].ReadDays != 4 {
-		t.Fatalf("今年柱子 %+v", y)
+		t.Fatalf("Unexpected chart bars for this year: %+v", y)
 	}
 	all := b.Buckets(Current(All, now, b.First()), now)
 	if len(all) != 2 || all[0].UntimedDays != 1 || all[1].Chapters != 13 {
-		t.Fatalf("全部柱子 %+v", all)
+		t.Fatalf("Unexpected all-time chart bars: %+v", all)
 	}
 	if n := b.Streak(now); n != 3 {
-		t.Fatalf("连续 %d 天", n)
+		t.Fatalf("Unexpected streak length: %d days", n)
 	}
 	// 今天还没读时从昨天数起
 	if n := b.Streak(now.AddDate(0, 0, 1)); n != 3 {
-		t.Fatalf("隔天的连续 %d 天", n)
+		t.Fatalf("Unexpected streak length after a one-day interval: %d days", n)
 	}
 	if n := b.Streak(now.AddDate(0, 0, 2)); n != 0 {
-		t.Fatalf("断了两天还连续 %d 天", n)
+		t.Fatalf("A two-day break still counted as a streak of %d days", n)
 	}
 	m := Current(Month, now, b.First())
 	if n := b.Longest(m.Start, m.End); n != 3 {
-		t.Fatalf("本月最长 %d 天", n)
+		t.Fatalf("Unexpected longest streak for this month: %d days", n)
 	}
 }
 
@@ -135,20 +135,20 @@ func TestLevelsAndScale(t *testing.T) {
 		{Day{Duration: 3 * time.Hour}, 4},
 	} {
 		if got := Level(c.d); got != c.want {
-			t.Errorf("%+v 级别 %d，想要 %d", c.d, got, c.want)
+			t.Errorf("%+v: got level %d, want %d", c.d, got, c.want)
 		}
 	}
 	if LevelOf(time.Hour, time.Hour, false) != 4 || LevelOf(time.Minute, time.Hour, false) != 1 || LevelOf(0, time.Hour, true) != -1 || LevelOf(0, 0, false) != 0 {
-		t.Fatal("按月的级别不对")
+		t.Fatal("Incorrect level for monthly buckets")
 	}
 	for v, want := range map[float64]float64{0: 1, 0.5: 0.5, 3: 5, 7: 10, 12: 20, 100: 100, 260: 500} {
 		if got := NiceTop(v); got != want {
-			t.Errorf("NiceTop(%v) = %v，想要 %v", v, got, want)
+			t.Errorf("NiceTop(%v) = %v, want %v", v, got, want)
 		}
 	}
 	for v, want := range map[float64]float64{0: 60, 15: 20, 45: 60, 100: 120, 150: 180, 601: 660} {
 		if got := NiceMinutes(v); got != want {
-			t.Errorf("NiceMinutes(%v) = %v，想要 %v", v, got, want)
+			t.Errorf("NiceMinutes(%v) = %v, want %v", v, got, want)
 		}
 	}
 }

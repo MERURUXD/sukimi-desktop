@@ -37,7 +37,7 @@ func TestRegularGlassInkUsesLocalBackdrop(t *testing.T) {
 			} {
 				r, ok := tt.Find(tc.label)
 				if !ok {
-					t.Fatalf("找不到 %s", tc.label)
+					t.Fatalf("Could not find %s", tc.label)
 				}
 				requireInkPolarity(t, cropDIP(tt, 240, r.X, r.Y, r.W, r.H), tc.bg, tc.wantLight)
 			}
@@ -80,7 +80,7 @@ func TestRegularGlassInkDuringIconMotion(t *testing.T) {
 
 			r, ok := tt.Find("ink-motion")
 			if !ok {
-				t.Fatal("找不到动态图标")
+				t.Fatal("Could not find the animated icon")
 			}
 			crop := func() *image.RGBA {
 				return cropDIP(tt, 160, r.X, r.Y, r.W, r.H)
@@ -92,7 +92,7 @@ func TestRegularGlassInkDuringIconMotion(t *testing.T) {
 			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(120 * time.Millisecond)
 			if diffStrokes(rest, crop()) == 0 {
-				t.Fatal("图标未进入动画")
+				t.Fatal("The icon did not start animating")
 			}
 			requireInkPolarity(t, crop(), tc.bg, wantLight)
 			for _, step := range []time.Duration{80, 120, 200, 320} {
@@ -155,7 +155,7 @@ func TestGlassBarIconContrastAcrossStyles(t *testing.T) {
 
 						r, ok := tt.Find("glass-icon")
 						if !ok {
-							t.Fatal("找不到玻璃工具栏图标")
+							t.Fatal("Could not find the icon in the glass toolbar")
 						}
 						base := cropDIP(tt, 160, r.X, r.Y, r.W, r.H)
 						visible.Set(true)
@@ -172,7 +172,7 @@ func TestGlassBarIconContrastAcrossStyles(t *testing.T) {
 							}
 						}
 						if gap < 40 {
-							t.Fatalf("图标与玻璃底色只差 %d，无法辨认", gap)
+							t.Fatalf("The icon is indistinguishable from the glass background; contrast difference is only %d", gap)
 						}
 						corner := cornerMean(base)
 						wantLight := corner[0]+corner[1]+corner[2] < 3*128
@@ -210,7 +210,7 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 					t.Helper()
 					r, ok := tt.Find(key)
 					if !ok {
-						t.Fatalf("找不到 %s", key)
+						t.Fatalf("Could not find %s", key)
 					}
 					img := cropDIP(tt, 220, r.X, r.Y, r.W, r.H)
 					base := cornerMean(img)
@@ -229,13 +229,13 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 				}
 				primary, muted := deviation("ink-primary"), deviation("ink-muted")
 				if primary < 100 {
-					t.Errorf("主文字对比不足：%d", primary)
+					t.Errorf("Insufficient primary text contrast: %d", primary)
 				}
 				if muted < 60 {
-					t.Errorf("次文字对比不足：%d", muted)
+					t.Errorf("Insufficient secondary text contrast: %d", muted)
 				}
 				if primary-muted < 24 {
-					t.Errorf("主次文字被压成同一层：主 %d，次 %d", primary, muted)
+					t.Errorf("Primary and secondary text lost their contrast hierarchy: primary %d, secondary %d", primary, muted)
 				}
 			})
 		}
@@ -308,7 +308,7 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 					t.Helper()
 					r, ok := tt.Find("ink-" + key)
 					if !ok {
-						t.Fatalf("找不到 %s", key)
+						t.Fatalf("Could not find %s", key)
 					}
 					return cropDIP(tt, 220, r.X, r.Y, r.W, r.H)
 				}
@@ -331,7 +331,7 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 
 				idle, ok := tt.Find("ink-idle")
 				if !ok {
-					t.Fatal("找不到未选中书签")
+					t.Fatal("Could not find the unselected bookmark")
 				}
 				tt.MoveTo(ui.Point{X: idle.X + idle.W/2, Y: idle.Y + idle.H/2})
 				tt.Advance(24 * time.Millisecond)
@@ -351,7 +351,7 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 					}
 				}
 				if !animated {
-					t.Fatal("悬停后图标没有进入动画")
+					t.Fatal("The icon did not start animating after hover")
 				}
 
 				other, otherLight := uint8(232), false
@@ -403,7 +403,7 @@ func TestRegularGlassGlyphMixedBackdrop(t *testing.T) {
 			for _, key := range []string{"mixed-dark", "mixed-light"} {
 				r, ok := tt.Find(key)
 				if !ok {
-					t.Fatalf("找不到 %s", key)
+					t.Fatalf("Could not find %s", key)
 				}
 				samples = append(samples, sample{base: cropDIP(tt, 240, r.X, r.Y, r.W, r.H)})
 			}
@@ -449,7 +449,7 @@ func TestRegularGlassGlyphAccessibilityFallback(t *testing.T) {
 					tt.Frame()
 					r, ok := tt.Find("fallback-icon")
 					if !ok {
-						t.Fatal("找不到辅助功能回退图标")
+						t.Fatal("Could not find the accessibility fallback icon")
 					}
 					base := cropDIP(tt, 180, r.X, r.Y, r.W, r.H)
 					visible.Set(true)
@@ -489,7 +489,7 @@ func TestReaderIconsUseSharedMotionAndInk(t *testing.T) {
 			stack = append(stack, node)
 			call, ok := node.(*ast.CallExpr)
 			if ok && isUIconCall(call) && !insideGlyphSnapshot(stack) {
-				t.Errorf("%s 仍在直接绘制 ui.Icon；阅读器操作图标须走 barGlyph、glassGlyph 或 animIcon，morph 快照除外", fset.Position(call.Pos()))
+				t.Errorf("%s still draws ui.Icon directly; reader action icons must use barGlyph, glassGlyph, or animIcon except for morph snapshots", fset.Position(call.Pos()))
 			}
 			return true
 		})
@@ -538,10 +538,10 @@ func requireInkPolarity(t *testing.T, img *image.RGBA, bg uint8, wantLight bool)
 	t.Helper()
 	lo, hi := inkRange(img, bg)
 	if wantLight && hi < 180 {
-		t.Fatalf("深色背景上的墨色不够浅：最亮 %d", hi)
+		t.Fatalf("Ink is not light enough on the dark background: brightest value %d", hi)
 	}
 	if !wantLight && lo > 90 {
-		t.Fatalf("浅色背景上的墨色不够深：最暗 %d", lo)
+		t.Fatalf("Ink is not dark enough on the light background: darkest value %d", lo)
 	}
 	for i := 0; i < len(img.Pix); i += 4 {
 		if img.Pix[i+3] < 32 {
@@ -549,7 +549,7 @@ func requireInkPolarity(t *testing.T, img *image.RGBA, bg uint8, wantLight bool)
 		}
 		v := int(img.Pix[i])
 		if wantLight && v < int(bg)-4 || !wantLight && v > int(bg)+4 {
-			t.Fatalf("墨色在动画或背景切换中残留了反方向颜色：背景 %d，像素 %d", bg, v)
+			t.Fatalf("Opposite-polarity ink remained during animation or a background change: background %d, pixel %d", bg, v)
 		}
 	}
 }
@@ -576,10 +576,10 @@ func requireInkScore(t *testing.T, score int, wantLight bool, label string) {
 	t.Helper()
 	const threshold = 200
 	if wantLight && score < threshold {
-		t.Fatalf("%s 在深色玻璃上没有稳定转为浅墨：%d", label, score)
+		t.Fatalf("%s did not settle on light ink over dark glass: %d", label, score)
 	}
 	if !wantLight && score > -threshold {
-		t.Fatalf("%s 在浅色玻璃上没有稳定转为深墨：%d", label, score)
+		t.Fatalf("%s did not settle on dark ink over light glass: %d", label, score)
 	}
 }
 

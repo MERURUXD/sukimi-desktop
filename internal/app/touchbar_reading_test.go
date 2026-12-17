@@ -31,7 +31,7 @@ func TestHomeTouchBarContinueAndPrivacy(t *testing.T) {
 		b := build()
 		for _, c := range b.controls {
 			if c.Kind == "progress" || strings.Contains(c.Label, "星河") || strings.Contains(c.Label, "山海") || c.Label == zh.CommonContinueReading() {
-				t.Fatalf("不应显示继续阅读：%+v", c)
+				t.Fatalf("Continue Reading should not be visible: %+v", c)
 			}
 		}
 	}
@@ -40,7 +40,7 @@ func TestHomeTouchBarContinueAndPrivacy(t *testing.T) {
 	b := build()
 	i := barControlIndex(t, b, "山海 · 雨夜")
 	if c := b.controls[i]; c.Kind != "progress" || c.Current != 5 || c.Total != 12 {
-		t.Fatalf("阅读进度错误：%+v", c)
+		t.Fatalf("incorrect reading progress: %+v", c)
 	}
 	b.actions[barControlIndex(t, b, "›")](0)
 	barControlIndex(t, build(), "星河 · 雨夜")
@@ -82,22 +82,22 @@ func TestDetailTouchBarTrackAndSources(t *testing.T) {
 	a.detailTouchBar(b, d)
 	i := barControlIndex(t, b, "夕照")
 	if c := b.controls[i]; c.Kind != "track" || c.Current != 1 || c.Total != 2 || !strings.Contains(c.Labels[0], "晨光") {
-		t.Fatalf("章节轨道错误：%+v", c)
+		t.Fatalf("incorrect chapter track: %+v", c)
 	}
 	b.actions[i](1)
 	if row != 5 || a.barChapterID != 12 || a.reader != nil || d.chapters[1].read {
-		t.Fatalf("松手应只定位到第 5 行，实际行 %d，章节 %d", row, a.barChapterID)
+		t.Fatalf("release should only jump to row 5; got row %d, chapter %d", row, a.barChapterID)
 	}
 	b.actions[i](-1)
 	b.actions[i](2)
 	if row != 5 || a.barChapterID != 12 {
-		t.Fatal("越界位置改变了定位")
+		t.Fatal("an out-of-bounds position changed the location")
 	}
 	child := &browseBar{}
 	b.panels[barControlIndex(t, b, zh.DetailChapterSources())](child)
 	child.actions[barControlIndex(t, child, "乙社")](0)
 	if d.work.view != 2 || a.barChapterID != 0 {
-		t.Fatal("切换来源未清空章节定位")
+		t.Fatal("switching sources did not clear the chapter position")
 	}
 	d.view = nil
 	b = &browseBar{}
@@ -118,7 +118,7 @@ func TestDetailTouchBarPickVisibleChapters(t *testing.T) {
 	click(zh.DetailSelect())
 	click(zh.DetailSelectAll())
 	if len(d.picked) != 2 || !d.picked[12] || !d.picked[13] {
-		t.Fatalf("全选范围错误：%v", d.picked)
+		t.Fatalf("incorrect Select All range: %v", d.picked)
 	}
 	b := &browseBar{}
 	a.detailTouchBar(b, d)
@@ -127,10 +127,10 @@ func TestDetailTouchBarPickVisibleChapters(t *testing.T) {
 	barControlIndex(t, b, zh.DetailDownload())
 	click(zh.DetailSelectNone())
 	if len(d.picked) != 0 {
-		t.Fatal("取消全选未清空已选章节")
+		t.Fatal("clearing Select All did not clear selected chapters")
 	}
 	click(zh.DetailExitSelect())
 	if d.picking {
-		t.Fatal("未退出多选")
+		t.Fatal("did not exit selection mode")
 	}
 }

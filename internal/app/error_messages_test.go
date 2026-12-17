@@ -35,20 +35,20 @@ func TestKOReaderRejectionAndSyncStatusUseCurrentLanguage(t *testing.T) {
 	h.a.syncBackend = rejectedKoSyncBackend{fake}
 	h.tt = newTester(h.a.syncSettingsView)
 	h.tt.SetLocale("en")
-	h.until("同步失败状态", func() bool {
+	h.until("sync failure status", func() bool {
 		return h.tt.HasText("Last sync failed: Sync failed. Try again later.")
 	})
 	s := h.a.syncView
 	s.koAddr, s.koUser, s.koPass = "https://ko.example.test", "fictional", "test-credential"
 	h.a.connectKoSync()
-	h.until("KOReader 拒绝", func() bool {
+	h.until("KOReader rejection", func() bool {
 		return h.tt.HasText("Could not connect: The server did not connect.")
 	})
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Frame()
 	m := locales.In("zh-Hans")
 	if !h.tt.HasText(m.SettingsKOConnectFailed(m.SettingsKOServerNotConnected())) || !h.tt.HasText("上次同步失败：同步失败，请稍后重试") {
-		t.Fatalf("切换语言后，已显示的同步提示没有更新：%q", h.tt.Texts())
+		t.Fatalf("visible sync notice did not update after the locale change: %q", h.tt.Texts())
 	}
 }
 
@@ -64,16 +64,16 @@ func TestTrackingListFailureUsesCurrentLanguage(t *testing.T) {
 	})
 	h.tt = newTester(h.a.trackingSettings)
 	h.tt.SetLocale("en")
-	h.until("追踪网站加载失败", func() bool { return h.a.trackingData().problem != nil })
+	h.until("tracker list load failure", func() bool { return h.a.trackingData().problem != nil })
 	h.tt.Frame()
 	want := "Could not load tracking services: The server returned no tracker list"
 	if !h.tt.HasText(want) || h.tt.HasText("Could not load trackers:") {
-		t.Fatalf("设置页重复包装了错误：%q", h.tt.Texts())
+		t.Fatalf("Settings wrapped the error twice: %q", h.tt.Texts())
 	}
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Frame()
 	if !h.tt.HasText("无法读取追踪服务：服务端未返回追踪网站列表") || h.tt.HasText(want) {
-		t.Fatalf("切换语言后，已显示的追踪错误没有更新：%q", h.tt.Texts())
+		t.Fatalf("visible tracker error did not update after the locale change: %q", h.tt.Texts())
 	}
 }
 
@@ -86,12 +86,12 @@ func TestAuthFormErrorFollowsLanguage(t *testing.T) {
 	tt.Frame()
 	en := locales.In("en").AuthCredentialsRequired()
 	if !tt.HasText(en) {
-		t.Fatalf("登录表单没有英文提示：%q", tt.Texts())
+		t.Fatalf("sign-in form is missing its English notice: %q", tt.Texts())
 	}
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	if !tt.HasText(locales.In("zh-Hans").AuthCredentialsRequired()) || tt.HasText(en) {
-		t.Fatalf("登录表单的现有提示没有随语言更新：%q", tt.Texts())
+		t.Fatalf("visible sign-in form notice did not update after the locale change: %q", tt.Texts())
 	}
 }
 
@@ -110,11 +110,11 @@ func TestAuthHTTPErrorOmitsResponseBody(t *testing.T) {
 	h.a.username, h.a.password = "fictional", "test-credential"
 	h.tt.SetLocale("en")
 	h.a.submitLogin()
-	h.until("登录服务端失败", func() bool {
+	h.until("server sign-in failure", func() bool {
 		return h.tt.HasText("Could not sign in: Server authentication failed (HTTP 502).")
 	})
 	if h.tt.HasText(private) {
-		t.Fatal("登录错误显示了原始响应")
+		t.Fatal("sign-in error displayed the raw response")
 	}
 }
 
@@ -129,7 +129,7 @@ func TestBangumiCompactRatingUsesPlural(t *testing.T) {
 		{1520, "1.5k ratings"},
 	} {
 		if got := ratingMeta(en, bangumi.Rating{Total: test.count}, false); got != test.want {
-			t.Errorf("评分人数 %d 显示为 %q，应为 %q", test.count, got, test.want)
+			t.Errorf("rating count %d displays as %q; want %q", test.count, got, test.want)
 		}
 	}
 }
@@ -151,12 +151,12 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := errorDetail(m, c.err); got != c.want {
-			t.Errorf("错误文案 = %q，应为 %q", got, c.want)
+			t.Errorf("error text = %q; want %q", got, c.want)
 		}
 	}
 	if !ctxTimedOut(fmt.Errorf("request: %w", context.DeadlineExceeded)) ||
 		ctxTimedOut(errors.New(context.DeadlineExceeded.Error())) {
-		t.Fatal("搜索超时应按错误链判断")
+		t.Fatal("search timeout should be recognized through the error chain")
 	}
 }
 
@@ -171,13 +171,13 @@ func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 	err := s.Restore(t.Context())
 	if !errors.Is(err, backend.ErrNoToken) {
-		t.Fatalf("没有续期令牌时应返回 ErrNoToken，实际 %v", err)
+		t.Fatalf("missing refresh token should return ErrNoToken; got %v", err)
 	}
 	if got, want := errorDetail(zh, err), zh.ErrorNoToken(); got != want {
-		t.Fatalf("文案 = %q，应为 %q", got, want)
+		t.Fatalf("message = %q; want %q", got, want)
 	}
 	if n := hits.Load(); n != 0 {
-		t.Fatalf("没有续期令牌时不该发出请求，实际 %d 次", n)
+		t.Fatalf("missing refresh token should not trigger a request; got %d requests", n)
 	}
 }
 
@@ -194,13 +194,13 @@ func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
 	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, store, nil)
 	err := s.Restore(t.Context())
 	if err == nil {
-		t.Fatal("续期 502 时 Restore 应报错")
+		t.Fatal("Restore should fail when token refresh returns 502")
 	}
 	if got, want := errorDetail(zh, err), zh.ErrorAuthHTTPStatus("502"); got != want {
-		t.Fatalf("续期 502 的文案 = %q，应为 %q", got, want)
+		t.Fatalf("token refresh 502 message = %q; want %q", got, want)
 	}
 	if saved, loadErr := store.Load(); loadErr != nil || saved != "fictional-refresh" {
-		t.Fatalf("服务端暂时故障时不该删掉续期令牌：%q，%v", saved, loadErr)
+		t.Fatalf("temporary server failure should not remove the refresh token: %q, %v", saved, loadErr)
 	}
 }
 
@@ -219,16 +219,16 @@ func TestBackupErrorKeepsSignInHint(t *testing.T) {
 	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, store, nil)
 	_, err := suwayomi.NewBackupClient(s).CreateBackup(t.Context(), nil)
 	if err == nil {
-		t.Fatal("没有续期令牌时备份请求仍成功")
+		t.Fatal("backup request succeeded without a refresh token")
 	}
 	if !errors.Is(err, backend.ErrNoToken) {
-		t.Fatalf("没有续期令牌时应保留 ErrNoToken，实际 %v", err)
+		t.Fatalf("missing refresh token should preserve ErrNoToken; got %v", err)
 	}
 	if got := backupErrorDetail(zh, err); got != zh.ErrorNoToken() {
-		t.Fatalf("备份把「没有登录令牌」降级成 %q，用户看不出要重新登录：%v", got, err)
+		t.Fatalf("backup replaced the missing-token error with %q, hiding the sign-in requirement: %v", got, err)
 	}
 	if hit.Load() == 0 {
-		t.Fatal("假服务端没被请求到，测试没有覆盖真实路径")
+		t.Fatal("fake server received no request; the test did not exercise the real path")
 	}
 }
 
@@ -279,11 +279,11 @@ func TestOversizeErrorResponseShowsOnlySizeMessage(t *testing.T) {
 	s := suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	_, err := s.Library(t.Context())
 	if !errors.Is(err, backend.ErrResponseTooLarge) {
-		t.Fatalf("过大的出错回复应报 ErrResponseTooLarge，得到 %v", err)
+		t.Fatalf("oversized error response should return ErrResponseTooLarge; got %v", err)
 	}
 	for _, m := range []locales.Messages{zh, locales.In("en")} {
 		if got, want := errorDetail(m, err), m.ErrorResponseTooLarge(); got != want {
-			t.Fatalf("文案 = %q，应为 %q", got, want)
+			t.Fatalf("message = %q; want %q", got, want)
 		}
 	}
 }
@@ -304,7 +304,7 @@ func TestLoginOversizeErrorResponseShowsSizeMessage(t *testing.T) {
 	err := s.Login(t.Context(), "synthetic-user", "synthetic-password")
 	for _, m := range []locales.Messages{zh, locales.In("en")} {
 		if got, want := errorDetail(m, err), m.ErrorResponseTooLarge(); got != want {
-			t.Fatalf("文案 = %q，应为 %q", got, want)
+			t.Fatalf("message = %q; want %q", got, want)
 		}
 	}
 }

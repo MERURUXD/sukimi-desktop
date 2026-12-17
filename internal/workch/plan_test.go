@@ -41,7 +41,7 @@ func (w *world) ref(name string) Ref {
 	w.t.Helper()
 	r, ok := w.refs[name]
 	if !ok {
-		w.t.Fatalf("没有章节 %q", name)
+		w.t.Fatalf("Chapter %q is missing", name)
 	}
 	return r
 }
@@ -95,7 +95,7 @@ func (w *world) walk(p Path) ([]string, Path, Next) {
 		}
 		p = p.Enter(w.u, n.Step)
 	}
-	w.t.Fatal("走了 500 步还没停")
+	w.t.Fatal("Walk did not stop after 500 steps")
 	return nil, p, Next{}
 }
 
@@ -111,7 +111,7 @@ func (w *world) pick(p Path, n Next, name string) Path {
 	w.t.Helper()
 	i := slices.IndexFunc(n.Candidates, func(s Step) bool { return w.names[s.Ref] == name })
 	if i < 0 {
-		w.t.Fatalf("候选 %s 里没有 %s", w.steps(n.Candidates), name)
+		w.t.Fatalf("Candidates %s do not include %s", w.steps(n.Candidates), name)
 	}
 	return p.Enter(w.u, n.Candidates[i])
 }
@@ -136,11 +136,11 @@ func TestPlanSingleSourceIsSourceOrder(t *testing.T) {
 		p := Start(w.u, at)
 		n := PlanNext(w.u, p, at)
 		if i+1 < len(names) && (n.Kind != Go || n.Step.Ref != Ref{1, 1002 + i}) || i+1 == len(names) && n.Kind != End {
-			t.Errorf("第 %d 条之后：%s", i, w.show(n))
+			t.Errorf("Unexpected result after entry %d: %s", i, w.show(n))
 		}
 		prev, ok := PlanPrev(w.u, p, at)
 		if i > 0 && (!ok || prev.Ref != Ref{1, 1000 + i}) || i == 0 && ok {
-			t.Errorf("第 %d 条之前：%v %v", i, prev, ok)
+			t.Errorf("Unexpected result before entry %d: %v %v", i, prev, ok)
 		}
 	}
 }
@@ -162,7 +162,7 @@ func TestPlanFillsMidGapThenReturns(t *testing.T) {
 	got, p, _ := w.walk(w.start("A:第13话"))
 	want(t, got, "A:第14话", "→B:第15話（补）", "B:第16話（补）", "→A:第17话", "A:第18话", "完")
 	if p.Stable() != 1 {
-		t.Errorf("补完稳定来源是 %d，want 1", p.Stable())
+		t.Errorf("Stable source after filling the gap = %d, want 1", p.Stable())
 	}
 
 	// B 是首选也一样：稳定来源是正在读的 A，不因首选切过去
@@ -180,19 +180,19 @@ func TestPlanSwitchesWhenSourceEnds(t *testing.T) {
 	got, p, _ := w.walk(w.start("A:第9话"))
 	want(t, got, "A:第10话", "→B:Ch.11（换）", "B:Ch.12", "B:Ch.13", "B:Ch.14", "完")
 	if p.Stable() != 2 {
-		t.Errorf("换源后稳定来源是 %d，want 2", p.Stable())
+		t.Errorf("Stable source after switching sources = %d, want 2", p.Stable())
 	}
 
 	p = w.start("A:第9话")
 	for _, name := range []string{"A:第10话", "B:Ch.11", "B:Ch.12"} {
 		p = p.Enter(w.u, PlanNext(w.u, p, p.Steps()[len(p.Steps())-1].Ref).Step)
 		if got := w.names[p.Steps()[len(p.Steps())-1].Ref]; got != name {
-			t.Fatalf("走到 %s，want %s", got, name)
+			t.Fatalf("Reached %s, want %s", got, name)
 		}
 	}
 	w.update(1, nil, source(1, "白饭喵喵", numbered("第%d话", 1, 14)...), b)
 	if n := PlanNext(w.u, p, w.ref("B:Ch.12")); w.show(n) != "B:Ch.13" {
-		t.Errorf("A 更新后从 B:Ch.12 往后：%s，want B:Ch.13", w.show(n))
+		t.Errorf("After updating A, advancing from B:Ch.12 gives %s, want B:Ch.13", w.show(n))
 	}
 }
 
@@ -208,7 +208,7 @@ func TestPlanFollowsWholeSeriesOffset(t *testing.T) {
 		source(1, "灯塔之歌 第二季", as...),
 		source(2, "灯塔之歌", concat([]string{"第99话 告别", "第100话 第一季完"}, bs, []string{"第106话 新航线"})...))
 	if len(w.u.Sequences) != 1 {
-		t.Fatalf("没认出偏移：%d 条序列", len(w.u.Sequences))
+		t.Fatalf("Offset not recognized: %d sequences", len(w.u.Sequences))
 	}
 	got, _, _ := w.walk(w.start("B:第100话 第一季完"))
 	want(t, got, "B:第101话 归来", "B:第102话 旧灯塔", "B:第103话 雾中信号", "B:第104话 潮汐表", "B:第105话 最后的守夜人", "B:第106话 新航线", "完")
@@ -322,7 +322,7 @@ func TestPlanAsksBetweenEqualSources(t *testing.T) {
 func TestPlanNeverEntersIncompatibleSequence(t *testing.T) {
 	w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 3)...), source(2, "白饭喵喵", numbered("第%d卷", 1, 4)...))
 	if len(w.u.Sequences) != 2 {
-		t.Fatalf("%d 条序列，want 2", len(w.u.Sequences))
+		t.Fatalf("Got %d sequences, want 2", len(w.u.Sequences))
 	}
 	got, _, _ := w.walk(w.start("A:第1话"))
 	want(t, got, "A:第2话", "A:第3话", "完")
@@ -343,11 +343,11 @@ func TestPlanPartialUnify(t *testing.T) {
 	p := w.start("B:Ch.10")
 	w.update(1, []int{2}, a)
 	if n := PlanNext(w.u, p, w.ref("B:Ch.10")); w.show(n) != "问边界：A:第11话（换）" {
-		t.Errorf("B 没载入：%s", w.show(n))
+		t.Errorf("With B not loaded: %s", w.show(n))
 	}
 	w.update(1, nil, a, b)
 	if n := PlanNext(w.u, p, w.ref("B:Ch.10")); w.show(n) != "B:Ch.11" {
-		t.Errorf("B 载回来后：%s", w.show(n))
+		t.Errorf("After loading B again: %s", w.show(n))
 	}
 }
 
@@ -366,7 +366,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 		moved := slices.Concat(b.Chapters[:2], b.Chapters[5:6], b.Chapters[2:5], b.Chapters[6:])
 		w.update(1, nil, a, Source{Manga: 2, Title: b.Title, Chapters: moved})
 		if n := PlanNext(w.u, p, w.ref("B:番外")); w.show(n) != "→A:第6话" {
-			t.Errorf("从挪走的番外往后：%s，want →A:第6话", w.show(n))
+			t.Errorf("Advancing from the moved extra: %s, want forward to Chapter 6 on A", w.show(n))
 		}
 	})
 	t.Run("当前这话换了 ID", func(t *testing.T) {
@@ -377,7 +377,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 		a.Chapters[2].ID = 1099
 		w.update(1, nil, a)
 		if n := PlanNext(w.u, p, Ref{1, 1003}); w.show(n) != "A:第4话" {
-			t.Errorf("第 3 话换了 ID 后：%s，want A:第4话", w.show(n))
+			t.Errorf("After Chapter 3's ID changed: %s, want Chapter 4 on A", w.show(n))
 		}
 	})
 	t.Run("补过的那话稳定来源后来有了", func(t *testing.T) {
@@ -388,7 +388,7 @@ func TestPlanNoReentryAfterReunify(t *testing.T) {
 		// 已有的章节 ID 不变，新的第 10 话插在来源顺序里
 		w.update(1, nil, Source{Manga: 1, Title: "白饭喵喵", Chapters: []Chapter{{ID: 1001, Name: "第9话"}, {ID: 1099, Name: "第10话"}, {ID: 1002, Name: "第11话"}, {ID: 1003, Name: "第12话"}}}, b)
 		if n := PlanNext(w.u, p, w.ref("B:Ch.10")); w.show(n) != "→A:第11话" {
-			t.Errorf("A 补上第 10 话后从 B:Ch.10 往后：%s，want →A:第11话", w.show(n))
+			t.Errorf("After A adds Chapter 10, advancing from B:Ch.10 gives %s, want forward to Chapter 11 on A", w.show(n))
 		}
 	})
 }
@@ -403,12 +403,12 @@ func TestPlanCorrections(t *testing.T) {
 		p := w.start("A:第11话")
 		p, ok := p.SwitchVersion(w.u, w.ref("A:第11话"), w.ref("B:Ch.11"))
 		if !ok || p.Stable() != 2 {
-			t.Fatalf("换版本：%v，稳定来源 %d", ok, p.Stable())
+			t.Fatalf("Switching versions gave %v, stable source %d", ok, p.Stable())
 		}
 		got, _, _ := w.walk(p)
 		want(t, got, "B:Ch.12", "B:Ch.13", "完")
 		if _, ok := p.SwitchVersion(w.u, w.ref("B:Ch.11"), w.ref("A:第12话")); ok {
-			t.Error("换成了别的一话")
+			t.Error("Switched to a different chapter")
 		}
 	})
 	t.Run("冲突区里换回先读的那一版", func(t *testing.T) {
@@ -420,7 +420,7 @@ func TestPlanCorrections(t *testing.T) {
 		_, p, _ = w.walk(p)
 		p, ok := p.SwitchVersion(w.u, w.ref("B:第10话下"), w.ref("A:第10话"))
 		if !ok {
-			t.Fatal("没换成")
+			t.Fatal("Version did not switch")
 		}
 		want(t, w.path(p), "A:第10话（选）")
 		got, _, _ := w.walk(p)
@@ -429,11 +429,11 @@ func TestPlanCorrections(t *testing.T) {
 	t.Run("内容重复时跳过", func(t *testing.T) {
 		p := w.start("A:第9话")
 		if n := PlanNext(w.u, p, w.ref("A:第9话")); w.show(n) != "→B:Ch.10（补）" {
-			t.Fatalf("跳过前：%s", w.show(n))
+			t.Fatalf("Unexpected route before skipping: %s", w.show(n))
 		}
 		skipped := p.Skip(w.u, w.ref("B:Ch.10"))
 		if !slices.Equal(skipped.Steps(), p.Steps()) {
-			t.Errorf("跳过改了走过的：%v", w.path(skipped))
+			t.Errorf("Skipping altered earlier route steps: %v", w.path(skipped))
 		}
 		got, _, _ := w.walk(skipped)
 		want(t, got, "A:第11话", "A:第12话", "A:第13话", "完")
@@ -445,18 +445,18 @@ func TestPlanCorrections(t *testing.T) {
 		_, p, _ := w.walk(w.start("A:第9话"))
 		back, s, ok := p.BeforeSwitch(w.u, w.ref("A:第13话"))
 		if !ok || w.names[s.Ref] != "A:第9话" || back.Stable() != 1 {
-			t.Fatalf("回到 %s（%v），稳定来源 %d", w.names[s.Ref], ok, back.Stable())
+			t.Fatalf("Returned to %s (%v), stable source %d", w.names[s.Ref], ok, back.Stable())
 		}
 		want(t, w.path(back), "A:第9话（选）")
 		if _, _, ok := w.start("A:第11话").BeforeSwitch(w.u, w.ref("A:第11话")); ok {
-			t.Error("没换过来源也回去了")
+			t.Error("Returned to the previous source despite never switching sources")
 		}
 
 		w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 10)...), source(2, "白饭喵喵", numbered("Ch.%d", 1, 14)...))
 		_, p, _ = w.walk(w.start("A:第9话"))
 		back, s, _ = p.BeforeSwitch(w.u, w.ref("B:Ch.13"))
 		if w.names[s.Ref] != "A:第10话" || back.Stable() != 1 {
-			t.Errorf("换源后回到 %s，稳定来源 %d", w.names[s.Ref], back.Stable())
+			t.Errorf("Returned to %s after switching sources, stable source %d", w.names[s.Ref], back.Stable())
 		}
 	})
 	t.Run("选其他章节重读", func(t *testing.T) {
@@ -492,15 +492,15 @@ func TestPlanPrev(t *testing.T) {
 	}
 	want(t, back, "A:第8话", "A:第7话", "B:Ch.6（补）", "A:第5话（选）", "A:第4话", "A:第3话", "A:第2话", "A:第1话")
 	if _, ok := PlanPrev(w.u, p, w.ref("A:第1话")); ok {
-		t.Error("第 1 话之前还有")
+		t.Error("There is a previous step before Chapter 1")
 	}
 	// 往前接上的照原路再往后读，不重新规划
 	if n := PlanNext(w.u, p, w.ref("A:第4话")); w.show(n) != "A:第5话（选）" {
-		t.Errorf("从往前接上的第 4 话往后：%s", w.show(n))
+		t.Errorf("Advancing from the prepended Chapter 4: %s", w.show(n))
 	}
 	// 从缺话之后开始读，往前是来源自己的上一话
 	if s, _ := PlanPrev(w.u, w.start("A:第7话"), w.ref("A:第7话")); w.names[s.Ref] != "A:第5话" {
-		t.Errorf("从第 7 话往前：%s", w.names[s.Ref])
+		t.Errorf("Going back from Chapter 7: %s", w.names[s.Ref])
 	}
 }
 
@@ -509,10 +509,10 @@ func TestPlanOffPath(t *testing.T) {
 	w := newWorld(t, 1, source(1, "白饭喵喵", numbered("第%d话", 1, 3)...))
 	p := w.start("A:第1话")
 	if n := PlanNext(w.u, p, w.ref("A:第2话")); n.Kind != End {
-		t.Errorf("不在路径上：%s", w.show(n))
+		t.Errorf("Chapter is not on the route: %s", w.show(n))
 	}
 	if _, ok := PlanPrev(w.u, Path{}, w.ref("A:第2话")); ok {
-		t.Error("空路径有上一话")
+		t.Error("Empty route has a previous chapter")
 	}
 }
 
@@ -562,14 +562,14 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 					}
 					fail := func(format string, args ...any) {
 						t.Helper()
-						t.Fatalf("种子 %d，从第 %d 行起第 %d 步，在第 %d 行：%s\n%s", seed, start, step, last, fmt.Sprintf(format, args...), show(renderAll(u, srcs...)))
+						t.Fatalf("Seed %d, start row %d, step %d, current row %d: %s\n%s", seed, start, step, last, fmt.Sprintf(format, args...), show(renderAll(u, srcs...)))
 					}
 					n := PlanNext(u, p, cur)
 					skipped := map[int]bool{}
 					for _, x := range n.Extras {
 						j := s.IndexOf(x.Ref)
 						if k := s.Entries[j].Key.Kind; j <= last || k != Special && k != Prologue || x.Ref.Manga == p.Stable() {
-							fail("提示了第 %d 行（%d，来源 %d）", j, k, x.Ref.Manga)
+							fail("prompted for row %d (%d, source %d)", j, k, x.Ref.Manga)
 						}
 						skipped[j] = true
 					}
@@ -579,26 +579,26 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 						next = s.IndexOf(n.Step.Ref)
 						switch {
 						case next <= last || seen[n.Step.Ref]:
-							fail("又进了第 %d 行", next)
+							fail("entered row %d again", next)
 						case (n.Kind == GoNotice) != (n.Step.Ref.Manga != cur.Manga):
-							fail("从来源 %d 到 %d 是 %d", cur.Manga, n.Step.Ref.Manga, n.Kind)
+							fail("moving from source %d to %d gave %d", cur.Manga, n.Step.Ref.Manga, n.Kind)
 						case s.Entries[next].Match == Ambiguous && n.Step.Ref.Manga != p.Stable():
-							fail("自动进了别的来源的冲突区行 %d", next)
+							fail("automatically entered conflicting row %d from another source", next)
 						}
 					case Ask:
 						if len(n.Candidates) == 0 {
-							fail("问了却没有候选")
+							fail("prompted without any candidates")
 						}
 						next = s.IndexOf(n.Candidates[0].Ref)
 						for _, c := range n.Candidates {
 							if j := s.IndexOf(c.Ref); j < next || seen[c.Ref] {
-								fail("候选第 %d 行", j)
+								fail("candidate row %d", j)
 							}
 						}
 					}
 					for j := last + 1; j < next; j++ {
 						if !skipped[j] && !slices.ContainsFunc(s.Entries[j].Versions, func(v Ref) bool { return seen[v] }) {
-							fail("跳过了第 %d 行", j)
+							fail("skipped row %d", j)
 						}
 					}
 					if n.Kind != Go && n.Kind != GoNotice {
@@ -607,7 +607,7 @@ func TestRandomWalksNeverSkipOrRepeat(t *testing.T) {
 					p, cur = p.Enter(u, n.Step), n.Step.Ref
 					enter(cur)
 					if !uniqueSteps(p) {
-						fail("路径上有两步是同一话：%v", p.Steps())
+						fail("Two route steps are the same chapter: %v", p.Steps())
 					}
 				}
 			}
@@ -635,7 +635,7 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 		for {
 			n := PlanNext(u, p, got[len(got)-1])
 			if len(n.Extras) > 0 || n.Kind != Go && n.Kind != End {
-				t.Fatalf("种子 %d：第 %d 步结果 %d，提示 %d 条", seed, len(got), n.Kind, len(n.Extras))
+				t.Fatalf("Seed %d: step %d returned %d, with %d notices", seed, len(got), n.Kind, len(n.Extras))
 			}
 			if n.Kind == End {
 				break
@@ -644,7 +644,7 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 			got = append(got, n.Step.Ref)
 		}
 		if !slices.Equal(got, want) {
-			t.Fatalf("种子 %d：走了 %v\nwant %v", seed, got, want)
+			t.Fatalf("Seed %d: walked %v\nWant: %v", seed, got, want)
 		}
 		if single := !slices.ContainsFunc(s.Entries, func(e Entry) bool { return len(e.Versions) > 1 }); single {
 			var order []Ref
@@ -652,7 +652,7 @@ func TestRandomSingleSourceIsSourceOrder(t *testing.T) {
 				order = append(order, refs(l.chs)...)
 			}
 			if !slices.Equal(got, order) {
-				t.Fatalf("种子 %d：每行一个版本，走的顺序与来源不同", seed)
+				t.Fatalf("Seed %d: one version per row, but walk order differs from source order", seed)
 			}
 		}
 	}
@@ -679,13 +679,13 @@ func TestPlanReplayFollowsNewIDs(t *testing.T) {
 	w.update(1, nil, a)
 	fresh := w.ref("A:第2话")
 	if s, ok := PlanPrev(w.u, p, w.ref("A:第3话")); !ok || s.Ref != fresh {
-		t.Errorf("往回 %v，want %v", s.Ref, fresh)
+		t.Errorf("Going back gave %v, want %v", s.Ref, fresh)
 	}
 	if n := PlanNext(w.u, p, w.ref("A:第1话")); n.Step.Ref != fresh {
-		t.Errorf("往前重放 %v，want %v", n.Step.Ref, fresh)
+		t.Errorf("Forward replay gave %v, want %v", n.Step.Ref, fresh)
 	}
 	if n := PlanNext(w.u, p, old); n.Step.Ref != w.ref("A:第3话") {
-		t.Errorf("拿旧 ID 问：%s", w.show(n))
+		t.Errorf("Unexpected result with the old ID: %s", w.show(n))
 	}
 }
 
@@ -712,7 +712,7 @@ func TestPlanConflictAsksWhenStableMissing(t *testing.T) {
 	p = w.pick(p, n, "B:第3话上")
 	w.update(1, []int{1}, b, c)
 	if n := PlanNext(w.u, p, w.ref("B:第3话上")); n.Kind != Ask || n.Why != Boundary {
-		t.Errorf("稳定来源没载入：%s", w.show(n))
+		t.Errorf("With the stable source not loaded: %s", w.show(n))
 	}
 }
 
@@ -724,12 +724,12 @@ func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 	p := Start(w.u, v2)
 	n := PlanNext(w.u, p, v2)
 	if n.Step.Ref != v3 {
-		t.Fatalf("v2 之后：%v", n.Step.Ref)
+		t.Fatalf("After v2: %v", n.Step.Ref)
 	}
 	p = p.Enter(w.u, n.Step)
 	p, ok := p.SwitchVersion(w.u, v3, v1)
 	if !ok {
-		t.Fatal("没换成")
+		t.Fatal("Version did not switch")
 	}
 	seen := map[Ref]bool{v1: true}
 	for at := v1; ; {
@@ -738,13 +738,13 @@ func TestPlanPrevSkipsStepsOnPath(t *testing.T) {
 			break
 		}
 		if seen[s.Ref] {
-			t.Fatalf("往回又到了 %v：%v", s.Ref, p.Steps())
+			t.Fatalf("Going back repeated %v: %v", s.Ref, p.Steps())
 		}
 		seen[s.Ref] = true
 		p, at = p.Enter(w.u, s), s.Ref
 	}
 	if !seen[w.ref("A:第1话")] {
-		t.Errorf("没退到第 1 话：%v", seen)
+		t.Errorf("Did not return to Chapter 1: %v", seen)
 	}
 }
 
@@ -759,7 +759,7 @@ func TestPlanSwitchVersionAfterNewID(t *testing.T) {
 	w.update(1, nil, a, b)
 	for _, at := range []Ref{old, w.ref("A:第2话")} {
 		if _, ok := p.SwitchVersion(w.u, at, w.ref("B:第2话")); !ok {
-			t.Errorf("拿 %v 换版本没换成", at)
+			t.Errorf("Could not switch versions using %v", at)
 		}
 	}
 }
@@ -773,17 +773,17 @@ func TestPlanKeepsEveryOldID(t *testing.T) {
 	w.update(1, nil, a)
 	s, ok := PlanPrev(w.u, p, w.ref("A:第3话"))
 	if !ok || s.Ref != (Ref{1, 1099}) {
-		t.Fatalf("往回 %v", s.Ref)
+		t.Fatalf("Unexpected backward step: %v", s.Ref)
 	}
 	p = p.Enter(w.u, s)
 	a.Chapters[1].ID = 1199
 	w.update(1, nil, a)
 	mid := Ref{1, 1099}
 	if n := PlanNext(w.u, p, mid); n.Step.Ref != w.ref("A:第3话") {
-		t.Errorf("往前：%s", w.show(n))
+		t.Errorf("Unexpected forward step: %s", w.show(n))
 	}
 	if s, ok := PlanPrev(w.u, p, mid); !ok || s.Ref != w.ref("A:第1话") {
-		t.Errorf("往回 %v", s.Ref)
+		t.Errorf("Unexpected backward step: %v", s.Ref)
 	}
 }
 
@@ -798,7 +798,7 @@ func TestPlanNewIDSurvivesPrimaryLoss(t *testing.T) {
 	p = p.Enter(w.u, Step{Ref: w.ref("B:第2话"), Via: User})
 	w.update(1, []int{1}, b)
 	if n := PlanNext(w.u, p, w.ref("B:第2话")); n.Step.Ref != w.ref("B:第3话") {
-		t.Errorf("首选没载入后：%s", w.show(n))
+		t.Errorf("After losing the preferred source: %s", w.show(n))
 	}
 }
 
@@ -823,16 +823,16 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 		p := Start(u, cur)
 		fail := func(format string, args ...any) {
 			t.Helper()
-			t.Fatalf("种子 %d：%s", seed, fmt.Sprintf(format, args...))
+			t.Fatalf("Seed %d: %s", seed, fmt.Sprintf(format, args...))
 		}
 		check := func(when string) {
 			t.Helper()
 			q := p.current(u)
 			if !uniqueSteps(q) {
-				fail("%s：路径上有两步是同一话 %v", when, q.Steps())
+				fail("%s: path contains two steps for the same chapter %v", when, q.Steps())
 			}
 			if q.index(cur) < 0 {
-				fail("%s：认不得阅读器拿着的 %v", when, cur)
+				fail("%s: could not find the reader's current chapter %v", when, cur)
 			}
 		}
 		id := 100000
@@ -855,7 +855,7 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 					}
 				}
 				u = Unify(primary, srcs, nil)
-				check("重新取章节后")
+				check("after refetching chapters")
 			}
 			n := PlanNext(u, p, cur)
 			var to Step
@@ -868,7 +868,7 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 				break walk
 			}
 			p, cur = p.Enter(u, to), to.Ref
-			check("进入后")
+			check("after entering")
 		}
 		seen := map[Ref]bool{cur: true}
 		for at := cur; ; {
@@ -877,7 +877,7 @@ func TestRandomRefreshKeepsPathConsistent(t *testing.T) {
 				break
 			}
 			if seen[s.Ref] {
-				fail("往回又到了 %v", s.Ref)
+				fail("going back reached %v again", s.Ref)
 			}
 			seen[s.Ref] = true
 			p, at = p.Enter(u, s), s.Ref
@@ -898,10 +898,10 @@ func TestPlanRefreshMergesSteps(t *testing.T) {
 	b.Chapters[2].Name, b.Chapters[2].Scanlator = "第2话", "乙组"
 	w.update(1, nil, a, b)
 	if q := p.current(w.u); !uniqueSteps(q) {
-		t.Errorf("路径上有两步是同一话：%v", q.Steps())
+		t.Errorf("Two route steps are the same chapter: %v", q.Steps())
 	}
 	if n := PlanNext(w.u, p, cur); n.Step.Ref != w.ref("B:第4话|甲组") {
-		t.Errorf("往下：%s", w.show(n))
+		t.Errorf("Unexpected next step: %s", w.show(n))
 	}
 }
 
@@ -914,17 +914,17 @@ func TestPlanDetourToEarlierExtra(t *testing.T) {
 	p := w.start("A:第2话")
 	n := PlanNext(w.u, p, w.ref("A:第2话"))
 	if n.Step.Ref != w.ref("A:第3话") || len(n.Extras) != 1 {
-		t.Fatalf("从第 2 话往下：%s", w.show(n))
+		t.Fatalf("Advancing from Chapter 2: %s", w.show(n))
 	}
 	p = p.Enter(w.u, n.Step)
 	q, back := p.Detour(w.u, w.ref("A:第3话"), n.Extras[0])
 	if !back || w.steps(q.Steps()) != "A:第2话（选） / B:番外 夏日祭（补）" || q.Stable() != 1 {
-		t.Fatalf("回头看番外：%v，路径 %s，稳定来源 %d", back, w.steps(q.Steps()), q.Stable())
+		t.Fatalf("Going back to read the extra: %v, route %s, stable source %d", back, w.steps(q.Steps()), q.Stable())
 	}
 	if n := PlanNext(w.u, q, w.ref("B:番外 夏日祭")); n.Step.Ref != w.ref("A:第3话") {
-		t.Errorf("看完番外：%s", w.show(n))
+		t.Errorf("After reading the extra: %s", w.show(n))
 	}
 	if r, back := q.Detour(w.u, w.ref("B:番外 夏日祭"), Step{Ref: w.ref("A:第4话"), Via: Continue}); back || len(r.Steps()) != 3 {
-		t.Errorf("往后的不是回头：%v，%s", back, w.steps(r.Steps()))
+		t.Errorf("Forward extra was not classified as a backward detour: %v, %s", back, w.steps(r.Steps()))
 	}
 }

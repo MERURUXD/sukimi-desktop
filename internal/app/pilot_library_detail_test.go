@@ -55,63 +55,63 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；screen=%v section=%q detail=%v texts=%q", what, a.screen, a.section, a.detail != nil, tt.Texts())
+				t.Fatalf("Timed out waiting for %s; screen=%v section=%q detail=%v texts=%q", what, a.screen, a.section, a.detail != nil, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
 
 	a.start()
-	until("载入书库", func() bool {
+	until("library loaded", func() bool {
 		return a.screen == screenMain && a.libraryLoaded && len(a.mangas) == 6 && tt.HasText(a.mangas[0].title)
 	})
 
 	// 1. 书库多选：进入多选、全选、Esc 退出
 	if err := tt.Click(m.LibraryMultiSelect()); err != nil {
-		t.Fatalf("进入多选: %v", err)
+		t.Fatalf("Enter multiselect: %v", err)
 	}
 	tt.Frame()
 	if !a.picking || !tt.HasText(m.LibrarySelectAll()) {
-		t.Fatalf("多选条未出现 picking=%v texts=%q", a.picking, tt.Texts())
+		t.Fatalf("Multiselect bar did not appear: picking=%v texts=%q", a.picking, tt.Texts())
 	}
 	if err := tt.Click(m.LibrarySelectAll()); err != nil {
-		t.Fatalf("全选: %v", err)
+		t.Fatalf("Select all: %v", err)
 	}
 	tt.Frame()
 	if len(a.picked) != 6 {
-		t.Fatalf("全选数量=%d", len(a.picked))
+		t.Fatalf("Unexpected Select All count: %d", len(a.picked))
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.picking {
-		t.Fatal("Esc 未退出多选")
+		t.Fatal("Esc did not exit multiselect")
 	}
 
 	// 2. 点击一部作品进入详情页，等待章节加载
 	firstTitle := a.mangas[0].title
 	if err := tt.Click(firstTitle); err != nil {
-		t.Fatalf("点击作品 %q: %v", firstTitle, err)
+		t.Fatalf("Click title %q: %v", firstTitle, err)
 	}
-	until("详情章节载入", func() bool {
+	until("chapters loaded in manga details", func() bool {
 		return a.detail != nil && !a.detail.loading && len(a.detail.chapters) == 5 && tt.HasText(a.detail.chapters[0].name)
 	})
 
 	// 3. 在详情页点击“开始阅读/继续阅读”按钮进入阅读器并看到第 1 页
 	if err := tt.Click(a.detail.chapters[0].name); err != nil {
-		t.Fatalf("点击章节: %v", err)
+		t.Fatalf("Click chapter: %v", err)
 	}
-	until("进入阅读器并显示第 1 页", func() bool {
+	until("reader opens on page 1", func() bool {
 		_, ok := tt.Find(m.ReaderPage(1))
 		return a.screen == screenReader && ok
 	})
 
 	// 4. Esc 从阅读器退回详情页，再 Esc 退回书库
 	tt.Key(0, ui.KeyEscape)
-	until("退回详情页", func() bool {
+	until("return to the detail page", func() bool {
 		return a.screen == screenMain && a.detail != nil && tt.HasText(m.DetailChaptersHeading())
 	})
 	tt.Key(0, ui.KeyEscape)
-	until("退回书库", func() bool {
+	until("return to the library", func() bool {
 		return a.detail == nil && tt.HasText(m.LibraryTitle())
 	})
 

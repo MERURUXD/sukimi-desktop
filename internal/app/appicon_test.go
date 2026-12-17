@@ -19,20 +19,20 @@ func TestAppIconAssets(t *testing.T) {
 		for _, old := range []string{"", "sakura", "paper", "ink", "unknown"} {
 			id := (&config{AppIcon: old}).appIcon()
 			if id != native || windowIconFor(id) != nil {
-				t.Fatalf("%q 未恢复构建默认图标 %q", old, native)
+				t.Fatalf("%q did not restore the build's default icon %q", old, native)
 			}
 		}
 		for _, opt := range appIcons {
 			id := opt.value
 			if id != native && !bytes.Equal(windowIconFor(id), appIconRaw(id)) {
-				t.Fatalf("切换到 %s 未使用对应图标", id)
+				t.Fatalf("Switching to %s did not apply its icon", id)
 			}
 			img, err := png.DecodeConfig(bytes.NewReader(appIconRaw(id)))
 			if err != nil || img.Width != 1024 || img.Height != 1024 {
-				t.Fatalf("%s 母图 %v %v", id, img, err)
+				t.Fatalf("%s source image: %v %v", id, img, err)
 			}
 			if w, h := appIconPreview(id).Size(); w != 128 || h != 128 {
-				t.Fatal("预览尺寸异常")
+				t.Fatal("Incorrect preview dimensions")
 			}
 		}
 	}
@@ -43,7 +43,7 @@ func TestTrayIcons(t *testing.T) {
 		setForTest(t, &macUI, mac)
 		a, b := trayOptions(appIconCoral), trayOptions(appIconDev)
 		if a.IconIsTemplate != mac || b.IconIsTemplate != mac || bytes.Equal(a.Icon, b.Icon) != mac {
-			t.Fatalf("托盘图标与平台不匹配 mac=%t", mac)
+			t.Fatalf("Tray icon does not match platform: mac=%t", mac)
 		}
 		for _, raw := range [][]byte{a.Icon, b.Icon} {
 			im, err := png.Decode(bytes.NewReader(raw))
@@ -67,7 +67,7 @@ func TestTrayIcons(t *testing.T) {
 				for x := range n {
 					r, g, b, a := im.At(x, y).RGBA()
 					if r|g|b != 0 {
-						t.Fatal("菜单栏模板含有颜色")
+						t.Fatal("Menu bar template contains color")
 					}
 					if y == n/2 {
 						if a >= 32768 && !inside {
@@ -78,7 +78,7 @@ func TestTrayIcons(t *testing.T) {
 				}
 			}
 			if runs != 3 {
-				t.Fatalf("模板中部只有 %d 个色块", runs)
+				t.Fatalf("The center of the template contains only %d color blocks", runs)
 			}
 		}
 	}
@@ -98,15 +98,15 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	}
 
 	h.openSettings(zh.SettingsTabLook())
-	h.until("应用图标", func() bool { return h.tt.HasText(zh.SettingsAppIcon()) })
+	h.until("application icon", func() bool { return h.tt.HasText(zh.SettingsAppIcon()) })
 
 	for _, label := range []string{zh.SettingsAppIconCoral(), zh.SettingsAppIconDev()} {
 		if !h.tt.HasText(label) {
-			t.Fatalf("缺少图标选项 %q，界面文字：%q", label, h.tt.Texts())
+			t.Fatalf("Missing icon option %q; UI text: %q", label, h.tt.Texts())
 		}
 	}
 	if info, ok := h.tt.AccessNamed(zh.SettingsAppIconCoral()); !ok || !info.Checked {
-		t.Fatalf("默认图标应已选中：ok=%v info=%+v", ok, info)
+		t.Fatalf("Default icon should be selected: ok=%v info=%+v", ok, info)
 	}
 
 	if err := h.tt.Hover(zh.SettingsAppIconCoral()); err != nil {
@@ -120,15 +120,15 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 		}
 	}
 	if labels != 1 {
-		t.Errorf("图标名称和悬停提示重复：%q", h.tt.Texts())
+		t.Errorf("Duplicate icon name and tooltip: %q", h.tt.Texts())
 	}
 
 	h.click(zh.SettingsAppIconDev())
 	if !slices.Equal(calls, []string{appIconDev}) || h.a.cfg.AppIcon != appIconDev {
-		t.Fatalf("切到蓝紫后状态不对：calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
+		t.Fatalf("Unexpected state after switching to blue-purple: calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
 	}
 	if info, ok := h.tt.AccessNamed(zh.SettingsAppIconDev()); !ok || !info.Checked {
-		t.Fatalf("蓝紫应为选中状态：ok=%v info=%+v", ok, info)
+		t.Fatalf("Blue-purple should be selected: ok=%v info=%+v", ok, info)
 	}
 
 	raw, err := os.ReadFile(h.a.cfg.path)
@@ -137,18 +137,18 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	}
 	var saved config
 	if err := json.Unmarshal(raw, &saved); err != nil || saved.AppIcon != appIconDev {
-		t.Fatalf("配置持久化不对：%q，%v", raw, err)
+		t.Fatalf("Incorrect persisted configuration: %q, %v", raw, err)
 	}
 
 	// 重复点击当前已选图标不重复触发切换回调
 	h.click(zh.SettingsAppIconDev())
 	if !slices.Equal(calls, []string{appIconDev}) {
-		t.Fatalf("重复点击当前图标仍触发切换：calls=%v", calls)
+		t.Fatalf("Clicking the current icon again triggered a switch: calls=%v", calls)
 	}
 
 	h.click(zh.SettingsAppIconCoral())
 	if !slices.Equal(calls, []string{appIconDev, appIconCoral}) || h.a.cfg.AppIcon != "" {
-		t.Fatalf("恢复默认后状态不对：calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
+		t.Fatalf("Unexpected state after restoring the default: calls=%v cfg=%q", calls, h.a.cfg.AppIcon)
 	}
 
 	// 切换语言后选项标签跟随更新
@@ -158,7 +158,7 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	h.tt.Frame()
 	for _, label := range []string{en.SettingsAppIcon(), en.SettingsAppIconCoral(), en.SettingsAppIconDev()} {
 		if !h.tt.HasText(label) {
-			t.Fatalf("切英文后缺少文案 %q，界面文字：%q", label, h.tt.Texts())
+			t.Fatalf("Missing text %q after switching to English; UI text: %q", label, h.tt.Texts())
 		}
 	}
 
@@ -166,8 +166,8 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	nextErr = errors.New("图标失败")
 	h.click(en.SettingsAppIconDev())
 	wantErr := en.SettingsAppIconFailed("图标失败")
-	h.until("图标失败提示", func() bool { return h.shownText(wantErr) != "" })
+	h.until("icon failure notice", func() bool { return h.shownText(wantErr) != "" })
 	if h.a.cfg.AppIcon != "" {
-		t.Fatalf("切换失败后不应改动配置：cfg=%q", h.a.cfg.AppIcon)
+		t.Fatalf("Failed switch should leave configuration unchanged: cfg=%q", h.a.cfg.AppIcon)
 	}
 }

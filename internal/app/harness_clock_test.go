@@ -13,7 +13,7 @@ func TestUntilKeepsClockBehindBackground(t *testing.T) {
 	act(func() { h.a.sayFor("虚构提示", 2*time.Second) })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构提示") {
-		t.Fatal("提示条没出来")
+		t.Fatal("The notice did not appear")
 	}
 	done := false
 	act(func() {
@@ -22,8 +22,8 @@ func TestUntilKeepsClockBehindBackground(t *testing.T) {
 			return func() { done = true }
 		})
 	})()
-	h.until("后台结果", func() bool { return done })
+	h.until("background result", func() bool { return done })
 	if !h.tt.HasText("虚构提示") {
-		t.Fatal("等后台的 600ms 里，界面时钟跑过了提示条的 2 秒")
+		t.Fatal("During a 600 ms wait for background work, the UI clock ran past the notice's 2-second lifetime")
 	}
 }

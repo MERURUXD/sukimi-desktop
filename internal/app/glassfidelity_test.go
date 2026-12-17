@@ -58,7 +58,7 @@ func TestGlassReflectOffIsOriginal(t *testing.T) {
 		got := renderRow(t, dark, lineGrid(dark), liquid{role: glassAmbient}, pts)
 		for _, pt := range pts {
 			if a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y); a != b {
-				t.Errorf("dark=%v 关闭反射的侧栏在 %v 与原版不同：原版 %v 侧栏 %v", dark, pt, a, b)
+				t.Errorf("dark=%v: sidebar with reflection disabled differs from baseline at %v: baseline %v, sidebar %v", dark, pt, a, b)
 			}
 		}
 	}
@@ -75,7 +75,7 @@ func TestGlassReflectLeavesRefractionAlone(t *testing.T) {
 		// 外扩捕获框不影响折射：溢光带以内（深于 Band）与原版逐像素一致。
 		full := glassReflectPreset(dark)
 		if resolveReflect(full, fidelityBox.W, false).captureMargin <= 0 {
-			t.Fatal("开反射时应外扩捕获框，否则测不到外扩对折射的影响")
+			t.Fatal("Enabling reflection should expand the capture bounds so its effect on refraction can be measured")
 		}
 		band := int(resolveReflect(full, fidelityBox.W, false).geom[2]) + 1
 		img := renderRow(t, dark, lineGrid(dark), liquid{reflect: &full}, pts)
@@ -83,14 +83,14 @@ func TestGlassReflectLeavesRefractionAlone(t *testing.T) {
 		for i, pt := range pts {
 			a, b := pixelAt(orig, pt.X, pt.Y), pixelAt(img, pt.X, pt.Y)
 			if i >= band && a != b {
-				t.Errorf("dark=%v 溢光带外 %v 被反射改了：原版 %v 现 %v", dark, pt, a, b)
+				t.Errorf("dark=%v: reflection changed a pixel outside the overflow band at %v: baseline %v, now %v", dark, pt, a, b)
 			}
 			if i < band && a != b {
 				changed++
 			}
 		}
 		if changed == 0 {
-			t.Errorf("dark=%v 高对比背景下反射没有在溢光带里留下任何变化", dark)
+			t.Errorf("dark=%v: reflection did not change any pixels in the overflow band on a high-contrast background", dark)
 		}
 	}
 }
@@ -99,19 +99,19 @@ func TestGlassReflectSettingOnlyTouchesSidebar(t *testing.T) {
 	setForTest(t, &glassEnvReflectNow, true)
 	for _, dark := range []bool{false, true} {
 		if !activeGlassReflect(nil, true, dark).On {
-			t.Errorf("dark=%v 设置开着时侧栏应叠加反射", dark)
+			t.Errorf("dark=%v: sidebar should have a reflection overlay when enabled", dark)
 		}
 		if activeGlassReflect(nil, false, dark).On {
-			t.Errorf("dark=%v 侧栏以外的玻璃不应叠加反射", dark)
+			t.Errorf("dark=%v: glass outside the sidebar should not have a reflection overlay", dark)
 		}
 		if r := resolveReflect(glassReflectPreset(dark), sideW, true); r != (resolvedReflect{}) {
-			t.Errorf("dark=%v 磨砂玻璃不应叠加反射：%+v", dark, r)
+			t.Errorf("dark=%v: frosted glass should not have a reflection overlay: %+v", dark, r)
 		}
 	}
 	setGlassEnvReflect(false)
 	for _, dark := range []bool{false, true} {
 		if r := resolveReflect(activeGlassReflect(nil, true, dark), sideW, false); r != (resolvedReflect{}) {
-			t.Errorf("dark=%v 设置关掉后侧栏仍有反射参数：%+v", dark, r)
+			t.Errorf("dark=%v: sidebar still has reflection parameters after disabling the setting: %+v", dark, r)
 		}
 	}
 }

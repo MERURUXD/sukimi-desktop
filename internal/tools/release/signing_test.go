@@ -24,13 +24,13 @@ func TestAppMayRunCompiledPluginCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.MacOS.Entitlements == "" {
-		t.Fatal("mygo.json 没有 macos.entitlements")
+		t.Fatal("mygo.json is missing macos.entitlements")
 	}
 	plist, err := os.ReadFile(filepath.Join(root, cfg.MacOS.Entitlements))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !regexp.MustCompile(`<key>com\.apple\.security\.cs\.allow-unsigned-executable-memory</key>\s*<true/>`).Match(plist) {
-		t.Errorf("%s 缺 allow-unsigned-executable-memory", cfg.MacOS.Entitlements)
+		t.Errorf("%s is missing allow-unsigned-executable-memory", cfg.MacOS.Entitlements)
 	}
 }

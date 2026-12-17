@@ -66,10 +66,10 @@ func TestStalledResponseTimesOut(t *testing.T) {
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("卡住的响应没报错")
+			t.Fatal("The stalled response did not return an error")
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("卡住的响应没有超时")
+		t.Fatal("The stalled response did not time out")
 	}
 }
 
@@ -88,7 +88,7 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
-		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+		t.Fatalf("An oversized response should return ErrResponseTooLarge, got %v", err)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestResponseLimitSurvivesRedirect(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	if _, err := sk.Probe(ctx, srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
-		t.Fatalf("跳转后的超大响应应报 ErrResponseTooLarge，得到 %v", err)
+		t.Fatalf("An oversized response after a redirect should return ErrResponseTooLarge, got %v", err)
 	}
 }
 
@@ -130,6 +130,6 @@ func TestBackupPreviewResponseLimited(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	if _, err := client.New(srv.URL, sk.HTTPClient()).PreviewBackupExport(ctx); !errors.Is(err, backend.ErrResponseTooLarge) {
-		t.Fatalf("备份预览的超大响应应报 ErrResponseTooLarge，得到 %v", err)
+		t.Fatalf("An oversized backup preview response should return ErrResponseTooLarge, got %v", err)
 	}
 }

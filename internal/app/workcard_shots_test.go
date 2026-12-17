@@ -35,7 +35,7 @@ func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
 func TestLibraryWorkShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LIBRARY_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出书库截图时运行")
+		t.Skip("Only runs when exporting library screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestLibraryWorkShots(t *testing.T) {
 	w := newWorkShelf(t, b, []int{0, 1, 2}, []int{3, 4})
 	w.tt.Resize(1280, 860)
 	// 标记读到之前封面一律模糊
-	w.until("NSFW 标记", w.a.nsfwKnown)
+	w.until("NSFW marks applied", w.a.nsfwKnown)
 
 	covers := map[string]*ui.Bitmap{
 		// 浅色封面与深色封面上都要看得清右下的标记
@@ -118,7 +118,7 @@ func TestLibraryWorkShots(t *testing.T) {
 	shot("tooltip-source", hover(zh.LibraryUnreadChapters(4)))
 
 	w.click("潮汐之间")
-	w.until("详情载入各来源的章节", func() bool {
+	w.until("chapters from all sources loaded in details", func() bool {
 		d := w.a.detail
 		if d == nil || d.loading || d.work == nil || !d.work.multi() {
 			return false
@@ -128,7 +128,7 @@ func TestLibraryWorkShots(t *testing.T) {
 	})
 	w.settle()
 	w.tt.Key(0, ui.KeyEscape)
-	w.until("回到书库", func() bool { return w.a.detail == nil && w.tt.HasText(zh.LibraryUnreadChapters(3)) })
+	w.until("return to the library", func() bool { return w.a.detail == nil && w.tt.HasText(zh.LibraryUnreadChapters(3)) })
 	shot("tooltip-unified", hover(zh.LibraryUnreadChapters(3)))
 }
 
@@ -136,7 +136,7 @@ func TestLibraryWorkShots(t *testing.T) {
 func TestLibraryWorkLabShot(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LIBRARY_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出书库截图时运行")
+		t.Skip("Only runs when exporting library screenshots")
 	}
 	epoch = ui.NewSignal(0)
 	lab := newLabState(func(fn func()) { fn() })

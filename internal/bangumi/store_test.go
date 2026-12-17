@@ -46,7 +46,7 @@ func await(t *testing.T, ch <-chan struct{}) {
 	select {
 	case <-ch:
 	case <-time.After(3 * time.Second):
-		t.Fatal("等待测试同步信号超时")
+		t.Fatal("timed out waiting for the test synchronization signal")
 	}
 }
 
@@ -67,47 +67,47 @@ func TestStoreFreshRefreshFailureMissingAndPersistence(t *testing.T) {
 	store := newStore(t, client, bangumi.StoreOptions{Now: clock.Now, Path: path})
 	view, err := store.GetSubject(context.Background(), 12, false)
 	if err != nil || view.State != bangumi.StateOK || view.Subject == nil || !view.Subject.Rating.HasScore() {
-		t.Fatalf("首次加载失败: %+v %v", view, err)
+		t.Fatalf("initial load failed: %+v %v", view, err)
 	}
 	at := view.FetchedAt
 	view.Subject.Tags[0].Name = "调用方修改"
 	if store.Subject(12).Subject.Tags[0].Name != "虚构" {
-		t.Fatal("快照不能引用内部可变切片")
+		t.Fatal("snapshot must not alias a mutable internal slice")
 	}
 	clock.Add(bangumi.SubjectTTL - time.Nanosecond)
 	if _, err = store.GetSubject(context.Background(), 12, false); err != nil || calls.Load() != 1 {
-		t.Fatal("一周内应复用缓存")
+		t.Fatal("cache should be reused within one week")
 	}
 	clock.Add(time.Nanosecond)
 	status.Store(503)
 	view, err = store.GetSubject(context.Background(), 12, false)
 	if err == nil || view.State != bangumi.StateError || view.Err == nil || view.Subject == nil || view.Subject.Rating.Score != 8 || !view.FetchedAt.Equal(at) {
-		t.Fatalf("刷新失败应保留旧分且可见错误: %+v %v", view, err)
+		t.Fatalf("failed refresh should keep the old rating and expose the error: %+v %v", view, err)
 	}
 	reloaded := newStore(t, client, bangumi.StoreOptions{Now: clock.Now, Path: path})
 	if got := reloaded.Subject(12); got.Subject == nil || got.State != bangumi.StateOK || got.Err != nil {
-		t.Fatalf("只持久化公开缓存，不持久化瞬时失败: %+v", got)
+		t.Fatalf("persist only the public cache, not transient failures: %+v", got)
 	}
 	status.Store(200)
 	view, err = store.GetSubject(context.Background(), 12, false)
 	if err != nil || view.State != bangumi.StateOK || !view.FetchedAt.Equal(clock.Now()) {
-		t.Fatal("失败后应可重试")
+		t.Fatal("retry should remain possible after failure")
 	}
 	clock.Add(-time.Second)
 	if _, err = store.GetSubject(context.Background(), 12, false); err != nil || calls.Load() != 4 {
-		t.Fatalf("时钟倒退应过期: %v %d", err, calls.Load())
+		t.Fatalf("a backward clock change should expire the cache: %v %d", err, calls.Load())
 	}
 	status.Store(404)
 	view, err = store.GetSubject(context.Background(), 12, true)
 	if !errors.Is(err, bangumi.ErrMissing) || view.State != bangumi.StateMissing || view.Subject != nil || !errors.Is(view.Err, bangumi.ErrMissing) {
-		t.Fatalf("404应为公开不可见: %+v %v", view, err)
+		t.Fatalf("404 should mark the entry as not publicly visible: %+v %v", view, err)
 	}
 	if again := newStore(t, client, bangumi.StoreOptions{Now: clock.Now, Path: path}); again.Subject(12).Subject != nil {
-		t.Fatal("404应清掉旧公开评分缓存")
+		t.Fatal("404 should clear the stale public rating cache")
 	}
 	before := calls.Load()
 	if view, err = store.GetSubject(context.Background(), 12, false); err != nil || view.State != bangumi.StateMissing || calls.Load() != before {
-		t.Fatalf("404 的条目本次运行内不应再请求: %+v %v，多请求 %d 次", view, err, calls.Load()-before)
+		t.Fatalf("an entry that returned 404 should not be requested again in the same run: %+v %v, %d extra requests", view, err, calls.Load()-before)
 	}
 }
 
@@ -126,23 +126,23 @@ func TestSearchWarmsCacheAndGuessPriority(t *testing.T) {
 	store := newStore(t, client, bangumi.StoreOptions{Now: clock.Now})
 	view, err := store.Guess(context.Background(), key(), "虚构", false)
 	if err != nil || view.Match == nil || view.Match.SubjectID != 3 || view.Match.Sure || view.State != bangumi.StateOK || view.Subject.Rating.Score != 7.5 || detailCalls.Load() != 0 {
-		t.Fatalf("自动猜测应暖缓存并优先漫画系列: %+v %v", view, err)
+		t.Fatalf("automatic matching should warm the cache and favor manga series: %+v %v", view, err)
 	}
 	if _, err = store.Guess(context.Background(), key(), "标题改变", false); err != nil || searchCalls.Load() != 1 || detailCalls.Load() != 0 {
-		t.Fatal("已匹配应按ID复用")
+		t.Fatal("an existing match should be reused by ID")
 	}
 	clock.Add(bangumi.SubjectTTL)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || detailCalls.Load() != 1 || searchCalls.Load() != 1 {
-		t.Fatal("已匹配过期只按ID刷新")
+		t.Fatal("an expired match should refresh by ID only")
 	}
 	if store.View(bangumi.MatchKey{ServerID: "另一个服务", AccountID: key().AccountID, MangaID: 1}).Match != nil {
-		t.Fatal("搜索不能为其他scope建立匹配")
+		t.Fatal("search must not create matches in another scope")
 	}
 	if _, err = store.Search(context.Background(), "虚构"); err != nil {
 		t.Fatal(err)
 	}
 	if store.Subject(1).Subject == nil || store.Subject(2).Subject == nil {
-		t.Fatal("所有搜索条目都应暖缓存")
+		t.Fatal("every search result should warm the cache")
 	}
 }
 
@@ -156,22 +156,22 @@ func TestAutomaticNoMatchRetryAndManualRejection(t *testing.T) {
 	store := newStore(t, client, bangumi.StoreOptions{Now: clock.Now, Path: filepath.Join(t.TempDir(), "cache.json")})
 	view, err := store.Guess(context.Background(), key(), "虚构", false)
 	if err != nil || view.State != bangumi.StateMissing || view.Match == nil || view.Match.Sure || view.Match.SubjectID != 0 {
-		t.Fatalf("普通画集不应自动猜测: %+v %v", view, err)
+		t.Fatalf("ordinary artbooks should not match automatically: %+v %v", view, err)
 	}
 	clock.Add(bangumi.MissRetry - time.Nanosecond)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || calls.Load() != 1 {
-		t.Fatal("未命中一天内不重搜")
+		t.Fatal("do not repeat an unsuccessful search within one day")
 	}
 	clock.Add(time.Nanosecond)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || calls.Load() != 2 {
-		t.Fatal("未命中满一天重搜")
+		t.Fatal("repeat an unsuccessful search after one full day")
 	}
 	clock.Add(-time.Second)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || calls.Load() != 3 {
-		t.Fatal("未命中时钟倒退重搜")
+		t.Fatal("a backward clock change should repeat an unsuccessful search")
 	}
 	if _, err = store.Guess(context.Background(), key(), "虚构", true); err != nil || calls.Load() != 4 {
-		t.Fatal("自动未命中允许强制重试")
+		t.Fatal("an unsuccessful automatic match should allow a forced retry")
 	}
 	if err = store.SetMatch(key(), 0); err != nil {
 		t.Fatal(err)
@@ -179,16 +179,16 @@ func TestAutomaticNoMatchRetryAndManualRejection(t *testing.T) {
 	clock.Add(10 * bangumi.MissRetry)
 	view, err = store.Guess(context.Background(), key(), "", true)
 	if err != nil || calls.Load() != 4 || view.Match == nil || !view.Match.Sure || view.State != bangumi.StateMissing {
-		t.Fatalf("明确否定不能自动或强制重猜: %+v %v", view, err)
+		t.Fatalf("an explicitly rejected match must not be retried automatically or by force: %+v %v", view, err)
 	}
 	if err = store.ClearMatch(key()); err != nil {
 		t.Fatal(err)
 	}
 	if store.View(key()).Match != nil {
-		t.Fatal("清除应删除匹配")
+		t.Fatal("clearing should remove the match")
 	}
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || calls.Load() != 5 {
-		t.Fatal("清除后可重新猜测")
+		t.Fatal("automatic matching should be possible again after clearing")
 	}
 }
 
@@ -212,28 +212,28 @@ func TestScopeIsolationAndManualPersistence(t *testing.T) {
 	for i, k := range keys {
 		view := reloaded.View(k)
 		if view.Match == nil || !view.Match.Sure || view.Match.SubjectID != int64(i)*12 {
-			t.Fatalf("跨服务/账户的匹配必须隔离并持久化: %+v", view)
+			t.Fatalf("matches across servers or accounts must be isolated and persisted: %+v", view)
 		}
 	}
 	view, err := reloaded.Guess(context.Background(), keys[1], "虚构", false)
 	if err != nil || view.Subject == nil || view.Subject.ID != 12 || calls.Load() != 1 {
-		t.Fatal("公开subject缓存可跨scope共享")
+		t.Fatal("the public subject cache may be shared across scopes")
 	}
 	if err := reloaded.ClearMatch(keys[1]); err != nil {
 		t.Fatal(err)
 	}
 	if again := newStore(t, client, options); again.View(keys[1]).Match != nil || again.View(keys[2]).Match == nil {
-		t.Fatal("清除只影响对应scope并应持久化")
+		t.Fatal("clearing should affect only the selected scope and persist")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !utf8.Valid(data) || strings.Contains(string(data), "\r") || !strings.HasSuffix(string(data), "\n") || !json.Valid(data) || !strings.Contains(string(data), "虚构漫画") {
-		t.Fatal("持久化必须是UTF8 LF JSON")
+		t.Fatal("persisted data must be UTF-8 JSON with LF line endings")
 	}
 	if files, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".bangumi-*.tmp")); err != nil || len(files) != 0 {
-		t.Fatal("原子保存不能留下临时文件")
+		t.Fatal("atomic save must not leave temporary files")
 	}
 }
 
@@ -259,7 +259,7 @@ func TestCacheEvictsOldestFetchedRatherThanRecentlyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	if store.Subject(1).Subject != nil || store.Subject(2).Subject == nil || store.Subject(301).Subject == nil {
-		t.Fatal("第301条应淘汰最早抓取而非最近读取")
+		t.Fatal("entry 301 should evict the earliest fetch, not the least recent read")
 	}
 	clock.Add(time.Second)
 	if _, err := store.GetSubject(context.Background(), 2, true); err != nil {
@@ -270,7 +270,7 @@ func TestCacheEvictsOldestFetchedRatherThanRecentlyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	if store.Subject(3).Subject != nil || store.Subject(2).Subject == nil {
-		t.Fatal("强制刷新应更新抓取时间")
+		t.Fatal("forcing a refresh should update the fetch timestamp")
 	}
 }
 
@@ -321,18 +321,18 @@ func TestConcurrentSubjectRequestsShareHTTPAndIndependentCancellation(t *testing
 	}()
 	await(t, second.observed)
 	if view := store.Subject(12); view.State != bangumi.StateLoading {
-		t.Fatal("在途请求应可观察loading")
+		t.Fatal("an in-flight request should expose its loading state")
 	}
 	cancel()
 	if err := <-firstDone; !errors.Is(err, context.Canceled) {
-		t.Fatalf("第一个等待者应可取消: %v", err)
+		t.Fatalf("the first waiter should be cancelable: %v", err)
 	}
 	if view := store.Subject(12); view.State != bangumi.StateLoading {
-		t.Fatal("单个取消不能终止其他等待者")
+		t.Fatal("canceling one waiter must not terminate the others")
 	}
 	close(release)
 	if err := <-secondDone; err != nil || calls.Load() != 1 {
-		t.Fatalf("同ID必须共享请求: %v %d", err, calls.Load())
+		t.Fatalf("the same ID must share one request: %v %d", err, calls.Load())
 	}
 }
 
@@ -360,10 +360,10 @@ func TestLastWaiterCancellationAndRetry(t *testing.T) {
 	}
 	await(t, cancelled)
 	if got := store.Subject(12); got.State != bangumi.StateError || !errors.Is(got.Err, context.Canceled) {
-		t.Fatalf("最后取消应公开失败状态: %+v", got)
+		t.Fatalf("canceling the last waiter should expose the failure state: %+v", got)
 	}
 	if got, err := store.GetSubject(context.Background(), 12, false); err != nil || got.Subject == nil || got.State != bangumi.StateOK || calls.Load() != 2 {
-		t.Fatalf("取消后应可新请求: %+v %v", got, err)
+		t.Fatalf("a new request should work after cancellation: %+v %v", got, err)
 	}
 }
 
@@ -383,17 +383,17 @@ func TestManualSelectionWinsOverLateGuess(t *testing.T) {
 			go func() { _, err := store.Guess(context.Background(), key(), "虚构", false); done <- err }()
 			await(t, entered)
 			if store.View(key()).State != bangumi.StateLoading {
-				t.Fatal("在途猜测应显示loading")
+				t.Fatal("an in-flight match attempt should show loading")
 			}
 			if err := store.SetMatch(key(), manualID); err != nil {
 				t.Fatal(err)
 			}
 			if err := <-done; !errors.Is(err, context.Canceled) {
-				t.Fatalf("已替代猜测应结束: %v", err)
+				t.Fatalf("the superseded match attempt should finish: %v", err)
 			}
 			got := store.View(key())
 			if got.Match == nil || !got.Match.Sure || got.Match.SubjectID != manualID || calls.Load() != 1 {
-				t.Fatalf("晚到猜测不能覆盖手动选择: %+v", got)
+				t.Fatalf("late automatic match must not overwrite a manual selection: %+v", got)
 			}
 		})
 	}
@@ -411,18 +411,18 @@ func TestGuessFailureDoesNotCreateNegativeMatchAndCanRetry(t *testing.T) {
 	store := newStore(t, client, bangumi.StoreOptions{})
 	view, err := store.Guess(context.Background(), key(), "虚构", false)
 	if !errors.Is(err, bangumi.ErrRateLimited) || view.State != bangumi.StateError || view.Match != nil {
-		t.Fatalf("请求失败不能记为未命中: %+v %v", view, err)
+		t.Fatalf("request failure must not be recorded as a negative match: %+v %v", view, err)
 	}
 	view, err = store.Guess(context.Background(), key(), "虚构", false)
 	if err != nil || view.State != bangumi.StateMissing || view.Match == nil || calls.Load() != 2 {
-		t.Fatalf("搜索失败应可立即重试: %+v %v", view, err)
+		t.Fatalf("search failure should allow immediate retry: %+v %v", view, err)
 	}
 }
 
 func TestPersistenceFailurePreservesManualMatchesAndCorruptFile(t *testing.T) {
 	client, _ := bangumi.NewClient("", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("不应联网") })})
 	if _, err := bangumi.NewStore(nil, bangumi.StoreOptions{}); !errors.Is(err, bangumi.ErrInvalidInput) {
-		t.Fatal("必须显式提供客户端")
+		t.Fatal("client must be provided explicitly")
 	}
 	path := filepath.Join(t.TempDir(), "cache.json")
 	old := []byte("人工损坏内容\n")
@@ -430,14 +430,14 @@ func TestPersistenceFailurePreservesManualMatchesAndCorruptFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := bangumi.NewStore(client, bangumi.StoreOptions{Path: path}); !errors.Is(err, bangumi.ErrPersistence) {
-		t.Fatalf("坏缓存应可识别: %v", err)
+		t.Fatalf("corrupt cache should be detected: %v", err)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != string(old) {
-		t.Fatal("坏快照不能被自动覆盖")
+		t.Fatal("corrupt snapshot must not be overwritten automatically")
 	}
 	store := newStore(t, client, bangumi.StoreOptions{Path: filepath.Join(t.TempDir(), "absent-parent", "cache.json")})
 	if err := store.SetMatch(key(), 12); !errors.Is(err, bangumi.ErrPersistence) || store.View(key()).Match != nil {
-		t.Fatal("保存失败不能留下手动匹配")
+		t.Fatal("failed save must not leave a manual match behind")
 	}
 	path = filepath.Join(t.TempDir(), "cache.json")
 	store = newStore(t, client, bangumi.StoreOptions{Path: path})
@@ -451,19 +451,19 @@ func TestPersistenceFailurePreservesManualMatchesAndCorruptFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := store.SetMatch(key(), 0); !errors.Is(err, bangumi.ErrPersistence) {
-		t.Fatalf("替换失败应返回错误: %v", err)
+		t.Fatalf("replacement failure should return an error: %v", err)
 	}
 	if got := store.View(key()); got.Match == nil || got.Match.SubjectID != 12 {
-		t.Fatal("替换失败应保留内存中的旧匹配")
+		t.Fatal("failed replacement should leave the previous match in memory")
 	}
 	if err := store.ClearMatch(key()); !errors.Is(err, bangumi.ErrPersistence) || store.View(key()).Match == nil {
-		t.Fatal("清除失败应回滚")
+		t.Fatal("failed clear should roll back")
 	}
 	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".bangumi-*.tmp")); len(files) != 0 {
-		t.Fatal("失败的替换应清理临时文件")
+		t.Fatal("failed replacement should remove temporary files")
 	}
 	if got := newStore(t, client, bangumi.StoreOptions{}); got.View(key()).Match != nil {
-		t.Fatal("显式空路径可独立降级为内存缓存")
+		t.Fatal("an explicitly empty path should allow an independent in-memory cache")
 	}
 }
 
@@ -503,6 +503,6 @@ func TestStoreInvalidInputDoesNotRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if calls.Load() != 0 {
-		t.Fatal("无效输入或已取消请求不应联网")
+		t.Fatal("invalid or canceled requests should not contact the network")
 	}
 }

@@ -28,7 +28,7 @@ func TestLibraryTouchBarCategoryFilterSortSelection(t *testing.T) {
 	}
 	b.actions[0](1)
 	if c := build().controls[0]; c.Current != 1 || c.Label != zh.LibraryCategoryTab(2, "Shelf") {
-		t.Fatalf("切换分类后未选中对应胶囊：%+v", c)
+		t.Fatalf("The corresponding pill was not selected after switching categories: %+v", c)
 	}
 	click(panel(zh.LibrarySort()), zh.LibrarySortTitle())
 	if a.cfg.LibrarySort != "title:asc" {

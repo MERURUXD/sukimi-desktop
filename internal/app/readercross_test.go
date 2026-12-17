@@ -18,7 +18,7 @@ func crossHarness(t *testing.T) *harness {
 	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMin
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
 	return h
 }
 
@@ -42,14 +42,14 @@ func TestCrossFinishedThenBack(t *testing.T) {
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("翻进第 2 话，说第 1 话已读完", func() bool {
+	h.until("chapter 2 opened with chapter 1 completion notice", func() bool {
 		return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
 	})
 	h.tt.Advance(crossStay + time.Second)
-	h.until("停够了收起", func() bool { return !h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.until("automatic collapse after delay", func() bool { return !h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻进第 1 话：回到，不说已读完", func() bool {
+	h.until("return to chapter 1 with a return notice, not a completion notice", func() bool {
 		return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossBack()) && !h.tt.HasText(zh.ReaderCrossFinished("第 2 话"))
 	})
 }
@@ -58,15 +58,15 @@ func TestCrossFinishedThenBack(t *testing.T) {
 func TestCrossBackGlanceNotFinished(t *testing.T) {
 	h := unreadHarness(t, "ltr")
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回进第 2 话的末页", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossBack()) })
+	h.until("last page of chapter 2 after going back", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossBack()) })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("翻回第 3 话", func() bool { return h.reading("第 3 话", 1) && !h.tt.HasText(zh.ReaderCrossBack()) })
+	h.until("return to chapter 3", func() bool { return h.reading("第 3 话", 1) && !h.tt.HasText(zh.ReaderCrossBack()) })
 	if h.tt.HasText(zh.ReaderCrossFinished("第 2 话")) {
-		t.Fatal("只是往回看了一眼末页，胶囊说第 2 话已读完")
+		t.Fatal("The notice said chapter 2 was finished after only a glance at its last page")
 	}
 	h.settle()
 	if h.fake.ChapterState(apitest.ChapterID(2, 2)).Read {
-		t.Fatal("往回看了一眼末页就把第 2 话记成了已读")
+		t.Fatal("Glancing at the previous chapter's last page marked chapter 2 read")
 	}
 }
 
@@ -82,7 +82,7 @@ func unreadHarness(t *testing.T, mode string) *harness {
 	h.fake.SetChapter(ch2, c)
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	return h
 }
 
@@ -90,7 +90,7 @@ func unreadHarness(t *testing.T, mode string) *harness {
 func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
-	h.until("进第 2 话，胶囊说第 1 话已读完", func() bool {
+	h.until("chapter 2 opened with chapter 1 completion notice", func() bool {
 		return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
 	})
 	at, _ := h.tt.Find(zh.ReaderCrossFinished("第 1 话"))
@@ -100,21 +100,21 @@ func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 		h.tt.SendScroll(p, ui.ScrollEvent{DX: 40, Precise: true, Phase: ui.ScrollMoved})
 	}
 	h.tt.SendScroll(p, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded})
-	h.until("从胶囊上开始的横滑翻到下一页", func() bool { return h.reading("第 2 话", 2) })
+	h.until("next page after swiping horizontally from the notice pill", func() bool { return h.reading("第 2 话", 2) })
 }
 
 // 胶囊停够收起后就没了：换主题、减少动画让胶囊重建时，收起了的不再冒出来。
 func TestCrossExpiredStaysGone(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
-	h.until("进第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.until("chapter 2 opened", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 	h.tt.Advance(crossStay + time.Second)
-	h.until("停够了收起", func() bool { return !h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.until("automatic collapse after delay", func() bool { return !h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 	h.tt.SetDark(true)
 	h.tt.SetReduceMotion(false)
 	h.settle()
 	if h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) {
-		t.Fatal("胶囊重建后又冒出了已经收起的那一颗")
+		t.Fatal("Rebuilding the notice made an expired pill reappear")
 	}
 }
 
@@ -122,9 +122,9 @@ func TestCrossExpiredStaysGone(t *testing.T) {
 func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderNextChapter())
-	h.until("跳到第 2 话", func() bool { return h.reading("第 2 话", 1) })
+	h.until("jump to chapter 2", func() bool { return h.reading("第 2 话", 1) })
 	if r := h.a.reader; r.cross.kind != crossJump || h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) {
-		t.Fatalf("跳话的胶囊不对：%v", r.cross.kind)
+		t.Fatalf("Unexpected chapter-jump notice: %v", r.cross.kind)
 	}
 }
 
@@ -134,19 +134,19 @@ func TestCrossRapidReplaces(t *testing.T) {
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("进第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
+	h.until("chapter 2 opened", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 	h.tt.Advance(crossStay - 500*time.Millisecond)
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("换成回到第 1 话", func() bool {
+	h.until("return notice for chapter 1", func() bool {
 		return h.tt.HasText(zh.ReaderCrossBack()) && !h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
 	})
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	if !h.tt.HasText(zh.ReaderCrossBack()) {
-		t.Fatal("换字后没有重新计时，跟着上一次的时间收起了")
+		t.Fatal("Changing the message did not restart the timer; the previous timer dismissed it")
 	}
 	h.tt.Advance(crossStay + time.Second)
-	h.until("重新计时后照样收起", func() bool { return !h.tt.HasText(zh.ReaderCrossBack()) })
+	h.until("notice dismissed after the restarted timer", func() bool { return !h.tt.HasText(zh.ReaderCrossBack()) })
 }
 
 // 关了连续阅读：翻过末页停下，胶囊带「继续读」且不自动收；点它或再往后翻一次都接着读。
@@ -158,20 +158,20 @@ func TestCrossHeldContinues(t *testing.T) {
 			for range 3 {
 				h.tt.Key(0, ui.KeyPageDown)
 			}
-			h.until("停在末页，给继续读", func() bool {
+			h.until("continue reading offered at the last page", func() bool {
 				return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
 			})
 			h.tt.Advance(crossStay + time.Second)
 			h.tt.Frame()
 			if !h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) {
-				t.Fatal("停下等人的胶囊不该自动收起")
+				t.Fatal("A notice waiting for user input should not dismiss itself")
 			}
 			if how == "button" {
 				h.click(zh.ReaderCrossContinue("第 2 话"))
 			} else {
 				h.tt.Key(0, ui.KeyPageDown)
 			}
-			h.until("接着读第 2 话", func() bool {
+			h.until("reading continued in chapter 2", func() bool {
 				return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
 			})
 		})
@@ -183,11 +183,11 @@ func TestCrossHeldAfterGlanceNotFinished(t *testing.T) {
 	h := unreadHarness(t, "ltr")
 	h.a.cfg.ReaderAutoNext = "off"
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回进第 2 话的末页", func() bool { return h.reading("第 2 话", 3) })
+	h.until("last page of chapter 2 after going back", func() bool { return h.reading("第 2 话", 3) })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("停在末页，给继续读", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 3 话")) })
+	h.until("continue reading offered at the last page", func() bool { return h.reading("第 2 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 3 话")) })
 	if h.tt.HasText(zh.ReaderCrossFinished("第 2 话")) {
-		t.Fatal("只是往回看了一眼末页，胶囊说第 2 话已读完")
+		t.Fatal("The notice said chapter 2 was finished after only a glance at its last page")
 	}
 }
 
@@ -196,11 +196,11 @@ func TestCrossHeldClearsOnJump(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.cfg.ReaderAutoNext = "off"
 	h.pageDown(3)
-	h.until("停在末页，给继续读", func() bool { return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
+	h.until("continue reading offered at the last page", func() bool { return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
 	h.tt.MoveTo(ui.Point{X: 500, Y: h.a.reader.viewH - 4})
-	h.until("底栏的分段", func() bool { return h.tt.HasText(zh.ReaderJumpToPage(1)) })
+	h.until("bottom bar segments", func() bool { return h.tt.HasText(zh.ReaderJumpToPage(1)) })
 	h.click(zh.ReaderJumpToPage(1))
-	h.until("跳到第 1 页，胶囊收起", func() bool {
+	h.until("first page after jump with notice dismissed", func() bool {
 		return h.reading("第 1 话", 1) && !h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
 	})
 }
@@ -211,9 +211,9 @@ func TestCrossLoadingThenLands(t *testing.T) {
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.pageDown(crossPages)
-	h.until("翻过末页等下一话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
+	h.until("waiting for the next chapter after advancing past the final page", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
 	release()
-	h.until("取到后进第 2 话", func() bool {
+	h.until("chapter 2 opened after loading", func() bool {
 		return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) && !h.tt.HasText(zh.ReaderCrossLoading())
 	})
 }
@@ -223,16 +223,16 @@ func TestCrossDoublePastEndKeepsSpread(t *testing.T) {
 	h := crossHarness(t)
 	h.a.cfg.ReaderOffset = "off"
 	act(func() { h.a.setDouble(true) })()
-	h.until("双页", func() bool { return h.a.reader.double() && h.reading("第 1 话", 1) })
+	h.until("two-page display", func() bool { return h.a.reader.double() && h.reading("第 1 话", 1) })
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.pageDown(crossPages/2 - 1)
-	h.until("最后一屏，从第 7 页起，图载完", func() bool { return h.reading("第 1 话", crossPages-1) && h.a.reader.seesEnd() })
+	h.until("last spread starting at page 7 with images loaded", func() bool { return h.reading("第 1 话", crossPages-1) && h.a.reader.seesEnd() })
 	h.pageDown(1)
-	h.until("翻过末页等下一话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) })
+	h.until("waiting for the next chapter after advancing past the final page", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) })
 	h.settle()
 	if !h.tt.HasText(zh.ReaderCrossLoading()) || !h.reading("第 1 话", crossPages-1) {
-		t.Fatalf("翻过末页换了屏：第 %d 页，界面文字 %q", h.a.reader.index+1, h.tt.Texts())
+		t.Fatalf("Advancing past the last page changed the spread: page %d, visible text %q", h.a.reader.index+1, h.tt.Texts())
 	}
 }
 
@@ -241,17 +241,17 @@ func TestCrossFailedRetries(t *testing.T) {
 	h := crossHarness(t)
 	h.fake.SetFailOperation("ChapterPages", true)
 	h.pageDown(crossPages)
-	h.until("说第 2 话没取到", func() bool {
+	h.until("chapter 2 fetch failure notice", func() bool {
 		return h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.tt.HasText(zh.ReaderCrossExit()) && h.reading("第 1 话", crossPages)
 	})
 	h.tt.Advance(crossStay + time.Second)
 	h.tt.Frame()
 	if !h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) {
-		t.Fatal("没取到的胶囊不该自动收起")
+		t.Fatal("Fetch failure notice should not dismiss itself")
 	}
 	h.fake.SetFailOperation("ChapterPages", false)
 	h.click(zh.CommonRetry())
-	h.until("重试取到，接着读第 2 话", func() bool {
+	h.until("chapter 2 opened after retry", func() bool {
 		return h.reading("第 2 话", 1) && !h.tt.HasText(zh.ReaderCrossFailed("第 2 话"))
 	})
 }
@@ -262,20 +262,20 @@ func TestCrossFailAfterLeavingEnd(t *testing.T) {
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.pageDown(crossPages)
-	h.until("翻过末页等下一话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
+	h.until("waiting for the next chapter after advancing past the final page", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回一页，在取的胶囊收起", func() bool {
+	h.until("previous page with the loading notice dismissed", func() bool {
 		return h.reading("第 1 话", crossPages-1) && !h.tt.HasText(zh.ReaderCrossLoading())
 	})
 	h.fake.SetFailOperation("ChapterPages", true)
 	release()
-	h.until("取完了", func() bool { return h.a.inflight.Load() == 0 })
+	h.until("fetch completed", func() bool { return h.a.inflight.Load() == 0 })
 	h.settle()
 	if h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) {
-		t.Fatal("离开了末页，没取到的胶囊冒在了别的页上")
+		t.Fatal("After leaving the last page, the fetch failure notice appeared on a different page")
 	}
 	h.pageDown(2)
-	h.until("再翻过末页，再取一次后说没取到", func() bool {
+	h.until("second fetch failure after advancing past the last page again", func() bool {
 		return h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) && h.reading("第 1 话", crossPages)
 	})
 }
@@ -287,23 +287,23 @@ func TestCrossFailAfterJumpAway(t *testing.T) {
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.pageDown(crossPages)
-	h.until("翻过末页等第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
+	h.until("waiting for chapter 2 after advancing past the last page", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
 	h.fake.Hold("ChapterPages")() // 之后的取页不再扣住，第 2 话那次照旧扣着
 	h.tt.MoveTo(ui.Point{X: 500, Y: 10})
-	h.until("顶栏", func() bool { return h.tt.HasText(zh.ReaderChapters()) })
+	h.until("top bar", func() bool { return h.tt.HasText(zh.ReaderChapters()) })
 	h.click(zh.ReaderChapters())
 	third := "第 3 话 · " + zh.ReaderStatusUnread()
-	h.until("换话菜单", func() bool { return h.tt.HasText(third) })
+	h.until("chapter picker", func() bool { return h.tt.HasText(third) })
 	h.click(third)
-	h.until("跳到第 3 话", func() bool { return h.reading("第 3 话", 1) })
+	h.until("Jump to chapter 3", func() bool { return h.reading("第 3 话", 1) })
 	h.pageDown(crossPages - 1)
-	h.until("第 3 话的末页", func() bool { return h.reading("第 3 话", crossPages) && h.a.reader.seesEnd() })
+	h.until("last page of chapter 3", func() bool { return h.reading("第 3 话", crossPages) && h.a.reader.seesEnd() })
 	h.fake.SetFailOperation("ChapterPages", true)
 	release()
-	h.until("第 2 话取完了", func() bool { return len(h.a.reader.fetching) == 0 && h.a.inflight.Load() == 0 })
+	h.until("chapter 2 fetch completed", func() bool { return len(h.a.reader.fetching) == 0 && h.a.inflight.Load() == 0 })
 	h.settle()
 	if h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) {
-		t.Fatal("跳到别的一话后，第 2 话没取到的胶囊冒在了第 3 话的末页上")
+		t.Fatal("After jumping to a different chapter, the fetch failure for chapter 2 appeared on the last page of chapter 3")
 	}
 }
 
@@ -312,9 +312,9 @@ func TestCrossFailedExits(t *testing.T) {
 	h := crossHarness(t)
 	h.fake.SetFailOperation("ChapterPages", true)
 	h.pageDown(crossPages)
-	h.until("说没取到", func() bool { return h.tt.HasText(zh.ReaderCrossExit()) })
+	h.until("unavailable notice", func() bool { return h.tt.HasText(zh.ReaderCrossExit()) })
 	h.click(zh.ReaderCrossExit())
-	h.until("退出阅读器", func() bool { return h.a.screen != screenReader })
+	h.until("reader closed", func() bool { return h.a.screen != screenReader })
 }
 
 // 有来源的章节没取到：只给无法确认和重试，不说到头；重试取到了就照翻过末页接着读，进了别的来源在胶囊上说。
@@ -324,12 +324,12 @@ func TestCrossUnsureRetries(t *testing.T) {
 	u.a.cfg.Reading = "ltr"
 	u.readAt(0, "第10话")
 	u.readThrough()
-	u.until("说没法确认", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.reading(0, "第10话", routePages) })
+	u.until("unconfirmed result notice", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.reading(0, "第10话", routePages) })
 	u.mu.Lock()
 	delete(u.blocked, u.ids[1])
 	u.mu.Unlock()
 	u.click(zh.CommonRetry())
-	u.until("重取到 B，接着读 B 的第 11 话", func() bool {
+	u.until("chapter 11 from source B opened after retry", func() bool {
 		return u.reading(1, "第 11 话", 1) && u.tt.HasText(zh.ReaderCrossFrom("纸上书店")) && !u.tt.HasText(zh.ReaderRouteUnsure())
 	})
 }
@@ -360,21 +360,21 @@ func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
 			})()
 			h.pageDown(3)
 			label := zh.ReaderCrossContinue(c.to)
-			h.until("停在末页，给继续读", func() bool { return h.tt.HasText(label) })
+			h.until("continue reading offered at the last page", func() bool { return h.tt.HasText(label) })
 			b, _ := h.tt.Find(label)
 			if lo, hi := float32(testerW-crossW)/2, float32(testerW+crossW)/2; b.X < lo || b.X+b.W > hi+0.5 {
-				t.Fatalf("「继续读」在 %v–%v，出了胶囊（%v–%v）", b.X, b.X+b.W, lo, hi)
+				t.Fatalf("Continue Reading spans %v to %v, outside its pill (%v to %v)", b.X, b.X+b.W, lo, hi)
 			}
 			switch c.name {
 			case "short":
 				whole = b.W
 			case "from":
 				if b.W < whole-0.01 {
-					t.Fatalf("只有上一话的名字长，「继续读」却从 %v 收窄到了 %v：按钮里的话名被截了", whole, b.W)
+					t.Fatalf("Only the previous chapter title was long, but Continue Reading shrank from %v to %v and clipped the next chapter title", whole, b.W)
 				}
 			}
 			h.click(label)
-			h.until("接着读第 2 话", func() bool { return h.reading(c.to, 1) })
+			h.until("reading continued in chapter 2", func() bool { return h.reading(c.to, 1) })
 		})
 	}
 }

@@ -18,7 +18,7 @@ func TestErrTextContrast(t *testing.T) {
 	for _, th := range []*ui.Theme{lightTheme, darkTheme} {
 		for name, bg := range map[string]style.Color{"页面底色": th.Background, "首页卡片": homeCardColor(th)} {
 			if r := contrast(errText(th), bg); r < 4.5 {
-				t.Errorf("dark=%v %s 上报错文字对比度 %.2f，低于 4.5", th.Dark, name, r)
+				t.Errorf("dark=%v: error text on %s has contrast %.2f, below 4.5", th.Dark, name, r)
 			}
 		}
 	}
@@ -49,7 +49,7 @@ func TestErrTextOnly(t *testing.T) {
 				return true
 			}
 			if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "Danger" {
-				t.Errorf("%s 报错文字用 errText(t)，不直接用 Danger", fset.Position(call.Pos()))
+				t.Errorf("%s should use errText(t) for error text, not Danger directly", fset.Position(call.Pos()))
 			}
 			return true
 		})

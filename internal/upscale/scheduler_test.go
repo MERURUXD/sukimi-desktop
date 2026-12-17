@@ -204,7 +204,7 @@ func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
 		s.Submit(pageJob("second", 1, &done))
 		synctest.Wait()
 		if !slices.Equal(r.started, []string{"first", "second"}) || len(done) != 0 {
-			t.Fatalf("first 交付未完时 started %v，delivered %v", r.started, done)
+			t.Fatalf("Before delivery of first completes: started %v, delivered %v", r.started, done)
 		}
 		close(hold)
 		s.Close()

@@ -85,7 +85,7 @@ func check(t *testing.T, got, want [][]string) {
 func show(seqs [][]string) string {
 	var b strings.Builder
 	for i, s := range seqs {
-		fmt.Fprintf(&b, "  序列 %d：\n", i)
+		fmt.Fprintf(&b, "  sequence %d:\n", i)
 		for _, e := range s {
 			fmt.Fprintf(&b, "    %s\n", e)
 		}
@@ -115,27 +115,27 @@ func TestDifferentSpeedsMerge(t *testing.T) {
 	for _, primary := range []int{1, 2} {
 		u := Unify(primary, []Source{a, b}, nil)
 		if len(u.Sequences) != 1 {
-			t.Fatalf("首选 %d：%d 条序列，want 1\n%s", primary, len(u.Sequences), show(renderAll(u, a, b)))
+			t.Fatalf("preferred member %d: got %d sequences; want 1\n%s", primary, len(u.Sequences), show(renderAll(u, a, b)))
 		}
 		s := u.Sequences[0]
 		if single, same, amb := matches(s); len(s.Entries) != 30 || same != 10 || single != 20 || amb != 0 {
-			t.Errorf("首选 %d：%d 行（%d Same、%d Single、%d Ambiguous），want 30 行、10 Same", primary, len(s.Entries), same, single, amb)
+			t.Errorf("preferred member %d: got %d rows (%d Same, %d Single, %d Ambiguous); want 30 rows and 10 Same", primary, len(s.Entries), same, single, amb)
 		}
 		for i, e := range s.Entries {
 			if e.Key.Kind != Regular || e.Key.Num != Num(i+1)*1000 {
-				t.Errorf("首选 %d：第 %d 行是 %+v，want 第 %d 话", primary, i, e.Key, i+1)
+				t.Errorf("preferred member %d: row %d is %+v; want chapter %d", primary, i, e.Key, i+1)
 			}
 		}
 		if units, other := s.Count(); units != 30 || other != 0 {
-			t.Errorf("首选 %d：计数 %d 话 %d 其他，want 30 话 0 其他", primary, units, other)
+			t.Errorf("preferred member %d: count %d chapters and %d others; want 30 chapters and 0 others", primary, units, other)
 		}
 		if s.Members[0] != primary {
-			t.Errorf("首选 %d：成员 %v，首选应在前", primary, s.Members)
+			t.Errorf("preferred member %d: members %v; preferred member should come first", primary, s.Members)
 		}
 	}
 	// 同一行里首选来源的版本在前
 	if got := render(Unify(2, []Source{a, b}, nil).Sequences[0], a, b)[0]; got != "= B:Ch.1 A:第1话" {
-		t.Errorf("首选 B 时第 1 行 %q", got)
+		t.Errorf("unexpected first row with B preferred: %q", got)
 	}
 }
 
@@ -267,12 +267,12 @@ func TestProloguesAndSpecialsNeverMerge(t *testing.T) {
 		"B:单行本附录",
 	}})
 	if units, other := u.Sequences[0].Count(); units != 4 || other != 9 {
-		t.Errorf("计数 %d 话 %d 其他，want 4 话 9 其他", units, other)
+		t.Errorf("count %d chapters and %d others; want 4 chapters and 9 others", units, other)
 	}
 	kinds := map[string]Kind{"A:序章": Prologue, "B:Extra": Special, "A:最终话": Unknown, "B:休刊公告": Special}
 	for i, line := range render(u.Sequences[0], a, b) {
 		if want, ok := kinds[line]; ok && u.Sequences[0].Entries[i].Key.Kind != want {
-			t.Errorf("%s 认成 %d，want %d", line, u.Sequences[0].Entries[i].Key.Kind, want)
+			t.Errorf("%s was classified as %d; want %d", line, u.Sequences[0].Entries[i].Key.Kind, want)
 		}
 	}
 
@@ -300,7 +300,7 @@ func TestWholeVersusParts(t *testing.T) {
 		"= A:第11话 B:第11话",
 	}})
 	if units, other := u.Sequences[0].Count(); units != 3 || other != 0 {
-		t.Errorf("冲突区计数 %d 话 %d 其他，want 3 话 0 其他", units, other)
+		t.Errorf("conflict region counts %d chapters and %d others; want 3 chapters and 0 others", units, other)
 	}
 
 	for _, pair := range [][2]string{
@@ -368,14 +368,14 @@ func TestSplitOnlySeasonResetIsPerVolume(t *testing.T) {
 	split := source(1, "灯塔之歌", "S1 E1 Part 1|甲组", "S1 E1 Part 2|甲组", "S2 E1 Part 1|乙组", "S2 E1 Part 2|乙组")
 	u := Unify(1, []Source{split}, nil)
 	if len(u.Sequences) != 1 || u.Sequences[0].Scheme != PerVolume {
-		t.Fatalf("want 一条按季的序列，got %d 条\n%s", len(u.Sequences), show(renderAll(u, split)))
+		t.Fatalf("want one season-based sequence; got %d\n%s", len(u.Sequences), show(renderAll(u, split)))
 	}
 	if got := len(u.Sequences[0].Entries); got != 4 {
-		t.Errorf("want 4 行（两季各两部分），got %d\n%s", got, show(renderAll(u, split)))
+		t.Errorf("want 4 rows (two parts for each of two seasons); got %d\n%s", got, show(renderAll(u, split)))
 	}
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match != Single {
-			t.Errorf("两季的同号部分被当成同一话：%v\n%s", e, show(renderAll(u, split)))
+			t.Errorf("same-numbered parts from different seasons were treated as one chapter: %v\n%s", e, show(renderAll(u, split)))
 		}
 	}
 }
@@ -386,7 +386,7 @@ func TestReversedPartsCross(t *testing.T) {
 	reversed := source(2, "灯塔之歌", "Ch.9", "Ch.10 Part 2", "Ch.10 Part 1", "Ch.11")
 	u := Unify(1, []Source{forward, reversed}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, forward, reversed)))
+		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, forward, reversed)))
 	}
 }
 
@@ -397,7 +397,7 @@ func TestSplitSubtitlesCountOnce(t *testing.T) {
 	second := source(2, "灯塔之歌 第二季", parts...)
 	u := Unify(1, []Source{whole, second}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, whole, second)))
+		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, whole, second)))
 	}
 }
 
@@ -406,14 +406,14 @@ func TestVolumeResetWithinSeasons(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|乙组", "S2 Vol.1 Ch.1|丙组", "S2 Vol.2 Ch.1|丁组")
 	u := Unify(1, []Source{src}, nil)
 	if len(u.Sequences) != 1 || len(u.Sequences[0].Entries) != 4 {
-		t.Fatalf("want 一条序列 4 行\n%s", show(renderAll(u, src)))
+		t.Fatalf("want one sequence with 4 rows\n%s", show(renderAll(u, src)))
 	}
 	if units, _ := u.Sequences[0].Count(); units != 4 {
-		t.Errorf("计数 %d 话，want 4", units)
+		t.Errorf("count %d chapters; want 4", units)
 	}
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match != Single {
-			t.Errorf("不同卷的同号话被当成同一话：%+v\n%s", e, show(renderAll(u, src)))
+			t.Errorf("same-numbered chapters from different volumes were treated as one chapter: %+v\n%s", e, show(renderAll(u, src)))
 		}
 	}
 }
@@ -423,10 +423,10 @@ func TestVolumesResetBySeason(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1|甲组", "S1 Vol.2|甲组", "S2 Vol.1|乙组", "S2 Vol.2|乙组")
 	u := Unify(1, []Source{src}, nil)
 	if len(u.Sequences) != 1 || u.Sequences[0].Scheme != Volumes {
-		t.Fatalf("want 一条单行本序列\n%s", show(renderAll(u, src)))
+		t.Fatalf("want one volume sequence\n%s", show(renderAll(u, src)))
 	}
 	if units, _ := u.Sequences[0].Count(); units != 4 {
-		t.Errorf("计数 %d 卷，want 4\n%s", units, show(renderAll(u, src)))
+		t.Errorf("count %d volumes; want 4\n%s", units, show(renderAll(u, src)))
 	}
 }
 
@@ -450,7 +450,7 @@ func TestReversedDecimalCrosses(t *testing.T) {
 	b := source(2, "灯塔之歌", "Ch.1", "Ch.2", "Ch.1.5 - 灯塔守", "Ch.3")
 	u := Unify(1, []Source{a, b}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
+		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
 	}
 }
 
@@ -460,7 +460,7 @@ func TestDecimalBeforeConflictedPartsCrosses(t *testing.T) {
 	b := source(2, "灯塔之歌", "Ch.9", "Ch.10.5 灯塔守", "Ch.10 Part 1", "Ch.10 Part 2", "Ch.11")
 	u := Unify(1, []Source{a, b}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
+		t.Errorf("members %v; want [[1] [2]]\n%s", got, show(renderAll(u, a, b)))
 	}
 }
 
@@ -469,7 +469,7 @@ func TestSeasonResetAcrossSplitLayouts(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 E1 Part 1", "S1 E1 Part 2", "S2 E1")
 	u := Unify(1, []Source{src}, nil)
 	if units, _ := u.Sequences[0].Count(); u.Sequences[0].Scheme != PerVolume || units != 2 {
-		t.Errorf("方案 %d、计数 %d 话，want 按季、2 话\n%s", u.Sequences[0].Scheme, units, show(renderAll(u, src)))
+		t.Errorf("numbering plan %d, count %d chapters; want season-based with 2 chapters\n%s", u.Sequences[0].Scheme, units, show(renderAll(u, src)))
 	}
 }
 
@@ -490,7 +490,7 @@ func TestLeadingChapterMarkerWins(t *testing.T) {
 	src := source(1, "灯塔之歌", "Ch.1|甲组", "Ch.2 - 第1话的后续|乙组", "Ch.3|甲组")
 	u := Unify(1, []Source{src}, nil)
 	if units, _ := u.Sequences[0].Count(); units != 3 {
-		t.Errorf("计数 %d 话，want 3\n%s", units, show(renderAll(u, src)))
+		t.Errorf("count %d chapters; want 3\n%s", units, show(renderAll(u, src)))
 	}
 }
 
@@ -500,11 +500,11 @@ func TestBracketedPartBeforeSubtitle(t *testing.T) {
 	u := Unify(1, []Source{src}, nil)
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match != Single {
-			t.Fatalf("上下两半被并成一行\n%s", show(renderAll(u, src)))
+			t.Fatalf("the first and second halves merged into one row\n%s", show(renderAll(u, src)))
 		}
 	}
 	if e := u.Sequences[0].Entries[1]; e.Key.Kind != Part {
-		t.Errorf("第10话（上）认成 %d", e.Key.Kind)
+		t.Errorf("unexpected interpretation of chapter 10 (first half): %d", e.Key.Kind)
 	}
 }
 
@@ -513,7 +513,7 @@ func TestVolumeInheritanceResetsEachSeason(t *testing.T) {
 	src := source(1, "灯塔之歌", "S1 Vol.1 Ch.1|甲组", "S1 Vol.2 Ch.1|甲组", "S2 Ch.1|甲组", "S2 Vol.2 Ch.1|乙组")
 	u := Unify(1, []Source{src}, nil)
 	if units, _ := u.Sequences[0].Count(); units != 4 {
-		t.Errorf("计数 %d 话，want 4\n%s", units, show(renderAll(u, src)))
+		t.Errorf("count %d chapters; want 4\n%s", units, show(renderAll(u, src)))
 	}
 }
 
@@ -523,7 +523,7 @@ func TestOpaqueKeepsSeasons(t *testing.T) {
 	u := Unify(1, []Source{src}, nil)
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match == Same {
-			t.Fatalf("不同季的同号话被当成同一话\n%s", show(renderAll(u, src)))
+			t.Fatalf("same-numbered chapters from different seasons were treated as one chapter\n%s", show(renderAll(u, src)))
 		}
 	}
 }
@@ -547,14 +547,14 @@ func TestMixedSplitLayoutsInOneSource(t *testing.T) {
 	u := Unify(1, []Source{src}, nil)
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match == Same {
-			t.Fatalf("拆法不同的部分被当成同一话的译本\n%s", show(renderAll(u, src)))
+			t.Fatalf("parts split differently were treated as versions of the same chapter\n%s", show(renderAll(u, src)))
 		}
 	}
 	// 拆法相同的照常算译本
 	same := source(2, "灯塔之歌", "Ch.10 Part 1|甲组", "Ch.10 Part 1|乙组", "Ch.10 Part 2|甲组", "Ch.10 Part 2|乙组")
 	for _, e := range Unify(2, []Source{same}, nil).Sequences[0].Entries {
 		if e.Match != Same {
-			t.Errorf("拆法相同的部分没并：%+v", e)
+			t.Errorf("parts split the same way did not merge: %+v", e)
 		}
 	}
 }
@@ -565,7 +565,7 @@ func TestDecimalRepeatsMarkSeasonReset(t *testing.T) {
 	u := Unify(1, []Source{src}, nil)
 	for _, e := range u.Sequences[0].Entries {
 		if e.Match == Same {
-			t.Fatalf("两季的 1.5 话被并成一行\n%s", show(renderAll(u, src)))
+			t.Fatalf("chapter 1.5 from two seasons merged into one row\n%s", show(renderAll(u, src)))
 		}
 	}
 }
@@ -578,23 +578,23 @@ func TestPerSeasonNumberingStaysApart(t *testing.T) {
 	short := source(4, "灯塔之歌", concat(numbered("S1 E%d", 1, 12), numbered("S2 E%d", 1, 3))...)
 	u := Unify(1, []Source{continuous, perSeason, english, short}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2, 3, 4}}, slices.Equal) {
-		t.Fatalf("成员 %v，want [[1] [2 3 4]]\n%s", got, show(renderAll(u, continuous, perSeason, english, short)))
+		t.Fatalf("members %v; want [[1] [2 3 4]]\n%s", got, show(renderAll(u, continuous, perSeason, english, short)))
 	}
 	if u.Sequences[0].Scheme != Continuous || u.Sequences[1].Scheme != PerVolume {
-		t.Errorf("方案 %d、%d", u.Sequences[0].Scheme, u.Sequences[1].Scheme)
+		t.Errorf("unexpected numbering plans: %d, %d", u.Sequences[0].Scheme, u.Sequences[1].Scheme)
 	}
 	got := render(u.Sequences[1], continuous, perSeason, english, short)
 	if len(got) != 16 || got[12] != "= B:第二季 第1话 C:Season 2 Chapter 1 D:S2 E1" || got[0] != "= B:第1话 C:Season 1 Chapter 1 D:S1 E1" {
-		t.Errorf("按季编号的序列：\n%s", strings.Join(got, "\n"))
+		t.Errorf("unexpected sequence with per-season numbering:\n%s", strings.Join(got, "\n"))
 	}
 	if units, _ := u.Sequences[1].Count(); units != 16 {
-		t.Errorf("按季编号的序列数出 %d 话，want 16", units)
+		t.Errorf("per-season sequence counts %d chapters; want 16", units)
 	}
 
 	// 只收了第二季、从 S2 E1 起的来源：与连续编号的第 1 话不是同一话，没有副标题作证就不并
 	s2 := source(5, "灯塔之歌", numbered("S2 E%d", 1, 4)...)
 	if got := members(Unify(1, []Source{continuous, s2}, nil)); !slices.EqualFunc(got, [][]int{{1}, {5}}, slices.Equal) {
-		t.Errorf("只有第二季的来源：成员 %v，want [[1] [5]]", got)
+		t.Errorf("source has only season 2: members %v; want [[1] [5]]", got)
 	}
 }
 
@@ -623,33 +623,33 @@ func TestWholeSeriesOffset(t *testing.T) {
 	}})
 	// 偏移与首选是谁无关
 	if got := members(Unify(2, []Source{a, b}, nil)); !slices.EqualFunc(got, [][]int{{2, 1}}, slices.Equal) {
-		t.Errorf("首选 B：成员 %v，want [[2 1]]", got)
+		t.Errorf("B preferred: members %v; want [[2 1]]", got)
 	}
 
 	// 只有 2 处副标题一致：不认偏移，A 写着第二季，不并
 	two := source(1, "灯塔之歌 第二季", "第1话 归来", "第2话 旧灯塔", "第3话", "第4话", "第5话")
 	if got := members(Unify(1, []Source{two, b}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("2 处副标题：成员 %v，want [[1] [2]]", got)
+		t.Errorf("two subtitle clues: members %v; want [[1] [2]]", got)
 	}
 
 	// 都没有副标题
 	bare := source(2, "灯塔之歌", numbered("第%d话", 99, 105)...)
 	noTitles := source(1, "灯塔之歌 第二季", numbered("第%d话", 1, 5)...)
 	if got := members(Unify(1, []Source{noTitles, bare}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("没有副标题、A 写着第二季：成员 %v，want [[1] [2]]", got)
+		t.Errorf("no subtitles, A indicates season 2: members %v; want [[1] [2]]", got)
 	}
 	// 作品名没写季，B 只收了 101 话以后：话号一处也不重叠，不并
 	onlyS2 := source(2, "灯塔之歌", numbered("第%d话", 101, 105)...)
 	plain := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
 	if got := members(Unify(1, []Source{plain, onlyS2}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("没有副标题、话号不重叠：成员 %v，want [[1] [2]]", got)
+		t.Errorf("no subtitles and no overlapping chapter numbers: members %v; want [[1] [2]]", got)
 	}
 	// 已知做不到：作品名与章节名都没写季、也没有副标题，B 又从第 1 话收起，这和「更新快慢不同」的数据一模一样，
 	// 按零偏移并上（A 的第 1 话对 B 的第 1 话）。改了这条行为要看得见。
 	full := source(2, "灯塔之歌", numbered("第%d话", 1, 105)...)
 	u := Unify(1, []Source{plain, full}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1, 2}}, slices.Equal) || u.Sequences[0].Entries[0].Match != Same {
-		t.Errorf("没有任何季的线索：成员 %v，want 按零偏移并成 [[1 2]]", got)
+		t.Errorf("no season clues: members %v; want a zero-offset merge into [[1 2]]", got)
 	}
 }
 
@@ -660,7 +660,7 @@ func TestVolumesStayApartFromSerial(t *testing.T) {
 	english := source(3, "白饭喵喵", concat(numbered("Vol.%d", 1, 3), []string{"Vol.3 Extra"})...)
 	u := Unify(1, []Source{serial, tankobon, english}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1}, {2, 3}}, slices.Equal) {
-		t.Fatalf("成员 %v，want [[1] [2 3]]", got)
+		t.Fatalf("members %v; want [[1] [2 3]]", got)
 	}
 	check(t, [][]string{render(u.Sequences[1], serial, tankobon, english)}, [][]string{{
 		"= B:第1卷 C:Vol.1",
@@ -670,7 +670,7 @@ func TestVolumesStayApartFromSerial(t *testing.T) {
 		"B:第4卷",
 	}})
 	if units, other := u.Sequences[1].Count(); u.Sequences[1].Scheme != Volumes || units != 4 || other != 1 {
-		t.Errorf("单行本序列方案 %d，计数 %d 卷 %d 其他，want 4 卷 1 其他", u.Sequences[1].Scheme, units, other)
+		t.Errorf("volume sequence plan %d, count %d volumes and %d others; want 4 volumes and 1 other", u.Sequences[1].Scheme, units, other)
 	}
 }
 
@@ -680,7 +680,7 @@ func TestRemakeMergesByNumber(t *testing.T) {
 	remake := source(2, "灯塔之歌（重制版）", "第1话 新的开始", "第2话 重逢", "第3话 风暴前夜")
 	u := Unify(1, []Source{original, remake}, nil)
 	if single, same, _ := matches(u.Sequences[0]); len(u.Sequences) != 1 || same != 3 || single != 0 {
-		t.Errorf("重制版：\n%s", show(renderAll(u, original, remake)))
+		t.Errorf("unexpected remake sequence:\n%s", show(renderAll(u, original, remake)))
 	}
 }
 
@@ -695,7 +695,7 @@ func TestUnparseableNamesKeepOrder(t *testing.T) {
 		{"= B:第1话 C:Ch.1", "B:雨夜", "= B:第2话 C:Ch.2", "B:第??话", "= B:第3话 C:Ch.3"},
 	})
 	if u.Sequences[0].Scheme != Opaque {
-		t.Errorf("认不出的来源方案 %d，want Opaque", u.Sequences[0].Scheme)
+		t.Errorf("unparseable source uses numbering plan %d; want Opaque", u.Sequences[0].Scheme)
 	}
 }
 
@@ -715,7 +715,7 @@ func TestCrossingOrderStaysApart(t *testing.T) {
 	a := source(1, "灯塔之歌", numbered("第%d话", 1, 5)...)
 	b := source(2, "灯塔之歌", "第1话", "第2话", "第4话", "第3话", "第5话")
 	if got := members(Unify(1, []Source{a, b}, nil)); !slices.EqualFunc(got, [][]int{{1}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1] [2]]", got)
+		t.Errorf("members %v; want [[1] [2]]", got)
 	}
 }
 
@@ -733,7 +733,7 @@ func TestOverlapThreshold(t *testing.T) {
 	} {
 		b := source(2, "灯塔之歌", numbered("Ch.%d", c.from, c.to)...)
 		if got := len(Unify(1, []Source{a, b}, nil).Sequences) == 1; got != c.merged {
-			t.Errorf("B 为 %d–%d 话：合并 %v，want %v", c.from, c.to, got, c.merged)
+			t.Errorf("B covers chapters %d–%d: merged %v; want %v", c.from, c.to, got, c.merged)
 		}
 	}
 }
@@ -747,7 +747,7 @@ func TestMergeIsNotTransitive(t *testing.T) {
 	// 并进 A 的序列。C 与 B 也对得上，但 A、B 不因此并成一条
 	u := Unify(1, []Source{a, b, c}, nil)
 	if got := members(u); !slices.EqualFunc(got, [][]int{{1, 3}, {2}}, slices.Equal) {
-		t.Errorf("成员 %v，want [[1 3] [2]]", got)
+		t.Errorf("members %v; want [[1 3] [2]]", got)
 	}
 }
 
@@ -767,7 +767,7 @@ func TestMemberOrderDoesNotMatter(t *testing.T) {
 			shuffled[i] = srcs[p]
 		}
 		if got := Unify(1, shuffled, nil); !equalUnified(got, want) {
-			t.Fatalf("顺序 %v 的结果不同：\n%s\nwant\n%s", perm, show(renderAll(got, srcs...)), show(renderAll(want, srcs...)))
+			t.Fatalf("order %v changed the result:\n%s\nwant\n%s", perm, show(renderAll(got, srcs...)), show(renderAll(want, srcs...)))
 		}
 	}
 }
@@ -812,15 +812,15 @@ func TestMissingMemberOnlySetsPartial(t *testing.T) {
 	full := Unify(1, []Source{a, c}, nil)
 	partial := Unify(1, []Source{a, c}, []int{2})
 	if full.Partial || !partial.Partial {
-		t.Errorf("Partial：全载入 %v，缺一个 %v", full.Partial, partial.Partial)
+		t.Errorf("Partial: all loaded %v, missing one %v", full.Partial, partial.Partial)
 	}
 	partial.Partial = false
 	if !equalUnified(full, partial) {
-		t.Errorf("缺成员改变了合并：\n%s\nwant\n%s", show(renderAll(partial, a, b, c)), show(renderAll(full, a, b, c)))
+		t.Errorf("missing member changed the merge:\n%s\nwant\n%s", show(renderAll(partial, a, b, c)), show(renderAll(full, a, b, c)))
 	}
 	// 首选没载入：第一条序列换成并入顺序里的第一个来源
 	if got := members(Unify(2, []Source{a, c}, []int{2})); !slices.EqualFunc(got, [][]int{{1}, {3}}, slices.Equal) {
-		t.Errorf("首选没载入：成员 %v", got)
+		t.Errorf("preferred member did not load: members %v", got)
 	}
 }
 

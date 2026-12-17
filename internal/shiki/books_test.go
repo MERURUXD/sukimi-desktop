@@ -55,7 +55,7 @@ func byTitle(t *testing.T, lib backend.Library, title string) backend.Manga {
 	t.Helper()
 	i := slices.IndexFunc(lib.Manga, func(m backend.Manga) bool { return m.Title == title })
 	if i < 0 {
-		t.Fatalf("书库里没有「%s」：%+v", title, lib.Manga)
+		t.Fatalf("Library did not contain %s: %+v", title, lib.Manga)
 	}
 	return lib.Manga[i]
 }
@@ -71,19 +71,19 @@ func TestLibraryHasDefaultCategoryAndSummaries(t *testing.T) {
 	}
 	star, fog := byTitle(t, lib, "星海"), byTitle(t, lib, "雾港")
 	if len(star.Categories) != 1 || star.Categories[0].ID != lib.Categories[1].ID || len(fog.Categories) != 0 {
-		t.Fatalf("分类：星海 %+v，雾港 %+v", star.Categories, fog.Categories)
+		t.Fatalf("Categories: Xinghai %+v, Wugang %+v", star.Categories, fog.Categories)
 	}
 	if star.SourceName != "虚构图源" || star.Author != "甲" || !star.InLibrary || star.Chapters != 3 || star.Unread != 2 || star.AddedAt == 0 {
-		t.Fatalf("星海 = %+v", star)
+		t.Fatalf("Xinghai = %+v", star)
 	}
 	if star.LastRead == nil || star.LastRead.Name != "第 1 话" || star.LastRead.ReadAt != 1_760_000_000 || !star.EverRead {
-		t.Fatalf("星海最近阅读 = %+v", star.LastRead)
+		t.Fatalf("Xinghai recent reading = %+v", star.LastRead)
 	}
 	if fog.LastRead != nil || !fog.EverRead {
-		t.Fatalf("只有已读标记的也算读过：%+v", fog)
+		t.Fatalf("A chapter with only the read flag set should count as read: %+v", fog)
 	}
 	if star.LatestUploadedAt != (1_700_000_000_000+3*day)/1000 {
-		t.Fatalf("最新发布 = %d", star.LatestUploadedAt)
+		t.Fatalf("Latest release = %d", star.LatestUploadedAt)
 	}
 }
 
@@ -99,11 +99,11 @@ func TestDetailListsChaptersOldestFirst(t *testing.T) {
 	for i, ch := range d.Chapters {
 		names = append(names, ch.Name)
 		if ch.Order != i+1 || ch.Number != float64(i+1) {
-			t.Errorf("%s 的 Order = %d、Number = %v", ch.Name, ch.Order, ch.Number)
+			t.Errorf("%s has Order = %d, Number = %v", ch.Name, ch.Order, ch.Number)
 		}
 	}
 	if !slices.Equal(names, []string{"第 1 话", "第 2 话", "第 3 话"}) {
-		t.Fatalf("章节 = %v", names)
+		t.Fatalf("Chapters = %v", names)
 	}
 	if d.SourceName != "虚构图源" || d.LastReadChapter != d.Chapters[0].ID || !d.Chapters[0].Read || d.Chapters[1].Read {
 		t.Fatalf("detail = %+v", d)
@@ -119,21 +119,21 @@ func TestProgressAnswersUnread(t *testing.T) {
 
 	u, err := se.SaveProgress(ctx, backend.Progress{Chapter: second, Page: 4, At: 1_770_000_000})
 	if err != nil || u != (backend.Unread{Manga: star.ID, Count: 2}) {
-		t.Fatalf("没读完：%+v, %v", u, err)
+		t.Fatalf("Unfinished: %+v, %v", u, err)
 	}
 	if u, err = se.SaveProgress(ctx, backend.Progress{Chapter: second, Page: 9, Read: true, At: 1_770_000_100}); err != nil || u.Count != 1 {
-		t.Fatalf("读完：%+v, %v", u, err)
+		t.Fatalf("Finished: %+v, %v", u, err)
 	}
 	if us, err := se.MarkChapters(ctx, []int{second, third}, true); err != nil || !slices.Equal(us, []backend.Unread{{Manga: star.ID, Count: 0}}) {
-		t.Fatalf("标已读：%+v, %v", us, err)
+		t.Fatalf("Marked read: %+v, %v", us, err)
 	}
 	if us, err := se.MarkChapters(ctx, []int{second}, false); err != nil || us[0].Count != 1 {
-		t.Fatalf("标未读：%+v, %v", us, err)
+		t.Fatalf("Marked unread: %+v, %v", us, err)
 	}
 	d, _ = se.MangaDetail(ctx, star.ID, false)
 	ch := d.Chapters[1]
 	if ch.Read || ch.LastPage != 0 || ch.LastReadAt != 1_770_000_100 || d.LastReadChapter != second {
-		t.Fatalf("标未读后：%+v，最近读 %d", ch, d.LastReadChapter)
+		t.Fatalf("After marking unread: %+v, last read %d", ch, d.LastReadChapter)
 	}
 }
 
@@ -174,7 +174,7 @@ func TestMarkChaptersSplitsPastServerBatch(t *testing.T) {
 		}
 	}
 	if len(longIDs) != api.MaxBatch || len(shortIDs) != 3 {
-		t.Fatalf("章节数 %d、%d", len(longIDs), len(shortIDs))
+		t.Fatalf("Chapter counts: %d and %d", len(longIDs), len(shortIDs))
 	}
 	// 两部作品都跨两批
 	ids := slices.Concat(longIDs[:api.MaxBatch-1], shortIDs, longIDs[api.MaxBatch-1:])
@@ -186,11 +186,11 @@ func TestMarkChaptersSplitsPastServerBatch(t *testing.T) {
 	want := []backend.Unread{{Manga: long, Count: 0}, {Manga: short, Count: 0}}
 	slices.SortFunc(want, func(a, b backend.Unread) int { return a.Manga - b.Manga })
 	if !slices.Equal(got, want) {
-		t.Fatalf("未读 %+v", got)
+		t.Fatalf("Unread: %+v", got)
 	}
 	lib, _ = se.Library(ctx)
 	if m := byTitle(t, lib, "长卷"); m.Unread != 0 {
-		t.Fatalf("长卷还有 %d 话没读", m.Unread)
+		t.Fatalf("Long volume still has %d unread chapters", m.Unread)
 	}
 }
 
@@ -207,14 +207,14 @@ func TestBookmarksRoundTrip(t *testing.T) {
 	}
 	d, _ = se.MangaDetail(ctx, d.ID, false)
 	if got := d.Chapters[0]; !got.Bookmarked || !slices.Equal(got.PageBookmarks, []int{3, 7}) {
-		t.Fatalf("书签 = %+v", got)
+		t.Fatalf("Bookmarks = %+v", got)
 	}
 	if err := se.SetPageBookmarks(ctx, ch, nil); err != nil {
 		t.Fatal(err)
 	}
 	d, _ = se.MangaDetail(ctx, d.ID, false)
 	if got := d.Chapters[0].PageBookmarks; len(got) != 0 {
-		t.Fatalf("清空后页书签 = %v", got)
+		t.Fatalf("Page bookmarks after clearing = %v", got)
 	}
 }
 
@@ -235,11 +235,11 @@ func TestLibraryMembership(t *testing.T) {
 	}
 	want := []backend.Category{{ID: shelf, Meta: map[string]string{"sukimi.shelf": "1"}}}
 	if len(got) != 2 {
-		t.Fatalf("改分类回显 %+v", got)
+		t.Fatalf("Category change response: %+v", got)
 	}
 	for _, mc := range got {
 		if len(mc.Categories) != 1 || mc.Categories[0].ID != want[0].ID || mc.Categories[0].Meta["sukimi.shelf"] != "1" {
-			t.Fatalf("%d 的分类 = %+v", mc.Manga, mc.Categories)
+			t.Fatalf("Categories for %d = %+v", mc.Manga, mc.Categories)
 		}
 	}
 	if err := se.RemoveFromLibrary(ctx, []int{fog.ID}); err != nil {
@@ -247,11 +247,11 @@ func TestLibraryMembership(t *testing.T) {
 	}
 	m, err := se.AddToLibrary(ctx, fog.ID)
 	if err != nil || !m.InLibrary || m.SourceName != "虚构图源" || m.Title != "雾港" {
-		t.Fatalf("重新加入：%+v, %v", m, err)
+		t.Fatalf("Adding to the library again: %+v, %v", m, err)
 	}
 	// 移出书库不丢阅读记录
 	if m.Unread != 2 {
-		t.Fatalf("重新加入后未读 = %d", m.Unread)
+		t.Fatalf("Unread count after adding again = %d", m.Unread)
 	}
 }
 
@@ -282,20 +282,20 @@ func TestCategoryManagement(t *testing.T) {
 		return out
 	}
 	if !slices.Equal(names(), []string{"", "追更", "本季", "搁置"}) {
-		t.Fatalf("分类 = %v", names())
+		t.Fatalf("Categories = %v", names())
 	}
 	if def := cats[0]; !def.Default || def.Count != 1 || def.IncludeInUpdate != backend.InclusionExclude {
-		t.Fatalf("默认分类 = %+v", def)
+		t.Fatalf("Default category = %+v", def)
 	}
 	if cats[1].Count != 1 || cats[3].IncludeInUpdate != backend.InclusionExclude || cats[2].IncludeInUpdate != backend.InclusionUnset {
-		t.Fatalf("分类详情 = %+v", cats)
+		t.Fatalf("Category details = %+v", cats)
 	}
 	// 把「本季」挪到「追更」的位置
 	if err := se.MoveCategory(ctx, id, cats[1].Order); err != nil {
 		t.Fatal(err)
 	}
 	if cats, err = se.Categories(ctx); err != nil || !slices.Equal(names(), []string{"", "本季", "追更", "搁置"}) {
-		t.Fatalf("挪过以后 %v, %v", names(), err)
+		t.Fatalf("After moving: %v, %v", names(), err)
 	}
 	if err := se.DeleteCategory(ctx, shelf); err != nil {
 		t.Fatal(err)
@@ -306,7 +306,7 @@ func TestCategoryManagement(t *testing.T) {
 		func() error { return se.MoveCategory(ctx, 0, 0) },
 	} {
 		if err := f(); err == nil || errors.Is(err, backend.ErrNotSupported) {
-			t.Fatalf("改默认分类：%v", err)
+			t.Fatalf("Changing the default category: %v", err)
 		}
 	}
 }
@@ -320,16 +320,16 @@ func TestMetaIsPerUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m, err := se.GlobalMeta(ctx, "sukimi.later."); err != nil || len(m) != 2 || m["sukimi.later.2"] != "200" {
-		t.Fatalf("按前缀读：%v, %v", m, err)
+		t.Fatalf("Read by prefix: %v, %v", m, err)
 	}
 	if m, err := se.GlobalMetaKeys(ctx, []string{"other", "missing"}); err != nil || len(m) != 1 || m["other"] != "x" {
-		t.Fatalf("按键读：%v, %v", m, err)
+		t.Fatalf("Read by key: %v, %v", m, err)
 	}
 	if err := se.DeleteGlobalMeta(ctx, []string{"sukimi.later.1", "missing"}); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := se.GlobalMeta(ctx, "sukimi.later."); len(m) != 1 {
-		t.Fatalf("删后 %v", m)
+		t.Fatalf("After deleting: %v", m)
 	}
 
 	for _, id := range []int{star, fog} {
@@ -338,16 +338,16 @@ func TestMetaIsPerUser(t *testing.T) {
 		}
 	}
 	if ids, err := se.MangasWithMeta(ctx, "sukimi.reader."); err != nil || len(ids) != 2 {
-		t.Fatalf("记了阅读设置的作品 %v, %v", ids, err)
+		t.Fatalf("Titles with remembered reading settings: %v, %v", ids, err)
 	}
 	if err := se.DeleteMangaMeta(ctx, []int{star}, "sukimi.reader."); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := se.MangaMeta(ctx, star); len(m) != 1 || m["keep"] != "1" {
-		t.Fatalf("星海的元数据 %v", m)
+		t.Fatalf("Xinghai metadata: %v", m)
 	}
 	if m, _ := se.MangaMeta(ctx, fog); m["sukimi.reader.dir"] != "rtl" {
-		t.Fatalf("雾港的元数据 %v", m)
+		t.Fatalf("Wugang metadata: %v", m)
 	}
 
 	s.AddUser("reader", "reader-pass")
@@ -356,10 +356,10 @@ func TestMetaIsPerUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m, err := other.GlobalMeta(ctx, ""); err != nil || len(m) != 0 {
-		t.Fatalf("别的用户读到 %v, %v", m, err)
+		t.Fatalf("Read as another user: %v, %v", m, err)
 	}
 	if m, err := other.MangaMeta(ctx, fog); err != nil || len(m) != 0 {
-		t.Fatalf("别的用户读到作品元数据 %v, %v", m, err)
+		t.Fatalf("Work metadata read as another user: %v, %v", m, err)
 	}
 }
 
@@ -383,7 +383,7 @@ func TestChapterPagesFollowIndex(t *testing.T) {
 	}
 	answer.Store(`[{"index":0,"url":"/a"},{"index":2,"url":"/c"}]`)
 	if _, err := se.ChapterPages(ctx, 7); !errors.Is(err, backend.ErrIncomplete) {
-		t.Fatalf("缺页：%v", err)
+		t.Fatalf("Missing pages: %v", err)
 	}
 }
 
@@ -413,9 +413,9 @@ func TestLibrarySurvivesSourcesFailure(t *testing.T) {
 	failSources.Store(true)
 	lib, err = se.Library(ctx)
 	if err != nil {
-		t.Fatalf("图源列表取不到时书库整份报错：%v", err)
+		t.Fatalf("A source list failure caused the whole library request to fail: %v", err)
 	}
 	if got := byTitle(t, lib, "星海").SourceName; got != name {
-		t.Errorf("图源名没沿用上次的：%q，应为 %q", got, name)
+		t.Errorf("Source name did not retain the previous value: got %q, want %q", got, name)
 	}
 }

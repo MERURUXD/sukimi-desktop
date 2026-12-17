@@ -34,9 +34,9 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == mangas })
+	h.until("library", func() bool { return len(h.a.mangas) == mangas })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	return h
 }
 
@@ -62,25 +62,25 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 		h.fake.SetChapter(c.ID, c)
 	}
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
 	want := []string{zh.FormatToday(), "m2x2", "m1x2", "m3x2", zh.FormatYesterday(), "m3x2", "m2x2", "m1x2"}
 	if got := h.shown(); !slices.Equal(got, want) {
-		t.Errorf("列表 %q，应为 %q", got, want)
+		t.Errorf("list: got %q, want %q", got, want)
 	}
 	if h.tt.HasText("第 1 话") {
-		t.Error("加入书库时一并抓到的第 1 话也列出来了")
+		t.Error("Chapter 1 was listed even though it was fetched with the initial library addition")
 	}
 	// 话名短时直接列出；全部未读不再补「N 话未读」，读过一部分才补
 	if !h.tt.HasText("第 5 话、第 4 话") || !h.tt.HasText(joinDot("第 3 话、第 2 话", zh.UpdatesGroupUnread(1))) {
-		t.Errorf("没有组的摘要；界面文字 %q", h.tt.Texts())
+		t.Errorf("No group summary; visible text: %q", h.tt.Texts())
 	}
 	if h.tt.HasText(joinDot("第 5 话、第 4 话", zh.UpdatesGroupUnread(2))) {
-		t.Error("全部未读时仍写了「N 话未读」")
+		t.Error("An unread count was shown even though every chapter was unread")
 	}
 	if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 2", "第 4 话", zh.UpdatesUnread())); ok {
-		t.Error("组收着时也列出了各话")
+		t.Error("Individual chapters were listed while the group was collapsed")
 	}
 	h.click("虚构作品 2")
 	h.tt.Advance(time.Second)
@@ -89,16 +89,16 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 		zh.UpdatesNestedLabel("虚构作品 2", "第 5 话", zh.UpdatesUnread()),
 	} {
 		if _, ok := h.tt.Find(l); !ok {
-			t.Errorf("展开后没有「%s」", l)
+			t.Errorf("Missing %s after expanding the group", l)
 		}
 	}
 	if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 3", "第 5 话", zh.UpdatesRead())); ok {
-		t.Error("别的组也跟着展开了")
+		t.Error("Other groups expanded too")
 	}
 	h.click("虚构作品 2")
 	h.tt.Advance(time.Second)
 	if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 2", "第 4 话", zh.UpdatesUnread())); ok {
-		t.Error("再点一下没有收起来")
+		t.Error("Clicking again did not collapse the group")
 	}
 }
 
@@ -114,15 +114,15 @@ func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	}
 	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Favorite) })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Favorite) })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
 	want := []string{zh.FormatToday(), "m1x2", "m2x2", "m3x2", zh.FormatYesterday(), "m1x2", "m3x2", "m2x2"}
 	if got := h.shown(); !slices.Equal(got, want) {
-		t.Errorf("列表 %q，应为 %q", got, want)
+		t.Errorf("list: got %q, want %q", got, want)
 	}
 	if _, ok := h.tt.Find(zh.LibraryFavoriteBadge()); !ok {
-		t.Errorf("没有特别关心的星标；界面文字 %q", h.tt.Texts())
+		t.Errorf("No Favorites star; visible text: %q", h.tt.Texts())
 	}
 
 	// 今天把特别关心（作品 1）也全部标为已读后，未读的普通作品（作品 2）应排在它前面，它仍排在已读普通作品（作品 3）前面
@@ -139,29 +139,29 @@ func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	}
 	wantAfterRead := []string{zh.FormatToday(), "m2x2", "m1x2", "m3x2", zh.FormatYesterday(), "m1x2", "m3x2", "m2x2"}
 	if got := h.shown(); !slices.Equal(got, wantAfterRead) {
-		t.Errorf("读完特别关心后的列表 %q，应为 %q", got, wantAfterRead)
+		t.Errorf("List after reading all favorites: got %q, want %q", got, wantAfterRead)
 	}
 }
 
 func TestUpdatesLoadMoreWithoutDuplicates(t *testing.T) {
 	h := updatesHarness(t, 40) // 共 200 条，剔除入库时抓取的 40 条后余 160 条
 	u := h.a.updates
-	h.until("取完", func() bool {
+	h.until("fetch completion", func() bool {
 		u.list.ScrollToEnd()
 		return !u.more && !u.loading
 	})
 	seen := map[int]bool{}
 	for _, r := range u.rows {
 		if seen[r.id] {
-			t.Fatalf("第 %d 话出现了两次", r.id)
+			t.Fatalf("Chapter %d appeared twice", r.id)
 		}
 		seen[r.id] = true
 	}
 	if len(u.rows) != 160 {
-		t.Errorf("取到 %d 话，应为 160", len(u.rows))
+		t.Errorf("Fetched %d chapters, want 160", len(u.rows))
 	}
 	if n := h.fake.Requests("UpdatesFeed"); n != 4 {
-		t.Errorf("取了 %d 页，应为 4 页", n)
+		t.Errorf("Fetched %d pages, want 4", n)
 	}
 }
 
@@ -171,11 +171,11 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 	h.fake.SetMoreDelay(100 * time.Millisecond)
 	h.a.loadUpdates(u, true, updatesPage)
 	h.a.loadUpdates(u, false, updatesPage)
-	h.until("重取完", func() bool { return !u.loading })
+	h.until("refetch completed", func() bool { return !u.loading })
 	time.Sleep(200 * time.Millisecond)
-	h.drain("处理完", func() bool { return true })
+	h.drain("processing completed", func() bool { return true })
 	if u.raw != updatesPage {
-		t.Errorf("重取后还接上了旧的下一页：服务端给过 %d 条，应为 %d", u.raw, updatesPage)
+		t.Errorf("A stale next page was appended after refetching: server supplied %d entries, want %d", u.raw, updatesPage)
 	}
 }
 
@@ -189,15 +189,15 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.expandGroup("虚构作品 1")
 	h.click(zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread()))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 5 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 5 话") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到更新页", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.UpdatesCheck()) })
+	h.until("return to Updates", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.UpdatesCheck()) })
 	if h.a.detail != nil {
-		t.Error("从更新页读完回来，书库里留了一个详情页")
+		t.Error("Returning from the reader to Updates left a details page in the library")
 	}
-	h.until("标已读", func() bool {
+	h.until("mark as read", func() bool {
 		for _, r := range h.a.updates.rows {
 			if r.id == apitest.ChapterID(1, 5) {
 				return r.read
@@ -206,7 +206,7 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 		return false
 	})
 	if m := h.a.mangaByID(1); m.unread != 3 {
-		t.Errorf("书库里第 1 部未读 %d 话，应为 3", m.unread)
+		t.Errorf("Unread chapters for title 1 in the library: got %d, want 3", m.unread)
 	}
 }
 
@@ -228,10 +228,10 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
-	h.until("开始检查", func() bool {
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("check started", func() bool {
 		if h.a.job == nil || !h.a.job.running {
 			if r, ok := h.tt.Find(zh.UpdatesCheck()); ok {
 				h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
@@ -242,17 +242,17 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	})
 	// 订阅一连上就推了畸形的第一条：日志要记下原因（类型对不上），载荷只留前 200 字节；
 	// 检查还在进行说明它没被当成轮次结束
-	h.until("记下畸形推送", func() bool { return strings.Contains(logged.String(), "更新状态推送解不开") })
+	h.until("malformed push event logged", func() bool { return strings.Contains(logged.String(), "更新状态推送解不开") })
 	s := logged.String()
 	for _, line := range strings.Split(s, "\n") {
 		if rest, ok := strings.CutPrefix(line, "更新状态推送解不开："); ok && (!strings.Contains(rest, "cannot unmarshal") || strings.Contains(rest, pushMarker[380:])) {
-			t.Fatalf("畸形推送的日志不对（要记原因、载荷只留前 200 字节）：%q", line)
+			t.Fatalf("Malformed push log should include the reason and only the first 200 payload bytes: %q", line)
 		}
 	}
 	if h.a.job == nil || !h.a.job.running {
-		t.Fatal("解不开的推送把检查状态改掉了")
+		t.Fatal("An undecodable push event changed the update check state")
 	}
-	h.until("检查完", func() bool { return !h.a.job.running })
+	h.until("checks completed", func() bool { return !h.a.job.running })
 }
 
 type syncBuffer struct {
@@ -281,7 +281,7 @@ var pushMarker = strings.Repeat("MARK", 100)
 func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	conn, rw, err := w.(http.Hijacker).Hijack()
 	if err != nil {
-		t.Errorf("升级连接失败：%v", err)
+		t.Errorf("Connection upgrade failed: %v", err)
 		return
 	}
 	defer conn.Close()
@@ -322,7 +322,7 @@ func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
 
 func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	h := updatesHarness(t, 3)
-	h.until("封面", func() bool {
+	h.until("cover", func() bool {
 		for _, m := range h.a.mangas {
 			if m.image == nil {
 				return false
@@ -333,23 +333,23 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	images, feeds, libs := h.fake.ImageRequests(), h.fake.Requests("UpdatesFeed"), h.fake.Requests("Library")
 	revision := h.a.libraryRev
 	h.click(zh.UpdatesCheck())
-	h.until("开始检查", func() bool { return h.tt.HasText(zh.UpdatesCheckProgress(0, 3)) })
+	h.until("check started", func() bool { return h.tt.HasText(zh.UpdatesCheckProgress(0, 3)) })
 	// 假服务端没有推送，靠轮询知道检查完了
-	h.until("检查完", func() bool {
+	h.until("checks completed", func() bool {
 		return h.a.job != nil && !h.a.job.running && h.fake.Requests("UpdatesFeed") > feeds &&
 			h.fake.Requests("Library") > libs && h.a.libraryRev > revision && !h.a.updates.loading
 	})
-	h.until("检查时间", func() bool {
+	h.until("check time", func() bool {
 		return h.tt.HasText(zh.UpdatesLastCheck(zh.FormatJustNow())) && h.tt.HasText(zh.NavLiveOffline())
 	})
 	time.Sleep(50 * time.Millisecond)
-	h.drain("界面", func() bool { return true })
+	h.drain("view", func() bool { return true })
 	if n := h.fake.ImageRequests(); n != images {
-		t.Errorf("书库重新载入后又下了 %d 张封面", n-images)
+		t.Errorf("Reloading the library downloaded %d covers again", n-images)
 	}
 	for _, m := range h.a.mangas {
 		if m.image == nil {
-			t.Errorf("%s 的封面没沿用过来", m.title)
+			t.Errorf("The cover for %s was not reused", m.title)
 		}
 	}
 }
@@ -360,12 +360,12 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	h.fake.Added, h.fake.AddedChapters = 3, 70
 	h.fake.Now = testerNow(h.tt)
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
-	h.until("后面的更新", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("later updates", func() bool { return h.tt.HasText("虚构作品 1") })
 	for _, r := range h.a.updates.rows {
 		if r.manga == 3 {
-			t.Fatalf("刚加入时抓的第 %d 话也列出来了", r.id)
+			t.Fatalf("Chapter %d was listed even though it was fetched when the title was added", r.id)
 		}
 	}
 }
@@ -377,12 +377,12 @@ func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 600, false, 0)
 	h.tt.Advance(time.Second)
 	u := h.a.updates
-	h.until("吸顶", func() bool { return u.bar.stuck(&u.list) })
+	h.until("sticky header", func() bool { return u.bar.stuck(&u.list) })
 	if r, ok := h.tt.Find(zh.UpdatesCheck()); !ok || r.Y > dragH {
-		t.Fatalf("吸住后「检查更新」在 %+v，应在顶上 %d 以内", r, dragH)
+		t.Fatalf("After becoming sticky, Check for updates is at %+v; it should be within %d of the top", r, dragH)
 	}
 	h.click(zh.UpdatesCheck())
-	h.until("开始检查", func() bool { return h.fake.Requests("UpdateLibrary") > feeds && h.tt.HasText(zh.UpdatesChecking()) })
+	h.until("check started", func() bool { return h.fake.Requests("UpdateLibrary") > feeds && h.tt.HasText(zh.UpdatesChecking()) })
 }
 
 func TestUpdatesContextMenuOpensDetail(t *testing.T) {
@@ -392,7 +392,7 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 	}
 	h.tt.Frame()
 	h.click(zh.UpdatesViewDetails())
-	h.until("详情页", func() bool {
+	h.until("detail page", func() bool {
 		return h.a.shownDetail() != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
 	})
 }
@@ -401,13 +401,13 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
 	u.err = func(locales.Messages) string { return "更新载入失败：虚构的错误" } // 假服务端不支持仅让翻页失败，直接注入错误状态
-	h.until("滚到底", func() bool {
+	h.until("scroll to bottom", func() bool {
 		u.list.ScrollToEnd()
 		r, ok := h.tt.Find(zh.CommonRetry())
 		return ok && r.Y > 0 && r.Y+r.H < 700
 	})
 	if !h.tt.HasText("更新载入失败：虚构的错误") {
-		t.Error("底部没有失败原因")
+		t.Error("Missing failure reason at the bottom")
 	}
 }
 
@@ -427,9 +427,9 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	h.fake.Now = testerNow(h.tt)
 	act(func() { h.a.cfg.Reading = "ltr" })()
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
+	h.until("library", func() bool { return len(h.a.mangas) == 1 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	at := testerNow(h.tt).Unix() - 60
 	var rows []update
 	for k := 8; k >= 2; k-- {
@@ -437,7 +437,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	}
 	h.setUpdates(rows...)
 	if !h.tt.HasText(joinDot(zh.UpdatesGroupSummary("第 8 话", 7), zh.UpdatesGroupUnread(6))) || !h.tt.HasText("7") {
-		t.Fatalf("组的摘要或话数不对；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Incorrect group summary or chapter count; visible text: %q", h.tt.Texts())
 	}
 	h.expandGroup("虚构作品 1")
 	for k := 2; k <= 8; k++ {
@@ -446,26 +446,26 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 			state = zh.UpdatesRead()
 		}
 		if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 1", "第 "+itoa(k)+" 话", state)); !ok {
-			t.Errorf("展开后没有第 %d 话", k)
+			t.Errorf("Chapter %d was missing after expanding the group", k)
 		}
 	}
 	h.click(zh.UpdatesNestedLabel("虚构作品 1", "第 8 话", zh.UpdatesUnread()))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 8 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 8 话") })
 }
 
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
 	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", testerNow(h.tt).Unix() - 60, false, false})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText(zh.UpdatesGroupSummary("第 4 话", 1)) {
-		t.Fatalf("一话的没有直接显示；界面文字 %q", h.tt.Texts())
+		t.Fatalf("The single chapter was not shown directly; visible text: %q", h.tt.Texts())
 	}
 	if !slices.ContainsFunc(h.tt.Texts(), func(s string) bool {
 		return s == "虚构图源 · "+time.Unix(testerNow(h.tt).Unix()-60, 0).Format("15:04")
 	}) {
-		t.Errorf("第三行没有图源和时间；界面文字 %q", h.tt.Texts())
+		t.Errorf("The third row is missing the source and time; visible text: %q", h.tt.Texts())
 	}
 	h.click("虚构作品 1")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 4 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 4 话") })
 }
 
 func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
@@ -475,28 +475,28 @@ func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	h.click(zh.FeedDetailsFor("虚构作品 2"))
 	h.tt.Frame()
 	if f := h.a.flight; f == nil || !f.toDetail || f.m.id != 2 || f.from.W != feedCoverW {
-		t.Fatalf("封面没飞起来：%+v", f)
+		t.Fatalf("The cover did not animate into the details page: %+v", f)
 	}
-	h.until("详情页", func() bool {
+	h.until("detail page", func() bool {
 		return h.a.shownDetail() != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
 	})
 	if h.a.screen == screenReader {
-		t.Fatal("点封面打开了阅读器")
+		t.Fatal("Clicking the cover opened the reader")
 	}
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.section != sectionUpdate || h.a.detail != nil {
-		t.Fatalf("没回到更新页：%v", h.a.section)
+		t.Fatalf("Did not return to Updates: %v", h.a.section)
 	}
 	f := h.a.flight
 	if f == nil || f.toDetail || f.section != sectionUpdate || f.to.W != feedCoverW {
-		t.Fatalf("封面没飞回那一格：%+v", f)
+		t.Fatalf("The cover did not animate back to its original cell: %+v", f)
 	}
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	if h.a.flight != nil {
-		t.Error("飞完了还留着")
+		t.Error("The cover remained after its flight finished")
 	}
 }
 
@@ -512,20 +512,20 @@ func TestUpdatesNarrowWindowOneColumn(t *testing.T) {
 		return n
 	}
 	h.tt.Resize(float32(1280), float32(800))
-	h.until("两列", func() bool { return cols() == 2 })
+	h.until("two columns", func() bool { return cols() == 2 })
 	h.tt.Resize(float32(860), float32(700))
-	h.until("一列", func() bool { return cols() == 1 })
+	h.until("one column", func() bool { return cols() == 1 })
 	h.tt.Resize(float32(2000), float32(1000))
-	h.until("大屏三列", func() bool { return cols() == 3 })
+	h.until("three columns on a large screen", func() bool { return cols() == 3 })
 }
 
 func TestFeedCols(t *testing.T) {
 	for w, want := range map[float32]int{576: 1, 816: 2, 1300: 3, 1764: 3, 2300: 3} {
 		if got := feedColsFor(w); got != want {
-			t.Errorf("内容宽 %v 排 %d 列，应为 %d", w, got, want)
+			t.Errorf("content width %v: got %d columns, want %d", w, got, want)
 		}
 		if n := feedColsFor(w); n > 1 && (w-float32(n-1)*feedGapX)/float32(n) < feedCellMin {
-			t.Errorf("内容宽 %v 排 %d 列，每格窄过 %d", w, n, feedCellMin)
+			t.Errorf("content width %v with %d columns makes each cell narrower than %d", w, n, feedCellMin)
 		}
 	}
 }
@@ -542,7 +542,7 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 				return r
 			}
 		}
-		t.Fatalf("更新里没有第 5 话")
+		t.Fatalf("Chapter 5 was missing from Updates")
 		return update{}
 	}
 	read := row().read
@@ -551,21 +551,21 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 		mark, undo = undo, mark
 	}
 	h.click(mark)
-	h.until("标记写到服务端", func() bool { return h.fake.ChapterState(id).Read != read && row().read != read })
+	h.until("read state written to the server", func() bool { return h.fake.ChapterState(id).Read != read && row().read != read })
 	if h.a.reader != nil {
-		t.Fatal("点行尾的标已读进了阅读器")
+		t.Fatal("Clicking the row's Mark as read action opened the reader")
 	}
 	if _, ok := h.tt.Find(undo); !ok {
-		t.Errorf("标完按钮没换成「%s」；界面文字 %q", undo, h.tt.Texts())
+		t.Errorf("After marking, the button did not change to %s; visible text: %q", undo, h.tt.Texts())
 	}
 
 	h.click(zh.UpdatesEnqueueLabel("虚构作品 1", "第 5 话"))
-	h.until("排进下载队列", func() bool { return h.tt.HasText(zh.UpdatesQueued()) })
+	h.until("chapter queued for download", func() bool { return h.tt.HasText(zh.UpdatesQueued()) })
 	if h.a.reader != nil {
-		t.Fatal("点下载进了阅读器")
+		t.Fatal("Clicking Download opened the reader")
 	}
 	h.fake.FinishDownload(id, false)
-	h.until("下完后显示已下载", func() bool {
+	h.until("Downloaded status after the download finishes", func() bool {
 		h.tt.Advance(50 * time.Millisecond)
 		_, ok := h.tt.Find(zh.UpdatesDownloaded())
 		return row().downloaded && ok
@@ -585,9 +585,9 @@ func TestUpdatesDownloadFinished(t *testing.T) {
 		h.expandGroup("虚构作品 1")
 		id := apitest.ChapterID(1, 4)
 		h.click(zh.UpdatesEnqueueLabel("虚构作品 1", "第 4 话"))
-		h.until("排进下载队列", func() bool { return h.tt.HasText(zh.UpdatesQueued()) })
+		h.until("chapter queued for download", func() bool { return h.tt.HasText(zh.UpdatesQueued()) })
 		h.fake.FinishDownload(id, stay)
-		h.until("下完后显示已下载", func() bool {
+		h.until("Downloaded status after the download finishes", func() bool {
 			h.tt.Advance(50 * time.Millisecond)
 			for _, r := range h.a.updates.rows {
 				if r.id == id {
@@ -598,7 +598,7 @@ func TestUpdatesDownloadFinished(t *testing.T) {
 			return false
 		})
 		if h.tt.HasText(zh.UpdatesQueued()) {
-			t.Errorf("stay=%v：下完的还显示排队中", stay)
+			t.Errorf("stay=%v: the finished download is still shown as queued", stay)
 		}
 	}
 }
@@ -624,12 +624,12 @@ func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
+	h.until("library", func() bool { return len(h.a.mangas) == 1 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	h.expandGroup("虚构作品 1")
 	h.click(zh.UpdatesEnqueueLabel("虚构作品 1", "第 4 话"))
-	h.until("没进过队列的也显示已下载", func() bool {
+	h.until("Downloaded status even without a visible queue entry", func() bool {
 		h.tt.Advance(50 * time.Millisecond)
 		for _, r := range h.a.updates.rows {
 			if r.id == id {
@@ -645,23 +645,23 @@ func TestMangaByIDIndexFollowsLibraryChanges(t *testing.T) {
 	m1, m2, m3 := &manga{id: 1}, &manga{id: 2}, &manga{id: 3}
 	a.mangas = []*manga{m1, m2}
 	if a.mangaByID(2) != m2 || a.mangaByID(3) != nil {
-		t.Fatal("初次查找不对")
+		t.Fatal("The initial lookup was incorrect")
 	}
 	a.mangas = append(a.mangas, m3)
 	if a.mangaByID(3) != m3 {
-		t.Fatal("追加后查不到")
+		t.Fatal("Lookup failed after appending an entry")
 	}
 	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return m.id == 1 })
 	if a.mangaByID(1) != nil || a.mangaByID(3) != m3 {
-		t.Fatal("删除后索引没跟上")
+		t.Fatal("The index did not update after deletion")
 	}
 	a.mangas[0], a.mangas[1] = a.mangas[1], a.mangas[0]
 	if a.mangaByID(2) != m2 || a.mangaByID(3) != m3 {
-		t.Fatal("原地换位后索引没跟上")
+		t.Fatal("The index did not update after an in-place reorder")
 	}
 	a.mangas = []*manga{m1}
 	if a.mangaByID(1) != m1 || a.mangaByID(2) != nil {
-		t.Fatal("整个换掉后索引没跟上")
+		t.Fatal("The index did not update after replacing the entire list")
 	}
 }
 
@@ -675,10 +675,10 @@ func TestUpdatesLanguageChangeKeepsExpandedGroup(t *testing.T) {
 	h.expandGroup("Example manga")
 	h.tt.SetLocale("en")
 	if h.a.section != sectionUpdate || !h.tt.HasText("Today") {
-		t.Fatalf("切换语言后没有停在英文更新页：%q", h.tt.Texts())
+		t.Fatalf("Switching languages did not leave the view on the English Updates page: %q", h.tt.Texts())
 	}
 	if _, ok := h.tt.Find("Example manga, Chapter 1, Unread"); !ok {
-		t.Fatalf("切换语言后展开的分组没有保留：%q", h.tt.Texts())
+		t.Fatalf("The expanded group was not preserved after switching languages: %q", h.tt.Texts())
 	}
 }
 
@@ -687,9 +687,9 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.CheckTime = 2, time.Hour
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 2 })
+	h.until("library", func() bool { return len(h.a.mangas) == 2 })
 	h.post(h.a.checkUpdates)
-	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
+	h.until("check started", func() bool { return h.a.job != nil && h.a.job.running })
 	for range 3 {
 		h.post(func() {
 			h.a.jobChanged(updateJob{})
@@ -702,10 +702,10 @@ func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
 	// 不按真实时间窗口比次数：每次轮询都走一趟请求，机器忙闲能让同样时长里的次数差好几倍
 	release := h.fake.Hold("UpdateStatus")
 	t.Cleanup(release)
-	h.until("轮询到服务端", func() bool { waiting, _ := h.fake.Held("UpdateStatus"); return waiting > 0 })
+	h.until("poll request reached the server", func() bool { waiting, _ := h.fake.Held("UpdateStatus"); return waiting > 0 })
 	h.runFor(5 * pollEvery)
 	if waiting, _ := h.fake.Held("UpdateStatus"); waiting != 1 {
-		t.Errorf("重连 3 次后同时有 %d 条轮询在跑", waiting)
+		t.Errorf("After 3 reconnects, %d polls were running at once", waiting)
 	}
 }
 
@@ -717,7 +717,7 @@ func TestUpdatesReloadsWhileShownAfterChange(t *testing.T) {
 		h.a.changes.Change = backend.Change{Manga: []int{1}}
 		h.a.applyChanges()
 	})
-	h.until("重取更新", func() bool { return h.fake.Requests("UpdatesFeed") > reqs && !h.a.updates.loading })
+	h.until("updates refetched", func() bool { return h.fake.Requests("UpdatesFeed") > reqs && !h.a.updates.loading })
 }
 
 // 更新页开着过零点：「今天」的分组改称「昨天」，不等重开页面。
@@ -726,13 +726,13 @@ func TestUpdatesDayLabelsTurnAtMidnight(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.settle()
 	if !h.hasTextLike(zh.FormatToday(), "") {
-		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Today was missing at the start; UI text: %q", h.tt.Texts())
 	}
 	now := testerNow(h.tt)
 	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
 	h.tt.Frame()
 	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
-		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+		t.Fatalf("The date did not change after midnight; UI text: %q", h.tt.Texts())
 	}
 }
 
@@ -746,19 +746,19 @@ func TestUpdatesTitleAlignedWithOrWithoutDot(t *testing.T) {
 		h.fake.SetChapter(c.ID, c)
 	}
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
 	h.settle()
 	// 今天：虚构作品 2 有未读（带圆点），虚构作品 3 全读过（无圆点）
 	for _, title := range []string{"虚构作品 2", "虚构作品 3"} {
 		name, ok := h.tt.Find(title)
 		cover, ok2 := h.tt.Find(zh.FeedDetailsFor(title))
 		if !ok || !ok2 {
-			t.Fatalf("找不到《%s》的书名或封面", title)
+			t.Fatalf("Could not find the title or cover for %s", title)
 		}
 		if gap := name.X - (cover.X + cover.W); gap < feedGutter-0.5 || gap > feedGutter+0.5 {
-			t.Errorf("《%s》书名离封面 %v，应为空隙 %v：未读圆点不该挤动书名", title, gap, feedGutter)
+			t.Errorf("Title spacing for %s: got %v from the cover, want %v; the unread dot should not move the title", title, gap, feedGutter)
 		}
 	}
 }
@@ -780,7 +780,7 @@ func TestGroupSummaryListsShortNamesOnly(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := groupSummary(zh, u, c.g, c.unread); got != c.want {
-			t.Errorf("groupSummary(%v, %d) = %q，应为 %q", c.g, c.unread, got, c.want)
+			t.Errorf("groupSummary(%v, %d) = %q, want %q", c.g, c.unread, got, c.want)
 		}
 	}
 }
@@ -804,7 +804,7 @@ func TestGroupSummaryMergesSameChapterAcrossSources(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := groupSummary(zh, u, c.g, 0); got != c.want {
-			t.Errorf("groupSummary(%v) = %q，应为 %q", c.g, got, c.want)
+			t.Errorf("groupSummary(%v) = %q, want %q", c.g, got, c.want)
 		}
 	}
 }

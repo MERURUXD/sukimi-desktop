@@ -73,12 +73,12 @@ func TestStatsBarsMorphEnds(t *testing.T) {
 		t.Helper()
 		want = rsVisible(want, W)
 		if len(got) != len(want) {
-			t.Fatalf("%s：画了 %d 根，不动时是 %d 根", name, len(got), len(want))
+			t.Fatalf("%s: rendered %d bars, want %d from the resting state", name, len(got), len(want))
 		}
 		for i := range got {
 			g, w := got[i], want[i]
 			if !rsNear(g.x*W+g.pad, w.x*W+w.pad) || !rsNear(g.w*W-2*g.pad, w.w*W-2*w.pad) || !rsNear(g.h, w.h) {
-				t.Fatalf("%s 第 %d 根 %+v，想要 %+v", name, i, g, w)
+				t.Fatalf("%s bar %d = %+v, want %+v", name, i, g, w)
 			}
 		}
 	}
@@ -98,15 +98,15 @@ func TestStatsBarsMorphEnds(t *testing.T) {
 		}
 	}
 	if len(slicesAt) == 0 {
-		t.Fatal("并的中途没有小柱子")
+		t.Fatal("No small bars during the merge")
 	}
 	for _, b := range slicesAt {
 		if !rsNear(b.h, hDec) {
-			t.Fatalf("并的中途小柱子高 %v，想要 12 月的 %v", b.h, hDec)
+			t.Fatalf("Mid-merge small bar height = %v, want December height %v", b.h, hDec)
 		}
 	}
 	if b := slicesAt[0]; rsNear(b.pad, 0) {
-		t.Fatal("并的中途小柱子已经靠拢，应该还在横着收")
+		t.Fatal("Small bars converged mid-merge while they should still be shrinking horizontally")
 	}
 }
 
@@ -115,22 +115,22 @@ func TestStatsRangeMotion(t *testing.T) {
 	h, now := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	act(func() { h.a.goTo(sectionStats) })()
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	p := h.a.stats
 	clock := func() time.Time { return p.clock.ctx.Now() }
 	if p.motion.kind != rsEnter {
-		t.Fatalf("进页面的动画是 %v", p.motion.kind)
+		t.Fatalf("Unexpected entrance animation: %v", p.motion.kind)
 	}
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
 
 	act(func() { h.a.stepStats(p, -1) })()
 	if p.motion.kind != rsFlip || p.motion.dir != -1 || !p.motion.running(clock()) {
-		t.Fatalf("翻到上周的动画 %+v", p.motion)
+		t.Fatalf("Unexpected animation when paging to last week: %+v", p.motion)
 	}
-	h.until("上周", h.readStatsLoaded)
+	h.until("last week", h.readStatsLoaded)
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	week := p.period
@@ -138,32 +138,32 @@ func TestStatsRangeMotion(t *testing.T) {
 
 	act(func() { h.a.setStatsRange(p, readstats.Month) })()
 	if p.motion.kind != rsZoom || p.motion.from.per.Range != readstats.Week {
-		t.Fatalf("换到月的动画 %+v", p.motion)
+		t.Fatalf("Unexpected animation when switching to month: %+v", p.motion)
 	}
 	if want := rsShownMonth(week); !p.period.Start.Equal(want) {
-		t.Errorf("从 %v 那周换到月，停在 %v，想要 %v", week.Start, p.period.Start, want)
+		t.Errorf("Switching from week %v to month landed on %v, want %v", week.Start, p.period.Start, want)
 	}
 	h.tt.Advance(100 * time.Millisecond)
 	h.tt.Frame()
 	lastWeek := h.a.rsPeriodLabelOf(zh, week, true)
 	if !slices.Contains(h.tt.Texts(), lastWeek) {
-		t.Errorf("换范围的中途旧的期间 %q 应该还在淡出；界面文字 %q", lastWeek, h.tt.Texts())
+		t.Errorf("The previous period %q should still be fading out mid-transition; UI text: %q", lastWeek, h.tt.Texts())
 	}
-	h.until("月", h.readStatsLoaded)
+	h.until("month", h.readStatsLoaded)
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	if p.motion.running(clock()) || p.rsMoving() {
-		t.Error("动画放完了还在动")
+		t.Error("Still animating after the transition finished")
 	}
 	for _, old := range []string{lastWeek, thisWeek} {
 		if slices.Contains(h.tt.Texts(), old) {
-			t.Errorf("动画放完了旧的 %q 还在；界面文字 %q", old, h.tt.Texts())
+			t.Errorf("Previous label %q remained after the transition ended; UI text: %q", old, h.tt.Texts())
 		}
 	}
 
 	act(func() { h.a.setStatsMetric(p, 1) })()
 	if p.motion.kind != rsMetric {
-		t.Fatalf("换指标的动画 %+v", p.motion)
+		t.Fatalf("Unexpected metric-switch animation: %+v", p.motion)
 	}
 
 	// 减少动态效果：不移动，只淡入 150ms
@@ -171,10 +171,10 @@ func TestStatsRangeMotion(t *testing.T) {
 	h.tt.Frame()
 	act(func() { h.a.setStatsRange(p, readstats.Year) })()
 	if !p.motion.reduce || p.motion.span() != rsFadeDur || p.motion.moves(rsZoom, clock()) {
-		t.Fatalf("减少动态效果时的动画 %+v", p.motion)
+		t.Fatalf("Unexpected animation with reduced motion: %+v", p.motion)
 	}
 	if rsRaw := p.rsRoll(1, 7); rsRaw != 7 {
-		t.Errorf("减少动态效果时数字应直接跳到 7，现在 %v", rsRaw)
+		t.Errorf("The number should jump directly to 7 with reduced motion, got %v", rsRaw)
 	}
 }
 
@@ -183,9 +183,9 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	act(func() { h.a.goTo(sectionStats) })()
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	p := h.a.stats
 	clock := func() time.Time { return p.clock.ctx.Now() }
 	h.tt.Advance(2 * time.Second)
@@ -223,24 +223,24 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	same := func(name string, got, want look) {
 		t.Helper()
 		if got.roll != want.roll {
-			t.Errorf("%s：读完从 %v 跳到 %v", name, want.roll, got.roll)
+			t.Errorf("%s: completed count jumped from %v to %v", name, want.roll, got.roll)
 		}
 		if len(got.bars) != len(want.bars) {
-			t.Fatalf("%s：打断后画了 %d 根柱子，打断前 %d 根", name, len(got.bars), len(want.bars))
+			t.Fatalf("%s: rendered %d bars after interruption, %d before", name, len(got.bars), len(want.bars))
 		}
 		for i := range got.bars {
 			g, w := got.bars[i], want.bars[i]
 			if !rsNear(g.x, w.x) || !rsNear(g.w, w.w) || !rsNear(g.h, w.h) || !rsNear(g.o, w.o) {
-				t.Fatalf("%s：第 %d 根柱子 %+v，打断前 %+v", name, i, g, w)
+				t.Fatalf("%s: bar %d = %+v, was %+v before interruption", name, i, g, w)
 			}
 		}
 		if len(got.cal) != len(want.cal) {
-			t.Fatalf("%s：打断后画了 %d 个日历格，打断前 %d 个", name, len(got.cal), len(want.cal))
+			t.Fatalf("%s: rendered %d calendar cells after interruption, %d before", name, len(got.cal), len(want.cal))
 		}
 		for i := range got.cal {
 			g, w := got.cal[i], want.cal[i]
 			if !rsNear(g.x, w.x) || !rsNear(g.y, w.y) || !rsNear(g.w, w.w) || !rsNear(g.o, w.o) {
-				t.Fatalf("%s：第 %d 个日历格 %+v，打断前 %+v", name, i, g, w)
+				t.Fatalf("%s: calendar cell %d = %+v, was %+v before interruption", name, i, g, w)
 			}
 		}
 	}
@@ -252,7 +252,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	before := seen(clock())
 	act(func() { h.a.stepStats(p, 1) })()
 	if p.motion.prev == nil || p.motion.prev.kind != rsFlip {
-		t.Fatalf("第二次翻页没有接上第一次 %+v", p.motion)
+		t.Fatalf("The second page change did not continue from the first: %+v", p.motion)
 	}
 	same("连着翻页", seen(clock()), before)
 
@@ -271,18 +271,18 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	mid := seen(clock())
 	for _, b := range mid.bars {
 		if b.h > 4 && b.o < 0.9 {
-			t.Errorf("连着换范围的途中柱子半透明：%+v", b)
+			t.Errorf("Bars were translucent during consecutive range changes: %+v", b)
 		}
 	}
 	for _, e := range mid.cal {
 		if e.kind != rsCalLabel && e.o < 0.9 {
-			t.Errorf("连着换范围的途中日历格半透明：%+v", e)
+			t.Errorf("Calendar cells were translucent during consecutive range changes: %+v", e)
 		}
 	}
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
 	if p.rsMoving() || clock().Before(p.busy) {
-		t.Error("打断后的动画放完了还在动")
+		t.Error("Still animating after the interrupted transition finished")
 	}
 }
 
@@ -291,9 +291,9 @@ func TestStatsMetricKeepsRangeClock(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	act(func() { h.a.goTo(sectionStats) })()
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	p := h.a.stats
 	clock := func() time.Time { return p.clock.ctx.Now() }
 	h.tt.Advance(2 * time.Second)
@@ -304,17 +304,17 @@ func TestStatsMetricKeepsRangeClock(t *testing.T) {
 	h.tt.Frame()
 	act(func() { h.a.setStatsMetric(p, 1) })()
 	if p.busy.Before(zoomEnd) {
-		t.Fatalf("换指标把时钟缩短到 %v，缩放到 %v 才放完", p.busy, zoomEnd)
+		t.Fatalf("Metric switch shortened the animation clock to %v, but range zoom ends at %v", p.busy, zoomEnd)
 	}
 	h.tt.Advance(rsMetricDur + 50*time.Millisecond)
 	h.tt.Frame()
 	if !clock().Before(zoomEnd) {
-		t.Skip("测试时钟一步走过了缩放")
+		t.Skip("The test clock stepped past the zoom in one step")
 	}
 	if !p.clock.loop.Running() {
-		t.Error("换指标放完时缩放还没放完，时钟不该停")
+		t.Error("The clock should keep running when the metric transition ends before the zoom")
 	}
 	if p.motion.prev == nil || p.motion.prev.kind != rsZoom {
-		t.Errorf("换指标没有接上还在缩放的那次 %+v", p.motion)
+		t.Errorf("The metric switch did not continue the in-progress zoom: %+v", p.motion)
 	}
 }

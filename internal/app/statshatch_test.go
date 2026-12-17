@@ -37,7 +37,7 @@ func TestStatsHatchIsDiagonal(t *testing.T) {
 	for _, y := range []float64{10.5, 25, 40, 55, 69} {
 		n := row(y)
 		if n == 0 || n > 76*2/3 {
-			t.Errorf("第 %.1f 行有 %d/76 个点在线上", y, n)
+			t.Errorf("Row %.1f has %d of 76 points on a line", y, n)
 		}
 	}
 	// 同一列在不同高度上有的在线上、有的不在：竖线会整列都是
@@ -49,7 +49,7 @@ func TestStatsHatchIsDiagonal(t *testing.T) {
 			}
 		}
 		if on == 0 || on > 56*2/3 {
-			t.Errorf("第 %.0f 列有 %d/56 个点在线上", x, on)
+			t.Errorf("Column %.0f has %d of 56 points on a line", x, on)
 		}
 	}
 }

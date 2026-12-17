@@ -27,19 +27,19 @@ func checkTextFields(t *testing.T, h *harness, where string) (seen int) {
 		scrollInto(h, name)
 		box, ok := h.tt.AccessByRole(ui.RoleTextField, name)
 		if !ok || box.Bounds.H == 0 {
-			t.Errorf("%s：找不到看得见的输入框 %q", where, name)
+			t.Errorf("%s: could not find visible input %q", where, name)
 			continue
 		}
 		h.tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2})
 		h.tt.Frame()
 		if !h.tt.Focused(name) {
-			t.Errorf("%s：点了 %q 没有得到焦点", where, name)
+			t.Errorf("%s: clicking %q did not focus it", where, name)
 			continue
 		}
 		for i, r := range "12" {
 			typeKeys(h.tt, string(r))
 			if !h.tt.Focused(name) {
-				t.Errorf("%s：%q 打完第 %d 个字就丢了焦点", where, name, i+1)
+				t.Errorf("%s: %q lost focus after the %dth character", where, name, i+1)
 				break
 			}
 		}
@@ -53,7 +53,7 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.useCacheRoot(t.TempDir())
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	// 超分缓存那一行只在占了空间时出现；第一次打开缓存会清掉统计
 	h.a.upscaleCache()
 	act(func() { h.a.upscale.cacheBytes, h.a.upscale.cacheKnown = 1<<20, true })()
@@ -77,7 +77,7 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 		visit("设置 "+tab.id, func() { h.a.goTo(sectionSettings); h.a.settingsTab = tab.id })
 	}
 	if total < 10 {
-		t.Errorf("只查到 %d 个输入框，遍历没有走到该走的页面", total)
+		t.Errorf("only found %d inputs; traversal did not visit the expected pages", total)
 	}
 }
 
@@ -91,13 +91,13 @@ func TestShikiTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	h.onShiki(srv)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("推送连上", func() bool { return h.a.live })
+	h.until("live updates connected", func() bool { return h.a.live })
 	total := 0
 	for _, tab := range settingsTabs {
 		openSettingsTab(h, tab.id)
 		total += checkTextFields(t, h, "设置 "+tab.id)
 	}
 	if total < 5 {
-		t.Errorf("只查到 %d 个输入框，遍历没有走到该走的页面", total)
+		t.Errorf("only found %d inputs; traversal did not visit the expected pages", total)
 	}
 }

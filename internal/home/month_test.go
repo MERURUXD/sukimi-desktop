@@ -26,22 +26,22 @@ func TestMonthGridStart(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := MonthStart(c.now); got != c.first.Unix() {
-			t.Errorf("%s：MonthStart = %v，想要 %v", c.name, time.Unix(got, 0).In(c.now.Location()), c.first)
+			t.Errorf("%s: MonthStart = %v, want %v", c.name, time.Unix(got, 0).In(c.now.Location()), c.first)
 		}
 		m := MonthOf(nil, c.now)
 		if len(m.Days) != 42 {
-			t.Fatalf("%s：%d 格", c.name, len(m.Days))
+			t.Fatalf("%s: unexpected number of cells: %d", c.name, len(m.Days))
 		}
 		y, mo, _ := c.now.Date()
 		one := time.Date(y, mo, 1, 12, 0, 0, 0, c.now.Location())
 		d0 := m.Days[0].Date
 		if d0.Weekday() != time.Monday || d0.After(one) || one.Sub(d0) >= 7*24*time.Hour {
-			t.Errorf("%s：第一格 %v（%v）不是 1 号当天或之前最近的周一", c.name, d0, d0.Weekday())
+			t.Errorf("%s: first cell %v (%v) is not the Monday on or immediately before the 1st", c.name, d0, d0.Weekday())
 		}
 		for i := 1; i < len(m.Days); i++ {
 			prev, cur := m.Days[i-1].Date, m.Days[i].Date
 			if next := time.Date(prev.Year(), prev.Month(), prev.Day()+1, 12, 0, 0, 0, prev.Location()); !cur.Equal(next) {
-				t.Errorf("%s：第 %d 格 %v 接不上前一格 %v", c.name, i, cur, prev)
+				t.Errorf("%s: cell %d (%v) does not follow the preceding cell (%v)", c.name, i, cur, prev)
 				break
 			}
 		}
@@ -50,12 +50,12 @@ func TestMonthGridStart(t *testing.T) {
 			if d.Today {
 				today++
 				if d.Date.Day() != c.now.Day() || !d.InMonth {
-					t.Errorf("%s：今天落在 %v", c.name, d.Date)
+					t.Errorf("%s: Today landed in %v", c.name, d.Date)
 				}
 			}
 		}
 		if today != 1 {
-			t.Errorf("%s：今天有 %d 格", c.name, today)
+			t.Errorf("%s: found %d Today cells", c.name, today)
 		}
 	}
 }
@@ -65,14 +65,14 @@ func TestMonthSinceCoversWeek(t *testing.T) {
 	// 2026-07-01 是周三：月历从 6/29 起，这一周从 6/25 起，比月历还早
 	now := time.Date(2026, 7, 1, 10, 0, 0, 0, loc)
 	if got, want := Since(now, true), time.Date(2026, 6, 25, 0, 0, 0, 0, loc).Unix(); got != want {
-		t.Errorf("月初取的起点 %v，想要 %v", time.Unix(got, 0).In(loc), time.Unix(want, 0).In(loc))
+		t.Errorf("Fetch start at the beginning of the month = %v, want %v", time.Unix(got, 0).In(loc), time.Unix(want, 0).In(loc))
 	}
 	now = time.Date(2026, 11, 14, 10, 0, 0, 0, loc)
 	if got, want := Since(now, true), time.Date(2026, 10, 26, 0, 0, 0, 0, loc).Unix(); got != want {
-		t.Errorf("月中取的起点 %v，想要 %v", time.Unix(got, 0).In(loc), time.Unix(want, 0).In(loc))
+		t.Errorf("Fetch start in the middle of the month = %v, want %v", time.Unix(got, 0).In(loc), time.Unix(want, 0).In(loc))
 	}
 	if got := Since(now, false); got != WeekStart(now) {
-		t.Errorf("只看周视图取的起点 %v", time.Unix(got, 0).In(loc))
+		t.Errorf("Unexpected fetch start for week view only: %v", time.Unix(got, 0).In(loc))
 	}
 }
 
@@ -107,10 +107,10 @@ func TestMonthBuckets(t *testing.T) {
 		"11-04": {{Manga: 5, Chapter: "第 4 话", Chapters: 1, Unread: 1}},
 	}
 	if !reflect.DeepEqual(byDay, want) {
-		t.Errorf("按天分 %+v\n想要 %+v", byDay, want)
+		t.Errorf("Daily buckets: %+v\nWant: %+v", byDay, want)
 	}
 	if m.Chapters() != 5 {
-		t.Errorf("本月 %d 话", m.Chapters())
+		t.Errorf("Unexpected chapter count this month: %d", m.Chapters())
 	}
 	cell := func(month time.Month, day int) MonthDay {
 		for _, d := range m.Days {
@@ -118,7 +118,7 @@ func TestMonthBuckets(t *testing.T) {
 				return d
 			}
 		}
-		t.Fatalf("没有 %d/%d", month, day)
+		t.Fatalf("Missing %d/%d", month, day)
 		return MonthDay{}
 	}
 	for _, c := range []struct {
@@ -134,19 +134,19 @@ func TestMonthBuckets(t *testing.T) {
 		{cell(12, 6), 12, 6},
 	} {
 		if int(c.d.Date.Month()) != c.month || c.d.Date.Day() != c.day {
-			t.Errorf("格子 %v，想要 %d/%d", c.d.Date, c.month, c.day)
+			t.Errorf("Cell = %v, want %d/%d", c.d.Date, c.month, c.day)
 		}
 	}
 	if cell(10, 31).InMonth || cell(10, 31).Future {
-		t.Error("上个月的格子算成了本月或还没到")
+		t.Error("Last month's cell was classified as current-month or future")
 	}
 	open, done := SplitDone(cell(11, 1).Entries)
 	if len(open) != 1 || open[0].Manga != 1 || len(done) != 1 || done[0].Manga != 2 ||
 		SummarizeUpdates(cell(11, 1).Entries) != (UpdatesSummary{Works: 2, Chapters: 3, Unfinished: 1}) {
-		t.Errorf("托盘分段 %v / %v，副文 %+v", open, done, SummarizeUpdates(cell(11, 1).Entries))
+		t.Errorf("Unexpected tray segments %v / %v, secondary text %+v", open, done, SummarizeUpdates(cell(11, 1).Entries))
 	}
 	if got := MonthOf(nil, now); got.Month != time.November || got.Chapters() != 0 {
-		t.Errorf("没有更新的月：%s，%d 话", got.Month, got.Chapters())
+		t.Errorf("Month with no updates: %s, %d chapters", got.Month, got.Chapters())
 	}
 }
 
@@ -162,9 +162,9 @@ func TestMonthTop(t *testing.T) {
 	}
 	got := MonthOf(ups, now).Top(2)
 	if want := []MonthTop{{1, 2}, {2, 2}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("这个月更新最多 %v，想要 %v", got, want)
+		t.Errorf("Most updated this month = %v, want %v", got, want)
 	}
 	if n := len(MonthOf(nil, now).Top(5)); n != 0 {
-		t.Errorf("没有更新时列了 %d 部", n)
+		t.Errorf("Listed %d works despite no updates", n)
 	}
 }

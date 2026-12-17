@@ -29,7 +29,7 @@ func TestHead(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := Head(c.title, c.name); got != c.want {
-			t.Errorf("Head(%q, %q) = %+v，应为 %+v", c.title, c.name, got, c.want)
+			t.Errorf("Head(%q, %q) = %+v, want %+v", c.title, c.name, got, c.want)
 		}
 	}
 }
@@ -51,7 +51,7 @@ func TestHeadsResolveLastPart(t *testing.T) {
 		t.Helper()
 		for i, h := range Heads(s) {
 			if h.Part != want[i] {
-				t.Errorf("%q 拆分号 %d，want %d", s.Chapters[i].Name, h.Part, want[i])
+				t.Errorf("%q part number = %d, want %d", s.Chapters[i].Name, h.Part, want[i])
 			}
 		}
 	}

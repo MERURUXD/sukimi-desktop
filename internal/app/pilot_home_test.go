@@ -50,35 +50,35 @@ func TestPilotHomePage(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；texts=%q", what, tt.Texts())
+				t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
 
 	a.start()
-	until("首页载入完成", func() bool {
+	until("Home fully loaded", func() bool {
 		return a.screen == screenMain && a.section == sectionHome && a.homePage != nil && a.homePage.loaded && tt.HasText(m.HomeHome())
 	})
 
 	// 进入编辑模式 -> 打开「添加小组件」面板 -> 退出编辑
 	if err := tt.Click(m.HomeEdit()); err != nil {
-		t.Fatalf("点击编辑首页: %v", err)
+		t.Fatalf("could not click Edit Home: %v", err)
 	}
 	tt.Frame()
 	if !a.homePage.editing || !tt.HasText(m.HomeAddWidget()) {
-		t.Fatalf("未进入编辑模式：editing=%v texts=%q", a.homePage.editing, tt.Texts())
+		t.Fatalf("did not enter edit mode: editing=%v texts=%q", a.homePage.editing, tt.Texts())
 	}
 	if err := tt.Click(m.HomeAddWidget()); err != nil {
-		t.Fatalf("打开添加小组件面板: %v", err)
+		t.Fatalf("could not open the Add Widget panel: %v", err)
 	}
 	tt.Frame()
 	if !a.homePage.adding {
-		t.Fatal("添加小组件面板未打开")
+		t.Fatal("Add Widget panel did not open")
 	}
 	// 添加默认隐藏的「本月更新」模块
 	if err := tt.Click(m.HomeAddWidgetTitle(m.HomeModuleMonth())); err != nil {
-		t.Fatalf("添加本月更新模块: %v", err)
+		t.Fatalf("could not add the This Month's Updates module: %v", err)
 	}
 	tt.Frame()
 	// 关闭添加面板
@@ -88,25 +88,25 @@ func TestPilotHomePage(t *testing.T) {
 	act(func() { a.homePage.openSheet("continue") })()
 	tt.Frame()
 	if a.homePage.sheet != "continue" {
-		t.Fatalf("小组件样式面板未打开：sheet=%q", a.homePage.sheet)
+		t.Fatalf("widget style panel did not open: sheet=%q", a.homePage.sheet)
 	}
 	if err := tt.Click(m.HomeNextStyle()); err != nil {
-		t.Fatalf("切换票据样式: %v", err)
+		t.Fatalf("could not switch to the ticket style: %v", err)
 	}
 	tt.Frame()
 	if got := a.homeStyleOf("continue", contStyles); got != "ticket" {
-		t.Fatalf("未切到票据样式：got %q", got)
+		t.Fatalf("did not switch to the ticket style: got %q", got)
 	}
 	if err := tt.Click(m.HomeFinishWidget()); err != nil {
-		t.Fatalf("关闭样式面板: %v", err)
+		t.Fatalf("could not close the style panel: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click(m.HomeFinishEditing()); err != nil {
-		t.Fatalf("完成编辑: %v", err)
+		t.Fatalf("could not finish editing: %v", err)
 	}
 	tt.Frame()
 	if a.homePage.editing {
-		t.Fatal("未退出编辑模式")
+		t.Fatal("did not leave edit mode")
 	}
 
 	pilotReports(t, tt)

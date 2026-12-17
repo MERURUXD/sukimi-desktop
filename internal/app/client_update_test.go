@@ -31,14 +31,14 @@ func TestClientUpdateUsesPublishedSemver(t *testing.T) {
 			defer srv.Close()
 			got, err := readClientUpdate(t.Context(), srv.Client(), srv.URL+"/releases/latest", tc.current)
 			if err != nil || got.State != tc.state || got.Latest != tc.tag {
-				t.Fatalf("状态或版本不符：%+v，%v", got, err)
+				t.Fatalf("Unexpected state or version: %+v, %v", got, err)
 			}
 			var page string
 			if tc.state == clientUpdateAvailable {
 				page = clientReleasePage + tc.tag
 			}
 			if got.Page != page {
-				t.Fatalf("发布页 = %q，应为 %q", got.Page, page)
+				t.Fatalf("Release page = %q, want %q", got.Page, page)
 			}
 		})
 	}
@@ -65,16 +65,16 @@ func TestClientUpdateDistinguishesUnpublishedAndFailedChecks(t *testing.T) {
 			got, err := readClientUpdate(t.Context(), srv.Client(), srv.URL, "0.1.0")
 			if tc.status == http.StatusNotFound {
 				if err != nil || got.State != clientUpdateUnpublished {
-					t.Fatalf("没有识别未发布状态：%+v，%v", got, err)
+					t.Fatalf("Unpublished state was not recognized: %+v, %v", got, err)
 				}
 			} else if err == nil || got.State != 0 {
-				t.Fatal("检查失败被当成了有效发布结果")
+				t.Fatal("Failed check was treated as a valid release result")
 			}
 		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := readClientUpdate(ctx, http.DefaultClient, "http://127.0.0.1:1", "0.1.0"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("没有保留取消状态：%v", err)
+		t.Fatalf("Cancellation was not preserved: %v", err)
 	}
 }

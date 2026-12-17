@@ -21,12 +21,12 @@ func feedSnapHarness(t *testing.T) *harness {
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 5, 3
 	h.fake.Now = testerNow(h.tt)
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
-	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	h.click(zh.NavHistory())
-	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && len(h.a.history.rows) > 0 })
-	h.until("快照存好", func() bool { return feedSnapsSaved(h) })
+	h.until("history list", func() bool { return h.a.history != nil && !h.a.history.loading && len(h.a.history.rows) > 0 })
+	h.until("snapshot saved", func() bool { return feedSnapsSaved(h) })
 	return h
 }
 
@@ -40,31 +40,31 @@ func TestFeedSnapsShownUntilFreshArrives(t *testing.T) {
 	releaseHistory := h.fake.Hold("History")
 	defer releaseHistory()
 	h.a.connect()
-	h.until("更新页先按快照", func() bool { return h.a.updates != nil && len(h.a.updates.rows) == ups })
+	h.until("Updates page showing the snapshot first", func() bool { return h.a.updates != nil && len(h.a.updates.rows) == ups })
 	u := h.a.updates
 	if !u.loading {
-		t.Fatal("最新的更新还没到就不在取了")
+		t.Fatal("The Updates request stopped before fresh data arrived")
 	}
 	if n, _ := u.unread(); n == 0 {
-		t.Fatal("侧栏角标没按快照算")
+		t.Fatal("The sidebar badge did not use the snapshot")
 	}
 	if h.a.cfg.NoticeSince != since {
-		t.Fatal("快照里的更新动了提醒基线")
+		t.Fatal("Updates in the snapshot changed the notification baseline")
 	}
 	h.click(zh.NavHistory())
-	h.until("历史页先按快照", func() bool { return h.a.history != nil && len(h.a.history.rows) == reads })
+	h.until("History page showing the snapshot first", func() bool { return h.a.history != nil && len(h.a.history.rows) == reads })
 	hs := h.a.history
 	if !hs.loading {
-		t.Fatal("最新的历史还没到就不在取了")
+		t.Fatal("The History request stopped before fresh data arrived")
 	}
 	h.settle()
 	if !h.tt.HasText("虚构作品 1") {
-		t.Fatalf("快照里的历史没列出来：%q", h.tt.Texts())
+		t.Fatalf("History from the snapshot was not listed: %q", h.tt.Texts())
 	}
 	snapRev, histRev := u.rev, hs.rev
 	releaseUpdates()
 	releaseHistory()
-	h.until("换成最新的", func() bool {
+	h.until("latest version shown", func() bool {
 		return !u.loading && u.rev > snapRev && !hs.loading && hs.rev > histRev
 	})
 }
@@ -75,7 +75,7 @@ func TestFeedSnapsDroppedOnSignOut(t *testing.T) {
 	var u updatesSnap
 	var hs historySnap
 	if h.a.snaps.Load(updatesSnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &u) || h.a.snaps.Load(historySnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &hs) {
-		t.Fatal("退出登录后更新、历史快照还在")
+		t.Fatal("Updates and History snapshots remained after sign-out")
 	}
 }
 
@@ -84,11 +84,11 @@ func TestFeedSnapsNeverReplaceFresh(t *testing.T) {
 	u := &updates{rows: []update{{id: 1}}, rev: 1}
 	u.applySnap(updatesSnap{Rows: []updateSnap{{ID: 2}, {ID: 3}}})
 	if len(u.rows) != 1 || u.rows[0].id != 1 {
-		t.Fatal("快照盖了最新的更新")
+		t.Fatal("A snapshot replaced fresh Updates data")
 	}
 	h := &history{rows: []read{{id: 1}}, rev: 1}
 	h.applySnap(historySnap{Rows: []readSnap{{ID: 2}, {ID: 3}}})
 	if len(h.rows) != 1 || h.rows[0].id != 1 {
-		t.Fatal("快照盖了最新的历史")
+		t.Fatal("A snapshot replaced fresh History data")
 	}
 }

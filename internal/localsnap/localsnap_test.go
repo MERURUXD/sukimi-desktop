@@ -23,13 +23,13 @@ func TestSnapshotsBelongToAnAccount(t *testing.T) {
 	}
 	var got payload
 	if s.Load("home", bob, "v1", &got) || s.Load("home", backend.Account{Instance: shiki}, "v1", &got) {
-		t.Fatal("别的账号、没查到的账号读到了这个账号的快照")
+		t.Fatal("a different or unresolved account could read this account's snapshot")
 	}
 	if err := s.Save(s.Ticket(), "other", backend.Account{Instance: shiki}, "v1", payload{1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(s.path("other")); !os.IsNotExist(err) {
-		t.Fatalf("没查到账号也存下了快照：%v", err)
+		t.Fatalf("snapshot was saved with no resolved account: %v", err)
 	}
 }
 
@@ -40,13 +40,13 @@ func TestLoadChecksServerAndVersion(t *testing.T) {
 	}
 	var got payload
 	if !s.Load("home", at("http://a.test"), "v1", &got) || got.N != 7 {
-		t.Fatalf("同一台服务端、同一版本读不到：%+v", got)
+		t.Fatalf("snapshot could not be read with the same server and format version: %+v", got)
 	}
 	if s.Load("home", at("http://b.test"), "v1", &got) {
-		t.Fatal("另一台服务端读到了这台的快照")
+		t.Fatal("another server could read this server's snapshot")
 	}
 	if s.Load("home", at("http://a.test"), "v2", &got) {
-		t.Fatal("换了数据格式还读到了旧快照")
+		t.Fatal("old snapshot was still readable after changing the data format")
 	}
 }
 
@@ -57,16 +57,16 @@ func TestTicketsOrderWrites(t *testing.T) {
 	s.Save(early, "detail/1", at("srv"), "v", payload{1})
 	var got payload
 	if !s.Load("detail/1", at("srv"), "v", &got) || got.N != 2 {
-		t.Fatalf("早领票的存盖掉了晚领票的：%+v", got)
+		t.Fatalf("save with the older ticket overwrote the newer save: %+v", got)
 	}
 	// 别的快照不受这份的序号影响
 	s.Save(early, "detail/2", at("srv"), "v", payload{1})
 	if !s.Load("detail/2", at("srv"), "v", &got) || got.N != 1 {
-		t.Fatal("另一份快照被挡下了")
+		t.Fatal("a separate snapshot was incorrectly blocked")
 	}
 	s.Remove(early, "detail/1")
 	if !s.Load("detail/1", at("srv"), "v", &got) {
-		t.Fatal("早领票的删除删掉了晚领票存的")
+		t.Fatal("deletion with the older ticket removed data saved with the newer ticket")
 	}
 }
 
@@ -79,15 +79,15 @@ func TestDropDiscardsQueuedWrites(t *testing.T) {
 	}
 	var got payload
 	if s.Load("library", at("srv"), "v", &got) {
-		t.Fatal("删掉以后还读得到")
+		t.Fatal("snapshot remained readable after deletion")
 	}
 	s.Save(before, "library", at("srv"), "v", payload{2})
 	if s.Load("library", at("srv"), "v", &got) {
-		t.Fatal("删之前排队的存把删掉的写了回去")
+		t.Fatal("a write queued before deletion recreated the snapshot")
 	}
 	s.Save(s.Ticket(), "library", at("srv"), "v", payload{3})
 	if !s.Load("library", at("srv"), "v", &got) || got.N != 3 {
-		t.Fatal("删掉以后新领的票存不进去")
+		t.Fatal("a save with a new ticket failed after deletion")
 	}
 }
 
@@ -102,21 +102,21 @@ func TestGoRunsInOrder(t *testing.T) {
 	<-done
 	for i, v := range got {
 		if v != i {
-			t.Fatalf("第 %d 件做的是 %d", i, v)
+			t.Fatalf("operation %d ran item %d", i, v)
 		}
 	}
 }
 
 func TestNilStore(t *testing.T) {
 	if Open("") != nil {
-		t.Fatal("没有目录时应不落盘")
+		t.Fatal("Data should not be written to disk when there is no directory")
 	}
 	var s *Store
 	s.Save(s.Ticket(), "x", at("srv"), "v", payload{1})
 	s.Remove(s.Ticket(), "x")
 	s.Trim("x", 0, func(string) bool { return true })
 	if s.Load("x", at("srv"), "v", &payload{}) || s.Drop() != nil {
-		t.Fatal("nil 的 Store 有了内容")
+		t.Fatal("nil Store unexpectedly contained data")
 	}
 }
 
@@ -141,7 +141,7 @@ func TestTrimKeepsRecentWithinLimit(t *testing.T) {
 	var got []int
 	for name, want := range map[string]bool{"d/1": false, "d/2": false, "d/3": true, "d/4": false} {
 		if kept := s.Load(name, at("srv"), "v", &got); kept != want {
-			t.Errorf("%s 留下=%t，应为 %t", name, kept, want)
+			t.Errorf("%s retained=%t; want %t", name, kept, want)
 		}
 	}
 }

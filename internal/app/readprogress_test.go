@@ -20,7 +20,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	title := "虚构作品 " + string(rune('0'+manga))
-	h.until("书库", func() bool { return h.tt.HasText(title) })
+	h.until("library", func() bool { return h.tt.HasText(title) })
 	// 先滚到视野中间再点击，避免格子在边缘被裁切
 	for i, m := range h.a.visible {
 		if m.title == title {
@@ -29,7 +29,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	}
 	h.tt.Frame()
 	h.click(title)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	return h
 }
@@ -37,7 +37,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 func (h *harness) read(row string) {
 	h.t.Helper()
 	h.click(row)
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 }
 
 func (h *harness) saves() []string {
@@ -73,18 +73,18 @@ func TestProgressSavedAfterTurningAndMarkedReadAtEnd(t *testing.T) {
 	ch3 := apitest.ChapterID(2, 3)
 	h.read("第 3 话")
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("写第 2 页", func() bool { return h.hasSave(itoa(ch3) + ":1") })
+	h.until("progress saved for page 2", func() bool { return h.hasSave(itoa(ch3) + ":1") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("最后一页标已读", func() bool { return h.hasSave(itoa(ch3) + ":2:read") })
+	h.until("chapter marked read on the last page", func() bool { return h.hasSave(itoa(ch3) + ":2:read") })
 	if c := h.fake.ChapterState(ch3); !c.Read || c.LastPage != 2 {
-		t.Errorf("服务端第 3 话：%+v", c)
+		t.Errorf("Server state for chapter 3: %+v", c)
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("详情页更新", func() bool {
+	h.until("detail page updated", func() bool {
 		return h.tt.HasText(zh.DetailChapterRowProgress("第 3 话", zh.DetailRead())) && h.tt.HasText(zh.DetailChapterSummary(3, 0))
 	})
 	if h.a.detail.m.unread != 0 {
-		t.Errorf("书库里的未读数还是 %d", h.a.detail.m.unread)
+		t.Errorf("Library still shows %d unread chapters", h.a.detail.m.unread)
 	}
 }
 
@@ -97,12 +97,12 @@ func TestOpeningReadChapterWritesNothingUntilTurned(t *testing.T) {
 	h.fake.SetChapter(c.ID, c)
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 3") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 3") })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	h.until("处理完", func() bool { return !h.a.progress().Pending() })
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
+	h.until("processing completed", func() bool { return !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
-		t.Errorf("没翻页也写了进度：%q", s)
+		t.Errorf("Progress was written without turning the page: %q", s)
 	}
 }
 
@@ -114,9 +114,9 @@ func TestTurningBackBeforeDelayWritesNothing(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageUp)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && !h.a.progress().Pending() })
+	h.until("return to details", func() bool { return h.a.screen == screenMain && !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
-		t.Errorf("翻回原页还写了：%q", s)
+		t.Errorf("Returning to the original page still wrote progress: %q", s)
 	}
 }
 
@@ -127,16 +127,16 @@ func TestLeavingReaderWritesAtOnce(t *testing.T) {
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("离开时马上写", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
+	h.until("progress saved immediately on leaving", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
 }
 
 func TestMovingToNextChapterMarksCurrentRead(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.click(zh.ReaderNextChapter())
-	h.until("第 1 话标已读", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":2:read") })
+	h.until("chapter 1 marked read", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":2:read") })
 	if h.hasSave(itoa(apitest.ChapterID(6, 2)) + ":0") {
-		t.Error("刚打开第 2 话、停在第 1 页也写了")
+		t.Error("Progress was written immediately on opening chapter 2 at page 1")
 	}
 }
 
@@ -145,10 +145,10 @@ func TestUnsavedReadCarriesIntoLaterWrite(t *testing.T) {
 	h, ch3 := readLastChapter(t)
 	h.fake.SetFailWrites(true)
 	h.pageDown(2)
-	h.until("末页的进度没写成", func() bool { return h.tt.HasText(zh.ReaderProgressSaveFailed("")) })
+	h.until("failed write of progress on the final page", func() bool { return h.tt.HasText(zh.ReaderProgressSaveFailed("")) })
 	h.fake.SetFailWrites(false)
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("第 2 页写成了，带上已读", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 1 })
+	h.until("page 2 progress saved with the read flag", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 1 })
 }
 
 func TestProgressFailureIsShown(t *testing.T) {
@@ -156,7 +156,7 @@ func TestProgressFailureIsShown(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("提示没存上", func() bool { return h.a.reader.notice != "" && h.tt.HasText(h.a.reader.notice) })
+	h.until("save failure notice", func() bool { return h.a.reader.notice != "" && h.tt.HasText(h.a.reader.notice) })
 }
 
 func TestMarkChaptersFromDetail(t *testing.T) {
@@ -168,7 +168,7 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 	if err := h.tt.Click(zh.DetailMarkRead()); err != nil {
 		t.Fatal(err)
 	}
-	h.until("标已读", func() bool {
+	h.until("mark as read", func() bool {
 		return h.tt.HasText(zh.DetailChapterRowProgress("第 3 话", zh.DetailRead())) && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read
 	})
 
@@ -179,23 +179,23 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 	if err := h.tt.Click(zh.DetailMarkUnread()); err != nil {
 		t.Fatal(err)
 	}
-	h.until("标未读", func() bool { return h.tt.HasText("第 1 话") && h.tt.HasText(zh.DetailChapterSummary(3, 1)) })
+	h.until("mark as unread", func() bool { return h.tt.HasText("第 1 话") && h.tt.HasText(zh.DetailChapterSummary(3, 1)) })
 	ws := h.fake.Writes()
 	last := ws[len(ws)-1]
 	if last.Op != "MarkChapters" || *last.Read || last.LastPage == nil || *last.LastPage != 0 {
-		t.Errorf("标未读应同时把页码清零：%+v", last)
+		t.Errorf("Marking unread should also clear the page number: %+v", last)
 	}
 
 	h.click(zh.DetailSelect())
 	h.click(zh.DetailSelectAll())
 	h.click(zh.DetailMarkRead())
-	h.until("全部已读", func() bool { return h.tt.HasText(zh.DetailChapterSummary(3, 0)) })
+	h.until("all chapters read", func() bool { return h.tt.HasText(zh.DetailChapterSummary(3, 0)) })
 	ws = h.fake.Writes()
 	if got := ws[len(ws)-1].IDs; len(got) != 1 || got[0] != apitest.ChapterID(2, 1) {
-		t.Errorf("全选标为已读只该发还没读的：%v", got)
+		t.Errorf("Marking all selected chapters read should send only unread chapters: %v", got)
 	}
 	if h.a.detail.m.unread != 0 {
-		t.Errorf("书库里的未读数还是 %d", h.a.detail.m.unread)
+		t.Errorf("Library still shows %d unread chapters", h.a.detail.m.unread)
 	}
 }
 
@@ -208,11 +208,11 @@ func TestMarkUpToChapter(t *testing.T) {
 	if err := h.tt.Click(zh.DetailMarkThroughRead()); err != nil {
 		t.Fatal(err)
 	}
-	h.until("前两话已读", func() bool {
+	h.until("first two chapters read", func() bool {
 		return h.tt.HasText(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead())) && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	})
 	if h.fake.ChapterState(apitest.ChapterID(6, 3)).Read {
-		t.Error("第 3 话也被标了")
+		t.Error("Chapter 3 was marked as well")
 	}
 }
 
@@ -222,10 +222,10 @@ func TestJumpingToChapterKeepsItsProgress(t *testing.T) {
 	h.fake.Pages = 5
 	h.read(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderNextChapter())
-	h.until("从上次那页接着看", func() bool { return h.tt.HasText("虚构作品 1 · 第 2 话") && h.tt.HasText("3 / 5") })
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("Reading resumed on the last page read", func() bool { return h.tt.HasText("虚构作品 1 · 第 2 话") && h.tt.HasText("3 / 5") })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if c := h.fake.ChapterState(apitest.ChapterID(1, 2)); c.LastPage != 2 {
-		t.Errorf("跳过去把第 2 话的进度改成了第 %d 页", c.LastPage+1)
+		t.Errorf("Jumping to chapter 2 changed its progress to page %d", c.LastPage+1)
 	}
 }
 
@@ -233,10 +233,10 @@ func TestTurningBackIntoPreviousChapterDoesNotMarkItRead(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.read("第 2 话")
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("return to the last page of chapter 1", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
-		t.Error("只是往回翻到上一话的末页，就把上一话标成了已读")
+		t.Error("Turning back to the previous chapter's final page marked it read")
 	}
 }
 
@@ -245,11 +245,11 @@ func TestStripOpensAtSavedPageWithoutWriting(t *testing.T) {
 	h.fake.Pages = 5
 	h.a.cfg.Reading = "strip"
 	h.read(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
-	h.until("停在第 3 页", func() bool { return h.tt.HasText("3 / 5") })
+	h.until("reader at page 3", func() bool { return h.tt.HasText("3 / 5") })
 	h.tt.Frame()
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
-		t.Errorf("长条从上次那页打开，没滚动也写了：%q", s)
+		t.Errorf("Opening strip mode at the saved page wrote progress without scrolling: %q", s)
 	}
 }
 
@@ -262,28 +262,28 @@ func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape) // 趁写入尚未完成先关闭阅读器和详情页
 	h.click(zh.DetailBackToLibrary())
-	h.until("书库未读数", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
+	h.until("library unread count", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 }
 
 func TestSinglePageChapterMarkedReadOnClose(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.fake.Pages = 1
 	h.read("第 3 话")
-	h.until("打开", func() bool { return h.tt.HasText("1 / 1") })
+	h.until("open", func() bool { return h.tt.HasText("1 / 1") })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("标已读", func() bool { return h.fake.ChapterState(apitest.ChapterID(6, 3)).Read })
+	h.until("mark as read", func() bool { return h.fake.ChapterState(apitest.ChapterID(6, 3)).Read })
 }
 
 func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.read("第 2 话")
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
+	h.until("return to the last page of chapter 1", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("回到第 2 话", func() bool { return h.tt.HasText("虚构作品 6 · 第 2 话") && h.tt.HasText("1 / 3") })
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("return to Chapter 2", func() bool { return h.tt.HasText("虚构作品 6 · 第 2 话") && h.tt.HasText("1 / 3") })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
-		t.Error("往回看了一眼上一话又翻回来，就把上一话标成了已读")
+		t.Error("Glancing at the previous chapter before returning marked it read")
 	}
 }
 
@@ -297,8 +297,8 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("接上第 2 话", func() bool { return len(h.a.reader.pages) == 12 })
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("Chapter 2 appended", func() bool { return len(h.a.reader.pages) == 12 })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	n := 0
 	for _, s := range h.saves() {
 		if s == itoa(apitest.ChapterID(6, 1))+":3" {
@@ -306,7 +306,7 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 		}
 	}
 	if n != 1 {
-		t.Errorf("第 4 页的进度写了 %d 次：%q", n, h.saves())
+		t.Errorf("Page 4 progress was written %d times: %q", n, h.saves())
 	}
 }
 
@@ -314,14 +314,14 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	d := h.a.openDetail(h.a.mangas[0])
-	h.until("详情载入", func() bool { return !d.loading })
+	h.until("details loaded", func() bool { return !d.loading })
 	if len(d.chapters) != 2 {
-		t.Fatalf("假数据应有 2 话，实际 %d", len(d.chapters))
+		t.Fatalf("Fixture should contain two chapters; got %d", len(d.chapters))
 	}
 	d.chapters = d.chapters[:1] // 快照比界面请求的编号短
 	defer func() {
 		if r := recover(); r != nil {
-			t.Fatalf("陈旧的详情索引没有防护，界面线程 panic：%v", r)
+			t.Fatalf("A stale detail index was not checked and caused a UI thread panic: %v", r)
 		}
 	}()
 	h.a.markChapters(d, []int{0, 1}, true)
@@ -333,13 +333,13 @@ func TestDetailFollowsChapterJustRead(t *testing.T) {
 	ch2 := apitest.ChapterID(6, 2)
 	h.read("第 2 话")
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("写第 2 页", func() bool { return h.hasSave(itoa(ch2) + ":1") })
+	h.until("progress saved for page 2", func() bool { return h.hasSave(itoa(ch2) + ":1") })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.a.detail != nil })
+	h.until("return to details", func() bool { return h.a.screen == screenMain && h.a.detail != nil })
 	h.settle()
 	want := zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话")
-	h.until("主按钮接着第 2 话", func() bool { return h.tt.HasText(want) })
+	h.until("primary button resumes chapter 2", func() bool { return h.tt.HasText(want) })
 	if h.tt.HasText(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")) {
-		t.Error("主按钮还停在「开始阅读 · 第 1 话」")
+		t.Error("Primary button still offers to start reading chapter 1")
 	}
 }

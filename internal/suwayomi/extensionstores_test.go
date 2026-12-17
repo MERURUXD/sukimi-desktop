@@ -18,7 +18,7 @@ func TestExtensionStoresRoundTrip(t *testing.T) {
 	}
 	stores := before.ExtensionStores.Nodes
 	if len(stores) != 2 || stores[0].Name != "虚构主仓库" || stores[0].BadgeLabel != "主" || stores[0].IsLegacy || !stores[1].IsLegacy {
-		t.Fatalf("仓库资料不完整：%+v", stores)
+		t.Fatalf("Incomplete repository details: %+v", stores)
 	}
 	exts, err := Extensions(ctx, s)
 	if err != nil {
@@ -27,30 +27,30 @@ func TestExtensionStoresRoundTrip(t *testing.T) {
 	url := "https://extensions.example.test/added/index.json"
 	added, err := AddExtensionStore(ctx, s, url)
 	if err != nil || added.AddExtensionStore == nil || added.AddExtensionStore.ExtensionStore.IndexUrl != url {
-		t.Fatalf("添加仓库失败：%v", err)
+		t.Fatalf("Adding the repository failed: %v", err)
 	}
 	loaded, err := ExtensionStores(ctx, s)
 	if err != nil || len(loaded.ExtensionStores.Nodes) != 3 || loaded.ExtensionStores.Nodes[2].IndexUrl != url || loaded.ExtensionStores.Nodes[2].Name != added.AddExtensionStore.ExtensionStore.Name {
-		t.Fatalf("重读仓库未保留添加结果：%v", err)
+		t.Fatalf("Reloading the repositories lost the addition: %v", err)
 	}
 	if _, err := AddExtensionStore(ctx, s, url); err == nil {
-		t.Fatal("重复仓库未被拒绝")
+		t.Fatal("A duplicate repository was not rejected")
 	}
 	removed, err := RemoveExtensionStore(ctx, s, url)
 	if err != nil || removed.RemoveExtensionStore == nil || removed.RemoveExtensionStore.ExtensionStore == nil || removed.RemoveExtensionStore.ExtensionStore.IndexUrl != url {
-		t.Fatalf("移除仓库失败：%v", err)
+		t.Fatalf("Removing the repository failed: %v", err)
 	}
 	removed, err = RemoveExtensionStore(ctx, s, url)
 	if err != nil || removed.RemoveExtensionStore == nil || removed.RemoveExtensionStore.ExtensionStore != nil {
-		t.Fatalf("再次移除没有返回合法的空结果：%v", err)
+		t.Fatalf("Removing it again did not return a valid empty result: %v", err)
 	}
 	after, err := ExtensionStores(ctx, s)
 	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatalf("移除后没有恢复原仓库列表：%v", err)
+		t.Fatalf("Removal did not restore the original repository list: %v", err)
 	}
 	afterExts, err := Extensions(ctx, s)
 	if err != nil || !reflect.DeepEqual(exts, afterExts) || f.Requests("ChangeExtension") != 0 {
-		t.Fatalf("仓库操作改变了扩展安装状态：%v", err)
+		t.Fatalf("Repository changes altered extension installation state: %v", err)
 	}
 }
 
@@ -64,21 +64,21 @@ func TestExtensionStoreFailuresPreserveData(t *testing.T) {
 	}
 	f.SetFailWrites(true)
 	if _, err := AddExtensionStore(ctx, s, "https://extensions.example.test/failed.json"); err == nil {
-		t.Fatal("添加失败未返回错误")
+		t.Fatal("Failing to add a repository did not return an error")
 	}
 	if _, err := RemoveExtensionStore(ctx, s, before.ExtensionStores.Nodes[0].IndexUrl); err == nil {
-		t.Fatal("移除失败未返回错误")
+		t.Fatal("Failing to remove a repository did not return an error")
 	}
 	after, err := ExtensionStores(ctx, s)
 	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatalf("失败写入改变了仓库：%v", err)
+		t.Fatalf("Failed writes changed the repository list: %v", err)
 	}
 	f.SetFailWrites(false)
 	if _, err := RemoveExtensionStore(ctx, s, before.ExtensionStores.Nodes[0].IndexUrl); err != nil {
-		t.Fatalf("移除失败后不能重试：%v", err)
+		t.Fatalf("Removal could not be retried after a failure: %v", err)
 	}
 	if _, err := AddExtensionStore(ctx, s, "https://extensions.example.test/failed.json"); err != nil {
-		t.Fatalf("添加失败后不能重试：%v", err)
+		t.Fatalf("Addition could not be retried after a failure: %v", err)
 	}
 }
 
@@ -88,11 +88,11 @@ func TestExtensionStoresEmptyAndIsolated(t *testing.T) {
 	empty.SetExtensionStores(nil)
 	r, err := ExtensionStores(ctx, librarySession(t, empty))
 	if err != nil || len(r.ExtensionStores.Nodes) != 0 {
-		t.Fatalf("空仓库列表被默认数据替代：%v", err)
+		t.Fatalf("The empty repository list was replaced by default data: %v", err)
 	}
 	r, err = ExtensionStores(ctx, librarySession(t, apitest.New("NONE")))
 	if err != nil || len(r.ExtensionStores.Nodes) != 2 {
-		t.Fatalf("另一个服务端的仓库被修改：%v", err)
+		t.Fatalf("Another server's repositories were modified: %v", err)
 	}
 }
 
@@ -102,18 +102,18 @@ func TestExtensionStoresRefreshAuthentication(t *testing.T) {
 	s, _, _ := loggedIn(t, f)
 	f.ExpireAll()
 	if _, err := ExtensionStores(ctx, s); err != nil {
-		t.Fatalf("续期后无法读取仓库：%v", err)
+		t.Fatalf("Could not read repositories after token refresh: %v", err)
 	}
 	url := "https://extensions.example.test/auth/index.json"
 	f.ExpireAll()
 	if _, err := AddExtensionStore(ctx, s, url); err != nil {
-		t.Fatalf("续期后无法添加仓库：%v", err)
+		t.Fatalf("Could not add a repository after token refresh: %v", err)
 	}
 	f.ExpireAll()
 	if _, err := RemoveExtensionStore(ctx, s, url); err != nil {
-		t.Fatalf("续期后无法移除仓库：%v", err)
+		t.Fatalf("Could not remove a repository after token refresh: %v", err)
 	}
 	if f.Refreshes() != 3 {
-		t.Fatalf("仓库请求续期次数不符：%d", f.Refreshes())
+		t.Fatalf("Unexpected refresh count for repository requests: %d", f.Refreshes())
 	}
 }

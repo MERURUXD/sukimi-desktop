@@ -13,12 +13,12 @@ func detailSnapHarness(t *testing.T) (*harness, *manga) {
 	h := snapHarness(t, "NONE")
 	h.fake.Chapters = 3
 	h.connect()
-	h.until("书库", func() bool { return h.a.mangaByID(1) != nil })
+	h.until("library", func() bool { return h.a.mangaByID(1) != nil })
 	m := h.a.mangaByID(1)
 	d := h.a.openDetail(m)
-	h.until("详情", func() bool { return !d.loading && !d.refreshing })
+	h.until("manga details", func() bool { return !d.loading && !d.refreshing })
 	h.a.markChapters(d, []int{2}, true)
-	h.until("标已读后存下", func() bool {
+	h.until("mark-as-read saved", func() bool {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 3 && s.Chapters[2].Read
 	})
@@ -32,17 +32,17 @@ func TestDetailSnapShownUntilFreshArrives(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	d := h.a.openDetail(m)
-	h.until("先显示快照", func() bool { return !d.loading })
+	h.until("snapshot displayed first", func() bool { return !d.loading })
 	if !d.refreshing || len(d.chapters) != 3 || !d.chapters[2].read {
-		t.Fatalf("快照里应是上次的 3 话、第 3 话已读：refreshing=%t %d 话", d.refreshing, len(d.chapters))
+		t.Fatalf("Snapshot should contain the previous three chapters with chapter 3 read: refreshing=%t, %d chapters", d.refreshing, len(d.chapters))
 	}
 	h.settle()
 	if !h.tt.HasText("第 3 话") {
-		t.Fatal("快照的章节没列出来")
+		t.Fatal("Chapters from the snapshot were not listed")
 	}
 	release()
-	h.until("换成最新的", func() bool { return !d.refreshing && len(d.chapters) == 5 })
-	h.until("最新的也存下", func() bool {
+	h.until("latest version shown", func() bool { return !d.refreshing && len(d.chapters) == 5 })
+	h.until("latest version saved too", func() bool {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 5
 	})
@@ -55,17 +55,17 @@ func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
 	defer release()
 	d := h.a.openDetail(m)
 	d.resume = true
-	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	h.until("reader opened from snapshot", func() bool { return h.a.reader != nil })
 	if r := h.a.reader; r.here().id != apitest.ChapterID(1, 2) {
-		t.Fatalf("应接着读第 2 话，打开的是 %d", r.here().id)
+		t.Fatalf("Expected to resume chapter 2, opened %d", r.here().id)
 	}
 	release()
-	h.until("最新的到了", func() bool { return d.refetch })
+	h.until("latest version received", func() bool { return d.refetch })
 	if len(d.chapters) != 3 {
-		t.Fatal("阅读器开着时换了章节列表")
+		t.Fatal("Chapter list changed while the reader was open")
 	}
 	act(h.a.leaveReader)()
-	h.until("关掉阅读器后换上最新的", func() bool { return !d.refreshing && !d.refetch && len(d.chapters) == 5 })
+	h.until("updated details after closing the reader", func() bool { return !d.refreshing && !d.refetch && len(d.chapters) == 5 })
 }
 
 // 等最新详情期间写了进度：取回来的可能是写之前的，再取一次，不把刚标的已读盖回去。
@@ -74,17 +74,17 @@ func TestDetailSnapRefetchesAfterWriteDuringRefresh(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	d := h.a.openDetail(m)
-	h.until("先显示快照", func() bool { return !d.loading })
+	h.until("snapshot displayed first", func() bool { return !d.loading })
 	before := h.fake.Requests("MangaDetail")
 	h.a.markChapters(d, []int{2}, false)
-	h.until("标未读写完", func() bool { return !d.chapters[2].read && !h.a.libraryWriting })
+	h.until("mark-as-unread completed", func() bool { return !d.chapters[2].read && !h.a.libraryWriting })
 	release()
-	h.until("再取一次", func() bool { return !d.refreshing && len(d.chapters) == 5 })
+	h.until("repeat fetch", func() bool { return !d.refreshing && len(d.chapters) == 5 })
 	if got := h.fake.Requests("MangaDetail") - before; got < 2 {
-		t.Fatalf("写过进度后只取了 %d 次最新详情", got)
+		t.Fatalf("Only fetched fresh details %d times after writing progress", got)
 	}
 	if d.chapters[2].read {
-		t.Fatal("取回来的旧详情把刚标的未读盖了回去")
+		t.Fatal("A stale details response overwrote the chapter just marked unread")
 	}
 }
 
@@ -92,14 +92,14 @@ func TestDetailSnapKeptWhenRefreshFails(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	h.fake.SetFailOperation("MangaDetail", true)
 	d := h.a.openDetail(m)
-	h.until("刷新失败且显示快照", func() bool { return d.err != nil && !d.loading && !d.refreshing })
+	h.until("failed refresh with snapshot still visible", func() bool { return d.err != nil && !d.loading && !d.refreshing })
 	h.settle()
 	if len(d.chapters) != 3 || !h.tt.HasText("第 3 话") || !h.tt.HasText(d.err(zh)) {
-		t.Fatalf("刷新失败时应留着快照并说明：%d 话", len(d.chapters))
+		t.Fatalf("Refresh failure should preserve the snapshot and show a notice: %d chapters", len(d.chapters))
 	}
 	h.fake.SetFailOperation("MangaDetail", false)
 	h.click(zh.CommonRetry())
-	h.until("重试成功", func() bool { return d.err == nil && !d.refreshing && len(d.chapters) == 5 })
+	h.until("retry success", func() bool { return d.err == nil && !d.refreshing && len(d.chapters) == 5 })
 }
 
 // 不在书库的作品不存；退出登录后详情快照一起删掉。
@@ -107,18 +107,18 @@ func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	stray := &manga{id: 99, title: "书库外的作品"}
 	d := h.a.openDetail(stray)
-	h.until("书库外的详情", func() bool { return !d.refreshing })
+	h.until("details for manga outside the library", func() bool { return !d.refreshing })
 	act(h.a.closeDetail)()
 	h.settle()
 	if _, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 99); ok {
-		t.Fatal("书库外的作品存了详情快照")
+		t.Fatal("Details snapshot was saved for a title outside the library")
 	}
 	if _, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, m.id); !ok {
-		t.Fatal("没能造出书库作品的快照")
+		t.Fatal("Could not create a snapshot for a library title")
 	}
 	h.a.signOut()
 	if _, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, m.id); ok {
-		t.Fatal("退出登录后详情快照还在")
+		t.Fatal("Details snapshot remained after signing out")
 	}
 }
 
@@ -132,19 +132,19 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	h.a.readChapterByID(m, id, entryUpdate, func() {})
-	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	h.until("reader opened from snapshot", func() bool { return h.a.reader != nil })
 	r := h.a.reader
 	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("按快照里的旧页书签写了：%q", r.bookmarkError)
+		t.Fatalf("A page bookmark was written based on stale snapshot data: %q", r.bookmarkError)
 	}
 	release()
-	h.until("最新的合进来", func() bool { return r.d.fresh })
+	h.until("latest data merged", func() bool { return r.d.fresh })
 	if len(r.d.chapters) != 3 {
-		t.Fatal("阅读器开着时换了章节列表")
+		t.Fatal("Chapter list changed while the reader was open")
 	}
 	h.a.togglePageBookmark(r.d, r.here().id, 0)
-	h.until("页书签写好", func() bool {
+	h.until("page bookmark written", func() bool {
 		return h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "0,4"
 	})
 }
@@ -155,14 +155,14 @@ func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
-	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	h.until("reader opened from snapshot", func() bool { return h.a.reader != nil })
 	release()
-	h.until("合进最新的", func() bool { return h.a.reader.d.fresh })
+	h.until("merge with latest data", func() bool { return h.a.reader.d.fresh })
 	if len(h.a.reader.d.chapters) != 3 {
-		t.Fatal("阅读器开着时换了章节列表")
+		t.Fatal("Chapter list changed while the reader was open")
 	}
 	act(h.a.leaveReader)()
-	h.until("快照换成最新的", func() bool {
+	h.until("snapshot replaced with fresh details", func() bool {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 5
 	})
@@ -173,7 +173,7 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	h.fake.SetFailOperation("MangaDetail", true)
 	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
-	h.until("按快照进阅读器，取最新的失败", func() bool {
+	h.until("reader opened from snapshot and fresh details request failed", func() bool {
 		return h.a.reader != nil && !h.a.reader.d.refreshing
 	})
 	r := h.a.reader
@@ -181,26 +181,26 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	h.fake.SetFailOperation("MangaDetail", false)
 	h.a.togglePageBookmark(r.d, r.here().id, 0)
 	if h.fake.Requests("SetPageBookmarks") != 0 {
-		t.Fatal("没同步就写了页书签")
+		t.Fatal("Page bookmark was written before syncing")
 	}
-	h.until("重取成功", func() bool { return r.d.fresh })
+	h.until("refetch success", func() bool { return r.d.fresh })
 	if h.fake.Requests("MangaDetail") <= before {
-		t.Fatal("改页书签时没有重取")
+		t.Fatal("Editing a page bookmark did not trigger a refetch")
 	}
 	h.a.togglePageBookmark(r.d, r.here().id, 0)
-	h.until("页书签写好", func() bool { return h.fake.Requests("SetPageBookmarks") == 1 })
+	h.until("page bookmark written", func() bool { return h.fake.Requests("SetPageBookmarks") == 1 })
 }
 
 // 详情没打开时写成的进度（从更新、历史读完离开后最后一次写回来）补进快照。
 func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 	h, _ := detailSnapHarness(t)
 	h.a.markChapterIDs([]int{apitest.ChapterID(1, 2)}, true, func(error) {})
-	h.until("补进快照", func() bool {
+	h.until("snapshot updated", func() bool {
 		s, ok := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)
 		return ok && s.Chapters[1].Read
 	})
 	if s, _ := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1); len(s.Chapters) != 3 || !s.Chapters[2].Read {
-		t.Fatal("补的时候丢了快照里原有的进度")
+		t.Fatal("Updating the snapshot lost previously saved reading progress")
 	}
 }
 
@@ -211,7 +211,7 @@ func TestDetailSnapDoesNotShareMaps(t *testing.T) {
 	d.chapters[0].pageMarks[0] = 2
 	d.genres[0] = "乙"
 	if s.Chapters[0].PageMarks[0] != 1 || s.Genres[0] != "甲" {
-		t.Fatal("快照和详情共用了 map 或切片")
+		t.Fatal("The snapshot and live details shared a map or slice")
 	}
 }
 
@@ -221,9 +221,9 @@ func TestReadChapterByIDUsesSnap(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
-	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	h.until("reader opened from snapshot", func() bool { return h.a.reader != nil })
 	if r := h.a.reader; r.here().id != apitest.ChapterID(1, 3) {
-		t.Fatal("开的不是要读的那一话")
+		t.Fatal("Opened the wrong chapter")
 	}
 }
 
@@ -236,7 +236,7 @@ func TestDetailSnapKeepsChapterNumbers(t *testing.T) {
 	s.fill(suwayomi)
 	for _, c := range suwayomi.chapters {
 		if c.number != -1 {
-			t.Fatalf("Suwayomi 的话号应为不知道（-1），第 %d 话是 %v", c.order, c.number)
+			t.Fatalf("Suwayomi chapter numbers should be unknown (-1); chapter %d has number %v", c.order, c.number)
 		}
 	}
 
@@ -248,13 +248,13 @@ func TestDetailSnapKeepsChapterNumbers(t *testing.T) {
 	}
 	s, ok := loadDetailSnap(snaps, owner, backend.Shiki, 7)
 	if !ok {
-		t.Fatal("快照没读出来")
+		t.Fatal("Could not load snapshot")
 	}
 	got := &detail{}
 	s.fill(got)
 	for i, want := range []float64{0, 10.5, -1} {
 		if got.chapters[i].number != want {
-			t.Fatalf("第 %d 话的话号 = %v，应为 %v", i+1, got.chapters[i].number, want)
+			t.Fatalf("Chapter %d number = %v, want %v", i+1, got.chapters[i].number, want)
 		}
 	}
 
@@ -262,6 +262,6 @@ func TestDetailSnapKeepsChapterNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := loadDetailSnap(snaps, owner, backend.Shiki, 8); ok {
-		t.Fatal("不带话号的旧格式快照不该再用")
+		t.Fatal("Legacy snapshots without chapter numbers should not be used")
 	}
 }

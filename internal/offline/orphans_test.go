@@ -21,7 +21,7 @@ func TestFirstSuwayomiAccountClaimsTheAddressDirectory(t *testing.T) {
 	suwa := backend.SuwayomiAt(addr)
 	alice, bob := backend.AccountOf(suwa, 3), backend.AccountOf(suwa, 4)
 	if !WouldClaim(old, alice) || WouldClaim(old, server) {
-		t.Fatal("开着旧目录时应认出它会被真实账号认领走，单用户 0 不会")
+		t.Fatal("Opening the legacy directory should recognize that a real account will claim it, but single-user account 0 will not")
 	}
 
 	a, err := Open(root, alice, addr)
@@ -29,17 +29,17 @@ func TestFirstSuwayomiAccountClaimsTheAddressDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !a.Has(71) || len(a.Pending()) != 1 || a.Owner() != alice {
-		t.Fatalf("认领后应有原来的副本和待回传进度：has=%v pending=%v", a.Has(71), a.Pending())
+		t.Fatalf("Claim should preserve the original offline copy and pending progress: has=%v pending=%v", a.Has(71), a.Pending())
 	}
 	if _, err := os.Stat(Dir(root, server)); !os.IsNotExist(err) {
-		t.Fatalf("旧目录应整个改名过去：%v", err)
+		t.Fatalf("Entire legacy directory should have been renamed: %v", err)
 	}
 	b, err := Open(root, bob, addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b.Count() != 0 || len(b.Pending()) != 0 {
-		t.Fatal("后来的账号不该看到别人的副本")
+		t.Fatal("Later account should not see another account's offline copies")
 	}
 }
 
@@ -56,7 +56,7 @@ func TestClaimNeverMergesIntoAnExistingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a.Count() != 0 || !open(t, root).Has(71) {
-		t.Fatal("已有目录时不该认领，旧目录应原样留着")
+		t.Fatal("An existing target directory should prevent claiming, leaving the legacy directory intact")
 	}
 }
 
@@ -71,7 +71,7 @@ func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	if Dir(root, alice) == Dir(root, server) {
-		t.Fatal("测试前提：alice 有自己的目录")
+		t.Fatal("Test precondition: alice has her own directory")
 	}
 	keepChapter(t, st)
 	elsewhere := backend.AccountOf(backend.SuwayomiAt("https://other.example"), 1)
@@ -89,7 +89,7 @@ func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 	}
 
 	if got, err := Orphans(root, addr, suwa); err != nil || len(got) != 0 {
-		t.Fatalf("地址上还是那台 Suwayomi 时不该有到不了的目录：%+v %v", got, err)
+		t.Fatalf("There should be no unreachable directories while the same Suwayomi server is at the address: %+v %v", got, err)
 	}
 	shiki := backend.Instance{Kind: backend.Shiki, ID: "uuid"}
 	got, err := Orphans(root, addr+"/", shiki)
@@ -100,11 +100,11 @@ func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 	for _, o := range got {
 		owners = append(owners, o.Owner)
 		if o.Chapters != 1 || o.Bytes == 0 {
-			t.Errorf("%+v 的话数与占用不对", o)
+			t.Errorf("Unexpected chapter count or storage usage for %+v", o)
 		}
 	}
 	if len(owners) != 2 || !slices.Contains(owners, server) || !slices.Contains(owners, alice) {
-		t.Fatalf("应列出升级前的和 alice 的，得到 %+v", owners)
+		t.Fatalf("Should list the pre-upgrade directory and alice's directory, got %+v", owners)
 	}
 
 	user := filepath.Join(Dir(root, alice), "我的笔记.txt")
@@ -117,16 +117,16 @@ func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(Dir(root, server)); !os.IsNotExist(err) {
-		t.Fatalf("清理后升级前的目录应删掉：%v", err)
+		t.Fatalf("Pre-upgrade directory should be gone after cleanup: %v", err)
 	}
 	if _, err := os.Stat(user); err != nil {
-		t.Fatalf("用户放进去的文件不能删：%v", err)
+		t.Fatalf("User-added file must not be deleted: %v", err)
 	}
 	if left, err := Orphans(root, addr, shiki); err != nil || len(left) != 0 {
-		t.Fatalf("清理后不该再列出：%+v %v", left, err)
+		t.Fatalf("Directory should no longer be listed after cleanup: %+v %v", left, err)
 	}
 	if again, _ := Open(root, elsewhere, "https://other.example"); !again.Has(71) {
-		t.Fatal("别的地址上的副本不该被动")
+		t.Fatal("Offline copies for other addresses should be left alone")
 	}
 }
 
@@ -155,7 +155,7 @@ func TestOrphansSkipABrokenDirectory(t *testing.T) {
 	}
 	got, err := Orphans(root, addr, backend.Instance{Kind: backend.Shiki, ID: "uuid"})
 	if err == nil || len(got) != 1 || got[0].Owner != backend.AccountOf(suwa, 4) {
-		t.Fatalf("应跳过坏的、列出好的并报错：%+v %v", got, err)
+		t.Fatalf("Should skip the broken directory, list the valid ones, and report the error: %+v %v", got, err)
 	}
 }
 
@@ -176,20 +176,20 @@ func TestDiscardKeepsUserFilesAndCanBeRetried(t *testing.T) {
 
 	removeDir = func(string) error { return os.ErrPermission }
 	if err := Discard(root, alice, addr); err == nil {
-		t.Fatal("删不掉时应报错")
+		t.Fatal("Deletion failure should be reported")
 	}
 	removeDir = os.RemoveAll
 	if got, err := Orphans(root, addr, shiki); err != nil || len(got) != 1 {
-		t.Fatalf("删到一半失败后应还能列出来再删：%+v %v", got, err)
+		t.Fatalf("Partial deletion failure should leave the directory listed for retry: %+v %v", got, err)
 	}
 
 	if err := Discard(root, alice, addr); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(note); err != nil {
-		t.Fatalf("用户放在作品目录里的文件不能删：%v", err)
+		t.Fatalf("User-added file in the work directory must not be deleted: %v", err)
 	}
 	if got, _ := Orphans(root, addr, shiki); len(got) != 0 {
-		t.Fatalf("删完不该再列出：%+v", got)
+		t.Fatalf("Directory should no longer be listed after deletion: %+v", got)
 	}
 }

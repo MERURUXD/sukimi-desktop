@@ -26,19 +26,19 @@ func TestWorkShelfKeepsSourceMutationTargets(t *testing.T) {
 	cards := a.libraryShelfManga()
 	if len(cards) != 2 || cards[0].work == nil || cards[0].work.ID != 9 || cards[0].id != 5 || cards[1] != other ||
 		!slices.Equal(cards[0].categories, []int{12}) {
-		t.Fatalf("书库作品卡 = %+v", cards)
+		t.Fatalf("Library work card = %+v", cards)
 	}
 	if member := a.shelfWorkSource(cards[0]); member.id != 5 || member.work != nil || len(member.categories) != 0 {
-		t.Fatalf("首选条目使用了作品的合并分类: %+v", member)
+		t.Fatalf("Preferred entry inherited the work's merged categories: %+v", member)
 	}
 	a.picking = true
 	if got := a.libraryShelfManga(); !slices.Equal(got, []*manga{favorite, other}) {
-		t.Fatalf("多选应操作实际收藏: %+v", got)
+		t.Fatalf("Multiselect should operate on the entries actually in the library: %+v", got)
 	}
 	a.picking = false
 	a.mangas = []*manga{other}
 	if got := a.libraryShelfManga(); !slices.Equal(got, []*manga{other}) {
-		t.Fatalf("最后一个成员移出收藏后，仍有作品卡: %+v", got)
+		t.Fatalf("Work card remained after the last member was removed from the library: %+v", got)
 	}
 }
 
@@ -86,7 +86,7 @@ func TestWorkShelfLoadsSourceRowsOnlyWhenNeeded(t *testing.T) {
 			s := &workShelfBackend{supported: tc.supported, probeErr: tc.probeErr, entries: []backend.WorkLibraryEntry{tc.entry}}
 			lib, _, err := loadLibraryWithWorks(t.Context(), s)
 			if err != nil || s.raw != tc.raw || s.grouped != tc.grouped || len(lib.Manga) != tc.manga {
-				t.Fatalf("原书库查询 %d 次，作品查询 %d 次，返回 %d 部漫画，错误 %v", s.raw, s.grouped, len(lib.Manga), err)
+				t.Fatalf("Raw library queried %d times, works queried %d times, returned %d titles, error %v", s.raw, s.grouped, len(lib.Manga), err)
 			}
 		})
 	}
@@ -107,7 +107,7 @@ func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
 	ctx := context.Background()
 	lib, err := admin.Library(ctx)
 	if err != nil || len(lib.Entries) != 2 {
-		t.Fatalf("书库 %+v, %v", lib, err)
+		t.Fatalf("Unexpected library result: %+v, %v", lib, err)
 	}
 	ids := make(map[string]int64)
 	for _, e := range lib.Entries {
@@ -118,28 +118,28 @@ func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("两张来源卡片", func() bool {
+	h.until("two source cards", func() bool {
 		return h.tt.HasExactText(primaryTitle) && h.tt.HasExactText(alternateTitle)
 	})
 	h.click(primaryTitle)
-	h.until("来源操作已启用", func() bool {
+	h.until("source actions enabled", func() bool {
 		return h.a.detail != nil && h.a.detail.work != nil && h.a.detail.work.supported && !h.a.detail.work.loading
 	})
 	h.click(zh.DetailMoreActions())
-	h.until("作品来源入口", func() bool { return h.tt.HasText(zh.WorkSources()) })
+	h.until("Work Sources entry point", func() bool { return h.tt.HasText(zh.WorkSources()) })
 	h.click(zh.WorkSources())
-	h.until("书库里繁简同名的候选", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) && h.tt.HasText(zh.WorkVariantTitle()) })
+	h.until("same-title library candidate across traditional and simplified Chinese", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) && h.tt.HasText(zh.WorkVariantTitle()) })
 	h.click(zh.WorkLinkNamed(joinNonEmpty(" · ", alternateTitle, "虚构单行本图源")))
-	h.until("作品卡和详情都收到关联", func() bool {
+	h.until("work card and details both reflect the link", func() bool {
 		d := h.a.detail
 		return d != nil && d.work.work.ID != 0 && !d.work.loading && len(h.a.libraryShelfManga()) == 1
 	})
 	work, err := admin.WorkForManga(ctx, ids[alternateTitle])
 	if err != nil || work.PrimaryMangaID != ids[primaryTitle] || len(work.MangaIDs) != 2 {
-		t.Fatalf("关联结果 %+v, %v", work, err)
+		t.Fatalf("Link result: %+v, %v", work, err)
 	}
 	h.click(zh.WorkSwitch())
-	h.until("打开单行本及其实际章节", func() bool {
+	h.until("volume and its actual chapters opened", func() bool {
 		d := h.a.detail
 		return d != nil && d.m.id == int(ids[alternateTitle]) && len(d.chapters) == 1 && d.chapters[0].name == "卷一"
 	})
@@ -165,11 +165,11 @@ func TestWorkCardCountSource(t *testing.T) {
 		t.Helper()
 		cards := a.libraryShelfManga()
 		if len(cards) != 1 || cards[0].work == nil {
-			t.Fatalf("%s：书库卡片 %+v", name, cards)
+			t.Fatalf("%s: library cards %+v", name, cards)
 		}
 		card := cards[0]
 		if got := countOf(card); got != want || card.work.from != from {
-			t.Errorf("%s：卡上 %+v，按 %+v，应为 %+v，按 %+v", name, got, card.work.from, want, from)
+			t.Errorf("%s: card has %+v based on %+v, want %+v based on %+v", name, got, card.work.from, want, from)
 		}
 	}
 
@@ -183,7 +183,7 @@ func TestWorkCardCountSource(t *testing.T) {
 	stray := shelf(other())
 	check("首选没收藏、其他成员读过", stray, shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
 	if got := countOf(stray.shelfWorkSource(stray.libraryShelfManga()[0])); got != (shelfCount{9, 12, 0}) {
-		t.Errorf("从作品卡打开的首选条目带着卡上的数 %+v，应是它自己的", got)
+		t.Errorf("Preferred entry opened from the work card inherited card count %+v; should use its own count", got)
 	}
 
 	b := other()
@@ -192,7 +192,7 @@ func TestWorkCardCountSource(t *testing.T) {
 	a.noteTally(work, shelfCount{3, 15, 200})
 	a.noteTally(work, shelfCount{3, 15, 200})
 	if a.libraryRev != rev+1 {
-		t.Errorf("记下合并计数后书库重排 %d 次，应为 1 次（同样的数再记不重排）", a.libraryRev-rev)
+		t.Errorf("Recording the merged count rearranged the library %d times, want once; recording the same count again should not rearrange it", a.libraryRev-rev)
 	}
 	check("算过完整统一视图", a, shelfCount{3, 15, 300}, unreadFrom{unified: true})
 
@@ -218,7 +218,7 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 	ctx := t.Context()
 	lib, err := admin.Library(ctx)
 	if err != nil || len(lib.Entries) != 2 {
-		t.Fatalf("书库 %+v %v", lib, err)
+		t.Fatalf("Library: %+v %v", lib, err)
 	}
 	first, second := lib.Entries[0].Manga.ID, lib.Entries[1].Manga.ID
 	w, err := admin.CreateWork(ctx, api.SaveWork{PrimaryMangaID: first, MangaIDs: []int64{first, second}})
@@ -237,61 +237,61 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	a := h.a
-	h.until("合并书库", func() bool { return a.shelfWorks[int(second)] != nil })
+	h.until("merged library", func() bool { return a.shelfWorks[int(second)] != nil })
 	a.togglePicking()
 	if got := a.libraryShelfManga(); len(got) != 1 || got[0].id != int(first) {
-		t.Fatalf("多选应只显示一张作品卡，得到 %d 张", len(got))
+		t.Fatalf("Multiselect should show only one work card; got %d", len(got))
 	}
 	if got := a.pickedSources([]int{int(first)}); !slices.Equal(got, []int{int(second)}) {
-		t.Fatalf("选择作品执行章节操作时应只作用于收藏的来源，得到 %v", got)
+		t.Fatalf("Chapter actions on the selected work should only affect sources in the library; got %v", got)
 	}
 	ids := []int{int(second)}
 	a.askRemoveLibrary(ids)
 	if !a.removalConfirmed(ids) {
-		t.Fatal("第一次点击未记下移出目标")
+		t.Fatal("First click did not record the removal target")
 	}
 	a.changeLibraryCategory([]int{int(first), int(second)}, int(cat.ID), true)
-	h.until("未收藏的首选能更改分类", func() bool {
+	h.until("category can be changed from the preferred source outside the library", func() bool {
 		card := a.libraryCard(int(first))
 		return card != nil && card.work != nil && card.work.Revision > w.Revision && slices.Contains(card.categories, int(cat.ID))
 	})
 	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != second || !slices.Equal(got.Entries[0].Categories, []int64{cat.ID}) {
-		t.Fatalf("更改分类不应额外收藏首选 %+v %v", got, err)
+		t.Fatalf("Changing category should not also add the preferred source to the library: %+v %v", got, err)
 	}
 	a.removeUntil = a.now.Add(removeArm)
 	if a.removalConfirmed(ids) {
-		t.Error("作品版本变动后还沿用旧的移出确认")
+		t.Error("Old removal confirmation remained after the work revision changed")
 	}
 	a.togglePicking()
 	act(func() { a.shelf.category = int(cat.ID) })()
 	h.tt.Frame()
 	act(func() { a.changeLibraryCategory(ids, int(cat.ID), false) })()
-	h.until("作品已移出分类", func() bool {
+	h.until("work removed from category", func() bool {
 		card := a.libraryCard(int(first))
 		return !a.libraryWriting && !a.busy && card != nil && !slices.Contains(card.categories, int(cat.ID))
 	})
 	if a.shelf.category != allCategories || !h.tt.HasExactText(lib.Entries[0].Manga.Title) {
-		t.Fatal("移走最后一部作品后没有回到全部")
+		t.Fatal("Did not return to All after removing the last work")
 	}
 	alt := a.mangaByID(int(second))
 	a.removeLibrary([]int{int(second)})
-	h.until("从备用来源移出整部作品", func() bool { return !a.libraryWriting && len(a.mangas) == 0 })
+	h.until("whole work removed from the library via an alternate source", func() bool { return !a.libraryWriting && len(a.mangas) == 0 })
 	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 0 {
-		t.Fatalf("仍有收藏 %+v %v", got, err)
+		t.Fatalf("Some entries are still in the library: %+v %v", got, err)
 	}
 	if got, err := admin.WorkForManga(ctx, second); err != nil || got.ID != w.ID {
-		t.Fatalf("移出丢失关联 %+v %v", got, err)
+		t.Fatalf("Removing the work from the library lost the source links: %+v %v", got, err)
 	}
 	// 另一台设备已经改过版本，失败后的重试必须重新读取作品。
 	a.libraryAdd = &libraryAddition{target: alt, phase: libraryAddConfirm, membership: backend.WorkLibraryTarget{MangaID: alt.id, WorkID: w.ID, Revision: w.Revision}}
 	a.confirmLibraryAdd(a.libraryAdd)
-	h.until("旧版本被拒绝", func() bool { return a.libraryAdd != nil && a.libraryAdd.phase == libraryAddFailed })
+	h.until("stale revision rejected", func() bool { return a.libraryAdd != nil && a.libraryAdd.phase == libraryAddFailed })
 	a.startLibraryAdd(alt)
-	h.until("从备用重新入库", func() bool {
+	h.until("work added back to the library via an alternate source", func() bool {
 		return !a.libraryWriting && a.libraryCard(int(second)) != nil && a.mangaByID(int(first)) != nil
 	})
 	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != first {
-		t.Fatalf("重新入库只收藏首选 %+v %v", got, err)
+		t.Fatalf("Adding the work back should only add the preferred source: %+v %v", got, err)
 	}
 }
 
@@ -304,7 +304,7 @@ func TestWorkLibrarySameTitleDoesNotFavoriteAlternate(t *testing.T) {
 	ctx := t.Context()
 	lib, err := admin.Library(ctx)
 	if err != nil || len(lib.Entries) != 2 {
-		t.Fatalf("书库 %+v %v", lib, err)
+		t.Fatalf("Library: %+v %v", lib, err)
 	}
 	alt := lib.Entries[1].Manga
 	if err := admin.RemoveFromLibrary(ctx, alt.ID); err != nil {
@@ -315,13 +315,13 @@ func TestWorkLibrarySameTitleDoesNotFavoriteAlternate(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	a := h.a
-	h.until("书库载入", func() bool { return len(a.mangas) == 1 })
+	h.until("library loading", func() bool { return len(a.mangas) == 1 })
 	a.startLibraryAdd(&manga{id: int(alt.ID), title: alt.Title})
-	h.until("同名候选", func() bool { return h.tt.HasText(zh.LibrarySameTitleLink()) })
+	h.until("same-title candidates", func() bool { return h.tt.HasText(zh.LibrarySameTitleLink()) })
 	h.click(zh.LibrarySameTitleLink())
-	h.until("已关联", func() bool { return a.shelfWorks[int(alt.ID)] != nil && !a.libraryWriting })
+	h.until("linked status", func() bool { return a.shelfWorks[int(alt.ID)] != nil && !a.libraryWriting })
 	if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID == alt.ID {
-		t.Fatalf("关联不应额外收藏备用来源 %+v %v", got, err)
+		t.Fatalf("Linking should not also add the alternate source to the library: %+v %v", got, err)
 	}
 }
 
@@ -332,7 +332,7 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 	))
 	act(u.a.closeDetail)()
 	act(u.a.loadLibrary)()
-	u.until("书库作品卡", func() bool {
+	u.until("library work card", func() bool {
 		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
 	})
 	u.settle()
@@ -342,7 +342,7 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 		u.click("潮汐")
 		u.tt.Frame()
 		if u.a.shownDetail() != nil || u.a.picked[u.ids[0]] != want {
-			t.Fatalf("多选点击应切换作品选中状态，期望 %v，实际 %v", want, u.a.picked)
+			t.Fatalf("Clicking in multiselect should toggle the work's selection; want %v, got %v", want, u.a.picked)
 		}
 	}
 	act(u.a.togglePicking)()
@@ -354,20 +354,20 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 		}
 		u.tt.Frame()
 		if !u.tt.HasText(zh.LibraryEditCategories()) {
-			t.Fatal("作品右键菜单缺少分类入口")
+			t.Fatal("Work context menu is missing the category action")
 		}
 		u.click(label)
 	}
 	remove(zh.LibraryRemoveFromLibrary())
 	u.settle()
 	if !u.a.removalConfirmed(u.ids[:1]) || !u.tt.HasText(zh.LibraryRemoveWorkConfirmation()) {
-		t.Fatalf("确认目标 %+v，界面 %q", u.a.removeConfirm, u.tt.Texts())
+		t.Fatalf("Confirmation target %+v, visible text %q", u.a.removeConfirm, u.tt.Texts())
 	}
 	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 2 {
 		t.Fatal(lib, err)
 	}
 	remove(zh.LibraryConfirmRemoveFromLibrary())
-	u.until("移出整部作品", func() bool { return len(u.a.mangas) == 0 && !u.a.libraryWriting })
+	u.until("whole work removed from the library", func() bool { return len(u.a.mangas) == 0 && !u.a.libraryWriting })
 	if lib, err := u.s.Admin().Library(t.Context()); err != nil || len(lib.Entries) != 0 {
 		t.Fatal(lib, err)
 	}
@@ -381,7 +381,7 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	))
 	act(u.a.closeDetail)()
 	act(u.a.loadLibrary)()
-	u.until("书库作品卡", func() bool {
+	u.until("library work card", func() bool {
 		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
 	})
 	u.settle()
@@ -391,11 +391,11 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	u.tt.Frame()
 	for _, label := range []string{zh.LibraryOpenDetails(), zh.WorkSources(), zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
 		if !u.tt.HasText(label) {
-			t.Fatalf("作品卡菜单缺少 %q：%q", label, u.tt.Texts())
+			t.Fatalf("Work card menu is missing %q: %q", label, u.tt.Texts())
 		}
 	}
 	if !slices.ContainsFunc([]string{zh.LibraryContinueReading(), zh.LibraryStartFirstChapter(), zh.LibraryReadAgain()}, u.tt.HasText) {
-		t.Fatalf("作品卡菜单缺少继续阅读：%q", u.tt.Texts())
+		t.Fatalf("Work card menu is missing Continue Reading: %q", u.tt.Texts())
 	}
 	if err := u.tt.Hover(zh.LibraryOrganize()); err != nil {
 		t.Fatal(err)
@@ -403,11 +403,11 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	u.tt.Frame()
 	for _, label := range []string{zh.LibraryMarkAllRead(), zh.LibraryMarkAllUnread(), zh.LibraryDownloadUnread(), zh.LibraryShelve(), zh.LibrarySelect()} {
 		if !u.tt.HasText(label) {
-			t.Fatalf("整理里缺少 %q：%q", label, u.tt.Texts())
+			t.Fatalf("Organize menu is missing %q: %q", label, u.tt.Texts())
 		}
 	}
 	u.click(zh.WorkSources())
-	u.until("作品来源浮层", func() bool {
+	u.until("Work Sources overlay", func() bool {
 		return u.a.shownDetail() != nil && u.a.shownDetail().work != nil && u.a.shownDetail().work.open
 	})
 }
@@ -427,11 +427,11 @@ func TestWorkCardMenuWithoutEditor(t *testing.T) {
 	})()
 	for _, banned := range []string{zh.LibraryEditCategories(), zh.LibraryOrganize(), zh.LibraryRemoveFromLibrary()} {
 		if slices.Contains(labels, banned) {
-			t.Fatalf("没有 workEditor 时不该列 %q：%q", banned, labels)
+			t.Fatalf("Without workEditor, the menu should not list %q: %q", banned, labels)
 		}
 	}
 	if !slices.Contains(labels, zh.WorkSources()) || !slices.Contains(labels, zh.LibraryOpenDetails()) {
-		t.Fatalf("应仍有作品来源与打开详情：%q", labels)
+		t.Fatalf("Work Sources and Open Details should still be available: %q", labels)
 	}
 }
 
@@ -453,7 +453,7 @@ func TestWorkCardMenuUncollectedPrimary(t *testing.T) {
 			}
 		})()
 		if !slices.Contains(labels, zh.WorkSources()) || slices.Contains(labels, zh.LibraryAddToLibrary()) {
-			t.Fatalf("editor=%v：首选没收藏的作品卡应按书库里的作品列：%q", editor, labels)
+			t.Fatalf("editor=%v: a work card with an unfavorited preferred source should still use the in-library actions: %q", editor, labels)
 		}
 	}
 }
@@ -471,7 +471,7 @@ func TestWorkCardDownloadAndMarkByUnifiedChapters(t *testing.T) {
 	))
 	act(u.a.closeDetail)()
 	act(u.a.loadLibrary)()
-	u.until("书库作品卡", func() bool {
+	u.until("library work card", func() bool {
 		return !u.a.busy && u.a.shelfWorks[u.ids[0]] != nil && u.a.shownDetail() == nil && u.tt.HasExactText("潮汐")
 	})
 	u.settle()
@@ -495,11 +495,11 @@ func TestWorkCardDownloadAndMarkByUnifiedChapters(t *testing.T) {
 		perManga[d.Manga]++
 	}
 	if len(q.Items) != 3 || perManga[u.ids[0]] != 2 || perManga[u.ids[1]] != 1 {
-		t.Fatalf("应下首选的第 1、2 话和备用的第 3 话，实际 %+v", q.Items)
+		t.Fatalf("Expected to download chapters 1 and 2 from the preferred source and chapter 3 from the alternate; got %+v", q.Items)
 	}
 
 	organize(zh.LibraryMarkAllRead())
-	u.until("各来源都标已读", func() bool {
+	u.until("all sources marked read", func() bool {
 		chs, err := u.a.conn.ChaptersOf(t.Context(), u.ids)
 		return err == nil && len(chs) == 5 && !slices.ContainsFunc(chs, func(c backend.ChapterOf) bool { return !c.Read })
 	})

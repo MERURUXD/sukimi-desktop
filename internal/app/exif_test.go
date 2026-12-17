@@ -37,11 +37,11 @@ func TestExifOrientation(t *testing.T) {
 		want int
 	}{{0, 1}, {1, 1}, {6, 6}, {8, 8}, {9, 1}} {
 		if got := exifOrientation(jpegWithOrientation(t, 8, 8, c.tag)); got != c.want {
-			t.Errorf("标记 %d 读成 %d，应是 %d", c.tag, got, c.want)
+			t.Errorf("tag %d was read as %d, want %d", c.tag, got, c.want)
 		}
 	}
 	if exifOrientation([]byte("不是图")) != 1 {
-		t.Error("坏数据没按不转处理")
+		t.Error("Malformed data was not treated as unrotated")
 	}
 }
 
@@ -68,13 +68,13 @@ func TestOrientNRGBA(t *testing.T) {
 		out := orientNRGBA(src, o)
 		dw, dh := out.Rect.Dx(), out.Rect.Dy()
 		if (o >= 5) != (dw == h && dh == w) {
-			t.Errorf("方向 %d 转出 %d×%d", o, dw, dh)
+			t.Errorf("orientation %d produced a %d×%d image", o, dw, dh)
 			continue
 		}
 		for i, at := range []image.Point{{0, 0}, {dw - 1, 0}} {
 			c := out.NRGBAAt(at.X, at.Y)
 			if got := (image.Point{int(c.R), int(c.G)}); got != want[i] {
-				t.Errorf("方向 %d 的 %v 来自原图 %v，应是 %v", o, at, got, want[i])
+				t.Errorf("orientation %d: pixel %v came from source pixel %v, want %v", o, at, got, want[i])
 			}
 		}
 	}
@@ -93,7 +93,7 @@ func TestProcessPageHonorsExifOrientation(t *testing.T) {
 			t.Fatal(err)
 		}
 		if shown.w != plain.w || shown.h != plain.h || shown.orig != plain.orig {
-			t.Errorf("方向 %d：滤镜路径 %d×%d、%v，mygo 路径 %d×%d、%v", o, shown.w, shown.h, shown.orig, plain.w, plain.h, plain.orig)
+			t.Errorf("orientation %d: filter path %d×%d, %v; MyGo path %d×%d, %v", o, shown.w, shown.h, shown.orig, plain.w, plain.h, plain.orig)
 		}
 	}
 }

@@ -170,23 +170,23 @@ func TestBrowseMarksLibraryAndPages(t *testing.T) {
 	f, se := pluginSession(t, true)
 	p, err := se.Browse(ctx, backend.BrowseQuery{Source: "7", Listing: backend.Search, Query: "雾", Filters: map[string]string{"g.fantasy": "include"}})
 	if err != nil || len(p.Items) != 2 || p.Next != "2" || p.Total != -1 {
-		t.Fatalf("第一页 %+v, %v", p, err)
+		t.Fatalf("unexpected first page: %+v, %v", p, err)
 	}
 	if fog := p.Items[0]; !fog.InLibrary || fog.Cover == "" || fog.Status != backend.StatusOngoing || p.Items[1].InLibrary {
-		t.Fatalf("作品 %+v", p.Items)
+		t.Fatalf("Unexpected works: %+v", p.Items)
 	}
 	want := `POST /api/v1/sources/7/browse {"listing":"search","page":1,"query":"雾","filters":{"g.fantasy":"include"}}`
 	if got := f.wrote()[0]; got != want {
-		t.Fatalf("发出的是 %s", got)
+		t.Fatalf("unexpected request: %s", got)
 	}
 	if _, err := se.Browse(ctx, backend.BrowseQuery{Source: "7", Listing: backend.Popular, Cursor: p.Next}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.wrote(); !strings.Contains(got[len(got)-2], `{"listing":"popular","page":2}`) {
-		t.Fatalf("翻页发出的是 %v", got)
+		t.Fatalf("unexpected pagination request: %v", got)
 	}
 	if _, err := se.Browse(ctx, backend.BrowseQuery{Source: "x"}); !errors.Is(err, backend.ErrIncomplete) {
-		t.Fatalf("坏图源 ID：%v", err)
+		t.Fatalf("unexpected invalid source ID result: %v", err)
 	}
 }
 
@@ -194,27 +194,27 @@ func TestSourcesAndFilters(t *testing.T) {
 	_, se := pluginSession(t, true)
 	got, err := se.Sources(ctx)
 	if err != nil || len(got) != 1 {
-		t.Fatalf("图源 %+v, %v", got, err)
+		t.Fatalf("unexpected sources: %+v, %v", got, err)
 	}
 	want := backend.Source{Rating: backend.Safe, ID: "7", Name: "星海书屋", Lang: "zh", Icon: "/api/v1/plugins/fiction.star/icon", Latest: true, Extension: "fiction.star", Version: "1.0.0"}
 	if got[0] != want {
-		t.Fatalf("图源 %+v", got[0])
+		t.Fatalf("unexpected source: %+v", got[0])
 	}
 	directory, err := se.SourceDirectory(ctx)
 	if err != nil || len(directory) != 2 || directory[0] != want || !directory[1].Unavailable || directory[1].ID != "8" {
-		t.Fatalf("隐私设置应保留导入来源 %+v, %v", directory, err)
+		t.Fatalf("privacy settings should retain imported sources: %+v, %v", directory, err)
 	}
 	fields, err := se.SourceFilters(ctx, "7")
 	if err != nil || len(fields) != 2 || fields[1].Type != backend.FieldGroup || fields[1].Fields[0].Key != "g.fantasy" {
-		t.Fatalf("筛选 %+v, %v", fields, err)
+		t.Fatalf("unexpected filters: %+v, %v", fields, err)
 	}
 	if _, err := se.SourceFilters(ctx, "8"); !errors.Is(err, backend.ErrIncomplete) {
-		t.Fatalf("没有插件的图源：%v", err)
+		t.Fatalf("unexpected result for a source with no plugin: %v", err)
 	}
 	// 不是管理员看不到插件版本，图源照列
 	_, user := pluginSession(t, false)
 	if got, err := user.Sources(ctx); err != nil || len(got) != 1 || got[0].Version != "" {
-		t.Fatalf("普通用户的图源 %+v, %v", got, err)
+		t.Fatalf("unexpected sources for a regular user: %+v, %v", got, err)
 	}
 }
 
@@ -222,13 +222,13 @@ func TestExtensionsAndStores(t *testing.T) {
 	f, se := pluginSession(t, true)
 	exts, err := se.Extensions(ctx)
 	if err != nil || len(exts) != 2 {
-		t.Fatalf("扩展 %+v, %v", exts, err)
+		t.Fatalf("unexpected extensions: %+v, %v", exts, err)
 	}
 	if star := exts[0]; star.ID != "fiction.star" || star.Name != "星海书屋" || !star.Installed || !star.Update || star.Lang != "zh" {
-		t.Fatalf("装上的 %+v", star)
+		t.Fatalf("unexpected installed extensions: %+v", star)
 	}
 	if multi := exts[1]; multi.ID != "fiction.multi" || multi.Installed || multi.Lang != "all" || multi.Rating != backend.Mixed {
-		t.Fatalf("没装的 %+v", multi)
+		t.Fatalf("unexpected uninstalled extensions: %+v", multi)
 	}
 	for _, step := range []struct {
 		id     string
@@ -243,23 +243,23 @@ func TestExtensionsAndStores(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := f.wrote(); got[len(got)-1] != step.sent {
-			t.Fatalf("%s：发出的是 %q", step.action, got[len(got)-1])
+			t.Fatalf("%s: sent unexpected request %q", step.action, got[len(got)-1])
 		}
 	}
 	if err := se.ChangeExtension(ctx, "nowhere", backend.InstallExtension); err == nil {
-		t.Fatal("没有仓库列着的插件也装了")
+		t.Fatal("a plugin not listed in any repository was installed")
 	}
 
 	stores, err := se.ExtensionStores(ctx)
 	if err != nil || len(stores) != 1 || stores[0] != (backend.Store{ID: "1", URL: "https://repo.example.invalid/index.json", Name: "虚构仓库"}) {
-		t.Fatalf("仓库 %+v, %v", stores, err)
+		t.Fatalf("unexpected repositories: %+v, %v", stores, err)
 	}
 	added, err := se.AddExtensionStore(ctx, "https://other.example.invalid/index.json", "pk")
 	if err != nil || added.ID != "2" {
-		t.Fatalf("加仓库 %+v, %v", added, err)
+		t.Fatalf("unexpected add-repository result: %+v, %v", added, err)
 	}
 	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/repos {"url":"https://other.example.invalid/index.json","publicKey":"pk"}` {
-		t.Fatalf("加仓库发出的是 %q", got[len(got)-1])
+		t.Fatalf("adding a repository sent unexpected payload %q", got[len(got)-1])
 	}
 	if err := se.RemoveExtensionStore(ctx, "1"); err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestExtensionsAndStores(t *testing.T) {
 
 	_, user := pluginSession(t, false)
 	if _, err := user.Extensions(ctx); !errors.Is(err, backend.ErrForbidden) {
-		t.Fatalf("普通用户列扩展：%v", err)
+		t.Fatalf("unexpected extension listing result for a regular user: %v", err)
 	}
 }
 
@@ -275,14 +275,14 @@ func TestSourceSettingsRoundTrip(t *testing.T) {
 	f, se := pluginSession(t, true)
 	st, err := se.SourceSettings(ctx, "7")
 	if err != nil || st.Name != "星海书屋" || len(st.Settings) != 2 || st.Settings[0].Value != "a" || st.Settings[0].ID != "mirror" {
-		t.Fatalf("设置 %+v, %v", st, err)
+		t.Fatalf("unexpected settings: %+v, %v", st, err)
 	}
 	after, err := se.SetSourceSetting(ctx, "7", "mirror", "b")
 	if err != nil || after[0].Value != "b" {
-		t.Fatalf("写后 %+v, %v", after, err)
+		t.Fatalf("unexpected settings after writing: %+v, %v", after, err)
 	}
 	if got := f.wrote(); got[len(got)-1] != `PATCH /api/v1/sources/7/settings {"mirror":"b"}` {
-		t.Fatalf("发出的是 %q", got[len(got)-1])
+		t.Fatalf("Unexpected request: %q", got[len(got)-1])
 	}
 }
 
@@ -295,27 +295,27 @@ func TestSourceLoginAndClearSecret(t *testing.T) {
 	if err != nil || !slices.EqualFunc(st.Login, want, func(a, b backend.Setting) bool {
 		return a.ID == b.ID && a.Type == b.Type && a.Name == b.Name && a.Value == b.Value
 	}) {
-		t.Fatalf("登录表单 %+v, %v", st.Login, err)
+		t.Fatalf("unexpected sign-in form: %+v, %v", st.Login, err)
 	}
 
 	after, err := se.ClearSourceSecret(ctx, "7", "token")
 	if err != nil || after[1].Set || after[0].Value != "a" {
-		t.Fatalf("清掉令牌后 %+v, %v", after, err)
+		t.Fatalf("unexpected state after clearing the token: %+v, %v", after, err)
 	}
 	if got := f.wrote(); len(got) != 1 || got[0] != `PATCH /api/v1/sources/7/settings {"token":null}` {
-		t.Fatalf("清令牌发出 %q", got)
+		t.Fatalf("Unexpected request when clearing the token: %q", got)
 	}
 
 	_, err = se.LoginSource(ctx, "7", map[string]string{"user": "reader", "pass": "错的密码"})
 	if !errors.Is(err, backend.ErrUpstream) || strings.Contains(err.Error(), "错的密码") {
-		t.Fatalf("登录失败：%v", err)
+		t.Fatalf("unexpected sign-in failure: %v", err)
 	}
 	after, err = se.LoginSource(ctx, "7", map[string]string{"user": "reader", "pass": "虚构密码"})
 	if err != nil || !after[1].Set {
-		t.Fatalf("登录后 %+v, %v", after, err)
+		t.Fatalf("unexpected state after sign-in: %+v, %v", after, err)
 	}
 	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/sources/7/login {"values":{"pass":"虚构密码","user":"reader"}}` {
-		t.Fatalf("登录发出 %q", got[len(got)-1])
+		t.Fatalf("sign-in sent unexpected payload %q", got[len(got)-1])
 	}
 }
 
@@ -323,14 +323,14 @@ func TestUploadExtension(t *testing.T) {
 	f, se := pluginSession(t, true)
 	id, version, err := se.UploadExtension(ctx, []byte("\x00asm fictional module"))
 	if err != nil || id != "fiction.local" || version != "0.1.0" {
-		t.Fatalf("上传 %q %q, %v", id, version, err)
+		t.Fatalf("unexpected upload result %q %q, %v", id, version, err)
 	}
 	if got := f.wrote(); !slices.Equal(got, []string{"UPLOAD application/wasm \x00asm fictional module"}) {
-		t.Fatalf("发出 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 	_, se = pluginSession(t, false)
 	if _, _, err := se.UploadExtension(ctx, []byte("\x00asm")); !errors.Is(err, backend.ErrForbidden) {
-		t.Fatalf("非管理员上传 %v", err)
+		t.Fatalf("unexpected upload result for a non-admin: %v", err)
 	}
 }
 
@@ -339,12 +339,12 @@ func TestDetailFetchesMangaNeverFetched(t *testing.T) {
 	f, se := pluginSession(t, false)
 	f.offline = true
 	if _, err := se.MangaDetail(ctx, 42, false); !errors.Is(err, backend.ErrUpstream) {
-		t.Fatalf("图源取不到时 %v", err)
+		t.Fatalf("unexpected result when the source could not be fetched: %v", err)
 	}
 	f.offline = false
 	d, err := se.MangaDetail(ctx, 42, false)
 	if err != nil || d.Description != "虚构简介" || len(d.Chapters) != 1 {
-		t.Fatalf("没取过的漫画 %+v, %v", d, err)
+		t.Fatalf("unexpected result for a manga not previously fetched: %+v, %v", d, err)
 	}
 	if _, err := se.MangaDetail(ctx, 42, false); err != nil {
 		t.Fatal(err)
@@ -356,7 +356,7 @@ func TestDetailFetchesMangaNeverFetched(t *testing.T) {
 		}
 	}
 	if refreshes != 2 {
-		t.Fatalf("去图源取了 %d 次，应为 2 次（失败一次、成功一次）：%q", refreshes, f.wrote())
+		t.Fatalf("source received %d fetches; want 2 (one failure and one success): %q", refreshes, f.wrote())
 	}
 }
 
@@ -365,22 +365,22 @@ func TestDetailKeepsStoredChaptersWhenFetchIsImpossible(t *testing.T) {
 	f, se := pluginSession(t, false)
 	d, err := se.MangaDetail(ctx, 43, false)
 	if err != nil || len(d.Chapters) != 1 || !d.Chapters[0].Read {
-		t.Fatalf("图源没装的 %+v, %v", d, err)
+		t.Fatalf("unexpected result with the source missing: %+v, %v", d, err)
 	}
 	for _, w := range f.wrote() {
 		if strings.HasPrefix(w, "POST /api/v1/manga/43/refresh") {
-			t.Fatal("图源没装还去取")
+			t.Fatal("attempted a fetch even though the source was not installed")
 		}
 	}
 	if d, err := se.MangaDetail(ctx, 44, false); err != nil || len(d.Chapters) != 1 {
-		t.Fatalf("取不到的 %+v, %v", d, err)
+		t.Fatalf("unexpected result when fetch was impossible: %+v, %v", d, err)
 	}
 	// 取的时候登录失效了：照常报出去，不退回存着的
 	f.mu.Lock()
 	f.revoked = true
 	f.mu.Unlock()
 	if _, err := se.MangaDetail(ctx, 44, false); !errors.Is(err, backend.ErrNoToken) {
-		t.Fatalf("登录失效时 %v", err)
+		t.Fatalf("unexpected result when the sign-in expired: %v", err)
 	}
 }
 
@@ -411,15 +411,15 @@ func TestSourceRatingsAndLegacyWarnings(t *testing.T) {
 			}))
 			snap, err := se.WorkMarks(ctx)
 			if err != nil || len(snap.Groups) != 1 || snap.Groups[0].Sources[8] != "3" || snap.AdultSources["2"] || snap.AdultSources["3"] != tc.adult || snap.AdultSources["4"] {
-				t.Fatalf("分级快照 %+v, %v", snap, err)
+				t.Fatalf("unexpected ratings snapshot: %+v, %v", snap, err)
 			}
 			sources, err := se.Sources(ctx)
 			if err != nil || len(sources) != 4 || sources[0].Rating != backend.Safe || sources[1].Rating != backend.Mixed || sources[2].Rating != backend.Adult || sources[3].Rating != backend.Mixed {
-				t.Fatalf("图源分级 %+v, %v", sources, err)
+				t.Fatalf("unexpected source rating: %+v, %v", sources, err)
 			}
 			plugins, err := se.Extensions(ctx)
 			if err != nil || len(plugins) != 2 || plugins[0].Rating != backend.Adult || plugins[1].Rating != backend.Mixed {
-				t.Fatalf("插件分级 %+v, %v", plugins, err)
+				t.Fatalf("unexpected plugin rating: %+v, %v", plugins, err)
 			}
 		})
 	}

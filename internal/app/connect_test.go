@@ -32,7 +32,7 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("第一次连接的探测没开始")
+		t.Fatal("Probe for the first connection did not start")
 	}
 
 	// 换一台服务端（h.url，另一份假服务端状态），再点一次连接
@@ -41,21 +41,21 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	h.a.server, h.a.busy = second, false
 	h.a.connect()
 
-	h.until("第二次连接完成", func() bool { return h.a.conn != nil && !h.a.busy && h.a.screen == screenMain })
+	h.until("second connection completes", func() bool { return h.a.conn != nil && !h.a.busy && h.a.screen == screenMain })
 	secondSession := h.a.gql()
 	// 严格化：等第二次彻底落定之后才放行第一次，旧连接的结果才可能晚到并覆盖
 	close(release)
 	time.Sleep(200 * time.Millisecond)
-	h.drain("旧连接的晚到结果", func() bool { return true })
+	h.drain("late result from the old connection", func() bool { return true })
 
 	if h.a.server != second {
-		t.Fatalf("界面上的地址是 %q，应是最后连上的 %q", h.a.server, second)
+		t.Fatalf("Displayed address = %q, want last connected address %q", h.a.server, second)
 	}
 	if h.a.conn != secondSession {
-		t.Fatal("被放弃的那次连接的晚到结果把当前会话换掉了")
+		t.Fatal("Late result from the abandoned connection replaced the current session")
 	}
 	if h.a.screen != screenMain {
-		t.Fatalf("旧连接改掉了界面状态：屏幕 %v", h.a.screen)
+		t.Fatalf("Old connection changed the UI state: screen %v", h.a.screen)
 	}
 }
 
@@ -63,14 +63,14 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 func TestResetSessionDropsSettingsDrafts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.a.drafts = settingsDrafts{newCat: "旧服务端的分类", renameID: 1, rename: "改名草稿", repo: "https://example.invalid/repo"}
 	h.a.openCategorySheet([]int{1})
 	if h.a.catSheet == nil {
-		t.Fatal("分类面板没打开")
+		t.Fatal("Category panel did not open")
 	}
 	h.a.changeServer()
 	if h.a.drafts != (settingsDrafts{}) || h.a.catSheet != nil {
-		t.Fatalf("换服务端后还留着：草稿 %+v，分类面板 %v", h.a.drafts, h.a.catSheet != nil)
+		t.Fatalf("State remained after switching servers: draft %+v, category panel %v", h.a.drafts, h.a.catSheet != nil)
 	}
 }

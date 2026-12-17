@@ -34,7 +34,7 @@ func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
 		{Mihon: "4242", URL: "/m/standalone", Title: "林间"},
 	})
 	if err != nil || len(ids) != 3 {
-		t.Fatalf("准备目标作品 %v，%v", ids, err)
+		t.Fatalf("could not prepare the destination work: %v, %v", ids, err)
 	}
 	primary, alternate, standalone := ids[0], ids[1], ids[2]
 	for _, id := range []int{primary, standalone} {
@@ -82,20 +82,20 @@ func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
 		})
 	}}
 	if _, err := moveMarks(ctx, src, racing); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("并发清除后应报告冲突，得到 %v", err)
+		t.Fatalf("concurrent clearing should report a conflict; got %v", err)
 	}
 	checkWork := func(want map[string]string) {
 		t.Helper()
 		snapshot, err := to.WorkMarks(ctx)
 		if err != nil || len(snapshot.Groups) != 1 || snapshot.Groups[0].ID != work.ID ||
 			!maps.Equal(snapshot.Groups[0].Values, want) {
-			t.Fatalf("作品标记 %+v，%v，应为 %v", snapshot.Groups, err, want)
+			t.Fatalf("work marks %+v, %v; want %v", snapshot.Groups, err, want)
 		}
 	}
 	checkWork(map[string]string{marks.Later: ""})
 	p, err := moveMarks(ctx, src, to)
 	if err != nil || p.Moved != 5 || p.Kept != 1 || p.Unmatched != 0 || p.Unknown != 0 {
-		t.Fatalf("重试结果 %+v，%v", p, err)
+		t.Fatalf("unexpected retry result: %+v, %v", p, err)
 	}
 	checkWork(map[string]string{
 		marks.Later: "", marks.Favorite: "100", marks.NSFW: "0",
@@ -107,11 +107,11 @@ func TestMoveSuwayomiMarksToShikiWork(t *testing.T) {
 		wantLegacy[marks.NSFWSourceKey(m.Source)] = "1"
 	}
 	if err != nil || !maps.Equal(legacy, wantLegacy) {
-		t.Fatalf("旧格式标记 %v，%v，应为 %v", legacy, err, wantLegacy)
+		t.Fatalf("legacy marks %v, %v; want %v", legacy, err, wantLegacy)
 	}
 	p, err = moveMarks(ctx, src, to)
 	if err != nil || p.Moved != 0 || p.Kept != 6 {
-		t.Fatalf("重复搬迁 %+v，%v", p, err)
+		t.Fatalf("unexpected repeat migration result: %+v, %v", p, err)
 	}
 }
 
@@ -190,15 +190,15 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	token, _ := h.store.Load()
 	act(func() { h.a.settingsTab = "backup" })()
 	h.click(zh.NavSettings())
-	h.until("备份分栏", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImport()) })
+	h.until("Backup tab", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImport()) })
 
 	act(func() { h.a.suwayomiImport.addr = h.url })() // Shiki 自己
 	h.click(zh.SettingsSuwayomiImportStart())
-	h.until("认出不是 Suwayomi", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImportNotSuwayomi()) })
+	h.until("non-Suwayomi server to be detected", func() bool { return h.tt.HasText(zh.SettingsSuwayomiImportNotSuwayomi()) })
 	act(func() { h.a.suwayomiImport.addr = "" })()
 	h.typeInto(zh.SettingsSuwayomiImportAddress(), oldSrv.URL)
 	h.typeInto(zh.AuthUsername(), apitest.Username)
@@ -206,21 +206,21 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	// 密码错了：报错，不弹确认框
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.click(zh.SettingsSuwayomiImportStart())
-	h.until("密码错了报错", func() bool { return h.a.suwayomiImport.err != nil && !h.a.backupView.fetching })
+	h.until("error for an incorrect password", func() bool { return h.a.suwayomiImport.err != nil && !h.a.backupView.fetching })
 	if h.a.backupView.sheet {
-		t.Fatal("登录失败还弹了确认框")
+		t.Fatal("confirmation dialog opened despite failed sign-in")
 	}
 
 	// 取来后在确认框里取消：丢掉备份与标记，什么也不恢复
 	h.typeInto(zh.AuthPassword(), apitest.Password)
 	h.click(zh.SettingsSuwayomiImportStart())
-	h.until("确认框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.until("confirmation dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	h.click(zh.CommonCancel())
 	if v := h.a.backupView; v.sheet || v.data != nil || v.carry != nil || v.restoring {
-		t.Fatalf("取消后还留着要恢复的备份：%+v", v)
+		t.Fatalf("backup to restore was retained after canceling: %+v", v)
 	}
 	if origins, err := h.a.conn.Origins(t.Context()); err != nil || len(origins.Manga) != 0 {
-		t.Fatalf("取消了还恢复了 %+v，%v", origins, err)
+		t.Fatalf("restore ran after cancellation: %+v, %v", origins, err)
 	}
 
 	restore := func(when string, moved, kept int) {
@@ -228,14 +228,14 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		h.typeInto(zh.AuthPassword(), apitest.Password)
 		h.click(zh.SettingsSuwayomiImportStart())
 		if h.a.suwayomiImport.pass != "" {
-			t.Fatal("密码发出后还留在表单里")
+			t.Fatal("password remained in the form after submission")
 		}
-		h.until(when+"确认框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+		h.until(when+"confirmation dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 		if !h.tt.HasText("虚构图源") {
-			t.Fatalf("%s确认框没列出没装的图源：%q", when, h.tt.Texts())
+			t.Fatalf("The %s confirmation did not list missing sources: %q", when, h.tt.Texts())
 		}
 		h.click(zh.SettingsRestoreStart())
-		h.until(when+"恢复完并带来标记", func() bool {
+		h.until(when+"restore to finish and bring in marks", func() bool {
 			return h.tt.HasText(zh.SettingsRestoreComplete()) && h.tt.HasText(zh.SettingsSuwayomiImportMarksDone(moved, kept, 0, 0))
 		})
 	}
@@ -244,7 +244,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	ctx := t.Context()
 	origins, err := h.a.conn.Origins(ctx)
 	if err != nil || len(origins.Manga) != 1 {
-		t.Fatalf("Shiki 书库 %+v，%v", origins, err)
+		t.Fatalf("unexpected Shiki library: %+v, %v", origins, err)
 	}
 	m := origins.Manga[0]
 	cats, err := h.a.conn.Categories(ctx)
@@ -268,7 +268,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	// 备份原样带来的线上键还在（再恢复回 Suwayomi 时用得上），但不是这边认的标记
 	for key := range book.Meta {
 		if _, ok := got[key]; !ok {
-			t.Fatalf("恢复丢了备份里的全局元数据 %s", key)
+			t.Fatalf("restore lost global metadata %s from the backup", key)
 		}
 		delete(got, key)
 	}
@@ -279,7 +279,7 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	}
 	sums, err := h.a.conn.MangaSummaries(ctx, outside)
 	if err != nil || len(sums) != 1 || sums[0].Title != "虚构作品 2" {
-		t.Fatalf("书库外的作品 %+v，%v", sums, err)
+		t.Fatalf("unexpected title outside the library: %+v, %v", sums, err)
 	}
 	want := map[string]string{
 		"sukimi.later." + itoa(outside[0]):   "1700000002",
@@ -292,12 +292,12 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		"sukimi.nsfw.s." + m.Source:          "1",
 	}
 	if !maps.Equal(got, want) {
-		t.Fatalf("Shiki 上的标记 %v，应为 %v", got, want)
+		t.Fatalf("marks on Shiki are %v; want %v", got, want)
 	}
 	if !shelved["搁置箱"] || shelved["完结"] {
-		t.Fatalf("搁置标记 %v", shelved)
+		t.Fatalf("unexpected deferred marks: %v", shelved)
 	}
-	h.until("书库认出稍后再看", func() bool { return h.a.isLater(m.ID) })
+	h.until("library to recognize Read Later", func() bool { return h.a.isLater(m.ID) })
 	detail, err := h.a.conn.MangaDetail(ctx, m.ID, false)
 	if err != nil {
 		t.Fatal(err)
@@ -308,17 +308,17 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 			want = []int{1, 4}
 		}
 		if !slices.Equal(ch.PageBookmarks, want) {
-			t.Fatalf("%s 的页书签 %v，应为 %v", ch.Name, ch.PageBookmarks, want)
+			t.Fatalf("page bookmarks for %s are %v; want %v", ch.Name, ch.PageBookmarks, want)
 		}
 	}
 
 	restore("再一次", 0, 9)
 	for _, op := range []string{"SetGlobalMeta", "SetGlobalMetas", "DeleteGlobalMetas", "SetCategoryMeta"} {
 		if n := old.Requests(op); n != 0 {
-			t.Fatalf("往 Suwayomi 发了 %d 次 %s", n, op)
+			t.Fatalf("sent %d requests to Suwayomi for %s", n, op)
 		}
 	}
 	if now, _ := h.store.Load(); now != token || h.a.conn == nil || h.a.conn.Kind() != backend.Shiki {
-		t.Fatal("从 Suwayomi 恢复动了 Shiki 的连接或登录")
+		t.Fatal("restoring from Suwayomi altered the Shiki connection or sign-in")
 	}
 }

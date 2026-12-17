@@ -11,7 +11,7 @@ import (
 func TestDownloadsShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_DOWNLOADS_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出下载页截图时运行")
+		t.Skip("Run only when exporting Downloads screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -37,9 +37,9 @@ func TestDownloadsShots(t *testing.T) {
 	add(6, 4, 4, "FINISHED")
 	h.fake.SetQueue(q)
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 6 })
+	h.until("library", func() bool { return len(h.a.mangas) == 6 })
 	h.click(zh.NavDownloads())
-	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.until("queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 
 	shot := func(name string, w, hgt float32, dark bool) {
 		h.tt.Resize(w, hgt)

@@ -20,25 +20,25 @@ func TestReaderTopCollapsesModeButtonsWhenNarrow(t *testing.T) {
 	h.tt.Resize(float32(1200), float32(700))
 	showBar()
 	if r.topNarrow || !h.tt.HasText(zh.ReaderPageDirection()) {
-		t.Fatalf("宽窗口里顶栏不该收起；界面 %q", h.tt.Texts())
+		t.Fatalf("The top bar should not collapse in a wide window; visible text: %q", h.tt.Texts())
 	}
 
 	h.tt.Resize(float32(620), float32(700))
 	showBar()
 	if !r.topNarrow || h.tt.HasText(zh.ReaderPageDirection()) {
-		t.Fatalf("窄窗口里切翻页方向的按钮还在顶栏；界面 %q", h.tt.Texts())
+		t.Fatalf("The page direction button stayed in the top bar in a narrow window; visible text: %q", h.tt.Texts())
 	}
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(time.Second)
 	if !h.tt.HasText(zh.SettingsPickerAria(zh.ReaderPageDirection(), zh.ReaderDirectionRTL())) {
-		t.Fatalf("阅读设置里没有翻页方向；界面 %q", h.tt.Texts())
+		t.Fatalf("Reader settings did not show the page direction control; visible text: %q", h.tt.Texts())
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.ReaderPaged()), zh.ReaderStrip())
-	h.until("换成长条", func() bool { return r.mode == "strip" })
+	h.until("switch to long strip", func() bool { return r.mode == "strip" })
 
 	h.tt.Resize(float32(1200), float32(700))
 	showBar()
 	if r.topNarrow {
-		t.Fatal("窗口放宽后顶栏没恢复")
+		t.Fatal("The top bar did not restore its controls after widening the window")
 	}
 }

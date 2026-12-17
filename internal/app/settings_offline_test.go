@@ -49,22 +49,22 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a.off != nil || a.activeOfflineRoot() != "" {
-		t.Error("迁移期间本机副本要卸下，连接也不能在旧位置打开它")
+		t.Error("the local copy should be detached during migration; connecting must not reopen it at the old location")
 	}
 	runPosts(t, post, "离线目录迁移结果", func() bool { return len(a.toasts) > 0 })
 
 	if a.offlineRoot != to || a.cfg.OfflineDir != to || a.offlineMoving {
-		t.Errorf("搬完以后位置应改成新目录：%q、%q、%v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
+		t.Errorf("the location should change to the new directory after moving: %q, %q, %v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
 	}
 	if len(a.toasts) != 1 || a.toasts[0].Type != toastError {
-		t.Fatalf("应有一条失败提示，得到 %+v", a.toasts)
+		t.Fatalf("want one failure notice; got %+v", a.toasts)
 	}
 	got := a.toasts[0].Title
 	if !strings.HasPrefix(got, "离线副本已移到新位置，但无法打开：") || strings.Contains(got, "移动失败") {
-		t.Errorf("提示要说清是搬到新位置后打不开：%q", got)
+		t.Errorf("notice should say the copy could not be opened at the new location: %q", got)
 	}
 	if a.off != nil {
-		t.Error("新位置打不开时要当作没有本机副本，否则「存到本机」还会用到空的 store")
+		t.Error("if the new location cannot be opened, treat it as having no local copy so Save Locally does not use a nil store")
 	}
 
 	// 照提示改回原位置、这次打得开：本机副本要接回来，不等重连
@@ -104,11 +104,11 @@ func TestOfflineMoveKeepsOldDirWhenConfigNotSaved(t *testing.T) {
 	}
 	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlineMoving })
 	if len(a.toasts) == 0 {
-		t.Error("配置没存上要提示")
+		t.Error("failure to save config should be reported")
 	}
 	select {
 	case <-cleaned:
-		t.Fatal("配置没存上时删掉了旧的离线目录")
+		t.Fatal("old offline directory was removed even though config was not saved")
 	case <-time.After(300 * time.Millisecond):
 	}
 }
@@ -121,7 +121,7 @@ func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 		case apply := <-post:
 			apply()
 		case <-time.After(5 * time.Second):
-			t.Fatalf("等不到%s", what)
+			t.Fatalf("timed out waiting for %s", what)
 		}
 	}
 }
@@ -165,7 +165,7 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	a.useAccount(acct, nil, stale, nil)
 	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil && details.Load() > 0 })
 	if got := a.off.store.Owner(); got != acct {
-		t.Errorf("重开的副本属于 %+v，应为这次登录的账号", got)
+		t.Errorf("the reopened copy belongs to %+v; want the account that just signed in", got)
 	}
 }
 
@@ -188,16 +188,16 @@ func TestOfflineOpenFailureIsReported(t *testing.T) {
 	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, srv.URL, root, nil)
 	a.useAccount(acct, st, root, err)
 	if a.off != nil || !errors.Is(a.offlineOpenErr, offline.ErrNoLocation) {
-		t.Fatalf("打不开时要记下原因：off=%v err=%v", a.off, a.offlineOpenErr)
+		t.Fatalf("open failure should record its cause: off=%v err=%v", a.off, a.offlineOpenErr)
 	}
 	if len(a.toasts) != 1 || a.toasts[0].Type != toastError {
-		t.Fatalf("应有一条失败提示，得到 %+v", a.toasts)
+		t.Fatalf("want one failure notice; got %+v", a.toasts)
 	}
 
 	openOffline = offline.Open
 	a.reopenOffline(a.cfg.lastAccount(), false)
 	runPosts(t, post, "重试打开离线副本", func() bool { return a.off != nil })
 	if a.offlineOpenErr != nil {
-		t.Errorf("打开成功后要清掉原因：%v", a.offlineOpenErr)
+		t.Errorf("a successful open should clear the failure cause: %v", a.offlineOpenErr)
 	}
 }

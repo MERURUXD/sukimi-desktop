@@ -104,14 +104,14 @@ func TestMigrateCarriesEverythingThenRemovesOld(t *testing.T) {
 	}
 	want := []backend.MigrateStep{backend.MigrateAddTarget, backend.MigrateCategories, backend.MigrateRead, backend.MigrateBookmarks, backend.MigrateDeleteDownloads, backend.MigrateRemoveOld}
 	if !slices.Equal(steps, want) {
-		t.Fatalf("步骤 = %v，预期 %v", steps, want)
+		t.Fatalf("Steps = %v, want %v", steps, want)
 	}
 	next := apitest.ChapterID(4, 1)
 	if !r.Attempted || r.Added == nil || r.Added.ID != 4 || !r.Removed || !slices.Equal(r.Read, []int{next}) || !slices.Equal(r.Bookmarked, []int{next}) || len(r.Deleted) != 1 {
-		t.Fatalf("结果不对：%+v", r)
+		t.Fatalf("Unexpected migration result: %+v", r)
 	}
 	if inLibrary(t, s, 1) || !inLibrary(t, s, 4) || m.count("RemoveLibraryMangas") != 1 {
-		t.Fatal("旧作品没移出或目标没入库")
+		t.Fatal("Old work was not removed or target was not added to the library")
 	}
 }
 
@@ -124,7 +124,7 @@ func TestMigrateKeepOldNeverDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.RemoveAttempted || len(r.Deleted) != 0 || m.count("DeleteDownloads") != 0 || m.count("RemoveLibraryMangas") != 0 || !inLibrary(t, s, 1) {
-		t.Fatalf("保留旧作品时删了东西：%+v", r)
+		t.Fatalf("Migration deleted data while keeping the old work: %+v", r)
 	}
 }
 
@@ -153,14 +153,14 @@ func TestMigrateStopsAtTheFailedStep(t *testing.T) {
 			r, err := s.Migrate(context.Background(), 1, 4, migrateAll, func(backend.MigrateStep) {})
 			var failed *backend.MigrateStepError
 			if !errors.As(err, &failed) || failed.Step != tc.step {
-				t.Fatalf("错误 = %v，预期停在第 %d 步", err, tc.step)
+				t.Fatalf("Error = %v, want migration to stop at step %d", err, tc.step)
 			}
 			if !r.Attempted || r.RemoveAttempted || m.count("RemoveLibraryMangas") != 0 || !inLibrary(t, s, 1) {
-				t.Fatalf("失败后还移出了旧作品：%+v", r)
+				t.Fatalf("Migration removed the old work despite failing: %+v", r)
 			}
 			for _, op := range tc.after {
 				if m.count(op) != 0 {
-					t.Fatalf("失败后还发了 %s", op)
+					t.Fatalf("Still sent %s after failure", op)
 				}
 			}
 		})
@@ -172,7 +172,7 @@ func TestMigrateKeepsOldWhileItDownloads(t *testing.T) {
 	m.f.Queue = []apitest.Download{{Manga: 1, Chapter: apitest.ChapterID(1, 2), State: "DOWNLOADING"}}
 	_, err := s.Migrate(context.Background(), 1, 4, migrateAll, func(backend.MigrateStep) {})
 	if !errors.Is(err, backend.ErrStillDownloading) || m.count("DeleteDownloads") != 0 || !inLibrary(t, s, 1) {
-		t.Fatalf("旧作品还在下载时应停下：%v", err)
+		t.Fatalf("Migration should stop while the old work is downloading: %v", err)
 	}
 }
 
@@ -182,6 +182,6 @@ func TestMigrateUnconfirmedRemovalIsReported(t *testing.T) {
 	r, err := s.Migrate(context.Background(), 1, 4, migrateAll, func(backend.MigrateStep) {})
 	var failed *backend.MigrateStepError
 	if !errors.As(err, &failed) || failed.Step != backend.MigrateRemoveOld || !r.RemoveAttempted || r.Removed {
-		t.Fatalf("移出没确认时应报出来，结果：%+v，错误：%v", r, err)
+		t.Fatalf("Unconfirmed removal should be reported: result=%+v, err=%v", r, err)
 	}
 }

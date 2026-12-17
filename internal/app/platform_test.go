@@ -26,21 +26,21 @@ func clearOfLights(t *testing.T, h *harness, label string) {
 	t.Helper()
 	r, ok := h.tt.Find(label)
 	if !ok {
-		t.Fatalf("找不到 %q", label)
+		t.Fatalf("could not find %q", label)
 	}
 	if r.X < lights.Left && r.Y < lights.Bottom {
-		t.Errorf("%q 在 %+v，压在红绿灯上", label, r)
+		t.Errorf("%q at %+v overlaps the traffic lights", label, r)
 	}
 }
 
 func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	onMac(h)
 	for _, label := range []string{zh.ChromeMinimize(), zh.ChromeMaximize(), zh.ChromeClose()} {
 		if h.tt.HasText(label) {
-			t.Errorf("有红绿灯时仍画着自绘的 %q", label)
+			t.Errorf("Custom %q was still drawn with traffic lights present", label)
 		}
 	}
 	clearOfLights(t, h, zh.NavSearchAll())
@@ -48,7 +48,7 @@ func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
 	act(h.a.openSettingsCommand)()
 	h.tt.Frame()
 	if h.a.section != sectionSettings {
-		t.Fatalf("「设置…」没进设置页：%q", h.a.section)
+		t.Fatalf("Settings… did not open the settings page: %q", h.a.section)
 	}
 	clearOfLights(t, h, zh.SettingsActionBack())
 }
@@ -58,34 +58,34 @@ func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
 	onMac(h)
 	clearOfLights(t, h, zh.ReaderBack())
 	if h.tt.HasText(zh.ChromeClose()) {
-		t.Error("阅读器里仍画着自绘的关闭按钮")
+		t.Error("The reader still drew a custom close button")
 	}
 	act(h.a.openSettingsCommand)()
 	if h.a.screen != screenReader || h.a.reader.pop != popSettings {
-		t.Errorf("阅读器里的「设置…」应打开阅读设置面板：screen=%v pop=%v", h.a.screen, h.a.reader.pop)
+		t.Errorf("Settings… in the reader should open reading settings: screen=%v pop=%v", h.a.screen, h.a.reader.pop)
 	}
 
 	// ⌘ + 滚轮缩放
 	r := h.a.reader
 	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400}, time.Time{})
 	if r.zoom != 1.25 {
-		t.Errorf("⌘+滚轮没有放大：%v", r.zoom)
+		t.Errorf("Command+scroll did not zoom in: %v", r.zoom)
 	}
 }
 
 func TestMacWording(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	onMac(h)
 	h.a.cfg.OnClose = ""
 	if h.a.allowClose() {
-		t.Fatal("没选过时应先询问")
+		t.Fatal("Closing should prompt if no choice has been made yet")
 	}
 	h.tt.Frame()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.CloseMinimizeToTrayMac()) || h.tt.HasText(zh.CloseMinimizeToTray()) {
-		t.Error("关窗询问没有换成菜单栏的说法")
+		t.Error("The close prompt did not use menu bar wording")
 	}
 }
 
@@ -111,22 +111,22 @@ func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
 				return r
 			}
 		}
-		t.Fatalf("找不到明暗开关：%q", tt.Texts())
+		t.Fatalf("Theme toggle not found: %q", tt.Texts())
 		return ui.Rect{}
 	}
 	if r, ok := tt.Find("Sukimi Kit"); ok && r.X < lights.Left && r.Y < lights.Bottom {
-		t.Errorf("标题在 %+v，压在红绿灯上", r)
+		t.Errorf("The title at %+v overlaps the traffic lights", r)
 	}
 	// 和主应用一样，开关与红绿灯在一行（玻璃的 1 点透明边让它低 1 点）
 	want := float32(trafficLights.Y + 7)
 	if r := toggle(); max(r.Y+r.H/2-want, want-r.Y-r.H/2) > 1 {
-		t.Errorf("明暗开关中线在 %v，应在 %v 左右", r.Y+r.H/2, want)
+		t.Errorf("Theme toggle midpoint was %v, want approximately %v", r.Y+r.H/2, want)
 	}
 
 	tt.SetTitleBar(ui.TitleBar{})
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Sukimi Kit") {
-		t.Errorf("全屏时标题没回来：%q", tt.Texts())
+		t.Errorf("The title did not return in full screen: %q", tt.Texts())
 	}
 }

@@ -15,7 +15,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 			h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 			h.fake.SetGlobalMeta(laterKey(2), "1800000000")
 			h.connect()
-			h.until("两个标记标签", func() bool {
+			h.until("both mark tabs visible", func() bool {
 				return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(1))
 			})
 			h.tt.SetLocale(lang)
@@ -27,7 +27,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 				for _, label := range []string{m.LibrarySearch(), m.LibrarySort(), m.LibraryFilter(), m.LibraryMultiSelect(), m.LibraryCheckUpdates()} {
 					r, ok := h.tt.Find(label)
 					if !ok || r.X < 0 || r.X+r.W > right {
-						t.Errorf("窗口宽 %v：%q 应整个落在页面内（右缘不超过 %v），实际 %+v（找到=%v）", w, label, right, r, ok)
+						t.Errorf("At window width %v, %q should fit entirely on the page (right edge at most %v); got %+v (found=%v)", w, label, right, r, ok)
 					}
 				}
 			}
@@ -35,7 +35,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 			search, _ := h.tt.Find(m.LibrarySearch())
 			sort, _ := h.tt.Find(m.LibrarySort())
 			if got := sort.X - search.X; got > searchMinW {
-				t.Errorf("窗口宽 860：搜索框到排序按钮有 %v，搜索框应已缩到 %v 宽", got, searchMinW)
+				t.Errorf("At window width 860, gap from search to sort is %v; search field should have shrunk to width %v", got, searchMinW)
 			}
 			// 宽裕时搜索框用足 searchW
 			h.tt.Resize(1280, 700)
@@ -43,7 +43,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 			search, _ = h.tt.Find(m.LibrarySearch())
 			sort, _ = h.tt.Find(m.LibrarySort())
 			if got := sort.X - search.X; got < searchW-40 {
-				t.Errorf("窗口宽 1280：搜索框到排序按钮只有 %v，搜索框应保持约 %v 宽", got, searchW)
+				t.Errorf("At window width 1280, gap from search to sort is only %v; search should remain about %v wide", got, searchW)
 			}
 		})
 	}

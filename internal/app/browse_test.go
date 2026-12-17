@@ -19,16 +19,16 @@ func browseHarness(t *testing.T) *harness {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavBrowse())
-	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.until("source", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	return h
 }
 
 // openExtensions 等扩展列表在后台载完再点分段：「扩展」后面的更新数要等列表回来才有。
 func (h *harness) openExtensions() {
 	h.t.Helper()
-	h.until("扩展列表", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extensionBusy() })
+	h.until("extension list", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extensionBusy() })
 	h.click(zh.BrowseExtensionsTab(2))
 }
 
@@ -52,22 +52,22 @@ func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	h := browseHarness(t)
 	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "竹林书屋", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "#" + zh.BrowseLanguageMultiple(), "本地漫画", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageEnglish()), "Comic Atlas"}
 	if got := browseShown(h); !slices.Equal(got, want) {
-		t.Errorf("图源 %q，应为 %q", got, want)
+		t.Errorf("sources: got %q, want %q", got, want)
 	}
 	h.click(zh.BrowsePinSource("竹林书屋"))
 	if got := browseShown(h)[:3]; !slices.Equal(got, []string{"#" + zh.BrowseGroupPinned(), "竹林书屋", "#" + zh.BrowseLanguageChinese()}) {
-		t.Errorf("固定后 %q", got)
+		t.Errorf("sources after pinning: %q", got)
 	}
 	if !slices.Equal(h.a.cfg.PinnedSources, []string{"2"}) {
-		t.Errorf("固定的图源 %q", h.a.cfg.PinnedSources)
+		t.Errorf("pinned sources: %q", h.a.cfg.PinnedSources)
 	}
 	h.click(zh.BrowseLanguageFilter(zh.BrowseAllLanguages()))
 	h.click(zh.BrowseLanguageChip(zh.BrowseLanguageJapanese(), 1))
 	if got := browseShown(h); !slices.Equal(got, []string{"#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageMultiple(), "本地漫画"}) {
-		t.Errorf("只看日文 %q", got)
+		t.Errorf("sources filtered to Japanese: %q", got)
 	}
 	if got := h.a.cfg.SourceLangs; got == nil || !slices.Equal(*got, []string{"ja"}) {
-		t.Errorf("存下的图源语言 %v", got)
+		t.Errorf("saved source languages: %v", got)
 	}
 }
 
@@ -78,7 +78,7 @@ func TestBrowseLangFilterRemembered(t *testing.T) {
 	h.click(zh.BrowseLanguageChip(zh.BrowseLanguageJapanese(), 1))
 	h.a.browse = nil
 	if got := h.a.openBrowse().srcLang.current(nil); !slices.Equal(got, []string{"ja"}) {
-		t.Errorf("重开后图源语言 %q", got)
+		t.Errorf("source languages after reopening: %q", got)
 	}
 
 	f := langFilter{}
@@ -92,10 +92,10 @@ func TestBrowseLangFilterRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 	if g := loadLangFilter(back.SourceLangs); !g.chosen || len(g.picked) != 0 {
-		t.Errorf("「全部语言」存回来是 %+v（%s）", g, data)
+		t.Errorf("restored All languages filter: %+v (%s)", g, data)
 	}
 	if g := loadLangFilter(config{}.ExtLangs); g.chosen {
-		t.Errorf("没选过的读回来却算选过 %+v", g)
+		t.Errorf("the restored filter reports a selection although none was made: %+v", g)
 	}
 }
 
@@ -105,11 +105,11 @@ func TestBrowseExtensionsGrouped(t *testing.T) {
 	got := browseShown(h)
 	want := []string{"#" + zh.BrowseGroupUpdates(), "青空漫画", "MangaHarbor", "#" + zh.BrowseGroupInstalled(), "竹林书屋", "Comic Atlas", "月見書房", "#" + zh.BrowseGroupAvailable(), "星砂漫画", "Paper Boat", "Multi Mirror"}
 	if !slices.Equal(got, want) {
-		t.Errorf("扩展 %q，应为 %q", got, want)
+		t.Errorf("extensions: got %q, want %q", got, want)
 	}
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseUpdateAll()) || !h.tt.HasText(zh.BrowseExtensionSubtitleWithUpdate(zh.BrowseLanguageChinese(), "1.4.12")) {
-		t.Errorf("界面文字 %q", h.tt.Texts())
+		t.Errorf("visible text: %q", h.tt.Texts())
 	}
 }
 
@@ -122,23 +122,23 @@ func TestBrowseExtensionLanguages(t *testing.T) {
 		return got[slices.Index(got, "#"+zh.BrowseGroupAvailable())+1:]
 	}
 	if got := avail(); !slices.Equal(got, []string{"星砂漫画", "Paper Boat", "Multi Mirror", "Lune Scans"}) {
-		t.Errorf("默认可安装 %q（应只有中文、英文、系统的法文和多语言）", got)
+		t.Errorf("installable extensions by default: got %q, want only Chinese, English, the system language (French), and multilingual extensions", got)
 	}
 	h.click(zh.BrowseLanguageFilter(zh.BrowseLanguageCount(3)))
 	h.click(zh.BrowseLanguageChip(zh.BrowseLanguageKorean(), 1))
 	if got := avail(); !slices.Contains(got, "봄툰 미러") || slices.Contains(got, "Truyện Mới") {
-		t.Errorf("勾上韩文后 %q", got)
+		t.Errorf("installable extensions after selecting Korean: %q", got)
 	}
 	h.click(zh.BrowseAllLanguages())
 	if got := avail(); len(got) != 6 {
-		t.Errorf("全部语言 %q", got)
+		t.Errorf("installable extensions with all languages selected: %q", got)
 	}
 	h.click(zh.BrowseLanguageRestoreDefault())
 	if got := avail(); len(got) != 4 {
-		t.Errorf("恢复默认 %q", got)
+		t.Errorf("installable extensions after restoring defaults: %q", got)
 	}
 	if got := browseShown(h); !slices.Contains(got, "月見書房") {
-		t.Error("已安装的日文扩展被语言筛掉了")
+		t.Error("The language filter hid an installed Japanese extension")
 	}
 }
 
@@ -155,7 +155,7 @@ func TestBrowseRatingBadges(t *testing.T) {
 	})
 	tt.Frame()
 	if tt.HasText(zh.BrowseRatingSafe()) || !tt.HasText(zh.BrowseRatingMixed()) || !tt.HasText(zh.BrowseRatingAdult()) {
-		t.Fatalf("分级徽标不符：%q", tt.Texts())
+		t.Fatalf("unexpected rating badge: %q", tt.Texts())
 	}
 }
 
@@ -163,29 +163,29 @@ func TestSourcePagePagesSearchAndBack(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	p := h.a.browse.open
-	h.until("第一页", func() bool { return p != nil && !p.loading && len(p.items) == apitest.SourcePageSize })
+	h.until("first page", func() bool { return p != nil && !p.loading && len(p.items) == apitest.SourcePageSize })
 	if !p.inLib[1] || p.inLib[601] {
-		t.Error("在书库的标记不对")
+		t.Error("Incorrect in-library marker")
 	}
-	h.until("取完", func() bool {
+	h.until("fetch completion", func() bool {
 		p.list.ScrollToEnd()
 		return !p.more && !p.loading
 	})
 	if len(p.items) != apitest.SourcePages*apitest.SourcePageSize {
-		t.Errorf("取到 %d 部", len(p.items))
+		t.Errorf("got %d titles", len(p.items))
 	}
 	h.typeInto(zh.BrowseSearchInSource("青空漫画"), "作品 61")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("搜索结果", func() bool { return p.tab == 2 && !p.loading && len(p.items) > 0 })
+	h.until("search results", func() bool { return p.tab == 2 && !p.loading && len(p.items) > 0 })
 	for _, m := range p.items {
 		if !strings.Contains(m.title, "作品 61") {
-			t.Errorf("搜索结果里有 %q", m.title)
+			t.Errorf("search results contain %q", m.title)
 		}
 	}
 	h.tt.Key(backMods, backKey)
 	h.tt.Frame()
 	if h.a.browse.open != nil {
-		t.Errorf("%s 没有回到浏览", backKeyName)
+		t.Errorf("%s did not return to Browse", backKeyName)
 	}
 }
 
@@ -193,33 +193,33 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	heavyTest(t)
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
-	h.until("第一页", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
+	h.until("first page", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
-		t.Fatalf("从图源卡片打开详情没有封面飞行：%+v", f)
+		t.Fatalf("Opening details from a source card did not animate the cover: %+v", f)
 	}
-	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 603 && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.id == 603 && !h.a.detail.loading })
 	if h.a.section != sectionBrowse {
-		t.Fatalf("详情页下侧栏停在 %q，应仍是浏览", h.a.section)
+		t.Fatalf("sidebar section on the details page: got %q, want Browse", h.a.section)
 	}
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	if f := h.a.flight; f == nil || f.toDetail || f.slot != "source" {
-		t.Fatalf("返回图源没有飞回卡片：%+v", f)
+		t.Fatalf("Returning to the source did not animate the cover back to its card: %+v", f)
 	}
 	h.tt.Frame()
 	if f := h.a.flight; f == nil || f.to.W == 0 {
-		t.Fatal("飞回时没找到图源里的那张卡片")
+		t.Fatal("The return animation could not find the source card")
 	}
-	h.until("回到图源", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
+	h.until("return to the source", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
-	h.until("再进详情", func() bool { return h.a.shownDetail() != nil })
+	h.until("manga details reopened", func() bool { return h.a.shownDetail() != nil })
 	h.tt.Key(backMods, backKey) // 返回只关详情，不连带关掉底下的图源
 	h.tt.Frame()
 	if h.a.detail != nil || h.a.browse.open == nil {
-		t.Fatalf("返回后详情 %v、图源 %v，应回到图源", h.a.detail != nil, h.a.browse.open != nil)
+		t.Fatalf("after navigating back: details=%v, source=%v; want the source page", h.a.detail != nil, h.a.browse.open != nil)
 	}
 }
 
@@ -228,13 +228,13 @@ func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {
 	h.fake.Mangas = 3
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("2")), "1")
 	h.connect()
-	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	h.until("mark", func() bool { return h.a.marksReady(marks.NSFW) })
 	h.click(zh.NavBrowse())
-	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.until("source", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	got := browseShown(h)
 	want := []string{"#" + zh.BrowseLanguageChinese(), "青空漫画", "#" + zh.BrowseLanguageJapanese(), "月見書房", "#" + zh.BrowseLanguageEnglish(), "MangaHarbor", "#" + zh.BrowseLanguageMultiple(), "本地漫画", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageChinese()), "竹林书屋", "#" + zh.BrowseLanguageNSFW(zh.BrowseLanguageEnglish()), "Comic Atlas"}
 	if !slices.Equal(got, want) {
-		t.Errorf("图源 %q，应为 %q", got, want)
+		t.Errorf("sources: got %q, want %q", got, want)
 	}
 }
 
@@ -258,7 +258,7 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		browseLanguageGroup("all", false),
 	}
 	if !slices.Equal(sourceGroups, wantSourceGroups) {
-		t.Fatalf("图源组代码 %q，应为 %q", sourceGroups, wantSourceGroups)
+		t.Fatalf("source group codes: got %q, want %q", sourceGroups, wantSourceGroups)
 	}
 	sourceGroups = sourceGroups[:0]
 	for _, row := range b.rows(nil, nil, marks.NSFWMarks{Sources: map[string]bool{"1": true}}) {
@@ -273,7 +273,7 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		browseLanguageGroup("zh", true),
 	}
 	if !slices.Equal(sourceGroups, wantSourceGroups) {
-		t.Fatalf("含 NSFW 的图源组代码 %q，应为 %q", sourceGroups, wantSourceGroups)
+		t.Fatalf("source group codes with NSFW sources: got %q, want %q", sourceGroups, wantSourceGroups)
 	}
 
 	b = &browse{tab: 1, exts: []extension{
@@ -288,22 +288,22 @@ func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
 		}
 	}
 	if want := []string{browseGroupUpdates, browseGroupInstalled, browseGroupAvailable}; !slices.Equal(extensionGroups, want) {
-		t.Fatalf("扩展组代码 %q，应为 %q", extensionGroups, want)
+		t.Fatalf("extension group codes: got %q, want %q", extensionGroups, want)
 	}
 }
 
 func TestBrowseLangFilterKeepsStableCodes(t *testing.T) {
 	f := loadLangFilter(nil)
 	if got := f.current([]string{"zh", "en"}); !slices.Equal(got, []string{"zh", "en"}) {
-		t.Fatalf("默认语言筛选 %q", got)
+		t.Fatalf("unexpected default language filter: %q", got)
 	}
 	f.toggle("ja", []string{"zh", "en"})
 	if saved := f.saved(); saved == nil || !slices.Equal(*saved, []string{"zh", "en", "ja"}) {
-		t.Fatalf("保存的语言代码 %v", saved)
+		t.Fatalf("unexpected saved language codes: %v", saved)
 	}
 	f.picked, f.chosen = nil, true
 	if saved := f.saved(); saved == nil || len(*saved) != 0 {
-		t.Fatalf("全部语言没有保留为空切片 %v", saved)
+		t.Fatalf("All languages was not preserved as an empty slice: %v", saved)
 	}
 }
 
@@ -323,11 +323,11 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		{browseErrorText(m, newBrowseError(browseErrPreferencePosition)), "This source setting position is invalid."},
 	} {
 		if test.got != test.want {
-			t.Errorf("英文文案 %q，应为 %q", test.got, test.want)
+			t.Errorf("English text: got %q, want %q", test.got, test.want)
 		}
 	}
 	if got := newBrowseError(browseErrSourceFiltersIncomplete).Error(); got != "图源筛选分组过深，部分选项未载入，暂不能应用" {
-		t.Fatalf("中文源语言错误 %q", got)
+		t.Fatalf("incorrect source language label in Chinese: %q", got)
 	}
 
 	h := newHarness(t, "NONE", nil, "")
@@ -349,7 +349,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		"Japanese", "Fictional Source", "Extension: Fictional Extension",
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文浏览页缺少 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("English Browse page is missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
 }
@@ -370,7 +370,7 @@ func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 		h.tt.Frame()
 		texts := h.tt.Texts()
 		if !slices.Contains(texts, test.install) || slices.Contains(texts, "install") {
-			t.Errorf("%s 应显示安装文案 %q；界面文字 %q", test.locale, test.install, texts)
+			t.Errorf("%s should show the install label %q; visible text: %q", test.locale, test.install, texts)
 		}
 	}
 }
@@ -379,24 +379,24 @@ func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
 	h := browseHarness(t)
 	h.post(act(func() { h.a.openSource(source{id: "1", name: "虚构图源"}, backend.Popular) }))
-	h.until("图源页", func() bool { p := h.a.browse.open; return p != nil && !p.loading && len(p.items) > 0 })
+	h.until("source page", func() bool { p := h.a.browse.open; return p != nil && !p.loading && len(p.items) > 0 })
 	p := h.a.browse.open
 	search := func() {
 		h.post(act(func() { h.a.searchSource(p, "作品") }))
-		h.until("搜索结果", func() bool { return p.tab == 2 && !p.loading })
-		h.until("页头选中搜索结果", func() bool { return segSelected(h, zh.BrowseSearchResultsTab()) })
+		h.until("search results", func() bool { return p.tab == 2 && !p.loading })
+		h.until("search results selected in the page header", func() bool { return segSelected(h, zh.BrowseSearchResultsTab()) })
 	}
 	search()
 	h.click(zh.BrowseActionPopular())
-	h.until("回到热门", func() bool { return p.tab == 0 && segSelected(h, zh.BrowseActionPopular()) })
+	h.until("return to Popular", func() bool { return p.tab == 0 && segSelected(h, zh.BrowseActionPopular()) })
 	// 已有搜索结果时在热门页再提交一次
 	search()
 	h.click(zh.BrowseActionPopular())
-	h.until("再点热门有效", func() bool { return p.tab == 0 && !p.loading })
+	h.until("Popular accessible again", func() bool { return p.tab == 0 && !p.loading })
 	// 吸顶菜单切走：页头也跟着
 	search()
 	h.post(act(func() { p.tab = 0; h.a.loadSourcePage(p, true) }))
-	h.until("页头跟着菜单", func() bool {
+	h.until("page heading updates with the menu", func() bool {
 		return segSelected(h, zh.BrowseActionPopular()) && !segSelected(h, zh.BrowseSearchResultsTab())
 	})
 }
@@ -415,18 +415,18 @@ func TestBrowseSearchBoxOnlyOnExtensions(t *testing.T) {
 		return ok
 	}
 	if has() {
-		t.Fatal("图源页签出现了搜索框")
+		t.Fatal("The Sources tab showed a search box")
 	}
 	h.openExtensions()
 	h.settle()
 	h.typeInto(zh.BrowseSearchExtensions(), "星砂")
 	if got := h.a.browse.query; got != "星砂" {
-		t.Fatalf("扩展搜索框里是 %q", got)
+		t.Fatalf("extension search box value: %q", got)
 	}
 	h.click(zh.BrowseSourcesTab())
 	h.settle()
 	if has() || h.a.browse.tab != 0 {
-		t.Fatal("切回图源页签后搜索框还在")
+		t.Fatal("The search box remained after switching back to Sources")
 	}
 }
 
@@ -449,6 +449,6 @@ func TestBrowseSourceHidesRedundantExtName(t *testing.T) {
 		t.Errorf("redundant extension name should be omitted from source subtitle: %v", h.tt.Texts())
 	}
 	if !h.tt.HasText(zh.BrowseLanguageJapanese()) {
-		t.Errorf("expected language subtitle 日文: %v", h.tt.Texts())
+		t.Errorf("expected the Japanese language subtitle: %v", h.tt.Texts())
 	}
 }

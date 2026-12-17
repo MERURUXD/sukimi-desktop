@@ -64,7 +64,7 @@ func TestNRGBAOfMatchesDraw(t *testing.T) {
 			draw.Draw(want, want.Bounds(), src, b.Min, draw.Src)
 			got := nrgbaOf(src, b)
 			if got.Rect != want.Rect || !bytes.Equal(got.Pix, want.Pix) {
-				t.Errorf("%T %v：快路结果与直接画进 NRGBA 不一致", src, b)
+				t.Errorf("%T %v: fast path differs from drawing directly to NRGBA", src, b)
 			}
 		}
 	}
@@ -79,7 +79,7 @@ func TestContentBoxSameOnJPEG(t *testing.T) {
 	got, ok := contentBox(img)
 	slow, slowOK := contentBox(struct{ image.Image }{img}) // 藏起 RGBA64At，走 At
 	if got != slow || ok != slowOK || !ok {
-		t.Fatalf("contentBox = %v %v，逐个 At 得 %v %v", got, ok, slow, slowOK)
+		t.Fatalf("contentBox = %v %v, per-pixel At gives %v %v", got, ok, slow, slowOK)
 	}
 }
 

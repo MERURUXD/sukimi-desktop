@@ -28,12 +28,12 @@ func TestDropAt(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := DropAt(c.ids, c.id, of, 816, c.cx, c.cy); got != c.want {
-			t.Errorf("%s：%d，想要 %d", c.name, got, c.want)
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
 		}
 	}
 	// 窄得半宽不能并排时一张一行，按纵向排
 	if got := DropAt([]string{"a", "b", "c"}, "a", of, 600, 300, 2*(CardH+CardGap)+CardH/2); got != 2 {
-		t.Errorf("窄窗口拖到第三行：%d", got)
+		t.Errorf("Drop on row 3 in a narrow window: got %d", got)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestDropAtTieKeepsHalfPair(t *testing.T) {
 	cells, _ := Place(ids, span, 816)
 	f := cells[2]
 	if got := DropAt(ids, "F", span, 816, f.X+f.W/2, f.Y+CardH/2); got != 2 {
-		t.Errorf("整宽卡原位放下落在 %d，想要 2（不动）", got)
+		t.Errorf("A full-width card dropped in place landed at %d, want 2 (unchanged)", got)
 	}
 }
 
@@ -69,7 +69,7 @@ func TestSnapSpan(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := SnapSpan(c.w, c.full, c.cur); got != c.want {
-			t.Errorf("宽 %v / %v（原 %v）吸到 %v，想要 %v", c.w, c.full, c.cur, got, c.want)
+			t.Errorf("Width %v / %v (original %v) snapped to %v, want %v", c.w, c.full, c.cur, got, c.want)
 		}
 	}
 }

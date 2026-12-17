@@ -15,7 +15,7 @@ import (
 func TestDetailUnifiedShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_DETAIL_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出章节列表截图时运行")
+		t.Skip("run only when exporting chapter list screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestDetailUnifiedShots(t *testing.T) {
 		if !u.tt.HasText(zh.DetailManageSources()) {
 			u.click(zh.DetailSourcePicker(zh.DetailAllSources()))
 		}
-		u.until("来源菜单", func() bool { return u.tt.HasText(zh.DetailManageSources()) })
+		u.until("source menu", func() bool { return u.tt.HasText(zh.DetailManageSources()) })
 		u.tt.MoveTo(away)
 	})
 
@@ -113,7 +113,7 @@ func TestDetailUnifiedShots(t *testing.T) {
 		unifiedSource{source: "MangaHarbor", title: "Between Tides", chapters: numbered("Chapter %d", 1, 12)},
 	), 2)
 	p.tt.Resize(1280, 1180)
-	p.until("部分载入", func() bool { return p.tt.HasText(zh.DetailMembersFailed(1)) })
+	p.until("partial load", func() bool { return p.tt.HasText(zh.DetailMembersFailed(1)) })
 	shot(p, "partial", head(p))
 
 	single := append(titled(1, 8), "番外 夏日祭")

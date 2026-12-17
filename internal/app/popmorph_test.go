@@ -61,7 +61,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	// 采样按钮内图标旁像素，校验开合首尾不跳变
 	btn, ok := h.tt.Find(zh.LibraryFilter())
 	if !ok {
-		t.Fatal("找不到筛选按钮")
+		t.Fatal("Could not find the filter button")
 	}
 	bx, by := int(btn.X+btn.W/2-btn.W*0.35), int(btn.Y+btn.H/2)
 	near := func(a, b *image.RGBA) bool {
@@ -76,41 +76,41 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 
 	panel, ok := h.tt.Find(zh.LibraryFilterLibrary())
 	if !ok {
-		t.Fatalf("找不到筛选面板；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Could not find the filter panel; visible text: %q", h.tt.Texts())
 	}
 	// 采样离按钮最远的左下角，校验面板从按钮长出而非直接铺满
 	x, y := int(panel.X+30), int(panel.Y+panel.H-30)
 	if !near(frames["open-16ms"], frames["closed"]) {
-		t.Errorf("刚点开那帧按钮就变了样：%v → %v", frames["closed"].RGBAAt(bx, by), frames["open-16ms"].RGBAAt(bx, by))
+		t.Errorf("The button changed appearance on the first frame after opening: %v to %v", frames["closed"].RGBAAt(bx, by), frames["open-16ms"].RGBAAt(bx, by))
 	}
 	if frames["open-48ms"].RGBAAt(x, y) != frames["closed"].RGBAAt(x, y) {
-		t.Error("刚点开面板就盖到了离按钮最远的角，没有从按钮里长出来")
+		t.Error("The panel covered the farthest corner from the button immediately instead of growing out of the button")
 	}
 	if frames["opened"].RGBAAt(x, y) == frames["closed"].RGBAAt(x, y) {
-		t.Error("面板长好后没盖住左下角")
+		t.Error("The fully expanded panel did not cover its bottom-left corner")
 	}
 
 	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
-		t.Fatalf("长好的面板里点不到条件：草稿 %+v", h.a.filterDraft)
+		t.Fatalf("Could not select a filter in the fully expanded panel: draft %+v", h.a.filterDraft)
 	}
 	idle()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.filterOpen {
-		t.Fatal("Esc 没关面板")
+		t.Fatal("Esc did not close the panel")
 	}
 	steps("close", 1, 3, 6, 9, 12, 15, 18, 22, 25, 28, 31)
 	h.tt.Advance(time.Second)
 	shot("closed-again")
 	if h.tt.HasText(zh.LibraryFilterReadingProgress()) {
-		t.Error("面板缩回按钮后还在")
+		t.Error("The panel remained after shrinking back into the button")
 	}
 	if frames["closed-again"].RGBAAt(x, y) != frames["closed"].RGBAAt(x, y) {
-		t.Error("面板缩回按钮后书库没恢复原样")
+		t.Error("The library did not return to its original appearance after the panel shrank back into the button")
 	}
 	if !near(frames["closed-again"], frames["closed"]) {
-		t.Error("面板缩回后按钮没恢复原样")
+		t.Error("The button did not return to its original appearance after the panel collapsed")
 	}
 
 	h.click(zh.LibraryFilter())
@@ -120,16 +120,16 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	h.tt.Advance(160 * time.Millisecond)
 	clickSpot(h, zh.LibraryFilter())
 	if !h.a.filterOpen {
-		t.Fatal("关到一半点按钮没重新打开")
+		t.Fatal("Clicking the button halfway through closing did not reopen the panel")
 	}
 	h.tt.Advance(time.Second)
 	shot("reopened")
 	if frames["reopened"].RGBAAt(x, y) == frames["closed"].RGBAAt(x, y) {
-		t.Error("关到一半重新打开后面板没长好")
+		t.Error("The panel did not expand fully after reopening halfway through closing")
 	}
 	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
-		t.Errorf("重新打开的面板里点不到条件：草稿 %+v", h.a.filterDraft)
+		t.Errorf("Could not select a filter in the reopened panel: draft %+v", h.a.filterDraft)
 	}
 }
 
@@ -246,29 +246,29 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		earlyImg := shaderStepClipped(t, tt, 32*time.Millisecond, samplePointClips(image.Pt(116, 180))...)
 		// 面板左下角 (116, 180) 离右上角按钮最远，32ms 时尚未到达
 		if got, want := earlyImg.RGBAAt(116, 180), closedImg.RGBAAt(116, 180); got != want {
-			t.Errorf("%s 32ms 时左下角就已被覆盖：%v != %v", mc.name, got, want)
+			t.Errorf("%s: the bottom-left corner was already covered at 32 ms: %v != %v", mc.name, got, want)
 		}
 
 		// 112ms 时面板应已向中段展开
 		midImg := shaderStepClipped(t, tt, 80*time.Millisecond, samplePointClips(image.Pt(220, 80))...)
 		if motion.lastFrame.Merge <= 0 && !motion.lastFrame.Settled {
 			if midImg.RGBAAt(220, 80) == closedImg.RGBAAt(220, 80) {
-				t.Errorf("%s 112ms 面板未向中段展开", mc.name)
+				t.Errorf("%s: the panel did not reach the intermediate expansion stage at 112 ms", mc.name)
 			}
 		}
 
 		tt.Advance(time.Second)
 		if motion.phase != popOpen || !motion.lastFrame.Settled {
-			t.Fatalf("%s 1s 后未停稳开启：phase=%v", mc.name, motion.phase)
+			t.Fatalf("%s: the opening transition had not settled after 1 s: phase=%v", mc.name, motion.phase)
 		}
 		panelRect, ok := tt.Find("样式弹层")
 		if !ok {
-			t.Fatalf("%s 停稳后找不到弹层", mc.name)
+			t.Fatalf("%s: could not find the overlay after it settled", mc.name)
 		}
 		sx, sy := int(panelRect.X+12), int(panelRect.Y+panelRect.H-16)
 		settledImg := shaderStepClipped(t, tt, 0, samplePointClips(image.Pt(sx, sy))...)
 		if settledImg.RGBAAt(sx, sy) == closedImg.RGBAAt(sx, sy) {
-			t.Errorf("%s 停稳后左下角未显示面板", mc.name)
+			t.Errorf("%s: the panel was not visible at the bottom-left corner after settling", mc.name)
 		}
 		// 对照静态 panelGlass 面板像素
 		setForTest(t, &glassShaderOnCPU, true)
@@ -286,33 +286,33 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		setForTest(t, &glassTestClips, nil)
 		setForTest(t, &glassShaderOnCPU, false)
 		if glassStyleNow != mc.style {
-			t.Fatalf("预期材质 %v，被其他视图改为 %v", mc.style, glassStyleNow)
+			t.Fatalf("Expected material %v, changed by another view to %v", mc.style, glassStyleNow)
 		}
 		if gap := colorGap(settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy)); gap > 3 {
-			t.Errorf("%s 停稳面板像素与静态 panelGlass 偏差过大：morph=%v static=%v (gap=%d)",
+			t.Errorf("%s: settled panel pixels differ too much from static panelGlass: morph=%v static=%v (gap=%d)",
 				mc.name, settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy), gap)
 		}
 
 		tt.Click("确认操作")
 		if clicked != 1 {
-			t.Errorf("%s 停稳后内容交互失败：clicked=%d", mc.name, clicked)
+			t.Errorf("%s: panel content was not interactive after settling: clicked=%d", mc.name, clicked)
 		}
 
 		tt.Key(0, ui.KeyEscape)
 		closingImg := shaderStepClipped(t, tt, 144*time.Millisecond, samplePointClips(image.Pt(sx, sy))...)
 		if motion.closed() {
-			t.Errorf("%s 关闭 144ms 时过早直接消失", mc.name)
+			t.Errorf("%s: the panel disappeared too early, 144 ms into closing", mc.name)
 		}
 		if got, want := closingImg.RGBAAt(sx, sy), closedImg.RGBAAt(sx, sy); got != want {
-			t.Errorf("%s 关闭中段左下角未缩回释放背景：%v != %v", mc.name, got, want)
+			t.Errorf("%s: during closing, the bottom-left corner did not retract to reveal the background: %v != %v", mc.name, got, want)
 		}
 
 		restoredImg := shaderStepClipped(t, tt, time.Second, samplePointClips(image.Pt(286, 34))...)
 		if !motion.closed() {
-			t.Fatalf("%s 关闭 1s 后未回到 closed 状态：phase=%v", mc.name, motion.phase)
+			t.Fatalf("%s: the panel did not return to the closed state 1 s after closing: phase=%v", mc.name, motion.phase)
 		}
 		if gap := colorGap(restoredImg.RGBAAt(286, 34), closedImg.RGBAAt(286, 34)); gap > 2 {
-			t.Errorf("%s 关闭后触发按钮像素未复原：%v vs %v", mc.name, restoredImg.RGBAAt(286, 34), closedImg.RGBAAt(286, 34))
+			t.Errorf("%s: trigger button pixels were not restored after closing: %v vs %v", mc.name, restoredImg.RGBAAt(286, 34), closedImg.RGBAAt(286, 34))
 		}
 	}
 }
@@ -334,11 +334,11 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	h.tt.Advance(time.Second)
 
 	if !h.a.filterOpen || h.a.filterMotion.phase != popOpen {
-		t.Fatalf("中途热切换材质后面板未稳态打开：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
+		t.Fatalf("The panel did not settle open after switching materials mid-transition: open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
 	}
 	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
-		t.Fatalf("热切换后筛选交互失败：%v", h.a.filterDraft)
+		t.Fatalf("Filter interaction failed after switching materials: %v", h.a.filterDraft)
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
@@ -346,7 +346,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	setGlassStyle(glassRegular)
 	h.tt.Advance(time.Second)
 	if h.a.filterOpen || !h.a.filterMotion.closed() {
-		t.Fatalf("关闭中途热切材质后未顺利关闭：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
+		t.Fatalf("The panel did not close after switching materials mid-close: open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
 	}
 }
 
@@ -366,35 +366,35 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 			h.tt.Frame()
 			h.tt.Advance(32 * time.Millisecond)
 			if h.a.filterOpen {
-				t.Fatalf("第 %d 次 Esc 打断未进入关闭", round+1)
+				t.Fatalf("Esc interruption %d did not start closing", round+1)
 			}
 		} else {
 			clickSpot(h, zh.LibraryFilter())
 			h.tt.Advance(32 * time.Millisecond)
 			if !h.a.filterOpen {
-				t.Fatalf("第 %d 次点击重开未进入打开", round+1)
+				t.Fatalf("Reopen click %d did not start opening", round+1)
 			}
 		}
 	}
 	clickSpot(h, zh.LibraryFilter())
 	h.tt.Advance(time.Second)
 	if !h.a.filterOpen || h.a.filterMotion.phase != popOpen {
-		t.Fatalf("连续打断后重开未停稳：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
+		t.Fatalf("The reopened panel did not settle after repeated interruptions: open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
 	}
 	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
-		t.Fatalf("连续打断重开后点不到条件：draft=%+v", h.a.filterDraft)
+		t.Fatalf("Could not select a filter after reopening following repeated interruptions: draft=%+v", h.a.filterDraft)
 	}
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 	if !h.a.filterMotion.closed() || h.tt.HasText(zh.LibraryFilterReadingProgress()) {
-		t.Fatalf("连续打断后关闭未收净：closed=%v", h.a.filterMotion.closed())
+		t.Fatalf("The panel did not close completely after repeated interruptions: closed=%v", h.a.filterMotion.closed())
 	}
 	panelArea := h.tt.Image().RGBAAt(800, 260)
 	if panelArea != closedImg.RGBAAt(800, 260) {
-		t.Errorf("关闭后书库背景未复原：%v vs %v", panelArea, closedImg.RGBAAt(800, 260))
+		t.Errorf("The library background was not restored after closing: %v vs %v", panelArea, closedImg.RGBAAt(800, 260))
 	}
 }
 
@@ -425,16 +425,16 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 
 	chBtn, ok := h.tt.Find(zh.ReaderChapters())
 	if !ok {
-		t.Fatal("找不到阅读器换话按钮")
+		t.Fatal("Could not find the reader's chapter switch button")
 	}
 	setBtn, ok := h.tt.Find(zh.ReaderSettings())
 	if !ok {
-		t.Fatal("找不到阅读设置按钮")
+		t.Fatal("Could not find the Reader settings button")
 	}
 	gapX, gapY := int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H+6)
 	aboveX, aboveY := int(setBtn.X+setBtn.W/2), int(setBtn.Y-10)
 	if aboveY < 0 {
-		t.Fatalf("设置按钮上方测试点越界：btn=%v", setBtn)
+		t.Fatalf("The test point above the settings button is out of bounds: btn=%v", setBtn)
 	}
 	setBtnSample := image.Pt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2))
 	closedImg := shaderStepClipped(t, h.tt, 0, samplePointClips(image.Pt(gapX, gapY), image.Pt(aboveX, aboveY), setBtnSample)...)
@@ -444,60 +444,60 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	midCh := shaderStepClipped(t, h.tt, 48*time.Millisecond, samplePointClips(image.Pt(gapX, gapY))...)
 	r := h.a.reader
 	if r.chMotion.closed() || r.chMotion.lastFrame.Settled {
-		t.Fatalf("48ms 时换话菜单应处于滑入过渡中：phase=%v settled=%v", r.chMotion.phase, r.chMotion.lastFrame.Settled)
+		t.Fatalf("The chapter menu should still be sliding in at 48 ms: phase=%v settled=%v", r.chMotion.phase, r.chMotion.lastFrame.Settled)
 	}
 	if r.chMotion.lastFrame.Drop != (ui.Rect{}) || r.chMotion.lastFrame.Merge != 0 {
-		t.Fatalf("换话菜单滑入不应出现水滴或液桥：drop=%v merge=%v", r.chMotion.lastFrame.Drop, r.chMotion.lastFrame.Merge)
+		t.Fatalf("Sliding in the chapter menu should not show a droplet or liquid bridge: drop=%v merge=%v", r.chMotion.lastFrame.Drop, r.chMotion.lastFrame.Merge)
 	}
 	if r.chMotion.lastFrame.ContentZoom <= 0.95 || r.chMotion.lastFrame.ContentZoom >= 1.0 || r.chMotion.lastFrame.ContentDY >= 0 {
-		t.Fatalf("48ms 换话菜单滑入变换异常：zoom=%v dy=%v", r.chMotion.lastFrame.ContentZoom, r.chMotion.lastFrame.ContentDY)
+		t.Fatalf("Unexpected slide-in transform for the chapter menu at 48 ms: zoom=%v dy=%v", r.chMotion.lastFrame.ContentZoom, r.chMotion.lastFrame.ContentDY)
 	}
 	if gap := colorGap(midCh.RGBAAt(gapX, gapY), closedImg.RGBAAt(gapX, gapY)); gap > 3 {
-		t.Errorf("顶栏下方间隙应保持干净无液桥：closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
+		t.Errorf("The gap below the top bar should remain clear of liquid bridges: closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
 	}
 
 	settledCh := shaderStepClipped(t, h.tt, 400*time.Millisecond, chBtn)
 	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · "+zh.ReaderStatusRead()) {
-		t.Fatalf("换话菜单未停稳打开：settled=%v", r.chMotion.lastFrame.Settled)
+		t.Fatalf("The chapter menu did not settle open: settled=%v", r.chMotion.lastFrame.Settled)
 	}
 	if !hasDarkIcon(settledCh, chBtn) {
-		t.Error("换话按钮图标被遮挡")
+		t.Error("The chapter switch icon was obscured")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(400 * time.Millisecond)
 	if !r.chMotion.closed() || r.pop != popNone {
-		t.Fatalf("Esc 后换话菜单未关闭：pop=%v closed=%v", r.pop, r.chMotion.closed())
+		t.Fatalf("The chapter menu did not close after Esc: pop=%v closed=%v", r.pop, r.chMotion.closed())
 	}
 
 	// 2. 阅读设置：浅色下展开中按钮不发黑，点击设置按钮收起利落且顶栏无玻璃飞出
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(400 * time.Millisecond)
 	if r.pop != popSettings || r.setMotion.phase != popOpen {
-		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+		t.Fatalf("Reader settings did not settle open: pop=%v phase=%v", r.pop, r.setMotion.phase)
 	}
 
 	h.click(zh.ReaderSettings())
 	if r.pop != popNone {
-		t.Fatal("点击设置按钮后未触发收起")
+		t.Fatal("Clicking the settings button did not start collapsing the panel")
 	}
 	closeMid := shaderStepClipped(t, h.tt, 48*time.Millisecond, ui.Rect{X: float32(aboveX), Y: float32(aboveY), W: 1, H: 1}, setBtn)
 	if r.setMotion.closed() {
-		t.Fatal("48ms 时设置面板收起不应提前结束")
+		t.Fatal("The settings panel should still be collapsing at 48 ms")
 	}
 	if gap := colorGap(closeMid.RGBAAt(aboveX, aboveY), closedImg.RGBAAt(aboveX, aboveY)); gap > 2 {
-		t.Errorf("收起时顶栏上方出现异常绘制：closed=%v closing48=%v", closedImg.RGBAAt(aboveX, aboveY), closeMid.RGBAAt(aboveX, aboveY))
+		t.Errorf("Unexpected drawing above the top bar while collapsing: closed=%v closing48=%v", closedImg.RGBAAt(aboveX, aboveY), closeMid.RGBAAt(aboveX, aboveY))
 	}
 	if !hasDarkIcon(closeMid, setBtn) {
-		t.Error("收起过程中设置按钮图标不清晰")
+		t.Error("The settings button icon was hard to distinguish while the panel collapsed")
 	}
 
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
 	restoredImg := shaderStepClipped(t, h.tt, 400*time.Millisecond, samplePointClips(setBtnSample)...)
 	if !r.setMotion.closed() {
-		t.Fatalf("448ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
+		t.Fatalf("The settings panel was not fully closed after 448 ms: phase=%v", r.setMotion.phase)
 	}
 	if gap := colorGap(restoredImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)), closedImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2))); gap > 2 {
-		t.Errorf("收起后设置按钮外观未复原：closed=%v restored=%v",
+		t.Errorf("The settings button did not return to its original appearance after collapsing: closed=%v restored=%v",
 			closedImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)), restoredImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)))
 	}
 }
@@ -525,7 +525,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 	h.tt.Advance(48 * time.Millisecond)
 	beforeH := p.filterMotion.lastFrame.CardRect.H
 	if beforeH <= 0 || beforeH > 220 {
-		t.Fatalf("加载中面板高度异常：cardH=%v", beforeH)
+		t.Fatalf("Unexpected panel height while loading: cardH=%v", beforeH)
 	}
 
 	// 模拟展开途中异步筛选模型返回，面板布局高度瞬间从 160 跳升到 ~480
@@ -546,7 +546,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 	h.tt.Frame()
 	atResizeH := p.filterMotion.lastFrame.CardRect.H
 	if atResizeH > beforeH+25 {
-		t.Fatalf("加载完成后跟踪高度未平滑过渡（首帧即跳变）：before=%v at=%v", beforeH, atResizeH)
+		t.Fatalf("Tracker height jumped on the first frame instead of transitioning smoothly after loading: before=%v at=%v", beforeH, atResizeH)
 	}
 
 	prevH := atResizeH
@@ -554,17 +554,17 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		h.tt.Advance(16 * time.Millisecond)
 		curH := p.filterMotion.lastFrame.CardRect.H
 		if curH < prevH-0.5 {
-			t.Fatalf("动态变高过程出现回退：prev=%v cur=%v", prevH, curH)
+			t.Fatalf("Height decreased during the growth transition: prev=%v cur=%v", prevH, curH)
 		}
 		prevH = curH
 	}
 	h.tt.Advance(time.Second)
 	if p.filterMotion.phase != popOpen || p.filterMotion.lastFrame.CardRect.H <= beforeH+100 {
-		t.Fatalf("动态变高后未停稳在完整高度：phase=%v before=%v final=%v",
+		t.Fatalf("The panel did not settle at full height after growing: phase=%v before=%v final=%v",
 			p.filterMotion.phase, beforeH, p.filterMotion.lastFrame.CardRect.H)
 	}
 	if !h.tt.HasText(zh.BrowseFilterShowResults()) {
-		t.Fatal("动态变高停稳后未显示完整底部按钮")
+		t.Fatal("The full bottom button was not visible after the panel settled at its larger height")
 	}
 }
 
@@ -579,7 +579,7 @@ func TestPopMorphReduceMotion(t *testing.T) {
 	h.click(zh.LibraryFilter())
 	panel, ok := h.tt.Find(zh.LibraryFilterLibrary())
 	if !ok {
-		t.Fatal("ReduceMotion 打开后找不到筛选面板")
+		t.Fatal("Could not find the filter panel with Reduce Motion enabled")
 	}
 	x, y := int(panel.X+30), int(panel.Y+panel.H-30)
 
@@ -587,30 +587,30 @@ func TestPopMorphReduceMotion(t *testing.T) {
 	midImg := h.tt.Image()
 	f := h.a.filterMotion.lastFrame
 	if !f.ReduceMotion || f.ContentZoom != 1 || f.Merge != 0 {
-		t.Fatalf("ReduceMotion 不应触发缩放或液桥：%#v", f)
+		t.Fatalf("Reduce Motion should not trigger scaling or a liquid bridge: %#v", f)
 	}
 	if midImg.RGBAAt(x, y) == closedImg.RGBAAt(x, y) {
-		t.Error("ReduceMotion 64ms 时左下角应已开始原位淡入")
+		t.Error("The bottom-left corner should already be fading in place at 64 ms with Reduce Motion enabled")
 	}
 
 	h.tt.Advance(200 * time.Millisecond)
 	if h.a.filterMotion.phase != popOpen {
-		t.Fatalf("ReduceMotion 264ms 后未停稳开启：phase=%v", h.a.filterMotion.phase)
+		t.Fatalf("The panel did not settle open after 264 ms with Reduce Motion enabled: phase=%v", h.a.filterMotion.phase)
 	}
 	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
-		t.Fatalf("ReduceMotion 面板里点不到条件：%v", h.a.filterDraft)
+		t.Fatalf("Could not select a filter with Reduce Motion enabled: %v", h.a.filterDraft)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	h.tt.Advance(64 * time.Millisecond)
 	if h.a.filterMotion.closed() {
-		t.Fatal("ReduceMotion 关闭 64ms 时过早结束")
+		t.Fatal("The close transition ended too early, at 64 ms with Reduce Motion enabled")
 	}
 	h.tt.Advance(200 * time.Millisecond)
 	if !h.a.filterMotion.closed() || h.tt.HasText(zh.LibraryFilterReadingProgress()) {
-		t.Fatalf("ReduceMotion 关闭后未完全收起：closed=%v", h.a.filterMotion.closed())
+		t.Fatalf("The panel did not fully collapse after closing with Reduce Motion enabled: closed=%v", h.a.filterMotion.closed())
 	}
 }
 
@@ -624,7 +624,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 
 	btn, ok := h.tt.Find(zh.LibraryFilterActiveCount(1))
 	if !ok {
-		t.Fatal("找不到带选中角标的筛选按钮")
+		t.Fatal("Could not find the filter button with a selection badge")
 	}
 	// countDot 位于按钮右上角 (-3, -3)，浅色模式下底色为深色 t.Text
 	dotX, dotY := int(btn.X+btn.W-3), int(btn.Y+3)
@@ -640,14 +640,14 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 		return false
 	}
 	if !hasDarkDot(h.tt.Image()) {
-		t.Fatal("点开前按钮右上角未画出 countDot 角标")
+		t.Fatal("The countDot badge was not drawn at the button's upper right before opening")
 	}
 
 	h.click(zh.LibraryFilterActiveCount(1))
 	h.tt.Advance(16 * time.Millisecond)
 	earlyImg := h.tt.Image()
 	if !h.tt.HasText("1") || !hasDarkDot(earlyImg) {
-		t.Error("带 countDot 按钮点开首帧角标闪现消失")
+		t.Error("The countDot badge flickered out on the first frame after opening")
 	}
 
 	h.tt.Advance(time.Second)
@@ -655,14 +655,14 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Advance(time.Second)
 	if !h.a.filterMotion.closed() || !hasDarkDot(h.tt.Image()) {
-		t.Error("关闭收起后 countDot 角标未恢复显示")
+		t.Error("The countDot badge did not return after closing")
 	}
 }
 
 func TestPopMorphVisualArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_MORPH_ARTIFACTS 时导出形变关键帧截图")
+		t.Skip("Set SUKIMI_MORPH_ARTIFACTS to export morph keyframe screenshots")
 	}
 	heavyTest(t)
 	t.Cleanup(func() {
@@ -799,11 +799,11 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		tt.Advance(time.Second)
 		panelRect, ok := tt.Find("面板")
 		if !ok {
-			t.Fatalf("%s 停稳后找不到面板", mc.name)
+			t.Fatalf("%s: could not find the panel after it settled", mc.name)
 		}
 		btn, ok := tt.Find("测试按钮")
 		if !ok {
-			t.Fatalf("%s 停稳后找不到测试按钮", mc.name)
+			t.Fatalf("%s: could not find the test button after the panel settled", mc.name)
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(time.Second)
@@ -815,7 +815,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		tt.Click("打开")
 		tt.Advance(144 * time.Millisecond)
 		if motion.lastFrame.Settled {
-			t.Fatalf("%s 144ms 时不应已停稳", mc.name)
+			t.Fatalf("%s: the panel should not have settled by 144 ms", mc.name)
 		}
 		midFrame := motion.lastFrame
 		mx := int(math.Round(float64(pcx + (sx-pcx)*midFrame.ContentZoom + midFrame.ContentDX)))
@@ -831,10 +831,10 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		midPx := midImg.RGBAAt(mx, my)
 		setPx := settledImg.RGBAAt(int(sx), int(sy))
 		if midPx.R < 200 || midPx.G < 200 || midPx.B < 200 {
-			t.Errorf("%s 浅色展开中按钮偏暗（离屏背景缺失）：mid=%v settled=%v", mc.name, midPx, setPx)
+			t.Errorf("%s: the button was too dark while expanding in light mode (missing offscreen backdrop): mid=%v settled=%v", mc.name, midPx, setPx)
 		}
 		if gap := colorGap(midPx, setPx); gap > 25 {
-			t.Errorf("%s 浅色展开中与停稳后按钮亮度差异过大：mid=%v settled=%v (gap=%d)", mc.name, midPx, setPx, gap)
+			t.Errorf("%s: button brightness differed too much between expansion and the settled state in light mode: mid=%v settled=%v (gap=%d)", mc.name, midPx, setPx, gap)
 		}
 	}
 }
@@ -853,56 +853,56 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	h.tt.Advance(time.Second)
 	r := h.a.reader
 	if r.pop != popSettings || r.setMotion.phase != popOpen {
-		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+		t.Fatalf("Reader settings did not settle open: pop=%v phase=%v", r.pop, r.setMotion.phase)
 	}
 
 	pickAria := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
 	pickRect, ok := h.tt.Find(pickAria)
 	if !ok {
-		t.Fatalf("找不到画面增强按钮；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Could not find the Image enhancement button; visible text: %q", h.tt.Texts())
 	}
 	h.click(pickAria)
 	h.tt.Advance(time.Second)
 	if h.a.menus["reader-enhance"] == nil || !h.a.menus["reader-enhance"].open {
-		t.Fatalf("画面增强子菜单未打开：%#v", h.a.menus["reader-enhance"])
+		t.Fatalf("The Image enhancement submenu did not open: %#v", h.a.menus["reader-enhance"])
 	}
 	if !h.tt.HasText(zh.ReaderEnhanceLanczos()) {
-		t.Fatal("画面增强子菜单选项未显示")
+		t.Fatal("The Image enhancement submenu options were not visible")
 	}
 
 	// 直接点设置按钮关闭外层面板：子菜单应随父面板内容一同淡出并卸载，不得悬空残留
 	h.click(zh.ReaderSettings())
 	h.tt.Frame()
 	if r.pop != popNone {
-		t.Fatal("点击设置按钮后未关闭设置面板")
+		t.Fatal("Clicking the settings button did not close the settings panel")
 	}
 	if m := h.a.menus["reader-enhance"]; m != nil && m.open {
-		t.Fatal("父面板开始收起后子菜单仍处于打开状态")
+		t.Fatal("The submenu stayed open after the parent panel started collapsing")
 	}
 
 	h.tt.Advance(48 * time.Millisecond)
 	if r.setMotion.closed() {
-		t.Fatal("48ms 时外层设置面板应仍在收起动画中")
+		t.Fatal("The outer settings panel should still be collapsing at 48 ms")
 	}
 
 	h.tt.Advance(140 * time.Millisecond)
 	if r.setMotion.closed() {
-		t.Fatal("188ms 时外层设置面板尾段尚未完全收完")
+		t.Fatal("The final portion of the outer settings panel transition had not finished at 188 ms")
 	}
 	if h.a.menus["reader-enhance"] != nil {
-		t.Fatalf("外层面板内容淡出后子菜单仍残留在 a.menus 中：%#v", h.a.menus["reader-enhance"])
+		t.Fatalf("The submenu remained in a.menus after the parent panel content faded out: %#v", h.a.menus["reader-enhance"])
 	}
 	if h.tt.HasText(zh.ReaderEnhanceLanczos()) {
-		t.Fatal("188ms 时子菜单选项仍显示在画面上")
+		t.Fatal("The submenu options were still visible at 188 ms")
 	}
 	px, py := int(pickRect.X+6), int(pickRect.Y+pickRect.H/2)
 	if got, want := h.tt.Image().RGBAAt(px, py), closedImg.RGBAAt(px, py); got != want {
-		t.Errorf("父面板内容收起后原位置仍残留子菜单按钮像素：got=%v want=%v", got, want)
+		t.Errorf("Submenu button pixels remained in their original position after the parent panel content collapsed: got=%v want=%v", got, want)
 	}
 
 	h.tt.Advance(220 * time.Millisecond)
 	if !r.setMotion.closed() {
-		t.Fatalf("408ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
+		t.Fatalf("The settings panel was not fully closed after 408 ms: phase=%v", r.setMotion.phase)
 	}
 
 	// 中途打断父面板关闭并重开：之前随父面板退场的子菜单不应自己复活或孤立播动画
@@ -915,10 +915,10 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(time.Second)
 	if r.pop != popSettings || r.setMotion.phase != popOpen {
-		t.Fatalf("打断重开后父面板未停稳：pop=%v phase=%v", r.pop, r.setMotion.phase)
+		t.Fatalf("The parent panel did not settle after interrupting the close and reopening: pop=%v phase=%v", r.pop, r.setMotion.phase)
 	}
 	if h.a.menus["reader-enhance"] != nil {
-		t.Fatalf("打断重开后子菜单应保持关闭：%#v", h.a.menus["reader-enhance"])
+		t.Fatalf("The submenu should stay closed after interrupting the close and reopening the parent: %#v", h.a.menus["reader-enhance"])
 	}
 }
 
@@ -935,7 +935,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h.tt.Advance(400 * time.Millisecond)
 	r := h.a.reader
 	if r.pop != popSettings || r.setMotion.phase != popOpen {
-		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+		t.Fatalf("Reader settings did not settle open: pop=%v phase=%v", r.pop, r.setMotion.phase)
 	}
 
 	pickAria := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
@@ -943,13 +943,13 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h.tt.Advance(time.Second)
 	menuRect, ok := h.tt.Find(zh.ReaderEnhance())
 	if !ok {
-		t.Fatalf("找不到画面增强子菜单；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Could not find the Image enhancement submenu; visible text: %q", h.tt.Texts())
 	}
 	fullImg := h.tt.Image()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 	if h.a.menus["reader-enhance"] != nil {
-		t.Fatalf("子菜单关闭后未清理：%#v", h.a.menus["reader-enhance"])
+		t.Fatalf("The submenu was not cleaned up after closing: %#v", h.a.menus["reader-enhance"])
 	}
 
 	beforeOpenImg := h.tt.Image()
@@ -957,30 +957,30 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	h.tt.Advance(32 * time.Millisecond)
 	m := h.a.menus["reader-enhance"]
 	if m == nil || !m.open || m.motion.lastFrame.Settled {
-		t.Fatalf("32ms 时子菜单应处于展开中途：%#v", m)
+		t.Fatalf("The submenu should still be expanding at 32 ms: %#v", m)
 	}
 	beforeCloseImg := h.tt.Image()
 	// 取子菜单左下角（展开 32ms 时水滴尚未到达该处），确保父面板开始收起时子菜单不会瞬间跳成完整尺寸
 	farX, farY := int(menuRect.X+12), int(menuRect.Y+menuRect.H-10)
 	if beforeCloseImg.RGBAAt(farX, farY) != beforeOpenImg.RGBAAt(farX, farY) {
-		t.Fatalf("32ms 时采样点已被子菜单盖住，无法区分中途与完整尺寸")
+		t.Fatalf("The submenu already covered the sample point at 32 ms, so intermediate and full sizes cannot be distinguished")
 	}
 
 	h.click(zh.ReaderSettings())
 	h.tt.Frame()
 	if r.pop != popNone {
-		t.Fatal("点击设置按钮后未触发关闭")
+		t.Fatal("Clicking the settings button did not trigger closing")
 	}
 	// 父面板这一帧已开始收起，采样点的底色会微动；只要离「没展开」比离「完整尺寸」近，就没跳变
 	firstCloseImg := h.tt.Image()
 	got, before, full := firstCloseImg.RGBAAt(farX, farY), beforeOpenImg.RGBAAt(farX, farY), fullImg.RGBAAt(farX, farY)
 	if rgbaDist(got, before) >= rgbaDist(got, full) {
-		t.Errorf("子菜单展开中途关闭父面板时，子菜单瞬间跳变到了完整尺寸：got=%v 未展开=%v 完整=%v", got, before, full)
+		t.Errorf("Closing the parent during submenu expansion made the submenu jump to full size: got=%v not expanded=%v full=%v", got, before, full)
 	}
 
 	h.tt.Advance(450 * time.Millisecond)
 	if !r.setMotion.closed() || h.a.menus["reader-enhance"] != nil {
-		t.Fatalf("关闭结束后状态未收净：closed=%v menu=%#v", r.setMotion.closed(), h.a.menus["reader-enhance"])
+		t.Fatalf("State was not fully cleaned up after closing: closed=%v menu=%#v", r.setMotion.closed(), h.a.menus["reader-enhance"])
 	}
 }
 
@@ -993,7 +993,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	h.tt.Advance(time.Second)
 	btn, ok := h.tt.Find(zh.LibrarySort())
 	if !ok {
-		t.Fatal("找不到排序按钮")
+		t.Fatal("Could not find the sort button")
 	}
 	// 按钮文字区（去掉右侧箭头）里与底色差得多的像素按行加权求重心
 	textY := func(img *image.RGBA) float64 {
@@ -1036,16 +1036,16 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 		}
 		near++
 		if got := textY(h.tt.Image()); math.Abs(got-rest) > 0.25 {
-			t.Errorf("替身离按钮中心 (%.2f, %.2f) 时文字重心在 %.2f 行，按钮本身在 %.2f 行",
+			t.Errorf("When the animated copy is at (%.2f, %.2f) from the button center, the text centroid is on row %.2f, while the button itself is on row %.2f",
 				f.GlyphCenter.X-ac.X, f.GlyphCenter.Y-ac.Y, got, rest)
 		}
 	}
 	if near == 0 {
-		t.Fatal("收起末尾没有替身贴近按钮的帧，测试没测到交还前的状态")
+		t.Fatal("No frame near the end of the close showed the animated copy close to the button, so the test missed the state before handoff")
 	}
 	h.tt.Advance(time.Second)
 	if got := textY(h.tt.Image()); math.Abs(got-rest) > 0.25 {
-		t.Errorf("收起后按钮文字重心 %.2f，打开前 %.2f", got, rest)
+		t.Errorf("Button text centroid: %.2f after collapse, %.2f before opening", got, rest)
 	}
 }
 
@@ -1077,13 +1077,13 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 			h.tt.Advance(time.Second)
 			grown, _ := h.tt.Find(zh.LibraryFilterLibrary())
 			if grown.H < folded.H+40 {
-				t.Fatalf("点进标签后面板没变高：%v → %v", folded.H, grown.H)
+				t.Fatalf("The panel did not grow after entering tags: %v to %v", folded.H, grown.H)
 			}
 			x, y := int(grown.X+20), int(grown.Y+grown.H-6)
 			p, q := h.tt.Image().RGBAAt(x, y), closed.RGBAAt(x, y)
 			d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 			if d(p.R, q.R)+d(p.G, q.G)+d(p.B, q.B) < 12 {
-				t.Errorf("面板新底边没盖上玻璃：%v，背后 %v", p, q)
+				t.Errorf("The panel's new bottom edge did not show glass: %v, backdrop %v", p, q)
 			}
 
 			// 二级里 Esc 先退回一级，再按一次才收起
@@ -1093,7 +1093,7 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 			h.tt.Key(0, ui.KeyEscape)
 			h.tt.Advance(16 * time.Millisecond)
 			if card := h.a.filterMotion.lastFrame.CardRect; math.Abs(float64(card.H-grown.H)) > 1 {
-				t.Errorf("收起没从当前尺寸起步：%v，面板 %v", card.H, grown.H)
+				t.Errorf("The close transition did not start from the current size: %v, panel %v", card.H, grown.H)
 			}
 		})
 	}

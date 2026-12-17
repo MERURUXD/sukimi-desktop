@@ -45,7 +45,7 @@ func TestShikiFirstRunSetup(t *testing.T) {
 	h.tt.Resize(float32(1100), float32(1000))
 	h.url = ts.URL
 	h.connect()
-	h.until("初始化页", func() bool { return h.a.screen == screenSetup && !h.a.busy && h.tt.HasText(zh.AuthSetupTitle()) })
+	h.until("initial setup screen", func() bool { return h.a.screen == screenSetup && !h.a.busy && h.tt.HasText(zh.AuthSetupTitle()) })
 
 	fill := func(tok, pw, again string) {
 		t.Helper()
@@ -57,18 +57,18 @@ func TestShikiFirstRunSetup(t *testing.T) {
 	}
 	fill(token, "secret-pass-1", "secret-pass-2")
 	if !h.tt.HasText(zh.AuthPasswordMismatch()) || h.a.password != "" || h.a.password2 != "" || h.a.setupToken != "" {
-		t.Fatal("两遍密码不同时没说明，或没清掉输入")
+		t.Fatal("Mismatched passwords were not explained, or the fields were not cleared")
 	}
 	fill("wrong-token", "secret-pass-1", "secret-pass-1")
-	h.until("令牌不对", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthSetupBadToken()) })
+	h.until("invalid setup token notice", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthSetupBadToken()) })
 	fill(token, "secret-pass-1", "secret-pass-1")
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	if _, err := h.store.Load(); err != nil {
-		t.Fatal("初始化后没存令牌")
+		t.Fatal("No token was saved after setup")
 	}
 	c := client.New(ts.URL, nil)
 	if _, err := c.Login(context.Background(), "管理员甲", "secret-pass-1"); err != nil {
-		t.Fatalf("建好的管理员登不上：%v", err)
+		t.Fatalf("Could not sign in as the newly created administrator: %v", err)
 	}
 }
 
@@ -82,9 +82,9 @@ func TestShikiChangePassword(t *testing.T) {
 	h.connect()
 	h.shikiLogin("读者乙", "reader-pass-1")
 	openSettingsTab(h, tabServer)
-	h.until("账号一节", func() bool { return h.tt.HasText(zh.SettingsChangePassword()) })
+	h.until("Account section", func() bool { return h.tt.HasText(zh.SettingsChangePassword()) })
 	if h.tt.HasText(zh.SettingsUsers()) {
-		t.Error("普通账号不该看到账号管理")
+		t.Error("A regular account should not see user management")
 	}
 	h.click(zh.SettingsChangePasswordAction())
 	h.tt.Frame()
@@ -92,17 +92,17 @@ func TestShikiChangePassword(t *testing.T) {
 	h.typeInto(zh.SettingsNewPassword(), "reader-pass-2")
 	h.typeInto(zh.AuthPasswordAgain(), "reader-pass-2")
 	h.click(zh.SettingsActionSave())
-	h.until("当前密码不对", func() bool { return h.tt.HasText(zh.SettingsCurrentPasswordWrong()) })
+	h.until("incorrect current password notice", func() bool { return h.tt.HasText(zh.SettingsCurrentPasswordWrong()) })
 	if v := h.a.accounts; v.current != "" || v.next != "" || v.again != "" {
-		t.Fatal("发出后没清掉密码")
+		t.Fatal("The password fields were not cleared after submission")
 	}
 	h.typeInto(zh.SettingsCurrentPassword(), "reader-pass-1")
 	h.typeInto(zh.SettingsNewPassword(), "reader-pass-2")
 	h.typeInto(zh.AuthPasswordAgain(), "reader-pass-2")
 	h.click(zh.SettingsActionSave())
-	h.until("回登录页", func() bool { return h.a.screen == screenLogin && h.tt.HasText(zh.AuthPasswordChanged()) })
+	h.until("return to sign-in", func() bool { return h.a.screen == screenLogin && h.tt.HasText(zh.AuthPasswordChanged()) })
 	if _, err := h.store.Load(); err == nil {
-		t.Fatal("旧令牌还留着")
+		t.Fatal("The old token was retained")
 	}
 	act(func() { h.a.username = "" })()
 	h.shikiLogin("读者乙", "reader-pass-2")
@@ -117,15 +117,15 @@ func TestShikiUserManagement(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, tabServer)
-	h.until("账号管理", func() bool { return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(zh.SettingsNewUser()) })
+	h.until("account management", func() bool { return h.tt.HasText(shikitest.AdminName) && h.tt.HasText(zh.SettingsNewUser()) })
 
 	h.a.accounts.newName = "读者丙"
 	h.typeInto(zh.AuthPassword(), "short")
 	h.click(zh.SettingsCreateUser())
-	h.until("密码太短", func() bool { return h.tt.HasText(zh.AuthPasswordTooShort("8")) })
+	h.until("password too short notice", func() bool { return h.tt.HasText(zh.AuthPasswordTooShort("8")) })
 	h.typeInto(zh.AuthPassword(), "reader-pass-1")
 	h.click(zh.SettingsCreateUser())
-	h.until("新账号列出", func() bool { return !h.a.accounts.busy && h.tt.HasText("读者丙") && h.a.accounts.newName == "" })
+	h.until("new account in the list", func() bool { return !h.a.accounts.busy && h.tt.HasText("读者丙") && h.a.accounts.newName == "" })
 	s.Login("读者丙", "reader-pass-1")
 
 	hoverRow(h, "读者丙")
@@ -133,18 +133,18 @@ func TestShikiUserManagement(t *testing.T) {
 	h.tt.Frame()
 	h.typeInto(zh.SettingsNewPasswordFor("读者丙"), "reader-pass-9")
 	h.click(zh.SettingsActionSave())
-	h.until("重置完", func() bool { return !h.a.accounts.busy && h.a.accounts.resetFor == 0 && !h.a.accounts.loading })
+	h.until("reset completion", func() bool { return !h.a.accounts.busy && h.a.accounts.resetFor == 0 && !h.a.accounts.loading })
 	s.Login("读者丙", "reader-pass-9")
 
 	hoverRow(h, "读者丙")
 	h.click(zh.SettingsDeleteUser("读者丙"))
-	h.until("确认删除", func() bool { return h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丙")) })
+	h.until("deletion confirmation", func() bool { return h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丙")) })
 	h.click(zh.SettingsActionDelete())
-	h.until("删掉了", func() bool { return !h.a.accounts.busy && !h.a.accounts.loading && !h.tt.HasText("读者丙") })
+	h.until("item removed", func() bool { return !h.a.accounts.busy && !h.a.accounts.loading && !h.tt.HasText("读者丙") })
 
 	hoverRow(h, shikitest.AdminName)
 	if h.tt.HasText(zh.SettingsResetPassword()) {
-		t.Error("自己那行不该给重置和删除")
+		t.Error("The current user's row should not offer reset or delete")
 	}
 }
 
@@ -152,14 +152,17 @@ func TestShikiUserManagement(t *testing.T) {
 func TestSignedInWithWarningEntersMain(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
 	h.a.signIn(func(ctx context.Context, s backend.Conn) error {
 		if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
 			return err
 		}
 		return signedIn{errors.New("凭据管理器不可用")}
-	}, func(error) catalogError { t.Fatal("不该按失败处理"); return nil })
-	h.until("进主界面并提示", func() bool {
+	}, func(error) catalogError {
+		t.Fatal("The sign-in warning should not be treated as a failure")
+		return nil
+	})
+	h.until("main screen with the sign-in warning", func() bool {
 		return h.a.screen == screenMain && h.tt.HasText(zh.AuthTokenNotSaved("凭据管理器不可用"))
 	})
 }

@@ -63,14 +63,14 @@ func TestBackupDraftValidationFollowsLocale(t *testing.T) {
 		t.Run(tc.key, func(t *testing.T) {
 			h, s := serverSettingsHarness(t)
 			openSettingsTab(h, "backup")
-			h.until("自动备份设置", func() bool { return h.a.settingTexts[tc.key] != nil })
+			h.until("automatic backup settings", func() bool { return h.a.settingTexts[tc.key] != nil })
 			d := h.a.settingTexts[tc.key]
 			act(func() { d.text = "invalid" })()
 			h.tt.Frame()
 			h.click(zh.SettingsActionSave())
 			checkLocaleRoundTrip(h, tc.zhErr, tc.enErr)
 			if d.text != "invalid" || h.lastWrite(s) != nil {
-				t.Error("切换界面语言不应丢弃草稿或提交无效的设置")
+				t.Error("Changing UI language should neither discard the draft nor submit invalid settings")
 			}
 		})
 	}

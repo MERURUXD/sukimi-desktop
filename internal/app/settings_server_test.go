@@ -53,7 +53,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, tabServer)
-	h.until("服务端设置", func() bool {
+	h.until("server settings", func() bool {
 		f := h.a.serverConf
 		return f != nil && f.loaded && h.tt.HasText(zh.SettingsServerDownloadsAtOnce())
 	})
@@ -65,23 +65,23 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	scrollInto(h, zh.SettingsServerDownloadsAtOnce())
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsServerDownloadsAtOnce(), "3"), "5")
 	f := h.a.serverConf
-	h.until("存上同时下载数", func() bool { return !f.saving && f.settings.DownloadsAtOnce == 5 })
+	h.until("concurrent download count saved", func() bool { return !f.saving && f.settings.DownloadsAtOnce == 5 })
 	want := before
 	want.DownloadsAtOnce = 5
 	if got, err := admin.ServerSettings(context.Background()); err != nil || got != want {
-		t.Fatalf("服务端设置 %+v, %v；要 %+v", got, err, want)
+		t.Fatalf("server settings: got %+v, %v; want %+v", got, err, want)
 	}
 
 	scrollInto(h, zh.SettingsServerFakeIP())
 	sw, ok := h.tt.AccessByRole(ui.RoleSwitch, zh.SettingsServerFakeIP())
 	if !ok {
-		t.Fatal("没有 fake-ip 开关")
+		t.Fatal("Missing fake-ip toggle")
 	}
 	h.tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
-	h.until("打开 fake-ip", func() bool { return !f.saving && f.settings.PluginFakeIP })
+	h.until("fake-ip enabled", func() bool { return !f.saving && f.settings.PluginFakeIP })
 	want.PluginFakeIP = true
 	if got, err := admin.ServerSettings(context.Background()); err != nil || got != want {
-		t.Fatalf("打开 fake-ip 后服务端 %+v, %v", got, err)
+		t.Fatalf("server settings after enabling fake-ip: %+v, %v", got, err)
 	}
 
 	d := h.a.draftText("server-image-cache", "1024")
@@ -91,25 +91,25 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	h.click(zh.SettingsActionSave())
 	h.settle()
 	if f.saving || f.saveErr != nil {
-		t.Fatal("填错的数字发给了服务端")
+		t.Fatal("An invalid number was sent to the server")
 	}
 	act(func() { d.text = "32" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("服务端拒掉", func() bool { return !f.saving && !f.loading && f.saveErr != nil })
+	h.until("request rejected by the server", func() bool { return !f.saving && !f.loading && f.saveErr != nil })
 	if f.settings.ImageCacheMiB != 1024 || !h.tt.HasText(f.saveErr(zh)) {
-		t.Fatalf("拒掉后界面是 %d，提示 %q；界面文字 %q", f.settings.ImageCacheMiB, f.saveErr, h.tt.Texts())
+		t.Fatalf("After rejection, the UI showed %d with notice %q; visible text: %q", f.settings.ImageCacheMiB, f.saveErr, h.tt.Texts())
 	}
 	if got, _ := admin.ServerSettings(context.Background()); got != want {
-		t.Fatalf("拒掉后服务端是 %+v", got)
+		t.Fatalf("Unexpected server state after rejection: %+v", got)
 	}
 
 	act(func() { d.text = "2048" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("写失败后重读", func() bool { return !f.saving && !f.loading && f.settings.ImageCacheMiB == 2048 })
+	h.until("settings reloaded after the failed write", func() bool { return !f.saving && !f.loading && f.settings.ImageCacheMiB == 2048 })
 	if f.saveErr == nil || h.tt.HasText(zh.CommonRetry()) {
-		t.Fatalf("写失败的提示 %q；界面文字 %q", f.saveErr, h.tt.Texts())
+		t.Fatalf("write failure notice %q; visible text: %q", f.saveErr, h.tt.Texts())
 	}
 }
 
@@ -122,10 +122,10 @@ func TestShikiServerSettingsForUser(t *testing.T) {
 	h.connect()
 	h.shikiLogin("reader", "reader-pass-1")
 	openSettingsTab(h, tabServer)
-	h.until("读设置", func() bool { f := h.a.serverConf; return f != nil && f.err != nil })
+	h.until("settings loaded", func() bool { f := h.a.serverConf; return f != nil && f.err != nil })
 	h.settle()
 	if !errors.Is(h.a.serverConf.err, backend.ErrForbidden) || !h.tt.HasText(zh.SettingsSharedReadOnly()) ||
 		h.tt.HasText(zh.SettingsServerDownloadsAtOnce()) || h.tt.HasText(zh.CommonRetry()) {
-		t.Fatalf("普通用户看到 %v；界面文字 %q", h.a.serverConf.err, h.tt.Texts())
+		t.Fatalf("Regular user saw %v; visible text: %q", h.a.serverConf.err, h.tt.Texts())
 	}
 }

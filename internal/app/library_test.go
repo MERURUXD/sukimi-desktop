@@ -20,7 +20,7 @@ func TestNaturalCompare(t *testing.T) {
 	slices.SortFunc(got, naturalCompare)
 	want := []string{"a", "B", "第 1 话", "第 2 话", "第 02 话x", "第 10 话"}
 	if !slices.Equal(got, want) {
-		t.Errorf("排出来 %q，应为 %q", got, want)
+		t.Errorf("Sorted order = %q, want %q", got, want)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestShelfSortsMissingValuesLast(t *testing.T) {
 			want = []string{"早", "晚", "也没读过", "没读过"}
 		}
 		if !slices.Equal(got, want) {
-			t.Errorf("desc=%v 排出来 %q，应为 %q（没读过的排最后，同值按书名）", desc, got, want)
+			t.Errorf("desc=%v: sorted order = %q, want %q (unread works last, ties by title)", desc, got, want)
 		}
 	}
 }
@@ -66,7 +66,7 @@ func TestShelfFilters(t *testing.T) {
 	for _, tc := range cases {
 		tc.s.sort = "title"
 		if got := titles(tc.s.apply(all, 0)); !slices.Equal(got, tc.want) {
-			t.Errorf("%s：得到 %q，应为 %q", tc.name, got, tc.want)
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -85,10 +85,10 @@ func TestParseSort(t *testing.T) {
 	}
 	for _, c := range cases {
 		if k, d := parseSort(c.in); k != c.key || d != c.desc {
-			t.Errorf("parseSort(%q) = %q %v，应为 %q %v", c.in, k, d, c.key, c.desc)
+			t.Errorf("parseSort(%q) = %q %v, want %q %v", c.in, k, d, c.key, c.desc)
 		}
 		if k, d := parseSort(formatSort(c.key, c.desc)); k != c.key || d != c.desc {
-			t.Errorf("%q %v 存了再读回来变了", c.key, c.desc)
+			t.Errorf("%q %v changed after save and reload", c.key, c.desc)
 		}
 	}
 }

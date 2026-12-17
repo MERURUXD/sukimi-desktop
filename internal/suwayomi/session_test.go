@@ -57,7 +57,7 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	if _, err := Probe(t.Context(), srv.URL); !errors.Is(err, backend.ErrResponseTooLarge) {
-		t.Fatalf("超大响应应报 ErrResponseTooLarge，得到 %v", err)
+		t.Fatalf("An oversized response should return ErrResponseTooLarge, got %v", err)
 	}
 }
 
@@ -76,10 +76,10 @@ func TestRestoreServerErrorKeepsCauseWithoutExposingResponse(t *testing.T) {
 	var response *backend.AuthResponseError
 	var cause *graphql.HTTPError
 	if !errors.As(err, &response) || response.StatusCode != http.StatusBadGateway || !errors.As(err, &cause) {
-		t.Fatal("续期失败没有保留安全状态及原始原因")
+		t.Fatal("The refresh failure did not preserve the security state and original cause")
 	}
 	if strings.Contains(err.Error(), private) {
-		t.Fatal("续期错误显示了原始响应")
+		t.Fatal("The refresh error exposed the raw response")
 	}
 }
 
@@ -88,14 +88,14 @@ func TestLoginKeepsOnlyRefreshToken(t *testing.T) {
 	s, store, _ := loggedIn(t, f)
 	saved, _ := store.Load()
 	if saved != f.RefreshToken() || strings.Contains(saved, apitest.Password) {
-		t.Errorf("本机保存了 %q，应只存续期令牌", saved)
+		t.Errorf("Stored %q locally; only the refresh token should be saved", saved)
 	}
 	r, err := Library(context.Background(), s)
 	if err != nil || len(r.Mangas.Nodes) != 3 {
-		t.Fatalf("登录后查书库：%v", err)
+		t.Fatalf("Query library after sign-in: %v", err)
 	}
 	if !strings.HasPrefix(f.LastAuth(), "Bearer ") {
-		t.Errorf("请求头 Authorization = %q", f.LastAuth())
+		t.Errorf("Authorization header = %q", f.LastAuth())
 	}
 }
 
@@ -105,10 +105,10 @@ func TestBadLogin(t *testing.T) {
 	store := &backend.MemoryTokens{}
 	err := NewSession(srv.URL, backend.AuthLogin, store, nil).Login(context.Background(), apitest.Username, "wrong")
 	if !errors.Is(err, backend.ErrBadLogin) {
-		t.Errorf("密码错时返回 %v", err)
+		t.Errorf("Unexpected result with the wrong password: %v", err)
 	}
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
-		t.Error("登录失败也保存了令牌")
+		t.Error("A token was persisted despite failed sign-in")
 	}
 }
 
@@ -118,10 +118,10 @@ func TestSimpleLoginUnsupported(t *testing.T) {
 	store := &backend.MemoryTokens{}
 	err := NewSession(srv.URL, backend.AuthLogin, store, nil).Login(context.Background(), apitest.Username, apitest.Password)
 	if !errors.Is(err, backend.ErrUnsupportedAuth) {
-		t.Errorf("SIMPLE_LOGIN 服务端登录返回 %v", err)
+		t.Errorf("Unexpected sign-in result for a SIMPLE_LOGIN server: %v", err)
 	}
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
-		t.Error("不支持的登录方式留下了令牌")
+		t.Error("An unsupported sign-in method left a token behind")
 	}
 }
 
@@ -131,13 +131,13 @@ func TestExpiredTokenRetriesOnce(t *testing.T) {
 	f.ExpireAll()
 	r, err := Library(context.Background(), s)
 	if err != nil {
-		t.Fatalf("令牌过期后请求失败：%v", err)
+		t.Fatalf("Request failed after token expiry: %v", err)
 	}
 	if len(r.Mangas.Nodes) != 3 || len(r.Categories.Nodes) != 3 {
-		t.Fatal("续期重试后没有填回查询结果")
+		t.Fatal("The retry after refresh did not populate the query result")
 	}
 	if n := f.Refreshes(); n != 1 {
-		t.Errorf("续期了 %d 次", n)
+		t.Errorf("Unexpected number of refreshes: %d", n)
 	}
 }
 
@@ -148,7 +148,7 @@ func TestRenewsBeforeExpiry(t *testing.T) {
 	s.now = func() time.Time { return time.Now().Add(f.TTL - 30*time.Second) }
 	second, err := s.AccessToken(context.Background())
 	if err != nil || second == first || f.Refreshes() != 1 {
-		t.Errorf("快过期时没有提前续期：%v，续期 %d 次", err, f.Refreshes())
+		t.Errorf("The token was not refreshed ahead of expiry: %v, %d refreshes", err, f.Refreshes())
 	}
 }
 
@@ -168,7 +168,7 @@ func TestConcurrentCallersShareOneRefresh(t *testing.T) {
 	}
 	wg.Wait()
 	if n := f.Refreshes(); n != 1 {
-		t.Errorf("10 个并发请求续期了 %d 次", n)
+		t.Errorf("Ten concurrent requests performed %d refreshes", n)
 	}
 }
 
@@ -185,10 +185,10 @@ func TestRevokedRefreshSignsOut(t *testing.T) {
 	f.ExpireAll()
 	_, err := Library(context.Background(), s)
 	if !errors.Is(err, backend.ErrNoToken) || !signedOut.Load() {
-		t.Errorf("续期令牌失效：%v，提示重新登录 %v", err, signedOut.Load())
+		t.Errorf("Unexpected revoked refresh token result: %v, sign-in prompt %v", err, signedOut.Load())
 	}
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
-		t.Error("失效的续期令牌没有删掉")
+		t.Error("The revoked refresh token was not removed")
 	}
 }
 
@@ -200,10 +200,10 @@ func TestServerDownKeepsLogin(t *testing.T) {
 	srv.Close()
 	s.Reject(must(s.AccessToken(context.Background())))
 	if _, err := s.AccessToken(context.Background()); err == nil || errors.Is(err, backend.ErrNoToken) {
-		t.Errorf("服务端停机时返回 %v，应是网络错误", err)
+		t.Errorf("A stopped server returned %v, want a network error", err)
 	}
 	if _, err := store.Load(); err != nil {
-		t.Error("服务端停机就删掉了登录令牌")
+		t.Error("Server downtime caused the sign-in token to be removed")
 	}
 }
 
@@ -214,7 +214,7 @@ func TestRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := NewSession(url, backend.AuthLogin, &backend.MemoryTokens{}, nil).AccessToken(context.Background()); !errors.Is(err, backend.ErrNoToken) {
-		t.Errorf("没有保存令牌时返回 %v", err)
+		t.Errorf("Unexpected result without a saved token: %v", err)
 	}
 }
 
@@ -224,13 +224,13 @@ func TestFetchCover(t *testing.T) {
 	f.ExpireAll()
 	b, err := s.Fetch(context.Background(), "/api/v1/manga/1/thumbnail")
 	if err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
-		t.Errorf("令牌过期后取封面：%v", err)
+		t.Errorf("Fetch cover after token expiry: %v", err)
 	}
 
 	none := httptest.NewServer(apitest.New("NONE"))
 	defer none.Close()
 	if _, err := NewSession(none.URL, backend.AuthNone, &backend.MemoryTokens{}, nil).Fetch(context.Background(), "/api/v1/manga/1/thumbnail"); err != nil {
-		t.Errorf("无登录服务端取封面：%v", err)
+		t.Errorf("Fetch cover from a server without sign-in: %v", err)
 	}
 }
 
@@ -251,7 +251,7 @@ func TestSessionDoesNotSendCredentialsAcrossRedirect(t *testing.T) {
 		ServerAddress: "https://sync.example.test", Username: "demo", Password: "fictional-ko-credential",
 	})
 	if n := received.Load(); n != 0 || err == nil {
-		t.Fatalf("跨来源的假服务收到 %d 个请求，应为 0；请求是否失败：%v", n, err != nil)
+		t.Fatalf("Cross-origin fake server received %d requests, want 0; request failed=%v", n, err != nil)
 	}
 }
 
@@ -264,7 +264,7 @@ func TestSessionDoesNotSendOldWriteAfterReloginDuringRefresh(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
-		t.Fatal("假服务登录失败")
+		t.Fatal("Sign-in to the fake server failed")
 	}
 	s.Reject(must(s.AccessToken(ctx)))
 	result := make(chan error, 1)
@@ -274,16 +274,16 @@ func TestSessionDoesNotSendOldWriteAfterReloginDuringRefresh(t *testing.T) {
 	}()
 	awaitFakeRequest(t, ctx, started)
 	if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
-		t.Fatal("假服务重新登录失败")
+		t.Fatal("Signing in again to the fake server failed")
 	}
 	unblock()
 	select {
 	case err := <-result:
 		if n := writes.Load(); n != 0 || !errors.Is(err, backend.ErrNoToken) {
-			t.Fatalf("重新登录后旧写操作发出 %d 次，应为 0；是否返回会话失效：%v", n, errors.Is(err, backend.ErrNoToken))
+			t.Fatalf("After signing in again, the old write was sent %d times, want 0; returned session-expired error=%v", n, errors.Is(err, backend.ErrNoToken))
 		}
 	case <-ctx.Done():
-		t.Fatal("旧写操作没有结束")
+		t.Fatal("The old write did not finish")
 	}
 }
 
@@ -302,13 +302,13 @@ func TestSessionDoesNotRestoreLoginAfterSignOut(t *testing.T) {
 	select {
 	case err := <-result:
 		if !errors.Is(err, backend.ErrNoToken) {
-			t.Error("退出后迟到的登录结果应被丢弃")
+			t.Error("A sign-in result that arrives after sign-out should be discarded")
 		}
 	case <-ctx.Done():
-		t.Fatal("登录请求没有结束")
+		t.Fatal("The sign-in request did not finish")
 	}
 	if _, err := s.AccessToken(ctx); !errors.Is(err, backend.ErrNoToken) {
-		t.Error("退出后迟到的响应重新建立了登录会话")
+		t.Error("A late response restored the session after sign-out")
 	}
 }
 
@@ -350,11 +350,11 @@ func TestSessionDoesNotReplayPartiallyAppliedMutation(t *testing.T) {
 			defer server.Close()
 			s := NewSession(server.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 			if err := s.Login(t.Context(), apitest.Username, apitest.Password); err != nil {
-				t.Fatal("假服务登录失败")
+				t.Fatal("Sign-in to the fake server failed")
 			}
 			err := tc.write(t.Context(), s)
 			if n := writes.Load(); n != 1 || err == nil {
-				t.Fatalf("部分成功后写操作发出 %d 次，应为 1；请求是否失败：%v", n, err != nil)
+				t.Fatalf("A partly applied mutation was sent %d times, want 1; request failed=%v", n, err != nil)
 			}
 		})
 	}
@@ -396,7 +396,7 @@ func awaitFakeRequest(t *testing.T, ctx context.Context, started <-chan struct{}
 	select {
 	case <-started:
 	case <-ctx.Done():
-		t.Fatal("假服务未收到预期请求")
+		t.Fatal("The fake server did not receive the expected request")
 	}
 }
 
@@ -415,7 +415,7 @@ func (*clearFails) Clear() error { return errors.New("拒绝访问") }
 func TestSignOutReportsTokenClearFailure(t *testing.T) {
 	s := NewSession("https://example.invalid", backend.AuthLogin, &clearFails{}, nil)
 	if err := s.SignOut(); err == nil {
-		t.Fatal("令牌删不掉时 SignOut 应报错")
+		t.Fatal("SignOut should report an error when the token cannot be removed")
 	}
 }
 
@@ -434,10 +434,10 @@ func TestOversizeErrorResponseKeepsStatusAndCause(t *testing.T) {
 	c := gqlClient(srv.URL, bearer{c: srv.Client()})
 	err := c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
 	if !errors.Is(err, backend.ErrResponseTooLarge) || !isUnauthorized(err) {
-		t.Fatalf("过大的 401 回复应既是 ErrResponseTooLarge 又认作鉴权失效，得到 %v", err)
+		t.Fatalf("An oversized 401 response should both match ErrResponseTooLarge and indicate authentication expired, got %v", err)
 	}
 	if strings.Contains(err.Error(), "aaaa") {
-		t.Fatal("错误里带出了回复正文")
+		t.Fatal("The error exposed the response body")
 	}
 }
 
@@ -468,7 +468,7 @@ func TestFetchRefreshesOnUnauthorizedHeadersWithStalledBody(t *testing.T) {
 	defer cancel()
 	b, err := s.Fetch(ctx, "/api/v1/manga/1/thumbnail")
 	if err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
-		t.Fatalf("401 的正文卡住时应凭响应头续期后取到封面：%v", err)
+		t.Fatalf("When a 401 body stalls, the client should refresh from the response headers and fetch the cover: %v", err)
 	}
 }
 
@@ -490,17 +490,17 @@ func TestGraphQLErrorResponseNotReplayed(t *testing.T) {
 		res, err := graphQLDoer{bearer{c: srv.Client()}}.Do(req)
 		if res != nil {
 			_ = res.Body.Close()
-			t.Fatalf("%q：出错回复又交回给 genqlient 读", tc.body)
+			t.Fatalf("%q: handed the error response back to genqlient to read", tc.body)
 		}
 		var h *graphql.HTTPError
 		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError ||
 			len(h.Response.Errors) != 1 || h.Response.Errors[0].Message != tc.msg {
-			t.Fatalf("%q：应报状态码 500、消息 %q 的 HTTPError，得到 %#v", tc.body, tc.msg, err)
+			t.Fatalf("%q: expected HTTPError with status 500 and message %q, got %#v", tc.body, tc.msg, err)
 		}
 		c := gqlClient(srv.URL, bearer{c: srv.Client()})
 		err = c.MakeRequest(t.Context(), &graphql.Request{Query: "{ aboutServer { name } }"}, &graphql.Response{})
 		if !errors.As(err, &h) || h.StatusCode != http.StatusInternalServerError || h.Response.Errors[0].Message != tc.msg {
-			t.Fatalf("%q：经 genqlient 应原样报 HTTPError，得到 %v", tc.body, err)
+			t.Fatalf("%q: genqlient should return HTTPError unchanged, got %v", tc.body, err)
 		}
 		srv.Close()
 	}
@@ -522,9 +522,9 @@ func TestLoginOversizeErrorResponseNotWrappedAsAuthError(t *testing.T) {
 	err := s.Login(t.Context(), apitest.Username, apitest.Password)
 	var auth *backend.AuthResponseError
 	if errors.As(err, &auth) {
-		t.Fatalf("过大的出错回复被包成了鉴权回复错误：%v", err)
+		t.Fatalf("An oversized error response was wrapped as an authentication response error: %v", err)
 	}
 	if !errors.Is(err, backend.ErrResponseTooLarge) || !isHTTPStatus(err, http.StatusBadGateway) {
-		t.Fatalf("应既是 ErrResponseTooLarge 又留着状态码 502，得到 %v", err)
+		t.Fatalf("Expected ErrResponseTooLarge with HTTP status 502 still available, got %v", err)
 	}
 }

@@ -85,14 +85,14 @@ func TestExtensionInstallLocaleRoundTrip(t *testing.T) {
 	extensionDone(h)
 	checkLocaleRoundTrip(h, "扩展安装完成", "Extensions installed")
 	if got := h.fake.Requests("ChangeExtension"); got != 1 || !h.tt.HasExactText("星砂漫画") {
-		t.Errorf("切换语言不应改写扩展名或重复安装，实际安装请求 %d 次", got)
+		t.Errorf("Changing languages should not alter the extension name or reinstall it; got %d install requests", got)
 	}
 }
 
 func TestCategoryChangeFailureLocaleRoundTrip(t *testing.T) {
 	h := libraryUIHarness(t)
 	openSettingsTab(h, "library")
-	h.until("分类列表", func() bool { return h.tt.HasText("在追") })
+	h.until("category list", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
 	h.click(zh.SettingsCheckCategoryUpdates("在追"))
 	// GraphQL 返回的错误详情是服务端数据，只翻译应用自己的提示。
@@ -101,6 +101,6 @@ func TestCategoryChangeFailureLocaleRoundTrip(t *testing.T) {
 		"修改更新规则分类未确认完成："+detail+"；请核对后重试",
 		"Update rules category change was not confirmed: "+detail+". Check the result, then retry.")
 	if got := h.fake.Requests("UpdateCategory"); got != 1 {
-		t.Errorf("切换语言不应重试分类写入，实际请求 %d 次", got)
+		t.Errorf("Changing languages should not retry the category write; got %d requests", got)
 	}
 }

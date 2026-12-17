@@ -83,7 +83,7 @@ func (h *coverActionHarness) workResult(t *testing.T) func() {
 	case apply := <-h.pending:
 		return apply
 	case <-time.After(5 * time.Second):
-		t.Fatal("封面操作没有结束")
+		t.Fatal("Cover operation did not finish")
 		return nil
 	}
 }
@@ -123,7 +123,7 @@ func coverTestImage(t *testing.T, format string) []byte {
 	case "bmp":
 		err = bmp.Encode(&out, img)
 	default:
-		t.Fatalf("未知测试图片格式 %q", format)
+		t.Fatalf("Unknown test image format %q", format)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestCoverActionsSaveSelectedPathAndFormat(t *testing.T) {
 			selected := filepath.Join(dir, "用户选定"+ext)
 			h.a.saveDialog = func(opts mygo.SaveDialogOptions) (string, error) {
 				if opts.DefaultPath != "封面-虚构作品.png" || opts.Title == "" || len(opts.Filters) != 2 {
-					t.Errorf("保存对话框没有建议的文件名或格式 %v", opts)
+					t.Errorf("Save dialog is missing the suggested filename or format: %v", opts)
 				}
 				return selected, nil
 			}
@@ -155,14 +155,14 @@ func TestCoverActionsSaveSelectedPathAndFormat(t *testing.T) {
 				wantFormat = "png"
 			}
 			if err != nil || format != wantFormat || img.Bounds() != image.Rect(0, 0, 3, 4) {
-				t.Fatalf("保存结果不是完整的 %s 图片，格式 %q，错误 %v", wantFormat, format, err)
+				t.Fatalf("Saved file is not a complete %s image: format %q, error %v", wantFormat, format, err)
 			}
 			if !h.tt.HasText(zh.LibraryCoverSaved()) || h.notices != 1 {
-				t.Fatalf("没有显示保存成功 %q，提示次数 %d", h.message, h.notices)
+				t.Fatalf("Save success notice %q was not shown; got %d notices", h.message, h.notices)
 			}
 			files, err := os.ReadDir(dir)
 			if err != nil || len(files) != 1 || files[0].Name() != filepath.Base(selected) {
-				t.Fatalf("写入了用户选定路径之外的文件 %v，错误 %v", files, err)
+				t.Fatalf("Wrote files outside the user-selected path: %v, error %v", files, err)
 			}
 		})
 	}
@@ -179,7 +179,7 @@ func TestCoverActionsCancelSaveDoesNotFetchOrWrite(t *testing.T) {
 	h.click(t, "保存封面")
 	h.complete(t)
 	if fetches.Load() != 0 || h.notices != 0 {
-		t.Fatalf("取消后还下载或弹提示，下载 %d 次，提示 %q", fetches.Load(), h.message)
+		t.Fatalf("Canceling still downloaded the cover or showed a notice: %d downloads, notices %q", fetches.Load(), h.message)
 	}
 }
 
@@ -202,16 +202,16 @@ func TestCoverActionsWaitsForSaveSelection(t *testing.T) {
 	select {
 	case <-opened:
 	case <-time.After(5 * time.Second):
-		t.Fatal("没有打开保存对话框")
+		t.Fatal("Save dialog did not open")
 	}
 	h.tt.Frame()
 	if _, err := os.Stat(selected); !errors.Is(err, os.ErrNotExist) || fetches.Load() != 0 {
-		t.Fatal("用户选择之前已经下载或写了文件")
+		t.Fatal("The image was downloaded or written before the user selected a path")
 	}
 	selectedPath <- selected
 	h.complete(t)
 	if _, err := os.Stat(selected); err != nil || !h.tt.HasText(zh.LibraryCoverSaved()) {
-		t.Fatalf("用户选择后没有保存，错误 %v，提示 %q", err, h.message)
+		t.Fatalf("The file was not saved after the user selected a path: error %v, notices %q", err, h.message)
 	}
 }
 
@@ -240,10 +240,10 @@ func TestCoverActionsSaveFailuresPreserveExistingFile(t *testing.T) {
 			h.complete(t)
 			data, err := os.ReadFile(selected)
 			if err != nil || string(data) != "原来的内容" {
-				t.Fatalf("失败操作改写了已有文件 %q，错误 %v", data, err)
+				t.Fatalf("A failed operation overwrote an existing file: %q, error %v", data, err)
 			}
 			if !strings.Contains(h.message, tc.message) || strings.Contains(h.message, "内部请求信息") {
-				t.Fatalf("失败提示 %q，应包含 %q", h.message, tc.message)
+				t.Fatalf("Failure notice %q should contain %q", h.message, tc.message)
 			}
 		})
 	}
@@ -259,7 +259,7 @@ func TestCoverActionsWriteFailure(t *testing.T) {
 	h.click(t, "保存封面")
 	h.complete(t)
 	if !strings.Contains(h.message, zh.LibraryCoverSaveFailed()) {
-		t.Fatalf("没有提示文件写入失败 %q", h.message)
+		t.Fatalf("File write failure was not reported: %q", h.message)
 	}
 }
 
@@ -272,7 +272,7 @@ func TestCoverActionsCopyImageRepresentations(t *testing.T) {
 			h.a.fetch = func(ctx context.Context, path string) ([]byte, error) {
 				fetches.Add(1)
 				if path != "/cover" {
-					t.Errorf("没有重新下载原始封面 %q", path)
+					t.Errorf("Original cover was not fetched again: %q", path)
 				}
 				return fetch(ctx, path)
 			}
@@ -280,13 +280,13 @@ func TestCoverActionsCopyImageRepresentations(t *testing.T) {
 			h.click(t, "复制图片")
 			apply := h.workResult(t)
 			if h.tt.Clipboard() != "原来的文字" {
-				t.Fatal("后台任务直接写了剪贴板")
+				t.Fatal("Background job wrote directly to the clipboard")
 			}
 			apply()
 			h.tt.Frame()
 			data := h.tt.ClipboardData()
 			if !slices.Equal(data.Formats(), []transfer.Format{transfer.PNG}) {
-				t.Fatalf("剪贴板不是单独的图片表示 %v", data.Formats())
+				t.Fatalf("Clipboard does not contain just an image representation: %v", data.Formats())
 			}
 			encoded, err := data.Read(transfer.PNG)
 			if err != nil {
@@ -294,18 +294,18 @@ func TestCoverActionsCopyImageRepresentations(t *testing.T) {
 			}
 			img, err := png.Decode(bytes.NewReader(encoded))
 			if err != nil || img.Bounds() != image.Rect(0, 0, 3, 4) {
-				t.Fatalf("复制的图片无法还原原始尺寸，错误 %v", err)
+				t.Fatalf("Copied image did not retain its original dimensions: error %v", err)
 			}
 			r, g, b, alpha := img.At(1, 1).RGBA()
 			if r <= g || g <= b || alpha != 0xffff {
-				t.Fatalf("复制后丢失图片内容 %d %d %d %d", r, g, b, alpha)
+				t.Fatalf("Copying lost image content: %d %d %d %d", r, g, b, alpha)
 			}
 			if h.tt.Clipboard() != "" || !h.tt.HasText(zh.LibraryCopiedImage()) {
-				t.Fatalf("复制了文字或没有成功提示 %q", h.message)
+				t.Fatalf("Copied text or failed to show a success notice: %q", h.message)
 			}
 			h.tt.Advance(time.Second)
 			if fetches.Load() != 1 || h.notices != 1 {
-				t.Fatal("重建界面重复执行了复制操作")
+				t.Fatal("Rebuilding the UI repeated the copy operation")
 			}
 		})
 	}
@@ -317,7 +317,7 @@ func TestCoverActionsCopyFailurePreservesClipboard(t *testing.T) {
 	h.click(t, "复制图片")
 	h.complete(t)
 	if h.tt.Clipboard() != "保留原内容" || !strings.Contains(h.message, zh.LibraryCoverDecodeFailed()) {
-		t.Fatalf("复制失败后剪贴板或提示不对 %q，%q", h.tt.Clipboard(), h.message)
+		t.Fatalf("Unexpected clipboard or notice after a failed copy: %q, %q", h.tt.Clipboard(), h.message)
 	}
 }
 
@@ -335,7 +335,7 @@ func TestCoverActionsMissingCoverOrSession(t *testing.T) {
 			h.a.copy(h.ui, tc.path)
 			h.complete(t)
 			if !strings.Contains(h.message, tc.message) {
-				t.Fatalf("提示 %q，应包含 %q", h.message, tc.message)
+				t.Fatalf("Notice %q should contain %q", h.message, tc.message)
 			}
 		})
 	}
@@ -347,13 +347,13 @@ func TestCoverActionsUseSelectedLanguage(t *testing.T) {
 	h.a.fetch = nil
 	en := locales.In("en")
 	if _, err := h.a.load("/cover"); err == nil || errorDetail(en, err) != "Connect to the server before loading covers." {
-		t.Fatalf("英文封面错误为 %v", err)
+		t.Fatalf("English cover error: %v", err)
 	}
 	if _, err := h.a.load(""); err == nil || errorDetail(en, err) != "This manga has no usable cover." {
-		t.Fatalf("英文缺图错误为 %v", err)
+		t.Fatalf("English missing-image error: %v", err)
 	}
 	if got := coverFileNameIn(locales.In("en"), "Moon Rabbit"); got != "Cover-Moon Rabbit.png" {
-		t.Fatalf("英文封面文件名为 %q", got)
+		t.Fatalf("English cover filename: %q", got)
 	}
 }
 
@@ -374,13 +374,13 @@ func TestCoverActionsFetchDoesNotBlockUI(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("后台下载没有开始")
+		t.Fatal("Background download did not start")
 	}
 	h.tt.Frame()
 	h.cancel()
 	h.complete(t)
 	if h.notices != 0 || len(h.tt.ClipboardData().Items()) != 0 {
-		t.Fatal("取消中的任务还返回了提示或剪贴板数据")
+		t.Fatal("A canceled job returned notices or clipboard data")
 	}
 }
 
@@ -412,14 +412,14 @@ func TestCoverActionsCancelledSessionDoesNotWrite(t *testing.T) {
 				h.cancel()
 				apply()
 				if h.tt.Clipboard() != "原来的文字" {
-					t.Fatal("旧会话的晚到结果改写了剪贴板")
+					t.Fatal("A late result from the old session changed the clipboard")
 				}
 			} else {
 				h.click(t, "保存封面")
 				h.complete(t)
 			}
 			if _, err := os.Stat(selected); !errors.Is(err, os.ErrNotExist) || h.notices != 0 {
-				t.Fatalf("取消后仍有文件或提示，文件错误 %v，提示 %q", err, h.message)
+				t.Fatalf("A file or notice remained after cancellation: file error %v, notices %q", err, h.message)
 			}
 		})
 	}
@@ -430,11 +430,11 @@ func TestCoverFileNameIsWindowsSafe(t *testing.T) {
 		name := coverFileName(title)
 		if filepath.Base(name) != name || strings.ContainsAny(name, `<>:"/\|?*`+"\x00\r\n") ||
 			!strings.HasSuffix(name, ".png") || len([]rune(name)) > 87 {
-			t.Errorf("不安全或过长的建议文件名 %q", name)
+			t.Errorf("Suggested filename is unsafe or too long: %q", name)
 		}
 		stem, _, _ := strings.Cut(name, ".")
 		if slices.Contains([]string{"CON", "AUX", "PRN", "NUL", "COM1", "LPT1"}, strings.ToUpper(stem)) {
-			t.Errorf("建议文件名用了 Windows 保留名称 %q", name)
+			t.Errorf("Suggested filename uses a reserved Windows name: %q", name)
 		}
 	}
 }
@@ -447,11 +447,11 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 	tt.Frame()
 	for _, raw := range []string{"https://example.invalid/作品?id=7#top", "http://example.invalid:8080/manga/2", "HTTPS://example.invalid/"} {
 		if err := openMangaURL(raw, open); err != nil {
-			t.Fatalf("拒绝合法网页 %q，错误 %v", raw, err)
+			t.Fatalf("Rejected valid URL %q: %v", raw, err)
 		}
 	}
 	if len(tt.OpenedURLs()) != 3 {
-		t.Fatalf("没有交给浏览器 %v", tt.OpenedURLs())
+		t.Fatalf("URL was not handed to the browser: %v", tt.OpenedURLs())
 	}
 	for _, raw := range []string{
 		"", " \t ", "/manga/1", "//example.invalid/1", "file:///C:/test.exe", `C:\test.exe`, `\\host\test.exe`,
@@ -461,11 +461,11 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 		"https://example.invalid/\x00", `https://example.invalid\test`, "https://name:password@example.invalid/",
 	} {
 		if err := openMangaURL(raw, open); err == nil {
-			t.Errorf("放行了无效地址 %q", raw)
+			t.Errorf("Invalid URL was accepted: %q", raw)
 		}
 	}
 	if len(tt.OpenedURLs()) != 3 {
-		t.Fatalf("不安全地址交给了浏览器 %v", tt.OpenedURLs())
+		t.Fatalf("Unsafe URL was handed to the browser: %v", tt.OpenedURLs())
 	}
 }
 
@@ -476,33 +476,33 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 	for _, title := range []string{"NUL.虚构", "con .作品", "Aux", "COM1.x", "lpt9", "COM¹.x", "CONIN$"} {
 		name := safeFileName(m.ReaderSaveName(title, "第1话", 1), "页面") + ".png"
 		if isWindowsDevice(name) {
-			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+			t.Errorf("Suggested filename %q is a Windows device name", name)
 		}
 		if name := safeFileName(title, "页面") + ".png"; isWindowsDevice(name) {
-			t.Errorf("建议文件名 %q 在 Windows 上是设备名", name)
+			t.Errorf("Suggested filename %q is a Windows device name", name)
 		}
 	}
 	// 封面名按接上前缀后的整个名字认设备名：“Cover-NUL.png”能存，不该和 _NUL 的封面撞成同一个名字
 	en := locales.In("en")
 	for title, want := range map[string]string{"NUL": "Cover-NUL.png", "_NUL": "Cover-_NUL.png"} {
 		if got := coverFileNameIn(en, title); got != want {
-			t.Errorf("%q 的封面建议名 = %q，应为 %q", title, got, want)
+			t.Errorf("Suggested cover filename for %q = %q, want %q", title, got, want)
 		}
 	}
 	for _, title := range []string{"NUL", "con .作品", "COM¹"} {
 		if name := coverFileNameIn(m, title); isWindowsDevice(name) || strings.HasPrefix(name, "_") {
-			t.Errorf("封面建议名 %q 不该是设备名，也不必加下划线", name)
+			t.Errorf("Suggested cover filename %q is not a device name and should not need an underscore", name)
 		}
 	}
 	for _, ok := range []string{"CONSOLE.png", "COM10.png", "NULL 第1页.png", "作品 CON.png"} {
 		if isWindowsDevice(ok) {
-			t.Errorf("%q 不是设备名，却被当成了", ok)
+			t.Errorf("%q was incorrectly treated as a device name", ok)
 		}
 	}
 	for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
 		for _, name := range []string{coverFileName(title), safeFileName(title, "页面") + ".avif"} {
 			if len(name) > 255 || !utf8.ValidString(name) {
-				t.Errorf("建议文件名 %d 字节，超过 macOS 的 255 字节上限或截断了半个字：%q", len(name), name)
+				t.Errorf("Suggested filename has %d bytes and exceeds the macOS limit of 255 bytes or truncates a character: %q", len(name), name)
 			}
 		}
 	}
@@ -513,16 +513,16 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 		emoji := strings.Repeat("😀", 60)
 		a, b := coverFileNameIn(lm, emoji+"A"), coverFileNameIn(lm, emoji+"B")
 		if a == b || len(a) > 255 || len(b) > 255 {
-			t.Errorf("%s：只在末尾不同的两个书名得到 %q 与 %q（%d、%d 字节）", loc, a, b, len(a), len(b))
+			t.Errorf("%s: two titles differing only at the end yielded %q and %q (%d and %d bytes)", loc, a, b, len(a), len(b))
 		}
 		for _, title := range []string{strings.Repeat("😀", 100), strings.Repeat("漫", 70) + strings.Repeat("😀", 20)} {
 			if name := coverFileNameIn(lm, title); len(name) > 255 || !utf8.ValidString(name) || !strings.HasSuffix(name, ".png") {
-				t.Errorf("%s：封面建议名 %d 字节，超过上限、截断了半个字或丢了扩展名：%q", loc, len(name), name)
+				t.Errorf("%s: suggested cover filename has %d bytes and exceeds the limit, truncates a character, or lost its extension: %q", loc, len(name), name)
 			}
 		}
 	}
 	if got := safeFileName(strings.Repeat("漫", 80), ""); got != strings.Repeat("漫", 80) {
-		t.Errorf("80 个汉字不该再截短，得到 %d 字", len([]rune(got)))
+		t.Errorf("A title of 80 Chinese characters should not be shortened further; got %d characters", len([]rune(got)))
 	}
 }
 
@@ -545,16 +545,16 @@ func TestSavePageNameKeepsPageNumber(t *testing.T) {
 		one := safeFileName(savePageName(zh, title, "1", 1), "x")
 		two := safeFileName(savePageName(zh, title, "1", 2), "x")
 		if one == two {
-			t.Fatalf("两页的建议名一样：%q", one)
+			t.Fatalf("The suggested filenames for the two pages are identical: %q", one)
 		}
 		for i, name := range []string{one, two} {
 			if !strings.HasSuffix(name, zh.ReaderSaveName("", "", i+1)[2:]) || len(name)+len(".png") > 255 {
-				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+				t.Fatalf("Suggested filename lost the page number or exceeded the byte limit (%d bytes): %q", len(name), name)
 			}
 		}
 	}
 	if got := savePageName(zh, "短书名", "第1话", 3); got != zh.ReaderSaveName("短书名", "第1话", 3) {
-		t.Fatalf("不长的名字不该截：%q", got)
+		t.Fatalf("A short filename should not be truncated: %q", got)
 	}
 }
 
@@ -565,11 +565,11 @@ func TestSavePageNameKeepsTitleWithLongChapter(t *testing.T) {
 		a := safeFileName(savePageName(m, "A", chapter, 1), "x")
 		b := safeFileName(savePageName(m, "B", chapter, 1), "x")
 		if a == b || !strings.HasPrefix(a, "A ") || !strings.HasPrefix(b, "B ") {
-			t.Fatalf("两部漫画第 1 页的建议名应各带书名：%q / %q", a, b)
+			t.Fatalf("The suggested filenames for page 1 of two manga should include their respective titles: %q / %q", a, b)
 		}
 		for _, name := range []string{a, b} {
 			if !strings.HasSuffix(name, m.ReaderSaveName("", "", 1)[2:]) || len(name)+len(".png") > 255 {
-				t.Fatalf("建议名没留住页码或超了字节上限（%d 字节）：%q", len(name), name)
+				t.Fatalf("Suggested filename lost the page number or exceeded the byte limit (%d bytes): %q", len(name), name)
 			}
 		}
 	}
@@ -580,9 +580,9 @@ func TestSavePageNameBoundedWork(t *testing.T) {
 	title, chapter := strings.Repeat("长", 20000), strings.Repeat("话", 20000)
 	allocs := testing.AllocsPerRun(1, func() { savePageName(zh, title, chapter, 1) })
 	if allocs > 2000 {
-		t.Fatalf("截一个超长名字分配了 %.0f 次，工作量随标题长度增长", allocs)
+		t.Fatalf("Truncating an exceptionally long filename took %.0f allocations; the work grows with title length", allocs)
 	}
 	if name := savePageName(zh, title, chapter, 1); utf8.RuneCountInString(name) > 80 || len(name) > safeNameBytes {
-		t.Fatalf("截出的名字超了上限：%d 字、%d 字节", utf8.RuneCountInString(name), len(name))
+		t.Fatalf("Truncated filename exceeds the limit: %d characters, %d bytes", utf8.RuneCountInString(name), len(name))
 	}
 }

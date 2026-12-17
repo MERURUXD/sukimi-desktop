@@ -32,47 +32,47 @@ func TestShikiAccountSettings(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("推送连上", func() bool { return h.a.live })
+	h.until("live updates connected", func() bool { return h.a.live })
 
 	openSettingsTab(h, "downloads")
-	h.until("下载栏", func() bool { return h.tt.HasText(zh.SettingsDeleteAfterRead()) })
+	h.until("Downloads tab", func() bool { return h.tt.HasText(zh.SettingsDeleteAfterRead()) })
 	h.clickSettingControl(zh.SettingsDeleteAfterRead())
-	h.until("读完删除写到服务端", func() bool { return shikiSettings(t, admin).DeleteAfterRead })
+	h.until("Delete-after-reading setting saved to server", func() bool { return shikiSettings(t, admin).DeleteAfterRead })
 	hoverRow(h, zh.SettingsIgnoreReuploads())
 	h.settle()
 	if !h.tt.HasText(zh.SettingsNeedsOn(zh.SettingsAutoDownloadChapters())) {
-		t.Error("自动下载没开时，下面几项没说原因")
+		t.Error("Dependent options did not explain why they were disabled with auto-download off")
 	}
 	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
-	h.until("写完", func() bool { return h.a.accountSettings.saving == "" })
+	h.until("write completion", func() bool { return h.a.accountSettings.saving == "" })
 	h.clickSettingControl(zh.SettingsAutoDownloadChapters())
-	h.until("自动下载写到服务端", func() bool { return shikiSettings(t, admin).AutoDownload })
-	h.until("写完", func() bool { return h.a.accountSettings.saving == "" })
+	h.until("Automatic download setting saved to server", func() bool { return shikiSettings(t, admin).AutoDownload })
+	h.until("write completion", func() bool { return h.a.accountSettings.saving == "" })
 
-	h.until("上限可填", func() bool { return h.a.settingTexts["dl-limit"] != nil })
+	h.until("limit field editable", func() bool { return h.a.settingTexts["dl-limit"] != nil })
 	act(func() { h.a.settingTexts["dl-limit"].text = "1001" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("超出上限的提示", func() bool {
+	h.until("Over-limit warning", func() bool {
 		return h.tt.HasText(zh.SettingsAutoDownloadLimitTooMany(strconv.Itoa(backend.MaxAutoDownloadLimit)))
 	})
 	if shikiSettings(t, admin).AutoDownloadLimit != 0 {
-		t.Fatal("超出上限的值发出去了")
+		t.Fatal("A value above the limit was sent to the server")
 	}
 
 	openSettingsTab(h, "library")
-	h.until("书库栏", func() bool { return h.tt.HasText(zh.SettingsSkipCompleted()) })
+	h.until("Library tab", func() bool { return h.tt.HasText(zh.SettingsSkipCompleted()) })
 	if !shikiSettings(t, admin).UpdateSkipCompleted {
-		t.Fatal("Shiki 默认跳过已完结")
+		t.Fatal("Shiki should skip completed titles by default")
 	}
 	h.clickSettingControl(zh.SettingsSkipCompleted())
-	h.until("跳过已完结写到服务端", func() bool { return !shikiSettings(t, admin).UpdateSkipCompleted })
+	h.until("Skip-completed setting saved to server", func() bool { return !shikiSettings(t, admin).UpdateSkipCompleted })
 
 	no := false
 	if _, err := admin.UpdateSettings(context.Background(), api.UserSettingsPatch{UpdateSkipUnread: &no}); err != nil {
 		t.Fatal(err)
 	}
-	h.until("别的设备改了跟着变", func() bool { return !h.a.accountSettings.v.UpdateSkipUnread })
+	h.until("Settings updated after a change on another device", func() bool { return !h.a.accountSettings.v.UpdateSkipUnread })
 }
 
 // 变更到时个人设置正在读：途中那份作废，再读一次。
@@ -83,7 +83,7 @@ func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, "library")
-	h.until("书库栏", func() bool { return h.a.accountSettings != nil && h.a.accountSettings.loaded })
+	h.until("Library tab", func() bool { return h.a.accountSettings != nil && h.a.accountSettings.loaded })
 
 	as := h.a.accountSettings
 	h.a.loadAccountSettings()
@@ -91,9 +91,9 @@ func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 	h.a.changes.Change = backend.Change{Settings: true}
 	h.a.applyChanges()
 	if as.reads == reads {
-		t.Fatal("正在读的个人设置应重读")
+		t.Fatal("Personal settings should be refetched if they change during a load")
 	}
-	h.until("重读完", func() bool { return !as.loading })
+	h.until("reload completion", func() bool { return !as.loading })
 
 	// 保存途中收到变更：不和保存重叠着读，保存完再读
 	no := false
@@ -102,10 +102,10 @@ func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 	h.a.changes.Change = backend.Change{Settings: true}
 	h.a.applyChanges()
 	if as.reads != reads || as.loading || !as.again {
-		t.Fatal("保存途中不该重读，应排到保存之后")
+		t.Fatal("Refetch should wait until the save finishes rather than running during it")
 	}
-	h.until("保存完再读", func() bool { return as.saving == "" && as.reads > reads && !as.loading })
+	h.until("reload after save", func() bool { return as.saving == "" && as.reads > reads && !as.loading })
 	if as.v.UpdateSkipUnread {
-		t.Fatal("重读后应是保存后的值")
+		t.Fatal("The post-save reload should show the saved value")
 	}
 }

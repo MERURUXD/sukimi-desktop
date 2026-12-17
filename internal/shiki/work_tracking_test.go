@@ -25,10 +25,10 @@ func TestWorkTrackingSupported(t *testing.T) {
 	s := shikitest.Start(t)
 	se := login(t, s, &backend.MemoryTokens{}, nil)
 	if ok, err := se.WorkTrackingSupported(ctx); err != nil || !ok {
-		t.Fatalf("作品级追踪 %v，%v", ok, err)
+		t.Fatalf("Unexpected work-level tracking result: %v, %v", ok, err)
 	}
 	if got, err := se.TrackedMangas(ctx, []int{1, 2}); err != nil || len(got) != 0 {
-		t.Fatalf("追踪中的作品 %v，%v", got, err)
+		t.Fatalf("Unexpected tracked works: %v, %v", got, err)
 	}
 }
 
@@ -182,7 +182,7 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	work(id(10), id(11), x(0))
 	work(x(1), x(2))
 	if got, err := se.SelfTracked(ctx, []int{id(0), x(0), x(2)}); err != nil || len(got) != 3 {
-		t.Fatalf("导入的追踪记录 %v，%v", got, err)
+		t.Fatalf("Unexpected imported tracking records: %v, %v", got, err)
 	}
 
 	var all []int
@@ -196,16 +196,16 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	got, err := se.TrackedMangas(ctx, all)
 	after := c.take()
 	if err != nil || !slices.Equal(got, want) {
-		t.Fatalf("追踪中的 %v，%v；逐部问作品是 %v", got, err, want)
+		t.Fatalf("Tracked works = %v, err=%v; looking up each work separately gives %v", got, err, want)
 	}
 	if exp := []int{id(0), id(4), id(8), id(20), id(1), id(5), id(9), id(10), id(11), x(1)}; !slices.Equal(want, exp) {
-		t.Fatalf("对照结果 %v，应为 %v", want, exp)
+		t.Fatalf("Comparison result = %v, want %v", want, exp)
 	}
 	// 自己的追踪一批、书库作品表一次、书库外的 x1 和 x3 各问一次作品、作品里没问过的成员一批
 	if len(after) != 5 {
-		t.Fatalf("整库同步发了 %d 个请求：%v", len(after), after)
+		t.Fatalf("Full library sync sent %d requests: %v", len(after), after)
 	}
-	t.Logf("%d 部条目：逐部问作品 %d 个请求，现在 %d 个", len(all), len(before), len(after))
+	t.Logf("%d entries: %d requests with individual work lookups, %d now", len(all), len(before), len(after))
 
 	// 只问几部时逐部问作品，结果仍一样
 	few := []int{id(1), id(3), id(11)}
@@ -213,11 +213,11 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	want = trackedMangasPerWork(t, se, few)
 	before = c.take()
 	if got, err := se.TrackedMangas(ctx, few); err != nil || !slices.Equal(got, want) || !slices.Equal(got, []int{id(1), id(11)}) {
-		t.Fatalf("少数几部：%v，%v；逐部问作品是 %v", got, err, want)
+		t.Fatalf("Small batch result = %v, err=%v; looking up each work separately gives %v", got, err, want)
 	}
 	after = c.take()
 	if len(after) > len(before) || slices.Contains(after, "GET /api/v1/library/works") {
-		t.Fatalf("少数几部发了 %v，逐部问作品是 %v", after, before)
+		t.Fatalf("Small batch sent %v; individual work lookups would send %v", after, before)
 	}
 }
 
@@ -268,7 +268,7 @@ func TestTrackedMangasAsksOnlyBatchWorks(t *testing.T) {
 	for _, q := range c.tracked {
 		for _, m := range q {
 			if !allowed[m] {
-				t.Fatalf("问了这一批以外的作品成员 %s：%v", m, c.tracked)
+				t.Fatalf("Requested work members outside the current batch, %s: %v", m, c.tracked)
 			}
 		}
 	}
@@ -323,6 +323,6 @@ func trackedFallsBack(t *testing.T, gateway int) {
 	}
 	got, err := se.TrackedMangas(ctx, batch)
 	if err != nil || !slices.Equal(got, []int{id(1)}) {
-		t.Fatalf("作品表超时后追踪中的 %v，%v；应退回逐部问得到 [%d]", got, err, id(1))
+		t.Fatalf("Tracked works after a work-list timeout = %v, err=%v; want fallback to individual lookups yielding [%d]", got, err, id(1))
 	}
 }

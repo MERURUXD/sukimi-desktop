@@ -11,10 +11,10 @@ func prefsSheetHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.openSourcePreferences("1")
 	h.a.prefsOpen = true
-	h.until("设置面板", func() bool { return h.tt.HasText("保留彩图") })
+	h.until("settings panel", func() bool { return h.tt.HasText("保留彩图") })
 	return h
 }
 
@@ -23,7 +23,7 @@ func clickPrefControl(h *harness, name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
 	if !ok {
-		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
+		h.t.Fatalf("Did not find %q; visible text %q", name, h.tt.Texts())
 	}
 	h.tt.ClickAt(ui.Point{X: 500 + 280 - 20 - 24, Y: r.Y + r.H/2})
 	h.tt.Frame()
@@ -33,7 +33,7 @@ func typePref(h *harness, name, text string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
 	if !ok {
-		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
+		h.t.Fatalf("Did not find %q; visible text %q", name, h.tt.Texts())
 	}
 	h.tt.ClickAt(ui.Point{X: 500, Y: r.Y + r.H + 10 + 18})
 	h.tt.Frame()
@@ -44,34 +44,34 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 	h := prefsSheetHarness(t)
 	p := h.a.sourcePrefs
 	if h.tt.HasText("隐藏项") {
-		t.Fatal("不可见的设置项显示出来了")
+		t.Fatal("Hidden preference was displayed")
 	}
 	clickPrefControl(h, "紧凑页码")
-	h.until("开关", func() bool {
+	h.until("switch", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "compact").value == sourcePreferenceBool(true)
 	})
 	h.click("中文")
-	h.until("多选", func() bool {
+	h.until("multi-select", func() bool {
 		v, _ := sourcePreferenceFind(t, p, "languages").value.(sourcePreferenceMulti)
 		return !p.writing && slices.Equal([]string(v), []string{"zh"})
 	})
 	h.click(zh.SettingsPickerAria("图片质量", "retired"))
-	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
+	h.until("menu", func() bool { return len(h.a.menus) > 0 })
 	h.click("标准")
-	h.until("单选", func() bool {
+	h.until("single selection", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "quality").value == sourcePreferenceText("std")
 	})
 	typePref(h, "站点域名", "https://mirror.example.test")
-	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
+	h.until("draft", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	if sourcePreferenceFind(t, p, "domain").value != sourcePreferenceText("") {
-		t.Fatal("没点保存就写了文本设置")
+		t.Fatal("Text preference was written without clicking Save")
 	}
 	h.click(zh.BrowseSourcePreferenceSave())
-	h.until("文本", func() bool {
+	h.until("text", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "domain").value == sourcePreferenceText("https://mirror.example.test")
 	})
 	if h.tt.HasText(zh.BrowseSourcePreferenceUndo()) || !h.tt.HasText(zh.BrowseSourcePreferencesSaved()) {
-		t.Fatal("保存后草稿按钮没收起或没说已保存")
+		t.Fatal("Draft actions remained visible or no saved notice appeared after saving")
 	}
 }
 
@@ -85,24 +85,24 @@ func TestSourcePrefsSheetUndoDraft(t *testing.T) {
 		}
 	}
 	if h.a.sourcePrefs.title == "" || n != 2 {
-		t.Errorf("载入后对话框的标题该带图源名（%q 出现 %d 次）；界面文字 %q", named, n, h.tt.Texts())
+		t.Errorf("After loading, the dialog title should include the source name (%q appears %d times); visible text: %q", named, n, h.tt.Texts())
 	}
 	typePref(h, "站点域名", "x")
-	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
+	h.until("draft", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	h.click(zh.BrowseSourcePreferenceUndo())
-	h.until("撤销", func() bool {
+	h.until("undo", func() bool {
 		return !h.tt.HasText(zh.BrowseSourcePreferenceUndo()) && sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft == ""
 	})
 }
 
 func TestSourcePrefsSheetVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	h := prefsSheetHarness(t)
 	saveShot(t, h, "source-prefs.png")
 	typePref(h, "站点域名", "https://mirror.example.test")
-	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
+	h.until("draft", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	saveShot(t, h, "source-prefs-draft.png")
 }
 
@@ -133,11 +133,11 @@ func TestSourcePrefsSheetEnglish(t *testing.T) {
 		"Fictional Source settings", "Domain", "Mirror address", "Undo", "Save",
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文图源设置缺少 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("English source settings are missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
 	if h.tt.HasText("undo-preference") {
-		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+		t.Errorf("The UI exposed an internal button identifier; UI text: %q", h.tt.Texts())
 	}
 }
 
@@ -150,6 +150,6 @@ func TestSourcePrefsTypingKeepsFocus(t *testing.T) {
 	typeKeys(h.tt, "cd")
 	h.tt.Frame()
 	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft; got != "abcd" {
-		t.Fatalf("外部刷新打断了图源设置输入：got %q, want %q", got, "abcd")
+		t.Fatalf("External refresh interrupted typing in source settings: got %q, want %q", got, "abcd")
 	}
 }

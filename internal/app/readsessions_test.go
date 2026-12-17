@@ -20,7 +20,7 @@ func TestReadingKeptOnOfflineShelf(t *testing.T) {
 	}
 	act(func() { h.a.showOffline(st, nil) })()
 	if h.a.account != (backend.Account{}) || !h.a.readingTarget() || h.a.readingStore() != st {
-		t.Fatalf("离线书架所属账号 %+v，记不记 %v", h.a.readingOwner(), h.a.readingTarget())
+		t.Fatalf("offline shelf account %+v, recording enabled %v", h.a.readingOwner(), h.a.readingTarget())
 	}
 	h.a.loadReading()
 	now := time.Unix(1_700_000_100, 0)
@@ -38,7 +38,7 @@ func TestReadingKeptOnOfflineShelf(t *testing.T) {
 		stored = append(stored, s.ID)
 	}
 	if want := []string{"old", v.ID()}; !slices.Equal(ids, want) || !slices.Equal(stored, want) {
-		t.Fatalf("待发 %v，离线目录里 %v，应为 %v", ids, stored, want)
+		t.Fatalf("pending %v, in the offline directory %v; want %v", ids, stored, want)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestReadingKeptAcrossOfflineMove(t *testing.T) {
 	act(func() { h.a.showOffline(st, nil) })()
 	h.a.loadReading()
 	if h.a.reading.synced != st {
-		t.Fatal("接着离线目录时应已对过")
+		t.Fatal("returning to the offline directory should have reconciled sessions")
 	}
 	h.a.off = nil // 迁移中
 	now := time.Unix(1_700_000_100, 0)
@@ -59,15 +59,15 @@ func TestReadingKeptAcrossOfflineMove(t *testing.T) {
 	h.a.reading.visit = v
 	h.a.endVisit(now.Add(time.Minute))
 	if len(st.Reading()) != 0 {
-		t.Fatal("迁移中不该写进旧目录")
+		t.Fatal("migration should not write sessions into the old directory")
 	}
 	moved := h.openStore(owner)
 	h.a.off = &offlineState{store: moved}
 	h.a.loadReading()
 	if got := moved.Reading(); len(got) != 1 || got[0].ID != v.ID() {
-		t.Fatalf("重新接上后目录里 %v，应有这次的 %s", got, v.ID())
+		t.Fatalf("after reconnecting the directory contains %v; want the current session %s", got, v.ID())
 	}
 	if got := h.openStore(owner).Reading(); len(got) != 1 || got[0].ID != v.ID() {
-		t.Fatalf("重开目录读到 %v", got)
+		t.Fatalf("unexpected sessions from the reopened directory: %v", got)
 	}
 }

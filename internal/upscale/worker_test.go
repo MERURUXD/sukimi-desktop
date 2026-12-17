@@ -232,37 +232,37 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	<-firstEntered
 	cancel1()
 	if err := <-errCh; !errors.Is(err, context.Canceled) {
-		t.Fatalf("取消后期望 context.Canceled，实际 %v", err)
+		t.Fatalf("after cancellation, want context.Canceled; got %v", err)
 	}
 
 	// 2. 紧接着两次同模型推理应复用同一个 worker 与同一个会话。
 	for _, id := range []string{"p2", "p3"} {
 		outMap, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: id, Data: in}})
 		if err != nil {
-			t.Fatalf("推理 %s 失败：%v", id, err)
+			t.Fatalf("inference for %s failed: %v", id, err)
 		}
 		img := outMap[id]
 		if img == nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
-			t.Fatalf("输出尺寸异常：%v", img)
+			t.Fatalf("unexpected output dimensions: %v", img)
 		}
 	}
 	if spawns.Load() != 1 || opens.Load() != 1 {
-		t.Fatalf("常驻工作进程或会话未复用：spawns=%d opens=%d", spawns.Load(), opens.Load())
+		t.Fatalf("worker or session was not reused: spawns=%d opens=%d", spawns.Load(), opens.Load())
 	}
 
 	// 3. 切到轻量档（SPAN）与极高画质档（AnimeSharpV4，复用 directml 运行时目录）应在同一进程内热切换会话。
 	for _, mid := range []ModelID{ModelIJaNaiV3SPAN, ModelAnimeSharpV4} {
 		outMap, err := runner.RunBatch(context.Background(), mid, []BatchInput{{ID: string(mid), Data: in}})
 		if err != nil {
-			t.Fatalf("切换模型 %s 推理失败：%v", mid, err)
+			t.Fatalf("inference after switching to model %s failed: %v", mid, err)
 		}
 		img := outMap[string(mid)]
 		if img == nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
-			t.Fatalf("模型 %s 输出尺寸异常：%v", mid, img)
+			t.Fatalf("model %s returned unexpected output dimensions: %v", mid, img)
 		}
 	}
 	if spawns.Load() != 1 || opens.Load() != 3 {
-		t.Fatalf("三档切换应复用同一常驻子进程并打开 3 个会话：spawns=%d opens=%d", spawns.Load(), opens.Load())
+		t.Fatalf("switching among three models should reuse one worker and open three sessions: spawns=%d opens=%d", spawns.Load(), opens.Load())
 	}
 	openMu.Lock()
 	wantOpened := []string{
@@ -272,7 +272,7 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	}
 	for i, w := range wantOpened {
 		if i >= len(openedModels) || openedModels[i] != w {
-			t.Fatalf("打开的模型路径序列 = %v，期望 %v", openedModels, wantOpened)
+			t.Fatalf("opened model paths = %v; want %v", openedModels, wantOpened)
 		}
 	}
 	openMu.Unlock()
@@ -280,13 +280,13 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	// 4. StopEngine(EngineAnimeSharpV4) 也应关闭常驻进程释放模型句柄。
 	runner.StopEngine(EngineAnimeSharpV4)
 	if sessRef == nil || sessRef.closed.Load() != 1 {
-		t.Fatal("StopEngine 后底层会话未关闭")
+		t.Fatal("underlying session did not close after StopEngine")
 	}
 	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p4", Data: in}}); err != nil {
-		t.Fatalf("重启后推理失败：%v", err)
+		t.Fatalf("inference failed after restart: %v", err)
 	}
 	if spawns.Load() != 2 {
-		t.Fatalf("StopEngine 后应重新拉起子进程，spawns=%d", spawns.Load())
+		t.Fatalf("worker should restart after StopEngine; spawns=%d", spawns.Load())
 	}
 }
 
@@ -294,13 +294,13 @@ func TestONNXRunnerValidation(t *testing.T) {
 	r := NewONNXRunner(NewManager(t.TempDir()), GPUAuto)
 	out, err := r.RunBatch(context.Background(), ModelWaifu2xV3Art, nil)
 	if err != nil || len(out) != 0 {
-		t.Fatalf("空输入应直接返回空结果：%v %v", out, err)
+		t.Fatalf("empty input should return an empty result immediately: %v %v", out, err)
 	}
 	if _, err := r.RunBatch(context.Background(), ModelID("unknown"), []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
-		t.Fatal("未知模型应当报错")
+		t.Fatal("unknown model should return an error")
 	}
 	if _, err := r.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
-		t.Fatal("未安装引擎应当报错")
+		t.Fatal("uninstalled engine should return an error")
 	}
 }
 
@@ -323,12 +323,12 @@ func TestONNXRunnerIdleTimeoutShutsDownWorker(t *testing.T) {
 
 	in := samplePNGBytes(t, 16, 16)
 	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "idle", Data: in}}); err != nil {
-		t.Fatalf("推理失败：%v", err)
+		t.Fatalf("inference failed: %v", err)
 	}
 	select {
 	case <-closedCh:
 	case <-time.After(time.Second):
-		t.Fatal("闲置超时后未关闭常驻子进程")
+		t.Fatal("idle timeout did not shut down the persistent worker")
 	}
 }
 
@@ -374,7 +374,7 @@ func TestWorkerRawPixelsMatchPNG(t *testing.T) {
 		var resp workerRespHeader
 		payload, err := readFrame(tr.Reader(), &resp)
 		if err != nil || resp.Err != "" {
-			t.Fatalf("推理失败：%v %s", err, resp.Err)
+			t.Fatalf("inference failed: %v %s", err, resp.Err)
 		}
 		return resp, payload
 	}
@@ -386,7 +386,7 @@ func TestWorkerRawPixelsMatchPNG(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			resp, payload := infer(t, c.src, true)
 			if resp.Pixels != c.kind || resp.Width != 74 || resp.Height != 46 || len(payload) != 74*46*4 {
-				t.Fatalf("像素帧 = %q %dx%d，%d 字节", resp.Pixels, resp.Width, resp.Height, len(payload))
+				t.Fatalf("unexpected pixel frame: %q %dx%d, %d bytes", resp.Pixels, resp.Width, resp.Height, len(payload))
 			}
 			got, err := decodeWorkerResult(resp, payload)
 			if err != nil {
@@ -394,19 +394,19 @@ func TestWorkerRawPixelsMatchPNG(t *testing.T) {
 			}
 			resp, payload = infer(t, c.src, false)
 			if resp.Pixels != "" {
-				t.Fatalf("没要像素却回了 %q", resp.Pixels)
+				t.Fatalf("got %q even though pixels were not requested", resp.Pixels)
 			}
 			want, err := decodeWorkerResult(resp, payload)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got.Bounds() != want.Bounds() {
-				t.Fatalf("尺寸 %v，PNG 帧 %v", got.Bounds(), want.Bounds())
+				t.Fatalf("dimensions %v do not match PNG frame %v", got.Bounds(), want.Bounds())
 			}
 			for y := range 46 {
 				for x := range 74 {
 					if g, w := color.NRGBAModel.Convert(got.At(x, y)), color.NRGBAModel.Convert(want.At(x, y)); g != w {
-						t.Fatalf("(%d,%d) 像素帧 %v，PNG 帧 %v", x, y, g, w)
+						t.Fatalf("at (%d,%d), pixel frame %v differs from PNG frame %v", x, y, g, w)
 					}
 				}
 			}
@@ -421,7 +421,7 @@ func TestDecodeWorkerResultRejectsBadFrame(t *testing.T) {
 		{Pixels: "bgra", Width: 2, Height: 2},
 	} {
 		if _, err := decodeWorkerResult(resp, make([]byte, 16)); err == nil {
-			t.Errorf("%+v 应报错", resp)
+			t.Errorf("%+v should return an error", resp)
 		}
 	}
 }
@@ -462,33 +462,33 @@ func TestONNXRunnerRemembersSessionOpenFailure(t *testing.T) {
 	for _, id := range []string{"p1", "p2", "p3"} {
 		_, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: id, Data: in}})
 		if err == nil || !strings.Contains(err.Error(), "load model: corrupt") {
-			t.Fatalf("%s 应报告打开会话的原始错误，实际 %v", id, err)
+			t.Fatalf("%s should report the original session-open error; got %v", id, err)
 		}
 	}
 	if got := count("noise1_scale2x.onnx"); got != 1 {
-		t.Fatalf("同一会话打开失败后每页都重试打开：opens=%d", got)
+		t.Fatalf("a failed session was reopened for every page: opens=%d", got)
 	}
 
 	// 换模型是另一把会话键，照常打开；之后再回到失败的模型也不重试，也不赶走正常会话。
 	if _, err := runner.RunBatch(context.Background(), ModelIJaNaiV3SPAN, []BatchInput{{ID: "span", Data: in}}); err != nil {
-		t.Fatalf("其他模型应能正常推理：%v", err)
+		t.Fatalf("other models should still run inference: %v", err)
 	}
 	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p4", Data: in}}); err == nil {
-		t.Fatal("失败的模型应继续报错")
+		t.Fatal("the failed model should keep returning an error")
 	}
 	if _, err := runner.RunBatch(context.Background(), ModelIJaNaiV3SPAN, []BatchInput{{ID: "span2", Data: in}}); err != nil {
-		t.Fatalf("其他模型应能正常推理：%v", err)
+		t.Fatalf("other models should still run inference: %v", err)
 	}
 	if a, b := count("noise1_scale2x.onnx"), count("ijanai_v3detail_span_2x.onnx"); a != 1 || b != 1 {
-		t.Fatalf("打开次数 waifu=%d span=%d，期望各 1 次", a, b)
+		t.Fatalf("session opens waifu=%d span=%d; want one each", a, b)
 	}
 
 	// 停掉子进程（安装、卸载插件时）后失败记录随进程作废，重新尝试打开。
 	runner.StopEngine(EngineWaifu)
 	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p5", Data: in}}); err == nil {
-		t.Fatal("模型仍损坏时应报错")
+		t.Fatal("a model that remains corrupt should return an error")
 	}
 	if got, sp := count("noise1_scale2x.onnx"), spawns.Load(); got != 2 || sp != 2 {
-		t.Fatalf("重启子进程后应重新尝试打开一次：opens=%d spawns=%d", got, sp)
+		t.Fatalf("after restarting the worker, retry opening once: opens=%d spawns=%d", got, sp)
 	}
 }

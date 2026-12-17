@@ -34,34 +34,34 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); w != 320 || h != 480 || size != 4*320*480 {
-		t.Errorf("缩成了 %d×%d、%d 字节，应是 320×480", w, h, size)
+		t.Errorf("Resized to %d×%d, %d bytes; want 320×480", w, h, size)
 	}
 	if !tinted || !pal.ok {
-		t.Errorf("红色的封面没取到主色或四色调色盘：tinted=%v pal=%v", tinted, pal.ok)
+		t.Errorf("Red cover yielded no dominant tint or four-color palette: tinted=%v pal=%v", tinted, pal.ok)
 	}
 	var sum float32
 	for _, w := range pal.weights {
 		sum += w
 	}
 	if sum < 0.99 || sum > 1.01 {
-		t.Errorf("四色调色盘权重和为 %v，应接近 1", sum)
+		t.Errorf("Four-color palette weights sum to %v, want approximately 1", sum)
 	}
 	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 30, 40), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); w != 30 || h != 40 {
-		t.Errorf("小图被改成了 %d×%d", w, h)
+		t.Errorf("Small image was resized to %d×%d", w, h)
 	}
 	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 400, 4000), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); h != 640 || w != 64 {
-		t.Errorf("长条图缩成了 %d×%d，应是 64×640", w, h)
+		t.Errorf("Tall image was resized to %d×%d, want 64×640", w, h)
 	}
 	if _, _, _, _, _, _, err := makeCover([]byte("不是图"), 320); err == nil {
-		t.Error("坏数据没报错")
+		t.Error("Invalid data produced no error")
 	}
 }
 
@@ -69,14 +69,14 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 func TestCoverWithExifOrientation(t *testing.T) {
 	data := jpegWithOrientation(t, 8, 8, 6)
 	if bmp, _, _, _, _, _, err := makeCover(data, 4); err != nil || bmp == nil {
-		t.Errorf("带旋转标记的图没解出来：%v", err)
+		t.Errorf("Image with an orientation tag failed to decode: %v", err)
 	}
 	bmp, size, _, _, _, _, err := makeCover(data, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); max(w, h) > 4 || size != 4*w*h {
-		t.Errorf("走 mygo 解码的封面没按最大高度缩：%d×%d，记账 %d 字节", w, h, size)
+		t.Errorf("Cover decoded by mygo was not resized to the height limit: %d×%d, %d bytes accounted for", w, h, size)
 	}
 }
 
@@ -93,19 +93,19 @@ func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
 	a.coverLanded(mid.image, coverBudget/4)
 	a.wantCover(old)
 	if old.image == nil || mid.image == nil {
-		t.Fatal("没超上限就丢了封面")
+		t.Fatal("Cover was evicted before reaching the cache limit")
 	}
 	a.now = a.now.Add(time.Minute)
 	a.wantCover(mid)
 	a.coverLanded(fresh.image, coverBudget/2)
 	if old.image != nil || old.requested {
-		t.Error("最久没显示的封面没丢，或者丢了之后不能重新下载")
+		t.Error("Least recently displayed cover was not evicted or could not be fetched again after eviction")
 	}
 	if mid.image == nil || fresh.image == nil {
-		t.Error("刚显示过的封面被丢了")
+		t.Error("Recently displayed cover was evicted")
 	}
 	if want := coverBudget/4 + coverBudget/2; a.coverBytes != want || len(a.covers) != 2 {
-		t.Errorf("账没对上：%d 字节、%d 张，应是 %d 字节、2 张", a.coverBytes, len(a.covers), want)
+		t.Errorf("Cache accounts for %d bytes and %d covers, want %d bytes and 2 covers", a.coverBytes, len(a.covers), want)
 	}
 }
 
@@ -123,14 +123,14 @@ func TestWorkCardCoverRemainsAccountedUntilEvicted(t *testing.T) {
 	a.now = a.now.Add(time.Minute)
 	a.replaceCover(source, replacement, coverBudget/4)
 	if a.covers[shared] == nil || card.image != shared || a.coverBytes != coverBudget*3/4 {
-		t.Fatalf("作品卡仍在用的共享封面应计入缓存：%d 字节、%d 张", a.coverBytes, len(a.covers))
+		t.Fatalf("Shared cover still in use by the work card should count toward the cache: %d bytes, %d covers", a.coverBytes, len(a.covers))
 	}
 	a.coverLanded(recent, coverBudget/2)
 	if card.image != nil || card.requested || a.covers[shared] != nil {
-		t.Fatal("作品卡的旧封面没有回收，或不能重新请求")
+		t.Fatal("Work card's old cover was not reclaimed or could not be requested again")
 	}
 	if source.image != replacement || newManga.image != recent || a.coverBytes != coverBudget*3/4 {
-		t.Fatalf("新封面应保留：%d 字节、%d 张", a.coverBytes, len(a.covers))
+		t.Fatalf("New cover should be retained: %d bytes, %d covers", a.coverBytes, len(a.covers))
 	}
 }
 
@@ -139,13 +139,13 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 1
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 1 })
-	h.until("封面", h.coversLoaded)
+	h.until("library", func() bool { return len(h.a.visible) == 1 })
+	h.until("cover", h.coversLoaded)
 
 	m := h.a.visible[0]
 	first := m.image
 	if first == nil {
-		t.Fatal("没有首张封面")
+		t.Fatal("First cover is missing")
 	}
 
 	// 同一部换一张位图（尺寸不同，字节数不同）
@@ -155,13 +155,13 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	}
 	h.a.replaceCover(m, big, bigBytes)
 	if m.image != big {
-		t.Fatal("封面没换上去")
+		t.Fatal("Cover was not replaced")
 	}
 	if _, ok := h.a.covers[first]; ok {
-		t.Fatal("旧位图还留在账里")
+		t.Fatal("Old bitmap remains in the cache accounting")
 	}
 	if h.a.coverBytes != bigBytes {
-		t.Fatalf("换封面后账是 %d，应只剩新图的 %d（旧图的字节没人扣）", h.a.coverBytes, bigBytes)
+		t.Fatalf("Cache accounts for %d bytes after replacement, want %d for only the new image (old image bytes were not deducted)", h.a.coverBytes, bigBytes)
 	}
 
 	// 再换一张：账仍应只有当前这一张
@@ -171,10 +171,10 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	}
 	h.a.replaceCover(m, again, againBytes)
 	if h.a.coverBytes != againBytes {
-		t.Fatalf("第二次换封面后账是 %d，应为 %d", h.a.coverBytes, againBytes)
+		t.Fatalf("Cache accounts for %d bytes after the second replacement, want %d", h.a.coverBytes, againBytes)
 	}
 	if len(h.a.covers) != 1 {
-		t.Fatalf("账里应有 1 张，实际 %d 张", len(h.a.covers))
+		t.Fatalf("Cache should account for 1 cover, got %d", len(h.a.covers))
 	}
 }
 
@@ -183,8 +183,8 @@ func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 1
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 1 })
-	h.until("封面", h.coversLoaded)
+	h.until("library", func() bool { return len(h.a.visible) == 1 })
+	h.until("cover", h.coversLoaded)
 
 	m := h.a.visible[0]
 	orphan, _, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
@@ -199,12 +199,12 @@ func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	h.a.now = h.a.now.Add(2 * coverKeep)
 	h.a.trimCovers()
 	if _, ok := h.a.covers[orphan]; ok {
-		t.Fatal("无主的账目没被摘掉")
+		t.Fatal("Unreferenced entry was not removed from the accounts")
 	}
 	if h.a.coverBytes != before-4096 {
-		t.Fatalf("账是 %d，应为 %d（无主的 4096 字节没扣）", h.a.coverBytes, before-4096)
+		t.Fatalf("Cache accounts for %d bytes, want %d (4096 unreferenced bytes were not deducted)", h.a.coverBytes, before-4096)
 	}
 	if m.image == nil {
-		t.Fatal("还在用的封面被误删了")
+		t.Fatal("Cover still in use was incorrectly evicted")
 	}
 }

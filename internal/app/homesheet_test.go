@@ -25,52 +25,52 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
 	if !h.sheetOpen() {
-		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
+		t.Fatalf("clicking Continue Reading did not open the widget editor; visible text: %q", h.tt.Texts())
 	}
 	label := zh.HomeStyleRegularName()
 	desc := homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)
 	if !h.tt.HasExactText(label) || h.tt.HasExactText(desc) {
-		t.Errorf("已有预览，样式名不需要再跟一行说明：%q", h.tt.Texts())
+		t.Errorf("the preview makes a second line of explanation below the style name unnecessary: %q", h.tt.Texts())
 	}
 	if _, ok := h.tt.AccessNamed(joinDot(label, desc)); !ok {
-		t.Error("读屏未保留样式说明")
+		t.Error("style description was not retained for screen readers")
 	}
 
 	h.click(zh.HomeNextStyle())
 	h.settle()
 	if got := h.a.homeStyleOf("continue", contStyles); got != "ticket" {
-		t.Fatalf("翻到下一个样式后是 %q", got)
+		t.Fatalf("unexpected style after advancing: %q", got)
 	}
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); b.Home.Style["continue"] != "ticket" {
-		t.Errorf("样式没存进文件：%+v", b.Home)
+		t.Errorf("style was not saved to the file: %+v", b.Home)
 	}
 	if !h.tt.HasText(zh.HomeStyleTicketName()) {
-		t.Errorf("翻过去没换成票据的名字：%q", h.tt.Texts())
+		t.Errorf("switching styles did not change the name to the ticket style: %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyLeft)
 	h.settle()
 	if got := h.a.cfg.Home.Style; got != nil {
-		t.Errorf("← 翻回常规后还存着样式 %v", got)
+		t.Errorf("pressing Left to return to the default style kept the saved style %v", got)
 	}
 
 	h.click(zh.HomeWidthHalf())
 	h.settle()
 	if h.a.homeSpan("continue") != home.Half {
-		t.Errorf("选半宽后是 %v", h.a.homeSpan("continue"))
+		t.Errorf("unexpected value after selecting half width: %v", h.a.homeSpan("continue"))
 	}
 	h.click(zh.HomeWidthFull())
 	h.settle()
 	if h.a.homeSpan("continue") != home.Full || h.a.cfg.Home.Size != nil {
-		t.Errorf("选回整宽后 %+v", h.a.cfg.Home)
+		t.Errorf("unexpected value after returning to full width: %+v", h.a.cfg.Home)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
 	h.settle()
 	if h.sheetOpen() {
-		t.Error("Esc 没关面板")
+		t.Error("Esc did not close the panel")
 	}
 	if !h.a.homePage.editing {
-		t.Error("Esc 关面板时把编辑也退出了")
+		t.Error("closing the panel with Esc also exited edit mode")
 	}
 }
 
@@ -79,26 +79,26 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })
+	h.until("Home", func() bool { return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })
 	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()
 	if !h.sheetOpen() {
-		t.Fatal("右键「编辑小组件…」没打开面板")
+		t.Fatal("the Edit Widget action in the context menu did not open the panel")
 	}
 	h.click(zh.HomeFinishWidget())
 	h.settle()
 	if h.sheetOpen() {
-		t.Fatal("点完成没关面板")
+		t.Fatal("clicking Done did not close the panel")
 	}
 	if h.a.homePage.editing {
-		t.Error("平时打开的面板关掉后进了编辑模式")
+		t.Error("closing a panel opened outside edit mode entered edit mode")
 	}
 
 	x, y := h.cardCenter(zh.HomeModuleWeek())
 	h.tt.RightClickAt(ui.Point{X: x, Y: y})
 	h.settle()
 	if _, ok := h.tt.AccessNamed(zh.HomeEditWidget()); ok {
-		t.Error("这一周没有样式可选，菜单里不该有编辑小组件")
+		t.Error("This Week has no style choices, so its menu should not offer Edit Widget")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.settle()
@@ -108,7 +108,7 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	h.tt.ClickAt(ui.Point{X: 4, Y: 4})
 	h.settle()
 	if h.sheetOpen() {
-		t.Error("点面板外面没关")
+		t.Error("clicking outside the panel did not close it")
 	}
 }
 
@@ -123,7 +123,7 @@ func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 	h.tt.Release(ui.Point{X: x, Y: y + 400})
 	h.settle()
 	if h.sheetOpen() {
-		t.Error("拖完卡片打开了编辑小组件面板")
+		t.Error("dragging the card opened the widget editor")
 	}
 }
 
@@ -140,7 +140,7 @@ func TestHomeSheetFitsSmallWindow(t *testing.T) {
 	for _, label := range []string{zh.HomeFinishWidget(), zh.HomeWidthFull(), zh.HomeNextStyle()} {
 		r, ok := h.tt.Find(label)
 		if !ok || r.Y < 0 || r.Y+r.H > 480 || r.X < 0 || r.X+r.W > 860 {
-			t.Errorf("%q 在 %v（找到 %v），伸出了 860×480 的窗口", label, r, ok)
+			t.Errorf("%q at %v (found %v) extends past the 860×480 window", label, r, ok)
 		}
 	}
 }
@@ -150,7 +150,7 @@ func TestHomeStyleUnknownFallsBack(t *testing.T) {
 	h := homeEditHarness(t)
 	h.a.cfg.Home.Style = map[string]string{"continue": "bogus"}
 	if got := h.a.homeStyleOf("continue", contStyles); got != "" {
-		t.Errorf("不认识的样式得到 %q，想要默认", got)
+		t.Errorf("unknown style resolved to %q; want the default", got)
 	}
 }
 
@@ -174,12 +174,12 @@ func TestHomeSheetPickedSizeReadable(t *testing.T) {
 		for _, label := range []string{zh.HomeWidthHalf(), zh.HomeWidthFull()} {
 			r, ok := h.tt.Find(label)
 			if !ok {
-				t.Fatalf("找不到 %q", label)
+				t.Fatalf("could not find %q", label)
 			}
 			// 左上角内侧是底色，示意图的第一格在中线偏左
 			back, mark := luma(r.X+8, r.Y+r.H/2), luma(r.X+r.W/2-12, r.Y+20)
 			if d := max(back-mark, mark-back); d < 60 {
-				t.Errorf("%s%s：%q 的示意图和底色只差 %d（底 %d、图 %d）", theme, state, label, d, back, mark)
+				t.Errorf("%s%s: %q preview differs from the background by only %d (background %d, preview %d)", theme, state, label, d, back, mark)
 			}
 		}
 	}
@@ -217,16 +217,16 @@ func TestHomeSheetPreviewShowsWholeCard(t *testing.T) {
 		h.settle()
 		card, ok := h.tt.Find(zh.HomeModuleContinue())
 		if !ok {
-			t.Fatalf("%s：找不到继续阅读卡片", name)
+			t.Fatalf("%s: could not find the Continue Reading card", name)
 		}
 		onCard, ok := h.tt.Find(title)
 		if !ok {
-			t.Fatalf("%s：卡片上没有 %q", name, title)
+			t.Fatalf("%s: the card is missing %q", name, title)
 		}
 		h.tt.ClickAt(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2})
 		h.settle()
 		if !h.sheetOpen() {
-			t.Fatalf("%s：没打开编辑小组件面板", name)
+			t.Fatalf("%s: the widget editor did not open", name)
 		}
 		prev, _ := h.tt.Find(zh.HomePrevStyle())
 		next, _ := h.tt.Find(zh.HomeNextStyle())
@@ -234,12 +234,12 @@ func TestHomeSheetPreviewShowsWholeCard(t *testing.T) {
 		sc := homeSheetFit(win, card.W)
 		pw, ph := card.W*sc, card.H*sc
 		if room := next.X - (prev.X + prev.W); pw > room+0.5 {
-			t.Errorf("%s：预览宽 %.1f，两个箭头之间只有 %.1f", name, pw, room)
+			t.Errorf("%s: preview width is %.1f, but the arrows are only %.1f apart", name, pw, room)
 		}
 		left, top := (prev.X+prev.W+next.X)/2-pw/2, prev.Y+prev.H/2-ph/2
 		want := ui.Rect{X: left + (onCard.X-card.X)*sc, Y: top + (onCard.Y-card.Y)*sc, W: onCard.W * sc, H: onCard.H * sc}
 		if d := max(abs(got.X-want.X), abs(got.Y-want.Y), abs(got.W-want.W), abs(got.H-want.H)); d > 1 {
-			t.Errorf("%s：预览里的 %q 在 %v，按卡片 %v 等比缩 %.3f 居中应在 %v", name, title, got, card, sc, want)
+			t.Errorf("%s: %q is at %v in the preview; scaling the card position %v by %.3f and centering it should place it at %v", name, title, got, card, sc, want)
 		}
 		h.tt.Key(0, ui.KeyEscape)
 		h.settle()
@@ -277,7 +277,7 @@ func TestHomeSheetDoneHoverKeepsAccent(t *testing.T) {
 		want := primaryStateColor(theme.t.Resolve(mygostyle.Palette.Accent), kitTokensFor(theme.t, false).Canvas, 1, 0)
 		got := [3]int{int(cr >> 8), int(cg >> 8), int(cb >> 8)}
 		if d := max(abs(float32(got[0]-int(want.R))), abs(float32(got[1]-int(want.G))), abs(float32(got[2]-int(want.B)))); d > 12 {
-			t.Errorf("%s：悬停的「完成」是 %v，想要强调色往画布淡一点的 %v", theme.name, got, [3]uint8{want.R, want.G, want.B})
+			t.Errorf("%s: the hovered Done button is %v; want %v, the accent softened toward the canvas", theme.name, got, [3]uint8{want.R, want.G, want.B})
 		}
 		h.tt.Hover(zh.HomeModuleContinue())
 		h.settle()

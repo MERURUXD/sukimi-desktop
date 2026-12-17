@@ -46,85 +46,85 @@ func TestWorkLibraryRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := se.WorkForManga(ctx, fog.ID); !errors.Is(err, backend.ErrNotFound) {
-		t.Fatalf("还未归组：%v", err)
+		t.Fatalf("Unexpected result for an ungrouped title: %v", err)
 	}
 
 	edit := backend.WorkEdit{PrimaryMangaID: star.ID, MangaIDs: []int{star.ID, fog.ID}}
 	work, err := se.CreateWork(ctx, edit)
 	if err != nil || work.ID <= 0 || work.Revision <= 0 || work.PrimaryMangaID != star.ID ||
 		!slices.Equal(work.MangaIDs, edit.MangaIDs) {
-		t.Fatalf("创建作品：%+v，%v", work, err)
+		t.Fatalf("Unexpected work creation result: %+v, %v", work, err)
 	}
 	if omitted, err := se.WorkBackupOmissions(ctx); err != nil || omitted.Groups != 1 || omitted.MarkedWorks != 0 {
-		t.Fatalf("Mihon 备份遗漏作品关系：%+v，%v", omitted, err)
+		t.Fatalf("The Mihon backup omitted work relationships: %+v, %v", omitted, err)
 	}
 	if got, err := se.WorkForManga(ctx, fog.ID); err != nil || got.ID != work.ID || got.PrimaryMangaID != star.ID {
-		t.Fatalf("按备用条目查作品：%+v，%v", got, err)
+		t.Fatalf("Unexpected result looking up a work by an alternate member: %+v, %v", got, err)
 	}
 	edit.PrimaryMangaID, edit.Revision = fog.ID, work.Revision
 	replaced, err := se.ReplaceWork(ctx, work.ID, edit)
 	if err != nil || replaced.ID != work.ID || replaced.Revision <= work.Revision || replaced.PrimaryMangaID != fog.ID ||
 		!slices.Equal(replaced.MangaIDs, work.MangaIDs) {
-		t.Fatalf("更换首选：%+v，%v", replaced, err)
+		t.Fatalf("Unexpected result when changing the preferred source: %+v, %v", replaced, err)
 	}
 	if read, err := se.Work(ctx, work.ID); err != nil || read.Revision != replaced.Revision || read.PrimaryMangaID != fog.ID {
-		t.Fatalf("重读作品：%+v，%v", read, err)
+		t.Fatalf("Unexpected result when reloading the work: %+v, %v", read, err)
 	}
 	edit.PrimaryMangaID = star.ID
 	if _, err := se.ReplaceWork(ctx, work.ID, edit); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("用旧版本更换首选：%v", err)
+		t.Fatalf("Unexpected result changing the preferred source with a stale revision: %v", err)
 	}
 	if err := se.DeleteWork(ctx, work.ID, work.Revision); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("用旧版本解散：%v", err)
+		t.Fatalf("Unexpected result dissolving the work with a stale revision: %v", err)
 	}
 
 	projected := func() backend.WorkLibraryEntry {
 		t.Helper()
 		grouped, err := se.LibraryWorks(ctx)
 		if err != nil || len(grouped.Entries) != 1 || len(grouped.Categories) != 3 {
-			t.Fatalf("分组书库：%+v，%v", grouped, err)
+			t.Fatalf("Unexpected grouped library result: %+v, %v", grouped, err)
 		}
 		if cats := grouped.Categories; !cats[0].Default || cats[1].ID != follow || cats[1].Meta["sukimi.test"] != "1" || cats[2].ID != shelf {
-			t.Fatalf("分类：%+v", grouped.Categories)
+			t.Fatalf("Unexpected categories: %+v", grouped.Categories)
 		}
 		entry := grouped.Entries[0]
 		if entry.ID != work.ID || entry.Revision != replaced.Revision || entry.PrimaryMangaID != fog.ID ||
 			!slices.Equal(entry.MangaIDs, replaced.MangaIDs) || entry.Manga.ID != fog.ID ||
 			entry.Manga.Title != fog.Title || entry.Manga.SourceName != "另一图源" || entry.Manga.AddedAt != star.AddedAt {
-			t.Fatalf("作品卡：%+v", entry)
+			t.Fatalf("Unexpected work card: %+v", entry)
 		}
 		return entry
 	}
 	m := projected().Manga
 	if !m.InLibrary || len(m.Categories) != 2 || m.Categories[0].ID != follow || m.Categories[1].ID != shelf {
-		t.Fatalf("合并后的分类：%+v", m)
+		t.Fatalf("Unexpected merged categories: %+v", m)
 	}
 	ordinary, err := se.Library(ctx)
 	if err != nil || len(ordinary.Manga) != 2 || byTitle(t, ordinary, fog.Title).AddedAt != fog.AddedAt {
-		t.Fatalf("逐来源书库：%+v，%v", ordinary, err)
+		t.Fatalf("Unexpected per-source library: %+v, %v", ordinary, err)
 	}
 	if err := se.RemoveFromLibrary(ctx, []int{fog.ID}); err != nil {
 		t.Fatal(err)
 	}
 	m = projected().Manga
 	if m.InLibrary || len(m.Categories) != 1 || m.Categories[0].ID != follow || m.Categories[0].Meta["sukimi.test"] != "1" {
-		t.Fatalf("首选已移出书库：%+v", m)
+		t.Fatalf("Unexpected library entry with the preferred source removed: %+v", m)
 	}
 	for _, id := range replaced.MangaIDs {
 		if detail, err := se.MangaDetail(ctx, id, false); err != nil || detail.ID != id || len(detail.Chapters) != 3 {
-			t.Fatalf("来源详情 %d：%+v，%v", id, detail, err)
+			t.Fatalf("Unexpected details for source %d: %+v, %v", id, detail, err)
 		}
 	}
 	if err := se.DeleteWork(ctx, work.ID, replaced.Revision); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := se.Work(ctx, work.ID); !errors.Is(err, backend.ErrNotFound) {
-		t.Fatalf("解散后作品依然存在：%v", err)
+		t.Fatalf("The work still exists after being dissolved: %v", err)
 	}
 	split, err := se.LibraryWorks(ctx)
 	if err != nil || len(split.Entries) != 1 || split.Entries[0].ID != 0 || split.Entries[0].Revision != 0 ||
 		split.Entries[0].PrimaryMangaID != star.ID || !slices.Equal(split.Entries[0].MangaIDs, []int{star.ID}) {
-		t.Fatalf("解散后的独立条目：%+v，%v", split, err)
+		t.Fatalf("Unexpected standalone entries after dissolving the work: %+v, %v", split, err)
 	}
 }
 
@@ -162,10 +162,10 @@ func TestWorksAcrossClientsAndAccounts(t *testing.T) {
 		select {
 		case <-ch:
 		case <-time.After(5 * time.Second):
-			t.Fatalf("没有收到%s", what)
+			t.Fatalf("Did not receive %s", what)
 		}
 	}
-	wait(live, "事件连接")
+	wait(live, "event stream connected")
 	lib, err := other.Library(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -175,9 +175,9 @@ func TestWorksAcrossClientsAndAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wait(changed, "书库变更")
+	wait(changed, "library change received")
 	if got, err := se.LibraryWorks(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].ID != work.ID {
-		t.Fatalf("第二个客户端重读：%+v，%v", got, err)
+		t.Fatalf("Unexpected reload result from the second client: %+v, %v", got, err)
 	}
 	stop()
 	<-done
@@ -190,10 +190,10 @@ func TestWorksAcrossClientsAndAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := se.Work(ctx, work.ID); !errors.Is(err, backend.ErrNotFound) {
-		t.Fatalf("另一个账号能查原账号作品：%v", err)
+		t.Fatalf("A different account could look up the original account's work: %v", err)
 	}
 	if got, err := se.LibraryWorks(ctx); err != nil || len(got.Entries) != 0 {
-		t.Fatalf("另一个账号的书库：%+v，%v", got, err)
+		t.Fatalf("Unexpected library for the other account: %+v, %v", got, err)
 	}
 }
 
@@ -206,11 +206,11 @@ func TestWorksInEmbeddedShiki(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	se := sk.NewLocal(srv.Handler())
 	if got, err := se.WorksSupported(ctx); err != nil || !got {
-		t.Fatalf("内置能力：%v，%v", got, err)
+		t.Fatalf("Unexpected embedded Shiki capabilities: %v, %v", got, err)
 	}
 	if got, err := se.LibraryWorks(ctx); err != nil || len(got.Entries) != 0 ||
 		len(got.Categories) != 1 || !got.Categories[0].Default {
-		t.Fatalf("内置书库：%+v，%v", got, err)
+		t.Fatalf("Unexpected embedded Shiki library: %+v, %v", got, err)
 	}
 }
 
@@ -239,14 +239,14 @@ func TestWorksOnOldShiki(t *testing.T) {
 			})
 			ctx := t.Context()
 			if info, err := sk.ProbeLocal(ctx, handler); err != nil || info.TooOld {
-				t.Fatalf("级别 %d 的旧服务器应能连接：%+v，%v", level, info, err)
+				t.Fatalf("An older server at API level %d should allow connection: %+v, %v", level, info, err)
 			}
 			se := sk.NewLocal(handler)
 			if got, err := se.WorksSupported(ctx); err != nil || got {
-				t.Fatalf("旧服务器能力：%v，%v", got, err)
+				t.Fatalf("Unexpected capabilities on the older server: %v, %v", got, err)
 			}
 			if got, err := se.WorkBackupOmissions(ctx); err != nil || got != (backend.WorkBackupOmissions{}) {
-				t.Fatalf("旧服务器的备份预览：%+v，%v", got, err)
+				t.Fatalf("Unexpected backup preview on the older server: %+v, %v", got, err)
 			}
 			for _, run := range []func() error{
 				func() error { _, err := se.LibraryWorks(ctx); return err },
@@ -257,15 +257,15 @@ func TestWorksOnOldShiki(t *testing.T) {
 				func() error { return se.DeleteWork(ctx, 1, 1) },
 			} {
 				if err := run(); !errors.Is(err, backend.ErrNotSupported) {
-					t.Fatalf("旧服务器的作品操作：%v", err)
+					t.Fatalf("Unexpected work operation result on the older server: %v", err)
 				}
 			}
 			lib, err := se.Library(ctx)
 			if err != nil || len(lib.Manga) != 1 || lib.Manga[0].ID != 42 || !lib.Manga[0].InLibrary {
-				t.Fatalf("旧服务器书库：%+v，%v", lib, err)
+				t.Fatalf("Unexpected library on the older server: %+v, %v", lib, err)
 			}
 			if probes.Load() != 2 || unexpected.Load() != 0 {
-				t.Fatalf("探测 %d 次，意外请求 %d 次", probes.Load(), unexpected.Load())
+				t.Fatalf("Unexpected request counts: %d probes, %d unexpected requests", probes.Load(), unexpected.Load())
 			}
 		})
 	}
@@ -291,11 +291,11 @@ func TestWorksCapabilitySharesProbe(t *testing.T) {
 		close(release)
 		for range cap(done) {
 			if !<-done {
-				t.Error("并发调用未读到作品能力")
+				t.Error("A concurrent call did not see the work capabilities")
 			}
 		}
 		if probes.Load() != 1 {
-			t.Fatalf("并发探测 %d 次", probes.Load())
+			t.Fatalf("Concurrent calls issued %d capability probes", probes.Load())
 		}
 	})
 }
@@ -315,7 +315,7 @@ func TestWorksCapabilityRetriesFailedAndCanceledProbes(t *testing.T) {
 			}
 		}))
 		if _, err := se.WorksSupported(t.Context()); !errors.Is(err, backend.ErrUnavailable) {
-			t.Fatalf("首次探测失败：%v", err)
+			t.Fatalf("Unexpected initial probe result: %v", err)
 		}
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
@@ -330,10 +330,10 @@ func TestWorksCapabilityRetriesFailedAndCanceledProbes(t *testing.T) {
 		synctest.Wait()
 		stop()
 		if err := <-canceled; !errors.Is(err, context.Canceled) {
-			t.Fatalf("取消探测：%v", err)
+			t.Fatalf("Unexpected canceled probe result: %v", err)
 		}
 		if !<-done || probes.Load() != 3 {
-			t.Fatalf("等待者没有重试成功，探测 %d 次", probes.Load())
+			t.Fatalf("The waiter did not retry successfully; %d probes", probes.Load())
 		}
 	})
 }
@@ -366,17 +366,17 @@ func TestWorksCapabilityDiscardsStaleProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		if ok, err := se.WorksSupported(ctx); ok || err != nil {
-			t.Fatalf("新会话：%v，%v", ok, err)
+			t.Fatalf("Unexpected capabilities for the new session: %v, %v", ok, err)
 		}
 		close(release)
 		if err := <-stale; !errors.Is(err, backend.ErrNoToken) {
-			t.Fatalf("旧会话写入：%v", err)
+			t.Fatalf("Unexpected result writing from the previous session: %v", err)
 		}
 		if err := se.DeleteWork(ctx, 1, 1); !errors.Is(err, backend.ErrNotSupported) {
-			t.Fatalf("新会话写入：%v", err)
+			t.Fatalf("Unexpected result writing from the new session: %v", err)
 		}
 		if probes.Load() != 2 || writes.Load() != 0 {
-			t.Fatalf("探测 %d 次，写入 %d 次", probes.Load(), writes.Load())
+			t.Fatalf("Unexpected request counts: %d probes, %d writes", probes.Load(), writes.Load())
 		}
 	})
 }
@@ -393,12 +393,12 @@ func TestWorkMarksAvoidsNewRoutesOnLevelSeven(t *testing.T) {
 	}))
 	ctx := t.Context()
 	if _, err := se.WorkMarks(ctx); !errors.Is(err, backend.ErrNotSupported) {
-		t.Fatalf("旧 Shiki 读取作品标记：%v", err)
+		t.Fatalf("Unexpected result reading work marks on older Shiki: %v", err)
 	}
 	if err := se.SetWorkMarks(ctx, []backend.WorkMarkEdit{{MangaID: 123, Feature: "favorite", Value: "1"}}); !errors.Is(err, backend.ErrNotSupported) {
-		t.Fatalf("旧 Shiki 写入作品标记：%v", err)
+		t.Fatalf("Unexpected result writing work marks on older Shiki: %v", err)
 	}
 	if unexpected.Load() != 0 {
-		t.Fatalf("调用了旧 Shiki 不支持的接口")
+		t.Fatalf("Called an endpoint that the older Shiki server does not support")
 	}
 }

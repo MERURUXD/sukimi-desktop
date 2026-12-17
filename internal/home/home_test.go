@@ -32,7 +32,7 @@ func TestReadingTarget(t *testing.T) {
 		got, ok := ReadingTarget(c.last, c.firstUnread)
 		if ok != c.ok || got.Chapter.ID != c.id || got.Next != c.isNext || got.Started != c.started ||
 			got.Page != c.page || got.Pages != c.pages || got.Bar != c.bar || got.Pct != c.pct {
-			t.Errorf("%s：得到 %+v %v", c.name, got, ok)
+			t.Errorf("%s: unexpected reading target %+v %v", c.name, got, ok)
 		}
 	}
 }
@@ -57,11 +57,11 @@ func TestContinue(t *testing.T) {
 		got = append(got, r.Manga*1000+r.Target.Chapter.ID)
 	}
 	if want := []int{1102, 2200, 4401, 5501}; !reflect.DeepEqual(got, want) {
-		t.Errorf("继续阅读 %v，想要 %v", got, want)
+		t.Errorf("Continue Reading = %v; want %v", got, want)
 	}
 	old := []Read{read(7, 701, now-15*day, false, true), read(8, 801, now-day, false, true)}
 	if got := Continue(old, now, 4); len(got) != 1 || got[0].Manga != 8 {
-		t.Errorf("两周前读的也进了继续阅读：%+v", got)
+		t.Errorf("reading activity from two weeks earlier appeared in Continue Reading: %+v", got)
 	}
 }
 
@@ -112,7 +112,7 @@ func TestStaleAndNotStarted(t *testing.T) {
 func TestPicksMatchWeb(t *testing.T) {
 	for s, want := range map[string]uint32{"": 2872998923, "a": 444641715, "abc": 482950588, "random:s1:7": 1045170150, "随机": 3367258166} {
 		if got := hash(s); got != want {
-			t.Errorf("hash(%q) = %d，网页版 %d", s, got, want)
+			t.Errorf("hash(%q) = %d; web app returns %d", s, got, want)
 		}
 	}
 	id := func(x int) int { return x }
@@ -120,20 +120,20 @@ func TestPicksMatchWeb(t *testing.T) {
 		t.Errorf("Pick = %v", got)
 	}
 	if got := Pick([]int{11, 12, 13}, 5, "x", id); !reflect.DeepEqual(got, []int{11, 13, 12}) {
-		t.Errorf("Pick 不够数 = %v", got)
+		t.Errorf("Pick returned too few items: %v", got)
 	}
 	if got := Pick([]int(nil), 3, "x", id); len(got) != 0 {
-		t.Errorf("Pick 空 = %v", got)
+		t.Errorf("Pick with an empty input returned %v", got)
 	}
 	batches := [][]int{{2, 4, 5}, {1, 3, 5}, {6, 4, 1}, {4, 5, 1}, {3, 1, 5}, {1, 5, 6}}
 	for b, want := range batches {
 		if got := PickBatch([]int{1, 2, 3, 4, 5, 6, 7}, 3, "random:abc", b, id); !reflect.DeepEqual(got, want) {
-			t.Errorf("第 %d 批 %v，网页版 %v", b, got, want)
+			t.Errorf("batch %d = %v; web app returns %v", b, got, want)
 		}
 	}
 	for b, want := range [][]int{{5, 9}, {9, 5}, {5, 9}, {9, 5}} {
 		if got := PickBatch([]int{5, 9}, 2, "k", b, id); !reflect.DeepEqual(got, want) {
-			t.Errorf("两部换一批第 %d 批 %v，网页版 %v", b, got, want)
+			t.Errorf("two-title batch %d = %v; web app returns %v", b, got, want)
 		}
 	}
 }
@@ -170,7 +170,7 @@ func TestNormalize(t *testing.T) {
 	}
 	for _, c := range added {
 		if got := Normalize(c.in, Default{Order: ids}); !reflect.DeepEqual(got.Order, c.want) {
-			t.Errorf("%s：%v，想要 %v", c.name, got.Order, c.want)
+			t.Errorf("%s: got %v; want %v", c.name, got.Order, c.want)
 		}
 	}
 	// 默认藏起的：存下的顺序里没有它（没存过、上一版没有、恢复默认）就藏起；加回过的在顺序里，不再藏
@@ -189,7 +189,7 @@ func TestNormalize(t *testing.T) {
 	}
 	for _, c := range off {
 		if got := Normalize(c.in, def); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s：%+v，想要 %+v", c.name, got, c.want)
+			t.Errorf("%s: got %+v; want %+v", c.name, got, c.want)
 		}
 	}
 }

@@ -80,12 +80,12 @@ func TestExtractInputPlanesMatchesAt(t *testing.T) {
 		extractSlow(src, wantRGB, wantA)
 		extractInputPlanes(src, gotRGB, gotA)
 		if !slices.Equal(gotRGB, wantRGB) || !slices.Equal(gotA, wantA) {
-			t.Errorf("%T %v：快路取出的平面与逐个 At 换算不一致", src, src.Bounds())
+			t.Errorf("%T %v: fast-path planes differ from converting each pixel with At", src, src.Bounds())
 		}
 		// 不透明图不要 Alpha 时照样能取
 		extractInputPlanes(src, gotRGB, nil)
 		if !slices.Equal(gotRGB, wantRGB) {
-			t.Errorf("%T %v：不取 Alpha 时 RGB 不一致", src, src.Bounds())
+			t.Errorf("%T %v: RGB differs when Alpha is omitted", src, src.Bounds())
 		}
 	}
 }

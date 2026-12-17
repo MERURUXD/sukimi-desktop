@@ -24,19 +24,19 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	k1 := CacheKey(10, 0, ModelWaifu2xV3Art, hash1)
 	k2 := CacheKey(10, 0, ModelWaifu2xV3Art, hash2)
 	if k1 == k2 {
-		t.Fatal("原图内容变化后 CacheKey 应当不同")
+		t.Fatal("CacheKey should change when the source image content changes")
 	}
 
 	payload := bytes.Repeat([]byte("webp-data"), 20)
 	if err := c1.Put(k1, payload); err != nil {
-		t.Fatalf("Put 失败：%v", err)
+		t.Fatalf("Put failed: %v", err)
 	}
 	got, ok := c1.Get(k1)
 	if !ok || !bytes.Equal(got, payload) {
-		t.Fatalf("Get 未命中或数据不对：ok=%v len=%d", ok, len(got))
+		t.Fatalf("Get missed or returned incorrect data: ok=%v len=%d", ok, len(got))
 	}
 	if _, ok := c2.Get(k1); ok {
-		t.Fatal("不同服务端之间缓存未隔离")
+		t.Fatal("The cache was not isolated between servers")
 	}
 
 	// 破坏文件魔数头应视作未命中
@@ -44,7 +44,7 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := c1.Get("bad"); ok {
-		t.Fatal("损坏头不应命中缓存")
+		t.Fatal("A corrupt header should not yield a cache hit")
 	}
 	_ = os.Remove(c1.file("bad"))
 
@@ -68,33 +68,33 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	// 此时共有 k1(196B) + kOld/kMid/kNew(各216B) = 844B；上限 600B -> 目标 450B，应删掉 kOld 与 kMid，保留 kNew(216B)+k1(196B)=412B。
 	Trim(root, 600)
 	if _, ok := c1.Get(kOld); ok {
-		t.Fatal("最旧缓存条目未被 Trim 清理")
+		t.Fatal("Trim did not remove the oldest cache entry")
 	}
 	if _, ok := c1.Get(kNew); !ok {
-		t.Fatal("最新缓存条目不应被 Trim 清理")
+		t.Fatal("Trim should not remove the newest cache entry")
 	}
 
 	if err := c1.Clear(); err != nil {
-		t.Fatalf("Clear 失败：%v", err)
+		t.Fatalf("Clear failed: %v", err)
 	}
 	if c1.Usage() != 0 {
-		t.Fatalf("Clear 后仍有残留字节：%d", c1.Usage())
+		t.Fatalf("Bytes remained after Clear: %d", c1.Usage())
 	}
 }
 
 func TestCacheNilSafe(t *testing.T) {
 	var c *Cache
 	if _, ok := c.Get("k"); ok {
-		t.Fatal("nil Cache 不应命中")
+		t.Fatal("A nil Cache should not yield a cache hit")
 	}
 	if err := c.Put("k", []byte("x")); err != nil {
-		t.Fatalf("nil Cache Put 不应报错：%v", err)
+		t.Fatalf("Put on a nil Cache should not return an error: %v", err)
 	}
 	if err := c.Clear(); err != nil {
-		t.Fatalf("nil Cache Clear 不应报错：%v", err)
+		t.Fatalf("Clear on a nil Cache should not return an error: %v", err)
 	}
 	if c.Usage() != 0 {
-		t.Fatal("nil Cache Usage 应为 0")
+		t.Fatal("Usage on a nil Cache should return 0")
 	}
 }
 
@@ -113,27 +113,27 @@ func TestCachePutImageStoresPNG(t *testing.T) {
 	}
 	got, ok := c.Get("k")
 	if !ok {
-		t.Fatal("PutImage 后未命中")
+		t.Fatal("Cache miss after PutImage")
 	}
 	var want bytes.Buffer
 	if err := EncodePNG(&want, img); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want.Bytes()) {
-		t.Fatal("PutImage 存的字节与直接编码的 PNG 不同")
+		t.Fatal("PutImage stored different bytes from the directly encoded PNG")
 	}
 	dec, err := png.Decode(bytes.NewReader(got))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rgba, ok := dec.(*image.RGBA); !ok || !bytes.Equal(rgba.Pix, img.Pix) {
-		t.Fatal("读回的像素不对")
+		t.Fatal("Decoded pixel was incorrect")
 	}
 	if err := c.PutImage("empty", image.NewRGBA(image.Rect(0, 0, 0, 0))); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := c.Get("empty"); ok {
-		t.Fatal("空图不应写缓存")
+		t.Fatal("An empty image should not be cached")
 	}
 }
 
@@ -167,7 +167,7 @@ func TestCacheClearWaitsForInFlightPut(t *testing.T) {
 	case err := <-cleared:
 		close(img.release)
 		<-put
-		t.Fatalf("写入还在编码时清空就做了：%v", err)
+		t.Fatalf("Clear completed while the write was still encoding: %v", err)
 	case <-time.After(50 * time.Millisecond):
 	}
 	close(img.release)
@@ -178,7 +178,7 @@ func TestCacheClearWaitsForInFlightPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := c.Get("k"); ok {
-		t.Fatal("清空前开始的写入在清空后还留着条目")
+		t.Fatal("A write started before Clear left an entry behind after Clear completed")
 	}
 }
 
@@ -199,13 +199,13 @@ func TestCacheClearPreservesForeignAndOtherServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := a.Get("image"); ok {
-		t.Fatal("当前实例未清空")
+		t.Fatal("The current cache instance was not cleared")
 	}
 	if _, ok := b.Get("image"); !ok {
-		t.Fatal("误清其他实例")
+		t.Fatal("Another cache instance was cleared")
 	}
 	Trim(root, 1)
 	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
-		t.Fatalf("误删其他文件: %q %v", data, err)
+		t.Fatalf("Unrelated file was removed: %q %v", data, err)
 	}
 }

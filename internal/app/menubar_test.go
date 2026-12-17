@@ -32,41 +32,41 @@ func barUntil(h *harness, bar *ui.Tester, what string, cond func() bool) {
 func TestMenuBarContinuesReadingWithoutHome(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	bar, closed := menuBarTester(h)
 	act(h.a.mbOpened)()
-	barUntil(h, bar, "面板列出最近阅读与下载", func() bool {
+	barUntil(h, bar, "panel shows recent reading and downloads", func() bool {
 		return bar.HasText("虚构作品 1") && bar.HasText(zh.MenuBarDownloading(5))
 	})
 	if !bar.HasText(serverHost(zh, h.a.server)) {
-		t.Errorf("状态行没写服务器：%q", bar.Texts())
+		t.Errorf("Status row does not show the server: %q", bar.Texts())
 	}
 	if err := bar.Click("虚构作品 1"); err != nil {
 		t.Fatal(err)
 	}
 	if *closed != 1 {
-		t.Errorf("点了作品面板没收起：%d", *closed)
+		t.Errorf("Clicking the title did not close the panel: %d", *closed)
 	}
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
 }
 
 func TestMenuBarRowsRouteThroughLinks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	bar, closed := menuBarTester(h)
 	act(h.a.mbOpened)()
-	barUntil(h, bar, "下载行", func() bool { return bar.HasText(zh.MenuBarDownloading(5)) })
+	barUntil(h, bar, "download row", func() bool { return bar.HasText(zh.MenuBarDownloading(5)) })
 	if err := bar.Click(zh.MenuBarDownloading(5)); err != nil {
 		t.Fatal(err)
 	}
-	h.until("下载页", func() bool { return h.a.section == sectionDownload })
+	h.until("Downloads page", func() bool { return h.a.section == sectionDownload })
 	if err := bar.Click(zh.NavSettings()); err != nil {
 		t.Fatal(err)
 	}
-	h.until("设置页", func() bool { return h.a.section == sectionSettings })
+	h.until("Settings page", func() bool { return h.a.section == sectionSettings })
 	if *closed != 2 {
-		t.Errorf("每次点入口都该收起面板：%d", *closed)
+		t.Errorf("Each entry should close the panel when clicked: %d", *closed)
 	}
 }
 
@@ -74,18 +74,18 @@ func TestMenuBarSignedOut(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	bar, closed := menuBarTester(h)
 	act(h.a.mbOpened)()
-	barUntil(h, bar, "未登录", func() bool { return bar.HasText(zh.MenuBarSignedOut()) && bar.HasText(zh.MenuBarNoReads()) })
+	barUntil(h, bar, "signed-out state", func() bool { return bar.HasText(zh.MenuBarSignedOut()) && bar.HasText(zh.MenuBarNoReads()) })
 	if bar.HasText(zh.UpdatesCheck()) {
-		t.Error("没连上不该能检查更新")
+		t.Error("Checking for updates should be unavailable while disconnected")
 	}
 	if err := bar.Click(zh.NavSettings()); err != nil {
 		t.Fatal(err)
 	}
 	if *closed != 1 || h.a.pendingLink == nil || h.a.pendingLink.kind != deepSettings {
-		t.Fatalf("没进主界面时去设置要排着：closed=%d pending=%+v", *closed, h.a.pendingLink)
+		t.Fatalf("Opening settings should queue until the main view is available: closed=%d pending=%+v", *closed, h.a.pendingLink)
 	}
 	h.connect()
-	h.until("连上后到设置", func() bool { return h.a.screen == screenMain && h.a.section == sectionSettings })
+	h.until("settings opened after connecting", func() bool { return h.a.screen == screenMain && h.a.section == sectionSettings })
 }
 
 // 窗口关到后台时下载队列放慢；面板开着有人看，照活跃间隔取。
@@ -93,11 +93,11 @@ func TestDownloadsPollFastWhileMenuBarOpen(t *testing.T) {
 	a := &app{windowAway: true, section: sectionHome}
 	q := &downloads{loaded: true, queue: []download{{chapter: 1, state: backend.DownloadQueued}}}
 	if !a.downloadsSlow(q) {
-		t.Fatal("窗口在后台应放慢")
+		t.Fatal("Polling should slow down while the window is in the background")
 	}
 	a.mbOpen = true
 	if a.downloadsSlow(q) {
-		t.Error("面板开着、队列在排时应按活跃间隔取")
+		t.Error("Use the active polling interval when the menu panel is open and downloads are queued")
 	}
 }
 
@@ -106,11 +106,11 @@ func TestMenuBarIconDotFollowsDownloader(t *testing.T) {
 	var got []bool
 	h.a.shell.menuBarBusy = func(busy bool) { got = append(got, busy) }
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	act(func() { h.a.openDownloads() })()
-	h.until("下载中画点", func() bool { return slices.Equal(got, []bool{true}) })
+	h.until("in-progress download indicator", func() bool { return slices.Equal(got, []bool{true}) })
 	act(func() { h.a.downloads.running = false })()
-	h.until("下载器停了收起点", func() bool { return slices.Equal(got, []bool{true, false}) })
+	h.until("dot removed after stopping the downloader", func() bool { return slices.Equal(got, []bool{true, false}) })
 }
 
 func TestMenuBarIconSwitch(t *testing.T) {
@@ -118,17 +118,17 @@ func TestMenuBarIconSwitch(t *testing.T) {
 	var shown []bool
 	h.a.shell.showMenuBar = func(v bool) { shown = append(shown, v) }
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabGeneral())
 	h.clickSettingControl(zh.SettingsMenuBarIcon())
 	if !slices.Equal(shown, []bool{false}) || h.a.cfg.MenuBarIcon != "off" {
-		t.Fatalf("关掉开关：设了 %v，配置 %q", shown, h.a.cfg.MenuBarIcon)
+		t.Fatalf("After turning off the switch: setting %v, config %q", shown, h.a.cfg.MenuBarIcon)
 	}
 	// 用户 ⌘ 拖回来（系统回报可见）：配置跟上，同一状态不再回设
 	act(func() { h.a.setMenuBarIcon(true) })()
 	act(func() { h.a.setMenuBarIcon(true) })()
 	if !slices.Equal(shown, []bool{false, true}) || !h.a.cfg.menuBarIcon() {
-		t.Errorf("回报可见：设了 %v，配置 %q", shown, h.a.cfg.MenuBarIcon)
+		t.Errorf("After reporting visibility: setting %v, config %q", shown, h.a.cfg.MenuBarIcon)
 	}
 }
 
@@ -142,7 +142,7 @@ func TestMenuBarBusyIconKeepsTemplateSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	if busy.Width != src.Width || busy.Height != src.Height || bytes.Equal(menuBarIcon(true), menuBarIcon(false)) {
-		t.Errorf("下载中的图标 %dx%d，原图 %dx%d", busy.Width, busy.Height, src.Width, src.Height)
+		t.Errorf("Download-in-progress icon is %dx%d, original is %dx%d", busy.Width, busy.Height, src.Width, src.Height)
 	}
 }
 
@@ -151,14 +151,14 @@ func TestShortcutsListRecentReads(t *testing.T) {
 	var got []shortcut
 	h.a.shell.setShortcuts = func(e []shortcut) { got = e }
 	h.connect()
-	h.until("Dock 菜单有最近阅读", func() bool { return len(got) > 0 && got[0].label == "虚构作品 1" })
+	h.until("recent reads in the Dock menu", func() bool { return len(got) > 0 && got[0].label == "虚构作品 1" })
 	var labels []string
 	for _, e := range got {
 		labels = append(labels, e.label)
 	}
 	if n := len(labels); n < 4 || !slices.Equal(labels[n-4:], []string{"", zh.NavUpdates(), zh.NavDownloads(), zh.NavSettings()}) {
-		t.Errorf("Dock 菜单 %q", labels)
+		t.Errorf("Dock menu: %q", labels)
 	}
 	act(func() { h.a.openLink(got[0].link) })()
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
 }

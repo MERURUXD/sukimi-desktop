@@ -35,7 +35,7 @@ func TestTicketTierFollowsCardWidth(t *testing.T) {
 		want contTier
 	}{{380, contCompact}, {639, contCompact}, {640, contTwo}, {1119, contTwo}, {1120, contThree}, {1636, contThree}} {
 		if got := ticketTierFor(c.w); got != c.want {
-			t.Errorf("卡宽 %v 排成 %v，应是 %v", c.w, got, c.want)
+			t.Errorf("Card width %v was laid out as %v, want %v", c.w, got, c.want)
 		}
 	}
 }
@@ -56,20 +56,20 @@ func TestTicketBarsMatchPages(t *testing.T) {
 	}
 	bars := ticketBars(7, 40, 12, 1000)
 	if read, here, ahead := count(bars); len(bars) != 40 || read != 11 || here != 1 || ahead != 28 || bars[11].state != barHere {
-		t.Errorf("40 页读到第 12 页：%d 根，读过 %d、当前 %d、没读 %d", len(bars), read, here, ahead)
+		t.Errorf("40 pages, on page 12: %d bars total, %d read, %d current, %d unread", len(bars), read, here, ahead)
 	}
 	if again := ticketBars(7, 40, 12, 1000); !equalBars(bars, again) {
-		t.Error("同一部作品两次排出的条形码不一样")
+		t.Error("the same title produced different barcodes on two layouts")
 	}
 	if read, here, _ := count(ticketBars(7, 24, 0, 1000)); read != 0 || here != 1 {
-		t.Errorf("还没开始读：读过 %d、当前 %d", read, here)
+		t.Errorf("unstarted title: %d read bars, %d current bars", read, here)
 	}
 	if bars := ticketBars(7, 0, 5, 1000); bars != nil {
-		t.Errorf("页数未知不该有条形码：%d 根", len(bars))
+		t.Errorf("unknown page count should have no barcode; got %d bars", len(bars))
 	}
 	long := ticketBars(7, 400, 400, 300)
 	if last := long[len(long)-1]; last.state != barHere || last.x+last.w > 300.01 {
-		t.Errorf("页数多到排不下时读到的最后一根在 %v + %v，超出 300", last.x, last.w)
+		t.Errorf("when not all pages fit, the last read bar is at %v + %v, beyond 300", last.x, last.w)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestTicketSerial(t *testing.T) {
 	for n, want := range map[float64]string{34: "034", 5: "005", 1234: "1234", 12.5: "012.5", 0: "EX", -1: "EX",
 		9.3e18: "9300000000000000000", 1e19 + 0.5: "10000000000000000000", math.Inf(1): "EX", math.NaN(): "EX"} {
 		if got := ticketSerial(n); got != want {
-			t.Errorf("话号 %v 写成 %q，应是 %q", n, got, want)
+			t.Errorf("chapter number %v formatted as %q; want %q", n, got, want)
 		}
 	}
 }
@@ -100,13 +100,13 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", LastPage: 6,
 		LastReadAt: time.Now().Add(-time.Hour).Unix()})
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	h.tt.Frame()
 	if !h.tt.HasText("7 / ?") || !h.tt.HasText("No.002") {
-		t.Errorf("页数未知时字段该写「7 / ?」，票号 No.002：%q", h.tt.Texts())
+		t.Errorf("unknown page count should display \"7 / ?\" with ticket No.002: %q", h.tt.Texts())
 	}
 	if _, ok := h.tt.Find(zh.HomeReadPageOf(7, 0)); ok {
-		t.Error("页数未知时画了条形码")
+		t.Error("a barcode was drawn without a known page count")
 	}
 	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 40, LastPage: 11,
 		LastReadAt: time.Now().Unix()})
@@ -114,7 +114,7 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 	h.a.section = sectionLib
 	h.tt.Frame()
 	h.a.section = sectionHome
-	h.until("条形码", func() bool { _, ok := h.tt.Find(zh.HomeReadPageOf(12, 40)); return ok })
+	h.until("barcode", func() bool { _, ok := h.tt.Find(zh.HomeReadPageOf(12, 40)); return ok })
 }
 
 // 票据三档都能继续阅读、看详情、切换也在读。
@@ -129,23 +129,23 @@ func TestTicketActionsInEveryTier(t *testing.T) {
 			h := ticketHarness(t, tc.w, tc.span)
 			h.fake.Mangas = 5
 			h.connect()
-			h.until("首页", h.homeLoaded)
+			h.until("Home", h.homeLoaded)
 			h.tt.Frame()
 			if !h.tt.HasText("No.002") {
-				t.Errorf("没写票号：%q", h.tt.Texts())
+				t.Errorf("ticket number is missing: %q", h.tt.Texts())
 			}
 			second := h.a.homeManga(h.a.homePage.reads[1])
 			h.click(zh.HomeSwitchManga(second.title))
-			h.until("切到第二部", func() bool { return h.a.homePage.cur == 1 })
+			h.until("switch to manga 2", func() bool { return h.a.homePage.cur == 1 })
 			h.click(zh.HomeMangaDetails(second.title))
-			h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m == second })
+			h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m == second })
 			act(func() {
 				act(h.a.closeDetail)()
 				h.a.section = sectionHome
 			})()
 			h.tt.Frame()
 			h.click(zh.HomeContinueAction("", second.title, "第 1 话"))
-			h.until("阅读器", func() bool { return h.a.reader != nil })
+			h.until("reader", func() bool { return h.a.reader != nil })
 		})
 	}
 }
@@ -153,13 +153,13 @@ func TestTicketActionsInEveryTier(t *testing.T) {
 func TestTicketStampFliesToDetail(t *testing.T) {
 	h := ticketHarness(t, 816, home.Full)
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	h.tt.Frame()
 	card, _ := h.tt.Find(zh.HomeModuleContinue())
 	h.tt.ClickAt(ui.Point{X: card.X + card.W - ticketStampRight + ticketStampW/2, Y: card.Y + ticketStampTop + ticketStampH/2})
-	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
+	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" {
-		t.Errorf("从邮票打开的详情记的那一格是 %q", d.slot)
+		t.Errorf("opening details from the stamp recorded the wrong slot: %q", d.slot)
 	}
 }
 
@@ -167,7 +167,7 @@ func TestTicketStampFliesToDetail(t *testing.T) {
 func TestTicketShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出首页截图时运行")
+		t.Skip("Only runs when exporting home page screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestTicketShots(t *testing.T) {
 				LastReadAt: time.Now().Add(-26 * time.Hour).Unix()})
 			h.tt.SetDark(dark)
 			h.connect()
-			h.until("首页和封面", func() bool {
+			h.until("Home and covers", func() bool {
 				r, ok := h.a.homePage.current()
 				return h.homeLoaded() && ok && h.a.homeManga(r).image != nil
 			})

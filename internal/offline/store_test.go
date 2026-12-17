@@ -60,7 +60,7 @@ func TestChapterCountsOnlyAfterCommitAndSurvivesReopen(t *testing.T) {
 	}
 	w.Add([]byte("page-a"))
 	if s.Has(72) || open(t, root).Has(72) {
-		t.Fatal("页没到齐就算存好了")
+		t.Fatal("Chapter was marked saved before all pages arrived")
 	}
 	w.Add([]byte("page-bb"))
 	if err := w.Commit(100); err != nil {
@@ -69,14 +69,14 @@ func TestChapterCountsOnlyAfterCommitAndSurvivesReopen(t *testing.T) {
 
 	s = open(t, root)
 	if !s.Has(72) || s.Has(71) || s.Pages(72) != 2 || s.Usage() != 13 || s.Count() != 1 {
-		t.Fatalf("重开后 has=%v pages=%d usage=%d count=%d", s.Has(72), s.Pages(72), s.Usage(), s.Count())
+		t.Fatalf("After reopening: has=%v pages=%d usage=%d count=%d", s.Has(72), s.Pages(72), s.Usage(), s.Count())
 	}
 	if b, err := s.Page(72, 1); err != nil || string(b) != "page-bb" {
-		t.Fatalf("第 2 页 = %q, %v", b, err)
+		t.Fatalf("Page 2 = %q, %v", b, err)
 	}
 	ms := s.Mangas()
 	if len(ms) != 1 || len(ms[0].Chapters) != 3 {
-		t.Fatalf("清单要带整份章节，得到 %+v", ms)
+		t.Fatalf("Index should contain the complete chapter; got %+v", ms)
 	}
 }
 
@@ -89,11 +89,11 @@ func TestInterruptedSaveLeavesNoChapterAndCanRestart(t *testing.T) {
 	// 进程在这里没了：重开后不算存好，再存一遍能成
 	s = open(t, root)
 	if s.Has(71) {
-		t.Fatal("写了一半的不该算数")
+		t.Fatal("A partially written chapter should not count as saved")
 	}
 	saveChapter(t, s, 7, 71, "one", "two")
 	if b, _ := s.Page(71, 0); string(b) != "one" || s.Pages(71) != 2 {
-		t.Fatalf("重存后第 1 页 = %q，共 %d 页", b, s.Pages(71))
+		t.Fatalf("After saving again, page 1 = %q, total %d pages", b, s.Pages(71))
 	}
 }
 
@@ -111,19 +111,19 @@ func TestDeleteRemovesOnlyOwnFilesAndPrunesEmptyManga(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Has(71) || !s.Has(72) || len(s.Mangas()) != 1 {
-		t.Fatal("只该删掉第 1 话")
+		t.Fatal("Only chapter 1 should have been removed")
 	}
 	if err := s.Delete(72); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.Mangas()) != 0 || s.Tracks(7) {
-		t.Fatal("副本删光了，作品也该从清单里拿掉")
+		t.Fatal("Title should be removed from the index after the last local copy is deleted")
 	}
 	if _, err := os.Stat(s.mangaDir(7)); !os.IsNotExist(err) {
-		t.Fatal("作品目录没删干净")
+		t.Fatal("Title directory was not removed completely")
 	}
 	if _, err := os.Stat(keep); err != nil {
-		t.Fatal("保存位置里别的文件不能动")
+		t.Fatal("Other files in the storage directory should not be changed")
 	}
 }
 
@@ -144,7 +144,7 @@ func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
 	go func() { done <- s.Delete(71) }()
 	dir := <-removing
 	if s.Has(71) || !s.Has(72) {
-		t.Fatal("删文件时清单还列着要删的话")
+		t.Fatal("Index still listed the chapter while its files were being removed")
 	}
 	if err := s.Record(Progress{Chapter: 72, Page: 3, At: 5}, true); err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatal("回收目录没删掉")
+		t.Fatal("Trash directory was not removed")
 	}
 }
 
@@ -169,10 +169,10 @@ func TestDeleteReportsRemovalFailure(t *testing.T) {
 	removeDir = func(string) error { return fail }
 	t.Cleanup(func() { removeDir = os.RemoveAll })
 	if err := s.Delete(72); !errors.Is(err, fail) {
-		t.Fatalf("删除失败没报出来：%v", err)
+		t.Fatalf("Removal failure was not reported: %v", err)
 	}
 	if s.Trim(0, 0) {
-		t.Fatal("文件没删掉，Trim 却说腾够了")
+		t.Fatal("Trim reported freeing enough space even though a file was not removed")
 	}
 }
 
@@ -187,7 +187,7 @@ func TestExpireReportsRemovalFailure(t *testing.T) {
 	removeDir = func(string) error { return fail }
 	t.Cleanup(func() { removeDir = os.RemoveAll })
 	if _, err := s.Expire(1000); !errors.Is(err, fail) {
-		t.Fatalf("过期清理失败没报出来：%v", err)
+		t.Fatalf("Failed expiration cleanup was not reported: %v", err)
 	}
 }
 
@@ -197,7 +197,7 @@ func TestExpireWithoutDueChaptersIsNotAnError(t *testing.T) {
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "a")
 	if n, err := s.Expire(1000); err != nil || n != 0 {
-		t.Fatalf("没读过的话不该被清理：n=%d err=%v", n, err)
+		t.Fatalf("Unread chapters should not be removed: n=%d err=%v", n, err)
 	}
 }
 
@@ -212,10 +212,10 @@ func TestOpenSweepsLeftoverTrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !open(t, root).Has(71) {
-		t.Fatal("重开后存好的话不见了")
+		t.Fatal("Saved chapter disappeared after reopening")
 	}
 	if _, err := os.Stat(left); !os.IsNotExist(err) {
-		t.Fatal("上次没删完的回收目录还在")
+		t.Fatal("Trash directory left by the previous run was not removed")
 	}
 }
 
@@ -269,16 +269,16 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 	}
 
 	if !open(t, root).Has(71) {
-		t.Fatal("重开后存好的话不见了")
+		t.Fatal("Saved chapter disappeared after reopening")
 	}
 	for _, p := range user {
 		if _, err := os.Stat(p); err != nil {
-			t.Errorf("用户放进离线目录的 %q 被清扫删掉了", filepath.Base(p))
+			t.Errorf("Cleanup removed user file %q from the offline directory", filepath.Base(p))
 		}
 	}
 	for _, p := range leftovers {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("上次写了一半留下的 %q 没清掉", p)
+			t.Errorf("Cleanup did not remove %q left by a previous partial write", p)
 		}
 	}
 }
@@ -300,17 +300,17 @@ func TestOpenKeepsLiveTempDir(t *testing.T) {
 	}
 	live := w.tmp
 	if !liveTmp(live) {
-		t.Fatalf("Begin 没把 %q 登记成写入中", live)
+		t.Fatalf("Begin did not register %q as an active write", live)
 	}
 	open(t, root)
 	if _, err := os.Stat(live); err != nil {
-		t.Fatal("清扫删掉了本进程还在写的临时目录")
+		t.Fatal("Cleanup removed a temporary directory still being written by this process")
 	}
 	if err := w.Commit(100); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Has(71) {
-		t.Fatal("提交后这一话没记上")
+		t.Fatal("Chapter was not recorded after committing")
 	}
 }
 
@@ -337,13 +337,13 @@ func TestPutMangaKeepsCopiesAndFurtherProgress(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	if len(names) != 4 || names[2] != "第 3 话" || names[3] != "第 4 话" {
-		t.Fatalf("本机还存着的话要按顺序留着，得到 %v", names)
+		t.Fatalf("Still-saved chapters should be preserved in order; got %v", names)
 	}
 	if c := m.Chapters[1]; !c.Saved() || c.LastPage != 4 {
-		t.Fatalf("没回传的离线进度更远，不能被服务端的旧页码盖掉：%+v", c)
+		t.Fatalf("Pending offline progress is further ahead and should not be replaced by an older server page: %+v", c)
 	}
 	if !m.Chapters[0].Read {
-		t.Fatal("没有离线进度的话照服务端的")
+		t.Fatal("Chapters without offline progress should use the server's values")
 	}
 }
 
@@ -357,20 +357,20 @@ func TestRecordNeverUnreadsAndMergesPending(t *testing.T) {
 
 	c := s.Mangas()[0].Chapters[0]
 	if !c.Read || c.LastPage != 1 || c.DoneAt != 10 {
-		t.Fatalf("读完后往回翻不该改回去：%+v", c)
+		t.Fatalf("Turning back after finishing should not unset the read state: %+v", c)
 	}
 	p := s.Pending()
 	if len(p) != 1 || !p[0].Read || p[0].At != 20 {
-		t.Fatalf("同一话只留一条，已读留着：%+v", p)
+		t.Fatalf("Expected one entry per chapter with the read flag preserved: %+v", p)
 	}
 	// 回传的那条划掉；途中又记了新的就留着
 	s.Settle(Progress{Chapter: 71, Page: 1, Read: true, At: 10})
 	if len(s.Pending()) != 1 {
-		t.Fatal("回传途中又记的不能划掉")
+		t.Fatal("Progress recorded during upload should not be cleared")
 	}
 	s.Settle(p[0])
 	if len(s.Pending()) != 0 {
-		t.Fatal("回传完要划掉")
+		t.Fatal("Uploaded progress should be cleared")
 	}
 }
 
@@ -384,13 +384,13 @@ func TestTrimDeletesEarliestFinishedFirstAndStopsAtUnread(t *testing.T) {
 	s.Record(Progress{Chapter: 71, Read: true, At: 60}, false)
 
 	if !s.Trim(20, 0) || s.Has(72) || !s.Has(71) || !s.Has(73) {
-		t.Fatal("超了先删最早读完的第 2 话")
+		t.Fatal("Trimming should first remove chapter 2, the earliest finished chapter")
 	}
 	if s.Trim(5, 0) {
-		t.Fatal("读完的删光了还超，要说不行")
+		t.Fatal("Trimming should report failure if the limit is still exceeded after removing finished chapters")
 	}
 	if s.Has(71) || !s.Has(73) {
-		t.Fatal("没读完的不删")
+		t.Fatal("Unfinished chapters should not be removed")
 	}
 }
 
@@ -403,7 +403,7 @@ func TestExpireDeletesCopiesFinishedBeforeCutoff(t *testing.T) {
 	s.Record(Progress{Chapter: 71, Read: true, At: 100}, false)
 	s.Record(Progress{Chapter: 72, Read: true, At: 900}, false)
 	if n, err := s.Expire(500); err != nil || n != 1 || s.Has(71) || !s.Has(72) || !s.Has(73) {
-		t.Fatalf("只删到期的那一话，删了 %d，%v", n, err)
+		t.Fatalf("Only the expired chapter should be removed; removed %d, error %v", n, err)
 	}
 }
 
@@ -418,17 +418,17 @@ func TestTrimAndExpireKeepChaptersOpenInReader(t *testing.T) {
 	s.SetOpen([]int{71})
 
 	if s.Trim(5, 0) || !s.Has(71) || s.Has(72) {
-		t.Fatal("腾地方删了阅读器开着的话，或没去删别的话")
+		t.Fatal("Trimming removed a chapter open in the reader or did not remove eligible chapters")
 	}
 	if b, err := s.Page(71, 1); err != nil || string(b) != "1234567890" {
-		t.Fatalf("开着的话后面的页读不出：%q, %v", b, err)
+		t.Fatalf("Could not read later pages of the open chapter: %q, %v", b, err)
 	}
 	if n, err := s.Expire(100); err != nil || n != 0 || !s.Has(71) {
-		t.Fatalf("清过期删了阅读器开着的话：删了 %d，%v", n, err)
+		t.Fatalf("Expiration cleanup removed a chapter open in the reader: removed %d, error %v", n, err)
 	}
 	s.SetOpen(nil)
 	if n, err := s.Expire(100); err != nil || n != 1 || s.Has(71) {
-		t.Fatalf("阅读器关了还留着：删了 %d，%v", n, err)
+		t.Fatalf("Expired chapter remained after the reader closed: removed %d, error %v", n, err)
 	}
 }
 
@@ -442,26 +442,26 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
-		t.Fatalf("搬过去后读到 %q, %v", b, err)
+		t.Fatalf("Read after moving: %q, %v", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
-		t.Fatal("原来的位置不该留东西")
+		t.Fatal("Original location should be empty after the move")
 	}
 	other := t.TempDir()
 	o := open(t, other)
 	o.PutManga(work(), 1)
 	saveChapter(t, o, 7, 72, "x")
 	if _, err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
-		t.Fatalf("目标里已有离线内容时不能覆盖，得到 %v", err)
+		t.Fatalf("Move must not overwrite offline content at the destination; got %v", err)
 	}
 	if _, err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
-		t.Fatalf("不能搬进当前的离线目录，得到 %v", err)
+		t.Fatalf("Cannot move into the current offline directory; got %v", err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
-		t.Fatalf("迁移被拒后目标副本 = %q, %v", b, err)
+		t.Fatalf("Destination copy after rejecting the move = %q, %v", b, err)
 	}
 	if b, err := open(t, other).Page(72, 0); err != nil || string(b) != "x" {
-		t.Fatalf("迁移被拒后源副本 = %q, %v", b, err)
+		t.Fatalf("Source copy after rejecting the move = %q, %v", b, err)
 	}
 }
 
@@ -476,13 +476,13 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
-		t.Fatalf("目标里有同名文件时得到 %v", err)
+		t.Fatalf("Result with a same-named file at the destination: %v", err)
 	}
 	if b, err := os.ReadFile(user); err != nil || string(b) != "用户自己的文件" {
-		t.Fatalf("用户的文件变成了 %q, %v", b, err)
+		t.Fatalf("User's file changed to %q, %v", b, err)
 	}
 	if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
-		t.Fatalf("迁移被拒后源副本 = %q, %v", b, err)
+		t.Fatalf("Source copy after rejecting the move = %q, %v", b, err)
 	}
 	// 空目录照旧接管
 	empty := t.TempDir()
@@ -490,7 +490,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := MoveRoot(from, empty); err != nil {
-		t.Fatalf("目标里是空的 offline 目录时得到 %v", err)
+		t.Fatalf("Result with an empty offline directory at the destination: %v", err)
 	}
 }
 
@@ -508,10 +508,10 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveStageBlocked) {
-		t.Fatalf("暂存位置被用户占着时得到 %v", err)
+		t.Fatalf("Result when the user already occupied the staging path: %v", err)
 	}
 	if _, err := os.Stat(foreign); err != nil {
-		t.Fatal("用户的同名目录被删了")
+		t.Fatal("User's directory with the same name was deleted")
 	}
 	// 带标记的是上次没搬完的：清掉再搬
 	if err := os.WriteFile(filepath.Join(to, movingDir, stageMark), nil, 0o644); err != nil {
@@ -519,25 +519,25 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	}
 	cleanup, err := MoveRoot(from, to)
 	if err != nil || cleanup == nil {
-		t.Fatalf("跨卷迁移得到 %v（cleanup 为空：%t）", err, cleanup == nil)
+		t.Fatalf("Cross-volume move returned %v (cleanup is nil: %t)", err, cleanup == nil)
 	}
 	if _, err := os.Stat(filepath.Join(to, movingDir)); !os.IsNotExist(err) {
-		t.Fatal("暂存目录没有改名成 offline")
+		t.Fatal("Staging directory was not renamed to offline")
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
-		t.Fatalf("搬过去后读到 %q, %v", b, err)
+		t.Fatalf("Read after moving: %q, %v", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(to, "offline", stageMark)); !os.IsNotExist(err) {
-		t.Error("搬完后暂存标记还留在 offline 里")
+		t.Error("Staging marker remained in offline after moving")
 	}
 	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
-		t.Fatal("调用方确认前旧目录就被删了")
+		t.Fatal("Old directory was deleted before the caller confirmed")
 	}
 	if err := cleanup(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
-		t.Fatal("cleanup 之后旧目录还在")
+		t.Fatal("Old directory remained after cleanup")
 	}
 }
 
@@ -549,7 +549,7 @@ func TestCopyTreeFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dst, "k", "m1", "c2", "0000")); string(b) != "p" {
-		t.Fatal("跨盘时逐个文件复制")
+		t.Fatal("Cross-volume moves should copy each file")
 	}
 }
 
@@ -567,23 +567,23 @@ func TestIndexDecodeErrorPreservesCause(t *testing.T) {
 	var index *IndexDecodeError
 	var syntax *json.SyntaxError
 	if !errors.As(err, &index) || !errors.As(err, &syntax) || errors.Unwrap(index) != syntax {
-		t.Fatalf("坏清单错误未保留解码原因：%v", err)
+		t.Fatalf("Invalid index error did not retain the decode error: %v", err)
 	}
 }
 
 func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
 	if _, err := Open("", server, addr); !errors.Is(err, ErrNoLocation) {
-		t.Fatalf("未指定保存位置，得到 %v", err)
+		t.Fatalf("With no storage location configured, got %v", err)
 	}
 	st := open(t, t.TempDir())
 	if err := st.SaveCover(7, []byte("cover")); !errors.Is(err, ErrMangaNotListed) {
-		t.Fatalf("清单缺少作品，得到 %v", err)
+		t.Fatalf("With no title in the index, got %v", err)
 	}
 	if _, err := st.Begin(7, 71); !errors.Is(err, ErrChapterNotListed) {
-		t.Fatalf("清单缺少章节，得到 %v", err)
+		t.Fatalf("With no chapter in the index, got %v", err)
 	}
 	if _, err := st.Page(71, 0); !errors.Is(err, ErrChapterNotSaved) {
-		t.Fatalf("没有本机副本，得到 %v", err)
+		t.Fatalf("With no local copy, got %v", err)
 	}
 	if err := st.PutManga(work(), 1); err != nil {
 		t.Fatal(err)
@@ -594,10 +594,10 @@ func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
 	}
 	defer w.Abort()
 	if err := w.Add(nil); !errors.Is(err, ErrEmptyPage) {
-		t.Fatalf("空白页，得到 %v", err)
+		t.Fatalf("With an empty page, got %v", err)
 	}
 	if err := w.Commit(100); !errors.Is(err, ErrNoPages) || st.Has(71) {
-		t.Fatalf("空章节不能保存，得到 %v", err)
+		t.Fatalf("An empty chapter cannot be saved; got %v", err)
 	}
 }
 
@@ -623,14 +623,14 @@ func TestOpenSplitsLegacyIndex(t *testing.T) {
 	for range 2 { // 第二次打开读的是拆好的文件
 		s := open(t, root)
 		if !s.Has(91) || s.MangaOf(71) != 7 || len(s.Pending()) != 1 {
-			t.Fatal("拆清单丢了已存的话或待回传进度")
+			t.Fatal("Splitting the index lost saved chapters or pending progress")
 		}
 		if p, _ := s.Page(91, 0); string(p) != "p" {
-			t.Fatal("拆清单后页图读不出")
+			t.Fatal("Page images could not be read after splitting the index")
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, legacyIndex)); !os.IsNotExist(err) {
-		t.Fatal("拆完旧清单没删")
+		t.Fatal("Legacy index was not removed after splitting")
 	}
 	s := open(t, root)
 	s.PutManga(Manga{ID: 3, Title: "最后存的", Chapters: []Chapter{{ID: 31, Order: 1}}}, 1)
@@ -640,7 +640,7 @@ func TestOpenSplitsLegacyIndex(t *testing.T) {
 		ids = append(ids, m.ID)
 	}
 	if !slices.Equal(ids, []int{9, 3}) {
-		t.Fatalf("书架顺序不是进清单的先后：%v", ids)
+		t.Fatalf("Offline shelf is not ordered by when titles were added to the index: %v", ids)
 	}
 }
 
@@ -657,15 +657,15 @@ func TestRecordPersistsPerManga(t *testing.T) {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(other); string(after) != string(before) {
-		t.Fatal("记一部作品的进度改写了别的作品的清单")
+		t.Fatal("Recording progress for one title rewrote another title's index")
 	}
 	r := open(t, root)
 	if p := r.Pending(); len(p) != 1 || p[0].Page != 4 {
-		t.Fatalf("重开后待回传不对：%v", p)
+		t.Fatalf("Incorrect pending progress after reopening: %v", p)
 	}
 	for _, m := range r.Mangas() {
 		if m.ID == 7 && (m.Chapters[0].LastPage != 4 || m.LastRead != 71) {
-			t.Fatal("重开后进度没留住")
+			t.Fatal("Progress was not preserved after reopening")
 		}
 	}
 }
@@ -679,7 +679,7 @@ func TestBrokenMangaFileFailsOpen(t *testing.T) {
 	}
 	var index *IndexDecodeError
 	if _, err := Open(root, server, addr); !errors.As(err, &index) {
-		t.Fatalf("作品清单坏了没报出来：%v", err)
+		t.Fatalf("Broken title index was not reported: %v", err)
 	}
 }
 
@@ -696,13 +696,13 @@ func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.SaveCover(7, []byte("完整封面")); err == nil {
-		t.Fatal("目标被占用时写入应失败")
+		t.Fatal("Write should fail when the destination is occupied")
 	}
 	if s.HasCover(7) {
-		t.Fatal("写入失败后不该标成有封面")
+		t.Fatal("A failed write should not indicate that a cover exists")
 	}
 	if _, err := s.Cover(7); err == nil {
-		t.Fatal("写入失败后不该读到封面")
+		t.Fatal("No cover should be readable after the write fails")
 	}
 	entries, err := os.ReadDir(s.mangaDir(7))
 	if err != nil {
@@ -710,7 +710,7 @@ func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 	}
 	for _, e := range entries {
 		if e.Name() != "cover" && e.Name() != mangaFile {
-			t.Fatalf("写入失败留下了多余文件：%s", e.Name())
+			t.Fatalf("Failed write left an extra file: %s", e.Name())
 		}
 	}
 }
@@ -722,7 +722,7 @@ func TestSuwayomiSingleUserKeepsTheAddressDirectory(t *testing.T) {
 	legacy := filepath.Join(root, "offline", "7ed8de7f0dc5ac1c")
 	for _, a := range []string{addr, addr + "/"} {
 		if got := Dir(root, backend.SuwayomiAt(a).Unclaimed()); got != legacy {
-			t.Errorf("%s 的目录是 %s，应是旧的 %s", a, got, legacy)
+			t.Errorf("Directory for %s is %s, want the legacy directory %s", a, got, legacy)
 		}
 	}
 }
@@ -735,13 +735,13 @@ func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 	for _, owner := range []backend.Account{backend.AccountOf(backend.SuwayomiAt(addr), 1), backend.AccountOf(shiki, 1), backend.AccountOf(shiki, 2), backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "other"}, 1)} {
 		d := Dir(root, owner)
 		if dirs[d] {
-			t.Errorf("%+v 和别的账号共用了目录 %s", owner, d)
+			t.Errorf("%+v shared directory %s with another account", owner, d)
 		}
 		dirs[d] = true
 	}
 	for _, owner := range []backend.Account{{Instance: backend.SuwayomiAt(addr)}, {Instance: shiki, User: 1}, backend.AccountOf(backend.Instance{Kind: backend.Shiki}, 1), {}} {
 		if _, err := Open(root, owner, addr); !errors.Is(err, ErrNoLocation) {
-			t.Errorf("没查到账号的 %+v 不该打开离线副本：%v", owner, err)
+			t.Errorf("%+v should not be able to open offline copies without a resolved account: %v", owner, err)
 		}
 	}
 }
@@ -770,13 +770,13 @@ func TestCommitFailureDropsTempDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := w.Commit(1); err == nil {
-		t.Skip("这个系统上打开着的文件不挡目录改名，造不出换不上去的情形")
+		t.Skip("Open files do not block directory renaming on this system, so the rename-failure case cannot be reproduced")
 	}
 	if liveTmp(w.tmp) {
-		t.Error("Commit 失败后临时目录仍登记成写入中")
+		t.Error("After Commit failed, the temporary directory was still registered as an active write")
 	}
 	if _, err := os.Stat(w.tmp); !os.IsNotExist(err) {
-		t.Error("Commit 失败后临时目录还留着")
+		t.Error("Temporary directory remained after Commit failed")
 	}
 }
 
@@ -794,12 +794,12 @@ func TestOpenKeepsLiveTempFile(t *testing.T) {
 	f.Close()
 	open(t, root)
 	if _, err := os.Stat(tmp); err != nil {
-		t.Fatalf("写入中的 %q 被清扫删掉了", filepath.Base(tmp))
+		t.Fatalf("Cleanup removed %q during an active write", filepath.Base(tmp))
 	}
 	markTmp(tmp, false)
 	open(t, root)
 	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
-		t.Fatal("不再写入的临时文件没清掉")
+		t.Fatal("Inactive temporary file was not removed")
 	}
 }
 
@@ -814,6 +814,6 @@ func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m := s.Mangas()[0]; m.Title != in.Title || m.Author != "甲作者" {
-		t.Fatalf("清空的元数据盖掉了本机留底：%q / %q", m.Title, m.Author)
+		t.Fatalf("Empty metadata overwrote the preserved local values: %q / %q", m.Title, m.Author)
 	}
 }

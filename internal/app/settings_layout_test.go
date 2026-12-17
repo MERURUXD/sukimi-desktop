@@ -12,31 +12,31 @@ import (
 func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 	h := libraryUIHarness(t)
 	openSettingsTab(h, "read")
-	h.until("阅读设置", func() bool { return h.tt.HasText(zh.SettingsPreload()) })
+	h.until("reader settings", func() bool { return h.tt.HasText(zh.SettingsPreload()) })
 	for _, w := range []int{1800, 860} {
 		h.tt.Resize(float32(w), float32(1000))
 		h.tt.Frame()
 		name, ok := h.tt.Find(zh.SettingsPreload())
 		if !ok {
-			t.Fatalf("没有预加载页数；界面文字 %q", h.tt.Texts())
+			t.Fatalf("Preload Pages setting is missing; visible text: %q", h.tt.Texts())
 		}
 		head, _ := h.tt.Find(zh.CommonSectionGroup(zh.SettingsImposition()))
 		for what, x := range map[string]float32{"行名": name.X, "组标题": head.X} {
 			if d := x - pageLeft; d < -1 || d > 1 {
-				t.Errorf("宽 %d：%s左缘 x = %v，没和大标题（%v）对齐", w, what, x, float32(pageLeft))
+				t.Errorf("Width %d: %s left edge x=%v does not align with the heading (%v)", w, what, x, float32(pageLeft))
 			}
 		}
 		r, ok := h.tt.Find(zh.ReaderIncreasePreload())
 		if !ok {
-			t.Fatalf("没有预加载页数的步进器；界面文字 %q", h.tt.Texts())
+			t.Fatalf("Preload Pages stepper is missing; visible text: %q", h.tt.Texts())
 		}
 		right := r.X + r.W
 		limit := float32(w - shelfRight)
 		if right > limit+1 {
-			t.Errorf("宽 %d：控件右缘 x = %v，越出内容区（%v）", w, right, limit)
+			t.Errorf("Width %d: control right edge x=%v extends beyond the content area (%v)", w, right, limit)
 		}
 		if w > 1200 && right < limit-settingsRowPadX-1 {
-			t.Errorf("宽 %d：控件右缘 x = %v，没有铺到内容区右边（%v）", w, right, limit)
+			t.Errorf("Width %d: control right edge x=%v does not reach the right edge of the content area (%v)", w, right, limit)
 		}
 	}
 }
@@ -54,7 +54,7 @@ func TestToggleKnobContrastsInDark(t *testing.T) {
 	tt.Frame()
 	r, ok := tt.Find("开关")
 	if !ok {
-		t.Fatal("没有开关")
+		t.Fatal("Switch is missing")
 	}
 	img := tt.Image()
 	sx := float32(img.Bounds().Dx()) / 1000
@@ -65,6 +65,6 @@ func TestToggleKnobContrastsInDark(t *testing.T) {
 	knob := at(r.X+r.W-r.H/2, r.Y+r.H/2)
 	track := at(r.X+r.H/2, r.Y+r.H/2)
 	if d := track - knob; d < 128 {
-		t.Fatalf("开着的开关滑块和底色太近：底 %d，滑块 %d", track, knob)
+		t.Fatalf("Enabled switch knob is too close in brightness to its background: background %d, knob %d", track, knob)
 	}
 }

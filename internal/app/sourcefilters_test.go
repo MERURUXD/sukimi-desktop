@@ -59,7 +59,7 @@ func filterTestDomain() []backend.Field {
 func TestSourceFilterChangesAllTypesAndFullPaths(t *testing.T) {
 	model := filterTestModel(t, filterTestDomain())
 	if len(model) != 8 || model[0].kind != sourceFilterHeader || model[6].kind != sourceFilterSeparator || model[7].children[1].children[1].name != "内层单选" {
-		t.Fatal("类型、名称或分组位置丢失")
+		t.Fatal("Filter type, name, or position in its group was lost")
 	}
 	values := sourceFilterValues{
 		"0":     {kind: sourceFilterHeader},
@@ -83,12 +83,12 @@ func TestSourceFilterChangesAllTypesAndFullPaths(t *testing.T) {
 		"7.0/text": "组内", "7.1.0/toggle": "true", "7.1.1/select": "1",
 	}
 	if !reflect.DeepEqual(changes, want) {
-		t.Fatalf("提交条件 %+v，应为 %+v", changes, want)
+		t.Fatalf("Submitted filters = %+v, want %+v", changes, want)
 	}
 	delete(values, "0")
 	delete(values, "6")
 	if got := restoreSourceFilterValues(model, changes); !reflect.DeepEqual(got, values) {
-		t.Fatalf("恢复条件 %+v", got)
+		t.Fatalf("Unexpected restored filters: %+v", got)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestSourceFilterDefaultsNullAndInvalidValues(t *testing.T) {
 		values[sourceFilterPath("", i)] = f.initial
 	}
 	if changes, err := sourceFilterChanges(model, values); err != nil || len(changes) != 0 {
-		t.Fatal("默认值也被提交")
+		t.Fatal("Default values were submitted")
 	}
 	for _, tc := range []struct {
 		path  string
@@ -114,7 +114,7 @@ func TestSourceFilterDefaultsNullAndInvalidValues(t *testing.T) {
 		{"7.9", sourceFilterValue{kind: sourceFilterText, text: "无效路径"}},
 	} {
 		if changes, err := sourceFilterChanges(model, sourceFilterValues{tc.path: tc.value}); err != nil || len(changes) != 0 {
-			t.Errorf("无效值或空排序被提交 %+v", tc)
+			t.Errorf("Invalid value or empty sort was submitted: %+v", tc)
 		}
 	}
 	fields := filterTestDomain()
@@ -122,7 +122,7 @@ func TestSourceFilterDefaultsNullAndInvalidValues(t *testing.T) {
 	model = filterTestModel(t, fields)
 	for _, selection := range []*sourceSort{nil, {Index: 1, Ascending: true}} {
 		if changes, err := sourceFilterChanges(model, sourceFilterValues{"5": {kind: sourceFilterSort, sort: selection}}); err != nil || len(changes) != 0 {
-			t.Fatal("恢复默认排序未省略变更")
+			t.Fatal("Restoring the default sort did not omit the change")
 		}
 	}
 }
@@ -146,7 +146,7 @@ func TestSourceFilterRestorePrunesObsoletePathsAndValues(t *testing.T) {
 		"7.0": {kind: sourceFilterText, text: "保留"},
 	}
 	if got := restoreSourceFilterValues(model, applied); !reflect.DeepEqual(got, want) {
-		t.Fatalf("失效条件未剔除 %+v", got)
+		t.Fatalf("Obsolete filters were not pruned: %+v", got)
 	}
 }
 
@@ -157,22 +157,22 @@ func TestSourceFilterModelTypesAndGroups(t *testing.T) {
 	}{{"", browseErrSourceFiltersMissingType}, {"FancyFilter", browseErrSourceFiltersUnsupported}} {
 		_, err := sourceFilterModel([]backend.Field{{Type: tc.typ}})
 		if !errors.Is(err, newBrowseError(tc.kind)) {
-			t.Errorf("类型 %q 报的是 %v", tc.typ, err)
+			t.Errorf("Type %q reported %v", tc.typ, err)
 		}
 	}
 	model := filterTestModel(t, []backend.Field{{Type: backend.FieldGroup, Name: "没展开"}})
 	if _, err := sourceFilterChanges(model, nil); !errors.Is(err, errIncompleteSourceFilters) {
-		t.Fatal("未载入分组被当作空分组")
+		t.Fatal("Unloaded group was treated as an empty group")
 	}
 	model = filterTestModel(t, []backend.Field{{Type: backend.FieldGroup, Name: "空分组", Fields: []backend.Field{}}})
 	if _, err := sourceFilterChanges(model, nil); err != nil {
-		t.Fatal("合法空分组不能应用")
+		t.Fatal("Valid empty group could not be applied")
 	}
 	if got, _ := sourceFilterModel(nil); got != nil {
-		t.Fatal("缺失顶层筛选被转成已知空模型")
+		t.Fatal("Missing top-level filters were converted to a known-empty model")
 	}
 	if got := filterTestModel(t, []backend.Field{}); got == nil {
-		t.Fatal("合法空模型与缺失无法区分")
+		t.Fatal("Valid empty model could not be distinguished from a missing model")
 	}
 }
 
@@ -186,29 +186,29 @@ func TestSourceFilterDraftResetCancelAndValidation(t *testing.T) {
 	}
 	selection.Index = 99
 	if p.filters.draft["5"].sort.Index != 0 || p.filters.applied["5/sort"] != "1:asc" {
-		t.Fatal("编辑草稿修改了应用条件")
+		t.Fatal("Editing the draft changed applied filters")
 	}
 	for _, path := range [][]int{nil, {-1}, {99}, {0}, {1, 0}, {7, 99}} {
 		if err := p.setSourceFilter(path, sourceFilterValue{kind: sourceFilterText, text: "无效"}); err == nil {
-			t.Errorf("无效路径通过 %v", path)
+			t.Errorf("Invalid path passed validation: %v", path)
 		}
 	}
 	p.resetSourceFilterDraft()
 	if len(p.filters.draft) != 0 || len(p.filters.applied) != 1 {
-		t.Fatal("重置草稿改变了已应用条件")
+		t.Fatal("Resetting the draft changed applied filters")
 	}
 	p.cancelSourceFilters()
 	a.openSourceFilters(p)
 	if !p.filters.editing || p.filters.draft["5"].sort.Index != 1 {
-		t.Fatal("取消后重新打开没恢复应用条件")
+		t.Fatal("Reopening after cancellation did not restore applied filters")
 	}
 	applied := maps.Clone(p.filters.applied)
 	p.filters.draft["5"].sort.Index = 0
 	if !maps.Equal(p.filters.applied, applied) {
-		t.Fatal("恢复条件仍与已应用条件共享内存")
+		t.Fatal("Restored filters still share memory with applied filters")
 	}
 	p.cancelSourceFilters()
 	if err := p.setSourceFilter([]int{1}, sourceFilterValue{kind: sourceFilterText}); err == nil {
-		t.Fatal("关闭草稿后仍可编辑")
+		t.Fatal("Draft could still be edited after closing")
 	}
 }

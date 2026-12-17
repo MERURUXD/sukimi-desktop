@@ -25,20 +25,20 @@ func TestMetaWritesSplitPastServerBodyLimit(t *testing.T) {
 		entries[i] = backend.MetaEntry{Key: keys[i], Value: value}
 	}
 	if b, _ := json.Marshal(entries); len(b) <= 1<<20 {
-		t.Fatalf("测试数据只有 %d 字节，没超过服务端上限", len(b))
+		t.Fatalf("Test data is only %d bytes and does not exceed the server limit", len(b))
 	}
 	if err := se.SetGlobalMeta(ctx, entries); err != nil {
 		t.Fatal(err)
 	}
 	got, err := se.GlobalMeta(ctx, "sukimi.test.body.")
 	if err != nil || len(got) != api.MaxBatch || got[keys[api.MaxBatch-1]] != value {
-		t.Fatalf("读回 %d 条, %v", len(got), err)
+		t.Fatalf("Unexpected readback result: %d entries, %v", len(got), err)
 	}
 	if err := se.DeleteGlobalMeta(ctx, keys); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := se.GlobalMeta(ctx, "sukimi.test.body."); err != nil || len(got) != 0 {
-		t.Fatalf("删后还剩 %d 条, %v", len(got), err)
+		t.Fatalf("Unexpected result after deletion: %d entries remain, %v", len(got), err)
 	}
 }
 
@@ -57,10 +57,10 @@ func TestResolveOriginsSplitsPastServerBodyLimit(t *testing.T) {
 	}
 	lib, _ := se.Library(ctx)
 	if len(ids) != len(refs) || ids[0] != byTitle(t, lib, "星海").ID {
-		t.Fatalf("认出 %d 部，第一部 %v", len(ids), ids[:1])
+		t.Fatalf("Unexpected origin resolution result: %d titles, first title %v", len(ids), ids[:1])
 	}
 	if slices.Contains(ids, 0) || len(slices.Compact(slices.Sorted(slices.Values(ids)))) != len(refs) {
-		t.Fatal("认出的作品有空的或重复的")
+		t.Fatal("Resolved results include an empty or duplicate title")
 	}
 }
 
@@ -74,7 +74,7 @@ func TestSetWorkMarksSplitsPastServerBodyLimit(t *testing.T) {
 	se := seededWith(t, b)
 	lib, err := se.Library(ctx)
 	if err != nil || len(lib.Manga) != n {
-		t.Fatalf("书库 %d 部, %v", len(lib.Manga), err)
+		t.Fatalf("Unexpected library result: %d titles, %v", len(lib.Manga), err)
 	}
 	tags := make([]string, 2300)
 	for i := range tags {
@@ -86,7 +86,7 @@ func TestSetWorkMarksSplitsPastServerBodyLimit(t *testing.T) {
 		edits = append(edits, backend.WorkMarkEdit{MangaID: m.ID, Feature: "tags", Value: string(value)})
 	}
 	if b, _ := json.Marshal(edits); len(b) <= 1<<20 || len(value) > 64<<10 {
-		t.Fatalf("测试数据 %d 字节、单条 %d 字节", len(b), len(value))
+		t.Fatalf("Unexpected test data sizes: %d bytes total, %d bytes per entry", len(b), len(value))
 	}
 	if err := se.SetWorkMarks(ctx, edits); err != nil {
 		t.Fatal(err)
@@ -96,6 +96,6 @@ func TestSetWorkMarksSplitsPastServerBodyLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(snap.Values) == 0 && len(snap.Groups) == 0 {
-		t.Fatal("标签没写进去")
+		t.Fatal("The tags were not written")
 	}
 }

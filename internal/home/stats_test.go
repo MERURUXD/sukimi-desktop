@@ -28,7 +28,7 @@ func TestStatsSince(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := StatsSince(c.now); got != c.want.Unix() {
-			t.Errorf("%s：起点 %v，想要 %v", c.name, time.Unix(got, 0).In(c.now.Location()), c.want)
+			t.Errorf("%s: start date %v, want %v", c.name, time.Unix(got, 0).In(c.now.Location()), c.want)
 		}
 	}
 }
@@ -65,10 +65,10 @@ func TestSummarizeHeat(t *testing.T) {
 	}
 	s := Summarize(reads, now)
 	if got := s.Day(0); got.Year() != 2025 || got.Month() != 11 || got.Day() != 3 || got.Weekday() != time.Monday {
-		t.Errorf("第一格 %v，想要 2025-11-03 周一", got)
+		t.Errorf("First cell is %v, want Monday 2025-11-03", got)
 	}
 	if s.Today != last+2 {
-		t.Errorf("今天在第 %d 格，想要 %d", s.Today, last+2)
+		t.Errorf("Today is in cell %d, want %d", s.Today, last+2)
 	}
 	for _, c := range []struct {
 		name string
@@ -84,14 +84,14 @@ func TestSummarizeHeat(t *testing.T) {
 		{"第一格", 0, 0},
 	} {
 		if got := s.Heat[c.i]; got != c.want {
-			t.Errorf("%s：第 %d 格 %d，想要 %d", c.name, c.i, got, c.want)
+			t.Errorf("%s: cell %d has %d, want %d", c.name, c.i, got, c.want)
 		}
 	}
 	if s.Done(0) != 7 || s.Done(last) != 3 {
-		t.Errorf("一年读完 %d、本周 %d，想要 7、3", s.Done(0), s.Done(last))
+		t.Errorf("Chapters finished: %d in the past year, %d this week; want 7 and 3", s.Done(0), s.Done(last))
 	}
 	if got := Summarize(nil, now); got.Any || got.Streak != 0 || got.WeekDone != 0 || got.Longest != 0 {
-		t.Errorf("没有记录 %+v", got)
+		t.Errorf("Unexpected summary for no reading records: %+v", got)
 	}
 }
 
@@ -109,10 +109,10 @@ func TestSummarizeDayWorks(t *testing.T) {
 	want := []WorkCount{{Manga: 2, N: 2}, {Manga: 3, N: 1}, {Manga: 1, N: 1}}
 	got := s.Works[s.Today-1]
 	if !slices.EqualFunc(got, want, func(a, b WorkCount) bool { return a.Manga == b.Manga && a.N == b.N }) {
-		t.Errorf("昨天的作品 %+v，想要话多的在前、同数时后读的在前 %+v", got, want)
+		t.Errorf("Yesterday's titles: got %+v, want most chapters first, most recently read first on ties: %+v", got, want)
 	}
 	if len(s.Works[s.Today]) != 0 {
-		t.Errorf("今天没读 %+v", s.Works[s.Today])
+		t.Errorf("Unexpected results for a day with no reading: %+v", s.Works[s.Today])
 	}
 }
 
@@ -130,13 +130,13 @@ func TestSummarizeWeekCounts(t *testing.T) {
 		{1, at(10, 9), true},
 	}, now)
 	if s.WeekDone != 4 || !slices.Equal(s.WeekWorks, []int{1, 3, 2}) {
-		t.Errorf("本周读完 %d 话、读过 %v，想要 4、最近读的在前 [1 3 2]", s.WeekDone, s.WeekWorks)
+		t.Errorf("This week: %d chapters finished, titles read %v; want 4 and [1 3 2], newest first", s.WeekDone, s.WeekWorks)
 	}
 	if sum := s.Done((HeatWeeks - 1) * 7); sum != s.WeekDone {
-		t.Errorf("最后一列合计 %d，本周读完 %d", sum, s.WeekDone)
+		t.Errorf("Last column totals %d, but the week has %d finished chapters", sum, s.WeekDone)
 	}
 	if s.MonthDone != 5 || s.Month != time.November {
-		t.Errorf("本月 %d 月 %d 话", s.Month, s.MonthDone)
+		t.Errorf("Current month %d has %d chapters", s.Month, s.MonthDone)
 	}
 }
 
@@ -169,7 +169,7 @@ func TestSummarizeMonthAndLastMonth(t *testing.T) {
 	for _, c := range cases {
 		s := Summarize(c.reads, c.now)
 		if s.MonthDone != c.month || s.PrevSame != c.prevSame {
-			t.Errorf("%s：本月 %d、上月同期 %d，想要 %d、%d", c.name, s.MonthDone, s.PrevSame, c.month, c.prevSame)
+			t.Errorf("%s: this month %d, same period last month %d; want %d, %d", c.name, s.MonthDone, s.PrevSame, c.month, c.prevSame)
 		}
 	}
 }
@@ -182,12 +182,12 @@ func TestSummarizeYear(t *testing.T) {
 		{1, day(2026, 6, 2), false}, {1, day(2025, 12, 31), true},
 	}, time.Date(2026, 11, 15, 9, 0, 0, 0, loc))
 	if s.YearDone != 3 || s.YearMonths != [12]int{2, 0, 0, 0, 0, 1} {
-		t.Errorf("今年 %d 话，逐月 %v", s.YearDone, s.YearMonths)
+		t.Errorf("Unexpected chapter count for this year: %d, by month %v", s.YearDone, s.YearMonths)
 	}
 	// 热力图从 2012-01-02 起，元旦读的只进今年
 	s = Summarize([]StatRead{{1, day(2012, 1, 1), true}, {1, day(2012, 1, 2), true}}, time.Date(2012, 12, 31, 9, 0, 0, 0, loc))
 	if s.YearDone != 2 || s.Done(0) != 1 {
-		t.Errorf("闰年年底：今年 %d、热力图 %d，想要 2、1", s.YearDone, s.Done(0))
+		t.Errorf("Leap-year end: yearly count %d, heatmap count %d; want 2 and 1", s.YearDone, s.Done(0))
 	}
 }
 
@@ -212,7 +212,7 @@ func TestSummarizeStreak(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := Summarize(c.reads, c.now).Streak; got != c.want {
-			t.Errorf("%s：连续 %d 天，想要 %d", c.name, got, c.want)
+			t.Errorf("%s: streak of %d days, want %d", c.name, got, c.want)
 		}
 	}
 	var all []StatRead
@@ -221,7 +221,7 @@ func TestSummarizeStreak(t *testing.T) {
 	}
 	s := Summarize(all, now)
 	if want := (HeatWeeks-1)*7 + 7; s.Streak != want || s.Longest != want || s.LongestEnd != s.Today {
-		t.Errorf("天天读：连续 %d 天、最长 %d 天到第 %d 格，想要 %d（周日是最后一列第 7 格）", s.Streak, s.Longest, s.LongestEnd, want)
+		t.Errorf("Daily reading: current streak %d days, longest streak %d days ending at cell %d; want %d (Sunday is the seventh cell in the last column)", s.Streak, s.Longest, s.LongestEnd, want)
 	}
 }
 
@@ -235,7 +235,7 @@ func TestSummarizeLongest(t *testing.T) {
 	reads = append(reads, StatRead{1, day(8, 16), false}) // 没读完接不上
 	s := Summarize(reads, time.Date(2026, 11, 15, 9, 0, 0, 0, loc))
 	if end := s.Day(s.LongestEnd); s.Longest != 5 || end.Month() != 8 || end.Day() != 15 {
-		t.Errorf("最长 %d 天，到 %v；想要 5 天、并列取较晚的到 8-15", s.Longest, end)
+		t.Errorf("Longest streak is %d days, ending %v; want 5 days, with the tie broken by the later end date of August 15", s.Longest, end)
 	}
 }
 
@@ -256,14 +256,14 @@ func TestSummarizeTop(t *testing.T) {
 		ids[i] = w.Manga
 	}
 	if !slices.Equal(ids, []int{1, 3, 4, 5}) || s.TopWorks != 4 || s.Top[1].N != 2 {
-		t.Errorf("近 30 天 %+v，共 %d 部；想要 1、3（同数后读的在前）、4、5", s.Top, s.TopWorks)
+		t.Errorf("Top titles in the past 30 days: %+v, %d total; want 1, 3 (most recently read first on ties), 4, 5", s.Top, s.TopWorks)
 	}
 }
 
 func TestHeatLevel(t *testing.T) {
 	for n, want := range map[int]int{-1: -1, 0: 0, 1: 1, 2: 2, 3: 2, 4: 3, 6: 3, 7: 4, 40: 4} {
 		if got := HeatLevel(n); got != want {
-			t.Errorf("HeatLevel(%d) = %d，想要 %d", n, got, want)
+			t.Errorf("HeatLevel(%d) = %d, want %d", n, got, want)
 		}
 	}
 }
@@ -277,15 +277,15 @@ func TestSummarizeSourcesPerPeriod(t *testing.T) {
 	reads := []StatRead{{1, at(11, 15), true}, {1, at(8, 1), true}}
 	s := SummarizeSources(reads, []int{2, 1}, now)
 	if got := s.Works[s.Today]; len(got) != 1 || !slices.Equal(got[0].Sources, []int{2}) {
-		t.Errorf("今天的作品 %+v，来源应只有 2", got)
+		t.Errorf("Today's titles: %+v; source should be 2 only", got)
 	}
 	if got := s.WeekSources[1]; !slices.Equal(got, []int{2}) {
-		t.Errorf("本周来源 %v，应只有 2", got)
+		t.Errorf("Sources this week: %v, want only 2", got)
 	}
 	if len(s.Top) != 1 || !slices.Equal(s.Top[0].Sources, []int{2}) {
-		t.Errorf("读得最多 %+v，近 %d 天只在来源 2 上读过", s.Top, TopDays)
+		t.Errorf("Most-read titles: %+v; only source 2 was read in the past %d days", s.Top, TopDays)
 	}
 	if s := Summarize(reads, now); !slices.Equal(s.Top[0].Sources, []int{1}) {
-		t.Errorf("不给来源时来源就是作品本身，得到 %v", s.Top[0].Sources)
+		t.Errorf("With no sources provided, the title itself should be the source; got %v", s.Top[0].Sources)
 	}
 }

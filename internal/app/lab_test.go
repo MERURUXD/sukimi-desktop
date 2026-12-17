@@ -39,11 +39,11 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 			tt.Scroll(ui.Point{X: r.X + 10, Y: 300}, 0, 400)
 		}
 		if err := tt.Click(title); err != nil {
-			t.Fatalf("侧栏点击类别 %q 失败：%v", title, err)
+			t.Fatalf("Clicking sidebar category %q failed: %v", title, err)
 		}
 		tt.Frame()
 		if lab.page != entry.id {
-			t.Fatalf("点击 %q 后预期切到 %q，实际 %q", title, entry.id, lab.page)
+			t.Fatalf("After clicking %q, want active page %q, got %q", title, entry.id, lab.page)
 		}
 	}
 
@@ -54,18 +54,18 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	})()
 	tt.Frame()
 	if glassStyleNow != glassFrost {
-		t.Fatalf("磨砂选项应同步 glassStyleNow=glassFrost，实际 %v", glassStyleNow)
+		t.Fatalf("Selecting Frost should set glassStyleNow=glassFrost; got %v", glassStyleNow)
 	}
 
 	// 验证调试检查器弹窗（popMorph）与无障碍开关
 	act(func() { lab.page = labControls })()
 	tt.Frame()
 	if err := tt.Click(zh.LabInspector()); err != nil {
-		t.Fatalf("顶栏点击「调试」按钮失败：%v", err)
+		t.Fatalf("Clicking the Inspector button in the top bar failed: %v", err)
 	}
 	tt.Frame()
 	if !lab.inspectorOpen {
-		t.Fatal("点击调试按钮后 inspectorOpen 应为 true")
+		t.Fatal("inspectorOpen should be true after clicking Inspector")
 	}
 	act(func() {
 		lab.a11yHighContrast = true
@@ -74,7 +74,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	})()
 	tt.Frame()
 	if !kitPrefsPreview.Active || !kitPrefsPreview.HighContrast || !kitPrefsPreview.ReduceTransparency {
-		t.Fatal("无障碍预览覆写未生效")
+		t.Fatal("Accessibility preview override was not applied")
 	}
 
 	// 验证浮层页的 Sheet 与 Dialog 打开和关闭
@@ -87,33 +87,33 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	})()
 	tt.Frame()
 	if err := tt.Click(zh.LabOvOpenSheet()); err != nil {
-		t.Fatalf("点击「打开分类 Sheet」失败：%v", err)
+		t.Fatalf("Clicking Open Category Sheet failed: %v", err)
 	}
 	tt.Frame()
 	if !lab.sheetOpen {
-		t.Fatal("点击后 sheetOpen 应为 true")
+		t.Fatal("sheetOpen should be true after clicking")
 	}
 	if err := tt.Click(zh.CommonDone()); err != nil {
-		t.Fatalf("点击 Sheet 内「完成」失败：%v", err)
+		t.Fatalf("Clicking Done in the sheet failed: %v", err)
 	}
 	tt.Frame()
 	if lab.sheetOpen {
-		t.Fatal("点击完成后 sheetOpen 应关闭")
+		t.Fatal("Clicking Done should close the sheet")
 	}
 
 	if err := tt.Click(zh.LabOvOpenDialog()); err != nil {
-		t.Fatalf("点击「打开确认 Dialog」失败：%v", err)
+		t.Fatalf("Clicking Open Confirmation Dialog failed: %v", err)
 	}
 	tt.Frame()
 	if !lab.dialogOpen {
-		t.Fatal("点击后 dialogOpen 应为 true")
+		t.Fatal("dialogOpen should be true after clicking")
 	}
 	if err := tt.Click(zh.LabOvConfirm()); err != nil {
-		t.Fatalf("点击 Dialog 内「确定」失败：%v", err)
+		t.Fatalf("Clicking Confirm in the dialog failed: %v", err)
 	}
 	tt.Frame()
 	if lab.dialogOpen {
-		t.Fatal("点击确定后 dialogOpen 应关闭")
+		t.Fatal("Clicking Confirm should close the dialog")
 	}
 
 	// 验证重置按钮恢复所有参数
@@ -123,11 +123,11 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	})()
 	tt.Frame()
 	if err := tt.Click(zh.LabReset()); err != nil {
-		t.Fatalf("点击侧栏底部「重置」失败：%v", err)
+		t.Fatalf("Clicking Reset at the bottom of the sidebar failed: %v", err)
 	}
 	tt.Frame()
 	if lab.forceDisabled || lab.forceCompact || lab.materialIdx != 0 || lab.backdropIdx != 0 {
-		t.Fatal("点击重置后状态未恢复默认")
+		t.Fatal("Reset did not restore the default state")
 	}
 }
 
@@ -149,21 +149,21 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 
 	// 英文环境下侧栏导航、顶栏调试器与重置按钮均应走英文消息目录
 	if err := tt.Click("Controls"); err != nil {
-		t.Fatalf("英文环境下未找到 Controls 侧栏项：%v", err)
+		t.Fatalf("Could not find Controls in the English sidebar: %v", err)
 	}
 	tt.Frame()
 	if lab.page != labControls {
-		t.Fatalf("点击 Controls 后预期切到 %q，实际 %q", labControls, lab.page)
+		t.Fatalf("After clicking Controls, want active page %q, got %q", labControls, lab.page)
 	}
 	if err := tt.Click("Inspector"); err != nil {
-		t.Fatalf("英文环境下未找到 Inspector 按钮：%v", err)
+		t.Fatalf("Could not find Inspector in the English UI: %v", err)
 	}
 	tt.Frame()
 	if !lab.inspectorOpen {
-		t.Fatal("英文环境下点击 Inspector 后应展开调试面板")
+		t.Fatal("Clicking Inspector in the English UI should open the inspector panel")
 	}
 	if err := tt.Click("Reset all"); err != nil {
-		t.Fatalf("英文环境下未找到 Reset all 按钮：%v", err)
+		t.Fatalf("Could not find Reset all in the English UI: %v", err)
 	}
 }
 
@@ -184,12 +184,12 @@ func TestComponentLabCharts(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavCharts()); err != nil {
-		t.Fatalf("侧栏点击「数据与图表」失败：%v", err)
+		t.Fatalf("Clicking Data and Charts in the sidebar failed: %v", err)
 	}
 	tt.Frame()
 	tt.Frame()
 	if lab.page != labCharts {
-		t.Fatalf("预期切到 %q，实际 %q", labCharts, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labCharts, lab.page)
 	}
 	for _, s := range []string{
 		zh.LabChartsRating(), "8.4",
@@ -197,27 +197,27 @@ func TestComponentLabCharts(t *testing.T) {
 		homeModuleTitle(zh, "week"), homeModuleTitle(zh, "month"),
 	} {
 		if !tt.HasText(s) {
-			t.Fatalf("图表页缺少 %q", s)
+			t.Fatalf("Charts page is missing %q", s)
 		}
 	}
 	if _, ok := tt.Find(zh.TrackingYou()); !ok {
-		t.Fatalf("有自己的分时分布下应标出 %q", zh.TrackingYou())
+		t.Fatalf("Rating distribution should show %q when the user has rated the title", zh.TrackingYou())
 	}
 	// 评分：「更多」要挂在详情页上的信息面板，Lab 里整块不接指针，按下去不开面板
 	if !tt.HasText(zh.LabChartsRatingInertHint()) {
-		t.Fatal("评分分布下应说明这块不接指针")
+		t.Fatal("Rating distribution should explain that it does not respond to the pointer")
 	}
 	more, ok := tt.Find(zh.TrackingBangumiDetails())
 	if !ok {
 		more, ok = tt.Find(zh.TrackingMore())
 	}
 	if !ok {
-		t.Fatalf("找不到评分分布的 %q", zh.TrackingMore())
+		t.Fatalf("Could not find %q in the rating distribution", zh.TrackingMore())
 	}
 	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
 	if lab.host.trackSheet != nil {
-		t.Fatal("Lab 里按评分分布的「更多」不应打开追踪面板")
+		t.Fatal("Clicking More in the Lab rating distribution should not open the tracking panel")
 	}
 
 	// 评分：没有自己的分时不标「你」，没有站点评分时分数写成破折号
@@ -226,53 +226,53 @@ func TestComponentLabCharts(t *testing.T) {
 	}
 	tt.Frame()
 	if _, ok := tt.Find(zh.TrackingYou()); ok {
-		t.Fatal("未评分时不应在分布下标出「你」")
+		t.Fatal("Rating distribution should not say You when there is no personal rating")
 	}
 	if err := tt.Click(zh.LabChartsRatingNone()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if _, ok := tt.Find("—"); !ok || tt.HasText("8.4") {
-		t.Fatal("暂无评分时应显示「—」而不是分数")
+		t.Fatal("Expected a dash instead of a score when there are no ratings")
 	}
 
 	// 阅读统计：宽屏满一年才放「读得最多」；只记了几天时卡片照样画出来
 	ch := lab.chartData
 	sum := lab.host.homeStatsSum(ch.statsYear)
 	if !sum.Any || sum.Streak < 12 || sum.YearDone == 0 || len(sum.Top) == 0 {
-		t.Fatalf("一整年示例数据不够：streak=%d year=%d top=%d", sum.Streak, sum.YearDone, len(sum.Top))
+		t.Fatalf("Full-year sample data is incomplete: streak=%d year=%d top=%d", sum.Streak, sum.YearDone, len(sum.Top))
 	}
 	if err := tt.Click(zh.LabChartsWide()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !tt.HasText(zh.HomeStatsTop()) {
-		t.Fatalf("宽屏的阅读统计应带 %q", zh.HomeStatsTop())
+		t.Fatalf("Wide reading stats layout should show %q", zh.HomeStatsTop())
 	}
 	if err := tt.Click(zh.LabChartsFresh()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !lab.host.homeStatsSum(ch.statsFresh).Any || !tt.HasText(zh.HomeStatsBasis()) {
-		t.Fatal("刚开始记录的阅读统计应照样画出卡片")
+		t.Fatal("Reading stats should render the card even with very recent data")
 	}
 
 	// 这一周：按在卡片中间不开详情；切到空样例显示空状态
 	r, ok := tt.Find(homeModuleTitle(zh, "week"))
 	if !ok {
-		t.Fatal("找不到这一周卡片")
+		t.Fatal("Could not find the This Week card")
 	}
 	tt.ClickAt(ui.Point{X: r.X + 120, Y: r.Y + 180})
 	tt.Frame()
 	if lab.host.detail != nil {
-		t.Fatal("Lab 里的这一周卡片不应打开详情")
+		t.Fatal("The Lab's This Week card should not open details")
 	}
 	if err := tt.Click(zh.LabChartsEmpty()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !tt.HasText(zh.HomeWeekEmptyTitle()) {
-		t.Fatalf("空样例应显示 %q", zh.HomeWeekEmptyTitle())
+		t.Fatalf("Empty sample should show %q", zh.HomeWeekEmptyTitle())
 	}
 
 	// 本月更新：整宽与加载中都能画
@@ -281,10 +281,10 @@ func TestComponentLabCharts(t *testing.T) {
 	}
 	tt.Frame()
 	if ch.monthIdx != 2 {
-		t.Fatalf("点了加载中后 monthIdx 应为 2，实际 %d", ch.monthIdx)
+		t.Fatalf("After selecting the loading state, monthIdx should be 2; got %d", ch.monthIdx)
 	}
 	if lab.host.detail != nil {
-		t.Fatal("Lab 里不应打开详情")
+		t.Fatal("The Lab should not open details")
 	}
 }
 
@@ -305,14 +305,14 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	tt.Frame()
 	en := locales.In("en")
 	if err := tt.Click(en.LabNavCharts()); err != nil {
-		t.Fatalf("英文环境下未找到 %q：%v", en.LabNavCharts(), err)
+		t.Fatalf("Could not find %q in the English UI: %v", en.LabNavCharts(), err)
 	}
 	tt.Frame()
 	tt.Frame()
 	// 卡片标题行的说明走业务的 a.messages()，要跟着预览语言换成英文
 	for _, s := range []string{en.LabChartsRating(), en.HomeModuleStats(), en.HomeStatsBasis(), en.TrackingYou()} {
 		if !tt.HasText(s) {
-			t.Fatalf("英文环境下图表页缺少 %q", s)
+			t.Fatalf("English Charts page is missing %q", s)
 		}
 	}
 }
@@ -334,24 +334,24 @@ func TestComponentLabHome(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavHome()); err != nil {
-		t.Fatalf("侧栏点击「首页小组件」失败：%v", err)
+		t.Fatalf("Clicking Home Widgets in the sidebar failed: %v", err)
 	}
 	tt.Frame()
 	tt.Frame()
 	if lab.page != labHome {
-		t.Fatalf("预期切到 %q，实际 %q", labHome, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labHome, lab.page)
 	}
 	for _, id := range []string{"continue", "stale", "later", "random", "downloads"} {
 		if !tt.HasText(homeModuleTitle(zh, id)) {
-			t.Fatalf("首页小组件页缺少 %q 卡片", homeModuleTitle(zh, id))
+			t.Fatalf("Home Widgets page is missing the %q card", homeModuleTitle(zh, id))
 		}
 	}
 	h := lab.homeData
 	if len(h.page.reads) == 0 {
-		t.Fatal("示例最近阅读应排出继续阅读的作品")
+		t.Fatal("Sample recent reads should show a title to continue reading")
 	}
 	if !tt.HasText(zh.LabChartsInertHint()) {
-		t.Fatal("继续阅读下应说明卡片不接指针")
+		t.Fatal("Continue Reading should explain that the card does not respond to the pointer")
 	}
 
 	// 按在继续阅读的封面（半宽时在卡片右侧）和文字上都不开详情；
@@ -359,7 +359,7 @@ func TestComponentLabHome(t *testing.T) {
 	first := h.page.reads[0]
 	r, ok := tt.Find(first.title)
 	if !ok {
-		t.Fatalf("找不到继续阅读的作品 %q", first.title)
+		t.Fatalf("Could not find Continue Reading title %q", first.title)
 	}
 	hint, _ := tt.Find(zh.LabChartsInertHint())
 	cardW := home.HalfW(hint.W)
@@ -368,7 +368,7 @@ func TestComponentLabHome(t *testing.T) {
 			tt.ClickAt(ui.Point{X: hint.X + cardW*fx, Y: r.Y + dy})
 			tt.Frame()
 			if lab.host.detail != nil || lab.homeData.contState != 0 {
-				t.Fatalf("Lab 里按继续阅读卡片 (%.0f%%, +%.0f) 不应有反应", fx*100, dy)
+				t.Fatalf("Clicking the Lab's Continue Reading card (%.0f%%, +%.0f) should do nothing", fx*100, dy)
 			}
 		}
 	}
@@ -376,14 +376,14 @@ func TestComponentLabHome(t *testing.T) {
 	for _, id := range []string{"random", "later", "stale"} {
 		r, ok := tt.Find(homeModuleTitle(zh, id))
 		if !ok {
-			t.Fatalf("找不到 %q 卡片", id)
+			t.Fatalf("Could not find the %q card", id)
 		}
 		// 卡片标题行下面一排就是封面
 		for _, pt := range [][2]float32{{30, 180}, {30, 220}, {120, 200}, {220, 200}} {
 			tt.ClickAt(ui.Point{X: r.X + pt[0], Y: r.Y + pt[1]})
 			tt.Frame()
 			if lab.host.detail != nil {
-				t.Fatalf("Lab 里按 %q 的封面不应打开详情", id)
+				t.Fatalf("Clicking the cover for %q in the Lab should not open details", id)
 			}
 		}
 	}
@@ -395,7 +395,7 @@ func TestComponentLabHome(t *testing.T) {
 	}
 	tt.Frame()
 	if len(h.page.reads) > 1 && h.page.cur == cur {
-		t.Fatal("点「换一部」后继续阅读应换一部作品")
+		t.Fatal("Continue Reading should show a different title after clicking the next-title control")
 	}
 	// 换一批只加批次号
 	batch := h.page.batch
@@ -404,7 +404,7 @@ func TestComponentLabHome(t *testing.T) {
 	}
 	tt.Frame()
 	if h.page.batch != batch+1 {
-		t.Fatalf("点「换一批」后批次号应加一，实际 %d → %d", batch, h.page.batch)
+		t.Fatalf("Changing the batch should increment its number by one; got %d to %d", batch, h.page.batch)
 	}
 
 	// 票根样式写进首页布局
@@ -413,7 +413,7 @@ func TestComponentLabHome(t *testing.T) {
 	}
 	tt.Frame()
 	if got := lab.host.cfg.Home.Style["continue"]; got != contStyles[1].id {
-		t.Fatalf("选票根后继续阅读样式应为 %q，实际 %q", contStyles[1].id, got)
+		t.Fatalf("Continue Reading style after selecting Ticket should be %q; got %q", contStyles[1].id, got)
 	}
 
 	// 继续阅读的空状态
@@ -422,14 +422,14 @@ func TestComponentLabHome(t *testing.T) {
 	}
 	tt.Frame()
 	if !tt.HasText(zh.HomeStartTitle()) {
-		t.Fatalf("还没开始时应显示 %q", zh.HomeStartTitle())
+		t.Fatalf("Expected %q before reading begins", zh.HomeStartTitle())
 	}
 	if err := tt.Click(zh.LabHomeCaughtUp()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !tt.HasText(zh.HomeCaughtUpTitle()) {
-		t.Fatalf("都读完了时应显示 %q", zh.HomeCaughtUpTitle())
+		t.Fatalf("Expected %q when all chapters are read", zh.HomeCaughtUpTitle())
 	}
 
 	// 下载暂停：卡片里出现「已暂停」（加上切换按钮共两处）
@@ -448,13 +448,13 @@ func TestComponentLabHome(t *testing.T) {
 	}
 	tt.Frame()
 	if lab.host.downloads.running {
-		t.Fatal("选已暂停后下载队列应停下")
+		t.Fatal("Selecting Paused should stop the download queue")
 	}
 	if count(zh.HomeDownloadPaused()) <= before {
-		t.Fatalf("暂停后下载卡片应标出 %q", zh.HomeDownloadPaused())
+		t.Fatalf("Download card should show %q after pausing", zh.HomeDownloadPaused())
 	}
 	if lab.host.detail != nil {
-		t.Fatal("Lab 里不应打开详情")
+		t.Fatal("The Lab should not open details")
 	}
 }
 
@@ -475,16 +475,16 @@ func TestComponentLabTracking(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if err := tt.Click(zh.LabNavTracking()); err != nil {
-		t.Fatalf("侧栏点击「追踪与 Bangumi」失败：%v", err)
+		t.Fatalf("Clicking Tracking and Bangumi in the sidebar failed: %v", err)
 	}
 	tt.Frame()
 	tt.Frame()
 	if lab.page != labTracking {
-		t.Fatalf("预期切到 %q，实际 %q", labTracking, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labTracking, lab.page)
 	}
 	for _, s := range []string{zh.LabTrackAside(), zh.LabTrackSheets(), zh.LabTrackInertHint(), "8.4"} {
 		if !tt.HasText(s) {
-			t.Fatalf("追踪页缺少 %q", s)
+			t.Fatalf("Tracking page is missing %q", s)
 		}
 	}
 	td := lab.trackData
@@ -492,12 +492,12 @@ func TestComponentLabTracking(t *testing.T) {
 	// 追踪栏不接指针：按「更多」不开面板
 	more, ok := tt.Find(zh.TrackingMore())
 	if !ok {
-		t.Fatalf("找不到追踪栏的 %q", zh.TrackingMore())
+		t.Fatalf("Could not find %q on the tracking bar", zh.TrackingMore())
 	}
 	tt.ClickAt(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 	tt.Frame()
 	if lab.host.trackSheet != nil {
-		t.Fatal("Lab 里按追踪栏的「更多」不应打开追踪面板")
+		t.Fatal("Clicking More on the Lab tracking bar should not open the tracking panel")
 	}
 
 	for i, tab := range []string{zh.LabTrackGuess(), zh.LabTrackNotFound(), zh.LabTrackSignedOut(), zh.LabTrackBound()} {
@@ -506,15 +506,15 @@ func TestComponentLabTracking(t *testing.T) {
 		}
 		tt.Frame()
 		if want := (i + 1) % 4; td.asideIdx != want {
-			t.Fatalf("点 %q 后 asideIdx 应为 %d，实际 %d", tab, want, td.asideIdx)
+			t.Fatalf("After clicking %q, asideIdx should be %d; got %d", tab, want, td.asideIdx)
 		}
 		if tab == zh.LabTrackGuess() && !tt.HasText(td.works[1].title) && !tt.HasText("Hoshikuzu Shokudō") {
-			t.Fatal("可能是的状态应写出猜到的条目")
+			t.Fatal("Possible-match state should show the suggested entry")
 		}
 		// 「未登录」只在画追踪栏时换掉追踪网站列表，画完要换回来
 		for _, tk := range lab.host.trackingData().trackers {
 			if tk.ID != labAniListID && !tk.LoggedIn {
-				t.Fatalf("点 %q 后全局追踪网站 %s 不应变成未登录", tab, tk.Name)
+				t.Fatalf("Clicking %q should not sign out of the real tracking service %s", tab, tk.Name)
 			}
 		}
 	}
@@ -525,20 +525,20 @@ func TestComponentLabTracking(t *testing.T) {
 		}
 		tt.Frame()
 		if want := (i + 1) % 4; td.sheetIdx != want {
-			t.Fatalf("点 %q 后 sheetIdx 应为 %d，实际 %d", tab, want, td.sheetIdx)
+			t.Fatalf("After clicking %q, sheetIdx should be %d; got %d", tab, want, td.sheetIdx)
 		}
 		if lab.host.trackSheet != nil {
-			t.Fatal("Lab 里画面板不应打开宿主的追踪面板")
+			t.Fatal("Displaying a sample panel in the Lab should not open the host tracking panel")
 		}
 		if tab == zh.LabTrackSheetSearch() && !tt.HasText("Sōsō no Context: Gaiden") {
-			t.Fatal("搜索关联面板应列出搜索结果")
+			t.Fatal("The search-and-link panel should list search results")
 		}
 		if tab == zh.LabTrackSheetBgm() && !tt.HasText("Sōsō no Context") {
-			t.Fatal("Bangumi 条目面板应写出条目原名")
+			t.Fatal("Bangumi entry panel should show the original entry title")
 		}
 	}
 	if lab.host.detail != nil {
-		t.Fatal("Lab 里不应打开详情")
+		t.Fatal("The Lab should not open details")
 	}
 }
 
@@ -547,7 +547,7 @@ func TestComponentLabTracking(t *testing.T) {
 func TestComponentLabShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LAB_SHOTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_LAB_SHOTS 时导出组件展示截图")
+		t.Skip("Only exports component showcase screenshots when SUKIMI_LAB_SHOTS is set")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -724,17 +724,17 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 		tt.Frame()
 		r, ok := tt.Find(en.LabInspector())
 		if !ok {
-			t.Fatalf("宽 %d DIP 下找不到 Inspector 按钮", w)
+			t.Fatalf("Could not find the Inspector button at %d DIP width", w)
 		}
 		if r.X+r.W > float32(w)-capsRoom()-12+1 {
-			t.Fatalf("宽 %d DIP 下 Inspector 按钮右边界 %.1f 挤进窗口按钮区（上限 %.1f）", w, r.X+r.W, float32(w)-capsRoom()-12)
+			t.Fatalf("At %d DIP width, Inspector extends to %.1f and encroaches on the window buttons (limit %.1f)", w, r.X+r.W, float32(w)-capsRoom()-12)
 		}
 		if err := tt.Click(en.LabInspector()); err != nil {
-			t.Fatalf("宽 %d DIP 下点击 Inspector 失败：%v", w, err)
+			t.Fatalf("Clicking Inspector at %d DIP width failed: %v", w, err)
 		}
 		tt.Frame()
 		if !lab.inspectorOpen {
-			t.Fatalf("宽 %d DIP 下点击 Inspector 后未打开浮层", w)
+			t.Fatalf("Clicking Inspector at %d DIP width did not open the overlay", w)
 		}
 	}
 }
@@ -755,15 +755,15 @@ func TestComponentLabIcons(t *testing.T) {
 	tt.Frame()
 
 	if err := tt.Click(zh.LabNavIcons()); err != nil {
-		t.Fatalf("侧栏点击「图标」失败：%v", err)
+		t.Fatalf("Clicking Icons in the sidebar failed: %v", err)
 	}
 	tt.Frame()
 	if lab.page != labIcons {
-		t.Fatalf("预期切到 %q，实际 %q", labIcons, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labIcons, lab.page)
 	}
 	for _, s := range []string{zh.LabIconsControls(), zh.LabIconsSpotlight(), zh.LabIconsContexts(), zh.LabIconsGroupNav()} {
 		if !tt.HasText(s) {
-			t.Fatalf("图标页缺少 %q", s)
+			t.Fatalf("Icons page is missing %q", s)
 		}
 	}
 
@@ -773,28 +773,28 @@ func TestComponentLabIcons(t *testing.T) {
 	}
 	tt.Frame()
 	if lab.iconVariant != 1 {
-		t.Fatalf("切到线性双色后 iconVariant 应为 1，实际 %d", lab.iconVariant)
+		t.Fatalf("After switching to the two-tone line variant, iconVariant should be 1; got %d", lab.iconVariant)
 	}
 	if err := tt.Click(zh.LabIconsPlayAll()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if lab.iconPlaySeq == 0 {
-		t.Fatal("点击全部播放后 iconPlaySeq 应递增")
+		t.Fatal("Clicking Play All should increment iconPlaySeq")
 	}
 	if err := tt.Click(zh.LabIconsGridGuide()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !lab.iconGridGuide {
-		t.Fatal("点击 24 网格参考线后 iconGridGuide 应为 true")
+		t.Fatal("Clicking the 24-unit grid guide should set iconGridGuide to true")
 	}
 	if err := tt.Click(zh.LabIconNameSettings() + " settings"); err != nil {
-		t.Fatalf("点击设置图标瓷砖失败：%v", err)
+		t.Fatalf("Clicking the Settings icon tile failed: %v", err)
 	}
 	tt.Frame()
 	if lab.iconSelected != "settings" {
-		t.Fatalf("点击设置后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
+		t.Fatalf("Clicking Settings should set iconSelected to settings; got %q", lab.iconSelected)
 	}
 }
 
@@ -815,19 +815,19 @@ func TestLabIconLabelsLocalized(t *testing.T) {
 		zhLabel := labIconLabel(zh, name)
 		enLabel := labIconLabel(en, name)
 		if zhLabel == "" || zhLabel == name {
-			t.Errorf("图标 %q 缺少中文消息目录项，得到 %q", name, zhLabel)
+			t.Errorf("Icon %q is missing a Chinese catalog entry; got %q", name, zhLabel)
 		}
 		if enLabel == "" || enLabel == name {
-			t.Errorf("图标 %q 缺少英文消息目录项，得到 %q", name, enLabel)
+			t.Errorf("Icon %q is missing an English catalog entry; got %q", name, enLabel)
 		}
 		if hasHan(enLabel) {
-			t.Errorf("图标 %q 英文名称不应包含中文：%q", name, enLabel)
+			t.Errorf("English label for icon %q should not contain Chinese: %q", name, enLabel)
 		}
 	}
 	for _, grp := range appIconGroups {
 		for _, name := range grp.icons {
 			if !seen[name] {
-				t.Errorf("分组 %q 引用了未注册图标 %q", grp.id, name)
+				t.Errorf("Group %q refers to unregistered icon %q", grp.id, name)
 			}
 		}
 	}
@@ -851,33 +851,33 @@ func TestComponentLabIconsEnglishLocale(t *testing.T) {
 
 	en := locales.In("en")
 	if err := tt.Click(en.LabNavIcons()); err != nil {
-		t.Fatalf("英文环境下点击 Icons 失败：%v", err)
+		t.Fatalf("Clicking Icons in the English UI failed: %v", err)
 	}
 	tt.Frame()
 	if lab.page != labIcons {
-		t.Fatalf("预期切到 %q，实际 %q", labIcons, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labIcons, lab.page)
 	}
 	// Spotlight 与瓷砖都应显示英文名，而不是中文名
 	if !tt.HasText(en.LabIconNameHome()) || !tt.HasText(en.LabIconNameSettings()) {
-		t.Fatal("英文环境下图标页应显示英文图标名")
+		t.Fatal("Icons page should show English icon names in the English UI")
 	}
 	if tt.HasText(zh.LabIconNameHome()) || tt.HasText(zh.LabIconNameSettings()) {
-		t.Fatal("英文环境下图标页不应残留中文图标名")
+		t.Fatal("Icons page should not show Chinese icon names in the English UI")
 	}
 	// 瓷砖无障碍标签也应随语言切换，并保留技术标识 ic.Name
 	if err := tt.Click(en.LabIconNameSettings() + " settings"); err != nil {
-		t.Fatalf("英文环境下点击 Settings 瓷砖失败：%v", err)
+		t.Fatalf("Clicking the Settings tile in the English UI failed: %v", err)
 	}
 	tt.Frame()
 	if lab.iconSelected != "settings" {
-		t.Fatalf("点击后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
+		t.Fatalf("Clicking the tile should set iconSelected to settings; got %q", lab.iconSelected)
 	}
 }
 
 func TestComponentLabIconsShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LAB_ICON_SHOTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_LAB_ICON_SHOTS 时导出图标页截图")
+		t.Skip("Only exports icon page screenshots when SUKIMI_LAB_ICON_SHOTS is set")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -932,32 +932,32 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 	tt.Frame()
 	const row = "公式书 · 角色设定集"
 	if _, ok := tt.Find(row); !ok {
-		t.Fatalf("组合场景里没有单来源样例：%q", tt.Texts())
+		t.Fatalf("Combined scenario is missing the single-source sample: %q", tt.Texts())
 	}
 	if err := tt.RightClick(row); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if lab.host.menu != nil {
-		t.Fatalf("样例行弹出了菜单：%+v", lab.host.menu.items)
+		t.Fatalf("Sample row opened a menu: %+v", lab.host.menu.items)
 	}
 	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if lab.host.reader != nil || lab.host.screen == screenReader {
-		t.Fatal("点样例行进了阅读器")
+		t.Fatal("Clicking the sample row opened the reader")
 	}
 
 	// 阅读路径的样例：候选由规划器按冲突区算出，点候选、纠错菜单里的项都只记日志
 	for _, text := range []string{zh.ReaderRouteSwitched("青空漫画"), zh.ReaderRouteReturned("竹林书屋"), zh.ReaderRouteAskConflict()} {
 		if _, ok := tt.Find(text); !ok {
-			t.Fatalf("阅读路径样例里没有 %q", text)
+			t.Fatalf("Reading path sample did not contain %q", text)
 		}
 	}
 	cand := "第27話（上）告别 · 青空漫画 · 雨夜汉化 · " + zh.ReaderStatusAtPage(9)
 	if err := tt.Click(cand); err != nil {
-		t.Fatalf("候选里没有 %q：%v", cand, err)
+		t.Fatalf("Candidates did not contain %q: %v", cand, err)
 	}
 	if err := tt.Click(zh.ReaderRouteMenu()); err != nil {
 		t.Fatal(err)
@@ -966,11 +966,11 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 		tt.Frame()
 	}
 	if err := tt.Click(zh.ReaderRouteSkip()); err != nil {
-		t.Fatalf("纠错菜单没打开：%v", err)
+		t.Fatalf("Correction menu did not open: %v", err)
 	}
 	tt.Frame()
 	if lab.host.reader != nil || lab.host.screen == screenReader {
-		t.Fatal("点阅读路径样例进了阅读器")
+		t.Fatal("Clicking the reading path sample opened the reader")
 	}
 }
 
@@ -988,13 +988,13 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 	for _, text := range []string{zh.WorkSourcesCount(3), zh.WorkMaybeSame(), zh.WorkBestMatches(), zh.WorkVariantTitle(),
 		zh.WorkLinked(), zh.WorkSearchFailedSources(1, "月見書房"), zh.LibrarySameTitleVariant(), zh.LibrarySameTitleLink()} {
 		if _, ok := tt.Find(text); !ok {
-			t.Fatalf("作品来源样例里没有 %q", text)
+			t.Fatalf("Work sources sample did not contain %q", text)
 		}
 	}
 	for _, label := range []string{zh.WorkReadThisSource(), zh.WorkSwitch(), zh.WorkLinkNamed("雨夜郵差 · 竹林书屋"),
 		zh.WorkLinkNamed("雨夜邮差 外传 · 竹林书屋"), zh.LibrarySameTitleLink()} {
 		if err := tt.Click(label); err != nil {
-			t.Fatalf("点 %q：%v", label, err)
+			t.Fatalf("Clicking %q: %v", label, err)
 		}
 		tt.Frame()
 	}
@@ -1010,16 +1010,16 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 		}
 	}
 	if !retried {
-		t.Fatal("失败图源那一行没有重试按钮")
+		t.Fatal("The failed source row has no retry button")
 	}
 	ld := lab.workLinks
 	if lab.host.reader != nil || lab.host.screen == screenReader || ld.search.work.linking != 0 || ld.single.work.linking != 0 ||
 		ld.multi.work.writing || ld.same.phase != libraryAddConfirm {
-		t.Fatal("点样例里的按钮动了宿主")
+		t.Fatal("Clicking a sample button changed the host app")
 	}
 	for _, h := range ld.search.work.link.hits {
 		if h.src.name == "月見書房" && h.state != searchFail {
-			t.Fatal("点样例里的重试发起了搜索")
+			t.Fatal("Clicking Retry in the sample triggered a search")
 		}
 	}
 }
@@ -1038,7 +1038,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 	tt.Frame()
 	sd := lab.screenData
 	if sd == nil || sd.host == lab.host {
-		t.Fatal("页面部件应建在自己的示例应用里")
+		t.Fatal("Screen components should be built in their own sample app")
 	}
 	t.Cleanup(func() { sd.host.stop() })
 	for _, text := range []string{
@@ -1051,7 +1051,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 		zh.LabScreensInertHint(),
 	} {
 		if _, ok := tt.Find(text); !ok {
-			t.Fatalf("页面部件里没有 %q", text)
+			t.Fatalf("Screen components did not contain %q", text)
 		}
 	}
 	want := sd.host.cfg.PinnedSources[0]
@@ -1064,24 +1064,24 @@ func TestComponentLabScreenParts(t *testing.T) {
 	}
 	if sd.host.downloads.command != nil || sd.host.reader != sd.readers[0] || sd.readers[0].index != 7 ||
 		len(sd.host.cfg.PinnedSources) != 1 || sd.host.cfg.PinnedSources[0] != want || lab.host.reader != nil {
-		t.Fatal("点部件动了示例应用")
+		t.Fatal("Clicking a component changed the sample app")
 	}
 
 	// 切换钮：下载暂停、阅读器换成长话（进度改成滑条）、头部收成两栏、阅读设置换栏
 	for _, label := range []string{zh.LabScreenPaused(), zh.LabScreenReaderLong(), zh.LabScreenHeroStacked(), zh.ReaderTabPicture()} {
 		if err := tt.Click(label); err != nil {
-			t.Fatalf("点 %q：%v", label, err)
+			t.Fatalf("Clicking %q: %v", label, err)
 		}
 		tt.Frame()
 	}
 	if sd.dl.running || sd.readerIdx != 1 || sd.host.reader != sd.readers[1] || sd.heroStack != 1 || sd.host.readerTab != 1 {
-		t.Fatalf("切换钮没换上：running=%v reader=%d stack=%d tab=%d", sd.dl.running, sd.readerIdx, sd.heroStack, sd.host.readerTab)
+		t.Fatalf("Toggle did not switch: running=%v reader=%d stack=%d tab=%d", sd.dl.running, sd.readerIdx, sd.heroStack, sd.host.readerTab)
 	}
 	if _, ok := tt.Find("64 / 120"); !ok {
-		t.Fatal("长话的页数没显示")
+		t.Fatal("Page count was not shown for the long chapter")
 	}
 	if _, ok := tt.Find(zh.ReaderJumpPage()); !ok {
-		t.Fatal("长话的进度应是滑条")
+		t.Fatal("The long chapter should use a progress slider")
 	}
 
 	// 简介全文：打开 Lab 自己的面板
@@ -1090,14 +1090,14 @@ func TestComponentLabScreenParts(t *testing.T) {
 	}
 	tt.Frame()
 	if !sd.hero.sheet {
-		t.Fatal("简介全文没打开")
+		t.Fatal("Full description did not open")
 	}
 	if err := tt.Click(zh.DetailCloseDescription()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if sd.hero.sheet {
-		t.Fatal("简介面板关不上")
+		t.Fatal("Description panel did not close")
 	}
 }
 
@@ -1115,7 +1115,7 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	w := lab.workLinks.unlink.work
 	for _, text := range []string{zh.WorkUnlinkNamed("青空漫画"), zh.WorkUnlinkPrimaryHint(), zh.WorkUnlinkKeeps("青空漫画")} {
 		if _, ok := tt.Find(text); !ok {
-			t.Fatalf("解除首选来源的确认里没有 %q", text)
+			t.Fatalf("Confirmation for unlinking the preferred source did not contain %q", text)
 		}
 	}
 	if err := tt.Click(zh.WorkUnlinkSource()); err != nil {
@@ -1123,7 +1123,7 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	}
 	tt.Frame()
 	if w.writing || len(w.work.MangaIDs) != 3 {
-		t.Fatal("点解除写了服务端")
+		t.Fatal("Clicking Unlink wrote to the server")
 	}
 	// 来源列表样例里也有「解散作品分组」，点和「解除首选来源」同一排的那个胶囊
 	var tab ui.Rect
@@ -1139,10 +1139,10 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 		}
 	}
 	if w.mode != workSheetDissolve {
-		t.Fatalf("切到解散后应是解散确认，实际 %v", w.mode)
+		t.Fatalf("Expected the disband confirmation after switching to Disband; got %v", w.mode)
 	}
 	if _, ok := tt.Find(zh.WorkDissolveHint()); !ok {
-		t.Fatal("解散确认没有说明")
+		t.Fatal("Disband confirmation is missing explanatory text")
 	}
 	// 胶囊和确认按钮同名，点面板里说明下面的那个
 	hint, _ := tt.Find(zh.WorkDissolveHint())
@@ -1155,13 +1155,13 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 		}
 	}
 	if !clicked || w.writing {
-		t.Fatal("解散确认按钮没点到，或写了服务端")
+		t.Fatal("Disband confirmation button was not reached or it wrote to the server")
 	}
 	if err := tt.Click(zh.CommonCancel()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if w.mode != workSheetSources {
-		t.Fatalf("取消后应回到来源列表，实际 %v", w.mode)
+		t.Fatalf("Canceling should return to the source list; got %v", w.mode)
 	}
 }

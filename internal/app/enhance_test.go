@@ -19,40 +19,40 @@ func fullEnhance(t *testing.T) {
 func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
 	var c config
 	if got := c.readerEnhance(); got != enhanceOff || c.readerSharpen() {
-		t.Fatalf("默认增强档位 = (%q, %v)，期望 (%q, false)", got, c.readerSharpen(), enhanceOff)
+		t.Fatalf("default enhancement: got (%q, %v), want (%q, false)", got, c.readerSharpen(), enhanceOff)
 	}
 	c.ReaderEnhance = "unknown"
 	if got := c.readerEnhance(); got != enhanceOff {
-		t.Fatalf("未知值应回退到 %q，实际 %q", enhanceOff, got)
+		t.Fatalf("An unknown value should fall back to %q; got %q", enhanceOff, got)
 	}
 
 	dir := t.TempDir()
 	a := newApp(loadConfig(dir), nil, func(fn func()) { fn() })
 	a.setEnhance(enhanceLanczos)
 	if got := loadConfig(dir).readerEnhance(); got != enhanceLanczos {
-		t.Fatalf("保存 lanczos 失败：%q", got)
+		t.Fatalf("Could not save lanczos: %q", got)
 	}
 	a.setSharpen(true)
 	reloaded := loadConfig(dir)
 	if reloaded.readerEnhance() != enhanceLanczos || !reloaded.readerSharpen() {
-		t.Fatalf("保存独立锐化失败：(%q, %v)", reloaded.readerEnhance(), reloaded.readerSharpen())
+		t.Fatalf("Could not save independent sharpening: (%q, %v)", reloaded.readerEnhance(), reloaded.readerSharpen())
 	}
 
 	// 旧配置里的 readerEnhance="sharpen" 应平滑兼容为 lanczos + sharpen
 	legacy := newApp(&config{path: a.cfg.path, ReaderEnhance: enhanceSharpen}, nil, func(fn func()) { fn() })
 	if legacy.cfg.readerEnhance() != enhanceLanczos || !legacy.cfg.readerSharpen() {
-		t.Fatalf("旧配置 sharpen 未兼容映射：(%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
+		t.Fatalf("Legacy sharpen setting was not mapped for compatibility: (%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
 	}
 	legacy.setSharpen(false)
 	if legacy.cfg.readerEnhance() != enhanceLanczos || legacy.cfg.readerSharpen() {
-		t.Fatalf("关闭旧 sharpen 开关失败：(%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
+		t.Fatalf("Could not turn off the legacy sharpen option: (%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
 	}
 
 	a.setSharpen(false)
 	a.setEnhance(enhanceOff)
 	saved := loadConfig(dir)
 	if saved.readerEnhance() != enhanceOff || saved.ReaderEnhance != "" || saved.ReaderSharpen {
-		t.Fatalf("切回关闭未清空字段：method=%q raw=%q sharpen=%v", saved.readerEnhance(), saved.ReaderEnhance, saved.ReaderSharpen)
+		t.Fatalf("Switching back to Off did not clear the fields: method=%q raw=%q sharpen=%v", saved.readerEnhance(), saved.ReaderEnhance, saved.ReaderSharpen)
 	}
 }
 
@@ -123,13 +123,13 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	for _, px := range [][2]int{{0, 0}, {0, 31}, {1, 16}} {
 		c := lzImg.RGBAAt(px[0], px[1])
 		if c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
-			t.Fatalf("Lanczos 左侧边缘 %v 像素异常：%v", px, c)
+			t.Fatalf("unexpected Lanczos pixel at the left edge %v: %v", px, c)
 		}
 	}
 	for _, px := range [][2]int{{31, 0}, {31, 31}, {30, 16}} {
 		c := lzImg.RGBAAt(px[0], px[1])
 		if c.A != 255 || math.Abs(float64(c.R)-240) > 4 {
-			t.Fatalf("Lanczos 右侧边缘 %v 像素异常：%v", px, c)
+			t.Fatalf("unexpected Lanczos pixel at the right edge %v: %v", px, c)
 		}
 	}
 
@@ -138,19 +138,19 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	lzStep := int(lzImg.RGBAAt(16, 16).R) - int(lzImg.RGBAAt(15, 16).R)
 	casStep := int(casImg.RGBAAt(16, 16).R) - int(casImg.RGBAAt(15, 16).R)
 	if lzStep <= biStep {
-		t.Fatalf("Lanczos3 边缘对比度(%d)应大于双线性(%d)", lzStep, biStep)
+		t.Fatalf("Lanczos3 edge contrast (%d) should exceed bilinear edge contrast (%d)", lzStep, biStep)
 	}
 	if casStep < lzStep {
-		t.Fatalf("CAS 锐化后边缘对比度(%d)不应低于纯 Lanczos3(%d)", casStep, lzStep)
+		t.Fatalf("Edge contrast after CAS sharpening (%d) should not be below Lanczos3 alone (%d)", casStep, lzStep)
 	}
 
 	// 缩小（16x16 -> 10x10）也应正常采样且四边无黑框
 	downImg := renderMode(true, false, 10, 10)
 	if c := downImg.RGBAAt(0, 5); c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
-		t.Fatalf("缩小左缘异常：%v", c)
+		t.Fatalf("unexpected left edge after downscaling: %v", c)
 	}
 	if c := downImg.RGBAAt(9, 5); c.A != 255 || math.Abs(float64(c.R)-240) > 4 {
-		t.Fatalf("缩小右缘异常：%v", c)
+		t.Fatalf("unexpected right edge after downscaling: %v", c)
 	}
 
 	// 纯色图经 CAS 后四边 1px 应保持原色无黑边
@@ -163,7 +163,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	for _, px := range [][2]int{{0, 0}, {23, 0}, {0, 23}, {23, 23}, {12, 12}} {
 		c := flatCAS.RGBAAt(px[0], px[1])
 		if c != (color.RGBA{R: 180, G: 180, B: 180, A: 255}) {
-			t.Fatalf("纯色经 CAS 后像素 %v 发生偏移：%v", px, c)
+			t.Fatalf("CAS shifted pixel %v in a solid-color image: %v", px, c)
 		}
 	}
 }
@@ -182,7 +182,7 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	for x := range 20 {
 		c := img.RGBAAt(x, 5)
 		if c.B > 0 || c.R < 250 {
-			t.Fatalf("宽页左半在 x=%d 处混入右半蓝色或失真：%v", x, c)
+			t.Fatalf("Left half of the wide page shows blue bleed from the right half or distortion at x=%d: %v", x, c)
 		}
 	}
 }
@@ -197,20 +197,20 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}, float32(16), float32(16)).Image()
 	if c := img.RGBAAt(8, 8); c != (color.RGBA{R: 40, G: 180, B: 90, A: 255}) {
-		t.Fatalf("CPU 快速降级路径绘制颜色不对：%v", c)
+		t.Fatalf("incorrect drawing color in the fast CPU fallback: %v", c)
 	}
 }
 
 func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	// 默认关闭时不显示按住 O 提示，按住 O 也不触发对比态
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
-		t.Fatal("关闭画面增强时按住 O 不应触发对比原图")
+		t.Fatal("Holding O with enhancement off should not show the original comparison")
 	}
 	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
@@ -219,48 +219,48 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
-	h.until("设置面板", func() bool { return h.tt.HasText(picker) })
+	h.until("settings panel", func() bool { return h.tt.HasText(picker) })
 	pickMenu(h, picker, zh.ReaderEnhanceLanczos())
-	h.until("切换生效", func() bool { return h.a.cfg.readerEnhance() == enhanceLanczos })
+	h.until("toggle takes effect", func() bool { return h.a.cfg.readerEnhance() == enhanceLanczos })
 	if !h.tt.HasText(zh.ReaderEnhanceHint()) {
-		t.Fatalf("开启增强后面板应显示按键提示；界面文字 %q", h.tt.Texts())
+		t.Fatalf("The panel should show the shortcut hint when enhancement is enabled; visible text: %q", h.tt.Texts())
 	}
 	panelClick(h, zh.ReaderEnhanceSharpen())
-	h.until("独立锐化开关生效", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
+	h.until("independent sharpening option applied", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
 
 	// 弹层开着时按 O 不触发对比原图
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig {
-		t.Fatal("设置弹层打开时按住 O 不应触发对比原图")
+		t.Fatal("Holding O with the settings overlay open should not show the original comparison")
 	}
 	h.tt.KeyUp(0, ui.KeyO)
 
 	// 关掉设置面板后按住 O 切到原图、松开恢复
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
-	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
+	h.until("panel closed", func() bool { return h.a.reader.pop == popNone })
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if !h.a.reader.compareOrig || !h.tt.HasText(zh.ReaderComparingOriginal()) {
-		t.Fatalf("按住 O 未显示原图对比状态：compareOrig=%v texts=%q", h.a.reader.compareOrig, h.tt.Texts())
+		t.Fatalf("Holding O did not display the original comparison state: compareOrig=%v texts=%q", h.a.reader.compareOrig, h.tt.Texts())
 	}
 	if got := h.a.activeEnhance(); got != enhanceOff || h.a.activeSharpen() {
-		t.Fatalf("按住 O 期间应关闭增强与锐化，实际 (%q, %v)", got, h.a.activeSharpen())
+		t.Fatalf("Enhancement and sharpening should be off while O is held; got (%q, %v)", got, h.a.activeSharpen())
 	}
 	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
-		t.Fatal("松开 O 后未恢复增强画面")
+		t.Fatal("The enhanced image did not return after releasing O")
 	}
 	if got := h.a.activeEnhance(); got != enhanceLanczos || !h.a.activeSharpen() {
-		t.Fatalf("松开 O 后应恢复 (%q, true)，实际 (%q, %v)", enhanceLanczos, got, h.a.activeSharpen())
+		t.Fatalf("Releasing O should restore (%q, true); got (%q, %v)", enhanceLanczos, got, h.a.activeSharpen())
 	}
 }
 
 func TestReadSettingsEnhanceSaves(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabRead())
 	enhance := zh.SettingsPickerAria(zh.SettingsReaderEnhance(), zh.ReaderEnhanceOff())
 	scrollInto(h, enhance)
@@ -269,7 +269,7 @@ func TestReadSettingsEnhanceSaves(t *testing.T) {
 	h.clickSettingControl(zh.SettingsReaderSharpen())
 	saved := savedConfig(h)
 	if saved.readerEnhance() != enhanceLanczos || !saved.readerSharpen() {
-		t.Fatalf("设置页未保存画面增强或锐化：(%q, %v)", saved.readerEnhance(), saved.readerSharpen())
+		t.Fatalf("Settings did not save image enhancement or sharpening: (%q, %v)", saved.readerEnhance(), saved.readerSharpen())
 	}
 }
 
@@ -288,20 +288,20 @@ func TestSwipeKeepsAIImageAndRestoresFilters(t *testing.T) {
 	}, 16, 16)
 	want := edge(plain.Image(), 7)
 	if still == want {
-		t.Fatalf("测试图无法区分两种采样方式 %v", still)
+		t.Fatalf("The test image does not distinguish the two sampling modes: %v", still)
 	}
 	act(func() {
 		r.swipe = pageSwipe{down: true, kind: swipePage, drag: -4, last: testerNow(tt)}
 	})()
 	tt.Frame()
 	if got := edge(tt.Image(), 3); got != want {
-		t.Errorf("跟手时应普通采样超分图，得到 %v，期望 %v", got, want)
+		t.Errorf("The upscaled image should use standard sampling while following the swipe; got %v, want %v", got, want)
 	}
 	act(func() { a.releaseSwipe(testerNow(tt), testerNow(tt), true) })()
 	tt.Frame()
 	tt.Advance(swipeSettle)
 	if got := edge(tt.Image(), 7); got != still {
-		t.Errorf("回弹结束未恢复滤镜，得到 %v，期望 %v", got, still)
+		t.Errorf("Filters were not restored after the overscroll settled; got %v, want %v", got, still)
 	}
 }
 
@@ -324,7 +324,7 @@ func TestFilterPreviewSamplesAIWithoutSharpen(t *testing.T) {
 		got := tt.Image().RGBAAt(2, 2)
 		for i, v := range []byte{got.R, got.G, got.B, got.A} {
 			if math.Abs(float64(v)-float64(pix[i])) > 1 {
-				t.Fatalf("预览 %v 得到 %v，期望 %v", tone, got, pix)
+				t.Fatalf("preview %v: got %v, want %v", tone, got, pix)
 			}
 		}
 	}
@@ -358,12 +358,12 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 			ref, plain := newView(true)
 			still := tt.Image()
 			if bytes.Equal(still.Pix, plain.Image().Pix) {
-				t.Fatal("测试图无法区分两种采样方式")
+				t.Fatal("The test image does not distinguish the two sampling modes")
 			}
 			check := func(step string) {
 				t.Helper()
 				if !bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
-					t.Errorf("%s 未用普通采样绘制超分图", step)
+					t.Errorf("%s did not draw the upscaled image using standard sampling", step)
 				}
 			}
 			for _, step := range []string{"放大", "缩回"} {
@@ -377,27 +377,27 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 				tt.Advance(zoomGlideTime)
 				plain.Advance(zoomGlideTime)
 				if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
-					t.Errorf("%s结束未恢复滤镜", step)
+					t.Errorf("Filters were not restored when %s ended", step)
 				}
 			}
 			if !bytes.Equal(tt.Image().Pix, still.Pix) {
-				t.Error("缩回后未恢复静止画质")
+				t.Error("Idle image quality did not return after zooming back out")
 			}
 			for _, view := range []*ui.Tester{tt, plain} {
 				view.Pinch(ui.Point{X: 8, Y: 8}, 1.25)
 			}
-			check("捏合")
+			check("pinch gesture")
 			tt.Advance(zoomGlideTime)
 			if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
-				t.Error("捏合结束未恢复滤镜")
+				t.Error("Filters were not restored when the pinch gesture ended")
 			}
 			for _, view := range []*ui.Tester{tt, plain} {
 				view.SendScroll(ui.Point{X: 8, Y: 8}, ui.ScrollEvent{Mods: zoomMods(), DY: 1})
 			}
-			check("滚轮")
+			check("mouse wheel")
 			tt.Advance(zoomGlideTime)
 			if !bytes.Equal(tt.Image().Pix, still.Pix) {
-				t.Error("连续缩放后未恢复静止画质")
+				t.Error("Idle image quality did not return after consecutive zooms")
 			}
 		})
 	}

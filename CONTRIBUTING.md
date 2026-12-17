@@ -33,9 +33,10 @@ supported hardware.
 - Assert translated copy independently when copy or formatting is what the test
   checks. Keep deliberately Chinese titles, chapter names and server messages
   as fixture data; they prove the app does not translate someone else's content.
-- Prefer concise English in new shared test helpers and diagnostics. Keep useful
-  context, especially what was expected and what actually appeared. Translate
-  existing comments as needed to explain changes, not in bulk across unrelated files.
+- Write test failure messages, skip reasons, and wait descriptions in concise
+  English. Include useful context, especially what was expected and what actually
+  happened. Keep the original text of fixture values and localized copy quoted in
+  diagnostics. Translate legacy comments when touching relevant code, not in bulk.
 
 For app copy, update `locales/zh-Hans.json` and `locales/en.json` together. Run
 `go tool mygo generate` and `go tool mygo i18n check -generated`. Never edit the

@@ -38,11 +38,11 @@ func TestShelfFilterPanelConditions(t *testing.T) {
 		got := titles(shelf{category: allCategories, filter: tc.f}.apply(all, 0))
 		slices.SortFunc(got, naturalCompare)
 		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s：筛出 %q，应为 %q", tc.name, got, tc.want)
+			t.Errorf("%s: filtered to %q, want %q", tc.name, got, tc.want)
 		}
 	}
 	if two.toggleSource("1"); two.sources != "1,2" || two.active() != 1 {
-		t.Errorf("图源多选存成 %q（%d 项），应为 \"1,2\"（1 项）", two.sources, two.active())
+		t.Errorf("Source multiselect was stored as %q (%d entries), want \"1,2\" (one entry)", two.sources, two.active())
 	}
 }
 
@@ -50,9 +50,9 @@ func shelfHarness(t *testing.T) *harness {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 8
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 8 && h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return len(h.a.mangas) == 8 && h.tt.HasText("虚构作品 1") })
 	// 逐像素比对的测试要封面都落地了再比，不然中途换上的封面算成跳变
-	h.until("封面", h.coversLoaded)
+	h.until("cover", h.coversLoaded)
 	return h
 }
 
@@ -82,10 +82,10 @@ func TestWorkShelfFiltersUseDisplayedSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := tt.Click(lv.pick); err != nil {
-			t.Fatalf("书库应提供首选版本的筛选项 %q：%v", lv.pick, err)
+			t.Fatalf("Library should provide the filter for the preferred version %q: %v", lv.pick, err)
 		}
 		if tt.HasText(lv.hidden) {
-			t.Fatalf("筛选项不应来自未显示的收藏版：%q", lv.hidden)
+			t.Fatalf("Filter should not include a favorite version that is not displayed: %q", lv.hidden)
 		}
 		if err := tt.Click(zh.FilterBack()); err != nil {
 			t.Fatal(err)
@@ -96,7 +96,7 @@ func TestWorkShelfFiltersUseDisplayedSource(t *testing.T) {
 	}
 	a.refreshShelf()
 	if got := titles(a.visible); !slices.Equal(got, []string{"首选版"}) {
-		t.Fatalf("应用筛选后书库显示 %v", got)
+		t.Fatalf("Library after applying the filter: %v", got)
 	}
 }
 
@@ -106,42 +106,42 @@ func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 	h.click(zh.LibraryFilter())
 	h.click(zh.LibraryFilterCaughtUp())
 	if len(h.a.visible) != 8 {
-		t.Fatalf("还没点应用就筛了：剩 %d 部", len(h.a.visible))
+		t.Fatalf("Filter took effect before clicking Apply: %d titles remain", len(h.a.visible))
 	}
 	// 假书库里读过且没有未读的是第 4、8 部
 	h.click(zh.LibraryFilterApply(2))
-	h.until("筛好", func() bool { return len(h.a.visible) == 2 && !h.a.filterOpen })
+	h.until("filter applied", func() bool { return len(h.a.visible) == 2 && !h.a.filterOpen })
 	if !h.tt.HasText("1") {
-		t.Error("筛选按钮上没有角标")
+		t.Error("Filter button is missing its badge")
 	}
 	if !h.tt.HasText(zh.LibraryCaughtUp(2)) {
-		t.Errorf("已追平的作品没写话数；界面文字 %q", h.tt.Texts())
+		t.Errorf("Caught-up titles do not show chapter counts; visible text %q", h.tt.Texts())
 	}
 	h.click(zh.LibraryFilterActiveCount(1))
 	h.click(zh.LibraryReset())
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关面板", func() bool { return !h.a.filterOpen })
+	h.until("panel closed", func() bool { return !h.a.filterOpen })
 	if len(h.a.visible) != 2 {
-		t.Errorf("关掉面板没点应用，重置也不该生效：剩 %d 部", len(h.a.visible))
+		t.Errorf("Reset should not take effect when the panel is closed without applying: %d titles remain", len(h.a.visible))
 	}
 }
 
 func TestShelfPickAndEscape(t *testing.T) {
 	h := shelfHarness(t)
 	h.click(zh.LibraryMultiSelect())
-	h.until("操作栏", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(0, zh.LibraryUnitTitles())) })
+	h.until("action bar", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(0, zh.LibraryUnitTitles())) })
 	h.click("虚构作品 2")
 	h.click("虚构作品 3")
 	if h.a.detail != nil {
-		t.Fatal("多选时点封面打开了详情")
+		t.Fatal("Clicking a cover in selection mode opened details")
 	}
-	h.until("选了两部", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(2, zh.LibraryUnitTitles())) })
+	h.until("two titles selected", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(2, zh.LibraryUnitTitles())) })
 	h.click(zh.LibrarySelectAll())
-	h.until("全选", func() bool {
+	h.until("select all", func() bool {
 		return h.tt.HasText(zh.LibrarySelectedCount(8, zh.LibraryUnitTitles())) && h.tt.HasText(zh.LibraryDeselectAll())
 	})
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("退出多选", func() bool { return !h.a.picking && !h.tt.HasText(zh.LibraryDeselectAll()) })
+	h.until("exit selection mode", func() bool { return !h.a.picking && !h.tt.HasText(zh.LibraryDeselectAll()) })
 }
 
 func TestShelfTileMenu(t *testing.T) {
@@ -152,11 +152,11 @@ func TestShelfTileMenu(t *testing.T) {
 	}
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
-		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Menu did not open; UI text: %q", h.tt.Texts())
 	}
 	h.click(zh.LibraryOrganize())
 	h.click(zh.LibrarySelect())
-	h.until("进多选并选上这部", func() bool {
+	h.until("selection mode with this title selected", func() bool {
 		return h.a.picking && h.a.picked[3] && h.tt.HasText(zh.LibrarySelectedCount(1, zh.LibraryUnitTitle()))
 	})
 	h.tt.Key(0, ui.KeyEscape)
@@ -165,7 +165,7 @@ func TestShelfTileMenu(t *testing.T) {
 	}
 	h.tt.Frame()
 	h.click(zh.LibraryOpenDetails())
-	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
+	h.until("detail page", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
 }
 
 func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
@@ -188,13 +188,13 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 		if a.filterDraft.dl != want {
-			t.Fatalf("点「%s」后是 %d，应为 %d", zh.LibraryFilterDownloaded(), a.filterDraft.dl, want)
+			t.Fatalf("Clicked %s: got %d, want %d", zh.LibraryFilterDownloaded(), a.filterDraft.dl, want)
 		}
 	}
 
 	// 标签不铺在一级，一级只有一行写着选了什么
 	if tt.HasText("标签01") || !tt.HasText("标签12") {
-		t.Errorf("一级应只在标签行里写出已选的标签12；界面文字 %q", tt.Texts())
+		t.Errorf("First level should list only selected tag 12 on the Tags row; visible text %q", tt.Texts())
 	}
 	if err := tt.Click(zh.FilterOpenRow(zh.LibraryTags(), "标签12")); err != nil {
 		t.Fatal(err)
@@ -203,16 +203,16 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 	texts := tt.Texts()
 	first, last := slices.Index(texts, "标签12"), slices.Index(texts, "标签01")
 	if first < 0 || last < 0 || first > last {
-		t.Errorf("二级应列出全部标签，已选的标签12排最前；界面文字 %q", texts)
+		t.Errorf("Second level should list all tags with selected tag 12 first; visible text %q", texts)
 	}
 	if err := tt.Click("标签01"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.filterDraft.tagPicks()["标签01"]; got != 1 {
-		t.Fatalf("点标签01后是 %d，应为包含", got)
+		t.Fatalf("After clicking tag 01, got %d, want Include", got)
 	}
 	if texts := tt.Texts(); slices.Index(texts, "标签01") > slices.Index(texts, "标签02") || slices.Index(texts, "标签12") > slices.Index(texts, "标签01") {
-		t.Errorf("点选时不应挪位；界面文字 %q", texts)
+		t.Errorf("Tags should not move when selected; visible text %q", texts)
 	}
 
 	if err := tt.Click(zh.LibraryTagFind()); err != nil {
@@ -221,26 +221,26 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 	tt.Type("11")
 	tt.Frame()
 	if !tt.HasText("标签11") || tt.HasText("标签02") {
-		t.Errorf("找「11」应只剩标签11；界面文字 %q", tt.Texts())
+		t.Errorf("Searching for 11 should show only tag 11; visible text %q", tt.Texts())
 	}
 	tt.Type("x")
 	tt.Frame()
 	if !tt.HasText(zh.LibraryTagsNoMatch()) {
-		t.Errorf("没有匹配时应说明；界面文字 %q", tt.Texts())
+		t.Errorf("No-match state should be explained; visible text %q", tt.Texts())
 	}
 
 	if err := tt.Click(zh.CommonClear()); err != nil {
 		t.Fatal(err)
 	}
 	if a.filterDraft.tags != "" {
-		t.Errorf("清除后标签应不限，草稿是 %q", a.filterDraft.tags)
+		t.Errorf("Clearing should remove the tag filter; draft is %q", a.filterDraft.tags)
 	}
 	if err := tt.Click(zh.FilterBack()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
 	if !tt.HasText(zh.LibraryFilterReadingProgress()) || tt.HasText(zh.LibraryTagFind()) {
-		t.Errorf("返回后应回到一级；界面文字 %q", tt.Texts())
+		t.Errorf("Going back should return to the first level; visible text %q", tt.Texts())
 	}
 }
 
@@ -252,7 +252,7 @@ func TestShelfFilterDrillInterrupted(t *testing.T) {
 	h.tt.Advance(time.Second)
 	root, ok := h.tt.Find(zh.LibraryFilterLibrary())
 	if !ok {
-		t.Fatal("筛选面板没打开")
+		t.Fatal("Filter panel did not open")
 	}
 	open := zh.FilterOpenRow(zh.LibraryTags(), zh.BrowseFilterAny())
 	h.click(open)
@@ -260,25 +260,25 @@ func TestShelfFilterDrillInterrupted(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(60 * time.Millisecond)
 	if !h.a.filterOpen {
-		t.Fatal("二级里按 Esc 把面板关了")
+		t.Fatal("Esc closed the entire panel from the second level")
 	}
 	h.click(open)
 	if settled(h) {
-		t.Fatal("打断后动画停不下来")
+		t.Fatal("Animation did not settle after being interrupted")
 	}
 	if !hasLabel(h, zh.FilterBack()) || hasLabel(h, open) {
-		t.Fatalf("落定后应只剩标签这一层；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Only the tag level should remain after settling; visible text %q", h.tt.Texts())
 	}
 	tags, _ := h.tt.Find(zh.LibraryFilterLibrary())
 	if tags.H == root.H {
-		t.Fatalf("面板高度没跟着二级变：%v → %v", root, tags)
+		t.Fatalf("Panel height did not follow the second level: %v to %v", root, tags)
 	}
 	h.click(zh.FilterBack())
 	if settled(h) {
-		t.Fatal("退回后动画停不下来")
+		t.Fatal("Animation did not settle after going back")
 	}
 	back, _ := h.tt.Find(zh.LibraryFilterLibrary())
 	if back.H != root.H || !hasLabel(h, open) {
-		t.Fatalf("退回一级后高度 %v，原来 %v", back, root)
+		t.Fatalf("Panel height after returning to the first level is %v, previously %v", back, root)
 	}
 }

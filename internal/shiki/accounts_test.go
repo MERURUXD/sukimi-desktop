@@ -45,10 +45,10 @@ func TestSetupTokenNotSavedStillSignedIn(t *testing.T) {
 	err = se.Setup(ctx, strings.TrimSpace(string(tok)), "管理员", "admin-pass-1")
 	var save *backend.TokenSaveError
 	if !errors.As(err, &save) {
-		t.Fatalf("应报令牌没存上：%v", err)
+		t.Fatalf("Should report that the token was not saved: %v", err)
 	}
 	if _, err := se.Me(ctx); err != nil {
-		t.Fatalf("这一轮应已登录：%v", err)
+		t.Fatalf("Current session should still be signed in: %v", err)
 	}
 }
 
@@ -61,9 +61,9 @@ func TestChangePasswordIgnoresTokenClearFailure(t *testing.T) {
 	}
 	broken := sk.NewSession(s.URL, backend.AuthLogin, &brokenTokens{}, nil)
 	if err := broken.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err == nil {
-		t.Fatal("存不上令牌应报错")
+		t.Fatal("An unsaved token should report an error")
 	}
 	if err := broken.ChangePassword(ctx, shikitest.AdminPassword, "new-pass-123"); err != nil {
-		t.Fatalf("改密码成功后删不掉本机令牌不该算失败：%v", err)
+		t.Fatalf("Failure to clear the local token after a successful password change should not count as a password change failure: %v", err)
 	}
 }

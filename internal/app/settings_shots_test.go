@@ -26,7 +26,7 @@ import (
 func TestSettingsShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_SETTINGS_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出设置页截图时运行")
+		t.Skip("run only when exporting Settings screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -50,10 +50,10 @@ func TestSettingsShots(t *testing.T) {
 	h.a.syncBackend = sync.server
 	h.connect()
 	if auth == "UI_LOGIN" {
-		h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+		h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
 		h.login(apitest.Password)
 	}
-	h.until("主界面", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	h.until("main window", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 	locale := cmp.Or(os.Getenv("SUKIMI_SETTINGS_LOCALE"), "zh-Hans") // en 看长文案换行
 	h.tt.SetLocale(locale)
 	save := func(name string) { settingsShot(t, h, dir, name) }
@@ -82,7 +82,7 @@ func settingsShot(t *testing.T, h *harness, dir, name string) {
 	t.Helper()
 	// 各分栏的数据是后台读回的：界面文字连续几次不变才算载入完
 	last, same := "", 0
-	h.until("数据", func() bool {
+	h.until("data", func() bool {
 		now := strings.Join(h.tt.Texts(), "|")
 		if now == last {
 			same++
@@ -110,7 +110,7 @@ func settingsShot(t *testing.T, h *harness, dir, name string) {
 func TestSettingsStateShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_SETTINGS_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出设置页截图时运行")
+		t.Skip("run only when exporting Settings screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestSettingsStateShots(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("推送连上", func() bool { return h.a.live })
+	h.until("live updates connected", func() bool { return h.a.live })
 	for _, id := range []string{tabServer, "backup", "downloads", "library"} {
 		openSettingsTab(h, id)
 		settingsShot(t, h, dir, "shiki-"+id)
@@ -135,7 +135,7 @@ func TestSettingsStateShots(t *testing.T) {
 	// 草稿与校验失败：英文、最窄窗口，看「撤销 / 保存」和报错行会不会挤出去
 	h.tt.SetLocale("en")
 	h.tt.Resize(float32(860), float32(2400))
-	h.until("服务端设置", func() bool { return h.a.settingTexts["server-downloads-cap"] != nil })
+	h.until("server settings", func() bool { return h.a.settingTexts["server-downloads-cap"] != nil })
 	d := h.a.settingTexts["server-downloads-cap"]
 	d.text = "99999"
 	settingsShot(t, h, dir, "shiki-server-draft-en-860")

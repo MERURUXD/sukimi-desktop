@@ -87,7 +87,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 	for ptName, pt := range points {
 		a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)
 		if gap := colorGap(a, b); gap > 2 {
-			t.Errorf("%s 深色=%v 普通面板 %s: panelGlass=%v morph=%v (差=%d)", name, dark, ptName, a, b, gap)
+			t.Errorf("%s dark=%v regular panel %s: panelGlass=%v morph=%v (difference=%d)", name, dark, ptName, a, b, gap)
 		}
 	}
 
@@ -116,7 +116,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		for ptName, pt := range points {
 			a, b := pixelAt(wantBtn, pt.X, pt.Y), pixelAt(gotBtn, pt.X, pt.Y)
 			if gap := colorGap(a, b); gap > 2 {
-				t.Errorf("%s 深色=%v %s %s: glassButton=%v morph=%v (差=%d)", name, dark, st.label, ptName, a, b, gap)
+				t.Errorf("%s dark=%v %s %s: glassButton=%v morph=%v (difference=%d)", name, dark, st.label, ptName, a, b, gap)
 			}
 		}
 	}
@@ -216,7 +216,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 					slack = 8
 				}
 				if a, b := staticBtn.RGBAAt(x, y), startImg.RGBAAt(x, y); colorGap(a, b) > slack {
-					t.Fatalf("着色器=%v 起点 (%d,%d): 静态按钮=%v morph=%v", shader, x, y, a, b)
+					t.Fatalf("Shader=%v start (%d,%d): static button=%v morph=%v", shader, x, y, a, b)
 				}
 			}
 		}
@@ -239,7 +239,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 		}, float32(320), float32(260), ui.TesterOptions{}).Image()
 		for _, pt := range []image.Point{{160, 130}, {50, 60}, {75, 64}} {
 			if a, b := staticPanel.RGBAAt(pt.X, pt.Y), endImg.RGBAAt(pt.X, pt.Y); a != b {
-				t.Fatalf("着色器=%v 终点 %v: 静态面板=%v morph=%v", shader, pt, a, b)
+				t.Fatalf("Shader=%v end %v: static panel=%v morph=%v", shader, pt, a, b)
 			}
 		}
 	}
@@ -303,11 +303,11 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 		bgMid := pixelAt(bg, 138, 140)
 		gotMid := pixelAt(bridged, 138, 140)
 		if gap := colorGap(bgMid, gotMid); gap < 12 {
-			t.Errorf("%s 桥接中点 (138,140) 未形成液桥：背景=%v 渲染=%v (差=%d)", mc.name, bgMid, gotMid, gap)
+			t.Errorf("%s did not form a liquid bridge at (138,140): background=%v rendered=%v (difference=%d)", mc.name, bgMid, gotMid, gap)
 		}
 		// 桥接点上下外侧 (138, 85) 仍应保持背景
 		if gap := colorGap(pixelAt(bg, 138, 85), pixelAt(bridged, 138, 85)); gap > 2 {
-			t.Errorf("%s 桥外侧 (138,85) 误涂颜色", mc.name)
+			t.Errorf("%s unexpectedly painted outside the bridge at (138,85)", mc.name)
 		}
 
 		// 2. 重叠状态沿水平中心线 y=140 扫描（从水滴 x=135 到面板 x=220），检查无双层叠影硬断层
@@ -318,7 +318,7 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 			for x := 136; x <= 220; x++ {
 				cur := pixelAt(over, x, 140)
 				if step := colorGap(prev, cur); step > 4 {
-					t.Errorf("%s 重叠液桥扫描 x=%d 出现颜色跳变：%v -> %v (step=%d)", mc.name, x, prev, cur, step)
+					t.Errorf("%s overlap scan shows an abrupt color change in the liquid bridge at x=%d: %v -> %v (step=%d)", mc.name, x, prev, cur, step)
 				}
 				prev = cur
 			}
@@ -328,7 +328,7 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 			afterEdge := pixelAt(over, 154, 140)
 			// 同在红条或黑条下时，跨过 x=150 只是 tint 渐变，亮度差应很小
 			if math.Abs(float64(beforeEdge.R)-float64(afterEdge.R)) > 25 {
-				t.Errorf("标准玻璃跨越面板边界 (146->154) 疑似双层叠影：%v -> %v", beforeEdge, afterEdge)
+				t.Errorf("Possible double-layer ghosting at the regular glass panel boundary (146->154): %v -> %v", beforeEdge, afterEdge)
 			}
 		}
 	}
@@ -338,7 +338,7 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 	edgePx := pixelAt(hcSolid, 240, 70)
 	insidePx := pixelAt(hcSolid, 240, 140)
 	if colorGap(edgePx, insidePx) < 4 {
-		t.Errorf("高对比度实底融合轮廓未描边：edge=%v inside=%v", edgePx, insidePx)
+		t.Errorf("The merged high-contrast solid contour has no stroke: edge=%v inside=%v", edgePx, insidePx)
 	}
 }
 
@@ -352,7 +352,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 
 	// 默认 init() 应已接入 morphContourPath，非加速路径下直接形成连续 SDF 液桥
 	if morphContourPathFn == nil {
-		t.Fatal("init() 未接入 morphContourPathFn")
+		t.Fatal("init() did not connect morphContourPathFn")
 	}
 	pl := ui.Rect{X: 140, Y: 70, W: 160, H: 140}
 	dr := ui.Rect{X: 80, Y: 118, W: 44, H: 44} // 间距 16 DIP，桥接中点 (132, 140) 处 smin = 8 - 12 = -4 < 0
@@ -374,7 +374,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		}, float32(360), float32(260), ui.TesterOptions{}).Image()
 
 		if gap := colorGap(bg.RGBAAt(132, 140), got.RGBAAt(132, 140)); gap < 10 {
-			t.Errorf("默认 CPU SDF 轮廓 %v 桥接中点未绘制：bg=%v got=%v", style, bg.RGBAAt(132, 140), got.RGBAAt(132, 140))
+			t.Errorf("Default CPU SDF contour %v left the bridge midpoint unpainted: bg=%v got=%v", style, bg.RGBAAt(132, 140), got.RGBAAt(132, 140))
 		}
 	}
 
@@ -411,7 +411,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		}, float32(360), float32(260), ui.TesterOptions{}).Image()
 
 		if gap := colorGap(bg.RGBAAt(127, 140), got.RGBAAt(127, 140)); gap < 10 {
-			t.Errorf("CPU 回退钩子 %v 桥接中点未绘制：bg=%v got=%v", style, bg.RGBAAt(127, 140), got.RGBAAt(127, 140))
+			t.Errorf("CPU fallback hook %v left the bridge midpoint unpainted: bg=%v got=%v", style, bg.RGBAAt(127, 140), got.RGBAAt(127, 140))
 		}
 	}
 
@@ -427,7 +427,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		})
 	}, float32(360), float32(260), ui.TesterOptions{}).Image()
 	if noHook.RGBAAt(92, 140) == (color.RGBA{240, 240, 240, 255}) || noHook.RGBAAt(200, 140) == (color.RGBA{240, 240, 240, 255}) {
-		t.Errorf("nil 钩子 CPU 回退未绘制水滴或面板")
+		t.Errorf("CPU fallback with a nil hook did not render the droplet or panel")
 	}
 }
 
@@ -464,13 +464,13 @@ func TestMorphMaskEffect(t *testing.T) {
 			CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 0.5, Alpha: 1,
 		}, 60, 10)
 		if got := img1.RGBAAt(160, 90); got != fgRGBA {
-			t.Errorf("着色器=%v 面板内点未显示内容：%v != %v", shader, got, fgRGBA)
+			t.Errorf("Shader=%v content not visible inside the panel: %v != %v", shader, got, fgRGBA)
 		}
 		if got := img1.RGBAAt(105, 90); got != bgRGBA {
-			t.Errorf("着色器=%v 面板外未裁剪：%v != %v", shader, got, bgRGBA)
+			t.Errorf("Shader=%v content not clipped outside the panel: %v != %v", shader, got, bgRGBA)
 		}
 		if got := img1.RGBAAt(70, 85); got != bgRGBA {
-			t.Errorf("着色器=%v merge=0 时独立水滴不应泄露内容：%v != %v", shader, got, bgRGBA)
+			t.Errorf("Shader=%v a separate droplet at merge=0 should not expose content: %v != %v", shader, got, bgRGBA)
 		}
 
 		// 1b. alpha = 0 应完全透明
@@ -479,7 +479,7 @@ func TestMorphMaskEffect(t *testing.T) {
 			CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 0.5, Alpha: 0,
 		}, 60, 10)
 		if got := img0.RGBAAt(160, 90); got != bgRGBA {
-			t.Errorf("着色器=%v alpha=0 仍显示内容：%v", shader, got)
+			t.Errorf("Shader=%v content still visible at alpha=0: %v", shader, got)
 		}
 	}
 
@@ -493,10 +493,10 @@ func TestMorphMaskEffect(t *testing.T) {
 	wantHalf := bgCol.Mix(fgCol, 0.5)
 	wantHalfRGBA := color.RGBA{wantHalf.R, wantHalf.G, wantHalf.B, 255}
 	if gap := colorGap(gpuHalf.RGBAAt(100, 80), wantHalfRGBA); gap > 2 {
-		t.Errorf("GPU alpha=0.5 混合误差过大：got=%v want=%v", gpuHalf.RGBAAt(100, 80), wantHalfRGBA)
+		t.Errorf("GPU blend error too large at alpha=0.5: got=%v want=%v", gpuHalf.RGBAAt(100, 80), wantHalfRGBA)
 	}
 	if gap := colorGap(cpuHalf.RGBAAt(100, 80), gpuHalf.RGBAAt(100, 80)); gap > 2 {
-		t.Errorf("CPU 与 GPU 裁剪 alpha=0.5 不一致：cpu=%v gpu=%v", cpuHalf.RGBAAt(100, 80), gpuHalf.RGBAAt(100, 80))
+		t.Errorf("CPU and GPU clip differently at alpha=0.5: cpu=%v gpu=%v", cpuHalf.RGBAAt(100, 80), gpuHalf.RGBAAt(100, 80))
 	}
 
 	// 3. merge > 0.01 时融合桥接区可透出内容（且安装钩子时 CPU 快速路径也能沿融合路径裁剪）
@@ -515,10 +515,10 @@ func TestMorphMaskEffect(t *testing.T) {
 	for _, shader := range []bool{false, true} {
 		img := renderMasked(shader, fxBridge, 50, 0)
 		if got := img.RGBAAt(100, 80); got != fgRGBA {
-			t.Errorf("着色器=%v merge>0.01 融合桥点 (100,80) 应显示内容：got=%v want=%v", shader, got, fgRGBA)
+			t.Errorf("Shader=%v merge>0.01 should show content in the bridge at (100,80): got=%v want=%v", shader, got, fgRGBA)
 		}
 		if got := img.RGBAAt(100, 20); got != bgRGBA {
-			t.Errorf("着色器=%v merge>0.01 融合桥外侧 (100,20) 应被裁剪：got=%v want=%v", shader, got, bgRGBA)
+			t.Errorf("Shader=%v merge>0.01 should clip outside the bridge at (100,20): got=%v want=%v", shader, got, bgRGBA)
 		}
 	}
 }
@@ -571,11 +571,11 @@ func TestMorphShadersD3D11(t *testing.T) {
 
 		gpuImg, err := render.Still(comp, 0, render.Options{Renderer: render.GPU})
 		if err != nil {
-			t.Skip("无可用 Direct3D 11 渲染设备：", err)
+			t.Skip("No Direct3D 11 rendering device available:", err)
 		}
 		cpuImg, err := render.Still(comp, 0, render.Options{Renderer: render.CPU})
 		if err != nil {
-			t.Fatalf("%s CPU 渲染失败：%v", st.name, err)
+			t.Fatalf("%s CPU rendering failed: %v", st.name, err)
 		}
 		off, worst := 0, 0
 		var worstAt image.Point
@@ -591,7 +591,7 @@ func TestMorphShadersD3D11(t *testing.T) {
 			}
 		}
 		if worst > 32 || off*100 > comp.Width*comp.Height {
-			t.Errorf("%s D3D11 与 CPU 渲染偏差：%d 像素差>4，最大差=%d 于 %v (gpu=%v cpu=%v)",
+			t.Errorf("%s D3D11 vs CPU rendering: %d pixels differ by more than 4; max difference=%d at %v (gpu=%v cpu=%v)",
 				st.name, off, worst, worstAt, gpuImg.RGBAAt(worstAt.X, worstAt.Y), cpuImg.RGBAAt(worstAt.X, worstAt.Y))
 		}
 	}
@@ -650,10 +650,10 @@ func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 		k := plain.Bounds().Dx() / 400
 		at := func(img *image.RGBA, x, y int) color.RGBA { return img.RGBAAt(x*k, y*k) }
 		if a, b := at(plain, 170, 75), at(both, 170, 75); colorGap(a, b) > 2 {
-			t.Errorf("着色器=%v 重叠处叠了第二层玻璃：只有面板 %v，加上水滴 %v", shader, a, b)
+			t.Errorf("Shader=%v a second glass layer was drawn at the overlap: panel alone %v, with droplet %v", shader, a, b)
 		}
 		if a, b := at(plain, 170, 45), at(both, 170, 45); colorGap(a, b) < 4 {
-			t.Errorf("着色器=%v 伸出面板的水滴没画出来：%v 与 %v", shader, a, b)
+			t.Errorf("Shader=%v droplet extending beyond the panel was not rendered: %v vs %v", shader, a, b)
 		}
 	}
 }
@@ -775,18 +775,18 @@ func TestRegularMorphHandoff(t *testing.T) {
 			if pt.Y < 80 {
 				want = btn
 				if gap := colorGap(pixelAt(touching, pt.X, pt.Y), pixelAt(btn, pt.X, pt.Y)); gap > 2 {
-					t.Errorf("深色=%v 贴边回弹时按钮 %v 与静态相差 %d", dark, pt, gap)
+					t.Errorf("dark=%v button during edge rebound %v differs from the static button by %d", dark, pt, gap)
 				}
 				if gap := colorGap(pixelAt(bridge, pt.X, pt.Y), pixelAt(btn, pt.X, pt.Y)); gap > 2 {
-					t.Errorf("深色=%v 液桥按钮端 %v 与静态相差 %d", dark, pt, gap)
+					t.Errorf("dark=%v button end of the liquid bridge %v differs from the static button by %d", dark, pt, gap)
 				}
 			}
 			got := pixelAt(separate, pt.X, pt.Y)
 			if gap := colorGap(got, pixelAt(want, pt.X, pt.Y)); gap > 2 {
-				t.Errorf("深色=%v 分离后 %v 与静态相差 %d", dark, pt, gap)
+				t.Errorf("dark=%v after separation %v differs from the static button by %d", dark, pt, gap)
 			}
 			if pt.Y >= 80 && colorGap(pixelAt(inside, pt.X, pt.Y), pixelAt(panel, pt.X, pt.Y)) > 2 {
-				t.Errorf("深色=%v 吸收水滴后 %v 环境色不一致", dark, pt)
+				t.Errorf("dark=%v ambient color after absorbing the droplet does not match at %v", dark, pt)
 			}
 		}
 	}

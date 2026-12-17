@@ -26,13 +26,13 @@ func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 	p.stats.rev++
 	sum := a.homeStatsSum(p)
 	if !slices.Equal(sum.WeekWorks, []int{1, 3}) || sum.TopWorks != 2 {
-		t.Fatalf("本周作品 %v、读得最多 %d 部，应为多来源作品（以最近读的来源 1 代表）与作品 3 两部", sum.WeekWorks, sum.TopWorks)
+		t.Fatalf("This week's titles %v; %d most-read entries. Want the multi-source work represented by its most recently read source, source 1, and title 3", sum.WeekWorks, sum.TopWorks)
 	}
 	if top := sum.Top[0]; top.Manga != 1 || top.N != 3 {
-		t.Errorf("读得最多 = %+v，应为多来源作品的 3 话", top)
+		t.Errorf("Most read = %+v, want three chapters of the multi-source work", top)
 	}
 	if sum.WeekDone != 4 {
-		t.Errorf("本周读完 %d 话，应为 4", sum.WeekDone)
+		t.Errorf("Finished %d chapters this week, want 4", sum.WeekDone)
 	}
 
 	// 解除关联后个人分组先刷新，书库仍有旧作品卡。
@@ -40,12 +40,12 @@ func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 		Work: group.Work, Manga: backend.Manga{ID: 2, Title: "来源二"},
 	}}})
 	if a.shelfWorks[2] == nil {
-		t.Fatal("未建立旧作品卡")
+		t.Fatal("Could not create the old work card")
 	}
 	a.marks.personal.groups = nil
 	a.marks.rev++
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 3 {
-		t.Errorf("拆开后本周作品 %v，应按来源算三部", sum.WeekWorks)
+		t.Errorf("This week's titles after separating the sources: %v; want three titles counted by source", sum.WeekWorks)
 	}
 }
 
@@ -66,13 +66,13 @@ func TestHomeStatsGroupsByShelfWorksWithoutWorkMarks(t *testing.T) {
 	}
 	p.stats.rev++
 	if sum := a.homeStatsSum(p); !slices.Equal(sum.WeekWorks, []int{2, 3}) {
-		t.Fatalf("本周作品 %v，应按书库的作品卡把来源 1、2 算作一部", sum.WeekWorks)
+		t.Fatalf("This week's titles %v; want sources 1 and 2 counted as one work based on the library work card", sum.WeekWorks)
 	}
 
 	a.acceptShelfWorks(backend.WorkLibrary{})
 	a.libraryRev++
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 3 {
-		t.Errorf("作品卡拆开后本周作品 %v，应按来源算三部", sum.WeekWorks)
+		t.Errorf("This week's titles after splitting the work card: %v; want three titles counted by source", sum.WeekWorks)
 	}
 }
 
@@ -95,10 +95,10 @@ func TestHomeStatsRepresentsWorkByLibraryMember(t *testing.T) {
 	p.stats.rev++
 	sum := a.homeStatsSum(p)
 	if !slices.Equal(sum.WeekWorks, []int{2}) || sum.Top[0].Manga != 2 || sum.Top[0].N != 3 {
-		t.Fatalf("本周作品 %v、读得最多 %+v，应以书库里的来源 2 代表整部作品的 3 话", sum.WeekWorks, sum.Top)
+		t.Fatalf("This week's titles %v, most read %+v; want library source 2 to represent all three chapters of the work", sum.WeekWorks, sum.Top)
 	}
 	if got, _ := a.statWorks(sum.WeekWorks, func(id int) []int { return sum.WeekSources[id] }, 4); len(got) != 1 || got[0] != inLibrary {
-		t.Errorf("首页露出的作品 = %v，应为书库里的来源 2", got)
+		t.Errorf("Title displayed on home page = %v, want library source 2", got)
 	}
 }
 
@@ -118,7 +118,7 @@ func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	p.stats.sum.TopWorks = -1
 	a.libraryRev++
 	if sum := a.homeStatsSum(p); sum.TopWorks != -1 {
-		t.Fatalf("只是书库修订号变了，汇总却重算了（读得最多 %d 部）", sum.TopWorks)
+		t.Fatalf("Only the library revision changed, but the summary was recomputed (%d most-read titles)", sum.TopWorks)
 	}
 	// 分组真的变了就重算
 	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
@@ -126,7 +126,7 @@ func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	}}})
 	a.libraryRev++
 	if sum := a.homeStatsSum(p); sum.TopWorks != 1 {
-		t.Errorf("作品卡把两个来源合成一部后读得最多 %d 部，应为 1", sum.TopWorks)
+		t.Errorf("Combining two sources in a work card gave %d most-read titles, want 1", sum.TopWorks)
 	}
 }
 
@@ -162,18 +162,18 @@ func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	rep := sum.WeekWorks[0]
 	week := func(id int) []int { return sum.WeekSources[id] }
 	if got, reps := shownAll(sum.WeekWorks, week); len(got) != 1 || got[0] != 2 || reps[0] != rep {
-		t.Fatalf("代表 %d 要隐藏时露出 %v（计数按 %v），应换成同一作品的来源 2", rep, got, reps)
+		t.Fatalf("Hiding representative %d showed %v (counted as %v); want source 2 of the same work", rep, got, reps)
 	}
 	if top := sum.Top[0]; a.statShown(top.Manga, top.Sources, hidden) == nil {
-		t.Errorf("读得最多里两个来源都读过，应换成来源 2 露出")
+		t.Errorf("Both sources were read; Most Read should show source 2 instead")
 	}
 	// 来源 2 几个月前读过，这周和近 30 天只在要隐藏的 1 上读：不借 2 露出
 	sum = summarize(a.now.AddDate(0, -3, 0))
 	if got, _ := shownAll(sum.WeekWorks, func(id int) []int { return sum.WeekSources[id] }); len(got) != 0 {
-		t.Errorf("本周只读了要隐藏的来源，仍露出了 %v", got)
+		t.Errorf("Only the hidden source was read this week, but %v was still shown", got)
 	}
 	if top := sum.Top[0]; a.statShown(top.Manga, top.Sources, hidden) != nil {
-		t.Errorf("近 %d 天只读了要隐藏的来源，读得最多仍露出了作品", home.TopDays)
+		t.Errorf("Only the hidden source was read in the past %d days, but Most Read still shows the work", home.TopDays)
 	}
 }
 
@@ -191,14 +191,14 @@ func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 	}
 	p.stats.rev++
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 1 {
-		t.Fatalf("关联着时本周作品 %v，应为一部", sum.WeekWorks)
+		t.Fatalf("This week's linked titles %v; want one work", sum.WeekWorks)
 	}
 	// 同 reloadPersonalMembership：作废旧的个人分组（组还留着），书库也重新载入了
 	a.marks.personal.ready = false
 	a.marks.rev++
 	a.libraryRev++
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 2 {
-		t.Errorf("解除关联后本周作品 %v，作废的个人分组不该再把两个来源合成一部", sum.WeekWorks)
+		t.Errorf("This week's titles after unlinking: %v; the invalidated personal group should no longer combine the two sources", sum.WeekWorks)
 	}
 }
 
@@ -211,10 +211,10 @@ func TestStatsWorkKeyKeepsStaleGroupOutsideLibrary(t *testing.T) {
 	split := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
 	a.marks.personal = personalMarkState{groups: map[int]*backend.WorkMarkGroup{1: split, 2: split, 3: other, 4: other}}
 	if k := a.statsWorkKey(3); k != 7 {
-		t.Errorf("不在书库的条目归到 %d，应仍按留着的分组归到作品 7", k)
+		t.Errorf("Non-library entry grouped under %d; want work 7 from the retained group", k)
 	}
 	if k := a.statsWorkKey(1); k != -1 {
-		t.Errorf("书库里的条目不在作品卡上，归到 %d，应按没分组算", k)
+		t.Errorf("Library entry not on the work card grouped under %d; should be ungrouped", k)
 	}
 }
 
@@ -226,10 +226,10 @@ func TestStatsWorkMembersSkipDetachedLibrarySource(t *testing.T) {
 	split := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
 	a.marks.personal = personalMarkState{groups: map[int]*backend.WorkMarkGroup{1: split, 2: split}}
 	if got := a.statsWorkMembers([]int{2}); !slices.Equal(got, []int{2}) {
-		t.Errorf("拆出去的来源 2 的成员 = %v，书库里的来源 1 已不归这部作品", got)
+		t.Errorf("Members for detached source 2 = %v; library source 1 no longer belongs to this work", got)
 	}
 	a.marks.personal.ready = true
 	if got := a.statsWorkMembers([]int{2}); !slices.Equal(got, []int{2, 1}) {
-		t.Errorf("分组可用时成员 = %v，应为 [2 1]", got)
+		t.Errorf("Members when the group is available = %v, want [2 1]", got)
 	}
 }

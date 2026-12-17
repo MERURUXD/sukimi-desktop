@@ -18,7 +18,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 	h.a.cfg.NSFWHide = "off" // 测的是模糊，作品得留在首页
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
-	h.until("封面和隐私标记", func() bool {
+	h.until("cover and privacy markers", func() bool {
 		return h.homeLoaded() && h.a.marksReady(marks.NSFW) && h.a.mangaByID(1).image != nil
 	})
 	p := h.a.homePage
@@ -68,7 +68,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 				for x := range weekCoverW + 2*inset {
 					if y < inset-6 || x < inset-6 || x > inset+weekCoverW+6 {
 						if img.RGBAAt(x, y) != base && !step.show {
-							t.Fatalf("封面溢出，位置 (%d,%d)", x, y)
+							t.Fatalf("cover overflow at (%d,%d)", x, y)
 						}
 					}
 				}
@@ -76,7 +76,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 			if !step.show {
 				for _, corner := range [][2]int{{inset, inset}, {inset + weekCoverW - 1, inset}, {inset, inset + coverH - 1}, {inset + weekCoverW - 1, inset + coverH - 1}} {
 					if img.RGBAAt(corner[0], corner[1]) != base {
-						t.Fatalf("圆角被填满，位置 (%d,%d)", corner[0], corner[1])
+						t.Fatalf("rounded corner filled at (%d,%d)", corner[0], corner[1])
 					}
 				}
 			}
@@ -93,10 +93,10 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 					}
 				}
 				if changed < 400 {
-					t.Fatal("悬停后没有从模糊封面恢复清楚图像")
+					t.Fatal("hovering did not restore the clear cover image")
 				}
 			} else if !step.show && !step.read && !bytes.Equal(img.Pix, concealed.Pix) {
-				t.Fatal("离开后没有恢复原来的隐私模糊画面")
+				t.Fatal("leaving hover did not restore the privacy blur")
 			}
 		})
 	}
@@ -105,7 +105,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 	h := homeHarness(t)
 	h.connect()
-	h.until("封面", func() bool {
+	h.until("cover", func() bool {
 		return h.homeLoaded() && h.a.mangaByID(1).image != nil
 	})
 	p := h.a.homePage
@@ -149,7 +149,7 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 	// 1. 阅读区已读完（Pct=100）应盖上 readVeil 阴影遮罩，中心区域亮度明显不同于进行中（Pct=40）
 	cx, cy := inset+weekCoverW/2, inset+coverH/2
 	if inProgress.RGBAAt(cx, cy) == finishedFav.RGBAAt(cx, cy) {
-		t.Fatal("阅读区已读完封面没有盖上阴影遮罩")
+		t.Fatal("the finished cover in the reading section is missing its dark veil")
 	}
 
 	// 2. 非当天更新的特别关心（在 LaneRecent 里）也应显示右上角星星角标（Top=8, Right=8, Size=20x20）
@@ -162,6 +162,6 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 		}
 	}
 	if starDiff < 20 {
-		t.Fatalf("阅读区的特别关心作品没有显示右上角星标（diff=%d）", starDiff)
+		t.Fatalf("favorite title in the reading section is missing the top-right star (diff=%d)", starDiff)
 	}
 }

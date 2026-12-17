@@ -28,10 +28,10 @@ func TestOfflineStorageSizes(t *testing.T) {
 		{3 << 29, "1.5 GB", "1.5 GB"},
 	} {
 		if got := sizeText(en, tc.bytes); got != tc.en {
-			t.Errorf("英文 %d 字节 = %q，预期 %q", tc.bytes, got, tc.en)
+			t.Errorf("English, %d bytes: got %q, want %q", tc.bytes, got, tc.en)
 		}
 		if got := sizeText(zh, tc.bytes); got != tc.zh {
-			t.Errorf("中文 %d 字节 = %q，预期 %q", tc.bytes, got, tc.zh)
+			t.Errorf("Chinese, %d bytes: got %q, want %q", tc.bytes, got, tc.zh)
 		}
 	}
 }
@@ -65,7 +65,7 @@ func TestOfflineSettingsUsageFollowsLocale(t *testing.T) {
 	} {
 		tt.SetLocale(tc.locale)
 		if !tt.HasText(tc.text) {
-			t.Errorf("%s 用量没有显示 %q，得到 %q", tc.locale, tc.text, tt.Texts())
+			t.Errorf("%s usage did not show %q; got %q", tc.locale, tc.text, tt.Texts())
 		}
 	}
 }
@@ -84,10 +84,10 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 		{system, system.Error(), system.Error()},
 	} {
 		if got := offlineErrorText(en, tc.err); got != tc.en {
-			t.Errorf("英文 %v = %q，预期 %q", tc.err, got, tc.en)
+			t.Errorf("English %v = %q, want %q", tc.err, got, tc.en)
 		}
 		if got := offlineErrorText(zh, tc.err); got != tc.zh {
-			t.Errorf("中文 %v = %q，预期 %q", tc.err, got, tc.zh)
+			t.Errorf("Chinese %v = %q, want %q", tc.err, got, tc.zh)
 		}
 	}
 
@@ -98,17 +98,17 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 	a := &app{off: &offlineState{store: st}}
 	_, err = a.pageFetcher()(context.Background(), page{local: true}, 11)
 	if !errors.Is(err, offline.ErrChapterNotSaved) {
-		t.Fatalf("读本机副本未保留原因：%v", err)
+		t.Fatalf("The local-copy read error lost its cause: %v", err)
 	}
 	if got := errorDetail(en, err); got != "Couldn't read this local copy: This chapter isn't stored on this computer." {
-		t.Errorf("读取本机副本的英文错误 = %q", got)
+		t.Errorf("English local-copy read error = %q", got)
 	}
 	if got := errorDetail(zh, err); got != "无法读取本机副本：此话未存到本机" {
-		t.Errorf("读取本机副本的中文错误 = %q", got)
+		t.Errorf("Chinese local-copy read error = %q", got)
 	}
 	_, err = a.pageLoader()(context.Background(), 11)
 	if got := errorDetail(en, err); got != "This chapter isn't stored on this computer. Connect to the server to read it." {
-		t.Errorf("离线打开未保存章节的英文错误 = %q", got)
+		t.Errorf("English error for opening an unsaved chapter offline = %q", got)
 	}
 }
 
@@ -143,18 +143,18 @@ func TestOfflineMoveErrorUsesLanguageAtCompletion(t *testing.T) {
 	case apply := <-post:
 		apply()
 	case <-time.After(5 * time.Second):
-		t.Fatal("等不到离线目录迁移结果")
+		t.Fatal("Timed out waiting for the offline directory move result")
 	}
 	want := "The local copies could not be moved: The destination folder already contains offline copies."
 	if len(a.toasts) != 1 || a.toasts[0].Title != want || a.toasts[0].Type != toastError {
-		t.Errorf("迁移提示 = %+v，预期 %q", a.toasts, want)
+		t.Errorf("Move notice = %+v, want %q", a.toasts, want)
 	}
 	if a.offlineRoot != from || a.cfg.OfflineDir != from || a.offlineMoving {
-		t.Errorf("迁移失败后位置或状态错误：%q、%q、%v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
+		t.Errorf("Unexpected paths or state after the failed move: %q, %q, %v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
 	}
 	for _, root := range []string{from, to} {
 		if b, err := os.ReadFile(filepath.Join(root, "offline", "marker")); err != nil || string(b) != root {
-			t.Errorf("迁移失败后 %q 的原有内容变为 %q, %v", root, b, err)
+			t.Errorf("After the failed move, original contents of %q became %q, %v", root, b, err)
 		}
 	}
 }

@@ -135,18 +135,18 @@ func TestWorkLinkResultsRanksSameTitleFirst(t *testing.T) {
 	cur := &manga{id: 1, title: "今朝摇曳依旧"}
 	best, _, groups := workLinkResults(hits, "9", cur, []int{3}, nil, "")
 	if len(best) != 2 || best[0].m != variant || !best[0].variant || best[1].m != same || best[1].variant {
-		t.Fatalf("最可能是同一部的应是繁简同名与只差标点的两部，得到 %+v", best)
+		t.Fatalf("the simplified/traditional title match and the punctuation-only match should rank first; got %+v", best)
 	}
 	if len(groups) != 2 || groups[0].src.id != "1" || len(groups[0].rows) != 2 || groups[0].rows[0].m != member ||
 		groups[1].src.id != "9" || !groups[1].current {
-		t.Fatalf("其余按图源分组、已关联的留在原组、当前图源在最后，得到 %+v", groups)
+		t.Fatalf("group other results by source, keep linked results in their group and put the current source last; got %+v", groups)
 	}
 	many := hit("3")
 	for i := range workLinkGroupSize + 3 {
 		many.items = append(many.items, &manga{id: 100 + i, title: "别的书"})
 	}
 	if _, _, groups := workLinkResults([]*searchHit{many}, "", cur, nil, nil, ""); len(groups[0].rows) != workLinkGroupSize {
-		t.Fatalf("每个图源最多列 %d 条，得到 %d", workLinkGroupSize, len(groups[0].rows))
+		t.Fatalf("each source should show at most %d results; got %d", workLinkGroupSize, len(groups[0].rows))
 	}
 }
 
@@ -163,10 +163,10 @@ func TestWorkLinkEmptyInAllLanguagesDoesNotOfferSameSearch(t *testing.T) {
 	tt := ui.NewTester(func() { a.workLinkView(d, zh) }, 640, 320)
 	t.Cleanup(tt.Close)
 	if !tt.HasText(zh.WorkSearchEmpty(1, q)) || !tt.HasText(zh.BrowseAllLanguages()) {
-		t.Fatalf("应保留无匹配状态和语言筛选：%q", tt.Texts())
+		t.Fatalf("no-match state and language filter should remain visible: %q", tt.Texts())
 	}
 	if tt.HasText("或者搜全部语言") {
-		t.Errorf("已搜全部语言，不应再次建议同一操作：%q", tt.Texts())
+		t.Errorf("search already covered all languages and should not offer the same action again: %q", tt.Texts())
 	}
 }
 
@@ -183,16 +183,16 @@ func TestWorkLinkResultsListsLibrary(t *testing.T) {
 	library := []*manga{cur, member, local, renamed, byName, unrelated, shared}
 	best, lib, groups := workLinkResults(hits, "2", cur, []int{1, 3}, library, "今朝搖曳")
 	if len(best) != 1 || best[0].m != local || !best[0].inLib || !best[0].variant {
-		t.Fatalf("书库里繁简同名的本地条目应排最前，得到 %+v", best)
+		t.Fatalf("local library entry with the matching simplified/traditional title should rank first; got %+v", best)
 	}
 	if len(lib) != 2 || lib[0].m != renamed || lib[1].m != shared || !lib[0].inLib {
-		t.Fatalf("书库里应列出书名含搜索词的，不含正在看的、已关联的和无关的，得到 %+v", lib)
+		t.Fatalf("library should list titles matching the query, excluding the current, linked and unrelated titles; got %+v", lib)
 	}
 	if len(groups) != 1 || len(groups[0].rows) != 1 || groups[0].rows[0].m != remote {
-		t.Fatalf("书库里列过的不应在图源结果里重复，得到 %+v", groups)
+		t.Fatalf("titles already shown from the library should not also appear in the source results; got %+v", groups)
 	}
 	if _, lib, _ := workLinkResults(nil, "", cur, nil, library, "今朝的书架"); len(lib) != 1 || lib[0].m != byName {
-		t.Fatalf("图源名含搜索词的也应列出，得到 %+v", lib)
+		t.Fatalf("matching source names should also be listed; got %+v", lib)
 	}
 }
 
@@ -203,33 +203,33 @@ func TestSameTitleSheetReopensWhenLinkFailsAfterDismiss(t *testing.T) {
 	fresh.Title = "虛構作品 1"
 	h.fake.SetManga(602, fresh)
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	works := newMemWorks(h.a.conn)
 	works.gate, works.createErr = make(chan struct{}), backend.ErrRejected
 	h.a.conn = works
 	m := h.a.mangaRef(602, fresh.Title, "")
 	h.a.openDetailFrom(m, sectionLib)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.click(zh.LibraryAddToLibrary())
-	h.until("同名面板", func() bool { return h.tt.HasText(zh.LibrarySameTitleQuestion()) })
+	h.until("duplicate title panel", func() bool { return h.tt.HasText(zh.LibrarySameTitleQuestion()) })
 	h.click(zh.LibrarySameTitleLink())
 	op := h.a.libraryAdd
 	if op == nil || op.phase != libraryAddSaving {
-		t.Fatal("点关联后应在写入")
+		t.Fatal("clicking Link should start a write")
 	}
 	act(func() { op.sheet = false })() // 写入时按 Esc 关掉面板
 	h.tt.Frame()
 	if h.a.libraryAdd != op {
-		t.Fatal("写入中关掉面板不应取消这次添加")
+		t.Fatal("dismissing the sheet during the write should not cancel the addition")
 	}
 	close(works.gate)
-	h.until("关联失败后面板重新打开", func() bool {
+	h.until("sheet to reopen after a linking failure", func() bool {
 		return op.phase == libraryAddLinkFailed && op.sheet && h.tt.HasText(zh.LibrarySameTitleRetryLink())
 	})
 	h.click(zh.LibrarySameTitleLater())
-	h.until("放弃后放开", func() bool { return h.a.libraryAdd == nil })
+	h.until("unblock after canceling", func() bool { return h.a.libraryAdd == nil })
 	if !h.a.inLibrary(m) {
-		t.Fatal("关联失败时条目已加入书库，应留在书库")
+		t.Fatal("title was successfully added and should stay in the library even if linking fails")
 	}
 }
 
@@ -247,13 +247,13 @@ func TestWorkLinkTargetsSameLanguageCurrentLast(t *testing.T) {
 		return out
 	}
 	if got := ids(workLinkTargets(sources, "1", false)); !slices.Equal(got, []string{"2", "4", "1"}) {
-		t.Fatalf("同语言图源 = %v", got)
+		t.Fatalf("unexpected same-language sources: %v", got)
 	}
 	if got := ids(workLinkTargets(sources, "1", true)); !slices.Equal(got, []string{"2", "3", "4", "1"}) {
-		t.Fatalf("全部语言图源 = %v", got)
+		t.Fatalf("unexpected all-language sources: %v", got)
 	}
 	if got := ids(workLinkTargets(sources, "0", false)); !slices.Equal(got, []string{"1", "2", "3", "4"}) {
-		t.Fatalf("本地漫画不搜自己，也不知道语言，应搜全部：%v", got)
+		t.Fatalf("local manga has no known language, so search all sources except itself: %v", got)
 	}
 }
 
@@ -282,12 +282,12 @@ func TestUnlinkWorkMemberRestoresGroup(t *testing.T) {
 			got, err := s.Work(t.Context(), w.ID)
 			if tc.gone {
 				if err == nil {
-					t.Fatalf("分组还在：%+v", got)
+					t.Fatalf("group still exists: %+v", got)
 				}
 				return
 			}
 			if err != nil || got.PrimaryMangaID != tc.primary || !slices.Equal(got.MangaIDs, tc.members) {
-				t.Fatalf("撤销后 %+v，%v", got, err)
+				t.Fatalf("unexpected restored group after Undo: %+v, %v", got, err)
 			}
 		})
 	}
@@ -304,44 +304,44 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	there.Title, there.Source = "今朝搖曳依舊", 2
 	h.fake.SetManga(found, there)
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	works := newMemWorks(h.a.conn)
 	h.a.conn = works
 	h.a.openDetailFrom(h.a.mangaRef(current, here.Title, "/api/v1/manga/602/thumbnail"), sectionLib)
-	h.until("支持分组的详情", func() bool {
+	h.until("details with work grouping available", func() bool {
 		d := h.a.detail
 		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
 	})
 	h.click(zh.DetailMoreActions())
-	h.until("更多菜单中的作品来源", func() bool { return h.tt.HasText(zh.WorkSources()) })
+	h.until("Work Sources in the More menu", func() bool { return h.tt.HasText(zh.WorkSources()) })
 	shown := h.a.detail.m
 	cover := shown.path
 	h.click(zh.WorkSources())
-	h.until("单来源的作品来源", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) })
+	h.until("Work Sources for a single-source work", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) })
 	if h.a.detail.m != shown || shown.path != cover || cover == "" {
-		t.Fatalf("打开作品来源后正在看的条目被换掉或丢了封面：%q → %q", cover, shown.path)
+		t.Fatalf("opening Work Sources replaced the current title or lost its cover: %q → %q", cover, shown.path)
 	}
 	h.click(zh.WorkSearchOtherSources())
-	h.until("搜完同语言图源", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) })
+	h.until("same-language source search to finish", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) })
 	if !h.tt.HasText(zh.WorkAlsoSearching(there.Title)) || !h.tt.HasText(zh.WorkBestMatches()) || !h.tt.HasText(zh.WorkVariantTitle()) {
-		t.Fatalf("应按繁体写法也搜，并把繁简同名排在最前；界面 %q", h.tt.Texts())
+		t.Fatalf("search should include the traditional spelling and rank the matching title variants first; visible text: %q", h.tt.Texts())
 	}
 	maybeShot(t, h, "work-link-search.png")
 	h.click(zh.WorkLinkNamed(joinNonEmpty(" · ", there.Title, "竹林书屋")))
-	h.until("加入书库并关联", func() bool {
+	h.until("title added to the library and linked", func() bool {
 		w, n := works.only()
 		return n == 1 && h.a.inLibrary(h.a.mangaRef(found, "", "")) && h.tt.HasText(zh.WorkLinked()) &&
 			h.tt.HasText(zh.WorkLinkedToast("竹林书屋")) && slices.Contains(w.MangaIDs, current)
 	})
 	if w, _ := works.only(); w.PrimaryMangaID != found || h.fake.Requests("AddLibraryManga") != 1 {
-		t.Fatalf("正在看的不在书库，应以新加入书库的为首选：%+v，加入书库 %d 次", w, h.fake.Requests("AddLibraryManga"))
+		t.Fatalf("current title is not in the library, so the newly added title should be preferred: %+v, added %d times", w, h.fake.Requests("AddLibraryManga"))
 	}
-	h.until("服务端成员集到了，乐观标记清掉", func() bool {
+	h.until("server membership to arrive and clear the optimistic flag", func() bool {
 		w := h.a.detail.work
 		return len(w.linked) == 0 && slices.Contains(w.work.MangaIDs, found) && h.tt.HasText(zh.WorkLinked())
 	})
 	h.click(zh.WorkUndo())
-	h.until("撤销关联并移出书库", func() bool {
+	h.until("link undone and title removed from the library", func() bool {
 		_, n := works.only()
 		return n == 0 && !h.a.inLibrary(h.a.mangaRef(found, "", "")) && h.fake.Requests("RemoveLibraryMangas") == 1
 	})
@@ -355,29 +355,29 @@ func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 	fresh.Title = "虛構作品 1"
 	h.fake.SetManga(602, fresh)
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	works := newMemWorks(h.a.conn)
 	h.a.conn = works
 	m := h.a.mangaRef(602, fresh.Title, "")
 	h.a.openDetailFrom(m, sectionLib)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	// 书库里那一部是别处刚加的，本地书库列表还没有：同名面板按重新取的书库给出，关联也照样能做
 	act(func() { h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 1 }) })()
 	h.click(zh.LibraryAddToLibrary())
-	h.until("同名面板", func() bool {
+	h.until("duplicate title panel", func() bool {
 		return h.tt.HasText(zh.LibrarySameTitleQuestion()) && h.tt.HasText(zh.LibrarySameTitleVariant())
 	})
 	if h.fake.Requests("AddLibraryManga") != 0 {
-		t.Fatal("同名面板弹出前就写了服务端")
+		t.Fatal("the server was written before the duplicate-title sheet opened")
 	}
 	maybeShot(t, h, "same-title-link.png")
 	h.click(zh.LibrarySameTitleLink())
-	h.until("加入书库并关联", func() bool {
+	h.until("title added to the library and linked", func() bool {
 		w, n := works.only()
 		return n == 1 && h.a.inLibrary(m) && h.a.libraryAdd == nil && w.PrimaryMangaID == 1 && slices.Equal(w.MangaIDs, []int{1, 602})
 	})
 	if !h.tt.HasText(zh.LibrarySameTitleLinked("虚构作品 1")) {
-		t.Fatalf("关联后应提示；界面 %q", h.tt.Texts())
+		t.Fatalf("linking should display a confirmation; visible text: %q", h.tt.Texts())
 	}
 }
 
@@ -392,28 +392,28 @@ func TestWorkLinkKeepsEntryCollectedElsewhere(t *testing.T) {
 	there.Title, there.Source = "今朝搖曳依舊", 2
 	h.fake.SetManga(found, there)
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	if _, err := h.a.conn.AddToLibrary(t.Context(), found); err != nil {
 		t.Fatal(err)
 	}
 	works := newMemWorks(h.a.conn)
 	h.a.conn = works
 	h.a.openDetailFrom(h.a.mangaRef(current, here.Title, ""), sectionLib)
-	h.until("支持分组的详情", func() bool {
+	h.until("details with work grouping available", func() bool {
 		d := h.a.detail
 		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
 	})
 	act(func() { h.a.detail.work.open = true; h.a.startWorkLink(h.a.detail) })()
-	h.until("搜到别处收藏的那一部", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) && h.tt.HasText(zh.WorkBestMatches()) })
+	h.until("title added to the library elsewhere to appear in search", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) && h.tt.HasText(zh.WorkBestMatches()) })
 	if h.a.inLibrary(h.a.mangaRef(found, "", "")) {
-		t.Fatal("本地书库已经有它，测不到别处收藏的情况")
+		t.Fatal("local library already contains the title, so an addition elsewhere cannot be tested")
 	}
 	h.click(zh.WorkLinkNamed(joinNonEmpty(" · ", there.Title, "竹林书屋")))
-	h.until("关联", func() bool { _, n := works.only(); return n == 1 && h.tt.HasText(zh.WorkLinkedToast("竹林书屋")) })
+	h.until("link", func() bool { _, n := works.only(); return n == 1 && h.tt.HasText(zh.WorkLinkedToast("竹林书屋")) })
 	h.click(zh.WorkUndo())
-	h.until("撤销关联", func() bool { _, n := works.only(); return n == 0 && h.tt.HasText(zh.WorkUndone()) })
+	h.until("undo link", func() bool { _, n := works.only(); return n == 0 && h.tt.HasText(zh.WorkUndone()) })
 	if add, rm := h.fake.Requests("AddLibraryManga"), h.fake.Requests("RemoveLibraryMangas"); add != 1 || rm != 0 {
-		t.Fatalf("只应有别处那一次收藏，不应移出：加入 %d 次，移出 %d 次", add, rm)
+		t.Fatalf("only the addition from elsewhere should remain, with no removal: %d additions, %d removals", add, rm)
 	}
 }
 
@@ -437,22 +437,22 @@ func TestWorkLinkAlternatePreservesLibrary(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	a := h.a
-	h.until("作品书库", func() bool { return a.workEditor != nil && a.mangaByID(int(current)) != nil })
+	h.until("work-level library", func() bool { return a.workEditor != nil && a.mangaByID(int(current)) != nil })
 	a.openDetailFrom(a.mangaByID(int(current)), sectionLib)
-	h.until("来源详情", func() bool {
+	h.until("source details", func() bool {
 		d := a.detail
 		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
 	})
 	a.linkWorkCandidate(a.detail, a.mangaRef(int(alternate), "备用", ""), false)
-	h.until("备用已关联", func() bool { return a.shelfWorks[int(alternate)] != nil })
+	h.until("alternate source linked", func() bool { return a.shelfWorks[int(alternate)] != nil })
 	check := func() {
 		t.Helper()
 		if got, err := admin.Library(ctx); err != nil || len(got.Entries) != 1 || got.Entries[0].Manga.ID != current {
-			t.Fatalf("关联不应收藏备用来源 %+v %v", got, err)
+			t.Fatalf("linking should not add the alternate source to the library: %+v %v", got, err)
 		}
 	}
 	check()
 	h.click(zh.WorkUndo())
-	h.until("撤销关联", func() bool { return a.shelfWorks[int(alternate)] == nil })
+	h.until("undo link", func() bool { return a.shelfWorks[int(alternate)] == nil })
 	check()
 }

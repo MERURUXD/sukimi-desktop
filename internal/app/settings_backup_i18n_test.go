@@ -27,23 +27,23 @@ func TestBackupSettingsSaveErrorFollowsLocale(t *testing.T) {
 		return settings.serve(op, vars)
 	}
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.shell.locale = func() string { return "en" }
 	h.tt.SetLocale("en")
 	openSettingsTab(h, "backup")
-	h.until("自动备份选项", func() bool { return h.tt.HasText("Per-account settings") })
+	h.until("automatic backup options", func() bool { return h.tt.HasText("Per-account settings") })
 	clickControl(h, "Per-account settings")
 
 	const en = "Could not save: The backup request to the server failed"
 	const zh = "保存失败：备份服务端请求失败"
-	h.until("英文保存错误", func() bool { return h.tt.HasText(en) })
+	h.until("English save error", func() bool { return h.tt.HasText(en) })
 	if h.tt.HasText("synthetic server detail") {
-		t.Fatal("设置页显示了服务端原始错误")
+		t.Fatal("Settings displayed the raw server error")
 	}
 	h.a.shell.locale = func() string { return "zh-Hans" }
 	h.tt.SetLocale("zh-Hans")
 	if !h.tt.HasText(zh) || h.tt.HasText(en) {
-		t.Fatalf("切换语言后备份保存错误没有更新，界面文字 %q", h.tt.Texts())
+		t.Fatalf("backup save error did not update after switching languages; visible text: %q", h.tt.Texts())
 	}
 }
 
@@ -61,11 +61,11 @@ func TestBackupValidationErrorFollowsLocale(t *testing.T) {
 
 	const en = "The backup file failed validation: The backup file is empty"
 	const zh = "备份文件未通过检查：备份文件为空"
-	h.until("英文校验错误", func() bool { return h.tt.HasText(en) })
+	h.until("English validation error", func() bool { return h.tt.HasText(en) })
 	h.a.shell.locale = func() string { return "zh-Hans" }
 	h.tt.SetLocale("zh-Hans")
 	if !h.tt.HasText(zh) || h.tt.HasText(en) {
-		t.Fatalf("切换语言后备份校验错误没有更新，界面文字 %q", h.tt.Texts())
+		t.Fatalf("backup validation error did not update after switching languages; visible text: %q", h.tt.Texts())
 	}
 }
 
@@ -85,10 +85,10 @@ func TestBackupValidationOmitsRawRefreshResponse(t *testing.T) {
 	_, err := ctrl.validate(t.Context(), strings.NewReader("synthetic backup"), "demo.tachibk")
 	var cause *graphql.HTTPError
 	if !errors.As(err, &cause) || cause.StatusCode != http.StatusBadGateway || !strings.Contains(cause.Error(), private) {
-		t.Fatal("校验错误没有保留含模拟敏感信息的原始续期原因")
+		t.Fatal("validation error did not preserve the original refresh cause containing mock sensitive data")
 	}
 	if strings.Contains(err.Error(), private) || strings.Contains(backupErrorDetail(locales.In("en"), err), private) {
-		t.Fatal("校验错误或其界面提示泄漏了模拟敏感信息")
+		t.Fatal("validation error or its UI notice exposed mock sensitive data")
 	}
 }
 
@@ -114,12 +114,12 @@ func TestBackupSavedNoticeFollowsLanguage(t *testing.T) {
 	h.tt.SetLocale("en")
 	h.a.createBackup()
 	en := locales.In("en").SettingsBackupSaved("example.tachibk")
-	h.until("备份已保存", func() bool { return h.tt.HasText(en) })
+	h.until("backup saved", func() bool { return h.tt.HasText(en) })
 	if data, err := os.ReadFile(path); err != nil || string(data) != "synthetic backup" {
-		t.Fatalf("写入备份文件失败：%v", err)
+		t.Fatalf("could not write the backup file: %v", err)
 	}
 	h.tt.SetLocale("zh-Hans")
 	if !h.tt.HasText(locales.In("zh-Hans").SettingsBackupSaved("example.tachibk")) || h.tt.HasText(en) {
-		t.Fatal("切换语言后备份成功通知没有更新")
+		t.Fatal("backup success notice did not update after switching languages")
 	}
 }

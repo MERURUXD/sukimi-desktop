@@ -21,7 +21,7 @@ func TestServerTooOld(t *testing.T) {
 	}
 	for _, c := range cases {
 		if old, known := ServerTooOld(c.v); old != c.old || known != c.known {
-			t.Errorf("%q：太旧 %v 认得 %v，应为 %v %v", c.v, old, known, c.old, c.known)
+			t.Errorf("%q: too old=%v, recognized=%v; want %v %v", c.v, old, known, c.old, c.known)
 		}
 	}
 }

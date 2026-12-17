@@ -55,10 +55,10 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 
 	m := locales.In("zh-Hans")
 	if got := homeWeekErrorMessage(m, errors.New(errWeekIncomplete.Error())); got != "更新载入失败：this week's updates are incomplete" {
-		t.Errorf("更新错误详情 = %q", got)
+		t.Errorf("Update error detail = %q", got)
 	}
 	if got := homeStatsErrorMessage(m, errors.New(errStatsIncomplete.Error())); got != "阅读统计载入失败：reading stats are incomplete" {
-		t.Errorf("统计错误详情 = %q", got)
+		t.Errorf("Stats error detail = %q", got)
 	}
 }
 
@@ -124,7 +124,7 @@ func assertHomeResidualLabels(t *testing.T, tt *ui.Tester, labels ...string) {
 	tt.Frame()
 	for _, label := range labels {
 		if _, ok := tt.Find(label); !ok {
-			t.Errorf("没有 %q，界面文字 %q", label, tt.Texts())
+			t.Errorf("Missing %q; UI text: %q", label, tt.Texts())
 		}
 	}
 }

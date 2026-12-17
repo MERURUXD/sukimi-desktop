@@ -22,7 +22,7 @@ func assertUniqueShot(t *testing.T, dir, name string, seen map[[32]byte]string) 
 	}
 	sum := sha256.Sum256(data)
 	if prev, dup := seen[sum]; dup {
-		t.Fatalf("%s 与 %s 输出了完全相同的图像（可能未切换页面或覆盖重复）", name, prev)
+		t.Fatalf("%s and %s produced identical images (the page may not have changed or a screenshot may have been overwritten)", name, prev)
 	}
 	seen[sum] = name
 }
@@ -32,21 +32,21 @@ func assertUniqueShot(t *testing.T, dir, name string, seen map[[32]byte]string) 
 func TestBrowseDownloadDarkBaselines(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_UI_ARTIFACTS 时导出浏览与下载深色基线")
+		t.Skip("Exports dark Browse and Downloads baselines only when SUKIMI_UI_ARTIFACTS is set")
 	}
 	seen := map[[32]byte]string{}
 
 	hb := browseHarness(t)
 	hb.tt.Resize(1280, 820)
 	hb.tt.SetDark(true)
-	hb.until("浏览页图源", func() bool {
+	hb.until("sources in Browse", func() bool {
 		return hb.a.section == sectionBrowse && hb.a.browse != nil && hb.a.browse.srcState.loaded && hb.tt.HasText("竹林书屋")
 	})
 	saveShot(t, hb, "browse-sources-dark.png")
 	assertUniqueShot(t, dir, "browse-sources-dark.png", seen)
 
 	hb.click("竹林书屋")
-	hb.until("打开图源", func() bool {
+	hb.until("open the source page", func() bool {
 		p := hb.a.browse.open
 		return p != nil && !p.loading && p.err == nil && len(p.items) > 0 && p.items[0].id == 1
 	})
@@ -63,9 +63,9 @@ func TestBrowseDownloadDarkBaselines(t *testing.T) {
 	hd.tt.Resize(1280, 820)
 	hd.tt.SetDark(true)
 	hd.connect()
-	hd.until("书库", func() bool { return len(hd.a.mangas) == 4 })
+	hd.until("library", func() bool { return len(hd.a.mangas) == 4 })
 	hd.click(zh.NavDownloads())
-	hd.until("下载页", func() bool {
+	hd.until("Downloads page", func() bool {
 		return hd.a.section == sectionDownload && hd.a.downloads != nil && hd.a.downloads.loaded && hd.tt.HasText("虚构作品 1")
 	})
 	saveShot(t, hd, "downloads-queue-dark.png")
@@ -76,7 +76,7 @@ func TestBrowseDownloadDarkBaselines(t *testing.T) {
 func TestLoginFailureBaselines(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_UI_ARTIFACTS 时导出登录失败基线")
+		t.Skip("Exports sign-in failure baselines only when SUKIMI_UI_ARTIFACTS is set")
 	}
 	seen := map[[32]byte]string{}
 
@@ -84,11 +84,11 @@ func TestLoginFailureBaselines(t *testing.T) {
 	hBad := newHarness(t, "UI_LOGIN", nil, "")
 	hBad.tt.Resize(1280, 820)
 	hBad.connect()
-	hBad.until("登录页", func() bool { return hBad.a.screen == screenLogin && !hBad.a.busy })
+	hBad.until("sign-in screen", func() bool { return hBad.a.screen == screenLogin && !hBad.a.busy })
 	hBad.typeInto(zh.AuthUsername(), apitest.Username)
 	hBad.typeInto(zh.AuthPassword(), "wrong-pass")
 	hBad.tt.Key(0, ui.KeyEnter)
-	hBad.until("密码错误提示", func() bool {
+	hBad.until("Incorrect password notice", func() bool {
 		return hBad.a.screen == screenLogin && !hBad.a.busy && hBad.tt.HasText(backend.ErrBadLogin.Error())
 	})
 	for _, dark := range []bool{false, true} {
@@ -102,13 +102,13 @@ func TestLoginFailureBaselines(t *testing.T) {
 	hExp := newHarness(t, "UI_LOGIN", nil, "")
 	hExp.tt.Resize(1280, 820)
 	hExp.connect()
-	hExp.until("登录页", func() bool { return hExp.a.screen == screenLogin && !hExp.a.busy })
+	hExp.until("sign-in screen", func() bool { return hExp.a.screen == screenLogin && !hExp.a.busy })
 	hExp.login(apitest.Password)
-	hExp.until("书库", func() bool { return hExp.tt.HasText("虚构作品 1") })
+	hExp.until("library", func() bool { return hExp.tt.HasText("虚构作品 1") })
 	hExp.fake.RevokeRefresh()
 	hExp.fake.ExpireAll()
 	hExp.a.loadLibrary()
-	hExp.until("会话过期回登录页", func() bool {
+	hExp.until("Return to sign-in after session expiry", func() bool {
 		return hExp.a.screen == screenLogin && hExp.tt.HasText(zh.AuthExpired())
 	})
 	for _, dark := range []bool{false, true} {
@@ -135,11 +135,11 @@ func TestLoginFailureBaselines(t *testing.T) {
 	})
 	hSrv.tt.Resize(1280, 820)
 	hSrv.connect()
-	hSrv.until("登录页", func() bool { return hSrv.a.screen == screenLogin && !hSrv.a.busy })
+	hSrv.until("sign-in screen", func() bool { return hSrv.a.screen == screenLogin && !hSrv.a.busy })
 	hSrv.typeInto(zh.AuthUsername(), apitest.Username)
 	hSrv.typeInto(zh.AuthPassword(), apitest.Password)
 	hSrv.tt.Key(0, ui.KeyEnter)
-	hSrv.until("服务端错误提示", func() bool {
+	hSrv.until("Server error notice", func() bool {
 		return hSrv.a.screen == screenLogin && !hSrv.a.busy && hSrv.tt.HasText("502")
 	})
 	for _, dark := range []bool{false, true} {

@@ -45,17 +45,17 @@ func TestPopMenuSubmenuByPointer(t *testing.T) {
 	}
 	tt.Advance(250 * time.Millisecond)
 	if a.menu == nil || a.menu.hi != -1 {
-		t.Fatalf("鼠标打开的菜单不该预先高亮：%+v", a.menu)
+		t.Fatalf("A pointer-opened menu should not pre-highlight an item: %+v", a.menu)
 	}
 	if tt.HasText("甲") {
-		t.Fatal("二级菜单没点就开了")
+		t.Fatal("The submenu opened without activation")
 	}
 	if err := tt.Hover("整理"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("甲") || !tt.Checked("乙") {
-		t.Fatalf("悬停没展开二级菜单或没打勾：%q", tt.Texts())
+		t.Fatalf("Hover did not open the submenu or the check mark was missing: %q", tt.Texts())
 	}
 	// 移到别的项，过了留存时间才收起二级菜单
 	if err := tt.Hover("打开"); err != nil {
@@ -63,11 +63,11 @@ func TestPopMenuSubmenuByPointer(t *testing.T) {
 	}
 	tt.Advance(subLeave / 2)
 	if !tt.HasText("甲") {
-		t.Fatal("指针刚离开就收起了二级菜单")
+		t.Fatal("The submenu collapsed immediately on pointer exit")
 	}
 	tt.Advance(subLeave)
 	if tt.HasText("甲") {
-		t.Fatal("指针停在别的项上，二级菜单没收起")
+		t.Fatal("The submenu stayed open while hovering over another item")
 	}
 	if err := tt.Click("整理"); err != nil {
 		t.Fatal(err)
@@ -82,14 +82,14 @@ func TestPopMenuSubmenuByPointer(t *testing.T) {
 	}
 	tt.Advance(2 * subLeave)
 	if !tt.HasText("甲") || a.menu.hi != 1 {
-		t.Fatalf("进了二级菜单后不该收起，父菜单应高亮「整理」：hi=%d", a.menu.hi)
+		t.Fatalf("Moving into the submenu should keep it open and keep the Organize item highlighted: hi=%d", a.menu.hi)
 	}
 	if err := tt.Click("甲"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(150 * time.Millisecond)
 	if *picked != "甲" || a.menu != nil {
-		t.Fatalf("点二级菜单的项：picked=%q menu=%v", *picked, a.menu)
+		t.Fatalf("Unexpected state after clicking a submenu item: picked=%q menu=%v", *picked, a.menu)
 	}
 }
 
@@ -101,18 +101,18 @@ func TestPopMenuSubmenuByKeyboard(t *testing.T) {
 	tt.Key(ui.Shift, ui.KeyF10)
 	tt.Advance(250 * time.Millisecond)
 	if a.menu == nil || a.menu.hi != 0 {
-		t.Fatalf("键盘打开的菜单应高亮第一项：%+v", a.menu)
+		t.Fatalf("A keyboard-opened menu should highlight the first item: %+v", a.menu)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
 	tt.Advance(250 * time.Millisecond)
 	if a.menu.child == nil || a.menu.child.hi != 0 {
-		t.Fatalf("→ 没展开二级菜单或没高亮第一项：%+v", a.menu.child)
+		t.Fatalf("Right Arrow did not open the submenu or highlight its first item: %+v", a.menu.child)
 	}
 	tt.Key(0, ui.KeyLeft)
 	tt.Advance(250 * time.Millisecond)
 	if a.menu == nil || a.menu.child != nil {
-		t.Fatal("← 应只收起二级菜单")
+		t.Fatal("Left Arrow should close only the submenu")
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(250 * time.Millisecond)
@@ -120,6 +120,6 @@ func TestPopMenuSubmenuByKeyboard(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(150 * time.Millisecond)
 	if *picked != "乙" || a.menu != nil {
-		t.Fatalf("键盘选二级菜单的第二项：picked=%q menu=%v", *picked, a.menu)
+		t.Fatalf("Unexpected state after selecting the second submenu item with the keyboard: picked=%q menu=%v", *picked, a.menu)
 	}
 }

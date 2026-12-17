@@ -107,7 +107,7 @@ func TestSyncSettingsControllerCreatesWithoutSideEffects(t *testing.T) {
 		fake.startSyncCalls != 0 ||
 		fake.connectKoSyncCalls != 0 ||
 		fake.disconnectKoSyncCalls != 0 {
-		t.Fatal("创建 controller 时触发了外部动作")
+		t.Fatal("Constructing the controller triggered an external action")
 	}
 	snapshot, err := controller.Load(context.Background())
 	if err != nil {
@@ -117,18 +117,18 @@ func TestSyncSettingsControllerCreatesWithoutSideEffects(t *testing.T) {
 		snapshot.Settings.SyncYomi.Host != "https://sync.example.test" ||
 		snapshot.LastSyncStatus == nil ||
 		snapshot.LastSyncStatus.State != backend.SyncStateSuccess {
-		t.Fatalf("载入结果 = %+v", snapshot)
+		t.Fatalf("Load result = %+v", snapshot)
 	}
 	if fake.readAccessCalls != 1 ||
 		fake.readSettingsCalls != 1 ||
 		fake.readKoSyncCalls != 1 ||
 		fake.readLastSyncCalls != 1 {
-		t.Fatal("载入没有读取完整状态")
+		t.Fatal("Loading did not read the full state")
 	}
 	if fake.startSyncCalls != 0 ||
 		fake.connectKoSyncCalls != 0 ||
 		fake.disconnectKoSyncCalls != 0 {
-		t.Fatal("载入时触发了手动同步或 KOReader 连接动作")
+		t.Fatal("Loading triggered a manual sync or KOReader connection")
 	}
 }
 
@@ -142,18 +142,18 @@ func TestSyncSettingsControllerSaveUsesExplicitAPIKeyAndFreshAccess(t *testing.T
 		t.Fatal(err)
 	}
 	if fake.saveCalls != 1 || fake.savedAPIKey == nil || *fake.savedAPIKey != apiKey {
-		t.Fatal("显式 API key 没有原样交给保存请求")
+		t.Fatal("The explicit API key was not passed unchanged to the save request")
 	}
 	if fake.savedPatch.SyncYomiHost == nil || *fake.savedPatch.SyncYomiHost != "https://new.example.test" {
-		t.Fatal("主机地址没有在 controller 边界整理")
+		t.Fatal("Host address was not normalized at the controller boundary")
 	}
 
 	fake.access = backend.DownloadSettingsAccess{UserID: 8}
 	if _, err := controller.Save(context.Background(), access, patch, &apiKey); err == nil {
-		t.Fatal("账号变化后仍允许保存")
+		t.Fatal("Saving was still allowed after the account changed")
 	}
 	if fake.saveCalls != 1 {
-		t.Fatal("账号变化后仍发出了保存请求")
+		t.Fatal("A save request was sent after the account changed")
 	}
 }
 
@@ -164,12 +164,12 @@ func TestSyncSettingsControllerManualActionsRequireExplicitCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fake.startSyncCalls != 0 || fake.connectKoSyncCalls != 0 || fake.disconnectKoSyncCalls != 0 {
-		t.Fatal("载入时自动触发了外部动作")
+		t.Fatal("Loading automatically triggered an external action")
 	}
 
 	result, err := controller.StartSync(context.Background(), access)
 	if err != nil || result != backend.StartSyncSuccess || fake.startSyncCalls != 1 {
-		t.Fatalf("手动同步 = %q, %v", result, err)
+		t.Fatalf("Manual sync = %q, %v", result, err)
 	}
 	credentials := backend.KoSyncCredentials{
 		ServerAddress: "https://ko.example.test",
@@ -180,13 +180,13 @@ func TestSyncSettingsControllerManualActionsRequireExplicitCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fake.connectKoSyncCalls != 1 || fake.connected != credentials {
-		t.Fatal("KOReader 凭据没有只在显式连接时原样传递")
+		t.Fatal("KOReader credentials should be passed unchanged, only when connecting explicitly")
 	}
 	if _, err := controller.DisconnectKoSync(context.Background(), access); err != nil {
 		t.Fatal(err)
 	}
 	if fake.disconnectKoSyncCalls != 1 {
-		t.Fatal("断开没有在显式调用时执行")
+		t.Fatal("Disconnect was not performed when called explicitly")
 	}
 }
 
@@ -200,36 +200,36 @@ func TestSyncSettingsControllerRejectsStaleAccessBeforeSideEffects(t *testing.T)
 		Password:      "demo-ko-password",
 	}
 	if _, err := controller.StartSync(context.Background(), stale); err == nil {
-		t.Fatal("过期账号仍允许手动同步")
+		t.Fatal("A stale account was allowed to sync manually")
 	}
 	if _, err := controller.ConnectKoSync(context.Background(), stale, credentials); err == nil {
-		t.Fatal("过期账号仍允许连接 KOReader")
+		t.Fatal("A stale account was allowed to connect to KOReader")
 	}
 	if _, err := controller.DisconnectKoSync(context.Background(), stale); err == nil {
-		t.Fatal("过期账号仍允许断开 KOReader")
+		t.Fatal("A stale account was allowed to disconnect KOReader")
 	}
 	if fake.startSyncCalls != 0 || fake.connectKoSyncCalls != 0 || fake.disconnectKoSyncCalls != 0 {
-		t.Fatal("过期账号仍发出了外部动作")
+		t.Fatal("A stale account triggered an external action")
 	}
 }
 
 func TestSyncSettingsControllerRejectsEmptyOrInvalidWrites(t *testing.T) {
 	controller, fake := syncControllerFixture()
 	if _, err := controller.Save(context.Background(), fake.access, backend.SyncSettingsPatch{}, nil); err == nil {
-		t.Fatal("空保存被接受")
+		t.Fatal("An empty save was accepted")
 	}
 	invalidInterval := "15 minutes"
 	if _, err := controller.Save(context.Background(), fake.access, backend.SyncSettingsPatch{SyncInterval: &invalidInterval}, nil); err == nil {
-		t.Fatal("非法同步间隔被接受")
+		t.Fatal("An invalid sync interval was accepted")
 	}
 	if fake.saveCalls != 0 {
-		t.Fatal("非法保存仍发出了请求")
+		t.Fatal("An invalid save still sent a request")
 	}
 	if _, err := controller.ConnectKoSync(context.Background(), fake.access, backend.KoSyncCredentials{}); err == nil {
-		t.Fatal("空 KOReader 凭据被接受")
+		t.Fatal("Empty KOReader credentials were accepted")
 	}
 	if fake.connectKoSyncCalls != 0 {
-		t.Fatal("空 KOReader 凭据仍发出了连接请求")
+		t.Fatal("Empty KOReader credentials still triggered a connection request")
 	}
 }
 
@@ -237,6 +237,6 @@ func TestSyncSettingsControllerPreservesAccessErrors(t *testing.T) {
 	controller, fake := syncControllerFixture()
 	fake.accessErr = errors.New("demo access failure")
 	if _, err := controller.Load(context.Background()); err == nil {
-		t.Fatal("账号读取失败时仍返回了状态")
+		t.Fatal("State was returned despite failing to read the account")
 	}
 }

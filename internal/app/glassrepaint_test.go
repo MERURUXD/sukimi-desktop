@@ -7,7 +7,7 @@ func TestGlassStyleChangeRepaintsSidebar(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.settle()
 	// 侧栏里没有内容的一块
 	x, y := float32(40), float32(560)
@@ -15,6 +15,6 @@ func TestGlassStyleChangeRepaintsSidebar(t *testing.T) {
 	act(func() { setGlassStyle(glassSolid) })()
 	h.tt.Frame()
 	if after := lum(h.tt.Image(), x, y); after == before {
-		t.Fatalf("换成实底后侧栏没重画：亮度仍是 %d", after)
+		t.Fatalf("Sidebar did not repaint after switching to a solid fill: luminance is still %d", after)
 	}
 }

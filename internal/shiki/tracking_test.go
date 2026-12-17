@@ -21,22 +21,22 @@ func TestTrackerAuthURLs(t *testing.T) {
 	seen := map[string]bool{}
 	for _, k := range trackers {
 		if k.AuthURL == "" {
-			t.Errorf("%s 没有登录地址", k.Name)
+			t.Errorf("%s has no login URL", k.Name)
 		}
 		r := oauthcb.Redirect(k.AuthURL)
 		switch k.Name {
 		case "Bangumi":
 			if r == nil || r.Host != "127.0.0.1:4581" {
-				t.Errorf("Bangumi 应送回本机 4581：%q", k.AuthURL)
+				t.Errorf("Bangumi should redirect to local port 4581: %q", k.AuthURL)
 			}
 		case "AniList":
 			if r != nil {
-				t.Errorf("AniList 不该在本机等：%q", k.AuthURL)
+				t.Errorf("AniList should not wait on a local callback: %q", k.AuthURL)
 			}
 		}
 		seen[k.Name] = true
 	}
 	if !seen["Bangumi"] || !seen["AniList"] {
-		t.Fatalf("网站列表 %+v", trackers)
+		t.Fatalf("Tracking sites: %+v", trackers)
 	}
 }

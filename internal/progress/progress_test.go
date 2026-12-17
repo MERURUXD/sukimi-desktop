@@ -26,20 +26,20 @@ func TestAt(t *testing.T) {
 	for _, c := range cases {
 		got, ok := At(c.c, c.page, c.end)
 		if ok != c.ok || got != c.want {
-			t.Errorf("%s：得到 %+v %v，应为 %+v %v", c.name, got, ok, c.want, c.ok)
+			t.Errorf("%s: got %+v %v, want %+v %v", c.name, got, ok, c.want, c.ok)
 		}
 	}
 }
 
 func TestOnLeave(t *testing.T) {
 	if w, ok := OnLeave(Chapter{Page: 2}, true, 9); !ok || w != (Write{Page: 9, Read: true}) {
-		t.Errorf("往后换话应标这一话读完：%+v %v", w, ok)
+		t.Errorf("Advancing to the next chapter should mark the current chapter as finished: %+v %v", w, ok)
 	}
 	if w, ok := OnLeave(Chapter{Page: 2, Read: true}, true, 9); !ok || w != (Write{Page: 9}) {
-		t.Errorf("已读的往后换话只改页码：%+v %v", w, ok)
+		t.Errorf("Advancing from an already read chapter should update only the page number: %+v %v", w, ok)
 	}
 	if _, ok := OnLeave(Chapter{Page: 2}, false, 9); ok {
-		t.Error("往前换话不该补写")
+		t.Error("Going back to the previous chapter should not write progress")
 	}
 }
 
@@ -75,7 +75,7 @@ func newRig(t *testing.T) *rig {
 		Done: func(w Write, _ any, err error) { r.done = append(r.done, w) },
 		After: func(d time.Duration, fn func()) func() {
 			if d != 600*time.Millisecond {
-				t.Errorf("等了 %v", d)
+				t.Errorf("Unexpected wait duration: %v", d)
 			}
 			r.timers = append(r.timers, fn)
 			return func() {}
@@ -97,7 +97,7 @@ func (r *rig) settle(n int) {
 	deadline := time.Now().Add(2 * time.Second)
 	for len(r.done) < n {
 		if time.Now().After(deadline) {
-			r.t.Fatalf("只写完了 %d 个，应有 %d 个", len(r.done), n)
+			r.t.Fatalf("Completed %d writes, want %d", len(r.done), n)
 		}
 		r.mu.Lock()
 		ps := r.posts
@@ -116,12 +116,12 @@ func TestSyncerWritesOnlyTheLastPageAfterDelay(t *testing.T) {
 		r.s.Set(Write{Chapter: 7, Page: p})
 	}
 	if len(r.saved) != 0 || len(r.posts) != 0 {
-		t.Fatal("没到点就写了")
+		t.Fatal("A write started before the delay elapsed")
 	}
 	r.fire()
 	r.settle(1)
 	if !slices.Equal(r.saved, []Write{{Chapter: 7, Page: 4}}) {
-		t.Errorf("连翻几页应只写最后一页：%+v", r.saved)
+		t.Errorf("After turning several pages, only the last page should be written: %+v", r.saved)
 	}
 }
 
@@ -132,11 +132,11 @@ func TestSyncerClearDropsPending(t *testing.T) {
 	r.fire()
 	r.s.Flush()
 	if r.s.Pending() {
-		t.Error("清掉后还有待写的")
+		t.Error("A pending write remained after clearing")
 	}
 	time.Sleep(10 * time.Millisecond)
 	if len(r.saved) != 0 {
-		t.Errorf("清掉的进度还是写了：%+v", r.saved)
+		t.Errorf("Cleared progress was written anyway: %+v", r.saved)
 	}
 }
 
@@ -146,12 +146,12 @@ func TestSyncerFlushesOtherChapterFirst(t *testing.T) {
 	r.s.Set(Write{Chapter: 8, Page: 0})
 	r.settle(1)
 	if !slices.Equal(r.saved, []Write{{Chapter: 7, Page: 2}}) {
-		t.Errorf("换了话，上一话的进度应马上写：%+v", r.saved)
+		t.Errorf("Switching chapters should immediately write progress for the previous chapter: %+v", r.saved)
 	}
 	r.fire()
 	r.settle(2)
 	if r.saved[1] != (Write{Chapter: 8, Page: 0}) {
-		t.Errorf("第二个写的是 %+v", r.saved[1])
+		t.Errorf("Unexpected second write: %+v", r.saved[1])
 	}
 }
 
@@ -172,10 +172,10 @@ func TestSyncerWritesOneAtATimeInOrder(t *testing.T) {
 	}
 	want := []Write{{Chapter: 7, Page: 1}, {Chapter: 7, Page: 2, Read: true}, {Chapter: 8, Page: 3}}
 	if !slices.Equal(r.saved, want) {
-		t.Errorf("服务端收到 %+v，应为 %+v", r.saved, want)
+		t.Errorf("server received %+v, want %+v", r.saved, want)
 	}
 	if r.s.Pending() {
-		t.Error("都写完了还说有待写的")
+		t.Error("The syncer reported pending writes after all writes completed")
 	}
 }
 
@@ -190,7 +190,7 @@ func TestSyncerStaleTimerDoesNothing(t *testing.T) {
 	stale()
 	time.Sleep(10 * time.Millisecond)
 	if len(r.saved) != 1 {
-		t.Errorf("过期的计时器又写了一次：%+v", r.saved)
+		t.Errorf("A stale timer triggered another write: %+v", r.saved)
 	}
 }
 
@@ -204,10 +204,10 @@ func TestSyncerAbsorbFoldsReadIntoLaterWrite(t *testing.T) {
 	r.s.Flush()
 	r.s.Set(Write{Chapter: 7, Page: 2})
 	if !r.s.Absorb(Write{Chapter: 7, Page: 9, Read: true}) {
-		t.Fatal("第 7 话还有没发出的写入，没写成的那次应算过时")
+		t.Fatal("Chapter 7 has an unsent write, so the failed write should be considered stale")
 	}
 	if r.s.Absorb(Write{Chapter: 8, Page: 0, Read: true}) || r.s.Absorb(Write{Chapter: 9, Page: 3}) {
-		t.Error("只有在途的或没有写入的话，没写成的那次不算过时")
+		t.Error("With only an in-flight write or no write, the failed write should not be considered stale")
 	}
 	r.fire()
 	for range 2 {
@@ -216,6 +216,6 @@ func TestSyncerAbsorbFoldsReadIntoLaterWrite(t *testing.T) {
 	}
 	want := []Write{{Chapter: 8, Page: 1}, {Chapter: 7, Page: 2, Read: true}}
 	if !slices.Equal(r.saved, want) {
-		t.Errorf("服务端收到 %+v，应为 %+v", r.saved, want)
+		t.Errorf("server received %+v, want %+v", r.saved, want)
 	}
 }

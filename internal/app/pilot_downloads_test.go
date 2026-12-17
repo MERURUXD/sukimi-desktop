@@ -59,7 +59,7 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；screen=%v section=%q downloads=%v history=%v offline=%v texts=%q",
+				t.Fatalf("Timed out waiting for %s; screen=%v section=%q downloads=%v history=%v offline=%v texts=%q",
 					what, a.screen, a.section, a.downloads != nil, a.history != nil, a.off != nil, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -67,35 +67,35 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 	}
 
 	a.start()
-	until("进入主界面", func() bool {
+	until("main window opened", func() bool {
 		return a.screen == screenMain && a.libraryLoaded
 	})
 
 	// 1. 下载队列
 	if err := tt.Click(m.NavDownloads()); err != nil {
-		t.Fatalf("点击下载: %v", err)
+		t.Fatalf("Clicking Downloads: %v", err)
 	}
-	until("下载页载入", func() bool {
+	until("Downloads page loaded", func() bool {
 		return a.section == sectionDownload && a.downloads != nil && a.downloads.loaded &&
 			tt.HasText(m.DownloadsTitle()) && (tt.HasText(m.DownloadsEmptyTitle()) || len(a.downloads.queue) > 0)
 	})
 	if len(a.downloads.queue) > 0 {
 		d := a.downloads.queue[0]
 		if !tt.HasText(d.title) {
-			t.Fatalf("下载行标题不可见 title=%q texts=%q", d.title, tt.Texts())
+			t.Fatalf("Download row title was not visible: title=%q texts=%q", d.title, tt.Texts())
 		}
 	}
 
 	// 2. 历史
 	if err := tt.Click(m.NavHistory()); err != nil {
-		t.Fatalf("点击历史: %v", err)
+		t.Fatalf("Clicking History: %v", err)
 	}
-	until("历史页载入", func() bool {
+	until("History page loaded", func() bool {
 		return a.section == sectionHistory && a.history != nil && !a.history.loading &&
 			tt.HasText(m.NavHistory())
 	})
 	if len(a.history.rows) > 0 {
-		until("历史有可见条目", func() bool {
+		until("visible history entries", func() bool {
 			b := a.history.build(fake.Now)
 			return b.shown > 0 || tt.HasText(m.HistoryEmpty()) || tt.HasText(m.HistoryUnfinishedEmpty())
 		})
@@ -104,10 +104,10 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 	// 3. 离线书架（空架打开路径）
 	st, err := offline.Open(a.offlineRoot, backend.AccountOf(backend.SuwayomiAt(srv.URL), apitest.UserID), srv.URL)
 	if err != nil {
-		t.Fatalf("打开本机副本: %v", err)
+		t.Fatalf("Opening the local copy: %v", err)
 	}
 	act(func() { a.showOffline(st, nil) })()
-	until("离线书架", func() bool {
+	until("offline shelf", func() bool {
 		return a.screen == screenOffline && a.off != nil && tt.HasText(m.OfflineShelfTitle()) && tt.HasText(m.OfflineReconnect())
 	})
 

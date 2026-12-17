@@ -18,9 +18,9 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavDownloads())
-	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.until("queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	// 失败逐话一格；下载中与排队并为「队列」，按作品归拢：作品 1 只剩下载中的一话，作品 2、3 各两话
 	var got []string
 	for _, r := range h.a.downloads.listRows(1) {
@@ -33,25 +33,25 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 		}
 	}
 	if want := "error:1 m1×1 queued:5 m1×1 m2×2 m3×2"; joinWords(got) != want {
-		t.Errorf("分组 %q，应为 %q", joinWords(got), want)
+		t.Errorf("Groups %q, want %q", joinWords(got), want)
 	}
 	if !h.tt.HasText(zh.DownloadsStatusDownloading(1) + " · " + zh.DownloadsStatusQueued(4) + " · " + zh.DownloadsStatusFailed(1)) {
-		t.Errorf("状态行不对；界面文字 %q", h.tt.Texts())
+		t.Errorf("Unexpected status row; visible text %q", h.tt.Texts())
 	}
 	if !h.tt.HasText(zh.NavPendingDownloads(5)) {
-		t.Error("侧栏「下载」后面没有话数")
+		t.Error("The Downloads sidebar item does not show the chapter count")
 	}
 	q := apitest.FakeQueue(3)
 	q[2].State = "FINISHED"
 	h.fake.SetQueue(q)
-	h.until("重取", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
+	h.until("refetch", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
 }
 
 func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavDownloads())
 	h.until("downloads queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	h.tt.SetLocale("en")
@@ -116,18 +116,18 @@ func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Queue = []apitest.Download{}
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.click(zh.NavDownloads())
-	h.until("下载页", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.until("Downloads page", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	q := h.a.downloads
 	h.click(zh.NavLibrary())
-	h.until("书库页", func() bool { return h.a.section == sectionLib })
+	h.until("Library page", func() bool { return h.a.section == sectionLib })
 
 	// 命令结束后（不在下载页）由产品自己排下一次：这里只驱动产品的 scheduleDownloads
 	q.loading, q.command, q.err = false, nil, nil
 	before := h.fake.Requests("Downloads")
 	h.a.scheduleDownloads(q)
-	h.until("离开下载页后按到点再取一次", func() bool { return h.fake.Requests("Downloads") > before })
+	h.until("next scheduled poll after leaving the Downloads page", func() bool { return h.fake.Requests("Downloads") > before })
 }
 
 // 下载页封面和别处一样走 NSFW 模糊：标了的作品、整源标了且不在书库的作品都模糊，Shift + H 临时显示后看清。
@@ -150,13 +150,13 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "QUEUED"},
 	})
 	h.connect()
-	h.until("书库和标记", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
+	h.until("library and marks", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
 	// 作品 2 拿出书库，只能靠下载队列带回的图源判断
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
 	delete(h.a.strays, 2)
 	h.a.libraryRev++
 	h.click(zh.NavDownloads())
-	h.until("封面", func() bool {
+	h.until("cover", func() bool {
 		if h.a.downloads == nil || !h.a.downloads.loaded {
 			return false
 		}
@@ -172,7 +172,7 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 	sharp := func(title string) int {
 		r, ok := h.tt.Find(title)
 		if !ok {
-			t.Fatalf("找不到 %q；界面文字 %q", title, h.tt.Texts())
+			t.Fatalf("Could not find %q; visible text %q", title, h.tt.Texts())
 		}
 		img := h.tt.Image()
 		s := h.a.scale
@@ -190,18 +190,18 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 	h.settle()
 	clean := sharp("虚构作品 3")
 	if clean == 0 {
-		t.Fatal("没标的封面没画出来")
+		t.Fatal("Unmarked cover was not rendered")
 	}
 	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
 		if got := sharp(title); got*4 > clean {
-			t.Errorf("%s 的下载封面没模糊：锐度 %d，清晰的是 %d", title, got, clean)
+			t.Errorf("Download cover for %s was not blurred: sharpness %d, unblurred sharpness %d", title, got, clean)
 		}
 	}
 	h.tt.Key(ui.Shift, ui.KeyH)
 	h.settle()
 	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
 		if got := sharp(title); got*2 < clean {
-			t.Errorf("Shift + H 后 %s 的下载封面还模糊：锐度 %d，清晰的是 %d", title, got, clean)
+			t.Errorf("Download cover for %s remained blurred after Shift+H: sharpness %d, unblurred sharpness %d", title, got, clean)
 		}
 	}
 }
@@ -213,17 +213,17 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 	group := func(manga, n int) string { return zh.DownloadsGroupAccessible(apitest.FakeManga(manga).Title, n) }
 	sub := downloadRowLabel(apitest.Download{Manga: 3, Chapter: 3002, State: "QUEUED"})
 	if _, ok := h.tt.Find(sub); ok {
-		t.Fatal("作品格没展开就露出了子行")
+		t.Fatal("Child rows were visible before the manga group was expanded")
 	}
 	h.click(group(3, 2))
-	h.until("展开", func() bool { _, ok := h.tt.Find(sub); return ok })
+	h.until("expand", func() bool { _, ok := h.tt.Find(sub); return ok })
 
 	h.tt.Resize(2048, 1000)
 	h.settle()
 	single, _ := h.tt.Find(downloadRowLabel(apitest.Download{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}))
 	beside, _ := h.tt.Find(group(2, 2))
 	if beside.X <= single.X+single.W/2 || max(beside.Y-single.Y, single.Y-beside.Y) > 1 {
-		t.Errorf("宽窗口里作品 2 没排在作品 1 右边：%+v 与 %+v", beside, single)
+		t.Errorf("Title 2 was not positioned to the right of title 1 in the wide window: %+v and %+v", beside, single)
 	}
 	h.tt.Resize(1280, 820)
 	h.settle()
@@ -235,7 +235,7 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 	h.click(zh.DownloadsMoveAllToTop())
 	waitDownload(h, zh.DownloadsCommandTopSuccess())
 	if got := queueIDs(h.fake.DownloadQueue()); !slices.Equal(got[:2], []int{3001, 3002}) {
-		t.Fatalf("整部置顶后队列 %v，应以 3001、3002 开头", got)
+		t.Fatalf("Queue after moving the whole title to the top: %v; want 3001 and 3002 first", got)
 	}
 
 	if err := h.tt.RightClick(group(2, 2)); err != nil {
@@ -245,7 +245,7 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 	h.click(zh.DownloadsRemoveAllFromQueue())
 	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if got := queueIDs(h.fake.DownloadQueue()); slices.Contains(got, 2001) || slices.Contains(got, 2002) || !slices.Contains(got, 3001) {
-		t.Fatalf("全部移出后队列 %v", got)
+		t.Fatalf("Queue after removing all chapters: %v", got)
 	}
 
 	h.fake.SetQueue([]apitest.Download{
@@ -253,11 +253,11 @@ func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 		{Manga: 2, Chapter: 2001, State: "ERROR"},
 		{Manga: 3, Chapter: 3001, State: "QUEUED"},
 	})
-	h.until("两话失败", func() bool { return h.tt.HasText(zh.DownloadsRetryAllFailed()) })
+	h.until("two chapters failed", func() bool { return h.tt.HasText(zh.DownloadsRetryAllFailed()) })
 	h.click(zh.DownloadsRetryAllFailed())
 	waitDownload(h, zh.DownloadsCommandRetrySuccess())
 	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) {
-		t.Fatal("一起重试后仍有失败组")
+		t.Fatal("Some groups were still failed after retrying all")
 	}
 }
 
@@ -269,9 +269,9 @@ func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
 		{Manga: 2, Chapter: 2002, State: "QUEUED"},
 	})
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavDownloads())
-	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.until("queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	singleCh, ok := h.tt.Find(h.a.downloads.byChapter(1002).name)
 	if !ok {
 		t.Fatal("missing single-chapter name")
@@ -297,11 +297,11 @@ func TestDownloadGroupExpandedSuppressesSummaryAndAligns(t *testing.T) {
 	}
 	header, ok := h.tt.Find(group)
 	if !ok {
-		t.Fatal("展开后缺少组标题")
+		t.Fatal("Group title missing after expansion")
 	}
 	name, ok := h.tt.Find(h.a.downloads.byChapter(2001).name)
 	if !ok || name.Y < child2001.Y || name.Y >= child2001.Y+child2001.H {
-		t.Fatalf("展开后话名应仅在子行显示：%+v，子行 %+v", name, child2001)
+		t.Fatalf("Chapter names should only appear in child rows when expanded: %+v, child row %+v", name, child2001)
 	}
 	if child2001.Y <= header.Y+header.H-1 {
 		t.Errorf("ch 2001 child row should appear below header, got %+v vs header %+v", child2001, header)

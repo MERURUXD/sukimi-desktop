@@ -11,17 +11,17 @@ func TestCoverageMissingAgainstMainSequence(t *testing.T) {
 	b := source(2, "潮汐 重制", numbered("第 %d 话", 1, 30)...)
 	u := Unify(1, []Source{a, b}, nil)
 	if len(u.Sequences) != 1 {
-		t.Fatalf("应并成一条序列：%v", renderAll(u, a, b))
+		t.Fatalf("Chapters should merge into one sequence: %v", renderAll(u, a, b))
 	}
 	ca, cb := u.CoverageOf(1), u.CoverageOf(2)
 	if !ca.In || ca.Units != 30 || ca.Has != 10 || ca.Missing() != 20 || ca.Unsure {
-		t.Errorf("A 的覆盖 %+v", ca)
+		t.Errorf("Unexpected coverage for A: %+v", ca)
 	}
 	if !cb.In || cb.Units != 30 || cb.Missing() != 0 || cb.Unsure {
-		t.Errorf("B 的覆盖 %+v", cb)
+		t.Errorf("Unexpected coverage for B: %+v", cb)
 	}
 	if c := u.CoverageOf(9); c.In {
-		t.Errorf("不在作品里的来源 %+v", c)
+		t.Errorf("Unexpected coverage for a source outside the work: %+v", c)
 	}
 }
 
@@ -32,10 +32,10 @@ func TestCoverageCountsUnitsOnly(t *testing.T) {
 	u := Unify(1, []Source{a, b}, nil)
 	ca, cb := u.CoverageOf(1), u.CoverageOf(2)
 	if ca.Units != 8 || ca.Has != 5 || ca.Missing() != 3 {
-		t.Errorf("A 的覆盖 %+v，应是 8 话里有 5 话", ca)
+		t.Errorf("Coverage for A = %+v, want 5 of 8 chapters", ca)
 	}
 	if cb.Units != 8 || cb.Has != 6 || cb.Missing() != 2 {
-		t.Errorf("B 的覆盖 %+v，应是 8 话里有 6 话", cb)
+		t.Errorf("Coverage for B = %+v, want 6 of 8 chapters", cb)
 	}
 }
 
@@ -47,12 +47,12 @@ func TestCoverageUnsureOnConflict(t *testing.T) {
 	u := Unify(1, []Source{a, b}, nil)
 	conflicted := slices.ContainsFunc(u.Sequences[0].Entries, func(e Entry) bool { return e.Conflict != 0 })
 	if !conflicted {
-		t.Fatalf("第 5 话应进冲突区：%v", renderAll(u, a, b))
+		t.Fatalf("Chapter 5 should be in the conflicts section: %v", renderAll(u, a, b))
 	}
 	for _, manga := range []int{1, 2} {
 		c := u.CoverageOf(manga)
 		if !c.Unsure || c.Units != 5 || c.Has != 5 {
-			t.Errorf("来源 %d 的覆盖 %+v：冲突区的第 5 话不该算在内", manga, c)
+			t.Errorf("Source %d coverage %+v should not count conflicting chapter 5", manga, c)
 		}
 	}
 }
@@ -63,13 +63,13 @@ func TestCoverageSeparateSequenceAndVolumes(t *testing.T) {
 	b := source(2, "潮汐 单行本", numbered("第%d卷", 1, 6)...)
 	u := Unify(1, []Source{a, b}, nil)
 	if len(u.Sequences) != 2 {
-		t.Fatalf("按卷的来源应另成一列：%v", renderAll(u, a, b))
+		t.Fatalf("The volume-based source should be a separate sequence: %v", renderAll(u, a, b))
 	}
 	if c := u.CoverageOf(2); c.In {
-		t.Errorf("不在主序列里的来源 %+v", c)
+		t.Errorf("Unexpected coverage for the source outside the main sequence: %+v", c)
 	}
 	v := Unify(2, []Source{a, b}, nil)
 	if c := v.CoverageOf(2); !c.In || c.Scheme != Volumes || c.Units != 6 || c.Missing() != 0 {
-		t.Errorf("单行本为首选时它的覆盖 %+v", c)
+		t.Errorf("Unexpected coverage when the collected volumes are preferred: %+v", c)
 	}
 }

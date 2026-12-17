@@ -24,19 +24,19 @@ func checkLocaleRoundTrip(h *harness, chinese, english string) {
 		h.a.shell.locale = func() string { return tc.tag }
 		h.tt.SetLocale(tc.tag)
 		if !h.tt.HasExactText(tc.want) || h.tt.HasExactText(tc.stale) {
-			h.t.Errorf("切到 %s 后应显示 %q 且不再显示 %q", tc.tag, tc.want, tc.stale)
+			h.t.Errorf("After switching to %s, %q should appear and %q should no longer appear", tc.tag, tc.want, tc.stale)
 		}
 	}
 }
 
 func TestLayoutClearResultFollowsLocaleRoundTrip(t *testing.T) {
 	h := layoutSettings(t)
-	h.until("统计单独记住的作品", func() bool { return h.tt.HasExactText(zh.ReaderMetaRemembered(2)) })
+	h.until("count of works with individual reader settings", func() bool { return h.tt.HasExactText(zh.ReaderMetaRemembered(2)) })
 	clickRowButton(h, zh.ReaderClear())
 	clickRowButton(h, zh.ReaderClearAll())
 	checkLocaleRoundTrip(h, "已清除，所有作品将使用上方的默认设置", "Cleared. All manga now use the defaults above.")
 	if got := h.fake.MetaClears(); got != 1 {
-		t.Errorf("切换语言不应重复清除，实际清除了 %d 次", got)
+		t.Errorf("Changing language should not repeat the clear operation; got %d clear operations", got)
 	}
 }
 
@@ -53,7 +53,7 @@ func TestCategorySheetLocaleRoundTrip(t *testing.T) {
 			act(func() { h.a.openCategorySheet(tc.ids) })()
 			checkLocaleRoundTrip(h, tc.zhTitle, tc.enTitle)
 			if h.a.catSheet == nil || !h.tt.HasExactText("在追") {
-				t.Fatal("语言切换不应关闭面板或翻译用户分类名")
+				t.Fatal("Changing language should not close the panel or translate user category names")
 			}
 		})
 	}
@@ -89,7 +89,7 @@ func TestEnglishSidebarLabelsFitAndKeepAccessibleNames(t *testing.T) {
 		r, ok := h.tt.Find(label)
 		need := shapeText(label, style.FontSize(size), 0).Width
 		if !ok || r.W < need || r.X+r.W > sideRoom {
-			t.Errorf("侧栏 %q 需要 %.1f DIP，实际 %+v", label, need, r)
+			t.Errorf("Sidebar text %q needs %.1f DIP, got %+v", label, need, r)
 		}
 	}
 	for _, online := range []bool{false, true} {
@@ -108,12 +108,12 @@ func TestEnglishSidebarLabelsFitAndKeepAccessibleNames(t *testing.T) {
 	} {
 		checkFit(tc.short, fontBody)
 		if _, ok := h.tt.AccessByRole(ui.RoleTreeItem, tc.short); !ok {
-			t.Errorf("侧栏的辅助名称应与可见标签 %q 一致", tc.short)
+			t.Errorf("The sidebar accessible name should match the visible label %q", tc.short)
 		}
 		h.click(tc.short)
 		h.tt.Frame()
 		if h.a.settingsTab != tc.id || !h.tt.HasExactText(tc.full) {
-			t.Errorf("点 %q 后没有进入带完整页标题的 %s", tc.short, tc.id)
+			t.Errorf("Clicking %q did not open %s with the full page title", tc.short, tc.id)
 		}
 	}
 }
@@ -132,7 +132,7 @@ func TestTrackerErrorsLocaleRoundTrip(t *testing.T) {
 	h.a.loadMangaTracks(1)
 	h.a.searchTracker(1, 1, "星")
 	mt := h.a.mangaTracking(1)
-	h.until("追踪记录和搜索请求结束", func() bool { return !mt.loading && !mt.searches[1].loading })
+	h.until("tracking record and search requests complete", func() bool { return !mt.loading && !mt.searches[1].loading })
 	loads, searches := h.fake.Requests("MangaTracks"), h.fake.Requests("SearchTracker")
 	d := &detail{m: &manga{id: 1, title: "星"}}
 	sh := &trackSheet{trackerID: 1, query: "星"}
@@ -147,10 +147,10 @@ func TestTrackerErrorsLocaleRoundTrip(t *testing.T) {
 		h.a.shell.locale = func() string { return tc.lang }
 		tt.SetLocale(tc.lang)
 		if !slices.Contains(h.a.asideMessages(1), tc.load) || !tt.HasExactText(tc.search) {
-			t.Errorf("切换 %s 后追踪失败文案未刷新：%q，%q", tc.lang, h.a.asideMessages(1), tt.Texts())
+			t.Errorf("Tracking error text did not update after switching to %s: %q, %q", tc.lang, h.a.asideMessages(1), tt.Texts())
 		}
 	}
 	if h.fake.Requests("MangaTracks") != loads || h.fake.Requests("SearchTracker") != searches {
-		t.Error("切换语言不应重复发起追踪请求")
+		t.Error("Changing language should not resend tracking requests")
 	}
 }

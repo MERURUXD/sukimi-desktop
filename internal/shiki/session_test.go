@@ -76,7 +76,7 @@ func TestLoginStoresTheRefreshTokenAndRestoreRotatesIt(t *testing.T) {
 	se := login(t, s, store, nil)
 	first, err := store.Load()
 	if err != nil {
-		t.Fatal("登录后没存续期令牌")
+		t.Fatal("The refresh token was not stored after sign-in")
 	}
 	if id, err := se.CurrentUser(ctx); err != nil || id <= 0 {
 		t.Fatalf("current user = %d, %v", id, err)
@@ -88,10 +88,10 @@ func TestLoginStoresTheRefreshTokenAndRestoreRotatesIt(t *testing.T) {
 	}
 	// 续期令牌一次一换：恢复时换了新的，存着的必须是新的，不然下次启动就登不上
 	if second, _ := store.Load(); second == first || second == "" {
-		t.Fatal("恢复会话后没存换过的续期令牌")
+		t.Fatal("The rotated refresh token was not saved after restoring the session")
 	}
 	if err := sk.NewSession(s.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil).Restore(ctx); !errors.Is(err, backend.ErrNoToken) {
-		t.Fatalf("没存令牌时恢复：%v", err)
+		t.Fatalf("Unexpected restore result without a saved token: %v", err)
 	}
 }
 
@@ -117,13 +117,13 @@ func TestRejectedSessionSignsOutOnce(t *testing.T) {
 	select {
 	case <-signaled:
 	case <-time.After(5 * time.Second):
-		t.Fatal("登录失效没有通知")
+		t.Fatal("No notification when the session expired")
 	}
 	if n := signals.Load(); n != 1 {
-		t.Fatalf("通知了 %d 次", n)
+		t.Fatalf("Session expiration triggered %d notifications", n)
 	}
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
-		t.Fatal("登录失效后本机令牌还在")
+		t.Fatal("The local token remained after session expiration")
 	}
 }
 
@@ -133,13 +133,13 @@ func TestSignOutForgetsTheToken(t *testing.T) {
 	se := login(t, s, store, nil)
 	se.SignOut()
 	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
-		t.Fatal("退出登录后本机令牌还在")
+		t.Fatal("The local token remained after sign-out")
 	}
 	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Load(); err != nil {
-		t.Fatal("退出后再登录没存令牌")
+		t.Fatal("Signing in again after sign-out did not save the token")
 	}
 }
 

@@ -47,7 +47,7 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 	h.onShiki(server)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("两个成员继承同一份特别关心状态", func() bool {
+	h.until("both members inherit the shared favorite state", func() bool {
 		if !h.a.marksReady(marks.Favorite) || !h.a.isFavorite(int(a)) || !h.a.isFavorite(int(b)) {
 			return false
 		}
@@ -55,11 +55,11 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 	})
 	book := h.a.mangaByID(int(a))
 	h.a.setNSFWSource(book.source, true)
-	h.until("作品继承整源标记", func() bool { return h.a.nsfwBlurred(book) && h.a.nsfwReason(book) == marks.NSFWSource })
+	h.until("work inherits the source-wide mark", func() bool { return h.a.nsfwBlurred(book) && h.a.nsfwReason(book) == marks.NSFWSource })
 	h.a.nsfwMenuItem(book)[0].do()
-	h.until("作品明确放行", func() bool { return h.a.personalMarkValue(marks.NSFW, int(b)) == "0" && !h.a.nsfwBlurred(book) })
+	h.until("work explicitly allowed", func() bool { return h.a.personalMarkValue(marks.NSFW, int(b)) == "0" && !h.a.nsfwBlurred(book) })
 	h.a.setFavorites([]int{int(b)}, false)
-	h.until("另一个成员取消后，两边都取消", func() bool {
+	h.until("both members cleared after clearing the other member", func() bool {
 		return !h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b))
 	})
 	next, err := admin.ReplaceWork(ctx, work.ID, api.SaveWork{Revision: work.Revision, PrimaryMangaID: b, MangaIDs: []int64{a, b, c}})
@@ -67,22 +67,22 @@ func TestShikiWorkMarksFollowWorkAcrossMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.reloadPersonalMembership()
-	h.until("更换首选并加入有旧标记的成员后，同一份状态仍是取消", func() bool {
+	h.until("shared mark still cleared after changing the preferred source and adding a member with an old mark", func() bool {
 		member := h.a.personalWork(int(c))
 		return h.a.marksReady(marks.Favorite) && member != nil && member.Revision == next.Revision &&
 			!h.a.isFavorite(int(a)) && !h.a.isFavorite(int(b)) && !h.a.isFavorite(int(c))
 	})
 	fresh, err := admin.WorkMarks(ctx)
 	if err != nil || len(fresh.Works) != 1 || fresh.Works[0].ID != work.ID {
-		t.Fatalf("读回作品标记：%+v，%v", fresh, err)
+		t.Fatalf("Work marks after reading back: %+v, %v", fresh, err)
 	}
 	if fresh.Works[0].Values[marks.NSFW] != "0" || h.a.nsfwBlurred(h.a.mangaByID(int(c))) || h.a.homeHidden(book) {
-		t.Fatal("切换首选来源后未保留整部作品放行")
+		t.Fatal("Changing the preferred source did not preserve the explicit allow for the whole work")
 	}
 	h.a.setNSFW([]*manga{book}, true)
-	h.until("重新标记恢复保护", func() bool { return h.a.nsfwBlurred(book) && h.a.homeHidden(h.a.mangaByID(int(c))) })
+	h.until("protection restored after applying the mark again", func() bool { return h.a.nsfwBlurred(book) && h.a.homeHidden(h.a.mangaByID(int(c))) })
 	if value, exists := fresh.Works[0].Values[marks.Favorite]; !exists || value != "" {
-		t.Fatalf("服务端没有保存明确取消的状态：%+v", fresh)
+		t.Fatalf("Server did not store the explicitly cleared state: %+v", fresh)
 	}
 }
 
@@ -124,7 +124,7 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 		t.Helper()
 		change, err := linkWork(ctx, works, a, candidate, a)
 		if err != nil || change.linked.ID == 0 {
-			t.Fatalf("关联 %+v，%v", change, err)
+			t.Fatalf("Link result: %+v, %v", change, err)
 		}
 		return workLinkUndo{current: a, candidate: candidate, workLinkChange: change}
 	}
@@ -142,7 +142,7 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 	}
 	if s := snapshot(); len(s.Works) != 0 || s.Values[marks.Key(marks.Favorite, a)] != "10" ||
 		s.Values[marks.Key(marks.Favorite, b)] != "" {
-		t.Fatalf("撤销首次关联后未恢复来源标记：%+v", s)
+		t.Fatalf("Undoing the initial link did not restore the source marks: %+v", s)
 	}
 
 	base := link(b)
@@ -155,10 +155,10 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 	}
 	appendLink := link(c)
 	if s := snapshot(); s.Works[0].Values[marks.Later] != "20" || s.Works[0].Values[marks.NSFW] != "0" {
-		t.Fatalf("追加来源没有保留明确设置并吸收未设置的标记：%+v", s)
+		t.Fatalf("Adding a source did not preserve explicit settings and adopt marks for unset values: %+v", s)
 	}
 	h.a.loadLibraryMarks(false)
-	h.until("新成员封面遵循作品放行", func() bool {
+	h.until("new member cover follows the work's explicit allow", func() bool {
 		work := h.a.personalWork(c)
 		m := h.a.mangaByID(c)
 		return work != nil && work.Revision == appendLink.linked.Revision && m != nil &&
@@ -169,7 +169,7 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 	}
 	if s := snapshot(); len(s.Works) != 1 || s.Works[0].ID != base.linked.ID ||
 		s.Works[0].Values[marks.Later] != "" || s.Values[marks.Key(marks.Later, c)] != "20" {
-		t.Fatalf("撤销追加来源后未恢复作品和来源标记：%+v", s)
+		t.Fatalf("Undoing the source addition did not restore work and source marks: %+v", s)
 	}
 
 	appendLink = link(c)
@@ -178,13 +178,13 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := unlinkWorkMember(ctx, works, appendLink); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("另一会话改过标记后仍可撤销：%v", err)
+		t.Fatalf("Undo was allowed after another session changed the marks: %v", err)
 	}
 	if s := snapshot(); len(s.Works) != 1 || len(s.Works[0].MangaIDs) != 3 || s.Works[0].Values[marks.NSFW] != "1" {
-		t.Fatalf("冲突撤销改动了有效标记或成员：%+v", s)
+		t.Fatalf("Conflicting undo changed effective marks or membership: %+v", s)
 	}
 	openSettingsTab(h, "backup")
-	h.until("备份页分别说明作品分组与标记的遗漏", func() bool {
+	h.until("separate backup notices for omitted work groups and marks", func() bool {
 		return h.tt.HasText(zh.SettingsBackupWorksOmitted(1)) && h.tt.HasText(zh.SettingsBackupWorkMarksOmitted(1))
 	})
 }

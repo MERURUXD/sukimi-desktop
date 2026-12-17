@@ -31,15 +31,15 @@ func TestKeychainDeniedKeepsKey(t *testing.T) {
 
 	useSecrets(t, deniedSecrets{kept})
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
-		t.Errorf("读不出密钥时返回 %v，应当作没登录", err)
+		t.Errorf("Unreadable key returned %v, want signed-out behavior", err)
 	}
 	if err := (FileTokens{Path: f.Path + "-other"}).Save("另一台的令牌"); err == nil {
-		t.Error("读不出现有密钥时仍写入了令牌")
+		t.Error("Token was written despite the existing key being unreadable")
 	}
 
 	useSecrets(t, kept)
 	if got, err := f.Load(); err != nil || got != "虚构令牌" {
-		t.Errorf("恢复访问后读回 %q，%v", got, err)
+		t.Errorf("After restoring access, read %q, err=%v", got, err)
 	}
 }
 
@@ -52,13 +52,13 @@ func TestKeychainLostKey(t *testing.T) {
 	}
 	useSecrets(t, memorySecrets{})
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
-		t.Fatalf("没有密钥时返回 %v", err)
+		t.Fatalf("With no key, got %v", err)
 	}
 	if err := f.Save("新令牌"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.Load(); err != nil || got != "新令牌" {
-		t.Errorf("读回 %q，%v", got, err)
+		t.Errorf("Read %q, err=%v", got, err)
 	}
 }
 
@@ -66,12 +66,12 @@ func TestKeychainLostKey(t *testing.T) {
 // 用单独的服务名和虚构数据，结束时删掉条目。
 func TestRealKeychain(t *testing.T) {
 	if os.Getenv("SUKIMI_KEYCHAIN_TEST") == "" {
-		t.Skip("只在设置 SUKIMI_KEYCHAIN_TEST 时读写真钥匙串")
+		t.Skip("Read and write the real Keychain only when SUKIMI_KEYCHAIN_TEST is set")
 	}
 	real := mygo.Secrets.Service(keychainService + ".selftest")
 	t.Cleanup(func() {
 		if err := real.Delete(keychainAccount); err != nil {
-			t.Errorf("测试条目没删掉：%v", err)
+			t.Errorf("Test entry was not deleted: %v", err)
 		}
 	})
 	useSecrets(t, real)
@@ -81,6 +81,6 @@ func TestRealKeychain(t *testing.T) {
 	}
 	useSecrets(t, real) // 丢掉缓存，密钥从钥匙串重新读
 	if got, err := f.Load(); err != nil || got != "虚构令牌" {
-		t.Fatalf("读回 %q，%v", got, err)
+		t.Fatalf("Read %q, err=%v", got, err)
 	}
 }

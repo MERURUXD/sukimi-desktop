@@ -24,7 +24,7 @@ func trackingHarness(t *testing.T) *harness {
 	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1), fakeTrack(12, 2, 1)})
 	h.a.loadTrackers()
 	h.a.loadMangaTracks(1)
-	h.until("追踪资料载入", func() bool { return h.a.tracking.loaded && h.a.mangaTracking(1).loaded })
+	h.until("Tracking data loaded", func() bool { return h.a.tracking.loaded && h.a.mangaTracking(1).loaded })
 	return h
 }
 
@@ -39,7 +39,7 @@ func fakeTrack(id, trackerID, mangaID int) apitest.Track {
 
 func waitTracking(h *harness) {
 	h.t.Helper()
-	h.until("追踪操作结束", func() bool { return !h.a.trackingPending() })
+	h.until("Tracking operation complete", func() bool { return !h.a.trackingPending() })
 }
 
 func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) suwayomi.TrackRecordFields {
@@ -53,7 +53,7 @@ func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) suwayomi.T
 			return row.TrackRecordFields
 		}
 	}
-	t.Fatalf("没有绑定记录 %d", recordID)
+	t.Fatalf("Missing linked tracking record %d", recordID)
 	return suwayomi.TrackRecordFields{}
 }
 
@@ -98,7 +98,7 @@ func TestTrackingReadProgressMatchesWebBoundaries(t *testing.T) {
 				chapters = chapters[:len(chapters)-1]
 			}
 			if got := readTrackProgress(chapters); got != tc.want {
-				t.Fatalf("可同步进度 %v，应为 %v", got, tc.want)
+				t.Fatalf("Syncable progress = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -117,10 +117,10 @@ func TestTrackingManualQueuePreservesIntentAndAutoNeverRewinds(t *testing.T) {
 	close(release)
 	waitTracking(h)
 	if got := readServerTrack(t, h, 1, 11); got.LastChapterRead != 8 {
-		t.Fatalf("后选的进度被覆盖：%+v", got)
+		t.Fatalf("The later progress choice was overwritten: %+v", got)
 	}
 	if h.fake.Requests("UpdateTrack") != 3 {
-		t.Fatalf("自动同步重复写了已领先记录，写入 %d 次", h.fake.Requests("UpdateTrack"))
+		t.Fatalf("Automatic sync sent duplicate writes to a record already ahead: %d writes", h.fake.Requests("UpdateTrack"))
 	}
 }
 
@@ -128,17 +128,17 @@ func TestTrackingBindUsesServerSearchAndChineseFallback(t *testing.T) {
 	h := trackingHarness(t)
 	h.fake.SetTracks(nil)
 	h.a.loadMangaTracks(1)
-	h.until("清空绑定", func() bool { return !h.a.mangaTracking(1).loading })
+	h.until("clear links", func() bool { return !h.a.mangaTracking(1).loading })
 	h.fake.SetTrackSearch(1, "中文星海", []apitest.TrackSearch{{ID: 7, RemoteID: "9007199254740993", Title: "虚构星海"}})
 	h.a.bindTrack(1, 1, "9007199254740993", []string{"原名", " 原名 ", "中文星海"}, nil)
 	waitTracking(h)
 	if len(h.a.mangaTracking(1).records) != 1 || h.fake.Requests("SearchTracker") != 2 || h.fake.Requests("BindTrack") != 1 {
-		t.Fatal("没有按原名、中文名搜索后才绑定")
+		t.Fatal("Tracking linked without first searching by the original title and Chinese title")
 	}
 	h.a.bindTrack(1, 2, "999", []string{"不存在"}, nil)
 	waitTracking(h)
 	if h.fake.Requests("BindTrack") != 1 || h.a.mangaTracking(1).result.message.text(zh) == "" {
-		t.Fatal("未匹配remoteId仍尝试绑定")
+		t.Fatal("Attempted to link without a matching remoteId")
 	}
 }
 
@@ -152,23 +152,23 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 	}
 	waitTracking(h)
 	if h.fake.Requests("UpdateTrack") != 0 {
-		t.Fatal("无效修改到达服务端")
+		t.Fatal("An invalid change reached the server")
 	}
 	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(20.0), score: new("喜欢"), status: new(2), private: new(true)})
 	waitTracking(h)
 	r := readServerTrack(t, h, 1, 11)
 	if r.LastChapterRead != 10 || r.DisplayScore != "喜欢" || !r.Private || r.Status != 2 {
-		t.Fatalf("手动修改不完整：%+v", r)
+		t.Fatalf("Manual edit was incomplete: %+v", r)
 	}
 	tracker := fakeTracker(1)
 	tracker.SupportsPrivateTracking = false
 	h.fake.SetTrackers([]apitest.Tracker{tracker})
 	h.a.loadTrackers()
-	h.until("能力更新", func() bool { return !h.a.tracking.loading })
+	h.until("capabilities updated", func() bool { return !h.a.tracking.loading })
 	h.a.updateTrack(1, 11, trackPatch{private: new(false)})
 	waitTracking(h)
 	if h.fake.Requests("UpdateTrack") != 1 {
-		t.Fatal("不支持的能力仍写入")
+		t.Fatal("An unsupported field was written")
 	}
 }
 
@@ -179,27 +179,27 @@ func TestTrackingUnbindRequiresSeparateConfirmationAndCanCancel(t *testing.T) {
 	h.a.cancelUnbindTrack(1)
 	h.a.confirmUnbindTrack(1, old)
 	if h.fake.Requests("UnbindTrack") != 0 {
-		t.Fatal("取消后仍解除绑定")
+		t.Fatal("The record was still unlinked after canceling")
 	}
 	h.a.askUnbindTrack(1, 11)
 	h.a.askDeleteRemoteTrack(1)
 	if h.fake.Requests("UnbindTrack") != 0 {
-		t.Fatal("远端删除未明确确认就写入")
+		t.Fatal("A remote deletion was sent without explicit confirmation")
 	}
 	h.a.confirmUnbindTrack(1, old)
 	if h.a.trackingPending() {
-		t.Fatal("旧确认可以代替新删除确认")
+		t.Fatal("A previous confirmation was accepted for a new deletion")
 	}
 	h.a.confirmUnbindTrack(1, h.a.mangaTracking(1).confirmation)
 	waitTracking(h)
 	if len(h.a.mangaTracking(1).records) != 1 || h.fake.Requests("UnbindTrack") != 1 {
-		t.Fatal("确认后未解除选中的绑定")
+		t.Fatal("The selected record was not unlinked after confirmation")
 	}
 	h.a.askUnbindTrack(1, 12)
 	h.a.confirmUnbindTrack(1, h.a.mangaTracking(1).confirmation)
 	waitTracking(h)
 	if len(h.a.mangaTracking(1).records) != 0 {
-		t.Fatal("仅解除本地绑定失败")
+		t.Fatal("Unlinking only the local record failed")
 	}
 }
 
@@ -211,10 +211,10 @@ func TestTrackingPushPartialFailureAndNoTotalClamp(t *testing.T) {
 	h.a.pushTrackProgress(1)
 	waitTracking(h)
 	if readServerTrack(t, h, 1, 11).LastChapterRead != 0 || readServerTrack(t, h, 1, 12).LastChapterRead != 11 {
-		t.Fatal("一个网站失败阻断其他网站，或自动同步被总话数截断")
+		t.Fatal("One failing service blocked others, or automatic sync was clamped to the chapter total")
 	}
 	if h.a.mangaTracking(1).result.message.text(zh) == "" {
-		t.Fatal("部分失败没有报告")
+		t.Fatal("Partial failure was not reported")
 	}
 }
 
@@ -223,7 +223,7 @@ func TestTrackingPullUpdatesCachesAndSkipsNonPositiveChapters(t *testing.T) {
 	h.fake.SetChapter(1001, apitest.Chapter{})
 	h.fake.SetTrackChapterNumber(1001, 0)
 	h.a.openDetail(h.a.mangas[0])
-	h.until("详情载入", func() bool { return !h.a.detail.loading })
+	h.until("details loaded", func() bool { return !h.a.detail.loading })
 	d := h.a.detail
 	h.a.reader = &reader{d: d}
 	h.a.updates = &updates{rows: []update{{id: 1002}}}
@@ -235,10 +235,10 @@ func TestTrackingPullUpdatesCachesAndSkipsNonPositiveChapters(t *testing.T) {
 	h.a.pullTrackProgress(1)
 	waitTracking(h)
 	if h.fake.ChapterState(1001).Read || !h.fake.ChapterState(1002).Read || !d.chapters[1].read || !h.a.updates.rows[0].read || !h.a.history.rows[0].done {
-		t.Fatal("拉取漏同步缓存或改了非正编号章节")
+		t.Fatal("Pull failed to update caches or changed chapters with nonpositive numbers")
 	}
 	if h.a.libraryWriting || h.a.mangaTracking(1).result.message.text(zh) == "" {
-		t.Fatal("部分失败没有恢复本地写入许可或没有提示")
+		t.Fatal("After partial failure, local writes stayed locked or a notice was missing")
 	}
 }
 
@@ -247,13 +247,13 @@ func TestTrackingPullAndLocalProgressAreExclusive(t *testing.T) {
 	h.a.libraryWriting = true
 	h.a.pullTrackProgress(1)
 	if h.a.trackingPending() || h.fake.Requests("FetchTrack") != 0 {
-		t.Fatal("本地写进行中仍启动拉取")
+		t.Fatal("Pull started while a local write was in progress")
 	}
 	h.a.libraryWriting = false
 	h.a.progress().Set(progress.Write{Chapter: 1002, Page: 1})
 	h.a.pullTrackProgress(1)
 	if h.a.trackingPending() || h.fake.Requests("FetchTrack") != 0 {
-		t.Fatal("待存阅读进度与拉取并发")
+		t.Fatal("Pull ran concurrently with a pending reading progress write")
 	}
 	h.a.progress().Clear(1002)
 	ready, release := gateDownloadResponse(t, h, "FetchTrack")
@@ -261,7 +261,7 @@ func TestTrackingPullAndLocalProgressAreExclusive(t *testing.T) {
 	waitGatedResponse(t, ready)
 	h.a.markLibrary([]int{1}, true)
 	if h.fake.Requests("LibraryChapterStates") != 0 {
-		t.Fatal("拉取期间仍批量写本地")
+		t.Fatal("Bulk local writes ran during a pull")
 	}
 	close(release)
 	waitTracking(h)
@@ -271,18 +271,18 @@ func TestTrackingAutomaticHooksFilterBindingsAndIgnoreUnreadOrFailure(t *testing
 	h := trackingHarness(t)
 	states := h.fake.Requests("LibraryChapterStates")
 	h.a.markLibrary([]int{1, 2}, true)
-	h.until("批量标记及自动同步", func() bool { return !h.a.libraryWriting && !h.a.trackingPending() })
+	h.until("Bulk marking and automatic sync", func() bool { return !h.a.libraryWriting && !h.a.trackingPending() })
 	// 批量标记读一次章节，只给绑了追踪的作品 1 推送时再读一次
 	if h.fake.Requests("TrackedMangaIds") != 1 || h.fake.Requests("LibraryChapterStates") != states+2 || readServerTrack(t, h, 1, 11).LastChapterRead != 2 {
-		t.Fatal("批量未先筛绑定或未推送")
+		t.Fatal("Bulk marking did not filter linked records first or did not push")
 	}
 	h.a.markLibrary([]int{1}, false)
-	h.until("标未读", func() bool { return !h.a.libraryWriting })
+	h.until("mark as unread", func() bool { return !h.a.libraryWriting })
 	h.fake.SetFailWrites(true)
 	h.a.markLibrary([]int{1}, true)
-	h.until("标记失败", func() bool { return !h.a.libraryWriting })
+	h.until("marking failed", func() bool { return !h.a.libraryWriting })
 	if h.fake.Requests("TrackedMangaIds") != 1 {
-		t.Fatal("标未读或保存失败触发了同步")
+		t.Fatal("Marking unread or a failed save triggered sync")
 	}
 }
 
@@ -295,9 +295,9 @@ func TestTrackingQueriesCannotOverwriteWritesOrLatestSearch(t *testing.T) {
 	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(5.0)})
 	waitTracking(h)
 	close(release)
-	h.until("旧查询返回", func() bool { return *applied >= 2 })
+	h.until("old query returns", func() bool { return *applied >= 2 })
 	if h.a.mangaTracking(1).records[0].LastChapterRead != 5 {
-		t.Fatal("旧记录查询覆盖写入")
+		t.Fatal("A stale record lookup overwrote a write")
 	}
 	h.fake.SetTrackSearch(1, "旧", []apitest.TrackSearch{{ID: 1, RemoteID: "1", Title: "旧"}})
 	h.fake.SetTrackSearch(1, "新", []apitest.TrackSearch{{ID: 2, RemoteID: "2", Title: "新"}})
@@ -306,11 +306,11 @@ func TestTrackingQueriesCannotOverwriteWritesOrLatestSearch(t *testing.T) {
 	h.a.searchTracker(1, 1, "旧")
 	waitGatedResponse(t, ready)
 	h.a.searchTracker(1, 1, "新")
-	h.until("新搜索返回", func() bool { return !h.a.mangaTracking(1).searches[1].loading })
+	h.until("new search returns", func() bool { return !h.a.mangaTracking(1).searches[1].loading })
 	close(release)
-	h.until("旧搜索返回", func() bool { return *applied >= before+2 })
+	h.until("old search returns", func() bool { return *applied >= before+2 })
 	if h.a.mangaTracking(1).searches[1].items[0].Title != "新" {
-		t.Fatal("旧搜索覆盖新结果")
+		t.Fatal("A stale search overwrote newer results")
 	}
 }
 
@@ -322,15 +322,15 @@ func TestTrackingSessionResetCancelsQueueAndOtherMangaCanProceed(t *testing.T) {
 	waitGatedResponse(t, ready)
 	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(6.0)})
 	h.a.updateTrack(2, 21, trackPatch{lastChapterRead: new(3.0)})
-	h.until("另一漫画独立保存", func() bool { return !h.a.mangaTracking(2).running })
+	h.until("Separate title saved independently", func() bool { return !h.a.mangaTracking(2).running })
 	if readServerTrack(t, h, 2, 21).LastChapterRead != 3 {
-		t.Fatal("被另一漫画队列阻塞")
+		t.Fatal("Another title's queue blocked the save")
 	}
 	h.a.resetSession()
 	close(release)
-	h.until("旧会话请求中止", func() bool { return !h.a.trackingPending() })
+	h.until("Old session's request canceled", func() bool { return !h.a.trackingPending() })
 	if h.a.tracking != nil || h.fake.Requests("UpdateTrack") != 2 {
-		t.Fatal("会话重置后执行了旧排队写入")
+		t.Fatal("A queued write from the old session ran after reset")
 	}
 }
 
@@ -343,17 +343,17 @@ func TestTrackingExpiredLoginPreservesReadableBindings(t *testing.T) {
 	h.fake.SetTrackers([]apitest.Tracker{tracker, other})
 	h.a.loadTrackers()
 	h.a.loadMangaTracks(1)
-	h.until("失效网站仍可读取", func() bool { return !h.a.tracking.loading && !h.a.mangaTracking(1).loading })
+	h.until("Bindings for an expired service still readable", func() bool { return !h.a.tracking.loading && !h.a.mangaTracking(1).loading })
 	h.a.updateTrack(1, 11, trackPatch{status: new(2)})
 	h.a.fetchTrack(1, 11)
 	h.a.pushTrackProgress(1)
 	h.a.searchTracker(1, 1, "星")
 	waitTracking(h)
 	if len(h.a.mangaTracking(1).records) != 2 || h.fake.Requests("UpdateTrack") != 0 || h.fake.Requests("FetchTrack") != 0 || h.fake.Requests("SearchTracker") != 0 {
-		t.Fatal("登录失效清空绑定或仍写入")
+		t.Fatal("An expired sign-in cleared linked records or allowed writes")
 	}
 	if trackerNotice(h.a.conn, h.a.tracking.trackers[0]) == nil || trackerNotice(h.a.conn, h.a.tracking.trackers[1]) == nil {
-		t.Fatal("缺少网页版登录提示")
+		t.Fatal("Missing prompt to sign in through the web client")
 	}
 	// 能在这台登录追踪网站的（Shiki），指到设置而不是网页版
 	here := &fakeTrackerLogins{Conn: h.a.conn}
@@ -385,7 +385,7 @@ func TestTrackingHalfSuccessRecoveryFailureCannotRewindNextPush(t *testing.T) {
 	h.a.pushTrackProgress(1)
 	waitTracking(h)
 	if h.a.mangaTracking(1).loaded || h.fake.Requests("UpdateTrack") != 1 || readServerTrack(t, h, 1, 11).LastChapterRead != 5 {
-		t.Fatal("恢复失败后仍按旧记录自动回退")
+		t.Fatal("Automatic push rewound progress from a stale record after recovery failed")
 	}
 }
 
@@ -396,17 +396,17 @@ func TestTrackingQuitWaitsForDiscoveredAutomaticPush(t *testing.T) {
 	quits := 0
 	h.a.shell.quit = func() { quits++ }
 	if h.a.readyToQuit() {
-		t.Fatal("还有本地写入时退出")
+		t.Fatal("Quit while local writes were still active")
 	}
-	h.until("已读写完正在筛绑定", func() bool { return !h.a.writesPending() && h.a.trackingPending() })
+	h.until("Read state saved and linked records being filtered", func() bool { return !h.a.writesPending() && h.a.trackingPending() })
 	waitGatedResponse(t, ready)
 	if quits != 0 {
-		t.Fatal("绑定筛选未完成就退出")
+		t.Fatal("Quit before linked records were filtered")
 	}
 	close(release)
-	h.until("推送完成后退出", func() bool { return quits == 1 })
+	h.until("Quit after push completed", func() bool { return quits == 1 })
 	if readServerTrack(t, h, 1, 11).LastChapterRead != 2 {
-		t.Fatal("退出前没有推送已读进度")
+		t.Fatal("Reading progress was not pushed before quitting")
 	}
 }
 
@@ -417,7 +417,7 @@ func TestTrackingNoSessionReadMethodsAreSafe(t *testing.T) {
 	a.loadMangaTracks(1)
 	a.searchTracker(1, 1, "星")
 	if a.tracking != nil {
-		t.Fatal("断开状态启动读取")
+		t.Fatal("A read started without a connected session")
 	}
 }
 
@@ -440,21 +440,21 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 			switch op {
 			case "Trackers":
 				h.a.loadTrackers()
-				h.until("坏网站响应", func() bool { return !h.a.tracking.loading })
+				h.until("invalid service response", func() bool { return !h.a.tracking.loading })
 				if len(h.a.tracking.trackers) != 2 || h.a.tracking.problem == nil {
-					t.Fatal("坏响应清空网站")
+					t.Fatal("A malformed response cleared the tracker list")
 				}
 			case "MangaTracks":
 				h.a.loadMangaTracks(1)
-				h.until("坏记录响应", func() bool { return !h.a.mangaTracking(1).loading })
+				h.until("invalid record response", func() bool { return !h.a.mangaTracking(1).loading })
 				if len(h.a.mangaTracking(1).records) != 2 || h.a.mangaTracking(1).message.text(zh) == "" {
-					t.Fatal("坏响应清空绑定")
+					t.Fatal("A malformed response cleared linked records")
 				}
 			case "SearchTracker":
 				h.a.searchTracker(1, 1, "星")
-				h.until("坏搜索响应", func() bool { return !h.a.mangaTracking(1).searches[1].loading })
+				h.until("invalid search response", func() bool { return !h.a.mangaTracking(1).searches[1].loading })
 				if h.a.mangaTracking(1).searches[1].message.text(zh) == "" {
-					t.Fatal("坏响应当空结果")
+					t.Fatal("A malformed response was treated as an empty result")
 				}
 			case "UpdateTrack":
 				h.a.updateTrack(1, 11, trackPatch{status: new(2)})
@@ -471,7 +471,7 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 			waitTracking(h)
 			if op != "Trackers" && op != "MangaTracks" && op != "SearchTracker" {
 				if h.a.mangaTracking(1).result.message.text(zh) == "" || h.fake.Requests(op) != 1 {
-					t.Fatalf("未确认写入没提示或被重放：%s %d", h.a.mangaTracking(1).result.message.text(zh), h.fake.Requests(op))
+					t.Fatalf("An unconfirmed write either went unreported or was replayed: %s %d", h.a.mangaTracking(1).result.message.text(zh), h.fake.Requests(op))
 				}
 			}
 		})

@@ -59,40 +59,40 @@ func TestPilotControls(t *testing.T) {
 
 	// kitTextInput：输入、提交、清除
 	if err := tt.Click("搜索框"); err != nil {
-		t.Fatalf("点击搜索框: %v", err)
+		t.Fatalf("Clicking the search box failed: %v", err)
 	}
 	typeKeys(tt, "hello")
 	tt.Frame()
 	if query != "hello" {
-		t.Fatalf("输入后 query=%q", query)
+		t.Fatalf("After typing: query=%q", query)
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	if submitted != 1 {
-		t.Fatalf("提交次数=%d", submitted)
+		t.Fatalf("Submission count=%d", submitted)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if query != "" || cleared != 1 {
-		t.Fatalf("Esc 清空后 query=%q cleared=%d", query, cleared)
+		t.Fatalf("After clearing with Esc: query=%q cleared=%d", query, cleared)
 	}
 
 	// kitRadioRow：切换单选
 	if err := tt.Click("选项乙"); err != nil {
-		t.Fatalf("点击单选: %v", err)
+		t.Fatalf("Clicking the radio option failed: %v", err)
 	}
 	tt.Advance(250 * time.Millisecond)
 	if pick != "b" {
-		t.Fatalf("单选后 pick=%q", pick)
+		t.Fatalf("After selecting the radio option: pick=%q", pick)
 	}
 
 	// checkRow：勾选切换
 	if err := tt.Click("勾选行"); err != nil {
-		t.Fatalf("点击勾选行: %v", err)
+		t.Fatalf("Clicking the checkbox row failed: %v", err)
 	}
 	tt.Advance(250 * time.Millisecond)
 	if !checked {
-		t.Fatal("勾选行点击后未选中")
+		t.Fatal("Checkbox row was not selected after clicking")
 	}
 
 	// capsuleTabs：点击切换与宽度估算
@@ -100,22 +100,22 @@ func TestPilotControls(t *testing.T) {
 		t.Fatalf("capsuleTabsWidth=%v", w)
 	}
 	if err := tt.Click("网格"); err != nil {
-		t.Fatalf("点击分段: %v", err)
+		t.Fatalf("Clicking the segment failed: %v", err)
 	}
 	tt.Advance(350 * time.Millisecond)
 	if tab != 1 {
-		t.Fatalf("分段点击后 tab=%d", tab)
+		t.Fatalf("After clicking the segment: tab=%d", tab)
 	}
 
 	// slider：键盘方向键步进
 	info, ok := tt.AccessByRole(ui.RoleSlider, "缩放滑条")
 	if !ok {
-		t.Fatal("找不到滑条")
+		t.Fatal("Could not find the slider")
 	}
 	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W*0.75, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Advance(200 * time.Millisecond)
 	if vol < 60 {
-		t.Fatalf("点击滑条后 vol=%v", vol)
+		t.Fatalf("After clicking the slider: vol=%v", vol)
 	}
 
 	pilotReports(t, tt)
@@ -135,7 +135,7 @@ func TestPilotCoverAndNSFW(t *testing.T) {
 	}), 240, 240)
 	tt.Frame()
 	if _, ok := tt.Find("测试漫画"); ok {
-		t.Fatal("封面未到前不应有图片元素")
+		t.Fatal("There should be no image element before the cover arrives")
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
@@ -148,7 +148,7 @@ func TestPilotCoverAndNSFW(t *testing.T) {
 	touch()
 	tt.Frame()
 	if _, ok := tt.Find("测试漫画"); !ok {
-		t.Fatal("封面到达后应渲染图片")
+		t.Fatal("Cover image should render after it arrives")
 	}
 	pilotReports(t, tt)
 }
@@ -170,18 +170,18 @@ func TestChoiceTabsFollowsMeasuredWidth(t *testing.T) {
 		first, ok1 := tt.Find(labels[0])
 		last, ok2 := tt.Find(labels[len(labels)-1])
 		if !ok1 || !ok2 {
-			t.Fatalf("找不到选项；界面文字 %q", tt.Texts())
+			t.Fatalf("Could not find the options; visible text: %q", tt.Texts())
 		}
 		return last.Y > first.Y+1
 	}
 	if !wrapped() {
-		t.Fatal("放不下时没有换成能折行的胶囊组")
+		t.Fatal("Controls did not switch to wrapping pills when segments no longer fit")
 	}
 	tt.Resize(1200, 400)
 	tt.Frame()
 	tt.Frame()
 	if wrapped() {
-		t.Fatal("放得下时没有换回分段")
+		t.Fatal("Controls did not switch back to segments when there was room")
 	}
 	pilotReports(t, tt)
 }

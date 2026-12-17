@@ -190,7 +190,7 @@ func morphCompareCases() []morphCompareCase {
 // TestMorphCompareWeb 打印桌面端与网页版逐 16ms 的驱动量对照表，只在 SUKIMI_MORPH_COMPARE 设置时运行。
 func TestMorphCompareWeb(t *testing.T) {
 	if os.Getenv("SUKIMI_MORPH_COMPARE") == "" {
-		t.Skip("只在设置 SUKIMI_MORPH_COMPARE 时打印与网页版的对照表")
+		t.Skip("Only prints the comparison with the web app when SUKIMI_MORPH_COMPARE is set")
 	}
 	for _, c := range morphCompareCases() {
 		var b strings.Builder

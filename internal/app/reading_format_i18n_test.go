@@ -21,7 +21,7 @@ func TestReadingEnglishProgressAndByteCounts(t *testing.T) {
 		{"多字节", en.ReaderImageDecodeFailed("PNG", 2, "EOF"), "Could not decode the image (PNG, 2 bytes): EOF"},
 	} {
 		if c.got != c.want {
-			t.Errorf("%s：得到 %q，想要 %q", c.what, c.got, c.want)
+			t.Errorf("%s: got %q, want %q", c.what, c.got, c.want)
 		}
 	}
 }
@@ -35,7 +35,7 @@ func TestGroupSummarySingleLongChapterAcrossSources(t *testing.T) {
 	}}
 	for _, lang := range []string{"zh-Hans", "en"} {
 		if got := groupSummary(locales.In(lang), u, []int{0, 1}, 2); got != name {
-			t.Errorf("%s：去重后只有一话，不应追加其他话数：%q", lang, got)
+			t.Errorf("%s: only one chapter remains after deduplication, so no additional chapter count should be appended: %q", lang, got)
 		}
 	}
 }

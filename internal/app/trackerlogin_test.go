@@ -85,7 +85,7 @@ func freePort(t *testing.T) string {
 func TestTrackerLogin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	callback := "http://127.0.0.1:" + freePort(t) + "/tracker/bangumi"
 	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{
 		{ID: 1, Name: "AniList", AuthURL: "https://anilist.example/oauth/authorize?client_id=1&response_type=token"},
@@ -95,31 +95,31 @@ func TestTrackerLogin(t *testing.T) {
 	}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
-	h.until("网站列表", func() bool { return h.tt.HasText(zh.SettingsTrackingStatus("Kitsu", zh.SettingsTrackingLoggedIn())) })
+	h.until("site list", func() bool { return h.tt.HasText(zh.SettingsTrackingStatus("Kitsu", zh.SettingsTrackingLoggedIn())) })
 	if h.tt.HasText(zh.SettingsTrackingHint()) {
-		t.Fatal("能在桌面端登录时不该再说到网页版登录")
+		t.Fatal("The UI should not direct the user to the web client when desktop sign-in is available")
 	}
 
 	// AniList：打开登录页，贴网页给出的令牌
 	h.click(zh.TrackingLoginTo("AniList"))
-	h.until("登录页交给浏览器", func() bool { return slices.Contains(h.tt.OpenedURLs(), f.trackers[0].AuthURL) })
-	h.until("贴令牌", func() bool { return h.tt.HasText(zh.TrackingLoginPasteHint("AniList")) })
+	h.until("Sign-in page handed to the browser", func() bool { return slices.Contains(h.tt.OpenedURLs(), f.trackers[0].AuthURL) })
+	h.until("paste token", func() bool { return h.tt.HasText(zh.TrackingLoginPasteHint("AniList")) })
 	h.typeInto(zh.TrackingLoginToken("AniList"), "wrong-secret")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("登录未成功", func() bool {
+	h.until("sign-in not successful", func() bool {
 		return h.a.trackerLogin != nil && h.a.trackerLogin.problem != nil && !h.a.trackerLogin.busy
 	})
 	for _, s := range h.tt.Texts() {
 		if strings.Contains(s, "wrong-secret") {
-			t.Fatalf("报错带出了令牌：%q", s)
+			t.Fatalf("Error exposed a token: %q", s)
 		}
 	}
 	if h.a.trackerLogin.token != "" {
-		t.Fatal("令牌发出后应清掉")
+		t.Fatal("The token should be cleared after submission")
 	}
 	h.typeInto(zh.TrackingLoginToken("AniList"), "anilist-token")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("AniList 已登录", func() bool {
+	h.until("AniList signed in", func() bool {
 		return h.a.trackerLogin == nil && h.tt.HasText(zh.SettingsTrackingStatus("AniList", zh.SettingsTrackingLoggedIn()))
 	})
 
@@ -127,11 +127,11 @@ func TestTrackerLogin(t *testing.T) {
 	login := func() string {
 		t.Helper()
 		h.click(zh.TrackingLoginTo("Bangumi"))
-		h.until("等回调", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
+		h.until("callback received", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
 		urls := h.tt.OpenedURLs()
 		u, err := url.Parse(urls[len(urls)-1])
 		if err != nil || u.Host != "bangumi.example" || u.Query().Get("client_id") != "2" || u.Query().Get("state") == "" {
-			t.Fatalf("交给浏览器的登录页 %q", urls[len(urls)-1])
+			t.Fatalf("Unexpected sign-in page handed to the browser: %q", urls[len(urls)-1])
 		}
 		return u.Query().Get("state")
 	}
@@ -147,17 +147,17 @@ func TestTrackerLogin(t *testing.T) {
 	state := login()
 	// 别的网页抢先送来的授权码不带这次的 state：不算数，接着等
 	if code := hit("?code=evil-code"); code != http.StatusBadRequest {
-		t.Fatalf("不带 state 的回调应被拒：%d", code)
+		t.Fatalf("Callback without state should be rejected: %d", code)
 	}
 	h.settle()
 	if h.a.trackerLogin == nil || !h.a.trackerLogin.listening || len(f.received()) != 2 {
-		t.Fatal("不带 state 的回调不该交给服务端")
+		t.Fatal("Callback without state should not be sent to the server")
 	}
 	hit("?code=leaky-code&state=" + state)
-	h.until("授权码失效", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.problem != nil })
+	h.until("authorization code expired", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.problem != nil })
 	for _, s := range h.tt.Texts() {
 		if strings.Contains(s, "leaky-code") {
-			t.Fatalf("报错带出了授权码：%q", s)
+			t.Fatalf("Error exposed the authorization code: %q", s)
 		}
 	}
 	h.click(zh.CommonCancel())
@@ -167,41 +167,41 @@ func TestTrackerLogin(t *testing.T) {
 	h.click(zh.CommonCancel())
 	state = login()
 	if h.a.trackerLogin.problem != nil {
-		t.Fatalf("取消后再登录不该出错：%s", h.a.trackerLogin.problem(zh))
+		t.Fatalf("Signing in again after canceling should not fail: %s", h.a.trackerLogin.problem(zh))
 	}
 	hit("?code=bangumi-code&state=" + state)
-	h.until("Bangumi 已登录", func() bool {
+	h.until("Bangumi signed in", func() bool {
 		return h.a.trackerLogin == nil && h.tt.HasText(zh.SettingsTrackingStatus("Bangumi", zh.SettingsTrackingLoggedIn()))
 	})
 	if got := f.received(); !slices.Contains(got, callback+"?code=bangumi-code&state="+state) {
-		t.Fatalf("回调地址没交给服务端：%q", got)
+		t.Fatalf("The callback address was not sent to the server: %q", got)
 	}
 	if _, err := http.Get(callback + "?code=again&state=" + state); err == nil {
-		t.Fatal("收到回调后应关掉本机监听")
+		t.Fatal("The local listener should close after receiving the callback")
 	}
 
 	// 网站拒绝授权
 	h.click(zh.TrackingLogoutOf("Bangumi"))
-	h.until("Bangumi 已退出", func() bool {
+	h.until("Bangumi signed out", func() bool {
 		return h.tt.HasText(zh.SettingsTrackingStatus("Bangumi", zh.TrackingLoggedOut()))
 	})
 	state = login()
 	hit("?error=access_denied&state=" + state)
-	h.until("说网站未授权", func() bool { return h.tt.HasText(zh.TrackingLoginDenied()) })
+	h.until("Tracker authorization notice", func() bool { return h.tt.HasText(zh.TrackingLoginDenied()) })
 	h.click(zh.CommonCancel())
-	h.until("收起", func() bool { return h.a.trackerLogin == nil })
+	h.until("collapse", func() bool { return h.a.trackerLogin == nil })
 
 	// 服务端没注册应用的，只能贴令牌，不开浏览器
 	opened := len(h.tt.OpenedURLs())
 	h.click(zh.TrackingLoginTo("MangaUpdates"))
-	h.until("只能贴令牌", func() bool { return h.tt.HasText(zh.TrackingLoginNoApp("MangaUpdates")) })
+	h.until("only token input available", func() bool { return h.tt.HasText(zh.TrackingLoginNoApp("MangaUpdates")) })
 	if len(h.tt.OpenedURLs()) != opened {
-		t.Fatal("没有登录页时不该开浏览器")
+		t.Fatal("The browser should not open without a sign-in page")
 	}
 	h.click(zh.CommonCancel())
 
 	h.click(zh.TrackingLogoutOf("Kitsu"))
-	h.until("Kitsu 已退出", func() bool {
+	h.until("Kitsu signed out", func() bool {
 		return h.tt.HasText(zh.SettingsTrackingStatus("Kitsu", zh.TrackingLoggedOut()))
 	})
 }
@@ -216,19 +216,19 @@ func TestTrackerLoginPortBusy(t *testing.T) {
 	port := fmt.Sprint(ln.Addr().(*net.TCPAddr).Port)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{{ID: 2, Name: "Bangumi",
 		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape("http://127.0.0.1:"+port+"/cb")}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
-	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
+	h.until("Tracking services loaded", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
 	h.click(zh.TrackingLoginTo("Bangumi"))
-	h.until("端口被占用", func() bool { return h.tt.HasText(zh.TrackingLoginPortBusy(port)) })
+	h.until("port in use", func() bool { return h.tt.HasText(zh.TrackingLoginPortBusy(port)) })
 	h.typeInto(zh.TrackingLoginToken("Bangumi"), "bgm-token")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("贴令牌登录", func() bool { return slices.Contains(f.received(), "bgm-token") && h.a.trackerLogin == nil })
+	h.until("sign in with a token", func() bool { return slices.Contains(f.received(), "bgm-token") && h.a.trackerLogin == nil })
 	if h.tt.HasText(zh.TrackingLoginPortBusy(port)) {
-		t.Fatal("登录后应收起")
+		t.Fatal("The sheet should close after signing in")
 	}
 }
 
@@ -236,23 +236,23 @@ func TestTrackerLoginPortBusy(t *testing.T) {
 func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	f := &fakeTrackerLogins{Conn: h.a.conn, hold: make(chan struct{}),
 		trackers: []backend.Tracker{{ID: 3, Name: "MangaUpdates"}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
-	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("MangaUpdates")) })
+	h.until("Tracking services loaded", func() bool { return h.tt.HasText(zh.TrackingLoginTo("MangaUpdates")) })
 	h.click(zh.TrackingLoginTo("MangaUpdates"))
 	h.typeInto(zh.TrackingLoginToken("MangaUpdates"), "slow-token")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("发出", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.busy })
+	h.until("request sent", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.busy })
 	l := h.a.trackerLogin
 	h.a.closeTrackerLogin()
 	if l.ctx.Err() == nil {
-		t.Fatal("收起应取消这次登录的请求")
+		t.Fatal("Closing the sheet should cancel this sign-in request")
 	}
 	close(f.hold)
-	h.until("重读后显示已登录", func() bool {
+	h.until("Sign-in shown after reload", func() bool {
 		return h.tt.HasText(zh.SettingsTrackingStatus("MangaUpdates", zh.SettingsTrackingLoggedIn()))
 	})
 }
@@ -261,25 +261,25 @@ func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 func TestTrackerLoginTokenWhileWaiting(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	callback := "http://127.0.0.1:" + freePort(t) + "/cb"
 	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{{ID: 2, Name: "Bangumi",
 		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape(callback)}}}
 	h.a.conn, h.a.tracking = f, nil
 	h.openSettings(zh.SettingsTabTracking())
-	h.until("追踪网站载入", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
+	h.until("Tracking services loaded", func() bool { return h.tt.HasText(zh.TrackingLoginTo("Bangumi")) })
 	h.click(zh.TrackingLoginTo("Bangumi"))
-	h.until("等回调", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
+	h.until("callback received", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
 	urls := h.tt.OpenedURLs()
 	u, _ := url.Parse(urls[len(urls)-1])
 	state := u.Query().Get("state")
 	h.typeInto(zh.TrackingLoginToken("Bangumi"), "bgm-token")
 	h.tt.Key(0, ui.KeyEnter)
 	if _, err := http.Get(callback + "?code=late&state=" + state); err == nil {
-		t.Fatal("改贴令牌后应关掉本机监听")
+		t.Fatal("Switching to direct token entry should close the local listener")
 	}
-	h.until("贴令牌登录", func() bool { return h.a.trackerLogin == nil })
+	h.until("sign in with a token", func() bool { return h.a.trackerLogin == nil })
 	if got := f.received(); !slices.Equal(got, []string{"bgm-token"}) {
-		t.Fatalf("交给服务端的 %q", got)
+		t.Fatalf("Unexpected value sent to the server: %q", got)
 	}
 }

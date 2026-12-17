@@ -14,11 +14,11 @@ func TestEnglishCatalogIsComplete(t *testing.T) {
 	source := catalogEntries(t, "zh-Hans")
 	english := catalogEntries(t, "en")
 	if !slices.Equal(slices.Sorted(maps.Keys(source)), slices.Sorted(maps.Keys(english))) {
-		t.Fatal("简体中文和英文词典需要包含同一组消息")
+		t.Fatal("Simplified Chinese and English catalogs must contain the same set of messages")
 	}
 	for key, zh := range source {
 		if !maps.Equal(argNames(t, zh), argNames(t, english[key])) {
-			t.Errorf("%s 的中英占位符不一致", key)
+			t.Errorf("Simplified Chinese and English placeholders differ for %s", key)
 		}
 	}
 }
@@ -40,7 +40,7 @@ func catalogEntries(t *testing.T, tag string) map[string]string {
 		}
 		var message string
 		if err := json.Unmarshal(value, &message); err != nil || strings.TrimSpace(message) == "" {
-			t.Fatalf("%s 的 %s 文案无效", tag, key)
+			t.Fatalf("%s has invalid text for %s", tag, key)
 		}
 		messages[key] = message
 	}
@@ -64,7 +64,7 @@ func argNames(t *testing.T, text string) map[string]bool {
 func TestCatalogLanguageFallback(t *testing.T) {
 	for _, tag := range []string{"en-XA", "ar-XB"} {
 		if lang := In(tag).CatalogLanguage(); lang != Catalog.Source() {
-			t.Errorf("伪语言 %q 应使用源目录，实际 %q", tag, lang)
+			t.Errorf("Pseudo-locale %q should use the source catalog; got %q", tag, lang)
 		}
 	}
 	for tag, want := range map[string]string{
@@ -73,7 +73,7 @@ func TestCatalogLanguageFallback(t *testing.T) {
 		"qaa-QM": "书库",
 	} {
 		if got := In(tag).NavLibrary(); got != want {
-			t.Errorf("%q 书库导航为 %q，预期 %q", tag, got, want)
+			t.Errorf("Library navigation label in %q is %q, want %q", tag, got, want)
 		}
 	}
 }

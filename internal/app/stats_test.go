@@ -42,53 +42,53 @@ func TestShikiStatsPage(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.click(zh.NavStats())
-	h.until("统计页", func() bool { return h.readStatsLoaded() && h.tt.HasText(zh.StatsTitle()) })
+	h.until("Statistics page", func() bool { return h.readStatsLoaded() && h.tt.HasText(zh.StatsTitle()) })
 	p := h.a.stats
 	if p.err != nil || !p.timed {
-		t.Fatalf("统计 err=%v timed=%v", p.err, p.timed)
+		t.Fatalf("Stats: err=%v timed=%v", p.err, p.timed)
 	}
 	for _, want := range []string{zh.StatsThisWeek(), zh.StatsTop(), zh.StatsTopByWork(), zh.StatsMetricTime(), zh.StatsDurationM(20)} {
 		if !h.tt.HasText(want) {
-			t.Errorf("统计页没有 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("Stats page is missing %q; visible text %q", want, h.tt.Texts())
 		}
 	}
 	if top := p.slice().top; len(top) != 1 || top[0].m.title != "星海" || top[0].duration != 20*time.Minute {
-		t.Fatalf("排行 %+v", top)
+		t.Fatalf("Rankings: %+v", top)
 	}
 	if h.tt.HasText(zh.StatsUntimedServer()) {
-		t.Error("记了时长的服务端不该说没有时长")
+		t.Error("Server with recorded reading durations should not be reported as lacking durations")
 	}
 	act(func() { p.list.jump(1, style.End) })()
 	h.tt.Frame()
 	h.click("星海 " + zh.StatsDurationM(20))
-	h.until("作品详情", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
+	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
 }
 
 // 没有阅读会话的服务端：按历史数读完的话数，时长写不出来，排行按话数。
 func TestStatsPageFromHistory(t *testing.T) {
 	h, now := statsHarness(t)
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	act(func() { h.a.goTo(sectionStats) })()
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	p := h.a.stats
 	if p.err != nil || p.timed {
-		t.Fatalf("统计 err=%v timed=%v", p.err, p.timed)
+		t.Fatalf("Stats: err=%v timed=%v", p.err, p.timed)
 	}
 	for _, want := range []string{zh.StatsUntimedServer(), zh.StatsTopByChapters(), zh.StatsTrendDays()} {
 		if !h.tt.HasText(want) {
-			t.Errorf("统计页没有 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("Stats page is missing %q; visible text %q", want, h.tt.Texts())
 		}
 	}
 	if slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
-		t.Errorf("没有时长时不该能按时长画；界面文字 %q", h.tt.Texts())
+		t.Errorf("Stats should not be plotted by duration when no duration data is available; visible text %q", h.tt.Texts())
 	}
 	// 固定在周三：本周读了作品 1 的两话、作品 2 的一话，周日那话算上周
 	top := p.slice().top
 	if len(top) != 2 || top[0].chapters != 2 || top[1].chapters != 1 {
-		t.Fatalf("本周排行 %+v", top)
+		t.Fatalf("This week's rankings: %+v", top)
 	}
 	// 书库外的作品也带着图源，按图源设的 NSFW 才遮得住封面
 	act(func() {
@@ -97,32 +97,32 @@ func TestStatsPageFromHistory(t *testing.T) {
 		sl := &statsSlice{}
 		h.a.rankReads(stray, sl, p.period)
 		if len(sl.top) != 1 || sl.top[0].m.source != "77" {
-			t.Errorf("书库外的排行 %+v", sl.top)
+			t.Errorf("Rankings for titles outside the library: %+v", sl.top)
 		}
 	})()
 	if s := p.book.Summarize(p.period.Start, p.period.End); s.Chapters != 3 || s.ReadDays != 3 {
-		t.Fatalf("本周 %+v（今天 %v）", s, now)
+		t.Fatalf("This week %+v (today %v)", s, now)
 	}
 	// 没有时长时作品列表按话数排，也认不出重读
-	h.until("作品表", func() bool { return p.log != nil && p.log.log != nil })
+	h.until("manga table", func() bool { return p.log != nil && p.log.log != nil })
 	if rows := h.a.statsWorks(p); len(rows) != 2 || rows[0].chapters+rows[1].chapters != 3 || rows[0].duration != 0 || rows[0].rereads != 0 {
-		t.Fatalf("本周作品 %+v", rows)
+		t.Fatalf("This week's titles: %+v", rows)
 	}
 	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
 	h.tt.Frame()
 	if p.works.sort != statsByChapters || slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
-		t.Errorf("没有时长的作品列表 sort=%d；界面文字 %q", p.works.sort, h.tt.Texts())
+		t.Errorf("Title list without durations: sort=%d; visible text %q", p.works.sort, h.tt.Texts())
 	}
 	act(h.a.closeStatsWorks)()
 	act(func() { h.a.stepStats(p, -1) })()
-	h.until("上周", h.readStatsLoaded)
+	h.until("last week", h.readStatsLoaded)
 	if top := p.slice().top; len(top) != 1 || top[0].chapters != 1 {
-		t.Fatalf("上周排行 %+v", top)
+		t.Fatalf("Last week's rankings: %+v", top)
 	}
 	act(func() { h.a.setStatsRange(p, 3) })() // 全部
-	h.until("全部", h.readStatsLoaded)
+	h.until("All", h.readStatsLoaded)
 	if !h.tt.HasText(zh.StatsMonthCells()) {
-		t.Errorf("全部没有月格说明；界面文字 %q", h.tt.Texts())
+		t.Errorf("All Time is missing the monthly cell explanation; visible text %q", h.tt.Texts())
 	}
 	// 重取后全部时间的起止按记录和今天重算，不沿用上次的
 	want := p.period
@@ -130,9 +130,9 @@ func TestStatsPageFromHistory(t *testing.T) {
 		p.period.Start, p.period.End = want.End, want.End.AddDate(1, 0, 0)
 		h.a.loadStatsBook(p)
 	})()
-	h.until("重取", h.readStatsLoaded)
+	h.until("refetch", h.readStatsLoaded)
 	if !p.period.Start.Equal(want.Start) || !p.period.End.Equal(want.End) {
-		t.Errorf("重取后全部时间 %v–%v，想要 %v–%v", p.period.Start, p.period.End, want.Start, want.End)
+		t.Errorf("All Time range after refetch: %v to %v, want %v to %v", p.period.Start, p.period.End, want.Start, want.End)
 	}
 }
 
@@ -145,13 +145,13 @@ func TestStatsTicksFollowRange(t *testing.T) {
 			got, ok := rsTick(zh, readstats.All, b, i, years)
 			// 多于十年时隔着标
 			if want := zh.StatsYearTick(2020 + i); got != want || ok != (years <= 10 || i%2 == 0 || i == years-1) {
-				t.Errorf("%d 年里第 %d 根：%q %v，想要 %q", years, i, got, ok, want)
+				t.Errorf("Year %d, bar %d: %q %v, want %q", years, i, got, ok, want)
 			}
 		}
 	}
 	feb := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	if got, _ := rsTick(zh, readstats.Year, readstats.Bucket{Start: feb, End: feb.AddDate(0, 1, 0)}, 1, 12); got != zh.HomeMonthShort(2) {
-		t.Errorf("年里的二月标成 %q", got)
+		t.Errorf("February is labeled %q in the yearly view", got)
 	}
 }
 
@@ -181,29 +181,29 @@ func TestShikiStatsWorks(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.click(zh.NavStats())
 	p := h.a.stats
-	h.until("作品表", func() bool { return h.readStatsLoaded() && p.log != nil && p.log.log != nil })
+	h.until("manga table", func() bool { return h.readStatsLoaded() && p.log != nil && p.log.log != nil })
 	rows := h.a.statsWorks(p)
 	if len(rows) != 1 || rows[0].chapters != 3 || rows[0].rereads != 1 || rows[0].duration != 15*time.Minute || rows[0].m.title != "星海" {
-		t.Fatalf("作品表 %+v", rows)
+		t.Fatalf("Works table: %+v", rows)
 	}
 	act(func() { p.list.jump(1, style.End) })()
 	h.tt.Frame()
 	for _, want := range []string{zh.StatsDone(), zh.StatsDoneNew(2), zh.StatsDoneReread(1), zh.StatsDoneShare(33), zh.StatsGroupNone()} {
 		if !h.tt.HasText(want) {
-			t.Errorf("统计页没有 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("Stats page is missing %q; visible text %q", want, h.tt.Texts())
 		}
 	}
 	h.click(zh.StatsWorksAll(1))
-	h.until("作品列表", func() bool { return p.works != nil && h.tt.HasText(zh.StatsWorks()) })
+	h.until("manga list", func() bool { return p.works != nil && h.tt.HasText(zh.StatsWorks()) })
 	if p.works.sort != statsByTime || p.works.filter != statsShowAll {
-		t.Errorf("作品列表默认 sort=%d filter=%d", p.works.sort, p.works.filter)
+		t.Errorf("Default work list state: sort=%d filter=%d", p.works.sort, p.works.filter)
 	}
 	for _, want := range []string{zh.StatsWorksSummaryTimed(1, zh.StatsDurationM(15), 3), zh.StatsFilterReread(), zh.StatsMetricTime()} {
 		if !h.tt.HasText(want) {
-			t.Errorf("作品列表没有 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("Work list is missing %q; visible text %q", want, h.tt.Texts())
 		}
 	}
 	act(func() {
@@ -212,17 +212,17 @@ func TestShikiStatsWorks(t *testing.T) {
 	})()
 	h.tt.Frame()
 	if len(h.a.rsWorksShown(p)) != 0 || !h.tt.HasText(zh.StatsWorksFilterEmpty()) {
-		t.Errorf("读完全本不该有作品；界面文字 %q", h.tt.Texts())
+		t.Errorf("No titles should match the finished-entire-series filter; visible text %q", h.tt.Texts())
 	}
 	if h.tt.HasText("点一行打开作品详情") || h.tt.HasText(zh.StatsWorksFootMerged()) {
-		t.Errorf("筛选后没有作品，不应显示行操作或来源合并说明；界面文字 %q", h.tt.Texts())
+		t.Errorf("Empty filtered list should show neither row actions nor the merged-sources note; visible text %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到统计页", func() bool { return p.works == nil && h.tt.HasText(zh.StatsTitle()) })
+	h.until("return to Statistics", func() bool { return p.works == nil && h.tt.HasText(zh.StatsTitle()) })
 	h.click(zh.StatsWorksAll(1))
-	h.until("作品列表", func() bool { return p.works != nil })
+	h.until("manga list", func() bool { return p.works != nil })
 	h.click("星海 " + zh.StatsDurationM(15) + " " + zh.HomeChapters(3))
-	h.until("作品详情", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
+	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
 }
 
 // 服务端还没有个人分组时，会话按书库作品卡归到作品，与按作品的排行对得上；
@@ -234,19 +234,19 @@ func TestStatsWorksGroupByShelf(t *testing.T) {
 	card := &manga{id: 2, title: "星海", work: &shelfWork{Work: backend.Work{ID: 9, PrimaryMangaID: 2, MangaIDs: []int{1, 2}}}}
 	a.shelfWorks = map[int]*manga{1: card, 2: card}
 	if k := a.statsWorkKey(1); k != 9 {
-		t.Fatalf("分组里的条目归到 %d", k)
+		t.Fatalf("Grouped entry was assigned to %d", k)
 	}
 	if k := a.statsWorkKey(3); k != -3 {
-		t.Fatalf("没分组的条目归到 %d", k)
+		t.Fatalf("Ungrouped entry was assigned to %d", k)
 	}
 	if k := a.statsRankKey(statsRank{m: &manga{id: 1}}); k != 9 {
-		t.Fatalf("按来源的排行归到 %d", k)
+		t.Fatalf("Ranking by source assigned the entry to %d", k)
 	}
 	if k := a.statsRankKey(statsRank{m: &manga{id: 3}, workID: 9}); k != 9 {
-		t.Fatalf("按作品的排行归到 %d", k)
+		t.Fatalf("Ranking by work assigned the entry to %d", k)
 	}
 	if got := a.statsWorkMembers([]int{1}); !slices.Equal(got, []int{1, 2}) {
-		t.Fatalf("作品成员 %v", got)
+		t.Fatalf("Work members: %v", got)
 	}
 	now := a.now
 	day := readstats.Midnight(now, now.Location())
@@ -260,10 +260,10 @@ func TestStatsWorksGroupByShelf(t *testing.T) {
 	p.slices = map[statsSpan]*statsSlice{k: {loaded: true, all: []statsRank{{m: card, workID: 9, duration: 20 * time.Minute}}}}
 	rows := a.statsWorksOf(p)
 	if len(rows) != 1 {
-		t.Fatalf("两个来源该合成一行：%+v", rows)
+		t.Fatalf("The two sources should combine into one row: %+v", rows)
 	}
 	if r := rows[0]; r.key != 9 || r.duration != 20*time.Minute || r.chapters != 2 || r.lib != in || r.state != statsDone {
-		t.Fatalf("合成的一行 %+v", r)
+		t.Fatalf("Combined row: %+v", r)
 	}
 }
 
@@ -309,27 +309,27 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("月下小径") })
+	h.until("library", func() bool { return h.tt.HasText("月下小径") })
 	h.click(zh.NavStats())
 	p := h.a.stats
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	act(func() { h.a.setStatsRange(p, readstats.All) })()
-	h.until("补齐", func() bool {
+	h.until("missing entries filled in", func() bool {
 		sl := p.slice()
 		return h.readStatsLoaded() && p.log != nil && p.log.log != nil && sl.filled
 	})
 	if n := len(p.slice().all); n != 1 {
-		t.Fatalf("排行该只有 1 部：%d", n)
+		t.Fatalf("Ranking should contain only one title; got %d", n)
 	}
 	got := map[string]time.Duration{}
 	for _, w := range h.a.statsWorks(p) {
 		got[w.m.title] = w.duration
 	}
 	if got["星海"] != 20*time.Minute || got["月下小径"] != 7*time.Minute {
-		t.Fatalf("作品时长 %v", got)
+		t.Fatalf("Work reading durations: %v", got)
 	}
 	if sl := p.slice(); sl.per != p.period {
-		t.Fatalf("排行记的段 %v，页面的段 %v", sl.per, p.period)
+		t.Fatalf("Ranking range %v, page range %v", sl.per, p.period)
 	}
 	// 补时长的时候阅读记录刷新了：旧的一趟作废，得按新记录重新补上
 	act(func() {
@@ -338,9 +338,9 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 		h.a.fillStatsSlice(p, sl)
 		sl.fillGen++
 	})()
-	h.until("重补", func() bool { return p.slice().filled })
+	h.until("fill in again", func() bool { return p.slice().filled })
 	if p.slice().filling || p.slice().more == nil {
-		t.Fatalf("重补没有完成：filling=%v more=%v", p.slice().filling, p.slice().more)
+		t.Fatalf("Refill did not complete: filling=%v more=%v", p.slice().filling, p.slice().more)
 	}
 }
 
@@ -365,36 +365,36 @@ func TestShikiStatsWithoutDurations(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("月下小径") })
+	h.until("library", func() bool { return h.tt.HasText("月下小径") })
 	h.click(zh.NavStats())
 	p := h.a.stats
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	if !p.timed {
-		t.Fatal("接着 Shiki 时应按时长统计")
+		t.Fatal("Statistics should use duration when connected to Shiki")
 	}
 	if p.rsMetric() != 1 {
-		t.Errorf("一点时长都没有时趋势该默认按话数，现在 %d", p.rsMetric())
+		t.Errorf("Trend should default to chapter count when no durations are recorded; got %d", p.rsMetric())
 	}
 	act(func() { h.a.setStatsRange(p, readstats.All) })()
-	h.until("读得最多按话数", func() bool {
+	h.until("Most Read ranked by chapter count", func() bool {
 		return h.readStatsLoaded() && h.tt.HasText(zh.StatsTopByChapters()) && h.tt.HasText(zh.HomeChapters(3))
 	})
 	top, by := h.a.rsTop(p, p.slice())
 	if by != rsTopByChapters || len(top) != 2 || top[0].m.title != "星海" || top[0].chapters != 3 {
-		t.Fatalf("读得最多 %v %+v", by, top)
+		t.Fatalf("Most Read: %v %+v", by, top)
 	}
 	act(func() { h.a.openStatsWorks(p, statsShowAll) })()
-	h.until("作品页", func() bool { return h.tt.HasText(zh.StatsWorks()) })
+	h.until("manga page", func() bool { return h.tt.HasText(zh.StatsWorks()) })
 	if p.works.sort != statsByTime {
-		t.Fatalf("排序 %d", p.works.sort)
+		t.Fatalf("Sort order: %d", p.works.sort)
 	}
 	shown := h.a.rsWorksShown(p)
 	if fr := rsWorkFracs(shown, true); len(fr) != 2 || fr[0] != 1 || fr[1] <= 0 || fr[1] >= 1 {
-		t.Errorf("没有时长时占比条该按话数：%v", fr)
+		t.Errorf("Share bar should use chapter counts when no durations are available: %v", fr)
 	}
 	act(func() { h.a.setStatsMetric(p, 0) })()
 	if !p.picked || p.rsMetric() != 0 {
-		t.Error("自己选的指标该留着")
+		t.Error("A manually selected metric should be preserved")
 	}
 }
 
@@ -410,19 +410,19 @@ func TestStatsRankRecent(t *testing.T) {
 	sl := &statsSlice{}
 	a.rankReads(p, sl, readstats.Period{Start: time.Unix(0, 0), End: time.Unix(1000, 0)})
 	if !sl.recent || len(sl.top) != 2 || sl.top[0].m.title != "乙" || sl.top[1].last.Unix() != 200 {
-		t.Fatalf("按最近读 %+v", sl.top)
+		t.Fatalf("Most recent reads: %+v", sl.top)
 	}
 	top, by := a.rsTop(p, sl)
 	if by != rsTopByRecent || len(top) != 2 {
-		t.Fatalf("排法 %v %+v", by, top)
+		t.Fatalf("Sort result: %v %+v", by, top)
 	}
 	ws := []statsWork{{key: 1, m: &manga{title: "甲"}, last: time.Unix(5, 0)}, {key: 2, m: &manga{title: "乙"}, last: time.Unix(9, 0)}, {key: 3, m: &manga{title: "丙"}}}
 	if top, by := rsTopFromWorks(ws); by != rsTopByRecent || len(top) != 2 || top[0].m.title != "乙" {
-		t.Fatalf("作品表兜底 %v %+v", by, top)
+		t.Fatalf("Work table fallback: %v %+v", by, top)
 	}
 	ws[0].chapters = 2
 	if top, by := rsTopFromWorks(ws); by != rsTopByChapters || len(top) != 1 || top[0].m.title != "甲" {
-		t.Fatalf("作品表按话数 %v %+v", by, top)
+		t.Fatalf("Work table by chapter count: %v %+v", by, top)
 	}
 }
 
@@ -440,7 +440,7 @@ func TestStatsCalHitBetweenCells(t *testing.T) {
 	}{{5, 5, 0}, {11.5, 5, 1}, {10.4, 5, 0}, {5, 30, 2}, {5, 20, 0}, {200, 200, -1}}
 	for _, c := range cases {
 		if got := rsCalHit(els, c.x, c.y); got != c.want {
-			t.Errorf("(%v,%v) 落在 %d，该是 %d", c.x, c.y, got, c.want)
+			t.Errorf("(%v,%v) hit cell %d, want %d", c.x, c.y, got, c.want)
 		}
 	}
 }
@@ -457,7 +457,7 @@ func TestStatsWorksMoveContinues(t *testing.T) {
 		before[k] = wp.pos(k, i, mid)
 	}
 	if p := before[3]; p.o <= 0 || p.o >= 1 {
-		t.Fatalf("新出现的一行该在淡入途中：%+v", p)
+		t.Fatalf("The new row should be midway through its fade-in: %+v", p)
 	}
 	// 这时再换：记下滑到一半的样子
 	from := map[int64]rsWorkPos{}
@@ -468,11 +468,11 @@ func TestStatsWorksMoveContinues(t *testing.T) {
 	// 第二次换后 3、1、2
 	for i, k := range []int64{3, 1, 2} {
 		if got := wp.pos(k, i, mid); !rsNear(got.y, before[k].y) || !rsNear(got.o, before[k].o) {
-			t.Errorf("%d 号从 %+v 跳到 %+v", k, before[k], got)
+			t.Errorf("Item %d jumped from %+v to %+v", k, before[k], got)
 		}
 	}
 	if got := wp.pos(3, 0, mid.Add(rsWorkMove)); got.y != 0 || got.o != 1 {
-		t.Errorf("滑完该落在第一行：%+v", got)
+		t.Errorf("The row should settle in first place: %+v", got)
 	}
 }
 
@@ -488,7 +488,7 @@ func TestStatsRecentIncludesUnfinished(t *testing.T) {
 	})
 	top, by := a.rsTop(p, &statsSlice{loaded: true})
 	if by != rsTopByRecent || len(top) != 2 || top[0].m.title != "乙" || top[1].m.title != "甲" || top[1].last.Unix() != 200 {
-		t.Fatalf("只读到哪的历史 %v %+v", by, top)
+		t.Fatalf("Partially read entries in history: %v %+v", by, top)
 	}
 }
 
@@ -501,7 +501,7 @@ func TestStatsCalLayerKeepsBothCopies(t *testing.T) {
 	}
 	L := rsCalLayerFrom(els)
 	if len(L.keys) != 3 || L.els["d1"].x != 10 {
-		t.Fatalf("层 %v", L.keys)
+		t.Fatalf("Calendar layers: %v", L.keys)
 	}
 	B := &rsCalLayer{els: map[string]rsCalEl{}}
 	B.put("d1", rsCalEl{x: 50, o: 1})
@@ -514,11 +514,11 @@ func TestStatsCalLayerKeepsBothCopies(t *testing.T) {
 		}
 	}
 	if len(xs) != 3 || !slices.Contains(xs, 210) {
-		t.Fatalf("打断那一刻该和原来一样：%v", xs)
+		t.Fatalf("Layers should match the previous frame at the instant of interruption: %v", xs)
 	}
 	for _, e := range rsCalMix(L, B, 1) {
 		if e.x == 210 && e.o != 0 {
-			t.Fatalf("多出的一份该淡出：%+v", e)
+			t.Fatalf("The extra copy should fade out: %+v", e)
 		}
 	}
 }
@@ -528,9 +528,9 @@ func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 2, 5, 3
 	h.fake.Now = testerNow(h.tt)
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 2 })
+	h.until("library", func() bool { return len(h.a.mangas) == 2 })
 	h.click(zh.NavStats())
-	h.until("统计页", h.readStatsLoaded)
+	h.until("Statistics page", h.readStatsLoaded)
 	if h.a.stats.timed {
 		t.Fatal("expected untimed server")
 	}
@@ -539,9 +539,9 @@ func TestStatsUntimedCollapsesPlaceholders(t *testing.T) {
 	}
 	p := h.a.stats
 	act(func() { h.a.setStatsRange(p, readstats.All) })()
-	h.until("全部统计", h.readStatsLoaded)
+	h.until("all stats", h.readStatsLoaded)
 	first := p.book.First()
-	h.until("统计起始月份", func() bool { return h.tt.HasText(zh.StatsSince(first.Year(), int(first.Month()))) })
+	h.until("first month in statistics", func() bool { return h.tt.HasText(zh.StatsSince(first.Year(), int(first.Month()))) })
 	for _, hidden := range []string{zh.StatsFigDuration(), zh.StatsFigPages(), zh.StatsFigSpeed()} {
 		if h.tt.HasText(hidden) {
 			t.Errorf("untimed stats overview should collapse placeholder column %q", hidden)

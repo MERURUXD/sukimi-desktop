@@ -70,7 +70,7 @@ func TestPlanChapters(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := PlanChapters(tt.from, tt.to)
 			if !slices.Equal(got.Read, tt.want.Read) || !slices.Equal(got.Bookmarked, tt.want.Bookmarked) || got.Matched != tt.want.Matched {
-				t.Fatalf("迁移计划 = %+v，预期 %+v", got, tt.want)
+				t.Fatalf("migration plan: got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

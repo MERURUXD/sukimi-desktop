@@ -32,25 +32,25 @@ func TestLogWorks(t *testing.T) {
 	from, to := day(7, 0), day(14, 0)
 	got := l.Works(from, to, keyOf)
 	if len(got) != 3 {
-		t.Fatalf("作品 %+v", got)
+		t.Fatalf("Unexpected works: %+v", got)
 	}
 	w1, w3, w4 := got[0], got[1], got[2]
 	if w1.Key != 1 || w1.Chapters != 3 || w1.Rereads != 1 || w1.Duration != 22*time.Minute || !w1.Last.Equal(day(12, 23)) {
-		t.Errorf("作品 1 %+v", w1)
+		t.Errorf("Unexpected work 1: %+v", w1)
 	}
 	if len(w1.Mangas) != 2 || w1.Mangas[0] != 2 || w1.Mangas[1] != 1 || !w1.New(from, to) {
-		t.Errorf("作品 1 的来源 %v，新开始 %v", w1.Mangas, w1.New(from, to))
+		t.Errorf("Work 1: unexpected sources %v or new starts %v", w1.Mangas, w1.New(from, to))
 	}
 	if w3.Key != 3 || w3.Chapters != 0 || w3.Duration != 3*time.Minute || w3.New(from, to) {
-		t.Errorf("作品 3 %+v", w3)
+		t.Errorf("Unexpected work 3: %+v", w3)
 	}
 	if w4.Key != 4 || w4.Chapters != 1 || w4.Duration != 0 || w4.Timed {
-		t.Errorf("作品 4 %+v", w4)
+		t.Errorf("Unexpected work 4: %+v", w4)
 	}
 	// 只看 12 号：重读的那话仍是重读，作品 1 不算新开始
 	got = l.Works(day(12, 0), day(13, 0), keyOf)
 	if len(got) != 1 || got[0].Chapters != 2 || got[0].Rereads != 1 || got[0].New(day(12, 0), day(13, 0)) {
-		t.Errorf("12 号 %+v", got)
+		t.Errorf("Unexpected entry 12: %+v", got)
 	}
 }
 
@@ -63,6 +63,6 @@ func TestLogRereadByCompletion(t *testing.T) {
 		{Manga: 1, Chapter: 7, Start: at(2), Completed: at(3)},
 	}, nil, loc)
 	if !l.rereads[0] || l.rereads[1] {
-		t.Errorf("重读 %v", l.rereads)
+		t.Errorf("Unexpected reread result: %v", l.rereads)
 	}
 }

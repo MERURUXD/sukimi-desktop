@@ -39,8 +39,8 @@ func unreadOf(h *harness, id int) int {
 func TestLibrarySnapShownUntilFreshArrives(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 	titles := shownTitles(h)
 	oldUnread := unreadOf(h, 1)
 
@@ -51,31 +51,31 @@ func TestLibrarySnapShownUntilFreshArrives(t *testing.T) {
 	release := h.fake.Hold("Library")
 	defer release()
 	h.a.connect()
-	h.until("先显示快照", func() bool { return h.a.libraryStale && len(h.a.visible) == 3 })
+	h.until("snapshot displayed first", func() bool { return h.a.libraryStale && len(h.a.visible) == 3 })
 	if got := shownTitles(h); !slices.Equal(got, titles) {
-		t.Fatalf("快照里的书库是 %q，上次是 %q", got, titles)
+		t.Fatalf("Snapshot library = %q, previous library = %q", got, titles)
 	}
 	if unreadOf(h, 1) != oldUnread {
-		t.Fatal("快照期间未读数不是上次的")
+		t.Fatal("Snapshot did not retain the previous unread count")
 	}
 	if !h.a.busy {
-		t.Fatal("快照期间应仍在载入，离开提醒等最新书库再算")
+		t.Fatal("Snapshot should still be loading, with the leave warning deferred until the current library arrives")
 	}
-	h.until("快照的封面", h.coversLoaded)
+	h.until("snapshot covers", h.coversLoaded)
 
 	h.a.markLibrary([]int{1}, true)
-	h.until("挡下的提示", func() bool { return h.tt.HasText(zh.LibraryStillRefreshing()) })
+	h.until("blocked-action notice", func() bool { return h.tt.HasText(zh.LibraryStillRefreshing()) })
 	if h.a.libraryWriting || h.fake.Requests("LibraryChapterStates") != 0 || h.fake.Requests("MarkChapters") != 0 {
-		t.Fatal("快照期间不该改书库")
+		t.Fatal("Library should not change while the snapshot is shown")
 	}
 
 	release()
-	h.until("换成最新的", func() bool { return !h.a.libraryStale && !h.a.busy && len(h.a.visible) == 4 })
+	h.until("latest version shown", func() bool { return !h.a.libraryStale && !h.a.busy && len(h.a.visible) == 4 })
 	if unreadOf(h, 1) != oldUnread+5 {
-		t.Fatalf("最新书库的未读数是 %d，应为 %d", unreadOf(h, 1), oldUnread+5)
+		t.Fatalf("Current library unread count = %d, want %d", unreadOf(h, 1), oldUnread+5)
 	}
 	if !h.a.startLibraryAction() {
-		t.Fatal("最新书库到了以后仍不让改书库")
+		t.Fatal("Library changes remained blocked after the latest library arrived")
 	}
 	h.a.endLibraryWrite()
 }
@@ -83,36 +83,36 @@ func TestLibrarySnapShownUntilFreshArrives(t *testing.T) {
 func TestLibrarySnapStaysWhenRefreshFails(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
 	// 失败和读快照谁先到都有可能：失败先到时快照照样补上
-	h.until("刷新失败且显示快照", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.libraryStale })
+	h.until("failed refresh with snapshot still visible", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.libraryStale })
 	if len(h.a.visible) != 3 {
-		t.Fatalf("刷新失败时应留着快照：stale=%t 显示 %d 部", h.a.libraryStale, len(h.a.visible))
+		t.Fatalf("Refresh failure should retain the snapshot: stale=%t, %d works displayed", h.a.libraryStale, len(h.a.visible))
 	}
 	h.settle()
 	if !h.tt.HasText(h.a.libraryErr(h.a.messages())) {
-		t.Fatal("刷新失败没在书库标题下说")
+		t.Fatal("Refresh failure was not shown below the Library heading")
 	}
 	h.fake.SetFailOperation("Library", false)
 	h.a.loadLibrary()
-	h.until("重试成功", func() bool { return !h.a.libraryStale && h.a.libraryErr == nil && !h.a.busy })
+	h.until("retry success", func() bool { return !h.a.libraryStale && h.a.libraryErr == nil && !h.a.busy })
 }
 
 func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	h := snapHarness(t, "UI_LOGIN")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.settle()
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 
 	act(func() { h.a.signOut() })()
 	if h.snapSaved() {
-		t.Fatal("退出登录后快照还在")
+		t.Fatal("Snapshot remained after signing out")
 	}
 
 	// 上一个账号留下的快照：重新登录（可能是另一个人）时不显示，并且删掉
@@ -121,17 +121,17 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 		h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.owner(), snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
 	})()
 	if !h.snapSaved() {
-		t.Fatal("没能造出旧快照")
+		t.Fatal("Could not create an old snapshot for the test")
 	}
 	release := h.fake.Hold("Library")
 	defer release()
 	h.settle()
 	act(func() { h.a.username = "" })() // 退出登录后用户名还留在框里
 	h.login(apitest.Password)
-	h.until("进主界面", func() bool { return h.a.screen == screenMain })
+	h.until("main window", func() bool { return h.a.screen == screenMain })
 	h.settle()
 	if h.snapSaved() || h.a.libraryStale || len(h.a.mangas) != 0 {
-		t.Fatalf("登录后用了旧快照：快照在 %t，stale=%t，书库 %d 部", h.snapSaved(), h.a.libraryStale, len(h.a.mangas))
+		t.Fatalf("Login used an old snapshot: snapshot present=%t, stale=%t, library size=%d works", h.snapSaved(), h.a.libraryStale, len(h.a.mangas))
 	}
 }
 
@@ -142,18 +142,18 @@ func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 	lib := backend.Library{Manga: []backend.Manga{}}
 	s.Save(s.Ticket(), librarySnapName, suwayomiAccount("http://a.test"), version, &lib)
 	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Suwayomi); ok {
-		t.Fatal("没有分类列表的快照被用了")
+		t.Fatal("Snapshot without a category list was used")
 	}
 	lib.Categories = []backend.Category{}
 	s.Save(s.Ticket(), librarySnapName, suwayomiAccount("http://a.test"), version, &lib)
 	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Suwayomi); !ok {
-		t.Fatal("完整的快照读不到")
+		t.Fatal("Could not read the complete snapshot")
 	}
 	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Shiki); ok {
-		t.Fatal("另一种后端的快照被用了")
+		t.Fatal("Snapshot from a different backend type was used")
 	}
 	if openSnaps("") != nil {
-		t.Fatal("没有目录时应不存快照")
+		t.Fatal("Snapshot should not be saved when no directory is configured")
 	}
 }
 
@@ -167,8 +167,8 @@ func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 	h.fake.SetManga(1, caught)
 	h.a.cfg.LaterAutoRemove = "off"
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 
 	h.a.cfg.LaterAutoRemove = ""
 	unread := caught
@@ -177,13 +177,13 @@ func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 	release := h.fake.Hold("Library")
 	defer release()
 	h.a.connect()
-	h.until("快照里的稍后再看", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
+	h.until("Read Later from the snapshot", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
 	h.settle()
 	release()
-	h.until("最新书库", func() bool { return !h.a.libraryStale && !h.a.busy })
+	h.until("latest library data", func() bool { return !h.a.libraryStale && !h.a.busy })
 	h.settle()
 	if _, ok := h.fake.GlobalMeta(key); !ok || h.fake.Requests("DeleteGlobalMetas") != 0 {
-		t.Fatal("按快照里过时的未读数把稍后再看移出了")
+		t.Fatal("A work was removed from Read Later based on the snapshot's stale unread count")
 	}
 }
 
@@ -191,17 +191,17 @@ func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 func TestNSFWMangaWriteWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 	release := h.fake.Hold("Library")
 	defer release()
 	h.a.connect()
-	h.until("快照与标记", func() bool { return h.a.libraryStale && h.a.marksReady(marks.NSFW) })
+	h.until("snapshot and marks", func() bool { return h.a.libraryStale && h.a.marksReady(marks.NSFW) })
 	writes := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas")
 	h.a.setNSFW([]*manga{h.a.mangaByID(1)}, true)
-	h.until("挡下的提示", func() bool { return h.tt.HasText(zh.LibraryStillRefreshing()) })
+	h.until("blocked-action notice", func() bool { return h.tt.HasText(zh.LibraryStillRefreshing()) })
 	if got := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas"); got != writes {
-		t.Fatal("快照期间改了单部 NSFW 标记")
+		t.Fatal("An individual work's NSFW flag changed while the snapshot was shown")
 	}
 }
 
@@ -210,20 +210,20 @@ func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1_750_000_000, apitest.UserID
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
-	h.until("刷新失败且标记已读", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.marksReady(marks.Favorite) })
+	h.until("failed refresh and chapter marked as read", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.marksReady(marks.Favorite) })
 	h.settle()
 	if h.a.awayState.since == 0 || h.a.awayState.shown != 0 {
-		t.Fatalf("刷新失败时按快照算了离开提醒：since=%d shown=%d", h.a.awayState.since, h.a.awayState.shown)
+		t.Fatalf("Updates-while-away notice used the snapshot after a failed refresh: since=%d shown=%d", h.a.awayState.since, h.a.awayState.shown)
 	}
 	h.fake.SetFailOperation("Library", false)
 	h.a.loadLibrary()
-	h.until("重试后提示离开期间的更新", func() bool { return h.a.awayState.shown > 0 })
+	h.until("updates-while-away notice after retry", func() bool { return h.a.awayState.shown > 0 })
 }
 
 // 快照里在书库、读完了；之后被移出书库又有了新话：最新书库里没有它，不能按快照里那份把稍后再看移出。
@@ -236,8 +236,8 @@ func TestLaterSweepUsesFreshDataForWorkLeftLibrary(t *testing.T) {
 	h.fake.SetManga(3, caught)
 	h.a.cfg.LaterAutoRemove = "off"
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
-	h.until("快照存好", h.snapSaved)
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
+	h.until("snapshot saved", h.snapSaved)
 
 	h.a.cfg.LaterAutoRemove = ""
 	unread := caught
@@ -247,16 +247,16 @@ func TestLaterSweepUsesFreshDataForWorkLeftLibrary(t *testing.T) {
 	release := h.fake.Hold("Library")
 	defer release()
 	h.a.connect()
-	h.until("快照里的稍后再看", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
+	h.until("Read Later from the snapshot", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
 	release()
-	h.until("最新书库与重新同步", func() bool {
+	h.until("latest library and resync", func() bool {
 		return !h.a.libraryStale && !h.a.busy && !h.a.laterList.busy && len(h.a.mangas) == 2
 	})
 	h.settle()
 	if _, ok := h.fake.GlobalMeta(key); !ok || h.fake.Requests("DeleteGlobalMetas") != 0 {
-		t.Fatal("按快照里那份把已移出书库的作品从稍后再看移出了")
+		t.Fatal("A work no longer in the library was removed from Read Later based on the snapshot")
 	}
 	if items := h.a.laterItems(); len(items) != 1 || items[0].unread != 3 {
-		t.Fatal("稍后再看里不是最新的那份")
+		t.Fatal("Read Later did not use the latest data")
 	}
 }

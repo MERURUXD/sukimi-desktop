@@ -15,15 +15,15 @@ func TestAdoptLegacyToken(t *testing.T) {
 	legacy := filepath.Join(dir, "refresh-token")
 	ring := backend.FileKeyring{Dir: filepath.Join(dir, "tokens")}
 	if err := (backend.FileTokens{Path: legacy}).Save("虚构令牌"); err != nil {
-		t.Skipf("本机存不了令牌：%v", err)
+		t.Skipf("Cannot store tokens on this machine: %v", err)
 	}
 	cfg := &config{Server: "http://a.example"}
 	adoptLegacyToken(legacy, ring, cfg)
 	if got, err := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); err != nil || got != "虚构令牌" {
-		t.Fatalf("搬过去的令牌 %q，%v", got, err)
+		t.Fatalf("Migrated token = %q, err=%v", got, err)
 	}
 	if _, err := os.Stat(legacy); err == nil {
-		t.Fatal("旧文件还在")
+		t.Fatal("Old file still exists")
 	}
 
 	// 退回旧版登录过：旧版写的比槽里的晚，用旧版的
@@ -32,26 +32,26 @@ func TestAdoptLegacyToken(t *testing.T) {
 	(backend.FileTokens{Path: legacy}).Save("旧版新登录的")
 	adoptLegacyToken(legacy, ring, cfg)
 	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
-		t.Fatalf("留下的是 %q", got)
+		t.Fatalf("Retained token = %q", got)
 	}
 	// 槽里的更新：删掉旧文件
 	(backend.FileTokens{Path: legacy}).Save("过期的")
 	os.Chtimes(legacy, time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
 	adoptLegacyToken(legacy, ring, cfg)
 	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
-		t.Fatalf("留下的是 %q", got)
+		t.Fatalf("Retained token = %q", got)
 	}
 
 	// 解不开的旧文件不盖掉槽里能用的
 	os.WriteFile(legacy, []byte("坏的"), 0o600)
 	adoptLegacyToken(legacy, ring, cfg)
 	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
-		t.Fatalf("留下的是 %q", got)
+		t.Fatalf("Retained token = %q", got)
 	}
 
 	(backend.FileTokens{Path: legacy}).Save("等配置恢复")
 	adoptLegacyToken(legacy, ring, &config{})
 	if _, err := os.Stat(legacy); err != nil {
-		t.Fatal("认不出服务端时删了旧令牌")
+		t.Fatal("Old token was deleted when the server could not be identified")
 	}
 }

@@ -41,7 +41,7 @@ func TestNextToRead(t *testing.T) {
 		i, action := nextToReadAction(c.chapters, c.lastRead)
 		verb := detailReadLabel(locales.In("zh-Hans"), action)
 		if i != c.want || action != c.action || verb != c.verb {
-			t.Errorf("%s：得到 %d %v %q，应为 %d %v %q",
+			t.Errorf("%s: got %d %v %q, want %d %v %q",
 				c.name, i, action, verb, c.want, c.action, c.verb)
 		}
 	}
@@ -50,16 +50,16 @@ func TestNextToRead(t *testing.T) {
 func TestDetailLocalizedMessagesAndDates(t *testing.T) {
 	en := locales.In("en")
 	if got := en.DetailChapterSummary(1, 1); got != "1 chapter · 1 unread" {
-		t.Errorf("单话复数为 %q", got)
+		t.Errorf("unexpected singular chapter text: %q", got)
 	}
 	if got := en.DetailChapterSummary(2, 2); got != "2 chapters · 2 unread" {
-		t.Errorf("多话复数为 %q", got)
+		t.Errorf("unexpected plural chapter text: %q", got)
 	}
 	if got := en.DetailPickSelected(1); got != "1 chapter selected" {
-		t.Errorf("单选计数为 %q", got)
+		t.Errorf("unexpected single-selection count: %q", got)
 	}
 	if got := en.DetailPickSelected(3); got != "3 chapters selected" {
-		t.Errorf("多选计数为 %q", got)
+		t.Errorf("unexpected multiple-selection count: %q", got)
 	}
 
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.Local)
@@ -68,13 +68,13 @@ func TestDetailLocalizedMessagesAndDates(t *testing.T) {
 	current := chapterDate(en, thisYear.Unix(), now)
 	older := chapterDate(en, otherYear.Unix(), now)
 	if current == "" || strings.Contains(current, "2026") {
-		t.Errorf("今年日期应省略年份，得到 %q", current)
+		t.Errorf("A date in the current year should omit the year; got %q", current)
 	}
 	if !strings.Contains(older, "2025") {
-		t.Errorf("往年日期应包含年份，得到 %q", older)
+		t.Errorf("A date from a past year should include the year; got %q", older)
 	}
 	if got := chapterDate(locales.In("zh-Hans"), otherYear.Unix(), now); got != "2025-03-04" {
-		t.Errorf("离线模块沿用的 shortDate 输出变了：%q", got)
+		t.Errorf("The shortDate output shared by the offline module changed: %q", got)
 	}
 }
 
@@ -82,9 +82,9 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	where := func() (button, head float32) {
 		h.tt.Frame()
@@ -92,7 +92,7 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 		b, ok1 := h.tt.Find(zh.DetailInLibrary())
 		c, ok2 := h.tt.Find(zh.DetailFilterChapters())
 		if !ok1 || !ok2 {
-			t.Fatalf("找不到按钮或章节标题；界面文字 %q", h.tt.Texts())
+			t.Fatalf("Could not find the button or chapter heading; visible text: %q", h.tt.Texts())
 		}
 		return b.Y, c.Y
 	}
@@ -105,7 +105,7 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	d.desc = strings.Repeat("很长的简介，", 200)
 	b2, c2 := where()
 	if b0 != b1 || b1 != b2 || c0 != c1 || c1 != c2 {
-		t.Errorf("头部高度跟着内容变了：按钮 %v %v %v，章节标题 %v %v %v", b0, b1, b2, c0, c1, c2)
+		t.Errorf("The header height changed with its content: button %v %v %v, chapter heading %v %v %v", b0, b1, b2, c0, c1, c2)
 	}
 }
 
@@ -113,10 +113,10 @@ func TestDetailEnglishViewAndActions(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.tt.SetLocale("en")
 	h.click("虚构作品 1")
-	h.until("英文详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("English detail page", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 
 	for _, want := range []string{
@@ -132,19 +132,19 @@ func TestDetailEnglishViewAndActions(t *testing.T) {
 		"第 2 话 · Read to page 3",
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文详情缺少 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("English details page is missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
 	for _, label := range []string{"Filter chapters", "Search tag 奇幻"} {
 		if _, ok := h.tt.Find(label); !ok {
-			t.Errorf("英文详情缺少读屏标签 %q", label)
+			t.Errorf("English details page is missing the accessible label %q", label)
 		}
 	}
 
 	h.click("More actions")
 	for _, want := range []string{"Migrate to another source…", "Refresh details and chapters", "Open in browser"} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文「更多」缺少 %q；菜单 %q", want, h.tt.Texts())
+			t.Errorf("English More menu is missing %q; menu: %q", want, h.tt.Texts())
 		}
 	}
 }
@@ -173,23 +173,23 @@ func TestCoverPalette(t *testing.T) {
 	}
 	pal := coverPalette(whiteImg)
 	if !pal.ok {
-		t.Fatal("偏白单色封面没取到四色调色盘")
+		t.Fatal("A near-white monochrome cover did not yield a four-color palette")
 	}
 	var sum float32
 	for i := range 4 {
 		sum += pal.weights[i]
 		l := flowLuma([3]float64{float64(pal.colors[i][0]), float64(pal.colors[i][1]), float64(pal.colors[i][2])})
 		if i < 3 && l > maxFlowLuma+0.02 {
-			t.Errorf("第 %d 色亮度 %v 超过上限 %v", i, l, maxFlowLuma)
+			t.Errorf("color %d luminance %v exceeds the upper limit %v", i, l, maxFlowLuma)
 		}
 	}
 	if sum < 0.99 || sum > 1.01 {
-		t.Errorf("权重和应接近 1，得到 %v", sum)
+		t.Errorf("palette weights should sum to approximately 1; got %v", sum)
 	}
 	l0 := flowLuma([3]float64{float64(pal.colors[0][0]), float64(pal.colors[0][1]), float64(pal.colors[0][2])})
 	l3 := flowLuma([3]float64{float64(pal.colors[3][0]), float64(pal.colors[3][1]), float64(pal.colors[3][2])})
 	if l3-l0 < 0.29 {
-		t.Errorf("首尾亮度差太小：%v（%v → %v）", l3-l0, l0, l3)
+		t.Errorf("luminance range is too small: %v (%v to %v)", l3-l0, l0, l3)
 	}
 
 	quadImg := image.NewRGBA(image.Rect(0, 0, 48, 48))
@@ -213,19 +213,19 @@ func TestCoverPalette(t *testing.T) {
 	}
 	qpal := coverPalette(quadImg)
 	if !qpal.ok {
-		t.Fatal("四色封面没取到调色盘")
+		t.Fatal("A four-color cover did not yield a palette")
 	}
 	for i := range 3 {
 		la := flowLuma([3]float64{float64(qpal.colors[i][0]), float64(qpal.colors[i][1]), float64(qpal.colors[i][2])})
 		lb := flowLuma([3]float64{float64(qpal.colors[i+1][0]), float64(qpal.colors[i+1][1]), float64(qpal.colors[i+1][2])})
 		if la > lb+1e-4 {
-			t.Errorf("四色调色盘未按亮度升序排列：[%d]=%v > [%d]=%v", i, la, i+1, lb)
+			t.Errorf("The four-color palette is not sorted by increasing luminance: [%d]=%v > [%d]=%v", i, la, i+1, lb)
 		}
 	}
 
 	empty := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	if coverPalette(empty).ok {
-		t.Error("全透明图不应该取到四色调色盘")
+		t.Error("A fully transparent image should not yield a four-color palette")
 	}
 }
 
@@ -280,9 +280,9 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	})
 	h.fake.CoverImage = func(int) []byte { return quadPNG }
 	h.connect()
-	h.until("书库与封面", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
+	h.until("library and covers", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -294,10 +294,10 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	t1 := h.a.detail.flowTime
 	sig1 := backdropSignature(h.tt.Image())
 	if t1 <= t0 {
-		t.Fatalf("流动背景时间未推进：%v → %v", t0, t1)
+		t.Fatalf("Backdrop animation time did not advance: %v to %v", t0, t1)
 	}
 	if sig1 == sig0 {
-		t.Fatalf("流动背景推进 %v 秒后背景采样没有变化：%v", t1-t0, sig1)
+		t.Fatalf("Backdrop sample did not change after advancing %v seconds: %v", t1-t0, sig1)
 	}
 
 	h.tt.SetWindowActive(false)
@@ -306,16 +306,16 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	sigPause := backdropSignature(h.tt.Image())
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tPause || backdropSignature(h.tt.Image()) != sigPause {
-		t.Fatalf("窗口失焦后背景还在动：%v → %v", tPause, h.a.detail.flowTime)
+		t.Fatalf("The backdrop kept moving after the window lost focus: %v to %v", tPause, h.a.detail.flowTime)
 	}
 	h.tt.SetWindowActive(true)
 	h.tt.Frame()
 	if h.a.detail.flowTime != tPause {
-		t.Fatalf("窗口回到前台第一帧发生跳变：%v → %v", tPause, h.a.detail.flowTime)
+		t.Fatalf("The backdrop jumped on the first frame after the window returned to the foreground: %v to %v", tPause, h.a.detail.flowTime)
 	}
 	h.tt.Advance(800 * time.Millisecond)
 	if h.a.detail.flowTime <= tPause {
-		t.Fatalf("窗口回到前台后没有恢复流动：%v", h.a.detail.flowTime)
+		t.Fatalf("The backdrop animation did not resume when the window returned to the foreground: %v", h.a.detail.flowTime)
 	}
 
 	h.tt.SetWindowHidden(true)
@@ -323,46 +323,46 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	tHide := h.a.detail.flowTime
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tHide {
-		t.Fatalf("窗口隐藏后背景还在动：%v → %v", tHide, h.a.detail.flowTime)
+		t.Fatalf("The backdrop kept moving after the window was hidden: %v to %v", tHide, h.a.detail.flowTime)
 	}
 	h.tt.SetWindowHidden(false)
 	h.tt.Frame()
 	h.tt.Advance(600 * time.Millisecond)
 	if h.a.detail.flowTime <= tHide {
-		t.Fatalf("窗口恢复显示后没有继续流动：%v", h.a.detail.flowTime)
+		t.Fatalf("The backdrop animation did not resume when the window became visible: %v", h.a.detail.flowTime)
 	}
 
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 1400, false, 0)
 	h.tt.Advance(time.Second)
-	h.until("背景滚出视野", func() bool {
+	h.until("background scrolled out of view", func() bool {
 		return h.a.detail.list.state().Y() >= 720
 	})
 	scrolledImg := h.tt.Image()
 	bgPix := scrolledImg.RGBAAt(2, 200)
 	// 左边缘 x=2 在侧栏左侧空白外，没有列表行遮挡，背景滚走后应露出纯底色
 	if topLeft := scrolledImg.RGBAAt(2, 80); topLeft != bgPix {
-		t.Fatalf("下滑后顶部左缘未露出干净底色：%v vs %v", topLeft, bgPix)
+		t.Fatalf("Scrolling down did not expose an unobstructed background color at the top left: %v vs %v", topLeft, bgPix)
 	}
 	if sigScroll := backdropSignature(scrolledImg); sigScroll == sig1 {
-		t.Fatalf("下滑后背景仍停留在顶部采样区域：%v", sigScroll)
+		t.Fatalf("The backdrop remained in the top sample area after scrolling down: %v", sigScroll)
 	}
 	tScroll := h.a.detail.flowTime
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tScroll {
-		t.Fatalf("背景滚出视野后还在动：%v → %v", tScroll, h.a.detail.flowTime)
+		t.Fatalf("The backdrop kept moving after scrolling out of view: %v to %v", tScroll, h.a.detail.flowTime)
 	}
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -2000, false, 0)
 	h.tt.Advance(time.Second)
-	h.until("滚回顶部", func() bool {
+	h.until("scroll back to top", func() bool {
 		return h.a.detail.list.state().Y() == 0
 	})
 	tBack := h.a.detail.flowTime
 	h.tt.Advance(600 * time.Millisecond)
 	if h.a.detail.flowTime <= tBack {
-		t.Fatalf("滚回顶部后没有恢复流动：%v → %v", tBack, h.a.detail.flowTime)
+		t.Fatalf("The backdrop animation did not resume after scrolling to the top: %v to %v", tBack, h.a.detail.flowTime)
 	}
 	if backImg := h.tt.Image(); backImg.RGBAAt(2, 80) == bgPix {
-		t.Fatalf("滚回顶部后背景没有回到顶部：%v", backImg.RGBAAt(2, 80))
+		t.Fatalf("The backdrop did not return to the top after scrolling back: %v", backImg.RGBAAt(2, 80))
 	}
 
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
@@ -370,42 +370,42 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	tReduced := h.a.detail.flowTime
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tReduced {
-		t.Fatalf("减少动画时背景还在动：%v → %v", tReduced, h.a.detail.flowTime)
+		t.Fatalf("The backdrop kept moving with Reduce Motion enabled: %v to %v", tReduced, h.a.detail.flowTime)
 	}
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 
 	h.openSettings(zh.SettingsTabLook())
 	if h.tt.HasText("（还没做）") {
-		t.Errorf("外观页仍留有「（还没做）」文案")
+		t.Errorf("Appearance settings still show the not-implemented placeholder")
 	}
 	h.clickSettingControl(zh.SettingsFlowBackdrop())
 	if h.a.cfg.flowBackdrop() {
-		t.Fatal("点关闭后配置仍为开启")
+		t.Fatal("The setting remained enabled after turning it off")
 	}
 	if reloaded := loadConfig(filepath.Dir(h.a.cfg.path)); reloaded.flowBackdrop() {
-		t.Error("关闭详情页流动背景后未写入配置")
+		t.Error("Disabling the animated details backdrop was not persisted")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情页", func() bool { return h.a.shownDetail() != nil })
+	h.until("return to the detail page", func() bool { return h.a.shownDetail() != nil })
 	tOff := h.a.detail.flowTime
 	h.tt.Advance(riseDuration) // 等页面淡入结束，再比对静止背景的像素
 	sigOff := backdropSignature(h.tt.Image())
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tOff || backdropSignature(h.tt.Image()) != sigOff {
-		t.Fatalf("关闭设置开关后背景还在动：%v → %v", tOff, h.a.detail.flowTime)
+		t.Fatalf("The backdrop kept moving after turning the setting off: %v to %v", tOff, h.a.detail.flowTime)
 	}
 
 	h.openSettings(zh.SettingsTabLook())
 	h.clickSettingControl(zh.SettingsFlowBackdrop())
 	if !h.a.cfg.flowBackdrop() {
-		t.Fatal("重新打开后配置仍为关闭")
+		t.Fatal("The setting remained disabled after turning it back on")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("再次回到详情页", func() bool { return h.a.shownDetail() != nil })
+	h.until("details page reopened", func() bool { return h.a.shownDetail() != nil })
 	h.tt.Advance(600 * time.Millisecond)
 	if h.a.detail.flowTime <= tOff {
-		t.Fatalf("重新打开开关后流动背景没有恢复：%v → %v", tOff, h.a.detail.flowTime)
+		t.Fatalf("The animated backdrop did not resume after re-enabling the setting: %v to %v", tOff, h.a.detail.flowTime)
 	}
 }
 
@@ -438,7 +438,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 		}
 	}
 	if diff == 0 {
-		t.Error("flowShader 在不同时刻输出的图像完全相同")
+		t.Error("flowShader produced identical images at different times")
 	}
 }
 
@@ -446,7 +446,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 func TestDetailBackdropVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -458,9 +458,9 @@ func TestDetailBackdropVisual(t *testing.T) {
 	}
 	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
-	h.until("封面", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
+	h.until("cover", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	h.click(target)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
@@ -521,16 +521,16 @@ func TestDetailBackdropFade(t *testing.T) {
 	exit := strength(100)
 	h.tt.Advance(time.Second)
 	if enter <= 0 || enter >= full || exit <= 0 || exit >= full || strength(100) != 0 || lower <= end || end > 2 {
-		t.Fatalf("背景色差：进入 %d，稳定 %d，退出 %d，返回 %d，下部 %d，底边 %d", enter, full, exit, strength(100), lower, end)
+		t.Fatalf("backdrop color differences: entering %d, settled %d, exiting %d, returning %d, lower area %d, bottom edge %d", enter, full, exit, strength(100), lower, end)
 	}
 
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.click("虚构作品 1")
 	if strength(100) == 0 {
-		t.Fatal("减少动画时首帧未显示背景")
+		t.Fatal("The backdrop was not visible in the first frame with Reduce Motion enabled")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	if strength(100) != 0 {
-		t.Fatal("减少动画时返回仍残留背景")
+		t.Fatal("The backdrop lingered after navigating back with Reduce Motion enabled")
 	}
 }

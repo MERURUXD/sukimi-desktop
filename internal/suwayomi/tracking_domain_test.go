@@ -26,11 +26,11 @@ func TestTrackDateIsTheLocalDay(t *testing.T) {
 		"2026-03-05":         "",
 	} {
 		if got := trackDate(ms, shanghai); got != want {
-			t.Errorf("trackDate(%q) = %q，要 %q", ms, got, want)
+			t.Errorf("trackDate(%q) = %q; want %q", ms, got, want)
 		}
 	}
 	if got := trackDate(fmt.Sprint(midnight), time.UTC); got != "2026-03-04" {
-		t.Errorf("换了时区还是 %q", got)
+		t.Errorf("changing the time zone still produced %q", got)
 	}
 }
 
@@ -44,27 +44,27 @@ func TestTrackingDomainMapping(t *testing.T) {
 	s := librarySession(t, f)
 	trackers, err := s.Trackers(ctx)
 	if err != nil || len(trackers) != 1 {
-		t.Fatalf("网站 %v, %v", trackers, err)
+		t.Fatalf("unexpected tracker list: %v, %v", trackers, err)
 	}
 	if tk := trackers[0]; !tk.LoggedIn || tk.TokenExpired || !tk.SupportsPrivate || !tk.SupportsDeletion || !tk.SupportsReadingDates ||
 		len(tk.Scores) != 6 || len(tk.Statuses) != 2 || tk.Statuses[1] != (backend.TrackStatus{Value: 2, Name: "Completed"}) {
-		t.Fatalf("网站 %+v", tk)
+		t.Fatalf("unexpected tracker: %+v", tk)
 	}
 	tracks, err := s.Tracks(ctx, 1)
 	if err != nil || len(tracks) != 1 {
-		t.Fatalf("绑定 %v, %v", tracks, err)
+		t.Fatalf("unexpected link result: %v, %v", tracks, err)
 	}
 	want := trackDate("1700000000000", time.Local)
 	if r := tracks[0]; r.ID != 11 || r.MangaID != 1 || r.TrackerID != 1 || r.RemoteID != "9007199254740993" || r.URL == "" ||
 		r.Score != 2.5 || r.DisplayScore != "2.5" || r.StartDate != want || r.FinishDate != "" || !r.Private {
-		t.Fatalf("绑定 %+v", r)
+		t.Fatalf("unexpected link record: %+v", r)
 	}
 	results, err := s.SearchTracker(ctx, 1, "星图")
 	if err != nil || len(results) != 1 || results[0].RemoteID != "9007199254740993" || results[0].TotalChapters != 10 {
-		t.Fatalf("搜索 %+v, %v", results, err)
+		t.Fatalf("unexpected search result: %+v, %v", results, err)
 	}
 	if ids, err := s.TrackedMangas(ctx, []int{1, 2}); err != nil || len(ids) != 1 || ids[0] != 1 {
-		t.Fatalf("绑过的作品 %v, %v", ids, err)
+		t.Fatalf("unexpected linked manga result: %v, %v", ids, err)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestTrackingNullIsUnconfirmed(t *testing.T) {
 	}
 	gone := stubServer(t, map[string]string{"UnbindTrack": `{"unbindTrack":{"trackRecord":null}}`})
 	if err := gone.UnbindTrack(ctx, 11, false); err != nil {
-		t.Errorf("服务端说记录已不在也算解绑了：%v", err)
+		t.Errorf("a reply that the record is already gone should count as a successful unlink: %v", err)
 	}
 }
 
@@ -147,6 +147,6 @@ func TestMarkChaptersNeedsEveryChapterBack(t *testing.T) {
 	}
 	s := stubServer(t, map[string]string{"LibraryChapterStates": `{"chapters":{"nodes":null}}`})
 	if _, err := s.ChaptersOf(ctx, []int{1}); !errors.Is(err, backend.ErrIncomplete) {
-		t.Errorf("章节列表是 null 却没报：%v", err)
+		t.Errorf("null chapter list did not return an error: %v", err)
 	}
 }

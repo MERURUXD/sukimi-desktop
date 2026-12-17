@@ -106,57 +106,57 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	act(func() { h.a.openSource(source{id: "7", name: "星海书屋"}, backend.Popular) })()
-	h.until("图源页", func() bool { return site.browsed() == 1 && !h.a.browse.open.loading })
+	h.until("source page", func() bool { return site.browsed() == 1 && !h.a.browse.open.loading })
 	act(func() { h.a.openSourcePreferences("7") })()
 	act(func() { h.a.prefsOpen = true })()
-	h.until("登录表单", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) && h.tt.HasText("令牌") })
+	h.until("sign-in form", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) && h.tt.HasText("令牌") })
 	if hasLabel(h, zh.BrowseSourcePreferenceClear()) {
-		t.Fatal("没存令牌时有「清除」")
+		t.Fatal("Clear was visible without a saved token")
 	}
 	p := h.a.sourcePrefs
 	h.click(zh.BrowseSourceSignIn())
 	h.settle()
 	if len(site.sent()) != 0 {
-		t.Fatal("没填密码就发出了登录")
+		t.Fatal("A sign-in request was sent without a password")
 	}
 
 	h.typeInto("密码", "错的密码")
 	h.click(zh.BrowseSourceSignIn())
-	h.until("登录失败", func() bool { return !p.writing && p.actionFailed })
+	h.until("sign-in failure", func() bool { return !p.writing && p.actionFailed })
 	if p.login[1].draft != "" || strings.Contains(p.actionStatus.text(zh), "错的密码") || !strings.Contains(p.actionStatus.text(zh), "账号 reader 的密码 *** 错误") {
-		t.Fatalf("失败后密码草稿 %q，提示 %q", p.login[1].draft, p.actionStatus.text(zh))
+		t.Fatalf("After failure: password draft %q, notice %q", p.login[1].draft, p.actionStatus.text(zh))
 	}
 
 	checkLocaleRoundTrip(h, "登录失败：图源或插件仓库出错：星海书屋: 账号 reader 的密码 *** 错误", "Sign-in failed: The source or plugin repository failed: 星海书屋: 账号 reader 的密码 *** 错误")
 
 	h.typeInto("密码", "没发出的密码")
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("面板关上", func() bool { return !h.a.prefsOpen })
+	h.until("panel closed", func() bool { return !h.a.prefsOpen })
 	h.tt.Frame()
 	if p.login[1].draft != "" {
-		t.Fatal("关上面板后密码还留着")
+		t.Fatal("The password remained after closing the panel")
 	}
 	act(func() { h.a.prefsOpen = true })()
-	h.until("再打开", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) })
+	h.until("reopened", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) })
 
 	h.typeInto("密码", "虚构密码")
 	h.click(zh.BrowseSourceSignIn())
-	h.until("登录上", func() bool { return !p.writing && hasLabel(h, zh.BrowseSourcePreferenceClear()) })
+	h.until("signed in", func() bool { return !p.writing && hasLabel(h, zh.BrowseSourcePreferenceClear()) })
 	if p.login[1].draft != "" || p.actionFailed || p.login[0].draft != "reader" {
-		t.Fatalf("登录后表单 %+v，提示 %q", p.login, p.actionStatus.text(zh))
+		t.Fatalf("After sign-in: form %+v, notice %q", p.login, p.actionStatus.text(zh))
 	}
 	want := []string{`LOGIN {"pass":"错的密码","user":"reader"}`, `LOGIN {"pass":"虚构密码","user":"reader"}`}
 	if got := site.sent(); !slices.Equal(got, want) {
-		t.Fatalf("发出 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
-	h.until("登录后图源重新载入", func() bool { return site.browsed() == 2 })
+	h.until("Source reloaded after signing in", func() bool { return site.browsed() == 2 })
 
 	h.click(zh.BrowseSourcePreferenceClear())
-	h.until("清掉令牌", func() bool { return !p.writing && !hasLabel(h, zh.BrowseSourcePreferenceClear()) })
+	h.until("clear token", func() bool { return !p.writing && !hasLabel(h, zh.BrowseSourcePreferenceClear()) })
 	if got := site.sent(); got[len(got)-1] != `PATCH {"token":null}` {
-		t.Fatalf("清令牌发出 %q", got)
+		t.Fatalf("Unexpected request when clearing the token: %q", got)
 	}
-	h.until("清掉后图源重新载入", func() bool { return site.browsed() == 3 })
+	h.until("Source reloaded after clearing the token", func() bool { return site.browsed() == 3 })
 }
 
 func TestSourceLoginTimeoutFollowsLocale(t *testing.T) {
@@ -168,7 +168,7 @@ func TestSourceLoginTimeoutFollowsLocale(t *testing.T) {
 		"zh-CN":  "登录失败：连接超时，请稍后再试",
 	} {
 		if got := status.text(locales.In(tag)); got != want {
-			t.Errorf("图源登录超时（%s）=%q，预期 %q", tag, got, want)
+			t.Errorf("Source sign-in timeout (%s) = %q, want %q", tag, got, want)
 		}
 	}
 }

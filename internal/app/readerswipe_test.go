@@ -54,7 +54,7 @@ func swipeReader(t *testing.T, mode string) (*harness, *reader) {
 	h := readerHarness(t, mode, 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画
 	r := h.a.reader
-	h.until("前两页的图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
+	h.until("first two page images", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
 	return h, r
 }
 
@@ -63,26 +63,26 @@ func TestSwipeFollowsFingersThenTurns(t *testing.T) {
 	// 手指往左（内容往左）露出右边的下一页
 	h.fingers(400, 0, 10)
 	if r.index != 0 {
-		t.Fatalf("手指还没抬就翻了页：%d", r.index)
+		t.Fatalf("Page turned before the fingers lifted: %d", r.index)
 	}
 	off, _ := r.shift(testerNow(h.tt), false)
 	if off >= -300 {
-		t.Errorf("当前页没跟着手指走：%v", off)
+		t.Errorf("Current page did not follow the fingers: %v", off)
 	}
 	if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || ss[1].k != 1 || ss[1].sp[0] != 1 {
-		t.Fatalf("右边没露出下一页：%+v", ss)
+		t.Fatalf("Next page did not appear on the right: %+v", ss)
 	}
 	h.lift()
 	if !h.at("第 1 话", "2 / 3") {
-		t.Fatal("挪过一大半松手没翻页")
+		t.Fatal("Releasing after moving more than halfway did not turn the page")
 	}
 	// 翻过去的那页从刚才的位置接着滑到位
 	if off, moving := r.shift(testerNow(h.tt), false); !moving || off <= 0 {
-		t.Errorf("翻过去没有接着滑：%v %v", off, moving)
+		t.Errorf("Slide did not continue after the page turned: %v %v", off, moving)
 	}
 	h.tt.Advance(swipeSettle)
 	if off, moving := r.shift(testerNow(h.tt), false); moving || off != 0 {
-		t.Errorf("过渡走完没归位：%v %v", off, moving)
+		t.Errorf("Pages did not return to their resting position after the transition: %v %v", off, moving)
 	}
 }
 
@@ -92,13 +92,13 @@ func TestSwipeFollowsReadingDirection(t *testing.T) {
 	h.fingers(400, 0, 10)
 	h.lift()
 	if r.index != 0 {
-		t.Fatalf("往左挪不该翻到下一页：%d", r.index)
+		t.Fatalf("Swiping left should not turn to the next page: %d", r.index)
 	}
 	h.tt.Advance(swipeSettle)
 	h.fingers(-400, 0, 10)
 	h.lift()
 	if !h.at("第 1 话", "2 / 3") {
-		t.Fatal("从右往左读时往右挪没翻到下一页")
+		t.Fatal("Swiping right in right-to-left mode did not turn to the next page")
 	}
 }
 
@@ -108,14 +108,14 @@ func TestShortSwipeSpringsBack(t *testing.T) {
 	h.tt.Advance(100 * time.Millisecond)
 	h.lift()
 	if r.index != 0 {
-		t.Fatalf("挪得不够也翻了：%d", r.index)
+		t.Fatalf("Swipe turned the page despite insufficient travel: %d", r.index)
 	}
 	if off, moving := r.shift(testerNow(h.tt), false); !moving || off >= 0 {
-		t.Errorf("没有回弹：%v %v", off, moving)
+		t.Errorf("Page did not spring back: %v %v", off, moving)
 	}
 	h.tt.Advance(swipeSettle)
 	if off, _ := r.shift(testerNow(h.tt), false); off != 0 {
-		t.Errorf("回弹后没归位：%v", off)
+		t.Errorf("Page did not return to its resting position after springing back: %v", off)
 	}
 }
 
@@ -124,14 +124,14 @@ func TestFlickTurnsAndBackFlickCancels(t *testing.T) {
 	h.fingers(60, 0, 2) // 快甩一下
 	h.lift()
 	if r.index != 1 {
-		t.Fatalf("快甩没翻页：%d", r.index)
+		t.Fatalf("Quick flick did not turn the page: %d", r.index)
 	}
 	h.tt.Advance(swipeSettle)
 	h.fingers(250, 0, 10)
 	h.fingers(-60, 0, 2) // 挪过去又往回甩
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("往回甩还是翻了：%d", r.index)
+		t.Errorf("Flicking back still turned the page: %d", r.index)
 	}
 }
 
@@ -141,16 +141,16 @@ func TestSwipeMomentumNeverTurns(t *testing.T) {
 	h.fingers(500, 0, 10)
 	h.lift()
 	if !h.momentum(40, 0, 30) {
-		t.Fatal("惯性没收下，会交给外面当滑动返回")
+		t.Fatal("Momentum was not consumed and would propagate as a swipe-back gesture")
 	}
 	h.tt.Frame()
 	if !h.at("第 1 话", "2 / 3") {
-		t.Fatalf("一次手势加惯性应正好翻一页：%d", r.index)
+		t.Fatalf("A single gesture with momentum should turn exactly one page: %d", r.index)
 	}
 	h.fingers(500, 0, 10)
 	h.lift()
 	if !h.at("第 1 话", "3 / 3") {
-		t.Error("新的一次手势没翻页")
+		t.Error("New gesture did not turn the page")
 	}
 }
 
@@ -160,14 +160,14 @@ func TestSwipeHoldsWhileFingersRest(t *testing.T) {
 	h.fingers(500, 0, 10)
 	h.tt.Advance(2 * time.Second)
 	if r.index != 0 || !r.swipe.following() {
-		t.Fatalf("手指停在板上没抬就按松手处理了：页 %d 跟手 %v", r.index, r.swipe.following())
+		t.Fatalf("Resting fingers on the trackpad were treated as a release: page %d, tracking=%v", r.index, r.swipe.following())
 	}
 	if off, _ := r.shift(testerNow(h.tt), false); off >= -300 {
-		t.Errorf("手指停住后画面没留在手指处：%v", off)
+		t.Errorf("Page did not stay at the finger position after the fingers stopped moving: %v", off)
 	}
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("停住后抬手没翻页：%d", r.index)
+		t.Errorf("Lifting the fingers after holding still did not turn the page: %d", r.index)
 	}
 }
 
@@ -178,7 +178,7 @@ func TestFlickThenRestDoesNotTurn(t *testing.T) {
 	h.tt.Advance(300 * time.Millisecond)
 	h.lift()
 	if r.index != 0 {
-		t.Errorf("甩出去停住再抬手也翻了：%d", r.index)
+		t.Errorf("Flicking, stopping, and then lifting still turned the page: %d", r.index)
 	}
 }
 
@@ -188,10 +188,10 @@ func TestCanceledSwipeSpringsBack(t *testing.T) {
 	h.fingers(500, 0, 10)
 	h.end(ui.ScrollCanceled)
 	if r.index != 0 || r.swipe.down {
-		t.Fatalf("作废的手势翻了页或还在跟手：页 %d", r.index)
+		t.Fatalf("Canceled gesture turned the page or kept tracking the fingers: page %d", r.index)
 	}
 	if off, moving := r.shift(testerNow(h.tt), false); !moving || off >= 0 {
-		t.Errorf("作废后没有回弹：%v %v", off, moving)
+		t.Errorf("Page did not spring back after cancellation: %v %v", off, moving)
 	}
 }
 
@@ -201,11 +201,11 @@ func TestSwipeBeganCarriesFirstMove(t *testing.T) {
 	h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 300, Precise: true, Phase: ui.ScrollBegan})
 	h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 100, Precise: true, Phase: ui.ScrollMoved})
 	if off, _ := r.shift(testerNow(h.tt), false); off > -390 {
-		t.Errorf("ScrollBegan 带的位移没算上：%v", off)
+		t.Errorf("Displacement in ScrollBegan was not included: %v", off)
 	}
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("抬手没翻页：%d", r.index)
+		t.Errorf("Releasing did not turn the page: %d", r.index)
 	}
 }
 
@@ -216,11 +216,11 @@ func TestSwipeWithoutBegan(t *testing.T) {
 		h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 50, Precise: true, Phase: ui.ScrollMoved})
 	}
 	if !r.swipe.following() {
-		t.Fatal("没有 ScrollBegan 的挪动没跟手")
+		t.Fatal("Movement without ScrollBegan did not follow the fingers")
 	}
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("抬手没翻页：%d", r.index)
+		t.Errorf("Releasing did not turn the page: %d", r.index)
 	}
 }
 
@@ -229,18 +229,18 @@ func TestUnphasedSwipeReleasesWhenQuiet(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.unphased(500, 0, 10)
 	if r.index != 0 || !r.swipe.following() {
-		t.Fatalf("不报阶段的挪动没跟手：页 %d", r.index)
+		t.Fatalf("Movement without phase events did not follow the fingers: page %d", r.index)
 	}
 	h.tt.Advance(swipeQuiet + 50*time.Millisecond)
 	if r.index != 1 {
-		t.Errorf("手指不动一阵后没按松手处理：%d", r.index)
+		t.Errorf("Inactivity was not treated as release after the fingers stopped moving: %d", r.index)
 	}
 }
 
 func TestSwipeTakesSidewaysScroll(t *testing.T) {
 	h, _ := swipeReader(t, "ltr")
 	if !h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DX: 20, Precise: true}, testerNow(h.tt)) {
-		t.Error("横着滑没收下，会触发应用的滑动返回")
+		t.Error("Horizontal swipe was not consumed and would trigger the app's swipe-back gesture")
 	}
 }
 
@@ -252,12 +252,12 @@ func TestZoomedSwipeOnlyPans(t *testing.T) {
 	h.fingers(0, 3000, 20)
 	h.lift()
 	if r.index != 0 || r.panY == y {
-		t.Errorf("放大后滑动应只平移：页 %d 偏移 %v→%v", r.index, y, r.panY)
+		t.Errorf("Swipe while zoomed should only pan: page %d, offset %v→%v", r.index, y, r.panY)
 	}
 	h.fingers(600, 0, 10) // 横向放得下，挪不动也不翻
 	h.lift()
 	if r.index != 0 {
-		t.Errorf("放大时滑到边翻了页：%d", r.index)
+		t.Errorf("Swiping to the edge while zoomed turned the page: %d", r.index)
 	}
 }
 
@@ -270,55 +270,55 @@ func TestOverflowPansBeforeTurning(t *testing.T) {
 	})()
 	h.tt.Frame()
 	if !r.overflows() {
-		t.Fatal("适应宽度时页面没有超出窗口")
+		t.Fatal("Page did not overflow the window in fit-width mode")
 	}
 	h.fingers(0, 5000, 40)
 	h.lift()
 	if r.index != 0 {
-		t.Fatalf("一次手势挪到头就翻了页：%d", r.index)
+		t.Fatalf("Reaching the edge in the same gesture turned the page: %d", r.index)
 	}
 	h.momentum(0, 60, 30)
 	if r.index != 0 {
-		t.Fatalf("惯性撞到边翻了页：%d", r.index)
+		t.Fatalf("Momentum hitting the edge turned the page: %d", r.index)
 	}
 	h.fingers(0, 500, 10)
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("到头后新的一次手势没翻页：%d", r.index)
+		t.Errorf("New gesture at the edge did not turn the page: %d", r.index)
 	}
 }
 
 func TestVerticalSwipeTurnsOnlyWhenOn(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	if h.a.cfg.swipeVertical() {
-		t.Fatal("竖向滑动翻页默认应关")
+		t.Fatal("Vertical swipe page turns should be disabled by default")
 	}
 	if h.a.pagedScroll(ui.ScrollEvent{X: 500, Y: 400, DY: 30, Precise: true}, testerNow(h.tt)) {
-		t.Error("没开时竖着滑不该收下")
+		t.Error("Vertical swipe should not be consumed when the setting is off")
 	}
 	h.lift()
 	h.fingers(0, 500, 10)
 	h.lift()
 	if r.index != 0 {
-		t.Fatalf("没开时竖着滑翻了页：%d", r.index)
+		t.Fatalf("Vertical swipe turned the page with the setting off: %d", r.index)
 	}
 	act(func() { h.a.setSwipeVertical(true) })()
 	if !h.a.cfg.ReaderSwipeY {
-		t.Fatal("开关没写进设置")
+		t.Fatal("Toggle was not persisted in settings")
 	}
 	h.fingers(0, 500, 10)
 	if ss := r.screens(testerNow(h.tt), false); len(ss) != 2 || !r.swipe.shownVertical() {
-		t.Fatalf("竖着滑没在下方露出下一页：%+v", ss)
+		t.Fatalf("Vertical swipe did not reveal the next page below: %+v", ss)
 	}
 	h.lift()
 	if r.index != 1 {
-		t.Fatalf("往下滚没翻到下一页：%d", r.index)
+		t.Fatalf("Scrolling down did not turn to the next page: %d", r.index)
 	}
 	h.tt.Advance(swipeSettle)
 	h.fingers(0, -500, 10)
 	h.lift()
 	if r.index != 0 {
-		t.Errorf("往上滚没翻回上一页：%d", r.index)
+		t.Errorf("Scrolling up did not return to the previous page: %d", r.index)
 	}
 }
 
@@ -329,7 +329,7 @@ func TestPinchTakesOverSwipe(t *testing.T) {
 	h.fingers(100, 0, 5)
 	h.lift()
 	if r.index != 0 {
-		t.Errorf("捏合后松手还是翻了页：%d", r.index)
+		t.Errorf("Release after a pinch still turned the page: %d", r.index)
 	}
 }
 
@@ -338,11 +338,11 @@ func TestSwipeWithReducedMotion(t *testing.T) {
 	h.a.reduceMotion = true
 	h.fingers(500, 0, 10)
 	if off, _ := r.shift(testerNow(h.tt), true); off != 0 {
-		t.Errorf("减少动画时画面跟着手指走了：%v", off)
+		t.Errorf("Page followed the fingers despite reduced motion: %v", off)
 	}
 	h.lift()
 	if r.index != 1 || !r.swipe.at.IsZero() {
-		t.Errorf("减少动画时应直接翻页、不过渡：页 %d", r.index)
+		t.Errorf("Reduced motion should turn the page immediately, with no transition: page %d", r.index)
 	}
 }
 
@@ -350,26 +350,26 @@ func TestSwipeWithReducedMotion(t *testing.T) {
 func TestSwipePastChapterEnd(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	act(func() { h.a.show(2) })()
-	h.until("本话末页", func() bool { return h.at("第 1 话", "3 / 3") })
+	h.until("last page of the current chapter", func() bool { return h.at("第 1 话", "3 / 3") })
 	h.fingers(500, 0, 10)
 	if _, ok := r.neighbor(-500, false); !ok {
 		if off, _ := r.shift(testerNow(h.tt), false); off <= -400 {
-			t.Errorf("没有下一屏时没有越拉越紧：%v", off)
+			t.Errorf("Drag resistance did not increase when there was no next spread: %v", off)
 		}
 	}
 	h.lift()
-	h.until("滑进下一话", func() bool { return h.at("第 2 话", "1 / 3") })
+	h.until("swipe into the next chapter", func() bool { return h.at("第 2 话", "1 / 3") })
 }
 
 func TestSwipeTurnsWholeSpread(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	act(func() { h.a.setDouble(true) })()
-	h.until("第三页的图", func() bool { return r.pages[2].image != nil })
+	h.until("third page image", func() bool { return r.pages[2].image != nil })
 	first := r.spread()
 	h.fingers(500, 0, 10)
 	h.lift()
 	if got := r.spread(); got[0] != first[len(first)-1]+1 {
-		t.Errorf("双页时一次手势应翻一屏：%v → %v", first, got)
+		t.Errorf("One gesture in two-page view should turn one spread: %v → %v", first, got)
 	}
 }
 
@@ -378,18 +378,18 @@ func TestSwipeBandsAtFirstPage(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(-600, 0, 10)
 	if _, ok := r.neighbor(600, false); ok {
-		t.Fatal("第一页前面不该有一屏")
+		t.Fatal("There should not be a spread before the first page")
 	}
 	if off, _ := r.shift(testerNow(h.tt), false); off <= 0 || off >= 300 {
-		t.Errorf("没有越拉越紧：%v", off)
+		t.Errorf("Drag resistance did not increase: %v", off)
 	}
 	h.lift()
 	if r.index != 0 {
-		t.Errorf("第一页往回滑翻动了：%d", r.index)
+		t.Errorf("Swiping back on the first page changed pages: %d", r.index)
 	}
 	h.tt.Advance(swipeSettle)
 	if off, _ := r.shift(testerNow(h.tt), false); off != 0 {
-		t.Errorf("没有回弹归位：%v", off)
+		t.Errorf("Page did not spring back to its resting position: %v", off)
 	}
 }
 
@@ -399,7 +399,7 @@ func TestUnphasedFlickReleasesWhenQuiet(t *testing.T) {
 	h.unphased(60, 0, 2)
 	h.tt.Advance(swipeQuiet + 50*time.Millisecond)
 	if r.index != 1 {
-		t.Errorf("没有抬手事件时快甩没翻页：%d", r.index)
+		t.Errorf("Quick flick without a release event did not turn the page: %d", r.index)
 	}
 }
 
@@ -409,12 +409,12 @@ func TestCaughtSlideDoesNotTurnBack(t *testing.T) {
 	h.fingers(60, 0, 2)
 	h.lift()
 	if r.index != 1 {
-		t.Fatalf("快甩没翻页：%d", r.index)
+		t.Fatalf("Quick flick did not turn the page: %d", r.index)
 	}
 	h.fingers(12, 0, 6) // 过渡中慢慢再往前挪一点
 	h.lift()
 	if r.index != 1 {
-		t.Errorf("接住过渡后小挪一下翻动了：%d", r.index)
+		t.Errorf("A small movement after catching the transition turned the page back: %d", r.index)
 	}
 }
 
@@ -426,7 +426,7 @@ func TestModifierZoomTakesOverSwipe(t *testing.T) {
 	h.fingers(100, 0, 5)
 	h.lift()
 	if r.index != 0 || z <= 1 || r.zoom != z {
-		t.Errorf("修饰键缩放后松手还是翻了页：页 %d 缩放 %v→%v", r.index, z, r.zoom)
+		t.Errorf("Releasing after modifier-key zoom still turned the page: page %d, zoom %v→%v", r.index, z, r.zoom)
 	}
 }
 
@@ -438,12 +438,12 @@ func TestChainedFlicksStayWithinOneScreen(t *testing.T) {
 	h.fingers(60, 0, 2)
 	h.lift()
 	if r.index != 2 {
-		t.Fatalf("接连两次快甩应各翻一页：%d", r.index)
+		t.Fatalf("Two consecutive flicks should turn one page each: %d", r.index)
 	}
 	stride := r.stride(false)
 	for range 20 {
 		if off, _ := r.shift(testerNow(h.tt), false); off > stride || off < -stride {
-			t.Fatalf("偏移超过一屏：%v", off)
+			t.Fatalf("Offset exceeded one spread: %v", off)
 		}
 		h.tt.Frame()
 	}
@@ -456,17 +456,17 @@ func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
 		h.a.setAutoNext(false)
 		h.a.setDouble(true)
 	})()
-	h.until("第三页的图", func() bool { return r.pages[2].image != nil })
+	h.until("third page image", func() bool { return r.pages[2].image != nil })
 	act(func() { h.a.show(1) })()
 	h.tt.Frame()
 	last := r.current().id
 	h.fingers(500, 0, 10)
 	h.lift()
 	if r.current().id != last {
-		t.Fatalf("最后一屏往后滑换了屏：%v → %v", last, r.current().id)
+		t.Fatalf("Swiping forward from the last spread changed spreads: %v → %v", last, r.current().id)
 	}
 	if off, _ := r.shift(testerNow(h.tt), false); off > 0 {
-		t.Errorf("没换屏却当作翻过去滑到了另一侧：%v", off)
+		t.Errorf("Swipe slid to the other side as if it had turned a page, despite no spread change: %v", off)
 	}
 }
 
@@ -475,21 +475,21 @@ func TestBackwardChapterTurnKeepsOutgoingScreen(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	r := h.a.reader
-	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
+	h.until("chapter 2", func() bool { return h.at("第 2 话", "1 / 3") })
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("接上第 1 话", func() bool { return h.at("第 1 话", "3 / 3") })
+	h.until("Chapter 1 prepended", func() bool { return h.at("第 1 话", "3 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("回到第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
+	h.until("return to Chapter 2", func() bool { return h.at("第 2 话", "1 / 3") })
 	act(func() { h.a.setAutoNext(false) })()
 	was := r.current().id
 	h.fingers(-60, 0, 2)
 	h.lift()
 	if !h.at("第 1 话", "3 / 3") {
-		t.Fatal("往回快甩没翻进上一话")
+		t.Fatal("Backward flick did not turn into the previous chapter")
 	}
 	ss := r.screens(testerNow(h.tt), false)
 	if len(ss) != 2 || ss[1].id != was {
-		t.Errorf("过渡中离开的那一屏没留着：%+v", ss)
+		t.Errorf("Outgoing spread was not retained during the transition: %+v", ss)
 	}
 }
 
@@ -501,6 +501,6 @@ func TestSlideFollowsViewportResize(t *testing.T) {
 	h.tt.Resize(float32(testerW)/2, 800)
 	h.tt.Frame()
 	if off, moving := r.shift(testerNow(h.tt), false); !moving || off > r.stride(false) {
-		t.Errorf("窗口变小后偏移超出一屏：%v（一屏 %v）", off, r.stride(false))
+		t.Errorf("Offset exceeded one spread after the window shrank: %v (spread width %v)", off, r.stride(false))
 	}
 }

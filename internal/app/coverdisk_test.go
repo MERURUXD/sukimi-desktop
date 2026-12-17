@@ -24,7 +24,7 @@ func coverHarness(t *testing.T) (*harness, string) {
 	root := t.TempDir()
 	h.useCacheRoot(root)
 	h.connect()
-	h.until("书库封面", h.coversLoaded)
+	h.until("library covers", h.coversLoaded)
 	return h, root
 }
 
@@ -32,19 +32,19 @@ func coverHarness(t *testing.T) (*harness, string) {
 func (h *harness) relaunch() {
 	h.t.Helper()
 	h.a.connect()
-	h.until("重新载入书库", func() bool { return h.a.libraryLoaded && len(h.a.visible) == 3 })
-	h.until("书库封面", h.coversLoaded)
+	h.until("library reload", func() bool { return h.a.libraryLoaded && len(h.a.visible) == 3 })
+	h.until("library covers", h.coversLoaded)
 }
 
 func TestLibraryCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 	h, _ := coverHarness(t)
 	first := h.fake.ImageRequests()
 	if first < 3 {
-		t.Fatalf("第一次打开只下了 %d 张封面", first)
+		t.Fatalf("First launch fetched only %d covers", first)
 	}
 	h.relaunch()
 	if got := h.fake.ImageRequests(); got != first {
-		t.Fatalf("再次打开又向服务端要了 %d 张封面", got-first)
+		t.Fatalf("Next launch requested %d covers from the server again", got-first)
 	}
 }
 
@@ -56,10 +56,10 @@ func TestCoverStampChangeFetchesAgain(t *testing.T) {
 	h.fake.SetManga(1, changed)
 	h.relaunch()
 	if got := h.fake.ImageRequests(); got != first+1 {
-		t.Fatalf("换了封面版本号后向服务端要了 %d 张封面，应只要 1 张", got-first)
+		t.Fatalf("Changing the cover version requested %d covers from the server, want exactly 1", got-first)
 	}
 	if _, ok := diskcache.Open(root, diskcache.Covers, backend.SuwayomiAt(h.url)).Get(thumb1, "1770000000"); !ok {
-		t.Fatal("新版本的封面没存到本机")
+		t.Fatal("New cover version was not saved locally")
 	}
 }
 
@@ -72,18 +72,18 @@ func TestBrokenDiskCoverFallsBackToServer(t *testing.T) {
 	}
 	h.relaunch()
 	if got := h.fake.ImageRequests(); got != first+1 {
-		t.Fatalf("本机封面坏了以后向服务端要了 %d 张封面，应只要 1 张", got-first)
+		t.Fatalf("Corrupt local cover triggered %d server requests, want exactly 1", got-first)
 	}
 	data, ok := disk.Get(thumb1, "0")
 	if !ok || string(data) == "这不是图片" {
-		t.Fatal("坏掉的本机封面没换成服务端的")
+		t.Fatal("Corrupt local cover was not replaced with the server copy")
 	}
 }
 
 func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.a.libraryLoaded })
+	h.until("library", func() bool { return h.a.libraryLoaded })
 	root := t.TempDir()
 	disk := diskcache.Open(root, diskcache.Covers, backend.SuwayomiAt(h.url))
 	src := (&manga{path: thumb1}).coverSrc()
@@ -91,7 +91,7 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(root, "covers")); len(entries) != 0 {
-		t.Fatal("不在书库的封面也存到了本机")
+		t.Fatal("Cover for a work outside the library was saved to disk")
 	}
 }
 
@@ -118,14 +118,14 @@ func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 	count := countCovers(h)
 	h.useCacheRoot(t.TempDir())
 	h.connect()
-	h.until("书库封面", h.coversLoaded)
+	h.until("library covers", h.coversLoaded)
 	before := [4]int{}
 	for id := 1; id <= 3; id++ {
 		before[id] = count(id)
 	}
 	h.a.landing = sectionHome
 	h.a.connect()
-	h.until("重新载入书库", func() bool { return h.a.libraryLoaded && h.a.section == sectionHome })
+	h.until("library reload", func() bool { return h.a.libraryLoaded && h.a.section == sectionHome })
 	shown := func() bool {
 		seen := false
 		for _, m := range h.a.mangas {
@@ -136,10 +136,10 @@ func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 		}
 		return seen
 	}
-	h.until("首页上的书库封面", func() bool { h.settle(); return shown() })
+	h.until("library covers on the home page", func() bool { h.settle(); return shown() })
 	for id := 1; id <= 3; id++ {
 		if got := count(id) - before[id]; got != 0 {
-			t.Errorf("从首页打开又向服务端要了作品 %d 的封面 %d 次", id, got)
+			t.Errorf("Opening Home requested the cover for work %d from the server %d more times", id, got)
 		}
 	}
 }
@@ -154,16 +154,16 @@ func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
 	changed.ThumbStamp = 1_770_000_000
 	h.fake.SetManga(1, changed)
 	h.a.loadLibrary()
-	h.until("重新载入", func() bool { return !h.a.busy && h.a.mangaByID(1).coverStamp == "1770000000" })
+	h.until("reload", func() bool { return !h.a.busy && h.a.mangaByID(1).coverStamp == "1770000000" })
 	if m = h.a.mangaByID(1); m.image != old {
-		t.Fatal("重新载入时旧封面没留着")
+		t.Fatal("Old cover was not retained while reloading")
 	}
-	h.until("新封面", func() bool { h.settle(); return h.a.mangaByID(1).image != old })
+	h.until("new cover", func() bool { h.settle(); return h.a.mangaByID(1).image != old })
 	if got := h.fake.ImageRequests() - first; got != 1 {
-		t.Fatalf("重新载入后向服务端要了 %d 张封面，应只要 1 张", got)
+		t.Fatalf("Reload requested %d covers from the server, want exactly 1", got)
 	}
 	if _, ok := diskcache.Open(root, diskcache.Covers, backend.SuwayomiAt(h.url)).Get(thumb1, "1770000000"); !ok {
-		t.Fatal("新版本的封面没存到本机")
+		t.Fatal("New cover version was not saved locally")
 	}
 }
 
@@ -175,7 +175,7 @@ func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
 		fresh := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "5"}
 		keepCovers([]*manga{held}, []*manga{fresh})
 		if fresh.image != bmp || fresh.requested {
-			t.Fatalf("第 %d 次重载：沿用旧图 %t、已请求 %t，应沿用旧图并重新取", round+1, fresh.image == bmp, fresh.requested)
+			t.Fatalf("Reload %d: old cover retained = %t, requested = %t; want old cover retained with a new fetch", round+1, fresh.image == bmp, fresh.requested)
 		}
 		*held = *fresh
 	}
@@ -188,7 +188,7 @@ func TestKeepCoversPreservesOldImageWhenURLChanges(t *testing.T) {
 		fresh := &manga{id: 1, path: thumb1 + "?v=2", coverDisk: true, coverStamp: "0"}
 		keepCovers([]*manga{held}, []*manga{fresh})
 		if fresh.image != bmp || fresh.requested {
-			t.Fatalf("第 %d 次重载（URL 变更）：沿用旧图 %t、已请求 %t，应保留旧图并重新拉取新地址", round+1, fresh.image == bmp, fresh.requested)
+			t.Fatalf("Reload %d (URL changed): old cover retained = %t, requested = %t; want old cover retained with a fetch from the new URL", round+1, fresh.image == bmp, fresh.requested)
 		}
 		*held = *fresh
 	}
@@ -197,11 +197,11 @@ func TestKeepCoversPreservesOldImageWhenURLChanges(t *testing.T) {
 func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
 	n := backend.Manga{ID: 1, Title: "虚构作品"}
 	if libraryManga(n).coverDisk {
-		t.Error("不在书库的作品（稍后再看、阅读统计按 id 查到的）也要存到本机")
+		t.Error("Works outside the library (Read Later and reading stats lookups by ID) were also saved locally")
 	}
 	n.InLibrary = true
 	if !libraryManga(n).coverDisk {
-		t.Error("书库作品没存到本机")
+		t.Error("Library work was not saved locally")
 	}
 }
 
@@ -218,7 +218,7 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)
 	h.connect()
-	h.until("书库和封面", func() bool { return h.a.libraryLoaded && h.coversLoaded() })
+	h.until("library and covers", func() bool { return h.a.libraryLoaded && h.coversLoaded() })
 	before := count(1)
 	disk := diskcache.Open(t.TempDir(), diskcache.Covers, backend.SuwayomiAt(h.url))
 	src := coverSrc{path: thumb1, stamp: "7", disk: true}
@@ -227,14 +227,14 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	ctx := context.Background()
 	raw := func(b []byte) ([]byte, error) { return b, nil }
 	if got, err := readCover(ctx, h.a.gql(), disk, src, raw); err != nil || !bytes.Equal(got, saved) || count(1) != before {
-		t.Fatalf("本机有就该直接用本机的：err=%v 用了本机的 %t 请求 %d 次", err, bytes.Equal(got, saved), count(1)-before)
+		t.Fatalf("Should use the local copy when available: err=%v, used local copy=%t, requests=%d", err, bytes.Equal(got, saved), count(1)-before)
 	}
 	disk.Put(thumb1, "7", []byte("这不是图片"))
 	if _, err := readCover(ctx, h.a.gql(), disk, src, ui.DecodeBitmap); err != nil || count(1) != before+1 {
-		t.Fatalf("本机那份解不开要改从服务端取：err=%v 请求 %d 次", err, count(1)-before)
+		t.Fatalf("Corrupt local copy should fall back to the server: err=%v, requests=%d", err, count(1)-before)
 	}
 	if data, ok := disk.Get(thumb1, "7"); !ok || string(data) == "这不是图片" {
-		t.Fatal("坏掉的本机封面没换成服务端的")
+		t.Fatal("Corrupt local cover was not replaced with the server copy")
 	}
 }
 
@@ -244,16 +244,16 @@ func TestZoomedCoverComesFromDisk(t *testing.T) {
 	count := countCovers(h)
 	h.useCacheRoot(t.TempDir())
 	h.connect()
-	h.until("书库封面", h.coversLoaded)
+	h.until("library covers", h.coversLoaded)
 	h.relaunch()
 	before := count(1)
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailZoomCover())
-	h.until("原图", func() bool { return h.a.detail.full != nil })
+	h.until("original image", func() bool { return h.a.detail.full != nil })
 	if got := count(1) - before; got != 0 {
-		t.Fatalf("放大封面又向服务端要了 %d 次原图", got)
+		t.Fatalf("Zooming the cover requested the original image from the server %d more times", got)
 	}
 }
 
@@ -270,6 +270,6 @@ func TestOfflineCopyTakesCoverFromDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, err := st.Cover(2); err != nil || !bytes.Equal(got, saved) {
-		t.Fatalf("离线副本的封面没取本机缓存那份：err=%v", err)
+		t.Fatalf("Offline copy did not use the cached local cover: err=%v", err)
 	}
 }

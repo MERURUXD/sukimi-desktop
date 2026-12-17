@@ -47,7 +47,7 @@ func extensionProxy(h *harness, intercept func(string, map[string]any, http.Resp
 
 func extensionDone(h *harness) {
 	h.t.Helper()
-	h.until("扩展操作完成", func() bool { return h.a.browse.extAction == "" })
+	h.until("extension action completed", func() bool { return h.a.browse.extAction == "" })
 }
 
 func extensionFind(t *testing.T, b *browse, pkg string) extension {
@@ -57,7 +57,7 @@ func extensionFind(t *testing.T, b *browse, pkg string) extension {
 			return e
 		}
 	}
-	t.Fatalf("找不到扩展 %s", pkg)
+	t.Fatalf("Could not find extension %s", pkg)
 	return extension{}
 }
 
@@ -69,22 +69,22 @@ func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
 	if !extensionFind(t, b, "fake.xingsha").installed || !slices.Contains(browseShown(h), "#"+zh.BrowseGroupInstalled()) {
-		t.Fatal("安装后没有进入已安装分组")
+		t.Fatal("Extension did not move into the Installed group after installation")
 	}
 	if !slices.ContainsFunc(b.sources, func(s source) bool { return s.name == "星砂漫画" }) {
-		t.Fatal("安装后没有刷新图源")
+		t.Fatal("Sources did not refresh after installation")
 	}
 	h.tt.Frame()
 	r, ok := h.tt.Find("星砂漫画")
 	if !ok {
-		t.Fatal("找不到扩展行")
+		t.Fatal("Could not find the extension row")
 	}
 	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("星砂漫画"))
 	extensionDone(h)
 	if extensionFind(t, b, "fake.xingsha").installed || slices.ContainsFunc(b.sources, func(s source) bool { return s.name == "星砂漫画" }) {
-		t.Fatal("卸载后扩展或图源状态没有更新")
+		t.Fatal("Extension or source state did not update after uninstall")
 	}
 	act(func() { b.query = "青空漫画" })()
 	h.tt.Frame()
@@ -92,11 +92,11 @@ func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	extensionDone(h)
 	e := extensionFind(t, b, "fake.qingkong")
 	if e.update || e.version == "1.4.12" || b.updates() != 1 {
-		t.Fatalf("更新后状态错误 %+v，角标 %d", e, b.updates())
+		t.Fatalf("Unexpected state after update: %+v, badge %d", e, b.updates())
 	}
 	for _, s := range b.sources {
 		if s.ext == e.name && s.version != e.version {
-			t.Fatal("图源的扩展版本没有刷新")
+			t.Fatal("Extension version for the source did not refresh")
 		}
 	}
 }
@@ -115,13 +115,13 @@ func TestExtensionUpgradeAllIgnoresFiltersAndUninstalled(t *testing.T) {
 	h.a.upgradeExtensions()
 	extensionDone(h)
 	if b.updates() != 0 || extensionFind(t, b, "fake.harbor").update {
-		t.Fatal("全部更新被搜索筛选限制了")
+		t.Fatal("Search filter limited Update All")
 	}
 	if e := extensionFind(t, b, "fake.xingsha"); e.installed || !e.update {
-		t.Fatal("全部更新包含了未安装的扩展")
+		t.Fatal("Update All included extensions that were not installed")
 	}
 	if h.fake.Requests("UpgradeExtensions") != 1 {
-		t.Fatal("没有使用一次批量更新请求")
+		t.Fatal("Did not use a single bulk update request")
 	}
 }
 
@@ -132,17 +132,17 @@ func TestExtensionUninstallWhileUpdateAvailable(t *testing.T) {
 	h.tt.Frame()
 	r, ok := h.tt.Find("青空漫画")
 	if !ok {
-		t.Fatal("找不到扩展行")
+		t.Fatal("Could not find the extension row")
 	}
 	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("青空漫画"))
 	extensionDone(h)
 	if e := extensionFind(t, b, "fake.qingkong"); e.installed || e.update || b.updates() != 1 {
-		t.Fatalf("卸载后仍显示已安装或有更新 %+v", e)
+		t.Fatalf("Uninstalled extension still shown as installed or updatable: %+v", e)
 	}
 	if slices.ContainsFunc(b.sources, func(s source) bool { return s.name == "青空漫画" }) {
-		t.Fatal("卸载后仍列出扩展的图源")
+		t.Fatal("Sources for the uninstalled extension were still listed")
 	}
 }
 
@@ -166,12 +166,12 @@ func TestExtensionWriteFailureCanRetry(t *testing.T) {
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
 	if extensionFind(t, b, "fake.xingsha").installed || !h.tt.HasText(zh.BrowseExtensionFailed(string(extensionInstall), "")) {
-		t.Fatal("安装失败没有保留可安装状态或错误提示")
+		t.Fatal("Failed installation did not preserve the install action or error feedback")
 	}
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
 	if !extensionFind(t, b, "fake.xingsha").installed || b.actionStatus.text(zh) != zh.BrowseExtensionDone(string(extensionInstall)) {
-		t.Fatal("安装失败后不能重试")
+		t.Fatal("Cannot retry after failed installation")
 	}
 }
 
@@ -188,7 +188,7 @@ func TestExtensionUninstallAllowsRemovedRecordPayload(t *testing.T) {
 	h.a.changeExtension("fake.zhulin", extensionUninstall)
 	extensionDone(h)
 	if h.a.browse.actionStatus.text(zh) != zh.BrowseExtensionDone(string(extensionUninstall)) || extensionFind(t, h.a.browse, "fake.zhulin").installed {
-		t.Fatalf("卸载后空扩展被当成失败 %q", h.a.browse.actionStatus.text(zh))
+		t.Fatalf("Empty extension record after uninstall was treated as failure: %q", h.a.browse.actionStatus.text(zh))
 	}
 }
 
@@ -209,19 +209,19 @@ func TestExtensionBusyRejectsDuplicate(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
-		t.Fatal("扩展请求没有发出")
+		t.Fatal("Extension request was not sent")
 	}
 	h.a.changeExtension("fake.qingkong", extensionUpdate)
 	h.a.changeExtension("fake.xingsha", extensionInstall)
 	h.a.upgradeExtensions()
 	if h.a.browse.extAction != extensionUpdate {
-		t.Fatal("忙状态丢失")
+		t.Fatal("Busy state was lost")
 	}
 	// 让请求完成后再检查请求数量，不依赖等待一段时间后没有请求的推断。
 	finish()
 	extensionDone(h)
 	if h.fake.Requests("ChangeExtension") != 1 || h.fake.Requests("UpgradeExtensions") != 0 || extensionFind(t, h.a.browse, "fake.xingsha").installed {
-		t.Fatal("忙时仍执行了重复操作")
+		t.Fatal("Duplicate operation ran while busy")
 	}
 }
 
@@ -239,12 +239,12 @@ func TestExtensionUpgradeFailureRefreshesPartialChanges(t *testing.T) {
 	extensionDone(h)
 	b := h.a.browse
 	if extensionFind(t, b, "fake.qingkong").update || !extensionFind(t, b, "fake.harbor").update || b.updates() != 1 {
-		t.Fatal("部分失败后没有按服务端结果刷新")
+		t.Fatal("Partial failure was not followed by a refresh from the server")
 	}
 	h.tt.Frame()
 	text := b.actionStatus.text(zh)
 	if !strings.Contains(text, zh.BrowseExtensionFailed(string(extensionUpdate), "")) || !h.tt.HasExactText(text) || strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) {
-		t.Fatalf("失败提示没有显示 %q", h.tt.Texts())
+		t.Fatalf("Failure message did not appear: %q", h.tt.Texts())
 	}
 }
 
@@ -271,7 +271,7 @@ func TestExtensionNullPayloadAndRefreshFailure(t *testing.T) {
 			h.a.changeExtension("fake.qingkong", extensionUpdate)
 			extensionDone(h)
 			if text := h.a.browse.actionStatus.text(zh); strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) && !strings.Contains(text, "未完成") || text == "" {
-				t.Fatalf("错误被显示成成功 %q", text)
+				t.Fatalf("Error was displayed as success: %q", text)
 			}
 		})
 	}
@@ -286,7 +286,7 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	select {
 	case <-h.wake:
 	case <-time.After(3 * time.Second):
-		t.Fatal("等不到后台结果")
+		t.Fatal("Timed out waiting for the background result")
 	}
 	// 等完成回调排队之后再换会话，保证验证的是结果丢弃。
 	h.mu.Lock()
@@ -295,15 +295,15 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 		select {
 		case <-h.wake:
 		case <-time.After(3 * time.Second):
-			t.Fatal("等不到后台结果排队")
+			t.Fatal("Timed out waiting for the background result to be queued")
 		}
 		h.mu.Lock()
 	}
 	h.mu.Unlock()
 	h.a.resetSession()
 	h.a.browse = &browse{tab: 1, actionStatus: func(locales.Messages) string { return "新会话" }}
-	h.drain("处理旧回调", func() bool { return true })
+	h.drain("old callback processed", func() bool { return true })
 	if h.a.browse.actionStatus.text(zh) != "新会话" || len(h.a.browse.exts) != 0 || old.extAction == "" {
-		t.Fatal("旧会话结果没有被丢弃")
+		t.Fatal("Result from the old session was not discarded")
 	}
 }

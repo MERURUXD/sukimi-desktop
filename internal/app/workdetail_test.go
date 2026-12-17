@@ -33,9 +33,9 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库的两个来源条目", func() bool { return h.tt.HasText(firstTitle) && h.tt.HasText(otherTitle) })
+	h.until("both source entries in the library", func() bool { return h.tt.HasText(firstTitle) && h.tt.HasText(otherTitle) })
 	h.click(firstTitle)
-	h.until("支持分组的详情", func() bool {
+	h.until("details with work grouping available", func() bool {
 		d := h.a.detail
 		return d != nil && !d.loading && d.work != nil && d.work.supported && !d.work.loading
 	})
@@ -43,28 +43,28 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	showSources := func() {
 		t.Helper()
 		h.click(zh.DetailMoreActions())
-		h.until("更多菜单中的作品来源", func() bool { return h.tt.HasText(zh.WorkSources()) })
+		h.until("Work Sources in the More menu", func() bool { return h.tt.HasText(zh.WorkSources()) })
 		h.click(zh.WorkSources())
-		h.until("作品来源面板", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) || h.tt.HasText(zh.WorkLinkMore()) })
+		h.until("Work Sources panel", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) || h.tt.HasText(zh.WorkLinkMore()) })
 	}
 	otherName := joinNonEmpty(" · ", otherTitle, otherSource)
 	sourceMenu := func(item string) {
 		t.Helper()
 		h.click(zh.WorkSourceActions(otherName))
-		h.until("来源的更多操作", func() bool { return h.tt.HasText(item) })
+		h.until("source's More Actions menu", func() bool { return h.tt.HasText(item) })
 		h.click(item)
 	}
 	showSources()
-	h.until("书库里同名的候选", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) })
+	h.until("same-title candidate in the library", func() bool { return h.tt.HasText(zh.WorkMaybeSame()) })
 	h.click(zh.WorkLinkNamed(otherName))
-	h.until("两个来源已关联", func() bool {
+	h.until("both sources linked", func() bool {
 		return h.tt.HasText(zh.WorkSourcesCount(2)) && h.tt.HasText(zh.WorkActivity()) && h.tt.HasText(zh.WorkLinkedToast(otherSource))
 	})
 
 	works := h.a.conn.(backend.Works)
 	group, err := works.WorkForManga(t.Context(), original.m.id)
 	if err != nil || group.PrimaryMangaID != original.m.id || len(group.MangaIDs) != 2 {
-		t.Fatalf("分组 %+v，%v", group, err)
+		t.Fatalf("Work group: %+v, %v", group, err)
 	}
 	otherID := group.MangaIDs[0]
 	if otherID == original.m.id {
@@ -72,7 +72,7 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	}
 	d2, err := h.a.conn.MangaDetail(t.Context(), otherID, false)
 	if err != nil || len(d2.Chapters) < 2 {
-		t.Fatalf("另一个来源详情 %v，%v", d2, err)
+		t.Fatalf("Details for the other source: %v, %v", d2, err)
 	}
 	otherChapter := d2.Chapters[1]
 	readAt := time.Now().Add(-time.Minute).Unix()
@@ -80,14 +80,14 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.click(zh.WorkActivity())
-	h.until("仅有章节历史", func() bool {
+	h.until("chapter history only", func() bool {
 		return h.tt.HasExactText(otherChapter.Name) && h.tt.HasExactText(zh.WorkActivityChapters(1))
 	})
 	if h.tt.HasText(zh.WorkActivityPages(0)) || h.tt.HasText(zh.WorkActivityTime("0:00:00")) {
-		t.Fatal("会话没有采集到的指标不应显示为零")
+		t.Fatal("Metrics that were not collected for a session should not be displayed as zero")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关闭作品活动", func() bool { return !original.work.open })
+	h.until("work activity closed", func() bool { return !original.work.open })
 	showSources()
 	pages := 4
 	covered := []api.PageRange{{Start: 0, End: 3}}
@@ -99,77 +99,77 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 	}
 
 	h.click(zh.WorkActivity())
-	h.until("作品历史和统计", func() bool {
+	h.until("work history and statistics", func() bool {
 		return h.tt.HasText(otherChapter.Name) && h.tt.HasText(zh.WorkActivityTime("0:00:04"))
 	})
 	if !h.tt.HasText(joinNonEmpty(" · ", zh.WorkActivityChapters(1), zh.WorkActivitySessions(1), zh.WorkActivityPages(3))) {
-		t.Fatalf("作品统计 %q", h.tt.Texts())
+		t.Fatalf("Work statistics: %q", h.tt.Texts())
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到首选来源详情", func() bool { return h.a.detail == original && !original.work.open })
+	h.until("back to preferred source details", func() bool { return h.a.detail == original && !original.work.open })
 	h.click(zh.CommonContinueReading())
-	h.until("缺失来源要求选择", func() bool { return h.tt.HasText(zh.WorkLastReadUnavailable()) })
+	h.until("source choice required for missing source", func() bool { return h.tt.HasText(zh.WorkLastReadUnavailable()) })
 	if h.a.reader != nil {
-		t.Fatal("缺失来源不应跳到首选的同话号")
+		t.Fatal("A missing source should not cause a jump to the same chapter number in the preferred source")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关选择面板", func() bool { return !original.work.open })
+	h.until("close selection panel", func() bool { return !original.work.open })
 	saveWorkFixtureChapter(t, h, d2, otherChapter.ID, pages)
 
 	h.click(zh.CommonContinueReading())
-	h.until("续读单行本本机副本", func() bool {
+	h.until("reading resumed from the local copy of the volume", func() bool {
 		return h.a.reader != nil && len(h.a.reader.pages) == pages
 	})
 	r := h.a.reader
 	if r.d.m.id != otherID || r.here().id != otherChapter.ID || r.index != 2 || !r.pages[r.index].local {
-		t.Fatalf("打开了错误的版本或页码：来源 %d，页 %d，页对象 %+v", r.d.m.id, r.index, r.pages[r.index])
+		t.Fatalf("Opened the wrong version or page: source %d, page %d, page object %+v", r.d.m.id, r.index, r.pages[r.index])
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到单行本详情", func() bool {
+	h.until("back to volume details", func() bool {
 		d := h.a.detail
 		return h.a.screen == screenMain && d != nil && d.m.id == otherID && d.work != nil && !d.work.loading
 	})
 	showSources()
 	sourceMenu(zh.WorkMakePrimary())
-	h.until("首选来源已更新", func() bool {
+	h.until("preferred source updated", func() bool {
 		w := h.a.detail.work
 		return w.work.PrimaryMangaID == otherID && !w.loading && !w.writing
 	})
 	sourceMenu(zh.WorkUnlinkSource())
-	h.until("当前来源已解除", func() bool {
+	h.until("current source unlinked", func() bool {
 		w := h.a.detail.work
 		return w.work.ID == 0 && !w.loading && !w.writing
 	})
 	retained, err := works.Work(t.Context(), group.ID)
 	if err != nil || retained.PrimaryMangaID != original.m.id || !slices.Equal(retained.MangaIDs, []int{original.m.id}) {
-		t.Fatalf("解除后剩余成员 %+v，%v", retained, err)
+		t.Fatalf("Remaining members after unlinking: %+v, %v", retained, err)
 	}
 	still, err := h.a.conn.MangaDetail(t.Context(), otherID, false)
 	if err != nil || still.Chapters[1].LastPage != 2 {
-		t.Fatalf("解除后来源进度 %+v，%v", still.Chapters, err)
+		t.Fatalf("Source progress after unlinking: %+v, %v", still.Chapters, err)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关闭单行本来源面板", func() bool { return !h.a.detail.work.open })
+	h.until("volume's source panel closed", func() bool { return !h.a.detail.work.open })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("返回书库", func() bool { return h.a.detail == nil && h.tt.HasExactText(firstTitle) })
+	h.until("return to the library", func() bool { return h.a.detail == nil && h.tt.HasExactText(firstTitle) })
 	h.click(firstTitle)
-	h.until("剩余来源的分组", func() bool {
+	h.until("work group of the remaining source", func() bool {
 		d := h.a.detail
 		return d != nil && d.work != nil && d.work.work.ID == group.ID && !d.work.loading
 	})
 	showSources()
 	h.click(zh.WorkDissolve())
-	h.until("解散确认", func() bool { return h.tt.HasText(zh.WorkDissolveHint()) })
+	h.until("ungroup confirmation", func() bool { return h.tt.HasText(zh.WorkDissolveHint()) })
 	h.click(zh.WorkDissolve())
-	h.until("剩余分组已解散", func() bool {
+	h.until("remaining work group disbanded", func() bool {
 		w := h.a.detail.work
 		return w.work.ID == 0 && !w.loading && !w.writing
 	})
 	if _, err := works.Work(t.Context(), group.ID); !errors.Is(err, backend.ErrNotFound) {
-		t.Fatalf("解散后仍可查询原分组：%v", err)
+		t.Fatalf("Old work group is still queryable after disbanding: %v", err)
 	}
 }
 
@@ -274,7 +274,7 @@ func TestWorkDetailReadActionAfterLookupFails(t *testing.T) {
 			nextWorkResult(t, queue)()
 			verb, label, click := a.detailReadTarget(d, zh, entryHero)
 			if verb != tc.verb || click == nil || label == d.chapters[0].name {
-				t.Fatalf("暂时加载失败时的阅读入口 = %q %q", verb, label)
+				t.Fatalf("Reading entry point after a temporary lookup failure = %q %q", verb, label)
 			}
 			if tc.lookup != nil {
 				f.lookupErr = nil
@@ -282,7 +282,7 @@ func TestWorkDetailReadActionAfterLookupFails(t *testing.T) {
 				nextWorkResult(t, queue)()
 				verb, _, click = a.detailReadTarget(d, zh, entryHero)
 				if verb != zh.CommonContinueReading() || click == nil {
-					t.Fatalf("重试后应按作品续读，得到 %q", verb)
+					t.Fatalf("Retry should restore work-level reading; got %q", verb)
 				}
 			}
 		})
@@ -311,19 +311,19 @@ func TestWorkDetailResumeWithdrawnChapter(t *testing.T) {
 	noLocalPage := func(int) bool { return false }
 	got, err := resolveWorkRead(t.Context(), f, 7, 0, 0, noLocalPage)
 	if err != nil || !got.unavailable {
-		t.Fatalf("撤下章节应要求选择来源，得到 %+v，%v", got, err)
+		t.Fatalf("A withdrawn chapter should require choosing a source; got %+v, %v", got, err)
 	}
 	f.detail.Chapters[1].Downloaded = true
 	for _, level7 := range []bool{true, false} {
 		f.activity = level7
 		got, err = resolveWorkRead(t.Context(), f, 7, 0, 0, noLocalPage)
 		if err != nil || got.unavailable || got.manga.ID != 9 || got.chapterID != 52 || got.detail.Chapters[1].LastPage != 2 {
-			t.Fatalf("该从具体来源的已下载章节继续，得到 %+v，%v", got, err)
+			t.Fatalf("Expected to resume a downloaded chapter from the exact source; got %+v, %v", got, err)
 		}
 	}
 	_, err = resolveWorkRead(t.Context(), f, 7, 13, 52, noLocalPage)
 	if !errors.Is(err, backend.ErrNotFound) {
-		t.Fatalf("禁止从旧界面打开已解除的来源，得到 %v", err)
+		t.Fatalf("A stale view should not open an unlinked source; got %v", err)
 	}
 }
 
@@ -349,7 +349,7 @@ func TestWorkDetailCapabilityAndStaleResult(t *testing.T) {
 			defer d.cancelWorkDetail()
 			nextWorkResult(t, queue)()
 			if d.work.supported != tc.works || d.work.activitySupported != tc.activity || (f.lookups > 0) != tc.works {
-				t.Fatalf("能力或请求错误：分组=%v，活动=%v，查询次数=%d", d.work.supported, d.work.activitySupported, f.lookups)
+				t.Fatalf("Unexpected capabilities or requests: grouping=%v activity=%v queries=%d", d.work.supported, d.work.activitySupported, f.lookups)
 			}
 			a.refreshWorkDetail(d)
 			apply := nextWorkResult(t, queue)
@@ -357,7 +357,7 @@ func TestWorkDetailCapabilityAndStaleResult(t *testing.T) {
 			d.work.work = backend.Work{}
 			apply()
 			if d.work.work.ID != 0 || a.detail.work != nil {
-				t.Fatal("旧详情的结果在换来源后生效")
+				t.Fatal("Old detail results were applied after switching sources")
 			}
 			a.detail = d
 			a.refreshWorkDetail(d)
@@ -365,7 +365,7 @@ func TestWorkDetailCapabilityAndStaleResult(t *testing.T) {
 			a.gen++
 			apply()
 			if d.work.work.ID != 0 {
-				t.Fatal("换账号后应用了旧账号的分组")
+				t.Fatal("The old account's group was applied after switching accounts")
 			}
 		})
 	}
@@ -393,10 +393,10 @@ func TestWorkDetailDissolveDuringRefresh(t *testing.T) {
 	select {
 	case got := <-recorder.deleted:
 		if want := [2]int64{44, 3}; got != want {
-			t.Fatalf("解散请求为 %v，应为 %v", got, want)
+			t.Fatalf("Disband request %v, want %v", got, want)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("后台刷新挡住了解散确认")
+		t.Fatal("Background refresh blocked the disband confirmation")
 	}
 }
 
@@ -406,7 +406,7 @@ func nextWorkResult(t *testing.T, results <-chan func()) func() {
 	case fn := <-results:
 		return fn
 	case <-time.After(5 * time.Second):
-		t.Fatal("没有收到后台加载结果")
+		t.Fatal("No background load result arrived")
 		return nil
 	}
 }
@@ -444,7 +444,7 @@ func TestWorkDetailLinkFromBrowsedSource(t *testing.T) {
 		err := linkWorkMembers(t.Context(), f, browsed, favorite, favorite)
 		if err != nil || !f.wrote || f.id != 0 || f.edit.PrimaryMangaID != favorite ||
 			!slices.Equal(f.edit.MangaIDs, []int{favorite, browsed}) {
-			t.Fatalf("创建分组得到 %+v，%v", f, err)
+			t.Fatalf("Create group returned %+v, %v", f, err)
 		}
 	})
 	t.Run("追加到收藏来源的分组", func(t *testing.T) {
@@ -452,7 +452,7 @@ func TestWorkDetailLinkFromBrowsedSource(t *testing.T) {
 		err := linkWorkMembers(t.Context(), f, browsed, favorite, favorite)
 		if err != nil || !f.wrote || f.id != group.ID || f.edit.Revision != group.Revision ||
 			f.edit.PrimaryMangaID != group.PrimaryMangaID || !slices.Equal(f.edit.MangaIDs, []int{favorite, otherMember, browsed}) {
-			t.Fatalf("追加成员得到 %+v，%v", f, err)
+			t.Fatalf("Add members returned %+v, %v", f, err)
 		}
 	})
 	t.Run("拒绝合并两个已有分组", func(t *testing.T) {
@@ -460,7 +460,7 @@ func TestWorkDetailLinkFromBrowsedSource(t *testing.T) {
 		err := linkWorkMembers(t.Context(), f, browsed, favorite, favorite)
 		var reason catalogError
 		if !errors.As(err, &reason) || reason(zh) != zh.WorkDifferentGroups() || f.wrote {
-			t.Fatalf("两个分组不可写入，得到 %+v，%v", f, err)
+			t.Fatalf("Both groups should reject writes; got %+v, %v", f, err)
 		}
 	})
 }

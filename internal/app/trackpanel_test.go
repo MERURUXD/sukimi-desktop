@@ -34,28 +34,28 @@ func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	fakePublicBangumi(t, h, nil)
 	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	return h
 }
 
 func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
-	h.until("猜到条目", func() bool {
+	h.until("suggested entry found", func() bool {
 		return h.tt.HasText(zh.TrackingPossibleMatch("中文星海")) && h.tt.HasText(zh.TrackingConfirmAndBind())
 	})
 	if !h.tt.HasText("8.5") || !h.tt.HasText(zh.TrackingAlsoOn("AniList、MyAnimeList")) {
-		t.Fatalf("站内评分或其他网站那一行没出来；界面 %q", h.tt.Texts())
+		t.Fatalf("The site rating or other sites row did not appear; visible text %q", h.tt.Texts())
 	}
 	h.fake.SetTrackSearch(1, "中文星海", []apitest.TrackSearch{{ID: 7, RemoteID: "7", Title: "中文星海"}})
 	h.click(zh.TrackingConfirmAndBind())
-	h.until("绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
+	h.until("link", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
 	if h.tt.HasText(zh.TrackingConfirmAndBind()) {
-		t.Fatal("绑定后还显示确认按钮")
+		t.Fatal("The confirm button remained visible after linking")
 	}
 	h.click(zh.TrackingScore("8"))
-	h.until("打分", func() bool {
+	h.until("rate", func() bool {
 		r := h.a.mangaTracking(1).records
 		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText("8 · "+zh.TrackingRatingWord(8))
 	})
@@ -64,31 +64,31 @@ func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
-	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
+	h.until("suggested entry found", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
 	h.click(zh.TrackingWrongTitle())
-	h.until("排除", func() bool {
+	h.until("exclude", func() bool {
 		return h.tt.HasText(zh.TrackingMatchRejected()) && h.tt.HasText(zh.TrackingManualSearch())
 	})
 	if h.tt.HasText(zh.TrackingConfirmAndBind()) || h.tt.HasText("8.5") {
-		t.Fatal("排除后评分和确认按钮应当收起")
+		t.Fatal("Rejecting the match should hide the rating and confirm button")
 	}
 	h.click(zh.TrackingBgmEntryAction(zh.TrackingManualSearch()))
-	h.until("搜索面板", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText("中文星海") })
+	h.until("search panel", func() bool { return h.tt.HasText(zh.TrackingPickBgm()) && h.tt.HasText("中文星海") })
 	h.click(zh.TrackingUseEntry())
-	h.until("改回匹配", func() bool { return h.tt.HasText("中文星海") && !h.tt.HasText(zh.TrackingMatchRejected()) })
+	h.until("restore match", func() bool { return h.tt.HasText("中文星海") && !h.tt.HasText(zh.TrackingMatchRejected()) })
 }
 
 func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
-	h.until("其他网站", func() bool { return h.tt.HasText(zh.TrackingAlsoOn("AniList、MyAnimeList")) })
+	h.until("other services", func() bool { return h.tt.HasText(zh.TrackingAlsoOn("AniList、MyAnimeList")) })
 	h.fake.SetTrackSearch(2, "虚构作品 1", []apitest.TrackSearch{{ID: 21, RemoteID: "21", Title: "Kakuu Sakuhin", TotalChapters: 3}})
 	h.click(zh.TrackingOpenAll(zh.TrackingAlsoOn("AniList、MyAnimeList")))
-	h.until("全部追踪", func() bool { return h.tt.HasText(zh.TrackingExpired()) })
+	h.until("all trackers", func() bool { return h.tt.HasText(zh.TrackingExpired()) })
 	h.click(zh.SettingsTrackingStatus("AniList", zh.TrackingNotLinked()))
-	h.until("搜索", func() bool { return h.tt.HasText(zh.TrackingSearchIn("AniList")) && h.tt.HasText("Kakuu Sakuhin") })
+	h.until("search", func() bool { return h.tt.HasText(zh.TrackingSearchIn("AniList")) && h.tt.HasText("Kakuu Sakuhin") })
 	h.click(zh.TrackingLink())
-	h.until("绑定 AniList", func() bool {
+	h.until("AniList linked", func() bool {
 		r := h.a.mangaTracking(1).records
 		return len(r) == 1 && r[0].TrackerID == 2
 	})
@@ -99,17 +99,17 @@ func TestTrackPanelEditAndUnbind(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
 	h.click(zh.TrackingBgmEntry())
-	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
+	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	h.click(zh.TrackingIncrement())
-	h.until("读到 2", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 2 })
+	h.until("read through chapter 2", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 2 })
 	h.click(zh.TrackingUnbind())
-	h.until("确认", func() bool { return h.tt.HasText(zh.TrackingConfirmUnbind("Bangumi")) })
+	h.until("confirmation", func() bool { return h.tt.HasText(zh.TrackingConfirmUnbind("Bangumi")) })
 	h.click(zh.TrackingDeleteRemote("Bangumi"))
-	h.until("勾上", func() bool { return h.tt.HasText(zh.TrackingDetachDelete()) })
+	h.until("selection checked", func() bool { return h.tt.HasText(zh.TrackingDetachDelete()) })
 	h.click(zh.TrackingDetachDelete())
-	h.until("解除", func() bool {
+	h.until("unlink", func() bool {
 		return len(h.a.mangaTracking(1).records) == 0 && !h.tt.HasText(zh.TrackingConfirmUnbind("Bangumi"))
 	})
 }
@@ -120,22 +120,22 @@ func TestTrackPanelIncrementPastSourceCount(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
 	h.click(zh.TrackingBgmEntry())
-	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
+	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	h.click(zh.TrackingIncrement())
-	h.until("读到 4", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 4 })
+	h.until("read through chapter 4", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 4 })
 }
 
 func TestTrackPanelNoLoginPointsToSettings(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 1, Name: "Bangumi"}, {ID: 2, Name: "AniList"}})
-	h.until("没登录", func() bool { return h.tt.HasText(zh.TrackingNotSignedIn()) })
+	h.until("signed out", func() bool { return h.tt.HasText(zh.TrackingNotSignedIn()) })
 	if h.tt.HasText(zh.TrackingConfirmAndBind()) {
-		t.Fatal("没登录 Bangumi 时不该给绑定按钮")
+		t.Fatal("Link button should not be offered while signed out of Bangumi")
 	}
-	h.until("站内评分照常", func() bool { return h.tt.HasText("8.5") })
+	h.until("site rating still visible", func() bool { return h.tt.HasText("8.5") })
 	h.click(zh.TrackingNotSignedInAria())
-	h.until("设置", func() bool { return h.a.section == sectionSettings && h.a.settingsTab == "tracking" })
+	h.until("settings", func() bool { return h.a.section == sectionSettings && h.a.settingsTab == "tracking" })
 }
 
 func fakeRichBangumi(t *testing.T, h *harness) {
@@ -155,7 +155,7 @@ func fakeRichBangumi(t *testing.T, h *harness) {
 
 func TestTrackPanelVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	// 1. 仅登录 Bangumi（最常见的纯 Bangumi 场景，带收藏分布与底部快捷栏）
 	hOnly := newHarness(t, "NONE", nil, "")
@@ -164,12 +164,12 @@ func TestTrackPanelVisual(t *testing.T) {
 	fakeRichBangumi(t, hOnly)
 	hOnly.tt.Resize(float32(1400), float32(900))
 	hOnly.connect()
-	hOnly.until("书库", func() bool { return hOnly.tt.HasText("虚构作品 1") })
+	hOnly.until("library", func() bool { return hOnly.tt.HasText("虚构作品 1") })
 	hOnly.click("虚构作品 1")
-	hOnly.until("详情", func() bool { return hOnly.a.detail != nil && !hOnly.a.detail.loading })
+	hOnly.until("manga details", func() bool { return hOnly.a.detail != nil && !hOnly.a.detail.loading })
 	hOnly.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 21, TotalChapters: 0, Score: 8, DisplayScore: "8"}})
 	hOnly.a.loadMangaTracks(1)
-	hOnly.until("纯 Bangumi 已绑定", func() bool { return hOnly.tt.HasText(zh.TrackingDetails()) && hOnly.tt.HasText("7.2") })
+	hOnly.until("Bangumi-only account linked", func() bool { return hOnly.tt.HasText(zh.TrackingDetails()) && hOnly.tt.HasText("7.2") })
 	saveShot(t, hOnly, "track-bgm-only-light.png")
 	hOnly.tt.SetDark(true)
 	saveShot(t, hOnly, "track-bgm-only-dark.png")
@@ -184,22 +184,22 @@ func TestTrackPanelVisual(t *testing.T) {
 	fakeRichBangumi(t, h)
 	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("suggested entry found", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
 	saveShot(t, h, "track-guess.png")
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	saveShot(t, h, "track-bound.png")
 	h.click(zh.TrackingBgmEntry())
-	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
+	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	saveShot(t, h, "track-edit.png")
 	h.click(zh.CommonDone())
-	h.until("关编辑", func() bool { return h.a.trackSheet == nil })
+	h.until("close editor", func() bool { return h.a.trackSheet == nil })
 	h.click(zh.TrackingBangumiDetails())
-	h.until("条目详情", func() bool { return h.tt.HasText(zh.TrackingStatusPlan()) })
+	h.until("entry details", func() bool { return h.tt.HasText(zh.TrackingStatusPlan()) })
 	saveShot(t, h, "track-bgm-info.png")
 }
 
@@ -207,16 +207,16 @@ func TestTrackPanelVisual(t *testing.T) {
 func TestTrackPanelRestoreAutoMatch(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
-	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
+	h.until("suggested entry found", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
 	if h.tt.HasText(zh.TrackingRestoreAutoMatch()) {
-		t.Fatal("还是自动匹配时不该给「恢复自动匹配」")
+		t.Fatal("Restore Automatic Match should not appear while automatic matching is still active")
 	}
 	h.click(zh.TrackingWrongTitle())
-	h.until("排除", func() bool {
+	h.until("exclude", func() bool {
 		return h.tt.HasText(zh.TrackingMatchRejected()) && h.tt.HasText(zh.TrackingRestoreAutoMatch())
 	})
 	h.click(zh.TrackingRestoreAutoMatch())
-	h.until("回到自动匹配", func() bool {
+	h.until("automatic matching restored", func() bool {
 		return h.tt.HasText(zh.TrackingPossibleMatch("中文星海")) && h.tt.HasText(zh.TrackingConfirmAndBind()) && !h.tt.HasText(zh.TrackingRestoreAutoMatch())
 	})
 }
@@ -227,12 +227,12 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
 	h.click(zh.TrackingBgmEntry())
-	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingRefreshRecord()) })
+	h.until("edit mode", func() bool { return h.tt.HasText(zh.TrackingRefreshRecord()) })
 	h.fake.SetRemoteTrack(apitest.Track{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3})
 	h.click(zh.TrackingRefreshRecord())
-	h.until("刷新后读到 2", func() bool {
+	h.until("reading progress of 2 after refresh", func() bool {
 		r := h.a.mangaTracking(1).records
 		return h.fake.Requests("FetchTrack") == 1 && len(r) == 1 && r[0].LastChapterRead == 2
 	})
@@ -244,7 +244,7 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
 	act(func() { h.a.loadMangaTracks(1) })()
-	h.until("已绑定", func() bool {
+	h.until("linked status", func() bool {
 		_, chart := h.tt.Find(zh.TrackingDistributionMine(9))
 		return h.tt.HasText(zh.TrackingDetails()) && chart
 	})
@@ -253,7 +253,7 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 		t.Helper()
 		r, ok := h.tt.Find(label)
 		if !ok {
-			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
 		}
 		return r
 	}
@@ -261,17 +261,17 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	chart := find(zh.TrackingDistributionMine(9))
 	left, right := aside.X, aside.X+aside.W
 	if math.Abs(float64(chart.X-left)) > 0.5 || math.Abs(float64(chart.X+chart.W-right)) > 0.5 {
-		t.Fatalf("分布图应撑满侧栏：侧栏 %v，分布图 %v", aside, chart)
+		t.Fatalf("Distribution chart should fill the sidebar width: sidebar %v, chart %v", aside, chart)
 	}
 	img := h.tt.Image()
 	if x, ok := inkEdge(img, find(zh.TrackingMyScore()), left, -1); !ok || math.Abs(float64(x-left)) > 1.5 {
-		t.Fatalf("星星笔画左端 %.1f 应对齐侧栏左缘 %.1f", x, left)
+		t.Fatalf("Left edge of the star stroke at %.1f should align with the sidebar's left edge at %.1f", x, left)
 	}
 	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails()} {
 		b := find(label)
 		b.W += 12 // 箭头的图标框伸出按钮右缘，往外多量一点
 		if x, ok := inkEdge(img, b, right, 1); !ok || math.Abs(float64(x-right)) > 1.5 {
-			t.Fatalf("%q 箭头笔画右端 %.1f 应对齐侧栏右缘 %.1f", label, x, right)
+			t.Fatalf("Right edge of the arrow stroke for %q at %.1f should align with the sidebar's right edge at %.1f", label, x, right)
 		}
 	}
 }
@@ -320,7 +320,7 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 7, DisplayScore: "7"}})
 	h.a.loadMangaTracks(1)
 	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
-	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(7)) })
+	h.until("linked status", func() bool { return h.tt.HasText(scoreText(7)) })
 	away := func() { h.tt.MoveTo(ui.Point{X: 4, Y: 4}); h.settle() }
 	away()
 	assertHalfScoreStar(t, h.tt)
@@ -328,16 +328,16 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
 	r, ok := h.tt.Find(zh.TrackingScore("8"))
 	if !ok {
-		t.Fatal("找不到 8 分那半颗星")
+		t.Fatal("Could not find the half-star for score 8")
 	}
 	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.settle()
 	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
-		t.Fatalf("悬停应只预览 8 分；界面 %q", h.tt.Texts())
+		t.Fatalf("Hover should only preview score 8; visible text %q", h.tt.Texts())
 	}
 	away()
 	if !h.tt.HasText(scoreText(7)) {
-		t.Fatalf("移开后应回到 7 分；界面 %q", h.tt.Texts())
+		t.Fatalf("Leaving the star should restore score 7; visible text %q", h.tt.Texts())
 	}
 
 	// 点下去立刻显示新分数，不等服务端
@@ -345,23 +345,23 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	h.click(zh.TrackingScore("8"))
 	away()
 	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
-		t.Fatalf("改分还在路上时应先显示 8 分；界面 %q", h.tt.Texts())
+		t.Fatalf("Score 8 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	release()
-	h.until("存好", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
+	h.until("saved", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
 
 	// 存失败退回原分
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("4"))
 	away()
 	if !h.tt.HasText(scoreText(4)) {
-		t.Fatalf("改分还在路上时应先显示 4 分；界面 %q", h.tt.Texts())
+		t.Fatalf("Score 4 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(true)
 	release()
-	h.until("退回", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
+	h.until("go back", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
 	if h.a.mangaTracking(1).records[0].Score != 8 {
-		t.Fatal("存失败时记录不该变")
+		t.Fatal("The tracking record should not change on a failed save")
 	}
 }
 
@@ -370,7 +370,7 @@ func assertHalfScoreStar(t *testing.T, tt *ui.Tester) {
 	full, okFull := tt.Find(zh.TrackingScore("5"))
 	half, okHalf := tt.Find(zh.TrackingScore("7"))
 	if !okFull || !okHalf {
-		t.Fatal("找不到 7 分和相邻整星的绘制区域")
+		t.Fatal("Could not find the drawing areas for score 7 and the neighboring full star")
 	}
 	img := tt.Image()
 	pixel := func(v float32) int { return int(math.Round(float64(v))) }
@@ -394,7 +394,7 @@ func assertHalfScoreStar(t *testing.T, tt *ui.Tester) {
 		}
 	}
 	if solid == 0 || mismatch > 4 {
-		t.Fatalf("半星填充应与整星左半重合，有 %d 个像素不同（整星左半有 %d 个实色像素）", mismatch, solid)
+		t.Fatalf("Half-star fill should match the left half of a full star; %d pixels differ (left half of the full star has %d solid pixels)", mismatch, solid)
 	}
 }
 
@@ -406,22 +406,22 @@ func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
 		t.Helper()
 		r, ok := h.tt.Find(label)
 		if !ok {
-			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
 		}
 		return r.Y + r.H/2
 	}
 	footer := zh.TrackingOpenAll(zh.TrackingAlsoOn("AniList、MyAnimeList"))
-	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
+	h.until("suggested entry found", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
 	h.settle()
 	if d := center(footer) - center(readLabel); math.Abs(float64(d)) > 1 {
-		t.Fatalf("未绑定时「也追踪到」一行和按钮行中线差 %.1fpx", d)
+		t.Fatalf("Before linking, the center lines of the Also Tracked On row and the action row differ by %.1f px", d)
 	}
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	h.settle()
 	if d := center(footer) - center(readLabel); math.Abs(float64(d)) > 1 {
-		t.Fatalf("绑定后「也追踪到」一行和按钮行中线差 %.1fpx", d)
+		t.Fatalf("After linking, the center lines of the Also Tracked On row and the action row differ by %.1f px", d)
 	}
 }
 
@@ -430,11 +430,11 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	// 本地图源有 3 话，但追踪网站 TotalChapters == 0（总话数未知），已读 3 话不应显示「已全部读完」。
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, TotalChapters: 0}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
 	h.click(zh.TrackingBgmEntry())
-	h.until("编辑面板打开", func() bool { return h.tt.HasText(zh.TrackingTotalUnknown()) })
+	h.until("edit panel open", func() bool { return h.tt.HasText(zh.TrackingTotalUnknown()) })
 	if h.tt.HasText(zh.TrackingProgressDone()) {
-		t.Fatalf("追踪总话数未知时不应按本地话数显示「已全部读完」：%q", h.tt.Texts())
+		t.Fatalf("Unknown tracker chapter total should not show All Read based on the local chapter count: %q", h.tt.Texts())
 	}
 }
 
@@ -447,22 +447,22 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	fakeRichBangumi(t, h)
 	h.tt.Resize(float32(1400), float32(900))
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.fake.SetTracks([]apitest.Track{{
 		ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海",
 		Status: 1, LastChapterRead: 3, TotalChapters: 0, Score: 8, DisplayScore: "8",
 	}})
 	h.a.loadMangaTracks(1)
-	h.until("纯 Bangumi 已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
+	h.until("Bangumi-only account linked", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
 	h.settle()
 
 	find := func(label string) ui.Rect {
 		t.Helper()
 		r, ok := h.tt.Find(label)
 		if !ok {
-			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
 		}
 		return r
 	}
@@ -471,33 +471,33 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	site := find(zh.TrackingBangumiDetails())
 	// 站内评分紧跟在星星下面，不再被 Spacer 推到底部拉开上百像素的空洞
 	if gap := site.Y - (stars.Y + stars.H); gap > 36 {
-		t.Fatalf("我的评分与站内评分间距 %.1fpx 过大（stars=%v, site=%v）", gap, stars, site)
+		t.Fatalf("Gap between personal and site ratings is too large at %.1f px (stars=%v, site=%v)", gap, stars, site)
 	}
 	// 收藏分布微条展示且整栏不超出 Hero 高度
 	colLabel := zh.TrackingCollections() + " " + zh.TrackingCollectionsTotal("154")
 	col := find(colLabel)
 	if col.Y+col.H > aside.Y+aside.H+1 {
-		t.Fatalf("收藏分布微条超出侧栏高度：col=%v, aside=%v", col, aside)
+		t.Fatalf("Compact collection distribution bars overflow the sidebar height: col=%v, aside=%v", col, aside)
 	}
 	// 底部快捷栏与左侧「继续阅读」按钮行中线对齐
 	readBtn := find(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	pushBtn := find(zh.TrackingPush())
 	extBtn := find(zh.TrackingOpenBangumi())
 	if d := (pushBtn.Y + pushBtn.H/2) - (readBtn.Y + readBtn.H/2); math.Abs(float64(d)) > 1 {
-		t.Fatalf("底部快捷栏与左侧按钮行中线差 %.1fpx", d)
+		t.Fatalf("Center lines of the bottom quick-action bar and the left action row differ by %.1f px", d)
 	}
 	if math.Abs(float64((extBtn.X+extBtn.W)-(aside.X+aside.W))) > 1 {
-		t.Fatalf("底部快捷栏右缘 %.1f 未对齐侧栏右缘 %.1f", extBtn.X+extBtn.W, aside.X+aside.W)
+		t.Fatalf("Right edge of the bottom quick-action bar at %.1f is not aligned with the sidebar's right edge at %.1f", extBtn.X+extBtn.W, aside.X+aside.W)
 	}
 
 	// 总话数未知时「+」不被本地 3 话限制，点下去先乐观显示 4 话，落盘后保留
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingIncrement())
 	if !h.tt.HasText(zh.TrackingReadTo("4")) || !h.tt.HasText(zh.TrackingCounter("4")) {
-		t.Fatalf("步进加一在请求途中应先乐观更新为 4 话；界面 %q", h.tt.Texts())
+		t.Fatalf("Incrementing should optimistically show 4 chapters while the request is pending; visible text %q", h.tt.Texts())
 	}
 	release()
-	h.until("进度落盘", func() bool {
+	h.until("progress persisted", func() bool {
 		r := h.a.mangaTracking(1).records
 		return len(r) == 1 && r[0].LastChapterRead == 4
 	})
@@ -506,11 +506,11 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingDecrement())
 	if !h.tt.HasText(zh.TrackingReadTo("3")) {
-		t.Fatalf("步进减一在请求途中应先显示 3 话；界面 %q", h.tt.Texts())
+		t.Fatalf("Decrementing should show 3 chapters while the request is pending; visible text %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(true)
 	release()
-	h.until("失败退回 4 话", func() bool {
+	h.until("count rolled back to 4 chapters after failure", func() bool {
 		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingReadTo("4"))
 	})
 }

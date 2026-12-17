@@ -76,18 +76,18 @@ func TestManagerInstallStripPrefixUpgradeAndUninstall(t *testing.T) {
 		lastDone, lastTotal = done, total
 	})
 	if err != nil {
-		t.Fatalf("Install 失败：%v", err)
+		t.Fatalf("Install failed: %v", err)
 	}
 	if lastDone != int64(len(zipBytes)) || lastTotal != int64(len(zipBytes)) {
-		t.Fatalf("进度回调不准确：done=%d total=%d want=%d", lastDone, lastTotal, len(zipBytes))
+		t.Fatalf("Progress callback is inaccurate: done=%d total=%d want=%d", lastDone, lastTotal, len(zipBytes))
 	}
 
 	inst, ok := mgr.Installed(EngineDirectML)
 	if !ok || inst.SizeBytes == 0 {
-		t.Fatalf("安装后未识别为就绪：ok=%v inst=%+v", ok, inst)
+		t.Fatalf("Plugin was not ready after installation: ok=%v inst=%+v", ok, inst)
 	}
 	if got, err := os.ReadFile(filepath.Join(inst.Dir, "onnxruntime.dll")); err != nil || string(got) != "ort-v1" {
-		t.Fatalf("顶层目录剥离或文件内容异常：got=%q err=%v", got, err)
+		t.Fatalf("Top-level directory was not stripped correctly or file contents were wrong: got=%q err=%v", got, err)
 	}
 
 	// 覆盖升级到 v2
@@ -106,21 +106,21 @@ func TestManagerInstallStripPrefixUpgradeAndUninstall(t *testing.T) {
 	mgr.catalog[EngineDirectML] = specV2
 
 	if err := mgr.Install(context.Background(), EngineDirectML, nil); err != nil {
-		t.Fatalf("覆盖升级失败：%v", err)
+		t.Fatalf("In-place upgrade failed: %v", err)
 	}
 	inst2, ok := mgr.Installed(EngineDirectML)
 	if !ok {
-		t.Fatal("升级后未识别为就绪")
+		t.Fatal("Plugin was not ready after the upgrade")
 	}
 	if got, _ := os.ReadFile(filepath.Join(inst2.Dir, "onnxruntime.dll")); string(got) != "ort-v2" {
-		t.Fatalf("升级后仍是旧内容：%q", got)
+		t.Fatalf("Old contents remained after upgrading: %q", got)
 	}
 
 	if err := mgr.Uninstall(EngineDirectML); err != nil {
-		t.Fatalf("Uninstall 失败：%v", err)
+		t.Fatalf("Uninstall failed: %v", err)
 	}
 	if _, ok := mgr.Installed(EngineDirectML); ok {
-		t.Fatal("卸载后仍报告已安装")
+		t.Fatal("Plugin is still reported as installed after uninstalling")
 	}
 }
 
@@ -150,21 +150,21 @@ func TestManagerInstallSingleFileAddon(t *testing.T) {
 	})
 
 	if err := mgr.Install(context.Background(), EngineAnimeSharpV4, nil); err != nil {
-		t.Fatalf("单文件模型安装失败：%v", err)
+		t.Fatalf("Single-file model installation failed: %v", err)
 	}
 	inst, ok := mgr.Installed(EngineAnimeSharpV4)
 	if !ok || inst.SizeBytes == 0 {
-		t.Fatalf("单文件模型安装后未识别就绪：ok=%v inst=%+v", ok, inst)
+		t.Fatalf("Single-file model was not ready after installation: ok=%v inst=%+v", ok, inst)
 	}
 	got, err := os.ReadFile(filepath.Join(inst.Dir, "models", "animesharp_v4_fast_rcan_pu_2x.onnx"))
 	if err != nil || !bytes.Equal(got, rawONNX) {
-		t.Fatalf("单文件模型内容不对：err=%v got=%q", err, got)
+		t.Fatalf("Incorrect single-file model contents: err=%v got=%q", err, got)
 	}
 	if err := mgr.Uninstall(EngineAnimeSharpV4); err != nil {
-		t.Fatalf("卸载单文件模型失败：%v", err)
+		t.Fatalf("Uninstalling the single-file model failed: %v", err)
 	}
 	if _, ok := mgr.Installed(EngineAnimeSharpV4); ok {
-		t.Fatal("卸载后仍报告已安装")
+		t.Fatal("Plugin is still reported as installed after uninstalling")
 	}
 }
 
@@ -192,7 +192,7 @@ func TestManagerRejectsBadChecksumAndZipSlip(t *testing.T) {
 	}
 
 	if err := mgr.Install(context.Background(), EngineDirectML, nil); !errors.Is(err, ErrChecksumMismatch) {
-		t.Fatalf("期望校验失败 ErrChecksumMismatch，实际：%v", err)
+		t.Fatalf("Expected ErrChecksumMismatch, got %v", err)
 	}
 
 	slipBytes, slipSum := buildTestZip(t, map[string]string{
@@ -205,10 +205,10 @@ func TestManagerRejectsBadChecksumAndZipSlip(t *testing.T) {
 	mgr.catalog[EngineDirectML] = spec
 
 	if err := mgr.Install(context.Background(), EngineDirectML, nil); !errors.Is(err, ErrUnsafeArchive) {
-		t.Fatalf("期望拒绝路径穿越 ErrUnsafeArchive，实际：%v", err)
+		t.Fatalf("Expected ErrUnsafeArchive for a path traversal entry, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "evil.txt")); err == nil {
-		t.Fatal("路径穿越文件竟被写出")
+		t.Fatal("A path traversal entry was written to disk")
 	}
 }
 
@@ -228,10 +228,10 @@ func TestManagerSweepStale(t *testing.T) {
 
 	mgr.SweepStale()
 	if _, err := os.Stat(oldDir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("过期残留目录未被清理")
+		t.Fatal("Stale leftover directory was not cleaned up")
 	}
 	if _, err := os.Stat(freshDir); err != nil {
-		t.Fatal("新建暂存目录不应被误删")
+		t.Fatal("A newly created staging directory should not be removed")
 	}
 }
 
@@ -275,7 +275,7 @@ func TestManagerRequiredFilesForDLLPlugin(t *testing.T) {
 	})
 
 	if err := mgr.Install(context.Background(), EngineDirectML, nil); err == nil {
-		t.Fatal("缺少 DirectML.dll 时应拒绝安装")
+		t.Fatal("Install should fail when DirectML.dll is missing")
 	}
 
 	payload = goodZip
@@ -285,18 +285,18 @@ func TestManagerRequiredFilesForDLLPlugin(t *testing.T) {
 	mgr.catalog[EngineDirectML] = spec
 
 	if err := mgr.Install(context.Background(), EngineDirectML, nil); err != nil {
-		t.Fatalf("完整 DLL 插件安装失败：%v", err)
+		t.Fatalf("Installing the complete DLL plugin failed: %v", err)
 	}
 	inst, ok := mgr.Installed(EngineDirectML)
 	if !ok || inst.ExePath != "" || inst.SizeBytes == 0 {
-		t.Fatalf("DLL 插件就绪信息异常：ok=%v inst=%+v", ok, inst)
+		t.Fatalf("DLL plugin readiness status is incorrect: ok=%v inst=%+v", ok, inst)
 	}
 	// 删除模型文件后 Installed 应立刻感知失效。
 	if err := os.Remove(filepath.Join(inst.Dir, "models", "ijanai_v3detail_span_2x.onnx")); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := mgr.Installed(EngineDirectML); ok {
-		t.Fatal("缺少必需模型文件后不应仍报告已安装")
+		t.Fatal("Plugin should not be reported as installed after a required model file is removed")
 	}
 }
 

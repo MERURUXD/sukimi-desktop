@@ -32,7 +32,7 @@ func eachCall(t *testing.T, tests bool, fn func(pos token.Position, fnName strin
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		for _, decl := range f.Decls {
 			fnName := ""
@@ -92,7 +92,7 @@ func TestVisibleTextUsesCatalog(t *testing.T) {
 		case "Sukimi", "Bangumi", "https://suwayomi.example.com":
 			return // 品牌名和示例地址不翻译
 		}
-		t.Errorf("%s：直接显示了 %q，界面文案应来自消息目录", pos, s)
+		t.Errorf("%s displays %q directly; visible copy should come from the message catalog", pos, s)
 	})
 }
 
@@ -100,7 +100,7 @@ func TestVisibleTextUsesCatalog(t *testing.T) {
 func TestShapeTextUsesAppFont(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "ShapeText" && fnName != "shapeText" {
-			t.Errorf("%s 量文字用 shapeText，不用 ui.ShapeText", pos)
+			t.Errorf("%s: measure text with shapeText instead of ui.ShapeText", pos)
 		}
 	})
 }
@@ -110,7 +110,7 @@ func TestShapeTextUsesAppFont(t *testing.T) {
 func TestRootTestsAreNotParallel(t *testing.T) {
 	eachCall(t, true, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name == "Parallel" && len(call.Args) == 0 {
-			t.Errorf("%s 应用包测试不能 t.Parallel()，要提速用 testall 分片", pos)
+			t.Errorf("%s: app tests cannot use t.Parallel(); use testall sharding for speed", pos)
 		}
 	})
 }
@@ -125,7 +125,7 @@ func TestShaderSwitchesRestore(t *testing.T) {
 	for _, name := range files {
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			assign, ok := n.(*ast.AssignStmt)
@@ -134,7 +134,7 @@ func TestShaderSwitchesRestore(t *testing.T) {
 			}
 			for _, lhs := range assign.Lhs {
 				if id, ok := lhs.(*ast.Ident); ok && (strings.HasSuffix(id.Name, "ShaderOnCPU") || id.Name == "glassTestClips") {
-					t.Errorf("%s: 用 setForTest(t, &%s, …)", fset.Position(assign.Pos()), id.Name)
+					t.Errorf("%s: use setForTest(t, &%s, …)", fset.Position(assign.Pos()), id.Name)
 				}
 			}
 			return true
@@ -149,7 +149,7 @@ func TestBackShortcutsUseOnBack(t *testing.T) {
 			return
 		}
 		if key, ok := call.Args[1].(*ast.SelectorExpr); ok && key.Sel.Name == "KeyBack" && fnName != "onBack" {
-			t.Errorf("%s: 返回用 onBack", pos)
+			t.Errorf("%s: handle back navigation with onBack", pos)
 		}
 	})
 }
@@ -166,13 +166,13 @@ func TestSettingsPagesUseKit(t *testing.T) {
 			return
 		}
 		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "sectionHead" || id.Name == "problemLine") {
-			t.Errorf("%s: 设置页用 settingsSection / settingsProblem，不用 %s", pos, id.Name)
+			t.Errorf("%s: use settingsSection or settingsProblem in Settings, not %s", pos, id.Name)
 		}
 		// 裸转圈只能放在行内（按钮旁、组标题旁）；占一组位置的载入用 settingsLoading
 		if _, name := selectorCall(call); name == "Margin" {
 			if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
 				if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
-					t.Errorf("%s: 设置页的载入占位用 settingsLoading", pos)
+					t.Errorf("%s: use settingsLoading as the loading placeholder in Settings", pos)
 				}
 			}
 		}
@@ -183,7 +183,7 @@ func TestSettingsPagesUseKit(t *testing.T) {
 func TestSpinnersUseKubaiLoader(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "Spinner" {
-			t.Errorf("%s 直接用了 ui.Spinner，载入指示请用 spinner", pos)
+			t.Errorf("%s uses ui.Spinner directly; use spinner for loading indicators", pos)
 		}
 	})
 }
@@ -195,7 +195,7 @@ func TestSwitchesUseToggle(t *testing.T) {
 			return
 		}
 		if name == "Switch" || fnName != "toggle" {
-			t.Errorf("%s 直接用了 ui.%s，开关请用 toggle", pos, name)
+			t.Errorf("%s uses ui.%s directly; use toggle for switches", pos, name)
 		}
 	})
 }
@@ -208,7 +208,7 @@ func TestSlidersUseSlider(t *testing.T) {
 			return
 		}
 		if name == "Slider" || fnName != "slider" {
-			t.Errorf("%s 直接用了 ui.%s，滑条请用 slider", pos, name)
+			t.Errorf("%s uses ui.%s directly; use slider for sliders", pos, name)
 		}
 	})
 }
@@ -222,7 +222,7 @@ func TestTextInputsUseKit(t *testing.T) {
 		if pkg != "ui" || !field || fnName == "kitTextInput" && name == "TextInput" || filepath.Base(pos.Filename) == "auth.go" {
 			return
 		}
-		t.Errorf("%s 直接用了 ui.%s，输入框请用 kitTextInput", pos, name)
+		t.Errorf("%s uses ui.%s directly; use kitTextInput for text fields", pos, name)
 	})
 }
 
@@ -235,11 +235,11 @@ func TestSolidButtonsUseSolidFace(t *testing.T) {
 		}
 		arg := call.Args[0]
 		if sel, ok := arg.(*ast.SelectorExpr); ok && sel.Sel.Name == "AccentHover" {
-			t.Errorf("%s 手写了 AccentHover 悬停色，实底按钮请用 solidFace", pos)
+			t.Errorf("%s hard-codes the AccentHover color; use solidFace for solid buttons", pos)
 			return
 		}
 		if solidFill(arg) && chainedFromButtonBase(call.Fun.(*ast.SelectorExpr).X) {
-			t.Errorf("%s 按钮手写了实底色，请用 solidFace", pos)
+			t.Errorf("%s hard-codes a solid button background; use solidFace", pos)
 		}
 	})
 }
@@ -282,7 +282,7 @@ func TestAppIdentityIsFixed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Slug != "sukimi" || cfg.Identifier != "io.github.meruruxd.sukimi" {
-		t.Errorf("mygo.json 的 slug / identifier 是 %q / %q，不能改", cfg.Slug, cfg.Identifier)
+		t.Errorf("mygo.json slug / identifier are %q / %q and must not change", cfg.Slug, cfg.Identifier)
 	}
 }
 
@@ -308,7 +308,7 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 	}
 	paths, err := filepath.Glob(repoPath("locales", "*.json"))
 	if err != nil || len(paths) == 0 {
-		t.Fatalf("找不到消息目录：%v", err)
+		t.Fatalf("could not find the message catalog: %v", err)
 	}
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
@@ -333,7 +333,7 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 		}
 		for r, keys := range missing {
 			slices.Sort(keys)
-			t.Errorf("%s：%q (U+%04X) 不在嵌入字体里（%s），重跑 scripts/subset_fonts.py", p, r, r, strings.Join(keys, ", "))
+			t.Errorf("%s: %q (U+%04X) is missing from the embedded font (%s); rerun scripts/subset_fonts.py", p, r, r, strings.Join(keys, ", "))
 		}
 	}
 }
@@ -342,7 +342,7 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 func TestImageDecodeGoesThroughLimit(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "image" && name == "Decode" && fnName != "decodeImage" {
-			t.Errorf("%s 直接调了 image.Decode，请用 decodeImage", pos)
+			t.Errorf("%s calls image.Decode directly; use decodeImage", pos)
 		}
 	})
 }
@@ -362,7 +362,7 @@ func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		for _, decl := range f.Decls {
 			fnName := ""
@@ -375,7 +375,7 @@ func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 					return true
 				}
 				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "ui" && strings.HasPrefix(sel.Sel.Name, "Decode") && !allowed[fnName] {
-					t.Errorf("%s 直接用了 ui.%s，请用 decodePage（先查像素上限）", fset.Position(sel.Pos()), sel.Sel.Name)
+					t.Errorf("%s uses ui.%s directly; use decodePage to enforce the pixel limit first", fset.Position(sel.Pos()), sel.Sel.Name)
 				}
 				return true
 			})
@@ -399,7 +399,7 @@ func TestStoredErrorsFollowLocale(t *testing.T) {
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			st, ok := n.(*ast.StructType)
@@ -413,7 +413,7 @@ func TestStoredErrorsFollowLocale(t *testing.T) {
 				for _, fn := range field.Names {
 					n := fn.Name
 					if !allowed[n] && (n == "err" || strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "Error")) {
-						t.Errorf("%s：错误字段 %s 存成了 string，请用 catalogError", fset.Position(fn.Pos()), n)
+						t.Errorf("%s stores error field %s as a string; use catalogError", fset.Position(fn.Pos()), n)
 					}
 				}
 			}

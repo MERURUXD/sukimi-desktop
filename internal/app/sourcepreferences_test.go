@@ -24,7 +24,7 @@ func sourcePreferencesHarness(t *testing.T, setup func(*apitest.Server)) *harnes
 	}
 	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.openSourcePreferences("1")
-	h.until("图源设置载入", func() bool { return h.a.sourcePrefs.state.loaded })
+	h.until("source settings to load", func() bool { return h.a.sourcePrefs.state.loaded })
 	return h
 }
 
@@ -35,13 +35,13 @@ func sourcePreferenceFind(t *testing.T, p *sourcePreferences, key string) *sourc
 			return &p.items[i]
 		}
 	}
-	t.Fatalf("找不到虚构图源设置 %q", key)
+	t.Fatalf("could not find fake source setting %q", key)
 	return nil
 }
 
 func sourcePreferenceDone(h *harness) {
 	h.t.Helper()
-	h.until("图源设置写入结束", func() bool { return !h.a.sourcePrefs.writing })
+	h.until("source settings write to finish", func() bool { return !h.a.sourcePrefs.writing })
 }
 
 func TestSourcePreferencesLoadPreservesOrderAndValues(t *testing.T) {
@@ -51,14 +51,14 @@ func TestSourcePreferencesLoadPreservesOrderAndValues(t *testing.T) {
 	for i, row := range p.items {
 		keys = append(keys, row.key)
 		if row.position != i {
-			t.Fatal("设置位置未保留完整服务端列表顺序")
+			t.Fatal("setting positions did not preserve the full server list order")
 		}
 	}
 	if !slices.Equal(keys, []string{"hidden", "color", "compact", "domain", "quality", "languages", "disabled"}) {
-		t.Fatal("隐藏项丢失或服务端列表顺序改变")
+		t.Fatal("hidden item was lost or server list order changed")
 	}
 	if sourcePreferenceFind(t, p, "hidden").visible || sourcePreferenceFind(t, p, "disabled").enabled {
-		t.Fatal("隐藏和禁用状态没有保留")
+		t.Fatal("hidden and disabled states were not preserved")
 	}
 	for key, expected := range map[string]sourcePreferenceValue{
 		"color": sourcePreferenceBool(true), "compact": sourcePreferenceBool(false),
@@ -66,24 +66,24 @@ func TestSourcePreferencesLoadPreservesOrderAndValues(t *testing.T) {
 		"disabled": sourcePreferenceText("固定值"),
 	} {
 		if sourcePreferenceFind(t, p, key).value != expected {
-			t.Fatalf("设置 %s 没有使用当前值或空值回退错误", key)
+			t.Fatalf("setting %s did not use the current value or fell back incorrectly when empty", key)
 		}
 	}
 	if values := sourcePreferenceFind(t, p, "languages").value.(sourcePreferenceMulti); len(values) != 0 {
-		t.Fatal("空多选列表退回了默认值")
+		t.Fatal("empty multiple-choice list fell back to defaults")
 	}
 	quality := sourcePreferenceFind(t, p, "quality")
 	if !slices.Contains(quality.choices(), sourcePreferenceOption{"retired", "retired"}) {
-		t.Fatal("旧单选值无法展示")
+		t.Fatal("previous single-choice value was not displayable")
 	}
 	domain := sourcePreferenceFind(t, p, "domain")
 	if domain.draft != "" || p.title == "" {
-		t.Fatal("标题、文本草稿或对话提示未保留")
+		t.Fatal("title, text draft or dialog hint was not retained")
 	}
 	h.a.openSourcePreferences("0")
-	h.until("空图源设置", func() bool { return h.a.sourcePrefs.state.loaded })
+	h.until("empty source settings", func() bool { return h.a.sourcePrefs.state.loaded })
 	if len(h.a.sourcePrefs.items) != 0 {
-		t.Fatal("合法空设置列表没有清空上一个图源")
+		t.Fatal("valid empty settings list did not clear the previous source's settings")
 	}
 }
 
@@ -103,14 +103,14 @@ func TestSourcePreferencesNullCurrentUsesDefaults(t *testing.T) {
 		"text": sourcePreferenceText("默认文本"), "list": sourcePreferenceText("std"),
 	} {
 		if sourcePreferenceFind(t, p, key).value != expected {
-			t.Fatalf("设置 %s 未使用默认值", key)
+			t.Fatalf("setting %s did not use its default", key)
 		}
 	}
 	if !slices.Equal(sourcePreferenceFind(t, p, "multi").value.(sourcePreferenceMulti), []string{"zh"}) {
-		t.Fatal("多选设置未使用默认值")
+		t.Fatal("multiple-choice setting did not use its defaults")
 	}
 	if options := sourcePreferenceFind(t, p, "list").choices(); len(options) != 1 || options[0].label != "std" {
-		t.Fatal("选项缺少标签时未回退为选项值")
+		t.Fatal("missing choice label did not fall back to its value")
 	}
 }
 
@@ -128,56 +128,56 @@ func TestSourcePreferencesSaveFiveTypesAndExplicitTextCommit(t *testing.T) {
 	} {
 		row := sourcePreferenceFind(t, p, test.key)
 		if err := h.a.saveSourcePreference(row.position, test.value); err != nil {
-			t.Fatalf("设置 %s 无法保存", test.key)
+			t.Fatalf("could not save setting %s", test.key)
 		}
 		sourcePreferenceDone(h)
 		if p.actionStatus.text(zh) != zh.BrowseSourcePreferencesSaved() {
-			t.Fatalf("设置 %s 保存失败", test.key)
+			t.Fatalf("save failed for setting %s", test.key)
 		}
 		got := sourcePreferenceFind(t, p, test.key).value
 		if multi, ok := test.value.(sourcePreferenceMulti); ok {
 			if !slices.Equal(got.(sourcePreferenceMulti), multi) {
-				t.Fatal("保存后多选值未按服务端确认结果同步")
+				t.Fatal("multiple-choice value did not sync with the confirmed server value")
 			}
 		} else if got != test.value {
-			t.Fatalf("设置 %s 保存后未同步确认值", test.key)
+			t.Fatalf("setting %s did not sync with its confirmed value after saving", test.key)
 		}
 	}
 	position := sourcePreferenceFind(t, p, "domain").position
 	count := h.fake.Requests("UpdateSourcePreference")
 	for _, draft := range []string{"虚", "虚构域名"} {
 		if err := h.a.editSourcePreferenceText(position, draft); err != nil {
-			t.Fatal("不能修改文本草稿")
+			t.Fatal("could not edit the text draft")
 		}
 	}
 	if h.fake.Requests("UpdateSourcePreference") != count || sourcePreferenceFind(t, p, "domain").value != sourcePreferenceText("") {
-		t.Fatal("编辑文本时写入了服务端或覆盖了确认值")
+		t.Fatal("editing text wrote to the server or replaced the confirmed value")
 	}
 	if err := h.a.commitSourcePreferenceText(position); err != nil {
-		t.Fatal("文本无法显式保存")
+		t.Fatal("could not commit the text explicitly")
 	}
 	sourcePreferenceDone(h)
 	if row := sourcePreferenceFind(t, p, "domain"); row.value != sourcePreferenceText("虚构域名") || row.draft != "虚构域名" {
-		t.Fatal("文本保存后未同步确认值")
+		t.Fatal("saved text did not sync with the confirmed value")
 	}
 	if err := h.a.editSourcePreferenceText(position, ""); err != nil {
-		t.Fatal("不能清空文本草稿")
+		t.Fatal("could not clear the text draft")
 	}
 	if err := h.a.commitSourcePreferenceText(position); err != nil {
-		t.Fatal("不能提交空串")
+		t.Fatal("could not commit an empty string")
 	}
 	sourcePreferenceDone(h)
 	if sourcePreferenceFind(t, p, "domain").value != sourcePreferenceText("") {
-		t.Fatal("空串保存后退回默认文本")
+		t.Fatal("saving an empty string reverted to the default text")
 	}
 	count = h.fake.Requests("UpdateSourcePreference")
 	if err := h.a.commitSourcePreferenceText(position); err != nil || h.fake.Requests("UpdateSourcePreference") != count {
-		t.Fatal("未修改的文本发出了重复写入")
+		t.Fatal("unchanged text caused an extra write")
 	}
 	h.a.loadSourcePreferences()
-	h.until("重新读取已保存偏好", func() bool { return p.state.loaded })
+	h.until("saved preferences to reload", func() bool { return p.state.loaded })
 	if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(false) || sourcePreferenceFind(t, p, "domain").value != sourcePreferenceText("") {
-		t.Fatal("写入未按完整服务端位置保存")
+		t.Fatal("write did not use the position in the full server list")
 	}
 }
 
@@ -195,22 +195,22 @@ func TestSourcePreferencesRejectInvalidWrites(t *testing.T) {
 		{"languages", sourcePreferenceText("zh")}, {"domain", sourcePreferenceText("直接保存")}, {"color", nil},
 	} {
 		if err := h.a.saveSourcePreference(sourcePreferenceFind(t, p, test.key).position, test.value); err == nil {
-			t.Fatalf("设置 %s 接受了无效写入", test.key)
+			t.Fatalf("setting %s accepted an invalid write", test.key)
 		}
 	}
 	for _, position := range []int{-1, len(p.items)} {
 		if h.a.saveSourcePreference(position, sourcePreferenceBool(true)) == nil || h.a.editSourcePreferenceText(position, "修改") == nil || h.a.commitSourcePreferenceText(position) == nil {
-			t.Fatal("无效位置未被拒绝")
+			t.Fatal("invalid position was not rejected")
 		}
 	}
 	for _, key := range []string{"hidden", "disabled", "compact"} {
 		position := sourcePreferenceFind(t, p, key).position
 		if h.a.editSourcePreferenceText(position, "修改") == nil || h.a.commitSourcePreferenceText(position) == nil {
-			t.Fatal("不可编辑或非文本项接受了文本操作")
+			t.Fatal("uneditable or non-text setting accepted a text operation")
 		}
 	}
 	if h.fake.Requests("UpdateSourcePreference") != 0 {
-		t.Fatal("无效写入抵达服务端")
+		t.Fatal("invalid write reached the server")
 	}
 }
 
@@ -219,7 +219,7 @@ func TestSourcePreferencesOtherSavePreservesTextDraft(t *testing.T) {
 	p := h.a.sourcePrefs
 	position := sourcePreferenceFind(t, p, "domain").position
 	if h.a.editSourcePreferenceText(position, "未提交文本") != nil {
-		t.Fatal("不能编辑文本草稿")
+		t.Fatal("could not edit the text draft")
 	}
 	var textWrites atomic.Int32
 	extensionProxy(h, func(op string, vars map[string]any, _ http.ResponseWriter) bool {
@@ -229,27 +229,27 @@ func TestSourcePreferencesOtherSavePreservesTextDraft(t *testing.T) {
 		return false
 	})
 	if h.a.saveSourcePreference(sourcePreferenceFind(t, p, "compact").position, sourcePreferenceBool(true)) != nil {
-		t.Fatal("不能保存开关")
+		t.Fatal("could not save the toggle")
 	}
 	sourcePreferenceDone(h)
 	if row := sourcePreferenceFind(t, p, "domain"); row.draft != "未提交文本" || row.value != sourcePreferenceText("") || textWrites.Load() != 0 {
-		t.Fatal("保存开关丢失了文本草稿或自动保存了文本")
+		t.Fatal("saving the toggle discarded the text draft or committed it automatically")
 	}
 	h.fake.SetFailWrites(true)
 	if h.a.commitSourcePreferenceText(position) != nil {
-		t.Fatal("不能发起文本保存")
+		t.Fatal("could not start saving the text")
 	}
 	sourcePreferenceDone(h)
 	if row := sourcePreferenceFind(t, p, "domain"); row.draft != "未提交文本" || row.value != sourcePreferenceText("") || !strings.Contains(p.actionStatus.text(zh), zh.BrowseSourcePreferencesSaveFailed()) {
-		t.Fatal("失败后丢失草稿、覆盖确认值或没有重试反馈")
+		t.Fatal("failed save lost the draft, overwrote the confirmed value or offered no retry")
 	}
 	h.fake.SetFailWrites(false)
 	if h.a.commitSourcePreferenceText(position) != nil {
-		t.Fatal("不能重试文本保存")
+		t.Fatal("could not retry saving the text")
 	}
 	sourcePreferenceDone(h)
 	if row := sourcePreferenceFind(t, p, "domain"); row.value != sourcePreferenceText("未提交文本") || row.draft != "未提交文本" || p.actionStatus.text(zh) != zh.BrowseSourcePreferencesSaved() {
-		t.Fatal("重试后未同步文本确认值")
+		t.Fatal("text did not sync with the confirmed value after retry")
 	}
 }
 
@@ -260,7 +260,7 @@ func TestSourcePreferencesSaveUsesFullServerResponse(t *testing.T) {
 	}
 	h := sourcePreferencesHarness(t, func(f *apitest.Server) { f.SetSourcePreferences("1", prefs) })
 	if h.a.editSourcePreferenceText(1, "旧草稿") != nil {
-		t.Fatal("不能编辑草稿")
+		t.Fatal("could not edit the draft")
 	}
 	prefs[0]["enabled"] = false
 	prefs[1]["textValue"] = "服务端更新值"
@@ -273,12 +273,12 @@ func TestSourcePreferencesSaveUsesFullServerResponse(t *testing.T) {
 		return true
 	})
 	if h.a.saveSourcePreference(0, sourcePreferenceBool(true)) != nil {
-		t.Fatal("不能发起设置保存")
+		t.Fatal("could not start saving settings")
 	}
 	sourcePreferenceDone(h)
 	p := h.a.sourcePrefs
 	if p.actionStatus.text(zh) != zh.BrowseSourcePreferencesSaved() || p.items[0].enabled || p.items[0].value != sourcePreferenceBool(false) || p.items[1].visible || p.items[1].value != sourcePreferenceText("服务端更新值") || p.items[1].draft != "服务端更新值" {
-		t.Fatal("未采用服务端完整响应，或确认值变化后仍保留旧草稿")
+		t.Fatal("did not apply the full server response, or kept an obsolete draft after the confirmed value changed")
 	}
 }
 
@@ -309,19 +309,19 @@ func TestSourcePreferencesBadSaveKeepsConfirmedValueAndCanRetry(t *testing.T) {
 			p := h.a.sourcePrefs
 			position := sourcePreferenceFind(t, p, "color").position
 			if h.a.saveSourcePreference(position, sourcePreferenceBool(false)) != nil {
-				t.Fatal("不能发起保存")
+				t.Fatal("could not start save")
 			}
 			sourcePreferenceDone(h)
 			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) || !strings.Contains(p.actionStatus.text(zh), zh.BrowseSourcePreferencesSaveFailed()) {
-				t.Fatal("坏响应覆盖了确认值或被当作成功")
+				t.Fatal("invalid response replaced the confirmed value or was treated as success")
 			}
 			fail.Store(false)
 			if h.a.saveSourcePreference(position, sourcePreferenceBool(false)) != nil {
-				t.Fatal("不能重试保存")
+				t.Fatal("could not retry save")
 			}
 			sourcePreferenceDone(h)
 			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(false) || p.actionStatus.text(zh) != zh.BrowseSourcePreferencesSaved() {
-				t.Fatal("失败后不能重试")
+				t.Fatal("save could not be retried after failure")
 			}
 		})
 	}
@@ -343,24 +343,24 @@ func TestSourcePreferencesBusyBlocksOverlappingRequests(t *testing.T) {
 	defer finish()
 	position := sourcePreferenceFind(t, p, "color").position
 	if h.a.saveSourcePreference(position, sourcePreferenceBool(false)) != nil {
-		t.Fatal("不能发起保存")
+		t.Fatal("could not start save")
 	}
 	extensionStoreWait(t, started)
 	if !p.writing || !strings.Contains(p.actionStatus.text(zh), zh.BrowseSavingPreferences()) || sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) {
-		t.Fatal("没有明确忙状态或提前改变了确认值")
+		t.Fatal("busy state was not shown or the confirmed value changed early")
 	}
 	if h.a.saveSourcePreference(position, sourcePreferenceBool(true)) == nil || h.a.editSourcePreferenceText(sourcePreferenceFind(t, p, "domain").position, "修改") == nil || h.a.commitSourcePreferenceText(sourcePreferenceFind(t, p, "domain").position) == nil {
-		t.Fatal("忙时接受了新写入或草稿操作")
+		t.Fatal("new writes or draft operations were accepted while busy")
 	}
 	reads := h.fake.Requests("SourcePreferences")
 	h.a.loadSourcePreferences()
 	if h.fake.Requests("SourcePreferences") != reads {
-		t.Fatal("保存期间启动了可能覆盖结果的读取")
+		t.Fatal("save allowed a concurrent read that could overwrite the result")
 	}
 	finish()
 	sourcePreferenceDone(h)
 	if h.fake.Requests("UpdateSourcePreference") != 1 || sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(false) {
-		t.Fatal("连续保存未被阻止或确认值错误")
+		t.Fatal("overlapping saves were not blocked or the confirmed value was incorrect")
 	}
 }
 
@@ -389,15 +389,15 @@ func TestSourcePreferencesLoadFailureAndRetry(t *testing.T) {
 				return true
 			})
 			h.a.loadSourcePreferences()
-			h.until("图源设置载入失败", func() bool { return !p.state.loading })
+			h.until("source settings load failure", func() bool { return !p.state.loading })
 			if p.state.loaded || !strings.Contains(p.state.err(zh), "重试") || len(p.items) == 0 || h.a.saveSourcePreference(sourcePreferenceFind(t, p, "color").position, sourcePreferenceBool(false)) == nil {
-				t.Fatal("读取失败丢失确认值、允许写入或没有重试反馈")
+				t.Fatal("a failed load lost confirmed values, allowed writes or offered no retry")
 			}
 			fail.Store(false)
 			h.a.loadSourcePreferences()
-			h.until("图源设置载入重试", func() bool { return p.state.loaded })
+			h.until("source settings load retry", func() bool { return p.state.loaded })
 			if p.state.err != nil {
-				t.Fatal("重试后没有清除读取错误")
+				t.Fatal("retry did not clear the load error")
 			}
 		})
 	}
@@ -421,15 +421,15 @@ func TestSourcePreferencesSourceSwitchDiscardsOldLoad(t *testing.T) {
 	old := h.a.sourcePrefs
 	current := h.a.openSourcePreferences("2")
 	if current == old || len(current.items) != 0 || !current.state.loading {
-		t.Fatal("切换图源时混入了上一图源状态")
+		t.Fatal("switching sources mixed in the previous source's state")
 	}
-	h.until("第二图源设置载入", func() bool { return current.state.loaded })
+	h.until("second source's settings to load", func() bool { return current.state.loaded })
 	title := current.title
 	finish()
 	extensionStoreQueued(h)
-	h.drain("旧图源结果丢弃", func() bool { return true })
+	h.drain("previous source's result discarded", func() bool { return true })
 	if h.a.sourcePrefs != current || current.sourceID != "2" || current.title != title {
-		t.Fatal("旧查询覆盖了新图源")
+		t.Fatal("old request overwrote the new source")
 	}
 }
 
@@ -453,22 +453,22 @@ func TestSourcePreferencesSaveBlocksSourceSwitchUntilConfirmed(t *testing.T) {
 	extensionStoreWait(t, started)
 	reads := h.fake.Requests("SourcePreferences")
 	if h.a.openSourcePreferences("2") != old || h.a.openSourcePreferences("1") != old || !old.writing {
-		t.Fatal("保存完成前切源丢失了在途写入状态")
+		t.Fatal("switching sources before save completion lost the in-flight write state")
 	}
 	if h.fake.Requests("SourcePreferences") != reads {
-		t.Fatal("保存完成前启动了会读到旧值的切源查询")
+		t.Fatal("a source switch started a request that could read old values before saving finished")
 	}
 	finish()
 	sourcePreferenceDone(h)
 	if sourcePreferenceFind(t, old, "color").value != sourcePreferenceBool(false) {
-		t.Fatal("保存确认值丢失")
+		t.Fatal("confirmed saved value was lost")
 	}
 	other := h.a.openSourcePreferences("2")
-	h.until("保存后切源", func() bool { return other.state.loaded })
+	h.until("switch source after saving", func() bool { return other.state.loaded })
 	current := h.a.openSourcePreferences("1")
-	h.until("返回已保存图源", func() bool { return current.state.loaded })
+	h.until("return to the source whose settings were saved", func() bool { return current.state.loaded })
 	if current == old || sourcePreferenceFind(t, current, "color").value != sourcePreferenceBool(false) {
-		t.Fatal("返回图源后展示了保存前的旧值")
+		t.Fatal("returning to the source displayed the old value from before saving")
 	}
 }
 
@@ -476,17 +476,17 @@ func TestSourcePreferencesQueuedSaveCannotCrossSession(t *testing.T) {
 	h := sourcePreferencesHarness(t, nil)
 	old := h.a.sourcePrefs
 	if h.a.saveSourcePreference(sourcePreferenceFind(t, old, "color").position, sourcePreferenceBool(false)) != nil {
-		t.Fatal("不能发起保存")
+		t.Fatal("could not start save")
 	}
 	extensionStoreQueued(h)
 	h.a.resetSession()
 	if h.a.sourcePrefs != nil {
-		t.Fatal("换会话没有清理图源设置")
+		t.Fatal("changing sessions did not clear source settings")
 	}
 	current := h.a.openSourcePreferences("1")
-	h.until("当前图源载入", func() bool { return current.state.loaded })
+	h.until("current source to load", func() bool { return current.state.loaded })
 	if current == old || h.a.sourcePrefs != current || current.writing || current.actionStatus != nil || old.actionStatus.text(zh) == zh.BrowseSourcePreferencesSaved() {
-		t.Fatal("旧保存结果越过会话边界")
+		t.Fatal("old save result crossed the session boundary")
 	}
 }
 
@@ -494,17 +494,17 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 	a := &app{}
 	a.loadSourcePreferences()
 	if a.saveSourcePreference(0, sourcePreferenceBool(true)) == nil || a.editSourcePreferenceText(0, "草稿") == nil || a.commitSourcePreferenceText(0) == nil {
-		t.Fatal("未载入设置时接受了修改")
+		t.Fatal("settings were accepted before loading")
 	}
 	for _, bad := range []backend.Setting{
 		{Type: backend.SettingToggle, Value: "是"}, {Type: backend.SettingMulti, Value: "null"},
 	} {
 		if _, err := decodeSourcePreferences([]backend.Setting{bad}); err == nil {
-			t.Fatalf("坏设置 %+v 未被拒绝", bad)
+			t.Fatalf("invalid setting %+v was not rejected", bad)
 		}
 	}
 	if items, err := decodeSourcePreferences([]backend.Setting{}); err != nil || len(items) != 0 {
-		t.Fatal("合法空列表被拒绝")
+		t.Fatal("valid empty list was rejected")
 	}
 }
 
@@ -523,16 +523,16 @@ func TestSourcePreferenceSecretAndUnknownKinds(t *testing.T) {
 		t.Fatalf("secret = %+v", secret)
 	}
 	if _, err := secret.change(sourcePreferenceText("")); err == nil {
-		t.Fatal("空值会把存着的凭据清掉")
+		t.Fatal("an empty value would clear stored credentials")
 	}
 	if v, err := secret.change(sourcePreferenceText("新的")); err != nil || v != "新的" {
 		t.Fatalf("change = %q, %v", v, err)
 	}
 	if _, err := unknown.change(sourcePreferenceText("y")); err == nil {
-		t.Fatal("不认识的设置能改")
+		t.Fatal("an unknown setting could be changed")
 	}
 	if !toggle.enabled {
-		t.Fatal("同一图源的别的设置被连累")
+		t.Fatal("other settings for the same source were affected")
 	}
 }
 
@@ -540,17 +540,17 @@ func TestSourcePreferenceSecretAndUnknownKinds(t *testing.T) {
 func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	act(func() { h.a.openSourcePreferences("1") })()
-	h.until("图源设置载入", func() bool { return h.a.sourcePrefs.state.loaded })
+	h.until("source settings to load", func() bool { return h.a.sourcePrefs.state.loaded })
 	act(func() { h.a.prefsOpen = true })()
-	h.until("图源设置面板", func() bool { return h.tt.HasText("保留彩图") })
+	h.until("source settings panel", func() bool { return h.tt.HasText("保留彩图") })
 	for _, title := range []string{"保留彩图", "紧凑页码"} {
 		if _, ok := h.tt.AccessByRole(ui.RoleSwitch, title); !ok {
-			t.Fatalf("「%s」应画成开关", title)
+			t.Fatalf("%s should render as a toggle", title)
 		}
 		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, title); ok {
-			t.Fatalf("「%s」不该再是勾选框", title)
+			t.Fatalf("%s should no longer be a checkbox", title)
 		}
 	}
 	before := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value
@@ -558,16 +558,16 @@ func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	sourcePreferenceDone(h)
 	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value; got == before {
-		t.Fatal("点开关没有写入")
+		t.Fatal("clicking the toggle did not write the value")
 	}
 }
 
 func TestSourcePreferenceSaveLocaleRoundTrip(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	act(func() { h.a.openSourcePreferences("1"); h.a.prefsOpen = true })()
-	h.until("图源设置面板", func() bool { return h.tt.HasText("保留彩图") })
+	h.until("source settings panel", func() bool { return h.tt.HasText("保留彩图") })
 	p := h.a.sourcePrefs
 	row := sourcePreferenceFind(t, p, "color")
 	act(func() {
@@ -575,18 +575,18 @@ func TestSourcePreferenceSaveLocaleRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	})()
-	h.until("保存成功", func() bool { return h.tt.HasExactText("图源设置已保存") })
+	h.until("save succeeded", func() bool { return h.tt.HasExactText("图源设置已保存") })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关闭图源设置", func() bool { return !h.a.prefsOpen })
+	h.until("source settings panel to close", func() bool { return !h.a.prefsOpen })
 	h.tt.Frame()
 	h.tt.SetLocale("en")
 	act(func() { h.a.openSourcePreferences("1"); h.a.prefsOpen = true })()
-	h.until("同一图源", func() bool { return h.tt.HasText("保留彩图") })
+	h.until("same source", func() bool { return h.tt.HasText("保留彩图") })
 	if h.a.sourcePrefs != p || !h.tt.HasExactText("Source setting saved") || h.tt.HasExactText("图源设置已保存") {
-		t.Error("重开图源设置应保留成功状态并切换为英文，图源自己的选项名不翻译")
+		t.Error("reopening source settings should retain the success state in English without translating source-provided option names")
 	}
 	h.tt.SetLocale("zh-Hans")
 	if !h.tt.HasExactText("图源设置已保存") {
-		t.Error("保存状态未恢复中文")
+		t.Error("save status did not return to Chinese")
 	}
 }
