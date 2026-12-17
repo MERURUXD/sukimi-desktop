@@ -128,7 +128,8 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings(zh.SettingsTabDownloads())
+	h.openSettings(zh.SettingsTabStorage())
+	h.click(zh.SettingsOfflineReading())
 	save := func(label, value string, saved func() bool) {
 		t.Helper()
 		scrollInto(h, label)

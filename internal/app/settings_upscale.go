@@ -133,31 +133,35 @@ func (a *app) upscaleRows(m locales.Messages) {
 			settingsLoading()
 		}
 		if k.cacheRows {
-			limit := func() string {
-				if mb := a.cfg.UpscaleCacheLimitMB; mb > 0 {
-					return strconv.Itoa(mb)
-				}
-				return strconv.Itoa(upscaleCacheLimitDefaultMB)
-			}
-			a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), limit,
-				textOpts{number: true, unit: "MB"}, func(v string) error {
-					n, err := strconv.Atoi(v)
-					if err != nil || n < 1 {
-						return localizedSettingError(m.SettingsUpscaleCacheLimitError())
-					}
-					a.setUpscaleCacheLimit(n)
-					return nil
-				})
-			// 第一次统计出来之前 cacheBytes 的 0 不是量出来的：先占一行载入中，量出来再换成占用
-			settingsShow(live(func() bool { return !a.upscale.cacheMeasured }), settingsLoading)
-			settingsShow(live(func() bool { return a.upscale.cacheMeasured }), func() {
-				settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
-					softButton(m.SettingsUpscaleClearCache()).
-						Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
-						OnClick(act(a.clearUpscaleCache))
-				})
-			})
+			a.upscaleStorageRows(m)
 		}
+	})
+}
+
+func (a *app) upscaleStorageRows(m locales.Messages) {
+	limit := func() string {
+		if mb := a.cfg.UpscaleCacheLimitMB; mb > 0 {
+			return strconv.Itoa(mb)
+		}
+		return strconv.Itoa(upscaleCacheLimitDefaultMB)
+	}
+	a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), limit,
+		textOpts{number: true, unit: "MB"}, func(v string) error {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > 1<<30 {
+				return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+			}
+			a.setUpscaleCacheLimit(n)
+			return nil
+		})
+	// 第一次统计出来之前 cacheBytes 的 0 不是量出来的：先占一行载入中，量出来再换成占用
+	settingsShow(live(func() bool { return !a.upscale.cacheMeasured }), settingsLoading)
+	settingsShow(live(func() bool { return a.upscale.cacheMeasured }), func() {
+		settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {
+			softButton(m.SettingsUpscaleClearCache()).
+				Disabled(live(func() bool { return a.upscale.cacheBytes == 0 || a.upscale.cacheClearing })).
+				OnClick(act(a.clearUpscaleCache))
+		})
 	})
 }
 

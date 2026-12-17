@@ -1,0 +1,212 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
+)
+
+type storageAction string
+
+const (
+	moveShiki    storageAction = "shiki"
+	clearShiki   storageAction = "clear-images"
+	changeImages storageAction = "images"
+	changeAI     storageAction = "upscale"
+)
+
+// 一次只安排一项。记录原路径，避免重启后环境变量改变时迁错库。
+type storagePlan struct {
+	Action storageAction `json:"action"`
+	From   string        `json:"from"`
+	To     string        `json:"to,omitempty"`
+}
+
+func (c *config) shikiRoot(dir string) string {
+	if c.ShikiDir != "" {
+		return c.ShikiDir
+	}
+	return localShikiDir(dir)
+}
+
+func (c *config) localDialer(dir string) *connect.Dialer {
+	if c.ShikiDir != "" {
+		return connect.ExistingDialer(c.ShikiDir, c.ShikiLocation)
+	}
+	return connect.NewDialer(localShikiDir(dir))
+}
+
+func (c *config) setStoragePlan(plan *storagePlan) error {
+	if c.path == "" {
+		return fs.ErrPermission
+	}
+	next := *c
+	next.StoragePlan = plan
+	if err := next.save(); err != nil {
+		return err
+	}
+	c.StoragePlan = plan
+	return nil
+}
+
+func (c *config) applyStorage(ctx context.Context, dir string) error {
+	p := c.StoragePlan
+	if p == nil {
+		return nil
+	}
+	if c.path == "" {
+		return fs.ErrPermission
+	}
+	next := *c
+	next.StoragePlan = nil
+	commit := func() error {
+		if err := next.save(); err != nil {
+			return err
+		}
+		*c = next
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if p.Action != clearShiki {
+		if p.Action.folder() == "" || filepath.Base(p.To) != p.Action.folder() {
+			return storage.ErrUnsafe
+		}
+		roots := protectedStorage(c.shikiRoot(dir), offlineRoot(c, false, dir), cacheRoot(), c.ImageDir, c.UpscaleDir)
+		target, err := checkStorageTarget(p.To, roots)
+		if err != nil {
+			return err
+		}
+		if target != p.To {
+			return storage.ErrUnsafe
+		}
+	}
+	switch p.Action {
+	case moveShiki, clearShiki:
+		if p.From != c.shikiRoot(dir) || !filepath.IsAbs(p.From) {
+			return storage.ErrUnsafe
+		}
+		if c.ShikiDir != "" {
+			if err := storage.CheckLibrary(c.ShikiDir, c.ShikiLocation); err != nil {
+				return err
+			}
+		}
+		db, err := os.Lstat(filepath.Join(p.From, "shiki.db"))
+		if err != nil {
+			return err
+		}
+		if !db.Mode().IsRegular() {
+			return storage.ErrUnsafe
+		}
+		if p.Action == clearShiki {
+			if err := storage.ClearImages(p.From); err != nil {
+				return err
+			}
+			return commit()
+		}
+
+		for _, path := range []string{c.path, filepath.Join(offlineRoot(c, false, dir), "offline"), c.ImageDir, c.UpscaleDir} {
+			if path != "" && insideStorage(path, p.From) {
+				return storage.ErrUnsafe
+			}
+		}
+		next.ShikiDir = p.To
+		return storage.Move(ctx, p.From, p.To, func() error {
+			id, err := storage.Mark(p.To)
+			if err != nil {
+				return err
+			}
+			next.ShikiLocation = id
+			return commit()
+		})
+	case changeImages, changeAI:
+
+		if p.Action == changeImages {
+			next.ImageDir = p.To
+		} else {
+			next.UpscaleDir = p.To
+		}
+		// 可重建缓存只在新建的专用目录里写，不接管用户已有的同名文件夹。
+		if err := os.Mkdir(p.To, 0700); err != nil {
+			return err
+		}
+		if err := commit(); err != nil {
+			_ = os.Remove(p.To)
+			return err
+		}
+		return nil
+	}
+	return fs.ErrInvalid
+}
+
+func (action storageAction) folder() string {
+	switch action {
+	case moveShiki:
+		return "Shiki"
+	case changeImages:
+		return "Sukimi-images"
+	case changeAI:
+		return "Sukimi-upscale"
+	}
+	return ""
+}
+
+func protectedStorage(local, offline, cache, images, ai string) []string {
+	if images == "" {
+		images = cache
+	}
+	if ai == "" {
+		ai = cache
+	}
+	return []string{local, filepath.Join(offline, "offline"), filepath.Join(cache, "upscale-plugins"), filepath.Join(images, "covers"), filepath.Join(images, "pages"), filepath.Join(ai, "upscale-cache")}
+}
+
+func checkStorageTarget(to string, protected []string) (string, error) {
+	parent, err := filepath.EvalSymlinks(filepath.Dir(to))
+	if err != nil {
+		return "", err
+	}
+	to = filepath.Join(parent, filepath.Base(to))
+	if !filepath.IsAbs(to) {
+		return "", storage.ErrUnsafe
+	}
+	for _, root := range protected {
+		if root == "" {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolved
+		}
+		if insideStorage(to, root) {
+			return "", storage.ErrUnsafe
+		}
+	}
+	if _, err := os.Lstat(to); err == nil {
+		return "", fs.ErrExist
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	f, err := os.CreateTemp(parent, ".sukimi-write-*")
+	if err != nil {
+		return "", err
+	}
+	return to, errors.Join(f.Close(), os.Remove(f.Name()))
+}
+
+func insideStorage(path, root string) bool {
+	if root == "" {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	prefix := strings.ToLower(filepath.Clean(root)) + string(os.PathSeparator)
+	return strings.HasPrefix(strings.ToLower(filepath.Clean(path))+string(os.PathSeparator), prefix)
+}

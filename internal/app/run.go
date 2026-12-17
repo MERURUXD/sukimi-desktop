@@ -45,26 +45,7 @@ func Run() {
 			log.Printf("链接排不上，丢掉一条")
 		}
 	})
-	mygo.App.WhenReady(func() {
-		dir, err := mygo.App.Path(mygo.PathUserData)
-		if err != nil {
-			log.Printf("找不到数据目录，设置不会保存：%v", err)
-		}
-		cfg := &config{}
-		var keys backend.Keyring = &backend.MemoryKeyring{}
-		if dir != "" {
-			cfg = loadConfig(dir)
-			ring := backend.FileKeyring{Dir: filepath.Join(dir, "tokens")}
-			adoptLegacyToken(filepath.Join(dir, "refresh-token"), ring, cfg)
-			keys = ring
-		}
-		if demo {
-			url, err := startDemo()
-			if err != nil {
-				log.Fatalf("演示服务端起不来：%v", err)
-			}
-			cfg, keys = &config{Server: url}, &backend.MemoryKeyring{}
-		}
+	launch := func(dir string, cfg *config, keys backend.Keyring) {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
@@ -72,7 +53,7 @@ func Run() {
 		if !demo {
 			a.cacheRoot = cacheRoot()
 			a.snaps = openSnaps(a.cacheRoot)
-			a.dial = connect.NewDialer(localShikiDir(dir))
+			a.dial = cfg.localDialer(dir)
 			a.widgets, reloadWidget = openWidgets(dir)
 		}
 		dial = a.dial
@@ -196,6 +177,28 @@ func Run() {
 				win.Update(act(func() { a.openURL(u) }))
 			}
 		}()
+	}
+	mygo.App.WhenReady(func() {
+		dir, err := mygo.App.Path(mygo.PathUserData)
+		if err != nil {
+			log.Printf("找不到数据目录，设置不会保存：%v", err)
+		}
+		cfg := &config{}
+		var keys backend.Keyring = &backend.MemoryKeyring{}
+		if dir != "" {
+			cfg = loadConfig(dir)
+			ring := backend.FileKeyring{Dir: filepath.Join(dir, "tokens")}
+			adoptLegacyToken(filepath.Join(dir, "refresh-token"), ring, cfg)
+			keys = ring
+		}
+		if demo {
+			url, err := startDemo()
+			if err != nil {
+				log.Fatalf("演示服务端起不来：%v", err)
+			}
+			cfg, keys = &config{Server: url}, &backend.MemoryKeyring{}
+		}
+		prepareStorage(cfg, dir, func() { launch(dir, cfg, keys) })
 	})
 	err := mygo.App.Run()
 	if dial != nil {

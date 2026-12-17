@@ -254,6 +254,7 @@ type app struct {
 	offlineOrphans offlineOrphans
 	// cacheRoot 为空时书库封面、页图不落盘（测试与演示）；snaps 为 nil 时不用本机快照
 	cacheRoot string
+	storage   storageView
 	pageCache pageCache
 	snaps     *localsnap.Store
 	// libraryStale：书库显示的还是上次存下的快照，最新的还没取回，期间不改书库

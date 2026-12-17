@@ -3,30 +3,25 @@ package upscale
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"errors"
 	"image"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 )
 
 const (
 	cacheDirName = "upscale-cache"
 	cacheTmpPref = ".tmp-"
 	cacheMagic   = "sukimi-upscale 1\n"
-	cacheStale   = time.Hour
 )
 
 // Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
@@ -81,6 +76,10 @@ func cacheKey(chapter, page int, model ModelID, contentHash [32]byte, variant st
 }
 
 func (c *Cache) file(key string) string {
+	if _, err := hex.DecodeString(key); len(key) != 32 || err != nil {
+		sum := sha256.Sum256([]byte(key))
+		key = hex.EncodeToString(sum[:16])
+	}
 	return filepath.Join(c.dir, key)
 }
 
@@ -89,6 +88,8 @@ func (c *Cache) Get(key string) ([]byte, bool) {
 	if c == nil || key == "" {
 		return nil, false
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	name := c.file(key)
 	raw, err := os.ReadFile(name)
 	if err != nil {
@@ -165,77 +166,20 @@ func (c *Cache) Usage() int64 {
 	if c == nil {
 		return 0
 	}
-	var total int64
-	_ = filepath.WalkDir(c.dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), cacheTmpPref) {
-			return nil
-		}
-		if info, err := d.Info(); err == nil {
-			total += info.Size()
-		}
-		return nil
-	})
-	return total
+	return diskcache.Upscaled.ServerUsage(c.dir)
 }
 
-// Clear 清空当前服务端的全部超分派生缓存。
 func (c *Cache) Clear() error {
 	if c == nil {
 		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return os.RemoveAll(c.dir)
+	return diskcache.Upscaled.ClearServer(c.dir)
 }
 
-// Trim 在 root 下所有服务端超分缓存总量超过 limit 时，按修改时间由旧到新删至 limit*3/4，并清掉过期临时文件。
 func Trim(root string, limit int64) {
-	if root == "" || limit <= 0 {
-		return
-	}
-	type entry struct {
-		path string
-		size int64
-		mod  time.Time
-	}
-	var files []entry
-	var total int64
-	now := time.Now()
-	_ = filepath.WalkDir(filepath.Join(root, cacheDirName), func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return fs.SkipAll
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		if strings.HasPrefix(d.Name(), cacheTmpPref) {
-			if now.Sub(info.ModTime()) > cacheStale {
-				os.Remove(path)
-			}
-			return nil
-		}
-		files = append(files, entry{path, info.Size(), info.ModTime()})
-		total += info.Size()
-		return nil
-	})
-	if total <= limit {
-		return
-	}
-	slices.SortFunc(files, func(x, y entry) int { return cmp.Compare(x.mod.UnixNano(), y.mod.UnixNano()) })
-	target := limit * 3 / 4
-	for _, f := range files {
-		if total <= target {
-			break
-		}
-		if os.Remove(f.path) == nil {
-			total -= f.size
-		}
+	if limit > 0 {
+		diskcache.Trim(root, diskcache.Upscaled, limit)
 	}
 }

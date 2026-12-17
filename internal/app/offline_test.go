@@ -320,7 +320,8 @@ func TestReplayTakesTheFurtherProgress(t *testing.T) {
 func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
-	h.openSettings(zh.SettingsTabDownloads())
+	h.openSettings(zh.SettingsTabStorage())
+	h.click(zh.SettingsOfflineReading())
 	h.until("离线阅读", func() bool { return h.tt.HasText(zh.SettingsOfflineReading() + "分组") })
 	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText(zh.SettingsOfflineStored(1, zh.OfflineSizeUnderMB())) {
 		t.Errorf("没显示保存位置或占用：%q", h.tt.Texts())

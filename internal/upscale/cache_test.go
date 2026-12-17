@@ -181,3 +181,31 @@ func TestCacheClearWaitsForInFlightPut(t *testing.T) {
 		t.Fatal("清空前开始的写入在清空后还留着条目")
 	}
 }
+
+func TestCacheClearPreservesForeignAndOtherServer(t *testing.T) {
+	root := t.TempDir()
+	a := OpenCache(root, backend.SuwayomiAt("https://a.test"))
+	b := OpenCache(root, backend.SuwayomiAt("https://b.test"))
+	for _, cache := range []*Cache{a, b} {
+		if err := cache.Put("image", []byte("data")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := a.file("foreign")
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.Get("image"); ok {
+		t.Fatal("当前实例未清空")
+	}
+	if _, ok := b.Get("image"); !ok {
+		t.Fatal("误清其他实例")
+	}
+	Trim(root, 1)
+	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+		t.Fatalf("误删其他文件: %q %v", data, err)
+	}
+}

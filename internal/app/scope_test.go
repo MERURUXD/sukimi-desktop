@@ -282,7 +282,8 @@ func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.pendingOn(h.a.offStore(), manga, chapters[2])
 
-	h.openSettings(zh.SettingsTabDownloads())
+	h.openSettings(zh.SettingsTabStorage())
+	h.click(zh.SettingsOfflineReading())
 	title := zh.SettingsOfflineOrphan("Suwayomi")
 	h.until("列出 Suwayomi 留下的", func() bool { return h.tt.HasText(title) })
 	h.click(zh.SettingsDelete())

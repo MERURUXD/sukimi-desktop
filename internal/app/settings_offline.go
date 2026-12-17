@@ -35,7 +35,9 @@ func (a *app) offlineSettings() {
 		return m.SettingsOfflineExplanation()
 	})
 	moving := live(func() bool { return a.offlineMoving })
-	locked := live(func() bool { return a.offlineMoving || a.offlineOrphans.busy })
+	locked := live(func() bool {
+		return a.offlineMoving || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
+	})
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
 			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), func() {
@@ -56,6 +58,10 @@ func (a *app) offlineSettings() {
 				}))
 			})
 		})
+		settingRowLive(m.SettingsStorageAllOffline(), live(func() string {
+			path := filepath.Join(a.offlineRoot, "offline")
+			return a.storage.hint(m, path)
+		}), nil)
 		limit := func() string {
 			if gb := a.cfg.OfflineLimitGB; gb > 0 {
 				return strconv.Itoa(gb)
@@ -281,10 +287,17 @@ func (a *app) pickOfflineDir() error {
 	from, to := a.offlineRoot, filepath.Clean(picked[0])
 	// 迁移期间卸下本机副本：读写都不碰正在搬的目录，连接、登录也不在这时打开它（见 activeOfflineRoot）
 	owner := a.offlineOwner()
+	local, plugins := a.dial.LocalDir(), a.upscalePluginRoot()
 	a.offlineMoving, a.off = true, nil
 	// 不走 later：换会话也得把搬完的结果记下来，不然配置还指着旧位置
 	go func() {
-		cleanup, err := moveOfflineRoot(from, to)
+		var cleanup func() error
+		var err error
+		if insideStorage(to, local) || insideStorage(to, plugins) {
+			err = offline.ErrMoveTargetBlocked
+		} else {
+			cleanup, err = moveOfflineRoot(from, to)
+		}
 		a.post(func() {
 			a.offlineMoving = false
 			m := a.messages()
@@ -293,6 +306,7 @@ func (a *app) pickOfflineDir() error {
 			} else {
 				// 文件已搬走：清单打不开也要改指新目录
 				a.offlineRoot, a.cfg.OfflineDir = to, to
+				a.refreshStorageIfShown()
 				// 配置没存上时下次启动还指着旧位置：旧目录得留着，不然离线副本和没回传的进度在那边全没了
 				saved := a.saveConfig()
 				if cleanup != nil && !saved {

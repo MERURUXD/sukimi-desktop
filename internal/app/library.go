@@ -460,10 +460,16 @@ type coverSrc struct {
 func (m *manga) coverSrc() coverSrc { return coverSrc{m.path, m.coverStamp, m.coverDisk} }
 
 func (a *app) coverCache() *diskcache.Cache {
-	return diskcache.Open(a.cacheRoot, diskcache.Covers, a.serverInstance())
+	c := &a.pageCache.cover
+	c.limit.Store(a.imageLimit(true))
+	root := a.imageRoot()
+	disk := diskcache.Open(root, diskcache.Covers, a.serverInstance())
+	return disk.Guarded(&c.mu, func(n int64) {
+		c.wrote(root, diskcache.Covers, n, c.limit.Load())
+	})
 }
 
-// 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。
+// 所有服务端合计的默认封面缓存上限。
 const coverDiskLimit = 512 << 20
 
 type decodedCover struct {
@@ -480,10 +486,9 @@ func (a *app) startCoverWorkers() {
 		return
 	}
 	s, ctx, gen, disk := a.conn, a.sessionCtx, a.gen, a.coverCache()
-	if root := a.cacheRoot; root != "" {
-		go diskcache.Trim(root, diskcache.Covers, coverDiskLimit)
-	}
-	a.pageCache.trim(a.cacheRoot)
+	a.pageCache.cover.trim(a.imageRoot(), diskcache.Covers, a.imageLimit(true))
+	a.pageCache.limit.Store(a.imageLimit(false))
+	a.pageCache.trim(a.imageRoot(), diskcache.Pages, a.imageLimit(false))
 	jobs := make(chan coverJob, coverQueue)
 	a.coverJobs = jobs
 	for range coverWorkers {
@@ -523,6 +528,7 @@ func (a *app) startCoverWorkers() {
 // readCover 取封面原图交给 use。书库作品先读本机，本机那份 use 不了（解不开）就删掉改从服务端取；
 // 从服务端取到且 use 成功才存到本机。磁盘出错不影响从服务端取。
 func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
+	epoch := disk.Epoch()
 	if src.disk {
 		if data, ok := disk.Get(src.path, src.stamp); ok {
 			if v, err := use(data); err == nil {
@@ -538,7 +544,7 @@ func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache
 	}
 	v, err := use(data)
 	if err == nil && src.disk {
-		if err := disk.Put(src.path, src.stamp, data); err != nil {
+		if err := disk.PutAt(epoch, src.path, src.stamp, data); err != nil {
 			log.Printf("封面存不到本机：%v", err)
 		}
 	}
