@@ -391,63 +391,156 @@ func (a *app) dropLocalAddr() {
 	}
 }
 
+// 认证页的版式：左边一栏是书页，右边一栏是表单，整体在窗口里居中。
+const (
+	formW      = 356
+	formGap    = 16 // 书页一栏与表单之间
+	formRight  = 28 // 表单右侧留白；三栏加起来正好是窗口最窄的 860
+	formFooter = 44 // 窗口底部放语言按钮的一条
+)
+
 func (a *app) formFrame(title string, subtitle, body func()) {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
+	// 换了一页表单，之前输入过的痕迹不再算作已经回应了错误
+	a.authEdited = false
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	winSize := root.Size()
+	book := newBookMotion()
+	a.authBook = book
+	root.OnPointerMove(func(x, y float32) {
+		sz := ui.Untrack(winSize.Get)
+		book.point(x, y, sz.Width, sz.Height)
+	})
+	root.OnHover(func(in bool) {
+		if !in {
+			book.point(0, 0, 0, 0)
+		}
+	})
+	var form ui.Element
 	root.Children(func() {
-		for _, g := range []struct{ x, y, r, dark, light float32 }{{0.32, 0.3, 0.42, 0.16, 0.09}, {0.7, 0.72, 0.36, 0.08, 0.05}} {
-			g := g
-			ui.Box().IgnoreInput(true).Style(
-				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-				style.Dynamic(func() style.Attr {
-					sz := winSize.Get()
-					return ui.GradientFill(ui.RadialGradient{
-						Stops: []ui.GradientStop{
-							{Color: style.Palette.Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))},
-							{Color: style.Palette.Text.Alpha(0), At: 1},
-						},
-						Center: ui.Point{X: g.x, Y: g.y},
-						Radius: g.r * max(sz.Width, sz.Height),
-					})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.Center)).Children(func() {
+			book.stage().Style(
+				style.Width(bookStageW), style.Height(style.Fill), style.NoShrink(true),
+				style.Cursor(func() style.CursorShape {
+					if p := c.Preferences(); p.ReduceTransparency || p.HighContrast {
+						return style.CursorDefault
+					}
+					return style.CursorGrab
 				}),
 			)
-		}
-		// 窗口矮、表单长（初始化页四栏）时整页能滚，不裁掉提交按钮；底下的版本说明跟着内容走，不压在表单上
-		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ui.Column().Style(
-				style.MinHeight(func() style.Length { return style.Px(winSize.Get().Height) }),
-				style.Align(style.Center), style.Padding(64, 16, 22, 16),
-			).Children(func() {
-				ui.Box().Style(style.Grow(1))
-				ui.Column().Style(style.Width(360)).Children(func() {
-					ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
-					ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.LineHeight(1.25), style.Margin(26, 0, 6, 0))
-					subtitle()
-					body()
+			// 窗口矮、表单长（初始化页四栏）时表单这一栏整栏滚动，书页不动，也不压住提交按钮。
+			// 滚动区底下让出语言按钮那一条，滚到一半也不会从按钮底下穿过；上下留白差同样的量，表单仍按整窗居中
+			ui.Column().Style(style.Width(formGap+formW+formRight), style.Height(style.Fill), style.Padding(0, 0, formFooter, 0), style.NoShrink(true)).Children(func() {
+				ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+					form = ui.Column().Style(
+						style.MinHeight(func() style.Length { return style.Px(winSize.Get().Height - formFooter) }),
+						style.Padding(56, formRight, 56-formFooter, formGap),
+					).Children(func() {
+						ui.Box().Style(style.Grow(1))
+						ui.Column().Style(style.Width(formW), style.NoShrink(true)).Children(func() {
+							formRise(300*time.Millisecond, func() {
+								ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+							})
+							formRise(360*time.Millisecond, func() {
+								ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.LineHeight(1.25), style.Margin(20, 0, 6, 0))
+							})
+							formRise(420*time.Millisecond, subtitle)
+							formRise(500*time.Millisecond, body)
+						})
+						ui.Box().Style(style.Grow(1), style.MinHeight(16))
+					})
 				})
-				ui.Box().Style(style.Grow(1), style.MinHeight(40))
-				ui.Text(locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).Style(
-					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.TextAlign(style.Center),
-				)
 			})
 		})
 		if a.hasLanguagePicker() {
-			ui.Row().Key("form-language").Style(style.Position(style.Absolute), style.Left(24), style.Top(dragH+4)).Children(func() { a.languagePicker(style.AnchorTopStart) })
+			ui.Row().Key("form-language").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(8)).Children(a.formLanguagePicker)
 		}
 		a.windowChrome()
 	})
+	book.follow(live(func() bookPose {
+		switch {
+		case a.busy:
+			return bookBusy
+		case a.authFailing():
+			return bookFailed
+		case form.FocusWithin():
+			return bookFocus
+		}
+		return bookIdle
+	}))
 }
 
-func formInput(label, hint string, input func() ui.Element) {
+// authFailing 报告表单刚出了错、用户还没改过输入：书页合上，输入框描红。
+func (a *app) authFailing() bool {
+	return a.authProblem != nil && !a.busy && !a.authEdited
+}
+
+// formRise 让表单的一块在进场时从下方淡入，各块按 delay 错开。
+func formRise(delay time.Duration, body func()) {
+	k := ui.Keyframes([]ui.Keyframe{
+		{At: 0, Value: 0},
+		{At: delay, Value: 0},
+		{At: delay + 800*time.Millisecond, Value: 1, Ease: bookRise},
+	})
+	ui.Column().Style(
+		ui.LivePose(func() style.Transform { return style.Transform{Y: 14 * (1 - k.Get())} }),
+		ui.LiveOpacity(k),
+	).Children(body)
+}
+
+// formLanguagePicker 是认证页右下角的界面语言：平时只是一行浅字，悬停才显出底色，菜单向上展开。
+func (a *app) formLanguagePicker() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
+	label, shown, items := a.languageChoices(m)
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	ink := func() style.Color {
+		if hov.Get() {
+			return style.Palette.Text
+		}
+		return style.Palette.TextMuted
+	}
+	row := func(ink func() style.Color) {
+		ui.Icon(iconGlobe).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(ink))
+		ui.Text(shown).Style(style.FontSize(fontSmall), style.SingleLine(true), style.TextColor(ink))
+		ui.Icon(iconChevronDown).Style(style.Width(10), style.Height(10), style.NoShrink(true), style.Rotate(180), style.TextColor(ink))
+	}
+	b := ui.ButtonBase().Key("display-language").Label(m.SettingsPickerAria(label, shown)).Style(
+		style.Height(28), style.Padding(0, 9, 0, 8), style.Radius(14), style.Gap(5),
+		style.Align(style.Center), style.NoShrink(true),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return fillColor(t)
+			}
+			return style.Transparent
+		}),
+	)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() { row(ink) })
+	glyph := func() {
+		ui.Row().Style(style.Height(28), style.Padding(0, 9, 0, 8), style.Gap(5), style.Align(style.Center)).Children(func() {
+			row(func() style.Color { return style.Palette.Text })
+		})
+	}
+	a.choiceMenu("display-language", b, style.AnchorBottomEnd, label, popSource{hovered: &hovBool, glyph: glyph}, items)
+}
+
+func (a *app) formInput(label, hint string, input func() ui.Element) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	f := ui.Field(label, func() {
-		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动
-		input().Label(label).Style(
+		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动；出错时描红，改了输入就恢复
+		input().Label(label).OnChange(act(func() { a.authEdited = true })).Style(
 			style.Height(48), style.Padding(0, 20), style.Radius(24), style.FontSize(fontBody),
-			style.Background(fillColor(t)), style.BorderWidth(1.5), style.BorderColor(style.Palette.Text.Alpha(0)),
+			style.Background(fillColor(t)), style.BorderWidth(1.5),
+			style.BorderColor(live(func() style.Color {
+				if a.authFailing() {
+					return errText(t)
+				}
+				return style.Palette.Text.Alpha(0)
+			})),
 		)
 	})
 	if hint != "" {
@@ -500,18 +593,21 @@ func (a *app) formSubmit(label, busyLabel string, submit func()) {
 
 func (a *app) submitConnect() {
 	if !a.busy {
+		a.authEdited = false
 		a.connect()
 	}
 }
 
 func (a *app) submitLogin() {
 	if !a.busy {
+		a.authEdited = false
 		a.login()
 	}
 }
 
 func (a *app) submitSetup() {
 	if !a.busy {
+		a.authEdited = false
 		a.setup()
 	}
 }
@@ -524,9 +620,9 @@ func (a *app) connectView() {
 	a.formFrame(m.AuthConnectTitle(), func() {
 		ui.Text(m.AuthConnectHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 	}, func() {
-		formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
+		a.formInput(m.AuthServerAddress(), m.AuthServerAddressHint(), func() ui.Element {
 			in := ui.TextInput(serverSig).Placeholder("https://suwayomi.example.com").OnSubmit(act(a.submitConnect))
-			return in.Key("server").AutoFocus().Disabled(busy)
+			return in.Key("server").Disabled(busy)
 		})
 		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
 		// 没有本机数据目录（演示模式、找不到用户目录）时内置 Shiki 起不来，不列这一项
@@ -578,10 +674,10 @@ func (a *app) loginView() {
 			})).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	}, func() {
-		formInput(m.AuthUsername(), "", func() ui.Element {
-			return ui.TextInput(userSig).Key("username").AutoFocus().Disabled(busy)
+		a.formInput(m.AuthUsername(), "", func() ui.Element {
+			return ui.TextInput(userSig).Key("username").Disabled(busy)
 		})
-		formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
+		a.formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
 			// 禁用会丢焦点：在密码框里回车提交的，登录失败后把焦点还回来，不用再点就能重输
 			refocus := false
 			in := ui.TextInput(passSig).Password(true).OnSubmit(act(func() {
@@ -621,16 +717,16 @@ func (a *app) setupView() {
 			ui.Text(m.AuthSetupHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 		})
 	}, func() {
-		formInput(m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
-			return ui.TextInput(tokenSig).Password(true).Key("setup-token").AutoFocus().Disabled(busy)
+		a.formInput(m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
+			return ui.TextInput(tokenSig).Password(true).Key("setup-token").Disabled(busy)
 		})
-		formInput(m.AuthAdminName(), "", func() ui.Element {
+		a.formInput(m.AuthAdminName(), "", func() ui.Element {
 			return ui.TextInput(userSig).Key("username").Disabled(busy)
 		})
-		formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
+		a.formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
 			return ui.TextInput(passSig).Password(true).Key("password").Disabled(busy)
 		})
-		formInput(m.AuthPasswordAgain(), "", func() ui.Element {
+		a.formInput(m.AuthPasswordAgain(), "", func() ui.Element {
 			return ui.TextInput(pass2Sig).Password(true).OnSubmit(act(a.submitSetup)).Key("password-again").Disabled(busy)
 		})
 		a.formSubmit(m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup)

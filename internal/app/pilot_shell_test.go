@@ -63,7 +63,10 @@ func TestPilotAppShell(t *testing.T) {
 		t.Fatalf("未显示连接页：%q", tt.Texts())
 	}
 
-	// 1. 连接页输入地址并提交 -> 进入登录页
+	// 1. 连接页输入地址并提交 -> 进入登录页（开屏不自动聚焦，先点输入框）
+	if err := tt.Click(m.AuthServerAddress()); err != nil {
+		t.Fatalf("点击地址栏: %v", err)
+	}
 	typeKeys(tt, srv.URL)
 	tt.Frame()
 	if err := tt.Click(m.AuthConnect()); err != nil {
@@ -72,6 +75,9 @@ func TestPilotAppShell(t *testing.T) {
 	until("进入登录页", func() bool { return a.screen == screenLogin && tt.HasText(m.AuthLogin()) })
 
 	// 2. 登录页输入账号密码并提交 -> 进入主界面
+	if err := tt.Click(m.AuthUsername()); err != nil {
+		t.Fatalf("点击用户名: %v", err)
+	}
 	typeKeys(tt, apitest.Username)
 	tt.Frame()
 	if err := tt.Click(m.AuthPassword()); err != nil {
