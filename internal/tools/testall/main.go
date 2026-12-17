@@ -414,6 +414,7 @@ func staticChecks(env []string) []string {
 		_, err := os.Stat(p)
 		return err != nil
 	})
+	const checkCatalog = "go tool mygo i18n check -generated"
 	cmds := []struct {
 		name string
 		args []string
@@ -421,7 +422,7 @@ func staticChecks(env []string) []string {
 		{"gofmt -l", append([]string{"gofmt", "-l"}, files...)},
 		{"go vet ./...", []string{"go", "vet", "./..."}},
 		{"go tool mygo vet .", []string{"go", "tool", "mygo", "vet", "."}},
-		{"go tool mygo i18n check", []string{"go", "tool", "mygo", "i18n", "check"}},
+		{checkCatalog, strings.Fields(checkCatalog)},
 	}
 	fails := make([]string, len(cmds))
 	var wg sync.WaitGroup
@@ -433,7 +434,7 @@ func staticChecks(env []string) []string {
 			// gofmt -l 有格式不对的文件时只列文件名、仍退出 0；
 			// i18n check 对缺翻译只报警告、仍退出 0，而缺了的那条在英文界面里会回退成中文
 			bad := c.name == "gofmt -l" && len(bytes.TrimSpace(out)) > 0 ||
-				c.name == "go tool mygo i18n check" && bytes.Contains(out, []byte("warning:"))
+				c.name == checkCatalog && bytes.Contains(out, []byte("warning:"))
 			if err != nil || bad {
 				fails[i] = fmt.Sprintf("%s 未通过：\n%s", c.name, bytes.TrimSpace(out))
 			}

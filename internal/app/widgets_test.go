@@ -705,3 +705,58 @@ func TestRandomWidgetDropsWorkJustRead(t *testing.T) {
 	act(func() { h.a.saved(backend.Unread{Manga: 6, Count: 2}, nil, func(c *chapter) { c.lastPage = 1 }) })()
 	h.until("随机推荐去掉刚读的 6", func() bool { return !has(6) && h.a.widgetWrites == 0 })
 }
+
+// WidgetKit 的两份 .strings 不经过 MyGo。逐条核对目前使用的单行格式；
+// 编号参数可以调序，普通参数按出现位置比较。
+func TestWidgetCatalogFormats(t *testing.T) {
+	line := regexp.MustCompile(`^"([^"]+)"\s*=\s*"(.*)";$`)
+	arg := regexp.MustCompile(`%%|%([1-9][0-9]*\$)?([@d])`)
+	read := func(lang string) map[string]string {
+		t.Helper()
+		data, err := os.ReadFile(repoPath("widgets", "Resources", lang+".lproj", "Localizable.strings"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make(map[string]string)
+		for i, s := range strings.Split(string(data), "\n") {
+			s = strings.TrimSpace(s)
+			if s == "" || strings.HasPrefix(s, "//") {
+				continue
+			}
+			m := line.FindStringSubmatch(s)
+			if m == nil || strings.TrimSpace(m[2]) == "" || strings.Contains(arg.ReplaceAllString(m[2], ""), "%") {
+				t.Fatalf("%s 第 %d 行文案为空或格式未识别：%s", lang, i+1, s)
+			}
+			// timeText 直接按字面量 %@ 拆分文本，不识别等价的 %1$@。
+			if m[1] == "status.staleLong" && (strings.Count(m[2], "%") != 1 || !strings.Contains(m[2], "%@")) {
+				t.Fatalf("%s 的 status.staleLong 必须恰好包含一个 %%@", lang)
+			}
+			if _, exists := out[m[1]]; exists {
+				t.Fatalf("%s 第 %d 行重复定义 %s", lang, i+1, m[1])
+			}
+			var args []string
+			for _, a := range arg.FindAllStringSubmatch(m[2], -1) {
+				if a[0] == "%%" {
+					continue
+				}
+				pos := a[1]
+				if pos == "" {
+					pos = strconv.Itoa(len(args)+1) + "$"
+				}
+				args = append(args, pos+a[2])
+			}
+			slices.Sort(args)
+			out[m[1]] = strings.Join(args, ",")
+		}
+		return out
+	}
+	zh, en := read("zh-Hans"), read("en")
+	if len(zh) == 0 || len(zh) != len(en) {
+		t.Fatalf("小组件词条数不一致或为空：中文 %d，英文 %d", len(zh), len(en))
+	}
+	for key, want := range zh {
+		if got, ok := en[key]; !ok || got != want {
+			t.Errorf("%s 英文缺失或格式参数不符：%q，预期 %q", key, got, want)
+		}
+	}
+}

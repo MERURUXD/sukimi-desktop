@@ -59,3 +59,21 @@ func argNames(t *testing.T, text string) map[string]bool {
 	}
 	return names
 }
+
+// 只检查应用承诺的目录选择；日期、数字等仍可按区域分别格式化。
+func TestCatalogLanguageFallback(t *testing.T) {
+	for _, tag := range []string{"en-XA", "ar-XB"} {
+		if lang := In(tag).CatalogLanguage(); lang != Catalog.Source() {
+			t.Errorf("伪语言 %q 应使用源目录，实际 %q", tag, lang)
+		}
+	}
+	for tag, want := range map[string]string{
+		"": "书库", "zh-CN": "书库", "zh-Hans": "书库",
+		"en-US": "Library", "en_GB": "Library",
+		"qaa-QM": "书库",
+	} {
+		if got := In(tag).NavLibrary(); got != want {
+			t.Errorf("%q 书库导航为 %q，预期 %q", tag, got, want)
+		}
+	}
+}

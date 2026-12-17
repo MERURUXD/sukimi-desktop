@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -57,6 +58,42 @@ func selectorCall(call *ast.CallExpr) (pkg, name string) {
 		pkg = id.Name
 	}
 	return pkg, sel.Sel.Name
+}
+
+// 只查确实接收可见文字的参数。不扫业务数据、错误、测试、实验室样例或 Key 等内部标识。
+// 变量、拼接与格式化的内容仍需在审查时沿调用链判断。
+func TestVisibleTextUsesCatalog(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		file := filepath.Base(pos.Filename)
+		if file == "lab.go" || strings.HasPrefix(file, "lab_") || len(call.Args) == 0 {
+			return
+		}
+		pkg, name := selectorCall(call)
+		switch name {
+		case "Text", "Button", "Badge":
+			if pkg != "ui" {
+				return
+			}
+		case "Label", "Tooltip", "Placeholder":
+		default:
+			if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "glassText" {
+				return
+			}
+		}
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return
+		}
+		s, err := strconv.Unquote(lit.Value)
+		if err != nil || !strings.ContainsFunc(s, unicode.IsLetter) {
+			return
+		}
+		switch s {
+		case "Sukimi", "Bangumi", "https://suwayomi.example.com":
+			return // 品牌名和示例地址不翻译
+		}
+		t.Errorf("%s：直接显示了 %q，界面文案应来自消息目录", pos, s)
+	})
 }
 
 // 包级 ui.ShapeText 不带主题字体，量出的是系统字体的宽高（分段控件文字因此偏下过）。
