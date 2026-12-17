@@ -110,7 +110,7 @@ func (l *labState) workLinkSpecimens() {
 				workLinkLabel(m.WorkMaybeSame())
 				a.workCandidateRow(d, ld.search.work.link.hits[0].items[0], m)
 			})
-			workAddRow(m.WorkSearchAll(), m.WorkSearchAllHint(), func() { l.logEvent("Work → " + m.WorkSearchAll()) })
+			workAddRow(m.WorkSearchOtherSources(), func() { l.logEvent("Work → " + m.WorkSearchOtherSources()) })
 		})
 	})
 	l.labSpecimen(m.LabWorkLinkResults(), "workLinkResults · workLinkRowView", func() {

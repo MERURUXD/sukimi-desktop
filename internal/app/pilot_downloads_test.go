@@ -97,7 +97,7 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 	if len(a.history.rows) > 0 {
 		until("历史有可见条目", func() bool {
 			b := a.history.build(fake.Now)
-			return b.shown > 0 || tt.HasText(m.HistoryEmpty()) || tt.HasText(m.HistoryFinishedRecent())
+			return b.shown > 0 || tt.HasText(m.HistoryEmpty()) || tt.HasText(m.HistoryUnfinishedEmpty())
 		})
 	}
 

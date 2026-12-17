@@ -724,7 +724,7 @@ func (a *app) updatesNote(u *updates) {
 		return
 	}
 	note.Style(style.Gap(6)).Children(func() {
-		emptyBlock(locales.In(c.Locale()).UpdatesEmpty(), locales.In(c.Locale()).UpdatesEmptyHint())
+		emptyBlock(locales.In(c.Locale()).UpdatesEmpty(), "")
 	})
 }
 

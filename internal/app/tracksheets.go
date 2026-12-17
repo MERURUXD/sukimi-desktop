@@ -269,17 +269,14 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			})
 			ui.Show(func() bool { return tk.SupportsPrivate }, func() {
 				ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, rowPadX)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(m.TrackingPrivate()).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
-						ui.Text(m.TrackingPrivateNote()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
-					})
+					ui.Text(m.TrackingPrivate()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(fontBody), style.FontWeight(500))
 					toggle(live(func() bool { return rec.Private }), act1(func(on bool) {
 						if on == rec.Private {
 							return
 						}
 						want := on
 						a.updateTrack(d.m.id, rec.ID, trackPatch{private: &want})
-					})).Label(m.TrackingPrivateHint())
+					})).Label(m.TrackingPrivate())
 				})
 			})
 			trackField(m.TrackingSync(), func() {

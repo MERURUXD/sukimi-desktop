@@ -214,6 +214,9 @@ func TestShikiStatsWorks(t *testing.T) {
 	if len(h.a.rsWorksShown(p)) != 0 || !h.tt.HasText(zh.StatsWorksFilterEmpty()) {
 		t.Errorf("读完全本不该有作品；界面文字 %q", h.tt.Texts())
 	}
+	if h.tt.HasText("点一行打开作品详情") || h.tt.HasText(zh.StatsWorksFootMerged()) {
+		t.Errorf("筛选后没有作品，不应显示行操作或来源合并说明；界面文字 %q", h.tt.Texts())
+	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到统计页", func() bool { return p.works == nil && h.tt.HasText(zh.StatsTitle()) })
 	h.click(zh.StatsWorksAll(1))

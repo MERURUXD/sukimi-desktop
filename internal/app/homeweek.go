@@ -392,8 +392,7 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 			c := ui.Current()
 			m := locales.In(c.Locale())
 			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(m.HomeWeekEmptyTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-				ui.Text(m.HomeWeekEmptyHint()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(m.HomeWeekEmptyTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextAlign(style.Center), style.Wrap(true))
 			})
 		}
 	case compact:

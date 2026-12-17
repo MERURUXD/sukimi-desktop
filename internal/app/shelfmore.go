@@ -565,14 +565,11 @@ type shelfPickAction struct {
 func pickBar(w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	status := m.LibrarySelectionHintCovers()
-	if count > 0 {
-		unit := m.LibraryUnitTitles()
-		if count == 1 {
-			unit = m.LibraryUnitTitle()
-		}
-		status = m.LibrarySelectedCount(count, unit)
+	unit := m.LibraryUnitTitles()
+	if count == 1 {
+		unit = m.LibraryUnitTitle()
 	}
+	status := m.LibrarySelectedCount(count, unit)
 	selectLabel := m.LibrarySelectAll()
 	if allPicked {
 		selectLabel = m.LibraryDeselectAll()

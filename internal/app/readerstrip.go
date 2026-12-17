@@ -174,7 +174,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 				el.Style(style.FontWeight(weight))
 			}
 			if shrink {
-				el.Style(style.MinWidth(0), style.Shrink(1)).Tooltip(s)
+				el.Style(style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
 			} else {
 				el.Style(style.NoShrink(true))
 			}

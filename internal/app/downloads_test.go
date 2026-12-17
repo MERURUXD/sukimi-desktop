@@ -91,8 +91,8 @@ func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 	h.until("empty English download queue", func() bool {
 		return len(h.a.downloads.queue) == 0 && h.tt.HasText("Nothing to download")
 	})
-	if !h.tt.HasText("Select chapters on a manga page and choose Download to add them here.") {
-		t.Fatalf("English empty queue has no guidance; text %q", h.tt.Texts())
+	if h.tt.HasText("Select chapters on a manga page") {
+		t.Fatalf("empty queue repeats the how-to text; text %q", h.tt.Texts())
 	}
 }
 

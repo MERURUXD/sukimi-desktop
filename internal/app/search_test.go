@@ -262,8 +262,13 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 	act(func() { h.a.search = &search{q: "空图源测试"} })()
 	act(func() { h.a.section = sectionSearch })()
 	h.tt.Frame()
-	if !h.tt.HasText(zh.BrowseSearchNoSources()) {
-		t.Fatalf("零图源搜索缺少空状态提示：%q", h.tt.Texts())
+	if !h.tt.HasText(zh.BrowseSearchNoSources()) || !h.tt.HasText(zh.BrowseSearchOpenExtensions()) {
+		t.Fatalf("管理员零图源时应能管理扩展：%q", h.tt.Texts())
+	}
+	act(func() { h.a.conn = shelfNonAdmin{h.a.conn} })()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.BrowseNoSourcesBodyUser()) || h.tt.HasText(zh.BrowseSearchOpenExtensions()) || h.tt.HasText(zh.LibraryEmptyAction()) {
+		t.Fatalf("普通用户无安装权限，不应跳到无图源的页面：%q", h.tt.Texts())
 	}
 }
 

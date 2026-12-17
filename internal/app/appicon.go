@@ -42,7 +42,7 @@ func (a *app) appIconSetting() {
 				opt := opt
 				on := live(func() bool { return opt.value == a.cfg.appIcon() })
 				hov := ui.NewSignal(false)
-				b := ui.ButtonBase().Key("settings-app-icon-"+opt.value).Label(opt.label).Tooltip(opt.label).Checked(on).Style(
+				b := ui.ButtonBase().Key("settings-app-icon-"+opt.value).Label(opt.label).Checked(on).Style(
 					s.Padding(8, 12), s.Radius(16),
 					s.Dynamic(func() s.Attr {
 						if on() {

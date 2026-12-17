@@ -304,7 +304,7 @@ func (a *app) generalSettings() {
 				a.saveConfig()
 			})
 		settingsSub(func() {
-			settingSwitchWhy("settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(),
+			settingSwitchWhy("settings-notice-favorites", m.SettingsNoticeFavorites(), "",
 				live(func() bool { return a.cfg.NoticeFavorites }), nil,
 				live(func() string { return needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice()) }),
 				func(v bool) {

@@ -732,7 +732,7 @@ func (a *app) libraryView() {
 					failBlock(a.libraryErr(m), act(a.loadLibrary))
 				default:
 					ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
-						emptyBlock(m.LibraryEmpty(), m.LibraryEmptyHint())
+						emptyBlock(m.LibraryEmpty(), "")
 						softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
 					})
 				}

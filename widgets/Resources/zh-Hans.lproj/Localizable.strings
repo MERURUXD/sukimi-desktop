@@ -28,12 +28,9 @@
 "page.onlyLong" = "读到第 %1$d 页 · 页数未知";
 
 "empty.never.title" = "尚未开始阅读";
-"empty.never.hint" = "从书库中选一部作品开始阅读";
 "empty.never.cta" = "打开书库";
-"empty.done.title" = "最近的作品均已读完";
-"empty.done.hint" = "两周内读过但未读完的作品将显示在这里";
+"empty.done.title" = "近两周暂无可续读的作品";
 "empty.done.cta" = "回到首页";
-"empty.hint" = "两周内读过但未读完的作品将显示在这里";
 
 "signedOut" = "尚未连接服务器";
 "signedOut.hint" = "在 Sukimi 中登录服务器后，将显示在读的作品";
@@ -60,7 +57,6 @@
 "updates.more" = "%1$@ 等 %2$d 话";
 "updates.others" = "其余作品本周还有 %d 话";
 "updates.allRead" = "本周 %d 话都读完了";
-"updates.allRead.hint" = "有新章节时会排在这里";
 "updates.none" = "这周书库没有新章节";
 "updates.none.checked" = "上次检查更新是%@";
 "updates.none.cta" = "打开更新页";
@@ -111,9 +107,7 @@
 "random.offlineLong" = "未连接服务器 · 上次的候选";
 "random.stale" = "%@的候选";
 "random.chapters" = "共 %d 话";
-"random.empty" = "书库里的作品都已开始读";
-"random.empty.hint" = "书库中没有尚未开始读的作品，添加新作品后将在这里推荐";
-"random.empty.hintShort" = "添加新作品后将在这里推荐";
+"random.empty" = "书库暂无可推荐的作品";
 "random.empty.cta" = "去书库";
 "random.signedOut.hint" = "在 Sukimi 中登录服务器后，将从书库里挑一部尚未开始读的作品";
 "random.signedOut.hintShort" = "登录服务器后推荐作品";

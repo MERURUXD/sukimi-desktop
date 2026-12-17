@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 // memWorks 在假服务端前面补上作品分组：分组只记在内存里，书库照原样投影成未归组的条目。
@@ -150,6 +151,25 @@ func TestWorkLinkResultsRanksSameTitleFirst(t *testing.T) {
 }
 
 // 图源搜不到的书库条目（本地漫画、书名不同的）也能关联：同名的排最前，含搜索词的列在「书库里」，图源结果里不再重复。
+func TestWorkLinkEmptyInAllLanguagesDoesNotOfferSameSearch(t *testing.T) {
+	const q = "没有结果的测试书名"
+	s := &workLinkSearch{
+		q: q, spellings: []string{q}, all: true, lang: "zh",
+		srcState: loadState{loaded: true},
+		hits:     []*searchHit{{src: source{id: "2", name: "竹林书屋"}, state: searchNone}},
+	}
+	d := &detail{m: &manga{id: 1}, work: &workDetail{search: q, link: s, linkAll: true}}
+	a := &app{}
+	tt := ui.NewTester(func() { a.workLinkView(d, zh) }, 640, 320)
+	t.Cleanup(tt.Close)
+	if !tt.HasText(zh.WorkSearchEmpty(1, q)) || !tt.HasText(zh.BrowseAllLanguages()) {
+		t.Fatalf("应保留无匹配状态和语言筛选：%q", tt.Texts())
+	}
+	if tt.HasText("或者搜全部语言") {
+		t.Errorf("已搜全部语言，不应再次建议同一操作：%q", tt.Texts())
+	}
+}
+
 func TestWorkLinkResultsListsLibrary(t *testing.T) {
 	cur := &manga{id: 1, title: "今朝摇曳依旧"}
 	member := &manga{id: 3, title: "今朝摇曳依旧"}
@@ -297,11 +317,11 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	shown := h.a.detail.m
 	cover := shown.path
 	h.click(zh.WorkSources())
-	h.until("单来源的作品来源", func() bool { return h.tt.HasText(zh.WorkSourcesSingle()) })
+	h.until("单来源的作品来源", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) })
 	if h.a.detail.m != shown || shown.path != cover || cover == "" {
 		t.Fatalf("打开作品来源后正在看的条目被换掉或丢了封面：%q → %q", cover, shown.path)
 	}
-	h.click(zh.WorkSearchAll())
+	h.click(zh.WorkSearchOtherSources())
 	h.until("搜完同语言图源", func() bool { return h.tt.HasText(zh.WorkSearchProgress(2, 2)) })
 	if !h.tt.HasText(zh.WorkAlsoSearching(there.Title)) || !h.tt.HasText(zh.WorkBestMatches()) || !h.tt.HasText(zh.WorkVariantTitle()) {
 		t.Fatalf("应按繁体写法也搜，并把繁简同名排在最前；界面 %q", h.tt.Texts())

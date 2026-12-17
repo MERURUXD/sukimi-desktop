@@ -30,7 +30,9 @@ func (a *app) offlineSettings() {
 	}
 	note := live(func() string {
 		if st := a.offStore(); st != nil {
-			return m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage())) + "\n" + m.SettingsOfflineExplanation()
+			if n := st.Count(); n > 0 {
+				return m.SettingsOfflineStored(n, sizeText(m, st.Usage()))
+			}
 		}
 		return m.SettingsOfflineExplanation()
 	})

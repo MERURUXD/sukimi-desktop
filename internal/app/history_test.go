@@ -71,6 +71,18 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	}
 }
 
+func TestHistorySearchEmptyKeepsClearAction(t *testing.T) {
+	h := historyHarness(t, nil)
+	const query = "此处没有这部漫画"
+	h.typeInto(zh.HistorySearch(), query)
+	h.until("没有符合的漫画", func() bool { return h.tt.HasText(zh.HistoryNoMatch(query)) })
+	if h.tt.HasText("切回「全部」") {
+		t.Fatalf("已在「全部」却提示切过去：%q", h.tt.Texts())
+	}
+	h.click(zh.CommonClearSearch())
+	h.until("恢复历史记录", func() bool { return h.a.history.query == "" && len(historyShown(h)) == 3 })
+}
+
 func TestHistoryRespectsWebHidden(t *testing.T) {
 	far := int64(4_000_000_000)
 	h := historyHarness(t, func(f *apitest.Server) {

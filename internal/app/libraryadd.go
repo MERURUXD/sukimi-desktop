@@ -286,7 +286,7 @@ func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool
 		a.workMiniCover(mg, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-				ui.Text(mg.title).Tooltip(mg.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(mg.title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				if mg != op.target && plainTitleKey(mg.title) != plainTitleKey(op.target.title) {
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}

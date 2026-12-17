@@ -521,12 +521,11 @@ func (a *app) rsWorksFoot(p *readStatsPage) {
 				return
 			case f.shown == 0:
 				ui.Text(m.StatsWorksFilterEmpty()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(12, 0))
+				return
 			}
-			note := m.StatsWorksFoot()
 			if f.merged {
-				note = m.StatsWorksFootMerged()
+				muted(m.StatsWorksFootMerged())
 			}
-			muted(note)
 			if f.untimed {
 				muted(m.StatsWorksFootUntimed())
 			}
