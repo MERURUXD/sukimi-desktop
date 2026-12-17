@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// 小组件网格的尺寸：卡片一律等高，宽度跟窗口走。
+// Home widget grid dimensions: all cards share a height, and their widths follow the window width.
 const (
 	CardH   = 344
 	CardGap = 20
@@ -17,7 +17,7 @@ type Cell struct {
 	X, Y, W float32
 }
 
-// HalfW 是 full 宽的内容区里半宽卡片的宽度；并排放不下（< HalfMin）时返回 full，半宽卡片各占一行。
+// HalfW computes the width of a half-width card within a content area of width full. If the computed width is below HalfMin, it returns full so each half-width card gets its own row.
 func HalfW(full float32) float32 {
 	if h := (full - CardGap) / 2; h >= HalfMin {
 		return h
@@ -25,13 +25,13 @@ func HalfW(full float32) float32 {
 	return full
 }
 
-// Place 按顺序排：整宽独占一行；半宽先占左格，下一张半宽补到右格；半宽后紧跟整宽时右格留空。
-// 返回每张卡的位置和整个网格的高度。
+// Place lays out cards in order: full-width cards take their own row, and half-width cards fill the left cell first. Another half-width card fills the right cell; a full-width card leaves it empty.
+// It returns each card's position and the total grid height.
 func Place(ids []string, span func(string) Span, full float32) ([]Cell, float32) {
 	half := HalfW(full)
 	cells := make([]Cell, 0, len(ids))
 	var y float32
-	left := false // 当前行左格已有半宽卡片，右格空着
+	left := false // True when the current row has a half-width card on the left and an empty cell on the right.
 	for _, id := range ids {
 		if span(id) == Half && half < full {
 			if left {
@@ -60,10 +60,10 @@ func Place(ids []string, span func(string) Span, full float32) ([]Cell, float32)
 	return cells, y
 }
 
-// DropAt 给拖着的卡片 id 找落点：把它试插到其余卡片的每个位置，按 Place 排好后
-// 取它的格子中心离 (cx, cy) 最近的那个，返回在其余卡片里的插入位置（即 MoveTo 的 at）。
-// 一样近时取离原位近的（半宽一对后跟整宽，插在这对中间和后面中心相同，原位放回不能拆开它们），
-// 再一样取靠前的。id 不在 ids 里时返回 -1。
+// DropAt tries the dragged card id at every insertion point among the other cards, laying out each candidate with Place.
+// It picks the resulting cell center closest to (cx, cy) and returns that insertion index among the other cards, passed to MoveTo as at.
+// On a distance tie, prefer the index closest to the original one. When a full-width card follows a half-width pair, moving it between the pair leaves its center unchanged; dropping it back in place should not split the pair.
+// If still tied, prefer the earlier index. If id is not in ids, return -1.
 func DropAt(ids []string, id string, span func(string) Span, full, cx, cy float32) int {
 	i := slices.Index(ids, id)
 	if i < 0 {
@@ -83,8 +83,8 @@ func DropAt(ids []string, id string, span func(string) Span, full, cx, cy float3
 	return best
 }
 
-// SnapSpan 是拖把手拖到宽 w 时松手会吸到的那档：过了半宽和整宽的中线就是整宽。
-// 窗口窄得半宽不能并排时两档一样宽，保持 cur。
+// SnapSpan picks the span when the handle is released at width w. When the half and full widths differ, only widths above their midpoint snap to full width.
+// When the window is too narrow for half-width cards to sit side by side, the two spans have the same width, so keep cur.
 func SnapSpan(w, full float32, cur Span) Span {
 	half := HalfW(full)
 	if half >= full {

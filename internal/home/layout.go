@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Span 是小组件的宽度档。每个模块有默认档，用户可在编辑首页里改，改过的存在 Layout.Size。
+// Span is a Home widget's width tier. Each widget has a default, and overrides made in Home edit mode are stored in Layout.Size.
 type Span int
 
 const (
@@ -40,16 +40,16 @@ type Layout struct {
 	Style  map[string]string `json:"style,omitempty"`
 }
 
-// Default 是模块的出厂设置：顺序、默认藏起的和各自的默认宽度。
+// Default defines the factory layout: widget order, which widgets start hidden, and each widget's default width.
 type Default struct {
 	Order  []string
 	Hidden []string
 	Span   map[string]Span
 }
 
-// Normalize 将缺失模块插入其默认前驱之后（与网页版 normalizeHomeOrder 放到最前不同），使新模块落回默认位置；
-// def.Hidden 中尚未出现在 Order 里的模块（首次、旧配置或重置）会一并隐藏，用户曾恢复的不再隐藏。
-// 宽度和样式只留认识的模块，宽度与默认相同的去掉，免得以后改默认值时旧配置把它钉住。
+// Normalize inserts missing widgets after their predecessors in the default order, unlike the web app's normalizeHomeOrder, which puts them first.
+// Widgets in def.Hidden that are absent from Order (first run, older settings, or reset) start hidden; restored widgets aren't automatically hidden again.
+// Keep widths and styles only for known widgets. Drop widths that match the defaults so saved settings won't override future defaults.
 func Normalize(l Layout, def Default) Layout {
 	ids := def.Order
 	known := func(list []string) []string {
@@ -111,7 +111,7 @@ func (l Layout) Visible() []string {
 	return out
 }
 
-// SpanOf 只对 Normalize 过的布局有意义。
+// SpanOf assumes the layout has already been processed by Normalize.
 func (l Layout) SpanOf(def Default, id string) Span {
 	if s, ok := l.Size[id]; ok {
 		return s
@@ -119,7 +119,7 @@ func (l Layout) SpanOf(def Default, id string) Span {
 	return def.Span[id]
 }
 
-// 保存布局时固定将可见模块排在前面、隐藏模块按隐藏顺序排在后面。
+// Save visible widgets first, then append the hidden list in its existing order.
 func (l Layout) stored(visible, hidden []string) Layout {
 	l.Order, l.Hidden = slices.Concat(visible, hidden), hidden
 	return l
@@ -135,7 +135,7 @@ func Move(l Layout, def Default, id string, d int) Layout {
 	return MoveTo(l, def, id, i+d)
 }
 
-// MoveTo 把可见模块挪到可见顺序里的第 at 位，越界的夹到两头。
+// MoveTo moves a visible widget to index at in the visible list, clamping out-of-range indices to the nearest end.
 func MoveTo(l Layout, def Default, id string, at int) Layout {
 	l = Normalize(l, def)
 	v := l.Visible()
