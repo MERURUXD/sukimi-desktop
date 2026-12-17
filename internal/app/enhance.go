@@ -250,7 +250,7 @@ type pageArt struct {
 }
 
 // pageArtView 按当前状态画一页。half 小于 0 为整页，否则是宽页的第几半。
-func (a *app) pageArtView(p page, half int, sliding *ui.Memo[bool], draw func(pageArt)) {
+func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw func(pageArt)) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
@@ -274,7 +274,7 @@ func (a *app) pageArtView(p page, half int, sliding *ui.Memo[bool], draw func(pa
 		if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
 			k.tone = pageTone{int(r.bright), int(r.warm)}
 			k.enhanced = true
-		} else if !r.previewing && mode != enhanceOff && (sliding == nil || !sliding.Get()) {
+		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
 			// 跟手和预览期间跳过逐帧 Lanczos 重采样和 CAS 锐化。
 			k.enhanced, k.sharp = true, a.cfg.readerSharpen()
 		}
@@ -295,9 +295,9 @@ func drawPageArt(k pageArt, src ui.Rect, contain bool) {
 	}
 }
 
-func (a *app) pageImage(p page, label string, sliding *ui.Memo[bool]) ui.Element {
+func (a *app) pageImage(p page, label string, interacting *ui.Memo[bool]) ui.Element {
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, -1, sliding, func(k pageArt) {
+		a.pageArtView(p, -1, interacting, func(k pageArt) {
 			if !k.enhanced {
 				ui.Image(k.bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 				return

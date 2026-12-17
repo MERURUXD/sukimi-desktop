@@ -376,6 +376,9 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 				check(step)
 				tt.Advance(zoomGlideTime)
 				plain.Advance(zoomGlideTime)
+				if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
+					t.Errorf("%s结束未恢复滤镜", step)
+				}
 			}
 			if !bytes.Equal(tt.Image().Pix, still.Pix) {
 				t.Error("缩回后未恢复静止画质")
@@ -384,6 +387,10 @@ func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
 				view.Pinch(ui.Point{X: 8, Y: 8}, 1.25)
 			}
 			check("捏合")
+			tt.Advance(zoomGlideTime)
+			if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
+				t.Error("捏合结束未恢复滤镜")
+			}
 			for _, view := range []*ui.Tester{tt, plain} {
 				view.SendScroll(ui.Point{X: 8, Y: 8}, ui.ScrollEvent{Mods: zoomMods(), DY: 1})
 			}
