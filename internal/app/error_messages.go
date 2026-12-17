@@ -116,6 +116,9 @@ func domainErrorDetail(m locales.Messages, err error) string {
 		return m.ErrorPermissionDenied()
 	case errors.Is(err, fs.ErrNotExist):
 		return m.ErrorPathNotFound()
+	// Keep specific errors higher priority than an incomplete result.
+	case errors.Is(err, backend.ErrIncomplete):
+		return m.ErrorIncompleteResponse()
 	}
 	return err.Error()
 }

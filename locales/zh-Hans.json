@@ -1561,6 +1561,7 @@
   "errorFileTooLarge": "服务端返回的文件超过 64 MB，未载入",
   "errorResponseTooLarge": "服务端的回复超过 64 MB，未载入",
   "errorImageTooLarge": "图片尺寸过大（超过 6400 万像素），无法显示",
+  "errorIncompleteResponse": "服务端返回的结果不完整",
   "errorInvalidResponse": "数据格式无法识别",
   "errorNetworkTimeout": "连接超时，请稍后再试",
   "errorNetworkUnavailable": "无法连接到服务端，请检查网络或服务状态",

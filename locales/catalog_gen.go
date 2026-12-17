@@ -5531,6 +5531,18 @@ func (msgs Messages) ErrorImageTooLarge() string {
 	return Catalog.Format(msgs.locale, "errorImageTooLarge", nil)
 }
 
+// ErrorIncompleteResponse says "服务端返回的结果不完整"
+// in the language the app shows.
+func ErrorIncompleteResponse() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorIncompleteResponse() })
+}
+
+// ErrorIncompleteResponse says "服务端返回的结果不完整"
+// in the language of msgs.
+func (msgs Messages) ErrorIncompleteResponse() string {
+	return Catalog.Format(msgs.locale, "errorIncompleteResponse", nil)
+}
+
 // ErrorInvalidResponse says "数据格式无法识别"
 // in the language the app shows.
 func ErrorInvalidResponse() string {

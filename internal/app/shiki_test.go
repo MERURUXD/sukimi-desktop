@@ -22,6 +22,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // shikiBook 是导进真 Shiki 的虚构作品：三话，从新到旧排，都没读。
@@ -257,6 +258,54 @@ func TestShikiReaderWritesProgress(t *testing.T) {
 	})
 	h.click(zh.ReaderNextChapter())
 	h.until("chapter 1 marked read", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
+}
+
+func TestShikiIncompleteChapterPageNotice(t *testing.T) {
+	for _, tc := range []struct {
+		lang, prefix, want string
+	}{
+		{"en", "Could not load pages:", "Could not load pages: The server returned an incomplete response."},
+		{"zh-Hans", "页面载入失败：", "页面载入失败：服务端返回的结果不完整"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s := shikitest.Start(t)
+			admin := s.Admin()
+			s.Import(admin, shikiBook())
+			_, chapters := shikiChapters(t, admin)
+
+			h := newHarness(t, "NONE", nil, "")
+			next := s.Shiki.Handler()
+			pagesPath := "/api/v1/chapters/" + strconv.Itoa(chapters[0]) + "/pages"
+			front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == pagesPath {
+					// ChapterPages must reject a page list that skips index 1.
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `[{"index":0,"url":"/stub-page-0.png"},{"index":2,"url":"/stub-page-2.png"}]`)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})))
+			t.Cleanup(func() {
+				s.Shiki.CloseStreams()
+				front.Close()
+			})
+			h.url = front.URL
+			h.connect()
+			h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+
+			h.a.shell.locale = func() string { return tc.lang }
+			h.tt.SetLocale(tc.lang)
+			m := locales.In(tc.lang)
+			h.openReader("星海", m.DetailReadWithChapter(m.DetailReadStart(), "第 1 话"))
+			h.until("chapter page load error", func() bool { return h.shownText(tc.prefix) != "" })
+			if got := h.shownText(tc.prefix); got != tc.want {
+				t.Errorf("page load error = %q; want %q", got, tc.want)
+			}
+			if h.a.screen != screenMain || h.a.detail == nil || h.a.reader != nil {
+				t.Error("an incomplete page list should leave the user on the details page")
+			}
+		})
+	}
 }
 
 // 连着 Shiki 时，服务端没有的设置分栏（同步）不列；记着的那一栏没了就回到第一栏。
