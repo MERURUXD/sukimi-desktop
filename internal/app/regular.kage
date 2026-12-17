@@ -25,22 +25,21 @@ func level(c vec3) float {
 	return dot(c, vec3(0.2126, 0.7152, 0.0722))
 }
 
-// 9.5 DIP 宽核扣除已有扩散。小控件用对称的 24 点近邻，大面板复用预模糊。
 func nearestPair(p vec2, v vec2) vec3 { return backdropAt(p+v).rgb + backdropAt(p-v).rgb }
-func ringSampleNearest(p vec2, r float) vec3 {
+func quadSample(p vec2, v vec2) vec3 {
+	return nearestPair(p, v) + nearestPair(p, vec2(-v.y, v.x))
+}
+
+// 四向旋转后，每轴各覆盖 24 个高斯等概率区间（分位点 0.02 至 0.98，步长 0.04）。
+// 用固定的像素相位在区间内错开采样，避免整列或整行同时跨过硬边。
+func ringSampleNearest(p vec2, r float, phase vec2) vec3 {
 	v := vec3(0.0)
-	v += nearestPair(p, r*vec2(0.291752, 0.000000))
-	v += nearestPair(p, r*vec2(-0.187269, 0.481657))
-	v += nearestPair(p, r*vec2(-0.504023, -0.461726))
-	v += nearestPair(p, r*vec2(0.744752, -0.367459))
-	v += nearestPair(p, r*vec2(0.084763, 0.965827))
-	v += nearestPair(p, r*vec2(-1.063210, -0.309507))
-	v += nearestPair(p, r*vec2(0.760017, -0.991308))
-	v += nearestPair(p, r*vec2(0.727158, 1.197038))
-	v += nearestPair(p, r*vec2(-1.545808, 0.273432))
-	v += nearestPair(p, r*vec2(0.344489, -1.737400))
-	v += nearestPair(p, r*vec2(1.720699, 1.094568))
-	v += nearestPair(p, r*vec2(-2.032042, 1.492285))
+	v += quadSample(p, r * (vec2(1.554774, 0.305481) + phase * vec2(0.498975, 0.106982)))
+	v += quadSample(p, r * (vec2(0.915365, 1.281552) + phase * vec2(0.164954, 0.273222)))
+	v += quadSample(p, r * (vec2(0.000000, 0.412463) + phase * vec2(0.100434, 0.111937)))
+	v += quadSample(p, r * (vec2(0.772193, 0.524401) + phase * vec2(0.143172, 0.118945)))
+	v += quadSample(p, r * (vec2(0.201893, 1.080319) + phase * vec2(0.103587, 0.201232)))
+	v += quadSample(p, r * (vec2(0.643345, 0.100434) + phase * vec2(0.128848, 0.101460)))
 	return v / 24.0
 }
 func ringSampleLinear(p vec2, r float) vec3 {
@@ -59,9 +58,9 @@ func ringSampleLinear(p vec2, r float) vec3 {
 	v += pair(p, r*vec2(-2.032042, 1.492285))
 	return v / 24.0
 }
-func wideSample(p vec2, wideR float, hasCenter bool, center vec3) vec3 {
+func wideSample(p vec2, wideR float, hasCenter bool, center vec3, phase vec2) vec3 {
 	if Sigma <= 2.5 {
-		return ringSampleNearest(p, wideR)
+		return ringSampleNearest(p, wideR, phase)
 	}
 	r := wideR * 1.46
 	a := vec2(r, 0)
@@ -73,7 +72,7 @@ func wideSample(p vec2, wideR float, hasCenter bool, center vec3) vec3 {
 	if Sigma >= 3.5 {
 		return broad
 	}
-	return mix(ringSampleNearest(p, wideR), broad, smoothstep(2.5, 3.5, Sigma))
+	return mix(ringSampleNearest(p, wideR, phase), broad, smoothstep(2.5, 3.5, Sigma))
 }
 func edgeDelta(p vec2) vec3 {
 	right := Platter.x + Platter.z
@@ -190,9 +189,12 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		core = mix(core, ringSampleLinear(p, r), smoothstep(0.0, 1.0, r))
 	}
 	wideR := sqrt(max(0.0, 90.25-Sigma*Sigma))
-	wide := wideSample(pos, wideR, Sigma >= 4.5 && !moved, core)
+	// 形变时捕获区域会移动，采样相位须固定在目标像素上。
+	px := floor(dst.xy)
+	phase := fract((px * 3.0 + px.yx * vec2(5.0, -5.0) + 0.5) / 8.0)
+	wide := wideSample(pos, wideR, Sigma >= 4.5 && !moved, core, phase)
 	if depth > 0.55 && depth < 4.5 && size < 108.0 {
-		wide = mix(wide, wideSample(p, wideR, false, vec3(0)), 0.32*smoothstep(0.55, 1.25, depth)*(1.0-smoothstep(1.25, 4.5, depth))*(1.0-smoothstep(72.0, 108.0, size)))
+		wide = mix(wide, wideSample(p, wideR, false, vec3(0), phase), 0.32*smoothstep(0.55, 1.25, depth)*(1.0-smoothstep(1.25, 4.5, depth))*(1.0-smoothstep(72.0, 108.0, size)))
 	}
 	if depth < 12.0 && size > 64.0 && size < 112.0 {
 		extra := (pair(p, vec2(1.6, 1.6)) + pair(p, vec2(-1.6, 1.6))) * 0.25
