@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 月历从本月 1 号当天或之前最近的周一起算，特别关心与普通更新合并计数。
+// The calendar starts on the Monday on or before day 1. Favorite and ordinary updates count together.
 const MonthCells = 42
 
 func monthFirst(now time.Time) (int, time.Month, int) {
@@ -21,11 +21,11 @@ func MonthStart(now time.Time) int64 {
 }
 
 type MonthDay struct {
-	Date    time.Time // 本地正午
+	Date    time.Time // Local noon
 	InMonth bool
 	Today   bool
 	Future  bool
-	Entries []Entry // 最新在前
+	Entries []Entry // Newest first
 }
 
 type Month struct {
@@ -33,7 +33,7 @@ type Month struct {
 	Days  [MonthCells]MonthDay
 }
 
-// 略超前于 now 的未来时间戳归入今天。
+// Future timestamps are assigned to today in the timezone of now.
 func MonthOf(ups []Update, now time.Time) Month {
 	return MonthByWork(ups, now, func(id int) int { return id })
 }
@@ -74,7 +74,7 @@ func (m Month) Chapters() int {
 
 type MonthTop struct{ Manga, Chapters int }
 
-// Top 是这个月新章节最多的前 n 部（只算本月的日子），话数相同按作品 id 排，免得每次重排换位。
+// Top ranks up to n works by descending new chapter count within the current month. Ties sort by the returned manga id, ascending.
 func (m Month) Top(n int) []MonthTop {
 	per := map[int]MonthTop{}
 	for _, d := range m.Days {
@@ -99,7 +99,7 @@ func (m Month) Top(n int) []MonthTop {
 	return out[:min(n, len(out))]
 }
 
-// 月初时周视图可能早于月历第一格，month 为真时取两者较早的起点。
+// When month is true, use the earlier start of the rolling week and the calendar grid, since the week can start before the first cell.
 func Since(now time.Time, month bool) int64 {
 	if !month {
 		return WeekStart(now)

@@ -7,17 +7,17 @@ import (
 	"time"
 )
 
-// 对齐网页版 week.ts、WeekSection.tsx；时间单位为秒，本地时区以 now 为准。
+// Matches the web app's week.ts and WeekSection.tsx. Timestamps are in seconds; local dates use now's timezone.
 
 const WeekDays = 7
 
-// 取当地正午转 UTC 天数，避免跨夏令时产生一天偏差。
+// Construct noon UTC from the local calendar date to count days without daylight saving time offsets.
 func civil(t time.Time) int64 {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 12, 0, 0, 0, time.UTC).Unix() / 86400
 }
 
-// 超出最近 7 天返回 -1；略超前于 now 的未来时间算今天（0）。
+// In now's timezone, return -1 for nonpositive timestamps or dates before the last 7 local days. Today and future dates return 0.
 func DayIndex(at int64, now time.Time) int {
 	if at <= 0 {
 		return -1
@@ -52,7 +52,7 @@ func Days(now time.Time) [WeekDays]Day {
 
 type Group[T any] struct {
 	Manga int
-	Items []T // 按时间从新到旧
+	Items []T // Newest first by timestamp
 }
 
 func ByDay[T any](records []T, at func(T) int64, manga func(T) int, now time.Time) [WeekDays][]Group[T] {
@@ -80,7 +80,7 @@ func groupDays[T any](records []T, at func(T) int64, manga func(T) int, day func
 	return days
 }
 
-// Partial 判断分页截断是否导致这一周更早几天的记录不完整（对齐网页版 updatesPartial）。
+// Partial flags possible gaps in earlier days if more pages exist and the oldest timestamp still maps to this week, like the web app's updatesPartial.
 func Partial(at []int64, more bool, now time.Time) bool {
 	if !more || len(at) == 0 {
 		return false
@@ -88,7 +88,7 @@ func Partial(at []int64, more bool, now time.Time) bool {
 	return DayIndex(slices.Min(at), now) >= 0
 }
 
-// 调用方须已过滤入库时一并抓取的章节。
+// Callers must discard chapters with FetchedAt <= AddedAt; the initial library fetch is not an update.
 type Update struct {
 	Manga     int
 	Chapter   string
@@ -101,16 +101,16 @@ type WeekRead struct {
 	Manga   int
 	Chapter string
 	At      int64
-	Pct     int // -1 表示页数未知
+	Pct     int // -1 means the page count is unknown
 }
 
-// 页数未知返回 -1；与网页版 progressOf 返回 0 不同，避免画出空进度条。
+// Progress returns 100 when marked read. Otherwise, an unknown page count returns -1 rather than progressOf's 0 to avoid drawing an empty progress bar.
 func Progress(c Chapter) int {
 	switch {
 	case c.Read:
 		return 100
 	case c.Pages > 0:
-		// 没标读完就不到 100：长的一话读到倒数第二页四舍五入也会成 100，界面会当成读完了
+		// Stay below 100 until marked read: progress at the second-to-last page of a long chapter can round to 100 and look finished.
 		return min(99, int((float64(c.LastPage+1)/float64(c.Pages))*100+0.5))
 	}
 	return -1
@@ -126,10 +126,10 @@ const (
 type Entry struct {
 	Manga    int
 	work     int
-	Chapter  string // 当天最新一话
+	Chapter  string // Latest chapter for the day
 	Chapters int
 	Unread   int
-	Pct      int // -1 表示未知
+	Pct      int // -1 means progress is unknown
 	Favorite bool
 }
 
@@ -164,7 +164,7 @@ func updateLane(id string, ups []Update, now time.Time, representative func(int)
 				entries[i].Favorite = true
 			}
 		}
-		// 没读完的排在前面（对齐网页版 updateLane）
+		// Unfinished entries come first, matching the web app's updateLane. Ties keep their existing order.
 		slices.SortStableFunc(entries, func(a, b Entry) int {
 			return cmp.Compare(boolInt(a.Done()), boolInt(b.Done()))
 		})
@@ -212,7 +212,7 @@ func readLane(reads []WeekRead, favorite func(manga int) bool, now time.Time, re
 			fav := favorite != nil && favorite(g.Manga)
 			entries = append(entries, Entry{Manga: g.Items[0].Manga, work: groupKey(g.Manga, g.Items[0].Manga), Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct, Favorite: fav})
 		}
-		// 进行中（未读完）排在已读完前面，同状态内特别关心在前
+		// In-progress entries come before finished ones. Within each status, favorites come first.
 		slices.SortStableFunc(entries, func(a, b Entry) int {
 			return cmp.Compare(readRank(a), readRank(b))
 		})
@@ -447,7 +447,7 @@ func WeekDayEntries(lanes []Lane, day int, filter string) []WeekEntry {
 		}
 	}
 	if filter == "" {
-		// 未读/进行中优先于已读完；同状态内特别关心在前，其次更新优先于阅读
+		// Put unread and in-progress entries before finished ones. Within each status, favorites come first, then updates before recent reads.
 		slices.SortStableFunc(out, func(a, b WeekEntry) int {
 			return cmp.Compare(weekEntryRank(a), weekEntryRank(b))
 		})
@@ -455,8 +455,8 @@ func WeekDayEntries(lanes []Lane, day int, filter string) []WeekEntry {
 	return out
 }
 
-// WeekSlots 将 7 天各分类的作品数映射为自底向上的分立灯格（阅读 -> 更新 -> 特别关心）。
-// 峰值不超过 maxSlots 时严格 1 部 1 格；超出时整周按 step = ceil(max/maxSlots) 等比合格，非零类保底 1 格。
+// WeekSlots maps work counts for 7 days to lit slots from bottom to top: recent reads, regular updates, then favorite updates.
+// If the peak fits maxSlots, map 1 work to 1 slot. Otherwise use step = ceil(max/maxSlots) for the whole week, with 1 slot per nonempty category if space allows.
 func WeekSlots(counts [WeekDays]WeekDayCounts, maxSlots int) (step int, slots [WeekDays][]WeekCat) {
 	if maxSlots <= 0 {
 		return 1, slots

@@ -1,15 +1,15 @@
-// Package home 实现首页规则（对齐网页版 features/home，时间单位均为秒）。
+// Package home implements the Home page rules to match features/home in the web app. All times are in seconds.
 package home
 
 const StaleDays = 14
 
 const staleSec = StaleDays * 86400
 
-// LastPage 从 0 起；Pages 为 0 表示未知，LastReadAt 为 0 表示未读。
+// LastPage counts from 0. Pages is 0 when the page count is unknown, and LastReadAt is 0 when no read timestamp is recorded.
 type Chapter struct {
 	ID         int
 	Name       string
-	Number     float64 // 服务端解析出的话号，解析不出时 ≤ 0
+	Number     float64 // Chapter number parsed by the server; <= 0 if parsing fails.
 	Pages      int
 	LastPage   int
 	Read       bool
@@ -18,7 +18,7 @@ type Chapter struct {
 
 type Target struct {
 	Chapter Chapter
-	Next    bool // 已接续到第一话未读
+	Next    bool // The target advances to the first unread chapter.
 	Started bool
 	Page    int
 	Pages   int
@@ -26,7 +26,7 @@ type Target struct {
 	Pct     float32 // 0..1
 }
 
-// 对齐网页版 readingTarget；全读完时 ok 为 false。
+// Matches the web app's readingTarget; ok is false when all chapters are read.
 func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 	ch := last
 	if last.Read {
@@ -36,7 +36,7 @@ func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 		ch = *firstUnread
 	}
 	t = Target{Chapter: ch, Next: ch.ID != last.ID}
-	// 未读过时不画空进度条
+	// Skip the empty progress bar if the target chapter has no recorded read timestamp.
 	if ch.LastReadAt <= 0 {
 		return t, true
 	}
@@ -52,7 +52,7 @@ func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 	return t, true
 }
 
-// 输入须按阅读时间倒序；Visible 为假表示已在历史记录中移除且之后未再读。
+// Pass reading records in descending order by read time. Visible is false if the chapter was removed from history and has not been read since.
 type Read struct {
 	Manga       int
 	Chapter     Chapter
@@ -88,7 +88,7 @@ func Continue(reads []Read, now int64, n int) []Reading {
 
 func Recent(lastReadAt, now int64) bool { return now-lastReadAt <= staleSec }
 
-// 对齐网页版 isVisible；hiddenAt 为当前账号在历史中移除该话的时间戳。
+// Matches the web app's isVisible. hiddenAt records when the current account removed this chapter from history.
 func Visible(lastReadAt, hiddenAt int64) bool {
 	return hiddenAt == 0 || lastReadAt > hiddenAt
 }
@@ -96,7 +96,7 @@ func Visible(lastReadAt, hiddenAt int64) bool {
 type Work struct {
 	Unread     int
 	LastReadAt int64
-	// EverRead 表示存在仅带已读标记、无阅读时间的章节（如 Tachiyomi 导入）
+	// EverRead accounts for chapters marked as read without a read timestamp, such as those imported from Tachiyomi.
 	EverRead bool
 	Visible  bool
 }

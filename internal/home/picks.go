@@ -7,8 +7,8 @@ import (
 	"unicode/utf16"
 )
 
-// hash 是 32 位 FNV-1a，末尾再做一次 murmur3 的混合：只有 FNV 时，id 相近的几部分数差距
-// 由种子的低几位决定，换种子也总是那几种排法。按 UTF-16 码元算，和网页版的 charCodeAt 一致。
+// hash computes FNV-1a in 32 bits, then applies a murmur3 finalizer. With FNV alone, score gaps for nearby id values
+// can be dominated by the seed's low bits, yielding the same few orderings across seeds. Using UTF-16 code units matches charCodeAt in the web app.
 func hash(s string) uint32 {
 	h := uint32(0x811c9dc5)
 	for _, u := range utf16.Encode([]rune(s)) {
@@ -19,7 +19,7 @@ func hash(s string) uint32 {
 	return h ^ h>>16
 }
 
-// Pick 按「seed:id」独立打分取最小 n 项而非整体洗牌，使列表增减时结果稳定。
+// Pick returns up to n items with the lowest independent seed:id scores. Adding or removing items preserves other scores and their relative order.
 func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
 	type scored struct {
 		t T
@@ -37,7 +37,7 @@ func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
 	return out
 }
 
-// PickBatch 从第 0 批递推，确保相邻两批的首项不同。
+// PickBatch works forward from batch 0. When a batch repeats the previous first id and has at least two picks, swap its first two picks.
 func PickBatch[T any](items []T, n int, seed string, batch int, id func(T) int) []T {
 	var cur []T
 	prev, has := 0, false
