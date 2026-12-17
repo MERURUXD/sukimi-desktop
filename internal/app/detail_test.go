@@ -389,6 +389,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情页", func() bool { return h.a.shownDetail() != nil })
 	tOff := h.a.detail.flowTime
+	h.tt.Advance(riseDuration) // 等页面淡入结束，再比对静止背景的像素
 	sigOff := backdropSignature(h.tt.Image())
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tOff || backdropSignature(h.tt.Image()) != sigOff {
@@ -499,4 +500,37 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.openSettings(zh.SettingsTabLook())
 	h.tt.Advance(300 * time.Millisecond)
 	save("settings-look-flow-switch", false)
+}
+
+func TestDetailBackdropFade(t *testing.T) {
+	heavyTest(t)
+	h := shelfHarness(t)
+	h.motionOn()
+	h.settle()
+	base := h.tt.Image().RGBAAt(2, 100)
+	strength := func(y int) int { return colorGap(base, h.tt.Image().RGBAAt(2, y)) }
+	h.click("虚构作品 1")
+	h.tt.Advance(60 * time.Millisecond)
+	enter := strength(100)
+	h.tt.Advance(time.Second)
+	full := strength(100)
+	bottom := h.tt.Image().Bounds().Dy() - 1
+	lower, end := strength(bottom*3/4), strength(bottom)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(60 * time.Millisecond)
+	exit := strength(100)
+	h.tt.Advance(time.Second)
+	if enter <= 0 || enter >= full || exit <= 0 || exit >= full || strength(100) != 0 || lower <= end || end > 2 {
+		t.Fatalf("背景色差：进入 %d，稳定 %d，退出 %d，返回 %d，下部 %d，底边 %d", enter, full, exit, strength(100), lower, end)
+	}
+
+	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.click("虚构作品 1")
+	if strength(100) == 0 {
+		t.Fatal("减少动画时首帧未显示背景")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	if strength(100) != 0 {
+		t.Fatal("减少动画时返回仍残留背景")
+	}
 }
