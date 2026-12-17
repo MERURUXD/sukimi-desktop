@@ -74,7 +74,7 @@ func (a *app) offlineSettings() {
 			textOpts{number: true, unit: "GB"}, func(v string) error {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 1 {
-					return localizedSettingError(m.SettingsOfflineLimitError())
+					return catalogError(locales.Messages.SettingsOfflineLimitError)
 				}
 				a.cfg.OfflineLimitGB = n
 				a.saveConfig()
@@ -96,7 +96,7 @@ func (a *app) offlineSettings() {
 				a.settingTextLive("offline-days", m.SettingsOfflineDeleteAfterDays(), "", days, textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1 {
-						return localizedSettingError(m.SettingsOfflineDaysError())
+						return catalogError(locales.Messages.SettingsOfflineDaysError)
 					}
 					a.cfg.OfflineExpireDays = n
 					a.saveConfig()

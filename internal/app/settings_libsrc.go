@@ -274,9 +274,9 @@ func (a *app) sourceServerSettings() {
 			}
 			a.settingText("par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
 				strconv.Itoa(g.MaxSourcesInParallel), textOpts{number: true, off: off}, func(v string) error {
-					n, err := parseCount(m, v, m.SettingsSourceCount())
+					n, err := parseCount(v, locales.Messages.SettingsSourceCount)
 					if err != nil || n == 0 {
-						return localizedSettingError(m.SettingsMaxSourcesError())
+						return catalogError(locales.Messages.SettingsMaxSourcesError)
 					}
 					return save(source, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
 				})
@@ -311,12 +311,12 @@ func (a *app) sourceServerSettings() {
 			settingsSub(func() {
 				a.settingText("flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
 					if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
-						return localizedSettingError(m.SettingsFlareAddressError())
+						return catalogError(locales.Messages.SettingsFlareAddressError)
 					}
 					return fp(backend.FlareSolverrSettingsPatch{URL: &v})
 				})
 				a.settingText("flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
-					n, err := parseCount(m, v, m.SettingsTimeoutField())
+					n, err := parseCount(v, locales.Messages.SettingsTimeoutField)
 					if err != nil {
 						return err
 					}
@@ -326,7 +326,7 @@ func (a *app) sourceServerSettings() {
 					return fp(backend.FlareSolverrSettingsPatch{SessionName: &v})
 				})
 				a.settingText("flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
-					n, err := parseCount(m, v, m.SettingsSessionRetention())
+					n, err := parseCount(v, locales.Messages.SettingsSessionRetention)
 					if err != nil {
 						return err
 					}

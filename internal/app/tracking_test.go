@@ -137,7 +137,7 @@ func TestTrackingBindUsesServerSearchAndChineseFallback(t *testing.T) {
 	}
 	h.a.bindTrack(1, 2, "999", []string{"不存在"}, nil)
 	waitTracking(h)
-	if h.fake.Requests("BindTrack") != 1 || h.a.mangaTracking(1).result.message == "" {
+	if h.fake.Requests("BindTrack") != 1 || h.a.mangaTracking(1).result.message.text(zh) == "" {
 		t.Fatal("未匹配remoteId仍尝试绑定")
 	}
 }
@@ -213,7 +213,7 @@ func TestTrackingPushPartialFailureAndNoTotalClamp(t *testing.T) {
 	if readServerTrack(t, h, 1, 11).LastChapterRead != 0 || readServerTrack(t, h, 1, 12).LastChapterRead != 11 {
 		t.Fatal("一个网站失败阻断其他网站，或自动同步被总话数截断")
 	}
-	if h.a.mangaTracking(1).result.message == "" {
+	if h.a.mangaTracking(1).result.message.text(zh) == "" {
 		t.Fatal("部分失败没有报告")
 	}
 }
@@ -237,7 +237,7 @@ func TestTrackingPullUpdatesCachesAndSkipsNonPositiveChapters(t *testing.T) {
 	if h.fake.ChapterState(1001).Read || !h.fake.ChapterState(1002).Read || !d.chapters[1].read || !h.a.updates.rows[0].read || !h.a.history.rows[0].done {
 		t.Fatal("拉取漏同步缓存或改了非正编号章节")
 	}
-	if h.a.libraryWriting || h.a.mangaTracking(1).result.message == "" {
+	if h.a.libraryWriting || h.a.mangaTracking(1).result.message.text(zh) == "" {
 		t.Fatal("部分失败没有恢复本地写入许可或没有提示")
 	}
 }
@@ -447,13 +447,13 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 			case "MangaTracks":
 				h.a.loadMangaTracks(1)
 				h.until("坏记录响应", func() bool { return !h.a.mangaTracking(1).loading })
-				if len(h.a.mangaTracking(1).records) != 2 || h.a.mangaTracking(1).message == "" {
+				if len(h.a.mangaTracking(1).records) != 2 || h.a.mangaTracking(1).message.text(zh) == "" {
 					t.Fatal("坏响应清空绑定")
 				}
 			case "SearchTracker":
 				h.a.searchTracker(1, 1, "星")
 				h.until("坏搜索响应", func() bool { return !h.a.mangaTracking(1).searches[1].loading })
-				if h.a.mangaTracking(1).searches[1].message == "" {
+				if h.a.mangaTracking(1).searches[1].message.text(zh) == "" {
 					t.Fatal("坏响应当空结果")
 				}
 			case "UpdateTrack":
@@ -470,8 +470,8 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 			}
 			waitTracking(h)
 			if op != "Trackers" && op != "MangaTracks" && op != "SearchTracker" {
-				if h.a.mangaTracking(1).result.message == "" || h.fake.Requests(op) != 1 {
-					t.Fatalf("未确认写入没提示或被重放：%s %d", h.a.mangaTracking(1).result.message, h.fake.Requests(op))
+				if h.a.mangaTracking(1).result.message.text(zh) == "" || h.fake.Requests(op) != 1 {
+					t.Fatalf("未确认写入没提示或被重放：%s %d", h.a.mangaTracking(1).result.message.text(zh), h.fake.Requests(op))
 				}
 			}
 		})

@@ -45,7 +45,7 @@ type upscaleState struct {
 	sizes      map[upscale.EngineID]int64
 	installing map[upscale.EngineID]*upscaleInstallJob
 	removing   map[upscale.EngineID]bool // 卸载在后台进行，期间安装、卸载按钮都不可用
-	err        map[upscale.EngineID]string
+	err        map[upscale.EngineID]error
 
 	// retiring 是已从界面摘下、正在后台关闭的调度器与执行器，关完时各自关闭。
 	// 停子进程最长要等几秒，界面线程不能等；装卸插件前要等它们放开插件文件。
@@ -378,9 +378,9 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 			a.refreshUpscaleInstalled()
 			if err != nil && !errors.Is(err, context.Canceled) {
 				if u.err == nil {
-					u.err = make(map[upscale.EngineID]string)
+					u.err = make(map[upscale.EngineID]error)
 				}
-				u.err[id] = upscaleErrorMessage(a.messages(), err)
+				u.err[id] = err
 				return
 			}
 			if err == nil {
@@ -432,9 +432,9 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 			delete(u.removing, id)
 			if err != nil {
 				if u.err == nil {
-					u.err = make(map[upscale.EngineID]string)
+					u.err = make(map[upscale.EngineID]error)
 				}
-				u.err[id] = upscaleErrorMessage(a.messages(), err)
+				u.err[id] = err
 			}
 			a.refreshUpscaleInstalled()
 			a.syncReaderUpscale()
@@ -1018,6 +1018,8 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 
 func upscaleErrorMessage(m locales.Messages, err error) string {
 	switch {
+	case err == nil:
+		return ""
 	case errors.Is(err, upscale.ErrNoDirectory):
 		return m.SettingsUpscaleNoDirectory()
 	case errors.Is(err, upscale.ErrChecksumMismatch):

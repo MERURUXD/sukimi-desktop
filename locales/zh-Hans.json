@@ -2949,6 +2949,8 @@
   "settingsNSFWMarkedCount": "已标记 {count} 项",
   "settingsNSFWMarks": "按分类与来源标记",
   "settingsNSFWMarksEmpty": "暂无可标记的分类或来源",
+  "settingsNavServer": "连接与账号",
+  "settingsNavSources": "来源与扩展",
   "settingsNavigation": "设置导航",
   "settingsNeedsBackupInterval": "仅在备份间隔大于 0 时可用",
   "settingsNeedsOn": "仅在开启「{setting}」时可用",

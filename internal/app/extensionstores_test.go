@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 const (
@@ -69,20 +70,20 @@ func TestExtensionStoresLoadValidateAndAdd(t *testing.T) {
 	}
 	for _, raw := range []string{"", "  ", "ftp://extensions.example.test/a", "https:///index.json", "不是地址", "https://user:pass@extensions.example.test/a", "https://extensions.example.test/%zz"} {
 		h.a.addExtensionStore(raw, "")
-		if e.actionText == "" || e.action != extensionStoreIdle {
+		if e.actionStatus.text(zh) == "" || e.action != extensionStoreIdle {
 			t.Fatalf("无效地址没有反馈 %q", raw)
 		}
 	}
 	h.a.addExtensionStore("  "+primaryStoreURL+"  ", "")
-	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, zh.SettingsExtensionDuplicate()) {
+	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionStatus.text(zh), zh.SettingsExtensionDuplicate()) {
 		t.Fatal("无效或重复地址发出了写请求")
 	}
 	h.a.browse = &browse{query: "保留筛选", exts: []extension{{pkg: "过期目录"}}, sources: []source{{id: "过期图源"}}}
 	b := h.a.browse
 	h.a.addExtensionStore(" \n"+newStoreURL+"\t ", "")
 	extensionStoreDone(h)
-	if !e.contains(newStoreURL) || e.actionText != zh.SettingsExtensionAdded() || h.fake.Requests("AddExtensionStore") != 1 {
-		t.Fatalf("添加后状态错误 %+v %q", e.items, e.actionText)
+	if !e.contains(newStoreURL) || e.actionStatus.text(zh) != zh.SettingsExtensionAdded() || h.fake.Requests("AddExtensionStore") != 1 {
+		t.Fatalf("添加后状态错误 %+v %q", e.items, e.actionStatus.text(zh))
 	}
 	if h.a.browse != b || b.query != "保留筛选" || !b.extState.loaded || !b.srcState.loaded || len(b.exts) == 0 || b.exts[0].pkg == "过期目录" {
 		t.Fatal("添加后没有刷新目录或没有保留浏览状态")
@@ -114,8 +115,8 @@ func TestExtensionStoreRemovalRequiresConfirmation(t *testing.T) {
 	h.a.requestExtensionStoreRemoval(legacyStoreURL)
 	h.a.confirmExtensionStoreRemoval()
 	extensionStoreDone(h)
-	if e.contains(legacyStoreURL) || e.remove != nil || e.actionText != zh.SettingsExtensionRemoved() {
-		t.Fatalf("确认删除失败 %+v %q", e.items, e.actionText)
+	if e.contains(legacyStoreURL) || e.remove != nil || e.actionStatus.text(zh) != zh.SettingsExtensionRemoved() {
+		t.Fatalf("确认删除失败 %+v %q", e.items, e.actionStatus.text(zh))
 	}
 	if h.fake.Requests("ChangeExtension") != 0 || !extensionFind(t, h.a.browse, "fake.zhulin").installed {
 		t.Fatal("删除仓库影响了已安装扩展")
@@ -128,7 +129,7 @@ func TestExtensionStoreRemovalAllowsNullRecord(t *testing.T) {
 	h.a.requestExtensionStoreRemoval(primaryStoreURL)
 	h.a.confirmExtensionStoreRemoval()
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; e.actionText != zh.SettingsExtensionRemoved() || len(e.items) != 0 {
+	if e := h.a.extensionStores; e.actionStatus.text(zh) != zh.SettingsExtensionRemoved() || len(e.items) != 0 {
 		t.Fatalf("合法空删除结果被拒绝 %+v", e)
 	}
 }
@@ -175,7 +176,7 @@ func TestExtensionStoreWriteFailureCanRetry(t *testing.T) {
 			if remove {
 				failure = zh.SettingsExtensionRemoveFailed("")
 			}
-			if !strings.Contains(e.actionText, failure) || !e.state.loaded || len(e.items) != 2 || h.fake.Requests("ExtensionStores") != 2 {
+			if !strings.Contains(e.actionStatus.text(zh), failure) || !e.state.loaded || len(e.items) != 2 || h.fake.Requests("ExtensionStores") != 2 {
 				t.Fatalf("失败后未重读或误报成功 %+v", e)
 			}
 			h.fake.SetFailWrites(false)
@@ -185,7 +186,7 @@ func TestExtensionStoreWriteFailureCanRetry(t *testing.T) {
 			if remove {
 				success = zh.SettingsExtensionRemoved()
 			}
-			if remove && e.contains(primaryStoreURL) || !remove && !e.contains(newStoreURL) || !strings.HasSuffix(e.actionText, success) {
+			if remove && e.contains(primaryStoreURL) || !remove && !e.contains(newStoreURL) || !strings.HasSuffix(e.actionStatus.text(zh), success) {
 				t.Fatalf("失败后无法重试 %+v", e)
 			}
 		})
@@ -204,7 +205,7 @@ func TestExtensionStoreWritePartialFailureReloads(t *testing.T) {
 	})
 	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; !e.contains(newStoreURL) || !strings.Contains(e.actionText, zh.SettingsExtensionAddFailed("")) || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
+	if e := h.a.extensionStores; !e.contains(newStoreURL) || !strings.Contains(e.actionStatus.text(zh), zh.SettingsExtensionAddFailed("")) || strings.HasSuffix(e.actionStatus.text(zh), zh.SettingsExtensionAdded()) {
 		t.Fatalf("部分完成结果丢失或误报成功 %+v", e)
 	}
 }
@@ -222,7 +223,7 @@ func TestExtensionStoreCanonicalURL(t *testing.T) {
 	})
 	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; !e.contains(canonical) || e.actionText != zh.SettingsExtensionAdded() {
+	if e := h.a.extensionStores; !e.contains(canonical) || e.actionStatus.text(zh) != zh.SettingsExtensionAdded() {
 		t.Fatalf("规范化地址被拒绝 %+v", e)
 	}
 }
@@ -258,7 +259,7 @@ func TestExtensionStoreBadResultsNeverReportSuccess(t *testing.T) {
 			})
 			h.a.addExtensionStore(newStoreURL, "")
 			extensionStoreDone(h)
-			if e := h.a.extensionStores; e.actionText == "" || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
+			if e := h.a.extensionStores; e.actionStatus.text(zh) == "" || strings.HasSuffix(e.actionStatus.text(zh), zh.SettingsExtensionAdded()) {
 				t.Fatalf("失败被当作成功 %+v", e)
 			}
 		})
@@ -371,11 +372,36 @@ func TestExtensionStoreResetSessionDropsQueuedResults(t *testing.T) {
 			if h.a.extensionStores != nil {
 				t.Fatal("换会话未清空仓库状态")
 			}
-			h.a.extensionStores = &extensionStores{items: []extensionStore{{indexURL: "新会话"}}, actionText: "新会话提示"}
+			h.a.extensionStores = &extensionStores{items: []extensionStore{{indexURL: "新会话"}}, actionStatus: func(locales.Messages) string { return "新会话提示" }}
 			h.drain("丢弃旧结果", func() bool { return true })
-			if e := h.a.extensionStores; e.actionText != "新会话提示" || len(e.items) != 1 || e.items[0].indexURL != "新会话" || h.a.browse != nil {
+			if e := h.a.extensionStores; e.actionStatus.text(zh) != "新会话提示" || len(e.items) != 1 || e.items[0].indexURL != "新会话" || h.a.browse != nil {
 				t.Fatalf("旧会话结果污染了新状态 %+v", e)
 			}
 		})
+	}
+}
+
+func TestExtensionStoreProblemsFollowLocale(t *testing.T) {
+	h := extensionStoreHarness(t)
+	h.a.addExtensionStore(primaryStoreURL, "")
+	h.tt = newTester(h.a.extensionSettings)
+	checkLocaleRoundTrip(h, "已添加此扩展仓库", "This extension repository has already been added.")
+	if h.fake.Requests("AddExtensionStore") != 0 {
+		t.Error("切换语言不应该重复发起请求")
+	}
+}
+
+func TestExtensionStoreIncompleteResultFollowsLocale(t *testing.T) {
+	var e extensionStores
+	e.setItems(nil, backend.ErrIncomplete)
+	problem := storeProblems(extensionStoreAdd, nil, false, e.state.err)
+	e.setItems(nil, nil)
+	for _, tc := range []struct{ lang, want string }{
+		{"zh-Hans", "扩展仓库载入失败：服务端未返回扩展仓库列表"},
+		{"en", "Could not load extension repositories: The server did not return the extension repository list."},
+	} {
+		if got := problem.text(locales.In(tc.lang)); got != tc.want {
+			t.Errorf("重读后先前的错误应保留原因并随语言变化：得到 %q，预期 %q", got, tc.want)
+		}
 	}
 }

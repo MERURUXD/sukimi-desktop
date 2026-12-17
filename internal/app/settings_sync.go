@@ -341,7 +341,7 @@ func (a *app) syncSettingsView() {
 					shown = sy.Interval
 				}
 				a.settingText("sy-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncAutoIntervalHint(), shown, textOpts{number: true, unit: m.SettingsMinutesUnit(), off: busy, why: needsSync}, func(v string) error {
-					n, err := parseCount(m, v, m.SettingsSyncAutoInterval())
+					n, err := parseCount(v, locales.Messages.SettingsSyncAutoInterval)
 					if err != nil {
 						return err
 					}
@@ -475,7 +475,7 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, fu
 			textOpts{number: true, off: busy}, func(v string) error {
 				f, err := strconv.ParseFloat(v, 64)
 				if err != nil || f < 0 || f > 1 {
-					return localizedSettingError(m.SettingsKOToleranceError())
+					return catalogError(locales.Messages.SettingsKOToleranceError)
 				}
 				save(backend.SyncSettingsPatch{KoreaderSyncPercentageTolerance: &f})
 				return nil

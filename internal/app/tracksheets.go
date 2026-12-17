@@ -120,38 +120,39 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 // trackerSheetRow 是「追踪」面板里一个网站的一行；冲突时每个条目各一行，点开去解除多余的。
 func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend.Tracker, r *backend.Track, conflict bool) {
 	c := ui.Current()
+	m := locales.In(c.Locale())
 	t := ui.Untrack(c.Theme)
 	key := "tk-" + strconv.Itoa(tk.ID)
 	if conflict {
 		key += "-" + strconv.Itoa(r.ID)
 	}
-	sub, actLabel := locales.In(c.Locale()).TrackingNotLinked(), locales.In(c.Locale()).TrackingSearchAndLink()
+	sub, actLabel := m.TrackingNotLinked(), m.TrackingSearchAndLink()
 	var do func()
 	switch {
 	case tk.TokenExpired:
-		sub, actLabel = locales.In(c.Locale()).TrackingExpired(), ""
+		sub, actLabel = m.TrackingExpired(), ""
 		if _, here := a.conn.(backend.TrackerLogins); here {
-			sub = locales.In(c.Locale()).TrackingExpiredInSettings()
+			sub = m.TrackingExpiredInSettings()
 		}
 	case conflict:
-		sub = joinNonEmpty(" · ", locales.In(c.Locale()).TrackingConflict(), r.Title, readToText(locales.In(c.Locale()), *r))
+		sub = joinNonEmpty(" · ", m.TrackingConflict(), r.Title, readToText(m, *r))
 		actLabel = ""
 		do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
 	case r != nil:
-		sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r), trackScoreText(locales.In(c.Locale()), *r))
+		sub = joinNonEmpty(" · ", trackStatusName(m, tk, r.Status), readToText(m, *r), trackScoreText(m, *r))
 		actLabel = ""
 		do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
 	case isBangumiTracker(tk) && v.subject != nil:
-		actLabel = locales.In(c.Locale()).TrackingLink()
+		actLabel = m.TrackingLink()
 		do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
 	case isBangumiTracker(tk):
 		do = func() { a.openBgmSearch(d) }
-		actLabel = locales.In(c.Locale()).TrackingChooseEntry()
+		actLabel = m.TrackingChooseEntry()
 	default:
 		do = func() { a.openTrackerSearch(d, tk.ID) }
 	}
 	hov := ui.NewSignal(false)
-	row := ui.ButtonBase().Key(key).Label(tk.Name+"："+sub).Style(
+	row := ui.ButtonBase().Key(key).Label(m.SettingsTrackingStatus(tk.Name, sub)).Style(
 		style.Height(52), style.Padding(0, rowPadX), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
 			if hov.Get() && do != nil {
@@ -221,7 +222,7 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				open := glassIconButton("remote", m.TrackingOpenIn(tk.Name), iconExternal, 30, 13)
 				open.OnClick(act(func() {
 					if err := openMangaURL(rec.URL, c.OpenURL); err != nil {
-						mt.result.message = errorDetail(a.messages(), err)
+						mt.result.message = trackingProblem(err, nil)
 					}
 				}))
 			})
@@ -296,8 +297,8 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					syncButton(m.TrackingPush(), iconPush).OnClick(act(func() { a.pushTrackProgress(d.m.id) }))
 					syncButton(m.TrackingRefreshRecord(), iconRefresh).OnClick(act(func() { a.fetchTrack(d.m.id, rec.ID) }))
 				})
-				ui.Show(live(func() bool { return mt.result.message != "" }), func() {
-					ui.Text(live(func() string { return mt.result.message })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+				ui.Show(live(func() bool { return mt.result.message != nil }), func() {
+					ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 				})
 			})
 		})
@@ -419,7 +420,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				}
 				hits = append(hits, trackHit{s.DisplayName(), meta, score})
 			}
-			return hits, b.search.loading, b.search.message
+			return hits, b.search.loading, b.search.message.text(locales.In(c.Locale()))
 		}
 		st := a.mangaTracking(d.m.id).searches[sh.trackerID]
 		if st == nil {
@@ -432,7 +433,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 			}
 			hits = append(hits, trackHit{s.Title, joinNonEmpty(" · ", s.PublishingType, s.StartDate, s.PublishingStatus), right})
 		}
-		return hits, st.loading, st.message
+		return hits, st.loading, st.message.text(locales.In(c.Locale()))
 	}
 	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 		ui.Column().Style(style.Gap(2)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
@@ -453,7 +454,8 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					i, h := i, h
 					on := live(func() bool { return sh.pick == i })
 					hov := ui.NewSignal(false)
-					row := ui.ButtonBase().Key("hit-"+strconv.Itoa(i)).Label(joinNonEmpty("，", h.title, h.meta, h.right)).Checked(on).Style(
+					label := joinNonEmpty(locales.In(c.Locale()).LibraryListSeparator(), h.title, h.meta, h.right)
+					row := ui.ButtonBase().Key("hit-"+strconv.Itoa(i)).Label(label).Checked(on).Style(
 						style.Height(56), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
 						style.Background(func() style.Color {
 							if !on() && hov.Get() {

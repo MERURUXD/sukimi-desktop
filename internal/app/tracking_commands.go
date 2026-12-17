@@ -61,7 +61,7 @@ func (a *app) nextTrackCommand(id int) {
 	command := m.queue[0]
 	if command.kind == trackPull && !a.startLibraryWrite() {
 		m.queue = m.queue[1:]
-		m.result = trackingResult{message: a.messages().TrackingProgressBusy()}
+		m.result = trackingResult{message: locales.Messages.TrackingProgressBusy}
 		a.nextTrackCommand(id)
 		return
 	}
@@ -83,7 +83,7 @@ func (a *app) nextTrackCommand(id int) {
 			}
 			m.result = trackingResult{changed: result.changed}
 			if result.err != nil {
-				m.result.message = a.messages().TrackingCommandFailed(errorDetail(a.messages(), result.err))
+				m.result.message = trackingProblem(result.err, locales.Messages.TrackingCommandFailed)
 			}
 			if command.kind == trackPull {
 				a.endLibraryWrite()

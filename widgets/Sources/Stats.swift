@@ -262,7 +262,7 @@ struct StatsBody: View {
                     .padding(.top, 4)
                 Spacer(minLength: 0)
                 VStack(spacing: 4) {
-                    figure(t("stats.streak"), t("stats.days", m.streak))
+                    figure(t("stats.streak"), t(m.streak == 1 ? "stats.day" : "stats.days", m.streak))
                     figure(t("stats.works"), t("stats.worksN", m.weekWorks))
                 }
             }
@@ -353,7 +353,7 @@ struct StatsBody: View {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(t("stats.longest"))
                     numbers("\(m.data.longest)", 13, .bold).foregroundStyle(ink.fg)
-                    Text(t("stats.daysUnit"))
+                    Text(t(m.data.longest == 1 ? "stats.dayUnit" : "stats.daysUnit"))
                 }
                 .padding(.leading, 6)
             }

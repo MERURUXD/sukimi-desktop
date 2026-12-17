@@ -235,11 +235,12 @@ func (a *app) asideHeadKey(id int) string {
 
 func (a *app) asideMessages(id int) []string {
 	mt := a.mangaTracking(id)
+	m := a.messages()
 	conflict := ""
 	if len(conflictedTrackers(mt.records)) > 0 {
-		conflict = a.messages().TrackingErrorConflict()
+		conflict = m.TrackingErrorConflict()
 	}
-	return []string{errorDetail(a.messages(), a.trackingData().problem), mt.message, conflict, mt.result.message, a.publicMessage(id)}
+	return []string{errorDetail(m, a.trackingData().problem), mt.message.text(m), conflict, mt.result.message.text(m), a.publicMessage(id)}
 }
 
 func (a *app) asideFootKey(id int) string {
@@ -352,7 +353,7 @@ func asideSpacer() {
 
 func (a *app) publicMessage(id int) string {
 	if p := a.bangumiData().mangas[id]; p != nil {
-		return p.message
+		return p.message.text(a.messages())
 	}
 	return ""
 }
@@ -858,7 +859,7 @@ func (a *app) bgmQuickBar(d *detail, v trackView, mt *mangaTracking) {
 				Variant: btnGlass, Size: sizeMD,
 			}).Key("bgm-ext").OnClick(act(func() {
 				if err := openMangaURL(targetURL, c.OpenURL); err != nil {
-					mt.result.message = errorDetail(a.messages(), err)
+					mt.result.message = trackingProblem(err, nil)
 				}
 			}))
 		})
@@ -1021,7 +1022,7 @@ func (a *app) bgmSheetReady(d *detail) bool {
 		return true
 	}
 	b := a.bangumiData().mangas[d.m.id]
-	return d.bgmSheet != "" && b != nil && !b.loading && (b.loaded || b.message != "")
+	return d.bgmSheet != "" && b != nil && !b.loading && (b.loaded || b.message != nil)
 }
 
 // openBgmSheet：取不到条目（没找到、排除了、连不上）就改开手动匹配。

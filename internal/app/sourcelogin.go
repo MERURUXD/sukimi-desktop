@@ -53,7 +53,6 @@ func (a *app) loginSource() {
 	if p == nil || !ok || p.writing || !p.state.loaded || len(p.login) == 0 || !p.loginFilled() {
 		return
 	}
-	m := a.messages()
 	values := map[string]string{}
 	var secrets []string
 	for _, f := range p.login {
@@ -63,7 +62,7 @@ func (a *app) loginSource() {
 		}
 	}
 	p.forgetSecrets()
-	p.writing, p.actionText, p.actionFailed = true, m.BrowseSourceSigningIn(), false
+	p.writing, p.actionStatus, p.actionFailed = true, locales.Messages.BrowseSourceSigningIn, false
 	id := p.sourceID
 	a.later(func() func() {
 		r, err := logins.LoginSource(ctx, id, values)
@@ -72,10 +71,10 @@ func (a *app) loginSource() {
 		if err == nil {
 			items, err = decodeSourcePreferences(r)
 		}
-		var failed string
+		var failed actionMessage
 		if err != nil {
 			// 网站或插件可能在错误里回显密码，较早的 Shiki 也不替它抹掉。
-			failed = maskSecrets(browseErrorText(m, err), secrets)
+			failed = sourceLoginFailure(err, secrets)
 		}
 		clear(secrets)
 		return func() {
@@ -83,14 +82,24 @@ func (a *app) loginSource() {
 				return
 			}
 			p.writing = false
-			if err != nil {
-				p.actionText, p.actionFailed = m.BrowseSourceSignInFailed(failed), true
+			if failed != nil {
+				p.actionStatus, p.actionFailed = failed, true
 				return
 			}
-			p.items, p.actionText = items, m.BrowseSourceSignedIn()
+			p.items, p.actionStatus = items, locales.Messages.BrowseSourceSignedIn
 			a.reloadOpenSource(id)
 		}
 	})
+}
+
+// 网站返回的错误可能包含凭据，脱敏必须在清空密码前完成。
+// 按目录语言各留一份脱敏文本，切换语言时不再需要原始错误或凭据。
+func sourceLoginFailure(err error, secrets []string) actionMessage {
+	details := make(map[string]string)
+	for _, lang := range locales.Catalog.Languages() {
+		details[lang] = maskSecrets(browseErrorText(locales.In(lang), err), secrets)
+	}
+	return func(m locales.Messages) string { return m.BrowseSourceSignInFailed(details[m.CatalogLanguage()]) }
 }
 
 // maskSecrets 把 text 里出现的每个凭据换成 ***，长的先换，免得一个凭据只被抹掉一半。

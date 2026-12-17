@@ -84,7 +84,7 @@ func TestCategoryManagerTrimsNamesAndAllowsWebDuplicateNames(t *testing.T) {
 	m := h.a.categoryManager
 	h.a.createCategory(" \n\t ")
 	h.a.renameCategory(1, " \t ")
-	if h.fake.Requests("CreateCategory") != 0 || h.fake.Requests("UpdateCategory") != 0 || m.actionText == "" {
+	if h.fake.Requests("CreateCategory") != 0 || h.fake.Requests("UpdateCategory") != 0 || m.actionStatus.text(zh) == "" {
 		t.Fatal("空名称没有被拒绝")
 	}
 	h.a.createCategory(" \n在追\t ")
@@ -200,7 +200,7 @@ func TestCategoryManagerRefreshFailuresRecoverWithReadsOnly(t *testing.T) {
 			h.fake.SetManga(1, fresh)
 			a.createCategory("新增分类")
 			categoryManagerDone(h)
-			if m.state.loaded || m.state.err == nil || !strings.Contains(m.actionText, zh.LibraryCategoryRefreshIncomplete()) || !strings.Contains(m.actionText, "重试读取") {
+			if m.state.loaded || m.state.err == nil || !strings.Contains(m.actionStatus.text(zh), zh.LibraryCategoryRefreshIncomplete()) || !strings.Contains(m.actionStatus.text(zh), "重试读取") {
 				t.Fatalf("刷新失败没有独立反馈 %+v", m)
 			}
 			if (m.find(3) != nil) != (failed == "Library") || (a.mangaByID(1).title == fresh.Title) != (failed == "CategoriesFull") {
@@ -255,13 +255,13 @@ func TestCategoryManagerWriteFailureRereadsPartialChangesAndAllowsRetry(t *testi
 	h.a.renameCategory(1, "已部分写入")
 	categoryManagerDone(h)
 	m := h.a.categoryManager
-	if m.find(1).name != "已部分写入" || h.a.categories[1].name != "已部分写入" || !strings.Contains(m.actionText, "未确认完成") || !m.state.loaded {
+	if m.find(1).name != "已部分写入" || h.a.categories[1].name != "已部分写入" || !strings.Contains(m.actionStatus.text(zh), "未确认完成") || !m.state.loaded {
 		t.Fatal("写失败没有消化服务端部分变化，或误报成功")
 	}
 	fail.Store(false)
 	h.a.renameCategory(1, "重试名称")
 	categoryManagerDone(h)
-	if m.find(1).name != "重试名称" || !strings.HasSuffix(m.actionText, "完成") {
+	if m.find(1).name != "重试名称" || !strings.HasSuffix(m.actionStatus.text(zh), "完成") {
 		t.Fatal("写入失败后无法重试")
 	}
 }
@@ -301,7 +301,7 @@ func TestCategoryManagerRejectsNullAndUnconfirmedResponses(t *testing.T) {
 			}
 			categoryManagerDone(h)
 			m := h.a.categoryManager
-			if !strings.Contains(m.actionText, "未确认完成") || len(m.items) != 3 || m.find(1).name != "在追" || h.fake.Requests("CategoriesFull") != reads+1 || h.fake.Requests("Library") != libraryReads+1 {
+			if !strings.Contains(m.actionStatus.text(zh), "未确认完成") || len(m.items) != 3 || m.find(1).name != "在追" || h.fake.Requests("CategoriesFull") != reads+1 || h.fake.Requests("Library") != libraryReads+1 {
 				t.Fatalf("空结果误报成功或跳过重读 %+v", m)
 			}
 		})
@@ -314,7 +314,7 @@ func TestCategoryManagerAllowsAlreadyDeletedNullRecord(t *testing.T) {
 	h.a.requestCategoryDeletion(1)
 	h.a.confirmCategoryDeletion()
 	categoryManagerDone(h)
-	if m := h.a.categoryManager; m.find(1) != nil || m.remove != nil || !strings.HasSuffix(m.actionText, "完成") {
+	if m := h.a.categoryManager; m.find(1) != nil || m.remove != nil || !strings.HasSuffix(m.actionStatus.text(zh), "完成") {
 		t.Fatalf("已经删除的合法空记录没有被接受 %+v", m)
 	}
 }

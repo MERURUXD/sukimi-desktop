@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // loginSite 在真 Shiki 前面录好一个能登录的图源（真 Shiki 测这些要编插件）：
@@ -121,9 +123,11 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.typeInto("密码", "错的密码")
 	h.click(zh.BrowseSourceSignIn())
 	h.until("登录失败", func() bool { return !p.writing && p.actionFailed })
-	if p.login[1].draft != "" || strings.Contains(p.actionText, "错的密码") || !strings.Contains(p.actionText, "账号 reader 的密码 *** 错误") {
-		t.Fatalf("失败后密码草稿 %q，提示 %q", p.login[1].draft, p.actionText)
+	if p.login[1].draft != "" || strings.Contains(p.actionStatus.text(zh), "错的密码") || !strings.Contains(p.actionStatus.text(zh), "账号 reader 的密码 *** 错误") {
+		t.Fatalf("失败后密码草稿 %q，提示 %q", p.login[1].draft, p.actionStatus.text(zh))
 	}
+
+	checkLocaleRoundTrip(h, "登录失败：图源或插件仓库出错：星海书屋: 账号 reader 的密码 *** 错误", "Sign-in failed: The source or plugin repository failed: 星海书屋: 账号 reader 的密码 *** 错误")
 
 	h.typeInto("密码", "没发出的密码")
 	h.tt.Key(0, ui.KeyEscape)
@@ -139,7 +143,7 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.click(zh.BrowseSourceSignIn())
 	h.until("登录上", func() bool { return !p.writing && hasLabel(h, zh.BrowseSourcePreferenceClear()) })
 	if p.login[1].draft != "" || p.actionFailed || p.login[0].draft != "reader" {
-		t.Fatalf("登录后表单 %+v，提示 %q", p.login, p.actionText)
+		t.Fatalf("登录后表单 %+v，提示 %q", p.login, p.actionStatus.text(zh))
 	}
 	want := []string{`LOGIN {"pass":"错的密码","user":"reader"}`, `LOGIN {"pass":"虚构密码","user":"reader"}`}
 	if got := site.sent(); !slices.Equal(got, want) {
@@ -153,4 +157,18 @@ func TestShikiSourceLogin(t *testing.T) {
 		t.Fatalf("清令牌发出 %q", got)
 	}
 	h.until("清掉后图源重新载入", func() bool { return site.browsed() == 3 })
+}
+
+func TestSourceLoginTimeoutFollowsLocale(t *testing.T) {
+	status := sourceLoginFailure(context.DeadlineExceeded, nil)
+	for tag, want := range map[string]string{
+		"":       "登录失败：连接超时，请稍后再试",
+		"qaa-QM": "登录失败：连接超时，请稍后再试",
+		"en-GB":  "Sign-in failed: Request timed out. Try again later.",
+		"zh-CN":  "登录失败：连接超时，请稍后再试",
+	} {
+		if got := status.text(locales.In(tag)); got != want {
+			t.Errorf("图源登录超时（%s）=%q，预期 %q", tag, got, want)
+		}
+	}
 }

@@ -101,8 +101,8 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 					})
 				})
 			})
-			ui.Show(live(func() bool { return p.actionText != "" }), func() {
-				s := ui.Text(live(func() string { return p.actionText })).Style(style.FontSize(fontSmall), style.Margin(12, 8, 0, 8), style.Wrap(true))
+			ui.Show(live(func() bool { return p.actionStatus != nil }), func() {
+				s := ui.Text(live(func() string { return p.actionStatus.text(m) })).Style(style.FontSize(fontSmall), style.Margin(12, 8, 0, 8), style.Wrap(true))
 				s.Style(style.TextColor(live(func() style.Color {
 					if p.actionFailed {
 						return errText(t)
@@ -121,7 +121,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 	off := live(func() bool { return !row.enabled || p.writing })
 	save := func(v sourcePreferenceValue) {
 		if err := a.saveSourcePreference(i, v); err != nil {
-			p.actionText, p.actionFailed = browseErrorText(m, err), true
+			p.validationFailed(err)
 		}
 	}
 	title := row.title
@@ -256,7 +256,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 						softButton(m.BrowseSourcePreferenceClear()).Disabled(off).Key("clear-preference").
 							OnClick(act(func() {
 								if err := a.clearSourceSecret(i); err != nil {
-									p.actionText, p.actionFailed = browseErrorText(m, err), true
+									p.validationFailed(err)
 								}
 							}))
 					})
@@ -283,6 +283,6 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 
 func (a *app) commitPrefText(p *sourcePreferences, i int) {
 	if err := a.commitSourcePreferenceText(i); err != nil {
-		p.actionText, p.actionFailed = browseErrorText(a.messages(), err), true
+		p.validationFailed(err)
 	}
 }

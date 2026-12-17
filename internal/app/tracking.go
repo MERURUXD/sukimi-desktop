@@ -11,8 +11,19 @@ import (
 
 type trackingLoad struct {
 	loading, loaded bool
-	message         string
+	message         actionMessage
 	version         uint64
+}
+
+// 结果会留在作品状态中；重新打开侧栏或搜索弹层时仍需按当前语言展示。
+func trackingProblem(err error, wrap func(locales.Messages, string) string) actionMessage {
+	return func(m locales.Messages) string {
+		detail := errorDetail(m, err)
+		if wrap == nil {
+			return detail
+		}
+		return wrap(m, detail)
+	}
 }
 
 type trackSearchState struct {
@@ -33,7 +44,7 @@ type mangaTracking struct {
 
 type trackingResult struct {
 	changed int
-	message string
+	message actionMessage
 }
 
 type trackingState struct {
@@ -141,7 +152,7 @@ func (a *app) loadMangaTracks(id int) {
 	}
 	m.version++
 	v := m.version
-	m.loading, m.message = true, ""
+	m.loading, m.message = true, nil
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		sc, err := trackScopeOf(ctx, s, id)
@@ -156,7 +167,7 @@ func (a *app) loadMangaTracks(id int) {
 			}
 			m.loading = false
 			if err != nil {
-				m.message = a.messages().TrackingRecordsLoadError(errorDetail(a.messages(), err))
+				m.message = trackingProblem(err, locales.Messages.TrackingRecordsLoadError)
 				return
 			}
 			m.records, m.loaded = records, true
@@ -177,13 +188,13 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 	search.version++
 	v := search.version
 	search.query = strings.TrimSpace(query)
-	search.loading, search.message = false, ""
+	search.loading, search.message = false, nil
 	if search.query == "" {
 		search.items, search.loaded = nil, false
 		return
 	}
 	if _, err := usableTracker(a.conn, a.trackingData().trackers, trackerID); err != nil {
-		search.message = errorDetail(a.messages(), err)
+		search.message = trackingProblem(err, nil)
 		return
 	}
 	search.loading = true
@@ -197,7 +208,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 			}
 			search.loading = false
 			if err != nil {
-				search.message = a.messages().TrackingSearchError(errorDetail(a.messages(), err))
+				search.message = trackingProblem(err, locales.Messages.TrackingSearchError)
 				return
 			}
 			search.items, search.loaded = items, true
@@ -242,7 +253,7 @@ func (a *app) askDeleteRemoteTrack(mangaID int) {
 			}
 		}
 	}
-	m.result = trackingResult{message: a.messages().TrackingCannotDelete()}
+	m.result = trackingResult{message: locales.Messages.TrackingCannotDelete}
 }
 
 func (a *app) confirmUnbindTrack(mangaID int, confirmation *trackRemoval) {

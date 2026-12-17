@@ -34,14 +34,14 @@ type browse struct {
 	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
 	query   string
 
-	sources     []source
-	unavailable []source
-	exts        []extension
-	srcState    loadState
-	extState    loadState
-	extCached   bool // exts 来自本机快照（browsesnap.go），只用来显示
-	extAction   extensionAction
-	actionText  string
+	sources      []source
+	unavailable  []source
+	exts         []extension
+	srcState     loadState
+	extState     loadState
+	extCached    bool // exts 来自本机快照（browsesnap.go），只用来显示
+	extAction    extensionAction
+	actionStatus actionMessage
 
 	list   legacyListState
 	bar    pageBar
@@ -369,8 +369,8 @@ func (a *app) browseView() {
 				case 0:
 					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 						pageTitle(m.BrowseTitle(), "")
-						ui.Show(live(func() bool { return b.actionText != "" }), func() {
-							ui.Text(live(func() string { return b.actionText })).Style(style.FontSize(fontBody), style.Wrap(true))
+						ui.Show(live(func() bool { return b.actionStatus != nil }), func() {
+							ui.Text(live(func() string { return b.actionStatus.text(m) })).Style(style.FontSize(fontBody), style.Wrap(true))
 						})
 						toolsW := func() float32 {
 							if b.tab != 1 {

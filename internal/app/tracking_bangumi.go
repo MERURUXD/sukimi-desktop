@@ -157,7 +157,7 @@ func (a *app) changeBangumi(mangaID int, title string, action bangumiAction, sub
 		b.mangas[mangaID] = m
 	}
 	m.version++
-	m.loading, m.message = true, ""
+	m.loading, m.message = true, nil
 	m.queue = append(m.queue, bangumiRequest{title: title, action: action, subjectID: subjectID, force: force, version: m.version})
 	a.nextBangumi(mangaID)
 }
@@ -170,13 +170,13 @@ func (a *app) nextBangumi(mangaID int) {
 	request := m.queue[0]
 	store, err := a.publicBangumiStore()
 	if err != nil {
-		m.message = errorDetail(a.messages(), err)
+		m.message = trackingProblem(err, nil)
 		m.queue, m.loading = nil, false
 		return
 	}
 	serverID, err := bangumiServerID(a.info.Instance)
 	if err != nil {
-		m.message = errorDetail(a.messages(), err)
+		m.message = trackingProblem(err, nil)
 		m.queue, m.loading = nil, false
 		return
 	}
@@ -220,7 +220,7 @@ func (a *app) nextBangumi(mangaID int) {
 			a.bangumiRev++ // 匹配可能换了，「随机推荐」按它重写
 			// 刷新失败但手里有旧评分就照旧显示，不报错：bgm.tv 时常出错，旧分比空着有用
 			if err != nil && view.Subject == nil {
-				m.message = a.messages().TrackingBgmLoadError(errorDetail(a.messages(), err))
+				m.message = trackingProblem(err, locales.Messages.TrackingBgmLoadError)
 				if view.Match != nil {
 					m.view = view
 				}
@@ -236,14 +236,14 @@ func (a *app) searchBangumi(query string) {
 	b.search.version++
 	v := b.search.version
 	b.query = strings.TrimSpace(query)
-	b.search.loading, b.search.message = false, ""
+	b.search.loading, b.search.message = false, nil
 	if b.query == "" {
 		b.items, b.search.loaded = nil, false
 		return
 	}
 	store, err := a.publicBangumiStore()
 	if err != nil {
-		b.search.message = errorDetail(a.messages(), err)
+		b.search.message = trackingProblem(err, nil)
 		return
 	}
 	b.search.loading = true
@@ -256,7 +256,7 @@ func (a *app) searchBangumi(query string) {
 			}
 			b.search.loading = false
 			if err != nil {
-				b.search.message = a.messages().TrackingBgmSearchError(errorDetail(a.messages(), err))
+				b.search.message = trackingProblem(err, locales.Messages.TrackingBgmSearchError)
 				return
 			}
 			b.items, b.search.loaded = items, true
@@ -266,7 +266,7 @@ func (a *app) searchBangumi(query string) {
 
 func (a *app) bindBangumiTrack(mangaID, trackerID int) {
 	m := a.bangumiData().mangas[mangaID]
-	if m == nil || m.loading || !m.loaded || m.message != "" || m.view.Subject == nil {
+	if m == nil || m.loading || !m.loaded || m.message != nil || m.view.Subject == nil {
 		return
 	}
 	s := *m.view.Subject

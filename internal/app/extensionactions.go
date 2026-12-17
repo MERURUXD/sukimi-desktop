@@ -38,6 +38,38 @@ func (a *app) upgradeExtensions() {
 	a.runExtensionAction("", extensionUpdate, true)
 }
 
+func extensionBusyMessage(action extensionAction) actionMessage {
+	return func(m locales.Messages) string { return m.BrowseExtensionBusy(string(action)) }
+}
+
+// 保存本次操作及两份列表的重读结果；后续刷新列表不应改写这次反馈。
+func (b *browse) finishExtension(action extensionAction, err error, partial bool, done actionMessage) {
+	extErr, srcErr := b.extState.err, b.srcState.err
+	if err == nil && extErr == nil && srcErr == nil && !partial {
+		b.actionStatus = done
+		return
+	}
+	b.actionStatus = func(m locales.Messages) string {
+		var problems []string
+		switch {
+		case err == errExtensionFileTooLarge:
+			problems = append(problems, m.BrowseExtensionFileTooLarge())
+		case err != nil:
+			problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, err)))
+		}
+		if extErr != nil {
+			problems = append(problems, extErr(m))
+		}
+		if srcErr != nil {
+			problems = append(problems, srcErr(m))
+		}
+		if partial {
+			problems = append(problems, m.BrowseExtensionPartial(string(action)))
+		}
+		return strings.Join(problems, m.BrowseListSeparator())
+	}
+}
+
 func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	b, s, ctx := a.browse, a.conn, a.sessionCtx
 	valid := action == extensionInstall || action == extensionUpdate || action == extensionUninstall
@@ -55,7 +87,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	if len(ids) == 0 {
 		return
 	}
-	b.extAction, b.actionText = action, a.messages().BrowseExtensionBusy(string(action))
+	b.extAction, b.actionStatus = action, extensionBusyMessage(action)
 	a.later(func() func() {
 		var actionErr error
 		if all {
@@ -73,21 +105,13 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 		exts, extErr := s.Extensions(ctx)
 		sources, srcErr := browseSources(ctx, s)
 		return func() {
-			m := a.messages()
 			b.extAction = ""
 			a.takeExtensions(b, exts, extErr)
 			a.takeSources(b, sources, srcErr)
-			var problems []string
 			if actionErr != nil {
 				a.noteStoreKeyChange(actionErr)
-				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
 			}
-			if b.extState.err != nil {
-				problems = append(problems, b.extState.err(m))
-			}
-			if b.srcState.err != nil {
-				problems = append(problems, b.srcState.err(m))
-			}
+			partial := false
 			if actionErr == nil && extErr == nil {
 				for _, id := range ids {
 					found, done := false, false
@@ -101,15 +125,14 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 						}
 					}
 					if !done && (found || action != extensionUninstall) {
-						problems = append(problems, m.BrowseExtensionPartial(string(action)))
+						partial = true
 						break
 					}
 				}
 			}
-			b.actionText = m.BrowseExtensionDone(string(action))
-			if len(problems) > 0 {
-				b.actionText = strings.Join(problems, m.BrowseListSeparator())
-			}
+			b.finishExtension(action, actionErr, partial, func(m locales.Messages) string {
+				return m.BrowseExtensionDone(string(action))
+			})
 		}
 	})
 }

@@ -166,7 +166,7 @@ func (a *app) categorySettings() {
 			if !m.actionProblem {
 				return ""
 			}
-			return m.actionText
+			return m.actionStatus.text(msgs)
 		}), func(msg string) {
 			if msg != "" {
 				settingsProblem(msg, nil)
@@ -260,7 +260,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
 					toolButton("rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
 						d.renameID, d.rename, d.renameSent = id, k.name, false
-						m.actionText, m.actionProblem = "", false
+						m.actionStatus, m.actionProblem = nil, false
 					})
 					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 				})
@@ -354,7 +354,7 @@ func (a *app) extensionSettings() {
 			if !e.actionProblem {
 				return ""
 			}
-			return e.actionText
+			return e.actionStatus.text(m)
 		}), func(msg string) {
 			if msg != "" {
 				settingsProblem(msg, nil)

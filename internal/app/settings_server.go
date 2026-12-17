@@ -127,9 +127,9 @@ func (a *app) serverConfSettings() {
 				a.saveServerConf(p)
 			})
 		}
-		count := func(key, label, hint, unit string, value int, set func(*backend.ServerSettingsPatch, *int)) {
-			a.settingText(key, label, hint, strconv.Itoa(value), textOpts{number: true, unit: unit, off: off}, func(s string) error {
-				n, err := parseCount(m, s, label)
+		count := func(key string, label func(locales.Messages) string, hint, unit string, value int, set func(*backend.ServerSettingsPatch, *int)) {
+			a.settingText(key, label(m), hint, strconv.Itoa(value), textOpts{number: true, unit: unit, off: off}, func(s string) error {
+				n, err := parseCount(s, label)
 				if err != nil {
 					return err
 				}
@@ -156,9 +156,9 @@ func (a *app) serverConfSettings() {
 		settingsSection("", "", func() {
 			pick("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), m.SettingsServerDownloadsAtOnceHint(), oneToTen, v.DownloadsAtOnce,
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsAtOnce = n })
-			count("server-downloads-cap", m.SettingsServerDownloadsCap(), m.SettingsServerDownloadsCapHint(), m.SettingsMegabyteUnit(), v.DownloadsMaxMiB,
+			count("server-downloads-cap", locales.Messages.SettingsServerDownloadsCap, m.SettingsServerDownloadsCapHint(), m.SettingsMegabyteUnit(), v.DownloadsMaxMiB,
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsMaxMiB = n })
-			count("server-image-cache", m.SettingsServerImageCache(), m.SettingsServerImageCacheHint(), m.SettingsMegabyteUnit(), v.ImageCacheMiB,
+			count("server-image-cache", locales.Messages.SettingsServerImageCache, m.SettingsServerImageCacheHint(), m.SettingsMegabyteUnit(), v.ImageCacheMiB,
 				func(p *backend.ServerSettingsPatch, n *int) { p.ImageCacheMiB = n })
 		})
 		settingsSection("", "", func() {
@@ -177,7 +177,7 @@ func (a *app) serverConfSettings() {
 				func(p *backend.ServerSettingsPatch, n *int) { p.BackupHours = n })
 			if v.BackupHours > 0 {
 				settingsSub(func() {
-					count("server-backup-keep", m.SettingsServerBackupKeep(), "", "", v.BackupKeep,
+					count("server-backup-keep", locales.Messages.SettingsServerBackupKeep, "", "", v.BackupKeep,
 						func(p *backend.ServerSettingsPatch, n *int) { p.BackupKeep = n })
 				})
 			}

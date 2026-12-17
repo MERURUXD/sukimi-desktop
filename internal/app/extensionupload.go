@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/egoist/mygo"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // maxExtensionFile 与 Shiki 收上传插件的上限一致，大过它的文件不读进内存。
@@ -33,7 +33,7 @@ func (a *app) pickExtensionFile() {
 		return
 	}
 	m, dialog := a.messages(), a.openDialog()
-	b.extAction, b.actionText = extensionInstall, ""
+	b.extAction, b.actionStatus = extensionInstall, nil
 	a.later(func() func() {
 		paths, err := dialog(mygo.OpenDialogOptions{
 			Title: m.BrowseExtensionFileTitle(), ButtonLabel: m.BrowseExtensionFileButton(),
@@ -45,7 +45,7 @@ func (a *app) pickExtensionFile() {
 			}
 			switch {
 			case err != nil:
-				b.extAction, b.actionText = "", m.SettingsRestoreOpenDialogFailed()
+				b.extAction, b.actionStatus = "", locales.Messages.SettingsRestoreOpenDialogFailed
 			case len(paths) == 0:
 				b.extAction = ""
 			default:
@@ -56,8 +56,8 @@ func (a *app) pickExtensionFile() {
 }
 
 func (a *app) uploadExtension(b *browse, up backend.ExtensionUploads, path string) {
-	s, ctx, m := a.conn, a.sessionCtx, a.messages()
-	b.actionText = m.BrowseExtensionBusy(string(extensionInstall))
+	s, ctx := a.conn, a.sessionCtx
+	b.actionStatus = extensionBusyMessage(extensionInstall)
 	a.later(func() func() {
 		module, err := readExtensionFile(path)
 		var id, version string
@@ -70,34 +70,18 @@ func (a *app) uploadExtension(b *browse, up backend.ExtensionUploads, path strin
 			if a.browse != b {
 				return
 			}
-			m := a.messages()
 			b.extAction = ""
 			a.takeExtensions(b, exts, extErr)
 			a.takeSources(b, sources, srcErr)
-			var problems []string
-			switch {
-			case err == errExtensionFileTooLarge:
-				problems = append(problems, m.BrowseExtensionFileTooLarge())
-			case err != nil:
-				problems = append(problems, m.BrowseExtensionFailed(string(extensionInstall), browseErrorText(m, err)))
-			}
-			if b.extState.err != nil {
-				problems = append(problems, b.extState.err(m))
-			}
-			if b.srcState.err != nil {
-				problems = append(problems, b.srcState.err(m))
-			}
-			if len(problems) > 0 {
-				b.actionText = strings.Join(problems, m.BrowseListSeparator())
-				return
-			}
 			name := id
 			for _, e := range b.exts {
 				if e.pkg == id && e.name != "" {
 					name = e.name
 				}
 			}
-			b.actionText = m.BrowseExtensionFileInstalled(name, version)
+			b.finishExtension(extensionInstall, err, false, func(m locales.Messages) string {
+				return m.BrowseExtensionFileInstalled(name, version)
+			})
 		}
 	})
 }

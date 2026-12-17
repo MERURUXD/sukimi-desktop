@@ -558,7 +558,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	})
 	h.post(func() { h.a.changeExtension("fiction.star", extensionInstall) })
 	h.until("安装失败说换钥", func() bool {
-		return strings.Contains(h.a.browse.actionText, zh.ErrorStoreKeyChanged())
+		return strings.Contains(h.a.browse.actionStatus.text(zh), zh.ErrorStoreKeyChanged())
 	})
 	openSettingsTab(h, "sources")
 	h.until("设置里请确认", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构更新指纹")) })

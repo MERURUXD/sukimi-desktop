@@ -11,7 +11,7 @@ import (
 
 type categorySheet struct {
 	ids   []int
-	title string
+	title func(locales.Messages) string
 	open  bool
 }
 
@@ -26,11 +26,12 @@ func (a *app) openCategorySheet(ids []int) {
 	if len(ids) == 0 {
 		return
 	}
-	m := a.messages()
-	title := m.LibraryEditCategoriesCount(len(ids))
-	if len(ids) == 1 {
+	count := len(ids)
+	title := func(m locales.Messages) string { return m.LibraryEditCategoriesCount(count) }
+	if count == 1 {
 		if mg := a.libraryCard(ids[0]); mg != nil {
-			title = a.messages().LibraryCategoriesForTitle(mg.title)
+			name := mg.title
+			title = func(m locales.Messages) string { return m.LibraryCategoriesForTitle(name) }
 		}
 	}
 	a.categoryWrite = categoryWrite{}
@@ -52,12 +53,13 @@ func (a *app) categorySheetView() {
 			}
 		})
 		close := act(func() { sh.open = false })
+		title := sh.title(m)
 		openSheet(&sh.open, sheetSpec{
-			label:     sh.title,
+			label:     title,
 			width:     440,
 			maxHeight: 560,
 			header: sheetHeaderSpec{
-				title:      sh.title,
+				title:      title,
 				closeLabel: m.LibraryCloseSheet(),
 			},
 			onClose: close,

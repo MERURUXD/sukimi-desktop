@@ -82,7 +82,9 @@
 "stats.unitSmall" = "话";
 "stats.streak" = "连续在读";
 "stats.streakShort" = "连续在读 %d 天";
+"stats.day" = "%d 天";
 "stats.days" = "%d 天";
+"stats.dayUnit" = "天";
 "stats.daysUnit" = "天";
 "stats.works" = "本周读过";
 "stats.worksN" = "%d 部";

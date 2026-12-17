@@ -98,8 +98,13 @@ type sourcePreferences struct {
 	login           []sourceLoginField // 图源网站的登录表单；图源不能登录时为空
 	state           loadState
 	writing         bool
-	actionText      string
+	actionStatus    actionMessage
 	actionFailed    bool
+}
+
+func (p *sourcePreferences) validationFailed(err error) {
+	p.actionStatus = func(m locales.Messages) string { return browseErrorText(m, err) }
+	p.actionFailed = true
 }
 
 func (a *app) openSourcePreferences(sourceID string) *sourcePreferences {
@@ -142,7 +147,7 @@ func (a *app) loadSourcePreferences() {
 				p.state.err = locales.Messages.BrowseSourcePreferencesLoadFailed
 				return
 			}
-			p.title, p.items, p.login, p.actionText, p.actionFailed = r.Name, items, decodeSourceLogin(r.Login), "", false
+			p.title, p.items, p.login, p.actionStatus, p.actionFailed = r.Name, items, decodeSourceLogin(r.Login), nil, false
 		}
 	})
 }
@@ -234,7 +239,7 @@ func (a *app) clearSourceSecret(position int) error {
 // sendSourcePreference 发出一项设置的改动（send 返回写后的全部设置），成功后换上新设置、重载开着的这个图源。
 func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend.Setting, error)) {
 	p := a.sourcePrefs
-	p.writing, p.actionText, p.actionFailed = true, a.messages().BrowseSavingPreferences(), false
+	p.writing, p.actionStatus, p.actionFailed = true, locales.Messages.BrowseSavingPreferences, false
 	id, position, kind, key := p.sourceID, row.position, row.kind, row.key
 	a.later(func() func() {
 		r, err := send()
@@ -252,10 +257,9 @@ func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend
 			if a.sourcePrefs != p {
 				return
 			}
-			m := a.messages()
 			p.writing = false
 			if err != nil {
-				p.actionText, p.actionFailed = m.BrowseSourcePreferencesSaveFailed(), true
+				p.actionStatus, p.actionFailed = locales.Messages.BrowseSourcePreferencesSaveFailed, true
 				return
 			}
 			// 完整响应也可能改变其他设置的可见性、选项与默认值。
@@ -265,7 +269,7 @@ func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend
 					items[i].draft = p.items[i].draft
 				}
 			}
-			p.items, p.actionText, p.actionFailed = items, m.BrowseSourcePreferencesSaved(), false
+			p.items, p.actionStatus, p.actionFailed = items, locales.Messages.BrowseSourcePreferencesSaved, false
 			a.reloadOpenSource(id)
 		}
 	})

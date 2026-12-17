@@ -243,7 +243,7 @@ func TestTrackingMalformedInnerRecordsAreNotSuccessful(t *testing.T) {
 				h.a.bindTrack(1, 1, "7", []string{"星"}, nil)
 			}
 			waitTracking(h)
-			if h.a.mangaTracking(1).result.message == "" || h.fake.Requests(op) != 1 {
+			if h.a.mangaTracking(1).result.message.text(zh) == "" || h.fake.Requests(op) != 1 {
 				t.Fatal("空记录当成功或重放了写入")
 			}
 		})

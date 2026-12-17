@@ -14,7 +14,7 @@ type layoutIndex struct {
 	loading, confirm bool
 	loaded           bool
 	ids              []int // 单独记了阅读设置的作品
-	done             string
+	cleared          bool
 	// 统计失败和清除失败分开记：统计的「重试」只重数，绝不能走到删除
 	countErr, clearErr catalogError
 }
@@ -59,7 +59,7 @@ func (a *app) clearLayouts() {
 		return
 	}
 	if x := a.layoutIndex; x != nil {
-		x.confirm, x.clearErr, x.done = false, nil, ""
+		x.confirm, x.clearErr, x.cleared = false, nil, false
 	}
 	w.clearing = true
 	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
@@ -90,7 +90,7 @@ func (a *app) clearLayouts() {
 				if err != nil {
 					x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
 				} else {
-					x.ids, x.done = nil, a.messages().ReaderMetaCleared()
+					x.ids, x.cleared = nil, true
 				}
 			}
 			for id := range w.queued {
@@ -133,8 +133,8 @@ func (a *app) layoutIndexState() {
 		hint = x.clearErr(m)
 	case x.confirm:
 		hint = m.ReaderMetaConfirm(n)
-	case x.done != "":
-		hint = x.done
+	case x.cleared:
+		hint = m.ReaderMetaCleared()
 	case n > 0:
 		hint = m.ReaderMetaRemembered(n)
 	}
@@ -151,7 +151,7 @@ func (a *app) layoutIndexState() {
 				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))
 				softButton(m.ReaderClearAll()).OnClick(act(a.clearLayouts))
 			case n > 0:
-				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.done = true, "" }))
+				b := softButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared = true, false }))
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}

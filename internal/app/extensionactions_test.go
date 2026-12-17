@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 func extensionHarness(t *testing.T) *harness {
@@ -169,7 +170,7 @@ func TestExtensionWriteFailureCanRetry(t *testing.T) {
 	}
 	h.click(zh.BrowseActionInstallNamed("星砂漫画"))
 	extensionDone(h)
-	if !extensionFind(t, b, "fake.xingsha").installed || b.actionText != zh.BrowseExtensionDone(string(extensionInstall)) {
+	if !extensionFind(t, b, "fake.xingsha").installed || b.actionStatus.text(zh) != zh.BrowseExtensionDone(string(extensionInstall)) {
 		t.Fatal("安装失败后不能重试")
 	}
 }
@@ -186,8 +187,8 @@ func TestExtensionUninstallAllowsRemovedRecordPayload(t *testing.T) {
 	})
 	h.a.changeExtension("fake.zhulin", extensionUninstall)
 	extensionDone(h)
-	if h.a.browse.actionText != zh.BrowseExtensionDone(string(extensionUninstall)) || extensionFind(t, h.a.browse, "fake.zhulin").installed {
-		t.Fatalf("卸载后空扩展被当成失败 %q", h.a.browse.actionText)
+	if h.a.browse.actionStatus.text(zh) != zh.BrowseExtensionDone(string(extensionUninstall)) || extensionFind(t, h.a.browse, "fake.zhulin").installed {
+		t.Fatalf("卸载后空扩展被当成失败 %q", h.a.browse.actionStatus.text(zh))
 	}
 }
 
@@ -241,7 +242,8 @@ func TestExtensionUpgradeFailureRefreshesPartialChanges(t *testing.T) {
 		t.Fatal("部分失败后没有按服务端结果刷新")
 	}
 	h.tt.Frame()
-	if !strings.Contains(b.actionText, zh.BrowseExtensionFailed(string(extensionUpdate), "")) || !h.tt.HasText(b.actionText) || strings.Contains(b.actionText, zh.BrowseExtensionDone(string(extensionUpdate))) {
+	text := b.actionStatus.text(zh)
+	if !strings.Contains(text, zh.BrowseExtensionFailed(string(extensionUpdate), "")) || !h.tt.HasExactText(text) || strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) {
 		t.Fatalf("失败提示没有显示 %q", h.tt.Texts())
 	}
 }
@@ -268,7 +270,7 @@ func TestExtensionNullPayloadAndRefreshFailure(t *testing.T) {
 			})
 			h.a.changeExtension("fake.qingkong", extensionUpdate)
 			extensionDone(h)
-			if text := h.a.browse.actionText; strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) && !strings.Contains(text, "未完成") || text == "" {
+			if text := h.a.browse.actionStatus.text(zh); strings.Contains(text, zh.BrowseExtensionDone(string(extensionUpdate))) && !strings.Contains(text, "未完成") || text == "" {
 				t.Fatalf("错误被显示成成功 %q", text)
 			}
 		})
@@ -299,9 +301,9 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	}
 	h.mu.Unlock()
 	h.a.resetSession()
-	h.a.browse = &browse{tab: 1, actionText: "新会话"}
+	h.a.browse = &browse{tab: 1, actionStatus: func(locales.Messages) string { return "新会话" }}
 	h.drain("处理旧回调", func() bool { return true })
-	if h.a.browse.actionText != "新会话" || len(h.a.browse.exts) != 0 || old.extAction == "" {
+	if h.a.browse.actionStatus.text(zh) != "新会话" || len(h.a.browse.exts) != 0 || old.extAction == "" {
 		t.Fatal("旧会话结果没有被丢弃")
 	}
 }

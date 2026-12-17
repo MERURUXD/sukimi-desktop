@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -61,7 +60,7 @@ type categoryManager struct {
 	items         []managedCategory
 	state         loadState
 	action        categoryAction
-	actionText    string
+	actionStatus  actionMessage
 	actionProblem bool
 	remove        *managedCategory
 	query         int
@@ -111,11 +110,10 @@ func (a *app) loadCategoryManager() {
 	a.libraryQuery++
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	m.state, m.actionText, m.actionProblem = loadState{loading: true}, "", false
+	m.state, m.actionStatus, m.actionProblem = loadState{loading: true}, nil, false
 	s, ctx := a.conn, a.sessionCtx
-	messages := a.messages()
 	a.later(func() func() {
-		snapshot := readCategorySnapshot(ctx, s, messages)
+		snapshot := readCategorySnapshot(ctx, s)
 		return func() {
 			if a.categoryManager != m || m.query != query {
 				return
@@ -141,7 +139,7 @@ type categorySnapshot struct {
 	categoryErr, libraryErr error
 }
 
-func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Messages) categorySnapshot {
+func readCategorySnapshot(ctx context.Context, s backend.Conn) categorySnapshot {
 	var snapshot categorySnapshot
 	cats, err := s.Categories(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
@@ -214,18 +212,17 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 
 func (a *app) categoryReady(id *int) bool {
 	m := a.categoryManager
-	messages := a.messages()
 	if a.conn == nil || m == nil || m.action != categoryIdle || m.state.loading || a.libraryWriting {
 		return false
 	}
 	if !m.state.loaded {
-		m.actionText, m.actionProblem = messages.LibraryCategoryRetryBeforeAction(), true
+		m.actionStatus, m.actionProblem = locales.Messages.LibraryCategoryRetryBeforeAction, true
 		return false
 	}
 	if id != nil {
 		c := m.find(*id)
 		if c == nil || !c.editable() {
-			m.actionText, m.actionProblem = messages.LibraryCategoryNotEditable(), true
+			m.actionStatus, m.actionProblem = locales.Messages.LibraryCategoryNotEditable, true
 			return false
 		}
 	}
@@ -238,7 +235,7 @@ func (a *app) createCategory(raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText, a.categoryManager.actionProblem = a.messages().LibraryNoCategoryName(), true
+		a.categoryManager.actionStatus, a.categoryManager.actionProblem = locales.Messages.LibraryNoCategoryName, true
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryCreate, name: name})
@@ -250,7 +247,7 @@ func (a *app) renameCategory(id int, raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText, a.categoryManager.actionProblem = a.messages().LibraryNoCategoryName(), true
+		a.categoryManager.actionStatus, a.categoryManager.actionProblem = locales.Messages.LibraryNoCategoryName, true
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryRename, id: id, name: name})
@@ -286,7 +283,7 @@ func (a *app) requestCategoryDeletion(id int) {
 	}
 	copy := *a.categoryManager.find(id)
 	m := a.categoryManager
-	m.remove, m.actionText, m.actionProblem = &copy, "", false
+	m.remove, m.actionStatus, m.actionProblem = &copy, nil, false
 }
 
 func (a *app) cancelCategoryDeletion() {
@@ -314,52 +311,60 @@ func (a *app) writeCategory(change categoryChange) {
 		return
 	}
 	m, s, ctx := a.categoryManager, a.conn, a.sessionCtx
-	messages := a.messages()
 	m.query++
-	m.action, m.actionText, m.actionProblem = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
+	action := change.action
+	m.action, m.actionProblem = action, false
+	m.actionStatus = func(msgs locales.Messages) string { return msgs.LibraryCategoryWorking(action.label(msgs)) }
 	m.state.loading = false
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
-		err := change.save(ctx, s, messages)
+		err := change.save(ctx, s)
 		// 写失败也可能已在服务端完成，两份缓存都重读，恢复只读入口不会重放写操作。
-		snapshot := readCategorySnapshot(ctx, s, messages)
+		snapshot := readCategorySnapshot(ctx, s)
 		return func() {
 			a.endLibraryWrite()
 			m.action = categoryIdle
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
 			if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
-				err = fmt.Errorf("%s", messages.LibraryRereadDidNotConfirm())
+				err = catalogError(locales.Messages.LibraryRereadDidNotConfirm)
 			}
-			var problems []string
-			if err != nil {
-				problems = append(problems, messages.LibraryCategoryChangeUnconfirmed(change.action.label(messages), errorDetail(messages, err)))
-			}
-			if m.state.err != nil {
-				if err == nil {
-					problems = append(problems, messages.LibraryCategoryRefreshIncomplete())
-				}
-				problems = append(problems, m.state.err(messages))
-			}
-			m.actionText = messages.LibraryCategoryDone(change.action.label(messages))
-			m.actionProblem = len(problems) > 0
-			if m.actionProblem {
-				m.actionText = strings.Join(problems, messages.LibraryErrorSeparator())
-			} else {
+			m.actionProblem = err != nil || m.state.err != nil
+			m.actionStatus = categoryResult(action, err, m.state.err)
+			if !m.actionProblem {
 				m.remove = nil
 			}
 			switch {
 			case a.categoryTabShown():
 			case m.actionProblem:
-				a.fail(m.actionText)
+				a.fail(m.actionStatus.text(a.messages()))
 			default:
-				a.say(m.actionText)
+				a.say(m.actionStatus.text(a.messages()))
 			}
 		}
 	})
 }
 
-func (c *categoryChange) save(ctx context.Context, s backend.Categories, m locales.Messages) error {
+func categoryResult(action categoryAction, err error, refreshErr catalogError) actionMessage {
+	return func(m locales.Messages) string {
+		if err == nil && refreshErr == nil {
+			return m.LibraryCategoryDone(action.label(m))
+		}
+		var problems []string
+		if err != nil {
+			problems = append(problems, m.LibraryCategoryChangeUnconfirmed(action.label(m), errorDetail(m, err)))
+		}
+		if refreshErr != nil {
+			if err == nil {
+				problems = append(problems, m.LibraryCategoryRefreshIncomplete())
+			}
+			problems = append(problems, refreshErr(m))
+		}
+		return strings.Join(problems, m.LibraryErrorSeparator())
+	}
+}
+
+func (c *categoryChange) save(ctx context.Context, s backend.Categories) error {
 	var err error
 	switch c.action {
 	case categoryCreate:

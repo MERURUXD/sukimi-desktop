@@ -482,7 +482,7 @@ func (a *app) workLinkView(d *detail, m locales.Messages) {
 			}
 		})
 		if len(s.spellings) > 1 {
-			ui.Text(m.WorkAlsoSearching(strings.Join(s.spellings[1:], "、"))).
+			ui.Text(m.WorkAlsoSearching(strings.Join(s.spellings[1:], m.BrowseListSeparator()))).
 				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
 		}
 	})

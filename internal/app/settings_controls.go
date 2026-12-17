@@ -153,10 +153,11 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 	})
 }
 
-func parseCount(m locales.Messages, s, what string) (int, error) {
+// 校验错误随草稿保留；字段名和整句都要等显示时再翻译。
+func parseCount(s string, field func(locales.Messages) string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
-		return 0, newSettingError(settingsErrCount, what+"要填 0 或正整数", what)
+		return 0, catalogError(func(m locales.Messages) string { return m.SettingsErrorCount(field(m)) })
 	}
 	return n, nil
 }

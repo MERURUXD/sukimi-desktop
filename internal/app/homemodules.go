@@ -243,10 +243,7 @@ func (a *app) homeTileView(slot string, x homeTile) {
 	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
 	label := m.title
 	if x.week {
-		label += "，" + x.sub
-		if x.done {
-			label += "，" + msgs.HomeRead()
-		}
+		label = homeWeekTileLabel(msgs, m.title, x.sub, x.done)
 	}
 	hov := ui.NewSignal(false)
 	tile := ui.Column().Key(slot).Label(label).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0)).Focusable()

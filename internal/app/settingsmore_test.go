@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -62,7 +63,7 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 	h.until("确认", func() bool { return h.tt.HasText(zh.SettingsCategoryDeletePrompt("以后再读")) })
 	h.click(zh.SettingsActionDelete())
 	h.until("删除", func() bool { return !h.tt.HasText("以后再读") && h.a.categoryManager.action == categoryIdle })
-	if n := h.failures(); n != 0 || h.tt.HasText(h.a.categoryManager.actionText) {
+	if n := h.failures(); n != 0 || h.tt.HasText(h.a.categoryManager.actionStatus.text(zh)) {
 		t.Fatalf("分栏里做的事又在底部说了：%d 条失败，界面 %q", n, h.tt.Texts())
 	}
 }
@@ -70,29 +71,30 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 func TestCategorySettingsFailureStaysInline(t *testing.T) {
 	h := libraryUIHarness(t)
 	h.tt.SetLocale("en")
+	en := locales.In("en")
 	openSettingsTab(h, "library")
 	h.until("分类列表", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
-	h.click("Check “在追” for updates")
+	h.click(en.SettingsCheckCategoryUpdates("在追"))
 	h.until("失败", func() bool {
 		return h.a.categoryManager.action == categoryIdle && h.a.categoryManager.actionProblem
 	})
 	h.tt.Frame()
-	if !h.tt.HasText(h.a.categoryManager.actionText) || h.failures() != 0 {
+	if text := h.a.categoryManager.actionStatus.text(en); text == "" || !h.tt.HasExactText(text) || h.failuresIn(en) != 0 {
 		t.Fatalf("失败应当只在分栏里说；界面 %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(false)
-	h.click("Check “在追” for updates")
+	h.click(en.SettingsCheckCategoryUpdates("在追"))
 	h.until("重试成功", func() bool {
 		k := h.a.categoryManager.find(1)
 		return h.a.categoryManager.action == categoryIdle && k.includeInUpdate == backend.InclusionExclude
 	})
 	m := h.a.categoryManager
-	if m.actionProblem || m.actionText == "" || h.tt.HasText(m.actionText) || h.failures() != 0 {
+	if text := m.actionStatus.text(en); m.actionProblem || text == "" || h.tt.HasText(text) || h.failuresIn(en) != 0 {
 		t.Fatalf("英文成功提示不应显示为错误；界面 %q", h.tt.Texts())
 	}
 	hoverRow(h, "完结")
-	h.click("Rename “完结”")
+	h.click(en.SettingsRenameCategory("完结"))
 	h.until("改名框", func() bool { return h.a.drafts.renameID == 2 })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 取消改名", func() bool { return h.a.drafts.renameID == 0 && h.a.section == sectionSettings })
