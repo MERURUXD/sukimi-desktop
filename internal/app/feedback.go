@@ -85,7 +85,41 @@ func (a *app) floorSignal() *ui.Signal[float32] {
 // bottomFloor 是挂着的底部浮条里最高的离底边高度，没有时为 0。
 func (a *app) bottomFloor() float32 { return a.floorSignal().Get() }
 
-const toastFade = 200 * time.Millisecond
+// 从中心展开，收起时反向播放。堆叠时先让旧字退开，再展开新字，避免同一条下载提示更新时叠字。
+func animateCapsule(box ui.Element, radius float32, stacked bool) {
+	tr := &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 150 * time.Millisecond}}
+	var fromY float32
+	if stacked {
+		// 新行从下方跟着旧行上移，多行文案按自身高度让位。
+		fromY = 100
+		tr.Animation.Delay = 64 * time.Millisecond
+		tr.ExitDelay = -1
+	}
+	if kitPrefs().ReduceMotion {
+		box.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(tr))
+		return
+	}
+	tr.Position, tr.Pose, tr.ClipInset = stacked, true, true
+	tr.Animation.Duration, tr.Animation.Ease = 480*time.Millisecond, kitEaseOut
+	tr.ExitDuration = 320 * time.Millisecond
+	pill := s.ClipInset(s.Inset{Left: 50, Right: 50, Percent: true, Radius: radius})
+	box.Style(
+		s.ClipInset(s.Inset{Percent: true, Radius: radius}),
+		s.Enter(s.Opacity(0), s.Scale(0.8), s.TranslatePercent(0, fromY), pill),
+		s.Exit(s.Opacity(0), s.Scale(0.8), pill),
+		ui.Animate(tr),
+	)
+}
+
+// playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
+func playOnce() func() bool {
+	on := ui.NewSignal(false)
+	ui.OnFrame(func(ui.Frame) bool {
+		on.Set(true)
+		return false
+	}).Start()
+	return on.Get
+}
 
 // toastView 给全应用的提示条换上玻璃胶囊外观，在内容区居中。放在根视图里只建一次。
 func (a *app) toastView() {
@@ -112,7 +146,7 @@ func (a *app) toastView() {
 	})
 
 	ui.ToastViewportBase(func(v ui.Element) {
-		// 空的视口只有内边距，不能接点击，否则盖住底下的侧栏和底栏。里面的提示条照常可点。
+		// 视口固定铺满窗口，让旧行相对它平滑移位。空白处必须把输入交给下层。
 		// mygo 的提示条层永远盖在其它浮层之上：开着菜单时先让开，否则靠底的菜单项点不到
 		yield := live(a.anyMenuOpen)
 		v.IgnoreInput(yield).Style(s.Opacity(func() float32 {
@@ -122,7 +156,7 @@ func (a *app) toastView() {
 			return 1
 		}))
 		v.PassThrough(true).Style(
-			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
+			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Justify(s.End),
 			s.PaddingRight(edge),
 			s.PaddingLeft(live(func() float32 {
 				if a.screen == screenMain {
@@ -137,27 +171,23 @@ func (a *app) toastView() {
 		t := ui.Untrack(c.Theme)
 		m := locales.In(c.Locale())
 		box := p.Root.Style(
-			s.Direction(s.Horizontal), s.MinHeight(barH), s.MaxWidth(560),
-			s.Padding(barPad, barPad, barPad, 20), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
+			s.Direction(s.Horizontal), s.MinHeight(barH), s.NoShrink(true), s.MaxWidth(560),
+			s.Padding(barPad, barPad, barPad, 14), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
 		)
-		navGlass(box)
-		if !kitPrefs().ReduceMotion {
-			box.Style(
-				s.Enter(s.Opacity(0)),
-				s.Exit(s.Opacity(0)),
-				ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: toastFade}}),
-			)
-		}
+		panelGlass(box)
+		animateCapsule(box, barH/2, true)
 		failed := p.Type == toastError
 		box.Children(func() {
-			var text ui.Element
+			icon, ink := iconUpdates, s.Color{}
 			if failed {
-				text = ui.Text(p.Title)
-				text.Style(s.TextColor(errText(t)))
-			} else {
-				text = glassText(p.Title)
+				ink = errText(t)
+			} else if p.ID == downloadToast {
+				icon = iconDownloads
 			}
-			text.Style(s.FontSize(fontBody), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			ui.Box().Style(s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
+				glassGlyph(icon, 20, iconAnimOpts{Active: playOnce(), Color: ink})
+			})
+			glassText(p.Title).Style(s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
 			if p.Action != "" {
 				ab := p.ActionButton().Style(
 					s.Height(barBtn), s.Padding(0, 14), s.Radius(barBtn/2),

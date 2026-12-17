@@ -165,3 +165,77 @@ func TestToastFollowsMountedBottomBars(t *testing.T) {
 		t.Errorf("退出多选后提示条没回原处：之前 y=%v，之后 y=%v", before, after)
 	}
 }
+
+func TestToastCapsuleReveal(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		epoch = ui.NewSignal(0)
+		a := &app{screen: screenReader}
+		tt := ui.NewTester(a.toastView, 640, 180)
+		setPrefs(tt, ui.Preferences{ReduceMotion: reduced, TextScale: 1})
+		tt.Frame()
+		bg := tt.Image().RGBAAt(0, 0)
+		width := func() int {
+			img := tt.Image()
+			lo, hi := img.Bounds().Dx(), 0
+			for y := 0; y < img.Bounds().Dy(); y++ {
+				for x := 0; x < img.Bounds().Dx(); x++ {
+					if colorGap(bg, img.RGBAAt(x, y)) > 12 {
+						lo = min(lo, x)
+						hi = max(hi, x)
+					}
+				}
+			}
+			return max(0, hi-lo+1)
+		}
+		a.say("一条足够长的虚构通知，用来观察胶囊从中心展开")
+		tt.Frame()
+		tt.Advance(110 * time.Millisecond)
+		early := width()
+		tt.Advance(time.Second)
+		full := width()
+		tt.Close()
+		if early == 0 || full == 0 || (!reduced && early >= full*9/10) || (reduced && early < full*9/10) {
+			t.Errorf("减少动画 %v，展开宽度 %d → %d", reduced, early, full)
+		}
+	}
+}
+
+func TestToastStackInputAndTimeout(t *testing.T) {
+	epoch = ui.NewSignal(0)
+	a := &app{screen: screenReader}
+	clicks := 0
+	tt := ui.NewTester(func() {
+		ui.Button("底层操作").OnClick(func() { clicks++ })
+		a.toastView()
+	}, 640, 300)
+	defer tt.Close()
+	tt.Frame()
+	a.sayFor("先到的提示", 2*time.Second)
+	tt.Frame()
+	tt.Advance(time.Second)
+	before, _ := tt.Find("先到的提示")
+	a.sayAction("后到的提示", "撤销测试", undoLife, func() { clicks += 10 })
+	tt.Frame()
+	tt.Advance(650 * time.Millisecond)
+	after, ok := tt.Find("先到的提示")
+	if !ok || after.Y >= before.Y {
+		t.Fatalf("新提示没有把旧提示上移 %v → %v", before, after)
+	}
+	if err := tt.Hover("撤销测试"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(undoLife)
+	if !tt.HasText("先到的提示") {
+		t.Fatal("悬停时旧提示过期")
+	}
+	if err := tt.Click("撤销测试"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("底层操作"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if clicks != 11 || tt.HasText("先到的提示") || tt.HasText("后到的提示") {
+		t.Fatalf("点击结果 %d，剩余 %v", clicks, tt.Texts())
+	}
+}
