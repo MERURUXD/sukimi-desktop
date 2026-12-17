@@ -468,6 +468,7 @@ func TestHomeResumeFillsGap(t *testing.T) {
 // 本机快照里 A 只到第 9 话，服务端已经出了第 10 话：从首页续读等 A 的最新列表到了才规划，接着读 A 的第 10 话，
 // 不按快照以为 A 缺这一话、从 B 补。
 func TestHomeResumeWaitsForFreshList(t *testing.T) {
+	heavyTest(t)
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	r := u.homeRead(0, "第9话", "第10话")
 	u.useSnaps()
