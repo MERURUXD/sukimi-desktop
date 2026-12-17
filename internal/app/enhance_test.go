@@ -203,7 +203,7 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 
 func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
 
 	// 默认关闭时不显示按住 O 提示，按住 O 也不触发对比态

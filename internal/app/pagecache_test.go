@@ -62,7 +62,7 @@ func pageCacheHarness(t *testing.T) (*harness, *pageHits) {
 // readChapter 打开第 1 话，等三页都处理完（下一话的预取不计，只看本话）。
 func (h *harness) readChapter() {
 	h.t.Helper()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.until("页图载完", h.pagesSettled)
 }
@@ -84,9 +84,11 @@ func (h *harness) pagesSettled() bool {
 func (h *harness) closeAndReopen() {
 	h.t.Helper()
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("第 1 话 · 已读") })
+	h.until("回到详情", func() bool {
+		return h.a.screen == screenMain && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	})
 	h.settle()
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.until("页图载完", h.pagesSettled)
 }
@@ -143,7 +145,7 @@ func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
 func TestBadPageIsNotCached(t *testing.T) {
 	h, hits := pageCacheHarness(t)
 	hits.setBad(true)
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("失败提示", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	h.until("页图载完", h.pagesSettled)
 	if got := diskcache.Usage(h.a.cacheRoot, diskcache.Pages); got != 0 {

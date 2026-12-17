@@ -67,7 +67,7 @@ func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
 	h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 400, 100
 	h.fake.SetBadPages(map[int]bool{0: true})
 	h.a.cfg.Reading = "strip"
-	h.read("第 2 话 · 已读")
+	h.read(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("第 2 话第 1 页失败", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	h.fake.SetBadPages(nil)

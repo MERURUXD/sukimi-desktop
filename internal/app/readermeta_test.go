@@ -58,7 +58,7 @@ func TestRememberedLayoutOpensPerManga(t *testing.T) {
 	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
 	h.a.cfg.Reading, h.a.cfg.ReaderGap = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	if r := h.a.reader; r.d.m.id != 2 || r.mode != "strip" || r.gap {
 		t.Fatalf("这部作品记着无缝长条，打开却是 %+v", r.layout)
@@ -69,7 +69,7 @@ func TestRememberedLayoutOpensPerManga(t *testing.T) {
 }
 
 func TestReaderChangeWritesOnlyThatField(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	act(func() { h.a.setDouble(true) })()
 	h.until("写进这部作品", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
 	if got := h.fake.MangaMeta(2); len(got) != 1 {
@@ -83,7 +83,7 @@ func TestReaderChangeWritesOnlyThatField(t *testing.T) {
 	h.settle()
 	act(h.a.closeDetail)()
 	h.settle()
-	h.openReader("虚构作品 3", "第 1 话 · 读到第 3 页")
+	h.openReader("虚构作品 3", zh.DetailChapterRowProgress("第 1 话", zh.DetailPageProgressUnknownTotal(3)))
 	h.until("别的作品", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 3 })
 	if h.a.reader.twoUp {
 		t.Error("别的作品该沿用默认的单页")
@@ -95,7 +95,7 @@ func TestRememberOffChangesDefaults(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.a.cfg.Reading, h.a.cfg.ReaderRemember = "rtl", "off"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setDouble(true) })()
 	h.until("双页", func() bool { return h.a.reader.twoUp })
@@ -114,7 +114,7 @@ func TestPerDeviceWritesDesktopKey(t *testing.T) {
 	h.fake.SetMangaMeta(2, "sukimi.reader.desktop.fit", "width")
 	h.a.cfg.Reading, h.a.cfg.ReaderPerDevice = "rtl", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	if h.a.reader.fit != "width" {
 		t.Errorf("电脑自己的键优先：%q", h.a.reader.fit)
@@ -132,7 +132,7 @@ func TestQuickChangesLandInOrder(t *testing.T) {
 	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setFit("width") })()
 	<-entered // 第一次写入卡在服务端
@@ -155,7 +155,7 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setMode("strip") })()
 	<-entered
@@ -172,7 +172,7 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 }
 
 func TestLayoutWriteFailureKeepsReading(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.fake.SetFailWrites(true)
 	act(func() { h.a.setDouble(true) })()
 	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, zh.ReaderLayoutSaveFailed("")) })
@@ -199,7 +199,7 @@ func TestLayoutReadFailureStillOpens(t *testing.T) {
 	h.url = srv.URL
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("照样打开", func() bool { return h.a.screen == screenReader })
 	if h.a.reader.mode != "ltr" {
 		t.Errorf("取不到时用默认：%q", h.a.reader.mode)
@@ -212,7 +212,7 @@ func TestSessionResetDropsQueuedLayout(t *testing.T) {
 	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setFit("width") })()
 	<-entered
@@ -304,7 +304,7 @@ func TestRememberOffMidReadKeepsDefaults(t *testing.T) {
 	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("按作品打开成长条", func() bool { return h.a.screen == screenReader && h.a.reader.mode == "strip" })
 	act(func() { h.a.setRemember(false) })()
 	if h.a.reader.mode != "rtl" {
@@ -323,7 +323,7 @@ func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
 	g := gateOps(t, h)
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
 	act(func() { h.a.setFit("width") })()
@@ -349,7 +349,7 @@ func TestQuitWaitsForLayoutWrite(t *testing.T) {
 	g := gateOps(t, h)
 	h.a.cfg.Reading = "rtl"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
 	act(func() { h.a.setFit("width") })()
@@ -370,7 +370,7 @@ func TestRememberShots(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
 	}
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderSettings())
 	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
 	r, _ := h.tt.Find(zh.ReaderDoublePage())
@@ -391,7 +391,7 @@ func TestLayoutLookupDoesNotHoldOpening(t *testing.T) {
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	g.arm("ReaderMangaMeta") // 一直不回
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if err := h.drainWithin("作品设置返回前打开阅读器", func() bool {
 		return h.a.screen == screenReader && len(h.a.reader.pages) > 0
 	}, time.Second); err != nil {

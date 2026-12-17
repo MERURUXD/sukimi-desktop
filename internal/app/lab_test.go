@@ -60,7 +60,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	// 验证调试检查器弹窗（popMorph）与无障碍开关
 	act(func() { lab.page = labControls })()
 	tt.Frame()
-	if err := tt.Click("调试"); err != nil {
+	if err := tt.Click(zh.LabInspector()); err != nil {
 		t.Fatalf("顶栏点击「调试」按钮失败：%v", err)
 	}
 	tt.Frame()
@@ -86,14 +86,14 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		lab.page = labOverlays
 	})()
 	tt.Frame()
-	if err := tt.Click("打开分类 Sheet"); err != nil {
+	if err := tt.Click(zh.LabOvOpenSheet()); err != nil {
 		t.Fatalf("点击「打开分类 Sheet」失败：%v", err)
 	}
 	tt.Frame()
 	if !lab.sheetOpen {
 		t.Fatal("点击后 sheetOpen 应为 true")
 	}
-	if err := tt.Click("完成"); err != nil {
+	if err := tt.Click(zh.CommonDone()); err != nil {
 		t.Fatalf("点击 Sheet 内「完成」失败：%v", err)
 	}
 	tt.Frame()
@@ -101,14 +101,14 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		t.Fatal("点击完成后 sheetOpen 应关闭")
 	}
 
-	if err := tt.Click("打开确认 Dialog"); err != nil {
+	if err := tt.Click(zh.LabOvOpenDialog()); err != nil {
 		t.Fatalf("点击「打开确认 Dialog」失败：%v", err)
 	}
 	tt.Frame()
 	if !lab.dialogOpen {
 		t.Fatal("点击后 dialogOpen 应为 true")
 	}
-	if err := tt.Click("确定"); err != nil {
+	if err := tt.Click(zh.LabOvConfirm()); err != nil {
 		t.Fatalf("点击 Dialog 内「确定」失败：%v", err)
 	}
 	tt.Frame()
@@ -122,7 +122,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		lab.forceCompact = true
 	})()
 	tt.Frame()
-	if err := tt.Click("重置"); err != nil {
+	if err := tt.Click(zh.LabReset()); err != nil {
 		t.Fatalf("点击侧栏底部「重置」失败：%v", err)
 	}
 	tt.Frame()
@@ -789,7 +789,7 @@ func TestComponentLabIcons(t *testing.T) {
 	if !lab.iconGridGuide {
 		t.Fatal("点击 24 网格参考线后 iconGridGuide 应为 true")
 	}
-	if err := tt.Click("设置 settings"); err != nil {
+	if err := tt.Click(zh.LabIconNameSettings() + " settings"); err != nil {
 		t.Fatalf("点击设置图标瓷砖失败：%v", err)
 	}
 	tt.Frame()

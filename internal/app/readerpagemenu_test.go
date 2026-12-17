@@ -18,7 +18,7 @@ func pagedReader(t *testing.T, double bool) *harness {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", double, "off"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	counter := "1 / 5"
 	if double {
 		counter = "1-2 / 5"
@@ -189,7 +189,7 @@ func TestReaderPageMenuStripMargin(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading = "strip"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	act(func() { r.stripWidth = 50 })()

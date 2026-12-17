@@ -129,7 +129,7 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 }
 
 func TestReaderMotionOffWithReducedMotion(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if h.a.motion != nil {
 		t.Error("减少动画时进阅读器不该有过渡")
 	}

@@ -29,7 +29,7 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	}
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	// 载完的标志：范围里的页都有原图、位图范围里的页都有位图
@@ -86,7 +86,7 @@ func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	}
 	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMax
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	loading := func() (n int) {

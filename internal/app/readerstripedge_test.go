@@ -18,7 +18,7 @@ func stripEdgeHarness(t *testing.T, autoNext bool) *harness {
 		h.a.cfg.ReaderAutoNext = "off"
 	}
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
 	return h
 }
@@ -37,7 +37,7 @@ func (h *harness) stripToEnd() {
 
 // 两话之间是一条分隔：看到了上一话的末页就说已读完、接着是哪一话；分隔画在末页那一行里，行号仍是页号。
 func TestStripSeparatorBetweenChapters(t *testing.T) {
-	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("接上第 2 话", func() bool { return len(r.pages) >= 6 })
 	r.list.ScrollTo(2, style.Start)

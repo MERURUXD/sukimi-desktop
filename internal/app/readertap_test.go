@@ -22,7 +22,7 @@ func holdClicks(h *harness) (fire func()) {
 }
 
 func TestDoubleClickZoomsWithoutTurning(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
 	fire := holdClicks(h)
@@ -55,7 +55,7 @@ func TestDoubleClickZoomsWithoutTurning(t *testing.T) {
 }
 
 func TestSingleClickWaitsForDoubleClick(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	fire := holdClicks(h)
 	for want := 1; want <= 2; want++ {
@@ -73,7 +73,7 @@ func TestSingleClickWaitsForDoubleClick(t *testing.T) {
 }
 
 func TestPendingClickDropped(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	fire := holdClicks(h)
 	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
@@ -105,7 +105,7 @@ func TestRetryClickDoesNotTurn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	fire := holdClicks(h)
 	h.fake.SetBadPages(nil)
@@ -119,7 +119,7 @@ func TestRetryClickDoesNotTurn(t *testing.T) {
 
 // 适应宽度时页面高过窗口，按下会进入拖动，单击两侧仍要能翻页。
 func TestClickTurnsWhenPageOverflows(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
 	act(func() { h.a.setFit("width") })()
@@ -136,7 +136,7 @@ func TestClickTurnsWhenPageOverflows(t *testing.T) {
 }
 
 func TestDoubleClickZoomGlides(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})

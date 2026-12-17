@@ -57,7 +57,7 @@ func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 	h.click(zh.TrackingScore("8"))
 	h.until("打分", func() bool {
 		r := h.a.mangaTracking(1).records
-		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText("8 · 力荐")
+		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText("8 · "+zh.TrackingRatingWord(8))
 	})
 }
 
@@ -85,7 +85,7 @@ func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
 	h.fake.SetTrackSearch(2, "虚构作品 1", []apitest.TrackSearch{{ID: 21, RemoteID: "21", Title: "Kakuu Sakuhin", TotalChapters: 3}})
 	h.click(zh.TrackingOpenAll(zh.TrackingAlsoOn("AniList、MyAnimeList")))
 	h.until("全部追踪", func() bool { return h.tt.HasText(zh.TrackingExpired()) })
-	h.click("AniList：未绑定")
+	h.click(zh.SettingsTrackingStatus("AniList", zh.TrackingNotLinked()))
 	h.until("搜索", func() bool { return h.tt.HasText(zh.TrackingSearchIn("AniList")) && h.tt.HasText("Kakuu Sakuhin") })
 	h.click(zh.TrackingLink())
 	h.until("绑定 AniList", func() bool {

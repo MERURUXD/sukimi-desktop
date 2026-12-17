@@ -417,7 +417,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	t.Cleanup(func() {
 		applyGlassConfig(&config{})
 	})
-	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
@@ -457,7 +457,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	}
 
 	settledCh := shaderStepClipped(t, h.tt, 400*time.Millisecond, chBtn)
-	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · 已读") {
+	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · "+zh.ReaderStatusRead()) {
 		t.Fatalf("换话菜单未停稳打开：settled=%v", r.chMotion.lastFrame.Settled)
 	}
 	if !hasDarkIcon(settledCh, chBtn) {
@@ -741,7 +741,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	shotAt(h, time.Second, "interrupt-settled.png")
 
 	// 3. 阅读器外部触发器 settings 关键帧
-	hr := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	hr := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setGlassStyle(glassRegular)
 	setPrefs(hr.tt, ui.Preferences{TextScale: 1})
 	hr.tt.MoveTo(ui.Point{X: 600, Y: 300})
@@ -841,7 +841,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 
 func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})
@@ -924,7 +924,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 
 func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.SetDark(false)
 	h.tt.MoveTo(ui.Point{X: 600, Y: 300})

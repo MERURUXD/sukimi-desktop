@@ -79,7 +79,9 @@ func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.down.Store(true)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("报错", func() bool { return !h.a.offlineQueued(id) && h.shownText("未能存到本机") != "" })
+	h.until("报错", func() bool {
+		return !h.a.offlineQueued(id) && h.shownText(zh.OfflineSaveFailed("虚构作品 2", "第 3 话", "")) != ""
+	})
 	if h.a.offlineHas(id) {
 		t.Fatal("没存完整的不该算本机有")
 	}
@@ -175,7 +177,7 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 		t.Fatalf("书架上只该有存过的那一部：%q", h.tt.Texts())
 	}
 	h.click("虚构作品 2")
-	h.until("本机章节", func() bool { return h.tt.HasText(zh.OfflineLocalChapters() + "分组") })
+	h.until("本机章节", func() bool { return h.tt.HasText(zh.CommonSectionGroup(zh.OfflineLocalChapters())) })
 	if h.tt.HasText("第 1 话") {
 		t.Errorf("没存的话不该列出来：%q", h.tt.Texts())
 	}
@@ -220,7 +222,7 @@ func TestUnreachableServerWithNothingSavedStaysOnConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "self")
 	h.down.Store(true)
 	h.a.start()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthConnectFailed("")) })
 	if h.a.screen != screenConnect {
 		t.Fatalf("本机什么都没存，不该进离线书架")
 	}
@@ -232,7 +234,7 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	h.a.signOut()
 	h.down.Store(true)
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthConnectFailed("")) })
 	if h.a.screen == screenOffline {
 		t.Fatal("退出登录后连不上也不该给看本机存的")
 	}
@@ -267,8 +269,8 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 	h, third := offlineHarness(t, func(h *harness) { h.fake.Pages = 12 })
 	first := apitest.ChapterID(2, 1)
-	h.saveToThisComputer("第 1 话 · 已读", first)
-	h.click("第 1 话 · 已读")
+	h.saveToThisComputer(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()), first)
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 12") })
 	r := h.a.reader
 	h.until("第一页", func() bool { return r.pages[0].image != nil })
@@ -322,7 +324,7 @@ func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 	h.openSettings(zh.SettingsTabStorage())
 	h.click(zh.SettingsOfflineReading())
-	h.until("离线阅读", func() bool { return h.tt.HasText(zh.SettingsOfflineReading() + "分组") })
+	h.until("离线阅读", func() bool { return h.tt.HasText(zh.CommonSectionGroup(zh.SettingsOfflineReading())) })
 	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText(zh.SettingsOfflineStored(1, zh.OfflineSizeUnderMB())) {
 		t.Errorf("没显示保存位置或占用：%q", h.tt.Texts())
 	}

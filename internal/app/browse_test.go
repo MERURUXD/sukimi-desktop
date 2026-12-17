@@ -445,10 +445,10 @@ func TestBrowseSourceHidesRedundantExtName(t *testing.T) {
 	})
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Frame()
-	if h.tt.HasText(zh.BrowseSourceSubtitle("日文", "SameName")) {
+	if h.tt.HasText(zh.BrowseSourceSubtitle(zh.BrowseLanguageJapanese(), "SameName")) {
 		t.Errorf("redundant extension name should be omitted from source subtitle: %v", h.tt.Texts())
 	}
-	if !h.tt.HasText("日文") {
+	if !h.tt.HasText(zh.BrowseLanguageJapanese()) {
 		t.Errorf("expected language subtitle 日文: %v", h.tt.Texts())
 	}
 }

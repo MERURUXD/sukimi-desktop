@@ -54,7 +54,7 @@ func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
 }
 
 func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	onMac(h)
 	clearOfLights(t, h, zh.ReaderBack())
 	if h.tt.HasText(zh.ChromeClose()) {

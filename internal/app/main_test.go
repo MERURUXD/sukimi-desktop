@@ -467,11 +467,15 @@ func (h *harness) shownText(sub string) string {
 // failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
 // 先 touch：下载失败写在普通字段上，只出帧不会跑 downloadFeedback。
 func (h *harness) failures() int {
+	return h.failuresIn(zh)
+}
+
+func (h *harness) failuresIn(m locales.Messages) int {
 	touch()
 	h.tt.Frame()
 	n := 0
 	for _, s := range h.tt.Texts() {
-		if s == zh.LibraryCloseNotice() {
+		if s == m.LibraryCloseNotice() {
 			n++
 		}
 	}
@@ -540,10 +544,10 @@ func (h *harness) openSettings(tab string) {
 	h.click(zh.NavSettings())
 	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
 	// 已经在这一栏时，先找到的同名文字是页面大标题，压在拖动条下面点不到，不用再点
-	if currentSettingsTab(h.a.settingsTab).label(locales.In("")) != tab {
+	if currentSettingsTab(h.a.settingsTab).label(zh) != tab {
 		h.click(tab)
 	}
-	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label(locales.In("")) == tab })
+	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label(zh) == tab })
 }
 
 func (h *harness) openReader(title, row string) {
@@ -657,7 +661,7 @@ func TestReaderPaging(t *testing.T) {
 	h.fake.Pages = 8
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 8") })
 	if !h.tt.HasText("虚构作品 2 · 第 1 话") {
 		t.Errorf("没有打开第 1 话：%q", h.tt.Texts())
@@ -713,7 +717,7 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = 0
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("提示", func() bool { return h.tt.HasText(zh.ReaderNoPages()) })
 	if h.a.screen != screenMain {
 		t.Error("没有页面也进了阅读器")
@@ -723,7 +727,7 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 func TestReaderBarHidesWhenIdle(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText(zh.ReaderBack()) {
@@ -755,7 +759,7 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	if !h.tt.HasText(zh.ReaderImageDecodeFailed("text/plain; charset=utf-8", 15, "")) && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
 		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
@@ -847,7 +851,7 @@ func TestSignOutNeedsConfirm(t *testing.T) {
 func TestReaderReturnsToSection(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.click(zh.ReaderBack())
 	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
@@ -866,7 +870,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 	h.fake.Chapters = 3
 	h.connect()
 	// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页，第 3 话没读
-	h.openReader("虚构作品 1", "继续阅读 · 第 2 话")
+	h.openReader("虚构作品 1", zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	h.until("从第 3 页接着看", func() bool { return h.a.screen == screenReader && h.tt.HasText("3 / 5") })
 	if !h.tt.HasText("虚构作品 1 · 第 2 话") {
 		t.Errorf("打开的不是第 2 话：%q", h.tt.Texts())
@@ -991,7 +995,9 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.visible) == 12 })
 	// 假书库：编号 %3 是分类（0 没分类归默认），%4 是未读数
-	for _, tab := range []string{zh.LibraryAllTab(12), "默认 4", "在追 4", "完结 4"} {
+	following := zh.LibraryCategoryTab(4, "在追")
+	completed := zh.LibraryCategoryTab(4, "完结")
+	for _, tab := range []string{zh.LibraryAllTab(12), zh.LibraryCategoryTab(4, zh.LibraryDefaultCategory()), following, completed} {
 		if !h.tt.HasText(tab) {
 			t.Errorf("没有分类 %q；界面文字 %q", tab, h.tt.Texts())
 		}
@@ -999,7 +1005,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	if !h.tt.HasText(zh.LibraryUnreadChapters(3)) {
 		t.Error("书名下面没有显示未读数")
 	}
-	h.click("在追 4")
+	h.click(following)
 	h.until("在追", func() bool { return len(h.a.visible) == 4 })
 	for _, m := range h.a.visible {
 		if m.id%3 != 1 {
@@ -1014,11 +1020,11 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.until("没结果", func() bool { return h.tt.HasText(zh.LibraryNoMatch()) })
 	// 没结果时切分类会把列表滚回顶，不能因为上一帧是空的就崩
 	h.search("虚构")
-	h.click("在追 4")
+	h.click(following)
 	h.until("切到在追", func() bool { return len(h.a.visible) == 4 })
 	h.search("没有这部")
 	h.until("又没结果", func() bool { return len(h.a.visible) == 0 })
-	h.click("完结 4")
+	h.click(completed)
 	h.until("没结果时切分类", func() bool { return h.a.shelf.category == 2 })
 }
 

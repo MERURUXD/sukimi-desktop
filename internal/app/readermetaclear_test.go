@@ -77,7 +77,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	clickRowButton(h, zh.ReaderClear())
 	clickRowButton(h, zh.ReaderClearAll())
-	h.until("报错", func() bool { return h.tt.HasText("清除失败：") })
+	h.until("报错", func() bool { return h.tt.HasText(zh.ReaderMetaClearFailed("")) })
 	h.fake.SetFailWrites(false)
 	clickRowButton(h, zh.ReaderClearAgain())
 	h.until("重新确认", func() bool { return h.tt.HasText(zh.ReaderClearAll()) })
@@ -89,7 +89,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 }
 
 func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.layoutIndex = &layoutIndex{loaded: true}
 	act(func() { h.a.setFit("width") })()
 	if h.a.layoutIndex != nil {
@@ -114,7 +114,7 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	g := gateOps(t, h)
 	act(func() { h.a.cfg.Reading = "rtl" })()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	g.arm("SetReaderMeta")
 	act(func() { h.a.setFit("width") })()
@@ -143,7 +143,7 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	g.wait(t, "ClearReaderMeta")
 	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setFit("width") })()
 	if w := h.a.metaWrites; len(w.flying[2]) != 0 || len(w.queued[2]) == 0 {
@@ -205,7 +205,7 @@ func TestLayoutCountRetryNeverClears(t *testing.T) {
 	failCount.Store(true)
 	h.openSettings(zh.SettingsTabGeneral())
 	h.openSettings(zh.SettingsTabRead())
-	h.until("没数出来", func() bool { return h.tt.HasText("无法统计：") })
+	h.until("没数出来", func() bool { return h.tt.HasText(zh.ReaderMetaCountFailed("")) })
 	failCount.Store(false)
 	clickRowButton(h, zh.ReaderRetry())
 	h.until("重数", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
@@ -231,7 +231,7 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
 	g.arm("ChapterPages")
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	g.wait(t, "ChapterPages") // 元数据已按清除前查回：还是 webtoon
 	g.release("ClearReaderMeta")
 	h.until("清完", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })

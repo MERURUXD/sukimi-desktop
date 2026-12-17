@@ -85,7 +85,7 @@ func TestChapterMenuSearch(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 30, 2
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 30 话 · 未读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowUnread("第 30 话"))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Advance(time.Second)
 	h.click(zh.ReaderChapters())

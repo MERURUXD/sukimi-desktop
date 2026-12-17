@@ -17,7 +17,7 @@ func crossHarness(t *testing.T) *harness {
 	h.fake.Chapters, h.fake.Pages = 3, crossPages
 	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMin
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
 	return h
 }
@@ -38,7 +38,7 @@ func (h *harness) pageDown(n int) {
 
 // 读完末页翻进下一话：胶囊说上一话已读完、进了哪一话，停一会儿自己收起；往回翻进上一话只说回到哪一话。
 func TestCrossFinishedThenBack(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
@@ -88,7 +88,7 @@ func unreadHarness(t *testing.T, mode string) *harness {
 
 // 胶囊不挡翻页：从胶囊上开始的触控板横滑照样翻页。只有胶囊上的按钮接输入。
 func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
 	h.until("进第 2 话，胶囊说第 1 话已读完", func() bool {
 		return h.reading("第 2 话", 1) && h.tt.HasText(zh.ReaderCrossFinished("第 1 话"))
@@ -105,7 +105,7 @@ func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 
 // 胶囊停够收起后就没了：换主题、减少动画让胶囊重建时，收起了的不再冒出来。
 func TestCrossExpiredStaysGone(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
 	h.until("进第 2 话", func() bool { return h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) })
 	h.tt.Advance(crossStay + time.Second)
@@ -120,7 +120,7 @@ func TestCrossExpiredStaysGone(t *testing.T) {
 
 // 用「下一话」跳过去：没看完上一话，只写新话名。
 func TestCrossJumpDoesNotSayFinished(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderNextChapter())
 	h.until("跳到第 2 话", func() bool { return h.reading("第 2 话", 1) })
 	if r := h.a.reader; r.cross.kind != crossJump || h.tt.HasText(zh.ReaderCrossFinished("第 1 话")) {
@@ -130,7 +130,7 @@ func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 
 // 连续跨话：还是那一颗胶囊，换字并重新计时。
 func TestCrossRapidReplaces(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
@@ -153,7 +153,7 @@ func TestCrossRapidReplaces(t *testing.T) {
 func TestCrossHeldContinues(t *testing.T) {
 	for _, how := range []string{"button", "turn"} {
 		t.Run(how, func(t *testing.T) {
-			h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+			h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 			h.a.cfg.ReaderAutoNext = "off"
 			for range 3 {
 				h.tt.Key(0, ui.KeyPageDown)
@@ -193,7 +193,7 @@ func TestCrossHeldAfterGlanceNotFinished(t *testing.T) {
 
 // 停下等人的胶囊说的是翻过末页时那一屏：不翻页、用底栏的分段跳到别的页也收起，不留在别的页上。
 func TestCrossHeldClearsOnJump(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.cfg.ReaderAutoNext = "off"
 	h.pageDown(3)
 	h.until("停在末页，给继续读", func() bool { return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
@@ -345,7 +345,7 @@ func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
 		{"both", "第 1 话" + long, "第 2 话" + long},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+			h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 			h.a.cfg.ReaderAutoNext = "off"
 			d := h.a.reader.d
 			act(func() {

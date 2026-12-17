@@ -164,24 +164,24 @@ func TestTypographyVisual(t *testing.T) {
 	h := updatesHarness(t, 4)
 	saveShot(t, h, "typography-updates.png")
 
-	h.click("历史")
+	h.click(zh.NavHistory())
 	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading })
 	saveShot(t, h, "typography-history.png")
 
-	h.click("下载")
+	h.click(zh.NavDownloads())
 	h.until("下载队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	saveShot(t, h, "typography-downloads.png")
 
-	h.click("浏览")
+	h.click(zh.NavBrowse())
 	h.until("图源列表", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	saveShot(t, h, "typography-browse.png")
 
-	h.click("书库")
+	h.click(zh.NavLibrary())
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	saveShot(t, h, "typography-detail.png")
 
-	h.openSettings("通用")
+	h.openSettings(zh.SettingsTabGeneral())
 	saveShot(t, h, "typography-settings.png")
 }

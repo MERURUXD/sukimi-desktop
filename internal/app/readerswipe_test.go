@@ -51,7 +51,7 @@ func (h *harness) momentum(dx, dy float32, n int) bool {
 
 func swipeReader(t *testing.T, mode string) (*harness, *reader) {
 	t.Helper()
-	h := readerHarness(t, mode, 2, "第 1 话 · 已读")
+	h := readerHarness(t, mode, 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画
 	r := h.a.reader
 	h.until("前两页的图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
@@ -472,7 +472,7 @@ func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
 
 // 关了自动进下一话时往回翻进已接上的上一话：过渡中离开的那一屏照样留着，不因规则不让翻回去就消失。
 func TestBackwardChapterTurnKeepsOutgoingScreen(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	r := h.a.reader
 	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })

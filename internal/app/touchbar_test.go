@@ -46,7 +46,7 @@ func touchBarHarness(t *testing.T, mode string) (*harness, *fakeTouchBar) {
 		return show, sub
 	}
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.until("控制台挂上并收到这一话", func() bool { return f.on() && len(f.shown) > 0 && f.last().Total == 3 })
 	return h, f
@@ -131,7 +131,7 @@ func TestTouchBarSuspendsForChapterSearch(t *testing.T) {
 }
 
 func TestTouchBarSettingOnlyWithTouchBar(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.post(act(func() { h.a.reader.pop, h.a.readerTab = popSettings, 2 }))
 	m := locales.In("")
 	h.until("操作栏", func() bool { return h.tt.HasText(m.ReaderKeepAwake()) })

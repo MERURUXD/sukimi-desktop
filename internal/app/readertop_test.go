@@ -9,7 +9,7 @@ import (
 // 顶栏放不全标题时，切阅读方式和翻页方向的按钮收进「阅读设置」，在面板里照样能切；放得下时回到顶栏。
 func TestReaderTopCollapsesModeButtonsWhenNarrow(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	showBar := func() {
 		h.tt.MoveTo(ui.Point{X: 400, Y: 300})

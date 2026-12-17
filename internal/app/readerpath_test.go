@@ -13,7 +13,7 @@ import (
 // 首页往回接上前一话、第一话与最后一话两头停住、从换话菜单跳过去后接着往后读。
 // 读的途中详情换上了新的章节列表、下标挪了，也照章节 ID 认这一话和它的前后。
 func TestReaderPathFollowsSourceOrder(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	r := h.a.reader
 	ch := func(k int) int { return apitest.ChapterID(2, k) }
 	path := func() []int {

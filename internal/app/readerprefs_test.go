@@ -55,7 +55,7 @@ func TestReaderPrefsDefaults(t *testing.T) {
 }
 
 func TestFitWidthScrollsBeforeTurning(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
 	h.tt.Key(0, ui.KeyZ)
 	h.tt.Frame()
@@ -87,7 +87,7 @@ func TestAutoNextOffStopsAtChapterEnd(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.a.cfg.Reading, h.a.cfg.ReaderAutoNext = "ltr", "off"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
@@ -107,7 +107,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.a.cfg.Reading, h.a.cfg.ReaderAutoNext = "strip", "off"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.settle()
 	h.settle()
@@ -126,7 +126,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 
 func TestTapZonesTopBottomAndOff(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	fire := holdClicks(h)
 	act(func() { h.a.setTapZones("tb") })()
 	h.tt.Frame()
@@ -147,14 +147,14 @@ func TestTapZonesTopBottomAndOff(t *testing.T) {
 }
 
 func TestStripTapTurnsPage(t *testing.T) {
-	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.settle()
 	h.tt.ClickAt(ui.Point{X: 500, Y: 560})
 	h.until("点下面跳到下一页", func() bool { return h.a.reader.index == 1 })
 }
 
 func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
-	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.Key(0, ui.KeyD)
 	h.until("D 换方向", func() bool { return h.a.reader.mode == "ltr" })
 	h.tt.Key(0, ui.KeyM)
@@ -187,7 +187,7 @@ func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 }
 
 func TestPreloadStepperSaves(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabControls())
 	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadPages()) })
@@ -199,7 +199,7 @@ func TestPreloadStepperSaves(t *testing.T) {
 }
 
 func TestBackgroundChoiceColorsReader(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
 	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
@@ -224,7 +224,7 @@ func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
 	h.a.shell.setFullScreen = func(v bool) { full = v }
 	h.a.shell.fullScreen = func() bool { return full }
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	if awake != 1 {
 		t.Fatalf("进阅读器没常亮：%d", awake)
@@ -255,7 +255,7 @@ func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
 }
 
 func TestSavePageWritesOriginalBytes(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	dir := t.TempDir()
 	var asked mygo.SaveDialogOptions
 	h.a.shell.saveCover = func(o mygo.SaveDialogOptions) (string, error) {
@@ -279,7 +279,7 @@ func TestSavePageWritesOriginalBytes(t *testing.T) {
 }
 
 func TestReloadChapterKeepsPage(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.Key(0, ui.KeyRight)
 	h.until("第 2 页", func() bool { return h.at("第 1 话", "2 / 3") })
 	h.until("这页载入", func() bool { return h.a.reader.pages[1].image != nil })
@@ -300,7 +300,7 @@ func TestWidePageScrollsSideways(t *testing.T) {
 	h.fake.PageWidth, h.fake.PageHeight = 180, 90
 	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height" })()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.tt.Frame()
 	r := h.a.reader
@@ -343,7 +343,7 @@ func TestReadSettingsPicksSave(t *testing.T) {
 }
 
 func TestAutoNextOffTrimsAppendedChapterInStrip(t *testing.T) {
-	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("长条接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
 	act(func() { h.a.setAutoNext(false) })()
 	h.tt.Frame()
@@ -361,7 +361,7 @@ func TestExpiredSessionReleasesReaderState(t *testing.T) {
 	h.a.shell.setFullScreen = func(v bool) { full = v }
 	h.a.shell.fullScreen = func() bool { return full }
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.a.toggleFullScreen()
 	h.a.expired(h.a.gql())
@@ -405,7 +405,7 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 }
 
 func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderSettings())
 	fit := zh.SettingsPickerAria(zh.SettingsReaderFit(), zh.ReaderFitScreen())
 	h.until("设置面板", func() bool { return h.tt.HasText(fit) })

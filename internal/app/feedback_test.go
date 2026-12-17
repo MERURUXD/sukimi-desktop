@@ -64,7 +64,7 @@ func TestSayIsNotFailure(t *testing.T) {
 func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
 	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
 	if h.a.reader.bookmarkError == "" || h.failures() != 0 {
@@ -110,7 +110,7 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	if h.shownText(progress) == "" {
 		t.Fatal("没有显示进度")
 	}
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.a.downloads.command, h.a.downloads.notice = nil, zh.DownloadsSelectedAlreadyDownloaded()
 	if h.shownText(progress) != "" || h.shownText(zh.DownloadsSelectedAlreadyDownloaded()) == "" {
@@ -122,7 +122,7 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
 	act(func() { h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable()) })()

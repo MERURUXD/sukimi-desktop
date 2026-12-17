@@ -277,7 +277,7 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
@@ -329,7 +329,7 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
@@ -381,7 +381,7 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 		return c.PutImage(key, img)
 	})
 	cacheRoot, otherRoot := t.TempDir(), t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
@@ -583,7 +583,7 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	t.Cleanup(doResume)
 	h.a.cacheRoot = cacheRoot
@@ -632,7 +632,7 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	cacheDir := t.TempDir()
 	h.useCacheRoot(cacheDir)
 
@@ -758,7 +758,7 @@ func TestUpscaleTargetPxHLayouts(t *testing.T) {
 }
 
 func TestUpscaleReevaluatesOnZoom(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(t.TempDir())
 
 	runner := &stubUpscaleRunner{out: solidImage(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
@@ -796,7 +796,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 }
 
 func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(t.TempDir())
 
 	upscaled := solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
@@ -842,7 +842,7 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
 	// 临时目录先于测试台登记：收尾后登记先跑，停掉调度器、等它把在途的存页做完，才删目录
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	h.a.cfg.UpscaleCacheLimitMB = 1
@@ -898,7 +898,7 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 		return slices.Clone(trimmed)
 	}
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
@@ -945,7 +945,7 @@ func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 		return err
 	})
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
@@ -959,7 +959,7 @@ func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 	h.a.clearUpscaleCache()
 	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
 	h.a.setEnhance(enhanceAuto)
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("新打开的阅读器出了超分页", func() bool {
 		r := h.a.reader
 		return r != nil && len(r.pages) > 0 && r.pages[0].upscaled != nil && r.pages[0].upscaleErr == nil
@@ -1166,7 +1166,7 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 }
 
 func TestUpscaleCoreMLReaderModel(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	h.click(zh.ReaderSettings())
@@ -1258,7 +1258,7 @@ func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, item
 }
 
 func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: solidImage(32, 48, color.RGBA{A: 255})}
@@ -1922,7 +1922,7 @@ func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 
 // 卸载进行中阅读器不派新推理：否则新拉起的执行器会占住正要删除的插件文件。
 func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
@@ -1950,7 +1950,7 @@ func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
 
 // 超分输出与裁边、滤镜无关：推理途中改了观感，在途那页照常跑完，按新设置处理后显示，不取消重跑。
 func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 4), output: solidImage(32, 48, color.RGBA{R: 200, G: 40, B: 40, A: 255})}

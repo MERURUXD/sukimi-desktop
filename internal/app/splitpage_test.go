@@ -76,7 +76,7 @@ func TestSplitWidePageFollowsReadingOrder(t *testing.T) {
 			wideAt(t, h, 1)
 			h.a.cfg.Reading, h.a.cfg.ReaderSplit = dir, true
 			h.connect()
-			h.openReader("虚构作品 2", "第 1 话 · 已读")
+			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 			h.until("阅读器", func() bool { return h.a.screen == screenReader })
 			h.until("宽页载入", func() bool { return h.a.reader.pages[1].image != nil })
 			first, second := splitRight, splitLeft // 右到左先读右半
@@ -153,7 +153,7 @@ func TestSplitStripStacksHalves(t *testing.T) {
 	wideAt(t, h, 0)
 	h.a.cfg.Reading, h.a.cfg.PagedDir, h.a.cfg.ReaderSplit, h.a.cfg.ReaderGap = "strip", "ltr", true, true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.tt.Frame()
 	a, ok1 := h.tt.Find(zh.ReaderPageFirstHalf(1))
@@ -172,7 +172,7 @@ func TestSplitHalfFollowsChapterSwitch(t *testing.T) {
 	wideAt(t, h, 0, 2)
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("首页前半", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(1)); return ok })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("首页后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(1)); return ok })
@@ -210,7 +210,7 @@ func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
 	}()
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.a.show(2)
 	h.tt.Key(0, ui.KeyPageUp)
@@ -226,7 +226,7 @@ func TestSplitStripRowKeepsHeightWhenReleased(t *testing.T) {
 	wideAt(t, h, 0)
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderGap = "strip", true, true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("载入", func() bool {
 		r := h.a.reader
 		return h.a.screen == screenReader && r.pages[0].image != nil && r.pages[1].image != nil
@@ -252,7 +252,7 @@ func TestSplitShots(t *testing.T) {
 	wideAt(t, h, 1)
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "rtl", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
 	h.tt.Key(0, ui.KeyPageDown)
 	saveShot(t, h, "split-paged.png")

@@ -194,7 +194,7 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "rtl", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.until("首页单独", func() bool { return h.tt.HasText("1 / 5") })
 	h.tt.Key(0, ui.KeyPageDown)
@@ -219,7 +219,7 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 }
 
 func TestFilterChangeReprocessesWithoutRefetch(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("窗口里的页都载完", func() bool {
 		r := h.a.reader
 		lo, hi := r.window()
@@ -260,7 +260,7 @@ func TestFilterChangeKeepsInFlightDownload(t *testing.T) {
 	}
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页在下载", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].loading })
 	h.a.setFilters(100, 0, true, false)
 	close(gate)
@@ -315,7 +315,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	h.fake.PageImage = func(int, int) []byte { return margins }
 	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width" })()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.tt.Frame()
 	r := h.a.reader
@@ -350,7 +350,7 @@ func TestDoublePageCropUsesSharedHeight(t *testing.T) {
 		h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = true, "off"
 	})()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("两页先载入", func() bool {
 		r := h.a.reader
 		return h.a.screen == screenReader && len(r.pages) >= 2 &&
@@ -427,7 +427,7 @@ func TestDoublePageCropSettlesAfterAsyncPage(t *testing.T) {
 		h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset, h.a.cfg.ReaderCrop = true, "off", true
 	})()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页与第二页占位", func() bool {
 		r := h.a.reader
 		return h.a.screen == screenReader && len(r.pages) >= 2 &&
@@ -529,7 +529,7 @@ func TestDoublePinClearedOnChapterSwitch(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 2-3 页", func() bool { return h.tt.HasText("2-3 / 5") })
@@ -577,7 +577,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 5") })

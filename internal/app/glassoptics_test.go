@@ -227,7 +227,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	tt.Frame()
 
 	// 切换到「液态玻璃光学」页面，验证全局实验态自动激活
-	if err := tt.Click("液态玻璃光学"); err != nil {
+	if err := tt.Click(zh.LabNavOptics()); err != nil {
 		t.Fatalf("点击液态玻璃光学导航失败：%v", err)
 	}
 	tt.Frame()
@@ -274,7 +274,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	tt.Frame()
 
 	// 离开光学实验页时应清掉全局覆写，不污染其他页面
-	if err := tt.Click("设计基础"); err != nil {
+	if err := tt.Click(zh.LabNavFoundations()); err != nil {
 		t.Fatalf("切回设计基础失败：%v", err)
 	}
 	tt.Frame()

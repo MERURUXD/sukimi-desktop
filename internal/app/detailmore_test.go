@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 
 	"github.com/egoist/mygo/ui"
@@ -327,15 +328,16 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 
 	// 长文案按文字量宽，不被固定宽度截掉
 	h.tt.SetLocale("en")
+	en := locales.In("en")
 	h.tt.Advance(time.Second)
-	h.click("More actions")
+	h.click(en.DetailMoreActions())
 	h.tt.Advance(time.Second)
 	save("opened-en")
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 	h.tt.SetDark(true)
 	h.tt.Advance(time.Second)
-	h.click("More actions")
+	h.click(en.DetailMoreActions())
 	h.tt.Advance(96 * time.Millisecond)
 	save("dark-96ms")
 	h.tt.Advance(time.Second)

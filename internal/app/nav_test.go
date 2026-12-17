@@ -210,8 +210,9 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.until("吸顶", h.a.shelfStuck)
 	h.click(zh.LibraryCategories())
-	h.until("分类菜单", func() bool { return h.tt.HasText("在追 10") })
-	h.click("在追 10")
+	following := zh.LibraryCategoryTab(10, "在追")
+	h.until("分类菜单", func() bool { return h.tt.HasText(following) })
+	h.click(following)
 	h.tt.Advance(time.Second)
 	if h.a.shelf.category != 1 || h.a.shelfStuck() {
 		t.Fatalf("从浮岛切分类后 category=%d stuck=%v，应切到 1 并回顶", h.a.shelf.category, h.a.shelfStuck())

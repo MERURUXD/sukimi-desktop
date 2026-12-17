@@ -69,7 +69,7 @@ func TestPagedImageFollowsUpscaleAndEnhance(t *testing.T) {
 	h.fake.PageImage = func(int, int) []byte { return img }
 	h.a.cfg.Reading, h.a.cfg.ReaderEnhance = "ltr", enhanceAI
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.settle()
 	if got := shownColor(t, h, zh.ReaderPage(1)); !halfColorIs(got, retainedOrig) {
@@ -85,7 +85,7 @@ func TestSplitHalfFollowsUpscaleAndEnhance(t *testing.T) {
 	wideAt(t, h, 1)
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderEnhance = "ltr", true, enhanceAI
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 2 页前半", func() bool { return h.tt.HasText("2 / 3") })
