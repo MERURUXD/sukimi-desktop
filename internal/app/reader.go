@@ -152,7 +152,7 @@ type reader struct {
 	bookmarkError string
 	unsaved       unsavedProgress
 	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
-	// （trackProgress），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
+	// （trackProgress、stripEnds），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
 	// （往后翻、长条末尾块的「继续读」），离开了末尾就作废（stillPushed）
 	cross    crossing
 	crossSeq uint64
@@ -2041,10 +2041,18 @@ func (a *app) stripView() {
 	}
 	// 首尾可见页驱动当前页、末页已读、预载和续话。条漫单页可能跨越多屏，所以 last 变了也要同步。
 	sync := func() {
-		if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
+		first, last := r.list.Visible()
+		if last < first || first < 0 {
+			return
+		}
+		if first != r.index || last != r.lastVisible {
 			r.index, r.lastVisible = first, last
 			// 可见页也会随图载完、行高变了而变：滚动和按键各自记操作，这里不算
 			a.readerSettled()
+			touch()
+		}
+		// 可见的行没变也可能刚露出一话的底：滚到了底、图载完排定了行高
+		if a.stripEnds() {
 			touch()
 		}
 	}

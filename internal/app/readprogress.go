@@ -323,11 +323,43 @@ func (r *reader) atEnd() bool {
 			}
 		}
 	}
+	// 长条是这一话的末页在可见范围里：可见的最后一行是它，或下面已露出后面的一话
 	if r.mode == "strip" && r.lastVisible < len(r.pages) {
 		q := r.pages[r.lastVisible]
-		return q.step == p.step && q.num == q.total-1
+		return q.step > p.step || q.step == p.step && q.num == q.total-1
 	}
 	return false
+}
+
+// stripEnds 记长条里最上面一行那一话之后、末页的底也露在屏上的几话：最上面一行还在前一话时，短短的一话可能整个露在
+// 下面、从没当过当前这一话（到了底的最后一话就是这样）。底露在屏上同 seesEnd：下面还露着别的行，或是页表最后一页、
+// 滚到了底；从最上面一行到它的比例都要已知，按占位排的位置不作数。照读到末页记，读过的不动页码，跳过的重复不写。
+// 返回记没记新的一话。
+func (a *app) stripEnds() bool {
+	r := a.reader
+	if r.mode != "strip" || a.libraryWriting || r.end != nil {
+		return false
+	}
+	top, added := r.pages[r.index].step, false
+	for i := r.index; i <= r.lastVisible && i < len(r.pages); i++ {
+		p := r.pages[i]
+		if p.aspect == 0 {
+			break
+		}
+		s := r.stepOf(p)
+		if p.step == top || p.num != p.total-1 || r.ended[s] || s.chapter().read || r.duplicate(s.id) {
+			continue
+		}
+		if i == r.lastVisible && (i < len(r.pages)-1 || !r.atBottom()) {
+			break // 只露出了末页的上面一截
+		}
+		if r.ended == nil {
+			r.ended = map[step]bool{}
+		}
+		r.ended[s], added = true, true
+		a.setProgress(progress.Write{Chapter: s.id, Page: p.num, Read: true})
+	}
+	return added
 }
 
 func (a *app) leaveChapter(from, to step) {
