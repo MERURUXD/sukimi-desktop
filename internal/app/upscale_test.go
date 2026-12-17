@@ -165,7 +165,7 @@ func installFakeEngines(t *testing.T, a *app, root string) {
 	mgr := upscale.NewManagerWith(root, srv.Client(), specs)
 	for _, spec := range specs {
 		if err := mgr.Install(context.Background(), spec.ID, nil); err != nil {
-			t.Fatalf("预装假插件 %s 失败：%v", spec.ID, err)
+			t.Fatalf("Preinstall fake plugin %s: %v", spec.ID, err)
 		}
 	}
 	a.upscale.manager = mgr
@@ -180,13 +180,13 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 	t.Cleanup(a.stop)
 
 	if got := a.cfg.upscaleModel(); got != upscale.ModelWaifu2xV3Art {
-		t.Fatalf("默认模型应为 %q，实际 %q", upscale.ModelWaifu2xV3Art, got)
+		t.Fatalf("Default model should be %q, got %q", upscale.ModelWaifu2xV3Art, got)
 	}
 	if a.cfg.UpscaleModel != "" {
-		t.Fatalf("默认配置字段应为空，实际 %q", a.cfg.UpscaleModel)
+		t.Fatalf("Default config field should be empty, got %q", a.cfg.UpscaleModel)
 	}
 	if got := a.cfg.upscaleCacheLimit(); got != upscale.DefaultCacheLimit {
-		t.Fatalf("默认缓存上限 = %d，期望 %d", got, upscale.DefaultCacheLimit)
+		t.Fatalf("Default cache limit = %d, want %d", got, upscale.DefaultCacheLimit)
 	}
 
 	a.setEnhance(enhanceAuto)
@@ -196,37 +196,37 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 
 	reloaded := loadConfig(dir)
 	if reloaded.readerEnhance() != enhanceAuto {
-		t.Fatalf("重载后档位 = %q，期望 %q", reloaded.readerEnhance(), enhanceAuto)
+		t.Fatalf("Reloaded quality tier = %q, want %q", reloaded.readerEnhance(), enhanceAuto)
 	}
 	if reloaded.upscaleModel() != upscale.ModelIJaNaiV3SPAN {
-		t.Fatalf("重载后模型 = %q，期望 %q", reloaded.upscaleModel(), upscale.ModelIJaNaiV3SPAN)
+		t.Fatalf("Reloaded model = %q, want %q", reloaded.upscaleModel(), upscale.ModelIJaNaiV3SPAN)
 	}
 	if reloaded.upscaleCacheLimit() != 512<<20 {
-		t.Fatalf("重载后缓存上限 = %d，期望 %d", reloaded.upscaleCacheLimit(), 512<<20)
+		t.Fatalf("Reloaded cache limit = %d, want %d", reloaded.upscaleCacheLimit(), 512<<20)
 	}
 
 	// 切换到极高画质档可持久化
 	a.setUpscaleModel(string(upscale.ModelAnimeSharpV4))
 	if got := loadConfig(dir).upscaleModel(); got != upscale.ModelAnimeSharpV4 {
-		t.Fatalf("保存极高画质模型失败：%q", got)
+		t.Fatalf("Saving the highest-quality model failed: %q", got)
 	}
 
 	// 传入未知模型或切回默认均衡档时应清回空串并回退默认 Waifu2x V3 Art
 	a.setUpscaleModel("nonexistent-model")
 	if a.cfg.UpscaleModel != "" || a.cfg.upscaleModel() != upscale.ModelWaifu2xV3Art {
-		t.Fatalf("未知模型应回退默认：raw=%q effective=%q", a.cfg.UpscaleModel, a.cfg.upscaleModel())
+		t.Fatalf("Unknown model should fall back to the default: raw=%q effective=%q", a.cfg.UpscaleModel, a.cfg.upscaleModel())
 	}
 	a.setUpscaleModel(string(upscale.ModelIJaNaiV3SPAN))
 	a.setUpscaleModel(string(upscale.ModelWaifu2xV3Art))
 	if reloaded := loadConfig(dir); reloaded.UpscaleModel != "" || reloaded.upscaleModel() != upscale.ModelWaifu2xV3Art {
-		t.Fatalf("切回默认模型应清空配置字段：raw=%q effective=%q", reloaded.UpscaleModel, reloaded.upscaleModel())
+		t.Fatalf("Returning to the default model should clear the config field: raw=%q effective=%q", reloaded.UpscaleModel, reloaded.upscaleModel())
 	}
 
 	// 旧配置中的 ai_bw / ai_color 应平滑迁移为 ai
 	for _, legacy := range []string{"ai_bw", "ai_color"} {
 		c := &config{ReaderEnhance: legacy}
 		if got := c.readerEnhance(); got != enhanceAI {
-			t.Fatalf("旧配置 %q 应映射为 %q，实际 %q", legacy, enhanceAI, got)
+			t.Fatalf("Legacy config %q should map to %q, got %q", legacy, enhanceAI, got)
 		}
 	}
 }
@@ -236,7 +236,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 	opts := readerEnhanceOptionsFor(zh, noEngines, enhanceOff)
 	for _, o := range opts {
 		if isAIEnhance(o.value) {
-			t.Fatalf("未装插件时不应展示 AI 档位：%q", o.value)
+			t.Fatalf("AI quality tiers should be hidden without plugins: %q", o.value)
 		}
 	}
 
@@ -244,24 +244,24 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 	onlyAddon := map[upscale.EngineID]bool{upscale.EngineAnimeSharpV4: true}
 	for _, o := range readerEnhanceOptionsFor(zh, onlyAddon, enhanceOff) {
 		if isAIEnhance(o.value) {
-			t.Fatalf("缺少基础引擎时不应展示 AI 档位：%q", o.value)
+			t.Fatalf("AI quality tiers should be hidden without the base engine: %q", o.value)
 		}
 	}
 
 	// 已选 AI 档位但插件不在时保留当前值以便切换回其他项
 	keepCur := readerEnhanceOptionsFor(zh, noEngines, enhanceAuto)
 	if !slices.ContainsFunc(keepCur, func(o option) bool { return o.value == enhanceAuto }) {
-		t.Fatal("当前选中 auto 时应保留 auto 选项避免选择框失配")
+		t.Fatal("Keep the auto option when it is selected so the picker retains a matching option")
 	}
 
 	withBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true}
 	aiOpts := readerEnhanceOptionsFor(zh, withBase, enhanceOff)
 	if len(aiOpts) != 4 {
-		t.Fatalf("安装基础引擎后应有 4 个画面增强选项，实际 %d", len(aiOpts))
+		t.Fatalf("Expected 4 image enhancement options after installing the base engine, got %d", len(aiOpts))
 	}
 	for _, want := range []string{enhanceOff, enhanceLanczos, enhanceAuto, enhanceAI} {
 		if !slices.ContainsFunc(aiOpts, func(o option) bool { return o.value == want }) {
-			t.Fatalf("安装插件后缺少画面增强选项 %q", want)
+			t.Fatalf("Image enhancement option %q is missing after plugin installation", want)
 		}
 	}
 }
@@ -277,18 +277,18 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
 	// 缓存写入卡在门口，交付是一页接一页的：先放大完的那一页上屏，其余的排在它后面
 	shown := -1
-	h.until("一页放大上屏", func() bool {
+	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
 			if p.upscaleDone && p.upscaled != nil {
 				shown = i
@@ -299,22 +299,22 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	key := h.a.reader.pages[shown].upscaleKey
 	if h.a.upscale.unsavedOf(key) == nil {
-		t.Fatal("缓存还没写好时没留着放大结果")
+		t.Fatal("The upscaled result was not held until the cache write finished")
 	}
 
 	act(func() { h.a.setCrop(true) })()
-	h.until("按新裁边重做", func() bool {
+	h.until("Image updated with the new edge crop", func() bool {
 		p := h.a.reader.pages[shown]
 		return p.upscaleDone && p.upscaled != nil && p.upscaleLook.crop
 	})
 	if calls := runner.keyCalls(key); calls != 1 {
-		t.Fatalf("缓存写好之前改裁边又推理了：%d 次", calls)
+		t.Fatalf("Changing crop reran inference before the cache write finished: %d runs", calls)
 	}
 
 	open()
-	h.until("写完缓存后放掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	h.until("Retained result released after cache write", func() bool { return h.a.upscale.unsavedOf(key) == nil })
 	if _, ok := h.a.upscaleCache().Get(key); !ok {
-		t.Fatal("放大结果没写进缓存")
+		t.Fatal("Upscaled result was not written to the cache")
 	}
 }
 
@@ -329,17 +329,17 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
 	shown := -1
-	h.until("一页放大上屏", func() bool {
+	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
 			if p.upscaleDone && p.upscaled != nil {
 				shown = i
@@ -350,7 +350,7 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 	})
 	key := h.a.reader.pages[shown].upscaleKey
 	if h.a.upscale.unsavedOf(key) == nil {
-		t.Fatal("缓存还没写好时没留着放大结果")
+		t.Fatal("The upscaled result was not held until the cache write finished")
 	}
 
 	act(func() {
@@ -358,16 +358,16 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 		h.a.setEnhance(enhanceAuto)
 	})()
 	// 缓存写入卡住时交付也排在它后面：要是又排了推理，这一页要等写完才回得来
-	h.until("缓存写好之前切回就重新上屏", func() bool {
+	h.until("Image displayed again after switching back before cache write", func() bool {
 		p := h.a.reader.pages[shown]
 		return p.upscaleDone && p.upscaled != nil
 	})
 
 	open()
-	h.until("写完缓存后放掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
-	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	h.until("Retained result released after cache write", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	h.until("Remaining pages saved to cache", func() bool { return len(h.a.upscale.unsaved) == 0 })
 	if calls := runner.keyCalls(key); calls != 1 {
-		t.Fatalf("缓存写好之前切换增强档又推理了：%d 次", calls)
+		t.Fatalf("Switching enhancement tiers reran inference before the cache write finished: %d runs", calls)
 	}
 }
 
@@ -381,18 +381,18 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 		return c.PutImage(key, img)
 	})
 	cacheRoot, otherRoot := t.TempDir(), t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
 	// 缓存写入卡在门口，交付一页接一页：先放大完的那一页上屏
 	shown := -1
-	h.until("一页放大上屏", func() bool {
+	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
 			if p.upscaleDone && p.upscaled != nil {
 				shown = i
@@ -403,7 +403,7 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 	})
 	key := h.a.reader.pages[shown].upscaleKey
 	if len(h.a.upscale.unsaved) == 0 {
-		t.Fatal("缓存还没写好时没留着放大结果")
+		t.Fatal("The upscaled result was not held until the cache write finished")
 	}
 
 	// 模拟换到另一台缓存同样没写好的服务端：缓存句柄换新，阅读器里这一页重新排
@@ -418,8 +418,8 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 	})()
 	// 交付排在卡住的写入后面，放开写入后新排的推理才回得来
 	open()
-	h.until("重新推理", func() bool { return runner.keyCalls(key) == 2 })
-	h.until("写完缓存后放掉留着的结果", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	h.until("inference run again", func() bool { return runner.keyCalls(key) == 2 })
+	h.until("Retained result released after cache write", func() bool { return len(h.a.upscale.unsaved) == 0 })
 }
 
 // 旧缓存名下迟到的登记与注销碰不到新缓存的同键条目。
@@ -431,18 +431,18 @@ func TestUpscaleUnsavedScopedToCache(t *testing.T) {
 	u.holdUnsaved(oldCache, "k", oldImg)
 	u.cache = newCache
 	if u.unsavedOf("k") != nil {
-		t.Fatal("新缓存查到了旧缓存在写的结果")
+		t.Fatal("The new cache found a result still being written to the old cache")
 	}
 	u.holdUnsaved(oldCache, "k", oldImg) // 旧会话迟到的登记
 	u.holdUnsaved(newCache, "k", newImg)
 	u.dropUnsaved(oldCache, "k")
 	u.dropUnsaved(oldCache, "k")
 	if u.unsavedOf("k") != newImg {
-		t.Fatal("旧缓存的注销删掉了新缓存的条目")
+		t.Fatal("Unregistering from the old cache removed an entry from the new cache")
 	}
 	u.dropUnsaved(newCache, "k")
 	if len(u.unsaved) != 0 || len(u.unsavedN) != 0 {
-		t.Fatalf("登记与注销没有配平：%v %v", u.unsaved, u.unsavedN)
+		t.Fatalf("Unbalanced registration and unregistration: %v %v", u.unsaved, u.unsavedN)
 	}
 }
 
@@ -466,7 +466,7 @@ func (b *blockingImage) At(x, y int) color.Color {
 func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.cacheRoot = t.TempDir()
 	cache := h.a.upscaleCache()
 	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
@@ -502,12 +502,12 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 		<-helperDone
 	}
 	t.Cleanup(stopHelper)
-	promptly(t, "清缓存", waitRelease, act(h.a.clearUpscaleCache))
+	promptly(t, "clear cache", waitRelease, act(h.a.clearUpscaleCache))
 	stopHelper()
 	<-wrote
-	h.until("后台清完缓存", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
+	h.until("Background cache clear complete", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
 	if _, ok := cache.Get("old"); ok {
-		t.Fatal("清缓存后旧条目还在")
+		t.Fatal("Old entries remained after clearing the cache")
 	}
 }
 
@@ -515,7 +515,7 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.cacheRoot = t.TempDir()
 	cache := h.a.upscaleCache()
 	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
@@ -549,13 +549,13 @@ func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	waited := released.Load()
 	<-timerDone
 	if !waited {
-		t.Fatal("退出没等后台清空缓存做完")
+		t.Fatal("Quit did not wait for the background cache clear")
 	}
 	if _, ok := cache.Get("old"); ok {
-		t.Fatal("退出前清空缓存没做完，旧条目还在")
+		t.Fatal("Cache clear did not finish before quitting; old entries remain")
 	}
 	<-wrote
-	h.until("清空的回调回到界面线程", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
+	h.until("Cache-clear callback on the UI thread", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
 }
 
 // 后台查缓存刚未命中、回到界面线程之前这一页恰好写好缓存并从 unsaved 摘掉：要再查一次盘，不能再推理一遍。
@@ -583,18 +583,18 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	})
 	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
 	cacheRoot := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
 	t.Cleanup(doResume)
 	h.a.cacheRoot = cacheRoot
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 30, G: 210, B: 90, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
 	shown := -1
-	h.until("一页放大上屏", func() bool {
+	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
 			if p.upscaleDone && p.upscaled != nil {
 				shown = i
@@ -614,25 +614,25 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	select {
 	case <-missed:
 	case <-time.After(10 * time.Second):
-		t.Fatal("切回后没有重新查盘")
+		t.Fatal("Switching back did not perform a fresh disk lookup")
 	}
 	// 查盘与回到界面线程之间：写入放开，缓存写好，留着的结果摘掉
 	open()
-	h.until("写好缓存后摘掉留着的结果", func() bool { return h.a.upscale.unsavedOf(key) == nil })
+	h.until("Retained result removed after cache write", func() bool { return h.a.upscale.unsavedOf(key) == nil })
 	doResume()
-	h.until("重新上屏", func() bool {
+	h.until("shown again", func() bool {
 		p := h.a.reader.pages[shown]
 		return p.upscaleDone && p.upscaled != nil
 	})
-	h.until("其余页写完缓存", func() bool { return len(h.a.upscale.unsaved) == 0 })
+	h.until("Remaining pages saved to cache", func() bool { return len(h.a.upscale.unsaved) == 0 })
 	if calls := runner.keyCalls(key); calls != 1 {
-		t.Fatalf("查盘未命中后缓存才写好，又推理了：%d 次", calls)
+		t.Fatalf("A disk miss followed by cache write triggered another inference: %d runs", calls)
 	}
 }
 
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	heavyTest(t)
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	cacheDir := t.TempDir()
 	h.useCacheRoot(cacheDir)
 
@@ -640,7 +640,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
-	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 	origAspect := h.a.reader.pages[0].aspect
 	origWidth := h.a.reader.pages[0].width
 	origRatio := h.a.reader.pages[0].orig
@@ -648,77 +648,77 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
-	h.until("增强选择框", func() bool { return h.tt.HasText(picker) })
+	h.until("upscaling selector", func() bool { return h.tt.HasText(picker) })
 	pickMenu(h, picker, zh.ReaderEnhanceAuto())
 
-	h.until("第一页完成 AI 超分", func() bool {
+	h.until("AI upscaling complete for the first page", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaleDone && p.upscaled != nil
 	})
 	p0 := h.a.reader.pages[0]
 	if p0.upscaleDecision.Kind != upscale.DecisionAI || p0.upscaleDecision.Model != upscale.ModelWaifu2xV3Art {
-		t.Fatalf("期望默认路由到 Waifu2x V3 Art，实际 %+v", p0.upscaleDecision)
+		t.Fatalf("Expected Waifu2x V3 Art as the default route, got %+v", p0.upscaleDecision)
 	}
 	if p0.aspect != origAspect || p0.width != origWidth || p0.orig != origRatio {
-		t.Fatalf("替换高分辨率位图不应改变原排版尺寸：aspect %.4f!=%.4f width %.1f!=%.1f", p0.aspect, origAspect, p0.width, origWidth)
+		t.Fatalf("Swapping in a high-resolution bitmap should not alter the original layout dimensions: aspect %.4f!=%.4f width %.1f!=%.1f", p0.aspect, origAspect, p0.width, origWidth)
 	}
 	if uw, uh := p0.upscaled.Size(); uw != 32 || uh != 48 {
-		t.Fatalf("超分后位图尺寸 = %dx%d，期望 32x48", uw, uh)
+		t.Fatalf("Upscaled bitmap dimensions = %dx%d, want 32x48", uw, uh)
 	}
 	wantStatus := zh.ReaderUpscaleStatusDone(upscaleModelLabel(zh, p0.upscaleDecision.Model))
 	if !h.tt.HasText(wantStatus) {
-		t.Fatalf("设置面板未显示实时超分状态 %q；文本 %q", wantStatus, h.tt.Texts())
+		t.Fatalf("Settings panel is missing live upscaling status %q; text %q", wantStatus, h.tt.Texts())
 	}
 
 	// 关闭面板后按住 O 展示原图，松开恢复 AI 超分图
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
-	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
+	h.until("panel closed", func() bool { return h.a.reader.pop == popNone })
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].image {
-		t.Fatal("按住 O 期间应渲染原图位图")
+		t.Fatal("Holding O should render the original bitmap")
 	}
 	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 	if got := h.a.displayPageBitmap(h.a.reader.pages[0], h.a.activeEnhance()); got != h.a.reader.pages[0].upscaled {
-		t.Fatal("松开 O 后应恢复 AI 超分位图")
+		t.Fatal("Releasing O should restore the AI-upscaled bitmap")
 	}
 
 	// 切换档位后应直接命中第 1 页派生缓存，不再重复调用推理引擎
 	p0Key := p0.upscaleKey
 	if calls := runner.keyCalls(p0Key); calls != 1 {
-		t.Fatalf("第 1 页首次超分期望推理 1 次，实际 %d 次", calls)
+		t.Fatalf("Initial upscaling of page 1 should run inference once, got %d runs", calls)
 	}
 	// 结果先换上屏，随后才写进缓存
-	h.until("结果写进缓存", func() bool {
+	h.until("Result written to cache", func() bool {
 		_, ok := h.a.upscaleCache().Get(p0Key)
 		return ok
 	})
 	h.a.setEnhance(enhanceLanczos)
 	h.a.setEnhance(enhanceAuto)
-	h.until("切换档位后再次命中缓存", func() bool {
+	h.until("Another cache hit after switching tiers", func() bool {
 		return h.a.reader.pages[0].upscaled != nil
 	})
 	if calls := runner.keyCalls(p0Key); calls != 1 {
-		t.Fatalf("切换档位后应命中派生缓存而非重新推理：key=%s calls=%d", p0Key, calls)
+		t.Fatalf("Switching tiers should hit the derived cache rather than rerun inference: key=%s calls=%d", p0Key, calls)
 	}
 
 	// 退出阅读器后清空缓存再重开阅读器：单调代数仍应推进并重新执行 AI 超分
 	act(h.a.leaveReader)()
 	h.tt.Frame()
 	if h.a.reader != nil {
-		t.Fatal("退出阅读器后 reader 未清空")
+		t.Fatal("Closing the reader did not clear reader state")
 	}
 	h.a.clearUpscaleCache()
-	h.until("缓存清空完成", func() bool { return !h.a.upscale.cacheClearing })
+	h.until("Cache clear complete", func() bool { return !h.a.upscale.cacheClearing })
 
-	h.until("回到详情页", func() bool { return h.a.detail != nil && h.tt.HasText("第 1 话") })
+	h.until("return to the detail page", func() bool { return h.a.detail != nil && h.tt.HasText("第 1 话") })
 	h.click("第 1 话")
-	h.until("重开阅读器后仍可 AI 超分", func() bool {
+	h.until("AI upscaling still works after reopening the reader", func() bool {
 		return h.a.reader != nil && len(h.a.reader.pages) > 0 && h.a.reader.pages[0].upscaled != nil
 	})
 	if calls := runner.keyCalls(p0Key); calls != 2 {
-		t.Fatalf("重开阅读器后应重新执行第 1 页超分：key=%s calls=%d", p0Key, calls)
+		t.Fatalf("Reopening the reader should rerun page 1 upscaling: key=%s calls=%d", p0Key, calls)
 	}
 }
 
@@ -738,7 +738,7 @@ func TestUpscaleTargetPxHLayouts(t *testing.T) {
 		index: 0,
 	}
 	if got := pageTargetPxH(r, 0, 1); got != 3000 {
-		t.Fatalf("适应宽度显示高度 = %d，期望 3000", got)
+		t.Fatalf("Fit Width display height = %d, want 3000", got)
 	}
 	dec := upscale.Route(upscale.RouteRequest{
 		Mode:      upscale.ModeAuto,
@@ -747,25 +747,25 @@ func TestUpscaleTargetPxHLayouts(t *testing.T) {
 		Installed: map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true},
 	})
 	if dec.Kind != upscale.DecisionAI {
-		t.Fatalf("1000x2000 在 3000px 显示高度下应路由到 AI，实际 %+v", dec)
+		t.Fatalf("A 1000x2000 image displayed at 3000px high should use AI upscaling, got %+v", dec)
 	}
 
 	r.mode = "strip"
 	r.stripWidth = 100
 	if got := pageTargetPxH(r, 0, 1); got != 3000 {
-		t.Fatalf("100%% 宽度长条显示高度 = %d，期望 3000", got)
+		t.Fatalf("100%%-width strip display height = %d, want 3000", got)
 	}
 }
 
 func TestUpscaleReevaluatesOnZoom(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(t.TempDir())
 
 	runner := &stubUpscaleRunner{out: solidImage(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
-	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("Page 1 loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	// 换上一张 1000x1500 原图：在当前视口（高 ~720-800px）下先判定为 ReasonHighRes
 	bigData := encodeSolidPNG(1000, 1500, color.RGBA{R: 255, G: 255, B: 255, A: 255})
@@ -778,25 +778,25 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 	p0.aspect, p0.width, p0.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
 
 	h.a.setEnhance(enhanceAuto)
-	h.until("高分图初始判定跳过 AI", func() bool {
+	h.until("AI upscaling skipped initially for the high-resolution image", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaleDone && p.upscaleDecision.Reason == upscale.ReasonHighRes
 	})
 	if h.a.reader.pages[0].upscaled != nil {
-		t.Fatal("初始视口下不应触发 AI 超分")
+		t.Fatal("The initial viewport should not trigger AI upscaling")
 	}
 
 	// 放大页面至 3x，使目标渲染高度超过阈值后应自动重新评估并走 AI 超分
 	act(func() { h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0) })()
 	h.tt.Frame()
-	h.until("放大后自动触发 AI 超分", func() bool {
+	h.until("AI upscaling triggered automatically after zooming in", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaled != nil && p.upscaleDecision.Kind == upscale.DecisionAI
 	})
 }
 
 func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(t.TempDir())
 
 	upscaled := solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
@@ -804,7 +804,7 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
-	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+	h.until("Page 1 loaded", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
 	p0 := h.a.reader.pages[0]
 	chID := h.a.reader.stepOf(p0).id
 	hash := sha256.Sum256(p0.data)
@@ -815,16 +815,16 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	}
 
 	h.a.setEnhance(enhanceAuto)
-	h.until("损坏缓存退回推理并成功替换", func() bool {
+	h.until("Corrupt cache entry replaced after inference fallback", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaled != nil && p.upscaleErr == nil
 	})
 	p0 = h.a.reader.pages[0]
 	if runner.keyCalls(p0.upscaleKey) != 1 {
-		t.Fatalf("命中损坏缓存时应回退推理 1 次，实际 %d", runner.keyCalls(p0.upscaleKey))
+		t.Fatalf("A corrupt cache hit should fall back to one inference run, got %d", runner.keyCalls(p0.upscaleKey))
 	}
 	// 推理完成后应把有效结果写回缓存覆盖损坏文件
-	h.until("写回缓存覆盖损坏项", func() bool {
+	h.until("Corrupt cache entry overwritten", func() bool {
 		cached, ok := cache.Get(p0.upscaleKey)
 		if !ok {
 			return false
@@ -842,7 +842,7 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
 	// 临时目录先于测试台登记：收尾后登记先跑，停掉调度器、等它把在途的存页做完，才删目录
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	h.a.cfg.UpscaleCacheLimitMB = 1
@@ -860,24 +860,24 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	if err := os.Chtimes(other, old, old); err != nil {
 		t.Fatal(err)
 	}
-	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+	h.until("Page 1 loaded", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
 
 	g.shut()
 	h.a.clearUpscaleCache()
-	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("clear started", func() bool { return g.arrived.Load() == 1 })
 	h.a.setEnhance(enhanceAuto)
-	h.until("清空进行中超分页照常显示", func() bool {
+	h.until("Upscaled page displayed during cache clear", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaled != nil && p.upscaleErr == nil
 	})
 	if got := h.a.upscaleCache().Usage(); got != 0 {
-		t.Fatalf("清空期间写入了 %d 字节", got)
+		t.Fatalf("Wrote %d bytes while the cache was clearing", got)
 	}
 	if _, err := os.Stat(other); err != nil {
-		t.Fatalf("清空进行中存页后的裁剪删了别的服务端的缓存：%v", err)
+		t.Fatalf("Trimming after a page save during cache clear deleted another server's cache entry: %v", err)
 	}
 	g.open()
-	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 }
 
 // 设置里的裁剪占着锁时阅读器存了页：那次裁剪可能早已走过这页的目录，做完后要按当前上限补裁一次，
@@ -898,23 +898,23 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 		return slices.Clone(trimmed)
 	}
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	runner := &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	h.a.upscale.runner = runner
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+	h.until("Page 1 loaded", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
 
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
-	h.until("设置里的裁剪开始", func() bool { return len(calls()) == 1 })
+	h.until("Settings-initiated cache trim started", func() bool { return len(calls()) == 1 })
 	h.a.setEnhance(enhanceAuto)
-	h.until("裁剪进行中超分页照常显示", func() bool {
+	h.until("Upscaled page displayed during cache trim", func() bool {
 		p := h.a.reader.pages[0]
 		return p.upscaled != nil && p.upscaleErr == nil
 	})
-	h.until("超分都做完", func() bool {
+	h.until("all upscaling jobs finished", func() bool {
 		for _, p := range h.a.reader.pages {
 			if p.upscalePending {
 				return false
@@ -923,13 +923,13 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 		return h.a.upscale.saves > 0 && len(h.a.upscale.unsaved) == 0
 	})
 	if got := calls(); len(got) != 1 {
-		t.Fatalf("锁占着时存页不应自己裁剪：%v", got)
+		t.Fatalf("Saving a page should not trim while the lock is held: %v", got)
 	}
 	g.open()
-	h.until("补裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	h.until("follow-up cropping completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
 	mb := int64(1 << 20)
 	if got := calls(); !slices.Equal(got, []int64{1 * mb, 1 * mb}) {
-		t.Fatalf("存页时没抢到锁，之后没有按当前上限补裁一次：%v", got)
+		t.Fatalf("Page save could not acquire the lock and failed to retry trimming to the current limit afterward: %v", got)
 	}
 }
 
@@ -940,36 +940,36 @@ func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 		g.wait()
 		err := c.Clear()
 		if err != nil {
-			t.Errorf("清空没做成：%v", err)
+			t.Errorf("Cache clear failed: %v", err)
 		}
 		return err
 	})
 	dir := t.TempDir()
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
 	joinCacheWorkers(t, h, g)
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 	act(func() { h.a.leaveReader() })()
 	if h.a.reader != nil {
-		t.Fatal("没离开阅读器")
+		t.Fatal("Did not leave the reader")
 	}
 
 	g.shut()
 	h.a.clearUpscaleCache()
-	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("clear started", func() bool { return g.arrived.Load() == 1 })
 	h.a.setEnhance(enhanceAuto)
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("新打开的阅读器出了超分页", func() bool {
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("Upscaled page visible in the newly opened reader", func() bool {
 		r := h.a.reader
 		return r != nil && len(r.pages) > 0 && r.pages[0].upscaled != nil && r.pages[0].upscaleErr == nil
 	})
 	r, gen := h.a.reader, h.a.upscale.gen
 	rev := r.upscaleRev
 	g.open()
-	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 	if h.a.reader != r || h.a.upscale.gen != gen || r.upscaleRev != rev || r.pages[0].upscaled == nil {
-		t.Fatal("清空做完把清空期间新打开的阅读器重置了")
+		t.Fatal("Finishing the cache clear reset the reader opened during the clear")
 	}
 }
 
@@ -977,14 +977,14 @@ func TestSettingsUpscaleHiddenWhereUnsupported(t *testing.T) {
 	setForTest(t, &upscaleSupported, false)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	h.openSettings(zh.SettingsTabRead())
 	if !h.tt.HasText(zh.SettingsReaderEnhance()) {
-		t.Fatal("阅读设置没打开")
+		t.Fatal("Reading settings did not open")
 	}
 	if h.tt.HasText(zh.SettingsUpscaleSection()) {
-		t.Error("不支持超分的系统上仍显示超分设置")
+		t.Error("Upscaling settings were visible on an unsupported system")
 	}
 }
 
@@ -992,7 +992,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 
 	zipBase, shaBase := makeTestDirectMLArchive(t)
@@ -1026,7 +1026,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		}
 		h.a.refreshUpscaleCacheUsage()
 	}
-	h.until("写入派生缓存后统计到占用", func() bool { return h.a.upscale.cacheBytes != 0 })
+	h.until("Usage accounted for the derived cache write", func() bool { return h.a.upscale.cacheBytes != 0 })
 
 	h.openSettings(zh.SettingsTabRead())
 
@@ -1036,29 +1036,29 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		btn := zh.SettingsUpscaleInstall(sizeText(zh, size))
 		scrollInto(h, btn)
 		h.click(btn)
-		h.until("模型已安装", func() bool { return h.a.upscaleInstalled()[id] && h.tt.HasText(zh.SettingsUpscaleUninstall()) })
+		h.until("model installed", func() bool { return h.a.upscaleInstalled()[id] && h.tt.HasText(zh.SettingsUpscaleUninstall()) })
 	}
 	install(upscale.EngineSpan, int64(len(zipBase))+8192)
 	if !h.a.upscaleInstalled()[upscale.EngineDirectML] || h.a.upscaleInstalled()[upscale.EngineWaifu] || h.tt.HasText(zh.SettingsUpscaleModel()) {
-		t.Fatal("首次安装应仅含轻量模型和运行时")
+		t.Fatal("First installation should include only the lightweight model and runtime")
 	}
 	install(upscale.EngineWaifu, 65536)
 	// 2. 安装后模型档位选择出现，支持在轻量档与默认均衡档之间切换
 	if !h.tt.HasText(zh.SettingsUpscaleModelHint()) {
-		t.Fatal("应显示模型作用范围")
+		t.Fatal("Expected the model's scope to be shown")
 	}
 	modelPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	scrollInto(h, modelPicker)
 	pickMenu(h, modelPicker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
 	if got := savedConfig(h).upscaleModel(); got != upscale.ModelIJaNaiV3SPAN {
-		t.Fatalf("切换轻量模型失败：%q", got)
+		t.Fatalf("Switching to the lightweight model failed: %q", got)
 	}
 
 	// 3. 按需下载第三档极高画质模型（单文件 ONNX）并切换到该档
 	installHQBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(rawHQ))))
 	scrollInto(h, installHQBtn)
 	h.click(installHQBtn)
-	h.until("极高画质模型安装完成", func() bool {
+	h.until("Highest-quality model installation complete", func() bool {
 		return h.a.upscaleInstalled()[upscale.EngineAnimeSharpV4]
 	})
 
@@ -1066,7 +1066,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	scrollInto(h, modelPickerLite)
 	pickMenu(h, modelPickerLite, zh.SettingsUpscaleModelAnimeSharpV4())
 	if got := savedConfig(h).upscaleModel(); got != upscale.ModelAnimeSharpV4 {
-		t.Fatalf("切换极高画质模型失败：%q", got)
+		t.Fatalf("Switching to the highest-quality model failed: %q", got)
 	}
 
 	// 切回默认均衡档时配置字段清空
@@ -1074,18 +1074,18 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	scrollInto(h, modelPickerHQ)
 	pickMenu(h, modelPickerHQ, zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	if got := savedConfig(h); got.UpscaleModel != "" || got.upscaleModel() != upscale.ModelWaifu2xV3Art {
-		t.Fatalf("切回默认均衡档失败：raw=%q effective=%q", got.UpscaleModel, got.upscaleModel())
+		t.Fatalf("Switching back to the default balanced tier failed: raw=%q effective=%q", got.UpscaleModel, got.upscaleModel())
 	}
 
 	// 4. 一键清理 AI 派生缓存
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	h.click(zh.SettingsUpscaleClearCache())
-	h.until("缓存已清理", func() bool { return h.a.upscale.cacheBytes == 0 })
+	h.until("cache cleared", func() bool { return h.a.upscale.cacheBytes == 0 })
 
 	// 5. 卸载插件
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
-	h.until("轻量已卸载", func() bool {
+	h.until("lightweight model uninstalled", func() bool {
 		return !h.a.upscaleInstalled()[upscale.EngineSpan] && h.a.upscaleInstalled()[upscale.EngineDirectML]
 	})
 }
@@ -1094,7 +1094,7 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 
 	mux := http.NewServeMux()
@@ -1117,56 +1117,56 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	h.openSettings(zh.SettingsTabRead())
 	if !h.tt.HasText(zh.SettingsUpscaleModelIJaNaiV3SPAN()) || !h.tt.HasText(zh.SettingsUpscaleModelWaifu2xV3Art()) ||
 		!h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
-		t.Fatal("Core ML 设置应显示两款独立模型和首次编译提示")
+		t.Fatal("Core ML settings should show two separate models and the first-run compilation notice")
 	}
 	install := func(spec upscale.EngineSpec) {
 		t.Helper()
 		button := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))
 		scrollInto(h, button)
 		h.click(button)
-		h.until("模型下载完成", func() bool {
+		h.until("Model downloaded", func() bool {
 			return h.a.upscaleInstalled()[spec.ID] && h.tt.HasText(zh.SettingsUpscaleUninstall())
 		})
 	}
 	install(waifu)
 	if h.tt.HasText(zh.SettingsUpscaleModel()) {
-		t.Fatal("仅安装 Waifu2x 时无需显示选择器")
+		t.Fatal("The picker should be hidden when only Waifu2x is installed")
 	}
 	enhance := zh.SettingsPickerAria(zh.SettingsReaderEnhance(), zh.ReaderEnhanceOff())
 	scrollInto(h, enhance)
 	pickMenu(h, enhance, zh.ReaderEnhanceAuto())
 	if savedConfig(h).readerEnhance() != enhanceAuto {
-		t.Fatal("仅安装 Waifu2x 时应能开启自动增强")
+		t.Fatal("Automatic enhancement should be available with only Waifu2x installed")
 	}
 	install(span)
 	if h.tt.HasText(zh.SettingsUpscaleModelHint()) {
-		t.Fatal("Core ML 不应提示安装第三档模型")
+		t.Fatal("Core ML should not prompt to install a third model tier")
 	}
 	picker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	scrollInto(h, picker)
 	pickMenu(h, picker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
 	if got := savedConfig(h).upscaleModel(); got != upscale.ModelIJaNaiV3SPAN {
-		t.Fatalf("切换至 SPAN 后保存的模型为 %q", got)
+		t.Fatalf("Unexpected model persisted after switching to SPAN: %q", got)
 	}
 	spanPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelIJaNaiV3SPAN())
 	pickMenu(h, spanPicker, zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	if got := savedConfig(h).UpscaleModel; got != "" {
-		t.Fatalf("切回 Waifu2x 后应恢复默认值，实际为 %q", got)
+		t.Fatalf("Switching back to Waifu2x should restore the default value, got %q", got)
 	}
 	act(func() { h.a.uninstallEngine(waifu.ID) })()
-	h.until("Waifu2x 已卸载", func() bool { return !h.a.upscaleInstalled()[waifu.ID] })
+	h.until("Waifu2x uninstalled", func() bool { return !h.a.upscaleInstalled()[waifu.ID] })
 	if !h.a.upscaleInstalled()[span.ID] || h.tt.HasText(zh.SettingsUpscaleModel()) {
-		t.Fatal("卸载 Waifu2x 后应保留 SPAN 并隐藏选择器")
+		t.Fatal("Removing Waifu2x should keep SPAN and hide the picker")
 	}
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
-	h.until("SPAN 已卸载", func() bool {
+	h.until("SPAN uninstalled", func() bool {
 		return !h.a.upscaleInstalled()[span.ID] && h.tt.HasText(zh.SettingsUpscaleInstall(sizeText(zh, span.ArchiveBytes)))
 	})
 }
 
 func TestUpscaleCoreMLReaderModel(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	h.click(zh.ReaderSettings())
@@ -1189,11 +1189,11 @@ func TestUpscaleCoreMLReaderModel(t *testing.T) {
 
 func TestUpscaleModelOptionsTiers(t *testing.T) {
 	if opts := upscaleModelOptions(zh, nil); len(opts) != 0 {
-		t.Fatalf("未装插件时不应有模型选项，实际 %d", len(opts))
+		t.Fatalf("No models should be offered without plugins, got %d", len(opts))
 	}
 	onlyAddon := map[upscale.EngineID]bool{upscale.EngineAnimeSharpV4: true}
 	if opts := upscaleModelOptions(zh, onlyAddon); len(opts) != 0 {
-		t.Fatalf("仅装附加模型缺少基础引擎时不应有可用模型，实际 %d", len(opts))
+		t.Fatalf("No models should be available with only add-on models and no base engine, got %d", len(opts))
 	}
 
 	onlyBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true, upscale.EngineSpan: true, upscale.EngineWaifu: true}
@@ -1202,7 +1202,7 @@ func TestUpscaleModelOptionsTiers(t *testing.T) {
 		baseOpts[0].value != string(upscale.ModelIJaNaiV3SPAN) ||
 		baseOpts[1].value != string(upscale.ModelWaifu2xV3Art) ||
 		baseOpts[1].label != zh.SettingsUpscaleModelWaifu2xV3ArtDefault() {
-		t.Fatalf("已安装轻量和均衡时应提供两档：%#v", baseOpts)
+		t.Fatalf("Installing lightweight and balanced models should offer two tiers: %#v", baseOpts)
 	}
 
 	both := map[upscale.EngineID]bool{
@@ -1214,14 +1214,14 @@ func TestUpscaleModelOptionsTiers(t *testing.T) {
 		allOpts[0].value != string(upscale.ModelIJaNaiV3SPAN) ||
 		allOpts[1].value != string(upscale.ModelWaifu2xV3Art) ||
 		allOpts[2].value != string(upscale.ModelAnimeSharpV4) {
-		t.Fatalf("全装时应提供完整三档：%#v", allOpts)
+		t.Fatalf("Installing all models should offer all three tiers: %#v", allOpts)
 	}
 }
 
 func TestUpscaleStripPrioritizesEveryVisiblePage(t *testing.T) {
 	h := stripHarness(t, 12, 400, 100)
 	r := h.a.reader
-	h.until("多页可见", func() bool { first, last := r.shownRange(); return last > first })
+	h.until("multiple pages visible", func() bool { first, last := r.shownRange(); return last > first })
 	first, last := r.shownRange()
 	for i := first; i <= last; i++ {
 		if p := pageUpscalePriority(first, last, i); p != 0 {
@@ -1258,20 +1258,20 @@ func (g *readerGateRunner) RunBatch(ctx context.Context, _ upscale.ModelID, item
 }
 
 func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
-	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	h.until("three original images", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 1), output: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.runner = gate
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()
 	act(func() { h.a.setEnhance(enhanceAI) })()
-	h.until("三页排队", func() bool {
+	h.until("three pages queued", func() bool {
 		return r.pages[0].upscaleKey != "" && r.pages[1].upscaleKey != "" && r.pages[2].upscaleKey != ""
 	})
 	waitStart := func(i int) {
 		t.Helper()
-		h.until("等待目标页推理", func() bool {
+		h.until("Inference on the target page started", func() bool {
 			for len(gate.started) > 0 {
 				if <-gate.started == r.pages[i].upscaleKey {
 					return true
@@ -1284,15 +1284,15 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 	act(func() { h.a.show(2) })()
 	waitStart(2)
 	gate.allow <- struct{}{}
-	h.until("跳转页先显示", func() bool { return r.pages[2].upscaled != nil })
+	h.until("Jump target page displayed first", func() bool { return r.pages[2].upscaled != nil })
 	shown := r.pages[2].upscaled
 	act(func() { h.a.show(1) })()
 	waitStart(1)
 	gate.allow <- struct{}{}
-	h.until("回翻页显示", func() bool { return r.pages[1].upscaled != nil })
+	h.until("return to paged display", func() bool { return r.pages[1].upscaled != nil })
 	act(func() { h.a.show(2) })()
 	if r.pages[2].upscaled != shown || r.pages[2].upscalePending {
-		t.Fatal("已完成页应保留位图，无需重新排队")
+		t.Fatal("A completed page should retain its bitmap without queuing again")
 	}
 }
 
@@ -1343,7 +1343,7 @@ func returnsPromptly(t *testing.T, what string, release func(), fn func()) {
 	case <-time.After(2 * time.Second):
 		release()
 		<-done
-		t.Fatalf("%s在界面线程上等磁盘操作", what)
+		t.Fatalf("%s blocked on disk I/O on the UI thread", what)
 	}
 }
 
@@ -1357,7 +1357,7 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	joinCacheWorkers(t, h, scanG, clearG, trimG)
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
@@ -1373,10 +1373,10 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 
 	// 1. 打开设置页时统计占用放在后台，统计出来之前是载入中，不把还没量的 0 当占用显示。
 	scanG.shut()
-	returnsPromptly(t, "打开设置页", scanG.open, func() { h.openSettings(zh.SettingsTabRead()) })
+	returnsPromptly(t, "Settings page opened", scanG.open, func() { h.openSettings(zh.SettingsTabRead()) })
 	h.tt.Frame()
 	if h.tt.HasText(zh.SettingsUpscaleCacheUsage()) || h.tt.HasText(zh.SettingsUpscaleClearCache()) {
-		t.Fatal("占用还没统计出来就显示了占用行")
+		t.Fatal("The usage row appeared before usage was measured")
 	}
 	scanG.open()
 	settle("统计出占用", func() bool { return h.tt.HasText(zh.SettingsUpscaleClearCache()) })
@@ -1386,26 +1386,26 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	// 2. 清空在后台进行，期间按钮不可用；清空期间开始的统计交回的旧数字不能盖掉清空的结果：
 	// 统计先数到清空前的占用，等清空连同界面上的收尾都做完，才放它交回。
 	clearG.shut()
-	returnsPromptly(t, "清空缓存", clearG.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
+	returnsPromptly(t, "cache cleared", clearG.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
 	if !h.a.upscale.cacheClearing {
-		t.Fatal("清空应在后台进行")
+		t.Fatal("Cache clearing should run in the background")
 	}
 	if _, ok := cache.Get("entry"); !ok {
-		t.Fatal("放行前缓存不应已被删除")
+		t.Fatal("The cache should not be deleted before the gate is released")
 	}
 	scanG.shut()
 	counted := scanG.arrived.Load()
-	returnsPromptly(t, "重新统计", scanG.open, h.a.refreshUpscaleCacheUsage)
-	h.until("统计数到清空前的占用", func() bool { return scanG.arrived.Load() > counted })
+	returnsPromptly(t, "recompute stats", scanG.open, h.a.refreshUpscaleCacheUsage)
+	h.until("Pre-clear usage measured", func() bool { return scanG.arrived.Load() > counted })
 	clearG.open()
-	h.until("清空完成", func() bool { return !h.a.upscale.cacheClearing })
+	h.until("clear completed", func() bool { return !h.a.upscale.cacheClearing })
 	if _, ok := cache.Get("entry"); ok || h.a.upscale.cacheBytes != 0 {
-		t.Fatalf("清空后应无缓存且占用为 0：%d", h.a.upscale.cacheBytes)
+		t.Fatalf("Cache should be empty and usage zero after clearing: %d", h.a.upscale.cacheBytes)
 	}
 	scanG.open()
 	settle("过时的统计交回", func() bool { return true })
 	if got := h.a.upscale.cacheBytes; got != 0 {
-		t.Fatalf("清空前数的占用晚到后盖掉了清空的结果：%d", got)
+		t.Fatalf("A late pre-clear usage count overwrote the cleared result: %d", got)
 	}
 
 	// 3. 改上限后裁剪与统计都在后台。
@@ -1413,9 +1413,9 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	trimG.shut()
-	returnsPromptly(t, "修改缓存上限", trimG.open, func() { h.a.setUpscaleCacheLimit(64) })
+	returnsPromptly(t, "change the cache limit", trimG.open, func() { h.a.setUpscaleCacheLimit(64) })
 	if got := savedConfig(h).UpscaleCacheLimitMB; got != 64 {
-		t.Fatalf("上限应立即保存：%d", got)
+		t.Fatalf("The limit should be saved immediately: %d", got)
 	}
 	trimG.open()
 	settle("按新上限重新统计", func() bool { return h.a.upscale.cacheBytes == want })
@@ -1428,12 +1428,12 @@ func TestUpscaleCacheScanIsJoined(t *testing.T) {
 	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { g.wait(); return c.Usage() })
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	joinCacheWorkers(t, h, g)
 	g.shut()
 	h.a.refreshUpscaleCacheUsage()
-	h.until("统计走到门口", func() bool { return g.arrived.Load() > 0 })
+	h.until("Usage scan reached the gate", func() bool { return g.arrived.Load() > 0 })
 	joined := make(chan struct{})
 	go func() {
 		h.a.upscale.cacheScans.Wait()
@@ -1442,14 +1442,14 @@ func TestUpscaleCacheScanIsJoined(t *testing.T) {
 	select {
 	case <-joined:
 		g.open()
-		t.Fatal("统计还在后台走，却没有登记，收尾等不到它")
+		t.Fatal("The background usage scan was not registered, so shutdown could not wait for it")
 	case <-time.After(50 * time.Millisecond):
 	}
 	g.open()
 	select {
 	case <-joined:
 	case <-time.After(2 * time.Second):
-		t.Fatal("统计放行后收尾仍在等")
+		t.Fatal("Shutdown was still waiting after the scan gate was released")
 	}
 }
 
@@ -1470,18 +1470,18 @@ func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 	})
 	h, cache := cacheHarness(t)
 	h.openSettings(zh.SettingsTabRead())
-	h.until("统计出占用", func() bool { return h.a.inflight.Load() == 0 && h.a.upscale.cacheMeasured })
+	h.until("disk usage computed", func() bool { return h.a.inflight.Load() == 0 && h.a.upscale.cacheMeasured })
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	h.click(zh.SettingsUpscaleClearCache())
-	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 	if _, ok := cache.Get("late"); !ok {
-		t.Fatal("清空后存的页应还在")
+		t.Fatal("Pages stored after the clear should remain in the cache")
 	}
-	h.until("重新统计出清空后存的页", func() bool {
+	h.until("Usage recounted with pages stored after clearing", func() bool {
 		return h.a.inflight.Load() == 0 && h.a.upscale.cacheKnown && h.a.upscale.cacheBytes == cache.Usage()
 	})
 	if h.a.upscale.cacheBytes == 0 {
-		t.Fatal("清空后存的页没算进占用")
+		t.Fatal("Usage did not include pages stored after clearing")
 	}
 }
 
@@ -1504,7 +1504,7 @@ func TestUpscaleCacheProbeWithoutEngines(t *testing.T) {
 	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { g.wait(); return c.Usage() })
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	joinCacheWorkers(t, h, g)
 	if err := h.a.upscaleCache().Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
@@ -1512,22 +1512,22 @@ func TestUpscaleCacheProbeWithoutEngines(t *testing.T) {
 	}
 	g.shut()
 	h.openSettings(zh.SettingsTabRead())
-	h.until("统计走到门口", func() bool { return g.arrived.Load() > 0 })
+	h.until("Usage scan reached the gate", func() bool { return g.arrived.Load() > 0 })
 	h.tt.Frame()
 	if h.tt.HasText(zh.SettingsUpscaleCacheLimit()) || h.tt.HasText(zh.SettingsUpscaleClearCache()) {
-		t.Fatal("没装插件、占用还没量出来时不应显示缓存上限与清空")
+		t.Fatal("Cache limit and clear controls should be hidden with no plugin installed and usage not yet measured")
 	}
 	if progressCount(h) == 0 {
-		t.Fatal("占用还没量出来时应占一行载入中")
+		t.Fatal("A loading row should be shown before usage is measured")
 	}
 	g.open()
-	h.until("量出残留的占用", func() bool { return h.a.inflight.Load() == 0 && h.tt.HasText(zh.SettingsUpscaleClearCache()) })
+	h.until("Remaining cache usage measured", func() bool { return h.a.inflight.Load() == 0 && h.tt.HasText(zh.SettingsUpscaleClearCache()) })
 	if progressCount(h) != 0 {
-		t.Fatal("量出占用后载入中应换成占用行")
+		t.Fatal("The measured usage should replace the loading row")
 	}
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	h.click(zh.SettingsUpscaleClearCache())
-	h.until("清空后收起缓存的几行", func() bool {
+	h.until("Cache rows hidden after clearing", func() bool {
 		return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing && h.a.upscale.cacheKnown &&
 			!h.tt.HasText(zh.SettingsUpscaleCacheLimit()) && progressCount(h) == 0
 	})
@@ -1541,7 +1541,7 @@ func joinCacheWorkers(t *testing.T, h *harness, gates ...*ioGate) {
 			g.open()
 		}
 		// 做完的任务还有交回界面线程的收尾排着，一并跑掉
-		if err := h.drainWithin("缓存任务收尾", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() }, 5*time.Second); err != nil {
+		if err := h.drainWithin("Cache task cleanup", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() }, 5*time.Second); err != nil {
 			t.Error(err)
 		}
 	})
@@ -1559,7 +1559,7 @@ func cacheHarness(t *testing.T, gates ...*ioGate) (*harness, *upscale.Cache) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	joinCacheWorkers(t, h, gates...)
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
@@ -1591,18 +1591,18 @@ func TestSettingsUpscaleCacheTrimsSerialize(t *testing.T) {
 
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
-	h.until("第一次裁剪开始", func() bool { return len(calls()) == 1 })
+	h.until("First trim started", func() bool { return len(calls()) == 1 })
 	h.a.setUpscaleCacheLimit(2)
 	h.a.setUpscaleCacheLimit(3)
 	time.Sleep(50 * time.Millisecond) // 给排队的裁剪机会抢在门口之前开跑：串行时它们只能等锁
 	if got := calls(); len(got) != 1 {
-		t.Fatalf("前一次裁剪还没做完，后面的裁剪就开始了：%v", got)
+		t.Fatalf("A later trim started before the previous trim finished: %v", got)
 	}
 	g.open()
-	h.until("裁剪都做完", func() bool { return h.a.inflight.Load() == 0 })
+	h.until("all pages cropped", func() bool { return h.a.inflight.Load() == 0 })
 	mb := int64(1 << 20)
 	if got := calls(); !slices.Equal(got, []int64{1 * mb, 3 * mb}) {
-		t.Fatalf("被取代的上限也裁了，或最新的上限没裁：%v", got)
+		t.Fatalf("A superseded limit was applied or the latest limit was missed: %v", got)
 	}
 }
 
@@ -1617,16 +1617,16 @@ func TestSettingsUpscaleCacheClearWaitsTrim(t *testing.T) {
 
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
-	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("crop started", func() bool { return g.arrived.Load() == 1 })
 	h.a.clearUpscaleCache()
 	time.Sleep(50 * time.Millisecond) // 给清空机会抢在裁剪做完之前开跑：排队时它只能等锁
 	if cleared.Load() != 0 {
-		t.Fatal("裁剪还没做完，清空就开始了")
+		t.Fatal("Cache clear started before the trim finished")
 	}
 	g.open()
-	h.until("清空完成", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
+	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 	if _, ok := cache.Get("entry"); ok || cleared.Load() != 1 {
-		t.Fatalf("裁剪做完后清空没做：清空 %d 次", cleared.Load())
+		t.Fatalf("Cache clear did not follow the trim: %d clears", cleared.Load())
 	}
 }
 
@@ -1641,26 +1641,26 @@ func TestSettingsUpscaleCacheTrimOutlivesSession(t *testing.T) {
 
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
-	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("crop started", func() bool { return g.arrived.Load() == 1 })
 	h.a.resetSession()
 	next := h.a.upscaleCache()
 	if next == nil || next == cache {
-		t.Fatal("换会话后应重新打开缓存")
+		t.Fatal("The cache should reopen after switching sessions")
 	}
 	h.a.refreshUpscaleCacheUsage()
-	h.until("新会话数出裁剪前的占用", func() bool { return h.a.upscale.cacheMeasured })
+	h.until("New session measured usage before trimming", func() bool { return h.a.upscale.cacheMeasured })
 	if got := h.a.upscale.cacheBytes; got != want {
-		t.Fatalf("新会话裁剪前的占用：%d，应为 %d", got, want)
+		t.Fatalf("New-session pre-trim usage = %d, want %d", got, want)
 	}
 	g.open()
-	h.until("裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	h.until("crop completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
 	if h.a.upscale.cacheKnown {
-		t.Fatalf("裁剪做完后新会话仍沿用裁剪前数的占用 %d，不会重新统计", h.a.upscale.cacheBytes)
+		t.Fatalf("After trimming, the new session still uses the pre-trim usage %d without recounting", h.a.upscale.cacheBytes)
 	}
 	h.a.refreshUpscaleCacheUsage()
-	h.until("重新统计", func() bool { return h.a.inflight.Load() == 0 })
+	h.until("recompute stats", func() bool { return h.a.inflight.Load() == 0 })
 	if got := h.a.upscale.cacheBytes; got != 0 {
-		t.Fatalf("裁剪后重新统计的占用：%d", got)
+		t.Fatalf("Unexpected usage after the post-trim recount: %d", got)
 	}
 }
 
@@ -1675,26 +1675,26 @@ func TestSettingsUpscaleCacheClearOutlivesSameServerLogin(t *testing.T) {
 
 	g.shut()
 	h.a.clearUpscaleCache()
-	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("clear started", func() bool { return g.arrived.Load() == 1 })
 	h.a.resetSession()
 	next := h.a.upscaleCache()
 	if next == nil || next == cache {
-		t.Fatal("换会话后应重新打开缓存")
+		t.Fatal("The cache should reopen after switching sessions")
 	}
 	h.a.refreshUpscaleCacheUsage()
-	h.until("新会话数出清空前的占用", func() bool { return h.a.upscale.cacheMeasured })
+	h.until("New session measured usage before clearing", func() bool { return h.a.upscale.cacheMeasured })
 	if got := h.a.upscale.cacheBytes; got != want {
-		t.Fatalf("新会话清空前的占用：%d，应为 %d", got, want)
+		t.Fatalf("New-session pre-clear usage = %d, want %d", got, want)
 	}
 	g.open()
-	h.until("清空做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
 	if h.a.upscale.cacheKnown {
-		t.Fatalf("清空做完后新会话仍沿用清空前数的占用 %d，不会重新统计", h.a.upscale.cacheBytes)
+		t.Fatalf("After clearing, the new session still uses the pre-clear usage %d without recounting", h.a.upscale.cacheBytes)
 	}
 	h.a.refreshUpscaleCacheUsage()
-	h.until("重新统计", func() bool { return h.a.inflight.Load() == 0 })
+	h.until("recompute stats", func() bool { return h.a.inflight.Load() == 0 })
 	if got := h.a.upscale.cacheBytes; got != 0 {
-		t.Fatalf("清空后重新统计的占用：%d", got)
+		t.Fatalf("Unexpected usage after the post-clear recount: %d", got)
 	}
 }
 
@@ -1709,14 +1709,14 @@ func TestSettingsUpscaleCacheTrimSupersedesEarlierScan(t *testing.T) {
 
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
-	h.until("裁剪开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("crop started", func() bool { return g.arrived.Load() == 1 })
 	h.a.upscale.cacheKnown = false // 存了新页（finishPageUpscaleResult）后回到设置页
 	h.a.refreshUpscaleCacheUsage()
-	h.until("裁剪前数出占用", func() bool { return h.a.upscale.cacheMeasured && h.a.upscale.cacheBytes == want })
+	h.until("Usage measured before trimming", func() bool { return h.a.upscale.cacheMeasured && h.a.upscale.cacheBytes == want })
 	g.open()
-	h.until("裁剪做完", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
+	h.until("crop completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() })
 	if u := &h.a.upscale; u.cacheKnown && u.cacheBytes != 0 {
-		t.Fatalf("裁剪做完后仍沿用裁剪前数的占用 %d", u.cacheBytes)
+		t.Fatalf("Usage after trimming still reports the pre-trim count %d", u.cacheBytes)
 	}
 }
 
@@ -1732,27 +1732,27 @@ func TestQuitWaitsUpscaleCacheClearOffUIThread(t *testing.T) {
 
 	g.shut()
 	h.a.clearUpscaleCache()
-	h.until("清空开始", func() bool { return g.arrived.Load() == 1 })
+	h.until("clear started", func() bool { return g.arrived.Load() == 1 })
 	var ready bool
-	returnsPromptly(t, "退出", g.open, func() { ready = h.a.readyToQuit() })
+	returnsPromptly(t, "exit", g.open, func() { ready = h.a.readyToQuit() })
 	if ready {
-		t.Fatal("清空还没做完就退出")
+		t.Fatal("Quit before clearing the cache finished")
 	}
 	if f.hidden != 1 || f.quits != 0 {
-		t.Fatalf("藏窗口 %d 次，退出 %d 次", f.hidden, f.quits)
+		t.Fatalf("window hidden %d times, app quit %d times", f.hidden, f.quits)
 	}
 	time.Sleep(5 * quitWait) // 退出等待的时限过了，到点的收尾已排进界面线程
-	returnsPromptly(t, "退出等待到点后收尾", g.open, func() { h.drain("退出等待到点", func() bool { return true }) })
+	returnsPromptly(t, "quit cleanup after wait expires", g.open, func() { h.drain("Quit wait deadline", func() bool { return true }) })
 	if f.quits != 0 {
-		t.Fatal("退出等待的时限一到就丢下了进行中的清空")
+		t.Fatal("The quit deadline abandoned a cache clear already in progress")
 	}
 	if _, ok := cache.Get("entry"); !ok {
-		t.Fatal("放行前缓存不应已被删除")
+		t.Fatal("The cache should not be deleted before the gate is released")
 	}
 	g.open()
-	h.until("清空做完后退出", func() bool { return f.quits == 1 })
+	h.until("Quit after cache clear completed", func() bool { return f.quits == 1 })
 	if _, ok := cache.Get("entry"); ok {
-		t.Fatal("退出前清空没做完")
+		t.Fatal("Cache clear did not finish before quitting")
 	}
 }
 
@@ -1812,14 +1812,14 @@ func promptly(t *testing.T, what string, release chan struct{}, fn func()) {
 	case <-time.After(2 * time.Second):
 		close(release)
 		<-done
-		t.Fatalf("%s在界面线程上等执行器收尾", what)
+		t.Fatalf("%s blocked the UI thread waiting for the runner to finish", what)
 	}
 }
 
 func TestUpscaleSessionSwitchClosesRunnerInBackground(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
 	h.a.upscale.runner = runner
@@ -1828,9 +1828,9 @@ func TestUpscaleSessionSwitchClosesRunnerInBackground(t *testing.T) {
 		OnDone: func(image.Image, error) { delivered.Add(1) }})
 	<-runner.started
 
-	promptly(t, "换会话", runner.release, h.a.resetSession)
+	promptly(t, "switch sessions", runner.release, h.a.resetSession)
 	if h.a.upscale.sched != nil || len(h.a.upscale.retiring) != 1 {
-		t.Fatalf("旧调度器应摘下并在后台关闭：sched=%v retiring=%d", h.a.upscale.sched, len(h.a.upscale.retiring))
+		t.Fatalf("The old scheduler should detach and close in the background: sched=%v retiring=%d", h.a.upscale.sched, len(h.a.upscale.retiring))
 	}
 
 	close(runner.release)
@@ -1842,13 +1842,13 @@ func TestUpscaleSessionSwitchClosesRunnerInBackground(t *testing.T) {
 	select {
 	case <-waited:
 	case <-time.After(5 * time.Second):
-		t.Fatal("后台关闭没有结束")
+		t.Fatal("Background shutdown did not finish")
 	}
 	if !runner.closed.Load() {
-		t.Fatal("执行器没有关闭")
+		t.Fatal("The runner did not close")
 	}
 	if n := delivered.Load(); n != 0 {
-		t.Fatalf("关闭后旧会话的结果不应再回调：%d 次", n)
+		t.Fatalf("The closed session should receive no result callbacks: %d callbacks", n)
 	}
 }
 
@@ -1856,7 +1856,7 @@ func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
@@ -1864,23 +1864,23 @@ func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
 	h.a.upscale.runner = runner
 	h.a.upscaleScheduler()
 	// 先换一次会话留下一个后台关闭中的执行器：卸载要等它放开插件文件再动手。
-	promptly(t, "换会话", runner.release, h.a.resetSession)
+	promptly(t, "switch sessions", runner.release, h.a.resetSession)
 
-	promptly(t, "卸载插件", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
+	promptly(t, "uninstall extension", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
 	if !h.a.upscale.removing[upscale.EngineSpan] || !h.a.upscaleInstalled()[upscale.EngineSpan] {
-		t.Fatal("卸载应在后台进行，期间标记为卸载中")
+		t.Fatal("Uninstall should run in the background and show the uninstalling state until done")
 	}
 	h.a.startEngineInstall(upscale.EngineAnimeSharpV4)
 	if len(h.a.upscale.installing) != 0 {
-		t.Fatal("卸载中不应再开始安装")
+		t.Fatal("An install started while uninstalling")
 	}
 
 	close(runner.release)
-	h.until("卸载完成", func() bool {
+	h.until("uninstall completed", func() bool {
 		return !h.a.upscale.removing[upscale.EngineSpan] && !h.a.upscaleInstalled()[upscale.EngineSpan]
 	})
 	if got := runner.marks(); !slices.Equal(got, []string{"close", "stop"}) {
-		t.Fatalf("应先等旧执行器关完再停子进程、删文件：%v", got)
+		t.Fatalf("The old runner should close before stopping the child process and deleting files: %v", got)
 	}
 }
 
@@ -1889,15 +1889,15 @@ func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.useCacheRoot(t.TempDir())
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
 
 	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
 	h.a.upscale.runner = runner
 	h.a.upscaleScheduler()
-	promptly(t, "换会话", runner.release, h.a.resetSession)
-	promptly(t, "卸载插件", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
+	promptly(t, "switch sessions", runner.release, h.a.resetSession)
+	promptly(t, "uninstall extension", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
 
 	quit := make(chan struct{})
 	go func() {
@@ -1906,77 +1906,77 @@ func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 	}()
 	select {
 	case <-quit:
-		t.Fatal("卸载还没做完，退出就不等了")
+		t.Fatal("Quit stopped waiting before uninstall finished")
 	case <-time.After(100 * time.Millisecond):
 	}
 	close(runner.release)
 	select {
 	case <-quit:
 	case <-time.After(5 * time.Second):
-		t.Fatal("卸载做完后退出仍在等")
+		t.Fatal("Quit kept waiting after uninstall finished")
 	}
 	if _, ok := h.a.upscaleManager().Installed(upscale.EngineSpan); ok {
-		t.Fatal("退出前卸载应已删掉插件")
+		t.Fatal("The plugin should be removed before quitting")
 	}
 }
 
 // 卸载进行中阅读器不派新推理：否则新拉起的执行器会占住正要删除的插件文件。
 func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
-	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	h.until("three original images", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{A: 255})}
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()
 	h.a.upscale.removing = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	act(func() { h.a.setEnhance(enhanceAI) })()
 	// 先定路线再派推理：等第 1 页要么排进推理，要么定成不走 AI
-	h.until("第 1 页定下路线", func() bool { return r.pages[0].upscaleKey != "" || r.pages[0].upscaleDone })
+	h.until("Routing chosen for page 1", func() bool { return r.pages[0].upscaleKey != "" || r.pages[0].upscaleDone })
 	h.settle()
 	for i := range r.pages {
 		if r.pages[i].upscaleKey != "" {
-			t.Fatalf("卸载中第 %d 页仍派了推理", i)
+			t.Fatalf("Inference was still dispatched for page %d during uninstall", i)
 		}
 	}
 	if h.a.upscale.sched != nil {
-		t.Fatal("卸载中不应建调度器")
+		t.Fatal("No scheduler should be created while uninstalling")
 	}
 	act(func() {
 		delete(h.a.upscale.removing, upscale.EngineCoreMLWaifu)
 		h.a.syncReaderUpscale()
 	})()
-	h.until("卸载结束后照常排队", func() bool { return r.pages[0].upscaleKey != "" })
+	h.until("Scheduling resumes after uninstall", func() bool { return r.pages[0].upscaleKey != "" })
 }
 
 // 超分输出与裁边、滤镜无关：推理途中改了观感，在途那页照常跑完，按新设置处理后显示，不取消重跑。
 func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
-	h.until("三张原图", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
+	h.until("three original images", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil && r.pages[2].image != nil })
 	gate := &readerGateRunner{started: make(chan string, 12), allow: make(chan struct{}, 4), output: solidImage(32, 48, color.RGBA{R: 200, G: 40, B: 40, A: 255})}
 	h.a.upscale.runner = gate
 	h.a.upscale.installed = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	defer h.a.closeUpscale()
 	act(func() { h.a.setEnhance(enhanceAI) })()
-	h.until("第一页开始推理", func() bool {
+	h.until("First page inference started", func() bool {
 		return r.pages[0].upscaleKey != "" && len(gate.started) > 0 && <-gate.started == r.pages[0].upscaleKey
 	})
 	key := r.pages[0].upscaleKey
 	act(func() { h.a.setFilters(100, 0, true, false) })()
 	if !r.look.gray {
-		t.Fatal("灰度应已生效")
+		t.Fatal("Grayscale should already be active")
 	}
 	gate.allow <- struct{}{}
-	h.until("第一页按新设置显示超分图", func() bool {
+	h.until("First upscaled page displayed with new settings", func() bool {
 		p := r.pages[0]
 		return p.upscaled != nil && p.upscaleLook == r.look
 	})
 	if w, h := r.pages[0].upscaled.Size(); w != 32 || h != 48 || !r.pages[0].upscaleLook.gray {
-		t.Fatalf("超分图应是推理输出按新设置（灰度）处理的结果：%dx%d %+v", w, h, r.pages[0].upscaleLook)
+		t.Fatalf("The displayed upscaled image should use the inference result with the new grayscale setting: %dx%d %+v", w, h, r.pages[0].upscaleLook)
 	}
 	for len(gate.started) > 0 {
 		if id := <-gate.started; id == key {
-			t.Fatal("改观感不应取消在途推理再从头跑一遍")
+			t.Fatal("Changing appearance should not cancel and restart in-flight inference")
 		}
 	}
 }
@@ -1988,19 +1988,19 @@ func TestReaderEnhanceHintCopy(t *testing.T) {
 
 	upscaleSupported = false
 	if got := a.readerEnhanceHint(zh); got != "" {
-		t.Errorf("不支持超分时无需说明：%q", got)
+		t.Errorf("The hint should be absent when upscaling is unsupported: %q", got)
 	}
 	upscaleSupported = true
 	if got := a.readerEnhanceHint(zh); got != "" {
-		t.Errorf("没有模型目录时不应指向下载入口：%q", got)
+		t.Errorf("The hint should not point to downloads without a model catalog: %q", got)
 	}
 	a.cacheRoot = t.TempDir()
 	a.upscale.installed = map[upscale.EngineID]bool{}
 	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHintInstall() {
-		t.Errorf("可安装且没有模型时应说明下载入口：%q", got)
+		t.Errorf("With installable models but none installed, the hint should point to downloads: %q", got)
 	}
 	a.upscale.installed[upscale.EngineCoreML] = true
 	if got := a.readerEnhanceHint(zh); got != "" {
-		t.Errorf("已有模型不重复说明：%q", got)
+		t.Errorf("The hint should not be repeated when a model is installed: %q", got)
 	}
 }

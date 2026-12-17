@@ -56,7 +56,7 @@ func (f *fakeWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.CloseNow()
 	if c.Subprotocol() != "graphql-transport-ws" {
-		f.t.Errorf("子协议 %q", c.Subprotocol())
+		f.t.Errorf("Unexpected subprotocol: %q", c.Subprotocol())
 		return
 	}
 	ctx := r.Context()
@@ -92,7 +92,7 @@ func (f *fakeWS) seenAuths() []string {
 func ackAndSubscribe(t *testing.T, read func() wsMessage, send func(wsMessage)) {
 	send(wsMessage{Type: "connection_ack"})
 	if m := read(); m.Type != "subscribe" || m.ID == "" {
-		t.Errorf("收到 %+v，想要 subscribe", m)
+		t.Errorf("Received %+v, want subscribe", m)
 	}
 }
 
@@ -137,16 +137,16 @@ func TestLiveReconnectsAfterDrop(t *testing.T) {
 		mu.Unlock()
 	})
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Subscribe 返回 %v", err)
+		t.Fatalf("Subscribe returned %v", err)
 	}
 	if len(got) != 2 || got[0] != `{"n":1}` || got[1] != `{"n":2}` {
-		t.Errorf("收到 %q，想要两次连接各一条", got)
+		t.Errorf("Received %q, want one message for each of the two connections", got)
 	}
 	if a := ws.seenAuths(); len(a) != 2 || a[0] != "tok" || a[1] != "tok" {
-		t.Errorf("connection_init 带的令牌 %q，应是裸令牌", a)
+		t.Errorf("connection_init sent token %q; expected the raw token", a)
 	}
 	if len(states) < 3 || !states[0] || states[1] || !states[2] {
-		t.Errorf("连接状态 %v，想要 连上、断开、连上", states)
+		t.Errorf("Connection states: got %v, want connected, disconnected, connected", states)
 	}
 }
 
@@ -169,10 +169,10 @@ func TestLiveRejectedTokenUsesNewOne(t *testing.T) {
 	tokens := &fakeTokens{tokens: []string{"old", "new"}}
 	fastLive(srv.URL, tokens).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) { cancel() })
 	if a := ws.seenAuths(); len(a) != 2 || a[1] != "new" {
-		t.Errorf("令牌 %q，被拒后应换新令牌重连", a)
+		t.Errorf("After token %q was rejected, the client should reconnect with a new token", a)
 	}
 	if len(tokens.rejected) != 1 || tokens.rejected[0] != "old" {
-		t.Errorf("被拒的令牌 %q", tokens.rejected)
+		t.Errorf("Unexpected rejected token: %q", tokens.rejected)
 	}
 }
 
@@ -202,14 +202,14 @@ func TestLiveHeartbeat(t *testing.T) {
 	done := false
 	fastLive(srv.URL, &fakeTokens{tokens: []string{"tok"}}).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) { done = true; cancel() })
 	if !done {
-		t.Error("客户端没有定时发 ping 或没有回 pong")
+		t.Error("The client did not send periodic ping frames or respond with pong")
 	}
 }
 
 func TestLiveSignedOutStops(t *testing.T) {
 	err := fastLive("http://127.0.0.1:1", &fakeTokens{}).Subscribe(context.Background(), "subscription { x }", nil, func(json.RawMessage) {})
 	if !errors.Is(err, backend.ErrNoToken) {
-		t.Errorf("没有令牌时返回 %v，应停止并要求登录", err)
+		t.Errorf("Without a token, got %v; the subscription should stop and require sign-in", err)
 	}
 }
 
@@ -226,7 +226,7 @@ func TestLiveNoLoginServerSendsNoAuth(t *testing.T) {
 	defer cancel()
 	fastLive(srv.URL, &fakeTokens{tokens: []string{""}}).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) { cancel() })
 	if a := ws.seenAuths(); len(a) != 1 || a[0] != "" {
-		t.Errorf("无登录服务端收到令牌 %q", a)
+		t.Errorf("A server without authentication received token %q", a)
 	}
 }
 
@@ -251,10 +251,10 @@ func TestLiveUnauthorizedAfterAckRenews(t *testing.T) {
 	tokens := &fakeTokens{tokens: []string{"old", "new"}}
 	err := fastLive(srv.URL, tokens).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) { cancel() })
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("订阅停在 %v，应续期后重连", err)
+		t.Fatalf("The subscription stopped with %v; it should refresh the token and reconnect", err)
 	}
 	if a := ws.seenAuths(); len(a) != 2 || a[1] != "new" {
-		t.Errorf("令牌 %q，被拒后应换新令牌重连", a)
+		t.Errorf("After token %q was rejected, the client should reconnect with a new token", a)
 	}
 }
 
@@ -271,6 +271,6 @@ func TestLiveQueryErrorStops(t *testing.T) {
 	defer cancel()
 	err := fastLive(srv.URL, &fakeTokens{tokens: []string{"tok"}}).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) {})
 	if err == nil || err.Error() != "订阅出错：Validation error" {
-		t.Errorf("查询本身出错时返回 %v，应停下并只留第一行", err)
+		t.Errorf("A query error returned %v; it should stop the subscription and retain only the first line", err)
 	}
 }

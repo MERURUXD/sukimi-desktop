@@ -19,32 +19,32 @@ func tagsHarness(t *testing.T, metas map[string]string) *harness {
 		h.fake.SetGlobalMeta(k, v)
 	}
 	h.connect()
-	h.until("书库和标签", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags) })
+	h.until("library and tags", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags) })
 	return h
 }
 
 func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"],"hide":["日常"]}`})
 	if got := h.a.shownTags(1, h.a.mangaByID(1).genre); !slices.Equal(got, []string{"奇幻", "热血"}) {
-		t.Fatalf("合并后的标签 %v", got)
+		t.Fatalf("unexpected merged tags: %v", got)
 	}
 	act(func() { h.a.shelf.query = "热血" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
-		t.Fatalf("按自建标签搜 %v", got)
+		t.Fatalf("unexpected results when searching by a custom tag: %v", got)
 	}
 	act(func() { h.a.shelf.query = "日常" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); slices.Contains(got, 1) || len(got) != 2 {
-		t.Fatalf("隐藏的来源标签还能搜到 %v", got)
+		t.Fatalf("hidden source tags still matched search results: %v", got)
 	}
 	act(func() { h.a.shelf.query = "" })()
 	h.tt.Frame()
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	if !h.tt.HasText("热血") || h.tt.HasText("日常") {
-		t.Fatalf("详情页标签行 %q", h.tt.Texts())
+		t.Fatalf("unexpected tag row on the details page: %q", h.tt.Texts())
 	}
 }
 
@@ -52,27 +52,27 @@ func TestTagSheetEditsAndSaves(t *testing.T) {
 	heavyTest(t)
 	h := tagsHarness(t, nil)
 	h.click("虚构作品 2")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailEditTags())
-	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
+	h.until("panel", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
 	act(func() { h.a.detail.tags.input = "  治愈  系 " })()
 	h.tt.Frame()
 	h.click(zh.LibraryAdd())
-	h.until("加上", func() bool { v, _ := h.fake.GlobalMeta(tagsKey(2)); return v == `{"add":["治愈 系"],"hide":[]}` })
+	h.until("added", func() bool { v, _ := h.fake.GlobalMeta(tagsKey(2)); return v == `{"add":["治愈 系"],"hide":[]}` })
 	h.click(zh.LibraryHideSourceTag("奇幻"))
-	h.until("隐藏", func() bool {
+	h.until("hide", func() bool {
 		v, _ := h.fake.GlobalMeta(tagsKey(2))
 		return v == `{"add":["治愈 系"],"hide":["奇幻"]}`
 	})
 	h.click(zh.LibraryRemoveTag("治愈 系"))
 	h.click(zh.LibraryRestoreSourceTag("奇幻"))
-	h.until("删键", func() bool {
+	h.until("delete key", func() bool {
 		_, ok := h.fake.GlobalMeta(tagsKey(2))
 		return !ok && !h.a.tagBusy && len(h.a.tagQueue) == 0
 	})
 	if len(h.a.tagEdit(2).Add) != 0 {
-		t.Fatalf("本机还留着 %+v", h.a.tagEdit(2))
+		t.Fatalf("local tag state still contains %+v", h.a.tagEdit(2))
 	}
 }
 
@@ -86,20 +86,20 @@ func TestTagFilterIncludeExclude(t *testing.T) {
 	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(sortedInts(got), []int{1, 2}) {
-		t.Fatalf("包含恋爱 %v", got)
+		t.Fatalf("unexpected result with the Romance tag included: %v", got)
 	}
 	f.cycleTag("后宫")
 	f.cycleTag("后宫")
 	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
-		t.Fatalf("排除后宫 %v", got)
+		t.Fatalf("unexpected result with the Harem tag excluded: %v", got)
 	}
 	if n := f.active(); n != 1 {
-		t.Fatalf("角标 %d", n)
+		t.Fatalf("unexpected badge count: %d", n)
 	}
 	if tags := h.a.shelfTags(); len(tags) == 0 || tags[0].Name != "奇幻" {
-		t.Fatalf("标签列表 %v", tags)
+		t.Fatalf("unexpected tag list: %v", tags)
 	}
 }
 
@@ -112,22 +112,22 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 		tagsKey(3): `{"add":["乙"]}`,
 	})
 	h.a.saveTags(marks.ChangedTags(h.a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, "甲", "乙") }))
-	h.until("合并", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.until("merge", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
 	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["乙"],"hide":[]}` {
-		t.Fatalf("作品 1 %s", v)
+		t.Fatalf("unexpected tags for work 1: %s", v)
 	}
 	if v, _ := h.fake.GlobalMeta(tagsKey(2)); v != `{"add":["乙"],"hide":["日常"]}` {
-		t.Fatalf("作品 2 %s", v)
+		t.Fatalf("unexpected tags for work 2: %s", v)
 	}
 	h.a.saveTags(marks.ChangedTags(h.a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, "乙") }))
-	h.until("删除", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.until("delete", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
 	for id, want := range map[int]string{1: "", 2: `{"add":[],"hide":["日常"]}`, 3: ""} {
 		if v, _ := h.fake.GlobalMeta(tagsKey(id)); v != want {
-			t.Fatalf("作品 %d 删除后 %q", id, v)
+			t.Fatalf("unexpected tags for work %d after deletion: %q", id, v)
 		}
 	}
 	h.openSettings(zh.SettingsTabLibrary())
-	h.until("标签一节", func() bool {
+	h.until("Tags section", func() bool {
 		return h.tt.HasText(zh.LibraryTagsEmpty())
 	})
 }
@@ -142,11 +142,11 @@ func TestTagSavePartialFailureRereadsOnlyFailedKeys(t *testing.T) {
 		1: `{"add":["甲","乙"]}`, // 写：成功
 		2: ``,                  // 删：失败
 	})
-	h.until("失败后重读", func() bool {
+	h.until("reload after failure", func() bool {
 		return !h.a.tagBusy && len(h.a.tagQueue) == 0 && h.fake.Requests("GlobalMetasByKeys") > 0
 	})
 	if got := h.fake.LastMetaKeys(); !slices.Equal(got, []string{tagsKey(2)}) {
-		t.Fatalf("重读的键应只有失败的那一批 %v，实际 %v", []string{tagsKey(2)}, got)
+		t.Fatalf("only failed keys %v should be reread; got %v", []string{tagsKey(2)}, got)
 	}
 }
 
@@ -155,11 +155,11 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
 	if !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
-		t.Fatal("没先改本机")
+		t.Fatal("local state did not update first")
 	}
-	h.until("失败", func() bool { return h.failures() == 1 && !h.a.tagBusy })
+	h.until("failure", func() bool { return h.failures() == 1 && !h.a.tagBusy })
 	h.fake.SetFailWrites(false)
-	h.until("纠正", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
+	h.until("correction applied", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
 }
 
 func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
@@ -167,40 +167,40 @@ func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
 	h.fake.MetaDelay = 60 * time.Millisecond
 	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
 	h.a.loadMarks(marks.Tags)
-	h.until("重读回来", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+	h.until("reload finished", func() bool { return !h.a.marks.loads[marks.Tags].busy })
 	if !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
-		t.Fatalf("重读盖掉了正在写的 %v", h.a.tagEdit(1).Add)
+		t.Fatalf("reload overwrote the in-flight edit: %v", h.a.tagEdit(1).Add)
 	}
-	h.until("写完", func() bool { return !h.a.tagBusy })
+	h.until("write completion", func() bool { return !h.a.tagBusy })
 	h.fake.MetaDelay = 0
 	h.a.loadMarks(marks.Tags)
-	h.until("再读", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+	h.until("reload again", func() bool { return !h.a.marks.loads[marks.Tags].busy })
 	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["甲","乙"],"hide":[]}` || !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
-		t.Fatalf("写完后 服务端 %s 本机 %v", v, h.a.tagEdit(1).Add)
+		t.Fatalf("unexpected state after saving: server %s, local %v", v, h.a.tagEdit(1).Add)
 	}
 }
 
 func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h := tagsHarness(t, nil)
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	l := h.a.marks.loads[marks.Tags]
 	l.ok, l.err = false, func(locales.Messages) string { return "断网（测试）" }
 	h.click(zh.DetailEditTags())
-	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) })
+	h.until("reload succeeded", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) })
 }
 
 func TestTagsIndexLaterStrays(t *testing.T) {
 	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
 	act(func() { h.a.loadMarks(marks.Later) })()
-	h.until("稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.until("Read Later", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 	h.click(zh.LibraryLaterTab(1))
-	h.until("列出", func() bool { return len(h.a.visible) == 1 })
+	h.until("items listed", func() bool { return len(h.a.visible) == 1 })
 	act(func() { h.a.shelf.query = "热血" })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{9}) {
-		t.Fatalf("搜不到不在书库的 %v", got)
+		t.Fatalf("search did not find titles outside the library: %v", got)
 	}
 	act(func() { h.a.shelf.query = "" })()
 	var f shelfFilter
@@ -209,7 +209,7 @@ func TestTagsIndexLaterStrays(t *testing.T) {
 	act(func() { h.a.shelf.filter = f })()
 	h.tt.Frame()
 	if got := visibleIDs(h); len(got) != 0 {
-		t.Fatalf("排除热血还留着 %v", got)
+		t.Fatalf("excluding the Hot-Blooded tag still left %v", got)
 	}
 }
 
@@ -217,9 +217,9 @@ func TestTagsIndexLaterStrays(t *testing.T) {
 func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	d := h.a.openDetail(h.a.mangas[0])
-	h.until("详情载入", func() bool { return !d.loading })
+	h.until("details loaded", func() bool { return !d.loading })
 	if !h.a.marksReady(marks.Tags) {
-		t.Skip("标签标记没载入")
+		t.Skip("tag marks did not load")
 	}
 
 	const user = 1
@@ -233,7 +233,7 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 		}
 	}
 	if second == first {
-		t.Skip("书库里只有一部作品，构造不出两部")
+		t.Skip("the library contains only one work; the test needs two")
 	}
 
 	firstKey := apitest.AccountKey(user, marks.Key(marks.Tags, first))
@@ -242,7 +242,7 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 	h.fake.SetGlobalMeta(firstKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原甲"}}))
 	h.fake.SetGlobalMeta(secondKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原乙"}}))
 	h.a.loadMarks(marks.Tags)
-	h.until("标签重读", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+	h.until("tags reloaded", func() bool { return !h.a.marks.loads[marks.Tags].busy })
 
 	// 只让删除失败，写入照常成功
 	h.fake.SetFailOperation("DeleteGlobalMetas", true)
@@ -252,15 +252,15 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 		first:  marks.SerializeTags(marks.TagEdit{Add: []string{"新甲"}}),
 		second: "",
 	})
-	h.until("写入结束", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.until("write completed", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
 	h.fake.SetFailOperation("DeleteGlobalMetas", false)
 
 	// 写入成功的那半：界面不该被另一批的失败连带退回旧值
 	if got := h.a.tagEdit(first).Add; !slices.Contains(got, "新甲") {
-		t.Fatalf("写入成功的那半被另一批失败连带撤掉了：%v", got)
+		t.Fatalf("failure of the other batch rolled back successful writes: %v", got)
 	}
 	// 删除失败的那半：应被重读纠正回服务端的「原乙」
-	h.until("失败键重读纠正", func() bool {
+	h.until("failed keys corrected by rereading", func() bool {
 		return slices.Contains(h.a.tagEdit(second).Add, "原乙")
 	})
 }
@@ -276,7 +276,7 @@ func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for len(stale) == 0 {
 		if time.Now().After(deadline) {
-			t.Fatal("等不到整段重读的结果")
+			t.Fatal("timed out waiting for the full reload")
 		}
 		h.mu.Lock()
 		if h.fake.Requests("GlobalMetas") > before && len(h.pending) > 0 {
@@ -286,10 +286,10 @@ func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	h.a.saveTags(map[int]string{1: `{"add":["甲","乙"]}`})
-	h.until("存成功", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.until("save succeeded", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
 	h.fake.SetFailWrites(true)
 	h.a.saveTags(map[int]string{1: `{"add":["甲","乙","丙"]}`})
-	h.until("存失败后重读", func() bool {
+	h.until("reload after save failure", func() bool {
 		return !h.a.tagBusy && len(h.a.tagQueue) == 0 && h.fake.Requests("GlobalMetasByKeys") > 0 &&
 			!slices.Contains(h.a.tagEdit(1).Add, "丙")
 	})
@@ -298,7 +298,7 @@ func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 	}
 	h.settle()
 	if got := h.a.tagEdit(1).Add; !slices.Equal(got, []string{"甲", "乙"}) {
-		t.Fatalf("更早发出的整段重读晚到后把标签盖回了旧值：%v", got)
+		t.Fatalf("an earlier full reload arrived late and restored stale tag values: %v", got)
 	}
 }
 
@@ -308,7 +308,7 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 	g := gateOps(t, h)
 	h.fake.SetGlobalMeta(tagsKey(1), `{"add":["甲"]}`)
 	h.connect()
-	h.until("书库和标签", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags) })
+	h.until("library and tags", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags) })
 	g.arm("SetGlobalMeta")
 	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
 	g.wait(t, "SetGlobalMeta")
@@ -316,12 +316,12 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 	quits := 0
 	h.a.shell.quit = func() { quits++ }
 	if h.a.readyToQuit() {
-		t.Fatal("标签还没写完就退出")
+		t.Fatal("app quit before tag writes finished")
 	}
 	g.release("SetGlobalMeta")
-	h.until("写完后退出", func() bool { return quits == 1 })
+	h.until("quit after the write", func() bool { return quits == 1 })
 	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["甲","乙","丙"],"hide":[]}` {
-		t.Fatalf("退出前服务端是 %s", v)
+		t.Fatalf("unexpected server state before quit: %s", v)
 	}
 }
 
@@ -329,12 +329,12 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"]}`})
 	h.click("虚构作品 2")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailEditTags())
-	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
+	h.until("panel", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
 	if err := h.tt.Click(zh.LibraryAddTag()); err != nil {
-		t.Fatalf("聚焦添加标签输入框: %v", err)
+		t.Fatalf("could not focus the Add Tag field: %v", err)
 	}
 	typeKeys(h.tt, "热")
 	touch()
@@ -342,6 +342,6 @@ func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	typeKeys(h.tt, "血")
 	h.tt.Frame()
 	if got := h.a.detail.tags.input; got != "热血" {
-		t.Fatalf("外部刷新打断了标签输入：got %q, want %q", got, "热血")
+		t.Fatalf("external refresh interrupted tag entry: got %q, want %q", got, "热血")
 	}
 }

@@ -15,31 +15,31 @@ func TestRunsBuiltInShiki(t *testing.T) {
 	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	if h.a.conn.Kind() != backend.Shiki || h.a.info.Auth != backend.AuthNone || !h.a.account.Resolved() {
-		t.Fatalf("会话 %s，登录方式 %v，账号 %+v", h.a.conn.Kind(), h.a.info.Auth, h.a.account)
+		t.Fatalf("unexpected session %s, authentication method %v, account %+v", h.a.conn.Kind(), h.a.info.Auth, h.a.account)
 	}
 	if h.a.cfg.Server != connect.LocalAddr {
-		t.Fatalf("记下的地址 %q", h.a.cfg.Server)
+		t.Fatalf("unexpected stored address: %q", h.a.cfg.Server)
 	}
 	act(func() { h.a.settingsTab = tabServer })()
 	h.click(zh.NavSettings())
-	h.until("服务端分栏", func() bool { return h.tt.HasText(zh.SettingsServerCurrent()) })
+	h.until("Server tab", func() bool { return h.tt.HasText(zh.SettingsServerCurrent()) })
 	if !h.tt.HasText(zh.ServerLocal()) || h.tt.HasText(zh.SettingsServerSignOut()) {
-		t.Fatalf("服务端分栏：%q", h.tt.Texts())
+		t.Fatalf("unexpected server settings tab: %q", h.tt.Texts())
 	}
 	// 内置的书库不在数据目录里：关于里单独给出它的位置
 	h.click(zh.SettingsTabAbout())
-	h.until("关于分栏", func() bool { return h.tt.HasText(zh.SettingsLocalShikiData()) })
+	h.until("About tab", func() bool { return h.tt.HasText(zh.SettingsLocalShikiData()) })
 
 	// 换去 Suwayomi：内置的关了，留下的会话不再通
 	local := h.a.conn
 	act(func() { h.a.changeServer() })()
 	h.tt.Frame()
 	h.connect()
-	h.until("连上 Suwayomi", func() bool { return h.a.conn != nil && h.a.conn.Kind() == backend.Suwayomi })
+	h.until("connection to Suwayomi established", func() bool { return h.a.conn != nil && h.a.conn.Kind() == backend.Suwayomi })
 	if _, err := local.Categories(t.Context()); err == nil {
-		t.Fatal("换了服务端，内置 Shiki 还在跑")
+		t.Fatal("Built-in Shiki kept running after switching servers")
 	}
 }
 
@@ -48,7 +48,7 @@ func TestBuiltInShikiWithoutDataDirectory(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Frame()
 	if h.tt.HasText(zh.AuthRunLocal()) {
-		t.Fatal("没有数据目录还列着「在本机运行」")
+		t.Fatal("Run locally was still listed without a data directory")
 	}
 }
 
@@ -57,7 +57,7 @@ func TestFailedLocalSwitchRefillsCurrentRemote(t *testing.T) {
 	a := &app{cfg: &config{Server: "http://a.example", LastRemote: "http://b.example"}, server: connect.LocalAddr}
 	a.dropLocalAddr()
 	if a.server != "http://a.example" {
-		t.Fatalf("地址框 %q", a.server)
+		t.Fatalf("unexpected address field: %q", a.server)
 	}
 }
 
@@ -67,14 +67,14 @@ func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
 	h.a.dial = connect.NewDialer(t.TempDir())
 	t.Cleanup(func() { stopLocal(h.a.dial) })
 	h.connect()
-	h.until("连上 Suwayomi", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("connection to Suwayomi established", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	act(func() { h.a.changeServer() })()
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
-	h.until("进内置", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
+	h.until("open the embedded server", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
 	act(func() { h.a.changeServer() })()
 	if h.a.server != h.url {
-		t.Fatalf("地址框 %q，要 %q", h.a.server, h.url)
+		t.Fatalf("address field: got %q, want %q", h.a.server, h.url)
 	}
 }
 
@@ -92,8 +92,8 @@ func TestBuiltInShikiInUseSaysSo(t *testing.T) {
 	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
-	h.until("报出占用", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthLocalInUse()) })
+	h.until("in-use notice", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthLocalInUse()) })
 	if h.a.screen == screenMain {
-		t.Fatal("起不来还进了主界面")
+		t.Fatal("The main screen opened even though built-in Shiki could not start")
 	}
 }

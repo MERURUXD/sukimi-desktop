@@ -22,10 +22,10 @@ func offlineHarness(t *testing.T, setup ...func(*harness)) (*harness, int) {
 		f(h)
 	}
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("虚构作品 2")
-	h.until("详情", func() bool {
+	h.until("manga details", func() bool {
 		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 3 话"))
 	})
 	h.settle()
@@ -44,34 +44,34 @@ func (h *harness) rowMenu(row, action string) {
 func (h *harness) saveToThisComputer(row string, chapter int) {
 	h.t.Helper()
 	h.rowMenu(row, zh.DetailSaveLocally())
-	h.until("存到本机", func() bool { return h.a.offlineHas(chapter) && !h.a.offlineQueued(chapter) })
+	h.until("save to this device", func() bool { return h.a.offlineHas(chapter) && !h.a.offlineQueued(chapter) })
 }
 
 func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 	if _, ok := h.tt.Find(zh.DetailStoredLocally()); !ok {
-		t.Errorf("章节行上没有本机副本的标记：%q", h.tt.Texts())
+		t.Errorf("chapter row has no local copy indicator: %q", h.tt.Texts())
 	}
 
 	lists, images := h.fake.Requests("ChapterPages"), h.fake.ImageRequests()
 	h.click(zh.DetailChapterRowUnread("第 3 话"))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
 	r := h.a.reader
-	h.until("图载入", func() bool { return r.pages[0].image != nil && r.pages[3].image != nil })
+	h.until("image loaded", func() bool { return r.pages[0].image != nil && r.pages[3].image != nil })
 	if got := h.fake.Requests("ChapterPages"); got != lists {
-		t.Errorf("本机有整话还去服务端取了页面列表：%d → %d", lists, got)
+		t.Errorf("the server was asked for the page list despite a complete local chapter: %d → %d", lists, got)
 	}
 	if got := h.fake.ImageRequests(); got != images {
-		t.Errorf("本机有整话还去服务端取了图：%d → %d", images, got)
+		t.Errorf("the server was asked for images despite a complete local chapter: %d → %d", images, got)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailDeleteLocalCopy())
-	h.until("删掉本机副本", func() bool { return !h.a.offlineHas(id) })
+	h.until("local copy removal", func() bool { return !h.a.offlineHas(id) })
 	if n := len(h.a.offStore().Mangas()); n != 0 {
-		t.Errorf("副本删光了，清单里还留着 %d 部", n)
+		t.Errorf("all copies were deleted, but %d titles remained in the list", n)
 	}
 }
 
@@ -79,9 +79,11 @@ func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.down.Store(true)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("报错", func() bool { return !h.a.offlineQueued(id) && h.shownText("未能存到本机") != "" })
+	h.until("error notice", func() bool {
+		return !h.a.offlineQueued(id) && h.shownText(zh.OfflineSaveFailed("虚构作品 2", "第 3 话", "")) != ""
+	})
 	if h.a.offlineHas(id) {
-		t.Fatal("没存完整的不该算本机有")
+		t.Fatal("an incomplete save should not count as a local copy")
 	}
 }
 
@@ -91,12 +93,12 @@ func TestOfflineMessagesUseCurrentLanguage(t *testing.T) {
 	err := offlinePageError{page: 2, cause: errors.New("read failed")}
 	detail := offlineErrorText(m, err)
 	if detail != "Page 2: read failed" {
-		t.Fatalf("页面错误没有按当前语言显示：%q", detail)
+		t.Fatalf("page error was not in the current language: %q", detail)
 	}
 	got := m.OfflineSaveFailed("Demo", "Chapter 1", detail)
 	want := `Couldn't save "Demo" · Chapter 1 to this computer: Page 2: read failed`
 	if got != want {
-		t.Fatalf("保存错误没有按当前语言显示：%q", got)
+		t.Fatalf("save error was not in the current language: %q", got)
 	}
 }
 
@@ -116,7 +118,7 @@ func TestOfflineDateFormatFollowsLocale(t *testing.T) {
 		{"英文往年", "en", older, "Mar 4, 2025"},
 	} {
 		if got := chapterDate(locales.In(tc.locale), tc.sec, now); got != tc.want {
-			t.Errorf("%s：日期是 %q，想要 %q", tc.name, got, tc.want)
+			t.Errorf("%s: date is %q; want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -142,7 +144,7 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 		"虚构作品 2, 1 chapter on this computer",
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文书架缺少 %q：%q", want, h.tt.Texts())
+			t.Errorf("English offline shelf is missing %q: %q", want, h.tt.Texts())
 		}
 	}
 
@@ -158,7 +160,7 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 		"第 3 话 · Unread",
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文本机副本缺少 %q：%q", want, h.tt.Texts())
+			t.Errorf("English local copy view is missing %q: %q", want, h.tt.Texts())
 		}
 	}
 }
@@ -170,48 +172,48 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 
 	h.down.Store(true)
 	act(func() { h.a.connect() })()
-	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineShelfTitle()) })
+	h.until("offline shelf", func() bool { return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineShelfTitle()) })
 	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) || h.tt.HasText("虚构作品 1") {
-		t.Fatalf("书架上只该有存过的那一部：%q", h.tt.Texts())
+		t.Fatalf("offline shelf should only show the saved title: %q", h.tt.Texts())
 	}
 	h.click("虚构作品 2")
-	h.until("本机章节", func() bool { return h.tt.HasText(zh.OfflineLocalChapters() + "分组") })
+	h.until("local chapters", func() bool { return h.tt.HasText(zh.CommonSectionGroup(zh.OfflineLocalChapters())) })
 	if h.tt.HasText("第 1 话") {
-		t.Errorf("没存的话不该列出来：%q", h.tt.Texts())
+		t.Errorf("unsaved chapters should not be listed: %q", h.tt.Texts())
 	}
 	h.click(zh.OfflineChapterUnread("第 3 话"))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
 	r := h.a.reader
-	h.until("图载入", func() bool { return r.pages[0].image != nil })
+	h.until("image loaded", func() bool { return r.pages[0].image != nil })
 	for range 3 {
 		h.tt.Key(0, ui.KeyRight)
 	}
-	h.until("读完记在本机", func() bool {
+	h.until("completed reading recorded locally", func() bool {
 		p := h.a.offStore().Pending()
 		return len(p) == 1 && p[0].Chapter == id && p[0].Read
 	})
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到书架里的这一部", func() bool {
+	h.until("the title in the offline shelf again", func() bool {
 		return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineChapterStatus("第 3 话", zh.OfflineRead()))
 	})
 	if w := h.fake.Writes(); len(w) != 0 {
-		t.Fatalf("断着网不该有写入：%+v", w)
+		t.Fatalf("offline session should not have made writes: %+v", w)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("书架", func() bool { return h.tt.HasText(zh.OfflineReconnect()) })
+	h.until("shelf", func() bool { return h.tt.HasText(zh.OfflineReconnect()) })
 	h.click(zh.OfflineReconnect())
 	if h.tt.Frame(); !h.a.busy || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
-		t.Fatalf("重连途中书架不该空：%q", h.tt.Texts())
+		t.Fatalf("offline shelf should not be empty while reconnecting: %q", h.tt.Texts())
 	}
-	h.until("重连失败", func() bool { return !h.a.busy })
+	h.until("reconnect failure", func() bool { return !h.a.busy })
 	if h.a.screen != screenOffline || h.a.conn != nil || !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
-		t.Fatalf("重连失败后还该在书架上：%q", h.tt.Texts())
+		t.Fatalf("offline shelf should remain open after reconnect fails: %q", h.tt.Texts())
 	}
 
 	h.down.Store(false)
 	h.click(zh.OfflineReconnect())
-	h.until("连上后回传", func() bool {
+	h.until("report back after reconnect", func() bool {
 		return h.a.screen == screenMain && h.fake.ChapterState(id).Read && len(h.a.offStore().Pending()) == 0
 	})
 }
@@ -220,9 +222,9 @@ func TestUnreachableServerWithNothingSavedStaysOnConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "self")
 	h.down.Store(true)
 	h.a.start()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
+	h.until("connection failure", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthConnectFailed("")) })
 	if h.a.screen != screenConnect {
-		t.Fatalf("本机什么都没存，不该进离线书架")
+		t.Fatalf("offline shelf should not open when nothing is saved locally")
 	}
 }
 
@@ -232,9 +234,9 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	h.a.signOut()
 	h.down.Store(true)
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
+	h.until("connection failure", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthConnectFailed("")) })
 	if h.a.screen == screenOffline {
-		t.Fatal("退出登录后连不上也不该给看本机存的")
+		t.Fatal("after signing out, an unreachable server should not expose saved copies")
 	}
 }
 
@@ -245,7 +247,7 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	snap := offlineManga(h.a.detail)
 	third := offlineJob{manga: 2, chapter: id, snapshot: &snap}
 	if err := storeChapter(ctx, s, nil, st, third, 10, step); err != errOfflineFull || st.Has(id) {
-		t.Fatalf("超了上限又没有读完的可删，要停下并不留副本：err=%v has=%v", err, st.Has(id))
+		t.Fatalf("exceeding the limit with no finished chapter to evict should stop the save without a copy: err=%v has=%v", err, st.Has(id))
 	}
 	first := offlineJob{manga: 2, chapter: apitest.ChapterID(2, 1)}
 	second := offlineJob{manga: 2, chapter: apitest.ChapterID(2, 2)}
@@ -259,7 +261,7 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.Has(first.chapter) || !st.Has(second.chapter) || !st.Has(id) {
-		t.Fatalf("该删读完的第 1 话：1=%v 2=%v 3=%v", st.Has(first.chapter), st.Has(second.chapter), st.Has(id))
+		t.Fatalf("finished chapter 1 should be deleted: 1=%v 2=%v 3=%v", st.Has(first.chapter), st.Has(second.chapter), st.Has(id))
 	}
 }
 
@@ -267,33 +269,33 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 	h, third := offlineHarness(t, func(h *harness) { h.fake.Pages = 12 })
 	first := apitest.ChapterID(2, 1)
-	h.saveToThisComputer("第 1 话 · 已读", first)
-	h.click("第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 12") })
+	h.saveToThisComputer(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()), first)
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 12") })
 	r := h.a.reader
-	h.until("第一页", func() bool { return r.pages[0].image != nil })
+	h.until("first page", func() bool { return r.pages[0].image != nil })
 
 	// 空间只够再存一点：存第 3 话就得删读完的话，唯一读完的正开在阅读器里
 	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
 	job := offlineJob{manga: 2, chapter: third}
 	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != errOfflineFull {
-		t.Fatalf("只能删开着的话腾地方时应报空间不够：%v", err)
+		t.Fatalf("if only the open chapter could free space, the save should report insufficient space: %v", err)
 	}
 	if !st.Has(first) || st.Has(third) {
-		t.Fatalf("开着的第 1 话被删了，或没腾出地方的第 3 话留下了：1=%v 3=%v", st.Has(first), st.Has(third))
+		t.Fatalf("open chapter 1 was removed, or chapter 3 was kept without freeing space: 1=%v 3=%v", st.Has(first), st.Has(third))
 	}
 	last := len(r.pages) - 1
 	act(func() { h.a.showSpread(last, nil, 0) })()
-	h.until("翻到最后一页", func() bool { return r.pages[last].image != nil || r.pages[last].err != nil })
+	h.until("the last page", func() bool { return r.pages[last].image != nil || r.pages[last].err != nil })
 	if err := r.pages[last].err; err != nil {
-		t.Fatalf("开着的话后面的页读不出：%s", err(zh))
+		t.Fatalf("later pages of the open chapter could not be read: %s", err(zh))
 	}
 
 	// 关掉阅读器后照常可以删
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
 	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != nil || st.Has(first) || !st.Has(third) {
-		t.Fatalf("阅读器关了，读完的第 1 话该腾给第 3 话：err=%v 1=%v 3=%v", err, st.Has(first), st.Has(third))
+		t.Fatalf("after closing the reader, finished chapter 1 should make space for chapter 3: err=%v 1=%v 3=%v", err, st.Has(first), st.Has(third))
 	}
 }
 
@@ -312,7 +314,7 @@ func TestReplayTakesTheFurtherProgress(t *testing.T) {
 	} {
 		w, ok := replay(tc.p, tc.serverRead, tc.serverPage)
 		if ok != tc.want || w.Read != tc.read || ok && w.Page != tc.p.Page {
-			t.Errorf("%s：得到 %+v, %v", tc.name, w, ok)
+			t.Errorf("%s: got %+v, %v", tc.name, w, ok)
 		}
 	}
 }
@@ -322,23 +324,23 @@ func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 	h.openSettings(zh.SettingsTabStorage())
 	h.click(zh.SettingsOfflineReading())
-	h.until("离线阅读", func() bool { return h.tt.HasText(zh.SettingsOfflineReading() + "分组") })
+	h.until("offline reading", func() bool { return h.tt.HasText(zh.CommonSectionGroup(zh.SettingsOfflineReading())) })
 	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText(zh.SettingsOfflineStored(1, zh.OfflineSizeUnderMB())) {
-		t.Errorf("没显示保存位置或占用：%q", h.tt.Texts())
+		t.Errorf("save location or storage usage is missing: %q", h.tt.Texts())
 	}
 	h.clickSettingControl(zh.SettingsOfflineDeleteAfterRead())
 	if saved := loadConfig(filepath.Dir(h.a.cfg.path)); h.a.cfg.OfflineExpireDays != 7 || saved.OfflineExpireDays != 7 {
-		t.Errorf("自动删除没存进配置：内存 %d，文件 %d", h.a.cfg.OfflineExpireDays, saved.OfflineExpireDays)
+		t.Errorf("automatic deletion was not saved to config: in memory %d, on disk %d", h.a.cfg.OfflineExpireDays, saved.OfflineExpireDays)
 	}
 	if h.tt.Frame(); !h.tt.HasText(zh.SettingsOfflineDeleteAfterDays()) {
-		t.Errorf("打开后该出天数那一行：%q", h.tt.Texts())
+		t.Errorf("enabling automatic deletion should show the days field: %q", h.tt.Texts())
 	}
 }
 
 func TestOfflineReportsReaderPageErrorsInCurrentLanguage(t *testing.T) {
 	err := readerPagesError{cause: errReaderNoPages}
 	if got := offlineErrorText(locales.In("en"), err); got != "This chapter has no pages." {
-		t.Fatalf("英文本机副本错误是 %q", got)
+		t.Fatalf("unexpected English local copy error: %q", got)
 	}
 }
 
@@ -346,35 +348,35 @@ func TestOfflineReportsReaderPageErrorsInCurrentLanguage(t *testing.T) {
 func TestServerLostOffersOfflineShelf(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	h.until("save to this device", func() bool { return h.a.offlineHas(id) })
 	// 推送断了但服务端还通：不算掉线（假服务端不开推送，直接当作连上过）
 	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
-	h.until("探测结束", func() bool { return !h.a.probingOutage })
+	h.until("probe completed", func() bool { return !h.a.probingOutage })
 	if h.a.outage {
-		t.Fatal("服务端还通时不该报掉线")
+		t.Fatal("an outage should not be reported while the server is reachable")
 	}
 
 	h.down.Store(true)
 	h.post(func() { h.a.live = false; h.a.liveChanged(false) })
-	h.until("确认掉线", func() bool { return h.a.outage })
+	h.until("confirmed disconnect", func() bool { return h.a.outage })
 	h.settle()
 	if !h.tt.HasText(zh.ServerLost()) {
-		t.Fatal("掉线没有提示")
+		t.Fatal("outage notice was not shown")
 	}
 	h.down.Store(false)
 	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
-	h.until("推送连回", func() bool { return !h.a.outage })
+	h.until("live updates reconnect", func() bool { return !h.a.outage })
 	h.settle()
 	if h.tt.HasText(zh.ServerLost()) {
-		t.Error("推送连回来后掉线提示没收起")
+		t.Error("outage notice remained after the live feed reconnected")
 	}
 
 	h.down.Store(true)
 	h.post(func() { h.a.live = false; h.a.liveChanged(false) })
-	h.until("再次确认掉线", func() bool { return h.a.outage })
+	h.until("a second confirmed outage", func() bool { return h.a.outage })
 	h.settle()
 	h.click(zh.ServerLostReadOffline())
-	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
+	h.until("open the offline shelf", func() bool { return h.a.screen == screenOffline })
 }
 
 // 从掉线提示改看副本时人还在主界面上：探测期间首页会按新会话重新取下载队列并轮询，
@@ -382,19 +384,19 @@ func TestServerLostOffersOfflineShelf(t *testing.T) {
 func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	h.until("save to this device", func() bool { return h.a.offlineHas(id) })
 	h.click(zh.NavHome())
-	h.until("首页取到下载队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.until("download queue loaded on Home", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 
 	h.down.Store(true)
 	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
-	h.until("确认掉线", func() bool { return h.a.outage })
+	h.until("confirmed disconnect", func() bool { return h.a.outage })
 	h.settle()
 	h.click(zh.ServerLostReadOffline())
-	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
+	h.until("open the offline shelf", func() bool { return h.a.screen == screenOffline })
 
 	later := time.Now().Add(10 * downloadsPoll)
-	h.until("过了一个轮询间隔", func() bool { return time.Now().After(later) })
+	h.until("one polling interval to elapse", func() bool { return time.Now().After(later) })
 }
 
 // 点「读本机副本」时服务端已经回来了：重连换了会话，仍停在首页，页面要跟着换成新会话的内容。
@@ -402,24 +404,24 @@ func TestReconnectFromOutageToastRefreshesHome(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.a.landing = sectionHome
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	h.until("save to this device", func() bool { return h.a.offlineHas(id) })
 	h.click(zh.NavHome())
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 
 	h.down.Store(true)
 	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
-	h.until("确认掉线", func() bool { return h.a.outage })
+	h.until("confirmed disconnect", func() bool { return h.a.outage })
 	h.settle()
 	h.down.Store(false)
 	gen := h.a.gen
 	h.click(zh.ServerLostReadOffline())
-	h.until("重连后的首页", func() bool { return h.a.gen != gen && h.a.screen == screenMain && h.homeLoaded() })
+	h.until("Home after reconnecting", func() bool { return h.a.gen != gen && h.a.screen == screenMain && h.homeLoaded() })
 
 	// 页面上的按钮改的得是现在这一页
 	h.tt.Resize(1280, 3200) // 编辑入口在首页末尾
 	h.tt.Frame()
 	h.click(zh.HomeEdit())
-	h.until("进入编辑", func() bool { return h.a.homePage.editing })
+	h.until("enter edit mode", func() bool { return h.a.homePage.editing })
 }
 
 func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
@@ -432,13 +434,13 @@ func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
 	h.click(zh.DetailDeleteLocalCopy())
 	h.tt.Frame()
 	if !h.a.offlineHas(id) {
-		t.Fatal("第一次点击批量删除离线章节不应直接删除")
+		t.Fatal("first click on bulk-delete offline chapters should not delete them")
 	}
 	if !h.tt.HasText(zh.DetailConfirmDeleteLocalCopy()) {
-		t.Fatal("第一次点击后未切换为确认删除状态")
+		t.Fatal("first click did not enter the deletion confirmation state")
 	}
 	h.click(zh.DetailConfirmDeleteLocalCopy())
-	h.until("二次确认后删掉本机副本", func() bool { return !h.a.offlineHas(id) })
+	h.until("local copies removed after the second click", func() bool { return !h.a.offlineHas(id) })
 }
 
 // 本机副本到了上限时存另一部作品的头一话：先清掉读完的旧话腾地方，
@@ -455,9 +457,9 @@ func TestSavingFirstChapterOfNewMangaAtLimit(t *testing.T) {
 	fresh := offline.Manga{ID: 1, Title: "虚构作品 1", Chapters: []offline.Chapter{{ID: apitest.ChapterID(1, 1), Order: 1}}}
 	job := offlineJob{manga: 1, chapter: apitest.ChapterID(1, 1), snapshot: &fresh}
 	if err := storeChapter(ctx, s, nil, st, job, limit, step); err != nil {
-		t.Fatalf("清掉读完的旧话后应能存下新作品的头一话：%v", err)
+		t.Fatalf("removing old finished chapters should make room for the new title's first chapter: %v", err)
 	}
 	if !st.Has(job.chapter) || st.Has(apitest.ChapterID(2, 1)) {
-		t.Fatalf("应留下新存的一话、删掉读完的旧话：new=%v old=%v", st.Has(job.chapter), st.Has(apitest.ChapterID(2, 1)))
+		t.Fatalf("the newly saved chapter should remain and the finished chapter should be removed: new=%v old=%v", st.Has(job.chapter), st.Has(apitest.ChapterID(2, 1)))
 	}
 }

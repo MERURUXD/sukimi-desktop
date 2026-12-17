@@ -83,7 +83,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 		u := Unify(primary, srcs, nil)
 		fail := func(format string, args ...any) {
 			t.Helper()
-			t.Fatalf("种子 %d：%s\n%s", seed, fmt.Sprintf(format, args...), show(renderAll(u, srcs...)))
+			t.Fatalf("Seed %d: %s\n%s", seed, fmt.Sprintf(format, args...), show(renderAll(u, srcs...)))
 		}
 
 		seen := map[Ref]int{}
@@ -92,17 +92,17 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 			for i, e := range s.Entries {
 				switch {
 				case e.Match == Same && len(e.Versions) < 2, e.Match != Same && len(e.Versions) != 1:
-					fail("第 %d 行 %d 个版本、合并结果 %d", i, len(e.Versions), e.Match)
+					fail("row %d has an unexpected version count of %d for match kind %d", i, len(e.Versions), e.Match)
 				case (e.Conflict != 0) != (e.Match == Ambiguous):
-					fail("第 %d 行冲突区 %d、合并结果 %d", i, e.Conflict, e.Match)
+					fail("row %d has an unexpected conflict region %d for match kind %d", i, e.Conflict, e.Match)
 				case keys[e.Key]:
-					fail("第 %d 行的键 %+v 重复", i, e.Key)
+					fail("row %d repeats key %+v", i, e.Key)
 				}
 				keys[e.Key] = true
 				for _, v := range e.Versions {
 					seen[v]++
 					if s.IndexOf(v) != i {
-						fail("IndexOf(%v) = %d，在第 %d 行", v, s.IndexOf(v), i)
+						fail("IndexOf(%v) = %d, but the entry is at row %d", v, s.IndexOf(v), i)
 					}
 				}
 			}
@@ -112,12 +112,12 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 			total += len(src.Chapters)
 			for _, c := range src.Chapters {
 				if n := seen[Ref{src.Manga, c.ID}]; n != 1 {
-					fail("%s（%d）出现 %d 次", c.Name, c.ID, n)
+					fail("%s (%d) appears %d times", c.Name, c.ID, n)
 				}
 			}
 		}
 		if len(seen) != total {
-			fail("结果里有 %d 个版本，输入 %d 个", len(seen), total)
+			fail("result has %d versions, but input has %d", len(seen), total)
 		}
 
 		// 同一来源里同号同拆分的几话聚在第一次出现处，只看每个逻辑章节第一次出现的那一话
@@ -130,7 +130,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 				for _, l := range profileOf(src).locals {
 					at := s.IndexOf(l.chs[0].ref)
 					if at < last {
-						fail("来源 %d 的第 %d 话排到了前一话之前", src.Manga, l.chs[0].ref.Chapter)
+						fail("source %d chapter %d is ordered before the preceding chapter", src.Manga, l.chs[0].ref.Chapter)
 					}
 					last = at
 				}
@@ -140,7 +140,7 @@ func TestRandomSourcesKeepInvariants(t *testing.T) {
 		shuffled := slices.Clone(srcs)
 		r.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
 		if !equalUnified(Unify(primary, shuffled, nil), u) {
-			fail("打乱成员顺序后结果不同")
+			fail("result changes when source members are shuffled")
 		}
 	}
 }
@@ -162,7 +162,7 @@ func BenchmarkUnify3x1000(b *testing.B) {
 	// 先确认量的是真合并：一条序列，1000 行三个版本，另有 A 的 20 个番外与 B 的 20 个小数话
 	u := Unify(1, srcs, nil)
 	if _, same, _ := matches(u.Sequences[0]); len(u.Sequences) != 1 || same != 1000 || len(u.Sequences[0].Entries) != 1040 {
-		b.Fatalf("%d 条序列、第一条 %d 行 %d Same", len(u.Sequences), len(u.Sequences[0].Entries), same)
+		b.Fatalf("%d sequences; first sequence has %d rows and %d Same results", len(u.Sequences), len(u.Sequences[0].Entries), same)
 	}
 	for b.Loop() {
 		Unify(1, srcs, nil)

@@ -12,11 +12,11 @@ func TestSourceSettingsRejectsBrokenLists(t *testing.T) {
 	var typedNil *SourcePreferenceFieldsCheckBoxPreference
 	for _, fields := range [][]SourcePreferenceFields{nil, {nil}, {typedNil}, {&SourcePreferenceFieldsCheckBoxPreference{}}} {
 		if _, err := sourceSettings(fields); !errors.Is(err, backend.ErrIncomplete) {
-			t.Fatalf("空或坏偏好响应 %v 未被拒绝：%v", fields, err)
+			t.Fatalf("An empty or malformed preference response %v was not rejected: %v", fields, err)
 		}
 	}
 	if items, err := sourceSettings([]SourcePreferenceFields{}); err != nil || items == nil || len(items) != 0 {
-		t.Fatal("合法空列表被拒绝")
+		t.Fatal("valid empty list was rejected")
 	}
 }
 
@@ -41,11 +41,11 @@ func TestPreferenceChangeWirePayload(t *testing.T) {
 	}
 	got, err := preferenceChange("5/multi/languages", "[]")
 	if err != nil || got.Position != 5 || got.MultiSelectState == nil || len(got.MultiSelectState) != 0 {
-		t.Fatalf("空多选 %+v %v", got, err)
+		t.Fatalf("Unexpected empty multi-select payload: %+v %v", got, err)
 	}
 	for _, bad := range [][2]string{{"x/text/a", "值"}, {"1/switch/a", "是"}, {"1/multi/a", "null"}, {"1/ring/a", "值"}, {"1", "值"}} {
 		if _, err := preferenceChange(bad[0], bad[1]); err == nil {
-			t.Errorf("%v 没被拒绝", bad)
+			t.Errorf("%v was not rejected", bad)
 		}
 	}
 }

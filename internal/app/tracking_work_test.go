@@ -149,15 +149,15 @@ func TestWorkTrackPushUsesUnifiedChapters(t *testing.T) {
 	f.bind("77", 3, 1, 2)
 	out := runWorkTrack(f, 2, trackPush)
 	if out.err != nil || !slices.Equal(f.advanced, []float64{15}) {
-		t.Fatalf("推送 %v，错误 %v", f.advanced, out.err)
+		t.Fatalf("Push result %v, error %v", f.advanced, out.err)
 	}
 	if len(out.records) != 1 || out.records[0].MangaID != 2 || out.records[0].LastChapterRead != 15 {
-		t.Fatalf("记录 %+v", out.records)
+		t.Fatalf("Tracking record: %+v", out.records)
 	}
 	// 网站已经不低于本地时不推。
 	f.advanced = nil
 	if out := runWorkTrack(f, 1, trackPush); out.err != nil || len(f.advanced) != 0 {
-		t.Fatalf("重复推送 %v，错误 %v", f.advanced, out.err)
+		t.Fatalf("Repeated push result %v, error %v", f.advanced, out.err)
 	}
 }
 
@@ -169,7 +169,7 @@ func TestWorkTrackDetachedMemberDoesNotWriteProjection(t *testing.T) {
 	out := runTrackCommand(context.Background(), f, 3, trackCommand{kind: trackUpdate, recordID: 1, patch: trackPatch{status: &status}},
 		[]backend.Track{projected}, true, []backend.Tracker{workTrackTracker}, true)
 	if out.err == nil || len(out.records) != 0 {
-		t.Fatalf("写了投影记录：%+v，%v", out.records, out.err)
+		t.Fatalf("A projection record was written: %+v, %v", out.records, out.err)
 	}
 }
 
@@ -186,10 +186,10 @@ func TestWorkTrackConflictBlocksSync(t *testing.T) {
 	out := runWorkTrack(f, 1, trackPush)
 	var ce catalogError
 	if !errors.As(out.err, &ce) || len(f.advanced) != 0 {
-		t.Fatalf("冲突时推送 %v，错误 %v", f.advanced, out.err)
+		t.Fatalf("Push result during a conflict %v, error %v", f.advanced, out.err)
 	}
 	if got := conflictedTrackers(out.records); !slices.Equal(got, []int{5}) {
-		t.Fatalf("冲突的网站 %v", got)
+		t.Fatalf("Conflicting sites: %v", got)
 	}
 }
 
@@ -209,7 +209,7 @@ func TestWorkTrackPullMarksEveryVersion(t *testing.T) {
 	}
 	slices.Sort(f.marked)
 	if !slices.Equal(f.marked, want) {
-		t.Fatalf("标已读 %v，应为 %v", f.marked, want)
+		t.Fatalf("Marked read %v, want %v", f.marked, want)
 	}
 }
 
@@ -220,7 +220,7 @@ func TestWorkTrackBindSendsUnifiedProgress(t *testing.T) {
 	out := runTrackCommand(context.Background(), &searchingFake{f}, 1, trackCommand{kind: trackBind, trackerID: 5, remoteID: "77", keywords: []string{"虚构星海"}},
 		nil, false, []backend.Tracker{workTrackTracker}, true)
 	if out.err != nil || !slices.Equal(f.bound, []float64{8}) {
-		t.Fatalf("绑定进度 %v，错误 %v", f.bound, out.err)
+		t.Fatalf("Progress sent on linking %v, error %v", f.bound, out.err)
 	}
 }
 
@@ -264,7 +264,7 @@ func TestWorkTrackProgressRules(t *testing.T) {
 	for _, c := range cases {
 		u, read := unify(c.read, c.lists...)
 		if got := workTrackProgress(u, read); got != c.want {
-			t.Errorf("%s：%v，应为 %v", c.name, got, c.want)
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }

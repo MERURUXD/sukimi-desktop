@@ -20,25 +20,25 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	h.click("虚构作品 1")
 	h.click("虚构作品 3")
 	h.click(zh.LibraryBulkMarkRead())
-	h.until("两部都已追平", func() bool {
+	h.until("both manga caught up", func() bool {
 		return !h.a.libraryWriting && h.a.mangas[0].unread == 0 && h.a.mangas[2].unread == 0
 	})
 	for _, id := range []int{1001, 1002, 3001, 3002} {
 		if !h.fake.ChapterState(id).Read {
-			t.Fatalf("章节 %d 没标为已读", id)
+			t.Fatalf("Chapter %d was not marked read", id)
 		}
 	}
 	if h.fake.ChapterState(4002).Read {
-		t.Fatal("标记修改了未选的作品")
+		t.Fatal("Marking chapters changed an unselected title")
 	}
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click(zh.LibraryBulkMarkUnread())
-	h.until("整部未读", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 2 })
+	h.until("entire manga unread", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 2 })
 	for _, id := range []int{1001, 1002} {
 		c := h.fake.ChapterState(id)
 		if c.Read || c.LastPage != 0 {
-			t.Fatalf("章节 %d 没恢复为从头未读", id)
+			t.Fatalf("Chapter %d was not reset to unread from the beginning", id)
 		}
 	}
 	c := h.fake.ChapterState(1002)
@@ -47,7 +47,7 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click(zh.LibraryBulkMarkUnread())
-	h.until("未读的半话清零", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
+	h.until("progress reset for a partly read chapter marked unread", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
 }
 
 func TestLibrarySameTitleMatchesWebNormalization(t *testing.T) {
@@ -65,16 +65,16 @@ func TestLibrarySameTitleMatchesWebNormalization(t *testing.T) {
 		{"進擊的巨人", "进击的巨人"},
 	} {
 		if got := titleKey(tc.title); got != tc.want {
-			t.Errorf("%q 的同名比较结果为 %q，应为 %q", tc.title, got, tc.want)
+			t.Errorf("same-title comparison for %q: got %q, want %q", tc.title, got, tc.want)
 		}
 	}
 	all := []*manga{{id: 1, title: "foo-bar"}, {id: 2, title: "ＦＯＯ ＢＡＲ"}, {id: 3, title: "Foo Bar！"}, {id: 4, title: "foo bar 2"}}
 	matches := sameTitleMangas(all, all[1])
 	if len(matches) != 2 || matches[0].id != 1 || matches[1].id != 3 {
-		t.Fatalf("同名应排除自身和续作，得到 %v", titles(matches))
+		t.Fatalf("Same-title matching should exclude the original title and its sequel; got %v", titles(matches))
 	}
 	if len(sameTitleMangas([]*manga{{id: 1, title: "！？"}}, &manga{id: 2, title: "。"})) != 0 {
-		t.Fatal("去掉标点后为空的标题被当成同名")
+		t.Fatal("A title left empty by punctuation removal was treated as a match")
 	}
 }
 
@@ -86,21 +86,21 @@ func TestLibraryAddRefreshesMembershipAndKeepsCover(t *testing.T) {
 	m.tinted, m.hue, m.sat = true, .2, .3
 	h.a.removedLibrary = map[int]bool{601: true}
 	h.a.prepareLibraryAdd(m)
-	h.until("作品加入书库", func() bool { return !h.a.libraryWriting && h.a.libraryAdd == nil && h.a.inLibrary(m) })
+	h.until("manga added to the library", func() bool { return !h.a.libraryWriting && h.a.libraryAdd == nil && h.a.inLibrary(m) })
 	if len(h.a.mangas) != 4 || h.a.mangaByID(601) == nil || m.image != cover || !m.tinted || m.sourceName == "" || m.added == 0 || m.total != 2 {
-		t.Fatalf("加入后作品数据或封面没有保留：%+v", m)
+		t.Fatalf("Title data or cover was not retained after adding it to the library: %+v", m)
 	}
 	if h.a.removedLibrary[601] {
-		t.Fatal("加入后还保留了旧的移出标记")
+		t.Fatal("The old removal marker persisted after adding the title")
 	}
 	h.a.prepareLibraryAdd(m)
 	if h.fake.Requests("AddLibraryManga") != 1 {
-		t.Fatal("已加入的作品被重复写入")
+		t.Fatal("Adding a title already in the library repeated the write")
 	}
 	h.a.loadLibrary()
-	h.until("重新取书库", func() bool { return !h.a.busy })
+	h.until("library refetched", func() bool { return !h.a.busy })
 	if len(h.a.mangas) != 4 || h.a.mangaByID(601) == nil {
-		t.Fatal("重新取书库后新加入的作品丢失，或引入了中间的虚构 id")
+		t.Fatal("Reloading the library dropped the newly added title or introduced the temporary placeholder ID")
 	}
 }
 
@@ -114,22 +114,22 @@ func TestLibraryAddWaitsForSameTitleConfirmationAndCanCancel(t *testing.T) {
 	h.fake.SetManga(602, fresh)
 	m := h.a.mangaRef(602, fresh.Title, "")
 	h.a.prepareLibraryAdd(m)
-	h.until("同名检查完成", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
+	h.until("duplicate title check completed", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
 	op := h.a.libraryAdd
 	if len(op.matches) != 1 || op.matches[0].id != 1 || h.fake.Requests("AddLibraryManga") != 0 || h.a.inLibrary(m) {
-		t.Fatal("没有查到服务端最新同名结果，或未确认就加入")
+		t.Fatal("The latest same-title matches were not fetched from the server, or the title was added without confirmation")
 	}
 	h.a.cancelLibraryAdd()
 	h.a.confirmLibraryAdd(op)
 	if h.a.libraryAdd != nil || h.a.libraryWriting || h.fake.Requests("AddLibraryManga") != 0 {
-		t.Fatal("取消后旧确认仍然发出了写操作")
+		t.Fatal("The old confirmation still triggered a write after cancellation")
 	}
 	h.a.prepareLibraryAdd(m)
-	h.until("再次检查同名", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
+	h.until("repeat duplicate title check", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
 	h.a.confirmLibraryAdd(h.a.libraryAdd)
-	h.until("确认加入完成", func() bool { return h.a.libraryAdd == nil && !h.a.libraryWriting && h.a.inLibrary(m) })
+	h.until("confirmed add completed", func() bool { return h.a.libraryAdd == nil && !h.a.libraryWriting && h.a.inLibrary(m) })
 	if len(h.a.mangas) != 4 || h.a.mangaByID(1) == nil || h.fake.Requests("AddLibraryManga") != 1 {
-		t.Fatal("选择仍然加入时删除了旧版本或没有加入新版本")
+		t.Fatal("Adding anyway removed the old version or failed to add the new version")
 	}
 }
 
@@ -138,13 +138,13 @@ func TestLibraryAddFailureIsRetryable(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	m := h.a.mangaRef(601, "虚构作品 601", "")
 	h.a.prepareLibraryAdd(m)
-	h.until("入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
+	h.until("add-to-library failure", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
 	if h.a.inLibrary(m) || h.a.libraryWriting || h.shownText(zh.LibraryAddFailed("")) == "" {
-		t.Fatal("失败后伪造了入库成功或没有恢复操作")
+		t.Fatal("The failure was reported as a successful add or the action did not become available again")
 	}
 	h.fake.SetFailWrites(false)
 	h.a.confirmLibraryAdd(h.a.libraryAdd)
-	h.until("入库重试成功", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+	h.until("add succeeds on retry", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
 }
 
 func TestLibraryAddCancellationCannotWriteAfterCheckReturns(t *testing.T) {
@@ -156,9 +156,9 @@ func TestLibraryAddCancellationCannotWriteAfterCheckReturns(t *testing.T) {
 	waitGatedResponse(t, ready)
 	h.a.cancelLibraryAdd()
 	close(release)
-	h.until("取消后的检查返回", func() bool { return *applied == 1 })
+	h.until("check result received after cancellation", func() bool { return *applied == 1 })
 	if h.a.libraryAdd != nil || h.a.libraryWriting || h.a.inLibrary(m) || h.fake.Requests("AddLibraryManga") != 0 {
-		t.Fatal("取消检查后，晚到结果仍继续入库")
+		t.Fatal("A late check result added the title after the check was canceled")
 	}
 }
 
@@ -170,12 +170,12 @@ func TestLibraryAddOldSnapshotCannotRemoveNewMembership(t *testing.T) {
 	waitGatedResponse(t, ready)
 	m := h.a.mangaRef(601, "虚构作品 601", "")
 	h.a.prepareLibraryAdd(m)
-	h.until("新作品加入完成", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+	h.until("new title added", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
 	close(release)
 	// 入库后还会重读标记，回来的结果不止 4 个
-	h.until("旧书库响应返回", func() bool { return *applied >= 4 && !h.a.busy })
+	h.until("stale library response received", func() bool { return *applied >= 4 && !h.a.busy })
 	if !h.a.inLibrary(m) || len(h.a.mangas) != 4 {
-		t.Fatal("旧书库快照覆盖了新加入的作品")
+		t.Fatal("A stale library snapshot overwrote the newly added title")
 	}
 }
 
@@ -184,13 +184,13 @@ func TestLibraryAddSessionResetDiscardsOldResult(t *testing.T) {
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "AddLibraryManga")
 	h.a.prepareLibraryAdd(h.a.mangaRef(601, "虚构作品 601", ""))
-	h.until("开始入库写操作", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddSaving })
+	h.until("add-to-library write started", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddSaving })
 	waitGatedResponse(t, ready)
 	h.a.resetSession()
 	close(release)
-	h.until("旧会话入库结果返回", func() bool { return *applied == 2 })
+	h.until("add-to-library result from the previous session received", func() bool { return *applied == 2 })
 	if h.a.libraryAdd != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || h.failures() != 0 {
-		t.Fatal("旧会话结果污染了新会话的书库或提示")
+		t.Fatal("A result from the previous session affected the new session's library or notice")
 	}
 }
 
@@ -200,26 +200,26 @@ func TestLibraryCategoryWritesKeepOtherCategoriesAndSelection(t *testing.T) {
 	ids := []int{1, 3, 1}
 	h.a.changeLibraryCategory(ids, 2, true)
 	ids[0] = 2
-	h.until("批量添加分类", func() bool { return !h.a.libraryWriting })
+	h.until("bulk category assignment", func() bool { return !h.a.libraryWriting })
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) || !slices.Equal(h.a.mangaByID(3).categories, []int{2}) {
-		t.Fatal("添加分类时覆盖了无关分类，或没有作用到全部选择")
+		t.Fatal("Adding the category overwrote unrelated categories or did not update the entire selection")
 	}
 	if !h.a.picking || !h.a.picked[1] || !h.a.picked[3] {
-		t.Fatal("改分类后丢失了多选")
+		t.Fatal("The bulk selection was lost after changing categories")
 	}
 	choices := h.a.libraryCategoryChoices([]int{1, 3})
 	if len(choices) != 2 || choices[0].inAll || !choices[1].inAll {
-		t.Fatal("分类选择没有排除默认分类，或混淆了部分和全部包含")
+		t.Fatal("The category picker included Default or confused partial membership with full membership")
 	}
 	h.a.changeLibraryCategory([]int{1, 3}, 2, false)
-	h.until("批量移出分类", func() bool { return !h.a.libraryWriting })
+	h.until("bulk category removal completed", func() bool { return !h.a.libraryWriting })
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
-		t.Fatal("移除分类时改了其他分类，或没有归回默认分类")
+		t.Fatal("Removing the category changed unrelated categories or did not restore Default")
 	}
 	h.a.loadLibrary()
-	h.until("分类重新取好", func() bool { return !h.a.busy })
+	h.until("categories reloaded", func() bool { return !h.a.busy })
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || len(h.a.mangaByID(3).categories) != 0 {
-		t.Fatal("重新载入后分类变更丢失")
+		t.Fatal("The category change was lost after reloading")
 	}
 }
 
@@ -227,15 +227,15 @@ func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetFailWrites(true)
 	h.a.changeLibraryCategory([]int{1}, 2, true)
-	h.until("分类失败", func() bool { return !h.a.libraryWriting })
+	h.until("category action failure", func() bool { return !h.a.libraryWriting })
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || h.shownText(zh.LibraryCategoryChangeFailedDetail("")) == "" {
-		t.Fatal("分类失败没有提示，或提前改了本机分类")
+		t.Fatal("The category failure produced no notice or changed local categories before confirmation")
 	}
 	h.fake.SetFailWrites(false)
 	h.a.changeLibraryCategory([]int{1}, 2, true)
-	h.until("分类重试成功", func() bool { return !h.a.libraryWriting })
+	h.until("category write retry succeeded", func() bool { return !h.a.libraryWriting })
 	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) {
-		t.Fatal("重试分类没有成功")
+		t.Fatal("Retrying the category action did not succeed")
 	}
 }
 
@@ -248,7 +248,7 @@ func TestLibraryCategoryRejectsDefaultAndStaleSelection(t *testing.T) {
 		h.a.changeLibraryCategory(tc.ids, tc.cat, true)
 	}
 	if h.a.libraryWriting || h.fake.Requests("SetLibraryCategories") != 0 {
-		t.Fatal("默认分类或过期的选择仍发出了写操作")
+		t.Fatal("The Default category or a stale selection triggered a write")
 	}
 }
 
@@ -259,12 +259,12 @@ func TestLibraryCategoryOldSnapshotCannotUndoSavedCategories(t *testing.T) {
 	h.a.loadLibrary()
 	waitGatedResponse(t, ready)
 	h.a.changeLibraryCategory([]int{3}, 1, true)
-	h.until("分类保存完成", func() bool { return !h.a.libraryWriting })
+	h.until("categories saved", func() bool { return !h.a.libraryWriting })
 	close(release)
 	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
-	h.until("分类旧快照返回", func() bool { return *applied >= 2 && !h.a.busy })
+	h.until("stale category snapshot received", func() bool { return *applied >= 2 && !h.a.busy })
 	if !slices.Equal(h.a.mangaByID(3).categories, []int{1}) {
-		t.Fatal("旧书库快照恢复了变更前的分类")
+		t.Fatal("A stale library snapshot restored the categories from before the change")
 	}
 }
 
@@ -287,17 +287,17 @@ func TestLibraryAddDuringInitialLoadKeepsWholeLibrary(t *testing.T) {
 			if tc.cancel {
 				h.a.cancelLibraryAdd()
 			} else if tc.failed {
-				h.until("初次载入时入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
+				h.until("add-to-library failure during initial load", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
 			} else {
-				h.until("初次载入时入库完成", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+				h.until("add-to-library completion during initial load", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
 			}
 			close(release)
-			h.until("初次书库请求完成", func() bool { return *applied >= tc.results && !h.a.busy })
+			h.until("initial library request completed", func() bool { return *applied >= tc.results && !h.a.busy })
 			if len(h.a.mangas) != tc.want || len(h.a.categories) != 3 || h.a.coverJobs == nil {
-				t.Fatalf("初次载入时%s后，书库剩 %d 部、分类 %d 个、封面任务已建 %t", tc.name, len(h.a.mangas), len(h.a.categories), h.a.coverJobs != nil)
+				t.Fatalf("After %s during initial load: %d library titles, %d categories, cover job created=%t", tc.name, len(h.a.mangas), len(h.a.categories), h.a.coverJobs != nil)
 			}
 			if tc.cancel && h.fake.Requests("AddLibraryManga") != 0 {
-				t.Fatal("初次载入时取消检查仍发出入库写操作")
+				t.Fatal("Canceling the check during initial load still triggered an add-to-library write")
 			}
 		})
 	}
@@ -309,16 +309,16 @@ func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
-	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
+	h.until("one custom category remaining", func() bool { return !h.a.busy })
 	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
-		t.Fatal("测试没有进入自建分类")
+		t.Fatal("The test did not enter the custom category")
 	}
 	act(func() { h.a.changeLibraryCategory([]int{1}, 1, false) })()
-	h.until("移走分类里最后一部", func() bool { return !h.a.libraryWriting })
+	h.until("last title removed from the category", func() bool { return !h.a.libraryWriting })
 	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 1") || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("空分类被隐藏后没有回到全部，作品失去入口")
+		t.Fatal("After the empty category was hidden, the view did not return to All and the title became inaccessible")
 	}
 }
 
@@ -329,13 +329,13 @@ func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click(zh.LibraryBulkMarkRead())
-	h.until("失败提示", func() bool { return !h.a.libraryWriting && h.shownText(zh.LibraryMarkFailed("")) != "" })
+	h.until("failure notice", func() bool { return !h.a.libraryWriting && h.shownText(zh.LibraryMarkFailed("")) != "" })
 	if !h.a.picking || !h.a.picked[1] || h.fake.ChapterState(1002).Read {
-		t.Fatal("失败后丢了选择或伪造了成功状态")
+		t.Fatal("The failure lost the selection or falsely indicated success")
 	}
 	h.fake.SetFailWrites(false)
 	h.click(zh.LibraryBulkMarkRead())
-	h.until("原选择重试成功", func() bool { return !h.a.libraryWriting && !h.a.picking && h.fake.ChapterState(1002).Read })
+	h.until("retry succeeded with the original selection", func() bool { return !h.a.libraryWriting && !h.a.picking && h.fake.ChapterState(1002).Read })
 }
 
 func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
@@ -351,20 +351,20 @@ func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
 	}
 	remove(zh.LibraryRemoveFromLibrary())
 	if h.fake.Requests("RemoveLibraryMangas") != 0 {
-		t.Fatal("未确认就移出了书库")
+		t.Fatal("The title was removed from the library without confirmation")
 	}
 	remove(zh.LibraryConfirmRemoveFromLibrary())
-	h.until("从书库消失", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
+	h.until("manga removed from the library", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
 	if h.a.inLibrary(h.a.mangaRef(2, "虚构作品 2", "")) {
-		t.Fatal("移出后仍显示在书库")
+		t.Fatal("The removed title was still shown in the library")
 	}
 	if !h.fake.ChapterState(apitest.ChapterID(2, 1)).Read || len(h.fake.DownloadQueue()) == 0 {
-		t.Fatal("移出书库改了阅读状态或下载队列")
+		t.Fatal("Removing the title changed reading status or the download queue")
 	}
 	act(func() { h.a.loadLibrary() })()
-	h.until("重取书库", func() bool { return !h.a.busy })
+	h.until("library refetch", func() bool { return !h.a.busy })
 	if slices.Contains(titles(h.a.mangas), "虚构作品 2") {
-		t.Fatal("重新载入后移出的作品又回来了")
+		t.Fatal("The removed title returned after reloading")
 	}
 }
 
@@ -376,15 +376,15 @@ func TestLibraryOldQueryCannotUndoBulkMark(t *testing.T) {
 	select {
 	case <-ready:
 	case <-time.After(3 * time.Second):
-		t.Fatal("旧书库快照没发出")
+		t.Fatal("The stale library snapshot request was not sent")
 	}
 	h.a.markLibrary([]int{1}, true)
-	h.until("标记成功", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 0 })
+	h.until("mark saved", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 0 })
 	close(release)
 	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
-	h.until("旧快照回调已执行", func() bool { return *applied >= 2 && !h.a.busy })
+	h.until("stale snapshot callback processed", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.mangas[0].unread != 0 {
-		t.Fatal("旧书库响应覆盖了批量已读结果")
+		t.Fatal("A stale library response overwrote the bulk mark-as-read result")
 	}
 }
 
@@ -394,9 +394,9 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 	h.a.conn, h.a.cfg.Server = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil), h.url
 	h.a.info.Instance, h.a.account = backend.SuwayomiAt(h.url), h.owner()
 	h.a.loadLibrary()
-	h.until("初始书库", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
+	h.until("initial library", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
 	// 书库载完会读四种标记，要全部等回来，不然晚到的会算进各测试要数的结果里
-	h.until("初始标记", func() bool {
+	h.until("initial marks", func() bool {
 		for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
 			if !h.a.marksReady(f) || h.a.marks.loads[f].busy {
 				return false
@@ -410,13 +410,13 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 func countPostedResults(h *harness) *int {
 	// 详情页打开时顺带读的追踪记录先等它回来，不然会算进要数的结果里
 	if d := h.a.detail; d != nil && h.a.conn != nil {
-		h.until("追踪记录", func() bool {
+		h.until("tracking records", func() bool {
 			tr, mt := h.a.trackingData(), h.a.mangaTracking(d.m.id)
 			return !tr.loading && !mt.loading
 		})
 		// 记录回来后右栏会去查公开评分，也等它查完
 		h.tt.Frame()
-		h.until("公开评分", func() bool {
+		h.until("public ratings", func() bool {
 			b := h.a.bangumiData().mangas[d.m.id]
 			return b == nil || !b.loading && !b.running && len(b.queue) == 0
 		})
@@ -435,21 +435,21 @@ func countPostedResults(h *harness) *int {
 func TestMarkUnreadInvalidatesPendingChapterOpen(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.a.openDetail(h.a.mangas[0])
-	h.until("初始详情", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
+	h.until("initial detail view", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "ChapterPages")
 	h.a.openChapter(h.a.detail, 1, "")
 	select {
 	case <-ready:
 	case <-time.After(3 * time.Second):
-		t.Fatal("页面请求没发出")
+		t.Fatal("The page request was not sent")
 	}
 	h.a.markLibrary([]int{1}, false)
-	h.until("标未读完成", func() bool { return !h.a.libraryWriting })
+	h.until("mark-as-unread completed", func() bool { return !h.a.libraryWriting })
 	close(release)
-	h.until("页面回调已执行", func() bool { return *applied == 2 })
+	h.until("page callback processed", func() bool { return *applied == 2 })
 	if h.a.reader != nil || h.fake.Requests("SaveProgress") != 0 || h.fake.ChapterState(1002).LastPage != 0 {
-		t.Fatal("晚到的页面请求恢复了旧的阅读进度")
+		t.Fatal("A late page response restored old reading progress")
 	}
 }
 
@@ -457,32 +457,32 @@ func TestLibraryBulkMarkRefreshesCachedHistory(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click(zh.NavLibrary())
 	h.a.markLibrary([]int{1}, true)
-	h.until("书库标记完成", func() bool { return !h.a.libraryWriting })
+	h.until("library marking completed", func() bool { return !h.a.libraryWriting })
 	h.click(zh.NavHistory())
-	h.until("历史控件", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
+	h.until("history control", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
 	h.click(zh.HistoryUnfinished())
-	h.until("历史重新取好", func() bool { return !h.a.history.loading && !h.a.history.stale })
+	h.until("History reloaded", func() bool { return !h.a.history.loading && !h.a.history.stale })
 	if h.tt.HasText("虚构作品 1") {
-		t.Fatal("历史还把已读完的作品当作未读完")
+		t.Fatal("History still treated a finished title as unfinished")
 	}
 }
 
 func TestRemoveLibraryUpdatesCachedSourceBadge(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
-	h.until("图源作品", func() bool { return h.tt.HasText(zh.BrowseCardInLibraryLabel("虚构作品 1")) })
+	h.until("source manga", func() bool { return h.tt.HasText(zh.BrowseCardInLibraryLabel("虚构作品 1")) })
 	h.click(zh.BrowseCardInLibraryLabel("虚构作品 1"))
-	h.until("详情已加载", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("details loaded", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailInLibrary())
 	h.click(zh.DetailRemoveLibrary())
 	h.click(zh.DetailInLibrary())
 	h.click(zh.DetailConfirmRemoveLibrary())
-	h.until("移出完成", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
+	h.until("removal completed", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
 	h.click(zh.BrowseSourceBack())
-	h.until("图源标记已更新", func() bool { return h.tt.HasText(zh.BrowseCardOpenLabel("虚构作品 1")) })
+	h.until("source badge updated", func() bool { return h.tt.HasText(zh.BrowseCardOpenLabel("虚构作品 1")) })
 	if h.tt.HasText(zh.BrowseCardInLibraryLabel("虚构作品 1")) {
-		t.Fatal("移出后图源缓存仍把作品标为在书库")
+		t.Fatal("The source cache still marked the removed title as in the library")
 	}
 }
 
@@ -495,12 +495,12 @@ func TestLibraryMarkBlocksNewReaderAndDetailRequests(t *testing.T) {
 	h.a.readChapterByID(h.a.mangas[0], 1002, "", func() { done = true })
 	d := h.a.openDetail(h.a.mangas[0])
 	if !done || d != nil || h.fake.Requests("MangaDetail") != 0 || h.fake.Requests("ChapterPages") != 0 {
-		t.Fatal("标记进行中仍发出了可能带回旧进度的读取")
+		t.Fatal("A read that could restore old progress was requested while marking was in progress")
 	}
 	close(release)
-	h.until("标记完成", func() bool { return !h.a.libraryWriting })
+	h.until("mark completed", func() bool { return !h.a.libraryWriting })
 	if h.fake.ChapterState(1002).LastPage != 0 {
-		t.Fatal("标未读没有清掉旧进度")
+		t.Fatal("Marking the chapter unread did not clear old progress")
 	}
 }
 
@@ -511,12 +511,12 @@ func TestLibraryMarkCannotRacePendingDetailLoad(t *testing.T) {
 	waitGatedResponse(t, ready)
 	h.a.markLibrary([]int{1}, false)
 	if h.a.libraryWriting || h.fake.Requests("LibraryChapterStates") != 0 {
-		t.Fatal("详情尚在载入时仍开始写入旧章节状态")
+		t.Fatal("The write of stale chapter state started while details were still loading")
 	}
 	close(release)
-	h.until("详情读取完成", func() bool { return !h.a.detail.loading })
+	h.until("details loaded", func() bool { return !h.a.detail.loading })
 	h.a.markLibrary([]int{1}, false)
-	h.until("详情读取后可标记", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
+	h.until("marking available after details load", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
 }
 
 func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
@@ -524,28 +524,28 @@ func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
 	u := &updates{}
 	h.a.updates = u
 	h.a.loadUpdates(u, false, updatesPage)
-	h.until("初始更新", func() bool { return !u.loading })
+	h.until("initial updates", func() bool { return !u.loading })
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "UpdatesFeed")
 	h.a.loadUpdates(u, false, updatesPage)
 	waitGatedResponse(t, ready)
 	h.a.markLibrary([]int{1}, true)
-	h.until("批量已读完成", func() bool { return !h.a.libraryWriting })
+	h.until("bulk mark-as-read completed", func() bool { return !h.a.libraryWriting })
 	waitTracking(h)
 	before := *applied
 	close(release)
-	h.until("旧更新回调已执行", func() bool { return *applied > before })
+	h.until("stale Updates callback processed", func() bool { return *applied > before })
 	found := false
 	for _, row := range u.rows {
 		if row.id == 1002 {
 			found = true
 			if !row.read {
-				t.Fatal("旧更新响应恢复了未读标记")
+				t.Fatal("A stale Updates response restored the unread badge")
 			}
 		}
 	}
 	if !found {
-		t.Fatal("测试没有检查到目标更新章节")
+		t.Fatal("The test did not find the target chapter in Updates")
 	}
 }
 
@@ -555,11 +555,11 @@ func TestRemoveLibraryConfirmExpires(t *testing.T) {
 	a := &app{now: start}
 	a.askRemoveLibrary([]int{2})
 	if !a.removalConfirmed([]int{2}) {
-		t.Fatal("刚点过一次应在确认窗口内")
+		t.Fatal("The first click should still be within the confirmation window")
 	}
 	a.now = start.Add(removeArm)
 	if a.removalConfirmed([]int{2}) {
-		t.Fatal("确认窗口过了还算确认")
+		t.Fatal("Confirmation was accepted after its window expired")
 	}
 }
 
@@ -569,16 +569,16 @@ func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
 	m.Category = 0
 	h.fake.SetManga(2, m)
 	act(func() { h.a.loadLibrary() })()
-	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
+	h.until("one custom category remaining", func() bool { return !h.a.busy })
 	act(func() { h.a.screen, h.a.shelf.category = screenMain, 1 })()
 	h.tt.Frame()
 	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
-		t.Fatal("测试没有进入自建分类")
+		t.Fatal("The test did not enter the custom category")
 	}
 	act(func() { h.a.removeLibrary([]int{1}) })()
-	h.until("移出分类里最后一部", func() bool { return !h.a.libraryWriting })
+	h.until("last title removed from the category", func() bool { return !h.a.libraryWriting })
 	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
-		t.Fatal("移出最后一部后空分类没有回到全部")
+		t.Fatal("Removing the last title from the category did not return to All")
 	}
 }
 
@@ -588,7 +588,7 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 	act(func() { h.a.shelf.filter = shelfFilter{dl: triExclude, sources: "ghost-src", tags: "1 幽灵标签"} })()
 	h.tt.Frame()
 	h.click(zh.LibraryFilterActiveCount(3))
-	h.until("筛选面板展开", func() bool { return h.a.filterOpen && h.tt.HasText("ghost-src") && h.tt.HasText("幽灵标签") })
+	h.until("filter panel expanded", func() bool { return h.a.filterOpen && h.tt.HasText("ghost-src") && h.tt.HasText("幽灵标签") })
 	h.click(zh.FilterOpenRow(zh.LibrarySource(), "ghost-src"))
 	h.click("ghost-src")
 	h.click(zh.FilterBack())
@@ -597,10 +597,10 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 	h.click(zh.LibraryFilterApply(2))
 	h.tt.Frame()
 	if h.a.shelf.filter.sources != "" || h.a.shelf.filter.tags != "" {
-		t.Fatalf("消失的图源或标签没有单独取消：%+v", h.a.shelf.filter)
+		t.Fatalf("The missing source or tag was not deselected individually: %+v", h.a.shelf.filter)
 	}
 	if h.a.shelf.filter.dl != triExclude {
-		t.Fatalf("单独取消后其他筛选条件被误清：%+v", h.a.shelf.filter)
+		t.Fatalf("Deselecting one filter incorrectly cleared other filters: %+v", h.a.shelf.filter)
 	}
 }
 
@@ -611,10 +611,10 @@ func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	h.tt.Frame()
 	r, ok := h.tt.Find(zh.LibrarySort())
 	if !ok {
-		t.Fatal("找不到排序按钮")
+		t.Fatal("Could not find the sort button")
 	}
 	if r.W < 85 {
-		t.Fatalf("860 宽下排序按钮被压窄至 %.1fpx，文字会被裁切", r.W)
+		t.Fatalf("At a width of 860, the sort button shrank to %.1fpx, clipping its label", r.W)
 	}
 }
 
@@ -623,19 +623,19 @@ func TestBulkRemoveConfirmationExpiresOnItsOwn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(1600), float32(900))
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	act(func() { h.a.togglePicking() })()
 	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
 	h.click(zh.LibraryRemoveFromLibrary())
-	h.until("要求确认", func() bool { return h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) })
+	h.until("confirmation requested", func() bool { return h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) })
 	h.tt.Advance(removeArm + 100*time.Millisecond)
 	h.tt.Frame()
 	if h.tt.HasText(zh.LibraryConfirmRemoveFromLibrary()) || !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
-		t.Fatalf("确认到期后按钮还是确认文案；界面文字 %q", h.tt.Texts())
+		t.Fatalf("The button still shows the confirmation label after expiry; visible text: %q", h.tt.Texts())
 	}
 	if h.fake.Requests("RemoveLibraryMangas") != 0 {
-		t.Fatal("没再确认就移出了书库")
+		t.Fatal("The title was removed from the library without confirming again")
 	}
 }
 
@@ -648,7 +648,7 @@ func TestLibraryClearFiltersKeepsSearch(t *testing.T) {
 	})()
 	h.tt.Frame()
 	h.click(zh.FilterClearGroup(zh.LibraryFilter()))
-	h.until("保留搜索结果", func() bool {
+	h.until("search results retained", func() bool {
 		return h.a.shelf.query == "虚构作品 2" && h.a.shelf.filter == (shelfFilter{}) && len(h.a.visible) == 1
 	})
 }

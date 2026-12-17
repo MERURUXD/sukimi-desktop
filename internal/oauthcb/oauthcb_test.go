@@ -25,11 +25,11 @@ func TestRedirectOnlyLoopbackHTTP(t *testing.T) {
 		"":                                      false,
 	} {
 		if got := Redirect(auth(redirect)) != nil; got != ok {
-			t.Errorf("%q：认作回环 %v，应为 %v", redirect, got, ok)
+			t.Errorf("%q: recognized as loopback %v, want %v", redirect, got, ok)
 		}
 	}
 	if Redirect("https://anilist.example/oauth/authorize?client_id=1&response_type=token") != nil {
-		t.Error("没有 redirect_uri 的不该监听")
+		t.Error("Should not listen without redirect_uri")
 	}
 }
 
@@ -47,7 +47,7 @@ func listen(t *testing.T) (w *Waiter, cb, state string) {
 	u, _ := url.Parse(open)
 	state = u.Query().Get("state")
 	if len(state) < 32 || u.Query().Get("client_id") != "1" || u.Host != "site.example" {
-		t.Fatalf("交给浏览器的地址 %q", open)
+		t.Fatalf("URL handed to the browser: %q", open)
 	}
 	return w, "http://" + w.ln.Addr().String() + "/tracker/x", state
 }
@@ -74,29 +74,29 @@ func TestWaitReturnsCallbackOnce(t *testing.T) {
 		got <- u
 	}()
 	if code, _ := get(t, strings.TrimSuffix(cb, "/tracker/x")+"/favicon.ico"); code != http.StatusNotFound {
-		t.Fatalf("别的路径应 404：%d", code)
+		t.Fatalf("Other paths should return 404; got %d", code)
 	}
 	// 别的网页送来的授权码不带这次的 state，不算数，接着等
 	for _, q := range []string{"?code=evil", "?code=evil&state=0123", "?error=access_denied"} {
 		if code, _ := get(t, cb+q); code != http.StatusBadRequest {
-			t.Fatalf("%s 应 400：%d", q, code)
+			t.Fatalf("%s should return 400; got %d", q, code)
 		}
 	}
 	code, body := get(t, cb+"?code=abc&state="+state)
 	if code != http.StatusOK || !strings.Contains(body, "可以关闭这个页面") {
-		t.Errorf("回给浏览器的页面 %d %q", code, body)
+		t.Errorf("Browser response: %d %q", code, body)
 	}
 	select {
 	case u := <-got:
 		// 交给服务端的是登录地址里登记的回调地址（端口 0 是测试里随便取的）
 		if u != "http://127.0.0.1:0/tracker/x?code=abc&state="+state {
-			t.Errorf("回调地址 %q", u)
+			t.Errorf("Callback URL: %q", u)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("等不到回调")
+		t.Fatal("Timed out waiting for the callback")
 	}
 	if _, err := http.Get(cb + "?code=again&state=" + state); err == nil {
-		t.Error("收过一次后监听应已关掉")
+		t.Error("Listener should close after accepting the callback once")
 	}
 }
 
@@ -104,28 +104,28 @@ func TestWaitDeniedAndCancelled(t *testing.T) {
 	w, cb, state := listen(t)
 	go http.Get(cb + "?error=access_denied&state=" + state)
 	if _, err := w.Wait(context.Background()); !errors.Is(err, ErrDenied) {
-		t.Fatalf("拒绝授权应报 ErrDenied：%v", err)
+		t.Fatalf("Denying authorization should return ErrDenied; got %v", err)
 	}
 	w, _, _ = listen(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := w.Wait(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("取消应报 context.Canceled：%v", err)
+		t.Fatalf("Cancellation should return context.Canceled; got %v", err)
 	}
 }
 
 func TestListenPortTakenOrNotLoopback(t *testing.T) {
 	w, cb, _ := listen(t)
 	if _, _, err := Listen(authURL(cb), ""); err == nil {
-		t.Fatal("端口被占用时应报错")
+		t.Fatal("Binding an occupied port should return an error")
 	}
 	w.Close()
 	w2, _, err := Listen(authURL(cb), "")
 	if err != nil {
-		t.Fatalf("Close 后端口应立即可用：%v", err)
+		t.Fatalf("Port should be available immediately after Close: %v", err)
 	}
 	w2.Close()
 	if _, _, err := Listen("https://site.example/oauth/authorize?response_type=token", ""); !errors.Is(err, ErrNotLoopback) {
-		t.Fatalf("不回本机的应报 ErrNotLoopback：%v", err)
+		t.Fatalf("A non-loopback address should return ErrNotLoopback; got %v", err)
 	}
 }

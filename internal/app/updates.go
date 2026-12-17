@@ -1096,7 +1096,7 @@ func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string 
 		for i, r := range shown {
 			names[i] = r.name
 		}
-		if list := strings.Join(names, msg.BrowseListSeparator()); utf8.RuneCountInString(list) <= groupListRunes {
+		if list := strings.Join(names, msg.BrowseListSeparator()); len(shown) == 1 || utf8.RuneCountInString(list) <= groupListRunes {
 			out = list
 		}
 	}

@@ -30,12 +30,12 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	}
 	for _, label := range []string{"Science Fiction", "Mystery", "Drama", "恋爱", "校园", "奇幻", "原创标签"} {
 		if !tt.HasText(label) {
-			t.Errorf("英文筛选缺少 %q，实际显示 %q", label, tt.Texts())
+			t.Errorf("English filters are missing %q; got %q", label, tt.Texts())
 		}
 	}
 	for _, label := range []string{"科幻", "悬疑", "剧情", "Romance", "School Life", "Fantasy"} {
 		if tt.HasText(label) {
-			t.Errorf("英文筛选意外显示 %q", label)
+			t.Errorf("English filters unexpectedly show %q", label)
 		}
 	}
 	if err := tt.Click("Science Fiction"); err != nil {
@@ -43,13 +43,13 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText("科幻") {
-		t.Errorf("切到中文后缺少科幻，实际显示 %q", tt.Texts())
+		t.Errorf("Science Fiction is missing after switching to Chinese; got %q", tt.Texts())
 	}
 	if err := tt.Click("显示 1 部"); err != nil {
 		t.Fatal(err)
 	}
 	if got := titles(a.shelf.apply(a.mangas, a.defaultCategory())); len(got) != 1 || got[0] != "虚构作品 1" {
-		t.Fatalf("切换语言后应用筛选，显示了 %v", got)
+		t.Fatalf("applying the filter after changing languages shows unexpected results: %v", got)
 	}
 	a.mangas = append(a.mangas[:1], a.mangas[2:]...)
 	a.indexTags()
@@ -60,7 +60,7 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	}
 	for _, label := range []string{"Romance", "School Life", "奇幻"} {
 		if !tt.HasText(label) {
-			t.Errorf("移出同名原文所属作品后缺少 %q，实际显示 %q", label, tt.Texts())
+			t.Errorf("after removing the title with the matching raw label, %q is missing; got %q", label, tt.Texts())
 		}
 	}
 }

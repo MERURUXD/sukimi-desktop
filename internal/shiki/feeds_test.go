@@ -44,17 +44,17 @@ func TestHistoryPagesNewestFirstAndStopsAtSince(t *testing.T) {
 	se := seededWith(t, readTwice())
 	p, err := se.History(ctx, backend.ReadsQuery{Limit: 1})
 	if err != nil || !slices.Equal(names(p.Items), []string{"星海 第 2 话"}) || p.Next == "" || p.Total != -1 {
-		t.Fatalf("第一页 %v next=%q total=%d, %v", names(p.Items), p.Next, p.Total, err)
+		t.Fatalf("Unexpected first page: %v next=%q total=%d, %v", names(p.Items), p.Next, p.Total, err)
 	}
 	if r := p.Items[0]; r.Chapter.LastReadAt != 1_760_000_500 || !r.Chapter.Read || r.Manga.Title != "星海" {
-		t.Fatalf("记录 %+v", r)
+		t.Fatalf("Tracking record: %+v", r)
 	}
 	if p, err = se.History(ctx, backend.ReadsQuery{Cursor: p.Next, Limit: 1}); err != nil || !slices.Equal(names(p.Items), []string{"星海 第 1 话"}) {
-		t.Fatalf("第二页 %v, %v", names(p.Items), err)
+		t.Fatalf("Unexpected second page: %v, %v", names(p.Items), err)
 	}
 	p, err = se.History(ctx, backend.ReadsQuery{Limit: 10, Since: 1_760_000_100})
 	if err != nil || !slices.Equal(names(p.Items), []string{"星海 第 2 话"}) || p.Next != "" {
-		t.Fatalf("since 以后 %v next=%q, %v", names(p.Items), p.Next, err)
+		t.Fatalf("Unexpected history after since: %v next=%q, %v", names(p.Items), p.Next, err)
 	}
 }
 
@@ -67,14 +67,14 @@ func TestHideHistoryKeepsReadState(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p, _ = se.History(ctx, backend.ReadsQuery{Limit: 10}); !slices.Equal(names(p.Items), []string{"星海 第 1 话"}) {
-		t.Fatalf("移出后历史 %v", names(p.Items))
+		t.Fatalf("Unexpected history after hiding: %v", names(p.Items))
 	}
 	d, _ := se.MangaDetail(ctx, p.Items[0].Manga.ID, false)
 	if !d.Chapters[1].Read {
-		t.Fatal("移出历史把已读也清了")
+		t.Fatal("Hiding history cleared read status as well")
 	}
 	if err := se.HideHistory(ctx, nil, 0); err != nil {
-		t.Fatalf("什么都不移：%v", err)
+		t.Fatalf("Hiding nothing failed: %v", err)
 	}
 }
 
@@ -82,14 +82,14 @@ func TestRecentReadsCarryFirstUnread(t *testing.T) {
 	se := seededWith(t, readTwice())
 	reads, err := se.RecentReads(ctx)
 	if err != nil || len(reads) != 2 {
-		t.Fatalf("最近阅读 %v, %v", names(reads), err)
+		t.Fatalf("Unexpected recent reads: %v, %v", names(reads), err)
 	}
 	r := reads[0]
 	if r.Chapter.Name != "第 2 话" || r.Manga.Title != "星海" || r.Manga.Unread != 1 || !r.Manga.InLibrary || r.Manga.SourceName != "虚构图源" {
-		t.Fatalf("最近一条 %+v", r)
+		t.Fatalf("Unexpected most recent entry: %+v", r)
 	}
 	if r.FirstUnread == nil || r.FirstUnread.Name != "第 3 话" || r.FirstUnread.Number != 3 {
-		t.Fatalf("最先没读的一话 %+v", r.FirstUnread)
+		t.Fatalf("Unexpected first unread chapter: %+v", r.FirstUnread)
 	}
 }
 
@@ -97,16 +97,16 @@ func TestUpdatesAndSummaries(t *testing.T) {
 	se := seededWith(t, library())
 	// 导入时的章节是作品第一次抓到的那批，不算更新
 	if p, err := se.Updates(ctx, backend.UpdatesQuery{Limit: 1000}); err != nil || len(p.Items) != 0 || p.Total != -1 {
-		t.Fatalf("更新 %+v, %v", p, err)
+		t.Fatalf("Unexpected updates: %+v, %v", p, err)
 	}
 	lib, _ := se.Library(ctx)
 	fog := byTitle(t, lib, "雾港")
 	got, err := se.MangaSummaries(ctx, []int{fog.ID, 999999})
 	if err != nil || len(got) != 1 || got[0].Title != "雾港" || got[0].SourceName != "虚构图源" || !got[0].InLibrary {
-		t.Fatalf("摘要 %+v, %v", got, err)
+		t.Fatalf("Unexpected summary: %+v, %v", got, err)
 	}
 	if got, err := se.MangaSummaries(ctx, nil); err != nil || len(got) != 0 {
-		t.Fatalf("空摘要 %+v, %v", got, err)
+		t.Fatalf("Unexpected empty summary: %+v, %v", got, err)
 	}
 }
 
@@ -124,21 +124,21 @@ func TestWatchFollowsLibraryUpdate(t *testing.T) {
 			Job: func(j backend.UpdateJob) { mu.Lock(); jobs = append(jobs, j); mu.Unlock() }})
 	}()
 	t.Cleanup(func() { stop(); <-done })
-	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(jobs) > 0 && len(lives) > 0 && lives[0] })
+	waitFor(t, "live updates connected", func() bool { mu.Lock(); defer mu.Unlock(); return len(jobs) > 0 && len(lives) > 0 && lives[0] })
 	if _, err := se.UpdateLibrary(ctx); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "检查开始又结束", func() bool {
+	waitFor(t, "check starts and finishes", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		started := slices.IndexFunc(jobs, func(j backend.UpdateJob) bool { return j.Running })
 		return started >= 0 && !jobs[len(jobs)-1].Running
 	})
 	if at, err := se.LastUpdate(ctx); err != nil || at == 0 {
-		t.Fatalf("上次检查时间 %d, %v", at, err)
+		t.Fatalf("Unexpected last check time: %d, %v", at, err)
 	}
 	if j, err := se.UpdateStatus(ctx); err != nil || j.Running {
-		t.Fatalf("状态 %+v, %v", j, err)
+		t.Fatalf("Unexpected status: %+v, %v", j, err)
 	}
 }
 
@@ -147,7 +147,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	deadline := time.Now().Add(5 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("等不到%s", what)
+			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -179,9 +179,9 @@ func TestWatchReconnects(t *testing.T) {
 			}})
 	}()
 	t.Cleanup(func() { stop(); <-done })
-	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
+	waitFor(t, "live updates connected", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
 	front.CloseClientConnections()
-	waitFor(t, "断了又连上", func() bool {
+	waitFor(t, "disconnect and reconnect", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Equal(lives, []bool{true, false, true}) && all == 1
@@ -204,7 +204,7 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	if !<-live {
-		t.Fatal("推送没连上")
+		t.Fatal("The event stream did not connect")
 	}
 	seen := func(what string, ok func(backend.Change) bool) {
 		t.Helper()
@@ -232,7 +232,7 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	all := slices.ContainsFunc(got, func(c backend.Change) bool { return c.AllManga })
 	mu.Unlock()
 	if all {
-		t.Error("第一次连上不该报全部变了")
+		t.Error("The first connection should not report all data as changed")
 	}
 }
 
@@ -241,9 +241,9 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 func TestSourcesEventIsAChange(t *testing.T) {
 	ch, ok := sk.ChangeOf(api.Event{Type: api.EventSources, Changed: &api.Changed{}})
 	if !ok || !ch.Sources || ch.IsZero() {
-		t.Fatalf("sources 事件报成 %+v, %v", ch, ok)
+		t.Fatalf("Unexpected change reported for the sources event: %+v, %v", ch, ok)
 	}
 	if !backend.ChangedAll.Sources {
-		t.Fatal("重连后的「全都变了」没带图源")
+		t.Fatal("The all-changed event after reconnect did not include sources")
 	}
 }

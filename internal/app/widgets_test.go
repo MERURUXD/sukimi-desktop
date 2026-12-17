@@ -34,7 +34,7 @@ func withWidgets(h *harness) *widgetProbe {
 	w := &widgetProbe{dir: h.t.TempDir()}
 	h.a.widgets = widgetsnap.Open(w.dir)
 	// 后注册的先跑：删临时目录前等后台的快照都写完，测试只等了其中一种时另一种还可能在写
-	h.t.Cleanup(func() { h.until("小组件快照写完", func() bool { return h.a.widgetWrites == 0 }) })
+	h.t.Cleanup(func() { h.until("widget snapshot written", func() bool { return h.a.widgetWrites == 0 }) })
 	h.a.shell.reloadWidget = func(kind string) {
 		w.mu.Lock()
 		w.reloads = append(w.reloads, kind)
@@ -75,31 +75,31 @@ func TestContinueWidgetMatchesHome(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	h.until("Home", h.homeLoaded)
+	h.until("snapshot written", func() bool { _, ok := w.read(); return ok && w.reloaded() })
 	s, _ := w.read()
 	var home []string
 	for _, r := range h.a.homePage.reads {
 		home = append(home, r.title)
 	}
 	if got := w.titles(); len(got) == 0 || !slices.Equal(got, home) {
-		t.Fatalf("小组件 %q，首页 %q", got, home)
+		t.Fatalf("Widget = %q, Home = %q", got, home)
 	}
 	if s.Account != linkAccount(h.a.account) || s.Account == "" || s.Status != widgetsnap.OK || s.Lang != "zh-Hans" {
-		t.Errorf("快照头 %+v", s.Head)
+		t.Errorf("Unexpected snapshot header: %+v", s.Head)
 	}
 	first := s.Data.Items[0]
 	if first.Chapter == 0 || first.ChapterName == "" || first.ReadAt == 0 || first.Cover == "" {
-		t.Errorf("第一部缺字段：%+v", first)
+		t.Errorf("First work is missing fields: %+v", first)
 	}
 	if _, err := os.Stat(filepath.Join(w.dir, widgetsnap.DirName, "covers", "continue", first.Cover)); err != nil {
-		t.Errorf("封面没写下：%v", err)
+		t.Errorf("Cover was not written: %v", err)
 	}
 
 	// 退出登录：快照清空，小组件回到未登录
 	h.a.signOut()
 	if _, ok := w.read(); ok {
-		t.Error("退出登录后快照还在")
+		t.Error("Snapshot remained after signing out")
 	}
 }
 
@@ -108,30 +108,30 @@ func TestContinueWidgetIgnoresSessionReveal(t *testing.T) {
 	w := withWidgets(h)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	h.until("Home", h.homeLoaded)
+	h.until("snapshot written", func() bool { _, ok := w.read(); return ok })
 	if got := w.titles(); slices.Contains(got, "虚构作品 1") || len(got) == 0 {
-		t.Fatalf("隐藏敏感作品时小组件列出 %q", got)
+		t.Fatalf("Widget listed %q with sensitive works hidden", got)
 	}
 	// 本次会话临时全显：首页露出来，小组件照旧不写
 	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide() })()
-	h.until("首页露出作品 1", func() bool {
+	h.until("Home reveals work 1", func() bool {
 		return slices.ContainsFunc(h.a.homePage.reads, func(r homeRead) bool { return r.title == "虚构作品 1" })
 	})
 	if got := w.titles(); slices.Contains(got, "虚构作品 1") {
-		t.Errorf("临时全显后小组件也列出了：%q", got)
+		t.Errorf("Widget listed the work after temporary reveal: %q", got)
 	}
 	// 改成只模糊：作品写进去，封面换成模糊版
 	act(func() { h.a.nsfwRevealed = false; h.a.cfg.NSFWHide = "off" })()
-	h.until("改设置后重写", func() bool { return slices.Contains(w.titles(), "虚构作品 1") })
+	h.until("snapshot rewritten after the setting changes", func() bool { return slices.Contains(w.titles(), "虚构作品 1") })
 	s, _ := w.read()
 	for _, it := range s.Data.Items {
 		if blurred := strings.HasSuffix(it.Cover, "-b.jpg"); blurred != (it.Manga == 1) {
-			t.Errorf("作品 %d 的封面 %q：只有敏感作品该模糊", it.Manga, it.Cover)
+			t.Errorf("Cover for work %d is %q; only sensitive works should be blurred", it.Manga, it.Cover)
 		}
 		// 与首页封面同一判断（含作品放行、单张封面仍要遮的情形）
 		if home := h.a.nsfwBlurred(h.a.mangaRef(it.Manga, "", "")); it.Sensitive != home {
-			t.Errorf("作品 %d：小组件模糊 %v，首页 %v", it.Manga, it.Sensitive, home)
+			t.Errorf("Work %d: widget blur=%v, Home blur=%v", it.Manga, it.Sensitive, home)
 		}
 	}
 }
@@ -148,14 +148,14 @@ func TestWidgetSnapshotPathAgrees(t *testing.T) {
 	want := "/Library/Application Support/" + app.Name + "/" + widgetsnap.DirName + "/"
 	ent, _ := os.ReadFile(repoPath("widgets", "Entitlements.plist"))
 	if !strings.Contains(string(ent), "<string>"+want+"</string>") {
-		t.Errorf("Entitlements.plist 的只读例外不是 %s", want)
+		t.Errorf("Read-only exception in Entitlements.plist is not %s", want)
 	}
 	swift, _ := os.ReadFile(repoPath("widgets", "Sources", "Snapshot.swift"))
 	if !strings.Contains(string(swift), `"Library/Application Support/`+app.Name+"/"+widgetsnap.DirName+`"`) {
-		t.Errorf("Snapshot.swift 读的目录与 %s 不一致", want)
+		t.Errorf("The directory read by Snapshot.swift differs from %s", want)
 	}
 	if m := regexp.MustCompile(`static let version = (\d+)`).FindStringSubmatch(string(swift)); m == nil || m[1] != strconv.Itoa(widgetsnap.Version) {
-		t.Errorf("Snapshot.swift 的版本 %v 与 widgetsnap.Version %d 不一致", m, widgetsnap.Version)
+		t.Errorf("Snapshot.swift version %v does not match widgetsnap.Version %d", m, widgetsnap.Version)
 	}
 }
 
@@ -163,27 +163,27 @@ func TestContinueWidgetMarksOutageAndRecovers(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+	h.until("snapshot written", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
 
 	h.down.Store(true)
 	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
-	h.until("掉线后标出未连接", func() bool {
+	h.until("widget shows disconnected after an outage", func() bool {
 		s, _ := w.read()
 		return h.a.outage && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0
 	})
 
 	h.down.Store(false)
 	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
-	h.until("恢复后不再标未连接", func() bool { s, _ := w.read(); return !h.a.outage && s.Status == widgetsnap.OK })
+	h.until("disconnected state clears after recovery", func() bool { s, _ := w.read(); return !h.a.outage && s.Status == widgetsnap.OK })
 }
 
 func TestChangeServerClearsWidget(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("写下快照", func() bool { _, ok := w.read(); return ok })
+	h.until("snapshot written", func() bool { _, ok := w.read(); return ok })
 	h.post(func() { h.a.changeServer() })
-	h.until("快照清空", func() bool { _, ok := w.read(); return !ok })
+	h.until("snapshot cleared", func() bool { _, ok := w.read(); return !ok })
 }
 
 // 连上另一台服务端：上一台留下的本机快照与小组件等新会话接手时（界面线程上）才删，新账号的随后写下，不被一起删。
@@ -199,30 +199,30 @@ func TestConnectOtherServerReplacesWidgetAndSnaps(t *testing.T) {
 		h.a.widgets.Write(widgetsnap.Continue, stamp, widgetsnap.Head{Account: linkAccount(old)}, widgetsnap.ContinueData{}, nil)
 	})()
 	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); !ok {
-		t.Fatal("没能造出上一台的书库快照")
+		t.Fatal("Could not create a library snapshot for the previous server")
 	}
 	if s, ok := w.read(); !ok || s.Account != linkAccount(old) {
-		t.Fatal("没能造出上一台的小组件快照")
+		t.Fatal("Could not create a widget snapshot for the previous server")
 	}
 	// 卡在查当前账号：探测已通、会话还在后台开，上一台的东西还不能动
 	release := h.fake.Hold("CurrentUser")
 	defer release()
 	h.connect()
-	h.until("后台开会话卡在查账号", func() bool { n, _ := h.fake.Held("CurrentUser"); return n == 1 })
+	h.until("background session startup waits on account lookup", func() bool { n, _ := h.fake.Held("CurrentUser"); return n == 1 })
 	if s, ok := w.read(); !ok || s.Account != linkAccount(old) {
-		t.Error("新会话还没接手，上一台的小组件快照就被删了")
+		t.Error("Old server's widget snapshot was deleted before the new session took over")
 	}
 	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); !ok {
-		t.Error("新会话还没接手，上一台的书库快照就被删了")
+		t.Error("Old server's library snapshot was deleted before the new session took over")
 	}
 	release()
-	h.until("新账号的小组件写下", func() bool {
+	h.until("widget snapshot written for the new account", func() bool {
 		s, ok := w.read()
 		return ok && s.Account != linkAccount(old) && s.Account == linkAccount(h.a.account)
 	})
-	h.until("新书库快照存好", h.snapSaved)
+	h.until("new library snapshot saved", h.snapSaved)
 	if _, ok := loadLibrarySnap(h.a.snaps, old, backend.Suwayomi); ok {
-		t.Error("上一台的书库快照还在")
+		t.Error("Library snapshot for the previous server still exists")
 	}
 }
 
@@ -231,9 +231,9 @@ func TestExpiredLoginKeepsWidgetMarkedOffline(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("写下快照", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
+	h.until("snapshot written", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.OK })
 	h.post(func() { h.a.expired(h.a.conn) })
-	h.until("标出未连接", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0 })
+	h.until("unconnected item indicated", func() bool { s, ok := w.read(); return ok && s.Status == widgetsnap.Offline && len(s.Data.Items) > 0 })
 }
 
 func TestContinueWidgetFollowsLanguage(t *testing.T) {
@@ -242,18 +242,18 @@ func TestContinueWidgetFollowsLanguage(t *testing.T) {
 	lang := "zh-Hans"
 	h.a.shell.locale = func() string { return lang }
 	h.connect()
-	h.until("写下中文快照", func() bool { s, ok := w.read(); return ok && s.Lang == "zh-Hans" })
+	h.until("Chinese snapshot written", func() bool { s, ok := w.read(); return ok && s.Lang == "zh-Hans" })
 	h.post(func() { lang = "en"; h.a.widgetsFeedback() })
-	h.until("改语言后重写", func() bool { s, _ := w.read(); return s.Lang == "en" })
+	h.until("snapshot rewritten after changing language", func() bool { s, _ := w.read(); return s.Lang == "en" })
 }
 
 func TestWidgetCoverNameFollowsCoverVersion(t *testing.T) {
 	a := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, false)
 	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "200"}, false); a == b {
-		t.Errorf("地址不变、封面换了，名字也该换：%s", a)
+		t.Errorf("The filename should change when the cover changes at the same URL: %s", a)
 	}
 	if b := widgetCoverName(1, coverSrc{path: "/cover/1", stamp: "100"}, true); a == b {
-		t.Errorf("模糊版应另起名字：%s", a)
+		t.Errorf("Blurred version should have a separate filename: %s", a)
 	}
 }
 
@@ -261,14 +261,14 @@ func TestStaleHomeRefreshesWidgetOffHome(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	h.until("snapshot written", func() bool { _, ok := w.read(); return ok && w.reloaded() })
 	h.post(func() { h.a.goTo(sectionLib) })
 	w.mu.Lock()
 	before := len(w.reloads)
 	w.mu.Unlock()
 	// 如删掉一条阅读历史、服务端推来变化：只标首页过期，人没回首页
 	h.post(func() { h.a.homeStale() })
-	h.until("不回首页也重取并重写", func() bool {
+	h.until("widget refetched and rewritten without returning to Home", func() bool {
 		w.mu.Lock()
 		n := len(w.reloads)
 		w.mu.Unlock()
@@ -276,7 +276,7 @@ func TestStaleHomeRefreshesWidgetOffHome(t *testing.T) {
 		return !p.stale && !p.loading && n > before
 	})
 	if h.a.section != sectionLib {
-		t.Errorf("不该跳去首页：%s", h.a.section)
+		t.Errorf("Should not navigate to Home: %s", h.a.section)
 	}
 }
 
@@ -286,12 +286,12 @@ func TestQuitFromReaderWaitsForWidget(t *testing.T) {
 	w := withWidgets(h)
 	h.fake.SetWriteDelay(100 * time.Millisecond)
 	if h.a.allowClose() {
-		t.Fatal("进度还在写就关掉了")
+		t.Fatal("window closed with a progress write in flight")
 	}
-	h.until("进度与小组件都写完后退出", func() bool { return f.quits > 0 })
+	h.until("quit after progress and widget writes complete", func() bool { return f.quits > 0 })
 	s, ok := w.read()
 	if !ok || len(s.Data.Items) == 0 || s.Data.Items[0].Manga != 6 {
-		t.Fatalf("退出前小组件应排上刚在读的作品 6：%+v", s.Data.Items)
+		t.Fatalf("Widget should include work 6, which was being read just before quitting: %+v", s.Data.Items)
 	}
 }
 
@@ -302,19 +302,19 @@ func TestQuitFromReaderWaitsForUpdatesWidget(t *testing.T) {
 	release := h.fake.Hold("WeekUpdates")
 	t.Cleanup(release)
 	if h.a.allowClose() {
-		t.Fatal("进度还在写就关掉了")
+		t.Fatal("window closed with a progress write in flight")
 	}
-	h.until("最近阅读取完、「继续阅读」写完", func() bool {
+	h.until("recent reading fetched and Continue Reading snapshot written", func() bool {
 		_, ok := w.read()
 		return ok && !h.a.homePage.loading && h.a.widgetWrites == 0 && !h.a.writesPending()
 	})
 	if waiting, _ := h.fake.Held("WeekUpdates"); waiting == 0 || f.quits > 0 {
-		t.Fatalf("本周更新扣着 %d 个请求时退出了 %d 次", waiting, f.quits)
+		t.Fatalf("With %d requests for this week's updates held, the app quit %d times", waiting, f.quits)
 	}
 	release()
-	h.until("取到本周更新、写完后退出", func() bool { return f.quits > 0 })
+	h.until("quit after fetching and writing this week's updates", func() bool { return f.quits > 0 })
 	if _, ok := w.readUpdates(); !ok {
-		t.Fatal("退出前没写「追更新」")
+		t.Fatal("Updates widget was not written before quitting")
 	}
 }
 
@@ -323,19 +323,19 @@ func TestUpdatesWidgetIgnoresSessionReveal(t *testing.T) {
 	w := withWidgets(h)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("写下快照", func() bool { _, ok := w.readUpdates(); return ok })
+	h.until("Home", h.homeLoaded)
+	h.until("snapshot written", func() bool { _, ok := w.readUpdates(); return ok })
 	if !slices.ContainsFunc(h.a.homePage.week.ups, func(u home.Update) bool { return u.Manga == 1 }) {
-		t.Fatal("假服务端本周没有作品 1 的更新，测不出来")
+		t.Fatal("Cannot run the test because the fake server has no updates for work 1 this week")
 	}
 	p := h.a.homePage
 	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide(); h.a.loadWeek(p) })()
 	seq := p.week.seq
-	h.until("临时全显后重取本周更新", func() bool { return !p.week.loading && p.week.seq == seq && h.a.widgetWrites == 0 })
+	h.until("weekly updates refetched after temporary reveal", func() bool { return !p.week.loading && p.week.seq == seq && h.a.widgetWrites == 0 })
 	s, _ := w.readUpdates()
 	for _, it := range s.Data.Works {
 		if it.Manga == 1 {
-			t.Fatalf("临时全显后小组件列出了敏感作品：%+v", it)
+			t.Fatalf("Widget listed a sensitive work after temporary reveal: %+v", it)
 		}
 	}
 }
@@ -345,28 +345,28 @@ func TestReadingPagesDoesNotRewriteWidget(t *testing.T) {
 	h.fake.Pages = 30 // 翻两页不到底：读完一话按设计要跟上，不在这里测
 	w := withWidgets(h)
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("写下快照", func() bool { _, ok := w.read(); return ok && w.reloaded() })
+	h.until("Home", h.homeLoaded)
+	h.until("snapshot written", func() bool { _, ok := w.read(); return ok && w.reloaded() })
 	count := func() int { w.mu.Lock(); defer w.mu.Unlock(); return len(w.reloads) }
 	h.a.openURL(fmt.Sprintf("sukimi://read?manga=1&chapter=%d&acct=%s", apitest.ChapterID(1, 2), linkAccount(h.a.account)))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
 	h.settle()
-	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	h.until("background write completed", func() bool { return h.a.widgetWrites == 0 })
 	before := count()
 	for range 2 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
 	saved := itoa(apitest.ChapterID(1, 2)) + ":"
-	h.until("翻页的进度存上", func() bool {
+	h.until("page-turn progress saved", func() bool {
 		return slices.ContainsFunc(h.saves(), func(s string) bool { return strings.HasPrefix(s, saved) && s != saved+"0" })
 	})
 	h.settle()
-	h.until("后台写完", func() bool { return h.a.widgetWrites == 0 })
+	h.until("background write completed", func() bool { return h.a.widgetWrites == 0 })
 	if n := count(); n != before {
-		t.Errorf("阅读器里每存一页都重写了小组件：请系统重取 %d 次", n-before)
+		t.Errorf("Every page progress save rewrote the widget in the reader: %d system reload requests", n-before)
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("离开阅读器后跟上", func() bool { return h.a.screen == screenMain && count() > before })
+	h.until("widget catches up after leaving the reader", func() bool { return h.a.screen == screenMain && count() > before })
 }
 
 type kindSnap[T any] struct {
@@ -408,14 +408,14 @@ func TestUpdatesSnapshotCountsDaysAndPicksWorks(t *testing.T) {
 	}
 	got := updatesSnapshot(ups, fav, rep, now)
 	if got.From != "2026-11-30" || len(got.Days) != 12 {
-		t.Fatalf("从 %s 起 %d 天", got.From, len(got.Days))
+		t.Fatalf("Snapshot starts at %s and covers %d days", got.From, len(got.Days))
 	}
 	today := got.Days[11]
 	if today.Chapters != 2 || today.Works != 2 || today.FavChapters != 1 || today.FavWorks != 1 {
-		t.Fatalf("今天 %+v", today)
+		t.Fatalf("Unexpected counts for Today: %+v", today)
 	}
 	if d := got.Days[10]; d.Chapters != 2 || d.Works != 1 { // 同一部作品的两个图源算一部
-		t.Fatalf("昨天 %+v", d)
+		t.Fatalf("Unexpected counts for Yesterday: %+v", d)
 	}
 	unread, favUnread := 0, 0
 	for _, d := range got.Days[5:] {
@@ -423,7 +423,7 @@ func TestUpdatesSnapshotCountsDaysAndPicksWorks(t *testing.T) {
 	}
 	// 未读按天记，小组件过了零点照样能把移出本周的那天去掉
 	if d := got.Days[2]; d.Chapters != 1 || d.Unread != 1 || unread != 7 || favUnread != 3 || got.Last != at(11, 23) {
-		t.Fatalf("12/2 %+v，本周未读 %d / %d，最近 %d", got.Days[2], unread, favUnread, got.Last)
+		t.Fatalf("12/2: %+v, unread this week %d / %d, latest %d", got.Days[2], unread, favUnread, got.Last)
 	}
 	var order []int
 	for _, w := range got.Works {
@@ -431,15 +431,15 @@ func TestUpdatesSnapshotCountsDaysAndPicksWorks(t *testing.T) {
 	}
 	// 最近的在前，全部取前 3 部，特别关心再补到 3 部（6 排在第 5 也留着）；4 在本周之前，不列
 	if !slices.Equal(order, []int{7, 1, 3, 6}) {
-		t.Fatalf("作品 %v", order)
+		t.Fatalf("Unexpected works: %v", order)
 	}
 	w1 := got.Works[1]
 	want1 := []widgetsnap.UnreadChapter{{ID: 111, At: at(9, 9)}, {ID: 112, At: at(11, 9)}}
 	if !slices.Equal(w1.Unread, want1) || w1.Latest != "第 12 话" || w1.At != at(11, 9) || !w1.Favorite {
-		t.Fatalf("作品 1 %+v：应打开本周最早一话未读的", w1)
+		t.Fatalf("Work 1 %+v should open the earliest unread chapter this week", w1)
 	}
 	if w := got.Works[2]; len(w.Unread) != 2 || w.Unread[0].ID != 307 || w.Latest != "第 5 话" {
-		t.Fatalf("合并的作品 %+v", w)
+		t.Fatalf("Unexpected merged work: %+v", w)
 	}
 }
 
@@ -447,14 +447,14 @@ func TestUpdatesWidgetFollowsWeekData(t *testing.T) {
 	h := homeHarness(t)
 	w := withWidgets(h)
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("写下快照", func() bool {
+	h.until("Home", h.homeLoaded)
+	h.until("snapshot written", func() bool {
 		s, ok := w.readUpdates()
 		return ok && len(s.Data.Works) > 0 && w.reloadedKind(widgetsnap.Updates)
 	})
 	s, _ := w.readUpdates()
 	if s.Account != linkAccount(h.a.account) || s.Lang != "zh-Hans" {
-		t.Fatalf("快照头 %+v", s.Head)
+		t.Fatalf("Unexpected snapshot header: %+v", s.Head)
 	}
 	week := home.WeekStart(h.a.now)
 	for _, it := range s.Data.Works {
@@ -466,13 +466,13 @@ func TestUpdatesWidgetFollowsWeekData(t *testing.T) {
 			}
 		}
 		if want == 0 || len(it.Unread) == 0 || it.Unread[0].ID != want || it.Title == "" {
-			t.Fatalf("%+v 应打开第 %d 话", it, want)
+			t.Fatalf("%+v should open chapter %d", it, want)
 		}
 	}
 	before := s.Data.Days[len(s.Data.Days)-1].Chapters
 	h.fake.NewChapter(apitest.ChapterID(2, 1))
 	h.a.roundEnded()
-	h.until("新章节进快照", func() bool {
+	h.until("new chapter added to the snapshot", func() bool {
 		s, ok := w.readUpdates()
 		return ok && s.Data.Days[len(s.Data.Days)-1].Chapters == before+1
 	})
@@ -490,10 +490,10 @@ func TestStatsSnapshotCutsTwentyWeeksFromMonday(t *testing.T) {
 	}, now)
 	got := statsSnapshot(s, now)
 	if got.From != "2026-07-27" || len(got.Heat) != 19*7+4 {
-		t.Fatalf("从 %s 起 %d 格", got.From, len(got.Heat))
+		t.Fatalf("Snapshot starts at %s and contains %d cells", got.From, len(got.Heat))
 	}
 	if week := got.Heat[19*7:]; !slices.Equal(week, []int{1, 0, 0, 2}) {
-		t.Fatalf("本周 %v", week)
+		t.Fatalf("Unexpected current week: %v", week)
 	}
 	if got.WeekWorks != 2 || got.Streak != 1 || got.Longest != 1 {
 		t.Fatalf("%+v", got)
@@ -505,7 +505,7 @@ func TestStatsWidgetWritesWithoutHomeCard(t *testing.T) {
 	w := withWidgets(h)
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "stats")
 	h.connect()
-	h.until("写下统计快照", func() bool {
+	h.until("reading stats snapshot written", func() bool {
 		_, ok := readKind[widgetsnap.StatsData](w, widgetsnap.Stats)
 		return ok && w.reloadedKind(widgetsnap.Stats)
 	})
@@ -516,10 +516,10 @@ func TestStatsWidgetWritesWithoutHomeCard(t *testing.T) {
 		week += n
 	}
 	if week != sum.WeekDone || s.Data.Streak != sum.Streak {
-		t.Fatalf("快照 %+v 与首页 %d 话、连续 %d 天不符", s.Data, sum.WeekDone, sum.Streak)
+		t.Fatalf("Snapshot %+v does not match Home's %d chapters and %d-day streak", s.Data, sum.WeekDone, sum.Streak)
 	}
 	if sum.WeekDone > 0 && (s.Data.Top == nil || s.Data.Top.Title == "") {
-		t.Fatalf("读得最多 %+v", s.Data.Top)
+		t.Fatalf("Unexpected top-read work: %+v", s.Data.Top)
 	}
 }
 
@@ -539,7 +539,7 @@ func TestRandomWidgetPicksNotStartedWithRatings(t *testing.T) {
 	notStartedWorks(h)
 	fakePublicBangumi(t, h, nil)
 	h.connect()
-	h.until("写下随机推荐快照", func() bool {
+	h.until("random recommendations snapshot written", func() bool {
 		s, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
 		return ok && len(s.Data.Items) > 0 && s.Data.Items[0].Bgm != nil && w.reloadedKind(widgetsnap.Random)
 	})
@@ -554,19 +554,19 @@ func TestRandomWidgetPicksNotStartedWithRatings(t *testing.T) {
 		ids = append(ids, m.id)
 	}
 	if !slices.Equal(got, ids) || s.Data.Day != h.a.now.Format(time.DateOnly) {
-		t.Fatalf("候选池 %v（%s），应为 %v", got, s.Data.Day, ids)
+		t.Fatalf("Candidate pool = %v (%s), want %v", got, s.Data.Day, ids)
 	}
 	for _, it := range s.Data.Items {
 		m := h.a.mangaRef(it.Manga, "", "")
 		if m.read > 0 || m.everRead || m.unread == 0 {
-			t.Errorf("池里有读过或没有未读的作品：%+v", it)
+			t.Errorf("Candidate pool includes a started work or a work with no unread chapters: %+v", it)
 		}
 		if b := it.Bgm; b == nil || b.State != widgetsnap.BgmGuess || b.Score != 8.5 || b.Word == "" || b.Counts[8] != 10 {
-			t.Errorf("评分 %+v", it.Bgm)
+			t.Errorf("Unexpected rating: %+v", it.Bgm)
 		}
 	}
 	if s.Data.Items[0].Cover == "" {
-		t.Errorf("第一部没写封面：%+v", s.Data.Items[0])
+		t.Errorf("Cover for the first work was not written: %+v", s.Data.Items[0])
 	}
 }
 
@@ -584,13 +584,13 @@ func TestRandomWidgetIgnoresSessionReveal(t *testing.T) {
 		}
 		return out
 	}
-	h.until("写下随机推荐快照", func() bool { return slices.Contains(ids(), 12) })
+	h.until("random recommendations snapshot written", func() bool { return slices.Contains(ids(), 12) })
 	if got := ids(); slices.Contains(got, 6) {
-		t.Fatalf("隐藏敏感作品时池里有作品 6：%v", got)
+		t.Fatalf("Candidate pool includes work 6 with sensitive works hidden: %v", got)
 	}
 	act(func() { h.a.nsfwRevealed = true; h.a.syncHomeHide() })()
 	if slices.ContainsFunc(h.a.randomPool(h.a.widgetInputs()), func(m *manga) bool { return m.id == 6 }) {
-		t.Fatal("临时全显后候选池算进了作品 6")
+		t.Fatal("Candidate pool included work 6 after temporary reveal")
 	}
 }
 
@@ -603,11 +603,11 @@ func TestWidgetLinkOpensBangumiSheet(t *testing.T) {
 			h := homeHarness(t)
 			fakePublicBangumi(t, h, nil)
 			h.connect()
-			h.until("首页", h.homeLoaded)
+			h.until("Home", h.homeLoaded)
 			h.a.openURL(fmt.Sprintf("sukimi://manga?id=2&sheet=%s&acct=%s", c.sheet, linkAccount(h.a.account)))
-			h.until("打开面板", func() bool { return h.a.trackSheet != nil && h.a.trackSheet.mangaID == 2 })
+			h.until("panel opened", func() bool { return h.a.trackSheet != nil && h.a.trackSheet.mangaID == 2 })
 			if h.a.trackSheet.kind != c.want || h.a.shownDetail() == nil || h.a.shownDetail().m.id != 2 {
-				t.Fatalf("面板 %v，应为 %v", h.a.trackSheet.kind, c.want)
+				t.Fatalf("Panel = %v, want %v", h.a.trackSheet.kind, c.want)
 			}
 		})
 	}
@@ -616,11 +616,11 @@ func TestWidgetLinkOpensBangumiSheet(t *testing.T) {
 func TestWidgetLinkFallsBackToBangumiMatch(t *testing.T) {
 	h := homeHarness(t) // 默认的假 bgm.tv 搜不到条目
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	h.a.openURL("sukimi://manga?id=2&sheet=bangumi&acct=" + linkAccount(h.a.account))
-	h.until("打开面板", func() bool { return h.a.trackSheet != nil })
+	h.until("panel opened", func() bool { return h.a.trackSheet != nil })
 	if h.a.trackSheet.kind != trackSheetBgmSearch {
-		t.Fatalf("没有条目时打开了 %v", h.a.trackSheet.kind)
+		t.Fatalf("Opened %v when no subject was linked", h.a.trackSheet.kind)
 	}
 }
 
@@ -644,7 +644,7 @@ func TestRandomWidgetRatingsCountAsPendingWrite(t *testing.T) {
 	}
 	t.Cleanup(release)
 	h.connect()
-	h.until("开始取评分、其余小组件写完", func() bool {
+	h.until("rating fetch begins and other widget snapshots are written", func() bool {
 		_, c := w.read()
 		_, u := w.readUpdates()
 		_, s := readKind[widgetsnap.StatsData](w, widgetsnap.Stats)
@@ -652,14 +652,14 @@ func TestRandomWidgetRatingsCountAsPendingWrite(t *testing.T) {
 		return hit.Load() > 0 && c && u && s && !p.loading && !p.week.loading && !p.stats.loading
 	})
 	// 其余快照可能还在重写：等到只剩一份，再给它们一点时间写完
-	h.until("其余快照写完", func() bool { return h.a.widgetWrites <= 1 })
+	h.until("other snapshots written", func() bool { return h.a.widgetWrites <= 1 })
 	time.Sleep(300 * time.Millisecond)
 	h.settle()
 	if !h.a.widgetsPending() {
-		t.Fatal("评分还在取就不等「随机推荐」退出了")
+		t.Fatal("App quit without waiting for Random Recommendations while ratings were being fetched")
 	}
 	release()
-	h.until("评分取完、快照写下", func() bool {
+	h.until("ratings fetched and snapshot written", func() bool {
 		_, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
 		return ok && !h.a.widgetsPending()
 	})
@@ -671,7 +671,7 @@ func TestRandomWidgetSkipsRewriteWhenRatingsUnchanged(t *testing.T) {
 	notStartedWorks(h)
 	fakePublicBangumi(t, h, nil)
 	h.connect()
-	h.until("写下随机推荐快照", func() bool {
+	h.until("random recommendations snapshot written", func() bool {
 		s, ok := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
 		return ok && len(s.Data.Items) > 0 && s.Data.Items[0].Bgm != nil && h.a.widgetWrites == 0
 	})
@@ -684,9 +684,9 @@ func TestRandomWidgetSkipsRewriteWhenRatingsUnchanged(t *testing.T) {
 	gen := h.a.randomGen
 	// 详情页取到一次 Bangumi 匹配：候选池重取评分，评分没变就不重写
 	act(func() { h.a.bangumiRev++ })()
-	h.until("重取完评分", func() bool { return h.a.randomGen > gen && h.a.widgetWrites == 0 })
+	h.until("ratings refetch completed", func() bool { return h.a.randomGen > gen && h.a.widgetWrites == 0 })
 	if n := count(); n != before {
-		t.Fatalf("评分没变也重写了「随机推荐」：请系统重取 %d 次", n-before)
+		t.Fatalf("Unchanged ratings still caused a Random Recommendations rewrite: %d system reload requests", n-before)
 	}
 }
 
@@ -700,8 +700,63 @@ func TestRandomWidgetDropsWorkJustRead(t *testing.T) {
 		s, _ := readKind[widgetsnap.RandomData](w, widgetsnap.Random)
 		return slices.ContainsFunc(s.Data.Items, func(it widgetsnap.RandomItem) bool { return it.Manga == id })
 	}
-	h.until("随机推荐里有 6", func() bool { return has(6) && h.a.widgetWrites == 0 })
+	h.until("work 6 in Random Recommendations", func() bool { return has(6) && h.a.widgetWrites == 0 })
 	// 读了一页：书库变了、首页标过期；首页重取后写「继续阅读」，随机推荐也要去掉它
 	act(func() { h.a.saved(backend.Unread{Manga: 6, Count: 2}, nil, func(c *chapter) { c.lastPage = 1 }) })()
-	h.until("随机推荐去掉刚读的 6", func() bool { return !has(6) && h.a.widgetWrites == 0 })
+	h.until("work 6 removed from Random Recommendations after reading it", func() bool { return !has(6) && h.a.widgetWrites == 0 })
+}
+
+// WidgetKit 的两份 .strings 不经过 MyGo。逐条核对目前使用的单行格式；
+// 编号参数可以调序，普通参数按出现位置比较。
+func TestWidgetCatalogFormats(t *testing.T) {
+	line := regexp.MustCompile(`^"([^"]+)"\s*=\s*"(.*)";$`)
+	arg := regexp.MustCompile(`%%|%([1-9][0-9]*\$)?([@d])`)
+	read := func(lang string) map[string]string {
+		t.Helper()
+		data, err := os.ReadFile(repoPath("widgets", "Resources", lang+".lproj", "Localizable.strings"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make(map[string]string)
+		for i, s := range strings.Split(string(data), "\n") {
+			s = strings.TrimSpace(s)
+			if s == "" || strings.HasPrefix(s, "//") {
+				continue
+			}
+			m := line.FindStringSubmatch(s)
+			if m == nil || strings.TrimSpace(m[2]) == "" || strings.Contains(arg.ReplaceAllString(m[2], ""), "%") {
+				t.Fatalf("%s line %d has an empty message or an unrecognized format: %s", lang, i+1, s)
+			}
+			// timeText 直接按字面量 %@ 拆分文本，不识别等价的 %1$@。
+			if m[1] == "status.staleLong" && (strings.Count(m[2], "%") != 1 || !strings.Contains(m[2], "%@")) {
+				t.Fatalf("%s status.staleLong must contain exactly one %%@", lang)
+			}
+			if _, exists := out[m[1]]; exists {
+				t.Fatalf("%s line %d redefines %s", lang, i+1, m[1])
+			}
+			var args []string
+			for _, a := range arg.FindAllStringSubmatch(m[2], -1) {
+				if a[0] == "%%" {
+					continue
+				}
+				pos := a[1]
+				if pos == "" {
+					pos = strconv.Itoa(len(args)+1) + "$"
+				}
+				args = append(args, pos+a[2])
+			}
+			slices.Sort(args)
+			out[m[1]] = strings.Join(args, ",")
+		}
+		return out
+	}
+	zh, en := read("zh-Hans"), read("en")
+	if len(zh) == 0 || len(zh) != len(en) {
+		t.Fatalf("Widget catalog sizes differ or are empty: Chinese %d, English %d", len(zh), len(en))
+	}
+	for key, want := range zh {
+		if got, ok := en[key]; !ok || got != want {
+			t.Errorf("English %s is missing or has the wrong format arguments: %q, want %q", key, got, want)
+		}
+	}
 }

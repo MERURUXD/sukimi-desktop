@@ -30,7 +30,7 @@ func TestProbeTellsBackendsApart(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", c.url, info, err)
 		}
 		if got := open(c.url, info, &backend.MemoryTokens{}, nil).Kind(); got != c.want.Kind {
-			t.Fatalf("%s 开出的会话是 %s", c.url, got)
+			t.Fatalf("%s opened an unexpected session: %s", c.url, got)
 		}
 	}
 }

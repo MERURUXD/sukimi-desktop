@@ -18,11 +18,11 @@
 "age.days" = "%d days ago";
 
 "unread" = "%d left";
-"unreadLong" = "%d chapters left";
+"unreadLong" = "Chapters left: %d";
 "page.next" = "Next chapter";
 "page.nextLong" = "Next chapter · not started";
 "page.start" = "Not started";
-"page.of" = "%1$d / %2$d pages";
+"page.of" = "Page %1$d / %2$d";
 "page.ofLong" = "Page %1$d of %2$d";
 "page.only" = "Page %1$d";
 "page.onlyLong" = "Page %1$d · total unknown";
@@ -64,7 +64,7 @@
 "updates.headNone" = "No new chapters this week";
 "updates.month" = "%1$@ · %2$d new";
 "updates.monthFav" = "%1$@ · %2$d new in favorites";
-"updates.monthUntil" = "%1$@ · %3$d new through the %2$dth";
+"updates.monthUntil" = "Through %1$@ %2$d · %3$d new";
 "updates.signedOut.hint" = "Sign in to a server in Sukimi to see new chapters in your library";
 "updates.signedOut.hintShort" = "Sign in to see new chapters";
 "time.today" = "today %@";
@@ -82,7 +82,9 @@
 "stats.unitSmall" = "read";
 "stats.streak" = "Streak";
 "stats.streakShort" = "%d-day streak";
+"stats.day" = "%d day";
 "stats.days" = "%d days";
+"stats.dayUnit" = "day";
 "stats.daysUnit" = "days";
 "stats.works" = "Series";
 "stats.worksN" = "%d";
@@ -106,7 +108,7 @@
 "random.offlineMedium" = "Offline · Last picks";
 "random.offlineLong" = "Not connected · Last picks";
 "random.stale" = "Picks from %@";
-"random.chapters" = "%d chapters";
+"random.chapters" = "Chapters: %d";
 "random.empty" = "No titles to recommend";
 "random.empty.cta" = "Open Library";
 "random.signedOut.hint" = "Sign in to a server in Sukimi to get a pick from your library";
@@ -129,6 +131,6 @@
 "random.bgm.missTitle" = "No matching Bangumi entry";
 "random.bgm.missCta" = "Match in Sukimi";
 "random.bgm.unknown" = "Rating unavailable";
-"random.bgm.votes" = "%@ votes";
-"random.bgm.votesLong" = "%@ ratings";
+"random.bgm.votes" = "Votes: %@";
+"random.bgm.votesLong" = "Ratings: %@";
 "random.bgm.dist" = "Ratings";

@@ -33,7 +33,7 @@ func TestPilotOnChangeSeesUserValue(t *testing.T) {
 	}
 	tt.Frame()
 	if tab != 1 || !slices.Equal(tabs, []int{1}) {
-		t.Fatalf("点分段：tab=%d OnChange 读到 %v", tab, tabs)
+		t.Fatalf("Click segment: tab=%d OnChange observed %v", tab, tabs)
 	}
 
 	from, _ := tt.Find("网格")
@@ -41,17 +41,17 @@ func TestPilotOnChangeSeesUserValue(t *testing.T) {
 	tt.Drag(ui.Point{X: from.X + from.W/2, Y: from.Y + from.H/2}, ui.Point{X: to.X + to.W/2, Y: to.Y + to.H/2})
 	tt.Frame()
 	if tab != 2 || !slices.Equal(tabs, []int{1, 2}) {
-		t.Fatalf("拖分段：tab=%d OnChange 读到 %v", tab, tabs)
+		t.Fatalf("Drag segment: tab=%d OnChange observed %v", tab, tabs)
 	}
 
 	info, ok := tt.AccessByRole(ui.RoleSlider, "缩放滑条")
 	if !ok {
-		t.Fatal("找不到滑条")
+		t.Fatal("Could not find the slider")
 	}
 	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W*0.75, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Frame()
 	if vol < 60 || len(vols) == 0 || vols[len(vols)-1] != vol {
-		t.Fatalf("点滑条：vol=%v OnChange 读到 %v", vol, vols)
+		t.Fatalf("Click slider: vol=%v OnChange observed %v", vol, vols)
 	}
 	pilotReports(t, tt)
 }
@@ -75,7 +75,7 @@ func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
-			t.Fatalf("点击 %q：%v", label, err)
+			t.Fatalf("Click %q: %v", label, err)
 		}
 		tt.Frame()
 	}
@@ -90,7 +90,7 @@ func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
 	click(m.LabIconsPlayAll())
 	want := []string{"Variant → " + m.LabIconsVarLineDuo(), "Stroke → 2.25", "Size → 32 DIP", "Icons → " + m.LabIconsPlayAll()}
 	if lab.iconVariant != 1 || lab.iconStrokeIdx != 2 || lab.iconSizeIdx != 3 || !slices.Equal(lab.events, want) {
-		t.Fatalf("档位 v/s/z=%d/%d/%d events=%q", lab.iconVariant, lab.iconStrokeIdx, lab.iconSizeIdx, lab.events)
+		t.Fatalf("Unexpected levels or events: v/s/z=%d/%d/%d events=%q", lab.iconVariant, lab.iconStrokeIdx, lab.iconSizeIdx, lab.events)
 	}
 	pilotReports(t, tt)
 }

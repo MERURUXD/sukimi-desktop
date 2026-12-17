@@ -22,7 +22,7 @@ func TestActiveTimeSkipsBackground(t *testing.T) {
 	v.Resume(at(13 * time.Minute))
 	v.See(2, at(14*time.Minute))
 	if got := v.Report(at(14*time.Minute), false).Active; got != 4*time.Minute {
-		t.Fatalf("时长 %v，应为 4 分钟（后台的 10 分钟不算）", got)
+		t.Fatalf("Duration was %v, want 4 minutes excluding 10 minutes in the background", got)
 	}
 }
 
@@ -31,11 +31,11 @@ func TestActiveTimeStopsWhenIdle(t *testing.T) {
 	v := Start("a", 1, 10, at(0), true)
 	v.See(0, at(time.Minute))
 	if got := v.Report(at(20*time.Minute), false).Active; got != time.Minute+Idle {
-		t.Fatalf("走开 19 分钟后时长 %v，应为 1 分钟加 %v", got, Idle)
+		t.Fatalf("After 19 minutes away, duration was %v, want 1 minute plus %v", got, Idle)
 	}
 	v.See(1, at(21*time.Minute))
 	if got := v.Report(at(22*time.Minute), false).Active; got != time.Minute+Idle+time.Minute {
-		t.Fatalf("回来再读 1 分钟后时长 %v", got)
+		t.Fatalf("Unexpected duration after returning and reading for 1 more minute: %v", got)
 	}
 }
 
@@ -44,19 +44,19 @@ func TestStaleAfterLongBreak(t *testing.T) {
 	v := Start("a", 1, 10, at(0), true)
 	v.See(0, at(time.Minute))
 	if v.Stale(at(time.Minute + Idle + Split - time.Second)) {
-		t.Fatal("停表还没满 Split 就算结束了")
+		t.Fatal("The session ended before the timer reached Split")
 	}
 	if !v.Stale(at(time.Minute + Idle + Split + time.Second)) {
-		t.Fatal("前台停表满 Split 还不算结束")
+		t.Fatal("The session did not end after reaching Split while in the foreground")
 	}
 
 	w := Start("b", 1, 10, at(0), true)
 	w.Pause(at(2 * time.Minute))
 	if w.Stale(at(2*time.Minute + Split)) {
-		t.Fatal("后台刚满 Split 就算结束了")
+		t.Fatal("The session ended as soon as the background interval reached Split")
 	}
 	if !w.Stale(at(2*time.Minute + Split + time.Second)) {
-		t.Fatal("后台超过 Split 还不算结束")
+		t.Fatal("The session did not end after the background interval exceeded Split")
 	}
 	// 读着的时候不会过期
 	x := Start("c", 1, 10, at(0), true)
@@ -64,7 +64,7 @@ func TestStaleAfterLongBreak(t *testing.T) {
 		x.Touch(at(time.Duration(m) * time.Minute))
 	}
 	if x.Stale(at(120 * time.Minute)) {
-		t.Fatal("一直在读却算结束了")
+		t.Fatal("The session ended despite continuous reading")
 	}
 }
 
@@ -77,24 +77,24 @@ func TestPagesMerge(t *testing.T) {
 	got := v.Report(at(time.Minute), false).Pages
 	want := []backend.PageRange{{Start: 0, End: 6}, {Start: 7, End: 10}}
 	if !slices.Equal(got, want) {
-		t.Fatalf("页段 %v，应为 %v", got, want)
+		t.Fatalf("page ranges: got %v, want %v", got, want)
 	}
 	if empty := Start("b", 1, 0, at(0), true).Report(at(0), false).Pages; empty == nil || len(empty) != 0 {
-		t.Fatalf("一页没进画面应是已知的空集，得到 %#v", empty)
+		t.Fatalf("No page ever entered the viewport, so the set should be known and empty; got %#v", empty)
 	}
 }
 
 // 页数不在服务端的范围里当不知道；页段多于上限时只报前面的。
 func TestReportLimits(t *testing.T) {
 	if n := Start("a", 1, MaxPages+1, at(0), true).PageCount(); n != 0 {
-		t.Fatalf("超出上限的页数 %d 应当成不知道", n)
+		t.Fatalf("Page count %d exceeds the limit and should be treated as unknown", n)
 	}
 	v := Start("a", 1, 0, at(0), true)
 	for p := 0; p < 2*(MaxRanges+10); p += 2 {
 		v.See(p, at(time.Second))
 	}
 	if got := len(v.Report(at(time.Minute), false).Pages); got != MaxRanges {
-		t.Fatalf("报了 %d 段", got)
+		t.Fatalf("Unexpected number of reported ranges: %d", got)
 	}
 	long := Start("b", 1, 10, at(0), true)
 	for h := range 30 {
@@ -102,7 +102,7 @@ func TestReportLimits(t *testing.T) {
 		long.Touch(at(time.Duration(h)*time.Hour + Idle))
 	}
 	if got := long.Report(at(30*time.Hour), false).Active; got > MaxActive {
-		t.Fatalf("时长 %v 超过上限", got)
+		t.Fatalf("Duration %v exceeds the limit", got)
 	}
 }
 
@@ -115,10 +115,10 @@ func TestCompleteAndEnd(t *testing.T) {
 	v.Complete(at(3 * time.Minute))
 	s := v.Report(at(4*time.Minute), true)
 	if !s.Completed.Equal(at(time.Minute)) || !s.Ended.Equal(at(4*time.Minute)) || s.Active != 4*time.Minute {
-		t.Fatalf("记录 %+v", s)
+		t.Fatalf("Tracking record: %+v", s)
 	}
 	if open := v.Report(at(5*time.Minute), false); !open.Ended.IsZero() {
-		t.Fatal("没结束的不该带结束时刻")
+		t.Fatal("An unfinished session should not have an end time")
 	}
 }
 
@@ -126,7 +126,7 @@ func TestNewIDFitsServer(t *testing.T) {
 	ok := regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	a, b := NewID(), NewID()
 	if !ok.MatchString(a) || a == b {
-		t.Fatalf("编号 %q %q", a, b)
+		t.Fatalf("Unexpected IDs: %q %q", a, b)
 	}
 }
 
@@ -138,7 +138,7 @@ func TestReportFitsMilliseconds(t *testing.T) {
 	now := t0.Add(1500*time.Microsecond + 900)
 	s := v.Report(now, true)
 	if s.Ended.UnixMilli()-s.Started.UnixMilli() < s.Active.Milliseconds() {
-		t.Fatalf("开始 %v 结束 %v 时长 %v", s.Started, s.Ended, s.Active)
+		t.Fatalf("Unexpected timestamps or duration: start %v, end %v, duration %v", s.Started, s.Ended, s.Active)
 	}
 }
 
@@ -150,14 +150,14 @@ func TestShowDoesNotExtendIdle(t *testing.T) {
 	v.ReachEnd(at(5 * time.Minute))
 	v.Show(2, at(9*time.Minute))
 	if !v.Idle(at(9 * time.Minute)) {
-		t.Fatal("没操作也不该算还在读")
+		t.Fatal("Without input, the reader should no longer count as actively reading")
 	}
 	s := v.Report(at(10*time.Minute), true)
 	if s.Active != time.Minute+Idle {
-		t.Errorf("时长 %v，应只算到最后一次操作后五分钟", s.Active)
+		t.Errorf("Duration was %v; it should stop counting five minutes after the last input", s.Active)
 	}
 	if want := []backend.PageRange{{Start: 0, End: 3}}; !slices.Equal(s.Pages, want) || !s.Completed.Equal(at(5*time.Minute)) {
-		t.Errorf("页 %v 读完 %v", s.Pages, s.Completed)
+		t.Errorf("Unexpected page or completion state: page %v, finished %v", s.Pages, s.Completed)
 	}
 }
 
@@ -169,6 +169,6 @@ func TestContinueKeepsLastInput(t *testing.T) {
 	next.Continue(prev)
 	next.Show(0, at(3*time.Minute))
 	if s := next.Report(at(20*time.Minute), true); s.Active != 4*time.Minute {
-		t.Errorf("时长 %v，应算到上一次最后操作后五分钟", s.Active)
+		t.Errorf("Duration was %v; it should count up to five minutes after the previous session's last input", s.Active)
 	}
 }

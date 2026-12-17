@@ -47,7 +47,7 @@ func TestPilotAbout(t *testing.T) {
 	want := func(text string, shown bool) {
 		t.Helper()
 		if tt.HasText(text) != shown {
-			t.Fatalf("%q 应当显示=%v：%q", text, shown, tt.Texts())
+			t.Fatalf("%q should be visible=%v: %q", text, shown, tt.Texts())
 		}
 	}
 	click(m.SettingsActionCheckUpdate())
@@ -56,20 +56,20 @@ func TestPilotAbout(t *testing.T) {
 	case fn := <-posts:
 		fn()
 	case <-time.After(5 * time.Second):
-		t.Fatal("检查更新没有回来")
+		t.Fatal("Update check did not return")
 	}
 	tt.Frame()
 	want(m.SettingsAboutUpdateAvailable("9.9.9"), true)
 	want(m.SettingsAboutUpdateChecking(), false)
 	click(m.SettingsActionDownload())
 	if got := tt.OpenedURLs(); len(got) != 1 || got[0] != "https://example.invalid/release" {
-		t.Fatalf("打开的地址 %q", got)
+		t.Fatalf("Opened URL: %q", got)
 	}
 
 	click(m.SettingsAboutLicensesTitle())
 	tt.Advance(500 * time.Millisecond)
 	if !a.licensesOpen {
-		t.Fatal("对话框没有打开")
+		t.Fatal("Dialog did not open")
 	}
 	click(m.SettingsAboutLicensesCloseAria())
 	tt.Advance(500 * time.Millisecond)
@@ -81,7 +81,7 @@ func TestPilotAbout(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(500 * time.Millisecond)
 	if a.licensesOpen {
-		t.Fatal("Escape 后字段仍为打开")
+		t.Fatal("Open field was still true after Escape")
 	}
 	click(m.SettingsAboutLicensesTitle())
 	tt.Advance(500 * time.Millisecond)
@@ -105,7 +105,7 @@ func TestPilotSwitch(t *testing.T) {
 		t.Helper()
 		info, ok := tt.AccessByRole(ui.RoleSwitch, name)
 		if !ok {
-			t.Fatalf("找不到开关 %q", name)
+			t.Fatalf("Could not find switch %q", name)
 		}
 		return info.Bounds
 	}
@@ -114,15 +114,15 @@ func TestPilotSwitch(t *testing.T) {
 
 	press("从属开关")
 	if child {
-		t.Fatal("从属开关在主开关关闭时应不可用")
+		t.Fatal("Dependent switch should be disabled while the main switch is off")
 	}
 	press("主开关")
 	if !master || sets != 1 {
-		t.Fatalf("点击后 master=%v sets=%d", master, sets)
+		t.Fatalf("After click: master=%v sets=%d", master, sets)
 	}
 	press("从属开关")
 	if !child {
-		t.Fatal("主开关打开后从属开关应可用")
+		t.Fatal("Dependent switch should become available after enabling the main switch")
 	}
 
 	r := box("主开关")
@@ -164,13 +164,13 @@ func TestPilotSwitch(t *testing.T) {
 	tt.Key(0, ui.KeySpace)
 	settle()
 	if master {
-		t.Fatal("空格没有拨动开关")
+		t.Fatal("Space did not toggle the switch")
 	}
 	master = true
 	touch()
 	settle()
 	if info, _ := tt.AccessByRole(ui.RoleSwitch, "主开关"); !info.Checked {
-		t.Fatal("字段改动后开关没有跟上")
+		t.Fatal("Switch did not reflect the field change")
 	}
 	pilotReports(t, tt)
 }
@@ -193,7 +193,7 @@ func TestPilotThemeScope(t *testing.T) {
 		tt.SetDark(true)
 		tt.Frame()
 		if changed := tt.Image().RGBAAt(20, 20) != light; changed != scoped {
-			t.Fatalf("themeScope=%v 时颜色变化=%v", scoped, changed)
+			t.Fatalf("themeScope=%v: color changed=%v", scoped, changed)
 		}
 	}
 }

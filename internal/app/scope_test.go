@@ -48,12 +48,12 @@ func (h *harness) pendingFile(owner backend.Account) []byte {
 // onlyOursSent 等 ours 回传到 c 这个账号上，再查 theirs 没有写到服务端、它所在的待回传文件原样没动。
 func (h *harness) onlyOursSent(c *client.Client, manga, ours, theirs int, owner backend.Account, before []byte) {
 	h.t.Helper()
-	h.until("该发的进度回传到服务端", func() bool { return shikiRead(h.t, c, manga, ours) })
+	h.until("this account's progress to reach the server", func() bool { return shikiRead(h.t, c, manga, ours) })
 	if shikiRead(h.t, c, manga, theirs) {
-		h.t.Fatal("别人的待回传进度把服务端上的这一话标成了已读")
+		h.t.Fatal("another account's pending progress marked this chapter as read on the server")
 	}
 	if after := h.pendingFile(owner); string(after) != string(before) {
-		h.t.Fatalf("别人的待回传进度被改了：\n前 %s\n后 %s", before, after)
+		h.t.Fatalf("another account's pending progress changed:\nbefore %s\nafter %s", before, after)
 	}
 }
 
@@ -81,10 +81,10 @@ func TestShikiAtTheSameAddressLeavesSuwayomiPendingAlone(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.onlyOursSent(admin, manga, ours, theirs, suwayomi, before)
 	if st := h.a.offStore(); st == nil || st.Owner() != want {
-		t.Fatalf("连着 Shiki 时该用它这个账号自己的离线副本：%+v", st)
+		t.Fatalf("the Shiki session should use its own account's local copy: %+v", st)
 	}
 	if h.a.cfg.Account == nil || *h.a.cfg.Account != want {
-		t.Fatalf("配置里该记下连上的账号，连不上时按它找离线副本：%+v", h.a.cfg.Account)
+		t.Fatalf("config should remember the connected account so its offline copy can be found when unreachable: %+v", h.a.cfg.Account)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	alice := h.shikiAccount(s, aliceID)
 	st := h.a.offStore()
 	if st == nil || st.Owner() != alice {
-		t.Fatalf("A 登上后该开 A 的离线副本：%+v", st)
+		t.Fatalf("signing in as A should open A's offline copy: %+v", st)
 	}
 	// 记在界面手里的这份上：登录失效后它还留着，B 登上时不能接着用
 	before := h.pendingOn(st, manga, theirs)
@@ -116,12 +116,12 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.loadLibrary()
-	h.until("回到登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("return to sign-in", func() bool { return h.a.screen == screenLogin })
 	act(func() { h.a.username = "" })() // 上一个人的用户名还留在框里
 	h.shikiLogin("bob", "bob-pass")
 	h.onlyOursSent(bob, manga, ours, theirs, alice, before)
 	if st := h.a.offStore(); st == nil || st.Owner() != h.shikiAccount(s, bobID) {
-		t.Fatalf("B 登上后该换成 B 的离线副本：%+v", st)
+		t.Fatalf("signing in as B should switch to B's offline copy: %+v", st)
 	}
 }
 
@@ -133,9 +133,9 @@ func TestUnresolvedAccountOpensNoShelf(t *testing.T) {
 
 	h.down.Store(true)
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy })
+	h.until("connection failure", func() bool { return !h.a.busy })
 	if h.a.screen == screenOffline || h.a.offStore() != nil {
-		t.Fatal("没查到账号时不该开离线书架")
+		t.Fatal("offline shelf should not open before the account is resolved")
 	}
 }
 
@@ -150,15 +150,15 @@ func TestUpgradeClaimsTheAddressCopyForTheFirstAccount(t *testing.T) {
 	h.pendingOn(h.openStore(legacy), 2, id)
 
 	h.connect()
-	h.until("认领后回传", func() bool {
+	h.until("report back after claiming work", func() bool {
 		st := h.a.offStore()
 		return st != nil && st.Owner() == h.owner() && h.fake.ChapterState(id).Read && len(st.Pending()) == 0
 	})
 	if _, err := os.Stat(offline.Dir(h.a.offlineRoot, legacy)); !os.IsNotExist(err) {
-		t.Fatalf("按地址存的目录该整个归到账号名下：%v", err)
+		t.Fatalf("the entire directory stored by address should be assigned to the account: %v", err)
 	}
 	if got := h.a.cfg.lastAccount(); got != h.owner() {
-		t.Fatalf("配置里该记下查到的账号：%+v", got)
+		t.Fatalf("config should remember the resolved account: %+v", got)
 	}
 }
 
@@ -171,13 +171,13 @@ func TestAccountLookupFailureLeavesTheAddressCopyAlone(t *testing.T) {
 	before := h.pendingOn(h.openStore(legacy), 2, apitest.ChapterID(2, 3))
 
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.settle()
 	if h.a.offStore() != nil || h.a.account.Resolved() {
-		t.Fatalf("查不到账号时不该开离线副本：%+v", h.a.account)
+		t.Fatalf("a failed account lookup should not open an offline copy: %+v", h.a.account)
 	}
 	if after := h.pendingFile(legacy); string(after) != string(before) || h.fake.ChapterState(apitest.ChapterID(2, 3)).Read {
-		t.Fatal("查不到账号时按地址存的不该动，也不该回传")
+		t.Fatal("a failed account lookup should neither change address-scoped data nor send its progress")
 	}
 }
 
@@ -192,7 +192,7 @@ func TestLegacySuwayomiKeepsTheAddressCopy(t *testing.T) {
 	h.pendingOn(h.openStore(legacy), 2, id)
 
 	h.connect()
-	h.until("回传", func() bool {
+	h.until("result received", func() bool {
 		st := h.a.offStore()
 		// 待回传清掉才算写完盘
 		return st != nil && st.Owner() == legacy && h.fake.ChapterState(id).Read && len(st.Pending()) == 0
@@ -204,27 +204,27 @@ func TestNextSuwayomiUserDoesNotGetLastUsersPending(t *testing.T) {
 	h, id := offlineHarness(t)
 	first := h.a.offStore()
 	if first == nil || first.Owner() != h.owner() {
-		t.Fatalf("该开账号 %d 的离线副本：%+v", apitest.UserID, first)
+		t.Fatalf("expected the offline copy for account %d: %+v", apitest.UserID, first)
 	}
 	before := h.pendingOn(first, 2, id)
 
 	h.fake.SetUser(apitest.UserID + 1)
 	h.down.Store(true) // 先让回传发不出去，换账号后再通
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy })
+	h.until("connection failure", func() bool { return !h.a.busy })
 	h.down.Store(false)
 	h.a.connect()
 	next := backend.AccountOf(backend.SuwayomiAt(h.url), apitest.UserID+1)
-	h.until("换成新账号的离线副本", func() bool {
+	h.until("the new account's offline copy", func() bool {
 		st := h.a.offStore()
 		return h.a.screen == screenMain && st != nil && st.Owner() == next
 	})
 	h.settle()
 	if h.fake.ChapterState(id).Read {
-		t.Fatal("上一个账号的待回传进度发到了这个账号上")
+		t.Fatal("the previous account's pending progress was sent for the current account")
 	}
 	if after := h.pendingFile(h.owner()); string(after) != string(before) {
-		t.Fatalf("上一个账号的待回传进度被改了：\n前 %s\n后 %s", before, after)
+		t.Fatalf("the previous account's pending progress changed:\nbefore %s\nafter %s", before, after)
 	}
 }
 
@@ -240,7 +240,7 @@ func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	want := h.a.account
 	if got := loadConfig(filepath.Dir(h.a.cfg.path)).lastAccount(); got != want || want.Kind != backend.Shiki {
-		t.Fatalf("配置文件里记的账号是 %+v，应是 %+v", got, want)
+		t.Fatalf("account saved in config is %+v; want %+v", got, want)
 	}
 	// 存一话到本机（Shiki 没装图源插件取不到页图，直接写进离线副本）
 	st := h.a.offStore()
@@ -261,9 +261,9 @@ func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	h.down.Store(true)
 	h.a.cfg = loadConfig(filepath.Dir(h.a.cfg.path))
 	h.a.connect()
-	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText("星海") })
+	h.until("offline shelf", func() bool { return h.a.screen == screenOffline && h.tt.HasText("星海") })
 	if st := h.a.offStore(); st.Owner() != want {
-		t.Fatalf("连不上时该打开上次那个账号的离线副本：%+v", st.Owner())
+		t.Fatalf("an unreachable server should open the last account's offline copy: %+v", st.Owner())
 	}
 }
 
@@ -285,16 +285,16 @@ func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 	h.openSettings(zh.SettingsTabStorage())
 	h.click(zh.SettingsOfflineReading())
 	title := zh.SettingsOfflineOrphan("Suwayomi")
-	h.until("列出 Suwayomi 留下的", func() bool { return h.tt.HasText(title) })
+	h.until("copies left by Suwayomi to be listed", func() bool { return h.tt.HasText(title) })
 	h.click(zh.SettingsDelete())
-	h.until("确认", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphanPrompt()) })
+	h.until("confirmation", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphanPrompt()) })
 	h.click(zh.SettingsDelete())
-	h.until("删掉后不再列出", func() bool { return !h.tt.HasText(title) && !h.a.offlineOrphans.busy })
+	h.until("the deleted copy to disappear from the list", func() bool { return !h.tt.HasText(title) && !h.a.offlineOrphans.busy })
 	if _, err := os.Stat(offline.Dir(h.a.offlineRoot, suwayomi)); !os.IsNotExist(err) {
-		t.Fatalf("Suwayomi 留下的目录该删掉：%v", err)
+		t.Fatalf("the directory left by Suwayomi should be removed: %v", err)
 	}
 	if st := h.a.offStore(); st == nil || len(st.Pending()) == 0 && !shikiRead(t, admin, manga, chapters[2]) {
-		t.Fatal("Shiki 账号自己的离线副本不该被动")
+		t.Fatal("the Shiki account's local copy should not change")
 	}
 }
 
@@ -304,11 +304,11 @@ func TestOfflineOrphanCountSurvivesSessionReset(t *testing.T) {
 	h.a.offlineOrphans.items = []offline.Orphan{{Owner: h.owner(), Chapters: 1}}
 	h.a.loadOfflineOrphans()
 	if !h.a.offlineOrphans.busy {
-		t.Fatal("测试前提：正在数")
+		t.Fatal("test precondition: count in progress")
 	}
 	h.a.resetSession()
 	if h.a.offlineOrphans.items != nil {
-		t.Fatal("换会话后不该还列着旧服务端地址上的目录")
+		t.Fatal("directories for the old server address remained listed after the session changed")
 	}
-	h.until("数完放开", func() bool { return !h.a.offlineOrphans.busy })
+	h.until("unblock after counting", func() bool { return !h.a.offlineOrphans.busy })
 }

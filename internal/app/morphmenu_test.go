@@ -17,7 +17,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	// 封面晚到会改掉下面比对的像素：先等它们到齐
-	h.until("封面到齐", h.coversLanded)
+	h.until("all covers loaded", h.coversLanded)
 	h.tt.Advance(time.Second)
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
 	save := func(name string) {
@@ -44,34 +44,34 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	save("opened")
 	menu, ok := h.tt.Find(zh.LibrarySortMenu())
 	if !ok {
-		t.Fatalf("找不到排序菜单；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Could not find the sort menu; visible text: %q", h.tt.Texts())
 	}
 	// 菜单左下角离按钮最远，用于验证菜单从按钮长出而非直接全屏出现
 	x, y := int(menu.X+20), int(menu.Y+menu.H-12)
 	if early.RGBAAt(x, y) != closed.RGBAAt(x, y) {
-		t.Error("刚点开菜单就盖到了离按钮最远的角，没有从按钮里长出来")
+		t.Error("The menu covered the corner farthest from the button immediately instead of growing out of the button")
 	}
 	if opened.RGBAAt(x, y) == closed.RGBAAt(x, y) {
-		t.Error("菜单长好后没盖住左下角")
+		t.Error("The fully expanded menu did not cover its bottom-left corner")
 	}
 
 	h.tt.Key(0, ui.KeyUp)
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Frame()
 	if !h.a.shelf.desc || h.a.menus["sort"].open {
-		t.Fatalf("回车没选中降序或菜单没关：desc=%v", h.a.shelf.desc)
+		t.Fatalf("Enter did not select descending order or close the menu: desc=%v", h.a.shelf.desc)
 	}
 	h.tt.Advance(200 * time.Millisecond)
 	save("closing")
 	if h.a.menus["sort"] == nil {
-		t.Error("菜单还没缩回按钮就被删了，关的动画放不完")
+		t.Error("The menu was removed before shrinking back into the button, truncating the close animation")
 	}
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] != nil || h.tt.HasText(zh.LibrarySortAdded()) {
-		t.Error("菜单缩回按钮后还在")
+		t.Error("The menu remained after shrinking back into the button")
 	}
 	if !h.tt.HasText(zh.LibrarySortUpdated()) {
-		t.Error("关上后排序按钮不见了")
+		t.Error("The sort button disappeared after the menu closed")
 	}
 }
 
@@ -81,17 +81,17 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	openSettingsTab(h, "library")
-	h.until("自动检查更新", func() bool { return h.tt.HasText(zh.SettingsUpdateEveryHours(12)) })
+	h.until("automatic update check setting", func() bool { return h.tt.HasText(zh.SettingsUpdateEveryHours(12)) })
 	h.click(zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)))
 	h.tt.Advance(time.Second)
 	h.click(zh.SettingsDaily())
 	h.tt.Advance(100 * time.Millisecond)
 	if h.a.menus["pick-freq"] == nil {
-		t.Fatal("选了之后菜单当场没了，没缩回按钮")
+		t.Fatal("The menu disappeared when the option was selected instead of shrinking back into the button")
 	}
 	h.tt.Advance(time.Second)
 	if len(h.a.menus) != 0 {
-		t.Error("缩回按钮后菜单还在")
+		t.Error("The menu remained after shrinking back into the button")
 	}
 }
 
@@ -101,20 +101,20 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 	h.click(zh.LibrarySort())
 	h.tt.Frame()
 	if h.a.menus["sort"] == nil {
-		t.Fatal("排序菜单没开")
+		t.Fatal("The sort menu did not open")
 	}
 	h.a.section = sectionHistory
 	touch()
 	h.tt.Frame()
 	h.tt.Frame()
 	if len(h.a.menus) != 0 {
-		t.Fatal("换了页排序菜单还留着")
+		t.Fatal("The sort menu remained after navigating to another page")
 	}
 	h.a.section = sectionLib
 	touch()
 	h.tt.Frame()
 	if h.tt.HasText(zh.LibrarySortAdded()) {
-		t.Error("回到书库排序菜单自己开着")
+		t.Error("The sort menu reopened on its own when returning to the library")
 	}
 }
 
@@ -128,25 +128,25 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	h.click(zh.LibrarySort())
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open {
-		t.Fatal("排序菜单未打开")
+		t.Fatal("The sort menu did not open")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	h.tt.Advance(80 * time.Millisecond)
 	if h.a.menus["sort"] == nil || h.a.menus["sort"].motion.closed() {
-		t.Fatal("排序菜单关闭中途应仍在播收起动画")
+		t.Fatal("The sort menu should still be playing its collapse animation partway through closing")
 	}
 	clickSpot(h, zh.LibrarySort())
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open || h.a.menus["sort"].motion.phase != popOpen {
-		t.Fatalf("关闭中途重开排序菜单未停稳：%#v", h.a.menus["sort"])
+		t.Fatalf("The sort menu did not settle after reopening partway through closing: %#v", h.a.menus["sort"])
 	}
 	h.tt.Key(0, ui.KeyUp)
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Frame()
 	h.tt.Advance(time.Second)
 	if !h.a.shelf.desc || len(h.a.menus) != 0 {
-		t.Fatalf("重开后选降序并关闭异常：desc=%v menus=%d", h.a.shelf.desc, len(h.a.menus))
+		t.Fatalf("Selection of descending order or menu dismissal failed after reopening: desc=%v menus=%d", h.a.shelf.desc, len(h.a.menus))
 	}
 }
 
@@ -156,7 +156,7 @@ func clickSpot(h *harness, label string) {
 	h.t.Helper()
 	n, ok := h.tt.AccessNamed(label)
 	if !ok {
-		h.t.Fatalf("没有 %q", label)
+		h.t.Fatalf("Missing %q", label)
 	}
 	h.tt.ClickAt(n.Bounds.Center())
 }

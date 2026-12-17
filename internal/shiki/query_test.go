@@ -42,7 +42,7 @@ func TestTrackedMangasSplitsLongQuery(t *testing.T) {
 	}
 	got, err := se.TrackedMangas(ctx, ids)
 	if err != nil || len(got) != 0 {
-		t.Fatalf("追踪着 %v, %v", got, err)
+		t.Fatalf("Unexpected tracked titles result: %v, %v", got, err)
 	}
 }
 
@@ -61,6 +61,6 @@ func TestGlobalMetaKeysSplitsLongQuery(t *testing.T) {
 	}
 	got, err := se.GlobalMetaKeys(ctx, keys)
 	if err != nil || len(got) != len(keys) || got[keys[499]] != "499" {
-		t.Fatalf("读回 %d 条, %v", len(got), err)
+		t.Fatalf("Unexpected readback result: %d entries, %v", len(got), err)
 	}
 }

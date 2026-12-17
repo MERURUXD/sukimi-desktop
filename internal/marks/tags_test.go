@@ -36,7 +36,7 @@ func TestTagEditsLikeWeb(t *testing.T) {
 	}
 	e = AddTag(e, "连载中") // 和隐藏的来源标签同名：取消隐藏
 	if len(e.Hide) != 0 || slices.Contains(e.Add, "连载中") {
-		t.Fatalf("AddTag 隐藏的 %+v", e)
+		t.Fatalf("Unexpected hidden value from AddTag: %+v", e)
 	}
 	if got := FilterTags(genre, AddTag(e, "完结")); !slices.Equal(got, []string{"恋爱", "校园", "治愈", "完结"}) {
 		t.Fatalf("FilterTags %v", got)
@@ -45,13 +45,13 @@ func TestTagEditsLikeWeb(t *testing.T) {
 		t.Fatalf("Serialize %s", got)
 	}
 	if SerializeTags(RemoveTag(TagEdit{Add: []string{"A"}}, "a")) != "" {
-		t.Fatal("全删了应该删键")
+		t.Fatal("Removing all tags should delete the key")
 	}
 	if got := RenameTag(TagEdit{Add: []string{"甲", "乙"}}, "甲", "乙"); !slices.Equal(got.Add, []string{"乙"}) {
-		t.Fatalf("合并 %v", got.Add)
+		t.Fatalf("Unexpected merge result: %v", got.Add)
 	}
 	if CleanTag("一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十多出来") != "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十" {
-		t.Fatal("没截到 30")
+		t.Fatal("Result was not capped at 30")
 	}
 	if !MatchTags([]string{"恋爱"}, map[string]int{"恋爱": 1, "恐怖": 2}) || MatchTags([]string{"恋爱", "恐怖"}, map[string]int{"恐怖": 2}) ||
 		MatchTags([]string{"日常"}, map[string]int{"恋爱": 1}) {

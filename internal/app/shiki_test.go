@@ -44,7 +44,7 @@ func shikiChapters(t *testing.T, c *client.Client) (manga int, chapters []int) {
 	t.Helper()
 	lib, err := c.Library(context.Background())
 	if err != nil || len(lib.Entries) != 1 {
-		t.Fatalf("书库 %+v, %v", lib, err)
+		t.Fatalf("Unexpected library result: %+v, %v", lib, err)
 	}
 	d, err := c.Manga(context.Background(), lib.Entries[0].Manga.ID)
 	if err != nil {
@@ -68,7 +68,7 @@ func shikiRead(t *testing.T, c *client.Client, manga, chapter int) bool {
 			return ch.State.Read
 		}
 	}
-	t.Fatalf("没有第 %d 话", chapter)
+	t.Fatalf("Missing chapter %d", chapter)
 	return false
 }
 
@@ -85,11 +85,11 @@ func (h *harness) onShiki(s *shikitest.Server) {
 
 func (h *harness) shikiLogin(name, password string) {
 	h.t.Helper()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin && !h.a.busy })
 	h.typeInto(zh.AuthUsername(), name)
 	h.typeInto(zh.AuthPassword(), password)
 	h.clickLoginButton()
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 }
 
 func (h *harness) shikiAccount(s *shikitest.Server, user int64) backend.Account {
@@ -105,12 +105,12 @@ func TestConnectsToShikiAndSignsIn(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	if h.a.conn.Kind() != backend.Shiki || h.a.account.Kind != backend.Shiki || h.a.account.ID != s.InstanceID || h.a.account.User <= 0 {
-		t.Fatalf("会话 %s，账号 %+v", h.a.conn.Kind(), h.a.account)
+		t.Fatalf("Unexpected session %s and account %+v", h.a.conn.Kind(), h.a.account)
 	}
 	if _, err := h.store.Load(); err != nil {
-		t.Fatal("登录后没存令牌")
+		t.Fatal("No token was saved after sign-in")
 	}
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 }
 
 // 连着 Shiki 打开详情、标已读、标到这一话为止：章节从旧到新排，写到服务端，未读数跟着变。
@@ -123,14 +123,14 @@ func TestShikiDetailMarksChapters(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("星海")
-	h.until("详情", func() bool {
+	h.until("manga details", func() bool {
 		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 3 话"))
 	})
 	if got := h.a.detail.chapters; len(got) != 3 || got[0].name != "第 1 话" || got[2].name != "第 3 话" {
-		t.Fatalf("章节顺序 %+v", got)
+		t.Fatalf("Incorrect chapter order: %+v", got)
 	}
 
 	if err := h.tt.RightClick(zh.DetailChapterRowUnread("第 2 话")); err != nil {
@@ -138,15 +138,15 @@ func TestShikiDetailMarksChapters(t *testing.T) {
 	}
 	h.tt.Frame()
 	h.click(zh.DetailMarkThroughRead())
-	h.until("前两话已读", func() bool {
+	h.until("first two chapters read", func() bool {
 		return h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())) &&
 			h.tt.HasText(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	})
 	if !shikiRead(t, admin, manga, chapters[0]) || !shikiRead(t, admin, manga, chapters[1]) || shikiRead(t, admin, manga, chapters[2]) {
-		t.Fatal("服务端上的已读不对")
+		t.Fatal("The server's read state is incorrect")
 	}
 	if h.a.detail.m.unread != 1 {
-		t.Fatalf("书库里的未读数是 %d", h.a.detail.m.unread)
+		t.Fatalf("Unexpected library unread count: %d", h.a.detail.m.unread)
 	}
 }
 
@@ -163,19 +163,19 @@ func TestShikiCategoryManager(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.a.openCategoryManager()
-	h.until("分类与书库", func() bool { return h.a.categoryManager.state.loaded })
+	h.until("categories and library", func() bool { return h.a.categoryManager.state.loaded })
 	m := h.a.categoryManager
 	if len(m.items) != 2 || !m.items[0].isDefault || m.items[0].count != 1 || len(m.visibleItems()) != 1 || m.visibleItems()[0].name != "追更" {
-		t.Fatalf("分类 %+v", m.items)
+		t.Fatalf("Unexpected categories: %+v", m.items)
 	}
 	h.a.writeCategory(categoryChange{action: categoryCreate, name: "新番"})
 	categoryManagerDone(h)
 	cats, err := admin.Categories(context.Background())
 	if err != nil || len(cats) != 2 || cats[1].Name != "新番" {
-		t.Fatalf("服务端上的分类 %+v, %v", cats, err)
+		t.Fatalf("Unexpected server categories: %+v, %v", cats, err)
 	}
 	if got := m.visibleItems(); len(got) != 2 || got[1].name != "新番" {
-		t.Fatalf("界面上的分类 %+v", got)
+		t.Fatalf("Unexpected categories in the UI: %+v", got)
 	}
 }
 
@@ -195,11 +195,11 @@ func TestShikiHomeAndHistory(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("首页的继续阅读", func() bool { return h.tt.HasText("星海") && h.tt.HasText("第 3 话") })
+	h.until("Continue reading on Home", func() bool { return h.tt.HasText("星海") && h.tt.HasText("第 3 话") })
 	act(func() { h.a.goTo(sectionHistory) })()
-	h.until("历史", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("第 2 话") })
+	h.until("History", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("第 2 话") })
 	if h.a.history.err != nil {
-		t.Fatalf("历史出错：%s", h.a.history.err)
+		t.Fatalf("History failed: %s", h.a.history.err)
 	}
 }
 
@@ -243,20 +243,20 @@ func TestShikiReaderWritesProgress(t *testing.T) {
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("星海")
 	start := zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")
-	h.until("单一来源的阅读入口", func() bool { return h.tt.HasText(start) })
+	h.until("reading entry point for a single source", func() bool { return h.tt.HasText(start) })
 	h.read(start)
-	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
+	h.until("page loaded", func() bool { return h.tt.HasText("1 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("进度写到服务端", func() bool {
+	h.until("progress written to the server", func() bool {
 		d, err := admin.Manga(context.Background(), int64(manga))
 		return err == nil && slices.ContainsFunc(d.Chapters, func(c api.Chapter) bool { return c.ID == int64(chapters[0]) && c.State.LastPage == 1 })
 	})
 	h.click(zh.ReaderNextChapter())
-	h.until("第 1 话标已读", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
+	h.until("chapter 1 marked read", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
 }
 
 // 连着 Shiki 时，服务端没有的设置分栏（同步）不列；记着的那一栏没了就回到第一栏。
@@ -268,18 +268,18 @@ func TestShikiSettingsListsWhatItHas(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.a.settingsTab = "sync"
 	h.click(zh.NavSettings())
-	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	h.until("Settings page", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
 	if h.a.shownSettingsTab().id != tabGeneral {
-		t.Fatalf("记着的同步分栏在 Shiki 上没有，却显示 %q", h.a.shownSettingsTab().id)
+		t.Fatalf("The remembered Sync tab is unavailable on Shiki; showed %q instead of the fallback", h.a.shownSettingsTab().id)
 	}
 	if h.tt.HasText(zh.SettingsTabSync()) {
-		t.Error("Shiki 上还列着同步分栏")
+		t.Error("Shiki still lists the Sync tab")
 	}
 	if !h.tt.HasText(zh.SettingsTabBackup()) {
-		t.Error("Shiki 上没列备份分栏")
+		t.Error("Shiki does not list the Backup tab")
 	}
 	for _, tab := range settingsTabs {
 		if !tab.shown(h.a) {
@@ -287,13 +287,13 @@ func TestShikiSettingsListsWhatItHas(t *testing.T) {
 		}
 		label := tab.label(zh)
 		h.click(label)
-		h.until(label+"分栏", func() bool { return h.a.shownSettingsTab().id == tab.id })
+		h.until(label+"tab", func() bool { return h.a.shownSettingsTab().id == tab.id })
 		for range 5 {
 			h.settle()
 		}
 		for _, bad := range []string{zh.CommonRetry(), zh.ErrorNotSupported()} {
 			if h.tt.HasText(bad) {
-				t.Errorf("%s 分栏出现 %q；界面文字 %q", label, bad, h.tt.Texts())
+				t.Errorf("The %s tab showed unexpected %q; visible text: %q", label, bad, h.tt.Texts())
 			}
 		}
 	}
@@ -340,7 +340,7 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 			s.Shiki.Handler().ServeHTTP(rec, get)
 			var d api.MangaDetail
 			if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil || rec.Code != http.StatusOK {
-				t.Errorf("详情 %d %s", rec.Code, rec.Body)
+				t.Errorf("Unexpected details: %d %s", rec.Code, rec.Body)
 			}
 			d.Source.Available = true
 			w.Header().Set("Content-Type", "application/json")
@@ -356,7 +356,7 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") && h.tt.HasText("星海（新）") })
+	h.until("library", func() bool { return h.tt.HasText("星海") && h.tt.HasText("星海（新）") })
 	var from, to *manga
 	for _, m := range h.a.mangas {
 		switch m.title {
@@ -367,20 +367,20 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 		}
 	}
 	h.a.openMigrationTo(from, to)
-	h.until("迁移预览", func() bool { return h.tt.HasText(zh.MigrationUiServerTransfersAll()) })
+	h.until("migration preview", func() bool { return h.tt.HasText(zh.MigrationUiServerTransfersAll()) })
 	if h.tt.HasText(zh.MigrationUiReadCount(1)) {
-		t.Fatal("Shiki 上还让选带不带已读")
+		t.Fatal("Shiki still offers a choice about migrating read status")
 	}
 	h.click(zh.MigrationUiStart())
-	h.until("迁移完成", func() bool { return h.a.migration != nil && h.a.migration.phase == migrationDone })
+	h.until("migration completed", func() bool { return h.a.migration != nil && h.a.migration.phase == migrationDone })
 	mu.Lock()
 	defer mu.Unlock()
 	want := "POST /api/v1/manga/" + strconv.Itoa(from.id) + `/migrate {"targetId":` + strconv.Itoa(to.id) + `,"removeOld":true}`
 	if i := slices.IndexFunc(sent, func(w string) bool { return migrate.MatchString(strings.Fields(w)[1]) }); i < 0 || sent[i] != want {
-		t.Fatalf("发出的是 %q", sent)
+		t.Fatalf("Unexpected request: %q", sent)
 	}
 	if slices.ContainsFunc(sent, func(w string) bool { return strings.Contains(w, "/downloads") }) {
-		t.Fatalf("迁移动了下载：%q", sent)
+		t.Fatalf("Migration touched downloads: %q", sent)
 	}
 }
 
@@ -483,7 +483,7 @@ func shikiRepoHarness(t *testing.T, f *shikiRepos) *harness {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, "sources")
-	h.until("仓库列表", func() bool { return h.tt.HasText(zh.SettingsNoExtensionStores()) })
+	h.until("repository list", func() bool { return h.tt.HasText(zh.SettingsNoExtensionStores()) })
 	return h
 }
 
@@ -494,17 +494,17 @@ func TestShikiAddsRepositoryByURL(t *testing.T) {
 	f := &shikiRepos{noKey: true}
 	h := shikiRepoHarness(t, f)
 	if h.tt.HasText(zh.SettingsExtensionStoreKey()) || !h.tt.HasText(zh.SettingsExtensionStoreKeyAuto()) {
-		t.Fatal("默认就摆着公钥框，或没说首次添加时信任仓库的公钥")
+		t.Fatal("The public-key field was shown by default, or first-time trust of the repository's public key was not explained")
 	}
 	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
 	h.click(zh.SettingsActionAdd())
-	h.until("展开公钥框", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreKeyOptional()) })
+	h.until("public key input expanded", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreKeyOptional()) })
 	if !h.tt.HasText(zh.SettingsExtensionAddFailed(zh.ErrorStoreNoKey())) {
-		t.Fatalf("没说取不到公钥：%q", h.tt.Texts())
+		t.Fatalf("Missing explanation that the public key could not be fetched: %q", h.tt.Texts())
 	}
 	h.typeInto(zh.SettingsExtensionStoreKey(), "  ed25519:虚构公钥 ")
 	h.click(zh.SettingsActionAdd())
-	h.until("加上", func() bool {
+	h.until("added", func() bool {
 		return h.tt.HasText("虚构插件仓库") && h.a.drafts.repo == "" && h.a.drafts.repoKey == "" &&
 			h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹"))
 	})
@@ -513,7 +513,7 @@ func TestShikiAddsRepositoryByURL(t *testing.T) {
 		`POST /api/v1/repos {"url":"` + shikiIndexURL + `","publicKey":"ed25519:虚构公钥"}`,
 	}
 	if got := f.requests(); !slices.Equal(got, want) {
-		t.Fatalf("加仓库发出 %q", got)
+		t.Fatalf("Unexpected add-repository request: %q", got)
 	}
 }
 
@@ -523,7 +523,7 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 	h := shikiRepoHarness(t, f)
 	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
 	h.click(zh.SettingsActionAdd())
-	h.until("加上", func() bool { return h.tt.HasText("虚构插件仓库") })
+	h.until("added", func() bool { return h.tt.HasText("虚构插件仓库") })
 	change := &api.KeyChange{RepoID: 1, PublicKey: "ed25519:旧", Fingerprint: "SHA256:虚构旧指纹",
 		NewPublicKey: "ed25519:新", NewFingerprint: "SHA256:虚构新指纹"}
 	f.set(func() { f.changed = change })
@@ -533,18 +533,18 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 			h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构新指纹"))
 	}
 	h.click(refresh)
-	h.until("请确认换钥", asked)
+	h.until("key change confirmation", asked)
 	h.click(zh.CommonCancel())
-	h.until("取消", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹")) })
+	h.until("cancellation", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构旧指纹")) })
 	writes := len(f.requests())
 	h.click(refresh)
-	h.until("再次请确认", asked)
+	h.until("key change reconfirmation", asked)
 	h.click(zh.SettingsExtensionKeyTrust())
-	h.until("换上", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构新指纹")) })
+	h.until("key replaced", func() bool { return h.tt.HasText(zh.SettingsExtensionStoreFingerprint("SHA256:虚构新指纹")) })
 	want := []string{"POST /api/v1/repos/1/refresh ", `PUT /api/v1/repos/1/key {"publicKey":"ed25519:新","replaces":"ed25519:旧"}`}
 	got := f.requests()[writes:]
 	if len(got) != 2 || !strings.HasPrefix(got[0], "POST /api/v1/repos/1/refresh") || got[1] != want[1] {
-		t.Fatalf("发出 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 
 	f.set(func() {
@@ -553,15 +553,15 @@ func TestShikiRepositoryKeyChange(t *testing.T) {
 		f.changed = change
 	})
 	h.post(func() { h.a.section = sectionBrowse })
-	h.until("扩展列表", func() bool {
+	h.until("extension list", func() bool {
 		return h.a.browse != nil && h.a.browse.extState.loaded && len(h.a.browse.exts) == 1
 	})
 	h.post(func() { h.a.changeExtension("fiction.star", extensionInstall) })
-	h.until("安装失败说换钥", func() bool {
-		return strings.Contains(h.a.browse.actionText, zh.ErrorStoreKeyChanged())
+	h.until("install failure mentioning the key change", func() bool {
+		return strings.Contains(h.a.browse.actionStatus.text(zh), zh.ErrorStoreKeyChanged())
 	})
 	openSettingsTab(h, "sources")
-	h.until("设置里请确认", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构更新指纹")) })
+	h.until("confirmation request in Settings", func() bool { return h.tt.HasText(zh.SettingsExtensionKeyPublished("SHA256:虚构更新指纹")) })
 }
 
 // 旧服务端自己取不了公钥：两项都填，没填公钥不发请求。
@@ -569,17 +569,17 @@ func TestShikiOlderServerRequiresRepositoryKey(t *testing.T) {
 	f := &shikiRepos{level: 9}
 	h := shikiRepoHarness(t, f)
 	if h.tt.HasText(zh.SettingsExtensionStoreKeyByHand()) {
-		t.Fatal("旧服务端上还能省略公钥")
+		t.Fatal("The public key could still be omitted on an older server")
 	}
 	h.typeInto(zh.SettingsExtensionStoreAddress(), shikiIndexURL)
 	h.click(zh.SettingsActionAdd())
 	h.settle()
 	if got := f.requests(); len(got) != 0 {
-		t.Fatalf("没填公钥就发出了 %q", got)
+		t.Fatalf("Sent %q without entering the public key", got)
 	}
 	h.typeInto(zh.SettingsExtensionStoreKey(), "ed25519:虚构公钥")
 	h.click(zh.SettingsActionAdd())
-	h.until("加上", func() bool { return h.tt.HasText("虚构插件仓库") })
+	h.until("added", func() bool { return h.tt.HasText("虚构插件仓库") })
 }
 
 // 普通用户连 Shiki：扩展、图源设置这些只有管理员能用的不列出来，也不去取扩展列表；管理员照常。
@@ -591,21 +591,21 @@ func TestShikiHidesAdminOnlyActionsForUsers(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin("reader", "reader-password")
-	h.until("书库", func() bool { return h.a.screen == screenMain })
+	h.until("library", func() bool { return h.a.screen == screenMain })
 	if h.a.admin() {
-		t.Fatal("普通用户被当成了管理员")
+		t.Fatal("A regular user was treated as an administrator")
 	}
 	h.post(func() { h.a.section = sectionBrowse })
-	h.until("图源列表", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.until("source list", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	h.settle()
 	if b := h.a.browse; b.extState.loading || b.extState.loaded || b.extState.err != nil {
-		t.Fatal("普通用户还在取扩展列表")
+		t.Fatal("The extension list was fetched for a regular user")
 	}
 	if slices.Contains(h.tt.Texts(), zh.BrowseExtensionsTab(0)) {
-		t.Fatal("普通用户看到了扩展分段")
+		t.Fatal("A regular user could see the extensions segment")
 	}
 	if !h.tt.HasText(zh.BrowseNoSourcesBodyUser()) {
-		t.Error("没有图源时普通用户看到的还是让自己去装扩展")
+		t.Error("When no sources existed, a regular user was still told to install extensions")
 	}
 }
 
@@ -615,9 +615,9 @@ func TestShikiAdminKeepsAdminActions(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("主界面", func() bool { return h.a.screen == screenMain })
+	h.until("main window", func() bool { return h.a.screen == screenMain })
 	if !h.a.admin() {
-		t.Fatal("管理员没被认出来")
+		t.Fatal("The administrator was not recognized")
 	}
 }
 
@@ -638,16 +638,16 @@ func TestShikiReaderReportsSession(t *testing.T) {
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("星海")
 	start := zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")
-	h.until("阅读入口", func() bool { return h.tt.HasText(start) })
+	h.until("reading entry point", func() bool { return h.tt.HasText(start) })
 	h.read(start)
-	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
+	h.until("page loaded", func() bool { return h.tt.HasText("1 / 3") })
 	h.tt.Advance(time.Minute)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("翻到第 2 页", func() bool { return h.readerAt(1) })
+	h.until("Page 2 after turning", func() bool { return h.readerAt(1) })
 	// 窗口切走的两分钟不算（测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟）
 	h.tt.SetWindowActive(false)
 	h.tt.Frame()
@@ -655,13 +655,13 @@ func TestShikiReaderReportsSession(t *testing.T) {
 	h.tt.SetWindowActive(true)
 	h.tt.Frame()
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("翻到末页", func() bool { return h.readerAt(2) })
+	h.until("turn to the last page", func() bool { return h.readerAt(2) })
 	h.tt.Advance(30 * time.Second)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关掉阅读器", func() bool { return h.a.screen != screenReader })
+	h.until("reader closed", func() bool { return h.a.screen != screenReader })
 
 	var got api.ReadingEntry
-	h.until("阅读会话报到服务端", func() bool {
+	h.until("reading session reported to the server", func() bool {
 		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
 		if err != nil || len(page.Entries) != 1 || page.Entries[0].EndedAt == nil {
 			return false
@@ -671,10 +671,10 @@ func TestShikiReaderReportsSession(t *testing.T) {
 	})
 	if got.SessionID == "" || got.PageCount == nil || *got.PageCount != 3 ||
 		got.Pages == nil || !slices.Equal(*got.Pages, []api.PageRange{{Start: 0, End: 3}}) || got.CompletedAt == nil {
-		t.Fatalf("阅读会话 %+v", got)
+		t.Fatalf("Unexpected reading session: %+v", got)
 	}
 	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
-		t.Errorf("阅读时长 %d ms，应只算前台的一分半", got.DurationMs)
+		t.Errorf("Reading time was %d ms; expected only the 90 seconds spent in the foreground", got.DurationMs)
 	}
 }
 
@@ -693,10 +693,10 @@ func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	st := h.a.offStore()
 	if st == nil {
-		t.Fatal("没有离线目录")
+		t.Fatal("No offline directory")
 	}
 	act(func() {
 		h.a.expired(h.a.conn)
@@ -707,7 +707,7 @@ func TestShikiPendingReadingSentAfterRelogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("阅读会话报到服务端", func() bool {
+	h.until("reading session reported to the server", func() bool {
 		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
 		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-1" && len(h.a.offStore().Reading()) == 0
 	})
@@ -723,10 +723,10 @@ func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 	h.onShiki(s)
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.until("library", func() bool { return h.tt.HasText("星海") })
 	st := h.a.offStore()
 	if st == nil {
-		t.Fatal("没有离线目录")
+		t.Fatal("No offline directory")
 	}
 	if err := st.KeepReading(backend.ReadingSession{ID: "pending-2", Chapter: chapters[0], Started: time.Now().Add(-time.Hour).Truncate(time.Millisecond),
 		Active: time.Minute, Pages: []backend.PageRange{{Start: 0, End: 1}}}); err != nil {
@@ -737,11 +737,11 @@ func TestShikiPendingReadingSentWhenOfflineReopens(t *testing.T) {
 		h.a.off, h.a.reading = nil, readingState{}
 		h.a.loadReading()
 		if h.a.reading.synced != nil {
-			t.Error("没有离线目录时不该算对过")
+			t.Error("Reading data should not count as synced without an offline directory")
 		}
 		h.a.reopenOffline(backend.Account{}, false)
 	})()
-	h.until("阅读会话报到服务端", func() bool {
+	h.until("reading session reported to the server", func() bool {
 		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[0])})
 		st := h.a.offStore()
 		return err == nil && len(page.Entries) == 1 && page.Entries[0].SessionID == "pending-2" && st != nil && len(st.Reading()) == 0

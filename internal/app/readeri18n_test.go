@@ -5,13 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 )
 
 func TestReaderEnglishLocale(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.SetLocale("en")
-	h.until("英文阅读器文字", func() bool {
+	h.until("English reader toolbar", func() bool {
 		return h.tt.HasText("Back") &&
 			h.tt.HasText("Chapters") &&
 			h.tt.HasText("Previous chapter") &&
@@ -19,11 +20,11 @@ func TestReaderEnglishLocale(t *testing.T) {
 			h.tt.HasText("Preload 3 pages")
 	})
 	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText("第 1 话") {
-		t.Fatalf("书名或章节名被翻译了：%q", h.tt.Texts())
+		t.Fatalf("fixture title or chapter was translated: %q", h.tt.Texts())
 	}
 
-	h.click("Reader settings")
-	h.until("英文阅读设置", func() bool {
+	h.click(locales.In("en").ReaderSettings())
+	h.until("English reader settings", func() bool {
 		return h.tt.HasText("Reader settings") &&
 			h.tt.HasText("Save this page") &&
 			h.tt.HasText("Two-page view") &&
@@ -38,51 +39,52 @@ func TestReaderEnglishPluralsAndErrors(t *testing.T) {
 	m := h.a.messages()
 
 	if got := m.ReaderPreload(1); got != "Preload 1 page" {
-		t.Fatalf("预加载单数：%q", got)
+		t.Fatalf("singular preload: %q", got)
 	}
 	if got := m.ReaderPreload(3); got != "Preload 3 pages" {
-		t.Fatalf("预加载复数：%q", got)
+		t.Fatalf("plural preload: %q", got)
 	}
 	if got := m.ReaderPagesSaved(2); got != "Saved 2 pages" {
-		t.Fatalf("保存页数复数：%q", got)
+		t.Fatalf("plural saved-page count: %q", got)
 	}
 	if got := m.ReaderMetaRemembered(2); got != "Remembered settings for 2 manga" {
-		t.Fatalf("记住作品数：%q", got)
+		t.Fatalf("remembered manga count: %q", got)
 	}
 	if got := m.ReaderProgressSaveFailed("timeout"); got != "Could not save progress: timeout" {
-		t.Fatalf("进度错误：%q", got)
+		t.Fatalf("save-progress error: %q", got)
 	}
 	if got := readerLoadMessage(m, errReaderNoPages); got != "This chapter has no pages." {
-		t.Fatalf("空章节错误：%q", got)
+		t.Fatalf("empty chapter error: %q", got)
 	}
 	if got := readerLoadMessage(m, errors.New("boom")); got != "Could not load pages: boom" {
-		t.Fatalf("页面错误：%q", got)
+		t.Fatalf("page-loading error: %q", got)
 	}
 	if got := m.ReaderSaveName("Example Manga", "Chapter 2", 7); got != "Example Manga Chapter 2 page 7" {
-		t.Fatalf("保存文件名：%q", got)
+		t.Fatalf("suggested filename: %q", got)
 	}
 	iso := make([]byte, 12)
 	copy(iso[4:], "ftypavif")
 	if got := readerMediaFormat(m, sniff(iso)); got != "ISO media, brand avif" {
-		t.Fatalf("图片格式：%q", got)
+		t.Fatalf("image format: %q", got)
 	}
 }
 
 func TestReaderEnglishSaveDialog(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.SetLocale("en")
 	h.a.shell.locale = func() string { return "en" }
-	// 对话框在后台协程里调，选项经通道交回
+	// The background dialog callback returns its options over this channel.
 	opened := make(chan mygo.SaveDialogOptions, 1)
 	h.a.shell.saveCover = func(o mygo.SaveDialogOptions) (string, error) {
 		opened <- o
 		return "", nil
 	}
 
-	h.click("Reader settings")
-	h.click("Save this page")
+	en := locales.In("en")
+	h.click(en.ReaderSettings())
+	h.click(en.ReaderSavePage())
 	var asked mygo.SaveDialogOptions
-	h.until("英文保存对话框", func() bool {
+	h.until("English save dialog", func() bool {
 		select {
 		case asked = <-opened:
 		default:
@@ -91,13 +93,13 @@ func TestReaderEnglishSaveDialog(t *testing.T) {
 	})
 
 	if asked.Title != "Save page 1 to computer" || asked.ButtonLabel != "Save" {
-		t.Fatalf("保存对话框文字：%q, %q", asked.Title, asked.ButtonLabel)
+		t.Fatalf("save dialog title and button: %q, %q", asked.Title, asked.ButtonLabel)
 	}
 	if len(asked.Filters) != 1 || asked.Filters[0].Name != "Images" {
-		t.Fatalf("图片筛选文字：%+v", asked.Filters)
+		t.Fatalf("image filter label: %+v", asked.Filters)
 	}
 	if filepath.Base(asked.DefaultPath) != "虚构作品 2 第 1 话 page 1.png" {
-		t.Fatalf("默认文件名：%q", asked.DefaultPath)
+		t.Fatalf("default filename: %q", asked.DefaultPath)
 	}
 }
 
@@ -107,9 +109,7 @@ func TestReaderEnglishEmptyError(t *testing.T) {
 	h.connect()
 	h.tt.SetLocale("en")
 	h.a.shell.locale = func() string { return "en" }
-	h.openReader("虚构作品 2", "第 1 话 · Read")
-	h.until("英文空章节提示", func() bool { return h.tt.HasText(h.a.messages().ReaderNoPages()) })
-	if !h.tt.HasText("This chapter has no pages.") {
-		t.Fatalf("空章节没有英文提示：%q", h.tt.Texts())
-	}
+	en := locales.In("en")
+	h.openReader("虚构作品 2", en.DetailChapterRowProgress("第 1 话", en.DetailRead()))
+	h.until("English empty-chapter notice", func() bool { return h.tt.HasText("This chapter has no pages.") })
 }

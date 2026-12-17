@@ -48,7 +48,7 @@ func checkEnhanceFollows(t *testing.T, h *harness, label string, orig color.RGBA
 		t.Helper()
 		h.tt.Frame()
 		if got := shownColor(t, h, label); !halfColorIs(got, c) {
-			t.Errorf("%s：该是 %v，显示的是 %v", step, c, got)
+			t.Errorf("%s: want %v, showing %v", step, c, got)
 		}
 	}
 	want("超分完成", retainedUpscaled)
@@ -69,11 +69,11 @@ func TestPagedImageFollowsUpscaleAndEnhance(t *testing.T) {
 	h.fake.PageImage = func(int, int) []byte { return img }
 	h.a.cfg.Reading, h.a.cfg.ReaderEnhance = "ltr", enhanceAI
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("first page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.settle()
 	if got := shownColor(t, h, zh.ReaderPage(1)); !halfColorIs(got, retainedOrig) {
-		t.Fatalf("超分之前该是原图，显示的是 %v", got)
+		t.Fatalf("Should show the original before upscaling, got %v", got)
 	}
 	finishUpscale(h, 0, 120, 180)
 	checkEnhanceFollows(t, h, zh.ReaderPage(1), retainedOrig)
@@ -85,10 +85,10 @@ func TestSplitHalfFollowsUpscaleAndEnhance(t *testing.T) {
 	wideAt(t, h, 1)
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderEnhance = "ltr", true, enhanceAI
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("wide page loaded", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("第 2 页前半", func() bool { return h.tt.HasText("2 / 3") })
+	h.until("First half of page 2", func() bool { return h.tt.HasText("2 / 3") })
 	h.settle()
 	finishUpscale(h, 1, 320, 200)
 	checkEnhanceFollows(t, h, zh.ReaderPageFirstHalf(2), splitLeft)
@@ -97,19 +97,19 @@ func TestSplitHalfFollowsUpscaleAndEnhance(t *testing.T) {
 func TestContextMenuStaysInWindowAfterResize(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 3") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 3") })
 	h.settle()
 	if err := h.tt.RightClick("虚构作品 3"); err != nil {
 		t.Fatal(err)
 	}
 	h.settle()
 	if h.a.menu == nil || len(h.a.menu.items) == 0 {
-		t.Fatal("右键菜单没开")
+		t.Fatal("Context menu did not open")
 	}
 	label := h.a.menu.items[0].label
 	before, ok := h.tt.Find(label)
 	if !ok {
-		t.Fatalf("找不到菜单项 %q", label)
+		t.Fatalf("Menu item %q not found", label)
 	}
 	// 缩到菜单原来的位置放不下
 	w, ht := before.X+before.W/2, before.Y+before.H*3
@@ -117,17 +117,17 @@ func TestContextMenuStaysInWindowAfterResize(t *testing.T) {
 	h.settle()
 	after, ok := h.tt.Find(label)
 	if !ok {
-		t.Fatalf("缩小窗口后菜单项 %q 不见了", label)
+		t.Fatalf("Menu item %q disappeared after shrinking the window", label)
 	}
 	if after.X+after.W > w || after.Y+after.H > ht {
-		t.Errorf("菜单项 %v 超出了 %v×%v 的窗口", after, w, ht)
+		t.Errorf("Menu item %v is outside the %v by %v window", after, w, ht)
 	}
 }
 
 func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabStorage())
 	h.click(zh.SettingsOfflineReading())
 	save := func(label, value string, saved func() bool) {
@@ -137,11 +137,11 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 		h.tt.Key(ui.Cmd, ui.KeyA)
 		typeKeys(h.tt, value)
 		h.tt.Key(0, ui.KeyEnter)
-		h.until("保存 "+value, saved)
+		h.until("save "+value, saved)
 		h.tt.Frame()
 		// 整串比较：「保存位置」里也有「保存」
 		if texts := h.tt.Texts(); slices.Contains(texts, zh.SettingsActionSave()) || slices.Contains(texts, zh.SettingsActionUndo()) {
-			t.Errorf("%s 已经存下，保存和撤销还在；界面文字 %q", label, h.tt.Texts())
+			t.Errorf("%s was saved, but Save and Undo were still visible; UI text: %q", label, h.tt.Texts())
 		}
 	}
 	save(zh.SettingsOfflineLimit(), "20", func() bool { return h.a.cfg.OfflineLimitGB == 20 })
@@ -159,18 +159,18 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Frame()
 	if !h.tt.HasText(zh.SettingsOfflineLimitError()) {
-		t.Fatalf("填 0 没有报错；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Entering 0 showed no error; UI text: %q", h.tt.Texts())
 	}
 	typeKeys(h.tt, "9")
 	if h.tt.HasText(zh.SettingsOfflineLimitError()) {
-		t.Error("改了输入，旧的报错还在")
+		t.Error("The old error remained after changing the input")
 	}
 
 	moved := t.TempDir()
 	act(func() { h.a.offlineRoot = moved })()
 	h.tt.Frame()
 	if !h.tt.HasText(moved) {
-		t.Errorf("换了保存位置，界面还是旧路径；界面文字 %q", h.tt.Texts())
+		t.Errorf("The UI kept the old path after changing the storage location; UI text: %q", h.tt.Texts())
 	}
 }
 
@@ -187,12 +187,12 @@ func TestDetailFooterFollowsSelection(t *testing.T) {
 	act(func() { h.a.detail.picking = true })()
 	h.tt.Frame()
 	if !hinted() {
-		t.Errorf("多选时底部没有连续选择的提示；界面文字 %q", h.tt.Texts())
+		t.Errorf("Missing footer hint for range selection during multiselect; UI text: %q", h.tt.Texts())
 	}
 	act(func() { h.a.detail.picking = false })()
 	h.tt.Frame()
 	if hinted() {
-		t.Error("退出多选后提示还在")
+		t.Error("The hint remained after exiting multiselect")
 	}
 }
 
@@ -206,6 +206,6 @@ func TestEmptyContextMenuIsNotOpened(t *testing.T) {
 	}
 	h.tt.Frame()
 	if h.a.anyMenuOpen() {
-		t.Error("没有菜单项却算作菜单开着")
+		t.Error("The menu was considered open with no menu items")
 	}
 }

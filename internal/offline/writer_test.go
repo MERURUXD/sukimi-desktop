@@ -45,11 +45,11 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	wg.Wait()
 	close(errs)
 	for err := range errs {
-		t.Fatalf("并发写同一话时出错：%v", err)
+		t.Fatalf("Error while writing the same chapter concurrently: %v", err)
 	}
 	// 最后一次提交的内容应当是完整的 pages 页，不是几次写入混在一起的残片
 	if n := st.Pages(10); n != pages {
-		t.Fatalf("提交后页数 %d，应为 %d", n, pages)
+		t.Fatalf("Page count after commit %d, want %d", n, pages)
 	}
 	b, err := st.Page(10, 0)
 	if err != nil {
@@ -60,11 +60,11 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 		ok = ok || string(b) == fmt.Sprintf("w%d-p0", i)
 	}
 	if !ok {
-		t.Fatalf("第 0 页 %q 不是任何一次完整写入的内容", b)
+		t.Fatalf("Page 0 content %q does not match any complete write", b)
 	}
 	// 写完后不能留下写入中的临时目录
 	if tmps, _ := filepath.Glob(filepath.Join(dir, "m1", "c10.tmp-*")); len(tmps) != 0 {
-		t.Fatalf("写完后还留着临时目录：%v", tmps)
+		t.Fatalf("Temporary directories remained after writing: %v", tmps)
 	}
 }
 
@@ -123,23 +123,23 @@ func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
 	}
 	firstPages, _ := filepath.Glob(filepath.Join(dir, "m1", "c10.tmp-*"))
 	if len(firstPages) != 2 {
-		t.Fatalf("两个 Writer 应各有一个临时目录，实际 %d 个：%v", len(firstPages), firstPages)
+		t.Fatalf("Two writers should have one temporary directory each; found %d: %v", len(firstPages), firstPages)
 	}
 	if err := second.Add([]byte("page b")); err != nil {
 		t.Fatal(err)
 	}
 	// 两次提交都能成功：谁后提交谁的内容生效，先提交的页不会被后一次删掉
 	if err := first.Commit(3); err != nil {
-		t.Fatalf("第一次提交失败：%v", err)
+		t.Fatalf("First commit failed: %v", err)
 	}
 	if got, err := st.Page(10, 0); err != nil || string(got) != "page a" {
-		t.Fatalf("第一次提交后第 1 页 = %q, %v", got, err)
+		t.Fatalf("Page 1 after the first commit = %q, %v", got, err)
 	}
 	if err := second.Commit(4); err != nil {
-		t.Fatalf("第二次提交失败：%v", err)
+		t.Fatalf("Second commit failed: %v", err)
 	}
 	if got, err := st.Page(10, 0); err != nil || string(got) != "page b" {
-		t.Fatalf("后提交的应生效：第 1 页 = %q, %v", got, err)
+		t.Fatalf("Last commit should win: page 1 = %q, %v", got, err)
 	}
 }
 
@@ -160,19 +160,19 @@ func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 	}
 	tmps, _ := filepath.Glob(filepath.Join(dir, "m1", "c11.tmp-*"))
 	if len(tmps) != 1 {
-		t.Fatalf("预期有一个写入中的临时目录，实际 %v", tmps)
+		t.Fatalf("Expected one temporary directory for an active write; got %v", tmps)
 	}
 	// 本进程还占着它时重开同一个目录：不能把正在写的临时目录删掉，否则这个 Writer 提交会失败
 	if _, err := offline.Open(filepath.Dir(filepath.Dir(dir)), auditOwner, "http://audit.invalid"); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(tmps[0]) {
-		t.Fatal("重开时删掉了本进程正在写的临时目录")
+		t.Fatal("Reopening removed a temporary directory still being written by this process")
 	}
 	// 放弃这次写入后临时目录就没了；下次 Open 也就没有残骸可清
 	w.Abort()
 	if exists(tmps[0]) {
-		t.Fatal("Abort 后临时目录还在")
+		t.Fatal("Temporary directory remained after Abort")
 	}
 }
 
@@ -207,16 +207,16 @@ func TestDeleteKeepsMangaWithWriterInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := w.Add([]byte("p1")); err != nil {
-		t.Fatalf("删别的话后，正在写的这一话加页失败：%v", err)
+		t.Fatalf("Adding a page to the active write failed after deleting another chapter: %v", err)
 	}
 	if err := w.Commit(3); err != nil {
-		t.Fatalf("删别的话后，正在写的这一话提交失败：%v", err)
+		t.Fatalf("Committing the active write failed after deleting another chapter: %v", err)
 	}
 	if n := st.Pages(20); n != 2 {
-		t.Fatalf("提交后页数 %d，应为 2", n)
+		t.Fatalf("Page count after commit %d, want 2", n)
 	}
 	if got := len(st.Mangas()); got != 1 {
-		t.Fatalf("离线书架上应只剩刚存好的那部，得到 %d 部", got)
+		t.Fatalf("Offline shelf should contain only the title just saved; got %d titles", got)
 	}
 }
 
@@ -236,6 +236,6 @@ func TestAbortedWriterLetsEmptyMangaGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.Tracks(2) {
-		t.Fatal("写入作废后，没有存好任何一话的作品应从清单收掉")
+		t.Fatal("After aborting a write, a title with no saved chapters should be removed from the index")
 	}
 }

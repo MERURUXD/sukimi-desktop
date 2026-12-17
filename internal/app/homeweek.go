@@ -752,7 +752,7 @@ func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays
 			for _, e := range entries[:min(2, len(entries))] {
 				titles = append(titles, a.weekManga(p, e.Manga).title)
 			}
-			line := strings.Join(titles, "、")
+			line := strings.Join(titles, msgs.BrowseListSeparator())
 			if len(entries) > 2 {
 				line = msgs.HomeWeekTooltipTitlesMore(line, len(entries))
 			}
@@ -880,6 +880,14 @@ func (a *app) handleWeekRailDrag(wk *homeWeek, el ui.Element, source string) {
 	})
 }
 
+func homeWeekTileLabel(m locales.Messages, title, sub string, read bool) string {
+	state := ""
+	if read {
+		state = m.HomeRead()
+	}
+	return joinNonEmpty(m.LibraryListSeparator(), title, sub, state)
+}
+
 func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int, tileW, dir float32, mo weekMotion, pal weekPalette) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -908,13 +916,7 @@ func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int,
 		sub, done = e.Chapter, e.Done()
 	}
 
-	label := m.title
-	if sub != "" {
-		label += "，" + sub
-	}
-	if done && !isRecent {
-		label += "，" + msgs.HomeRead()
-	}
+	label := homeWeekTileLabel(msgs, m.title, sub, done && !isRecent)
 
 	slot := "week:" + strconv.Itoa(wk.day) + ":" + e.Kind + ":" + strconv.Itoa(m.id)
 	hov := ui.NewSignal(false)

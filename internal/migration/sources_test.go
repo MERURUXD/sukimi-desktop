@@ -28,7 +28,7 @@ func TestSources(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Sources(tt.input, current.ID, tt.lang, tt.all); !slices.Equal(got, tt.want) {
-				t.Fatalf("候选图源 = %+v，预期 %+v", got, tt.want)
+				t.Fatalf("Candidate sources = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

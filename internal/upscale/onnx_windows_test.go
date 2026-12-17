@@ -13,7 +13,7 @@ func TestFloat16RoundTrip(t *testing.T) {
 		f := float32(v) / 255.0
 		got := float16ToFloat32(float32ToFloat16(f))
 		if diff := math.Abs(float64(got - f)); diff > 1e-3 {
-			t.Fatalf("pixel %d/255: float16 往返误差过大 got=%v want=%v", v, got, f)
+			t.Fatalf("pixel %d/255: float16 round-trip error too large, got=%v want=%v", v, got, f)
 		}
 	}
 
@@ -39,9 +39,9 @@ func TestFloat16RoundTrip(t *testing.T) {
 		}
 	}
 	if !math.IsNaN(float64(float16ToFloat32(float32ToFloat16(float32(math.NaN()))))) {
-		t.Fatal("NaN 往返应保持 NaN")
+		t.Fatal("NaN should remain NaN after a round trip")
 	}
 	if got := float16ToFloat32(0x0001); math.Abs(float64(got)-math.Ldexp(1, -24)) > 1e-10 {
-		t.Fatalf("最小次正规数解码错误：got=%g", got)
+		t.Fatalf("Incorrect decoding of the smallest subnormal value: got=%g", got)
 	}
 }

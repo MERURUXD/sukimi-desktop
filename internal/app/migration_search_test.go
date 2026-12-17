@@ -56,7 +56,7 @@ func migrationSearchReceive[T any](t *testing.T, ch <-chan T) T {
 	case v := <-ch:
 		return v
 	case <-time.After(5 * time.Second):
-		t.Fatal("等不到迁移搜索事件")
+		t.Fatal("Timed out waiting for a migration search event")
 		var zero T
 		return zero
 	}
@@ -102,44 +102,44 @@ func TestMigrationSearchScopeAndCandidateGroups(t *testing.T) {
 	a.searchMigration(from, "  "+from.title+"  ", false)
 	s := a.migrationSearch
 	if s == nil || !s.srcState.loading || len(s.hits) != 0 {
-		t.Fatal("图源目录载入前应显示正在搜索")
+		t.Fatal("Searching state should appear before the source catalog loads")
 	}
 	migrationSearchFinish(t, post, s)
 	if !s.srcState.loaded || len(s.hits) != 2 || s.hits[0].src.id != "2" || s.hits[1].src.id != "3" {
-		t.Fatal("图源范围应包含中文变体和多语言，排除旧图源与本地")
+		t.Fatal("Source scope should include Chinese variants and multilingual sources, excluding the old and local sources")
 	}
 	ok, empty := s.hits[0], s.hits[1]
 	if ok.state != searchOK || len(ok.items) != 1 || ok.items[0].id != 23 || ok.items[0].source != "2" ||
 		ok.items[0].path != "/fake-cover" || !ok.inLib[23] || ok.items[0].status != backend.StatusOngoing {
-		t.Fatal("候选资料或书库状态不正确，或者旧作品混入候选")
+		t.Fatal("Candidate metadata or library state is incorrect, or the old title appeared among the candidates")
 	}
 	if empty.state != searchNone || len(empty.items) != 0 {
-		t.Fatal("仅返回旧作品的图源应显示无结果")
+		t.Fatal("A source that returns only the old title should show no results")
 	}
 	a.searchMigration(from, "  "+from.title+"  ", true)
 	s = a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if len(s.hits) != 3 || s.hits[2].src.id != "4" {
-		t.Fatal("全部语言应包含日文图源")
+		t.Fatal("All Languages should include the Japanese source")
 	}
 	var ids []string
 	for len(requests) != 0 {
 		req := <-requests
 		if req.Variables.Query != from.title || req.Variables.Kind != "SEARCH" || req.Variables.Page != 1 {
-			t.Fatalf("候选搜索参数有误：%+v", req.Variables)
+			t.Fatalf("Incorrect candidate search parameters: %+v", req.Variables)
 		}
 		ids = append(ids, req.Variables.Source)
 	}
 	slices.Sort(ids)
 	if !slices.Equal(ids, []string{"2", "2", "3", "3", "4"}) {
-		t.Fatalf("实际搜索图源有误：%v", ids)
+		t.Fatalf("Incorrect sources searched: %v", ids)
 	}
 	if a.section != sectionHistory || a.search != global || a.searchInput != "旧搜索" || a.detail != d || a.browse != nil || a.strays != nil {
-		t.Fatal("迁移搜索改变了原页面、全局搜索或共享作品缓存")
+		t.Fatal("Migration search altered the original page, global search, or shared manga cache")
 	}
 	a.searchMigration(from, " \t ", false)
 	if a.migrationSearch != nil || s.ctx.Err() == nil {
-		t.Fatal("空词应取消并清除候选查询")
+		t.Fatal("Clearing the term should cancel and clear the candidate search")
 	}
 }
 
@@ -162,25 +162,25 @@ func TestMigrationSearchFallsBackAndReportsCatalogError(t *testing.T) {
 	from := &manga{id: 1, source: "1"}
 	a.searchMigration(from, " ", false)
 	if a.migrationSearch != nil {
-		t.Fatal("空词不应启动查询")
+		t.Fatal("An empty search term should not start a query")
 	}
 	a.searchMigration(from, "作品", false)
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if s.srcState.loaded || !strings.Contains(s.srcState.err(zh), "虚构目录错误") || len(s.hits) != 0 {
-		t.Fatal("目录失败应可见且不发起图源搜索")
+		t.Fatal("Catalog failure should be visible without starting source searches")
 	}
 	a.searchMigration(from, "作品", false)
 	s = a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if !s.srcState.loaded || len(s.hits) != 1 || s.hits[0].src.id != "4" {
-		t.Fatal("没有同语或多语言候选时应搜索其他语言")
+		t.Fatal("Search other languages when there are no same-language or multilingual candidates")
 	}
 	a.searchMigration(from, "作品", false)
 	s = a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if !s.srcState.loaded || len(s.hits) != 0 {
-		t.Fatal("只剩本地和当前图源时应显示没有可搜索图源")
+		t.Fatal("When only local and current sources remain, show that no sources can be searched")
 	}
 }
 
@@ -201,7 +201,7 @@ func TestMigrationSearchTreatsNullPayloadAsFailure(t *testing.T) {
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if len(s.hits) != 1 || s.hits[0].state != searchFail || len(s.hits[0].items) != 0 {
-		t.Fatal("空搜索回包应报失败而不是没有结果")
+		t.Fatal("A null search response should be shown as an error, not as no results")
 	}
 }
 
@@ -235,7 +235,7 @@ func TestMigrationSearchDropsLateResultsAndOldRetry(t *testing.T) {
 	migrationSearchReceive(t, post)()
 	failed := old.hits[1]
 	if failed.state != searchFail {
-		t.Fatal("虚构失败没有显示")
+		t.Fatal("The injected failure was not shown")
 	}
 	a.retryMigrationSearch(failed)
 	late := migrationSearchReceive(t, post)
@@ -243,22 +243,22 @@ func TestMigrationSearchDropsLateResultsAndOldRetry(t *testing.T) {
 	migrationSearchReceive(t, oldCanceled)
 	late()
 	if failed.state != searchWait {
-		t.Fatal("旧搜索的排队回包不应写回")
+		t.Fatal("Queued responses from an old search should not update the results")
 	}
 	a.retryMigrationSearch(&searchHit{src: failed.src, state: searchFail})
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if len(s.hits) != 2 {
-		t.Fatal("换词后应得到新的图源分组")
+		t.Fatal("Changing the search term should show new source groups")
 	}
 	for _, hit := range s.hits {
 		if hit.state != searchOK || len(hit.items) != 1 || hit.items[0].id != 27 {
-			t.Fatal("新查询被旧回包或旧重试污染")
+			t.Fatal("An old response or retry altered the new search")
 		}
 	}
 	a.resetSession()
 	if a.migrationSearch != nil || s.ctx.Err() == nil {
-		t.Fatal("切换会话应清空并取消迁移搜索")
+		t.Fatal("Switching sessions should clear and cancel migration search")
 	}
 }
 
@@ -301,33 +301,33 @@ func TestMigrationSearchParallelLimitAndRetry(t *testing.T) {
 	}
 	for _, hit := range s.hits {
 		if hit.state != searchWait {
-			t.Fatal("请求未返回时应显示正在搜索")
+			t.Fatal("Show the searching state while requests are pending")
 		}
 	}
 	select {
 	case id := <-started:
-		t.Fatalf("三个图源未完成时发出了第 4 个请求：%s", id)
+		t.Fatalf("Sent a fourth request before the first three sources finished: %s", id)
 	case <-time.After(50 * time.Millisecond):
 	}
 	close(allow)
 	migrationSearchFinish(t, post, s)
 	if peak.Load() != 3 || len(started) != 1 {
-		t.Fatal("第一轮应在三个并发额度内搜完四个图源")
+		t.Fatal("Initial search should finish all four sources with a concurrency limit of three")
 	}
 	<-started
 	failed, good := s.hits[0], s.hits[1]
 	if failed.state != searchFail || !strings.Contains(failed.err(zh), "虚构图源失败") || good.state != searchOK {
-		t.Fatal("失败图源应带错误，其他图源结果应保留")
+		t.Fatal("Show the failed source's error and retain results from the other sources")
 	}
 	item := good.items[0]
 	a.retryMigrationSearch(failed)
 	a.retryMigrationSearch(failed)
 	if failed.state != searchWait || failed.err != nil || good.items[0] != item {
-		t.Fatal("重试只应重置失败图源的状态")
+		t.Fatal("Retry should only reset the state of the failed source")
 	}
 	migrationSearchFinish(t, post, s)
 	if len(started) != 1 || <-started != "2" || attempts.Load() != 2 || failed.state != searchOK || good.items[0] != item {
-		t.Fatal("只应重新请求失败图源一次并保留其他结果")
+		t.Fatal("Retry the failed source only once and retain other results")
 	}
 }
 
@@ -350,6 +350,6 @@ func TestMigrationSearchSourceTimeout(t *testing.T) {
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
 	if len(s.hits) != 1 || s.hits[0].state != searchFail || !strings.Contains(s.hits[0].err(zh), "未响应") {
-		t.Fatal("单源超时应进入可重试的失败状态")
+		t.Fatal("A single-source timeout should produce a retryable failure")
 	}
 }

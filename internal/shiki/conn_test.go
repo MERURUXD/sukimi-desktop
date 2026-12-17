@@ -88,13 +88,13 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 	want := backend.Download{Chapter: 11, Manga: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2", SourceID: "7",
 		Name: "第 1 话", Pages: 12, Progress: 0.25, State: backend.DownloadDownloading}
 	if q.Running || !q.Full || len(q.Items) != 2 || q.Items[0] != want || q.Items[1].State != backend.DownloadFailed || q.Items[1].Tries != 2 {
-		t.Fatalf("队列 %+v", q)
+		t.Fatalf("Download queue: %+v", q)
 	}
 	if err := se.SetDownloading(ctx, true); err != nil {
 		t.Fatal(err)
 	}
 	if q, _ := se.DownloadQueue(ctx); !q.Running {
-		t.Fatal("开始下载后还是停着")
+		t.Fatal("Downloader remained stopped after starting it")
 	}
 	for _, run := range []func() error{
 		func() error { return se.EnqueueDownloads(ctx, []int{13}) },
@@ -107,7 +107,7 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 	}
 	gone, err := se.DeleteDownloads(ctx, []int{11, 12})
 	if err != nil || !slices.Equal(gone, []backend.Downloaded{{Chapter: 11, Manga: 41, MangaDownloaded: 5}, {Chapter: 12, Manga: 41, MangaDownloaded: 5}}) {
-		t.Fatalf("删下载 %+v, %v", gone, err)
+		t.Fatalf("Removing downloads: %+v, %v", gone, err)
 	}
 	if got, want := f.wrote(), []string{
 		`PUT /api/v1/downloader {"paused":false}`,
@@ -116,7 +116,7 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 		`POST /api/v1/downloads/move {"chapterId":12,"to":0}`,
 		`POST /api/v1/downloads/delete {"chapterIds":[11,12]}`,
 	}; !slices.Equal(slices.DeleteFunc(got, func(w string) bool { return strings.Contains(w, "summaries") }), want) {
-		t.Fatalf("发出的是 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 }
 
@@ -135,10 +135,10 @@ func TestEnqueueUnreadOldestFirst(t *testing.T) {
 	})
 	n, err := se.EnqueueUnread(ctx, []int{2, 1})
 	if err != nil || n != 2 {
-		t.Fatalf("排进 %d, %v", n, err)
+		t.Fatalf("Enqueued %d, error %v", n, err)
 	}
 	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/downloads {"chapterIds":[9,1,4]}` {
-		t.Fatalf("发出的是 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 }
 
@@ -161,28 +161,28 @@ func TestTrackingRoundTrip(t *testing.T) {
 	})
 	trackers, err := se.Trackers(ctx)
 	if err != nil || len(trackers) != 1 || !trackers[0].LoggedIn || trackers[0].Statuses[0].Name != "在读" || !trackers[0].SupportsDeletion {
-		t.Fatalf("追踪网站 %+v, %v", trackers, err)
+		t.Fatalf("Tracking sites: %+v, %v", trackers, err)
 	}
 	tracks, err := se.Tracks(ctx, 41)
 	if err != nil || len(tracks) != 1 || tracks[0].RemoteID != "18014398509481984" || tracks[0].DisplayScore != "8" {
-		t.Fatalf("绑定 %+v, %v", tracks, err)
+		t.Fatalf("Linking result: %+v, %v", tracks, err)
 	}
 	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41, 42}) {
-		t.Fatalf("绑过的 %v, %v", got, err)
+		t.Fatalf("Previously linked records: %v, %v", got, err)
 	}
 	if got, err := se.TrackedMangas(ctx, nil); err != nil || got != nil {
-		t.Fatalf("没问作品却有 %v, %v", got, err)
+		t.Fatalf("Returned records without requesting any titles: %v, %v", got, err)
 	}
 	found, err := se.SearchTracker(ctx, 2, "雾")
 	if err != nil || len(found) != 1 || found[0].RemoteID != "18014398509481984" {
-		t.Fatalf("搜到 %+v, %v", found, err)
+		t.Fatalf("Search results: %+v, %v", found, err)
 	}
 	private := true
 	if _, err := se.BindTrack(ctx, 41, 2, found[0].RemoteID, &private); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := se.BindTrack(ctx, 41, 2, "不是数", nil); err == nil {
-		t.Fatal("坏条目编号也绑了")
+		t.Fatal("Linking accepted an invalid entry ID")
 	}
 	score := "8"
 	if _, err := se.UpdateTrack(ctx, 5, backend.TrackPatch{Score: &score}); err != nil {
@@ -200,7 +200,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 		`POST /api/v1/tracks/5/refresh`,
 		`DELETE /api/v1/tracks/5?remote=true`,
 	}; !slices.Equal(got, want) {
-		t.Fatalf("发出的是 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 }
 
@@ -232,15 +232,15 @@ func TestMigrateReportsWhatChanged(t *testing.T) {
 	}
 	if !r.Attempted || r.RemoveAttempted || r.Removed || !r.TracksAttempted || r.Added == nil || r.Added.ID != 9 || r.Unread != 0 ||
 		!slices.Equal(r.Read, []int{22}) || !slices.Equal(r.PlannedRead, r.Read) || !slices.Equal(r.Bookmarked, []int{22}) {
-		t.Fatalf("结果 %+v", r)
+		t.Fatalf("Migration result: %+v", r)
 	}
 	if !slices.Equal(steps, []backend.MigrateStep{backend.MigrateAddTarget}) {
-		t.Fatalf("步骤 %v", steps)
+		t.Fatalf("Migration steps: %v", steps)
 	}
 	if got := f.wrote(); !slices.Contains(got, `POST /api/v1/manga/4/migrate {"targetId":9,"removeOld":false}`) || slices.ContainsFunc(got, func(w string) bool {
 		return strings.Contains(w, "downloads")
 	}) {
-		t.Fatalf("发出的是 %q", got)
+		t.Fatalf("Unexpected request: %q", got)
 	}
 }
 
@@ -257,11 +257,11 @@ func TestMigrationBookOnShiki(t *testing.T) {
 	}
 	if b.ID != star.ID || !b.InLibrary || b.SourceName != "虚构图源" || b.SourceInstalled || b.Unread != 2 || len(b.Chapters) != 3 ||
 		len(b.Categories) != 1 || b.Categories[0].ID != lib.Categories[1].ID {
-		t.Fatalf("迁移用的作品 %+v", b)
+		t.Fatalf("Manga used for migration: %+v", b)
 	}
 	read := slices.IndexFunc(b.Chapters, func(c backend.MigrationChapter) bool { return c.Number == 1 })
 	if read < 0 || !b.Chapters[read].Read {
-		t.Fatalf("章节 %+v", b.Chapters)
+		t.Fatalf("Chapters: %+v", b.Chapters)
 	}
 }
 
@@ -282,6 +282,6 @@ func TestMangaDetailMarksMissingChapters(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(d.Chapters) != 2 || !d.Chapters[0].Missing || d.Chapters[1].Missing {
-		t.Fatalf("章节 %+v", d.Chapters)
+		t.Fatalf("Chapters: %+v", d.Chapters)
 	}
 }

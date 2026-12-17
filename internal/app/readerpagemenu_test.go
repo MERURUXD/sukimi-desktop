@@ -18,7 +18,7 @@ func pagedReader(t *testing.T, double bool) *harness {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = "ltr", double, "off"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	counter := "1 / 5"
 	if double {
 		counter = "1-2 / 5"
@@ -34,7 +34,7 @@ func (h *harness) pageCenter(num int) ui.Point {
 	h.t.Helper()
 	r := h.a.reader
 	var p ui.Point
-	h.until("页面画好", func() bool {
+	h.until("page rendered", func() bool {
 		b, ok := r.pageBounds(pageKey{r.path[0].id, num})
 		if !ok || r.pages[num].image == nil {
 			return false
@@ -53,21 +53,21 @@ func TestReaderPageMenuTargetsClickedPage(t *testing.T) {
 	h.tt.Frame()
 	second, first := pageKey{r.path[0].id, 1}, pageKey{r.path[0].id, 0}
 	if k, ok := h.a.menu.key.(pageMenuKey); h.a.menu == nil || !ok || k.page != second {
-		t.Fatalf("菜单应对着第 2 页：%+v", h.a.menu)
+		t.Fatalf("Menu should target page 2: %+v", h.a.menu)
 	}
 	if !h.a.pageDimmed(first) || h.a.pageDimmed(second) {
-		t.Fatal("应压暗没点中的第 1 页")
+		t.Fatal("Unclicked page 1 should be dimmed")
 	}
 	if !h.tt.HasText("1-2 / 5") || r.index != 0 {
-		t.Fatal("右键不该翻页")
+		t.Fatal("Right-click should not turn the page")
 	}
 	h.click(zh.DetailAddPageBookmark())
 	id := apitest.ChapterID(2, 1)
-	h.until("第 2 页书签写入", func() bool {
+	h.until("page 2 bookmark saved", func() bool {
 		return h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "1"
 	})
 	if h.a.menu != nil {
-		t.Fatal("选了之后菜单该收起")
+		t.Fatal("Selecting an item should close the menu")
 	}
 }
 
@@ -77,12 +77,12 @@ func TestReaderPageMenuIgnoresMargin(t *testing.T) {
 	h.pageCenter(0)
 	b, _ := h.a.reader.pageBounds(pageKey{h.a.reader.path[0].id, 0})
 	if b.X < 4 {
-		t.Fatalf("页面左边没有留白，测不到页外：%+v", b)
+		t.Fatalf("No left margin outside the page to test: %+v", b)
 	}
 	h.tt.RightClickAt(ui.Point{X: b.X / 2, Y: b.Y + b.H/2})
 	h.tt.Frame()
 	if h.a.menu != nil {
-		t.Fatalf("页外右键不该开菜单：%+v", h.a.menu.key)
+		t.Fatalf("Right-click outside the page should not open a menu: %+v", h.a.menu.key)
 	}
 }
 
@@ -93,7 +93,7 @@ func TestReaderPageMenuByKeyboardListsBothPages(t *testing.T) {
 	h.tt.Key(ui.Shift, ui.KeyF10)
 	h.tt.Frame()
 	if h.a.menu == nil {
-		t.Fatal("Shift+F10 应打开逐页菜单")
+		t.Fatal("Shift+F10 should open the per-page menu")
 	}
 	var hints []string
 	for _, it := range h.a.menu.items {
@@ -102,10 +102,10 @@ func TestReaderPageMenuByKeyboardListsBothPages(t *testing.T) {
 		}
 	}
 	if len(hints) != 2 || hints[0] != zh.ReaderPage(1) || hints[1] != zh.ReaderPage(2) {
-		t.Fatalf("两页的书签项应各写页码：%q", hints)
+		t.Fatalf("Bookmark items for both pages should show their page numbers: %q", hints)
 	}
 	if h.a.pageDimmed(pageKey{h.a.reader.path[0].id, 0}) {
-		t.Fatal("对着整屏时不压暗")
+		t.Fatal("Targeting the entire spread should not dim either page")
 	}
 }
 
@@ -116,13 +116,13 @@ func TestReaderPageMenuCopiesPage(t *testing.T) {
 	h.tt.RightClickAt(at)
 	h.tt.Frame()
 	h.click(zh.ReaderCopyPage())
-	h.until("已复制", func() bool { return h.tt.HasText(zh.ReaderPageCopied()) })
+	h.until("copied status", func() bool { return h.tt.HasText(zh.ReaderPageCopied()) })
 	data, err := h.tt.ClipboardData().Read(transfer.PNG)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
-		t.Fatalf("剪贴板里不是 PNG：%v", err)
+		t.Fatalf("Clipboard content is not PNG: %v", err)
 	}
 }
 
@@ -137,9 +137,9 @@ func TestReaderPageMenuResultWakesBar(t *testing.T) {
 	h.tt.RightClickAt(at)
 	h.tt.Frame()
 	h.click(zh.ReaderCopyPage())
-	h.until("已复制", func() bool { return r.notice == zh.ReaderPageCopied() })
+	h.until("copied status", func() bool { return r.notice == zh.ReaderPageCopied() })
 	if !r.barSince.After(hidden) {
-		t.Fatal("报结果时应亮出顶栏")
+		t.Fatal("Showing the result should reveal the top bar")
 	}
 }
 
@@ -156,15 +156,15 @@ func TestReaderTrackPageKeepsOtherScreens(t *testing.T) {
 	}, 400, 300)
 	tt.Frame()
 	if len(r.pageEls[k]) != 2 {
-		t.Fatalf("应有两个画面：%d", len(r.pageEls[k]))
+		t.Fatalf("Expected two surfaces, got %d", len(r.pageEls[k]))
 	}
 	extra.Set(false)
 	tt.Frame()
 	if els := r.pageEls[k]; len(els) != 1 || els[0] != kept {
-		t.Fatalf("撤下另一个画面后，留着的画面应仍登记着：%v", els)
+		t.Fatalf("Remaining surface should still be tracked after removing the other: %v", els)
 	}
 	if _, ok := r.pageBounds(k); !ok {
-		t.Fatal("留着的画面应量得出位置")
+		t.Fatal("Remaining surface position should still be measurable")
 	}
 }
 
@@ -179,7 +179,7 @@ func TestReaderPageMenuCancelsPendingTap(t *testing.T) {
 	h.tt.Frame()
 	fire()
 	if h.a.menu == nil || r.index != 0 || !h.tt.HasText("1 / 5") {
-		t.Fatalf("开菜单后不该再翻页：菜单 %v，第 %d 页", h.a.menu != nil, r.index)
+		t.Fatalf("The page should not turn after opening the menu: menu %v, page %d", h.a.menu != nil, r.index)
 	}
 }
 
@@ -189,25 +189,25 @@ func TestReaderPageMenuStripMargin(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 5
 	h.a.cfg.Reading = "strip"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	act(func() { r.stripWidth = 50 })()
 	h.settle()
 	at := h.pageCenter(0)
 	b, _ := r.pageBounds(pageKey{r.path[0].id, 0})
 	if b.X < 8 {
-		t.Fatalf("页两边应有留白：%+v", b)
+		t.Fatalf("Expected margins on both sides of the page: %+v", b)
 	}
 	h.tt.RightClickAt(ui.Point{X: b.X / 2, Y: at.Y})
 	h.tt.Frame()
 	if h.a.menu != nil {
-		t.Fatal("右键留白不该开菜单")
+		t.Fatal("Right-click on the margin should not open a menu")
 	}
 	h.tt.RightClickAt(at)
 	h.tt.Frame()
 	if h.a.menu == nil {
-		t.Fatal("右键图上应开菜单")
+		t.Fatal("Right-click on the image should open the menu")
 	}
 }
 
@@ -217,11 +217,11 @@ func TestReaderPageMenuClosesWhenScreenChanges(t *testing.T) {
 	h.tt.RightClickAt(h.pageCenter(0))
 	h.tt.Frame()
 	if h.a.menu == nil {
-		t.Fatal("应打开逐页菜单")
+		t.Fatal("Per-page menu should open")
 	}
 	act(func() { h.a.turn(1) })()
 	h.tt.Frame()
 	if h.a.menu != nil || h.a.reader.index != 1 {
-		t.Fatalf("换屏后菜单应收起：菜单 %v，第 %d 页", h.a.menu != nil, h.a.reader.index)
+		t.Fatalf("Menu should close when the displayed page changes: menu %v, page %d", h.a.menu != nil, h.a.reader.index)
 	}
 }

@@ -67,20 +67,20 @@ func TestSeamBlendingMultiTileGradientAndUniform(t *testing.T) {
 				return identityTile2x(ctx, inSide, outSide, in, out)
 			})
 			if err != nil {
-				t.Fatalf("upscaleWithSeamBlending 失败：%v", err)
+				t.Fatalf("upscaleWithSeamBlending failed: %v", err)
 			}
 			if tiles != tc.wantTiles {
-				t.Fatalf("期望 %d 个分块，实际 %d", tc.wantTiles, tiles)
+				t.Fatalf("Expected %d tiles, got %d", tc.wantTiles, tiles)
 			}
 			if out.Bounds().Dx() != w*2 || out.Bounds().Dy() != h*2 {
-				t.Fatalf("输出尺寸不对：%v，期望 %dx%d", out.Bounds(), w*2, h*2)
+				t.Fatalf("Incorrect output size: got %v, want %dx%d", out.Bounds(), w*2, h*2)
 			}
 			for _, pt := range [][2]int{{0, 0}, tc.seamPt, {w*2 - 1, h*2 - 1}} {
 				ox, oy := pt[0], pt[1]
 				got := color.RGBAModel.Convert(out.At(ox, oy)).(color.RGBA)
 				want := src.RGBAAt(ox/2, oy/2)
 				if absDiff(got.R, want.R) > 2 || absDiff(got.G, want.G) > 2 || absDiff(got.B, want.B) > 2 || got.A != 255 {
-					t.Fatalf("像素(%d,%d) 偏差过大：got=%+v want=%+v", ox, oy, got, want)
+					t.Fatalf("Pixel (%d,%d) differs too much: got=%+v want=%+v", ox, oy, got, want)
 				}
 			}
 		})
@@ -101,17 +101,17 @@ func TestSeamBlendingTranslucentPreservesAlphaAndDilatesRGB(t *testing.T) {
 	} {
 		out, err := upscaleWithSeamBlending(context.Background(), src, tp, identityTile2x)
 		if err != nil {
-			t.Fatalf("透明图超分失败：%v", err)
+			t.Fatalf("Upscaling an image with transparency failed: %v", err)
 		}
 		nrgba, ok := out.(*image.NRGBA)
 		if !ok {
-			t.Fatalf("含透明像素的图应输出 *image.NRGBA，实际 %T", out)
+			t.Fatalf("Images with transparent pixels should produce *image.NRGBA; got %T", out)
 		}
 		if nrgba.NRGBAAt(10, 10).A != 255 || nrgba.NRGBAAt(70, 10).A != 0 {
-			t.Fatalf("透明通道被破坏：opaque=%+v transparent=%+v", nrgba.NRGBAAt(10, 10), nrgba.NRGBAAt(70, 10))
+			t.Fatalf("The alpha channel was corrupted: opaque=%+v transparent=%+v", nrgba.NRGBAAt(10, 10), nrgba.NRGBAAt(70, 10))
 		}
 		if edge := nrgba.NRGBAAt(41, 10); edge.R < 180 {
-			t.Fatalf("透明边界未扩色，可能导致黑边：%+v", edge)
+			t.Fatalf("RGB was not dilated along the transparent edge, which may produce dark seams: %+v", edge)
 		}
 	}
 }
@@ -126,10 +126,10 @@ func TestSeamBlendingStopsBetweenTilesOnCancel(t *testing.T) {
 		return identityTile2x(c, inSide, outSide, in, out)
 	})
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("期望 context.Canceled，实际 %v", err)
+		t.Fatalf("Expected context.Canceled, got %v", err)
 	}
 	if tiles != 1 {
-		t.Fatalf("取消后应在首个分块后立即停止，实际跑了 %d 个分块", tiles)
+		t.Fatalf("Cancellation should stop processing after the first tile; got %d tiles", tiles)
 	}
 }
 

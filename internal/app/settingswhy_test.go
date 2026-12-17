@@ -12,14 +12,14 @@ func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 	h.tt.Resize(float32(1200), float32(2400))
 	act(func() { h.a.cfg.ReaderDouble = false })()
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	openSettingsTab(h, "read")
 	why := zh.SettingsNeedsOn(zh.SettingsDoublePage())
-	h.until("阅读设置", func() bool { return h.tt.HasText(zh.SettingsFirstPageAlone()) })
+	h.until("reader settings", func() bool { return h.tt.HasText(zh.SettingsFirstPageAlone()) })
 	hoverRow(h, zh.SettingsFirstPageAlone())
 	h.tt.Advance(2 * time.Second)
 	if !h.tt.HasText(why) {
-		t.Fatalf("变灰的「首页单独」悬停时没说原因；界面 %q", h.tt.Texts())
+		t.Fatalf("Disabled First Page Alone setting gave no reason on hover; UI: %q", h.tt.Texts())
 	}
 
 	act(func() { h.a.cfg.ReaderDouble = true })()
@@ -28,6 +28,6 @@ func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 	hoverRow(h, zh.SettingsFirstPageAlone())
 	h.tt.Advance(2 * time.Second)
 	if h.tt.HasText(why) {
-		t.Error("开了双页后「首页单独」还在说要先开双页")
+		t.Error("First Page Alone still says to enable two-page view after it was enabled")
 	}
 }

@@ -90,7 +90,7 @@ func serverSettingsHarness(t *testing.T) (*harness, *fakeServerSettings) {
 	s := newFakeServerSettings()
 	h.fake.Extra = s.serve
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	return h, s
 }
 
@@ -99,7 +99,7 @@ func scrollInto(h *harness, text string) {
 	for range 20 {
 		r, ok := h.tt.Find(text)
 		if !ok {
-			h.t.Fatalf("没有 %q；界面文字 %q", text, h.tt.Texts())
+			h.t.Fatalf("Did not find %q; visible text %q", text, h.tt.Texts())
 		}
 		if r.Y+r.H < 640 && r.Y > 60 {
 			return
@@ -122,7 +122,7 @@ func clickControl(h *harness, name string) {
 func pickMenu(h *harness, label, item string) {
 	h.t.Helper()
 	h.click(label)
-	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
+	h.until("menu", func() bool { return len(h.a.menus) > 0 })
 	// 菜单浮在最上层、最后建出；页面里有同名文字（如「跟随系统」）时点菜单里那一项
 	var hit *ui.AccessInfo
 	for _, n := range h.tt.AccessAll() {
@@ -131,7 +131,7 @@ func pickMenu(h *harness, label, item string) {
 		}
 	}
 	if hit == nil {
-		h.t.Fatalf("菜单里没有 %q；界面文字 %q", item, h.tt.Texts())
+		h.t.Fatalf("Menu is missing %q; visible text: %q", item, h.tt.Texts())
 	}
 	h.tt.ClickAt(ui.Point{X: hit.Bounds.X + hit.Bounds.W/2, Y: hit.Bounds.Y + hit.Bounds.H/2})
 	h.tt.Frame()
@@ -140,34 +140,34 @@ func pickMenu(h *harness, label, item string) {
 func TestLibraryUpdateSettingsPickAndSwitch(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "library")
-	h.until("自动检查更新", func() bool {
+	h.until("automatic update check setting", func() bool {
 		return h.tt.HasText(zh.SettingsCheckFrequency()) && h.tt.HasText(zh.SettingsUpdateEveryHours(12))
 	})
 
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)), zh.SettingsDaily())
-	h.until("存频率", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsDaily()) })
+	h.until("save frequency", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsDaily()) })
 	if w := h.lastWrite(s); w["globalUpdateInterval"] != 24.0 {
-		t.Fatalf("写进去的是 %v", w)
+		t.Fatalf("Unexpected written value: %v", w)
 	}
 
 	clickControl(h, zh.SettingsSkipUnread())
-	h.until("存开关", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Personal.ExcludeUnreadChapters })
+	h.until("save toggle", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Personal.ExcludeUnreadChapters })
 	if w := h.lastWrite(s); w["excludeUnreadChapters"] != true || len(w) != 1 {
-		t.Fatalf("开关应只写这一项，写了 %v", w)
+		t.Fatalf("Toggle should write only this setting, wrote %v", w)
 	}
 }
 
 func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "sources")
-	h.until("来源设置", func() bool {
+	h.until("source settings", func() bool {
 		return h.tt.HasText(zh.SettingsMaxSources()) && h.tt.HasText(zh.SettingsUseFlareSolverr())
 	})
 	if h.tt.HasText(zh.SettingsSessionName()) {
-		t.Fatal("FlareSolverr 关着时不该列出它的细项")
+		t.Fatal("FlareSolverr options should be hidden when it is disabled")
 	}
 	clickControl(h, zh.SettingsUseFlareSolverr())
-	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
+	h.until("details appear", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
 
 	d := h.a.draftText("par", "6")
 	act(func() { d.text = "abc" })()
@@ -175,55 +175,55 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
 	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
-		t.Fatalf("填错的数字不该写进去：%v", w)
+		t.Fatalf("Invalid number should not have been written: %v", w)
 	}
 	act(func() { d.text = "3" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("存来源数", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
+	h.until("save number of sources", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
 	h.tt.Frame()
 	if hasLabel(h, zh.SettingsActionUndo()) {
-		t.Fatal("存上之后输入框不该还是改过的样子")
+		t.Fatal("Input should not still look modified after saving")
 	}
 }
 
 func TestDownloadSettingsCBZAndConversionRule(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "downloads")
-	h.until("下载设置", func() bool {
+	h.until("download settings", func() bool {
 		return h.tt.HasText(zh.SettingsSaveCBZ()) && h.tt.HasText(zh.SettingsConvertOnDownload())
 	})
 
 	clickControl(h, zh.SettingsSaveCBZ())
-	h.until("存 CBZ", func() bool { s := h.a.downloadSettings; return !s.saving && s.global.CBZ })
+	h.until("save CBZ option", func() bool { s := h.a.downloadSettings; return !s.saving && s.global.CBZ })
 
 	scrollInto(h, zh.SettingsActionAddSourceFormat())
 	h.click(zh.SettingsActionAddSourceFormat())
-	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
+	h.until("menu", func() bool { return len(h.a.menus) > 0 })
 	h.click("PNG")
-	h.until("加规则", func() bool {
+	h.until("add a rule", func() bool {
 		s := h.a.downloadSettings
 		return !s.saving && len(s.global.Conversions.Rules) == 1 && s.global.Conversions.Rules[0].MIMEType == "image/png"
 	})
-	h.until("规则那行", func() bool { return hasLabel(h, zh.SettingsConversionDelete("PNG")) })
+	h.until("rule row", func() bool { return hasLabel(h, zh.SettingsConversionDelete("PNG")) })
 	scrollInto(h, "PNG")
 	h.click(zh.SettingsConversionDelete("PNG"))
-	h.until("删规则", func() bool { s := h.a.downloadSettings; return !s.saving && len(s.global.Conversions.Rules) == 0 })
+	h.until("delete the rule", func() bool { s := h.a.downloadSettings; return !s.saving && len(s.global.Conversions.Rules) == 0 })
 }
 
 func TestAutoBackupSettingsSave(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool {
+	h.until("backup settings", func() bool {
 		return h.tt.HasText(zh.SettingsBackupInterval()) && h.tt.HasText(zh.SettingsUserSettings())
 	})
 	clickControl(h, zh.SettingsRestoreTracking())
-	h.until("存追踪", func() bool {
+	h.until("save tracking options", func() bool {
 		b := h.a.backupView
 		return b.saving == "" && !b.snap.Settings.IncludeTracking
 	})
 	if w := h.lastWrite(s); w["autoBackupIncludeTracking"] != false || len(w) != 1 {
-		t.Fatalf("应只写追踪这一项，写了 %v", w)
+		t.Fatalf("Only the tracking setting should be written, wrote %v", w)
 	}
 }
 
@@ -231,24 +231,24 @@ func TestAutoBackupSettingsSave(t *testing.T) {
 func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 	act(func() { b.validated, b.sheet = suwayomi.ValidatedBackup{}, true })()
-	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.until("restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	for _, label := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
 		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
-			t.Fatalf("「%s」应是勾选框", label)
+			t.Fatalf("%s should be a checkbox", label)
 		}
 	}
 	h.click(zh.SettingsRestorePersonalSettings())
 	h.click(zh.SettingsRestoreServerSettings())
 	if !b.opts.IncludeUserSettings || !b.opts.IncludeServerSettings || b.restoring {
-		t.Fatalf("勾选后应只记下选项、不开始恢复：%+v restoring=%v", b.opts, b.restoring)
+		t.Fatalf("Selecting the checkbox should save the option without starting restore: %+v restoring=%v", b.opts, b.restoring)
 	}
 	saveShot(t, h, "restore-sheet.png")
 	h.click(zh.SettingsRestoreServerSettings())
 	if b.opts.IncludeServerSettings {
-		t.Fatal("再点一下没有取消")
+		t.Fatal("clicking again did not clear the selection")
 	}
 }
 
@@ -268,31 +268,31 @@ func (b accountsBackup) MissingSources() []backend.MissingBackupSource { return 
 func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 
 	act(func() { b.validated, b.sheet = accountsBackup{accounts: []int{3}}, true })()
-	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.until("restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	if h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) {
-		t.Fatal("只有一个账号的页书签也问了认领哪个")
+		t.Fatal("Asked which account to assign page bookmarks to despite only one account")
 	}
 	act(func() { b.sheet = false; b.dropValidated() })()
-	h.until("关掉", func() bool { return !h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.until("closed state", func() bool { return !h.tt.HasText(zh.SettingsRestoreStart()) })
 
 	act(func() {
 		b.validated, b.sheet, b.opts = accountsBackup{accounts: []int{0, 7}}, true, backend.RestoreOptions{}
 	})()
-	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) })
+	h.until("restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarkAccount()) })
 	if !h.tt.HasText(zh.SettingsRestoreBookmarkAccountNone()) {
-		t.Fatalf("默认应是都不认领：%q", h.tt.Texts())
+		t.Fatalf("Default should leave all page bookmarks unclaimed: %q", h.tt.Texts())
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountNone()), zh.SettingsRestoreBookmarkAccountOption("7"))
 	if a := b.opts.SuwayomiAccount; a == nil || *a != 7 || b.restoring {
-		t.Fatalf("选了账号 7 后选项 %+v restoring=%v", b.opts, b.restoring)
+		t.Fatalf("After choosing account 7: options %+v restoring=%v", b.opts, b.restoring)
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountOption("7")), zh.SettingsRestoreBookmarkAccountNone())
 	if b.opts.SuwayomiAccount != nil {
-		t.Fatalf("改回都不认领后选项 %+v", b.opts)
+		t.Fatalf("After switching back to not claiming any bookmarks: options %+v", b.opts)
 	}
 	act(func() { b.sheet = false; b.dropValidated() })()
 
@@ -300,7 +300,7 @@ func TestRestoreSheetAsksWhichAccountsBookmarks(t *testing.T) {
 		b.notice = locales.Messages.SettingsRestoreComplete
 		b.bookmarkNote = restoreBookmarkNote(backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}, nil)
 	})()
-	h.until("恢复完的说明", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarksUnclaimed(2)) })
+	h.until("restore completion notice", func() bool { return h.tt.HasText(zh.SettingsRestoreBookmarksUnclaimed(2)) })
 }
 
 // 缺的源很多、窗口矮到最小高度时，认领账号的下拉和「开始恢复」仍在窗口里点得到。
@@ -308,7 +308,7 @@ func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	h.tt.Resize(float32(testerW), 480)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 	var miss []backend.MissingBackupSource
 	for i := range 80 {
@@ -317,7 +317,7 @@ func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 	act(func() {
 		b.validated, b.sheet, b.opts = accountsBackup{accounts: []int{0, 7}, missing: miss}, true, backend.RestoreOptions{}
 	})()
-	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.until("restore dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	h.settle()
 	for _, name := range []string{
 		zh.SettingsPickerAria(zh.SettingsRestoreBookmarkAccount(), zh.SettingsRestoreBookmarkAccountNone()),
@@ -328,12 +328,12 @@ func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 			if n.Name == name {
 				found = true
 				if n.Bounds.H <= 0 || n.Bounds.Y < 0 || n.Bounds.Y+n.Bounds.H > 480 {
-					t.Fatalf("「%s」在窗口外：%+v", name, n.Bounds)
+					t.Fatalf("%s is outside the window: %+v", name, n.Bounds)
 				}
 			}
 		}
 		if !found {
-			t.Fatalf("恢复对话框里找不到「%s」", name)
+			t.Fatalf("Restore dialog is missing %s", name)
 		}
 	}
 }
@@ -342,7 +342,7 @@ func TestRestoreSheetAccountPickerFitsShortWindow(t *testing.T) {
 func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 	b.ctrl.client = restoredBackups{b.ctrl.client, backend.RestoreStatus{State: backend.RestoreSuccess, UnclaimedMetaAccounts: []int{0, 7}}}
 	note := zh.SettingsRestoreBookmarksUnclaimed(2)
@@ -362,20 +362,20 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 		act(func() { b.bookmarkNote, b.notice = nil, nil })()
 		b.restoring = true
 		h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-		h.until(when+"恢复完", func() bool { return !b.restoring })
+		h.until(when+"restore completion", func() bool { return !b.restoring })
 		h.settle()
 	}
 
 	finish("栏开着")
 	if b.bookmarkNote == nil || shown() != 1 {
-		t.Fatalf("备份栏开着：说明 %v，界面上出现 %d 次", b.bookmarkNote != nil, shown())
+		t.Fatalf("Backup panel open: bookmark notice %v, shown %d times in the UI", b.bookmarkNote != nil, shown())
 	}
 
 	openSettingsTab(h, "library")
-	h.until("换到别的栏", func() bool { return shown() == 0 })
+	h.until("switch to another tab", func() bool { return shown() == 0 })
 	finish("离开后")
 	if shown() != 1 {
-		t.Fatal("离开备份栏后恢复完，页书签没认领的事没用提示条说")
+		t.Fatal("Restore finished after leaving Backup, but no toast explained that page bookmarks were unclaimed")
 	}
 }
 
@@ -383,7 +383,7 @@ func TestRestoreBookmarkNoteSaidOffPage(t *testing.T) {
 func TestRestoreResultSaidOffPage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
+	h.until("backup settings", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 	client := b.ctrl.client
 	openSettingsTab(h, "library")
@@ -393,19 +393,19 @@ func TestRestoreResultSaidOffPage(t *testing.T) {
 		b.ctrl.client = restoredBackups{client, st}
 		b.restoring = true
 		h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-		h.until("恢复完", func() bool { return !b.restoring })
+		h.until("restore completion", func() bool { return !b.restoring })
 		h.settle()
 	}
 
 	finish(backend.RestoreStatus{State: backend.RestoreSuccess, Failed: 2, UnclaimedMetaAccounts: []int{0, 7}})
 	for _, want := range []string{zh.SettingsRestoreCompletePartial(2), zh.SettingsRestoreBookmarksUnclaimed(2)} {
 		if !h.tt.HasText(want) {
-			t.Fatalf("离开备份栏后恢复完，没用提示条说「%s」：%q", want, h.tt.Texts())
+			t.Fatalf("Restore finished after leaving Backup without showing a toast for %s: %q", want, h.tt.Texts())
 		}
 	}
 	finish(backend.RestoreStatus{State: backend.RestoreFailure})
 	if !h.tt.HasText(zh.SettingsRestoreFailedKeep()) {
-		t.Fatalf("离开备份栏后恢复失败，没用提示条说：%q", h.tt.Texts())
+		t.Fatalf("Restore failed after leaving Backup without showing a toast: %q", h.tt.Texts())
 	}
 }
 
@@ -415,8 +415,8 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
 	r := h.a.reader
 	id := r.here().id
 	key := apitest.PageBookmarkKey(apitest.UserID)
@@ -426,14 +426,14 @@ func TestRestoreDistrustsOpenReaderPageMarks(t *testing.T) {
 
 	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
+	h.until("restore completion", func() bool { return !h.a.backupView.restoring })
 	h.a.togglePageBookmark(r.d, id, 0)
 	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("恢复后没重取就照恢复前的页书签整份写回：%q", r.bookmarkError)
+		t.Fatalf("Did not refetch after restore and wrote back all pre-restore page bookmarks: %q", r.bookmarkError)
 	}
-	h.until("重取到恢复后的", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
+	h.until("refetched post-restore bookmarks", func() bool { return r.d.pageMarksTrusted() && !r.d.refreshing })
 	h.a.togglePageBookmark(r.d, id, 0)
-	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
 // 恢复进行中服务端随时会写进页书签：开着的阅读器里那份是恢复前的，这时改会整份写回、冲掉恢复来的，
@@ -442,8 +442,8 @@ func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
 	r := h.a.reader
 	id := r.here().id
 	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
@@ -453,19 +453,19 @@ func TestRestoreRunningBlocksPageBookmarkEdits(t *testing.T) {
 	h.fake.SetChapter(id, restored) // 恢复已经写进、桌面端还没轮询到结束
 
 	if st := h.a.pageBookmarkState(zh, r, r.pages[r.index]); st.label != zh.DetailBookmarkSyncing() {
-		t.Fatalf("恢复进行中页书签按钮仍说能改：%q", st.label)
+		t.Fatalf("Page bookmark button still indicated edits were allowed during restore: %q", st.label)
 	}
 	h.a.togglePageBookmark(r.d, id, 0)
 	h.settle()
 	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("恢复进行中照恢复前的页书签整份写回了：%q", r.bookmarkError)
+		t.Fatalf("All pre-restore page bookmarks were written back during restore: %q", r.bookmarkError)
 	}
 
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
-	h.until("重取到恢复后的", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
+	h.until("restore completion", func() bool { return !h.a.backupView.restoring })
+	h.until("refetched post-restore bookmarks", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
 	h.a.togglePageBookmark(r.d, id, 0)
-	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
 // 从更新直接开一话：详情取到了、还在等页面列表时恢复完。那份详情还没装进阅读器、不算开着的，
@@ -474,13 +474,13 @@ func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	m := h.a.mangas[0]
 	id := apitest.ChapterID(m.id, 1)
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.a.readChapterByID(m, id, entryUpdate, func() {})
-	h.until("详情取到、在等页面列表", func() bool { n, _ := h.fake.Held("ChapterPages"); return n == 1 })
+	h.until("detail loaded, awaiting page list", func() bool { n, _ := h.fake.Held("ChapterPages"); return n == 1 })
 
 	key := apitest.PageBookmarkKey(apitest.UserID)
 	restored := h.fake.ChapterState(id)
@@ -488,20 +488,20 @@ func TestRestoreDuringReaderOpenDistrustsPageMarks(t *testing.T) {
 	h.fake.SetChapter(id, restored) // 恢复在服务端写进的
 	h.a.backupView = &backupView{ctrl: &backupController{client: restoredBackups{st: backend.RestoreStatus{State: backend.RestoreSuccess}}}, restoring: true}
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-	h.until("恢复完", func() bool { return !h.a.backupView.restoring })
+	h.until("restore completion", func() bool { return !h.a.backupView.restoring })
 	if h.a.reader != nil {
-		t.Fatal("前提不成立：恢复完时阅读器已经占位，详情已算开着的")
+		t.Fatal("Test precondition failed: when restore finished, the reader should have reserved its slot and the detail should count as open")
 	}
 	release()
-	h.until("阅读器开好", func() bool { return h.a.reader != nil && len(h.a.reader.path) > 0 })
+	h.until("reader open", func() bool { return h.a.reader != nil && len(h.a.reader.path) > 0 })
 	r := h.a.reader
 	h.a.togglePageBookmark(r.d, id, 0)
 	if h.a.bookmarks.pages[id].pending || r.bookmarkError != zh.DetailBookmarkSyncing() {
-		t.Fatalf("打开途中恢复完，阅读器照恢复前的页书签整份写回：%q", r.bookmarkError)
+		t.Fatalf("Restore finished while opening the reader, which wrote back all pre-restore page bookmarks: %q", r.bookmarkError)
 	}
-	h.until("重取到恢复后的", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
+	h.until("refetched post-restore bookmarks", func() bool { return h.a.pageMarksWritable(r.d) && !r.d.refreshing })
 	h.a.togglePageBookmark(r.d, id, 0)
-	h.until("页书签写好", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
+	h.until("page bookmark written", func() bool { return h.fake.ChapterState(id).PageBookmarks[key] == "0,2" })
 }
 
 type restoredBackups struct {
@@ -521,17 +521,17 @@ func TestRestoreBookmarkNote(t *testing.T) {
 	seven := 7
 	ok := backend.RestoreStatus{State: backend.RestoreSuccess}
 	if restoreBookmarkNote(ok, nil) != nil || restoreBookmarkNote(ok, &seven) != nil {
-		t.Fatal("页书签都认领了还有说明")
+		t.Fatal("Notice shown even though all page bookmarks were claimed")
 	}
 	missing := ok
 	missing.MetaAccountMissing = true
 	if n := restoreBookmarkNote(missing, &seven); n == nil || n(zh) != zh.SettingsRestoreBookmarksAccountMissing("7") {
-		t.Fatal("选的账号在备份里没有页书签，没说")
+		t.Fatal("No notice that the selected account has no page bookmarks in the backup")
 	}
 	unclaimed := ok
 	unclaimed.UnclaimedMetaAccounts = []int{0, 7}
 	if n := restoreBookmarkNote(unclaimed, nil); n == nil || n(zh) != zh.SettingsRestoreBookmarksUnclaimed(2) {
-		t.Fatal("没认领的页书签没说")
+		t.Fatal("Unclaimed page bookmarks were not reported")
 	}
 }
 
@@ -542,17 +542,17 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 	}
 	openSettingsTab(h, "about")
 	h.clickSettingControl(zh.SettingsAboutUpdateCheck())
-	h.until("查到新版本", func() bool {
+	h.until("new version detected", func() bool {
 		return h.tt.HasText(zh.SettingsAboutUpdateAvailable("0.2.0")) && hasLabel(h, zh.SettingsActionDownload())
 	})
 
 	h.click(zh.SettingsAboutLicensesTitle())
-	h.until("开源许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
+	h.until("open-source licenses", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 	if len(licenseParagraphs()) < 10 {
-		t.Fatal("许可文本没切成段")
+		t.Fatal("License text was not split into paragraphs")
 	}
 	h.click(zh.SettingsAboutLicensesCloseAria())
-	h.until("关掉", func() bool { return !h.a.licensesOpen })
+	h.until("closed state", func() bool { return !h.a.licensesOpen })
 }
 
 type fakeSyncBackend struct {
@@ -658,28 +658,28 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	b := newFakeSyncBackend()
 	act(func() { h.a.syncBackend = b })()
 	openSettingsTab(h, "sync")
-	h.until("同步设置", func() bool {
+	h.until("sync settings", func() bool {
 		return h.tt.HasText(zh.SettingsSyncEnable()) && h.tt.HasText(zh.SettingsKOReader())
 	})
 	if d := h.a.settingTexts["sy-interval"]; d == nil || d.base != "60" {
-		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
+		t.Fatalf("PT1H should display as 60 minutes: %+v", d)
 	}
 
 	act(func() { h.a.settingTexts["sy-key"].text = "demo-key-123" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("存 Key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
+	h.until("save key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
 	b.mu.Lock()
 	keys := append([]string(nil), b.keys...)
 	b.mu.Unlock()
 	if len(keys) != 1 || keys[0] != "demo-key-123" {
-		t.Fatalf("API Key 没按原样交给服务端：%d 次", len(b.keys))
+		t.Fatalf("API key was not passed unchanged to the server: %d calls", len(b.keys))
 	}
 
 	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("存间隔", func() bool {
+	h.until("save interval", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
 	})
 
@@ -687,19 +687,19 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	t.Cleanup(func() { syncPollEvery = 2 * time.Second })
 	libraryReads := h.fake.Requests("Library")
 	clickControl(h, zh.SettingsSyncNow())
-	h.until("读到旧的一次", func() bool { return h.a.syncView.polls >= 1 })
+	h.until("previous sync record fetched", func() bool { return h.a.syncView.polls >= 1 })
 	if !h.a.syncView.starting || h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20")) {
-		t.Fatal("读回的还是上一次同步，不该当成这次已结束")
+		t.Fatal("Previous sync record was fetched and should not be treated as completion of the current sync")
 	}
-	h.until("同步完", func() bool {
+	h.until("sync completed", func() bool {
 		return !h.a.syncView.starting && h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20"))
 	})
-	h.until("同步成功后重读书库", func() bool { return h.fake.Requests("Library") > libraryReads })
+	h.until("library reload after successful sync", func() bool { return h.fake.Requests("Library") > libraryReads })
 
 	docLabel := zh.SettingsPickerAria(zh.SettingsKODocumentMatch(), zh.SettingsKOFileContent())
 	scrollInto(h, docLabel)
 	pickMenu(h, docLabel, zh.SettingsKOFilename())
-	h.until("存识别方式", func() bool {
+	h.until("save identification mode", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == backend.KoreaderChecksumFilename
 	})
 
@@ -707,18 +707,18 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass"
 	h.tt.Frame()
 	h.click(zh.SettingsConnect())
-	h.until("连上", func() bool { return h.tt.HasText(zh.SettingsConnected("reader-demo")) })
+	h.until("connected", func() bool { return h.tt.HasText(zh.SettingsConnected("reader-demo")) })
 	if s.koPass != "" {
-		t.Fatal("连上后 KOReader 密码还留在内存里")
+		t.Fatal("KOReader password remained in memory after connecting")
 	}
 	b.mu.Lock()
 	connects := append([]backend.KoSyncCredentials(nil), b.connects...)
 	b.mu.Unlock()
 	if len(connects) != 1 || connects[0].Password != "demo-ko-pass" {
-		t.Fatal("连接时没把表单里的账号交给服务端")
+		t.Fatal("Connection did not send the account from the form to the server")
 	}
 	clickControl(h, zh.SettingsConnected("reader-demo"))
-	h.until("断开", func() bool { return hasLabel(h, zh.SettingsKOPassword()) })
+	h.until("disconnected", func() bool { return hasLabel(h, zh.SettingsKOPassword()) })
 }
 
 func TestIsoMinutes(t *testing.T) {
@@ -728,14 +728,14 @@ func TestIsoMinutes(t *testing.T) {
 			got = -1
 		}
 		if got != want {
-			t.Errorf("%s：得到 %d，应为 %d", in, got, want)
+			t.Errorf("%s: got %d, want %d", in, got, want)
 		}
 	}
 }
 
 func TestSettingsRestVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	for _, dark := range []bool{true, false} {
 		h, _ := serverSettingsHarness(t)
@@ -758,7 +758,7 @@ func TestSettingsRestVisual(t *testing.T) {
 			}
 		}
 		h.click(zh.SettingsAboutLicensesTitle())
-		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
+		h.until("license", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}
 }
@@ -770,12 +770,12 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	b.saveErr = errors.New("虚构的保存失败")
 	act(func() { h.a.syncBackend = b })()
 	openSettingsTab(h, "sync")
-	h.until("同步设置", func() bool { return h.tt.HasText(zh.SettingsSyncEnable()) })
+	h.until("sync settings", func() bool { return h.tt.HasText(zh.SettingsSyncEnable()) })
 
 	act(func() { h.a.settingTexts["sy-interval"].text = "30" })()
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("保存失败", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
+	h.until("save failure", func() bool { return h.a.syncView.saving == "" && hasLabel(h, zh.CommonRetry()) })
 
 	gate := make(chan struct{})
 	b.mu.Lock()
@@ -784,13 +784,13 @@ func TestSyncSettingsSaveRetryShowsBusyAtOnce(t *testing.T) {
 	h.click(zh.CommonRetry())
 	h.tt.Frame()
 	if h.a.syncView.saving == "" {
-		t.Fatal("点重试没有再存一次")
+		t.Fatal("Clicking Retry did not send another save")
 	}
 	if hasLabel(h, zh.CommonRetry()) {
-		t.Fatal("重试已发出，报错行和「重试」还留在界面上")
+		t.Fatal("Retry was sent, but the error row and Retry action stayed visible")
 	}
 	close(gate)
-	h.until("重试存好", func() bool {
+	h.until("save succeeded on retry", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
 	})
 }
@@ -833,10 +833,10 @@ func TestRestoreSubmissionFailedOffPage(t *testing.T) {
 	b := &backupView{ctrl: &backupController{client: client}, validated: fakeValidated{}, data: []byte("backup")}
 	h.a.backupView = b
 	act(h.a.startRestore)()
-	h.until("提交失败", func() bool { return !b.restoring && b.problem != nil })
+	h.until("submission failure", func() bool { return !b.restoring && b.problem != nil })
 	h.settle()
 	if !h.tt.HasText(zh.SettingsRestoreNotStarted(zh.SettingsBackupErrorUploadFailed())) {
-		t.Fatalf("离开备份栏后未提示提交失败：%q", h.tt.Texts())
+		t.Fatalf("Submission failure was not reported after leaving Backup: %q", h.tt.Texts())
 	}
 }
 
@@ -847,8 +847,8 @@ func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
 	r := h.a.reader
 
 	var mu sync.Mutex
@@ -868,13 +868,13 @@ func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
 	b := &backupView{ctrl: &backupController{client: client}, restoring: true}
 	h.a.backupView = b
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-	h.until("读进度出错", func() bool { return b.problem != nil })
+	h.until("read-progress error", func() bool { return b.problem != nil })
 	if !b.restoring || h.a.pageMarksWritable(r.d) {
-		t.Fatal("一时读不到进度就当恢复结束了，页书签又能照恢复前的改")
+		t.Fatal("Transient progress read failure ended the restore early and allowed edits to the pre-restore page bookmarks")
 	}
-	h.until("再问到恢复完", func() bool { return !b.restoring })
+	h.until("next poll confirms restore completion", func() bool { return !b.restoring })
 	if b.problem != nil || b.notice == nil {
-		t.Fatal("再问到恢复完后仍报读不到进度")
+		t.Fatal("Progress read error remained after a later poll confirmed restore completion")
 	}
 
 	mark := h.a.restoreMark()
@@ -883,9 +883,9 @@ func TestRestoreStatusErrorKeepsPageMarksLocked(t *testing.T) {
 	answers = []error{backend.ErrBackupSessionChanged}
 	mu.Unlock()
 	h.a.pollRestore(fakeRestoreJob{}, nil, 0)
-	h.until("问不到任务就不等", func() bool { return !b.restoring })
+	h.until("polling ends when restore job is not found", func() bool { return !b.restoring })
 	if b.problem == nil || !h.a.restoredSince(mark) {
-		t.Fatal("问不到恢复任务时没说，或没让开着的页书签重取")
+		t.Fatal("Missing restore job was not reported or page bookmarks open in the reader were not refetched")
 	}
 }
 
@@ -894,14 +894,14 @@ func TestRestoreWaitsForPendingPageBookmarkWrite(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("详情已是最新", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("current details in view", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && !h.a.reader.d.refreshing })
 	r := h.a.reader
 	id := r.here().id
 	release := h.fake.Hold("SetPageBookmarks")
 	defer release()
 	h.a.togglePageBookmark(r.d, id, 0)
-	h.until("页书签在写", func() bool { n, _ := h.fake.Held("SetPageBookmarks"); return n == 1 })
+	h.until("page bookmark write in progress", func() bool { n, _ := h.fake.Held("SetPageBookmarks"); return n == 1 })
 
 	client := &scriptedBackups{submitted: make(chan struct{}, 1), status: func() (backend.RestoreStatus, error) {
 		return backend.RestoreStatus{State: backend.RestoreSuccess}, nil
@@ -921,14 +921,14 @@ func TestRestoreWaitsForPendingPageBookmarkWrite(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	h.settle()
 	if sent() {
-		t.Fatal("页书签还在写就发出了恢复")
+		t.Fatal("Restore was sent while page bookmarks were still being written")
 	}
 	if !b.restoring || h.a.pageMarksWritable(r.d) {
-		t.Fatal("等页书签写完期间没挡住新的修改")
+		t.Fatal("New edits were not blocked while waiting for the pending page bookmark write")
 	}
 	release()
-	h.until("页书签写完后发出恢复", sent)
-	h.until("恢复完", func() bool { return !b.restoring })
+	h.until("restore submitted after the page bookmark write finishes", sent)
+	h.until("restore completion", func() bool { return !b.restoring })
 }
 
 // originsFail 让读图源失败，搬标记因此失败。
@@ -950,7 +950,7 @@ func TestCarryMarksResultSaidOffPage(t *testing.T) {
 		f := &suwayomiImport{}
 		h.a.suwayomiImport = f
 		act(func() { h.a.carryMarks(&suwayomiMarks{}) })()
-		h.until("搬完", func() bool { return !f.carrying })
+		h.until("move completed", func() bool { return !f.carrying })
 		h.settle()
 	}
 
@@ -959,10 +959,10 @@ func TestCarryMarksResultSaidOffPage(t *testing.T) {
 	h.a.conn = conn
 	failed := zh.SettingsSuwayomiImportMarksFailed(errorDetail(zh, errors.New("connection reset")))
 	if !h.tt.HasText(failed) {
-		t.Fatalf("离开备份栏后搬标记失败，没用提示条说：%q", h.tt.Texts())
+		t.Fatalf("Mark transfer failed after leaving Backup without showing a toast: %q", h.tt.Texts())
 	}
 	carry()
 	if done := zh.SettingsSuwayomiImportMarksDone(0, 0, 0, 0); !h.tt.HasText(done) {
-		t.Fatalf("离开备份栏后搬完标记，没用提示条说「%s」：%q", done, h.tt.Texts())
+		t.Fatalf("Mark transfer finished after leaving Backup without showing a toast for %s: %q", done, h.tt.Texts())
 	}
 }

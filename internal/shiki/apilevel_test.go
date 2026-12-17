@@ -43,7 +43,7 @@ func TestReconnectReprobesAPILevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ok, err := se.WorksSupported(ctx); err != nil || !ok {
-		t.Fatalf("新版本支持作品：%v, %v", ok, err)
+		t.Fatalf("the new version should support works: %v, %v", ok, err)
 	}
 
 	var mu sync.Mutex
@@ -55,12 +55,12 @@ func TestReconnectReprobesAPILevel(t *testing.T) {
 		se.Watch(watch, backend.Watcher{Live: func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() }, Job: func(backend.UpdateJob) {}})
 	}()
 	t.Cleanup(func() { stop(); <-done })
-	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
+	waitFor(t, "live updates connected", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
 
 	level.Store(5) // 换成不支持作品的旧版本
 	front.CloseClientConnections()
-	waitFor(t, "断了又连上", func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(lives, []bool{true, false, true}) })
+	waitFor(t, "disconnect and reconnect", func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(lives, []bool{true, false, true}) })
 	if ok, err := se.WorksSupported(ctx); err != nil || ok {
-		t.Fatalf("重连后仍按旧级别说支持作品：%v, %v", ok, err)
+		t.Fatalf("after reconnecting, work support still reflected the old API level: %v, %v", ok, err)
 	}
 }

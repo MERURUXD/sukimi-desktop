@@ -13,18 +13,18 @@ import (
 
 func TestCoverAndBrowserExistingEntrypoints(t *testing.T) {
 	h := detailHarness(t, 3)
-	h.until("详情封面", func() bool { return h.a.detail.m.image != nil })
+	h.until("manga detail cover", func() bool { return h.a.detail.m.image != nil })
 	h.settle()
 	h.click(zh.DetailMoreActions())
 	h.click(zh.DetailOpenInBrowser())
 	if urls := h.tt.OpenedURLs(); len(urls) != 1 || urls[0] != "https://example.test/manga/1" {
-		t.Fatalf("没有打开作品真实网页 %q", urls)
+		t.Fatalf("Did not open the work's actual web page %q", urls)
 	}
 	selected := filepath.Join(t.TempDir(), "封面.png")
 	h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return selected, nil }
 	h.click(zh.DetailZoomCover())
 	h.click(zh.DetailSaveImage())
-	h.until("存图提示", func() bool { return h.tt.HasText(zh.LibraryCoverSaved()) })
+	h.until("save-image notice", func() bool { return h.tt.HasText(zh.LibraryCoverSaved()) })
 	data, err := os.ReadFile(selected)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestCoverAndBrowserExistingEntrypoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.click(zh.DetailCopyImage())
-	h.until("复制提示", func() bool { return h.tt.HasText(zh.LibraryCopiedImage()) })
+	h.until("copy notice", func() bool { return h.tt.HasText(zh.LibraryCopiedImage()) })
 	copied, err := h.tt.ClipboardData().Read(transfer.PNG)
 	if err != nil {
 		t.Fatal(err)

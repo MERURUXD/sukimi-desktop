@@ -28,10 +28,10 @@ func TestUnreadVersionsOnePerChapter(t *testing.T) {
 	srcs, chs := workSources(numbered("第%d话", 1, 3), numbered("第%d话", 1, 5))
 	u := workch.Unify(1, srcs, nil)
 	if got := unreadVersions(u, chs, 1); !slices.Equal(got, []int{100, 101, 102, 203, 204}) {
-		t.Fatalf("在读来源 1：%v，应下它的 1～3 话，4、5 话从来源 2 补", got)
+		t.Fatalf("reading source 1: %v; want chapters 1–3 from that source and 4–5 filled in from source 2", got)
 	}
 	if got := unreadVersions(u, chs, 2); !slices.Equal(got, []int{200, 201, 202, 203, 204}) {
-		t.Fatalf("在读来源 2：%v", got)
+		t.Fatalf("unexpected download choices when reading source 2: %v", got)
 	}
 
 	// 任一版本读过或已下载的话不下，源上没有了的版本换别的来源
@@ -44,7 +44,7 @@ func TestUnreadVersionsOnePerChapter(t *testing.T) {
 	mark(workch.Ref{Manga: 1, Chapter: 101}, func(c *backend.Chapter) { c.Downloaded = true })
 	mark(workch.Ref{Manga: 1, Chapter: 102}, func(c *backend.Chapter) { c.Missing = true })
 	if got := unreadVersions(u, chs, 1); !slices.Equal(got, []int{202, 203, 204}) {
-		t.Fatalf("读过、下过、源上没了：%v", got)
+		t.Fatalf("unexpected download choices for read, downloaded or missing chapters: %v", got)
 	}
 }
 
@@ -52,7 +52,7 @@ func TestUnreadVersionsStableWithoutChapters(t *testing.T) {
 	srcs, chs := workSources(nil, numbered("第%d话", 1, 2))
 	u := workch.Unify(1, srcs, nil)
 	if got := unreadVersions(u, chs, 1); !slices.Equal(got, []int{200, 201}) {
-		t.Fatalf("首选没有章节时应按有章节的来源：%v", got)
+		t.Fatalf("if the preferred source has no chapters, use a source that has them: %v", got)
 	}
 }
 
@@ -60,13 +60,13 @@ func TestUnreadVersionsSkipsOtherSequences(t *testing.T) {
 	srcs, chs := workSources(numbered("第%d话", 1, 3), numbered("第%d卷", 1, 2))
 	u := workch.Unify(1, srcs, nil)
 	if len(u.Sequences) < 2 {
-		t.Skipf("按卷的来源并进了主序列，测不到另成一列：%+v", u.Sequences)
+		t.Skipf("the volume-based source merged into the main sequence, so a separate sequence cannot be tested: %+v", u.Sequences)
 	}
 	if got := unreadVersions(u, chs, 1); !slices.Equal(got, []int{100, 101, 102}) {
-		t.Fatalf("另成一列的来源不该下：%v", got)
+		t.Fatalf("do not download from a source in a separate sequence: %v", got)
 	}
 	if got := unreadVersions(u, chs, 2); !slices.Equal(got, []int{200, 201}) {
-		t.Fatalf("在读按卷的来源时只下它那一列：%v", got)
+		t.Fatalf("when reading the volume-based source, download only from its sequence: %v", got)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestUnreadVersionsSkipsOtherSequences(t *testing.T) {
 func TestRecentMemberUsesAllMembers(t *testing.T) {
 	srcs, chs := workSources(numbered("第%d话", 1, 3), numbered("第%d话", 1, 3))
 	if got := recentMember(chs, 1); got != 1 {
-		t.Fatalf("都没读过应为首选：%d", got)
+		t.Fatalf("when nothing has been read, use the preferred source; got %d", got)
 	}
 	set := func(r workch.Ref, at int64) {
 		c := chs[r]
@@ -84,11 +84,11 @@ func TestRecentMemberUsesAllMembers(t *testing.T) {
 	set(workch.Ref{Manga: 1, Chapter: 100}, 100)
 	set(workch.Ref{Manga: 2, Chapter: 201}, 200)
 	if got := recentMember(chs, 1); got != 2 {
-		t.Fatalf("最近读的是来源 2：%d", got)
+		t.Fatalf("source 2 was read most recently; got %d", got)
 	}
 	u := workch.Unify(1, srcs, nil)
 	if got := unreadVersions(u, chs, recentMember(chs, 1)); !slices.Equal(got, []int{200, 201, 202}) {
-		t.Fatalf("应按来源 2 下：%v", got)
+		t.Fatalf("downloads should use source 2: %v", got)
 	}
 }
 
@@ -117,7 +117,7 @@ func TestWholeWorkRespectsSourceRows(t *testing.T) {
 			got = h.a.markTargets([]int{2})
 		})()
 		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s：标已读动 %v，应为 %v", tc.name, got, tc.want)
+			t.Errorf("%s: Mark Read modified %v; want %v", tc.name, got, tc.want)
 		}
 	}
 }

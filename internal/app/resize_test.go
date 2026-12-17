@@ -78,7 +78,7 @@ func TestPagesFollowWindowResize(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 24
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	pages := []struct {
 		name string
@@ -128,7 +128,7 @@ func TestPagesFollowWindowResize(t *testing.T) {
 			act(p.open)()
 			layoutOf(h)
 			if p.name == "全部搜索" {
-				h.until("搜完", func() bool {
+				h.until("search completion", func() bool {
 					_, waiting, _ := h.a.search.shown()
 					return !h.a.search.pending && waiting == 0
 				})

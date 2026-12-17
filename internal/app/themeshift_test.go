@@ -21,7 +21,7 @@ func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive
 	h = newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	got := []mygo.ThemeSource{}
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, s) }
@@ -38,44 +38,44 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	var got []string
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, string(s)) }
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	saved := func() string { return loadConfig(filepath.Dir(h.a.cfg.path)).Appearance }
 
 	// 跟随系统时只作用于本次运行
 	h.click(zh.ThemeSwitchDark())
 	if !h.a.followsSystem() || saved() != "" || len(got) != 1 || got[0] != "dark" {
-		t.Fatalf("跟随系统时点了以后设置 %q、存下 %q，切换调用 %q", h.a.cfg.Appearance, saved(), got)
+		t.Fatalf("After clicking with system theme selected: setting %q, saved %q, toggle call %q", h.a.cfg.Appearance, saved(), got)
 	}
 	if h.a.shift != nil {
-		t.Error("减少动画时不该有过渡")
+		t.Error("Reduced motion should disable the transition")
 	}
 	h.tt.SetDark(true)
 	if _, ok := h.tt.AccessNamed(zh.ThemeSwitchLight()); !ok {
-		t.Errorf("深色下按钮该叫「切换到浅色」；界面文字 %q", h.tt.Texts())
+		t.Errorf("Dark mode button should say Switch to light mode; visible text: %q", h.tt.Texts())
 	}
 	h.openSettings(zh.SettingsTabLook())
 	h.click(zh.ThemeSwitchLight())
 	if !h.a.followsSystem() || saved() != "" || got[len(got)-1] != "light" {
-		t.Errorf("再点以后设置 %q、存下 %q，切换调用 %q", h.a.cfg.Appearance, saved(), got)
+		t.Errorf("After clicking again: setting %q, saved %q, toggle call %q", h.a.cfg.Appearance, saved(), got)
 	}
 	h.tt.SetDark(false)
 
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceDark())
 	if h.a.cfg.Appearance != "dark" || h.a.themeOverride != "" || got[len(got)-1] != "dark" {
-		t.Fatalf("设置里选深色后：设置 %q 临时 %q 调用 %q", h.a.cfg.Appearance, h.a.themeOverride, got)
+		t.Fatalf("After choosing Dark in Settings: setting %q, temporary override %q, call %q", h.a.cfg.Appearance, h.a.themeOverride, got)
 	}
 	h.tt.SetDark(true)
 	h.click(zh.ThemeSwitchLight())
 	if saved() != "light" || got[len(got)-1] != "light" {
-		t.Errorf("明确外观下点按钮该存下：存下 %q，调用 %q", saved(), got)
+		t.Errorf("Clicking the button with an explicit theme should save the choice: saved %q, call %q", saved(), got)
 	}
 	h.tt.SetDark(false)
 
 	act(func() { h.a.themeOverride = "dark" })()
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceLight()), zh.SettingsAppearanceSystem())
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
-		t.Errorf("选回跟随系统：调用 %q，临时 %q", got, h.a.themeOverride)
+		t.Errorf("Switching back to System: call %q, temporary override %q", got, h.a.themeOverride)
 	}
 }
 
@@ -84,19 +84,19 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	h, sources, arrive := shiftHarness(t)
 	btn, ok := h.tt.AccessNamed(zh.ThemeSwitchDark())
 	if !ok {
-		t.Fatal("侧栏里没有切换按钮")
+		t.Fatal("Theme toggle button is missing from the sidebar")
 	}
 	h.click(zh.ThemeSwitchDark())
 	h.tt.Frame() // 旧画面在点击那帧绘制时截下，下一帧换外观
 	s := h.a.shift
 	if s == nil || !s.shot || s.stage != shiftReveal {
-		t.Fatalf("点完该拍到旧画面等着揭开：%+v", s)
+		t.Fatalf("Click should capture the old frame for the reveal: %+v", s)
 	}
 	if len(*sources) != 1 || (*sources)[0] != mygo.ThemeDark {
-		t.Fatalf("切换调用 %q", *sources)
+		t.Fatalf("Theme toggle call: %q", *sources)
 	}
 	if cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2; s.origin != (ui.Point{X: cx, Y: cy}) {
-		t.Errorf("圆心 %v，按钮中心 (%v, %v)", s.origin, cx, cy)
+		t.Errorf("Reveal center %v, button center (%v, %v)", s.origin, cx, cy)
 	}
 	near, far := image.Pt(300, 690), image.Pt(990, 690)
 	dist := func(p image.Point) float64 {
@@ -107,29 +107,29 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 
 	arrive()
 	if !sameColor(at(near), light) || !sameColor(at(far), light) {
-		t.Fatalf("刚开始整屏还该是旧画面：近 %v 远 %v", at(near), at(far))
+		t.Fatalf("Entire screen should initially show the old frame: near %v, far %v", at(near), at(far))
 	}
 	reach := math.Hypot(1000-float64(s.origin.X), 700-float64(s.origin.Y))
 	var radius float64
 	for elapsed := time.Duration(0); radius < dist(near)+12; elapsed += 16 * time.Millisecond {
 		if elapsed > shiftDuration {
-			t.Fatal("圆一直没扫到近处")
+			t.Fatal("Reveal circle never reached the near test point")
 		}
 		h.tt.Advance(16 * time.Millisecond)
 		radius = reach * float64(shiftEase(float32(elapsed+16*time.Millisecond)/float32(shiftDuration)))
 	}
 	if radius > dist(far)-12 {
-		t.Fatalf("取的两点分不开：半径 %.0f", radius)
+		t.Fatalf("Could not separate the two sample points: radius %.0f", radius)
 	}
 	if !sameColor(at(near), dark) || !sameColor(at(far), light) {
-		t.Errorf("半径 %.0f：圆里该是深色 %v，圆外该还是浅色 %v", radius, at(near), at(far))
+		t.Errorf("Radius %.0f: inside the circle should be dark (%v), outside should still be light (%v)", radius, at(near), at(far))
 	}
 	h.tt.Advance(shiftDuration)
 	if h.a.shift != nil {
-		t.Error("过渡走完该收掉")
+		t.Error("Transition should be removed when complete")
 	}
 	if !sameColor(at(near), dark) || !sameColor(at(far), dark) {
-		t.Errorf("走完整屏该是深色：近 %v 远 %v", at(near), at(far))
+		t.Errorf("Entire screen should be dark after the reveal: near %v, far %v", at(near), at(far))
 	}
 }
 
@@ -137,8 +137,8 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
-	h.until("封面", h.coversLanded) // 逐像素比对，载入流光会被算进差异
-	h.tt.Advance(coverFadeIn)     // 渐显末段差一个色阶，也要等它走完
+	h.until("cover", h.coversLanded) // 逐像素比对，载入流光会被算进差异
+	h.tt.Advance(coverFadeIn)        // 渐显末段差一个色阶，也要等它走完
 	btn, _ := h.tt.AccessNamed(zh.ThemeSwitchDark())
 	h.tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
@@ -146,7 +146,7 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	h.click(zh.ThemeSwitchDark())
 	h.tt.Frame()
 	if s := h.a.shift; s == nil || s.stage != shiftReveal {
-		t.Fatalf("没拍到：%+v", s)
+		t.Fatalf("Frame was not captured: %+v", s)
 	}
 	after := h.tt.Image()
 	skip := image.Rect(int(btn.Bounds.X)-4, int(btn.Bounds.Y)-4, int(btn.Bounds.X+btn.Bounds.W)+4, int(btn.Bounds.Y+btn.Bounds.H)+4)
@@ -160,7 +160,7 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 		}
 	}
 	if diff > 0 {
-		t.Errorf("盖上去的旧画面和点击前差了 %d 个像素，在 %v 里", diff, where)
+		t.Errorf("Old frame overlay differs from the pre-click frame by %d pixels within %v", diff, where)
 	}
 
 	h.tt.SetDark(true)
@@ -169,16 +169,16 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	h.tt.Advance(time.Second)
 	moon := h.tt.Image().SubImage(skip).(*image.RGBA)
 	h.click(zh.NavSettings())
-	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	h.until("Settings page", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
 	there, ok := h.tt.AccessNamed(zh.ThemeSwitchLight())
 	if !ok || there.Bounds != btn.Bounds {
-		t.Fatalf("设置页的按钮该在同一个位置：%v，原来 %v", there.Bounds, btn.Bounds)
+		t.Fatalf("Settings button should stay in the same position: %v, previously %v", there.Bounds, btn.Bounds)
 	}
 	fresh := h.tt.Image().SubImage(skip).(*image.RGBA)
 	for y := skip.Min.Y; y < skip.Max.Y; y++ {
 		for x := skip.Min.X; x < skip.Max.X; x++ {
 			if moon.RGBAAt(x, y) != fresh.RGBAAt(x, y) {
-				t.Fatalf("设置页的按钮刚出现时不是画好的月亮：(%d, %d) %v，该是 %v", x, y, fresh.RGBAAt(x, y), moon.RGBAAt(x, y))
+				t.Fatalf("Settings button did not show the completed moon icon when first appearing: (%d, %d) %v, want %v", x, y, fresh.RGBAAt(x, y), moon.RGBAAt(x, y))
 			}
 		}
 	}
@@ -190,18 +190,18 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	h.openSettings(zh.SettingsTabLook())
 	btn, ok := h.tt.AccessNamed(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
 	if !ok {
-		t.Fatal("外观下拉不见了")
+		t.Fatal("Appearance dropdown disappeared")
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceLight())
 	if h.a.shift == nil {
-		t.Fatal("换外观该起过渡")
+		t.Fatal("Changing the theme should start a transition")
 	}
 	if cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2; h.a.shift.origin != (ui.Point{X: cx, Y: cy}) {
-		t.Errorf("过渡圆心 %v，该从下拉按钮中心 (%v, %v) 扩散", h.a.shift.origin, cx, cy)
+		t.Errorf("Transition center %v should be the center of the dropdown button (%v, %v)", h.a.shift.origin, cx, cy)
 	}
 	h.tt.Advance(shiftWait + 50*time.Millisecond)
 	if h.a.shift != nil {
-		t.Error("外观没变，过渡该收掉")
+		t.Error("The transition should be dismissed when the theme does not change")
 	}
 }
 
@@ -209,7 +209,7 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 func TestThemeShiftArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -250,7 +250,7 @@ func TestThemeShiftArtifacts(t *testing.T) {
 		mode, label := tc.mode, tc.label
 		btn, ok := h.tt.AccessNamed(label)
 		if !ok {
-			t.Fatalf("没有「%s」", label)
+			t.Fatalf("Missing %s", label)
 		}
 		cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
 		h.tt.MoveTo(ui.Point{X: 600, Y: 400})

@@ -277,11 +277,10 @@ func (a *app) storageOverview(m locales.Messages) {
 }
 
 func (a *app) storageLimit(title string, covers bool) {
-	m := locales.In(ui.Current().Locale())
 	a.settingTextLive("image-limit-"+strconv.FormatBool(covers), title, "", func() string { return strconv.FormatInt(a.imageLimit(covers)>>20, 10) }, textOpts{number: true, unit: "MB"}, func(v string) error {
 		mb, err := strconv.Atoi(v)
 		if err != nil || mb < 1 || mb > 1<<30 {
-			return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+			return catalogError(locales.Messages.SettingsUpscaleCacheLimitError)
 		}
 		return a.setImageLimit(covers, mb)
 	})

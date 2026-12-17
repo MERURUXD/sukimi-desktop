@@ -29,8 +29,8 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	}
 	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "ltr", true
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	// 载完的标志：范围里的页都有原图、位图范围里的页都有位图
 	settled := func() bool {
@@ -48,17 +48,17 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 		h.tt.Key(0, key)
 		h.until(counter, func() bool { return h.tt.HasText(counter) && settled() })
 	}
-	h.until("开头载完", settled)
+	h.until("opening pages loaded", settled)
 	for _, counter := range []string{"2-3 / 20", "4-5 / 20", "6-7 / 20", "8-9 / 20"} {
 		turn(ui.KeyPageDown, counter)
 	}
 	// 当前屏是下标 7、8：身前 3 屏到下标 14，身后 2 屏到下标 3
 	for i, p := range r.pages[:20] {
 		if wantData := i >= 3 && i <= 14; (p.data != nil) != wantData {
-			t.Errorf("下标 %d 原图留存 = %v，应为 %v", i, p.data != nil, wantData)
+			t.Errorf("index %d, original image retained: got %v, want %v", i, p.data != nil, wantData)
 		}
 		if wantImage := i >= 5 && i <= 12; (p.image != nil) != wantImage {
-			t.Errorf("下标 %d 位图留存 = %v，应为 %v", i, p.image != nil, wantImage)
+			t.Errorf("index %d, bitmap retained: got %v, want %v", i, p.image != nil, wantImage)
 		}
 	}
 	turn(ui.KeyPageUp, "6-7 / 20")
@@ -67,7 +67,7 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	defer mu.Unlock()
 	for i := 3; i <= 10; i++ {
 		if got[i] != 1 {
-			t.Errorf("下标 %d 下载了 %d 次", i, got[i])
+			t.Errorf("index %d was downloaded %d times", i, got[i])
 		}
 	}
 }
@@ -86,8 +86,8 @@ func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	}
 	h.a.cfg.Reading, h.a.cfg.ReaderPreload = "ltr", preloadMax
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	loading := func() (n int) {
 		for _, p := range r.pages {
@@ -98,15 +98,15 @@ func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 		return n
 	}
 	if n := loading(); n != loadLimit || !r.pages[0].loading {
-		t.Fatalf("同时载入 %d 页（上限 %d），当前页在载入 = %v", n, loadLimit, r.pages[0].loading)
+		t.Fatalf("Loading %d pages at once (limit %d), current page loading=%v", n, loadLimit, r.pages[0].loading)
 	}
 	// 跳到远处：名额被旧请求占着，当前页照样立即发起
 	h.a.show(15)
 	if !r.pages[15].loading {
-		t.Fatal("跳页后当前页没有立即载入")
+		t.Fatal("The current page did not load immediately after jumping")
 	}
 	release()
-	h.until("补齐保留范围", func() bool {
+	h.until("all pages in the retention window loaded", func() bool {
 		lo, hi := r.window()
 		for i := max(0, lo); i <= min(hi, len(r.pages)-1); i++ {
 			if r.pages[i].data == nil {

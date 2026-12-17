@@ -20,17 +20,17 @@ func TestDecodeImageRejectsHugeDimensions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := decodeImage(small.Bytes()); err != nil {
-		t.Fatalf("小图应能解码：%v", err)
+		t.Fatalf("Small image should decode successfully: %v", err)
 	}
 	// 只改图头里的宽高：解码前就该按尺寸拒掉，不会真去分配
 	huge := bytes.Clone(small.Bytes())
 	copy(huge[16:24], []byte{0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10}) // 10000×10000
 	binary.BigEndian.PutUint32(huge[29:33], crc32.ChecksumIEEE(huge[12:29]))
 	if _, err := decodeImage(huge); !errors.Is(err, errImageTooLarge) {
-		t.Fatalf("1 亿像素应报 errImageTooLarge，得到 %v", err)
+		t.Fatalf("A 100-million-pixel image should return errImageTooLarge; got %v", err)
 	}
 	if _, err := decodePage(huge); !errors.Is(err, errImageTooLarge) {
-		t.Fatalf("阅读器页也应按尺寸拒掉，得到 %v", err)
+		t.Fatalf("Reader page should also be rejected by size; got %v", err)
 	}
 }
 
@@ -44,7 +44,7 @@ func TestDecodePageReadsBMPAndWebP(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := decodePage(data); err != nil {
-			t.Errorf("%s 页图应能解码：%v", format, err)
+			t.Errorf("%s page image should decode successfully: %v", format, err)
 		}
 	}
 	// 别的测试也引入了 bmp 包，上面的解码在测试里总能成功，发布的程序是否注册只能查源码。
@@ -59,7 +59,7 @@ func TestDecodePageReadsBMPAndWebP(t *testing.T) {
 	}
 	for _, path := range []string{"golang.org/x/image/bmp", "golang.org/x/image/webp"} {
 		if !imported[path] {
-			t.Errorf("imagelimit.go 应引入 %s 以注册解码器", path)
+			t.Errorf("imagelimit.go should import %s to register its decoder", path)
 		}
 	}
 }

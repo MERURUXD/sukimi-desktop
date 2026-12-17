@@ -25,7 +25,7 @@ import (
 func TestKitDesignShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_KIT_SHOTS")
 	if dir == "" {
-		t.Skip("只在设置 SUKIMI_KIT_SHOTS 时导出组件截图")
+		t.Skip("Only exports component screenshots when SUKIMI_KIT_SHOTS is set")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -343,7 +343,7 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 			tt, _ := newKitStage(t, sc, dark, kitShotScale)
 			r, ok := tt.Find(label)
 			if !ok {
-				t.Fatalf("%s：找不到 %q", sc.name, label)
+				t.Fatalf("%s: could not find %q", sc.name, label)
 			}
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			switch row {
@@ -363,7 +363,7 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 					}
 				}
 				if !focused {
-					t.Logf("%s：Tab 走不到 %q", sc.name, label)
+					t.Logf("%s: Tab did not reach %q", sc.name, label)
 				}
 			}
 			settleFast(t, tt)
@@ -399,7 +399,7 @@ func kitFilmstrip(t *testing.T, sc kitShotCase, dark bool) image.Image {
 	tt, _ := newKitStage(t, sc, dark, kitShotScale)
 	r, ok := tt.Find(sc.film)
 	if !ok {
-		t.Fatalf("%s：找不到 %q", sc.name, sc.film)
+		t.Fatalf("%s: could not find %q", sc.name, sc.film)
 	}
 	steps := []time.Duration{0, 16, 17, 17, 33, 50, 67, 100}
 	frames := make([]*image.RGBA, 0, len(steps))

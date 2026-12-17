@@ -23,8 +23,8 @@ func homeSnapHarness(t *testing.T) *harness {
 	h := homeHarness(t)
 	h.useSnaps()
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("首页快照存好", func() bool { return homeSnapSaved(h) })
+	h.until("Home", h.homeLoaded)
+	h.until("Home snapshot saved", func() bool { return homeSnapSaved(h) })
 	return h
 }
 
@@ -38,29 +38,29 @@ func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
 		releases = append(releases, release)
 	}
 	h.a.connect()
-	h.until("先显示快照", func() bool {
+	h.until("snapshot displayed first", func() bool {
 		p := h.a.homePage
 		return h.homeLoaded() && p.week.loaded && p.stats.loaded
 	})
 	p := h.a.homePage
 	if !p.loading || !p.week.loading || !p.stats.loading {
-		t.Fatal("最新的还没到就不在取了")
+		t.Fatal("The fetch stopped before fresh data arrived")
 	}
 	if p.stats.enterAt.IsZero() {
-		t.Fatal("快照里的统计没有入场时刻，以后也不会播入场")
+		t.Fatal("Stats from the snapshot have no entry timestamp, so their entry animation will not play later")
 	}
 	h.settle()
 	if !h.tt.HasText("虚构作品 1") {
-		t.Fatalf("快照里的继续阅读没列出来：%q", h.tt.Texts())
+		t.Fatalf("Continue reading entries from the snapshot were not listed: %q", h.tt.Texts())
 	}
 	cached, ups, reads := p.recent, len(p.week.ups), len(p.stats.reads)
 	if ups == 0 || reads == 0 {
-		t.Fatalf("快照里的本周更新 %d 条、统计 %d 条", ups, reads)
+		t.Fatalf("snapshot counts: %d weekly updates, %d stats entries", ups, reads)
 	}
 	for _, release := range releases {
 		release()
 	}
-	h.until("换成最新的", func() bool {
+	h.until("latest version shown", func() bool {
 		return !p.loading && !p.week.loading && !p.stats.loading && len(p.recent) > 0 && &p.recent[0] != &cached[0]
 	})
 }
@@ -75,11 +75,11 @@ func TestHomeSnapNoFalseMarksNotice(t *testing.T) {
 		defer release()
 	}
 	h.a.connect()
-	h.until("先显示快照", func() bool { return h.a.homePage != nil && h.a.homePage.loaded })
+	h.until("snapshot displayed first", func() bool { return h.a.homePage != nil && h.a.homePage.loaded })
 	h.settle()
 	for _, what := range []string{zh.HomeLibraryFailed(), zh.HomeNsfwMarksFailed()} {
 		if h.tt.HasText(zh.HomeHiddenNsfwNotice(what)) {
-			t.Fatalf("还在取就提示了 %q", what)
+			t.Fatalf("Notice %q appeared before fetching finished", what)
 		}
 	}
 }
@@ -90,7 +90,7 @@ func TestHomeSnapDroppedOnSignOut(t *testing.T) {
 	for _, name := range []string{homeRecentSnapName, homeWeekSnapName, homeStatsSnapName} {
 		var v map[string]any
 		if h.a.snaps.Load(name, h.owner(), homeSnapVersion(backend.Suwayomi), &v) {
-			t.Fatalf("退出登录后 %s 还在", name)
+			t.Fatalf("%s remained after sign-out", name)
 		}
 	}
 }
@@ -102,21 +102,21 @@ func TestHomeSnapNeverReplacesFresh(t *testing.T) {
 	p := &homePage{recent: fresh, loaded: true}
 	a.applyHomeRecent(p, homeRecentSnap{Recent: []backend.Read{}})
 	if len(p.recent) != 1 {
-		t.Fatal("快照盖了最新的继续阅读")
+		t.Fatal("A snapshot replaced fresh Continue reading data")
 	}
 	p.week = homeWeek{want: 100, asOf: 100, loaded: true, ups: []home.Update{{Manga: 1}}}
 	a.applyHomeWeek(p, homeWeekSnap{Start: 100, AsOf: 100, Ups: []home.Update{}})
 	if len(p.week.ups) != 1 {
-		t.Fatal("快照盖了最新的本周更新")
+		t.Fatal("A snapshot replaced fresh weekly updates")
 	}
 	p.week = homeWeek{want: 100, asOf: 100}
 	a.applyHomeWeek(p, homeWeekSnap{Start: 90, AsOf: 100, Ups: []home.Update{{Manga: 1}}})
 	if p.week.loaded {
-		t.Fatal("起点对不上的本周更新快照被用了")
+		t.Fatal("A weekly update snapshot with a mismatched start date was used")
 	}
 	p.stats = homeStats{loaded: true, reads: []statRead{{}}}
 	a.applyHomeStats(p, homeStatsSnap{Reads: []statReadSnap{}})
 	if len(p.stats.reads) != 1 {
-		t.Fatal("快照盖了最新的统计")
+		t.Fatal("A snapshot replaced fresh stats")
 	}
 }

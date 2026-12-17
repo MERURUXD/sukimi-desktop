@@ -54,6 +54,16 @@ func (a *app) languageChoices(m locales.Messages) (label, shown string, items []
 	return m.SettingsLanguage(), opts[cur][1], items
 }
 
+// 操作结果可能在切换语言后仍然显示。保留结果，显示时再按当前语言取文案。
+type actionMessage func(locales.Messages) string
+
+func (msg actionMessage) text(m locales.Messages) string {
+	if msg == nil {
+		return ""
+	}
+	return msg(m)
+}
+
 type catalogError func(locales.Messages) string
 
 func (e catalogError) Error() string                  { return e(locales.In("")) }

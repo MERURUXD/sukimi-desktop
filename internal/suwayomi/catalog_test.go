@@ -56,10 +56,10 @@ func TestFilterFieldsKeysAndDefaults(t *testing.T) {
 		}},
 	}
 	if got := catalogTestFields(t, catalogTestFilters); !reflect.DeepEqual(got, want) {
-		t.Fatalf("筛选模型 %+v\n应为 %+v", got, want)
+		t.Fatalf("Filter model = %+v\nwant %+v", got, want)
 	}
 	if got := catalogTestFields(t, "[]"); got == nil || len(got) != 0 {
-		t.Fatal("合法空筛选与缺失无法区分")
+		t.Fatal("A valid empty filter list cannot be distinguished from a missing one")
 	}
 }
 
@@ -76,7 +76,7 @@ func TestFilterFieldsTooDeepGroupHasNoFields(t *testing.T) {
 			f = f.Fields[0]
 		}
 		if expanded := f.Fields != nil; expanded != (depth <= 4) {
-			t.Fatalf("第 %d 层分组展开 = %v", depth, expanded)
+			t.Fatalf("Expansion for group at depth %d = %v", depth, expanded)
 		}
 	}
 }
@@ -101,22 +101,22 @@ func TestFilterChangesWirePayload(t *testing.T) {
 		{Position: 7, GroupChange: &FilterChangeInput{Position: 1, GroupChange: &FilterChangeInput{Position: 1, SelectState: ptr(1)}}},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("改动 %+v\n应为 %+v", got, want)
+		t.Fatalf("Changes = %+v\nwant %+v", got, want)
 	}
 	// 位置按数字比，不按字符串：10 排在 2 后面
 	got, _ = filterChanges(map[string]string{"10/text": "后", "2/text": "前"})
 	if len(got) != 2 || got[0].Position != 2 || got[1].Position != 10 {
-		t.Fatalf("位置顺序 %+v", got)
+		t.Fatalf("Unexpected position order: %+v", got)
 	}
 	if got, err := filterChanges(nil); err != nil || got != nil {
-		t.Fatal("没有筛选时应不带改动")
+		t.Fatal("No changes should be sent when there are no filters")
 	}
 	for _, bad := range []map[string]string{
 		{"1": "无类型"}, {"x/text": "坏路径"}, {"1/toggle": "是"}, {"1/tristate": "IGNORE"}, {"1/select": "甲"},
 		{"1/sort": "1"}, {"1/sort": "1:up"}, {"1/group": ""}, {"-1/text": "负数"},
 	} {
 		if _, err := filterChanges(bad); err == nil || !strings.Contains(err.Error(), "无效") {
-			t.Errorf("%v 没被拒绝", bad)
+			t.Errorf("%v was not rejected", bad)
 		}
 	}
 }

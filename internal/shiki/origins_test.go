@@ -13,17 +13,17 @@ func TestOriginsCarryMihonSourceIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got.Manga) != 2 {
-		t.Fatalf("作品 %+v", got.Manga)
+		t.Fatalf("Unexpected works: %+v", got.Manga)
 	}
 	var urls []string
 	for _, m := range got.Manga {
 		if !slices.Equal(got.Mihon[m.Source], []string{"4242"}) {
-			t.Fatalf("作品 %d 的图源 %s 答应 %v", m.ID, m.Source, got.Mihon[m.Source])
+			t.Fatalf("Unexpected origin response for title %d from source %s: %v", m.ID, m.Source, got.Mihon[m.Source])
 		}
 		urls = append(urls, m.URL)
 	}
 	slices.Sort(urls)
 	if !slices.Equal(urls, []string{"/m/fog", "/m/star"}) {
-		t.Fatalf("地址 %v", urls)
+		t.Fatalf("Unexpected address: %v", urls)
 	}
 }

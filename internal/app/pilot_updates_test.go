@@ -53,7 +53,7 @@ func TestPilotUpdates(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；screen=%v section=%q updates=%v texts=%q",
+				t.Fatalf("timed out waiting for %s; screen=%v section=%q updates=%v texts=%q",
 					what, a.screen, a.section, a.updates != nil, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -61,14 +61,14 @@ func TestPilotUpdates(t *testing.T) {
 	}
 
 	a.start()
-	until("进入主界面", func() bool {
+	until("main window opened", func() bool {
 		return a.screen == screenMain && a.libraryLoaded
 	})
 
 	if err := tt.Click(m.NavUpdates()); err != nil {
-		t.Fatalf("点击更新: %v", err)
+		t.Fatalf("could not click Updates: %v", err)
 	}
-	until("更新页载入", func() bool {
+	until("Updates page loaded", func() bool {
 		return a.section == sectionUpdate && a.updates != nil && !a.updates.loading &&
 			tt.HasText(m.NavUpdates()) &&
 			(tt.HasText(m.UpdatesEmpty()) || len(a.updates.rows) > 0 || tt.HasText(m.UpdatesCheck()))
@@ -76,7 +76,7 @@ func TestPilotUpdates(t *testing.T) {
 	if len(a.updates.rows) > 0 {
 		title := a.updates.rows[0].title
 		if !tt.HasText(title) {
-			t.Fatalf("更新行标题不可见 title=%q texts=%q", title, tt.Texts())
+			t.Fatalf("update row title is not visible: title=%q texts=%q", title, tt.Texts())
 		}
 	}
 

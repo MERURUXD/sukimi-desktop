@@ -46,22 +46,22 @@ func TestFavoriteWorkUIUsesShelfMembershipAndAnyUpdatedMember(t *testing.T) {
 		{Work: group.Work, Manga: backend.Manga{ID: 10, Title: "潮汐"}},
 	}})
 	if items := a.favoriteItems(); len(items) != 2 || items[0].id != 10 || items[1].id != 20 {
-		t.Fatalf("特别关心应各显示一次作品首选来源与单独漫画，得到 %v", items)
+		t.Fatalf("Favorites should list the preferred source of the work and the standalone manga once each; got %v", items)
 	}
 	if len(a.favoriteMenuItem(10)) != 1 || len(a.favoriteMenuItem(30)) != 0 || !a.allFavorite([]int{10, 11}) {
-		t.Fatal("特别关心入口没有按作品书库成员判断")
+		t.Fatal("Favorites entry did not check library membership at work level")
 	}
 	if n := a.awayUpdateCount(100, nil); n != 0 {
-		t.Fatalf("把不同成员的抓取时间与未读状态合在一起：%d 部", n)
+		t.Fatalf("fetch time and unread state from different members were combined: %d titles", n)
 	}
 	a.mangas[1].unread = 1
 	outside := map[int]backend.Manga{10: {ID: 10, Unread: 2, LatestFetchedAt: 104}}
 	if n := a.awayUpdateCount(100, outside); n != 1 {
-		t.Fatalf("多来源有更新时应只提醒一次，得到 %d 部", n)
+		t.Fatalf("updates from multiple sources should produce one reminder; got %d titles", n)
 	}
 	a.mangas[1].unread = 0
 	if n := a.awayUpdateCount(100, outside); n != 1 {
-		t.Fatalf("首选来源不在书库时漏掉它的新章节：%d 部", n)
+		t.Fatalf("new chapters were missed when the preferred source was outside the library: %d titles", n)
 	}
 	b := &workMarkUIBackend{summaries: []backend.Manga{outside[10]}, requested: make(chan []int, 1)}
 	a.conn = b
@@ -69,7 +69,7 @@ func TestFavoriteWorkUIUsesShelfMembershipAndAnyUpdatedMember(t *testing.T) {
 	a.checkAway()
 	applyWorkMarkUICallback(t, callbacks)
 	if got := <-b.requested; !slices.Equal(got, []int{10}) || a.awayState.shown != 1 {
-		t.Fatalf("离开提醒请求了成员 %v，提示了 %d 部", got, a.awayState.shown)
+		t.Fatalf("the reminder shown on leaving requested members %v and notified about %d titles", got, a.awayState.shown)
 	}
 }
 
@@ -79,7 +79,7 @@ func applyWorkMarkUICallback(t *testing.T, callbacks <-chan func()) {
 	case apply := <-callbacks:
 		apply()
 	case <-time.After(3 * time.Second):
-		t.Fatal("服务端结果未返回")
+		t.Fatal("server did not return a result")
 	}
 }
 
@@ -151,17 +151,17 @@ func TestShikiTagEditsQueueAcrossMembers(t *testing.T) {
 				select {
 				case got := <-b.removed:
 					if !slices.Equal(got, []backend.WorkMarkEdit{want}) {
-						t.Fatalf("写入为 %+v，期望 %+v", got, want)
+						t.Fatalf("write was %+v; want %+v", got, want)
 					}
 				case <-time.After(3 * time.Second):
-					t.Fatal("未收到标签写入")
+					t.Fatal("tag write was not received")
 				}
 			}
 			a.editTags(10, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "科幻") })
 			checkWrite(backend.WorkMarkEdit{MangaID: 10, WorkID: tc.workID, Feature: marks.Tags, Value: first})
 			a.editTags(tc.secondManga, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "冒险") })
 			if got := marks.SerializeTags(a.tagEdit(10)); got != second {
-				t.Fatalf("前一笔写入处理中，界面应显示两个标签，得到 %s", got)
+				t.Fatalf("UI should show both tags while the previous write is pending; got %s", got)
 			}
 			b.writeAck <- nil
 			applyWorkMarkUICallback(t, callbacks)
@@ -175,11 +175,11 @@ func TestShikiTagEditsQueueAcrossMembers(t *testing.T) {
 			b.writeAck <- nil
 			applyWorkMarkUICallback(t, callbacks)
 			if got := marks.SerializeTags(a.tagEdit(10)); got != second {
-				t.Fatalf("写完等刷新时丢失标签，得到 %s", got)
+				t.Fatalf("tags were lost while waiting for the post-write refresh; got %s", got)
 			}
 			applyWorkMarkUICallback(t, callbacks)
 			if got := marks.SerializeTags(a.tagEdit(tc.secondManga)); got != second {
-				t.Fatalf("刷新后丢失标签，得到 %s", got)
+				t.Fatalf("tags were lost after refresh; got %s", got)
 			}
 		})
 	}
@@ -200,15 +200,15 @@ func TestShikiTagConflictReloadsOtherClientsValue(t *testing.T) {
 	setWorkMarkUIFixture(a, backend.WorkMarkGroup{}, marks.Tags, nil)
 	a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "科幻") })
 	if got := marks.SerializeTags(a.tagEdit(id)); got != local {
-		t.Fatalf("本机编辑应立即可见，得到 %s", got)
+		t.Fatalf("local edit should appear immediately; got %s", got)
 	}
 	applyWorkMarkUICallback(t, callbacks)
 	if got := <-b.removed; !slices.Equal(got, []backend.WorkMarkEdit{{MangaID: id, Feature: marks.Tags, Value: local}}) {
-		t.Fatalf("写入应以原值为空为前提，得到 %+v", got)
+		t.Fatalf("write should require an empty old value; got %+v", got)
 	}
 	applyWorkMarkUICallback(t, callbacks)
 	if got := marks.SerializeTags(a.tagEdit(id)); got != remote {
-		t.Fatalf("冲突后应采用另一客户端保存的值，得到 %s", got)
+		t.Fatalf("after a conflict, use the value saved by the other client; got %s", got)
 	}
 }
 
@@ -229,22 +229,22 @@ func TestShikiLaterSweepDoesNotRetryUnchangedManga(t *testing.T) {
 	applyWorkMarkUICallback(t, callbacks)
 	<-b.requested
 	if !a.markPending(marks.Later, id) {
-		t.Fatal("读完的漫画应触发自动移出")
+		t.Fatal("finishing a title should trigger automatic removal")
 	}
 	applyWorkMarkUICallback(t, callbacks) // 移出失败。
 	if got := <-b.removed; !slices.Equal(got, []backend.WorkMarkEdit{{MangaID: id, Feature: marks.Later, Previous: "100"}}) {
-		t.Fatalf("应按漫画移出，得到 %+v", got)
+		t.Fatalf("removal should be by manga; got %+v", got)
 	}
 	applyWorkMarkUICallback(t, callbacks) // 重读原标记。
 	applyWorkMarkUICallback(t, callbacks) // 重读同一摘要。
 	<-b.requested
 	if !a.isLater(id) || a.markPending(marks.Later, id) {
-		t.Fatal("自动移出失败后应保留漫画，等数据改变再试")
+		t.Fatal("failed automatic removal should keep the manga and wait for a data change before retrying")
 	}
 	a.progressChanges.revision++
 	a.sweepLater()
 	if !a.markPending(marks.Later, id) {
-		t.Fatal("进度变化后应重新尝试自动移出")
+		t.Fatal("progress change should retry automatic removal")
 	}
 	applyWorkMarkUICallback(t, callbacks)
 }
@@ -295,22 +295,22 @@ func TestLaterWorkUIPrefersOutsidePrimaryAndRequiresFreshCompletion(t *testing.T
 			}
 			applyWorkMarkUICallback(t, callbacks)
 			if got := <-b.requested; !slices.Equal(got, []int{10, 11}) {
-				t.Fatalf("请求的成员 %v，应为 [10 11]", got)
+				t.Fatalf("requested members %v; want [10 11]", got)
 			}
 			if got := a.laterItems(); len(got) != 1 || got[0].id != tc.wantCardID {
-				t.Fatalf("稍后再看应显示一张 ID 为 %d 的卡片，得到 %v", tc.wantCardID, got)
+				t.Fatalf("Read Later should show one card with ID %d; got %v", tc.wantCardID, got)
 			}
 			if pending := a.markPending(marks.Later, 11); pending != tc.remove {
-				t.Fatalf("自动移出请求为 %v，应为 %v", pending, tc.remove)
+				t.Fatalf("automatic removal request was %v; want %v", pending, tc.remove)
 			}
 			if tc.remove {
 				select {
 				case got := <-b.removed:
 					if len(got) != 1 || got[0].WorkID != 20 || got[0].Value != "" {
-						t.Fatalf("应按作品 ID 删除一次标记，得到 %+v", got)
+						t.Fatalf("mark should be deleted once by work ID; got %+v", got)
 					}
 				case <-time.After(3 * time.Second):
-					t.Fatal("未收到作品标记删除请求")
+					t.Fatal("work mark deletion request was not received")
 				}
 			}
 			if tc.removeErr != nil {
@@ -318,7 +318,7 @@ func TestLaterWorkUIPrefersOutsidePrimaryAndRequiresFreshCompletion(t *testing.T
 				applyWorkMarkUICallback(t, callbacks) // 作品标记重读完成，重新取成员摘要。
 				applyWorkMarkUICallback(t, callbacks)
 				if !a.isLater(11) || a.markPending(marks.Later, 11) {
-					t.Fatal("删除失败后应保留作品，等数据改变再试")
+					t.Fatal("failed deletion should keep the work and wait for a data change before retrying")
 				}
 			}
 		})
@@ -342,7 +342,7 @@ func TestChapterNoticeWorkUIWaitsForMembershipAndKeepsActualChapter(t *testing.T
 	}
 	a.feedNotices(rows, 100)
 	if len(sent) != 0 {
-		t.Fatalf("成员关系就绪前发送了通知：%+v", sent)
+		t.Fatalf("notification was sent before membership was ready: %+v", sent)
 	}
 	group := workMarkUIGroup(20, 10, 10, 11)
 	group.Values = map[string]string{marks.Favorite: "1"}
@@ -355,6 +355,6 @@ func TestChapterNoticeWorkUIWaitsForMembershipAndKeepsActualChapter(t *testing.T
 		{noticeChapters + "-20", "另一部漫画", msg.NoticeChapter("第一话")},
 	}
 	if !slices.Equal(sent, want) {
-		t.Fatalf("系统通知 %+v，应为 %+v", sent, want)
+		t.Fatalf("system notification %+v; want %+v", sent, want)
 	}
 }

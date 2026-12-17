@@ -54,3 +54,24 @@ func TestAboutSettingsRendersEnglishCatalogText(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupDraftValidationFollowsLocale(t *testing.T) {
+	for _, tc := range []struct{ key, zhErr, enErr string }{
+		{"bk-interval", "备份间隔应为 0 或正整数", "Backup interval must be 0 or a positive integer."},
+		{"bk-time", "时间格式应为 03:00", "Enter the time in 03:00 format."},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h, s := serverSettingsHarness(t)
+			openSettingsTab(h, "backup")
+			h.until("automatic backup settings", func() bool { return h.a.settingTexts[tc.key] != nil })
+			d := h.a.settingTexts[tc.key]
+			act(func() { d.text = "invalid" })()
+			h.tt.Frame()
+			h.click(zh.SettingsActionSave())
+			checkLocaleRoundTrip(h, tc.zhErr, tc.enErr)
+			if d.text != "invalid" || h.lastWrite(s) != nil {
+				t.Error("Changing UI language should neither discard the draft nor submit invalid settings")
+			}
+		})
+	}
+}

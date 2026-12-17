@@ -584,7 +584,7 @@ func (a *app) backupSettingsView() {
 		}
 		section(autoBackup, func() {
 			a.settingText("bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
-				n, err := parseCount(m, v, m.SettingsBackupInterval())
+				n, err := parseCount(v, locales.Messages.SettingsBackupInterval)
 				if err != nil {
 					return err
 				}
@@ -592,12 +592,12 @@ func (a *app) backupSettingsView() {
 			})
 			a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
 				if _, err := time.Parse("15:04", v); err != nil {
-					return localizedSettingError(m.SettingsBackupTimeError())
+					return catalogError(locales.Messages.SettingsBackupTimeError)
 				}
 				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
 			})
 			a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
-				n, err := parseCount(m, v, m.SettingsBackupRetention())
+				n, err := parseCount(v, locales.Messages.SettingsBackupRetention)
 				if err != nil {
 					return err
 				}
@@ -605,7 +605,7 @@ func (a *app) backupSettingsView() {
 			})
 			a.settingText("bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 				if strings.ContainsRune(v, 0) {
-					return localizedSettingError(m.SettingsBackupPathInvalid())
+					return catalogError(locales.Messages.SettingsBackupPathInvalid)
 				}
 				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupPath: &v})
 			})

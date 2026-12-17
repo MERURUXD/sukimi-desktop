@@ -30,9 +30,9 @@ func readyMigration(t *testing.T, h *harness, from, to int) *migrationState {
 	t.Helper()
 	m := h.a.prepareMigration(from, to)
 	if m == nil {
-		t.Fatal("没有开始预览")
+		t.Fatal("migration preview did not start")
 	}
-	h.until("迁移预览", func() bool { return m.phase != migrationLoading })
+	h.until("migration preview", func() bool { return m.phase != migrationLoading })
 	if m.phase != migrationReady {
 		t.Fatal(m.message)
 	}
@@ -43,10 +43,10 @@ func finishMigration(t *testing.T, h *harness, m *migrationState, options migrat
 	t.Helper()
 	h.a.confirmMigration(m, options)
 	if m.phase != migrationRunning {
-		t.Fatal("没有开始迁移：", m.message)
+		t.Fatal("migration did not start:", m.message)
 	}
 	// 迁移收尾会顺带同步追踪进度，等它走完；不然紧接着再迁移会被「正在同步追踪」挡下
-	h.until("迁移执行结束", func() bool { return !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration to finish", func() bool { return !h.a.migrationActive() && !h.a.trackingPending() })
 }
 
 func migrationWrites(h *harness) []int {
@@ -84,12 +84,12 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	p := m.preview
 	if !p.later || !p.favorite || !slices.Contains(p.chapters.Read, 4001) || !slices.Contains(p.chapters.Bookmarked, 4001) || !slices.Contains(p.downloaded, 1001) {
-		t.Fatal("预览没显示可迁移的标记、章节或下载")
+		t.Fatal("preview omitted migratable marks, chapters or downloads")
 	}
 	h.a.cancelMigration()
 	h.a.confirmMigration(m, defaultMigrationOptions())
 	if !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) != nil {
-		t.Fatal("预览或取消写入了书库")
+		t.Fatal("previewing or canceling wrote to the library")
 	}
 	m = readyMigration(t, h, 1, 4)
 	opts := defaultMigrationOptions()
@@ -100,26 +100,26 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	}
 	got := h.a.mangaByID(4)
 	if h.a.mangaByID(1) != nil || got == nil || !slices.Contains(got.categories, 1) || !slices.Contains(got.categories, 2) {
-		t.Fatal("书库没显示新作品及其原有分类和迁来的书架")
+		t.Fatal("library did not show the new title with its existing categories and the migrated shelf")
 	}
 	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked || c.LastPage != 2 {
-		t.Fatal("没有只迁移已读与书签")
+		t.Fatal("migration should carry only read statuses and bookmarks")
 	}
 	if c := h.fake.ChapterState(4002); !c.Read || !c.Bookmarked {
-		t.Fatal("目标已有的进度或书签被抹掉")
+		t.Fatal("the destination's existing progress or bookmarks were erased")
 	}
 	for key, want := range map[string]string{"sukimi.nsfw.1.m.4": "1", "sukimi.later.1.4": "1000", "sukimi.favorite.1.4": "2000", "sukimi.tags.1.4": `{"add":["已有标签","旧标签"],"hide":[]}`} {
 		if got, ok := h.fake.GlobalMeta(key); !ok || got != want {
-			t.Fatalf("目标标记没有正确合并：%s", key)
+			t.Fatalf("destination marks were not merged correctly: %s", key)
 		}
 	}
 	for _, key := range []string{"sukimi.later.1.1", "sukimi.favorite.1.1", "sukimi.tags.1.1"} {
 		if _, ok := h.fake.GlobalMeta(key); ok {
-			t.Fatalf("移出后没有清理已迁移的旧标记：%s", key)
+			t.Fatalf("removing the original did not clean up its migrated marks: %s", key)
 		}
 	}
 	if h.fake.Requests("DeleteDownloads") != 0 {
-		t.Fatal("默认迁移删除了旧下载")
+		t.Fatal("default migration deleted the original downloads")
 	}
 }
 
@@ -131,11 +131,11 @@ func TestMigrationKeepOldPreservesDownloadAndMarks(t *testing.T) {
 	opts := migrationOptions{keepOld: true, deleteDownloads: true, later: true}
 	finishMigration(t, h, m, opts)
 	if m.phase != migrationDone || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil || h.fake.Requests("DeleteDownloads") != 0 {
-		t.Fatal("保留旧作品时没有只复制：", m.message)
+		t.Fatal("keeping the original should copy rather than move:", m.message)
 	}
 	for _, key := range []string{"sukimi.later.1.1", "sukimi.later.1.4"} {
 		if got, ok := h.fake.GlobalMeta(key); !ok || got != "1000" {
-			t.Fatal("保留旧作品时未保留双方的稍后看")
+			t.Fatal("keeping the original did not preserve both Read Later flags")
 		}
 	}
 }
@@ -157,10 +157,10 @@ func TestMigrationFailureKeepsOldAndRetryUsesCurrentState(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, opts)
 	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationDeleteDownloads()) || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
-		t.Fatal("中途失败没保留旧作品或没显示已完成的入库：", m.message)
+		t.Fatal("partial failure did not keep the original or show the completed library addition:", m.message)
 	}
 	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked {
-		t.Fatal("已完成的章节状态丢失")
+		t.Fatal("completed chapter state was lost")
 	}
 	waitTracking(h)
 	read, bookmarks := h.fake.Requests("MarkChapters"), h.fake.Requests("SetBookmarks")
@@ -168,7 +168,7 @@ func TestMigrationFailureKeepsOldAndRetryUsesCurrentState(t *testing.T) {
 	finishMigration(t, h, m, m.options)
 	if m.phase != migrationDone || h.a.mangaByID(1) != nil || h.fake.Requests("DeleteDownloads") != 2 || h.fake.Requests("AddLibraryManga") != 1 ||
 		h.fake.Requests("MarkChapters") != read || h.fake.Requests("SetBookmarks") != bookmarks {
-		t.Fatal("重试没有从当前状态继续：", m.message)
+		t.Fatal("retry did not resume from current state:", m.message)
 	}
 }
 
@@ -187,14 +187,14 @@ func TestMigrationRefreshDoesNotReplayWrites(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{})
 	if m.phase != migrationDone || m.refreshError == nil {
-		t.Fatal("写入成功与结果读回失败没有区分：", m.message)
+		t.Fatal("successful write was not distinguished from failure to read back the result:", m.message)
 	}
 	before := migrationWrites(h)
 	breakReads.Store(false)
 	h.a.refreshMigration(m)
-	h.until("迁移结果重读", func() bool { return !h.a.migrationActive() })
+	h.until("migration results to reload", func() bool { return !h.a.migrationActive() })
 	if m.refreshError != nil || m.phase != migrationDone || !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
-		t.Fatal("重读没恢复缓存，或重放了写入：", m.refreshError)
+		t.Fatal("reload did not restore the cache, or it replayed writes:", m.refreshError)
 	}
 }
 
@@ -215,14 +215,14 @@ func TestMigrationRefreshRecoversUnconfirmedProgress(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{read: true})
 	if m.phase != migrationFailed || m.refreshError == nil || h.a.progressSnapshot() != 0 || h.a.mangaByID(1) == nil {
-		t.Fatal("已读未获确认时应保留旧作并等待读回")
+		t.Fatal("unconfirmed read status should retain the original and wait for a reload")
 	}
 	before := migrationWrites(h)
 	breakReads.Store(false)
 	h.a.refreshMigration(m)
-	h.until("重读已写入的进度", func() bool { return !h.a.migrationActive() })
+	h.until("saved progress to reload", func() bool { return !h.a.migrationActive() })
 	if m.refreshError != nil || h.a.progressChanges.mangas[4].revision == 0 || !slices.Equal(before, migrationWrites(h)) || h.fake.Requests("TrackedMangaIds") != 0 {
-		t.Fatal("重读未恢复已确认的本地进度，或触发了写入")
+		t.Fatal("reload did not restore confirmed local progress, or it triggered a write")
 	}
 }
 
@@ -250,13 +250,13 @@ func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 	opts := migrationOptions{read: true, bookmarks: true, categories: true, tracks: true, later: true, deleteDownloads: true}
 	finishMigration(t, h, m, opts)
 	if m.phase != migrationFailed || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveLibraryMangas") != 1 || h.fake.Requests("DeleteGlobalMetas") != 1 {
-		t.Fatal("清理回包丢失后没有保留可重试的失败状态：", m.message)
+		t.Fatal("lost cleanup response did not leave a retryable failure:", m.message)
 	}
 	before := migrationWrites(h)
 	m = readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, opts)
 	if m.phase != migrationDone || h.a.mangaByID(1) != nil || !slices.Equal(before, migrationWrites(h)) {
-		t.Fatal("清理重试重复发送了分类、追踪、章节、下载或书库写入")
+		t.Fatal("cleanup retry resent category, tracking, chapter, download or library writes")
 	}
 }
 
@@ -282,19 +282,19 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true})
 	if m.phase != migrationFailed || h.a.mangaByID(1) == nil {
-		t.Fatal("移出失败后旧作品没有保留：", m.message)
+		t.Fatal("original was not retained after removal failed:", m.message)
 	}
 	if value, ok := h.fake.GlobalMeta("sukimi.later.1.1"); !ok || value != "1000" {
-		t.Fatal("移出失败后旧作品的稍后看标记丢失")
+		t.Fatal("failed removal lost the original title's Read Later flag")
 	}
 	manual := suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	if _, err := suwayomi.RemoveLibraryMangas(context.Background(), manual, []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	m = h.a.prepareMigration(1, 4)
-	h.until("移出前失败后手动移出", func() bool { return m.phase != migrationLoading })
+	h.until("manual removal after a failure before removal", func() bool { return m.phase != migrationLoading })
 	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalMissing()) || h.fake.Requests("DeleteGlobalMetas") != 0 {
-		t.Fatal("移出前失败后手动移出旧作不应进入清理重试：", m.message)
+		t.Fatal("manual removal after a pre-removal failure should not enter cleanup retry:", m.message)
 	}
 }
 
@@ -310,7 +310,7 @@ func TestMigrationDoesNotDeleteDownloadsDuringOldDownload(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{deleteDownloads: true})
 	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalDownloading()) || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
-		t.Fatal("旧作品的下载正在进行时未保留旧作品和下载：", m.message)
+		t.Fatal("original or its downloads were not retained while an original download was in progress:", m.message)
 	}
 }
 
@@ -330,16 +330,16 @@ func TestMigrationDefersExitUntilWritesFinish(t *testing.T) {
 	h.a.confirmMigration(m, migrationOptions{})
 	waitGatedResponse(t, ready)
 	if h.a.readyToQuit() {
-		t.Fatal("迁移正在进行时放行了退出")
+		t.Fatal("quit was allowed during migration")
 	}
 	h.a.finishQuit()
 	if quits != 0 {
-		t.Fatal("退出时限截断了迁移")
+		t.Fatal("quit timeout cut off the migration")
 	}
 	close(release)
-	h.until("迁移完成后退出", func() bool { return quits == 1 })
+	h.until("quit after the migration finishes", func() bool { return quits == 1 })
 	if m.phase != migrationDone || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
-		t.Fatal("退出前没有完成换源")
+		t.Fatal("source change did not finish before quit")
 	}
 }
 
@@ -347,9 +347,9 @@ func TestMigrationRejectsSameSourceBeforeFetch(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetManga(4, apitest.FakeManga(4))
 	m := h.a.prepareMigration(1, 4)
-	h.until("同图源被拒绝", func() bool { return m.phase != migrationLoading })
+	h.until("same-source selection to be rejected", func() bool { return m.phase != migrationLoading })
 	if m.phase != migrationFailed || h.fake.Requests("MigrationTarget") != 0 {
-		t.Fatal("不应抓取同一图源的目标", m.message)
+		t.Fatal("the app should not fetch a destination from the same source", m.message)
 	}
 }
 
@@ -360,15 +360,15 @@ func TestMigrationWorksAfterOriginalSourceIsUninstalled(t *testing.T) {
 	h.fake.SetManga(1, old)
 	h.a.searchMigration(&manga{id: 1, title: old.Title}, old.Title, false)
 	search := h.a.migrationSearch
-	h.until("已卸载图源的候选搜索", func() bool { return !search.srcState.loading })
+	h.until("candidate search after uninstalling the original source", func() bool { return !search.srcState.loading })
 	if search.srcState.err != nil || len(search.hits) == 0 {
-		t.Fatal("原图源卸载后没能搜索其他图源：", search.srcState.err)
+		t.Fatal("uninstalling the original source prevented searching other sources:", search.srcState.err)
 	}
 	h.a.cancelMigrationSearch()
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{})
 	if m.phase != migrationDone || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
-		t.Fatal("原图源卸载后没能迁移：", m.message)
+		t.Fatal("uninstalling the original source prevented migration:", m.message)
 	}
 }
 
@@ -385,11 +385,11 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 	h.fake.SetTrackSearch(2, copyTrack.Title, []apitest.TrackSearch{{ID: 7, RemoteID: copyTrack.RemoteID, Title: copyTrack.Title}})
 	m := readyMigration(t, h, 1, 4)
 	if m.preview.tracks != 2 {
-		t.Fatal("预览应排除目标已绑定的网站")
+		t.Fatal("preview should exclude trackers already linked on the destination")
 	}
 	finishMigration(t, h, m, migrationOptions{tracks: true})
 	if m.phase != migrationDone || len(m.warnings) != 1 || !strings.Contains(m.warnings[0].String(), three.Name) {
-		t.Fatal("部分追踪失败没有提示，或阻止了其他迁移：", m.message, m.warnings)
+		t.Fatal("partial tracking failure was not reported or blocked other migration work:", m.message, m.warnings)
 	}
 	r, err := suwayomi.MangaTracks(context.Background(), h.a.gql(), 4)
 	if err != nil {
@@ -400,10 +400,10 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 		records[row.TrackerId] = row.TrackRecordFields
 	}
 	if records[1].RemoteId != existing.RemoteID || records[2].RemoteId != copyTrack.RemoteID || !records[2].Private || len(records) != 2 {
-		t.Fatal("追踪关联覆盖了已有目标，或没有保留复制项的隐私设置")
+		t.Fatal("tracking migration overwrote a destination link or failed to keep the copied privacy settings")
 	}
 	if old := readServerTrack(t, h, 1, 13); old.RemoteId == "" {
-		t.Fatal("没有保留失败网站的旧关联")
+		t.Fatal("existing links on failed trackers were not retained")
 	}
 }
 
@@ -430,7 +430,7 @@ func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
 	finishMigration(t, h, m, migrationOptions{tracks: true})
 
 	if m.phase != migrationDone {
-		t.Fatal("读不到追踪网站列表不该让整次迁移失败：", m.message)
+		t.Fatal("failure to load the tracker list should not fail migration:", m.message)
 	}
 	var skipped bool
 	for _, w := range m.warnings {
@@ -439,13 +439,13 @@ func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
 		}
 	}
 	if !skipped {
-		t.Fatalf("读不到追踪关联时要如实写「旧关联保留」，实际提示：%v", m.warnings)
+		t.Fatalf("unreadable tracking links should report that existing links were kept; got %v", m.warnings)
 	}
 	if n := h.fake.Requests("BindTrack"); n != 0 {
-		t.Fatalf("读不到追踪网站时不该发绑定，实际发了 %d 次", n)
+		t.Fatalf("unreadable trackers should not trigger binding; got %d requests", n)
 	}
 	if old := readServerTrack(t, h, 1, 11); old.RemoteId == "" {
-		t.Fatal("读不到追踪网站时旧关联被删掉了")
+		t.Fatal("existing links were deleted when trackers could not be loaded")
 	}
 }
 
@@ -459,6 +459,6 @@ func TestMigrationPreviewCountsTracksForNewTargetSites(t *testing.T) {
 	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1), fakeTrack(12, 2, 1), fakeTrack(13, 3, 1)})
 	m := readyMigration(t, h, 1, 4)
 	if m.preview.tracks == 0 {
-		t.Fatalf("旧书上的关联属于目标站上还没有的网站，预览却认为没有可复制的：%d", m.preview.tracks)
+		t.Fatalf("the original has a link for a tracker absent from the destination, but preview found nothing to copy: %d", m.preview.tracks)
 	}
 }

@@ -23,9 +23,9 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 		setup(h.fake)
 	}
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavHistory())
-	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading })
+	h.until("history list", func() bool { return h.a.history != nil && !h.a.history.loading })
 	return h
 }
 
@@ -43,31 +43,31 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	h := historyHarness(t, nil)
 	want := []string{"m1:1002", "m2:2002", "m3:3001"}
 	if got := historyShown(h); !slices.Equal(got, want) {
-		t.Errorf("历史 %q，应为 %q", got, want)
+		t.Errorf("History = %q, want %q", got, want)
 	}
 	// 第二行只写话名与进度，时间和「这天还读了」落到小字一行
 	for _, s := range []string{joinDot("第 2 话", zh.HistoryReadPage(3)), joinDot("第 2 话", zh.HistoryFinished())} {
 		if !h.tt.HasText(s) {
-			t.Errorf("没有显示「%s」；界面文字 %q", s, h.tt.Texts())
+			t.Errorf("Missing %s; UI text: %q", s, h.tt.Texts())
 		}
 	}
 	if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasSuffix(x, " · "+zh.HistoryReadMore(1)) }) {
-		t.Errorf("小字一行没有「时间 · %s」；界面文字 %q", zh.HistoryReadMore(1), h.tt.Texts())
+		t.Errorf("Secondary text line did not show time followed by a middle dot and %s; UI text: %q", zh.HistoryReadMore(1), h.tt.Texts())
 	}
 	h.tt.Click(zh.HistoryUnfinished())
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
-		t.Errorf("未读完 %q", got)
+		t.Errorf("Unexpected unfinished reading state: %q", got)
 	}
 	h.tt.Click(zh.CommonAll())
 	h.typeInto(zh.HistorySearch(), "作品 3")
 	h.tt.Frame()
 	if got := historyShown(h); !slices.Equal(got, []string{"m3:3001"}) {
-		t.Errorf("搜索后 %q", got)
+		t.Errorf("Unexpected history after search: %q", got)
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.history.query != "" {
-		t.Error("Esc 没有清除搜索")
+		t.Error("Esc did not clear the search")
 	}
 }
 
@@ -75,12 +75,12 @@ func TestHistorySearchEmptyKeepsClearAction(t *testing.T) {
 	h := historyHarness(t, nil)
 	const query = "此处没有这部漫画"
 	h.typeInto(zh.HistorySearch(), query)
-	h.until("没有符合的漫画", func() bool { return h.tt.HasText(zh.HistoryNoMatch(query)) })
+	h.until("No matching titles", func() bool { return h.tt.HasText(zh.HistoryNoMatch(query)) })
 	if h.tt.HasText("切回「全部」") {
-		t.Fatalf("已在「全部」却提示切过去：%q", h.tt.Texts())
+		t.Fatalf("Offered to switch to All while All was already selected: %q", h.tt.Texts())
 	}
 	h.click(zh.CommonClearSearch())
-	h.until("恢复历史记录", func() bool { return h.a.history.query == "" && len(historyShown(h)) == 3 })
+	h.until("history entries restored", func() bool { return h.a.history.query == "" && len(historyShown(h)) == 3 })
 }
 
 func TestHistoryRespectsWebHidden(t *testing.T) {
@@ -89,23 +89,23 @@ func TestHistoryRespectsWebHidden(t *testing.T) {
 		f.Hidden = map[int]int64{apitest.ChapterID(2, 1): far, apitest.ChapterID(2, 2): far}
 	})
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
-		t.Errorf("移除过的还在：%q", got)
+		t.Errorf("Removed entries are still visible: %q", got)
 	}
 	h = historyHarness(t, func(f *apitest.Server) {
 		f.Hidden = map[int]int64{apitest.ChapterID(2, 2): far}
 		f.NoUser = true
 	})
 	if got := historyShown(h); len(got) != 3 {
-		t.Errorf("查不到账号时 %q", got)
+		t.Errorf("Unexpected history without a known account: %q", got)
 	}
 }
 
 func TestHistoryContinueAndBack(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click("虚构作品 1")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到历史", func() bool { return h.a.screen == screenMain && h.a.section == sectionHistory })
+	h.until("return to History", func() bool { return h.a.screen == screenMain && h.a.section == sectionHistory })
 }
 
 func TestHistoryMenuOpensDetailAndReturns(t *testing.T) {
@@ -115,17 +115,17 @@ func TestHistoryMenuOpensDetailAndReturns(t *testing.T) {
 	}
 	h.tt.Frame()
 	if !h.tt.HasText(zh.HistoryHide()) {
-		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Menu did not open; UI text: %q", h.tt.Texts())
 	}
 	h.click(zh.CommonViewDetails())
-	h.until("详情页", func() bool {
+	h.until("detail page", func() bool {
 		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
 	})
 	if h.a.menu != nil {
-		t.Error("选了一项菜单还开着")
+		t.Error("The menu stayed open after an item was selected")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到历史", func() bool { return h.a.section == sectionHistory && h.a.detail == nil })
+	h.until("return to History", func() bool { return h.a.section == sectionHistory && h.a.detail == nil })
 }
 
 func TestHistoryMenuClosesOnEscape(t *testing.T) {
@@ -137,7 +137,7 @@ func TestHistoryMenuClosesOnEscape(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.menu != nil {
-		t.Error("Esc 没有关掉菜单")
+		t.Error("Esc did not close the menu")
 	}
 }
 
@@ -146,32 +146,32 @@ func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	h := historyHarness(t, nil)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
 	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 1")); !ok {
-		t.Error("没读完的没有继续阅读按钮")
+		t.Error("An unfinished title had no Continue Reading button")
 	}
 	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 2")); ok {
-		t.Error("读完的也有继续阅读按钮")
+		t.Error("A finished title had a Continue Reading button")
 	}
 	h.click(zh.FeedDetailsFor("虚构作品 3"))
-	h.until("详情页", func() bool {
+	h.until("detail page", func() bool {
 		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
 	})
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if f := h.a.flight; h.a.section != sectionHistory || f == nil || f.section != sectionHistory || f.to.W != feedCoverW {
-		t.Fatalf("封面没飞回历史：%v %+v", h.a.section, f)
+		t.Fatalf("Cover did not fly back to History: %v %+v", h.a.section, f)
 	}
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	if h.a.flight != nil {
-		t.Error("飞完了还留着")
+		t.Error("The cover remained after its flight finished")
 	}
 }
 
 func TestHistoryHoverRemove(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click(zh.HistoryHideTitle("虚构作品 3"))
-	h.until("移除", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
+	h.until("removal", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
 }
 
 // 历史页开着时别处改了进度：标记陈旧后当场重取，不等离开再回来。
@@ -185,7 +185,7 @@ func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
 		h.a.changes.Change = backend.Change{Manga: []int{2}}
 		h.a.applyChanges()
 	})
-	h.until("重取历史", func() bool {
+	h.until("history refetched", func() bool {
 		return h.fake.Requests("History") > reqs && !h.a.history.loading && slices.Contains(historyShown(h), "m2:2003")
 	})
 }
@@ -195,12 +195,12 @@ func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.settle()
 	if !h.hasTextLike(zh.FormatToday(), "") {
-		t.Fatalf("开始时没有「今天」；界面文字 %q", h.tt.Texts())
+		t.Fatalf("Today was missing at the start; UI text: %q", h.tt.Texts())
 	}
 	now := testerNow(h.tt)
 	h.tt.Advance(localDay(now).AddDate(0, 0, 1).Sub(now) + time.Minute)
 	h.tt.Frame()
 	if h.hasTextLike(zh.FormatToday(), "") || !h.hasTextLike(zh.FormatYesterday(), "") {
-		t.Fatalf("过零点后日期没变；界面文字 %q", h.tt.Texts())
+		t.Fatalf("The date did not change after midnight; UI text: %q", h.tt.Texts())
 	}
 }

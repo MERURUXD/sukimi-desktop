@@ -15,11 +15,12 @@ import (
 const appVersion = "0.1.0"
 
 type settingsTab struct {
-	id    string
-	label func(locales.Messages) string
-	icon  *ui.SVG
-	group settingsNavGroup
-	view  func(*app)
+	id       string
+	label    func(locales.Messages) string
+	navLabel func(locales.Messages) string // 侧栏较窄，必要时单独给短标题
+	icon     *ui.SVG
+	group    settingsNavGroup
+	view     func(*app)
 	// hidden 为真时不列这一栏：连着的服务端没有这项功能。
 	hidden func(*app) bool
 }
@@ -67,9 +68,9 @@ var settingsTabs = []settingsTab{
 	{id: "library", label: locales.Messages.SettingsTabLibrary, icon: iconLibrary, group: settingsContentGroup, view: (*app).librarySettings},
 	{id: "storage", label: locales.Messages.SettingsTabStorage, icon: iconArchive, group: settingsContentGroup, view: (*app).storageSettings},
 	{id: "downloads", label: locales.Messages.SettingsTabDownloads, icon: iconDownloads, group: settingsContentGroup, view: (*app).downloadSettingsView},
-	{id: "sources", label: locales.Messages.SettingsTabSources, icon: iconGlobe, group: settingsContentGroup, view: (*app).sourceSettings},
+	{id: "sources", label: locales.Messages.SettingsTabSources, navLabel: locales.Messages.SettingsNavSources, icon: iconGlobe, group: settingsContentGroup, view: (*app).sourceSettings},
 	{id: "tracking", label: locales.Messages.SettingsTabTracking, icon: iconStar, group: settingsContentGroup, view: (*app).trackingSettings},
-	{id: tabServer, label: locales.Messages.SettingsTabServer, icon: iconServer, group: settingsServerGroup, view: (*app).serverSettings},
+	{id: tabServer, label: locales.Messages.SettingsTabServer, navLabel: locales.Messages.SettingsNavServer, icon: iconServer, group: settingsServerGroup, view: (*app).serverSettings},
 	{id: "backup", label: locales.Messages.SettingsTabBackup, icon: iconArchive, group: settingsServerGroup, view: (*app).backupSettingsView,
 		hidden: lacks[backend.Backups]},
 	{id: "sync", label: locales.Messages.SettingsTabSync, icon: iconRefresh, group: settingsServerGroup, view: (*app).syncSettingsView,
@@ -193,7 +194,11 @@ func (a *app) settingsNav(t *ui.Theme) {
 		}
 		on := live(func() bool { return tab.id == a.shownSettingsTab().id })
 		hov := ui.NewSignal(false)
-		item := ui.SidebarItem(tab.id, nil, tab.label(m)).Style(
+		label := tab.label(m)
+		if tab.navLabel != nil {
+			label = tab.navLabel(m)
+		}
+		item := ui.SidebarItem(tab.id, nil, label).Style(
 			style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Radius(itemR),
 			style.Checked(style.Background(style.Transparent)),
 		)

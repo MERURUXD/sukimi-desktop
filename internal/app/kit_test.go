@@ -91,15 +91,15 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 
 	for _, label := range []string{"主操作", "次操作", "玻璃操作", "危险操作", "图标按钮"} {
 		if err := tt.Click(label); err != nil {
-			t.Fatalf("点击按钮 %q 失败：%v", label, err)
+			t.Fatalf("Clicking button %q failed: %v", label, err)
 		}
 	}
 	if clicks != 5 {
-		t.Fatalf("预期 5 次按钮点击，实际 %d", clicks)
+		t.Fatalf("Expected 5 button clicks, got %d", clicks)
 	}
 	_ = tt.Click("加载中")
 	if loadingClicks != 0 {
-		t.Fatalf("Loading 按钮不应触发点击，实际触发 %d 次", loadingClicks)
+		t.Fatalf("Loading button should not trigger click handlers, got %d calls", loadingClicks)
 	}
 }
 
@@ -121,18 +121,18 @@ func TestKitCheckAndRadioRows(t *testing.T) {
 	}, float32(420), float32(260))
 
 	if err := tt.Click("自动检查更新"); err != nil {
-		t.Fatalf("点击 kitCheckRow 失败：%v", err)
+		t.Fatalf("Clicking kitCheckRow failed: %v", err)
 	}
 	if !checked {
-		t.Fatal("点击 kitCheckRow 后应变为选中")
+		t.Fatal("kitCheckRow should become checked when clicked")
 	}
 	tt.Advance(250 * time.Millisecond)
 
 	if err := tt.Click("选项 B"); err != nil {
-		t.Fatalf("点击 kitRadioRow 选项 B 失败：%v", err)
+		t.Fatalf("Clicking option B in kitRadioRow failed: %v", err)
 	}
 	if choice != "b" {
-		t.Fatalf("预期单选值变为 b，实际 %q", choice)
+		t.Fatalf("Expected selected value b, got %q", choice)
 	}
 	tt.Advance(250 * time.Millisecond)
 }
@@ -162,10 +162,10 @@ func TestKitTextInputAndClear(t *testing.T) {
 		tt.Frame()
 
 		if err := tt.Click(tc.clear); err != nil {
-			t.Fatalf("locale %s: 带内容的 Clearable 输入框应展示 %q 按钮：%v", tc.locale, tc.clear, err)
+			t.Fatalf("locale %s: a nonempty Clearable input should show the %q button: %v", tc.locale, tc.clear, err)
 		}
 		if val != "" {
-			t.Fatalf("locale %s: 点击清除后内容应为空，实际 %q", tc.locale, val)
+			t.Fatalf("locale %s: input should be empty after clicking Clear, got %q", tc.locale, val)
 		}
 	}
 }
@@ -186,6 +186,6 @@ func TestKitProgressAndSkeletonShimmer(t *testing.T) {
 	setKitPrefsOverride(kitPrefsOverride{Active: true, ReduceMotion: true, HighContrast: true})
 	tt.Frame()
 	if tt.Image().Bounds().Empty() {
-		t.Fatal("期望成功渲染帧")
+		t.Fatal("Expected the frame to render successfully")
 	}
 }

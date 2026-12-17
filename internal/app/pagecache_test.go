@@ -62,9 +62,9 @@ func pageCacheHarness(t *testing.T) (*harness, *pageHits) {
 // readChapter 打开第 1 话，等三页都处理完（下一话的预取不计，只看本话）。
 func (h *harness) readChapter() {
 	h.t.Helper()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.until("页图载完", h.pagesSettled)
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	h.until("page image loaded", h.pagesSettled)
 }
 
 func (h *harness) pagesSettled() bool {
@@ -84,11 +84,13 @@ func (h *harness) pagesSettled() bool {
 func (h *harness) closeAndReopen() {
 	h.t.Helper()
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("第 1 话 · 已读") })
+	h.until("return to details", func() bool {
+		return h.a.screen == screenMain && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	})
 	h.settle()
-	h.click("第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	h.until("页图载完", h.pagesSettled)
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
+	h.until("page image loaded", h.pagesSettled)
 }
 
 func (h *harness) pageWidths() (w []float32) {
@@ -103,24 +105,24 @@ func TestPagesLoadFromDiskOnReopen(t *testing.T) {
 	h.readChapter()
 	first, widths := hits.total(), h.pageWidths()
 	if first < 3 || widths[0] == widths[1] {
-		t.Fatalf("第一次打开下了 %d 页，各页宽度 %v", first, widths)
+		t.Fatalf("First open fetched %d pages; page widths: %v", first, widths)
 	}
 	check := func(when string) {
 		t.Helper()
 		if got := hits.total(); got != first {
-			t.Fatalf("%s又向服务端要了 %d 页", when, got-first)
+			t.Fatalf("%s requested %d more pages from the server", when, got-first)
 		}
 		if got := h.pageWidths(); !slices.Equal(got, widths) || h.a.reader.pages[0].image == nil {
-			t.Fatalf("%s读本机缓存，各页宽度 %v，应为 %v", when, got, widths)
+			t.Fatalf("%s read the local cache with page widths %v, want %v", when, got, widths)
 		}
 	}
 	h.closeAndReopen()
-	check("重开同一话")
+	check("same chapter reopened")
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
 	h.relaunch()
 	h.readChapter()
-	check("下次启动")
+	check("next launch")
 }
 
 func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
@@ -128,14 +130,14 @@ func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
 	h.readChapter()
 	first := hits.total()
 	h.a.reloadChapter()
-	h.until("重新载入完", func() bool { return !h.a.reader.reloading && h.pagesSettled() })
+	h.until("reload completed", func() bool { return !h.a.reader.reloading && h.pagesSettled() })
 	if got := hits.total() - first; got < 3 {
-		t.Fatalf("重新载入本话只向服务端要了 %d 页，应至少 3 页", got)
+		t.Fatalf("Chapter reload requested only %d pages from the server, want at least 3", got)
 	}
 	after := hits.total()
 	h.closeAndReopen()
 	if got := hits.total(); got != after {
-		t.Fatalf("重新载入后重开又向服务端要了 %d 页", got-after)
+		t.Fatalf("Reopening after reload requested %d more pages from the server", got-after)
 	}
 }
 
@@ -143,15 +145,15 @@ func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
 func TestBadPageIsNotCached(t *testing.T) {
 	h, hits := pageCacheHarness(t)
 	hits.setBad(true)
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("失败提示", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderPageLoadFailed()) })
-	h.until("页图载完", h.pagesSettled)
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("failure notice", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderPageLoadFailed()) })
+	h.until("page image loaded", h.pagesSettled)
 	if got := diskcache.Usage(h.a.cacheRoot, diskcache.Pages); got != 0 {
-		t.Fatalf("解不开的内容存进了缓存：%d 字节", got)
+		t.Fatalf("Undecodable content was cached: %d bytes", got)
 	}
 	hits.setBad(false)
 	h.click(zh.ReaderRetry())
-	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil })
+	h.until("visible after retry", func() bool { return h.a.reader.pages[0].image != nil })
 }
 
 func TestBrokenCachedPageFallsBackToServer(t *testing.T) {
@@ -164,17 +166,17 @@ func TestBrokenCachedPageFallsBackToServer(t *testing.T) {
 	key := pageCacheKey(r.d.m.id, ch.id, 0)
 	version := pageCacheVersion(r.pages[0].total, ch.name)
 	if _, ok := disk.Get(key, version); !ok {
-		t.Fatal("第一页没有存到本机")
+		t.Fatal("First page was not saved locally")
 	}
 	if err := disk.Put(key, version, []byte("坏掉的缓存")); err != nil {
 		t.Fatal(err)
 	}
 	h.closeAndReopen()
 	if got := hits.total(); got != first+1 {
-		t.Fatalf("坏缓存应只让服务端多给 1 页，实际 %d", got-first)
+		t.Fatalf("Corrupt cache should fetch exactly one additional page from the server, got %d", got-first)
 	}
 	if p := h.a.reader.pages[0]; p.image == nil || p.err != nil {
-		t.Fatalf("坏缓存没有回退到服务端：%q", p.err)
+		t.Fatalf("Corrupt cache did not fall back to the server: %q", p.err)
 	}
 }
 
@@ -183,17 +185,17 @@ func TestClearPageCacheFromSettings(t *testing.T) {
 	h.readChapter()
 	first := hits.total()
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.until("return to details", func() bool { return h.a.screen == screenMain })
 	h.openSettings(zh.SettingsReading())
-	h.until("数到占用", func() bool { return !h.a.pageCache.busy && h.a.pageCache.used > 0 })
+	h.until("disk usage counted", func() bool { return !h.a.pageCache.busy && h.a.pageCache.used > 0 })
 	scrollInto(h, zh.SettingsPageCacheClear())
 	h.click(zh.SettingsPageCacheClear())
-	h.until("清完", func() bool { return !h.a.pageCache.busy && h.a.pageCache.used == 0 })
+	h.until("cleanup completed", func() bool { return !h.a.pageCache.busy && h.a.pageCache.used == 0 })
 	if got := diskcache.Usage(h.a.cacheRoot, diskcache.Pages); got != 0 {
-		t.Fatalf("清理后本机还有 %d 字节页图", got)
+		t.Fatalf("Local page images still occupy %d bytes after clearing", got)
 	}
 	if hits.total() != first {
-		t.Fatal("清理缓存时又下载了页图")
+		t.Fatal("Page images were downloaded again while clearing the cache")
 	}
 }
 
@@ -206,11 +208,11 @@ func TestStaleDownloadIsNotCached(t *testing.T) {
 	c.forget(disk, 1, 2, 3)
 	c.put(root, disk, "k", "1", []byte("旧图"), before)
 	if _, ok := c.get(disk, "k", "1"); ok {
-		t.Fatal("重新载入之前发起的下载写进了缓存")
+		t.Fatal("Download started before reload wrote to the cache")
 	}
 	c.put(root, disk, "k", "1", []byte("新图"), c.epoch.Load())
 	if _, ok := c.get(disk, "k", "1"); !ok {
-		t.Fatal("之后的下载没有写进缓存")
+		t.Fatal("Subsequent download did not write to the cache")
 	}
 }
 
@@ -228,7 +230,7 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	idle := func() {
 		for deadline := time.Now().Add(5 * time.Second); c.trimming.Load(); time.Sleep(10 * time.Millisecond) {
 			if time.Now().After(deadline) {
-				t.Fatal("清理一直没结束")
+				t.Fatal("Cache trim never completed")
 			}
 		}
 	}
@@ -240,6 +242,6 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	write(40)
 	idle()
 	if got := diskcache.Usage(root, diskcache.Pages); got > pageCacheLimit {
-		t.Fatalf("写完后页图占 %d 字节，应不超过 %d", got, pageCacheLimit)
+		t.Fatalf("Page images occupy %d bytes after writes, want no more than %d", got, pageCacheLimit)
 	}
 }

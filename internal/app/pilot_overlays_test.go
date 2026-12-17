@@ -66,18 +66,18 @@ func TestPilotOverlays(t *testing.T) {
 
 	// 1. 右键菜单：鼠标打开时不预先高亮，方向键两下到第二项并回车执行
 	if err := tt.RightClick("目标行"); err != nil {
-		t.Fatalf("右键目标行: %v", err)
+		t.Fatalf("Right-clicking the target row: %v", err)
 	}
 	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("第一项") || !tt.HasText("危险项") {
-		t.Fatalf("右键菜单未显示：%q", tt.Texts())
+		t.Fatalf("Context menu did not appear: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(150 * time.Millisecond)
 	if pickedMenu != "danger" || a.menu != nil {
-		t.Fatalf("菜单执行结果 pickedMenu=%q menu=%v", pickedMenu, a.menu)
+		t.Fatalf("Menu action result: pickedMenu=%q menu=%v", pickedMenu, a.menu)
 	}
 
 	settle := func() {
@@ -87,23 +87,23 @@ func TestPilotOverlays(t *testing.T) {
 	}
 	// 2. 变形选择菜单：点击展开、点选项并收起
 	if err := tt.Click("排序方式"); err != nil {
-		t.Fatalf("点击排序方式: %v", err)
+		t.Fatalf("Clicking Sort by: %v", err)
 	}
 	settle()
 	if !tt.HasText("按最近阅读") {
-		t.Fatalf("排序菜单未展开：%q", tt.Texts())
+		t.Fatalf("Sort menu did not open: %q", tt.Texts())
 	}
 	if err := tt.Click("按最近阅读"); err != nil {
-		t.Fatalf("点击按最近阅读: %v", err)
+		t.Fatalf("Clicking Most Recently Read: %v", err)
 	}
 	settle()
 	if pickedChoice != "recent" {
-		t.Fatalf("排序选择结果=%q", pickedChoice)
+		t.Fatalf("Selected sort option: %q", pickedChoice)
 	}
 
 	// 3. 长菜单带搜索框：输入过滤后回车选中
 	if err := tt.Click("长列表"); err != nil {
-		t.Fatalf("点击长列表: %v (sort open=%v closed=%v)", err, a.menus["sort"].open, a.menus["sort"].motion.closed())
+		t.Fatalf("Clicking the long list: %v (sort open=%v closed=%v)", err, a.menus["sort"].open, a.menus["sort"].motion.closed())
 	}
 	settle()
 	typeKeys(tt, "12")
@@ -111,7 +111,7 @@ func TestPilotOverlays(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	settle()
 	if pickedChoice != "第12话" {
-		t.Fatalf("长菜单搜索选中=%q", pickedChoice)
+		t.Fatalf("Selection from searching the long menu: %q", pickedChoice)
 	}
 
 	// 4. Toast：普通提示与失败提示（带关闭钮）
@@ -122,18 +122,18 @@ func TestPilotOverlays(t *testing.T) {
 	tt.Advance(180 * time.Millisecond)
 	// 图标单独出现时，尚未展开的关闭按钮不能截获点击。
 	if err := tt.Click(m.LibraryCloseNotice()); err == nil {
-		t.Fatal("仅显示图标时关闭按钮已能点击")
+		t.Fatal("Close button could already be clicked while only the icon was visible")
 	}
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText("保存成功") || !tt.HasText("网络断开") {
-		t.Fatalf("提示条未显示：%q", tt.Texts())
+		t.Fatalf("Notice did not appear: %q", tt.Texts())
 	}
 	if err := tt.Click(m.LibraryCloseNotice()); err != nil {
-		t.Fatalf("关闭失败提示: %v", err)
+		t.Fatalf("Dismissing the failure notice: %v", err)
 	}
 	tt.Advance(300 * time.Millisecond)
 	if tt.HasText("网络断开") {
-		t.Fatal("关闭后失败提示仍在")
+		t.Fatal("Failure notice remained after dismissal")
 	}
 
 	// 5. 关闭确认对话框：切到退出并确认
@@ -141,18 +141,18 @@ func TestPilotOverlays(t *testing.T) {
 	touch()
 	tt.Advance(300 * time.Millisecond)
 	if !tt.HasText(m.CloseWindowPrompt()) {
-		t.Fatalf("关闭确认框未显示：%q", tt.Texts())
+		t.Fatalf("Exit confirmation dialog did not appear: %q", tt.Texts())
 	}
 	if err := tt.Click(m.CloseQuitSukimi()); err != nil {
-		t.Fatalf("选择退出: %v", err)
+		t.Fatalf("Selecting Quit: %v", err)
 	}
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click(m.AppTrayQuit()); err != nil {
-		t.Fatalf("点击退出按钮: %v", err)
+		t.Fatalf("Clicking the Quit button: %v", err)
 	}
 	tt.Advance(200 * time.Millisecond)
 	if quitCalled != 1 || a.cfg.OnClose != "quit" || a.closeAsk != nil {
-		t.Fatalf("关闭确认结果 quit=%d onClose=%q ask=%v", quitCalled, a.cfg.OnClose, a.closeAsk)
+		t.Fatalf("Exit confirmation result: quit=%d onClose=%q ask=%v", quitCalled, a.cfg.OnClose, a.closeAsk)
 	}
 
 	pilotReports(t, tt)

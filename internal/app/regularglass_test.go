@@ -15,7 +15,7 @@ func TestRegularGlassSwitch(t *testing.T) {
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabLook())
 	choose := func(from, to string) {
 		t.Helper()
@@ -23,11 +23,11 @@ func TestRegularGlassSwitch(t *testing.T) {
 		pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), from), to)
 	}
 	if glassStyleNow != glassRegular || !h.tt.HasText(zh.SettingsGlassReflect()) {
-		t.Fatal("默认应为新版液态玻璃并显示环境反射")
+		t.Fatal("The default should be the new liquid glass with environment reflections visible")
 	}
 	h.clickSettingControl(zh.SettingsGlassReflect())
 	if glassEnvReflectNow || savedConfig(h).glassReflect() {
-		t.Fatal("环境反射未关闭或未保存")
+		t.Fatal("Environment reflections were not disabled or the setting did not persist")
 	}
 	for _, tc := range []struct {
 		from, to string
@@ -40,12 +40,12 @@ func TestRegularGlassSwitch(t *testing.T) {
 		choose(tc.from, tc.to)
 		cfg := savedConfig(h)
 		if glassStyleNow != tc.want || cfg.glassStyle() != tc.want || cfg.GlassStyle != glassStyles[tc.want].value || h.tt.HasText(zh.SettingsGlassReflect()) != (tc.want == glassRegular) {
-			t.Fatalf("选择 %s 后材质 %v，保存值 %q，环境反射可见 %v", tc.to, glassStyleNow, cfg.GlassStyle, h.tt.HasText(zh.SettingsGlassReflect()))
+			t.Fatalf("After selecting %s: material %v, saved value %q, environment reflections visible=%v", tc.to, glassStyleNow, cfg.GlassStyle, h.tt.HasText(zh.SettingsGlassReflect()))
 		}
 		applyGlassConfig(&config{})
 		applyGlassConfig(cfg)
 		if glassStyleNow != tc.want || glassEnvReflectNow {
-			t.Fatalf("重载 %s 后材质或环境反射不符", tc.to)
+			t.Fatalf("After reloading %s, the material or environment reflection state did not match", tc.to)
 		}
 	}
 }
@@ -62,7 +62,7 @@ func TestRegularGlassResponse(t *testing.T) {
 			want = 185
 		}
 		if d := int(got.R) - want; d < -2 || d > 2 {
-			t.Fatalf("深色背景 %d，主体 %v，期望 %d", v, got, want)
+			t.Fatalf("Dark background %d, body %v, expected %d", v, got, want)
 		}
 	}
 	panel := ui.Rect{X: 20, Y: 20, W: 200, H: 200}
@@ -75,7 +75,7 @@ func TestRegularGlassResponse(t *testing.T) {
 	setGlassEnvReflect(true)
 	on := pixelAt(renderGlass(true, back, liquid{role: glassAmbient}, panel), 212, 120)
 	if d := int(on.R) - int(off.R); d < 3 || d > 15 {
-		t.Fatalf("侧栏右侧环境光响应 %v → %v", off, on)
+		t.Fatalf("Unexpected ambient light response on the right side of the sidebar: %v -> %v", off, on)
 	}
 }
 
@@ -97,7 +97,7 @@ func TestRegularGlassTextFollowsBackground(t *testing.T) {
 	bright, _ := ink(232)
 	_, again := ink(32)
 	if dark <= 182 || bright >= 90 || again != dark {
-		t.Fatalf("前景亮度未随背景反向变化：浅 %d，深 %d，再浅 %d", dark, bright, again)
+		t.Fatalf("Foreground luminance did not invert in response to the background: light %d, dark %d, light again %d", dark, bright, again)
 	}
 }
 
@@ -139,12 +139,12 @@ func TestRegularGlassInkFollowsBackdropPolarity(t *testing.T) {
 						switch want {
 						case "light":
 							if hi < 180 {
-								t.Fatalf("深色背景上的 %s 未转成浅色：最亮 %d", tc.name, hi)
+								t.Fatalf("%s did not turn light on the dark background: brightest pixel %d", tc.name, hi)
 							}
 						case "dark":
 							lo, _ := inkRange(tt.Image(), bg.Peek())
 							if lo > 90 {
-								t.Fatalf("浅色背景上的 %s 未转成深色：最暗 %d", tc.name, lo)
+								t.Fatalf("%s did not turn dark on the light background: darkest pixel %d", tc.name, lo)
 							}
 						}
 					}
@@ -194,12 +194,12 @@ func checkRegularButtonRim(t *testing.T, dark bool, bg uint8) {
 		im := renderGlass(dark, flatBack(style.RGB(bg, bg, bg)), liquid{}, ui.Rect{X: 20, Y: 20, W: float32(width), H: 36})
 		value := func(p image.Point) int { return int(pixelAt(im, p.X, p.Y).R) }
 		if !dark && value(center)-int(bg) < 7 {
-			t.Errorf("宽 %d，浅色按钮主体 %d 与背景 %d 太接近", width, value(center), bg)
+			t.Errorf("Width %d: light button body %d is too close to background %d", width, value(center), bg)
 		}
 		// 均匀底色下，圆钮和胶囊都不应在纵轴两端形成独立亮斑。
 		for _, p := range []image.Point{top, bottom} {
 			if value(p)-value(center) > 6 || value(p)-value(side) > 3 {
-				t.Errorf("宽 %d，边缘 %v 亮度 %d，侧面 %d，中心 %d", width, p, value(p), value(side), value(center))
+				t.Errorf("Width %d, edge %v: luminance %d, side %d, center %d", width, p, value(p), value(side), value(center))
 			}
 		}
 	}
@@ -216,13 +216,13 @@ func TestRegularGlassSidebarBase(t *testing.T) {
 	}
 	base := sample(glassAmbient, 24)
 	if base < 37 || base > 42 {
-		t.Errorf("暗底侧栏亮度 %d，应与页面和浮层分别拉开层次", base)
+		t.Errorf("Sidebar luminance %d on dark background should separate it from both the page and the overlay", base)
 	}
 	if other := sample(glassAuto, 24); other-base < 10 {
-		t.Errorf("侧栏 %d 与普通面板 %d 过于接近", base, other)
+		t.Errorf("Sidebar luminance %d is too close to regular panel luminance %d", base, other)
 	}
 	if sample(glassAmbient, 160) != sample(glassAuto, 160) {
-		t.Error("亮背景下侧栏不应额外压暗")
+		t.Error("The sidebar should not darken the light backdrop")
 	}
 }
 
@@ -249,7 +249,7 @@ func TestRegularInkSwitchInThemeScope(t *testing.T) {
 	}
 	a, b, c := minInk(glassFrost), minInk(glassRegular), minInk(glassFrost)
 	if a < 180 || b > 65 || c != a {
-		t.Fatalf("亮页上切换 Regular 前后最暗像素 %d → %d → %d", a, b, c)
+		t.Fatalf("Darkest pixel on a light page when toggling Regular: %d -> %d -> %d", a, b, c)
 	}
 }
 
@@ -271,16 +271,16 @@ func TestRegularGlassRolesAndPanelHandoff(t *testing.T) {
 		}
 		clear, panel := pixel(liquid{role: glassClear}), pixel(liquid{role: glassPanel})
 		if dark && (panel > 85 || clear < 170) || !dark && (panel < 175 || clear > 115) {
-			t.Errorf("深色=%v 同尺寸控件 %d 和菜单 %d 未正确分层", dark, clear, panel)
+			t.Errorf("dark=%v same-size control %d and menu %d do not have distinct material levels", dark, clear, panel)
 		}
 		m := morphSurface{Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: 24, role: glassPanel, StyleMix: 1, Alpha: 1}
 		if end := pixel(m); end != panel {
-			t.Errorf("深色=%v 形变终点 %d 静态 %d", dark, end, panel)
+			t.Errorf("dark=%v morph endpoint %d differs from static panel %d", dark, end, panel)
 		}
 		m.Drop = ui.Rect{X: 80, Y: 25, W: 36, H: 36}
 		m.DropR = 18
 		if end := pixel(m); end != panel {
-			t.Errorf("深色=%v 吸收水滴后 %d 静态 %d", dark, end, panel)
+			t.Errorf("dark=%v after absorbing the droplet %d differs from static panel %d", dark, end, panel)
 		}
 	}
 }
@@ -304,7 +304,7 @@ func TestRegularInkIgnoresThinLine(t *testing.T) {
 			lo, hi = min(lo, im.Pix[j]), max(hi, im.Pix[j])
 		}
 		if lo > 40 || hi > 200 {
-			t.Fatalf("背景细线位于 %d 时文字发生反色，亮度 %d..%d", i, lo, hi)
+			t.Fatalf("Ink polarity flipped with a thin backdrop line at %d: luminance %d..%d", i, lo, hi)
 		}
 	}
 }
@@ -316,14 +316,14 @@ func TestRegularGlassNearWhiteOutline(t *testing.T) {
 	im := renderGlass(false, flatBack(style.RGB(250, 250, 250)), liquid{interactive: true, role: glassClear}, ui.Rect{X: 20, Y: 20, W: 100, H: 36})
 	center, rim := int(pixelAt(im, 70, 38).R), int(pixelAt(im, 70, 20).R)
 	if center-rim < 12 || rim < 210 {
-		t.Errorf("近白卡片上按钮中心 %d，轮廓 %d", center, rim)
+		t.Errorf("Button on a near-white card: center %d, outline %d", center, rim)
 	}
 }
 
 func TestSidebarHoverTranslucent(t *testing.T) {
 	for theme, nav := range navThemes {
 		if a := nav.SurfaceHover.A; a <= 0 || a >= navSelected(theme).A {
-			t.Errorf("深色=%v，悬停底色应比选中底色更透明，得到 %v", theme.Dark, nav.SurfaceHover)
+			t.Errorf("dark=%v hover fill should be more transparent than selected fill; got %v", theme.Dark, nav.SurfaceHover)
 		}
 	}
 }
@@ -357,7 +357,7 @@ func TestRegularGlassMaskedControls(t *testing.T) {
 		idle, moving := render(false), render(true)
 		for i, name := range []string{"分段", "按钮"} {
 			if d := moving[i] - idle[i]; moving[i] <= int(bg) || d < -20 || d > 20 {
-				t.Errorf("深色=%v，%s 底色 %d，静止 %d，遮罩内 %d", dark, name, bg, idle[i], moving[i])
+				t.Errorf("dark=%v %s background %d, resting %d, masked %d", dark, name, bg, idle[i], moving[i])
 			}
 		}
 	}
@@ -368,20 +368,20 @@ func TestRegularPadForAlignment(t *testing.T) {
 		padL, padR, padY := regularPadFor(sigma, 0)
 		if sigma <= 0 {
 			if padL != 20 || padR != 20 || padY != 20 {
-				t.Errorf("sigma=%v 应返回 20 DIP，实际 (%v, %v, %v)", sigma, padL, padR, padY)
+				t.Errorf("sigma=%v: expected 20 DIP, got (%v, %v, %v)", sigma, padL, padR, padY)
 			}
 			continue
 		}
 		if int(padL)%8 != 0 || int(padY)%8 != 0 || int(padR)%4 != 0 {
-			t.Errorf("sigma=%v 边距未对齐 8/4 DIP：(%v, %v, %v)", sigma, padL, padR, padY)
+			t.Errorf("sigma=%v: padding not aligned to 8/4 DIP: (%v, %v, %v)", sigma, padL, padR, padY)
 		}
 		r := float32(math.Sqrt(max(0, 90.25-float64(sigma*sigma))))
 		if sigma <= 2.5 {
 			if padL < r*2.033+1 || padY < r*1.738+1 {
-				t.Errorf("sigma=%v 边距不足以覆盖 wideApprox：(%v, %v) < r=%v", sigma, padL, padY, r)
+				t.Errorf("sigma=%v: padding too small for wideApprox: (%v, %v) < r=%v", sigma, padL, padY, r)
 			}
 		} else if padR < r*1.46+2 {
-			t.Errorf("sigma=%v 右边距不足以覆盖 broad：%v < r=%v", sigma, padR, r)
+			t.Errorf("sigma=%v: right padding too small for broad: %v < r=%v", sigma, padR, r)
 		}
 	}
 }
@@ -418,11 +418,11 @@ func TestRegularEdgeDeltaRecurrence(t *testing.T) {
 		edge := at(image.Pt(210, 112))
 		mid := at(image.Pt(120, 112))
 		if edge <= mid+3 {
-			t.Errorf("scale=%.2f 右侧边缘溢光不足：edge=%d mid=%d", scale, edge, mid)
+			t.Errorf("scale=%.2f insufficient light bleed at the right edge: edge=%d mid=%d", scale, edge, mid)
 		}
 		for _, y := range []int{87, 88, 89, 111, 113} {
 			if d := at(image.Pt(210, y)) - edge; d < -3 || d > 3 {
-				t.Errorf("scale=%.2f y=%d 跨越 24 DIP 边界出现跳变：%d vs %d", scale, y, at(image.Pt(210, y)), edge)
+				t.Errorf("scale=%.2f y=%d abrupt change at the 24 DIP boundary: %d vs %d", scale, y, at(image.Pt(210, y)), edge)
 			}
 		}
 	}
@@ -465,11 +465,11 @@ func TestRegularDetachedClipped(t *testing.T) {
 		for _, pt := range pts {
 			if pt.Y < 60 {
 				if at(got, pt) != at(wantBtn, pt) {
-					t.Errorf("scale=%.2f 分离按钮 %v 不一致：got=%v want=%v", scale, pt, at(got, pt), at(wantBtn, pt))
+					t.Errorf("scale=%.2f detached button mismatch at %v: got=%v want=%v", scale, pt, at(got, pt), at(wantBtn, pt))
 				}
 			} else if pt.Y >= 80 {
 				if at(got, pt) != at(wantPanel, pt) {
-					t.Errorf("scale=%.2f 分离面板 %v 不一致：got=%v want=%v", scale, pt, at(got, pt), at(wantPanel, pt))
+					t.Errorf("scale=%.2f detached panel mismatch at %v: got=%v want=%v", scale, pt, at(got, pt), at(wantPanel, pt))
 				}
 			}
 		}
@@ -480,23 +480,23 @@ func TestRegularDetachedBelowPanel(t *testing.T) {
 	a := ui.Rect{X: 20, Y: 24, W: 200, H: 184}
 	overlap := ui.Rect{X: 100, Y: 198, W: 36, H: 36}
 	if regularDetached(a, overlap, 36) {
-		t.Error("重叠在面板下边缘的触发器不应判定为分离（merge=36）")
+		t.Error("A trigger overlapping the panel's bottom edge should not be detached (merge=36)")
 	}
 	if regularDetached(a, overlap, 0) {
-		t.Error("重叠在面板下边缘的触发器不应判定为分离（merge=0）")
+		t.Error("A trigger overlapping the panel's bottom edge should not be detached (merge=0)")
 	}
 
 	beyond := ui.Rect{X: 100, Y: 244, W: 36, H: 36}
 	if !regularDetached(a, beyond, 36) {
-		t.Error("超出 merge 距离的下方触发器应判定为分离")
+		t.Error("A trigger below the panel and beyond the merge distance should be detached")
 	}
 
 	touching := ui.Rect{X: 100, Y: 208, W: 36, H: 36}
 	if regularDetached(a, touching, 36) {
-		t.Error("紧贴面板下边缘的触发器在 merge=36 时不应判定为分离")
+		t.Error("A trigger flush with the panel's bottom edge should not be detached at merge=36")
 	}
 	if !regularDetached(a, touching, 0) {
-		t.Error("紧贴面板下边缘的触发器在 merge=0 时应判定为分离")
+		t.Error("A trigger flush with the panel's bottom edge should be detached at merge=0")
 	}
 }
 
@@ -541,7 +541,7 @@ func TestRegularGlassZeroAlloc(t *testing.T) {
 	tt.Frame()
 
 	if inkAllocs > 0 || glassAllocs > 0 || tabsAllocs > 0 {
-		t.Errorf("Regular 渲染路径应为零分配：ink=%.1f glass=%.1f tabs=%.1f", inkAllocs, glassAllocs, tabsAllocs)
+		t.Errorf("Regular rendering should make no allocations: ink=%.1f glass=%.1f tabs=%.1f", inkAllocs, glassAllocs, tabsAllocs)
 	}
 }
 
@@ -602,7 +602,7 @@ func TestRegularGlassHardEdge(t *testing.T) {
 				dx, dy = 0, 1
 			}
 			if int(pixelAt(img, 120, 100).R)-int(pixelAt(img, 120-dx, 100-dy).R) < 80 {
-				t.Errorf("水平=%v 深色=%v 原图硬边消失", horizontal, dark)
+				t.Errorf("horizontal=%v dark=%v the original hard edge disappeared", horizontal, dark)
 			}
 			// 沿硬边取均值，排除原图明暗交界，只检查扩散侧的斜率变化。
 			n := 20
@@ -626,7 +626,7 @@ func TestRegularGlassHardEdge(t *testing.T) {
 				jump = max(jump, math.Abs(profile[i]-2*profile[i-1]+profile[i-2]))
 			}
 			if jump > 2 || math.Abs(profile[0]-profile[n-1]) < 12 {
-				t.Errorf("水平=%v 深色=%v 斜率最大变化 %.2f，亮度 %v", horizontal, dark, jump, profile)
+				t.Errorf("horizontal=%v dark=%v max slope change %.2f, luminance %v", horizontal, dark, jump, profile)
 			}
 		}
 	}

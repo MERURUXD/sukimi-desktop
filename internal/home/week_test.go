@@ -38,11 +38,11 @@ func TestDayIndex(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := DayIndex(c.at, c.now); got != c.want {
-			t.Errorf("%s：DayIndex = %d，想要 %d", c.name, got, c.want)
+			t.Errorf("%s: DayIndex = %d, want %d", c.name, got, c.want)
 		}
 	}
 	if got, want := WeekStart(time.Date(2026, 3, 10, 8, 0, 0, 0, ny)), at(ny, 2026, 3, 4, 0, 0); got != want {
-		t.Errorf("跨夏令时的这一周起点 %v，想要 %v", time.Unix(got, 0).In(ny), time.Unix(want, 0).In(ny))
+		t.Errorf("Start of the week across daylight saving time = %v, want %v", time.Unix(got, 0).In(ny), time.Unix(want, 0).In(ny))
 	}
 }
 
@@ -57,7 +57,7 @@ func TestDays(t *testing.T) {
 		t.Errorf("Days = %v", got)
 	}
 	if got := Days(time.Date(2026, 3, 2, 1, 0, 0, 0, time.Local)); got[2].Date.Format("1/2") != "2/28" || got[6].Date.Format("1/2") != "2/24" {
-		t.Errorf("跨月 %v", got)
+		t.Errorf("Unexpected days across a month boundary: %v", got)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestProgress(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := Progress(c.c); got != c.want {
-			t.Errorf("Progress(%+v) = %d，想要 %d", c.c, got, c.want)
+			t.Errorf("Progress(%+v) = %d, want %d", c.c, got, c.want)
 		}
 	}
 }
@@ -145,46 +145,46 @@ func TestWeekLanes(t *testing.T) {
 	favorite := func(id int) bool { return id == 1 }
 	lanes := Week(ups, favorite, nil, now)
 	if len(lanes) != 2 || lanes[0].ID != LaneFavorite || lanes[1].ID != LaneUpdates {
-		t.Fatalf("没有阅读记录时不该有最近阅读那行：%+v", lanes)
+		t.Fatalf("The Recently Read lane should be absent without reading records: %+v", lanes)
 	}
 	fav, rest := lanes[0], lanes[1]
 	if e := fav.Days[0]; len(e) != 1 || e[0] != (Entry{Manga: 1, Chapter: "第 6 话", Chapters: 2, Unread: 1, Favorite: true}) {
-		t.Errorf("特别关心今天 %+v", e)
+		t.Errorf("Unexpected favorites for today: %+v", e)
 	}
 	if got := []int{rest.Days[0][0].Manga, rest.Days[0][1].Manga}; !reflect.DeepEqual(got, []int{3, 2}) {
-		t.Errorf("没读完的该排在读完的前面：%v", got)
+		t.Errorf("Unfinished entries should precede finished entries: %v", got)
 	}
 	if fav.ChaptersTotal() != 2 || rest.ChaptersTotal() != 3 || rest.CellCount(0) != 2 {
-		t.Errorf("总数 %d %d，格子 %d", fav.ChaptersTotal(), rest.ChaptersTotal(), rest.CellCount(0))
+		t.Errorf("Unexpected totals %d %d or slot count %d", fav.ChaptersTotal(), rest.ChaptersTotal(), rest.CellCount(0))
 	}
 	open, done := rest.Split(0)
 	if len(open) != 1 || len(done) != 1 || SummarizeUpdates(rest.Days[0]) != (UpdatesSummary{Works: 2, Chapters: 2, Unfinished: 1}) {
-		t.Errorf("分段 %v / %v，托盘 %+v", open, done, SummarizeUpdates(rest.Days[0]))
+		t.Errorf("Unexpected segments %v / %v or tray %+v", open, done, SummarizeUpdates(rest.Days[0]))
 	}
 	if got := SummarizeUpdates(Week([]Update{{2, "第 3 话", at(0, 11), true, 0}}, favorite, nil, now)[0].Days[0]); got != (UpdatesSummary{Works: 1, Chapters: 1}) {
-		t.Errorf("都读完了：%+v", got)
+		t.Errorf("Unexpected state when all entries are read: %+v", got)
 	}
 
 	reads := []WeekRead{{5, "第 2 话", at(1, 9), 40}, {5, "第 1 话", at(1, 8), 100}, {6, "第 4 话", at(3, 9), 100}, {5, "第 3 话", at(3, 7), 10}}
 	all := Week(ups, favorite, reads, now)
 	rd := all[2]
 	if rd.ID != LaneRecent || rd.Mangas() != 2 || rd.CellCount(1) != 1 || rd.CellCount(3) != 2 {
-		t.Errorf("最近阅读 %d %d %d", rd.Mangas(), rd.CellCount(1), rd.CellCount(3))
+		t.Errorf("Unexpected recently read counts: %d %d %d", rd.Mangas(), rd.CellCount(1), rd.CellCount(3))
 	}
 	if e := rd.Days[1]; len(e) != 1 || e[0].Chapter != "第 2 话" || e[0].Pct != 40 {
-		t.Errorf("一天里一部只留最近读的那话：%+v", e)
+		t.Errorf("Each title should keep only its latest-read chapter per day: %+v", e)
 	}
 	if e := rd.Days[3]; len(e) != 2 || e[0].Manga != 5 || e[1].Manga != 6 {
-		t.Errorf("最近阅读应把进行中排在已读完前面：%+v", e)
+		t.Errorf("Recently Read should list in-progress titles before completed titles: %+v", e)
 	}
 	if got := SummarizeWeek(all, false); got != (WeekSummary{Chapters: 5, Reads: 2}) {
 		t.Errorf("SummarizeWeek = %+v", got)
 	}
 	if got := SummarizeWeek(all[2:], true); got != (WeekSummary{Reads: 2, Partial: true}) {
-		t.Errorf("只有阅读、不全：%+v", got)
+		t.Errorf("Unexpected result with only partial reading data: %+v", got)
 	}
 	if got := Week(nil, favorite, nil, now); len(got) != 0 {
-		t.Errorf("整周都没有：%+v", got)
+		t.Errorf("Unexpected result for a week without activity: %+v", got)
 	}
 }
 
@@ -195,7 +195,7 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		counts[2] = WeekDayCounts{Total: 0}
 		step, slots := WeekSlots(counts, 10)
 		if step != 1 {
-			t.Fatalf("step = %d，想要 1", step)
+			t.Fatalf("step = %d, want 1", step)
 		}
 		want0 := []WeekCat{
 			WeekCatRecent, WeekCatRecent,
@@ -203,11 +203,11 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 			WeekCatFavorite, WeekCatNone,
 		}
 		if !slices.Equal(slots[0], want0) {
-			t.Errorf("第 0 天格子 = %v，想要 %v", slots[0], want0)
+			t.Errorf("Day 0 slots = %v, want %v", slots[0], want0)
 		}
 		for _, s := range slots[2] {
 			if s != WeekCatNone {
-				t.Fatalf("空天不该亮格：%v", slots[2])
+				t.Fatalf("An empty day should have no lit slots: %v", slots[2])
 			}
 		}
 	})
@@ -218,7 +218,7 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		counts[1] = WeekDayCounts{Favorite: 1, Updates: 14, Recent: 3, Total: 18}
 		step, slots := WeekSlots(counts, 10)
 		if step != 2 {
-			t.Fatalf("step = %d，想要 2", step)
+			t.Fatalf("step = %d, want 2", step)
 		}
 		countOf := func(day int, cat WeekCat) int {
 			n := 0
@@ -230,10 +230,10 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 			return n
 		}
 		if fav, upd, rec := countOf(0, WeekCatFavorite), countOf(0, WeekCatUpdates), countOf(0, WeekCatRecent); fav < 1 || rec < 1 || fav+upd+rec != 5 {
-			t.Errorf("第 0 天分格异常：fav=%d upd=%d rec=%d", fav, upd, rec)
+			t.Errorf("Incorrect slot allocation for day 0: fav=%d upd=%d rec=%d", fav, upd, rec)
 		}
 		if fav, upd, rec := countOf(1, WeekCatFavorite), countOf(1, WeekCatUpdates), countOf(1, WeekCatRecent); fav != 1 || rec < 1 || fav+upd+rec != 9 {
-			t.Errorf("第 1 天分格异常：fav=%d upd=%d rec=%d", fav, upd, rec)
+			t.Errorf("Incorrect slot allocation for day 1: fav=%d upd=%d rec=%d", fav, upd, rec)
 		}
 	})
 
@@ -249,14 +249,14 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		}
 		all := WeekDayEntries(lanes, 0, "")
 		if len(all) != 3 || all[0].Kind != LaneFavorite || all[1].Kind != LaneRecent || all[2].Kind != LaneUpdates {
-			t.Errorf("全部过滤顺序不对（未读/进行中应优先于已读更新）：%+v", all)
+			t.Errorf("All filter order is wrong: unread or in-progress entries should precede read updates: %+v", all)
 		}
 		if !all[0].Favorite || all[1].Favorite || all[2].Favorite {
-			t.Errorf("特别关心标记不对：%+v", all)
+			t.Errorf("Unexpected favorite mark: %+v", all)
 		}
 		onlyFav := WeekDayEntries(lanes, 0, LaneFavorite)
 		if len(onlyFav) != 1 || onlyFav[0].Manga != 1 {
-			t.Errorf("仅特别关心不对：%+v", onlyFav)
+			t.Errorf("Unexpected Favorites-only result: %+v", onlyFav)
 		}
 	})
 
@@ -287,7 +287,7 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		// 2(特更未读) -> 8(特阅进行) -> 4(普更未读) -> 6(普阅进行) -> 1(特更已读) -> 7(特阅已读) -> 3(普更已读) -> 5(普阅已读)
 		want := []int{2, 8, 4, 6, 1, 7, 3, 5}
 		if !slices.Equal(got, want) {
-			t.Fatalf("全部视图优先级不对：got=%v want=%v entries=%+v", got, want, all)
+			t.Fatalf("Unexpected All view priority: got=%v want=%v entries=%+v", got, want, all)
 		}
 
 		onlyRead := WeekDayEntries(lanes, 0, LaneRecent)
@@ -297,10 +297,10 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 		}
 		wantRead := []int{8, 6, 7, 5}
 		if !slices.Equal(gotRead, wantRead) {
-			t.Fatalf("最近阅读筛选顺序不对：got=%v want=%v", gotRead, onlyRead)
+			t.Fatalf("Unexpected Recently Read sort order: got=%v want=%v", gotRead, onlyRead)
 		}
 		if !onlyRead[0].Favorite || onlyRead[1].Favorite || !onlyRead[2].Favorite || onlyRead[3].Favorite {
-			t.Errorf("最近阅读特别关心标记不对：%+v", onlyRead)
+			t.Errorf("Unexpected favorite mark under Recently Read: %+v", onlyRead)
 		}
 	})
 }
@@ -316,13 +316,13 @@ func TestWeekByWorkKeepsLatestEditionAndCountsOnce(t *testing.T) {
 	rep := func(int) int { return 10 }
 	lanes := WeekByWork(updates, func(int) bool { return true }, nil, now, rep)
 	if len(lanes) != 1 || len(lanes[0].Days[0]) != 1 || lanes[0].Mangas() != 1 {
-		t.Fatalf("作品跨来源重复计数：%+v", lanes)
+		t.Fatalf("A work was counted more than once across sources: %+v", lanes)
 	}
 	today := lanes[0].Days[0][0]
 	if today.Manga != 11 || today.Chapters != 2 || today.Chapter != updates[1].Chapter {
-		t.Fatalf("没有保留最近更新的实际来源：%+v", today)
+		t.Fatalf("The most recently updated edition's actual source was lost: %+v", today)
 	}
 	if top := MonthByWork(updates, now, rep).Top(10); len(top) != 1 || top[0].Chapters != 3 {
-		t.Fatalf("月历作品重复计数：%+v", top)
+		t.Fatalf("The calendar counted a work more than once: %+v", top)
 	}
 }

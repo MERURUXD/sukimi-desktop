@@ -14,7 +14,7 @@ func TestMacArches(t *testing.T) {
 		"darwin/arm64, darwin/universal": {"arm64", "x86_64"},
 	} {
 		if got := macArches(in); !slices.Equal(got, want) {
-			t.Errorf("%s：%q，应为 %q", in, got, want)
+			t.Errorf("%s: got %q, want %q", in, got, want)
 		}
 	}
 }
@@ -24,13 +24,13 @@ func TestPickIdentity(t *testing.T) {
   2) 2222222222222222222222222222222222222222 "Developer ID Application: 虚构 (BBBBBBBBBB)"
      2 valid identities found`
 	if got := pickIdentity(list); got != "2222222222222222222222222222222222222222" {
-		t.Errorf("应先挑 Developer ID，得到 %q", got)
+		t.Errorf("Expected Developer ID to be preferred; got %q", got)
 	}
 	if got := pickIdentity(list[:strings.Index(list, "\n")]); got != "1111111111111111111111111111111111111111" {
-		t.Errorf("只有 Apple Development 时得到 %q", got)
+		t.Errorf("Selection with only Apple Development available: %q", got)
 	}
 	if got := pickIdentity("     0 valid identities found"); got != "" {
-		t.Errorf("没有证书时得到 %q", got)
+		t.Errorf("Selection with no certificate available: %q", got)
 	}
 }
 
@@ -40,6 +40,6 @@ func TestFlagArg(t *testing.T) {
 		t.Errorf("platform %q %v", v, ok)
 	}
 	if v, ok := flagArg(args, "sign"); !ok || v != "abc" {
-		t.Errorf("sign %q %v（-- 之后的不算）", v, ok)
+		t.Errorf("sign %q %v; arguments after -- should not count", v, ok)
 	}
 }

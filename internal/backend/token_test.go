@@ -13,30 +13,30 @@ import (
 func TestFileTokens(t *testing.T) {
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "sub", "refresh-token")}
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
-		t.Fatalf("没有文件时返回 %v", err)
+		t.Fatalf("Unexpected result without a token file: %v", err)
 	}
 	// 虚构的令牌，长度接近真服务端的 JWT
 	token := "eyJhbGciOiJIUzI1NiJ9." + string(bytes.Repeat([]byte("x"), 600)) + ".sig"
 	if err := f.Save(token); errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("本系统没有令牌加密（只做 Windows 与 macOS）")
+		t.Skip("Token encryption is implemented only on Windows and macOS")
 	} else if err != nil {
 		t.Fatal(err)
 	}
 	sealed, _ := os.ReadFile(f.Path)
 	if bytes.Contains(sealed, []byte("eyJhbGciOiJIUzI1NiJ9")) {
-		t.Error("文件里是明文令牌")
+		t.Error("The file contains a plaintext token")
 	}
 	if got, err := f.Load(); err != nil || got != token {
-		t.Errorf("读回 %d 字节，%v", len(got), err)
+		t.Errorf("Token read returned %d bytes, %v", len(got), err)
 	}
 	if err := f.Clear(); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Clear(); err != nil {
-		t.Errorf("重复删除：%v", err)
+		t.Errorf("Repeated deletion returned an error: %v", err)
 	}
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
-		t.Errorf("删除后返回 %v", err)
+		t.Errorf("Unexpected result after deletion: %v", err)
 	}
 }
 
@@ -44,7 +44,7 @@ func TestFileTokensCorruptMeansSignedOut(t *testing.T) {
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "refresh-token")}
 	os.WriteFile(f.Path, []byte("不是加密过的内容"), 0o600)
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
-		t.Errorf("文件损坏时返回 %v，应当作没登录", err)
+		t.Errorf("A corrupt token file returned %v; it should be treated as signed out", err)
 	}
 }
 
@@ -53,17 +53,17 @@ func TestKeyringSlots(t *testing.T) {
 	ring := FileKeyring{Dir: t.TempDir()}
 	a := Instance{Kind: Shiki, ID: "inst-a"}
 	if ring.Path("http://a", a) != ring.Path("http://a", a) {
-		t.Fatal("同一槽的路径不稳定")
+		t.Fatal("The path was not stable for the same slot")
 	}
 	for _, other := range []string{ring.Path("http://a", Instance{Kind: Shiki, ID: "inst-b"}), ring.Path("http://b", a)} {
 		if other == ring.Path("http://a", a) {
-			t.Fatal("不同的服务端落在同一槽")
+			t.Fatal("Different servers mapped to the same slot")
 		}
 	}
 	mem := &MemoryKeyring{}
 	mem.For("http://a", a).Save("t")
 	if _, err := mem.For("http://b", a).Load(); err == nil {
-		t.Fatal("别的地址取到了令牌")
+		t.Fatal("A different address retrieved the token")
 	}
 }
 
@@ -83,15 +83,15 @@ func TestTokenFileWritesDoNotInterleave(t *testing.T) {
 		}
 		wg.Wait()
 		if err := errors.Join(errs...); err != nil {
-			t.Fatalf("同时保存有失败的：%v", err)
+			t.Fatalf("A concurrent save failed: %v", err)
 		}
 		got, err := os.ReadFile(path)
 		if err != nil || !slices.ContainsFunc(payloads, func(p []byte) bool { return bytes.Equal(p, got) }) {
-			t.Fatalf("文件不是任何一次写的完整内容：%d 字节，%v", len(got), err)
+			t.Fatalf("The file did not contain the complete contents from any single write: %d bytes, %v", len(got), err)
 		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.tmp")); len(left) != 0 {
-		t.Fatalf("留下了临时文件：%v", left)
+		t.Fatalf("A temporary file was left behind: %v", left)
 	}
 }
 
@@ -107,21 +107,21 @@ func TestOnlyNewestSlotHandleWritesToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := old.Clear(); err != nil {
-		t.Fatalf("旧会话删令牌报错：%v", err)
+		t.Fatalf("Deleting the token from the old session returned an error: %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("旧会话的续期被拒，删掉了新会话的令牌：%v", err)
+		t.Fatalf("Rejecting the old session's refresh deleted the new session's token: %v", err)
 	}
 	if err := old.Save("旧会话续期换来的"); !errors.Is(err, ErrTokenSlotTaken) {
-		t.Fatalf("旧会话还能写这一槽：%v", err)
+		t.Fatalf("The old session could still write to the slot: %v", err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "新会话的令牌" {
-		t.Fatalf("新会话的令牌被改成了 %q", b)
+		t.Fatalf("The new session's token changed to %q", b)
 	}
 	if err := fresh.Clear(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("新会话退出登录没删掉令牌：%v", err)
+		t.Fatalf("Signing out of the new session did not delete its token: %v", err)
 	}
 }

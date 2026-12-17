@@ -50,7 +50,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 		}
 	}
 	if len(w.ids) != len(book.Manga) {
-		t.Fatalf("书库条目 %+v", lib.Entries)
+		t.Fatalf("unexpected library entry: %+v", lib.Entries)
 	}
 	for _, group := range groups {
 		var members []int64
@@ -75,7 +75,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
-	h.until("书库里的作品卡", func() bool { return h.tt.HasText(book.Manga[groups[0][0]].Title) && !h.a.busy })
+	h.until("library work card", func() bool { return h.tt.HasText(book.Manga[groups[0][0]].Title) && !h.a.busy })
 	h.settle()
 	return w
 }
@@ -123,23 +123,23 @@ func tidesBook() shikitest.Backup {
 func TestLibraryWorkCardMarkAndUnread(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	if n := w.sourceMarks(); n != 1 {
-		t.Fatalf("来源数标记 %d 个，应只在作品卡上有 1 个；读屏 %+v", n, w.tt.AccessAll())
+		t.Fatalf("Found %d source count badges; expected one on the work card only; accessibility tree %+v", n, w.tt.AccessAll())
 	}
 	if _, ok := w.tt.AccessNamed(zh.LibraryWorkSources(3)); !ok {
-		t.Fatalf("作品卡上没有「%s」", zh.LibraryWorkSources(3))
+		t.Fatalf("Work card is missing %s", zh.LibraryWorkSources(3))
 	}
 	if _, ok := w.tt.AccessNamed("3"); ok {
-		t.Error("来源数标记里的数字被读屏单独读了一遍")
+		t.Error("Screen reader announced the number in the source badge separately")
 	}
 	if desc, ok := w.shelfStatus(zh.LibraryUnreadChapters(4)); desc != zh.LibraryUnreadFromSource("青空漫画") {
-		t.Fatalf("作品卡的未读（有这一行 %v）说明 %q，应为 %q", ok, desc, zh.LibraryUnreadFromSource("青空漫画"))
+		t.Fatalf("Work card unread description (row present: %v) is %q, want %q", ok, desc, zh.LibraryUnreadFromSource("青空漫画"))
 	}
 	if desc, ok := w.shelfStatus(zh.LibraryUnreadChapters(5)); !ok || desc != "" {
-		t.Fatalf("单来源卡的未读（有这一行 %v）带了说明 %q", ok, desc)
+		t.Fatalf("Single-source card unread row (present: %v) has an extra description %q", ok, desc)
 	}
 
 	w.click("潮汐之间")
-	w.until("详情载入各来源的章节", func() bool {
+	w.until("chapters from all sources loaded in details", func() bool {
 		d := w.a.detail
 		if d == nil || d.loading || d.work == nil || !d.work.multi() {
 			return false
@@ -149,9 +149,9 @@ func TestLibraryWorkCardMarkAndUnread(t *testing.T) {
 	})
 	w.settle()
 	w.tt.Key(0, ui.KeyEscape)
-	w.until("回到书库", func() bool { return w.a.detail == nil && w.tt.HasText(zh.LibraryUnreadChapters(3)) })
+	w.until("return to the library", func() bool { return w.a.detail == nil && w.tt.HasText(zh.LibraryUnreadChapters(3)) })
 	if desc, _ := w.shelfStatus(zh.LibraryUnreadChapters(3)); desc != zh.LibraryUnreadUnified(3) {
-		t.Fatalf("算过统一视图后作品卡的未读说明 %q，应为 %q", desc, zh.LibraryUnreadUnified(3))
+		t.Fatalf("After computing the unified view, work card unread description is %q, want %q", desc, zh.LibraryUnreadUnified(3))
 	}
 }
 
@@ -168,7 +168,7 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 		}
 		w := newWorkShelf(t, unifiedBook(srcs...), group)
 		if _, ok := w.tt.AccessNamed(zh.LibraryWorkSources(members)); !ok {
-			t.Fatalf("作品卡上没有「%s」", zh.LibraryWorkSources(members))
+			t.Fatalf("Work card is missing %s", zh.LibraryWorkSources(members))
 		}
 		// 进主界面时还派出侧栏角标要的更新列表（Updates 连带取图源）等后台任务：
 		// 不等 later 派出的都回来，它们可能落进下面量的窗口，把与成员数无关的请求算进去
@@ -183,13 +183,13 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 			}
 			return true
 		}
-		w.until("登录后的载入都结束", idle)
+		w.until("post-login loading complete", idle)
 		w.settle()
 		w.mu.Lock()
 		w.requests = nil
 		w.mu.Unlock()
 		act(w.a.loadLibrary)()
-		w.until("书库重新载入", idle)
+		w.until("library reloaded", idle)
 		w.settle()
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -199,11 +199,11 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 	t.Run("2 members", func(t *testing.T) { two = load(t, 2) })
 	t.Run("4 members", func(t *testing.T) { four = load(t, 4) })
 	if len(two) == 0 || len(two) != len(four) {
-		t.Fatalf("2 个成员时书库载入发了 %d 个请求，4 个成员时 %d 个：\n%q\n%q", len(two), len(four), two, four)
+		t.Fatalf("Loading the library with two members made %d requests, versus %d with four members:\n%q\n%q", len(two), len(four), two, four)
 	}
 	for _, r := range four {
 		if strings.Contains(r, "/manga/") {
-			t.Errorf("书库载入时取了单部作品的数据：%s", r)
+			t.Errorf("Loading the library fetched data for an individual work: %s", r)
 		}
 	}
 }
@@ -212,7 +212,7 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
-	w.until("详情载入各来源的章节", func() bool {
+	w.until("chapters from all sources loaded in details", func() bool {
 		d := w.a.detail
 		if d == nil || d.loading || d.work == nil || !d.work.multi() {
 			return false
@@ -224,7 +224,7 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	d := w.a.detail
 	id := d.work.work.ID
 	if _, ok := w.a.tallies[id]; !ok {
-		t.Fatal("各成员都取到后应记下合并数")
+		t.Fatal("Merged count should be recorded once all members have been fetched")
 	}
 	act(func() {
 		delete(w.a.tallies, id)
@@ -233,7 +233,7 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	})()
 	act(func() { w.a.chapterView(d) })()
 	if _, ok := w.a.tallies[id]; ok {
-		t.Fatal("有成员还是快照时记下了合并数")
+		t.Fatal("Merged count was recorded while some members were still represented by snapshots")
 	}
 }
 
@@ -242,7 +242,7 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
-	w.until("详情载入各来源的章节", func() bool {
+	w.until("chapters from all sources loaded in details", func() bool {
 		d := w.a.detail
 		if d == nil || d.loading || d.work == nil || !d.work.multi() {
 			return false
@@ -253,14 +253,14 @@ func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 	w.settle()
 	work := w.a.detail.work.work
 	w.tt.Key(0, ui.KeyEscape)
-	w.until("回到书库", func() bool { return w.a.detail == nil })
+	w.until("return to the library", func() bool { return w.a.detail == nil })
 	if _, ok := w.a.tallies[work.ID]; !ok {
-		t.Fatal("各成员都取到后应记下合并数")
+		t.Fatal("Merged count should be recorded once all members have been fetched")
 	}
 	w.a.changes.Change = backend.Change{Manga: []int{work.MangaIDs[2]}}
 	act(w.a.applyChanges)()
 	if _, ok := w.a.tallies[work.ID]; ok {
-		t.Fatal("成员变了以后合并数应作废")
+		t.Fatal("Merged count should be invalidated after membership changes")
 	}
 }
 
@@ -269,7 +269,7 @@ func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
-	w.until("详情载入各来源的章节", func() bool {
+	w.until("chapters from all sources loaded in details", func() bool {
 		d := w.a.detail
 		if d == nil || d.loading || d.work == nil || !d.work.multi() {
 			return false
@@ -287,12 +287,12 @@ func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
 		w.a.chapterView(d)
 	})()
 	if !member.stale {
-		t.Fatal("服务端说变了的成员应标成旧的")
+		t.Fatal("Members reported changed by the server should be marked stale")
 	}
 	if _, ok := w.a.tallies[id]; ok {
-		t.Fatal("变了的成员还没重新取到就记下了合并数")
+		t.Fatal("Merged count was recorded before the changed member was fetched again")
 	}
-	w.until("重新取到后再记合并数", func() bool {
+	w.until("merged count recorded after refetch", func() bool {
 		act(func() { touch(); w.a.chapterView(d) })()
 		_, ok := w.a.tallies[id]
 		return !member.stale && ok
@@ -305,16 +305,16 @@ func TestLibraryWorkCardCoverFlies(t *testing.T) {
 	w.motionOn()
 	w.click("潮汐之间")
 	if f := w.a.flight; f == nil || !f.toDetail {
-		t.Fatal("点作品卡没有飞进详情")
+		t.Fatal("Clicking the work card did not animate into details")
 	}
 	w.tt.Advance(time.Second)
 	w.tt.Key(0, ui.KeyEscape)
 	f := w.a.flight
 	if f == nil || f.toDetail {
-		t.Fatal("返回书库没有起飞")
+		t.Fatal("Returning to the library did not start the flight animation")
 	}
 	w.tt.Advance(16 * time.Millisecond)
 	if f.to.W == 0 {
-		t.Fatal("飞回时没找到作品卡的封面")
+		t.Fatal("Return animation could not find the work card cover")
 	}
 }

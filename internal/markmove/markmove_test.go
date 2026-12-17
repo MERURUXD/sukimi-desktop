@@ -52,7 +52,7 @@ func TestMakePreservesSourceNSFWOverrides(t *testing.T) {
 	p := Make(from, to, nil)
 	want := []backend.MetaEntry{{Key: "sukimi.nsfw.s.41", Value: "0"}}
 	if !slices.Equal(p.Set, want) || p.Moved != 1 || p.Kept != 1 {
-		t.Fatalf("应搬迁显式关闭并保留目标已有的关闭设置：%+v", p)
+		t.Fatalf("Migration should copy explicit off overrides and preserve existing off overrides at the destination: %+v", p)
 	}
 }
 
@@ -70,23 +70,23 @@ func TestMakeRekeysWhatItKnows(t *testing.T) {
 		"sukimi.nsfw.s.42":  "1",
 	}
 	if len(got) != len(want) {
-		t.Fatalf("写的是 %v", got)
+		t.Fatalf("Wrote %v", got)
 	}
 	for k, v := range want {
 		if got[k] != v {
-			t.Errorf("%s = %q，应为 %q", k, got[k], v)
+			t.Errorf("%s = %q, want %q", k, got[k], v)
 		}
 	}
 	if !slices.Equal(p.Shelve, []int{2}) {
-		t.Errorf("搁置 %v", p.Shelve)
+		t.Errorf("Shelved state: %v", p.Shelve)
 	}
 	// 特别关心 106 目标上已有，不覆盖
 	if p.Moved != 6 || p.Kept != 1 || p.Unmatched != 2 || p.Unknown != 3 {
-		t.Errorf("计数 %+v", p)
+		t.Errorf("Counts: %+v", p)
 	}
 	for _, e := range p.Set {
 		if strings.Contains(e.Key, ".5") && !strings.Contains(e.Key, "105") {
-			t.Errorf("来源的作品号原样写过去了：%s", e.Key)
+			t.Errorf("Copied the source work ID unchanged: %s", e.Key)
 		}
 	}
 }
@@ -105,7 +105,7 @@ func TestMakeTwiceWritesNothing(t *testing.T) {
 	}
 	again := Make(from, to, nil)
 	if len(again.Set) != 0 || len(again.Shelve) != 0 || again.Moved != 0 || again.Kept != p.Moved+p.Kept {
-		t.Fatalf("第二次 %+v", again)
+		t.Fatalf("Second run returned %+v", again)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestMakeSkipsAmbiguousCategories(t *testing.T) {
 	to.Categories = append(to.Categories, backend.Category{ID: 9, Name: "完结"})
 	p := Make(from, to, nil)
 	if slices.ContainsFunc(p.Set, func(e backend.MetaEntry) bool { return strings.HasPrefix(e.Key, "sukimi.nsfw.c.") }) {
-		t.Fatalf("对上了重名分类：%v", p.Set)
+		t.Fatalf("Matched an ambiguous category name: %v", p.Set)
 	}
 }
 

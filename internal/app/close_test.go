@@ -46,7 +46,7 @@ func turnedPage(t *testing.T, onClose string) (*harness, *fakeShell) {
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.tt.Key(0, ui.KeyPageDown)
 	if !h.a.writesPending() {
-		t.Fatal("翻页后没有待写的进度")
+		t.Fatal("turning the page did not queue a progress write")
 	}
 	return h, f
 }
@@ -60,14 +60,14 @@ func setQuitWait(t *testing.T, d time.Duration) {
 func TestCloseToTrayHidesAndWritesProgress(t *testing.T) {
 	h, f := turnedPage(t, "tray")
 	if h.a.allowClose() {
-		t.Fatal("缩到托盘时窗口被关掉了")
+		t.Fatal("minimizing to the tray closed the window")
 	}
 	if f.hidden != 1 || f.quits != 0 {
-		t.Errorf("藏窗口 %d 次，退出 %d 次", f.hidden, f.quits)
+		t.Errorf("window hidden %d times, app quit %d times", f.hidden, f.quits)
 	}
-	h.until("关窗时马上写", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
+	h.until("immediate write on window close", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
 	if f.quits != 0 {
-		t.Error("缩到托盘后退出了")
+		t.Error("app exited after minimizing to the tray")
 	}
 }
 
@@ -77,10 +77,10 @@ func TestCloseQuitsWhenNothingPending(t *testing.T) {
 	f := &fakeShell{}
 	f.install(h.a)
 	if !h.a.allowClose() {
-		t.Error("没有要写的，关窗口却没放行")
+		t.Error("window close was blocked with no pending writes")
 	}
 	if f.hidden != 0 || f.quits != 0 {
-		t.Errorf("藏窗口 %d 次，自己又退了 %d 次（应交给关窗口退出）", f.hidden, f.quits)
+		t.Errorf("window hidden %d times, app quit explicitly %d times; the window close should handle exit", f.hidden, f.quits)
 	}
 }
 
@@ -89,17 +89,17 @@ func TestQuitWaitsForWriteInFlight(t *testing.T) {
 	h, f := turnedPage(t, "quit")
 	h.fake.SetWriteDelay(300 * time.Millisecond)
 	if h.a.allowClose() {
-		t.Fatal("进度还在写就关掉了")
+		t.Fatal("window closed with a progress write in flight")
 	}
-	h.until("写完后退出", func() bool { return f.quits > 0 })
+	h.until("quit after the write", func() bool { return f.quits > 0 })
 	if !h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") {
-		t.Error("退出了但进度没写上")
+		t.Error("app exited without saving reading progress")
 	}
 	if !h.a.readyToQuit() || !h.a.allowClose() {
-		t.Error("写完后再退出、关窗口没放行")
+		t.Error("window close was not allowed once writes finished and the app quit")
 	}
 	if f.quits != 1 {
-		t.Errorf("退出调了 %d 次", f.quits)
+		t.Errorf("quit called %d times", f.quits)
 	}
 }
 
@@ -109,15 +109,15 @@ func TestQuitGivesUpAfterTimeout(t *testing.T) {
 	h, f := turnedPage(t, "quit")
 	h.fake.SetWriteDelay(100 * time.Millisecond)
 	if h.a.readyToQuit() {
-		t.Fatal("进度还在写就放行退出")
+		t.Fatal("quit was allowed with a progress write still in flight")
 	}
-	h.until("等够了退出", func() bool { return f.quits > 0 })
+	h.until("quit after waiting", func() bool { return f.quits > 0 })
 	if h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") {
-		t.Error("写完才退，没按时限放弃")
+		t.Error("app waited for the write to finish instead of honoring the quit timeout")
 	}
-	h.until("写入回来", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
+	h.until("write result", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
 	if f.quits != 1 {
-		t.Errorf("退出调了 %d 次", f.quits)
+		t.Errorf("quit called %d times", f.quits)
 	}
 }
 
@@ -126,13 +126,13 @@ func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
 	setQuitWait(t, 30*time.Millisecond)
 	h, f := turnedPage(t, "quit")
 	if h.a.allowClose() {
-		t.Fatal("进度还在写就关掉了")
+		t.Fatal("window closed with a progress write in flight")
 	}
-	h.until("写完后退出", func() bool { return f.quits > 0 })
+	h.until("quit after the write", func() bool { return f.quits > 0 })
 	time.Sleep(2 * quitWait)
-	h.drain("计时器到点", func() bool { return true })
+	h.drain("timer expires", func() bool { return true })
 	if f.quits != 1 {
-		t.Errorf("退出调了 %d 次", f.quits)
+		t.Errorf("quit called %d times", f.quits)
 	}
 }
 
@@ -141,9 +141,9 @@ func TestFailedWriteDoesNotHoldQuit(t *testing.T) {
 	h, f := turnedPage(t, "quit")
 	h.fake.SetFailWrites(true)
 	if h.a.allowClose() {
-		t.Fatal("进度还在写就关掉了")
+		t.Fatal("window closed with a progress write in flight")
 	}
-	h.until("写失败也退出", func() bool { return f.quits > 0 })
+	h.until("quit despite write failure", func() bool { return f.quits > 0 })
 }
 
 func TestOpenAtLoginSwitch(t *testing.T) {
@@ -152,31 +152,31 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	f.install(h.a)
 	h.a.start()
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabGeneral())
 	clickSwitch := func() { h.clickSettingControl(zh.SettingsStartAtLogin()) }
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true}) || !h.a.atLogin {
-		t.Fatalf("打开开关：设了 %v，显示 %v", f.sets, h.a.atLogin)
+		t.Fatalf("after enabling the switch: saved %v, displayed %v", f.sets, h.a.atLogin)
 	}
 	f.setErr = errors.New("没有权限")
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true, false}) {
-		t.Errorf("关掉开关：设了 %v", f.sets)
+		t.Errorf("after disabling the switch: saved %v", f.sets)
 	}
-	h.until("提示没设上", func() bool { return h.shownText(zh.SettingsStartAtLoginFailed("")) != "" })
+	h.until("setting failure notice", func() bool { return h.shownText(zh.SettingsStartAtLoginFailed("")) != "" })
 	if !h.a.atLogin {
-		t.Error("没设上，开关却显示成关了")
+		t.Error("switch showed off although the setting change failed")
 	}
 	f.setErr = nil
 	h.tt.SetLocale("en")
 	m := locales.In("en")
 	problem := m.SettingsStartAtLoginFailed("没有权限")
 	if !h.tt.HasText(problem) || h.tt.HasText(zh.SettingsStartAtLoginFailed("")) {
-		t.Fatalf("切换语言后开机启动错误未更新：%q", h.tt.Texts())
+		t.Fatalf("open-at-login error did not update after the locale change: %q", h.tt.Texts())
 	}
 	h.clickSettingControl(m.SettingsStartAtLogin())
 	if h.a.atLogin || h.tt.HasText(problem) {
-		t.Errorf("再关一次：显示 %v，提示还在 %v", h.a.atLogin, h.tt.HasText(problem))
+		t.Errorf("after disabling again: displayed %v, notice still visible %v", h.a.atLogin, h.tt.HasText(problem))
 	}
 }

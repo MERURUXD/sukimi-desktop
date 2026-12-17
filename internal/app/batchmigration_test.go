@@ -24,7 +24,7 @@ func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 	three.Source = 2
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
-	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
 	// 目标图源 3：「虚构作品 1」只有一个同名，「虚构作品 3」有两个
 	for id, title := range map[int]string{801: "虚构作品 1", 802: "虚构作品 3", 803: "虚构作品 3"} {
 		m := apitest.FakeManga(id)
@@ -47,53 +47,53 @@ func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 		}
 	}
 	if src.count != 2 {
-		t.Fatalf("书库图源 %+v", h.a.librarySources())
+		t.Fatalf("Library sources: %+v", h.a.librarySources())
 	}
 	h.a.screen = screenMain
 	openSettingsTab(h, "sources")
 	h.click(zh.MigrationBatchStart(src.name))
 	b := h.a.batchMig
 	if b == nil || len(b.items) != 2 {
-		t.Fatalf("整源迁移面板 %+v", b)
+		t.Fatalf("Whole-source migration sheet: %+v", b)
 	}
-	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.until("target sources list", func() bool { return b.srcState.loaded })
 	h.a.matchBatch("3")
-	h.until("搜完", func() bool { return !b.searching() })
+	h.until("search completion", func() bool { return !b.searching() })
 	one, other := b.items[0], b.items[1]
 	if one.from.id != 1 || one.to == nil || one.to.id != 801 {
-		t.Fatalf("唯一同名的没有自动选上：%+v", one)
+		t.Fatalf("The unique exact title match was not selected automatically: %+v", one)
 	}
 	if other.to != nil || len(other.hits) != 2 {
-		t.Fatalf("两个同名的不该自动选：%+v", other)
+		t.Fatalf("Two identical title matches should prevent automatic selection: %+v", other)
 	}
 	if b.chosen() != 1 {
-		t.Fatalf("选好 %d 部", b.chosen())
+		t.Fatalf("Selected %d titles", b.chosen())
 	}
 	// 待选的排在前面，选好后回到其余里
 	if pick, rest := b.grouped(); !slices.Equal(pick, []*batchItem{other}) || !slices.Equal(rest, []*batchItem{one}) {
-		t.Fatalf("待选分组 %v / %v", pick, rest)
+		t.Fatalf("Pending selection groups: %v / %v", pick, rest)
 	}
 	h.a.pickBatchTarget(other, other.hits[1])
 	if pick, _ := b.grouped(); len(pick) != 0 {
-		t.Fatalf("选好后不该还在待选：%v", pick)
+		t.Fatalf("An item still awaited selection after a choice was made: %v", pick)
 	}
 
 	h.a.startBatch()
 	if !b.running() || !h.a.migrationActive() {
-		t.Fatal("没有开始迁移")
+		t.Fatal("Migration did not start")
 	}
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if one.state != batchMigrated || other.state != batchKept {
-		t.Fatalf("结果 %d %d（%v）", one.state, other.state, other.err)
+		t.Fatalf("Unexpected results: %d %d (%v)", one.state, other.state, other.err)
 	}
 	if h.a.mangaByID(1) != nil || h.a.mangaByID(801) == nil {
-		t.Fatal("对得上的没有移出旧条目、换上新条目")
+		t.Fatal("The matched title was not replaced with the new entry")
 	}
 	if h.a.mangaByID(3) == nil || h.a.mangaByID(other.to.id) == nil {
-		t.Fatal("有已读对不上的应保留旧条目并加上新条目")
+		t.Fatal("Unmatched read chapters should leave the old entry in the library and add the new entry")
 	}
 	if c := h.fake.ChapterState(apitest.ChapterID(801, 1)); !c.Read {
-		t.Fatal("已读没有带过去")
+		t.Fatal("Read state was not migrated")
 	}
 }
 
@@ -104,7 +104,7 @@ func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	three.Source = 2
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
-	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
 	// 801 实际是本地漫画：迁过去会被拒绝
 	for id, src := range map[int]int{801: 0, 802: 3} {
 		m := apitest.FakeManga(id)
@@ -113,23 +113,23 @@ func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	}
 	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 2})
 	b := h.a.batchMig
-	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.until("target sources list", func() bool { return b.srcState.loaded })
 	h.a.matchBatch("3")
-	h.until("搜完", func() bool { return !b.searching() })
+	h.until("search completion", func() bool { return !b.searching() })
 	if b.chosen() != 2 {
-		t.Fatalf("选好 %d 部：%+v %+v", b.chosen(), b.items[0], b.items[1])
+		t.Fatalf("Selected %d titles: %+v %+v", b.chosen(), b.items[0], b.items[1])
 	}
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	failed, moved := b.items[0], b.items[1]
 	if failed.state != batchFailed || failed.err == nil || moved.state != batchMigrated {
-		t.Fatalf("结果 %d %d", failed.state, moved.state)
+		t.Fatalf("Unexpected results: %d %d", failed.state, moved.state)
 	}
 	if h.a.mangaByID(1) == nil || h.a.mangaByID(3) != nil {
-		t.Fatal("失败的不该动，成功的应移出旧条目")
+		t.Fatal("Failed titles should stay unchanged; successful titles should leave the library at their old source")
 	}
 	if b.chosen() != 1 {
-		t.Fatalf("失败的应能再迁：还剩 %d 部可迁", b.chosen())
+		t.Fatalf("Failed titles should remain eligible for retry: %d titles still eligible", b.chosen())
 	}
 }
 
@@ -141,7 +141,7 @@ func readyBatch(t *testing.T, h *harness) *batchMigration {
 	three.Source = 2
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
-	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
 	for id, title := range map[int]string{801: "虚构作品 1", 803: "虚构作品 3"} {
 		m := apitest.FakeManga(id)
 		m.Title, m.Source, m.InLibraryAt = title, 3, 0
@@ -154,11 +154,11 @@ func readyBatch(t *testing.T, h *harness) *batchMigration {
 	}
 	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 2})
 	b := h.a.batchMig
-	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.until("target sources list", func() bool { return b.srcState.loaded })
 	h.a.matchBatch("3")
-	h.until("搜完", func() bool { return !b.searching() })
+	h.until("search completion", func() bool { return !b.searching() })
 	if b.chosen() != 2 {
-		t.Fatalf("选好 %d 部", b.chosen())
+		t.Fatalf("Selected %d titles", b.chosen())
 	}
 	return b
 }
@@ -170,18 +170,18 @@ func TestBatchMigrationHoldsQueuedAndReopens(t *testing.T) {
 	b := readyBatch(t, h)
 	h.a.startBatch()
 	if !h.a.migrationOwns(1) || !h.a.migrationOwns(3) || !h.a.migrationOwns(803) {
-		t.Fatal("排着队的漫画没有锁住")
+		t.Fatal("The queued title was not locked")
 	}
 	h.a.closeBatchMigration()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	openSettingsTab(h, "sources")
 	h.tt.Frame()
 	if h.a.batchMig != b || b.open {
-		t.Fatal("迁移中关掉面板后，迁完的结果被丢掉了")
+		t.Fatal("Closing the sheet during migration discarded the finished results")
 	}
 	h.click(zh.MigrationBatchShowFull("虚构图源"))
 	if !b.open || b.items[0].state != batchMigrated {
-		t.Fatalf("再打开 %v，结果 %d", b.open, b.items[0].state)
+		t.Fatalf("Reopened: %v; results: %d", b.open, b.items[0].state)
 	}
 }
 
@@ -191,9 +191,9 @@ func TestBatchMigrationStopsOnQuit(t *testing.T) {
 	b := readyBatch(t, h)
 	h.a.startBatch()
 	h.a.stopBatchForQuit()
-	h.until("停下", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("operation stopped", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if b.items[1].state != batchReady {
-		t.Fatalf("退出时还迁了后面的：%d", b.items[1].state)
+		t.Fatalf("Migration continued with queued titles during quit: %d", b.items[1].state)
 	}
 }
 
@@ -219,18 +219,18 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	b := readyBatch(t, h)
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
 	if it.state != batchFailed || !it.mig.sourceRemoved || h.a.mangaByID(1) != nil {
-		t.Fatalf("清理失败后 %d removed=%v", it.state, it.mig.sourceRemoved)
+		t.Fatalf("After cleanup failed: %d removed=%v", it.state, it.mig.sourceRemoved)
 	}
 	// 没收尾的这一部目标定死：换不了目标，换目标图源重搜也不动它
 	pinned := it.to
 	h.a.pickBatchTarget(it, nil)
 	h.a.matchBatch("3")
-	h.until("重搜完", func() bool { return !b.searching() })
+	h.until("repeat search completion", func() bool { return !b.searching() })
 	if it.to != pinned || it.state != batchFailed || !it.mig.sourceRemoved {
-		t.Fatalf("没收尾的一部被改了目标：%+v %d", it.to, it.state)
+		t.Fatalf("The title with unfinished cleanup changed targets: %+v %d", it.to, it.state)
 	}
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	before := migrationWrites(h)
@@ -239,20 +239,20 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	failRead = true
 	mu.Unlock()
 	h.a.startBatch()
-	h.until("清理重试失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("cleanup retry failure", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchFailed || !it.mig.sourceRemoved || len(it.mig.cleanupKeys) == 0 {
-		t.Fatalf("清理重试读失败后 %d removed=%v 清单 %v", it.state, it.mig.sourceRemoved, it.mig.cleanupKeys)
+		t.Fatalf("After rereading for the cleanup retry failed: %d removed=%v list=%v", it.state, it.mig.sourceRemoved, it.mig.cleanupKeys)
 	}
 	h.a.startBatch()
-	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("repeat migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated || it.mig.sourceRemoved {
-		t.Fatalf("再迁后 %d removed=%v（%v）", it.state, it.mig.sourceRemoved, it.err)
+		t.Fatalf("After retrying migration: %d removed=%v (%v)", it.state, it.mig.sourceRemoved, it.err)
 	}
 	if _, ok := h.fake.GlobalMeta("sukimi.later.1.1"); ok {
-		t.Fatal("旧作品的标记没有清掉")
+		t.Fatal("The old title's marks were not cleared")
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
-		t.Fatalf("清理重试重发了迁移写入：%v → %v", before, after)
+		t.Fatalf("Retrying cleanup repeated the migration writes: %v -> %v", before, after)
 	}
 }
 
@@ -270,12 +270,12 @@ func TestBatchMigrationLeavesPagedMatchToUser(t *testing.T) {
 	h.fake.SetManga(801, m)
 	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 1})
 	b := h.a.batchMig
-	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.until("target sources list", func() bool { return b.srcState.loaded })
 	h.a.matchBatch("3")
-	h.until("搜完", func() bool { return !b.searching() })
+	h.until("search completion", func() bool { return !b.searching() })
 	it := b.items[0]
 	if it.to != nil || !slices.ContainsFunc(it.hits, func(x *manga) bool { return x.id == 801 }) {
-		t.Fatalf("有下一页时自动选了 %+v", it.to)
+		t.Fatalf("A match was selected automatically even though more results were available: %+v", it.to)
 	}
 }
 
@@ -301,29 +301,29 @@ func TestBatchMigrationReconcilesUnconfirmedRemoval(t *testing.T) {
 	b := readyBatch(t, h)
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
 	if it.state != batchFailed || !it.mig.removeAttempted || len(it.mig.cleanupKeys) == 0 {
-		t.Fatalf("移出未确认后 %d %+v", it.state, it.mig.migrationRecovery)
+		t.Fatalf("After unconfirmed removal: %d %+v", it.state, it.mig.migrationRecovery)
 	}
 	if _, ok := h.fake.GlobalMeta(oldKey); !ok {
-		t.Fatal("移出未确认时不该清理旧标记")
+		t.Fatal("Unconfirmed removal should not clear marks on the old entry")
 	}
 	before := migrationWrites(h)
 	offline.Store(false)
 	h.a.startBatch()
-	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("repeat migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated || it.mig.removeAttempted || it.mig.sourceRemoved {
-		t.Fatalf("再迁后 %d %+v（%v）", it.state, it.mig.migrationRecovery, it.err)
+		t.Fatalf("After retrying migration: %d %+v (%v)", it.state, it.mig.migrationRecovery, it.err)
 	}
 	after := migrationWrites(h)
 	// 各种写入的次数：只有最后一项（删标记）多了一次
 	last := len(before) - 1
 	if !slices.Equal(after[:last], before[:last]) || after[last] != before[last]+1 {
-		t.Fatalf("再迁应只清理旧标记：%v → %v", before, after)
+		t.Fatalf("Retrying migration should only clear marks on the old entry: %v -> %v", before, after)
 	}
 	if _, ok := h.fake.GlobalMeta(oldKey); ok {
-		t.Fatal("旧作品的标记没有清掉")
+		t.Fatal("The old title's marks were not cleared")
 	}
 }
 
@@ -346,23 +346,23 @@ func TestBatchMigrationRereadsUnconfirmedResult(t *testing.T) {
 	b := readyBatch(t, h)
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
 	if it.state != batchUnconfirmed || it.mig.refreshError == nil || !it.pinned() || b.chosen() != 1 {
-		t.Fatalf("结果没读全应标出来并可再迁：%d %+v", it.state, it.mig)
+		t.Fatalf("Incomplete results should be flagged and allow a migration retry: %d %+v", it.state, it.mig)
 	}
 	if status, problem := batchStatus(zh, b, it); !problem || status == "" {
-		t.Fatalf("没读全的状态 %q problem=%v", status, problem)
+		t.Fatalf("Incomplete result status: %q problem=%v", status, problem)
 	}
 	before := migrationWrites(h)
 	offline.Store(false)
 	h.a.startBatch()
-	h.until("重读完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("reload completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated || it.pinned() {
-		t.Fatalf("重读后 %d %+v（%v）", it.state, it.mig, it.err)
+		t.Fatalf("After rereading the result: %d %+v (%v)", it.state, it.mig, it.err)
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
-		t.Fatalf("重读不该再写：%v → %v", before, after)
+		t.Fatalf("Rereading the result should not write again: %v -> %v", before, after)
 	}
 }
 
@@ -371,7 +371,7 @@ func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.m.1", "1")
 	h.a.loadMarks(marks.NSFW)
-	h.until("标记读到", func() bool { return h.a.nsfwKnown() && h.a.isNSFW(h.a.mangaByID(1)) })
+	h.until("updated reading progress", func() bool { return h.a.nsfwKnown() && h.a.isNSFW(h.a.mangaByID(1)) })
 	var adds atomic.Int32
 	release := make(chan struct{})
 	trackingResponses(t, h, func(op string, body []byte) []byte {
@@ -389,15 +389,15 @@ func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	})
 	b := readyBatch(t, h)
 	h.a.startBatch()
-	h.until("第一部迁完、标记重读", func() bool {
+	h.until("First title migrated and marks reloaded", func() bool {
 		m := h.a.mangaByID(801)
 		return b.items[0].state == batchMigrated && m != nil && h.a.isNSFW(m)
 	})
 	if !b.running() {
-		t.Fatal("第二部应还在迁")
+		t.Fatal("The second title should still be migrating")
 	}
 	close(release)
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 }
 
 // 迁失败了、随后重读也失败：再迁要整部重做失败的那一步并移出旧条目，不能读全了就算迁好。
@@ -419,19 +419,19 @@ func TestBatchMigrationRedoesFailedMigrationAfterRereadFailure(t *testing.T) {
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	migrationChapter(h, apitest.ChapterID(1, 1), 1, false, true)
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
 	if it.state != batchFailed || it.mig.refreshError == nil {
-		t.Fatalf("书签写失败又读不全：%d refreshError=%v", it.state, it.mig.refreshError != nil)
+		t.Fatalf("After a bookmark write and result reread failed: %d refreshError=%v", it.state, it.mig.refreshError != nil)
 	}
 	offline.Store(false)
 	h.a.startBatch()
-	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("repeat migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated || h.a.mangaByID(1) != nil {
-		t.Fatalf("再迁后 %d（%v），旧条目还在=%v", it.state, it.err, h.a.mangaByID(1) != nil)
+		t.Fatalf("After retrying migration: %d (%v), old entry still present=%v", it.state, it.err, h.a.mangaByID(1) != nil)
 	}
 	if !h.fake.ChapterState(apitest.ChapterID(801, 1)).Bookmarked {
-		t.Fatal("失败的书签没有重做")
+		t.Fatal("The failed bookmark write was not retried")
 	}
 }
 
@@ -443,10 +443,10 @@ func TestBatchMigrationRefusesSharedTarget(t *testing.T) {
 	before := migrationWrites(h)
 	h.a.startBatch()
 	if b.running() || b.problem == nil || b.problem(zh) != zh.MigrationBatchSameTarget(b.items[0].to.title) {
-		t.Fatalf("同一目标的两部不该开始：running=%v", b.running())
+		t.Fatalf("Two titles with the same target should not start migrating: running=%v", b.running())
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
-		t.Fatalf("不该发出写入：%v → %v", before, after)
+		t.Fatalf("No writes should have been issued: %v -> %v", before, after)
 	}
 }
 
@@ -472,7 +472,7 @@ func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *th
 	three.Source = 2
 	h.fake.SetManga(3, three)
 	h.a.loadLibrary()
-	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	h.until("library reload", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
 	for id, title := range map[int]string{801: "虚构作品 1", 803: "虚构作品 3"} {
 		m := apitest.FakeManga(id)
 		m.Title, m.Source, m.InLibraryAt = title, 3, 0
@@ -482,7 +482,7 @@ func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *th
 	h.a.conn = conn
 	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 2})
 	b := h.a.batchMig
-	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.until("target sources list", func() bool { return b.srcState.loaded })
 	h.a.matchBatch("3")
 	return b, conn
 }
@@ -493,24 +493,24 @@ func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
 	defer func(w time.Duration) { batchThrottleWait = w }(batchThrottleWait)
 	batchThrottleWait = 30 * time.Millisecond
 	b, conn := throttledBatch(t, h, 2)
-	h.until("限流等待", func() bool {
+	h.until("rate-limit wait", func() bool {
 		return slices.ContainsFunc(b.items, func(it *batchItem) bool { return !it.retryAt.IsZero() })
 	})
 	h.a.closeBatchMigration()
 	if h.a.batchMig != b || b.open || !b.keep {
-		t.Fatal("搜索中关掉面板应在后台继续")
+		t.Fatal("Closing the sheet while searching should let the search continue in the background")
 	}
-	h.until("搜完", func() bool { return !b.searching() })
+	h.until("search completion", func() bool { return !b.searching() })
 	for _, it := range b.items {
 		if it.state != batchReady || it.to == nil || !it.retryAt.IsZero() {
-			t.Fatalf("限流后应自动重搜并选上：%+v", it)
+			t.Fatalf("Search should retry and select a match automatically after rate limiting: %+v", it)
 		}
 	}
 	if n := conn.calls.Load(); n != 4 {
-		t.Fatalf("搜索 %d 次，应为两部各一次加两次限流", n)
+		t.Fatalf("Got %d searches, want one per title plus two rate-limited attempts", n)
 	}
 	if h.shownText(zh.MigrationBatchSearchDone("虚构图源")) == "" {
-		t.Fatal("后台搜完应提示")
+		t.Fatal("Background search did not report completion")
 	}
 }
 
@@ -518,22 +518,22 @@ func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
 func TestBatchMigrationStopsThrottledSearch(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	b, conn := throttledBatch(t, h, 1)
-	h.until("限流等待", func() bool {
+	h.until("rate-limit wait", func() bool {
 		return slices.ContainsFunc(b.items, func(it *batchItem) bool { return !it.retryAt.IsZero() })
 	})
 	h.a.stopBatchSearch()
 	for _, it := range b.items {
 		if it.state != batchSearchFailed || it.err(zh) != zh.MigrationBatchSearchStopped() {
-			t.Fatalf("停止后应为搜索失败：%+v", it)
+			t.Fatalf("Stopping the search should mark it failed: %+v", it)
 		}
 	}
 	h.a.searchBatchItem(b, b.items[0])
-	h.until("重试搜完", func() bool { return b.items[0].state != batchSearching })
+	h.until("search retry completion", func() bool { return b.items[0].state != batchSearching })
 	if it := b.items[0]; it.state != batchReady || it.to == nil {
-		t.Fatalf("重试应能搜到：%+v", it)
+		t.Fatalf("The retry should find a match: %+v", it)
 	}
 	if n := conn.calls.Load(); n != 2 {
-		t.Fatalf("搜索 %d 次，应为限流一次加重试一次", n)
+		t.Fatalf("Got %d searches, want one rate-limited attempt and one retry", n)
 	}
 }
 
@@ -545,16 +545,16 @@ func TestCarryNSFWSourceRespectsOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "0" {
-		t.Fatalf("目标图源的显式关闭被覆盖：%q", v)
+		t.Fatalf("The target source's explicit off override was overwritten: %q", v)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.4"); v != "1" {
-		t.Fatalf("未设置的目标图源未继承标记：%q", v)
+		t.Fatalf("The target source without an override did not inherit the mark: %q", v)
 	}
 	if err := carryNSFWSource(t.Context(), h.a.conn, "3", []string{"5"}); err != nil {
 		t.Fatal(err)
 	}
 	if v, ok := h.fake.GlobalMeta("sukimi.nsfw.1.s.5"); ok {
-		t.Fatalf("旧图源显式关闭不应改变其他图源的默认设置：%q", v)
+		t.Fatalf("The old source's explicit off override should not change other sources' defaults: %q", v)
 	}
 }
 
@@ -564,18 +564,18 @@ func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
 	b := readyBatch(t, h)
 	h.a.startBatch()
-	h.until("迁完、标记重读", func() bool {
+	h.until("Migration complete and marks reloaded", func() bool {
 		m := h.a.mangaByID(801)
 		return b.phase == batchDone && !h.a.migrationActive() && m != nil && h.a.nsfwKnown() && h.a.isNSFW(m)
 	})
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
-		t.Fatalf("新图源没标上 NSFW：%q", v)
+		t.Fatalf("The new source was not marked NSFW: %q", v)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.2"); v != "1" {
-		t.Fatal("旧图源的标记不该动")
+		t.Fatal("The old source's mark should be unchanged")
 	}
 	if b.problem != nil {
-		t.Fatalf("不该报错：%s", b.problem(zh))
+		t.Fatalf("Unexpected error: %s", b.problem(zh))
 	}
 }
 
@@ -599,28 +599,28 @@ func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 	b := readyBatch(t, h)
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
 	if it.state != batchFailed || !it.mig.sourceRemoved {
-		t.Fatalf("清理失败后 %d removed=%v", it.state, it.mig.sourceRemoved)
+		t.Fatalf("After cleanup failed: %d removed=%v", it.state, it.mig.sourceRemoved)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
-		t.Fatalf("新作品已入库，目标图源该标上：%q", v)
+		t.Fatalf("The new title is in the library, so the target source should be marked: %q", v)
 	}
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "") // 恢复默认，看重试会不会补上
 	h.a.matchBatch("4")
-	h.until("重搜完", func() bool { return !b.searching() })
+	h.until("repeat search completion", func() bool { return !b.searching() })
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("清理重试完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("cleanup retry completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated {
-		t.Fatalf("清理重试后 %d（%v）", it.state, it.err)
+		t.Fatalf("After retrying cleanup: %d (%v)", it.state, it.err)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
-		t.Fatalf("实际迁去的图源没标上：%q", v)
+		t.Fatalf("The source actually used as the migration target was not marked: %q", v)
 	}
 	if _, ok := h.fake.GlobalMeta("sukimi.nsfw.1.s.4"); ok {
-		t.Fatal("整批现在选的图源没迁去任何作品，不该标")
+		t.Fatal("The source currently selected for the batch received no titles and should not be marked")
 	}
 }
 
@@ -642,12 +642,12 @@ func TestBatchMigrationCarriesNSFWWhenAddResponseLost(t *testing.T) {
 	b := readyBatch(t, h)
 	b.items[1].to, b.items[1].state = nil, batchSkipped
 	h.a.startBatch()
-	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("migration completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it := b.items[0]; it.state != batchFailed {
-		t.Fatalf("入库回包丢了该报失败：%d", it.state)
+		t.Fatalf("A lost response from adding the title to the library should count as a failure: %d", it.state)
 	}
 	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
-		t.Fatalf("重读确认已入库，目标图源该标上：%q", v)
+		t.Fatalf("Rereading confirmed the title is in the library, so the target source should be marked: %q", v)
 	}
 }
 
@@ -665,22 +665,22 @@ func TestBatchMigrationSingleRowRetryLeavesOthersUntouched(t *testing.T) {
 	// 先只试迁第一部让其失败，再保留第二部为待迁，点第一部行内「重试」只重迁第一部。
 	b.items[1].state = batchSkipped
 	act(func() { h.a.startBatch() })()
-	h.until("首部失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() })
+	h.until("first item failure", func() bool { return b.phase == batchDone && !h.a.migrationActive() })
 	if b.items[0].state != batchFailed {
-		t.Fatalf("首部应失败：%d", b.items[0].state)
+		t.Fatalf("The first title should fail: %d", b.items[0].state)
 	}
 	b.items[1].state = batchReady
 	act(func() { h.a.screen = screenMain })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.CommonRetry()) {
-		t.Fatalf("失败行缺少就地重试按钮：%q", h.tt.Texts())
+		t.Fatalf("The failed row has no inline retry button: %q", h.tt.Texts())
 	}
 	h.click(zh.CommonRetry())
-	h.until("单行重试完成", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	h.until("single-row retry completion", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if b.items[0].state != batchMigrated {
-		t.Fatalf("单行重试后首部未迁成：%d", b.items[0].state)
+		t.Fatalf("The first title did not migrate after its row was retried: %d", b.items[0].state)
 	}
 	if b.items[1].state != batchReady {
-		t.Fatalf("单行重试误跑了另一部待迁项：%d", b.items[1].state)
+		t.Fatalf("Retrying one row started another pending title: %d", b.items[1].state)
 	}
 }

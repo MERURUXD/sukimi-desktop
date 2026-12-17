@@ -15,7 +15,7 @@ import (
 func TestReaderRouteShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_ROUTE_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出阅读路径截图时运行")
+		t.Skip("Runs only when exporting screenshots of the reader flow")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -28,7 +28,7 @@ func TestReaderRouteShots(t *testing.T) {
 			if setup != nil {
 				setup()
 			}
-			u.until("页图载完", func() bool { r := u.a.reader; return r.pages[r.index].image != nil })
+			u.until("page image loaded", func() bool { r := u.a.reader; return r.pages[r.index].image != nil })
 			if r, ok := u.tt.Find(hold); ok {
 				u.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
@@ -72,20 +72,20 @@ func TestReaderRouteShots(t *testing.T) {
 	open(u)
 	u.readAt(0, "第10话 雨季")
 	u.readThrough()
-	u.until("换到青空漫画", func() bool { return u.reading(1, "第11話", 1) })
+	u.until("Switched to 青空漫画", func() bool { return u.reading(1, "第11話", 1) })
 	shot(u, "notice-switch", "第11話", nil)
 	shot(u, "correction-menu", "第11話", func() {
 		if !u.tt.HasText(zh.ReaderRoutePick()) {
 			u.click(zh.ReaderRouteMenu())
 		}
-		u.until("纠错菜单", func() bool { return u.tt.HasText(zh.ReaderRoutePick()) })
+		u.until("correction menu", func() bool { return u.tt.HasText(zh.ReaderRoutePick()) })
 	})
 
 	x := routeHarness(t, bamboo(titled(1, 3)), sky(append(numbered("第%d話", 1, 2), "番外 夏日祭", "第3話")))
 	open(x)
 	x.readAt(0, "第2话 潮声")
 	x.readThrough()
-	x.until("其他来源有番外", func() bool { return x.reading(0, "第3话 灯塔", 1) && x.tt.HasText(zh.ReaderRouteExtras()) })
+	x.until("Extra chapter from another source", func() bool { return x.reading(0, "第3话 灯塔", 1) && x.tt.HasText(zh.ReaderRouteExtras()) })
 	shot(x, "notice-extras", "第3话 灯塔", nil)
 
 	parts := append(numbered("第%d話", 1, 26), "第27話（上）告别", "第27話（下）告别")
@@ -94,6 +94,6 @@ func TestReaderRouteShots(t *testing.T) {
 	open(c)
 	c.readAt(0, "第27话 告别")
 	c.readThrough()
-	c.until("候选面板", func() bool { return c.tt.HasText(zh.ReaderRouteAskConflict()) })
+	c.until("candidate panel", func() bool { return c.tt.HasText(zh.ReaderRouteAskConflict()) })
 	shot(c, "candidates", zh.ReaderRouteAskConflict(), nil)
 }

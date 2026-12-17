@@ -33,7 +33,7 @@ func TestHomeMessagesChineseAndEnglish(t *testing.T) {
 	}
 	for _, c := range cases {
 		if c.got != c.want {
-			t.Errorf("%s：得到 %q，想要 %q", c.name, c.got, c.want)
+			t.Errorf("%s: got %q, want %q", c.name, c.got, c.want)
 		}
 	}
 }
@@ -55,7 +55,7 @@ func TestHomeAgoUsesMessages(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := homeAgo(c.m, now-c.ago, now); got != c.want {
-			t.Errorf("%s：得到 %q，想要 %q", c.name, got, c.want)
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
 }
@@ -67,12 +67,12 @@ func TestHomeDerivedCopy(t *testing.T) {
 		{Manga: 2, Chapters: 1},
 	}
 	if got := homeUpdatesMeta(zh, entries); got != "2 部 · 3 话 · 1 部未读完" {
-		t.Errorf("更新摘要 = %q", got)
+		t.Errorf("unexpected Updates summary: %q", got)
 	}
 	readingLane := home.Lane{Kind: home.Reads}
 	readingLane.Days[0] = []home.Entry{{Manga: 1, Chapter: "Chapter 5"}}
 	if got := homeWeekPopupMeta(locales.In("en"), readingLane, 0); got != "Read 1 title" {
-		t.Errorf("英文阅读摘要 = %q", got)
+		t.Errorf("unexpected English reading summary: %q", got)
 	}
 	day := home.MonthDay{
 		Date:    time.Date(2026, time.November, 4, 12, 0, 0, 0, time.Local),
@@ -81,7 +81,7 @@ func TestHomeDerivedCopy(t *testing.T) {
 		Entries: entries,
 	}
 	if got := homeMonthDayLabel(zh, day); got != "11 月 4 日（今天），2 部更新 3 话" {
-		t.Errorf("月历格 = %q", got)
+		t.Errorf("unexpected month calendar cell: %q", got)
 	}
 	lanes := []home.Lane{
 		{ID: home.LaneUpdates, Kind: home.Updates},
@@ -90,6 +90,6 @@ func TestHomeDerivedCopy(t *testing.T) {
 	lanes[0].Days[0] = entries
 	lanes[1].Days[1] = []home.Entry{{Manga: 1, Pct: 40}}
 	if got := homeWeekSummary(zh, lanes, false); got != "新章节 3 话 · 读了 1 部" {
-		t.Errorf("周摘要 = %q", got)
+		t.Errorf("unexpected weekly summary: %q", got)
 	}
 }

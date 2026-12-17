@@ -29,18 +29,18 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true, categories: true})
 	if m.phase != migrationFailed || m.refreshError == nil {
-		t.Fatal("移出结果未确认时应等待重读")
+		t.Fatal("An unconfirmed removal should wait for a reload")
 	}
 	if _, ok := h.fake.GlobalMeta(oldKey); !ok {
-		t.Fatal("移出未确认时不应清理旧标记")
+		t.Fatal("Old marks should not be cleared before removal is confirmed")
 	}
 	writes := migrationWrites(h)
 
 	offline.Store(false)
 	h.a.refreshMigration(m)
-	h.until("重读已移出的作品", func() bool { return !h.a.migrationActive() })
+	h.until("reload of the removed title", func() bool { return !h.a.migrationActive() })
 	if m.phase != migrationFailed || h.a.mangaByID(1) != nil || !slices.Equal(writes, migrationWrites(h)) {
-		t.Fatal("重读应确认移出结果，但仍保留待清理状态，不发出写入")
+		t.Fatal("Reloading should confirm removal but leave cleanup pending and send no writes")
 	}
 
 	m = readyMigration(t, h, 1, 4)
@@ -48,9 +48,9 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	after := migrationWrites(h)
 	if m.phase != migrationDone || h.fake.Requests("DeleteGlobalMetas") != 1 ||
 		!slices.Equal(after[:len(after)-1], writes[:len(writes)-1]) {
-		t.Fatal("重试应只清理旧标记")
+		t.Fatal("Retry should clear only the old marks")
 	}
 	if _, ok := h.fake.GlobalMeta(oldKey); ok {
-		t.Fatal("清理完成后旧标记仍存在")
+		t.Fatal("Old marks remained after cleanup")
 	}
 }

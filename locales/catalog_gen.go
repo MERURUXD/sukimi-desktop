@@ -22187,6 +22187,30 @@ func (msgs Messages) SettingsNSFWMarksEmpty() string {
 	return Catalog.Format(msgs.locale, "settingsNSFWMarksEmpty", nil)
 }
 
+// SettingsNavServer says "连接与账号"
+// in the language the app shows.
+func SettingsNavServer() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNavServer() })
+}
+
+// SettingsNavServer says "连接与账号"
+// in the language of msgs.
+func (msgs Messages) SettingsNavServer() string {
+	return Catalog.Format(msgs.locale, "settingsNavServer", nil)
+}
+
+// SettingsNavSources says "来源与扩展"
+// in the language the app shows.
+func SettingsNavSources() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNavSources() })
+}
+
+// SettingsNavSources says "来源与扩展"
+// in the language of msgs.
+func (msgs Messages) SettingsNavSources() string {
+	return Catalog.Format(msgs.locale, "settingsNavSources", nil)
+}
+
 // SettingsNavigation says "设置导航"
 // in the language the app shows.
 func SettingsNavigation() string {

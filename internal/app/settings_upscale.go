@@ -39,7 +39,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 		installed := a.upscaleInstalled()
 		var k shape
 		for _, spec := range a.upscaleManager().Engines() {
-			k.engines += fmt.Sprintf("%s %t %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.removing[spec.ID], a.upscale.err[spec.ID])
+			k.engines += fmt.Sprintf("%s %t %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.removing[spec.ID], upscaleErrorMessage(m, a.upscale.err[spec.ID]))
 		}
 		if a.upscaleCache() != nil {
 			if !a.upscale.cacheKnown {
@@ -106,7 +106,7 @@ func (a *app) upscaleRows(m locales.Messages) {
 					}
 				})
 			})
-			if msg := a.upscale.err[spec.ID]; msg != "" {
+			if msg := upscaleErrorMessage(m, a.upscale.err[spec.ID]); msg != "" {
 				settingsProblem(msg, nil)
 			}
 		}
@@ -149,7 +149,7 @@ func (a *app) upscaleStorageRows(m locales.Messages) {
 		textOpts{number: true, unit: "MB"}, func(v string) error {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 1<<30 {
-				return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+				return catalogError(locales.Messages.SettingsUpscaleCacheLimitError)
 			}
 			a.setUpscaleCacheLimit(n)
 			return nil

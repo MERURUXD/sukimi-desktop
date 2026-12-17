@@ -38,7 +38,7 @@ func TestTypographyRules(t *testing.T) {
 		}
 		f, err := parser.ParseFile(fset, filepath.Clean(name), nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -51,14 +51,14 @@ func TestTypographyRules(t *testing.T) {
 			}
 			if legacyGroupFuncs[fnName] {
 				pos := fset.Position(fn.Pos())
-				t.Errorf("%s:%d 存在已废弃的分组标题函数 %s，请统一使用 sectionHead", pos.Filename, pos.Line, fnName)
+				t.Errorf("%s:%d uses deprecated group heading helper %s; use sectionHead instead", pos.Filename, pos.Line, fnName)
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				if kv, ok := n.(*ast.KeyValueExpr); ok {
 					key, ok := kv.Key.(*ast.Ident)
 					if ok && key.Name == "fontSize" && !fontTierExpr(kv.Value, allowedFonts) {
 						pos := fset.Position(kv.Pos())
-						t.Errorf("%s:%d fontSize 字段只能是五档字号常量", pos.Filename, pos.Line)
+						t.Errorf("%s:%d: fontSize must use one of the five type scale constants", pos.Filename, pos.Line)
 					}
 					return true
 				}
@@ -80,11 +80,11 @@ func TestTypographyRules(t *testing.T) {
 						return true
 					}
 					pos := fset.Position(call.Pos())
-					t.Errorf("%s:%d FontSize 必须使用五档字号常量（fontSmall/fontBody/fontTitle/fontHead/fontPage），不能直写数值或非常量表达式", pos.Filename, pos.Line)
+					t.Errorf("%s:%d: FontSize must use fontSmall, fontBody, fontTitle, fontHead, or fontPage, not a literal or nonconstant expression", pos.Filename, pos.Line)
 				case "Label":
 					if len(call.Args) == 1 && hasGroupSuffix(call.Args[0]) && fnName != "sectionHead" && fnName != "navGroup" {
 						pos := fset.Position(call.Pos())
-						t.Errorf("%s:%d (%s) 手写了「…分组」标签，页面分组标题请统一使用 sectionHead", pos.Filename, pos.Line, fnName)
+						t.Errorf("%s:%d (%s) constructs a group label manually; use sectionHead for page section headings", pos.Filename, pos.Line, fnName)
 					}
 				}
 				return true
@@ -92,7 +92,7 @@ func TestTypographyRules(t *testing.T) {
 		}
 	}
 	if !sectionHeadFound {
-		t.Fatal("未找到统一分组标题函数 sectionHead")
+		t.Fatal("Could not find the shared sectionHead helper")
 	}
 }
 
@@ -159,29 +159,29 @@ func hasGroupSuffix(expr ast.Expr) bool {
 
 func TestTypographyVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	h := updatesHarness(t, 4)
 	saveShot(t, h, "typography-updates.png")
 
-	h.click("历史")
-	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading })
+	h.click(zh.NavHistory())
+	h.until("history list", func() bool { return h.a.history != nil && !h.a.history.loading })
 	saveShot(t, h, "typography-history.png")
 
-	h.click("下载")
-	h.until("下载队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	h.click(zh.NavDownloads())
+	h.until("download queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	saveShot(t, h, "typography-downloads.png")
 
-	h.click("浏览")
-	h.until("图源列表", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.click(zh.NavBrowse())
+	h.until("source list", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	saveShot(t, h, "typography-browse.png")
 
-	h.click("书库")
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click(zh.NavLibrary())
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	saveShot(t, h, "typography-detail.png")
 
-	h.openSettings("通用")
+	h.openSettings(zh.SettingsTabGeneral())
 	saveShot(t, h, "typography-settings.png")
 }

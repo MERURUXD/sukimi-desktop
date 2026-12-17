@@ -84,7 +84,7 @@ func newMotionProbe(t *testing.T, reduce bool) (*motionProbe, *ui.Tester) {
 	tt := ui.NewTester(p.view, 400, 200)
 	setPrefs(tt, ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	if !p.ready {
-		t.Fatal("motionProbe 未建起")
+		t.Fatal("motionProbe was not created")
 	}
 	return p, tt
 }
@@ -103,13 +103,13 @@ func TestRatingMotionEnters(t *testing.T) {
 	fills := p.fillNow()
 	for i := range 5 {
 		if fills[i] != 0 {
-			t.Fatalf("第 %d 颗星首帧应为空，实际填充 %v", i+1, fills[i])
+			t.Fatalf("Star %d should start empty on the first frame, got fill %v", i+1, fills[i])
 		}
 	}
 	bars := p.barsNow()
 	for i, h := range bars {
 		if h != 0 {
-			t.Fatalf("第 %d 根柱子首帧应从 0 长起，实际 %v", i+1, h)
+			t.Fatalf("Bar %d should start at height 0 on the first frame, got %v", i+1, h)
 		}
 	}
 	tt.Advance(starEnterDelay + 60*time.Millisecond)
@@ -117,10 +117,10 @@ func TestRatingMotionEnters(t *testing.T) {
 	fills = p.fillNow()
 	bars = p.barsNow()
 	if fills[0] <= 0 || fills[3] != 0 {
-		t.Fatalf("星星应从左到右依次点亮，实际填充 %v", fills)
+		t.Fatalf("Stars should fill from left to right in sequence, got %v", fills)
 	}
 	if bars[0] <= 0 || bars[9] != 0 {
-		t.Fatalf("柱子应从左到右依次长出，实际高度 %v", bars)
+		t.Fatalf("Bars should grow from left to right in sequence, got heights %v", bars)
 	}
 	settleProbe(tt)
 	fills = p.fillNow()
@@ -128,16 +128,16 @@ func TestRatingMotionEnters(t *testing.T) {
 	want := [5]float32{1, 1, 1, 0.5, 0}
 	for i := range 5 {
 		if !near(fills[i], want[i]) {
-			t.Fatalf("7 分停稳后第 %d 颗星填充应为 %v，实际 %v", i+1, want[i], fills[i])
+			t.Fatalf("After settling at score 7, star %d should have fill %v, got %v", i+1, want[i], fills[i])
 		}
 		if wantPop := map[bool]float32{true: 1, false: starPopFrom}[want[i] > 0]; !near(pops[i], wantPop) {
-			t.Fatalf("停稳后第 %d 颗星缩放应为 %v，实际 %v", i+1, wantPop, pops[i])
+			t.Fatalf("After settling, star %d should be scaled to %v, got %v", i+1, wantPop, pops[i])
 		}
 	}
 	bars = p.barsNow()
 	for i, h := range bars {
 		if !near(h, p.heights[i]) {
-			t.Fatalf("停稳后第 %d 根柱子应为 %v，实际 %v", i+1, p.heights[i], h)
+			t.Fatalf("After settling, bar %d should be %v, got %v", i+1, p.heights[i], h)
 		}
 	}
 }
@@ -153,19 +153,19 @@ func TestRatingMotionChangesFromWhereItWas(t *testing.T) {
 	tt.Frame()
 	fills := p.fillNow()
 	if fills[0] != 1 {
-		t.Fatalf("改分不应让已亮且不变的星重播，第一颗填充 %v", fills[0])
+		t.Fatalf("Changing the score should not replay unchanged lit stars; first star fill %v", fills[0])
 	}
 	// 原分在第 4 颗（pivot）：它应先动；更左边的第 3 颗带延迟，短时内仍接近满亮。
 	if fills[3] >= 0.5 {
-		t.Fatalf("减分应从原来那颗星先熄，第 4 颗填充 %v", fills[3])
+		t.Fatalf("Lowering the score should start dimming at the previous star; fourth star fill %v", fills[3])
 	}
 	if fills[2] < 0.75 {
-		t.Fatalf("第 3 颗应仍接近满亮（错开延迟），实际填充 %v", fills)
+		t.Fatalf("The third star should still be nearly full during the stagger delay, got fill %v", fills)
 	}
 	settleProbe(tt)
 	fills = p.fillNow()
 	if want := [5]float32{1, 0.5, 0, 0, 0}; fills != want {
-		t.Fatalf("3 分停稳后填充应为 %v，实际 %v", want, fills)
+		t.Fatalf("After settling at score 3, expected fill %v, got %v", want, fills)
 	}
 
 	before := p.barsNow()
@@ -179,17 +179,17 @@ func TestRatingMotionChangesFromWhereItWas(t *testing.T) {
 	bars := p.barsNow()
 	for i, h := range bars {
 		if h < min(before[i], p.heights[i])-0.01 || h > max(before[i], p.heights[i])+0.01 {
-			t.Fatalf("第 %d 根柱子应在 %v 和 %v 之间过渡，实际 %v", i+1, before[i], p.heights[i], h)
+			t.Fatalf("Bar %d should transition between %v and %v, got %v", i+1, before[i], p.heights[i], h)
 		}
 	}
 	if near(bars[9], before[9]) {
-		t.Fatal("进场窗口过后数据变化不应再错开，最后一根柱子也应立刻开始动")
+		t.Fatal("Data changes after the entrance interval should not stagger; the last bar should start moving immediately")
 	}
 	settleProbe(tt)
 	bars = p.barsNow()
 	for i, h := range bars {
 		if !near(h, p.heights[i]) {
-			t.Fatalf("停稳后第 %d 根柱子应为 %v，实际 %v", i+1, p.heights[i], h)
+			t.Fatalf("After settling, bar %d should be %v, got %v", i+1, p.heights[i], h)
 		}
 	}
 }
@@ -198,12 +198,12 @@ func TestRatingMotionReduceMotion(t *testing.T) {
 	p, _ := newMotionProbe(t, true)
 	fills := p.fillNow()
 	if want := [5]float32{1, 1, 1, 0.5, 0}; fills != want {
-		t.Fatalf("ReduceMotion 时首帧星星就应到位，实际 %v", fills)
+		t.Fatalf("With ReduceMotion, stars should reach their final state on the first frame, got %v", fills)
 	}
 	bars := p.barsNow()
 	for i, h := range bars {
 		if h != p.heights[i] {
-			t.Fatalf("ReduceMotion 时首帧第 %d 根柱子就应到位，实际 %v", i+1, h)
+			t.Fatalf("With ReduceMotion, bar %d should reach its final state on the first frame, got %v", i+1, h)
 		}
 	}
 }
@@ -219,7 +219,7 @@ func TestRatingMotionHoverFollowsPointer(t *testing.T) {
 	tt.Frame()
 	fills := p.fillNow()
 	if fills[4] <= 0 {
-		t.Fatalf("预览 10 分时最后一颗星应立刻开始点亮，实际填充 %v", fills)
+		t.Fatalf("Previewing score 10 should start filling the last star immediately, got fill %v", fills)
 	}
 	settleProbe(tt)
 	p.preview = 0
@@ -229,12 +229,12 @@ func TestRatingMotionHoverFollowsPointer(t *testing.T) {
 	tt.Frame()
 	fills = p.fillNow()
 	if fills[4] >= 1 {
-		t.Fatalf("移开后应立刻回落，实际填充 %v", fills)
+		t.Fatalf("The star fill should fall immediately on pointer exit, got %v", fills)
 	}
 	settleProbe(tt)
 	fills = p.fillNow()
 	if want := [5]float32{1, 1, 1, 0.5, 0}; fills != want {
-		t.Fatalf("移开后应回到 7 分，实际 %v", fills)
+		t.Fatalf("Pointer exit should restore score 7, got %v", fills)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestStarHoverValue(t *testing.T) {
 		want int
 	}{{-3, 1}, {0, 1}, {starSize/2 - 1, 1}, {starSize / 2, 2}, {starSize + 1, 2}, {step, 3}, {4*step + starSize - 1, 10}, {5 * step, 10}} {
 		if got := starHoverValue(c.x); got != c.want {
-			t.Errorf("starHoverValue(%v) = %d，应为 %d", c.x, got, c.want)
+			t.Errorf("starHoverValue(%v) = %d, want %d", c.x, got, c.want)
 		}
 	}
 }

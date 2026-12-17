@@ -1,16 +1,15 @@
-// testall 跑全仓测试，应用包（internal/app）按进程分片并行：
+// testall runs the repository's tests, sharding the app package across processes.
 //
-//	go run ./internal/tools/testall          # 全套，等同 CGO_ENABLED=0 go test ./...
-//	go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试（-short）
-//	go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
+//	go run ./internal/tools/testall         # Full suite and static checks (CGO_ENABLED=0)
+//	go run ./internal/tools/testall -quick  # Skip tests marked with heavyTest
+//	go run ./internal/tools/testall -race   # Enable race detection (requires a C compiler)
 //
-// 应用包的界面测试（含 CPU 着色器与文字排版）因 mygo 的 Tester 共用进程级信号图与包级状态，
-// 同一进程里不能 t.Parallel，所以只编译一次测试程序，起多个进程动态领取互不重叠的测试批。
-// 每次跑完把各测试耗时记进用户缓存目录（全套、快速层与竞态各一份），下次按耗时从重到轻分批，
-// 快核自动多领批，避免大小核或长尾单测拖慢整轮。
+// MyGo's offscreen Tester shares process-level state, so app tests cannot use
+// t.Parallel. Compile them once, then let workers pull batches of test names.
+// Store per-test times in separate caches for full, quick and race runs to
+// schedule the slowest batches first.
 //
-// 测试之外同时跑静态检查（gofmt、go vet、mygo vet、消息目录检查），任一不过整体算失败；
-// 快速层还列出没标 heavyTest 却跑得慢的测试。
+// A failed gofmt, go vet, MyGo vet or catalog check also fails the run.
 package main
 
 import (
@@ -38,12 +37,12 @@ const (
 	appPkg = "github.com/MERURUXD/sukimi-desktop/" + appDir
 )
 
-// 没记过耗时的测试按这个估，大多数界面测试在这一档
+// Initial cost for tests without recorded times.
 const unknownCost = 0.3
 
-// 该标 heavyTest 的标准是单跑约 0.8 s。分片并行时各测试一起变慢、慢多少随机器忙闲差几倍，
-// 绝对秒数会大批误报，所以按这一轮的中位数比：超过中位数 heavyRatio 倍（且不到 0.8 s 的不算）才提示。
-// 测试太少时中位数不可靠，不提示。
+// Mark tests that take about 0.8 s or longer in isolation with heavyTest.
+// Times under parallel load are noisier. Only flag tests beyond both the floor
+// and a multiple of the median, when the run has enough samples.
 const (
 	heavyRatio    = 6
 	heavyFloor    = 0.8
@@ -51,15 +50,15 @@ const (
 )
 
 var (
-	shards    = flag.Int("n", max(2, min(runtime.NumCPU(), 12)), "应用包测试并行的进程数")
-	race      = flag.Bool("race", false, "开竞态检测；默认同时跳过重测试（等同 -quick）")
-	quick     = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
-	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于应用包的顶层测试名；给了它其余包不跑）")
-	timeout   = flag.Duration("timeout", 10*time.Minute, "应用包每个分片的超时")
-	raceHeavy = flag.Bool("race-heavy", false, "竞态检测下也跑重测试（排查用，会很慢，每个分片要吃掉十几分钟）")
+	shards    = flag.Int("n", max(2, min(runtime.NumCPU(), 12)), "Number of app test worker processes")
+	race      = flag.Bool("race", false, "Enable race detection; skip heavy tests unless -race-heavy is set")
+	quick     = flag.Bool("quick", false, "Run with -short, skipping tests marked with heavyTest")
+	run       = flag.String("run", "", "Run matching top-level app tests only; skip tests in other packages")
+	timeout   = flag.Duration("timeout", 10*time.Minute, "Timeout for each app test batch")
+	raceHeavy = flag.Bool("race-heavy", false, "Include heavy tests with -race; may take several minutes per batch")
 )
 
-// 顶层测试的结果行；子测试的行带缩进，不匹配
+// Match top-level results, not indented subtest results.
 var resultLine = regexp.MustCompile(`^--- (PASS|FAIL|SKIP): (\S+) \(([0-9.]+)s\)`)
 
 func main() {
@@ -73,21 +72,21 @@ func main() {
 	if *race {
 		raceArgs = []string{"-race"}
 	}
-	// 竞态检测默认跳过重测试：它们多是动画与逐像素比对，-race 下慢 6~10 倍，一个就能吃掉整个分片；
-	// 显式打印出来，免得以后有人以为 -race 跑到的是全套。要连重测试一起测用 -race-heavy。
+	// Animation and pixel comparisons can be much slower with -race.
+	// Make it clear when -race alone is using the quick suite.
 	quickRun := *quick || *race && !*raceHeavy
 	if quickRun {
 		shortArgs = []string{"-short"}
 	}
-	if *race && !*quick {
-		fmt.Println("testall: -race 已隐含 -quick，重测试（heavyTest）跳过；要连它们一起测用 -race-heavy")
+	if *race && !*quick && !*raceHeavy {
+		fmt.Println("testall: -race skips heavy tests by default. Add -race-heavy to include them.")
 	}
 
 	var checkFails []string
 	var checks sync.WaitGroup
 	checks.Go(func() { checkFails = staticChecks(env) })
 
-	// 其余包和应用包编译同时起：go list 与子包测试不挡住应用包编译
+	// Test the other packages while the app test binary builds.
 	var otherOut []byte
 	var otherErr error
 	var wg sync.WaitGroup
@@ -121,13 +120,13 @@ func main() {
 		wg.Wait()
 		checks.Wait()
 		printChecks(checkFails)
-		fatal(fmt.Errorf("编译应用包测试失败：%w", err))
+		fatal(fmt.Errorf("could not build app tests: %w", err))
 	}
 
 	names := listTests(bin, *run)
 	if len(names) == 0 {
 		wg.Wait()
-		fatal(fmt.Errorf("应用包没有名字匹配 -run %q 的测试", *run))
+		fatal(fmt.Errorf("no top-level app tests match -run %q", *run))
 	}
 	times := loadTimes()
 	workers := max(1, min(*shards, len(names)))
@@ -137,7 +136,7 @@ func main() {
 	}
 	groups := balance(names, times, batchCount)
 
-	// 多进程并行跑应用包时给每个子进程收紧 GOMAXPROCS，避免 N×CPU 个线程争抢核心与 GC 抖动
+	// With several workers, limit threads per worker unless the caller already set GOMAXPROCS.
 	shardEnv := env
 	if workers >= 4 && os.Getenv("GOMAXPROCS") == "" {
 		shardEnv = append(slices.Clone(env), "GOMAXPROCS=2")
@@ -162,7 +161,7 @@ func main() {
 	wg.Wait()
 
 	if *run == "" {
-		// 不筛选时重建记录，删掉的测试不再留着
+		// On an unfiltered run, drop timings for tests that no longer exist.
 		times = map[string]float64{}
 	}
 	failed, ran, skipped := false, 0, 0
@@ -196,10 +195,10 @@ func main() {
 	for _, w := range workerWall {
 		slowest = max(slowest, w.Seconds())
 	}
-	// 选中的测试全被 -short 跳过时 go test 照样退出 0，这里不当作通过
+	// Unlike go test -short, fail if every selected app test was skipped.
 	if ran == 0 {
 		failed = true
-		fmt.Println("testall: 选中的应用包测试全部被跳过（多半是 -quick 下只选中了重测试），没有一个真正运行")
+		fmt.Println("testall: no selected app tests ran. Check whether -quick or -race skipped all matches.")
 	}
 	status := "ok"
 	if failed {
@@ -207,12 +206,12 @@ func main() {
 	}
 	note := ""
 	if skipped > 0 {
-		note = fmt.Sprintf("（跳过 %d 个）", skipped)
+		note = fmt.Sprintf(" (%d skipped)", skipped)
 	}
 	if *run != "" {
-		note += "；-run 只作用于应用包，其余包未跑"
+		note += "; -run skipped tests outside the app package"
 	}
-	fmt.Printf("%s\t%s\t%d 个测试分 %d 个进程%s，最慢一份 %.1fs，总计 %.1fs\n",
+	fmt.Printf("%s\t%s\t%d tests across %d workers%s; slowest worker %.1fs; total %.1fs\n",
 		status, appPkg, len(names), workers, note, slowest, time.Since(start).Seconds())
 	if failed {
 		os.Exit(1)
@@ -240,7 +239,7 @@ func goList(env []string) []string {
 func listTests(bin, filter string) []string {
 	out, err := exec.Command(bin, "-test.list", "^Test").Output()
 	if err != nil {
-		fatal(fmt.Errorf("列不出应用包测试：%w", err))
+		fatal(fmt.Errorf("could not list app tests: %w", err))
 	}
 	var match *regexp.Regexp
 	if filter != "" {
@@ -257,7 +256,7 @@ func listTests(bin, filter string) []string {
 	return names
 }
 
-// balance 按上次耗时从长到短，每个放进当前最轻的一份（LPT 贪心）。
+// balance assigns the slowest tests first to the batch with the least estimated work.
 func balance(names []string, times map[string]float64, n int) [][]string {
 	cost := func(name string) float64 {
 		if s, ok := times[name]; ok {
@@ -289,7 +288,7 @@ func balance(names []string, times map[string]float64, n int) [][]string {
 		groups[i] = append(groups[i], name)
 		load[i] += cost(name)
 	}
-	// 按预估总耗时降序排批：最重的批先开跑，轻批填尾，避免长尾测试落到最后一批
+	// Start the heaviest batches first so one slow batch cannot stall the end of the run.
 	type batch struct {
 		names []string
 		load  float64
@@ -322,7 +321,7 @@ type shardResult struct {
 	wall         time.Duration
 	times        map[string]float64
 	skippedNames map[string]bool
-	ran, skipped int // 顶层测试真正跑了（通过或失败）与被跳过的个数
+	ran, skipped int // Top-level tests that ran (pass or fail), and tests skipped.
 }
 
 func runShard(bin string, env []string, names []string, short bool) shardResult {
@@ -332,7 +331,7 @@ func runShard(bin string, env []string, names []string, short bool) shardResult 
 		args = append(args, "-test.short")
 	}
 	cmd := exec.Command(bin, args...)
-	// 同 go test：测试在包目录里跑
+	// Run from the package directory, as go test does.
 	cmd.Dir, cmd.Env = appDir, env
 	out, err := cmd.CombinedOutput()
 	r := shardResult{out: out, err: err, wall: time.Since(start), times: map[string]float64{}, skippedNames: map[string]bool{}}
@@ -354,7 +353,7 @@ func runShard(bin string, env []string, names []string, short bool) shardResult 
 	return r
 }
 
-// failureOutput 去掉 -test.v 的过程行，只留日志、失败和崩溃信息。
+// failureOutput filters out routine verbose lines, keeping logs, failures and crashes.
 func (r shardResult) failureOutput() []byte {
 	var b bytes.Buffer
 	sc := bufio.NewScanner(bytes.NewReader(r.out))
@@ -369,12 +368,12 @@ func (r shardResult) failureOutput() []byte {
 		b.WriteByte('\n')
 	}
 	if r.err != nil && !bytes.Contains(r.out, []byte("FAIL")) {
-		fmt.Fprintf(&b, "测试进程异常退出：%v\n", r.err)
+		fmt.Fprintf(&b, "app test process exited unexpectedly: %v\n", r.err)
 	}
 	return b.Bytes()
 }
 
-// printHeavyHint 列出快速层里没被跳过、却明显比别的测试慢的测试。
+// printHeavyHint lists slow tests still running in the quick suite.
 func printHeavyHint(results []shardResult) {
 	ran := map[string]float64{}
 	for _, r := range results {
@@ -397,23 +396,24 @@ func printHeavyHint(results []shardResult) {
 	}
 	if len(slow) > 0 {
 		slices.Sort(slow)
-		fmt.Printf("testall: 这些测试没标 heavyTest，却超过这一轮中位数的 %d 倍（%.1fs），开头加 heavyTest(t)：\n\t%s\n",
+		fmt.Printf("testall: these quick tests exceeded %dx the median (cutoff %.1fs). If slow in isolation, mark them with heavyTest(t):\n\t%s\n",
 			heavyRatio, limit, strings.Join(slow, "\n\t"))
 	}
 }
 
-// staticChecks 并行跑各项静态检查，返回没通过的那几项（名字加输出）。
+// staticChecks runs the checks concurrently and returns their failure output.
 func staticChecks(env []string) []string {
-	// gofmt 按 Git 认得的文件查（含未跟踪的新文件），不扫 .gitignore 里的本地工作区副本；
-	// 删了还没暂存的文件仍在索引里，跳过磁盘上已不存在的
+	// Include new Go files, not ignored local copies. Skip deleted files that
+	// have not yet been removed from the index.
 	ls, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", "*.go").Output()
 	if err != nil {
-		return []string{fmt.Sprintf("gofmt：列不出 Go 文件：%v", err)}
+		return []string{fmt.Sprintf("gofmt: could not list Go files: %v", err)}
 	}
 	files := slices.DeleteFunc(strings.Fields(string(ls)), func(p string) bool {
 		_, err := os.Stat(p)
 		return err != nil
 	})
+	const checkCatalog = "go tool mygo i18n check -generated"
 	cmds := []struct {
 		name string
 		args []string
@@ -421,7 +421,7 @@ func staticChecks(env []string) []string {
 		{"gofmt -l", append([]string{"gofmt", "-l"}, files...)},
 		{"go vet ./...", []string{"go", "vet", "./..."}},
 		{"go tool mygo vet .", []string{"go", "tool", "mygo", "vet", "."}},
-		{"go tool mygo i18n check", []string{"go", "tool", "mygo", "i18n", "check"}},
+		{checkCatalog, strings.Fields(checkCatalog)},
 	}
 	fails := make([]string, len(cmds))
 	var wg sync.WaitGroup
@@ -430,12 +430,12 @@ func staticChecks(env []string) []string {
 			cmd := exec.Command(c.args[0], c.args[1:]...)
 			cmd.Env = env
 			out, err := cmd.CombinedOutput()
-			// gofmt -l 有格式不对的文件时只列文件名、仍退出 0；
-			// i18n check 对缺翻译只报警告、仍退出 0，而缺了的那条在英文界面里会回退成中文
+			// gofmt -l exits successfully even when it lists files.
+			// Missing translations also only warn; they would fall back to the source language.
 			bad := c.name == "gofmt -l" && len(bytes.TrimSpace(out)) > 0 ||
-				c.name == "go tool mygo i18n check" && bytes.Contains(out, []byte("warning:"))
+				c.name == checkCatalog && bytes.Contains(out, []byte("warning:"))
 			if err != nil || bad {
-				fails[i] = fmt.Sprintf("%s 未通过：\n%s", c.name, bytes.TrimSpace(out))
+				fails[i] = fmt.Sprintf("%s failed:\n%s", c.name, bytes.TrimSpace(out))
 			}
 		})
 	}
@@ -454,7 +454,7 @@ func timesPath() string {
 	if err != nil {
 		return ""
 	}
-	// 每层各自一份耗时：-race 下同一测试慢 6~10 倍，混用会把分片算歪
+	// Keep separate timings: race tests can take much longer than normal tests.
 	name := "test-times.json"
 	switch {
 	case *quick:

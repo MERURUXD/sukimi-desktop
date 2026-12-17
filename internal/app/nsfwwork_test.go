@@ -50,34 +50,34 @@ func TestWorkNSFWInheritsAcrossMembersAndRespectsRelease(t *testing.T) {
 	members := []*manga{first, second, uncollected}
 	for _, m := range members {
 		if reason := a.nsfwReason(m); reason != marks.NSFWCategory || !a.homeHidden(m) || !a.nsfwBlurred(m) {
-			t.Errorf("成员 %d 应继承分类警告，得到 %v", m.id, reason)
+			t.Errorf("member %d should inherit the category warning; got %v", m.id, reason)
 		}
 		if v := a.personalNSFWWriteValue(m, false); v != "0" {
-			t.Errorf("成员 %d 的作品放行值 = %q", m.id, v)
+			t.Errorf("work-level release value for member %d = %q", m.id, v)
 		}
 	}
 
 	delete(a.marks.values, marks.NSFWCategoryKey(4))
 	a.marks.rev++
 	if reason := a.nsfwReason(second); reason != marks.NSFWSource {
-		t.Errorf("未收藏成员的索引图源应产生整部作品警告，得到 %v", reason)
+		t.Errorf("the catalog source of a member outside the library should warn for the whole work; got %v", reason)
 	}
 
 	group.Values[marks.NSFW] = "0"
 	group.HiddenCoverMangaIDs = []int{3}
 	fromWarnedSource := &manga{id: first.id, source: "44"}
 	if a.allNSFW(members) || a.homeHidden(first) || a.nsfwBlurred(second) {
-		t.Error("作品级放行应覆盖聚合判定")
+		t.Error("work-level release should override the aggregate result")
 	}
 	for _, m := range []*manga{uncollected, fromWarnedSource} {
 		if a.homeHidden(m) || a.nsfwBlurred(m) || a.nsfwReason(m) != marks.NotNSFW {
-			t.Errorf("成员 %d 的实际封面未遵循作品放行", m.id)
+			t.Errorf("member %d's cover did not honor the work-level release", m.id)
 		}
 	}
 	group.PrimaryMangaID = second.id
 	group.Values[marks.NSFW] = "1"
 	if !a.allNSFW(members) || !a.nsfwBlurred(first) || !a.nsfwBlurred(second) {
-		t.Error("手动标记应对所有成员生效")
+		t.Error("manual mark should apply to all members")
 	}
 }
 
@@ -92,25 +92,25 @@ func TestWorkNSFWPendingSnapshotKeepsHoveredCoverBlurred(t *testing.T) {
 	}, 100, 100)
 	tt.Frame()
 	if level.Peek() != 1 || !a.homeHidden(m) || a.noticeCoverShown(m) {
-		t.Fatal("作品标记快照未就绪时，悬停、首页或通知露出封面")
+		t.Fatal("hover, Home or a notification exposed the cover before the work marks snapshot was ready")
 	}
 	a.marks.personal.ready = true
 	touch()
 	tt.Advance(nsfwBlurAnim.Duration)
 	if level.Peek() != 0 || a.homeHidden(m) {
-		t.Fatal("快照到达后非 NSFW 封面仍受遮挡")
+		t.Fatal("a non-NSFW cover remained obscured after the snapshot arrived")
 	}
 	a.libraryStale = true
 	touch()
 	tt.Frame()
 	if level.Peek() != 1 || !a.homeHidden(m) {
-		t.Fatal("新标记已到而书库分类仍是快照时露出了作品")
+		t.Fatal("cover became visible when new marks arrived but library categories still came from a snapshot")
 	}
 	a.marks.personal.ready = false
 	touch()
 	tt.Frame()
 	if level.Peek() != 1 {
-		t.Fatal("回到未就绪状态的第一帧没有完全模糊")
+		t.Fatal("the first frame after returning to the pending state was not fully blurred")
 	}
 }
 
@@ -126,13 +126,13 @@ func TestWorkNSFWFlightBlursPendingCoverOnFirstFrame(t *testing.T) {
 		return p.R, p.B
 	}
 	if red, blue := pixel(); red < 40 || blue < 40 {
-		t.Fatalf("飞行首帧封面未模糊：红 %d，蓝 %d", red, blue)
+		t.Fatalf("cover was not blurred on the first flight frame: red %d, blue %d", red, blue)
 	}
 	a.marks.personal.ready = true
 	touch()
 	tt.Advance(nsfwBlurAnim.Duration)
 	if red, blue := pixel(); red < 240 || blue > 15 {
-		t.Fatalf("状态就绪后非 NSFW 飞行封面仍模糊：红 %d，蓝 %d", red, blue)
+		t.Fatalf("non-NSFW cover remained blurred in flight after the state was ready: red %d, blue %d", red, blue)
 	}
 }
 
@@ -150,12 +150,12 @@ func TestWorkNSFWSourceOverrideAndPendingFilter(t *testing.T) {
 		a.marks.rev++
 		a.refreshShelf()
 		if a.isNSFW(m) != want || (len(a.visible) > 0) != want || a.homeHidden(m) != want || a.nsfwBlurred(m) != want {
-			t.Fatalf("期望 NSFW=%v，实际原因 %v，筛选 %d", want, a.nsfwReason(m), len(a.visible))
+			t.Fatalf("want NSFW=%v; got reason %v and filter %d", want, a.nsfwReason(m), len(a.visible))
 		}
 	}
 	a.refreshShelf()
 	if a.isNSFW(m) || len(a.visible) != 0 || !a.nsfwBlurred(m) || !a.homeHidden(m) {
-		t.Fatal("未取得快照时应保护封面且不命中筛选")
+		t.Fatal("without a snapshot, covers should be protected but not match the filter")
 	}
 	a.marks.personal.ready = true
 	check(true)
@@ -191,25 +191,25 @@ func TestWorkNSFWFailedSnapshotAndRetry(t *testing.T) {
 	}
 	reload()
 	if a.nsfwKnown() || !a.nsfwBlurred(m) || len(a.visible) != 0 || a.isNSFW(m) {
-		t.Fatal("加载失败时不能将临时保护当成真实标记")
+		t.Fatal("load failure should not turn temporary protection into a real mark")
 	}
 	b.snapshotErr = nil
 	a.marks.adult = map[string]bool{"11": false}
 	b.snapshot.AdultSources = map[string]bool{"11": true}
 	reload()
 	if !a.nsfwKnown() || len(a.visible) != 1 || !a.isNSFW(m) {
-		t.Fatal("重试成功后未更新筛选")
+		t.Fatal("filter did not update after a successful retry")
 	}
 	b.snapshot.AdultSources = map[string]bool{}
 	reload()
 	if a.isNSFW(m) || len(a.visible) != 0 {
-		t.Fatal("旧分级覆盖了新快照")
+		t.Fatal("old rating overwrote the new snapshot")
 	}
 	a.conn = nil
 	a.browse = &browse{}
 	a.takeSources(a.browse, []backend.Source{{ID: "11", Name: "虚构来源", Unavailable: true, Rating: backend.Adult}}, nil)
 	_, targets := a.nsfwTargets()
 	if !a.isNSFW(m) || len(a.browse.sources) != 0 || len(targets) != 1 || targets[0].id != "11" {
-		t.Fatal("已卸载来源应保留分级和隐私设置入口")
+		t.Fatal("uninstalled source should retain its rating and privacy settings entry")
 	}
 }

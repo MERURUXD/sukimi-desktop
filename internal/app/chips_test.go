@@ -24,11 +24,11 @@ func TestFilterChipStatesAndSpokenLabel(t *testing.T) {
 	tt.Frame()
 	for i, st := range states {
 		if got := tt.Checked(names[i] + "（读屏）"); got != st.selected() {
-			t.Errorf("%s：Checked=%v，期望 %v", names[i], got, st.selected())
+			t.Errorf("%s: Checked=%v, want %v", names[i], got, st.selected())
 		}
 	}
 	if !tt.HasText("128") {
-		t.Fatal("数量应画在名称后")
+		t.Fatal("The count should render after the name")
 	}
 }
 
@@ -50,7 +50,7 @@ func TestFilterChipSelectedIsSolidInk(t *testing.T) {
 	luma := func(label string) float64 {
 		r, ok := tt.Find(label)
 		if !ok {
-			t.Fatalf("找不到 %s", label)
+			t.Fatalf("Could not find %s", label)
 		}
 		// 取胶囊左内边距里的一点：只有底色，没有字形和图标。
 		c := img.RGBAAt(int((r.X+4)*sx), int((r.Y+r.H/2)*sx))
@@ -58,10 +58,10 @@ func TestFilterChipSelectedIsSolidInk(t *testing.T) {
 	}
 	off, on, exc := luma("未选中"), luma("已选中"), luma("已排除")
 	if on > 80 || off-on < 120 {
-		t.Fatalf("选中应为墨色实底：未选=%.0f 选中=%.0f", off, on)
+		t.Fatalf("The selected chip should have a solid ink fill: unselected=%.0f selected=%.0f", off, on)
 	}
 	if exc-on < 120 {
-		t.Fatalf("排除不该是实底：排除=%.0f 选中=%.0f", exc, on)
+		t.Fatalf("The excluded chip should not have a solid fill: excluded=%.0f selected=%.0f", exc, on)
 	}
 }
 
@@ -74,6 +74,6 @@ func TestChoiceChipsPickOne(t *testing.T) {
 	tt.Click("读完")
 	tt.Frame()
 	if sel != 2 || !tt.Checked("读完") || tt.Checked("在读") {
-		t.Fatalf("点「读完」后应只选中它：sel=%d", sel)
+		t.Fatalf("Clicking Finished should select only that chip: sel=%d", sel)
 	}
 }

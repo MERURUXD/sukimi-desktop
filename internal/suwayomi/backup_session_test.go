@@ -49,29 +49,29 @@ func TestSessionRestoreRejectsForeignTokens(t *testing.T) {
 	file := func() *bytes.Reader { return bytes.NewReader([]byte("backup-data")) }
 
 	if _, err := session.RestoreBackup(ctx, foreignValidatedBackup{}, file(), foreignConfirmation{}); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("伪造的校验结果与确认：%v", err)
+		t.Fatalf("Unexpected result for fabricated validation result and confirmation: %v", err)
 	}
 	if _, err := session.RestoreBackup(ctx, nil, file(), nil); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("空的校验结果与确认：%v", err)
+		t.Fatalf("Unexpected result for empty validation result and confirmation: %v", err)
 	}
 	if n := len(fake.uploadsCopy()); n != 0 {
-		t.Fatalf("伪造令牌也上传了 %d 次", n)
+		t.Fatalf("Fabricated token also triggered %d uploads", n)
 	}
 	validated, err := session.ValidateBackup(ctx, file(), "demo.tachibk")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := session.RestoreBackup(ctx, validated, file(), foreignConfirmation{}); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("真校验结果配伪造的确认：%v", err)
+		t.Fatalf("Unexpected result for valid validation result with fabricated confirmation: %v", err)
 	}
 	if _, err := session.RestoreStatus(ctx, foreignJob{}); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("伪造的恢复任务：%v", err)
+		t.Fatalf("Unexpected result for a forged restore job: %v", err)
 	}
 	if n := len(fake.uploadsCopy()); n != 1 {
-		t.Fatalf("只有校验应上传一次，实际 %d 次", n)
+		t.Fatalf("Only validation should upload, exactly once; got %d uploads", n)
 	}
 	if n := fake.operationCount("RestoreBackup") + fake.operationCount("RestoreStatus"); n != 0 {
-		t.Fatalf("伪造令牌也发出了 %d 次恢复请求", n)
+		t.Fatalf("Fabricated token also triggered %d restore requests", n)
 	}
 }
 
@@ -86,13 +86,13 @@ func TestSessionRestoreRoundTrip(t *testing.T) {
 	confirmation := server.ConfirmRestore(validated, backend.RestoreOptions{})
 	job, err := server.RestoreBackup(ctx, validated, bytes.NewReader([]byte("backup-data")), confirmation)
 	if err != nil {
-		t.Fatalf("恢复：%v", err)
+		t.Fatalf("Restore failed: %v", err)
 	}
 	if _, err := server.RestoreBackup(ctx, validated, bytes.NewReader([]byte("backup-data")), confirmation); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("同一确认用了两次：%v", err)
+		t.Fatalf("The same confirmation was accepted twice: %v", err)
 	}
 	status, err := server.RestoreStatus(ctx, job)
 	if err != nil || status.State != backend.RestoreSuccess || !status.Succeeded() {
-		t.Fatalf("恢复进度 %+v, %v", status, err)
+		t.Fatalf("Unexpected restore progress: %+v, %v", status, err)
 	}
 }

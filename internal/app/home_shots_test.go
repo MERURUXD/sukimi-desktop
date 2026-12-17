@@ -17,7 +17,7 @@ import (
 func TestHomeShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出首页截图时运行")
+		t.Skip("Only runs when exporting home page screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -30,10 +30,10 @@ func TestHomeShots(t *testing.T) {
 		}
 	}
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	save := func(name string) {
 		t.Helper()
-		h.until("封面", h.tilesCovered)
+		h.until("cover", h.tilesCovered)
 		for range 3 {
 			h.tt.Advance(time.Second)
 			h.tt.Frame()

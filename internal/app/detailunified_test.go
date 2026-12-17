@@ -95,7 +95,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		}
 	}
 	if len(u.ids) != len(book.Manga) {
-		t.Fatalf("书库条目 %+v", lib.Entries)
+		t.Fatalf("unexpected library entry: %+v", lib.Entries)
 	}
 	for _, k := range blocked {
 		u.blocked[u.ids[k]] = true
@@ -170,9 +170,9 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 			t.Fatal(err)
 		}
 	}
-	h.until("书库", func() bool { return h.tt.HasText(book.Manga[0].Title) })
+	h.until("library", func() bool { return h.tt.HasText(book.Manga[0].Title) })
 	h.click(book.Manga[0].Title)
-	h.until("详情与各来源的章节", func() bool {
+	h.until("details and chapters for each source", func() bool {
 		d := h.a.detail
 		if d == nil || d.loading && d.err == nil || d.work == nil || d.work.loading || !d.work.checked {
 			return false
@@ -196,7 +196,7 @@ func (u *unifiedHarness) scrollTo(key lineKey) {
 	u.t.Helper()
 	k, ok := u.view().index[key]
 	if !ok {
-		u.t.Fatalf("没有 %+v 这一行", key)
+		u.t.Fatalf("missing row for %+v", key)
 	}
 	act(func() { u.a.detail.list.jump(k+2, style.Center) })()
 	u.tt.Frame()
@@ -226,7 +226,7 @@ func (u *unifiedHarness) line(num string) *chapterLine {
 			return l
 		}
 	}
-	u.t.Fatalf("没有第 %s 话那一行", num)
+	u.t.Fatalf("missing row for chapter %s", num)
 	return nil
 }
 
@@ -241,7 +241,7 @@ func (u *unifiedHarness) read(manga int, name string) bool {
 			return ch.State.Read
 		}
 	}
-	u.t.Fatalf("来源 %d 没有 %s", manga, name)
+	u.t.Fatalf("source %d does not have %s", manga, name)
 	return false
 }
 
@@ -254,19 +254,19 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 	))
 	v := u.view()
 	if v.mode != listUnified || len(v.chapterLines()) != 30 || v.units != 30 || v.partial {
-		t.Fatalf("统一视图：模式 %d，%d 行，%d 话，部分载入 %v", v.mode, len(v.chapterLines()), v.units, v.partial)
+		t.Fatalf("unified view: mode %d, %d rows, %d chapters, partial load %v", v.mode, len(v.chapterLines()), v.units, v.partial)
 	}
-	u.until("标题旁的计数与来源菜单", func() bool {
+	u.until("count and source menu next to the title", func() bool {
 		return u.tt.HasText(zh.DetailUnifiedChapters(30)) && u.tt.HasText(zh.DetailSourcePicker(zh.DetailAllSources()))
 	})
 	if !u.tt.HasText(zh.DetailOnlyIn("纸上书店")) || u.tt.HasText(zh.DetailOnlyIn("竹林书屋")) {
-		t.Fatal("只有 B 有的话没标「仅 纸上书店」，或者给 A 标了")
+		t.Fatal("Expected the chapter exclusive to source B to show the \"仅 纸上书店\" badge and source A's chapter not to show it")
 	}
 	if l := u.line("3"); len(l.versions) != 2 || !u.a.lineState(v, l).read {
-		t.Fatalf("第 3 话应有两个版本、任一版本读过即算读过：%d 个版本", len(l.versions))
+		t.Fatalf("Chapter 3 should have two versions and count as read if either version was read; got %d versions", len(l.versions))
 	}
 	if l := u.line("12"); len(l.versions) != 1 || l.only != u.ids[1] {
-		t.Fatalf("第 12 话应只在 B：%+v", l)
+		t.Fatalf("Chapter 12 should appear only in source B: %+v", l)
 	}
 
 	show := zh.DetailVersionsShow(zh.DetailChapterNumbered("3"), 2)
@@ -274,9 +274,9 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 	u.a.entry = ""
 	u.click(show)
 	if u.a.entry != "" {
-		t.Fatalf("版本按钮和行主体分开点，不该打开阅读器：%q", u.a.entry)
+		t.Fatalf("The versions button is separate from the row and should not open the reader: %q", u.a.entry)
 	}
-	u.until("第 3 话的两个版本", func() bool {
+	u.until("two versions of chapter 3", func() bool {
 		n := 0
 		for _, l := range u.view().lines {
 			if l.key.kind == lineVersion {
@@ -288,35 +288,35 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 	other := d3(u, 1)
 	u.click(joinNonEmpty(" · ", "纸上书店", other.name))
 	if u.a.entry != entryKey(entryChapter, other.id) {
-		t.Fatalf("点版本行应读那一版：%q", u.a.entry)
+		t.Fatalf("Clicking a version row should open that version: %q", u.a.entry)
 	}
 	u.click(zh.DetailVersionsHide(zh.DetailChapterNumbered("3"), 2))
-	u.until("收起", func() bool { return u.tt.HasText(show) && len(u.view().lines) == 30 })
+	u.until("collapse", func() bool { return u.tt.HasText(show) && len(u.view().lines) == 30 })
 	u.click(zh.DetailChapterRowProgress("第3话 潮声", zh.DetailRead()))
 	if want := d3(u, 0); u.a.entry != entryKey(entryChapter, want.id) {
-		t.Fatalf("点行主体应读代表版本（首选来源）：%q", u.a.entry)
+		t.Fatalf("Clicking the main row should open the representative version from the preferred source: %q", u.a.entry)
 	}
 
 	u.scrollTop()
 	u.click(zh.DetailSourcePicker(zh.DetailAllSources()))
-	u.until("来源菜单", func() bool {
+	u.until("source menu", func() bool {
 		return u.tt.HasText(zh.DetailManageSources()) && u.tt.HasText(zh.DetailSourcePrimary("竹林书屋"))
 	})
 	u.click("纸上书店")
-	u.until("只看 B 的原始列表", func() bool {
+	u.until("source B's original list only", func() bool {
 		v := u.view()
 		return v.mode == listSource && len(v.lines) == 30 && u.tt.HasText(zh.DetailSourcePicker("纸上书店")) &&
 			u.tt.HasText(zh.DetailChapterSummary(30, 30)) && !u.tt.HasText(zh.DetailOnlyIn("纸上书店"))
 	})
 	u.click(zh.DetailChapterFilterBookmarked(0))
-	u.until("筛空了说没有书签，不转圈", func() bool {
+	u.until("no-bookmarks message without a spinner when the filter matches nothing", func() bool {
 		return u.tt.HasText(zh.DetailNoChapterBookmarks()) && !u.tt.HasText(zh.CommonLoading())
 	})
 	u.click(zh.DetailChapterFilterAll(30))
 	u.click(zh.DetailSourcePicker("纸上书店"))
-	u.until("来源菜单", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
+	u.until("source menu", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
 	u.click(zh.DetailAllSources())
-	u.until("回到全部来源", func() bool { return u.view().mode == listUnified })
+	u.until("return to All sources", func() bool { return u.view().mode == listUnified })
 }
 
 // d3 是第 k 个来源的第 3 话。
@@ -324,7 +324,7 @@ func d3(u *unifiedHarness, k int) *chapter {
 	u.t.Helper()
 	d := u.a.detail.member(u.ids[k])
 	if d == nil || len(d.chapters) < 3 {
-		u.t.Fatalf("第 %d 个来源没有章节", k)
+		u.t.Fatalf("source %d has no chapters", k)
 	}
 	return &d.chapters[2]
 }
@@ -339,25 +339,25 @@ func TestDetailUnifiedPickScope(t *testing.T) {
 	d := u.a.detail
 	u.click(zh.DetailSelect())
 	act(func() { d.picked[u.line("5").key.id] = true })()
-	u.until("统一视图说明多选的范围", func() bool { return u.tt.HasText(zh.DetailPickRepresentatives(1)) })
+	u.until("bulk selection scope explained in the unified view", func() bool { return u.tt.HasText(zh.DetailPickRepresentatives(1)) })
 	u.click(zh.DetailMarkUnread())
-	u.until("先说明要改几个版本", func() bool {
+	u.until("number of versions to change shown before confirmation", func() bool {
 		return u.tt.HasText(zh.DetailMarkUnreadVersionsConfirmation(2)) && u.tt.HasText(zh.DetailConfirmMarkUnread())
 	})
 	if !u.read(a, "第5话") || !u.read(b, "第 5 话") {
-		t.Fatal("没确认就改了")
+		t.Fatal("Changes were applied without confirmation")
 	}
 	u.click(zh.DetailConfirmMarkUnread())
-	u.until("两个版本都标为未读", func() bool { return !d.picking && !d.work.others[b].chapters[4].read && !d.chapters[4].read })
+	u.until("both versions marked unread", func() bool { return !d.picking && !d.work.others[b].chapters[4].read && !d.chapters[4].read })
 	if u.read(a, "第5话") || u.read(b, "第 5 话") {
-		t.Fatal("服务端上仍有读过的版本")
+		t.Fatal("The server still has versions marked as read")
 	}
 
 	u.click(zh.DetailSelect())
 	u.click(zh.DetailSelectAll())
-	u.until("全选 8 话", func() bool { return u.tt.HasText(zh.DetailPickRepresentatives(8)) })
+	u.until("all eight chapters selected", func() bool { return u.tt.HasText(zh.DetailPickRepresentatives(8)) })
 	u.click(zh.DetailMarkRead())
-	u.until("各行都算读过", func() bool {
+	u.until("all visible rows marked read", func() bool {
 		v := u.view()
 		for _, l := range v.chapterLines() {
 			if !u.a.lineState(v, l).read {
@@ -368,12 +368,12 @@ func TestDetailUnifiedPickScope(t *testing.T) {
 	})
 	for n := 1; n <= 6; n++ {
 		if !u.read(a, fmt.Sprintf("第%d话", n)) || u.read(b, fmt.Sprintf("第 %d 话", n)) {
-			t.Fatalf("第 %d 话：标为已读应只动首选来源的代表版本", n)
+			t.Fatalf("chapter %d: marking as read should update only the representative version from the preferred source", n)
 		}
 	}
 	for n := 7; n <= 8; n++ {
 		if !u.read(b, fmt.Sprintf("第 %d 话", n)) {
-			t.Fatalf("只在 B 的第 %d 话没标为已读", n)
+			t.Fatalf("chapter %d, exclusive to source B, was not marked read", n)
 		}
 	}
 }
@@ -389,23 +389,23 @@ func TestDetailUnifiedConflictAndSection(t *testing.T) {
 	))
 	v := u.view()
 	if len(v.all) != 2 || v.units != 30 || v.all[1][0].versions[0].d.m.id != u.ids[2] {
-		t.Fatalf("应分成主序列与按卷一段：%d 段，%d 话", len(v.all), v.units)
+		t.Fatalf("Expected a main sequence and a volume-based section; got %d sections and %d chapters", len(v.all), v.units)
 	}
 	conflicted := 0
 	for _, l := range v.all[0] {
 		if l.conflict != 0 {
 			conflicted++
 			if len(l.versions) != 1 || l.match != workch.Ambiguous {
-				t.Fatalf("冲突区的行不应合并：%+v", l)
+				t.Fatalf("Rows in the conflict section should not be merged: %+v", l)
 			}
 		}
 	}
 	if conflicted != 3 {
-		t.Fatalf("冲突区应有整话与上下两半共 3 行，实为 %d", conflicted)
+		t.Fatalf("Expected three rows in the conflict section, one full chapter and two halves; got %d", conflicted)
 	}
 	note := joinNonEmpty(" · ", zh.DetailSchemeVolumes(), zh.DetailUnifiedVolumes(6), zh.DetailSequenceApart())
 	if !u.tt.HasText(zh.DetailUnifiedChapters(30)) {
-		t.Fatalf("计数：%q", u.tt.Texts())
+		t.Fatalf("unexpected count: %q", u.tt.Texts())
 	}
 	for _, l := range u.view().lines {
 		if l.key.kind == lineConflict {
@@ -413,9 +413,9 @@ func TestDetailUnifiedConflictAndSection(t *testing.T) {
 			break
 		}
 	}
-	u.until("冲突说明", func() bool { return u.tt.HasText(zh.DetailConflictSources("27")) })
+	u.until("conflict explanation", func() bool { return u.tt.HasText(zh.DetailConflictSources("27")) })
 	u.scrollTo(lineKey{kind: lineSection, seq: 1})
-	u.until("结构不同的一段", func() bool { return u.tt.HasText(note) && u.tt.HasExactText("纸上书店") })
+	u.until("section with a different chapter structure", func() bool { return u.tt.HasText(note) && u.tt.HasExactText("纸上书店") })
 }
 
 // 一个来源的章节没取到：列出载入了的，标出部分载入，不给「仅 X」（没载入的来源可能也有），重试后补齐。
@@ -425,32 +425,32 @@ func TestDetailUnifiedPartialLoadAndRetry(t *testing.T) {
 		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
 		unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: numbered("第%d话", 1, 12)},
 	), 2)
-	u.until("部分载入", func() bool {
+	u.until("partial load", func() bool {
 		return u.tt.HasText(zh.DetailMembersFailed(1)) && u.tt.HasText(zh.DetailSourcesLoaded(2, 3))
 	})
 	v := u.view()
 	if !v.partial || len(v.chapterLines()) != 30 || u.tt.HasText(zh.DetailOnlyIn("纸上书店")) {
-		t.Fatalf("部分载入时：部分 %v，%d 行，界面 %q", v.partial, len(v.chapterLines()), u.tt.Texts())
+		t.Fatalf("partial load: partial=%v, %d rows, visible text=%q", v.partial, len(v.chapterLines()), u.tt.Texts())
 	}
 	u.click(zh.DetailSourcePicker(zh.DetailAllSources()))
-	u.until("来源菜单标出没载入的来源", func() bool { return u.tt.HasText(zh.DetailSourceNotLoaded()) })
+	u.until("sources that failed to load marked in the source menu", func() bool { return u.tt.HasText(zh.DetailSourceNotLoaded()) })
 	u.click("灯塔文库")
-	u.until("只看没载入的来源时给出重试", func() bool {
+	u.until("retry available when viewing only a source that failed to load", func() bool {
 		v := u.view()
 		return v.mode == listSource && v.waiting != nil && !v.loading && u.tt.HasText(zh.CommonRetry())
 	})
 	u.click(zh.DetailSourcePicker("灯塔文库"))
-	u.until("来源菜单", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
+	u.until("source menu", func() bool { return u.tt.HasText(zh.DetailAllSources()) })
 	u.click(zh.DetailAllSources())
-	u.until("回到全部来源", func() bool { return u.view().mode == listUnified })
+	u.until("return to All sources", func() bool { return u.view().mode == listUnified })
 	u.unblock()
 	u.click(zh.CommonRetry())
-	u.until("补齐", func() bool {
+	u.until("missing entries filled in", func() bool {
 		v := u.view()
 		return !v.partial && len(v.failed) == 0 && u.tt.HasText(zh.DetailUnifiedChapters(30)) && u.tt.HasText(zh.DetailOnlyIn("纸上书店"))
 	})
 	if l := u.line("11"); len(l.versions) != 2 {
-		t.Fatalf("补齐后第 11 话应有 B、C 两个版本：%d", len(l.versions))
+		t.Fatalf("Chapter 11 should have versions from sources B and C after loading completes; got %d versions", len(l.versions))
 	}
 }
 
@@ -461,18 +461,18 @@ func TestDetailSingleSourceListUnchanged(t *testing.T) {
 	))
 	v := u.view()
 	if v.mode != listSingle || len(v.lines) != 4 {
-		t.Fatalf("单来源：模式 %d，%d 行", v.mode, len(v.lines))
+		t.Fatalf("single source: mode %d, %d rows", v.mode, len(v.lines))
 	}
-	u.until("单来源的头部", func() bool { return u.tt.HasText(zh.DetailChapterSummary(4, 4)) })
+	u.until("single-source header", func() bool { return u.tt.HasText(zh.DetailChapterSummary(4, 4)) })
 	if u.tt.HasText(zh.DetailSourcePicker(zh.DetailAllSources())) || u.tt.HasText(zh.DetailVersionsShow(zh.DetailChapterNumbered("1"), 2)) {
-		t.Fatal("单来源不该有来源菜单或版本按钮")
+		t.Fatal("A single source should not have a source menu or versions button")
 	}
 	if !u.tt.HasExactText("潮声") || !u.tt.HasExactText(zh.DetailExtraMark()) || !u.tt.HasExactText("夏日祭") {
-		t.Fatalf("号栏与名字栏：%q", u.tt.Texts())
+		t.Fatalf("unexpected chapter number and name columns: %q", u.tt.Texts())
 	}
 	u.click(zh.DetailChapterRowUnread("第2话 潮声"))
 	if want := u.a.detail.chapters[1]; want.name != "第2话 潮声" || u.a.entry != entryKey(entryChapter, want.id) {
-		t.Fatalf("点行应读第 2 话：%q", u.a.entry)
+		t.Fatalf("Clicking the row should open chapter 2: %q", u.a.entry)
 	}
 }
 
@@ -486,14 +486,14 @@ func TestDetailUnifiedMemberChangeRefreshes(t *testing.T) {
 	b := u.a.detail.member(u.ids[1])
 	i := slices.IndexFunc(b.chapters, func(c chapter) bool { return c.name == "第 12 话" })
 	if i < 0 || b.chapters[i].read {
-		t.Fatalf("B 的第 12 话：%d", i)
+		t.Fatalf("unexpected ID for chapter 12 from source B: %d", i)
 	}
 	if _, err := u.a.conn.MarkChapters(t.Context(), []int{b.chapters[i].id}, true); err != nil {
 		t.Fatal(err)
 	}
 	u.a.changes.Change = backend.Change{Manga: []int{u.ids[1]}}
 	u.a.applyChanges()
-	u.until("第 12 话变成已读", func() bool { return u.a.lineState(u.view(), u.line("12")).read })
+	u.until("chapter 12 marked as read", func() bool { return u.a.lineState(u.view(), u.line("12")).read })
 }
 
 // 打开的这部自己没取到（没有快照）：简介处报错，统一列表照样列出其他已载入的来源。
@@ -503,9 +503,9 @@ func TestDetailUnifiedOpenedMemberFails(t *testing.T) {
 		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
 	), 0)
 	if d := u.a.detail; !d.loading || d.err == nil {
-		t.Fatal("打开的这部应没取到")
+		t.Fatal("The opened title should have failed to load")
 	}
-	u.until("列出 B 的章节", func() bool {
+	u.until("chapters from source B listed", func() bool {
 		v := u.view()
 		return v.mode == listUnified && len(v.chapterLines()) == 30 && v.partial && u.tt.HasText(zh.DetailSourcesLoaded(1, 2))
 	})

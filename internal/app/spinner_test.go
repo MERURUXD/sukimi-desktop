@@ -34,7 +34,7 @@ func TestSpinnerTurnsUnlessReduced(t *testing.T) {
 			}
 		}
 		if moved == reduce {
-			t.Errorf("ReduceMotion=%v 时载入指示 moved=%v", reduce, moved)
+			t.Errorf("with ReduceMotion=%v, loading indicator moved=%v", reduce, moved)
 		}
 	}
 }

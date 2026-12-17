@@ -10,7 +10,7 @@ func TestNSFWKeysMatchWeb(t *testing.T) {
 		NSFWSourceKey("12345"): "sukimi.nsfw.s.12345",
 	} {
 		if got != want {
-			t.Fatalf("键是 %q，要 %q", got, want)
+			t.Fatalf("key is %q; want %q", got, want)
 		}
 	}
 }
@@ -31,7 +31,7 @@ func TestParseNSFWKeepsOnlyValidEntries(t *testing.T) {
 	})
 	if len(k.Manga) != 2 || !k.Manga[5] || k.Manga[6] || len(k.Categories) != 1 || !k.Categories[3] ||
 		len(k.Sources) != 1 || !k.Sources["12345"] {
-		t.Fatalf("解析成 %+v", k)
+		t.Fatalf("unexpected parsed entries: %+v", k)
 	}
 }
 
@@ -51,10 +51,10 @@ func TestNSFWReasonManualWinsAndWriteDropsRedundantKeys(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := k.Reason(c.id, c.cats, c.source); got != c.want {
-			t.Fatalf("%d 的判定是 %d，要 %d", c.id, got, c.want)
+			t.Fatalf("classification for %d is %d; want %d", c.id, got, c.want)
 		}
 	}
 	if k.Write(nil, "9", true) != "" || k.Write(nil, "9", false) != "0" || k.Write(nil, "", true) != "1" || k.Write(nil, "", false) != "" {
-		t.Fatal("写入值和网页版 nsfwWrite 不一致")
+		t.Fatal("wire value disagrees with the web app's nsfwWrite")
 	}
 }

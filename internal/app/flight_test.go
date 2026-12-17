@@ -34,7 +34,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	if h.a.flight == nil || h.a.flight.toDetail {
-		t.Fatal("返回书库没有起飞")
+		t.Fatal("Returning to the library did not start the flight animation")
 	}
 	var last *image.RGBA
 	var to ui.Rect
@@ -48,13 +48,13 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 		if h.a.flight == nil {
 			img := h.tt.Image()
 			if to.W == 0 {
-				t.Fatal("飞回目标封面没排出来")
+				t.Fatal("Destination cover for the return flight was not laid out")
 			}
 			if scrolled && (to.Y >= dragH || to.Y+to.H < dragH+20) {
-				t.Fatalf("封面未进入顶部遮罩：%+v", to)
+				t.Fatalf("Cover did not enter the top mask: %+v", to)
 			}
 			if last == nil {
-				t.Fatal("落地前一帧未截到")
+				t.Fatal("Frame immediately before landing was not captured")
 			}
 			worst := 0
 			for y := int(to.Y) - 40; y < int(to.Y+to.H)+60; y++ {
@@ -63,7 +63,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 				}
 			}
 			if worst > 8 {
-				t.Errorf("落地那帧封面附近跳变：最大色差 %d", worst)
+				t.Errorf("Abrupt change near the cover on the landing frame: maximum color difference %d", worst)
 			}
 			return
 		}
@@ -71,7 +71,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 			last = h.tt.Image()
 		}
 	}
-	t.Fatal("飞回动画超时没结束")
+	t.Fatal("Return animation did not finish before timeout")
 }
 
 // 悬停抬起随弹簧过渡，返回的阴影就是此刻画出的那份（飞行据此对齐）。
@@ -82,26 +82,26 @@ func TestLiftCoverSprings(t *testing.T) {
 	sh := func() coverShadow { return read() }
 	tt.Frame()
 	if sh() != (coverShadow{}) {
-		t.Fatalf("没悬停却带阴影：%+v", sh())
+		t.Fatalf("Cover casts a shadow without being hovered: %+v", sh())
 	}
 	on.Set(true)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
-		t.Fatalf("抬起没有过渡：%+v", sh())
+		t.Fatalf("Cover lift had no transition: %+v", sh())
 	}
 	tt.Advance(time.Second)
 	if sh() != liftShadow {
-		t.Fatalf("抬起后阴影不对：%+v", sh())
+		t.Fatalf("Unexpected shadow after lifting the cover: %+v", sh())
 	}
 	on.Set(false)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	if sh().alpha <= 0 || sh().alpha >= liftShadow.alpha {
-		t.Fatalf("放下没有过渡：%+v", sh())
+		t.Fatalf("Cover settling had no transition: %+v", sh())
 	}
 	tt.Advance(time.Second)
 	if sh() != (coverShadow{}) {
-		t.Fatalf("放下后还有阴影：%+v", sh())
+		t.Fatalf("Shadow remained after the cover settled: %+v", sh())
 	}
 }

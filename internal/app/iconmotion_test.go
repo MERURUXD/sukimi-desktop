@@ -26,10 +26,10 @@ func TestLineFrameResolvesThemeToken(t *testing.T) {
 		}
 		inked++
 		if lum := int(img.Pix[i]) * 255 / a; lum < 128 {
-			t.Fatalf("深色主题下动画帧描线是暗色（R=%d），令牌色没解析", lum)
+			t.Fatalf("Icon stroke is dark in a dark theme (R=%d); theme token color was not resolved", lum)
 		}
 	}
 	if inked == 0 {
-		t.Fatal("动画帧没有画出描线")
+		t.Fatal("Animation frame did not render a stroke")
 	}
 }

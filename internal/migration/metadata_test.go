@@ -16,7 +16,7 @@ func TestMetadataKeys(t *testing.T) {
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Fatalf("元数据键 = %v，预期 %v", got, want)
+		t.Fatalf("metadata keys: got %v, want %v", got, want)
 	}
 }
 
@@ -75,7 +75,7 @@ func TestPlanMetadata(t *testing.T) {
 			got := PlanMetadata(11, 22, tt.metas, tt.opts)
 			assertMetadataPlan(t, got, tt.want)
 			if !maps.Equal(tt.metas, original) {
-				t.Fatal("规划改动了输入元数据")
+				t.Fatal("Planning mutated the input metadata")
 			}
 		})
 	}
@@ -89,15 +89,15 @@ func TestPlanMetadataMergesTags(t *testing.T) {
 	got := PlanMetadata(11, 22, metas, MetadataOptions{})
 	var edit struct{ Add, Hide []string }
 	if err := json.Unmarshal([]byte(got.Set["sukimi.tags.22"]), &edit); err != nil {
-		t.Fatalf("目标标签 JSON 无效：%v", err)
+		t.Fatalf("Invalid destination tag JSON: %v", err)
 	}
 	wantAdd := []string{"Romance", "目标 标签", "Spoiler", "旧 标签", "AbCdEfGhIjKlMnOpQrStUvWxYz1234", "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
 	wantHide := []string{"Spoiler", "目标隐藏", "旧隐藏"}
 	if !slices.Equal(edit.Add, wantAdd) || !slices.Equal(edit.Hide, wantHide) {
-		t.Fatalf("合并标签 = %+v，预期 add=%v，hide=%v", edit, wantAdd, wantHide)
+		t.Fatalf("merged tags: got %+v, want add=%v and hide=%v", edit, wantAdd, wantHide)
 	}
 	if len(got.Set) != 1 || !slices.Equal(got.Remove, []string{"sukimi.tags.11"}) || len(got.Warnings) != 0 {
-		t.Fatalf("标签迁移计划不符合预期：%+v", got)
+		t.Fatalf("Unexpected tag migration plan: %+v", got)
 	}
 }
 
@@ -119,7 +119,7 @@ func TestPlanMetadataPreservesDamagedTags(t *testing.T) {
 			}
 			got := PlanMetadata(11, 22, metas, MetadataOptions{Later: true})
 			if len(got.Warnings) != tt.warnings {
-				t.Fatalf("警告 = %v，预期 %d 条", got.Warnings, tt.warnings)
+				t.Fatalf("Warnings: got %v, want %d entries", got.Warnings, tt.warnings)
 			}
 			assertMetadataPlan(t, got, MetadataPlan{
 				BeforeLibrary: map[string]string{"sukimi.nsfw.m.22": "1"},
@@ -135,7 +135,7 @@ func TestMetadataInvalidScope(t *testing.T) {
 	for _, ids := range [][2]int{{0, 22}, {11, -1}, {11, 11}} {
 		from, to := ids[0], ids[1]
 		if keys := MetadataKeys(from, to); len(keys) != 0 {
-			t.Errorf("无效迁移 %v 返回了元数据键：%v", ids, keys)
+			t.Errorf("Invalid migration %v returned metadata keys: %v", ids, keys)
 		}
 		assertMetadataPlan(t, PlanMetadata(from, to, map[string]string{
 			"sukimi.later.11": "123", "sukimi.nsfw.m.11": "1", "sukimi.tags.11": `{"add":["标签"]}`,
@@ -147,6 +147,6 @@ func assertMetadataPlan(t *testing.T, got, want MetadataPlan) {
 	t.Helper()
 	if !maps.Equal(got.BeforeLibrary, want.BeforeLibrary) || !maps.Equal(got.Set, want.Set) ||
 		!slices.Equal(got.Remove, want.Remove) || !slices.Equal(got.Warnings, want.Warnings) {
-		t.Fatalf("元数据迁移计划 = %+v，预期 %+v", got, want)
+		t.Fatalf("metadata migration plan: got %+v, want %+v", got, want)
 	}
 }

@@ -212,17 +212,17 @@ func TestAutoBackupSettingsNewServerAndSave(t *testing.T) {
 
 	access, err := client.ReadSettingsAccess(context.Background())
 	if err != nil {
-		t.Fatalf("读取权限：%v（操作：%v）", err, fake.ops)
+		t.Fatalf("Could not read permissions: %v (operations: %v)", err, fake.ops)
 	}
 	if access.Legacy || !access.CanManageGlobal || access.UserID != 7 {
-		t.Fatalf("权限不对：%+v", access)
+		t.Fatalf("Incorrect permissions: %+v", access)
 	}
 	loaded, err := client.ReadAutoBackupSettings(context.Background(), access)
 	if err != nil {
-		t.Fatalf("读取自动备份设置：%v", err)
+		t.Fatalf("Could not load automatic backup settings: %v", err)
 	}
 	if loaded.IncludeUserSettings == nil || !*loaded.IncludeUserSettings || loaded.Interval != 1 {
-		t.Fatalf("自动备份设置不对：%+v", loaded)
+		t.Fatalf("Incorrect automatic backup settings: %+v", loaded)
 	}
 
 	interval, ttl, when, path := 2, 30, "05:30", "/demo/backups"
@@ -236,14 +236,14 @@ func TestAutoBackupSettingsNewServerAndSave(t *testing.T) {
 		IncludeServerSettings: &server,
 	})
 	if err != nil {
-		t.Fatalf("保存自动备份设置：%v", err)
+		t.Fatalf("Could not save automatic backup settings: %v", err)
 	}
 	if saved.Interval != 2 || saved.TTL != 30 || saved.Time != "05:30" || saved.Path != "/demo/backups" ||
 		saved.IncludeUserSettings == nil || *saved.IncludeUserSettings || saved.IncludeServerSettings {
-		t.Fatalf("保存后的设置不对：%+v", saved)
+		t.Fatalf("Incorrect settings after saving: %+v", saved)
 	}
 	if fake.operationCount("SaveAutoBackupSettings") != 1 {
-		t.Fatalf("保存请求次数不对")
+		t.Fatalf("Incorrect number of save requests")
 	}
 }
 
@@ -264,18 +264,18 @@ func TestAutoBackupSettingsLegacyAndPermission(t *testing.T) {
 		}, nil)
 		access, err := client.ReadSettingsAccess(context.Background())
 		if err != nil || !access.Legacy || !access.CanManageGlobal {
-			t.Fatalf("旧版权限不对：%+v %v", access, err)
+			t.Fatalf("Incorrect permissions on the legacy server: %+v %v", access, err)
 		}
 		loaded, err := client.ReadAutoBackupSettings(context.Background(), access)
 		if err != nil || loaded.IncludeUserSettings != nil {
-			t.Fatalf("旧版设置不对：%+v %v", loaded, err)
+			t.Fatalf("Incorrect settings on the legacy server: %+v %v", loaded, err)
 		}
 		user := true
 		if _, err := client.SaveAutoBackupSettings(context.Background(), access, backend.AutoBackupSettingsPatch{IncludeUserSettings: &user}); !errors.Is(err, backend.ErrBackupLegacyUserSwitch) {
-			t.Fatalf("旧版应拒绝个人设置开关：%v", err)
+			t.Fatalf("The legacy server should reject the personal settings toggle: %v", err)
 		}
 		if fake.operationCount("SaveLegacyAutoBackupSettings") != 0 {
-			t.Fatal("旧版个人设置开关不应发出保存请求")
+			t.Fatal("The personal settings toggle should not send a save request to the legacy server")
 		}
 	})
 
@@ -290,13 +290,13 @@ func TestAutoBackupSettingsLegacyAndPermission(t *testing.T) {
 		}, nil)
 		access, err := client.ReadSettingsAccess(context.Background())
 		if err != nil || access.CanManageGlobal {
-			t.Fatalf("无权限账号识别不对：%+v %v", access, err)
+			t.Fatalf("Incorrect identification of the account without permissions: %+v %v", access, err)
 		}
 		if _, err := client.ReadAutoBackupSettings(context.Background(), access); !errors.Is(err, backend.ErrBackupPermission) {
-			t.Fatalf("无权限应拒绝读取：%v", err)
+			t.Fatalf("Reading should be rejected without permissions: %v", err)
 		}
 		if fake.operationCount("AutoBackupSettings") != 0 {
-			t.Fatal("无权限时不应读取设置")
+			t.Fatal("Settings should not be fetched without permissions")
 		}
 	})
 }
@@ -323,20 +323,20 @@ func TestCreateBackupUsesSameOriginAndAuthForDownload(t *testing.T) {
 	session.expires = time.Now().Add(time.Hour)
 	artifact, err := client.CreateBackup(context.Background(), nil)
 	if err != nil {
-		t.Fatalf("创建备份：%v", err)
+		t.Fatalf("Could not create the backup: %v", err)
 	}
 	if artifact.Name() != "demo.tachibk" {
-		t.Fatalf("备份文件名不对：%q", artifact.Name())
+		t.Fatalf("Incorrect backup filename: %q", artifact.Name())
 	}
 	var out bytes.Buffer
 	if err := client.DownloadBackup(context.Background(), artifact, &out); err != nil {
-		t.Fatalf("下载备份：%v", err)
+		t.Fatalf("Could not download the backup: %v", err)
 	}
 	if out.String() != "backup-data" {
-		t.Fatalf("下载内容不对：%q", out.String())
+		t.Fatalf("Incorrect downloaded content: %q", out.String())
 	}
 	if fake.operationCount("CreateBackup") != 1 {
-		t.Fatal("创建请求次数不对")
+		t.Fatal("Incorrect number of backup creation requests")
 	}
 
 	_ = server
@@ -371,10 +371,10 @@ func TestDownloadBackupAllowsSameOriginRedirectWithAuth(t *testing.T) {
 	}
 	var out bytes.Buffer
 	if err := client.DownloadBackup(context.Background(), artifact, &out); err != nil {
-		t.Fatalf("同源重定向应保留鉴权：%v", err)
+		t.Fatalf("A same-origin redirect should retain authentication: %v", err)
 	}
 	if out.String() != "backup-data" {
-		t.Fatalf("下载内容不对：%q", out.String())
+		t.Fatalf("Incorrect downloaded content: %q", out.String())
 	}
 }
 
@@ -410,13 +410,13 @@ func TestDownloadBackupRefreshesRejectedAccessToken(t *testing.T) {
 	}
 	var out bytes.Buffer
 	if err := client.DownloadBackup(context.Background(), artifact, &out); err != nil {
-		t.Fatalf("下载应续期后重试：%v", err)
+		t.Fatalf("The download should retry after refreshing the token: %v", err)
 	}
 	if out.String() != "backup-data" {
-		t.Fatalf("下载内容不对：%q", out.String())
+		t.Fatalf("Incorrect downloaded content: %q", out.String())
 	}
 	if fake.operationCount("RefreshToken") != 1 {
-		t.Fatalf("续期请求次数不对：%d", fake.operationCount("RefreshToken"))
+		t.Fatalf("Incorrect number of token refresh requests: %d", fake.operationCount("RefreshToken"))
 	}
 }
 
@@ -446,16 +446,16 @@ func TestBackupSettingsPermissionAfterLoginRefresh(t *testing.T) {
 	}
 	access, err := client.ReadSettingsAccess(context.Background())
 	if err != nil {
-		t.Fatalf("登录续期后读取权限：%v", err)
+		t.Fatalf("Could not read permissions after refreshing the session: %v", err)
 	}
 	if access.CanManageGlobal || access.UserID != 9 {
-		t.Fatalf("续期后仍应按当前账号判断权限：%+v", access)
+		t.Fatalf("Permission checks should still use the current account after refresh: %+v", access)
 	}
 	if _, err := client.ReadAutoBackupSettings(context.Background(), access); !errors.Is(err, backend.ErrBackupPermission) {
-		t.Fatalf("无权限账号应拒绝读取设置：%v", err)
+		t.Fatalf("Reading settings should be rejected for an account without permissions: %v", err)
 	}
 	if fake.operationCount("RefreshToken") != 1 || fake.operationCount("AutoBackupSettings") != 0 {
-		t.Fatalf("权限检查请求次数不对：%v", fake.ops)
+		t.Fatalf("Incorrect number of permission check requests: %v", fake.ops)
 	}
 }
 
@@ -465,7 +465,7 @@ func TestBackupRejectsCrossOriginAndLimits(t *testing.T) {
 			return map[string]any{"createBackup": map[string]any{"url": "https://evil.invalid/backup"}}, nil, 0
 		}, nil)
 		if _, err := client.CreateBackup(context.Background(), nil); !errors.Is(err, backend.ErrBackupCrossOrigin) {
-			t.Fatalf("跨域地址应拒绝：%v", err)
+			t.Fatalf("A cross-origin URL should be rejected: %v", err)
 		}
 	})
 
@@ -480,7 +480,7 @@ func TestBackupRejectsCrossOriginAndLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := client.DownloadBackup(context.Background(), artifact, io.Discard); !errors.Is(err, backend.ErrBackupCrossOrigin) {
-			t.Fatalf("跨域重定向应拒绝：%v", err)
+			t.Fatalf("A cross-origin redirect should be rejected: %v", err)
 		}
 	})
 
@@ -498,7 +498,7 @@ func TestBackupRejectsCrossOriginAndLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := client.DownloadBackup(context.Background(), artifact, io.Discard); !errors.Is(err, backend.ErrBackupTooLarge) {
-			t.Fatalf("下载上限未生效：%v", err)
+			t.Fatalf("The download size limit was not enforced: %v", err)
 		}
 	})
 
@@ -517,10 +517,10 @@ func TestBackupRejectsCrossOriginAndLimits(t *testing.T) {
 		}
 		var out bytes.Buffer
 		if err := client.DownloadBackup(context.Background(), artifact, &out); !errors.Is(err, backend.ErrBackupTooLarge) {
-			t.Fatalf("下载上限未生效：%v", err)
+			t.Fatalf("The download size limit was not enforced: %v", err)
 		}
 		if got := out.String(); got != "1234" {
-			t.Fatalf("超过上限的内容不应写入目标：%q", got)
+			t.Fatalf("Oversized content should not be written to the destination: %q", got)
 		}
 	})
 }
@@ -545,27 +545,27 @@ func TestValidateBackupMultipartAndLimits(t *testing.T) {
 	file := bytes.NewReader([]byte("backup-data"))
 	validated, err := client.ValidateBackup(context.Background(), file, "demo.tachibk")
 	if err != nil {
-		t.Fatalf("校验备份：%v", err)
+		t.Fatalf("Backup validation failed: %v", err)
 	}
 	if len(validated.MissingSources()) != 1 || validated.MissingSources()[0].Name != "虚构图源" ||
 		len(validated.MissingTrackers()) != 1 || validated.MissingTrackers()[0].Name != "虚构追踪" {
-		t.Fatalf("缺图源或追踪信息不对：%+v %+v", validated.MissingSources(), validated.MissingTrackers())
+		t.Fatalf("Incorrect missing-source or missing-tracker details: %+v %+v", validated.MissingSources(), validated.MissingTrackers())
 	}
 	if len(fake.uploadsCopy()) != 1 {
-		t.Fatal("multipart 上传次数不对")
+		t.Fatal("Incorrect number of multipart uploads")
 	}
 
 	client.maxUploadBytes = 4
 	if _, err := client.ValidateBackup(context.Background(), bytes.NewReader([]byte("12345")), "big.tachibk"); !errors.Is(err, backend.ErrBackupTooLarge) {
-		t.Fatalf("上传上限未生效：%v", err)
+		t.Fatalf("The upload size limit was not enforced: %v", err)
 	}
 	if len(fake.uploadsCopy()) != 1 {
-		t.Fatal("超限文件不应上传")
+		t.Fatal("An oversized file should not be uploaded")
 	}
 
 	client.maxGraphQLResponseBytes = 8
 	if _, err := client.ReadSettingsAccess(context.Background()); !errors.Is(err, backend.ErrBackupResponseTooLarge) {
-		t.Fatalf("响应上限未生效：%v", err)
+		t.Fatalf("The response size limit was not enforced: %v", err)
 	}
 }
 
@@ -596,20 +596,20 @@ func TestRestoreConfirmationIsSingleUseAndBindsSession(t *testing.T) {
 	confirmation := validated.Confirm(backend.RestoreOptions{})
 	job, err := client.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), confirmation)
 	if err != nil {
-		t.Fatalf("恢复：%v", err)
+		t.Fatalf("Restore failed: %v", err)
 	}
 	if job.ID() != "restore-1" {
-		t.Fatalf("恢复任务 id 不对：%q", job.ID())
+		t.Fatalf("Incorrect restore task ID: %q", job.ID())
 	}
 	if _, err := client.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), confirmation); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("同一确认不能重放：%v", err)
+		t.Fatalf("The same confirmation must not be replayed: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 1 {
-		t.Fatal("重放不应再次上传")
+		t.Fatal("A replayed confirmation should not trigger another upload")
 	}
 	status, err := client.RestoreStatus(context.Background(), job)
 	if err != nil || !status.Terminal() || !status.Succeeded() {
-		t.Fatalf("成功状态不对：%+v %v", status, err)
+		t.Fatalf("Incorrect success status: %+v %v", status, err)
 	}
 
 	second, err := client.ValidateBackup(context.Background(), bytes.NewReader([]byte("backup-data")), "demo.tachibk")
@@ -620,7 +620,7 @@ func TestRestoreConfirmationIsSingleUseAndBindsSession(t *testing.T) {
 	session.epoch++
 	session.mu.Unlock()
 	if _, err := client.RestoreBackup(context.Background(), second, bytes.NewReader([]byte("backup-data")), second.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("会话变化应拒绝恢复：%v", err)
+		t.Fatalf("A session change should prevent restore: %v", err)
 	}
 }
 
@@ -646,7 +646,7 @@ func TestRestoreRejectsDifferentSessionAndChangedFile(t *testing.T) {
 	otherSession := NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	otherClient := NewBackupClient(otherSession)
 	if _, err := otherClient.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), validated.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("不同 Session 即使同源同 epoch 也应拒绝：%v", err)
+		t.Fatalf("A different Session should be rejected even on the same origin and epoch: %v", err)
 	}
 
 	changed, err := client.ValidateBackup(context.Background(), bytes.NewReader([]byte("backup-data")), "demo.tachibk")
@@ -654,26 +654,26 @@ func TestRestoreRejectsDifferentSessionAndChangedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := client.RestoreBackup(context.Background(), changed, bytes.NewReader([]byte("backup-xxxx")), changed.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupChanged) {
-		t.Fatalf("校验后文件变化应拒绝：%v", err)
+		t.Fatalf("A file changed after validation should be rejected: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 0 {
-		t.Fatal("文件变化时不应发出恢复请求")
+		t.Fatal("No restore request should be sent after the file changes")
 	}
 
 	growing := &backupGrowingReader{Reader: bytes.NewReader([]byte("backup-data"))}
 	if _, err := client.RestoreBackup(context.Background(), validated, growing, validated.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupChanged) {
-		t.Fatalf("校验后追加内容应拒绝：%v", err)
+		t.Fatalf("Appending content after validation should cause rejection: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 0 {
-		t.Fatal("文件追加内容时不应发出恢复请求")
+		t.Fatal("No restore request should be sent when content has been appended to the file")
 	}
 
 	file := backupReaderWithSeekHook{Reader: bytes.NewReader([]byte("backup-data")), onSeekEnd: func() { session.SignOut() }}
 	if _, err := client.RestoreBackup(t.Context(), validated, file, validated.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("检查本地文件期间退出账号应停止恢复：%v", err)
+		t.Fatalf("Signing out during the local file check should stop the restore: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 0 {
-		t.Fatal("会话变化后不应发出恢复请求")
+		t.Fatal("No restore request should be sent after the session changes")
 	}
 }
 
@@ -750,14 +750,14 @@ func TestRestoreConfirmationConcurrentCopiesOnlyUploadOnce(t *testing.T) {
 		case errors.Is(err, backend.ErrBackupConfirmation):
 			rejected++
 		default:
-			t.Fatalf("并发恢复返回意外错误：%v", err)
+			t.Fatalf("Concurrent restores returned an unexpected error: %v", err)
 		}
 	}
 	if succeeded != 1 || rejected != 1 {
-		t.Fatalf("并发确认结果不对：成功 %d，拒绝 %d", succeeded, rejected)
+		t.Fatalf("Unexpected concurrent confirmation results: %d succeeded, %d rejected", succeeded, rejected)
 	}
 	if fake.operationCount("RestoreBackup") != 1 {
-		t.Fatal("同一确认并发调用只能上传一次")
+		t.Fatal("Concurrent use of the same confirmation should upload only once")
 	}
 }
 
@@ -790,10 +790,10 @@ func TestRestoreBackupOmitsUserSettingsFlagOnLegacyServer(t *testing.T) {
 	}
 	job, err := client.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), validated.Confirm(backend.RestoreOptions{}))
 	if err != nil {
-		t.Fatalf("旧版恢复不应发送不存在的个人设置字段：%v", err)
+		t.Fatalf("A restore on the legacy server should omit the unsupported personal settings field: %v", err)
 	}
 	if job.ID() != "restore-legacy" || fake.operationCount("RestoreBackup") != 1 {
-		t.Fatalf("旧版恢复请求不对：%+v", job)
+		t.Fatalf("Incorrect legacy restore request: %+v", job)
 	}
 	if _, err := client.RestoreBackup(
 		context.Background(),
@@ -801,10 +801,10 @@ func TestRestoreBackupOmitsUserSettingsFlagOnLegacyServer(t *testing.T) {
 		bytes.NewReader([]byte("backup-data")),
 		validated.Confirm(backend.RestoreOptions{IncludeUserSettings: true}),
 	); !errors.Is(err, backend.ErrBackupLegacyUserSwitch) {
-		t.Fatalf("旧版不应接受个人设置恢复选项：%v", err)
+		t.Fatalf("A legacy server should not accept the personal settings restore option: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 1 {
-		t.Fatal("旧版个人设置选项被拒绝后不应上传")
+		t.Fatal("No upload should take place after rejecting the personal settings option on the legacy server")
 	}
 }
 
@@ -839,10 +839,10 @@ func TestRestoreBackupSendsUserSettingsFlagOnModernServer(t *testing.T) {
 		validated.Confirm(backend.RestoreOptions{IncludeServerSettings: true, IncludeUserSettings: true}),
 	)
 	if err != nil {
-		t.Fatalf("新版恢复应发送个人设置选项：%v", err)
+		t.Fatalf("A restore on the modern server should send the personal settings option: %v", err)
 	}
 	if job.ID() != "restore-modern" {
-		t.Fatalf("恢复任务 id 不对：%q", job.ID())
+		t.Fatalf("Incorrect restore task ID: %q", job.ID())
 	}
 }
 
@@ -858,10 +858,10 @@ func TestBackupUploadChecksEpochBeforeSend(t *testing.T) {
 		session.mu.Unlock()
 	}
 	if _, err := client.ValidateBackup(context.Background(), bytes.NewReader([]byte("backup-data")), "demo.tachibk"); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("发送前 epoch 变化应拒绝：%v", err)
+		t.Fatalf("An epoch change before sending should cause rejection: %v", err)
 	}
 	if len(fake.uploadsCopy()) != 0 {
-		t.Fatal("epoch 变化后不应发出 multipart 请求")
+		t.Fatal("No multipart request should be sent after the epoch changes")
 	}
 }
 
@@ -888,10 +888,10 @@ func TestRestoreUploadDoesNotReplayAfterUnauthorized(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := client.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), validated.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupUploadUnauth) {
-		t.Fatalf("恢复 401 应报登录失效：%v", err)
+		t.Fatalf("A restore response with HTTP 401 should report an expired session: %v", err)
 	}
 	if fake.operationCount("RestoreBackup") != 1 {
-		t.Fatal("恢复上传不能盲重放")
+		t.Fatal("The restore upload must not be replayed blindly")
 	}
 }
 
@@ -928,7 +928,7 @@ func TestRestoreStatusFailureAndUnknownState(t *testing.T) {
 	job := RestoreJob{valid: true, id: "restore-1", session: session, sessionEpoch: session.currentEpoch()}
 	status, err := client.RestoreStatus(context.Background(), job)
 	if err != nil || !status.Terminal() || status.Succeeded() {
-		t.Fatalf("失败状态不应报告成功：%+v %v", status, err)
+		t.Fatalf("Failure status should not be reported as success: %+v %v", status, err)
 	}
 	unknown, _, _, _ := newBackupTestClient(t, func(string, map[string]any, *backupFakeUpload) (any, []string, int) {
 		return map[string]any{"restoreStatus": map[string]any{
@@ -937,7 +937,7 @@ func TestRestoreStatusFailureAndUnknownState(t *testing.T) {
 	}, nil)
 	unknownJob := RestoreJob{valid: true, id: "restore-2", session: unknown.session, sessionEpoch: unknown.session.currentEpoch()}
 	if _, err := unknown.RestoreStatus(context.Background(), unknownJob); !errors.Is(err, backend.ErrBackupRestoreState) {
-		t.Fatalf("未知状态应报错：%v", err)
+		t.Fatalf("An unknown status should return an error: %v", err)
 	}
 }
 
@@ -955,13 +955,13 @@ func TestBackupMultipartContents(t *testing.T) {
 	}
 	uploads := fake.uploadsCopy()
 	if len(uploads) != 1 {
-		t.Fatal("没有收到 multipart")
+		t.Fatal("No multipart request was received")
 	}
 	if uploads[0].name != "a.tachibk" || string(uploads[0].data) != "abc" {
-		t.Fatalf("multipart 文件不对：%+v", uploads[0])
+		t.Fatalf("Incorrect multipart file: %+v", uploads[0])
 	}
 	input := uploads[0].variables["input"].(map[string]any)
 	if input["backup"] != nil {
-		t.Fatalf("backup 槽位应为 null：%#v", input)
+		t.Fatalf("The backup slot should be null: %#v", input)
 	}
 }

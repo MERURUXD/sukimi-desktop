@@ -69,24 +69,24 @@ func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 	liquidImg := renderSliderLensScene(true, glassLiquid, 1, box)
 	// 液态玻璃在黑白高对比度条纹上应因色散产生明显的通道分离（R/B 差值）。
 	if ch := maxChromaInRect(liquidImg, 121, 122, 259, 162); ch < 12 {
-		t.Fatalf("液态玻璃滑块镜片在黑白边界上未产生色散折射，最大色差仅 %d", ch)
+		t.Fatalf("liquid glass slider lens did not disperse light at the black/white boundary; maximum color difference was only %d", ch)
 	}
 
 	// 磨砂模式应为干净放大镜片（黑白底上无色散分离）。
 	frostImg := renderSliderLensScene(true, glassFrost, 1, box)
 	if ch := maxChromaInRect(frostImg, 121, 122, 259, 162); ch > 2 {
-		t.Fatalf("磨砂模式简单放大镜片不应有色散，实测最大色差 %d", ch)
+		t.Fatalf("frosted mode's simple magnifying lens should not disperse light; measured maximum color difference %d", ch)
 	}
 
 	// MyGo 标准玻璃模式应折射但无色散。
 	mygoImg := renderSliderLensScene(true, glassMygo, 1, box)
 	if ch := maxChromaInRect(mygoImg, 121, 122, 259, 162); ch > 2 {
-		t.Fatalf("MyGo 标准玻璃滑块镜片不应有色散，实测最大色差 %d", ch)
+		t.Fatalf("standard MyGo glass slider lens should not disperse light; measured maximum color difference %d", ch)
 	}
 
 	regular := renderSliderLensScene(true, glassRegular, 1, box)
 	if ch := maxChromaInRect(regular, 121, 122, 259, 162); ch > 2 {
-		t.Fatalf("新版液态玻璃镜片不应产生色散，最大色差 %d", ch)
+		t.Fatalf("new liquid glass lens should not disperse light; maximum color difference %d", ch)
 	}
 
 	// 磨砂模式确实对下方条纹做了放大：离中心偏左的条纹边（x=160）会被拉向远离中心的位置。
@@ -100,7 +100,7 @@ func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 		}
 	}
 	if diffs < 4 {
-		t.Fatalf("磨砂模式放大镜片未对下方内容产生放大位移（显著差异像素仅 %d）", diffs)
+		t.Fatalf("frosted mode's magnifying lens did not shift the content beneath it; only %d pixels differed substantially", diffs)
 	}
 }
 
@@ -153,12 +153,12 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 
 	r, ok := tt.Find("历史")
 	if !ok {
-		t.Fatal("找不到「历史」选项卡")
+		t.Fatal("could not find the History tab")
 	}
 	before := tt.Image()
 	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if sel != 2 {
-		t.Fatalf("点击后应选中索引 2，实际 %d", sel)
+		t.Fatalf("click should select index 2; got %d", sel)
 	}
 	// 推进一帧动画（滑动中途），画面应随滑块移动变化，且推进足够长时间后落定。
 	tt.Advance(60 * time.Millisecond)
@@ -166,10 +166,10 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 	tt.Advance(450 * time.Millisecond)
 	settled := tt.Image()
 	if imageEqual(before, mid) {
-		t.Fatal("切换选项卡后滑动中途画面未变化")
+		t.Fatal("render did not change partway through the tab slide")
 	}
 	if imageEqual(mid, settled) {
-		t.Fatal("滑动中途与落定后画面完全相同，未观察到滑块落定过程")
+		t.Fatal("render mid-slide matched the settled render exactly; no settling motion was visible")
 	}
 }
 
@@ -186,7 +186,7 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 
 	r, ok := tt.Find("历史")
 	if !ok {
-		t.Fatal("找不到「历史」选项卡")
+		t.Fatal("could not find the History tab")
 	}
 	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(40 * time.Millisecond)
@@ -194,7 +194,7 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 	tt.Advance(400 * time.Millisecond)
 	later := tt.Image()
 	if !imageEqual(afterClick, later) {
-		t.Fatal("ReduceMotion 下切换选项卡不应继续滑动动画")
+		t.Fatal("switching tabs with ReduceMotion should not continue the slide animation")
 	}
 }
 
@@ -209,13 +209,13 @@ func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 	tt.Frame()
 	el, ok := tt.AccessByRole(ui.RoleSlider, "进度")
 	if !ok {
-		t.Fatal("缺少 RoleSlider")
+		t.Fatal("RoleSlider is missing")
 	}
 	// RTL 下左侧代表更大的值，点击靠近左端应增大 val。
 	tt.ClickAt(ui.Point{X: el.Bounds.X + 20, Y: el.Bounds.Y + el.Bounds.H/2})
 	tt.Frame()
 	if val <= 50 {
-		t.Fatalf("RTL 滑条点击左端后值应大于 50，实际 %.1f", val)
+		t.Fatalf("clicking the left end of an RTL slider should give a value above 50; got %.1f", val)
 	}
 }
 
@@ -235,7 +235,7 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 	r0, ok0 := tt.Find("首页")
 	r2, ok2 := tt.Find("历史")
 	if !ok0 || !ok2 {
-		t.Fatal("找不到选项卡")
+		t.Fatal("could not find the tab")
 	}
 	x0, y := r0.X+r0.W/2, r0.Y+r0.H/2
 	x2 := r2.X + r2.W/2
@@ -247,15 +247,15 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if sel != 0 {
-		t.Fatalf("拖动尚未松手不应提前改选中项，实际 %d", sel)
+		t.Fatalf("selection should not change before releasing the drag; got %d", sel)
 	}
 	tt.Release(ui.Point{X: x2, Y: y})
 	tt.Frame()
 	if sel != 2 {
-		t.Fatalf("拖到「历史」松手后应选中 2，实际 %d", sel)
+		t.Fatalf("dragging to History and releasing should select 2; got %d", sel)
 	}
 	if changes != 1 {
-		t.Fatalf("拖动切换应触发 1 次 Changed，实际 %d 次", changes)
+		t.Fatalf("dragging to another tab should fire Changed once; got %d calls", changes)
 	}
 }
 
@@ -279,7 +279,7 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 
 	r, ok := tt.Find("开关")
 	if !ok {
-		t.Fatal("找不到开关")
+		t.Fatal("could not find the toggle")
 	}
 	x0, y := r.X+r.H/2, r.Y+r.H/2
 	// 向右拖出开关右缘后松手：应打开并触发 Changed。
@@ -292,10 +292,10 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	tt.Release(ui.Point{X: x0 + 40, Y: y})
 	tt.Frame()
 	if !on {
-		t.Fatal("向右拖出开关并松手后应打开")
+		t.Fatal("dragging right beyond the toggle and releasing should turn it on")
 	}
 	if changes != 1 {
-		t.Fatalf("拖动打开应触发 1 次 Changed，实际 %d 次", changes)
+		t.Fatalf("dragging the toggle on should fire Changed once; got %d calls", changes)
 	}
 
 	// 从开启态向左拖过半程又拖回右端并在开关内松手：应保持开启且不再触发变更。
@@ -309,10 +309,10 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	tt.Release(ui.Point{X: x1, Y: y})
 	tt.Frame()
 	if !on {
-		t.Fatal("拖走又拖回原端松手后不应翻转为关闭")
+		t.Fatal("dragging away, returning to the original end and releasing should not turn it off")
 	}
 	if changes != 1 {
-		t.Fatalf("拖回原端取消不应再次触发变更，实际 %d 次", changes)
+		t.Fatalf("canceling by dragging back should not fire Changed again; got %d calls", changes)
 	}
 }
 
@@ -321,24 +321,24 @@ func TestRubberbandBoundedAndTrackStretches(t *testing.T) {
 	for _, over := range []float32{1, 10, 100, 10000} {
 		v := rubberband(over, limit)
 		if v <= 0 || v >= limit {
-			t.Fatalf("rubberband(%v, %v) = %v，应严格落在 (0, %v)", over, limit, v, limit)
+			t.Fatalf("rubberband(%v, %v) = %v; want strictly between 0 and %v", over, limit, v, limit)
 		}
 		nv := rubberband(-over, limit)
 		if nv != -v {
-			t.Fatalf("rubberband 正负不对称：%v vs %v", v, nv)
+			t.Fatalf("rubberband is not symmetric for positive and negative inputs: %v vs %v", v, nv)
 		}
 	}
 	base := ui.Rect{X: 20, Y: 20, W: 200, H: 34}
 	sr := stretchRect(base, 6, limit, 2)
 	if sr.X+sr.W <= base.X+base.W+5 {
-		t.Fatalf("向右拉伸后右缘未外伸：原 %v，现 %v", base.X+base.W, sr.X+sr.W)
+		t.Fatalf("right edge did not extend on a rightward stretch: before %v, after %v", base.X+base.W, sr.X+sr.W)
 	}
 	if sr.H >= base.H {
-		t.Fatalf("拉伸时高度未纵向微压扁：原 %v，现 %v", base.H, sr.H)
+		t.Fatalf("height did not shrink slightly while stretching: before %v, after %v", base.H, sr.H)
 	}
 	sl := stretchRect(base, -6, limit, 2)
 	if sl.X >= base.X-5 {
-		t.Fatalf("向左拉伸后左缘未外伸：原 %v，现 %v", base.X, sl.X)
+		t.Fatalf("left edge did not extend on a leftward stretch: before %v, after %v", base.X, sl.X)
 	}
 }
 
@@ -359,7 +359,7 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	r0, ok0 := tt.Find("全部")
 	trackAcc, okT := tt.AccessByRole(ui.RoleRadioGroup, "连载状态")
 	if !ok0 || !okT {
-		t.Fatal("找不到选项卡或滑槽")
+		t.Fatal("could not find the tab or slider track")
 	}
 	trackRight := trackAcc.Bounds.X + trackAcc.Bounds.W
 	x0, y := r0.X+r0.W/2, r0.Y+r0.H/2
@@ -378,18 +378,18 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	}
 	// 轨道右侧应略微外伸（trackRight+3 处不再是纯背景色）。
 	if isBg(trackRight+3, y) {
-		t.Fatalf("拖到右缘时底部滑槽未向右弹性拉伸（x=%.1f 仍是背景色）", trackRight+3)
+		t.Fatalf("track did not stretch elastically to the right at the edge (x=%.1f is still background)", trackRight+3)
 	}
 	// 滑块与镜片应严格受限在滑槽边缘附近，绝不能飞到 trackRight+30 以外。
 	for x := trackRight + 30; x < 580; x += 4 {
 		if !isBg(x, y) {
-			t.Fatalf("过度向右拖动时滑块飞出了限制范围：x=%.1f 处出现非背景像素", x)
+			t.Fatalf("overdragging right let the thumb escape its bounds: non-background pixels at x=%.1f", x)
 		}
 	}
 	tt.Release(ui.Point{X: trackRight + 350, Y: y})
 	tt.Frame()
 	if sel != 2 {
-		t.Fatalf("拉过右缘松手应落在最后一项 2，实际 %d", sel)
+		t.Fatalf("releasing beyond the right edge should select the last item, 2; got %d", sel)
 	}
 }
 
@@ -415,7 +415,7 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	trackAcc, okT := tt.AccessByRole(ui.RoleRadioGroup, "分类")
 	r0, ok0 := tt.Find("全部")
 	if !okT || !ok0 {
-		t.Fatal("找不到分类选项卡")
+		t.Fatal("could not find the category tab")
 	}
 	y := r0.Y + r0.H/2
 	sx := float32(tt.Image().Bounds().Dx()) / 600
@@ -430,7 +430,7 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 0, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X-3, y) {
-		t.Fatal("书库分类栏向左拉到边缘时滑块/滑槽被左裁切截断")
+		t.Fatal("left clip cut off the thumb or track when the library category bar stretched left")
 	}
 	tt.Release(ui.Point{X: 0, Y: y})
 	tt.Advance(400 * time.Millisecond)
@@ -441,7 +441,7 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X+trackAcc.Bounds.W+3, y) {
-		t.Fatal("书库分类栏向右拉到边缘时滑块/滑槽被右裁切截断")
+		t.Fatal("right clip cut off the thumb or track when the library category bar stretched right")
 	}
 	tt.Release(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 }
@@ -472,7 +472,7 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	rLast, okL := tt.Find("完结 15")
 	rFirst, okF := tt.Find("全部 45")
 	if !okT || !okL || !okF {
-		t.Fatal("找不到分类选项卡")
+		t.Fatal("could not find the category tab")
 	}
 	y := rLast.Y + rLast.H/2
 	sx := float32(tt.Image().Bounds().Dx()) / 700
@@ -487,7 +487,7 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X+trackAcc.Bounds.W+6, y) {
-		t.Fatal("书库分类栏横向滚动容器裁切了末项右侧外伸的镜片与边缘拉伸")
+		t.Fatal("horizontal category scrolling clipped the lens and stretch beyond the right edge of the last tab")
 	}
 	tt.Release(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(600 * time.Millisecond)
@@ -500,7 +500,7 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 0, Y: y})
 	tt.Advance(160 * time.Millisecond)
 	if isBg(tt.Image(), trackAcc.Bounds.X-6, y) {
-		t.Fatal("书库分类栏横向滚动容器裁切了首项左侧外伸的镜片与边缘拉伸")
+		t.Fatal("horizontal category scrolling clipped the lens and stretch beyond the left edge of the first tab")
 	}
 	tt.Release(ui.Point{X: 0, Y: y})
 }
@@ -534,13 +534,13 @@ func TestCapsuleTabsSizeSystem(t *testing.T) {
 	md, okMD := tt.AccessByRole(ui.RoleRadioGroup, "中号分段")
 	lg, okLG := tt.AccessByRole(ui.RoleRadioGroup, "大号分段")
 	if !okSM || !okMD || !okLG {
-		t.Fatalf("缺少分段无障碍节点：sm=%v md=%v lg=%v", okSM, okMD, okLG)
+		t.Fatalf("missing segmented-control accessibility nodes: sm=%v md=%v lg=%v", okSM, okMD, okLG)
 	}
 	if math.Abs(float64(sm.Bounds.H-32)) > 0.5 || math.Abs(float64(md.Bounds.H-36)) > 0.5 || math.Abs(float64(lg.Bounds.H-44)) > 0.5 {
-		t.Fatalf("三档尺寸高度不符预期：SM=%.1f MD=%.1f LG=%.1f（期望 32/36/44）", sm.Bounds.H, md.Bounds.H, lg.Bounds.H)
+		t.Fatalf("unexpected heights: SM=%.1f MD=%.1f LG=%.1f; want 32/36/44", sm.Bounds.H, md.Bounds.H, lg.Bounds.H)
 	}
 	if !(sm.Bounds.W < md.Bounds.W && md.Bounds.W < lg.Bounds.W) {
-		t.Fatalf("同文案三档宽度应递增：SM=%.1f MD=%.1f LG=%.1f", sm.Bounds.W, md.Bounds.W, lg.Bounds.W)
+		t.Fatalf("widths should increase across sizes for the same label: SM=%.1f MD=%.1f LG=%.1f", sm.Bounds.W, md.Bounds.W, lg.Bounds.W)
 	}
 
 	// 点击各档的最后一项，均可正常切换。
@@ -548,7 +548,7 @@ func TestCapsuleTabsSizeSystem(t *testing.T) {
 	tt.ClickAt(ui.Point{X: md.Bounds.X + md.Bounds.W - 16, Y: md.Bounds.Y + md.Bounds.H/2})
 	tt.ClickAt(ui.Point{X: lg.Bounds.X + lg.Bounds.W - 16, Y: lg.Bounds.Y + lg.Bounds.H/2})
 	if selSM != 2 || selMD != 2 || selLG != 2 {
-		t.Fatalf("三档点击切换异常：sm=%d md=%d lg=%d", selSM, selMD, selLG)
+		t.Fatalf("unexpected selection after clicks at each size: sm=%d md=%d lg=%d", selSM, selMD, selLG)
 	}
 }
 
@@ -568,7 +568,7 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	r1, ok1 := tt.Find("书库")
 	r2, ok2 := tt.Find("历史")
 	if !ok1 || !ok2 {
-		t.Fatal("找不到选项卡")
+		t.Fatal("could not find the tab")
 	}
 	y := r2.Y + r2.H/2
 	idleImg := tt.Image()
@@ -580,10 +580,10 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	tt.Advance(140 * time.Millisecond)
 	budImg := tt.Image()
 	if sel != 0 {
-		t.Fatalf("长按未松手前不应提前更改选中项，实际 %d", sel)
+		t.Fatalf("holding the pointer down should not select a tab before release; got %d", sel)
 	}
 	if imageEqual(idleImg, budImg) || imageEqual(earlyImg, budImg) {
-		t.Fatal("按住未选中段超过长按阈值后未观察到原地萌发玻璃镜片")
+		t.Fatal("no glass lens appeared under the pointer after holding an unselected segment past the long-press threshold")
 	}
 
 	// 从萌发态拖到中间项「书库」后松手：应选中索引 1 并触发 1 次 Changed。
@@ -592,10 +592,10 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	tt.Release(ui.Point{X: r1.X + r1.W/2, Y: y})
 	tt.Frame()
 	if sel != 1 {
-		t.Fatalf("从萌发态拖至「书库」松手后应选中 1，实际 %d", sel)
+		t.Fatalf("dragging from the newly formed lens to Library and releasing should select 1; got %d", sel)
 	}
 	if changes != 1 {
-		t.Fatalf("预期触发 1 次 Changed，实际 %d 次", changes)
+		t.Fatalf("want one Changed call; got %d calls", changes)
 	}
 }
 
@@ -612,7 +612,7 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 
 	r2, ok := tt.Find("历史")
 	if !ok {
-		t.Fatal("找不到「历史」选项卡")
+		t.Fatal("could not find the History tab")
 	}
 	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
 	// 飞抵目标附近（落定柔光已亮起但仍在渐隐阶段）。
@@ -624,10 +624,10 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	later := tt.Image()
 	if imageEqual(landing, settled) {
-		t.Fatal("滑块落定阶段未观察到柔和收尾过渡")
+		t.Fatal("thumb did not show a soft settling transition")
 	}
 	if !imageEqual(settled, later) {
-		t.Fatal("落定柔光与弹簧结束后画面仍未收敛")
+		t.Fatal("render did not settle after the landing glow and spring ended")
 	}
 }
 
@@ -647,13 +647,13 @@ func TestCapsuleTabsKeyboardArrowsJumpImmediately(t *testing.T) {
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
 	if sel != 1 {
-		t.Fatalf("方向键右移后应选中 1，实际 %d", sel)
+		t.Fatalf("Right arrow should select 1; got %d", sel)
 	}
 	afterKey := tt.Image()
 	tt.Advance(450 * time.Millisecond)
 	later := tt.Image()
 	if !imageEqual(afterKey, later) {
-		t.Fatal("键盘方向键切换应立即落位，不应出现延迟滑行动画")
+		t.Fatal("arrow-key selection should snap immediately, without a delayed slide")
 	}
 }
 
@@ -672,20 +672,20 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	r0, ok0 := tt.Find("首页")
 	r2, ok2 := tt.Find("历史")
 	if !ok0 || !ok2 {
-		t.Fatal("找不到选项卡")
+		t.Fatal("could not find the tab")
 	}
 	// 先点「历史」，滑行中途（80ms）打断点回「首页」，应平滑折返并最终落定于 0。
 	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
 	tt.Advance(80 * time.Millisecond)
 	tt.ClickAt(ui.Point{X: r0.X + r0.W/2, Y: r0.Y + r0.H/2})
 	if sel != 0 {
-		t.Fatalf("中途打断点回「首页」后应选中 0，实际 %d", sel)
+		t.Fatalf("interrupting the slide and clicking Home should select 0; got %d", sel)
 	}
 	tt.Advance(900 * time.Millisecond)
 	settled := tt.Image()
 	tt.Advance(150 * time.Millisecond)
 	if !imageEqual(settled, tt.Image()) {
-		t.Fatal("中途打断折返后未能正常收敛")
+		t.Fatal("the interrupted slide did not settle after reversing direction")
 	}
 
 	// 静息态下改变外边距模拟窗口缩放，不应导致异常状态或越界。
@@ -693,7 +693,7 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	tt.Frame()
 	tt.Advance(100 * time.Millisecond)
 	if sel != 0 {
-		t.Fatalf("缩放布局后选中项不应变化，实际 %d", sel)
+		t.Fatalf("resizing should not change the selected item; got %d", sel)
 	}
 }
 
@@ -742,10 +742,10 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 	}
 
 	if lL, lR := avgLuma(leftLit, 116, 156), avgLuma(leftLit, 244, 284); lL <= lR+6 {
-		t.Fatalf("光源在左端时镜片左半应明显更亮：左=%.1f 右=%.1f", lL, lR)
+		t.Fatalf("with the light at the left edge, the lens's left half should be noticeably brighter: left=%.1f right=%.1f", lL, lR)
 	}
 	if rL, rR := avgLuma(rightLit, 116, 156), avgLuma(rightLit, 244, 284); rR <= rL+6 {
-		t.Fatalf("光源在右端时镜片右半应明显更亮：左=%.1f 右=%.1f", rL, rR)
+		t.Fatalf("with the light at the right edge, the lens's right half should be noticeably brighter: left=%.1f right=%.1f", rL, rR)
 	}
 }
 
@@ -765,7 +765,7 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	r0, ok0 := tt.Find("一二三四")
 	r1, ok1 := tt.Find("五六七八")
 	if !ok0 || !ok1 {
-		t.Fatal("找不到选项卡")
+		t.Fatal("could not find the tab")
 	}
 	y := r1.Y + r1.H/2
 	// 从首项中心拖到使滑块右缘切过第二项文字中线（五六在内、七八在外）。
@@ -794,7 +794,7 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	leftInk := minLuma(r1.X+2, r1.X+r1.W*0.35)
 	rightInk := minLuma(r1.X+r1.W*0.65, r1.X+r1.W-2)
 	if leftInk >= rightInk-20 {
-		t.Fatalf("透镜半遮文字时左右两半应按透镜边界空间切色（浅色模式左半字色应明显更深）：左=%.1f 右=%.1f", leftInk, rightInk)
+		t.Fatalf("text half covered by the lens should change color at its boundary (the left half should be visibly darker in light mode): left=%.1f right=%.1f", leftInk, rightInk)
 	}
 	tt.Release(ui.Point{X: dragX, Y: y})
 }
@@ -813,7 +813,7 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	r0, ok0 := tt.Find("短")
 	r1, ok1 := tt.Find("非常宽的中间分段标题示例文案")
 	if !ok0 || !ok1 {
-		t.Fatal("找不到选项卡")
+		t.Fatal("could not find the tab")
 	}
 	y := r1.Y + r1.H/2
 	// 从极窄首段快速拖到极宽中间段的右半区，在宽度弹簧尚未展开完成前松手：应命中中间段 1，不能误判到末段 2。
@@ -825,7 +825,7 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	tt.Release(ui.Point{X: targetX, Y: y})
 	tt.Frame()
 	if sel != 1 {
-		t.Fatalf("拖到宽中间段右半区松手应选中 1，实际 %d", sel)
+		t.Fatalf("releasing over the right half of the wide middle segment should select 1; got %d", sel)
 	}
 }
 
@@ -845,7 +845,7 @@ func TestSplitTrailingCount(t *testing.T) {
 	}
 	for _, c := range cases {
 		if name, count := splitTrailingCount(c.in); name != c.name || count != c.count {
-			t.Errorf("splitTrailingCount(%q) = %q, %q；期望 %q, %q", c.in, name, count, c.name, c.count)
+			t.Errorf("splitTrailingCount(%q) = %q, %q; want %q, %q", c.in, name, count, c.name, c.count)
 		}
 	}
 }
@@ -866,7 +866,7 @@ func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 
 	r, ok := tt.Find("全部 45")
 	if !ok {
-		t.Fatal("完整标签「全部 45」应仍可查找")
+		t.Fatal("the complete All 45 label should still be discoverable")
 	}
 	img := tt.Image()
 	sx := float32(img.Bounds().Dx()) / 400
@@ -885,7 +885,7 @@ func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 	name := minLuma(r.X, r.X+r.W*0.5)
 	count := minLuma(r.X+r.W*0.72, r.X+r.W)
 	if count-name < 30 {
-		t.Fatalf("选中段的数量应比名称浅一档：名称最深=%.1f 数量最深=%.1f", name, count)
+		t.Fatalf("selected count should be lighter than the name: darkest name=%.1f darkest count=%.1f", name, count)
 	}
 }
 
@@ -907,7 +907,7 @@ func TestRegularCapsuleTabsLens(t *testing.T) {
 		im := tt.Image()
 		on, off := pixelAt(im, x, 18).R, pixelAt(im, 280-x, 18).R
 		if on < 240 || on >= 254 || off >= 235 {
-			t.Fatalf("选中位置 %d 的 Regular 镜片与底轨亮度异常 %d / %d", x, on, off)
+			t.Fatalf("selected index %d has unexpected Regular lens and track brightness: %d / %d", x, on, off)
 		}
 	}
 	check(40)
@@ -927,7 +927,7 @@ func TestRegularCapsuleTabsLens(t *testing.T) {
 	tt.Frame()
 	check(240)
 	if sel != 1 {
-		t.Fatalf("拖动后选中项 %d", sel)
+		t.Fatalf("unexpected selected item after dragging: %d", sel)
 	}
 }
 
@@ -967,7 +967,7 @@ func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 		tt.Advance(time.Second)
 		released := width()
 		if idle <= 0 || held < idle+2 || released != idle {
-			t.Errorf("深色=%v，分段文字宽度为 %d → %d → %d，按下应放大，松开应恢复", dark, idle, held, released)
+			t.Errorf("dark=%v: segment text width %d → %d → %d; pressing should magnify it and releasing should restore it", dark, idle, held, released)
 		}
 	}
 }
@@ -989,7 +989,7 @@ func TestRegularTabsRim(t *testing.T) {
 				peak = max(peak, int(im.Pix[i]))
 			}
 			if center <= int(bg) || peak > center+2 {
-				t.Errorf("底色 %d，抬起程度 %.1f，镜片中心亮度 %d，峰值 %d", bg, lift, center, peak)
+				t.Errorf("track brightness %d, lift %.1f, lens-center brightness %d, peak %d", bg, lift, center, peak)
 			}
 		}
 	}

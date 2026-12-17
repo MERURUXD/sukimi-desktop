@@ -27,10 +27,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// zh 是界面测试查找元素用的文案目录；改文案时测试跟着变。
+// zh supplies selectors for UI tests that use the catalog's source language.
+// Testers start with the source catalog; the host OS does not have to use Chinese.
 var zh = locales.In("zh-Hans")
 
-// harness 在测试里代替窗口：后台结果先排队，由 until 在测试线程里执行，和 Window.Update 一样回到界面线程。
+// harness replaces a window in tests. Queue background results and run
+// them on the test's UI thread, as Window.Update would.
 type harness struct {
 	t     *testing.T
 	a     *app
@@ -43,9 +45,9 @@ type harness struct {
 	pending []func()
 	wake    chan struct{}
 
-	down atomic.Bool // 为真时拒绝连接，模拟断网
+	down atomic.Bool // Drop connections to simulate an outage.
 
-	touching bool // 两指按在触控板上（fingers 到 lift 之间）
+	touching bool // Two fingers are down on the trackpad, from fingers to lift.
 }
 
 func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {
@@ -53,18 +55,18 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 	return newHarnessWith(t, auth, store, server, nil)
 }
 
-// newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
+// newHarnessWith wraps the fake server, for example to add endpoints apitest does not serve.
 func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
 	t.Helper()
 	return newHarnessAt(t, auth, store, server, wrap, time.Now())
 }
 
-// newHarnessAt 让界面时钟与假服务端从 now 开始，供按钟点分组的页面（历史）不随跑测试的时刻变。
+// newHarnessAt starts the UI and server at the same time so history groups stay reproducible.
 func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler, now time.Time) *harness {
 	t.Helper()
-	// epoch 是全局信号，之前测试留下的界面还订阅着它：不换一个的话，这里每次 touch 都连它们一起跑，
-	// 越跑越慢，内存涨到数 GB。
-	epoch = ui.NewSignal(0) // 不恢复：旧信号连同订阅它的界面一起丢掉
+	// Discard the previous UI's signal and subscribers. Reusing it would make
+	// every touch notify stale trees and retain memory across tests.
+	epoch = ui.NewSignal(0)
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	var handler http.Handler = h.fake
 	if wrap != nil {
@@ -82,11 +84,11 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	}
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir()
-	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
+	// Most tests start in Library, not the production default Home.
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { stopApp(h.a) })
 	h.a.bangumiClient = offlineBangumi(t)
-	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
+	// Use the same starting time for the frame clock and fake server; a zero time uses wall time per request.
 	h.fake.Now = now
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
@@ -98,7 +100,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	return h
 }
 
-// checkReactiveInvariants 校验保留模式视图在整轮交互期间未产生未追踪读取、自写信号或静态副作用。
+// checkReactiveInvariants checks for untracked reads, writes to owned signals and side effects in static views.
 func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	for name, got := range map[string][]string{
@@ -112,7 +114,7 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-// stopApp 停掉会话并等公开评分任务退出：它们在后台写缓存文件，不等完临时目录删不干净。超分执行器在后台关闭，也一并等完。
+// stopApp waits for cache work and the upscaler to shut down before temporary directories are removed.
 func stopApp(a *app) {
 	a.stop()
 	a.waitUpscale()
@@ -120,7 +122,7 @@ func stopApp(a *app) {
 	a.bangumiWork.Wait()
 }
 
-// settleBangumi 等当前会话的公开评分请求出结果。
+// settleBangumi waits for public rating requests in the current session.
 func (h *harness) settleBangumi() {
 	running := func() bool {
 		if h.a.bangumi == nil {
@@ -151,7 +153,7 @@ func (h *harness) settleBangumi() {
 	}
 }
 
-// downable 在 h.down 为真时直接断开连接，模拟断网。
+// downable can close the connection to simulate an outage.
 func (h *harness) downable(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.down.Load() {
@@ -164,15 +166,15 @@ func (h *harness) downable(next http.Handler) http.Handler {
 	})
 }
 
-// offlineBangumi 的替身无状态，整个测试进程共用一个服务端与客户端，免得每个 harness 各开一个监听器。
+// Share one stateless fake ratings server and client per test process.
 var (
 	offlineBangumiOnce   sync.Once
 	offlineBangumiClient *bangumi.Client
 	offlineBangumiErr    error
 )
 
-// offlineBangumi 是测试默认用的公开评分：搜什么都没有。详情页一打开就会去查，
-// 不接这个就会连到真的 bgm.tv；要评分的测试用 fakePublicBangumi 换掉。
+// offlineBangumi handles the detail page's automatic lookups without calling
+// bgm.tv. It always returns no results; tests exercising ratings can use fakePublicBangumi.
 func offlineBangumi(t *testing.T) *bangumi.Client {
 	t.Helper()
 	offlineBangumiOnce.Do(func() {
@@ -199,17 +201,17 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 	return offlineBangumiClient
 }
 
-// heavyTest 标出重测试（单跑约 0.8 s 以上，多是开着动画或逐像素比对的），快速层（go test -short、testall -quick）跳过，
-// 全套照跑。新测试单跑超过这个量级也要标上。
+// heavyTest marks tests that take about 0.8 s or longer in isolation, usually
+// because of animation or pixel comparisons. Full runs still include them.
 func heavyTest(t *testing.T) {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("重测试，快速层跳过")
+		t.Skip("heavy test; skipped with -short")
 	}
 }
 
-// setForTest 在这个测试里改一个包级开关，结束时（含中途 Fatal）复原。着色器开关漏复原时，
-// 同一进程里之后的测试全在 CPU 上解释着色器，慢上百倍并连带超时。
+// setForTest restores a package-level override even when a test calls Fatal.
+// Leaking a shader override can make later UI tests time out.
 func setForTest[T any](tb testing.TB, p *T, v T) {
 	saved := *p
 	*p = v
@@ -218,9 +220,9 @@ func setForTest[T any](tb testing.TB, p *T, v T) {
 
 const testerW = 1000
 
-// 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
-// 时钟从墙钟开始：假服务端没设 Now 时用 time.Now()，书库阅读时间是 2025 年的绝对时间。
-// mygo 1.0 的 Tester 默认停在 1970-01-12，相对时间和「好久没看」会整页对不上。
+// Turn motion off in ordinary tests to avoid repeated CPU rendering.
+// Start at wall time by default: fixture timestamps would give incorrect
+// relative dates against MyGo's default Tester clock in January 1970.
 func newTester(view func()) *ui.Tester {
 	return newTesterAt(view, time.Now())
 }
@@ -232,13 +234,13 @@ func newTesterAt(view func(), now time.Time) *ui.Tester {
 	})
 }
 
-// setPrefs 换偏好后补一帧：themeScope 会整页重建，当帧的新元素还没排版。
+// setPrefs draws an extra frame to lay out elements rebuilt by themeScope.
 func setPrefs(tt *ui.Tester, p ui.Preferences) {
 	tt.SetPreferences(p)
 	tt.Frame()
 }
 
-// testerNow 读 Tester 的帧时钟。字段 now 未导出；测试要跟帧走，不能用 time.Now。
+// testerNow reads the unexported frame clock. time.Now would not follow the test frames.
 func testerNow(tt *ui.Tester) time.Time {
 	v := reflect.ValueOf(tt).Elem().FieldByName("now")
 	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(time.Time)
@@ -254,9 +256,9 @@ func (h *harness) post(fn func()) {
 	}
 }
 
-// timerSoon 说有没有快到期的定时器，要出帧让它跑。过零点刷新（dayTurn）这类几小时后才到的不算，
-// 否则等后台结果时每轮都出帧，把测试时钟推着走。
-// testerRefresh 是 Tester 每帧拨快的时间（mygo 的 refresh）。
+// testerRefresh is the amount MyGo advances its clock per frame. timerSoon
+// ignores distant timers such as the midnight refresh so an idle UI does not
+// keep advancing that clock while a test waits for background work.
 const testerRefresh = 16 * time.Millisecond
 
 func timerSoon(tt *ui.Tester) bool {
@@ -264,9 +266,9 @@ func timerSoon(tt *ui.Tester) bool {
 	return ok && d < time.Hour
 }
 
-// until 跑后台回调、出帧，直到 cond 成立。有定时器或动画等着时推帧（每帧拨快 16ms）：
-// 后台空闲时尽管推，好让到点的定时器触发；有 later 任务在途时，帧间至少隔同样长的真实时间，
-// 虚拟时钟不跑在真实时间前面。否则机器一忙、后台慢一点，顶栏收起、提示过期之类就会抢在结果之前发生。
+// until processes callbacks and frames until cond holds. Advance freely
+// when there is no background task, but pace frames against wall time while
+// one is pending so UI timers cannot expire early, before the result arrives.
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -277,7 +279,7 @@ func (h *harness) until(what string, cond func() bool) {
 		h.pending = nil
 		h.mu.Unlock()
 		if len(fns) > 0 {
-			// 正式版把 post 交给 win.Update(act(fn))：整批跑完统一 touch 一次，避免每条回调重刷整棵响应式图。
+			// Like Window.Update, invalidate the view once per callback batch.
 			tick()
 			for _, fn := range fns {
 				fn()
@@ -297,17 +299,18 @@ func (h *harness) until(what string, cond func() bool) {
 		case <-h.wake:
 		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
-			h.t.Fatalf("等不到%s；界面文字 %q", what, h.tt.Texts())
+			h.t.Fatalf("timed out waiting for %s; visible text: %q", what, h.tt.Texts())
 		}
 	}
 }
 
-// drainBatchLimit 限制一次 drain 连续处理的批数，只算真正跑了回调的批；空闲轮询不占额度。
-// 回调自己再排队时不至于挂死。
+// Count callback batches, not idle polls, so a self-requeuing callback can
+// never keep drain running indefinitely.
 const drainBatchLimit = 1000
 
-// drain 像 until 一样跑后台回调，但不出帧。条件恒真时也要先把排着的回调跑完
-// （含回调再排出的），否则“晚到结果不许覆盖当前状态”这类检查会一次回调都不跑。
+// drain runs callbacks without drawing frames. Empty the callback queue
+// before checking cond, even if it is already true: stale-result tests need
+// to see what queued work actually does.
 func (h *harness) drain(what string, cond func() bool) {
 	h.t.Helper()
 	if err := h.drainWithin(what, cond, 5*time.Second); err != nil {
@@ -315,9 +318,9 @@ func (h *harness) drain(what string, cond func() bool) {
 	}
 }
 
-// drainWithin 是 drain 的实现，返回错误而不是直接判失败，便于单测覆盖 deadline 与批数上限。
-// 先看队列再判条件：条件恒真也至少要把排着的回调跑掉。
-// 紧着排队的回调也算在等待上限里：每一批之前都看 deadline，忙等不能把上限绕过去。
+// drainWithin returns an error so tests can verify both the time and batch limits.
+// Check the queue before cond so pending callbacks are not missed.
+// The deadline also applies while callbacks keep coming.
 func (h *harness) drainWithin(what string, cond func() bool, timeout time.Duration) error {
 	deadline := time.After(timeout)
 	batches := 0
@@ -327,9 +330,9 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		h.pending = nil
 		h.mu.Unlock()
 		if len(fns) > 0 {
-			// 只有真跑了回调的批才计入上限：没有待处理回调的空闲轮询不消耗额度。
+			// Only nonempty batches count toward the limit.
 			if batches == drainBatchLimit {
-				return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batches, what)
+				return fmt.Errorf("callback queue hit the limit of %d batches while waiting for %s", batches, what)
 			}
 			batches++
 			tick()
@@ -337,10 +340,10 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 				fn()
 			}
 			touch()
-			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
+			// Check the wall-clock deadline even when a callback queued more work.
 			select {
 			case <-deadline:
-				return fmt.Errorf("后台回调反复排队，超过等待上限 %v 仍等不到%s", timeout, what)
+				return fmt.Errorf("callback queue exceeded the deadline of %v while waiting for %s", timeout, what)
 			default:
 			}
 			continue
@@ -352,39 +355,37 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		case <-h.wake:
 		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
-			return fmt.Errorf("等不到%s", what)
+			return fmt.Errorf("timed out waiting for %s", what)
 		}
 	}
 }
 
-// TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue 是 drain 的回归测试：
-// 条件一开始就为真时，已排队的回调也必须跑掉。旧实现 for !cond() 会直接返回、一次都不跑。
+// A true condition must not skip work that was already queued.
 func TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue(t *testing.T) {
 	h := &harness{t: t, wake: make(chan struct{}, 1)}
 	ran := 0
 	h.post(func() { ran++ })
-	h.drain("条件已为真", func() bool { return true })
+	h.drain("an initially true condition", func() bool { return true })
 	if ran != 1 {
-		t.Fatalf("条件已为真时回调跑了 %d 次，应为 1 次", ran)
+		t.Fatalf("callback ran %d times with an initially true condition; want 1", ran)
 	}
 }
 
-// TestDrainWaitsForOneShotCallbacks 确认一次性回调跑完就返回，不会被 deadline 误杀。
+// A one-shot callback should finish before either drain limit.
 func TestDrainWaitsForOneShotCallbacks(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	ran := 0
 	h.post(func() { ran++ })
-	if err := h.drainWithin("一次性回调", func() bool { return ran == 1 }, time.Second); err != nil {
-		t.Fatalf("一次性回调不应超时：%v", err)
+	if err := h.drainWithin("a one-shot callback", func() bool { return ran == 1 }, time.Second); err != nil {
+		t.Fatalf("one-shot callback should not time out: %v", err)
 	}
 	if ran != 1 {
-		t.Fatalf("回调跑了 %d 次，应为 1 次", ran)
+		t.Fatalf("callback ran %d times; want 1", ran)
 	}
 }
 
-// TestDrainIdlePollsDoNotSpendBatchQuota 确认空闲轮询不消耗批数额度：
-// 先灌满 wake 制造远超上限的空闲循环，条件永假时应按 deadline 报“等不到”，
-// 而不是一次回调都没跑就报“跑满 1000 批”。
+// Preload wake signals to generate more idle polls than the batch limit.
+// With no callbacks, only the deadline should end the wait.
 func TestDrainIdlePollsDoNotSpendBatchQuota(t *testing.T) {
 	idle := drainBatchLimit + 500
 	h := &harness{wake: make(chan struct{}, idle)}
@@ -392,43 +393,41 @@ func TestDrainIdlePollsDoNotSpendBatchQuota(t *testing.T) {
 		h.wake <- struct{}{}
 	}
 	const timeout = 50 * time.Millisecond
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, timeout)
 	if err == nil {
-		t.Fatal("条件永假且没有待处理回调时 drainWithin 应报超时")
+		t.Fatal("drainWithin should time out waiting for a false condition with no pending callbacks")
 	}
-	if strings.Contains(err.Error(), "跑满") {
-		t.Fatalf("空闲轮询不应消耗批数额度，错误 %q 却报跑满批数", err)
+	if strings.Contains(err.Error(), "hit the limit") {
+		t.Fatalf("idle polls should not spend the batch quota; got %q", err)
 	}
-	if !strings.HasPrefix(err.Error(), "等不到") {
-		t.Fatalf("错误 %q 应说明等不到", err)
+	if !strings.HasPrefix(err.Error(), "timed out waiting for") {
+		t.Fatalf("expected a wait timeout; got %q", err)
 	}
 }
 
-// TestDrainRequeuedCallbacksHitBatchLimit 确认每批都有回调、且回调立即再排队时，
-// 到 drainBatchLimit 批就报批数上限，而不是拖到 deadline。
+// A callback that immediately queues itself must hit the batch limit first.
 func TestDrainRequeuedCallbacksHitBatchLimit(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	var requeue func()
 	requeue = func() { h.post(requeue) }
 	h.post(requeue)
 	start := time.Now()
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, 5*time.Second)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, 5*time.Second)
 	if err == nil {
-		t.Fatal("回调一直排队时 drainWithin 应报批数上限")
+		t.Fatal("drainWithin should report a batch limit for immediate requeues")
 	}
-	if !strings.Contains(err.Error(), fmt.Sprintf("跑满 %d 批", drainBatchLimit)) {
-		t.Fatalf("错误 %q 应说明跑满 %d 批", err, drainBatchLimit)
+	if !strings.Contains(err.Error(), fmt.Sprintf("hit the limit of %d batches", drainBatchLimit)) {
+		t.Fatalf("expected a limit of %d batches; got %q", drainBatchLimit, err)
 	}
-	if strings.Contains(err.Error(), "超过等待上限") {
-		t.Fatalf("错误 %q 应是批数上限而不是 deadline", err)
+	if strings.Contains(err.Error(), "exceeded the deadline") {
+		t.Fatalf("expected the batch limit, not the deadline; got %q", err)
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("等了 %v 才失败，批数上限没有生效", elapsed)
+		t.Fatalf("waited %v; the batch limit did not stop drain promptly", elapsed)
 	}
 }
 
-// TestDrainRequeuedCallbacksHitDeadline 确认回调自己反复排队时按 deadline 失败，
-// 而不是先跑满 1000 批（那样忙等会绕过真实时钟上限）。
+// Slow requeues must respect the deadline before reaching the batch limit.
 func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	var requeue func()
@@ -439,20 +438,20 @@ func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	h.post(requeue)
 	const timeout = 50 * time.Millisecond
 	start := time.Now()
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, timeout)
 	if err == nil {
-		t.Fatal("回调一直排队时 drainWithin 应报超时")
+		t.Fatal("drainWithin should time out when callbacks keep requeuing slowly")
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("等了 %v 才失败，deadline 没有生效", elapsed)
+		t.Fatalf("waited %v; the deadline did not stop drain promptly", elapsed)
 	}
-	if !strings.Contains(err.Error(), "超过等待上限") {
-		t.Fatalf("错误 %q 应说明超过等待上限", err)
+	if !strings.Contains(err.Error(), "exceeded the deadline") {
+		t.Fatalf("expected a callback deadline error; got %q", err)
 	}
 }
 
-// shownText 先把下载进度、掉线这类跟普通字段走的提示对上，再出一帧把排着的底部提示交给窗口，
-// 返回界面上第一条含 sub 的文字，没有时为空。
+// shownText redraws notifications driven by regular fields, then returns
+// the first visible string containing sub (or an empty string).
 func (h *harness) shownText(sub string) string {
 	touch()
 	h.tt.Frame()
@@ -464,22 +463,26 @@ func (h *harness) shownText(sub string) string {
 	return ""
 }
 
-// failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
-// 先 touch：下载失败写在普通字段上，只出帧不会跑 downloadFeedback。
+// failures counts visible error notices by their dismiss button. Call touch
+// first because errors on regular fields will not refresh on a frame alone.
 func (h *harness) failures() int {
+	return h.failuresIn(zh)
+}
+
+func (h *harness) failuresIn(m locales.Messages) int {
 	touch()
 	h.tt.Frame()
 	n := 0
 	for _, s := range h.tt.Texts() {
-		if s == zh.LibraryCloseNotice() {
+		if s == m.LibraryCloseNotice() {
 			n++
 		}
 	}
 	return n
 }
 
-// typeKeys 像键盘一样一个字一帧地打。整串一次送入会赶在界面重建之前，
-// 抓不到「打一个字输入框就被换掉、焦点丢失」。
+// typeKeys types one rune per frame so it catches focus loss when an input
+// is rebuilt during typing.
 func typeKeys(tt *ui.Tester, text string) {
 	for _, r := range text {
 		tt.Type(string(r))
@@ -498,7 +501,7 @@ func (h *harness) typeInto(label, text string) {
 func (h *harness) click(label string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {
-		h.t.Fatalf("%v；界面文字 %q", err, h.tt.Texts())
+		h.t.Fatalf("%v; visible text: %q", err, h.tt.Texts())
 	}
 }
 
@@ -513,23 +516,24 @@ func (h *harness) login(password string) {
 	h.clickLoginButton()
 }
 
-// clickLoginButton 点登录页的「登录」按钮。这两个字先找到的是大标题，按钮在「换一个服务端」正上方。
+// clickLoginButton locates the submit button above "Change server", since
+// the heading has the same label as the submit button.
 func (h *harness) clickLoginButton() {
 	h.t.Helper()
 	r, ok := h.tt.Find(zh.AuthChangeServer())
 	if !ok {
-		h.t.Fatalf("不在登录页；界面文字 %q", h.tt.Texts())
+		h.t.Fatalf("sign-in form is not visible; visible text: %q", h.tt.Texts())
 	}
-	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 中间隔 12，按钮高 48
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 12-DIP gap, 48-DIP button.
 }
 
-// clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
-// 先找到的是左边的名称；控件靠这一行最右边（内容铺满，右边留 shelfRight）。
+// clickSettingControl clicks the trailing control on a settings row. Find
+// may match the leading label instead of the control sharing its name.
 func (h *harness) clickSettingControl(name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
 	if !ok {
-		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
+		h.t.Fatalf("settings row %q is missing; visible text: %q", name, h.tt.Texts())
 	}
 	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 20, Y: r.Y + 18})
 	h.tt.Frame()
@@ -538,24 +542,24 @@ func (h *harness) clickSettingControl(name string) {
 func (h *harness) openSettings(tab string) {
 	h.t.Helper()
 	h.click(zh.NavSettings())
-	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
-	// 已经在这一栏时，先找到的同名文字是页面大标题，压在拖动条下面点不到，不用再点
-	if currentSettingsTab(h.a.settingsTab).label(locales.In("")) != tab {
+	h.until("the settings view", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	// Avoid clicking the matching page title when the tab is already active.
+	if currentSettingsTab(h.a.settingsTab).label(zh) != tab {
 		h.click(tab)
 	}
-	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label(locales.In("")) == tab })
+	h.until("the settings tab "+tab, func() bool { return currentSettingsTab(h.a.settingsTab).label(zh) == tab })
 }
 
 func (h *harness) openReader(title, row string) {
 	h.t.Helper()
-	h.until("书库", func() bool { return h.tt.HasText(title) })
+	h.until("the library", func() bool { return h.tt.HasText(title) })
 	h.click(title)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
+	h.until("the manga details and chapter row", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
 	h.settle()
 	h.click(row)
 }
 
-// settle 让详情页上移淡入的动画走完：测试时钟不走，内容就一直是透明的，点不到。
+// settle advances the detail entrance animation so its controls are clickable.
 func (h *harness) settle() {
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
@@ -573,46 +577,46 @@ func (h *harness) coversLoaded() bool {
 func TestLoginShowsLibraryWithCovers(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.tt.HasText(zh.AuthLogin()) && h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.tt.HasText(zh.AuthLogin()) && h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.until("封面", h.coversLoaded)
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("cover", h.coversLoaded)
 
 	if h.a.password != "" {
-		t.Error("登录后界面状态里还留着密码")
+		t.Error("password remained in the UI state after sign-in")
 	}
 	if saved, _ := h.store.Load(); saved != h.fake.RefreshToken() {
-		t.Errorf("保存的令牌 %q", saved)
+		t.Errorf("unexpected saved token: %q", saved)
 	}
 	if h.a.cfg.Server != h.url {
-		t.Errorf("没有记住服务端地址：%q", h.a.cfg.Server)
+		t.Errorf("server address was not remembered: %q", h.a.cfg.Server)
 	}
 	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 	if reloaded.Server != h.url {
-		t.Errorf("服务端地址没写进配置文件：%q", reloaded.Server)
+		t.Errorf("server address was not written to the config file: %q", reloaded.Server)
 	}
 }
 
 func TestWrongPasswordStaysOnLogin(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) })
+	h.until("error notice", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) })
 	if h.a.screen != screenLogin {
-		t.Error("密码错了却离开了登录页")
+		t.Error("an incorrect password caused the app to leave the sign-in screen")
 	}
 }
 
 func TestNoLoginServerSkipsLogin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabServer())
 	if !h.tt.HasText(zh.SettingsServerNoAuth()) || h.tt.HasText(zh.SettingsServerSignOut()) {
-		t.Error("无登录的服务端也显示了退出登录")
+		t.Error("server without authentication still offered Sign Out")
 	}
 }
 
@@ -631,7 +635,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	t.Cleanup(func() { stopApp(h.a) })
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	h.a.start()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.a.section == sectionHome && h.tt.HasText(zh.HomeModuleContinue()) && h.tt.HasText("虚构作品 1")
 	})
 }
@@ -639,16 +643,16 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 func TestExpiredLoginReturnsToLogin(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	h.fake.RevokeRefresh()
 	h.fake.ExpireAll()
 	h.a.loadLibrary()
-	h.until("回到登录页", func() bool { return h.tt.HasText(zh.AuthExpired()) })
+	h.until("return to sign-in", func() bool { return h.tt.HasText(zh.AuthExpired()) })
 	if _, err := h.store.Load(); err == nil {
-		t.Error("失效的令牌还留在本机")
+		t.Error("expired token remained on disk")
 	}
 }
 
@@ -657,26 +661,26 @@ func TestReaderPaging(t *testing.T) {
 	h.fake.Pages = 8
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 8") })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 8") })
 	if !h.tt.HasText("虚构作品 2 · 第 1 话") {
-		t.Errorf("没有打开第 1 话：%q", h.tt.Texts())
+		t.Errorf("chapter 1 did not open: %q", h.tt.Texts())
 	}
 	r := h.a.reader
-	h.until("预载", func() bool { return r.pages[0].image != nil && r.pages[preloadDefault].image != nil })
+	h.until("preload", func() bool { return r.pages[0].image != nil && r.pages[preloadDefault].image != nil })
 
 	for range 4 {
 		h.tt.Key(0, ui.KeyRight)
 	}
-	h.until("翻到第 5 页", func() bool { return h.tt.HasText("5 / 8") && r.pages[4].image != nil })
+	h.until("page 5", func() bool { return h.tt.HasText("5 / 8") && r.pages[4].image != nil })
 	if r.pages[0].image != nil || r.pages[1].image != nil {
-		t.Error("翻远了的页没有丢掉")
+		t.Error("pages far outside the viewport were not released")
 	}
 	h.tt.Key(0, ui.KeyLeft)
-	h.until("退回第 4 页", func() bool { return h.tt.HasText("4 / 8") })
+	h.until("back to page 4", func() bool { return h.tt.HasText("4 / 8") })
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
+	h.until("return to details", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
 }
 
 // 令牌按服务端分槽：换去 B 时 A 的令牌不发给 B，切回 A 时不用重新登录。
@@ -685,68 +689,68 @@ func TestSwitchingServerKeepsEachToken(t *testing.T) {
 	ring := &backend.MemoryKeyring{}
 	h.a.keys = ring
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	other := apitest.New("UI_LOGIN")
 	srv := httptest.NewServer(other)
 	defer srv.Close()
 	h.openSettings(zh.SettingsTabServer())
 	h.clickSettingControl(zh.SettingsServerChange())
-	h.until("地址页", func() bool { return h.a.screen == screenConnect })
+	h.until("server address screen", func() bool { return h.a.screen == screenConnect })
 	h.a.server = srv.URL
 	h.click(zh.AuthConnect())
-	h.until("B 的登录页", func() bool { return h.a.screen == screenLogin && h.a.cfg.Server == srv.URL })
+	h.until("server B sign-in page", func() bool { return h.a.screen == screenLogin && h.a.cfg.Server == srv.URL })
 	if n := other.Refreshes(); n != 0 {
-		t.Errorf("把 A 的令牌拿去 B 续期了 %d 次", n)
+		t.Errorf("server A's token was sent to server B for refresh %d times", n)
 	}
 
 	h.click(zh.AuthChangeServer())
-	h.until("地址页", func() bool { return h.a.screen == screenConnect })
+	h.until("server address screen", func() bool { return h.a.screen == screenConnect })
 	h.a.server = h.url
 	h.click(zh.AuthConnect())
-	h.until("切回 A 不用登录", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	h.until("return to server A without signing in again", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 }
 
 func TestEmptyChapterDoesNotCrash(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = 0
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("提示", func() bool { return h.tt.HasText(zh.ReaderNoPages()) })
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("notice", func() bool { return h.tt.HasText(zh.ReaderNoPages()) })
 	if h.a.screen != screenMain {
-		t.Error("没有页面也进了阅读器")
+		t.Error("reader opened for a chapter with no pages")
 	}
 }
 
 func TestReaderBarHidesWhenIdle(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText(zh.ReaderBack()) {
-		t.Error("鼠标不动，顶栏没有隐藏")
+		t.Error("top bar did not hide when the pointer was idle")
 	}
 	h.tt.MoveTo(ui.Point{X: 500, Y: 400})
 	h.tt.Frame()
 	if h.tt.HasText(zh.ReaderBack()) {
-		t.Error("鼠标在画面中间移动，顶栏出来了")
+		t.Error("moving the pointer across the center revealed the top bar")
 	}
 	viewH := h.a.reader.viewH
 	for _, y := range []float32{barWake - 1, viewH - barWake + 1} {
 		h.tt.MoveTo(ui.Point{X: 500, Y: y})
 		if !h.tt.HasText(zh.ReaderBack()) {
-			t.Errorf("鼠标移到边缘（y=%v），顶栏没有出来", y)
+			t.Errorf("moving the pointer to the edge (y=%v) did not reveal the top bar", y)
 		}
 		h.tt.Advance(barIdle / 2)
 		if !h.tt.HasText(zh.ReaderBack()) {
-			t.Error("顶栏出来后很快又消失了")
+			t.Error("top bar disappeared shortly after appearing")
 		}
 		h.tt.Advance(barIdle)
 		if h.tt.HasText(zh.ReaderBack()) {
-			t.Error("鼠标停在边缘不动，顶栏没有隐藏")
+			t.Error("top bar did not hide when the pointer stopped at the edge")
 		}
 	}
 }
@@ -755,38 +759,38 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetBadPages(map[int]bool{0: true})
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("失败提示", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("failure notice", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
 	if !h.tt.HasText(zh.ReaderImageDecodeFailed("text/plain; charset=utf-8", 15, "")) && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
-		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
+		t.Errorf("failure did not report the actual format: %q", h.tt.Texts())
 	}
 	h.fake.SetBadPages(nil)
 	h.click(zh.ReaderRetry())
-	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText(zh.ReaderPageLoadFailed()) })
+	h.until("visible after retry", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText(zh.ReaderPageLoadFailed()) })
 }
 
 func TestSidebarSwitchesSections(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click(zh.NavUpdates())
-	h.until("更新页", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
+	h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 	h.click(zh.NavSettings())
-	h.until("设置页", func() bool { return h.tt.HasText(zh.SettingsStartAtLogin()) })
+	h.until("Settings page", func() bool { return h.tt.HasText(zh.SettingsStartAtLogin()) })
 	h.click(zh.SettingsTabLibrary())
-	h.until("书库分栏", func() bool { return h.tt.HasText(zh.SettingsNewCategoryName()) })
+	h.until("Library tab", func() bool { return h.tt.HasText(zh.SettingsNewCategoryName()) })
 	if h.a.section != sectionSettings {
-		t.Fatalf("点设置里的「书库」分栏离开了设置：%q", h.a.section)
+		t.Fatalf("selecting the Library tab in Settings left Settings: %q", h.a.section)
 	}
 	h.click(zh.SettingsActionBack())
-	h.until("回到更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
+	h.until("return to Updates", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
 }
 
 func TestSettingsBackKeys(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	for _, back := range []struct {
 		name string
 		mods ui.Modifiers
@@ -796,68 +800,68 @@ func TestSettingsBackKeys(t *testing.T) {
 		if h.a.section != sectionUpdate {
 			h.click(zh.NavUpdates())
 		}
-		h.until("更新页", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
+		h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 		h.openSettings(zh.SettingsTabLook())
 		h.tt.Key(back.mods, back.key)
-		h.until(back.name+"回到更新页", func() bool { return h.a.section == sectionUpdate })
+		h.until(back.name+"return to Updates", func() bool { return h.a.section == sectionUpdate })
 	}
 	h.click(zh.NavLibrary())
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.shownDetail() != nil })
+	h.until("return to details", func() bool { return h.a.shownDetail() != nil })
 }
 
 func TestSignOutNeedsConfirm(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabServer())
 	h.clickSettingControl(zh.SettingsServerSignOut())
-	h.until("确认", func() bool { return h.tt.HasText(zh.SettingsServerConfirmSignOut()) })
+	h.until("confirmation", func() bool { return h.tt.HasText(zh.SettingsServerConfirmSignOut()) })
 	h.click(zh.CommonCancel())
-	h.until("取消后", func() bool {
+	h.until("state after cancellation", func() bool {
 		return h.tt.HasText(zh.SettingsServerSignOut()) && !h.tt.HasText(zh.SettingsServerConfirmSignOut())
 	})
 	h.clickSettingControl(zh.SettingsServerSignOut())
 	h.click(zh.SettingsTabAbout())
 	h.click(zh.SettingsTabServer())
-	h.until("换分栏后", func() bool {
+	h.until("state after switching tabs", func() bool {
 		return h.tt.HasText(zh.SettingsServerSignOut()) && !h.tt.HasText(zh.SettingsServerConfirmSignOut())
 	})
 	if h.a.screen != screenMain {
-		t.Fatal("没确认就退出了")
+		t.Fatal("signed out without confirmation")
 	}
 	if _, err := h.store.Load(); err != nil {
-		t.Fatalf("没确认就删了登录凭据：%v", err)
+		t.Fatalf("sign-in credentials were deleted without confirmation: %v", err)
 	}
 	h.clickSettingControl(zh.SettingsServerSignOut())
 	h.click(zh.SettingsServerConfirmSignOut())
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	if _, err := h.store.Load(); err == nil {
-		t.Error("退出登录后凭据还在")
+		t.Error("credentials remained after signing out")
 	}
 }
 
 func TestReaderReturnsToSection(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	h.click(zh.ReaderBack())
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
+	h.until("return to details", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
 	if h.a.section != sectionLib {
-		t.Errorf("返回后停在 %q", h.a.section)
+		t.Errorf("unexpected section after returning: %q", h.a.section)
 	}
 	// 从阅读器回来的第一帧还点不到「返回书库」（详情页整页是列表，可能是行位置下一帧才定），多走一帧
 	h.tt.Frame()
 	h.click(zh.DetailBackToLibrary())
-	h.until("回到书库", func() bool { return h.a.detail == nil && h.tt.HasText("虚构作品 3") })
+	h.until("return to the library", func() bool { return h.a.detail == nil && h.tt.HasText("虚构作品 3") })
 }
 
 func TestDetailContinuesWhereLeftOff(t *testing.T) {
@@ -866,14 +870,14 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 	h.fake.Chapters = 3
 	h.connect()
 	// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页，第 3 话没读
-	h.openReader("虚构作品 1", "继续阅读 · 第 2 话")
-	h.until("从第 3 页接着看", func() bool { return h.a.screen == screenReader && h.tt.HasText("3 / 5") })
+	h.openReader("虚构作品 1", zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
+	h.until("reading to resume at page 3", func() bool { return h.a.screen == screenReader && h.tt.HasText("3 / 5") })
 	if !h.tt.HasText("虚构作品 1 · 第 2 话") {
-		t.Errorf("打开的不是第 2 话：%q", h.tt.Texts())
+		t.Errorf("chapter 2 did not open: %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	// 简介三行放不下才有「更多」，要排过一次版才知道
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailDescriptionMore()) })
+	h.until("return to details", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailDescriptionMore()) })
 	for _, want := range []string{
 		"第 3 话",
 		zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(3)),
@@ -886,19 +890,19 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 		zh.DetailFrom(),
 	} {
 		if !h.tt.HasText(want) {
-			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("details page is missing %q; visible text: %q", want, h.tt.Texts())
 		}
 	}
 	h.tt.Frame() // 「更多」在正文排版后的下一帧才排好
 	h.click(zh.DetailDescriptionMore())
-	h.until("简介面板", func() bool { return h.tt.HasText(zh.DetailCloseDescription()) })
+	h.until("summary panel", func() bool { return h.tt.HasText(zh.DetailCloseDescription()) })
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("Esc 关面板", func() bool { return !h.tt.HasText(zh.DetailCloseDescription()) })
+	h.until("Sheet dismissed with Esc", func() bool { return !h.tt.HasText(zh.DetailCloseDescription()) })
 	if h.a.detail == nil {
-		t.Fatal("Esc 关面板时把详情页也关了")
+		t.Fatal("closing the panel with Esc also closed the details page")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("Esc 回到书库", func() bool { return h.a.detail == nil })
+	h.until("Esc to return to Library", func() bool { return h.a.detail == nil })
 }
 
 func TestSettingsAreSaved(t *testing.T) {
@@ -907,18 +911,18 @@ func TestSettingsAreSaved(t *testing.T) {
 	var got []string
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, string(s)) }
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings(zh.SettingsTabRead())
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsPageDirection(), zh.SettingsRightToLeft()), zh.SettingsLeftToRight())
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.SettingsReadingModePaged()), zh.SettingsReadingModeStrip())
-	h.until("长条", func() bool { return h.tt.HasText(zh.SettingsPageDirectionHintStrip()) })
+	h.until("long strip", func() bool { return h.tt.HasText(zh.SettingsPageDirectionHintStrip()) })
 	h.click(zh.SettingsPickerAria(zh.SettingsPageDirection(), zh.SettingsLeftToRight()))
 	h.tt.Frame()
 	if h.a.menus["pick-settings-page-direction"] != nil || h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {
-		t.Errorf("长条时点开了翻页方向：阅读 %q 方向 %q", h.a.cfg.Reading, h.a.cfg.PagedDir)
+		t.Errorf("page direction control opened in strip mode: reading mode %q, direction %q", h.a.cfg.Reading, h.a.cfg.PagedDir)
 	}
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.SettingsReadingModeStrip()), zh.SettingsReadingModePaged())
-	h.until("回到分页", func() bool { return h.a.cfg.Reading == "ltr" })
+	h.until("return to paged mode", func() bool { return h.a.cfg.Reading == "ltr" })
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.SettingsReadingModePaged()), zh.SettingsReadingModeStrip())
 	h.openSettings(zh.SettingsTabLook())
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceDark())
@@ -927,23 +931,23 @@ func TestSettingsAreSaved(t *testing.T) {
 
 	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 	if reloaded.Reading != "strip" || reloaded.Appearance != "dark" || reloaded.OnClose != "quit" {
-		t.Errorf("设置没存对：阅读 %q 外观 %q 关闭 %q", reloaded.Reading, reloaded.Appearance, reloaded.OnClose)
+		t.Errorf("settings were saved incorrectly: reading %q, appearance %q, close behavior %q", reloaded.Reading, reloaded.Appearance, reloaded.OnClose)
 	}
 	if len(got) != 1 || got[0] != "dark" {
-		t.Errorf("外观切换调用 %q", got)
+		t.Errorf("unexpected appearance switch calls: %q", got)
 	}
 	if reloaded.Server != h.url {
-		t.Errorf("存设置时把服务端地址弄丢了：%q", reloaded.Server)
+		t.Errorf("saving settings lost the server address: %q", reloaded.Server)
 	}
 }
 
 func TestSettingsDefaults(t *testing.T) {
 	c := &config{Reading: "bogus"}
 	if readingModes[pick(readingModes, c.Reading)].value != "rtl" {
-		t.Error("认不出的阅读方式没有回到默认的右到左")
+		t.Error("unrecognized reading mode did not fall back to right-to-left")
 	}
 	if closeActions[pick(closeActions, c.OnClose)].value != "tray" {
-		t.Error("没选过的关闭行为不是缩到托盘")
+		t.Error("default close behavior was not minimize to tray")
 	}
 }
 
@@ -965,14 +969,14 @@ func TestReadingRule(t *testing.T) {
 			c.setReading(step.set)
 		}
 		if c.reading() != step.mode || c.pagedDir() != step.paged {
-			t.Errorf("%+v 换成 %q：阅读方式 %q 分页方向 %q，应是 %q %q", step.from, step.set, c.reading(), c.pagedDir(), step.mode, step.paged)
+			t.Errorf("changing %+v to %q gave reading mode %q and pagination direction %q; want %q %q", step.from, step.set, c.reading(), c.pagedDir(), step.mode, step.paged)
 		}
 	}
 	c := config{Reading: "ltr"}
 	c.setReading("strip")
 	c.setReading(c.pagedDir())
 	if c.Reading != "ltr" {
-		t.Errorf("长条换回分页成了 %q", c.Reading)
+		t.Errorf("switching from strip to pagination yielded %q", c.Reading)
 	}
 }
 
@@ -989,50 +993,52 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 12
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 12 })
+	h.until("library", func() bool { return len(h.a.visible) == 12 })
 	// 假书库：编号 %3 是分类（0 没分类归默认），%4 是未读数
-	for _, tab := range []string{zh.LibraryAllTab(12), "默认 4", "在追 4", "完结 4"} {
+	following := zh.LibraryCategoryTab(4, "在追")
+	completed := zh.LibraryCategoryTab(4, "完结")
+	for _, tab := range []string{zh.LibraryAllTab(12), zh.LibraryCategoryTab(4, zh.LibraryDefaultCategory()), following, completed} {
 		if !h.tt.HasText(tab) {
-			t.Errorf("没有分类 %q；界面文字 %q", tab, h.tt.Texts())
+			t.Errorf("category %q is missing; visible text: %q", tab, h.tt.Texts())
 		}
 	}
 	if !h.tt.HasText(zh.LibraryUnreadChapters(3)) {
-		t.Error("书名下面没有显示未读数")
+		t.Error("unread count is missing beneath the title")
 	}
-	h.click("在追 4")
-	h.until("在追", func() bool { return len(h.a.visible) == 4 })
+	h.click(following)
+	h.until("Following category", func() bool { return len(h.a.visible) == 4 })
 	for _, m := range h.a.visible {
 		if m.id%3 != 1 {
-			t.Errorf("在追里出现了 %s", m.title)
+			t.Errorf("unexpected title %s in Following", m.title)
 		}
 	}
 	h.click(zh.LibraryAllTab(12))
-	h.until("全部", func() bool { return len(h.a.visible) == 12 })
+	h.until("All", func() bool { return len(h.a.visible) == 12 })
 	h.search("乙作者")
-	h.until("搜作者", func() bool { return len(h.a.visible) == 4 })
+	h.until("search by author", func() bool { return len(h.a.visible) == 4 })
 	h.search("没有这部")
-	h.until("没结果", func() bool { return h.tt.HasText(zh.LibraryNoMatch()) })
+	h.until("no results", func() bool { return h.tt.HasText(zh.LibraryNoMatch()) })
 	// 没结果时切分类会把列表滚回顶，不能因为上一帧是空的就崩
 	h.search("虚构")
-	h.click("在追 4")
-	h.until("切到在追", func() bool { return len(h.a.visible) == 4 })
+	h.click(following)
+	h.until("switch to Following", func() bool { return len(h.a.visible) == 4 })
 	h.search("没有这部")
-	h.until("又没结果", func() bool { return len(h.a.visible) == 0 })
-	h.click("完结 4")
-	h.until("没结果时切分类", func() bool { return h.a.shelf.category == 2 })
+	h.until("no results again", func() bool { return len(h.a.visible) == 0 })
+	h.click(completed)
+	h.until("category change with no results", func() bool { return h.a.shelf.category == 2 })
 }
 
 func TestReloadKeepsCoverWorkers(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
 	jobs := h.a.coverJobs
 	h.a.loadLibrary()
-	h.until("重新载入", func() bool { return !h.a.busy })
+	h.until("reload", func() bool { return !h.a.busy })
 	if h.a.coverJobs != jobs {
-		t.Error("重新载入书库又起了一批下载封面的，旧的会一直挂着")
+		t.Error("library reload started another batch of cover workers; old workers would remain running")
 	}
-	h.until("封面", h.coversLoaded)
+	h.until("cover", h.coversLoaded)
 }
 
 func TestLibrarySortIsRemembered(t *testing.T) {
@@ -1040,28 +1046,28 @@ func TestLibrarySortIsRemembered(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 12
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 12 })
+	h.until("library", func() bool { return len(h.a.visible) == 12 })
 	// 默认最近更新、降序：假书库编号越小越近更新
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
-		t.Errorf("默认排序开头是 %q", got)
+		t.Errorf("unexpected first title in default sort: %q", got)
 	}
 	h.click(zh.LibrarySort())
 	h.click(zh.LibrarySortTitle())
-	h.until("按书名", func() bool { return h.a.shelf.sort == "title" })
+	h.until("by manga title", func() bool { return h.a.shelf.sort == "title" })
 	h.tt.Frame()
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
-		t.Errorf("按书名升序开头是 %q（应按数字排，2 在 10 前）", got)
+		t.Errorf("first title in ascending title sort is %q; numeric order should put 2 before 10", got)
 	}
 	h.click(zh.LibrarySort())
 	h.click(zh.LibrarySortDescending())
-	h.until("降序", func() bool { return h.a.shelf.desc })
+	h.until("descending order", func() bool { return h.a.shelf.desc })
 	h.tt.Frame()
 	if got := shownTitles(h)[0]; got != "虚构作品 12" {
-		t.Errorf("按书名降序第一个是 %q", got)
+		t.Errorf("unexpected first title in descending title sort: %q", got)
 	}
 	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 	if reloaded.LibrarySort != "title:desc" {
-		t.Errorf("排序没记住：%q", reloaded.LibrarySort)
+		t.Errorf("sort order was not remembered: %q", reloaded.LibrarySort)
 	}
 }
 
@@ -1069,8 +1075,8 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 200
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.visible) == 200 })
-	h.until("第一屏封面", func() bool { return h.a.visible[0].image != nil })
+	h.until("library", func() bool { return len(h.a.visible) == 200 })
+	h.until("first screen of covers", func() bool { return h.a.visible[0].image != nil })
 	requested := func() int {
 		n := 0
 		for _, m := range h.a.mangas {
@@ -1082,17 +1088,17 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	}
 	first := requested()
 	if first == 0 || first > 100 {
-		t.Fatalf("一开始排了 %d 张封面，应只排看得见的", first)
+		t.Fatalf("queued %d covers at startup; only visible covers should be queued", first)
 	}
 	last := h.a.visible[199]
 	if last.requested {
-		t.Error("最后一部还没滚到就排了封面")
+		t.Error("last title's cover was queued before scrolling to it")
 	}
 	h.a.shelfScrollTo(199, style.End)
-	h.until("滚到底的封面", func() bool { return last.image != nil })
+	h.until("cover at the bottom of the list", func() bool { return last.image != nil })
 
 	if u := h.a.covers[last.image]; u == nil || u.bytes == 0 || h.a.coverBytes < u.bytes {
-		t.Errorf("封面没记进内存账里：%+v，总量 %d", u, h.a.coverBytes)
+		t.Errorf("cover was not accounted for in memory: %+v, total %d", u, h.a.coverBytes)
 	}
 }
 
@@ -1100,28 +1106,28 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 func TestRetypeAfterWrongPassword(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
+	h.until("error notice", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
 	h.tt.Frame()
 	typeKeys(h.tt, apitest.Password)
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 }
 
 // 在登录页填了用户名和密码却没提交就换服务端：表单要清空，旧凭据不能带到新服务端的登录里。
 func TestChangeServerClearsLoginForm(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "只属于旧服务端的密码")
 	h.click(zh.AuthChangeServer())
-	h.until("连接页", func() bool { return h.a.screen == screenConnect })
+	h.until("connection screen", func() bool { return h.a.screen == screenConnect })
 	if h.a.username != "" || h.a.password != "" {
-		t.Fatalf("换服务端后登录表单还留着：用户名 %q，密码非空 %v", h.a.username, h.a.password != "")
+		t.Fatalf("sign-in form retained state after switching servers: username %q, password nonempty %v", h.a.username, h.a.password != "")
 	}
 }
 
@@ -1130,23 +1136,23 @@ func TestChangeServerClearsLoginForm(t *testing.T) {
 func TestSignOutClearsShelfQueryAndCategory(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("library", func() bool { return len(h.a.visible) == 3 })
 	act(func() { h.a.shelf.query, h.a.shelf.category = "只属于上一个人的搜索", 2 })()
 	h.tt.Frame()
 
 	act(func() { h.a.signOut() })()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	act(func() { h.a.username = "" })()
 	h.login(apitest.Password)
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && h.a.libraryLoaded })
+	h.until("main window", func() bool { return h.a.screen == screenMain && h.a.libraryLoaded })
 	h.settle()
 	if h.a.shelf.query != "" || h.a.shelf.category != allCategories {
-		t.Fatalf("换会话后书库还留着旧的搜索 %q、分类 %d", h.a.shelf.query, h.a.shelf.category)
+		t.Fatalf("library retained the old search %q and category %d after changing sessions", h.a.shelf.query, h.a.shelf.category)
 	}
 	if got := visibleIDs(h); len(got) != 3 {
-		t.Fatalf("换会话后书库只显示 %v", got)
+		t.Fatalf("library only shows %v after changing sessions", got)
 	}
 }
 
@@ -1175,16 +1181,16 @@ func (c signOutKeepsToken) SignOut() error {
 func TestSignOutReportsTokenKept(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.post(func() { h.a.conn = signOutKeepsToken{h.a.conn} })
 	h.openSettings(zh.SettingsTabServer())
 	h.clickSettingControl(zh.SettingsServerSignOut())
 	h.click(zh.SettingsServerConfirmSignOut())
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	if want := zh.AuthSignOutTokenKept("拒绝访问"); !h.tt.HasText(want) {
-		t.Errorf("登录页没有说令牌没删掉；界面文字 %q", h.tt.Texts())
+		t.Errorf("sign-in page did not say the token could not be deleted; visible text: %q", h.tt.Texts())
 	}
 }
 
@@ -1194,13 +1200,13 @@ func TestOfflineRootDefault(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		// ~/Library/Caches 会被系统清掉，待回传的进度不能放那里
 		if got != userData {
-			t.Errorf("默认离线位置是 %q，应在应用数据目录 %q", got, userData)
+			t.Errorf("default offline path is %q; should be in app data directory %q", got, userData)
 		}
 	} else if got != cacheRoot() {
-		t.Errorf("默认离线位置是 %q，应与缓存目录 %q 相同", got, cacheRoot())
+		t.Errorf("default offline path is %q; want the cache directory %q", got, cacheRoot())
 	}
 	picked := t.TempDir()
 	if got := offlineRoot(&config{OfflineDir: picked}, false, userData); got != picked {
-		t.Errorf("用户选的位置是 %q，实际用 %q", picked, got)
+		t.Errorf("user chose %q; app used %q", picked, got)
 	}
 }

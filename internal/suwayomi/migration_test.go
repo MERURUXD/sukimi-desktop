@@ -26,29 +26,29 @@ func TestMigrationMangaAndTargetReflectFixtureAndWrites(t *testing.T) {
 
 	r, err := MigrationTarget(ctx, s, id)
 	if err != nil || r.FetchMangaAndChapters == nil {
-		t.Fatalf("读取目标失败：%v", err)
+		t.Fatalf("Reading the destination failed: %v", err)
 	}
 	target := r.FetchMangaAndChapters
 	manga := target.Manga.MigrationMangaFields
 	if manga.Id != id || manga.Title != "虚构迁移目标" || manga.Source == nil || manga.Source.Id != "2" || manga.Source.DisplayName != "竹林书屋" {
-		t.Fatalf("目标作品或图源不正确：%+v", manga)
+		t.Fatalf("Incorrect destination title or source: %+v", manga)
 	}
 	if manga.User.InLibrary || manga.User.UnreadCount != 1 || manga.User.DownloadCount != 1 {
-		t.Fatalf("抓取改变了入库状态，或没返回当前的未读、下载计数：%+v", manga.User)
+		t.Fatalf("Fetching changed library membership or failed to return current unread and download counts: %+v", manga.User)
 	}
 	cats := manga.Categories.Nodes
 	if len(cats) != 1 || cats[0].Id != 7 || cats[0].Default || len(cats[0].Meta) != 1 || cats[0].Meta[0].Key != "虚构书架" || cats[0].Meta[0].Value != "所属书架" {
-		t.Fatalf("目标分类或分类元数据不正确：%+v", cats)
+		t.Fatalf("Incorrect destination category or category metadata: %+v", cats)
 	}
 	want := MigrationChapterFields{Id: first, ChapterNumber: 1.5, User: MigrationChapterFieldsUserChapterUserType{
 		IsRead: true, IsBookmarked: true, IsDownloaded: true,
 	}}
 	if len(target.Chapters) != 2 || target.Chapters[0].MigrationChapterFields != want || target.Chapters[1].Id != second || target.Chapters[1].ChapterNumber != 2 {
-		t.Fatalf("抓取没有返回预置的章节号和状态：%+v", target.Chapters)
+		t.Fatalf("Fetch did not return the fixture's chapter numbers and states: %+v", target.Chapters)
 	}
 	read, err := MigrationManga(ctx, s, id)
 	if err != nil || !reflect.DeepEqual(read.Manga.MigrationMangaFields, manga) || len(read.Chapters.Nodes) != 2 || read.Chapters.Nodes[0].MigrationChapterFields != want {
-		t.Fatalf("抓取后回读结果不一致：%+v，错误：%v", read, err)
+		t.Fatalf("Readback did not match the fetch response: %+v, error %v", read, err)
 	}
 	if _, err = AddLibraryManga(ctx, s, id); err != nil {
 		t.Fatal(err)
@@ -68,17 +68,17 @@ func TestMigrationMangaAndTargetReflectFixtureAndWrites(t *testing.T) {
 	}
 	u := read.Manga.User
 	if !u.InLibrary || u.UnreadCount != 0 || u.DownloadCount != 0 {
-		t.Fatalf("回读没有反映入库、已读或删除下载后的计数：%+v", u)
+		t.Fatalf("Readback did not reflect library addition, read status, or counts after deleting downloads: %+v", u)
 	}
 	if len(read.Chapters.Nodes) != 2 || read.Chapters.Nodes[0].User.IsDownloaded || read.Chapters.Nodes[0].User.IsBookmarked || !read.Chapters.Nodes[1].User.IsRead {
-		t.Fatalf("回读没有反映章节写入：%+v", read.Chapters.Nodes)
+		t.Fatalf("Readback did not reflect chapter writes: %+v", read.Chapters.Nodes)
 	}
 	if _, err = RemoveLibraryMangas(ctx, s, []int{id}); err != nil {
 		t.Fatal(err)
 	}
 	read, err = MigrationManga(ctx, s, id)
 	if err != nil || read.Manga.User.InLibrary {
-		t.Fatalf("移出后仍显示在书库：%+v，错误：%v", read, err)
+		t.Fatalf("Title still appeared in the library after removal: %+v, error %v", read, err)
 	}
 }
 
@@ -87,6 +87,6 @@ func TestMigrationMangaAllowsMissingSource(t *testing.T) {
 	f.SetManga(1, apitest.Manga{Title: "图源已移除的虚构作品", Source: 99})
 	r, err := MigrationManga(context.Background(), librarySession(t, f), 1)
 	if err != nil || r.Manga.Id != 1 || r.Manga.SourceId != "99" || r.Manga.Source != nil {
-		t.Fatalf("图源缺失的作品应返回空图源：%+v，错误：%v", r, err)
+		t.Fatalf("A title with a missing source should return an empty source: %+v, error %v", r, err)
 	}
 }

@@ -36,21 +36,21 @@ func TestGlassOpticsSizeAdaptiveNotHeightScaled(t *testing.T) {
 	// 反射几何只看短边（局部光学厚度），侧栏再高也不会被拉成超远采样。
 	r1 := resolveReflect(opt, 220, false)
 	if r1.geom[0] > 120 || r1.geom[0] < 24 {
-		t.Fatalf("侧栏外采距离超出合理区间：%.1f DIP", r1.geom[0])
+		t.Fatalf("sidebar exterior sampling distance is out of range: %.1f DIP", r1.geom[0])
 	}
 
 	// 小型开关（短边 24 DIP）：内采距离不得穿透对侧边界。
 	sm := resolveReflect(opt, 24, false)
 	if sm.geom[1] > 24*0.42+0.01 {
-		t.Fatalf("小型组件内采距离 %.1f 超过短边 0.42 (%.1f)", sm.geom[1], 24*0.42)
+		t.Fatalf("small component interior sampling distance %.1f exceeds 0.42 times its short edge (%.1f)", sm.geom[1], 24*0.42)
 	}
 	if sm.geom[0] >= r1.geom[0] {
-		t.Fatalf("小型组件外采距离 %.1f 应小于侧栏 %.1f", sm.geom[0], r1.geom[0])
+		t.Fatalf("small component exterior sampling distance %.1f should be less than the sidebar's %.1f", sm.geom[0], r1.geom[0])
 	}
 
 	// 不开反射不外扩捕获框，没有额外开销。
 	if off := resolveReflect(glassReflectParams{}, 220, false); off != (resolvedReflect{}) {
-		t.Fatalf("反射关闭时解析结果应为零值，实际 %+v", off)
+		t.Fatalf("disabled reflection should resolve to zero values; got %+v", off)
 	}
 }
 
@@ -78,7 +78,7 @@ func TestGlassOpticsUniformBackgroundZeroDelta(t *testing.T) {
 		for _, pt := range [][2]int{{64, 110}, {216, 110}, {140, 44}, {140, 176}} {
 			a, b := pixelAt(imgA, pt[0], pt[1]), pixelAt(imgB, pt[0], pt[1])
 			if gap := colorGap(a, b); gap > 0 {
-				t.Errorf("dark=%v 均匀背景点 (%d,%d) 反射前后不同：%v vs %v (gap=%d)", dark, pt[0], pt[1], a, b, gap)
+				t.Errorf("dark=%v: uniform background at (%d,%d) changed with reflection: %v vs %v (gap=%d)", dark, pt[0], pt[1], a, b, gap)
 			}
 		}
 	}
@@ -106,7 +106,7 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	baseA := pixelAt(renderGlass(false, brightOutside, liquid{reflect: &baseOpt}, box), 174, 110)
 	reflA := pixelAt(renderGlass(false, brightOutside, liquid{reflect: &reflOpt}, box), 174, 110)
 	if int(reflA.R)-int(baseA.R) < 12 {
-		t.Errorf("亮红外部环境未在玻璃右沿染红：base=%v reflect=%v", baseA, reflA)
+		t.Errorf("bright red surroundings did not tint the glass's right edge: base=%v reflect=%v", baseA, reflA)
 	}
 
 	// 场景 B：深色预设，暗灰底旁是高饱和亮绿块 -> 右沿看得出偏绿，但只亮几级，不成发光边。
@@ -120,7 +120,7 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	dg := int(reflB.G) - int(baseB.G)
 	dr := int(reflB.R) - int(baseB.R)
 	if dg < 4 || dg > 24 || dr > dg/2 {
-		t.Errorf("深色预设在亮绿环境下应只淡淡偏绿（G 升 4..24 级且明显多于 R）：base=%v reflect=%v", baseB, reflB)
+		t.Errorf("bright green surroundings should only lightly tint the dark preset (G rises 4–24 levels, clearly more than R): base=%v reflect=%v", baseB, reflB)
 	}
 }
 
@@ -149,7 +149,7 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	a := pixelAt(img, 177, 71)
 	b := pixelAt(img, 179, 73)
 	if gap := colorGap(a, b); gap > 14 {
-		t.Errorf("圆角 45° 对角线两侧仍存在明显折痕突变：(177,71)=%v vs (179,73)=%v (gap=%d)", a, b, gap)
+		t.Errorf("visible seam across the rounded corner's 45° diagonal: (177,71)=%v vs (179,73)=%v (gap=%d)", a, b, gap)
 	}
 }
 
@@ -176,7 +176,7 @@ func TestGlassOpticsStaticAndMorphParity(t *testing.T) {
 	for _, pt := range [][2]int{{58, 100}, {130, 100}, {202, 100}, {130, 48}} {
 		a, b := pixelAt(staticImg, pt[0], pt[1]), pixelAt(morphImg, pt[0], pt[1])
 		if gap := colorGap(a, b); gap > 1 {
-			t.Errorf("静止态与形变态在 (%d,%d) 不一致：static=%v morph=%v (gap=%d)", pt[0], pt[1], a, b, gap)
+			t.Errorf("static and morphing glass differ at (%d,%d): static=%v morph=%v (gap=%d)", pt[0], pt[1], a, b, gap)
 		}
 	}
 }
@@ -201,7 +201,7 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 			for _, pt := range [][2]int{{12, 120}, {122, 120}, {150, 36}} {
 				px := sampleRGBA(img, pt[0], pt[1], scale)
 				if px.A != 255 {
-					t.Errorf("dark=%v scale=%.1f 点(%d,%d) Alpha=%d 期望 255", dark, scale, pt[0], pt[1], px.A)
+					t.Errorf("dark=%v scale=%.1f: alpha at (%d,%d) is %d; want 255", dark, scale, pt[0], pt[1], px.A)
 				}
 			}
 		}
@@ -227,15 +227,15 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	tt.Frame()
 
 	// 切换到「液态玻璃光学」页面，验证全局实验态自动激活
-	if err := tt.Click("液态玻璃光学"); err != nil {
-		t.Fatalf("点击液态玻璃光学导航失败：%v", err)
+	if err := tt.Click(zh.LabNavOptics()); err != nil {
+		t.Fatalf("could not open Liquid Glass Optics from navigation: %v", err)
 	}
 	tt.Frame()
 	if lab.page != labOptics {
-		t.Fatalf("预期切到 %q，实际 %q", labOptics, lab.page)
+		t.Fatalf("wanted the page to change to %q; got %q", labOptics, lab.page)
 	}
 	if glassReflectLab == nil {
-		t.Fatal("进入光学实验页后应接管全局反射覆写")
+		t.Fatal("opening the optics lab should take over the global reflection override")
 	}
 
 	// 依次验证 4 个侧栏对照场景
@@ -256,12 +256,12 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	act(func() { lab.dark = true })()
 	tt.Frame()
 	if glassReflectLab.Strength != darkOrigStrength {
-		t.Fatalf("切深色后应使用深色独立参数 %.2f，实际 %.2f", darkOrigStrength, glassReflectLab.Strength)
+		t.Fatalf("dark mode should use its own setting %.2f; got %.2f", darkOrigStrength, glassReflectLab.Strength)
 	}
 	act(func() { lab.dark = false })()
 	tt.Frame()
 	if glassReflectLab.Strength != 0.22 {
-		t.Fatalf("切回浅色后应保留浅色微调值 0.22，实际 %.2f", glassReflectLab.Strength)
+		t.Fatalf("returning to light mode should preserve its adjusted value 0.22; got %.2f", glassReflectLab.Strength)
 	}
 
 	// 验证缩放、深浅主题切换、Popover 打开与中断关闭
@@ -274,12 +274,12 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	tt.Frame()
 
 	// 离开光学实验页时应清掉全局覆写，不污染其他页面
-	if err := tt.Click("设计基础"); err != nil {
-		t.Fatalf("切回设计基础失败：%v", err)
+	if err := tt.Click(zh.LabNavFoundations()); err != nil {
+		t.Fatalf("could not return to Design Foundations: %v", err)
 	}
 	tt.Frame()
 	if glassReflectLab != nil {
-		t.Fatal("离开光学实验页后全局反射覆写应清空")
+		t.Fatal("leaving the optics lab should clear the global reflection override")
 	}
 }
 
@@ -290,19 +290,19 @@ func TestGlassReflectConfig(t *testing.T) {
 	// 默认配置开启外部环境反射，"off" 关闭；applyGlassConfig 同步全局状态。
 	cfg := &config{}
 	if !cfg.glassReflect() {
-		t.Fatal("默认配置应开启外部环境反射")
+		t.Fatal("default configuration should enable reflections of the surroundings")
 	}
 	applyGlassConfig(cfg)
 	if !glassEnvReflectNow {
-		t.Fatal("applyGlassConfig 默认应开启 glassEnvReflectNow")
+		t.Fatal("applyGlassConfig should enable glassEnvReflectNow by default")
 	}
 	cfg.GlassReflect = "off"
 	if cfg.glassReflect() {
-		t.Fatal("GlassReflect=off 应关闭外部环境反射")
+		t.Fatal("GlassReflect=off should disable reflections of the surroundings")
 	}
 	applyGlassConfig(cfg)
 	if glassEnvReflectNow {
-		t.Fatal("applyGlassConfig 应同步关闭 glassEnvReflectNow")
+		t.Fatal("applyGlassConfig should also disable glassEnvReflectNow")
 	}
 }
 
@@ -341,7 +341,7 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 		for _, s := range tt.Texts() {
 			for _, r := range s {
 				if unicode.Is(unicode.Han, r) {
-					t.Errorf("英文环境下 opticsPage(scene=%d) 仍含未本地化中文文案 %q", scene, s)
+					t.Errorf("opticsPage(scene=%d) still contains untranslated Chinese text %q in English", scene, s)
 					break
 				}
 			}
@@ -360,12 +360,12 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 		"Luminous Rim Pill",
 	} {
 		if !tt.HasText(want) {
-			t.Errorf("英文环境下 opticsPage 缺少预期译文 %q", want)
+			t.Errorf("opticsPage is missing the expected English text %q", want)
 		}
 	}
 
 	checkNoHan(2)
 	if !tt.HasText("Detail Backdrop Extension") {
-		t.Errorf("英文环境下场景 3 缺少预期标题 Detail Backdrop Extension")
+		t.Errorf("scene 3 is missing the English title Detail Backdrop Extension")
 	}
 }

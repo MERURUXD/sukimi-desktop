@@ -143,13 +143,13 @@ func TestStorageSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.cacheRoot = storageTemp(t)
 	h.connect()
-	h.until("主页", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	h.until("Home", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 	h.a.cfg.Server = connect.LocalAddr
 	h.a.dial = connect.NewDialer(storageTemp(t))
 	target := storageTemp(t)
 	h.a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{target}, nil }
 	h.openSettings(zh.SettingsTabStorage())
-	h.until("统计", func() bool { return h.a.storage.usage != nil && h.tt.HasText(zh.SettingsLocalShikiData()) })
+	h.until("Statistics", func() bool { return h.a.storage.usage != nil && h.tt.HasText(zh.SettingsLocalShikiData()) })
 	if dir := os.Getenv("SUKIMI_STORAGE_SHOTS"); dir != "" {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			h.tt.SetLocale(lang)
@@ -162,17 +162,17 @@ func TestStorageSettings(t *testing.T) {
 		t.Fatal("advanced controls in overview")
 	}
 	h.click(zh.SettingsLocalShikiData())
-	h.until("内置数据", func() bool { return h.tt.HasText(zh.SettingsStorageMove()) })
+	h.until("embedded data", func() bool { return h.tt.HasText(zh.SettingsStorageMove()) })
 	if dir := os.Getenv("SUKIMI_STORAGE_SHOTS"); dir != "" {
 		settingsShot(t, h, dir, "shiki")
 	}
 	h.click(zh.SettingsStorageMove())
-	h.until("待迁移", func() bool { return h.a.cfg.StoragePlan != nil && h.tt.HasText(zh.SettingsStoragePending()) })
+	h.until("pending migration", func() bool { return h.a.cfg.StoragePlan != nil && h.tt.HasText(zh.SettingsStoragePending()) })
 	if loadConfig(filepath.Dir(h.a.cfg.path)).StoragePlan.To != filepath.Join(target, "Shiki") {
 		t.Fatal("wrong plan")
 	}
 	h.click(zh.CommonCancel())
-	h.until("取消", func() bool { return h.a.cfg.StoragePlan == nil })
+	h.until("cancellation", func() bool { return h.a.cfg.StoragePlan == nil })
 	if loadConfig(filepath.Dir(h.a.cfg.path)).StoragePlan != nil {
 		t.Fatal("plan not cancelled")
 	}

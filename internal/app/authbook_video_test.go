@@ -20,7 +20,7 @@ import (
 func TestAuthBookGlassVideo(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_VIDEO")
 	if dir == "" {
-		t.Skip("设置 SUKIMI_AUTH_VIDEO 输出视频")
+		t.Skip("Set SUKIMI_AUTH_VIDEO to export the video")
 	}
 	setForTest(t, &bookGlassForced, true)
 	for _, dark := range []bool{false, true} {

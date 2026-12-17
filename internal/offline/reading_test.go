@@ -38,14 +38,14 @@ func TestReadingKeptAcrossOpen(t *testing.T) {
 	re := open(t, root)
 	got := re.Reading()
 	if ids := readingIDs(got); len(ids) != 2 || ids[0] != "a" || ids[1] != "b" || !SameReading(got[0], a2) || !SameReading(got[1], b) {
-		t.Fatalf("重开后 %+v", got)
+		t.Fatalf("Unexpected state after reopening: %+v", got)
 	}
 	// 报上去的是旧的那份：新的留着
 	if err := re.SettleReading(a); err != nil {
 		t.Fatal(err)
 	}
 	if ids := readingIDs(re.Reading()); len(ids) != 2 {
-		t.Fatalf("旧累计删掉了新的：%v", ids)
+		t.Fatalf("The old aggregate removed a newer reading record: %v", ids)
 	}
 	for _, r := range []backend.ReadingSession{a2, b} {
 		if err := re.SettleReading(r); err != nil {
@@ -53,7 +53,7 @@ func TestReadingKeptAcrossOpen(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(Dir(root, server), readingFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("都报完了还留着文件：%v", err)
+		t.Fatalf("A file remained after all sessions were reported: %v", err)
 	}
 }
 
@@ -71,10 +71,10 @@ func TestUnreadableReadingNotOverwritten(t *testing.T) {
 	_, err := Open(root, server, addr)
 	var index *IndexDecodeError
 	if !errors.As(err, &index) {
-		t.Fatalf("读不出的阅读会话打开时报 %v", err)
+		t.Fatalf("Opening unreadable reading sessions returned %v", err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "{" {
-		t.Fatalf("读不出的文件被改成了 %q", b)
+		t.Fatalf("The unreadable file was overwritten with %q", b)
 	}
 }
 
@@ -89,6 +89,6 @@ func TestDiscardRemovesReading(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(Dir(root, server)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("目录还在：%v", err)
+		t.Fatalf("The directory still exists: %v", err)
 	}
 }

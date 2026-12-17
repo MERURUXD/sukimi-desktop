@@ -34,7 +34,7 @@ type extensionStores struct {
 	change        *backend.StoreKeyChange // 等管理员确认的换钥
 	keyOptional   bool                    // 加仓库可以不给公钥（Shiki）
 	showKey       bool                    // keyOptional 时展开了手动填公钥
-	actionText    string
+	actionStatus  actionMessage
 	actionProblem bool
 	query         int
 }
@@ -61,7 +61,6 @@ func (a *app) loadExtensionStores() {
 	e.query++
 	query := e.query
 	e.state = loadState{loading: true}
-	m := a.messages()
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		r, err := s.ExtensionStores(ctx)
@@ -73,15 +72,15 @@ func (a *app) loadExtensionStores() {
 		return func() {
 			if a.extensionStores == e && e.query == query {
 				e.keyOptional = optional
-				e.setItems(r, err, m)
+				e.setItems(r, err)
 			}
 		}
 	})
 }
 
-func (e *extensionStores) setItems(r []backend.Store, err error, m locales.Messages) {
+func (e *extensionStores) setItems(r []backend.Store, err error) {
 	if errors.Is(err, backend.ErrIncomplete) {
-		err = localizedSettingError(m.SettingsExtensionServerNoList())
+		err = catalogError(locales.Messages.SettingsExtensionServerNoList)
 	}
 	e.state = loadState{loaded: err == nil}
 	if err != nil {
@@ -153,12 +152,12 @@ func (a *app) addExtensionStore(raw, publicKey string) {
 	indexURL := strings.TrimSpace(raw)
 	u, err := url.Parse(indexURL)
 	if err != nil || u.Hostname() == "" || u.Scheme != "http" && u.Scheme != "https" || u.User != nil {
-		e.actionText = a.messages().SettingsExtensionInvalidURL()
+		e.actionStatus = locales.Messages.SettingsExtensionInvalidURL
 		e.actionProblem = true
 		return
 	}
 	if e.contains(indexURL) {
-		e.actionText = a.messages().SettingsExtensionDuplicate()
+		e.actionStatus = locales.Messages.SettingsExtensionDuplicate
 		e.actionProblem = true
 		return
 	}
@@ -172,7 +171,7 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 	}
 	for _, s := range e.items {
 		if s.indexURL == indexURL {
-			e.remove, e.change, e.actionText, e.actionProblem = &s, nil, "", false
+			e.remove, e.change, e.actionStatus, e.actionProblem = &s, nil, nil, false
 			return
 		}
 	}
@@ -197,20 +196,19 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 	if s == nil || e == nil || a.extensionBusy() {
 		return
 	}
-	m := a.messages()
 	e.query++
 	e.actionProblem = false
 	e.action, e.state.loading = action, false
 	var change backend.StoreKeyChange
 	switch action {
 	case extensionStoreAdd:
-		e.actionText = m.SettingsExtensionAdding()
+		e.actionStatus = locales.Messages.SettingsExtensionAdding
 	case extensionStoreRemove:
-		e.actionText = m.SettingsExtensionRemoving()
+		e.actionStatus = locales.Messages.SettingsExtensionRemoving
 	case extensionStoreRefresh:
-		e.actionText = m.SettingsExtensionRefreshing()
+		e.actionStatus = locales.Messages.SettingsExtensionRefreshing
 	case extensionStoreTrust:
-		e.actionText, change = m.SettingsExtensionTrusting(), *e.change
+		e.actionStatus, change = locales.Messages.SettingsExtensionTrusting, *e.change
 	}
 	if a.browse == nil {
 		a.browse = &browse{}
@@ -224,14 +222,14 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			added, err := s.AddExtensionStore(ctx, target, publicKey)
 			actionErr = err
 			if errors.Is(err, backend.ErrIncomplete) {
-				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmAdd())
+				actionErr = catalogError(locales.Messages.SettingsExtensionServerNoConfirmAdd)
 			} else if err == nil {
 				expected = added.ID
 			}
 		case extensionStoreRemove:
 			actionErr = s.RemoveExtensionStore(ctx, target)
 			if errors.Is(actionErr, backend.ErrIncomplete) {
-				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmRemove())
+				actionErr = catalogError(locales.Messages.SettingsExtensionServerNoConfirmRemove)
 			}
 		case extensionStoreRefresh:
 			actionErr = s.(backend.SignedStores).RefreshExtensionStore(ctx, target)
@@ -243,14 +241,14 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 		exts, extErr := s.Extensions(ctx)
 		sources, srcErr := browseSources(ctx, s)
 		if errors.Is(extErr, backend.ErrIncomplete) {
-			extErr = localizedSettingError(m.SettingsExtensionServerNoExtensions())
+			extErr = catalogError(locales.Messages.SettingsExtensionServerNoExtensions)
 		}
 		if errors.Is(srcErr, backend.ErrIncomplete) {
-			srcErr = localizedSettingError(m.SettingsExtensionServerNoSources())
+			srcErr = catalogError(locales.Messages.SettingsExtensionServerNoSources)
 		}
 		return func() {
 			e.action = extensionStoreIdle
-			e.setItems(stores, storeErr, m)
+			e.setItems(stores, storeErr)
 			a.takeExtensions(b, exts, extErr)
 			a.takeSources(b, sources, srcErr)
 			if action == extensionStoreTrust {
@@ -258,60 +256,70 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			}
 			// 刷新发现换钥不算失败：仓库行里请管理员确认
 			if action == extensionStoreRefresh && a.noteStoreKeyChange(actionErr) {
-				e.actionText, e.actionProblem = "", false
+				e.actionStatus, e.actionProblem = nil, false
 				return
 			}
 			if errors.Is(actionErr, backend.ErrNoStoreKey) {
 				e.showKey = true
 			}
-			var problems []string
-			if actionErr != nil {
-				detail := errorDetail(m, actionErr)
-				switch action {
-				case extensionStoreAdd:
-					problems = append(problems, m.SettingsExtensionAddFailed(detail))
-				case extensionStoreRemove:
-					problems = append(problems, m.SettingsExtensionRemoveFailed(detail))
-				case extensionStoreRefresh:
-					problems = append(problems, m.SettingsExtensionRefreshFailed(detail))
-				case extensionStoreTrust:
-					problems = append(problems, m.SettingsExtensionTrustFailed(detail))
-				}
-			}
-			for _, err := range []catalogError{e.state.err, b.extState.err, b.srcState.err} {
-				if err != nil {
-					problems = append(problems, err(m))
-				}
-			}
 			adding := action == extensionStoreAdd
-			if actionErr == nil && (adding || action == extensionStoreRemove) && e.state.loaded && e.hasID(expected) != adding {
-				actionLabel := m.SettingsActionAdd()
-				if !adding {
-					actionLabel = m.SettingsRemove()
-				}
-				problems = append(problems, m.SettingsExtensionNotCompleted(actionLabel))
+			partial := actionErr == nil && (adding || action == extensionStoreRemove) && e.state.loaded && e.hasID(expected) != adding
+			if msg := storeProblems(action, actionErr, partial, e.state.err, b.extState.err, b.srcState.err); msg != nil {
+				e.actionStatus, e.actionProblem = msg, true
+				return
 			}
 			switch action {
 			case extensionStoreAdd:
-				e.actionText = m.SettingsExtensionAdded()
+				e.actionStatus = locales.Messages.SettingsExtensionAdded
 			case extensionStoreRemove:
-				e.actionText = m.SettingsExtensionRemoved()
+				e.actionStatus = locales.Messages.SettingsExtensionRemoved
 			case extensionStoreRefresh:
-				e.actionText = m.SettingsExtensionRefreshed()
+				e.actionStatus = locales.Messages.SettingsExtensionRefreshed
 			case extensionStoreTrust:
-				e.actionText = m.SettingsExtensionTrusted()
-			}
-			if len(problems) > 0 {
-				e.actionText = strings.Join(problems, m.SettingsListSeparator())
-				e.actionProblem = true
-				return
+				e.actionStatus = locales.Messages.SettingsExtensionTrusted
 			}
 			e.remove = nil
 			e.actionProblem = false
 			// 增删看列表就知道成了；刷新和换公钥列表多半不变，另说一声
 			if action == extensionStoreRefresh || action == extensionStoreTrust {
-				a.say(e.actionText)
+				a.say(e.actionStatus.text(a.messages()))
 			}
 		}
 	})
+}
+
+// 重读仓库、扩展和图源后固定这一轮的结果，切换语言时只重译，不再查当前列表。
+func storeProblems(action extensionStoreAction, actionErr error, partial bool, reload ...catalogError) actionMessage {
+	if actionErr == nil && !partial && !slices.ContainsFunc(reload, func(e catalogError) bool { return e != nil }) {
+		return nil
+	}
+	return func(m locales.Messages) string {
+		var problems []string
+		if actionErr != nil {
+			detail := errorDetail(m, actionErr)
+			switch action {
+			case extensionStoreAdd:
+				problems = append(problems, m.SettingsExtensionAddFailed(detail))
+			case extensionStoreRemove:
+				problems = append(problems, m.SettingsExtensionRemoveFailed(detail))
+			case extensionStoreRefresh:
+				problems = append(problems, m.SettingsExtensionRefreshFailed(detail))
+			case extensionStoreTrust:
+				problems = append(problems, m.SettingsExtensionTrustFailed(detail))
+			}
+		}
+		for _, err := range reload {
+			if err != nil {
+				problems = append(problems, err(m))
+			}
+		}
+		if partial {
+			label := m.SettingsActionAdd()
+			if action == extensionStoreRemove {
+				label = m.SettingsRemove()
+			}
+			problems = append(problems, m.SettingsExtensionNotCompleted(label))
+		}
+		return strings.Join(problems, m.SettingsListSeparator())
+	}
 }

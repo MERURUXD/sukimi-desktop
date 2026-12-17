@@ -149,11 +149,11 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	light := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	if g := grayOf(pixelAt(renderGlass(false, flatBack(style.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light-0.02 {
-		t.Errorf("浅色玻璃压在黑底上只有 %.3f，深色字要底下至少 %.3f", g, light)
+		t.Errorf("Light glass on black has luminance %.3f; dark text needs at least %.3f", g, light)
 	}
 	dark := inkTarget(glassLookFor(true, glassLiquid).ink)[0]
 	if g := grayOf(pixelAt(renderGlass(true, flatBack(style.RGB(255, 255, 255)), liquid{}, box), 200, 140)); g > dark+0.02 {
-		t.Errorf("深色玻璃压在白底上还有 %.3f，浅色字要底下至多 %.3f", g, dark)
+		t.Errorf("Dark glass on white has luminance %.3f; light text needs at most %.3f", g, dark)
 	}
 }
 
@@ -168,10 +168,10 @@ func TestFrostKeepsTextLegible(t *testing.T) {
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
 		if g := grayOf(pixelAt(renderGlass(false, flatBack(style.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light {
-			t.Errorf("着色器 %v：浅色磨砂压在黑底上只有 %.3f，深色字要底下至少 %.3f", shader, g, light)
+			t.Errorf("Shader %v: light frosted glass on black has luminance %.3f; dark text needs at least %.3f", shader, g, light)
 		}
 		if g := grayOf(pixelAt(renderGlass(true, flatBack(style.RGB(255, 255, 255)), liquid{}, box), 200, 140)); g > dark {
-			t.Errorf("着色器 %v：深色磨砂压在白底上还有 %.3f，浅色字要底下至多 %.3f", shader, g, dark)
+			t.Errorf("Shader %v: dark frosted glass on white has luminance %.3f; light text needs at most %.3f", shader, g, dark)
 		}
 	}
 }
@@ -195,12 +195,12 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 		})
 	}, liquid{}, box)
 	if g := grayOf(pixelAt(busy, 220, 140)); g < target-0.02 {
-		t.Errorf("条纹上暗的那条只有 %.3f，深色字要底下至少 %.3f", g, target)
+		t.Errorf("Dark stripe has luminance %.3f; dark text needs at least %.3f", g, target)
 	}
 	v := glassDefaults(false)
 	base := float32(128) / 255 * v.Bri
 	if g := grayOf(pixelAt(renderGlass(false, flatBack(style.RGB(128, 128, 128)), liquid{}, box), 200, 140)); g > base+(1-base)*v.Dense-0.02 {
-		t.Errorf("纯灰上的玻璃 %.3f，底色跟背后最花时一样浓", g)
+		t.Errorf("Glass over solid gray has luminance %.3f, with the same strong tint as over the busiest backdrop", g)
 	}
 }
 
@@ -213,7 +213,7 @@ func TestGlassOnTint(t *testing.T) {
 	plain := pixelAt(renderGlass(false, stripeBack, liquid{}, box), 100, 58)
 	on := pixelAt(renderGlass(false, stripeBack, liquid{tint: glassOnTint(th)}, box), 100, 58)
 	if plain == on {
-		t.Errorf("选中前后一样：%v", on)
+		t.Errorf("Selected and unselected colors are identical: %v", on)
 	}
 }
 
@@ -244,17 +244,17 @@ func TestGlassSolidIsOpaqueCard(t *testing.T) {
 		var button color.RGBA
 		for name, back := range backs {
 			if got := pixelAt(renderGlass(dark, back, liquid{}, box), 120, 90); got != want {
-				t.Errorf("深色 %v，%s：实底面板画成 %v，应是卡片底色 %v", dark, name, got, want)
+				t.Errorf("dark=%v, %s: solid panel rendered as %v, want card background %v", dark, name, got, want)
 			}
 			b := pixelAt(renderGlass(dark, back, liquid{interactive: true}, box), 120, 90)
 			if button != (color.RGBA{}) && b != button {
-				t.Errorf("深色 %v，%s：实底按钮透出了背后，%v 与 %v 不同", dark, name, b, button)
+				t.Errorf("dark=%v, %s: backdrop shows through the solid button; %v differs from %v", dark, name, b, button)
 			}
 			button = b
 		}
 		page := color.RGBA{th.Background.R, th.Background.G, th.Background.B, 255}
 		if colorGap(button, want) < 8 || colorGap(button, page) < 6 {
-			t.Errorf("深色 %v：实底按钮 %v 和面板 %v、页面 %v 分不开", dark, button, want, page)
+			t.Errorf("dark=%v: solid button %v is not distinguishable from panel %v and page %v", dark, button, want, page)
 		}
 	}
 }
@@ -281,10 +281,10 @@ func TestGlassStylesStandOut(t *testing.T) {
 				bg := color.RGBA{page.R, page.G, page.B, 255}
 				// 液态玻璃靠折射边和细线勾轮廓，中间本就接近页面底色；实底是界面底色，另有测试
 				if g := colorGap(plain, bg); (s == glassMygo || s == glassFrost) && g < 8 {
-					t.Errorf("着色器 %v，%s，深色 %v：玻璃 %v 和页面底色 %v 只差 %d", shader, name, dark, plain, bg, g)
+					t.Errorf("shader=%v, %s, dark=%v: glass %v differs from page background %v by only %d", shader, name, dark, plain, bg, g)
 				}
 				if g := colorGap(on, plain); g < 6 {
-					t.Errorf("着色器 %v，%s，深色 %v：选中 %v 和没选中 %v 只差 %d", shader, name, dark, on, plain, g)
+					t.Errorf("shader=%v, %s, dark=%v: selected %v differs from unselected %v by only %d", shader, name, dark, on, plain, g)
 				}
 			}
 		}
@@ -294,7 +294,7 @@ func TestGlassStylesStandOut(t *testing.T) {
 // 设 SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run GlassLookVisual 可导出截图。
 func TestGlassLookVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	// 着色器在 CPU 上较慢，等待加载时走降级绘制，仅截图帧开启
 	shot := func(h *harness, name string) {
@@ -310,15 +310,15 @@ func TestGlassLookVisual(t *testing.T) {
 		name := func(s string) string { return "glass-" + mode + "-" + s + ".png" }
 		h := newHarness(t, "NONE", nil, "")
 		if err := useDemoData(h.fake, demoDataDir); err != nil {
-			t.Skip("没有演示素材：", err)
+			t.Skip("Demo assets are unavailable:", err)
 		}
 		h.tt.Resize(float32(1280), float32(800))
 		h.tt.SetDark(dark)
 		h.connect()
-		h.until("封面", func() bool { return len(h.a.visible) > 7 && h.a.visible[0].image != nil && h.a.visible[7].image != nil })
+		h.until("cover", func() bool { return len(h.a.visible) > 7 && h.a.visible[0].image != nil && h.a.visible[7].image != nil })
 		h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 260, false, 0)
 		h.tt.Advance(time.Second)
-		h.until("吸顶", h.a.shelfStuck)
+		h.until("sticky header", h.a.shelfStuck)
 		shot(h, name("library"))
 		h.click(zh.LibraryFilter())
 		h.tt.Advance(time.Second)
@@ -326,7 +326,7 @@ func TestGlassLookVisual(t *testing.T) {
 		h.tt.Key(0, ui.KeyEscape)
 		h.tt.Advance(time.Second)
 		h.click("葬送的上下文")
-		h.until("详情", func() bool { return h.a.detail.m.image != nil })
+		h.until("manga details", func() bool { return h.a.detail.m.image != nil })
 		h.tt.Advance(2 * time.Second)
 		shot(h, name("detail"))
 		h.openSettings(zh.SettingsTabLook())
@@ -371,7 +371,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 				for name, pt := range points {
 					a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y)
 					if gap := colorGap(a, b); gap > 2 {
-						t.Errorf("着色器=%v 深色=%v 选中=%v %s: glass.Glass=%v, liquid=%v (差=%d)", shader, dark, on, name, a, b, gap)
+						t.Errorf("shader=%v dark=%v selected=%v %s: glass.Glass=%v, liquid=%v (diff=%d)", shader, dark, on, name, a, b, gap)
 					}
 				}
 			}
@@ -392,13 +392,13 @@ func TestStandardGlassKeepsTextLegible(t *testing.T) {
 		for name, back := range map[string]func(){"白底": flatBack(style.RGB(255, 255, 255)), "黄底": yellow} {
 			c := pixelAt(renderGlass(true, back, liquid{}, box), 200, 140)
 			if g := encodedGray([3]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255}); g > dark+0.02 {
-				t.Errorf("着色器 %v：深色标准玻璃压在%s上灰度 %.3f，浅色字要底下至多 %.3f", shader, name, g, dark)
+				t.Errorf("Shader %v: dark standard glass on %s has luminance %.3f; light text needs at most %.3f", shader, name, g, dark)
 			}
 		}
 		light := standardInk(false)[0]
 		c := pixelAt(renderGlass(false, flatBack(style.RGB(0, 0, 0)), liquid{}, box), 200, 140)
 		if g := encodedGray([3]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255}); g < light-0.02 {
-			t.Errorf("着色器 %v：浅色标准玻璃压在黑底上灰度 %.3f，深色字要底下至少 %.3f", shader, g, light)
+			t.Errorf("Shader %v: light standard glass on black has luminance %.3f; dark text needs at least %.3f", shader, g, light)
 		}
 	}
 	// 背后不碍事时不压底色：深色暗底上与 mygo 一致由 TestStandardGlassToneMatchesMygo 守着
@@ -436,22 +436,22 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 		rimIdle := pixelAt(idle, 160, 31)
 		rimHover := pixelAt(hovered, 160, 31)
 		if rimHover.R <= rimIdle.R {
-			t.Errorf("着色器=%v: 悬停高亮边未变亮，idle=%v hover=%v", shader, rimIdle, rimHover)
+			t.Errorf("shader=%v: rim did not brighten on hover, idle=%v hover=%v", shader, rimIdle, rimHover)
 		}
 		midIdle := pixelAt(idle, 160, 80)
 		midHover := pixelAt(hovered, 160, 80)
 		if midHover.R <= midIdle.R {
-			t.Errorf("着色器=%v: 悬停中心表面未提亮，idle=%v hover=%v", shader, midIdle, midHover)
+			t.Errorf("shader=%v: center surface did not brighten on hover, idle=%v hover=%v", shader, midIdle, midHover)
 		}
 		// 上沿与中心同 mygo；侧边的边缘光着色器改成只提亮（mygo 混向黑），无 GPU 时仍是 mygo 原样
 		for _, pt := range []image.Point{{160, 31}, {160, 80}} {
 			a, b := pixelAt(mygoHovered, pt.X, pt.Y), pixelAt(hovered, pt.X, pt.Y)
 			if gap := colorGap(a, b); gap > 2 {
-				t.Errorf("着色器=%v 悬停点 %v: glass.Glass=%v liquid=%v (差=%d)", shader, pt, a, b, gap)
+				t.Errorf("shader=%v hover point %v: glass.Glass=%v liquid=%v (diff=%d)", shader, pt, a, b, gap)
 			}
 		}
 		if side, mid := pixelAt(hovered, 41, 80), pixelAt(hovered, 60, 80); shader && side.R <= mid.R {
-			t.Errorf("侧边边缘光不应压暗：侧边=%v 内侧=%v", side, mid)
+			t.Errorf("Rim lighting should not darken the sides: edge=%v interior=%v", side, mid)
 		}
 	}
 }
@@ -475,7 +475,7 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 				got := tt.Image().RGBAAt(60, 40)
 				wantRGBA := color.RGBA{want.R, want.G, want.B, 255}
 				if got != wantRGBA {
-					t.Errorf("深色=%v 交互=%v tint=%v: got=%v want=%v", dark, interactive, tint, got, wantRGBA)
+					t.Errorf("dark=%v interaction=%v tint=%v: got=%v want=%v", dark, interactive, tint, got, wantRGBA)
 				}
 			}
 		}
@@ -490,10 +490,10 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 	edge := hc.Image().RGBAAt(60, 16)
 	mid := hc.Image().RGBAAt(60, 40)
 	if colorGap(edge, mid) < 4 {
-		t.Errorf("高对比度实底未描出边框：edge=%v mid=%v", edge, mid)
+		t.Errorf("High-contrast solid surface did not draw a border: edge=%v mid=%v", edge, mid)
 	}
 	if solidMorphShader == nil {
-		t.Fatal("solidMorphShader 为空")
+		t.Fatal("solidMorphShader is nil")
 	}
 }
 
@@ -530,7 +530,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 		prev = cur
 	}
 	if maxJump > 90 {
-		t.Errorf("液桥折射扫描出现异常接缝跳变：maxJump=%d", maxJump)
+		t.Errorf("Scanning refraction across the liquid bridge found a discontinuity at the seam: maxJump=%d", maxJump)
 	}
 }
 
@@ -592,7 +592,7 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 			}
 		}
 		if worst > 6 {
-			t.Errorf("%s玻璃液桥颈部 %v 处相邻像素差 %d，折射方向翻转", name, at, worst)
+			t.Errorf("%s glass at bridge neck %v has an adjacent pixel difference of %d, indicating reversed refraction direction", name, at, worst)
 		}
 	}
 }
@@ -652,7 +652,7 @@ func TestGlassSampleClipMatchesFullRender(t *testing.T) {
 			want := sampleRGBA(fullImg, pt.X, pt.Y, tc.scale)
 			got := sampleRGBA(clipImg, pt.X, pt.Y, tc.scale)
 			if got != want {
-				t.Errorf("%s 点 %v 裁剪前后像素不一致：full=%v clip=%v", tc.name, pt, want, got)
+				t.Errorf("%s point %v: clipped and full render pixels differ: full=%v clip=%v", tc.name, pt, want, got)
 			}
 		}
 	}
@@ -701,7 +701,7 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 	tt.Frame()
 
 	if liqAllocs > 0 || stdAllocs > 0 || solidAllocs > 0 {
-		t.Errorf("Uniform 填充应为零分配：liquid=%.1f standard=%.1f solid=%.1f", liqAllocs, stdAllocs, solidAllocs)
+		t.Errorf("Filling uniforms should allocate nothing: liquid=%.1f standard=%.1f solid=%.1f", liqAllocs, stdAllocs, solidAllocs)
 	}
 }
 

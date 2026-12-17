@@ -18,7 +18,7 @@ import (
 // 开着详情页「在书库」菜单的界面，动效打开。这个菜单排在后开的浮层前面，缩完删掉时不能影响它们。
 func libraryMenuOpen(t *testing.T) *harness {
 	h := detailHarness(t, 2)
-	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
+	h.until("mark", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
@@ -36,18 +36,18 @@ func TestMenuSurvivesEarlierOneClosing(t *testing.T) {
 		h.tt.Advance(16 * time.Millisecond)
 		m := h.a.menus["detail-more"]
 		if m == nil || !m.open {
-			t.Fatalf("第 %d 帧「更多」菜单没开着", i)
+			t.Fatalf("The More menu was not open at frame %d", i)
 		}
 		got := m.motion.lastCfg.CardRect
 		if i == 0 {
 			card = got
 		}
 		if card.W <= 0 || got != card {
-			t.Fatalf("第 %d 帧「更多」菜单丢了尺寸：%+v，原为 %+v", i, got, card)
+			t.Fatalf("At frame %d the More menu lost its dimensions: got %+v, previously %+v", i, got, card)
 		}
 	}
 	if h.a.menus["library-actions"] != nil {
-		t.Fatal("「在书库」菜单还没缩完，没走到删除那一帧")
+		t.Fatal("The In Library menu did not finish shrinking and never reached the removal frame")
 	}
 }
 
@@ -57,19 +57,19 @@ func TestDialogFromMenuEntersOnce(t *testing.T) {
 	h.click(zh.DetailChangeCategories())
 	h.tt.Advance(400 * time.Millisecond)
 	if h.a.menus["library-actions"] == nil || h.a.catSheet == nil || !h.a.catSheet.open {
-		t.Fatal("此时应是分类面板已开、菜单还没缩完")
+		t.Fatal("The category sheet should be open while the menu is still shrinking")
 	}
 	prev := h.tt.Image()
 	for i := range 30 {
 		h.tt.Advance(16 * time.Millisecond)
 		img := h.tt.Image()
 		if n := changedPixels(prev, img); n > 20000 {
-			t.Fatalf("进场完后第 %d 帧画面变了 %d 个像素：对话框跟着菜单删除重播了进场", i, n)
+			t.Fatalf("At frame %d after entering, %d pixels changed: removing the menu replayed the dialog's entrance", i, n)
 		}
 		prev = img
 	}
 	if h.a.menus["library-actions"] != nil {
-		t.Fatal("菜单还没缩完，没走到删除那一帧")
+		t.Fatal("The menu did not finish shrinking and never reached the removal frame")
 	}
 }
 
@@ -100,7 +100,7 @@ func TestOverlaysAreKeyed(t *testing.T) {
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
-			t.Fatalf("解析 %s 失败：%v", name, err)
+			t.Fatalf("could not parse %s: %v", name, err)
 		}
 		for _, decl := range f.Decls {
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -121,13 +121,13 @@ func TestOverlaysAreKeyed(t *testing.T) {
 				if fn, ok := decl.(*ast.FuncDecl); ok && slices.Contains(want, fn.Name.Name) {
 					seen++
 				} else {
-					t.Errorf("%s 直接调用 ui.%s，请经 %s 打开", fset.Position(call.Pos()), sel.Sel.Name, strings.Join(want, " 或 "))
+					t.Errorf("%s calls ui.%s directly; open it through %s", fset.Position(call.Pos()), sel.Sel.Name, strings.Join(want, " 或 "))
 				}
 				return true
 			})
 		}
 	}
 	if seen != 3 {
-		t.Errorf("openDialog、popMorph 和 popPanel 里应各有一处浮层调用，实有 %d 处", seen)
+		t.Errorf("Expected one overlay call each in openDialog, popMorph, and popPanel; got %d", seen)
 	}
 }

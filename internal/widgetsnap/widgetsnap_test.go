@@ -46,7 +46,7 @@ func TestWriteThenSweepCovers(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	if got := files(t, dir); !slices.Equal(got, []string{"continue.json", "covers/continue/1.jpg", "covers/continue/2.jpg"}) {
-		t.Fatalf("写下的文件 %q", got)
+		t.Fatalf("unexpected written files: %q", got)
 	}
 	var got struct {
 		Head
@@ -57,13 +57,13 @@ func TestWriteThenSweepCovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Version != Version || got.Account != "a" || got.UpdatedAt != 100 || got.Status != OK || got.Lang != "zh-Hans" || got.Data["n"] != 1 {
-		t.Errorf("读回 %+v", got)
+		t.Errorf("unexpected read-back result: %+v", got)
 	}
 	f, _ := os.Open(filepath.Join(dir, "covers/continue/1.jpg"))
 	img, err := jpeg.Decode(f)
 	f.Close()
 	if err != nil || img.Bounds().Dy() != 300 || img.Bounds().Dx() != 200 {
-		t.Errorf("缩略图：%v %v（不到 Thumb 高的不放大）", err, img.Bounds())
+		t.Errorf("unexpected thumbnail dimensions: %v %v (images shorter than Thumb height should not be enlarged)", err, img.Bounds())
 	}
 
 	// 下一份不再引用 2.jpg：删掉；别的小组件的封面不受影响
@@ -73,7 +73,7 @@ func TestWriteThenSweepCovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := files(t, dir); !slices.Equal(got, []string{"continue.json", "covers/continue/1.jpg", "covers/other/2.jpg"}) {
-		t.Errorf("清理后 %q", got)
+		t.Errorf("unexpected files after sweep: %q", got)
 	}
 }
 
@@ -92,10 +92,10 @@ func TestBlurredCoverHidesDetail(t *testing.T) {
 		return hi - lo
 	}
 	if c := contrast(sharp); c < 0xf000 {
-		t.Fatalf("原图格子对比 %x，测不出模糊", c)
+		t.Fatalf("original checkerboard contrast %x is too low to test blur", c)
 	}
 	if c := contrast(blurred); c > 0x3000 {
-		t.Errorf("模糊后格子还看得出：对比 %x", c)
+		t.Errorf("checkerboard is still visible after blurring: contrast %x", c)
 	}
 }
 
@@ -120,22 +120,22 @@ func TestSetStatusKeepsContent(t *testing.T) {
 		t.Fatal(changed, err)
 	}
 	if got := read(t, data); got.Status != Offline || got.Account != "a" || got.Data["n"] != 2 {
-		t.Errorf("改状态后 %+v", got)
+		t.Errorf("unexpected snapshot after changing status: %+v", got)
 	}
 	if changed, _ := s.SetStatus(Offline); changed {
-		t.Error("状态没变也算改了")
+		t.Error("unchanged status was reported as changed")
 	}
 	// 之后写的快照沿用当前状态
 	s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, map[string]int{"n": 3}, nil)
 	if got := read(t, data); got.Status != Offline || got.Data["n"] != 3 {
-		t.Errorf("离线时写的 %+v", got)
+		t.Errorf("unexpected snapshot written while offline: %+v", got)
 	}
 	s.Clear()
 	if _, err := os.Stat(filepath.Join(data, DirName)); !os.IsNotExist(err) {
-		t.Errorf("Clear 后目录还在：%v", err)
+		t.Errorf("directory remains after Clear: %v", err)
 	}
 	if _, err := s.SetStatus(OK); err != nil {
-		t.Errorf("没有快照时：%v", err)
+		t.Errorf("unexpected result with no snapshot: %v", err)
 	}
 }
 
@@ -145,26 +145,26 @@ func TestLateWriteDoesNotOverwrite(t *testing.T) {
 	old, fresh := s.Stamp(Continue), s.Stamp(Continue)
 	other := s.Stamp("other")
 	if ok, _ := s.Write(Continue, fresh, Head{Account: "a"}, map[string]int{"n": 2}, nil); !ok {
-		t.Fatal("新的没写")
+		t.Fatal("new snapshot was not written")
 	}
 	if ok, _ := s.Write(Continue, old, Head{Account: "a"}, map[string]int{"n": 1}, nil); ok {
-		t.Error("晚到的旧快照盖了新的")
+		t.Error("late old snapshot overwrote the newer one")
 	}
 	if ok, _ := s.Write("other", other, Head{}, nil, nil); !ok {
-		t.Error("另一种小组件的号被作废了")
+		t.Error("ticket for a different widget kind was invalidated")
 	}
 	if got := read(t, data); got.Data["n"] != 2 {
-		t.Errorf("读回 %+v", got)
+		t.Errorf("unexpected read-back result: %+v", got)
 	}
 
 	// 退出登录前开始、之后才备好的快照不再写回
 	pending := s.Stamp(Continue)
 	s.Clear()
 	if ok, _ := s.Write(Continue, pending, Head{Account: "a"}, map[string]int{"n": 3}, nil); ok {
-		t.Error("清空后又写回了旧账号的快照")
+		t.Error("old account snapshot was written back after clearing")
 	}
 	if _, err := os.Stat(filepath.Join(data, DirName)); !os.IsNotExist(err) {
-		t.Errorf("清空后目录又出现了：%v", err)
+		t.Errorf("directory reappeared after clearing: %v", err)
 	}
 }
 
@@ -172,7 +172,7 @@ func TestBadCoverNameRefused(t *testing.T) {
 	s := Open(t.TempDir())
 	for _, name := range []string{"", "..", "a/b", `a\b`} {
 		if _, err := s.Write(Continue, s.Stamp(Continue), Head{}, nil, []Picture{{Name: name, Image: cover(color.White)}}); err == nil {
-			t.Errorf("%q 应被拒", name)
+			t.Errorf("%q should be rejected", name)
 		}
 	}
 }

@@ -50,13 +50,13 @@ func TestEndTitleByStatus(t *testing.T) {
 		last := step{c.d, len(c.d.chapters)}
 		e := (&reader{}).endOf(last)
 		if e.title != c.want || e.unread != c.unread || e.first.id != c.first || e.read != len(c.d.chapters)-c.unread {
-			t.Errorf("%s：标题 %d、没读 %d 话、第一话没读的 %d、读过 %d 话", c.what, e.title, e.unread, e.first.id, e.read)
+			t.Errorf("%s: heading %d, %d unread chapters, first unread %d, %d read chapters", c.what, e.title, e.unread, e.first.id, e.read)
 		}
 	}
 	gone := d(backend.StatusCompleted, true, false, false)
 	gone.chapters[1].missing = true
 	if e := (&reader{}).endOf(step{gone, 3}); e.title != endSeries || e.unread != 0 {
-		t.Errorf("图源上已经没有的那一话不该算没读：标题 %d、没读 %d 话", e.title, e.unread)
+		t.Errorf("a chapter no longer on the source should not count as unread: heading %d, %d unread chapters", e.title, e.unread)
 	}
 }
 
@@ -70,7 +70,7 @@ func TestEndFirstUnreadReadable(t *testing.T) {
 	r := &reader{home: d, rt: &route{home: d}}
 	e := r.endOf(step{a, a.chapters[2].id})
 	if e.title != endFinal || e.unread != 1 || e.first.d != b || e.first.chapter().name != "第 2 话" {
-		t.Fatalf("标题 %d、没读 %d 话、第一话没读的是 %d 的 %q", e.title, e.unread, e.first.d.m.id, e.first.chapter().name)
+		t.Fatalf("heading %d, %d unread chapters, first unread chapter is %d of %q", e.title, e.unread, e.first.d.m.id, e.first.chapter().name)
 	}
 }
 
@@ -85,11 +85,11 @@ func TestFinishCountsUnifiedWork(t *testing.T) {
 	u.a.cfg.Reading = "ltr"
 	u.readAt(1, "第 12 话")
 	u.readThrough()
-	u.until("最终话已读完，还有 1 话没读", func() bool {
+	u.until("last chapter finished with 1 unread chapter remaining", func() bool {
 		return u.tt.HasText(zh.ReaderEndFinal()) && u.tt.HasText(zh.ReaderEndUnread(1)) && u.tt.HasText(zh.ReaderEndRead("第 11 话"))
 	})
 	e := u.a.reader.end
-	u.until("已读 11 话", func() bool { return e.timed && u.tt.HasText(zh.ReaderEndStats(11, rsDuration(zh, e.spent))) })
+	u.until("11 chapters read", func() bool { return e.timed && u.tt.HasText(zh.ReaderEndStats(11, rsDuration(zh, e.spent))) })
 }
 
 // 在 Shiki 上读完最后一话：完成界面的阅读时长算上刚读的这一次，不是只有以前报过的。
@@ -108,12 +108,12 @@ func TestFinishCountsThisVisit(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.tt.SetLocale("zh-Hans")
 	h.openReader("星海", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	h.tt.Advance(time.Minute)
 	h.pageDown(3)
-	h.until("完成界面带阅读时长", func() bool { e := h.a.reader.end; return e != nil && e.timed })
+	h.until("reading time on the completion screen", func() bool { e := h.a.reader.end; return e != nil && e.timed })
 	if e := h.a.reader.end; e.spent < time.Minute {
-		t.Fatalf("阅读时长 %v，没算上刚读的这一分钟", e.spent)
+		t.Fatalf("reading time %v excludes the minute just spent reading", e.spent)
 	}
 }
 
@@ -123,19 +123,19 @@ func TestFinishIsNotAPage(t *testing.T) {
 	h.read("第 3 话")
 	r := h.a.reader
 	h.pageDown(2)
-	h.until("末页标已读", func() bool { return h.reading("第 3 话", 3) && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
+	h.until("last page marks the chapter read", func() bool { return h.reading("第 3 话", 3) && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 	h.settle()
 	saves, pages := h.saves(), len(r.pages)
 	h.pageDown(1)
-	h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+	h.until("completion screen", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
 	h.settle()
 	h.pageDown(2)
 	h.settle()
 	if got := h.saves(); !slices.Equal(got, saves) || len(r.pages) != pages || r.index != pages-1 {
-		t.Fatalf("完成界面被当成了页：进度 %v → %v，页表 %d → %d 页，当前第 %d 页", saves, got, pages, len(r.pages), r.index+1)
+		t.Fatalf("completion screen counted as a page: progress %v → %v, page list %d → %d pages, current page %d", saves, got, pages, len(r.pages), r.index+1)
 	}
 	h.tt.Key(0, ui.KeyLeft)
-	h.until("← 回到最后一页", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
+	h.until("Left arrow to return to the last page", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
 }
 
 // 完成界面里 Enter 是主按钮：从详情页打开的回到详情；Esc 关掉阅读器。
@@ -143,12 +143,12 @@ func TestFinishKeys(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
 		h := readerHarness(t, "ltr", 2, "第 3 话")
 		h.pageDown(3)
-		h.until("完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+		h.until("completion screen", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
 		if h.tt.HasText(zh.DetailBackTo(zh.NavLibrary())) {
-			t.Fatal("从详情页打开的，两个去处一样，只留返回作品详情")
+			t.Fatal("when opened from Details, both destinations are the same; only Return to Details should remain")
 		}
 		h.tt.Key(0, key)
-		h.until("离开阅读器回到详情", func() bool { return h.a.screen != screenReader && h.a.shownDetail() != nil })
+		h.until("back to Details after leaving the reader", func() bool { return h.a.screen != screenReader && h.a.shownDetail() != nil })
 	}
 }
 
@@ -157,20 +157,20 @@ func TestFinishOwnsKeys(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	r := h.a.reader
 	h.pageDown(3)
-	h.until("完成界面", func() bool { return r.end != nil })
+	h.until("completion screen", func() bool { return r.end != nil })
 	for _, k := range []struct {
 		mods ui.Modifiers
 		key  ui.Key
 	}{{0, ui.KeyBracketLeft}, {0, ui.KeyB}, {ui.Shift, ui.KeyB}, {0, ui.KeyM}} {
 		h.tt.Key(k.mods, k.key)
-		h.until("后台的都回来了", func() bool { return h.a.inflight.Load() == 0 })
+		h.until("all background results to arrive", func() bool { return h.a.inflight.Load() == 0 })
 		if r.end == nil || !h.reading("第 3 话", 3) || r.mode != "ltr" || len(r.here().chapter().pageMarks) > 0 {
-			t.Fatalf("完成界面开着时按 %v 动了底下的页面：完成界面 %v，%s 第 %d 页，阅读方式 %s，页书签 %v", k.key,
+			t.Fatalf("pressing %v on the completion screen acted on the page beneath: completion screen %v, %s page %d, reading mode %s, page bookmarks %v", k.key,
 				r.end != nil, r.here().chapter().name, r.pages[r.index].num+1, r.mode, r.here().chapter().pageMarks)
 		}
 	}
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻回到最后一页", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
+	h.until("Return to the last page by turning back", func() bool { return r.end == nil && h.reading("第 3 话", 3) })
 }
 
 // 完成界面与顶栏共用一份窗口按钮和拖动条：顶栏收起时它们留着，进出完成界面时不会同一个键建出两份。
@@ -181,16 +181,16 @@ func TestFinishSharesWindowChrome(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	r := h.a.reader
 	h.pageDown(3)
-	h.until("完成界面", func() bool { return r.end != nil })
+	h.until("completion screen", func() bool { return r.end != nil })
 	h.settle()
 	if h.tt.HasText(zh.ReaderNextChapter()) || !h.tt.HasText(zh.ChromeMinimize()) {
-		t.Fatalf("完成界面开着时该收起顶栏、底栏，留着窗口按钮：%q", h.tt.Texts())
+		t.Fatalf("completion screen should hide top and bottom bars but keep window controls: %q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("回到最后一页", func() bool { return r.end == nil })
+	h.until("back to the last page", func() bool { return r.end == nil })
 	h.settle()
 	if s := logged.String(); strings.Contains(s, "given twice") {
-		t.Fatalf("进出完成界面时窗口按钮建了两份：%s", s)
+		t.Fatalf("entering or leaving the completion screen created duplicate window controls: %s", s)
 	}
 }
 
@@ -205,17 +205,17 @@ func TestFinishFollowsProgressWrites(t *testing.T) {
 	h.fake.SetChapter(ch2, c)
 	h.connect()
 	h.openReader("虚构作品 2", "第 2 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 2 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 2 话", 1) })
 	release := h.fake.Hold("SaveProgress")
 	defer release()
 	h.pageDown(3)
-	h.until("进第 3 话", func() bool { return h.reading("第 3 话", 1) })
+	h.until("chapter 3", func() bool { return h.reading("第 3 话", 1) })
 	h.pageDown(3)
-	h.until("第 2 话的已读还没写成，先说还有 1 话没读", func() bool {
+	h.until("one unread chapter reported before chapter 2's read mark is saved", func() bool {
 		return h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1))
 	})
 	release()
-	h.until("写成了，改说全作阅读完成", func() bool {
+	h.until("work marked complete after the write succeeds", func() bool {
 		return h.tt.HasText(zh.ReaderEndSeries()) && !h.tt.HasText(zh.ReaderEndUnread(1))
 	})
 }
@@ -232,7 +232,7 @@ func readLastChapter(t *testing.T) (*harness, int) {
 	h.fake.SetChapter(ch3, c)
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	return h, ch3
 }
 
@@ -244,12 +244,12 @@ func TestFinishSaysProgressNotSaved(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.pageDown(3)
 	failed := zh.ReaderProgressSaveFailed("")
-	h.until("完成界面说进度没保存，第 3 话不算读过", func() bool {
+	h.until("unsaved progress notice on the completion screen, with chapter 3 still unread", func() bool {
 		return r.end != nil && h.tt.HasText(failed) && h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1))
 	})
 	h.fake.SetFailWrites(false)
 	h.click(zh.CommonRetry())
-	h.until("重试写成了，算上第 3 话", func() bool {
+	h.until("chapter 3 counted after a successful retry", func() bool {
 		return !h.tt.HasText(failed) && h.tt.HasText(zh.ReaderEndSeries()) && h.fake.ChapterState(ch3).Read
 	})
 }
@@ -262,23 +262,23 @@ func TestFinishDropsProgressSupersededByLastPage(t *testing.T) {
 	failed := zh.ReaderProgressSaveFailed("")
 	h.fake.SetFailWrites(true)
 	h.pageDown(1)
-	h.until("第 2 页的进度没写成", func() bool { return h.tt.HasText(failed) })
+	h.until("page 2 progress write to fail", func() bool { return h.tt.HasText(failed) })
 	h.fake.SetFailWrites(false)
 	release := h.fake.Hold("SaveProgress")
 	defer release()
 	h.pageDown(2)
-	h.until("完成界面，末页的进度在写", func() bool {
+	h.until("completion screen with a last-page progress write pending", func() bool {
 		waiting, _ := h.fake.Held("SaveProgress")
 		return r.end != nil && waiting == 1
 	})
 	h.settle()
 	if h.tt.HasText(failed) || !h.tt.HasText(zh.ReaderEndSeries()) {
-		t.Fatalf("末页的进度还在写，完成界面却拿第 2 页没写成的那次说事：%q", h.tt.Texts())
+		t.Fatalf("completion screen reported page 2's failure while the last-page write was pending: %q", h.tt.Texts())
 	}
 	release()
-	h.until("末页写成了", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
+	h.until("progress saved on the last page", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
 	if h.tt.HasText(failed) {
-		t.Fatalf("末页写成了还说进度没保存：%q", h.tt.Texts())
+		t.Fatalf("completion screen still reported unsaved progress after the last-page write succeeded: %q", h.tt.Texts())
 	}
 }
 
@@ -292,24 +292,24 @@ func TestFinishIgnoresStaleProgressFailingLate(t *testing.T) {
 	first := h.fake.Hold("SaveProgress")
 	defer first()
 	h.pageDown(1)
-	h.until("第 2 页的进度在写", func() bool { waiting, _ := h.fake.Held("SaveProgress"); return waiting == 1 })
+	h.until("page 2 progress write in flight", func() bool { waiting, _ := h.fake.Held("SaveProgress"); return waiting == 1 })
 	h.pageDown(2)
-	h.until("完成界面", func() bool { return r.end != nil })
+	h.until("completion screen", func() bool { return r.end != nil })
 	last := h.fake.Hold("SaveProgress")
 	defer last()
 	first()
 	// 计数在放行后先减再记请求：记到 1 次时第 2 页那次已经回了错，再扣着 1 个就是末页的
-	h.until("第 2 页的没写成，末页的在写", func() bool {
+	h.until("page 2 write failed while the last-page write is pending", func() bool {
 		waiting, _ := h.fake.Held("SaveProgress")
 		return h.fake.Requests("SaveProgress") == 1 && waiting == 1
 	})
 	h.fake.SetFailWrites(false)
 	h.settle()
 	if h.tt.HasText(failed) || !h.tt.HasText(zh.ReaderEndSeries()) {
-		t.Fatalf("末页的进度还在写，完成界面却拿第 2 页没写成的那次说事：%q", h.tt.Texts())
+		t.Fatalf("completion screen reported page 2's failure while the last-page write was pending: %q", h.tt.Texts())
 	}
 	last()
-	h.until("末页写成了", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
+	h.until("progress saved on the last page", func() bool { c := h.fake.ChapterState(ch3); return c.Read && c.LastPage == 2 })
 }
 
 // 已完结但中间有没读的：说还有几话没读，「读第 N 话」去第一话没读的。
@@ -323,11 +323,11 @@ func TestFinishReadsFirstUnread(t *testing.T) {
 	h.fake.SetChapter(ch1, c)
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	h.pageDown(3)
-	h.until("最终话已读完，还有 1 话没读", func() bool { return h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1)) })
+	h.until("last chapter finished with 1 unread chapter remaining", func() bool { return h.tt.HasText(zh.ReaderEndFinal()) && h.tt.HasText(zh.ReaderEndUnread(1)) })
 	h.click(zh.ReaderEndRead("第 1 话"))
-	h.until("去读第 1 话", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
+	h.until("chapter 1 to open", func() bool { return h.a.reader.end == nil && h.reading("第 1 话", 1) })
 }
 
 // 在最后一话的末页换去别的一话、还在取时又往后翻进了完成界面：换上那一话时完成界面收起，看到的是换去的那一话，
@@ -336,18 +336,18 @@ func TestFinishClosesWhenSwitchLands(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	r := h.a.reader
 	h.pageDown(2)
-	h.until("最后一话的末页", func() bool { return h.reading("第 3 话", 3) })
+	h.until("the last page of the last chapter", func() bool { return h.reading("第 3 话", 3) })
 	h.settle()
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.tt.Key(0, ui.KeyBracketLeft)
 	h.pageDown(1)
-	h.until("第 2 话还在取时进了完成界面", func() bool { return r.end != nil })
+	h.until("completion screen while chapter 2 is loading", func() bool { return r.end != nil })
 	release()
-	h.until("换上第 2 话", func() bool { return r.here().chapter().name == "第 2 话" && len(r.fetching) == 0 })
+	h.until("chapter 2 to appear", func() bool { return r.here().chapter().name == "第 2 话" && len(r.fetching) == 0 })
 	h.settle()
 	if r.end != nil || h.tt.HasText(zh.ReaderEndSeries()) {
-		t.Fatal("换上了第 2 话，完成界面还盖在上面")
+		t.Fatal("completion screen still covered chapter 2 after switching to it")
 	}
 }
 
@@ -378,22 +378,22 @@ func TestFinishWaitsForWorkMembership(t *testing.T) {
 		}
 	}
 	act(func() { u.a.readChapterByID(u.a.mangaRef(u.ids[0], "潮汐", ""), last, "", func() {}) })()
-	u.until("打开 A 的第 3 话", func() bool { return u.reading(0, "第3话", 1) })
+	u.until("chapter 3 from source A", func() bool { return u.reading(0, "第3话", 1) })
 	u.readThrough()
-	u.until("翻过末页", func() bool { return u.a.reader.end != nil || u.tt.HasText(zh.ReaderRouteLoading()) })
+	u.until("turn past the last page", func() bool { return u.a.reader.end != nil || u.tt.HasText(zh.ReaderRouteLoading()) })
 	if u.a.reader.end != nil {
-		t.Fatal("作品有几个来源还没查清就进了完成界面")
+		t.Fatal("completion screen opened before work membership was confirmed")
 	}
 	close(hold)
-	u.until("没查成，说无法确认、给重试", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.tt.HasText(zh.CommonRetry()) })
+	u.until("confirmation failure notice with retry", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.tt.HasText(zh.CommonRetry()) })
 	if u.a.reader.end != nil {
-		t.Fatal("作品有几个来源没查成就进了完成界面")
+		t.Fatal("completion screen opened after work membership lookup failed")
 	}
 	u.mu.Lock()
 	u.failWorks = false
 	u.mu.Unlock()
 	u.click(zh.CommonRetry())
-	u.until("查清后接着读 B 的第 4 话", func() bool { return u.reading(1, "第 4 话", 1) && u.a.reader.end == nil })
+	u.until("reading to continue at chapter 4 from source B after the check", func() bool { return u.reading(1, "第 4 话", 1) && u.a.reader.end == nil })
 }
 
 // endHarness 打开最后一话（第 3 话）的第 1 页，每话 crossPages 页、只预载一屏：读到末页附近才向服务端核对章节列表，
@@ -405,7 +405,7 @@ func endHarness(t *testing.T, mode string) *harness {
 	h.a.cfg.Reading, h.a.cfg.ReaderPreload = mode, preloadMin
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	return h
 }
 
@@ -415,19 +415,19 @@ func TestFinishWaitsForListCheck(t *testing.T) {
 	r := h.a.reader
 	h.fake.SetFailOperation("MangaDetail", true)
 	h.pageDown(crossPages)
-	h.until("说章节列表可能不是最新的", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+	h.until("notice that the chapter list may be stale", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
 	if r.end != nil {
-		t.Fatal("没核对成时不该进完成界面")
+		t.Fatal("completion screen should not open after a failed check")
 	}
 	asked := h.fake.Requests("MangaDetail")
 	h.tt.Advance(time.Second)
 	h.settle()
 	if got := h.fake.Requests("MangaDetail"); got != asked {
-		t.Fatalf("没核对成之后自己一直在重取：%d → %d", asked, got)
+		t.Fatalf("a failed check caused repeated automatic reloads: %d → %d", asked, got)
 	}
 	h.fake.SetFailOperation("MangaDetail", false)
 	h.click(zh.CommonRetry())
-	h.until("重取到了进完成界面", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
+	h.until("completion screen after a successful reload", func() bool { return r.end != nil && !h.tt.HasText(zh.ReaderEndUnsure()) })
 }
 
 // 多来源作品里另一个来源的章节来自快照、读到最后时核对又没成：重试照样重取它，取到了进完成界面，
@@ -443,10 +443,10 @@ func TestFinishRetryRechecksMember(t *testing.T) {
 	u.mu.Unlock()
 	u.readAt(0, "第12话")
 	u.readThrough()
-	u.until("说无法确认、给重试", func() bool { return u.tt.HasText(zh.ReaderEndUnsure()) && u.tt.HasText(zh.CommonRetry()) })
+	u.until("confirmation failure notice with retry", func() bool { return u.tt.HasText(zh.ReaderEndUnsure()) && u.tt.HasText(zh.CommonRetry()) })
 	u.unblock()
 	u.click(zh.CommonRetry())
-	u.until("重取到另一个来源，进完成界面", func() bool { return u.a.reader.end != nil })
+	u.until("completion screen after fetching the other source", func() bool { return u.a.reader.end != nil })
 }
 
 // 多来源作品读到最后时向各来源核对章节列表：同时在取的成员同样不超过 memberLoads，排着的也算在核对；
@@ -472,18 +472,18 @@ func TestFinishChecksMembersWithinLimit(t *testing.T) {
 	u.readAt(0, "第3话")
 	// 读着的这部自己一份，其余成员在上限内
 	most := int64(1 + memberLoads)
-	u.until("读到最后一话，核对发出", func() bool { return u.fetches.Load()-before >= most })
+	u.until("chapter list check after reading to the last chapter", func() bool { return u.fetches.Load()-before >= most })
 	time.Sleep(100 * time.Millisecond) // 超出上限的那几份要是一起发了，这时也到了
 	if got := u.fetches.Load() - before; got > most {
-		t.Fatalf("同时取了 %d 份章节列表，上限是 %d", got, most)
+		t.Fatalf("fetched %d chapter lists concurrently; limit is %d", got, most)
 	}
 	u.readThrough()
-	u.until("翻过末页等核对", func() bool { return u.tt.HasText(zh.ReaderEndChecking()) && u.a.reader.end == nil })
+	u.until("turn past the final page while waiting for verification", func() bool { return u.tt.HasText(zh.ReaderEndChecking()) && u.a.reader.end == nil })
 	close(hold)
 	hold = nil
-	u.until("都核对完了进完成界面", func() bool { return u.a.reader.end != nil })
+	u.until("completion screen after all checks finish", func() bool { return u.a.reader.end != nil })
 	if got := u.fetches.Load() - before; got != int64(n) {
-		t.Fatalf("核对了 %d 份章节列表，该是每个来源一份（%d）", got, n)
+		t.Fatalf("checked %d chapter lists; want one per source (%d)", got, n)
 	}
 }
 
@@ -500,15 +500,15 @@ func TestFinishNotWhenServerHasMore(t *testing.T) {
 			} else {
 				h.pageDown(crossPages)
 			}
-			h.until("说无法确认", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
+			h.until("unconfirmed result notice", func() bool { return h.tt.HasText(zh.ReaderEndUnsure()) })
 			if mode == "strip" {
 				h.stripToEnd() // 核对完末尾块换了样子、变高了
 			}
 			if r.end != nil || h.tt.HasText(zh.CommonRetry()) {
-				t.Fatalf("服务端多出了新话：完成界面 %v，界面文字 %q", r.end != nil, h.tt.Texts())
+				t.Fatalf("new chapter appeared on the server: completion screen %v, visible text %q", r.end != nil, h.tt.Texts())
 			}
 			h.click(zh.ReaderBackToDetail())
-			h.until("回到详情，看到第 4 话", func() bool { return h.a.screen != screenReader && h.tt.HasText("第 4 话") })
+			h.until("chapter 4 visible after returning to Details", func() bool { return h.a.screen != screenReader && h.tt.HasText("第 4 话") })
 		})
 	}
 }
@@ -518,7 +518,7 @@ func TestStripZoomAtEndNotPull(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
 	h.stripToEnd()
-	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.until("pull-down hint at the end", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
 	h.stripToEnd()
 	width := r.stripWidth
 	at := ui.Point{X: 500, Y: 400}
@@ -527,7 +527,7 @@ func TestStripZoomAtEndNotPull(t *testing.T) {
 		h.tt.Frame()
 	}
 	if r.end != nil || r.pull.Peek() > 0 || r.stripWidth >= width {
-		t.Fatalf("缩放键加滚动：完成界面 %v，拉了 %v，宽度 %v → %v", r.end != nil, r.pull.Peek(), width, r.stripWidth)
+		t.Fatalf("scrolling with the zoom modifier: completion screen %v, pull %v, width %v → %v", r.end != nil, r.pull.Peek(), width, r.stripWidth)
 	}
 }
 
@@ -554,12 +554,12 @@ func TestStripCloseRecordsShortLastChapter(t *testing.T) {
 			h.connect()
 			h.tt.Resize(float32(testerW), c.high)
 			h.openReader("虚构作品 2", "第 2 话")
-			h.until("阅读器接上第 3 话", func() bool { r := h.a.reader; return r != nil && len(r.path) == 2 })
+			h.until("reader to continue at chapter 3", func() bool { r := h.a.reader; return r != nil && len(r.path) == 2 })
 			r := h.a.reader
-			h.until("各页的图载完、末尾说继续下拉", func() bool {
+			h.until("all page images loaded and the pull-down hint visible", func() bool {
 				return !slices.ContainsFunc(r.pages, func(p page) bool { return p.aspect == 0 }) && h.tt.HasText(zh.ReaderEndPull())
 			})
-			h.until("滚轮滚到底", func() bool {
+			h.until("mouse wheel reaches the bottom", func() bool {
 				if !r.atBottom() {
 					h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 30)
 				}
@@ -567,13 +567,13 @@ func TestStripCloseRecordsShortLastChapter(t *testing.T) {
 				return r.atBottom()
 			})
 			if first, _ := r.list.Visible(); r.stepOf(r.pages[first]).id != ch2 || r.pages[first].num != c.top {
-				t.Fatalf("到底时最上面一行该是第 2 话第 %d 页：第 %d 行，共 %d 行", c.top+1, first, len(r.pages))
+				t.Fatalf("top row at the bottom should be chapter 2 page %d; row %d of %d", c.top+1, first, len(r.pages))
 			}
 			h.tt.Key(0, ui.KeyEscape)
-			h.until("退出阅读器", func() bool { return h.a.screen != screenReader })
-			h.until("写完", func() bool { return !h.a.progress().Pending() })
+			h.until("reader closed", func() bool { return h.a.screen != screenReader })
+			h.until("write completion", func() bool { return !h.a.progress().Pending() })
 			if !h.fake.ChapterState(ch2).Read || !h.fake.ChapterState(ch3).Read {
-				t.Fatalf("第 2 话读过 %v、第 3 话读过 %v，写了 %v", h.fake.ChapterState(ch2).Read, h.fake.ChapterState(ch3).Read, h.saves())
+				t.Fatalf("chapter 2 read %v, chapter 3 read %v, writes %v", h.fake.ChapterState(ch2).Read, h.fake.ChapterState(ch3).Read, h.saves())
 			}
 		})
 	}
@@ -602,24 +602,24 @@ func TestStripPlaceholderEndWaitsForImages(t *testing.T) {
 	h.connect()
 	h.tt.Resize(float32(testerW), 1600)
 	h.openReader("虚构作品 2", "第 2 话")
-	h.until("阅读器接上第 3 话", func() bool { r := h.a.reader; return r != nil && len(r.path) == 2 })
+	h.until("reader to continue at chapter 3", func() bool { r := h.a.reader; return r != nil && len(r.path) == 2 })
 	r := h.a.reader
 	act(func() { r.stripWidth = stripMin })()
-	h.until("按占位排到了底，末尾说继续下拉", func() bool {
+	h.until("bottom reached using placeholder sizes, with the pull-down hint", func() bool {
 		r.list.ScrollToEnd()
 		h.tt.Frame()
 		return h.tt.HasText(zh.ReaderEndPull()) && r.atBottom() && r.lastVisible == len(r.pages)-1
 	})
 	h.settle()
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if first, _ := r.list.Visible(); r.stepOf(r.pages[first]).id != ch2 || r.pages[len(r.pages)-1].aspect != 0 {
-		t.Fatalf("最上面一行该在第 2 话、第 3 话的图还没载完：第 %d 行", first)
+		t.Fatalf("top row should still be in chapter 2 while chapter 3 images load; row %d", first)
 	}
 	if slices.ContainsFunc(h.saves(), func(s string) bool { return strings.HasPrefix(s, itoa(ch3)+":") }) {
-		t.Fatalf("第 3 话按占位排，不该记：写了 %v", h.saves())
+		t.Fatalf("chapter 3 used placeholder sizes and should not be recorded; writes %v", h.saves())
 	}
 	release()
-	h.until("图载完，第 3 话记成读过", func() bool { return !h.a.progress().Pending() && h.fake.ChapterState(ch3).Read })
+	h.until("chapter 3 recorded as read after its images load", func() bool { return !h.a.progress().Pending() && h.fake.ChapterState(ch3).Read })
 }
 
 // 长条到底后往下拉：拉够约三分之一屏打开完成界面，没拉够就回弹；往上滚回到最后一页。
@@ -627,23 +627,23 @@ func TestStripPullOpensFinish(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
 	h.stripToEnd()
-	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.until("pull-down hint at the end", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
 	h.stripToEnd() // 核对完末尾块换了样子、变高了
 	at := ui.Point{X: 500, Y: 400}
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()
 	if r.pull.Peek() <= 0 || r.end != nil {
-		t.Fatalf("到底往下拉一点该跟着拉、不该打开：拉了 %v", r.pull.Peek())
+		t.Fatalf("a short pull at the bottom should move the page without opening completion; pull %v", r.pull.Peek())
 	}
 	h.tt.Advance(swipeQuiet + 100*time.Millisecond)
-	h.until("停下没拉够就回弹", func() bool { return r.pull.Peek() == 0 })
+	h.until("snapback after releasing below the pull threshold", func() bool { return r.pull.Peek() == 0 })
 	// 第二次拉也跟着转、照样回弹：圆圈按帧重画，回弹也是它做的
 	h.tt.Scroll(at, 0, 40)
 	h.tt.Frame()
 	if r.pull.Peek() <= 0 {
-		t.Fatal("第二次往下拉没跟着拉")
+		t.Fatal("page did not follow the second pull")
 	}
-	h.until("第二次没拉够也回弹", func() bool { return r.pull.Peek() == 0 })
+	h.until("snapback after the second pull stops below the threshold", func() bool { return r.pull.Peek() == 0 })
 	for range 20 {
 		if r.end != nil {
 			break
@@ -651,9 +651,9 @@ func TestStripPullOpensFinish(t *testing.T) {
 		h.tt.Scroll(at, 0, 60)
 		h.tt.Frame()
 	}
-	h.until("拉够了打开完成界面", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
+	h.until("completion screen after crossing the pull threshold", func() bool { return h.tt.HasText(zh.ReaderEndSeries()) })
 	h.tt.Scroll(at, 0, -40)
-	h.until("往上滚回到最后一页", func() bool { return r.end == nil && !h.tt.HasText(zh.ReaderEndSeries()) })
+	h.until("scroll back to the last page", func() bool { return r.end == nil && !h.tt.HasText(zh.ReaderEndSeries()) })
 }
 
 // 双页的最后一屏里末页还在载：宽窄未定，这一屏不一定是最后一屏，翻过去不算读到了头；载完是跨页大图就独占一屏，
@@ -677,33 +677,33 @@ func TestFinishWaitsForLastPageSize(t *testing.T) {
 			h.a.cfg.Reading, h.a.cfg.ReaderOffset, h.a.cfg.ReaderSplit = "ltr", "off", layout == "split"
 			h.connect()
 			h.openReader("虚构作品 2", "第 3 话")
-			h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+			h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 			r := h.a.reader
 			if layout == "double" {
 				act(func() { h.a.setDouble(true) })()
-				h.until("双页", func() bool { return r.double() })
+				h.until("two-page display", func() bool { return r.double() })
 				h.pageDown(1)
-				h.until("最后一屏，末页还在载", func() bool { return h.reading("第 3 话", 3) && slices.Contains(r.spread(), 3) })
+				h.until("last screen with the final page still loading", func() bool { return h.reading("第 3 话", 3) && slices.Contains(r.spread(), 3) })
 			} else {
 				h.pageDown(3)
-				h.until("末页还在载", func() bool { return h.reading("第 3 话", 4) })
+				h.until("last page still loading", func() bool { return h.reading("第 3 话", 4) })
 			}
-			h.until("核对完章节列表", func() bool { return h.a.endState(r.path[0]) == endKnown })
+			h.until("chapter list check to finish", func() bool { return h.a.endState(r.path[0]) == endKnown })
 			h.pageDown(1)
 			h.settle()
 			if r.end != nil {
-				t.Fatal("末页还在载、宽窄未定时翻过去就进了完成界面")
+				t.Fatal("turning past the last page opened completion while the image dimensions were still unknown")
 			}
 			release()
-			h.until("末页载完", func() bool { return r.pages[3].orig != 0 })
+			h.until("last page loaded", func() bool { return r.pages[3].orig != 0 })
 			h.pageDown(1)
 			if layout == "double" {
-				h.until("跨页大图独占一屏", func() bool { return h.reading("第 3 话", 4) && len(r.spread()) == 1 && r.end == nil })
+				h.until("wide spread to occupy a screen by itself", func() bool { return h.reading("第 3 话", 4) && len(r.spread()) == 1 && r.end == nil })
 			} else {
-				h.until("拆开的末页到了后一半", func() bool { return h.reading("第 3 话", 4) && r.half == 1 && r.end == nil })
+				h.until("second half of the split final page", func() bool { return h.reading("第 3 话", 4) && r.half == 1 && r.end == nil })
 			}
 			h.pageDown(1)
-			h.until("看完末页再往后，进完成界面", func() bool { return r.end != nil })
+			h.until("completion screen after advancing past the last page", func() bool { return r.end != nil })
 		})
 	}
 }
@@ -722,20 +722,20 @@ func TestStripPendingTurnDropsWhenLeavingBottom(t *testing.T) {
 			release := h.fake.Hold("MangaDetail")
 			defer release()
 			h.stripToEnd()
-			h.until("在核对章节列表", func() bool { return h.tt.HasText(zh.ReaderEndChecking()) })
+			h.until("chapter list check in progress", func() bool { return h.tt.HasText(zh.ReaderEndChecking()) })
 			h.tt.Key(0, ui.KeyPageDown)
 			h.tt.Frame()
 			h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, -120)
-			h.until("往上滚了一点，还在末页里", func() bool { return !r.atBottom() && r.lastVisible == len(r.pages)-1 })
+			h.until("a slight scroll upward while still on the last page", func() bool { return !r.atBottom() && r.lastVisible == len(r.pages)-1 })
 			if back {
 				h.stripToEnd()
 			}
 			release()
-			h.until("核对完", func() bool { return !r.d.refreshing && h.a.inflight.Load() == 0 })
+			h.until("verification completed", func() bool { return !r.d.refreshing && h.a.inflight.Load() == 0 })
 			h.settle()
 			// 核对完末尾块换了样子、变高了：滚回底上的那一次之后也不在底上，只看没被拽回去
 			if r.end != nil || !back && r.atBottom() {
-				t.Fatalf("离开了底，那一下还在：完成界面 %v，在底上 %v", r.end != nil, r.atBottom())
+				t.Fatalf("leaving the bottom did not clear the pending turn: completion screen %v, at bottom %v", r.end != nil, r.atBottom())
 			}
 		})
 	}
@@ -759,21 +759,21 @@ func TestFinishPausesReading(t *testing.T) {
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.tt.SetLocale("zh-Hans")
 	h.openReader("星海", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	h.tt.Advance(time.Minute)
 	h.pageDown(3)
-	h.until("完成界面", func() bool { return h.a.reader.end != nil })
+	h.until("completion screen", func() bool { return h.a.reader.end != nil })
 	// 测试钟跟着真实时间走，拨快的总量不能超过服务端容许的五分钟
 	h.tt.Advance(2 * time.Minute)
 	h.tt.Frame()
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("回到最后一页", func() bool { return h.a.reader.end == nil && h.reading("第 3 话", 3) })
+	h.until("back to the last page", func() bool { return h.a.reader.end == nil && h.reading("第 3 话", 3) })
 	h.tt.Advance(30 * time.Second)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关掉阅读器", func() bool { return h.a.screen != screenReader })
+	h.until("reader closed", func() bool { return h.a.screen != screenReader })
 
 	var got api.ReadingEntry
-	h.until("阅读会话报到服务端", func() bool {
+	h.until("reading session reported to the server", func() bool {
 		page, err := admin.ReadingSessions(context.Background(), client.ReadingQuery{ChapterID: int64(chapters[2])})
 		if err != nil || len(page.Entries) != 1 || page.Entries[0].EndedAt == nil {
 			return false
@@ -782,7 +782,7 @@ func TestFinishPausesReading(t *testing.T) {
 		return !h.a.reading.sending && len(h.a.reading.outbox) == 0
 	})
 	if got.DurationMs < 90_000 || got.DurationMs > 95_000 {
-		t.Errorf("阅读时长 %d ms，应只算页上的一分半，不算停在完成界面的两分钟", got.DurationMs)
+		t.Errorf("reading time was %d ms; want only the minute and a half on the pages, excluding two minutes on completion", got.DurationMs)
 	}
 }
 
@@ -828,28 +828,28 @@ func TestStripFinishWaitsForLastImage(t *testing.T) {
 	h.a.cfg.Reading = "strip"
 	h.connect()
 	h.openReader("虚构作品 2", "第 3 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 3 话", 1) })
 	r := h.a.reader
-	h.until("核对完章节列表", func() bool { return h.a.endState(r.path[0]) == endKnown })
-	h.until("滚到占位的底", func() bool {
+	h.until("chapter list check to finish", func() bool { return h.a.endState(r.path[0]) == endKnown })
+	h.until("bottom of the placeholder", func() bool {
 		r.list.ScrollToEnd()
 		h.tt.Frame()
 		return h.tt.HasText(zh.ReaderEndPull()) && r.atBottom() && r.lastVisible == len(r.pages)-1
 	})
 	if r.pages[2].aspect != 0 {
-		t.Fatal("末页已经载完，测不出")
+		t.Fatal("final page already loaded; cannot test pending-image behavior")
 	}
 	h.pullDown()
 	h.tt.Key(0, ui.KeyPageDown)
 	h.settle()
 	if r.end != nil {
-		t.Fatal("末页还在载、没看到它的底就打开了完成界面")
+		t.Fatal("completion screen opened before the final page loaded and its bottom was visible")
 	}
 	release()
-	h.until("末页载完，比占位高", func() bool { return r.pages[2].aspect > 0 && !r.atBottom() })
+	h.until("final page loaded taller than its placeholder", func() bool { return r.pages[2].aspect > 0 && !r.atBottom() })
 	h.stripToEnd()
 	h.pullDown()
-	h.until("滚到真的底再拉，打开完成界面", func() bool { return r.end != nil })
+	h.until("completion screen after pulling at the actual bottom", func() bool { return r.end != nil })
 }
 
 // 多来源作品用长条读，窗口高、长条窄：最上面一行还在第 1 话，预取接上的第 2 话整个露在下面、到了底。第 2 话还没
@@ -862,23 +862,23 @@ func TestStripRouteTailNotEnd(t *testing.T) {
 	u.readAt(0, "第1话")
 	r := u.a.reader
 	act(func() { r.stripWidth = stripMin })()
-	u.until("接上第 3 话", func() bool { return len(r.path) == 3 })
+	u.until("chapter 3 to load into the strip", func() bool { return len(r.path) == 3 })
 	if first, _ := r.list.Visible(); r.stepOf(r.pages[first]).chapter().name != "第1话" {
-		t.Fatalf("最上面一行该还在第 1 话，才测得到：第 %d 行", first)
+		t.Fatalf("top row must still be in chapter 1 to exercise this case; row %d", first)
 	}
 	u.stripToEnd()
-	u.until("末尾说继续下拉", func() bool { return u.tt.HasText(zh.ReaderEndPull()) })
+	u.until("pull-down hint at the end", func() bool { return u.tt.HasText(zh.ReaderEndPull()) })
 	u.stripToEnd()
 	u.pullDown()
-	u.until("完成界面说的是第 3 话", func() bool { return r.end != nil && u.tt.HasText("潮汐 · 第3话") })
+	u.until("completion screen referring to chapter 3", func() bool { return r.end != nil && u.tt.HasText("潮汐 · 第3话") })
 	u.tt.Key(0, ui.KeyPageUp)
-	u.until("回到最后一页", func() bool { return r.end == nil })
+	u.until("back to the last page", func() bool { return r.end == nil })
 	// 窗口改矮、滚到底，最上面一行才进第 3 话
 	u.tt.Resize(float32(testerW), 700)
 	u.stripToEnd()
-	u.until("最上面一行在第 3 话", func() bool { return r.here().chapter().name == "第3话" })
+	u.until("top row in chapter 3", func() bool { return r.here().chapter().name == "第3话" })
 	u.tt.Key(0, ui.KeyBracketLeft)
-	u.until("上一话是第 2 话", func() bool {
+	u.until("chapter 2 as the previous chapter", func() bool {
 		s := r.here()
 		return s.d.m.id == u.ids[0] && s.chapter().name == "第2话" && len(r.fetching) == 0
 	})
@@ -889,17 +889,17 @@ func TestStripFinishKeepsProgressOnResize(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	r := h.a.reader
 	h.stripToEnd()
-	h.until("末尾说继续下拉", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
+	h.until("pull-down hint at the end", func() bool { return h.tt.HasText(zh.ReaderEndPull()) })
 	h.stripToEnd()
 	h.pullDown()
-	h.until("完成界面", func() bool { return r.end != nil })
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("completion screen", func() bool { return r.end != nil })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	saves, first := h.saves(), r.index
 	h.tt.Resize(float32(testerW), 1400)
-	h.until("底下的长条重排，最上面一行往前挪", func() bool { return r.index < first })
+	h.until("strip layout beneath the completion screen to move its top row earlier", func() bool { return r.index < first })
 	h.settle()
-	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	h.until("write completion", func() bool { return !h.a.progress().Pending() })
 	if got := h.saves(); !slices.Equal(got, saves) {
-		t.Fatalf("完成界面开着时记了进度：%v → %v", saves, got)
+		t.Fatalf("progress was recorded while the completion screen was open: %v → %v", saves, got)
 	}
 }

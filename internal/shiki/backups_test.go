@@ -27,13 +27,13 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 	var file bytes.Buffer
 	left, err := from.CreateBackup(ctx, &file)
 	if err != nil || left != 0 || file.Len() == 0 {
-		t.Fatalf("导出 %d 字节，漏下 %d，%v", file.Len(), left, err)
+		t.Fatalf("Exported %d bytes, missing %d: %v", file.Len(), left, err)
 	}
 	backup := file.Bytes()
 	to := login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
 
 	if _, err := to.ValidateBackup(ctx, bytes.NewReader(nil), "empty.tachibk"); !errors.Is(err, backend.ErrBackupEmpty) {
-		t.Fatalf("空文件：%v", err)
+		t.Fatalf("Unexpected result for an empty file: %v", err)
 	}
 	v, err := to.ValidateBackup(ctx, bytes.NewReader(backup), "demo.tachibk")
 	if err != nil {
@@ -41,27 +41,27 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 	}
 	if v.Name() != "demo.tachibk" || v.Size() != int64(len(backup)) ||
 		!slices.Equal(v.MissingSources(), []backend.MissingBackupSource{{ID: "4242", Name: "虚构图源"}}) {
-		t.Fatalf("校验结果 %q %d %+v", v.Name(), v.Size(), v.MissingSources())
+		t.Fatalf("Unexpected validation result: %q %d %+v", v.Name(), v.Size(), v.MissingSources())
 	}
 
 	changed := append(slices.Clone(backup), 0)
 	if _, err := to.RestoreBackup(ctx, v, bytes.NewReader(changed), to.ConfirmRestore(v, backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupChanged) {
-		t.Fatalf("校验后改过的文件：%v", err)
+		t.Fatalf("Unexpected result for a file modified after validation: %v", err)
 	}
 	if _, err := to.RestoreBackup(ctx, forgedBackup{v}, bytes.NewReader(backup), to.ConfirmRestore(v, backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("伪造的校验结果：%v", err)
+		t.Fatalf("Unexpected result for a forged validation result: %v", err)
 	}
 	if _, err := to.RestoreBackup(ctx, v, bytes.NewReader(backup), forgedConfirmation{}); !errors.Is(err, backend.ErrBackupConfirmation) {
-		t.Fatalf("伪造的确认：%v", err)
+		t.Fatalf("Unexpected result for a forged confirmation: %v", err)
 	}
 	if _, err := from.RestoreBackup(ctx, v, bytes.NewReader(backup), from.ConfirmRestore(v, backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("另一个会话的校验结果：%v", err)
+		t.Fatalf("Unexpected result for validation from another session: %v", err)
 	}
 	if _, err := to.RestoreStatus(ctx, forgedJob{}); !errors.Is(err, backend.ErrBackupSessionChanged) {
-		t.Fatalf("伪造的恢复任务：%v", err)
+		t.Fatalf("Unexpected result for a forged restore job: %v", err)
 	}
 	if lib, err := to.Library(ctx); err != nil || len(lib.Manga) != 0 {
-		t.Fatalf("被拒的恢复动了书库：%d 部，%v", len(lib.Manga), err)
+		t.Fatalf("A rejected restore changed the library: %d titles, %v", len(lib.Manga), err)
 	}
 
 	restore := func(v backend.ValidatedBackup) {
@@ -69,10 +69,10 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 		c := to.ConfirmRestore(v, backend.RestoreOptions{})
 		job, err := to.RestoreBackup(ctx, v, bytes.NewReader(backup), c)
 		if err != nil {
-			t.Fatalf("恢复：%v", err)
+			t.Fatalf("Restore failed: %v", err)
 		}
 		if _, err := to.RestoreBackup(ctx, v, bytes.NewReader(backup), c); !errors.Is(err, backend.ErrBackupConfirmation) {
-			t.Fatalf("同一确认用了两次：%v", err)
+			t.Fatalf("The same confirmation was accepted twice: %v", err)
 		}
 		deadline := time.Now().Add(10 * time.Second)
 		for {
@@ -82,12 +82,12 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 			}
 			if st.Terminal() {
 				if !st.Succeeded() || st.Failed != 0 {
-					t.Fatalf("恢复结束于 %+v", st)
+					t.Fatalf("Restore ended in an unexpected state: %+v", st)
 				}
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("恢复一直没完：%+v", st)
+				t.Fatalf("Restore never finished: %+v", st)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -100,12 +100,12 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 		t.Helper()
 		got, err := to.Library(ctx)
 		if err != nil || len(got.Manga) != len(want.Manga) {
-			t.Fatalf("%s书库 %d 部，原来 %d 部，%v", when, len(got.Manga), len(want.Manga), err)
+			t.Fatalf("%s library has %d titles, previously %d: %v", when, len(got.Manga), len(want.Manga), err)
 		}
 		for _, title := range []string{"星海", "雾港"} {
 			g, w := byTitle(t, got, title), byTitle(t, want, title)
 			if g.Unread != w.Unread || len(g.Categories) != len(w.Categories) {
-				t.Fatalf("%s「%s」未读 %d、分类 %+v，原来 %d、%+v", when, title, g.Unread, g.Categories, w.Unread, w.Categories)
+				t.Fatalf("%s %s: unread %d and categories %+v, previously %d and %+v", when, title, g.Unread, g.Categories, w.Unread, w.Categories)
 			}
 		}
 	}
@@ -123,7 +123,7 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 type hugeFile struct{ t *testing.T }
 
 func (f hugeFile) Read([]byte) (int, error) {
-	f.t.Fatal("超过上限的备份被读了")
+	f.t.Fatal("Read a backup that exceeded the size limit")
 	return 0, nil
 }
 
@@ -158,7 +158,7 @@ func TestBackupKeepsMihonLocalSource(t *testing.T) {
 	var file bytes.Buffer
 	left, err := se.CreateBackup(ctx, &file)
 	if err != nil || left != 0 {
-		t.Fatalf("漏下 %d，%v", left, err)
+		t.Fatalf("The backup omitted %d entries: %v", left, err)
 	}
 	to := login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
 	v, err := to.ValidateBackup(ctx, bytes.NewReader(file.Bytes()), "local.tachibk")
@@ -166,7 +166,7 @@ func TestBackupKeepsMihonLocalSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(v.MissingSources(), func(m backend.MissingBackupSource) bool { return m.ID == "0" }) {
-		t.Fatalf("备份里没有本地图源的作品：%+v", v.MissingSources())
+		t.Fatalf("Backup contains no titles from the local source: %+v", v.MissingSources())
 	}
 }
 
@@ -204,12 +204,12 @@ func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
 			}
 			if st.Terminal() {
 				if !st.Succeeded() {
-					t.Fatalf("恢复结束于 %+v", st)
+					t.Fatalf("Restore ended in an unexpected state: %+v", st)
 				}
 				return v, st
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("恢复一直没完：%+v", st)
+				t.Fatalf("Restore never finished: %+v", st)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -222,7 +222,7 @@ func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
 		}
 		d, err := to.MangaDetail(ctx, byTitle(t, lib, "甲").ID, false)
 		if err != nil || len(d.Chapters) != 1 {
-			t.Fatalf("详情 %+v，%v", d.Chapters, err)
+			t.Fatalf("Unexpected details: %+v, %v", d.Chapters, err)
 		}
 		return d.Chapters[0].PageBookmarks
 	}
@@ -231,28 +231,28 @@ func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
 	to := login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
 	v, st := restore(to, nil)
 	if !slices.Equal(v.MetaAccounts(), []int{0, 7}) {
-		t.Fatalf("校验报出的账号 %v", v.MetaAccounts())
+		t.Fatalf("Unexpected accounts reported by validation: %v", v.MetaAccounts())
 	}
 	if !slices.Equal(st.UnclaimedMetaAccounts, []int{0, 7}) || st.MetaAccountMissing {
-		t.Fatalf("不选账号的恢复结果 %+v", st)
+		t.Fatalf("Unexpected restore result without an account selection: %+v", st)
 	}
 	if got := bookmarks(to); len(got) != 0 {
-		t.Fatalf("没选账号却认领了页书签 %v", got)
+		t.Fatalf("Page bookmarks were claimed without selecting an account: %v", got)
 	}
 
 	to = login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
 	if _, st := restore(to, account(7)); len(st.UnclaimedMetaAccounts) != 0 || st.MetaAccountMissing {
-		t.Fatalf("选了账号 7 的恢复结果 %+v", st)
+		t.Fatalf("Unexpected restore result with account 7 selected: %+v", st)
 	}
 	if got := bookmarks(to); !slices.Equal(got, []int{5, 9}) {
-		t.Fatalf("选了账号 7，页书签 %v", got)
+		t.Fatalf("Unexpected page bookmarks with account 7 selected: %v", got)
 	}
 
 	to = login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
 	if _, st := restore(to, account(3)); !st.MetaAccountMissing || len(st.UnclaimedMetaAccounts) != 0 {
-		t.Fatalf("选了备份里没有的账号 3，恢复结果 %+v", st)
+		t.Fatalf("Unexpected restore result with account 3 selected, which is absent from the backup: %+v", st)
 	}
 	if got := bookmarks(to); len(got) != 0 {
-		t.Fatalf("选了备份里没有的账号却认领了页书签 %v", got)
+		t.Fatalf("Page bookmarks were claimed for an account absent from the backup: %v", got)
 	}
 }

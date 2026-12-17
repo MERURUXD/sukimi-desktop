@@ -12,7 +12,7 @@ import (
 func TestFailureArrivingWhileHiddenShowsOnReturn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.tt.SetWindowHidden(true)
 	h.a.fail("测试失败")
 	h.tt.Frame()
@@ -20,11 +20,11 @@ func TestFailureArrivingWhileHiddenShowsOnReturn(t *testing.T) {
 	h.tt.Frame()
 	h.tt.SetWindowHidden(false)
 	if h.failures() != 1 || h.shownText("测试失败") == "" {
-		t.Fatalf("藏着时到的失败回来看不到：%q", h.tt.Texts())
+		t.Fatalf("failure that arrived while hidden was missing on return: %q", h.tt.Texts())
 	}
 	h.tt.Advance(failLife)
 	if h.failures() != 0 {
-		t.Fatal("失败提示到时没有收起")
+		t.Fatal("failure notice did not disappear when its timer expired")
 	}
 }
 
@@ -32,31 +32,31 @@ func TestFailureArrivingWhileHiddenShowsOnReturn(t *testing.T) {
 func TestFailureDoesNotShiftPage(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.click(zh.NavUpdates())
-	h.until("更新页", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
+	h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 	before, _ := h.tt.Find(zh.UpdatesCheck())
 	h.a.fail(zh.LibraryFavoriteFailed("网络错误"))
 	if h.failures() != 1 {
-		t.Fatal("没有显示失败提示")
+		t.Fatal("failure notice was not shown")
 	}
 	after, _ := h.tt.Find(zh.UpdatesCheck())
 	if before != after {
-		t.Fatalf("失败提示把页面推动了：%v → %v", before, after)
+		t.Fatalf("failure notice shifted the page: %v → %v", before, after)
 	}
 }
 
 func TestSayIsNotFailure(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.a.say(zh.OfflineAlreadySaved())
 	if h.shownText(zh.OfflineAlreadySaved()) == "" || h.failures() != 0 {
-		t.Fatalf("普通提示：%q", h.tt.Texts())
+		t.Fatalf("unexpected ordinary notice: %q", h.tt.Texts())
 	}
 	h.tt.Advance(5 * time.Second)
 	if h.shownText(zh.OfflineAlreadySaved()) != "" {
-		t.Fatal("普通提示没有自动收起")
+		t.Fatal("ordinary notice did not disappear automatically")
 	}
 }
 
@@ -64,17 +64,17 @@ func TestSayIsNotFailure(t *testing.T) {
 func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
 	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
 	if h.a.reader.bookmarkError == "" || h.failures() != 0 {
-		t.Fatalf("阅读器开着：顶栏 %q，底部失败 %d 条", h.a.reader.bookmarkError, h.failures())
+		t.Fatalf("reader open: top bar %q, bottom failures %d", h.a.reader.bookmarkError, h.failures())
 	}
 	d := h.a.reader.d
 	h.a.reader, h.a.screen = nil, screenMain
 	h.a.bookmarkNotice(d, zh.DetailBookmarkAccountUnavailable())
 	if h.failures() != 1 {
-		t.Fatalf("阅读器关着时书签出错应在底部提示：%d 条", h.failures())
+		t.Fatalf("bookmark error with the reader closed should appear at the bottom; got %d notices", h.failures())
 	}
 }
 
@@ -82,18 +82,18 @@ func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 func TestSessionResetClearsToasts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
 	h.a.downloadNotice("")
 	h.a.downloads.failed, h.a.downloads.actionErr = &cmd, func(locales.Messages) string { return "连接被拒绝" }
 	if h.failures() != 1 || !h.tt.HasText(zh.DownloadsRetryAction()) {
-		t.Fatalf("下载失败提示：%q", h.tt.Texts())
+		t.Fatalf("unexpected download failure notice: %q", h.tt.Texts())
 	}
 	h.a.fail("排着的旧提示")
 	h.a.resetSession()
 	h.tt.Frame()
 	if h.failures() != 0 || h.tt.HasText(zh.DownloadsRetryAction()) || h.tt.HasText("排着的旧提示") {
-		t.Fatalf("换会话后旧提示还在：%q", h.tt.Texts())
+		t.Fatalf("old notice remained after changing sessions: %q", h.tt.Texts())
 	}
 }
 
@@ -102,19 +102,19 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
 	h.a.downloadNotice("")
 	h.a.downloads.command = &cmd
 	progress := cmd.progress(zh)
 	if h.shownText(progress) == "" {
-		t.Fatal("没有显示进度")
+		t.Fatal("progress was not shown")
 	}
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader })
 	h.a.downloads.command, h.a.downloads.notice = nil, zh.DownloadsSelectedAlreadyDownloaded()
 	if h.shownText(progress) != "" || h.shownText(zh.DownloadsSelectedAlreadyDownloaded()) == "" {
-		t.Fatalf("阅读器里进度没换成结果：%q", h.tt.Texts())
+		t.Fatalf("reader progress notice did not change to a result: %q", h.tt.Texts())
 	}
 }
 
@@ -122,21 +122,21 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
+	h.openReader("虚构作品 1", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
 	act(func() { h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable()) })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) {
-		t.Fatalf("出错时顶栏没把错误亮出来；界面文字 %q", h.tt.Texts())
+		t.Fatalf("top bar did not show the error; visible text: %q", h.tt.Texts())
 	}
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText(zh.ReaderBack()) {
-		t.Error("书签出错后顶栏一直不收起")
+		t.Error("top bar did not hide after a bookmark error")
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	if h.a.reader.bookmarkError != "" {
-		t.Error("翻页后还留着书签错误")
+		t.Error("bookmark error remained after turning the page")
 	}
 }
 
@@ -145,24 +145,24 @@ func TestToastFollowsMountedBottomBars(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(testerW), 720)
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	toastY := func(text string) float32 {
 		h.post(func() { act(func() { h.a.say(text) })() })
-		h.until("提示 "+text, func() bool { return h.tt.HasText(text) })
+		h.until("notice "+text, func() bool { return h.tt.HasText(text) })
 		h.tt.Advance(time.Second)
 		b, _ := h.tt.Find(text)
 		return b.Y
 	}
 	before := toastY("虚构提示 1")
 	act(func() { h.a.togglePicking() })()
-	h.until("多选栏", func() bool { return h.a.bottomFloor() > 0 })
+	h.until("selection toolbar", func() bool { return h.a.bottomFloor() > 0 })
 	if during := toastY("虚构提示 2"); during >= before {
-		t.Errorf("多选时提示条没有让开底栏：之前 y=%v，多选时 y=%v", before, during)
+		t.Errorf("toast did not move clear of the selection bar: before y=%v, while selecting y=%v", before, during)
 	}
 	act(func() { h.a.togglePicking() })()
-	h.until("退出多选", func() bool { return h.a.bottomFloor() == 0 })
+	h.until("exit selection mode", func() bool { return h.a.bottomFloor() == 0 })
 	if after := toastY("虚构提示 3"); after != before {
-		t.Errorf("退出多选后提示条没回原处：之前 y=%v，之后 y=%v", before, after)
+		t.Errorf("toast did not return to its position after selection ended: before y=%v, after y=%v", before, after)
 	}
 }
 
@@ -198,15 +198,15 @@ func TestToastCapsuleReveal(t *testing.T) {
 		tt.Close()
 		if reduced {
 			if full == 0 || early < full*9/10 {
-				t.Errorf("减少动画时应直接显示整条提示，宽度 %d → %d", early, full)
+				t.Errorf("reduced motion should show the full toast immediately; width %d → %d", early, full)
 			}
 			continue
 		}
 		if early < 12 || early > barH+4 || left+early/2 < 316 || left+early/2 > 324 {
-			t.Errorf("图标应先在中间单独出现，左边 %d，宽度 %d", left, early)
+			t.Errorf("icon should appear alone in the center first; left %d, width %d", left, early)
 		}
 		if !(early < mid && mid < full) {
-			t.Errorf("提示没有分阶段横向展开，宽度 %d → %d → %d", early, mid, full)
+			t.Errorf("toast did not expand horizontally in stages; width %d → %d → %d", early, mid, full)
 		}
 	}
 }
@@ -230,14 +230,14 @@ func TestToastStackInputAndTimeout(t *testing.T) {
 	tt.Advance(650 * time.Millisecond)
 	after, ok := tt.Find("先到的提示")
 	if !ok || after.Y >= before.Y {
-		t.Fatalf("新提示没有把旧提示上移 %v → %v", before, after)
+		t.Fatalf("new toast did not move the older toast up: %v → %v", before, after)
 	}
 	if err := tt.Hover("撤销测试"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(undoLife)
 	if !tt.HasText("先到的提示") {
-		t.Fatal("悬停时旧提示过期")
+		t.Fatal("older toast expired while hovered")
 	}
 	if err := tt.Click("撤销测试"); err != nil {
 		t.Fatal(err)
@@ -247,6 +247,6 @@ func TestToastStackInputAndTimeout(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	if clicks != 11 || tt.HasText("先到的提示") || tt.HasText("后到的提示") {
-		t.Fatalf("点击结果 %d，剩余 %v", clicks, tt.Texts())
+		t.Fatalf("click result %d, remaining %v", clicks, tt.Texts())
 	}
 }

@@ -18,18 +18,18 @@ func TestHeroColumnsShrinkContinuously(t *testing.T) {
 	for w := float32(heroMinW); w <= heroWideW+200; w++ {
 		gap, aside := heroColumns(w)
 		if info := w - coverW - aside - 2*gap; info < infoTight {
-			t.Fatalf("内容区 %v 时信息栏只剩 %v", w, info)
+			t.Fatalf("At content width %v, the information panel shrank to %v", w, info)
 		}
 		if gap < prevGap || aside < prevAside || gap-prevGap > 1 || aside-prevAside > 1 {
-			t.Fatalf("内容区 %v 时尺寸跳变：间距 %v→%v，右栏 %v→%v", w, prevGap, gap, prevAside, aside)
+			t.Fatalf("Abrupt size change at content width %v: gap %v to %v, right column %v to %v", w, prevGap, gap, prevAside, aside)
 		}
 		prevGap, prevAside = gap, aside
 	}
 	if prevGap != heroGap || prevAside != asideW {
-		t.Fatalf("宽屏应保持间距 %v、右栏 %v，得到 %v、%v", heroGap, asideW, prevGap, prevAside)
+		t.Fatalf("Wide layout should keep the gap at %v and the right column at %v; got %v and %v", heroGap, asideW, prevGap, prevAside)
 	}
 	if _, aside := heroColumns(heroMinW - 1); aside != 0 {
-		t.Fatalf("放不下三栏时右栏应收起，得到 %v", aside)
+		t.Fatalf("Right column should collapse when three columns do not fit; got %v", aside)
 	}
 }
 
@@ -47,12 +47,12 @@ func narrowHarness(t *testing.T) *harness {
 	fakeRichBangumi(t, h)
 	h.tt.Resize(1400, 760)
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 24, Score: 8, DisplayScore: "8"}})
 	h.a.loadMangaTracks(1)
-	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
 	return h
 }
 
@@ -80,16 +80,16 @@ func TestDetailKeepsRatingAtEveryWidth(t *testing.T) {
 		h.widen(w)
 		aside, compact := h.shows(zh.TrackingBangumiAndTracking()), h.shows(row)
 		if three := w >= threeColumnsAt; aside != three || compact == three {
-			t.Fatalf("窗口 %v：右栏 %v、评分行 %v；界面 %q", w, aside, compact, h.tt.Texts())
+			t.Fatalf("At window width %v: right column %v, rating row %v; visible text %q", w, aside, compact, h.tt.Texts())
 		}
 		head, ok := h.tt.Find(zh.DetailFilterChapters())
 		if !ok {
-			t.Fatalf("窗口 %v 找不到章节筛选", w)
+			t.Fatalf("No chapter filter at window width %v", w)
 		}
 		if headY == 0 {
 			headY = head.Y
 		} else if head.Y != headY {
-			t.Fatalf("窗口 %v 章节行从 %v 挪到了 %v", w, headY, head.Y)
+			t.Fatalf("At window width %v, chapter rows shifted from %v to %v", w, headY, head.Y)
 		}
 	}
 }
@@ -105,13 +105,13 @@ func TestDetailNarrowestWindowNothingOverflows(t *testing.T) {
 		for _, label := range []string{m.DetailMoreActions(), m.DetailSelect(), m.DetailSortNewest(), m.DetailFilterChapters()} {
 			r, ok := h.tt.Find(label)
 			if !ok || r.X+r.W > narrowestWindow-32+1 {
-				t.Fatalf("%s：%q 超出内容区：%v %v", locale, label, r, ok)
+				t.Fatalf("%s: %q overflows the content area: %v %v", locale, label, r, ok)
 			}
 		}
 		track, _ := h.tt.Find(m.DetailFilterChapters())
 		last, ok := h.tt.Find(detailChapterFilterLabel(m, 3, 0))
 		if !ok || last.X+last.W > track.X+track.W+1 {
-			t.Fatalf("%s：筛选分段伸出了滑槽：%v，滑槽 %v", locale, last, track)
+			t.Fatalf("%s: filter segment %v extends beyond track %v", locale, last, track)
 		}
 	}
 	h.tt.SetLocale("zh-Hans")
@@ -119,7 +119,7 @@ func TestDetailNarrowestWindowNothingOverflows(t *testing.T) {
 	row, ok1 := h.tt.Find(trackRowLabel())
 	more, ok2 := h.tt.Find(zh.DetailMoreActions())
 	if !ok1 || !ok2 || row.Y+row.H > more.Y {
-		t.Fatalf("评分行压到按钮行：%v %v", row, more)
+		t.Fatalf("Rating row overlaps the action row: %v %v", row, more)
 	}
 }
 
@@ -130,32 +130,32 @@ func TestDetailTrackRowOpensWholePanel(t *testing.T) {
 	subject := h.a.bangumiData().mangas[1]
 	h.widen(narrowestWindow)
 	if h.shows(zh.TrackingMyScore()) {
-		t.Fatal("右栏收起后读屏和键盘不应再够得到里面的控件")
+		t.Fatal("Controls in the collapsed right column should be unavailable to screen readers and keyboard navigation")
 	}
 	h.click(trackRowLabel())
 	h.settle()
 	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails(), zh.TrackingPush(), zh.TrackingMyScore()} {
 		if !h.shows(label) {
-			t.Fatalf("追踪面板里找不到 %q；界面 %q", label, h.tt.Texts())
+			t.Fatalf("Tracking panel did not contain %q; visible text %q", label, h.tt.Texts())
 		}
 	}
 	h.click(zh.TrackingBangumiDetails())
-	h.until("条目详情", func() bool { return h.tt.HasText(zh.TrackingChooseAnother()) })
+	h.until("entry details", func() bool { return h.tt.HasText(zh.TrackingChooseAnother()) })
 	h.click(zh.CommonDone())
-	h.until("关面板", func() bool { return h.a.trackSheet == nil })
+	h.until("panel closed", func() bool { return h.a.trackSheet == nil })
 	for range 3 {
 		h.widen(1400)
 		h.widen(narrowestWindow)
 	}
 	if got := h.fake.Requests("MangaTracks"); got != requests || h.a.bangumiData().mangas[1] != subject {
-		t.Fatalf("切换版式后又去请求了：%d → %d", requests, got)
+		t.Fatalf("Changing layouts made another request: %d to %d", requests, got)
 	}
 }
 
 // 导出版式切换的中间帧：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run TestDetailStackVisual
 func TestDetailStackVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	h := narrowHarness(t)
 	h.widen(threeColumnsAt)
@@ -176,7 +176,7 @@ func TestDetailStackVisual(t *testing.T) {
 	saveShot(t, h, "stack-860-panel.png")
 	h.a.trackSheet.open = false
 	touch()
-	h.until("关面板", func() bool { return h.a.trackSheet == nil })
+	h.until("panel closed", func() bool { return h.a.trackSheet == nil })
 	h.tt.SetLocale("en")
 	saveShot(t, h, "stack-860-en.png")
 	h.widen(threeColumnsAt)
@@ -188,7 +188,7 @@ func TestDetailStackVisual(t *testing.T) {
 	h.fake.SetTracks(nil)
 	h.a.loadTrackers()
 	h.a.loadMangaTracks(1)
-	h.until("未绑定", func() bool { return len(h.a.mangaTracking(1).records) == 0 && len(h.a.trackingData().trackers) == 3 })
+	h.until("unlinked status", func() bool { return len(h.a.mangaTracking(1).records) == 0 && len(h.a.trackingData().trackers) == 3 })
 	saveShot(t, h, "stack-1064-en-guess.png")
 	h.widen(narrowestWindow)
 	saveShot(t, h, "stack-860-en-guess.png")

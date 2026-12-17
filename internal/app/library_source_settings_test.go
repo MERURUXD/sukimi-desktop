@@ -188,7 +188,7 @@ func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T)
 	}
 	snapshot, ok := controller.Settings()
 	if !ok || snapshot.Global == nil || snapshot.Personal == nil {
-		t.Fatal("控制器没有载入完整设置")
+		t.Fatal("controller did not load all settings")
 	}
 
 	interval, concurrency := 0.0, 1
@@ -215,11 +215,11 @@ func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T)
 		result.Settings.Global.FlareSolverr.Enabled || result.Settings.Global.FlareSolverr.URL != "" ||
 		result.Settings.Global.FlareSolverr.Timeout != 0 || result.Settings.Global.FlareSolverr.SessionTTL != 0 ||
 		result.Settings.Global.FlareSolverr.ResponseFallback {
-		t.Fatalf("全局设置或重启状态错误：%+v", result)
+		t.Fatalf("unexpected global settings or restart state: %+v", result)
 	}
 	result, err = controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &kcef})
 	if err != nil || result.KCEFRestartRequired {
-		t.Fatalf("KCEF 未变化仍要求重启：%+v %v", result, err)
+		t.Fatalf("unchanged KCEF settings still require a restart: %+v %v", result, err)
 	}
 
 	off := false
@@ -232,10 +232,10 @@ func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T)
 	if err != nil || result.Settings.Personal == nil ||
 		result.Settings.Personal.ExcludeUnreadChapters || result.Settings.Personal.ExcludeNotStarted ||
 		result.Settings.Personal.ExcludeCompleted || result.Settings.Personal.UpdateMangas {
-		t.Fatalf("个人 false 值没有保存：%+v %v", result, err)
+		t.Fatalf("personal false setting was not saved: %+v %v", result, err)
 	}
 	if fake.writeCount() != 3 {
-		t.Fatalf("保存次数错误：%v", fake.writes)
+		t.Fatalf("unexpected number of saves: %v", fake.writes)
 	}
 }
 
@@ -251,7 +251,7 @@ func TestLibrarySourceSettingsControllerReturnsSnapshotCopy(t *testing.T) {
 	snapshot.Personal.UpdateMangas = false
 	again, _ := controller.Settings()
 	if again.Global.UpdateInterval != 24 || !again.Personal.UpdateMangas {
-		t.Fatal("调用方修改返回快照时改到了控制器状态")
+		t.Fatal("changing a returned snapshot changed the controller state")
 	}
 }
 
@@ -267,10 +267,10 @@ func TestLibrarySourceSettingsControllerRechecksAccountAndPermission(t *testing.
 	fake.manage = false
 	fake.mu.Unlock()
 	if _, err := controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
-		t.Fatal("权限收回后仍保存全局设置")
+		t.Fatal("global settings were saved after permission was revoked")
 	}
 	if fake.writeCount() != 0 {
-		t.Fatal("权限收回后仍发出了写入")
+		t.Fatal("write was sent after permission was revoked")
 	}
 
 	fake.mu.Lock()
@@ -278,10 +278,10 @@ func TestLibrarySourceSettingsControllerRechecksAccountAndPermission(t *testing.
 	fake.userID++
 	fake.mu.Unlock()
 	if _, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
-		t.Fatal("换成另一个账号后仍保存个人设置")
+		t.Fatal("personal settings were saved after switching accounts")
 	}
 	if fake.writeCount() != 0 {
-		t.Fatal("账号变化后仍发出了写入")
+		t.Fatal("write was sent after switching accounts")
 	}
 }
 
@@ -298,11 +298,11 @@ func TestLibrarySourceSettingsControllerIncompleteReplyDoesNotUpdateState(t *tes
 	fake.mu.Unlock()
 	on := true
 	if _, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
-		t.Fatal("不完整响应被当成保存成功")
+		t.Fatal("incomplete response was treated as a successful save")
 	}
 	after, _ := controller.Settings()
 	if after.Personal == nil || after.Personal.UpdateMangas != before.Personal.UpdateMangas {
-		t.Fatal("保存失败后控制器状态被改动")
+		t.Fatal("failed save altered the controller state")
 	}
 }
 
@@ -317,10 +317,10 @@ func TestLibrarySourceSettingsControllerLegacyPersonalRouting(t *testing.T) {
 	off := false
 	result, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &off})
 	if err != nil || result.Settings.Personal == nil || result.Settings.Personal.UpdateMangas {
-		t.Fatalf("旧版个人设置保存错误：%+v %v", result, err)
+		t.Fatalf("unexpected legacy personal settings save result: %+v %v", result, err)
 	}
 	if len(fake.writes) != 1 || fake.writes[0] != "LegacyLibraryUpdateSettingsWrite" {
-		t.Fatalf("旧版个人设置没有写全局：%v", fake.writes)
+		t.Fatalf("legacy personal settings were not written globally: %v", fake.writes)
 	}
 }
 
@@ -333,9 +333,9 @@ func TestLibrarySourceSettingsControllerRejectsInvalidBeforeWrite(t *testing.T) 
 	}
 	bad := 0
 	if _, err := controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &bad}); err == nil {
-		t.Fatal("非法并发数被接受")
+		t.Fatal("invalid concurrency limit was accepted")
 	}
 	if fake.writeCount() != 0 {
-		t.Fatal("输入无效时仍发出了写入")
+		t.Fatal("write was sent with invalid input")
 	}
 }

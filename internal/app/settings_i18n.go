@@ -122,7 +122,6 @@ type settingsErrorKey uint8
 
 const (
 	settingsErrUnspecified settingsErrorKey = iota
-	settingsErrCount
 	settingsErrClientHTTP
 	settingsErrClientVersion
 	settingsErrClientEndpoint
@@ -185,8 +184,6 @@ func newSettingError(key settingsErrorKey, fallback string, args ...string) *set
 	return &settingError{key: key, args: args, fallback: fallback}
 }
 
-func localizedSettingError(text string) error { return &settingError{fallback: text} }
-
 func (e *settingError) Error() string { return e.fallback }
 
 func settingsErrorMessage(m locales.Messages, err error) string {
@@ -198,8 +195,6 @@ func settingsErrorMessage(m locales.Messages, err error) string {
 		return errorDetail(m, err)
 	}
 	switch e.key {
-	case settingsErrCount:
-		return m.SettingsErrorCount(e.args[0])
 	case settingsErrClientHTTP:
 		return m.SettingsErrorClientHTTP(e.args[0])
 	case settingsErrClientVersion:

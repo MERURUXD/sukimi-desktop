@@ -39,7 +39,7 @@ func TestOnlyConnectImportsBackendImplementations(t *testing.T) {
 					continue
 				}
 				if dir := strings.TrimPrefix(impl, module); !strings.HasPrefix(path, dir+"/") {
-					t.Errorf("%s 直接用了 %s：界面改走 internal/backend，开会话走 internal/connect", path, dir)
+					t.Errorf("%s imports %s directly: use internal/backend for the UI and internal/connect to open a session", path, dir)
 				}
 			}
 		}

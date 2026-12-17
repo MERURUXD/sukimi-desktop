@@ -51,7 +51,7 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 					for i := range navMotionRefs {
 						a, b := crop(t, tt, 220, fmt.Sprint("ref", i)), crop(t, tt, 220, fmt.Sprint("glyph", i))
 						if d := diffPixels(a, b); d > 0 {
-							t.Errorf("第 %d 个图标静止时和自带图标差 %d 个像素", i, d)
+							t.Errorf("Idle icon %d differs from the built-in icon by %d pixels", i, d)
 						}
 					}
 				})
@@ -65,7 +65,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	away := func() {
 		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
@@ -79,11 +79,11 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 			h.tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 			h.tt.Advance(120 * time.Millisecond)
 			if diffStrokes(rest, navIconCrop(t, h, label)) == 0 {
-				t.Errorf("%s 第 %d 次移上去，120ms 时图标没动", label, round)
+				t.Errorf("%s did not animate by 120 ms on hover %d", label, round)
 			}
 			away()
 			if d := diffPixels(rest, navIconCrop(t, h, label)); d > 0 {
-				t.Errorf("%s 第 %d 次播完和原样差 %d 个像素", label, round, d)
+				t.Errorf("%s at the end of play %d differs from its resting icon by %d pixels", label, round, d)
 			}
 		}
 		// 播到一半移开再移回来，从当前姿态接着播，最后仍回到原样
@@ -96,7 +96,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 		h.tt.Advance(100 * time.Millisecond)
 		away()
 		if d := diffPixels(rest, navIconCrop(t, h, label)); d > 0 {
-			t.Errorf("%s 中途打断后和原样差 %d 个像素", label, d)
+			t.Errorf("%s after interruption differs from its resting icon by %d pixels", label, d)
 		}
 	}
 }
@@ -106,43 +106,43 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.click(zh.NavUpdates()) // 让侧栏拿到焦点
 	h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 	h.tt.Advance(time.Second)
 
 	rest := navIconCrop(t, h, zh.NavHistory())
 	h.tt.Key(0, ui.KeyDown) // 测试默认减少动态效果
-	h.until("换到历史", func() bool { return h.a.section == sectionHistory })
+	h.until("switch to History", func() bool { return h.a.section == sectionHistory })
 	h.tt.Advance(120 * time.Millisecond)
 	// 选中会换底色，只比笔画
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavHistory())); d > 0 {
-		t.Errorf("减少动态效果时换栏，图标笔画动了 %d 个像素", d)
+		t.Errorf("Switching sections with reduced motion moved the icon strokes by %d pixels", d)
 	}
 
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Advance(time.Second)
 	rest = navIconCrop(t, h, zh.NavStats())
 	h.tt.Key(0, ui.KeyDown)
-	h.until("换到统计", func() bool { return h.a.section == sectionStats })
+	h.until("switch to Statistics", func() bool { return h.a.section == sectionStats })
 	h.tt.Advance(120 * time.Millisecond)
 	if diffStrokes(rest, navIconCrop(t, h, zh.NavStats())) == 0 {
-		t.Error("方向键换到统计，图标没动")
+		t.Error("Switching to Stats with arrow keys did not animate its icon")
 	}
 	h.tt.Advance(1300 * time.Millisecond)
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavStats())); d > 0 {
-		t.Errorf("换栏的动效播完，图标笔画和原样差 %d 个像素", d)
+		t.Errorf("After the section-switch animation, the icon strokes differ from rest by %d pixels", d)
 	}
 
 	// 播到一半打开减少动态效果，立即回到原样
 	rest = navIconCrop(t, h, zh.NavBrowse())
 	h.tt.Key(0, ui.KeyDown)
-	h.until("换到浏览", func() bool { return h.a.section == sectionBrowse })
+	h.until("switch to Browse", func() bool { return h.a.section == sectionBrowse })
 	h.tt.Advance(100 * time.Millisecond)
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())); d > 0 {
-		t.Errorf("播到一半打开减少动态效果，图标笔画和原样差 %d 个像素", d)
+		t.Errorf("Turning on reduced motion mid-animation left the icon strokes %d pixels different from rest", d)
 	}
 }
 
@@ -150,19 +150,19 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 func TestNavGlyphClickSelectsItem(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	r := navItemBounds(t, h, zh.NavHistory())
 	h.tt.ClickAt(ui.Point{X: r.X + 12 + navGlyphSize/2, Y: r.Y + r.H/2})
-	h.until("点图标换到历史", func() bool { return h.a.section == sectionHistory })
+	h.until("History opened by clicking its icon", func() bool { return h.a.section == sectionHistory })
 }
 
 func TestNavMotionHasKubaiEffects(t *testing.T) {
 	for _, m := range []*navMotion{motionHome, motionLibrary, motionUpdates, motionHistory, motionStats, motionBrowse, motionDownloads, motionSettings} {
 		if m.whole == nil || m.icon == nil || m.motion == nil || !m.motion.HasEffects() {
-			t.Fatalf("侧栏图标动效未正确初始化：%+v", m)
+			t.Fatalf("Sidebar icon animation was not initialized correctly: %+v", m)
 		}
 		if m.motion.Duration() <= 0 {
-			t.Errorf("%s 动效时长应大于 0，实得 %v", m.icon.Name, m.motion.Duration())
+			t.Errorf("%s animation duration should be greater than 0, got %v", m.icon.Name, m.motion.Duration())
 		}
 	}
 }
@@ -186,7 +186,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	for _, label := range []string{"刷新", "删除"} {
 		r, ok := tt.Find(label)
 		if !ok {
-			t.Fatalf("找不到按钮 %q", label)
+			t.Fatalf("Button %q not found", label)
 		}
 		tt.MoveTo(ui.Point{X: 340, Y: 100})
 		tt.Advance(1300 * time.Millisecond)
@@ -195,13 +195,13 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Advance(140 * time.Millisecond)
 		if diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)) == 0 {
-			t.Errorf("按钮 %q 悬停 140ms 时图标未播放动效", label)
+			t.Errorf("Button %q icon did not animate at 140 ms of hover", label)
 		}
 
 		tt.MoveTo(ui.Point{X: 340, Y: 100})
 		tt.Advance(1300 * time.Millisecond)
 		if d := diffPixels(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
-			t.Errorf("按钮 %q 动效播完后与静止态差 %d 像素", label, d)
+			t.Errorf("Button %q icon differs from its resting state by %d pixels after the animation", label, d)
 		}
 	}
 
@@ -214,7 +214,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(140 * time.Millisecond)
 	if d := diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
-		t.Errorf("开启 ReduceMotion 后悬停按钮图标笔画动了 %d 像素", d)
+		t.Errorf("Hovering over the button with ReduceMotion enabled moved its icon strokes by %d pixels", d)
 	}
 }
 
@@ -246,13 +246,13 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	if diffStrokes(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)) == 0 {
-		t.Fatal("Active 触发循环动效 globe 后 250ms 未产生动画变化")
+		t.Fatal("Globe icon had not animated 250 ms after Active started its loop")
 	}
 	active.Set(false)
 	tt.Frame()
 	tt.Advance(900 * time.Millisecond)
 	if d := diffPixels(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)); d > 0 {
-		t.Fatalf("Active 取消并播完周期后 globe 未回到静止态，差 %d 像素", d)
+		t.Fatalf("Globe icon did not return to rest after Active was cleared and the loop finished: %d pixels differ", d)
 	}
 
 	// 2) 通过 PlaySeq 触发服务器闪烁（variable，900ms 周期）
@@ -260,11 +260,11 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	if diffPixels(restServer, cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)) == 0 {
-		t.Fatal("PlaySeq 触发循环动效 server 后 200ms 未产生动画变化")
+		t.Fatal("Server icon had not animated 200 ms after PlaySeq started its loop")
 	}
 	tt.Advance(1000 * time.Millisecond)
 	if d := diffPixels(restServer, cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)); d > 0 {
-		t.Fatalf("PlaySeq 播完周期后 server 未回到静止态，差 %d 像素", d)
+		t.Fatalf("Server icon did not return to rest after its PlaySeq cycle: %d pixels differ", d)
 	}
 }
 
@@ -272,7 +272,7 @@ func crop(t *testing.T, tt *ui.Tester, width float32, label string) *image.RGBA 
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
-		t.Fatalf("找不到 %s", label)
+		t.Fatalf("Could not find %s", label)
 	}
 	return cropDIP(tt, width, r.X, r.Y, r.W, r.H)
 }
@@ -300,7 +300,7 @@ func navItemBounds(t *testing.T, h *harness, label string) ui.Rect {
 			return n.Bounds
 		}
 	}
-	t.Fatalf("侧栏里找不到 %s", label)
+	t.Fatalf("Could not find %s in the sidebar", label)
 	return ui.Rect{}
 }
 

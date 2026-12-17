@@ -242,15 +242,15 @@ func TestLibrarySourceSettingsModernScopesAndExplicitZeroFalse(t *testing.T) {
 
 	access, err := ReadLibrarySourceSettingsAccess(ctx, client)
 	if err != nil || access.Legacy || !access.CanManageGlobal || access.UserID != 7 {
-		t.Fatalf("权限读取错误：%+v %v", access, err)
+		t.Fatalf("Reading permissions gave %+v, %v", access, err)
 	}
 	snapshot, err := ReadLibrarySourceSettings(ctx, client, access)
 	if err != nil || snapshot.Global == nil || snapshot.Personal == nil {
-		t.Fatalf("新版设置读取错误：%+v %v", snapshot, err)
+		t.Fatalf("Reading modern settings gave %+v, %v", snapshot, err)
 	}
 	if snapshot.Global.UpdateInterval != 24 || snapshot.Global.MaxSourcesInParallel != 4 ||
 		snapshot.Personal.ExcludeUnreadChapters != true || snapshot.Personal.UpdateMangas != true {
-		t.Fatalf("新版设置读到了错误值：%+v", snapshot)
+		t.Fatalf("Read incorrect values from modern settings: %+v", snapshot)
 	}
 
 	interval, concurrency := 0.0, 1
@@ -280,12 +280,12 @@ func TestLibrarySourceSettingsModernScopesAndExplicitZeroFalse(t *testing.T) {
 		saved.KCEFEnabled || saved.FlareSolverr.Enabled || saved.FlareSolverr.URL != "" ||
 		saved.FlareSolverr.Timeout != 0 || saved.FlareSolverr.SessionName != "" ||
 		saved.FlareSolverr.SessionTTL != 0 || saved.FlareSolverr.ResponseFallback {
-		t.Fatalf("0 或 false 没有按显式值保存：%+v", saved)
+		t.Fatalf("0 or false was not saved as an explicit value: %+v", saved)
 	}
 	globalPatch := fake.lastPatch()
 	for _, key := range []string{"globalUpdateInterval", "maxSourcesInParallel", "localSourcePath", "kcefEnabled", "flareSolverrEnabled", "flareSolverrUrl", "flareSolverrTimeout", "flareSolverrSessionName", "flareSolverrSessionTtl", "flareSolverrAsResponseFallback"} {
 		if _, ok := globalPatch[key]; !ok {
-			t.Fatalf("全局保存漏掉显式字段 %s：%v", key, globalPatch)
+			t.Fatalf("Global save omitted explicit field %s: %v", key, globalPatch)
 		}
 	}
 
@@ -301,11 +301,11 @@ func TestLibrarySourceSettingsModernScopesAndExplicitZeroFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if personal.ExcludeUnreadChapters || personal.ExcludeNotStarted || personal.ExcludeCompleted || personal.UpdateMangas {
-		t.Fatalf("个人设置 false 没有保存：%+v", personal)
+		t.Fatalf("Personal setting false was not saved: %+v", personal)
 	}
 	if fake.count("GlobalLibrarySourceSettingsWrite") != 1 || fake.count("PersonalLibraryUpdateSettingsWrite") != 1 ||
 		fake.count("LegacyLibraryUpdateSettingsWrite") != 0 {
-		t.Fatal("新版设置写到了错误的作用域")
+		t.Fatal("Modern settings were written to the wrong scope")
 	}
 }
 
@@ -317,22 +317,22 @@ func TestLibrarySourceSettingsLegacyWritesPersonalFieldsToGlobal(t *testing.T) {
 
 	access, err := ReadLibrarySourceSettingsAccess(ctx, client)
 	if err != nil || !access.Legacy || !access.CanManageGlobal {
-		t.Fatalf("旧版权限读取错误：%+v %v", access, err)
+		t.Fatalf("Reading legacy permissions gave %+v, %v", access, err)
 	}
 	snapshot, err := ReadLibrarySourceSettings(ctx, client, access)
 	if err != nil || snapshot.Global == nil || snapshot.Personal == nil {
-		t.Fatalf("旧版设置读取错误：%+v %v", snapshot, err)
+		t.Fatalf("Reading legacy settings gave %+v, %v", snapshot, err)
 	}
 	update := false
 	saved, err := SavePersonalLibraryUpdateSettings(ctx, client, true, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &update})
 	if err != nil || saved.UpdateMangas {
-		t.Fatalf("旧版个人设置保存错误：%+v %v", saved, err)
+		t.Fatalf("unexpected legacy personal settings save result: %+v %v", saved, err)
 	}
 	if got, _ := fake.global["updateMangas"].(bool); got {
-		t.Fatal("旧版个人字段没有写到全局设置")
+		t.Fatal("Legacy personal fields were not written to global settings")
 	}
 	if fake.count("LegacyLibraryUpdateSettingsWrite") != 1 || fake.count("PersonalLibraryUpdateSettingsWrite") != 0 {
-		t.Fatal("旧版个人字段路由错误")
+		t.Fatal("Legacy personal fields were routed incorrectly")
 	}
 }
 
@@ -348,10 +348,10 @@ func TestLibrarySourceSettingsPermissionsAndIncompleteResponses(t *testing.T) {
 		}
 		snapshot, err := ReadLibrarySourceSettings(ctx, client, access)
 		if err != nil || snapshot.Global != nil || snapshot.Personal == nil {
-			t.Fatalf("普通账号作用域错误：%+v %v", snapshot, err)
+			t.Fatalf("Incorrect scope for a non-admin account: %+v %v", snapshot, err)
 		}
 		if fake.count("GlobalLibrarySourceSettingsRead") != 0 {
-			t.Fatal("普通账号读取了全局设置")
+			t.Fatal("Non-admin account read global settings")
 		}
 	})
 
@@ -368,7 +368,7 @@ func TestLibrarySourceSettingsPermissionsAndIncompleteResponses(t *testing.T) {
 			fake.accountError, fake.incompleteAccount = tc.message, tc.incomplete
 			client := librarySourceSettingsTestClient(t, fake)
 			if _, err := ReadLibrarySourceSettingsAccess(ctx, client); err == nil {
-				t.Fatal("权限查询失败被当成旧版")
+				t.Fatal("Permissions query failure was treated as a legacy server")
 			}
 		})
 	}
@@ -382,7 +382,7 @@ func TestLibrarySourceSettingsPermissionsAndIncompleteResponses(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := ReadLibrarySourceSettings(ctx, client, access); err == nil {
-			t.Fatal("不完整的全局设置被当成成功")
+			t.Fatal("Incomplete global settings were treated as success")
 		}
 	})
 
@@ -392,10 +392,10 @@ func TestLibrarySourceSettingsPermissionsAndIncompleteResponses(t *testing.T) {
 		client := librarySourceSettingsTestClient(t, fake)
 		on := true
 		if _, err := SaveGlobalLibrarySourceSettings(ctx, client, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
-			t.Fatal("不完整的写入响应被当成成功")
+			t.Fatal("Incomplete write response was treated as success")
 		}
 		if _, err := SavePersonalLibraryUpdateSettings(ctx, client, false, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
-			t.Fatal("不完整的个人写入响应被当成成功")
+			t.Fatal("Incomplete personal settings write response was treated as success")
 		}
 	})
 }
@@ -411,7 +411,7 @@ func TestLibrarySourceSettingsValidation(t *testing.T) {
 	for _, interval := range []float64{0, 6, 12, 24, 48, 72, 168} {
 		value := interval
 		if _, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(current, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &value}); err != nil {
-			t.Fatalf("合法间隔 %v 被拒绝：%v", interval, err)
+			t.Fatalf("Valid interval %v was rejected: %v", interval, err)
 		}
 	}
 
@@ -431,7 +431,7 @@ func TestLibrarySourceSettingsValidation(t *testing.T) {
 		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{Enabled: &enabled, URL: &emptyURL}},
 	} {
 		if _, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(current, patch); err == nil {
-			t.Fatalf("非法设置被接受：%+v", patch)
+			t.Fatalf("Invalid settings were accepted: %+v", patch)
 		}
 	}
 }
@@ -460,11 +460,11 @@ func TestLibrarySourceSettingsQueriesDoNotRequestSecrets(t *testing.T) {
 	fake.mu.Unlock()
 	for _, secret := range []string{"authpassword", "databasepassword", "socksproxypassword", "syncyomiapiKey"} {
 		if strings.Contains(queries, strings.ToLower(secret)) {
-			t.Fatalf("查询了秘密字段 %s", secret)
+			t.Fatalf("Requested secret field %s", secret)
 		}
 	}
 	if !strings.Contains(queries, "globalsupdateinterval") && !strings.Contains(queries, "globalupdateinterval") {
-		t.Fatal("没有读到预期的设置字段")
+		t.Fatal("Expected settings fields were not read")
 	}
 }
 
@@ -492,6 +492,6 @@ func TestLibrarySourceSettingsLegacyWireIncludesBothScopes(t *testing.T) {
 	snapshot, err := wire.value()
 	if err != nil || snapshot.Global == nil || snapshot.Personal == nil ||
 		snapshot.Global.UpdateInterval != 12 || snapshot.Personal.ExcludeNotStarted != true {
-		t.Fatalf("旧版响应没有同时解析全局和个人字段：%+v %v", snapshot, err)
+		t.Fatalf("Legacy response did not parse both global and personal fields: %+v %v", snapshot, err)
 	}
 }

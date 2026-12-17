@@ -22,7 +22,7 @@ func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 		t.Helper()
 		info, err := d.Probe(ctx, LocalAddr)
 		if err != nil || info.Instance.Kind != backend.Shiki || info.Auth != backend.AuthNone {
-			t.Fatalf("认内置 Shiki：%+v，%v", info, err)
+			t.Fatalf("Embedded Shiki detection: %+v, %v", info, err)
 		}
 		c := d.Open(LocalAddr, info, &backend.MemoryTokens{}, nil)
 		if err := c.Restore(ctx); err != nil {
@@ -40,18 +40,18 @@ func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 	live := make(chan bool, 8)
 	go c.Watch(watch, backend.Watcher{Live: func(up bool) { live <- up }, Job: func(backend.UpdateJob) {}})
 	if !<-live {
-		t.Fatal("事件流没连上")
+		t.Fatal("Event stream did not connect")
 	}
 	bound, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := d.StopLocal(bound); err != nil {
-		t.Fatalf("关内置 Shiki：%v", err)
+		t.Fatalf("Stopping embedded Shiki: %v", err)
 	}
 	if <-live {
-		t.Fatal("关了事件流还连着")
+		t.Fatal("Event stream stayed connected after shutdown")
 	}
 	if _, err := c.Categories(ctx); err == nil {
-		t.Fatal("关了还能请求")
+		t.Fatal("Requests were still possible after shutdown")
 	}
 
 	cats, err := connect().Categories(ctx)
@@ -59,7 +59,7 @@ func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(cats, func(c backend.CategoryDetail) bool { return c.Name == "追更" }) {
-		t.Fatalf("重开后分类 %+v", cats)
+		t.Fatalf("Unexpected categories after restart: %+v", cats)
 	}
 }
 
@@ -100,10 +100,10 @@ func TestLocalErrorKinds(t *testing.T) {
 		{errors.New("磁盘满了"), LocalOther},
 	} {
 		if got := localError(tc.err); got.Kind != tc.want || !errors.Is(got, tc.err) {
-			t.Errorf("%v：种类 %v，想要 %v", tc.err, got.Kind, tc.want)
+			t.Errorf("%v: kind %v, want %v", tc.err, got.Kind, tc.want)
 		}
 	}
 	if le := localError(interrupted); le.Aside != interrupted.Aside || le.Dir != interrupted.DataDir {
-		t.Fatalf("恢复中断 %+v", le)
+		t.Fatalf("Unexpected interrupted restore result: %+v", le)
 	}
 }

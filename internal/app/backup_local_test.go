@@ -24,7 +24,7 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	old.Import(old.Admin(), shikiBook())
 	var file bytes.Buffer
 	if left, err := old.Admin().ExportBackup(t.Context(), &file); err != nil || left != 0 {
-		t.Fatalf("导出备份漏下 %d，%v", left, err)
+		t.Fatalf("Backup export omitted %d: %v", left, err)
 	}
 	path := filepath.Join(t.TempDir(), "old.tachibk")
 	if err := os.WriteFile(path, file.Bytes(), 0o600); err != nil {
@@ -38,32 +38,32 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	act(func() {})() // 换了拨号器，让连接页重读
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
-	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })
 	act(func() { h.a.settingsTab = "backup" })()
 	h.click(zh.NavSettings())
-	h.until("备份分栏", func() bool { return h.tt.HasText(zh.SettingsRestoreFromFile()) })
+	h.until("Backup tab", func() bool { return h.tt.HasText(zh.SettingsRestoreFromFile()) })
 	if h.tt.HasText(zh.SettingsAutomaticBackup()) {
-		t.Fatal("内置 Shiki 上列出了 Suwayomi 的自动备份设置")
+		t.Fatal("Built-in Shiki displayed Suwayomi's automatic backup settings")
 	}
 
 	restore := func(when string) {
 		t.Helper()
 		act(func() { h.a.backupView.notice = nil })()
 		h.click(zh.SettingsChooseBackup())
-		h.until(when+"确认框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+		h.until(when+"confirmation dialog", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 		if !h.tt.HasText("虚构图源") {
-			t.Fatalf("%s确认框没列出没装的图源：%q", when, h.tt.Texts())
+			t.Fatalf("The %s confirmation did not list missing sources: %q", when, h.tt.Texts())
 		}
 		for _, gone := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
 			if h.tt.HasText(gone) {
-				t.Fatalf("%s确认框列着 Shiki 没有的选项「%s」", when, gone)
+				t.Fatalf("The %s confirmation listed an option Shiki does not support: %s", when, gone)
 			}
 		}
 		h.click(zh.SettingsRestoreStart())
-		h.until(when+"恢复完", func() bool { return h.tt.HasText(zh.SettingsRestoreComplete()) })
+		h.until(when+"restore completion", func() bool { return h.tt.HasText(zh.SettingsRestoreComplete()) })
 		origins, err := h.a.conn.Origins(t.Context())
 		if err != nil || len(origins.Manga) != 1 {
-			t.Fatalf("%s书库 %+v，%v", when, origins, err)
+			t.Fatalf("%s library: %+v, %v", when, origins, err)
 		}
 	}
 	restore("第一次")
@@ -82,9 +82,9 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	}
 	plan, err := moveMarks(t.Context(), carry, h.a.conn)
 	if err != nil || plan.Moved != 1 || plan.Unmatched != 0 {
-		t.Fatalf("带标记 %+v，%v", plan, err)
+		t.Fatalf("Restore with marks: %+v, %v", plan, err)
 	}
 	if h.a.conn.Kind() != backend.Shiki {
-		t.Fatal("带标记换掉了连接")
+		t.Fatal("Restoring with marks replaced the connection")
 	}
 }

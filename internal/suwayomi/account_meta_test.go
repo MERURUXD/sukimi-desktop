@@ -91,7 +91,7 @@ func TestAccountMetaWireKeys(t *testing.T) {
 		}
 		asked, writes := f.state()
 		if want := []string{c.hidden, c.pages}; !slices.Equal(writes, want) || asked != 1 {
-			t.Errorf("%s：写了 %v（想要 %v），查了 %d 次账号", c.user, writes, want, asked)
+			t.Errorf("%s: wrote %v (want %v), with %d account lookups", c.user, writes, want, asked)
 		}
 	}
 }
@@ -101,24 +101,24 @@ func TestAccountMetaUnknownUserNeverWrites(t *testing.T) {
 	ctx := context.Background()
 	s, f := accountSession(t, "fail")
 	if err := s.HideHistory(ctx, []int{7}, 1700); err == nil || errors.Is(err, backend.ErrAccountUnknown) {
-		t.Fatalf("移出历史：%v", err)
+		t.Fatalf("unexpected result when removing from history: %v", err)
 	}
 	if err := s.SetPageBookmarks(ctx, 7, []int{1}); err == nil || errors.Is(err, backend.ErrAccountUnknown) {
-		t.Fatalf("页书签：%v", err)
+		t.Fatalf("unexpected page bookmark result: %v", err)
 	}
 	f.set("-1")
 	if err := s.SetPageBookmarks(ctx, 7, []int{1}); !errors.Is(err, backend.ErrAccountUnknown) {
-		t.Fatalf("没有账号时页书签：%v", err)
+		t.Fatalf("unexpected page bookmark result without an account: %v", err)
 	}
 	if asked, writes := f.state(); len(writes) != 0 || asked != 3 {
-		t.Fatalf("查了 %d 次账号，写了 %v", asked, writes)
+		t.Fatalf("looked up the account %d times and wrote %v", asked, writes)
 	}
 	f.set("5")
 	if err := s.SetPageBookmarks(ctx, 7, []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, writes := f.state(); !slices.Equal(writes, []string{"sukimi.pageBookmarks.5=1"}) {
-		t.Fatalf("查到账号后写了 %v", writes)
+		t.Fatalf("unexpected writes after resolving the account: %v", writes)
 	}
 }
 
@@ -127,18 +127,18 @@ func TestAccountMetaRelookupAfterSignOut(t *testing.T) {
 	ctx := context.Background()
 	s, f := accountSession(t, "3")
 	if id, err := s.CurrentUser(ctx); err != nil || id != 3 {
-		t.Fatalf("账号 %d, %v", id, err)
+		t.Fatalf("unexpected account result: %d, %v", id, err)
 	}
 	f.set("4")
 	if id, _ := s.CurrentUser(ctx); id != 3 {
-		t.Fatalf("同一次登录里又查了一遍：%d", id)
+		t.Fatalf("repeated account lookups within the same session: %d", id)
 	}
 	s.SignOut()
 	if err := s.HideHistory(ctx, []int{7}, 1700); err != nil {
 		t.Fatal(err)
 	}
 	if asked, writes := f.state(); asked != 2 || !slices.Equal(writes, []string{"suwayomi-web.historyHiddenAt.4=1700"}) {
-		t.Fatalf("查了 %d 次账号，写了 %v", asked, writes)
+		t.Fatalf("looked up the account %d times and wrote %v", asked, writes)
 	}
 }
 
@@ -154,28 +154,28 @@ func TestAccountMetaRead(t *testing.T) {
 	}
 	single := &account{looked: true, id: 0}
 	if got := single.hiddenAt(meta); got != 300 {
-		t.Errorf("单用户的移除时刻 %d", got)
+		t.Errorf("unexpected single-user removal timestamp: %d", got)
 	}
 	if got, err := single.pageBookmarks(meta); err != nil || !slices.Equal(got, []int{0, 2, 10}) {
-		t.Errorf("单用户的页书签 %v, %v", got, err)
+		t.Errorf("unexpected single-user page bookmarks: %v, %v", got, err)
 	}
 	other := &account{looked: true, id: 4}
 	if got := other.hiddenAt(meta); got != 0 {
-		t.Errorf("按别人的记录藏了：%d", got)
+		t.Errorf("an entry was hidden based on another account's record: %d", got)
 	}
 	if got, err := other.pageBookmarks(meta); err != nil || len(got) != 0 {
-		t.Errorf("读到了别人的页书签 %v, %v", got, err)
+		t.Errorf("read another account's page bookmarks: %v, %v", got, err)
 	}
 	unknown := &account{looked: true, err: errors.New("虚构的错误")}
 	if got := unknown.hiddenAt(meta); got != 0 {
-		t.Errorf("账号不明却藏了：%d", got)
+		t.Errorf("an entry was hidden before resolving the account: %d", got)
 	}
 	if _, err := unknown.pageBookmarks(meta); err == nil {
-		t.Error("账号不明时页书签没报错：按空列表改会冲掉已有的")
+		t.Error("reading page bookmarks without a known account must fail; editing from an empty list would overwrite existing bookmarks")
 	}
 	none := &account{looked: true, err: errors.New("不该查")}
 	if _, err := none.pageBookmarks(map[string]string{"sukimi.reader.mode": "strip"}); err != nil {
-		t.Errorf("没人记过页书签也去查账号：%v", err)
+		t.Errorf("looked up the account even though nobody had page bookmarks: %v", err)
 	}
 }
 
@@ -191,7 +191,7 @@ func TestMarkKeysOnWire(t *testing.T) {
 		"suwayomi-web.whatever": "suwayomi-web.whatever",
 	} {
 		if got := WireMarkKey(3, domain); got != wire {
-			t.Errorf("WireMarkKey(%q) = %q，要 %q", domain, got, wire)
+			t.Errorf("WireMarkKey(%q) = %q; want %q", domain, got, wire)
 		}
 		if got, ok := MarkKeyOf(3, wire); !ok || got != domain {
 			t.Errorf("MarkKeyOf(%q) = %q, %v", wire, got, ok)
@@ -199,7 +199,7 @@ func TestMarkKeysOnWire(t *testing.T) {
 	}
 	for _, other := range []string{"sukimi.later.30.42", "sukimi.nsfw.4.m.5", "sukimi.later.42"} {
 		if got, ok := MarkKeyOf(3, other); ok {
-			t.Errorf("认了别的账号的 %q（%q）", other, got)
+			t.Errorf("accepted a key from another account: %q (%q)", other, got)
 		}
 	}
 }

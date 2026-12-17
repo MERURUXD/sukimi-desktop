@@ -204,7 +204,7 @@ func (a *app) accountDownloadSettings() {
 			settingsSub(func() {
 				a.settingText("dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(v.AutoDownloadLimit),
 					textOpts{number: true, unit: m.SettingsChapterUnit(), off: s.saving != "", why: needsAuto}, func(text string) error {
-						n, err := parseCount(m, text, m.SettingsAutoDownloadLimit())
+						n, err := parseCount(text, locales.Messages.SettingsAutoDownloadLimit)
 						if err != nil {
 							return err
 						}

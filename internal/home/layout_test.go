@@ -36,7 +36,7 @@ func TestLayoutEdits(t *testing.T) {
 	}
 	for _, c := range cases {
 		if !reflect.DeepEqual(c.got, c.want) {
-			t.Errorf("%s：%+v，想要 %+v", c.name, c.got, c.want)
+			t.Errorf("%s: got %+v; want %+v", c.name, c.got, c.want)
 		}
 	}
 }
@@ -45,29 +45,29 @@ func TestLayoutSpan(t *testing.T) {
 	def := Default{Order: []string{"a", "b"}, Span: map[string]Span{"a": Full}}
 	l := SetSpan(Layout{}, def, "a", Half)
 	if l.SpanOf(def, "a") != Half || l.SpanOf(def, "b") != Half {
-		t.Fatalf("改成半宽后 %+v", l)
+		t.Fatalf("Layout after setting half width: %+v", l)
 	}
 	if back := SetSpan(l, def, "a", Full); back.Size != nil {
-		t.Errorf("改回默认宽度应去掉记录：%+v", back.Size)
+		t.Errorf("Restoring the default width should remove the saved override: %+v", back.Size)
 	}
 	if x := SetSpan(Layout{}, def, "x", Full); x.Size != nil {
-		t.Errorf("不认识的模块不记宽度：%+v", x.Size)
+		t.Errorf("Width should not be recorded for an unknown module: %+v", x.Size)
 	}
 	// 旧配置没有宽度字段，新加的继续阅读按默认前驱落到最前
 	old := Normalize(Layout{Order: []string{"b"}}, Default{Order: []string{"continue", "b"}})
 	if !reflect.DeepEqual(old.Order, []string{"continue", "b"}) {
-		t.Errorf("旧配置补上新模块 %v", old.Order)
+		t.Errorf("Old config with new modules added: %v", old.Order)
 	}
 	b, err := json.Marshal(SetStyle(l, def, "a", "ticket"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := `{"order":["a","b"],"size":{"a":"half"},"style":{"a":"ticket"}}`; string(b) != want {
-		t.Errorf("存盘 %s，想要 %s", b, want)
+		t.Errorf("Saved %s, want %s", b, want)
 	}
 	var round Layout
 	if err := json.Unmarshal(b, &round); err != nil || round.Size["a"] != Half || round.Style["a"] != "ticket" {
-		t.Errorf("读回 %+v %v", round, err)
+		t.Errorf("Loaded %+v %v", round, err)
 	}
 }
 
@@ -90,23 +90,23 @@ func TestPlace(t *testing.T) {
 		"G": {0, 3 * row, 816}, "d": {0, 4 * row, 398},
 	}
 	if got := at(cells); !reflect.DeepEqual(got, want) {
-		t.Errorf("816 宽排成 %v，想要 %v", got, want)
+		t.Errorf("Layout at width 816 is %v, want %v", got, want)
 	}
 	if h != 5*row-CardGap {
-		t.Errorf("网格高 %v", h)
+		t.Errorf("Grid height: %v", h)
 	}
 	// 最小窗口 860：内容区 576，半宽 278 < 380，半宽卡片各占一行、按整宽排
 	cells, h = Place([]string{"a", "b"}, of, 576)
 	if got := at(cells); !reflect.DeepEqual(got, map[string][3]float32{"a": {0, 0, 576}, "b": {0, row, 576}}) {
-		t.Errorf("576 宽排成 %v", got)
+		t.Errorf("Layout at width 576: %v", got)
 	}
 	if h != 2*row-CardGap {
-		t.Errorf("网格高 %v", h)
+		t.Errorf("Grid height: %v", h)
 	}
 	if HalfW(1156) != 568 || HalfW(780) != 380 || HalfW(779) != 779 {
-		t.Errorf("半宽 %v %v %v", HalfW(1156), HalfW(780), HalfW(779))
+		t.Errorf("Half width: %v %v %v", HalfW(1156), HalfW(780), HalfW(779))
 	}
 	if _, h := Place(nil, of, 816); h != 0 {
-		t.Errorf("没有卡片时网格高 %v", h)
+		t.Errorf("Grid height with no cards: %v", h)
 	}
 }

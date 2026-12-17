@@ -24,11 +24,11 @@ func homeEditHarness(t *testing.T) *harness {
 
 func (h *harness) enterHomeEdit() {
 	h.t.Helper()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	})
 	h.click(zh.HomeEdit())
-	h.until("编辑首页", func() bool { _, ok := h.tt.AccessNamed(zh.HomeFinishEditing()); return ok })
+	h.until("edit Home", func() bool { _, ok := h.tt.AccessNamed(zh.HomeFinishEditing()); return ok })
 }
 
 // 入口跟在卡片后面，进编辑后的浮条钉在窗口里：从页面末尾进去、滚回顶部都够得着「完成」。
@@ -36,7 +36,7 @@ func TestHomeEditEntryAtBottomBarStaysOnScreen(t *testing.T) {
 	h := homeHarness(t)
 	h.tt.Resize(1280, 640)
 	h.connect()
-	h.until("首页", h.homeLoaded)
+	h.until("Home", h.homeLoaded)
 	scrollTo := func(y float32) {
 		act(func() { h.a.homePage.scroll.ScrollTo(0, y) })()
 		h.settle()
@@ -48,13 +48,13 @@ func TestHomeEditEntryAtBottomBarStaysOnScreen(t *testing.T) {
 		scrollTo(y)
 		r, ok := h.tt.Find(zh.HomeFinishEditing())
 		if !ok || r.Y < 0 || r.Y+r.H > 640 {
-			t.Fatalf("滚到 %v 时完成钮在 %v", y, r)
+			t.Fatalf("At scroll offset %v, the Done button is at %v", y, r)
 		}
 	}
 	h.click(zh.HomeFinishEditing())
 	h.tt.Frame()
 	if h.a.homePage.editing {
-		t.Fatal("点完成还在编辑")
+		t.Fatal("Clicking Done did not exit edit mode")
 	}
 }
 
@@ -64,16 +64,16 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	})
 	if _, ok := h.tt.AccessNamed(zh.HomeRemoveModule(zh.HomeModuleStale())); ok {
-		t.Fatal("没进编辑就有移除按钮")
+		t.Fatal("A Remove button appeared before entering edit mode")
 	}
 	h.a.homePage.week.monthTray = time.Now()
 	h.enterHomeEdit()
 	if h.a.homePage.week.trayOpen() {
-		t.Error("进编辑没收起本月更新的浮层")
+		t.Error("Entering edit mode did not dismiss the monthly Updates overlay")
 	}
 	messages := locales.In("zh-Hans")
 	for _, m := range homeModules {
@@ -88,24 +88,24 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 		}
 		for label, on := range want {
 			if _, ok := h.tt.AccessNamed(label); ok != on {
-				t.Errorf("编辑时 %q 出现 %v，想要 %v", label, ok, on)
+				t.Errorf("While editing, %q visibility was %v, want %v", label, ok, on)
 			}
 		}
 	}
 	if !h.tt.HasText(zh.HomeNoContent()) || !h.tt.HasText(homeEmptyHintText(locales.In("zh-Hans"), "later")) {
-		t.Errorf("编辑时空着的稍后再看没露出来：%q", h.tt.Texts())
+		t.Errorf("The empty Read later module was not shown in edit mode: %q", h.tt.Texts())
 	}
 	h.click(zh.HomeFinishEditing())
 	h.tt.Frame()
 	if h.tt.HasText(zh.HomeNoContent()) {
-		t.Errorf("点完成还在编辑：%q", h.tt.Texts())
+		t.Errorf("Clicking Done did not exit edit mode: %q", h.tt.Texts())
 	}
 
 	h.enterHomeEdit()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.homePage.editing {
-		t.Error("Esc 没退出编辑")
+		t.Error("Esc did not exit edit mode")
 	}
 
 	h.enterHomeEdit()
@@ -114,13 +114,13 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 	act(func() { h.a.section = sectionHome })()
 	h.tt.Frame()
 	if h.a.homePage.editing {
-		t.Error("离开首页再回来还在编辑")
+		t.Error("Edit mode remained active after leaving Home and returning")
 	}
 
 	// 编辑时卡片内容不接指针，按哪里都是拖卡片
 	h.enterHomeEdit()
 	if err := h.tt.Click(zh.HomeContinueAction("", "虚构作品 1", "第 2 话")); err == nil {
-		t.Error("编辑时还能点卡片里的按钮")
+		t.Error("Buttons inside cards could still be clicked in edit mode")
 	}
 }
 
@@ -129,7 +129,7 @@ func (h *harness) cardCenter(title string) (x, y float32) {
 	h.t.Helper()
 	r, ok := h.tt.Find(title)
 	if !ok {
-		h.t.Fatalf("没有卡片 %q", title)
+		h.t.Fatalf("Missing card %q", title)
 	}
 	return r.X + r.W/2, r.Y + r.H/2
 }
@@ -157,26 +157,26 @@ func TestHomeEditDragReorders(t *testing.T) {
 	h.drag(x, y, sx, sy)
 	h.settle()
 	if got := h.homeOrder(); !slices.Equal(got, before) {
-		t.Fatalf("还没松手就改了顺序：%v", got)
+		t.Fatalf("The order changed before releasing the drag: %v", got)
 	}
 	if !h.a.homePage.editing {
-		t.Fatal("拖着拖着退出了编辑")
+		t.Fatal("Edit mode ended during the drag")
 	}
 	// 阅读统计让到右格
 	if nx, ny := h.cardCenter(zh.HomeModuleStats()); ny != sy || nx <= sx {
-		t.Errorf("阅读统计没让位：(%v,%v)，原来 (%v,%v)", nx, ny, sx, sy)
+		t.Errorf("Reading stats did not make room: (%v,%v), originally (%v,%v)", nx, ny, sx, sy)
 	}
 	h.tt.Release(ui.Point{X: sx, Y: sy})
 	h.settle()
 	got := h.homeOrder()
 	if slices.Index(got, "stale") != slices.Index(before, "stats") || slices.Index(got, "stats") != slices.Index(before, "stale") {
-		t.Errorf("松手后 %v，原来 %v", got, before)
+		t.Errorf("Order after release: %v, originally %v", got, before)
 	}
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); !slices.Equal(b.Home.Visible(), got) {
-		t.Errorf("拖动换位没存进文件：%+v", b.Home)
+		t.Errorf("Drag reorder was not saved to disk: %+v", b.Home)
 	}
 	if nx, ny := h.cardCenter(zh.HomeModuleStale()); nx != sx || ny != sy {
-		t.Errorf("好久没看没落进阅读统计原来的格子：(%v,%v)", nx, ny)
+		t.Errorf("Haven't read in a while did not land in the original Reading stats cell: (%v,%v)", nx, ny)
 	}
 
 	// 没移动超过 5px 就是点了一下，不换位
@@ -186,7 +186,7 @@ func TestHomeEditDragReorders(t *testing.T) {
 	h.tt.Release(ui.Point{X: x + 3, Y: y + 3})
 	h.settle()
 	if !slices.Equal(h.homeOrder(), got) {
-		t.Errorf("轻按了一下就换位：%v", h.homeOrder())
+		t.Errorf("A brief press reordered the cards: %v", h.homeOrder())
 	}
 }
 
@@ -198,14 +198,14 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	h.connect()
 	// 本周更新和阅读统计各自异步加载，没到之前不编辑时不占位：要等两者都排上，
 	// 否则下面量到的静止位置是空的，或阅读统计随后被本周更新挤到别处
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.weekLoaded() && h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) &&
 			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
 	h.settle()
 	still, ok := h.tt.Find(zh.HomeModuleStats())
 	if !ok {
-		t.Fatalf("没有阅读统计卡片；界面文字 %q", h.tt.Texts())
+		t.Fatalf("No Reading stats card; visible text: %q", h.tt.Texts())
 	}
 	h.enterHomeEdit()
 	h.settle()
@@ -217,10 +217,10 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	a2, _ := h.tt.Find(zh.HomeModuleStats())
 	b2, _ := h.tt.Find(zh.HomeModuleStale())
 	if a1.X == a2.X || (a2.X-a1.X)*(b2.X-b1.X) >= 0 {
-		t.Errorf("没抖或相邻同相：阅读统计 %v→%v，好久没看 %v→%v", a1.X, a2.X, b1.X, b2.X)
+		t.Errorf("Cards did not jiggle or adjacent cards moved in phase: Reading stats %v to %v, Haven't read in a while %v to %v", a1.X, a2.X, b1.X, b2.X)
 	}
 	if d := a1.X - still.X; d > homeJiggle+0.01 || d < -homeJiggle-0.01 {
-		t.Errorf("抖得太远：偏了 %v", d)
+		t.Errorf("Jiggle displacement was too large: %v", d)
 	}
 
 	sx, sy := h.cardCenter(zh.HomeModuleStats())
@@ -229,10 +229,10 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	h.tt.Release(ui.Point{X: sx, Y: sy})
 	h.settle()
 	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
-		t.Errorf("开着动画拖动换位后 %v", got)
+		t.Errorf("Unexpected order after dragging with animations enabled: %v", got)
 	}
 	if nx, ny := h.cardCenter(zh.HomeModuleStale()); abs(nx-sx) > 1 || abs(ny-sy) > 1 {
-		t.Errorf("没落进格子：(%v,%v)，想要 (%v,%v)", nx, ny, sx, sy)
+		t.Errorf("The card did not land in its cell: got (%v,%v), want (%v,%v)", nx, ny, sx, sy)
 	}
 
 	h.click(zh.HomeFinishEditing())
@@ -240,7 +240,7 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	c1, _ := h.tt.Find(zh.HomeModuleStats())
 	h.tt.Advance(homeBeat)
 	if c2, _ := h.tt.Find(zh.HomeModuleStats()); c1 != c2 {
-		t.Errorf("退出编辑后还在抖：%+v → %+v", c1, c2)
+		t.Errorf("Cards kept jiggling after leaving edit mode: %+v to %+v", c1, c2)
 	}
 }
 
@@ -257,20 +257,20 @@ func TestHomeEditDragEscPutsBack(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if !h.a.homePage.editing {
-		t.Fatal("拖动中按 Esc 退出了编辑")
+		t.Fatal("Pressing Esc during a drag exited edit mode")
 	}
 	h.tt.Release(ui.Point{X: x, Y: y + 800})
 	h.settle()
 	if got := h.homeOrder(); !slices.Equal(got, before) {
-		t.Errorf("Esc 后松手还是换了位：%v", got)
+		t.Errorf("Releasing after Esc still reordered the cards: %v", got)
 	}
 	if nx, ny := h.cardCenter(zh.HomeModuleStale()); nx != x || ny != y {
-		t.Errorf("Esc 后没回原位：(%v,%v)，原来 (%v,%v)", nx, ny, x, y)
+		t.Errorf("Esc did not restore the original position: got (%v,%v), originally (%v,%v)", nx, ny, x, y)
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.homePage.editing {
-		t.Error("放回后再按 Esc 没退出编辑")
+		t.Error("Pressing Esc again after restoring the card did not exit edit mode")
 	}
 }
 
@@ -278,7 +278,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	})
 	before := h.homeOrder()
@@ -295,7 +295,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	h.tt.Release(ui.Point{X: x, Y: y + 40})
 	h.settle()
 	if h.a.homePage.editing || !slices.Equal(h.homeOrder(), before) {
-		t.Fatalf("没按够长按就拎起了：编辑 %v，顺序 %v", h.a.homePage.editing, h.homeOrder())
+		t.Fatalf("The card lifted before the long-press threshold: editing %v, order %v", h.a.homePage.editing, h.homeOrder())
 	}
 
 	sx, sy := h.cardCenter(zh.HomeModuleStats())
@@ -305,7 +305,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	h.tt.Advance(homeHoldFor + 50*time.Millisecond)
 	h.tt.Frame()
 	if !h.a.homePage.editing {
-		t.Fatal("长按没进编辑")
+		t.Fatal("A long press did not enter edit mode")
 	}
 	// 拎着的卡片跟手：按下处离卡片中心多远，挪到阅读统计中心时照样
 	tx, ty := sx+(x-cx), sy+(y-cy)
@@ -317,10 +317,10 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	h.tt.Release(ui.Point{X: tx, Y: ty})
 	h.settle()
 	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
-		t.Errorf("长按拎起拖到前面后 %v", got)
+		t.Errorf("Unexpected order after lifting with a long press and dragging to the front: %v", got)
 	}
 	if !h.a.homePage.editing {
-		t.Error("放下后退出了编辑")
+		t.Error("Dropping the card exited edit mode")
 	}
 }
 
@@ -331,7 +331,7 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 	h.enterHomeEdit()
 	r, ok := h.tt.Find(zh.HomeResizeModule(zh.HomeModuleStats(), zh.HomeWidthFull()))
 	if !ok {
-		t.Fatal("没有改宽把手")
+		t.Fatal("No resize handle")
 	}
 	card, _ := h.tt.Find(zh.HomeModuleStats())
 	x, y := r.X+r.W/2, r.Y+r.H/2
@@ -340,30 +340,30 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 	h.drag(x, y, x+100, y)
 	h.tt.Frame()
 	if live, _ := h.tt.Find(zh.HomeModuleStats()); live.W != card.W+100 {
-		t.Errorf("拖把手时宽度没跟手：%v，原来 %v", live.W, card.W)
+		t.Errorf("Width did not follow the resize drag: got %v, originally %v", live.W, card.W)
 	}
 	if stale, _ := h.tt.Find(zh.HomeModuleStale()); stale.Y != card.Y {
-		t.Errorf("还会吸回半宽，旁边的好久没看不该挪走：%+v", stale)
+		t.Errorf("The card should still snap back to half width, and the adjacent Haven't read in a while card should not move: %+v", stale)
 	}
 	h.tt.Release(ui.Point{X: x + 100, Y: y})
 	h.settle()
 	if h.a.homeSpan("stats") != home.Half {
-		t.Errorf("没过中线松手成了 %v", h.a.homeSpan("stats"))
+		t.Errorf("Releasing before crossing the midpoint produced %v", h.a.homeSpan("stats"))
 	}
 
 	// 过了中线：旁边的卡片按整宽让开，松手吸到整宽
 	h.drag(x, y, x+300, y)
 	h.settle()
 	if stale, _ := h.tt.Find(zh.HomeModuleStale()); stale.Y <= card.Y {
-		t.Errorf("要吸到整宽了，好久没看应挪到下一行：%+v", stale)
+		t.Errorf("The card is approaching the full-width snap, so Haven't read in a while should move to the next row: %+v", stale)
 	}
 	h.tt.Release(ui.Point{X: x + 300, Y: y})
 	h.settle()
 	if h.a.homeSpan("stats") != home.Full {
-		t.Fatalf("过了中线松手成了 %v", h.a.homeSpan("stats"))
+		t.Fatalf("Releasing after crossing the midpoint produced %v", h.a.homeSpan("stats"))
 	}
 	if live, _ := h.tt.Find(zh.HomeModuleStats()); live.W != 2*card.W+home.CardGap {
-		t.Errorf("吸到整宽后宽 %v", live.W)
+		t.Errorf("Width after snapping to full width: %v", live.W)
 	}
 }
 
@@ -371,7 +371,7 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 func TestHomeEditShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出首页截图时运行")
+		t.Skip("Only runs when exporting home page screenshots")
 	}
 	h := homeHarness(t)
 	if demo := cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir); demo != "" {
@@ -386,8 +386,8 @@ func TestHomeEditShots(t *testing.T) {
 	}
 	h.tt.Resize(float32(1100), float32(1500))
 	h.connect()
-	h.until("首页", h.homeLoaded)
-	h.until("封面", h.tilesCovered)
+	h.until("Home", h.homeLoaded)
+	h.until("cover", h.tilesCovered)
 	scrollTo := func(y float32) {
 		act(func() { h.a.homePage.scroll.ScrollTo(0, y) })()
 		h.settle()
@@ -398,7 +398,7 @@ func TestHomeEditShots(t *testing.T) {
 	for _, label := range []string{zh.HomeModuleStats(), zh.HomeModuleStale(), zh.HomeResizeModule(zh.HomeModuleStats(), zh.HomeWidthFull())} {
 		r, ok := h.tt.Find(label)
 		if !ok || r.Y < 0 || r.Y+r.H > 1500 {
-			t.Fatalf("目标 %q 不在可视窗口内: ok=%v rect=%v", label, ok, r)
+			t.Fatalf("Target %q is outside the visible window: ok=%v rect=%v", label, ok, r)
 		}
 	}
 	save := func(name string) {
@@ -444,29 +444,29 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	})
 	stale, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	stats, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	if stale.Y != stats.Y || stale.X <= stats.X {
-		t.Fatalf("默认时好久没看应在阅读统计右边：%+v %+v", stale, stats)
+		t.Fatalf("Haven't read in a while should be to the right of Reading stats by default: %+v %+v", stale, stats)
 	}
 	// 不进编辑也能右键挪
 	h.rowMenu(zh.HomeModuleStale(), zh.HomeMoveEarlier())
 	h.tt.Frame()
 	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
-		t.Errorf("右键往前挪后 %v", got)
+		t.Errorf("Unexpected order after using the context menu to move the card earlier: %v", got)
 	}
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); !slices.Equal(b.Home.Visible(), h.homeOrder()) {
-		t.Errorf("挪动没存进文件：%+v", b.Home)
+		t.Errorf("The move was not saved to disk: %+v", b.Home)
 	}
 	// Ctrl + → 挪回去
 	h.click(zh.HomeModuleStale())
 	h.tt.Key(ui.Ctrl, ui.KeyRight)
 	h.tt.Frame()
 	if got := h.homeOrder(); slices.Index(got, "stale") < slices.Index(got, "stats") {
-		t.Errorf("Ctrl+→ 后 %v", got)
+		t.Errorf("Unexpected order after Ctrl+Right: %v", got)
 	}
 	// macOS 上 Ctrl+←→ 是系统切换空间，改认 ⌘
 	setForTest(t, &macUI, true)
@@ -474,7 +474,7 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	h.tt.Key(ui.Super, ui.KeyLeft)
 	h.tt.Frame()
 	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
-		t.Errorf("⌘+← 后 %v", got)
+		t.Errorf("Unexpected order after Command+Left: %v", got)
 	}
 	h.tt.Key(ui.Super, ui.KeyRight)
 	h.tt.Frame()
@@ -485,20 +485,20 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Frame()
 	if h.a.homeSpan("stale") != home.Full {
-		t.Fatal("点把手没改成整宽")
+		t.Fatal("Clicking the resize handle did not switch to full width")
 	}
 	stale, _ = h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	stats, _ = h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	if stale.Y <= stats.Y || stale.X != stats.X {
-		t.Errorf("改成整宽后好久没看应另起一行：%+v %+v", stale, stats)
+		t.Errorf("After resizing to full width, Haven't read in a while should start a new row: %+v %+v", stale, stats)
 	}
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); b.Home.Size["stale"] != home.Full {
-		t.Errorf("宽度没存进文件：%+v", b.Home)
+		t.Errorf("The width was not saved to disk: %+v", b.Home)
 	}
 	h.rowMenu(zh.HomeModuleStale(), zh.HomeMakeHalf())
 	h.tt.Frame()
 	if h.a.homeSpan("stale") != home.Half || h.a.cfg.Home.Size != nil {
-		t.Errorf("改回默认宽度后 %+v", h.a.cfg.Home)
+		t.Errorf("Unexpected state after restoring the default width: %+v", h.a.cfg.Home)
 	}
 }
 
@@ -510,22 +510,22 @@ func TestHomeMoveSkipsEmptyModules(t *testing.T) {
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
 	h.onlyShelves()
 	h.connect()
-	h.until("首页", func() bool {
+	h.until("Home", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleRandom()))
 	})
 	if h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleLater())) {
-		t.Fatal("稍后再看该是空的")
+		t.Fatal("Read later should be empty")
 	}
 	h.rowMenu(zh.HomeModuleRandom(), zh.HomeMoveEarlier())
 	h.tt.Frame()
 	got := h.homeOrder()
 	if slices.Index(got, "random") > slices.Index(got, "stale") {
-		t.Errorf("随机推荐没越过空着的稍后再看挪到好久没看前面：%v", got)
+		t.Errorf("Random picks did not skip the empty Read later module and move ahead of Haven't read in a while: %v", got)
 	}
 	random, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleRandom()))
 	stale, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	if !(random.Y < stale.Y || (random.Y == stale.Y && random.X < stale.X)) {
-		t.Errorf("屏幕上随机推荐 %v 没排到好久没看 %v 前面", random, stale)
+		t.Errorf("In the rendered view, Random picks %v did not move ahead of Haven't read in a while %v", random, stale)
 	}
 }
 
@@ -537,31 +537,31 @@ func TestHomeEditRemovesRestoresAndResets(t *testing.T) {
 	h.click(zh.HomeRemoveModule(zh.HomeModuleStale()))
 	h.tt.Frame()
 	if l := h.a.cfg.Home; !slices.Equal(l.Hidden, []string{"month", "stale"}) {
-		t.Fatalf("移除后存下 %+v", l)
+		t.Fatalf("Unexpected saved state after removal: %+v", l)
 	}
 	if h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) {
-		t.Errorf("移除后还在：%q", h.tt.Texts())
+		t.Errorf("The removed module was still visible: %q", h.tt.Texts())
 	}
 	if _, ok := h.tt.AccessNamed(zh.HomeFinishEditing()); !ok {
-		t.Fatal("移除一个后退出了编辑")
+		t.Fatal("Removing a module exited edit mode")
 	}
 	h.click(zh.HomeAddWidget())
 	h.tt.Frame()
 	h.click(zh.HomeAddWidgetTitle(zh.HomeModuleStale()))
 	h.tt.Frame()
 	if got := h.homeOrder(); got[len(got)-1] != "stale" || slices.Contains(h.a.cfg.Home.Hidden, "stale") {
-		t.Errorf("加回的应接在最后：%v", got)
+		t.Errorf("The restored module should be appended at the end: %v", got)
 	}
 	if !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) {
-		t.Error("加回后没出现")
+		t.Error("The restored module did not appear")
 	}
 	h.click(zh.HomeResetLayout()) // 加回一个后面板还开着
 	h.tt.Frame()
 	if l := h.a.cfg.Home; l.Order != nil || l.Hidden != nil {
-		t.Errorf("恢复默认后存下 %+v", l)
+		t.Errorf("Unexpected saved state after restoring defaults: %+v", l)
 	}
 	if got := h.homeOrder(); !slices.Equal(got, home.Normalize(home.Layout{}, homeDefaults()).Visible()) {
-		t.Errorf("恢复默认后顺序 %v", got)
+		t.Errorf("Unexpected order after restoring defaults: %v", got)
 	}
 }
 
@@ -574,7 +574,7 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 		h.tt.Frame()
 	}
 	if got := h.homeOrder(); len(got) != 0 {
-		t.Fatalf("全移除后还有 %v", got)
+		t.Fatalf("Modules remained after removing all of them: %v", got)
 	}
 	h.click(zh.HomeFinishEditing())
 	h.tt.Frame()
@@ -585,7 +585,7 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 	h.click(zh.HomeAddWidgetTitle(zh.HomeModuleDownloads()))
 	h.tt.Frame()
 	if got := h.homeOrder(); !slices.Equal(got, []string{"downloads"}) {
-		t.Errorf("加回一个后 %v", got)
+		t.Errorf("Unexpected modules after restoring one: %v", got)
 	}
 }
 
@@ -605,12 +605,12 @@ func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Frame()
 	if r, ok := h.tt.Find(zh.HomeResetLayout()); !ok || r.Y+r.H > 480 {
-		t.Fatalf("恢复默认排列在 %v，伸出了 480 高的窗口", r)
+		t.Fatalf("Reset default layout control at %v extends beyond a 480-DIP-high window", r)
 	}
 	h.click(zh.HomeResetLayout())
 	h.tt.Frame()
 	if l := h.a.cfg.Home; l.Order != nil || l.Hidden != nil {
-		t.Errorf("恢复默认后存下 %+v", l)
+		t.Errorf("Unexpected saved state after restoring defaults: %+v", l)
 	}
 }
 
@@ -621,14 +621,14 @@ func TestHomeEditRestoringDownloadsPollsThem(t *testing.T) {
 	h.connect()
 	h.enterHomeEdit()
 	if n := h.fake.Requests("Downloads"); n != 0 {
-		t.Fatalf("藏着还取了 %d 次下载队列", n)
+		t.Fatalf("The download queue was fetched %d times while its module was hidden", n)
 	}
 	h.click(zh.HomeAddWidget())
 	h.tt.Frame()
 	h.click(zh.HomeAddWidgetTitle(zh.HomeModuleDownloads()))
-	h.until("加回的下载", func() bool { return h.tt.HasText(zh.HomeDownloadTasks(6)) })
+	h.until("downloads widget added again", func() bool { return h.tt.HasText(zh.HomeDownloadTasks(6)) })
 	if n := h.fake.Requests("Downloads"); n == 0 {
-		t.Error("加回下载没去取队列")
+		t.Error("Restoring Downloads did not fetch the queue")
 	}
 }
 
@@ -640,19 +640,19 @@ func TestHomeEditRestoringStatsFetchesThem(t *testing.T) {
 	h.connect()
 	h.enterHomeEdit()
 	if n := h.fake.Requests("ReadStats"); n != 0 {
-		t.Fatalf("藏着还取了 %d 次", n)
+		t.Fatalf("Reading stats were fetched %d times while hidden", n)
 	}
 	h.click(zh.HomeAddWidget())
 	h.tt.Frame()
 	h.click(zh.HomeAddWidgetTitle(zh.HomeModuleStats()))
-	h.until("加回的阅读统计", func() bool {
+	h.until("restored Reading stats module", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3))
 	})
 	if n := h.fake.Requests("ReadStats"); n != 1 {
-		t.Errorf("加回来取了 %d 次，想要 1", n)
+		t.Errorf("Reading stats fetches after restoration: got %d, want 1", n)
 	}
 	if got := h.homeOrder(); got[len(got)-1] != "stats" {
-		t.Errorf("加回的阅读统计应排在最后：%v", got)
+		t.Errorf("The restored Reading stats module should be last: %v", got)
 	}
 }
 
@@ -664,7 +664,7 @@ func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
 	h.enterHomeEdit()
 	r, ok := h.tt.Find(zh.HomeResizeModule(zh.HomeModuleStats(), zh.HomeWidthFull()))
 	if !ok {
-		t.Fatal("没有改宽把手")
+		t.Fatal("No resize handle")
 	}
 	card, _ := h.tt.Find(zh.HomeModuleStats())
 	x, y := r.X+r.W/2, r.Y+r.H/2
@@ -672,16 +672,16 @@ func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.settle()
 	if h.a.homePage.editing {
-		t.Fatal("Esc 没退出编辑")
+		t.Fatal("Esc did not exit edit mode")
 	}
 	h.tt.MoveTo(ui.Point{X: x + 300, Y: y})
 	h.settle()
 	h.tt.Release(ui.Point{X: x + 300, Y: y})
 	h.settle()
 	if live, _ := h.tt.Find(zh.HomeModuleStats()); live.W != card.W {
-		t.Errorf("退出编辑后卡片还跟着指针改宽：%v，原来 %v", live.W, card.W)
+		t.Errorf("The card width kept following the pointer after edit mode ended: %v, originally %v", live.W, card.W)
 	}
 	if h.a.homeSpan("stats") != home.Half || h.a.cfg.Home.Size != nil {
-		t.Errorf("退出编辑后还改了宽度：%+v", h.a.cfg.Home)
+		t.Errorf("The width changed after leaving edit mode: %+v", h.a.cfg.Home)
 	}
 }

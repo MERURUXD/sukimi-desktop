@@ -63,7 +63,7 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("等不到%s；screen=%v detail=%v trackSheet=%v texts=%q",
+				t.Fatalf("timed out waiting for %s; screen=%v detail=%v trackSheet=%v texts=%q",
 					what, a.screen, a.detail != nil, a.trackSheet != nil, tt.Texts())
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -71,23 +71,23 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 	}
 
 	a.start()
-	until("进入主界面", func() bool {
+	until("main window opened", func() bool {
 		return a.screen == screenMain && a.libraryLoaded && a.mangaByID(1) != nil
 	})
 
 	act(func() { a.openDetailFrom(a.mangaByID(1), sectionLib) })()
-	until("详情与追踪载入", func() bool {
+	until("details and tracking loaded", func() bool {
 		return a.detail != nil && a.tracking != nil && a.tracking.loaded &&
 			a.mangaTracking(1).loaded && len(a.mangaTracking(1).records) == 1
 	})
 
 	// 侧栏：非 Bangumi 追踪已登录时应出现「也在…」入口
-	until("追踪侧栏", func() bool {
+	until("tracking sidebar", func() bool {
 		return tt.HasText(m.TrackingOn("虚构追踪")) || tt.HasText(m.TrackingAlsoOn("虚构追踪"))
 	})
 
 	act(func() { a.openTrackSheet(trackSheetAll, 1, 0, 0) })()
-	until("全部追踪面板", func() bool {
+	until("all trackers panel", func() bool {
 		return a.trackSheet != nil && a.trackSheet.open &&
 			a.trackSheet.kind == trackSheetAll &&
 			tt.HasText(m.TrackingTitle()) &&
@@ -95,7 +95,7 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 	})
 
 	act(func() { a.openTrackSheet(trackSheetEdit, 1, 1, 1) })()
-	until("编辑记录面板", func() bool {
+	until("edit record panel", func() bool {
 		return a.trackSheet != nil && a.trackSheet.open &&
 			a.trackSheet.kind == trackSheetEdit &&
 			tt.HasText(m.TrackingProgress()) &&

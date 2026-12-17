@@ -21,13 +21,13 @@ func browseSnapHarness(t *testing.T) *harness {
 	h.useSnaps()
 	h.fake.Mangas = 3
 	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavBrowse())
-	h.until("图源和扩展", func() bool {
+	h.until("sources and extensions", func() bool {
 		b := h.a.browse
 		return b != nil && b.srcState.loaded && b.extState.loaded
 	})
-	h.until("快照存好", func() bool { return browseSnapsSaved(h) })
+	h.until("snapshot saved", func() bool { return browseSnapsSaved(h) })
 	return h
 }
 
@@ -40,15 +40,15 @@ func TestBrowseSnapShownUntilFreshArrives(t *testing.T) {
 	releaseExts := h.fake.Hold("Extensions")
 	defer releaseExts()
 	h.a.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavBrowse())
-	h.until("先按快照", func() bool {
+	h.until("initial snapshot shown", func() bool {
 		b := h.a.browse
 		return b != nil && len(b.sources) == sources && len(b.exts) == exts
 	})
 	b := h.a.browse
 	if b.srcState.loaded || b.extState.loaded || !b.extCached || !h.a.extensionLocked() {
-		t.Fatalf("快照不该算取到了最新的：src=%t ext=%t cached=%t", b.srcState.loaded, b.extState.loaded, b.extCached)
+		t.Fatalf("Snapshot data should not count as freshly fetched: src=%t ext=%t cached=%t", b.srcState.loaded, b.extState.loaded, b.extCached)
 	}
 	before := h.fake.Requests("ChangeExtension") + h.fake.Requests("UpgradeExtensions")
 	for _, e := range b.exts {
@@ -58,11 +58,11 @@ func TestBrowseSnapShownUntilFreshArrives(t *testing.T) {
 	}
 	h.a.upgradeExtensions()
 	if got := h.fake.Requests("ChangeExtension") + h.fake.Requests("UpgradeExtensions"); got != before {
-		t.Fatal("按快照里的扩展列表改了扩展")
+		t.Fatal("An extension was modified using the snapshot list")
 	}
 	releaseSources()
 	releaseExts()
-	h.until("换成最新的", func() bool { return b.srcState.loaded && b.extState.loaded && !b.extCached && !h.a.extensionLocked() })
+	h.until("latest version shown", func() bool { return b.srcState.loaded && b.extState.loaded && !b.extCached && !h.a.extensionLocked() })
 }
 
 // 最新的扩展列表取失败：留着快照里的列表和出错提示，装、卸、更新仍点不了，重试取到了才放开。
@@ -70,15 +70,15 @@ func TestBrowseSnapLockedWhenRefreshFails(t *testing.T) {
 	h := browseSnapHarness(t)
 	h.fake.SetFailOperation("Extensions", true)
 	h.a.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavBrowse())
-	h.until("取失败且列着快照", func() bool {
+	h.until("refresh failure with the snapshot still visible", func() bool {
 		b := h.a.browse
 		return b != nil && b.extState.err != nil && !b.extState.loading && len(b.exts) > 0 && b.srcState.loaded
 	})
 	b := h.a.browse
 	if !h.a.extensionLocked() {
-		t.Fatal("扩展列表还是快照里的，却能装、卸、更新")
+		t.Fatal("Install, uninstall, and update were available while showing a snapshot of the extension list")
 	}
 	before := h.fake.Requests("ChangeExtension")
 	for _, e := range b.exts {
@@ -88,18 +88,18 @@ func TestBrowseSnapLockedWhenRefreshFails(t *testing.T) {
 		}
 	}
 	if h.fake.Requests("ChangeExtension") != before {
-		t.Fatal("按快照里的扩展列表改了扩展")
+		t.Fatal("An extension was modified using the snapshot list")
 	}
 	h.fake.SetFailOperation("Extensions", false)
 	h.a.loadExtensions()
-	h.until("重试取到", func() bool { return b.extState.loaded && !h.a.extensionLocked() })
+	h.until("result after retry", func() bool { return b.extState.loaded && !h.a.extensionLocked() })
 }
 
 func TestBrowseSnapsDroppedOnSignOut(t *testing.T) {
 	h := browseSnapHarness(t)
 	h.a.signOut()
 	if browseSnapsSaved(h) {
-		t.Fatal("退出登录后图源、扩展快照还在")
+		t.Fatal("Source and extension snapshots remained after sign-out")
 	}
 }
 
@@ -109,7 +109,7 @@ func TestBrowseSnapNeverReplacesFresh(t *testing.T) {
 	b.applySourcesSnap([]backend.Source{})
 	b.applyExtensionsSnap([]backend.Extension{})
 	if len(b.sources) != 1 || len(b.exts) != 1 || b.extCached {
-		t.Fatal("快照盖了最新的图源或扩展列表")
+		t.Fatal("A snapshot replaced the freshly loaded source or extension list")
 	}
 }
 
@@ -118,6 +118,6 @@ func TestIconsCachedOnDisk(t *testing.T) {
 	a := &app{}
 	m := a.iconRef("/api/v1/extension/icon/tachiyomi-zh.example-v1.4.2.apk")
 	if src := m.coverSrc(); !src.disk || src.stamp != src.path {
-		t.Fatalf("图标不落盘：%+v", src)
+		t.Fatalf("The icon was not cached on disk: %+v", src)
 	}
 }

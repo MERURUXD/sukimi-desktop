@@ -13,7 +13,7 @@ import (
 func (u *unifiedHarness) openSources() {
 	u.t.Helper()
 	act(func() { u.a.openWorkSources(u.a.detail) })()
-	u.until("作品来源浮层", func() bool { return u.a.detail.work.open && !u.a.detail.work.loading })
+	u.until("Work Sources overlay", func() bool { return u.a.detail.work.open && !u.a.detail.work.loading })
 	u.settle()
 }
 
@@ -28,13 +28,13 @@ func TestWorkSourcesCoverageAndProgress(t *testing.T) {
 	u.openSources()
 	behind := joinNonEmpty(" · ", zh.WorkSourceReadTo(zh.DetailChapterNumbered("3")), zh.WorkSourceLacks(20))
 	if !u.tt.HasExactText(behind) {
-		t.Fatalf("A 这一行应写 %q：%q", behind, u.tt.Texts())
+		t.Fatalf("Row A should say %q: %q", behind, u.tt.Texts())
 	}
 	if !u.tt.HasExactText(zh.WorkSourceNotStarted()) {
-		t.Fatalf("章节齐全、没读过的 B 这一行只写「%s」：%q", zh.WorkSourceNotStarted(), u.tt.Texts())
+		t.Fatalf("Row B with all chapters and no progress should say only %s: %q", zh.WorkSourceNotStarted(), u.tt.Texts())
 	}
 	if got := u.fetches.Load(); got != fetched {
-		t.Errorf("打开来源浮层多取了 %d 次成员章节", got-fetched)
+		t.Errorf("Opening the sources overlay fetched member chapters %d extra times", got-fetched)
 	}
 }
 
@@ -46,21 +46,21 @@ func TestWorkSourcesSilentWhileMembersMissing(t *testing.T) {
 		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
 		unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: numbered("第%d话", 1, 12)},
 	), 2)
-	u.until("部分载入", func() bool { return u.tt.HasText(zh.DetailSourcesLoaded(2, 3)) })
+	u.until("partial load", func() bool { return u.tt.HasText(zh.DetailSourcesLoaded(2, 3)) })
 	u.openSources()
 	readTo4 := zh.WorkSourceReadTo(zh.DetailChapterNumbered("4"))
 	if got := u.a.workSourceMeta(u.a.detail, u.ids[0], zh); got != readTo4 {
-		t.Errorf("部分载入时 A 这一行 %q，应只写读到哪一话", got)
+		t.Errorf("With partial data, row A shows %q; it should show only the last chapter read", got)
 	}
 	if got := u.a.workSourceMeta(u.a.detail, u.ids[2], zh); got != "" {
-		t.Errorf("没载入章节的来源这一行 %q，应什么都不写", got)
+		t.Errorf("A source without loaded chapters shows %q; it should show no status", got)
 	}
 	if !u.tt.HasExactText(readTo4) {
-		t.Fatalf("A 这一行应写 %q：%q", readTo4, u.tt.Texts())
+		t.Fatalf("Row A should say %q: %q", readTo4, u.tt.Texts())
 	}
 	u.unblock()
 	act(func() { u.a.reloadMembers(u.a.detail) })()
-	u.until("补齐后说得出缺几话", func() bool {
+	u.until("Missing-chapter count visible after all members load", func() bool {
 		return u.a.workSourceMeta(u.a.detail, u.ids[0], zh) == joinNonEmpty(" · ", readTo4, zh.WorkSourceLacks(20)) &&
 			u.a.workSourceMeta(u.a.detail, u.ids[2], zh) == joinNonEmpty(" · ", zh.WorkSourceNotStarted(), zh.WorkSourceLacks(18))
 	})
@@ -75,12 +75,12 @@ func TestWorkSourcesSilentOnConflict(t *testing.T) {
 		unifiedSource{source: "灯塔文库", title: "潮汐 连载", chapters: parts},
 	))
 	if !slices.ContainsFunc(u.view().all[0], func(l chapterLine) bool { return l.conflict != 0 }) {
-		t.Fatal("第 5 话应进冲突区")
+		t.Fatal("Chapter 5 should be listed under conflicts")
 	}
 	u.openSources()
 	for _, id := range u.ids {
 		if got := u.a.workSourceMeta(u.a.detail, id, zh); got != zh.WorkSourceNotStarted() {
-			t.Errorf("来源 %d 这一行 %q，有拿不准的话时不该说缺几话", id, got)
+			t.Errorf("Source %d shows %q; missing-chapter counts should be omitted when matches are uncertain", id, got)
 		}
 	}
 }
@@ -93,10 +93,10 @@ func TestWorkSourcesSingleSourceProgressOnly(t *testing.T) {
 	u.openSources()
 	want := zh.WorkSourceReadTo(zh.DetailChapterNumbered("2"))
 	if got := u.a.workSourceMeta(u.a.detail, u.a.detail.m.id, zh); got != want {
-		t.Errorf("单来源这一行 %q，应为 %q", got, want)
+		t.Errorf("Single-source row = %q, want %q", got, want)
 	}
 	if !u.tt.HasExactText(want) || !u.tt.HasText(zh.WorkSearchOtherSources()) {
-		t.Fatalf("单来源的来源浮层：%q", u.tt.Texts())
+		t.Fatalf("Unexpected single-source overlay: %q", u.tt.Texts())
 	}
 }
 
@@ -126,7 +126,7 @@ func TestWorkSourceTitleTooltipOnlyWhenTruncated(t *testing.T) {
 			}
 		}
 		if n != tc.want {
-			t.Errorf("宽度 %v：书名和提示共出现 %d 次，应是 %d；文字 %q", tc.w, n, tc.want, tt.Texts())
+			t.Errorf("At width %v, title and tooltip appear %d times, want %d; UI text: %q", tc.w, n, tc.want, tt.Texts())
 		}
 	}
 }
@@ -143,15 +143,15 @@ func TestBrowseCardLinkedToLibraryWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	act(func() { u.a.loadLibrary() })()
-	u.until("分组投影里带上没收藏的成员", func() bool {
+	u.until("Non-library member included in the work projection", func() bool {
 		card := u.a.shelfWorks[member]
 		return card != nil && card.work.multi() && u.a.mangaByID(member) == nil
 	})
 	if got := u.a.cardMarkOf(u.a.mangaRef(member, "潮汐 重制", ""), false); got != (cardMark{work: "潮汐"}) {
-		t.Fatalf("没收藏的成员 %+v，应标出所属作品", got)
+		t.Fatalf("Non-library member %+v should identify its linked work", got)
 	}
 	if got := u.a.cardMarkOf(u.a.mangaRef(u.ids[0], "潮汐", ""), false); got != (cardMark{inLib: true}) {
-		t.Fatalf("已收藏的成员 %+v", got)
+		t.Fatalf("Unexpected state for an in-library member: %+v", got)
 	}
 
 	u.click(zh.NavBrowse())
@@ -162,12 +162,12 @@ func TestBrowseCardLinkedToLibraryWork(t *testing.T) {
 	act(func() {
 		u.a.openBrowse().open = &sourcePage{src: source{id: "5101", name: "纸上书店"}, page: 1, items: items, inLib: map[int]bool{}}
 	})()
-	u.until("图源页的两张卡", func() bool { return u.tt.HasText("潮汐 重制") && u.tt.HasText(zh.BrowseInLibrary()) })
+	u.until("Both title cards on the source page", func() bool { return u.tt.HasText("潮汐 重制") && u.tt.HasText(zh.BrowseInLibrary()) })
 	if !u.tt.HasText(zh.WorkLinked()) {
-		t.Fatalf("没收藏的成员那张卡应标「%s」：%q", zh.WorkLinked(), u.tt.Texts())
+		t.Fatalf("The non-library member's card should show %s: %q", zh.WorkLinked(), u.tt.Texts())
 	}
 	if _, ok := u.tt.Find(zh.BrowseCardLinkedLabel("潮汐 重制", "潮汐")); !ok {
-		t.Fatalf("读屏标签应说出所属作品：%q", u.tt.Texts())
+		t.Fatalf("The screen reader label should identify the linked work: %q", u.tt.Texts())
 	}
 }
 
@@ -175,7 +175,7 @@ func TestBrowseCardLinkedToLibraryWork(t *testing.T) {
 func TestBrowseCardMarksUnchangedWithoutWorks(t *testing.T) {
 	h := browseHarness(t)
 	if len(h.a.shelfWorks) != 0 {
-		t.Fatalf("不支持分组的服务端不该有分组投影：%d", len(h.a.shelfWorks))
+		t.Fatalf("A server without work grouping should not produce a work projection: %d", len(h.a.shelfWorks))
 	}
 	in := h.a.mangas[0]
 	out := h.a.strayFrom(h.a.mangaRef(90001, "潮汐 重制", ""), "1")
@@ -183,8 +183,8 @@ func TestBrowseCardMarksUnchangedWithoutWorks(t *testing.T) {
 		h.a.openBrowse().open = &sourcePage{src: source{id: "1", name: "青空漫画"}, page: 1,
 			items: []*manga{in, out}, inLib: map[int]bool{in.id: true}}
 	})()
-	h.until("图源页的两张卡", func() bool { return h.tt.HasText(out.title) && h.tt.HasText(zh.BrowseInLibrary()) })
+	h.until("Both title cards on the source page", func() bool { return h.tt.HasText(out.title) && h.tt.HasText(zh.BrowseInLibrary()) })
 	if h.tt.HasText(zh.WorkLinked()) {
-		t.Fatalf("没有作品分组时不该出现「%s」：%q", zh.WorkLinked(), h.tt.Texts())
+		t.Fatalf("%s should not appear without work grouping: %q", zh.WorkLinked(), h.tt.Texts())
 	}
 }

@@ -17,10 +17,10 @@ import (
 func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 	fake := apitest.New("NONE")
 	if err := useDemoData(fake, t.TempDir()); err == nil {
-		t.Fatal("空目录也读成功了")
+		t.Fatal("Loading an empty directory unexpectedly succeeded")
 	}
 	if fake.CoverImage != nil || fake.PageImage != nil || fake.Describe != nil || fake.Mangas != 3 {
-		t.Fatal("读失败后假服务端被改了")
+		t.Fatal("Failed load changed the fake server")
 	}
 }
 
@@ -28,7 +28,7 @@ func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 func TestDemoDataInRepoComplete(t *testing.T) {
 	dir := repoPath(demoDataDir)
 	if _, err := os.Stat(dir); err != nil {
-		t.Skip("项目里没有演示素材")
+		t.Skip("Demo assets are not present in the repository")
 	}
 	if err := useDemoData(apitest.New("NONE"), dir); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestDemoDataServesAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fake.Mangas != 45 {
-		t.Fatalf("书库 %d 部，应是在库的 45 部", fake.Mangas)
+		t.Fatalf("Library contains %d titles, want the 45 in-library titles", fake.Mangas)
 	}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
@@ -65,14 +65,14 @@ func TestDemoDataServesAssets(t *testing.T) {
 	}
 	// 书库第 14 部跳过了不在库的 14 号，是 15 号
 	if got := get("/api/v1/manga/14/thumbnail"); got != "cover-15" {
-		t.Fatalf("书库第 14 部封面 %q", got)
+		t.Fatalf("Cover for title 14 in the library: %q", got)
 	}
 	// 图源 1 的第 3 部：下标 (1×11 + 2) % 48 = 13，是不在库的 14 号
 	if got := get("/api/v1/manga/603/thumbnail"); got != "cover-14" {
-		t.Fatalf("图源作品封面 %q", got)
+		t.Fatalf("Cover for a title from a source: %q", got)
 	}
 	if a, b := get("/api/v1/manga/0/chapter/1001/page/0"), get("/api/v1/manga/0/chapter/1002/page/0"); !strings.HasPrefix(a, "page-") || a == b {
-		t.Fatalf("内页 %q %q：应是素材，相邻两话起点错开", a, b)
+		t.Fatalf("Interior pages %q and %q: expected demo assets with staggered starting pages for adjacent chapters", a, b)
 	}
 	res, err := http.Post(srv.URL, "application/json", strings.NewReader(`{"operationName":"MangaDetail","variables":{"id":14}}`))
 	if err != nil {
@@ -83,7 +83,7 @@ func TestDemoDataServesAssets(t *testing.T) {
 	body.ReadFrom(res.Body)
 	for _, want := range []string{"JSON的奇妙冒险", "Token 屋", "少一个逗号都不行", `"悬疑"`} {
 		if !strings.Contains(body.String(), want) {
-			t.Fatalf("详情里没有 %q：%s", want, body.String()[:200])
+			t.Fatalf("Details did not contain %q: %s", want, body.String()[:200])
 		}
 	}
 }
@@ -91,18 +91,18 @@ func TestDemoDataServesAssets(t *testing.T) {
 // 用真素材截书库和详情页，自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DemoVisual
 func TestDemoVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
+		t.Skip("run only when exporting UI screenshots")
 	}
 	h := newHarness(t, "NONE", nil, "")
 	if err := useDemoData(h.fake, repoPath(demoDataDir)); err != nil {
-		t.Skip("没有演示素材：", err)
+		t.Skip("Demo assets are unavailable:", err)
 	}
 	h.fake.Chapters = 8
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("白饭喵喵") })
-	h.until("封面", func() bool { return h.a.visible[0].image != nil && h.a.visible[7].image != nil })
+	h.until("library", func() bool { return h.tt.HasText("白饭喵喵") })
+	h.until("cover", func() bool { return h.a.visible[0].image != nil && h.a.visible[7].image != nil })
 	saveShot(t, h, "demo-library.png")
 	h.click("葬送的上下文")
-	h.until("详情", func() bool { return h.tt.HasText("勇者小队的冒险早已结束") && h.a.detail.m.image != nil })
+	h.until("manga details", func() bool { return h.tt.HasText("勇者小队的冒险早已结束") && h.a.detail.m.image != nil })
 	saveShot(t, h, "demo-detail.png")
 }

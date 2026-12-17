@@ -28,15 +28,15 @@ func TestLibraryWorksJudgesMultiSourceWorkAsWhole(t *testing.T) {
 
 	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != single {
-		t.Errorf("还没开始读 = %v，应只有单来源的作品 4", mangaIDs(notStarted))
+		t.Errorf("Not Started = %v, want only single-source work 4", mangaIDs(notStarted))
 	}
 	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
-		t.Errorf("好久没看 = %v，作品刚在来源 3 读过", mangaIDs(staleWorks))
+		t.Errorf("Not Read in a While = %v; the work was just read on source 3", mangaIDs(staleWorks))
 	}
 	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
 	if len(all) != 2 || all[0] != readRecently || all[1] != single {
-		t.Errorf("作品 = %v，多来源作品应只出一次，并以最近读的来源 3 为代表", mangaIDs(all))
+		t.Errorf("Works = %v; the multi-source work should appear once, represented by the last-read source 3", mangaIDs(all))
 	}
 }
 
@@ -54,7 +54,7 @@ func TestLibraryWorksNotStartedSkipsEmptySource(t *testing.T) {
 
 	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 1 || notStarted[0] != withChapters {
-		t.Errorf("还没开始读 = %v，应以有未读章节的来源 2 代表整部作品", mangaIDs(notStarted))
+		t.Errorf("Not Started = %v, want source 2 to represent the work because it has unread chapters", mangaIDs(notStarted))
 	}
 }
 
@@ -75,7 +75,7 @@ func TestLibraryWorksStaleCountsUnreadAcrossSources(t *testing.T) {
 	var judged home.Work
 	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { judged = w; return home.Stale(w, now) })
 	if len(staleWorks) != 1 || staleWorks[0] != finished || judged.LastReadAt != finished.read {
-		t.Errorf("好久没看 = %v（按 %+v 判断），应以最近读的来源 2 代表、按整部的未读算入", mangaIDs(staleWorks), judged)
+		t.Errorf("Not Read in a While = %v (calculated from %+v), want source 2 to represent the work and unread chapters across the whole work to qualify it", mangaIDs(staleWorks), judged)
 	}
 }
 
@@ -100,11 +100,11 @@ func TestLibraryWorksGroupByShelfWithoutWorkMarks(t *testing.T) {
 
 	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 0 {
-		t.Errorf("还没开始读 = %v，作品已在来源 1 开始读", mangaIDs(notStarted))
+		t.Errorf("Not Started = %v; the work was started on source 1", mangaIDs(notStarted))
 	}
 	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
 	if len(all) != 1 || all[0] != started {
-		t.Errorf("作品 = %v，按书库作品卡应只出一次", mangaIDs(all))
+		t.Errorf("Works = %v, want one entry for the library work card", mangaIDs(all))
 	}
 }
 
@@ -122,11 +122,11 @@ func TestLibraryWorksShelvedSourceKeepsStarted(t *testing.T) {
 
 	notStarted := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	if len(notStarted) != 0 {
-		t.Errorf("还没开始读 = %v，作品在搁置的来源 1 上读过", mangaIDs(notStarted))
+		t.Errorf("Not Started = %v; the work was read on shelved source 1", mangaIDs(notStarted))
 	}
 	all := a.libraryWorks(false, func(*manga, home.Work) bool { return true })
 	if len(all) != 1 || all[0] != unread {
-		t.Errorf("作品 = %v，搁置的来源不该入选", mangaIDs(all))
+		t.Errorf("Works = %v; the shelved source should not be selected", mangaIDs(all))
 	}
 }
 
@@ -145,7 +145,7 @@ func TestLibraryWorksShelvedRecentReadNotStale(t *testing.T) {
 
 	staleWorks := a.libraryWorks(false, func(_ *manga, w home.Work) bool { return home.Stale(w, now) })
 	if len(staleWorks) != 0 {
-		t.Errorf("好久没看 = %v，作品刚在搁置的来源 1 上读过", mangaIDs(staleWorks))
+		t.Errorf("Not Read in a While = %v; the work was just read on shelved source 1", mangaIDs(staleWorks))
 	}
 }
 
@@ -165,6 +165,6 @@ func TestStaleTilesUseShelvedReadTime(t *testing.T) {
 	msgs := a.messages()
 	want := msgs.HomeNotOpenedFor(homeElapsed(msgs, age))
 	if len(tiles) != 1 || tiles[0].m != target || tiles[0].sub != want {
-		t.Fatalf("好久没看首项 = %+v，应打开来源 2 并显示 %q", tiles, want)
+		t.Fatalf("First entry in Not Read in a While = %+v, want it to open source 2 and show %q", tiles, want)
 	}
 }

@@ -30,7 +30,7 @@ func TestRecordReadingMergesCheckpoints(t *testing.T) {
 	}
 	detail, err := se.MangaDetail(ctx, byTitle(t, lib, "星海").ID, false)
 	if err != nil || len(detail.Chapters) == 0 {
-		t.Fatalf("详情 %+v，%v", detail, err)
+		t.Fatalf("Unexpected details: %+v, %v", detail, err)
 	}
 	ch := detail.Chapters[0].ID
 	start := time.Now().Add(-10 * time.Minute).Truncate(time.Millisecond)
@@ -48,27 +48,27 @@ func TestRecordReadingMergesCheckpoints(t *testing.T) {
 
 	page, err := srv.Admin().ReadingSessions(ctx, client.ReadingQuery{ChapterID: int64(ch)})
 	if err != nil || len(page.Entries) != 1 {
-		t.Fatalf("记录 %+v，%v", page, err)
+		t.Fatalf("Unexpected reading record: %+v, %v", page, err)
 	}
 	got := page.Entries[0]
 	if got.SessionID != "visit-1" || got.DurationMs != 300_000 || got.PageCount == nil || *got.PageCount != 6 ||
 		got.Pages == nil || !slices.Equal(*got.Pages, []api.PageRange{{Start: 0, End: 6}}) ||
 		got.CompletedAt == nil || !got.CompletedAt.Equal(done.Completed) || got.EndedAt == nil || !got.EndedAt.Equal(done.Ended) {
-		t.Fatalf("合并后的记录 %+v", got)
+		t.Fatalf("Unexpected merged record: %+v", got)
 	}
 	st, err := srv.Admin().Stats(ctx, client.StatsQuery{})
 	if err != nil || st.DurationMs != 300_000 || st.Reading.PagesRead != 6 || st.Reading.Completions != 1 {
-		t.Fatalf("统计 时长 %d 页 %d 读完 %d，%v", st.DurationMs, st.Reading.PagesRead, st.Reading.Completions, err)
+		t.Fatalf("Unexpected stats: duration %d, pages %d, completions %d, %v", st.DurationMs, st.Reading.PagesRead, st.Reading.Completions, err)
 	}
 
 	// 同一次换了页数，服务端不收：报 ErrRejected，调用方丢掉这条不再重发
 	changed := done
 	changed.PageCount = 7
 	if err := se.RecordReading(ctx, changed); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("页数变了：%v", err)
+		t.Fatalf("Page count changed: %v", err)
 	}
 	if err := se.RecordReading(ctx, backend.ReadingSession{Chapter: ch, Started: start}); !errors.Is(err, backend.ErrRejected) {
-		t.Fatalf("没有编号：%v", err)
+		t.Fatalf("Missing number: %v", err)
 	}
 }
 
@@ -85,7 +85,7 @@ func TestRecordReadingRequiresLevelFive(t *testing.T) {
 	}))
 	err := se.RecordReading(t.Context(), backend.ReadingSession{ID: "v", Chapter: 1, Started: time.Now()})
 	if !errors.Is(err, backend.ErrNotSupported) || unexpected.Load() != 0 {
-		t.Fatalf("级别 4：%v，意外请求 %d 次", err, unexpected.Load())
+		t.Fatalf("API level 4: %v, %d unexpected requests", err, unexpected.Load())
 	}
 }
 
@@ -102,7 +102,7 @@ func TestReadingLogPages(t *testing.T) {
 	star := byTitle(t, lib, "星海")
 	detail, err := se.MangaDetail(ctx, star.ID, false)
 	if err != nil || len(detail.Chapters) < 2 {
-		t.Fatalf("详情 %+v，%v", detail, err)
+		t.Fatalf("Unexpected details: %+v, %v", detail, err)
 	}
 	start := time.Now().Add(-2 * time.Hour).Truncate(time.Millisecond)
 	for i, r := range []backend.ReadingSession{
@@ -110,25 +110,25 @@ func TestReadingLogPages(t *testing.T) {
 		{ID: "b", Chapter: detail.Chapters[1].ID, Started: start.Add(time.Hour), Active: 2 * time.Minute},
 	} {
 		if err := se.RecordReading(ctx, r); err != nil {
-			t.Fatalf("第 %d 次：%v", i, err)
+			t.Fatalf("Attempt %d: %v", i, err)
 		}
 	}
 	first, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Limit: 1})
 	if err != nil || len(first.Items) != 1 || first.Next == "" {
-		t.Fatalf("第一页 %+v，%v", first, err)
+		t.Fatalf("Unexpected first page: %+v, %v", first, err)
 	}
 	if b := first.Items[0]; b.Manga != star.ID || b.Chapter != detail.Chapters[1].ID || b.Active != 2*time.Minute || !b.Completed.IsZero() {
-		t.Fatalf("最新的一次 %+v", b)
+		t.Fatalf("Unexpected latest entry: %+v", b)
 	}
 	second, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Limit: 1, Cursor: first.Next})
 	if err != nil || len(second.Items) != 1 {
-		t.Fatalf("第二页 %+v，%v", second, err)
+		t.Fatalf("Unexpected second page: %+v, %v", second, err)
 	}
 	if a := second.Items[0]; !a.Started.Equal(start) || !a.Completed.Equal(start.Add(4*time.Minute)) {
-		t.Fatalf("早的一次 %+v", a)
+		t.Fatalf("Unexpected earlier entry: %+v", a)
 	}
 	only, err := se.ReadingLog(ctx, backend.ReadingLogQuery{Since: start.Add(30 * time.Minute)})
 	if err != nil || len(only.Items) != 1 || only.Next != "" || only.Items[0].Chapter != detail.Chapters[1].ID {
-		t.Fatalf("限定时间 %+v，%v", only, err)
+		t.Fatalf("Unexpected time-bounded result: %+v, %v", only, err)
 	}
 }

@@ -15,7 +15,7 @@ import (
 func TestWorkSourcesShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_WORK_SHOTS")
 	if dir == "" {
-		t.Skip("只在导出作品来源截图时运行")
+		t.Skip("Runs only when exporting work-source screenshots")
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestWorkSourcesShots(t *testing.T) {
 		unifiedSource{source: "MangaHarbor", title: "Between Tides", chapters: numbered("Chapter %d", 1, 12)},
 	), 2)
 	p.tt.Resize(1280, 820)
-	p.until("部分载入", func() bool { return p.tt.HasText(zh.DetailSourcesLoaded(2, 3)) })
+	p.until("partial load", func() bool { return p.tt.HasText(zh.DetailSourcesLoaded(2, 3)) })
 	p.openSources()
 	save(p.tt, "work-sources-partial")
 
@@ -81,7 +81,7 @@ func TestWorkSourcesShots(t *testing.T) {
 		for range 40 {
 			r, ok := tt.Find(title)
 			if !ok {
-				t.Fatalf("Lab 里找不到样例 %q", title)
+				t.Fatalf("Missing Lab sample %q", title)
 			}
 			if r.Y <= 130 {
 				break

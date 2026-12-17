@@ -17,13 +17,13 @@ func TestAuthOpensWithoutFocus(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Frame()
 	if p := h.a.authBook.pose; p != bookIdle {
-		t.Fatalf("开屏书页姿态 %v，应为合拢", p)
+		t.Fatalf("Initial book pose = %v, want closed", p)
 	}
 	h.tt.Key(0, ui.KeyTab)
-	h.until("Tab 到地址栏后书页展开", func() bool { return h.a.authBook.pose == bookFocus })
+	h.until("book opens after tabbing to the address field", func() bool { return h.a.authBook.pose == bookFocus })
 	typeKeys(h.tt, "abc")
 	if h.a.server != "abc" {
-		t.Fatalf("Tab 后输入落到 %q，应在地址栏", h.a.server)
+		t.Fatalf("Input after Tab went to %q, want the address field", h.a.server)
 	}
 }
 
@@ -31,29 +31,29 @@ func TestAuthFailingClearsOnEdit(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	// 首帧还量不到窗口高度：滚动区若按窗口算高，自动聚焦会把表单卷出窗口，按钮就点不到
 	h.click(zh.AuthConnect())
-	h.until("空地址的提示", func() bool { return h.a.authProblem != nil })
+	h.until("empty address prompt", func() bool { return h.a.authProblem != nil })
 	if !h.a.authFailing() {
-		t.Fatal("空地址提交后书页应摆出出错的姿态")
+		t.Fatal("Submitting an empty address should put the book in the error pose")
 	}
 	h.typeInto(zh.AuthServerAddress(), "abc")
-	h.until("改了输入", func() bool { return !h.a.authFailing() })
+	h.until("edited input", func() bool { return !h.a.authFailing() })
 	if h.a.authProblem == nil {
-		t.Fatal("改输入不该清掉错误提示本身")
+		t.Fatal("Editing the address should not clear the error message itself")
 	}
 	if h.a.server != "abc" {
-		t.Fatalf("输入框里是 %q，应为 abc", h.a.server)
+		t.Fatalf("Input value = %q, want abc", h.a.server)
 	}
-	h.until("书页跟着收起出错的姿态", func() bool { return h.a.authBook.pose != bookFailed })
+	h.until("book leaves the error pose", func() bool { return h.a.authBook.pose != bookFailed })
 	h.a.server = ""
 	h.click(zh.AuthConnect())
-	h.until("再次提交后又是出错的姿态", h.a.authFailing)
+	h.until("book returns to the error pose after resubmission", h.a.authFailing)
 }
 
 // SUKIMI_AUTH_SHOTS 指定目录时，再截登录页（带右下角的语言菜单）、最窄窗口里的初始化页和宽窗口里的连接页。
 func TestAuthLayoutShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_SHOTS")
 	if dir == "" {
-		t.Skip("设置 SUKIMI_AUTH_SHOTS 输出截图")
+		t.Skip("Set SUKIMI_AUTH_SHOTS to export screenshots")
 	}
 	h := newHarness(t, "NONE", nil, "")
 	h.a.shell.chosenLocale = func() string { return "" }
@@ -92,7 +92,7 @@ func TestAuthLayoutShots(t *testing.T) {
 func TestAuthBookShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_SHOTS")
 	if dir == "" {
-		t.Skip("设置 SUKIMI_AUTH_SHOTS 输出截图")
+		t.Skip("Set SUKIMI_AUTH_SHOTS to export screenshots")
 	}
 	for _, dark := range []bool{false, true} {
 		h := newHarness(t, "NONE", nil, "")
