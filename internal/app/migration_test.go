@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 func migrationHarness(t *testing.T) *harness {
@@ -62,6 +64,38 @@ func migrationChapter(h *harness, id int, n float64, read, bookmarked bool) {
 	c.Read, c.Bookmarked, c.LastPage = read, bookmarked, 2
 	h.fake.SetChapter(id, c)
 	h.fake.SetTrackChapterNumber(id, n)
+}
+
+func TestMigrationMarkReadFailuresKeepTheirReasons(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	extensionProxy(h, func(op string, _ map[string]any, w http.ResponseWriter) bool {
+		if op != "GlobalMetasByKeys" {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"metas":{"nodes":null}}}`)
+		return true
+	})
+	m := locales.In("en")
+	if _, err := readMigrationMarks(t.Context(), h.a.conn, migrationPair{1, 4}); errorDetail(m, err) != "Could not check the manga markers: The server returned no manga markers." {
+		t.Errorf("Missing markers gave %q", errorDetail(m, err))
+	}
+
+	for _, tc := range []struct {
+		kind error
+		want string
+	}{
+		{backend.ErrForbidden, "Could not check the manga markers: This needs an administrator account on the server."},
+		{backend.ErrRejected, "Could not check the manga markers: The server refused the request: wrong API version"},
+	} {
+		s := &workDetailFake{lookupErr: &backend.ServerError{
+			Kind: tc.kind, Detail: "wrong API version", Err: errors.New("test work lookup failure"),
+		}}
+		_, err := readMigrationMarks(t.Context(), s, migrationPair{1, 4})
+		if got := errorDetail(m, err); got != tc.want || !errors.Is(err, tc.kind) {
+			t.Errorf("Work lookup error = %q (%v); want %q and cause %v", got, err, tc.want, tc.kind)
+		}
+	}
 }
 
 func TestMigrationPreviewAndMove(t *testing.T) {
