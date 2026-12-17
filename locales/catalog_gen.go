@@ -12899,6 +12899,18 @@ func (msgs Messages) MigrationErrorOriginalDownloading() string {
 	return Catalog.Format(msgs.locale, "migrationErrorOriginalDownloading", nil)
 }
 
+// MigrationErrorOriginalLinked says "原漫画已属于作品分组，可在「作品来源」查看。"
+// in the language the app shows.
+func MigrationErrorOriginalLinked() string {
+	return i18n.Say(func(l string) string { return In(l).MigrationErrorOriginalLinked() })
+}
+
+// MigrationErrorOriginalLinked says "原漫画已属于作品分组，可在「作品来源」查看。"
+// in the language of msgs.
+func (msgs Messages) MigrationErrorOriginalLinked() string {
+	return Catalog.Format(msgs.locale, "migrationErrorOriginalLinked", nil)
+}
+
 // MigrationErrorOriginalMissing says "旧作品不在书库"
 // in the language the app shows.
 func MigrationErrorOriginalMissing() string {
@@ -12957,6 +12969,18 @@ func MigrationErrorSourceUnknown() string {
 // in the language of msgs.
 func (msgs Messages) MigrationErrorSourceUnknown() string {
 	return Catalog.Format(msgs.locale, "migrationErrorSourceUnknown", nil)
+}
+
+// MigrationErrorTargetLinked says "目标漫画已属于作品分组，可在「作品来源」查看。"
+// in the language the app shows.
+func MigrationErrorTargetLinked() string {
+	return i18n.Say(func(l string) string { return In(l).MigrationErrorTargetLinked() })
+}
+
+// MigrationErrorTargetLinked says "目标漫画已属于作品分组，可在「作品来源」查看。"
+// in the language of msgs.
+func (msgs Messages) MigrationErrorTargetLinked() string {
+	return Catalog.Format(msgs.locale, "migrationErrorTargetLinked", nil)
 }
 
 // MigrationErrorTargetRemoved says "目标作品不在书库，请重新选择"

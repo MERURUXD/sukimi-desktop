@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // 整源迁移：书名对得上且只有一个的自动选上，有几个同名的由用户选；迁的时候已读按话号对得上的
@@ -161,6 +162,71 @@ func readyBatch(t *testing.T, h *harness) *batchMigration {
 		t.Fatalf("Selected %d titles", b.chosen())
 	}
 	return b
+}
+
+func TestBatchMigrationLinkedMangaNotice(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.a.screen = screenMain
+	b := readyBatch(t, h)
+	if len(b.items) != 2 {
+		t.Fatalf("Expected two batch rows; got %d", len(b.items))
+	}
+
+	works := newMemWorks(h.a.conn)
+	h.a.conn = works
+	companion := apitest.FakeManga(804)
+	companion.Title, companion.Source, companion.InLibraryAt = "Another source entry", 2, 0
+	h.fake.SetManga(804, companion)
+	var groups []backend.Work
+	for _, ids := range [][]int{{1, 2}, {803, 804}} {
+		w, err := works.CreateWork(t.Context(), backend.WorkEdit{PrimaryMangaID: ids[0], MangaIDs: ids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups = append(groups, w)
+	}
+
+	before := migrationWrites(h)
+	h.click(zh.MigrationBatchRun(2))
+	h.until("whole-source migration to finish", func() bool {
+		return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending()
+	})
+	for i, it := range b.items {
+		wantTarget := []int{801, 803}[i]
+		if it.state != batchFailed || it.err == nil || it.to == nil || it.to.id != wantTarget {
+			t.Fatalf("Item %d should fail and retain target %d: %+v", i, wantTarget, it)
+		}
+		if _, err := readMigrationMarks(t.Context(), works, migrationPair{it.from.id, it.to.id}); !errors.Is(err, backend.ErrRejected) {
+			t.Errorf("Linked manga guard returned %v; want ErrRejected", err)
+		}
+	}
+	if after := migrationWrites(h); !slices.Equal(before, after) {
+		t.Errorf("Linked titles triggered migration writes: %v -> %v", before, after)
+	}
+	for _, w := range groups {
+		got, err := works.Work(t.Context(), w.ID)
+		if err != nil || got.Revision != w.Revision || got.PrimaryMangaID != w.PrimaryMangaID || !slices.Equal(got.MangaIDs, w.MangaIDs) {
+			t.Errorf("Linked work %d changed: %+v, %v; want %+v", w.ID, got, err, w)
+		}
+	}
+
+	for _, tc := range []struct {
+		lang string
+		want []string
+	}{
+		{"en", []string{"Original manga belongs to a work group. See Work sources.", "Target manga belongs to a work group. See Work sources."}},
+		{"zh-Hans", []string{"原漫画已属于作品分组，可在「作品来源」查看。", "目标漫画已属于作品分组，可在「作品来源」查看。"}},
+	} {
+		h.a.shell.locale = func() string { return tc.lang }
+		h.tt.SetLocale(tc.lang)
+		h.tt.Frame()
+		m := locales.In(tc.lang)
+		for i, want := range tc.want {
+			if got := b.items[i].err(m); got != want || !h.tt.HasExactText(want) {
+				t.Errorf("%s result for item %d = %q (visible: %t); want visible %q", tc.lang, i, got, h.tt.HasExactText(got), want)
+			}
+		}
+	}
 }
 
 // 排着队的也锁住；迁移中关掉面板，迁完结果还在，从设置里能再打开。

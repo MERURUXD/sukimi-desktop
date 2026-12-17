@@ -19,27 +19,39 @@ type migrationMarks struct {
 
 func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair) (migrationMarks, error) {
 	if works, ok := s.(backend.Works); ok {
-		for _, id := range []int{pair.from, pair.to} {
-			work, err := works.WorkForManga(ctx, id)
+		for _, entry := range []struct {
+			id     int
+			linked catalogError
+		}{
+			{pair.from, locales.Messages.MigrationErrorOriginalLinked},
+			{pair.to, locales.Messages.MigrationErrorTargetLinked},
+		} {
+			work, err := works.WorkForManga(ctx, entry.id)
 			if errors.Is(err, backend.ErrNotSupported) {
 				break
 			}
 			if err != nil && !errors.Is(err, backend.ErrNotFound) {
-				return migrationMarks{}, err
+				return migrationMarks{}, migrationMarksReadError(err)
 			}
 			if work.ID != 0 {
-				return migrationMarks{}, backend.ErrRejected
+				return migrationMarks{}, catalogErrorWithCause{entry.linked, backend.ErrRejected}
 			}
 		}
 	}
 	values, err := s.GlobalMetaKeys(ctx, migration.MetadataKeys(pair.from, pair.to))
 	if err != nil {
-		return migrationMarks{}, markError(err, locales.Messages.MigrationErrorMissingMarks)
+		return migrationMarks{}, migrationMarksReadError(markError(err, locales.Messages.MigrationErrorMissingMarks))
 	}
 	got := migrationMarks{values: values}
 	_, got.later = values[marks.Key(marks.Later, pair.from)]
 	_, got.favorite = values[marks.Key(marks.Favorite, pair.from)]
 	return got, nil
+}
+
+func migrationMarksReadError(err error) error {
+	return catalogErrorWithCause{func(m locales.Messages) string {
+		return m.MigrationReadMarksFailed(errorDetail(m, err))
+	}, err}
 }
 
 // markError 把读写作品标记时服务端没确认的结果换成这一步的说法。
@@ -250,7 +262,7 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 	p := makeMigrationPreview(from, to)
 	got, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
-		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
+		out.err = err
 		return
 	}
 	meta := migration.PlanMetadata(pair.from, pair.to, got.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
@@ -353,7 +365,7 @@ func executeMigrationCleanup(ctx context.Context, s backend.Conn, pair migration
 	out.removed = true
 	got, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
-		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
+		out.err = err
 		return
 	}
 	remaining := make([]string, 0, len(keys))
