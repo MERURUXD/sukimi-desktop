@@ -1,5 +1,7 @@
 # 设置页设计规范
 
+[English overview](overview.en.md)
+
 沿用[全局设计规范](foundations.md)。新增设置依次确定归属、交互方式和保存范围。复用[行组原语](../internal/app/settings_kit.go)和[设置控件](../internal/app/settings_controls.go)，不要逐栏手写容器、组标题或状态样式。
 
 ## 放在哪里

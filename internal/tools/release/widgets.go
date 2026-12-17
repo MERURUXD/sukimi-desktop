@@ -59,7 +59,7 @@ func buildWidgets(root string, arches []string) error {
 	src := filepath.Join(root, "widgets")
 	sources, err := filepath.Glob(filepath.Join(src, "Sources", "*.swift"))
 	if err != nil || len(sources) == 0 {
-		return fmt.Errorf("widgets/Sources 下没有 Swift 源码")
+		return fmt.Errorf("no Swift source files found in widgets/Sources")
 	}
 	appex := filepath.Join(root, "build", "widgets", widgetsName+".appex")
 	if err := os.RemoveAll(appex); err != nil {
@@ -94,7 +94,7 @@ func buildWidgets(root string, arches []string) error {
 			"-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", protocols,
 			"-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-o", out}, sources...)
 		if err := runDev(dev, "xcrun", args...); err != nil {
-			return fmt.Errorf("编译小组件扩展（%s）失败: %w", arch, err)
+			return fmt.Errorf("compile the widget extension for %s: %w", arch, err)
 		}
 		slicesOut = append(slicesOut, out)
 	}
@@ -111,7 +111,7 @@ func buildWidgets(root string, arches []string) error {
 		return err
 	}
 	if err := extractIntents(dev, tmp, sources, slicesOut[0]+".swiftconstvalues", arches[0], filepath.Join(contents, "Resources")); err != nil {
-		return fmt.Errorf("提取小组件的 App Intents 元数据失败: %w", err)
+		return fmt.Errorf("extract widget App Intents metadata: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), widgetsInfoPlist(app.Identifier, app.Version, buildNumber(time.Now())), 0o644); err != nil {
 		return err
@@ -143,7 +143,7 @@ func developerDir() (string, error) {
 		}
 		tried = append(tried, cmp.Or(dir, "xcode-select"))
 	}
-	return "", fmt.Errorf("编小组件扩展要 Xcode（App Intents 元数据提取工具只随 Xcode 提供；找过 %s）", strings.Join(tried, "、"))
+	return "", fmt.Errorf("building the widget extension requires Xcode for the App Intents metadata processor (searched: %s)", strings.Join(tried, ", "))
 }
 
 func extractIntents(dev, tmp string, sources []string, constValues, arch, resources string) error {
@@ -184,7 +184,7 @@ func extractIntents(dev, tmp string, sources []string, constValues, arch, resour
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(resources, "Metadata.appintents", "extract.actionsdata")); err != nil {
-		return fmt.Errorf("没有产出 Metadata.appintents: %w", err)
+		return fmt.Errorf("widget metadata extraction did not produce Metadata.appintents: %w", err)
 	}
 	return nil
 }
@@ -196,7 +196,7 @@ func checkExtensionEntry(exe string) error {
 	defer cancel()
 	out, _ := exec.CommandContext(ctx, exe).CombinedOutput()
 	if !strings.Contains(string(out), "An XPC Service cannot be run directly.") {
-		return fmt.Errorf("小组件扩展的入口不对，系统无法加载它（直接运行时输出 %q）", strings.TrimSpace(string(out)))
+		return fmt.Errorf("macOS cannot load the widget extension because its entry point is incorrect (direct launch output: %q)", strings.TrimSpace(string(out)))
 	}
 	return nil
 }

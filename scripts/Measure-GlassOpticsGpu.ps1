@@ -1,11 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  在真实硬件 D3D11 GPU 上对 Sukimi 液态玻璃光学实验管线执行性能基准与视觉对照截图采集。
+  Benchmark Sukimi's liquid-glass optics on a hardware D3D11 GPU and capture comparison images.
 
 .DESCRIPTION
-  复用 Measure-HomeGpu.ps1 的无侵入 overlay 机制：从 go.mod 读取固定 mygo 版本，
-  不修改 go.mod、不修改 module cache、不启动显示窗口。
-  输出 metrics.jsonl（帧时间、GPU timestamp、backdrop 显存与捕获像素量）及 png 视觉对照图。
+  Uses the same source overlay approach as Measure-HomeGpu.ps1 and the MyGo
+  version pinned in go.mod. Does not change go.mod or the module cache, and
+  does not open a window. Writes metrics.jsonl with frame times, GPU timestamps,
+  backdrop VRAM usage, and captured pixel counts, plus PNG comparison images.
 
 .EXAMPLE
   .\scripts\Measure-GlassOpticsGpu.ps1 -Label v1
@@ -40,7 +41,7 @@ function Assert-UnderWorkRoot([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path)
     $root = $WorkRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "路径不在 .claude/work/glass-gpu 下：$full"
+        throw "Path is outside .claude/work/glass-gpu: $full"
     }
 }
 
@@ -60,12 +61,12 @@ function Resolve-MyGoSource([string]$Cache) {
     $goMod = Join-Path $RepoRoot 'go.mod'
     $hit = Get-Content -LiteralPath $goMod | Where-Object { $_ -match 'github\.com/egoist/mygo[ \t]+(v\S+)' } | Select-Object -First 1
     if (-not $hit) {
-        throw "go.mod 里没有固定版本的 github.com/egoist/mygo 依赖"
+        throw "No pinned github.com/egoist/mygo dependency in go.mod"
     }
     $version = ($hit -split '\s+')[-1].Trim()
     $source = Join-Path $Cache ('github.com\egoist\mygo@' + $version)
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
-        throw "模块缓存里找不到 mygo ${version}：$source"
+        throw "MyGo ${version} is missing from the module cache at $source"
     }
     return $source
 }
@@ -85,7 +86,7 @@ try {
 
     $moduleCache = (& $Go env GOMODCACHE).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $moduleCache) {
-        throw "go env GOMODCACHE 失败"
+        throw "go env GOMODCACHE failed"
     }
     $myGoSource = Resolve-MyGoSource $moduleCache
 
@@ -103,7 +104,7 @@ try {
         $new = "`th.last = s`n`th.sukimiGPURender(s)`n"
         $matches = [regex]::Matches($testerSource, [regex]::Escape($old)).Count
         if ($matches -ne 1) {
-            throw "tester.go 的 h.last = s 匹配数为 $matches，期望 1"
+            throw "Expected one h.last = s match in tester.go, found $matches"
         }
         Write-Utf8Lf $GeneratedTester $testerSource.Replace($old, $new)
 
@@ -122,7 +123,7 @@ try {
         $replacePath = './' + [IO.Path]::GetRelativePath($RepoRoot, $MyGoCopy).Replace('\', '/')
         & $Go mod edit -modfile $GeneratedMod -replace "github.com/egoist/mygo=$replacePath"
         if ($LASTEXITCODE -ne 0) {
-            throw "go mod edit 失败"
+            throw "go mod edit failed"
         }
 
         $binDir = Join-Path $WorkRoot 'bin'
@@ -132,7 +133,7 @@ try {
         try {
             & $Go test -c -modfile $GeneratedMod -overlay $Overlay -o $TestBinary ./internal/app
             if ($LASTEXITCODE -ne 0) {
-                throw "构建玻璃 GPU 探针失败"
+                throw "Failed to build the glass GPU probe"
             }
         } finally {
             Pop-Location

@@ -1,13 +1,23 @@
-﻿# 打包 Sukimi Desktop Windows x64 DirectML 运行时与独立模型：
-#   - ONNX Runtime DirectML 1.24.4 + DirectML 1.15.4
-#   - 均衡默认档：Waifu2x V3 Art 2x Noise 1 (models/noise1_scale2x.onnx, MIT)
-#   - 轻量快速档：IllustrationJaNai V3detail SPAN 2x opset-17 (models/ijanai_v3detail_span_2x.onnx, CC BY-NC 4.0)
-#
-# 产物默认输出到 build/upscale，并打印 SHA256 与字节数供 internal/upscale/types.go 使用。
-#
-# 用法示例：
-#   .\scripts\Build-Waifu2xV3Plugin.ps1 -OnnxPath <noise1_scale2x.onnx> -SpanOnnxPath <ijanai_v3detail_span_2x_op17.onnx>
-#   .\scripts\Build-Waifu2xV3Plugin.ps1 -PythonExe <python> -NunifDir <nunif> -ModelPth <noise1_scale2x.pth> -SpanRawOnnxPath <原始 op23 SPAN onnx>
+﻿<#
+.SYNOPSIS
+  Package the Windows x64 DirectML runtime and upscaling models separately.
+
+.DESCRIPTION
+  The default runtime uses ONNX Runtime DirectML 1.24.4 and DirectML 1.15.4.
+  The balanced default model is Waifu2x V3 Art 2x Noise 1
+  (models/noise1_scale2x.onnx, MIT). The fast model is IllustrationJaNai
+  V3detail SPAN 2x, patched to opset 17
+  (models/ijanai_v3detail_span_2x.onnx, CC BY-NC 4.0).
+
+  Packages go to build/upscale by default. The script prints the filename,
+  byte count, and SHA-256 for use in internal/upscale/types.go.
+
+.EXAMPLE
+  .\scripts\Build-Waifu2xV3Plugin.ps1 -OnnxPath .\noise1_scale2x.onnx -SpanOnnxPath .\ijanai_v3detail_span_2x_op17.onnx
+
+.EXAMPLE
+  .\scripts\Build-Waifu2xV3Plugin.ps1 -PythonExe python -NunifDir .\nunif -ModelPth .\noise1_scale2x.pth -SpanRawOnnxPath .\original-span-opset23.onnx
+#>
 
 param(
     [string]$OrtVersion = '1.24.4',
@@ -38,9 +48,9 @@ $ortDir = Join-Path $CacheDir "ort-$OrtVersion"
 if (-not (Test-Path (Join-Path $ortDir 'runtimes\win-x64\native\onnxruntime.dll'))) {
     $ortPkg = Join-Path $CacheDir "ort-$OrtVersion.zip"
     $ortUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/$OrtVersion/microsoft.ml.onnxruntime.directml.$OrtVersion.nupkg"
-    Write-Host "下载 ONNX Runtime DirectML $OrtVersion ..."
+    Write-Host "Downloading ONNX Runtime DirectML $OrtVersion ..."
     & $curl -fL --retry 3 -o $ortPkg $ortUrl
-    if ($LASTEXITCODE -ne 0) { throw "下载 $ortUrl 失败" }
+    if ($LASTEXITCODE -ne 0) { throw "Failed to download $ortUrl" }
     Expand-Archive -Path $ortPkg -DestinationPath $ortDir -Force
     Remove-Item $ortPkg -Force
 }
@@ -49,9 +59,9 @@ $dmlDir = Join-Path $CacheDir "dml-$DmlVersion"
 if (-not (Test-Path (Join-Path $dmlDir 'bin\x64-win\DirectML.dll'))) {
     $dmlPkg = Join-Path $CacheDir "dml-$DmlVersion.zip"
     $dmlUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/$DmlVersion/microsoft.ai.directml.$DmlVersion.nupkg"
-    Write-Host "下载 DirectML $DmlVersion ..."
+    Write-Host "Downloading DirectML $DmlVersion ..."
     & $curl -fL --retry 3 -o $dmlPkg $dmlUrl
-    if ($LASTEXITCODE -ne 0) { throw "下载 $dmlUrl 失败" }
+    if ($LASTEXITCODE -ne 0) { throw "Failed to download $dmlUrl" }
     Expand-Archive -Path $dmlPkg -DestinationPath $dmlDir -Force
     Remove-Item $dmlPkg -Force
 }
@@ -59,7 +69,7 @@ if (-not (Test-Path (Join-Path $dmlDir 'bin\x64-win\DirectML.dll'))) {
 # 2. 若未指定现成 Waifu2x V3 ONNX，则从 nagadomi/nunif 的 PyTorch 权重导出并打上 DirectML 兼容补丁
 if (-not $OnnxPath) {
     if (-not $NunifDir -or -not $ModelPth) {
-        throw '请提供 -OnnxPath，或同时提供 -NunifDir 与 -ModelPth（swin_unet_v3/art/noise1_scale2x.pth）。'
+        throw 'Provide -OnnxPath, or both -NunifDir and -ModelPth (swin_unet_v3/art/noise1_scale2x.pth).'
     }
     $OnnxPath = Join-Path $CacheDir 'noise1_scale2x.onnx'
     $pyScript = @'
@@ -110,7 +120,7 @@ for n in m.graph.node:
                 continue
     new_nodes.append(n)
 if replaced != 1:
-    raise RuntimeError(f'期望替换 1 个负值 Pad 节点，实际替换 {replaced} 个')
+    raise RuntimeError(f'Expected to replace one Pad node with negative padding; replaced {replaced}')
 del m.graph.node[:]
 m.graph.node.extend(new_nodes)
 kept_inits = [init for init in m.graph.initializer if init.name not in removed_inits]
@@ -130,13 +140,13 @@ Path(fp32_tmp).unlink(missing_ok=True)
 print('Exported FP16 ONNX:', out_path)
 '@
     & $PythonExe -c $pyScript $NunifDir $ModelPth $OnnxPath
-    if ($LASTEXITCODE -ne 0) { throw 'Waifu2x V3 ONNX 导出失败' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to export the Waifu2x V3 ONNX model' }
 }
 
 # 3. 准备 IllustrationJaNai V3detail SPAN 2x（将上游 opset 23 降为 opset 17，避免 DirectML 下 Conv 静默回退 CPU）
 if (-not $SpanOnnxPath) {
     if (-not $SpanRawOnnxPath) {
-        throw '请提供 -SpanOnnxPath（已打 opset-17 补丁的 SPAN ONNX），或提供 -SpanRawOnnxPath（原始 opset-23 ONNX）。'
+        throw 'Provide -SpanOnnxPath (SPAN ONNX patched to opset 17) or -SpanRawOnnxPath (original opset 23 ONNX).'
     }
     $SpanOnnxPath = Join-Path $CacheDir 'ijanai_v3detail_span_2x.onnx'
     $patchSpan = @'
@@ -150,14 +160,14 @@ onnx.save(m, sys.argv[2])
 print('Patched SPAN opset 17:', sys.argv[2])
 '@
     & $PythonExe -c $patchSpan $SpanRawOnnxPath $SpanOnnxPath
-    if ($LASTEXITCODE -ne 0) { throw 'SPAN ONNX opset 17 补丁失败' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to patch the SPAN ONNX model to opset 17' }
 }
 
 if (-not (Test-Path $OnnxPath)) {
-    throw "找不到 Waifu2x V3 ONNX 模型文件：$OnnxPath"
+    throw "Waifu2x V3 ONNX model not found: $OnnxPath"
 }
 if (-not (Test-Path $SpanOnnxPath)) {
-    throw "找不到 IllustrationJaNai SPAN ONNX 模型文件：$SpanOnnxPath"
+    throw "IllustrationJaNai SPAN ONNX model not found: $SpanOnnxPath"
 }
 
 $license = Join-Path $CacheDir 'LICENSE-nunif.txt'
@@ -165,7 +175,7 @@ if ($NunifDir) {
     $license = Join-Path $NunifDir 'LICENSE'
 } else {
     & $curl -fL --retry 3 -o $license https://raw.githubusercontent.com/nagadomi/nunif/master/LICENSE
-    if ($LASTEXITCODE -ne 0) { throw 'nunif 许可证下载失败' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to download the nunif license' }
 }
 & $PythonExe (Join-Path $PSScriptRoot 'pack-directml.py') --ort $ortDir --dml $dmlDir --waifu $OnnxPath --span $SpanOnnxPath --license $license --output $OutDir
-if ($LASTEXITCODE -ne 0) { throw 'DirectML 分包失败' }
+if ($LASTEXITCODE -ne 0) { throw 'Failed to package the DirectML runtime and models' }

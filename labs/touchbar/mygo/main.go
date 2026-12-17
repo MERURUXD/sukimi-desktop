@@ -21,8 +21,8 @@ import (
 )
 
 var (
-	auto    = flag.Bool("auto", false, "自动走完一遍生命周期")
-	logPath = flag.String("log", "", "记录写到这个文件（JSONL）")
+	auto    = flag.Bool("auto", false, "run the lifecycle experiment automatically")
+	logPath = flag.String("log", "", "write event records to this JSON Lines file")
 )
 
 type spike struct {
