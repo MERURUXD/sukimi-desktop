@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestConnectionScreenLanguageChangeKeepsAddress(t *testing.T) {
@@ -100,4 +102,34 @@ func TestLibraryEnglishBulkBarKeepsExitReachable(t *testing.T) {
 	h.tt.Frame()
 	h.click("Exit selection")
 	h.until("退出英文书库多选", func() bool { return !h.a.picking })
+}
+
+// Use English first, then leave the new Tester at its default. An English
+// contributor can exercise the real sign-in flow without knowing the source
+// copy, and the next ordinary test must not inherit English from this Tester.
+func TestConnectAndSignInByLocale(t *testing.T) {
+	for _, tc := range []struct{ name, tag, signIn, library string }{
+		{"English", "en", "Sign in", "Library"},
+		{"source", "", "登录", "书库"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "UI_LOGIN", nil, "")
+			if tc.tag != "" {
+				h.a.shell.locale = func() string { return tc.tag }
+				h.tt.SetLocale(tc.tag)
+			}
+			m := locales.In(tc.tag)
+			h.typeInto(m.AuthServerAddress(), h.url)
+			h.click(m.AuthConnect())
+			h.until("the sign-in form", func() bool {
+				return h.a.screen == screenLogin && h.tt.HasExactText(tc.signIn)
+			})
+			h.typeInto(m.AuthUsername(), apitest.Username)
+			h.typeInto(m.AuthPassword(), apitest.Password)
+			h.tt.Key(0, ui.KeyEnter)
+			h.until("the library after sign-in with the original fixture title", func() bool {
+				return h.a.screen == screenMain && h.tt.HasExactText(tc.library) && h.tt.HasExactText("虚构作品 1")
+			})
+		})
+	}
 }

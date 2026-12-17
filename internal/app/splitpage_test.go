@@ -270,12 +270,12 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	act(func() { h.a.cfg.ReaderCrop = false })()
 	act(func() { h.a.cfg.ReaderSplit = false })()
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader opens", func() bool { return h.a.screen == screenReader })
 	h.click(zh.ReaderSettings())
-	h.until("设置面板打开", func() bool { return h.tt.HasText(zh.ReaderRememberLayoutHint()) })
+	h.until("layout hint in the reader settings panel", func() bool { return h.tt.HasText(zh.ReaderRememberLayoutHint()) })
 	if h.tt.HasText(zh.ReaderSeamlessHint()) {
-		t.Fatal("无缝长条下裁剪与拆分均关闭时不应显示无缝禁用提示")
+		t.Fatal("seamless strip mode should not show a hint when crop and split are disabled")
 	}
 	act(func() {
 		act(func() { h.a.cfg.ReaderPerDevice = true })()
@@ -283,10 +283,10 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	})()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {
-		t.Fatalf("开启仅限本机后仍显示各设备通用提示：%q", h.tt.Texts())
+		t.Fatalf("per-device layout still shows the shared-device hint: %q", h.tt.Texts())
 	}
 	panelTab(h, zh.ReaderTabPicture())
 	if !h.tt.HasText(zh.ReaderSeamlessHint()) {
-		t.Fatal("无缝长条下开启拆分时应显示提示")
+		t.Fatal("split pages should show a hint in seamless strip mode")
 	}
 }

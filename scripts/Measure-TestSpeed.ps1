@@ -131,7 +131,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$ScriptVersion = 6
+$ScriptVersion = 7
 $ScriptSha256 = ''
 try {
     $ScriptSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -141,8 +141,14 @@ try {
 
 $KnownLayers = @('quick', 'full', 'race-subpkg')
 
-# testall 的汇总行：ok|FAIL <pkg> <N> 个测试分 <M> 个进程，最慢一份 <S>s，总计 <T>s
-$SummaryPattern = '(?m)^(ok|FAIL)[ \t]+(\S+)[ \t]+(\d+)[ \t]+个测试分[ \t]+(\d+)[ \t]+个进程，最慢一份[ \t]+([0-9]+(?:\.[0-9]+)?)s，总计[ \t]+([0-9]+(?:\.[0-9]+)?)s[ \t]*$'
+# A/B runs can compare branches with either summary format. Keep the same
+# capture groups for status, package, test count, workers, slowest and total.
+$SummaryPattern = @(
+    '(?m)^(ok|FAIL)[ \t]+(\S+)[ \t]+(\d+)[ \t]+(?:tests across|个测试分)[ \t]+(\d+)[ \t]+'
+    '(?:workers(?: \(\d+ skipped\))?(?:; -run skipped tests outside the app package)?; slowest worker|'
+    '个进程(?:（跳过 \d+ 个）)?(?:；-run 只作用于应用包，其余包未跑)?，最慢一份)[ \t]+'
+    '([0-9]+(?:\.[0-9]+)?)s(?:; total|，总计)[ \t]+([0-9]+(?:\.[0-9]+)?)s[ \t\r]*$'
+) -join ''
 
 $TimesFiles = [ordered]@{}
 if ($env:LOCALAPPDATA) {
@@ -907,6 +913,21 @@ if ($SelfTest) {
     $script:SelfTestPassed = 0
     $script:SelfTestFailed = 0
     $utf8 = New-Object System.Text.UTF8Encoding($false)
+
+    # -- testall summary used by full/quick A/B runs --
+    $pkg = 'github.com/MERURUXD/sukimi-desktop/internal/app'
+    $summaries = @(
+        @{ Label = 'legacy'; Status = 'ok'; Tail = '32 个测试分 4 个进程，最慢一份 1.5s，总计 2.75s' }
+        @{ Label = 'legacy skipped + filter'; Status = 'ok'; Tail = '32 个测试分 4 个进程（跳过 2 个）；-run 只作用于应用包，其余包未跑，最慢一份 1.5s，总计 2.75s' }
+        @{ Label = 'English'; Status = 'ok'; Tail = '32 tests across 4 workers; slowest worker 1.5s; total 2.75s' }
+        @{ Label = 'English failure + notes'; Status = 'FAIL'; Tail = '32 tests across 4 workers (2 skipped); -run skipped tests outside the app package; slowest worker 1.5s; total 2.75s' }
+    )
+    foreach ($summary in $summaries) {
+        $match = [regex]::Match(("preceding output`r`n{0}`t{1}`t{2}`r`n" -f $summary.Status, $pkg, $summary.Tail), $SummaryPattern)
+        $fields = @($match.Groups | Select-Object -Skip 1 | ForEach-Object { $_.Value }) -join '|'
+        $expected = "$($summary.Status)|$pkg|32|4|1.5|2.75"
+        Test-AssertEqual $fields $expected ("testall summary: {0}" -f $summary.Label)
+    }
 
     # -- Get-Median --
     Test-AssertEqual (Get-Median -Values $null) $null 'Get-Median：null 返回 null'

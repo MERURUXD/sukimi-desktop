@@ -18,10 +18,11 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
-// apitest 在 SetFailWrites 时返回的 GraphQL 错误；它是服务端原文，不是界面文案。
+// This is the raw GraphQL error returned by apitest, not localized UI copy.
 const fakeBookmarkWriteError = "input: 书签保存失败（测试）"
 
 func bookmarkMenu(t *testing.T, h *harness, row, action string) {
@@ -36,37 +37,50 @@ func bookmarkMenu(t *testing.T, h *harness, row, action string) {
 func assertBookmarkProgressUnchanged(t *testing.T, before, after apitest.Chapter) {
 	t.Helper()
 	if before.Read != after.Read || before.LastPage != after.LastPage || before.LastReadAt != after.LastReadAt {
-		t.Fatalf("书签改动了阅读状态：原为 %+v，现为 %+v", before, after)
+		t.Fatalf("updating a bookmark changed reading progress: before %+v, after %+v", before, after)
 	}
 }
 
 func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
-	h := detailHarness(t, 3)
-	d := h.a.detail
-	id := d.chapters[1].id
-	before := h.fake.ChapterState(id)
-	bookmarkMenu(t, h, zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(3)), zh.DetailAddChapterBookmark())
-	h.until("章节书签保存并显示数量", func() bool {
-		return h.tt.HasText(zh.DetailChapterFilterBookmarked(1)) && h.tt.HasText(zh.DetailChapterBookmarked())
-	})
-	if !h.fake.ChapterState(id).Bookmarked {
-		t.Fatal("没有保存章节书签")
-	}
-	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
-	h.click(zh.DetailChapterFilterBookmarked(1))
-	h.until("只显示章节书签", func() bool {
-		lines := h.a.chapterView(d).chapterLines()
-		return len(lines) == 1 && lines[0].key.id == id
-	})
-	bookmarkMenu(t, h, zh.DetailChapterRowProgress("第 2 话", zh.DetailPageProgressUnknownTotal(3)), zh.DetailRemoveChapterBookmark())
-	h.until("取消后显示书签空态", func() bool {
-		return h.tt.HasText(zh.DetailNoChapterBookmarks()) && h.tt.HasText(zh.DetailChapterFilterBookmarked(0))
-	})
-	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
-	act(func() { h.a.openDetail(d.m) })()
-	h.until("重新读取仍无章节书签", func() bool { return !h.a.detail.loading })
-	if h.a.detail.chapters[1].bookmarked {
-		t.Fatal("重新读取后取消的章节书签又出现")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			h := detailHarness(t, 3)
+			h.a.shell.locale = func() string { return lang }
+			h.tt.SetLocale(lang)
+			h.settle()
+			m := locales.In(lang)
+			d := h.a.detail
+			id := apitest.ChapterID(1, 2)
+			before := h.fake.ChapterState(id)
+			row := m.DetailChapterRowProgress(before.Name, m.DetailPageProgressUnknownTotal(3))
+			bookmarkMenu(t, h, row, m.DetailAddChapterBookmark())
+			h.until("bookmark saved and count updated", func() bool {
+				return h.tt.HasText(m.DetailChapterFilterBookmarked(1)) && h.tt.HasText(m.DetailChapterBookmarked())
+			})
+			if !h.fake.ChapterState(id).Bookmarked {
+				t.Fatal("the chapter bookmark was not saved")
+			}
+			assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
+			h.click(m.DetailChapterFilterBookmarked(1))
+			h.until("filter shows only the bookmarked chapter", func() bool {
+				lines := h.a.chapterView(d).chapterLines()
+				return len(lines) == 1 && lines[0].key.id == id
+			})
+			bookmarkMenu(t, h, row, m.DetailRemoveChapterBookmark())
+			h.until("removing the bookmark shows the empty state", func() bool {
+				return h.tt.HasText(m.DetailNoChapterBookmarks()) && h.tt.HasText(m.DetailChapterFilterBookmarked(0))
+			})
+			after := h.fake.ChapterState(id)
+			if after.Bookmarked {
+				t.Fatal("the chapter bookmark was not removed from the server")
+			}
+			assertBookmarkProgressUnchanged(t, before, after)
+			act(func() { h.a.openDetail(d.m) })()
+			h.until("reload after bookmark removal", func() bool { return !h.a.detail.loading })
+			if h.a.detail.chapters[1].bookmarked {
+				t.Fatal("the removed bookmark returned after reload")
+			}
+		})
 	}
 }
 
@@ -84,29 +98,29 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 	if err := func() error {
 		h.tt.HoldModifiers(ui.Shift)
 		defer h.tt.HoldModifiers(0)
-		return h.tt.Click("第 3 话")
+		return h.tt.Click(zh.DetailChapterRowUnread(before[2].Name))
 	}(); err != nil {
 		t.Fatal(err)
 	}
 	h.click(zh.DetailAddBookmarks())
-	h.until("章节书签失败可见", func() bool { return h.tt.HasText(zh.DetailBookmarkChapterSaveFailed(fakeBookmarkWriteError)) })
+	h.until("chapter bookmark failure is visible", func() bool { return h.tt.HasText(zh.DetailBookmarkChapterSaveFailed(fakeBookmarkWriteError)) })
 	if d.allBookmarked([]int{0, 1, 2}) || h.a.bookmarksPending(d, []int{0, 1, 2}) {
-		t.Fatal("失败后错误地更新了书签或没有解除等待")
+		t.Fatal("failed write did not leave bookmarks unchanged and clear pending state")
 	}
 	h.fake.SetFailWrites(false)
 	h.click(zh.DetailAddBookmarks())
-	h.until("多选章节书签已保存", func() bool {
+	h.until("bookmarks saved for the selected chapters", func() bool {
 		return h.tt.HasText(zh.DetailChapterFilterBookmarked(3)) && h.tt.HasText(zh.DetailRemoveBookmarks())
 	})
 	for i, ch := range before {
 		after := h.fake.ChapterState(ch.ID)
 		if !after.Bookmarked || !d.chapters[i].bookmarked {
-			t.Fatal("多选没有保存全部章节书签")
+			t.Fatal("not all selected chapters were bookmarked")
 		}
 		assertBookmarkProgressUnchanged(t, ch, after)
 	}
 	h.click(zh.DetailRemoveBookmarks())
-	h.until("多选章节书签已取消", func() bool {
+	h.until("bookmarks removed for the selected chapters", func() bool {
 		return h.tt.HasText(zh.DetailChapterFilterBookmarked(0)) && h.tt.HasText(zh.DetailAddBookmarks())
 	})
 }
@@ -115,16 +129,18 @@ func TestBookmarksEnglishChapterLabelsAndErrors(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.a.shell.locale = func() string { return "en" }
 	h.tt.SetLocale("en")
+	en := locales.In("en")
+	row := en.DetailChapterRowProgress("第 2 话", en.DetailPageProgressUnknownTotal(3))
 
-	bookmarkMenu(t, h, "第 2 话 · Read to page 3", "Add chapter bookmark")
-	h.until("英文章节书签", func() bool {
+	bookmarkMenu(t, h, row, "Add chapter bookmark")
+	h.until("English chapter bookmark labels", func() bool {
 		return h.tt.HasText("Bookmarked 1") && h.tt.HasText("Chapter bookmarked")
 	})
-	h.click("Bookmarked 1")
+	h.click(en.DetailChapterFilterBookmarked(1))
 
 	h.fake.SetFailWrites(true)
-	bookmarkMenu(t, h, "第 2 话 · Read to page 3", "Remove chapter bookmark")
-	h.until("英文章节书签错误", func() bool {
+	bookmarkMenu(t, h, row, "Remove chapter bookmark")
+	h.until("English chapter bookmark error", func() bool {
 		return h.tt.HasText("Could not save the chapter bookmarks") &&
 			h.tt.HasText("Chapter bookmarked")
 	})
@@ -168,19 +184,20 @@ func TestBookmarksEnglishPageLabelsAndErrors(t *testing.T) {
 	h.a.shell.locale = func() string { return "en" }
 	h.fake.Chapters, h.fake.Pages = 2, 3
 	h.connect()
-	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.tt.SetLocale("en")
-	h.until("英文账号", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
-	h.until("英文本页书签按钮", func() bool { return h.tt.HasText("Bookmark this page") })
+	en := locales.In("en")
+	h.until("reader has fresh account metadata", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
+	h.until("English page bookmark button", func() bool { return h.tt.HasText("Bookmark this page") })
 
 	h.fake.SetFailWrites(true)
-	h.click("Bookmark this page")
-	h.until("英文本页书签错误", func() bool {
+	h.click(en.DetailAddPageBookmark())
+	h.until("English page bookmark error", func() bool {
 		return h.tt.HasText("Could not save this page bookmark") && h.tt.HasText("Bookmark this page")
 	})
 	h.fake.SetFailWrites(false)
-	h.click("Bookmark this page")
-	h.until("英文本页书签成功", func() bool { return h.tt.HasText("Remove page bookmark") })
+	h.click(en.DetailAddPageBookmark())
+	h.until("English label after saving the page bookmark", func() bool { return h.tt.HasText("Remove page bookmark") })
 }
 
 func TestBookmarksPageFailureCanRetry(t *testing.T) {

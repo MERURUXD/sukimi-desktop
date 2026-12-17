@@ -112,24 +112,26 @@ func TestPickBarFitsNarrowWindow(t *testing.T) {
 func TestDetailEnglishSelectionAndZoom(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.tt.SetLocale("en")
+	en := locales.In("en")
 	h.tt.Resize(float32(860), float32(700))
+	// The action labels themselves are part of the English contract.
 	h.click("Select")
-	h.until("英文多选栏", func() bool { return h.tt.HasExactText("0 chapters selected") })
+	h.until("English chapter selection bar", func() bool { return h.tt.HasExactText("0 chapters selected") })
 	for _, want := range []string{"Chapter selection actions", "Select all", "Exit selection"} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文多选栏缺少 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("selection bar is missing %q; visible labels: %q", want, h.tt.Texts())
 		}
 	}
-	h.click("第 3 话 · Unread")
-	h.until("英文选择计数", func() bool { return h.tt.HasText("1 chapter selected") })
-	h.click("Exit selection")
-	h.until("退出英文多选", func() bool { return !h.a.detail.picking })
+	h.click(en.DetailChapterRowUnread("第 3 话"))
+	h.until("English selected chapter count", func() bool { return h.tt.HasText("1 chapter selected") })
+	h.click(en.DetailExitSelect())
+	h.until("exit chapter selection", func() bool { return !h.a.detail.picking })
 
 	h.click("Enlarge cover")
-	h.until("英文封面放大", func() bool { return h.a.detail.zoom })
+	h.until("cover zoom opens", func() bool { return h.a.detail.zoom })
 	for _, want := range []string{"Enlarged cover", "Save image", "Copy image", "Close (Esc)"} {
 		if !h.tt.HasText(want) {
-			t.Errorf("英文放大层缺少 %q；界面文字 %q", want, h.tt.Texts())
+			t.Errorf("cover zoom is missing %q; visible labels: %q", want, h.tt.Texts())
 		}
 	}
 }

@@ -27,10 +27,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// zh 是界面测试查找元素用的文案目录；改文案时测试跟着变。
+// zh supplies selectors for UI tests that use the catalog's source language.
+// Testers start with the source catalog; the host OS does not have to use Chinese.
 var zh = locales.In("zh-Hans")
 
-// harness 在测试里代替窗口：后台结果先排队，由 until 在测试线程里执行，和 Window.Update 一样回到界面线程。
+// harness replaces a window in tests. Queue background results and run
+// them on the test's UI thread, as Window.Update would.
 type harness struct {
 	t     *testing.T
 	a     *app
@@ -43,9 +45,9 @@ type harness struct {
 	pending []func()
 	wake    chan struct{}
 
-	down atomic.Bool // 为真时拒绝连接，模拟断网
+	down atomic.Bool // Drop connections to simulate an outage.
 
-	touching bool // 两指按在触控板上（fingers 到 lift 之间）
+	touching bool // Two fingers are down on the trackpad, from fingers to lift.
 }
 
 func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {
@@ -53,18 +55,18 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 	return newHarnessWith(t, auth, store, server, nil)
 }
 
-// newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
+// newHarnessWith wraps the fake server, for example to add endpoints apitest does not serve.
 func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
 	t.Helper()
 	return newHarnessAt(t, auth, store, server, wrap, time.Now())
 }
 
-// newHarnessAt 让界面时钟与假服务端从 now 开始，供按钟点分组的页面（历史）不随跑测试的时刻变。
+// newHarnessAt starts the UI and server at the same time so history groups stay reproducible.
 func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler, now time.Time) *harness {
 	t.Helper()
-	// epoch 是全局信号，之前测试留下的界面还订阅着它：不换一个的话，这里每次 touch 都连它们一起跑，
-	// 越跑越慢，内存涨到数 GB。
-	epoch = ui.NewSignal(0) // 不恢复：旧信号连同订阅它的界面一起丢掉
+	// Discard the previous UI's signal and subscribers. Reusing it would make
+	// every touch notify stale trees and retain memory across tests.
+	epoch = ui.NewSignal(0)
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	var handler http.Handler = h.fake
 	if wrap != nil {
@@ -82,11 +84,11 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	}
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir()
-	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
+	// Most tests start in Library, not the production default Home.
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { stopApp(h.a) })
 	h.a.bangumiClient = offlineBangumi(t)
-	// 和界面时钟用同一时刻。零值的 Now 会在每次请求里另取 time.Now()，和 Tester 只按帧走的时钟分开。
+	// Use the same starting time for the frame clock and fake server; a zero time uses wall time per request.
 	h.fake.Now = now
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
@@ -98,7 +100,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	return h
 }
 
-// checkReactiveInvariants 校验保留模式视图在整轮交互期间未产生未追踪读取、自写信号或静态副作用。
+// checkReactiveInvariants checks for untracked reads, writes to owned signals and side effects in static views.
 func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	for name, got := range map[string][]string{
@@ -112,7 +114,7 @@ func checkReactiveInvariants(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-// stopApp 停掉会话并等公开评分任务退出：它们在后台写缓存文件，不等完临时目录删不干净。超分执行器在后台关闭，也一并等完。
+// stopApp waits for cache work and the upscaler to shut down before temporary directories are removed.
 func stopApp(a *app) {
 	a.stop()
 	a.waitUpscale()
@@ -120,7 +122,7 @@ func stopApp(a *app) {
 	a.bangumiWork.Wait()
 }
 
-// settleBangumi 等当前会话的公开评分请求出结果。
+// settleBangumi waits for public rating requests in the current session.
 func (h *harness) settleBangumi() {
 	running := func() bool {
 		if h.a.bangumi == nil {
@@ -151,7 +153,7 @@ func (h *harness) settleBangumi() {
 	}
 }
 
-// downable 在 h.down 为真时直接断开连接，模拟断网。
+// downable can close the connection to simulate an outage.
 func (h *harness) downable(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.down.Load() {
@@ -164,15 +166,15 @@ func (h *harness) downable(next http.Handler) http.Handler {
 	})
 }
 
-// offlineBangumi 的替身无状态，整个测试进程共用一个服务端与客户端，免得每个 harness 各开一个监听器。
+// Share one stateless fake ratings server and client per test process.
 var (
 	offlineBangumiOnce   sync.Once
 	offlineBangumiClient *bangumi.Client
 	offlineBangumiErr    error
 )
 
-// offlineBangumi 是测试默认用的公开评分：搜什么都没有。详情页一打开就会去查，
-// 不接这个就会连到真的 bgm.tv；要评分的测试用 fakePublicBangumi 换掉。
+// offlineBangumi handles the detail page's automatic lookups without calling
+// bgm.tv. It always returns no results; tests exercising ratings can use fakePublicBangumi.
 func offlineBangumi(t *testing.T) *bangumi.Client {
 	t.Helper()
 	offlineBangumiOnce.Do(func() {
@@ -199,17 +201,17 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 	return offlineBangumiClient
 }
 
-// heavyTest 标出重测试（单跑约 0.8 s 以上，多是开着动画或逐像素比对的），快速层（go test -short、testall -quick）跳过，
-// 全套照跑。新测试单跑超过这个量级也要标上。
+// heavyTest marks tests that take about 0.8 s or longer in isolation, usually
+// because of animation or pixel comparisons. Full runs still include them.
 func heavyTest(t *testing.T) {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("重测试，快速层跳过")
+		t.Skip("heavy test; skipped with -short")
 	}
 }
 
-// setForTest 在这个测试里改一个包级开关，结束时（含中途 Fatal）复原。着色器开关漏复原时，
-// 同一进程里之后的测试全在 CPU 上解释着色器，慢上百倍并连带超时。
+// setForTest restores a package-level override even when a test calls Fatal.
+// Leaking a shader override can make later UI tests time out.
 func setForTest[T any](tb testing.TB, p *T, v T) {
 	saved := *p
 	*p = v
@@ -218,9 +220,9 @@ func setForTest[T any](tb testing.TB, p *T, v T) {
 
 const testerW = 1000
 
-// 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
-// 时钟从墙钟开始：假服务端没设 Now 时用 time.Now()，书库阅读时间是 2025 年的绝对时间。
-// mygo 1.0 的 Tester 默认停在 1970-01-12，相对时间和「好久没看」会整页对不上。
+// Turn motion off in ordinary tests to avoid repeated CPU rendering.
+// Start at wall time by default: fixture timestamps would give incorrect
+// relative dates against MyGo's default Tester clock in January 1970.
 func newTester(view func()) *ui.Tester {
 	return newTesterAt(view, time.Now())
 }
@@ -232,13 +234,13 @@ func newTesterAt(view func(), now time.Time) *ui.Tester {
 	})
 }
 
-// setPrefs 换偏好后补一帧：themeScope 会整页重建，当帧的新元素还没排版。
+// setPrefs draws an extra frame to lay out elements rebuilt by themeScope.
 func setPrefs(tt *ui.Tester, p ui.Preferences) {
 	tt.SetPreferences(p)
 	tt.Frame()
 }
 
-// testerNow 读 Tester 的帧时钟。字段 now 未导出；测试要跟帧走，不能用 time.Now。
+// testerNow reads the unexported frame clock. time.Now would not follow the test frames.
 func testerNow(tt *ui.Tester) time.Time {
 	v := reflect.ValueOf(tt).Elem().FieldByName("now")
 	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(time.Time)
@@ -254,9 +256,9 @@ func (h *harness) post(fn func()) {
 	}
 }
 
-// timerSoon 说有没有快到期的定时器，要出帧让它跑。过零点刷新（dayTurn）这类几小时后才到的不算，
-// 否则等后台结果时每轮都出帧，把测试时钟推着走。
-// testerRefresh 是 Tester 每帧拨快的时间（mygo 的 refresh）。
+// testerRefresh is the amount MyGo advances its clock per frame. timerSoon
+// ignores distant timers such as the midnight refresh so an idle UI does not
+// keep advancing that clock while a test waits for background work.
 const testerRefresh = 16 * time.Millisecond
 
 func timerSoon(tt *ui.Tester) bool {
@@ -264,9 +266,9 @@ func timerSoon(tt *ui.Tester) bool {
 	return ok && d < time.Hour
 }
 
-// until 跑后台回调、出帧，直到 cond 成立。有定时器或动画等着时推帧（每帧拨快 16ms）：
-// 后台空闲时尽管推，好让到点的定时器触发；有 later 任务在途时，帧间至少隔同样长的真实时间，
-// 虚拟时钟不跑在真实时间前面。否则机器一忙、后台慢一点，顶栏收起、提示过期之类就会抢在结果之前发生。
+// until processes callbacks and frames until cond holds. Advance freely
+// when there is no background task, but pace frames against wall time while
+// one is pending so UI timers cannot expire early, before the result arrives.
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -277,7 +279,7 @@ func (h *harness) until(what string, cond func() bool) {
 		h.pending = nil
 		h.mu.Unlock()
 		if len(fns) > 0 {
-			// 正式版把 post 交给 win.Update(act(fn))：整批跑完统一 touch 一次，避免每条回调重刷整棵响应式图。
+			// Like Window.Update, invalidate the view once per callback batch.
 			tick()
 			for _, fn := range fns {
 				fn()
@@ -297,17 +299,18 @@ func (h *harness) until(what string, cond func() bool) {
 		case <-h.wake:
 		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
-			h.t.Fatalf("等不到%s；界面文字 %q", what, h.tt.Texts())
+			h.t.Fatalf("timed out waiting for %s; visible text: %q", what, h.tt.Texts())
 		}
 	}
 }
 
-// drainBatchLimit 限制一次 drain 连续处理的批数，只算真正跑了回调的批；空闲轮询不占额度。
-// 回调自己再排队时不至于挂死。
+// Count callback batches, not idle polls, so a self-requeuing callback can
+// never keep drain running indefinitely.
 const drainBatchLimit = 1000
 
-// drain 像 until 一样跑后台回调，但不出帧。条件恒真时也要先把排着的回调跑完
-// （含回调再排出的），否则“晚到结果不许覆盖当前状态”这类检查会一次回调都不跑。
+// drain runs callbacks without drawing frames. Empty the callback queue
+// before checking cond, even if it is already true: stale-result tests need
+// to see what queued work actually does.
 func (h *harness) drain(what string, cond func() bool) {
 	h.t.Helper()
 	if err := h.drainWithin(what, cond, 5*time.Second); err != nil {
@@ -315,9 +318,9 @@ func (h *harness) drain(what string, cond func() bool) {
 	}
 }
 
-// drainWithin 是 drain 的实现，返回错误而不是直接判失败，便于单测覆盖 deadline 与批数上限。
-// 先看队列再判条件：条件恒真也至少要把排着的回调跑掉。
-// 紧着排队的回调也算在等待上限里：每一批之前都看 deadline，忙等不能把上限绕过去。
+// drainWithin returns an error so tests can verify both the time and batch limits.
+// Check the queue before cond so pending callbacks are not missed.
+// The deadline also applies while callbacks keep coming.
 func (h *harness) drainWithin(what string, cond func() bool, timeout time.Duration) error {
 	deadline := time.After(timeout)
 	batches := 0
@@ -327,9 +330,9 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		h.pending = nil
 		h.mu.Unlock()
 		if len(fns) > 0 {
-			// 只有真跑了回调的批才计入上限：没有待处理回调的空闲轮询不消耗额度。
+			// Only nonempty batches count toward the limit.
 			if batches == drainBatchLimit {
-				return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batches, what)
+				return fmt.Errorf("callback queue hit the limit of %d batches while waiting for %s", batches, what)
 			}
 			batches++
 			tick()
@@ -337,10 +340,10 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 				fn()
 			}
 			touch()
-			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
+			// Check the wall-clock deadline even when a callback queued more work.
 			select {
 			case <-deadline:
-				return fmt.Errorf("后台回调反复排队，超过等待上限 %v 仍等不到%s", timeout, what)
+				return fmt.Errorf("callback queue exceeded the deadline of %v while waiting for %s", timeout, what)
 			default:
 			}
 			continue
@@ -352,39 +355,37 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 		case <-h.wake:
 		case <-time.After(2 * time.Millisecond):
 		case <-deadline:
-			return fmt.Errorf("等不到%s", what)
+			return fmt.Errorf("timed out waiting for %s", what)
 		}
 	}
 }
 
-// TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue 是 drain 的回归测试：
-// 条件一开始就为真时，已排队的回调也必须跑掉。旧实现 for !cond() 会直接返回、一次都不跑。
+// A true condition must not skip work that was already queued.
 func TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue(t *testing.T) {
 	h := &harness{t: t, wake: make(chan struct{}, 1)}
 	ran := 0
 	h.post(func() { ran++ })
-	h.drain("条件已为真", func() bool { return true })
+	h.drain("an initially true condition", func() bool { return true })
 	if ran != 1 {
-		t.Fatalf("条件已为真时回调跑了 %d 次，应为 1 次", ran)
+		t.Fatalf("callback ran %d times with an initially true condition; want 1", ran)
 	}
 }
 
-// TestDrainWaitsForOneShotCallbacks 确认一次性回调跑完就返回，不会被 deadline 误杀。
+// A one-shot callback should finish before either drain limit.
 func TestDrainWaitsForOneShotCallbacks(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	ran := 0
 	h.post(func() { ran++ })
-	if err := h.drainWithin("一次性回调", func() bool { return ran == 1 }, time.Second); err != nil {
-		t.Fatalf("一次性回调不应超时：%v", err)
+	if err := h.drainWithin("a one-shot callback", func() bool { return ran == 1 }, time.Second); err != nil {
+		t.Fatalf("one-shot callback should not time out: %v", err)
 	}
 	if ran != 1 {
-		t.Fatalf("回调跑了 %d 次，应为 1 次", ran)
+		t.Fatalf("callback ran %d times; want 1", ran)
 	}
 }
 
-// TestDrainIdlePollsDoNotSpendBatchQuota 确认空闲轮询不消耗批数额度：
-// 先灌满 wake 制造远超上限的空闲循环，条件永假时应按 deadline 报“等不到”，
-// 而不是一次回调都没跑就报“跑满 1000 批”。
+// Preload wake signals to generate more idle polls than the batch limit.
+// With no callbacks, only the deadline should end the wait.
 func TestDrainIdlePollsDoNotSpendBatchQuota(t *testing.T) {
 	idle := drainBatchLimit + 500
 	h := &harness{wake: make(chan struct{}, idle)}
@@ -392,43 +393,41 @@ func TestDrainIdlePollsDoNotSpendBatchQuota(t *testing.T) {
 		h.wake <- struct{}{}
 	}
 	const timeout = 50 * time.Millisecond
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, timeout)
 	if err == nil {
-		t.Fatal("条件永假且没有待处理回调时 drainWithin 应报超时")
+		t.Fatal("drainWithin should time out waiting for a false condition with no pending callbacks")
 	}
-	if strings.Contains(err.Error(), "跑满") {
-		t.Fatalf("空闲轮询不应消耗批数额度，错误 %q 却报跑满批数", err)
+	if strings.Contains(err.Error(), "hit the limit") {
+		t.Fatalf("idle polls should not spend the batch quota; got %q", err)
 	}
-	if !strings.HasPrefix(err.Error(), "等不到") {
-		t.Fatalf("错误 %q 应说明等不到", err)
+	if !strings.HasPrefix(err.Error(), "timed out waiting for") {
+		t.Fatalf("expected a wait timeout; got %q", err)
 	}
 }
 
-// TestDrainRequeuedCallbacksHitBatchLimit 确认每批都有回调、且回调立即再排队时，
-// 到 drainBatchLimit 批就报批数上限，而不是拖到 deadline。
+// A callback that immediately queues itself must hit the batch limit first.
 func TestDrainRequeuedCallbacksHitBatchLimit(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	var requeue func()
 	requeue = func() { h.post(requeue) }
 	h.post(requeue)
 	start := time.Now()
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, 5*time.Second)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, 5*time.Second)
 	if err == nil {
-		t.Fatal("回调一直排队时 drainWithin 应报批数上限")
+		t.Fatal("drainWithin should report a batch limit for immediate requeues")
 	}
-	if !strings.Contains(err.Error(), fmt.Sprintf("跑满 %d 批", drainBatchLimit)) {
-		t.Fatalf("错误 %q 应说明跑满 %d 批", err, drainBatchLimit)
+	if !strings.Contains(err.Error(), fmt.Sprintf("hit the limit of %d batches", drainBatchLimit)) {
+		t.Fatalf("expected a limit of %d batches; got %q", drainBatchLimit, err)
 	}
-	if strings.Contains(err.Error(), "超过等待上限") {
-		t.Fatalf("错误 %q 应是批数上限而不是 deadline", err)
+	if strings.Contains(err.Error(), "exceeded the deadline") {
+		t.Fatalf("expected the batch limit, not the deadline; got %q", err)
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("等了 %v 才失败，批数上限没有生效", elapsed)
+		t.Fatalf("waited %v; the batch limit did not stop drain promptly", elapsed)
 	}
 }
 
-// TestDrainRequeuedCallbacksHitDeadline 确认回调自己反复排队时按 deadline 失败，
-// 而不是先跑满 1000 批（那样忙等会绕过真实时钟上限）。
+// Slow requeues must respect the deadline before reaching the batch limit.
 func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
 	var requeue func()
@@ -439,20 +438,20 @@ func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
 	h.post(requeue)
 	const timeout = 50 * time.Millisecond
 	start := time.Now()
-	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	err := h.drainWithin("a condition that never holds", func() bool { return false }, timeout)
 	if err == nil {
-		t.Fatal("回调一直排队时 drainWithin 应报超时")
+		t.Fatal("drainWithin should time out when callbacks keep requeuing slowly")
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("等了 %v 才失败，deadline 没有生效", elapsed)
+		t.Fatalf("waited %v; the deadline did not stop drain promptly", elapsed)
 	}
-	if !strings.Contains(err.Error(), "超过等待上限") {
-		t.Fatalf("错误 %q 应说明超过等待上限", err)
+	if !strings.Contains(err.Error(), "exceeded the deadline") {
+		t.Fatalf("expected a callback deadline error; got %q", err)
 	}
 }
 
-// shownText 先把下载进度、掉线这类跟普通字段走的提示对上，再出一帧把排着的底部提示交给窗口，
-// 返回界面上第一条含 sub 的文字，没有时为空。
+// shownText redraws notifications driven by regular fields, then returns
+// the first visible string containing sub (or an empty string).
 func (h *harness) shownText(sub string) string {
 	touch()
 	h.tt.Frame()
@@ -464,8 +463,8 @@ func (h *harness) shownText(sub string) string {
 	return ""
 }
 
-// failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
-// 先 touch：下载失败写在普通字段上，只出帧不会跑 downloadFeedback。
+// failures counts visible error notices by their dismiss button. Call touch
+// first because errors on regular fields will not refresh on a frame alone.
 func (h *harness) failures() int {
 	return h.failuresIn(zh)
 }
@@ -482,8 +481,8 @@ func (h *harness) failuresIn(m locales.Messages) int {
 	return n
 }
 
-// typeKeys 像键盘一样一个字一帧地打。整串一次送入会赶在界面重建之前，
-// 抓不到「打一个字输入框就被换掉、焦点丢失」。
+// typeKeys types one rune per frame so it catches focus loss when an input
+// is rebuilt during typing.
 func typeKeys(tt *ui.Tester, text string) {
 	for _, r := range text {
 		tt.Type(string(r))
@@ -502,7 +501,7 @@ func (h *harness) typeInto(label, text string) {
 func (h *harness) click(label string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {
-		h.t.Fatalf("%v；界面文字 %q", err, h.tt.Texts())
+		h.t.Fatalf("%v; visible text: %q", err, h.tt.Texts())
 	}
 }
 
@@ -517,23 +516,24 @@ func (h *harness) login(password string) {
 	h.clickLoginButton()
 }
 
-// clickLoginButton 点登录页的「登录」按钮。这两个字先找到的是大标题，按钮在「换一个服务端」正上方。
+// clickLoginButton locates the submit button above "Change server", since
+// the heading has the same label as the submit button.
 func (h *harness) clickLoginButton() {
 	h.t.Helper()
 	r, ok := h.tt.Find(zh.AuthChangeServer())
 	if !ok {
-		h.t.Fatalf("不在登录页；界面文字 %q", h.tt.Texts())
+		h.t.Fatalf("sign-in form is not visible; visible text: %q", h.tt.Texts())
 	}
-	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 中间隔 12，按钮高 48
+	h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y - 12 - 24}) // 12-DIP gap, 48-DIP button.
 }
 
-// clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
-// 先找到的是左边的名称；控件靠这一行最右边（内容铺满，右边留 shelfRight）。
+// clickSettingControl clicks the trailing control on a settings row. Find
+// may match the leading label instead of the control sharing its name.
 func (h *harness) clickSettingControl(name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
 	if !ok {
-		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
+		h.t.Fatalf("settings row %q is missing; visible text: %q", name, h.tt.Texts())
 	}
 	h.tt.ClickAt(ui.Point{X: testerW - shelfRight - 20, Y: r.Y + 18})
 	h.tt.Frame()
@@ -542,24 +542,24 @@ func (h *harness) clickSettingControl(name string) {
 func (h *harness) openSettings(tab string) {
 	h.t.Helper()
 	h.click(zh.NavSettings())
-	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
-	// 已经在这一栏时，先找到的同名文字是页面大标题，压在拖动条下面点不到，不用再点
+	h.until("the settings view", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	// Avoid clicking the matching page title when the tab is already active.
 	if currentSettingsTab(h.a.settingsTab).label(zh) != tab {
 		h.click(tab)
 	}
-	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label(zh) == tab })
+	h.until("the settings tab "+tab, func() bool { return currentSettingsTab(h.a.settingsTab).label(zh) == tab })
 }
 
 func (h *harness) openReader(title, row string) {
 	h.t.Helper()
-	h.until("书库", func() bool { return h.tt.HasText(title) })
+	h.until("the library", func() bool { return h.tt.HasText(title) })
 	h.click(title)
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
+	h.until("the manga details and chapter row", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
 	h.settle()
 	h.click(row)
 }
 
-// settle 让详情页上移淡入的动画走完：测试时钟不走，内容就一直是透明的，点不到。
+// settle advances the detail entrance animation so its controls are clickable.
 func (h *harness) settle() {
 	h.tt.Advance(time.Second)
 	h.tt.Frame()

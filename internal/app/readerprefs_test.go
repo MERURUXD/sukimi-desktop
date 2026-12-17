@@ -167,20 +167,20 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 	h.until("Shift + 空格往回", func() bool { return h.at("第 1 话", "1 / 3") })
 }
 
-// 双页时预加载按屏计，三处文案跟着换单位。
+// Two-page mode changes preload units from pages to screens in all three places.
 func TestPreloadWordingFollowsDoublePage(t *testing.T) {
-	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.until("单页按页", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
+	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("single-page preload uses pages", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
 	act(func() { h.a.setDouble(true) })()
-	h.until("双页按屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
+	h.until("two-page preload uses screens", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabControls())
-	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
+	h.until("settings panel uses screens", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
 	panelClick(h, zh.ReaderIncreasePreloadScreen())
-	h.until("预加载 4 屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
+	h.until("four screens preloaded", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
 	act(h.a.leaveReader)()
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	act(func() { h.a.setDouble(true) })() // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
+	h.until("back to the detail page", func() bool { return h.a.screen == screenMain })
+	act(func() { h.a.setDouble(true) })() // The reader sets a per-manga override; app settings follow the global default.
 	h.openSettings(zh.SettingsReading())
 	scrollInto(h, zh.SettingsPreloadScreenCount())
 	scrollInto(h, zh.ReaderIncreasePreloadScreen())
