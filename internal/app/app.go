@@ -640,14 +640,11 @@ func (a *app) mainView() {
 		}
 	})
 	rootSize := root.Size()
+	var contentFrom, barFrom pageFrom
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
 		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 
-		type paneKey struct {
-			detail  *detail
-			section string
-		}
 		pane := live(func() paneKey {
 			if d := a.shownDetail(); d != nil {
 				return paneKey{detail: d}
@@ -662,33 +659,17 @@ func (a *app) mainView() {
 		})
 		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.DynamicOn(pane, func(p paneKey) {
+				from := contentFrom.next(p)
 				if p.detail != nil {
 					a.detailView()
 					return
 				}
-				switch p.section {
-				case sectionHome:
-					a.homeView()
-				case sectionUpdate:
-					a.updatesView()
-				case sectionSettings:
-					a.settingsView()
-				case sectionHistory:
-					a.historyView()
-				case sectionStats:
-					a.readStatsView()
-				case sectionBrowse:
-					a.browseView()
-				case sectionSearch:
-					a.searchView()
-				case sectionDownload:
-					a.downloadsView()
-				default:
-					a.libraryView()
-				}
+				ui.Column().Key(p.section).Style(style.Width(style.Fill), style.Height(style.Fill), pageEnter(from, p.section, true)).Children(func() {
+					a.sectionView(p.section)
+				})
 			})
 		})
-		// 飞行封面和列表里的封面共用一层顶部渐隐，导航玻璃不受遮罩影响。
+		// Covers in flight and in lists share one top fade; the navigation glass is not masked.
 		a.flightView()
 		ui.DynamicOn(pane, func(p paneKey) {
 			if p.detail == nil {
@@ -698,29 +679,17 @@ func (a *app) mainView() {
 		a.windowChrome()
 		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
 		ui.DynamicOn(pane, func(p paneKey) {
+			from := barFrom.next(p)
 			if p.detail != nil {
 				a.detailBar()
 				return
 			}
-			switch p.section {
-			case sectionLib:
-				a.libraryBar()
-				a.libraryFloat(ui.Untrack(rootSize.Get).Width)
-			case sectionHome:
-				a.homeBar()
-			case sectionUpdate:
-				a.updatesBar()
-			case sectionHistory:
-				a.historyBar()
-			case sectionStats:
-				a.readStatsBar()
-			case sectionBrowse:
-				a.browseBar()
-			case sectionSearch:
-				a.searchBar()
-			case sectionDownload:
-				a.downloadsBar()
-			}
+			ui.Box().Key(p.section).PassThrough(true).Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				pageEnter(from, p.section, false),
+			).Children(func() {
+				a.sectionBar(p.section, ui.Untrack(rootSize.Get).Width)
+			})
 		})
 		a.sameTitleSheet()
 		a.categorySheetView()
@@ -739,6 +708,51 @@ func (a *app) mainView() {
 	})
 	if watchBar != nil {
 		watchBar()
+	}
+}
+
+func (a *app) sectionView(section string) {
+	switch section {
+	case sectionHome:
+		a.homeView()
+	case sectionUpdate:
+		a.updatesView()
+	case sectionSettings:
+		a.settingsView()
+	case sectionHistory:
+		a.historyView()
+	case sectionStats:
+		a.readStatsView()
+	case sectionBrowse:
+		a.browseView()
+	case sectionSearch:
+		a.searchView()
+	case sectionDownload:
+		a.downloadsView()
+	default:
+		a.libraryView()
+	}
+}
+
+func (a *app) sectionBar(section string, width float32) {
+	switch section {
+	case sectionLib:
+		a.libraryBar()
+		a.libraryFloat(width)
+	case sectionHome:
+		a.homeBar()
+	case sectionUpdate:
+		a.updatesBar()
+	case sectionHistory:
+		a.historyBar()
+	case sectionStats:
+		a.readStatsBar()
+	case sectionBrowse:
+		a.browseBar()
+	case sectionSearch:
+		a.searchBar()
+	case sectionDownload:
+		a.downloadsBar()
 	}
 }
 
