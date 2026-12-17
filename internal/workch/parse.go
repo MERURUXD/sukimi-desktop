@@ -1,10 +1,10 @@
-// Package workch 把一部作品几个来源的章节并成统一的章节序列：先从章节名认出第几话（parse.go），
-// 再整列看每个来源的编号方案（profile.go），然后判断来源能否并进已成形的序列、逐话合并（match.go），
-// 最后排出阅读顺序与计数（unify.go）。
+// Package workch builds a reading sequence for one work across several sources.
+// It parses chapter names (parse.go), identifies numbering schemes (profile.go), and merges compatible sources (match.go).
+// The final reading order and counts come from unify.go.
 //
-// 只认章节名里写着的号。服务端给的话号会把没号的章节插值成相邻两话之间的小数，分不出是名字里写的
-// 还是插出来的，所以不收。拿不准时宁可不并（另起一行、标成冲突区或另成一列），也不把不同的话并成一行。
-// 发布时间与抓取时间都不参与排序。
+// Use chapter numbers from names only. A server can interpolate a decimal for an unnumbered chapter, and it is indistinguishable from a written number.
+// If a match is uncertain, retain separate rows, flag a conflict region, or keep separate sequences rather than joining different chapters.
+// Neither publication time nor fetch time affects the reading order.
 package workch
 
 import (
@@ -16,27 +16,27 @@ import (
 	"unicode/utf8"
 )
 
-// Kind 是从章节名认出的种类。
+// Kind classifies an entry by its chapter name.
 type Kind uint8
 
 const (
-	// Unknown 是认不出第几话的，含「最终话」这类没写号的正篇：不知道号就不能当锚。
+	// Unknown includes unnumbered chapters such as "最终话". They cannot be numbering anchors.
 	Unknown Kind = iota
-	// Regular 是整话，「第0话」也算。
+	// Regular is a whole chapter, including "第0话".
 	Regular
-	// Decimal 是 10.5 这类小数话：副标题也一致才跨来源合并。
+	// Decimal is a fractional chapter such as 10.5. Cross-source merging requires matching normalized subtitles.
 	Decimal
-	// Part 是一话拆开的一部分：10上、10-1、10 (1)、前篇。
+	// Part is one segment of a split chapter, such as "10上", "10-1", "10 (1)", or "前篇".
 	Part
-	// Volume 是只写了卷号的条目（单行本）。
+	// Volume identifies an entry numbered by volume instead of chapter.
 	Volume
-	// Prologue 是序章、楔子：从不跨来源合并。
+	// Prologue includes "序章" and "楔子". Prologues never merge across sources.
 	Prologue
-	// Special 是番外、特别篇、公告这类：从不跨来源合并。
+	// Special includes "番外", "特别篇", and "公告". Specials never merge across sources.
 	Special
 )
 
-// Num 是千分位定点的号：10.5 记作 10500，比较时不碰浮点。
+// Num stores a fixed-point number in thousandths: 10.5 is 10500. Comparisons do not use floating point.
 type Num int32
 
 const (
@@ -44,16 +44,15 @@ const (
 	maxWhole     = 1_000_000
 )
 
-// label 是从一个章节名认出的。
 type label struct {
 	kind Kind
-	num  Num  // Regular、Decimal、Part 的话号，Volume 的卷号
-	part int8 // Part 的第几部分，从 1 起
-	// last 说写的是「下 / 后篇」：它是第几部分要看同一话还有哪些部分（上 / 下是 2，上 / 中 / 下是 3），见 resolveParts
+	num  Num  // Chapter number for Regular, Decimal, or Part; volume number for Volume.
+	part int8 // One-based part index.
+	// last marks an unnumbered final part such as "下 / 后篇". resolveParts uses the other parts: "上 / 下" gives 2 and "上 / 中 / 下" gives 3.
 	last   bool
-	volume int16  // 名字里的卷号，0 为没写
-	season int16  // 名字里的季号（第二季、Season 2、S2、第二部），0 为没写
-	title  string // 话号之后的副标题，只留字母与数字；可空
+	volume int16  // Volume number parsed from the name; 0 if none is usable.
+	season int16  // Season number from the name ("第二季", "Season 2", "S2", or "第二部"); 0 if none is usable.
+	title  string // Subtitle from the remaining text, reduced to letters and digits; may be empty.
 }
 
 const (
@@ -62,13 +61,12 @@ const (
 	partWords = `上篇|中篇|下篇|前篇|后篇|後篇|前编|后编|後編|上|中|下`
 )
 
-// 每个式子的第 1 组是认出后要从名字里抹掉的一段，第 2 组是号，第 3 组（若有）是「第10-1话」里的拆分序号。
-// 英文词前面的 (?:^|[^a-z]) 只是词界，不在第 1 组里。hint 是式子要用到的字，名字里一个都没有就不跑正则：
-// 认一个名字要试十来个式子，多数一开头就能排除。
+// For patterns passed to compile and find, group 1 is the span to remove, group 2 the number, and optional group 3 the part in "第10-1话".
+// The English word boundary (?:^|[^a-z]) is outside group 1. Skip a pattern unless the name contains a character from its hint.
 var (
 	seasonRes = compile(
 		"季", `(第\s*`+numPat+`\s*季)`,
-		"部", `(第\s*`+numPat+`\s*部)(?:[^分]|$)`, // 「第1部分」是拆分，不是季
+		"部", `(第\s*`+numPat+`\s*部)(?:[^分]|$)`, // "第1部分" is a part, not a season.
 		"s", `(?:^|[^a-z])(season\s*\.?\s*`+arabicPat+`)`,
 		"s", `(?:^|[^a-z])(s\.?`+arabicPat+`)`,
 	)
@@ -76,18 +74,18 @@ var (
 		"卷册冊", `(第\s*`+numPat+`\s*[卷册冊])`,
 		"v", `(?:^|[^a-z])(vol(?:ume)?\s*\.?\s*`+arabicPat+`)`,
 	)
-	// 写明是第几话的，按先后试；都没有才看裸数字（bare）。
+	// Try explicit chapter markers first: prefer the earliest match, using pattern order for ties. Fall back to bare numbers only if none match.
 	chapterRes = compile(
 		"第", `(第\s*`+numPat+`\s*(?:-\s*([0-9]+)\s*)?[话話回章集节節])`,
 		"ce", `(?:^|[^a-z])((?:chapter|chap|ch|episode|ep|e)\s*[.:]?\s*`+arabicPat+`(?:-([0-9]+))?)`,
 		"#", `(#\s*`+arabicPat+`)`,
-		"话話回", `(`+arabicPat+`\s*[话話回])`, // 不认汉字数字：「最后一话」不是第 1 话
+		"话話回", `(`+arabicPat+`\s*[话話回])`, // This suffix form takes ASCII digits only; "最后一话" is not chapter 1.
 	)
-	bareRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+))?`) // 「10-1」的 1 是拆分序号，同「第10-1话」
-	// 紧跟在话号后面的拆分。
+	bareRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)(?:-([0-9]+))?`) // In "10-1", 1 is a part index, as in "第10-1话".
+	// A bracketed part number can follow the chapter number with optional whitespace.
 	partNumRe = regexp.MustCompile(`^\s*([(\[【]\s*([0-9]+)\s*[)\]】])`)
-	// 带括号的「(上)」后面直接接副标题也算（括号就是边界）；不带括号的「上」后面要有边界，「上半」不算。
-	// 第 1、2 组是带括号的整段与字，第 3、4 组是不带括号的
+	// Parentheses let "(上)" touch the subtitle. Bare "上" needs a delimiter or end of input, so "上半" does not match.
+	// Groups 1 and 2 hold the bracketed span and marker; groups 3 and 4 hold their unbracketed counterparts.
 	partWordRe = regexp.MustCompile(`^\s*(?:([(\[【]\s*(` + partWords + `)\s*[)\]】])|((` + partWords + `))(?:$|[\s:\-~·、,.!?]))`)
 	partTagRes = compile(
 		"p", `^\s*[-:,]?\s*((?:part|pt)\s*\.?\s*([0-9]+))`,
@@ -100,7 +98,7 @@ type pattern struct {
 	re   *regexp.Regexp
 }
 
-// compile 收一串「hint, 式子」。
+// compile takes alternating hint and regex strings.
 func compile(pairs ...string) []pattern {
 	ps := make([]pattern, len(pairs)/2)
 	for i := range ps {
@@ -109,7 +107,7 @@ func compile(pairs ...string) []pattern {
 	return ps
 }
 
-// keywords 是番外、序章的字样，按表逐个找，比一条长的正则交替快得多。英文词前后不能挨着字母。
+// Search the special and prologue markers directly instead of using a large regex alternation; English markers cannot border ASCII letters.
 var keywords = []struct {
 	text string
 	kind Kind
@@ -125,7 +123,7 @@ var keywords = []struct {
 	{"prologue", Prologue},
 }
 
-// findKeyword 是名字里最靠前的番外、序章字样。
+// findKeyword returns the leftmost valid special or prologue marker, using table order for ties.
 func findKeyword(s string) (kind Kind, a, b int) {
 	a = -1
 	for _, k := range keywords {
@@ -151,17 +149,17 @@ func findKeyword(s string) (kind Kind, a, b int) {
 
 func isLower(c byte) bool { return 'a' <= c && c <= 'z' }
 
-// parse 认一个章节名。title 是作品名：名字以它开头时先剥掉，书名里的数字不当话号。
+// parse removes a recognized work-title prefix so digits in that prefix do not become a chapter number.
 func parse(title, name string) label {
 	l, _ := scan(fold(name), fold(title))
 	return l
 }
 
-// span 是名字里的一段，下标按 fold 之后的名字算。
+// span is a half-open byte range in folded text.
 type span struct{ a, b int }
 
-// cuts 是认号时用掉的几段（话号、拆分、番外序章字样、单行本的卷号），列表里另起一栏写，名字里不必再写；
-// from 是剥掉作品名之后的起点。
+// cuts records the marker spans shown separately from the display title.
+// from is the starting byte offset after stripping any work-title prefix.
 type cuts struct {
 	from int
 	n    int
@@ -173,12 +171,12 @@ func (c *cuts) add(a, b int) {
 	c.n++
 }
 
-// scan 认 fold 过的章节名，同时记下用掉的几段。
+// scan returns the parsed label and the display cuts for a folded chapter name and title.
 func scan(name, title string) (label, cuts) {
 	s := stripTitle(name, title)
 	used := cuts{from: len(name) - len(s)}
 	var l label
-	// 季号、卷号先认出来抹掉，剩下的数字才可能是话号
+	// Blank the season and volume markers before looking for a chapter number.
 	if h, ok := find(seasonRes, s); ok {
 		l.season = small(h.num)
 		s = blank(s, h.a, h.b)
@@ -202,8 +200,8 @@ func scan(name, title string) (label, cuts) {
 		s, part = l.readPart(s, end)
 	}
 
-	// 番外、序章的字样在话号前面、没有话号，或紧跟在话号后面（「12 extra」「第10话 番外」）才算；
-	// 「Ch.1 - Prologue」是第 1 话，副标题叫 Prologue
+	// A special or prologue can precede the chapter number or appear without one. After any part suffix is blanked, only a special can follow the number with just whitespace between them ("12 extra", "第10话 番外").
+	// "Ch.1 - Prologue" is chapter 1 with the subtitle Prologue.
 	kind, ka, kb := findKeyword(s)
 	if ka >= 0 && (at < 0 || ka < at || kind == Special && ka >= end && strings.TrimSpace(s[end:ka]) == "") {
 		l.kind, l.num, l.part, l.last = kind, 0, 0, false
@@ -234,18 +232,18 @@ func scan(name, title string) (label, cuts) {
 	return l, used
 }
 
-// Heading 是列表里一话的写法：号单列一栏，名字里只留号以外的部分。
+// Heading separates a source chapter's displayed number or kind from the remaining name.
 type Heading struct {
 	Kind Kind
-	Num  Num  // Regular、Decimal、Part 的话号，Volume 的卷号
-	Part int8 // Part 的第几部分，同 Key.Part：只写了「下 / 后篇」的为 127
-	// Rest 是原名去掉作品名、话号与拆分、番外序章字样（单行本是卷号）之后剩下的，季、卷照留；
-	// 剩下的没有字母或数字时为空
+	Num  Num  // Chapter number for Regular, Decimal, or Part; volume number for Volume.
+	Part int8 // One-based part index as in Key.Part; an unresolved "下 / 后篇" uses 127.
+	// Rest keeps the source text after removing a recognized work-title prefix and the consumed markers. Season and contextual volume markers remain.
+	// Rest is empty if no letters or digits remain.
 	Rest string
 }
 
-// Heads 是一个来源各话的 Head：只写了「下 / 后篇」的是第几部分与统一视图同一套认法（chaptersOf，
-// 在同一季、卷里看写明了前面几部分没有），切换列表看法时同一话的号不变。
+// Heads applies Head to each chapter of one source and uses chaptersOf to resolve final-part markers such as "下 / 后篇" as in the unified view.
+// That resolution uses the other identified parts of the same chapter and season or volume scope.
 func Heads(s Source) []Heading {
 	chs, _ := chaptersOf(s)
 	hs := make([]Heading, len(s.Chapters))
@@ -258,7 +256,7 @@ func Heads(s Source) []Heading {
 	return hs
 }
 
-// Head 认出列表里一话的号与剩下的名字。只看这一个名字：同一来源里「下」是第几部分要整列看，这里一律记 127。
+// Head parses the number and remaining display text from one name. A final-part marker such as "下" uses 127 until the rest of the source is available.
 func Head(title, name string) Heading {
 	folded := fold(name)
 	l, used := scan(folded, fold(title))
@@ -266,7 +264,7 @@ func Head(title, name string) Heading {
 	if l.kind == Part && l.last {
 		h.Part = loneLast
 	}
-	// fold 逐字换，换前换后字数相同：按字对回原名的下标
+	// fold preserves the rune count, so map its byte offsets back to the original name rune by rune.
 	at := make([]int, len(folded)+1)
 	for i, j := 0, 0; i < len(name); {
 		_, n := utf8.DecodeRuneInString(name[i:])
@@ -296,7 +294,6 @@ func Head(title, name string) Heading {
 
 var emptyBrackets = regexp.MustCompile(`[(\[【（［]\s*[)\]】）］]`)
 
-// restTrim 是剩下的名字两头要去掉的分隔符。
 const restTrim = " \t-–—:：·・|｜_,，.。、~～/"
 
 type hit struct {
@@ -305,8 +302,8 @@ type hit struct {
 	extra string
 }
 
-// find 取各式子里在名字中最靠前的一处；同一处有几个式子认得出，取排在前面的式子。
-// 「Ch.2 - 第1话的后续」是第 2 话：副标题里提到的别的话不算。
+// find chooses the earliest first-capture position across the patterns and keeps the earlier pattern on ties.
+// "Ch.2 - 第1话的后续" is chapter 2; the later chapter marker is part of the subtitle.
 func find(ps []pattern, s string) (hit, bool) {
 	var best hit
 	found := false
@@ -330,7 +327,7 @@ type numHit struct {
 	extra string
 }
 
-// chapterNumber 先找写明的话号；没有的话，名字以数字开头（括号不算）就用它，整个名字只有一个数字也用它。
+// chapterNumber tries explicit markers first. Only if none match, accept the first bare number when no letter or digit precedes it or there is just one bare-number match.
 func chapterNumber(s string) (numHit, bool) {
 	if h, ok := find(chapterRes, s); ok {
 		n, ok := parseNum(h.num)
@@ -353,7 +350,7 @@ func chapterNumber(s string) (numHit, bool) {
 	return h, ok
 }
 
-// readPart 认话号后面的拆分，认出就抹掉，并给出抹掉的是哪一段。
+// readPart reads a split suffix after the chapter number, blanks the matched span, and returns its location.
 func (l *label) readPart(s string, end int) (string, span) {
 	rest := s[end:]
 	if m := partNumRe.FindStringSubmatchIndex(rest); m != nil {
@@ -362,7 +359,7 @@ func (l *label) readPart(s string, end int) (string, span) {
 	}
 	if m := partWordRe.FindStringSubmatchIndex(rest); m != nil {
 		if m[2] < 0 {
-			m = append(m[:2], m[6:]...) // 不带括号：把第 3、4 组挪到第 1、2 组的位置
+			m = append(m[:2], m[6:]...) // For an unbracketed marker, move groups 3 and 4 into the slots for groups 1 and 2.
 		}
 		switch rest[m[4]:m[5]] {
 		case "上", "上篇", "前篇", "前编":
@@ -383,7 +380,7 @@ func (l *label) readPart(s string, end int) (string, span) {
 	return s, span{}
 }
 
-// fold 把全角字母数字与标点换成半角、转小写。
+// fold maps fullwidth ASCII forms and the ideographic space to ASCII, then applies Unicode lowercase.
 func fold(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
@@ -396,7 +393,7 @@ func fold(s string) string {
 	}, s)
 }
 
-// stripTitle 在名字以作品名开头、后面隔着空白或标点时剥掉作品名（开头的括号不算）。
+// stripTitle skips leading non-word runes while looking for the work-title prefix. It strips a match only if the next rune exists and is neither a letter nor a digit.
 func stripTitle(name, title string) string {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -415,7 +412,7 @@ func stripTitle(name, title string) string {
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// normTitle 只留字母与数字，译法相同而标点、空白不同的副标题也算一致。
+// normTitle keeps only Unicode letters and digits so punctuation and spacing do not affect subtitle comparisons.
 func normTitle(s string) string {
 	return strings.Map(func(r rune) rune {
 		if isWordRune(r) {
@@ -425,12 +422,12 @@ func normTitle(s string) string {
 	}, s)
 }
 
-// blank 把 s[a:b] 换成等长的空格，别处的下标不变。
+// blank replaces s[a:b] with the same number of spaces, preserving all other byte offsets.
 func blank(s string, a, b int) string {
 	return s[:a] + strings.Repeat(" ", b-a) + s[b:]
 }
 
-// parseNum 认阿拉伯数字（小数取到千分位）或汉字数字。
+// parseNum converts an ASCII or Chinese numeral to fixed-point thousandths, truncating additional decimal digits.
 func parseNum(s string) (Num, bool) {
 	if s == "" {
 		return 0, false
@@ -459,7 +456,7 @@ var (
 	cnUnits  = map[rune]int{'十': 10, '百': 100, '千': 1000, '万': 10000}
 )
 
-// cnNumber 认「十」「二十三」「一百零二」，也认逐位写的「一〇二」。
+// cnNumber handles unit forms such as "十", "二十三", and "一百零二", and digit-by-digit forms such as "一〇二".
 func cnNumber(s string) (int, bool) {
 	if utf8.RuneCountInString(s) > 12 {
 		return 0, false
@@ -484,7 +481,7 @@ func cnNumber(s string) (int, bool) {
 			continue
 		}
 		if digit == 0 && u == 10 {
-			digit = 1 // 「十」「十五」省了开头的「一」
+			digit = 1 // Supply the implied "一" in "十" or "十五".
 		}
 		section += digit * u
 		digit = 0
@@ -492,7 +489,7 @@ func cnNumber(s string) (int, bool) {
 	return total + section + digit, true
 }
 
-// small 把季号、卷号这类小整数收进 int16，认不出为 0。
+// small converts season or volume numbers to whole units and caps them at the int16 maximum; an invalid input returns 0.
 func small(s string) int16 {
 	n, ok := parseNum(s)
 	if !ok {
