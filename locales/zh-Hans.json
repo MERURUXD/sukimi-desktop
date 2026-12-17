@@ -1563,6 +1563,7 @@
   "errorImageTooLarge": "图片尺寸过大（超过 6400 万像素），无法显示",
   "errorIncompleteResponse": "服务端返回的结果不完整",
   "errorInvalidResponse": "数据格式无法识别",
+  "errorMetaUnconfirmed": "服务端没有确认这次更改",
   "errorNetworkTimeout": "连接超时，请稍后再试",
   "errorNetworkUnavailable": "无法连接到服务端，请检查网络或服务状态",
   "errorNoToken": "未保存登录令牌，请重新登录",

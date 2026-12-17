@@ -5555,6 +5555,18 @@ func (msgs Messages) ErrorInvalidResponse() string {
 	return Catalog.Format(msgs.locale, "errorInvalidResponse", nil)
 }
 
+// ErrorMetaUnconfirmed says "服务端没有确认这次更改"
+// in the language the app shows.
+func ErrorMetaUnconfirmed() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorMetaUnconfirmed() })
+}
+
+// ErrorMetaUnconfirmed says "服务端没有确认这次更改"
+// in the language of msgs.
+func (msgs Messages) ErrorMetaUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "errorMetaUnconfirmed", nil)
+}
+
 // ErrorNetworkTimeout says "连接超时，请稍后再试"
 // in the language the app shows.
 func ErrorNetworkTimeout() string {

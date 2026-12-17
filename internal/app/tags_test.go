@@ -1,13 +1,16 @@
 package app
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/locales"
+	"io"
+	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 func tagsKey(id int) string { return apitest.AccountKey(apitest.UserID, marks.Key(marks.Tags, id)) }
@@ -160,6 +163,56 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 	h.until("failure", func() bool { return h.failures() == 1 && !h.a.tagBusy })
 	h.fake.SetFailWrites(false)
 	h.until("correction applied", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
+}
+
+func TestTagSaveUnconfirmedNotice(t *testing.T) {
+	for _, tc := range []struct {
+		lang, prefix, want string
+	}{
+		{"en", "Could not save tags:", "Could not save tags: The server did not confirm the change."},
+		{"zh-Hans", "保存标签失败：", "保存标签失败：服务端没有确认这次更改"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			key := tagsKey(2)
+			const saved = `{"add":["Existing"]}`
+			h := tagsHarness(t, map[string]string{key: saved})
+			var writes atomic.Int32
+			extensionProxy(h, func(op string, vars map[string]any, w http.ResponseWriter) bool {
+				if op != "SetGlobalMeta" || vars["key"] != key {
+					return false
+				}
+				writes.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"data":{"setGlobalMeta":null}}`)
+				return true
+			})
+			h.a.shell.locale = func() string { return tc.lang }
+			h.tt.SetLocale(tc.lang)
+			m := locales.In(tc.lang)
+			h.click("虚构作品 2")
+			h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+			h.settle()
+			h.click(m.DetailEditTags())
+			h.until("tag editor", func() bool { return h.tt.HasText(m.LibraryMyTags()) })
+			reads := h.fake.Requests("GlobalMetasByKeys")
+			h.typeInto(m.LibraryAddTag(), "Unconfirmed")
+			h.click(m.LibraryAdd())
+			h.until("unconfirmed tag save notice", func() bool { return h.shownText(tc.prefix) != "" })
+			if got := h.shownText(tc.prefix); got != tc.want {
+				t.Errorf("Tag save notice = %q; want %q", got, tc.want)
+			}
+			h.until("tag state reconciled by rereading", func() bool {
+				return !h.a.tagBusy && h.fake.Requests("GlobalMetasByKeys") > reads &&
+					slices.Equal(h.a.tagEdit(2).Add, []string{"Existing"})
+			})
+			if got := h.fake.LastMetaKeys(); !slices.Equal(got, []string{key}) {
+				t.Errorf("Reread tag keys = %v; want only %q", got, key)
+			}
+			if got := writes.Load(); got != 1 {
+				t.Errorf("Tag save requests = %d; want 1", got)
+			}
+		})
+	}
 }
 
 func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {

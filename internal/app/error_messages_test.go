@@ -142,6 +142,9 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 	}{
 		{fmt.Errorf("wrapper: %w", backend.ErrSyncSettingsUnconfirmed), "The server did not confirm that the sync settings were saved."},
 		{backend.ErrIncomplete, "The server returned an incomplete response."},
+		{fmt.Errorf("metadata change: %w", backend.ErrMetaUnconfirmed), "The server did not confirm the change."},
+		{&backend.ServerError{Kind: backend.ErrRejected, Detail: "虚构来源的原始说明", Err: backend.ErrMetaUnconfirmed}, "The server refused the request: 虚构来源的原始说明"},
+		{fmt.Errorf("metadata change: %w", errors.Join(backend.ErrMetaUnconfirmed, fs.ErrPermission)), "Permission denied for this location."},
 		{fmt.Errorf("chapter pages: %w", backend.ErrIncomplete), "The server returned an incomplete response."},
 		{catalogErrorWithCause{locales.Messages.LibraryNoCategoryResponse, backend.ErrIncomplete}, "The server did not confirm the category change."},
 		{&backend.ServerError{Kind: backend.ErrUpstream, Detail: "虚构来源的原始说明", Err: backend.ErrIncomplete}, "The source or plugin repository failed: 虚构来源的原始说明"},

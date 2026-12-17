@@ -596,6 +596,7 @@
   "errorImageTooLarge": "The image is larger than 64 megapixels and can’t be shown.",
   "errorIncompleteResponse": "The server returned an incomplete response.",
   "errorInvalidResponse": "Unrecognized data format.",
+  "errorMetaUnconfirmed": "The server did not confirm the change.",
   "errorNetworkTimeout": "Request timed out. Try again later.",
   "errorNetworkUnavailable": "Unable to reach the server. Check your network or server status.",
   "errorNoToken": "No saved sign-in token. Sign in again.",
