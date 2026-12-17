@@ -1,6 +1,6 @@
 # 设置页设计规范
 
-Sukimi Desktop 设置页的长期规范。原语在 `internal/app/settings_kit.go`，每一栏只用这些原语；能自动检查的规则写成了测试（见文末）。改规则时先改这里，再改原语，最后改各栏。
+本页在[全局设计规范](foundations.md)基础上细化设置页的布局、控件和反馈。原语在 `internal/app/settings_kit.go`，每一栏只用这些原语；能自动检查的规则写成了测试（见文末）。改规则时先改这里，再改原语，最后改各栏。
 
 参考：Microsoft Fluent 的 Settings 模式（SettingsCard / SettingsExpander、立即生效）、Apple HIG 的 Settings 与 Toggles（设置项少而默认值好、从属项缩进、开关只用于立即生效的二选一）。Sukimi 取两者的共同点，再服从自己的两层材质：导航与浮层是玻璃，内容层是实底。
 
