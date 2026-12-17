@@ -277,9 +277,13 @@ func crop(t *testing.T, tt *ui.Tester, width float32, label string) *image.RGBA 
 	return cropDIP(tt, width, r.X, r.Y, r.W, r.H)
 }
 
-// cropDIP 按 DIP 截一块；width 是窗口的 DIP 宽，用来换算缩放后的像素。
+// cropDIP crops a DIP rect from the tester; width is the window width in DIPs used to scale to pixels.
 func cropDIP(tt *ui.Tester, width, x, y, w, h float32) *image.RGBA {
-	img := tt.Image()
+	return cropImageDIP(tt.Image(), width, x, y, w, h)
+}
+
+// cropImageDIP crops a DIP rect from an existing rendered frame so callers can reuse one tt.Image() call.
+func cropImageDIP(img *image.RGBA, width, x, y, w, h float32) *image.RGBA {
 	s := float32(img.Bounds().Dx()) / width
 	rect := image.Rect(int(x*s), int(y*s), int((x+w)*s), int((y+h)*s))
 	out := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))

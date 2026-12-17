@@ -600,6 +600,7 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 // TestGlassSampleClipMatchesFullRender 确认 glassTestClips 只跳过未读像素的着色器解释，
 // 取样点像素与整帧渲染逐位一致（含外扩捕获边距、标准玻璃、形变表面、glass.Glass 与非 1x DPI）。
 func TestGlassSampleClipMatchesFullRender(t *testing.T) {
+	heavyTest(t)
 	fullGlass(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
 

@@ -157,6 +157,7 @@ func TestGlassBarIconContrastAcrossStyles(t *testing.T) {
 						if !ok {
 							t.Fatal("Could not find the icon in the glass toolbar")
 						}
+						sampleGlassClips(t, padClip(r, 1))
 						base := cropDIP(tt, 160, r.X, r.Y, r.W, r.H)
 						visible.Set(true)
 						tt.Frame()
@@ -206,13 +207,19 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 				defer tt.Close()
 				tt.Frame()
 
-				deviation := func(key string) int {
+				primaryRect, ok := tt.Find("ink-primary")
+				if !ok {
+					t.Fatal("Could not find ink-primary")
+				}
+				mutedRect, ok := tt.Find("ink-muted")
+				if !ok {
+					t.Fatal("Could not find ink-muted")
+				}
+				sampleGlassClips(t, padClip(primaryRect, 1), padClip(mutedRect, 1))
+				frameImg := tt.Image()
+				deviation := func(r ui.Rect) int {
 					t.Helper()
-					r, ok := tt.Find(key)
-					if !ok {
-						t.Fatalf("Could not find %s", key)
-					}
-					img := cropDIP(tt, 220, r.X, r.Y, r.W, r.H)
+					img := cropImageDIP(frameImg, 220, r.X, r.Y, r.W, r.H)
 					base := cornerMean(img)
 					dev := 0
 					for i := 0; i < len(img.Pix); i += 4 {
@@ -227,7 +234,7 @@ func TestRegularGlassTextPreservesHierarchy(t *testing.T) {
 					}
 					return dev
 				}
-				primary, muted := deviation("ink-primary"), deviation("ink-muted")
+				primary, muted := deviation(primaryRect), deviation(mutedRect)
 				if primary < 100 {
 					t.Errorf("Insufficient primary text contrast: %d", primary)
 				}
@@ -304,47 +311,54 @@ func TestRegularGlassGlyphStatesOnRealGlass(t *testing.T) {
 				defer tt.Close()
 				tt.Frame()
 
-				capture := func(key string) *image.RGBA {
-					t.Helper()
-					r, ok := tt.Find("ink-" + key)
+				var caseRects [3]ui.Rect
+				var allClips []ui.Rect
+				for i, st := range cases {
+					r, ok := tt.Find("ink-" + st.key)
 					if !ok {
-						t.Fatalf("Could not find %s", key)
+						t.Fatalf("Could not find %s", st.key)
 					}
-					return cropDIP(tt, 220, r.X, r.Y, r.W, r.H)
+					caseRects[i] = r
+					allClips = append(allClips, padClip(r, 1))
+				}
+				capture := func(img *image.RGBA, i int) *image.RGBA {
+					r := caseRects[i]
+					return cropImageDIP(img, 220, r.X, r.Y, r.W, r.H)
 				}
 				check := func(label string, wantLight bool) {
 					t.Helper()
+					sampleGlassClips(t, allClips...)
 					visible.Set(false)
 					tt.Frame()
+					baseImg := tt.Image()
 					var base [3]*image.RGBA
-					for i, st := range cases {
-						base[i] = capture(st.key)
+					for i := range cases {
+						base[i] = capture(baseImg, i)
 					}
 					visible.Set(true)
 					tt.Frame()
+					inkImg := tt.Image()
 					for i, st := range cases {
-						ink := capture(st.key)
+						ink := capture(inkImg, i)
 						requireInkScore(t, inkScore(base[i], ink), wantLight, label+"/"+st.key)
 					}
 				}
 				check("states", bg == 24)
 
-				idle, ok := tt.Find("ink-idle")
-				if !ok {
-					t.Fatal("Could not find the unselected bookmark")
-				}
+				idle := caseRects[0]
+				sampleGlassClips(t, padClip(idle, 1))
 				tt.MoveTo(ui.Point{X: idle.X + idle.W/2, Y: idle.Y + idle.H/2})
 				tt.Advance(24 * time.Millisecond)
 				visible.Set(false)
 				tt.Frame()
-				base := capture("idle")
+				base := cropDIP(tt, 220, idle.X, idle.Y, idle.W, idle.H)
 				visible.Set(true)
 				tt.Frame()
-				first := capture("idle")
+				first := cropDIP(tt, 220, idle.X, idle.Y, idle.W, idle.H)
 				animated := false
 				for _, step := range []time.Duration{40, 80, 160, 320} {
 					tt.Advance(step * time.Millisecond)
-					next := capture("idle")
+					next := cropDIP(tt, 220, idle.X, idle.Y, idle.W, idle.H)
 					requireInkScore(t, inkScore(base, next), bg == 24, "hover-animation")
 					if diffStrokes(first, next) > 0 {
 						animated = true
@@ -398,20 +412,32 @@ func TestRegularGlassGlyphMixedBackdrop(t *testing.T) {
 			defer tt.Close()
 			tt.Frame()
 
-			type sample struct{ base, ink *image.RGBA }
+			type sample struct {
+				rect      ui.Rect
+				base, ink *image.RGBA
+			}
 			var samples []sample
+			var clips []ui.Rect
 			for _, key := range []string{"mixed-dark", "mixed-light"} {
 				r, ok := tt.Find(key)
 				if !ok {
 					t.Fatalf("Could not find %s", key)
 				}
-				samples = append(samples, sample{base: cropDIP(tt, 240, r.X, r.Y, r.W, r.H)})
+				samples = append(samples, sample{rect: r})
+				clips = append(clips, padClip(r, 1))
+			}
+			sampleGlassClips(t, clips...)
+			baseImg := tt.Image()
+			for i := range samples {
+				r := samples[i].rect
+				samples[i].base = cropImageDIP(baseImg, 240, r.X, r.Y, r.W, r.H)
 			}
 			visible.Set(true)
 			tt.Frame()
-			for i, key := range []string{"mixed-dark", "mixed-light"} {
-				r, _ := tt.Find(key)
-				samples[i].ink = cropDIP(tt, 240, r.X, r.Y, r.W, r.H)
+			inkImg := tt.Image()
+			for i := range samples {
+				r := samples[i].rect
+				samples[i].ink = cropImageDIP(inkImg, 240, r.X, r.Y, r.W, r.H)
 			}
 			requireInkScore(t, inkScore(samples[0].base, samples[0].ink), true, "深色半边")
 			requireInkScore(t, inkScore(samples[1].base, samples[1].ink), false, "浅色半边")
@@ -597,6 +623,10 @@ func cornerMean(img *image.RGBA) [3]int {
 		out[i] /= len(points)
 	}
 	return out
+}
+
+func padClip(r ui.Rect, pad float32) ui.Rect {
+	return ui.Rect{X: r.X - pad, Y: r.Y - pad, W: r.W + 2*pad, H: r.H + 2*pad}
 }
 
 func absInt(v int) int {

@@ -164,19 +164,23 @@ func TestHomeSheetPickedSizeReadable(t *testing.T) {
 	x, y := h.cardCenter(zh.HomeModuleContinue())
 	h.tt.ClickAt(ui.Point{X: x, Y: y})
 	h.settle()
+	// Shrink from homeEditHarness's tall 1280x3200 window to 1000x700 once the modal sheet is open.
+	h.tt.Resize(1000, 700)
+	h.settle()
 
-	luma := func(x, y float32) int {
-		r, g, b, _ := h.tt.Image().At(int(x), int(y)).RGBA()
-		return int((299*r + 587*g + 114*b) / 1000 >> 8)
-	}
 	check := func(theme, state string) {
 		t.Helper()
+		img := h.tt.Image()
+		luma := func(x, y float32) int {
+			r, g, b, _ := img.At(int(x), int(y)).RGBA()
+			return int((299*r + 587*g + 114*b) / 1000 >> 8)
+		}
 		for _, label := range []string{zh.HomeWidthHalf(), zh.HomeWidthFull()} {
 			r, ok := h.tt.Find(label)
 			if !ok {
 				t.Fatalf("could not find %q", label)
 			}
-			// 左上角内侧是底色，示意图的第一格在中线偏左
+			// Inner top-left is the background fill; the first preview cell sits just left of center.
 			back, mark := luma(r.X+8, r.Y+r.H/2), luma(r.X+r.W/2-12, r.Y+20)
 			if d := max(back-mark, mark-back); d < 60 {
 				t.Errorf("%s%s: %q preview differs from the background by only %d (background %d, preview %d)", theme, state, label, d, back, mark)

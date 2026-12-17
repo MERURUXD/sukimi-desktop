@@ -10,14 +10,14 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// layoutOf 等画面稳定下来，返回屏上每个元素的名字和位置。
+// layoutOf waits for the view to settle and returns the name and bounds of every visible element.
 func layoutOf(h *harness) []string {
 	var prev []string
 	for range 40 {
-		h.runFor(30 * time.Millisecond)
+		h.until("idle background tasks", func() bool { return h.a.inflight.Load() == 0 })
 		h.settle()
 		now := shownLayout(h)
-		if slices.Equal(prev, now) {
+		if slices.Equal(prev, now) && h.a.inflight.Load() == 0 {
 			break
 		}
 		prev = now

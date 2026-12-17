@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"image/color"
 	"slices"
 	"testing"
@@ -168,13 +169,12 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		return true
 	})
 	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
-	// 封面在标题左边：36×50，与文字列隔 14，文字列在 60 高的行里居中
-	sharp := func(title string) int {
+	// Cover sits to the left of the title: 36x50 with a 14-DIP gap, centered in a 60-DIP row.
+	sharp := func(img *image.RGBA, title string) int {
 		r, ok := h.tt.Find(title)
 		if !ok {
 			t.Fatalf("Could not find %q; visible text %q", title, h.tt.Texts())
 		}
-		img := h.tt.Image()
 		s := h.a.scale
 		x0, x1 := int((r.X-14-36+4)*s), int((r.X-14-4)*s)
 		y0, y1 := int((r.Y)*s), int((r.Y+35)*s)
@@ -188,19 +188,21 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		return sum
 	}
 	h.settle()
-	clean := sharp("虚构作品 3")
+	blurred := h.tt.Image()
+	clean := sharp(blurred, "虚构作品 3")
 	if clean == 0 {
 		t.Fatal("Unmarked cover was not rendered")
 	}
 	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
-		if got := sharp(title); got*4 > clean {
+		if got := sharp(blurred, title); got*4 > clean {
 			t.Errorf("Download cover for %s was not blurred: sharpness %d, unblurred sharpness %d", title, got, clean)
 		}
 	}
 	h.tt.Key(ui.Shift, ui.KeyH)
 	h.settle()
+	shown := h.tt.Image()
 	for _, title := range []string{"虚构作品 1", "虚构作品 2"} {
-		if got := sharp(title); got*2 < clean {
+		if got := sharp(shown, title); got*2 < clean {
 			t.Errorf("Download cover for %s remained blurred after Shift+H: sharpness %d, unblurred sharpness %d", title, got, clean)
 		}
 	}

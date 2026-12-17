@@ -302,14 +302,14 @@ func TestDetailFavoriteTintMatchesInLibrary(t *testing.T) {
 	h.tt.ClickAt(ui.Point{}) // 指针离开按钮，不带悬停色
 	h.settle()
 
-	// 取圆钮左侧图标外的一点
+	// Sample just outside the icon on the left side of each circle button.
+	img := h.tt.Image()
+	k := float32(img.Bounds().Dx()) / testerW
 	face := func(label string) color.RGBA {
 		r, ok := h.tt.Find(label)
 		if !ok {
 			t.Fatalf("Could not find %q; visible text %q", label, h.tt.Texts())
 		}
-		img := h.tt.Image()
-		k := float32(img.Bounds().Dx()) / testerW
 		return img.RGBAAt(int((r.X+6)*k), int((r.Y+r.H/2)*k))
 	}
 	lib, fav := face(zh.DetailInLibrary()), face(zh.LibraryUnfavorite())

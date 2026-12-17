@@ -1051,6 +1051,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 
 // 面板停稳后内容变高（点进标签二级）：帧循环已睡着，玻璃要跟着布局盖住新的底边，收起也从新尺寸起步。
 func TestPopMorphSettledPanelGrows(t *testing.T) {
+	heavyTest(t)
 	for _, motion := range []bool{false, true} {
 		t.Run(fmt.Sprintf("motion=%v", motion), func(t *testing.T) {
 			h := shelfHarness(t)

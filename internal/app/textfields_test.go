@@ -2,7 +2,6 @@ package app
 
 import (
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -10,11 +9,11 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// checkTextFields 往当前界面上每个能用的输入框里打两个字，焦点要一直在它身上。
-// 套在输入框外面的块跟着状态重建时，第一个字打完框就换了一个，后面的字和回车全丢。
+// checkTextFields types two characters into every enabled, editable input on the current screen and verifies focus stays on it.
+// If an outer wrapper rebuilds when state changes, the input gets replaced after the first character and subsequent input is lost.
 func checkTextFields(t *testing.T, h *harness, where string) (seen int) {
 	t.Helper()
-	h.runFor(150 * time.Millisecond) // 等分栏要的服务端数据
+	h.until("tab data", func() bool { return h.a.inflight.Load() == 0 })
 	h.settle()
 	var names []string
 	for _, n := range h.tt.AccessAll() {
@@ -52,13 +51,15 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.useCacheRoot(t.TempDir())
+	total := checkTextFields(t, h, "connect page")
+	act(func() { h.a.server = "" })()
+	h.tt.Frame()
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	// 超分缓存那一行只在占了空间时出现；第一次打开缓存会清掉统计
 	h.a.upscaleCache()
 	act(func() { h.a.upscale.cacheBytes, h.a.upscale.cacheKnown = 1<<20, true })()
 
-	total := 0
 	visit := func(where string, open func()) {
 		t.Helper()
 		act(open)()

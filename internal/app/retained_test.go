@@ -63,6 +63,7 @@ func checkEnhanceFollows(t *testing.T, h *harness, label string, orig color.RGBA
 }
 
 func TestPagedImageFollowsUpscaleAndEnhance(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	img := solidPNG(t, 60, 90, retainedOrig)
