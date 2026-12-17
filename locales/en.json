@@ -594,6 +594,7 @@
   "errorFileTooLarge": "The file from the server is larger than 64 MB and wasn’t loaded.",
   "errorResponseTooLarge": "The reply from the server is larger than 64 MB and wasn’t loaded.",
   "errorImageTooLarge": "The image is larger than 64 megapixels and can’t be shown.",
+  "errorIncompleteResponse": "The server returned an incomplete response.",
   "errorInvalidResponse": "Unrecognized data format.",
   "errorNetworkTimeout": "Request timed out. Try again later.",
   "errorNetworkUnavailable": "Unable to reach the server. Check your network or server status.",

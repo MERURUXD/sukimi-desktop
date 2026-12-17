@@ -141,6 +141,11 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 		want string
 	}{
 		{fmt.Errorf("wrapper: %w", backend.ErrSyncSettingsUnconfirmed), "The server did not confirm that the sync settings were saved."},
+		{backend.ErrIncomplete, "The server returned an incomplete response."},
+		{fmt.Errorf("chapter pages: %w", backend.ErrIncomplete), "The server returned an incomplete response."},
+		{catalogErrorWithCause{locales.Messages.LibraryNoCategoryResponse, backend.ErrIncomplete}, "The server did not confirm the category change."},
+		{&backend.ServerError{Kind: backend.ErrUpstream, Detail: "虚构来源的原始说明", Err: backend.ErrIncomplete}, "The source or plugin repository failed: 虚构来源的原始说明"},
+		{fmt.Errorf("request: %w", errors.Join(backend.ErrIncomplete, context.DeadlineExceeded)), "Request timed out. Try again later."},
 		{backend.ErrNoToken, "No saved sign-in token. Sign in again."},
 		{&backend.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
 		{&bangumi.HTTPError{StatusCode: http.StatusTooManyRequests}, "Bangumi HTTP status 429"},
