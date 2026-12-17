@@ -118,7 +118,13 @@ func TestPilotOverlays(t *testing.T) {
 	a.say("保存成功")
 	a.fail("网络断开")
 	touch()
-	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(180 * time.Millisecond)
+	// 图标单独出现时，尚未展开的关闭按钮不能截获点击。
+	if err := tt.Click(m.LibraryCloseNotice()); err == nil {
+		t.Fatal("仅显示图标时关闭按钮已能点击")
+	}
+	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText("保存成功") || !tt.HasText("网络断开") {
 		t.Fatalf("提示条未显示：%q", tt.Texts())
 	}

@@ -247,19 +247,7 @@ func (a *app) crossCapsule(showBar func() bool) {
 				style.Padding(4), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
 			)
 			navGlass(box).PassThrough(true)
-			// 从中间往两边展开成胶囊，收起时反过来；减少动画时只淡入淡出
-			pill := style.ClipInset(style.Inset{Left: 50, Right: 50, Percent: true, Radius: crossH / 2})
-			if reduce {
-				box.Style(style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)),
-					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 150 * time.Millisecond}}))
-			} else {
-				box.Style(
-					style.Enter(style.Opacity(0), style.Scale(0.8), pill),
-					style.Exit(style.Opacity(0), style.Scale(0.8), pill),
-					ui.Animate(&ui.Transition{Opacity: true, Pose: true, ClipInset: true,
-						Animation: ui.Animation{Duration: 480 * time.Millisecond, Ease: kitEaseOut}, ExitDuration: 320 * time.Millisecond}),
-				)
-			}
+			animateCapsule(box, crossH/2, false)
 			box.Children(func() {
 				ui.DynamicOn(live(func() crossView {
 					x := r.cross
@@ -274,16 +262,6 @@ const (
 	crossH = 40
 	crossW = 560
 )
-
-// playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
-func playOnce() func() bool {
-	on := ui.NewSignal(false)
-	ui.OnFrame(func(ui.Frame) bool {
-		on.Set(true)
-		return false
-	}).Start()
-	return on.Get
-}
 
 // crossBody 是胶囊里的一行：图标、文字，停下等人的几种带按钮。只有按钮接输入，图标与文字不挡点击和触控板滑动，
 // 截断的字也就没有悬停提示。
