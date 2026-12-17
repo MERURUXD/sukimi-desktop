@@ -671,18 +671,6 @@ func (msgs Messages) AuthUsername() string {
 	return Catalog.Format(msgs.locale, "authUsername", nil)
 }
 
-// AuthVersionFootnote says "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本"
-// in the language the app shows.
-func AuthVersionFootnote(appVersion string, minVersion string) string {
-	return i18n.Say(func(l string) string { return In(l).AuthVersionFootnote(appVersion, minVersion) })
-}
-
-// AuthVersionFootnote says "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本"
-// in the language of msgs.
-func (msgs Messages) AuthVersionFootnote(appVersion string, minVersion string) string {
-	return Catalog.Format(msgs.locale, "authVersionFootnote", map[string]any{"appVersion": appVersion, "minVersion": minVersion})
-}
-
 // BrowseActionInstall says "安装"
 // in the language the app shows.
 func BrowseActionInstall() string {

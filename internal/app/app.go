@@ -69,6 +69,9 @@ type app struct {
 	// authNotice 是登录页上不算出错的说明（如改了密码要重新登录），authProblem 优先
 	authNotice  catalogError
 	authProblem catalogError
+	// authEdited 记出错以后用户有没有改过输入，改过就不再把这次错误摆在书页和输入框上
+	authEdited bool
+	authBook   *bookMotion // 当前认证页的书页动态，换页时换掉
 
 	section        string
 	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色

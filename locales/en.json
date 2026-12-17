@@ -189,7 +189,6 @@
   "authTokenNotSaved": "You’re signed in, but the sign-in couldn’t be saved on this computer: {detail}. You’ll need to sign in again next time Sukimi starts.",
   "authUnsupportedMethod": "This sign-in method is unsupported. Set the server to no authentication or UI_LOGIN.",
   "authUsername": "Username",
-  "authVersionFootnote": "Sukimi {appVersion} · Works with Shiki, or Suwayomi {minVersion} or later",
   "browseActionInstall": "Install",
   "browseActionInstallNamed": "Install {name}",
   "browseActionLatest": "Latest",

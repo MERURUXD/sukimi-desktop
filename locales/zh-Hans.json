@@ -1156,7 +1156,6 @@
   "authTokenNotSaved": "已登录，但无法在本机保存登录凭据：{detail}。下次启动时需重新登录",
   "authUnsupportedMethod": "服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN",
   "authUsername": "用户名",
-  "authVersionFootnote": "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本",
   "browseActionInstall": "安装",
   "browseActionInstallNamed": "安装 {name}",
   "browseActionLatest": "最新",
