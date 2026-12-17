@@ -7,13 +7,13 @@ const Stats Kind = "stats"
 type StatsData struct {
 	From      string    `json:"from"`
 	Heat      []int     `json:"heat"`
-	WeekWorks int       `json:"weekWorks"` // 本周读过的作品（含没读完的）
+	WeekWorks int       `json:"weekWorks"` // Distinct works read from Monday through the snapshot date, even if no chapter was finished.
 	Streak    int       `json:"streak"`
-	Longest   int       `json:"longest"` // 首页热力图一年内最长的连续天数
+	Longest   int       `json:"longest"` // Longest run of days with at least one completed chapter in the full Home heatmap.
 	Top       *StatsTop `json:"top,omitempty"`
 }
 
-// StatsTop 是近 30 天读完最多的作品。
+// StatsTop is the displayable work with the most chapters completed in the last 30 days, including the snapshot date.
 type StatsTop struct {
 	Manga     int    `json:"manga"`
 	Title     string `json:"title"`

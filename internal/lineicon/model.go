@@ -1,6 +1,6 @@
-// Package lineicon 提供基于 Kubai Icons（MIT 许可）线性风格的图标数据、SVG 生成与弹簧动效计算。
-// 图标绘制在 24×24 网格上，常规线宽 2 下直线边缘对齐整像素，同一份定义支持线性（outline）、
-// 线性双色（line-duo）、面性（fill）与面性填充（solid-tint）四种变体。
+// Package lineicon provides icon data, SVG generation, and motion evaluation based on Kubai Icons (MIT license).
+// The icons use a 24 x 24 grid designed for straight-edge pixel alignment at stroke width 2. One definition supports outline,
+// line-duo, fill, and solid-tint.
 package lineicon
 
 import (
@@ -17,26 +17,26 @@ import (
 //go:embed icons_data.json
 var iconsDataJSON []byte
 
-// Variant 是线性图标的四种渲染变体。
+// Variant identifies one of the four rendering styles for line icons.
 type Variant string
 
 const (
-	VariantOutline   Variant = "outline"    // 线性：单色描边
-	VariantLineDuo   Variant = "line-duo"   // 线性双色：内部与关键部件浅色，外框深色
-	VariantFill      Variant = "fill"       // 面性：闭合形状填实，细节镂空
-	VariantSolidTint Variant = "solid-tint" // 面性填充：深色描边叠在浅色填色上
+	VariantOutline   Variant = "outline"    // Outline: a single-color stroke.
+	VariantLineDuo   Variant = "line-duo"   // Light inner details and accents with a dark outer outline.
+	VariantFill      Variant = "fill"       // Fill: solid closed shapes with details cut out.
+	VariantSolidTint Variant = "solid-tint" // Solid tint: dark strokes over a light fill.
 )
 
-// AllVariants 按展示顺序列出全部四种变体。
+// AllVariants lists all four variants in display order.
 var AllVariants = []Variant{VariantOutline, VariantLineDuo, VariantFill, VariantSolidTint}
 
-// DefaultStroke 是常规字重（400）对应的标准线宽。
+// DefaultStroke is the standard stroke width for regular weight (400).
 const DefaultStroke = 2.0
 
-// StrokePresets 是与字重（细/常规/中等/粗）对应的四档常用线宽。
+// StrokePresets lists the widths for thin, regular, medium, and bold weights.
 var StrokePresets = []float64{1.5, 2.0, 2.25, 2.5}
 
-// Icon 描述一个线性图标的完整几何快照与动效定义。
+// Icon stores a line icon's geometry snapshots and animation rules.
 type Icon struct {
 	Name     string               `json:"name"`
 	ZH       string               `json:"zh"`
@@ -44,7 +44,7 @@ type Icon struct {
 	FX       []EffectSpec         `json:"fx"`
 	W        map[string]*Snapshot `json:"w"`
 
-	// 预计算的几何缓存，避免动画每帧重复解析路径或随机遍历 map。
+	// Prepare path geometry once and cache snapshots in sorted order so lookups do not walk the width map on each frame.
 	preparedOnce sync.Once
 	snapOrder    []snapEntry
 }
@@ -54,15 +54,15 @@ type snapEntry struct {
 	snap  *Snapshot
 }
 
-// Snapshot 保存单个线宽档位（1.5 / 2 / 2.5）下的图层快照。
+// Snapshot stores the layers for one stroke-width geometry tier (1.5 / 2 / 2.5).
 type Snapshot struct {
-	O []Layer `json:"o"` // 线性 / 线性双色 / 面性填充使用的描边层
-	F []Layer `json:"f"` // 面性变体使用的填充层
-	X []Layer `json:"x"` // 面性填充额外闭合填色区
-	A []Layer `json:"a"` // 面性填充围合填色区
+	O []Layer `json:"o"` // Stroke layers used by outline, line-duo, and solid-tint.
+	F []Layer `json:"f"` // Layers used to render the fill variant.
+	X []Layer `json:"x"` // Additional closed regions for solid-tint fill.
+	A []Layer `json:"a"` // Enclosed areas filled by solid-tint.
 }
 
-// Layer 描述图标里的单个绘制图层。
+// Layer describes one drawing layer of an icon.
 type Layer struct {
 	D     string     `json:"d"`
 	K     string     `json:"k"` // "shell" | "line" | "solid"
@@ -82,27 +82,27 @@ type Layer struct {
 	Clip  []ClipRule `json:"clip,omitempty"`
 	Tint  bool       `json:"tint,omitempty"`
 
-	// 预计算字段（不进 JSON）。
+	// Precomputed fields are not serialized to JSON.
 	pathLen   float64
 	maxSubLen float64
 	center    [2]float64
 	hasCenter bool
 }
 
-// CutStroke 描述斜线等按笔画宽度切开背景的遮罩路径。
+// CutStroke supplies the path and width for a stroked cutout, such as the gap behind a slash.
 type CutStroke struct {
 	D string  `json:"d"`
 	W float64 `json:"w"`
 }
 
-// ClipRule 描述 line-duo 下浅色层在深色线边缘的裁切规则：[targetKey, kind, optionalPath]。
+// ClipRule describes how line-duo clips light strokes at dark stroke edges: [targetKey, kind, optionalPath].
 type ClipRule struct {
 	Key  string
 	Kind string // "in" | "out" | "strip" | "side"
 	D    string
 }
 
-// UnmarshalJSON 解析 Kubai JSON 中的二元或三元数组格式。
+// UnmarshalJSON decodes the Kubai JSON tuple, assigning up to three fields when present.
 func (r *ClipRule) UnmarshalJSON(data []byte) error {
 	var raw []string
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -120,7 +120,7 @@ func (r *ClipRule) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// EffectSpec 描述单条动效规则（兼容 Kubai Icons line-motion.js 规范）。
+// EffectSpec describes one animation rule in the Kubai Icons line-motion.js format.
 type EffectSpec struct {
 	T       string          `json:"t"`
 	On      TargetSpec      `json:"on"`
@@ -161,15 +161,15 @@ type EffectSpec struct {
 	Fill    *EffectOverride `json:"fill,omitempty"`
 }
 
-// EffectOverride 表示面性变体（fill）下需要覆盖的部分动效参数。
+// EffectOverride contains effect settings that the fill variant can replace.
 type EffectOverride struct {
 	On     *TargetSpec `json:"on,omitempty"`
 	Edge   *[2]float64 `json:"edge,omitempty"`
 	A      *NumList    `json:"a,omitempty"`
-	ClearA bool        // JSON 中明确写了 "a": null
+	ClearA bool        // JSON explicitly specifies "a": null.
 }
 
-// UnmarshalJSON 区分 fill 覆盖对象里的省略与显式 null。
+// UnmarshalJSON distinguishes an omitted alpha field from explicit null in the fill override.
 func (o *EffectOverride) UnmarshalJSON(data []byte) error {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -203,7 +203,7 @@ func (o *EffectOverride) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// TargetSpec 表示动效作用的图层目标：整张图（All）或若干图层组。
+// TargetSpec identifies either the whole icon (All) or specific layer groups.
 type TargetSpec struct {
 	All    bool
 	Groups [][]string
@@ -252,13 +252,13 @@ func (t *TargetSpec) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NumList 兼容单个数值或数值数组（keys / from 关键帧字段）。
+// NumList accepts a number or an array of numbers for the keys and from effects.
 type NumList struct {
 	Set    bool
 	Values []float64
 }
 
-// UnmarshalJSON 解析单个数字或数字数组。
+// UnmarshalJSON accepts a number or an array of numbers; null and an empty array leave the list unset.
 func (n *NumList) UnmarshalJSON(data []byte) error {
 	s := strings.TrimSpace(string(data))
 	if s == "" || s == "null" {
@@ -306,7 +306,7 @@ func loadAll() {
 	})
 }
 
-// Get 按名称获取图标定义，不存在返回 nil。
+// Get returns the icon definition for the given name, or nil if it does not exist.
 func Get(name string) *Icon {
 	loadAll()
 	ic := iconMap[name]
@@ -316,7 +316,7 @@ func Get(name string) *Icon {
 	return ic
 }
 
-// MustGet 按名称获取图标定义，不存在则 panic。
+// MustGet is like Get but calls panic if the icon name is unknown.
 func MustGet(name string) *Icon {
 	ic := Get(name)
 	if ic == nil {
@@ -325,7 +325,7 @@ func MustGet(name string) *Icon {
 	return ic
 }
 
-// Names 返回全部已内置图标的名称（按字典序）。
+// Names returns all built-in icon names in lexicographic order.
 func Names() []string {
 	loadAll()
 	return slices.Clone(iconList)
@@ -364,7 +364,7 @@ func prepareLayer(l *Layer) {
 	}
 }
 
-// NormalizeStroke 规整线宽，非正数或非法数回退默认线宽 2。
+// NormalizeStroke rounds valid positive widths to three decimal places and uses the default width of 2 for other inputs.
 func NormalizeStroke(s float64) float64 {
 	if math.IsNaN(s) || math.IsInf(s, 0) || s <= 0 {
 		return DefaultStroke
@@ -372,7 +372,7 @@ func NormalizeStroke(s float64) float64 {
 	return round3(s)
 }
 
-// NormalizeVariant 规整变体名，未知值回退线性变体。
+// NormalizeVariant returns a known variant unchanged and defaults to outline otherwise.
 func NormalizeVariant(v Variant) Variant {
 	switch v {
 	case VariantOutline, VariantLineDuo, VariantFill, VariantSolidTint:
@@ -382,7 +382,7 @@ func NormalizeVariant(v Variant) Variant {
 	}
 }
 
-// SnapshotFor 返回最接近线宽 s 的几何快照；等距时（如 2.25 介于 2 与 2.5 之间）按线宽升序稳定取较小档位。
+// SnapshotFor returns the stored geometry closest to stroke width s without interpolation. Equal distances favor the smaller width (for example, 2.25 selects 2 rather than 2.5).
 func (ic *Icon) SnapshotFor(s float64) *Snapshot {
 	ic.prepare()
 	s = NormalizeStroke(s)
@@ -400,13 +400,13 @@ func (ic *Icon) SnapshotFor(s float64) *Snapshot {
 	return best.snap
 }
 
-// NeedsMask 报告该图标在指定变体与线宽下渲染时是否需要 SVG 遮罩（<mask>）或复杂路径裁切。
-// 不含遮罩且无静态 tf 的图标可走高速矢量直接绘制路径；含遮罩时走完整 SVG 渲染以保持 100% 像素精确。
+// NeedsMask reports whether the variant and stroke width need SVG support for a <mask> or complex path clipping.
+// A static tf can require SVG even without a mask. This is a rendering-path check, not a guarantee of 100% pixel parity.
 func (ic *Icon) NeedsMask(s float64, variant Variant) bool {
 	snap := ic.SnapshotFor(s)
 	variant = NormalizeVariant(variant)
 	if variant == VariantFill {
-		// 面性变体若存在嵌套在宿主上的细节（on != ""）或遮罩属性，需要遮罩镂空。
+		// For the fill variant, an attached detail (on != "") or a mask-related attribute requires cutout handling.
 		for _, l := range snap.F {
 			if l.On != "" || l.Gap || l.Occ || l.CutD != "" || l.Cut != nil || l.TF != "" {
 				return true
@@ -432,12 +432,12 @@ func (ic *Icon) NeedsMask(s float64, variant Variant) bool {
 	return false
 }
 
-// PrimaryEffect 返回该图标用于界面标签展示的主动效类型名。
+// PrimaryEffect returns the effect type shown in the UI label.
 func (ic *Icon) PrimaryEffect() string {
 	if len(ic.FX) == 0 {
 		return "none"
 	}
-	// 优先展示更有特征的动效（如 leaf/turn/scan/orbit/wiggle/rotate/draw/variable）。
+	// Prefer the first nonempty effect other than keys (for example, leaf/turn/scan/orbit/wiggle/rotate/draw/variable).
 	for _, fx := range ic.FX {
 		if fx.T != "" && fx.T != "keys" {
 			return fx.T

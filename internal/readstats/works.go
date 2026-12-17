@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Session 是一次阅读会话：进入某一话读的一次。Completed 为零说这一次没读到最后。
+// Session is one visit to a chapter in the reader. A zero Completed time means the session has no recorded completion.
 type Session struct {
 	Manga     int
 	Chapter   int64
@@ -15,23 +15,23 @@ type Session struct {
 	Completed time.Time
 }
 
-// Read 是历史里一话最后一次读的时间：没有会话记录的日子按它数读完的话。
+// Read records a completed chapter's last-read time from history, used for counts on days without any session start or completion.
 type Read struct {
 	Manga int
 	At    time.Time
 }
 
-// Log 是按作品汇总要用的全部阅读：会话和历史。
+// Log holds the sessions and reading history used for work-level statistics.
 type Log struct {
 	loc      *time.Location
 	sessions []Session
 	reads    []Read
-	timed    map[int]bool      // 有会话记录的日子，这些天的读完只看会话
-	rereads  []bool            // 与 sessions 对应：这一次读完的那话以前已读完过
-	first    map[int]time.Time // 每部（条目）最早读的时间
+	timed    map[int]bool      // Local dates with a session start or completion; omit all history-based completion counts on those dates
+	rereads  []bool            // Parallel to sessions: true for a completion after the first for that chapter ID in completion order.
+	first    map[int]time.Time // Earliest recorded reading time per manga entry
 }
 
-// NewLog 整理会话与历史。会话按开始时间排；同一话的第二次读完起算重读。
+// NewLog organizes session and history records. It sorts sessions by start time and marks later completions of the same chapter ID as rereads in completion-time order. Tied completions retain the sorted session order.
 func NewLog(sessions []Session, reads []Read, loc *time.Location) *Log {
 	l := &Log{loc: loc, sessions: slices.Clone(sessions), reads: reads, timed: map[int]bool{}, first: map[int]time.Time{}}
 	slices.SortStableFunc(l.sessions, func(a, b Session) int { return a.Start.Compare(b.Start) })
@@ -40,7 +40,7 @@ func NewLog(sessions []Session, reads []Read, loc *time.Location) *Log {
 			l.first[manga] = at
 		}
 	}
-	// 读完按读完的时刻先后算：先开始的一次也可能后读完
+	// Order completions by finish time: a session that starts earlier can finish later.
 	done := make([]int, 0, len(l.sessions))
 	for i, s := range l.sessions {
 		l.timed[key(Midnight(s.Start.In(loc), loc))] = true
@@ -64,30 +64,30 @@ func NewLog(sessions []Session, reads []Read, loc *time.Location) *Log {
 	return l
 }
 
-// WorkStat 是一部作品在一段时间里的阅读。Key 由调用方按条目归到作品得出。
+// WorkStat holds reading totals for one work in a period. The caller supplies the Key by grouping manga entries into works.
 type WorkStat struct {
 	Key      int64
-	Mangas   []int // 这段时间读过的条目，最近读的在前
+	Mangas   []int // Manga entries read in the period, most recent first; ties use ascending manga ID
 	Duration time.Duration
-	Chapters int // 读完的话，含重读
-	Rereads  int // 其中重读的话
+	Chapters int // Chapters finished, including rereads
+	Rereads  int // Completions counted as rereads
 	Last     time.Time
-	First    time.Time // 这部最早读的时间（不限这段）
-	Timed    bool      // 这段时间有会话记录
+	First    time.Time // Earliest recorded reading time across all entries for this work, not limited to the period
+	Timed    bool      // A session for this work started or finished within the period
 }
 
-// New 说这部是在 [from, to) 里开始读的。
+// New reports whether the earliest recorded reading time of this work is in [from, to).
 func (w WorkStat) New(from, to time.Time) bool {
 	return !w.First.IsZero() && !w.First.Before(from) && w.First.Before(to)
 }
 
-// Works 按作品汇总 [from, to) 里的阅读：时长按会话开始的时间算，读完按读完的时刻；
-// 没有会话记录的日子退回按历史里最后阅读的时间数读完的话，和按天的统计一致。按最近读排。
+// Works aggregates reading by work over [from, to): active duration belongs to the session start, and completions to their finish times.
+// On local dates with no session starts or completions anywhere in the log, count chapter completions by their last-read times in history. Sort works by most recent activity, then by ascending work key.
 func (l *Log) Works(from, to time.Time, keyOf func(manga int) int64) []WorkStat {
 	in := func(t time.Time) bool { return !t.IsZero() && !t.Before(from) && t.Before(to) }
 	byKey := map[int64]*WorkStat{}
 	last := map[int64]map[int]time.Time{}
-	// 作品最早读的时间看它所有的条目，不只是这段里读过的
+	// Find the earliest recorded reading across all entries for each work, not just those read within the period.
 	first := map[int64]time.Time{}
 	for id, f := range l.first {
 		k := keyOf(id)

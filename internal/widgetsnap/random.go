@@ -15,27 +15,27 @@ type RandomItem struct {
 	Author    string     `json:"author,omitempty"`
 	Chapters  int        `json:"chapters"`
 	Source    string     `json:"source,omitempty"`
-	Status    string     `json:"status,omitempty"` // 按快照语言写好的连载状态
+	Status    string     `json:"status,omitempty"` // Publication status localized to the snapshot's language.
 	Genres    []string   `json:"genres,omitempty"`
 	Cover     string     `json:"cover,omitempty"`
 	Sensitive bool       `json:"sensitive,omitempty"`
-	Bgm       *RandomBgm `json:"bgm,omitempty"` // nil：bgm.tv 连不上，也没有缓存
+	Bgm       *RandomBgm `json:"bgm,omitempty"` // nil means no usable Bangumi result was obtained, for example if bgm.tv failed and there was no usable cached data. A confirmed miss has its own state.
 }
 
 type BgmState string
 
 const (
-	BgmSure    BgmState = "sure"    // 手动选定或绑了 Bangumi 追踪
-	BgmGuess   BgmState = "guess"   // 按书名自动匹配
-	BgmMissing BgmState = "missing" // 没找到条目，或手动排除了匹配
+	BgmSure    BgmState = "sure"    // Manually selected or linked through Bangumi tracking.
+	BgmGuess   BgmState = "guess"   // Matched automatically by title.
+	BgmMissing BgmState = "missing" // No entry was found, the entry was not publicly accessible, or the user explicitly ruled out a match.
 )
 
-// RandomBgm 是 Bangumi 站内评分。Score 为 0 是有条目但还没人评分。
+// RandomBgm records the Bangumi match and rating. For a matched entry, a Score of 0 means no rating is available.
 type RandomBgm struct {
 	State  BgmState `json:"state"`
 	Score  float64  `json:"score,omitempty"`
-	Word   string   `json:"word,omitempty"` // 按快照语言写好的评价词
+	Word   string   `json:"word,omitempty"` // Rating label localized to the snapshot's language.
 	Rank   int      `json:"rank,omitempty"`
 	Votes  int      `json:"votes,omitempty"`
-	Counts [10]int  `json:"counts"` // 下标 0 是 1 分
+	Counts [10]int  `json:"counts"` // Index 0 holds the vote count for a score of 1.
 }

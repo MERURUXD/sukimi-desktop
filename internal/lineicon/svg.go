@@ -7,24 +7,24 @@ import (
 	"strings"
 )
 
-// RenderColors 指定渲染 SVG 时的三档色彩（深色主线、双色浅线、面性填充底色）。
-// 留空时默认使用 currentColor（单色线性/面性变体）。
+// RenderColors supplies the main ink, the light line-duo ink, and the solid-tint backing color for SVG rendering.
+// Dark defaults to currentColor, Light to the resolved Dark color, and Fill to "none".
 type RenderColors struct {
 	Dark  string
 	Light string
 	Fill  string
 }
 
-// RenderOptions 控制图标 SVG 的输出参数。
+// RenderOptions sets the stroke width, variant, and colors for the output SVG.
 type RenderOptions struct {
 	Stroke  float64
 	Variant Variant
 	Colors  RenderColors
 }
 
-// RenderSVG 生成图标在静止态（poses == nil）或指定动画姿态（poses != nil）下的完整 SVG 字节流。
-// 移植自 Kubai Icons（MIT 许可）的 packages/core/src/line.js，同时支持把动画姿态直接烘焙进 SVG，
-// 使包含 <mask> 遮罩、line-duo 裁切与 fill 镂空的图标也能被 MyGo 的 SVG 渲染器逐像素精确绘制。
+// RenderSVG returns the complete SVG as bytes, at rest (poses == nil) or with the supplied animation state (poses != nil).
+// Ported from packages/core/src/line.js in Kubai Icons (MIT license), it writes the animated geometry and attributes directly into the SVG.
+// It emits <mask> elements for line-duo clipping and fill knockouts in the SVG consumed by MyGo.
 func RenderSVG(ic *Icon, opts RenderOptions, poses map[string]Pose) []byte {
 	s := NormalizeStroke(opts.Stroke)
 	variant := NormalizeVariant(opts.Variant)
@@ -93,7 +93,7 @@ func RenderSVG(ic *Icon, opts RenderOptions, poses map[string]Pose) []byte {
 		return l.K == "solid" || (l.K == "shell" && isFill)
 	}
 
-	// 读取某图层组当前的动画姿态（以及整体 "all" 的姿态）。
+	// Look up the whole-icon pose under "all"; individual poses are read when each layer is rendered.
 	allPose, hasAll := Pose{}, false
 	if poses != nil {
 		allPose, hasAll = poses["all"]
@@ -120,7 +120,7 @@ func RenderSVG(ic *Icon, opts RenderOptions, poses map[string]Pose) []byte {
 		return id
 	}
 
-	// 构造带姿态的单个图层片段。
+	// Builds a single layer fragment with its pose applied.
 	wrapLayer := func(l Layer, inMask bool, pathSrc string, drawFn func(d, dashAttr string) string) string {
 		q, hasQ := Pose{}, false
 		if poses != nil {

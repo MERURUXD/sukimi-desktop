@@ -2,13 +2,13 @@ package lineicon
 
 import "math"
 
-// 弹簧动效引擎，移植自 Kubai Icons（MIT 许可）的 packages/core/src/line-motion.js。
-// 全部 14 种效果均以阻尼弹簧驱动，播放结束后精确回归静止态。
+// Motion engine ported from packages/core/src/line-motion.js in Kubai Icons (MIT license).
+// The 14 effects use a mix of spring responses, easing, and other curves. Callers select the resting pose when playback ends.
 
 const (
 	tau     = math.Pi * 2
-	keySeg  = 150.0 // keys 每段关键帧步长（ms）
-	keyHome = 0.42  // keys 弹回原位的弹簧时长（s）
+	keySeg  = 150.0 // For keys, extra time per additional keyframe in the default outward phase (ms).
+	keyHome = 0.42  // Time budget for the keys return to rest (s).
 )
 
 func clamp(v, lo, hi float64) float64 {
@@ -23,7 +23,7 @@ func clamp(v, lo, hi float64) float64 {
 
 func clamp01(v float64) float64 { return clamp(v, 0, 1) }
 
-// Impulse 产生一次峰值为 1、带轻微回摆衰减的弹簧脉冲。
+// Impulse returns a damped spring pulse normalized to a first peak of 1, followed by decaying oscillations.
 func Impulse(t, hz, z float64) float64 {
 	if t <= 0 {
 		return 0
@@ -35,7 +35,7 @@ func Impulse(t, hz, z float64) float64 {
 	return (math.Exp(-z*w*t) * math.Sin(wd*t)) / peak
 }
 
-// Settle 产生从 1 收敛到 0、带轻微过冲的阻尼弹簧曲线。
+// Settle returns a damped spring response that starts at 1 and tends to 0 with overshoot.
 func Settle(t, hz, z float64) float64 {
 	if t <= 0 {
 		return 1
@@ -58,7 +58,7 @@ func easeInOutCubic(u float64) float64 {
 	return 1 - math.Pow(-2*u+2, 3)/2
 }
 
-// Pose 描述单个图层组在某一时刻的姿态。nil 字段表示未受该效果改动。
+// Pose holds a layer group's motion state at one instant. A nil field leaves that property unchanged by the effect.
 type Pose struct {
 	X, Y, R     *float64
 	S, SX, SY   *float64
@@ -76,7 +76,7 @@ func val(p *float64, def float64) float64 {
 	return *p
 }
 
-// MergePose 合并两条动效在同一图层上的姿态：位移与旋转相加、缩放与透明度相乘、绘制进度与裁切取更严。
+// MergePose combines effects on the same layer. Translation and rotation add, scale and opacity multiply, and draw progress and clip limits take the lower value.
 func MergePose(a, b Pose) Pose {
 	mulOpt := func(p, q *float64) *float64 {
 		if p == nil {
@@ -132,7 +132,7 @@ func MergePose(a, b Pose) Pose {
 	}
 }
 
-// HasTransform 报告该姿态是否带非零的位移、旋转或缩放。
+// HasTransform checks whether translation or rotation differs from zero or SVG scale differs from unity, using a small tolerance.
 func (p Pose) HasTransform() bool {
 	return math.Abs(val(p.X, 0)) > 1e-5 ||
 		math.Abs(val(p.Y, 0)) > 1e-5 ||
@@ -142,12 +142,12 @@ func (p Pose) HasTransform() bool {
 		math.Abs(val(p.SY, 1)-1) > 1e-5
 }
 
-// Motion 保存单个图标在指定变体下编译好的动效计划。
+// Motion holds a single icon's compiled motion plan for the given variant.
 type Motion struct {
 	parts []motionPart
 	names map[string]bool
 	loops bool
-	span  float64 // 毫秒
+	span  float64 // Longest effect span, in milliseconds.
 	fill  bool
 }
 
@@ -159,7 +159,7 @@ type motionPart struct {
 	origin *[2]float64
 }
 
-// NewMotion 为图标在指定变体与线宽下构建动效控制器。
+// NewMotion compiles an icon's animation for the given variant and stroke width.
 func NewMotion(ic *Icon, s float64, variant Variant) *Motion {
 	variant = NormalizeVariant(variant)
 	isFill := variant == VariantFill
@@ -223,7 +223,7 @@ func NewMotion(ic *Icon, s float64, variant Variant) *Motion {
 	return m
 }
 
-// Duration 返回一次完整播放（或循环周期）的时长（毫秒）。
+// Duration returns the longest compiled effect span in milliseconds; it need not be a shared loop period.
 func (m *Motion) Duration() float64 {
 	if m == nil {
 		return 0
@@ -231,7 +231,7 @@ func (m *Motion) Duration() float64 {
 	return m.span
 }
 
-// Loops 报告该图标是否为悬停期间循环的动效（如 variable、turn）。
+// Loops reports whether the plan contains a repeating effect such as variable or turn; callers control playback on hover.
 func (m *Motion) Loops() bool {
 	if m == nil {
 		return false
@@ -239,17 +239,17 @@ func (m *Motion) Loops() bool {
 	return m.loops
 }
 
-// HasEffects 报告图标是否配置了动效。
+// HasEffects reports whether the motion plan has any compiled effects.
 func (m *Motion) HasEffects() bool {
 	return m != nil && len(m.parts) > 0
 }
 
-// Animated 报告指定图层名是否参与动效。
+// Animated reports whether the given key occurs in the plan's target groups.
 func (m *Motion) Animated(key string) bool {
 	return m != nil && m.names[key]
 }
 
-// Evaluate 计算 tMs 毫秒时刻各图层组的姿态。done 为真时返回空姿态（静止态）。
+// Evaluate samples layer-group poses at tMs milliseconds. When done is true it returns nil for the resting state; elapsed time does not end playback.
 func (m *Motion) Evaluate(tMs float64, done bool) map[string]Pose {
 	if m == nil || len(m.parts) == 0 || done {
 		return nil
