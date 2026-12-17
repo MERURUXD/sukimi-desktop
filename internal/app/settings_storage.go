@@ -1,0 +1,300 @@
+package app
+
+import (
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type storageView struct {
+	usage              map[string]int64
+	scan               uint64
+	checking, clearing bool
+}
+
+func storageUsage(path string, skip ...string) int64 {
+	var n int64
+	err := filepath.WalkDir(path, func(name string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, sub := range skip {
+			if name == sub && d.IsDir() {
+				return filepath.SkipDir
+			}
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			n += info.Size()
+		}
+		return nil
+	})
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+func (a *app) refreshStorageIfShown() {
+	if a.section == sectionSettings && a.settingsTab == "storage" {
+		a.scanStorage()
+	}
+}
+
+func (a *app) scanStorage() {
+	st := &a.storage
+	st.scan++
+	seq := st.scan
+	st.usage = nil
+	local, offline, images, ai := a.dial.LocalDir(), a.offlineRoot, a.imageRoot(), a.upscaleCacheRoot()
+	if a.cfg.Server != connect.LocalAddr {
+		local = ""
+	}
+	a.later(func() func() {
+		sizes := map[string]int64{}
+		add := func(path string) { sizes[path] = storageUsage(path) }
+		if local != "" {
+			downloads, cache := filepath.Join(local, "downloads"), filepath.Join(local, "cache", "images")
+			sizes[local] = storageUsage(local, downloads, cache)
+			add(downloads)
+			add(cache)
+		}
+		if offline != "" {
+			add(filepath.Join(offline, "offline"))
+		}
+		if images != "" {
+			add(filepath.Join(images, "covers"))
+			add(filepath.Join(images, "pages"))
+		}
+		if ai != "" {
+			add(filepath.Join(ai, "upscale-cache"))
+		}
+		return func() {
+			if seq == st.scan {
+				st.usage = sizes
+			}
+		}
+	})
+}
+
+func (a *app) scheduleStorage(p *storagePlan) {
+	if err := a.cfg.setStoragePlan(p); err != nil {
+		a.fail(storageError(a.messages(), err))
+		return
+	}
+	if p != nil {
+		a.say(a.messages().SettingsStoragePending())
+	}
+}
+
+func (a *app) pickStorage(action storageAction, from string) {
+	m := a.messages()
+	paths, err := a.openDialog()(mygo.OpenDialogOptions{Title: m.SettingsStorageFolder(), Directory: true})
+	if err != nil {
+		a.fail(storageError(m, err))
+		return
+	}
+	if len(paths) == 0 {
+		return
+	}
+	protected := protectedStorage(a.dial.LocalDir(), a.offlineRoot, a.cacheRoot, a.imageRoot(), a.upscaleCacheRoot())
+	to := filepath.Join(paths[0], action.folder())
+	a.storage.checking = true
+	gen := a.gen
+	go func() {
+		target, err := checkStorageTarget(to, protected)
+		a.post(func() {
+			a.storage.checking = false
+			if gen != a.gen {
+				return
+			}
+			if err != nil {
+				a.fail(storageError(a.messages(), err))
+				return
+			}
+			a.scheduleStorage(&storagePlan{Action: action, From: from, To: target})
+		})
+	}()
+}
+
+func (a *app) storageSettings() {
+	m := locales.In(ui.Current().Locale())
+	st := &a.storage
+	if a.settingsFresh {
+		a.scanStorage()
+	}
+	busy := live(func() bool { return st.checking || a.cfg.StoragePlan != nil || a.offlineMoving })
+	change := func(label string, kind storageAction, root string) {
+		softButton(label).Disabled(busy).OnClick(act(func() { a.pickStorage(kind, root) }))
+	}
+	row := func(title, path string, extra func()) {
+		settingRowLive(title, live(func() string {
+			return st.hint(m, path)
+		}), func() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				softButton(m.SettingsActionOpenFolder()).OnClick(act(func() {
+					if a.shell.openPath != nil {
+						if err := a.shell.openPath(path); err != nil {
+							a.fail(storageError(m, err))
+						}
+					}
+				}))
+				if extra != nil {
+					extra()
+				}
+			})
+		})
+	}
+	settingsShow(live(func() bool { return a.cfg.StoragePlan != nil }), func() {
+		settingsSection("", "", func() {
+			ui.DynamicOn(live(func() *storagePlan { return a.cfg.StoragePlan }), func(p *storagePlan) {
+				if p == nil {
+					return
+				}
+				hint := p.To
+				if p.Action == clearShiki {
+					hint = m.SettingsStorageServer()
+				}
+				settingRow(m.SettingsStoragePending(), hint, func() { softButton(m.CommonCancel()).OnClick(act(func() { a.scheduleStorage(nil) })) })
+			})
+		})
+	})
+	switch a.settingsPage {
+	case pageOfflineStorage:
+		a.offlineSettings()
+	case pageShikiStorage:
+		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
+			settingsSection("", m.SettingsStorageKeep(), func() {
+				row(m.SettingsStorageLibrary(), root, func() { change(m.SettingsStorageMove(), moveShiki, root) })
+				row(m.SettingsStorageDownloads(), filepath.Join(root, "downloads"), nil)
+				row(m.SettingsStorageServer(), filepath.Join(root, "cache", "images"), func() {
+					softButton(m.SettingsStorageClearServer()).Disabled(busy).OnClick(act(func() { a.scheduleStorage(&storagePlan{Action: clearShiki, From: root}) }))
+				})
+			})
+		}
+	case pageImageStorage:
+		if root := a.imageRoot(); root != "" {
+			settingsSection(m.SettingsStorageCache(), m.SettingsStorageHint(), func() {
+				settingRow(m.SettingsOfflineLocation(), root, func() { change(m.SettingsOfflineChange(), changeImages, root) })
+				row(m.SettingsStorageCovers(), filepath.Join(root, "covers"), func() {
+					softButton(m.SettingsUpscaleClearCache()).Disabled(live(func() bool { return st.clearing })).OnClick(act(func() {
+						st.clearing = true
+						a.clearCovers(func(err error) {
+							st.clearing = false
+							if err != nil {
+								a.fail(storageError(m, err))
+							}
+							a.scanStorage()
+						})
+					}))
+				})
+				a.storageLimit(m.SettingsStorageCoverLimit(), true)
+				row(m.SettingsPageCache(), filepath.Join(root, "pages"), func() {
+					softButton(m.SettingsPageCacheClear()).Disabled(live(func() bool { return a.pageCache.busy })).OnClick(act(func() { a.measurePageCache(true) }))
+				})
+				a.storageLimit(m.SettingsStoragePageLimit(), false)
+			})
+		}
+	case pageAIStorage:
+		if root := a.upscaleCacheRoot(); root != "" {
+			settingsSection("", m.SettingsStorageCurrent()+" "+m.SettingsStorageHint(), func() {
+				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), func() { change(m.SettingsOfflineChange(), changeAI, root) })
+				if a.settingsFresh {
+					a.refreshUpscaleCacheUsage()
+				}
+				a.upscaleStorageRows(m)
+			})
+		}
+	default:
+		a.storageOverview(m)
+	}
+}
+
+func (a *app) storageOverview(m locales.Messages) {
+	st := &a.storage
+	link := func(page, label string, paths ...string) {
+		settingsLinkLive(page, label, "", live(func() string {
+			var total int64
+			for _, path := range paths {
+				n, ok := st.usage[path]
+				if !ok {
+					return m.SettingsStorageBusy()
+				}
+				if n < 0 {
+					return m.SettingsStorageUnknown()
+				}
+				total += n
+			}
+			return sizeText(m, total)
+		}), func() { a.openSettingsPage(page) })
+	}
+	settingsBusySection("", "", live(func() bool { return st.usage == nil || st.checking }), func() {
+		settingRowLive(m.SettingsStorageTotal(), live(func() string {
+			if st.usage == nil {
+				return m.SettingsStorageBusy()
+			}
+			var total int64
+			for _, n := range st.usage {
+				if n < 0 {
+					return m.SettingsStorageUnknown()
+				}
+				total += n
+			}
+			return sizeText(m, total)
+		}), func() {
+			softButton(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
+		})
+	})
+	settingsSection(m.SettingsStorageLocal(), "", func() {
+		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
+			link(pageShikiStorage, m.SettingsLocalShikiData(), root, filepath.Join(root, "downloads"), filepath.Join(root, "cache", "images"))
+		}
+		if a.offlineRoot != "" {
+			link(pageOfflineStorage, m.SettingsOfflineReading(), filepath.Join(a.offlineRoot, "offline"))
+		} else {
+			settingsNote(m.SettingsOfflineNoDirectory())
+		}
+	})
+	if root := a.imageRoot(); root != "" {
+		settingsSection(m.SettingsStorageCache(), "", func() {
+			link(pageImageStorage, m.SettingsStorageImages(), filepath.Join(root, "covers"), filepath.Join(root, "pages"))
+			link(pageAIStorage, m.SettingsStorageAI(), filepath.Join(a.upscaleCacheRoot(), "upscale-cache"))
+		})
+	}
+}
+
+func (a *app) storageLimit(title string, covers bool) {
+	m := locales.In(ui.Current().Locale())
+	a.settingTextLive("image-limit-"+strconv.FormatBool(covers), title, "", func() string { return strconv.FormatInt(a.imageLimit(covers)>>20, 10) }, textOpts{number: true, unit: "MB"}, func(v string) error {
+		mb, err := strconv.Atoi(v)
+		if err != nil || mb < 1 || mb > 1<<30 {
+			return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+		}
+		return a.setImageLimit(covers, mb)
+	})
+}
+
+func (st *storageView) hint(m locales.Messages, path string) string {
+	n, ok := st.usage[path]
+	size := m.SettingsStorageBusy()
+	if ok {
+		size = sizeText(m, n)
+		if n < 0 {
+			size = m.SettingsStorageUnknown()
+		}
+	}
+	return size + "\n" + path
+}

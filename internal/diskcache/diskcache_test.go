@@ -87,7 +87,7 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 	put(a, "/new", 2)
 	put(b, "/newest", 3)
 	stale := filepath.Join(a.dir, tmpPrefix+"left")
-	os.WriteFile(stale, []byte("半截"), 0o644)
+	os.WriteFile(stale, []byte(a.magic+"半截"), 0o644)
 	os.Chtimes(stale, base.Add(-time.Hour), base.Add(-time.Hour))
 
 	Trim(root, Covers, 400)
@@ -130,5 +130,54 @@ func TestUsageAndClearByKind(t *testing.T) {
 	}
 	if _, ok := covers.Get("k", "1"); !ok {
 		t.Fatal("清页图把封面也删了")
+	}
+}
+
+func TestMaintenancePreservesForeignFiles(t *testing.T) {
+	root := t.TempDir()
+	c := Open(root, Pages, backend.SuwayomiAt("https://a.test"))
+	if err := c.Put("page", "1", []byte("image")); err != nil {
+		t.Fatal(err)
+	}
+	foreign := []string{filepath.Join(c.dir, "progress.db"), c.file("foreign"), filepath.Join(c.dir, ".tmp-backup"), filepath.Join(root, "pages", "download")}
+	for _, p := range foreign {
+		if err := os.WriteFile(p, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		past := time.Now().Add(-2 * time.Hour)
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Trim(root, Pages, 1)
+	if err := Clear(root, Pages); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range foreign {
+		if b, err := os.ReadFile(p); err != nil || string(b) != "keep" {
+			t.Errorf("%s: %q %v", p, b, err)
+		}
+	}
+	if _, ok := c.Get("page", "1"); ok {
+		t.Fatal("页图未清除")
+	}
+}
+
+func TestClearDoesNotFollowLinkedDirectory(t *testing.T) {
+	root := t.TempDir()
+	c := Open(root, Covers, backend.SuwayomiAt("https://a.test"))
+	if err := c.Put("cover", "1", []byte("keep")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(root, "covers"), filepath.Join(root, "other")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("other", filepath.Join(root, "covers")); err != nil {
+		t.Skip(err)
+	}
+	Trim(root, Covers, 1)
+	_ = Clear(root, Covers)
+	if _, ok := c.Get("cover", "1"); !ok {
+		t.Fatal("跟随符号链接删除了缓存目录外的文件")
 	}
 }

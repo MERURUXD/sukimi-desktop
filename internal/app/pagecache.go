@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"sync"
 	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
@@ -19,19 +18,26 @@ import (
 // 只有测试改它。
 var pageCacheLimit int64 = 1 << 30
 
-type pageCache struct {
-	mu       sync.RWMutex  // 读与写、删不交错：Windows 上开着的文件删不掉
-	epoch    atomic.Uint64 // 清除、重新载入时加一，在那之前发起的下载不再写进来
-	written  int64         // 上次清理后写入的字节数，由 mu 保护
-	trimming atomic.Bool
+type imageCache struct {
+	limit atomic.Int64
 
+	mu       diskcache.Guard // 读与写、删不交错：Windows 上开着的文件删不掉
+	written  int64           // 上次清理后写入的字节数，由 mu 保护
+	trimming atomic.Bool
+}
+
+type pageCache struct {
+	epoch atomic.Uint64 // 清除、重新载入时加一，在那之前发起的下载不再写进来
+	imageCache
+	cover imageCache
 	// 设置页显示的占用，只在界面线程读写
 	used int64
 	busy bool
 }
 
 func (a *app) pageDisk() *diskcache.Cache {
-	return diskcache.Open(a.cacheRoot, diskcache.Pages, a.serverInstance())
+	a.pageCache.limit.Store(a.imageLimit(false))
+	return diskcache.Open(a.imageRoot(), diskcache.Pages, a.serverInstance())
 }
 
 // 键不用页面地址：它随服务端版本、章节顺序变，变了缓存就再也读不中。
@@ -53,7 +59,7 @@ func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) erro
 	if !p.local {
 		disk = a.pageDisk()
 	}
-	c, root, epoch := &a.pageCache, a.cacheRoot, a.pageCache.epoch.Load()
+	c, root, epoch := &a.pageCache, a.imageRoot(), a.pageCache.epoch.Load()
 	key, version := pageCacheKey(s.d.m.id, ch.id, p.num), pageCacheVersion(p.total, ch.name)
 	return func(ctx context.Context, use func([]byte) error) ([]byte, error) {
 		if data, ok := c.get(disk, key, version); ok {
@@ -97,24 +103,35 @@ func (c *pageCache) put(root string, disk *diskcache.Cache, key, version string,
 		return
 	}
 	if err := disk.Put(key, version, data); err != nil {
-		log.Printf("页图存不到本机：%v", err)
+		log.Printf("图片存不到本机：%v", err)
 		return
 	}
-	if c.written += int64(len(data)); c.written >= pageCacheLimit/8 {
+	limit := c.limit.Load()
+	if limit == 0 {
+		limit = pageCacheLimit
+	}
+	c.wrote(root, diskcache.Pages, int64(len(data)), limit)
+}
+
+func (c *imageCache) wrote(root string, kind diskcache.Kind, n, limit int64) {
+	if c.written += n; c.written >= limit/8 {
 		c.written = 0
-		c.trim(root)
+		c.trim(root, kind, limit)
 	}
 }
 
-// trim 在后台按上限清理，同时只跑一个。
-func (c *pageCache) trim(root string) {
+func (c *imageCache) trim(root string, kind diskcache.Kind, limit int64) {
 	if root == "" || !c.trimming.CompareAndSwap(false, true) {
 		return
 	}
-	limit := pageCacheLimit
 	go func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		defer c.trimming.Store(false)
-		diskcache.Trim(root, diskcache.Pages, limit)
+		if current := c.limit.Load(); current != 0 {
+			limit = current
+		}
+		diskcache.Trim(root, kind, limit)
 	}()
 }
 
@@ -128,16 +145,18 @@ func (c *pageCache) forget(disk *diskcache.Cache, manga, chapter, n int) {
 
 // measurePageCache 在后台数缓存占用，clear 为真时先清空。
 func (a *app) measurePageCache(clear bool) {
-	c, root := &a.pageCache, a.cacheRoot
+	c, root := &a.pageCache, a.imageRoot()
 	if c.busy || root == "" {
 		return
 	}
 	c.busy = true
+	if clear {
+		c.epoch.Add(1)
+	}
 	// 不走 later：缓存跨服务端，数的途中换了会话结果照样作数
 	go func() {
 		var err error
 		if clear {
-			c.epoch.Add(1)
 			c.mu.Lock()
 			err = diskcache.Clear(root, diskcache.Pages)
 			c.written = 0
@@ -146,6 +165,9 @@ func (a *app) measurePageCache(clear bool) {
 		used := diskcache.Usage(root, diskcache.Pages)
 		a.post(func() {
 			c.busy, c.used = false, used
+			if clear {
+				a.refreshStorageIfShown()
+			}
 			if err != nil {
 				m := a.messages()
 				a.fail(m.SettingsPageCacheClearFailed(errorDetail(m, err)))
@@ -156,7 +178,7 @@ func (a *app) measurePageCache(clear bool) {
 
 func (a *app) pageCacheRow() {
 	c := ui.Current()
-	if a.cacheRoot == "" {
+	if a.imageRoot() == "" {
 		return
 	}
 	if a.settingsFresh {
@@ -164,7 +186,7 @@ func (a *app) pageCacheRow() {
 	}
 	m := locales.In(c.Locale())
 	p := &a.pageCache
-	hint := live(func() string { return m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)) })
+	hint := live(func() string { return m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, a.imageLimit(false))) })
 	settingRowLive(m.SettingsPageCache(), hint, func() {
 		softButton(m.SettingsPageCacheClear()).
 			Disabled(live(func() bool { return p.busy || p.used == 0 })).

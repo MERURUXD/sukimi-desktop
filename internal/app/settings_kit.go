@@ -176,6 +176,13 @@ func settingHint[V ui.StringValue](s V) ui.Element {
 
 // settingsLink 是整行可点的一行：进二级页、打开面板或外部位置。右侧是当前值与箭头。
 func settingsLink(key, label, hint, value string, open func()) ui.Element {
+	var text func() string
+	if value != "" {
+		text = func() string { return value }
+	}
+	return settingsLinkLive(key, label, hint, text, open)
+}
+func settingsLinkLive(key, label, hint string, value func() string, open func()) ui.Element {
 	tk := kitTokens()
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Label(label).OnHover(hovered.Set).OnClick(act(open))
@@ -197,7 +204,7 @@ func settingsLink(key, label, hint, value string, open func()) ui.Element {
 				}
 			})
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				if value != "" {
+				if value != nil {
 					ui.Text(value).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))
 				}
 				animIcon(iconChevronRight, 16, iconAnimOpts{Hovered: hovered.Get, Opacity: 0.6})

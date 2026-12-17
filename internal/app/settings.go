@@ -65,6 +65,7 @@ var settingsTabs = []settingsTab{
 	{id: "look", label: locales.Messages.SettingsTabLook, icon: iconLabPalette, group: settingsAppGroup, view: (*app).lookSettings},
 	{id: "read", label: locales.Messages.SettingsTabRead, icon: iconBookOpen, group: settingsAppGroup, view: (*app).readSettings},
 	{id: "library", label: locales.Messages.SettingsTabLibrary, icon: iconLibrary, group: settingsContentGroup, view: (*app).librarySettings},
+	{id: "storage", label: locales.Messages.SettingsTabStorage, icon: iconArchive, group: settingsContentGroup, view: (*app).storageSettings},
 	{id: "downloads", label: locales.Messages.SettingsTabDownloads, icon: iconDownloads, group: settingsContentGroup, view: (*app).downloadSettingsView},
 	{id: "sources", label: locales.Messages.SettingsTabSources, icon: iconGlobe, group: settingsContentGroup, view: (*app).sourceSettings},
 	{id: "tracking", label: locales.Messages.SettingsTabTracking, icon: iconStar, group: settingsContentGroup, view: (*app).trackingSettings},
@@ -84,13 +85,21 @@ type settingsPage struct {
 }
 
 const (
-	pageReaderKeys = "reader-keys"
-	pageNSFWMarks  = "nsfw-marks"
+	pageShikiStorage   = "storage-shiki"
+	pageOfflineStorage = "storage-offline"
+	pageImageStorage   = "storage-images"
+	pageAIStorage      = "storage-ai"
+	pageReaderKeys     = "reader-keys"
+	pageNSFWMarks      = "nsfw-marks"
 )
 
 var settingsPages = map[string]settingsPage{
-	pageReaderKeys: {tab: "read", label: locales.Messages.SettingsReaderOperations, view: (*app).readerKeysPage},
-	pageNSFWMarks:  {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
+	pageShikiStorage:   {tab: "storage", label: locales.Messages.SettingsLocalShikiData, view: (*app).storageSettings},
+	pageOfflineStorage: {tab: "storage", label: locales.Messages.SettingsOfflineReading, view: (*app).storageSettings},
+	pageImageStorage:   {tab: "storage", label: locales.Messages.SettingsStorageImages, view: (*app).storageSettings},
+	pageAIStorage:      {tab: "storage", label: locales.Messages.SettingsStorageAI, view: (*app).storageSettings},
+	pageReaderKeys:     {tab: "read", label: locales.Messages.SettingsReaderOperations, view: (*app).readerKeysPage},
+	pageNSFWMarks:      {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
 }
 
 func currentSettingsTab(id string) settingsTab {

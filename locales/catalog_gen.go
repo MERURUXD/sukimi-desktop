@@ -24863,6 +24863,378 @@ func (msgs Messages) SettingsTabBackup() string {
 	return Catalog.Format(msgs.locale, "settingsTabBackup", nil)
 }
 
+// SettingsTabStorage says "存储"
+// in the language the app shows.
+func SettingsTabStorage() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTabStorage() })
+}
+
+// SettingsTabStorage says "存储"
+// in the language of msgs.
+func (msgs Messages) SettingsTabStorage() string {
+	return Catalog.Format(msgs.locale, "settingsTabStorage", nil)
+}
+
+// SettingsStorageTotal says "总占用"
+// in the language the app shows.
+func SettingsStorageTotal() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageTotal() })
+}
+
+// SettingsStorageTotal says "总占用"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageTotal() string {
+	return Catalog.Format(msgs.locale, "settingsStorageTotal", nil)
+}
+
+// SettingsStorageLocal says "本机数据"
+// in the language the app shows.
+func SettingsStorageLocal() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageLocal() })
+}
+
+// SettingsStorageLocal says "本机数据"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageLocal() string {
+	return Catalog.Format(msgs.locale, "settingsStorageLocal", nil)
+}
+
+// SettingsStorageKeep says "迁移会在下次启动时复制并校验整个 Shiki …"
+// in the language the app shows.
+func SettingsStorageKeep() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageKeep() })
+}
+
+// SettingsStorageKeep says "迁移会在下次启动时复制并校验整个 Shiki …"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageKeep() string {
+	return Catalog.Format(msgs.locale, "settingsStorageKeep", nil)
+}
+
+// SettingsStorageLibrary says "书库、账号、插件与备份"
+// in the language the app shows.
+func SettingsStorageLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageLibrary() })
+}
+
+// SettingsStorageLibrary says "书库、账号、插件与备份"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageLibrary() string {
+	return Catalog.Format(msgs.locale, "settingsStorageLibrary", nil)
+}
+
+// SettingsStorageDownloads says "内置 Shiki 下载"
+// in the language the app shows.
+func SettingsStorageDownloads() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageDownloads() })
+}
+
+// SettingsStorageDownloads says "内置 Shiki 下载"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageDownloads() string {
+	return Catalog.Format(msgs.locale, "settingsStorageDownloads", nil)
+}
+
+// SettingsStorageServer says "内置 Shiki 图片缓存"
+// in the language the app shows.
+func SettingsStorageServer() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageServer() })
+}
+
+// SettingsStorageServer says "内置 Shiki 图片缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageServer() string {
+	return Catalog.Format(msgs.locale, "settingsStorageServer", nil)
+}
+
+// SettingsStorageClearServer says "下次启动清理"
+// in the language the app shows.
+func SettingsStorageClearServer() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageClearServer() })
+}
+
+// SettingsStorageClearServer says "下次启动清理"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageClearServer() string {
+	return Catalog.Format(msgs.locale, "settingsStorageClearServer", nil)
+}
+
+// SettingsStorageMove says "迁移…"
+// in the language the app shows.
+func SettingsStorageMove() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageMove() })
+}
+
+// SettingsStorageMove says "迁移…"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageMove() string {
+	return Catalog.Format(msgs.locale, "settingsStorageMove", nil)
+}
+
+// SettingsStorageFolder says "选择存放新目录的位置"
+// in the language the app shows.
+func SettingsStorageFolder() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageFolder() })
+}
+
+// SettingsStorageFolder says "选择存放新目录的位置"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageFolder() string {
+	return Catalog.Format(msgs.locale, "settingsStorageFolder", nil)
+}
+
+// SettingsStoragePending says "下次启动时执行"
+// in the language the app shows.
+func SettingsStoragePending() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStoragePending() })
+}
+
+// SettingsStoragePending says "下次启动时执行"
+// in the language of msgs.
+func (msgs Messages) SettingsStoragePending() string {
+	return Catalog.Format(msgs.locale, "settingsStoragePending", nil)
+}
+
+// SettingsStorageWorking says "正在处理存储变更，请保持磁盘连接。"
+// in the language the app shows.
+func SettingsStorageWorking() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageWorking() })
+}
+
+// SettingsStorageWorking says "正在处理存储变更，请保持磁盘连接。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageWorking() string {
+	return Catalog.Format(msgs.locale, "settingsStorageWorking", nil)
+}
+
+// SettingsStorageFailed says "存储变更未完成。请检查磁盘和目录后重新安排。"
+// in the language the app shows.
+func SettingsStorageFailed() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageFailed() })
+}
+
+// SettingsStorageFailed says "存储变更未完成。请检查磁盘和目录后重新安排。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageFailed() string {
+	return Catalog.Format(msgs.locale, "settingsStorageFailed", nil)
+}
+
+// SettingsStorageConflict says "请选择其他位置，避开已有目录和应用数据。"
+// in the language the app shows.
+func SettingsStorageConflict() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageConflict() })
+}
+
+// SettingsStorageConflict says "请选择其他位置，避开已有目录和应用数据。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageConflict() string {
+	return Catalog.Format(msgs.locale, "settingsStorageConflict", nil)
+}
+
+// SettingsStorageSpace says "目标磁盘空间不足，请释放空间后重试。"
+// in the language the app shows.
+func SettingsStorageSpace() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageSpace() })
+}
+
+// SettingsStorageSpace says "目标磁盘空间不足，请释放空间后重试。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageSpace() string {
+	return Catalog.Format(msgs.locale, "settingsStorageSpace", nil)
+}
+
+// SettingsStorageLocked says "请关闭占用数据目录的 Shiki 后重试。"
+// in the language the app shows.
+func SettingsStorageLocked() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageLocked() })
+}
+
+// SettingsStorageLocked says "请关闭占用数据目录的 Shiki 后重试。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageLocked() string {
+	return Catalog.Format(msgs.locale, "settingsStorageLocked", nil)
+}
+
+// SettingsStorageAccess says "无法读写目录，请检查磁盘连接和权限。"
+// in the language the app shows.
+func SettingsStorageAccess() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageAccess() })
+}
+
+// SettingsStorageAccess says "无法读写目录，请检查磁盘连接和权限。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageAccess() string {
+	return Catalog.Format(msgs.locale, "settingsStorageAccess", nil)
+}
+
+// SettingsStorageCache says "可重建缓存"
+// in the language the app shows.
+func SettingsStorageCache() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageCache() })
+}
+
+// SettingsStorageCache says "可重建缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageCache() string {
+	return Catalog.Format(msgs.locale, "settingsStorageCache", nil)
+}
+
+// SettingsStorageHint says "更改位置后，下次启动会在新目录重建缓存。旧缓存会保留，如需释放空间请先清理。"
+// in the language the app shows.
+func SettingsStorageHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageHint() })
+}
+
+// SettingsStorageHint says "更改位置后，下次启动会在新目录重建缓存。旧缓存会保留，如需释放空间请先清理。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageHint() string {
+	return Catalog.Format(msgs.locale, "settingsStorageHint", nil)
+}
+
+// SettingsStorageImages says "封面与页面缓存"
+// in the language the app shows.
+func SettingsStorageImages() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageImages() })
+}
+
+// SettingsStorageImages says "封面与页面缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageImages() string {
+	return Catalog.Format(msgs.locale, "settingsStorageImages", nil)
+}
+
+// SettingsStorageCovers says "封面缓存"
+// in the language the app shows.
+func SettingsStorageCovers() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageCovers() })
+}
+
+// SettingsStorageCovers says "封面缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageCovers() string {
+	return Catalog.Format(msgs.locale, "settingsStorageCovers", nil)
+}
+
+// SettingsStorageCoverLimit says "封面缓存上限"
+// in the language the app shows.
+func SettingsStorageCoverLimit() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageCoverLimit() })
+}
+
+// SettingsStorageCoverLimit says "封面缓存上限"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageCoverLimit() string {
+	return Catalog.Format(msgs.locale, "settingsStorageCoverLimit", nil)
+}
+
+// SettingsStoragePageLimit says "页面缓存上限"
+// in the language the app shows.
+func SettingsStoragePageLimit() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStoragePageLimit() })
+}
+
+// SettingsStoragePageLimit says "页面缓存上限"
+// in the language of msgs.
+func (msgs Messages) SettingsStoragePageLimit() string {
+	return Catalog.Format(msgs.locale, "settingsStoragePageLimit", nil)
+}
+
+// SettingsStorageAI says "AI 超分缓存"
+// in the language the app shows.
+func SettingsStorageAI() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageAI() })
+}
+
+// SettingsStorageAI says "AI 超分缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageAI() string {
+	return Catalog.Format(msgs.locale, "settingsStorageAI", nil)
+}
+
+// SettingsStorageCurrent says "清理仅影响当前服务端，容量上限适用于全部服务端。"
+// in the language the app shows.
+func SettingsStorageCurrent() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageCurrent() })
+}
+
+// SettingsStorageCurrent says "清理仅影响当前服务端，容量上限适用于全部服务端。"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageCurrent() string {
+	return Catalog.Format(msgs.locale, "settingsStorageCurrent", nil)
+}
+
+// SettingsStorageBusy says "正在统计…"
+// in the language the app shows.
+func SettingsStorageBusy() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageBusy() })
+}
+
+// SettingsStorageBusy says "正在统计…"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageBusy() string {
+	return Catalog.Format(msgs.locale, "settingsStorageBusy", nil)
+}
+
+// SettingsStorageRefresh says "刷新占用"
+// in the language the app shows.
+func SettingsStorageRefresh() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageRefresh() })
+}
+
+// SettingsStorageRefresh says "刷新占用"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageRefresh() string {
+	return Catalog.Format(msgs.locale, "settingsStorageRefresh", nil)
+}
+
+// SettingsStorageUnknown says "无法统计"
+// in the language the app shows.
+func SettingsStorageUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageUnknown() })
+}
+
+// SettingsStorageUnknown says "无法统计"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageUnknown() string {
+	return Catalog.Format(msgs.locale, "settingsStorageUnknown", nil)
+}
+
+// SettingsStorageAllOffline says "所有账号的离线副本"
+// in the language the app shows.
+func SettingsStorageAllOffline() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageAllOffline() })
+}
+
+// SettingsStorageAllOffline says "所有账号的离线副本"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageAllOffline() string {
+	return Catalog.Format(msgs.locale, "settingsStorageAllOffline", nil)
+}
+
+// SettingsStorageOpenOld says "打开原目录"
+// in the language the app shows.
+func SettingsStorageOpenOld() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageOpenOld() })
+}
+
+// SettingsStorageOpenOld says "打开原目录"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageOpenOld() string {
+	return Catalog.Format(msgs.locale, "settingsStorageOpenOld", nil)
+}
+
+// SettingsStorageDone says "存储变更已完成"
+// in the language the app shows.
+func SettingsStorageDone() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsStorageDone() })
+}
+
+// SettingsStorageDone says "存储变更已完成"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageDone() string {
+	return Catalog.Format(msgs.locale, "settingsStorageDone", nil)
+}
+
 // SettingsTabDownloads says "下载"
 // in the language the app shows.
 func SettingsTabDownloads() string {
@@ -25187,13 +25559,13 @@ func (msgs Messages) SettingsUpscaleCacheLimitError() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleCacheLimitError", nil)
 }
 
-// SettingsUpscaleCacheLimitHint says "仅保留本服务端下的最近结果"
+// SettingsUpscaleCacheLimitHint says "所有服务端共用此上限，优先保留最近使用的结果"
 // in the language the app shows.
 func SettingsUpscaleCacheLimitHint() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleCacheLimitHint() })
 }
 
-// SettingsUpscaleCacheLimitHint says "仅保留本服务端下的最近结果"
+// SettingsUpscaleCacheLimitHint says "所有服务端共用此上限，优先保留最近使用的结果"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleCacheLimitHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleCacheLimitHint", nil)

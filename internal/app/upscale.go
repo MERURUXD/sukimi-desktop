@@ -102,6 +102,9 @@ func (a *app) upscalePluginRoot() string {
 }
 
 func (a *app) upscaleCacheRoot() string {
+	if a.cacheRoot != "" && a.cfg != nil && a.cfg.UpscaleDir != "" {
+		return a.cfg.UpscaleDir
+	}
 	return a.cacheRoot
 }
 
@@ -545,6 +548,7 @@ func (a *app) clearUpscaleCache() {
 			// 它交回时作废的占用又被这里盖回去的话，会一直显示 0、清空按钮也一直不可用。
 			// cacheDeleted 已把占用标成待统计，设置页开着就马上重新统计，没开着等下次打开。
 			u.cacheBytes, u.cacheMeasured = 0, true
+			a.refreshStorageIfShown()
 			// 清空期间新打开的阅读器取图时已经按当时的缓存来，不去重置它
 			if r != nil && a.reader == r {
 				a.syncReaderUpscale()

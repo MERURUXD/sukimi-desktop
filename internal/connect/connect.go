@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 )
 
@@ -66,7 +67,8 @@ func (e *LocalError) Unwrap() error { return e.Err }
 // Dialer 认地址、开会话，也管内置的 Shiki：第一次连 LocalAddr 时在 dir 里起，StopLocal 时关。
 // 内置会话的请求经 Dialer 转给当时在跑的那个，关了以后回 503。
 type Dialer struct {
-	dir string
+	dir      string
+	location *string
 
 	mu  sync.Mutex // 起与关排队，不会两个同时开数据目录
 	srv atomic.Pointer[shikiserver.Server]
@@ -74,6 +76,9 @@ type Dialer struct {
 
 // NewDialer 的 dir 是内置 Shiki 的数据目录，空的话没有内置模式。
 func NewDialer(dir string) *Dialer { return &Dialer{dir: dir} }
+
+// ExistingDialer 只打开迁移过的书库。外接卷断开时不能在挂载点新建空库。
+func ExistingDialer(dir, id string) *Dialer { return &Dialer{dir: dir, location: &id} }
 
 // LocalDir 是内置 Shiki 的数据目录，空的话没有内置模式（没有 Dialer 也一样）。
 func (d *Dialer) LocalDir() string {
@@ -138,6 +143,11 @@ func (d *Dialer) startLocal(ctx context.Context) error {
 	defer d.mu.Unlock()
 	if d.srv.Load() != nil {
 		return nil
+	}
+	if d.location != nil {
+		if err := storage.CheckLibrary(d.dir, *d.location); err != nil {
+			return localError(err)
+		}
 	}
 	stampShikiVersion.Do(func() { shikiserver.Version = embeddedShikiVersion(shikiserver.Version) })
 	// 服务端活得比这次连接长，起的时候不跟着连接取消
