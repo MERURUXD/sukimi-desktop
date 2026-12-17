@@ -70,7 +70,7 @@ type WorkStat struct {
 	Mangas   []int // Manga entries read in the period, most recent first; ties use ascending manga ID
 	Duration time.Duration
 	Chapters int // Chapters finished, including rereads
-	Rereads  int // Completions counted as rereads
+	Rereads  int
 	Last     time.Time
 	First    time.Time // Earliest recorded reading time across all entries for this work, not limited to the period
 	Timed    bool      // A session for this work started or finished within the period
@@ -87,7 +87,6 @@ func (l *Log) Works(from, to time.Time, keyOf func(manga int) int64) []WorkStat 
 	in := func(t time.Time) bool { return !t.IsZero() && !t.Before(from) && t.Before(to) }
 	byKey := map[int64]*WorkStat{}
 	last := map[int64]map[int]time.Time{}
-	// Find the earliest recorded reading across all entries for each work, not just those read within the period.
 	first := map[int64]time.Time{}
 	for id, f := range l.first {
 		k := keyOf(id)

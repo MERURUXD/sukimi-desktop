@@ -10,7 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Range is the time range for the statistics.
 type Range int
 
 const (
@@ -42,7 +41,7 @@ func (d *Day) add(x Day) {
 type Book struct {
 	loc   *time.Location
 	days  map[int]Day
-	first time.Time // Earliest recorded day, or the zero value if there are no records
+	first time.Time
 }
 
 // NewBook groups active records by their supplied calendar date, anchoring that date in loc. It sums records that fall on the same date.
@@ -163,7 +162,6 @@ func daysBetween(a, b time.Time) int {
 	return int(db.Sub(da).Hours() / 24)
 }
 
-// Summary holds the reading totals for a period.
 type Summary struct {
 	Day
 	ReadDays    int // Days with recorded reading activity
@@ -242,7 +240,6 @@ type Bucket struct {
 	Future      bool // The bucket starts after the current time
 }
 
-// Buckets returns the chart bars for this period.
 func (b *Book) Buckets(p Period, now time.Time) []Bucket {
 	var out []Bucket
 	step := func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }

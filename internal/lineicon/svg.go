@@ -15,7 +15,6 @@ type RenderColors struct {
 	Fill  string
 }
 
-// RenderOptions sets the stroke width, variant, and colors for the output SVG.
 type RenderOptions struct {
 	Stroke  float64
 	Variant Variant
@@ -120,7 +119,6 @@ func RenderSVG(ic *Icon, opts RenderOptions, poses map[string]Pose) []byte {
 		return id
 	}
 
-	// Builds a single layer fragment with its pose applied.
 	wrapLayer := func(l Layer, inMask bool, pathSrc string, drawFn func(d, dashAttr string) string) string {
 		q, hasQ := Pose{}, false
 		if poses != nil {

@@ -17,7 +17,6 @@ import (
 //go:embed icons_data.json
 var iconsDataJSON []byte
 
-// Variant identifies one of the four rendering styles for line icons.
 type Variant string
 
 const (
@@ -62,7 +61,6 @@ type Snapshot struct {
 	A []Layer `json:"a"` // Enclosed areas filled by solid-tint.
 }
 
-// Layer describes one drawing layer of an icon.
 type Layer struct {
 	D     string     `json:"d"`
 	K     string     `json:"k"` // "shell" | "line" | "solid"

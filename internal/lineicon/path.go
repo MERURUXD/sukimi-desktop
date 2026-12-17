@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// pathToken 扫描 SVG path data 的命令与数字标记。
 func tokenizePath(d string) []string {
 	var out []string
 	i := 0
