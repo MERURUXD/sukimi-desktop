@@ -831,3 +831,19 @@ func TestUpdatesExpandedCondensesSummaryAndNoDupLive(t *testing.T) {
 		return !h.tt.HasText("第 5 话、第 4 话") && h.tt.HasText(zh.UpdatesChapterCount(2))
 	})
 }
+
+// An unrelated touch, as a cover arriving or the download queue polled while
+// the page shows, leaves the rows in view as they are: remaking them all on
+// each one made scrolling this page stutter.
+func TestUpdatesRowsKeptOnUnrelatedTouch(t *testing.T) {
+	h := updatesHarness(t, 40)
+	h.tt.Resize(float32(1280), float32(800))
+	h.tt.Advance(time.Second)
+	before := h.tt.Stats()
+	touch()
+	h.tt.Frame()
+	got := h.tt.Stats()
+	if made, shaped := got.Made-before.Made, got.Shaped-before.Shaped; made != 0 || shaped != 0 {
+		t.Errorf("A touch with nothing changed made %d nodes and shaped %d texts on the updates page, want none", made, shaped)
+	}
+}

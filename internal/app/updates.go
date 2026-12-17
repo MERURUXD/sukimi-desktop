@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -650,56 +651,64 @@ func (a *app) updatesView() {
 			case 0:
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavUpdates(), "")
-					ui.Dynamic(func() {
-						epoch.Get()
-						u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
-					})
+					// The status and the check button bind what they show; remaking them on
+					// every touch would rebuild the glass button each time.
+					u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
 				})
+			// Rows remake only when what they show changes. Every touch (a cover
+			// arriving, the download queue polled) used to remake every row in view,
+			// hundreds of nodes, which made scrolling this page stutter.
 			case 1:
-				ui.Dynamic(func() {
-					epoch.Get()
-					a.updatesNote(u)
-				})
+				ui.DynamicOn(live(func() loadErrKey { return u.errKey(m) }), func(loadErrKey) { a.updatesNote(u) })
 			case 4:
-				ui.Dynamic(func() {
-					epoch.Get()
-					_, days := a.updateDays(u)
+				type footState struct {
+					loading bool
+					failed  loadErrKey
+				}
+				ui.DynamicOn(live(func() footState {
+					if u.loading {
+						return footState{loading: true}
+					}
+					if _, days := a.updateDays(u); len(days) > 0 {
+						return footState{failed: u.errKey(m)}
+					}
+					return footState{}
+				}), func(s footState) {
 					foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
 					foot.Children(func() {
 						switch {
-						case u.loading:
+						case s.loading:
 							spinner()
-						case u.err != nil && len(days) > 0:
+						case s.failed.failed:
 							a.loadFailed(u)
 						}
 					})
 				})
 			case 2:
-				ui.Dynamic(func() {
-					epoch.Get()
+				type dayHead struct{ label, count string }
+				ui.DynamicOn(live(func() dayHead {
 					_, days := a.updateDays(u)
-					ln := r.line
-					if ln.day < 0 || ln.day >= len(days) {
-						return
+					if ln := r.line; ln.day >= 0 && ln.day < len(days) {
+						d := days[ln.day]
+						return dayHead{feedDayLabel(m, d.date, a.now, false), m.UpdatesChapterCount(d.count)}
 					}
-					d := days[ln.day]
-					sectionHead(feedDayLabel(m, d.date, a.now, false), m.UpdatesChapterCount(d.count), nil).
-						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+					return dayHead{}
+				}), func(h dayHead) {
+					if h.label != "" {
+						sectionHead(h.label, h.count, nil).Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+					}
 				})
 			default:
-				ui.Dynamic(func() {
-					epoch.Get()
-					favs, days := a.updateDays(u)
-					ln := r.line
-					if ln.day < 0 || ln.day >= len(days) {
-						return
-					}
-					d := days[ln.day]
-					cols := colCount.Get()
-					feedRow(ln, cols, func(j int) {
-						if j >= 0 && j < len(d.groups) {
+				ui.DynamicOn(colCount.Get, func(cols int) {
+					feedRow(r.line, cols, func(j int) {
+						ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
+							if k.m == nil {
+								return
+							}
+							favs, days := a.updateDays(u)
+							d := days[r.line.day]
 							a.updateRowView(u, d.date, d.groups[j], favs, a.now)
-						}
+						})
 					})
 				})
 			}
@@ -884,12 +893,7 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
-	m, title := a.mangaRef(first.manga, first.title, ""), first.title
-	// 多来源作品按作品显示：书名、封面、「查看详情」、星标与标记都用首选来源，同书库的作品卡
-	if card := a.shelfWorks[first.manga]; card != nil && card.work.multi() {
-		m = a.shelfWorkSource(card)
-		title = m.title
-	}
+	m, title := a.updateRowManga(first)
 	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(m.id)
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	fav := favs[m.id]
@@ -900,6 +904,57 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 			a.updateGroup(u, day, g, m, title, slot, at, fav)
 		}
 	})
+}
+
+// updateRowManga is the entry a row of the feed shows for its first chapter.
+func (a *app) updateRowManga(first update) (*manga, string) {
+	m, title := a.mangaRef(first.manga, first.title, ""), first.title
+	// 多来源作品按作品显示：书名、封面、「查看详情」、星标与标记都用首选来源，同书库的作品卡
+	if card := a.shelfWorks[first.manga]; card != nil && card.work.multi() {
+		m = a.shelfWorkSource(card)
+		title = m.title
+	}
+	return m, title
+}
+
+// updateCellKey is what a cell of the feed shows, so that the cell is
+// remade only when that changes; covers and the queue bind their own. m is
+// nil where the line has no such cell.
+type updateCellKey struct {
+	m        *manga
+	title    string
+	day      string
+	fav      bool
+	chapters string
+}
+
+func (a *app) updateCellKey(msg locales.Messages, u *updates, day, j int) updateCellKey {
+	favs, days := a.updateDays(u)
+	if day < 0 || day >= len(days) || j < 0 || j >= len(days[day].groups) {
+		return updateCellKey{}
+	}
+	d := days[day]
+	g := d.groups[j]
+	m, title := a.updateRowManga(u.rows[g[0]])
+	var b strings.Builder
+	for _, k := range g {
+		fmt.Fprintf(&b, "%v\n", u.rows[k])
+	}
+	label := d.date.Format(time.DateOnly) + " " + a.now.Location().String() + " " + feedDayLabel(msg, d.date, a.now, false)
+	return updateCellKey{m, title, label, favs[m.id], b.String()}
+}
+
+// loadErrKey tells whether a load failed, and how the failure reads.
+type loadErrKey struct {
+	failed bool
+	text   string
+}
+
+func (u *updates) errKey(m locales.Messages) loadErrKey {
+	if u.err == nil {
+		return loadErrKey{}
+	}
+	return loadErrKey{true, u.err(m)}
 }
 
 // groupSources 是一组里各话的来源，按出现先后去重；只有一个时组里的子行不再写来源。
@@ -1141,8 +1196,12 @@ func (a *app) updateActions(ch update, hover func() bool) {
 		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
 	}))
 	ui.Box().Style(style.Width(feedQueueW), style.Height(ctrlH), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
+		// Remade only when the state shown changes, not on each poll of the queue.
+		type shown struct {
+			queued, done bool
+			text         string
+		}
+		ui.DynamicOn(live(func() shown {
 			q := a.queuedDownload(ch.id)
 			switch {
 			case q != nil && q.state != backend.DownloadFinished:
@@ -1153,8 +1212,16 @@ func (a *app) updateActions(ch update, hover func() bool) {
 				case backend.DownloadDownloading:
 					text = msg.UpdatesDownloading(int(q.progress * 100))
 				}
-				ui.Text(text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				return shown{queued: true, text: text}
 			case ch.downloaded || q != nil:
+				return shown{done: true}
+			}
+			return shown{}
+		}), func(s shown) {
+			switch {
+			case s.queued:
+				ui.Text(s.text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			case s.done:
 				ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Icon(iconCircleCheck).Label(msg.UpdatesDownloaded()).Style(style.Width(18), style.Height(18), style.TextColor(style.Palette.TextMuted))
 				})
