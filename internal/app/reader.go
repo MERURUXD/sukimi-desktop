@@ -1676,16 +1676,44 @@ func (a *app) pagedView(showTurn func() bool) {
 		}
 	})
 
+	// 捏合和滚轮没有统一的结束事件，短暂停顿后再恢复滤镜。
+	zoomInput := ui.NewSignal(false)
+	var cancelZoom func()
+	noteZoom := func(before float32) {
+		if r.zoom == before || a.cfg.readerEnhance() == enhanceOff {
+			return
+		}
+		if cancelZoom != nil {
+			cancelZoom()
+		}
+		zoomInput.Set(true)
+		cancelZoom = c.After(80*time.Millisecond, func() {
+			cancelZoom = nil
+			zoomInput.Set(false)
+		})
+	}
+	ui.OnCleanup(func() {
+		if cancelZoom != nil {
+			cancelZoom()
+		}
+	})
+
 	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+		before := r.zoom
 		took := a.pagedScroll(ev, c.Now())
+		if ev.Mods&zoomMods() != 0 {
+			noteZoom(before)
+		}
 		a.readingSeen(true)
 		touch()
 		return took
 	})
 	stage.OnPinch(act1(func(p ui.Pinch) {
 		a.yieldSwipe(c.Now())
+		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
+		noteZoom(before)
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) {
 		// 右键开点中那一页的菜单，不当作点按翻页
@@ -1703,11 +1731,13 @@ func (a *app) pagedView(showTurn func() bool) {
 			return r.screens(c.Now(), a.reduceMotion)
 		}
 		// 过渡结束只更新 frame，画面也要在这一帧恢复滤镜。
-		sliding := ui.NewMemo(func() bool {
+		interacting := ui.NewMemo(func() bool {
 			epoch.Get()
 			frame.Get()
-			off, _ := r.shift(c.Now(), a.reduceMotion)
-			return off != 0
+			now := c.Now()
+			off, _ := r.shift(now, a.reduceMotion)
+			_, zooming := r.shownPose(now)
+			return off != 0 || zooming || zoomInput.Get()
 		})
 		ids := func() []screenID {
 			ss := shown()
@@ -1737,7 +1767,7 @@ func (a *app) pagedView(showTurn func() bool) {
 					x, y = 0, at
 				}
 				return style.Of(style.Left(x), style.Top(y), style.Width(r.viewW), style.Height(r.viewH))
-			})).Children(func() { a.screenView(find, sliding) })
+			})).Children(func() { a.screenView(find, interacting) })
 		})
 		ui.DynamicOn(live(func() string {
 			if r.zoom > 1 {
@@ -1757,7 +1787,7 @@ func (a *app) pagedView(showTurn func() bool) {
 }
 
 // screenView 画一屏：当前屏按缩放与偏移，滑动时露出的相邻一屏不缩放、从起始角看。
-func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool]) {
+func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bool]) {
 	r := a.reader
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -1822,9 +1852,9 @@ func (a *app) screenView(find func() (pageScreen, bool), sliding *ui.Memo[bool])
 				fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
 				switch {
 				case q.image != nil && sl.halved:
-					a.halfImage(q, sl.half, sliding).Style(fill)
+					a.halfImage(q, sl.half, interacting).Style(fill)
 				case q.image != nil:
-					a.pageImage(q, m.ReaderPage(q.num+1), sliding).Style(fill)
+					a.pageImage(q, m.ReaderPage(q.num+1), interacting).Style(fill)
 				default:
 					a.pageBody(i)
 				}
@@ -2688,7 +2718,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 }
 
 // halfImage 显示宽页的一半：原图按半页的比例框住整张，Cover 铺满后只露出要的那一半。
-func (a *app) halfImage(p page, half int, sliding *ui.Memo[bool]) ui.Element {
+func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	label := m.ReaderPageFirstHalf(p.num + 1)
@@ -2696,7 +2726,7 @@ func (a *app) halfImage(p page, half int, sliding *ui.Memo[bool]) ui.Element {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
 	return ui.Box().Label(label).Children(func() {
-		a.pageArtView(p, half, sliding, func(k pageArt) {
+		a.pageArtView(p, half, interacting, func(k pageArt) {
 			if !k.enhanced {
 				x := float32(1)
 				if k.left {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"github.com/egoist/mygo/style"
 	"image"
 	"image/color"
@@ -326,5 +327,78 @@ func TestFilterPreviewSamplesAIWithoutSharpen(t *testing.T) {
 				t.Fatalf("预览 %v 得到 %v，期望 %v", tone, got, pix)
 			}
 		}
+	}
+}
+
+func TestZoomKeepsAIImageAndRestoresFilters(t *testing.T) {
+	fullEnhance(t)
+	for _, layout := range []string{"single", "double", "half"} {
+		t.Run(layout, func(t *testing.T) {
+			w := map[string]int{"single": 8, "double": 4, "half": 16}[layout]
+			img := image.NewRGBA(image.Rect(0, 0, w, 8))
+			for y := range 8 {
+				for x := range w {
+					img.SetRGBA(x, y, color.RGBA{R: uint8(y%2) * 255, A: 255})
+				}
+			}
+			ai := ui.NewBitmap(img)
+			newView := func(plain bool) (*app, *ui.Tester) {
+				cfg := &config{ReaderEnhance: enhanceAI, ReaderSharpen: true, ReaderSplit: layout == "half", ReaderOffset: "off"}
+				p := page{image: solidBitmap(w/2, 4, color.RGBA{G: 255, A: 255}), upscaled: ai, aspect: float32(w) / 8, orig: float32(w) / 8}
+				if plain {
+					cfg.ReaderEnhance = enhanceOff
+					p.image = ai
+				}
+				r := &reader{cfg: cfg, mode: "ltr", twoUp: layout == "double", zoom: 1, viewW: 16, viewH: 16, path: []step{{}}, pages: []page{p, p}}
+				r.pages[1].num = 1
+				a := &app{cfg: cfg, reader: r}
+				return a, ui.NewTester(func() { a.pagedView(func() bool { return false }) }, 16, 16)
+			}
+			a, tt := newView(false)
+			ref, plain := newView(true)
+			still := tt.Image()
+			if bytes.Equal(still.Pix, plain.Image().Pix) {
+				t.Fatal("测试图无法区分两种采样方式")
+			}
+			check := func(step string) {
+				t.Helper()
+				if !bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
+					t.Errorf("%s 未用普通采样绘制超分图", step)
+				}
+			}
+			for _, step := range []string{"放大", "缩回"} {
+				act(func() {
+					a.toggleZoom(8, 8, testerNow(tt))
+					ref.toggleZoom(8, 8, testerNow(plain))
+				})()
+				tt.Frame()
+				plain.Frame()
+				check(step)
+				tt.Advance(zoomGlideTime)
+				plain.Advance(zoomGlideTime)
+				if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
+					t.Errorf("%s结束未恢复滤镜", step)
+				}
+			}
+			if !bytes.Equal(tt.Image().Pix, still.Pix) {
+				t.Error("缩回后未恢复静止画质")
+			}
+			for _, view := range []*ui.Tester{tt, plain} {
+				view.Pinch(ui.Point{X: 8, Y: 8}, 1.25)
+			}
+			check("捏合")
+			tt.Advance(zoomGlideTime)
+			if bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
+				t.Error("捏合结束未恢复滤镜")
+			}
+			for _, view := range []*ui.Tester{tt, plain} {
+				view.SendScroll(ui.Point{X: 8, Y: 8}, ui.ScrollEvent{Mods: zoomMods(), DY: 1})
+			}
+			check("滚轮")
+			tt.Advance(zoomGlideTime)
+			if !bytes.Equal(tt.Image().Pix, still.Pix) {
+				t.Error("连续缩放后未恢复静止画质")
+			}
+		})
 	}
 }
