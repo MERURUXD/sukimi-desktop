@@ -188,6 +188,7 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.openSettings(zh.SettingsTabLook())
+	h.settle() // Let the page switch land before reading the dropdown's bounds.
 	btn, ok := h.tt.AccessNamed(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
 	if !ok {
 		t.Fatal("Appearance dropdown disappeared")
