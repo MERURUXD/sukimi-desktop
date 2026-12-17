@@ -7,17 +7,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // layoutOf waits for the view to settle and returns the name and bounds of every visible element.
 func layoutOf(h *harness) []string {
+	settled := func() bool {
+		if h.a.inflight.Load() != 0 {
+			return false
+		}
+		// Source icons use the cover workers, which don't count as inflight
+		// calls. Wait before taking either baseline so fallback letters
+		// aren't compared to icons that arrived in the meantime.
+		for _, icon := range h.a.icons {
+			if icon.requested && h.a.coverLoading(icon) {
+				return false
+			}
+		}
+		return true
+	}
 	var prev []string
 	for range 40 {
-		h.until("idle background tasks", func() bool { return h.a.inflight.Load() == 0 })
+		h.until("settled background tasks and source icons", settled)
 		h.settle()
 		now := shownLayout(h)
-		if slices.Equal(prev, now) && h.a.inflight.Load() == 0 {
+		if slices.Equal(prev, now) && settled() {
 			break
 		}
 		prev = now
@@ -78,6 +94,9 @@ func TestPagesFollowWindowResize(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 24
 	h.connect()
+	// The connection click leaves the pointer over the page. Keep hover tips out
+	// of the layout comparison without excluding any accessibility nodes.
+	h.tt.MoveTo(ui.Point{X: -1, Y: -1})
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 
 	pages := []struct {
