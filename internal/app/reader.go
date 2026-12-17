@@ -32,10 +32,10 @@ type page struct {
 	width           float32    // 处理后的像素宽，「原始大小」用
 	orig            float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
 	data            []byte     // 原始图片，保留范围比 image 大；解位图、改滤镜、裁边都据此处理，不再下载
-	reload          int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
+	reload          int        // Reload generation; discard results from earlier loads of this page.
 	look            pageLook   // image 是按哪套处理设置做的
 	loading         bool
-	err             catalogError // 非空时阻止自动重试，仅在手动重试时清空
+	err             catalogError // While set, block automatic retries until the user retries.
 	upscaled        *ui.Bitmap
 	upscaleKey      string
 	upscaleDecision upscale.Decision
@@ -123,8 +123,9 @@ type reader struct {
 	// d 是打开阅读器的那部：书名、封面、按作品记住的阅读方式和换话菜单按它；各页那一话的一切按 path 里的 step。
 	d      *detail
 	layout // 阅读方式、方向、拼版、缩放：打开时取全局默认，按作品记住时盖上作品的设置
-	// path 是页表里接着的各话，按阅读顺序，page.step 是它的下标。接在前面时下标整体后移，
-	// 所以异步回调只认 step 和 pageKey，不留下标。
+	// path lists the loaded chapters in reading order. page.step indexes it.
+	// Prepending chapters shifts indices, so callbacks keep a step or pageKey,
+	// not an index.
 	path  []step
 	pages []page
 	index int
@@ -132,8 +133,9 @@ type reader struct {
 	pageEls map[pageKey][]ui.Element
 	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching map[step]int
-	// ctx 管这个阅读器发出的页表与页图下载，离开阅读器时取消（换会话时随会话一起取消），关掉后不再接着下；
-	// loads 是在途的页图下载，那一页移出页表或换成重新载入的那份时单独取消（见 cancelStaleLoads）。
+	// ctx is canceled when leaving the reader or resetting the session. loads
+	// tracks individual image requests so removing or reloading a page can
+	// cancel it without stopping the other requests (see cancelStaleLoads).
 	ctx   context.Context
 	stop  context.CancelFunc
 	loads map[pageKey]*pageLoad
@@ -143,8 +145,9 @@ type reader struct {
 	home    *detail
 	rt      *route
 	reroute map[step]rerouted
-	// unfinished 是换上新路径时离开、却不算读完的那一话（见 rerouted.finish）：
-	// 离开它时不按先后补记读完，换话一落地（trackProgress）就清掉
+	// unfinished is the chapter a route change leaves without finishing it
+	// (see rerouted.finish). Do not mark it read when moving forward. Clear
+	// after the chapter change reaches trackProgress.
 	unfinished    step
 	hint          routeHint
 	ask           *routeAsk
@@ -736,7 +739,7 @@ type pageLoad struct {
 	cancel context.CancelFunc
 }
 
-// readerCtx 是 r 的下载用的 context，头一次用时从会话的派生出来。
+// readerCtx lazily derives a reader download context from the session.
 func (a *app) readerCtx(r *reader) context.Context {
 	if r.ctx == nil {
 		r.ctx, r.stop = context.WithCancel(a.sessionCtx)
@@ -744,15 +747,17 @@ func (a *app) readerCtx(r *reader) context.Context {
 	return r.ctx
 }
 
-// stopLoads 取消 r 还在下载的页表和页图：回调本就因阅读器换了而丢弃，不必再占着网络和解码。
+// stopLoads cancels outstanding page lists and images. The old reader would
+// discard their results anyway, so do not keep using network or decoding time.
 func (r *reader) stopLoads() {
 	if r.stop != nil {
 		r.stop()
 	}
 }
 
-// cancelStaleLoads 取消已经用不上的页图下载：那一页移出了页表（换话、截掉后面接着的话），
-// 或换成了重新载入的那份。它们回来也会被丢掉，却占着 loadLimit 之外的网络和解码。
+// cancelStaleLoads stops requests for removed pages or superseded reloads.
+// Their results would be discarded anyway, but without cancellation they
+// could continue using resources outside loadLimit.
 func (r *reader) cancelStaleLoads() {
 	for key, l := range r.loads {
 		if k := r.find(key); k < 0 || r.pages[k].reload != l.reload {
@@ -833,8 +838,8 @@ func (a *app) loadPage(i int, look pageLook) {
 		} else {
 			err = process(data)
 		}
-		processing := err != nil && data != nil // 取到了但解不开
-		// 取消的是用不上的页，不算失败
+		processing := err != nil && data != nil // Bytes arrived but image processing failed.
+		// Do not report failures from canceled page loads.
 		if err != nil && ctx.Err() == nil {
 			log.Printf("页面载入失败：%v", err)
 		}
@@ -842,14 +847,14 @@ func (a *app) loadPage(i int, look pageLook) {
 			if r.loads[key] == l {
 				delete(r.loads, key)
 			}
-			// 取消了说明这一页已经用不上（阅读器关了、页移出了页表或重新载入了），
-			// 回来的只是取消的错误，不能记成这一页载入失败
+			// Canceled work is no longer needed: the reader closed, the page
+			// was removed, or a reload replaced it. Do not set a page error.
 			stale := ctx.Err() != nil
 			cancel()
 			if a.reader != r || stale {
 				return
 			}
-			// 接上前后几话会挪动下标，按 key 找回这一页
+			// Resolve by key because adjoining chapter loads can move page indices.
 			k := r.find(key)
 			if k < 0 || r.pages[k].reload != want.reload {
 				return
@@ -869,7 +874,7 @@ func (a *app) loadPage(i int, look pageLook) {
 			}
 			if err != nil {
 				if processing {
-					// 只留格式与大小，不让报错挂着整页原图
+					// Keep only the format and size so the error does not retain image bytes.
 					format, size := sniff(data), len(data)
 					p.err = func(m locales.Messages) string {
 						return m.ReaderImageDecodeFailed(readerMediaFormat(m, format), size, errorDetail(m, err))

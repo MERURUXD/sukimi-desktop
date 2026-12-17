@@ -1,19 +1,22 @@
-// Package offline 管存在本机的离线副本：哪些话整话存好了、页图放在哪、离线时记下还没回传的进度。
+// Package offline manages saved chapter pages, per-title manifests, and
+// reading progress that still needs to be sent to the server.
 //
-// 一个账号一个目录（<根>/offline/<账号键的摘要>/，见 backend.Account），里面：
+// Each account has its own directory at <root>/offline/<account key digest>/:
 //
-//	owner.json              目录属于哪个账号、在哪个地址上（目录名是摘要，看不出来）
-//	pending.json            待回传的进度
-//	reading.json            没报到服务端的阅读会话
-//	m<作品 id>/manga.json    这部作品的清单（全部章节和进度）
-//	m<作品 id>/cover         封面原图
-//	m<作品 id>/c<章节 id>/0000 …   一话的页图，按页序号命名
+//	owner.json                     account and server address
+//	pending.json                   progress awaiting sync
+//	reading.json                   reading sessions awaiting upload
+//	m<title id>/manga.json         title manifest, including chapter progress
+//	m<title id>/cover              original cover image
+//	m<title id>/c<chapter id>/0000  saved page images, numbered in order
 //
-// 清单按作品分文件：读本机副本时每翻一页都要记进度，整份清单一起写在大书库上要十几毫秒，
-// 按作品写只写几十 KB。旧版的单个 index.json 在 Open 时拆开。
+// Keep manifests per title so turning an offline page never rewrites the
+// whole library. Open splits the legacy single index.json.
 //
-// 文件名只用 id 和序号，不用服务端给的路径。一话先写进 c<id>.tmp，页全到齐才改名、再记进清单，
-// 所以清单里有的话一定是整话；中途断了重来一遍就行。删除只碰这里自己建的 m<id>、c<id> 目录。
+// Use IDs and page numbers for filenames, never server-supplied paths. Stage
+// chapter pages in a private temporary directory and publish it before
+// marking the chapter saved in the manifest. An interrupted download can
+// start over without exposing an incomplete chapter.
 package offline
 
 import (
@@ -93,7 +96,7 @@ type index struct {
 	Pending []Progress `json:"pending,omitempty"` // 待回传进度，每话一条
 }
 
-// Store 管理一个账号的离线副本，所有方法均可并发调用。
+// Store manages one account's offline data. Its methods are safe for concurrent use.
 type Store struct {
 	mu    sync.Mutex
 	owner backend.Account
@@ -102,17 +105,17 @@ type Store struct {
 	owned bool // 目录里已记下 owner.json
 	idx   index
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
-	// writing 是各作品还没提交或作废的 Writer 数：头一话还在存的作品没有存好的话，
-	// 删除收尾时也不能当成没用的清单收掉
+	// writing counts active Writers per title. A first download may not have a
+	// saved chapter yet, but cleanup must still keep its manifest and directory.
 	writing map[int]int
-	// open 是阅读器里正开着的话（SetOpen）：页是翻到才从盘上读的，清理（Trim、Expire）不能删
+	// open tracks chapters currently in the reader; Trim and Expire must not delete their files.
 	open map[int]bool
 	// reading 是没报到服务端的阅读会话（reading.go）
 	reading []backend.ReadingSession
 }
 
-// 本进程所有还没写完的临时目录。同一进程里可能同时开着几个 Store（另一个窗口、
-// 测试里的重开），清扫残骸时凡是这里登记着的都不能删。
+// Track temporary files and directories that are still being written across
+// Store instances in this process. Cleanup must leave registered paths alone.
 var (
 	activeTmpMu sync.Mutex
 	activeTmp   = map[string]bool{}
@@ -146,11 +149,13 @@ const (
 	coverFile   = "cover"
 )
 
-// Open 打开 owner 在地址 addr 上的离线副本。清单不存在时不创建目录，延后到首次写入时建立。
-// 没查到账号（owner 无键）时不开：不能把一个人的进度记到别人的目录里。
+// Open opens the offline store for owner at addr, creating its directory
+// only on the first write. An unresolved owner has no key and must not use
+// another account's directory.
 //
-// Suwayomi 的真实账号头一次打开时认领升级前按地址存、不分账号的目录（同网页版 claimLegacyData，
-// 先到先得，之后的账号从空的开始）。调用方须保证此刻没有别的 Store 开着那个目录。
+// The first resolved Suwayomi account can claim the old address-scoped data.
+// Subsequent accounts get their own stores. The caller must not keep another
+// Store open on the legacy directory during a claim.
 func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	if root == "" || owner.Key() == "" {
 		return nil, ErrNoLocation
@@ -165,12 +170,13 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	}
 	s.reindex()
 	if _, err := os.Stat(s.dir); err == nil {
-		s.own() // 认领来的、旧版写的目录补上归属；写不上等下次写入再记
+		s.own() // Record ownership for claimed or old directories; retry on the next write if it fails.
 	}
 	return s, nil
 }
 
-// claim 把升级前按地址存的目录整个改名给 owner。owner 已有目录时不合并，旧目录留着。
+// claim renames the legacy address-scoped directory to the owner's directory.
+// It leaves the legacy data in place if the owner already has a directory.
 func claim(root string, owner backend.Account) error {
 	legacy := owner.Instance.Unclaimed()
 	if owner.Kind != backend.Suwayomi || owner == legacy {
@@ -186,13 +192,14 @@ func claim(root string, owner backend.Account) error {
 	return os.Rename(from, to)
 }
 
-// WouldClaim 判断 owner 头一次打开时会不会把 cur 开着的目录认领走：会的话 owner 这次不能开（见 Open）。
+// WouldClaim reports whether owner is eligible to claim the legacy directory
+// currently open as cur. Defer opening that owner until cur is closed.
 func WouldClaim(cur *Store, owner backend.Account) bool {
 	legacy := owner.Instance.Unclaimed()
 	return cur != nil && owner.Kind == backend.Suwayomi && owner != legacy && cur.owner == legacy
 }
 
-// Owner 是打开时给的账号，待回传的进度只能发给它。
+// Owner returns the account to which pending progress may be sent.
 func (s *Store) Owner() backend.Account { return s.owner }
 
 type ownerRecord struct {
@@ -200,7 +207,8 @@ type ownerRecord struct {
 	Addr string `json:"addr"`
 }
 
-// own 在目录里记下归属，供 Orphans 认出别的服务端留下的目录。须持锁或在 Open 里调用。
+// own writes the owner record used by Orphans to identify data for another
+// server. Call it with Store.mu held or during Open.
 func (s *Store) own() error {
 	if s.owned {
 		return nil
@@ -251,7 +259,8 @@ func (s *Store) load() error {
 	return nil
 }
 
-// split 把旧版的单个 index.json 拆成按作品的文件，都写好了才删旧文件；中途失败下次 Open 重拆。
+// split rewrites the legacy index as per-title files and a progress queue.
+// Keep the old index until every new file is saved so Open can retry.
 func (s *Store) split(b []byte) error {
 	if err := json.Unmarshal(b, &s.idx); err != nil {
 		return &IndexDecodeError{cause: err}
@@ -298,14 +307,15 @@ func (s *Store) chapterDir(manga, chapter int) string {
 
 func pageName(n int) string { return fmt.Sprintf("%04d", n) }
 
-// writeFileAtomic 先写唯一临时名再改名：同一路径的两次写不会互相覆盖临时文件，
-// 进程死在写的中途也只留下临时文件，正式文件要么是旧的整份、要么是新的整份。
+// writeFileAtomic writes to a unique temporary file before renaming it.
+// Writers for the same path do not share staging files, and interruption
+// during a write cannot expose a partial file at the final path.
 func writeFileAtomic(path string, b []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	// 先登记再建文件：同进程里另一个 Store 的 Open 清扫时就不会把它当残骸删掉
+	// Register before creating the file so another Store's Open cannot sweep it.
 	f, tmp, err := createLiveTmp(path)
 	if err != nil {
 		return err
@@ -327,7 +337,8 @@ func writeFileAtomic(path string, b []byte) error {
 	return nil
 }
 
-// createLiveTmp 建 path 的唯一临时文件（<名字>.tmp-<数字>，清扫认得的形态），建之前就登记成写入中。
+// createLiveTmp reserves a unique <name>.tmp-<number> path and registers it
+// before creation, so cleanup recognizes the name but leaves active writes alone.
 func createLiveTmp(path string) (*os.File, string, error) {
 	for {
 		tmp := path + tmpMark + strconv.FormatUint(tmpSeq.Add(1)+uint64(time.Now().UnixNano()), 10)
@@ -397,8 +408,9 @@ func clone(m *Manga) Manga {
 	return out
 }
 
-// PutManga 用服务端新数据更新作品清单：保留本机已离线章节（含服务端已删除的），
-// 若存在待回传进度则保留更远的阅读进度；now 为本机时间（秒）。
+// PutManga refreshes a title manifest without discarding saved chapters,
+// even if the server removed them. If progress is queued, keep the further
+// reading position. now is local Unix time in seconds.
 func (s *Store) PutManga(in Manga, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -406,7 +418,7 @@ func (s *Store) PutManga(in Manga, now int64) error {
 	next := clone(&in)
 	if old != nil {
 		next.Cover = old.Cover
-		// 本机副本是连不上时唯一的留底：服务端一次刷新把元数据清空（源站抽风、服务端缺陷）时不跟着清
+		// Do not erase offline metadata when a server refresh returns empty fields.
 		next.Title = cmp.Or(next.Title, old.Title)
 		next.Author = cmp.Or(next.Author, old.Author)
 		seen := map[int]bool{}
@@ -578,19 +590,20 @@ func (s *Store) Count() int {
 	return len(s.saved)
 }
 
-// Writer 往本机写一话。Add 按顺序加页，全加完 Commit 才算数；不要了 Abort。
+// Writer stages the pages of one chapter. Add pages in order and call Commit
+// only after all pages arrive. Abort discards an unfinished copy.
 type Writer struct {
 	s              *Store
 	manga, chapter int
 	tmp            string
 	pages          int
 	bytes          int64
-	released       bool // 已从 Store.writing 里去掉登记，由 Store.mu 保护
+	released       bool // unregistered from Store.writing; guarded by Store.mu
 }
 
-// Begin 为这次写入开一个独占的临时目录：同一话可以有多个 Writer 同时写，
-// 谁 Commit 谁生效，谁的页也不会被另一个删掉（旧实现共用 c<id>.tmp，后开始的会清掉先写的）。
-// 调用前须已通过 PutManga 将该作品和章节记入清单。
+// Begin creates a private staging directory for this write. Multiple Writers
+// can stage the same chapter without deleting one another's in-progress pages.
+// Commit publishes the completed copy. PutManga must list the chapter first.
 func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	s.mu.Lock()
 	m, c := s.chapter(chapter)
@@ -598,7 +611,7 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 		s.mu.Unlock()
 		return nil, ErrChapterNotListed
 	}
-	// 在锁里登记：之后的删除收尾不会把这部作品连同要建临时目录的 m<id> 一起收掉
+	// Register under the lock so cleanup cannot remove the staging directory's parent.
 	if s.writing == nil {
 		s.writing = map[int]int{}
 	}
@@ -626,7 +639,7 @@ func (w *Writer) release() {
 	w.releaseLocked()
 }
 
-// releaseLocked 去掉这个 Writer 的登记，只去一次。须持 Store.mu。
+// releaseLocked unregisters this Writer once. The caller must hold Store.mu.
 func (w *Writer) releaseLocked() {
 	if w.released {
 		return
@@ -654,7 +667,7 @@ func (w *Writer) Abort() {
 	w.discard()
 }
 
-// abortLocked 同 Abort，在已持 Store.mu 时用。
+// abortLocked is Abort for callers that already hold Store.mu.
 func (w *Writer) abortLocked() {
 	w.releaseLocked()
 	w.discard()
@@ -665,7 +678,7 @@ func (w *Writer) discard() {
 	os.RemoveAll(w.tmp)
 }
 
-// now 为本机时间（秒）。
+// Commit publishes a staged chapter. now is local Unix time in seconds.
 func (w *Writer) Commit(now int64) error {
 	if w.pages == 0 {
 		w.Abort()
@@ -681,7 +694,7 @@ func (w *Writer) Commit(now int64) error {
 	}
 	final := s.chapterDir(w.manga, w.chapter)
 	if err := publishDir(w.tmp, final); err != nil {
-		// 换不上去的这份不会再用：不清掉的话它一直登记成写入中，本进程里的清扫也碰不了它
+		// Unregister and discard a failed stage so future cleanup will not treat it as active.
 		w.abortLocked()
 		return err
 	}
@@ -695,8 +708,8 @@ func (w *Writer) Commit(now int64) error {
 	return s.saveManga(m)
 }
 
-// publishDir 把写好的临时目录换成正式目录。同盘上先把旧的挪开再改名，
-// 不用 RemoveAll 先删：删到一半失败会连旧副本一起丢。
+// publishDir moves the old copy aside on the same volume before renaming the
+// new one into place. Deleting the old copy first could lose it on a partial failure.
 func publishDir(tmp, final string) error {
 	old := ""
 	if _, err := os.Stat(final); err == nil {
@@ -707,7 +720,7 @@ func publishDir(tmp, final string) error {
 	}
 	if err := os.Rename(tmp, final); err != nil {
 		if old != "" {
-			// 换不上去就把旧的换回来，别留下「有目录没内容」的空壳
+			// Try to restore the old complete copy if publishing fails.
 			_ = os.Rename(old, final)
 		}
 		return err
@@ -726,12 +739,12 @@ func (s *Store) Delete(chapters ...int) error {
 	return errors.Join(err, removeTrash(trash))
 }
 
-// 删一话几百页要几十毫秒，界面线程也会来拿锁记进度：锁里只把目录改名成回收名并移出清单，
-// 真正删文件在放锁后（removeTrash）。改名后清单立刻不再列它，不会出现列着却缺页的话；
-// 删文件失败照样报给调用方；留下的回收目录和删到一半退出留下的一样，下次 Open 时再清。
+// Rename and unlist chapter directories under the lock, then remove the files
+// after unlocking so page-progress writes do not wait on filesystem cleanup.
+// Report removal failures; Open can sweep the leftover trash.
 const (
 	trashMark = ".del"
-	// tmpMark 标出写入中的临时目录与临时文件：退出时留下的这些一定是残次品，Open 时清掉
+	// tmpMark identifies temporary files and directories that Open may sweep once abandoned.
 	tmpMark = ".tmp-"
 )
 
@@ -759,15 +772,13 @@ func removeTrash(dirs []string) error {
 	return first
 }
 
-// 保存位置是用户选的，可能带 [ ] 这类通配符，只按目录项名字匹配，不拿路径拼 Glob。
-// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、pending.json / manga.json / cover 的 .tmp-xxxx）：
-// 它们要么是上次写到一半退出，要么是 Commit/rename 失败后的残骸，正式副本不依赖它们。
-//
-// 只认本包自己写出的形态：<前缀><标记><数字尾巴>，尾巴只由数字组成。用户自己放进离线目录的
-// 文件、目录名里恰好带 .tmp- / .del 的也不能动，所以不按「名字含标记」泛匹配。
+// sweepTrash matches directory entry names, not globbed paths: the user's
+// chosen directory may contain characters such as brackets. Remove only
+// managed trash and abandoned temporary paths with the exact name patterns
+// and numeric suffixes below, not arbitrary files containing .tmp- or .del.
 func sweepTrash(dir string) {
-	// markedName 判断名字是不是 <前缀><id><标记><数字>：标记后面是回收 / 临时名的纳秒时间戳。
-	// 清单的临时文件没有 id，标记紧跟在 manga.json 后面，所以前缀写成空串时也认
+	// Match prefix, ID, marker, and a numeric suffix. For metadata files, the
+	// prefix is the entire filename, so no separate ID is required.
 	markedName := func(name, prefix, mark string) bool {
 		rest, ok := strings.CutPrefix(name, prefix)
 		if !ok {
@@ -776,7 +787,7 @@ func sweepTrash(dir string) {
 		id, tail, ok := strings.Cut(rest, mark)
 		return ok && ((id == "" && prefix != "") || isDigits(id)) && isDigits(tail)
 	}
-	// mDir 判断名字是不是本包的 m<id> 目录：只有它里面的 c<id> 残骸才归这里管
+	// Only managed m<id> directories may contain chapter leftovers.
 	mDir := func(name string) bool {
 		return len(name) > 1 && name[0] == 'm' && isDigits(name[1:])
 	}
@@ -785,14 +796,14 @@ func sweepTrash(dir string) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
-			// 根目录下只有待回传进度、阅读会话与归属的临时文件，不会和 m<id> 目录重名
+			// At the account root, only these metadata files can leave temporary files.
 			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), readingFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
 				found = append(found, path)
 			}
 			continue
 		}
 		switch {
-		// 回收名整片可删；临时目录本进程还在写的时候不能动，否则另一个 Store 的 Commit 会找不到源目录
+		// Trash can be removed; active stages must remain available to the Writer's Commit.
 		case markedName(e.Name(), "m", trashMark):
 			found = append(found, path)
 			continue
@@ -802,7 +813,7 @@ func sweepTrash(dir string) {
 			}
 			continue
 		case markedName(e.Name(), "c", trashMark), markedName(e.Name(), "c", tmpMark):
-			// c<id> 目录只可能长在 m<id> 里面，根目录下的同名目录不是本包的
+			// A managed c<id> directory belongs under m<id>, not at the account root.
 			continue
 		}
 		if !mDir(e.Name()) {
@@ -811,11 +822,11 @@ func sweepTrash(dir string) {
 		inner, _ := os.ReadDir(path)
 		for _, c := range inner {
 			cp := filepath.Join(path, c.Name())
-			// 正在写的临时目录登记的是它自己，下面这两个名字都可能是它
+			// Skip a registered staging path, even when its name matches a cleanup pattern.
 			if (markedName(c.Name(), "c", trashMark) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
 				found = append(found, cp)
 			}
-			// 清单与封面的临时文件：没登记成写入中的是上次写到一半退出的残骸
+			// Sweep manifest and cover temporary files only when no write owns them.
 			if !c.IsDir() && (markedName(c.Name(), mangaFile, tmpMark) || markedName(c.Name(), coverFile, tmpMark)) && !liveTmp(cp) {
 				found = append(found, cp)
 			}
@@ -856,13 +867,13 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 		if slices.ContainsFunc(m.Chapters, Chapter.Saved) || s.writing[m.ID] > 0 {
 			return false
 		}
-		// 还有没回传的进度时清单先留着：回传要靠它知道读到了哪
+		// Keep the manifest until all of its deferred progress has been reported.
 		for _, c := range m.Chapters {
 			if s.pending(c.ID) >= 0 {
 				return false
 			}
 		}
-		// 整个目录连同 manga.json 一起改名，清单里就没有它了
+		// Moving the title directory aside removes its manifest from the store.
 		if s.trash(s.mangaDir(m.ID), trash) != nil {
 			return false
 		}
@@ -877,7 +888,8 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 	return first
 }
 
-// Record 仅单向推进已读状态（已读不退回未读）；queue 为真时按章节合并写入待回传队列。
+// Record never changes a read chapter back to unread. With queue enabled,
+// it also merges progress into the per-chapter sync queue.
 func (s *Store) Record(p Progress, queue bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -902,7 +914,8 @@ func (s *Store) Record(p Progress, queue bool) error {
 		} else {
 			s.idx.Pending = append(s.idx.Pending, p)
 		}
-		// 先写待回传：只写上这一份时回传照样带着读到的页；只写上作品清单就会漏回传
+		// Persist the queue before the manifest. If only one write succeeds, keep
+		// the progress that still needs to reach the server.
 		if err := s.savePending(); err != nil {
 			return err
 		}
@@ -916,7 +929,8 @@ func (s *Store) Pending() []Progress {
 	return slices.Clone(s.idx.Pending)
 }
 
-// Settle 仅当队列中的记录仍等于 p 时移除，期间有新记录则保留待下次同步。
+// Settle removes the pending record only if it still equals p. A newer
+// record stays in the queue for the next sync.
 func (s *Store) Settle(p Progress) error {
 	s.mu.Lock()
 	i := s.pending(p.Chapter)
@@ -928,7 +942,7 @@ func (s *Store) Settle(p Progress) error {
 	var trash []string
 	err := s.savePending()
 	if err == nil {
-		err = s.delete(nil, &trash) // 顺手收掉只为等回传才留着的作品
+		err = s.delete(nil, &trash) // prune manifests retained only for deferred progress
 	}
 	s.mu.Unlock()
 	return errors.Join(err, removeTrash(trash))
@@ -998,16 +1012,17 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 	return len(ids), nil
 }
 
-// MoveRoot 将 offline 目录迁至 to，目标已有内容时拒绝覆盖。同卷直接改名；跨卷先复制到
-// to 下的暂存目录再改名，复制中途退出或崩溃只留下暂存目录，下次迁移时清掉，不会挡住重试。
-// 跨卷时旧目录不在这里删：返回的 cleanup 由调用方在配置改指新位置之后再跑，
-// 免得删到一半退出时配置还指着残缺的旧目录。
+// MoveRoot relocates the offline directory without replacing existing data.
+// It first tries a rename. The copy fallback stages the data under to and
+// publishes it only after copying; the next attempt can clean up an abandoned stage.
+// Run the returned cleanup only after saving the new location in configuration,
+// so an interrupted cleanup cannot leave the configuration pointing at a partial copy.
 func MoveRoot(from, to string) (cleanup func() error, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	// 目标里已有 offline 时只接管空目录：文件、链接是用户的，读不出的目录也不当成空的
+	// Only an empty target directory is safe to replace, not a file, link, or unreadable directory.
 	if fi, err := os.Lstat(dst); err == nil {
 		if !fi.IsDir() {
 			return nil, ErrMoveTargetBlocked
@@ -1028,7 +1043,7 @@ func MoveRoot(from, to string) (cleanup func() error, err error) {
 	if err := os.MkdirAll(to, 0o755); err != nil {
 		return nil, err
 	}
-	os.Remove(dst) // 空目录挡着改名
+	os.Remove(dst) // an empty destination directory would block the rename
 	if renameRoot(src, dst) == nil {
 		return nil, nil
 	}
@@ -1036,7 +1051,7 @@ func MoveRoot(from, to string) (cleanup func() error, err error) {
 	if err := clearStage(stage); err != nil {
 		return nil, err
 	}
-	// 先放上标记再复制：之后见到带标记的暂存目录才认作自己上次没搬完的，不带的是用户的
+	// Mark the stage before copying so a later retry can distinguish it from user data.
 	if err := os.Mkdir(stage, 0o755); err != nil {
 		return nil, err
 	}
@@ -1056,16 +1071,16 @@ func MoveRoot(from, to string) (cleanup func() error, err error) {
 	return func() error { return os.RemoveAll(src) }, nil
 }
 
-// renameRoot 是同卷整目录改名，测试里换成失败以走跨卷的复制。
+// renameRoot moves the directory on one volume; tests can fail it to exercise the copy fallback.
 var renameRoot = os.Rename
 
-// movingDir 是跨卷迁移时的暂存目录名；里面的 stageMark 说明它是 MoveRoot 建的。
+// movingDir is the copy stage. stageMark identifies a stage created by MoveRoot.
 const (
 	movingDir = ".offline-moving"
 	stageMark = ".sukimi-moving"
 )
 
-// clearStage 清掉上次没搬完的暂存目录；同名却不带标记的是用户的东西，拒绝而不删。
+// clearStage removes an abandoned marked stage, but refuses to delete an unmarked directory.
 func clearStage(stage string) error {
 	fi, err := os.Lstat(stage)
 	if errors.Is(err, os.ErrNotExist) {

@@ -9,8 +9,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 没报到服务端的阅读会话（reading.json），同待回传的进度一样按账号存、读不出来时不打开整个目录，
-// 不会被覆盖掉：服务端上可能还没有它们的副本。
+// Unreported reading sessions are stored per account, like pending progress.
+// If this file cannot be decoded, refuse to open the store rather than overwrite
+// data that the server may not yet have.
 
 const readingFile = "reading.json"
 
@@ -31,14 +32,14 @@ func (s *Store) saveReading() error {
 	return writeJSON(filepath.Join(s.dir, readingFile), s.reading)
 }
 
-// Reading 是还没报到服务端的阅读会话，按记下的先后。
+// Reading returns unreported sessions in the order they were first recorded.
 func (s *Store) Reading() []backend.ReadingSession {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.reading)
 }
 
-// KeepReading 记下一次阅读的最新累计；同一次（ID 相同）的替换掉旧的。
+// KeepReading saves the latest cumulative report, replacing a report with the same ID.
 func (s *Store) KeepReading(r backend.ReadingSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -50,7 +51,8 @@ func (s *Store) KeepReading(r backend.ReadingSession) error {
 	return s.saveReading()
 }
 
-// SettleReading 在 r 报上去（或服务端不收）后删掉它；期间同一次又记了新的累计就留着。
+// SettleReading removes a report after the server accepts or rejects it.
+// A newer cumulative report for the same session remains queued.
 func (s *Store) SettleReading(r backend.ReadingSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,7 +64,7 @@ func (s *Store) SettleReading(r backend.ReadingSession) error {
 	return s.saveReading()
 }
 
-// ClearReading 删掉全部没报的阅读会话：服务端不支持时用。
+// ClearReading drops all unreported sessions when the server does not support them.
 func (s *Store) ClearReading() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,7 +79,7 @@ func (s *Store) readingAt(id string) int {
 	return slices.IndexFunc(s.reading, func(r backend.ReadingSession) bool { return r.ID == id })
 }
 
-// SameReading 判断两份是不是同一次阅读的同一份累计。
+// SameReading reports whether two cumulative reports describe the same state of a session.
 func SameReading(a, b backend.ReadingSession) bool {
 	return a.ID == b.ID && a.Chapter == b.Chapter && a.Started.Equal(b.Started) && a.Active == b.Active &&
 		a.Ended.Equal(b.Ended) && a.Completed.Equal(b.Completed) && a.PageCount == b.PageCount && slices.Equal(a.Pages, b.Pages)

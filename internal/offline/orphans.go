@@ -9,17 +9,19 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Orphan 是同一地址换了后端（或重装成另一台）后再也打不开的离线目录。
+// Orphan describes offline data for a backend or instance replaced at the same address.
 type Orphan struct {
 	Owner    backend.Account
 	Chapters int
 	Bytes    int64
-	Pending  int // 回传不了的进度条数
+	Pending  int // progress entries that can no longer be sent to their owner
 }
 
-// Orphans 列出地址 addr 上不属于 current 这台服务端的离线目录：按 owner.json 认；
-// 没有 owner.json 的只认升级前 Suwayomi 按地址存的那个（目录名就是地址的摘要）。
-// 地址上现在还是那台 Suwayomi 时，它等着被认领，不算。没内容的不列。打不开的跳过，错误一并返回。
+// Orphans lists offline directories at addr that belong to an instance other
+// than current. It checks owner.json, or the legacy Suwayomi directory named
+// for the address digest. A legacy directory still eligible for claim is not
+// an orphan. Entries with neither saved chapters nor pending progress are
+// omitted. Errors opening individual directories are returned alongside results.
 func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 	if root == "" || current.Key() == "" {
 		return nil, nil
@@ -53,7 +55,7 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 		}
 		st, err := Open(root, rec.Account, addr)
 		if err != nil {
-			bad = errors.Join(bad, err) // 一个打不开不挡着列别的
+			bad = errors.Join(bad, err) // one unreadable directory should not block the rest
 			continue
 		}
 		o := Orphan{Owner: rec.Account, Chapters: st.Count(), Bytes: st.Usage(), Pending: len(st.Pending())}
@@ -64,9 +66,10 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 	return out, bad
 }
 
-// Discard 删掉 owner 的整个离线目录。只删本包写出的东西，用户放进去的文件留着（所在目录也就留着）。
-// 先删页图、再删清单，owner.json 最后删：中途失败时剩下的照样认得出、列得出，可以再删一次。
-// 调用方须保证此刻没有别的 Store 开着它。
+// Discard removes the owner's tracked chapter directories and offline metadata.
+// It leaves unrelated files outside those chapter directories in place. Remove
+// owner.json last so an interrupted cleanup can still be identified and retried.
+// The caller must ensure no other Store has the directory open.
 func Discard(root string, owner backend.Account, addr string) error {
 	s, err := Open(root, owner, addr)
 	if err != nil {
@@ -87,7 +90,7 @@ func Discard(root string, owner backend.Account, addr string) error {
 	for _, m := range s.idx.Mangas {
 		dir := s.mangaDir(m.ID)
 		bad = errors.Join(bad, removeFile(filepath.Join(dir, coverFile)), removeFile(filepath.Join(dir, mangaFile)))
-		os.Remove(dir) // 里面还有用户的文件时删不掉，留着
+		os.Remove(dir) // leave the directory if it still contains the user's files
 	}
 	if err := errors.Join(bad, removeFile(filepath.Join(s.dir, pendingFile)), removeFile(filepath.Join(s.dir, readingFile))); err != nil {
 		return err

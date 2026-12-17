@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// 领域类型里的时间一律是 Unix 秒，0 表示没有；ID 是服务端给的整数（Shiki 是 int64，amd64 上的 int 装得下）。
-// 封面、页图这类文件只给不透明的服务端路径，经 Conn.Fetch 取。
+// Integer timestamps in these types are Unix seconds; zero means absent.
+// IDs are server-assigned. Fetch cover and page paths through Conn.Fetch.
 
 // Kind 区分后端种类。本机快照、缓存按它分开，同一地址换了后端也不会读到另一种的数据。
 type Kind string
@@ -40,8 +40,9 @@ type Category struct {
 	Meta    map[string]string `json:"meta,omitempty"`
 }
 
-// Manga 是书库条目，也是按 ID 查到的作品摘要（不在书库的 InLibrary 为假、没有分类与加入时间）。
-// Categories 只保证 ID 与 Meta。
+// Manga describes a single source entry. Entries outside the library have
+// InLibrary false and no categories or added time. Only category ID and
+// Meta are guaranteed here. See WorkLibraryEntry for grouped cards.
 type Manga struct {
 	ID     int         `json:"id"`
 	Title  string      `json:"title"`
@@ -49,7 +50,7 @@ type Manga struct {
 	Artist string      `json:"artist,omitempty"`
 	Genre  []string    `json:"genre,omitempty"`
 	Status MangaStatus `json:"status,omitempty"`
-	// SourceID 按十进制字符串传：Suwayomi 的源 ID 超出 2^53。
+	// SourceID is a decimal string because Suwayomi IDs can exceed 2^53.
 	SourceID   string `json:"sourceId,omitempty"`
 	SourceName string `json:"sourceName,omitempty"`
 	Cover      string `json:"cover,omitempty"`
@@ -61,7 +62,8 @@ type Manga struct {
 	Chapters     int        `json:"chapters,omitempty"`
 	Unread       int        `json:"unread,omitempty"`
 	Downloaded   int        `json:"downloaded,omitempty"`
-	// LastRead 是最近读的一话（按阅读时间），没有阅读时间的已读不算；EverRead 连只有已读标记的也算。
+	// LastRead requires a reading timestamp; EverRead also counts chapters
+	// that were marked read without one.
 	LastRead *ReadChapter `json:"lastRead,omitempty"`
 	EverRead bool         `json:"everRead,omitempty"`
 	// LatestFetchedAt 是最新一话首次抓到的时间，LatestUploadedAt 是源给的最新发布时间。
@@ -97,7 +99,8 @@ type MangaDetail struct {
 	// LastReadChapter 是最近读的一话的 ID，0 为没有。
 	LastReadChapter int       `json:"lastReadChapter,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
-	// PageBookmarksUnknown：有人记过页书签却查不到当前账号，各话的 PageBookmarks 不可信，不能按它改写。
+	// PageBookmarksUnknown means bookmarks exist but the account lookup failed.
+	// Do not write back the lists in this response; they are not trustworthy.
 	PageBookmarksUnknown bool `json:"pageBookmarksUnknown,omitempty"`
 }
 
@@ -105,19 +108,23 @@ type Chapter struct {
 	ID    int    `json:"id"`
 	Order int    `json:"order"`
 	Name  string `json:"name"`
-	// Number 是服务端认出的话号，-1 为不知道（Suwayomi 的详情不取）。Shiki 会给没号的话插一个相邻两话之间的值，
-	// 所以只能当位置提示，不能当这一话的身份。
+	// Number is a position hint, not a chapter identity. -1 means unknown;
+	// Suwayomi details do not fetch it, and Shiki can interpolate it between
+	// adjacent chapters when the source does not supply a chapter number.
 	Number float64 `json:"number,omitempty"`
 	// FetchedAt 是首次抓到这一话的时间，只有更新列表里有。
 	FetchedAt  int64  `json:"fetchedAt,omitempty"`
 	Scanlator  string `json:"scanlator,omitempty"`
 	UploadedAt int64  `json:"uploadedAt,omitempty"`
 	Pages      int    `json:"pages,omitempty"` // 服务端还没数过时为 0
-	// HiddenAt 是当前账号把这一话移出历史的时刻：阅读时间不晚于它的记录不显示，0 为没移过。
+	// HiddenAt is the account's history cutoff for this chapter. A reading
+	// timestamp at or before it is hidden. Zero means no cutoff.
 	HiddenAt int64 `json:"hiddenAt,omitempty"`
-	// PageBookmarks 是当前账号在这一话上的页书签（从第 0 页起，升序），只有详情里有。
+	// PageBookmarks are this account's zero-based page indices in ascending
+	// order. Only a details response supplies them.
 	PageBookmarks []int `json:"pageBookmarks,omitempty"`
-	// Missing 是图源上已经没有这一话（只有 Shiki 区分），只有详情里有。
+	// Missing indicates a chapter no longer listed by its source. Only Shiki
+	// details distinguish such chapters.
 	Missing bool `json:"missing,omitempty"`
 	ChapterState
 }
@@ -138,8 +145,10 @@ type ChapterOf struct {
 	ChapterState
 }
 
-// Progress 是一次阅读进度。At 是读的时间：服务端据此记历史与统计（Shiki 不带就不记）。
-// Read 为假时不改已读：没读完不会把读过的话改回未读。
+// Progress records one chapter's reading position. Read=false leaves the
+// chapter's read flag unchanged; use MarkChapters to mark it unread. At is
+// the reading time. Shiki needs a nonzero value to record the read in
+// history and stats; Suwayomi timestamps the write itself.
 type Progress struct {
 	Chapter, Page int
 	Read          bool
@@ -157,7 +166,9 @@ type MangaCategories struct {
 	Categories []Category
 }
 
-// Books 是书库、详情与阅读。写操作返回界面要更新的写后状态：服务端不回显时由实现另查。
+// Books handles per-source library entries, details, and reading state.
+// When a write returns updated state, the adapter may have to fetch it
+// separately. A readback failure does not imply the mutation rolled back.
 type Books interface {
 	Library(ctx context.Context) (Library, error)
 	// MangaDetail 取详情；fromSource 为真时先让服务端从源刷新作品与章节。
@@ -165,29 +176,35 @@ type Books interface {
 	// ChapterPages 返回各页的服务端路径（从第 0 页起）。
 	ChapterPages(ctx context.Context, chapter int) ([]string, error)
 	SaveProgress(ctx context.Context, p Progress) (Unread, error)
-	// MarkChapters 标已读或未读，不记阅读时间；标未读同时把读到的页清零。
+	// MarkChapters changes read flags without setting a reading timestamp.
+	// Marking unread also resets the page to zero.
 	MarkChapters(ctx context.Context, ids []int, read bool) ([]Unread, error)
 	// ChaptersOf 读几部作品全部章节的状态。
 	ChaptersOf(ctx context.Context, manga []int) ([]ChapterOf, error)
 	AddToLibrary(ctx context.Context, id int) (Manga, error)
 	RemoveFromLibrary(ctx context.Context, ids []int) error
-	// ChangeCategories 把几部作品加进 add、移出 remove 里的分类，全有或全无。
+	// ChangeCategories applies the category additions and removals in one
+	// batch to the selected source entries, not to work groups.
 	ChangeCategories(ctx context.Context, manga, add, remove []int) ([]MangaCategories, error)
-	// SetBookmarks 给几话加上或去掉章节书签，服务端没确认全部时报 ErrBookmarkUnconfirmed。
+	// SetBookmarks adds or removes chapter bookmarks. An incomplete
+	// acknowledgment yields ErrBookmarkUnconfirmed.
 	SetBookmarks(ctx context.Context, ids []int, bookmarked bool) error
-	// SetPageBookmarks 整份覆盖当前账号在一话上的页书签，服务端没确认时报 ErrBookmarkUnconfirmed。
+	// SetPageBookmarks replaces the current account's entire page bookmark
+	// list for a chapter. An unconfirmed write yields ErrBookmarkUnconfirmed.
 	SetPageBookmarks(ctx context.Context, chapter int, pages []int) error
 }
 
 var (
-	// ErrAccountUnknown：服务端答了却没有当前账号，按账号存的东西（页书签、历史移除）不能写。
-	// 账号查询本身失败（断网、超时）时报原来的错。
+	// ErrAccountUnknown means the response did not identify the current
+	// account. Do not write account-scoped data in that case. Transport or
+	// timeout errors during lookup remain distinct.
 	ErrAccountUnknown      = errors.New("还没取得当前账号")
 	ErrBookmarkUnconfirmed = errors.New("服务端没有确认书签已保存")
 )
 
-// PageBookmarksKey 是页书签的章节元数据键。Suwayomi 的章节元数据各账号共用，它的实现在键尾拼上账号号；
-// Shiki 的元数据本来就按用户分，原样用这个键。
+// PageBookmarksKey is the base chapter metadata key. Suwayomi chapter
+// metadata is shared, so its adapter appends the account ID. Shiki already
+// scopes metadata by account and uses this key unchanged.
 const PageBookmarksKey = "sukimi.pageBookmarks"
 
 // ParsePageBookmarks 读页书签的值：逗号分隔的页号（从 0 起），同网页版容忍空格、重复与混进来的非数字。

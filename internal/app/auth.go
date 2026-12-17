@@ -31,7 +31,8 @@ func (a *app) connect() {
 		a.authProblem = locales.Messages.AuthAddressRequired
 		return
 	}
-	// 在离线书架上重连：书架原样留着，连上了（进主界面或登录页）才换掉；连不上还是它
+	// Keep the shelf during reconnect. Replace it only when entering the
+	// main screen or an authentication screen.
 	var shelf *offlineState
 	if a.screen == screenOffline {
 		shelf = a.off
@@ -41,7 +42,8 @@ func (a *app) connect() {
 	a.server, a.busy = addr, true
 	ctx, keys := a.sessionCtx, a.keys
 	switched := a.cfg.Server != addr
-	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
+	// Offline fallback is only for the last account at this server address,
+	// and is disabled after sign-out.
 	root, away, last := a.activeOfflineRoot(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	dial := a.dial
@@ -82,8 +84,9 @@ func (a *app) connect() {
 				}
 			}
 		}
-		// 令牌按地址与实例分槽：换了一台不删旧的（切回来不用重新登录），也不会把 A 的令牌发给 B。
-		// 同一地址换了后端或重装了服务端，也是另一台
+		// Scope saved tokens by address and server instance. A different backend
+		// kind or instance ID (for example, a new Shiki ID) uses a different slot,
+		// even at the same address. Leave the old slot intact for a later return.
 		other := switched || info.Instance != last.Instance
 		store := keys.For(addr, info.Instance)
 		var s backend.Conn
@@ -99,11 +102,12 @@ func (a *app) connect() {
 			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, root, cur)
 		}
 		return func() {
-			// 本机副本与账号等会话恢复或登录后再换上（useAccount），登录页上不开
+			// Do not attach account data on the sign-in screen. useAccount runs
+			// after session restore or successful sign-in.
 			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
 			if other {
-				// 删本机快照会清小组件的记录（界面线程的状态），所以在这里做而不在后台；
-				// 新会话的快照与小组件都在这之后才写，不会被一起删掉
+				// Clearing snapshots also resets widget state on the UI thread.
+				// Do it before the new session writes its snapshots and widgets.
 				a.dropSnaps()
 				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
 				if addr == connect.LocalAddr && a.cfg.Server != connect.LocalAddr {
@@ -132,8 +136,9 @@ func (a *app) connect() {
 	})
 }
 
-// openAccount 在会话恢复或登录后查出账号、打开它的离线副本，在后台跑。cur 是手里的副本，同一个账号的接着用。
-// 查不到账号的这次连接不开按账号存的本机数据。返回的 error 只说离线副本打不开，账号照样换上。
+// openAccount resolves the signed-in account in the background and reuses
+// cur only if that account owns it. An unresolved account cannot open
+// account-scoped local data. A store error does not prevent switching accounts.
 func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, addr, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
@@ -149,7 +154,8 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, a
 	case root == "":
 		return acct, nil, nil
 	case offline.WouldClaim(cur, acct):
-		// 书架开着升级前的目录，这时认领会从它脚下改名；这次不开，下次连上时再认领
+		// Claiming the legacy directory would rename it under the open shelf.
+		// Defer the claim until a later connection.
 		log.Printf("本机副本正被书架占用，这次不认领")
 		return acct, nil, nil
 	}
@@ -175,8 +181,9 @@ func (a *app) noteOfflineOpen(err error) {
 	}
 }
 
-// useAccount 换上这次会话的账号和它的离线副本，并记下账号供连不上时找离线副本。
-// root 是打开 st 时用的位置：认证途中离线目录迁移过（或迁完了）的话它已过时，按现在的位置重开。
+// useAccount installs the session account and its offline store, and records
+// the account for offline fallback. If the storage root changed during auth,
+// drop the old store handle without deleting files. Reopen once migration permits it.
 func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, openErr error) {
 	a.account = acct
 	switch {
@@ -265,7 +272,8 @@ func (a *app) login() {
 	})
 }
 
-// setup 在还没有账号的 Shiki 上建第一个管理员并登录。令牌与密码发出即清，失败了要重填。
+// setup creates the first Shiki administrator and signs in. It clears the
+// setup token and password fields on submission, so a retry needs fresh input.
 func (a *app) setup() {
 	accounts, ok := a.conn.(backend.Accounts)
 	token, user, pw, again := strings.TrimSpace(a.setupToken), strings.TrimSpace(a.username), a.password, a.password2
@@ -286,7 +294,8 @@ func (a *app) setup() {
 	}
 	a.signIn(func(ctx context.Context, _ backend.Conn) error {
 		err := accounts.Setup(ctx, token, user, pw)
-		// 账号已建好，表单再交一次只会被拒：照常进去，只说令牌没存上
+		// The account exists even if saving the token failed. Enter the app
+		// and show a warning instead of asking the user to resubmit setup.
 		var save *backend.TokenSaveError
 		if errors.As(err, &save) {
 			return signedIn{save.Err}
@@ -300,7 +309,8 @@ func (a *app) setup() {
 	})
 }
 
-// signedIn 是已登录上、只是有件事没成的结果：照常进主界面，再用提示条说 err。
+// signedIn carries a warning from an otherwise successful sign-in. The
+// caller enters the main screen and displays err in a toast.
 type signedIn struct{ err error }
 
 func (e signedIn) Error() string { return e.err.Error() }
@@ -360,11 +370,12 @@ func (a *app) signOut() {
 	a.dropSnaps()
 	a.screen = screenLogin
 	if err != nil {
-		// 会话已作废，只是本机令牌还在：说清下次启动可能又登录上，让用户知道要处理
+		// The saved token may still be used on the next launch. Warn the user
+		// rather than implying that the local token was removed.
 		log.Printf("退出登录时删不掉本机令牌：%v", err)
 		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
 	}
-	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
+	// Disable offline fallback after sign-out until enterMain unlocks it.
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
 }
@@ -372,7 +383,7 @@ func (a *app) signOut() {
 func (a *app) changeServer() {
 	a.resetSession()
 	a.clearWidgets()
-	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
+	// Discard unsubmitted credentials so the next server does not inherit them.
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
 	a.setupToken, a.password2 = "", ""
 	a.screen = screenConnect

@@ -2,7 +2,9 @@ package backend
 
 import "context"
 
-// Inclusion 是一个分类参不参与书库更新：InclusionUnset 跟随默认（有分类设了 Include 时只更新这些分类里的作品）。
+// Inclusion controls whether a category participates in library updates.
+// InclusionUnset follows the server default: if any categories are explicitly
+// included, only entries in those categories are updated.
 type Inclusion string
 
 const (
@@ -19,16 +21,18 @@ type CategoryDetail struct {
 	Count           int
 }
 
-// Categories 是当前用户的分类管理。写操作没得到服务端确认时返回 ErrIncomplete。
+// Categories manages the current account's categories. Unconfirmed writes
+// return ErrIncomplete.
 type Categories interface {
 	// Categories 按 Order 排好，含默认分类。
 	Categories(ctx context.Context) ([]CategoryDetail, error)
-	// CreateCategory 返回新分类的 ID；excluded 为真时新分类既不参与书库更新也不自动下载（如搁置分类）。
+	// CreateCategory returns the new ID. Set excluded for categories such
+	// as Shelved that should skip library updates and automatic downloads.
 	CreateCategory(ctx context.Context, name string, excluded bool) (int, error)
 	RenameCategory(ctx context.Context, id int, name string) error
 	SetCategoryUpdate(ctx context.Context, id int, include Inclusion) error
 	DeleteCategory(ctx context.Context, id int) error
-	// MoveCategory 把分类挪到 order 处（取目标位置上那个分类的 Order）。
+	// MoveCategory uses the destination category's Order, not a row index.
 	MoveCategory(ctx context.Context, id, order int) error
 	SetCategoryMeta(ctx context.Context, id int, key, value string) error
 }

@@ -13,7 +13,8 @@ import (
 // 翻页防抖延迟（对齐网页版），测试中会调短。
 var progressDelay = 600 * time.Millisecond
 
-// 会话级进度同步器；resetSession 时丢弃以作废未完成写入。
+// progress captures the connection and context for this session. After a
+// reset, old completions cannot update progress in the new session.
 func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
@@ -55,7 +56,7 @@ func (a *app) progress() *progress.Syncer {
 						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, false)
 					}
 				case st != nil && st.Has(w.Chapter):
-					// 本机副本写服务端失败时先记离线进度，待连上后回传
+					// Queue progress for this offline copy to replay after reconnecting.
 					a.keepProgress(st, w)
 				default:
 					a.progressFailed(w, err)
@@ -75,8 +76,10 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
-// progressFailed 是 w 没写成（服务端没写成，本机也没存下）。这一话之后又记了进度、还没发出时，w 已经过时：已读并过去，
-// 成败等那一次再说。否则阅读器开着时在顶栏说，也记下来留给完成界面（unsavedProgress）；关着时在底部提示。
+// progressFailed handles a write that neither the server nor a local copy
+// saved. If a newer write is still unsent, fold the read flag into it and
+// wait for that result. Otherwise retain the failure in the open reader, or
+// report it in a toast when the reader is closed.
 func (a *app) progressFailed(w progress.Write, err error) {
 	if a.progress().Absorb(w) {
 		return
@@ -97,7 +100,8 @@ func (a *app) progressSaved(chapter int) {
 	}
 }
 
-// setProgress 把这一话最新的进度 w 交给 Syncer：之前没写成的就此过时，不再留着重试，它的已读并进 w（只增不减）。
+// setProgress supersedes an older failed write for the same chapter, but
+// preserves its read flag in the new write.
 func (a *app) setProgress(w progress.Write) {
 	if old, ok := a.reader.unsaved.take(w.Chapter); ok {
 		w.Read = w.Read || old.Read
@@ -105,9 +109,10 @@ func (a *app) setProgress(w progress.Write) {
 	a.progress().Set(w)
 }
 
-// unsavedProgress 是这次阅读里没写成的进度，每话至多一条，是那一话最新的进度：这一话又记了进度（setProgress）、
-// 写成了就去掉，没写成的那次之后已记了新的也不留（progressFailed），所以 Syncer 里没有这一话的写入。顶栏上的报错
-// 一翻页就清掉，完成界面又盖住了顶栏：完成界面据此说进度没保存、给重试，没写成的那一话也不算读过。
+// unsavedProgress keeps at most one failed, still-current write per chapter.
+// A newer pending write or successful save removes the failure. The completion
+// screen uses this state to offer retry and avoid counting an unsaved finish
+// as read, even if a page turn already cleared the top-bar notice.
 type unsavedProgress struct {
 	writes []progress.Write
 	err    error // 最近一次没写成的原因
@@ -132,7 +137,8 @@ func (u *unsavedProgress) has(chapter int) bool {
 	return slices.ContainsFunc(u.writes, func(w progress.Write) bool { return w.Chapter == chapter })
 }
 
-// retryProgress 把没写成的进度原样再写一次（都是各话最新的，Syncer 里没有更新的）；又没写成的照旧记回来。
+// retryProgress resends the latest failed writes as-is. If they fail again,
+// progressFailed puts them back unless a newer write supersedes them.
 func (a *app) retryProgress() {
 	r, sync := a.reader, a.progress()
 	ws := r.unsaved.writes
@@ -233,7 +239,8 @@ func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 	a.homeStale()
 }
 
-// 标记首页陈旧并递增 gen 作废在途请求，防止旧快照覆盖新记录。
+// homeStale invalidates in-flight Home requests so stale snapshots cannot
+// overwrite newer progress.
 func (a *app) homeStale() {
 	if p := a.homePage; p != nil {
 		p.stale = true
@@ -251,8 +258,10 @@ func (a *app) readerDetail() *detail {
 	return a.reader.d
 }
 
-// trackProgress 在位置或排版变了时记进度；input 为假时是图载完这类不是人动的变化，阅读会话不当它是操作。
-// 完成界面盖着页面时不记：底下的长条随窗口重排、图载完挪了可见的页，都不是人在页上读（进去前已记到末页，finish）。
+// trackProgress handles both reader input and layout changes. A layout change
+// can expose a new page without counting as input or resetting the idle cutoff.
+// Do not record page positions underneath the completion screen: the final
+// page was recorded before it opened.
 func (a *app) trackProgress(input bool) {
 	a.readingSeen(input)
 	r := a.reader
@@ -269,7 +278,9 @@ func (a *app) trackProgress(input bool) {
 		r.cur, r.openedPage, r.turned = s, p.num, false
 		r.tracked = spot{num: -1}
 	}
-	// 位置未变时跳过：衔接下一话等事件也会触发此处，此时前序写入可能尚在途，避免以旧章态重复写入
+	// A chapter being appended can call this without changing the position.
+	// Do not enqueue it again against chapter state that an in-flight write
+	// has not updated yet.
 	at := spot{p.num, r.atEnd()}
 	if at == r.tracked {
 		return
@@ -306,7 +317,8 @@ type spot struct {
 	end bool
 }
 
-// 重看已读章节或回退到上一话时，未翻页前不写进度，防止覆盖原页码或误标已读。
+// justLooking keeps a peek at an already-read or previous chapter from
+// replacing its saved page or marking it read before the reader turns a page.
 func (r *reader) justLooking(c chapter) bool {
 	return !r.turned && (c.read || r.back)
 }

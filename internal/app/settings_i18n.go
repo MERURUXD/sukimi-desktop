@@ -70,6 +70,7 @@ func settingsKoreaderStrategies(m locales.Messages) [][2]string {
 	}
 }
 
+// settingsGroup identifies a settings section independently of its display label.
 type settingsGroup string
 
 const (
@@ -174,6 +175,8 @@ const (
 	settingsErrOfflineSaveActive
 )
 
+// settingError retains the message key and arguments for display in the
+// current locale. Error returns the fallback for callers without a locale.
 type settingError struct {
 	key      settingsErrorKey
 	args     []string

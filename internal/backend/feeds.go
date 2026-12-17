@@ -49,10 +49,14 @@ type UpdateJob struct {
 
 // Feeds 是历史、更新与首页要的列表和书库更新检查。
 type Feeds interface {
-	// CurrentUser 是当前账号的 ID；没有登录的服务端上可能查不到。
+	// CurrentUser returns the current account ID. Do not assume account 0
+	// when lookup fails; an unauthenticated server may not identify a user.
 	CurrentUser(ctx context.Context) (int, error)
-	// HideHistory 把几话的阅读记录移出历史：阅读时间不晚于 at 的不再显示（见 Chapter.HiddenAt）。
-	// 服务端没有当前账号时报 ErrAccountUnknown，什么也不写。
+	// HideHistory removes records for the given chapters from this account's
+	// history. Suwayomi stores at as a cutoff; Shiki clears the reading
+	// timestamps and ignores at. Neither marks the chapters unread.
+	// If Suwayomi's account response lacks an ID, it returns
+	// ErrAccountUnknown without writing.
 	HideHistory(ctx context.Context, chapters []int, at int64) error
 	History(ctx context.Context, q ReadsQuery) (Page[Read], error)
 	// RecentReads 是首页用的最近阅读：最近 RecentReadsLimit 话，作品带未读数与最先没读的一话。
@@ -64,7 +68,9 @@ type Feeds interface {
 	UpdateLibrary(ctx context.Context) (UpdateJob, error)
 	// LastUpdate 是上次检查书库更新的时间，0 为不知道。
 	LastUpdate(ctx context.Context) (int64, error)
-	// Watch 一直推送直到 ctx 结束，断线自动重连。回调在后台 goroutine 里，不能阻塞。
+	// Watch subscribes until ctx is canceled and reconnects on transport
+	// loss. Implementations may stop after losing authentication.
+	// Callbacks run in the background and must not block.
 	Watch(ctx context.Context, w Watcher)
 }
 
@@ -74,8 +80,9 @@ type Watcher struct {
 	Live func(up bool)
 	// Job 是书库更新检查的进度。
 	Job func(UpdateJob)
-	// Changed 说某类数据变了，要重读。改的可能是别的设备，也可能是这台自己；
-	// 断线重连后报全部（期间的可能漏了）。服务端不报变更的（Suwayomi）不调。
+	// Changed invalidates data after local or remote changes. A reconnect
+	// invalidates everything because events may have been missed. Backends
+	// without change events, such as Suwayomi, do not call it.
 	Changed func(Change)
 }
 

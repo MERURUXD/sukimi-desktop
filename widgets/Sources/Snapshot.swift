@@ -2,14 +2,15 @@ import AppKit
 import Foundation
 import SwiftUI
 
-// 主程序写在数据目录 widgets/ 下的快照（internal/widgetsnap）。扩展在沙盒里，经只读例外读真实主目录下的路径，
-// 不联网；文件不在、读不了或版本不认识都按未登录显示。
+// The sandboxed extension can read the Go app's snapshots under widgets/
+// through its read-only entitlement. It does not use the network. A missing,
+// unreadable, or unsupported snapshot is shown as signed out.
 enum Snapshots {
     static let version = 1
 
-    // 截图工具（widgets/Preview）改指到样例数据；主程序与扩展都不动它。
+    // Only the screenshot tool (widgets/Preview) redirects this to sample data.
     static var dir: URL = {
-        // 沙盒里 NSHomeDirectory 是容器目录，要真实主目录
+        // NSHomeDirectory returns the sandbox container; use the real home directory.
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/Sukimi/widgets", isDirectory: true)
     }()
@@ -40,7 +41,8 @@ struct Snapshot<T: Decodable>: Decodable {
     var offline: Bool { status == "offline" }
 }
 
-// 小组件跟主程序的界面语言，不跟系统：按快照里的 lang 取对应的 .lproj。
+// Use the app language from the snapshot to choose the .lproj. Only fall back
+// to the system language when there is no app language.
 struct Strings {
     let bundle: Bundle
     let locale: Locale

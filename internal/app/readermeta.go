@@ -10,22 +10,23 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 按作品记住的阅读方式：模式、方向、缩放存在作品元数据里，键名和取值与网页版
-// features/reader/remote.ts 逐字一致，两边改的互相认得。其余阅读偏好仍是本机全局设置。
+// Store mode, direction, and scaling mode (fit) in manga metadata. Keys and
+// values must match features/reader/remote.ts in the web client so both apps
+// can read each other's changes. Other reader preferences remain global.
 
 const readerMetaPrefix = "sukimi.reader."
 
-// 网页版的取值；别的客户端或旧版本写的认不出来的值一律不用
+// Ignore values from other clients or older versions that are not recognized.
 var readerMetaValid = map[string][]string{
 	"mode": {"single", "double", "vertical", "webtoon"},
 	"dir":  {"ltr", "rtl"},
 	"fit":  {"screen", "width", "height", "original"},
 }
 
-// 按这个顺序套用：模式要用到方向
+// Apply direction before mode, which depends on it.
 var readerMetaFields = []string{"dir", "mode", "fit"}
 
-// readerMetaKey 是元数据键；perDevice 时写带设备类型的键，桌面端一律算「电脑」
+// readerMetaKey includes the desktop device type when per-device storage is enabled.
 func readerMetaKey(field string, perDevice bool) string {
 	if perDevice {
 		return readerMetaPrefix + "desktop." + field
@@ -102,18 +103,21 @@ func (l layout) withMeta(meta map[string]string, perDevice bool) layout {
 
 func (c *config) rememberLayout() bool { return c.ReaderRemember != "off" }
 
-// 写入：每部作品同时只有一个请求在途，后改的值排在它后面，送达顺序就是修改顺序；
-// 排着时又改同一个键只留最新的。状态都在界面线程上，换账号时整个丢掉。
+// metaWriter serializes writes per manga. Queued changes keep only the latest
+// value for each key. State lives on the UI thread and is discarded on session
+// reset.
 type metaWriter struct {
 	queued map[int]map[string]string
 	flying map[int]map[string]string
-	// 每次改动的序号和值：打开途中才写完的改动，查回来的旧值也盖不掉它
+	// Keep the sequence and value of edits so an older metadata fetch
+	// cannot overwrite changes made while the reader was opening.
 	seq     int
 	changed map[int]map[string]metaChange
-	// 正在清除所有作品的阅读设置：这期间改的排着，清完再发，免得先写上又被清掉
+	// Queue edits during a bulk clear so it cannot delete them after saving.
 	clearing bool
-	// 清除成功的次数和那次开始时的改动序号：序号之前的改动连同服务端存着的都已删掉，
-	// 跨过一次清除查回来的元数据作废，只认之后的改动
+	// Count successful bulk clears and keep the edit sequence at the start of
+	// the latest one. Discard metadata fetched across a clear and keep only
+	// edits after that sequence.
 	clears, clearedAt int
 }
 
@@ -133,7 +137,8 @@ func (w *metaWriter) since(id, seq int) map[string]string {
 	return out
 }
 
-// pending 是还没确认写上的键，打开阅读器时盖在服务端查回来的值上
+// pending returns the edits that override server metadata while writes
+// are unconfirmed. Queued values take precedence over in-flight values.
 func (w *metaWriter) pending(id int) map[string]string {
 	out := maps.Clone(w.flying[id])
 	if out == nil {
@@ -208,7 +213,7 @@ func (a *app) sendLayout(id int) {
 		}
 		return func() {
 			if gen != a.gen {
-				return // 换了账号，旧账号的写入结果不再管
+				return // Ignore writes completed for a previous session.
 			}
 			delete(w.flying, id)
 			a.layoutIndex = nil // 设置页的统计可能在写上之前数的，写完再数一次
@@ -226,7 +231,8 @@ func (a *app) sendLayout(id int) {
 	})
 }
 
-// readerLayout 是打开一部作品时用的阅读方式：全局默认，按作品记住时再盖上元数据和还没写上的改动。
+// readerLayout starts with global defaults. When remembering this manga,
+// overlay its metadata and pending changes.
 func (a *app) readerLayout(d *detail) layout {
 	l := a.cfg.layout()
 	if !a.cfg.rememberLayout() || a.conn == nil {
@@ -240,8 +246,9 @@ func (a *app) readerLayout(d *detail) layout {
 	return l.withMeta(meta, a.cfg.ReaderPerDevice)
 }
 
-// metaLoader 在后台取这部作品的元数据；不记或没连服务端时返回 nil。取不到时不挡着打开，
-// 沿用这次会话里记着的值。
+// metaLoader supplies a background fetch for manga metadata, or a no-op
+// when remembering layouts is disabled or no server is connected. A fetch
+// failure does not block opening the reader; use the session's cached values.
 func (a *app) metaLoader(d *detail) func(context.Context) (map[string]string, error) {
 	if !a.cfg.rememberLayout() || a.conn == nil {
 		return func(context.Context) (map[string]string, error) { return nil, nil }

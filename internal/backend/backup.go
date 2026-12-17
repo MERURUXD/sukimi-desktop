@@ -6,23 +6,30 @@ import (
 	"io"
 )
 
-// Backups 是备份与恢复：备份是与 Tachiyomi / Mihon 通用的 .tachibk，恢复要先校验、再由用户确认。
-// Conn 不一定实现，界面用类型断言取。ValidatedBackup、RestoreConfirmation、RestoreJob 都由实现生成，
-// 实现只认自己发出的值，别处造的一律拒绝。
+// Backups is the optional export and restore capability for Tachiyomi/Mihon
+// .tachibk files. Validate the file before asking the user to approve a
+// restore. Validation, confirmation, and job handles are opaque and scoped
+// to the issuing session. Do not fabricate them or reuse them after sign-in
+// changes.
 type Backups interface {
-	// CreateBackup 让服务端生成一份备份并写进 dst，left 是没能写进备份的漫画数。
+	// CreateBackup writes the exported file to dst. left counts manga
+	// entries omitted from the file.
 	CreateBackup(ctx context.Context, dst io.Writer) (left int, err error)
-	// ValidateBackup 出错时返回 nil。
+	// ValidateBackup returns no handle on failure.
 	ValidateBackup(ctx context.Context, file io.ReadSeeker, name string) (ValidatedBackup, error)
-	// ConfirmRestore 在用户明确确认后调用，得到只能用一次的确认。
+	// ConfirmRestore requires the user's explicit approval. The returned
+	// confirmation is for one attempt using this validation result.
 	ConfirmRestore(v ValidatedBackup, options RestoreOptions) RestoreConfirmation
-	// RestoreBackup 核对 file 仍是校验过的那份，出错时返回 nil。
+	// RestoreBackup verifies that the file matches the validated contents.
+	// It returns no job handle on failure.
 	RestoreBackup(ctx context.Context, v ValidatedBackup, file io.ReadSeeker, c RestoreConfirmation) (RestoreJob, error)
 	RestoreStatus(ctx context.Context, job RestoreJob) (RestoreStatus, error)
 }
 
-// BackupSettings 是 Suwayomi 备份里带的服务端设置：自动备份设置只有管理员能改，
-// 恢复时能选带不带服务端设置与个人设置（RestoreOptions）。没实现它的后端，恢复没有这些选项。
+// BackupSettings is Suwayomi's optional backup-settings capability.
+// Only administrators can change automatic backup settings. Do not offer
+// server or personal settings restoration without this capability; legacy
+// Suwayomi also lacks the personal settings option.
 type BackupSettings interface {
 	ReadBackupSettingsAccess(ctx context.Context) (BackupSettingsAccess, error)
 	ReadAutoBackupSettings(ctx context.Context, access BackupSettingsAccess) (AutoBackupSettings, error)
@@ -35,8 +42,10 @@ type ValidatedBackup interface {
 	Size() int64
 	MissingSources() []MissingBackupSource
 	MissingTrackers() []MissingBackupTracker
-	// MetaAccounts 是备份里按账号存的页书签涉及的 Suwayomi 账号号，升序；
-	// 不按账号存或服务端不报时为空。有好几个时要在恢复时选一个，不然哪个都不会成为自己的书签。
+	// MetaAccounts lists source Suwayomi account IDs for per-account page
+	// bookmarks, in ascending order. It is empty if the backup or server
+	// does not report them. With several accounts, the user must pick one
+	// to adopt its bookmarks; otherwise all remain unclaimed.
 	MetaAccounts() []int
 }
 
@@ -80,7 +89,8 @@ var (
 	ErrBackupRestoreState     = errors.New("服务端返回了未知的恢复状态")
 )
 
-// BackupSettingsAccess：旧版服务端没有账号时按管理员处理。
+// BackupSettingsAccess describes the current permissions. Legacy Suwayomi
+// has no account lookup and is treated as an administrator.
 type BackupSettingsAccess struct {
 	Legacy          bool
 	CanManageGlobal bool
@@ -129,8 +139,9 @@ type MissingBackupTracker struct {
 type RestoreOptions struct {
 	IncludeServerSettings bool
 	IncludeUserSettings   bool
-	// SuwayomiAccount 是备份取自 Suwayomi 时那边的账号号：备份里按账号存的页书签只把这个账号的当作自己的。
-	// nil 表示不知道（从文件恢复），由服务端按备份里有几个账号定。
+	// SuwayomiAccount is the account ID from the source server, not the
+	// destination account. Only that account's bookmarks are adopted.
+	// When nil, the server decides based on the accounts in the file.
 	SuwayomiAccount *int
 }
 
@@ -151,12 +162,14 @@ type RestoreStatus struct {
 	State         RestoreState
 	MangaProgress int
 	TotalManga    int
-	// Failed 是恢复成功时没能恢复的漫画数。
+	// Failed counts manga entries that could not be restored even when the
+	// restore job succeeds.
 	Failed int
-	// UnclaimedMetaAccounts 是恢复没选账号、备份里又有好几个账号的页书签时，这些账号的号：
-	// 它们原样留在服务端，没有成为自己的书签。
+	// UnclaimedMetaAccounts lists the bookmark owners left unclaimed when
+	// there were multiple source accounts and the user did not pick one.
 	UnclaimedMetaAccounts []int
-	// MetaAccountMissing：选了的账号在备份里没有页书签，而别的账号有，别人的没有当作自己的。
+	// MetaAccountMissing means the backup contains per-account page bookmarks,
+	// but none belong to the selected account. No other account was substituted.
 	MetaAccountMissing bool
 }
 

@@ -73,7 +73,7 @@ func (a *app) loginSource() {
 		}
 		var failed actionMessage
 		if err != nil {
-			// 网站或插件可能在错误里回显密码，较早的 Shiki 也不替它抹掉。
+			// A site or plugin can echo credentials that older Shiki versions do not redact.
 			failed = sourceLoginFailure(err, secrets)
 		}
 		clear(secrets)
@@ -92,8 +92,9 @@ func (a *app) loginSource() {
 	})
 }
 
-// 网站返回的错误可能包含凭据，脱敏必须在清空密码前完成。
-// 按目录语言各留一份脱敏文本，切换语言时不再需要原始错误或凭据。
+// sourceLoginFailure redacts credentials before the caller clears them.
+// Keep one safe detail per catalog language so a locale change never needs
+// the original error or credentials.
 func sourceLoginFailure(err error, secrets []string) actionMessage {
 	details := make(map[string]string)
 	for _, lang := range locales.Catalog.Languages() {
@@ -102,7 +103,8 @@ func sourceLoginFailure(err error, secrets []string) actionMessage {
 	return func(m locales.Messages) string { return m.BrowseSourceSignInFailed(details[m.CatalogLanguage()]) }
 }
 
-// maskSecrets 把 text 里出现的每个凭据换成 ***，长的先换，免得一个凭据只被抹掉一半。
+// maskSecrets replaces each credential with ***. Replace longer matches first
+// so an overlapping shorter credential cannot leave part of a secret intact.
 func maskSecrets(text string, secrets []string) string {
 	sorted := slices.SortedFunc(slices.Values(secrets), func(a, b string) int { return len(b) - len(a) })
 	for _, v := range sorted {
@@ -113,8 +115,9 @@ func maskSecrets(text string, secrets []string) string {
 	return text
 }
 
-// 登录换回的凭据存在哪一项 secret 设置里，服务端没有说，所以这里不判断登没登录、也不一键退出
-// （一并清掉别的凭据会丢用户填的 API key 之类）；凭据就在下面的设置里，清掉那一项即退出登录。
+// The server does not identify which secret setting receives the login token.
+// Do not infer login state or clear all secrets on logout: unrelated settings
+// can contain API keys. Sign out by clearing the specific setting below.
 func (a *app) sourceLoginForm(p *sourcePreferences) {
 	_, ok := a.conn.(backend.SourceLogins)
 	ui.Show(live(func() bool { return ok && len(p.login) > 0 && p.state.loaded }), func() {
