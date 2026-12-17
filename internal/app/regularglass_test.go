@@ -578,3 +578,56 @@ func BenchmarkGlassInkEffect(b *testing.B) {
 	}, 32, 32, ui.TesterOptions{Dark: true})
 	tt.Close()
 }
+
+func TestRegularGlassHardEdge(t *testing.T) {
+	fullGlass(t)
+	useGlassStyle(t, glassRegular)
+	bar := ui.Rect{X: 20, Y: 78, W: 200, H: 44}
+	for _, horizontal := range []bool{false, true} {
+		var x, y float32 = 120, 0
+		clip := ui.Rect{X: 100, Y: 96, W: 40, H: 8}
+		if horizontal {
+			x, y = 0, 100
+			clip = ui.Rect{X: 116, Y: 90, W: 8, H: 20}
+		}
+		sampleGlassClips(t, clip)
+		back := func() {
+			flatBack(style.RGB(0, 0, 0))()
+			ui.Box().Style(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(280), style.Height(200), style.Background(style.RGB(255, 255, 255)))
+		}
+		for _, dark := range []bool{false, true} {
+			img := renderGlass(dark, back, liquid{role: glassClear}, bar)
+			dx, dy := 1, 0
+			if horizontal {
+				dx, dy = 0, 1
+			}
+			if int(pixelAt(img, 120, 100).R)-int(pixelAt(img, 120-dx, 100-dy).R) < 80 {
+				t.Errorf("水平=%v 深色=%v 原图硬边消失", horizontal, dark)
+			}
+			// 沿硬边取均值，排除原图明暗交界，只检查扩散侧的斜率变化。
+			n := 20
+			if horizontal {
+				n = 10
+			}
+			profile := make([]float64, n)
+			for i := range profile {
+				d := i
+				if !dark {
+					d = -1 - i
+				}
+				sum := 0
+				for j := -4; j < 4; j++ {
+					sum += int(pixelAt(img, 120+d*dx+j*dy, 100+d*dy+j*dx).R)
+				}
+				profile[i] = float64(sum) / 8
+			}
+			var jump float64
+			for i := 2; i < n; i++ {
+				jump = max(jump, math.Abs(profile[i]-2*profile[i-1]+profile[i-2]))
+			}
+			if jump > 2 || math.Abs(profile[0]-profile[n-1]) < 12 {
+				t.Errorf("水平=%v 深色=%v 斜率最大变化 %.2f，亮度 %v", horizontal, dark, jump, profile)
+			}
+		}
+	}
+}
