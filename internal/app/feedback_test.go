@@ -174,7 +174,7 @@ func TestToastCapsuleReveal(t *testing.T) {
 		setPrefs(tt, ui.Preferences{ReduceMotion: reduced, TextScale: 1})
 		tt.Frame()
 		bg := tt.Image().RGBAAt(0, 0)
-		width := func() int {
+		span := func() (int, int) {
 			img := tt.Image()
 			lo, hi := img.Bounds().Dx(), 0
 			for y := 0; y < img.Bounds().Dy(); y++ {
@@ -185,17 +185,28 @@ func TestToastCapsuleReveal(t *testing.T) {
 					}
 				}
 			}
-			return max(0, hi-lo+1)
+			return lo, max(0, hi-lo+1)
 		}
 		a.say("一条足够长的虚构通知，用来观察胶囊从中心展开")
 		tt.Frame()
-		tt.Advance(110 * time.Millisecond)
-		early := width()
+		tt.Advance(180 * time.Millisecond)
+		left, early := span()
+		tt.Advance(130 * time.Millisecond)
+		_, mid := span()
 		tt.Advance(time.Second)
-		full := width()
+		_, full := span()
 		tt.Close()
-		if early == 0 || full == 0 || (!reduced && early >= full*9/10) || (reduced && early < full*9/10) {
-			t.Errorf("减少动画 %v，展开宽度 %d → %d", reduced, early, full)
+		if reduced {
+			if full == 0 || early < full*9/10 {
+				t.Errorf("减少动画时应直接显示整条提示，宽度 %d → %d", early, full)
+			}
+			continue
+		}
+		if early < 12 || early > barH+4 || left+early/2 < 316 || left+early/2 > 324 {
+			t.Errorf("图标应先在中间单独出现，左边 %d，宽度 %d", left, early)
+		}
+		if !(early < mid && mid < full) {
+			t.Errorf("提示没有分阶段横向展开，宽度 %d → %d → %d", early, mid, full)
 		}
 	}
 }

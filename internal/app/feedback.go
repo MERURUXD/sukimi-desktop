@@ -99,16 +99,46 @@ func animateCapsule(box ui.Element, radius float32, stacked bool) {
 		box.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(tr))
 		return
 	}
-	tr.Position, tr.Pose, tr.ClipInset = stacked, true, true
+	tr.Position, tr.Pose, tr.ClipInset = stacked, true, !stacked
 	tr.Animation.Duration, tr.Animation.Ease = 480*time.Millisecond, kitEaseOut
 	tr.ExitDuration = 320 * time.Millisecond
 	pill := s.ClipInset(s.Inset{Left: 50, Right: 50, Percent: true, Radius: radius})
+	enter := s.Of(s.Opacity(0), s.Scale(0.8), s.TranslatePercent(0, fromY))
+	if !stacked {
+		box.Style(s.ClipInset(s.Inset{Percent: true, Radius: radius}))
+		enter = s.Of(enter, pill)
+	}
 	box.Style(
-		s.ClipInset(s.Inset{Percent: true, Radius: radius}),
-		s.Enter(s.Opacity(0), s.Scale(0.8), s.TranslatePercent(0, fromY), pill),
+		s.Enter(enter),
 		s.Exit(s.Opacity(0), s.Scale(0.8), pill),
 		ui.Animate(tr),
 	)
+}
+
+const (
+	toastLeft     = 14
+	toastIconSize = 20
+)
+
+// 提示始终按最终内容排版。先只露出居中的图标，再让图标沿着左边缘滑开，文字和按钮跟着显现。
+func toastReveal(box ui.Element) (icon, content s.Attr) {
+	if kitPrefs().ReduceMotion {
+		return s.Of(), s.Of()
+	}
+	size := box.Size()
+	open := ui.NewAnimated(0, ui.Animation{Delay: 260 * time.Millisecond, Duration: 400 * time.Millisecond, Ease: ui.EaseOut})
+	open.Set(1)
+	box.Style(s.ClipInset(func() s.Inset {
+		b := size.Get()
+		closed := 1 - open.Get()
+		x := 50 * max(0, 1-barH/max(b.Width, 1)) * closed
+		y := 50 * max(0, 1-barH/max(b.Height, 1)) * closed
+		return s.Inset{Percent: true, Left: x, Right: x, Top: y, Bottom: y, Radius: barH / 2}
+	}))
+	shift := s.X(func() float32 {
+		return (size.Get().Width/2 - toastLeft - toastIconSize/2) * (1 - open.Get())
+	})
+	return shift, s.Of(shift, s.Opacity(func() float32 { return clamp01((open.Get() - 0.2) / 0.7) }))
 }
 
 // playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
@@ -172,10 +202,11 @@ func (a *app) toastView() {
 		m := locales.In(c.Locale())
 		box := p.Root.Style(
 			s.Direction(s.Horizontal), s.MinHeight(barH), s.NoShrink(true), s.MaxWidth(560),
-			s.Padding(barPad, barPad, barPad, 14), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
+			s.Padding(barPad, barPad, barPad, toastLeft), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
 		)
 		panelGlass(box)
 		animateCapsule(box, barH/2, true)
+		iconStyle, contentStyle := toastReveal(box)
 		failed := p.Type == toastError
 		box.Children(func() {
 			icon, ink := iconUpdates, s.Color{}
@@ -184,12 +215,12 @@ func (a *app) toastView() {
 			} else if p.ID == downloadToast {
 				icon = iconDownloads
 			}
-			ui.Box().Style(s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
-				glassGlyph(icon, 20, iconAnimOpts{Active: playOnce(), Color: ink})
+			ui.Box().Style(iconStyle, s.Margin(0, 4, 0, 0), s.NoShrink(true)).IgnoreInput(true).Children(func() {
+				glassGlyph(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: ink})
 			})
-			glassText(p.Title).Style(s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			glassText(p.Title).Style(contentStyle, s.FontSize(fontBody), s.FontWeight(500), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
 			if p.Action != "" {
-				ab := p.ActionButton().Style(
+				ab := p.ActionButton().Style(contentStyle,
 					s.Height(barBtn), s.Padding(0, 14), s.Radius(barBtn/2),
 					s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 					s.Hover(s.Background(rowHover)),
@@ -200,7 +231,7 @@ func (a *app) toastView() {
 				return
 			}
 			closeHov := ui.NewSignal(false)
-			closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
+			closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(contentStyle,
 				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
 				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
