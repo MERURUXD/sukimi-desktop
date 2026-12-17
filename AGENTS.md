@@ -28,6 +28,7 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 - 优先复用已有组件、动效和状态。修改保持聚焦，不为顺手“清理”扩大范围；重构时保留可观察行为。
 - 修复问题要找到根因，不加临时补丁、延时或特殊分支；修 bug 时补一条在旧实现上失败的回归测试。
 - 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们（`testall -quick` 会列出该标的）。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。
+- **动效预览**：新增、修改或修复可见动效时，用虚构数据录制最终实现，按正常速度展示触发前、过渡和落定后的画面。双向动效需展示两个方向。优先用 MyGo 的 `ui.Tester` 驱动实际交互并逐帧导出，编码为 MP4。交付前检查成片，在回复中附上视频并注明离屏渲染或原生窗口录制。视频放在仓库外，不进 Git。
 - 能机械检查的约定写成测试或静态检查（见 `conventions_test.go`、`typography_test.go`、`overlayidentity_test.go`），不只写在文档里。
 - 改动依赖后用 `go run ./internal/tools/licenses` 更新 `resources/third-party-licenses.txt`（`-check` 只检查）。
 
