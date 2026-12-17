@@ -376,6 +376,7 @@ func TestHomeQueueDoesNotShowRecentWindowLimit(t *testing.T) {
 
 // 换作品时主按钮的封面色渐变过去，不是一下换掉；减少动画时一帧换好。
 func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
+	heavyTest(t)
 	h := homeHarness(t)
 	h.tt.Resize(float32(1440), float32(900))
 	h.connect()

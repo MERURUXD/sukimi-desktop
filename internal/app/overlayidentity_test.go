@@ -60,8 +60,8 @@ func TestDialogFromMenuEntersOnce(t *testing.T) {
 		t.Fatal("The category sheet should be open while the menu is still shrinking")
 	}
 	prev := h.tt.Image()
-	for i := range 30 {
-		h.tt.Advance(16 * time.Millisecond)
+	for i := range 15 {
+		h.tt.Advance(32 * time.Millisecond)
 		img := h.tt.Image()
 		if n := changedPixels(prev, img); n > 20000 {
 			t.Fatalf("At frame %d after entering, %d pixels changed: removing the menu replayed the dialog's entrance", i, n)

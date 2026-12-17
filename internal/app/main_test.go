@@ -506,7 +506,13 @@ func (h *harness) click(label string) {
 }
 
 func (h *harness) connect() {
-	h.typeInto(zh.AuthServerAddress(), h.url)
+	h.t.Helper()
+	// Type the URL in one call to avoid ~20 extra frames per harness; char-by-char focus retention is covered by TestTextFieldsKeepFocusWhileTyping.
+	if err := h.tt.Click(zh.AuthServerAddress()); err != nil {
+		h.t.Fatal(err)
+	}
+	h.tt.Type(h.url)
+	h.tt.Frame()
 	h.click(zh.AuthConnect())
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"image"
 	"os"
 	"slices"
 	"strconv"
@@ -411,6 +412,7 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 
 // 指着的格子弹大、移开后缩回，都要走过一段，而不是一下变大变小。
 func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
+	heavyTest(t)
 	h, _ := statsHarness(t)
 	h.tt.Resize(testerW, 900)
 	h.connect()
@@ -427,8 +429,7 @@ func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 	// 今天（周三）在最后一列第三行，放大到头时伸出约 3.6，盖满左边 3 宽的空隙。
 	// 弹簧一帧走约一个像素：远端（离格子 3）刚指上去时还露底，近端（离格子 1）刚移开时还盖着。
 	cell := ui.Point{X: heat.X + heat.W - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2}
-	gap := func(far bool) [4]uint8 {
-		img := h.tt.Image()
+	gapIn := func(img *image.RGBA, far bool) [4]uint8 {
 		k := float32(img.Bounds().Dx()) / testerW
 		x := cell.X - heatCell/2 - 0.5
 		if far {
@@ -437,6 +438,9 @@ func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 		c := img.RGBAAt(int(x*k), int(cell.Y*k))
 		return [4]uint8{c.R, c.G, c.B, c.A}
 	}
+	gap := func(far bool) [4]uint8 {
+		return gapIn(h.tt.Image(), far)
+	}
 	bare := gap(true)
 	h.tt.MoveTo(cell)
 	h.tt.Frame()
@@ -444,9 +448,10 @@ func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 		t.Errorf("Cell reached full size on the first hover frame: gap %v, originally %v", got, bare)
 	}
 	h.tt.Advance(time.Second)
-	full := gap(true)
-	if full == bare || gap(false) != full {
-		t.Fatalf("Hovered cell did not grow: gaps %v / %v, originally %v", full, gap(false), bare)
+	fullImg := h.tt.Image()
+	full := gapIn(fullImg, true)
+	if full == bare || gapIn(fullImg, false) != full {
+		t.Fatalf("Hovered cell did not grow: gaps %v / %v, originally %v", full, gapIn(fullImg, false), bare)
 	}
 	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Frame()

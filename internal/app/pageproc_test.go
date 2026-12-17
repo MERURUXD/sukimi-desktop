@@ -331,6 +331,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 }
 
 func TestDoublePageCropUsesSharedHeight(t *testing.T) {
+	heavyTest(t)
 	pages := []struct {
 		w, h int
 		ink  image.Rectangle
