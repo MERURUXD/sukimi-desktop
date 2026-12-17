@@ -1,13 +1,15 @@
-// Package widgetsnap 写给 macOS 桌面小组件读的快照。
+// Package widgetsnap writes snapshots for the macOS desktop widgets.
 //
-// 小组件扩展在沙盒里，不联网、不碰凭据，只经只读例外读应用数据目录下的 widgets/
-// （widgets/Entitlements.plist；临时签名下 App Group 写不进，例外不受签名影响）。
-// 主程序把要显示的内容连同本地封面缩略图写在这里：
+// The sandboxed extension does not use the network or access credentials.
+// It reads widgets/ under the app's data directory through the read-only
+// entitlement in widgets/Entitlements.plist; an App Group is not writable
+// with ad-hoc signing. The main app writes:
 //
-//	widgets/<kind>.json            每种小组件一份，kind 即 WidgetKit 的 kind
-//	widgets/covers/<kind>/<name>   该小组件引用的封面，写完一份即清掉它不再引用的
+//	widgets/<kind>.json            one snapshot per WidgetKit kind
+//	widgets/covers/<kind>/<name>   the covers referenced by that kind
 //
-// 没有快照文件即未登录。字段与 widgets/Sources/Snapshot.swift 一一对应，改格式时两边一起改并升 Version。
+// A missing snapshot is shown as signed out. Keep the JSON schema and
+// widgets/Sources/Snapshot.swift in sync, and bump Version for a format change.
 package widgetsnap
 
 import (
@@ -25,10 +27,11 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// Version 是快照格式的版本；扩展读到不认识的版本按未登录显示。
+// Version is the snapshot schema version. The extension shows an unsupported
+// version as signed out.
 const Version = 1
 
-// DirName 是数据目录下快照所在的子目录，须与扩展只读例外里的路径一致。
+// DirName must match the path covered by the extension's read-only entitlement.
 const DirName = "widgets"
 
 type Kind string
@@ -39,20 +42,21 @@ type Status string
 
 const (
 	OK Status = "ok"
-	// Offline：连不上服务端，内容是上次的。
+	// Offline means the server is unavailable; the previous snapshot remains.
 	Offline Status = "offline"
 )
 
 type Head struct {
 	Version   int    `json:"v"`
 	Account   string `json:"acct"`
-	UpdatedAt int64  `json:"updatedAt"` // Unix 秒
-	Status    Status `json:"status"`    // 由 Store 按落盘时的状态填，调用方不填
-	Lang      string `json:"lang"`      // 应用界面的语言，小组件跟它而不跟系统
+	UpdatedAt int64  `json:"updatedAt"` // Unix seconds
+	Status    Status `json:"status"`    // Set by Store at publication, not by callers.
+	Lang      string `json:"lang"`      // The widget uses the app language, not its system locale.
 }
 
-// Store 是快照目录。快照在后台备好封面后才写，先后顺序与状态在锁里定：
-// 晚到的旧快照不盖新的（Stamp），清空后不再写回旧账号的（Clear），状态按落盘时的填（SetStatus）。
+// Store serializes snapshot publication after the covers have been prepared.
+// Stamp rejects out-of-order writes, Clear invalidates old-account writes,
+// and Write uses the current status rather than the status at preparation time.
 type Store struct {
 	dir    string
 	mu     sync.Mutex
@@ -65,7 +69,8 @@ func Open(dataDir string) *Store {
 	return &Store{dir: filepath.Join(dataDir, DirName), status: OK, latest: map[Kind]int64{}}
 }
 
-// Stamp 记下要为 kind 写一份新快照，返回的号交给 Write；之后再 Stamp 或 Clear，这个号的 Write 就不落盘。
+// Stamp reserves a write for kind. Pass the returned stamp to Write.
+// A newer stamp for the same kind or a call to Clear invalidates it.
 func (s *Store) Stamp(kind Kind) int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,16 +80,19 @@ func (s *Store) Stamp(kind Kind) int64 {
 }
 
 type Picture struct {
-	Name  string // 文件名，同一张图同一个名字，已有就不重写
+	// Name is a stable filename. Give blurred and unblurred versions different
+	// names: an existing cover with the same name is reused as-is.
+	Name  string
 	Image image.Image
-	Blur  bool // 敏感作品：只写模糊后的
+	Blur  bool // Blur newly written covers for sensitive content.
 }
 
-// Thumb 是封面缩略图的高（像素），够大号小组件 2 倍屏上最大的封面。
+// Thumb is the maximum cover height in pixels, sized for the large widget at 2x.
 const Thumb = 360
 
-// Write 原子地写下 kind 的快照及其封面（先写临时文件再换名，扩展读不到半份），
-// 随后删掉这份快照不再引用的封面。stamp 已被更新的 Stamp 或 Clear 作废时不写，返回 false。
+// Write adds missing covers and atomically replaces kind's JSON before
+// attempting to remove unused covers. An invalidated stamp returns false
+// without writing.
 func (s *Store) Write(kind Kind, stamp int64, head Head, data any, pics []Picture) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -136,7 +144,8 @@ func (s *Store) Write(kind Kind, stamp int64, head Head, data any, pics []Pictur
 	return true, nil
 }
 
-// SetStatus 改各份快照的状态（如连不上服务端），内容留着上次的；之后写的快照也按它填。状态没变时返回 false。
+// SetStatus changes the status of current and future snapshots without
+// discarding their content. An unchanged status returns false.
 func (s *Store) SetStatus(status Status) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,7 +176,7 @@ func (s *Store) SetStatus(status Status) (bool, error) {
 	return true, errors.Join(errs...)
 }
 
-// Clear 删掉全部快照与封面（退出登录），并作废还没落盘的。
+// Clear removes snapshots and covers and invalidates pending writes, e.g. on logout.
 func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

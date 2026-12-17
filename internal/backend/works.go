@@ -5,20 +5,24 @@ import (
 	"time"
 )
 
-// Works 是当前账号的可选作品分组能力。
+// Works manages work groups for the current account. Call WorksSupported to
+// check the server version; implementing the interface is not enough.
 type Works interface {
 	WorksSupported(ctx context.Context) (bool, error)
 	LibraryWorks(ctx context.Context) (WorkLibrary, error)
 	Work(ctx context.Context, id int64) (Work, error)
-	// WorkForManga 在条目没有归组时返回 ErrNotFound。
+	// WorkForManga returns ErrNotFound when the source entry is not grouped.
 	WorkForManga(ctx context.Context, mangaID int) (Work, error)
-	// LatestWorkChapter 保留服务端时间精度。没有读过时返回零值。
+	// LatestWorkChapter compares reading times at server precision. It
+	// returns the zero value if no member has a reading timestamp.
 	LatestWorkChapter(ctx context.Context, work Work) (WorkChapter, error)
 	CreateWork(ctx context.Context, req WorkEdit) (Work, error)
 	ReplaceWork(ctx context.Context, id int64, req WorkEdit) (Work, error)
 	DeleteWork(ctx context.Context, id, revision int64) error
 }
 
+// Work groups source entries under one account-local identity. Keep the
+// observed Revision when replacing or dissolving the group.
 type Work struct {
 	ID             int64
 	Revision       int64
@@ -26,6 +30,8 @@ type Work struct {
 	MangaIDs       []int
 }
 
+// WorkEdit sets the full membership and preferred entry, not an incremental
+// patch. Use the observed revision when replacing an existing work.
 type WorkEdit struct {
 	Revision       int64
 	PrimaryMangaID int
@@ -37,18 +43,21 @@ type WorkChapter struct {
 }
 
 type WorkLibrary struct {
-	Editor     WorkLibraryEditor // 旧服务端只提供逐来源写入。
+	Editor     WorkLibraryEditor // nil on older servers, which edit by source entry rather than by work.
 	Categories []Category
 	Entries    []WorkLibraryEntry
 }
 
 type WorkLibraryEntry struct {
-	Work // 未归组条目的 ID 和 Revision 为 0。
-	// Manga 是首选条目的摘要。分类和加入时间来自分组投影，InLibrary 是首选条目自身的收藏状态。
+	Work // ID and Revision are zero for an ungrouped entry.
+	// Manga describes the preferred source. Categories and AddedAt come
+	// from the grouped library view, but InLibrary describes only that
+	// preferred entry and can be false even when the card is in the library.
 	Manga Manga
 }
 
-// WorkBackupPreview 预估 Mihon 备份无法保留多少组作品关系。
+// WorkBackupPreview reports how many work groups a Mihon backup omits and
+// how many of those groups have work-level marks that will also be lost.
 type WorkBackupPreview interface {
 	WorkBackupOmissions(context.Context) (WorkBackupOmissions, error)
 }
@@ -57,7 +66,8 @@ type WorkBackupOmissions struct {
 	Groups, MarkedWorks int
 }
 
-// WorkReading 按作品当前成员读取历史与统计。后端版本过旧时返回 ErrNotSupported。
+// WorkReading reads history and statistics for a work's current members.
+// Older servers return ErrNotSupported for those reads.
 type WorkReading interface {
 	WorkReadingSupported(ctx context.Context) (bool, error)
 	WorkHistory(ctx context.Context, workID int64, q ReadsQuery) (Page[Read], error)
@@ -102,16 +112,26 @@ type WorkMarkEdit struct {
 	RequireUnset bool
 }
 
-// WorkLibraryEditor 接收用户看到的作品版本。未分组的条目只填 MangaID。
+// WorkLibraryEditor edits a batch of work cards atomically. The server
+// resolves the members and checks the observed revisions in the same
+// transaction as the edits. Do not expand targets to a cached member list.
+// An effective change advances a grouped work's revision. A stale revision
+// is allowed only for a no-op on the same work. Refresh before a new edit.
 type WorkLibraryEditor interface {
 	EditWorkLibrary(context.Context, WorkLibraryEdit) error
 }
 
+// WorkLibraryTarget identifies the card by a member's MangaID and the
+// observed WorkID and Revision. For an ungrouped entry set only MangaID.
 type WorkLibraryTarget struct {
 	MangaID          int
 	WorkID, Revision int64
 }
 
+// WorkLibraryEdit applies one action to every target. Category changes
+// affect only library entries, not unfavorited alternates. "add" can add the
+// preferred entry when no member is in the library. "remove" removes the
+// card's library entries without changing work membership.
 type WorkLibraryEdit struct {
 	Targets            []WorkLibraryTarget
 	Action             string

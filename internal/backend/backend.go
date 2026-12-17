@@ -1,5 +1,5 @@
-// Package backend 是界面与服务端之间的边界：界面只认这里的接口、类型与错误，
-// 具体服务端（Suwayomi 由 internal/suwayomi 实现）在别的包里实现它们。本包不引用任何具体实现。
+// Package backend defines the interfaces, types, and errors shared by the UI
+// and server adapters. It does not depend on a concrete adapter.
 package backend
 
 import (
@@ -8,7 +8,9 @@ import (
 	"fmt"
 )
 
-// Conn 是和一台服务端的连接：登录、续期与取文件。各方法可从任意 goroutine 调用。
+// Conn is a connection to one server. Its methods may be called from any
+// goroutine. Optional capabilities live in separate interfaces; a successful
+// type assertion does not imply that the connected server version supports them.
 type Conn interface {
 	Kind() Kind
 	Books
@@ -21,13 +23,15 @@ type Conn interface {
 	Tracking
 	Migration
 	Origins
-	// Login 不保存密码，失败时密码错误报 ErrBadLogin。
+	// Login uses the password only for this request. Invalid credentials yield ErrBadLogin.
 	Login(ctx context.Context, username, password string) error
-	// Restore 用本机存的续期令牌恢复会话，没有可用令牌时报 ErrNoToken。
+	// Restore resumes an authenticated session using the stored refresh token.
+	// Authenticated servers without a usable token return ErrNoToken.
 	Restore(ctx context.Context) error
-	// SignOut 退出这次登录、删掉本机令牌；会话照样作废，只在令牌删不掉时报错（下次启动可能自动登录）。
+	// SignOut invalidates the local session even if removing the stored token fails.
+	// It reports that failure because a later launch could resume the session.
 	SignOut() error
-	// Fetch 取服务端给的不透明文件路径（封面、页图、图标），路径须以 / 开头。
+	// Fetch reads a file at an opaque server-supplied path, which must start with /.
 	Fetch(ctx context.Context, path string) ([]byte, error)
 }
 
@@ -42,7 +46,7 @@ const (
 type ServerInfo struct {
 	Name, Version string
 	Auth          AuthKind
-	// Instance 是这台服务端是哪种后端、哪一份数据，本机数据按它分开。
+	// Instance identifies the backend and dataset for local storage.
 	Instance Instance
 	// MinVersion 是本客户端支持的最旧版本；TooOld 时不连，请用户升级到它。
 	MinVersion string
@@ -58,7 +62,7 @@ var (
 	// ErrSetupRequired：服务端还没有任何账号，要先建第一个管理员（Accounts.Setup）
 	ErrSetupRequired = errors.New("服务端还没完成初始化")
 	ErrTooManyLogins = errors.New("登录失败次数太多，请稍后再试")
-	// ErrNotSupported：连着的服务端没有这个功能
+	// ErrNotSupported means the connected server does not support the requested feature.
 	ErrNotSupported = errors.New("当前服务端不支持这个功能")
 	// ErrNoStoreKey：加仓库没给公钥，而仓库没有可自动取得的。
 	ErrNoStoreKey = errors.New("取不到扩展仓库的公钥")
@@ -75,8 +79,9 @@ var (
 	ErrServer      = errors.New("服务端出错")
 )
 
-// ServerError 是服务端回的错误：Is 认 Kind（上面那几种之一），Detail 是服务端的原话（英文），
-// Err 是原来的错误。
+// ServerError classifies a server failure. Use errors.Is with Kind when
+// handling the failure, not a string match on Detail. Detail is the server's
+// original message; Err preserves the cause.
 type ServerError struct {
 	Kind   error
 	Detail string
@@ -100,7 +105,9 @@ func (e *FileStatusError) Error() string {
 	return fmt.Sprintf("取 %s 失败：%s", e.Path, e.Status)
 }
 
-// AuthResponseError 的 Err 可能含令牌或回显的凭据：保留错误链，展示时只用状态码。
+// AuthResponseError retains the cause for error inspection. The cause may
+// contain credentials or tokens. Display a localized message using StatusCode,
+// not the cause.
 type AuthResponseError struct {
 	StatusCode int
 	Err        error
@@ -115,5 +122,6 @@ func (e *AuthResponseError) Error() string {
 
 func (e *AuthResponseError) Unwrap() error { return e.Err }
 
-// ErrIncomplete 表示服务端回了成功却缺了该有的数据（如没确认写入）。
+// ErrIncomplete means a successful response lacks required data, such as a
+// write acknowledgment. It does not establish that the write did not happen.
 var ErrIncomplete = errors.New("服务端返回的结果不完整")

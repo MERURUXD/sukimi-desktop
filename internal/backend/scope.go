@@ -7,20 +7,22 @@ import (
 	"strings"
 )
 
-// Instance 是一台服务端：后端种类加它的实例 ID。本机按它分开公共数据（封面、页图、超分缓存）。
-// 同一地址换了后端或重装了服务端，作品与章节的编号就对不上了，不能共用。
+// Instance identifies a dataset by backend kind and instance ID. Scope shared
+// caches (covers, pages, and upscaled images) to it. A matching address alone
+// does not mean the manga and chapter IDs name the same content.
 type Instance struct {
 	Kind Kind   `json:"kind"`
 	ID   string `json:"id"`
 }
 
-// SuwayomiAt 是地址 addr 上的 Suwayomi。Suwayomi 没有实例 ID，用地址代替：换了地址就当另一台。
+// SuwayomiAt uses the server address in place of an instance ID. A different
+// address is a different instance; trailing slashes are ignored.
 func SuwayomiAt(addr string) Instance {
 	return Instance{Kind: Suwayomi, ID: strings.TrimRight(addr, "/")}
 }
 
-// Key 是这台服务端在本机的名字，空表示不知道是哪台。
-// Suwayomi 的就是地址：与以前按地址分开存的本机数据对得上，升级后不用搬。
+// Key returns the local storage key, or an empty string for an unresolved
+// instance. Suwayomi keeps its address as the key for older local data.
 func (i Instance) Key() string {
 	switch {
 	case i.Kind == "" || i.ID == "":
@@ -31,27 +33,31 @@ func (i Instance) Key() string {
 	return string(i.Kind) + "\n" + i.ID
 }
 
-// Account 是一台服务端上的一个账号：本机按它分开私有数据（离线副本与待回传进度、快照、Bangumi 对照）。
-// 查到了账号（Known）才算数，查不到的这次连接不开私有数据，不拿别人的顶。
+// Account scopes private data such as offline copies, pending progress,
+// snapshots, and Bangumi matches. Never open another account's data when the
+// current account could not be resolved.
 //
-// Suwayomi 旧版没有账号查询，同网页版当作单用户 0；它的键就是地址，与升级前按地址存的本机数据对得上。
-// 升级前按地址存的离线副本由第一个查到的真实账号认领（offline.Open）。
+// Legacy Suwayomi has no account lookup and uses single-user ID 0. That key
+// is the server address. On upgrade, offline.Open lets the first resolved
+// real account claim old address-scoped offline copies.
 type Account struct {
 	Instance
 	User  int  `json:"user,omitempty"`
 	Known bool `json:"known,omitempty"`
 }
 
-// AccountOf 是查到的账号。
+// AccountOf constructs an account from a successful lookup.
 func AccountOf(server Instance, user int) Account {
 	return Account{Instance: server, User: user, Known: true}
 }
 
+// Resolved requires Known even for user 0: a zero user ID is not proof that
+// the lookup succeeded.
 func (a Account) Resolved() bool {
 	return a.Known && a.User >= 0 && a.Instance.Key() != ""
 }
 
-// Key 是这个账号在本机的名字，没查到账号时为空。
+// Key returns the private storage key, or an empty string if not resolved.
 func (a Account) Key() string {
 	switch {
 	case !a.Resolved():
@@ -62,12 +68,14 @@ func (a Account) Key() string {
 	return a.Instance.Key() + "\n" + strconv.Itoa(a.User)
 }
 
-// Unclaimed 是升级前 Suwayomi 按地址存、不分账号的本机数据的归属，键与单用户 0 相同。
+// Unclaimed represents old Suwayomi data stored by address without an
+// account. It shares the key used by legacy single-user ID 0.
 func (i Instance) Unclaimed() Account {
 	return AccountOf(i, 0)
 }
 
-// DirName 把 Key 摘成目录名。key 为空时也给出名字，调用方先判空。
+// DirName hashes a storage key into a directory name. Reject an empty key
+// before calling it; hashing an empty string still yields a name.
 func DirName(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:8])

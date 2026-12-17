@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 )
 
-// 同一盘符可能换了磁盘。标记随副本提交，不能只凭同名数据库接管另一份书库。
+// Mark writes a library identity marker that is published with the migrated
+// copy. A replacement disk can reuse the same drive letter, so a database
+// with the expected name is not enough to identify the library.
 func Mark(dir string) (string, error) {
 	id := rand.Text()
 	f, err := os.OpenFile(filepath.Join(dir, ".sukimi-"+id), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

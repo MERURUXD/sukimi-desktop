@@ -71,7 +71,8 @@ func domainErrorDetail(m locales.Messages, err error) string {
 	switch {
 	case errors.As(err, &changed):
 		return m.ErrorStoreKeyChanged()
-	// 服务端的原话只在它就是要点时带上：图源怎么错了、请求哪里不对
+	// Preserve the server detail here because it explains the upstream failure
+	// or tells the user why the request was rejected.
 	case errors.As(err, &server) && server.Kind == backend.ErrUpstream:
 		return m.ErrorServerUpstream(server.Detail)
 	case errors.As(err, &server) && server.Kind == backend.ErrRejected:

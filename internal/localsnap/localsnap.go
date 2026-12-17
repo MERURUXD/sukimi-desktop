@@ -1,10 +1,14 @@
-// Package localsnap 把上次从服务端取到的数据存在本机，下次打开先显示它，同时取最新的，到了再替换。
+// Package localsnap stores the last server data locally so the UI can show it
+// while a refresh is in progress.
 //
-// 所有快照放在同一个目录里，每份记着服务端地址和数据格式版本，对不上就当没有。
-// 登录、退出登录、换服务端时整个目录一起删（Drop），哪一种快照都不会漏删，不会把上一个账号的数据显示给下一个人。
+// A snapshot must match both the account's ownership key and the format
+// version. Account and server transitions call Drop on the entire directory
+// so no snapshot type can carry data into the next session.
 //
-// 存在后台队列（Go）里逐件进行；另外靠界面线程上领的 Ticket 定次序：Drop 之前领的存一律作罢，
-// 不会把刚删掉的写回去；同一份快照晚领的存过以后（如退出前不经队列的同步存），早领的再到也不覆盖。
+// Go serializes background disk work. A Ticket taken on the UI thread
+// also protects against writes that arrive out of order. Drop invalidates
+// all older tickets, and an older operation cannot replace a newer result
+// for the same snapshot, even if that result was saved outside the queue.
 package localsnap
 
 import (
@@ -28,25 +32,26 @@ import (
 const (
 	ext       = ".json.gz"
 	tmpPrefix = ".tmp-"
-	// 没写完就退出留下的临时文件，过了这么久一定不是还在写的
+	// Temporary files older than this are treated as abandoned.
 	tmpStale = time.Hour
 )
 
-// Store 是快照目录。nil 表示不落盘（测试与演示模式），各方法都可在 nil 上调用。
+// Store manages a snapshot directory. Its methods accept a nil receiver,
+// which disables disk persistence in tests and demo mode.
 type Store struct {
 	root    string
 	mu      sync.Mutex
 	epoch   int
 	seq     uint64
-	written map[string]uint64 // 每份快照最后落盘的那次存领到的序号
+	written map[string]uint64 // last applied ticket sequence for each snapshot
 
 	qmu     sync.Mutex
 	queue   []func()
 	running bool
 }
 
-// Go 把一件落盘的事排进后台队列，按调用先后逐件做：先排的存一定先落盘，
-// 「读出来改一处再存回」也不会读到还没写下去的旧文件。
+// Go queues a disk operation. The worker runs jobs in enqueue order so a
+// read-modify-write operation sees the results of earlier queued writes.
 func (s *Store) Go(fn func()) {
 	if s == nil {
 		return
@@ -75,7 +80,7 @@ func (s *Store) Go(fn func()) {
 	}()
 }
 
-// Ticket 在界面线程上领，交给后台的 Save / Remove。
+// Ticket records UI-thread order for a later Save or Remove.
 type Ticket struct {
 	epoch int
 	seq   uint64
@@ -87,7 +92,7 @@ type file struct {
 	Data    json.RawMessage `json:"data"`
 }
 
-// Open 在 root 为空时返回 nil；目录延后到第一次写入时建立。
+// Open returns nil for an empty root. The directory is created on first write.
 func Open(root string) *Store {
 	if root == "" {
 		return nil
@@ -95,7 +100,7 @@ func Open(root string) *Store {
 	return &Store{root: root, written: map[string]uint64{}}
 }
 
-// Ticket 领一张存取次序的票；nil 的 Store 返回零值，用不上。
+// Ticket issues the next sequencing token, or the zero value for a nil Store.
 func (s *Store) Ticket() Ticket {
 	if s == nil {
 		return Ticket{}
@@ -106,11 +111,12 @@ func (s *Store) Ticket() Ticket {
 	return Ticket{epoch: s.epoch, seq: s.seq}
 }
 
-// name 是相对路径（可带一层目录，如 "detail/12"），不带扩展名。
+// name is a relative path such as detail/12, without an extension.
 func (s *Store) path(name string) string { return filepath.Join(s.root, filepath.FromSlash(name)+ext) }
 
-// Load 排在队列里读，排在它前面的存都落盘了才读，会等，不要在界面线程和 Go 的任务里调用。
-// 只认服务端和版本都对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
+// Load waits for earlier queued writes. Do not call it on the UI thread or
+// from a Go job, which would wait on its own queue. Both ownership and version
+// must match. A successful read updates the timestamp used by Trim.
 func (s *Store) Load(name string, owner backend.Account, version string, v any) bool {
 	if s == nil {
 		return false
@@ -120,7 +126,8 @@ func (s *Store) Load(name string, owner backend.Account, version string, v any) 
 	return <-done
 }
 
-// Update 在队列里读出一份快照交给 change 改，change 返回真就按 t 存回去；读不到不调用 change。
+// Update loads a snapshot in the queue and calls change only on a successful
+// load. If change returns true, it saves the result using t.
 func (s *Store) Update(t Ticket, name string, owner backend.Account, version string, v any, change func() bool) {
 	if s == nil {
 		return
@@ -170,8 +177,8 @@ func readFile(p string) (file, error) {
 	return f, json.Unmarshal(b, &f)
 }
 
-// Save 在后台跑，t 是排队时领的票。
-// 没查到账号（owner 无键）时不存。
+// Save writes a snapshot using the ticket taken when the work was scheduled.
+// An unresolved account (an empty owner key) is never written to disk.
 func (s *Store) Save(t Ticket, name string, owner backend.Account, version string, v any) error {
 	server := owner.Key()
 	if s == nil || server == "" {
@@ -203,7 +210,7 @@ func (s *Store) Save(t Ticket, name string, owner backend.Account, version strin
 	return nil
 }
 
-// Remove 删掉一份快照，次序规则同 Save。
+// Remove discards one snapshot under the same ticket rules as Save.
 func (s *Store) Remove(t Ticket, name string) {
 	if s == nil {
 		return
@@ -221,7 +228,7 @@ func (s *Store) current(t Ticket, name string) bool {
 	return t.epoch == s.epoch && t.seq > s.written[name]
 }
 
-// Drop 删掉整个目录，之前领的票全部作废。
+// Drop invalidates all previously issued tickets and removes the snapshot directory.
 func (s *Store) Drop() error {
 	if s == nil {
 		return nil
@@ -236,8 +243,9 @@ func (s *Store) Drop() error {
 	return nil
 }
 
-// Trim 整理 dir 下的快照：keep 返回假的删掉；余下的总量超过 limit 时按最近读写从旧到新删到 limit 的 3/4，
-// 留出余量免得每次都要删；顺带清掉过期的临时文件。只扫一遍目录，适合放后台跑。
+// Trim removes snapshots rejected by keep and expired temporary files.
+// If the remainder exceeds limit, it evicts least recently accessed snapshots
+// to reduce usage to three quarters of limit. Run this off the UI thread.
 func (s *Store) Trim(dir string, limit int64, keep func(name string) bool) {
 	if s == nil {
 		return
@@ -293,7 +301,7 @@ func (s *Store) Trim(dir string, limit int64, keep func(name string) bool) {
 	}
 }
 
-// writeAtomic 先写临时文件再改名，读的一方不会读到半截文件。
+// writeAtomic renames a complete temporary file so readers never decode a partial write.
 func writeAtomic(path string, b []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -1,10 +1,13 @@
-// Package readsession 记进入某一话读的一次：什么时候开始、在前台读了多久、哪些页进过画面、读没读到最后。
+// Package readsession records a chapter visit: its start, active reading time,
+// pages shown on screen, and whether the reader reached the end.
 //
-// 计时只在窗口在前台时走（Resume / Pause），并且每次有操作（Touch、See）后最多再算 Idle：
-// 人走开了，表停在最后一次操作的 Idle 之后。停表超过 Split 以后又有操作，这一次就算结束了（Stale），
-// 接着读的算新的一次，不把隔了半天的阅读记到开始那天。
+// Only foreground time counts, and only through Idle after the last input.
+// If the gap since the last counted time exceeds Split, Stale tells the caller
+// to start a new visit instead of attributing the next reading period to the
+// old visit's start date.
 //
-// 方法都不是并发安全的，在界面线程上调用；时间由调用方给，测试不必等真时间。
+// Call methods on the UI thread. Callers provide timestamps so tests can
+// exercise these rules without waiting for the wall clock.
 package readsession
 
 import (
@@ -17,15 +20,16 @@ import (
 )
 
 const (
-	// Idle 是没有任何操作时表还走多久。
+	// Idle is the longest the clock runs after the last input.
 	Idle = 5 * time.Minute
-	// Split 是停表多久以后再读算新的一次。
+	// Split is the break length beyond which reading again starts a new visit.
 	Split = 30 * time.Minute
-	// MaxActive 是一次最多记的时长（服务端的上限）。
+	// MaxActive caps reported active time per visit to the server's limit.
 	MaxActive = 24 * time.Hour
-	// MaxPages 是页号和页数的上限（服务端的上限），超出的页不记，页数当不知道。
+	// MaxPages caps the page count and is exclusive for zero-based page indices.
+	// Excess indices are ignored and a larger page count is treated as unknown.
 	MaxPages = 10000
-	// MaxRanges 是一次上报最多带的页段数（服务端的上限）。
+	// MaxRanges caps the number of page ranges in one report.
 	MaxRanges = 256
 )
 
@@ -39,24 +43,26 @@ type Visit struct {
 
 	active  time.Duration
 	running bool
-	mark    time.Time // 时长算到了这一刻
-	input   time.Time // 最后一次操作
-	counted time.Time // 最后一刻算进了时长的时间；Stale 按它判断
+	mark    time.Time // time through which the clock has advanced
+	input   time.Time // most recent user input
+	counted time.Time // latest time credited as active; used by Stale
 }
 
-// NewID 是一次阅读的编号：128 位随机数的十六进制，合服务端要求的字符和长度。
+// NewID encodes 128 random bits as hex in the format the server accepts.
 func NewID() string {
 	var b [16]byte
 	rand.Read(b[:])
 	return hex.EncodeToString(b[:])
 }
 
-// Start 开始读 chapter 的一次，窗口此刻在前台时 running 为真。pageCount 不知道时给 0。
+// Start begins a visit for chapter. Set running if the window is in the
+// foreground, and use zero for an unknown page count.
 func Start(id string, chapter, pageCount int, now time.Time, running bool) *Visit {
 	if pageCount < 1 || pageCount > MaxPages {
 		pageCount = 0
 	}
-	// 服务端按毫秒存时刻和时长：开始时刻对齐到毫秒，结束减开始才不会因为舍掉的零头比时长短
+	// The server stores milliseconds. Align the start so truncation does not
+	// make the reported end-minus-start interval shorter than active time.
 	now = now.Truncate(time.Millisecond)
 	return &Visit{id: id, chapter: chapter, pageCount: pageCount, started: now, running: running, mark: now, input: now, counted: now}
 }
@@ -65,7 +71,7 @@ func (v *Visit) ID() string     { return v.id }
 func (v *Visit) Chapter() int   { return v.chapter }
 func (v *Visit) PageCount() int { return v.pageCount }
 
-// advance 把时长算到 now：在前台时，只算最后一次操作后 Idle 以内的部分。
+// advance counts foreground time through now, capped at Idle after the last input.
 func (v *Visit) advance(now time.Time) {
 	if !now.After(v.mark) {
 		return
@@ -83,7 +89,7 @@ func (v *Visit) advance(now time.Time) {
 	v.mark = now
 }
 
-// Touch 记一次操作（翻页、滚动、移动指针、按键）。
+// Touch records user input such as a page turn, scroll, pointer move, or key press.
 func (v *Visit) Touch(now time.Time) {
 	v.advance(now)
 	if now.After(v.input) {
@@ -94,31 +100,32 @@ func (v *Visit) Touch(now time.Time) {
 	}
 }
 
-// Pause 在窗口切到后台、最小化或被挡住时调用。
+// Pause stops the clock when the window goes to the background, is minimized, or is obscured.
 func (v *Visit) Pause(now time.Time) {
 	v.advance(now)
 	v.running = false
 }
 
-// Resume 在窗口回到前台时调用，回来就当有了操作。
+// Resume returns the clock to foreground operation and treats the return as input.
 func (v *Visit) Resume(now time.Time) {
 	v.advance(now)
 	v.running = true
 	v.Touch(now)
 }
 
-// Idle 是离最后一次操作已经过了 Idle：停手了，再往后不算时长。
+// Idle reports whether at least Idle has elapsed since the last input.
 func (v *Visit) Idle(now time.Time) bool { return !now.Before(v.input.Add(Idle)) }
 
-// Continue 让这一次接着 prev 读：最后一次操作沿用 prev 的，没人动时自己换到下一话不把空闲往后推。
+// Continue inherits the previous visit's last input time, so an automatic
+// chapter change does not extend the idle cutoff.
 func (v *Visit) Continue(prev *Visit) {
 	if prev.input.Before(v.input) {
 		v.input = prev.input
 	}
 }
 
-// Stale 是从上一次算进时长到 now 已经超过 Split：这一次算结束了，接着读要开新的一次。
-// 要在 Touch、See、Complete、Resume 之前问，它们会把这一刻算成在读。
+// Stale reports that the gap since the last counted time exceeds Split.
+// Check before Touch, See, Complete, or Resume, which can renew activity.
 func (v *Visit) Stale(now time.Time) bool {
 	last := v.counted
 	if v.running {
@@ -133,14 +140,15 @@ func (v *Visit) Stale(now time.Time) bool {
 	return now.Sub(last) > Split
 }
 
-// See 记一次操作，并记 page（从 0 起）进了画面。
+// See records user input and marks the zero-based page as shown.
 func (v *Visit) See(page int, now time.Time) {
 	v.Touch(now)
 	v.Show(page, now)
 }
 
-// Show 记 page（从 0 起）进了画面，不算一次操作：图载完、排版定下来这类不是人动的变化用它，
-// 不会把停手后的空闲往后推。页号超出页数或上限的不记。
+// Show records a visible zero-based page without treating it as input. Use
+// it for image loads or completed layouts so they do not reset the idle clock.
+// It ignores page indices outside the chapter or server limit.
 func (v *Visit) Show(page int, now time.Time) {
 	v.advance(now)
 	limit := MaxPages
@@ -153,13 +161,13 @@ func (v *Visit) Show(page int, now time.Time) {
 	v.pages = addPage(v.pages, page)
 }
 
-// Complete 记一次操作，并记看到了这一话的最后一页。
+// Complete records user input and the chapter's final page being reached.
 func (v *Visit) Complete(now time.Time) {
 	v.Touch(now)
 	v.ReachEnd(now)
 }
 
-// ReachEnd 记看到了这一话的最后一页，不算一次操作；一次只记最早的那一回。
+// ReachEnd records the first time the final page is reached without treating it as input.
 func (v *Visit) ReachEnd(now time.Time) {
 	v.advance(now)
 	if v.completed.IsZero() {
@@ -167,7 +175,7 @@ func (v *Visit) ReachEnd(now time.Time) {
 	}
 }
 
-// Report 是到 now 为止的累计，end 为真时带上结束时刻。
+// Report returns the cumulative visit through now, including its end time if end is true.
 func (v *Visit) Report(now time.Time, end bool) backend.ReadingSession {
 	v.advance(now)
 	s := backend.ReadingSession{
@@ -178,7 +186,8 @@ func (v *Visit) Report(now time.Time, end bool) backend.ReadingSession {
 		s.Pages = []backend.PageRange{}
 	}
 	if len(s.Pages) > MaxRanges {
-		// 跳着看的段太多时只报前面的，服务端按并集合并，少记几页比整次被拒好
+		// Keep the first ranges rather than have the server reject the visit.
+		// The server unions page ranges across cumulative reports.
 		s.Pages = s.Pages[:MaxRanges]
 	}
 	if end {
@@ -190,7 +199,7 @@ func (v *Visit) Report(now time.Time, end bool) backend.ReadingSession {
 	return s
 }
 
-// addPage 把 page 并进从小到大、不相邻的页段里。
+// addPage merges page into sorted, nonadjacent ranges.
 func addPage(rs []backend.PageRange, page int) []backend.PageRange {
 	i, _ := slices.BinarySearchFunc(rs, page, func(r backend.PageRange, p int) int {
 		switch {
@@ -201,7 +210,7 @@ func addPage(rs []backend.PageRange, page int) []backend.PageRange {
 		}
 		return 0
 	})
-	// rs[i] 是第一段 End >= page 的；page 已在其中，或紧挨着它的两端
+	// At i, the first range with End >= page may contain or touch page.
 	if i < len(rs) {
 		r := &rs[i]
 		switch {

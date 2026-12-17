@@ -2,8 +2,9 @@ package locales
 
 import "github.com/egoist/mygo/i18n"
 
-// CatalogLanguage 将区域变体与未知语言映射到实际支持的目录语言。
-// 只用于选择必须预先脱敏的文本；普通消息仍按原始 locale 排版和格式化。
+// CatalogLanguage returns the supported catalog language for this locale.
+// Use it to select text that had to be sanitized in advance. Ordinary messages
+// should keep the original locale for formatting and pseudo-localization.
 func (m Messages) CatalogLanguage() string {
 	if i18n.IsPseudo(m.locale) {
 		return Catalog.Source()

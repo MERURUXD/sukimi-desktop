@@ -12,24 +12,26 @@ import (
 
 var ErrNoToken = errors.New("没有保存的登录令牌")
 
-// TokenStore 保存续期令牌（refresh token）。access token 只在内存里，不经过这里。
+// TokenStore stores only refresh tokens. Access tokens stay in memory.
 type TokenStore interface {
-	Load() (string, error) // 没有或解不开时返回 ErrNoToken
+	Load() (string, error) // ErrNoToken means no stored token or a token that cannot be decrypted.
 	Save(token string) error
 	Clear() error
 }
 
-// Keyring 按服务端分槽存续期令牌：地址与实例都对上才是同一槽。换去别的服务端不删旧槽，
-// 切回来不用重新登录；A 的令牌只在连 A 时取出，冒用 A 实例 ID 的另一个地址也拿不到。
+// Keyring keys each refresh-token slot by both address and instance. Keep
+// old slots when switching servers so users can reconnect. A matching
+// instance ID at a different address must not reveal a stored token.
 type Keyring interface {
 	For(addr string, inst Instance) TokenStore
 }
 
-// FileKeyring 每槽一个令牌文件，文件名是槽的摘要（不把地址写进文件名）。
+// FileKeyring stores one file per slot, using a digest rather than a server
+// address for the filename.
 //
-// 每次 For 都让这一槽换一个主人：此后只有最新取到的那份能写、能删，之前取的照样能读。
-// 换服务端再切回来时旧会话还在（Shiki 的续期不随请求取消），它晚到的续期或被拒，
-// 不能盖掉、删掉新会话刚存的令牌，也不能把旧账号的令牌写回这一槽。
+// In this process each For call claims the slot for its new handle. Older
+// handles may still read but cannot save or clear it. A refresh or rejection
+// that arrives after a server switch must not change the newer session's token.
 type FileKeyring struct{ Dir string }
 
 func (k FileKeyring) For(addr string, inst Instance) TokenStore {
@@ -41,7 +43,7 @@ func (k FileKeyring) For(addr string, inst Instance) TokenStore {
 	return slotTokens{f, l, l.owner}
 }
 
-// ErrTokenSlotTaken：同一槽后来又开了会话，这份已经不能写了。
+// ErrTokenSlotTaken means a newer handle now owns the token slot.
 var ErrTokenSlotTaken = errors.New("这一槽的登录令牌已归后来的会话")
 
 // slotTokens 是 FileKeyring 发出的一份，owner 是取到时这一槽的轮次。
@@ -62,7 +64,7 @@ func (s slotTokens) Save(token string) error {
 	return s.f.saveLocked(token)
 }
 
-// Clear 在这一槽已归后来的会话时什么都不做：要删的令牌已经不是这份存下的了。
+// Clear is a no-op if a newer handle owns the slot.
 func (s slotTokens) Clear() error {
 	s.l.mu.Lock()
 	defer s.l.mu.Unlock()
@@ -72,7 +74,8 @@ func (s slotTokens) Clear() error {
 	return s.f.clearLocked()
 }
 
-// tokenLock 让本进程里对同一个令牌文件的读写一个一个来，并记着这一槽的轮次（见 FileKeyring.For）。
+// tokenLock serializes in-process access to a token file and tracks its
+// current owner, assigned by FileKeyring.For.
 type tokenLock struct {
 	mu    sync.Mutex
 	owner uint64
@@ -164,8 +167,9 @@ func (f FileTokens) saveLocked(token string) error {
 	return writeTokenFile(f.Path, sealed)
 }
 
-// writeTokenFile 先写同目录里唯一名字的临时文件、落盘后再改名替换：同一槽的两次保存
-// （哪怕来自两个进程）不会写进同一个临时文件拼出解不开的令牌，写到一半断电、磁盘满时原令牌也还在。
+// writeTokenFile syncs a unique temporary file beside the destination
+// before replacing it. Concurrent saves cannot mix bytes, even across
+// processes, and a failed write leaves the original file in place.
 func writeTokenFile(path string, sealed []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

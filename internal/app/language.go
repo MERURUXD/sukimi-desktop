@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// messages uses the effective display locale, not the picker selection.
 func (a *app) messages() locales.Messages {
 	if a.shell.locale == nil {
 		return locales.In("")
@@ -34,7 +35,7 @@ func (a *app) languageSetting() {
 	settingRow(label, "", func() { a.settingValueMenu("display-language", label, shown, false, items) })
 }
 
-// at 同 pickButtonAt：连接、登录和离线书架靠左往右展开。
+// languagePicker uses the supplied menu anchor, for example the left edge of the offline shelf.
 func (a *app) languagePicker(at s.Anchor) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -42,6 +43,8 @@ func (a *app) languagePicker(at s.Anchor) {
 	a.pickButtonAt("display-language", label, shown, false, at, items)
 }
 
+// languageChoices checks the user preference. An empty choice means follow
+// the system, even when the effective locale is a supported language.
 func (a *app) languageChoices(m locales.Messages) (label, shown string, items []menuChoice) {
 	chosen := a.shell.chosenLocale()
 	opts := [...][2]string{{"", m.SettingsLanguageSystem()}, {"zh-Hans", "简体中文"}, {"en", "English"}}
@@ -54,7 +57,8 @@ func (a *app) languageChoices(m locales.Messages) (label, shown string, items []
 	return m.SettingsLanguage(), opts[cur][1], items
 }
 
-// 操作结果可能在切换语言后仍然显示。保留结果，显示时再按当前语言取文案。
+// actionMessage keeps the result as a formatter so it follows locale changes
+// for as long as it is visible.
 type actionMessage func(locales.Messages) string
 
 func (msg actionMessage) text(m locales.Messages) string {
@@ -64,6 +68,8 @@ func (msg actionMessage) text(m locales.Messages) string {
 	return msg(m)
 }
 
+// catalogError formats an error for the locale used to display it. Error uses
+// the source language; use errorDetail with the current locale for UI text.
 type catalogError func(locales.Messages) string
 
 func (e catalogError) Error() string                  { return e(locales.In("")) }
@@ -93,7 +99,7 @@ func errorDetail(m locales.Messages, err error) string {
 	}
 }
 
-// detailOf 把错误留到显示时再按当时的界面语言转成文字。
+// detailOf defers formatting an error until it is displayed.
 func detailOf(err error) catalogError {
 	return func(m locales.Messages) string { return errorDetail(m, err) }
 }

@@ -1,5 +1,6 @@
-// Package connect 认出地址上的服务端并开会话。界面只经这里碰到具体后端的实现，
-// 别的地方都只认 internal/backend。
+// Package connect identifies the backend at an address and opens a session.
+// The UI uses backend implementations only through this package; elsewhere it
+// depends on internal/backend.
 package connect
 
 import (
@@ -19,20 +20,21 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 )
 
-// SuwayomiMinVersion 是支持的最旧 Suwayomi，登录页上写给用户看。
+// SuwayomiMinVersion is the oldest supported version, shown on the sign-in screen.
 const SuwayomiMinVersion = suwayomi.MinServerVersion
 
-// LocalAddr 是内置 Shiki 的地址。它不是网址：连它就在本进程里跑一个 Shiki，不开端口。
+// LocalAddr selects in-process Shiki; it is not a URL or a listening address.
 const LocalAddr = "shiki://local"
 
-// ErrNoLocal：没有本机数据目录，内置 Shiki 无处存数据。
+// ErrNoLocal means no data directory is available for built-in Shiki.
 var ErrNoLocal = errors.New("no data directory for the built-in Shiki")
 
-// LocalError 是内置 Shiki 起不来，与「连不上」分开说；Kind 是其中用户能处理的几种。
+// LocalError distinguishes a built-in Shiki startup failure from a connection failure.
 type LocalError struct {
 	Err  error
 	Kind LocalKind
-	// Aside 是恢复中断时留着的原数据，Dir 是它该回去的数据目录；只有 LocalRestoreInterrupted 有
+	// Aside and Dir are set only for LocalRestoreInterrupted: Aside is the
+	// original data kept after the interruption; Dir is where it belongs.
 	Aside, Dir string
 }
 
@@ -40,10 +42,10 @@ type LocalKind int
 
 const (
 	LocalOther              LocalKind = iota
-	LocalInUse                        // 数据目录被别的 Shiki 占着
-	LocalTooNew                       // 数据由更新的版本写入，这一版不动它
-	LocalNotShiki                     // 数据库文件不是 Shiki 的，原样留着
-	LocalRestoreInterrupted           // 上次恢复备份中断，数据目录不在了
+	LocalInUse                        // another Shiki instance holds the data directory
+	LocalTooNew                       // a newer version wrote the data; leave it untouched
+	LocalNotShiki                     // the database does not belong to Shiki; leave it untouched
+	LocalRestoreInterrupted           // a previous restore was interrupted and the live data directory is missing
 )
 
 func localError(err error) *LocalError {
@@ -64,23 +66,25 @@ func localError(err error) *LocalError {
 func (e *LocalError) Error() string { return "built-in Shiki: " + e.Err.Error() }
 func (e *LocalError) Unwrap() error { return e.Err }
 
-// Dialer 认地址、开会话，也管内置的 Shiki：第一次连 LocalAddr 时在 dir 里起，StopLocal 时关。
-// 内置会话的请求经 Dialer 转给当时在跑的那个，关了以后回 503。
+// Dialer identifies backends and opens sessions. The first probe of LocalAddr
+// starts the embedded Shiki server; StopLocal stops it. Local sessions forward
+// requests to the currently running instance and receive HTTP 503 if it stops.
 type Dialer struct {
 	dir      string
 	location *string
 
-	mu  sync.Mutex // 起与关排队，不会两个同时开数据目录
+	mu  sync.Mutex // serializes startup and shutdown to avoid opening the directory twice
 	srv atomic.Pointer[shikiserver.Server]
 }
 
-// NewDialer 的 dir 是内置 Shiki 的数据目录，空的话没有内置模式。
+// NewDialer uses dir for built-in Shiki. An empty dir disables embedded mode.
 func NewDialer(dir string) *Dialer { return &Dialer{dir: dir} }
 
-// ExistingDialer 只打开迁移过的书库。外接卷断开时不能在挂载点新建空库。
+// ExistingDialer opens only the migrated library matching id. It must not
+// create an empty library at the mount point when the volume is disconnected.
 func ExistingDialer(dir, id string) *Dialer { return &Dialer{dir: dir, location: &id} }
 
-// LocalDir 是内置 Shiki 的数据目录，空的话没有内置模式（没有 Dialer 也一样）。
+// LocalDir returns the embedded data directory, or an empty string if unavailable.
 func (d *Dialer) LocalDir() string {
 	if d == nil {
 		return ""
@@ -88,7 +92,7 @@ func (d *Dialer) LocalDir() string {
 	return d.dir
 }
 
-// Probe 问出服务端是哪种后端、名字、版本与登录方式。
+// Probe identifies the backend, server name, version, and authentication method.
 func (d *Dialer) Probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
 	if addr != LocalAddr {
 		return probe(ctx, addr)
@@ -99,7 +103,8 @@ func (d *Dialer) Probe(ctx context.Context, addr string) (backend.ServerInfo, er
 	return shiki.ProbeLocal(ctx, http.HandlerFunc(d.serveLocal))
 }
 
-// Open 按 Probe 认出的后端开会话；onSignedOut 在令牌失效、得重新登录时调用。
+// Open uses the backend identified by Probe. onSignedOut runs when the token
+// is no longer valid and the user must sign in again.
 func (d *Dialer) Open(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn {
 	if addr == LocalAddr {
 		return shiki.NewLocal(http.HandlerFunc(d.serveLocal))
@@ -109,8 +114,8 @@ func (d *Dialer) Open(addr string, info backend.ServerInfo, store backend.TokenS
 
 var stampShikiVersion sync.Once
 
-// embeddedShikiVersion：内置 Shiki 的版本号要打包时用 ldflags 设，没设（为 dev）时取依赖的模块版本，
-// 关于页与备份里才不是 dev。
+// embeddedShikiVersion uses the packaging override when present. A dev build
+// falls back to the module version so About and backups can identify Shiki.
 func embeddedShikiVersion(v string) string {
 	if v != "dev" {
 		return v
@@ -150,7 +155,7 @@ func (d *Dialer) startLocal(ctx context.Context) error {
 		}
 	}
 	stampShikiVersion.Do(func() { shikiserver.Version = embeddedShikiVersion(shikiserver.Version) })
-	// 服务端活得比这次连接长，起的时候不跟着连接取消
+	// The embedded server outlives this connection attempt; keep its startup independent of cancellation.
 	srv, err := shikiserver.New(context.WithoutCancel(ctx), shikiserver.Options{DataDir: d.dir, Embedded: true, Log: slog.Default()})
 	if err != nil {
 		return localError(err)
@@ -168,8 +173,9 @@ func (d *Dialer) serveLocal(w http.ResponseWriter, r *http.Request) {
 	srv.Handler().ServeHTTP(w, r)
 }
 
-// StopLocal 关掉内置 Shiki（没在跑就什么也不做）：不再接新请求，等手里的请求做完，
-// ctx 到期就不等了。换去别的服务端与退出时调用，免得没人看着的定时更新还在跑、数据目录还占着。
+// StopLocal stops accepting requests and waits for active requests, subject
+// to ctx. Call it when switching servers or quitting so background updates
+// do not keep running and the data directory can be released.
 func (d *Dialer) StopLocal(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -180,7 +186,8 @@ func (d *Dialer) StopLocal(ctx context.Context) error {
 	return srv.Shutdown(ctx)
 }
 
-// probe 先按 Shiki 认，答了却不是 Shiki 再按 Suwayomi 认；连不上就不再试第二种。
+// probe tries Shiki first and falls back to Suwayomi only after an explicit
+// non-Shiki response. A connectivity error is not a reason to try another backend.
 func probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
 	info, err := shiki.Probe(ctx, addr)
 	if !errors.Is(err, shiki.ErrNotShiki) {

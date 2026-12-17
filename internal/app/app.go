@@ -58,7 +58,8 @@ type app struct {
 
 	info backend.ServerInfo
 	conn backend.Conn
-	// gen 在换会话、退出时加一；后台任务带着发起时的 gen，回来时对不上就丢弃结果
+	// gen advances on session reset, including sign-out. Background results
+	// apply only to the generation that launched them.
 	gen        int
 	sessionCtx context.Context
 	stop       context.CancelFunc
@@ -66,7 +67,8 @@ type app struct {
 	username, password string
 	// 初始化页的令牌与第二遍密码，同密码一样发出即清
 	setupToken, password2 string
-	// authNotice 是登录页上不算出错的说明（如改了密码要重新登录），authProblem 优先
+	// authNotice is informational, for example when a password change requires
+	// signing in again. authProblem takes precedence on the sign-in form.
 	authNotice  catalogError
 	authProblem catalogError
 	// authEdited 记出错以后用户有没有改过输入，改过就不再把这次错误摆在书页和输入框上
@@ -242,11 +244,13 @@ type app struct {
 	// bangumiWork 记在途的公开评分后台任务。它们写 bangumi.json，换会话后界面状态即丢弃，要等写完只能看这里
 	bangumiWork sync.WaitGroup
 
-	// offlineRoot 为空时禁用离线功能；off 为当前账号的本机副本状态（离线书架上是书架所属账号的）
+	// An empty offlineRoot disables offline storage. off belongs to the current
+	// account, or to the owner of the open offline shelf.
 	offlineRoot string
 	off         *offlineState
-	// account 是按账号存的本机数据（off、快照）现在属于谁：会话恢复或登录后查出并换上（useAccount），
-	// 没查到时为零值、这些都不开
+	// account identifies the owner of offline copies and snapshots. useAccount
+	// sets it after session restore or sign-in. Do not open those stores for an
+	// unresolved account.
 	account       backend.Account
 	offlineMoving bool
 	// offlineOpenErr 是离线副本上次没能打开的原因，打开成功即清空
@@ -280,7 +284,8 @@ func (a *app) start() {
 	}
 }
 
-// later 在后台跑 fn，结果经 post 送回；期间换了会话就丢弃。
+// later runs fn in the background and posts its apply callback to the UI.
+// It discards the result if the session generation changed in the meantime.
 func (a *app) later(fn func() func()) {
 	gen := a.gen
 	a.inflight.Add(1)
@@ -295,11 +300,12 @@ func (a *app) later(fn func() func()) {
 	}()
 }
 
-// gql 给还没换到 backend 接口的代码用（白名单见 api_guard_test.go）；没连上或连的不是 Suwayomi 时为 nil。
+// resetSession cancels the old session context and discards session-owned UI
+// state. The caller handles the connection and the next account.
 func (a *app) resetSession() {
 	a.authProblem, a.authNotice = nil, nil
 	a.atLoginErr = nil
-	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
+	// Retry actions in toasts carry work and chapter IDs from the old session.
 	a.toasts, a.toastsReset = nil, true
 	touch()
 	a.resetReading()
@@ -335,14 +341,15 @@ func (a *app) resetSession() {
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
-	// 搜索词是上一个人打的，分类号是旧服务端的：留着会在新会话里显示旧搜索、按别的分类筛书库
+	// Clear private search text and category IDs before showing the next library.
 	a.shelf.query, a.shelf.category = "", allCategories
 	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
 	a.shelfBar = pageBar{}
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
-	// 设置页的输入草稿与分类面板属于旧服务端：留着会把草稿写到新服务端
+	// Settings drafts and category editors belong to the old server. Do not
+	// let a later save submit those values to the new server.
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
@@ -364,8 +371,8 @@ func (a *app) resetSession() {
 	a.closeTrackerLogin()
 	a.changes = pendingChanges{}
 	a.bangumi = nil
-	// 本机副本与它的账号先留着，再登上时是同一个账号就接着用、换了人就换掉（openAccount、useAccount）。
-	// 排着队的随旧会话作废
+	// Keep the offline store for possible reuse after sign-in. openAccount
+	// and useAccount check ownership before reusing it. Queued work is discarded.
 	if a.off != nil {
 		a.off = &offlineState{store: a.off.store}
 	}
@@ -383,7 +390,8 @@ func (a *app) saveConfig() bool {
 	return true
 }
 
-// resumed：带着已存的令牌恢复的会话，这时才先显示本机的书库快照；刚登录的可能换了账号，不用。
+// enterMain can show the local library snapshot when restoring a saved
+// session. A fresh sign-in may be for another account and skips the snapshot.
 func (a *app) enterMain(resumed bool) {
 	a.screen, a.section = screenMain, a.landing
 	defer a.followPendingLink()
@@ -533,8 +541,9 @@ func (a *app) view() {
 	themeScope(func() {
 		// 主题、偏好一变整页重建，键盘焦点在侧栏上的要接回来；此时旧侧栏还在
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
-		// 主界面各页建立时拿着本会话的对象（首页、下载队列等）。掉线后重连时画面仍是主界面，
-		// 要按会话整页重建；其余界面不跟会话走，连接中重建会丢掉输入焦点。
+		// Main pages capture session objects such as Home and the download queue.
+		// Rebuild them on reconnect even if the screen has not changed. Do not
+		// rebuild other screens on a session change: it would steal input focus.
 		type screenKey struct {
 			sc      screen
 			session int
