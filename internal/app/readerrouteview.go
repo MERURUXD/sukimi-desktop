@@ -90,7 +90,7 @@ func routeHintPill(text func() string, extras func() bool, open func()) {
 		style.Radius(14), style.Align(style.Center),
 		style.Background(func() style.Color { return fillColor(c.Theme()) }),
 	).Children(func() {
-		glassText(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(text)
+		glassText(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 		ui.Show(extras, func() {
 			// 提示条高 28、圆角 14；按钮离右沿 4，圆角同心取 10
 			ui.ButtonBase().Key("route-extras").Label(m.ReaderRouteExtrasOpen()).Style(

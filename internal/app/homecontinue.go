@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -130,7 +129,7 @@ func (a *app) contSig(p *homePage, w float32) string {
 	msgs := a.messages()
 	st := a.homeStyleOf("continue", contStyles)
 	var b strings.Builder
-	fmt.Fprint(&b, w, st, p.loaded, a.homeHidePending(), p.readsCut, msgs.HomeDetails())
+	fmt.Fprint(&b, w, st, p.loaded, a.homeHidePending(), msgs.HomeDetails())
 	for _, r := range p.reads {
 		m := a.homeManga(r)
 		fmt.Fprint(&b, "|", r, homeAgo(msgs, r.at, a.now.Unix()), m.title, m.tinted, m.palette.ok, m.palette.colors, m.hue, a.nsfwBlurred(m))
@@ -638,10 +637,6 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
 		Children(func() { glassText(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 		OnClick(act(func() { a.openDetailFrom(m, sectionHome) }))
-	if p.readsCut {
-		note := msgs.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
-		ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).Tooltip(note)
-	}
 }
 
 // 也在读缩成一排小封面靠右（不含当前这部），悬停微抬。
@@ -907,9 +902,9 @@ func (a *app) contEmpty(p *homePage, w float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
-	title, hint := msgs.HomeStartTitle(), msgs.HomeStartHint()
+	title := msgs.HomeStartTitle()
 	if p.anyRead {
-		title, hint = msgs.HomeCaughtUpTitle(), msgs.HomeCaughtUpHint()
+		title = msgs.HomeCaughtUpTitle()
 	}
 	gw, gh, right, textW := float32(150), float32(200), float32(100), min(460, w-2*contEmptyPad-260)
 	if contTierFor(w) == contCompact {
@@ -925,8 +920,7 @@ func (a *app) contEmpty(p *homePage, w float32) {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(contInk(t, 0.07, 0.08)))
 		})
 		eyebrow(msgs.CommonContinueReading())
-		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.MaxWidth(max(textW, 0)))
+		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.Wrap(true), style.MaxWidth(max(textW, 0)))
 		ui.Box().Style(style.Grow(1))
 		ui.Row().Style(style.Gap(10)).Children(func() {
 			solidFace(ui.ButtonBase().Key("toLibrary").Label(msgs.HomeGoLibrary()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).

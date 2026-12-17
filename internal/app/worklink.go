@@ -568,19 +568,7 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	case done < total && len(best)+len(lib)+len(groups) == 0:
 		spinner().Label(m.CommonLoading()).Style(style.Margin(12, 0))
 	case done == total && len(best)+len(lib)+len(groups) == 0:
-		hint := m.WorkSearchEmptyHint()
-		if len(s.spellings) > 1 {
-			hint = m.WorkSearchEmptyAlsoTried(strings.Join(s.spellings[1:], "、"))
-		}
-		emptyBlock(m.WorkSearchEmpty(total, s.q), hint)
-		if !s.all && langGroup(s.lang) != "all" {
-			ui.Row().Style(style.Justify(style.Center)).Children(func() {
-				softPill(m.WorkSearchAllLanguages()).OnClick(act(func() {
-					w.linkAll = true
-					a.searchWorkLink(d)
-				}))
-			})
-		}
+		emptyBlock(m.WorkSearchEmpty(total, s.q), "")
 	}
 }
 
@@ -602,7 +590,7 @@ func (a *app) workLinkRowView(d *detail, row workLinkRow, best bool, m locales.M
 		a.workMiniCover(cand, 33, 44)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-				ui.Text(cand.title).Tooltip(cand.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(cand.title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				if best && row.variant {
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}

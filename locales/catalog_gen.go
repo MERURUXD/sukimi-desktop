@@ -1559,18 +1559,6 @@ func (msgs Messages) BrowseSearchNoSources() string {
 	return Catalog.Format(msgs.locale, "browseSearchNoSources", nil)
 }
 
-// BrowseSearchNoSourcesHint says "安装扩展后即可在这里跨图源搜索作品"
-// in the language the app shows.
-func BrowseSearchNoSourcesHint() string {
-	return i18n.Say(func(l string) string { return In(l).BrowseSearchNoSourcesHint() })
-}
-
-// BrowseSearchNoSourcesHint says "安装扩展后即可在这里跨图源搜索作品"
-// in the language of msgs.
-func (msgs Messages) BrowseSearchNoSourcesHint() string {
-	return Catalog.Format(msgs.locale, "browseSearchNoSourcesHint", nil)
-}
-
 // BrowseSearchOpenExtensions says "管理扩展"
 // in the language the app shows.
 func BrowseSearchOpenExtensions() string {
@@ -1583,25 +1571,25 @@ func (msgs Messages) BrowseSearchOpenExtensions() string {
 	return Catalog.Format(msgs.locale, "browseSearchOpenExtensions", nil)
 }
 
-// BrowseNoSourcesBody says "在「扩展」中安装扩展后，其图源将显示在这里"
+// BrowseNoSourcesBody says "从「扩展」安装图源扩展"
 // in the language the app shows.
 func BrowseNoSourcesBody() string {
 	return i18n.Say(func(l string) string { return In(l).BrowseNoSourcesBody() })
 }
 
-// BrowseNoSourcesBody says "在「扩展」中安装扩展后，其图源将显示在这里"
+// BrowseNoSourcesBody says "从「扩展」安装图源扩展"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesBody() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBody", nil)
 }
 
-// BrowseNoSourcesBodyUser says "管理员安装扩展后，其图源将显示在这里"
+// BrowseNoSourcesBodyUser says "请联系管理员安装扩展"
 // in the language the app shows.
 func BrowseNoSourcesBodyUser() string {
 	return i18n.Say(func(l string) string { return In(l).BrowseNoSourcesBodyUser() })
 }
 
-// BrowseNoSourcesBodyUser says "管理员安装扩展后，其图源将显示在这里"
+// BrowseNoSourcesBodyUser says "请联系管理员安装扩展"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesBodyUser() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBodyUser", nil)
@@ -3923,13 +3911,13 @@ func (msgs Messages) DetailFilterChapters() string {
 	return Catalog.Format(msgs.locale, "detailFilterChapters", nil)
 }
 
-// DetailFooterSelectHint says "按住 Shift 点击可连续选择"
+// DetailFooterSelectHint says "Shift + 单击连选"
 // in the language the app shows.
 func DetailFooterSelectHint() string {
 	return i18n.Say(func(l string) string { return In(l).DetailFooterSelectHint() })
 }
 
-// DetailFooterSelectHint says "按住 Shift 点击可连续选择"
+// DetailFooterSelectHint says "Shift + 单击连选"
 // in the language of msgs.
 func (msgs Messages) DetailFooterSelectHint() string {
 	return Catalog.Format(msgs.locale, "detailFooterSelectHint", nil)
@@ -4185,18 +4173,6 @@ func DetailPickActions() string {
 // in the language of msgs.
 func (msgs Messages) DetailPickActions() string {
 	return Catalog.Format(msgs.locale, "detailPickActions", nil)
-}
-
-// DetailPickEmpty says "点一话来选"
-// in the language the app shows.
-func DetailPickEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).DetailPickEmpty() })
-}
-
-// DetailPickEmpty says "点一话来选"
-// in the language of msgs.
-func (msgs Messages) DetailPickEmpty() string {
-	return Catalog.Format(msgs.locale, "detailPickEmpty", nil)
 }
 
 // DetailPickSelected says "已选 {count} 话"
@@ -4953,18 +4929,6 @@ func DownloadsDeleteFinished() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsDeleteFinished() string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteFinished", nil)
-}
-
-// DownloadsEmptyHint says "在作品详情中选择章节，点击「下载」"
-// in the language the app shows.
-func DownloadsEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).DownloadsEmptyHint() })
-}
-
-// DownloadsEmptyHint says "在作品详情中选择章节，点击「下载」"
-// in the language of msgs.
-func (msgs Messages) DownloadsEmptyHint() string {
-	return Catalog.Format(msgs.locale, "downloadsEmptyHint", nil)
 }
 
 // DownloadsEmptyTitle says "下载队列为空"
@@ -5975,18 +5939,6 @@ func (msgs Messages) HistoryEmpty() string {
 	return Catalog.Format(msgs.locale, "historyEmpty", nil)
 }
 
-// HistoryEmptyHint says "读过的漫画将按日期显示在这里"
-// in the language the app shows.
-func HistoryEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).HistoryEmptyHint() })
-}
-
-// HistoryEmptyHint says "读过的漫画将按日期显示在这里"
-// in the language of msgs.
-func (msgs Messages) HistoryEmptyHint() string {
-	return Catalog.Format(msgs.locale, "historyEmptyHint", nil)
-}
-
 // HistoryEntryLabel says "{title}，{chapter}，{state}，{date} {time}。打开继续阅读"
 // in the language the app shows.
 func HistoryEntryLabel(title string, chapter string, state string, date string, time_ string) string {
@@ -6011,16 +5963,16 @@ func (msgs Messages) HistoryFinished() string {
 	return Catalog.Format(msgs.locale, "historyFinished", nil)
 }
 
-// HistoryFinishedRecent says "最近的作品均已读完"
+// HistoryUnfinishedEmpty says "暂无未读完的作品"
 // in the language the app shows.
-func HistoryFinishedRecent() string {
-	return i18n.Say(func(l string) string { return In(l).HistoryFinishedRecent() })
+func HistoryUnfinishedEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).HistoryUnfinishedEmpty() })
 }
 
-// HistoryFinishedRecent says "最近的作品均已读完"
+// HistoryUnfinishedEmpty says "暂无未读完的作品"
 // in the language of msgs.
-func (msgs Messages) HistoryFinishedRecent() string {
-	return Catalog.Format(msgs.locale, "historyFinishedRecent", nil)
+func (msgs Messages) HistoryUnfinishedEmpty() string {
+	return Catalog.Format(msgs.locale, "historyUnfinishedEmpty", nil)
 }
 
 // HistoryHide says "从历史记录移除"
@@ -6155,28 +6107,16 @@ func (msgs Messages) HistoryReadProgress(page int, total int) string {
 	return Catalog.Format(msgs.locale, "historyReadProgress", map[string]any{"page": page, "total": total})
 }
 
-// HistorySearch says "搜索历史"
+// HistorySearch says "搜索漫画名"
 // in the language the app shows.
 func HistorySearch() string {
 	return i18n.Say(func(l string) string { return In(l).HistorySearch() })
 }
 
-// HistorySearch says "搜索历史"
+// HistorySearch says "搜索漫画名"
 // in the language of msgs.
 func (msgs Messages) HistorySearch() string {
 	return Catalog.Format(msgs.locale, "historySearch", nil)
-}
-
-// HistorySearchHint says "仅按漫画名搜索，可换个关键词或切回「全部」"
-// in the language the app shows.
-func HistorySearchHint() string {
-	return i18n.Say(func(l string) string { return In(l).HistorySearchHint() })
-}
-
-// HistorySearchHint says "仅按漫画名搜索，可换个关键词或切回「全部」"
-// in the language of msgs.
-func (msgs Messages) HistorySearchHint() string {
-	return Catalog.Format(msgs.locale, "historySearchHint", nil)
 }
 
 // HistorySeriesCount says "{count, number, ::group-off} 部"
@@ -6201,18 +6141,6 @@ func HistoryUnfinished() string {
 // in the language of msgs.
 func (msgs Messages) HistoryUnfinished() string {
 	return Catalog.Format(msgs.locale, "historyUnfinished", nil)
-}
-
-// HistoryUnfinishedHint says "未读完的漫画将显示在这里"
-// in the language the app shows.
-func HistoryUnfinishedHint() string {
-	return i18n.Say(func(l string) string { return In(l).HistoryUnfinishedHint() })
-}
-
-// HistoryUnfinishedHint says "未读完的漫画将显示在这里"
-// in the language of msgs.
-func (msgs Messages) HistoryUnfinishedHint() string {
-	return Catalog.Format(msgs.locale, "historyUnfinishedHint", nil)
 }
 
 // HistoryUserNotReady says "未取得当前账号，无法移除历史记录"
@@ -6311,25 +6239,13 @@ func (msgs Messages) HomeBrowseSources() string {
 	return Catalog.Format(msgs.locale, "homeBrowseSources", nil)
 }
 
-// HomeCaughtUpHint says "两周内读过但未读完的作品将显示在这里"
-// in the language the app shows.
-func HomeCaughtUpHint() string {
-	return i18n.Say(func(l string) string { return In(l).HomeCaughtUpHint() })
-}
-
-// HomeCaughtUpHint says "两周内读过但未读完的作品将显示在这里"
-// in the language of msgs.
-func (msgs Messages) HomeCaughtUpHint() string {
-	return Catalog.Format(msgs.locale, "homeCaughtUpHint", nil)
-}
-
-// HomeCaughtUpTitle says "最近的作品均已读完"
+// HomeCaughtUpTitle says "近两周暂无可续读的作品"
 // in the language the app shows.
 func HomeCaughtUpTitle() string {
 	return i18n.Say(func(l string) string { return In(l).HomeCaughtUpTitle() })
 }
 
-// HomeCaughtUpTitle says "最近的作品均已读完"
+// HomeCaughtUpTitle says "近两周暂无可续读的作品"
 // in the language of msgs.
 func (msgs Messages) HomeCaughtUpTitle() string {
 	return Catalog.Format(msgs.locale, "homeCaughtUpTitle", nil)
@@ -6417,18 +6333,6 @@ func HomeCloseTrayShortcut() string {
 // in the language of msgs.
 func (msgs Messages) HomeCloseTrayShortcut() string {
 	return Catalog.Format(msgs.locale, "homeCloseTrayShortcut", nil)
-}
-
-// HomeContinueWindow says "仅统计最近 {count} 话的阅读记录"
-// in the language the app shows.
-func HomeContinueWindow(count string) string {
-	return i18n.Say(func(l string) string { return In(l).HomeContinueWindow(count) })
-}
-
-// HomeContinueWindow says "仅统计最近 {count} 话的阅读记录"
-// in the language of msgs.
-func (msgs Messages) HomeContinueWindow(count string) string {
-	return Catalog.Format(msgs.locale, "homeContinueWindow", map[string]any{"count": count})
 }
 
 // HomeContinueAction says "{next, select, next {继续阅读《{name}》下一话，{chapter}} other {继续阅读《{name}》{chapter}}}"
@@ -7643,18 +7547,6 @@ func (msgs Messages) HomeSize() string {
 	return Catalog.Format(msgs.locale, "homeSize", nil)
 }
 
-// HomeStartHint says "从书库中选一部作品开始阅读"
-// in the language the app shows.
-func HomeStartHint() string {
-	return i18n.Say(func(l string) string { return In(l).HomeStartHint() })
-}
-
-// HomeStartHint says "从书库中选一部作品开始阅读"
-// in the language of msgs.
-func (msgs Messages) HomeStartHint() string {
-	return Catalog.Format(msgs.locale, "homeStartHint", nil)
-}
-
 // HomeStartTitle says "尚未开始阅读"
 // in the language the app shows.
 func HomeStartTitle() string {
@@ -8565,18 +8457,6 @@ func HomeWeekDayTotal(count int) string {
 // in the language of msgs.
 func (msgs Messages) HomeWeekDayTotal(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekDayTotal", map[string]any{"count": count})
-}
-
-// HomeWeekEmptyHint says "书库作品的新章节和阅读记录将按天显示在这里"
-// in the language the app shows.
-func HomeWeekEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).HomeWeekEmptyHint() })
-}
-
-// HomeWeekEmptyHint says "书库作品的新章节和阅读记录将按天显示在这里"
-// in the language of msgs.
-func (msgs Messages) HomeWeekEmptyHint() string {
-	return Catalog.Format(msgs.locale, "homeWeekEmptyHint", nil)
 }
 
 // HomeWeekEmptyTitle says "近七天没有新章节，也没有阅读记录"
@@ -9969,18 +9849,6 @@ func LibraryEmptyAction() string {
 // in the language of msgs.
 func (msgs Messages) LibraryEmptyAction() string {
 	return Catalog.Format(msgs.locale, "libraryEmptyAction", nil)
-}
-
-// LibraryEmptyHint says "从「浏览」中发现作品并加入书库"
-// in the language the app shows.
-func LibraryEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryEmptyHint() })
-}
-
-// LibraryEmptyHint says "从「浏览」中发现作品并加入书库"
-// in the language of msgs.
-func (msgs Messages) LibraryEmptyHint() string {
-	return Catalog.Format(msgs.locale, "libraryEmptyHint", nil)
 }
 
 // LibraryErrorMissingMarks says "服务端未返回标记"
@@ -11613,30 +11481,6 @@ func LibrarySelectionActions() string {
 // in the language of msgs.
 func (msgs Messages) LibrarySelectionActions() string {
 	return Catalog.Format(msgs.locale, "librarySelectionActions", nil)
-}
-
-// LibrarySelectionHintChapters says "点一话来选"
-// in the language the app shows.
-func LibrarySelectionHintChapters() string {
-	return i18n.Say(func(l string) string { return In(l).LibrarySelectionHintChapters() })
-}
-
-// LibrarySelectionHintChapters says "点一话来选"
-// in the language of msgs.
-func (msgs Messages) LibrarySelectionHintChapters() string {
-	return Catalog.Format(msgs.locale, "librarySelectionHintChapters", nil)
-}
-
-// LibrarySelectionHintCovers says "点封面来选"
-// in the language the app shows.
-func LibrarySelectionHintCovers() string {
-	return i18n.Say(func(l string) string { return In(l).LibrarySelectionHintCovers() })
-}
-
-// LibrarySelectionHintCovers says "点封面来选"
-// in the language of msgs.
-func (msgs Messages) LibrarySelectionHintCovers() string {
-	return Catalog.Format(msgs.locale, "librarySelectionHintCovers", nil)
 }
 
 // LibraryShelfCleanupIncomplete says "{detail}；新建分类（ID {id}）清理未完成：{why}。分类可能仍然保留，请检查"
@@ -14771,13 +14615,13 @@ func (msgs Messages) ReaderBackgroundWhite() string {
 	return Catalog.Format(msgs.locale, "readerBackgroundWhite", nil)
 }
 
-// ReaderBookmarkHint says "点击顶栏的书签按钮或按 B 添加书签"
+// ReaderBookmarkHint says "按 B 添加书签"
 // in the language the app shows.
 func ReaderBookmarkHint() string {
 	return i18n.Say(func(l string) string { return In(l).ReaderBookmarkHint() })
 }
 
-// ReaderBookmarkHint says "点击顶栏的书签按钮或按 B 添加书签"
+// ReaderBookmarkHint says "按 B 添加书签"
 // in the language of msgs.
 func (msgs Messages) ReaderBookmarkHint() string {
 	return Catalog.Format(msgs.locale, "readerBookmarkHint", nil)
@@ -15789,18 +15633,6 @@ func StatsEmpty() string {
 // in the language of msgs.
 func (msgs Messages) StatsEmpty() string {
 	return Catalog.Format(msgs.locale, "statsEmpty", nil)
-}
-
-// StatsEmptyHint says "读完的话和阅读时长会记在这里"
-// in the language the app shows.
-func StatsEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).StatsEmptyHint() })
-}
-
-// StatsEmptyHint says "读完的话和阅读时长会记在这里"
-// in the language of msgs.
-func (msgs Messages) StatsEmptyHint() string {
-	return Catalog.Format(msgs.locale, "statsEmptyHint", nil)
 }
 
 // StatsFigChapters says "读完"
@@ -16871,25 +16703,13 @@ func (msgs Messages) StatsWorksFilterEmpty() string {
 	return Catalog.Format(msgs.locale, "statsWorksFilterEmpty", nil)
 }
 
-// StatsWorksFoot says "点一行打开作品详情"
-// in the language the app shows.
-func StatsWorksFoot() string {
-	return i18n.Say(func(l string) string { return In(l).StatsWorksFoot() })
-}
-
-// StatsWorksFoot says "点一行打开作品详情"
-// in the language of msgs.
-func (msgs Messages) StatsWorksFoot() string {
-	return Catalog.Format(msgs.locale, "statsWorksFoot", nil)
-}
-
-// StatsWorksFootMerged says "同一部作品在不同来源读的合并成一行，点一行打开作品详情"
+// StatsWorksFootMerged says "同一作品的多个来源合并为一行"
 // in the language the app shows.
 func StatsWorksFootMerged() string {
 	return i18n.Say(func(l string) string { return In(l).StatsWorksFootMerged() })
 }
 
-// StatsWorksFootMerged says "同一部作品在不同来源读的合并成一行，点一行打开作品详情"
+// StatsWorksFootMerged says "同一作品的多个来源合并为一行"
 // in the language of msgs.
 func (msgs Messages) StatsWorksFootMerged() string {
 	return Catalog.Format(msgs.locale, "statsWorksFootMerged", nil)
@@ -22499,18 +22319,6 @@ func (msgs Messages) SettingsNoticeFavorites() string {
 	return Catalog.Format(msgs.locale, "settingsNoticeFavorites", nil)
 }
 
-// SettingsNoticeFavoritesHint says "其他作品有新章节时不发送"
-// in the language the app shows.
-func SettingsNoticeFavoritesHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsNoticeFavoritesHint() })
-}
-
-// SettingsNoticeFavoritesHint says "其他作品有新章节时不发送"
-// in the language of msgs.
-func (msgs Messages) SettingsNoticeFavoritesHint() string {
-	return Catalog.Format(msgs.locale, "settingsNoticeFavoritesHint", nil)
-}
-
 // SettingsNotifications says "通知"
 // in the language the app shows.
 func SettingsNotifications() string {
@@ -22583,13 +22391,13 @@ func (msgs Messages) SettingsOfflineDeleteAfterReadHint() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterReadHint", nil)
 }
 
-// SettingsOfflineExplanation says "在作品详情中右键章节，或多选后选择「存到本机」"
+// SettingsOfflineExplanation says "在章节菜单中选择「存到本机」"
 // in the language the app shows.
 func SettingsOfflineExplanation() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsOfflineExplanation() })
 }
 
-// SettingsOfflineExplanation says "在作品详情中右键章节，或多选后选择「存到本机」"
+// SettingsOfflineExplanation says "在章节菜单中选择「存到本机」"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineExplanation() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineExplanation", nil)
@@ -22967,40 +22775,16 @@ func (msgs Messages) SettingsReaderEnhance() string {
 	return Catalog.Format(msgs.locale, "settingsReaderEnhance", nil)
 }
 
-// SettingsReaderEnhanceHint says "改善缩放清晰度"
-// in the language the app shows.
-func SettingsReaderEnhanceHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHint() })
-}
-
-// SettingsReaderEnhanceHint says "改善缩放清晰度"
-// in the language of msgs.
-func (msgs Messages) SettingsReaderEnhanceHint() string {
-	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHint", nil)
-}
-
-// SettingsReaderEnhanceHintInstall says "改善缩放清晰度；在下方「超分模型」下载后可开启 AI 超分，按住 O 对比原图"
+// SettingsReaderEnhanceHintInstall says "在下方下载模型后可启用 AI 超分"
 // in the language the app shows.
 func SettingsReaderEnhanceHintInstall() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHintInstall() })
 }
 
-// SettingsReaderEnhanceHintInstall says "改善缩放清晰度；在下方「超分模型」下载后可开启 AI 超分，按住 O 对比原图"
+// SettingsReaderEnhanceHintInstall says "在下方下载模型后可启用 AI 超分"
 // in the language of msgs.
 func (msgs Messages) SettingsReaderEnhanceHintInstall() string {
 	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHintInstall", nil)
-}
-
-// SettingsReaderEnhanceHintReady says "改善缩放清晰度；开启 AI 超分时，阅读时按住 O 对比原图"
-// in the language the app shows.
-func SettingsReaderEnhanceHintReady() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsReaderEnhanceHintReady() })
-}
-
-// SettingsReaderEnhanceHintReady says "改善缩放清晰度；开启 AI 超分时，阅读时按住 O 对比原图"
-// in the language of msgs.
-func (msgs Messages) SettingsReaderEnhanceHintReady() string {
-	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHintReady", nil)
 }
 
 // SettingsReaderFit says "缩放适配"
@@ -25475,18 +25259,6 @@ func (msgs Messages) SettingsUpscaleDownloading(percent int) string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleDownloading", map[string]any{"percent": percent})
 }
 
-// SettingsUpscaleExplanation says "按需下载超分模型。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
-// in the language the app shows.
-func SettingsUpscaleExplanation() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsUpscaleExplanation() })
-}
-
-// SettingsUpscaleExplanation says "按需下载超分模型。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O …"
-// in the language of msgs.
-func (msgs Messages) SettingsUpscaleExplanation() string {
-	return Catalog.Format(msgs.locale, "settingsUpscaleExplanation", nil)
-}
-
 // SettingsUpscaleRuntime says "下载大小含共享 DirectML 运行时"
 // in the language the app shows.
 func SettingsUpscaleRuntime() string {
@@ -27071,28 +26843,16 @@ func (msgs Messages) TrackingPossibleMatch(name string) string {
 	return Catalog.Format(msgs.locale, "trackingPossibleMatch", map[string]any{"name": name})
 }
 
-// TrackingPrivate says "不公开"
+// TrackingPrivate says "仅自己可见"
 // in the language the app shows.
 func TrackingPrivate() string {
 	return i18n.Say(func(l string) string { return In(l).TrackingPrivate() })
 }
 
-// TrackingPrivate says "不公开"
+// TrackingPrivate says "仅自己可见"
 // in the language of msgs.
 func (msgs Messages) TrackingPrivate() string {
 	return Catalog.Format(msgs.locale, "trackingPrivate", nil)
-}
-
-// TrackingPrivateHint says "不公开（仅自己可见）"
-// in the language the app shows.
-func TrackingPrivateHint() string {
-	return i18n.Say(func(l string) string { return In(l).TrackingPrivateHint() })
-}
-
-// TrackingPrivateHint says "不公开（仅自己可见）"
-// in the language of msgs.
-func (msgs Messages) TrackingPrivateHint() string {
-	return Catalog.Format(msgs.locale, "trackingPrivateHint", nil)
 }
 
 // TrackingProgress says "读到"
@@ -27791,18 +27551,6 @@ func (msgs Messages) TrackingDatesEditOn(service string) string {
 	return Catalog.Format(msgs.locale, "trackingDatesEditOn", map[string]any{"service": service})
 }
 
-// TrackingPrivateNote says "记录只有自己能看到"
-// in the language the app shows.
-func TrackingPrivateNote() string {
-	return i18n.Say(func(l string) string { return In(l).TrackingPrivateNote() })
-}
-
-// TrackingPrivateNote says "记录只有自己能看到"
-// in the language of msgs.
-func (msgs Messages) TrackingPrivateNote() string {
-	return Catalog.Format(msgs.locale, "trackingPrivateNote", nil)
-}
-
 // TrackingSync says "同步"
 // in the language the app shows.
 func TrackingSync() string {
@@ -28017,18 +27765,6 @@ func UpdatesEmpty() string {
 // in the language of msgs.
 func (msgs Messages) UpdatesEmpty() string {
 	return Catalog.Format(msgs.locale, "updatesEmpty", nil)
-}
-
-// UpdatesEmptyHint says "书库漫画的新章节将按获取日期显示在这里"
-// in the language the app shows.
-func UpdatesEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).UpdatesEmptyHint() })
-}
-
-// UpdatesEmptyHint says "书库漫画的新章节将按获取日期显示在这里"
-// in the language of msgs.
-func (msgs Messages) UpdatesEmptyHint() string {
-	return Catalog.Format(msgs.locale, "updatesEmptyHint", nil)
 }
 
 // UpdatesEnqueueLabel says "下载 {title} {chapter}"
@@ -33863,18 +33599,6 @@ func (msgs Messages) WorkMoreHistory() string {
 	return Catalog.Format(msgs.locale, "workMoreHistory", nil)
 }
 
-// WorkSourcesSingle says "目前只有 1 个来源"
-// in the language the app shows.
-func WorkSourcesSingle() string {
-	return i18n.Say(func(l string) string { return In(l).WorkSourcesSingle() })
-}
-
-// WorkSourcesSingle says "目前只有 1 个来源"
-// in the language of msgs.
-func (msgs Messages) WorkSourcesSingle() string {
-	return Catalog.Format(msgs.locale, "workSourcesSingle", nil)
-}
-
 // WorkSourcesCount says "{count, plural, other {# 个来源合为一部作品}}"
 // in the language the app shows.
 func WorkSourcesCount(count int) string {
@@ -33983,37 +33707,25 @@ func (msgs Messages) WorkLinkNamed(name string) string {
 	return Catalog.Format(msgs.locale, "workLinkNamed", map[string]any{"name": name})
 }
 
-// WorkSearchAll says "在所有图源中搜索"
+// WorkSearchOtherSources says "搜索其他来源"
 // in the language the app shows.
-func WorkSearchAll() string {
-	return i18n.Say(func(l string) string { return In(l).WorkSearchAll() })
+func WorkSearchOtherSources() string {
+	return i18n.Say(func(l string) string { return In(l).WorkSearchOtherSources() })
 }
 
-// WorkSearchAll says "在所有图源中搜索"
+// WorkSearchOtherSources says "搜索其他来源"
 // in the language of msgs.
-func (msgs Messages) WorkSearchAll() string {
-	return Catalog.Format(msgs.locale, "workSearchAll", nil)
+func (msgs Messages) WorkSearchOtherSources() string {
+	return Catalog.Format(msgs.locale, "workSearchOtherSources", nil)
 }
 
-// WorkSearchAllHint says "找到同一部作品的其他来源，繁简书名都能搜到"
-// in the language the app shows.
-func WorkSearchAllHint() string {
-	return i18n.Say(func(l string) string { return In(l).WorkSearchAllHint() })
-}
-
-// WorkSearchAllHint says "找到同一部作品的其他来源，繁简书名都能搜到"
-// in the language of msgs.
-func (msgs Messages) WorkSearchAllHint() string {
-	return Catalog.Format(msgs.locale, "workSearchAllHint", nil)
-}
-
-// WorkLinkHint says "关联后，各来源的章节合并在一个列表里，可以随时换来源阅读。"
+// WorkLinkHint says "关联后合并章节，阅读时可切换来源。"
 // in the language the app shows.
 func WorkLinkHint() string {
 	return i18n.Say(func(l string) string { return In(l).WorkLinkHint() })
 }
 
-// WorkLinkHint says "关联后，各来源的章节合并在一个列表里，可以随时换来源阅读。"
+// WorkLinkHint says "关联后合并章节，阅读时可切换来源。"
 // in the language of msgs.
 func (msgs Messages) WorkLinkHint() string {
 	return Catalog.Format(msgs.locale, "workLinkHint", nil)
@@ -34029,18 +33741,6 @@ func WorkLinkMore() string {
 // in the language of msgs.
 func (msgs Messages) WorkLinkMore() string {
 	return Catalog.Format(msgs.locale, "workLinkMore", nil)
-}
-
-// WorkLinkMoreHint says "在所有图源中搜索同一部作品"
-// in the language the app shows.
-func WorkLinkMoreHint() string {
-	return i18n.Say(func(l string) string { return In(l).WorkLinkMoreHint() })
-}
-
-// WorkLinkMoreHint says "在所有图源中搜索同一部作品"
-// in the language of msgs.
-func (msgs Messages) WorkLinkMoreHint() string {
-	return Catalog.Format(msgs.locale, "workLinkMoreHint", nil)
 }
 
 // WorkUnlinkPrimaryHint says "它是首选来源，先选一个新的首选"
@@ -34067,13 +33767,13 @@ func (msgs Messages) WorkUnlinkKeeps(name string) string {
 	return Catalog.Format(msgs.locale, "workUnlinkKeeps", map[string]any{"name": name})
 }
 
-// WorkAlsoSearching says "也在搜「{title}」"
+// WorkAlsoSearching says "也查「{title}」"
 // in the language the app shows.
 func WorkAlsoSearching(title string) string {
 	return i18n.Say(func(l string) string { return In(l).WorkAlsoSearching(title) })
 }
 
-// WorkAlsoSearching says "也在搜「{title}」"
+// WorkAlsoSearching says "也查「{title}」"
 // in the language of msgs.
 func (msgs Messages) WorkAlsoSearching(title string) string {
 	return Catalog.Format(msgs.locale, "workAlsoSearching", map[string]any{"title": title})
@@ -34223,42 +33923,6 @@ func (msgs Messages) WorkSearchEmpty(count int, query string) string {
 	return Catalog.Format(msgs.locale, "workSearchEmpty", map[string]any{"count": count, "query": query})
 }
 
-// WorkSearchEmptyAlsoTried says "也搜过「{title}」。可以试试更短的书名，或者搜全部语言的图源。"
-// in the language the app shows.
-func WorkSearchEmptyAlsoTried(title string) string {
-	return i18n.Say(func(l string) string { return In(l).WorkSearchEmptyAlsoTried(title) })
-}
-
-// WorkSearchEmptyAlsoTried says "也搜过「{title}」。可以试试更短的书名，或者搜全部语言的图源。"
-// in the language of msgs.
-func (msgs Messages) WorkSearchEmptyAlsoTried(title string) string {
-	return Catalog.Format(msgs.locale, "workSearchEmptyAlsoTried", map[string]any{"title": title})
-}
-
-// WorkSearchEmptyHint says "可以试试更短的书名，或者搜全部语言的图源。"
-// in the language the app shows.
-func WorkSearchEmptyHint() string {
-	return i18n.Say(func(l string) string { return In(l).WorkSearchEmptyHint() })
-}
-
-// WorkSearchEmptyHint says "可以试试更短的书名，或者搜全部语言的图源。"
-// in the language of msgs.
-func (msgs Messages) WorkSearchEmptyHint() string {
-	return Catalog.Format(msgs.locale, "workSearchEmptyHint", nil)
-}
-
-// WorkSearchAllLanguages says "搜索全部语言"
-// in the language the app shows.
-func WorkSearchAllLanguages() string {
-	return i18n.Say(func(l string) string { return In(l).WorkSearchAllLanguages() })
-}
-
-// WorkSearchAllLanguages says "搜索全部语言"
-// in the language of msgs.
-func (msgs Messages) WorkSearchAllLanguages() string {
-	return Catalog.Format(msgs.locale, "workSearchAllLanguages", nil)
-}
-
 // WorkNoSources says "没有可以搜索的图源"
 // in the language the app shows.
 func WorkNoSources() string {
@@ -34403,13 +34067,13 @@ func (msgs Messages) LibrarySameTitleSources(count int) string {
 	return Catalog.Format(msgs.locale, "librarySameTitleSources", map[string]any{"count": count})
 }
 
-// LibrarySameTitleLinkHint says "…"
+// LibrarySameTitleLinkHint says "关联后，书库只显示一部作品，章节合并，阅读时可切换来源。"
 // in the language the app shows.
 func LibrarySameTitleLinkHint() string {
 	return i18n.Say(func(l string) string { return In(l).LibrarySameTitleLinkHint() })
 }
 
-// LibrarySameTitleLinkHint says "…"
+// LibrarySameTitleLinkHint says "关联后，书库只显示一部作品，章节合并，阅读时可切换来源。"
 // in the language of msgs.
 func (msgs Messages) LibrarySameTitleLinkHint() string {
 	return Catalog.Format(msgs.locale, "librarySameTitleLinkHint", nil)

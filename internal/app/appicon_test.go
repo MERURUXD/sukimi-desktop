@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -106,6 +107,20 @@ func TestSettingsAppIconSwitch(t *testing.T) {
 	}
 	if info, ok := h.tt.AccessNamed(zh.SettingsAppIconCoral()); !ok || !info.Checked {
 		t.Fatalf("默认图标应已选中：ok=%v info=%+v", ok, info)
+	}
+
+	if err := h.tt.Hover(zh.SettingsAppIconCoral()); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Advance(time.Second)
+	var labels int
+	for _, s := range h.tt.Texts() {
+		if s == zh.SettingsAppIconCoral() {
+			labels++
+		}
+	}
+	if labels != 1 {
+		t.Errorf("图标名称和悬停提示重复：%q", h.tt.Texts())
 	}
 
 	h.click(zh.SettingsAppIconDev())

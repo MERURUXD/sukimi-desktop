@@ -28,12 +28,9 @@
 "page.onlyLong" = "Page %1$d · total unknown";
 
 "empty.never.title" = "Nothing started yet";
-"empty.never.hint" = "Choose a work in your library to start reading";
 "empty.never.cta" = "Open Library";
-"empty.done.title" = "All caught up";
-"empty.done.hint" = "Recent unfinished works appear here";
+"empty.done.title" = "Nothing to continue from the last two weeks";
 "empty.done.cta" = "Open Home";
-"empty.hint" = "Works you read in the last two weeks but haven't finished line up here";
 
 "signedOut" = "Not connected";
 "signedOut.hint" = "Sign in to your server to see what you are reading";
@@ -60,7 +57,6 @@
 "updates.more" = "%1$@ + %2$d more";
 "updates.others" = "%d more in other series this week";
 "updates.allRead" = "All %d read this week";
-"updates.allRead.hint" = "New chapters will show up here";
 "updates.none" = "No new chapters this week";
 "updates.none.checked" = "Last checked %@";
 "updates.none.cta" = "Open Updates";
@@ -111,9 +107,7 @@
 "random.offlineLong" = "Not connected · Last picks";
 "random.stale" = "Picks from %@";
 "random.chapters" = "%d chapters";
-"random.empty" = "You've started everything";
-"random.empty.hint" = "Add new works to your library to get a pick";
-"random.empty.hintShort" = "Add new works to get a pick";
+"random.empty" = "No titles to recommend";
 "random.empty.cta" = "Open Library";
 "random.signedOut.hint" = "Sign in to a server in Sukimi to get a pick from your library";
 "random.signedOut.hintShort" = "Sign in to get a pick";

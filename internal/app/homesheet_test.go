@@ -27,8 +27,13 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	if !h.sheetOpen() {
 		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
 	}
-	if !h.tt.HasText(zh.HomeStyleRegularName()) || !h.tt.HasText(homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)) {
-		t.Errorf("面板没写当前样式：%q", h.tt.Texts())
+	label := zh.HomeStyleRegularName()
+	desc := homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)
+	if !h.tt.HasExactText(label) || h.tt.HasExactText(desc) {
+		t.Errorf("已有预览，样式名不需要再跟一行说明：%q", h.tt.Texts())
+	}
+	if _, ok := h.tt.AccessNamed(joinDot(label, desc)); !ok {
+		t.Error("读屏未保留样式说明")
 	}
 
 	h.click(zh.HomeNextStyle())

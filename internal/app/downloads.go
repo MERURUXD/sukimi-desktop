@@ -362,7 +362,7 @@ func (a *app) downloadsView() {
 						case !q.loaded:
 							spinner()
 						case len(q.queue) == 0:
-							emptyBlock(m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Style(style.Margin(88, 0, 0, 0))
+							emptyBlock(m.DownloadsEmptyTitle(), "").Style(style.Margin(88, 0, 0, 0))
 						}
 					})
 				})

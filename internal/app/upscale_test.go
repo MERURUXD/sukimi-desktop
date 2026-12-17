@@ -1987,12 +1987,20 @@ func TestReaderEnhanceHintCopy(t *testing.T) {
 	defer func() { upscaleSupported = prev }()
 
 	upscaleSupported = false
-	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHint() {
-		t.Errorf("unsupported hint = %q", got)
+	if got := a.readerEnhanceHint(zh); got != "" {
+		t.Errorf("不支持超分时无需说明：%q", got)
 	}
-
 	upscaleSupported = true
-	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHint() {
-		t.Errorf("no-plugin-dir hint = %q", got)
+	if got := a.readerEnhanceHint(zh); got != "" {
+		t.Errorf("没有模型目录时不应指向下载入口：%q", got)
+	}
+	a.cacheRoot = t.TempDir()
+	a.upscale.installed = map[upscale.EngineID]bool{}
+	if got := a.readerEnhanceHint(zh); got != zh.SettingsReaderEnhanceHintInstall() {
+		t.Errorf("可安装且没有模型时应说明下载入口：%q", got)
+	}
+	a.upscale.installed[upscale.EngineCoreML] = true
+	if got := a.readerEnhanceHint(zh); got != "" {
+		t.Errorf("已有模型不重复说明：%q", got)
 	}
 }

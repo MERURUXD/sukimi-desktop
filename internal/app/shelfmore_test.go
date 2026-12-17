@@ -129,7 +129,7 @@ func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 func TestShelfPickAndEscape(t *testing.T) {
 	h := shelfHarness(t)
 	h.click(zh.LibraryMultiSelect())
-	h.until("操作栏", func() bool { return h.tt.HasText(zh.LibrarySelectionHintCovers()) })
+	h.until("操作栏", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(0, zh.LibraryUnitTitles())) })
 	h.click("虚构作品 2")
 	h.click("虚构作品 3")
 	if h.a.detail != nil {

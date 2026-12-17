@@ -524,7 +524,6 @@ struct RandomBody: View {
 
     private func emptyBody(signedOut: Bool, _ t: Strings, height: CGFloat) -> some View {
         let title = t(signedOut ? "signedOut" : "random.empty")
-        let hint = t(signedOut ? (small ? "random.signedOut.hintShort" : "random.signedOut.hint") : (small ? "random.empty.hintShort" : "random.empty.hint"))
         let cta = t(signedOut ? "signedOut.cta" : "random.empty.cta")
         let coverH: CGFloat = large ? 156 : min(110, height - 22 - 6)
         return VStack(alignment: .leading, spacing: 0) {
@@ -543,7 +542,10 @@ struct RandomBody: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Spacer(minLength: 0)
                     Text(title).font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
-                    Text(hint).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                    if signedOut {
+                        Text(t(small ? "random.signedOut.hintShort" : "random.signedOut.hint"))
+                            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                    }
                     HStack(spacing: 3) {
                         Text(cta).font(.system(size: 12, weight: .semibold))
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))

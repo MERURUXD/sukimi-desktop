@@ -2232,7 +2232,7 @@ func (a *app) readerTop() ui.Element {
 					style.Radius(14), style.Align(style.Center),
 					style.Background(func() style.Color { return fillColor(c.Theme()) }),
 				).Children(func() {
-					glassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(noticeText)
+					glassText(noticeText).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 				})
 			})
 			a.readerHint(r)

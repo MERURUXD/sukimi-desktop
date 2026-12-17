@@ -67,7 +67,7 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h := detailHarness(t, 6)
 	d := h.a.detail
 	h.click(zh.DetailSelect())
-	h.until("操作栏", func() bool { return h.tt.HasText(zh.DetailPickEmpty()) })
+	h.until("操作栏", func() bool { return h.tt.HasText(zh.DetailPickSelected(0)) })
 	h.click(zh.DetailChapterRowUnread("第 5 话"))
 	// 末行只露出上缘，Click 按整行中点点不到，点露出的那一截
 	row, ok := h.tt.Find(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
@@ -113,7 +113,7 @@ func TestDetailEnglishSelectionAndZoom(t *testing.T) {
 	h.tt.SetLocale("en")
 	h.tt.Resize(float32(860), float32(700))
 	h.click("Select")
-	h.until("英文多选栏", func() bool { return h.tt.HasText("Select a chapter") })
+	h.until("英文多选栏", func() bool { return h.tt.HasExactText("0 chapters selected") })
 	for _, want := range []string{"Chapter selection actions", "Select all", "Exit selection"} {
 		if !h.tt.HasText(want) {
 			t.Errorf("英文多选栏缺少 %q；界面文字 %q", want, h.tt.Texts())

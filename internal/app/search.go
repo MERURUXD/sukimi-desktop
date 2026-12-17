@@ -295,12 +295,12 @@ func (a *app) searchView() {
 							failBlock(a.browse.srcState.err(m), act(a.loadSources)).Style(style.Margin(12, 0, 0, 0))
 						case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(a.libraryHits(s.q, 1)) == 0:
 							ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
-								emptyBlock(m.BrowseSearchNoSources(), m.BrowseSearchNoSourcesHint())
-								action := m.LibraryEmptyAction()
-								if a.admin() {
-									action = m.BrowseSearchOpenExtensions()
+								if !a.admin() {
+									emptyBlock(m.BrowseSearchNoSources(), m.BrowseNoSourcesBodyUser())
+									return
 								}
-								softButton(action).Key("search-no-sources").OnClick(act(func() {
+								emptyBlock(m.BrowseSearchNoSources(), "")
+								softButton(m.BrowseSearchOpenExtensions()).Key("search-no-sources").OnClick(act(func() {
 									a.section = sectionBrowse
 									if a.admin() && a.browse != nil {
 										a.browse.tab = 1

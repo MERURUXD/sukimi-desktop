@@ -264,7 +264,7 @@ func (a *app) rsBody(p *readStatsPage, w float32) {
 			pageProblem(homeStatsErrorMessage(m, p.err), act(func() { a.retryStats(p) }))
 		}
 		if p.book.Empty() {
-			ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), m.StatsEmptyHint()) })
+			ui.Column().Style(style.Gap(6), style.Padding(24, 0)).Children(func() { emptyBlock(m.StatsEmpty(), "") })
 			return
 		}
 		if p.enter {

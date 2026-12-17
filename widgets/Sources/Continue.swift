@@ -93,8 +93,8 @@ enum ContinueStatus {
 // 没有可续读与未登录共用一套版式：说明一句、落脚的去处一处。
 struct ContinueBlank {
     let title: String
-    let hint: String
-    let shortHint: String
+    let hint: String?
+    let shortHint: String?
     let cta: String
     let url: URL
 }
@@ -110,8 +110,7 @@ func continueScreen(_ entry: ContinueEntry, _ t: Strings) -> ContinueScreen {
     guard let main = snap.data.items.first else {
         let done = snap.data.empty == "done"
         let key = done ? "empty.done" : "empty.never"
-        let hint = t(key + ".hint")
-        return .blank(ContinueBlank(title: t(key + ".title"), hint: hint, shortHint: hint,
+        return .blank(ContinueBlank(title: t(key + ".title"), hint: nil, shortHint: nil,
                                     cta: t(key + ".cta"), url: link(done ? "home" : "library")))
     }
     let status: ContinueStatus
@@ -251,7 +250,13 @@ struct ContinueBody: View {
                 }
             }
             .frame(height: top)
-            if large { rowsSection(others, acct, t) }
+            if large {
+                if others.isEmpty {
+                    Spacer(minLength: 0)
+                } else {
+                    rowsSection(others, acct, t)
+                }
+            }
         }
         .widgetURL(continueURL(main, acct))
     }
@@ -270,8 +275,7 @@ struct ContinueBody: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.45), value: minis.map(\.id))
     }
 
-    // 大号下半的也在读：每行一个链接，行数不够时留一块说明。大号的高度随显示器不同（实测 344，也有 382），
-    // 放得下几行就放几行，不按固定行数排。
+    // 大号下半的也在读：每行一个链接，高度按组件实际尺寸，不按固定行数排。
     private func rowsSection(_ others: [ContinueItem], _ acct: String, _ t: Strings) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1).padding(.vertical, 12)
@@ -279,7 +283,7 @@ struct ContinueBody: View {
                 .frame(height: 16).padding(.bottom, 6)
             GeometryReader { geo in
                 let fit = rowsThatFit(geo.size.height)
-                rows(Array(others.prefix(fit)), room: fit, acct, t)
+                rows(Array(others.prefix(fit)), acct, t)
             }
         }
     }
@@ -288,19 +292,10 @@ struct ContinueBody: View {
     private let rowHeight: CGFloat = 36
     private func rowsThatFit(_ height: CGFloat) -> Int { max(0, Int((height + 6) / (rowHeight + 6))) }
 
-    private func rows(_ shown: [ContinueItem], room: Int, _ acct: String, _ t: Strings) -> some View {
+    private func rows(_ shown: [ContinueItem], _ acct: String, _ t: Strings) -> some View {
         VStack(spacing: 6) {
             ForEach(shown) { row($0, acct, t) }
-            if shown.count < room {
-                Text(t("empty.hint"))
-                    .font(.system(size: 11)).foregroundStyle(ink.fg2)
-                    .multilineTextAlignment(.center).padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(ink.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-            } else {
-                Spacer(minLength: 0)
-            }
+            Spacer(minLength: 0)
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.45), value: shown.map(\.id))
     }
@@ -335,8 +330,9 @@ struct ContinueBody: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(blank.title)
                             .font(.system(size: small ? 14 : 17, weight: .bold)).foregroundStyle(ink.fg).lineLimit(2)
-                        Text(small ? blank.shortHint : blank.hint)
-                            .font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                        if let hint = small ? blank.shortHint : blank.hint {
+                            Text(hint).font(.system(size: 11)).foregroundStyle(ink.fg2).lineLimit(2)
+                        }
                         HStack(spacing: 3) {
                             Text(blank.cta).font(.system(size: 12, weight: .semibold))
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))

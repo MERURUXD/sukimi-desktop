@@ -330,24 +330,48 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	}
 }
 
-// 连读一部长篇超过最近阅读的条数上限时，也在读凑不满：卡片上说明只统计了最近多少话。
-func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
+// 一部长篇占满了最近阅读窗口时，两种样式仍提供续读和详情，不显示查询上限。
+func TestHomeQueueDoesNotShowRecentWindowLimit(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 6, backend.RecentReadsLimit+10
+	const read = backend.RecentReadsLimit + 5
 	now := time.Now().Unix()
-	for i := 1; i <= backend.RecentReadsLimit+5; i++ {
-		h.fake.SetChapter(apitest.ChapterID(1, i), apitest.Chapter{Order: i, Name: "第 " + strconv.Itoa(i) + " 话", Read: true, PageCount: 3, LastPage: 2, LastReadAt: now - int64(backend.RecentReadsLimit+5-i)})
+	for i := 1; i <= read; i++ {
+		h.fake.SetChapter(apitest.ChapterID(1, i), apitest.Chapter{Order: i, Name: "第 " + strconv.Itoa(i) + " 话", Read: true, PageCount: 3, LastPage: 2, LastReadAt: now - int64(read-i)})
 	}
 	h.tt.Resize(float32(1440), float32(900))
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	if n := len(h.a.homePage.reads); n >= homeReads {
-		t.Fatalf("也在读放了 %d 部，构造的连读没有挤满窗口", n)
+	p := h.a.homePage
+	r, ok := p.current()
+	if !ok || len(p.recent) < backend.RecentReadsLimit || len(p.reads) >= homeReads {
+		t.Fatalf("构造未占满阅读窗口或没留下续读候选：%d 条记录，%d 本书", len(p.recent), len(p.reads))
 	}
-	note := zh.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
-	if !h.tt.HasText(note) {
-		t.Errorf("没写「%s」；界面文字 %q", note, h.tt.Texts())
+	if !r.Target.Next || r.Target.Chapter.ID != apitest.ChapterID(1, read+1) {
+		t.Fatalf("续读目标不是长篇的下一话：%+v", r.Target)
 	}
+	cont := zh.HomeContinueAction("next", r.title, r.Target.Chapter.Name)
+	details := zh.HomeMangaDetails(r.title)
+	old := "仅统计最近 " + strconv.Itoa(backend.RecentReadsLimit) + " 话的阅读记录"
+	for _, st := range []string{"regular", "ticket"} {
+		t.Run(st, func(t *testing.T) {
+			act(func() { h.a.cfg.Home.Style = map[string]string{"continue": st} })()
+			for _, width := range []float32{1440, 860} {
+				h.tt.Resize(width, 900)
+				h.tt.Frame()
+				if h.tt.HasText(old) || !h.tt.HasText(cont) || !h.tt.HasText(details) {
+					t.Errorf("宽度 %v 的按钮行错误：%q", width, h.tt.Texts())
+				}
+				if st == "regular" && width == 1440 {
+					maybeShot(t, h, "continue-reading-clean.png")
+				}
+			}
+		})
+	}
+	h.click(cont)
+	h.until("续读下一话", func() bool {
+		return h.a.screen == screenReader && h.tt.HasText(joinDot(r.title, r.Target.Chapter.Name))
+	})
 }
 
 // 换作品时主按钮的封面色渐变过去，不是一下换掉；减少动画时一帧换好。

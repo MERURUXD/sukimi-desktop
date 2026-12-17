@@ -23,7 +23,7 @@ func (a *app) upscaleSettings() {
 		settingsSection(m.SettingsUpscaleSection(), "", func() { settingsNote(m.SettingsUpscaleNoDirectory()) })
 		return
 	}
-	settingsSection(m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(m) })
+	settingsSection(m.SettingsUpscaleSection(), "", func() { a.upscaleRows(m) })
 }
 
 func (a *app) upscaleRows(m locales.Messages) {
@@ -166,13 +166,10 @@ func (a *app) upscalePluginAvailable() bool {
 }
 
 func (a *app) readerEnhanceHint(m locales.Messages) string {
-	if !upscaleSupported || !a.upscalePluginAvailable() {
-		return m.SettingsReaderEnhanceHint()
+	if upscaleSupported && a.upscalePluginAvailable() && !upscale.HasInstalled(a.upscaleInstalled()) {
+		return m.SettingsReaderEnhanceHintInstall()
 	}
-	if upscale.HasInstalled(a.upscaleInstalled()) {
-		return m.SettingsReaderEnhanceHintReady()
-	}
-	return m.SettingsReaderEnhanceHintInstall()
+	return ""
 }
 
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {

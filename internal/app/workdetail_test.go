@@ -45,7 +45,7 @@ func TestWorkDetailShikiSourcesAndContinue(t *testing.T) {
 		h.click(zh.DetailMoreActions())
 		h.until("更多菜单中的作品来源", func() bool { return h.tt.HasText(zh.WorkSources()) })
 		h.click(zh.WorkSources())
-		h.until("作品来源面板", func() bool { return h.tt.HasText(zh.WorkSearchAll()) || h.tt.HasText(zh.WorkLinkMore()) })
+		h.until("作品来源面板", func() bool { return h.tt.HasText(zh.WorkSearchOtherSources()) || h.tt.HasText(zh.WorkLinkMore()) })
 	}
 	otherName := joinNonEmpty(" · ", otherTitle, otherSource)
 	sourceMenu := func(item string) {

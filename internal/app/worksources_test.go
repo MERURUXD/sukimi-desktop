@@ -3,6 +3,10 @@ package app
 import (
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // openSources 打开作品来源浮层。走菜单点开要滚到吸顶栏，这里直接调入口，和「更多 › 作品来源」同一条路。
@@ -91,8 +95,39 @@ func TestWorkSourcesSingleSourceProgressOnly(t *testing.T) {
 	if got := u.a.workSourceMeta(u.a.detail, u.a.detail.m.id, zh); got != want {
 		t.Errorf("单来源这一行 %q，应为 %q", got, want)
 	}
-	if !u.tt.HasExactText(want) || !u.tt.HasText(zh.WorkSourcesSingle()) {
+	if !u.tt.HasExactText(want) || !u.tt.HasText(zh.WorkSearchOtherSources()) {
 		t.Fatalf("单来源的来源浮层：%q", u.tt.Texts())
+	}
+}
+
+func TestWorkSourceTitleTooltipOnlyWhenTruncated(t *testing.T) {
+	const title = "虚构测试漫画：跨过长河之后故事才真正开始的那个清晨"
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(36, 20)).Children(func() {
+			workSourceButton(1, title, "", false, func() {})
+		})
+	}, 640, 240)
+	t.Cleanup(tt.Close)
+	for _, tc := range []struct {
+		w    float32
+		want int
+	}{{640, 1}, {190, 2}, {640, 1}} {
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
+		tt.Advance(time.Second)
+		tt.Resize(tc.w, 240)
+		if err := tt.Hover(title); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		n := 0
+		for _, s := range tt.Texts() {
+			if s == title {
+				n++
+			}
+		}
+		if n != tc.want {
+			t.Errorf("宽度 %v：书名和提示共出现 %d 次，应是 %d；文字 %q", tc.w, n, tc.want, tt.Texts())
+		}
 	}
 }
 

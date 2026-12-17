@@ -216,7 +216,7 @@ func (a *app) chapterPickTouchBar(b *browseBar, d *detail, v *chapterView, lines
 		}
 	})
 	if len(picked) == 0 {
-		b.button(m.DetailPickEmpty(), false, nil)
+		b.button(m.DetailPickSelected(0), false, nil)
 		return
 	}
 	status := m.DetailPickSelected(s.rows)

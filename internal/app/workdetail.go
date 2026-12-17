@@ -434,11 +434,9 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 		default:
 			members := workSheetMembers(w)
 			multi := len(members) > 1
-			sub := m.WorkSourcesSingle()
 			if multi {
-				sub = m.WorkSourcesCount(len(members))
+				ui.Text(m.WorkSourcesCount(len(members))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
 			}
-			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(-6, 8, 0, 8))
 			workList(func() {
 				if len(members) == 0 {
 					a.workSourceRow(d, a.workCurrentSummary(d), m)
@@ -456,9 +454,9 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 				}
 			})
 			if multi {
-				workAddRow(m.WorkLinkMore(), m.WorkLinkMoreHint(), act(func() { a.startWorkLink(d) }))
+				workAddRow(m.WorkLinkMore(), act(func() { a.startWorkLink(d) }))
 			} else {
-				workAddRow(m.WorkSearchAll(), m.WorkSearchAllHint(), act(func() { a.startWorkLink(d) }))
+				workAddRow(m.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
 				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
 			}
 			// 只剩一个成员的分组也能解散
@@ -597,7 +595,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		a.workMiniCover(mg, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-				ui.Text(title).Tooltip(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				if grouped && sum.ID == w.work.PrimaryMangaID {
 					kitBadge(m.WorkPrimaryTag(), toneAccent)
 				}
@@ -606,10 +604,10 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 				}
 			})
 			if info != "" {
-				ui.Text(info).Tooltip(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			}
 			if meta != "" {
-				ui.Text(meta).Tooltip(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(meta).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			}
 		})
 		if !grouped {
@@ -653,7 +651,7 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 		a.workMiniCover(cand, 36, 48)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-				ui.Text(cand.title).Tooltip(cand.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(cand.title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				if plainTitleKey(cand.title) != plainTitleKey(d.m.title) {
 					kitBadge(m.WorkVariantTitle(), toneNeutral)
 				}
@@ -670,8 +668,8 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 	})
 }
 
-// workAddRow 是进全局搜索的入口行。
-func workAddRow(title, hint string, click func()) {
+// workAddRow 是搜索其他来源的入口行。
+func workAddRow(title string, click func()) {
 	tk := kitTokens()
 	row := ui.ButtonBase().Key("work-add").Label(title).Style(
 		style.Gap(12), style.Align(style.Center), style.Padding(10, rowPadX), style.Radius(rowR), style.Margin(0, 4),
@@ -683,10 +681,7 @@ func workAddRow(title, hint string, click func()) {
 		ui.Box().Style(style.Width(36), style.Height(36), style.Radius(18), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceSubtle), style.NoShrink(true)).Children(func() {
 			animIcon(iconSearch, 16, iconAnimOpts{Hovered: hov.Get})
 		})
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
-		})
+		ui.Text(title).Style(style.Grow(1), style.MinWidth(0), style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.5})
 	}).OnClick(click)
 }
@@ -707,9 +702,9 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 	stateFill(row, style.Transparent, tk.SurfaceSubtle, tk.SurfaceSelected)
 	// 主来源与当前来源在次行标记，书名与来源各保留一行以免截掉版本。
 	row.Children(func() {
-		ui.Text(title).Tooltip(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
+		ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
 		if info != "" {
-			ui.Text(info).Tooltip(info).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			ui.Text(info).TooltipTruncated().Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		}
 	}).OnClick(click)
 }

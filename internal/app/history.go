@@ -388,14 +388,14 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 			spinner()
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
-			title, hint := m.HistoryFinishedRecent(), m.HistoryUnfinishedHint()
+			title := m.HistoryUnfinishedEmpty()
 			switch {
 			case q != "":
-				title, hint = m.HistoryNoMatch(q), m.HistorySearchHint()
+				title = m.HistoryNoMatch(q)
 			case h.seg == 0:
-				title, hint = m.HistoryEmpty(), m.HistoryEmptyHint()
+				title = m.HistoryEmpty()
 			}
-			emptyBlock(title, hint).Style(style.Margin(32, 0, 0, 0))
+			emptyBlock(title, "").Style(style.Margin(32, 0, 0, 0))
 			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
 				softButton(m.CommonClearSearch()).OnClick(act(func() { h.query = "" }))
 			})

@@ -14,11 +14,9 @@ import (
 
 type homePage struct {
 	reads   []homeRead
-	anyRead bool // 区分「还没开始读」与「都读完了」
-	// 最近阅读记录到了服务端条数上限、凑不满也在读：一部长篇连读太多话会把别的作品挤出窗口
-	readsCut bool
-	loaded   bool
-	loading  bool
+	anyRead bool // 区分从未读过和当前没有可续读作品
+	loaded  bool
+	loading bool
 	// recentRev：recent 每换一份（取到或从本机快照恢复）加一，小组件据此分辨是不是新取的数据（gen 还会因作废而变）
 	recentRev int
 	err       catalogError
@@ -175,7 +173,6 @@ func (p *homePage) fill(nodes []backend.Read, full bool, now int64, representati
 			break
 		}
 	}
-	p.readsCut = full && len(p.reads) < homeReads
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
 	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return representative(r.Manga) == representative(was.Manga) }))
 }

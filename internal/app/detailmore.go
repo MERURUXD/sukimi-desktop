@@ -325,10 +325,7 @@ func (a *app) coverZoom(d *detail, boxSize ui.Reader[ui.Size]) {
 func detailPickBar(w, widest float32, count int, status string, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	switch {
-	case count == 0:
-		status = m.DetailPickEmpty()
-	case status == "":
+	if count == 0 || status == "" {
 		status = m.DetailPickSelected(count)
 	}
 	label := m.DetailSelectAll()

@@ -563,7 +563,6 @@ struct UpdatesBody: View {
                 } else {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(ink.fg2)
                     Text(t("updates.allRead", m.weekChapters)).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.fg)
-                    Text(t("updates.allRead.hint")).font(.system(size: 11)).foregroundStyle(ink.fg2)
                 }
             }
             .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 16)
