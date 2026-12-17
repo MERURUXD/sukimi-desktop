@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// NSFW 的标记照网页版 features/nsfw/nsfw.ts：一部作品、一个分类或一个来源一个键，
-// 键的最后两段是 m.<作品 id>、c.<分类 id>、s.<来源 id>。
-// 作品的值 "1" 是手动标记，"0" 是手动放行（分类或来源判定为 NSFW 时单独放过这一部），没有键就跟着分类和来源；
-// 分类只认 "1"；来源的 "0" 关闭整源标记，删键恢复分级默认值。
+// NSFW follows the web app's features/nsfw/nsfw.ts rules, with one key per manga entry, category, or source.
+// The final two key segments are m.<manga id>, c.<category id>, or s.<source id>.
+// For a manga entry, "1" marks it NSFW, "0" overrides inherited marking, and a missing key means inherit from the category and source.
+// Categories accept only "1". A source value of "0" disables source-wide marking; removing the key restores that source's rating default.
 const NSFW = "nsfw"
 
 func NSFWMangaKey(id int) string     { return Prefix(NSFW) + "m." + strconv.Itoa(id) }
@@ -18,7 +18,7 @@ func NSFWCategoryKey(id int) string  { return Prefix(NSFW) + "c." + strconv.Itoa
 func NSFWSourceKey(id string) string { return Prefix(NSFW) + "s." + id }
 
 type NSFWMarks struct {
-	Manga        map[int]bool // true 为手动标记，false 为手动放行
+	Manga        map[int]bool // true marks the entry, false opts out of inherited marking, and no entry means inherit.
 	Categories   map[int]bool
 	Sources      map[string]bool
 	AdultSources map[string]bool
@@ -26,7 +26,7 @@ type NSFWMarks struct {
 
 var sourceID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// ParseNSFW 对齐网页版 parseNsfw，忽略无效键与值。
+// ParseNSFW follows the web app's parseNsfw and ignores invalid keys and values.
 func ParseNSFW(metas map[string]string) NSFWMarks {
 	prefix := Prefix(NSFW)
 	out := NSFWMarks{Manga: map[int]bool{}, Categories: map[int]bool{}, Sources: map[string]bool{}}
@@ -46,7 +46,7 @@ func ParseNSFW(metas map[string]string) NSFWMarks {
 			}
 			continue
 		}
-		// 网页版要求 String(Number(raw)) === raw：只认不带前导零、正的十进制整数
+		// For manga and category IDs, preserve the web app's String(Number(raw)) === raw rule: positive safe decimal integers without leading zeros.
 		id, err := strconv.Atoi(raw)
 		if err != nil || id <= 0 || id > maxSafe || strconv.Itoa(id) != raw {
 			continue
@@ -77,7 +77,7 @@ func (k NSFWMarks) SourceMarked(source string) bool {
 	return k.AdultSources[source]
 }
 
-// 分类优先于来源，对齐网页版。
+// Category marks take precedence over source marks, matching the web version.
 func (k NSFWMarks) Inherited(categories []int, source string) NSFWReason {
 	if slices.ContainsFunc(categories, func(id int) bool { return k.Categories[id] }) {
 		return NSFWCategory
@@ -98,7 +98,7 @@ func (k NSFWMarks) Reason(id int, categories []int, source string) NSFWReason {
 	return k.Inherited(categories, source)
 }
 
-// 返回 "" 表示删除手动键（与继承判定一致时）。
+// Write returns "" to remove the manual override when the requested state matches the inherited state.
 func (k NSFWMarks) Write(categories []int, source string, want bool) string {
 	inherited := k.Inherited(categories, source) != NotNSFW
 	switch {

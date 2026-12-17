@@ -76,7 +76,7 @@ func mergeWorkValue(feature string, values map[string]string, manga map[string]i
 			}
 			allowed[manga[strconv.Itoa(id)]] = true
 		}
-		// 没有迁来手动标记的成员继续遵循分类和图源的内容警告。
+		// Emit a manual allow only if every destination member has an imported manual allow; otherwise category and source warnings still apply.
 		if len(allowed) == members {
 			return "0"
 		}

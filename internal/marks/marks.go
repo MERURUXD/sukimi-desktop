@@ -1,7 +1,7 @@
-// Package marks 是和网页版共用的作品标记（稍后再看、特别关心等）的键名与解析规则，
-// 标记存在当前账号的全局元数据里，一样东西一个键：sukimi.<功能>.<对象 id>。
-// Suwayomi 的全局元数据各账号共用，线上的键在功能后面还有账号号（sukimi.<功能>.<账号>.<对象>），
-// 由它的实现拼。规则照抄网页版 features/<功能>/<功能>.ts，键名、取值差一个字两边就互相看不到。
+// Package marks defines the logical mark keys and parsing rules shared with the web app.
+// The logical key format is sukimi.<feature>.<object>. The desktop app projects Shiki work-group marks into this key space.
+// Suwayomi's global metadata is shared by all accounts; on the wire, the key adds an account number after the feature (sukimi.<feature>.<account>.<object>).
+// The Suwayomi adapter adds that segment. Keep keys and values in sync with features/<feature>/<feature>.ts so both clients can read them.
 package marks
 
 import (
@@ -15,7 +15,7 @@ const (
 	Favorite = "favorite"
 )
 
-// ShelfKey 是分类元数据里的「搁置」，值为 "1"。
+// ShelfKey marks a shelved category. Writers store "1"; readers check only for the key's presence.
 const ShelfKey = "sukimi.shelf"
 
 func Prefix(feature string) string {
@@ -26,7 +26,7 @@ func Key(feature string, id int) string {
 	return Prefix(feature) + strconv.Itoa(id)
 }
 
-// 键与值按网页版 Number() 解析，避免比网页版更严导致漏认。
+// Times uses Number()-like parsing for key suffixes and values to recognize marks saved by the web app.
 func Times(feature string, metas map[string]string) map[int]int64 {
 	prefix := Prefix(feature)
 	out := map[int]int64{}
@@ -43,23 +43,23 @@ func Times(feature string, metas map[string]string) map[int]int64 {
 		if !ok || at < 0 {
 			continue
 		}
-		// 取整不改变和整数秒的先后比较，见 CaughtUp
+		// Flooring preserves the strict comparison with whole seconds in CaughtUp for timestamps in range.
 		out[int(id)] = int64(math.Floor(at))
 	}
 	return out
 }
 
-// CaughtUp：加入稍后再看之后把已有章节都读完了，可以自动移出。
-// 没有章节（不在书库的作品常常还没抓过章节）时未读数也是 0，不能算读完；
-// 加入前就读完的（比如追平了等更新），要等加入之后再读过才算，否则一加入就被移走。
-// lastReadAt、at 都是秒。
+// CaughtUp reports whether a title is eligible for automatic removal from Read later.
+// Zero unread chapters does not count if no chapters are known, which can happen outside the library.
+// Require a read timestamp strictly after the mark so already caught-up titles do not disappear immediately.
+// lastReadAt and at are both in seconds.
 func CaughtUp(hasChapters bool, unread int, lastReadAt, at int64) bool {
 	return hasChapters && unread == 0 && lastReadAt > at
 }
 
-const maxSafe = 1<<53 - 1 // JS 的 Number.MAX_SAFE_INTEGER
+const maxSafe = 1<<53 - 1 // JS Number.MAX_SAFE_INTEGER
 
-// jsNumber 近似 JS 的 Number(s)：有限的数才算。
+// jsNumber approximates JS Number(s) for finite values. Blank input is zero; radix-prefixed integers are rejected.
 func jsNumber(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {

@@ -1,6 +1,6 @@
-// Package markmove 把 Suwayomi 上的作品标记搬到另一台服务端（Shiki）：标记的键里带着作品、分类或图源的 ID，
-// 两边的 ID 不一样，要先对上同一样东西再换键。作品按「图源答应的 Mihon 图源 ID + 作品地址」对，
-// 分类按名字对（默认分类对默认分类），图源按 Mihon 图源 ID 对。认得出的键才换着写过去，别的一律不碰。
+// Package markmove plans which Suwayomi marks can be transferred to Shiki by remapping server-local IDs.
+// Match manga entries by a shared declared Mihon source ID and exact manga URL.
+// Match sources by Mihon ID, and categories by unique names or the default flag. Unrecognized or unmatched inputs produce no edits.
 package markmove
 
 import (
@@ -13,34 +13,34 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// Features 是要搬的标记，各读各的前缀。
+// Features lists the mark types read by prefix for migration.
 var Features = []string{marks.Later, marks.Favorite, marks.Tags, marks.NSFW}
 
-// Side 是一台服务端上要用到的：书库作品与图源的身份、分类（带名字与元数据）、标记（领域键）。
+// Side holds one server's library identities, categories and their metadata, and marks keyed without an account segment.
 type Side struct {
 	Origins    backend.OriginIndex
 	Categories []backend.Category
 	Marks      map[string]string
 }
 
-// Plan 是要在目标上写的与各种计数（按键数）。
+// Plan holds proposed destination edits and migration counts; it does not perform writes.
 type Plan struct {
 	Set       []backend.MetaEntry
 	WorkEdits []backend.WorkMarkEdit
-	// Shelve 是目标上要标成搁置的分类。
+	// Shelve lists destination categories that should receive the shelf metadata key.
 	Shelve []int
-	// Moved 是要写过去的；Kept 是目标上已经有、不覆盖的；Unmatched 是对不上的（作品不在目标书库、
-	// 分类或图源没有）；Unknown 是认不出的键。归组标记按作品的属性计数。
+	// Moved counts planned changes, Kept existing destination values, and Unmatched inputs with no destination match.
+	// Unknown counts unrecognized keys. Count ordinary keys and shelved categories individually; count grouped edits and kept values per work and feature.
 	Moved, Kept, Unmatched, Unknown int
 }
 
-// Make 算出要写的。found 是书库对不上、另外在目标上找来的作品（来源作品号 → 目标作品号），见 Unplaced。
-// 目标上已有的键不覆盖，所以搬第二次什么也不写。
+// Make builds a migration plan. The found map supplies or overrides source-to-destination manga ID matches; see Unplaced.
+// Existing destination keys and shelf markers are skipped. Replanning is a no-op if the destination snapshot reflects the applied edits and the matches are unchanged.
 func Make(from, to Side, found map[int]int) Plan {
 	return MakeWithGroups(from, to, found, nil)
 }
 
-// MakeWithGroups 把目标成员的个人标记按作品合并，其余键仍按 Make 的规则处理。
+// MakeWithGroups combines incoming marks by destination work and feature, preserving explicit values including clears. Other keys follow Make.
 func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkGroup) Plan {
 	var p Plan
 	byManga := groupsByManga(groups)
@@ -113,8 +113,8 @@ func MakeWithGroups(from, to Side, found map[int]int, groups []backend.WorkMarkG
 	return p
 }
 
-// Unplaced 是标记指着、按两边书库对不上的来源作品号，从小到大：多半是书库外的作品（稍后再看常见），
-// 要另外查出身份、在目标上找或建，再交给 Make。
+// Unplaced returns the sorted, distinct source manga IDs referenced by recognized marks that cannot be matched using the two library indexes.
+// Callers can find or create destination entries by their source identity, then pass those matches to Make.
 func Unplaced(from, to Side) []int {
 	manga := mangaMap(from.Origins, to.Origins)
 	seen := map[int]bool{}
@@ -133,11 +133,11 @@ func Unplaced(from, to Side) []int {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// target 是标记键最后指着的东西：作品、分类或图源（kind 为 m、c、s）。
+// target identifies what a mark key points to: a manga entry (kind m), category (c), or source (s).
 type target struct {
 	kind byte
 	id   string
-	nsfw bool // NSFW 的键在 ID 前面还有一段 m. / c. / s.
+	nsfw bool // NSFW keys include an additional kind segment before the ID: m., c., or s.
 }
 
 func (t target) key(feature, id string) string {
@@ -147,7 +147,7 @@ func (t target) key(feature, id string) string {
 	return marks.Prefix(feature) + id
 }
 
-// parse 只认 Features 里的、指向正整数作品号（NSFW 还有分类号、十进制图源号）的键。
+// parse recognizes Features keys with canonical positive decimal IDs that fit in int64. Only NSFW keys can target categories or sources.
 func parse(key string) (string, target, bool) {
 	for _, f := range Features {
 		rest, ok := strings.CutPrefix(key, marks.Prefix(f))
@@ -170,7 +170,6 @@ func parse(key string) (string, target, bool) {
 	return "", target{}, false
 }
 
-// mangaMap 是来源作品号 → 目标作品号。
 func mangaMap(from, to backend.OriginIndex) map[string]int {
 	type origin struct{ mihon, url string }
 	byOrigin := map[origin]int{}
@@ -191,7 +190,6 @@ func mangaMap(from, to backend.OriginIndex) map[string]int {
 	return out
 }
 
-// sourceMap 是来源图源号 → 目标图源号。
 func sourceMap(from, to backend.OriginIndex) map[string]string {
 	byMihon := map[string]string{}
 	for src, ids := range to.Mihon {
@@ -211,7 +209,7 @@ func sourceMap(from, to backend.OriginIndex) map[string]string {
 	return out
 }
 
-// categoryMap 是来源分类号 → 目标分类号：默认对默认，别的按名字；名字在哪一边重了都不对。
+// categoryMap pairs defaults by flag. Other category names must match exactly and be unique among non-default categories on both servers.
 func categoryMap(from, to []backend.Category) map[string]int {
 	names := func(cs []backend.Category) map[string]int {
 		n := map[string]int{}

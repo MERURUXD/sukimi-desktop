@@ -11,12 +11,12 @@ import (
 	"unicode/utf16"
 )
 
-// 自建标签照网页版 features/tags/tags.ts：一部作品一个键 sukimi.tags.<账号>.<作品>，
-// 值是 JSON {"add":[自己加的],"hide":[不想看到的来源标签，存来源原本的写法]}。
-// 显示、搜索、筛选都用「来源标签去掉隐藏的，再加上自己加的」。
+// Tags follows the web app's features/tags/tags.ts. The logical key is sukimi.tags.<manga>; Suwayomi uses sukimi.tags.<account>.<manga> on the wire.
+// In the JSON value, "add" lists user tags and "hide" lists source tag names before alias normalization.
+// Display, search, and filtering start with visible source tags plus user tags.
 const Tags = "tags"
 
-// 按 JS UTF-16 长度上限截断，防止图源将整段简介写入标签。
+// TagMax limits tags in JS UTF-16 code units so a source cannot leave an entire long description in one tag.
 const TagMax = 30
 
 type TagEdit struct {
@@ -26,7 +26,7 @@ type TagEdit struct {
 
 func (e TagEdit) empty() bool { return len(e.Add) == 0 && len(e.Hide) == 0 }
 
-// 对齐网页版 cleanTag，空串表示无效。
+// CleanTag follows the web app's cleanTag. An empty result means the tag is invalid.
 func CleanTag(s string) string {
 	s = strings.Join(strings.FieldsFunc(s, jsSpace), " ")
 	units := utf16.Encode([]rune(s))
@@ -35,12 +35,12 @@ func CleanTag(s string) string {
 	}
 	cut := units[:TagMax]
 	if utf16.IsSurrogate(rune(cut[TagMax-1])) && cut[TagMax-1] < 0xdc00 {
-		cut = cut[:TagMax-1] // 避免截断 UTF-16 代理对
+		cut = cut[:TagMax-1] // Do not split a UTF-16 surrogate pair.
 	}
 	return string(utf16.Decode(cut))
 }
 
-// jsSpace 近似 JS 正则的 \s：Unicode 空白再加 BOM。
+// jsSpace approximates the JS regex \s: Unicode whitespace plus BOM.
 func jsSpace(r rune) bool { return unicode.IsSpace(r) || r == '\ufeff' }
 
 func sameTag(a, b string) bool { return strings.ToLower(a) == strings.ToLower(b) }
@@ -59,7 +59,7 @@ func uniqTags(list []string) []string {
 	return out
 }
 
-// ParseTags 对齐网页版 parseTags，忽略无效键与值。
+// ParseTags follows the web app's parseTags and skips invalid keys, invalid values, and empty edits.
 func ParseTags(metas map[string]string) map[int]TagEdit {
 	prefix := Prefix(Tags)
 	out := map[int]TagEdit{}
@@ -74,7 +74,7 @@ func ParseTags(metas map[string]string) map[int]TagEdit {
 			continue
 		}
 		id := int(n)
-		// 「01」和「1」都指作品 1 时以规范的键为准：写的时候只写它
+		// A valid, nonempty edit under "1" wins over "01" regardless of map order. Writes use the canonical key.
 		canonical := rest == strconv.Itoa(id)
 		if exact[id] && !canonical {
 			continue
@@ -98,7 +98,7 @@ func parseTagValue(value string) (TagEdit, bool) {
 	switch v := raw.(type) {
 	case map[string]any:
 		edit.Add, edit.Hide = uniqTags(jsonStrings(v["add"])), uniqTags(jsonStrings(v["hide"]))
-	case []any: // 数组在 JS 里也是对象，只是没有 add、hide
+	case []any: // JS treats arrays as objects; here an array yields an empty edit, which ParseTags skips.
 	default:
 		return TagEdit{}, false
 	}
@@ -116,14 +116,14 @@ func jsonStrings(v any) []string {
 	return out
 }
 
-// 无任何改动时返回 ""，由调用方删除该键。
+// SerializeTags returns "" when both lists are empty, telling the caller to delete the key.
 func SerializeTags(e TagEdit) string {
 	if e.empty() {
 		return ""
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false) // 和 JS 的 JSON.stringify 一样不转 < > &
+	enc.SetEscapeHTML(false) // Leave <, >, and & unescaped, like JS JSON.stringify.
 	_ = enc.Encode(struct {
 		Add  []string `json:"add"`
 		Hide []string `json:"hide"`
@@ -164,7 +164,7 @@ func HasTag(genre []string, e TagEdit, name string) bool {
 	return hasTag(TagsOf(genre, e), CleanTag(name))
 }
 
-// 与已隐藏的来源标签同名时直接取消隐藏。
+// AddTag unhides a case-insensitively matching source tag instead of adding a user tag.
 func AddTag(e TagEdit, name string) TagEdit {
 	tag := CleanTag(name)
 	switch {
@@ -205,7 +205,7 @@ type TagCount struct {
 	Count int
 }
 
-// 按作品 id 升序扫描，大小写不同合并计数并保留首次见到的写法。
+// TagUsage scans manga IDs in ascending order, counting tags case-insensitively and keeping the first spelling.
 func TagUsage(edits map[int]TagEdit) []TagCount {
 	var out []TagCount
 	at := map[string]int{}
@@ -233,7 +233,7 @@ func sortedIDs(edits map[int]TagEdit) []int {
 	return ids
 }
 
-// 不触及已隐藏的来源标签，避免批量改名意外取消隐藏。
+// RenameTag changes user tags only, so a bulk rename cannot unhide source tags.
 func RenameTag(e TagEdit, from, to string) TagEdit {
 	name := CleanTag(to)
 	if name == "" || !hasTag(e.Add, from) {
@@ -259,7 +259,7 @@ func ChangedTags(edits map[int]TagEdit, change func(TagEdit) TagEdit) map[int]st
 	return out
 }
 
-// 自建标签仅做同义归一而不剔除停用词，避免用户手动标注的「完结」等无法用于筛选。
+// FilterTags normalizes aliases in user tags without dropping stop tags, so a manually added "完结" (Completed) tag remains filterable.
 func FilterTags(genre []string, e TagEdit) []string {
 	shown, _ := SourceTags(genre, e)
 	var out []string
@@ -279,7 +279,7 @@ func canonicalAll(list []string) []string {
 	return out
 }
 
-// picks 值为 1 表示包含（任一命中），2 表示排除。
+// If any tags are marked 1, at least one must match. Any matching tag marked 2 excludes the entry.
 func MatchTags(names []string, picks map[string]int) bool {
 	own := map[string]bool{}
 	for _, n := range names {
@@ -301,7 +301,7 @@ func MatchTags(names []string, picks map[string]int) bool {
 	return !include || hit
 }
 
-// 口味归一照网页版 features/gallery/taste.ts；以下两个表均使用小写键。
+// Genre normalization follows the web app's features/gallery/taste.ts. Both tables use lowercase keys.
 
 var stopTags = map[string]bool{}
 
