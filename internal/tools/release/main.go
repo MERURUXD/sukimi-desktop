@@ -86,7 +86,7 @@ func run(args []string) error {
 		return err
 	}
 	if gomod == "" || gomod == os.DevNull {
-		return errors.New("须在仓库内运行")
+		return errors.New("run this command from within the repository")
 	}
 	root := filepath.Dir(gomod)
 
@@ -118,7 +118,7 @@ func run(args []string) error {
 			if id := signingIdentity(); id != "" {
 				args = append([]string{"-sign", id}, args...)
 			} else {
-				fmt.Fprintln(os.Stderr, "release: 钥匙串里没有代码签名证书，将临时签名；系统不会显示临时签名应用的桌面小组件")
+				fmt.Fprintln(os.Stderr, "release: no code signing identity found in the keychain; using ad hoc signing. macOS will not show widgets from an ad hoc-signed app.")
 			}
 		}
 	}
@@ -177,11 +177,11 @@ func download(url, dest string) error {
 	client := &http.Client{Timeout: 10 * time.Minute}
 	resp, err := client.Get(url)
 	if err != nil {
-		return fmt.Errorf("下载 ONNX Runtime 失败: %w", err)
+		return fmt.Errorf("download ONNX Runtime: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("下载 ONNX Runtime 失败: %s", resp.Status)
+		return fmt.Errorf("download ONNX Runtime: %s", resp.Status)
 	}
 	out, err := os.Create(dest)
 	if err != nil {
@@ -190,10 +190,10 @@ func download(url, dest string) error {
 	defer out.Close()
 	h := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(out, h), resp.Body); err != nil {
-		return fmt.Errorf("下载 ONNX Runtime 失败: %w", err)
+		return fmt.Errorf("download ONNX Runtime: %w", err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != ortDigest {
-		return errors.New("ONNX Runtime 压缩包的 SHA-256 不符")
+		return errors.New("ONNX Runtime archive SHA-256 does not match")
 	}
 	return nil
 }
@@ -207,7 +207,7 @@ func extract(archive, dir string, files map[string]string) error {
 	defer f.Close()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		return fmt.Errorf("解压 ONNX Runtime 失败: %w", err)
+		return fmt.Errorf("extract ONNX Runtime: %w", err)
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
@@ -218,7 +218,7 @@ func extract(archive, dir string, files map[string]string) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("解压 ONNX Runtime 失败: %w", err)
+			return fmt.Errorf("extract ONNX Runtime: %w", err)
 		}
 		name, want := files[hdr.Name]
 		if !want || hdr.Typeflag != tar.TypeReg {
@@ -230,13 +230,13 @@ func extract(archive, dir string, files map[string]string) error {
 		}
 		_, copyErr := io.Copy(out, tr)
 		if err := errors.Join(copyErr, out.Close()); err != nil {
-			return fmt.Errorf("解压 ONNX Runtime 失败: %w", err)
+			return fmt.Errorf("extract ONNX Runtime: %w", err)
 		}
 		done[hdr.Name] = true
 	}
 	for name := range files {
 		if !done[name] {
-			return fmt.Errorf("ONNX Runtime 压缩包缺少 %s", name)
+			return fmt.Errorf("ONNX Runtime archive is missing %s", name)
 		}
 	}
 	return nil

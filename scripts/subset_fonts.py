@@ -1,11 +1,12 @@
-"""把 Noto Sans SC 可变字体裁成常用字子集，供 resources/resources.go 嵌入。
+"""Subset the Noto Sans SC variable font for embedding in resources/resources.go.
 
-用法：python scripts/subset_fonts.py <NotoSansSC[wght].ttf> [输出路径]
-原字体取自 github.com/google/fonts 的 ofl/notosanssc。需要 fonttools。
+Usage: python scripts/subset_fonts.py <NotoSansSC[wght].ttf> [output path]
+Download the input font from ofl/notosanssc in github.com/google/fonts.
+Requires fonttools.
 
-子集收 GB2312 全部字、Big5 常用字（一级）、JIS 第一水准汉字、假名与标点，
-外加界面文案里出现的每个字；不在子集里的字由系统字体补上。
-保留字重轴与全部 OpenType 特性，去掉 hinting（DirectWrite 不依赖它）。
+Includes GB2312, common Big5 characters, JIS level 1 kanji, kana, punctuation,
+and characters from the UI catalogs. Missing glyphs fall back to system fonts.
+Preserves the weight axis and OpenType features, but removes hinting.
 """
 
 import json
@@ -69,7 +70,7 @@ def main():
     sub.subset(font)
     out.parent.mkdir(parents=True, exist_ok=True)
     font.save(out)
-    print(f"{len(unicodes)} 字 → {out}（{out.stat().st_size / 1024 / 1024:.1f} MB）")
+    print(f"Wrote {len(unicodes)} characters to {out} ({out.stat().st_size / 1024 / 1024:.1f} MB)")
 
 
 if __name__ == "__main__":

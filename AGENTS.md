@@ -1,6 +1,6 @@
 # Sukimi Desktop 贡献指南
 
-For English testing and contribution instructions, see [CONTRIBUTING.md](CONTRIBUTING.md).
+For an English contribution guide, see [CONTRIBUTING.md](CONTRIBUTING.md). For UI and Settings, see the [English design overview](design/overview.en.md).
 
 Windows 与 macOS 原生漫画客户端，使用 Go 和 MyGo，不嵌网页。工具与依赖版本见 `go.mod`。本地先跑 `git status --short`，只改任务涉及的文件。以当前源码、配置与测试核对行为。按用户指定语言或对话语言沟通。
 

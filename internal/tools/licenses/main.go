@@ -39,7 +39,7 @@ var extraComponents = map[string]string{
 }
 
 func main() {
-	check := flag.Bool("check", false, "只检查，不写文件")
+	check := flag.Bool("check", false, "check whether the embedded license list is up to date without writing it")
 	flag.Parse()
 	if err := run(*check); err != nil {
 		fmt.Fprintln(os.Stderr, "licenses:", err)
@@ -107,7 +107,7 @@ func goLicense(goroot string) (string, error) {
 			return "", err
 		}
 	}
-	return "", fmt.Errorf("%s 及其上一级都没有 Go 的 LICENSE", goroot)
+	return "", fmt.Errorf("Go LICENSE not found in %s or its parent directory", goroot)
 }
 
 func run(check bool) error {
@@ -116,7 +116,7 @@ func run(check bool) error {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		return fmt.Errorf("须在仓库根目录运行: %w", err)
+		return fmt.Errorf("run this command from the repository root: %w", err)
 	}
 	goRoot, err := goOutput("env", "GOROOT")
 	if err != nil {
@@ -129,7 +129,7 @@ func run(check bool) error {
 	listing, err := goOutput("list", "-deps", "-mod=readonly", "-buildvcs=false",
 		"-f", "{{.ImportPath}}|{{.Dir}}{{with .Module}}{{if not .Main}}|{{.Path}}|{{.Version}}|{{.Dir}}{{end}}{{end}}", ".")
 	if err != nil {
-		return fmt.Errorf("无法解析应用依赖: %w", err)
+		return fmt.Errorf("resolve application dependencies: %w", err)
 	}
 
 	goComponent := "Go " + version
@@ -197,7 +197,7 @@ func run(check bool) error {
 	for _, component := range components {
 		files := c.licenses[component]
 		if len(files) == 0 {
-			return fmt.Errorf("没有找到 %s 的许可文件", component)
+			return fmt.Errorf("no license files found for %s", component)
 		}
 		fmt.Fprintf(&text, "\n===== %s =====\n", component)
 		names := make([]string, 0, len(files))
@@ -211,7 +211,7 @@ func run(check bool) error {
 				return err
 			}
 			if !utf8.Valid(data) {
-				return fmt.Errorf("%s 不是有效的 UTF-8", files[rel])
+				return fmt.Errorf("%s is not valid UTF-8", files[rel])
 			}
 			body := strings.TrimRight(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 			fmt.Fprintf(&text, "\n--- %s ---\n%s\n", rel, body)
@@ -222,7 +222,7 @@ func run(check bool) error {
 	if check {
 		old, err := os.ReadFile(target)
 		if err != nil || !bytes.Equal(old, []byte(text.String())) {
-			return fmt.Errorf("内嵌的许可清单已过期，请运行 %s", selfCommand)
+			return fmt.Errorf("the embedded license list is out of date; run %s", selfCommand)
 		}
 		return nil
 	}

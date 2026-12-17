@@ -117,11 +117,11 @@ type schema struct {
 }
 
 func main() {
-	url := flag.String("url", "", "服务端地址，例如 https://example.com")
-	out := flag.String("out", "internal/suwayomi/schema.graphql", "写入的文件")
+	url := flag.String("url", "", "server URL, for example https://example.com")
+	out := flag.String("out", "internal/suwayomi/schema.graphql", "output SDL file")
 	flag.Parse()
 	if *url == "" {
-		log.Fatal("需要 -url")
+		log.Fatal("the -url flag is required")
 	}
 	endpoint := strings.TrimRight(*url, "/") + "/api/graphql"
 
@@ -132,7 +132,7 @@ func main() {
 	sdl := printSDL(s)
 	// 与 genqlient 共用 gqlparser 校验并格式化输出
 	if _, err := gqlparser.LoadSchema(&ast.Source{Name: *out, Input: sdl}); err != nil {
-		log.Fatalf("生成的 schema 无效：%v", err)
+		log.Fatalf("generated schema is invalid: %v", err)
 	}
 	parsed, err := parser.ParseSchema(&ast.Source{Name: *out, Input: sdl})
 	if err != nil {
@@ -144,7 +144,7 @@ func main() {
 	if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("已从 %s 写入 %s\n", endpoint, *out)
+	fmt.Printf("Fetched GraphQL schema from %s and wrote it to %s\n", endpoint, *out)
 }
 
 func fetch(endpoint string) (*schema, error) {
@@ -160,7 +160,7 @@ func fetch(endpoint string) (*schema, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("内省请求失败：%s", res.Status)
+		return nil, fmt.Errorf("GraphQL introspection request failed: %s", res.Status)
 	}
 	var r struct {
 		Data struct {
@@ -172,7 +172,7 @@ func fetch(endpoint string) (*schema, error) {
 		return nil, err
 	}
 	if len(r.Errors) > 0 {
-		return nil, fmt.Errorf("内省出错：%s", r.Errors[0].Message)
+		return nil, fmt.Errorf("GraphQL introspection returned an error: %s", r.Errors[0].Message)
 	}
 	return &r.Data.Schema, nil
 }

@@ -25,10 +25,10 @@ import (
 const module = "github.com/MERURUXD/sukimi-desktop/internal/"
 
 func main() {
-	from := flag.String("from", "", "原包名（internal 下的路径）")
-	to := flag.String("to", "", "新包名（internal 下的路径）")
-	names := flag.String("names", "", "逗号分隔的标识符")
-	unqualified := flag.Bool("unqualified", false, "改写 from 包自身文件里的裸标识符")
+	from := flag.String("from", "", "source package path relative to internal/")
+	to := flag.String("to", "", "destination package path relative to internal/")
+	names := flag.String("names", "", "comma-separated identifiers")
+	unqualified := flag.Bool("unqualified", false, "rewrite unqualified identifiers in files belonging to the source package")
 	flag.Parse()
 	want := map[string]bool{}
 	for _, n := range strings.Split(*names, ",") {

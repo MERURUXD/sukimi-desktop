@@ -45,11 +45,11 @@ const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 `
 
 func main() {
-	capture := flag.String("capture", "", "自动轮播并把截屏与记录写到这个目录")
-	only := flag.String("only", "", "只跑这些 id 前缀（逗号分隔）")
-	appControls := flag.String("app-controls", "", "on 或 off：只为 Lab 设置 / 撤销「App 控制」")
-	buildOnly := flag.Bool("build", false, "只构建")
-	mygoSpike := flag.Bool("mygo", false, "构建并运行 MyGo 集成实验")
+	capture := flag.String("capture", "", "run the experiments automatically and save screenshots and logs to this directory")
+	only := flag.String("only", "", "run only experiments matching these comma-separated ID prefixes")
+	appControls := flag.String("app-controls", "", "set or remove the Lab's App Controls preference (on or off)")
+	buildOnly := flag.Bool("build", false, "build without launching the lab")
+	mygoSpike := flag.Bool("mygo", false, "build and run the MyGo integration experiment")
 	flag.Parse()
 	if err := run(*capture, *only, *appControls, *buildOnly, *mygoSpike); err != nil {
 		fmt.Fprintln(os.Stderr, "touchbar:", err)
@@ -59,7 +59,7 @@ func main() {
 
 func run(capture, only, appControls string, buildOnly, mygoSpike bool) error {
 	if runtime.GOOS != "darwin" {
-		return errors.New("仅支持 macOS")
+		return errors.New("Touch Bar Lab requires macOS")
 	}
 	switch appControls {
 	case "":
@@ -68,10 +68,10 @@ func run(capture, only, appControls string, buildOnly, mygoSpike bool) error {
 	case "off":
 		return setAppControls(false)
 	default:
-		return errors.New("-app-controls 只接受 on 或 off")
+		return errors.New("-app-controls accepts only on or off")
 	}
 	if mygoSpike && only != "" {
-		return errors.New("-only 不适用于 -mygo：集成实验的步骤前后依赖，只能整套运行")
+		return errors.New("-only cannot be combined with -mygo because the integration steps depend on each other")
 	}
 	root, err := repoRoot()
 	if err != nil {
@@ -93,7 +93,7 @@ func run(capture, only, appControls string, buildOnly, mygoSpike bool) error {
 		return err
 	}
 	logPath := filepath.Join(logDir, time.Now().Format("20060102-150405")+".jsonl")
-	fmt.Println("记录写到", logPath)
+	fmt.Println("Writing logs to", logPath)
 	args := []string{"--log", logPath}
 	if only != "" {
 		args = append(args, "--only", only)
@@ -110,7 +110,7 @@ func repoRoot() (string, error) {
 	}
 	mod := strings.TrimSpace(string(out))
 	if mod == "" || mod == os.DevNull {
-		return "", errors.New("须在仓库内运行")
+		return "", errors.New("run this command from within the repository")
 	}
 	return filepath.Dir(mod), nil
 }
@@ -118,7 +118,7 @@ func repoRoot() (string, error) {
 func build(root string) (string, error) {
 	sources, err := filepath.Glob(filepath.Join(root, "labs", "touchbar", "Sources", "*.swift"))
 	if err != nil || len(sources) == 0 {
-		return "", fmt.Errorf("找不到 Swift 源码：%v", err)
+		return "", fmt.Errorf("no Swift source files found (glob error: %v)", err)
 	}
 	app := filepath.Join(root, "build", "touchbarlab", "TouchBarLab.app")
 	binary := filepath.Join(app, "Contents", "MacOS", "TouchBarLab")
@@ -147,7 +147,7 @@ func buildMyGo(root string) (string, error) {
 	app := filepath.Join(root, "build", "touchbarlab", "mygo", "darwin-"+runtime.GOARCH, "TouchBarMyGo.app")
 	matches, err := filepath.Glob(filepath.Join(app, "Contents", "MacOS", "*"))
 	if err != nil || len(matches) != 1 {
-		return "", fmt.Errorf("在 %s 里认不出可执行文件", app)
+		return "", fmt.Errorf("could not identify the executable in %s", app)
 	}
 	return matches[0], nil
 }
@@ -245,7 +245,7 @@ func autoRun(binary, dir, only string) error {
 			_, err = os.Stat(shot)
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "截屏失败：", name, err)
+			fmt.Fprintln(os.Stderr, "Screenshot failed:", name, err)
 			failed = append(failed, name)
 		} else {
 			fmt.Println("captured", name)
@@ -263,13 +263,13 @@ func autoRun(binary, dir, only string) error {
 		return err
 	}
 	if !finished {
-		return errors.New("Lab 在跑完之前退出")
+		return errors.New("the lab exited before all experiments finished")
 	}
 	if err := writeSheets(dir, names); err != nil {
 		return err
 	}
 	if len(failed) > 0 {
-		return fmt.Errorf("%d 张截屏失败：%s", len(failed), strings.Join(failed, "、"))
+		return fmt.Errorf("screenshot failures (%d): %s", len(failed), strings.Join(failed, ", "))
 	}
 	return nil
 }
@@ -321,13 +321,13 @@ func setAppControls(on bool) error {
 	modes := map[string]string{}
 	exported, err := exec.Command("defaults", "export", agent, "-").Output()
 	if err != nil {
-		return fmt.Errorf("读不到 Touch Bar 偏好：%w", err)
+		return fmt.Errorf("could not read Touch Bar preferences: %w", err)
 	}
 	extract := exec.Command("plutil", "-extract", perAppKey, "json", "-o", "-", "-")
 	extract.Stdin = bytes.NewReader(exported)
 	if raw, err := extract.Output(); err == nil {
 		if err := json.Unmarshal(raw, &modes); err != nil {
-			return fmt.Errorf("%s 的格式认不出，未改动：%w", perAppKey, err)
+			return fmt.Errorf("unrecognized format for %s; no changes made: %w", perAppKey, err)
 		}
 	}
 	if on {

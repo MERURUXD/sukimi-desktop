@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-  用 go.mod 固定的 mygo 版本的 D3D11 Offscreen timestamp 测 Sukimi 首页 GPU 帧时间。
+  Measure Sukimi's Home GPU frame time using D3D11 offscreen timestamps.
 
 .DESCRIPTION
-  版本从 go.mod 的 github.com/egoist/mygo 一行读出，不写死。
-  只使用虚构 demo 数据和 homeHarness。脚本把 mygo 复制到
-  .claude/work/home-gpu/mygo，生成临时 modfile、overlay 源码和
-  root probe test，然后运行一个 label 的测试二进制。
+  Uses the MyGo version pinned in go.mod and synthetic demo data from
+  homeHarness. Copies MyGo to .claude/work/home-gpu/mygo and uses a temporary
+  module file and source overlay to run the probe for one label.
 
-  每次测试先 warmup 8 帧，再测 40 帧，滚动步长为 ±0.37 DIP。
-  输出 metrics.jsonl 和 hero/modules 两张 GPU back buffer PNG。
-  不启动显示窗口，不修改 go.mod，不修改 module cache。
+  Warms up with 8 frames, then measures 40 frames with scroll steps of
+  plus or minus 0.37 DIP. Writes metrics.jsonl and GPU back-buffer PNGs
+  for the hero and modules scenarios. Does not open a window or change
+  go.mod or the module cache.
 
 .EXAMPLE
   .\scripts\Measure-HomeGpu.ps1 -Label baseline
@@ -48,7 +48,7 @@ function Assert-UnderWorkRoot([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path)
     $root = $WorkRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "路径不在 .claude/work/home-gpu 下：$full"
+        throw "Path is outside .claude/work/home-gpu: $full"
     }
 }
 
@@ -69,21 +69,21 @@ function Write-Utf8Lf([string]$Path, [string]$Text) {
 function Resolve-MyGoSource([string]$Cache) {
     $goMod = Join-Path $RepoRoot 'go.mod'
     if (-not (Test-Path -LiteralPath $goMod -PathType Leaf)) {
-        throw "找不到 go.mod：$goMod"
+        throw "go.mod not found: $goMod"
     }
     # 认带版本的那一行：tool 段里 `github.com/egoist/mygo/cmd/mygo` 后面没有版本，不会撞上。
     # 不用 ^ 开头的整行正则：require 是单行还是 `require (` 块都支持的写法，直接取行尾那个版本号。
     $hit = Get-Content -LiteralPath $goMod | Where-Object { $_ -match 'github\.com/egoist/mygo[ \t]+(v\S+)' } | Select-Object -First 1
     if (-not $hit) {
-        throw "go.mod 里没有固定版本的 github.com/egoist/mygo 依赖：$goMod"
+        throw "No pinned github.com/egoist/mygo dependency in $goMod"
     }
     $version = ($hit -split '\s+')[-1].Trim()
     if ($version -notmatch '^v\d+\.\d+\.\d+') {
-        throw "go.mod 里的 mygo 版本不能直接当模块目录用（当前 $version），请在 go.mod 里固定到具体版本"
+        throw "MyGo version $version cannot be used as a module directory. Pin a concrete version in go.mod."
     }
     $source = Join-Path $Cache ('github.com\egoist\mygo@' + $version)
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
-        throw "go.mod 写的是 mygo $version，但模块缓存里没有它的源码：$source（先跑一次 go build 或 go mod download 把它拉下来）"
+        throw "MyGo $version from go.mod is missing from the module cache at $source. Run go build or go mod download first."
     }
     return $source
 }
@@ -113,19 +113,19 @@ try {
         }
         Assert-UnderWorkRoot $TestBinary
         if (-not (Test-Path -LiteralPath $TestBinary -PathType Leaf)) {
-            throw "找不到测试二进制：$TestBinary"
+            throw "Test binary not found: $TestBinary"
         }
     } else {
         if (-not (Test-Path -LiteralPath $Go -PathType Leaf)) {
-            throw "找不到 Go：$Go"
+            throw "Go executable not found: $Go"
         }
         if (-not (Test-Path -LiteralPath $TemplateRoot -PathType Container)) {
-            throw "找不到模板目录：$TemplateRoot"
+            throw "Template directory not found: $TemplateRoot"
         }
 
         $moduleCache = (& $Go env GOMODCACHE).Trim()
         if ($LASTEXITCODE -ne 0 -or -not $moduleCache) {
-            throw "go env GOMODCACHE 失败"
+            throw "go env GOMODCACHE failed"
         }
         $myGoSource = Resolve-MyGoSource $moduleCache
 
@@ -143,7 +143,7 @@ try {
             $new = "`th.last = s`n`th.sukimiGPURender(s)`n"
             $matches = [regex]::Matches($testerSource, [regex]::Escape($old)).Count
             if ($matches -ne 1) {
-                throw "tester.go 的 h.last = s 匹配数为 $matches，期望 1"
+                throw "Expected one h.last = s match in tester.go, found $matches"
             }
             Write-Utf8Lf $GeneratedTester $testerSource.Replace($old, $new)
 
@@ -162,7 +162,7 @@ try {
             $replacePath = './' + [IO.Path]::GetRelativePath($RepoRoot, $MyGoCopy).Replace('\', '/')
             & $Go mod edit -modfile $GeneratedMod -replace "github.com/egoist/mygo=$replacePath"
             if ($LASTEXITCODE -ne 0) {
-                throw "go mod edit 失败"
+                throw "go mod edit failed"
             }
 
             $binDir = Join-Path $WorkRoot 'bin'
@@ -173,7 +173,7 @@ try {
                 $env:GOWORK = 'off'
                 & $Go test -c -modfile $GeneratedMod -overlay $Overlay -o $TestBinary ./internal/app
                 if ($LASTEXITCODE -ne 0) {
-                    throw "构建测试二进制失败"
+                    throw "Failed to build the test binary"
                 }
             } finally {
                 Pop-Location
@@ -203,21 +203,21 @@ try {
     }
 
     if ($testExit -ne 0) {
-        throw "GPU 测量失败，退出码 $testExit"
+        throw "GPU measurement failed with exit code $testExit"
     }
 
     if (-not (Test-Path -LiteralPath $Jsonl -PathType Leaf)) {
-        throw "测试未产生 GPU 计量结果"
+        throw "The test did not produce GPU metrics"
     }
     $results = @(Get-Content -LiteralPath $Jsonl | ForEach-Object { $_ | ConvertFrom-Json })
     if ($results.Count -ne 2 -or @($results.scenario | Sort-Object -Unique).Count -ne 2) {
-        throw "需要 hero 和 modules 两个场景的结果"
+        throw "Expected results for both the hero and modules scenarios"
     }
     foreach ($result in $results) {
         if ($result.label -ne $Label -or $result.scenario -notin @('hero', 'modules') -or
             -not $result.accelerated -or $result.error -or $result.workcounts.errors -ne 0 -or
             $result.workcounts.rendered -ne 40 -or $result.samples.Count -ne 40) {
-            throw "GPU 测量场景未完整完成：$($result.scenario)"
+            throw "GPU measurement did not complete for scenario $($result.scenario)"
         }
     }
 } finally {

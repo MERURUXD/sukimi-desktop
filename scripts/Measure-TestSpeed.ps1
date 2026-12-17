@@ -1,95 +1,103 @@
 ﻿<#
 .SYNOPSIS
-  量测测试各层的耗时；支持 HEAD 与工作区交错 A/B、版本固定与漂移校正。
+  Measure test timings by layer, with interleaved A/B runs and drift checks.
 
 .DESCRIPTION
-  依次跑 -Layers 指定的层，每层重复 -Runs 次，用 Stopwatch 量墙钟，
-  并解析 testall 的汇总行；-QuickShards 里的分片数各补跑一次快速层。
-  结果写成一份字段固定的 JSON，同时打印一张汇总表。
+  Repeats each selected test layer and records stopwatch wall time and
+  the testall summary. Runs the quick layer once more for each shard
+  count passed to -QuickShards. Writes a JSON report and prints a summary.
 
-  各层命令：
+  Commands by layer:
     quick        go run ./internal/tools/testall -quick
     full         go run ./internal/tools/testall
-    race-subpkg  go test -race -count=1 -short <./internal/... 里除 internal/app 外的包>
+    race-subpkg  go test -race -count=1 -short <./internal/... packages except internal/app>
 
-  A/B 对比（-Root 与 -AbRoot）：
-    逐层、逐轮交错跑两棵树，奇数轮先 A 后 B、偶数轮先 B 后 A，
-    把机器漂移摊到两边。要求 -Runs >= 3，结论取中位数，不看单轮。
-    A/B 配置下不允许 -QuickShards：分片扫描只跑主根，会污染对比。
-    每轮还会读两棵树各自的耗时表，算「同一批测试」的逐测试耗时比中位数，
-    作为机器漂移基准；测试集合相同（没有拆分/改名）时，这个比值就是纯漂移。
-    每层另外给出 matchedTests / candidateOnlyTests / baselineOnlyTests 与
-    candidateOnlySum / baselineOnlySum：同名测试的漂移看 perTest 中位数，
-    matched 要求两边同名、两侧跨轮中位数都 > 0 且较大者 >= 0.2s（与 perTest 同门槛，
-    但先取跨轮中位数再判，样本集合可能与 perTest 略有不同）；只在一侧出现的测试
-    （拆分、改名、新加）看 only 列表与合计，两类信号分开读。
+  A/B comparison (-Root and -AbRoot):
+    Each layer alternates candidate-first on odd rounds and baseline-first on
+    even rounds to spread machine drift across both trees. Use -Runs 3 or more
+    and compare medians rather than individual rounds. Do not use -QuickShards
+    in this mode: the sweep would run only on the candidate.
 
-  版本固定：JSON 的 script.version / script.sha256 记录本次运行的脚本版本与哈希；
-  一次调用里两棵树共用同一份脚本，避免「基线/复测用了不同脚本」。
-  JSON 还记录每棵树的 commit / dirty / diffSha256（git diff HEAD，含暂存与未暂存）、
-  untracked 列表与数量（git ls-files --others --exclude-standard，排除 .zcode/ 与
-  temp/ 这类机器目录），以及把三者合起来的 fingerprint；另有每轮前后的 CPU 负载
-  与热区温度（取得到时），便于核对两轮是否同条件。顶层 git 是主根（roots[0].git）
-  的副本：只读顶层字段的旧摘要工具也能读到真实指纹，不会再把有改动的树显示成
-  「未记录 / 脏文件 0」。
+    For each round, the median timing ratio for same-name tests helps identify
+    machine drift when the test set has not changed. The per-layer report also
+    lists matchedTests, candidateOnlyTests, baselineOnlyTests, and the sum of
+    timings for each one-sided set. A test is matched when both cross-round
+    medians are positive and at least one is 0.2 seconds or longer. The
+    per-test ratio applies that cutoff per round, so its test set can differ.
+    Use the one-sided lists to investigate tests that were split, renamed,
+    added, or removed.
 
-  -PinTimes（强烈建议 A/B 时用）：
-    testall 用上一轮的逐测试耗时做 LPT 分片。两棵树共用一份会被每轮改写的表时，
-    先跑的一棵可能拿着 quick 表跑 full（重测试记 0），分片严重失衡，形成假差异。
-    加 -PinTimes 后，开跑前把 quick / full 两张表各存一份，之后每轮开始前写回同一份，
-    两棵树、每一轮的分片输入完全相同。要求这两张表已经存在且由对应层写出过
-    （先跑一次预热），JSON 的 seeds 记录各自的 sha256 / count / sum。
+  Reproducibility:
+    script.version and script.sha256 identify the script, which both trees
+    share for a single invocation. For each tree, the report records the
+    commit, dirty count, hash of staged and unstaged tracked changes
+    (git diff HEAD), untracked files and their count, and a combined fingerprint.
+    The untracked scan excludes machine-local paths such as .zcode/ and temp/.
+    The top-level git entry mirrors roots[0].git for older summary readers.
+    CPU load and thermal-zone readings are recorded when available.
 
-  耗时表：每个 quick / full 轮跑完都读一遍该轮的耗时表（全套 test-times.json、
-  快速层 test-times-quick.json），记进 timesRuns；顶层 times 只保存
-  「默认分片数（shard 为空）」的轮，分片扫描的表单独放在 timesRuns 里，
-  不再出现「拿 n=10 扫描的表当快速层默认轮」的混淆。
+  Fixed timings (-PinTimes, recommended for A/B):
+    testall uses recent per-test timings to balance shards. When both trees
+    share the cache, one run can change the inputs for the next run. For
+    example, quick-layer timings do not measure heavy tests and can skew a full run.
+    -PinTimes restores the same per-layer file before every round. Run each
+    measured quick/full layer once first so its seed file exists. The seeds
+    section records the file hash, count, and total duration.
 
-  每次运行还记录四项现场数据（都落在 Stopwatch 之外，不影响 seconds）：
-    failureTail    输出末尾 40 行非空内容，失败后不用翻终端也能查到原因；
-    timeWaitBefore / timeWaitAfter   netstat 里 TIME_WAIT 的行数，看本地端口池压力
-                   （只记录压力，不当作失败原因的推断）；
-    timesSumBefore / timesSumAfter   该轮开始与结束时对应耗时表的合计；失败轮 testall
-                   不写表时二者相同，解决「times 只留最后一次快照」的问题。
+  Timing files:
+    The script reads test-times.json for full and test-times-quick.json for
+    quick after each run. timesRuns records each snapshot; times contains only
+    the default-shard runs, not the -QuickShards sweep.
 
-  本文件存成 UTF-8 带 BOM：Windows PowerShell 5.1 读无 BOM 的 .ps1 时按系统
-  ANSI 代码页解码（简体中文系统是 GB2312），中文会被读成乱码，注释里的中文
-  还可能吞掉换行导致脚本解析失败。带 BOM 时 PS 5.1 与 PS 7 都按 UTF-8 读。
+  Outside the stopwatch window, each run also records:
+    failureTail                      Last 40 nonempty lines of combined output.
+    timeWaitBefore / timeWaitAfter   TIME_WAIT counts from netstat. This is
+                                     context, not a cause of any failure.
+    timesSumBefore / timesSumAfter   Timing file totals before and after a run.
+                                     They match if a failed run did not update it.
+
+  Keep the UTF-8 BOM so Windows PowerShell 5.1 can read the legacy Chinese
+  summary format alongside the current English one.
 
 .PARAMETER Runs
-  每层重复次数，默认 2；用 -AbRoot 时至少 3。
+  Repetitions per layer. Defaults to 2; at least 3 with -AbRoot.
 
 .PARAMETER Layers
-  逗号分隔的层名，默认 quick,full,race-subpkg。
+  Comma-separated layers. Defaults to quick,full,race-subpkg.
 
 .PARAMETER QuickShards
-  逗号分隔的分片数；每个 n 以 quick 层补跑一次，需要 -Layers 里有 quick。
-  A/B 配置下不能用。
+  Comma-separated shard counts for extra quick runs. Requires quick in
+  -Layers. Cannot be combined with -AbRoot.
 
 .PARAMETER PinTimes
-  每轮开始前把开跑时的 quick / full 耗时表写回，固定分片输入，供 A/B 用。
+  Restore the initial timing file for each measured quick/full layer before
+  each round to keep the sharding inputs fixed.
 
 .PARAMETER Root
-  要量测的仓库根，默认是本脚本所在仓库。可以是 git worktree 的另一个目录。
+  Repository root to measure. Defaults to this script's repository. Can be
+  another Git worktree.
 
 .PARAMETER AbRoot
-  第二棵仓库根；给出时两棵树逐轮交错测量（A/B）。
+  Second repository root for interleaved A/B comparison.
 
 .PARAMETER RootName
-  -Root 在 JSON 里的名字，默认 working；A/B 时默认 candidate。
+  Name of -Root in JSON. Defaults to working, or candidate in A/B mode.
 
 .PARAMETER AbName
-  -AbRoot 在 JSON 里的名字，A/B 时默认 baseline。
+  Name of -AbRoot in JSON. Defaults to baseline.
 
 .PARAMETER Label
-  这次量测的名字，写进 JSON 的 label（例如 baseline、candidate）。正常量测必填。
+  Name for this measurement, for example baseline or candidate. Required
+  unless running -SelfTest.
 
 .PARAMETER Out
-  JSON 输出路径；相对路径按 -Root 的仓库根算。正常量测必填。
+  JSON output path. Relative paths are resolved against -Root. Required
+  unless running -SelfTest.
 
 .PARAMETER SelfTest
-  只跑统计逻辑的自测（中位数、逐测试比、归因门槛与 A/B 配对过滤、withheld、
-  未跟踪列表与 Get-GitInfo 合成指纹），不跑 go、不写 JSON；失败 exit 1，成功打印通过数。
+  Check summary parsing, timing statistics, A/B attribution and withholding,
+  and Git fingerprints. Does not run Go tests or write a measurement report.
+  Prints the check count and exits with code 1 if any check fails.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Measure-TestSpeed.ps1 `
@@ -136,7 +144,7 @@ $ScriptSha256 = ''
 try {
     $ScriptSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
 } catch {
-    Write-Warning "算不出本脚本的 SHA256：$($_.Exception.Message)"
+    Write-Warning "Could not compute the script SHA-256: $($_.Exception.Message)"
 }
 
 $KnownLayers = @('quick', 'full', 'race-subpkg')
@@ -156,7 +164,7 @@ if ($env:LOCALAPPDATA) {
     $TimesFiles['full'] = Join-Path $cacheDirectory 'test-times.json'
     $TimesFiles['quick'] = Join-Path $cacheDirectory 'test-times-quick.json'
 } else {
-    Write-Warning 'LOCALAPPDATA 为空，读不到 test-times 文件'
+    Write-Warning 'LOCALAPPDATA is not set; test timing files are unavailable'
 }
 
 # .NET Framework 的 ProcessStartInfo 没有 ArgumentList（那是 .NET Core），只能拼字符串。
@@ -563,7 +571,7 @@ function Get-AbLayerResult {
     if ($validCandidateSeconds.Count -lt 2) {
         return [ordered]@{
             withheld                           = $true
-            reason                             = "成功配对 $($validCandidateSeconds.Count) 轮，少于 2 轮，不出 A/B 结论"
+            reason                             = "Fewer than 2 successful pairs ($($validCandidateSeconds.Count)); A/B results withheld"
             validPairs                         = $validCandidateSeconds.Count
             totalPairs                         = $Rounds
             candidateMedianSeconds             = $null
@@ -579,7 +587,7 @@ function Get-AbLayerResult {
             baselineOnlyCount                  = 0
             candidateOnlySum                   = $null
             baselineOnlySum                    = $null
-            note                               = '只统计两边都成功（status=ok、exitCode=0）的配对轮；成功配对不足 2 轮时不出结论。'
+            note                               = 'Only pairs where both runs succeeded (status=ok, exitCode=0) are included. Results are withheld with fewer than 2 successful pairs.'
         }
     }
 
@@ -602,16 +610,16 @@ function Get-AbLayerResult {
         baselineOnlyCount                  = $breakdown.baselineOnlyCount
         candidateOnlySum                   = $breakdown.candidateOnlySum
         baselineOnlySum                    = $breakdown.baselineOnlySum
-        note                               = '比值 = candidate / baseline；< 1 表示 candidate 更快。只统计两边都成功的配对轮。perTest 中位数只用两边同名、较大者 >= 0.2s 的测试，识别机器漂移；matched 列表是两边同名、两侧跨轮中位数都 > 0 且较大者 >= 0.2s 的测试（与 perTest 同门槛，但先取跨轮中位数再判，样本集合可能与 perTest 不同）；only 列表是只在一侧出现（该侧跨轮中位数 >= 0.2s）的测试及其耗时合计，识别拆分、改名与新加。没有逐测试耗时表的层（race-subpkg）这三组为空、sum 为 null。'
+        note                               = 'Ratios are candidate / baseline; below 1 means candidate is faster. Only successful pairs are included. The perTest median uses same-name tests with at least one timing of 0.2s or longer to indicate machine drift. matchedTests requires positive cross-round medians on both sides and at least one of 0.2s or longer, so its sample can differ from perTest. The one-sided lists and sums cover tests present on only one side with a median of at least 0.2s, which helps identify splits, renames, and additions. Layers without per-test timings (race-subpkg) have empty lists and null sums.'
     }
 }
 
 function Get-TestNamePreview {
     param([object[]]$Names, [int]$Limit = 8)
 
-    if ($null -eq $Names -or $Names.Count -eq 0) { return '无' }
-    $preview = @($Names | Select-Object -First $Limit) -join '、'
-    if ($Names.Count -gt $Limit) { $preview = $preview + " 等 $($Names.Count) 个" }
+    if ($null -eq $Names -or $Names.Count -eq 0) { return 'none' }
+    $preview = @($Names | Select-Object -First $Limit) -join ', '
+    if ($Names.Count -gt $Limit) { $preview = $preview + " ($($Names.Count) total)" }
     return $preview
 }
 
@@ -627,7 +635,7 @@ function Get-TestTimes {
     } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
         return $null
     } catch {
-        Write-Warning "读不出耗时文件 $Path：$($_.Exception.Message)"
+        Write-Warning "Could not read timing file $Path. $($_.Exception.Message)"
         return $null
     }
     if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
@@ -636,7 +644,7 @@ function Get-TestTimes {
     try {
         $parsed = ConvertFrom-Json -InputObject $raw
     } catch {
-        Write-Warning "耗时文件不是合法 JSON，已跳过 $Path：$($_.Exception.Message)"
+        Write-Warning "Skipping invalid timing JSON in $Path. $($_.Exception.Message)"
         return $null
     }
     if ($null -eq $parsed) { return $null }
@@ -737,7 +745,7 @@ function Show-OutputTail {
     param([object[]]$Tail)
 
     if ($null -eq $Tail -or $Tail.Count -eq 0) {
-        Write-Host '    （没有输出）'
+        Write-Host '    (no output)'
         return
     }
     foreach ($line in $Tail) {
@@ -806,7 +814,7 @@ function Resolve-RepoRoot {
     }
     $full = [IO.Path]::GetFullPath($Path)
     if (-not (Test-Path -LiteralPath (Join-Path $full 'go.mod') -PathType Leaf)) {
-        throw "仓库根下找不到 go.mod：$full"
+        throw "go.mod was not found at the repository root: $full"
     }
     return $full
 }
@@ -1025,7 +1033,7 @@ if ($SelfTest) {
     Test-AssertEqual $ab.withheld $true 'A/B: results withheld with fewer than two successful pairs'
     Test-AssertEqual $ab.validPairs 1 'A/B: successful pair count recorded when results are withheld'
     Test-AssertEqual $ab.candidateMedianSeconds $null 'A/B: median is null when results are withheld'
-    Test-AssertTrue ($ab.reason -like '*少于 2 轮*') 'A/B: readable reason for withholding results'
+    Test-AssertTrue ($ab.reason -like '*fewer than 2 successful pairs*') 'A/B: readable reason for withholding results'
 
     $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), $candRuns[2]) `
         -BaselineRuns $baseRuns -TimesByRun @{
@@ -1220,10 +1228,10 @@ if ($SelfTest) {
 
 # ---- 参数校验 ----
 if ([string]::IsNullOrWhiteSpace($Label)) {
-    throw '-Label 必填：这次量测的名字（例如 baseline、candidate）。只跑自测请用 -SelfTest。'
+    throw '-Label is required. Use a name such as baseline or candidate, or run -SelfTest.'
 }
 if ([string]::IsNullOrWhiteSpace($Out)) {
-    throw '-Out 必填：JSON 输出路径。只跑自测请用 -SelfTest。'
+    throw '-Out is required. Provide a JSON output path, or run -SelfTest.'
 }
 
 $LayerList = @()
@@ -1231,12 +1239,12 @@ foreach ($piece in ($Layers -split ',')) {
     $name = $piece.Trim()
     if (-not $name) { continue }
     if ($name -notin $KnownLayers) {
-        throw "不认识的层名「$name」，可选：$($KnownLayers -join '、')"
+        throw "Unknown layer '$name'. Available layers: $($KnownLayers -join ', ')"
     }
     if ($LayerList -notcontains $name) { $LayerList += $name }
 }
 if ($LayerList.Count -eq 0) {
-    throw "-Layers 没有指定任何层，可选：$($KnownLayers -join '、')"
+    throw "-Layers must include at least one of: $($KnownLayers -join ', ')"
 }
 
 $ShardList = @()
@@ -1246,22 +1254,22 @@ if (-not [string]::IsNullOrWhiteSpace($QuickShards)) {
         if (-not $text) { continue }
         $shard = 0
         if (-not [int]::TryParse($text, [ref]$shard) -or $shard -lt 1) {
-            throw "-QuickShards 里的分片数不是正整数：「$text」"
+            throw "-QuickShards requires positive integer counts; got '$text'."
         }
         if ($ShardList -notcontains $shard) { $ShardList += $shard }
     }
     if (($ShardList.Count -gt 0) -and ($LayerList -notcontains 'quick')) {
-        throw '-QuickShards 只对 quick 层生效，-Layers 里要有 quick'
+        throw '-QuickShards requires quick in -Layers.'
     }
 }
 
 $AbMode = -not [string]::IsNullOrWhiteSpace($AbRoot)
 if ($AbMode) {
     if ($Runs -lt 3) {
-        throw '-AbRoot 交错 A/B 至少 3 轮（-Runs 3），单轮不做结论'
+        throw '-AbRoot requires at least 3 interleaved rounds. Set -Runs to 3 or more.'
     }
     if ($ShardList.Count -gt 0) {
-        throw '-AbRoot 模式下不能用 -QuickShards：分片扫描只跑主根，会污染 A/B 对比'
+        throw '-QuickShards cannot be combined with -AbRoot because it only runs against the candidate.'
     }
 }
 
@@ -1275,7 +1283,7 @@ if ($AbMode) {
     $AbPath = Resolve-RepoRoot -Path $AbRoot
     if ([string]::IsNullOrWhiteSpace($AbName)) { $AbName = 'baseline' }
     if ($AbName -eq $RootName) {
-        throw "-AbName 与 -RootName 不能相同（都是「$AbName」）"
+        throw "-AbName and -RootName must differ; both are '$AbName'."
     }
     $RootSpecs += [pscustomobject]@{ Name = $AbName; Path = $AbPath }
 }
@@ -1313,16 +1321,16 @@ if ($PinTimes) {
     foreach ($layer in @('quick', 'full')) {
         if ($LayerList -notcontains $layer) { continue }
         if (-not $TimesFiles.Contains($layer)) {
-            throw "-PinTimes 需要 $layer 耗时表，但取不到用户缓存目录"
+            throw "-PinTimes needs the $layer timing file, but the user cache directory is unavailable."
         }
         $path = $TimesFiles[$layer]
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "-PinTimes 需要 $layer 耗时表 $path，但它不存在；先跑一次 $layer 层预热"
+            throw "-PinTimes needs the $layer timing file at $path. Run the $layer layer once to create it."
         }
         $raw = [IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding($false)))
         $snapshot = Get-TestTimes -Path $path
         if ($null -eq $snapshot) {
-            throw "-PinTimes 读不出 $layer 耗时表 $path"
+            throw "-PinTimes could not read the $layer timing file: $path"
         }
         $SeedTimes[$layer] = [ordered]@{
             file   = $path
@@ -1413,19 +1421,19 @@ Write-Host "label    $Label"
 Write-Host "script   v$ScriptVersion  sha256=$ScriptSha256"
 foreach ($rootInfo in $RootsOut) {
     $git = $rootInfo.git
-    Write-Host ("root     {0}  {1}  {2} @ {3}（dirty {4}，diff {5}，未跟踪 {6} 个 {7}，指纹 {8}）" -f `
+    Write-Host ("root     {0}  {1}  {2} @ {3} (dirty {4}, diff {5}, untracked {6} {7}, fingerprint {8})" -f `
         $rootInfo.name, $rootInfo.path, $git.branch, $git.commit, $git.dirty, `
         (Get-ShortHash -Hash $git.diffSha256), $git.untrackedCount, `
         (Get-ShortHash -Hash $git.untrackedSha256), (Get-ShortHash -Hash $git.fingerprint))
 }
 Write-Host "machine  cpu=$Cpu  $GoField"
-Write-Host "现场     CPU 负载 $CpuLoadStart%，热区温度 $TemperatureStart°C"
+Write-Host "start    CPU load $CpuLoadStart%, thermal zone $TemperatureStart°C"
 foreach ($layer in $SeedTimes.Keys) {
     $seed = $SeedTimes[$layer]
     $seedShort = Get-ShortHash -Hash $seed.sha256
-    Write-Host ("seed     {0}  {1} 条，sum {2}s，sha256={3}" -f $layer, $seed.count, $seed.sum, $seedShort)
+    Write-Host ("seed     {0}  {1} entries, total {2}s, sha256={3}" -f $layer, $seed.count, $seed.sum, $seedShort)
 }
-Write-Host "计划     $($Plan.Count) 次量测"
+Write-Host "plan     $($Plan.Count) measurements"
 Write-Host ''
 
 $stepIndex = 0
@@ -1439,7 +1447,7 @@ foreach ($step in $Plan) {
 
     $title = $layer
     if ($null -ne $shard) { $title = "$layer -n $shard" }
-    Write-Host "[$stepIndex/$($Plan.Count)] $($rootSpec.Name) $title 第 $runIndex 轮"
+    Write-Host "[$stepIndex/$($Plan.Count)] $($rootSpec.Name) $title round $runIndex"
 
     $command = Get-LayerCommand -Layer $layer -Shard $shard -GoExe $GoExe -RootPath $rootPath
 
@@ -1487,7 +1495,7 @@ foreach ($step in $Plan) {
     if ($null -ne $timesPath -and $null -eq $timesSnapshot -and -not $TimesWarned.ContainsKey($timesPath)) {
         # 正常路径不 stat；只有读不到时才确认一次存在性，保住「没有该表」的提示。
         if (-not (Test-Path -LiteralPath $timesPath -PathType Leaf)) {
-            Write-Warning "没有 $timesPath，跳过"
+            Write-Warning "Skipping missing timing file: $timesPath"
             $TimesWarned[$timesPath] = $true
         }
     }
@@ -1512,7 +1520,7 @@ foreach ($step in $Plan) {
             $summarySeconds = [Math]::Round([double]$match.Groups[6].Value, 3)
             $timingSource = 'summary'
         } else {
-            Write-Warning "$title 的输出里没有 testall 汇总行"
+            Write-Warning "No testall summary line in the output for $title."
         }
     }
 
@@ -1582,15 +1590,15 @@ foreach ($step in $Plan) {
         Exit    = $exitCode
     })
 
-    Write-Host "    $status  秒=$seconds  墙钟=$($result.Seconds)  退出码=$exitCode"
-    Write-Host "    TIME_WAIT $timeWaitBefore → $timeWaitAfter；耗时表 sum $timesSumBefore → $timesSumAfter；CPU $cpuLoadBefore% → $cpuLoadAfter%；温度 $temperatureBefore°C → $temperatureAfter°C"
+    Write-Host "    $status  seconds=$seconds  wall=$($result.Seconds)  exit=$exitCode"
+    Write-Host "    TIME_WAIT $timeWaitBefore -> $timeWaitAfter; timing total $timesSumBefore -> $timesSumAfter; CPU $cpuLoadBefore% -> $cpuLoadAfter%; temperature $temperatureBefore°C -> $temperatureAfter°C"
     if ($null -ne $timesSnapshot) {
-        Write-Host "    耗时表 $($timesSnapshot.file)（$($timesSnapshot.count) 条，$($timesSnapshot.sum)s，写于 $($timesSnapshot.lastWrite)）"
+        Write-Host "    Timing file $($timesSnapshot.file) ($($timesSnapshot.count) entries, $($timesSnapshot.sum)s total, written $($timesSnapshot.lastWrite))"
     }
 
     if ($exitCode -ne 0) {
         $Failed = $true
-        Write-Host '    输出末尾：'
+        Write-Host '    Output tail:'
         Show-OutputTail -Tail $failureTail
     }
 }
@@ -1610,7 +1618,7 @@ if ($AbMode) {
     }
     $Ab = [ordered]@{
         rounds = $Runs
-        order  = '逐轮交错；奇数轮先 candidate 后 baseline，偶数轮相反'
+        order  = 'Interleaved rounds: candidate first on odd rounds, baseline first on even rounds'
         layers = $layerResults
     }
 }
@@ -1679,12 +1687,12 @@ $jsonText = $jsonText -replace "`r`n", "`n"
 $written = [IO.File]::ReadAllText($OutPath, (New-Object System.Text.UTF8Encoding($false)))
 $check = ConvertFrom-Json -InputObject $written
 if ($null -eq $check -or $null -eq $check.runs) {
-    throw "写出的 JSON 读不回来：$OutPath"
+    throw "Could not read back the written JSON report: $OutPath"
 }
 
 # ---- 人读汇总表 ----
 $GccDisplay = $GccLine
-if (-not $GccDisplay) { $GccDisplay = '（没找到）' }
+if (-not $GccDisplay) { $GccDisplay = '(not found)' }
 
 Write-Host ''
 # label / script / root / machine 已在开跑前打印过，这里只补收尾独有的现场与产物。
@@ -1692,8 +1700,8 @@ Write-Host "created  $Created"
 Write-Host "gcc      $GccDisplay"
 Write-Host "json     $OutPath"
 Write-Host ''
-Write-Host '秒 = From 为 summary 时取 testall 汇总行的「总计」，否则是 Stopwatch 墙钟。'
-Write-Host '墙钟 = 整条命令的 Stopwatch 墙钟秒。'
+Write-Host 'Seconds is the testall summary total when From is summary; otherwise it is the stopwatch wall time.'
+Write-Host 'Wall is the elapsed wall time of the entire command, in seconds.'
 Write-Host ''
 Write-Host ($DisplayRows | Format-Table -AutoSize | Out-String -Width 240)
 foreach ($rootItem in $RootsOut) {
@@ -1703,33 +1711,33 @@ foreach ($rootItem in $RootsOut) {
         Write-Host "times[$($rootItem.name)][$layer]  count=$($snapshot.count)  sum=$($snapshot.sum)s  $($snapshot.file)"
     }
 }
-Write-Host '分片扫描的耗时表见 timesRuns（不进 times，避免和默认分片数的轮混用）。'
+Write-Host 'Timing snapshots from the shard sweep appear in timesRuns only; times is reserved for default shard counts.'
 
 if ($null -ne $Ab) {
     Write-Host ''
-    Write-Host 'A/B（中位数；比值 = candidate / baseline，< 1 表示 candidate 更快；只算两边都成功的配对轮）'
+    Write-Host 'A/B medians (candidate / baseline; below 1 means candidate is faster; successful pairs only)'
     foreach ($layer in $Ab.layers.Keys) {
         $row = $Ab.layers[$layer]
         if ($row.withheld) {
-            Write-Host ("  {0}: 未出结论（{1}；成功配对 {2}/{3}）" -f `
+            Write-Host ("  {0}: results withheld ({1}; successful pairs {2}/{3})" -f `
                 $layer, $row.reason, $row.validPairs, $row.totalPairs)
             continue
         }
-        Write-Host ("  {0}: candidate {1}s  baseline {2}s  配对墙钟比 {3}  逐测试漂移比 {4}（成功配对 {5}/{6}）" -f `
+        Write-Host ("  {0}: candidate {1}s  baseline {2}s  paired wall-time ratio {3}  per-test drift ratio {4} (successful pairs {5}/{6})" -f `
             $layer, $row.candidateMedianSeconds, $row.baselineMedianSeconds, `
             $row.candidateOverBaselineMedian, $row.perTestCandidateOverBaselineMedian, `
             $row.validPairs, $row.totalPairs)
         if ($null -eq $row.candidateOnlySum) {
-            Write-Host '      逐测试归因：该层没有逐测试耗时表，无法区分同名漂移与拆分'
+            Write-Host '      No per-test timings for this layer; cannot distinguish drift from split tests.'
         } else {
-            Write-Host ("      同名 {0} 个；仅 candidate {1} 个（{2}s）；仅 baseline {3} 个（{4}s）" -f `
+            Write-Host ("      matched {0}; candidate only {1} ({2}s); baseline only {3} ({4}s)" -f `
                 $row.matchedCount, $row.candidateOnlyCount, $row.candidateOnlySum, `
                 $row.baselineOnlyCount, $row.baselineOnlySum)
             if ($row.candidateOnlyCount -gt 0) {
-                Write-Host ("      仅在 candidate：{0}" -f (Get-TestNamePreview -Names $row.candidateOnlyTests))
+                Write-Host ("      Candidate only: {0}" -f (Get-TestNamePreview -Names $row.candidateOnlyTests))
             }
             if ($row.baselineOnlyCount -gt 0) {
-                Write-Host ("      仅在 baseline：{0}" -f (Get-TestNamePreview -Names $row.baselineOnlyTests))
+                Write-Host ("      Baseline only: {0}" -f (Get-TestNamePreview -Names $row.baselineOnlyTests))
             }
         }
     }
@@ -1737,8 +1745,8 @@ if ($null -ne $Ab) {
 
 Write-Host ''
 if ($Failed) {
-    Write-Host "失败：至少一次量测退出码非 0；JSON 已写到 $OutPath"
+    Write-Host "Failed: at least one run exited with a nonzero code. JSON report: $OutPath"
     exit 1
 }
-Write-Host "完成：JSON 已写到 $OutPath"
+Write-Host "Done. JSON report: $OutPath"
 exit 0
