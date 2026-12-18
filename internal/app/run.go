@@ -49,6 +49,7 @@ func Run() {
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(act(fn)) })
 		a.offlineRoot = offlineRoot(cfg, demo, dir)
+		a.fpsHUD = fpsHUDEnabled()
 		var reloadWidget func(kind string)
 		if !demo {
 			a.cacheRoot = cacheRoot()

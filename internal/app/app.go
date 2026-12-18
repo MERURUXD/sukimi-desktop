@@ -48,6 +48,7 @@ type app struct {
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
+	fpsHUD        bool // SUKIMI_FPS: show the frame rate overlay (fpsmeter.go)
 	quitting      quitState
 	atLogin       bool
 
@@ -579,6 +580,7 @@ func (a *app) view() {
 			}
 		})
 		a.toastView()
+		a.fpsView()
 		ui.Watch(epoch.Get, func(_, _ int) {
 			if a.screen != screenMain && a.shell.touchBar != nil {
 				a.syncTouchBar()

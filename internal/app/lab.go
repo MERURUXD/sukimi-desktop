@@ -208,6 +208,7 @@ func newLabState(post func(func())) *labState {
 	cfg := &config{NSFWHide: "off", NSFWBlur: "off"}
 	host := newApp(cfg, &backend.MemoryKeyring{}, post)
 	host.screen = screenMain
+	host.fpsHUD = fpsHUDEnabled()
 	l := &labState{
 		host:          host,
 		page:          labFoundations,
@@ -507,6 +508,7 @@ func (l *labState) view() {
 	})
 
 	l.host.toastView()
+	l.host.fpsView()
 	l.host.sweepMenus()
 }
 
