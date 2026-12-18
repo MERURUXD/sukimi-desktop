@@ -11,11 +11,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 统一的 Kubai Line 动态图标绘制器：
-// - 静止态直接走 p.Icon / p.Image，复用 MyGo 纹理图集，零额外开销，与原生 ui.Icon 逐像素一致；
-// - 触发动效（悬停、选中切换、聚焦或手动重播）后在 Draw 回调中通过 p.AnimationFrame() 驱动，
-//   动画期间不触发布局与视图树重建；每帧按当前设备像素倍率光栅化到复用的 *ui.Bitmap（零纹理泄漏）；
-// - 播放完毕自动释放临时位图并精准回落静止态；开启 ReduceMotion 时立刻停止并归位。
+// Shared animated renderer for Kubai Line icons:
+// At rest, use p.Icon or p.Image and the MyGo texture atlas to match ui.Icon without a separate animation path.
+// After hover, selection, focus, or manual replay, drive playback through p.AnimationFrame() in the Draw callback.
+// Playback does not rebuild layout or views. Rasterize at current device scale into a reused ui.Bitmap.
+// Release that temporary bitmap when playback settles. ReduceMotion stops playback and restores the static icon immediately.
 
 type iconAnimKey struct{}
 
@@ -23,34 +23,34 @@ type iconAnimState struct {
 	hovered, active bool
 	playSeq         uint64
 
-	pending  bool // 下一次绘制时记开始时刻
+	pending  bool // Capture the start time on the next draw.
 	running  bool
 	stopping bool
 	startAt  time.Time
-	stopAtMS float64 // 0 表示还没算停在哪个周期末尾
+	stopAtMS float64 // Zero means the cycle's stop point has not been calculated.
 
-	// 仅在动画播放期间持有，结束后置 nil 释放。
+	// Hold this bitmap only during playback; clear it after settling.
 	bmp *ui.Bitmap
 }
 
-// iconAnimOpts 配置动态图标的触发源、外观与参数。
+// iconAnimOpts configures animation triggers and presentation.
 type iconAnimOpts struct {
-	Hovered func() bool   // 宿主悬停态（读信号），nil 表示不随悬停播放
-	Active  func() bool   // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
-	PlaySeq func() uint64 // 外部主动重播序号（递增即触发重播）
-	// PlayOnMount 让出现时已经悬停或激活的图标也播一次，用于随交互才出现的控件。
+	Hovered func() bool   // Read the host's hover signal; nil disables hover-triggered playback.
+	Active  func() bool   // Play once when changing from inactive to active, such as keyboard navigation or menu highlight.
+	PlaySeq func() uint64 // Increment the external replay counter to request a new playback.
+	// PlayOnMount also animates icons already hovered or active when the control appears.
 	PlayOnMount bool
-	Color       style.Color        // 图标墨色；零值时取当前主题 Text 色
-	ColorOf     func() style.Color // 非 nil 时每帧取色（侧栏要跟着窗口是否在前台变淡）
-	Bg          style.Color        // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
-	Opacity     float32            // 额外透明度（0 表示 1.0）
-	Disabled    bool               // 禁用时不响应悬停动效
-	Stroke      float64            // 线宽（0 表示默认 2.0）
-	Variant     lineicon.Variant   // 变体（空值跟随注册表默认变体）
+	Color       style.Color        // Icon ink defaults to the theme's text color.
+	ColorOf     func() style.Color // When present, read the color each frame so the sidebar can dim with window activation.
+	Bg          style.Color        // Background for duotone or filled mixing; zero uses the theme canvas/background.
+	Opacity     float32            // Additional opacity, with zero meaning 1.
+	Disabled    bool               // Disabled icons ignore hover animation.
+	Stroke      float64            // Stroke width, with zero meaning 2.
+	Variant     lineicon.Variant   // Empty variant uses the registry default.
 }
 
-// animIcon 在当前布局中画出一个带 Kubai Line 悬停动效的图标。
-// 若传入的 *ui.SVG 未在 Kubai Line 注册表中登记，则平滑回退到普通 ui.Icon。
+// animIcon draws a registered Kubai Line icon with hover animation in the current layout.
+// Unregistered SVGs fall back to the standard ui.Icon.
 func animIcon(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
 	ent := lookupLineIcon(icon)
 	if ent == nil {
@@ -74,7 +74,7 @@ func animIcon(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
 	return animLineIcon(ent.icon, size, s, v, opts)
 }
 
-// animLineIcon 直接按 *lineicon.Icon、线宽与变体绘制动态图标（供 Lab 图标页自定义参数预览）。
+// animLineIcon draws a lineicon.Icon with explicit stroke width and variant for configurable lab previews.
 func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant lineicon.Variant, opts iconAnimOpts) ui.Element {
 	c := ui.Current()
 	stroke = lineicon.NormalizeStroke(stroke)
@@ -104,23 +104,23 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 			case hovered && !st.hovered:
 				wantPlay = true
 			case active && !st.active && !st.running:
-				// 选中切换（如方向键换栏、菜单高亮）仅在当前未播放时触发，避免点击接悬停重播两遍。
+				// Trigger selection playback only when idle so a click following a hover does not replay twice.
 				wantPlay = true
 			}
 			switch {
 			case wantPlay && st.running && motion.Loops() && hovered:
-				// 已在循环播放且指针悬停，继续无间断循环。
+				// Keep a hovered looping animation running without interruption.
 				st.stopping = false
 			case wantPlay:
 				st.running, st.pending = true, true
-				// 非悬停态触发的循环动效只播一个周期。
+				// A loop triggered without hover plays only one cycle.
 				st.stopping = motion.Loops() && !hovered
 				st.stopAtMS = 0
 				if st.stopping {
 					st.stopAtMS = max(motion.Duration(), 1)
 				}
 			case st.running && motion.Loops() && !hovered && !st.stopping:
-				// 指针移开后播完当前周期平稳停下，防止循环动效无限重绘。
+				// Finish the current cycle after pointer exit, then stop requesting frames.
 				st.stopping, st.stopAtMS = true, 0
 			}
 			st.hovered, st.active, st.playSeq = hovered, active, seq
@@ -143,7 +143,7 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 	multiColor := variant == lineicon.VariantLineDuo || variant == lineicon.VariantSolidTint
 	var renderColors lineicon.RenderColors
 	if multiColor {
-		// 调色板令牌（style.Palette.*）的 RGB 是 0，混色前先按当前主题解析成实色。
+		// Palette tokens carry zero RGB. Resolve them against the current theme before mixing colors.
 		th := ui.Untrack(c.Theme)
 		renderColors = linePaletteFor(th.Resolve(col), th.Resolve(bg))
 	}
@@ -162,7 +162,7 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 		if r.W <= 0 || r.H <= 0 || col.A == 0 {
 			return
 		}
-		// 减少动态效果可以在图标建好之后才打开，这一帧直接画静止态。
+		// Reduce Motion can be enabled after mount; immediately draw the resting icon in that frame.
 		if kitPainterPrefs(p).ReduceMotion {
 			st.running, st.stopping, st.pending = false, false, false
 			st.bmp = nil
@@ -203,7 +203,7 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 			st.bmp = nil
 		}
 
-		// 静止态直接走预编译 SVG（GPU 图集缓存，逐像素对齐）。
+		// Draw the precompiled SVG through the GPU atlas at rest to preserve pixel alignment.
 		if multiColor {
 			p.Image(staticSVG, r, ui.Contain)
 		} else {
@@ -212,8 +212,8 @@ func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant linei
 	})
 }
 
-// lineFrameImage 光栅化一帧动画。帧不走 p.Icon，令牌色（style.Palette.*，RGB 为 0）
-// 须按绘制时的主题解析，否则描线画成黑色。
+// lineFrameImage rasterizes an animation frame without p.Icon. Resolve palette tokens against the current theme first
+// or their unset RGB values produce black strokes.
 func lineFrameImage(svg *ui.SVG, w, h int, col style.Color, th *ui.Theme) *image.RGBA {
 	col = th.Resolve(col)
 	return svg.Image(w, h, color.NRGBA{R: col.R, G: col.G, B: col.B, A: col.A})

@@ -6,12 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 侧栏图标的动效：由 Kubai Line 图标与阻尼弹簧动效引擎统一驱动。
-// 指针移上去或选中（含方向键换栏）时播一段贴合含义的动作，播完精准回归静止态。
-// 静止态与 SidebarItem 自带图标逐像素相同。
+// Sidebar icons share Kubai Line spring animations.
+// Play a contextual motion on hover or selection, including keyboard navigation, then return precisely to the resting state.
+// The resting image matches the built-in SidebarItem icon pixel for pixel.
 
 const (
-	navGlyphSize = 16 // 和 SidebarItem 自带图标一样大
+	navGlyphSize = 16 // Match the built-in SidebarItem icon size.
 	navGlyphGap  = 12
 )
 
@@ -41,8 +41,8 @@ var (
 	motionSettings  = makeNavMotion(iconSettings)
 )
 
-// navGlyph 在 SidebarItem 的 Children 里画动效图标，取代它自带的图标（建项时传 nil）。
-// 图标绝对定位在 (x, y)，不占行内位置，所以项里的文字和角标不跟着动。
+// navGlyph replaces SidebarItem's built-in icon inside Children; omit the icon argument when creating the item.
+// Position the glyph at (x, y) without taking layout space so text and badges do not move.
 func navGlyph(t *ui.Theme, item ui.Element, m *navMotion, x, y float32, on, focused bool) {
 	navGlyphLive(t, nil, m, x, y, func() bool { return on }, func() bool { return focused })
 }
@@ -51,15 +51,15 @@ func navGlyphLive(t *ui.Theme, hovered func() bool, m *navMotion, x, y float32, 
 	animIcon(m.whole, navGlyphSize, iconAnimOpts{
 		Hovered: hovered,
 		Active:  on,
-		// 颜色含窗口是否在前台；构建时读一次，SetWindowActive 之后会对不上自带图标。
+		// Ink depends on window activation. A value captured at build would diverge from the native icon after SetWindowActive.
 		ColorOf: func() s.Color {
 			return navGlyphColor(t, ui.Untrack(on) && ui.Untrack(focused))
 		},
 	}).Style(s.Position(s.Absolute), s.Left(x), s.Top(y))
 }
 
-// navGlyphColor 照 mygo SidebarItem 自带图标取色：选中且侧栏有焦点时用 AccentText，
-// 否则用强调色，窗口不在前台时淡成 InactiveAccent（主题没设时照 mygo 的算法推出来）。
+// navGlyphColor matches MyGo's SidebarItem: use AccentText when selected and the sidebar has focus;
+// otherwise use accent, dimmed to InactiveAccent in inactive windows or derived as MyGo does when unspecified.
 func navGlyphColor(t *ui.Theme, chosenFocused bool) s.Color {
 	c := ui.Current()
 	if chosenFocused {

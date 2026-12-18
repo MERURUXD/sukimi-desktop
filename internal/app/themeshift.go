@@ -9,20 +9,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// mygo 无内置整屏主题过渡，通过两步实现：
-//  1. 拍：点击后先不换外观，经根元素 shotCamera（readermotion.go）截存整屏；
-//  2. 揭：截到后才应用新外观，在最上层叠加旧画面并挖出扩散圆洞。
-// 若截屏失败、新外观迟迟不到或窗口尺寸变化则直接结束过渡，不阻塞。
+// MyGo has no built-in window-wide theme transition, so use two stages:
+// Capture: after the click, leave the old theme in place while the root shotCamera captures it (see readermotion.go).
+// Reveal: apply the new theme after capture, overlay the old image above it, and expand a circular cutout.
+// If capture fails, the theme does not change in time, or the window resizes, end the animation without blocking.
 
 const (
 	shiftDuration = 560 * time.Millisecond
-	// 拍照阶段最多等待的帧数
+	// Maximum frames to wait for a capture.
 	shiftPatience = 8
-	// 应用外观后等它生效的超时，避免「跟随系统」下主题未变化时卡住
+	// Wait limit after applying appearance; a system-following theme may remain unchanged.
 	shiftWait = 250 * time.Millisecond
 )
 
-// 半径匀速时面积按平方增长会显得越来越快，故采用先快后慢曲线使扫角收尾自然
+// Since area grows quadratically with radius, use an ease-out radius to avoid an accelerating reveal near the end.
 var shiftEase = ui.CubicBezier(0.3, 0, 0.1, 1)
 
 type shiftStage int
@@ -36,16 +36,16 @@ type themeShift struct {
 	screenShot
 	stage    shiftStage
 	fromDark bool
-	origin   ui.Point // 窗口坐标
-	apply    func()   // 尚未应用的新外观
+	origin   ui.Point // Window coordinates.
+	apply    func()   // New appearance pending application.
 	frames   int
 	shotAt   time.Time
 	start    time.Time
-	k        float32 // 圆洞扩散进度
+	k        float32 // Circular reveal progress.
 	repaint  func()
 }
 
-// beginShift 换外观：能做过渡时 apply 等旧画面截到后再调，否则立即调。
+// beginShift delays apply until the old frame is captured when animation is possible; otherwise apply immediately.
 func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point, apply func()) {
 	a.shift = nil
 	if reduceMotion || a.screen != screenMain {
@@ -55,7 +55,7 @@ func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point, apply fun
 	a.shift = &themeShift{fromDark: fromDark, origin: origin, apply: apply}
 }
 
-// shiftDriver 在根视图里装一次，有过渡时逐帧推进。
+// Mount shiftDriver once at the root to advance active transitions frame by frame.
 func (a *app) shiftDriver() {
 	c := ui.Current()
 	loop := ui.OnFrame(func(f ui.Frame) bool {
@@ -85,7 +85,7 @@ func (s *themeShift) applyOnce() {
 	}
 }
 
-// shiftTick 报告过渡是否继续。
+// shiftTick reports whether to keep the transition running.
 func (a *app) shiftTick(s *themeShift, now time.Time, dark, reduceMotion bool) bool {
 	if reduceMotion || a.screen != screenMain {
 		return false
@@ -147,7 +147,7 @@ func (a *app) shiftCover() {
 	})
 }
 
-// 设定为「跟随系统」时不改配置，仅写入本次运行的临时覆盖 themeOverride。
+// When following the system, set a temporary themeOverride for this run without changing preferences.
 func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 	to := "dark"
 	if dark {
@@ -170,12 +170,12 @@ type (
 	toggleMoonKey  struct{}
 )
 
-// 无过冲弹簧，防止月牙缺口动画抖动
+// Use a no-overshoot spring to keep the crescent cutout stable.
 var toggleMorph = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond}}
 
 const toggleSize = 28
 
-// 置于玻璃侧栏内，不重复叠加玻璃材质。
+// This sits inside the glass sidebar, so do not add another glass layer.
 func (a *app) themeToggle() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -192,7 +192,7 @@ func (a *app) themeToggle() {
 	}
 	hover := ui.NewAnimated(0, ui.Animation{Duration: 180 * time.Millisecond})
 	press := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
-	// 换主题时整页重建，过渡中的按钮从旧形态变过去
+	// The theme change rebuilds the page; resume the in-progress button morph from its old shape.
 	from := dark
 	if a.shift != nil {
 		from = a.shift.fromDark
@@ -237,7 +237,7 @@ func (a *app) themeToggle() {
 	}))
 }
 
-// 按 Lucide 24×24 网格与 1.8 线宽绘制太阳（moon=0）到月亮（moon=1）的变形图标。
+// Morph a sun (moon=0) into a moon (moon=1) on the Lucide 24-by-24 grid with 1.8-unit strokes.
 func paintSunMoon(p *ui.Painter, r ui.Rect, moon, hover, press float32) {
 	moon = min(max(moon, 0), 1)
 	const icon = 17
@@ -274,13 +274,13 @@ func paintSunMoon(p *ui.Painter, r ui.Rect, moon, hover, press float32) {
 	}
 }
 
-// 底层为半透明玻璃无法用背景色圆遮盖，故精确求交以外圆大弧与内咬圆弧拼接月牙轮廓。
+// A background-colored mask would show on translucent glass. Use exact circle intersections to join the outer arc and inner bite arc.
 func crescent(cx, cy, r, d, cut float32, dir float64) *ui.Path {
 	path := &ui.Path{}
 	if d >= r+cut || d <= 0 {
 		return path.Circle(cx, cy, r)
 	}
-	// 两圆交点连线距外圆心 a；交点在外圆位于 dir±alpha，在咬圆位于 (dir+π)∓beta
+	// The intersection chord is distance a from the outer center, at outer angles dir±alpha and bite-circle angles (dir+π)∓beta.
 	a := (r*r - cut*cut + d*d) / (2 * d)
 	alpha := math.Acos(float64(min(max(a/r, -1), 1)))
 	beta := math.Acos(float64(min(max((d-a)/cut, -1), 1)))

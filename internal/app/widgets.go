@@ -15,14 +15,14 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 桌面小组件（macOS）：主程序把要显示的写成快照（internal/widgetsnap），再请系统重取时间线（a.shell.reloadWidget）。
-// a.widgets 为 nil（Windows、演示、没有数据目录）时一概跳过。
+// On macOS, the app writes desktop widget snapshots through internal/widgetsnap, then requests a timeline refresh via a.shell.reloadWidget.
+// Skip widgets when a.widgets is nil, including Windows, demo mode, or missing storage.
 //
-// 「继续阅读」与首页的继续阅读同源：首页数据每次算好（fillHome）就写一份；离开阅读器、读完一话、进主界面时
-// 让过期的首页数据重取（没过期就什么也不做），不按翻页写。
+// Continue Reading shares Home's data and writes when fillHome completes. Leaving the reader, completing a chapter, or entering the main UI
+// refreshes stale Home data only, rather than writing a snapshot on each page turn.
 
-// syncWidgets 让首页数据跟上：还没有或过期了就取，取到后 fillHome 写快照。
-// 不经 openHome：那里要读首页模块表，表里的模块又经阅读器引用回这里，成初始化环。
+// syncWidgets fetches missing or stale Home data. fillHome writes the snapshot when the fetch arrives.
+// Avoid openHome: its widget registry refers back here through the reader, which would create an initialization cycle.
 func (a *app) syncWidgets() {
 	if a.widgets == nil {
 		return
@@ -33,11 +33,11 @@ func (a *app) syncWidgets() {
 	}
 	a.freshenHome()
 	if p := a.homePage; p.stats.gen != p.gen {
-		a.loadStats(p) // 首页的阅读统计等卡片露出才取，小组件不等
+		a.loadStats(p) // Home stats load when the card appears, but the widget needs them independently of its visibility.
 	}
 }
 
-// clearWidgets 应退出登录、换服务端或账号：小组件回到未登录，等新账号的写进来；还在备封面的旧快照不再落盘。
+// clearWidgets clears shared widget snapshots on logout or server/account switch, invalidates pending writes including snapshots still loading covers, and requests a reload.
 func (a *app) clearWidgets() {
 	if a.widgets == nil {
 		return
@@ -50,8 +50,8 @@ func (a *app) clearWidgets() {
 	a.reloadWidgets(widgetKinds...)
 }
 
-// syncWidgetStatus 应连接状态变化（掉线、恢复、进离线书架、登录过期、连上进主界面）：连不上或要重新登录时
-// 小组件留着上次的内容，标出未连接。
+// syncWidgetStatus follows disconnect, recovery, offline mode, expired authorization, and connection to the main UI.
+// Keep the last content and mark it offline when disconnected or when reauthentication is required.
 func (a *app) syncWidgetStatus() {
 	if a.widgets == nil {
 		return
@@ -69,8 +69,8 @@ func (a *app) syncWidgetStatus() {
 	}
 }
 
-// widgetsBeforeQuit：读着退出时阅读器没离开，小组件还停在进阅读器时；重取一次首页数据再写，退出等它（widgetsPending）。
-// 还没落盘的进度存好后 readprogress 会再触发一次，在途的这次随 homeStale 作废。
+// widgetsBeforeQuit refreshes Home before quitting from the reader, whose normal exit has not run. Quit waits for the refresh and snapshot write through widgetsPending.
+// Once the pending progress save finishes, readprogress starts another refresh and invalidates the in-flight fetch through homeStale.
 func (a *app) widgetsBeforeQuit() {
 	if a.widgets != nil && a.screen == screenReader {
 		a.homeStale()
@@ -78,7 +78,7 @@ func (a *app) widgetsBeforeQuit() {
 	}
 }
 
-// widgetsPending：小组件要用的首页数据还在取，或快照还在写。
+// widgetsPending reports whether required Home data is being fetched or any snapshot is still writing.
 func (a *app) widgetsPending() bool {
 	return a.widgets != nil && (a.widgetWrites > 0 || a.homePage != nil && (a.homePage.loading || a.homePage.week.loading || a.homePage.stats.loading))
 }
@@ -100,9 +100,9 @@ type continueWrite struct {
 	blur bool
 }
 
-// widgetWritten 是上次写下的「继续阅读」：内容（未取封面前）与它出自哪一次首页取数。
-// 两者都没变就不再取封面、写盘、请系统重取——阅读器里每存一页都会动书库版本、触发 widgetsFeedback，
-// 但最近阅读要到离开阅读器或退出时才重取，这期间算出来的内容不变。换了一次取数仍要写，快照的更新时间才跟得上。
+// widgetWritten records the last Continue Reading payload before covers and the Home fetch that produced it.
+// If payload and fetch are both unchanged, skip cover requests, disk writes, and reload requests. Page saves can bump the library revision without refreshing recent reads.
+// A reader exit or app quit refreshes recent reads. Still write for a new Home fetch even if the payload matches, to keep snapshot timestamps current.
 type widgetWritten struct {
 	home  *homePage
 	rev   int
@@ -117,8 +117,8 @@ func (w widgetWritten) same(o widgetWritten) bool {
 		slices.Equal(w.works, o.works)
 }
 
-// widgetInputs 是快照里除首页数据外还取决于的东西：它们变了，即使首页没重取也要重写。
-// day 与 bgm 只「随机推荐」用：过了零点换一批，详情页改了 Bangumi 匹配跟着重写。
+// widgetInputs holds non-Home data dependencies that can invalidate snapshots without a Home reload.
+// day and bgm affect Random Picks only: midnight changes the batch and a Bangumi association edit invalidates the snapshot.
 type widgetInputs struct {
 	hide, blur  bool
 	marks, libr int
@@ -130,22 +130,22 @@ func (a *app) widgetInputs() widgetInputs {
 	return widgetInputs{a.cfg.nsfwHide(), a.cfg.nsfwBlur(), a.marks.rev, a.libraryRev, a.widgetLang(), a.now.Format(time.DateOnly), a.bangumiRev}
 }
 
-// widgetsFeedback 每次状态变化与界面语言变化时对一次：隐私设置、NSFW 标记、书库或语言变了就按已取到的首页数据重写。
+// widgetsFeedback tracks privacy, NSFW markers, library, and locale, rewriting from already fetched data when those change.
 func (a *app) widgetsFeedback() {
 	p := a.homePage
 	if a.widgets == nil {
 		return
 	}
-	// 「随机推荐」只取决于书库，不等首页数据，也不跟首页那几个共用检查点：首页重取后写「继续阅读」会推进 widgetsFor，
-	// 读过一部（书库变了）就会被跳过
+	// Random Picks depends only on the library and has a separate freshness check from widgets that use Home fetches.
+	// Do not let Continue Reading's newer widgetsFor checkpoint hide a library change that excludes a now-started work.
 	if a.randomFor != a.widgetInputs() {
 		a.writeRandomWidget()
 	}
 	if p == nil {
 		return
 	}
-	// 首页数据过期（删了阅读历史、服务端有变）而人不在首页：小组件不能等打开首页，先重取，取到后 fillHome 写快照。
-	// 阅读器里每存一页都会标过期，那里不取，离开阅读器时 syncWidgets 再跟
+	// When Home becomes stale outside Home, fetch it for the widgets rather than waiting for navigation. fillHome then writes snapshots.
+	// Reader saves can mark Home stale without fetching; syncWidgets catches up when the reader closes.
 	if p.stale && a.screen == screenMain {
 		a.syncWidgets()
 		return
@@ -157,9 +157,9 @@ func (a *app) widgetsFeedback() {
 	}
 }
 
-// writeContinueWidget 按首页取到的最近阅读写「继续阅读」快照，挑法同首页（fill），只是不认本次会话的「显示」：
-// 首页隐藏敏感作品时它们不写进去，由后面的补上；模糊时只写模糊后的封面。NSFW 标记还没读到时先不写。
-// 封面在后台取（本机有就不联网）、缩小后落盘。
+// writeContinueWidget selects recent reads the same way as Home, but ignores the session reveal override.
+// Replace hidden works with later eligible entries, include only blurred covers under blur, and wait until NSFW marks arrive.
+// Resolve and downscale covers off the UI thread, reusing local files when available.
 func (a *app) writeContinueWidget(p *homePage) {
 	if a.widgets == nil || a.account.Key() == "" || p.recent == nil {
 		return
@@ -226,11 +226,11 @@ type widgetCover struct {
 	blur  bool
 }
 
-// coverGot 是一张封面落盘后的文件名与主色（#rrggbb，太淡为空）；没有封面或取不到时都为空。
+// coverGot holds the saved cover filename and its dominant #rrggbb; color is empty if too pale, both empty when no cover was obtained.
 type coverGot struct{ name, tint string }
 
-// writeWidget 在后台取好封面（本机有就不联网）再写 kind 的快照：fill 按每张封面的结果填好数据交回来。
-// 写进去了才请系统重取；退出时等它写完（widgetWrites）。
+// writeWidget resolves covers in the background, reusing disk files. fill builds the payload for kind from the individual cover results.
+// Request the system reload only after a successful write; wait for widgetWrites on quit.
 func (a *app) writeWidget(kind widgetsnap.Kind, covers []widgetCover, fill func([]coverGot) any) {
 	head := widgetsnap.Head{Account: linkAccount(a.account), UpdatedAt: a.now.Unix(), Lang: a.widgetLang()}
 	store, s, ctx, disk := a.widgets, a.conn, a.sessionCtx, a.coverCache()
@@ -269,8 +269,8 @@ func (a *app) writeWidget(kind widgetsnap.Kind, covers []widgetCover, fill func(
 	}()
 }
 
-// widgetCoverName：同一张封面同一个名字，没换就不重写；地址不变、封面换了（stamp 变）也换名字。
-// 模糊版另起名字，切换模糊设置后不会拿到旧的那张。
+// widgetCoverName reuses names for unchanged covers, but changes the name when stamp changes even if the URL is unchanged.
+// Use a separate blurred name so changing the setting never reuses the other variant.
 func widgetCoverName(manga int, src coverSrc, blur bool) string {
 	sum := sha256.Sum256([]byte(src.path + "\x00" + src.stamp))
 	name := fmt.Sprintf("%d-%s", manga, hex.EncodeToString(sum[:6]))
@@ -280,7 +280,7 @@ func widgetCoverName(manga int, src coverSrc, blur bool) string {
 	return name + ".jpg"
 }
 
-// widgetLang 是界面当前用的语言（跟随系统时是系统的），小组件跟它。
+// widgetLang keeps widgets in the UI locale, including the system locale in automatic mode.
 func (a *app) widgetLang() string {
 	if a.shell.locale != nil && strings.HasPrefix(a.shell.locale(), "en") {
 		return "en"

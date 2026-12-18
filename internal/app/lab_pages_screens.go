@@ -10,17 +10,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 「页面部件」：详情页头部、更新与下载列表的行、浏览页的图源与扩展行、阅读器的顶栏底栏和两个弹层。
-// 画法全用页面里的同一批函数，数据是虚构的。这些部件的按钮会读写服务端、打开阅读器或改本机设置，
-// 所以除了只改这里状态的切换钮，示例都不接指针。
+// Screen specimens cover detail headers, update and download rows, browse source and extension rows, and reader bars and overlays.
+// Reuse production renderers with fictional data. Their actions can contact the server, open a reader, or change settings,
+// so only local specimen toggles accept pointer input.
 //
-// 详情页头部用宿主（追踪栏的示例数据在宿主里）；其余放在另一个只给本页用的应用里：下载队列、阅读器、
-// 图源固定都是整个应用只有一份的状态，放进宿主会和首页小组件的下载队列互相覆盖。
+// Use the host for detail headers because it holds the tracking fixtures. Give other specimens a separate app,
+// keeping singleton download, reader, and pinned source state from overwriting the host's Home specimens.
 type labScreenData struct {
 	host *app
 
 	hero      *detail
-	heroStack int // 0 三栏（放不下时同页面一样收成两栏）、1 两栏
+	heroStack int // 0 for three columns with the normal responsive two-column fallback, 1 for forced two columns.
 
 	upd     *updates
 	updDay  time.Time
@@ -28,13 +28,13 @@ type labScreenData struct {
 	favs    map[int]bool
 
 	dl     *downloads
-	paused int // 0 下载中、1 已暂停
+	paused int // 0 for downloading and 1 for paused.
 
 	browse  *browse
 	sources []source
 	exts    []extension
 
-	readers   [2]*reader // 0 分段进度、1 话太长时的滑条
+	readers   [2]*reader // 0 for segmented progress and 1 for the long-chapter slider.
 	readerIdx int
 }
 
@@ -55,7 +55,7 @@ func (l *labState) screens() *labScreenData {
 	host := newApp(&config{NSFWHide: "off", NSFWBlur: "off"}, &backend.MemoryKeyring{}, l.host.post)
 	host.screen = screenMain
 	sd := &labScreenData{host: host}
-	// 固定的虚构日期，不随测试时钟或今天变
+	// Keep fictional dates fixed independently of the test clock or current day.
 	at := time.Date(2026, 11, 28, 20, 0, 0, 0, time.Local)
 	now := at.Unix()
 
@@ -69,7 +69,7 @@ func (l *labState) screens() *labScreenData {
 	}
 	ch := func(w, n int) int { return works[w].id*1000 + n }
 
-	// 下载队列：更新列表里的下载状态也查它
+	// The update-row download badges also look up this queue.
 	dl := func(w, n int, state backend.DownloadState, progress float64, tries int) download {
 		m := works[w]
 		return download{chapter: ch(w, n), manga: m.id, title: m.title, source: m.source,
@@ -90,7 +90,7 @@ func (l *labState) screens() *labScreenData {
 	sd.dl.open = map[dlCell]*ui.Signal[bool]{{section: backend.DownloadQueued, manga: works[0].id}: ui.NewSignal(true)}
 	host.downloads = sd.dl
 
-	// 更新列表的一天：单话未读、单话读过已下载、一部几话（展开）、多来源作品两个来源的同一话、下载失败的一话
+	// One update day includes unread, read and downloaded, expanded multi-chapter, cross-source matching chapter, and failed-download examples.
 	upd := func(w, n int, name string, minutes int, read, downloaded bool) update {
 		m := works[w]
 		return update{id: ch(w, n), manga: m.id, name: name, title: m.title, source: m.sourceName,
@@ -111,7 +111,7 @@ func (l *labState) screens() *labScreenData {
 	sd.favs = map[int]bool{works[4].id: true}
 	sd.upd.open = map[string]*ui.Signal[bool]{"upd" + at.Format(time.DateOnly) + "#" + strconv.Itoa(works[4].id): ui.NewSignal(true)}
 
-	// 浏览：固定一个图源；图标都是程序画的封面，先放进图标缓存，不去取
+	// Pin one browse source and populate its icon cache with generated covers so no request is needed.
 	sd.sources = []source{
 		{id: "1", name: "青空漫画", lang: "zh", ext: "青空漫画", icon: "/lab/icon/1", latest: true},
 		{id: "2", name: "MangaHarbor", lang: "en", ext: "MangaHarbor", icon: "/lab/icon/2", latest: true, rating: backend.Mixed},
@@ -131,7 +131,7 @@ func (l *labState) screens() *labScreenData {
 	host.browse = sd.browse
 	host.cfg.PinnedSources = []string{"1"}
 
-	// 阅读器：一部 18 页的话读到第 8 页，前后几页已经载入；另一部一话 120 页，进度改成滑条
+	// Preview an 18-page chapter on page 8 with nearby pages loaded, plus a 120-page chapter using the slider.
 	read := func(upTo int) func(int, *chapter) {
 		return func(n int, c *chapter) {
 			c.read = n < upTo
@@ -170,7 +170,7 @@ func (l *labState) screens() *labScreenData {
 	return sd
 }
 
-// screensPage 是「页面部件」页。
+// screensPage shows the screen-component specimens.
 func (l *labState) screensPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -218,7 +218,7 @@ func (l *labState) screensInertNote() {
 	labMutedNote(locales.In(c.Locale()).LabScreensInertHint())
 }
 
-// readerInertNote：阅读器部件在没连服务端时少了页书签按钮，换话菜单会标出没存到本机的话，一并说明。
+// readerInertNote explains that the disconnected fixtures omit the page bookmark button and mark chapters not stored locally.
 func (l *labState) readerInertNote() {
 	c := ui.Current()
 	labMutedNote(locales.In(c.Locale()).LabScreenReaderInertHint())
@@ -228,7 +228,7 @@ func labMutedNote(text string) {
 	ui.Text(text).Style(s.FontSize(fontSmall), s.TextColor(kitTokens().InkMuted))
 }
 
-// heroDetail 是详情页头部的虚构作品：用「追踪与 Bangumi」页已关联的那一部，两栏时的评分行和三栏时的追踪栏才有内容。
+// heroDetail reuses the linked tracking fixture so the two-column rating row and three-column tracking panel have data.
 func (l *labState) heroDetail(sd *labScreenData) *detail {
 	if sd.hero != nil {
 		return sd.hero
@@ -307,7 +307,7 @@ func (l *labState) downloadsSpecimen(sd *labScreenData) {
 			for _, r := range q.listRows(cols) {
 				switch r.kind {
 				case 1:
-					// 组标题按页面的左右边距排，这里没有页边距，抵掉
+					// Cancel the page margins normally applied to section headings because the specimen has none.
 					ui.Column().Key(r.key()).Style(s.Margin(-14, -shelfRight, 0, -pageLeft)).Children(func() { a.downloadSectionHead(q, r) })
 				case 2:
 					ui.Row().Key(r.key()).Style(s.Gap(feedGapX), s.Align(s.Start)).Children(func() {
@@ -325,8 +325,8 @@ func (l *labState) downloadsSpecimen(sd *labScreenData) {
 	l.screensInertNote()
 }
 
-// readerBarsSpecimen 把阅读器顶栏和底栏摆在一页漫画上。两栏在阅读器里贴着窗口边绝对定位，这里贴着示例框；
-// 顶栏右边不再给窗口按钮留位置。
+// readerBarsSpecimen positions the reader toolbar and footer over a page, anchored to the specimen instead of the window.
+// Do not reserve space for window buttons on the toolbar's right.
 func (l *labState) readerBarsSpecimen(sd *labScreenData) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

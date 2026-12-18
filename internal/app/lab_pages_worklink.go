@@ -10,15 +10,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 作品来源与关联：来源列表、单来源时的同名候选、跨图源搜索的结果，以及加入书库时的同名面板。
-// 用虚构作品在内存里搭，画法与详情页、同名面板同一套；这些作品不在宿主的书库里，点了不会写服务端。
+// Preview linked sources, same-title candidates for a single source, cross-source search, and the add-to-library name match panel.
+// Build fictional works with production renderers. The host does not hold them in its library, so actions do not write to the server.
 type labWorkLinkData struct {
 	multi, single, search *detail
 	same                  *libraryAddition
 
-	// unlink 是同一部多来源作品的另一份，来源面板停在解除首选来源或解散分组的确认上
+	// unlink is a second detail for the same multi-source work, showing confirmation for removing the preferred entry or dissolving the group.
 	unlink    *detail
-	unlinkIdx int // 0 解除首选来源、1 解散分组
+	unlinkIdx int // 0 for unlinking the preferred entry, 1 for dissolving the group.
 }
 
 const labWorkLinkBaseID = 993001
@@ -29,7 +29,7 @@ func (l *labState) workLinkData() *labWorkLinkData {
 	}
 	a := l.host
 	ref := func(k int, title, source string, total int) *manga {
-		// 带上虚构的封面路径：来源行按服务端成员重建条目时，有路径才沿用这张封面
+		// Give the fixture a cover path so the source row can reuse its bitmap when rebuilt from the member summary.
 		m := &manga{id: labWorkLinkBaseID + k, title: title, sourceName: source, total: total, path: "/lab/work/" + strconv.Itoa(k), requested: true,
 			hue: labChartWorks[k%len(labChartWorks)].hue, sat: 0.6, tinted: true, image: l.sampleCovers[k%len(l.sampleCovers)]}
 		if a.strays == nil {
@@ -43,7 +43,7 @@ func (l *labState) workLinkData() *labWorkLinkData {
 	}
 	ld := &labWorkLinkData{}
 
-	// 固定的虚构日期，不随测试时钟或今天变
+	// Keep the fixture date independent of the test clock and current day.
 	now := time.Date(2026, 11, 28, 20, 0, 0, 0, time.Local).Unix()
 	read := func(upTo int) func(int, *chapter) {
 		return func(n int, c *chapter) {
@@ -54,8 +54,8 @@ func (l *labState) workLinkData() *labWorkLinkData {
 		}
 	}
 
-	// 三个来源的作品：正在看的是第二个，首选是第一个。各来源都有章节，来源行才说得出读到哪一话、
-	// 比合并后少几话：首选齐全，正在看的少 8 话，全彩版只出到第 40 话、还没读过
+	// Of three sources, the first is preferred and the second is being read. All have chapters to show progress and coverage differences:
+	// the preferred source is complete, the current one lacks eight chapters, and the full-color version reaches chapter 40 without any reads.
 	sea, sky, moon := ref(0, "星海旅团", "青空漫画", 96), ref(1, "星海旅團", "竹林书屋", 88), ref(2, "星海旅团（全彩版）", "月見書房", 40)
 	ld.multi = &detail{m: sky, chapters: labChapters(sky.id, labNumbered("第%03d話", 1, 88), now, read(84))}
 	ld.multi.work = &workDetail{supported: true, checked: true, others: map[int]*detail{}, linked: map[int]bool{},
@@ -67,12 +67,12 @@ func (l *labState) workLinkData() *labWorkLinkData {
 	ld.unlink.work = &workDetail{supported: true, checked: true, others: ld.multi.work.others, linked: map[int]bool{},
 		work: ld.multi.work.work, members: ld.multi.work.members, mode: workSheetUnlink, unlinkID: sea.id, unlinkPick: sky.id}
 
-	// 只有一个来源：书库里有一部繁简同名的
+	// The single-source example has a matching library title in the alternate Chinese script.
 	rain := ref(3, "雨夜邮差", "青空漫画", 52)
 	ld.single = &detail{m: rain, source: rain.sourceName, chapters: labChapters(rain.id, labNamed("第%d话 %s", 1, 52), now, read(20))}
 	ld.single.work = &workDetail{supported: true, checked: true, others: map[int]*detail{}, linked: map[int]bool{}}
 
-	// 跨图源搜索：同名的排最前，其余按图源分组；有一部刚关联上，一个图源没搜成
+	// Cross-source search ranks exact titles first, groups the rest by source, and includes one new link and one failed source.
 	ld.search = &detail{m: rain, source: rain.sourceName}
 	found := []*manga{ref(4, "雨夜郵差", "竹林书屋", 50), ref(5, "雨夜邮差！", "MangaHarbor", 0), ref(6, "雨夜邮差 外传", "竹林书屋", 6), ref(7, "雨夜的邮差先生", "竹林书屋", 0)}
 	ld.search.work = &workDetail{supported: true, checked: true, others: map[int]*detail{}, linked: map[int]bool{found[1].id: true}}
@@ -83,7 +83,7 @@ func (l *labState) workLinkData() *labWorkLinkData {
 		{src: source{id: "1", name: "青空漫画"}, state: searchNone, inLib: map[int]bool{}},
 	}}
 
-	// 加入书库时遇到书库里繁简同名的一部
+	// Adding this work meets a matching library title in the alternate Chinese script.
 	fresh := ref(8, "鐘樓之海", "竹林书屋", 30)
 	ld.same = &libraryAddition{target: fresh, phase: libraryAddConfirm, matches: []*manga{ref(9, "钟楼之海", "青空漫画", 64)}, works: true}
 	ld.same.pick = ld.same.matches[0].id
@@ -131,8 +131,8 @@ func (l *labState) workLinkSpecimens() {
 	l.labSpecimen(m.LabBrowseCardMarks(), "cardMarkOf · cardMarkBadge", func() { l.browseMarkCards(m) })
 }
 
-// workUnlinkSpecimen 是来源面板里两种确认：解除首选来源前选新的首选，解散作品分组前的确认。
-// 这部作品不是宿主正开着的详情，确认按钮不会写服务端；取消回到来源列表，在那里解除首选来源又会回到确认。
+// workUnlinkSpecimen shows selection of a new preferred source before unlinking, and confirmation before dissolving a group.
+// The specimen is not the host's open detail, so confirming does not write to the server. Cancel returns to the source list, where unlink can reopen confirmation.
 func (l *labState) workUnlinkSpecimen(ld *labWorkLinkData) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -158,8 +158,8 @@ func (l *labState) workUnlinkSpecimen(ld *labWorkLinkData) {
 	})
 }
 
-// browseMarkCards 是浏览与搜索结果卡封面上的三种标记：已在书库、已关联（条目自己没收藏，但是书库里
-// 某部多来源作品的另一个来源）、没有。封面与标记的画法同 coverCard，这里不接指针。
+// browseMarkCards previews library, linked, and unmarked states for browse and search cards. Linked means this entry is outside the library
+// but another source of the same work is in it. Reuse coverCard rendering without pointer input.
 func (l *labState) browseMarkCards(m locales.Messages) {
 	tk := kitTokens()
 	cards := []struct {

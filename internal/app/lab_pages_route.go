@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 阅读器里的阅读路径：换来源的提示、停下来问时的候选、纠错菜单。用虚构作品在内存里搭，候选由规划器
-// 按真实规则算出；画法与阅读器同一套（routeHintPill、routeSheetBody、routeFixItems），点了只记日志。
+// Preview source-switch hints, candidates shown when a choice is needed, and the correction menu with fictional works.
+// Use the real planner and reader renderers (routeHintPill, routeSheetBody, routeFixItems), but only log clicks.
 func (l *labState) routeSpecimens() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -63,7 +63,7 @@ func (l *labState) routeSpecimens() {
 	})
 }
 
-// labReaderCaps 仿阅读器顶栏的左胶囊：书名、这一话、换话按钮，tail 接在后面。
+// labReaderCaps mimics the reader's left toolbar capsule, with title, chapter, chapter navigation, and an appended tail.
 func labReaderCaps(d *detail, at step, tail func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

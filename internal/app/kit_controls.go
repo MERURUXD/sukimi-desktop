@@ -7,34 +7,34 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// kitButtonVariant 定义全应用统一的按钮层级。
+// kitButtonVariant defines the button hierarchy shared across the app.
 type kitButtonVariant uint8
 
 const (
-	btnGlass     kitButtonVariant = iota // 液态玻璃胶囊（默认主交互样式）
-	btnPrimary                           // 高对比实底主操作（支持封面取色或单色强调）
-	btnSecondary                         // 轻柔半透明填充，适合次要动作与表单内嵌
-	btnGhost                             // 透明底，悬停浮现柔光胶囊（工具栏图标、轻动作）
-	btnDanger                            // 语义危险操作（确认删除、断开等）
-	btnLink                              // 行内文字操作，带克制悬停反馈
+	btnGlass     kitButtonVariant = iota // Liquid Glass capsule for the default main interaction.
+	btnPrimary                           // High-contrast solid primary action, with cover-derived or accent color.
+	btnSecondary                         // Soft translucent fill for secondary or embedded form actions.
+	btnGhost                             // Transparent until hover, for toolbar icons and light actions.
+	btnDanger                            // Destructive action, such as delete or disconnect.
+	btnLink                              // Inline text action with restrained hover feedback.
 )
 
 type kitButtonOpts struct {
 	Variant    kitButtonVariant
 	Size       kitSize
-	Icon       *ui.SVG // 前置图标
-	TrailIcon  *ui.SVG // 后置图标（如展开箭头）
-	On         bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
-	Loading    bool    // 加载态：显示旋转指示器并自动禁用点击
+	Icon       *ui.SVG // Leading icon.
+	TrailIcon  *ui.SVG // Trailing icon, such as an expand arrow.
+	On         bool    // Active state tints glass and adds a selected fill to Secondary or Ghost.
+	Loading    bool    // Loading displays a spinner and disables clicks.
 	Disabled   bool
 	DisabledFn func() bool
-	GlassInk   bool // 控件位于玻璃上、本身不是玻璃材质时，前景色仍跟随玻璃局部背景
+	GlassInk   bool // A non-glass control placed on glass still adapts its ink to the local glass backdrop.
 	Tooltip    string
-	Label      string        // 无障碍标签，留空时默认取按钮可见文案
-	Text       func() string // 会变化的文案，非 nil 时代替参数里的文案
-	Accent     style.Color   // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
-	OnAccent   style.Color   // btnPrimary 自定义文字色；零值取主题反色
-	Shrink     bool          // 放不下时跟着收窄、文字截断（读屏标签仍是全称）；默认按文字定宽
+	Label      string        // Accessible label; defaults to the visible text.
+	Text       func() string // Dynamic text replaces the supplied label when present.
+	Accent     style.Color   // Custom Primary fill, such as a cover color; zero uses the theme accent.
+	OnAccent   style.Color   // Custom Primary ink; zero uses the theme's inverse text color.
+	Shrink     bool          // Allow shrinking and visual truncation while retaining the full accessible label. Default width follows the text.
 }
 
 type (
@@ -57,7 +57,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		iconSize = 16
 	}
 
-	// 光学内边距：有前置图标时左端收紧 2 DIP，有后置图标时右端收紧 2 DIP，避免视觉偏心。
+	// Reduce the inset on an icon's side by 2 DIP to keep the contents optically centered.
 	padL, padR := float32(16), float32(16)
 	gap := float32(7)
 	switch opts.Size {
@@ -206,15 +206,15 @@ func controlGlyph(onGlass bool, icon *ui.SVG, size float32, opts iconAnimOpts) u
 	return animIcon(icon, size, opts)
 }
 
-// primaryStateColor 让实底按钮悬停、按下时都往画布色靠：黑按钮提亮、白按钮压暗、封面色按钮变淡，
-// 任何底色都看得出变化（往黑或往白混在单色强调色上会看不出来）。
+// primaryStateColor blends solid fills toward the canvas on hover and press: black lightens, white darkens, and cover colors soften.
+// A fixed black or white blend could make the interaction invisible on the corresponding monochrome accent.
 func primaryStateColor(bg, canvas s.Color, hover, press float32) s.Color {
 	return bg.Mix(canvas, 0.12*hover+0.10*press)
 }
 
-// primaryFace 是实底主按钮的整套状态外观：底色随悬停、按下往画布色靠，按下按 squeeze 微缩，浅色主题画顶沿高光。
-// bg 可以是 style.Palette 里的颜色：那是主题令牌，Mix 会把它当黑色混，悬停、按下就成了一块黑，
-// 所以先按当前主题解析成实色再算（主题变了整棵树会重建，与 tk 一样跟得上）。
+// primaryFace supplies canvas blending, press squeeze, and a top-edge highlight in light mode for solid primary buttons.
+// Resolve palette tokens against the current theme before Mix; their stored RGB would otherwise produce black hover and press fills.
+// A theme change rebuilds the view, keeping this resolved fill in sync.
 func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg style.Color, radius, squeeze float32) {
 	solid := ui.Untrack(ui.Current().Theme).Resolve(bg)
 	stateFill(b, bg, primaryStateColor(solid, tk.Canvas, 1, 0), primaryStateColor(solid, tk.Canvas, 1, 1))
@@ -224,14 +224,14 @@ func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg style.Color, r
 	}
 }
 
-// solidFace 让业务里手写的实底按钮（封面色「开始阅读」、面板的「完成」「应用」等）与 kitButton 主按钮反馈一致。
+// solidFace gives custom solid buttons, such as cover-tinted Start Reading or panel completion actions, the kitButton primary feedback.
 func solidFace(b ui.Element, bg style.Color, radius float32) ui.Element {
 	b.Style(ui.Animate(&kitColorTransition))
 	primaryFace(b, kitTokens(), kitPrefs().ReduceMotion, bg, radius, 0.025)
 	return b
 }
 
-// kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
+// kitIconButton is a symmetric rounded icon button for toolbars and inline actions, with glass, ghost, secondary, and solid variants.
 func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -324,7 +324,7 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	return b
 }
 
-// glassIconButton 是浮层标题行里的独立图标操作；动效、玻璃自适应墨色和命中范围一起收敛在这里。
+// glassIconButton centralizes standalone overlay-header actions, including motion, adaptive ink, and hit area.
 func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui.Element {
 	c := ui.Current()
 	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
@@ -339,7 +339,7 @@ func glassIconButton(key, label string, icon *ui.SVG, size, iconSize float32) ui
 	return b
 }
 
-// kitInputOpts 配置统一胶囊文本输入框。
+// kitInputOpts configures the shared capsule text input.
 type kitInputOpts struct {
 	Placeholder string
 	Label       string
@@ -348,9 +348,9 @@ type kitInputOpts struct {
 	Icon        *ui.SVG
 	Unit        string
 	Clearable   bool
-	Search      bool    // 搜索框：放大镜图标、可清除、Esc 清空，清除按钮用「清除搜索」
-	OnClear     func()  // 清除时另做的事（如撤销搜索结果）；留空则只清空文字
-	Fill        s.Color // 静止底色；留空用 SurfaceSubtle（侧栏当前分区的搜索框用选中色）
+	Search      bool    // Search mode adds a magnifier, clear action, Escape to clear, and an accessible clear-search label.
+	OnClear     func()  // Optional side effect on clear, such as resetting search results; otherwise only clear the text.
+	Fill        s.Color // Resting fill defaults to SurfaceSubtle. Sidebar search can use the section's selected color.
 	FillFn      func() s.Color
 	Invalid     bool
 	InvalidFn   func() bool
@@ -359,9 +359,9 @@ type kitInputOpts struct {
 	Password    bool
 }
 
-// kitTextInput 是全应用唯一的文本输入框：无描边的填充胶囊（与搜索框同形），悬停加深、聚焦提亮并描边。
-// 与 32 高按钮同排（设置行、面板里的「保存」「取消」）用 sizeSM，工具栏搜索与独立字段用默认 36。
-// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Ref、OnSubmit、AutoFocus 等行为。
+// kitTextInput is the shared borderless capsule input: darken the fill on hover and brighten and outline it on focus.
+// Use sizeSM beside 32-DIP form and panel buttons; toolbar search and standalone inputs use the default 36-DIP height.
+// Returns the outer frame for layout and the input for Ref, OnSubmit, AutoFocus, and similar behavior.
 func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.TextInputElement) {
 	c := ui.Current()
 	tk := kitTokens()
@@ -513,7 +513,7 @@ func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.T
 	return row, input
 }
 
-// kitRadioRow 是全应用统一的单选行，支持 rowSlide 共享底色滑入与弹簧内点动效。
+// kitRadioRow uses the shared rowSlide selection fill and a spring-animated dot.
 func kitRadioRow[T comparable](key string, group *T, value T, label, hint string, off bool) ui.Element {
 	tk := kitTokens()
 	prefs := kitPrefs()
@@ -571,8 +571,8 @@ func kitRadioRow[T comparable](key string, group *T, value T, label, hint string
 	return row
 }
 
-// kitCheckRow 是升级版勾选框行：6 DIP 柔和圆角方框（与 12 DIP 行圆角同心协调）、
-// 弹簧勾选缩放入场、平滑悬停/按下柔光底。
+// kitCheckRow uses a 6-DIP checkbox radius concentric with the 12-DIP row corners,
+// with a spring checkmark and soft hover and press fills.
 func kitCheckRow(key, label, hint string, on, off func() bool, onToggle func(), extra func()) ui.Element {
 	tk := kitTokens()
 	prefs := kitPrefs()
@@ -656,12 +656,12 @@ func kitCheckRow(key, label, hint string, on, off func() bool, onToggle func(), 
 	})
 }
 
-// stateFill 给按钮挂静息、悬停、按下三档底色。
+// stateFill sets resting, hover, and pressed button fills.
 func stateFill(b ui.Element, idle, hover, press style.Color) {
 	b.Style(style.Background(idle), style.Hover(style.Background(hover)), style.Pressed(style.Background(press)))
 }
 
-// pressSqueeze 按下微缩。
+// pressSqueeze applies a small scale reduction while pressed.
 func pressSqueeze(b ui.Element, reduceMotion bool, by float32) {
 	if !reduceMotion {
 		b.Style(style.Pressed(style.Scale(1 - by)))

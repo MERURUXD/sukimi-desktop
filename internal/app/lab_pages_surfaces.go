@@ -21,7 +21,7 @@ func (l *labState) navigationPage() {
 		_ = l.navBarMulti
 		_ = l.navSideDemo
 
-		// 1. 浮动玻璃顶栏（同心圆角 H44 -> H36）
+		// 1. Floating glass toolbar with concentric H44 and H36 capsules.
 		l.labSpecimen(m.LabNavToolbar(), "barH 44 · barPad 4 · ctrlH 36 · Concentric Capsule", func() {
 			navGlass(ui.Row().Key("nav-demo-toolbar").Style(s.Height(barH), s.Padding(barPad-1), s.Gap(8), s.Radius(capsR), s.Align(s.Center))).
 				Children(func() {
@@ -53,7 +53,7 @@ func (l *labState) navigationPage() {
 					}))
 				})
 
-			// 底部多选浮动操作岛
+			// Floating bottom action bar for multi-selection.
 			ui.Text(m.LabNavIslandHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted), s.Margin(6, 0, 0, 0))
 			navGlass(ui.Row().Key("nav-demo-island").Style(s.Height(barH), s.Padding(barPad-1, barPad-1, barPad-1, 16), s.Gap(8), s.Radius(capsR), s.Align(s.Center))).
 				Children(func() {
@@ -70,10 +70,10 @@ func (l *labState) navigationPage() {
 				})
 		})
 
-		// 2. 侧栏导航项与分组节奏
+		// 2. Sidebar navigation and group spacing.
 		l.labSpecimen(m.LabNavSidebarHeading(), "rowSlide · Unread Badge · Section Head", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Start)).Children(func() {
-				// 嵌入式模拟侧栏面板
+				// Embedded simulated sidebar panel.
 				sidebarGlass(ui.Column().Key("nav-demo-side").Style(s.Width(220), s.Padding(12, 8), s.Gap(2), s.Radius(chromeR))).Children(func() {
 					navGroup(ui.Untrack(c.Theme), m.LabNavReadingSpace())
 					items := []struct {
@@ -126,7 +126,7 @@ func (l *labState) navigationPage() {
 					}
 				})
 
-				// 返回胶囊 + 页面标题 + 分组标题组合
+				// Back capsule, page title, and section heading composition.
 				ui.Column().Style(s.Grow(1), s.Basis(300), s.Gap(14)).Children(func() {
 					ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 						kitButton(m.LabNavBackLibrary(), kitButtonOpts{
@@ -156,7 +156,7 @@ func (l *labState) cardsPage() {
 		_ = l.cardsPicking
 		_ = l.cardsPicked
 
-		// 1. 三档卡片表面对比
+		// 1. Compare three card surface levels.
 		l.labSpecimenOn(tk.Canvas, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(14)).Children(func() {
 				cards := []struct {
@@ -181,7 +181,7 @@ func (l *labState) cardsPage() {
 			})
 		})
 
-		// 2. 漫画封面卡片网格（带悬停抬升、角标与多选态）
+		// 2. Manga cover cards with hover lift, badges, and selection.
 		l.labSpecimen(m.LabCardsCovers(), "3:4 Cover · liftCover Shadow · pickDot", func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				kitButton(m.LabCardsTogglePick(), kitButtonOpts{
@@ -193,7 +193,7 @@ func (l *labState) cardsPage() {
 				ui.Text(m.LabCardsPickHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			})
 
-			// sources 大于 1 是多来源作品卡：封面右下标来源数，未读数悬停说明按合并后的统一章节算
+			// More than one source shows a source-count badge at bottom right; the unread tooltip explains counting by unified chapters.
 			titles := []struct {
 				title, sub string
 				fav        bool
@@ -263,7 +263,7 @@ func (l *labState) cardsPage() {
 			})
 		})
 
-		// 3. 列表行、设置行与快捷键键帽
+		// 3. List rows, settings rows, and shortcut keycaps.
 		l.labSpecimen(m.LabCardsRows(), "kitListRow · settingRow · kitKeycap", func() {
 			ui.Column().Style(s.Gap(2)).Children(func() {
 				rows := []struct {
@@ -293,7 +293,7 @@ func (l *labState) cardsPage() {
 			})
 
 			ui.Box().Style(s.Height(space2))
-			// 设置行与键帽组合
+			// Settings row and keycap composition.
 			settingsSection("", "", func() {
 				settingRow(m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
 					ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {

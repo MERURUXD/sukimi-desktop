@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// composePage 把真实业务里的控件按真实排法组合起来看：单个控件好看不等于放在一起协调，
-// 尺寸、材质与留白的问题多在组合里才显出来。场景全用业务里的同一批函数，改了组件这里跟着变。
+// composePage combines production controls in realistic layouts to show how they work together.
+// Spacing, size, and material issues appear in composition; reuse production builders so previews track changes.
 func (l *labState) composePage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())

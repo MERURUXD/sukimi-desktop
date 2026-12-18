@@ -20,7 +20,7 @@ func (l *labState) controlsPage() {
 		_ = l.btnSelected
 		_ = l.textModeIdx
 
-		// 1. 按钮层级矩阵
+		// 1. Button hierarchy matrix.
 		l.labSpecimen(m.LabCtrlButtons(), "6 Variants · Optical Padding · Press Micro-Scale", func() {
 			primaryLabel := l.copy("开始阅读", "继续阅读第 128 话", "继续阅读《超长作品标题测试：跨越星海的旅途与回响》第 128 话", "Start Reading")
 			glassLabel := l.copy("筛选与排序", "按最近更新筛选书库", "按最近更新与未读状态筛选当前全部书库作品", "Filter & Sort")
@@ -97,7 +97,7 @@ func (l *labState) controlsPage() {
 				}))
 			})
 
-			// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
+			// Compare the SM (32), MD (36), and LG (44) sizes.
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 				kitButton("SM · 32", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
@@ -109,7 +109,7 @@ func (l *labState) controlsPage() {
 			})
 		})
 
-		// 2. 图标按钮与角标
+		// 2. Icon buttons and badges.
 		l.labSpecimen(m.LabCtrlIconButtons(), "Circular · 30 / 32 / 36 DIP", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 				kitIconButton(m.LabCtrlRefresh(), iconRefresh, kitButtonOpts{
@@ -139,10 +139,10 @@ func (l *labState) controlsPage() {
 			})
 		})
 
-		// 3. 液态镜片控件组：开关、滑块、分段选择器
+		// 3. Liquid lens controls: switches, sliders, and segmented selectors.
 		l.labSpecimen(m.LabCtrlLensGroup(), "sliderLensShader · Rubberband Stretch", func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(24), s.Align(s.Start)).Children(func() {
-				// 开关组
+				// Switch specimens.
 				ui.Column().Style(s.Grow(1), s.Basis(240), s.Gap(10)).Children(func() {
 					ui.Text(m.LabCtrlToggleHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -167,7 +167,7 @@ func (l *labState) controlsPage() {
 					})
 				})
 
-				// 滑块组
+				// Slider specimens.
 				ui.Column().Style(s.Grow(1), s.Basis(280), s.Gap(12)).Children(func() {
 					ui.Text(m.LabCtrlSliderHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -185,7 +185,7 @@ func (l *labState) controlsPage() {
 				})
 			})
 
-			// 分段选择器
+			// Segmented selector.
 			ui.Column().Style(s.Gap(10), s.Margin(4, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabCtrlTabsHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -194,7 +194,7 @@ func (l *labState) controlsPage() {
 						l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread") + " 12",
 						l.copy("离线", "本机副本", "已下载到本机缓存的离线副本", "Offline"),
 					}
-					// 前两段带数量，第三段不带，同时看名称与数量的层级和无数量时的对齐。
+					// Label the first two segments with counts and leave the third bare to check text hierarchy and alignment.
 					capsuleTabsWith(&l.seg3, capsuleTabsOpts{Size: sz, TrailingCount: true}, seg3Labels...).Disabled(off)
 					ui.Watch(live(func() int { return l.seg3 }), func(v, prev int) {
 						if v != prev {
@@ -209,7 +209,7 @@ func (l *labState) controlsPage() {
 						}
 					})
 				})
-				// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
+				// Compare the SM (32), MD (36), and LG (44) sizes.
 				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
 					ui.Text(m.LabCtrlSizeScale()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 					capsuleTabsWith(&l.segSM, capsuleTabsOpts{Size: sizeSM}, "SM", "32", "DIP").Disabled(off)
@@ -232,7 +232,7 @@ func (l *labState) controlsPage() {
 					})
 				})
 			})
-			// 胶囊：可折行单选、多选带数量、三态（点击依次包含 / 排除 / 不限）、排序
+			// Capsules: wrapping single-select, multi-select with counts, include/exclude/any cycle, and sort.
 			ui.Column().Style(s.Gap(10), s.Margin(4, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabCtrlChipsHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 				choiceChips("lab-chip-pick", &l.chipPick, l.copy("在读", "在读", "正在追更的作品", "Reading"), l.copy("想读", "想读", "收藏起来以后再读", "Plan"), l.copy("读完", "读完", "已经读到最新一话", "Done"))
@@ -257,9 +257,9 @@ func (l *labState) controlsPage() {
 			})
 		})
 
-		// 4. 文本输入、勾选、单选与下拉选择
+		// 4. Text inputs, checkboxes, radios, and dropdowns.
 		l.labSpecimen(m.LabCtrlInputsGroup(), "kitTextInput · kitCheckRow · kitRadioRow · popMorph Picker", func() {
-			// 输入框矩阵
+			// Input matrix.
 			ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 				kitTextInput(&l.inputText, kitInputOpts{
 					Placeholder: m.LabCtrlInputPlaceholder(),
@@ -304,7 +304,7 @@ func (l *labState) controlsPage() {
 				})
 			})
 
-			// 勾选框与单选框并排对比
+			// Compare checkboxes and radios side by side.
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Margin(4, 0, 0, 0), s.Align(s.Start)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Basis(260), s.Gap(2)).Children(func() {
 					ui.Text(m.LabCtrlCheckHeading()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted), s.Margin(0, 0, 4, rowPadX))
@@ -347,7 +347,7 @@ func (l *labState) controlsPage() {
 				})
 			})
 
-			// popMorph 下拉选择器
+			// popMorph dropdown selector.
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabCtrlPickerPrefix()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 				styles := glassStyleOptions(m)

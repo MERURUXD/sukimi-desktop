@@ -43,7 +43,7 @@ func (l *labState) iconsPage() {
 		selLabel := labIconLabel(m, selIcon.Name)
 		selMotion := lineicon.NewMotion(selIcon, curStroke, curVariant)
 
-		// 1. 线性图标参数与实时演练控制台
+		// 1. Line icon parameters and live controls.
 		l.labSpecimen(m.LabIconsControls(), fmt.Sprintf("24×24 Grid · Stroke %g · %s", curStroke, curVariant), func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 				row, _ := kitTextInput(&l.iconSearch, kitInputOpts{
@@ -69,7 +69,7 @@ func (l *labState) iconsPage() {
 			})
 
 			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
-				// 变体切换
+				// Variant selector.
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(m.LabIconsVariantLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
@@ -78,7 +78,7 @@ func (l *labState) iconsPage() {
 						l.logEvent("Variant → " + vLabels[l.iconVariant])
 					}))
 				})
-				// 字重线宽切换
+				// Stroke-width selector.
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(m.LabIconsStrokeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					sLabels := []string{"1.5", "2.0", "2.25", "2.5"}
@@ -87,7 +87,7 @@ func (l *labState) iconsPage() {
 						l.logEvent("Stroke → " + sLabels[l.iconStrokeIdx])
 					}))
 				})
-				// 预览尺寸切换
+				// Preview size selector.
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(m.LabIconsSizeLabel()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 					szLabels := []string{"16", "20", "24", "32"}
@@ -98,11 +98,11 @@ func (l *labState) iconsPage() {
 			})
 		})
 
-		// 2. 选中图标放大检视 + 四变体与四档线宽对照
+		// 2. Enlarged selection and four-variant and four-weight comparisons.
 		spotSpec := fmt.Sprintf("%s · fx: %s · %.0fms", selIcon.Name, selIcon.PrimaryEffect(), selMotion.Duration())
 		l.labSpecimen(m.LabIconsSpotlight(), spotSpec, func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Stretch)).Children(func() {
-				// 左侧放大舞台
+				// Enlarged preview stage on the left.
 				stageAttrs := []s.Attr{s.Width(168), s.MinHeight(156), s.Padding(16), s.Radius(radiusMD), s.Background(tk.SurfaceSubtle), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)}
 				if tk.HighContrast {
 					stageAttrs = append(stageAttrs, s.BorderWidth(1), s.BorderColor(tk.Border))
@@ -135,7 +135,7 @@ func (l *labState) iconsPage() {
 					l.logEvent("Replay → " + selIcon.Name)
 				}))
 
-				// 右侧：元信息 + 四变体对照 + 四档字重对照
+				// Metadata and variant and stroke weight comparisons on the right.
 				ui.Column().Style(s.Grow(1), s.Basis(360), s.Gap(14)).Children(func() {
 					ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 						kitBadge("fx: "+selIcon.PrimaryEffect(), toneAccent)
@@ -161,7 +161,7 @@ func (l *labState) iconsPage() {
 						}))
 					})
 
-					// 四种变体并排对照
+					// The four variants side by side.
 					ui.Column().Style(s.Gap(6)).Children(func() {
 						ui.Text(m.LabIconsVariantsCompare()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 						vLabels := []string{m.LabIconsVarOutline(), m.LabIconsVarLineDuo(), m.LabIconsVarFill(), m.LabIconsVarSolidTint()}
@@ -194,7 +194,7 @@ func (l *labState) iconsPage() {
 						})
 					})
 
-					// 四档字重线宽并排对照
+					// The four stroke weights side by side.
 					ui.Column().Style(s.Gap(6)).Children(func() {
 						ui.Text(m.LabIconsStrokesCompare()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(tk.InkMuted))
 						sLabels := []string{"1.5 · 300", "2.0 · 400", "2.25 · 500", "2.5 · 600"}
@@ -230,7 +230,7 @@ func (l *labState) iconsPage() {
 			})
 		})
 
-		// 3. 动效扩展范围场景实测（按钮 / 图标钮 / 窗口按钮 / 搜索框）
+		// 3. Animation interaction tests for buttons, icon buttons, window controls, and search.
 		l.labSpecimen(m.LabIconsContexts(), "Buttons · Toolbars · Search · Window Chrome", func() {
 			ui.Text(m.LabIconsCtxHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -268,7 +268,7 @@ func (l *labState) iconsPage() {
 			})
 		})
 
-		// 4. 按业务场景分组的全量图标墙
+		// 4. Icon gallery grouped by application scenario.
 		q := strings.ToLower(strings.TrimSpace(l.iconSearch))
 		groupTitle := func(id string) string {
 			switch id {
@@ -373,8 +373,8 @@ func pickWeight(cond bool, a, b int) int {
 	return b
 }
 
-// labIconLabel 返回当前语言下展示给用户的图标名称；所有 72 个图标均通过消息目录本地化，
-// 技术标识仍由 ic.Name 单独展示。
+// labIconLabel localizes the display names of all 72 icons through the message catalog.
+// Show the technical identifier separately as ic.Name.
 func labIconLabel(m locales.Messages, name string) string {
 	switch name {
 	case "archive":
@@ -530,10 +530,10 @@ func labIconLabel(m locales.Messages, name string) string {
 	}
 }
 
-// paintIconGridGuides 在放大舞台上画出 Kubai Line 的 24×24 参考框（2..22 可用区与十字中线）。
+// paintIconGridGuides draws Kubai Line's 24-by-24 guide, with a 2..22 live area and center lines.
 func paintIconGridGuides(p *ui.Painter, r ui.Rect, col s.Color) {
 	lineCol := col.Alpha(0.7)
-	inset := r.W / 12 // 2/24 可用区边距
+	inset := r.W / 12 // Two units of margin in the 24-unit grid.
 	inner := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
 	p.Border(inner, lineCol, 1, 4)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2

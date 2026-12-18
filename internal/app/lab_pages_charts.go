@@ -13,27 +13,27 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// labChartData 是「数据与图表」页的示例数据：每个展示块一份独立的首页状态，
-// 切换样例互不影响。数据按打开 Lab 当天生成，随机数种子固定，每次形状一致。
+// labChartData gives each charts specimen an independent copy of Home state.
+// Create fixtures for the day the lab opens and use a fixed random seed so the pattern stays reproducible.
 type labChartData struct {
-	day   int // 生成时的 YearDay，跨日后重建，热力图最后一列始终对齐今天
+	day   int // Recreate the fixtures when the date changes so the final heatmap column remains anchored to today.
 	year  int
 	works []*manga
 
-	statsYear  *homePage // 读了一整年
-	statsFresh *homePage // 刚开始记录，只有最近几天
-	week       *homePage // 这一周、本月更新共用
-	weekQuiet  *homePage // 这一周没有更新也没读
-	monthWait  *homePage // 月历数据还没到
+	statsYear  *homePage // One year of reading.
+	statsFresh *homePage // Recent first reads only.
+	week       *homePage // Data shared by Week and Month Updates.
+	weekQuiet  *homePage // Week with no updates or reading.
+	monthWait  *homePage // Month loading state.
 
-	ratingIdx int // 0 有我的评分、1 未评分、2 暂无评分
-	statsIdx  int // 0 半宽、1 整宽、2 宽屏
-	statsData int // 0 一整年、1 刚开始
-	weekIdx   int // 0 半宽、1 整宽、2 空
-	monthIdx  int // 0 半宽、1 整宽、2 加载中
+	ratingIdx int // 0 for my rating, 1 for unrated, and 2 for no ratings yet.
+	statsIdx  int // 0 for half width, 1 for full width, and 2 for widescreen.
+	statsData int // 0 for a full year, 1 for a recent start.
+	weekIdx   int // 0 for half width, 1 for full width, and 2 for empty.
+	monthIdx  int // 0 for half width, 1 for full width, and 2 for loading.
 }
 
-// labChartWorks 是示例作品：标题虚构，封面用 Lab 程序画的那批。
+// labChartWorks uses fictional titles and the lab's generated covers.
 var labChartWorks = []struct {
 	title string
 	hue   float32
@@ -78,8 +78,8 @@ func labDayAt(now time.Time, back int, hour, minute int) time.Time {
 	return time.Date(y, m, d-back, hour, minute, 0, 0, now.Location())
 }
 
-// labStatsPage 造 days 天的阅读记录：平日、周末疏密不同，中间有一段停读，最近十来天天天读，
-// 热力图、连续阅读、年度柱和「读得最多」都有东西可看。
+// labStatsPage generates days of reading with different weekday and weekend rates, a break, and a recent daily streak.
+// This gives the heatmap, streak, year bars, and most-read list representative data.
 func labStatsPage(now time.Time, works []*manga, days int) *homePage {
 	r := rand.New(rand.NewPCG(7, uint64(days)))
 	p := &homePage{}
@@ -107,10 +107,10 @@ func labStatsPage(now time.Time, works []*manga, days int) *homePage {
 			if back == 0 {
 				at = now.Add(-time.Duration(5+r.IntN(240)) * time.Minute)
 			}
-			// 偏向前几部，「读得最多」才有高低
+			// Favor the first few works to produce a meaningful ranking.
 			pick := min(r.IntN(len(works)), r.IntN(len(works)))
 			st.reads = append(st.reads, statRead{StatRead: home.StatRead{
-				// 最近十来天每天至少读完一话，连续阅读才接得上
+				// Complete at least one chapter per day recently to sustain the streak.
 				Manga: works[pick].id, At: at.Unix(), Read: r.IntN(10) < 8 || back < 12 && i == 0,
 			}})
 		}
@@ -121,7 +121,7 @@ func labStatsPage(now time.Time, works []*manga, days int) *homePage {
 	return p
 }
 
-// labWeekPage 造从月初（或七天前，取更早的）到今天的更新与最近一周的阅读；busy 为 false 时一条都没有。
+// labWeekPage creates updates from the earlier of the calendar's first cell and the start of the rolling week through today, plus a week of reads. Leave it empty when busy is false.
 func labWeekPage(now time.Time, works []*manga, busy bool) *homePage {
 	p := &homePage{}
 	wk := &p.week
@@ -178,15 +178,15 @@ func labWeekPage(now time.Time, works []*manga, busy bool) *homePage {
 	return p
 }
 
-// chartsPage 展示首页小组件里的图表和详情页的 Bangumi 评分分布：调用的都是业务里的同一批函数，
-// 套着真实的卡片外壳与宽度分档，改了组件这里跟着变。
+// chartsPage renders Home charts and the Bangumi rating distribution using the same components as production,
+// including the real card shell and width variants.
 func (l *labState) chartsPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ch := l.charts()
-	// 首页卡片是实底，外壳用画布色，卡片才像在首页里一样比底色亮一档
+	// Use a canvas-colored specimen shell so a solid Home card remains one surface level brighter.
 	canvas := kitTokens().Canvas
-	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里，内容要自己跟上。
+	// Tabs call touch only; their contents must update locally because this page is outside the epoch-watching Dynamic.
 	ui.Dynamic(func() {
 		epoch.Get()
 		l.chartsPageBody(c, m, ch, canvas)
@@ -240,7 +240,7 @@ func (l *labState) chartsPageBody(c *ui.Context, m locales.Messages, ch *labChar
 	})
 }
 
-// chartsRating 把评分分布放在详情页侧栏的宽度里看。
+// chartsRating previews the distribution at details-sidebar width.
 func (l *labState) chartsRating(ch *labChartData) {
 	c := ui.Current()
 	s := &bangumi.Subject{ID: 1, Name: "Sōsō no Context", NameCN: ch.works[0].title}
@@ -253,20 +253,20 @@ func (l *labState) chartsRating(ch *labChartData) {
 			mine = &backend.Track{Score: 7}
 		}
 	}
-	// 「更多」会打开挂在详情页上的 Bangumi 信息面板，Lab 没有详情页，所以整块不接指针。
+	// The More action needs a host detail for the Bangumi panel. The lab has none, so ignore pointer input on this specimen.
 	ui.Column().Key("chart-rating").Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
 		l.host.bgmRating(&detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
 	})
 	ui.Text(locales.In(c.Locale()).LabChartsRatingInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }
 
-// labHomeCard 用首页的卡片外壳画一张小组件：宽度按首页网格的半宽、整宽算；宽屏固定 1360，放进横向滚动里看最宽一档的排法。
+// labHomeCard uses actual half and full Home widths; the 1360-DIP wide variant can be inspected in a horizontal scroller.
 func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 	c := ui.Current()
 	wrap := ui.Column().Key("chart-wrap-" + id).Style(style.Width(style.Fill))
 	sz := wrap.Size()
 	wrap.Children(func() {
-		// 宽屏档比容器宽才横滚；容器宽要等排出来，分段档位由外层 epoch 重建带进来。
+		// Only scroll when the wide variant exceeds measured container width; the outer epoch rebuild supplies the selected tab variant.
 		ui.Dynamic(func() {
 			avail := sz.Get().Width
 			if avail <= 0 {
@@ -304,7 +304,7 @@ func (l *labState) labHomeCard(id string, p *homePage, width int, inert bool) {
 	})
 }
 
-// 这一周、本月更新里的封面会打开详情，Lab 没连服务端，卡片内容跟首页编辑模式一样不接指针。
+// Week and Month covers navigate to details in production. With no connected server, make lab card content inert as in Home editing.
 func (l *labState) chartsInertNote() {
 	c := ui.Current()
 	ui.Text(locales.In(c.Locale()).LabChartsInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))

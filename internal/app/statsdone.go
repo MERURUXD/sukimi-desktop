@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 「读完与重读」卡：这段里读完了多少话、其中多少是重读，以及新开始、读到最新、读完全本、重读四组作品。
+// The completion and rereading card shows completed and repeat chapters, then groups newly started, caught-up, finished, and reread works.
 const (
-	rsDoneGroupN    = 3   // 每组列几部
-	rsDoneFourMin   = 700 // 够宽时四组一行，不然两组一行
+	rsDoneGroupN    = 3   // Number of works shown per group.
+	rsDoneFourMin   = 700 // Show four groups on one row if wide enough, otherwise two per row.
 	rsDoneCoverW    = 24
 	rsDoneCoverH    = 32
 	rsDoneBarH      = 8
@@ -25,7 +25,7 @@ type rsDoneGroup struct {
 	more   int
 }
 
-// rsWorksSig 只在作品表或它的加载状态变了时变；按它重建卡片里的作品。
+// rsWorksSig changes only with work rows or their loading state and keys the card's work-list rebuild.
 type rsWorksSig struct {
 	key             statsWorksKey
 	loading, failed bool
@@ -40,7 +40,7 @@ func (a *app) rsWorksSigOf(p *readStatsPage) rsWorksSig {
 	return s
 }
 
-// rsDoneState 是卡片要显示的一切；作品表是按页面状态记住的，算它不贵。
+// rsDoneState captures the card's display inputs. Work rows are memoized for the page state, so it is inexpensive to compute.
 type rsDoneState struct {
 	loading, failed bool
 	works           int
@@ -105,7 +105,7 @@ func (a *app) rsDone(p *readStatsPage, cw float32) ui.Element {
 				ui.Row().Style(style.Height(rsRankRowH), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
 				return
 			}
-			// 重读要靠阅读时段认出来，只有计时的服务器才有
+			// Rereads require session data and are only available from duration-aware backends.
 			if p.timed && s.chapters > 0 {
 				rsDoneBar(m, s.chapters-s.rereads, s.rereads)
 			}
@@ -221,7 +221,7 @@ func (a *app) rsDoneGroupView(p *readStatsPage, g rsDoneGroup) ui.Element {
 	return col
 }
 
-// rsDoneNote 是组里每部作品名下的一行，按组说它为什么在这里。
+// rsDoneNote explains why a work belongs to this group.
 func rsDoneNote(a *app, m locales.Messages, filter int, w statsWork) string {
 	switch filter {
 	case statsShowNew:
@@ -239,7 +239,7 @@ func rsDoneNote(a *app, m locales.Messages, filter int, w statsWork) string {
 	return a.rsDate(m, w.last)
 }
 
-// rsWorksAll 是「读得最多」底部去作品列表的按钮；作品表算好之前不出现。
+// rsWorksAll navigates from Most Read to the works list once its rows have been built.
 func (a *app) rsWorksAll(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

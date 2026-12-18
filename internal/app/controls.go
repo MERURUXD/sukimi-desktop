@@ -15,13 +15,13 @@ const (
 	rowR   = 12
 	miniR  = 4
 	sheetR = 24
-	// rowPadX 是列表行左右内边距：行内小封面圆角 miniR = rowR − rowPadX 同心；
-	// 弹出面板左右内边距 12 + rowPadX 就是面板里所有文字的左缘，标题、说明与行文字对齐。
-	// 行贴着正文左缘、只让悬停底往外伸时，外边距用 −rowPadX。
+	// rowPadX is the list row's horizontal inset. The inner cover radius miniR = rowR - rowPadX keeps its corners concentric.
+	// Panel padding of 12 plus rowPadX aligns the text in rows with their headings and descriptions.
+	// Use a negative rowPadX margin to align the row with surrounding content while letting its hover fill extend outward.
 	rowPadX = 8
 )
 
-// 全应用字号仅限这五档常量（由 TestTypographyRules 静态检查约束）。
+// TestTypographyRules restricts the application to these five font sizes.
 const (
 	fontSmall = 12
 	fontBody  = 14
@@ -30,7 +30,7 @@ const (
 	fontPage  = 30
 )
 
-// 统一页面分组标题（TestTypographyRules 禁止其他实现），间距由调用方设置。
+// Shared page section heading, enforced by TestTypographyRules. Callers choose the spacing.
 func sectionHead(title, meta string, right func()) ui.Element {
 	c := ui.Current()
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -52,7 +52,7 @@ func countDot(s string) {
 		})
 }
 
-// 半透明灰底，避免铺在封面取色背景上发脏。
+// A translucent gray fill avoids muddying backgrounds tinted from cover art.
 func fillColor(t *ui.Theme) style.Color {
 	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
 }
@@ -70,7 +70,7 @@ func tintedGlassButton(b ui.Element, tint style.Color) ui.Element {
 	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
-// glassToggle 是选中态会变的 glassButton：材质跟着 on 换。
+// glassToggle is a glassButton whose material follows its on state.
 func glassToggle(b ui.Element, t *ui.Theme, on func() bool) ui.Element {
 	ui.Effect(func() { glassButton(b, t, on()) })
 	return b
@@ -82,27 +82,27 @@ func trackColor(t *ui.Theme) style.Color {
 	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
 }
 
-// tabsInset 是默认中号分段控件滑块离滑槽的距离；滑块圆角 = ctrlR − tabsInset，与滑槽同心。
-// tabsLensRoom 是裁剪/横向滚动容器需为分段控件预留的周边余量，容纳抬起膨胀的镜片、边缘拉扯与浮影。
+// tabsInset keeps the default medium tab thumb's corner radius concentric with the track: ctrlR - tabsInset.
+// In clipped or horizontally scrolling layouts, reserve tabsLensRoom for the lifted lens, edge stretching, and its shadow.
 const (
 	tabsInset    = 4
 	tabsLensRoom = float32(16)
-	tabsCountGap = float32(5) // 名称与次级数量之间
+	tabsCountGap = float32(5) // Gap between the label and its secondary count.
 )
 
-// capsuleTabsOpts 配置分段选择器的尺寸体系。
+// capsuleTabsOpts configures segmented-control sizing.
 type capsuleTabsOpts struct {
 	Size kitSize
-	// TrailingCount 把标签末尾的「 数字」画成次级数量（字号与颜色各弱一档）。
-	// 完整标签仍是读屏文字，也是放不下时带省略号的显示。
+	// TrailingCount renders a final space followed by a number as a smaller, quieter count.
+	// The full label is still used for accessibility and for display when truncation is necessary.
 	TrailingCount bool
-	// Fill 让各段等分容器宽度（面板里一行只放这一个控件时），默认按文字宽。
+	// Fill makes segments share the container width, for example a row with no other controls. By default, they fit their labels.
 	Fill bool
-	// FitText 配合 Fill：各段先按文字宽，再平分剩下的宽，长的译文不会被等分挤出省略号。
+	// With Fill, FitText allocates label widths first, then shares leftover space so longer translations are not unnecessarily truncated.
 	FitText bool
 }
 
-// splitTrailingCount 拆出标签末尾以空格隔开的数字（可带千分位），拆不出时 count 为空。
+// splitTrailingCount separates a space-delimited trailing number, including grouped digits; count is empty if none is found.
 func splitTrailingCount(label string) (name, count string) {
 	i := strings.LastIndexByte(label, ' ')
 	if i <= 0 || i == len(label)-1 {
@@ -125,7 +125,7 @@ func splitTrailingCount(label string) (name, count string) {
 	return strings.TrimRight(label[:i], " "), tail
 }
 
-// tabsTrackColor 是分段控件的滑槽：比输入框底色淡，只托住滑块、不和页面抢层次。
+// tabsTrackColor uses a quieter fill than text inputs so the track supports the thumb without dominating the page.
 func tabsTrackColor(t *ui.Theme) style.Color {
 	if t.Dark {
 		return style.RGBA(255, 255, 255, 0.055)
@@ -133,8 +133,8 @@ func tabsTrackColor(t *ui.Theme) style.Color {
 	return style.RGBA(0, 0, 0, 0.045)
 }
 
-// tabsInk 是分段控件文字的四档颜色。深色下未选中名称压到 InkMuted，浅色保持接近正文才够 4.5:1；
-// 数量比名称再弱一档，在滑槽底上仍不低于 4.5:1。
+// tabsInk defines four text levels. Unselected text uses InkMuted in dark mode but stays near primary ink in light mode to reach 4.5:1.
+// Counts are one level quieter while still meeting 4.5:1 against the track.
 type tabsInk struct{ name, nameOn, count, countOn style.Color }
 
 func tabsInkFor(tk uiTokens) tabsInk {
@@ -145,19 +145,19 @@ func tabsInkFor(tk uiTokens) tabsInk {
 }
 
 type tabsMetrics struct {
-	height       float32 // 滑槽高度（DIP）
-	inset        float32 // 滑块离滑槽内边距（DIP），保证圆角同心
-	gap          float32 // 段间距（DIP）
-	padX         float32 // 每段左右内边距（DIP）
-	fontSize     float32 // 字号常量（fontSmall / fontBody）
-	fontWeight   int     // 固定字重，避免切换时文字跳宽
-	swellWMax    float32 // 抬起横向外扩上限（DIP）
-	swellHMax    float32 // 抬起纵向外扩上限（DIP）
-	stretchLimit float32 // 边缘弹性拉扯上限（DIP）
-	maxSquash    float32 // 边缘拉扯时滑槽最大纵向压扁（DIP）
-	velStretch   float32 // 速度耦合动态拉伸上限（DIP）
-	rimRatio     float32 // 折射边宽占短边比例
-	rimMax       float32 // 折射边宽上限（DIP）
+	height       float32 // Track height in DIP.
+	inset        float32 // Thumb inset in DIP so the corners stay concentric.
+	gap          float32 // Gap between segments in DIP.
+	padX         float32 // Horizontal inset per segment in DIP.
+	fontSize     float32 // Typography size constant, fontSmall or fontBody.
+	fontWeight   int     // Keep font weight fixed so switching selection does not change width.
+	swellWMax    float32 // Maximum horizontal lift expansion in DIP.
+	swellHMax    float32 // Maximum vertical lift expansion in DIP.
+	stretchLimit float32 // Maximum elastic edge pull in DIP.
+	maxSquash    float32 // Maximum vertical track compression during edge pull, in DIP.
+	velStretch   float32 // Maximum velocity-driven stretch in DIP.
+	rimRatio     float32 // Refraction edge width as a fraction of the short side.
+	rimMax       float32 // Upper bound on refraction edge width in DIP.
 }
 
 func tabsMetricsFor(sz kitSize) tabsMetrics {
@@ -213,7 +213,7 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 	}
 }
 
-// capsuleTabsWidth 估算指定尺寸分段控件的理想宽度，供空间受限面板决定是否降级折行。
+// capsuleTabsWidth estimates a size variant's ideal width so constrained panels can choose to wrap.
 func capsuleTabsWidth(sz kitSize, labels []string) float32 {
 	tm := tabsMetricsFor(sz)
 	attr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
@@ -225,9 +225,9 @@ func capsuleTabsWidth(sz kitSize, labels []string) float32 {
 }
 
 const (
-	capsuleHoldDelay     = 100 * time.Millisecond // 按住未选中段达到此时长后在指针处原地萌发玻璃镜片
-	capsuleDragThreshold = float32(4)             // 水平拖动超过此距离进入跟手拖动
-	capsuleLandFade      = 360 * time.Millisecond // 落定柔光平滑淡出时长
+	capsuleHoldDelay     = 100 * time.Millisecond // Hold an unselected segment this long to grow a glass lens at the pointer.
+	capsuleDragThreshold = float32(4)             // Begin direct manipulation after this much horizontal movement.
+	capsuleLandFade      = 360 * time.Millisecond // Fade-out duration of the glow after the thumb settles.
 )
 
 var (
@@ -274,10 +274,10 @@ type toggleDragState struct {
 	startOn  bool
 	startPX  float32
 	dragPos  float32
-	rawOver  float32 // 拖动超出开关两端的像素量（DIP）
+	rawOver  float32 // Pointer travel past either switch endpoint, in DIP.
 }
 
-// rubberband 把超出边缘的拖移量渐近压进 (-limit, +limit)，初段柔和跟手、远端严格受限不会飞出轨道。
+// rubberband maps overshoot smoothly into (-limit, +limit): initially responsive but bounded as the drag continues.
 func rubberband(over, limit float32) float32 {
 	if over == 0 || limit <= 0 {
 		return 0
@@ -290,8 +290,8 @@ func rubberband(over, limit float32) float32 {
 	return sign * (limit * over / (over + limit/0.38))
 }
 
-// stretchRect 按边缘拉伸量 stretch（负向左、正向右，上限 limit）让滑槽做守体积弹性形变：
-// 被拉一端外伸 stretch，另一端轻微跟动，同时纵向微微压扁，贴近苹果液态玻璃的边缘拉扯手感。
+// stretchRect uses signed stretch, bounded by limit, to preserve volume as the track stretches.
+// The pulled end extends, the opposite end follows slightly, and the track compresses vertically to mimic Liquid Glass.
 func stretchRect(r ui.Rect, stretch, limit, maxSquash float32) ui.Rect {
 	if stretch == 0 || limit <= 0 {
 		return r
@@ -328,10 +328,10 @@ func nearestSegIndex(spans []struct{ x, w float32 }, x float32) int {
 	return best
 }
 
-// mygo 自带 Segmented 圆角随主题固定，故用 SegmentedBase 自绘胶囊分段控件。
-// 支持点击切换、水平拖动、未选中段长按原地萌发玻璃镜片与边缘弹性拉伸：
-// 透镜的形状（膨胀、速度拉伸、边缘橡皮筋）、材质（静息态与折射态统一轮廓）、
-// 文字（按透镜边界同帧空间切色）与光照（指针追光、方向性倒角高光、落定柔光）连续同步。
+// MyGo's standard Segmented uses theme-fixed radii, so draw capsule tabs with SegmentedBase.
+// Support clicks, horizontal drags, hold-to-grow on an unselected segment, and elastic edge stretch.
+// Keep shape changes and the resting/refracting material on the same contour.
+// Synchronize the label color split and the pointer-following light, directional bevel highlights, and settling glow in the same frame.
 func capsuleTabs(selected *int, labels ...string) ui.Element {
 	return capsuleTabsWith(selected, capsuleTabsOpts{}, labels...)
 }
@@ -358,10 +358,10 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	textAttr := style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))
 	countAttr := style.Of(style.FontSize(fontSmall), style.FontWeight(style.Weight(tm.fontWeight)))
 	ink := tabsInkFor(tk)
-	// 放得下的标签由轨道按镜片边缘切色画出，元素里的文字透明；放不下的由元素画（带省略号）。
+	// The track draws labels that fit, split at the lens edge; those elements use transparent text. Let the elements render their own truncated labels otherwise.
 	type tabText struct {
 		name, count string
-		w           float32 // 名称、间距与数量合起来的宽
+		w           float32 // Combined width of the label, the count, and the gap between them.
 	}
 	shaped := make([]tabText, len(labels))
 	split := make([]*ui.Signal[bool], len(labels))
@@ -519,7 +519,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	track.Children(func() {
 		for i, lbl := range labels {
 			i, lbl := i, lbl
-			// 轨道被允许收缩时段跟着收，字按省略号截断
+			// When the track can shrink, shrink the segments with it and truncate the labels.
 			seg := parts.Segment().Style(style.Padding(0, tm.padX), style.Radius(segR), style.Align(style.Center), style.Justify(style.Center), style.MinWidth(0), style.Shrink(1))
 			switch {
 			case opts.Fill && opts.FitText:
@@ -576,7 +576,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			syncPill(true)
 		}
 	})
-	// 方向键换段立即落位；点按仍走弹簧。OnKey 比分段控件自己的按键处理先跑。
+	// Arrow, Home, and End keys place the thumb immediately; clicks keep the spring. OnKey runs before SegmentedBase's own key handling.
 	keyJump := false
 	track.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 {
@@ -625,7 +625,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 		}
 		rad := min(box.W, box.H) * 0.5
 		if t.Dark {
-			// 只靠填充托起滑块：描边或顶沿高光在胶囊上都像多出一条线。
+			// Use a fill alone to lift the thumb; a border or top highlight looks like an extra line on the capsule.
 			p.Fill(box, style.RGBA(255, 255, 255, 0.13*a), rad)
 			return
 		}
@@ -707,7 +707,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			}
 			tx := tr.X + (sp.x+(sp.w-shaped[i].w)*0.5)*scaleX
 			hv := 0.50 * segHov[i].Peek() * hoverFade
-			// 每段文字按镜片左右边界切成三截：镜片下用选中色，两侧用未选中色。
+			// Split each label at the left and right lens edges: use selected ink under the lens and unselected ink outside it.
 			paintSplit := func(draw func(style.Color), x, w float32, off, on style.Color) {
 				part := func(from, to float32, col style.Color) {
 					if to > from {
@@ -733,7 +733,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 			}
 		}
 		if kind == sliderLensRegular {
-			// 连同文字采样，静止时保持原始字形，抬起时放大镜片内的笔画。
+			// Include glyphs in the lens sampling. Keep their original shape at rest and magnify the strokes inside the lifted lens.
 			paintRegularTabsLens(p, lensBox, up01)
 		} else if up01 > 0.004 && kind != sliderLensSolid {
 			paintSliderLens(p, sliderLensParams{
@@ -751,7 +751,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 	return track
 }
 
-// 表单与对话框里的勾选框行：委托给 Sukimi UI Kit 的 kitCheckRow，保持 6 DIP 柔角方框与弹簧勾选动效。
+// Forms and dialogs share kitCheckRow's 6-DIP rounded checkboxes and spring check animation.
 func checkRow(key, label, hint string, on, off func() bool, onToggle func(), extra func()) ui.Element {
 	return kitCheckRow(key, label, hint, on, off, onToggle, extra)
 }
@@ -786,9 +786,9 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 	return width < required
 }
 
-// toggle 是全应用的开关：静息时滑块打开取 AccentText（避免暗色下与近白强调色糊在一起），
-// 支持点击与水平拖动；按下、拖动或切换滑动中抬起拉长为玻璃镜片，拉到边缘时滑槽一起做有界弹性拉伸。
-// on 读当前值，set 只在用户改动时调用。
+// toggle uses AccentText for the resting on thumb so it remains distinct from a near-white accent in dark mode.
+// Clicks and horizontal drags lift and stretch the thumb into a glass lens; edge pulls stretch the track within fixed bounds.
+// on reads the current value; call set only for user changes.
 func toggle(on func() bool, set func(bool)) ui.Element {
 	const stretchLimit = float32(5.5)
 	c := ui.Current()
@@ -803,7 +803,7 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 	lift := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
 	held := ui.NewSignal(false)
 	st := &toggleDragState{}
-	// dropped 是拖到开关范围内松手时要落的值：引擎在松手回调之后还会触发点击。
+	// dropped holds the value to commit after releasing inside the switch. The engine also emits a click after the release callback.
 	var dropped *bool
 
 	rest := func() {
@@ -892,7 +892,7 @@ func toggle(on func() bool, set func(bool)) ui.Element {
 			}
 		}
 	})
-	// 值被别处改了（保存失败回滚、另一端同步）时滑块跟过去。
+	// Follow external value changes, including failed-save rollback or sync from another client.
 	ui.Watch(on, func(bool, bool) {
 		if !st.dragging {
 			rest()
@@ -976,8 +976,8 @@ func sliderFraction(v, lo, hi float64) float32 {
 	return float32(max(0, min(1, (v-lo)/(hi-lo))))
 }
 
-// slider 是全应用的数值滑条：按下拖动时滑块抬起放大为玻璃镜片折射轨道，
-// 拉到两端极限时滑槽与滑块一起做有界弹性拉伸，松手回弹。
+// slider lifts and magnifies its thumb into a lens that refracts the track during a drag.
+// At either endpoint, the track and thumb stretch within bounds and spring back on release.
 func slider(value *float64, lo, hi float64, opts ...ui.SliderOptions) ui.Element {
 	const stretchLimit = float32(7)
 	c := ui.Current()

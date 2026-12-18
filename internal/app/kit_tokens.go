@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Sukimi UI Kit 设计令牌：收敛全应用的色阶、圆角几何、控件尺寸、间距标尺与动效曲线。
-// 遵循「单色画布 + 封面驱动色相 + 液态玻璃层次 + 同心圆角几何」的视觉基线。
+// Sukimi UI Kit tokens share the app's color hierarchy, corner geometry, control sizes, spacing scale, and motion curves.
+// The design baseline uses a monochrome canvas, cover-derived hues, Liquid Glass layers, and concentric corners.
 
 const (
 	space1 float32 = 4
@@ -21,20 +21,20 @@ const (
 )
 
 const (
-	radiusXS   float32 = miniR   // 4：迷你封面、微标签
-	radiusSM   float32 = 8       // 8：按键胶囊、小块容器
-	radiusMD   float32 = rowR    // 12：列表行、封面卡片、侧栏项
-	radiusLG   float32 = chromeR // 20：侧栏浮板、标准卡片
-	radiusXL   float32 = sheetR  // 24：模态面板、弹出菜单
-	radiusPill float32 = 999     // 全圆角胶囊
+	radiusXS   float32 = miniR   // 4 DIP for mini covers and micro-labels.
+	radiusSM   float32 = 8       // 8 DIP for keycaps and small containers.
+	radiusMD   float32 = rowR    // 12 DIP for rows, cover tiles, and sidebar items.
+	radiusLG   float32 = chromeR // 20 DIP for floating sidebars and standard cards.
+	radiusXL   float32 = sheetR  // 24 DIP for modal panels and pop-up menus.
+	radiusPill float32 = 999     // Fully rounded capsule.
 )
 
 type kitSize uint8
 
 const (
-	sizeMD kitSize = iota // 默认 36 DIP，与顶栏按钮 ctrlH 等高
-	sizeSM                // 紧凑 32 DIP，用于设置行与表单
-	sizeLG                // 宽松 44 DIP，与主浮条 barH 等高
+	sizeMD kitSize = iota // Standard 36 DIP, matching toolbar button ctrlH.
+	sizeSM                // Compact 32 DIP for settings and forms.
+	sizeLG                // Comfortable 44 DIP, matching the main floating bar's barH.
 )
 
 func (s kitSize) height() float32 {
@@ -52,7 +52,7 @@ func (s kitSize) radius() float32 {
 	return s.height() / 2
 }
 
-// 统一动效曲线与弹簧基线：微交互利落克制，物理弹性保留温和阻尼。
+// Shared timing curves and springs keep micro-interactions quick with gently damped physical motion.
 var (
 	kitEaseOut   = ui.CubicBezier(0.22, 1, 0.36, 1)
 	kitEaseInOut = ui.CubicBezier(0.4, 0, 0.2, 1)
@@ -65,27 +65,27 @@ var (
 	kitSpringSettle = ui.SpringOptions{Duration: 220 * time.Millisecond}
 )
 
-// uiTokens 是按当前主题与高对比度偏好解析出的语义视觉令牌。
+// uiTokens resolves semantic visual values for the active theme and high-contrast preference.
 type uiTokens struct {
 	Dark         bool
 	HighContrast bool
 
-	Canvas          style.Color // 窗口画布底色
-	Surface         style.Color // 一级实底卡片（同 homeCardColor）
-	SurfaceElevated style.Color // 二级抬升面板
-	SurfaceSubtle   style.Color // 透明中性底，铺在封面流光底上不发脏
-	SurfaceHover    style.Color // 悬停柔光底
-	SurfacePressed  style.Color // 按下压实底
-	SurfaceSelected style.Color // 选中态高亮底
+	Canvas          style.Color // Window canvas.
+	Surface         style.Color // Primary solid card, matching homeCardColor.
+	SurfaceElevated style.Color // Secondary raised panel.
+	SurfaceSubtle   style.Color // Translucent neutral surface that avoids muddying cover-driven gradients.
+	SurfaceHover    style.Color // Soft hover fill.
+	SurfacePressed  style.Color // Denser pressed fill.
+	SurfaceSelected style.Color // Selected fill.
 
-	Hairline     style.Color // 1 DIP 光学细边，强化卡片与输入轮廓
-	Border       style.Color // 结构分隔与控件边框
-	BorderStrong style.Color // 聚焦或强调边框
+	Hairline     style.Color // 1-DIP optical edge for card and input contours.
+	Border       style.Color // Structural divider and control border.
+	BorderStrong style.Color // Focus or accent border.
 
-	Ink          style.Color // 主正文色
-	InkSecondary style.Color // 次级说明色（保证 ≥ 4.5:1）
-	InkMuted     style.Color // 弱化辅助色
-	InkOnAccent  style.Color // 实底主按钮上的反色文字
+	Ink          style.Color // Primary text ink.
+	InkSecondary style.Color // Secondary explanatory ink, at least 4.5:1.
+	InkMuted     style.Color // Muted auxiliary ink.
+	InkOnAccent  style.Color // Inverse text on solid primary actions.
 
 	Accent style.Color
 
@@ -105,7 +105,7 @@ type uiTokens struct {
 
 func kitTokens() uiTokens {
 	c := ui.Current()
-	// 主题与偏好在 themeScope 重建时重读；视图体里直接读会被记成没跟上的窗口值。
+	// Read theme and preferences again when themeScope rebuilds; direct view-body reads would otherwise retain untracked window values.
 	return kitTokensFor(ui.Untrack(c.Theme), kitPrefs().HighContrast)
 }
 
@@ -184,8 +184,8 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 	return tk
 }
 
-// kitPrefsOverride 供 Component Lab 与测试在桌面窗口中实时预览无障碍设置；
-// 正常应用运行时保持零值，完全透明地透传系统偏好。
+// kitPrefsOverride lets the lab and tests preview accessibility preferences live in a desktop window.
+// Leave it zero in normal app use to pass through system preferences.
 type kitPrefsOverride struct {
 	Active             bool
 	ReduceMotion       bool

@@ -8,10 +8,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 )
 
-// 「阅读统计」与首页阅读统计同源：loadStats 取到就写，作品书名补齐后再写一次。
-// 「读得最多」跳过还没取到书名的作品与按设置隐藏的敏感作品（不认 Shift + H 临时显示，同「追更新」）；模糊时只写模糊后的封面。
+// The reading-stats widget shares Home's stats. Write when loadStats succeeds, then again after missing titles resolve.
+// Most Read skips unresolved titles and works hidden by NSFW policy. Ignore Shift+H reveal and store only blurred covers when appropriate.
 
-// statsWidgetWeeks 是大号热力图的周数，也够月范围回看 5 周。
+// statsWidgetWeeks fits the large widget heatmap and is sufficient for a five-week month lookback.
 const statsWidgetWeeks = 20
 
 func (a *app) writeStatsWidget(p *homePage) {
@@ -48,7 +48,7 @@ func (a *app) writeStatsWidget(p *homePage) {
 	})
 }
 
-// statsSnapshot 从首页一年的热力图里截出最近 statsWidgetWeeks 周（第一格是周一）到今天。
+// statsSnapshot takes the most recent statsWidgetWeeks from Home's annual heatmap, starting on Monday and ending today.
 func statsSnapshot(s home.Stats, now time.Time) widgetsnap.StatsData {
 	start := max(s.Today-(int(now.Weekday())+6)%7-(statsWidgetWeeks-1)*7, 0)
 	return widgetsnap.StatsData{

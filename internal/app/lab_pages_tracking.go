@@ -10,18 +10,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// labTrackData 是「追踪与 Bangumi」页的示例数据：三个追踪网站、四部作品各对应详情页追踪栏的一种状态。
-// 追踪记录、匹配结果都是虚构的，直接放进宿主的追踪与 Bangumi 状态里，不发请求。
+// labTrackData supplies three tracking services and four works with distinct detail tracking states.
+// Seed the host's tracking and Bangumi stores with fictional records and matches without network requests.
 type labTrackData struct {
-	works     []*manga // 已关联、可能是、没找到、未登录
+	works     []*manga // Linked, possible match, not found, and signed out.
 	trackers  []backend.Tracker
 	signedOut []backend.Tracker
 
-	asideIdx int // 0 已关联、1 可能是、2 没找到、3 未登录
-	sheetIdx int // 0 全部追踪、1 编辑记录、2 搜索关联、3 Bangumi 条目、4 条目待确认
+	asideIdx int // 0 for linked, 1 for possible match, 2 for not found, 3 for signed out.
+	sheetIdx int // 0 for all trackers, 1 for edit, 2 for link search, 3 for a Bangumi entry, and 4 for an unconfirmed entry.
 	sheets   [5]*trackSheet
 
-	// 部件演示的本地状态，点了只改这里
+	// Specimen interactions update local state only.
 	partScore, partStars int
 	partRead             float64
 	partStatus           int
@@ -79,7 +79,7 @@ func (l *labState) tracks() *labTrackData {
 	}
 	bg := a.bangumiData()
 
-	// 已关联：Bangumi 和 MyAnimeList 都有记录
+	// Linked has both Bangumi and MyAnimeList records.
 	bound := td.works[0]
 	mt := a.mangaTracking(bound.id)
 	mt.loaded = true
@@ -98,20 +98,20 @@ func (l *labState) tracks() *labTrackData {
 		Match:       &bangumi.Match{SubjectID: 400602, Sure: true},
 	}}
 
-	// 可能是：按标题自动匹配到一个条目，还没确认
+	// Possible match has an unconfirmed title-based candidate.
 	guess := td.works[1]
 	a.mangaTracking(guess.id).loaded = true
 	bg.mangas[guess.id] = &mangaBangumi{trackingLoad: trackingLoad{loaded: true}, view: bangumi.MatchView{
 		SubjectView: bangumi.SubjectView{Subject: subject(412233, "Hoshikuzu Shokudō", guess.title)},
 	}}
 
-	// 没找到、未登录：查过了，没有条目
+	// Not found and signed out have no results after lookup.
 	for _, m := range td.works[2:] {
 		a.mangaTracking(m.id).loaded = true
 		bg.mangas[m.id] = &mangaBangumi{trackingLoad: trackingLoad{loaded: true}}
 	}
 
-	// 面板状态用业务里打开面板的同一个函数建，编辑记录的阅读状态按记录选好
+	// Use the production panel builders and initialize the editor selection from the existing reading status.
 	for i, k := range []struct {
 		kind    trackSheetKind
 		tracker int
@@ -129,8 +129,8 @@ func (l *labState) tracks() *labTrackData {
 	return td
 }
 
-// trackingPage 展示详情页右侧的追踪栏和它打开的几种追踪面板。按钮会改服务端的追踪记录，
-// Lab 没连服务端，追踪栏和面板都不接指针。
+// trackingPage renders the detail tracking sidebar and its panels. Actions would update the server,
+// so the disconnected lab disables pointer input for both the sidebar and panels.
 func (l *labState) trackingPage() {
 	c := ui.Current()
 	ui.Dynamic(func() {
@@ -144,7 +144,7 @@ func (l *labState) trackingPage() {
 				capsuleTabs(&td.asideIdx, m.LabTrackBound(), m.LabTrackGuess(), m.LabTrackNotFound(), m.LabTrackSignedOut())
 			})
 			w := td.works[td.asideIdx]
-			// 追踪网站列表是全局的；「未登录」只在画这一栏时换成全部退出的列表，画完换回，面板照旧
+			// Trackers are global. Temporarily render only the signed-out sidebar with the fully signed-out list, then restore the list for the panels.
 			tr := a.trackingData()
 			if td.asideIdx == 3 {
 				tr.trackers = td.signedOut
@@ -167,7 +167,7 @@ func (l *labState) trackingPage() {
 				d = &detail{m: td.works[1]}
 			}
 			v := a.trackView(d.m.id)
-			// 宽度与 trackSheetsView 里各面板一致
+			// Match widths in trackSheetsView.
 			width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
 			panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
 			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Children(func() {
@@ -189,7 +189,7 @@ func (l *labState) trackingPage() {
 	})
 }
 
-// trackPartsSpecimen 单独摆出两个面板用到的部件和它们的几种数据状态；这里不连服务端，点了只改 Lab 自己的值。
+// trackPartsSpecimen shows controls shared by two panels in several states. Clicks only update local lab state.
 func (l *labState) trackPartsSpecimen(td *labTrackData) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

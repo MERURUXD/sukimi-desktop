@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 全应用统一使用 Kubai Icons（MIT 许可）线性图标风格（24×24 网格，常规线宽 2，圆角端点）。
-// 所有图标在此集中注册：静止态预编译为 *ui.SVG 复用 MyGo 纹理图集，悬停或选中时按注册表自动查出
-// 对应的 Kubai Line 弹簧动效播放。
+// Use Kubai Icons throughout the app (MIT): 24-by-24 grid, standard stroke width 2, and round caps.
+// Register icons centrally so the static SVGs share MyGo's texture atlas,
+// and hover or selection can look up the matching Kubai Line spring animation.
 
 type iconEntry struct {
 	icon    *lineicon.Icon
@@ -66,7 +66,7 @@ func lookupLineIcon(svg *ui.SVG) *iconEntry {
 	return ent
 }
 
-// cachedLineSVG 按名称、变体、线宽与解析好的色彩缓存静止态 *ui.SVG（供 Lab 实时预览四变体与四档字重）。
+// cachedLineSVG caches resting SVGs by name, variant, stroke width, and resolved palette for the lab previews.
 func cachedLineSVG(ic *lineicon.Icon, stroke float64, variant lineicon.Variant, colors lineicon.RenderColors) *ui.SVG {
 	s := lineicon.NormalizeStroke(stroke)
 	v := lineicon.NormalizeVariant(variant)
@@ -100,12 +100,12 @@ func colorHex(c style.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
-// linePaletteFor 按 Kubai Line 规范推导双色浅色（42%）与面性填充色（20%），兼容浅色与深色画布。
+// linePaletteFor derives background blends with 42 percent ink for duotone and 20 percent for fills, on either canvas theme.
 func linePaletteFor(ink, bg style.Color) lineicon.RenderColors {
 	if bg.A == 0 {
 		bg = style.RGB(255, 255, 255)
 	}
-	// Mix(other, t) = c*(1-t) + other*t，所以混向背景 58% 得 42% 墨色，混向背景 80% 得 20% 墨色。
+	// Mix(other, t) = c*(1-t) + other*t, so blending 58 or 80 percent toward the background leaves 42 or 20 percent ink.
 	light := ink.Mix(bg, 0.58)
 	area := ink.Mix(bg, 0.80)
 	return lineicon.RenderColors{
@@ -115,7 +115,7 @@ func linePaletteFor(ink, bg style.Color) lineicon.RenderColors {
 	}
 }
 
-// ── 导航与窗口控制 ────────────────────────────────────────────
+// Navigation and window controls.
 var (
 	iconHome      = registerLineIcon("home", lineicon.VariantOutline)
 	iconLibrary   = registerLineIcon("library", lineicon.VariantOutline)
@@ -135,7 +135,7 @@ var (
 	iconMinus    = iconMinimize
 )
 
-// ── 方向、折叠与排序 ──────────────────────────────────────────
+// Direction, folding, and sorting.
 var (
 	iconBack           = registerLineIcon("chevron-left", lineicon.VariantOutline)
 	iconChevron        = registerLineIcon("chevron-right", lineicon.VariantOutline)
@@ -155,7 +155,7 @@ var (
 	iconFilter         = registerLineIcon("filter", lineicon.VariantOutline)
 )
 
-// ── 书库、阅读与标记 ──────────────────────────────────────────
+// Library, reading, and marks.
 var (
 	iconPlay            = registerLineIcon("play", lineicon.VariantOutline)
 	iconRepo            = registerLineIcon("book", lineicon.VariantOutline)
@@ -179,7 +179,7 @@ var (
 	iconAbout           = registerLineIcon("sparkles", lineicon.VariantOutline)
 )
 
-// ── 通用操作与状态 ────────────────────────────────────────────
+// General actions and states.
 var (
 	iconPlus           = registerLineIcon("plus", lineicon.VariantOutline)
 	iconCheck          = registerLineIcon("check", lineicon.VariantOutline)
@@ -210,7 +210,7 @@ var (
 	iconClockCheck     = registerLineIcon("clock-check", lineicon.VariantOutline)
 )
 
-// ── Component Lab 专用图标 ───────────────────────────────────
+// Component Lab-only icons.
 var (
 	iconLabPalette  = registerLineIcon("palette", lineicon.VariantOutline)
 	iconLabIcons    = registerLineIcon("shapes", lineicon.VariantOutline)
@@ -228,7 +228,7 @@ var (
 	iconLabScreens  = iconPaged
 )
 
-// appIconGroup 用于 Component Lab 的图标页面按业务场景分组展示全部图标。
+// appIconGroup groups icons in the lab by application use.
 type appIconGroup struct {
 	id    string
 	icons []string

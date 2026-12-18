@@ -10,13 +10,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 页面处理：裁白边与图像滤镜，规则照网页版 features/reader/pageTools.ts。
-// mygo 的图片没有滤镜和取子区域的接口，只能在后台解码成 image.Image 处理完再交给 NewBitmap。
+// Page cropping and image filters follow the web reader's features/reader/pageTools.ts.
+// MyGo has no image filter or subregion interface here. Decode and process an image.Image off the UI thread before NewBitmap.
 
-// pageLook 是影响页面像素的设置；全是默认时走 DecodeBitmap 原路，不多花一次转换。
+// pageLook selects pixel transformations. Default settings use DecodeBitmap directly, avoiding an extra conversion.
 type pageLook struct {
 	crop         bool
-	bright, warm int // 亮度 30–100，暖色 0–60（百分比）
+	bright, warm int // Brightness 30–100 and warmth 0–60, in percent.
 	gray, invert bool
 }
 
@@ -24,13 +24,13 @@ func (l pageLook) plain() bool { return !l.crop && !l.filtered() }
 
 func (l pageLook) filtered() bool { return l.bright < 100 || l.warm > 0 || l.gray || l.invert }
 
-// 宽高比超过它的页当作跨页大图，双页时独占一屏
+// Wider aspect ratios indicate spreads that occupy a whole screen in two-page mode.
 const wideAspect = 1.1
 
 type shownPage struct {
 	bmp  *ui.Bitmap
-	w, h int     // 处理后的像素尺寸
-	orig float32 // 原图宽高比，拼双页按它判断
+	w, h int     // Pixel size after processing.
+	orig float32 // Original oriented aspect ratio, used when pairing pages.
 }
 
 func processPage(data []byte, look pageLook) (shownPage, error) {
@@ -47,7 +47,7 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 		return shownPage{}, err
 	}
 	if err != nil {
-		// 标准库解不开的（如 AVIF）交给 mygo 再试，失败时报它的错
+		// Retry standard-library decode failures (such as AVIF) with MyGo and report that error if the retry fails.
 		bmp, err := decodePage(data)
 		if err != nil {
 			return shownPage{}, err
@@ -59,8 +59,8 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
 }
 
-// processImage 把已经解码好的图（超分结果）做成页面位图，不再编码成字节又解开。
-// 平常的样子直接交给 NewBitmap：紧排的 *image.RGBA 它不拷贝，位图与 img 共用像素，之后谁也不能改 img。
+// processImage converts a decoded image, such as an upscale result, directly to a page bitmap without encode/decode round trips.
+// NewBitmap can share pixels with a tightly packed *image.RGBA on the unchanged path; do not mutate img afterward.
 func processImage(img image.Image, look pageLook) shownPage {
 	if look.plain() {
 		bmp := ui.NewBitmap(img)
@@ -71,8 +71,8 @@ func processImage(img image.Image, look pageLook) shownPage {
 	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}
 }
 
-// lookImage 裁边、套滤镜，再按 EXIF 方向 o 转正；orig 是裁之前、转正后的宽高比。
-// 裁边和滤镜都与方向无关，放在转正前做，转正只搬一次已经裁小的像素。
+// lookImage crops and filters, then applies EXIF orientation o. orig is the pre-crop, oriented aspect ratio.
+// Process orientation-independent steps first so the rotation only copies the cropped pixels once.
 func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {
 	b := img.Bounds()
 	orig := float32(b.Dx()) / float32(b.Dy())
@@ -84,7 +84,7 @@ func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {
 			b = box
 		}
 	}
-	// 用不预乘的 NRGBA：滤镜按直通色计算，半透明像素反色后才不会变色
+	// Use straight-alpha NRGBA so filters such as inversion do not distort the color of translucent pixels.
 	out := nrgbaOf(img, b)
 	if look.filtered() {
 		applyFilters(out.Pix, look)
@@ -92,9 +92,9 @@ func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {
 	return orientNRGBA(out, o), orig
 }
 
-// nrgbaOf 把 img 的 b 范围拷成从原点起的 NRGBA。
-// 不透明的图预乘与否字节相同，借 draw 给 RGBA 的快路（JPEG 的 YCbCr、灰度图、不透明的 RGBA），
-// 结果与直接画进 NRGBA 逐字节一致；画进 NRGBA 走的是逐像素的通用路，慢一倍多。
+// nrgbaOf copies bounds b into a zero-origin NRGBA.
+// Premultiplied and straight bytes are identical for opaque images, so use draw's RGBA fast paths for JPEG YCbCr, grayscale, and opaque RGBA.
+// The result matches the much slower generic per-pixel NRGBA draw byte for byte.
 func nrgbaOf(img image.Image, b image.Rectangle) *image.NRGBA {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	var dst draw.Image = out
@@ -111,15 +111,15 @@ func nrgbaOf(img image.Image, b image.Rectangle) *image.NRGBA {
 }
 
 const (
-	cropSample    = 200   // 先缩到这么宽再找边，整页逐像素太慢
-	cropTolerance = 40    // 和底色差多少亮度算有内容
-	cropInk       = 0.005 // 一行 / 一列有内容的像素超过这个比例就不算空白
-	cropMinKeep   = 0.5   // 至少留下原图这么多，免得把留白页裁成一条
-	cropMinCut    = 0.01  // 一边裁不到这么多就不裁
-	cropMargin    = 0.006 // 裁到内容后往外留一点边
+	cropSample    = 200   // Detect borders at this reduced width instead of scanning every source pixel.
+	cropTolerance = 40    // Minimum luminance difference from the background to count as content.
+	cropInk       = 0.005 // Minimum fraction of content pixels in a row or column to treat it as nonblank.
+	cropMinKeep   = 0.5   // Retain at least this much of the original to avoid reducing a blank page to a strip.
+	cropMinCut    = 0.01  // Skip trimming a side if its margin is smaller than this.
+	cropMargin    = 0.006 // Leave extra room outside the detected content.
 )
 
-// contentBox 找出页面四周的白边 / 黑边，返回内容所在的范围；没有可裁的边时 ok 为假。
+// contentBox identifies white or black borders and returns the retained region, or false when no border should be trimmed.
 func contentBox(img image.Image) (image.Rectangle, bool) {
 	b := img.Bounds()
 	w := min(b.Dx(), cropSample)
@@ -127,7 +127,7 @@ func contentBox(img image.Image) (image.Rectangle, bool) {
 	if w < 8 || h < 8 {
 		return b, false
 	}
-	// 标准库的图都有 RGBA64At，值与 At().RGBA() 相同，但不必每个像素装箱成 color.Color
+	// Standard image types expose RGBA64At, equivalent to At().RGBA() without allocating a color.Color wrapper for each pixel.
 	at := func(x, y int) (r, g, b, a uint32) { return img.At(x, y).RGBA() }
 	if fast, ok := img.(image.RGBA64Image); ok {
 		at = func(x, y int) (r, g, b, a uint32) {
@@ -153,7 +153,7 @@ func contentBox(img image.Image) (image.Rectangle, bool) {
 	), true
 }
 
-// cropFrac 是 pageTools.ts 的 contentBox：lum 为 w×h 的亮度，返回 [左, 上, 右, 下] 占比。
+// cropFrac mirrors the web contentBox: lum contains w-by-h luminance samples; return fractions in left, top, right, bottom order.
 func cropFrac(lum []float64, w, h int) ([4]float64, bool) {
 	row := func(y int) []float64 { return lum[y*w : (y+1)*w] }
 	col := func(x int) []float64 {
@@ -163,7 +163,7 @@ func cropFrac(lum []float64, w, h int) ([4]float64, bool) {
 		}
 		return c
 	}
-	// 底色只认接近白或接近黑的，彩色边框、渐变不当作白边
+	// Accept only nearly white or black backgrounds, not colored or gradient borders.
 	background := func(v []float64) (float64, bool) {
 		s := slices.Clone(v)
 		slices.Sort(s)
@@ -192,7 +192,7 @@ func cropFrac(lum []float64, w, h int) ([4]float64, bool) {
 	}
 	top := scan(h, row, 0, 1)
 	if top >= h {
-		return [4]float64{}, false // 纯色页不裁
+		return [4]float64{}, false // Do not crop a solid-color page.
 	}
 	bottom := scan(h-top, row, h-1, -1)
 	left := scan(w, col, 0, 1)
@@ -224,7 +224,7 @@ func cropFrac(lum []float64, w, h int) ([4]float64, bool) {
 	return box, box != [4]float64{0, 0, 1, 1}
 }
 
-// applyFilters 按 CSS filter 的顺序与公式处理 NRGBA 像素：invert → grayscale → sepia（暖色）→ brightness。
+// applyFilters uses CSS filter order and equations on NRGBA: invert, grayscale, sepia (warmth), then brightness.
 func applyFilters(pix []byte, l pageLook) {
 	a := float64(min(60, l.warm)) / 100
 	k := float64(max(30, min(100, l.bright))) / 100

@@ -13,11 +13,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// macUI 为真时按 macOS 的习惯：系统红绿灯代替自绘窗口按钮，菜单栏代替托盘，⌘ 代替 Ctrl。
-// 测试里默认关掉（见 platform_test.go），两套各自可测。
+// macUI enables native macOS conventions: system window controls, menu bar instead of tray, and Command instead of Ctrl.
+// Tests default to the alternate layout and can exercise either platform style (see platform_test.go).
 var macUI = runtime.GOOS == "darwin"
 
-// openWidgets 打开桌面小组件的快照目录与系统的小组件中心；只有 macOS 有小组件。
+// openWidgets opens desktop widget snapshot storage and the system widget center on macOS only.
 func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	if !macUI || dataDir == "" {
 		return nil, nil
@@ -35,7 +35,7 @@ func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	}
 }
 
-// openTouchBar 打开应用的 Touch Bar 控制台；不是 macOS 或这台 Mac 没有 Touch Bar 时返回 nil，阅读设置里也不出现这一项。
+// openTouchBar opens the app's Touch Bar controller. Off macOS or on unsupported Macs, return nil and omit its reader preference.
 func openTouchBar(win *mygo.Window) touchBarHost {
 	if !macUI {
 		return nil
@@ -51,7 +51,7 @@ func openTouchBar(win *mygo.Window) touchBarHost {
 	return func(onIntent func(touchbar.Intent)) (func(touchbar.State), io.Closer) {
 		sub := bar.Attach(win, func(in touchbar.Intent) {
 			if in.Kind == touchbar.BrowsePreview {
-				// 拖动仅更新预览信号，不让整套章节列表随手指反复重排。
+				// While dragging, update only the preview signal so the full chapter list does not relayout with every move.
 				win.Update(func() { onIntent(in) })
 			} else {
 				win.Update(act(func() { onIntent(in) }))
@@ -61,10 +61,10 @@ func openTouchBar(win *mygo.Window) touchBarHost {
 	}
 }
 
-// trafficLights 是关闭按钮左上角的位置：按钮中心落在顶层浮条的中线上，到左边同样远。
+// trafficLights is the close button's top-left position, with its center aligned to the top bar's midline and equally inset from the left.
 var trafficLights = mygo.Point{X: edge + barH/2 - 7, Y: edge + barH/2 - 7}
 
-// chromeWindow 藏掉标题栏。窗口按钮在 macOS 上用系统的，其他系统由 windowButtons 自绘。
+// chromeWindow hides the title bar. macOS keeps system controls; other platforms draw windowButtons.
 func chromeWindow(o mygo.WindowOptions) mygo.WindowOptions {
 	o.TitleBarStyle = mygo.TitleBarHidden
 	if macUI {
@@ -75,7 +75,7 @@ func chromeWindow(o mygo.WindowOptions) mygo.WindowOptions {
 	return o
 }
 
-// pastLights 是左上角控件的左边距：有红绿灯时让到它右边，否则用 or。全屏时红绿灯收起。
+// pastLights reserves room after the macOS controls or returns or when they are absent, including in fullscreen.
 func pastLights(or float32) float32 {
 	if right := ui.Current().TitleBar().Get().Left; right > 0 {
 		return right + edge
@@ -83,7 +83,7 @@ func pastLights(or float32) float32 {
 	return or
 }
 
-// forOS 在两种说法里按系统取一种。
+// forOS selects the platform-specific wording.
 func forOS(mac, other string) string {
 	if macUI {
 		return mac
@@ -93,7 +93,7 @@ func forOS(mac, other string) string {
 
 func zoomKeyName() string { return forOS("⌘", "Ctrl") }
 
-// zoomMods 是配合滚轮缩放的修饰键。
+// zoomMods returns the modifier for wheel zoom.
 func zoomMods() ui.Modifiers {
 	if macUI {
 		return ui.Super | ui.Ctrl
@@ -101,7 +101,7 @@ func zoomMods() ui.Modifiers {
 	return ui.Ctrl
 }
 
-// moveMods 配合左右方向键移动首页卡片；macOS 的 Ctrl+←→ 是系统切换空间。
+// moveMods selects the modifier for reordering Home cards with arrow keys; macOS reserves Ctrl+Left/Right for switching Spaces.
 func moveMods() ui.Modifiers {
 	if macUI {
 		return ui.Super
@@ -109,7 +109,7 @@ func moveMods() ui.Modifiers {
 	return ui.Ctrl
 }
 
-// macMenu 替掉 mygo 的默认应用菜单：多一项「设置…」，去掉只对网页有用的重新载入、开发者工具和缩放。
+// macMenu replaces MyGo's defaults with a Settings command and removes web-only reload, dev tools, and zoom.
 func macMenu(tag string, settings func()) *mygo.Menu {
 	m := locales.In(tag)
 	return mygo.NewMenu([]*mygo.MenuItem{
@@ -133,11 +133,11 @@ func macMenu(tag string, settings func()) *mygo.Menu {
 	})
 }
 
-// openSettingsCommand 应「设置…」菜单项：阅读器里打开阅读设置面板，还没进主界面时不动。
+// openSettingsCommand opens reader settings from the macOS Settings command when reading and does nothing before the main UI is ready.
 func (a *app) openSettingsCommand() {
 	switch a.screen {
 	case screenReader:
-		// 面板开着时顶栏一直在
+		// Keep the reader toolbar visible while the panel is open.
 		if r := a.reader; r != nil {
 			r.pop = popSettings
 		}
