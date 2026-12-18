@@ -95,7 +95,7 @@ func (s *Session) UpdateExtensions(ctx context.Context, ids []string) error {
 	return nil
 }
 
-// 仓库的 ID 就是它的索引地址：Suwayomi 按地址删仓库。
+// ExtensionStores uses the index URL as the repository ID because Suwayomi removes repositories by that URL.
 func (s *Session) ExtensionStores(ctx context.Context) ([]backend.Store, error) {
 	r, err := ExtensionStores(ctx, s)
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Session) SetSourceSetting(ctx context.Context, source, id, value string
 	return sourceSettings(r.UpdateSourcePreference.Source.Preferences)
 }
 
-// 设置的句柄是「位置/种类/键」，如 "3/switch/color"：Suwayomi 按位置写设置，写法又随种类变。
+// Preference handles encode position/kind/key, for example "3/switch/color". Writes use position and the payload field selected by kind, not the key suffix.
 var preferenceKinds = map[string]struct{ kind, typ string }{
 	"CheckBoxPreference":        {"checkbox", backend.SettingToggle},
 	"SwitchPreference":          {"switch", backend.SettingToggle},
@@ -191,7 +191,7 @@ func sourceSettings[P SourcePreferenceFields](fields []P) ([]backend.Setting, er
 	}
 	out := make([]backend.Setting, len(fields))
 	for i, field := range fields {
-		// 生成的接口可装入带类型的 nil 指针，调用 getter 前一起检查。
+		// Check both nil interfaces and typed nil pointers before calling generated getters.
 		if any(field) == nil || reflect.ValueOf(field).Kind() == reflect.Pointer && reflect.ValueOf(field).IsNil() {
 			return nil, backend.ErrIncomplete
 		}
@@ -265,7 +265,7 @@ func sourceSettings[P SourcePreferenceFields](fields []P) ([]backend.Setting, er
 	return out, nil
 }
 
-// 错误里不带值：值可能是凭据。
+// Do not include the setting value in errors; it may contain credentials.
 func preferenceChange(id, value string) (SourcePreferenceChangeInput, error) {
 	bad := fmt.Errorf("图源设置 %q 的值无效", id)
 	at, rest, _ := strings.Cut(id, "/")
@@ -291,7 +291,7 @@ func preferenceChange(id, value string) (SourcePreferenceChangeInput, error) {
 	case "list":
 		change.ListState = &value
 	case "multi":
-		// 空列表必须编码为 []，不能编码为 null 或省略写入。
+		// An empty multi-select must be sent as [], not null or an omitted write.
 		values := []string{}
 		if json.Unmarshal([]byte(value), &values) != nil || values == nil {
 			return change, bad
