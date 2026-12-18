@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 翻页最小路径走真实数据流：假服务端取页、解码，经投递回到界面。
+// The minimal page-turn path uses real data flow: fetch from the fake server, decode, and deliver the result to the UI.
 func TestPilotReader(t *testing.T) {
 	m := locales.In("zh-CN")
 	fake := apitest.New("NONE")
@@ -90,7 +90,7 @@ func TestPilotReader(t *testing.T) {
 	tt.Wheel(ui.Point{X: 400, Y: 300}, 0, 1, false, 0)
 	until("page turn with the mouse wheel", showing(2))
 
-	// 点击右侧区域：等过双击间隔才翻
+	// Click the right side; turn only after the double-click interval.
 	tt.ClickAt(ui.Point{X: 760, Y: 300})
 	until("page turn with a click", func() bool { tt.Advance(50 * time.Millisecond); return showing(3)() })
 
@@ -184,21 +184,21 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		return p1 && chBtn && setBtn
 	})
 
-	// 1. 底栏分段跳到第 4 页
+	// 1. Jump to page 4 with the footer segments.
 	tt.Click(m.ReaderJumpToPage(4))
 	until("jump to page 4", func() bool {
 		_, ok := tt.Find(m.ReaderPage(4))
 		return ok && a.reader.index == 3
 	})
 
-	// 2. 顶栏页书签切换
+	// 2. Toggle the page bookmark in the toolbar.
 	tt.Click(m.DetailAddPageBookmark())
 	until("page bookmark added", func() bool {
 		_, ok := tt.Find(m.DetailRemovePageBookmark())
 		return ok
 	})
 
-	// 3. 顶栏阅读设置弹层：双页开关、背景色块、预加载步进、Esc 仅关弹层
+	// 3. Reader settings popover: toggle spreads, use background swatches and the prefetch stepper, and verify Esc closes only the popover.
 	tt.Click(m.ReaderSettings())
 	for range 25 {
 		tt.Advance(16 * time.Millisecond)
@@ -212,7 +212,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 	if !a.reader.twoUp {
 		t.Fatal("Enabling two-page mode had no effect")
 	}
-	// 背景色块在「画面」栏，预加载步进器在「操作」栏
+	// Background swatches are under Display; the prefetch stepper is under Controls.
 	tt.Click(m.ReaderTabPicture())
 	tt.Frame()
 	tt.Click(m.ReaderBackgroundSwatch(m.ReaderBackgroundBlack()))
@@ -236,7 +236,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		t.Fatalf("Esc should close only the settings popup: pop=%v screen=%v", a.reader.pop, a.screen)
 	}
 
-	// 4. 换话菜单切到另一话
+	// 4. Switch chapters from the chapter menu.
 	if len(d.chapters) > 1 {
 		targetCh := d.chapters[1].name
 		tt.Click(m.ReaderChapters())
@@ -252,7 +252,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		})
 	}
 
-	// 5. 切到长条模式，校验渲染、滚轮滚动与 Ctrl/Cmd 滚轮调宽
+	// 5. Switch to long-strip mode and check rendering, wheel scrolling, and Ctrl/Cmd+wheel width changes.
 	tt.Click(m.ReaderStrip())
 	until("long-strip mode takes effect", func() bool {
 		return a.reader.mode == "strip"
@@ -270,7 +270,7 @@ func TestPilotReaderBarsAndStrip(t *testing.T) {
 		t.Fatalf("Strip list did not scroll down: y=%v", a.reader.list.state().Y())
 	}
 
-	// 6. 工具栏空闲自动收起，指针移到顶部边缘重新唤起
+	// 6. The toolbar hides when idle and reappears when the pointer reaches the top edge.
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Frame()
 	tt.Advance(barIdle + 100*time.Millisecond)

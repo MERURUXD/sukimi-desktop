@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// until 等后台结果时，Tester 的时钟不能跑在真实时间前面：后台慢了 600ms，2 秒才收起的提示条还该在。
-// 早先每等 2ms 就推一帧（拨快 16ms），机器一忙，界面上到点就变的状态就抢在结果前面，测试偶发超时。
+// When until waits for background work, the Tester clock must not outrun real time. A 600 ms delay should not dismiss a notice that lasts two seconds.
+// The old loop advanced a 16 ms frame every 2 ms, so on busy machines UI timers could fire before the result and cause intermittent timeouts.
 func TestUntilKeepsClockBehindBackground(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Frame()

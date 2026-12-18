@@ -9,7 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// snapHarness 连上一次，等书库快照存好。
+// snapHarness connects and waits for the library snapshot to save.
 func snapHarness(t *testing.T, auth string) *harness {
 	t.Helper()
 	h := newHarness(t, auth, nil, "")
@@ -17,7 +17,7 @@ func snapHarness(t *testing.T, auth string) *harness {
 	return h
 }
 
-// useSnaps 给测试开一个临时快照目录；删目录前等后台排着的写盘做完（Load 排在它们后面）。
+// useSnaps creates a temporary snapshot directory. Before deleting it, wait for queued writes with a Load behind them.
 func (h *harness) useSnaps() {
 	snaps := openSnaps(h.t.TempDir())
 	h.a.snaps = snaps
@@ -87,7 +87,7 @@ func TestLibrarySnapStaysWhenRefreshFails(t *testing.T) {
 	h.until("snapshot saved", h.snapSaved)
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
-	// 失败和读快照谁先到都有可能：失败先到时快照照样补上
+	// Fetch failure and snapshot load can complete in either order. Apply the snapshot even if failure arrives first.
 	h.until("failed refresh with snapshot still visible", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.libraryStale })
 	if len(h.a.visible) != 3 {
 		t.Fatalf("Refresh failure should retain the snapshot: stale=%t, %d works displayed", h.a.libraryStale, len(h.a.visible))
@@ -115,7 +115,7 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 		t.Fatal("Snapshot remained after signing out")
 	}
 
-	// 上一个账号留下的快照：重新登录（可能是另一个人）时不显示，并且删掉
+	// Do not show the previous account's snapshot when signing in again, possibly as someone else. Delete it instead.
 	lib := backend.Library{Categories: []backend.Category{}, Manga: []backend.Manga{{}}}
 	act(func() {
 		h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.owner(), snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
@@ -126,7 +126,7 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	release := h.fake.Hold("Library")
 	defer release()
 	h.settle()
-	act(func() { h.a.username = "" })() // 退出登录后用户名还留在框里
+	act(func() { h.a.username = "" })() // The username remains in the field after signing out.
 	h.login(apitest.Password)
 	h.until("main window", func() bool { return h.a.screen == screenMain })
 	h.settle()
@@ -135,7 +135,7 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 缺分类或作品列表的快照（字段是后加的）不用。
+// Ignore snapshots missing the category or work list, which were added later.
 func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 	s := openSnaps(t.TempDir())
 	version := snapVersion(backend.Suwayomi, librarySnapFormat)
@@ -157,7 +157,7 @@ func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 	}
 }
 
-// 快照里读完了、服务端上又有新话：快照期间不能按快照的未读数把稍后再看自动移出。
+// A work finished in the snapshot may have new chapters on the server. Do not automatically remove it from Read Later based on snapshot unread counts.
 func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	key := apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, 1))
@@ -187,7 +187,7 @@ func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 	}
 }
 
-// 快照期间按快照里的分类算单部 NSFW 的值会写错：先挡下。
+// Snapshot categories can yield an incorrect per-work NSFW write, so block it until live data arrives.
 func TestNSFWMangaWriteWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.connect()
@@ -205,7 +205,7 @@ func TestNSFWMangaWriteWaitsForFreshLibrary(t *testing.T) {
 	}
 }
 
-// 最新书库没取到时不拿快照算离开期间的更新，也不把离开时间消耗掉，重试成功后照常提示。
+// If the live library fetch fails, do not use the snapshot to count updates while away or consume the away timestamp. A successful retry can still notify.
 func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
@@ -226,7 +226,7 @@ func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 	h.until("updates-while-away notice after retry", func() bool { return h.a.awayState.shown > 0 })
 }
 
-// 快照里在书库、读完了；之后被移出书库又有了新话：最新书库里没有它，不能按快照里那份把稍后再看移出。
+// A finished work in the snapshot may have left Library and gained chapters. Its absence from the live library is no reason to remove it from Read Later using stale data.
 func TestLaterSweepUsesFreshDataForWorkLeftLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
 	key := apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, 3))

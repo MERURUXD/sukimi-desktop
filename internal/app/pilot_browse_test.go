@@ -63,7 +63,7 @@ func TestPilotBrowseSourceAndSearch(t *testing.T) {
 		return a.screen == screenMain && a.libraryLoaded
 	})
 
-	// 1. 打开浏览页，看到图源列表
+	// 1. Open Browse and verify that sources are listed.
 	if err := tt.Click(m.NavBrowse()); err != nil {
 		t.Fatalf("Clicking Browse failed: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestPilotBrowseSourceAndSearch(t *testing.T) {
 			tt.HasText(m.BrowseTitle()) && tt.HasText("青空漫画")
 	})
 
-	// 2. 打开一个图源，看到列表/空态/载入结束
+	// 2. Open a source and wait for the list or empty state to replace loading.
 	if err := tt.Click("青空漫画"); err != nil {
 		t.Fatalf("Clicking the source failed: %v", err)
 	}
@@ -81,13 +81,13 @@ func TestPilotBrowseSourceAndSearch(t *testing.T) {
 			!a.browse.open.loading && tt.HasText("青空漫画")
 	})
 
-	// 3. 返回浏览（侧键 / 返回快捷键走 onBack）
+	// 3. Return to Browse; the side button and Back shortcut use onBack.
 	tt.Key(0, ui.KeyBack)
 	until("return to the Browse list", func() bool {
 		return a.browse != nil && a.browse.open == nil && tt.HasText(m.BrowseTitle())
 	})
 
-	// 4. 走全局搜索路径
+	// 4. Follow the global search path.
 	act(func() {
 		a.searchInput = "青空"
 		a.startSearch()

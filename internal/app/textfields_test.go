@@ -22,7 +22,7 @@ func checkTextFields(t *testing.T, h *harness, where string) (seen int) {
 		}
 	}
 	for _, name := range names {
-		// 点输入框本身：设置行的名称和它的输入框同名
+		// Click the field itself; the settings row and its input share the same name.
 		scrollInto(h, name)
 		box, ok := h.tt.AccessByRole(ui.RoleTextField, name)
 		if !ok || box.Bounds.H == 0 {
@@ -56,7 +56,7 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	h.tt.Frame()
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
-	// 超分缓存那一行只在占了空间时出现；第一次打开缓存会清掉统计
+	// The upscale cache row appears only when it occupies space. The first cache open clears its statistics.
 	h.a.upscaleCache()
 	act(func() { h.a.upscale.cacheBytes, h.a.upscale.cacheKnown = 1<<20, true })()
 
@@ -82,7 +82,7 @@ func TestTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	}
 }
 
-// 账号、用户管理这些输入框只在 Shiki 上出现。
+// Account and user management fields appear only on Shiki.
 func TestShikiTextFieldsKeepFocusWhileTyping(t *testing.T) {
 	heavyTest(t)
 	srv := shikitest.Start(t)

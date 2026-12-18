@@ -70,7 +70,7 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h.click(zh.DetailSelect())
 	h.until("action bar", func() bool { return h.tt.HasText(zh.DetailPickSelected(0)) })
 	h.click(zh.DetailChapterRowUnread("第 5 话"))
-	// 末行只露出上缘，Click 按整行中点点不到，点露出的那一截
+	// Only the last row's top edge is visible. Click the exposed part rather than using Click, which targets the row center.
 	row, ok := h.tt.Find(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if !ok || row.Y >= 700 {
 		t.Fatalf("Last row was not visible: %+v", row)
@@ -157,7 +157,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 	}
 	h.click(zh.DetailMoreActions())
-	// 分隔项在水滴菜单里是下一项前的留白，这里记成空串。
+	// A separator in the droplet menu is whitespace before the next item; record it as an empty string.
 	labels := func() []string {
 		var out []string
 		for _, it := range h.a.menus["detail-more"].items {
@@ -232,7 +232,7 @@ func TestDetailRefreshFromSourceWithEmptyChapterList(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
+// Set SUKIMI_MORPH_ARTIFACTS to export intermediate screenshots.
 func morphShots(t *testing.T, h *harness, prefix string) func(name string) {
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
 	return func(name string) {
@@ -275,12 +275,12 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	if !ok {
 		t.Fatalf("Read Later is missing from the menu; visible text: %q", h.tt.Texts())
 	}
-	// 面板右上角对齐按钮右上角，盖住按钮往左下展开
+	// The panel opens down and left over the button with their top-right corners aligned.
 	if right := item.X + item.W + menuPad; right < button.X+button.W-1 || right > button.X+button.W+1 || item.Y > button.Y+button.H {
 		t.Errorf("Menu did not expand from its button: item %+v, button %+v", item, button)
 	}
 
-	// 菜单开着时 Esc 只收菜单，不返回书库
+	// While the menu is open, Esc closes only the menu, not Library.
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	h.tt.Advance(120 * time.Millisecond)
@@ -293,7 +293,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 		t.Fatalf("Unexpected state after closing the menu: detail=%v menu=%#v", h.a.detail != nil, menu())
 	}
 
-	// 选中后状态当场改变，缩回途中的项仍是点开时那一份
+	// Selection updates immediately, but the closing animation keeps the items as they were when opened.
 	h.click(zh.DetailMoreActions())
 	h.tt.Advance(time.Second)
 	h.click(zh.LibraryReadLater())
@@ -314,7 +314,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 
-	// 菜单缩回途中打开的对话框照常接 Esc，缩回结束不连带关掉它
+	// A dialog opened during menu dismissal still handles Esc, and completing the dismissal does not close it.
 	h.click(zh.DetailMoreActions())
 	h.tt.Advance(time.Second)
 	h.click(zh.DetailMigrate())
@@ -328,7 +328,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 		t.Fatal("Esc should only close the migration panel")
 	}
 
-	// 长文案按文字量宽，不被固定宽度截掉
+	// Size to long labels instead of clipping them at a fixed width.
 	h.tt.SetLocale("en")
 	en := locales.In("en")
 	h.tt.Advance(time.Second)
@@ -346,7 +346,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	save("dark-opened")
 }
 
-// 菜单盖住按钮：双击「更多」的第二下落在第一项上，不能当作选了它。
+// The second click of a double-click on More lands on the first item under the pointer; it must not select it.
 func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 2)
@@ -355,11 +355,11 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	for _, reduce := range []bool{true, false} {
 		setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: reduce})
 		h.settle()
-		node, _ := h.tt.AccessNamed(zh.DetailMoreActions()) // 按钮本身：指针停在上面时同名提示气泡也会被 Find 找到
+		node, _ := h.tt.AccessNamed(zh.DetailMoreActions()) // Target the button itself: when hovered, Find also matches the tooltip with the same name.
 		button := node.Bounds
 		x, y := button.X+button.W/2, button.Y+button.H/2
 		h.tt.ClickAt(ui.Point{X: x, Y: y})
-		// 连点三下，间隔都在连击时限内
+		// Click three times within the multi-click interval.
 		for range 2 {
 			h.tt.Advance(350 * time.Millisecond)
 			h.tt.ClickAt(ui.Point{X: x, Y: y})
@@ -374,7 +374,7 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 			t.Fatalf("reduce=%v: clicking twice added the work to Read Later", reduce)
 		}
 	}
-	// 过了连击时限，同一处照常选中
+	// After the multi-click interval expires, a click at the same spot selects the item normally.
 	node, _ := h.tt.AccessNamed(zh.DetailMoreActions())
 	button := node.Bounds
 	x, y := button.X+button.W/2, button.Y+button.H/2
@@ -387,7 +387,7 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 func TestDetailLibraryMenuMorphsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 2)
-	// 星标按钮随标记载入才出现，先等它到位
+	// Wait for marks to load and reveal the star button.
 	h.until("mark", func() bool { return h.a.marksReady(marks.Favorite) })
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})

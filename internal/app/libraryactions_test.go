@@ -172,7 +172,7 @@ func TestLibraryAddOldSnapshotCannotRemoveNewMembership(t *testing.T) {
 	h.a.prepareLibraryAdd(m)
 	h.until("new title added", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
 	close(release)
-	// 入库后还会重读标记，回来的结果不止 4 个
+	// Adding to Library also reloads marks, so more than four results can arrive.
 	h.until("stale library response received", func() bool { return *applied >= 4 && !h.a.busy })
 	if !h.a.inLibrary(m) || len(h.a.mangas) != 4 {
 		t.Fatal("A stale library snapshot overwrote the newly added title")
@@ -261,7 +261,7 @@ func TestLibraryCategoryOldSnapshotCannotUndoSavedCategories(t *testing.T) {
 	h.a.changeLibraryCategory([]int{3}, 1, true)
 	h.until("categories saved", func() bool { return !h.a.libraryWriting })
 	close(release)
-	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	// The library callback also reloads work marks, so the result count can exceed two. The callback clears busy.
 	h.until("stale category snapshot received", func() bool { return *applied >= 2 && !h.a.busy })
 	if !slices.Equal(h.a.mangaByID(3).categories, []int{1}) {
 		t.Fatal("A stale library snapshot restored the categories from before the change")
@@ -381,7 +381,7 @@ func TestLibraryOldQueryCannotUndoBulkMark(t *testing.T) {
 	h.a.markLibrary([]int{1}, true)
 	h.until("mark saved", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 0 })
 	close(release)
-	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	// The library callback also reloads work marks, so the result count can exceed two. The callback clears busy.
 	h.until("stale snapshot callback processed", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.mangas[0].unread != 0 {
 		t.Fatal("A stale library response overwrote the bulk mark-as-read result")
@@ -395,7 +395,7 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 	h.a.info.Instance, h.a.account = backend.SuwayomiAt(h.url), h.owner()
 	h.a.loadLibrary()
 	h.until("initial library", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
-	// 书库载完会读四种标记，要全部等回来，不然晚到的会算进各测试要数的结果里
+	// Loading Library fetches four types of marks. Wait for all of them so late results do not inflate the counts under test.
 	h.until("initial marks", func() bool {
 		for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
 			if !h.a.marksReady(f) || h.a.marks.loads[f].busy {
@@ -408,13 +408,13 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 }
 
 func countPostedResults(h *harness) *int {
-	// 详情页打开时顺带读的追踪记录先等它回来，不然会算进要数的结果里
+	// Wait for tracking records fetched when details open so they do not affect the result count.
 	if d := h.a.detail; d != nil && h.a.conn != nil {
 		h.until("tracking records", func() bool {
 			tr, mt := h.a.trackingData(), h.a.mangaTracking(d.m.id)
 			return !tr.loading && !mt.loading
 		})
-		// 记录回来后右栏会去查公开评分，也等它查完
+		// Once records arrive, the right pane fetches public ratings. Wait for that as well.
 		h.tt.Frame()
 		h.until("public ratings", func() bool {
 			b := h.a.bangumiData().mangas[d.m.id]
@@ -549,7 +549,7 @@ func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
 	}
 }
 
-// 移出书库的确认按界面时钟算：确认窗口过了再点就是重新开始。
+// Removal confirmation uses the UI clock. Clicking after the confirmation window expires starts over.
 func TestRemoveLibraryConfirmExpires(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	a := &app{now: start}
@@ -618,7 +618,7 @@ func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	}
 }
 
-// 多选栏上的「确定移出书库」到期就变回「移出书库」，和提示条一起收起，不等下一次无关的刷新。
+// Confirm Removal in the multi-select bar reverts to Remove from Library when the banner expires, without waiting for an unrelated refresh.
 func TestBulkRemoveConfirmationExpiresOnItsOwn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(1600), float32(900))

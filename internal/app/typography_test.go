@@ -75,7 +75,7 @@ func TestTypographyRules(t *testing.T) {
 					if len(call.Args) != 1 {
 						return true
 					}
-					// 字号可以经局部变量或 .fontSize 转一道，只要源头仍是五档常量。
+					// A size can pass through a local variable or .fontSize as long as it comes from the five size constants.
 					if fontSizeArgOK(fn, call.Args[0], allowedFonts) {
 						return true
 					}
@@ -96,7 +96,7 @@ func TestTypographyRules(t *testing.T) {
 	}
 }
 
-// fontSizeArgOK 接受五档常量、size 的倍数、只被赋成这两类的局部变量，以及 .fontSize。
+// fontSizeArgOK accepts the five size constants, multiples of size, local variables assigned only those forms, and .fontSize.
 func fontSizeArgOK(fn *ast.FuncDecl, arg ast.Expr, allowed map[string]bool) bool {
 	if fontTierExpr(arg, allowed) {
 		return true

@@ -105,7 +105,7 @@ func benchLibrary(n int) []*manga {
 	return all
 }
 
-// 书库每帧都重新筛选排序，要远低于一帧的时间（约 16ms）。
+// Library filters and sorts each frame, so this must take far less than one frame (about 16 ms).
 func BenchmarkShelfApply(b *testing.B) {
 	all := benchLibrary(2000)
 	for _, s := range []shelf{

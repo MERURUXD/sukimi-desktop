@@ -12,7 +12,7 @@ import (
 
 func init() { progressDelay = 30 * time.Millisecond }
 
-// 假书库第 2 部：第 1、2 话读完，第 3 话没读；第 6 部一话都没读。
+// Fake work 2 has read chapters 1 and 2 and unread chapter 3. No chapters of work 6 have been read.
 func progressHarness(t *testing.T, manga int) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -21,7 +21,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	h.connect()
 	title := "虚构作品 " + string(rune('0'+manga))
 	h.until("library", func() bool { return h.tt.HasText(title) })
-	// 先滚到视野中间再点击，避免格子在边缘被裁切
+	// Scroll the tile toward the middle of the viewport before clicking so it is not clipped at the edge.
 	for i, m := range h.a.visible {
 		if m.title == title {
 			h.a.shelfScrollTo(i, style.Center)
@@ -91,7 +91,7 @@ func TestProgressSavedAfterTurningAndMarkedReadAtEnd(t *testing.T) {
 func TestOpeningReadChapterWritesNothingUntilTurned(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
-	// 读完的话服务端记着最后一页；重看时从第 1 页开始，不能把记着的页码改成第 1 页
+	// The server retains the final page of a finished chapter. Rereading starts at page 1 without overwriting the saved page with page 1.
 	c := apitest.FakeChapters(2, 3)[0]
 	c.LastPage = 2
 	h.fake.SetChapter(c.ID, c)
@@ -140,7 +140,7 @@ func TestMovingToNextChapterMarksCurrentRead(t *testing.T) {
 	}
 }
 
-// 末页的进度（带已读）没写成，往回翻一页：这一页的进度带上已读，同末页写成了再往回翻的结果一样。
+// If the last-page progress write including the read flag fails, going back one page still writes the read flag, just as after a successful last-page write.
 func TestUnsavedReadCarriesIntoLaterWrite(t *testing.T) {
 	h, ch3 := readLastChapter(t)
 	h.fake.SetFailWrites(true)
@@ -216,7 +216,7 @@ func TestMarkUpToChapter(t *testing.T) {
 	}
 }
 
-// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页（lastPage 2），第 3 话没读。
+// Fake library work 1: chapter 1 finished, chapter 2 at page 3 (lastPage 2), and chapter 3 unread.
 func TestJumpingToChapterKeepsItsProgress(t *testing.T) {
 	h := progressHarness(t, 1)
 	h.fake.Pages = 5
@@ -260,7 +260,7 @@ func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
 	h.read("第 3 话")
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.tt.Key(0, ui.KeyEscape) // 趁写入尚未完成先关闭阅读器和详情页
+	h.tt.Key(0, ui.KeyEscape) // Close the reader and details while the write is still pending.
 	h.click(zh.DetailBackToLibrary())
 	h.until("library unread count", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 }
@@ -291,7 +291,7 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.fake.Pages = 6
 	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
-	// 第 2 话的页面正好在第 4 页的进度写在路上时到
+	// Chapter 2's pages arrive while the page 4 progress write is in flight.
 	h.fake.SetWriteDelay(80 * time.Millisecond)
 	h.fake.SetPagesDelay(40 * time.Millisecond)
 	h.tt.Key(0, ui.KeyPageDown)
@@ -310,7 +310,7 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	}
 }
 
-// 详情的章节快照比界面请求的编号短时丢掉越界的，不能 panic。
+// If the detail chapter snapshot is shorter than the indices the UI requested, drop out-of-range entries rather than panicking.
 func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	d := h.a.openDetail(h.a.mangas[0])
@@ -318,7 +318,7 @@ func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
 	if len(d.chapters) != 2 {
 		t.Fatalf("Fixture should contain two chapters; got %d", len(d.chapters))
 	}
-	d.chapters = d.chapters[:1] // 快照比界面请求的编号短
+	d.chapters = d.chapters[:1] // The snapshot is shorter than the requested index range.
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("A stale detail index was not checked and caused a UI thread panic: %v", r)
@@ -327,7 +327,7 @@ func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
 	h.a.markChapters(d, []int{0, 1}, true)
 }
 
-// 从章节列表跳着读一话再回到同一张详情页：主按钮要接着刚读的这一话，而不是服务端打开详情时记的那一话。
+// After jumping to a chapter from the list and returning to the same details, the primary button resumes the chapter just read, not the server's choice when details opened.
 func TestDetailFollowsChapterJustRead(t *testing.T) {
 	h := progressHarness(t, 6)
 	ch2 := apitest.ChapterID(6, 2)

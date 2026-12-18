@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 「特别关心」「稍后再看」两个标签都在时，分类栏让出宽度横向滚动，右侧控件不能被挤出窗口。
+// With both favorites and Read Later visible, let the category strip shrink and scroll without pushing right-side controls outside the window.
 func TestLibraryToolsStayInWindow(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		t.Run(lang, func(t *testing.T) {
@@ -31,13 +31,13 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 					}
 				}
 			}
-			// 最窄时搜索框先缩到底，把地方让给分类栏（循环停在 860）
+			// At minimum width, shrink search first to give room to categories (the loop stops at 860).
 			search, _ := h.tt.Find(m.LibrarySearch())
 			sort, _ := h.tt.Find(m.LibrarySort())
 			if got := sort.X - search.X; got > searchMinW {
 				t.Errorf("At window width 860, gap from search to sort is %v; search field should have shrunk to width %v", got, searchMinW)
 			}
-			// 宽裕时搜索框用足 searchW
+			// With room available, the search field uses the full searchW.
 			h.tt.Resize(1280, 700)
 			h.tt.Advance(time.Second)
 			search, _ = h.tt.Find(m.LibrarySearch())

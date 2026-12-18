@@ -508,7 +508,7 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 	}
 }
 
-// 凭据类设置不回传值，只能换新值；不认识的类型只显示、不让改，都不拖累同一图源的别的设置。
+// Credential preferences do not echo their values and can only be replaced. Unknown types are read-only. Neither blocks other preferences for the source.
 func TestSourcePreferenceSecretAndUnknownKinds(t *testing.T) {
 	items, err := decodeSourcePreferences([]backend.Setting{
 		{ID: "k", Key: "apiKey", Type: backend.SettingSecret, Set: true},
@@ -536,7 +536,7 @@ func TestSourcePreferenceSecretAndUnknownKinds(t *testing.T) {
 	}
 }
 
-// 偏好点了就写服务端，扩展声明成勾选框的也画成开关。
+// Changing a preference writes immediately to the server. Plugin-declared checkboxes also render as toggles.
 func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

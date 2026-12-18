@@ -85,7 +85,7 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 
 func TestRemoveHistoryShowsCountToastAndUndoRestoresBatchOnly(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) {
-		// 预先隐藏作品 3 的记录，验证后续批次的撤销只恢复本批次。
+		// Hide work 3's history first to verify that undo restores only the current batch.
 		f.Hidden = map[int]int64{apitest.ChapterID(3, 1): time.Now().Unix()}
 	})
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m2:2002"}) {

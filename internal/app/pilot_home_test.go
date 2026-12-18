@@ -29,7 +29,7 @@ func TestPilotHomePage(t *testing.T) {
 	})
 	a.offlineRoot = t.TempDir()
 	a.reduceMotion = true
-	// 默认落地首页 sectionHome
+	// The app starts on Home (sectionHome).
 	t.Cleanup(func() { a.stop() })
 
 	tt := ui.NewTester(a.view, 1280, 820)
@@ -61,7 +61,7 @@ func TestPilotHomePage(t *testing.T) {
 		return a.screen == screenMain && a.section == sectionHome && a.homePage != nil && a.homePage.loaded && tt.HasText(m.HomeHome())
 	})
 
-	// 进入编辑模式 -> 打开「添加小组件」面板 -> 退出编辑
+	// Enter edit mode, open Add Widget, and exit edit mode.
 	if err := tt.Click(m.HomeEdit()); err != nil {
 		t.Fatalf("could not click Edit Home: %v", err)
 	}
@@ -76,15 +76,15 @@ func TestPilotHomePage(t *testing.T) {
 	if !a.homePage.adding {
 		t.Fatal("Add Widget panel did not open")
 	}
-	// 添加默认隐藏的「本月更新」模块
+	// Add This Month's Updates, hidden by default.
 	if err := tt.Click(m.HomeAddWidgetTitle(m.HomeModuleMonth())); err != nil {
 		t.Fatalf("could not add the This Month's Updates module: %v", err)
 	}
 	tt.Frame()
-	// 关闭添加面板
+	// Close the add panel.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	// 打开「继续阅读」小组件样式编辑面板并切到票据样式
+	// Open the Continue Reading style panel and switch to the ticket style.
 	act(func() { a.homePage.openSheet("continue") })()
 	tt.Frame()
 	if a.homePage.sheet != "continue" {

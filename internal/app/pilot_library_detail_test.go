@@ -66,7 +66,7 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 		return a.screen == screenMain && a.libraryLoaded && len(a.mangas) == 6 && tt.HasText(a.mangas[0].title)
 	})
 
-	// 1. 书库多选：进入多选、全选、Esc 退出
+	// 1. Enter Library multi-select, select all, and exit with Esc.
 	if err := tt.Click(m.LibraryMultiSelect()); err != nil {
 		t.Fatalf("Enter multiselect: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 		t.Fatal("Esc did not exit multiselect")
 	}
 
-	// 2. 点击一部作品进入详情页，等待章节加载
+	// 2. Open work details and wait for chapters to load.
 	firstTitle := a.mangas[0].title
 	if err := tt.Click(firstTitle); err != nil {
 		t.Fatalf("Click title %q: %v", firstTitle, err)
@@ -96,7 +96,7 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 		return a.detail != nil && !a.detail.loading && len(a.detail.chapters) == 5 && tt.HasText(a.detail.chapters[0].name)
 	})
 
-	// 3. 在详情页点击“开始阅读/继续阅读”按钮进入阅读器并看到第 1 页
+	// 3. Use Start Reading or Continue Reading in details and verify page 1 appears.
 	if err := tt.Click(a.detail.chapters[0].name); err != nil {
 		t.Fatalf("Click chapter: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestPilotLibraryToDetailToReader(t *testing.T) {
 		return a.screen == screenReader && ok
 	})
 
-	// 4. Esc 从阅读器退回详情页，再 Esc 退回书库
+	// 4. Press Esc to return to details and again to return to Library.
 	tt.Key(0, ui.KeyEscape)
 	until("return to the detail page", func() bool {
 		return a.screen == screenMain && a.detail != nil && tt.HasText(m.DetailChaptersHeading())

@@ -41,8 +41,8 @@ func layoutOf(h *harness) []string {
 	return prev
 }
 
-// resized 缩放窗口后只推帧、不跑后台回调：缩放本身就要够，
-// 不能靠别的状态变化顺带把视图重建好。
+// resized advances frames after resizing without running background callbacks. Resizing itself must suffice,
+// rather than relying on an unrelated state change to rebuild the view.
 func resized(h *harness, w, ht float32) []string {
 	h.tt.Resize(w, ht)
 	for range 12 {
@@ -87,8 +87,8 @@ func layoutDiff(got, want []string) string {
 	return fmt.Sprintf("缩放后多出 %d 个：\n      %s\n    应有而没有 %d 个：\n      %s", len(stale), cut(stale), len(missing), cut(missing))
 }
 
-// 开着页面缩放窗口，结果要和在新尺寸下重新建这一页一样。
-// 建立时取的列数、宽度、高度不会跟着变，逐个断言发现不全。
+// Resizing an open page should produce the same result as building it fresh at the target size.
+// Column counts, widths, and heights captured at build time do not update. Individual assertions alone do not catch every such case.
 func TestPagesFollowWindowResize(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -114,7 +114,7 @@ func TestPagesFollowWindowResize(t *testing.T) {
 			h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
 		}},
 		{"全部搜索", func() {
-			// 重进时看同一轮结果：重新搜的话各图源到达的先后会变
+			// Use the same search results when reentering. Running a new search could change the order in which sources arrive.
 			if h.a.search != nil {
 				h.a.goTo(sectionSearch)
 				return
@@ -136,7 +136,7 @@ func TestPagesFollowWindowResize(t *testing.T) {
 	}
 	for _, p := range pages {
 		for _, size := range [][2]float32{{820, 560}, {1600, 1000}} {
-			// 先在目标尺寸下走一遍：有些内容宽窗口才显示、显示了才去取
+			// Open once at the target size first. Some content is visible only in a wide window and is fetched only once visible.
 			h.tt.Resize(size[0], size[1])
 			act(away)()
 			act(p.open)()

@@ -9,7 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 旧版只有一槽的令牌搬进上次那台服务端的槽；认不出是哪台（配置读不出）时留着等下次。
+// Move a legacy single-slot token into the last server's slot. If config cannot identify that server, keep the token for a later attempt.
 func TestAdoptLegacyToken(t *testing.T) {
 	dir := t.TempDir()
 	legacy := filepath.Join(dir, "refresh-token")
@@ -26,7 +26,7 @@ func TestAdoptLegacyToken(t *testing.T) {
 		t.Fatal("Old file still exists")
 	}
 
-	// 退回旧版登录过：旧版写的比槽里的晚，用旧版的
+	// If signing in after a downgrade left a newer legacy token, use that token.
 	slot := ring.Path(cfg.Server, cfg.lastAccount().Instance)
 	os.Chtimes(slot, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
 	(backend.FileTokens{Path: legacy}).Save("旧版新登录的")
@@ -34,7 +34,7 @@ func TestAdoptLegacyToken(t *testing.T) {
 	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
 		t.Fatalf("Retained token = %q", got)
 	}
-	// 槽里的更新：删掉旧文件
+	// If the slot is newer, remove the legacy file.
 	(backend.FileTokens{Path: legacy}).Save("过期的")
 	os.Chtimes(legacy, time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
 	adoptLegacyToken(legacy, ring, cfg)
@@ -42,7 +42,7 @@ func TestAdoptLegacyToken(t *testing.T) {
 		t.Fatalf("Retained token = %q", got)
 	}
 
-	// 解不开的旧文件不盖掉槽里能用的
+	// An unreadable legacy file must not replace a usable slotted token.
 	os.WriteFile(legacy, []byte("坏的"), 0o600)
 	adoptLegacyToken(legacy, ring, cfg)
 	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {

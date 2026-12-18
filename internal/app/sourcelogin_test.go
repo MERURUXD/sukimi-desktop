@@ -18,8 +18,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// loginSite 在真 Shiki 前面录好一个能登录的图源（真 Shiki 测这些要编插件）：
-// 图源 7 的表单是账号加密码，登录换回的令牌存成 secret 设置 token。
+// loginSite stubs a source with sign-in in front of real Shiki; exercising this directly in Shiki would require building a plugin.
+// Source 7 uses a username and password form and stores the returned token in the secret setting token.
 type loginSite struct {
 	mu      sync.Mutex
 	token   bool
@@ -90,8 +90,8 @@ func (f *loginSite) sent() []string {
 	return slices.Clone(f.writes)
 }
 
-// 连着 Shiki 在图源设置里登录网站账号：没填密码不能登录；登录失败给出网站的原话、网站回显的密码抹掉；
-// 发出、关上面板后密码都不留；登录上后开着的图源重新载入；清掉存着的令牌即退出登录。
+// On Shiki, source sign-in requires a password. On failure, show the site's own message with any echoed password removed.
+// Do not retain passwords after submission or closing the panel. On successful sign-in, reload the open source. Clearing the saved token signs out.
 func TestShikiSourceLogin(t *testing.T) {
 	heavyTest(t)
 	s := shikitest.Start(t)

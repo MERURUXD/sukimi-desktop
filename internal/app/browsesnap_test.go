@@ -14,7 +14,7 @@ func browseSnapsSaved(h *harness) bool {
 		h.a.snaps.Load(extensionsSnapName, h.owner(), v, &ext) && len(ext) > 0
 }
 
-// browseSnapHarness 连上一次、看过浏览页，等图源和扩展两份快照存好。
+// browseSnapHarness connects, opens Browse, and waits for both source and extension snapshots to be saved.
 func browseSnapHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -31,7 +31,7 @@ func browseSnapHarness(t *testing.T) *harness {
 	return h
 }
 
-// 重新连上后浏览页先按上次的列出图源和扩展；扩展列表是快照时装、卸、更新都点不了，最新的到了才放开。
+// On reconnect, Browse lists cached sources and extensions first. Install, uninstall, and update are disabled until the live extension list arrives.
 func TestBrowseSnapShownUntilFreshArrives(t *testing.T) {
 	h := browseSnapHarness(t)
 	sources, exts := len(h.a.browse.sources), len(h.a.browse.exts)
@@ -65,7 +65,7 @@ func TestBrowseSnapShownUntilFreshArrives(t *testing.T) {
 	h.until("latest version shown", func() bool { return b.srcState.loaded && b.extState.loaded && !b.extCached && !h.a.extensionLocked() })
 }
 
-// 最新的扩展列表取失败：留着快照里的列表和出错提示，装、卸、更新仍点不了，重试取到了才放开。
+// If fetching extensions fails, keep the snapshot and show the error. Install, uninstall, and update stay disabled until a retry succeeds.
 func TestBrowseSnapLockedWhenRefreshFails(t *testing.T) {
 	h := browseSnapHarness(t)
 	h.fake.SetFailOperation("Extensions", true)
@@ -103,7 +103,7 @@ func TestBrowseSnapsDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 最新的先到了，晚到的快照不盖它。
+// A late snapshot cannot overwrite live data that arrived first.
 func TestBrowseSnapNeverReplacesFresh(t *testing.T) {
 	b := &browse{sources: []source{{id: "1"}}, srcState: loadState{loaded: true}, exts: []extension{{pkg: "a"}}, extState: loadState{loaded: true}}
 	b.applySourcesSnap([]backend.Source{})
@@ -113,7 +113,7 @@ func TestBrowseSnapNeverReplacesFresh(t *testing.T) {
 	}
 }
 
-// 图源、扩展图标存到本机：地址里带着 apk 文件名，换版本地址就变，地址本身当版本号。
+// Source and extension icons are cached locally. The URL includes the APK filename and changes with the version, so use the URL as the version key.
 func TestIconsCachedOnDisk(t *testing.T) {
 	a := &app{}
 	m := a.iconRef("/api/v1/extension/icon/tachiyomi-zh.example-v1.4.2.apk")

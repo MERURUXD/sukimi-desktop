@@ -28,7 +28,7 @@ func laterIDs(h *harness) []int {
 
 func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 9 不在书库；均未读完，不会被 sweepLater 移出
+	// Work 9 is not in Library. None is finished, so sweepLater will not remove them.
 	h.fake.SetGlobalMeta(laterKey(2), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(9), "1800000001")
 	h.fake.SetGlobalMeta("sukimi.later.2.3", "1800000000")
@@ -43,7 +43,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	if !h.tt.HasText("虚构作品 9") {
 		t.Fatal("A title outside the library was not shown")
 	}
-	// 按「加入时间」排应依据加入稍后再看的时间而非入库时间
+	// Sort by the time added to Read Later, not when added to Library.
 	act(func() { h.a.shelf.sort, h.a.shelf.desc = "added", true })()
 	h.tt.Frame()
 	if h.a.visible[0].id != 9 {
@@ -53,7 +53,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 
 func TestLaterAutoRemovesWorksReadAfterAdding(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 假作品 4 没有未读，最近一次读在 1750003000：加入早于它的算读完了，晚于它的不算
+	// Fake work 4 has no unread chapters and was last read at 1750003000. A Read Later entry added before that counts as finished; a later entry does not.
 	h.fake.SetGlobalMeta(laterKey(4), "1700000000")
 	h.fake.Mangas = 5
 	h.fake.SetGlobalMeta(laterKey(2), "1700000000")
@@ -253,7 +253,7 @@ func TestLaterVisual(t *testing.T) {
 	save("later-detail-light.png")
 }
 
-// 「读完后自动移出」关掉时读完的留着；在设置里打开就立刻移出
+// Finished works stay when auto-removal is off and are removed immediately when it is enabled in Settings.
 func TestLaterAutoRemoveSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 5

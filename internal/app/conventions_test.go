@@ -17,8 +17,8 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-// eachCall 遍历应用包源文件（tests 为真时只看测试文件，否则只看非测试文件）里的每处调用，
-// fnName 是调用所在的顶层函数（不在函数里时为空）。
+// eachCall visits every call in app package source files: test files only when tests is true, otherwise non-test files only.
+// fnName is the enclosing top-level function name, or empty outside a function.
 func eachCall(t *testing.T, tests bool, fn func(pos token.Position, fnName string, call *ast.CallExpr)) {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
@@ -60,8 +60,8 @@ func selectorCall(call *ast.CallExpr) (pkg, name string) {
 	return pkg, sel.Sel.Name
 }
 
-// 只查确实接收可见文字的参数。不扫业务数据、错误、测试、实验室样例或 Key 等内部标识。
-// 变量、拼接与格式化的内容仍需在审查时沿调用链判断。
+// Check only arguments that receive visible text. Skip application data, errors, tests, lab examples, and internal identifiers such as keys.
+// Review variables, concatenations, and formatted text along the call chain.
 func TestVisibleTextUsesCatalog(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
 		file := filepath.Base(pos.Filename)
@@ -90,13 +90,13 @@ func TestVisibleTextUsesCatalog(t *testing.T) {
 		}
 		switch s {
 		case "Sukimi", "Bangumi", "https://suwayomi.example.com":
-			return // 品牌名和示例地址不翻译
+			return // Do not translate brand names or example addresses.
 		}
 		t.Errorf("%s displays %q directly; visible copy should come from the message catalog", pos, s)
 	})
 }
 
-// 包级 ui.ShapeText 不带主题字体，量出的是系统字体的宽高（分段控件文字因此偏下过）。
+// Package-level ui.ShapeText lacks the theme font and measures the system font, which previously placed segment text too low.
 func TestShapeTextUsesAppFont(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "ShapeText" && fnName != "shapeText" {
@@ -105,8 +105,8 @@ func TestShapeTextUsesAppFont(t *testing.T) {
 	})
 }
 
-// mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里并发跑会数据竞争；
-// testall 靠多进程分片提速。
+// MyGO's Tester shares package state for text layout and window buttons, so running tests in parallel within one process races.
+// testall speeds up the suite by sharding across processes.
 func TestRootTestsAreNotParallel(t *testing.T) {
 	eachCall(t, true, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name == "Parallel" && len(call.Args) == 0 {
@@ -115,7 +115,7 @@ func TestRootTestsAreNotParallel(t *testing.T) {
 	})
 }
 
-// 测试里切换着色器开关一律走 setForTest：直接赋值再在末尾复原，中途 Fatal 就漏掉了。
+// Use setForTest for shader switches. A direct assignment restored only at the end leaks on an earlier Fatal.
 func TestShaderSwitchesRestore(t *testing.T) {
 	files, err := filepath.Glob("*_test.go")
 	if err != nil {
@@ -142,7 +142,7 @@ func TestShaderSwitchesRestore(t *testing.T) {
 	}
 }
 
-// 返回一律走 onBack：快捷键随系统不同，写死 Alt+← 在 macOS 的文本框里收不到。
+// Use onBack for Back. Shortcuts vary by OS; a macOS text field does not receive a hardcoded Alt+Left.
 func TestBackShortcutsUseOnBack(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name != "OnShortcut" || len(call.Args) != 3 {
@@ -154,9 +154,9 @@ func TestBackShortcutsUseOnBack(t *testing.T) {
 	})
 }
 
-// 开关一律走 toggle：ui.Switch 的滑块写死白色，暗色下开着时和近白的强调色糊在一起。
-// 设置页的组、报错与载入一律走 settings_kit.go 的原语（settingsSection、settingsProblem、settingsLoading），
-// 同一种状态在每一栏长得一样。规则见 design/settings.md。
+// Use toggle for switches. ui.Switch hardcodes a white thumb, which blends into the near-white active accent in dark mode.
+// Use settings_kit.go primitives for settings groups, errors, and loading: settingsSection, settingsProblem, and settingsLoading.
+// This keeps the same state looking consistent across settings panes. See design/settings.md.
 func TestSettingsPagesUseKit(t *testing.T) {
 	settingsFile := func(name string) bool {
 		return strings.HasPrefix(name, "settings") || name == "suwayomirestore.go"
@@ -168,7 +168,7 @@ func TestSettingsPagesUseKit(t *testing.T) {
 		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "sectionHead" || id.Name == "problemLine") {
 			t.Errorf("%s: use settingsSection or settingsProblem in Settings, not %s", pos, id.Name)
 		}
-		// 裸转圈只能放在行内（按钮旁、组标题旁）；占一组位置的载入用 settingsLoading
+		// Use a bare spinner only inline, beside a button or group title. Use settingsLoading for a group-sized placeholder.
 		if _, name := selectorCall(call); name == "Margin" {
 			if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
 				if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
@@ -179,7 +179,7 @@ func TestSettingsPagesUseKit(t *testing.T) {
 	})
 }
 
-// 载入指示一律走 spinner（Kubai 的 loader 图标），全应用同一个样子；ui.Spinner 是 mygo 自带的十二辐条。
+// Use spinner for consistent loading indicators (Kubai's loader icon); ui.Spinner is MyGO's built-in twelve-spoke spinner.
 func TestSpinnersUseKubaiLoader(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "ui" && name == "Spinner" {
@@ -200,7 +200,7 @@ func TestSwitchesUseToggle(t *testing.T) {
 	})
 }
 
-// 数值滑条一律走 slider：统一按应用材质风格呈现液态玻璃折射或放大镜片。
+// Use slider for numeric inputs so Liquid Glass refraction or the magnifying lens follows the app's material style.
 func TestSlidersUseSlider(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
@@ -213,7 +213,7 @@ func TestSlidersUseSlider(t *testing.T) {
 	})
 }
 
-// 文本输入一律走 kitTextInput，外观与高度统一；登录页是 48 高的大表单，单独设计。
+// Use kitTextInput for consistent appearance and height. The sign-in page is separately designed as a large form with 48-unit controls.
 func TestTextInputsUseKit(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
@@ -226,8 +226,8 @@ func TestTextInputsUseKit(t *testing.T) {
 	})
 }
 
-// 实底按钮一律套 solidFace（或用 kitButton 主按钮）：手写 Background(强调色) 没有悬停 / 按下反馈，
-// 换成 AccentHover 在深色主题（#f5f5f5 → #fff）看不出。
+// Use solidFace or a primary kitButton for solid buttons. A hand-written accent Background lacks hover and pressed feedback,
+// and AccentHover is barely distinguishable in dark mode (#f5f5f5 to #fff).
 func TestSolidButtonsUseSolidFace(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
 		if _, name := selectorCall(call); name != "Background" || len(call.Args) != 1 {
@@ -271,7 +271,7 @@ func chainedFromButtonBase(e ast.Expr) bool {
 	}
 }
 
-// 应用标识与 slug 决定数据目录、单实例锁和安装位置，改了旧版的数据就找不到了。
+// The app ID and slug control the data directory, single-instance lock, and install location. Changing them can leave the app unable to find existing data after an upgrade.
 func TestAppIdentityIsFixed(t *testing.T) {
 	b, err := os.ReadFile(repoPath("mygo.json"))
 	if err != nil {
@@ -286,8 +286,8 @@ func TestAppIdentityIsFixed(t *testing.T) {
 	}
 }
 
-// 界面文案的每个字都要在嵌入的字体里：Noto Sans SC 是按文案裁的子集，
-// 新文案用了子集外的字就回退系统字体，同一行字形不一。缺字时重跑 scripts/subset_fonts.py。
+// Every glyph used in UI copy must be in the embedded font. Noto Sans SC is subsetted to the copy,
+// so new glyphs outside the subset fall back to the system font and can look inconsistent on the same line. Rerun scripts/subset_fonts.py if needed.
 func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 	var fonts []*sfnt.Font
 	for _, data := range [][]byte{resources.SpaceGrotesk, resources.NotoSansSC} {
@@ -338,7 +338,7 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 	}
 }
 
-// 服务端与本机副本的图片都可能异常地大：标准库整图解码只走 decodeImage，先查像素上限。
+// Server and local images can both be unexpectedly large. Use decodeImage for standard-library full-image decoding to check the pixel limit first.
 func TestImageDecodeGoesThroughLimit(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		if pkg, name := selectorCall(call); pkg == "image" && name == "Decode" && fnName != "decodeImage" {
@@ -347,8 +347,8 @@ func TestImageDecodeGoesThroughLimit(t *testing.T) {
 	})
 }
 
-// mygo 的整图解码（ui.DecodeBitmap 一族）同样只走先查像素上限的入口：decodePage 与 makeCover。
-// 当函数值传出去（如交给 readCover）也算，所以查的是选择子而不只是调用。
+// Use decodePage and makeCover for MyGO full-image decoding (such as ui.DecodeBitmap); they check the pixel limit first.
+// Passing a function as a value, for example to readCover, also counts. Check selectors, not just calls.
 func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 	allowed := map[string]bool{"decodePage": true, "makeCover": true}
 	files, err := filepath.Glob("*.go")
@@ -383,10 +383,10 @@ func TestBitmapDecodeGoesThroughLimit(t *testing.T) {
 	}
 }
 
-// 存下来稍后显示的错误要在显示时按当时的界面语言出字（catalogError），
-// 存成本地化好的字符串会在切换语言后停在旧语言。
+// Localize retained errors using the current UI language when they are shown (catalogError).
+// Retaining an already localized string would leave it in the previous language after a language switch.
 func TestStoredErrorsFollowLocale(t *testing.T) {
-	// 阅读器开着时进不了设置，顶栏的书签提示切不了语言
+	// Settings is inaccessible with the reader open, so the toolbar bookmark hint cannot be tested across a language switch there.
 	allowed := map[string]bool{"bookmarkError": true}
 	files, err := filepath.Glob("*.go")
 	if err != nil {

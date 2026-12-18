@@ -217,7 +217,7 @@ func TestExtensionBusyRejectsDuplicate(t *testing.T) {
 	if h.a.browse.extAction != extensionUpdate {
 		t.Fatal("Busy state was lost")
 	}
-	// 让请求完成后再检查请求数量，不依赖等待一段时间后没有请求的推断。
+	// Check the request count after completion rather than inferring that no request was made from a timeout.
 	finish()
 	extensionDone(h)
 	if h.fake.Requests("ChangeExtension") != 1 || h.fake.Requests("UpgradeExtensions") != 0 || extensionFind(t, h.a.browse, "fake.xingsha").installed {
@@ -288,7 +288,7 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Timed out waiting for the background result")
 	}
-	// 等完成回调排队之后再换会话，保证验证的是结果丢弃。
+	// Switch sessions after the completion callback is queued so the test verifies that the result is discarded.
 	h.mu.Lock()
 	for len(h.pending) == 0 {
 		h.mu.Unlock()

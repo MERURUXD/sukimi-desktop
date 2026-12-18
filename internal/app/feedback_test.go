@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 窗口藏着时到的提示留在队里，等窗口回来才开始计时。
+// Keep notices queued while the window is hidden. Their timers start only when the window returns.
 func TestFailureArrivingWhileHiddenShowsOnReturn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -28,7 +28,7 @@ func TestFailureArrivingWhileHiddenShowsOnReturn(t *testing.T) {
 	}
 }
 
-// 提示叠在内容上，不把页面往下推，也不跟着换页留在页顶。
+// Overlay notices on the content without pushing it down or leaving a notice at the top of the next page.
 func TestFailureDoesNotShiftPage(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -60,7 +60,7 @@ func TestSayIsNotFailure(t *testing.T) {
 	}
 }
 
-// 阅读器开着时书签出错只在阅读器顶栏说，退出后底部不再冒出同一条。
+// Show bookmark errors only in the reader toolbar while reading. Do not show the same notice below after leaving the reader.
 func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -78,7 +78,7 @@ func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	}
 }
 
-// 换会话后旧会话的提示（尤其带重试的下载失败）全部作废，排着的也不再交出。
+// A session switch discards all old-session notices, including queued ones and especially failed downloads with Retry.
 func TestSessionResetClearsToasts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -97,7 +97,7 @@ func TestSessionResetClearsToasts(t *testing.T) {
 	}
 }
 
-// 阅读器开着时下载命令结束，进度提示也要换成结果。
+// When a download command completes while reading, replace pending feedback with the result.
 func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -118,7 +118,7 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	}
 }
 
-// 书签出错时亮出顶栏把错误说给用户，随后顶栏照常收起；翻页后不再带着这条错误。
+// Show the toolbar to report a bookmark error, then let it hide normally. Do not carry the error onto the next page.
 func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -140,7 +140,7 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	}
 }
 
-// 提示条叠在当前挂着的底栏上面：进多选时抬高，退出多选后落回原处，不留着已拆掉的多选栏高度。
+// Position the notice above the current footer: raise it in multi-select and lower it on exit without retaining the old footer height.
 func TestToastFollowsMountedBottomBars(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(testerW), 720)

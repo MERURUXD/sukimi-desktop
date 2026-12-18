@@ -38,7 +38,7 @@ func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
 		t.Fatalf("Could not save independent sharpening: (%q, %v)", reloaded.readerEnhance(), reloaded.readerSharpen())
 	}
 
-	// 旧配置里的 readerEnhance="sharpen" 应平滑兼容为 lanczos + sharpen
+	// Read legacy readerEnhance="sharpen" as Lanczos plus sharpening.
 	legacy := newApp(&config{path: a.cfg.path, ReaderEnhance: enhanceSharpen}, nil, func(fn func()) { fn() })
 	if legacy.cfg.readerEnhance() != enhanceLanczos || !legacy.cfg.readerSharpen() {
 		t.Fatalf("Legacy sharpen setting was not mapped for compatibility: (%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
@@ -98,7 +98,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	fullEnhance(t)
 	src := stepEdgeBitmap(16, 16)
 
-	// 放大（16x16 -> 32x32）：验证纯色区保真、边缘无越界黑边且中间边界锐于双线性
+	// For 16×16 to 32×32 upscaling, preserve flat colors, avoid black borders from out-of-bounds reads, and sharpen the center boundary relative to bilinear.
 	renderMode := func(useShader, withCAS bool, dstW, dstH int) *image.RGBA {
 		tt := ui.NewTester(func() {
 			if !useShader {
@@ -119,7 +119,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 	lzImg := renderMode(true, false, 32, 32)
 	casImg := renderMode(true, true, 32, 32)
 
-	// 边缘像素不能是黑边（alpha=255，左侧亮度接近20，右侧接近240）
+	// The edge pixels must not form black borders: alpha stays 255, with brightness near 20 on the left and 240 on the right.
 	for _, px := range [][2]int{{0, 0}, {0, 31}, {1, 16}} {
 		c := lzImg.RGBAAt(px[0], px[1])
 		if c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
@@ -133,7 +133,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 		}
 	}
 
-	// 中心跳变处（x=15..16）Lanczos3 跳变差值应大于 Bilinear，CAS 不低于 Lanczos
+	// At the center transition (x=15..16), Lanczos3 should yield a greater contrast than bilinear, and CAS should be at least as strong as Lanczos.
 	biStep := int(biImg.RGBAAt(16, 16).R) - int(biImg.RGBAAt(15, 16).R)
 	lzStep := int(lzImg.RGBAAt(16, 16).R) - int(lzImg.RGBAAt(15, 16).R)
 	casStep := int(casImg.RGBAAt(16, 16).R) - int(casImg.RGBAAt(15, 16).R)
@@ -144,7 +144,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 		t.Fatalf("Edge contrast after CAS sharpening (%d) should not be below Lanczos3 alone (%d)", casStep, lzStep)
 	}
 
-	// 缩小（16x16 -> 10x10）也应正常采样且四边无黑框
+	// Downscaling from 16×16 to 10×10 should also sample correctly without black borders.
 	downImg := renderMode(true, false, 10, 10)
 	if c := downImg.RGBAAt(0, 5); c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
 		t.Fatalf("unexpected left edge after downscaling: %v", c)
@@ -153,7 +153,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 		t.Fatalf("unexpected right edge after downscaling: %v", c)
 	}
 
-	// 纯色图经 CAS 后四边 1px 应保持原色无黑边
+	// After CAS, the one-pixel border of a solid-color image should retain its original color.
 	flat := solidBitmap(12, 12, color.RGBA{R: 180, G: 180, B: 180, A: 255})
 	flatCAS := ui.NewTester(func() {
 		ui.Box().Style(style.Width(24), style.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -170,7 +170,7 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 
 func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	fullEnhance(t)
-	bmp := splitColorBitmap(20, 10) // 左半纯红，右半纯蓝
+	bmp := splitColorBitmap(20, 10) // The left half is solid red and the right half is solid blue.
 	p := page{num: 0, image: bmp}
 	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
 	a.reader = &reader{mode: "ltr", path: []step{{}}, pages: []page{p}}
@@ -206,7 +206,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
-	// 默认关闭时不显示按住 O 提示，按住 O 也不触发对比态
+	// When disabled by default, hide the hold-O hint and do not enter comparison mode on O.
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
@@ -215,7 +215,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	h.tt.KeyUp(0, ui.KeyO)
 	h.tt.Frame()
 
-	// 在阅读器设置面板切换为「清晰缩放」
+	// Select Crisp scaling in reader settings.
 	h.click(zh.ReaderSettings())
 	panelTab(h, zh.ReaderTabPicture())
 	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
@@ -228,7 +228,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	panelClick(h, zh.ReaderEnhanceSharpen())
 	h.until("independent sharpening option applied", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
 
-	// 弹层开着时按 O 不触发对比原图
+	// O must not trigger original-image comparison while the popover is open.
 	h.tt.KeyPress(0, ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig {
@@ -236,7 +236,7 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	}
 	h.tt.KeyUp(0, ui.KeyO)
 
-	// 关掉设置面板后按住 O 切到原图、松开恢复
+	// After closing settings, holding O shows the original image and releasing it restores the enhanced image.
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.until("panel closed", func() bool { return h.a.reader.pop == popNone })
 	h.tt.KeyPress(0, ui.KeyO)

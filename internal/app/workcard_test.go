@@ -16,8 +16,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// workShelf 连上导入了 book 的 Shiki；登录前就把 groups 里每组来源（book 里的下标，第一个为首选）各建成一部作品，
-// 书库头一次载入就是作品卡。requests 记下发到服务端的每个请求。
+// workShelf connects to Shiki with book imported. Before sign-in, group sources by their book indices in groups, with the first source in each group preferred.
+// The first Library load already returns work cards. requests records each server request.
 type workShelf struct {
 	*harness
 	ids      []int
@@ -25,7 +25,7 @@ type workShelf struct {
 	requests []string
 }
 
-// withHistory 给 book 里第 k 部记一条阅读历史：读到第 at 话（下标，同 unifiedBook 的章节地址），时间 ms。
+// withHistory records reading book entry k through chapter at (the same index as the chapter address in unifiedBook), at time ms.
 func withHistory(b shikitest.Backup, k, at int, ms int64) shikitest.Backup {
 	b.Manga[k].History = append(b.Manga[k].History, shikitest.History{URL: fmt.Sprintf("/u%d/%d", k, at), LastRead: ms})
 	return b
@@ -80,7 +80,7 @@ func newWorkShelf(t *testing.T, book shikitest.Backup, groups ...[]int) *workShe
 	return w
 }
 
-// shelfStatus 是书库里名为 name 的那一行状态（如「3 话未读」）读屏读到的说明，即悬停提示；没有这一行时 ok 为假。
+// shelfStatus returns the accessible status description (also the tooltip) for the Library row named name, such as 3 chapters unread. If the row is absent, ok is false.
 func (w *workShelf) shelfStatus(name string) (desc string, ok bool) {
 	for _, n := range w.tt.AccessAll() {
 		if n.Name == name && n.Description != "" {
@@ -91,7 +91,7 @@ func (w *workShelf) shelfStatus(name string) (desc string, ok bool) {
 	return "", ok
 }
 
-// sourceMarks 是书库里来源数标记的个数。
+// sourceMarks counts the source-count badges in Library.
 func (w *workShelf) sourceMarks() (n int) {
 	for _, a := range w.tt.AccessAll() {
 		for k := 2; k < 10; k++ {
@@ -103,8 +103,8 @@ func (w *workShelf) sourceMarks() (n int) {
 	return n
 }
 
-// 潮汐之间有三个来源：竹林书屋 1–10 话读到第 9 话，青空漫画 1–12 话读到第 8 话（更晚读的），纸上书店是单行本 3 卷。
-// 群星之歌是单来源作品。
+// 「潮汐之间」 has three sources: 「竹林书屋」 has chapters 1–10, read through 9; 「青空漫画」 has 1–12, read through 8 more recently; 「纸上书店」 has three volumes.
+// 「群星之歌」 is a single-source work.
 func tidesBook() shikitest.Backup {
 	b := unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: numbered("第%d话", 1, 10), read: numbered("第%d话", 1, 9)},
@@ -117,9 +117,9 @@ func tidesBook() shikitest.Backup {
 	return withHistory(b, 3, 0, 1_779_000_000_000)
 }
 
-// 多来源作品卡在封面右下标出来源数，单来源卡不变。卡上的未读数先按最近读过的来源（青空漫画，12 话读了 8 话），
-// 悬停写明来自哪里；打开详情算过统一视图后改用合并的数（1–9 话在某个来源读过，余 10–12 话；单行本是另一种分法，不算），
-// 悬停写明合并了几个来源。单来源卡没有说明。
+// Multi-source cards show a source count at the bottom right. Single-source cards are unchanged. The unread count first uses the most recently read source (「青空漫画」, 8 of 12 read).
+// The tooltip names that source. Once details computes the unified view, the card uses the merged count: 1–9 are read on some source, 10–12 remain, and volumes use incompatible numbering and are excluded.
+// The tooltip then shows how many sources were merged. A single-source card has no tooltip explanation.
 func TestLibraryWorkCardMarkAndUnread(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	if n := w.sourceMarks(); n != 1 {
@@ -155,7 +155,7 @@ func TestLibraryWorkCardMarkAndUnread(t *testing.T) {
 	}
 }
 
-// 书库载入的请求数与作品有几个成员无关：卡上的数只用书库已有的数据算，不为成员另取详情。两种情形书库里都只有这一张卡。
+// Library request count is independent of member count. Derive card counts from existing library data, without fetching member details. Both cases have only one card.
 func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 	load := func(t *testing.T, members int) []string {
 		var srcs []unifiedSource
@@ -170,8 +170,8 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 		if _, ok := w.tt.AccessNamed(zh.LibraryWorkSources(members)); !ok {
 			t.Fatalf("Work card is missing %s", zh.LibraryWorkSources(members))
 		}
-		// 进主界面时还派出侧栏角标要的更新列表（Updates 连带取图源）等后台任务：
-		// 不等 later 派出的都回来，它们可能落进下面量的窗口，把与成员数无关的请求算进去
+		// Entering the main UI also starts background requests for sidebar badges, including updates and their sources.
+		// Wait for the tasks queued by later before measuring so unrelated requests cannot inflate the count.
 		idle := func() bool {
 			if w.a.busy || w.a.marks.asking || w.a.inflight.Load() > 0 {
 				return false
@@ -208,7 +208,7 @@ func TestLibraryWorkCardRequestsIndependentOfMembers(t *testing.T) {
 	}
 }
 
-// 合并数只按这次从服务端取到的章节记：有成员还是快照（fresh 为假）或正在重取时不记，作品卡仍用单个来源的数。
+// Compute merged counts only from the current server chapter results. With a snapshot member (fresh is false) or a refresh in flight, keep using a single source's count.
 func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
@@ -228,7 +228,7 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	}
 	act(func() {
 		delete(w.a.tallies, id)
-		d.member(d.work.work.MangaIDs[1]).fresh = false // 这个成员此刻显示的是快照
+		d.member(d.work.work.MangaIDs[1]).fresh = false // This member currently displays a snapshot.
 		touch()
 	})()
 	act(func() { w.a.chapterView(d) })()
@@ -237,8 +237,8 @@ func TestLibraryWorkTallyNeedsFreshMembers(t *testing.T) {
 	}
 }
 
-// 服务端说某个成员变了（可能是没收藏的成员在别处读过，书库摘要里看不出）：回到书库后含它的合并数作废，
-// 作品卡退回单个来源的数。
+// When the server reports a member changed, invalidate the merged count on returning to Library. A non-favorited member may have been read elsewhere, with no library summary change.
+// The work card falls back to a single source's count.
 func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
@@ -264,8 +264,8 @@ func TestLibraryWorkTallyDroppedOnMemberChange(t *testing.T) {
 	}
 }
 
-// 详情开着时服务端说某个成员变了：那个成员重新取到之前（排队、途中、失败都一样）不按它记合并数，
-// 取到后照常再记。
+// When the server reports a member changed with details open, do not record a merged count while that member's refresh is queued, in flight, or failed.
+// Record the merged count again once fresh data arrives.
 func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.click("潮汐之间")
@@ -299,7 +299,7 @@ func TestLibraryWorkTallyWaitsForChangedMember(t *testing.T) {
 	})
 }
 
-// 多来源作品卡和它打开的详情是同一条目的不同对象：封面照样飞进详情、飞回格子。
+// Even though a multi-source card and its details are separate objects for one entry, the cover still flies into details and back to its tile.
 func TestLibraryWorkCardCoverFlies(t *testing.T) {
 	w := newWorkShelf(t, tidesBook(), []int{0, 1, 2})
 	w.motionOn()

@@ -20,7 +20,7 @@ func TestPilotLabShell(t *testing.T) {
 	})
 	lab := newLabState(func(fn func()) { act(fn)() })
 	t.Cleanup(func() { lab.host.stop() })
-	// 舞台先不放展示页，日志与重建只来自外壳
+	// Leave the stage empty so only the shell produces logs and rebuilds.
 	lab.page = ""
 	var c *ui.Context
 	tt := ui.NewTester(func() { c = ui.Current(); lab.view() }, 1100, 720)

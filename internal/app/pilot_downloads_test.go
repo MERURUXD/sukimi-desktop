@@ -71,7 +71,7 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 		return a.screen == screenMain && a.libraryLoaded
 	})
 
-	// 1. 下载队列
+	// 1. Download queue.
 	if err := tt.Click(m.NavDownloads()); err != nil {
 		t.Fatalf("Clicking Downloads: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 		}
 	}
 
-	// 2. 历史
+	// 2. History.
 	if err := tt.Click(m.NavHistory()); err != nil {
 		t.Fatalf("Clicking History: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestPilotDownloadsHistoryOffline(t *testing.T) {
 		})
 	}
 
-	// 3. 离线书架（空架打开路径）
+	// 3. Offline shelf (open it while empty).
 	st, err := offline.Open(a.offlineRoot, backend.AccountOf(backend.SuwayomiAt(srv.URL), apitest.UserID), srv.URL)
 	if err != nil {
 		t.Fatalf("Opening the local copy: %v", err)

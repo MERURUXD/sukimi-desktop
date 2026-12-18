@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 同一个胶囊覆盖筛选、三态与排序：选中类状态都报给读屏为「已选」，排除不算选中；读屏文字可另给。
+// One chip covers filters, tri-state controls, and sorts. Report selected states as selected to screen readers, but not exclusion, and allow a separate accessible label.
 func TestFilterChipStatesAndSpokenLabel(t *testing.T) {
 	states := []chipState{chipOff, chipOn, chipExcluded, chipAscending, chipDescending}
 	names := []string{"甲", "乙", "丙", "丁", "戊"}
@@ -32,7 +32,7 @@ func TestFilterChipStatesAndSpokenLabel(t *testing.T) {
 	}
 }
 
-// 选中是墨色实底：浅色主题下选中胶囊的底比未选的深得多，排除态不是实底。
+// Selection has a solid ink fill. In light mode, it is much darker than an unselected chip; exclusion does not use a solid fill.
 func TestFilterChipSelectedIsSolidInk(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	tt := ui.NewTesterWith(func() {
@@ -52,7 +52,7 @@ func TestFilterChipSelectedIsSolidInk(t *testing.T) {
 		if !ok {
 			t.Fatalf("Could not find %s", label)
 		}
-		// 取胶囊左内边距里的一点：只有底色，没有字形和图标。
+		// Sample inside the chip's left padding, away from text and icons.
 		c := img.RGBAAt(int((r.X+4)*sx), int((r.Y+r.H/2)*sx))
 		return 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
 	}

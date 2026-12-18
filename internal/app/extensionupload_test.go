@@ -15,8 +15,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// 连着 Shiki 在「浏览 › 扩展」里从文件装插件：取消不发出；过大的文件不读、不发；
-// 选好文件后原样上传，装完重读列表并说装上了哪个。
+// Install a plugin file from Browse > Extensions on Shiki. Canceling sends nothing. An oversized file is neither read nor sent.
+// Upload the selected file unchanged, then refresh the list and identify the installed plugin.
 func TestShikiInstallsExtensionFromFile(t *testing.T) {
 	s := shikitest.Start(t)
 	var mu sync.Mutex
@@ -30,7 +30,7 @@ func TestShikiInstallsExtensionFromFile(t *testing.T) {
 		}
 		route := r.Method + " " + r.URL.Path
 		if route != "POST /api/v1/plugins/upload" && route != "GET /api/v1/plugins" {
-			s.Shiki.Handler().ServeHTTP(w, r) // 事件流一直不返回，不能拿着锁
+			s.Shiki.Handler().ServeHTTP(w, r) // The event stream stays open, so do not hold the lock.
 			return
 		}
 		mu.Lock()

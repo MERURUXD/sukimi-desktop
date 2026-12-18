@@ -14,13 +14,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// memWorks 在假服务端前面补上作品分组：分组只记在内存里，书库照原样投影成未归组的条目。
+// memWorks adds grouping in front of the fake server. Groups live only in memory, and the library projection still exposes ungrouped entries.
 type memWorks struct {
 	backend.Conn
 	mu     sync.Mutex
 	works  map[int64]backend.Work
 	nextID int64
-	// gate 不为空时新建作品先等它关上；createErr 让新建失败
+	// If gate is non-nil, wait for it to close before creating a work. createErr makes creation fail.
 	gate      chan struct{}
 	createErr error
 }
@@ -113,7 +113,7 @@ func (s *memWorks) only() (backend.Work, int) {
 	return backend.Work{}, 0
 }
 
-// maybeShot 只在导出截图时保存，不跳过后面的检查。
+// maybeShot saves only when screenshots are enabled and does not skip later checks.
 func maybeShot(t *testing.T, h *harness, name string) {
 	t.Helper()
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") != "" {
@@ -150,7 +150,7 @@ func TestWorkLinkResultsRanksSameTitleFirst(t *testing.T) {
 	}
 }
 
-// 图源搜不到的书库条目（本地漫画、书名不同的）也能关联：同名的排最前，含搜索词的列在「书库里」，图源结果里不再重复。
+// Library entries absent from source search, such as local comics or differently titled works, can still be linked. Exact names sort first; other matching library works appear under In Library and are deduplicated from source results.
 func TestWorkLinkEmptyInAllLanguagesDoesNotOfferSameSearch(t *testing.T) {
 	const q = "没有结果的测试书名"
 	s := &workLinkSearch{
@@ -196,7 +196,7 @@ func TestWorkLinkResultsListsLibrary(t *testing.T) {
 	}
 }
 
-// 关联进行中关掉了同名面板、之后关联失败：面板重新打开给出重试，放弃后能接着加别的。
+// If linking fails after the matching-title panel was closed, reopen it with Retry. After dismissing, the user can add something else.
 func TestSameTitleSheetReopensWhenLinkFailsAfterDismiss(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	fresh := apitest.FakeManga(602)
@@ -217,7 +217,7 @@ func TestSameTitleSheetReopensWhenLinkFailsAfterDismiss(t *testing.T) {
 	if op == nil || op.phase != libraryAddSaving {
 		t.Fatal("clicking Link should start a write")
 	}
-	act(func() { op.sheet = false })() // 写入时按 Esc 关掉面板
+	act(func() { op.sheet = false })() // Press Esc to close the panel while the write is in flight.
 	h.tt.Frame()
 	if h.a.libraryAdd != op {
 		t.Fatal("dismissing the sheet during the write should not cancel the addition")
@@ -293,9 +293,9 @@ func TestUnlinkWorkMemberRestoresGroup(t *testing.T) {
 	}
 }
 
-// 全局搜索按繁简两种写法搜同语言图源，关联不在书库的条目时先加入书库，撤销时一并移出。
+// Search same-language sources with both Simplified and Traditional queries. Add an out-of-library entry to Library before linking it and remove it on undo.
 func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
-	const current, found = 602, 701 // 701 是竹林书屋（图源 2）搜索结果里的一部
+	const current, found = 602, 701 // 701 is a result from 「竹林书屋」 (source 2).
 	h := newHarness(t, "NONE", nil, "")
 	here := apitest.FakeManga(current)
 	here.Title, here.Source = "今朝摇曳依旧", 1
@@ -347,7 +347,7 @@ func TestWorkLinkSearchAddsToLibraryAndUndoes(t *testing.T) {
 	})
 }
 
-// 加入书库时遇到繁简同名，主操作把新的这部关联到书库里那一部。
+// If adding a work finds a matching title in Simplified or Traditional Chinese, the primary action links the new entry to the existing library work.
 func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
@@ -361,7 +361,7 @@ func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 	m := h.a.mangaRef(602, fresh.Title, "")
 	h.a.openDetailFrom(m, sectionLib)
 	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
-	// 书库里那一部是别处刚加的，本地书库列表还没有：同名面板按重新取的书库给出，关联也照样能做
+	// If a work was just added elsewhere and the local library has not refreshed, use the refetched library for the matching-title panel and still allow linking.
 	act(func() { h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 1 }) })()
 	h.click(zh.LibraryAddToLibrary())
 	h.until("duplicate title panel", func() bool {
@@ -381,7 +381,7 @@ func TestSameTitleSheetLinksVariantTitle(t *testing.T) {
 	}
 }
 
-// 别处刚收藏、本地书库还没刷新的搜索结果：按服务端的收藏状态，不再加入书库，撤销也不移出。
+// If a result was just favorited elsewhere and local Library has not refreshed, respect the server: do not add it again or remove it on undo.
 func TestWorkLinkKeepsEntryCollectedElsewhere(t *testing.T) {
 	const current, found = 602, 701
 	h := newHarness(t, "NONE", nil, "")

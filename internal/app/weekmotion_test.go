@@ -55,12 +55,12 @@ func TestWeekReduceMotionIsInstant(t *testing.T) {
 	day1 := home.Days(testerNow(h.tt))[1]
 	btn1 := zh.HomeWeekDayButton(testDayName(day1, 1), testDayDate(day1), zh.HomeWeekDayTotal(1))
 	h.click(btn1)
-	h.tt.Frame() // 1.0 里读尺寸的绑定在出帧后才更新，要再排一帧；真有动画时钟不走、仍会挂着
+	h.tt.Frame() // At 1.0, the size binding updates after the frame is drawn, so lay out one more frame. A real animation would stay pending without clock advancement.
 	if h.a.homePage.week.day != 1 || !h.tt.HasText("虚构作品 3") || h.tt.FrameRequested() {
 		t.Fatalf("Day change did not settle in one frame with Reduce Motion: day=%d pending=%v", h.a.homePage.week.day, h.tt.FrameRequested())
 	}
 
-	// 悬停再移出也应一帧收起，不留挂起帧
+	// Hovering and leaving must also collapse in one frame, leaving no pending frame.
 	r, ok := h.tt.Find(btn1)
 	if !ok {
 		t.Fatalf("Could not find yesterday's bar column: %q", btn1)

@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-// 测试在本包目录里跑，仓库根的文件经 repoPath 取。
+// Tests run from the package directory. Use repoPath for files under the repository root.
 const repoRoot = "../.."
 
 func repoPath(elem ...string) string {
 	return filepath.Join(append([]string{repoRoot}, elem...)...)
 }
 
-// 截图目录与演示素材这类环境变量，相对路径按仓库根算；演示素材默认在仓库根。
+// Resolve relative screenshot and demo asset environment paths from the repository root. The demo asset directory defaults to that root.
 func TestMain(m *testing.M) {
 	root, err := filepath.Abs(repoRoot)
 	if err != nil {

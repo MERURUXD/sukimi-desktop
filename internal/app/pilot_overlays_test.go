@@ -64,7 +64,7 @@ func TestPilotOverlays(t *testing.T) {
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 
-	// 1. 右键菜单：鼠标打开时不预先高亮，方向键两下到第二项并回车执行
+	// 1. Opening a context menu with the mouse does not preselect an item. Press an arrow key twice, then Enter to run the second item.
 	if err := tt.RightClick("目标行"); err != nil {
 		t.Fatalf("Right-clicking the target row: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestPilotOverlays(t *testing.T) {
 			tt.Advance(16 * time.Millisecond)
 		}
 	}
-	// 2. 变形选择菜单：点击展开、点选项并收起
+	// 2. Click to expand the morphing menu, then select an item and close it.
 	if err := tt.Click("排序方式"); err != nil {
 		t.Fatalf("Clicking Sort by: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestPilotOverlays(t *testing.T) {
 		t.Fatalf("Selected sort option: %q", pickedChoice)
 	}
 
-	// 3. 长菜单带搜索框：输入过滤后回车选中
+	// 3. Filter a long searchable menu and select with Enter.
 	if err := tt.Click("长列表"); err != nil {
 		t.Fatalf("Clicking the long list: %v (sort open=%v closed=%v)", err, a.menus["sort"].open, a.menus["sort"].motion.closed())
 	}
@@ -114,13 +114,13 @@ func TestPilotOverlays(t *testing.T) {
 		t.Fatalf("Selection from searching the long menu: %q", pickedChoice)
 	}
 
-	// 4. Toast：普通提示与失败提示（带关闭钮）
+	// 4. Toast: normal and failure feedback with a dismiss button.
 	a.say("保存成功")
 	a.fail("网络断开")
 	touch()
 	tt.Frame()
 	tt.Advance(180 * time.Millisecond)
-	// 图标单独出现时，尚未展开的关闭按钮不能截获点击。
+	// While only the icon is visible, the not-yet-expanded dismiss button must not capture clicks.
 	if err := tt.Click(m.LibraryCloseNotice()); err == nil {
 		t.Fatal("Close button could already be clicked while only the icon was visible")
 	}
@@ -136,7 +136,7 @@ func TestPilotOverlays(t *testing.T) {
 		t.Fatal("Failure notice remained after dismissal")
 	}
 
-	// 5. 关闭确认对话框：切到退出并确认
+	// 5. Select Quit in the close confirmation dialog and confirm.
 	a.closeAsk = &closeAsk{pick: "tray", open: true}
 	touch()
 	tt.Advance(300 * time.Millisecond)

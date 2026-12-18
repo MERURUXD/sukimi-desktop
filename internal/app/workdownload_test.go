@@ -8,7 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// workSources 按名字建几个来源：第 k 个来源的章节 ID 是 (k+1)*100 + 序号。
+// workSources builds sources by name. Chapter IDs for source k are (k+1)*100 plus their sequence numbers.
 func workSources(names ...[]string) ([]workch.Source, map[workch.Ref]backend.Chapter) {
 	var srcs []workch.Source
 	chs := map[workch.Ref]backend.Chapter{}
@@ -34,7 +34,7 @@ func TestUnreadVersionsOnePerChapter(t *testing.T) {
 		t.Fatalf("unexpected download choices when reading source 2: %v", got)
 	}
 
-	// 任一版本读过或已下载的话不下，源上没有了的版本换别的来源
+	// Skip a chapter if any version is read or downloaded. Use another source if a version is no longer available.
 	mark := func(r workch.Ref, f func(*backend.Chapter)) {
 		c := chs[r]
 		f(&c)
@@ -70,7 +70,7 @@ func TestUnreadVersionsSkipsOtherSequences(t *testing.T) {
 	}
 }
 
-// 下载跟的来源按全作品的阅读记录定：最近读的是没收藏的成员也算，都没读过为首选。
+// Choose the download source using reading history across the whole work, including non-favorited members. If no version has been read, use the preferred source.
 func TestRecentMemberUsesAllMembers(t *testing.T) {
 	srcs, chs := workSources(numbered("第%d话", 1, 3), numbered("第%d话", 1, 3))
 	if got := recentMember(chs, 1); got != 1 {
@@ -92,7 +92,7 @@ func TestRecentMemberUsesAllMembers(t *testing.T) {
 	}
 }
 
-// 旧服务端多选时书库按来源分行，选中的那个来源不扩成整部作品；从作品卡操作时才动全部成员。
+// On older servers, Library multi-select lists sources separately and acts only on the selected source. An action on a work card applies to all members.
 func TestWholeWorkRespectsSourceRows(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	act(func() {

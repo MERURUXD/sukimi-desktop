@@ -29,7 +29,7 @@ func TestPilotAppShell(t *testing.T) {
 	})
 	a.offlineRoot = t.TempDir()
 	a.reduceMotion = true
-	a.landing = sectionLib // 首页模块尚未迁移，先落书库验骨架流程
+	a.landing = sectionLib // Home modules have not been migrated; start in Library to verify the shell flow.
 	var gotTheme mygo.ThemeSource
 	a.setAppearance = func(src mygo.ThemeSource) { gotTheme = src }
 	t.Cleanup(func() { a.stop() })
@@ -63,7 +63,7 @@ func TestPilotAppShell(t *testing.T) {
 		t.Fatalf("Connection screen did not appear: %q", tt.Texts())
 	}
 
-	// 1. 连接页输入地址并提交 -> 进入登录页（开屏不自动聚焦，先点输入框）
+	// 1. Enter and submit the address to reach sign-in. Click the field first; it is not focused at startup.
 	if err := tt.Click(m.AuthServerAddress()); err != nil {
 		t.Fatalf("Clicking the server address field: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestPilotAppShell(t *testing.T) {
 	}
 	until("sign-in screen opened", func() bool { return a.screen == screenLogin && tt.HasText(m.AuthLogin()) })
 
-	// 2. 登录页输入账号密码并提交 -> 进入主界面
+	// 2. Enter and submit credentials to reach the main UI.
 	if err := tt.Click(m.AuthUsername()); err != nil {
 		t.Fatalf("Clicking the username field: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestPilotAppShell(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	until("main window and live updates connected", func() bool { return a.screen == screenMain && a.libraryLoaded && tt.HasText(m.NavLibrary()) })
 
-	// 3. 侧栏切换分区
+	// 3. Switch sections from the sidebar.
 	if err := tt.Click(m.NavLibrary()); err != nil {
 		t.Fatalf("Clicking Library: %v", err)
 	}
@@ -103,14 +103,14 @@ func TestPilotAppShell(t *testing.T) {
 	if a.section != sectionSettings {
 		t.Fatalf("Section after clicking Settings: %q", a.section)
 	}
-	// Escape 从设置页退回书库
+	// Esc returns from Settings to Library.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.section != sectionLib {
 		t.Fatalf("Section after leaving Settings with Escape: %q", a.section)
 	}
 
-	// 4. 主题切换按钮 + 深浅色切换
+	// 4. Use the theme toggle to switch between light and dark.
 	if err := tt.Click(m.ThemeSwitchDark()); err != nil {
 		t.Fatalf("Clicking the dark theme toggle: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestPilotAppShell(t *testing.T) {
 	tt.SetDark(true)
 	tt.Frame()
 
-	// 5. Shift+H 切换 NSFW 临时显示并弹提示条
+	// 5. Shift+H toggles temporary NSFW reveal and shows a banner.
 	tt.Key(ui.Shift, ui.KeyH)
 	tt.Advance(250 * time.Millisecond)
 	if !a.nsfwRevealed || !tt.HasText(m.LibraryNSFWRevealed()) {

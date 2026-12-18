@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 保留模式下视图只建一次：状态改了而画面不跟着变，断言状态字段发现不了，这里都看画出来的东西。
+// Retained views are built once. State assertions miss UI that does not update, so inspect the rendered output here.
 
 var (
 	retainedOrig     = color.RGBA{200, 40, 40, 255}
@@ -31,7 +31,7 @@ func solidPNG(t *testing.T, w, h int, c color.RGBA) []byte {
 	return buf.Bytes()
 }
 
-// finishUpscale 照超分完成时的写法交回结果。
+// finishUpscale delivers results the same way the upscaler does on completion.
 func finishUpscale(h *harness, page, w, ht int) {
 	act(func() {
 		r := h.a.reader
@@ -41,7 +41,7 @@ func finishUpscale(h *harness, page, w, ht int) {
 	h.tt.Frame()
 }
 
-// checkEnhanceFollows 依次看超分到达、按住 O、松开、关掉增强四步里屏上的颜色。
+// checkEnhanceFollows checks the on-screen colors when upscaling arrives, O is held, O is released, and enhancement is disabled.
 func checkEnhanceFollows(t *testing.T, h *harness, label string, orig color.RGBA) {
 	t.Helper()
 	want := func(step string, c color.RGBA) {
@@ -112,7 +112,7 @@ func TestContextMenuStaysInWindowAfterResize(t *testing.T) {
 	if !ok {
 		t.Fatalf("Menu item %q not found", label)
 	}
-	// 缩到菜单原来的位置放不下
+	// Shrink until the menu no longer fits in its original position.
 	w, ht := before.X+before.W/2, before.Y+before.H*3
 	h.tt.Resize(w, ht)
 	h.settle()
@@ -140,19 +140,19 @@ func TestOfflineSettingsFollowSavedValues(t *testing.T) {
 		h.tt.Key(0, ui.KeyEnter)
 		h.until("save "+value, saved)
 		h.tt.Frame()
-		// 整串比较：「保存位置」里也有「保存」
+		// Compare the full string: Save Location also contains Save.
 		if texts := h.tt.Texts(); slices.Contains(texts, zh.SettingsActionSave()) || slices.Contains(texts, zh.SettingsActionUndo()) {
 			t.Errorf("%s was saved, but Save and Undo were still visible; UI text: %q", label, h.tt.Texts())
 		}
 	}
 	save(zh.SettingsOfflineLimit(), "20", func() bool { return h.a.cfg.OfflineLimitGB == 20 })
-	// 存过一次之后改回原来的值也要能存
+	// After saving once, reverting to the original value must also be savable.
 	save(zh.SettingsOfflineLimit(), "5", func() bool { return h.a.cfg.OfflineLimitGB == 5 })
 	act(func() { h.a.cfg.OfflineExpireDays = 7 })()
 	h.tt.Frame()
 	save(zh.SettingsOfflineDeleteAfterDays(), "30", func() bool { return h.a.cfg.OfflineExpireDays == 30 })
 
-	// 填错提交后报错，改了输入报错就收起
+	// Submitting invalid input shows an error; editing the input dismisses it.
 	scrollInto(h, zh.SettingsOfflineLimit())
 	h.typeInto(zh.SettingsOfflineLimit(), "")
 	h.tt.Key(ui.Cmd, ui.KeyA)
@@ -197,7 +197,7 @@ func TestDetailFooterFollowsSelection(t *testing.T) {
 	}
 }
 
-// 详情页多选时右键章节没有菜单项：不能留下一个看不见又关不掉的菜单，提示条会一直让着它。
+// Right-clicking a chapter in multi-select yields no menu items. Do not leave an invisible menu that cannot be dismissed and keeps the notice offset.
 func TestEmptyContextMenuIsNotOpened(t *testing.T) {
 	h := detailHarness(t, 3)
 	act(func() { h.a.detail.picking = true })()

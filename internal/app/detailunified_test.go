@@ -18,7 +18,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// unifiedSource 是虚构作品的一个来源：图源名、条目名与从旧到新的各话名，read 里的话名标成已读。
+// unifiedSource models a fictional work's source name, entry title, and chapter names from oldest to newest. Names in read are marked read.
 type unifiedSource struct {
 	source, title string
 	chapters      []string
@@ -55,26 +55,26 @@ func unifiedBook(srcs ...unifiedSource) shikitest.Backup {
 	return b
 }
 
-// unifiedHarness 连上导入了 book 的 Shiki，把各来源建成一部作品（第一个为首选），打开首选来源的详情。
-// blocked 里的成员取详情时服务端回错，模拟某个来源的章节没载入。
+// unifiedHarness connects to Shiki with book imported, groups the entries with the first as preferred, and opens that entry's details.
+// The server returns errors for members in blocked, simulating a source whose chapters did not load.
 type unifiedHarness struct {
 	*harness
 	s       *shikitest.Server
 	ids     []int
 	mu      sync.Mutex
 	blocked map[int]bool
-	slow    map[int]time.Duration // 取这几部的章节时先等一会：让它比别的成员晚到
-	// slowPlugins 是列插件前先等的，slowLists 是这样等了几次。只有核对图源装没装（backend.Conn.Sources）列插件，
-	// 取作品摘要配图源名不列：核对读得了时，读者有空在这之间动别的
+	slow    map[int]time.Duration // Delay these members' chapter responses so they arrive after other members.
+	// slowPlugins delays plugin listing; slowLists counts those delays. Only the check for installed sources (backend.Conn.Sources) lists plugins.
+	// Fetching summaries with source names does not list plugins. The availability check leaves time for other reader actions.
 	slowPlugins time.Duration
 	slowLists   atomic.Int32
-	// holdWorks 非空时查作品归属（GET /api/v1/works?mangaId=）等它关上再回；failWorks 为真时回错
+	// When holdWorks is non-nil, GET /api/v1/works?mangaId= waits for it to close. When failWorks is true, the lookup fails.
 	holdWorks chan struct{}
 	failWorks bool
-	// holdMembers 非空时取成员的章节等它关上再回，fetches 照样在到达时就记上
+	// When holdMembers is non-nil, member chapter fetches wait for it to close, but fetches are recorded on arrival.
 	holdMembers chan struct{}
-	pages       atomic.Bool  // 替真 Shiki 给虚构的页（servePages），阅读器才打得开
-	fetches     atomic.Int64 // 取过几次成员的章节（GET /api/v1/manga/<id>）
+	pages       atomic.Bool  // Serve fictional pages (servePages) in place of real Shiki so the reader can open.
+	fetches     atomic.Int64 // Number of member chapter fetches (GET /api/v1/manga/<id>).
 }
 
 func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *unifiedHarness {
@@ -183,7 +183,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 		missing, failed := d.membersMissing()
 		done := len(failed)
 		if d.loading {
-			done++ // 当前这部没取到的不在 failed 里
+			done++ // The current work is not in failed when its fetch fails.
 		}
 		return d.work.multi() && len(missing) == done
 	})
@@ -191,7 +191,7 @@ func newUnifiedHarness(t *testing.T, book shikitest.Backup, blocked ...int) *uni
 	return u
 }
 
-// scrollTo 把列表滚到 key 那一行，让它建出来、点得到。
+// scrollTo scrolls to the row keyed by key so it is built and clickable.
 func (u *unifiedHarness) scrollTo(key lineKey) {
 	u.t.Helper()
 	k, ok := u.view().index[key]
@@ -217,7 +217,7 @@ func (u *unifiedHarness) unblock() {
 
 func (u *unifiedHarness) view() *chapterView { return u.a.chapterView(u.a.detail) }
 
-// line 是统一视图主序列里号为 num 的章节行。
+// line returns the row numbered num in the main unified chapter sequence.
 func (u *unifiedHarness) line(num string) *chapterLine {
 	u.t.Helper()
 	m := zh
@@ -245,8 +245,8 @@ func (u *unifiedHarness) read(manga int, name string) bool {
 	return false
 }
 
-// 两个来源，A 有 1–10 话、B 有 1–30 话：统一成 30 行而不是 40 行；只有 B 有的标「仅 B」；
-// 展开看各版本、收起；来源菜单可以只看 B 的原始列表。
+// A has chapters 1–10 and B has 1–30. Show 30 unified rows, not 40, and label B-only chapters as such.
+// Expand and collapse the versions; the source menu can show B's original list alone.
 func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话 潮声", 1, 10), read: []string{"第3话 潮声"}},
@@ -319,7 +319,7 @@ func TestDetailUnifiedCountsVersionsAndSources(t *testing.T) {
 	u.until("return to All sources", func() bool { return u.view().mode == listUnified })
 }
 
-// d3 是第 k 个来源的第 3 话。
+// d3 is chapter 3 from source k.
 func d3(u *unifiedHarness, k int) *chapter {
 	u.t.Helper()
 	d := u.a.detail.member(u.ids[k])
@@ -329,7 +329,7 @@ func d3(u *unifiedHarness, k int) *chapter {
 	return &d.chapters[2]
 }
 
-// 多选在统一视图里只动代表版本：标为已读不碰另一个来源的同一话；标为未读要连带别的读过的版本时先说明、再点才改。
+// Multi-select acts on the representative version. Marking read leaves the other version alone; marking unread across other read versions requires a warning and a second click.
 func TestDetailUnifiedPickScope(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 6), read: []string{"第5话"}},
@@ -378,7 +378,7 @@ func TestDetailUnifiedPickScope(t *testing.T) {
 	}
 }
 
-// 整话对上拆开的上 / 下进冲突区，摊开列出、上面带一句说明；按卷的来源结构对不上，另起一段。
+// Put whole chapters matched to split parts in a conflict section with a short explanation and expanded rows. Start a separate section for incompatible volume-based structures.
 func TestDetailUnifiedConflictAndSection(t *testing.T) {
 	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
 	parts = append(parts, numbered("第%d话", 28, 30)...)
@@ -418,7 +418,7 @@ func TestDetailUnifiedConflictAndSection(t *testing.T) {
 	u.until("section with a different chapter structure", func() bool { return u.tt.HasText(note) && u.tt.HasExactText("纸上书店") })
 }
 
-// 一个来源的章节没取到：列出载入了的，标出部分载入，不给「仅 X」（没载入的来源可能也有），重试后补齐。
+// If a member's chapters fail to load, show available chapters and the partial-load state. Do not claim source exclusivity while another source is missing. Retry fills the gap.
 func TestDetailUnifiedPartialLoadAndRetry(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},
@@ -454,7 +454,7 @@ func TestDetailUnifiedPartialLoadAndRetry(t *testing.T) {
 	}
 }
 
-// 单来源的作品照旧：没有来源菜单和版本按钮，标题旁是「共 N 话 · 未读 M」，号栏写话号。
+// Single-source works remain unchanged: no source menu or version button, the title shows total and unread counts, and the number column shows chapter numbers.
 func TestDetailSingleSourceListUnchanged(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: append(numbered("第%d话 潮声", 1, 3), "番外 夏日祭")},
@@ -476,8 +476,8 @@ func TestDetailSingleSourceListUnchanged(t *testing.T) {
 	}
 }
 
-// 别处改了某个已载入成员（这里直接在服务端把 B 的第 12 话标为已读）：收到变更通知后重取那个成员，
-// 统一列表跟着变，不必手动刷新。
+// A remote change to a loaded member (here, marking B's chapter 12 read on the server) triggers a refetch of that member.
+// The unified list updates without a manual refresh.
 func TestDetailUnifiedMemberChangeRefreshes(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},
@@ -496,7 +496,7 @@ func TestDetailUnifiedMemberChangeRefreshes(t *testing.T) {
 	u.until("chapter 12 marked as read", func() bool { return u.a.lineState(u.view(), u.line("12")).read })
 }
 
-// 打开的这部自己没取到（没有快照）：简介处报错，统一列表照样列出其他已载入的来源。
+// If the open work fails to load and has no snapshot, show an error in its summary but keep other loaded sources in the unified list.
 func TestDetailUnifiedOpenedMemberFails(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},

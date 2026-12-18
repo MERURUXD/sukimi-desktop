@@ -57,7 +57,7 @@ func TestPilotControls(t *testing.T) {
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 
-	// kitTextInput：输入、提交、清除
+	// kitTextInput: type, submit, and clear.
 	if err := tt.Click("搜索框"); err != nil {
 		t.Fatalf("Clicking the search box failed: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestPilotControls(t *testing.T) {
 		t.Fatalf("After clearing with Esc: query=%q cleared=%d", query, cleared)
 	}
 
-	// kitRadioRow：切换单选
+	// kitRadioRow: change the selected radio option.
 	if err := tt.Click("选项乙"); err != nil {
 		t.Fatalf("Clicking the radio option failed: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestPilotControls(t *testing.T) {
 		t.Fatalf("After selecting the radio option: pick=%q", pick)
 	}
 
-	// checkRow：勾选切换
+	// checkRow: toggle the checkbox.
 	if err := tt.Click("勾选行"); err != nil {
 		t.Fatalf("Clicking the checkbox row failed: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestPilotControls(t *testing.T) {
 		t.Fatal("Checkbox row was not selected after clicking")
 	}
 
-	// capsuleTabs：点击切换与宽度估算
+	// capsuleTabs: click to switch and verify width estimation.
 	if w := capsuleTabsWidth(sizeMD, []string{"列表", "网格", "瀑布"}); w <= 0 {
 		t.Fatalf("capsuleTabsWidth=%v", w)
 	}
@@ -107,7 +107,7 @@ func TestPilotControls(t *testing.T) {
 		t.Fatalf("After clicking the segment: tab=%d", tab)
 	}
 
-	// slider：键盘方向键步进
+	// slider: step with the arrow keys.
 	info, ok := tt.AccessByRole(ui.RoleSlider, "缩放滑条")
 	if !ok {
 		t.Fatal("Could not find the slider")
@@ -153,7 +153,7 @@ func TestPilotCoverAndNSFW(t *testing.T) {
 	pilotReports(t, tt)
 }
 
-// choiceTabs 按排版量到的宽度选样式：放不下时换成能折行的胶囊组，加宽后换回分段。
+// choiceTabs uses measured layout width. At narrow widths it wraps capsules, then returns to segments when widened.
 func TestChoiceTabsFollowsMeasuredWidth(t *testing.T) {
 	labels := []string{"Reading", "Completed", "On hold", "Dropped", "Plan to read", "Rereading"}
 	sel := 0

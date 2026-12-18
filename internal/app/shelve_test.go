@@ -132,6 +132,6 @@ func TestShelveFromLibraryPickBar(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.LibraryShelve())
 	h.until("put on hold", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.libraryWriting })
-	// 按钮文案要等书库重载回来的下一帧才换：再等一帧状态，而不是手写一次 Frame
+	// The label changes a frame after the library reload. Wait for the resulting state rather than advancing a single frame manually.
 	h.until("button changed to Unshelve", func() bool { return h.tt.HasText(zh.LibraryUnshelve()) })
 }

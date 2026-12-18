@@ -24,7 +24,7 @@ func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 	}
 }
 
-// 素材目录不进 Git，缺席时跳过。
+// Assets are not checked into Git. Skip if the directory is missing.
 func TestDemoDataInRepoComplete(t *testing.T) {
 	dir := repoPath(demoDataDir)
 	if _, err := os.Stat(dir); err != nil {
@@ -63,11 +63,11 @@ func TestDemoDataServesAssets(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return string(b)
 	}
-	// 书库第 14 部跳过了不在库的 14 号，是 15 号
+	// The 14th library entry is #15 because #14 is not in the library.
 	if got := get("/api/v1/manga/14/thumbnail"); got != "cover-15" {
 		t.Fatalf("Cover for title 14 in the library: %q", got)
 	}
-	// 图源 1 的第 3 部：下标 (1×11 + 2) % 48 = 13，是不在库的 14 号
+	// The third work from source 1 has index (1×11 + 2) % 48 = 13, which is work #14, not in the library.
 	if got := get("/api/v1/manga/603/thumbnail"); got != "cover-14" {
 		t.Fatalf("Cover for a title from a source: %q", got)
 	}
@@ -88,7 +88,7 @@ func TestDemoDataServesAssets(t *testing.T) {
 	}
 }
 
-// 用真素材截书库和详情页，自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DemoVisual
+// Capture library and detail screenshots with real demo assets: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run DemoVisual
 func TestDemoVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")

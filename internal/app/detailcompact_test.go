@@ -33,7 +33,7 @@ func TestHeroColumnsShrinkContinuously(t *testing.T) {
 	}
 }
 
-// 窗口宽度减去侧栏和右边距就是内容区宽度。
+// Content width is window width minus the sidebar and right margin.
 const (
 	narrowestWindow = 860
 	threeColumnsAt  = heroMinW + pageLeft + 32
@@ -61,7 +61,7 @@ func (h *harness) widen(w float32) {
 	h.settle()
 }
 
-// shows 说读屏树里有没有这个名字：Find 和 HasText 连隐藏着的右栏也算。
+// shows checks whether a name is in the accessibility tree. Find and HasText also see the hidden right pane.
 func (h *harness) shows(label string) bool {
 	_, ok := h.tt.AccessNamed(label)
 	return ok
@@ -94,7 +94,7 @@ func TestDetailKeepsRatingAtEveryWidth(t *testing.T) {
 	}
 }
 
-// 最窄窗口下按钮行和章节行的控件都留在窗口里，评分行不压到按钮上。
+// At minimum window width, all button and chapter controls stay inside the window, and ratings do not overlap buttons.
 func TestDetailNarrowestWindowNothingOverflows(t *testing.T) {
 	h := narrowHarness(t)
 	h.widen(narrowestWindow)
@@ -123,7 +123,7 @@ func TestDetailNarrowestWindowNothingOverflows(t *testing.T) {
 	}
 }
 
-// 收进评分行后功能照旧可达；来回切换不重新请求，右栏也不重建。
+// Actions stay available when folded into the ratings row. Switching back and forth does not refetch or rebuild the right pane.
 func TestDetailTrackRowOpensWholePanel(t *testing.T) {
 	h := narrowHarness(t)
 	requests := h.fake.Requests("MangaTracks")
@@ -152,7 +152,7 @@ func TestDetailTrackRowOpensWholePanel(t *testing.T) {
 	}
 }
 
-// 导出版式切换的中间帧：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run TestDetailStackVisual
+// Export intermediate layout-transition frames: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run TestDetailStackVisual
 func TestDetailStackVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -194,7 +194,7 @@ func TestDetailStackVisual(t *testing.T) {
 	saveShot(t, h, "stack-860-en-guess.png")
 }
 
-// writeShot 与 saveShot 相同，但不先让动画走完。
+// writeShot is like saveShot but does not wait for animations to finish.
 func writeShot(t *testing.T, h *harness, name string) {
 	t.Helper()
 	f, err := os.Create(filepath.Join(os.Getenv("SUKIMI_UI_ARTIFACTS"), name))

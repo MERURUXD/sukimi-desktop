@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openSources 打开作品来源浮层。走菜单点开要滚到吸顶栏，这里直接调入口，和「更多 › 作品来源」同一条路。
+// openSources opens the Work Sources overlay directly to avoid scrolling to the sticky menu. It uses the same entry point as More > Work Sources.
 func (u *unifiedHarness) openSources() {
 	u.t.Helper()
 	act(func() { u.a.openWorkSources(u.a.detail) })()
@@ -17,8 +17,8 @@ func (u *unifiedHarness) openSources() {
 	u.settle()
 }
 
-// 来源行写出这个来源读到哪一话、比合并后少几话：A 有 1–10 话、读到第 3 话，B 有 1–30 话、还没读过。
-// 打开浮层不再取任何成员的章节。
+// Source rows report reading position and how many chapters are missing relative to the merged list. A has chapters 1–10 and is read through 3; B has 1–30 and is unread.
+// Opening the overlay does not fetch member chapters again.
 func TestWorkSourcesCoverageAndProgress(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10), read: []string{"第3话"}},
@@ -38,8 +38,8 @@ func TestWorkSourcesCoverageAndProgress(t *testing.T) {
 	}
 }
 
-// 有成员的章节没载入时不说谁少几话（没载入的来源可能也有），那一行自己也不写进度；
-// 补齐之后两边都说得出。
+// If any member's chapters are missing, do not report missing-chapter counts; the unloaded source might have those chapters. Omit its own progress too.
+// Show both kinds of information after the missing data loads.
 func TestWorkSourcesSilentWhileMembersMissing(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10), read: []string{"第4话"}},
@@ -66,7 +66,7 @@ func TestWorkSourcesSilentWhileMembersMissing(t *testing.T) {
 	})
 }
 
-// 冲突区里认不准是不是同一话：那几话两边都不算，所以不说缺几话。
+// Ambiguous matches in the conflict section are excluded from both counts, so do not report a missing-chapter count for them.
 func TestWorkSourcesSilentOnConflict(t *testing.T) {
 	parts := append(numbered("第%d话", 1, 4), "第5话上", "第5话下")
 	parts = append(parts, numbered("第%d话", 6, 6)...)
@@ -85,7 +85,7 @@ func TestWorkSourcesSilentOnConflict(t *testing.T) {
 	}
 }
 
-// 单来源作品的来源行只说读到哪一话：没有合并后的章节可比，不说缺几话。
+// A single-source row shows only reading position. There is no merged list to use for a missing-chapter count.
 func TestWorkSourcesSingleSourceProgressOnly(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 8), read: []string{"第2话"}},
@@ -131,13 +131,13 @@ func TestWorkSourceTitleTooltipOnlyWhenTruncated(t *testing.T) {
 	}
 }
 
-// 浏览结果里属于书库作品、自己没收藏的条目标「已关联」并说出那部作品；已收藏的仍标「在书库」。
+// Browse results linked to a library work but not themselves favorited are labeled Linked and name that work; favorited results still say In Library.
 func TestBrowseCardLinkedToLibraryWork(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐", chapters: numbered("第%d话", 1, 10)},
 		unifiedSource{source: "纸上书店", title: "潮汐 重制", chapters: numbered("第 %d 话", 1, 30)},
 	))
-	// 另一个来源移出书库后仍是这部作品的成员
+	// The other source stays in the work after removal from Library.
 	member := u.ids[1]
 	if err := u.a.conn.RemoveFromLibrary(t.Context(), []int{member}); err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func TestBrowseCardLinkedToLibraryWork(t *testing.T) {
 	}
 }
 
-// 不支持作品分组的服务端（Suwayomi）上浏览卡同以前：只有「在书库」，没有「已关联」。
+// On servers without work grouping (Suwayomi), Browse cards still have only In Library, not Linked.
 func TestBrowseCardMarksUnchangedWithoutWorks(t *testing.T) {
 	h := browseHarness(t)
 	if len(h.a.shelfWorks) != 0 {

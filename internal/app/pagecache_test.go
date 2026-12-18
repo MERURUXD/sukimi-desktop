@@ -16,7 +16,7 @@ import (
 type pageHits struct {
 	mu    sync.Mutex
 	count int
-	bad   bool // 为真时服务端返回解不开的内容
+	bad   bool // When true, the server sends undecodable content.
 }
 
 func (p *pageHits) total() int {
@@ -31,8 +31,8 @@ func (p *pageHits) setBad(bad bool) {
 	p.bad = bad
 }
 
-// pageCacheHarness 开着本机缓存连上假服务端，并数服务端给出页图的次数。
-// 各话各页的图宽度不同，读到别的页的缓存时看得出来。
+// pageCacheHarness connects to the fake server with local caching enabled and counts page image responses.
+// Give every chapter and page a different image width so reads from the wrong cache entry are detectable.
 func pageCacheHarness(t *testing.T) (*harness, *pageHits) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -59,7 +59,7 @@ func pageCacheHarness(t *testing.T) (*harness, *pageHits) {
 	return h, hits
 }
 
-// readChapter 打开第 1 话，等三页都处理完（下一话的预取不计，只看本话）。
+// readChapter opens chapter 1 and waits for all three pages to finish processing, excluding next-chapter prefetch.
 func (h *harness) readChapter() {
 	h.t.Helper()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
@@ -141,7 +141,7 @@ func TestReloadChapterRefetchesAndRecaches(t *testing.T) {
 	}
 }
 
-// 解不开的内容不能存下，否则「重试」永远读到它。
+// Do not cache undecodable content; otherwise Retry would keep reading it.
 func TestBadPageIsNotCached(t *testing.T) {
 	h, hits := pageCacheHarness(t)
 	hits.setBad(true)
@@ -199,7 +199,7 @@ func TestClearPageCacheFromSettings(t *testing.T) {
 	}
 }
 
-// 重新载入、清除之前发起的下载，晚到了也不能把旧图写回来。
+// Late downloads started before a reload or clear must not put stale images back in the cache.
 func TestStaleDownloadIsNotCached(t *testing.T) {
 	var c pageCache
 	root := t.TempDir()
@@ -216,7 +216,7 @@ func TestStaleDownloadIsNotCached(t *testing.T) {
 	}
 }
 
-// 一次读很多话时不能等到下次连接才清理。
+// Reading many chapters in one session must trigger cleanup without waiting for reconnect.
 func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	old := pageCacheLimit
 	pageCacheLimit = 800
@@ -237,7 +237,7 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	for n := range 40 {
 		write(n)
 	}
-	// 清理同时只跑一个，途中写入的由下一次触发清掉：等空下来再写一页
+	// Run only one cleanup at a time. A later trigger cleans up writes made during it; wait for idle before writing another page.
 	idle()
 	write(40)
 	idle()
