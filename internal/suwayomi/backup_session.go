@@ -24,7 +24,7 @@ func (s *Session) SaveAutoBackupSettings(ctx context.Context, access backend.Bac
 	return NewBackupClient(s).SaveAutoBackupSettings(ctx, access, patch)
 }
 
-// CreateBackup：Suwayomi 的备份不会漏下漫画。
+// CreateBackup exports with the server defaults. Its first result is zero because Suwayomi does not report an omission count, not because the export was verified complete.
 func (s *Session) CreateBackup(ctx context.Context, dst io.Writer) (int, error) {
 	c := NewBackupClient(s)
 	artifact, err := c.CreateBackup(ctx, nil)
@@ -42,7 +42,7 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	return v, nil
 }
 
-// 别处造的 ValidatedBackup、RestoreConfirmation、RestoreJob 断言出零值，BackupClient 认出零值无效就拒绝。
+// Unrecognized concrete handle types become invalid zero values. The backup client separately checks recognized handles against the session where required.
 
 func (s *Session) ConfirmRestore(v backend.ValidatedBackup, options backend.RestoreOptions) backend.RestoreConfirmation {
 	validated, _ := v.(ValidatedBackup)
