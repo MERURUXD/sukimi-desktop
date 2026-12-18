@@ -252,3 +252,25 @@ func TestLocalSyncAutoToggleDuringForget(t *testing.T) {
 	}
 	h.quiet("after forget")
 }
+
+// A failed startup read leaves the runner empty. A later successful load in
+// Settings must hand it the record and start automatic sync.
+func TestLocalSyncAutoRecoversFromSettingsLoad(t *testing.T) {
+	h := newAutoSyncHarness(t)
+	h.a.stopSyncRunner()
+	h.a.syncRunner()
+	h.settle(30 * time.Millisecond)
+	data, _ := json.Marshal(syncConnection{URL: "https://fictional.invalid", Token: "fictional", Auto: true, Minutes: 1000})
+	if err := syncSlot(h.a.keys, h.a.account).Save(string(data)); err != nil {
+		t.Fatal(err)
+	}
+	if h.a.syncAuto.loaded {
+		t.Fatal("runner loaded before the record existed")
+	}
+	openSettingsTab(h.harness, "sync")
+	h.round("recovered launch round")
+	h.finish(nil)
+	if !h.a.syncAuto.auto() {
+		t.Fatal("runner did not take the recovered record")
+	}
+}

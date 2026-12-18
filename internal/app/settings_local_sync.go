@@ -99,6 +99,11 @@ func (a *app) loadLocalSync(s *localSyncView) {
 			s.store, s.phase = store, phase
 			if phase == syncReady {
 				s.connection = saved
+				// The runner's startup read may have failed, for example on a
+				// locked keychain. Hand it the record this retry recovered.
+				if r := a.syncAuto; r != nil && !r.loaded {
+					a.syncSaved(r, saved, true)
+				}
 			}
 		}
 	})
@@ -330,7 +335,7 @@ func (a *app) autoSyncSettings(s *localSyncView, r *autoSync) {
 				func(on bool) { a.setAutoSync(s, on, r.conn.Minutes) })
 			ui.Show(live(func() bool { return r.conn.Auto }), func() {
 				a.settingTextLive("local-sync-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncYomiIntervalHint(),
-					live(func() string { return strconv.Itoa(r.conn.interval()) }), textOpts{number: true, unit: m.SettingsMinutesUnit()},
+					func() string { return strconv.Itoa(r.conn.interval()) }, textOpts{number: true, unit: m.SettingsMinutesUnit()},
 					func(v string) error {
 						n, err := strconv.Atoi(v)
 						if err != nil || n < 1 || n > syncMaxMinutes {
