@@ -6,38 +6,37 @@ import (
 	"strings"
 )
 
-// Scheme 是一个来源（或一条序列）的编号方案，整列看出来的。方案不同的来源从不合并。
+// Scheme is the numbering system inferred from a whole source or sequence. Sources with different schemes do not merge.
 type Scheme uint8
 
 const (
-	// Opaque 是认不出的名字过半：永远自成一列。
+	// Opaque means more than half the entries have kind Unknown. Such a source stays in its own sequence.
 	Opaque Scheme = iota
-	// Continuous 是整部连续编号。
+	// Continuous means no season or volume numbering reset was detected.
 	Continuous
-	// PerVolume 是按季或卷重新编号：同一话号在不同的季（卷）里各出现一次。
+	// PerVolume indicates a numbering reset: the same numbered group occurs in different seasons or volumes.
 	PerVolume
-	// Volumes 是单行本：只写卷号的条目比写话号的多。
+	// Volumes means volume-only entries outnumber numbered chapters, including parts and fractional chapters.
 	Volumes
 )
 
-// chapter 是认过号的一话。
 type chapter struct {
 	ref  Ref
 	scan string
 	label
-	ctx scope // PerVolume 里这一话所在的季、卷；Volumes 里每季重新数卷时的季；其余为零值
+	ctx scope // Season and volume scope for PerVolume; season scope only for Volumes. Opaque keeps any inferred scope for grouping within the source.
 }
 
-// scope 是按季（卷）重新编号时一话所在的季与卷；没参与重新编号的一项为 0。
-// 两项分开记：每季里又按卷重编的来源两项都要；只按季编的来源与只按卷编的来源也不会被当成同一套号。
+// scope records the season and volume that participate in numbering resets. An unused dimension is 0.
+// Separate fields support resets within seasons and distinguish season-only from volume-only numbering.
 type scope struct{ season, volume int16 }
 
 func (a scope) cmp(b scope) int {
 	return cmp.Or(cmp.Compare(a.season, b.season), cmp.Compare(a.volume, b.volume))
 }
 
-// group 是跨来源比较的单位。常规话与它的拆分按整话号聚成一组，同一话两边拆法不同要整组看；
-// 小数话、卷各按自己的号。class 为 Unknown 的（番外、序章、认不出的）从不合并。
+// group is the unit of comparison across sources. Whole chapters and their parts share a group so both split layouts can be compared together.
+// Fractional chapters and volumes have their own numbers. Class Unknown (specials, prologues, or unrecognized names) never merges.
 type group struct {
 	class Kind
 	ctx   scope
@@ -54,8 +53,8 @@ func classOf(k Kind) Kind {
 	return Unknown
 }
 
-// shift 把偏移 k 加到号上。偏移是按方案的单位（整话或卷）认出来的，只加到同一套号上：
-// 连载来源里零星的卷号不跟着话号偏移，单行本来源里零星的话号也不跟着卷号偏移。
+// shift applies offset k only to known classes using the scheme's numbering unit.
+// Chapter offsets leave occasional volume numbers alone; volume offsets likewise leave chapter numbers alone.
 func (g group) shift(k Num, s Scheme) group {
 	if g.class == Unknown || (g.class == Volume) != (s == Volumes) {
 		return g
@@ -64,7 +63,7 @@ func (g group) shift(k Num, s Scheme) group {
 	return g
 }
 
-// unitClass 是方案里数「几话」的单位：单行本数卷，其余数整话。
+// unitClass selects the counted unit: a volume for Volumes, or a whole-chapter group otherwise.
 func unitClass(s Scheme) Kind {
 	if s == Volumes {
 		return Volume
@@ -72,27 +71,26 @@ func unitClass(s Scheme) Kind {
 	return Regular
 }
 
-// local 是一个来源里的一个逻辑章节：同号同拆分的几个版本聚在一起。
+// local groups equal numbered keys and part indices within one source; its candidates are not necessarily interchangeable versions.
 type local struct {
 	group
 	part  int8
 	match MatchKind
 	chs   []chapter
-	// titles 是能作证据的副标题：在本来源里只出现在这一话上的
+	// titles holds normalized subtitles used only by this numbered local within the source.
 	titles []string
 }
 
 func (l local) kind() Kind { return l.chs[0].kind }
 
-// profile 是整列看过的一个来源。
 type profile struct {
 	manga  int
 	scheme Scheme
-	// season 是这个来源从第几季开始：作品名里写的，没写就看第一个有号的章节，都没写为 1。
-	// 只收第二季的来源与整部连续编号的来源话号对不上，要副标题作证才合并
+	// season comes from a valid marker in the work title. Otherwise use the first numbered entry's season, or 1 if that entry has none.
+	// Sources starting in different seasons need matching subtitles for at least anchors counted groups.
 	season int16
 	locals []local
-	// unitAt 是每个整话（单行本为卷）在 locals 里第一次出现的位置
+	// unitAt maps whole-chapter groups (or volumes) to their first position in locals.
 	unitAt map[group]int
 }
 
@@ -110,7 +108,7 @@ func profileOf(s Source) *profile {
 	return p
 }
 
-// chaptersOf 认出一个来源的各话：编号方案、每话所在的季（卷），以及只写了「下 / 后篇」的是第几部分。
+// chaptersOf parses chapter names, derives numbering scopes and the scheme, and resolves final-part markers such as "下 / 后篇".
 func chaptersOf(s Source) ([]chapter, Scheme) {
 	chs := make([]chapter, len(s.Chapters))
 	for i, c := range s.Chapters {
@@ -121,8 +119,8 @@ func chaptersOf(s Source) ([]chapter, Scheme) {
 	return chs, scheme
 }
 
-// schemeOf 判断编号方案；按季（卷）重新编号的，顺带把每话所在的季（卷）记进 ctx。
-// 认不出的名字过半才算 Opaque：番外、序章多的来源也认得清，只是它们本就不合并。
+// schemeOf detects numbering and records season and volume scope in ctx.
+// Only a strict majority of Unknown entries makes a source Opaque. Recognized prologues and specials are not Unknown, although they do not merge.
 func schemeOf(chs []chapter) Scheme {
 	unknown, numbered, vols := 0, 0, 0
 	for _, c := range chs {
@@ -136,7 +134,7 @@ func schemeOf(chs []chapter) Scheme {
 			vols++
 		}
 	}
-	// 认不出的过半也照样记下季、卷：Opaque 只是不与别的来源合并，自己里面有号的几话仍要分得开
+	// Keep numbering scopes even for Opaque sources so equal-numbered chapters in different scopes stay separate within a source.
 	scheme := numberedScheme(chs, numbered, vols)
 	if unknown*2 > len(chs) {
 		return Opaque
@@ -144,7 +142,7 @@ func schemeOf(chs []chapter) Scheme {
 	return scheme
 }
 
-// numberedScheme 按有号的章节判断方案，并把季、卷记进 ctx。
+// numberedScheme derives a scheme from numbered entries and records the season and volume scopes in ctx.
 func numberedScheme(chs []chapter, numbered, vols int) Scheme {
 	season := func(c *chapter) int16 { return c.season }
 	volume := func(c *chapter) int16 { return c.volume }
@@ -155,15 +153,15 @@ func numberedScheme(chs []chapter, numbered, vols int) Scheme {
 		seasons = none
 	}
 	if vols*2 > numbered {
-		// 单行本也可能每季从第 1 卷起：记下季，不同季的同号卷不当成同一卷的两个版本
+		// Volumes may restart at volume 1 each season. Keep the season scope so equal volume numbers in different seasons do not become versions of one volume.
 		for i := range chs {
 			chs[i].ctx = scope{season: seasons[i]}
 		}
 		return Volumes
 	}
-	// 季沿用前面写的：第一季常不写，「第1话 … 第二季 第1话」才认得出重新编号。卷只比写明的：MangaDex 上
-	// 同一话常是一组写了卷、一组没写，没写的排在卷边界上，沿用前一卷就会被当成重新编号。
-	// 卷在同一季里比：每季各自从第 1 卷起的来源，卷号重复不说明卷内重新编号
+	// Inherit season markers to detect resets such as "第1话 … 第二季 第1话" when season 1 is omitted. For volume resets, use only explicit volume markers.
+	// On MangaDex, versions of the same chapter may omit volume numbers. Inheriting one at a volume boundary can falsely indicate a reset.
+	// Compare volumes within a season: starting at volume 1 in a new season is not itself a chapter numbering reset by volume.
 	byVolume := repeats(chs, seasons, ctxOf(chs, volume, false, nil))
 	if !bySeason && !byVolume {
 		return Continuous
@@ -178,8 +176,8 @@ func numberedScheme(chs []chapter, numbered, vols int) Scheme {
 	return PerVolume
 }
 
-// ctxOf 是每话所在的季（卷）。inherit 时没写的沿用前面最近写的，开头没写的算 1；否则没写的为 0。
-// within 不为空时，它一变（进了新的一季）就从 1 重新算：上一季最后的卷不带进下一季。
+// ctxOf returns each chapter's season or volume. With inherit, use the latest marker starting at 1; without it, missing markers stay 0.
+// If within is non-nil, any change resets the inherited value to 1 so the previous season's volume does not carry over.
 func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool, within []int16) []int16 {
 	ctx := make([]int16, len(chs))
 	cur := int16(1)
@@ -200,8 +198,8 @@ func ctxOf(chs []chapter, marker func(*chapter) int16, inherit bool, within []in
 	return ctx
 }
 
-// repeats 看同一个整话号（小数话按自己的号，单行本为卷号）在同一个 outer 里是否出现在两个不同的 inner 里；inner 为 0（没写）不算。
-// 按整话比，不管拆没拆：「S1 E1 Part 1」与「S2 E1」同样说明重新编号。
+// repeats detects the same numbered class and number within one outer scope and across different nonzero inner scopes.
+// Whole chapters and their parts count together: "S1 E1 Part 1" and "S2 E1" are evidence of a reset.
 func repeats(chs []chapter, outer, inner []int16) bool {
 	type key struct {
 		outer int16
@@ -223,7 +221,6 @@ func repeats(chs []chapter, outer, inner []int16) bool {
 	return false
 }
 
-// firstSeason 见 profile.season。
 func firstSeason(title string, chs []chapter) int16 {
 	if h, ok := find(seasonRes, fold(title)); ok {
 		if n := small(h.num); n > 0 {
@@ -238,12 +235,12 @@ func firstSeason(title string, chs []chapter) int16 {
 	return 1
 }
 
-// loneLast 是找不到前面部分的「下 / 后篇」的拆分号，排在同一话的其他部分之后；写明的拆分号封顶在它之下。
+// loneLast is the part index for an unresolved "下 / 后篇". It sorts after every explicit part, whose index is capped below it.
 const loneLast int8 = 127
 
-// resolveParts 给「下 / 后篇」定号：同一话里其余部分的最大号加一，「上 / 下」是 1、2，「上 / 中 / 下」是 1、2、3。
-// 前面的部分一个都没有时不知道它是第几部分，记作 loneLast：不与任何写明序号的部分合并，
-// 否则只有「10上」的来源和只有「10下」的来源会把上下两半当成同一话。
+// resolveParts sets "下 / 后篇" after the largest non-final part in that chapter and scope: "上 / 下" is 1, 2; "上 / 中 / 下" is 1, 2, 3.
+// If the chapter and scope have no positive non-final part index, use loneLast so it cannot match an explicit part.
+// Otherwise a source with only "10上" could be merged with one containing only "10下".
 func resolveParts(chs []chapter) {
 	type key struct {
 		ctx scope
@@ -266,7 +263,7 @@ func resolveParts(chs []chapter) {
 	}
 }
 
-// localsOf 把同号同拆分的章节聚成逻辑章节，顺序按各自第一次出现。
+// localsOf groups equal numbered keys and part indices in first-seen order, leaving nonmergeable names separate.
 func localsOf(chs []chapter) []local {
 	type key struct {
 		group
@@ -274,9 +271,9 @@ func localsOf(chs []chapter) []local {
 	}
 	at := make(map[key]int, len(chs))
 	ls := make([]local, 0, len(chs))
-	var scattered map[int]bool // 同号的几话中间隔着别的话：不当同一话的几个译本
+	var scattered map[int]bool // Returning to a key other than the last-created local makes its candidates ambiguous. The key includes the part index.
 	for i, c := range chs {
-		// 多数逻辑章节只有一个版本，直接切 chs；容量卡在 1，有重复时 append 另开数组，不会写到下一话上
+		// Most chapters have one version. Limit this subslice of chs to capacity 1 so append allocates rather than overwriting the next chapter.
 		one := chs[i : i+1 : i+1]
 		g := group{class: classOf(c.kind), ctx: c.ctx, num: c.num}
 		if g.class == Unknown {
@@ -298,7 +295,7 @@ func localsOf(chs []chapter) []local {
 		ls = append(ls, local{group: g, part: c.part, chs: one})
 	}
 
-	// 同一个副标题出现在好几话上（例如每话都写作品名）就不算证据
+	// A subtitle shared by different numbered locals is not evidence; for example, every chapter may repeat the work title.
 	owner := make(map[string]int, len(ls))
 	for i, l := range ls {
 		for _, c := range l.chs {
@@ -328,9 +325,9 @@ func localsOf(chs []chapter) []local {
 	return ls
 }
 
-// mixedLayouts 是同一来源里各扫描组拆法不同、又有同号部分的整话（甲组拆两部分、乙组拆三部分）：
-// 同号的部分不能当可互换的译本，整话里的每一部分都拿不准，与两个来源拆法不同时一样。
-// 没有同号部分的（甲组只有上、乙组只有下）不会被当成译本，不算。
+// mixedLayouts flags groups where distinct scanlator labels have unequal sorted part lists with one or more common indices.
+// The overlapping indices are not interchangeable versions; every part in the group stays ambiguous, as with conflicting splits across sources.
+// Disjoint part lists do not trigger this rule because their parts could not be treated as alternate versions.
 func mixedLayouts(ls []local) map[group]bool {
 	layouts := map[group]map[string][]int8{}
 	for _, l := range ls {
@@ -363,8 +360,8 @@ func mixedLayouts(ls []local) map[group]bool {
 	return mixed
 }
 
-// matchOf 判断同一来源里同号的几个版本：扫描组各不相同是同一话的不同译本；扫描组相同或没写，
-// 可能是重传也可能是拆分，拿不准。
+// matchOf treats candidates with the same key as versions of one chapter only when their scanlator labels are present and distinct.
+// A missing or repeated label makes the match ambiguous: these may be reuploads or differently split parts.
 func matchOf(chs []chapter) MatchKind {
 	if len(chs) == 1 {
 		return Single
