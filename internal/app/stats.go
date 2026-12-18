@@ -12,42 +12,42 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 )
 
-// 阅读统计页：服务端按天给的时长、读完和页数一次取全，各段的汇总、柱子和日历都在本地算；
-// 「读得最多」和不重复页数要按段另取。不记时长的服务端（Suwayomi、旧 Shiki）退回按历史里的
-// 最后阅读时间数读完的话。
+// The stats page fetches daily reading time, completed chapters, and pages in one report, then builds summaries, bars, and calendars locally.
+// Fetch rankings and unique-page counts for each selected period. For backends without duration support (Suwayomi or older Shiki),
+// count completed chapters by their last-read date in history instead.
 
 const (
 	statsTopN = 5
-	// statsFillJobs 是逐部补时长时同时发几个请求
+	// statsFillJobs limits concurrent requests for duration outside the ranking.
 	statsFillJobs = 4
-	// 回到统计页时隔了这么久才重取，免得来回切栏时反复请求
+	// Refresh on return only after this interval to avoid repeated requests during quick navigation.
 	statsRefresh = 30 * time.Second
 )
 
-// statsTopAll 是按段取的作品时长有几部（服务端最多给这么多）：作品列表和读完与重读用它补上导入的时长；
-// 测试里调小，好试排行满了的情形。
+// statsTopAll caps the per-period ranking. The works list and completion and rereading summary use it to recover imported duration.
+// Tests lower the cap to exercise a full ranking.
 var statsTopAll = 100
 
 type readStatsPage struct {
 	rng    readstats.Range
-	metric int  // 0 时长 1 话数 2 页数
-	picked bool // 指标是自己选的：之后不再按有没有时长自动换
+	metric int  // 0 for duration, 1 for chapters, and 2 for pages.
+	picked bool // A user-selected metric takes precedence over the automatic duration-based choice.
 	period readstats.Period
-	placed bool // period 已按第一次取到的记录定下
+	placed bool // The first successful load has positioned period.
 
 	book     *readstats.Book
-	timed    bool        // 服务端记了时长和页
-	reads    []statsRead // 不记时长时用的历史
+	timed    bool        // The backend supplied reading duration and page counts.
+	reads    []statsRead // Fallback history for backends without duration support.
 	loading  bool
 	err      error
 	loadedAt time.Time
 	gen      int
 
 	slices map[statsSpan]*statsSlice
-	log    *statsLog // 按作品汇总用的会话和历史
+	log    *statsLog // Sessions and history used to summarize reads by work.
 	logGen int
-	sig    statsBookSig    // 上次取到的按天记录：没变就不重取会话
-	works  *statsWorksPage // 开着「读过的作品」
+	sig    statsBookSig    // Daily-report signature; a matching signature avoids another session/history fetch.
+	works  *statsWorksPage // Non-nil while the works list is open.
 	wrows  statsWorksMemo
 
 	list legacyListState
@@ -55,10 +55,10 @@ type readStatsPage struct {
 
 	clock    *rsClock
 	motion   rsMotion
-	busy     time.Time // 动画时钟走到这时为止
-	moving   time.Time // 换范围、翻页、换指标的变化到这时放完（进场不算）：放完前不出悬停浮层
-	enter    bool      // 进页面时数据还没到：到了再播进场
-	toDetail bool      // 离开时是去了作品详情：回来不再播进场
+	busy     time.Time // Keep the animation clock ticking until this deadline.
+	moving   time.Time // Suppress hover tooltips until the range change, page turn, or metric change settles. Entrance is excluded.
+	enter    bool      // Defer the entrance animation until data arrives.
+	toDetail bool      // Do not replay the entrance after returning from work details.
 }
 
 type statsSpan struct {
@@ -66,18 +66,18 @@ type statsSpan struct {
 	start int64
 }
 
-// statsSlice 是一段里要另取的：排行、不重复页数。
+// statsSlice holds the per-period ranking and unique-page total.
 type statsSlice struct {
-	per readstats.Period // 这份排行是哪一段的：补时长按它，不按页面这会儿选的段
+	per readstats.Period // Use this ranking's period to fill durations, even after the user selects a different period.
 	top []statsRank
-	all []statsRank // 按时长排的前 statsTopAll 部：作品列表拿它补上导入的时长
-	// 排行满了 statsTopAll 部时，排不进的作品逐部再取一次时长（含导入的），记在 more
+	all []statsRank // Duration ranking capped at statsTopAll; it can include imported time missing from the reading log.
+	// When the ranking reaches its cap, more caches supplemental durations (including imported time) for logged works outside it.
 	more    map[int64]time.Duration
 	filling bool
 	filled  bool
 	fillGen int
 	byWork  bool
-	recent  bool // 没接 Shiki、这段又没有读完的话：按最近读排
+	recent  bool // For history-only backends, rank by recency when the period has no completed chapters.
 	unique  int
 	loading bool
 	loaded  bool
@@ -86,10 +86,10 @@ type statsSlice struct {
 
 type statsRank struct {
 	m        *manga
-	workID   int64 // 按作品排时服务端给的作品编号
+	workID   int64 // Server work ID when the ranking is grouped by work.
 	duration time.Duration
 	chapters int
-	last     time.Time // 按最近读排时这部最后读的时间
+	last     time.Time // Last read time used for recency-based rankings.
 }
 
 type statsRead struct {
@@ -118,7 +118,7 @@ func (a *app) statsOffset() time.Duration {
 	return time.Duration(off) * time.Second
 }
 
-// loadStatsBook 取全部的按天记录；取到后重取当前这段的排行。
+// loadStatsBook fetches the daily report and then replaces the ranking for the selected period.
 func (a *app) loadStatsBook(p *readStatsPage) {
 	p.gen++
 	gen := p.gen
@@ -154,7 +154,7 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			p.timed, p.reads = timed, reads
 			if timed {
 				p.book = readstats.NewBook(rep.Days, loc)
-				// 一点时长都没记的（老数据）趋势默认按话数画，不然柱子全是空的
+				// If older records have no duration, default to chapter counts so the trend is not blank.
 				if !p.picked {
 					p.metric = 0
 					if p.book.Summarize(p.book.First(), a.now.AddDate(0, 0, 1)).Duration <= 0 {
@@ -164,7 +164,7 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 			} else {
 				p.book = readstats.NewBook(statsReadDays(reads, loc), loc)
 			}
-			// 全部时间的起止跟着记录和今天走：取回更早的记录、跨了年都要重算
+			// Recompute the all-time period on refresh; older records or a new calendar year can change its bounds.
 			if !p.placed || p.period.Range == readstats.All {
 				p.period = readstats.Current(p.rng, a.now, p.book.First())
 				p.placed = true
@@ -181,7 +181,7 @@ func (a *app) loadStatsBook(p *readStatsPage) {
 	})
 }
 
-// statsHistory 翻完全部历史：没有阅读会话的服务端只有每话最后一次阅读的时间。
+// statsHistory reads all history pages. Backends without reading sessions only report each chapter's last-read time.
 func statsHistory(ctx context.Context, s backend.Conn) ([]statsRead, error) {
 	var out []statsRead
 	for cursor := ""; ; {
@@ -205,7 +205,7 @@ func statsHistory(ctx context.Context, s backend.Conn) ([]statsRead, error) {
 	}
 }
 
-// statsReadDays 把读完的话按最后阅读那天归天，没有时长和页。
+// statsReadDays groups completed chapters by their last-read date in loc, without time or page totals.
 func statsReadDays(reads []statsRead, loc *time.Location) []backend.StatsDay {
 	count := map[time.Time]int{}
 	for _, r := range reads {
@@ -224,7 +224,7 @@ func (p *readStatsPage) key() statsSpan { return statsSpan{p.period.Range, p.per
 
 func (p *readStatsPage) slice() *statsSlice { return p.slices[p.key()] }
 
-// loadStatsSlice 取当前这段的排行；同一段取过就不再取。
+// loadStatsSlice loads the selected period's ranking, reusing a loaded or in-flight slice until a daily-report refresh invalidates it.
 func (a *app) loadStatsSlice(p *readStatsPage) {
 	if !p.placed {
 		return
@@ -275,7 +275,7 @@ func (a *app) loadStatsSlice(p *readStatsPage) {
 	})
 }
 
-// rankReads 按这段里读完的话数排，没有时长可排。
+// rankReads ranks by completed chapters in the period when duration is unavailable.
 func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) {
 	from, to := per.Start.Unix(), per.End.Unix()
 	count := map[int]int{}
@@ -309,7 +309,7 @@ func (a *app) rankReads(p *readStatsPage, sl *statsSlice, per readstats.Period) 
 	sl.loaded = true
 }
 
-// rankRecent 在这段没有读完的话时，按最近读过的排：老数据可能只记了读到哪、没标读完。
+// rankRecent falls back to read timestamps when no chapters were marked complete, which can happen with older history.
 func (a *app) rankRecent(p *readStatsPage, sl *statsSlice, from, to int64) {
 	last := map[int]statsRead{}
 	for _, r := range p.reads {
@@ -337,8 +337,8 @@ func (a *app) rankRecent(p *readStatsPage, sl *statsSlice, from, to int64) {
 	sl.recent = len(sl.top) > 0
 }
 
-// 换范围时落到含原来那段定位日的那段（含今天就是含今天的那段），好让柱子和日历连着缩放；
-// 翻页时不越过最早的记录和今天。
+// Switch to the new range's period containing the previous anchor day (today when applicable) so the charts zoom continuously.
+// Paging stays between the earliest record and today.
 func (a *app) setStatsRange(p *readStatsPage, r readstats.Range) {
 	if p.rng == r {
 		return

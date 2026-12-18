@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 「读过的作品」：从统计页「读得最多」的「全部 N 部」或「读完与重读」里各组的「还有 N 部」进来。
-// 范围和翻页与统计页共用；列表可筛选、换排序，换的时候各行滑到新位置，新出现的淡入。
+// The works list is reached from the most-read list or overflow actions on the completion and rereading card.
+// It shares the stats period and paging; changes to filters, sort, or period slide retained rows into place and fade in new ones.
 const (
 	rsWorkRowH    = 60
 	rsWorkStep    = rsWorkRowH + 2
@@ -22,9 +22,9 @@ const (
 	rsWorkTimeW   = 92
 	rsWorkDoneW   = 64
 	rsWorkRecentW = 76
-	rsWorkInsetX  = 12 // 卡片里行的左右留白，行自己再缩进 8 给悬停底色
+	rsWorkInsetX  = 12 // Inset each row within the card; an additional 8 units inside the row leave room for its hover fill.
 	rsWorkMove    = 280 * time.Millisecond
-	rsWorksWide   = 760 // 卡片区够宽时多出占比条和最近读两列
+	rsWorksWide   = 760 // On wide layouts, show relative-length bars and the last-read column.
 )
 
 type statsWorksPage struct {
@@ -32,20 +32,20 @@ type statsWorksPage struct {
 	sort   int
 	list   legacyListState
 	bar    pageBar
-	// from 是上次换筛选、排序或段那一刻各行画在哪（第几行、多不透明），at 是换的时刻：各行从那里滑过来。
-	// 上一次还没滑完就再换，记的是滑到一半的样子，接着滑，不先跳到上一次的终点。
+	// from records each work's visible row position and opacity at at, when the filter, sort, or period changes.
+	// If that move interrupts another, capture its in-flight frame instead of jumping to the previous endpoint.
 	from map[int64]rsWorkPos
 	at   time.Time
 }
 
 type rsWorkPos struct{ y, o float32 }
 
-// moved 是从 at 起滑了多少：0 到 1。
+// moved returns the eased position in the move from at, between 0 and 1.
 func (wp *statsWorksPage) moved(now time.Time) float32 {
 	return kitEaseOut(clamp01(float32(now.Sub(wp.at)) / float32(rsWorkMove)))
 }
 
-// pos 是排第 i 的这一行在 now 画在哪。
+// pos returns item i's current interpolated position and opacity.
 func (wp *statsWorksPage) pos(key int64, i int, now time.Time) rsWorkPos {
 	if wp.from == nil {
 		return rsWorkPos{float32(i), 1}
@@ -84,7 +84,7 @@ func (a *app) rsWorksShown(p *readStatsPage) []statsWork {
 	return statsSorted(a.statsWorks(p), wp.filter, wp.sort)
 }
 
-// rsWorksMove 记下这会儿各行的位置，接下来的变化从这里滑过去。
+// rsWorksMove captures the currently visible row positions before changing the list.
 func (a *app) rsWorksMove(p *readStatsPage) {
 	wp, clk := p.works, p.clock
 	if wp == nil {
@@ -106,7 +106,7 @@ func (a *app) rsWorksMove(p *readStatsPage) {
 	clk.loop.Start()
 }
 
-// rsWorkItem 是列表的一行：页头、筛选和排序、列名、作品、页脚。
+// rsWorkItem represents a list row: header, filter controls, columns, work, or footer.
 type rsWorkItem struct {
 	kind  int
 	w     statsWork
@@ -194,7 +194,7 @@ func (a *app) rsWorksView(p *readStatsPage) {
 	})
 }
 
-// rsWorkFracs 是各行占比条的长短：按时长排时按时长比；这段一点时长都没有（老数据）或按话数排时按读完的话数比。
+// rsWorkFracs scales bars relative to the largest shown value. Use duration for a time-sorted list with duration data; otherwise use completed chapters.
 func rsWorkFracs(shown []statsWork, byTime bool) []float32 {
 	byTime = byTime && slices.ContainsFunc(shown, func(x statsWork) bool { return x.duration > 0 })
 	value := func(x statsWork) float64 {
@@ -249,7 +249,7 @@ func rsWorksCard() style.Attr {
 	return style.Of(style.Margin(0, shelfRight, 0, pageLeft), style.Background(homeCardColor(t)))
 }
 
-// rsWorksFilters 是筛选胶囊的名字，下标即筛选。
+// rsWorksFilters returns filter captions indexed by filter ID.
 func rsWorksFilters(m locales.Messages) [statsShowCount]string {
 	return [statsShowCount]string{m.CommonAll(), m.StatsFilterNew(), m.StatsFilterLatest(), m.StatsFilterDone(), m.StatsFilterReread(), m.StatsFilterReading()}
 }
@@ -280,7 +280,7 @@ func (a *app) rsWorksTools(p *readStatsPage, timed bool) {
 		}), func(k chips) {
 			ui.Row().Role(ui.RoleGroup).Label(m.StatsWorksFilter()).Style(style.Gap(6), style.Wrap(true), style.Shrink(1), style.MinWidth(0)).Children(func() {
 				for i, label := range labels {
-					// 没有的项不列；全部时间里没有「新开始」
+					// Keep All and the selected filter available. Hide other empty filters and omit newly started in the all-time view.
 					if i != statsShowAll && i != k.filter && (k.n[i] == 0 || i == statsShowNew && k.all) {
 						continue
 					}
@@ -358,8 +358,8 @@ func (a *app) rsWorkRowView(p *readStatsPage, it rsWorkItem) {
 	ink := statsColors(ui.Untrack(c.Theme))
 	wp, w := p.works, it.w
 	mg := w.m
-	// 换筛选、排序时从旧位置滑过来；刚出现的淡入
-	// 每帧现读 from：同一行可能跨过几次换排序都没重建
+	// Retained rows slide from their previous positions; newly visible rows fade in.
+	// Read from on each frame because a row can remain mounted through several sort changes.
 	dy := func() float32 {
 		return (wp.pos(w.key, it.rank-1, p.rsTime()).y - float32(it.rank-1)) * rsWorkStep
 	}
@@ -430,7 +430,7 @@ func rsTag(text string) {
 		style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 }
 
-// rsWorkTag 是作品名旁的小标签：几个来源合成的、这段里开始读的、有重读的，只标一个。
+// rsWorkTag displays at most one badge, preferring multiple sources, then started this period, then rereads.
 func rsWorkTag(m locales.Messages, w statsWork) string {
 	switch {
 	case w.sources > 1:
@@ -443,7 +443,7 @@ func rsWorkTag(m locales.Messages, w statsWork) string {
 	return ""
 }
 
-// rsWorkStatus 是作品名下的一行：读到哪了。话数和连载状态只有书库里的条目才知道。
+// rsWorkStatus formats progress beneath a work title. Counts and publication status require a library entry.
 func rsWorkStatus(m locales.Messages, w statsWork) string {
 	switch w.state {
 	case statsDone:
@@ -466,7 +466,7 @@ func rsWorkStatus(m locales.Messages, w statsWork) string {
 	return ""
 }
 
-// rsDate 写日期：今年的不写年；没有时是「—」。
+// rsDate omits the year for dates in the current year and uses an em dash for missing dates.
 func (a *app) rsDate(m locales.Messages, t time.Time) string {
 	if t.IsZero() {
 		return m.StatsNoValue()
@@ -533,7 +533,7 @@ func (a *app) rsWorksFoot(p *readStatsPage) {
 	})
 }
 
-// readStatsWorksIsland 是作品列表的页头滚走后浮起的小岛：返回、范围、翻页和回到顶部。
+// readStatsWorksIsland floats after the header scrolls away and provides back, range, paging, and scroll-to-top controls.
 func (a *app) readStatsWorksIsland(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

@@ -11,18 +11,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ── 趋势图的柱子 ─────────────────────────────────────────────
+// Trend bars.
 
 type rsBarKind uint8
 
 const (
-	rsBarEmpty   rsBarKind = iota // 没读
-	rsBarValue                    // 有数
-	rsBarUntimed                  // 读了但没有时长记录（按时长画时）
-	rsBarFuture                   // 还没到
+	rsBarEmpty   rsBarKind = iota // No value for the selected metric.
+	rsBarValue                    // Positive value.
+	rsBarUntimed                  // Reading with no recorded duration in the time metric.
+	rsBarFuture                   // Future bucket.
 )
 
-// rsBars 是一段的柱子：每根的时间、种类、数和刻度。
+// rsBars describes the time bucket, visual kind, value, and scale for a period's bars.
 type rsBars struct {
 	rng    readstats.Range
 	metric int
@@ -68,7 +68,7 @@ func (a *app) rsBarsOf(m locales.Messages, p *readStatsPage, per readstats.Perio
 	return s
 }
 
-// height 是第 i 根在高 H 的图里多高。
+// height scales bar i to plot height H, using fixed markers for untimed and empty buckets.
 func (s *rsBars) height(i int, H float32) float32 {
 	switch s.kinds[i] {
 	case rsBarValue:
@@ -82,10 +82,10 @@ func (s *rsBars) height(i int, H float32) float32 {
 	return 3
 }
 
-// has 说这根有阅读：并成一根时只有它们去拼。
+// has marks positive or untimed bars that can contribute to a merge.
 func (s *rsBars) has(i int) bool { return s.kinds[i] == rsBarValue || s.kinds[i] == rsBarUntimed }
 
-// rsSlot 是 n 根柱子排在宽 W 里时每根两边各留多少。
+// rsSlot computes the side inset for each of n bars across plot width W.
 func rsSlot(n int, W float32) float32 {
 	gap := float32(6)
 	if n > 12 {
@@ -96,14 +96,14 @@ func rsSlot(n int, W float32) float32 {
 	return max(0, (slot-bw)/2)
 }
 
-// rsBarDraw 是一根柱子这一帧画在哪：x、w 按图宽的比例，pad 是两边各缩进多少像素；
-// rl、rr 是左右两边圆角的比例，并成一根时中间的边变直。
+// rsBarDraw describes a bar in one frame: x and w are fractions of plot width, and pad is the pixel inset on each side.
+// rl and rr are corner-radius factors. Interior edges straighten as bars merge.
 type rsBarDraw struct {
 	x, w, pad, h, o float32
 	rl, rr          float32
 	kind            rsBarKind
 	hot, opaque     bool
-	span            [2]int64 // 这根柱子是哪段时间（起止的 Unix 秒）：被打断时按它对上新的柱子
+	span            [2]int64 // Start and end Unix seconds identify the bar across interrupted transitions.
 }
 
 func rsSpanOf(b readstats.Bucket) [2]int64 { return [2]int64{b.Start.Unix(), b.End.Unix()} }
@@ -122,13 +122,13 @@ func rsSteady(s *rsBars, W, H float32, hover int, grow func(i int) float32) []rs
 	return out
 }
 
-// rsRelation 把两组柱子按时间对上：同一段直接变形，被包含的几根合成一根（或一根拆成几根），
-// 其余的跟着同一个「镜头」缩放：放大时从两边被推出去，缩小时从外面挤进来。
+// rsRelation aligns bars by time: equal spans morph directly, and containment determines which bars merge or split.
+// Unmatched bars follow the same viewport transform, exiting when zooming in and entering when zooming out.
 type rsRelation struct {
 	cOf, pOf     []int
 	kidsN, kidsO [][]int
 	hit          []bool
-	a, b         float32 // 镜头：旧的 x 到新的 x 是 a·x + b
+	a, b         float32 // Viewport transform from old x to new x: a*x + b.
 }
 
 func (g *rsRelation) f(x float32) float32  { return g.a*x + g.b }
@@ -203,8 +203,8 @@ func rsRelate(O, N *rsBars) *rsRelation {
 	return g
 }
 
-// rsMorph 是换范围时 el 这一刻的柱子：读了的那几根先在前半段升降到合并后的高度，再横着并拢成一根；
-// 没读的和还没到的原高度收窄淡掉。拆开时不先统一高度，各自从合并的那根长到自己的高度。
+// rsMorph draws a range zoom at elapsed time el. Reading bars first adopt the merged height and then move together;
+// empty and future bars narrow and fade at their old heights. On a split, each bar grows from the original height to its own.
 func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) []rsBarDraw {
 	nO, nN := len(O.bs), len(N.bs)
 	padO, padN := rsSlot(nO, W), rsSlot(nN, W)
@@ -215,7 +215,7 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 	ov := 1 / W
 	type span struct{ x, w float32 }
 	R := func(i, n int) span { return span{float32(i) / float32(n), 1 / float32(n)} }
-	// 合并后那一根的可见范围平分给几根小柱子；首尾保留外侧圆角，中间的变直角，拼起来正好是一根
+	// Divide the merged bar's visible width among its pieces. Preserve outer corners and straighten interior edges so the pieces join cleanly.
 	slice := func(p span, pad float32, q, K int) span {
 		pp := pad / W
 		ix, iw := p.x+pp, p.w-2*pp
@@ -239,7 +239,7 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 		}
 		return l, r
 	}
-	// 只有有阅读的小柱子去拼那一根；没有的按它在中间的位置收到拼缝里
+	// Only bars with reads fill the merged bar; other bars collapse to the seam at their relative position. If all are empty, use every bar.
 	seat := func(B *rsBars, ks []int, x int) (q, K int, empty bool) {
 		var fs []int
 		for _, y := range ks {
@@ -294,7 +294,7 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 			out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, z.x, k), w: rsLerp(a.w, z.w, k), pad: rsLerp(padO, 0, k), h: rsLerp(hO, N.height(c, H), kM),
 				o: o, rl: l, rr: r, kind: pick(O.kinds[i], N.kinds[c]), opaque: true})
 		case len(g.kidsO[i]) > 0:
-			// 拆成几根：由下面的小柱子接着画
+			// Draw the split via the child bars below.
 		default:
 			out = append(out, rsBarDraw{span: rsSpanOf(O.bs[i]), x: rsLerp(a.x, g.f(a.x), k), w: a.w * rsLerp(1, g.a, k), pad: padO * rsLerp(1, g.a, k), h: hO * (1 - k),
 				o: 1 - clamp01(k/0.7), rl: 1, rr: 1, kind: O.kinds[i]})
@@ -332,8 +332,8 @@ func rsMorph(O, N *rsBars, g *rsRelation, el, dur time.Duration, W, H float32) [
 	return out
 }
 
-// rsRetarget 是换范围或指标打断了上一次变化时 el 这一刻的柱子：从打断那刻画出的样子（src）接着变到 N，
-// 按每根柱子的时间对上：落在新柱子里的几根并拢成它，包着新柱子的那根拆开，对不上的随镜头收窄淡掉或长出来。
+// rsRetarget starts from the frame actually visible when a range or metric change interrupts another one.
+// Align by time span: merge contained bars, split enclosing bars, and transform unmatched bars as they shrink, fade, or grow in.
 func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32) []rsBarDraw {
 	nN := len(N.bs)
 	padN := rsSlot(nN, W)
@@ -349,11 +349,10 @@ func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32)
 		return b
 	}
 	inside := func(x, y [2]int64) bool { return x[0] >= y[0] && x[1] <= y[1] }
-	// 看得见的部分（去掉两边的空）
 	inner := func(b rsBarDraw) (float32, float32) { return b.x + b.pad/W, max(0, b.w-2*b.pad/W) }
 	used := make([]bool, len(src))
-	parent := make([]int, nN) // 包着这根新柱子、要拆开的那根
-	kids := make([][]int, nN) // 落在这根新柱子里、要并拢的那几根
+	parent := make([]int, nN) // Source bar containing this target span, to split.
+	kids := make([][]int, nN) // Source bars contained by this target span, to merge.
 	for j, b := range N.bs {
 		sp := rsSpanOf(b)
 		parent[j] = -1
@@ -373,7 +372,7 @@ func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32)
 			}
 		}
 	}
-	// 镜头：对上的那些柱子从旧位置到新位置大致是 a·x + b，对不上的跟着它移
+	// Fit an approximate affine transform from matched bar positions and apply it to unmatched bars.
 	var s0, s1, d0, d1 float32
 	seen := false
 	for j := range nN {
@@ -415,7 +414,7 @@ func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32)
 		sp := rsSpanOf(N.bs[j])
 		switch {
 		case parent[j] >= 0:
-			// 拆开：几根新柱子先平分那一根的可见部分，再各自长到自己的位置和高度
+			// Divide the old visible bar among the new bars, then grow each piece to its target position and height.
 			pi := parent[j]
 			var sib []int
 			for y := range nN {
@@ -445,7 +444,7 @@ func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32)
 			out = append(out, rsBarDraw{span: sp, x: rsLerp(zx, bx, k), w: rsLerp(zw, bw, k), pad: rsLerp(0, padN, k), h: rsLerp(src[pi].h, hN, k),
 				o: rsLerp(src[pi].o, 1, k), rl: l, rr: r, kind: pickKind(src[pi].kind, N.kinds[j]), opaque: true})
 		case len(kids[j]) > 0:
-			// 并拢：落在里面的几根升降到它的高度，横着拼成它；放完换成它本身
+			// Raise or lower contained pieces to the target height as they join; replace them with the target bar when settled.
 			if done {
 				out = append(out, rsBarDraw{span: sp, x: bx, w: bw, pad: padN, h: hN, o: 1, rl: 1, rr: 1, kind: N.kinds[j]})
 				continue
@@ -481,7 +480,7 @@ func rsRetarget(src []rsBarDraw, N *rsBars, el, dur time.Duration, W, H float32)
 	return out
 }
 
-// rsPaintBars 把柱子画在 r 里，底边在 bottom；alpha 是整体的淡入。
+// rsPaintBars draws bars in r from the bottom baseline, applying a shared fade alpha.
 func rsPaintBars(pt *ui.Painter, r ui.Rect, bottom float32, bars []rsBarDraw, ink statsInk, alpha float32) {
 	for _, b := range bars {
 		o := b.o * alpha
@@ -516,14 +515,14 @@ func rsPaintBars(pt *ui.Painter, r ui.Rect, bottom float32, bars []rsBarDraw, in
 	}
 }
 
-// rsBarLevel 是趋势图的一次变化：从 O 变到 N。第 0 层是这次，往后是被它打断的那几次。
+// rsBarLevel maps the old and new charts for a transition. Layer zero is current; subsequent layers are interrupted transitions.
 type rsBarLevel struct {
 	mo   *rsMotion
 	O, N *rsBars
 	g    *rsRelation
 }
 
-// rsBarChain 把这次变化和被它打断、还在接着画的那几次列出来。
+// rsBarChain builds the active transition and its still-rendered predecessors.
 func (a *app) rsBarChain(m locales.Messages, p *readStatsPage, cur *rsBars, now time.Time) []rsBarLevel {
 	mo := p.motion
 	if !now.Before(p.busy) {
@@ -545,7 +544,7 @@ func (a *app) rsBarChain(m locales.Messages, p *readStatsPage, cur *rsBars, now 
 	return ch
 }
 
-// rsBarFrame 是第 lv 层在 t 时画出的柱子；settled 说已经不动了。
+// rsBarFrame draws transition layer lv at t. settled reports whether the chart has reached its resting frame.
 func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBarDraw, settled bool) {
 	L := ch[lv]
 	mo := L.mo
@@ -553,7 +552,7 @@ func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBa
 	switch {
 	case mo.reduce:
 	case mo.cuts(t) && lv+1 < len(ch):
-		// 打断了上一次：从上一次在打断那刻的样子接着变
+		// Retarget from the previous transition's rendered frame at the interruption time.
 		src, _ := rsBarFrame(ch, lv+1, mo.cut, W, H)
 		k := mo.prog(t, 0, mo.dur())
 		if mo.kind == rsFlip {
@@ -598,10 +597,10 @@ func rsBarFrame(ch []rsBarLevel, lv int, t time.Time, W, H float32) (bars []rsBa
 	return rsSteady(L.N, W, H, -1, nil), true
 }
 
-// rsChart 画趋势图；ch[0].N 是现在这段，变化中从被打断的样子或上一段变过来。
+// rsChart renders the trend; ch[0].N is the current target, reached from the previous period or an interrupted frame.
 func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h float32, ink statsInk, aria string) {
 	cur, old, g := ch[0].N, ch[0].O, ch[0].g
-	var pg *rsRelation // 被这次打断的那次的镜头：旧刻度从它在打断那刻的位置淡出
+	var pg *rsRelation // An interrupted zoom's viewport transform, used to fade old ticks at their last positions.
 	if len(ch) > 1 {
 		pg = ch[1].g
 	}
@@ -632,7 +631,6 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 	})
 	ui.Watch(hv.Get, func(_, _ int) { box.Repaint() })
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
-		// 顶线：虚线
 		for x := r.X; x < r.X+r.W; x += 8 {
 			pt.Fill(ui.Rect{X: x, Y: r.Y + plotTop, W: min(4, r.X+r.W-x), H: 1}, ink.faint, 0)
 		}
@@ -650,7 +648,7 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 		}
 	})
 	box.Children(func() {
-		// 刻度和指标的上限：换范围、换指标时旧的淡出、新的淡入
+		// Crossfade axis labels and ticks on range or metric changes instead of abruptly swapping scales.
 		axisIn := func() float32 {
 			now := p.rsTime()
 			if old != nil && old.axis != cur.axis && (mo.moves(rsZoom, now) || mo.moves(rsMetric, now)) {
@@ -702,7 +700,7 @@ func (a *app) rsChart(m locales.Messages, p *readStatsPage, ch []rsBarLevel, h f
 	})
 }
 
-// rsTickAtCut 是被打断的那次（prev，镜头 g）在 cut 那一刻把它的新刻度 x 画在哪、多不透明。
+// rsTickAtCut returns the position and opacity of a new tick in the previous transition at the interruption time.
 func rsTickAtCut(prev *rsMotion, g *rsRelation, cut time.Time, x float32) (float32, float32) {
 	if prev == nil || prev.reduce || !prev.running(cut) {
 		return x, 1
@@ -719,7 +717,7 @@ func rsTickAtCut(prev *rsMotion, g *rsRelation, cut time.Time, x float32) (float
 	return x, 1
 }
 
-// rsTicks 画一组柱子的刻度；变化中跟着镜头移动、淡入淡出。
+// rsTicks renders one set of ticks, moving and fading them with the viewport during a transition.
 func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool, g, pg *rsRelation, w float32, ink statsInk) {
 	n := len(s.bs)
 	mo := p.motion
@@ -727,7 +725,7 @@ func (a *app) rsTicks(m locales.Messages, p *readStatsPage, s *rsBars, old bool,
 		now := p.rsTime()
 		switch {
 		case mo.cuts(now) && mo.kind != rsFlip:
-			// 打断了上一次：旧刻度停在打断那刻的位置，从那时的透明度淡出
+			// An interrupted tick fades from the position and opacity it had at the cut.
 			k := mo.prog(now, 0, mo.dur())
 			if old {
 				cx, co := rsTickAtCut(mo.prev, pg, mo.cut, x)

@@ -12,17 +12,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 阅读统计页的版式：页头（标题、范围、翻页），下面依次是概览、趋势，日历和排行宽时并排、窄时上下。
+// The stats page starts with the heading, range, and paging controls, then the summary and trend. Calendar and ranking sit side by side only when there is room.
 const (
 	rsCardR      = 20
 	rsCardPadY   = 18
 	rsCardPadX   = 20
 	rsCardGap    = 16
-	rsSideMin    = 760 // 卡片区够宽时日历和排行并排
-	rsCalW       = 282 // 并排时日历的宽
+	rsSideMin    = 760 // Minimum card-area width for side-by-side calendar and ranking.
+	rsCalW       = 282 // Calendar width in the side-by-side layout.
 	rsChartH     = 160
-	rsChartLow   = 140 // 卡片窄于 700 时
-	rsChartTop   = 24  // 顶线离图顶，上面放刻度
+	rsChartLow   = 140 // Chart height for cards narrower than 700.
+	rsChartTop   = 24  // Top inset for the plot's upper line, leaving space for the scale label.
 	rsTickH      = 18
 	rsTickGap    = 6
 	rsBarMaxW    = 40
@@ -37,7 +37,7 @@ const (
 func (a *app) readStatsView() {
 	p := a.openStats()
 	c := ui.Current()
-	// 从侧栏进来时播进场；从作品详情回来不播
+	// Play the entrance from the sidebar, not on return from a work detail page.
 	back := p.toDetail
 	p.toDetail = false
 	a.rsStartClock(p, c)
@@ -50,7 +50,7 @@ func (a *app) readStatsView() {
 			p.motion.head = true
 		}
 	}
-	// 作品列表是统计页里的一层：开着时整页换成它，回来时不再播进场
+	// The works list replaces the main stats view within this page without replaying the entrance on return.
 	ui.DynamicOn(live(func() bool { return p.works != nil }), func(works bool) {
 		if works {
 			a.rsWorksView(p)
@@ -95,7 +95,7 @@ func (a *app) rsMainView(p *readStatsPage) {
 	})
 }
 
-// rsSig 涵盖正文用到的一切状态：只在它变了时重建，悬停等局部状态不被别处的刷新打断。
+// rsSig captures the inputs that rebuild the body so unrelated updates do not interrupt local state such as hover.
 type rsSig struct {
 	w       float32
 	rng     readstats.Range
@@ -132,7 +132,7 @@ func (a *app) rsHead(p *readStatsPage) {
 	})
 }
 
-// rsRangeTabs 是周、月、年、全部的切换；统计页和作品列表共用。
+// rsRangeTabs switches among Week, Month, Year, and All in both the stats page and the works list.
 func (a *app) rsRangeTabs(p *readStatsPage) {
 	m := locales.In(ui.Current().Locale())
 	ui.Dynamic(func() {
@@ -159,7 +159,7 @@ func (a *app) rsStepper(p *readStatsPage) {
 	kitIconButton(m.StatsEarlier(), iconBack, kitButtonOpts{DisabledFn: live(func() bool {
 		return p.book == nil || !p.period.HasPrev(p.book.First())
 	})}).OnClick(act(func() { a.stepStats(p, -1) }))
-	// 翻页时旧的段名推出去、新的推进来；换范围时淡入淡出
+	// Paging slides the previous period label out and the new one in; range changes crossfade them.
 	h := (kitButtonOpts{}).Size.height()
 	ui.Box().Style(style.Width(rsStepLabelW), style.Height(h), style.Overflow(style.Clip), style.NoShrink(true)).Children(func() {
 		ui.DynamicOn(live(func() int { return p.motion.seq }), func(int) {
@@ -300,7 +300,7 @@ func rsTitleStyle() style.Attr {
 	return style.Of(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 }
 
-// rsCrossTitle 是换范围时淡入淡出的卡片标题。
+// rsCrossTitle crossfades card titles as the range changes.
 func (p *readStatsPage) rsCrossTitle(old, cur string, dur time.Duration) {
 	if old == "" || old == cur {
 		ui.Text(cur).Style(rsTitleStyle())
@@ -335,16 +335,16 @@ func rsCardHeadWith(title func(), note string, right func()) {
 	})
 }
 
-// ── 概览 ───────────────────────────────────────────────────────
+// Summary.
 
 type rsFigure struct {
 	slot                          int
 	key, label, value, unit, note string
-	raw                           float64              // 滚动用的数；小于 0 时不滚
-	show                          func(float64) string // 把滚到一半的数写出来
+	raw                           float64              // Raw value for animation; negative disables the roll.
+	show                          func(float64) string // Formats the displayed value while the roll is in progress.
 }
 
-// rsFigureCols 是概览一行放几项：五项放不下时分成三加二，不留一项单独一行。
+// rsFigureCols uses three plus two items rather than leaving one alone when five no longer fit.
 func rsFigureCols(cw float32) int {
 	if cw < 700 {
 		return 3
@@ -466,7 +466,7 @@ func (a *app) rsFigures(m locales.Messages, p *readStatsPage) []rsFigure {
 	return []rsFigure{dur, done, days, pages, speed}
 }
 
-// rsRaws 是概览五项的数：时长（分）、读完、天数、页数、每话分钟；写不出的是 -1。
+// rsRaws supplies duration in minutes, completed chapters, reading days, pages, and minutes per chapter. A missing value is -1.
 func rsRaws(p *readStatsPage) [5]float64 {
 	per := p.period
 	s := p.book.Summarize(per.Start, per.End)
@@ -480,14 +480,14 @@ func rsRaws(p *readStatsPage) [5]float64 {
 	return out
 }
 
-// rsCompare 和前一段比时长：这段还没过完时比前一段的同样天数。
+// rsCompare compares reading time with the previous period. For an active period, use the same number of elapsed local calendar days, capped at the previous period's end.
 func (a *app) rsCompare(m locales.Messages, p *readStatsPage, cur time.Duration) string {
 	per := p.period
 	from, to, ok := per.Compare(a.now)
 	if !ok {
 		return ""
 	}
-	// 那段还没开始记录：没有可比的
+	// Skip the comparison when no records reach into the previous interval.
 	if f := p.book.First(); f.IsZero() || !f.Before(to) {
 		return ""
 	}
@@ -532,7 +532,7 @@ func (a *app) rsCompare(m locales.Messages, p *readStatsPage, cur time.Duration)
 	return m.StatsCompareLess(base, amount)
 }
 
-// rsDuration 写成「1 小时 5 分」；不到一分钟也记一分钟。
+// rsDuration formats hours and minutes (for example, 「1 小时 5 分」 in Chinese), using at least one minute for positive durations.
 func rsDuration(m locales.Messages, d time.Duration) string {
 	mins := int(math.Round(d.Minutes()))
 	if d > 0 {
@@ -548,7 +548,7 @@ func rsDuration(m locales.Messages, d time.Duration) string {
 	return m.StatsDurationM(mm)
 }
 
-// readStatsBar 是页头滚走后浮起的小岛：范围、前后翻页和回到顶部。
+// readStatsBar floats after the header scrolls out, enabling range changes, paging, and scrolling to the top.
 func (a *app) readStatsBar() {
 	p := a.stats
 	if p == nil {
@@ -569,7 +569,7 @@ func (a *app) readStatsIsland(p *readStatsPage) {
 	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 }
 
-// readStatsRangeIsland 是小岛上的范围选择和前后翻页；统计页和作品列表共用。
+// readStatsRangeIsland supplies the floating range and paging controls shared by both views.
 func (a *app) readStatsRangeIsland(p *readStatsPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

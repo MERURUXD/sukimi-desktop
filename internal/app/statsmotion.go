@@ -8,16 +8,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 统计页的动效：进页面时卡片依次浮现、数字从 0 滚到终值、柱子逐列长出、日历格子由小变大；
-// 换范围时柱子和日历按时间对齐连续缩放，翻页时整段推过去，换指标时柱子换刻度。
-// 系统要求减少动画时一律直接换成新的，图和日历只淡入。时长和缓动沿用首页统计卡和控件的参数。
+// On entry, stagger the cards, count up the summary, grow the chart bars, and scale in calendar cells.
+// Range changes zoom by time, paging slides periods, and metric changes update the chart scale.
+// With reduced motion, swap states directly and only fade the chart and calendar for range changes or paging. Use the Home stats and control timings.
 const (
 	rsCardStep  = 40 * time.Millisecond
 	rsCardIn    = 260 * time.Millisecond
 	rsCardRise  = 8
 	rsBarAt     = 80 * time.Millisecond
 	rsCalAt     = 160 * time.Millisecond
-	rsCalSweep  = 200 * time.Millisecond // 日历从左到右依次浮现，最右边晚这么久
+	rsCalSweep  = 200 * time.Millisecond // Stagger calendar columns across this total delay.
 	rsRankAt    = 200 * time.Millisecond
 	rsRankStep  = 40 * time.Millisecond
 	rsZoomDur   = 460 * time.Millisecond
@@ -31,13 +31,13 @@ type rsKind int
 
 const (
 	rsStill  rsKind = iota
-	rsEnter         // 从侧栏进来
-	rsZoom          // 换范围
-	rsFlip          // 翻到前一段或后一段
-	rsMetric        // 换指标
+	rsEnter         // Entered from the sidebar.
+	rsZoom          // Changed the date range.
+	rsFlip          // Paged to the preceding or following period.
+	rsMetric        // Changed the chart metric.
 )
 
-// rsShot 是变化前的样子：哪段、按哪项画、概览的数。
+// rsShot records the period, metric, and visible summary values before the transition.
 type rsShot struct {
 	per    readstats.Period
 	metric int
@@ -50,17 +50,17 @@ type rsMotion struct {
 	dir    int
 	from   rsShot
 	reduce bool
-	head   bool // 页头也跟着浮现：进来时数据已经在了
+	head   bool // Reveal the header too when data was already present on entry.
 	seq    int
-	// prev 是被这次打断、还没放完的那次；cut 是打断的时刻。打断时从 prev 在 cut 那一刻画出的样子接着变，不跳回它的终点。
+	// prev is the interrupted transition and cut is the interruption time. Continue from its rendered frame at cut, not its final frame.
 	prev *rsMotion
 	cut  time.Time
 }
 
-// rsChainDepth 是最多往回接几次被打断的变化；再早的直接落到它的终点。
+// rsChainDepth caps the number of interrupted transitions to retain. Start older layers at their settled state.
 const rsChainDepth = 3
 
-// dur 是柱子和日历这次变化的时长（不含数字滚动和刻度淡出）。
+// dur is the main chart and calendar transition duration, excluding delayed axis fades and number rolls.
 func (mo rsMotion) dur() time.Duration {
 	switch mo.kind {
 	case rsZoom:
@@ -73,12 +73,12 @@ func (mo rsMotion) dur() time.Duration {
 	return 0
 }
 
-// cuts 说这次是不是打断了上一次、而且还在接着变。
+// cuts reports an active transition that began by interrupting another one.
 func (mo rsMotion) cuts(now time.Time) bool {
 	return mo.prev != nil && !mo.reduce && now.Sub(mo.at) < mo.dur()
 }
 
-// span 是这次变化要动多久。
+// span includes the full transition lifetime, including any trailing effects.
 func (mo rsMotion) span() time.Duration {
 	if mo.reduce {
 		if mo.kind == rsZoom || mo.kind == rsFlip {
@@ -90,7 +90,7 @@ func (mo rsMotion) span() time.Duration {
 	case rsEnter:
 		return enterRollAt + enterRoll
 	case rsZoom:
-		return rsZoomDur + rsCardIn // 刻度晚一点淡完
+		return rsZoomDur + rsCardIn // Allow extra time for the axis fade.
 	case rsFlip:
 		return rsFlipDur
 	case rsMetric:
@@ -103,17 +103,17 @@ func (mo rsMotion) running(now time.Time) bool {
 	return mo.kind != rsStill && now.Sub(mo.at) < mo.span()
 }
 
-// prog 是从 delay 起、用 dur 走完的一段，按 kitEaseOut 走：0 到 1。
+// prog runs from 0 to 1 using kitEaseOut, starting after delay and taking dur.
 func (mo rsMotion) prog(now time.Time, delay, dur time.Duration) float32 {
 	return kitEaseOut(clamp01(float32(now.Sub(mo.at)-delay) / float32(dur)))
 }
 
-// moves 说这次变化要不要真的动（减少动画时只淡入）。
+// moves reports active geometry motion, which is disabled under reduced motion.
 func (mo rsMotion) moves(kind rsKind, now time.Time) bool {
 	return mo.kind == kind && !mo.reduce && mo.running(now)
 }
 
-// fade 是减少动画时换范围、翻页后图和日历的淡入。
+// fade is the chart and calendar fade used for reduced-motion range changes and paging.
 func (mo rsMotion) fade(now time.Time) float32 {
 	if !mo.reduce || mo.kind != rsZoom && mo.kind != rsFlip {
 		return 1
@@ -121,25 +121,25 @@ func (mo rsMotion) fade(now time.Time) float32 {
 	return clamp01(float32(now.Sub(mo.at)) / float32(rsFadeDur))
 }
 
-// rsClock 是页面的动画时钟：动的时候每帧更新，读它的绑定跟着重算。
+// rsClock updates bound animation values once per frame while there is active work.
 type rsClock struct {
 	now  *ui.Signal[time.Time]
 	ctx  *ui.Context
 	loop *ui.FrameLoop
 }
 
-// rsStartClock 在统计页建起时调用：时钟跟着页面走，页面离开就停。
+// rsStartClock creates a frame loop scoped to the mounted stats page.
 func (a *app) rsStartClock(p *readStatsPage, c *ui.Context) {
 	p.clock = &rsClock{now: ui.NewSignal(c.Now()), ctx: c}
 	clk := p.clock
 	clk.loop = ui.OnFrame(func(f ui.Frame) bool {
 		clk.now.Set(f.Now)
-		// 被打断的那次可能比这次放得久（换指标打断换范围时日历还在缩放），时钟走到最晚的那个结束
+		// Keep ticking through the latest deadline; for example, the calendar can still be zooming after a metric change interrupts the range change.
 		return f.Now.Before(p.busy)
 	})
 }
 
-// rsTime 读动画时钟；页面没建起时是零。
+// rsTime returns the animation clock time, or zero before the page is mounted.
 func (p *readStatsPage) rsTime() time.Time {
 	if p.clock == nil {
 		return time.Time{}
@@ -147,14 +147,14 @@ func (p *readStatsPage) rsTime() time.Time {
 	return p.clock.now.Get()
 }
 
-// rsMoving 说这会儿是不是正在变：悬停提示等它停下再出来。
+// rsMoving suppresses hover tooltips while a state change is in flight.
 func (p *readStatsPage) rsMoving() bool {
 	return p.rsMovingAt(p.rsTime())
 }
 
 func (p *readStatsPage) rsMovingAt(now time.Time) bool { return now.Before(p.moving) }
 
-// rsPlay 开始一次变化；from 是变化前的样子。
+// rsPlay starts a transition from the captured pre-change state.
 func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
 	clk := p.clock
 	if clk == nil {
@@ -164,7 +164,7 @@ func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
 	next := rsMotion{kind: kind, at: now, dir: dir, from: from, reduce: ui.Untrack(clk.ctx.Preferences).ReduceMotion, seq: p.motion.seq + 1}
 	if cur := p.motion; cur.kind != rsStill && !cur.reduce && !next.reduce && now.Before(p.busy) {
 		next.prev, next.cut = &cur, now
-		// 只往回接几层，再早的就当已经放完
+		// Cap the retained history so older transitions need not be evaluated.
 		at := next.prev
 		for range rsChainDepth - 1 {
 			if at.prev == nil {
@@ -187,11 +187,11 @@ func (p *readStatsPage) rsPlay(kind rsKind, dir int, from rsShot) {
 	clk.loop.Start()
 }
 
-// rsShotOf 记下现在的样子，好从它变过去。
+// rsShotOf captures the current state as the next transition's starting point.
 func (p *readStatsPage) rsShotOf() rsShot {
 	s := rsShot{per: p.period, metric: p.rsMetric()}
 	if p.book != nil {
-		// 概览的数记这会儿显示的那个：上一次还在滚时从滚到一半的数接着滚
+		// Capture the summary number actually visible, not its target, so an interrupted count-up resumes without a jump.
 		s.figs = rsRaws(p)
 		for i, v := range s.figs {
 			if v >= 0 {
@@ -202,7 +202,7 @@ func (p *readStatsPage) rsShotOf() rsShot {
 	return s
 }
 
-// rsCardIn 是第 i 张卡片进场的进度（0 是页头）。
+// rsCardIn returns the entrance progress for card i; index zero is the header.
 func (p *readStatsPage) rsCardIn(i int) float32 {
 	now := p.rsTime()
 	mo := p.motion
@@ -212,7 +212,7 @@ func (p *readStatsPage) rsCardIn(i int) float32 {
 	return mo.prog(now, time.Duration(i)*rsCardStep, rsCardIn)
 }
 
-// rsRise 让一张卡片在进页面时浮起淡入。
+// rsRise raises and fades in a card on entry.
 func (p *readStatsPage) rsRise(el ui.Element, i int) ui.Element {
 	return el.Style(
 		ui.LiveOpacity(func() float32 { return p.rsCardIn(i) }),
@@ -220,7 +220,7 @@ func (p *readStatsPage) rsRise(el ui.Element, i int) ui.Element {
 	)
 }
 
-// rsRoll 是概览第 i 项这会儿显示的数：进页面从 0 滚上来，换段从旧值滚到新值。
+// rsRoll displays the interpolated value for summary item i, from zero on entry or from its prior value on a period change.
 func (p *readStatsPage) rsRoll(i int, v float64) float64 {
 	mo := p.motion
 	return rsRollAt(&mo, i, v, p.rsTime())
@@ -241,7 +241,7 @@ func rsRollAt(mo *rsMotion, i int, v float64, now time.Time) float64 {
 		}
 		return old + (v-old)*float64(mo.prog(now, 0, rsRollDur))
 	case rsMetric:
-		// 换指标不改概览的数：被它打断的那次接着滚
+		// A metric change leaves summary values alone; let the interrupted count-up continue.
 		return rsRollAt(mo.prev, i, v, now)
 	}
 	return v
@@ -249,14 +249,14 @@ func rsRollAt(mo *rsMotion, i int, v float64, now time.Time) float64 {
 
 func rsLerp(a, b, k float32) float32 { return a + (b-a)*k }
 
-// rsOpaque 是半透明的 col 叠在 under 上的等效实色：并拢的几根柱子用它，相邻的边互相压一点也不会叠深。
+// rsOpaque composites col against under so overlapping merged-bar edges do not accumulate opacity and appear darker.
 func rsOpaque(col, under style.Color) style.Color {
 	k := float32(col.A) / 255
 	mix := func(a, b uint8) uint8 { return uint8(float32(a)*k + float32(b)*(1-k) + 0.5) }
 	return style.Color{R: mix(col.R, under.R), G: mix(col.G, under.G), B: mix(col.B, under.B), A: under.A}
 }
 
-// rsAnchor 是一段里定位用的那天：含今天就是今天，周取周四（和日历画的月一致），其余取最后一天。
+// rsAnchor uses today when in the period, otherwise Thursday for a week (matching the chosen calendar month) or the last day for other ranges.
 func rsAnchor(per readstats.Period, now time.Time) time.Time {
 	switch {
 	case per.Contains(now):
