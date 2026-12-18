@@ -43,7 +43,7 @@ type BackupFlags struct {
 	IncludeUserSettings   *bool `json:"includeUserSettings,omitempty"`
 }
 
-// ValidatedBackup 只能由一次成功的 multipart 校验产生。恢复时还会核对文件摘要和会话。
+// ValidatedBackup is issued only after successful multipart validation. Restore checks the file digest and session again.
 type ValidatedBackup struct {
 	valid           bool
 	id              [32]byte
@@ -72,10 +72,10 @@ func (v ValidatedBackup) MissingTrackers() []backend.MissingBackupTracker {
 	return append([]backend.MissingBackupTracker(nil), v.missingTrackers...)
 }
 
-// MetaAccounts：恢复到 Suwayomi 时按账号存的页书签原样写回各账号，不用选。
+// MetaAccounts returns nil because Suwayomi restores page bookmarks to their original accounts without prompting for an account.
 func (v ValidatedBackup) MetaAccounts() []int { return nil }
 
-// RestoreConfirmation 是调用方在用户明确确认后，从某个具体校验结果生成的一次性确认。
+// RestoreConfirmation authorizes one restore attempt for a specific validation result. Create it only after the user explicitly approves the restore.
 type RestoreConfirmation struct {
 	valid        bool
 	validationID [32]byte
@@ -319,7 +319,7 @@ func (b *BackupClient) CreateBackup(ctx context.Context, flags *BackupFlags) (Ba
 		Variables: map[string]any{"input": input},
 	}, &data, epoch)
 	if err != nil || data.CreateBackup == nil || data.CreateBackup.URL == nil || *data.CreateBackup.URL == "" {
-		// 会话级失败（要重新登录、状态码）原样上抛，归成「请求失败」界面就说不清了
+		// Propagate specific errors so the UI can distinguish them from a generic backup request failure.
 		if err != nil && !errors.Is(err, backend.ErrBackupRequestFailed) {
 			return BackupArtifact{}, err
 		}
@@ -517,7 +517,7 @@ func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (backe
 		MangaProgress *int    `json:"mangaProgress"`
 		TotalManga    *int    `json:"totalManga"`
 	}
-	// 只有明确返回 null 才表示任务不存在，缺字段时仍按读取失败处理。
+	// After a successful query, an explicit null restoreStatus means the job was not found. An omitted status or missing required fields means it could not be read.
 	data := struct {
 		RestoreStatus *progress `json:"restoreStatus"`
 	}{RestoreStatus: &progress{}}

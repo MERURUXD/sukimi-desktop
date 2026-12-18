@@ -15,41 +15,41 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// suwayomiImport 是设置 › 备份里「从 Suwayomi 恢复」的表单，连着 Shiki 时才有。
-// 密码只在内存里，发出去就清空，不写盘不进日志。
+// suwayomiImport holds the Restore from Suwayomi form in Backup settings, available when connected to Shiki.
+// Keep the password in memory and clear the form field on submit. Do not save or log it.
 type suwayomiImport struct {
 	addr, user, pass string
 	err              catalogError
-	// carrying 是恢复成功后正在搬标记；marks 是结果，markErr 非 nil 时 retry 再搬一次。
+	// carrying tracks post-restore mark migration. marks holds its plan, and retry repeats the migration if markErr is set.
 	carrying bool
 	marks    *markmove.Plan
 	markErr  catalogError
 	retry    func()
 }
 
-// suwayomiMarks 是取备份时一并从 Suwayomi 读下的标记：被标记作品的身份也先查好，
-// 之后只连 Shiki，不必让 Suwayomi 的会话等着用户确认和恢复。
+// suwayomiMarks contains the source marks and manga identities collected alongside the backup.
+// This lets the temporary Suwayomi session close before the user confirms the restore in Shiki.
 type suwayomiMarks struct {
 	side markmove.Side
 	refs []backend.MangaRef
-	// account 是取备份用的那个账号：Shiki 只把它按账号存的页书签当作当前用户的
+	// account is the account used to fetch the backup. Shiki uses it to adopt only that account's page bookmarks.
 	account int
 }
 
 var errNotSuwayomi = errors.New("not a Suwayomi server")
 
-// tooOldError 是那台 Suwayomi 比本客户端支持的旧，与连接时一样不连。
+// tooOldError reports a Suwayomi server below the minimum version supported by this client.
 type tooOldError struct{ version, min string }
 
 func (e *tooOldError) Error() string { return "Suwayomi " + e.version + " is older than " + e.min }
 
-// fetchSuwayomi 开一个临时的 Suwayomi 会话，让那边生成一份备份并读下标记，读完即退出登录。
-// 临时会话的令牌只在内存里，不碰本机存的令牌、当前连接与本机数据；那边只读。
-// 备份放在内存里：恢复时要整份上传，Shiki 也是整份读进内存校验。
+// fetchSuwayomi opens a temporary session to export a backup and read marks, then signs out.
+// The session uses in-memory tokens and leaves the current connection and saved tokens untouched. It does not modify library entries on the source.
+// Keep the backup in memory because Shiki validates and imports it as a whole file.
 func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass string) ([]byte, suwayomiMarks, error) {
 	info, err := dial.Probe(ctx, addr)
 	switch {
-	case info.TooOld && info.Instance.Kind == backend.Suwayomi: // 太旧时 Probe 可能同时报错，先认这个
+	case info.TooOld && info.Instance.Kind == backend.Suwayomi: // Check this first because Probe may also return an error for an older server.
 		return nil, suwayomiMarks{}, &tooOldError{info.Version, info.MinVersion}
 	case err != nil:
 		return nil, suwayomiMarks{}, err
@@ -78,13 +78,13 @@ func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass s
 	if err != nil {
 		return nil, suwayomiMarks{}, err
 	}
-	// 读标记时已查过账号，这里取的是同一个；查不到就不往下，不让 Shiki 按备份猜
+	// Get the account used for the marks. If it cannot be determined, stop rather than letting Shiki infer it from the backup.
 	account, err := from.CurrentUser(ctx)
 	if err != nil {
 		return nil, suwayomiMarks{}, err
 	}
 	got := suwayomiMarks{side: side, account: account}
-	// 被标记的作品都先查好身份：书库外的不在备份里，书库里的也可能没恢复成功，都要在 Shiki 上另找
+	// Preload identities for marked manga. Entries outside the library, or ones that fail to restore, need a separate lookup in Shiki.
 	if ids := markmove.Unplaced(side, markmove.Side{}); len(ids) > 0 {
 		if lookup, ok := from.(backend.OriginLookup); ok {
 			if got.refs, err = lookup.MangaOrigins(ctx, ids); err != nil {
@@ -95,7 +95,7 @@ func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass s
 	return buf.Bytes(), got, nil
 }
 
-// moveMarks 把从 Suwayomi 读下的标记写到 to：先写标记，再标搁置。to 上已有的不覆盖。
+// moveMarks applies the source marks without overwriting existing ones, then applies the shelved state.
 func moveMarks(ctx context.Context, src suwayomiMarks, to backend.Conn) (markmove.Plan, error) {
 	dst, err := markIdentity(ctx, to)
 	if err != nil {
@@ -112,7 +112,7 @@ func moveMarks(ctx context.Context, src suwayomiMarks, to backend.Conn) (markmov
 		return markmove.Plan{}, err
 	}
 	if len(found) > 0 {
-		// 找或建作品时目标可能新建了图源，按图源记的 NSFW 标记要对上它
+		// Resolving manga can create sources on the destination. Refresh source identities before mapping per-source NSFW marks.
 		if dst.Origins, err = to.Origins(ctx); err != nil {
 			return markmove.Plan{}, err
 		}
@@ -136,8 +136,8 @@ func moveMarks(ctx context.Context, src suwayomiMarks, to backend.Conn) (markmov
 	return p, nil
 }
 
-// placeOutside 给书库对不上的标记作品在 to 上找或建同一部（不加入书库）。to 做不到就不找，
-// 这些标记照旧算对不上。
+// placeOutside finds or creates destination manga for marked entries that did not match the library, without adding them to it.
+// If the destination cannot resolve identities, leave those entries unmatched.
 func placeOutside(ctx context.Context, to backend.Conn, src suwayomiMarks, dst markmove.Side) (map[int]int, error) {
 	resolve, ok := to.(backend.OriginResolver)
 	if !ok {
@@ -216,7 +216,7 @@ func legacyRestoreMarks(ctx context.Context, c backend.Conn) (map[string]string,
 	return values, nil
 }
 
-// restoreFromSuwayomi 取来 Suwayomi 的备份，校验后弹出与从文件恢复同一个确认面板。
+// restoreFromSuwayomi fetches and validates a backup, then opens the same confirmation sheet as a file restore.
 func (a *app) restoreFromSuwayomi() {
 	s, f := a.backupView, a.suwayomiImport
 	if s == nil || f == nil || s.busy() || f.carrying {
@@ -255,7 +255,7 @@ func (a *app) restoreFromSuwayomi() {
 	})
 }
 
-// unreadableError 是取来的备份没通过当前服务端的校验，与取备份时出的错分开说。
+// unreadableError distinguishes a fetched backup that failed destination validation from a failure to retrieve it.
 type unreadableError struct{ err error }
 
 func (e *unreadableError) Error() string { return e.err.Error() }
@@ -277,7 +277,7 @@ func suwayomiError(err error) catalogError {
 	}
 }
 
-// carryMarks 在恢复成功后把取备份时读下的标记搬过来。
+// carryMarks transfers the marks gathered during export after a successful backup restore. A failed transfer can be retried separately.
 func (a *app) carryMarks(carry *suwayomiMarks) {
 	f := a.suwayomiImport
 	if f == nil || a.conn == nil || f.carrying {
@@ -298,7 +298,7 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 			} else {
 				f.marks = &plan
 			}
-			// 离开备份这一栏后才搬完：之前的提示条只说了备份已恢复，搬得怎样也用提示条说
+			// If the backup tab is hidden, announce the mark migration separately from the earlier restore notification.
 			if !a.backupTabShown() {
 				m := a.messages()
 				if f.markErr != nil {

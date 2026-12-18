@@ -31,7 +31,7 @@ type backupView struct {
 
 	creating bool
 	notice   func(locales.Messages) string
-	// bookmarkNote 跟在恢复完成的提示后面：备份里按账号存的页书签有没有成为自己的
+	// bookmarkNote accompanies the completion notice when some per-account page bookmarks did not become the current user's.
 	bookmarkNote       catalogError
 	problem            catalogError
 	backupOmissions    backend.WorkBackupOmissions
@@ -41,7 +41,7 @@ type backupView struct {
 	checking  bool
 	fetching  bool
 	validated backend.ValidatedBackup
-	// 校验过的备份在 path 的文件里，或从 Suwayomi 取来、在 data 里（carry 是一并读下的标记）
+	// Keep a local backup by path, or keep a fetched Suwayomi backup in data with its source marks in carry.
 	path      string
 	data      []byte
 	carry     *suwayomiMarks
@@ -49,7 +49,7 @@ type backupView struct {
 	opts      backend.RestoreOptions
 	restoring bool
 	status    backend.RestoreStatus
-	// restoredAccount 是正在进行的恢复认领页书签的 Suwayomi 账号号，nil 是没指定
+	// restoredAccount is the source account selected for bookmark adoption in the current restore, or nil if none was selected.
 	restoredAccount *int
 }
 
@@ -57,12 +57,11 @@ func (s *backupView) busy() bool {
 	return s.creating || s.checking || s.fetching || s.restoring
 }
 
-// restoreRunning：恢复备份已经发出、还没结束。
+// restoreRunning includes waiting for existing page-bookmark writes, submitting the restore, and polling the job.
 func (a *app) restoreRunning() bool {
 	return a.backupView != nil && a.backupView.restoring
 }
 
-// dropValidated 丢掉这次校验和要恢复的备份。
 func (s *backupView) dropValidated() {
 	s.validated, s.path, s.data, s.carry = nil, "", nil, nil
 }
@@ -260,7 +259,7 @@ func (a *app) startRestore() {
 	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
 	s.notice, s.bookmarkNote, s.restoredAccount = nil, nil, opts.SuwayomiAccount
 	ctx, ctrl := a.sessionCtx, s.ctrl
-	// restoring 已经挡住新的页书签修改；已经发出的等它们落了再恢复，免得晚于导入写进去、冲掉恢复来的
+	// restoring already blocks new page-bookmark edits. Wait for existing writes to return before submitting so they cannot overwrite imported bookmarks.
 	a.afterPageWrites(func() { a.submitRestore(ctx, s, ctrl, v, path, data, carry, opts) })
 }
 
@@ -296,7 +295,7 @@ func (a *app) restoreNotStarted(s *backupView, problem catalogError) {
 	}
 }
 
-// pollRestore 等恢复结束；carry 不为 nil 时恢复的是 Suwayomi 的备份，成功后接着搬标记。
+// pollRestore waits for the restore to finish. If it succeeds and carry is set, migrate the marks fetched from Suwayomi separately.
 func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay time.Duration) {
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
@@ -308,16 +307,16 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 		}
 		st, err := ctrl.status(ctx, job)
 		return func() {
-			// 离开备份这一栏后才恢复完，栏里的结果看不到，用提示条说
+			// Report the result in a toast when the backup tab is no longer visible.
 			offPage := !a.backupTabShown()
 			if err != nil {
 				s.problem = func(m locales.Messages) string { return m.SettingsRestoreProgressFailed(backupErrorDetail(m, err)) }
 				if !restoreJobLost(err) {
-					// 一时读不到进度不等于恢复停了：仍算在恢复，页书签照旧不让改，隔一阵再问
+					// A transient status failure does not establish that the job stopped. Keep edits blocked and poll again with backoff.
 					a.pollRestore(job, carry, min(max(2*delay, time.Second), restorePollMax))
 					return
 				}
-				// 再也问不到这个任务了：不知道恢复写了什么，开着的页书签当恢复前的重取
+				// Stop polling without assuming what the job wrote. Release the restore-specific edit block, invalidate page bookmarks, and reload the library.
 				s.restoring = false
 				a.distrustAllPageMarks()
 				if offPage {
@@ -332,8 +331,8 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				return
 			}
 			s.restoring = false
-			// 恢复可能写了页书签（失败时已恢复的部分也留着）：开着的详情、阅读器里那份是恢复前的，
-			// 照它整份写回会冲掉恢复来的
+			// Even a failed restore may have changed page bookmarks. Treat loaded bookmarks and earlier responses as stale
+			// so a later replacement of the whole list cannot overwrite the imported copies.
 			a.distrustAllPageMarks()
 			if st.Succeeded() {
 				s.notice = locales.Messages.SettingsRestoreComplete
@@ -360,19 +359,19 @@ func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay ti
 				if offPage {
 					a.fail(s.problem(a.messages()))
 				}
-				// 提示说恢复了的部分留在书库里，书库就得读出它们
+				// Refresh the library because a failed job can still leave partially restored entries.
 				a.loadLibrary()
 			}
 		}
 	})
 }
 
-// backupTabShown：设置里正显示着备份这一栏（不经 shownSettingsTab：那会让分栏表的初始化绕回自己）。
-// restorePollMax 是读不到恢复进度时重问的最长间隔。
+// Keep backupTabShown independent of shownSettingsTab to avoid recursive tab initialization.
+// restorePollMax caps the retry interval when restore status cannot be read.
 const restorePollMax = 30 * time.Second
 
-// restoreJobLost：读进度的错误说明再也问不到这个恢复任务（会话换了、任务没了、回的结果读不懂），
-// 重问没用；别的（网络、服务端一时出错）过一阵再问。
+// restoreJobLost reports errors that make polling this job pointless: a lost session or job, or an unreadable result or unsupported status.
+// Retry other failures, such as temporary network or server errors.
 func restoreJobLost(err error) bool {
 	for _, lost := range []error{backend.ErrBackupSessionChanged, backend.ErrBackupNoSession, backend.ErrNotFound,
 		backend.ErrBackupRestoreResult, backend.ErrBackupRestoreState} {
@@ -387,8 +386,8 @@ func (a *app) backupTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "backup"
 }
 
-// restoreBookmarkNote 说备份里按账号存的页书签没有成为自己的：没选账号而备份里有好几个，
-// 或选了的账号在备份里没有。都不是就没什么要说。
+// restoreBookmarkNote explains why per-account page bookmarks were not adopted:
+// either the selected account was absent or the job reported unclaimed accounts.
 func restoreBookmarkNote(st backend.RestoreStatus, account *int) catalogError {
 	switch {
 	case st.MetaAccountMissing && account != nil:
@@ -471,7 +470,7 @@ func (a *app) backupSettingsView() {
 					return label
 				})).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 				hint := m.SettingsRestoreContinueHint()
-				if a.cfg.Server == connect.LocalAddr { // 内置 Shiki 随 Sukimi 退出
+				if a.cfg.Server == connect.LocalAddr { // Embedded Shiki stops when Sukimi exits.
 					hint = m.SettingsRestoreContinueLocalHint()
 				}
 				settingHint(hint)
@@ -568,7 +567,7 @@ func (a *app) backupSettingsView() {
 		}
 		autoBackup := settingsGroupAutomaticBackup
 		if !acc.CanManageGlobal {
-			section(autoBackup, func() {}) // 普通账号读不到自动备份设置，只留说明
+			section(autoBackup, func() {}) // Leave only the description for accounts that cannot manage global settings.
 			return
 		}
 		g := s.snap.Settings
@@ -626,7 +625,7 @@ func (a *app) backupSettingsView() {
 			{m.SettingsClientData(), m.SettingsClientDataHint(), func() bool { return s.snap.Settings.IncludeClientData }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
 			{m.SettingsServerSection(), "", func() bool { return s.snap.Settings.IncludeServerSettings }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
 		}
-		if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
+		if g.IncludeUserSettings != nil { // Legacy servers do not expose this option.
 			items = append(items, item{m.SettingsUserSettings(), "", func() bool {
 				return s.snap.Settings.IncludeUserSettings != nil && *s.snap.Settings.IncludeUserSettings
 			}, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
@@ -644,7 +643,7 @@ func (a *app) backupSettingsView() {
 	})
 }
 
-// missingSourcesMaxH 是恢复面板里缺失源列表的最大高度：三行标签。
+// missingSourcesMaxH caps the missing-source list at three rows of labels.
 const missingSourcesMaxH = 26*3 + 6*2
 
 func (a *app) restoreSheet(s *backupView) {
@@ -663,7 +662,7 @@ func (a *app) restoreSheet(s *backupView) {
 			settingHint(m.SettingsRestoreMergeHint())
 			if miss := v.MissingSources(); len(miss) > 0 {
 				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
-				// 缺的源可能很多：限高可滚，窗口矮时下面的账号选择和按钮仍在面板里
+				// Make long source lists scroll so the account picker and action buttons remain accessible in short windows.
 				ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 						for _, ms := range miss {
@@ -685,8 +684,8 @@ func (a *app) restoreSheet(s *backupView) {
 				}
 				settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
 			}
-			// 好几个 Suwayomi 账号的页书签在一份文件里：不选就哪个都不会成为自己的。
-			// 从 Suwayomi 直接取的备份已经知道是哪个账号，不用选
+			// If the backup lists several Suwayomi accounts, leaving the account blank keeps their page bookmarks unclaimed.
+			// When fetching directly from Suwayomi, the source account is already known.
 			if accounts := v.MetaAccounts(); len(accounts) > 1 && s.carry == nil {
 				opts := [][2]string{{"", m.SettingsRestoreBookmarkAccountNone()}}
 				for _, id := range accounts {
@@ -711,7 +710,7 @@ func (a *app) restoreSheet(s *backupView) {
 				})
 			}
 			acc := s.snap.Access
-			// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
+			// These checkboxes apply only to this restore. Align them with the body text and extend the hover background into the padding.
 			ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
 				if s.ctrl.settings == nil {
 					return
@@ -743,13 +742,13 @@ func (a *app) restoreSheet(s *backupView) {
 					s.sheet = false
 					s.dropValidated()
 				}))
-				// 备份设置权限还在载入时不让开始：载入前「恢复服务端设置」只能是关着的
+				// For backends that support backup settings, wait for settings and permissions before enabling Start Restore.
 				settingsSolidButtonLive("settings-restore-start", func() string { return m.SettingsRestoreStart() },
 					live(func() bool { return s.ctrl.settings != nil && s.loading }), a.startRestore)
 			})
 		})
 		ui.OnCleanup(func() {
-			if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验
+			if !s.sheet && !s.restoring { // If dismissed without starting a restore, discard this validation.
 				s.dropValidated()
 			}
 		})

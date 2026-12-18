@@ -14,12 +14,12 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// maxBackup 与 Shiki 收备份的上限一致。client 要把整份备份读进内存再发，超了就不读。
+// maxBackup matches Shiki's upload limit. The client sends the whole file from memory, so reject oversized files before reading them.
 const maxBackup = 256 << 20
 
 var _ backend.Backups = (*Session)(nil)
 
-// validated 只记文件的摘要，不留内容：确认框开着时不占内存，恢复时重读文件再比对。
+// validated keeps the file size and digest, not its contents. Restore rereads the file and checks both against the validation result.
 type validated struct {
 	s        *Session
 	epoch    int
@@ -53,7 +53,7 @@ type restoreJob struct {
 
 func (j *restoreJob) ID() string { return j.id }
 
-// CreateBackup 导出当前账号的书库。图源没有 Mihon 编号的漫画写不进 .tachibk，left 是这样的漫画数。
+// CreateBackup exports the current account's library. The returned count is the number of manga omitted from the .tachibk file because their sources lack a Mihon ID.
 func (s *Session) CreateBackup(ctx context.Context, dst io.Writer) (int, error) {
 	return call(ctx, s, func(c *client.Client) (int, error) { return c.ExportBackup(ctx, dst) })
 }
@@ -81,7 +81,7 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	return v, nil
 }
 
-// ConfirmRestore：Shiki 的恢复只认 SuwayomiAccount，options 原样留在确认上。
+// ConfirmRestore keeps the full options; Shiki uses only SuwayomiAccount when submitting the restore.
 func (s *Session) ConfirmRestore(v backend.ValidatedBackup, options backend.RestoreOptions) backend.RestoreConfirmation {
 	vb, _ := v.(*validated)
 	return &confirmation{v: vb, opts: options}
@@ -127,7 +127,7 @@ func (s *Session) RestoreStatus(ctx context.Context, j backend.RestoreJob) (back
 	return restoreStatus(got)
 }
 
-// restoreStatus：导入任务还没数出有几部漫画时算准备中。
+// restoreStatus reports preparation while a running job has no total. On success, Failed counts failed entries in the import result.
 func restoreStatus(j api.Job) (backend.RestoreStatus, error) {
 	switch j.State {
 	case api.JobRunning:
@@ -151,7 +151,7 @@ func restoreStatus(j api.Job) (backend.RestoreStatus, error) {
 	return backend.RestoreStatus{}, backend.ErrBackupRestoreState
 }
 
-// readBackup 先看文件多大，空的与超过上限的不读：误选大文件时不先把几百 MB 读进内存。
+// readBackup rejects empty or oversized files before reading them and enforces the same bounds on the bytes actually read.
 func readBackup(file io.ReadSeeker) ([]byte, error) {
 	size, err := file.Seek(0, io.SeekEnd)
 	switch {
@@ -177,7 +177,7 @@ func readBackup(file io.ReadSeeker) ([]byte, error) {
 	return data, nil
 }
 
-// backupError：文件读不成备份时服务端回 invalid，原话是英文的解析细节，换成本地化的说法。
+// backupError maps oversized and unreadable backups to localizable errors. Leave other errors unchanged.
 func backupError(err error) error {
 	switch {
 	case client.IsCode(err, api.CodeTooLarge):
