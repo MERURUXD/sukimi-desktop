@@ -184,7 +184,19 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 			func() [][2]string { return opts }, live(func() string { return a.cfg.updateChannel() }),
 			live(func() bool { u := a.updater(); return u.phase == updDownloading || u.phase == updReady }), a.setUpdateChannel)
 		settingsShow(live(a.devUpdates), func() {
-			settingRowLive(m.SettingsAboutUpdateCheck(), live(func() string { return a.devUpdateHint(m) }), func() {
+			// One row carries the state, the download progress and the release notes, so the group does not grow extra rows mid-download.
+			settingLine(func() {
+				settingName(m.SettingsAboutUpdateCheck())
+				settingHint(live(func() string { return a.devUpdateHint(m) }))
+				settingsShow(live(func() bool { return a.updater().phase == updDownloading }), func() {
+					ui.Row().Style(style.Width(style.Fill), style.Margin(6, 0, 2, 0)).Children(func() {
+						kitProgressBarLive(live(a.devUpdateProgress), 4)
+					})
+				})
+				settingsShow(live(func() bool { return a.devUpdateNotes() != "" && a.updater().phase != updDownloading }), func() {
+					ui.Text(live(a.devUpdateNotes)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
+				})
+			}, func() {
 				ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
 					phase := live(func() selfUpdatePhase { return a.updater().phase })
 					ui.Show(live(func() bool { return phase() == updAvailable }), func() {
@@ -209,14 +221,6 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 						}}).Key("settings-update-check").Disabled(checking).OnClick(act(func() { a.checkDevUpdate(false) }))
 					})
 				})
-			})
-			settingsShow(live(func() bool { return a.updater().phase == updDownloading }), func() {
-				settingLine(func() {
-					kitProgressBarLive(live(a.devUpdateProgress), 6).Style(style.Grow(1))
-				}, func() {})
-			})
-			settingsShow(live(func() bool { return a.devUpdateNotes() != "" }), func() {
-				settingsNote(a.devUpdateNotes())
 			})
 			settingSwitchKey("settings-update-auto", m.SettingsUpdateAutoCheck(), m.SettingsUpdateAutoCheckHint(),
 				live(func() bool { return a.cfg.updateAutoCheck() }), nil, a.setUpdateAutoCheck)
