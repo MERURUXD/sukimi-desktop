@@ -13,10 +13,10 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// morphSingleCase 跑 TestMorphSurfaceSingleMatchesStatic 的一条「样式×深色」用例：
-// 普通面板、按钮四态都要和 morphSurface 逐点一致，
-// 任何一点色差超过 2 就失败。拆成多个顶层测试是为了让 testall 的 LPT 分片把原来
-// 两分钟级的单条测试摊到不同进程；每条仍然标 heavyTest，快速层跳过的用例集合不变。
+// morphSingleCase runs one style/theme combination of TestMorphSurfaceSingleMatchesStatic.
+// The panel and four button states must match morphSurface at each sample.
+// Any color distance above 2 fails. Separate top-level tests let testall's LPT sharding distribute the formerly two-minute test across processes.
+// Each remains a heavyTest, so the fast tier skips exactly the same cases.
 func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark bool) {
 	t.Helper()
 	fullGlass(t)
@@ -78,7 +78,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		th = darkTheme
 	}
 
-	// 1. 普通面板（与 panelGlass 对比）
+	// Plain panel compared with panelGlass.
 	wantPanel := renderStatic(dark, reduce, false, s.Color{}, false)
 	gotPanel := renderMorph(dark, reduce, morphSurface{
 		role:    glassPanel,
@@ -91,7 +91,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		}
 	}
 
-	// 2. 按钮普通、选中与悬停态（与 glassButton 对比）
+	// Normal, selected, and hovered buttons compared with glassButton.
 	for _, st := range []struct {
 		label string
 		tint  s.Color
@@ -173,7 +173,7 @@ func TestMorphSurfaceSingleMatchesStaticReduceDark(t *testing.T) {
 	morphSingleCase(t, "减少透明度", glassLiquid, true, true)
 }
 
-// nearOutline 判断像素中心是否在圆角矩形轮廓两侧 within 以内。
+// nearOutline reports whether the pixel center lies within the given distance on either side of the rounded rectangle.
 func nearOutline(r ui.Rect, radius float32, x, y int, within float64) bool {
 	rad := float64(radius)
 	qx := math.Abs(float64(x)+0.5-float64(r.X+r.W/2)) - float64(r.W)/2 + rad
@@ -197,7 +197,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
-		// 起点：platter 藏于 drop 内且 merge=0、styleMix=0，应与静态按钮 100% 像素一致
+		// At the start, platter is inside drop with merge=0 and styleMix=0, matching the static button pixel for pixel.
 		startImg := ui.NewTesterWith(func() {
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(320), s.Height(260)).Material(morphSurface{
@@ -211,7 +211,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 		for y := 41; y < 75; y++ {
 			for x := 41; x < 123; x++ {
 				slack := 0
-				// macOS 上 mygo 把实底画成连续曲率圆角，形变着色器画圆弧，轮廓上的抗锯齿像素差几级
+				// On macOS, MyGO uses continuous curvature for solid corners while the morph shader uses circular arcs, so outline antialiasing differs by a few levels.
 				if runtime.GOOS == "darwin" && nearOutline(anchor, 18, x, y, 2) {
 					slack = 8
 				}
@@ -221,7 +221,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 			}
 		}
 
-		// 终点：styleMix=1，应与静态 panelGlass 面板 100% 像素一致
+		// At the end, styleMix=1 must match static panelGlass pixel for pixel.
 		staticPanel := ui.NewTesterWith(func() {
 			ui.Box().Style(s.Width(320), s.Height(260)).Style(s.Background(th.Background)).Children(func() {
 				panelGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(card.X), s.Top(card.Y), s.Radius(24)).Style(s.Width(card.W), s.Height(card.H)))
@@ -258,12 +258,12 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 	)
 
 	pl := ui.Rect{X: 150, Y: 70, W: 180, H: 140}
-	dr := ui.Rect{X: 82, Y: 118, W: 44, H: 44} // 间距 24 DIP，桥接中点 x=138, y=140 落在两块原始框之外且 smin = 12 - 14 = -2 < 0
+	dr := ui.Rect{X: 82, Y: 118, W: 44, H: 44} // With 24 DIP separation, midpoint (138, 140) is outside both original rectangles and has smin=12-14=-2.
 	renderScene := func(style glassStyle, reduce, highContrast bool, withBridge bool, overlap bool) *image.RGBA {
 		setGlassStyle(style)
 		drop := dr
 		if overlap {
-			drop = ui.Rect{X: 120, Y: 118, W: 60, H: 44} // 故意与面板重叠，检查无双层叠影
+			drop = ui.Rect{X: 120, Y: 118, W: 60, H: 44} // Overlap the shapes deliberately to detect double compositing.
 		}
 		return ui.NewTesterWith(func() {
 			c := ui.Current()
@@ -299,21 +299,21 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 		bg := renderScene(mc.style, mc.reduce, false, false, false)
 		bridged := renderScene(mc.style, mc.reduce, false, true, false)
 
-		// 1. 桥接中点 (138, 140) 处于两块间距正中，必须形成液桥而非透出背景
+		// Midpoint (138, 140) is centered in the gap and must be occupied by the bridge, not the backdrop.
 		bgMid := pixelAt(bg, 138, 140)
 		gotMid := pixelAt(bridged, 138, 140)
 		if gap := colorGap(bgMid, gotMid); gap < 12 {
 			t.Errorf("%s did not form a liquid bridge at (138,140): background=%v rendered=%v (difference=%d)", mc.name, bgMid, gotMid, gap)
 		}
-		// 桥接点上下外侧 (138, 85) 仍应保持背景
+		// The outside sample at (138, 85) must still show the backdrop.
 		if gap := colorGap(pixelAt(bg, 138, 85), pixelAt(bridged, 138, 85)); gap > 2 {
 			t.Errorf("%s unexpectedly painted outside the bridge at (138,85)", mc.name)
 		}
 
-		// 2. 重叠状态沿水平中心线 y=140 扫描（从水滴 x=135 到面板 x=220），检查无双层叠影硬断层
+		// In the overlap, scan y=140 from drop x=135 to panel x=220 for a hard double-layer seam.
 		over := renderScene(mc.style, mc.reduce, false, true, true)
 		if mc.style == glassSolid || mc.reduce {
-			// 实底色在水平扫线上应平滑连续渐变（不出现阶跃跳变）
+			// Solid fills must transition continuously along the scanline rather than in a step.
 			prev := pixelAt(over, 135, 140)
 			for x := 136; x <= 220; x++ {
 				cur := pixelAt(over, x, 140)
@@ -323,17 +323,17 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 				prev = cur
 			}
 		} else if mc.style == glassMygo {
-			// 标准玻璃过面板左边界 x=150 时，不得从单层跳暗为双层叠玻璃
+			// Crossing the panel's left edge at x=150 must not darken standard glass into two layers.
 			beforeEdge := pixelAt(over, 146, 140)
 			afterEdge := pixelAt(over, 154, 140)
-			// 同在红条或黑条下时，跨过 x=150 只是 tint 渐变，亮度差应很小
+			// Within the same red or black stripe, crossing x=150 changes only tint; the luminance jump should be small.
 			if math.Abs(float64(beforeEdge.R)-float64(afterEdge.R)) > 25 {
 				t.Errorf("Possible double-layer ghosting at the regular glass panel boundary (146->154): %v -> %v", beforeEdge, afterEdge)
 			}
 		}
 	}
 
-	// 验证实底高对比度融合轮廓 1 DIP 描边（取直边中点避开圆角切角）
+	// Check the fused outline's 1 DIP high-contrast solid stroke at a straight-edge midpoint, clear of the corners.
 	hcSolid := renderScene(glassSolid, false, true, true, false)
 	edgePx := pixelAt(hcSolid, 240, 70)
 	insidePx := pixelAt(hcSolid, 240, 140)
@@ -350,12 +350,12 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		applyGlassConfig(&config{})
 	})
 
-	// 默认 init() 应已接入 morphContourPath，非加速路径下直接形成连续 SDF 液桥
+	// The default init should have installed morphContourPath, giving the unaccelerated path a continuous SDF bridge.
 	if morphContourPathFn == nil {
 		t.Fatal("init() did not connect morphContourPathFn")
 	}
 	pl := ui.Rect{X: 140, Y: 70, W: 160, H: 140}
-	dr := ui.Rect{X: 80, Y: 118, W: 44, H: 44} // 间距 16 DIP，桥接中点 (132, 140) 处 smin = 8 - 12 = -4 < 0
+	dr := ui.Rect{X: 80, Y: 118, W: 44, H: 44} // With 16 DIP separation, bridge midpoint (132, 140) has smin=8-12=-4.
 	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
 		setGlassStyle(style)
 		bg := ui.NewTesterWith(func() {
@@ -378,7 +378,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		}
 	}
 
-	// 验证自定义轮廓钩子可替换
+	// Check that the contour hook can be replaced.
 	morphContourPathFn = func(pl ui.Rect, plR float32, dr ui.Rect, drR, merge float32) ui.Path {
 		var p ui.Path
 		morphAppendRoundRect(&p, pl, plR)
@@ -392,7 +392,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		morphAppendRoundRect(&p, bridge, 4)
 		return p
 	}
-	drHook := ui.Rect{X: 70, Y: 118, W: 44, H: 44} // 桥接中点 (127, 140)
+	drHook := ui.Rect{X: 70, Y: 118, W: 44, H: 44} // Bridge midpoint at (127, 140).
 	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
 		setGlassStyle(style)
 		bg := ui.NewTesterWith(func() {
@@ -415,7 +415,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		}
 	}
 
-	// nil 钩子时回退双圆角矩形也不 panic 且可正常绘制
+	// With no hook, the two-rounded-rectangle fallback still paints without panicking.
 	morphContourPathFn = nil
 	setGlassStyle(glassSolid)
 	noHook := ui.NewTesterWith(func() {
@@ -453,9 +453,9 @@ func TestMorphMaskEffect(t *testing.T) {
 		}, float32(300), float32(240), ui.TesterOptions{}).Image()
 	}
 
-	// 1. 缩放与偏移裁剪 + merge<=0.01 不泄露进独立水滴 + 组 Alpha
+	// Check scaled and offset clipping, group alpha, and no content leakage to the separate drop at merge<=0.01.
 	pl := ui.Rect{X: 110, Y: 50, W: 100, H: 80} // center=(160, 90), cardCenter=(100, 80) -> dx=60, dy=10, zoom=0.5
-	dr := ui.Rect{X: 40, Y: 60, W: 50, H: 50}   // 独立水滴位于左侧（部分可能落入缩放前内容投影，merge=0 时绝不能显示内容）
+	dr := ui.Rect{X: 40, Y: 60, W: 50, H: 50}   // The left drop may overlap the unscaled projection of the content, but must not show it when merge=0.
 	for _, shader := range []bool{false, true} {
 		// 1a. merge = 0, alpha = 1
 		img1 := renderMasked(shader, morphMaskEffect{
@@ -473,7 +473,7 @@ func TestMorphMaskEffect(t *testing.T) {
 			t.Errorf("Shader=%v a separate droplet at merge=0 should not expose content: %v != %v", shader, got, bgRGBA)
 		}
 
-		// 1b. alpha = 0 应完全透明
+		// Alpha=0 must be fully transparent.
 		img0 := renderMasked(shader, morphMaskEffect{
 			Platter: pl, PlatterRadius: 12,
 			CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 0.5, Alpha: 0,
@@ -483,7 +483,7 @@ func TestMorphMaskEffect(t *testing.T) {
 		}
 	}
 
-	// 2. 对比 Alpha=0.5 时 GPU 着色器路径与 CPU 原生快速路径（ImageRegion + Tint）
+	// 2. Compare the CPU-evaluated shader with the native CPU fast path (ImageRegion + Tint) at Alpha=0.5.
 	fxHalf := morphMaskEffect{
 		Platter: ui.Rect{X: 40, Y: 30, W: 120, H: 100}, PlatterRadius: 16,
 		CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 1, Alpha: 0.5,
@@ -499,7 +499,7 @@ func TestMorphMaskEffect(t *testing.T) {
 		t.Errorf("CPU and GPU clip differently at alpha=0.5: cpu=%v gpu=%v", cpuHalf.RGBAAt(100, 80), gpuHalf.RGBAAt(100, 80))
 	}
 
-	// 3. merge > 0.01 时融合桥接区可透出内容（且安装钩子时 CPU 快速路径也能沿融合路径裁剪）
+	// When merge>0.01, content can show through the bridge, and the CPU fast path clips to the fused contour when the hook is installed.
 	morphContourPathFn = func(pl ui.Rect, plR float32, dr ui.Rect, drR, merge float32) ui.Path {
 		var p ui.Path
 		morphAppendRoundRect(&p, pl, plR)
@@ -523,8 +523,8 @@ func TestMorphMaskEffect(t *testing.T) {
 	}
 }
 
-// TestMorphShadersD3D11 编译全部四个着色器并在 GPU 离屏渲染，逐像素对比 CPU 参考图像。
-// 留在同一条测试里复用一次 GPU 设备与管线初始化，避免多进程并行时重复初始化 Metal/D3D11 拖慢数倍。
+// TestMorphShadersD3D11 compiles all four shaders, renders offscreen on the GPU, and compares with CPU reference pixels.
+// Keep them in one test to initialize the GPU device and pipelines once instead of repeatedly starting Metal or D3D11 across processes.
 func TestMorphShadersD3D11(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
@@ -617,7 +617,7 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 	}
 }
 
-// 替代已清理的 TestMygoDropOnlyOutsidePanel：验证标准玻璃（含 CPU 回退与着色器路径）重叠时不叠第二层玻璃，伸出部分正常绘制。
+// Replaces TestMygoDropOnlyOutsidePanel: standard-glass overlap must not add a second layer, while protruding areas still paint in shader and CPU fallback paths.
 func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 	heavyTest(t)
 	setGlassStyle(glassMygo)
@@ -627,7 +627,7 @@ func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 	sampleGlassPoints(t, image.Pt(170, 75), image.Pt(170, 45))
 
 	platter := ui.Rect{X: 20, Y: 60, W: 300, H: 200}
-	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // 上半截伸出面板，下半截压在面板上
+	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // The top protrudes from the panel; the bottom overlaps it.
 	render := func(shader, withDrop bool, merge float32) *image.RGBA {
 		setForTest(t, &glassShaderOnCPU, shader)
 		m := morphSurface{

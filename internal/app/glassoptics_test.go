@@ -33,13 +33,13 @@ func sampleRGBA(img *image.RGBA, x, y int, scale float32) color.RGBA {
 func TestGlassOpticsSizeAdaptiveNotHeightScaled(t *testing.T) {
 	opt := glassReflectPreset(false)
 
-	// 反射几何只看短边（局部光学厚度），侧栏再高也不会被拉成超远采样。
+	// Reflection geometry uses the short edge (local optical thickness), so tall sidebars do not sample excessively far away.
 	r1 := resolveReflect(opt, 220, false)
 	if r1.geom[0] > 120 || r1.geom[0] < 24 {
 		t.Fatalf("sidebar exterior sampling distance is out of range: %.1f DIP", r1.geom[0])
 	}
 
-	// 小型开关（短边 24 DIP）：内采距离不得穿透对侧边界。
+	// On a 24 DIP switch, the inside sample must not reach across the opposite edge.
 	sm := resolveReflect(opt, 24, false)
 	if sm.geom[1] > 24*0.42+0.01 {
 		t.Fatalf("small component interior sampling distance %.1f exceeds 0.42 times its short edge (%.1f)", sm.geom[1], 24*0.42)
@@ -48,7 +48,7 @@ func TestGlassOpticsSizeAdaptiveNotHeightScaled(t *testing.T) {
 		t.Fatalf("small component exterior sampling distance %.1f should be less than the sidebar's %.1f", sm.geom[0], r1.geom[0])
 	}
 
-	// 不开反射不外扩捕获框，没有额外开销。
+	// With reflection disabled, capture bounds do not expand.
 	if off := resolveReflect(glassReflectParams{}, 220, false); off != (resolvedReflect{}) {
 		t.Fatalf("disabled reflection should resolve to zero values; got %+v", off)
 	}
@@ -74,7 +74,7 @@ func TestGlassOpticsUniformBackgroundZeroDelta(t *testing.T) {
 		imgA := renderGlass(dark, bg, liquid{reflect: &noReflect}, box)
 		imgB := renderGlass(dark, bg, liquid{reflect: &withReflect}, box)
 
-		// 均匀背景下 seen == under，反射层原样放过折射底色。
+		// When seen equals under on a uniform background, reflection leaves the refracted color alone.
 		for _, pt := range [][2]int{{64, 110}, {216, 110}, {140, 44}, {140, 176}} {
 			a, b := pixelAt(imgA, pt[0], pt[1]), pixelAt(imgB, pt[0], pt[1])
 			if gap := colorGap(a, b); gap > 0 {
@@ -98,7 +98,7 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	reflOpt.Strength = 0.3
 	reflOpt.EnvBlur = 10
 
-	// 场景 A：玻璃下是中灰，右侧外部是高饱和亮红 -> 右沿应明显偏红。
+	// Scene A: bright saturated red beside mid-gray should tint the right edge red.
 	brightOutside := func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(90, 90, 95))).Style(style.Width(400), style.Height(300))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(250, 45, 45))).Style(style.Width(160), style.Height(200))
@@ -109,7 +109,7 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 		t.Errorf("bright red surroundings did not tint the glass's right edge: base=%v reflect=%v", baseA, reflA)
 	}
 
-	// 场景 B：深色预设，暗灰底旁是高饱和亮绿块 -> 右沿看得出偏绿，但只亮几级，不成发光边。
+	// Scene B: saturated green next to dark gray should tint the right edge without creating a glow.
 	darkGlowOutside := func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(26, 28, 34))).Style(style.Width(400), style.Height(300))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(192), style.Top(20), style.Background(style.RGB(56, 245, 132))).Style(style.Width(160), style.Height(200))
@@ -130,7 +130,7 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sampleGlassPoints(t, image.Pt(177, 71), image.Pt(179, 73))
 
-	// 复现圆角半径(18 DIP)小于反射带宽(38 DIP)的场景：顶部亮红、右侧亮蓝，检查 45° 对角线两侧无硬跳变折痕。
+	// Use a rounded corner narrower than the reflection band, with bright red above and blue to the right, to check for a 45-degree seam.
 	box := ui.Rect{X: 40, Y: 50, W: 160, H: 160}
 	scene := func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Background(style.RGB(28, 30, 36))).Style(style.Width(400), style.Height(300))
@@ -143,9 +143,9 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	opt.EnvBlur = 14
 	img := renderGlass(true, scene, liquid{reflect: &opt}, box)
 
-	// 右上角内侧深度 t ≈ 22 DIP（已超过圆角半径 18 DIP）处，跨 45° 对角线采样相邻 2 像素，不应出现硬折痕突变。
-	// 右上角顶点在 (200, 50)，对角线为 (200-k, 50+k)；取 k=22 -> (178, 72)，两侧邻点 (177, 71) 与 (179, 73) 垂直于对角线：
-	// 垂直对角线方向是 (+1, +1) 与 (-1, -1)，切向是 (-1, +1)，因此跨对角线两侧为 (177, 73) 与 (179, 71)。
+	// Compare nearby pixels across the diagonal about 22 DIP inward, beyond the 18 DIP roundover.
+	// The diagonal from (200, 50) is (200-k, 50+k). At k=22 it crosses (178, 72).
+	// Sample (177, 71) and (179, 73), one step away in each normal direction.
 	a := pixelAt(img, 177, 71)
 	b := pixelAt(img, 179, 73)
 	if gap := colorGap(a, b); gap > 14 {
@@ -172,7 +172,7 @@ func TestGlassOpticsStaticAndMorphParity(t *testing.T) {
 		})
 	})
 
-	// 静止态 liquid 与单块 morphSurface 共用同一套光学模型，像素应完全一致，避免切换跳变。
+	// Static liquid and one morphSurface share an optics model; pixels must match to avoid a jump.
 	for _, pt := range [][2]int{{58, 100}, {130, 100}, {202, 100}, {130, 48}} {
 		a, b := pixelAt(staticImg, pt[0], pt[1]), pixelAt(morphImg, pt[0], pt[1])
 		if gap := colorGap(a, b); gap > 1 {
@@ -190,14 +190,14 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 		opt := glassReflectPreset(dark)
 		for _, scale := range []float32{1.0, 1.5} {
 			sampleGlassClips(t, sampleScaledPointClips(scale, image.Pt(12, 120), image.Pt(122, 120), image.Pt(150, 36))...)
-			// 贴近窗口左缘（X=8）的侧栏 + 相邻第二个玻璃胶囊，验证窗口边界、多玻璃共存与 DPI 一致性。
+			// Put a sidebar at X=8 beside a glass capsule to exercise window bounds, multiple surfaces, and DPI.
 			img := renderGlassScaled(dark, scale, 360, 240, func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(12), style.Background(style.RGB(220, 72, 92))).Style(style.Width(200), style.Height(216))
 			}, func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Left(8), style.Top(12), style.Radius(18)).Style(style.Width(120), style.Height(216)).Material(liquid{reflect: &opt})
 				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(16), style.Radius(20)).Style(style.Width(180), style.Height(40)).Material(liquid{reflect: &opt})
 			})
-			// 验证贴窗边缘和相邻玻璃交界处均为有效不透明混合结果，无异常黑边或透明破洞。
+			// Check for opaque compositing at the window edge and between surfaces, without a black fringe or transparent holes.
 			for _, pt := range [][2]int{{12, 120}, {122, 120}, {150, 36}} {
 				px := sampleRGBA(img, pt[0], pt[1], scale)
 				if px.A != 255 {
@@ -226,7 +226,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
-	// 切换到「液态玻璃光学」页面，验证全局实验态自动激活
+	// Open the Liquid Glass Optics page and check that the global experiment settings activate.
 	if err := tt.Click(zh.LabNavOptics()); err != nil {
 		t.Fatalf("could not open Liquid Glass Optics from navigation: %v", err)
 	}
@@ -238,13 +238,13 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 		t.Fatal("opening the optics lab should take over the global reflection override")
 	}
 
-	// 依次验证 4 个侧栏对照场景
+	// Check each of the four sidebar comparison scenes.
 	for sc := 0; sc <= 3; sc++ {
 		act(func() { lab.optics.sceneIdx = sc })()
 		tt.Frame()
 	}
 
-	// 验证浅色 / 深色参数槽相互独立：修改浅色参数后切深色，深色保留自己的独立值，切回浅色仍保留微调值。
+	// Light and dark settings are independent: changing light must not affect dark and must persist after switching back.
 	act(func() { lab.dark = false })()
 	tt.Frame()
 	act(func() {
@@ -264,7 +264,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 		t.Fatalf("returning to light mode should preserve its adjusted value 0.22; got %.2f", glassReflectLab.Strength)
 	}
 
-	// 验证缩放、深浅主题切换、Popover 打开与中断关闭
+	// Exercise scaling, theme changes, and opening a popover then interrupting it by closing.
 	act(func() { lab.dark = true })()
 	tt.Resize(float32(1120), float32(740))
 	tt.Frame()
@@ -273,7 +273,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	act(func() { lab.optics.medPopOpen = false })()
 	tt.Frame()
 
-	// 离开光学实验页时应清掉全局覆写，不污染其他页面
+	// Leaving the experiment must clear global overrides before painting other pages.
 	if err := tt.Click(zh.LabNavFoundations()); err != nil {
 		t.Fatalf("could not return to Design Foundations: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestGlassReflectConfig(t *testing.T) {
 	savedReflect := glassEnvReflectNow
 	t.Cleanup(func() { setGlassEnvReflect(savedReflect) })
 
-	// 默认配置开启外部环境反射，"off" 关闭；applyGlassConfig 同步全局状态。
+	// Defaults enable environment reflection; off disables it. applyGlassConfig synchronizes the global state.
 	cfg := &config{}
 	if !cfg.glassReflect() {
 		t.Fatal("default configuration should enable reflections of the surroundings")

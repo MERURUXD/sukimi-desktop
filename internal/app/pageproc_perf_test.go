@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// mangaJPEG 造一张接近漫画页的 JPEG：白边里一块有内容的灰阶花纹。
+// mangaJPEG draws a grayscale content pattern surrounded by white margins.
 func mangaJPEG(tb testing.TB, w, h int) []byte {
 	tb.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -30,7 +30,7 @@ func mangaJPEG(tb testing.TB, w, h int) []byte {
 	return buf.Bytes()
 }
 
-// nrgbaOf 的快路要与直接画进 NRGBA（原来的写法）逐字节一致，裁出的范围不从原点起也一样。
+// The nrgbaOf fast path must match the old direct draw to NRGBA byte for byte, including crops with nonzero origins.
 func TestNRGBAOfMatchesDraw(t *testing.T) {
 	full := image.Rect(3, 5, 3+37, 5+29)
 	var srcs []image.Image
@@ -70,14 +70,14 @@ func TestNRGBAOfMatchesDraw(t *testing.T) {
 	}
 }
 
-// contentBox 换了取像素的方式，裁出的范围要与逐个 At 取时一样。
+// The optimized pixel accessor in contentBox must agree with a crop computed by reading each pixel through At.
 func TestContentBoxSameOnJPEG(t *testing.T) {
 	img, err := decodeImage(mangaJPEG(t, 300, 450))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, ok := contentBox(img)
-	slow, slowOK := contentBox(struct{ image.Image }{img}) // 藏起 RGBA64At，走 At
+	slow, slowOK := contentBox(struct{ image.Image }{img}) // Hide RGBA64At to force At.
 	if got != slow || ok != slowOK || !ok {
 		t.Fatalf("contentBox = %v %v, per-pixel At gives %v %v", got, ok, slow, slowOK)
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// subMenuTester 是一行带二级菜单的右键菜单：「整理」下有两项。
+// subMenuTester builds a single-row context menu with two entries under 「整理」.
 func subMenuTester(t *testing.T) (*app, *ui.Tester, *string) {
 	t.Helper()
 	a := &app{}
@@ -57,7 +57,7 @@ func TestPopMenuSubmenuByPointer(t *testing.T) {
 	if !tt.HasText("甲") || !tt.Checked("乙") {
 		t.Fatalf("Hover did not open the submenu or the check mark was missing: %q", tt.Texts())
 	}
-	// 移到别的项，过了留存时间才收起二级菜单
+	// Moving to another item does not close the submenu until the grace interval expires.
 	if err := tt.Hover("打开"); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestPopMenuSubmenuByPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
-	// 斜着移向二级菜单时擦过别的项：进了二级菜单就不收，父菜单回到「整理」
+	// A diagonal path toward the submenu can brush a different item. On entering the submenu, keep it open and return parent focus to 「整理」.
 	if err := tt.Hover("移除"); err != nil {
 		t.Fatal(err)
 	}

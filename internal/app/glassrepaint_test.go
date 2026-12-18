@@ -2,14 +2,14 @@ package app
 
 import "testing"
 
-// 材质在绘制时读全局参数：换样式后，没动过的常驻玻璃（侧栏）也要当场重画。
+// Material reads global settings at paint time. Changing the style must repaint persistent glass such as the sidebar without a layout change.
 func TestGlassStyleChangeRepaintsSidebar(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.settle()
-	// 侧栏里没有内容的一块
+	// Sample an empty area inside the sidebar.
 	x, y := float32(40), float32(560)
 	before := lum(h.tt.Image(), x, y)
 	act(func() { setGlassStyle(glassSolid) })()

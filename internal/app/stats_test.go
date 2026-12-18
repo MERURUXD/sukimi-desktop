@@ -24,7 +24,7 @@ func (h *harness) readStatsLoaded() bool {
 	return sl != nil && sl.loaded && !sl.loading
 }
 
-// Shiki 记了阅读会话：统计页按时长排，排行按作品，点进去是作品详情。
+// If Shiki has reading sessions, rank works by time and open work Details from the ranking.
 func TestShikiStatsPage(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -66,7 +66,7 @@ func TestShikiStatsPage(t *testing.T) {
 	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
 }
 
-// 没有阅读会话的服务端：按历史数读完的话数，时长写不出来，排行按话数。
+// With no reading-session backend, rank by finished chapters from history; reading time is unavailable.
 func TestStatsPageFromHistory(t *testing.T) {
 	h, now := statsHarness(t)
 	h.connect()
@@ -85,12 +85,12 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if slices.Contains(h.tt.Texts(), zh.StatsMetricTime()) {
 		t.Errorf("Stats should not be plotted by duration when no duration data is available; visible text %q", h.tt.Texts())
 	}
-	// 固定在周三：本周读了作品 1 的两话、作品 2 的一话，周日那话算上周
+	// Fix the clock to Wednesday: count two chapters of title 1 and one of title 2 this week; Sunday's chapter belongs to last week.
 	top := p.slice().top
 	if len(top) != 2 || top[0].chapters != 2 || top[1].chapters != 1 {
 		t.Fatalf("This week's rankings: %+v", top)
 	}
-	// 书库外的作品也带着图源，按图源设的 NSFW 才遮得住封面
+	// Keep source information for titles outside the library so NSFW source rules can hide their covers.
 	act(func() {
 		at := p.period.Start.Add(time.Hour).Unix()
 		stray := &readStatsPage{reads: []statsRead{{manga: 99999, title: "书库外", source: "77", at: at, read: true}}}
@@ -103,7 +103,7 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if s := p.book.Summarize(p.period.Start, p.period.End); s.Chapters != 3 || s.ReadDays != 3 {
 		t.Fatalf("This week %+v (today %v)", s, now)
 	}
-	// 没有时长时作品列表按话数排，也认不出重读
+	// Without durations, sort works by chapter count and do not infer rereads.
 	h.until("manga table", func() bool { return p.log != nil && p.log.log != nil })
 	if rows := h.a.statsWorks(p); len(rows) != 2 || rows[0].chapters+rows[1].chapters != 3 || rows[0].duration != 0 || rows[0].rereads != 0 {
 		t.Fatalf("This week's titles: %+v", rows)
@@ -119,12 +119,12 @@ func TestStatsPageFromHistory(t *testing.T) {
 	if top := p.slice().top; len(top) != 1 || top[0].chapters != 1 {
 		t.Fatalf("Last week's rankings: %+v", top)
 	}
-	act(func() { h.a.setStatsRange(p, 3) })() // 全部
+	act(func() { h.a.setStatsRange(p, 3) })() // Select all time.
 	h.until("All", h.readStatsLoaded)
 	if !h.tt.HasText(zh.StatsMonthCells()) {
 		t.Errorf("All Time is missing the monthly cell explanation; visible text %q", h.tt.Texts())
 	}
-	// 重取后全部时间的起止按记录和今天重算，不沿用上次的
+	// On reload, recalculate all-time bounds from records and today instead of reusing the previous bounds.
 	want := p.period
 	act(func() {
 		p.period.Start, p.period.End = want.End, want.End.AddDate(1, 0, 0)
@@ -136,14 +136,14 @@ func TestStatsPageFromHistory(t *testing.T) {
 	}
 }
 
-// 全部时间的柱子每根一年，不论几年都标年份，不会因为根数凑巧被当成星期或月份。
+// All-time bars represent years and must keep year labels, regardless of coincidentally similar bar counts for weeks or months.
 func TestStatsTicksFollowRange(t *testing.T) {
 	for _, years := range []int{7, 9, 12} {
 		start := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 		for i := range years {
 			b := readstats.Bucket{Start: start.AddDate(i, 0, 0), End: start.AddDate(i+1, 0, 0)}
 			got, ok := rsTick(zh, readstats.All, b, i, years)
-			// 多于十年时隔着标
+			// For more than ten years, label at intervals.
 			if want := zh.StatsYearTick(2020 + i); got != want || ok != (years <= 10 || i%2 == 0 || i == years-1) {
 				t.Errorf("Year %d, bar %d: %q %v, want %q", years, i, got, ok, want)
 			}
@@ -155,7 +155,7 @@ func TestStatsTicksFollowRange(t *testing.T) {
 	}
 }
 
-// 同一话读完两次算一次重读；「读完与重读」和作品列表都按作品合并，从「全部 N 部」进去、Esc 回来。
+// Finishing the same chapter twice counts as one reread. Both completion/reread and the work list group by work; open the all-works list and press Escape to return.
 func TestShikiStatsWorks(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -225,8 +225,8 @@ func TestShikiStatsWorks(t *testing.T) {
 	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.title == "星海" })
 }
 
-// 服务端还没有个人分组时，会话按书库作品卡归到作品，与按作品的排行对得上；
-// 书库里的条目是这段没读的那个来源时，也认得出来。
+// When no personal grouping is available, map sessions through library work cards to agree with work-based rankings.
+// This still works when the card represents a source not read during the period.
 func TestStatsWorksGroupByShelf(t *testing.T) {
 	a := &app{now: time.Now()}
 	in := &manga{id: 2, title: "星海", total: 3, status: backend.StatusCompleted}
@@ -267,7 +267,7 @@ func TestStatsWorksGroupByShelf(t *testing.T) {
 	}
 }
 
-// 排行满了时，排不进的作品逐部再取一次时长，导入的累计时长也算上。
+// When the ranking is full, fetch duration for each omitted work separately and include imported cumulative duration.
 func TestShikiStatsFillsBeyondTop(t *testing.T) {
 	defer func(n int) { statsTopAll = n }(statsTopAll)
 	statsTopAll = 1
@@ -331,7 +331,7 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 	if sl := p.slice(); sl.per != p.period {
 		t.Fatalf("Ranking range %v, page range %v", sl.per, p.period)
 	}
-	// 补时长的时候阅读记录刷新了：旧的一趟作废，得按新记录重新补上
+	// If reading history refreshes during duration backfill, discard the old run and backfill from the new records.
 	act(func() {
 		sl := p.slice()
 		sl.filled, sl.more = false, nil
@@ -344,7 +344,7 @@ func TestShikiStatsFillsBeyondTop(t *testing.T) {
 	}
 }
 
-// 老数据只有读到哪、读完没有，没有时长和页数：读得最多按读完的话数排，作品表的占比条按话数，趋势默认按话数画。
+// Old data without duration or page counts uses finished chapters for rankings, share bars, and the default trend view.
 func TestShikiStatsWithoutDurations(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -398,14 +398,14 @@ func TestShikiStatsWithoutDurations(t *testing.T) {
 	}
 }
 
-// 没接 Shiki、这段又没有读完的话：读得最多按最近读排，最近的在前。
+// Without Shiki and with no finished chapters in the period, rank by most recent reading.
 func TestStatsRankRecent(t *testing.T) {
 	a := &app{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
 	p := &readStatsPage{reads: []statsRead{
 		{manga: 1, title: "甲", at: 100},
 		{manga: 2, title: "乙", at: 300},
 		{manga: 1, title: "甲", at: 200},
-		{manga: 3, title: "丙", at: 9999}, // 段外
+		{manga: 3, title: "丙", at: 9999}, // Outside the period.
 	}}
 	sl := &statsSlice{}
 	a.rankReads(p, sl, readstats.Period{Start: time.Unix(0, 0), End: time.Unix(1000, 0)})
@@ -426,13 +426,13 @@ func TestStatsRankRecent(t *testing.T) {
 	}
 }
 
-// 指针在日历格子之间的缝里、小月历之间的空里时说明还在最近的那格上；离远了才收起。
+// In gaps between cells or mini calendars, keep the tooltip on the nearest cell; hide it only farther away.
 func TestStatsCalHitBetweenCells(t *testing.T) {
 	els := []rsCalEl{
 		{x: 0, y: 0, w: 10, h: 10, hover: true, o: 1},
 		{x: 12, y: 0, w: 10, h: 10, hover: true, o: 1},
 		{x: 0, y: 40, w: 10, h: 10, hover: true, o: 1},
-		{x: 30, y: 0, w: 10, h: 10, o: 1}, // 标签：不算
+		{x: 30, y: 0, w: 10, h: 10, o: 1}, // The label is not a matching cell.
 	}
 	cases := []struct {
 		x, y float32
@@ -445,12 +445,12 @@ func TestStatsCalHitBetweenCells(t *testing.T) {
 	}
 }
 
-// 作品页换排序还没滑完又换：各行从滑到一半的位置和透明度接着滑，不先跳到上一次的终点。
+// If sort changes again mid-animation, resume each row at its current position and opacity rather than snapping to the previous target.
 func TestStatsWorksMoveContinues(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	wp := &statsWorksPage{from: map[int64]rsWorkPos{1: {0, 1}, 2: {1, 1}}, at: t0}
 	mid := t0.Add(rsWorkMove / 3)
-	// 第一次换后 1 排到第 2、2 排到第 1、3 是新出现的
+	// First sort: title 1 moves to second, title 2 to first, and title 3 enters.
 	order := []int64{2, 1, 3}
 	before := map[int64]rsWorkPos{}
 	for i, k := range order {
@@ -459,13 +459,13 @@ func TestStatsWorksMoveContinues(t *testing.T) {
 	if p := before[3]; p.o <= 0 || p.o >= 1 {
 		t.Fatalf("The new row should be midway through its fade-in: %+v", p)
 	}
-	// 这时再换：记下滑到一半的样子
+	// Capture the state mid-animation and change the sort again.
 	from := map[int64]rsWorkPos{}
 	for i, k := range order {
 		from[k] = wp.pos(k, i, mid)
 	}
 	wp.from, wp.at = from, mid
-	// 第二次换后 3、1、2
+	// After the second sort, the order is 3, 1, 2.
 	for i, k := range []int64{3, 1, 2} {
 		if got := wp.pos(k, i, mid); !rsNear(got.y, before[k].y) || !rsNear(got.o, before[k].o) {
 			t.Errorf("Item %d jumped from %+v to %+v", k, before[k], got)
@@ -476,7 +476,7 @@ func TestStatsWorksMoveContinues(t *testing.T) {
 	}
 }
 
-// 接着 Shiki、这段只有读到哪没标读完的历史：读得最多也按最近读排出来。
+// With Shiki and progress-only history in the period, Most Read also falls back to most recent reading.
 func TestStatsRecentIncludesUnfinished(t *testing.T) {
 	a := &app{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
 	p := &readStatsPage{timed: true, period: readstats.Period{Start: time.Unix(0, 0), End: time.Unix(1000, 0)}}
@@ -484,7 +484,7 @@ func TestStatsRecentIncludesUnfinished(t *testing.T) {
 		{manga: 2, title: "乙", at: 300},
 		{manga: 1, title: "甲", at: 200},
 		{manga: 1, title: "甲", at: 100},
-		{manga: 3, title: "丙", at: 9999, read: true}, // 段外
+		{manga: 3, title: "丙", at: 9999, read: true}, // Outside the period.
 	})
 	top, by := a.rsTop(p, &statsSlice{loaded: true})
 	if by != rsTopByRecent || len(top) != 2 || top[0].m.title != "乙" || top[1].m.title != "甲" || top[1].last.Unix() != 200 {
@@ -492,7 +492,7 @@ func TestStatsRecentIncludesUnfinished(t *testing.T) {
 	}
 }
 
-// 翻页途中打断：同一格两份都看得见时，另一份从原处淡出，不会一下子没了。
+// Interrupt a page turn while old and new copies of a cell are both visible. The outgoing copy must fade from its current position, not vanish.
 func TestStatsCalLayerKeepsBothCopies(t *testing.T) {
 	els := []rsCalEl{
 		{key: "d1", x: 10, o: 0.6},

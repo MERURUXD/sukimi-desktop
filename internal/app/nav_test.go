@@ -14,11 +14,11 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
-	// 在设置页上「设置」两个字先找到的是页面标题，所以在书库里量
+	// On Settings, 「设置」 resolves to the page heading first, so measure from Library instead.
 	if r, _ := h.tt.Find(zh.NavSettings()); r.Y < 600 {
 		t.Errorf("Settings is not at the bottom of the sidebar: y=%v", r.Y)
 	}
-	// 点「更新」让侧栏拿到焦点；「书库」两个字页面标题里也有，点它会点到标题上
+	// Click 「更新」 to focus the sidebar. Clicking 「书库」 could hit the page heading with the same name.
 	h.click(zh.NavUpdates())
 	for _, step := range []struct {
 		key  ui.Key
@@ -47,7 +47,7 @@ func TestNavSelectedNotWhiteInDark(t *testing.T) {
 	h.tt.SetDark(true)
 	h.click(zh.NavUpdates())
 	h.until("Updates page", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
-	h.tt.Advance(time.Second) // 底色有过渡动画，测试时钟不走就停在起点
+	h.tt.Advance(time.Second) // The background animates; without advancing the test clock, it stays at the starting color.
 	r, _ := h.tt.Find(zh.NavUpdates())
 	img := h.tt.Image()
 	if px := img.RGBAAt(int(r.X+r.W+8), int(r.Y+r.H/2)); px.R > 128 {
@@ -70,7 +70,7 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.fake.Now = testerNow(h.tt)
 	act(func() { h.a.cfg.Reading = "ltr" })()
 	h.connect()
-	h.until("badge", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // 每部第 2～5 话是更新，假书库里有一话读过
+	h.until("badge", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // Chapters 2 through 5 are updates for each title; the fixture library has one chapter read.
 	h.click(zh.NavUpdates())
 	h.until("updates list", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
 	h.expandGroup("虚构作品 1")
@@ -89,7 +89,7 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
-	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
+	h.tt.Advance(time.Second) // Wheel scrolling is smooth and needs test-clock advances.
 	h.until("sticky header", h.a.shelfStuck)
 	h.click(zh.LibrarySearch())
 	typeKeys(h.tt, "虚构作品 12")
@@ -278,7 +278,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
 
-	// 历史页：滚出后浮岛出现，搜索按钮回顶并聚焦，再滚出后切范围
+	// In History, scroll the controls out of view to show the floating island. Search returns to top and focuses the field; scroll out again and change scope.
 	h.click(zh.NavHistory())
 	h.until("history list", func() bool { return h.a.history != nil && !h.a.history.loading && len(h.a.history.lines) > 0 })
 	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
@@ -306,7 +306,7 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 		t.Fatalf("After switching scope on the History floating bar: seg=%d stuck=%v", h.a.history.seg, h.a.history.bar.stuck(&h.a.history.list))
 	}
 
-	// 浏览与图源页：滚出后从浮岛打开筛选并回顶
+	// In Browse and Source, scroll the controls out of view, then open Filters from the island and return to top.
 	h.click(zh.NavBrowse())
 	h.until("source", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	h.tt.Wheel(ui.Point{X: 700, Y: 260}, 0, 400, false, 0)
@@ -337,7 +337,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
 	t.Cleanup(a.stop)
 	a.conn = suwayomi.NewSession("http://127.0.0.1:0", backend.AuthNone, nil, nil)
-	a.stop() // 取消后台请求，避免触网
+	a.stop() // Cancel background requests to avoid using the network.
 	a.screen, a.section = screenMain, sectionLib
 	a.server = "https://sukimi.example.com"
 	a.live = true
@@ -407,7 +407,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	checkBottom("退出设置")
 }
 
-// 从别栏打开的详情挂在那一栏下面：侧栏仍高亮那一栏，点书库直接到书库，回到原栏详情还在，再点一次回到原栏本身。
+// Details opened from another section belong to that section. Its sidebar stays highlighted; Library opens directly, returning restores Details, and clicking again returns to the originating page.
 func TestDetailStaysUnderOpeningSection(t *testing.T) {
 	h := updatesHarness(t, 3)
 	if err := h.tt.RightClick("虚构作品 2"); err != nil {
@@ -441,7 +441,7 @@ func TestNavLibraryLeavesLibraryDetail(t *testing.T) {
 	h.until("library grid", func() bool { return h.a.section == sectionLib && h.a.detail == nil })
 }
 
-// 程序里跳栏（通知、首页入口）到的是那一栏本身：留在那一栏下的详情随之关掉。
+// In-app jumps from notifications or Home go to the section itself, closing any retained Details under it.
 func TestNoticeClickDropsDetailLeftUnderUpdates(t *testing.T) {
 	h := updatesHarness(t, 3)
 	if err := h.tt.RightClick("虚构作品 2"); err != nil {

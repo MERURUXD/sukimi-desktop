@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 阅读路径按真实窗口出图：换来源的提示、其他来源有番外、纠错菜单、候选面板，浅色与深色各一张。
-// 设了 SUKIMI_ROUTE_SHOTS（输出目录）才跑；数据全是虚构的。
+// Capture source-switch notices, side stories available in other sources, the correction menu, and candidates in real windows in both themes.
+// Requires SUKIMI_ROUTE_SHOTS pointing to an output directory; all fixtures are fictional.
 func TestReaderRouteShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_ROUTE_SHOTS")
 	if dir == "" {
@@ -20,7 +20,7 @@ func TestReaderRouteShots(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	// hold 是顶栏上一段文字：指针停在它上面，顶栏不收起，也不显出按钮的悬停
+	// hold names text on the toolbar. Hover there so the bar stays visible without putting a button in hover state.
 	shot := func(u *unifiedHarness, name, hold string, setup func()) {
 		t.Helper()
 		for _, dark := range []bool{false, true} {

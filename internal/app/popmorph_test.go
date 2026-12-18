@@ -15,12 +15,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
+// Set SUKIMI_MORPH_ARTIFACTS to export intermediate frames.
 func TestFilterPanelGrowsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	h.motionOn()
-	// 封面有悬停效果，截图比对前将指针移至顶部空白处
+	// Park the pointer in the blank area at the top so hover effects do not affect cover captures.
 	idle := func() { h.tt.MoveTo(ui.Point{X: 600, Y: 40}); h.tt.Advance(time.Second) }
 	idle()
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
@@ -44,7 +44,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 玻璃着色器在 CPU 上逐像素解释执行耗时较高，平时只截取断言所需帧
+	// Interpreting the glass shader per pixel on the CPU is expensive. Normally capture only frames needed by assertions.
 	needed := map[string]bool{"open-16ms": true, "open-48ms": true}
 	steps := func(name string, at ...int) {
 		t.Helper()
@@ -58,7 +58,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		}
 	}
 	shot("closed")
-	// 采样按钮内图标旁像素，校验开合首尾不跳变
+	// Sample next to the button icon to check for a jump at the start and end of the transition.
 	btn, ok := h.tt.Find(zh.LibraryFilter())
 	if !ok {
 		t.Fatal("Could not find the filter button")
@@ -78,7 +78,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	if !ok {
 		t.Fatalf("Could not find the filter panel; visible text: %q", h.tt.Texts())
 	}
-	// 采样离按钮最远的左下角，校验面板从按钮长出而非直接铺满
+	// Sample the far lower-left corner to tell if the panel grows from the button rather than appearing full size.
 	x, y := int(panel.X+30), int(panel.Y+panel.H-30)
 	if !near(frames["open-16ms"], frames["closed"]) {
 		t.Errorf("The button changed appearance on the first frame after opening: %v to %v", frames["closed"].RGBAAt(bx, by), frames["open-16ms"].RGBAAt(bx, by))
@@ -151,12 +151,12 @@ func saveMorphPNG(t *testing.T, dir, name string, img *image.RGBA) {
 	}
 }
 
-// shaderStep 在中间过渡帧保持快速路径推进，仅在目标时刻渲染单帧 CPU 着色器，避免 Tester.settle 冻结时钟连跑 20 帧着色器。
+// shaderStep advances intermediate frames on the fast path and runs the CPU shader only at the target time. This avoids running it 20 times while Tester.settle holds the clock.
 func shaderStep(t *testing.T, tt *ui.Tester, d time.Duration) *image.RGBA {
 	return shaderStepClipped(t, tt, d)
 }
 
-// shaderStepClipped 同 shaderStep，但可指定只对取样区域跑玻璃 CPU 着色器（传空时整帧渲染）。
+// shaderStepClipped is the same but restricts the CPU glass shader to sample areas; no clips means a full-frame render.
 func shaderStepClipped(t *testing.T, tt *ui.Tester, d time.Duration, clips ...ui.Rect) *image.RGBA {
 	const tick = 16 * time.Millisecond
 	if d > tick && d < 500*time.Millisecond {
@@ -200,7 +200,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		{"实底", glassSolid, false},
 		{"减少透明度", glassRegular, true},
 	} {
-		// 每次独立建窗使用自己的信号，防止上一个组件实验室随 touch 再次同步全局材质。
+		// Give each new window its own signal so touch cannot rerun a prior Lab instance's global material synchronization.
 		epoch = ui.NewSignal(0)
 		setGlassStyle(mc.style)
 		open := false
@@ -209,7 +209,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			c := ui.Current()
 			th := c.Theme()
-			// 和 app.view 一样：glassRev 变了换一份主题让整窗重画
+			// As in app.view, changing glassRev supplies a new theme to repaint the whole window.
 			ui.Watch(live(func() int { return glassRev }), func(int, int) {
 				same := *ui.Untrack(c.Theme)
 				c.SetTheme(&same)
@@ -219,7 +219,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 				b := glassButton(ui.ButtonBase().Key("trigger").Label("打开面板").
 					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(16), mygostyle.Right(16), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Style(mygostyle.Width(36), mygostyle.Height(36)), th, false).
 					Children(func() { ui.Icon(iconFilter).Style(mygostyle.Width(15), mygostyle.Height(15)) })
-				// 1.0 的弹出层跟着 epoch 重建，点击后要 touch 才看得到 open。
+				// In 1.0 the overlay rebuilds on an epoch change. After clicking, touch to render the open state.
 				b.OnClick(act(func() { open = !open }))
 				popMorph(b, &open, &motion, popSource{
 					glass: true,
@@ -244,12 +244,12 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 
 		tt.Click("打开面板")
 		earlyImg := shaderStepClipped(t, tt, 32*time.Millisecond, samplePointClips(image.Pt(116, 180))...)
-		// 面板左下角 (116, 180) 离右上角按钮最远，32ms 时尚未到达
+		// The panel's lower-left corner (116, 180) is farthest from the button and not yet covered at 32 ms.
 		if got, want := earlyImg.RGBAAt(116, 180), closedImg.RGBAAt(116, 180); got != want {
 			t.Errorf("%s: the bottom-left corner was already covered at 32 ms: %v != %v", mc.name, got, want)
 		}
 
-		// 112ms 时面板应已向中段展开
+		// By 112 ms the panel should have reached the middle of its expansion.
 		midImg := shaderStepClipped(t, tt, 80*time.Millisecond, samplePointClips(image.Pt(220, 80))...)
 		if motion.lastFrame.Merge <= 0 && !motion.lastFrame.Settled {
 			if midImg.RGBAAt(220, 80) == closedImg.RGBAAt(220, 80) {
@@ -270,7 +270,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		if settledImg.RGBAAt(sx, sy) == closedImg.RGBAAt(sx, sy) {
 			t.Errorf("%s: the panel was not visible at the bottom-left corner after settling", mc.name)
 		}
-		// 对照静态 panelGlass 面板像素
+		// Compare with static panelGlass pixels.
 		setForTest(t, &glassShaderOnCPU, true)
 		setForTest(t, &glassTestClips, samplePointClips(image.Pt(sx, sy)))
 		reference := ui.NewTesterWith(func() {
@@ -398,7 +398,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	}
 }
 
-// hasDarkIcon 看按钮中央一小块里有没有图标的深色笔画；线性图标的正中不一定落在笔画上。
+// hasDarkIcon checks the small region at the button's center for dark icon strokes. A line icon need not intersect the exact center.
 func hasDarkIcon(img *image.RGBA, btn ui.Rect) bool {
 	for dy := -5; dy <= 5; dy++ {
 		for dx := -5; dx <= 5; dx++ {
@@ -439,7 +439,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	setBtnSample := image.Pt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2))
 	closedImg := shaderStepClipped(t, h.tt, 0, samplePointClips(image.Pt(gapX, gapY), image.Pt(aboveX, aboveY), setBtnSample)...)
 
-	// 1. 换话菜单：贴栏滑入，顶栏下方间隙无液桥，按钮始终清晰
+	// The chapter menu slides along the bar with no liquid bridge in the gap below it, keeping the button clear.
 	h.click(zh.ReaderChapters())
 	midCh := shaderStepClipped(t, h.tt, 48*time.Millisecond, samplePointClips(image.Pt(gapX, gapY))...)
 	r := h.a.reader
@@ -469,7 +469,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 		t.Fatalf("The chapter menu did not close after Esc: pop=%v closed=%v", r.pop, r.chMotion.closed())
 	}
 
-	// 2. 阅读设置：浅色下展开中按钮不发黑，点击设置按钮收起利落且顶栏无玻璃飞出
+	// In light mode, opening Reading Settings must not blacken the button. Closing from the trigger must not send a piece of glass flying out of the toolbar.
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(400 * time.Millisecond)
 	if r.pop != popSettings || r.setMotion.phase != popOpen {
@@ -528,7 +528,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		t.Fatalf("Unexpected panel height while loading: cardH=%v", beforeH)
 	}
 
-	// 模拟展开途中异步筛选模型返回，面板布局高度瞬间从 160 跳升到 ~480
+	// Simulate receipt of the asynchronous filter model during opening: layout height jumps from 160 to about 480.
 	p.filters.loading = false
 	p.filters.loaded = true
 	p.filters.model = []sourceFilter{
@@ -541,7 +541,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		{kind: sourceFilterSelect, name: "地区", options: []string{"全部", "日本", "韩国", "国产"}},
 		{kind: sourceFilterSort, name: "排序", options: []string{"人气", "最新", "评分"}},
 	}
-	// 1.0 起字段变更要 touch，筛选面板才会从载入态换成完整高度。
+	// In 1.0, touch after the change so the panel renders at full height instead of remaining in loading state.
 	touch()
 	h.tt.Frame()
 	atResizeH := p.filterMotion.lastFrame.CardRect.H
@@ -626,7 +626,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 	if !ok {
 		t.Fatal("Could not find the filter button with a selection badge")
 	}
-	// countDot 位于按钮右上角 (-3, -3)，浅色模式下底色为深色 t.Text
+	// countDot sits at the button's upper-right (-3, -3), with dark t.Text fill in light mode.
 	dotX, dotY := int(btn.X+btn.W-3), int(btn.Y+3)
 	hasDarkDot := func(img *image.RGBA) bool {
 		for dy := -3; dy <= 3; dy++ {
@@ -672,7 +672,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 		saveMorphPNG(t, dir, name, shaderStep(t, h.tt, d))
 	}
 
-	// 1. 五种材质 × 浅/深色（开中帧 + 停稳帧，含发行默认 regular 与旧液态对照 liquid）
+	// Capture all five materials in both themes at mid-open and at rest, including shipping default regular and prior liquid for comparison.
 	for _, s := range []glassStyle{glassRegular, glassLiquid, glassMygo, glassFrost, glassSolid} {
 		name := map[glassStyle]string{
 			glassRegular: "regular",
@@ -698,7 +698,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 		}
 	}
 
-	// 2. 宽胶囊 sort + 带角标 filter + 打断反转 + 开合全程内容 SDF 遮罩裁剪关键帧
+	// Capture the wide sort pill, filter badge, interruption/reversal, and SDF content clipping throughout opening and closing.
 	h := shelfHarness(t)
 	setGlassStyle(glassRegular)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -740,7 +740,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	shotAt(h, 48*time.Millisecond, "interrupt-reopen-48ms.png")
 	shotAt(h, time.Second, "interrupt-settled.png")
 
-	// 3. 阅读器外部触发器 settings 关键帧
+	// Capture key frames of Reading Settings with an external trigger.
 	hr := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	setGlassStyle(glassRegular)
 	setPrefs(hr.tt, ui.Preferences{TextScale: 1})
@@ -773,7 +773,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 				b := ui.ButtonBase().Key("trigger").Label("打开").
 					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(12), mygostyle.Right(12), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Style(mygostyle.Width(36), mygostyle.Height(36)).
 					Children(func() { ui.Icon(iconSettings2).Style(mygostyle.Width(20), mygostyle.Height(20)) })
-				// 1.0 的弹出层跟着 epoch 重建，点击后要 touch 才看得到 open。
+				// In 1.0 the overlay rebuilds on an epoch change. After clicking, touch to render the open state.
 				b.OnClick(act(func() { open = !open }))
 				popMorph(b, &open, &motion, popSource{
 					glass: false,
@@ -794,7 +794,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		tt.SetDark(false)
 		tt.MoveTo(ui.Point{X: 10, Y: 10})
 		tt.Frame()
-		// 先走一遍无着色器快路径量出停稳后的面板与按钮坐标，只对取样点及其背景邻域跑 CPU 着色器。
+		// Measure the settled panel and button through a fast render first, then shade only the sampled regions and their surrounding backdrop.
 		tt.Click("打开")
 		tt.Advance(time.Second)
 		panelRect, ok := tt.Find("面板")
@@ -808,7 +808,7 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(time.Second)
 
-		// 取按钮左端纯玻璃区并按中段形变矩阵映射过去，避开居中文字
+		// Sample the clear glass at the button's left end and map through the mid-transition transform, avoiding its centered text.
 		sx, sy := btn.X+6, btn.Y+btn.H/2
 		pcx, pcy := panelRect.X+panelRect.W*0.5, panelRect.Y+panelRect.H*0.5
 
@@ -820,12 +820,12 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		midFrame := motion.lastFrame
 		mx := int(math.Round(float64(pcx + (sx-pcx)*midFrame.ContentZoom + midFrame.ContentDX)))
 		my := int(math.Round(float64(pcy + (sy-pcy)*midFrame.ContentZoom + midFrame.ContentDY)))
-		// 中段帧里按钮画在 morphMaskEffect 离屏层本地坐标中，面板画在窗口坐标中：同时留出两处小裁剪区
+		// At mid-transition the button is in morphMaskEffect-local coordinates while the panel uses window coordinates; preserve both clips.
 		localBtnClip := ui.Rect{X: sx - panelRect.X - 2, Y: sy - panelRect.Y - 2, W: 5, H: 5}
 		midWinClip := ui.Rect{X: float32(mx) - 1, Y: float32(my) - 1, W: 3, H: 3}
 		midImg := shaderStepClipped(t, tt, 0, localBtnClip, midWinClip)
 
-		// 停稳帧里按钮直接读取下方 navGlass 面板作背景，裁剪框需覆盖按钮取样点周围的模糊与捕获邻域
+		// At rest the button samples navGlass below it. The clip must include the sample's blur and capture neighborhood.
 		settledClip := ui.Rect{X: sx - 28, Y: sy - 28, W: 56, H: 56}
 		settledImg := shaderStepClipped(t, tt, time.Second, settledClip)
 		midPx := midImg.RGBAAt(mx, my)
@@ -870,7 +870,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 		t.Fatal("The Image enhancement submenu options were not visible")
 	}
 
-	// 直接点设置按钮关闭外层面板：子菜单应随父面板内容一同淡出并卸载，不得悬空残留
+	// Closing from the Settings trigger must fade and unmount the child menu with its parent's content, never leave it floating.
 	h.click(zh.ReaderSettings())
 	h.tt.Frame()
 	if r.pop != popNone {
@@ -905,7 +905,7 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 		t.Fatalf("The settings panel was not fully closed after 408 ms: phase=%v", r.setMotion.phase)
 	}
 
-	// 中途打断父面板关闭并重开：之前随父面板退场的子菜单不应自己复活或孤立播动画
+	// Interrupt the parent closing by reopening it. The child that was dismissed with it must not reappear or animate alone.
 	h.click(zh.ReaderSettings())
 	h.tt.Advance(time.Second)
 	h.click(pickAria)
@@ -960,7 +960,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 		t.Fatalf("The submenu should still be expanding at 32 ms: %#v", m)
 	}
 	beforeCloseImg := h.tt.Image()
-	// 取子菜单左下角（展开 32ms 时水滴尚未到达该处），确保父面板开始收起时子菜单不会瞬间跳成完整尺寸
+	// Sample the submenu's lower-left corner, where the drop has not reached it after 32 ms, to catch a jump to full size when the parent begins closing.
 	farX, farY := int(menuRect.X+12), int(menuRect.Y+menuRect.H-10)
 	if beforeCloseImg.RGBAAt(farX, farY) != beforeOpenImg.RGBAAt(farX, farY) {
 		t.Fatalf("The submenu already covered the sample point at 32 ms, so intermediate and full sizes cannot be distinguished")
@@ -971,7 +971,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	if r.pop != popNone {
 		t.Fatal("Clicking the settings button did not trigger closing")
 	}
-	// 父面板这一帧已开始收起，采样点的底色会微动；只要离「没展开」比离「完整尺寸」近，就没跳变
+	// The parent's closing animation slightly changes the sample's background. The sample should still be closer to the unopened state than to full size.
 	firstCloseImg := h.tt.Image()
 	got, before, full := firstCloseImg.RGBAAt(farX, farY), beforeOpenImg.RGBAAt(farX, farY), fullImg.RGBAAt(farX, farY)
 	if rgbaDist(got, before) >= rgbaDist(got, full) {
@@ -984,7 +984,7 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 	}
 }
 
-// 收起末尾按钮替身离按钮不到半像素时，文字要和按钮本身落在同一行，交还按钮时不再下跳一像素。
+// At the end of closing, when the proxy is within half a pixel, its text must share the real button's row so handoff does not drop it by one pixel.
 func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
@@ -995,7 +995,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	if !ok {
 		t.Fatal("Could not find the sort button")
 	}
-	// 按钮文字区（去掉右侧箭头）里与底色差得多的像素按行加权求重心
+	// Find the vertical centroid by weighting rows by contrast against fill in the button text area, excluding the right arrow.
 	textY := func(img *image.RGBA) float64 {
 		x0, y0, x1, y1 := int(btn.X)+4, int(btn.Y), int(btn.X+btn.W)-24, int(btn.Y+btn.H)
 		bg := img.RGBAAt(x0+1, y0+2)
@@ -1049,7 +1049,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	}
 }
 
-// 面板停稳后内容变高（点进标签二级）：帧循环已睡着，玻璃要跟着布局盖住新的底边，收起也从新尺寸起步。
+// After settling, choose a tag submenu so content grows. Glass must follow layout to the new lower edge even while the frame loop is idle, and close from the new size.
 func TestPopMorphSettledPanelGrows(t *testing.T) {
 	heavyTest(t)
 	for _, motion := range []bool{false, true} {
@@ -1087,7 +1087,7 @@ func TestPopMorphSettledPanelGrows(t *testing.T) {
 				t.Errorf("The panel's new bottom edge did not show glass: %v, backdrop %v", p, q)
 			}
 
-			// 二级里 Esc 先退回一级，再按一次才收起
+			// Escape returns from the submenu first; a second press closes the parent.
 			h.tt.Key(0, ui.KeyEscape)
 			h.tt.Advance(time.Second)
 			grown, _ = h.tt.Find(zh.LibraryFilterLibrary())

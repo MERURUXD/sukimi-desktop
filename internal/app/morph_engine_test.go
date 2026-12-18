@@ -30,7 +30,7 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		// 半群律：分两步推进应与单步推进完全一致
+		// Semigroup law: two successive steps must match one combined step.
 		v1, vel1 := stepSpring(0.15, -1.8, 1.0, 0.037, tc.stiff, tc.damp)
 		v2, vel2 := stepSpring(v1, vel1, 1.0, 0.083, tc.stiff, tc.damp)
 		vs, vels := stepSpring(0.15, -1.8, 1.0, 0.120, tc.stiff, tc.damp)
@@ -38,26 +38,26 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 			t.Fatalf("%s semigroup error is too large: split (%v,%v) vs single step (%v,%v)", tc.name, v2, vel2, vs, vels)
 		}
 
-		// dt=0 无跳变
+		// A zero time step must not jump.
 		v0, vel0 := stepSpring(0.42, 3.5, 1.0, 0, tc.stiff, tc.damp)
 		if v0 != 0.42 || vel0 != 3.5 {
 			t.Fatalf("%s dt=0 should leave state unchanged: (%v,%v)", tc.name, v0, vel0)
 		}
 
-		// 大跨度 dt=1s 一步收敛（过阻尼慢特征根 -8.92 在 1s 时残差约 2.2e-4，低于状态机阈值 1e-3）
+		// A single 1 s step settles within the 1e-3 state threshold: the slow overdamped root of -8.92 leaves about 2.2e-4.
 		vBig, velBig := stepSpring(0, 0, 1.0, 1.0, tc.stiff, tc.damp)
 		if !approx64(vBig, 1.0, morphNormPosEps) || math.Abs(velBig) > morphNormVelEps {
 			t.Fatalf("%s did not converge at dt=1s: val=%v vel=%v", tc.name, vBig, velBig)
 		}
 
-		// 极大 dt=100s 不溢出且精确收敛
+		// A very large step of 100 s converges exactly without overflow.
 		vHuge, velHuge := stepSpring(0.3, 12.0, 1.0, 100.0, tc.stiff, tc.damp)
 		if vHuge != 1.0 || velHuge != 0 {
 			t.Fatalf("%s unexpected state at dt=100s: val=%v vel=%v", tc.name, vHuge, velHuge)
 		}
 	}
 
-	// 脉冲通道：三阶、五阶包络都初速为 0、在 order/ω 精确达峰（与闭式包络逐点一致）且满足半群律
+	// Third- and fifth-order impulse envelopes start with zero velocity, peak at order/ω as in the closed form, and obey the semigroup law.
 	for _, order := range []int{3, 5} {
 		omega := float64(order) / 0.09
 		var pulse impulseChannel
@@ -85,7 +85,7 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 		}
 	}
 
-	// 三阶脉冲未散时以另一个 ω 补一记反向五阶冲量：位置与速度不跳，之后按新 ω 衰减干净
+	// Apply an opposite fifth-order impulse at a different ω before a third-order pulse decays. Position and velocity stay continuous and settle under the new ω.
 	var swap impulseChannel
 	swap.impulseTo(1.0, morphOpenTugOmega, 3)
 	swap.step(0.04)
@@ -94,7 +94,7 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 	if swap.val != val || swap.vel != vel {
 		t.Fatalf("Changing ω while adding an impulse caused a state jump: (%v,%v) -> (%v,%v)", val, vel, swap.val, swap.vel)
 	}
-	// 新冲量打在最上一级，输出级要过五阶才感到它：头 4ms 与不补冲量的参照几乎重合
+	// The new impulse starts in the top stage; the output feels it only through the fifth-order chain, so the first 4 ms nearly match the unmodified reference.
 	ref := swap
 	ref.up = [4]float64{0, 0, ref.up[2], ref.up[3]}
 	swap.step(0.004)
@@ -111,13 +111,13 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 func TestMorphSDFConsistencyAndContainMargin(t *testing.T) {
 	r := ui.Rect{X: 20, Y: 30, W: 140, H: 32}
 	pts := []ui.Point{
-		{X: 90, Y: 46},   // 中心
-		{X: 20, Y: 46},   // 左边界中点
-		{X: 160, Y: 46},  // 右边界中点
-		{X: 90, Y: 30},   // 上边界中点
-		{X: 20, Y: 30},   // 外角（圆角外）
-		{X: 36, Y: 46},   // 左圆角圆心
-		{X: 185, Y: 100}, // 远外部
+		{X: 90, Y: 46},   // Center.
+		{X: 20, Y: 46},   // Left-edge midpoint.
+		{X: 160, Y: 46},  // Right-edge midpoint.
+		{X: 90, Y: 30},   // Top-edge midpoint.
+		{X: 20, Y: 30},   // Outer corner, beyond the roundover.
+		{X: 36, Y: 46},   // Center of the left rounded corner.
+		{X: 185, Y: 100}, // Far outside.
 	}
 	refSDRound := func(p ui.Point, r ui.Rect, radius float32) float32 {
 		hx, hy := r.W/2, r.H/2
@@ -134,7 +134,7 @@ func TestMorphSDFConsistencyAndContainMargin(t *testing.T) {
 		}
 	}
 
-	// sminDist k<=0 返回 min 与阶跃 h
+	// For k <= 0, sminDist returns the minimum and a step-valued h.
 	d, h := sminDist(3, 5, 0)
 	if d != 3 || h != 1 {
 		t.Fatalf("sminDist(3,5,0) = (%v,%v), want (3,1)", d, h)
@@ -148,7 +148,7 @@ func TestMorphSDFConsistencyAndContainMargin(t *testing.T) {
 		t.Fatalf("sminDist(10,10,28) = (%v,%v), want (3,0.5)", d, h)
 	}
 
-	// 宽胶囊 140x32 首帧种子必须精确判为严格包含（解决旧 seedInside 圆形近似误报）
+	// The initial seed for a wide 140x32 capsule must be strictly contained; the old circular seedInside approximation misclassified it.
 	anchor := ui.Rect{X: 100, Y: 40, W: 140, H: 32}
 	seedW := float32(morphSeedRatio*32 + (140 - 32)) // 121.12
 	seedH := float32(morphSeedRatio * 32)            // 13.12
@@ -163,7 +163,7 @@ func TestMorphSDFConsistencyAndContainMargin(t *testing.T) {
 		t.Fatalf("Wide capsule has incorrect containment margin in the first frame: %v, want positive %v", margin, 16-seedH*0.5)
 	}
 
-	// 圆角矩形角落凸出检测：外框虽更宽大但圆角更大，内框小圆角尖角实际会凸出
+	// A wider outer box can still be cut by the inner box's tighter corners if the outer radius is larger.
 	outer := ui.Rect{X: 0, Y: 0, W: 100, H: 100}
 	inner := ui.Rect{X: 2, Y: 2, W: 96, H: 96}
 	cornerMargin := morphContainMargin(inner, 4, outer, 30)
@@ -183,14 +183,14 @@ func TestMorphContourPath(t *testing.T) {
 	platter := ui.Rect{X: 40, Y: 80, W: 120, H: 160}
 	drop := ui.Rect{X: 80, Y: 36, W: 40, H: 40}
 
-	// merge <= 0.01 返回精确双矩形路径
+	// merge <= 0.01 returns the exact two rounded-rectangle paths.
 	sep := morphContourPath(platter, 20, drop, 20, 0)
 	if !sep.Contains(100, 160) || !sep.Contains(100, 56) || sep.Contains(100, 78) {
 		t.Fatalf("Contains is incorrect for the two disconnected shapes: center=%v drop=%v gap=%v",
 			sep.Contains(100, 160), sep.Contains(100, 56), sep.Contains(100, 78))
 	}
 
-	// 一方完全包含另一方时直接返回外包圆角矩形路径
+	// When one shape completely contains the other, return the outer rounded rectangle directly.
 	innerDrop := ui.Rect{X: 80, Y: 140, W: 20, H: 20}
 	contained := morphContourPath(platter, 20, innerDrop, 10, 28)
 	if !contained.Contains(50, 95) || contained.Contains(42, 82) {
@@ -198,7 +198,7 @@ func TestMorphContourPath(t *testing.T) {
 			contained.Contains(50, 95), contained.Contains(42, 82))
 	}
 
-	// 桥接态 Marching Squares：液桥颈部 (100, 78) 处 smin < 0 且路径必须覆盖
+	// In the bridged state, marching squares must cover the neck at (100, 78), where smin is negative.
 	bridged := morphContourPath(platter, 20, drop, 20, 28)
 	dNeck, _ := sminDist(
 		sdRoundRect(ui.Point{X: 100, Y: 78}, platter, 20),
@@ -211,7 +211,7 @@ func TestMorphContourPath(t *testing.T) {
 	if !bridged.Contains(100, 78) {
 		t.Fatalf("Bridge contour did not cover the liquid bridge neck at (100,78), smin=%v", dNeck)
 	}
-	// 全场采样核对 Marching Squares 路径与解析 smin SDF 一致性
+	// Sample the field to compare the marching-squares path with the analytical smin SDF.
 	bounds := morphUnionBounds(platter, drop, 28, 4)
 	for sy := bounds.Y; sy <= bounds.Y+bounds.H; sy += 5 {
 		for sx := bounds.X; sx <= bounds.X+bounds.W; sx += 5 {
@@ -227,7 +227,7 @@ func TestMorphContourPath(t *testing.T) {
 		}
 	}
 
-	// 并发安全验证（sync.Pool 无竞争）
+	// Check concurrent calls for races when reusing sync.Pool.
 	var wg sync.WaitGroup
 	for g := range 8 {
 		wg.Add(1)
@@ -249,8 +249,8 @@ func TestMorphContourPath(t *testing.T) {
 func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	for _, card := range []ui.Rect{
-		{X: 60, Y: 40, W: 280, H: 400}, // 竖长面板
-		{X: 40, Y: 40, W: 400, H: 120}, // 横宽面板
+		{X: 60, Y: 40, W: 280, H: 400}, // Tall panel.
+		{X: 40, Y: 40, W: 400, H: 120}, // Wide panel.
 	} {
 		var e popMotion
 		if !e.closed() {
@@ -279,7 +279,7 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 			t.Fatalf("First frame did not preserve the wide capsule's low profile: platter=%v", f0.Platter)
 		}
 
-		// 推进整段展开，检查宽面板不会在中间帧竖向暴涨超过目标高度（含 3% 弹簧超调容差）
+		// Throughout opening, the wide panel must not swell vertically past its target, allowing 3 percent spring overshoot.
 		now := t0
 		maxMerge := float32(0)
 		for range 80 {
@@ -304,7 +304,7 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 		}
 	}
 
-	// 右上角圆按钮触发高面板（如书库「筛选」360x440）：验证 48ms..128ms（含 80ms/96ms）全程保持连续 smin 液桥不断裂
+	// A round top-right trigger opening a tall panel (such as the 360x440 Library filter) must maintain an smin bridge from 48 through 128 ms, including 80 and 96 ms.
 	var eTall popMotion
 	tallCfg := morphConfig{
 		Open:         true,
@@ -318,7 +318,7 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 	for _, ms := range []int{16, 32, 48, 64, 80, 96, 112, 128} {
 		f := eTall.update(t0.Add(time.Duration(ms)*time.Millisecond), tallCfg)
 		if ms >= 48 && ms <= 128 {
-			// 在水滴中心与面板中心连线上采样，不能出现两条负区间被正值（smin > 0）截断为两块孤岛
+			// Along the line joining the drop and panel centers, a positive SDF segment must not split the negative region into two islands.
 			dc := ui.Point{X: f.Drop.X + f.Drop.W*0.5, Y: f.Drop.Y + f.Drop.H*0.5}
 			pc := ui.Point{X: f.Platter.X + f.Platter.W*0.5, Y: f.Platter.Y + f.Platter.H*0.5}
 			maxSegSDF := float32(-1e9)
@@ -356,7 +356,7 @@ func TestMorphClosingNoRebound(t *testing.T) {
 		t.Fatalf("Should have settled open after 1s: phase=%v", opened.Phase)
 	}
 
-	// 在 Open 稳态闲置 5s 后触发关闭，不得因空闲 dt 跳过整段收起动画
+	// After 5 s idle in stable Open, closing must not use that idle interval to skip the closing animation.
 	tCloseStart := t1.Add(5 * time.Second)
 	cfg.Open = false
 	closeStart := e.update(tCloseStart, cfg)
@@ -443,7 +443,7 @@ func TestMorphInterruptionsFiveTimesContinuity(t *testing.T) {
 		}
 	}
 
-	// 连续 5 次中途反向打断（开->关->开->关->开->关），以 1ms 步长核验全程严格连续
+	// Interrupt and reverse five times (open, close, open, close, open, close), checking continuity at 1 ms steps.
 	flipPatternMs := []int{48, 24, 32, 24, 40}
 	for round, ms := range flipPatternMs {
 		for range ms {
@@ -452,7 +452,7 @@ func TestMorphInterruptionsFiveTimesContinuity(t *testing.T) {
 			checkContinuous(cur, "运行步")
 			prev = cur
 		}
-		// 同帧打断翻转：严格验证反转瞬间零位置/圆角/光学/速度跳变，且脉冲通道保留状态直接叠加
+		// At an immediate reversal, position, radii, optics, and velocity must not jump. The new impulse adds to retained channel state.
 		dipBefore := e.dipY
 		tugBefore := e.dropTug
 		openVelBefore := e.openP.vel
@@ -473,7 +473,7 @@ func TestMorphInterruptionsFiveTimesContinuity(t *testing.T) {
 		prev = flipped
 	}
 
-	// 最后让其自然跑完回到 Closed
+	// Let the animation settle back to Closed.
 	cfg.Open = false
 	for range 1400 {
 		now = now.Add(time.Millisecond)
@@ -502,7 +502,7 @@ func TestMorphDynamicResizeAndReposition(t *testing.T) {
 	}
 	e.update(t0, cfg)
 
-	// 展开途中面板突然加载完变高并重定位
+	// During opening, simulate content loading that makes the panel taller and moves it.
 	t1 := t0.Add(64 * time.Millisecond)
 	beforeResize := e.update(t1, cfg)
 	cfg.CardRect = ui.Rect{X: 80, Y: 50, W: 380, H: 500}
@@ -512,21 +512,21 @@ func TestMorphDynamicResizeAndReposition(t *testing.T) {
 		t.Fatalf("Resizing or repositioning in motion should not jump: before=%v at=%v", beforeResize.CardRect, atResize.CardRect)
 	}
 
-	// 16ms 后应已平滑向 500 靠近且未直接到达 500
+	// After 16 ms, the size should approach 500 smoothly without reaching it yet.
 	t2 := t1.Add(16 * time.Millisecond)
 	mid := e.update(t2, cfg)
 	if mid.CardRect.H <= beforeResize.CardRect.H+10 || mid.CardRect.H >= 490 {
 		t.Fatalf("Unexpected tracking rate in motion: cardH=%v, want between 160 and 500", mid.CardRect.H)
 	}
 
-	// 推进至停稳
+	// Advance until settled.
 	tOpen := t2.Add(time.Second)
 	settled := e.update(tOpen, cfg)
 	if !settled.Settled || !approx32(settled.CardRect.H, 500, 1e-3) {
 		t.Fatalf("Settling should lock onto the target size: settled=%v card=%v", settled.Settled, settled.CardRect)
 	}
 
-	// Open 稳态下改尺寸与整体滚动平移：立即 1:1 锁定
+	// In stable Open, size changes and global scroll translations are tracked immediately at 1:1.
 	cfg.CardRect.H = 420
 	cfg.AnchorRect.Y += 40
 	cfg.CardRect.Y += 40
@@ -541,7 +541,7 @@ func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 	anchor := ui.Rect{X: 100, Y: 20, W: 36, H: 36}
 	card := ui.Rect{X: 100, Y: 68, W: 220, H: 300}
 
-	// 1. 外部裸触发器（如阅读器顶栏，HasGlass=false）：液桥掐断并吸入面板，不留 1.0x 玻璃水滴残影
+	// A bare external trigger (such as the reader toolbar, HasGlass=false) detaches the bridge and draws the drop into the panel without leaving a full-size glass ghost.
 	var bare popMotion
 	bareCfg := morphConfig{
 		Open:            true,
@@ -602,7 +602,7 @@ func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 		t.Fatalf("External trigger icon should stay visible, got GlyphOpacity=%v", settledBare.GlyphOpacity)
 	}
 
-	// 关闭时应重新经由液桥再平稳收拢至 Closed
+	// Closing should restore the bridge and then settle into Closed.
 	bareCfg.Open = false
 	rebridged := false
 	for range 80 {
@@ -619,7 +619,7 @@ func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 		t.Fatalf("externalTrigger did not close smoothly: rebridged=%v phase=%v", rebridged, bare.phase)
 	}
 
-	// 2. 外部玻璃触发器（HasGlass=true）：在 [0.38, 0.68] 掐断并回弹回原按钮 1.0 尺寸
+	// An external glass trigger (HasGlass=true) detaches in [0.38, 0.68] and rebounds to the button's 1.0 scale.
 	var glassPop popMotion
 	glassCfg := bareCfg
 	glassCfg.Open = true
@@ -692,7 +692,7 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 		Open:          true,
 		AnchorRect:    ui.Rect{X: 300, Y: 40, W: 36, H: 36},
 		AnchorRadius:  18,
-		CardRect:      ui.Rect{}, // 首帧尚未排版
+		CardRect:      ui.Rect{}, // The first frame has no layout.
 		CardRadius:    24,
 		HasGlass:      true,
 		AnchorHovered: true,
@@ -703,7 +703,7 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 		t.Fatalf("No visible frame should be drawn before the panel has layout dimensions")
 	}
 
-	// 100ms 后才排版出尺寸，此时应初始化全部通道并从 0 进度起播（即使此时 AnchorHovered 因遮挡变为 false）
+	// When dimensions first arrive after 100 ms, initialize all channels and begin at zero progress even if occlusion has cleared AnchorHovered.
 	tLayout := t0.Add(100 * time.Millisecond)
 	cfg.CardRect = ui.Rect{X: 100, Y: 40, W: 236, H: 300}
 	cfg.AnchorHovered = false
@@ -724,7 +724,7 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 		t.Fatalf("Same-frame idempotency failure: repeated calls returned different results, a=%+v b=%+v", a, b)
 	}
 
-	// 1.2s 安全上限：即使中途目标持续微调未收敛，到 1.2s 后也应安全进入停稳态
+	// Enter the stable state by the 1.2 s safety limit even if the target keeps moving slightly.
 	var eCap popMotion
 	base := time.Unix(2000, 0)
 	capCfg := morphConfig{
@@ -799,7 +799,7 @@ func BenchmarkMorphContourPath(b *testing.B) {
 	}
 }
 
-// 外部触发展开途中任意时刻收起：残余脉冲不因换 ω 放大（曾到 1.17）。拉伸还在上升时叠上伸展，允许略超满幅。
+// For an external trigger reversed mid-open, a new ω must not amplify residual pulses (previously 1.17). Adding stretch while it is still rising permits slight overshoot.
 func TestMorphExternalInterruptTugBounded(t *testing.T) {
 	cfg := morphConfig{
 		AnchorRect: ui.Rect{X: 284, Y: -48, W: 36, H: 36}, AnchorRadius: 18,
@@ -829,7 +829,7 @@ func TestMorphExternalInterruptTugBounded(t *testing.T) {
 	}
 }
 
-// morphOutlineBounds 按 0.5px 网格求面板与水滴 smin 并集等值线（d<=0）的外接矩形，即画面上看到的玻璃轮廓。
+// morphOutlineBounds samples the panel/drop smin union at 0.5 px spacing and bounds its d<=0 region, corresponding to the visible outline.
 func morphOutlineBounds(f morphFrame) ui.Rect {
 	u := morphUnionBounds(f.Platter, f.Drop, f.Merge, 2)
 	minX, minY, maxX, maxY := float32(math.Inf(1)), float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.Inf(-1))
@@ -848,8 +848,8 @@ func morphOutlineBounds(f morphFrame) ui.Rect {
 	return ui.Rect{X: minX, Y: minY, W: maxX - minX, H: maxY - minY}
 }
 
-// 收起后半段面板沉进水滴时，轮廓每帧缩小的量只能越来越小；融合半径按固定 16px 熄灭时，
-// 外鼓会在两三帧内消失，轮廓先慢后突然缩回按钮大小。
+// As the panel sinks into the drop late in closing, the outline must shrink by successively smaller amounts per frame.
+// Turning off a fixed 16 px blend radius made the bulge disappear in a few frames and the outline suddenly contract to button size.
 func TestMorphCloseOutlineShrinksSmoothly(t *testing.T) {
 	for _, c := range morphCompareCases()[:2] {
 		var e popMotion
@@ -974,7 +974,7 @@ func TestMorphSlideOpenCloseAndInterrupt(t *testing.T) {
 		t.Fatalf("Unexpected slide-in settling time: settledAt=%dms", settledAt)
 	}
 
-	// 收起
+	// Start closing.
 	cfg.Open = false
 	tc := t0.Add(time.Second)
 	e.update(tc, cfg)
@@ -990,7 +990,7 @@ func TestMorphSlideOpenCloseAndInterrupt(t *testing.T) {
 		t.Fatalf("Unexpected slide-out closing time: closedAt=%dms", closedAt)
 	}
 
-	// 收起途中打断重开，应从当前缩放平滑接回
+	// Interrupt closing and reopen from the current scale without a jump.
 	cfg.Open = true
 	e.reset()
 	e.update(t0, cfg)
@@ -1008,7 +1008,7 @@ func TestMorphSlideOpenCloseAndInterrupt(t *testing.T) {
 		t.Fatalf("Did not settle after reopening during an interruption: phase=%v", end.Phase)
 	}
 
-	// ReduceMotion 下仅纯淡入淡出，无缩放与位移
+	// ReduceMotion uses only fades, with no scale or position change.
 	var rm popMotion
 	cfg.ReduceMotion = true
 	rm.update(t0, cfg)

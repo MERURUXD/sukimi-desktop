@@ -17,15 +17,15 @@ func savedConfig(h *harness) *config {
 	return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 }
 
-// panelTab 切到阅读设置的某一栏。
+// panelTab selects a Reading Settings tab.
 func panelTab(h *harness, label string) {
 	h.t.Helper()
 	h.click(label)
 	h.tt.Frame()
 }
 
-// panelClick 在阅读设置面板里滚到这一项再点；面板比窗口矮时要滚。
-// 名称和开关同名时 Click 点到开关。再按面板宽度点右边会把刚拨开的开关拨回去。
+// panelClick scrolls an item into view before clicking, which is needed when the panel is shorter than the window.
+// Click already hits a switch whose name matches the row. A second click on the right would flip it back.
 func panelClick(h *harness, label string) {
 	h.t.Helper()
 	for range 20 {
@@ -205,7 +205,7 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
 	h.until("settings panel", func() bool { return h.tt.HasText(black) })
 	panelClick(h, black)
-	h.tt.ClickAt(ui.Point{X: 500, Y: 400}) // 关面板
+	h.tt.ClickAt(ui.Point{X: 500, Y: 400}) // Close the panel.
 	h.settle()
 	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, s.Hex("#000000")) {
 		t.Errorf("Reader background did not turn black: %v", got)
@@ -370,7 +370,7 @@ func TestExpiredSessionReleasesReaderState(t *testing.T) {
 	}
 }
 
-// 设置页的滤镜亮度、暖色和阅读器面板一样用滑块，松手后保存，键盘修改立即保存。
+// Settings brightness and warmth use sliders like the reader panel. Pointer edits save on release; keyboard edits save immediately.
 func TestReadSettingsFilterSliders(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

@@ -43,7 +43,7 @@ func (h *harness) shrinking() *readerMotion {
 	return h.a.motion
 }
 
-// sameRow：入口 door 就是读屏节点 line 那一行。读屏给的是连两边留白的整行，入口是里面有圆角的那一块。
+// sameRow compares the clicked entry door with its accessible row. Accessibility spans both margins, while the entry door is the rounded rectangle inside it.
 func sameRow(door, line ui.Rect) bool {
 	near := func(x, y float32) bool { return x-y < 1 && y-x < 1 }
 	return near(door.Y, line.Y) && near(door.H, line.H) && door.X > sideRoom && door.X+door.W <= line.X+line.W
@@ -65,7 +65,7 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	if h.tt.HasText("1 / 3") {
 		t.Error("Bottom bar should not appear during expansion")
 	}
-	// 侧栏坐标暂未被展开框覆盖
+	// The expansion has not reached the sidebar coordinates yet.
 	far := image.Pt(60, 660)
 	h.tt.Advance(100 * time.Millisecond)
 	rect, _, _, _ := m.pose(testerNow(h.tt))
@@ -247,7 +247,7 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.LibraryContinueReading())
 	m := h.expanding()
-	// 详情取到后还要取页面列表，这中间头部的按钮已经画出来了
+	// The header buttons are already drawn between receipt of Details and receipt of the subsequent page list.
 	if m.door.H != 36 || m.door.X <= sideRoom {
 		t.Errorf("Animation origin should be the button in the details header: %v", m.door)
 	}
@@ -280,7 +280,7 @@ func TestReaderMotionInterrupted(t *testing.T) {
 	h.until("chapter 3", func() bool { return h.a.motion == nil && h.at("第 3 话", "1 / 3") })
 }
 
-// SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run TestReaderMotionArtifacts
+// Set SUKIMI_UI_ARTIFACTS and run go test ./internal/app -run TestReaderMotionArtifacts.
 func TestReaderMotionArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -332,7 +332,7 @@ func TestReaderMotionArtifacts(t *testing.T) {
 	}
 }
 
-// sameRect 容下布局与读屏树各自累加坐标带来的浮点误差。
+// sameRect tolerates rounding differences from accumulating coordinates in layout and the accessibility tree independently.
 func sameRect(a, b ui.Rect) bool {
 	const tol = 0.01
 	return approx32(a.X, b.X, tol) && approx32(a.Y, b.Y, tol) && approx32(a.W, b.W, tol) && approx32(a.H, b.H, tol)

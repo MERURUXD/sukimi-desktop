@@ -31,10 +31,10 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
-	// 遍历全部 7 个类别，确认均能稳定渲染无 panic
+	// Visit all seven categories and make sure each renders without panicking.
 	for _, entry := range labNavEntries {
 		title := entry.title(zh)
-		// 窗口矮时末尾几项在侧栏滚动区外
+		// On short windows, the last sidebar entries are outside the visible scrolling area.
 		if r, ok := tt.Find(title); ok && r.Y+r.H > 500 {
 			tt.Scroll(ui.Point{X: r.X + 10, Y: 300}, 0, 400)
 		}
@@ -47,7 +47,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		}
 	}
 
-	// 验证材质与背景切换
+	// Exercise material and background switches.
 	act(func() {
 		lab.materialIdx = int(glassFrost)
 		lab.backdropIdx = 2
@@ -57,7 +57,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		t.Fatalf("Selecting Frost should set glassStyleNow=glassFrost; got %v", glassStyleNow)
 	}
 
-	// 验证调试检查器弹窗（popMorph）与无障碍开关
+	// Exercise the debugger inspector popMorph and the accessibility controls.
 	act(func() { lab.page = labControls })()
 	tt.Frame()
 	if err := tt.Click(zh.LabInspector()); err != nil {
@@ -77,7 +77,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		t.Fatal("Accessibility preview override was not applied")
 	}
 
-	// 验证浮层页的 Sheet 与 Dialog 打开和关闭
+	// Open and close both the Sheet and Dialog in Overlays.
 	act(func() {
 		lab.inspectorOpen = false
 		lab.a11yReduceTransparency = false
@@ -116,7 +116,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 		t.Fatal("Clicking Confirm should close the dialog")
 	}
 
-	// 验证重置按钮恢复所有参数
+	// Check that Reset restores every parameter.
 	act(func() {
 		lab.forceDisabled = true
 		lab.forceCompact = true
@@ -147,7 +147,7 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
-	// 英文环境下侧栏导航、顶栏调试器与重置按钮均应走英文消息目录
+	// In English, sidebar navigation, the debugger in the toolbar, and Reset should use the English catalog.
 	if err := tt.Click("Controls"); err != nil {
 		t.Fatalf("Could not find Controls in the English sidebar: %v", err)
 	}
@@ -167,8 +167,8 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 	}
 }
 
-// TestComponentLabCharts 走一遍「数据与图表」：各样例都画得出来，卡片宽度分档切得动，
-// 这一周、本月更新的卡片按在封面上也不会去开详情（Lab 没连服务端）。
+// TestComponentLabCharts renders the Data and Charts examples and cycles through their card widths.
+// Clicking covers on Week and Month Updates does not open Details because Lab has no server.
 func TestComponentLabCharts(t *testing.T) {
 	heavyTest(t)
 	savedStyle := glassStyleNow
@@ -203,7 +203,7 @@ func TestComponentLabCharts(t *testing.T) {
 	if _, ok := tt.Find(zh.TrackingYou()); !ok {
 		t.Fatalf("Rating distribution should show %q when the user has rated the title", zh.TrackingYou())
 	}
-	// 评分：「更多」要挂在详情页上的信息面板，Lab 里整块不接指针，按下去不开面板
+	// The rating More action normally opens the Details info panel. Lab disables pointer interaction for the sample, so the panel does not open.
 	if !tt.HasText(zh.LabChartsRatingInertHint()) {
 		t.Fatal("Rating distribution should explain that it does not respond to the pointer")
 	}
@@ -220,7 +220,7 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatal("Clicking More in the Lab rating distribution should not open the tracking panel")
 	}
 
-	// 评分：没有自己的分时不标「你」，没有站点评分时分数写成破折号
+	// Without a personal rating, do not label it as yours. Show a dash when the tracker has no score.
 	if err := tt.Click(zh.LabChartsRatingPublic()); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatal("Expected a dash instead of a score when there are no ratings")
 	}
 
-	// 阅读统计：宽屏满一年才放「读得最多」；只记了几天时卡片照样画出来
+	// Reading Statistics shows Most Read only when wide with a full year; a card with just a few days still renders.
 	ch := lab.chartData
 	sum := lab.host.homeStatsSum(ch.statsYear)
 	if !sum.Any || sum.Streak < 12 || sum.YearDone == 0 || len(sum.Top) == 0 {
@@ -257,7 +257,7 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatal("Reading stats should render the card even with very recent data")
 	}
 
-	// 这一周：按在卡片中间不开详情；切到空样例显示空状态
+	// Click the middle of Week without opening Details, then switch to the empty sample and check its empty state.
 	r, ok := tt.Find(homeModuleTitle(zh, "week"))
 	if !ok {
 		t.Fatal("Could not find the This Week card")
@@ -275,7 +275,7 @@ func TestComponentLabCharts(t *testing.T) {
 		t.Fatalf("Empty sample should show %q", zh.HomeWeekEmptyTitle())
 	}
 
-	// 本月更新：整宽与加载中都能画
+	// Month Updates renders both at full width and while loading.
 	if err := tt.Click(zh.LabChartsLoading()); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	// 卡片标题行的说明走业务的 a.messages()，要跟着预览语言换成英文
+	// Title-row descriptions use a.messages() and must follow the preview's English locale.
 	for _, s := range []string{en.LabChartsRating(), en.HomeModuleStats(), en.HomeStatsBasis(), en.TrackingYou()} {
 		if !tt.HasText(s) {
 			t.Fatalf("English Charts page is missing %q", s)
@@ -317,8 +317,8 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	}
 }
 
-// TestComponentLabHome 走一遍「首页小组件」：五张卡片都画得出来，按封面不开详情，
-// 继续阅读的样式、空状态和下载的暂停都切得动。
+// TestComponentLabHome renders all five Home widgets without opening Details from covers.
+// It exercises Continue Reading style and empty state, and the Downloads pause state.
 func TestComponentLabHome(t *testing.T) {
 	heavyTest(t)
 	savedStyle := glassStyleNow
@@ -354,8 +354,8 @@ func TestComponentLabHome(t *testing.T) {
 		t.Fatal("Continue Reading should explain that the card does not respond to the pointer")
 	}
 
-	// 按在继续阅读的封面（半宽时在卡片右侧）和文字上都不开详情；
-	// 不接指针的话按到封面会去连服务端
+	// Click both the cover (on the right at half width) and the text of Continue Reading without opening Details.
+	// Without the pointer guard, clicking the cover would attempt a server request.
 	first := h.page.reads[0]
 	r, ok := tt.Find(first.title)
 	if !ok {
@@ -372,13 +372,13 @@ func TestComponentLabHome(t *testing.T) {
 			}
 		}
 	}
-	// 随便看看、稍后再看的封面也一样
+	// Random Picks and Read Later covers obey the same restriction.
 	for _, id := range []string{"random", "later", "stale"} {
 		r, ok := tt.Find(homeModuleTitle(zh, id))
 		if !ok {
 			t.Fatalf("Could not find the %q card", id)
 		}
-		// 卡片标题行下面一排就是封面
+		// The covers sit one row below the heading.
 		for _, pt := range [][2]float32{{30, 180}, {30, 220}, {120, 200}, {220, 200}} {
 			tt.ClickAt(ui.Point{X: r.X + pt[0], Y: r.Y + pt[1]})
 			tt.Frame()
@@ -388,7 +388,7 @@ func TestComponentLabHome(t *testing.T) {
 		}
 	}
 
-	// 换一部只换继续阅读里的作品
+	// A different title changes only the Continue Reading selection.
 	cur := h.page.cur
 	if err := tt.Click(zh.LabHomeNextWork()); err != nil {
 		t.Fatal(err)
@@ -397,7 +397,7 @@ func TestComponentLabHome(t *testing.T) {
 	if len(h.page.reads) > 1 && h.page.cur == cur {
 		t.Fatal("Continue Reading should show a different title after clicking the next-title control")
 	}
-	// 换一批只加批次号
+	// A different batch only advances the batch counter.
 	batch := h.page.batch
 	if err := tt.Click(zh.HomeRandomNewBatchShort()); err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestComponentLabHome(t *testing.T) {
 		t.Fatalf("Changing the batch should increment its number by one; got %d to %d", batch, h.page.batch)
 	}
 
-	// 票根样式写进首页布局
+	// The ticket style is recorded in the Home layout.
 	if err := tt.Click(zh.LabHomeStyleTicket()); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestComponentLabHome(t *testing.T) {
 		t.Fatalf("Continue Reading style after selecting Ticket should be %q; got %q", contStyles[1].id, got)
 	}
 
-	// 继续阅读的空状态
+	// Check the Continue Reading empty state.
 	if err := tt.Click(zh.LabHomeNotStarted()); err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestComponentLabHome(t *testing.T) {
 		t.Fatalf("Expected %q when all chapters are read", zh.HomeCaughtUpTitle())
 	}
 
-	// 下载暂停：卡片里出现「已暂停」（加上切换按钮共两处）
+	// Pausing Downloads displays 「已暂停」 in the card as well as on the toggle.
 	count := func(s string) int {
 		n := 0
 		for _, x := range tt.Texts() {
@@ -458,8 +458,8 @@ func TestComponentLabHome(t *testing.T) {
 	}
 }
 
-// TestComponentLabTracking 走一遍「追踪与 Bangumi」：追踪栏四种状态、四种面板都画得出来，
-// 按「更多」不开面板，「未登录」只影响这一栏。
+// TestComponentLabTracking renders all four tracking-strip states and four sample panels.
+// More must not open a panel; the signed-out setting affects only the strip.
 func TestComponentLabTracking(t *testing.T) {
 	heavyTest(t)
 	savedStyle := glassStyleNow
@@ -489,7 +489,7 @@ func TestComponentLabTracking(t *testing.T) {
 	}
 	td := lab.trackData
 
-	// 追踪栏不接指针：按「更多」不开面板
+	// Pointer interaction is disabled in the tracking strip, so More cannot open a panel.
 	more, ok := tt.Find(zh.TrackingMore())
 	if !ok {
 		t.Fatalf("Could not find %q on the tracking bar", zh.TrackingMore())
@@ -511,7 +511,7 @@ func TestComponentLabTracking(t *testing.T) {
 		if tab == zh.LabTrackGuess() && !tt.HasText(td.works[1].title) && !tt.HasText("Hoshikuzu Shokudō") {
 			t.Fatal("Possible-match state should show the suggested entry")
 		}
-		// 「未登录」只在画追踪栏时换掉追踪网站列表，画完要换回来
+		// Swap in the signed-out tracker list only for drawing the strip and restore it afterward.
 		for _, tk := range lab.host.trackingData().trackers {
 			if tk.ID != labAniListID && !tk.LoggedIn {
 				t.Fatalf("Clicking %q should not sign out of the real tracking service %s", tab, tk.Name)
@@ -542,8 +542,8 @@ func TestComponentLabTracking(t *testing.T) {
 	}
 }
 
-// TestComponentLabShots 导出 Component Lab 代表性视觉截图，供设计自查与视觉回归。
-// 设置 SUKIMI_LAB_SHOTS=<目录> 时运行。
+// TestComponentLabShots captures representative Component Lab states for design checks and visual regressions.
+// Run with SUKIMI_LAB_SHOTS pointing to an output directory.
 func TestComponentLabShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LAB_SHOTS")
 	if dir == "" {
@@ -566,8 +566,8 @@ func TestComponentLabShots(t *testing.T) {
 
 	save := func(name string) {
 		t.Helper()
-		// 先用快速路径推进动画至稳态，最后仅在截屏那一帧开启完整玻璃着色器精确渲染
-		// （CoverFlow 背景走 paintFlowCPU 同公式编译路径，避免全屏百万像素解释器耗时）。
+		// Settle animations on the fast path, then use the full glass shader only for the captured frame.
+		// The CoverFlow backdrop uses the same formula through compiled paintFlowCPU, avoiding full-screen shader interpretation for every pixel.
 		setForTest(t, &glassShaderOnCPU, false)
 		setForTest(t, &flowShaderOnCPU, false)
 		for range 3 {
@@ -588,34 +588,34 @@ func TestComponentLabShots(t *testing.T) {
 		}
 	}
 
-	// 1. 设计基础（浅色画布 + 液态玻璃）
+	// Design foundations: light canvas with liquid glass.
 	lab.darkInit, lab.dark = true, false
 	lab.page = labFoundations
 	lab.materialIdx = 0
 	lab.backdropIdx = 0
 	save("01-foundations-light")
 
-	// 2. 基础控件（浅色画布）
+	// Basic controls on a light canvas.
 	lab.page = labControls
 	save("02-controls-light")
 
-	// 3. 基础控件（深色 + CoverFlow 流光背景，展示液态玻璃折射与对比度保底）
+	// Basic controls in dark mode with the CoverFlow backdrop to expose refraction and the contrast floor.
 	lab.dark = true
 	lab.backdropIdx = int(labBgFlow)
 	save("03-controls-dark-flow")
 
-	// 4. 卡片与列表（深色 + 封面网格背景）
+	// Cards and lists in dark mode with the cover-grid backdrop.
 	lab.page = labCards
 	lab.backdropIdx = int(labBgCanvas)
 	save("04-cards-dark")
 
-	// 5. 导航与工具栏（浅色 + 彩条背景）
+	// Navigation and toolbars on a light canvas with color bars.
 	lab.dark = false
 	lab.page = labNavigation
 	lab.backdropIdx = int(labBgStripes)
 	save("05-navigation-stripes")
 
-	// 6. 浮层：Modal Sheet（深色 + 流光背景）
+	// Overlays: Modal Sheet in dark mode with the flowing backdrop.
 	lab.dark = true
 	lab.page = labOverlays
 	lab.backdropIdx = int(labBgFlow)
@@ -623,7 +623,7 @@ func TestComponentLabShots(t *testing.T) {
 	save("06-overlays-sheet-dark")
 	lab.sheetOpen = false
 
-	// 7. 状态与加载（浅色 + Toast + Shimmer 骨架屏）
+	// State and loading: light canvas, toast, and shimmer skeleton.
 	lab.dark = false
 	lab.page = labFeedback
 	lab.backdropIdx = int(labBgCanvas)
@@ -631,7 +631,7 @@ func TestComponentLabShots(t *testing.T) {
 	save("07-feedback-light")
 	lab.host.toastsReset = true
 
-	// 8. 动效与过渡（深色：弹簧轨道 + SDF 水滴液桥沙盒 + 滑块镜片折射沙盒）
+	// Motion and transitions: dark mode, spring rail, SDF droplet bridge sandbox, and slider lens sandbox.
 	lab.dark = true
 	lab.page = labMotion
 	lab.backdropIdx = int(labBgCanvas)
@@ -639,7 +639,7 @@ func TestComponentLabShots(t *testing.T) {
 	lab.lensScrub = 0.42
 	save("08-motion-dark")
 
-	// 组合场景（浅色、深色画布；页面较长，临时拉高窗口）
+	// Combinations in both themes; temporarily increase window height for the long page.
 	lab.page = labCompose
 	tt.Resize(float32(1280), float32(4600))
 	lab.dark = false
@@ -649,19 +649,19 @@ func TestComponentLabShots(t *testing.T) {
 	tt.Resize(float32(1280), float32(820))
 	lab.morphScrub, lab.lensScrub = 0, 0
 
-	// 数据与图表（浅色、深色画布；页面较长，临时拉高窗口）
+	// Data and Charts in both themes; temporarily increase window height for the long page.
 	lab.page = labCharts
 	tt.Resize(float32(1280), float32(2000))
 	lab.dark = false
 	save("12-charts-light")
-	// 深色这张换成整宽，宽度分档两种都留一张
+	// Use full width for the dark shot so the set covers both available widths.
 	ch := lab.charts()
 	ch.statsIdx, ch.weekIdx, ch.monthIdx = 1, 1, 1
 	lab.dark = true
 	save("13-charts-dark")
 	tt.Resize(float32(1280), float32(820))
 
-	// 首页小组件（浅色半宽为主、深色整宽并换成票根样式）
+	// Home widgets: mostly half-width in light mode; full-width with ticket style in dark mode.
 	lab.page = labHome
 	tt.Resize(float32(1280), float32(2700))
 	lab.dark = false
@@ -672,7 +672,7 @@ func TestComponentLabShots(t *testing.T) {
 	save("15-home-dark")
 	tt.Resize(float32(1280), float32(820))
 
-	// 追踪与 Bangumi（浅色已关联 + 编辑记录，深色可能是 + Bangumi 条目）
+	// Tracking and Bangumi: linked with edit-record panel in light mode, possible match with Bangumi entry in dark mode.
 	lab.page = labTracking
 	tt.Resize(float32(1280), float32(1400))
 	lab.dark = false
@@ -684,17 +684,17 @@ func TestComponentLabShots(t *testing.T) {
 	save("17-tracking-dark")
 	tt.Resize(float32(1280), float32(820))
 
-	// 1b. 图标系统（浅色 + 深色画布，展示 Kubai Line 四变体、字重线宽与全量图标墙）
+	// Icons in both themes: four Kubai Line variants, stroke weights, and the full icon wall.
 	lab.page = labIcons
 	lab.dark = false
 	lab.backdropIdx = int(labBgCanvas)
 	save("18-icons-light")
 	lab.dark = true
-	lab.iconVariant = 1 // 线性双色
+	lab.iconVariant = 1 // Two-tone line variant.
 	save("19-icons-dark-duo")
 	lab.iconVariant = 0
 
-	// 9. 无障碍与溢出压力（浅色 + 高对比度 + 减少透明 + 溢出长文案）
+	// Accessibility and overflow: light mode, high contrast, reduced transparency, and long copy.
 	lab.dark = false
 	lab.page = labControls
 	lab.a11yHighContrast = true
@@ -767,7 +767,7 @@ func TestComponentLabIcons(t *testing.T) {
 		}
 	}
 
-	// 切换变体、线宽、点击图标选中与全员播放
+	// Switch variant and stroke width, click an icon to select it, then play them all.
 	if err := tt.Click(zh.LabIconsVarLineDuo()); err != nil {
 		t.Fatal(err)
 	}
@@ -857,14 +857,14 @@ func TestComponentLabIconsEnglishLocale(t *testing.T) {
 	if lab.page != labIcons {
 		t.Fatalf("wanted the page to change to %q; got %q", labIcons, lab.page)
 	}
-	// Spotlight 与瓷砖都应显示英文名，而不是中文名
+	// Spotlight and tiles should show English rather than Chinese names.
 	if !tt.HasText(en.LabIconNameHome()) || !tt.HasText(en.LabIconNameSettings()) {
 		t.Fatal("Icons page should show English icon names in the English UI")
 	}
 	if tt.HasText(zh.LabIconNameHome()) || tt.HasText(zh.LabIconNameSettings()) {
 		t.Fatal("Icons page should not show Chinese icon names in the English UI")
 	}
-	// 瓷砖无障碍标签也应随语言切换，并保留技术标识 ic.Name
+	// Accessible tile labels must also follow the locale and retain the technical ic.Name identifier.
 	if err := tt.Click(en.LabIconNameSettings() + " settings"); err != nil {
 		t.Fatalf("Clicking the Settings tile in the English UI failed: %v", err)
 	}
@@ -919,7 +919,7 @@ func TestComponentLabIconsShots(t *testing.T) {
 	save("icons-dark-duo")
 }
 
-// 组合场景里的章节样例没连服务端：右键不出菜单、点了不进阅读器，不会走到要连服务端的操作上。
+// The sample chapters in Combinations have no server. Context-click must not open a menu, and a plain click must not enter the reader or start a request.
 func TestComponentLabChapterSamplesInert(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
 	epoch = ui.NewSignal(0)
@@ -949,7 +949,7 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 		t.Fatal("Clicking the sample row opened the reader")
 	}
 
-	// 阅读路径的样例：候选由规划器按冲突区算出，点候选、纠错菜单里的项都只记日志
+	// Reading Path gets its candidates from the planner for a conflict segment. Clicking a candidate or a correction item only logs the action.
 	for _, text := range []string{zh.ReaderRouteSwitched("青空漫画"), zh.ReaderRouteReturned("竹林书屋"), zh.ReaderRouteAskConflict()} {
 		if _, ok := tt.Find(text); !ok {
 			t.Fatalf("Reading path sample did not contain %q", text)
@@ -974,7 +974,7 @@ func TestComponentLabChapterSamplesInert(t *testing.T) {
 	}
 }
 
-// 作品来源与关联的样例不在宿主的书库和详情里：读、切换、关联都不动作，⋯ 只弹出菜单给人看。
+// Work Sources and Linking samples are outside the host library and Details state. Read, switch, and link do nothing; the ellipsis opens a preview menu.
 func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
 	epoch = ui.NewSignal(0)
@@ -998,7 +998,7 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	// 页面上别的样例也有「重试」，点和失败图源同一行的那个。
+	// Other samples also say 「重试」. Click the one on the failed-source row.
 	line, _ := tt.Find(zh.WorkSearchFailedSources(1, "月見書房"))
 	retried := false
 	for _, el := range tt.AccessAll() {
@@ -1024,7 +1024,7 @@ func TestComponentLabWorkLinkSamplesInert(t *testing.T) {
 	}
 }
 
-// 「页面部件」页：各部件按示例数据画出来，切换钮只改 Lab 自己的状态，点部件本身不动示例应用。
+// Page Parts render fixture data. Toggles affect only Lab state, and clicking the parts does not act on the sample app.
 func TestComponentLabScreenParts(t *testing.T) {
 	heavyTest(t)
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
@@ -1055,7 +1055,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 		}
 	}
 	want := sd.host.cfg.PinnedSources[0]
-	// 部件不接指针：点了不读写、不换阅读器
+	// The parts themselves do not accept pointer actions that read, write, or change the reader.
 	for _, label := range []string{zh.ReaderPreviousChapter(), zh.ReaderNextChapter(), zh.BrowseActionInstall(), zh.BrowseActionUpdate(), zh.DownloadsGroupQueue()} {
 		if r, ok := tt.Find(label); ok {
 			tt.ClickAt(r.Center())
@@ -1067,7 +1067,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 		t.Fatal("Clicking a component changed the sample app")
 	}
 
-	// 切换钮：下载暂停、阅读器换成长话（进度改成滑条）、头部收成两栏、阅读设置换栏
+	// Exercise toggles for paused downloads, a long chapter with slider progress, a two-column header, and switching reading-settings columns.
 	for _, label := range []string{zh.LabScreenPaused(), zh.LabScreenReaderLong(), zh.LabScreenHeroStacked(), zh.ReaderTabPicture()} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("Clicking %q: %v", label, err)
@@ -1084,7 +1084,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 		t.Fatal("The long chapter should use a progress slider")
 	}
 
-	// 简介全文：打开 Lab 自己的面板
+	// The full synopsis opens Lab's own panel.
 	if err := tt.Click(zh.LabScreenHeroDesc()); err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1101,7 @@ func TestComponentLabScreenParts(t *testing.T) {
 	}
 }
 
-// 作品来源的两种确认：选新首选、解散。确认按钮不写服务端，取消回到来源列表。
+// Check the previews for choosing a new preferred source and dissolving a group. Confirm does not write to the server; Cancel returns to the source list.
 func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
 	epoch = ui.NewSignal(0)
@@ -1125,7 +1125,7 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	if w.writing || len(w.work.MangaIDs) != 3 {
 		t.Fatal("Clicking Unlink wrote to the server")
 	}
-	// 来源列表样例里也有「解散作品分组」，点和「解除首选来源」同一排的那个胶囊
+	// The list also contains 「解散作品分组」; click the pill on the same row as 「解除首选来源」.
 	var tab ui.Rect
 	for _, el := range tt.AccessAll() {
 		if el.Name == zh.LabWorkUnlinkPrimary() {
@@ -1144,7 +1144,7 @@ func TestComponentLabWorkUnlinkPanel(t *testing.T) {
 	if _, ok := tt.Find(zh.WorkDissolveHint()); !ok {
 		t.Fatal("Disband confirmation is missing explanatory text")
 	}
-	// 胶囊和确认按钮同名，点面板里说明下面的那个
+	// The pill and confirmation button share a name; click the one below the explanation in the panel.
 	hint, _ := tt.Find(zh.WorkDissolveHint())
 	clicked := false
 	for _, el := range tt.AccessAll() {

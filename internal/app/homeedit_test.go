@@ -31,7 +31,7 @@ func (h *harness) enterHomeEdit() {
 	h.until("edit Home", func() bool { _, ok := h.tt.AccessNamed(zh.HomeFinishEditing()); return ok })
 }
 
-// 入口跟在卡片后面，进编辑后的浮条钉在窗口里：从页面末尾进去、滚回顶部都够得着「完成」。
+// The edit entry follows the cards; the bar stays fixed in the window so Done is reachable at the bottom and after scrolling to the top.
 func TestHomeEditEntryAtBottomBarStaysOnScreen(t *testing.T) {
 	h := homeHarness(t)
 	h.tt.Resize(1280, 640)
@@ -117,14 +117,14 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 		t.Error("Edit mode remained active after leaving Home and returning")
 	}
 
-	// 编辑时卡片内容不接指针，按哪里都是拖卡片
+	// Card contents do not receive pointer events in edit mode. Drag the card from any point.
 	h.enterHomeEdit()
 	if err := h.tt.Click(zh.HomeContinueAction("", "虚构作品 1", "第 2 话")); err == nil {
 		t.Error("Buttons inside cards could still be clicked in edit mode")
 	}
 }
 
-// 卡片中心，窗口 DIP
+// Card center in window DIP.
 func (h *harness) cardCenter(title string) (x, y float32) {
 	h.t.Helper()
 	r, ok := h.tt.Find(title)
@@ -134,7 +134,7 @@ func (h *harness) cardCenter(title string) (x, y float32) {
 	return r.X + r.W/2, r.Y + r.H/2
 }
 
-// drag 按住 (x, y) 分几步挪到 (x1, y1)，不松手。
+// drag holds the pointer at (x, y), moves in steps to (x1, y1), and leaves it held.
 func (h *harness) drag(x, y, x1, y1 float32) {
 	h.tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.tt.Frame()
@@ -162,7 +162,7 @@ func TestHomeEditDragReorders(t *testing.T) {
 	if !h.a.homePage.editing {
 		t.Fatal("Edit mode ended during the drag")
 	}
-	// 阅读统计让到右格
+	// Reading Statistics yields to the right cell.
 	if nx, ny := h.cardCenter(zh.HomeModuleStats()); ny != sy || nx <= sx {
 		t.Errorf("Reading stats did not make room: (%v,%v), originally (%v,%v)", nx, ny, sx, sy)
 	}
@@ -179,7 +179,7 @@ func TestHomeEditDragReorders(t *testing.T) {
 		t.Errorf("Haven't read in a while did not land in the original Reading stats cell: (%v,%v)", nx, ny)
 	}
 
-	// 没移动超过 5px 就是点了一下，不换位
+	// Motion no greater than 5 px counts as a click, not a reorder.
 	x, y = h.cardCenter(zh.HomeModuleLater())
 	h.tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.tt.MoveTo(ui.Point{X: x + 3, Y: y + 3})
@@ -190,14 +190,14 @@ func TestHomeEditDragReorders(t *testing.T) {
 	}
 }
 
-// 不开减少动画：编辑时卡片抖动（相邻反相），拖动照样换位、落进格子
+// With Reduce Motion off, adjacent cards wobble in opposite phases, but dragging still reorders and snaps to cells.
 func TestHomeEditJigglesWithMotion(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.connect()
-	// 本周更新和阅读统计各自异步加载，没到之前不编辑时不占位：要等两者都排上，
-	// 否则下面量到的静止位置是空的，或阅读统计随后被本周更新挤到别处
+	// Week Updates and Reading Statistics load independently and do not occupy slots outside edit mode until ready.
+	// Wait for both or the resting position may be missing or later shifted by Week Updates.
 	h.until("Home", func() bool {
 		return h.weekLoaded() && h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) &&
 			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
@@ -209,7 +209,7 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 	}
 	h.enterHomeEdit()
 	h.settle()
-	// 两拍各看一眼：同一张卡片位置不同，相邻两张往相反方向偏
+	// Sample two beats: one card changes position and its neighbor shifts the opposite way.
 	h.tt.Advance(homeBeat)
 	a1, _ := h.tt.Find(zh.HomeModuleStats())
 	b1, _ := h.tt.Find(zh.HomeModuleStale())
@@ -282,11 +282,11 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	})
 	before := h.homeOrder()
-	// 按在标题上：卡片里的封面、按钮自己接按压
+	// Press the title; covers and buttons inside the card can handle their own presses.
 	head, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStale()))
 	x, y := head.X+head.W/2, head.Y+head.H/2
 
-	// 没按够就移动是普通操作
+	// Moving before long-press recognition is an ordinary interaction.
 	h.tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.tt.Frame()
 	h.tt.Advance(200 * time.Millisecond)
@@ -307,7 +307,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 	if !h.a.homePage.editing {
 		t.Fatal("A long press did not enter edit mode")
 	}
-	// 拎着的卡片跟手：按下处离卡片中心多远，挪到阅读统计中心时照样
+	// The lifted card follows the grip offset from its center even when moved to the center of Reading Statistics.
 	tx, ty := sx+(x-cx), sy+(y-cy)
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
@@ -336,7 +336,7 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 	card, _ := h.tt.Find(zh.HomeModuleStats())
 	x, y := r.X+r.W/2, r.Y+r.H/2
 
-	// 拖不过中线：松手吸回半宽，也不当成单击切到整宽
+	// Dragging short of the midpoint and releasing snaps back to half width without a click toggling it to full width.
 	h.drag(x, y, x+100, y)
 	h.tt.Frame()
 	if live, _ := h.tt.Find(zh.HomeModuleStats()); live.W != card.W+100 {
@@ -351,7 +351,7 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 		t.Errorf("Releasing before crossing the midpoint produced %v", h.a.homeSpan("stats"))
 	}
 
-	// 过了中线：旁边的卡片按整宽让开，松手吸到整宽
+	// Crossing the midpoint makes the neighbor yield a full row; releasing snaps the card to full width.
 	h.drag(x, y, x+300, y)
 	h.settle()
 	if stale, _ := h.tt.Find(zh.HomeModuleStale()); stale.Y <= card.Y {
@@ -367,7 +367,7 @@ func TestHomeEditHandleDragSnaps(t *testing.T) {
 	}
 }
 
-// 拖动中途和拖把手到一半各出一张图，对照设计稿自查；设了 SUKIMI_HOME_SHOTS 才跑，素材同 TestHomeShots。
+// Capture the midway drag and midway handle-resize states for design comparison. Requires SUKIMI_HOME_SHOTS and uses TestHomeShots data.
 func TestHomeEditShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
@@ -432,7 +432,7 @@ func TestHomeEditShots(t *testing.T) {
 		hx, hy := r.X+r.W/2, r.Y+r.H/2
 		h.drag(hx, hy, hx+260, hy)
 		save("resize-" + name)
-		// 拖回起点再松手，不改宽
+		// Dragging back to the starting point before release leaves the width unchanged.
 		h.tt.MoveTo(ui.Point{X: hx, Y: hy})
 		h.tt.Frame()
 		h.tt.Release(ui.Point{X: hx, Y: hy})
@@ -452,7 +452,7 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	if stale.Y != stats.Y || stale.X <= stats.X {
 		t.Fatalf("Haven't read in a while should be to the right of Reading stats by default: %+v %+v", stale, stats)
 	}
-	// 不进编辑也能右键挪
+	// Reorder through the context menu without entering edit mode.
 	h.rowMenu(zh.HomeModuleStale(), zh.HomeMoveEarlier())
 	h.tt.Frame()
 	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
@@ -461,14 +461,14 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); !slices.Equal(b.Home.Visible(), h.homeOrder()) {
 		t.Errorf("The move was not saved to disk: %+v", b.Home)
 	}
-	// Ctrl + → 挪回去
+	// Move it back with Ctrl+Right.
 	h.click(zh.HomeModuleStale())
 	h.tt.Key(ui.Ctrl, ui.KeyRight)
 	h.tt.Frame()
 	if got := h.homeOrder(); slices.Index(got, "stale") < slices.Index(got, "stats") {
 		t.Errorf("Unexpected order after Ctrl+Right: %v", got)
 	}
-	// macOS 上 Ctrl+←→ 是系统切换空间，改认 ⌘
+	// macOS reserves Ctrl+Left/Right to switch Spaces, so use Command.
 	setForTest(t, &macUI, true)
 	h.tt.Frame()
 	h.tt.Key(ui.Super, ui.KeyLeft)
@@ -502,7 +502,7 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	}
 }
 
-// 编辑模式外空模块不画：往前挪要越过它，和屏幕上相邻的那张换位。
+// Empty widgets are not drawn outside edit mode. Moving forward skips them and swaps with the visible neighbor.
 func TestHomeMoveSkipsEmptyModules(t *testing.T) {
 	h := homeEditHarness(t)
 	h.fake.Mangas = 4
@@ -555,7 +555,7 @@ func TestHomeEditRemovesRestoresAndResets(t *testing.T) {
 	if !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStale())) {
 		t.Error("The restored module did not appear")
 	}
-	h.click(zh.HomeResetLayout()) // 加回一个后面板还开着
+	h.click(zh.HomeResetLayout()) // The panel stays open after adding one widget back.
 	h.tt.Frame()
 	if l := h.a.cfg.Home; l.Order != nil || l.Hidden != nil {
 		t.Errorf("Unexpected saved state after restoring defaults: %+v", l)
@@ -589,7 +589,7 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 	}
 }
 
-// 最小窗口高 480、模块全移除时，添加面板不伸出窗口，底部的恢复默认还点得到。
+// At the minimum height of 480 with every widget removed, the add panel fits the window and Restore Defaults is reachable.
 func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)
@@ -656,7 +656,7 @@ func TestHomeEditRestoringStatsFetchesThem(t *testing.T) {
 	}
 }
 
-// 拖把手途中按 Esc 退出编辑：改宽手势跟着作废，之后再动指针卡片不跟着变宽、也不存。
+// Escape during handle drag exits edit mode and cancels the resize; later pointer movement neither changes nor saves the width.
 func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
 	heavyTest(t)
 	h := homeEditHarness(t)

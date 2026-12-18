@@ -117,7 +117,7 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 	h.until("barcode", func() bool { _, ok := h.tt.Find(zh.HomeReadPageOf(12, 40)); return ok })
 }
 
-// 票据三档都能继续阅读、看详情、切换也在读。
+// All three ticket sizes support resuming, opening Details, and switching the active read.
 func TestTicketActionsInEveryTier(t *testing.T) {
 	heavyTest(t)
 	for _, tc := range []struct {
@@ -163,7 +163,7 @@ func TestTicketStampFliesToDetail(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_HOME_SHOTS=目录 go test ./internal/app -run TicketShots 导出票据样式各档截图（假服务端素材），只截卡片。
+// Set SUKIMI_HOME_SHOTS and run go test ./internal/app -run TicketShots to export ticket cards only, at every size, with fake server data.
 func TestTicketShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {

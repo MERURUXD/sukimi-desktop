@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// stripHarness 打开虚构作品 2 未读的第 3 话，页是 w×h 的图，等首屏的图载完。
+// stripHarness opens the unread third chapter of fictional title 2 with w×h page images and waits for the visible images to load.
 func stripHarness(t *testing.T, pages, w, h int) *harness {
 	t.Helper()
 	hs := progressHarness(t, 2)
@@ -28,7 +28,7 @@ func stripHarness(t *testing.T, pages, w, h int) *harness {
 	return hs
 }
 
-// 一屏放得下的短篇不用滚动：首次排版就看到了末页，退出时要记已读。
+// A short chapter can fit without scrolling. First layout already exposes its last page, so mark it read on close.
 func TestStripShortChapterShownWholeMarksRead(t *testing.T) {
 	h := stripHarness(t, 2, 400, 100)
 	r := h.a.reader
@@ -38,7 +38,7 @@ func TestStripShortChapterShownWholeMarksRead(t *testing.T) {
 	h.until("mark as read", func() bool { return h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 }
 
-// 视口变高、滚动位置不变时，新露出来的页也算看到了。
+// When the viewport grows without scrolling, newly exposed pages also count as seen.
 func TestStripTallerWindowUpdatesLastVisible(t *testing.T) {
 	h := stripHarness(t, 6, 400, 300)
 	r := h.a.reader
@@ -49,7 +49,7 @@ func TestStripTallerWindowUpdatesLastVisible(t *testing.T) {
 	h.until("one more page becomes visible after increasing the height", func() bool { _, last := r.list.Visible(); return last > before && r.lastVisible == last })
 }
 
-// 跳到已完整可见的页也要把它顶到视口上沿，不能只改页码不动画面。
+// Jump to an already fully visible page by aligning it to the viewport top, not just changing the page number.
 func TestStripJumpAlignsVisiblePageToTop(t *testing.T) {
 	h := stripHarness(t, 12, 400, 100)
 	r := h.a.reader
@@ -61,7 +61,7 @@ func TestStripJumpAlignsVisiblePageToTop(t *testing.T) {
 	})
 }
 
-// 往回接上一话挪动了下标，错误页的重试仍要重新请求它自己那一页。
+// Prepending a chapter shifts indices. Retrying the failed page must still request that exact page.
 func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
 	h := progressHarness(t, 2)
 	h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 400, 100
@@ -77,7 +77,7 @@ func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
 	if i := r.find(failed); i < 0 || r.pages[i].err == nil {
 		t.Fatalf("Chapter 2 page 1 should still show the error state: %d", i)
 	}
-	// 错误页按未知宽高比占位，很高：把它顶到上沿，重试按钮才不在底栏下面
+	// The error placeholder uses an unknown aspect ratio and is tall. Align it to the top to place Retry above the bottom bar.
 	h.post(act(func() { r.list.ScrollTo(r.find(failed), style.Start) }))
 	h.until("error page aligned to the top edge", func() bool { first, _ := r.list.Visible(); return first == r.find(failed) })
 	h.click(zh.ReaderRetry())
