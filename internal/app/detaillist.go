@@ -8,39 +8,39 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// 详情的章节列表。单来源时每话一行，同以前；多来源作品默认是统一视图：internal/workch 把各成员的章节
-// 并成逻辑章节，每个逻辑章节一行，几个来源都有的可展开看各版本，只有一个来源有的标「仅 X」，
-// 拿不准的冲突区摊开列出、上面带一句说明，结构对不上的来源在最后另起一段。来源菜单可以只看一个成员的原始列表。
+// A single-source detail shows one row per chapter. By default, a grouped work combines its members into logical chapters using internal/workch.
+// Expand a chapter to see its versions; label a chapter available from only one member when coverage is known.
+// Show ambiguous matches separately with an explanation, and put incompatible sequences in their own sections. The source menu can show a member's original list.
 //
-// 排列分两层：chapterBase 是贵的那部分（统一、认号），只在成员的章节列表换了时重算；chapterView 是一轮界面更新里
-// 排好的行，按筛选、排序、展开和此刻的阅读状态排，便宜，每轮重排一次。
+// chapterBase caches the expensive alignment and heading work for unchanged inputs.
+// chapterView arranges rows for one UI update using the current filter, order, expansion, and reading states.
 
 type listMode uint8
 
 const (
-	listSingle  listMode = iota // 单来源：详情自己的章节
-	listUnified                 // 全部来源
-	listSource                  // 只看一个成员的原始列表
+	listSingle  listMode = iota // the current detail's chapters
+	listUnified                 // all members combined
+	listSource                  // one member's original list
 )
 
 type lineKind uint8
 
 const (
-	lineChapter  lineKind = iota // 一话；统一视图里是一个逻辑章节，点主体读代表版本
-	lineVersion                  // 展开的一个版本
-	lineConflict                 // 冲突区上方的说明
-	lineSection                  // 结构对不上的序列的段头
+	lineChapter  lineKind = iota // chapter or logical chapter; clicking the row opens its representative version
+	lineVersion                  // expanded version of a chapter
+	lineConflict                 // explanation above a conflict region
+	lineSection                  // header for an incompatible sequence
 )
 
-// lineKey 是一行在列表里的身份。章节行用第一个版本的章节 id（单来源就是这一话的），统一结果重算后仍认得出；
-// 版本行用那一版的；说明按冲突区号，段头按序列。
+// A chapter row uses the first version's chapter ID, or its own ID for a single-source chapter.
+// A version uses its own ID, a conflict uses its region ID, and a section header is identified by its sequence.
 type lineKey struct {
 	kind lineKind
 	seq  int
 	id   int
 }
 
-// chapterLoc 是一话所在的详情与下标，只在排出它的这一轮里有效；晚些时候用要按章节 id 重新找。
+// A chapterLoc is valid for the current arrangement only; resolve the chapter ID again before using it later.
 type chapterLoc struct {
 	d *detail
 	i int
@@ -48,25 +48,24 @@ type chapterLoc struct {
 
 func (l chapterLoc) ch() *chapter { return &l.d.chapters[l.i] }
 
-// chapterLine 是排好的一行。
 type chapterLine struct {
 	key      lineKey
 	match    workch.MatchKind
-	versions []chapterLoc   // 章节行：各版本，首选来源在前；版本行：就是这一版
-	head     workch.Heading // 号栏按它写；统一视图里的号取统一结果的键，几个来源的号对齐
-	name     string         // 名字栏：去掉号之后剩下的，没剩下时是原名
-	only     int            // 只有这个成员有这一话（统一视图、各成员都载入了才标）
-	source   int            // 冲突区里标出是哪个成员的
+	versions []chapterLoc   // chapter row: all versions in workch order, preferred first when present; version row: only that version
+	head     workch.Heading // heading for the number column; combined rows use the aligned sequence key
+	name     string         // chapter name without its number, or the original name when nothing remains
+	only     int            // sole member in a shared sequence with complete coverage; zero when not applicable
+	source   int            // member ID for an ambiguous chapter or an expanded version
 	conflict int
-	expanded bool // 章节行：版本展开着
-	tail     bool // 版本行：展开的最后一个
-	// 说明与段头
+	expanded bool // chapter row with its versions expanded
+	tail     bool // last row in the expanded versions
+	// Conflict and section metadata.
 	region    region
 	seqInfo   workch.Sequence
 	seqCounts [2]int
 }
 
-// region 是冲突区说明要的：哪一话、是不是同一个来源里的重复（各行都来自同一个成员）。
+// region records the chapter number for the explanation and whether all rows in the conflict come from one member.
 type region struct {
 	kind   workch.Kind
 	num    workch.Num
@@ -74,36 +73,35 @@ type region struct {
 	repeat bool
 }
 
-// chapterView 是一轮排好的章节列表。
 type chapterView struct {
 	mode  listMode
-	lines []chapterLine // 按显示顺序
+	lines []chapterLine // display order
 	index map[lineKey]int
-	all   [][]chapterLine // 各序列没筛过的章节行，按阅读顺序（「标到这一话为止已读」用）
-	// counts 是筛选分段上的数：全部、未读、已下载、书签。统一视图按行算，几个版本的一话算一行
+	all   [][]chapterLine // unfiltered chapter rows per sequence, in reading order; used by mark-read-through
+	// Counts for All, Unread, Downloaded, and Bookmarked; count each logical chapter row once.
 	counts  [4]int
-	next    int // 「下一话」那一行的 key.id，0 为没有
+	next    int // key.id of the next chapter row; zero if none
 	primary int
-	recent  int // 最近读过的成员，没有为 0
-	// 统一视图的头部计数
+	recent  int // member with the most recent positive reading timestamp; zero if none
+	// Combined-view header counts.
 	partial         bool
 	loaded, members int
 	units, other    int
 	scheme          workch.Scheme
-	failed          []int // 没取到章节的成员（不含当前这部）
-	// loading：要看的章节还在取（只看的那个来源，或统一视图里一行都还没有、还有成员在取）
+	failed          []int // members whose chapter loads failed, excluding the current manga
+	// Waiting for the selected source, or for any pending member when the combined view has no chapter rows yet.
 	loading bool
-	waiting *detail // 只看的那个来源还没有章节时是它（可能为 nil：还没开始取）
+	waiting *detail // selected member without chapter data; nil if there is no detail for it yet
 }
 
-// chapterBase 是统一结果与各话的号，lists 里的章节列表都没换才沿用。
+// chapterBase caches headings and alignment by loaded chapter lists, missing members, preferred member, and whether unification was requested.
 type chapterBase struct {
 	stamp   []listStamp
 	unified workch.Unified
 	heads   map[int]workch.Heading
 }
 
-// listStamp 认一份章节列表：fill 每次都新开切片，底层数组没换、长度没变就是同一份。
+// listStamp tracks an installed list by first element and length: fill allocates a new slice. It also distinguishes the member and preferred source.
 type listStamp struct {
 	manga, primary int
 	first          *chapter
@@ -118,7 +116,7 @@ func stampOf(d *detail, primary int) listStamp {
 	return s
 }
 
-// update 让 b 对上 lists（已有章节的成员）；unify 为假时只认号。
+// update aligns this cache with the supplied members. Compute headings only when unify is false.
 func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify bool) {
 	stamp := make([]listStamp, 0, len(lists)+len(missing))
 	for _, d := range lists {
@@ -151,7 +149,7 @@ func (b *chapterBase) update(lists []*detail, primary int, missing []int, unify 
 	}
 }
 
-// listMode 是此刻章节列表看的是什么，以及原始列表看的是哪份详情。
+// listMode returns the active list mode and, for an original list, the corresponding detail if available.
 func (d *detail) listMode() (listMode, *detail) {
 	w := d.work
 	if !w.multi() {
@@ -163,7 +161,7 @@ func (d *detail) listMode() (listMode, *detail) {
 	return listUnified, nil
 }
 
-// chapterView 是此刻的章节列表；同一轮界面更新里只排一次，读它的地方都拿到同一份。
+// chapterView reuses the same arranged rows for all consumers within one UI update epoch.
 func (a *app) chapterView(d *detail) *chapterView {
 	n := epoch.Get()
 	if d.view == nil || d.viewAt != n {
@@ -175,7 +173,7 @@ func (a *app) chapterView(d *detail) *chapterView {
 func (a *app) buildChapterView(d *detail) *chapterView {
 	mode, src := d.listMode()
 	v := &chapterView{mode: mode, index: map[lineKey]int{}}
-	// 统一视图不依赖当前这部自己取没取到：它没取到时同其他没载入的成员一样算缺，照样列出已载入的
+	// A combined view can show loaded members even if the current detail still counts as missing.
 	if d.loading && mode == listSingle {
 		return v
 	}
@@ -197,7 +195,7 @@ func (a *app) buildChapterView(d *detail) *chapterView {
 	return v
 }
 
-// sourceLines 是一份详情的原始列表：单来源时就是详情自己，同以前。
+// sourceLines arranges one member's original chapter list, including the current detail in single-source mode.
 func (a *app) sourceLines(d, src *detail, v *chapterView) {
 	b := &src.base
 	b.update([]*detail{src}, 0, nil, false)
@@ -236,13 +234,12 @@ func (v *chapterView) count(st lineState) {
 	}
 }
 
-// shownBy 说一行在当前筛选下显示不显示。
 func (d *detail) shownBy(st lineState) bool {
 	return !(d.filter == 1 && st.read || d.filter == 2 && !st.downloaded || d.filter == 3 && !st.bookmarked)
 }
 
-// unify 让 work.base 对上各成员此刻的章节，返回载入了章节的成员和缺章节、没取到的成员。统一列表与阅读器的
-// 会话路径共用这一份结果，成员的章节列表没换就不重算。
+// unify updates the shared cache and returns loaded details plus the IDs of missing and failed members.
+// The combined list and the reader's route share alignment; unchanged inputs reuse it.
 func (d *detail) unify() (lists []*detail, missing, failed []int) {
 	w := d.work
 	missing, failed = d.membersMissing()
@@ -255,7 +252,7 @@ func (d *detail) unify() (lists []*detail, missing, failed []int) {
 	return lists, missing, failed
 }
 
-// unifiedLines 排统一视图：主序列在前，结构对不上的序列各起一段跟在后面。
+// unifiedLines places the main sequence first, followed by separately headed incompatible sequences.
 func (a *app) unifiedLines(d *detail, v *chapterView) {
 	w := d.work
 	v.primary = w.work.PrimaryMangaID
@@ -264,7 +261,7 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 	v.partial, v.loaded, v.members, v.failed = u.Partial, len(lists), len(w.work.MangaIDs), failed
 	pending := d.membersPending(missing, failed)
 	defer func() { v.loading = v.counts[0] == 0 && pending > 0 }()
-	// 最近读过的成员：代表版本在没有读到一半的版本时取它的
+	// Find the most recently read member across the loaded lists for representative selection when no version of the row is in progress.
 	var latest int64
 	for _, md := range lists {
 		for _, ch := range md.chapters {
@@ -324,15 +321,15 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 		}
 		a.placeSequence(d, v, si, seq, all, regions)
 	}
-	// 书库作品卡只信服务端最后一次说变了之后取到的章节：来自快照的（fresh 为假）、说变了还没重新取到的
-	// （stale：排队、途中作废、取失败）都可能比书库摘要旧
+	// Publish a grouped library count only once every member is loaded and fresh, with no pending invalidation.
+	// A snapshot, or data retained after a change notification, may be older than the library summary.
 	if len(missing) == 0 && len(v.all) > 0 && !slices.ContainsFunc(lists, func(md *detail) bool { return !md.fresh || md.stale }) {
 		a.noteTally(w.work, a.mainCount(v))
 	}
 }
 
-// mainCount 是主序列（不看筛选）的行数、未读行数与最近读的时间，书库的作品卡用。结构对不上的序列不算：
-// 它们是同一部作品换个分法，算进来就重复了，换话也从不自动进入。
+// mainCount returns total rows, unread rows, and the latest reading timestamp from the unfiltered main sequence.
+// Exclude incompatible sequences from the tally to avoid double-counting. Automatic continuation stays within the active sequence.
 func (a *app) mainCount(v *chapterView) shelfCount {
 	var c shelfCount
 	for k := range v.all[0] {
@@ -346,7 +343,7 @@ func (a *app) mainCount(v *chapterView) shelfCount {
 	return c
 }
 
-// placeSequence 把一条序列按排序、筛选、展开排进列表。
+// Apply the display order and filter, then emit conflict labels and any expanded versions.
 func (a *app) placeSequence(d *detail, v *chapterView, si int, seq workch.Sequence, all []chapterLine, regions map[int]region) {
 	w := d.work
 	if si > 0 {
@@ -383,7 +380,7 @@ func (a *app) placeSequence(d *detail, v *chapterView, si int, seq workch.Sequen
 	}
 }
 
-// nextLine 是统一视图主序列里的「下一话」，规则同单来源（nextToReadAction），按行的聚合状态算。
+// nextLine applies nextToReadAction to aggregate states in the main sequence, but does not flag a restart as a next chapter.
 func (a *app) nextLine(v *chapterView, all []chapterLine) int {
 	agg := make([]chapter, len(all))
 	last, latest := 0, int64(0)
@@ -400,10 +397,10 @@ func (a *app) nextLine(v *chapterView, all []chapterLine) int {
 	return 0
 }
 
-// lineState 是一行此刻的状态。几个版本可靠地是同一话（Same）时聚合：任一版本读过就算读过；
-// 没有读过的、有一版读到一半就显示那一版的页；下载、本机副本、书签任一版本有就算有。其余只看自己。
+// Aggregate read, downloaded, bookmarked, offline, and queued states across the row's versions. Keep the latest reading timestamp.
+// Take missing status, upload time, and page count from the representative. Expose its last page only when no version is read.
 type lineState struct {
-	rep                                   chapterLoc // 代表版本：点行主体读的那一版
+	rep                                   chapterLoc // version opened by clicking the row body
 	read, downloaded, bookmarked, missing bool
 	offline, offlineWait                  bool
 	lastPage, pages                       int
@@ -433,7 +430,7 @@ func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
 	return st
 }
 
-// rep 选代表版本：读到一半的那一版（几版都读到一半取最近读的）→ 最近读过的来源 → 首选来源 → 第一个版本。
+// Prefer the most recently read in-progress version, then a version from the most recently read member, then the preferred member, then the first version.
 func (v *chapterView) rep(vs []chapterLoc) chapterLoc {
 	if len(vs) == 1 {
 		return vs[0]
@@ -458,7 +455,6 @@ func (v *chapterView) rep(vs []chapterLoc) chapterLoc {
 	return vs[0]
 }
 
-// line 是这一轮里身份为 key 的行。
 func (v *chapterView) line(key lineKey) (*chapterLine, bool) {
 	if k, ok := v.index[key]; ok {
 		return &v.lines[k], true
@@ -466,7 +462,7 @@ func (v *chapterView) line(key lineKey) (*chapterLine, bool) {
 	return nil, false
 }
 
-// chapterLines 是显示着的章节行，按显示顺序（多选、全选、Shift 区间用）。
+// chapterLines returns visible chapter rows in display order for multiselect, Select All, and Shift selection.
 func (v *chapterView) chapterLines() []*chapterLine {
 	var out []*chapterLine
 	for k := range v.lines {
@@ -477,7 +473,7 @@ func (v *chapterView) chapterLines() []*chapterLine {
 	return out
 }
 
-// through 是同一序列里阅读顺序上到 key 为止的章节行（不看筛选）。
+// through returns the unfiltered reading-order prefix through key, within the same sequence.
 func (v *chapterView) through(key lineKey) []chapterLine {
 	if key.seq >= len(v.all) {
 		return nil
@@ -490,7 +486,7 @@ func (v *chapterView) through(key lineKey) []chapterLine {
 	return all[:i+1]
 }
 
-// sourceName 是成员在列表里的称呼：图源名，没有时用作品名。
+// sourceName prefers a member's source name or source ID, then its manga title, then its member ID.
 func (d *detail) sourceName(id int) string {
 	if d.work != nil {
 		sum := memberSummary(d.work, id)

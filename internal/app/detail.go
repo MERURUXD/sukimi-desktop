@@ -12,20 +12,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chapter 的时间戳单位为秒。
+// chapter timestamps are in seconds.
 type chapter struct {
 	id, order       int
 	name, scanlator string
-	number          float64 // 话号，-1 为不知道（离线副本不带），只能当位置提示；见 backend.Chapter.Number
+	number          float64 // source chapter number, or -1 when unknown (including offline copies); use only as a position hint. See backend.Chapter.Number.
 	uploaded        int64
-	pages           int // 服务端没数过时是 0
-	lastPage        int // 从 0 起
+	pages           int // zero if the server has not counted the pages
+	lastPage        int // zero-based page index
 	read            bool
 	downloaded      bool
 	bookmarked      bool
-	pageMarks       []int // 当前账号的页书签，升序
+	pageMarks       []int // the current account's page bookmarks, in ascending order
 	lastReadAt      int64
-	missing         bool // 图源上已经没有这一话
+	missing         bool // the source no longer lists this chapter
 }
 
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
@@ -33,28 +33,28 @@ func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 type detail struct {
 	work       *workDetail
 	m          *manga
-	bgmSheet   string            // 从小组件来、评分取到后要打开的 Bangumi 面板（deepLink.sheet），打开即清空
-	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
-	loading    bool              // 还没有内容：快照和最新的都没到
+	bgmSheet   string            // pending Bangumi sheet from a widget deep link; open when the score arrives, then clear
+	readerMeta map[string]string // per-manga reader preferences: last fetched metadata plus edits made here
+	loading    bool              // neither snapshot nor live content has been installed yet
 	refreshing bool
-	// again：取的途中服务端说这部变了（detailChanged），途中这份到了不用，再取一次
+	// If the server reports a change during this fetch, discard its result and retry when the detail is still open or active in the reader.
 	again   bool
-	refetch bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
-	// newer：阅读器开着时取到的最新章节列表里有这份没有的话（列表没换）；下一次 fill 才清掉。
-	// 阅读器据此不说读到了最后一话
+	refetch bool // A live response updated the retained list without replacing it. On reader exit, refetch the open detail or refresh its stored snapshot.
+	// A refresh while reading found chapters absent from the retained list. The flag is sticky until fill.
+	// Use it to avoid declaring that the reader reached the final chapter.
 	newer bool
-	// listed 每换上（fill）或合进（mergeFreshChapters）一次服务端的章节列表就加一：阅读器据此认读到最后时
-	// 向服务端核对过没有（confirmEnd）
+	// listed advances when fill replaces the chapter list or mergeFreshChapters updates the retained list from the server.
+	// confirmEnd uses it to determine whether a server check has completed.
 	listed uint64
-	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
+	// Live data has supplied bookmark and download state, through a full fill or a merge into the reader's retained list. Page-bookmark edits also require known state and no unresolved write.
 	fresh bool
-	// stale：服务端说这部变了，手上的章节列表是那之前取的；下一次换上服务端的章节列表（fill）才清掉。
-	// 取失败、排队等着取、途中那份作废（again）都还是真：书库作品卡的合并未读不按它记
+	// The server reported a change after the current chapter list was fetched. Only installing a live list with fill clears stale.
+	// A queued, failed, or discarded request leaves stale set, so its list cannot supply the grouped library unread count.
 	stale bool
-	// pageMarksUnknown：这次取到的详情没带上页书签（查不到当前账号），各话沿用手里原有的，
-	// 只能看不能改：页书签整份覆盖写回，按旧的改会冲掉别处加的
+	// The detail response did not include page bookmarks. Keep the existing bookmarks for matching chapters,
+	// but do not edit them: a whole-list write based on old data could overwrite changes made elsewhere.
 	pageMarksUnknown bool
-	// pageMarksStale：改页书签没写成或没确认，服务端可能已经是新的了，重取到之前不能照着改
+	// An unsuccessful or unconfirmed write can leave the server state unknown. Refresh before editing page bookmarks again.
 	pageMarksStale bool
 	err            catalogError
 	title          string
@@ -63,21 +63,21 @@ type detail struct {
 	source         string
 	desc           string
 	genres         []string
-	lastRead       int         // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
-	chapters       []chapter   // 按来源顺序从旧到新
-	base           chapterBase // 各话的号，chapters 换了才重认
+	lastRead       int         // the server may return this even for unread manga; check the chapter's lastReadAt
+	chapters       []chapter   // source order, oldest first
+	base           chapterBase // cached chapter headings, refreshed when the underlying list changes
 	list           legacyListState
-	view           *chapterView // 章节列表此刻排好的行，见 chapterView
+	view           *chapterView // chapter rows cached for the current UI update; see chapterView
 	viewAt         int
 	opened         time.Time
-	heroEl         ui.Element // 大封面；返回时从它现在的位置起飞
+	heroEl         ui.Element // the return flight starts at the large cover's current position
 	sheet          bool
 	tags           tagEditor
 	filter         int
 	asc            bool
 	resume         bool
-	from           string // 为空表示从书库打开
-	slot           string // 为空表示非封面网格入口打开
+	from           string // empty when opened from the library
+	slot           string // empty when not opened from a cover-grid slot
 	slotR          float32
 	sourceID       string
 	realURL        string
@@ -85,13 +85,13 @@ type detail struct {
 	zoom           bool
 	full           *ui.Bitmap
 	picking        bool
-	picked         map[int]bool // 按行的身份（chapterLine.key.id），单来源就是章节 id
-	anchor         int          // Shift 区间选起点的行身份；0 表示未选
-	// unreadArm：统一视图里「标为未读」会连带别的读过的版本，先点一次说明、限时内再点才改
+	picked         map[int]bool // keyed by chapterLine.key.id; in a single-source list this is the chapter ID
+	anchor         int          // row ID anchoring Shift selection; zero when unset
+	// In the combined view, marking a chapter unread can affect other read versions. The first click explains this; a second click within the window applies it.
 	unreadArm   []int
 	unreadUntil time.Time
-	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
-	flowAt      time.Time // 上一帧时间戳，暂停时清零
+	flowTime    float64   // accumulated backdrop animation time in seconds; frozen while paused
+	flowAt      time.Time // previous frame time; clear on pause so elapsed time does not jump on resume
 	flowImg     *image.RGBA
 	flowBmp     *ui.Bitmap
 	flowKey     flowCacheKey
@@ -112,7 +112,7 @@ const (
 	detailReadActionRestart
 )
 
-// 优先级（对齐网页版）：读到一半 → 上次读完的下一话 → 首个未读。
+// As on the web, resume the last-read chapter if unfinished, then look for the next unread chapter after it, then the first unread anywhere. Restart from the first chapter if all are read.
 func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction) {
 	if len(chapters) == 0 {
 		return -1, detailReadActionNone
@@ -265,7 +265,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 	}
 }
 
-// pageMarksTrusted：页书签是服务端这会儿的，可以照着改。
+// Page-bookmark edits require live, known data and no unresolved write.
 func (d *detail) pageMarksTrusted() bool { return d.fresh && !d.pageMarksUnknown && !d.pageMarksStale }
 
 func (d *detail) name() string {
@@ -275,8 +275,8 @@ func (d *detail) name() string {
 	return d.m.title
 }
 
-// 详情页挂在打开它的那一栏下面（from 为空即书库）：侧栏照旧高亮那一栏，
-// 切到别栏时详情留在原栏，回来还在；在别栏时不画也不接快捷键。
+// A detail stays attached to the section that opened it (the library if from is empty), and that section remains highlighted.
+// Switching sections leaves the detail in place; it is neither drawn nor given shortcuts while its section is hidden.
 func (d *detail) host() string {
 	if d.from != "" {
 		return d.from
@@ -284,7 +284,7 @@ func (d *detail) host() string {
 	return sectionLib
 }
 
-// shownDetail 返回当前栏正在显示的详情；详情挂在别栏时为 nil。
+// shownDetail returns nil if the detail belongs to a different section.
 func (a *app) shownDetail() *detail {
 	if d := a.detail; d != nil && a.section == d.host() {
 		return d
@@ -318,8 +318,8 @@ func (a *app) dropDetail() *detail {
 	return d
 }
 
-// goTo 是程序里「去某一栏」的入口：到的是那一栏本身，挂在那里的详情随之关掉。
-// 侧栏切栏直接写 section，不经这里，详情留在原栏。
+// goTo opens the section itself rather than its detail; close any detail attached there.
+// Direct sidebar navigation changes section without closing its detail.
 func (a *app) goTo(section string) {
 	if d := a.detail; d != nil && d.host() == section {
 		a.dropDetail()
@@ -335,7 +335,7 @@ func (a *app) closeDetail() {
 	hero := d.heroEl.Bounds()
 	if d.from != "" {
 		a.section = d.from
-		// 从菜单打开的不飞：原来那一栏没有这张封面
+		// Do not fly the cover from a menu: the original section has no matching cover to animate from.
 		if d.slot != "" && hero.W > 0 {
 			a.flight = &flight{m: d.m, from: hero, section: d.from, slot: d.slot, cellR: d.slotR}
 		}
@@ -361,27 +361,27 @@ func (d *detail) indexOf(id int) int {
 
 const riseStep = 80 * time.Millisecond
 
-// 头部三栏固定为封面高度，保证标题、简介长度不影响下方章节列表位置。
+// Fix the three-column header to the cover height so the title or description cannot move the chapter list.
 const (
 	coverW = 220
 	coverH = coverW * 4 / 3
 	asideW = 272
-	// 内容区放得下完整三栏时用上面的尺寸；再窄时栏间距、右栏和中栏一起按比例收到下面这组下限。
+	// Use these sizes when all three columns fit. As space narrows, shrink the gaps, aside, and information column toward these minima.
 	infoMinW  = 400
 	heroGap   = 32
 	asideMinW = 220
 	infoTight = 300
 	gapTight  = 20
-	gapStack  = 24 // 放不下三栏时封面与信息栏的间距
+	gapStack  = 24 // gap between cover and information when the three-column layout does not fit
 	trackRowH = 32
-	// 主钮右边三枚 36 的圆钮连同间距；话名至少放得下这么宽才显示
+	// Reserve the three 36-wide action buttons and their gaps before deciding whether the chapter title fits.
 	heroSideBtns   = 3 * (36 + 8)
 	heroChapterMin = 48
 	heroWideW      = coverW + asideW + 2*heroGap + infoMinW
 	heroMinW       = coverW + asideMinW + 2*gapTight + infoTight
 )
 
-// heroColumns 按内容区宽度给出头部的栏间距和右栏宽度；aside 为 0 表示放不下三栏。
+// heroColumns computes the gap and aside width from available space; an aside width of zero means the three-column layout does not fit.
 func heroColumns(w float32) (gap, aside float32) {
 	if w < heroMinW {
 		return gapStack, 0
@@ -390,7 +390,7 @@ func heroColumns(w float32) (gap, aside float32) {
 	return gapTight + k*(heroGap-gapTight), asideMinW + k*(asideW-asideMinW)
 }
 
-// detailListRow 是详情列表的一行：0 头部大图，1 章节标题，2 章节列表的一行（见 chapterLine），3 页脚。
+// detailListRow tags the hero (0), chapter heading (1), chapter row (2), and footer (3).
 type detailListRow struct {
 	kind uint8
 	line lineKey
@@ -460,8 +460,8 @@ func (a *app) detailList(d *detail) {
 	d.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 }
 
-// 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom()，避免挡住窗口按钮或底层点击。
-// 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
+// Put the clickable control above the drag strip and mark its row DragWindow. The outer row passes clicks through and leaves room for window controls.
+// The back button starts at barH to align with the window-button bounds, then shrinks to barBtn when housed in the pinned pill.
 func (a *app) detailBar() {
 	c := ui.Current()
 	d := a.detail
@@ -533,13 +533,13 @@ func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
 	})
 }
 
-// 切换版式不回弹：宽度过冲会把右栏挤成负数。
+// Avoid a spring overshoot that would make the aside width negative.
 var heroStackMotion = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond}}
 
-// heroShape 是头部这一刻的版式。三栏尺寸随宽度直接走，只有三栏与两栏之间的切换带过渡。
+// Let three-column dimensions follow the available width directly. Animate only the switch between two and three columns.
 type heroShape struct {
-	stack func() float32 // 0 = 三栏，1 = 右栏收进信息栏
-	infoW func() float32 // 两栏时信息栏的宽度
+	stack func() float32 // 0 for three columns, 1 when the aside is folded into the information column
+	infoW func() float32 // information column width in the two-column layout
 }
 
 func (a *app) detailHero(d *detail) {
@@ -547,14 +547,14 @@ func (a *app) detailHero(d *detail) {
 	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
 		row := ui.Row().Style(style.Height(coverH), style.Align(style.Stretch))
 		rowSize := row.Size()
-		// 量到之前按窗口宽度推算，首帧就是对的版式，不会一打开就播切换动画
+		// Estimate from window width until the row is measured, so the first frame does not animate in from the wrong layout.
 		avail := func() float32 {
 			if w := rowSize.Get().Width; w > 0 {
 				return w
 			}
 			return winSize.Get().Width - pageLeft - 32
 		}
-		// 收起途中右栏沿用最窄的三栏尺寸
+		// Keep the aside at least as wide as in the narrowest three-column layout while it collapses.
 		columns := func() (gap, aside float32) { return heroColumns(max(avail(), heroMinW)) }
 		moving := ui.AnimateTo(func() float32 {
 			if _, aside := heroColumns(avail()); aside == 0 {
@@ -575,7 +575,7 @@ func (a *app) detailHero(d *detail) {
 				return gap + (gapStack-gap)*shape.stack()
 			})).Children(func() { a.detailInfo(d, shape) })
 			rise(info, d.opened, 0, 10)
-			// 右栏一直建着，收起时只是缩到零宽并隐藏：切回来不重新载入，星星和分布图也不再进场。
+			// Keep the aside mounted at zero width and hidden so reopening does not reload it or replay its content animations.
 			slot := ui.Column().Style(
 				style.NoShrink(true),
 				style.Width(func() float32 { _, w := columns(); return w * (1 - shape.stack()) }),
@@ -590,7 +590,7 @@ func (a *app) detailHero(d *detail) {
 				}),
 			)
 			slot.Children(func() {
-				// 里面的宽度不跟着收，内容整体滑出去而不是边缩边重排
+				// Keep the inner width fixed during collapse so the content slides out rather than reflowing.
 				aside := ui.Column().Style(style.Width(func() float32 { _, w := columns(); return w }), style.NoShrink(true), style.Grow(1)).
 					Children(func() { a.trackAside(d) })
 				rise(aside, d.opened, riseStep, 10)
@@ -599,7 +599,7 @@ func (a *app) detailHero(d *detail) {
 	})
 }
 
-// 背景直接挂在页面切换节点下，让 mygo 在内容卸载后保留它播完退出动画。
+// Attach the backdrop directly to the page transition so MyGO can finish its exit animation after the content unmounts.
 func (a *app) detailBackdrop(h float32) {
 	c := ui.Current()
 	d := a.detail
@@ -638,7 +638,7 @@ func (a *app) detailBackdrop(h float32) {
 				flow := ui.Box().Style(fill)
 				flow.Draw(func(p *ui.Painter, rect ui.Rect) {
 					now := p.Now()
-					// 窗口不在前台、背景滚出视野时停住，回来后从停住处接着走
+					// Freeze animation when the window is not active or the backdrop is out of view; resume from the same point.
 					if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() && rect.H > scroll.Y() {
 						if !d.flowAt.IsZero() && now.After(d.flowAt) {
 							d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
@@ -650,7 +650,7 @@ func (a *app) detailBackdrop(h float32) {
 					}
 					paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha)
 				})
-				// 停住后不再自己要帧，条件变回来时重画一次接上
+				// A paused draw does not request frames, so repaint on state changes to restart it.
 				ui.Effect(func() {
 					epoch.Get()
 					active.Get()
@@ -717,7 +717,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
 	})
 	a.tagRow(d)
-	// 两栏时简介少给一行，让出评分行的高度，头部总高不变
+	// Give up one description line in the two-column layout to make room for the rating without changing the header height.
 	descH := func() float32 { return 90 - 22*shape.stack() }
 	descN := func() int {
 		if shape.stack() >= 0.5 {
@@ -726,7 +726,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 		return 3
 	}
 	ui.Column().Style(style.Height(descH), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
-		// 简介仅在内容变化时重建：「更多」要等正文排版后才知道出不出，每次刷新重建会闪掉一帧
+		// Rebuild only when the description, loading state, or error changes. More depends on text layout; unconditional rebuilds can make it flicker.
 		type descState struct {
 			problem string
 			loading bool
@@ -780,7 +780,7 @@ func (a *app) detailInfo(d *detail, shape heroShape) {
 					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
 					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true), style.NoShrink(true))
 					if chapter != "" {
-						// 窄到话名只剩省略号时整段不显示；按钮的读屏文字仍带话名
+						// Hide the visual chapter title when there is too little room to show useful text. Keep it in the button's accessible name.
 						used := 16 + 13 + 8 + shapeText(verb, style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width + 8 + 18 + heroSideBtns
 						full := shapeText(chapter, style.FontSize(fontBody), 0).Width
 						ui.Show(func() bool {
