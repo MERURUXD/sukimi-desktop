@@ -7,39 +7,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 触控板翻页。手指在板上时是不带惯性的精细滚动，手势的起止看 ScrollEvent.Phase：ScrollBegan 开始一次手势
-// （macOS 落指时就来，不带位移；Windows 精密触控板随第一下挪动一起来），ScrollEnded 是抬手，ScrollCanceled 是手势作废，
-// 抬手后接着来的惯性不带阶段。手指按在板上不动时不来事件，照样跟手，等抬手再定。
-// 不报阶段的设备（高精度滚轮、Linux 的 X11 等）只能推断：安静了 swipeQuiet、或惯性开始算抬手。
+// Trackpad page turns use precise, non-momentum scroll input while the fingers are down. ScrollBegan starts the gesture:
+// macOS reports contact with no displacement; Windows Precision Touchpad reports it with the first movement. ScrollEnded is lift; ScrollCanceled cancels the gesture.
+// Momentum has no phase. Silence does not release a phased gesture; wait for an explicit end, cancellation, a new gesture, or momentum.
+// For input without phases (such as high-resolution wheels or Linux X11), infer release from swipeQuiet. Momentum also releases an active gesture.
 //
-// 一次手势挪够 swipeLock 时定性，之后整段（含惯性）不变：放大时、或画面溢出且能往这个方向挪时只移动画面，
-// 挪到头也不翻，翻页要新的一次手势；否则跟手翻页，抬手时按位移与速度决定翻过去还是回弹，作废的只回弹，
-// 一次手势最多翻一屏，惯性不翻。阅读器收下的滚动不再交给 MyGo 当作两指滑动返回。
+// At base zoom, lock the gesture at swipeLock. Above base zoom it pans immediately. An overflowing image pans if it can move that way,
+// and reaching the pan limit does not turn a pan into a page gesture. A page gesture follows the fingers; release uses raw distance and velocity, not the resisted visual offset.
+// Cancellation only settles back. A gesture turns at most one screen; momentum never turns another. Consumed scroll cannot become MyGo's two-finger Back gesture.
 const (
-	swipeLock     = 8                      // 挪够这么远才定方向与性质
-	swipeCommit   = 0.3                    // 跟手挪过一屏宽（竖向为高）的这么多，松手就翻
-	swipeFlick    = 0.35                   // 松手时朝露出的那屏快过这个速度（DIP/ms）也翻
-	swipeFlickMin = 16                     // 快甩也要挪过这么远，轻碰不翻
-	swipeSample   = 80 * time.Millisecond  // 估松手速度用的最近一段
-	swipeSettle   = 280 * time.Millisecond // 松手后翻过去或回弹的过渡
-	swipeBand     = 0.55                   // 没有相邻一屏时的回弹阻尼
-	swipeQuiet    = 200 * time.Millisecond // 不报阶段的设备上手指安静这么久算抬手
-	pageGap       = 24                     // 滑动时相邻两屏之间的空隙
+	swipeLock     = 8                      // distance before locking the gesture direction and kind
+	swipeCommit   = 0.3                    // raw drag needed on release, as a fraction of one stride (viewport dimension plus pageGap)
+	swipeFlick    = 0.35                   // minimum release speed toward the exposed page in DIP/ms
+	swipeFlickMin = 16                     // minimum raw drag distance for a flick, in DIP
+	swipeSample   = 80 * time.Millisecond  // lookback used to estimate release speed
+	swipeSettle   = 280 * time.Millisecond // time to finish the turn or settle back after release
+	swipeBand     = 0.55                   // resistance coefficient when there is no neighboring screen
+	swipeQuiet    = 200 * time.Millisecond // infer lift after this quiet interval only for unphased gestures
+	pageGap       = 24                     // gap between adjacent screens during a swipe
 )
 
 type swipeKind uint8
 
 const (
-	swipeOpen swipeKind = iota // 还没挪够，未定性
-	swipePan                   // 只移动画面
-	swipePage                  // 跟手翻页
-	swipePass                  // 不归阅读器：未开竖向翻页时竖着滑一页放得下的画面
+	swipeOpen swipeKind = iota // waiting for enough movement to classify the gesture
+	swipePan                   // pan the image without turning a page
+	swipePage                  // drag the page with the fingers
+	swipePass                  // let a vertical gesture through when vertical page turns are off and the image fits
 )
 
 type swipeAxis uint8
 
 const (
-	axisFree swipeAxis = iota // 放大时两个方向一起挪
+	axisFree swipeAxis = iota // pan on both axes when zoomed in
 	axisX
 	axisY
 )
@@ -49,28 +49,28 @@ type swipeMove struct {
 	d  float32
 }
 
-// pageSwipe 是一次两指滑动与它松手后的过渡。手指离开后 kind 留着，惯性按它处理，直到下一次手势开始。
+// pageSwipe tracks a two-finger gesture and its settle transition. Keep kind after release so momentum follows the same rule until the next gesture.
 type pageSwipe struct {
 	down bool
-	// phased 表示这次手势报阶段，抬手等 ScrollEnded / ScrollCanceled，不靠安静推断
+	// phased distinguishes explicit gesture phases from release inferred from silence.
 	phased     bool
 	kind       swipeKind
 	axis       swipeAxis
-	sumX, sumY float32 // 定性前累计的位移
-	// drag 是跟手翻页时当前屏沿翻页方向挪了多少（向右 / 下为正，未加回弹）
+	sumX, sumY float32 // displacement accumulated before classification
+	// drag is screen displacement along the turn axis before resistance; positive is right or down.
 	drag  float32
 	last  time.Time
 	moves []swipeMove
-	// 松手后的过渡：from 是起点偏移，按一屏的间距计，窗口变了也对得上；at 为零值表示没有；slideY 为真时过渡是竖向的。
-	// out 是翻过去时离开的那一屏，过渡中照它画在另一侧，不按翻页规则重算（关了自动进下一话时往回翻，
-	// 规则不让翻回去，那一屏也要留着）；回弹时为空
+	// A settle offset from is stored in screen strides so it survives a resize. A zero at means no transition; slideY selects its axis.
+	// out preserves the screen left by a committed turn instead of recomputing the neighbor under current rules.
+	// For example, when turning back with auto-advance off, forward navigation may reject that screen. A settle-back has no out.
 	from   float32
 	at     time.Time
 	slideY bool
 	out    shownScreen
 }
 
-// shownScreen 按页认一屏，页表在前面接上一话、下标整体后移也找得回。
+// shownScreen stores page keys so prepending a chapter does not invalidate the remembered screen.
 type shownScreen struct {
 	pages  []pageKey
 	halved bool
@@ -85,7 +85,7 @@ func (r *reader) remember(s pageScreen) shownScreen {
 	return shownScreen{keys, s.halved, s.half}
 }
 
-// recall 找回记下的那一屏；有页已不在页表里时没有。
+// recall fails if any of the remembered pages has left the page table.
 func (r *reader) recall(o shownScreen) (pageScreen, bool) {
 	if len(o.pages) == 0 {
 		return pageScreen{}, false
@@ -103,12 +103,12 @@ func (s *pageSwipe) vertical() bool { return s.axis == axisY }
 
 func (s *pageSwipe) following() bool { return s.down && s.kind == swipePage }
 
-// stale 是不报阶段的手势安静够久，按抬手算。
+// stale treats a quiet interval as release only for an unphased gesture.
 func (s *pageSwipe) stale(now time.Time) bool {
 	return s.down && !s.phased && now.Sub(s.last) >= swipeQuiet
 }
 
-// shownVertical 是画面正沿哪个方向滑：跟手时按手势，过渡时按过渡。
+// shownVertical follows the live gesture axis or, when settling, the saved transition axis.
 func (s *pageSwipe) shownVertical() bool {
 	if s.following() {
 		return s.vertical()
@@ -116,7 +116,7 @@ func (s *pageSwipe) shownVertical() bool {
 	return s.slideY
 }
 
-// along 是滚动沿手势方向的分量：没放大时锁定一个方向，斜着滑不带出另一方向。
+// along drops the orthogonal component of an axis-locked gesture; a free pan retains both.
 func (s *pageSwipe) along(dx, dy float32) (float32, float32) {
 	switch s.axis {
 	case axisX:
@@ -127,7 +127,7 @@ func (s *pageSwipe) along(dx, dy float32) (float32, float32) {
 	return dx, dy
 }
 
-// speed 是松手前最近一段内容沿翻页方向的速度（DIP/ms）；停住不动再松手为 0。
+// speed estimates release velocity in DIP/ms from recent displacement; no movement in swipeSample means zero.
 func (s *pageSwipe) speed(now time.Time) float32 {
 	var d float32
 	for _, m := range s.moves {
@@ -149,7 +149,7 @@ func (s *pageSwipe) follow(d float32, now time.Time) {
 	s.moves = append(keep, swipeMove{now, d})
 }
 
-// stride 是相邻两屏沿翻页方向的间距。
+// stride is the viewport dimension along the turn axis plus the gap between screens.
 func (r *reader) stride(vertical bool) float32 {
 	if vertical {
 		return r.viewH + pageGap
@@ -157,7 +157,7 @@ func (r *reader) stride(vertical bool) float32 {
 	return r.viewW + pageGap
 }
 
-// nextSide 是下一屏摆在当前屏的哪一侧：竖向在下，从右往左读在左，否则在右。
+// nextSide places the next screen below for vertical turns, on the left for right-to-left turns, and on the right otherwise.
 func (r *reader) nextSide(vertical bool) int {
 	if !vertical && r.mode == "rtl" {
 		return -1
@@ -165,7 +165,7 @@ func (r *reader) nextSide(vertical bool) int {
 	return 1
 }
 
-// neighbor 是当前屏挪了 off 时露出的那一屏；到头（没有、或要换话）时没有。
+// neighbor finds the screen revealed by off, if the target is not past the page table, held, or the current screen.
 func (r *reader) neighbor(off float32, vertical bool) (turnTarget, bool) {
 	if off == 0 {
 		return turnTarget{}, false
@@ -174,12 +174,12 @@ func (r *reader) neighbor(off float32, vertical bool) (turnTarget, bool) {
 	return t, t.past == 0 && !t.held && r.screenAt(t).id != r.current().id
 }
 
-// revealed 是当前屏挪了 off 时露出的那一屏要翻的方向。
+// revealed converts screen displacement to the logical turn direction.
 func (r *reader) revealed(off float32, vertical bool) int {
 	return -int(sign(off)) * r.nextSide(vertical)
 }
 
-// band 是跟手位移 off 实际显示的偏移：有相邻一屏时跟手到底，没有时越拉越紧。
+// band caps motion at one stride when a neighbor is present and progressively resists the drag otherwise.
 func (r *reader) band(off float32, vertical bool) float32 {
 	stride := r.stride(vertical)
 	if _, ok := r.neighbor(off, vertical); ok {
@@ -189,7 +189,7 @@ func (r *reader) band(off float32, vertical bool) float32 {
 	return sign(off) * (1 - 1/(a*swipeBand/stride+1)) * stride
 }
 
-// shift 是这一帧当前屏沿翻页方向的偏移；moving 表示还在跟手或过渡没走完。减少动画时不跟手、不过渡。
+// shift returns the current offset and whether a gesture or transition is active. Reduce Motion suppresses displacement and settling, not gesture tracking.
 func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 	s := &r.swipe
 	switch {
@@ -208,12 +208,11 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 	return s.from * (1 - k) * r.stride(s.slideY), true
 }
 
-// stopSlide 让当前屏立刻归位：换了页或排法后，之前的滑动不再算数。手势本身（含要吞掉的惯性）不动。
+// stopSlide clears visual displacement after a page or layout change without resetting gesture classification or momentum handling.
 func (r *reader) stopSlide() {
 	r.swipe.drag, r.swipe.at, r.swipe.out = 0, time.Time{}, shownScreen{}
 }
 
-// swipeScroll 处理触控板的精细滚动，返回是否收下。
 func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	s := &r.swipe
@@ -227,16 +226,16 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 		a.beginSwipe(true, now)
 	case ui.ScrollMoved:
 		if !s.down || !s.phased {
-			a.beginSwipe(true, now) // 开头的 ScrollBegan 给了别处
+			a.beginSwipe(true, now) // ScrollBegan may have been delivered elsewhere.
 		}
 	default:
-		// 不报阶段：抬手后的惯性，或不报阶段的设备上手指在板上
+		// An unphased event may represent post-lift momentum or motion from a device with no phase reporting.
 		if s.stale(now) {
 			a.quietRelease(now)
 		}
 		if ev.Momentum {
 			if s.down {
-				a.releaseSwipe(now, now, true) // 惯性来了，手指已离开
+				a.releaseSwipe(now, now, true) // Momentum means the fingers are already up.
 			}
 			switch s.kind {
 			case swipePan:
@@ -252,7 +251,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 		}
 	}
 	if !s.down || ev.DX == 0 && ev.DY == 0 {
-		return s.kind != swipePass // macOS 落指的 ScrollBegan 不带位移
+		return s.kind != swipePass // macOS sends ScrollBegan before any movement.
 	}
 	s.last = now
 	switch s.kind {
@@ -276,7 +275,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	return s.kind != swipePass
 }
 
-// beginSwipe 开始一次手势；上一次还没等到抬手的，按它最后一次挪动时抬手算。
+// beginSwipe resolves any earlier gesture that never reported release, using its last movement as the lift time.
 func (a *app) beginSwipe(phased bool, now time.Time) {
 	s := &a.reader.swipe
 	if s.down {
@@ -285,7 +284,7 @@ func (a *app) beginSwipe(phased bool, now time.Time) {
 	s.down, s.phased, s.kind, s.axis, s.sumX, s.sumY, s.moves = true, phased, swipeOpen, axisFree, 0, 0, s.moves[:0]
 }
 
-// lockSwipe 在手势挪够时定方向与性质，补上之前攒下的位移。
+// lockSwipe chooses an axis and gesture kind, then applies the movement accumulated so far.
 func (a *app) lockSwipe(now time.Time) {
 	r := a.reader
 	s := &r.swipe
@@ -301,26 +300,26 @@ func (a *app) lockSwipe(now time.Time) {
 	case s.vertical() && !a.cfg.swipeVertical():
 		s.kind = swipePass
 		if r.overflows() {
-			s.kind = swipePan // 挪到头了：收下，不翻页也不交给外面
+			s.kind = swipePan // At the pan limit, consume the gesture without turning or passing it through.
 		}
 	default:
-		// 上一次松手的过渡没走完就接着滑时让它直接到位，不接住：偏移始终不超过一屏，
-		// 只画当前屏与一块相邻屏就够，翻不翻也只看这次手势
+		// Finish an earlier settle transition before tracking a new turn. This caps displacement at one stride,
+		// so only the current screen and one neighbor are needed and the decision uses only the new gesture.
 		r.stopSlide()
 		s.kind = swipePage
 		s.follow(-dx-dy, now)
 	}
 }
 
-// quietRelease 是不报阶段的设备上靠安静推断的抬手：抬手发生在最后一次挪动之后，速度按那时算，
-// 不然推断时刻离最后一次挪动总超过 swipeSample，快甩也算成停住再松手。
+// quietRelease uses the last movement time for a release inferred from silence, not the later timeout time.
+// The quiet interval exceeds swipeSample, so using the timeout time would discard all flick samples.
 func (a *app) quietRelease(now time.Time) {
 	s := &a.reader.swipe
 	a.releaseSwipe(s.last, now, true)
 }
 
-// releaseSwipe 是手指离开：跟手翻页的按 lifted 时的位移与速度翻过去或回弹，过渡从 now 起；
-// commit 为假是手势作废，只回弹。
+// releaseSwipe decides the turn using distance and velocity at lifted, and starts settling at now.
+// If commit is false, cancel the turn and only settle back.
 func (a *app) releaseSwipe(lifted, now time.Time, commit bool) {
 	r := a.reader
 	s := &r.swipe
@@ -340,7 +339,7 @@ func (a *app) releaseSwipe(lifted, now time.Time, commit bool) {
 		was := r.current()
 		a.turn(delta)
 		if r.current().id != was.id {
-			// 翻过去的那屏从刚才露出的位置接着滑到位
+			// Start the incoming screen at the position where it was already visible.
 			from += float32(r.nextSide(vertical) * delta)
 			out = r.remember(was)
 		}
@@ -351,7 +350,7 @@ func (a *app) releaseSwipe(lifted, now time.Time, commit bool) {
 	}
 }
 
-// swipeTurn 是松手时要翻的方向：挪过 swipeCommit，或朝露出的那屏快甩；往回甩的不翻。
+// swipeTurn accepts a drag of at least swipeCommit strides or a forward flick meeting both minimums. A release back at swipeFlick/2 or faster vetoes either.
 func (r *reader) swipeTurn(drag, speed float32, vertical bool) int {
 	if drag == 0 {
 		return 0
@@ -367,7 +366,7 @@ func (r *reader) swipeTurn(drag, speed float32, vertical bool) int {
 	return 0
 }
 
-// yieldSwipe 在捏合或修饰键滚轮缩放时交出跟手翻页：当前屏回弹，这次手势剩下的滚动只移动画面。
+// yieldSwipe settles back when a pinch or modifier-wheel zoom takes over; remaining scroll for that gesture pans instead of turning.
 func (a *app) yieldSwipe(now time.Time) {
 	r := a.reader
 	s := &r.swipe
@@ -380,7 +379,7 @@ func (a *app) yieldSwipe(now time.Time) {
 	s.kind, s.drag = swipePan, 0
 }
 
-// scrollPan 按滚动挪动放大或溢出的画面，返回挪动了没有。没放大、只是横向放不下时竖着滚就顺着阅读方向横移。
+// scrollPan returns whether the image moved. At base zoom, map vertical-only scroll to horizontal reading direction if the image fits vertically.
 func (r *reader) scrollPan(dx, dy float32) bool {
 	if _, h := r.shownSize(); r.zoom == 1 && h <= r.viewH+0.5 && dx == 0 {
 		dx, dy = dy, 0
@@ -394,7 +393,7 @@ func (r *reader) scrollPan(dx, dy float32) bool {
 	return x != r.panX || y != r.panY
 }
 
-// canPan 判断画面能不能按这次滚动挪动。
+// canPan checks whether the requested pan would move the image without keeping the new position.
 func (r *reader) canPan(dx, dy float32) bool {
 	x, y := r.panX, r.panY
 	moved := r.scrollPan(dx, dy)
@@ -412,10 +411,10 @@ func sign(v float32) float32 {
 	return 0
 }
 
-// screenID 认一屏：首页的 pageKey 与拆开时看哪一半（不拆为 -1）。滑动翻过去时那一屏的元素原样留着。
+// screenID uses the first page's key and its split half (-1 for unsplit), so a screen's elements survive a swipe turn.
 type screenID [3]int
 
-// pageScreen 是正画着的一屏；k 为 0 是当前屏，±1 是滑动时露出的相邻一屏（右 / 下为正）。
+// pageScreen is a rendered viewport. k is zero for the current screen or ±1 for a revealed neighbor, with right or down positive.
 type pageScreen struct {
 	id     screenID
 	sp     []int
@@ -433,15 +432,13 @@ func (r *reader) screenOf(sp []int, halved bool, half int) pageScreen {
 	return pageScreen{id: id, sp: sp, halved: halved, half: half}
 }
 
-// current 是正显示的一屏。
 func (r *reader) current() pageScreen { return r.screenOf(r.spread(), r.halved(), r.half) }
 
-// screenAt 是落点 t 显示的一屏。
 func (r *reader) screenAt(t turnTarget) pageScreen {
 	return r.screenOf(pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), t.index, t.pin), r.splits(t.index), t.half)
 }
 
-// screens 是这一帧要画的几屏：当前屏，滑动时加上露出的那一屏。
+// screens draws the current screen and, during a swipe, the visible neighboring screen if available.
 func (r *reader) screens(now time.Time, reduce bool) []pageScreen {
 	out := []pageScreen{r.current()}
 	vertical := r.swipe.shownVertical()
@@ -462,7 +459,7 @@ func (r *reader) screens(now time.Time, reduce bool) []pageScreen {
 	return out
 }
 
-// slots 是一屏里各页的画面，按从左到右。
+// slots returns the rendered pages of a screen in visual left-to-right order.
 func (r *reader) slots(s pageScreen) []pageSlot {
 	out := make([]pageSlot, 0, len(s.sp))
 	for _, i := range s.sp {

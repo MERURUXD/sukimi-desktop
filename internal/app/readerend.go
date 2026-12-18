@@ -11,37 +11,36 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 完成界面：翻过最后一话的末页、确知没有下一话时接在后面，像多出来的一页。它不是页：不算页数、双页配对、
-// 书签、进度、预载和超分队列，页表原样留着，往回翻就是最后一页。
-// 读到这里多半是追平了更新而不是读完全作，标题按作品状态说。
+// The completion view appears after the last page only after confirming there is no next chapter.
+// It is not a page: no page number, pairing, bookmark, progress, prefetch, or upscale. The page table stays intact, so turning back returns to the last page.
+// Choose wording from the publication status; catching up is not necessarily finishing the series.
 
-// endTitle 是完成界面的标题。
 type endTitle uint8
 
 const (
-	endLast     endTitle = iota // 状态未知、停更、授权：已读到最后一话
-	endCaughtUp                 // 连载中、休载：已追至最新话
-	endSeries                   // 已完结且每话都读过：全作阅读完成
-	endFinal                    // 已完结但中间有没读的：最终话已读完
+	endLast     endTitle = iota // Default for other publication statuses: reached the last chapter.
+	endCaughtUp                 // Ongoing or on hiatus: caught up to the latest chapter.
+	endSeries                   // Publication complete and no unread chapters remain.
+	endFinal                    // Publication complete, but some earlier chapters are unread.
 )
 
 type readerEnd struct {
 	last step
-	// spent 是这部作品读过的时长；timed 为假是没取到（Suwayomi 没有阅读统计），整行不显示
+	// spent is total reading time; hide the statistics row if it is unavailable (for example, with Suwayomi).
 	spent time.Duration
 	timed bool
 }
 
-// endSummary 是完成界面的标题与读过、没读的话数。按各话此刻的已读现算：前几话的已读写成了才记上（saved），
-// 完成界面开着时写成的跟着变。
+// endSummary is computed from current read state. Earlier chapters count as read once their completion writes succeed;
+// the view updates if those writes finish while it is open.
 type endSummary struct {
 	title  endTitle
-	read   int  // 读过的话数，刚读完的这一话算上（还在写），没写成的（unsaved）不算
-	unread int  // 没读的话数，图源上已经没有的不算
-	first  step // 第一话没读的
+	read   int  // Count the current finish while its write is pending. After a failed write, count only chapters with a version marked read.
+	unread int  // Exclude unread chapters that are no longer available from any source.
+	first  step // First unread chapter with an available version.
 }
 
-// endOf 按作品状态与作品各话的已读定完成界面要说的：一话有一个来源的版本读过就算读过，同详情的统一列表。
+// endOf counts a unified chapter as read if any version is marked read, as in the detail view; it also counts the current finish provisionally.
 func (r *reader) endOf(last step) endSummary {
 	var e endSummary
 	for _, vs := range r.workChapters(last) {
@@ -50,10 +49,10 @@ func (r *reader) endOf(last step) endSummary {
 		case slices.ContainsFunc(vs, func(s step) bool { return s == last && !r.unsaved.has(s.id) || s.chapter().read }):
 			e.read++
 		case there < 0:
-			// 各版本在图源上都已经没有了：不算没读
+			// Do not count unread chapters if all versions are missing.
 		default:
 			if e.unread == 0 {
-				e.first = vs[there] // 首选来源的版本没有了，就去图源上还在的那个
+				e.first = vs[there] // Use the first available version when the preferred version is missing.
 			}
 			e.unread++
 		}
@@ -70,8 +69,8 @@ func (r *reader) endOf(last step) endSummary {
 	return e
 }
 
-// workChapters 是 last 所在作品按阅读顺序的各话，每话是手上有的各个版本，首选来源在前：多来源作品是统一结果里
-// last 所在的那一串（规划说到头时各成员都已载入），单来源是这部的章节。
+// workChapters returns chapter entries in reading order, with loaded versions of each chapter and the preferred version first.
+// For a multi-source work use the sequence containing last; otherwise use the source chapter list.
 func (r *reader) workChapters(last step) [][]step {
 	if rt := r.rt; rt != nil {
 		for _, seq := range rt.unified().Sequences {
@@ -113,18 +112,18 @@ func (t endTitle) text(m locales.Messages) string {
 	return m.ReaderEndLast()
 }
 
-// endSure 是翻过最后一话的末页时能不能确知没有下一话。
+// endSure describes whether verification supports the reader's tentative end of the chapter lists.
 type endSure uint8
 
 const (
 	endKnown   endSure = iota
-	endPending         // 章节列表在重取：等它
-	endUnknown         // 断网、读到最后时没核对成：重取再说
-	// endNewer 是读的途中服务端多出了新话：阅读器开着时不换章节列表，重取也一样，回作品详情才看得到
+	endPending         // A chapter list is being refreshed.
+	endUnknown         // Verification did not succeed or the server is disconnected.
+	// endNewer means the server found new chapters. Refreshing again does not replace the open reader's list; return to details.
 	endNewer
 )
 
-// endLists 是决定 last 之后有没有下一话的章节列表：这部，多来源作品再加上其他成员（规划说到头时它们都已载入）。
+// endLists returns the source of last and the other loaded member details to verify on a multi-source route.
 func (r *reader) endLists(last step) []*detail {
 	ds := []*detail{last.d}
 	if r.rt != nil && r.home.work != nil {
@@ -137,9 +136,9 @@ func (r *reader) endLists(last step) []*detail {
 	return ds
 }
 
-// confirmEnd 在最后一话的末页进了预载范围时（readerShift）向服务端再取一次决定有没有下一话的章节列表：
-// 手上的可能是打开详情时取的，阅读器开着时服务端的变更通知压着不处理（applyChanges），读的途中多出的新话
-// 只有再取一次才知道。每份在本次阅读里核对一次；没核对成的，again 时（翻过末页、重试）再取。
+// confirmEnd rechecks the chapter lists only when no next chapter is planned; readerShift starts the check near the last page.
+// The reader can still be using lists from when details opened, and applyChanges defers server notifications while it is open.
+// Check each list once per session; with again (a turn past the end or a retry), retry unsuccessful checks that are no longer pending.
 func (a *app) confirmEnd(again bool) {
 	r := a.reader
 	last := r.path[len(r.path)-1]
@@ -157,9 +156,9 @@ func (a *app) confirmEnd(again bool) {
 		r.endAsked[d] = d.listed
 		switch {
 		case r.checking(d):
-			// 在取、排着的不再发，那一份到了也算核对过
+			// A queued or active request already covers this check.
 		case h != nil && d != h && h.member(d.m.id) == d:
-			// 其他成员排进取成员的队列，同受并发上限
+			// Queue other members through the normal concurrency limit.
 			h.work.pending = append(h.work.pending, d.m.id)
 		default:
 			a.refreshDetail(d)
@@ -170,7 +169,7 @@ func (a *app) confirmEnd(again bool) {
 	}
 }
 
-// checking 说 d 的章节列表在取，或作为其他成员排着等取（pumpMembers）。
+// checking reports a refresh in progress or a member queued for pumpMembers.
 func (r *reader) checking(d *detail) bool {
 	if d.refreshing {
 		return true
@@ -179,7 +178,7 @@ func (r *reader) checking(d *detail) bool {
 	return h != nil && d != h && h.work != nil && slices.Contains(h.work.pending, d.m.id)
 }
 
-// endState 看决定有没有下一话的章节列表读到最后时核对过没有（confirmEnd）。
+// endState checks whether the relevant chapter lists were verified as the reader approached the end (confirmEnd).
 func (a *app) endState(last step) endSure {
 	r := a.reader
 	if a.conn == nil {
@@ -200,10 +199,10 @@ func (a *app) endState(last step) endSure {
 	return sure
 }
 
-// listNewer 说 from 之后拿不准有没有下一话是因为服务端多出了新话：这时给「返回作品详情」而不是重试。
+// listNewer distinguishes a newly published chapter from a retryable check failure: offer Return to Details instead of Retry.
 func (a *app) listNewer(from step) bool { return a.endState(from) == endNewer }
 
-// reachEnd 是翻过了最后一话的末页（seesEnd）：确知没有下一话才进完成界面，列表在重取就等，拿不准只说无法确认。
+// reachEnd opens completion at a verified end, waits for an outstanding check, or reports uncertainty.
 func (a *app) reachEnd(last step) {
 	switch a.endState(last) {
 	case endKnown:
@@ -215,11 +214,11 @@ func (a *app) reachEnd(last step) {
 	}
 }
 
-// finish 打开完成界面，按作品取一次阅读时长。
+// finish opens the completion view and requests a reading-time total for the work or its single source.
 func (a *app) finish(last step) {
 	r := a.reader
-	// 长条的当前页是最上面一行：到了底它可能还在前一话，短短的最后一话整个露在下面、从没当过当前页。完成界面接在
-	// 末页后面，先把当前页挪到末页，照读到末页记进度，详情里的读过才与完成界面数的一样
+	// Strip mode tracks the topmost visible page, which can still be in the preceding chapter when the entire short final chapter is in view.
+	// Move to the last page and settle its progress so the detail view and completion count agree.
 	if r.mode == "strip" && r.here() != last {
 		r.index = len(r.pages) - 1
 		a.readerSettled()
@@ -227,8 +226,8 @@ func (a *app) finish(last step) {
 	e := &readerEnd{last: last}
 	r.end, r.cross, r.pushed = e, crossing{}, false
 	r.pull.Set(0)
-	// 完成界面不是页：停表，回到页上（unfinish）再接着记。正读的这一次还没报（隔一阵、换话、关阅读器才报），
-	// 停表时报上去
+	// The completion view is not a page. Pause and report the active reading interval now,
+	// rather than waiting for the periodic report, a chapter change, or reader close. Resume on return to the page.
 	a.readingPause()
 	rs, ok := a.conn.(backend.ReadingStats)
 	if !ok {
@@ -239,7 +238,7 @@ func (a *app) finish(last step) {
 		q = backend.StatsQuery{WorkID: r.home.work.work.ID}
 	}
 	ctx := a.sessionCtx
-	// 刚报的发完再取，时长里才有这一次；没发出去就不显示
+	// Wait for the report before querying stats so the total includes this interval. Hide stats if the report was not sent.
 	a.afterReading(func(sent bool) {
 		if !sent || a.reader != r || r.end != e {
 			return
@@ -255,24 +254,23 @@ func (a *app) finish(last step) {
 	})
 }
 
-// unfinish 从完成界面回到最后一页。
 func (a *app) unfinish() {
 	r := a.reader
 	r.end, r.barSince = nil, a.now
 	a.readingResume()
 }
 
-// endPrimary 是完成界面的主按钮（Enter）：返回作品详情。
+// endPrimary is the completion view's Enter action: return to work details.
 func (a *app) endPrimary() { a.readerToDetail() }
 
-// readEnd 是完成界面上的「读第 N 话」：去第一话没读的。
+// readEnd opens the first unread chapter from the completion view.
 func (a *app) readEnd(to step) {
 	a.reader.end = nil
-	a.readingResume() // 没换成时人还在最后一页上读
+	a.readingResume() // If navigation fails, the reader is still on the last page.
 	a.pickChapter(to)
 }
 
-// originLabel 是「返回」打开阅读器之前那一栏的按钮文字。
+// originLabel names the section that opened the reader, with a generic Back fallback.
 func (a *app) originLabel(m locales.Messages) string {
 	for _, n := range navItems {
 		if n.section == a.section {
@@ -282,7 +280,7 @@ func (a *app) originLabel(m locales.Messages) string {
 	return m.ReaderBack()
 }
 
-// pullable 说长条正停在最后一话的底上（seesEnd），往下拉能打开完成界面。
+// pullable requires strip mode at the settled end and confirmation that there is no next chapter.
 func (a *app) pullable() bool {
 	r := a.reader
 	if r.mode != "strip" || r.end != nil || !r.seesEnd() {
@@ -292,9 +290,9 @@ func (a *app) pullable() bool {
 	return r.onward(last).kind == onEnd && a.endState(last) == endKnown
 }
 
-// seesEnd 说人看到了页表最后一页的末尾、排版已定：翻过末页、往下拉、等到的东西接着处理只认这一处。
-// 分页是这一屏含末页、照进度算读到了它（atEnd：双页配对、拆不拆已定，拆开的到了后一半）；长条是滚到了底、
-// 末页的比例已知：还在载（或没载成）时按占位的比例排，载完可能更高，底就不在这里了。
+// seesEnd reports that the reader has reached the last page in its settled layout.
+// In paged mode the spread must include it and progress must count it (including the final half of a split page).
+// In strip mode the last page aspect ratio must be known; a placeholder can put the bottom at the wrong position.
 func (r *reader) seesEnd() bool {
 	last := len(r.pages) - 1
 	if r.mode == "strip" {
@@ -303,7 +301,7 @@ func (r *reader) seesEnd() bool {
 	return slices.Contains(r.spread(), last) && r.atEnd()
 }
 
-// stillPushed 说翻过末页的那一下（pushed）还作数：人离开了末尾（seesEnd 不再成立）就作废，回到末尾也不复活。
+// stillPushed invalidates the past-end request when the reader leaves seesEnd. Returning does not restore it.
 func (r *reader) stillPushed() bool {
 	if r.pushed && !r.seesEnd() {
 		r.pushed = false
@@ -311,7 +309,7 @@ func (r *reader) stillPushed() bool {
 	return r.pushed
 }
 
-// dropWait 是人离开了停下等人的那个位置：翻过末页的那一下和停下等人的胶囊都作废。
+// dropWait clears the past-end request and any persistent capsule after leaving that position.
 func (r *reader) dropWait() {
 	r.pushed = false
 	if r.cross.kind.lasting() {
@@ -319,17 +317,17 @@ func (r *reader) dropWait() {
 	}
 }
 
-// atBottom 说长条滚到了底：末尾块整个露出来了。
+// atBottom uses a small tolerance for fractional scroll positions.
 func (r *reader) atBottom() bool {
 	s := r.list.state()
 	return s.Y() >= s.MaxY()-0.5
 }
 
-// pullFull 是往下拉多远打开完成界面：约三分之一屏。
+// pullFull sets the pull threshold to one third of the viewport height, with a minimum of one.
 func (r *reader) pullFull() float32 { return max(r.viewH/3, 1) }
 
-// stripPull 是长条到了底还往下拉：拉够 pullFull 打开完成界面，没拉够松手（或安静了 swipeQuiet）就回弹。
-// 惯性不算拉。
+// stripPull opens completion as soon as the pull reaches pullFull. Below it, release, cancellation, or swipeQuiet clears the pull.
+// Momentum neither contributes nor preserves an existing pull.
 func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	pull := r.pull.Peek()
@@ -354,11 +352,10 @@ func (a *app) stripPull(ev ui.ScrollEvent, now time.Time) bool {
 	return true
 }
 
-// pullRing 是末尾块里跟着往下拉填满的小圆圈。
 func (a *app) pullRing(col, track style.Color) {
 	r := a.reader
 	ring := ui.Box().Style(style.Width(pullRingD), style.Height(pullRingD), style.NoShrink(true))
-	// 拉着的时候按帧重画，安静够久就回弹清零
+	// Repaint while the pull is active, and clear its progress after the quiet interval.
 	loop := ui.OnFrame(func(f ui.Frame) bool {
 		if r.pull.Peek() > 0 && f.Now.Sub(r.pullAt) >= swipeQuiet {
 			r.pull.Set(0)
@@ -383,7 +380,7 @@ func (a *app) pullRing(col, track style.Color) {
 
 const pullRingD = 44
 
-// topCircle 是从正上方起、顺时针的一整圈。
+// topCircle starts at the top and runs clockwise so Trim fills in the expected order.
 func topCircle(cx, cy, r float32) *ui.Path {
 	const k = 0.5522847498
 	p := new(ui.Path).MoveTo(cx, cy-r)
@@ -394,7 +391,6 @@ func topCircle(cx, cy, r float32) *ui.Path {
 	return p
 }
 
-// endView 是完成界面：盖住页面，中间一摞书、标题、作品与最后一话、阅读统计和去处。
 func (a *app) endView(e *readerEnd) {
 	c := ui.Current()
 	r := a.reader
@@ -411,7 +407,7 @@ func (a *app) endView(e *readerEnd) {
 			return readerBackground(c.Theme(), a.cfg.readerBg())
 		}),
 	)
-	// 底下的页面不接键（readerTakesKeys），这里只接 Esc、Enter 和往回翻：往回回到最后一页（turn），往后没有了
+	// The underlying pages do not take keys here (readerTakesKeys). Handle exit, details, and backward navigation; there is no next page.
 	key := func(mods ui.Modifiers, k ui.Key, fn func()) {
 		ui.Shortcut(mods, k, act(func() {
 			if a.readerKeysFree(r) {
@@ -439,7 +435,7 @@ func (a *app) endView(e *readerEnd) {
 		}
 	})
 
-	// 往回滚、往回横移回到最后一页：过 swipeLock 才算，免得碰一下触控板就走
+	// Return to the last page once accumulated backward motion reaches swipeLock. Ignore momentum.
 	var back float32
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
 		if ev.Momentum {
@@ -455,13 +451,13 @@ func (a *app) endView(e *readerEnd) {
 		return true
 	})
 
-	// 出现后的下一帧才放进里面的东西：它们的父元素上一帧已在，才演进场
+	// Mount the contents one frame after the parent so their entry transitions can run.
 	armed := ui.NewSignal(false)
 	ui.OnFrame(func(ui.Frame) bool {
 		armed.Set(true)
 		return false
 	}).Start()
-	// 一摞书在圆浮起之后落下
+	// Start the book icon animation after the surrounding circle begins its entrance.
 	play := ui.NewSignal(false)
 	stop := c.After(300*time.Millisecond, func() { play.Set(true) })
 	ui.OnCleanup(stop)
@@ -501,7 +497,7 @@ func (a *app) endView(e *readerEnd) {
 							OnClick(act(func() { a.readEnd(s.first) }))
 					})
 				})
-				// 顶栏收着，进度没写成在这里说
+				// The hidden toolbar cannot show a progress write failure, so report it here.
 				ui.DynamicOn(live(func() string {
 					if len(r.unsaved.writes) == 0 {
 						return ""
