@@ -10,11 +10,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 全应用统一的载入指示：Kubai Line 的 loader（八根刻线依次点亮）。
-// 刻线的几何与逐根透明度都取自 lineicon 的 loader 数据与 variable 动效，这里直接用 Painter 描边，
-// 不逐帧光栅化位图：载入态常常同屏多枚、持续很久。直接用 ui.Spinner 由 conventions_test 拦下。
+// Shared app loading indicator: the Kubai Line loader's eight ticks light up in sequence.
+// Use the lineicon loader's geometry and per-tick opacity from the variable animation. Draw strokes directly through Painter,
+// not a bitmap each frame, since multiple indicators can stay visible for a long time. conventions_test disallows direct ui.Spinner calls.
 
-// spinnerTick 是 loader 的一根刻线，坐标在 24×24 网格上。
+// spinnerTick is one loader mark on the 24×24 grid.
 type spinnerTick struct {
 	key            string
 	x0, y0, x1, y1 float32
@@ -27,7 +27,7 @@ var (
 	spinnerNum    = regexp.MustCompile(`-?\d+(?:\.\d+)?`)
 )
 
-// spinnerStill 是减少动画时定格的时刻：落在追逐中段，刻线深浅错落，仍读得出方向。
+// spinnerStill is the reduced-motion frame. Midway through the chase, the varying opacities still suggest its direction.
 const spinnerStill = 600
 
 func loadSpinner() {
@@ -49,12 +49,12 @@ func loadSpinner() {
 	})
 }
 
-// spinner 画一枚载入指示，默认与正文同高、取主题次要文字色；尺寸、边距与读屏名称照常链式设置。
+// spinner draws a loading indicator at text height in the secondary text color by default. Its size, margins, and accessible label remain configurable.
 func spinner() ui.Element {
 	return spinnerColored(style.Color{})
 }
 
-// spinnerColored 同 spinner，但按 col 着色（如按钮实底上的载入）；零值取次要文字色。
+// spinnerColored is spinner with a supplied color, such as on a filled button. Zero uses the secondary text color.
 func spinnerColored(col style.Color) ui.Element {
 	c := ui.Current()
 	loadSpinner()
@@ -66,7 +66,7 @@ func spinnerColored(col style.Color) ui.Element {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		// 减少动态效果可以在指示已经画出来之后才打开，按这一帧的偏好定格。
+		// Reduced motion can be enabled after the loader is drawn. Freeze based on the current preference each frame.
 		reduce := kitPainterPrefs(p).ReduceMotion
 		var poses map[string]lineicon.Pose
 		if reduce {

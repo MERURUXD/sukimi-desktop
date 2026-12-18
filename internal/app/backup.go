@@ -9,7 +9,7 @@ import (
 
 type backupController struct {
 	client backend.Backups
-	// settings 为 nil 时没有自动备份设置，恢复也没有选项（Shiki）。
+	// A nil settings field means no automatic backup settings or restore options, as on Shiki.
 	settings backend.BackupSettings
 }
 

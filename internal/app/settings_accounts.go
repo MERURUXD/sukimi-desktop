@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// accountsView 是设置 › 服务端里的改密码与账号管理（backend.Accounts）。
-// 密码类输入发出即清，收起表单时也清，不存盘、不进日志与错误信息。
+// accountsView provides password changes and account administration under Settings › Server (backend.Accounts).
+// Clear password inputs upon submitting or dismissing their form. Do not persist passwords or include them in logs or errors.
 type accountsView struct {
-	// 改自己的密码
+	// Current-account password change.
 	changing             bool
 	current, next, again string
 	changeBusy           bool
@@ -22,11 +22,11 @@ type accountsView struct {
 	users                []backend.User
 	loading, loaded      bool
 	loadErr              error
-	busy                 bool // 新建、重置、删除，一次一件
+	busy                 bool // Create, reset, and delete are mutually exclusive operations.
 	problem              catalogError
 	newName, newPassword string
 	newAdmin             bool
-	resetFor, deleteFor  int // 正在重置密码、确认删除的账号，0 为无
+	resetFor, deleteFor  int // Account being reset or awaiting deletion confirmation; zero means none.
 	resetPassword        string
 }
 
@@ -45,7 +45,7 @@ func (a *app) accountsState() (*accountsView, backend.Accounts) {
 	return a.accounts, accounts
 }
 
-// checkPassword 是 Shiki 认的密码：够长、两遍一样。
+// checkPassword enforces Shiki's minimum length and checks that the entries match.
 func checkPassword(pw, again string) catalogError {
 	switch {
 	case len(pw) < backend.MinPasswordLen:
@@ -56,7 +56,7 @@ func checkPassword(pw, again string) catalogError {
 	return nil
 }
 
-// changePasswordRow 画在「账号」一节、退出登录之上。
+// changePasswordRow is in Account, above Sign Out.
 func (a *app) changePasswordRow() {
 	c := ui.Current()
 	v, accounts := a.accountsState()
@@ -145,12 +145,12 @@ func (a *app) changePasswordRow() {
 	})
 }
 
-// passwordChanged：服务端已让这个账号在所有设备上的登录作废，这台回登录页。
+// passwordChanged returns this client to sign-in after the server invalidates the account's sessions on all devices.
 func (a *app) passwordChanged() {
 	a.resetSession()
 	a.dropSnaps()
 	a.screen, a.authNotice = screenLogin, locales.Messages.AuthPasswordChanged
-	// 同退出登录：再登录上之前连不上也不给看本机存的
+	// As with sign-out, hide local saved content when disconnected until the user signs in again.
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
 }
@@ -173,7 +173,7 @@ func (a *app) loadUsers() {
 	})
 }
 
-// usersSection 是管理员才有的账号列表：新建、重置密码、删除。
+// usersSection is the admin-only list for creating accounts, resetting passwords, and deleting accounts.
 func (a *app) usersSection() {
 	c := ui.Current()
 	v, accounts := a.accountsState()
@@ -185,7 +185,7 @@ func (a *app) usersSection() {
 	}
 	m := locales.In(c.Locale())
 
-	// run 做一件改账号的事，做完重读列表；done 只在成功时调
+	// run performs one account operation and rereads the list afterward. Invoke done only on success.
 	run := func(do func() error, fail func(error) catalogError, done func()) {
 		v.busy, v.problem = true, nil
 		a.later(func() func() {

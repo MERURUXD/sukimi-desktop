@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// serverConf 是设置 › 服务端里服务端本身的设置（Shiki）。不进快照：每次进这一栏重读，改的是读到的最新值。
+// serverConf holds Shiki server settings. Do not snapshot them; read current server state on each visit before editing.
 type serverConf struct {
 	loading, loaded, saving bool
-	err                     error // 读取失败；没有权限时只说明仅管理员可改
+	err                     error // Read error; a permission failure only explains that changes require an admin.
 	saveErr                 catalogError
 	settings                backend.ServerSettings
 }
@@ -39,7 +39,7 @@ func (a *app) loadServerConf() {
 	})
 }
 
-// saveServerConf 一次只改一项；调低缓存上限这类要等服务端清理的写入也在后台等，界面照常可用。
+// saveServerConf writes one setting at a time. Wait in the background for writes that can trigger cleanup, such as lowering the cache limit.
 func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 	f := a.serverConf
 	server, ok := a.conn.(backend.ServerConfig)
@@ -56,8 +56,8 @@ func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 			}
 			f.saving = false
 			if err != nil {
-				// 写失败（含超时）时服务端可能已经改了：重读，界面照服务端现状显示。不给「重试」，
-				// 免得重发用户已经改掉或撤销的值；没存上的输入框草稿留着，可以再存。
+				// A failed write or timeout may still have changed the server. Reread its state and do not offer to retry the old write;
+				// that could replay a value the user changed or withdrew. Keep an unsaved input draft available for explicit resubmission.
 				f.saveErr = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }
 				a.loadServerConf()
 				return
@@ -71,7 +71,7 @@ func (a *app) serverConfSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	if _, ok := a.conn.(backend.ServerConfig); !ok {
-		return // 只有 Shiki 能改服务端设置；其他服务端整组不画
+		return // Only Shiki exposes server settings here. Omit the group on other backends.
 	}
 	if a.serverConf == nil {
 		a.serverConf = &serverConf{}

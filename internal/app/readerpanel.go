@@ -16,8 +16,8 @@ const (
 	swatchD      = 34
 )
 
-// 阅读器里「阅读设置」弹层：改动和设置页「阅读」是同一份偏好。按阅读、画面、操作分栏，面板不必一路滚到底；
-// 标题行和分栏固定，栏里内容在窗口矮时滚动，不顶出底栏。
+// The reader's settings popup uses the same preferences as Reader Settings. Separate Reading, Image, and Controls into tabs instead of one long scroll.
+// Keep the header and tabs fixed. On short windows, scroll the tab body without pushing the footer out.
 func (a *app) readerSettingsBody() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -42,7 +42,7 @@ func (a *app) readerSettingsBody() {
 	})
 }
 
-// readerPanelHead 是标题和三个不属于任何一栏的动作：重新载入、保存此页、全屏。
+// readerPanelHead draws the title and three actions outside the tabs: reload, save this page, and fullscreen.
 func (a *app) readerPanelHead() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -75,12 +75,12 @@ func (a *app) readerPanelHead() {
 	})
 }
 
-// 阅读栏：怎么排页（顶栏收起时连同阅读方式和方向）、按作品记住，以及本话书签。
+// Reading controls page layout, plus mode and direction if the top bar is hidden, per-work settings, and chapter bookmarks.
 func (a *app) readerReadingTab() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	ui.Show(live(func() bool { return r.topNarrow }), func() {
-		// 顶栏收起的切换按钮挪到这里
+		// Put the hidden top-bar toggles here when the top bar is collapsed.
 		modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
 		a.panelPick("reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
 			if r.mode == "strip" {
@@ -140,7 +140,7 @@ func (a *app) readerReadingTab() {
 	a.bookmarkChips()
 }
 
-// 画面栏：画面增强与裁切拆分、滤镜、背景，都只改页面怎么画。
+// Image adjusts rendering only: enhancement, crop and split, filters, and background.
 func (a *app) readerPictureTab() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -185,7 +185,7 @@ func (a *app) readerPictureTab() {
 	a.bgSwatches()
 }
 
-// 操作栏：点哪里翻页、预加载、读完接下一话、屏幕常亮、触控板竖着滑翻页（仅分页）。
+// Controls covers click-to-turn areas, preload, auto-advance, keep-awake, and vertical touchpad turns in paged mode.
 func (a *app) readerControlsTab() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -217,7 +217,7 @@ func (a *app) readerControlsTab() {
 	}
 }
 
-// 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
+// Keep controls flush in the popup and remove the sidebar insets from group headings.
 func panelGroup(title string) {
 	group := navGroup(ui.Untrack(ui.Current().Theme), title).Style(style.Padding(8, 0, 0))
 	applyGlassInk(group)
@@ -234,7 +234,7 @@ func panelLine(label string, control func()) {
 	})
 }
 
-// 同设置页，几选一用下拉；名称在左，与开关行对齐。
+// Follow Settings: use a dropdown for a single choice, with its label aligned with switch rows.
 func (a *app) panelPick(key, label string, getOpts func() []option, value func() string, set func(string)) {
 	panelLine(label, func() {
 		a.pickButtonAtLive(key, label, func() string {
@@ -276,7 +276,7 @@ func (a *app) bgSwatches() {
 	})
 }
 
-// 预加载是 1 到 10 的整数，阅读面板和设置页都用步进器调；double 时按屏计，按钮读法跟着换。
+// Preload uses the same 1–10 stepper in both surfaces. With double pages, count spreads and adjust the accessible labels.
 func (a *app) preloadStepper(double func() bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -370,7 +370,7 @@ func panelSwitch(label string, on func() bool, set func(bool)) {
 	})
 }
 
-// 滤镜的百分比滑块，阅读器面板和设置页共用。
+// Filter percentage slider shared by the popup and Settings.
 func percentSlider(label string, v *float64, lo, hi float64, preview, commit func()) {
 	ui.Row().Key(label).Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		dragging, dirty := false, false
@@ -393,7 +393,7 @@ func percentSlider(label string, v *float64, lo, hi float64, preview, commit fun
 		})
 		sl.OnChange(act(func() {
 			if !dragging {
-				commit() // 键盘与辅助功能没有松手事件
+				commit() // Keyboard and accessibility actions have no pointer-release event.
 				return
 			}
 			dirty = true

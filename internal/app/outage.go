@@ -5,9 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 推送断开后探测一次服务端：探测也不通才算掉线，提示一次；推送重连上（catchUp 补查）就收起。
-// 不自动切去离线书架：书架没有自动回来的路，睡眠唤醒时一次探测失败就会把人困在离线里，
-// 所以只在有本机副本时给「改看本机副本」，由用户决定走现有的连接流程。
+// Probe the server after the push stream disconnects. Only a failed probe reports an outage once; catch-up after reconnect clears it.
+// Do not switch automatically to the offline shelf: it has no automatic return route, so one failed probe after wake could strand the user.
+// Offer local copies only when available and let the user choose through the existing connection flow.
 const outageToast = "outage"
 
 func (a *app) liveChanged(up bool) {
@@ -31,7 +31,7 @@ func (a *app) liveChanged(up bool) {
 	})
 }
 
-// outageFeedback 每帧对一次掉线状态与提示条，像 downloadFeedback 一样按 ID 增删。
+// outageFeedback reconciles outage notices per frame by ID, as downloadFeedback does.
 func (a *app) outageFeedback() {
 	c := ui.Current()
 	if a.outage == a.outageShown {

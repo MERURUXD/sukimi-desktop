@@ -93,7 +93,7 @@ func (a *app) openCategoryManager() *categoryManager {
 	return a.categoryManager
 }
 
-// loadCategoryManager 也是写后刷新失败的恢复入口，只读两份数据，不重放写请求。
+// loadCategoryManager is also the recovery path after a post-write refresh failure. Read both datasets without replaying the write.
 func (a *app) loadCategoryManager() {
 	if a.conn == nil || a.libraryWriting {
 		return
@@ -320,7 +320,7 @@ func (a *app) writeCategory(change categoryChange) {
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
 		err := change.save(ctx, s)
-		// 写失败也可能已在服务端完成，两份缓存都重读，恢复只读入口不会重放写操作。
+		// An error can arrive after the server applied a write. Reload both caches; recovery is read-only and does not repeat the write.
 		snapshot := readCategorySnapshot(ctx, s)
 		return func() {
 			a.endLibraryWrite()

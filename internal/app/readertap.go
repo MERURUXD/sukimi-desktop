@@ -5,27 +5,27 @@ import (
 	"time"
 )
 
-// 分页的点击规则同网页版：任意位置双击放大或复位，单击要等过双击间隔才翻页，
-// 否则双击的第一下就先翻走了。长条没有双击放大，单击即时生效。
+// Paged click handling matches the web reader: double-click anywhere to zoom or reset, and defer a single-click turn until the double-click interval expires.
+// Otherwise the first click would turn prematurely. Strip mode has no double-click zoom, so single clicks act immediately.
 const (
 	doubleClickWait = 250 * time.Millisecond
-	doubleClickSlop = 40 // 两下相距在此之内才算双击
-	clickSlop       = 6  // 按下到松开挪得更远算拖动
+	doubleClickSlop = 40 // Maximum distance between clicks for a double-click.
+	clickSlop       = 6  // Treat more movement between press and release as dragging.
 	clickZoom       = 2.5
 	zoomGlideTime   = 200 * time.Millisecond
 )
 
 type pageClick struct {
-	at   time.Time // 上一下单击的时刻，零值表示下一下不会构成双击
+	at   time.Time // Time of the last click; zero means the next click cannot complete a double-click.
 	x, y float32
-	seq  int // 加一即作废还在等的翻页
+	seq  int // Increment to invalidate a pending delayed turn.
 }
 
 func (p *pageClick) cancel() { p.at, p.seq = time.Time{}, p.seq+1 }
 
 type zoomPose struct{ zoom, x, y float32 }
 
-// zoomGlide 是双击缩放的过渡；缩放或偏移被别的操作改过（不再等于 to）就作废。
+// zoomGlide animates double-click zoom. Invalidate it when another action changes zoom or offset away from to.
 type zoomGlide struct {
 	at       time.Time
 	from, to zoomPose
@@ -33,8 +33,8 @@ type zoomGlide struct {
 
 func (r *reader) pose() zoomPose { return zoomPose{r.zoom, r.panX, r.panY} }
 
-// shownPose 是这一帧画面用的缩放和偏移，moving 表示过渡还没走完。
-// 缩放与偏移按同一进度插值，点中的那一处全程不动。
+// shownPose gives this frame's zoom and offset; moving means the transition is still running.
+// Interpolate zoom and offset together so the point clicked stays fixed.
 func (r *reader) shownPose(now time.Time) (p zoomPose, moving bool) {
 	g, cur := r.glide, r.pose()
 	t := max(0, float32(now.Sub(g.at))/float32(zoomGlideTime))
@@ -60,18 +60,18 @@ func (a *app) pagedClick(x, y float32, at time.Time) {
 	}
 	seq := r.click.seq
 	a.delayClick(func() {
-		// 退场动画期间阅读器还在，但不能再翻页改进度
+		// The reader remains mounted during exit, but cannot turn pages and edit progress.
 		if a.reader != r || r.click.seq != seq || a.motion != nil && a.motion.exit {
 			return
 		}
-		// 到点再算一次：等的这会儿可能已经捏合放大了
+		// Recheck at execution time: a pinch may have zoomed in during the wait.
 		if delta := a.tapTurn(x, y); delta != 0 {
 			a.turn(delta)
 		}
 	})
 }
 
-// delayClick 过了双击间隔后在界面线程跑 fn。
+// delayClick runs fn on the UI thread after the double-click interval.
 func (a *app) delayClick(fn func()) {
 	if a.afterClick != nil {
 		a.afterClick(fn)
@@ -80,7 +80,7 @@ func (a *app) delayClick(fn func()) {
 	time.AfterFunc(doubleClickWait, func() { a.post(fn) })
 }
 
-// tapTurn 是单击 (x, y) 处要翻的页：左右（或上下）两侧各 30%；中间、放大时和关掉点击分区时为 0。
+// tapTurn chooses the single-click direction for (x, y). Each outside 30% is a turn zone; return zero in the middle, when zoomed, or when zones are disabled.
 func (a *app) tapTurn(x, y float32) int {
 	r := a.reader
 	zones := a.cfg.tapZones(false)
@@ -100,7 +100,7 @@ func (a *app) tapTurn(x, y float32) int {
 	return 1
 }
 
-// toggleZoom 以 (x, y) 为中心放大，已放大则复位。
+// toggleZoom zooms around (x, y), or resets if already zoomed.
 func (a *app) toggleZoom(x, y float32, at time.Time) {
 	r := a.reader
 	from, _ := r.shownPose(at)

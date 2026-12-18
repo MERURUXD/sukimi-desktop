@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 仅保存面板界面状态；迁移执行状态在 a.migration，关闭面板后仍在后台运行并在重开时恢复显示。
+// Store only the sheet's UI state here. a.migration owns execution and can keep running after dismissal; reopening displays its current state.
 type migrationSheet struct {
 	open    bool
 	from    *manga
@@ -75,8 +75,8 @@ func (a *app) closeMigrationSheet() {
 	}
 }
 
-// migrationSheetView 让对话框随面板本身建一次，里面各块按画出的内容重建：
-// 跟着状态整个重建会丢掉搜索框焦点、滚动位置和选项控件。
+// migrationSheetView mounts a dialog per sheet and lets each section rebuild from the content it displays.
+// Rebuilding the whole dialog on state changes would lose text focus, scroll position, and mounted option controls.
 func (a *app) migrationSheetView() {
 	c := ui.Current()
 	ui.DynamicOn(live(func() *migrationSheet { return a.migSheet }), func(s *migrationSheet) {
@@ -129,7 +129,7 @@ func (a *app) migrationHead(s *migrationSheet, canBack bool) {
 	})
 }
 
-// migrationPreviewKey 是预览页画出的内容；勾选项各自跟着状态走，不算在内。
+// migrationPreviewKey describes the preview contents. Checkboxes bind their state separately and do not affect this key.
 func (a *app) migrationPreviewKey(s *migrationSheet) string {
 	m := a.migration
 	if s.to == nil || m == nil || m.pair != (migrationPair{s.from.id, s.to.id}) {
@@ -210,7 +210,7 @@ func (a *app) migrationResults(s *migrationSheet) {
 				case searchOK:
 					for i, m := range h.items {
 						if i == 3 {
-							break // 每个图源只展示前 3 条匹配，避免长结果冲散候选列表
+							break // Show only the first three matches per source so long lists do not overwhelm the candidates.
 						}
 						a.migrationHitRow(s, h, m)
 					}
@@ -284,7 +284,7 @@ func miniCover(m *manga, w, h float32) {
 	miniCoverWith(m, w, h, nil)
 }
 
-// workMiniCover 是作品来源与关联里的小封面：搜索结果可能来自任何图源，跟浏览页一样按 NSFW 设置模糊。
+// workMiniCover draws a thumbnail for source selection and linking. Like Browse, it follows NSFW settings for results from any source.
 func (a *app) workMiniCover(m *manga, w, h float32) {
 	miniCoverWith(m, w, h, func(img ui.Element) ui.Element { return a.nsfwImage(img, m, false) })
 }
@@ -316,7 +316,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 	a.wantCover(s.from)
 	a.wantCover(s.to)
 	if m != nil && s.to.sourceName == "" && m.preview.to.SourceName != "" {
-		s.to.sourceName = m.preview.to.SourceName // 从同名提示打开或恢复时目标可能缺少图源名，用预览结果补全
+		s.to.sourceName = m.preview.to.SourceName // A destination opened from the same-title prompt or restored state can lack a source name. Fill it from the preview.
 	}
 	toMeta := s.to.sourceName
 	if m != nil && m.phase == migrationLoading {
@@ -369,7 +369,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 			on    *bool
 		}
 		var items []item
-		// 服务端全带的，那几项不让选，只在下面说一句
+		// For a backend that copies everything, replace those options with an explanatory note.
 		all := a.conn.MigratesAll()
 		if n := len(p.chapters.Read); n > 0 && !all {
 			items = append(items, item{"read", msg.MigrationUiReadCount(n), &o.read})
@@ -377,7 +377,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 		if n := len(p.chapters.Bookmarked); n > 0 && !all {
 			items = append(items, item{"bookmarks", msg.MigrationUiBookmarkCount(n), &o.bookmarks})
 		}
-		// 搁置分类不展示为可选项，迁移时固定保留（同网页版）。
+		// Do not offer the shelved category as an option; migration preserves it, as in the web app.
 		if n := len(p.categories); n > 0 && !all {
 			items = append(items, item{"categories", msg.MigrationUiCategoryCount(n), &o.categories})
 		}
@@ -442,7 +442,7 @@ func (a *app) migrationPreviewView(s *migrationSheet) {
 				return len(p.downloaded) > 0 && !o.keepOld && !all
 			}), func() {
 				label := msg.MigrationUiDeleteDownloads(len(p.downloaded))
-				// 勾选框贴着分组标题的左边，悬停底往外伸
+				// Align the checkbox with the group heading; the hover background extends farther left.
 				checkRow("mig-dl", label, "",
 					live(func() bool { return o.deleteDownloads }),
 					live(func() bool { return busy }),

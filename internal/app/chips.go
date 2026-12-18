@@ -5,22 +5,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chipState 是可选胶囊的状态。
+// chipState describes a selectable chip.
 type chipState uint8
 
 const (
 	chipOff chipState = iota
 	chipOn
-	chipExcluded   // 三态筛选的「排除」：淡底、警示色字，名称前带减号
-	chipAscending  // 排序胶囊选中且升序：同选中，名称后带箭头
-	chipDescending // 排序胶囊选中且降序
+	chipExcluded   // Tri-state exclusion uses warning-colored text and a leading minus on a subdued background.
+	chipAscending  // An ascending sort chip is selected and adds a trailing arrow.
+	chipDescending // Selected descending sort.
 )
 
 func (st chipState) selected() bool {
 	return st == chipOn || st == chipAscending || st == chipDescending
 }
 
-// chipIs 给只在重建时才变的胶囊一个固定状态。
+// chipIs supplies a constant state for chips whose state changes only on rebuild.
 func chipIs(on bool) func() chipState {
 	st := chipOff
 	if on {
@@ -30,16 +30,16 @@ func chipIs(on bool) func() chipState {
 }
 
 type chipOpts struct {
-	// Count 是名称后的次级数量（小一档、弱一档）；读屏文字由 Label 给出完整说法。
+	// Count is the smaller, muted count after the name. Supply the full accessible description through Label.
 	Count string
-	// Label 是读屏文字，留空则用名称。
+	// Label is the accessible label; an empty value falls back to the name.
 	Label func() string
-	// Cell 让胶囊和同一行的其余几颗分宽度（先按文字宽，再平分剩下的）、文字居中、不带图标：排除时名称前写减号。
-	// 一行固定几项的三态（书库筛选的状态）用它，一行放得下不折行。
+	// Cell sizes chips by their text first and shares leftover width evenly. Center text without icons; exclusions get a leading minus.
+	// Use this for a fixed number of tri-state choices, such as shelf status, that fit on one line.
 	Cell bool
 }
 
-// chipFill 是未选胶囊的淡底：比 SurfaceSubtle 轻，一排胶囊铺开时不显得一片灰块。
+// chipFill uses a lighter shade than SurfaceSubtle to keep a row of unselected chips from looking like a solid gray block.
 func chipFill(dark, hover bool) style.Color {
 	switch {
 	case dark && hover:
@@ -52,9 +52,9 @@ func chipFill(dark, hover bool) style.Color {
 	return style.RGBA(0, 0, 0, 0.05)
 }
 
-// filterChip 是全应用唯一的可选胶囊（筛选、多选、能折行的单选、三态与排序）：
-// 未选淡底正文色；选中墨色实底、底色字、名称前带勾；排除淡底警示色、名称前带减号。
-// 字重不随状态变，只换颜色与图标，切换时宽度只差一枚图标。
+// filterChip is the shared selectable chip for filters, multi-select, wrapping single-select, tri-state, and sorting.
+// Unselected chips use muted fill and regular text; selected chips use solid ink, canvas-colored text, and a leading check; exclusions use warning text and a minus.
+// Keep font weight fixed. Only color and icons change, so a selection changes the width by at most one icon.
 func filterChip(label string, state func() chipState, opts chipOpts) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -64,7 +64,7 @@ func filterChip(label string, state func() chipState, opts chipOpts) ui.Element 
 	b := ui.ButtonBase().Key(label).Checked(func() bool { return state().selected() }).Style(
 		style.Height(h), style.Padding(0, 14), style.Gap(6), style.Radius(h/2),
 		style.Align(style.Center), ui.Animate(&kitColorTransition),
-		// Hover 属性只能收常量；底色随状态变，用绑定读 state 与 hov。
+		// Hover styles take constants, so bind the background to both state and hover instead.
 		style.Background(func() style.Color {
 			if state().selected() {
 				if hov.Get() {

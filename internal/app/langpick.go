@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chosen 为 false 时使用调用方默认值；chosen 为 true 且 picked 为空表示全部语言。
+// When chosen is false use caller defaults. When chosen is true and picked is empty, show all languages.
 type langFilter struct {
 	chosen     bool
 	picked     []string
@@ -20,7 +20,7 @@ type langFilter struct {
 	motion     popMotion
 }
 
-// saved 为 nil 表示没选过，空切片表示全部语言。
+// A nil saved selection means the user has not chosen; an empty slice means all languages.
 func loadLangFilter(saved *[]string) langFilter {
 	if saved == nil {
 		return langFilter{}
@@ -104,8 +104,8 @@ func langPickerLabel(m locales.Messages, cur []string) ([]string, string) {
 	return cur, text
 }
 
-// onChange 在用户改了语言选择时调用（可选），调用方负责存进配置。
-// def 与 counts 是函数：图源、扩展载入后才齐，选择器在那之前就建好，打开面板时按当下的读。def 为 nil 表示没有默认。
+// Optional onChange runs when the user changes the language selection; the caller persists it.
+// def and counts are functions because the picker can mount before lists arrive. Read current values on open; nil def means no defaults.
 func langPicker(f *langFilter, def func() []string, counts func() []langCount, onChange ...func()) (changed bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -120,7 +120,7 @@ func langPicker(f *langFilter, def func() []string, counts func() []langCount, o
 		return m.BrowseLanguageFilter(text)
 	}
 	var hovBool bool
-	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
+	// Keep just the icon on the morphing trigger because the caption has no matching element in the expanded panel. Include selected languages in the accessible label.
 	b := iconPill("", iconGlobe).Label(labelOf).Style(s.Width(ctrlH), s.Height(ctrlH), s.NoShrink(true), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent))
 	ui.Effect(func() {
 		g := liquid{interactive: true, role: glassClear}
@@ -250,7 +250,7 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 		ui.Text(m.BrowseShowLanguages()).Style(s.FontSize(fontSmall), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Opacity(0.88))
 		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-				// 只在语言或数目变了时重建，点选不会拆掉正在过渡的胶囊
+				// Rebuild when language options or counts change, not on selection, so the morphing trigger stays mounted.
 				ui.DynamicOn(live(func() string { return fmt.Sprint(counts()) }), func(string) {
 					for _, lc := range ui.Untrack(counts) {
 						lc := lc

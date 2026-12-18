@@ -88,7 +88,7 @@ func (a *app) saveLibSrcPersonal(group settingsGroup, p backend.PersonalLibraryU
 	})
 }
 
-// libSrcSection 是书库与来源设置的一组：共用组标题下说明范围，保存失败的报错放在组首。
+// libSrcSection builds a library and source settings group. Explain the scope below the heading and place save errors at the top.
 func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool, body func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -109,7 +109,7 @@ func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool,
 	})
 }
 
-// libSrcReady 在设置还没载入或载入失败时，用 title 占一组显示进度或报错，返回 false。
+// libSrcReady renders a group with title and loading or error feedback when settings are unavailable, and returns false.
 func libSrcReady(s *libSrcSettings, title string, reload func()) bool {
 	c := ui.Current()
 	if s == nil {
@@ -270,7 +270,7 @@ func (a *app) sourceServerSettings() {
 		}
 		a.libSrcSection(s, source, true, func() {
 			if g == nil {
-				return // 普通账号读不到共用设置，只留说明
+				return // Regular accounts cannot load shared settings; show the explanation without editable controls.
 			}
 			a.settingText("par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
 				strconv.Itoa(g.MaxSourcesInParallel), textOpts{number: true, off: off}, func(v string) error {

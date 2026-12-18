@@ -9,28 +9,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 操作结果的提示分两处：
-//   - 某次操作的结果（成功、被挡下、失败）用窗口底部的提示条，say / fail；
-//     后台任务晚到的结果也走这里，不挂在某一页上。
-//   - 页面自身的数据状态（载入失败、刷新失败仍显示旧数据）留在页面标题下，见 loadstate.go 的 pageProblem。
+// Operation and page feedback are shown in different places:
+// - A specific operation's success, blocked state, or failure uses a bottom notice (say or fail).
+// Late background results use the same notice instead of attaching to a page.
+// - Page data failures belong beneath the page heading, including a failed refresh that keeps old data; see pageProblem in loadstate.go.
 //
-// 失败提示留得久些，鼠标停在上面时计时暂停。窗口藏起来时到的提示留在队里，
-// 等窗口再显示才开始计时，藏在托盘时到的结果回来还看得到。
+// Failures stay up longer; hover pauses dismissal. Notices arriving while the window is hidden remain queued,
+// so their display time starts only after the window is shown again, including when returning from the tray.
 const (
 	toastError = "error"
 	failLife   = 10 * time.Second
 	undoLife   = 8 * time.Second
 )
 
-// say 提示一次操作的结果，几秒后自动收起。
+// say shows an operation result and dismisses it after a short interval.
 func (a *app) say(text string) { a.sayFor(text, 0) }
 
-// sayFor 是指定显示多久的 say，0 为默认的几秒。
+// sayFor specifies a notice duration; zero uses the default.
 func (a *app) sayFor(text string, life time.Duration) {
 	a.toast(ui.Toast{ID: text, Title: text, Timeout: life})
 }
 
-// sayAction 提示一次操作的结果并附带动作钮（如限时撤销），到时自动收起。
+// sayAction adds a button such as Undo to a notice and automatically dismisses it when its time expires.
 func (a *app) sayAction(text, action string, life time.Duration, onAction func()) {
 	if life == 0 {
 		life = undoLife
@@ -38,15 +38,15 @@ func (a *app) sayAction(text, action string, life time.Duration, onAction func()
 	a.toast(ui.Toast{Title: text, Action: action, OnAction: onAction, Timeout: life})
 }
 
-// fail 报告一次操作失败，带关闭钮。
+// fail reports an operation failure with a dismiss button.
 func (a *app) fail(text string) {
 	a.toast(ui.Toast{ID: text, Title: text, Type: toastError, Timeout: failLife})
 }
 
-// toast 先排队：后台回调没有 Context，由 toastView 交给窗口。
+// Queue toasts first. Background callbacks have no UI Context, so toastView submits them to the window.
 func (a *app) toast(t ui.Toast) {
 	if t.Title != "" {
-		// 提示条按钮由 mygo 直接回调，在这里经 act：重试这类回调只改字段、起后台任务，不包装则要等结果回来才刷新。
+		// Wrap MyGo's notice-button callbacks with act: an action like Retry may only set fields and start work, otherwise repaint waits for the result.
 		if t.OnAction != nil {
 			t.OnAction = act(t.OnAction)
 		}
@@ -55,8 +55,8 @@ func (a *app) toast(t ui.Toast) {
 	}
 }
 
-// raiseFloor 登记正在建的底部浮条（多选操作条等）离底边的高度，提示条叠在它们上面；浮条拆掉时撤销。
-// 最高处跟着浮条的挂上与拆掉变，是视图结构本身的状态，所以允许在建视图时写。
+// raiseFloor registers a bottom bar's height above the edge so notices can stack above it. Unregister on teardown.
+// The highest registered floor follows mounted view structure and can therefore be updated while building a view.
 func (a *app) raiseFloor(top float32) {
 	mark := &top
 	a.floorMarks = append(a.floorMarks, mark)
@@ -82,15 +82,15 @@ func (a *app) floorSignal() *ui.Signal[float32] {
 	return a.floorTop
 }
 
-// bottomFloor 是挂着的底部浮条里最高的离底边高度，没有时为 0。
+// bottomFloor returns the highest mounted bottom-bar floor, or zero if none is mounted.
 func (a *app) bottomFloor() float32 { return a.floorSignal().Get() }
 
-// 从中心展开，收起时反向播放。堆叠时先让旧字退开，再展开新字，避免同一条下载提示更新时叠字。
+// Expand from the center and reverse for dismissal. When replacing a notice, move old text away before opening the new text so it does not overlap.
 func animateCapsule(box ui.Element, radius float32, stacked bool) {
 	tr := &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 150 * time.Millisecond}}
 	var fromY float32
 	if stacked {
-		// 新行从下方跟着旧行上移，多行文案按自身高度让位。
+		// A new row enters from below while earlier rows move up. Multiline rows take up their actual height.
 		fromY = 100
 		tr.Animation.Delay = 64 * time.Millisecond
 		tr.ExitDelay = -1
@@ -117,7 +117,7 @@ const (
 	toastIconSize = 20
 )
 
-// 提示始终按最终内容排版。先只露出居中的图标，再让图标沿着左边缘滑开，文字和按钮跟着显现。
+// Lay out the final content throughout. Reveal the centered icon first, then slide it left as the text and buttons appear.
 func capsuleReveal(box ui.Element, height, iconLeft float32) (icon, content s.Attr) {
 	if kitPrefs().ReduceMotion {
 		return s.Of(), s.Of()
@@ -138,7 +138,7 @@ func capsuleReveal(box ui.Element, height, iconLeft float32) (icon, content s.At
 	return shift, s.Of(shift, s.Opacity(func() float32 { return clamp01((open.Get() - 0.2) / 0.7) }))
 }
 
-// playOnce 让图标跟着出现播一次：出现后的下一帧才算激活，图标从未激活变成激活时播。
+// playOnce starts the icon once, on the first active frame after it appears.
 func playOnce() func() bool {
 	on := ui.NewSignal(false)
 	ui.OnFrame(func(ui.Frame) bool {
@@ -148,7 +148,7 @@ func playOnce() func() bool {
 	return on.Get
 }
 
-// toastView 给全应用的提示条换上玻璃胶囊外观，在内容区居中。放在根视图里只建一次。
+// toastView renders app-wide notices as glass pills centered in the content area. Build it once at the root.
 func (a *app) toastView() {
 	c := ui.Current()
 	hidden := c.WindowHidden()
@@ -173,8 +173,8 @@ func (a *app) toastView() {
 	})
 
 	ui.ToastViewportBase(func(v ui.Element) {
-		// 视口固定铺满窗口，让旧行相对它平滑移位。空白处必须把输入交给下层。
-		// mygo 的提示条层永远盖在其它浮层之上：开着菜单时先让开，否则靠底的菜单项点不到
+		// Keep a fixed, window-sized viewport so old rows can move smoothly. Empty regions must pass input through.
+		// MyGo's toast layer is above other overlays. Give open menus room so lower menu items stay clickable.
 		yield := live(a.anyMenuOpen)
 		v.IgnoreInput(yield).Style(s.Opacity(func() float32 {
 			if yield() {

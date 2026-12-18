@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 追踪面板（编辑记录、Bangumi 条目）里的部件：分段、分数条、进度卡、阅读日期、只读星级、收藏分布条、标签。
+// Shared fields for track editing and Bangumi details: choices, rating scales, progress, dates, read-only stars, collection distribution, and tags.
 
-// trackField 是面板里的一节：上面一行小标题（右侧可放补充说明或小按钮），下面是控件。
-// 标题放在控件上方而不是左侧，英文标签和长分段不会挤成两行。
+// trackField puts a small heading above its controls, with optional notes or actions on the right.
+// Keeping labels above controls prevents long English labels or segments from squeezing the row.
 func trackField(label string, trailing func(), body func()) ui.Element {
 	tk := kitTokens()
 	return ui.Column().Style(style.Gap(space2), style.Padding(0, rowPadX)).Children(func() {
@@ -29,7 +29,7 @@ func trackField(label string, trailing func(), body func()) ui.Element {
 	})
 }
 
-// textLink 是行内的小文字按钮（如「不评分」）。
+// textLink is a small inline text button, for example Clear rating.
 func textLink(key, label string, do func()) ui.Element {
 	tk := kitTokens()
 	hov := ui.NewSignal(false)
@@ -50,8 +50,8 @@ func textLink(key, label string, do func()) ui.Element {
 	return b
 }
 
-// choiceTabs 选一项：放得下时用紧凑胶囊分段（32 高，与 choiceChips 等高），放不下时换成能折行的胶囊组，避免分段撑出面板。
-// 宽度按排版量到的容器宽度判断（随宽度变化换样式），量到之前当作放得下。改选通过 *selected + touch；调用方用 Watch 接副作用。
+// choiceTabs uses compact segments 32 units high (like choiceChips) when they fit, or a wrapping group when there is not enough room.
+// Choose from the measured container width and assume it fits before layout. Selection updates *selected and calls touch; the caller watches for side effects.
 func choiceTabs(key string, selected *int, labels ...string) {
 	box := ui.Column().Key(key+"-box").Style(style.Width(style.Fill), style.Align(style.Start))
 	need := capsuleTabsWidth(sizeSM, labels)
@@ -70,7 +70,7 @@ func choiceTabs(key string, selected *int, labels ...string) {
 	})
 }
 
-// choiceChips 是能折行的单选胶囊组。
+// choiceChips draws a wrapping group of mutually exclusive chips.
 func choiceChips(key string, selected *int, labels ...string) {
 	ui.Row().Key(key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, lbl := range labels {
@@ -85,8 +85,8 @@ func choiceChips(key string, selected *int, labels ...string) {
 	})
 }
 
-// trackScoreSteps：网站的分档正好是 0…n（n ≤ 10）的整数时返回每一档对应的写法（下标即分数），
-// 能画成 n 格分数条；百分制、小数、表情等其他分制返回 nil，照旧用下拉菜单。
+// trackScoreSteps returns labels indexed by score for trackers with integer steps 0 through n, with n at most 10.
+// These fit an n-cell scale. Percentage, decimal, or emoji scales use the dropdown instead.
 func trackScoreSteps(scores []string) []string {
 	n := len(scores) - 1
 	if n < 2 || n > 10 {
@@ -103,8 +103,8 @@ func trackScoreSteps(scores []string) []string {
 	return steps
 }
 
-// scoreScale 是可点的分数条：n 格从 1 到 n，选中的分和它前面的格子都涂上强调色，
-// 悬停时淡淡预览会打到几分；点当前分不做事（清除另有按钮，免得误点清掉）。
+// scoreScale draws interactive score cells 1 through n with accent fill through the selected score.
+// Hover previews a score lightly. Clicking the current score does nothing; clearing has its own action to avoid accidental resets.
 func scoreScale(key string, n, value int, accent, onAccent style.Color, label func(int) string, pick func(int)) ui.Element {
 	c := ui.Current()
 	tk := kitTokens()
@@ -175,8 +175,8 @@ func scoreScale(key string, n, value int, accent, onAccent style.Color, label fu
 	return row
 }
 
-// trackProgressCard 把「读到第几话」做成面板的主角：大号话数、总话数、读了多少、进度条，右侧是加减。
-// total ≤ 0（追踪网站未提供总话数）时不画进度条、不按本地章节数推断完读；limit ≤ 0 表示「+」不设上限。
+// trackProgressCard emphasizes the chapter number, with total, label, and progress bar alongside increment and decrement controls.
+// With total <= 0, the tracker gave no total: omit the bar and do not infer completion from the app's chapters. limit <= 0 leaves increment uncapped.
 func trackProgressCard(key string, read float64, total, limit int, accent style.Color, step func(delta float64)) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
@@ -237,13 +237,13 @@ func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element
 	return b
 }
 
-// trackMeter 是细进度条，填色随作品封面，长度以弹簧过渡。
+// trackMeter is a narrow progress bar tinted by the cover and animated with a spring.
 func trackMeter(value float32, accent style.Color) ui.Element {
 	tk := kitTokens()
 	bar := ui.Box().Style(style.Height(6), style.Radius(3)).AccessHidden(true)
 	target := min(max(value, 0), 1)
 	goal := ui.NewSignal(target)
-	// 从 0 弹到目标：初值 0，Watch.apply 里 Set，不在视图体写信号。
+	// Start at zero and set the target from Watch.apply rather than mutating the signal during view construction.
 	cur := ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
 	ui.Watch(goal.Get, func(v, _ float32) { cur.Set(v) })
 	ui.Effect(func() { cur.Get(); bar.Repaint() })
@@ -260,7 +260,7 @@ func trackMeter(value float32, accent style.Color) ui.Element {
 	return bar
 }
 
-// trackDateSpan 是阅读起止日期：开始、读完两格，两头都有时中间写读了多少天。日期只能看，改要去网站。
+// trackDateSpan shows start and finish dates. If both exist, put the elapsed days between them. Edit dates on the tracker site.
 func trackDateSpan(start, finish string) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
@@ -298,7 +298,7 @@ func trackDateSpan(start, finish string) ui.Element {
 	})
 }
 
-// readingDays 是从开始到读完一共几天（同一天读完算 1 天）；缺一头或读完早于开始时不写。
+// readingDays counts calendar days inclusively; same-day reading is one day. Omit duration if either date is missing or the finish predates the start.
 func readingDays(start, finish string) (int, bool) {
 	s, err1 := time.Parse(time.DateOnly, start)
 	f, err2 := time.Parse(time.DateOnly, finish)
@@ -308,7 +308,7 @@ func readingDays(start, finish string) (int, bool) {
 	return int(f.Sub(s).Hours()/24) + 1, true
 }
 
-// starMeter 是只读的五星（十分制折半），按小数精确裁出最后一颗。
+// starMeter shows a read-only five-star rating for a ten-point score, clipping the last star to the exact fractional fill.
 func starMeter(score10 float64, size float32, color style.Color, label string) ui.Element {
 	return ui.Row().Style(style.Gap(size / 10)).Label(label).Children(func() {
 		for i := range 5 {
@@ -340,7 +340,7 @@ type shareSeg struct {
 	tint style.Color
 }
 
-// shareBar 是一条按人数分段的横条，下面一排图例写各段人数；各段之间留 2 DIP 缝，两端圆头。
+// shareBar divides a horizontal bar by user count, with 2 DIP gaps and rounded outer ends. The legend shows the count per segment.
 func shareBar(segs []shareSeg, aria func(shareSeg) string) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())
@@ -404,7 +404,7 @@ func shareBar(segs []shareSeg, aria func(shareSeg) string) ui.Element {
 	})
 }
 
-// collectionSegs 把 Bangumi 收藏人数排成五段：颜色从作品强调色按投入程度递减，搁置、抛弃用中性灰。
+// collectionSegs builds five Bangumi collection segments. Tint more active states with stronger accents; use neutral gray for On Hold and Dropped.
 func collectionSegs(m locales.Messages, col bangumi.Collection, accent style.Color, dark bool) []shareSeg {
 	gray := style.RGBA(128, 128, 128, 1)
 	return []shareSeg{
@@ -416,7 +416,7 @@ func collectionSegs(m locales.Messages, col bangumi.Collection, accent style.Col
 	}
 }
 
-// tagChips 列标签和标注人数，标得最多的几枚底色更实，一眼看出这部作品主要被当成什么。
+// tagChips shows tags with their counts, emphasizing the most frequent ones with a stronger fill.
 func tagChips(tags []bangumi.Tag, limit int) ui.Element {
 	tk := kitTokens()
 	m := locales.In(ui.Current().Locale())

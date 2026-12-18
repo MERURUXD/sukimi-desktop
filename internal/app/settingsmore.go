@@ -10,18 +10,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 异步提交后暂存已发内容，待服务端确认写回后再清空输入，失败时保留草稿。
+// Retain the submitted value while a write is pending; clear the input only on confirmed save and keep the draft after failure.
 type settingsDrafts struct {
 	newCat, newCatSent string
-	newCatBefore       int // 提交前同名分类有几个，服务端可能允许重名
-	renameID           int // 0 表示没在改名；默认分类的 id 也是 0，但它不能改
+	newCatBefore       int // Count same-name categories before submission; the server may allow duplicates.
+	renameID           int // Zero means no rename. The default category also has ID zero but cannot be renamed.
 	rename             string
 	renameSent         bool
 	repo, repoSent     string
-	repoKey            string // 仓库公钥，仅 Shiki
+	repoKey            string // Repository public key, Shiki only.
 }
 
-// categoryTabShown 时分类的结果在分栏里原地说，不在页顶再说一遍。
+// When categoryTabShown, report category results in that tab without also posting them at the top of Settings.
 func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library"
 }
@@ -241,7 +241,7 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 				case k.isDefault:
 					name = msgs.SettingsDefault()
 				case pos < 0:
-					// 网页版用来存书架的分类，在这里改了网页版会乱
+					// The web app uses this category for its shelf. Editing it here would disrupt the web app.
 					meta += msgs.SettingsWebShelfSuffix()
 				case !inc:
 					meta += msgs.SettingsNoUpdateSuffix()
@@ -363,8 +363,8 @@ func (a *app) extensionSettings() {
 	})
 }
 
-// storeForm 是加仓库的一行。Shiki 只装用仓库公钥签过名的插件：服务端能自己取公钥时默认只填地址，
-// 手动填公钥收在一个按钮后面（核对过来源、或仓库没公布公钥时用）；旧服务端两项都要填。
+// storeForm adds a repository. Shiki installs extensions signed by the repository key; ask only for the address by default when the server can obtain the key.
+// Keep explicit key entry behind a button for independently checked keys or repositories that do not publish one. Older servers require both fields.
 func (a *app) storeForm(e *extensionStores) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -426,7 +426,7 @@ func (a *app) storeForm(e *extensionStores) {
 						}
 						settingHint(note).Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 						softButton(toggleLabel).Style(style.NoShrink(true)).OnClick(act(func() {
-							// 收起后不再随请求发出，草稿一并清掉
+							// Collapsing manual key entry clears its draft and omits it from later requests.
 							e.showKey, d.repoKey = !e.showKey, ""
 						}))
 					})

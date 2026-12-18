@@ -26,7 +26,7 @@ func storageError(m locales.Messages, err error) string {
 	return m.SettingsStorageFailed()
 }
 
-// 在主窗口、托盘、深链和 Dialer 接管配置之前，只有这个任务能改动数据目录。
+// Before the main window, tray, deep links, and Dialer can use configuration, only this startup task may change the data directory.
 func prepareStorage(cfg *config, dir string, launch func()) {
 	p := cfg.StoragePlan
 	if p == nil {

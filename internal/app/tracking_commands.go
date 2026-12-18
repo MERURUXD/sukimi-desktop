@@ -36,7 +36,7 @@ type trackCommandResult struct {
 	trackers []backend.Tracker
 	loaded   bool
 	changed  int
-	// saved 是拉取时标成已读的章节，unread 是写后的未读数
+	// saved lists chapters marked read during pull; unread is the resulting count.
 	saved  []int
 	unread []backend.Unread
 	err    error
@@ -113,7 +113,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return out
 	}
-	// 一律重读：界面上的记录可能是按作品载入的投影（ID 是别的成员的），归属变了以后不能拿来写。
+	// Always reread. The displayed track can be a work projection with another member's ID, which is unsafe to write after membership changes.
 	fresh, err := trackRecords(ctx, s, sc, mangaID)
 	if err != nil {
 		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)

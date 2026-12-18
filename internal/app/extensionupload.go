@@ -11,10 +11,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// maxExtensionFile 与 Shiki 收上传插件的上限一致，大过它的文件不读进内存。
+// maxExtensionFile matches Shiki's upload limit. Do not read larger files into memory.
 const maxExtensionFile = 64 << 20
 
-// admin：当前账号能管扩展与仓库、改图源设置、删下载。不分角色的服务端都能。
+// admin is whether this account may manage extensions and repositories, edit source settings, and delete downloads. Servers without roles permit these operations.
 func (a *app) admin() bool {
 	r, ok := a.conn.(backend.Roles)
 	return !ok || r.Admin()
@@ -25,7 +25,7 @@ func (a *app) canUploadExtension() bool {
 	return ok
 }
 
-// pickExtensionFile 选一个本地的插件文件装上；选文件期间扩展的按钮都锁着。
+// pickExtensionFile opens a local plugin file picker for installation and locks extension controls while it is open.
 func (a *app) pickExtensionFile() {
 	b, s := a.browse, a.conn
 	up, ok := s.(backend.ExtensionUploads)

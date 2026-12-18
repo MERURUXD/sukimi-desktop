@@ -18,23 +18,23 @@ type shell struct {
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
-	reloadWidget     func(kind string) // 请系统重取某种桌面小组件的时间线；可在后台调用
-	// 菜单栏图标（仅 macOS）：显示与否、是否画下载中的点
+	reloadWidget     func(kind string) // Request a timeline reload for one desktop widget kind; safe to call in the background.
+	// macOS menu-bar icon visibility and download-indicator dot.
 	showMenuBar, menuBarBusy func(bool)
-	setShortcuts             func([]shortcut) // Dock 与菜单栏右键菜单的入口（仅 macOS）
+	setShortcuts             func([]shortcut) // Entry points for macOS Dock and menu-bar context menus.
 	openPath                 func(string) error
-	checkUpdate              func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
-	saveCover                func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save
+	checkUpdate              func(context.Context) (clientUpdate, error)  // Default to checkClientUpdate when nil.
+	saveCover                func(mygo.SaveDialogOptions) (string, error) // Default to mygo.Dialog.Save when nil.
 	openFile                 func(mygo.OpenDialogOptions) ([]string, error)
-	notify                   func(id, title, body string, image []byte) // image 为编码好的 PNG / JPEG，可为空
-	// close 走窗口关闭流程，会触发 OnClose
+	notify                   func(id, title, body string, image []byte) // image contains encoded PNG or JPEG data and may be empty.
+	// close uses the window-close path and triggers OnClose.
 	minimize, toggleMaximize, close func()
 	maximized                       func() bool
-	// 阅读时屏幕常亮，返回解除函数；nil 时不做
+	// Keep the screen awake while reading and return a release callback; nil disables the integration.
 	keepAwake     func() (release func())
 	setFullScreen func(bool)
 	fullScreen    func() bool
-	touchBar      touchBarHost // 没有 Touch Bar 时为 nil
+	touchBar      touchBarHost // Nil when no Touch Bar is available.
 }
 
 func run(fn func()) {
@@ -43,7 +43,7 @@ func run(fn func()) {
 	}
 }
 
-// 退出状态机：等待迁移与后台写入（最多等 quitWait）。
+// Quit state machine: wait for migrations and background writes, with quitWait bounding the ordinary write wait.
 type quitState int
 
 const (
@@ -52,7 +52,7 @@ const (
 	quitDone
 )
 
-// 退出前等待待写操作的最大时长。
+// Maximum pre-quit wait for ordinary pending writes.
 var quitWait = 2 * time.Second
 
 func (a *app) readyToQuit() bool {
@@ -79,9 +79,9 @@ func (a *app) readyToQuit() bool {
 	}
 	a.quitting = quitFlushing
 	a.stopBatchForQuit()
-	// 窗口先藏起来，看着就像已经退了
+	// Hide the window immediately, before background shutdown completes.
 	run(a.shell.hide)
-	// 迁移（含离线目录迁移）不设时限：半途退出比多等一会儿代价大，结束时自己收尾
+	// Do not time out an active migration, including offline folder moves. Interrupting it costs more than waiting, and completion resumes shutdown.
 	if !a.migrationActive() && !a.offlineMoving {
 		a.scheduleQuitDeadline()
 	}
@@ -104,7 +104,7 @@ func (a *app) finishMigrationQuit() {
 }
 
 func (a *app) finishQuit() {
-	// 缓存删除和迁移一样不设时限：做完时 cacheJob 的收尾会再来
+	// Cache removal also has no timeout; cacheJob resumes shutdown on completion.
 	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.cacheJobsActive() {
 		return
 	}
@@ -123,7 +123,7 @@ func (a *app) allowClose() bool {
 		return a.quitting == quitDone
 	}
 	if a.cfg.OnClose == "" {
-		// 问着的时候再要关（Windows 会反复发 WM_CLOSE）沿用这一个，不换掉用户已经点了的选项
+		// Repeated window-close requests (such as Windows WM_CLOSE) reuse the prompt, preserving the user's selected options.
 		if a.closeAsk == nil {
 			a.closeAsk = &closeAsk{pick: "tray", open: true}
 			touch()

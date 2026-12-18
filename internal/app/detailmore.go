@@ -15,7 +15,7 @@ const (
 	coverZoomCopy
 )
 
-// 封面放大与简介面板为 DialogBase 对话框，自行拦截 Esc，不经此处处理。
+// The enlarged cover and synopsis use their own DialogBase Escape handling.
 func (a *app) detailEscape() {
 	switch d := a.detail; {
 	case d == nil:
@@ -128,12 +128,12 @@ func (a *app) heroActions(d *detail) {
 	})
 }
 
-// heroOnTint 是详情页头部按钮的选中色：封面取色可能接近普通选中灰（glassOnTint），改用随主题反转的中性色。
+// heroOnTint uses a theme-relative neutral because the cover accent can be too close to the usual selected glass tint.
 func heroOnTint(t *ui.Theme) style.Color {
 	return t.Text.Alpha(pickAlpha(t.Dark, 0.23, 0.19))
 }
 
-// 迁移必须从书库内的作品发起，非书库作品不显示。
+// Hide migration for entries outside the library; only a collected entry can be the origin.
 func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Messages) []menuItem {
 	items := a.laterMenuItem(d.m.id)
 	if d.work != nil && d.work.supported {
@@ -207,8 +207,8 @@ func (a *app) heroCover(d *detail) ui.Element {
 	return cover
 }
 
-// 内存里留的是缩略图，放大时另取原图以避免模糊；书库作品的原图在本机缓存里。
-// 原图整张解码，和页图一样先按像素上限拒掉异常大的图。
+// Memory holds thumbnails. Fetch the original for an enlarged view; collected entries can use the disk cache.
+// Reject an oversized original by pixel count before full decode, as with page images.
 func (a *app) loadFullCover(d *detail) {
 	s, ctx, disk, src := a.conn, a.sessionCtx, a.coverCache(), d.m.coverSrc()
 	a.later(func() func() {

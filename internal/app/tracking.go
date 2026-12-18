@@ -15,7 +15,7 @@ type trackingLoad struct {
 	version         uint64
 }
 
-// 结果会留在作品状态中；重新打开侧栏或搜索弹层时仍需按当前语言展示。
+// Store results in the title's state, but present them in the current language when reopening the panel or search popup.
 func trackingProblem(err error, wrap func(locales.Messages, string) string) actionMessage {
 	return func(m locales.Messages) string {
 		detail := errorDetail(m, err)
@@ -52,7 +52,7 @@ type trackingState struct {
 	version         uint64
 	problem         error
 	discovering     int
-	loggingOut      int // 正在退出登录的网站
+	loggingOut      int // Tracker currently signing out.
 	trackers        []backend.Tracker
 	mangas          map[int]*mangaTracking
 }
@@ -72,7 +72,7 @@ func (a *app) mangaTracking(id int) *mangaTracking {
 	return t.mangas[id]
 }
 
-// trackerNotice 说这个网站还不能用、到哪登录：能在这台登录的（backend.TrackerLogins）指到设置，否则到网页版。
+// trackerNotice explains why a tracker is unavailable and where to sign in: Settings with backend.TrackerLogins, otherwise the web app.
 func trackerNotice(s backend.Conn, t backend.Tracker) error {
 	_, here := s.(backend.TrackerLogins)
 	switch {
@@ -100,7 +100,7 @@ func usableTracker(s backend.Conn, trackers []backend.Tracker, id int) (backend.
 	return backend.Tracker{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
 }
 
-// incomplete 把服务端没确认的结果换成这一步的说法。
+// incomplete maps an unconfirmed server result to the message specific to this step.
 func incomplete(err error, msg catalogError) error {
 	if errors.Is(err, backend.ErrIncomplete) {
 		return msg

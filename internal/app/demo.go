@@ -12,10 +12,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 素材不打进二进制以免增大正式版体积，默认相对项目根目录读取（可用 SUKIMI_DEMO_DATA 覆盖）。
+// Keep the assets outside the binary to avoid enlarging releases. Read them relative to the project root unless SUKIMI_DEMO_DATA overrides it.
 const demoDataDir = "demo-data"
 
-// SUKIMI_DEMO=1 启动本地虚构服务端演示，不连真服务端也不读写真实配置/令牌。
+// SUKIMI_DEMO=1 starts a local synthetic server without connecting to a real server or reading or writing real configuration or credentials.
 func startDemo() (string, error) {
 	fake := apitest.New("NONE")
 	fake.Mangas, fake.Chapters, fake.Pages = 12, 8, 24
@@ -23,7 +23,7 @@ func startDemo() (string, error) {
 	fake.CoverWidth, fake.CoverHeight = 300, 400
 	fake.PageWidth, fake.PageHeight = 1600, 2400
 	fake.Delay = 150 * time.Millisecond
-	fake.BadPages = map[int]bool{6: true} // 故意损坏第 7 页以演示加载失败提示
+	fake.BadPages = map[int]bool{6: true} // Deliberately corrupt page 7 to demonstrate the loading error.
 	dir := os.Getenv("SUKIMI_DEMO_DATA")
 	if dir == "" {
 		dir = demoDataDir
@@ -39,7 +39,7 @@ func startDemo() (string, error) {
 	return "http://" + ln.Addr().String(), nil
 }
 
-// 在库作品进书库，图源从全部 demoWorks 轮取以展示未入库作品。
+// Only in-library titles enter the shelf. Sources rotate through all demoWorks to show entries outside the library as well.
 func useDemoData(fake *apitest.Server, dir string) error {
 	covers := map[int][]byte{}
 	for _, w := range demoWorks {
@@ -72,7 +72,7 @@ func useDemoData(fake *apitest.Server, dir string) error {
 	for i, w := range lib {
 		byID[i+1] = w
 	}
-	// 图源作品 id 是 500 + 图源×100 + 序号（见 apitest.sourceManga），每个图源错开起点
+	// ID = 500 + source*100 + index, as in apitest.sourceManga. Offset the rotation for each source.
 	for src := range len(apitest.FakeSources) {
 		for k := 1; k <= apitest.SourcePages*apitest.SourcePageSize; k++ {
 			byID[500+src*100+k] = demoWorks[(src*11+k-1)%len(demoWorks)]
@@ -86,7 +86,7 @@ func useDemoData(fake *apitest.Server, dir string) error {
 	}
 	fake.Mangas = len(lib)
 	fake.CoverImage = func(id int) []byte { return covers[byID[id].no] }
-	// 内页只有几张，按话错开起点，相邻两话翻开不是同一张
+	// Reuse the small image pool with a chapter-specific starting offset so neighboring chapters open with different images.
 	fake.PageImage = func(chapter, page int) []byte { return pages[(chapter%1000+page)%len(pages)] }
 	return nil
 }

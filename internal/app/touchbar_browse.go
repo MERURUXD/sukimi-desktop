@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 每次从当前页面重建可见动作。只将控件值交给原生层，闭包留在界面线程。
+// Rebuild available actions from the current view. Pass only control values to native code; keep closures on the UI thread.
 type browseBar struct {
 	controls  []touchbar.Control
 	actions   []func(int)
@@ -188,7 +188,7 @@ func (a *app) browseIntent(l *touchBarLink, in touchbar.Intent) {
 	if a.screen != screenMain || a.cfg.BrowseTouchBar == "off" || l.browse == nil || in.Text != l.last.BrowseID || l.last.Suspended {
 		return
 	}
-	// 原生事件经 Window.Update 排队，页面可能已变而下一帧尚未推送。
+	// Native events queue via Window.Update. The view can already have changed before the next state push.
 	if in.Kind != touchbar.BrowsePreview {
 		a.pushBrowseBar(l)
 	}
@@ -236,7 +236,7 @@ func (a *app) browseIntent(l *touchBarLink, in touchbar.Intent) {
 	b.actions[i](in.Position)
 }
 
-// 输入框焦点和对话框开合都可能不改变应用字段。只在有控制台的主窗口订阅。
+// Text focus and dialog visibility can change without app field changes. Subscribe only in the main window that owns the console.
 var barBlockers = map[*ui.Context]*ui.Signal[int]{}
 
 func blockBrowseBar(when func() bool) {
@@ -270,7 +270,7 @@ func (a *app) prepareBrowseBar() func() {
 	count := ui.NewSignal(0)
 	barBlockers[c] = count
 	ui.OnCleanup(func() { delete(barBlockers, c); a.barBlocked = false })
-	// 先注册输入框和对话框，再读列表已经排出的行。
+	// Register inputs and dialogs before reading rows that the list has laid out.
 	return func() {
 		type snapshot struct{ version, blocked, first int }
 		ui.Watch(func() snapshot {

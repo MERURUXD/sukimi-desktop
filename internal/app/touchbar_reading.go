@@ -159,7 +159,7 @@ func (a *app) chapterTouchTrack(b *browseBar, d *detail, v *chapterView, lines [
 		target := lines[i].key
 		if row, ok := a.chapterView(d).index[target]; ok {
 			a.barChapterID = target.id
-			// 大图和章节标题在 v.lines 之前，说明行和版本行已包含在 index 中。
+			// The cover and section heading precede v.lines. index already accounts for note and version rows.
 			d.list.ScrollTo(row+2, style.Center)
 		}
 	})

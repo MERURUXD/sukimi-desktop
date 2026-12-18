@@ -8,18 +8,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 参数对齐网页版 WeekSection（design/motion.ts）。浮层压在卡片上不占位，收起时靠 Exit 保留的拷贝淡出。
+// Match the web WeekSection parameters in design/motion.ts. The overlay floats above the card without taking layout space; Exit retains a copy for the fade-out.
 //
-// 封面飞不用 mygo 的 Match + Fly：那是按窗口坐标追目标，飞的途中一滚动，目标跟着走、弹簧在后面追，封面上下晃。
-// 改成 FLIP：记下两头上一帧排在哪，新出现的那张先用姿势摆回旧位置，再弹回原位；姿势相对它自己，跟着内容一起滚。
+// Avoid MyGo Match + Fly for covers. Its window-space target moves with scrolling, and the spring chase makes the cover bob.
+// Use FLIP: record the previous layout, pose the new cover at the old location, then spring to its normal bounds. Its local pose scrolls with content.
 var (
 	weekFlySpring  = webSpring(500*time.Millisecond, 0.18)
 	weekPushSpring = webSpring(350*time.Millisecond, 0.12)
 	weekFade       = ui.Animation{Duration: 200 * time.Millisecond, Ease: flightEase}
 )
 
-// Motion 的时长为收敛至 0.1% 的耗时，mygo（同 SwiftUI）为无阻尼固有周期，直接沿用会慢约三成；
-// 按阻尼比 1 - bounce 从 Motion 算法反推角频率后换算为周期。
+// Motion's duration is time to settle within 0.1%; MyGo and SwiftUI use the undamped natural period, so copying the value runs about 30% slower.
+// Use damping ratio 1 - bounce to derive angular frequency with the Motion formula, then convert it to a period.
 func webSpring(d time.Duration, bounce float64) ui.Animation {
 	z, s := 1-bounce, d.Seconds()
 	w := math.Log(z*s/math.Sqrt(1-z*z)/0.001) / (z * s)
@@ -29,12 +29,12 @@ func webSpring(d time.Duration, bounce float64) ui.Animation {
 const (
 	weekTileFrom   = 0.92
 	weekTileStep   = 25 * time.Millisecond
-	weekTileSteps  = 12 // 超过该数量不再累加延迟
+	weekTileSteps  = 12 // Cap the number of stagger increments at this count.
 	weekHeadDelay  = 100 * time.Millisecond
 	weekTextDelay  = 150 * time.Millisecond
 	weekTrayExit   = 200 * time.Millisecond
-	weekEnterSince = 150 * time.Millisecond // 仅此窗口内新出现的元素播进场动画，避免从详情返回或滚动重现时重播
-	weekMoveSince  = time.Second            // 动效截止窗口，超时后恢复常规排版
+	weekEnterSince = 150 * time.Millisecond // Only animate items first appearing inside the entry window, not those revisited by scrolling or returning from details.
+	weekMoveSince  = time.Second            // Animation cutoff; resume normal layout afterward.
 )
 
 type weekCoverMatch struct {
@@ -43,12 +43,12 @@ type weekCoverMatch struct {
 	manga int
 }
 
-// fresh 仅在刚切换后的短暂窗口为真，用于区分新进场元素与滚动/返回重现的元素。
+// fresh identifies the brief window after a transition, distinguishing new items from scrolled or restored ones.
 type weekMotion struct{ fresh, moving bool }
 
 func (w *homeWeek) motion() weekMotion { return w.motionAt(ui.Current()) }
 
-// motionAt 给样式绑定用：绑定可能在窗口之外跑，拿不到当前上下文。
+// motionAt serves style bindings, which can run without a current window context.
 func (w *homeWeek) motionAt(c *ui.Context) weekMotion {
 	if ui.Untrack(c.Preferences).ReduceMotion {
 		return weekMotion{}
@@ -74,7 +74,7 @@ func (w *homeWeek) railMotion() weekMotion {
 	return weekMotion{fresh: d < weekEnterSince, moving: d < weekMoveSince}
 }
 
-// 借助 Style Enter 动画做纯绘制级回摆进场。
+// Use Style Enter for a paint-only transition into layout bounds.
 func enterPose(e ui.Element, m weekMotion, from style.Transform, an ui.Animation) {
 	if !m.moving || !m.fresh {
 		return
@@ -87,7 +87,7 @@ func enterPose(e ui.Element, m weekMotion, from style.Transform, an ui.Animation
 
 var weekTextFade = func() ui.Animation { a := weekFade; a.Delay = weekTextDelay; return a }()
 
-// 需配合中心 Origin，利用叠放与托盘封面均为 3:4 比例做等比缩放。
+// Use a centered origin and the shared 3:4 aspect ratio of stacked and tray covers for uniform scaling.
 func flipPose(from, to ui.Rect, deg float32) style.Transform {
 	return style.Transform{X: from.X + from.W/2 - to.X - to.W/2, Y: from.Y + from.H/2 - to.Y - to.H/2, Scale: from.W / to.W, Rotate: deg}
 }
@@ -120,7 +120,7 @@ func weekTileCover(cover ui.Element, x homeTile) {
 }
 
 type stackFrom struct {
-	r   ui.Rect // 旋转前的布局框
+	r   ui.Rect // Layout bounds before rotation.
 	deg float32
 }
 

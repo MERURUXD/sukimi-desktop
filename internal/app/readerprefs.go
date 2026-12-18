@@ -17,10 +17,10 @@ const (
 	upscaleCacheLimitDefaultMB = 1024
 )
 
-// 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
+// Reader preference values use the web app's features/reader/settings.ts conventions; the first option is the default.
 var (
 	readerFits = []option{{value: "screen"}, {value: "width"}, {value: "height"}, {value: "original"}}
-	// 网页版没有「跟随外观」，桌面端保留原来随深浅色的底色作默认
+	// The web app lacks Follow Appearance. Desktop keeps its theme-dependent background as the default.
 	readerBgs      = []option{{value: "auto"}, {value: "black"}, {value: "gray"}, {value: "white"}}
 	readerTaps     = []option{{value: "auto"}, {value: "lr"}, {value: "tb"}, {value: "off"}}
 	readerEnhances = []option{
@@ -90,8 +90,8 @@ func readerEnhanceOptions(m locales.Messages) []option {
 	return opts
 }
 
-// readerEnhanceOptionsFor 根据已安装插件情况返回可选画面增强模式；
-// 未安装基础超分引擎时隐藏 AI 增强项，但若当前已选中仍保留该项以便切换。
+// readerEnhanceOptionsFor chooses enhancement options based on installed plugins.
+// Hide AI enhancements when the base engine is absent, except for an active option so it can still be changed.
 func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]bool, current string) []option {
 	opts := []option{
 		readerEnhanceOption(m, enhanceOff),
@@ -167,8 +167,8 @@ func (c *config) bright() int {
 	return min(100, max(30, c.ReaderBright))
 }
 
-// 长条无缝时不裁边，免得条漫接缝错开（同网页版 Webtoon 模式）
-// look 是页面处理设置；seamless 为无缝长条，不裁边
+// Do not crop seamless strips: cropped edges can misalign Webtoon panel joins.
+// look supplies page processing settings; seamless disables edge cropping for seamless strip mode.
 func (c *config) look(seamless bool) pageLook {
 	return pageLook{
 		crop:   c.ReaderCrop && !seamless,
@@ -183,7 +183,7 @@ func (c *config) setAutoNext(v bool)  { c.ReaderAutoNext = onOff(v) }
 func (c *config) setKeepAwake(v bool) { c.ReaderAwake = onOff(v) }
 func (c *config) swipeVertical() bool { return c.ReaderSwipeY }
 
-// 点击分区：自动时分页左右分、长条上下分。
+// Automatic tap zones split paged screens left/right and strip screens top/bottom.
 func (c *config) tapZones(strip bool) string {
 	switch z := c.readerTap(); {
 	case z != "auto":
@@ -206,7 +206,7 @@ func cycleOption(opts []option, cur string) string {
 	return opts[(pick(opts, cur)+1)%len(opts)].value
 }
 
-// 背景上的文字色：选了黑、深灰时浅色外观下也用浅字，白底时用深字。
+// Derive text contrast from the reading background. Black or dark gray uses light text even in light appearance; white uses dark text.
 func readerInk(t *ui.Theme, bg string) (ink, muted s.Color) {
 	if readerDark(t, bg) {
 		return s.RGBA(255, 255, 255, 0.92), s.RGBA(255, 255, 255, 0.6)
@@ -214,7 +214,7 @@ func readerInk(t *ui.Theme, bg string) (ink, muted s.Color) {
 	return s.RGBA(0, 0, 0, 0.88), s.RGBA(0, 0, 0, 0.55)
 }
 
-// readerDark 说阅读背景是深色：选了黑、灰就是，选了白就不是，否则跟主题。
+// readerDark is true for black or gray, false for white, and otherwise follows the theme.
 func readerDark(t *ui.Theme, bg string) bool {
 	switch bg {
 	case "black", "gray":

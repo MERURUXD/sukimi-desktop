@@ -21,7 +21,7 @@ const (
 	changeAI     storageAction = "upscale"
 )
 
-// 一次只安排一项。记录原路径，避免重启后环境变量改变时迁错库。
+// Schedule only one operation at a time. Record the source path so changed environment variables after restart do not select a different library to migrate.
 type storagePlan struct {
 	Action storageAction `json:"action"`
 	From   string        `json:"from"`
@@ -133,7 +133,7 @@ func (c *config) applyStorage(ctx context.Context, dir string) error {
 		} else {
 			next.UpscaleDir = p.To
 		}
-		// 可重建缓存只在新建的专用目录里写，不接管用户已有的同名文件夹。
+		// Write the rebuildable cache only in a freshly created dedicated directory. Do not adopt an existing user folder with the same name.
 		if err := os.Mkdir(p.To, 0700); err != nil {
 			return err
 		}

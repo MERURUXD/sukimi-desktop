@@ -5,9 +5,9 @@ package app
 import (
 	"log"
 
-	// 只在带 e2e 标签的构建里接上自动化插件，量真窗口的帧耗时用；正式构建不带。
+	// Include automation only in e2e builds to measure frame times in a real window; omit it from release builds.
 	_ "github.com/egoist/mygo/plugins/automation"
 )
 
-// 帧日志按微秒记，才能和操作脚本的时间段对上
+// Log frame timings to microsecond precision so they can be aligned with action-script intervals.
 func init() { log.SetFlags(log.LstdFlags | log.Lmicroseconds) }

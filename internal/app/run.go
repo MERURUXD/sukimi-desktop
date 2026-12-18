@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Run 启动应用，直到退出才返回。
+// Run starts the app and returns when it exits.
 func Run() {
 	if upscale.IsWorkerArgs(os.Args[1:]) {
 		os.Exit(upscale.RunWorker(os.Args[1:]))
@@ -36,7 +36,7 @@ func Run() {
 		return
 	}
 	var dial *connect.Dialer
-	// 小组件点按经系统转来的链接：冷启动时可能先于窗口到，先排着，窗口建好后交给界面线程
+	// A system widget URL can arrive before the window on cold start. Queue it and deliver it on the UI thread after window creation.
 	links := make(chan string, 8)
 	mygo.App.OnOpenURL(func(u string) {
 		select {
@@ -60,13 +60,13 @@ func Run() {
 		dial = a.dial
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
-		// 窗口出来前先套用外观，避免闪一下系统默认颜色
+		// Apply appearance before showing the window to avoid a flash of the system default.
 		a.applyAppearance()
 		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{
 			Title:     windowTitle(locales.In(mygo.App.Locale()), demo),
 			Width:     1100,
 			Height:    720,
-			MinWidth:  860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
+			MinWidth:  860, // The floating sidebar needs 240 units on the left. Narrower windows would crowd the library controls.
 			MinHeight: 480,
 			StateKey:  "main",
 			Content:   ui.View(a.view),
@@ -77,7 +77,7 @@ func Run() {
 			win.Update(act(a.widgetsFeedback))
 		})
 		show := func() { win.Show(); win.Focus() }
-		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
+		// Deliver notices in queue order. First delivery can wait for OS permission, so keep it off the UI thread.
 		notices := make(chan *mygo.Notification, 16)
 		go func() {
 			for n := range notices {
@@ -141,7 +141,7 @@ func Run() {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { show() })
-		// macOS 点 Dock 图标：窗口关到后台后靠它找回来
+		// Clicking the Dock icon on macOS recalls a window that was closed to the background.
 		mygo.App.OnActivate(func(bool) { show() })
 		leave := func() { win.Update(act(a.leaveWindow)) }
 		back := func() { win.Update(act(a.backToWindow)) }
@@ -160,7 +160,7 @@ func Run() {
 			mygo.App.SetMenu(macMenu(mygo.App.Locale(), settings))
 			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
-		// 入口在主线程给出、在主线程弹菜单时读，不用加锁
+		// Build entries and open the menu on the main thread, so access requires no lock.
 		var shortcuts []shortcut
 		if macUI {
 			a.shell.setShortcuts = func(s []shortcut) {
@@ -210,8 +210,8 @@ func Run() {
 	}
 }
 
-// adoptLegacyToken 把旧版只有一槽的令牌文件搬进上次连的那台服务端的槽里。
-// 认不出是哪台（config.json 读不出、留了底）或搬不动时原样留着：恢复配置后下次启动还能搬。
+// adoptLegacyToken moves the old single-slot token into the slot for the last connected server.
+// Leave the old token untouched if config cannot identify the server or migration fails. A later launch can retry after restoring config.
 func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 	last := cfg.lastAccount()
 	if cfg.Server == "" || last.Instance.ID == "" {
@@ -222,12 +222,12 @@ func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 		return
 	}
 	if _, err := (backend.FileTokens{Path: legacy}).Load(); err != nil {
-		// 解不开（损坏、从别的账号拷来）：不拿它盖掉槽里的，也不删
+		// If decryption fails, including after corruption or copying from another account, neither overwrite the destination nor delete the old file.
 		return
 	}
 	dst := ring.Path(cfg.Server, last.Instance)
 	if cur, err := os.Stat(dst); err == nil && !old.ModTime().After(cur.ModTime()) {
-		// 槽里的更新（续期令牌一次一换，晚写的才有效）；旧版写的更晚时（退回旧版登录过）用旧版的
+		// Prefer the most recent token because refresh rotates it. The legacy file can be newer if the user signed in after downgrading.
 		os.Remove(legacy)
 		return
 	}
@@ -240,8 +240,8 @@ func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 	}
 }
 
-// localShikiDir 是内置 Shiki 的数据目录。它的下载与图片缓存可能很大，Windows 上放本机的
-// %LOCALAPPDATA%（与封面缓存同处，但不是缓存，清缓存不碰它），不放漫游的用户数据目录。
+// localShikiDir stores embedded Shiki data. Downloads and image files can be large, so Windows keeps them in local
+// %LOCALAPPDATA%, not roaming data. This path is beside the cover cache but is not removed by cache cleanup.
 func localShikiDir(userData string) string {
 	if runtime.GOOS == "windows" {
 		dir, err := os.UserCacheDir()
@@ -256,9 +256,9 @@ func localShikiDir(userData string) string {
 	return filepath.Join(userData, "Shiki")
 }
 
-// 离线副本里有还没回传的进度，默认位置不能是系统会清的地方。macOS 的 ~/Library/Caches 在磁盘紧张时
-// 会被清掉，所以放应用数据目录；Windows 放 %LOCALAPPDATA%\Sukimi，与 %APPDATA% 的配置、令牌分开，
-// 避免离线副本随漫游同步。
+// Offline copies can contain unsynced progress. Avoid purgeable locations: macOS can remove files from ~/Library/Caches,
+// so use the app data directory. On Windows use %LOCALAPPDATA%\Sukimi, separate from configuration and tokens in %APPDATA%,
+// to avoid roaming synchronization of offline copies.
 func offlineRoot(cfg *config, demo bool, userData string) string {
 	if demo {
 		return filepath.Join(os.TempDir(), "sukimi-demo")
@@ -277,7 +277,7 @@ func offlineRoot(cfg *config, demo bool, userData string) string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-// 封面缓存和书库快照固定放在 %LOCALAPPDATA%\Sukimi，不跟着用户改的离线副本位置走。
+// Cover cache and library snapshots stay in %LOCALAPPDATA%\Sukimi, regardless of a custom offline copy location.
 func cacheRoot() string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -287,7 +287,7 @@ func cacheRoot() string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-// addTray 加托盘（macOS 菜单栏）图标。右键菜单每次弹出时现建：前面是 shortcuts 给的入口（只有 macOS 有），后面是打开与退出。
+// addTray creates the tray icon (menu bar on macOS). Build context menus when shown, with macOS shortcuts first and Open and Quit afterward.
 func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts func() []shortcut) *mygo.Tray {
 	tray, err := mygo.NewTray(trayOptions(iconID))
 	if err != nil {
@@ -306,7 +306,7 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 			&mygo.MenuItem{Label: m.AppTrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		))
 	}
-	// 左键：macOS 弹菜单栏面板，其他系统叫出窗口
+	// Left-click opens the macOS panel or brings the window forward on other systems.
 	click, hidePanel := show, func() {}
 	if macUI {
 		click, hidePanel = menuBarToggle(a, win, tray)
@@ -322,7 +322,7 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 		tray.OnVisibleChange(func(visible bool) { win.Update(act(func() { a.setMenuBarIcon(visible) })) })
 	}
 	tray.OnClick(click)
-	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
+	// Install the menu only while opening it, since a permanently attached menu would consume left clicks as well.
 	tray.OnRightClick(func() {
 		hidePanel()
 		tray.SetMenu(menu())
@@ -333,8 +333,8 @@ func addTray(a *app, win *mygo.Window, show func(), iconID string, shortcuts fun
 	return tray
 }
 
-// followMaximize 在系统侧最大化或还原（双击标题栏、拖到屏幕顶端、Win+↑）后刷新窗口按钮：
-// 按钮的图标、提示与读屏标签按 maximized() 现读，原生状态变了不会自己通知界面。
+// followMaximize refreshes window controls when native actions maximize or restore the window, such as a title-bar double-click, snap, or Win+Up.
+// Icon, tooltip, and accessible label read maximized() on demand; native state changes do not notify the view themselves.
 func followMaximize(win *mygo.Window) {
 	refresh := func() { win.Update(touch) }
 	win.OnMaximize(refresh)

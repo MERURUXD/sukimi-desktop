@@ -5,9 +5,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// 首页快照：继续阅读（最近阅读记录和账号 id）、本周更新、阅读统计各存一份，取到最新的就存。
-// 首页第一次打开时先按它们显示，同时发出的查询取回后替换；三份各自独立，哪份最新的先到哪份就不用快照。
-// 登录、退出登录、换服务端时整个快照目录删掉，读回来的一定是同一个账号的。
+// Store successful Home fetches as separate snapshots for Continue Reading (recent reads and account ID), weekly updates, and reading statistics.
+// Show saved data on first open and replace each snapshot with its concurrent fresh result. Skip any snapshot whose live result arrived first.
+// Sign-in, sign-out, and server switches clear the snapshot directory to keep cached data scoped to its account.
 const (
 	homeRecentSnapName = "home/recent"
 	homeWeekSnapName   = "home/week"
@@ -48,10 +48,10 @@ func (a *app) saveHomeRecent(r []backend.Read) {
 	a.saveSnap(homeRecentSnapName, homeSnapVersion(a.kind()), s)
 }
 
-// works 是这次取到的作品资料，不是 homeWeek.works：后者界面线程还会往里加。
+// works is the metadata gathered for this fetch, not homeWeek.works, which the UI can still modify.
 func (a *app) saveHomeWeek(start, asOf int64, ups []home.Update, works map[int]weekWork) {
 	if ups == nil {
-		ups = []home.Update{} // 本周没有更新也是取到了，nil 留给读不出的旧文件
+		ups = []home.Update{} // An empty week is a valid result. Reserve nil for unreadable older snapshots.
 	}
 	s := homeWeekSnap{Start: start, AsOf: asOf, Ups: ups, Works: make(map[int]weekWorkSnap, len(works))}
 	for id, x := range works {
@@ -68,7 +68,7 @@ func (a *app) saveHomeStats(reads []statRead) {
 	a.saveSnap(homeStatsSnapName, homeSnapVersion(a.kind()), s)
 }
 
-// showHomeSnap 在首页刚建出来、查询已经发出后调用。
+// showHomeSnap runs after the initial requests have been issued.
 func (a *app) showHomeSnap(p *homePage) {
 	if a.snaps == nil {
 		return
@@ -107,7 +107,7 @@ func (a *app) applyHomeRecent(p *homePage, s homeRecentSnap) {
 	a.fillHome(p)
 }
 
-// 起点（周或月初）对不上的不用：跨了周、或月历的开关变了，按它排出来的日子是错的。
+// Require the requested start and the rolling-week start to match, so a date rollover or a changed calendar range cannot show stale dates.
 func (a *app) applyHomeWeek(p *homePage, s homeWeekSnap) {
 	w := &p.week
 	if w.loaded || s.Start != w.want || s.AsOf != w.asOf {
@@ -122,7 +122,7 @@ func (a *app) applyHomeWeek(p *homePage, s homeWeekSnap) {
 	w.rev++
 }
 
-// 不动 st.gen：homeLazy 照样发出最新的统计查询。
+// Leave st.gen unchanged so homeLazy can still issue a fresh statistics request.
 func (a *app) applyHomeStats(p *homePage, s homeStatsSnap) {
 	st := &p.stats
 	if st.loaded {
