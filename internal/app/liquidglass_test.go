@@ -58,7 +58,7 @@ func sampleGlassPoints(t *testing.T, pts ...image.Point) {
 	setForTest(t, &glassTestClips, samplePointClips(pts...))
 }
 
-// clippedMaterial 给 mygo 自带的 glass.Glass 套上取样裁剪，使对照渲染同样只对取样像素跑 CPU 着色器。
+// clippedMaterial adds a sampling clip to MyGO's glass.Glass so the comparison also runs the CPU shader only for sampled pixels.
 type clippedMaterial struct {
 	inner ui.Material
 }
@@ -157,7 +157,7 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 	}
 }
 
-// 磨砂参数固定，着色器和无 GPU 降级两条路都要保住字的对比度。
+// Frosted glass uses fixed settings; both shader and GPU-free fallback paths must preserve text contrast.
 func TestFrostKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassFrost)
@@ -229,7 +229,7 @@ func colorGap(a, b color.RGBA) int {
 	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
 }
 
-// 实底不透出背后；面板同首页卡片，按钮和面板、页面都分得开。
+// Solid fill does not show the backdrop. The panel matches Home cards, and buttons must stand out from both panel and page.
 func TestGlassSolidIsOpaqueCard(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
@@ -259,7 +259,7 @@ func TestGlassSolidIsOpaqueCard(t *testing.T) {
 	}
 }
 
-// 标准玻璃和磨砂铺在页面底色上中间就要看得出来，各材质选中的按钮也要和没选中的分得开。
+// Standard and frosted glass must be visible against the page fill; selected buttons of each material must stand apart from unselected ones.
 func TestGlassStylesStandOut(t *testing.T) {
 	heavyTest(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
@@ -279,7 +279,7 @@ func TestGlassStylesStandOut(t *testing.T) {
 				plain := pixelAt(renderGlass(dark, back, liquid{}, box), 120, 90)
 				on := pixelAt(renderGlass(dark, back, liquid{tint: glassOnTint(th)}, box), 120, 90)
 				bg := color.RGBA{page.R, page.G, page.B, 255}
-				// 液态玻璃靠折射边和细线勾轮廓，中间本就接近页面底色；实底是界面底色，另有测试
+				// Liquid glass outlines itself with refraction and a fine edge, so its center can approach the page color. Solid fill uses the UI background and is tested separately.
 				if g := colorGap(plain, bg); (s == glassMygo || s == glassFrost) && g < 8 {
 					t.Errorf("shader=%v, %s, dark=%v: glass %v differs from page background %v by only %d", shader, name, dark, plain, bg, g)
 				}
@@ -291,12 +291,12 @@ func TestGlassStylesStandOut(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run GlassLookVisual 可导出截图。
+// Set SUKIMI_UI_ARTIFACTS to a directory and run go test ./internal/app -run GlassLookVisual to export captures.
 func TestGlassLookVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
 	}
-	// 着色器在 CPU 上较慢，等待加载时走降级绘制，仅截图帧开启
+	// The CPU shader is slow, so load on the fallback painter and enable it only for the capture frame.
 	shot := func(h *harness, name string) {
 		setForTest(t, &glassShaderOnCPU, true)
 		defer setForTest(t, &glassShaderOnCPU, false)
@@ -335,15 +335,15 @@ func TestGlassLookVisual(t *testing.T) {
 	}
 }
 
-// 标准玻璃的色调、染色仍照 mygo：在折射带以内、且背后不需要保底的地方，与 glass.Glass 逐点一致。
-// 折射带宽与保底是有意的差别，另有测试。
+// Standard glass follows MyGO's tone and tint. Within the refraction band where no contrast correction is needed, pixels match glass.Glass.
+// Refraction width and contrast protection intentionally differ and are tested separately.
 func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
 	sampleGlassPoints(t, image.Pt(190, 130), image.Pt(190, 240))
 	box := ui.Rect{X: 50, Y: 40, W: 280, H: 180}
 	points := map[string]image.Point{"中间": {190, 130}, "外面": {190, 240}}
-	// 深色模式下白条纹会触发保底，改用暗条纹
+	// Use dark stripes because white stripes would trigger contrast protection in dark mode.
 	darkStripes := func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(400), style.Height(300)).Children(func() {
 			for i := range 20 {
@@ -355,7 +355,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 		setForTest(t, &glassShaderOnCPU, shader)
 		for _, dark := range []bool{false, true} {
 			if dark && !shader {
-				continue // 无 GPU 时读不到背后，深色恒按最坏背景保底，比 mygo 暗
+				continue // Without GPU access, the fallback cannot read the background, so dark mode protects against the worst case and is darker than MyGO.
 			}
 			th, back := lightTheme, stripeBack
 			if dark {
@@ -379,7 +379,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	}
 }
 
-// 标准玻璃和液态玻璃一样保住字的 4.5:1：深色白底、浅色黑底都不越过字色对应的灰度；无 GPU 时按最坏背景保底。
+// Both standard and liquid glass protect text at 4.5:1: do not cross the text color's gray limit on white in dark mode or on black in light mode. The fallback assumes the worst backdrop.
 func TestStandardGlassKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
@@ -401,7 +401,7 @@ func TestStandardGlassKeepsTextLegible(t *testing.T) {
 			t.Errorf("Shader %v: light standard glass on black has luminance %.3f; dark text needs at least %.3f", shader, g, light)
 		}
 	}
-	// 背后不碍事时不压底色：深色暗底上与 mygo 一致由 TestStandardGlassToneMatchesMygo 守着
+	// Leave the backdrop alone when it does not threaten contrast. TestStandardGlassToneMatchesMygo covers parity on a dark background in dark mode.
 }
 
 func TestStandardGlassHoverHighlight(t *testing.T) {
@@ -443,7 +443,7 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 		if midHover.R <= midIdle.R {
 			t.Errorf("shader=%v: center surface did not brighten on hover, idle=%v hover=%v", shader, midIdle, midHover)
 		}
-		// 上沿与中心同 mygo；侧边的边缘光着色器改成只提亮（mygo 混向黑），无 GPU 时仍是 mygo 原样
+		// Top and center match MyGO. The side-edge shader only brightens instead of mixing toward black; the GPU-free fallback still behaves like MyGO.
 		for _, pt := range []image.Point{{160, 31}, {160, 80}} {
 			a, b := pixelAt(mygoHovered, pt.X, pt.Y), pixelAt(hovered, pt.X, pt.Y)
 			if gap := colorGap(a, b); gap > 2 {
@@ -480,7 +480,7 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 			}
 		}
 	}
-	// 高对比度模式下沿轮廓描 1 DIP 边
+	// High-contrast mode traces the outline with a 1 DIP stroke.
 	th := lightTheme
 	hc := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(120), style.Height(80)).Style(style.Background(th.Background)).Children(func() {
@@ -502,7 +502,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
 	sampleGlassClips(t, ui.Rect{X: 80, Y: 106, W: 81, H: 1})
-	// 验证 smin 液桥中段与边缘折射连续性（不再在 sdDrop - sdPlatter == Merge 处跳变）
+	// Check continuity through the middle and edge of the smin bridge, formerly discontinuous at sdDrop - sdPlatter == Merge.
 	pl := ui.Rect{X: 110, Y: 40, W: 200, H: 180}
 	dr := ui.Rect{X: 70, Y: 100, W: 64, H: 64}
 	img := ui.NewTesterWith(func() {
@@ -518,12 +518,12 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 		})
 	}, float32(400), float32(300), ui.TesterOptions{}).Image()
 
-	// 沿着上液桥边缘附近（y=106）从水滴区 x=80 扫到面板区 x=160，检查相邻像素无剧烈断裂
+	// Scan x=80..160 near the bridge's top edge at y=106 and check for sharp jumps between neighboring pixels.
 	maxJump := 0
 	prev := pixelAt(img, 80, 106)
 	for x := 81; x <= 160; x++ {
 		cur := pixelAt(img, x, 106)
-		// 跳过条纹背景本身边界导致的渐变，但液桥内单步色差应受控
+		// Allow transitions from the striped backdrop, but constrain the one-pixel color difference inside the bridge.
 		if g := colorGap(prev, cur); g > maxJump {
 			maxJump = g
 		}
@@ -534,8 +534,8 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 	}
 }
 
-// 水滴与面板上下相邻时，颈部两侧法线相对、混合后几乎抵消；直接归一化会让折射方向在鞍点翻转成一道接缝。
-// 背后铺竖向渐变：折射连续时颈部相邻像素只差一点点，方向翻转处会跳一下（底色较浓，跳变被冲淡，故阈值偏紧）。
+// With droplet and panel vertically adjacent, opposing normals nearly cancel at the neck. Direct normalization can flip refraction at the saddle and leave a seam.
+// A vertical gradient makes a continuous neck differ only slightly between neighbors. An inversion jumps even through the heavy tint, hence the tight threshold.
 func TestGlassNeckNormalNoFlip(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassRegular)
@@ -597,8 +597,8 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 	}
 }
 
-// TestGlassSampleClipMatchesFullRender 确认 glassTestClips 只跳过未读像素的着色器解释，
-// 取样点像素与整帧渲染逐位一致（含外扩捕获边距、标准玻璃、形变表面、glass.Glass 与非 1x DPI）。
+// TestGlassSampleClipMatchesFullRender checks that glassTestClips skips shader interpretation only for pixels the test does not read.
+// Samples must match a full render bit for bit, including expanded capture margins, standard glass, morph surfaces, glass.Glass, and non-1x DPI.
 func TestGlassSampleClipMatchesFullRender(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
@@ -674,9 +674,9 @@ func TestGlassUniformsZeroAlloc(t *testing.T) {
 				paintStandardGlass(p, box, standardGlassShape{platter: shape, radii: radii, platterTint: tint, styleMix: 1, alpha: 1, minSide: 8}, 0.5)
 				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
 			}
-			// -race 下 Go 运行时的 sync.Pool.Put 会按 25% 概率故意丢弃对象以探测误用，
-			// 会让池复用路径偶发触发一次 NewValues 分配；常规构建下严格断言整路径零分配，
-			// -race 下改为直接校验核心 uniform 填充零分配。
+			// With -race, sync.Pool.Put intentionally drops objects with 25 percent probability to detect misuse.
+			// Pool reuse may allocate NewValues once. A regular build must still allocate nothing along the full path.
+			// Under -race, assert zero allocations on the core uniform-writing path directly instead.
 			if raceEnabled {
 				sh := glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}
 				ink := inkTarget(l.ink)

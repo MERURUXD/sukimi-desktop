@@ -16,7 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shiftHarness 开着动画进书库，并模拟真窗口在下一帧异步传回主题变化。
+// shiftHarness opens Library with motion enabled and simulates the real window reporting a theme change asynchronously on the next frame.
 func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive func()) {
 	h = newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -42,7 +42,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 
 	saved := func() string { return loadConfig(filepath.Dir(h.a.cfg.path)).Appearance }
 
-	// 跟随系统时只作用于本次运行
+	// When following the system, the override lasts only for this run.
 	h.click(zh.ThemeSwitchDark())
 	if !h.a.followsSystem() || saved() != "" || len(got) != 1 || got[0] != "dark" {
 		t.Fatalf("After clicking with system theme selected: setting %q, saved %q, toggle call %q", h.a.cfg.Appearance, saved(), got)
@@ -87,7 +87,7 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 		t.Fatal("Theme toggle button is missing from the sidebar")
 	}
 	h.click(zh.ThemeSwitchDark())
-	h.tt.Frame() // 旧画面在点击那帧绘制时截下，下一帧换外观
+	h.tt.Frame() // Capture the old view during the click frame and switch appearance on the next frame.
 	s := h.a.shift
 	if s == nil || !s.shot || s.stage != shiftReveal {
 		t.Fatalf("Click should capture the old frame for the reveal: %+v", s)
@@ -133,15 +133,15 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	}
 }
 
-// skip 排除按钮自身（按下状态会变）；并验证切到设置页时按钮保持月亮态不重播变形。
+// skip excludes the button itself because pressing changes it. On entering Settings, also check that the button stays in its moon state without replaying the morph.
 func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
-	h.until("cover", h.coversLanded) // 逐像素比对，载入流光会被算进差异
-	h.tt.Advance(coverFadeIn)        // 渐显末段差一个色阶，也要等它走完
+	h.until("cover", h.coversLanded) // The comparison is pixel-exact, so a loading shimmer would count as a difference.
+	h.tt.Advance(coverFadeIn)        // Even the last level of a fade matters; wait for it to finish.
 	btn, _ := h.tt.AccessNamed(zh.ThemeSwitchDark())
 	h.tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
-	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
+	h.tt.Advance(300 * time.Millisecond) // Wait until hover settles but before the tooltip appears.
 	before := h.tt.Image()
 	h.click(zh.ThemeSwitchDark())
 	h.tt.Frame()
@@ -206,7 +206,7 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 可导出中间帧。
+// Set SUKIMI_UI_ARTIFACTS to an output directory to export intermediate frames.
 func TestThemeShiftArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {

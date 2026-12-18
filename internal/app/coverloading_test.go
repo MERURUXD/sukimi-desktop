@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openSourceWithCovers 打开图源第一页并等封面都到齐，返回该页。
+// openSourceWithCovers opens the first source page, waits for its covers, and returns it.
 func openSourceWithCovers(t *testing.T, h *harness) *sourcePage {
 	t.Helper()
 	h.click(zh.BrowseOpenSource("青空漫画"))
@@ -21,8 +21,8 @@ func openSourceWithCovers(t *testing.T, h *harness) *sourcePage {
 	return p
 }
 
-// coversLanded 报告已请求的封面是否都已到或失败。worker 的结果只在 until 里送达，
-// 开着动画比对画面前要先等它，否则载入流光还在扫。
+// coversLanded reports whether all requested covers arrived or failed. The test delivers worker results only through until.
+// Wait for the covers before comparing frames, or the loading shimmer may still be moving.
 func (h *harness) coversLanded() bool {
 	for _, m := range h.a.mangas {
 		if m.requested && h.a.coverLoading(m) {
@@ -37,21 +37,21 @@ func (h *harness) coversLanded() bool {
 	return true
 }
 
-// motionOn 等封面到齐再关掉「减少动画」，供逐帧比对画面的测试用。
+// motionOn waits for covers before disabling Reduce Motion for frame comparisons.
 func (h *harness) motionOn() {
 	h.until("cover", h.coversLanded)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 }
 
-// settled 让过渡走完后报告是否还在请求动画帧。
+// settled lets the transition finish, then reports whether animation frames are still requested.
 func settled(h *harness) bool {
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
 	return h.tt.FrameRequested()
 }
 
-// shimmering 让过渡走完后，在一轮流光的时间里逐段推进时钟，报告画面是否还在变。
-// 流光按定时器出帧，FramePending 看不到它，只能比画面。
+// shimmering steps the clock over a shimmer cycle after the transition to check if pixels still change.
+// The shimmer uses a timer, so check pixels rather than FramePending.
 func shimmering(h *harness) bool {
 	settled(h)
 	prev := h.tt.Image()
@@ -106,7 +106,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 		t.Fatal("The page kept animating after all covers loaded")
 	}
 
-	act(func() { m.image = nil })() // 模拟还在路上：已请求、未到、未失败
+	act(func() { m.image = nil })() // Simulate a request that is not yet complete or failed.
 	if !h.a.coverLoading(m) {
 		t.Fatal("A missing cover without a recorded failure should count as loading")
 	}
@@ -140,25 +140,25 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	h := browseHarness(t)
 	openSourceWithCovers(t, h)
-	h.tt.Key(backMods, backKey) // 回到浏览，图源页的卡片全部卸掉
+	h.tt.Key(backMods, backKey) // Returning to Browse unmounts all source-page cards.
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	if settled(h) {
 		t.Fatal("The idle Browse page still requested animation frames")
 	}
-	// 图源作品按 id 复用，再开时封面已在内存里。
+	// Source manga are reused by ID, so their covers are already in memory on reopen.
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("source", func() bool { p := h.a.browse.open; return p != nil && !p.loading && len(p.items) > 0 })
 	if h.a.browse.open.items[0].image == nil {
 		t.Fatal("The cover was not cached in memory when the source was reopened")
 	}
 	h.tt.Frame()
-	h.tt.Frame() // 读尺寸的绑定出帧后才更新；渐显的话时钟不走、仍会挂着
+	h.tt.Frame() // The size binding updates after a frame. A fade would still be pending because the clock has not moved.
 	if h.tt.FrameRequested() {
 		t.Error("A cover already available on entry should not fade in")
 	}
 }
 
-// 书库格子与图源卡片走同一套封面绘制：载入中有流光，取失败停下，到了渐显。
+// Library tiles and source cards share cover painting: shimmer while loading, stop on failure, and fade in on arrival.
 func TestLibraryTileCoverLoading(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -197,7 +197,7 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 	}
 }
 
-// 书库载入失败也要起封面 worker：首页、更新、历史里的封面不靠书库。
+// A failed library load must still start the cover worker for Home, Updates, and History.
 func TestCoverWorkersStartWhenLibraryFails(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailDownload("Library", 100)
@@ -208,7 +208,7 @@ func TestCoverWorkersStartWhenLibraryFails(t *testing.T) {
 	}
 }
 
-// 在别的页面触发的书库刷新失败，书库页标题下的报错那里看不到，要补一条提示；书库页上只就地显示。
+// Show a notice if a refresh fails elsewhere, where the Library's inline error is not visible. In the Library, show only the inline error.
 func TestLibraryFailureOffPageToasts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -228,7 +228,7 @@ func TestLibraryFailureOffPageToasts(t *testing.T) {
 	}
 }
 
-// 已显示的报错切换语言后要跟着换。
+// A visible error must update when the locale changes.
 func TestLibraryErrorFollowsLocale(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailDownload("Library", 100)
@@ -247,8 +247,8 @@ func TestLibraryErrorFollowsLocale(t *testing.T) {
 	}
 }
 
-// 图源页的卡片按格随自己的作品重建：无关的刷新（封面到了、队列轮询回来）不拆掉卡片，
-// 悬停、焦点与过渡都留着。
+// Source tiles rebuild for their own manga, not for unrelated updates such as arriving covers or queue polls.
+// Those unrelated updates must preserve hover, focus, and transitions.
 func TestSourceCardsSurviveUnrelatedUpdates(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -271,11 +271,11 @@ func TestSourceCardsSurviveUnrelatedUpdates(t *testing.T) {
 	h.settle()
 	made := h.tt.Stats().Made
 	for range 3 {
-		h.post(func() {}) // 与卡片无关的刷新
+		h.post(func() {}) // Trigger a refresh unrelated to the cards.
 		h.until("refresh", func() bool { return true })
 		h.tt.Frame()
 	}
-	// 整行重建时每张卡片要新建十几个节点；无关刷新的新建数不该到卡片数
+	// A row rebuild creates a dozen or more nodes per card. An unrelated refresh should create fewer nodes than cards.
 	if d := h.tt.Stats().Made - made; d >= len(p.items) {
 		t.Errorf("3 unrelated refreshes created %d nodes for %d cards; the entire row was rebuilt", d, len(p.items))
 	}

@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置内容列不限宽、随窗口铺满：控件右缘贴内容区右边；行名、组标题与页面大标题左缘对齐；
-// 窄窗口里控件不越出内容区。规则见 design/settings.md。
+// The Settings column has no maximum width and fills the window: controls align to the content's right edge.
+// Row names, group headings, and page title align at left, with controls staying within content at narrow widths. See design/settings.md.
 func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 	h := libraryUIHarness(t)
 	openSettingsTab(h, "read")
@@ -41,7 +41,7 @@ func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 	}
 }
 
-// 暗色下开着的开关，滑块要和底色分得开（mygo 的滑块写死白色，暗色强调色近白）。
+// An enabled switch must have a distinct thumb in dark mode: MyGO fixes it to white, and the dark-theme accent is nearly white.
 func TestToggleKnobContrastsInDark(t *testing.T) {
 	on := true
 	tt := newTester(func() {

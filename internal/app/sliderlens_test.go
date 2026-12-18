@@ -19,7 +19,7 @@ func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rec
 
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(s.Width(400), s.Height(300)).Style(s.Background(s.RGB(20, 20, 20))).Children(func() {
-			// 高对比度黑白竖条纹，便于检验边缘色散（R!=B）与放大位移。
+			// High-contrast black-and-white stripes expose edge dispersion (R!=B) and magnification displacement.
 			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Style(s.Width(400), s.Height(300)).Children(func() {
 				for i := range 20 {
 					col := s.RGB(18, 18, 18)
@@ -64,21 +64,21 @@ func maxChromaInRect(img *image.RGBA, x0, y0, x1, y1 int) int {
 func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
-	// 胶囊跨越 120..260（覆盖多条黑白边界），边缘折射带落在 120..136 与 244..260。
+	// The capsule spans 120..260, crossing several stripe boundaries. Its refraction bands are 120..136 and 244..260.
 	box := ui.Rect{X: 120, Y: 120, W: 140, H: 44}
 	liquidImg := renderSliderLensScene(true, glassLiquid, 1, box)
-	// 液态玻璃在黑白高对比度条纹上应因色散产生明显的通道分离（R/B 差值）。
+	// Liquid glass on the black-and-white stripes must show clear red/blue separation from dispersion.
 	if ch := maxChromaInRect(liquidImg, 121, 122, 259, 162); ch < 12 {
 		t.Fatalf("liquid glass slider lens did not disperse light at the black/white boundary; maximum color difference was only %d", ch)
 	}
 
-	// 磨砂模式应为干净放大镜片（黑白底上无色散分离）。
+	// Frosted mode should magnify without splitting color channels on monochrome stripes.
 	frostImg := renderSliderLensScene(true, glassFrost, 1, box)
 	if ch := maxChromaInRect(frostImg, 121, 122, 259, 162); ch > 2 {
 		t.Fatalf("frosted mode's simple magnifying lens should not disperse light; measured maximum color difference %d", ch)
 	}
 
-	// MyGo 标准玻璃模式应折射但无色散。
+	// MyGO's standard glass refracts without dispersion.
 	mygoImg := renderSliderLensScene(true, glassMygo, 1, box)
 	if ch := maxChromaInRect(mygoImg, 121, 122, 259, 162); ch > 2 {
 		t.Fatalf("standard MyGo glass slider lens should not disperse light; measured maximum color difference %d", ch)
@@ -89,7 +89,7 @@ func TestSliderLensLiquidRefractsAndDisperses(t *testing.T) {
 		t.Fatalf("new liquid glass lens should not disperse light; maximum color difference %d", ch)
 	}
 
-	// 磨砂模式确实对下方条纹做了放大：离中心偏左的条纹边（x=160）会被拉向远离中心的位置。
+	// Frosted mode magnifies the stripes: an edge at x=160 left of center moves farther from the center.
 	plainImg := renderSliderLensScene(true, glassSolid, 1, box)
 	diffs := 0
 	for x := 150; x <= 230; x++ {
@@ -132,7 +132,7 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check(glassSolid, false, sliderLensSolid)
 	check(glassLiquid, true, sliderLensSolid)
 	check(glassFrost, true, sliderLensSolid)
-	check(glassRegular, false, sliderLensSolid) // 无 GPU
+	check(glassRegular, false, sliderLensSolid) // Use the GPU-free path.
 	fullGlass(t)
 	check(glassRegular, false, sliderLensRegular)
 	check(glassRegular, true, sliderLensSolid)
@@ -149,7 +149,7 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
-	tt.Frame() // 拿到首帧后的 LayoutBounds
+	tt.Frame() // Read LayoutBounds after the first frame.
 
 	r, ok := tt.Find("历史")
 	if !ok {
@@ -160,7 +160,7 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 	if sel != 2 {
 		t.Fatalf("click should select index 2; got %d", sel)
 	}
-	// 推进一帧动画（滑动中途），画面应随滑块移动变化，且推进足够长时间后落定。
+	// Advance one animation frame during the drag, check that the image moves with the thumb, then advance until settled.
 	tt.Advance(60 * time.Millisecond)
 	mid := tt.Image()
 	tt.Advance(450 * time.Millisecond)
@@ -211,7 +211,7 @@ func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 	if !ok {
 		t.Fatal("RoleSlider is missing")
 	}
-	// RTL 下左侧代表更大的值，点击靠近左端应增大 val。
+	// In RTL, larger values are to the left; clicking near the left end must increase val.
 	tt.ClickAt(ui.Point{X: el.Bounds.X + 20, Y: el.Bounds.Y + el.Bounds.H/2})
 	tt.Frame()
 	if val <= 50 {
@@ -225,7 +225,7 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 	changes := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// 1.0 起用户改分段走 OnChange，视图只建一次，不再轮询 Changed()。
+			// Since 1.0, user segment changes arrive through OnChange; build the view once without polling Changed().
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").OnChange(func() { changes++ })
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -265,7 +265,7 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	changes := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// 1.0 起开关的用户改动只进 set，不再轮询 Changed()。
+			// Since 1.0, user switch changes go only through set, without polling Changed().
 			toggle(func() bool { return on }, func(v bool) {
 				if v != on {
 					changes++
@@ -282,7 +282,7 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 		t.Fatal("could not find the toggle")
 	}
 	x0, y := r.X+r.H/2, r.Y+r.H/2
-	// 向右拖出开关右缘后松手：应打开并触发 Changed。
+	// Drag past the right edge and release; the switch must turn on and report a change.
 	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	tt.Frame()
 	for i := 1; i <= 5; i++ {
@@ -298,7 +298,7 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 		t.Fatalf("dragging the toggle on should fire Changed once; got %d calls", changes)
 	}
 
-	// 从开启态向左拖过半程又拖回右端并在开关内松手：应保持开启且不再触发变更。
+	// Starting on, drag left past halfway, return right and release inside. The switch must stay on without reporting another change.
 	x1 := r.X + r.W - r.H/2
 	tt.Press(ui.Point{X: x1, Y: y}, 0)
 	tt.Frame()
@@ -364,7 +364,7 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	trackRight := trackAcc.Bounds.X + trackAcc.Bounds.W
 	x0, y := r0.X+r0.W/2, r0.Y+r0.H/2
 
-	// 向右狠拖 350 DIP（远超控件右缘）
+	// Drag right by 350 DIP, well beyond the control.
 	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: trackRight + 350, Y: y})
@@ -376,11 +376,11 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 		c := img.RGBAAt(int(x*sx), int(y*sx))
 		return c.R == bg.R && c.G == bg.G && c.B == bg.B
 	}
-	// 轨道右侧应略微外伸（trackRight+3 处不再是纯背景色）。
+	// The right track edge should extend slightly: trackRight+3 is not pure background.
 	if isBg(trackRight+3, y) {
 		t.Fatalf("track did not stretch elastically to the right at the edge (x=%.1f is still background)", trackRight+3)
 	}
-	// 滑块与镜片应严格受限在滑槽边缘附近，绝不能飞到 trackRight+30 以外。
+	// Keep the thumb and lens near the track edge; neither should reach beyond trackRight+30.
 	for x := trackRight + 30; x < 580; x += 4 {
 		if !isBg(x, y) {
 			t.Fatalf("overdragging right let the thumb escape its bounds: non-background pixels at x=%.1f", x)
@@ -424,7 +424,7 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 		return c.R == bg.R && c.G == bg.G && c.B == bg.B
 	}
 
-	// 向左狠拖：左缘外侧 3 DIP 处应能看到外伸出来的滑槽/镜片，不被左裁切截断。
+	// A far-left drag must show the extended track or lens 3 DIP outside the left edge, not clip it.
 	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 0, Y: y})
@@ -435,7 +435,7 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	tt.Release(ui.Point{X: 0, Y: y})
 	tt.Advance(400 * time.Millisecond)
 
-	// 向右狠拖：右缘外侧 3 DIP 处应能看到外伸出来的滑槽/镜片，不被右裁切截断。
+	// A far-right drag must show the extended track or lens 3 DIP outside the right edge, not clip it.
 	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
@@ -481,7 +481,7 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 		return c.R == bg.R && c.G == bg.G && c.B == bg.B
 	}
 
-	// 向右拖过末项边缘：trackRight+6 处（超过旧 focusRoom=4）仍应完整绘出外伸镜片，不被横向滚动容器裁切。
+	// Dragging past the last item must preserve the lens at trackRight+6, beyond the old 4-DIP focusRoom, without clipping by the horizontal scroll container.
 	tt.Press(ui.Point{X: rLast.X + rLast.W/2, Y: y}, 0)
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
@@ -492,7 +492,7 @@ func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	tt.Release(ui.Point{X: trackAcc.Bounds.X + trackAcc.Bounds.W + 200, Y: y})
 	tt.Advance(600 * time.Millisecond)
 
-	// 选中首项并向左拖过首项边缘：trackLeft-6 处同样不应被裁切。
+	// Dragging left past the first selected item must likewise preserve the lens at trackLeft-6.
 	tt.ClickAt(ui.Point{X: rFirst.X + rFirst.W/2, Y: y})
 	tt.Advance(600 * time.Millisecond)
 	tt.Press(ui.Point{X: rFirst.X + rFirst.W/2, Y: y}, 0)
@@ -543,7 +543,7 @@ func TestCapsuleTabsSizeSystem(t *testing.T) {
 		t.Fatalf("widths should increase across sizes for the same label: SM=%.1f MD=%.1f LG=%.1f", sm.Bounds.W, md.Bounds.W, lg.Bounds.W)
 	}
 
-	// 点击各档的最后一项，均可正常切换。
+	// The last item remains clickable at each size.
 	tt.ClickAt(ui.Point{X: sm.Bounds.X + sm.Bounds.W - 16, Y: sm.Bounds.Y + sm.Bounds.H/2})
 	tt.ClickAt(ui.Point{X: md.Bounds.X + md.Bounds.W - 16, Y: md.Bounds.Y + md.Bounds.H/2})
 	tt.ClickAt(ui.Point{X: lg.Bounds.X + lg.Bounds.W - 16, Y: lg.Bounds.Y + lg.Bounds.H/2})
@@ -558,7 +558,7 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	changes := 0
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			// 1.0 起用户改分段走 OnChange，视图只建一次，不再轮询 Changed()。
+			// Since 1.0, user segment changes arrive through OnChange; build the view once without polling Changed().
 			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").OnChange(func() { changes++ })
 		})
 	}, float32(600), float32(120), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
@@ -573,7 +573,7 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	y := r2.Y + r2.H/2
 	idleImg := tt.Image()
 
-	// 按住未选中项「历史」超过 100ms 阈值：应在指针落点萌发镜片，尚未松手前不改选中值。
+	// Hold the unselected 「历史」 for more than 100 ms. Grow the lens at the pointer without changing selection before release.
 	tt.Press(ui.Point{X: r2.X + r2.W/2, Y: y}, 0)
 	tt.Advance(30 * time.Millisecond)
 	earlyImg := tt.Image()
@@ -586,7 +586,7 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 		t.Fatal("no glass lens appeared under the pointer after holding an unselected segment past the long-press threshold")
 	}
 
-	// 从萌发态拖到中间项「书库」后松手：应选中索引 1 并触发 1 次 Changed。
+	// Drag the nascent lens to 「书库」 and release: select index 1 and report exactly one change.
 	tt.MoveTo(ui.Point{X: r1.X + r1.W/2, Y: y})
 	tt.Advance(80 * time.Millisecond)
 	tt.Release(ui.Point{X: r1.X + r1.W/2, Y: y})
@@ -615,10 +615,10 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 		t.Fatal("could not find the History tab")
 	}
 	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
-	// 飞抵目标附近（落定柔光已亮起但仍在渐隐阶段）。
+	// The lens approaches its destination; the landing glow is lit and fading.
 	tt.Advance(240 * time.Millisecond)
 	landing := tt.Image()
-	// 推进足够久后，柔光与弹簧完全收敛并停止重绘。
+	// After enough time, the glow and spring settle and repainting stops.
 	tt.Advance(650 * time.Millisecond)
 	settled := tt.Image()
 	tt.Advance(200 * time.Millisecond)
@@ -674,7 +674,7 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	if !ok0 || !ok2 {
 		t.Fatal("could not find the tab")
 	}
-	// 先点「历史」，滑行中途（80ms）打断点回「首页」，应平滑折返并最终落定于 0。
+	// Click 「历史」 and reverse by clicking 「首页」 at 80 ms. Move back smoothly and settle on index 0.
 	tt.ClickAt(ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2})
 	tt.Advance(80 * time.Millisecond)
 	tt.ClickAt(ui.Point{X: r0.X + r0.W/2, Y: r0.Y + r0.H/2})
@@ -688,7 +688,7 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 		t.Fatal("the interrupted slide did not settle after reversing direction")
 	}
 
-	// 静息态下改变外边距模拟窗口缩放，不应导致异常状态或越界。
+	// Changing outer padding at rest simulates resizing without sending the control out of bounds or into an invalid state.
 	pad = 36
 	tt.Frame()
 	tt.Advance(100 * time.Millisecond)
@@ -768,7 +768,7 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 		t.Fatal("could not find the tab")
 	}
 	y := r1.Y + r1.H/2
-	// 从首项中心拖到使滑块右缘切过第二项文字中线（五六在内、七八在外）。
+	// Drag from the first item's center until the thumb's right edge bisects the second item's label, with 「五六」 inside and 「七八」 outside.
 	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	dragX := r1.X - 18
@@ -790,7 +790,7 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 		}
 		return best
 	}
-	// 浅色主题下：透镜内文字（左半「五六」）为主字色 Ink，透镜外（右半「七八」）为次级字色 InkSecondary。
+	// In light mode, the covered half 「五六」 uses Ink and the uncovered half 「七八」 uses InkSecondary.
 	leftInk := minLuma(r1.X+2, r1.X+r1.W*0.35)
 	rightInk := minLuma(r1.X+r1.W*0.65, r1.X+r1.W-2)
 	if leftInk >= rightInk-20 {
@@ -816,7 +816,7 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 		t.Fatal("could not find the tab")
 	}
 	y := r1.Y + r1.H/2
-	// 从极窄首段快速拖到极宽中间段的右半区，在宽度弹簧尚未展开完成前松手：应命中中间段 1，不能误判到末段 2。
+	// Drag from the narrow first segment to the right half of the wide middle segment and release before the width spring finishes; resolve index 1, not index 2.
 	tt.Press(ui.Point{X: r0.X + r0.W/2, Y: y}, 0)
 	tt.Frame()
 	targetX := r1.X + r1.W*0.85
@@ -829,7 +829,7 @@ func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	}
 }
 
-// 避免未用 color 包的静态检查，留作未来像素断言扩展。
+// Keep the color import referenced for future pixel assertions.
 var _ color.RGBA
 
 func TestSplitTrailingCount(t *testing.T) {
@@ -850,7 +850,7 @@ func TestSplitTrailingCount(t *testing.T) {
 	}
 }
 
-// 带数量的分段：读屏和查找仍是完整标签，选中段里数量画得比名称浅。
+// For count-bearing segments, expose the full label to screen readers and lookups. In the selected segment, draw the count lighter than the name.
 func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	sel := 0
@@ -892,7 +892,7 @@ func TestCapsuleTabsTrailingCountIsSecondary(t *testing.T) {
 func TestRegularCapsuleTabsLens(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
-	// 在两段文字外侧取样，避免受字体栅格化影响。
+	// Sample outside both labels to avoid font rasterization.
 	sampleGlassPoints(t, image.Pt(40, 18), image.Pt(240, 18))
 	sel := 0
 	tt := ui.NewTesterWith(func() {
@@ -931,7 +931,7 @@ func TestRegularCapsuleTabsLens(t *testing.T) {
 	}
 }
 
-// 只检查底轨色无法区分镜片画在文字上方还是下方。以同一段文字的横向跨度验证按下与松开。
+// The track fill alone cannot reveal whether the lens is over or under text. Compare the same horizontal text span before and after release.
 func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
@@ -973,7 +973,7 @@ func TestRegularCapsuleTabsMagnifiesInk(t *testing.T) {
 }
 
 func TestRegularTabsRim(t *testing.T) {
-	// 在无字的均匀轨道上扫过整个轮廓，包含容易出现固定反光的斜向圆弧。
+	// Scan the whole outline on a plain track without text, including diagonal arcs where stationary highlights are easy to spot.
 	for _, bg := range []uint8{36, 228} {
 		for _, lift := range []float32{0, 0.5, 1} {
 			tt := ui.NewTesterWith(func() {

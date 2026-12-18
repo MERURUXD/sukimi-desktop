@@ -12,8 +12,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// 首页小组件按真实窗口宽度出图，对照设计稿自查。设了 SUKIMI_HOME_SHOTS（输出目录）才跑；
-// 有演示素材时用演示书库（SUKIMI_DEMO_DATA 可指到别处，工作树里没有 demo-data），没有就用假服务端的默认三部。
+// Capture Home widgets at real window widths for design comparison. Requires SUKIMI_HOME_SHOTS.
+// Use demo data if available (SUKIMI_DEMO_DATA can point outside the checkout, which has no demo-data); otherwise use the fake server's default three titles.
 func TestHomeShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {

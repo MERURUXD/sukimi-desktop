@@ -6,7 +6,7 @@ import (
 
 func TestBookSDFSigns(t *testing.T) {
 	img, near := bakeBookSDF(64)
-	// 画板左上角在三页之外，第一页中部在第一页之内
+	// The canvas origin lies outside all three pages; the first page's center lies inside it.
 	if v := img.Pix[0]; v < 200 {
 		t.Fatalf("corner R = %d, want outside", v)
 	}

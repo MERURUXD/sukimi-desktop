@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// benchUpscaled 造一张像 2× 超分结果的漫画页：白底留边，中间是网点、渐变与黑线。
+// benchUpscaled makes a comic page resembling 2× upscale output, with white margins around halftones, gradients, and black lines.
 func benchUpscaled(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := range img.Pix {
@@ -49,7 +49,7 @@ func benchUpscaled(w, h int) *image.RGBA {
 	return img
 }
 
-// BenchmarkUpscaleShow 量放大结果变成页面位图的开销：从 PNG 字节（缓存命中与旧的交付路径）和从像素直接来。
+// BenchmarkUpscaleShow measures turning output into a page bitmap from PNG bytes (cache hits and former delivery path) versus direct pixels.
 func BenchmarkUpscaleShow(b *testing.B) {
 	img := benchUpscaled(2400, 3600)
 	var buf bytes.Buffer
@@ -77,7 +77,7 @@ func BenchmarkUpscaleShow(b *testing.B) {
 		b.Run("pixels/"+l.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				// 帧由 readFrame 读好、decodeWorkerResult 原样包成图交来，这一段不拷贝它（收帧另见 pipeRaw）
+				// readFrame receives the frame and decodeWorkerResult wraps it without a copy in this section. See pipeRaw for frame reception.
 				processImage(img, l.look)
 			}
 		})

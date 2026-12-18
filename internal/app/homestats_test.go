@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 固定至下一个周三 10:00，使测试数据稳定落在本周前三天与上周日
+// Fix the clock at the next Wednesday at 10:00 so fixtures land consistently on the first three days and the previous Sunday.
 func statsHarness(t *testing.T) (*harness, time.Time) {
 	t.Helper()
 	h := homeHarness(t)
@@ -65,7 +65,7 @@ func TestHomeStatsFromFakeData(t *testing.T) {
 	h.until("reading stats", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
-	// 窗口 1000：卡片整行 716，热力图放得下 34 周
+	// At window width 1000, the card has the full 716-wide row and the heatmap fits 34 weeks.
 	month := zh.HomeStatsMonthAriaMore(zh.HomeStatsMonthDone(int(now.Month())), statsMonth(now), statsMonth(now))
 	for _, s := range []string{
 		zh.HomeStatsBasis(),
@@ -186,7 +186,7 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	h.until("reading stats", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
-	// 数字从 0 长出来，读屏标签一开始就是终值
+	// The visual counters animate from zero, but accessible labels start at their final values.
 	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 0)) || !h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) {
 		t.Fatalf("Unexpected initial text: %q", h.tt.Texts())
 	}
@@ -207,7 +207,7 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 }
 
 func TestHomeStatsWidthRules(t *testing.T) {
-	// 设计稿「卡片版」各窗口宽度：卡片外宽 → 几项数字、几周、右边放不放「读得最多」
+	// Check the design's card variant at several outer widths: counter count, heatmap weeks, and whether Most Read fits on the right.
 	for _, c := range []struct {
 		card    float32
 		figures int
@@ -248,7 +248,7 @@ func TestHomeModuleOrderPlacesStatsAndDownloads(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_HOME_PERF=1 可运行性能基准。
+// Set SUKIMI_HOME_PERF=1 to enable the performance benchmark.
 func TestHomeStatsFetchSize(t *testing.T) {
 	if os.Getenv("SUKIMI_HOME_PERF") == "" {
 		t.Skip("Run only when measuring fetch duration")
@@ -287,7 +287,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	t.Logf("Compute stats once (%d chapters): %.2f ms", len(h.a.homePage.stats.reads), float64(time.Since(start).Microseconds())/1000/20)
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 可导出截图：按设计稿「卡片版」的几种窗口宽度出图，外加一张悬停浮层。
+// Set SUKIMI_UI_ARTIFACTS to an output directory to export the card at design widths and one hovered-overlay shot.
 func TestHomeStatsVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -317,7 +317,7 @@ func TestHomeStatsVisual(t *testing.T) {
 			h.a.cfg.Home = home.SetSpan(h.a.cfg.Home, homeDefaults(), "stats", home.Full)
 		}
 		h.fake.Chapters = 12
-		// 拨到周三，使最后一列后四格留空
+		// Move to Wednesday so the final column has four empty cells below today.
 		y, mo, d := testerNow(h.tt).Date()
 		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(testerNow(h.tt).Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
 		seed := uint32(7)
@@ -364,7 +364,7 @@ func TestHomeStatsVisual(t *testing.T) {
 			if !ok {
 				t.Fatalf("Heatmap not found: %q", h.tt.Texts())
 			}
-			// 倒数第三列第三行
+			// Sample the third row of the third column from the right.
 			h.tt.MoveTo(ui.Point{X: heat.X + heat.W - 2*heatStep - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2})
 			h.tt.Advance(time.Second)
 		} else {
@@ -377,10 +377,10 @@ func TestHomeStatsVisual(t *testing.T) {
 	}
 }
 
-// 热力图每列从周一排起：标着「一」「三」「五」的那几行，悬停出来的日期正是周一、周三、周五。
+// Columns start on Monday. Hover on rows labeled 「一」「三」「五」 to get Monday, Wednesday, and Friday dates.
 func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 	h, _ := statsHarness(t)
-	h.tt.Resize(testerW, 900) // 热力图下半截在默认窗口之外，指针到不了
+	h.tt.Resize(testerW, 900) // The pointer cannot reach the lower half of the heatmap at the default window size.
 	h.connect()
 	h.until("reading stats", func() bool {
 		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
@@ -410,7 +410,7 @@ func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 	}
 }
 
-// 指着的格子弹大、移开后缩回，都要走过一段，而不是一下变大变小。
+// Hovering a tile and then leaving should animate its growth and shrinkage, not snap.
 func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 	heavyTest(t)
 	h, _ := statsHarness(t)
@@ -426,8 +426,8 @@ func TestHomeStatsHeatCellGrowsOnHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("Heatmap not found; UI text: %q", h.tt.Texts())
 	}
-	// 今天（周三）在最后一列第三行，放大到头时伸出约 3.6，盖满左边 3 宽的空隙。
-	// 弹簧一帧走约一个像素：远端（离格子 3）刚指上去时还露底，近端（离格子 1）刚移开时还盖着。
+	// Wednesday is the third row in the last column. At full scale it extends about 3.6 into the 3-unit gap on the left.
+	// The spring travels about one pixel per frame: a point three units out is initially uncovered on entry, while one unit out remains covered just after exit.
 	cell := ui.Point{X: heat.X + heat.W - heatCell/2, Y: heat.Y + heatTop + 2*heatStep + heatCell/2}
 	gapIn := func(img *image.RGBA, far bool) [4]uint8 {
 		k := float32(img.Bounds().Dx()) / testerW

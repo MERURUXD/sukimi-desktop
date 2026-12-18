@@ -17,7 +17,7 @@ import (
 
 type sentNotice struct{ id, title, body string }
 
-// 假书库第 n 部的前 n%3 话已读。
+// The first n%3 chapters of fixture title n are already read.
 func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -87,8 +87,8 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	h.until("check started", func() bool { return h.a.job != nil && h.a.job.running })
 	u := h.a.updates
 	feeds := h.fake.Requests("UpdatesFeed")
-	// 卡住更新检查的逐部进度，让「检查途中」成为确定状态：不靠 CheckTime 和真实时钟赛跑，
-	// 这里也不能再按时间窗跳过，否则「途中不提醒」这条保护会随机器快慢时有时无。
+	// Block per-title update progress to establish a deterministic in-progress state, independent of CheckTime or wall-clock timing.
+	// Do not skip by a time window here; the no-notice-while-checking guarantee must hold on slow and fast machines.
 	h.a.loadUpdates(u, false, updatesPage)
 	h.until("refetch while checking", func() bool { return h.fake.Requests("UpdatesFeed") > feeds && !u.loading })
 	if !h.a.job.running {
@@ -124,7 +124,7 @@ func TestChapterNoticeCatchesUpAfterReconnect(t *testing.T) {
 		t.Error("The update list was refetched even though the check timestamp did not change")
 	}
 
-	// 第 3 部两话、第 1 部一话；第 2 部的第 1 话在别处读过了，不提醒
+	// Expect two chapters from title 3 and one from title 1. Chapter 1 of title 2 was read elsewhere and must not trigger a notice.
 	for _, id := range []int{apitest.ChapterID(1, 2), apitest.ChapterID(2, 1), apitest.ChapterID(3, 1), apitest.ChapterID(3, 2)} {
 		h.fake.NewChapter(id)
 	}
@@ -181,7 +181,7 @@ func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 	old := h.a.cfg.NoticeSince
 	other := apitest.New("NONE")
 	other.Mangas, other.Chapters = 3, 5
-	// B 的时间戳故意设在 A 的基线之后
+	// Set B's timestamp after A's baseline deliberately.
 	other.Now = testerNow(h.tt).AddDate(0, 0, 3)
 	srv := httptest.NewServer(other)
 	defer srv.Close()
@@ -240,7 +240,7 @@ func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
 	if a.cfg.NoticeSince == 0 || len(sent) != 0 {
 		t.Fatalf("The empty list did not record the baseline: %d, notifications %v", a.cfg.NoticeSince, sent)
 	}
-	// 入库自带章节被更新流滤掉，仅推进基线
+	// Chapters fetched when joining the library are excluded from the updates feed and only advance the baseline.
 	a.noticeFeed(nil, 500)
 	if a.cfg.NoticeSince != 500 || len(sent) != 0 {
 		t.Fatalf("Unexpected state for a title just added to the library: baseline %d, notifications %v", a.cfg.NoticeSince, sent)
@@ -263,7 +263,7 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 	h.until("Updates page", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
 }
 
-// 冷启动点通知：通知比主界面先到，连上后照样去更新页。
+// Click a notification on cold start. The notification arrives before the UI, but opening Updates still works after connection.
 func TestNoticeClickBeforeConnectWaitsForMain(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	act(func() { h.a.noticeClicked(noticeChapters + "-3") })()
@@ -326,7 +326,7 @@ func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
 	h.until("mark", func() bool { return h.a.marksReady(marks.NSFW) })
 	focused := false
 	h.a.shell.focused = func() bool { return focused }
-	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
+	// Title 1 has a cover. The notice fetches it in the background, and the user returns to the foreground mid-fetch.
 	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
 	focused = true
 	h.runFor(60 * time.Millisecond)
@@ -347,7 +347,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 		want      []sentNotice
 	}{
 		{"只发特别关心的", 3, []int{3}, []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 5 话 等 4 话"}}},
-		// 5 部都有新章节，汇总里只算 4 部特别关心（汇总正文列哪几部看抓取先后，不比）
+		// Five titles have new chapters, but the summary counts only the four favorites. Do not assert which ones are named since fetch order can vary.
 		{"汇总只算特别关心", 5, []int{1, 2, 3, 4}, []sentNotice{{noticeChapters, "4 部漫画有新章节", ""}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -360,7 +360,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 			var sent []sentNotice
 			h.a.shell.notify = func(id, title, body string, _ []byte) { sent = append(sent, sentNotice{id, title, body}) }
 			h.a.cfg.Server, h.a.cfg.NoticeSince, h.a.cfg.NoticeFavorites = h.url, 1, true
-			// 更新列表回来时特别关心标记还没读到：要等读到再筛，而不是当成没有特别关心一条不发
+			// Wait for favorite marks if they have not loaded when updates arrive; do not treat the missing data as no favorites and suppress the notices.
 			h.connect()
 			h.until("reminder", func() bool { return len(sent) > 0 })
 			h.until("updated reading progress", func() bool { return h.a.marksReady(marks.Favorite) && !h.a.busy })

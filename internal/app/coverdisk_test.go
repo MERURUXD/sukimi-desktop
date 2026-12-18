@@ -28,7 +28,7 @@ func coverHarness(t *testing.T) (*harness, string) {
 	return h, root
 }
 
-// 重连等同于重新打开应用：会话、内存里的封面全部清空，只剩本机缓存。
+// Reconnect as if reopening the app: clear the session and in-memory covers, retaining the disk cache.
 func (h *harness) relaunch() {
 	h.t.Helper()
 	h.a.connect()
@@ -95,7 +95,7 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 	}
 }
 
-// countCovers 按作品数封面请求次数。
+// countCovers counts cover requests per manga.
 func countCovers(h *harness) func(id int) int {
 	var mu sync.Mutex
 	n := map[int]int{}
@@ -112,7 +112,7 @@ func countCovers(h *harness) func(id int) int {
 	}
 }
 
-// 正式版打开先进首页：首页上的书库作品和书库里是同一份，也从本机读封面。
+// The production app opens to Home, which shares library entries and reads the same covers from disk.
 func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)
@@ -144,7 +144,7 @@ func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 	}
 }
 
-// 应用开着时书库重新载入、服务端刷新过元数据：旧封面先留着，新封面取到再换上，不闪空。
+// After library reload picks up refreshed metadata, keep the old cover visible until the replacement arrives.
 func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
 	h, root := coverHarness(t)
 	m := h.a.mangaByID(1)
@@ -167,7 +167,7 @@ func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
 	}
 }
 
-// 版本号变了但作品还没画出来（没重取）时又重载一次：手里的仍是旧版本的图，不能因为元数据的版本号对上了就当成新的。
+// A second reload before draw and fetch must not relabel the old bitmap as current, even if the metadata versions now match.
 func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
 	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 3)))
 	held := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "0", imageStamp: "0", image: bmp, requested: true}
@@ -238,7 +238,7 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	}
 }
 
-// 详情页放大封面用的原图就是本机缓存那份，不再另外下载。
+// The enlarged cover in Details uses the original on disk without downloading again.
 func TestZoomedCoverComesFromDisk(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)

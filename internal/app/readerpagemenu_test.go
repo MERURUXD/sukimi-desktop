@@ -29,7 +29,7 @@ func pagedReader(t *testing.T, double bool) *harness {
 
 func doubleReader(t *testing.T) *harness { return pagedReader(t, true) }
 
-// pageCenter 是第 num 页（从 0 起）画面的中心。
+// pageCenter is the center of the image for zero-based page num.
 func (h *harness) pageCenter(num int) ui.Point {
 	h.t.Helper()
 	r := h.a.reader
@@ -45,7 +45,7 @@ func (h *harness) pageCenter(num int) ui.Point {
 	return p
 }
 
-// 双页时右键第 2 页：菜单对着这一页，另一页压暗，不翻页；加的书签记在第 2 页上。
+// Right-click page 2 of a spread: anchor the menu to it, dim its partner, do not turn the page, and bookmark page 2.
 func TestReaderPageMenuTargetsClickedPage(t *testing.T) {
 	h := doubleReader(t)
 	r := h.a.reader
@@ -71,7 +71,7 @@ func TestReaderPageMenuTargetsClickedPage(t *testing.T) {
 	}
 }
 
-// 右键页外的空白不开菜单（单页时页两边留白）。
+// Right-clicking blank space outside a single page does not open a menu.
 func TestReaderPageMenuIgnoresMargin(t *testing.T) {
 	h := pagedReader(t, false)
 	h.pageCenter(0)
@@ -86,7 +86,7 @@ func TestReaderPageMenuIgnoresMargin(t *testing.T) {
 	}
 }
 
-// 键盘打开时对着整屏：两页各一组，右侧写页码，不压暗。
+// Keyboard invocation targets the spread: one group per page, page numbers at right, and neither page dimmed.
 func TestReaderPageMenuByKeyboardListsBothPages(t *testing.T) {
 	h := doubleReader(t)
 	h.pageCenter(0)
@@ -109,7 +109,7 @@ func TestReaderPageMenuByKeyboardListsBothPages(t *testing.T) {
 	}
 }
 
-// 复制此页把原图转成 PNG 放进剪贴板。
+// Copy Page encodes the original image to PNG for the clipboard.
 func TestReaderPageMenuCopiesPage(t *testing.T) {
 	h := doubleReader(t)
 	at := h.pageCenter(0)
@@ -126,7 +126,7 @@ func TestReaderPageMenuCopiesPage(t *testing.T) {
 	}
 }
 
-// 顶栏收起后从逐页菜单复制：结果说在顶栏上，顶栏要亮出来。
+// If the toolbar is hidden when copying from a page menu, reveal it to show the result.
 func TestReaderPageMenuResultWakesBar(t *testing.T) {
 	h := doubleReader(t)
 	at := h.pageCenter(0)
@@ -143,7 +143,7 @@ func TestReaderPageMenuResultWakesBar(t *testing.T) {
 	}
 }
 
-// 同一页有两个画面（拆开的宽页两半各一屏）时，撤下其中一个，另一个仍登记着。
+// If one page has two renderings (the halves of a split wide page), unmounting one must leave the other registered.
 func TestReaderTrackPageKeepsOtherScreens(t *testing.T) {
 	r := &reader{}
 	k := pageKey{1, 0}
@@ -168,7 +168,7 @@ func TestReaderTrackPageKeepsOtherScreens(t *testing.T) {
 	}
 }
 
-// 单击翻页还在等双击间隔时右键开菜单：那一下翻页作废，菜单对着的页不会在底下被翻走。
+// Open the context menu while a single-click turn awaits double-click disambiguation. Cancel the pending turn so the menu's page cannot move underneath it.
 func TestReaderPageMenuCancelsPendingTap(t *testing.T) {
 	h := pagedReader(t, false)
 	r := h.a.reader
@@ -183,7 +183,7 @@ func TestReaderPageMenuCancelsPendingTap(t *testing.T) {
 	}
 }
 
-// 长条页宽不足 100% 时，右键页两边的留白不开菜单；右键图上照开。
+// In a narrow strip, right-click on either margin does nothing; right-click on the image still opens its menu.
 func TestReaderPageMenuStripMargin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 5
@@ -211,7 +211,7 @@ func TestReaderPageMenuStripMargin(t *testing.T) {
 	}
 }
 
-// 菜单开着时换了屏（滑动收尾、定时翻页等），菜单收起，不留在已经换掉的页上。
+// If the spread changes while the menu is open, e.g. after a swipe or timer, close it rather than leave it over the old page.
 func TestReaderPageMenuClosesWhenScreenChanges(t *testing.T) {
 	h := pagedReader(t, false)
 	h.tt.RightClickAt(h.pageCenter(0))

@@ -9,7 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// 同一部多来源作品从两个来源读，统计里仍算一部：本周读过的部数和读得最多的作品不按来源拆开。
+// Reading one linked work through two sources counts as one title for weekly totals and Most Read.
 func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -35,7 +35,7 @@ func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 		t.Errorf("Finished %d chapters this week, want 4", sum.WeekDone)
 	}
 
-	// 解除关联后个人分组先刷新，书库仍有旧作品卡。
+	// After unlinking, personal groups update before the library loses its stale work card.
 	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
 		Work: group.Work, Manga: backend.Manga{ID: 2, Title: "来源二"},
 	}}})
@@ -49,8 +49,8 @@ func TestHomeStatsCountsMultiSourceWorkOnce(t *testing.T) {
 	}
 }
 
-// 服务端还没有个人作品分组（只有书库的作品卡）时，统计同样按书库的作品卡把多来源作品算作一部；
-// 书库分组变了（书库修订号变了）就重算。
+// With only library work cards and no personal groups from the server, the cards still group multi-source works into one.
+// A library revision changing the group triggers recomputation.
 func TestHomeStatsGroupsByShelfWorksWithoutWorkMarks(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -76,7 +76,7 @@ func TestHomeStatsGroupsByShelfWorksWithoutWorkMarks(t *testing.T) {
 	}
 }
 
-// 多来源作品最近读的来源不在书库、也没取到书名封面时，用书库里的另一个来源代表，作品照样露出。
+// If the last-read source is outside the library and lacks a title and cover, represent the work with another source from the library so it stays visible.
 func TestHomeStatsRepresentsWorkByLibraryMember(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -102,7 +102,7 @@ func TestHomeStatsRepresentsWorkByLibraryMember(t *testing.T) {
 	}
 }
 
-// 书库修订号变了而分组与代表成员没变（比如只是存了阅读进度）时，不重算一年的汇总。
+// A library revision alone, such as a progress write, does not recompute the year summary if grouping and representative members are unchanged.
 func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -114,13 +114,13 @@ func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	}
 	p.stats.rev++
 	a.homeStatsSum(p)
-	// 记一个汇总里不会出现的值：重算了就会被盖掉
+	// Seed a value the summary could not produce so recomputation would overwrite it.
 	p.stats.sum.TopWorks = -1
 	a.libraryRev++
 	if sum := a.homeStatsSum(p); sum.TopWorks != -1 {
 		t.Fatalf("Only the library revision changed, but the summary was recomputed (%d most-read titles)", sum.TopWorks)
 	}
-	// 分组真的变了就重算
+	// A real change in grouping triggers recomputation.
 	a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{
 		Work: backend.Work{ID: 9, Revision: 1, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Manga: backend.Manga{ID: 1},
 	}}})
@@ -130,8 +130,8 @@ func TestHomeStatsSkipsResummarizeOnLibraryOnlyChange(t *testing.T) {
 	}
 }
 
-// 代表成员在某处要隐藏（比如只有它标了敏感）时，换同一作品在这段时间里读过的别的来源露出，
-// 不让整部作品消失；这段时间没读过的来源不拿来露出，免得隐藏来源上的阅读借它露出来。
+// If the representative is hidden (for example only it is marked sensitive), use another source read within the same period.
+// Do not use a source unread in that period to reveal reading on the hidden source; if no eligible source remains, the work stays hidden.
 func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -139,7 +139,7 @@ func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	group := &backend.WorkMarkGroup{Work: backend.Work{ID: 9, PrimaryMangaID: 1, MangaIDs: []int{1, 2}}, Values: map[string]string{}}
 	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{1: group, 2: group}}
 	hidden := func(m *manga) bool { return m.id != 1 }
-	// 同 statWorks，只是隐藏的按 hidden 算
+	// Use statWorks with hidden items classified by hidden.
 	shownAll := func(ids []int, sources func(int) []int) (out []int, reps []int) {
 		for _, id := range ids {
 			if m := a.statShown(id, sources(id), hidden); m != nil {
@@ -157,7 +157,7 @@ func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 		p.stats.rev++
 		return a.homeStatsSum(p)
 	}
-	// 两个来源这周都读过：代表 1 要隐藏，换来源 2
+	// Both sources were read this week. If representative 1 is hidden, use source 2.
 	sum := summarize(a.now.Add(-2 * time.Hour))
 	rep := sum.WeekWorks[0]
 	week := func(id int) []int { return sum.WeekSources[id] }
@@ -167,7 +167,7 @@ func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	if top := sum.Top[0]; a.statShown(top.Manga, top.Sources, hidden) == nil {
 		t.Errorf("Both sources were read; Most Read should show source 2 instead")
 	}
-	// 来源 2 几个月前读过，这周和近 30 天只在要隐藏的 1 上读：不借 2 露出
+	// Source 2 was read months ago. The week and trailing 30 days contain reads only on hidden source 1, so do not show it through source 2.
 	sum = summarize(a.now.AddDate(0, -3, 0))
 	if got, _ := shownAll(sum.WeekWorks, func(id int) []int { return sum.WeekSources[id] }); len(got) != 0 {
 		t.Errorf("Only the hidden source was read this week, but %v was still shown", got)
@@ -177,7 +177,7 @@ func TestHomeStatsShowsAnotherMemberWhenRepresentativeHidden(t *testing.T) {
 	}
 }
 
-// 解除关联后个人分组作废、正在重取：不再用解除前的分组，按书库重新载入的作品卡算。
+// After unlinking, use refreshed library cards rather than the old personal group while fresh membership is being fetched.
 func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -193,7 +193,7 @@ func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 	if sum := a.homeStatsSum(p); len(sum.WeekWorks) != 1 {
 		t.Fatalf("This week's linked titles %v; want one work", sum.WeekWorks)
 	}
-	// 同 reloadPersonalMembership：作废旧的个人分组（组还留着），书库也重新载入了
+	// Mirror reloadPersonalMembership: invalidate the old groups without discarding them, and reload the library.
 	a.marks.personal.ready = false
 	a.marks.rev++
 	a.libraryRev++
@@ -202,8 +202,8 @@ func TestHomeStatsIgnoresInvalidatedPersonalGroups(t *testing.T) {
 	}
 }
 
-// 个人分组作废、重新取的路上：不在书库的条目没有作品卡可看，仍按留着的分组归到作品，
-// 不让没动过的作品在统计页拆成几个来源、又和服务端按作品排的时长对不上。
+// While personal groups are invalidated and being refreshed, entries outside the library have no work card. Keep grouping these entries by retained membership.
+// This avoids splitting unaffected works by source and disagreeing with server-side time totals per work.
 func TestStatsWorkKeyKeepsStaleGroupOutsideLibrary(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.mangas = []*manga{{id: 1}}
@@ -218,8 +218,8 @@ func TestStatsWorkKeyKeepsStaleGroupOutsideLibrary(t *testing.T) {
 	}
 }
 
-// 个人分组作废期间拆开了作品：不在书库的来源仍按留着的分组归作品，但书库里那个来源已经不归它，
-// 不拿来给拆出去的这一行当书名、封面和点开的目标。
+// If a work is split while membership is invalidated, an out-of-library source can still resolve via retained membership, but its former library counterpart no longer belongs to it.
+// Do not use that former counterpart for the split row's title, cover, or open target.
 func TestStatsWorkMembersSkipDetachedLibrarySource(t *testing.T) {
 	a := nsfwWorkFixture()
 	a.mangas = []*manga{{id: 1}}

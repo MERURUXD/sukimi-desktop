@@ -25,7 +25,7 @@ func TestMenuMatchesWordStartsFirst(t *testing.T) {
 	}
 }
 
-// 百分制评分有 101 项，菜单顶上带搜索框：打字筛出、回车选第一项，Esc 先清空再关菜单，重开时搜索已清空。
+// The 101-entry percentage menu has search at the top. Typing filters, Enter selects the first result, and Escape clears search before closing. Reopening starts clear.
 func TestTrackScoreMenuSearch(t *testing.T) {
 	heavyTest(t)
 	scores := make([]string, 101)
@@ -79,7 +79,7 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 	}
 }
 
-// 换话菜单要滚时带搜索框：筛出的话按原话跳，回车去第一项。
+// The chapter-switcher gets search when it needs scrolling. A result opens its original chapter, and Enter chooses the first result.
 func TestChapterMenuSearch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 30, 2

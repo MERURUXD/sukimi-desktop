@@ -10,13 +10,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
+// Set SUKIMI_MORPH_ARTIFACTS to export intermediate frames.
 func TestSortMenuGrowsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
-	// 封面晚到会改掉下面比对的像素：先等它们到齐
+	// Wait for covers, since late arrivals would affect the sampled pixels.
 	h.until("all covers loaded", h.coversLanded)
 	h.tt.Advance(time.Second)
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
@@ -46,7 +46,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	if !ok {
 		t.Fatalf("Could not find the sort menu; visible text: %q", h.tt.Texts())
 	}
-	// 菜单左下角离按钮最远，用于验证菜单从按钮长出而非直接全屏出现
+	// The menu's lower-left corner is farthest from the button and can distinguish emergence from appearance at full size.
 	x, y := int(menu.X+20), int(menu.Y+menu.H-12)
 	if early.RGBAAt(x, y) != closed.RGBAAt(x, y) {
 		t.Error("The menu covered the corner farthest from the button immediately instead of growing out of the button")
@@ -75,7 +75,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	}
 }
 
-// 选中后按钮因保存禁用时，仍应播完缩回动画。
+// If selection disables the button during saving, the closing animation should still finish.
 func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	heavyTest(t)
 	h, _ := serverSettingsHarness(t)
@@ -150,8 +150,8 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	}
 }
 
-// clickSpot 点在名为 label 的控件所在位置。收起中的面板盖在触发按钮上、代它接这一下，
-// Tester 的 Click 要求命中的就是按钮本身，这里只能按位置点。
+// clickSpot clicks the position of the control named label. A closing panel can intercept the press over the trigger.
+// Tester.Click requires hitting the button itself, so use coordinates here.
 func clickSpot(h *harness, label string) {
 	h.t.Helper()
 	n, ok := h.tt.AccessNamed(label)

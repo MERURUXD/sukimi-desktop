@@ -15,8 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// SUKIMI_AUTH_VIDEO 指定目录时，在 GPU 上录连接页的玻璃书页：进场、指针扫过、连接中、失败、改输入、拖动转视角。
-// 每一帧都按时刻把状态整套重设一遍：录制器可能先试建后面的帧，状态不能从上一帧带过来。
+// With SUKIMI_AUTH_VIDEO set, record entry, pointer sweep, connection, failure, input changes, and drag rotation on the GPU.
+// Reconstruct the entire state from the timestamp because the recorder may probe later frames first.
 func TestAuthBookGlassVideo(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_VIDEO")
 	if dir == "" {
@@ -27,7 +27,7 @@ func TestAuthBookGlassVideo(t *testing.T) {
 		epoch = ui.NewSignal(0)
 		a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
 		a.offlineRoot = t.TempDir()
-		a.dial = connect.NewDialer(t.TempDir()) // 正式运行有内置 Shiki 的数据目录，连接页才列出这一项
+		a.dial = connect.NewDialer(t.TempDir()) // The connection page shows built-in Shiki when its data directory is configured, as in production.
 		t.Cleanup(func() { stopApp(a) })
 		const fps = 30
 		comp := render.Composition{
@@ -58,7 +58,7 @@ func scriptAuthBook(a *app, sec float64) {
 		a.authProblem = locales.Messages.AuthAddressRequired
 	}
 	if sec >= 2.5 && sec < 5.5 {
-		// 指针绕着窗口转一圈
+		// Sweep the pointer around the window once.
 		th := (sec - 2.5) / 3 * 2 * math.Pi
 		b.point(float32(450+380*math.Cos(th)), float32(300+240*math.Sin(th)), 900, 600)
 	} else {

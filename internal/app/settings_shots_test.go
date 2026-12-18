@@ -20,9 +20,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置各分栏按几种窗口宽度、深浅色出整页图，对照 design/settings.md 自查。
-// 设了 SUKIMI_SETTINGS_SHOTS（输出目录）才跑；SUKIMI_SETTINGS_TABS 可只出几栏（逗号分隔的 id），
-// SUKIMI_SETTINGS_WIDTHS 指定窗口宽度，SUKIMI_SETTINGS_LOCALE 指定界面语言。
+// Capture full Settings tabs at several widths and both themes for comparison with design/settings.md.
+// Requires SUKIMI_SETTINGS_SHOTS pointing to an output directory. SUKIMI_SETTINGS_TABS selects comma-separated tab IDs.
+// SUKIMI_SETTINGS_WIDTHS sets widths; SUKIMI_SETTINGS_LOCALE sets the UI locale.
 func TestSettingsShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_SETTINGS_SHOTS")
 	if dir == "" {
@@ -43,7 +43,7 @@ func TestSettingsShots(t *testing.T) {
 			widths = append(widths, n)
 		}
 	}
-	// 默认无登录（假服务端权限齐全，各分栏能载全）；SUKIMI_SETTINGS_AUTH=UI_LOGIN 看账号相关的行
+	// Default to no login with a fully privileged fake server so tabs can load everything. Set SUKIMI_SETTINGS_AUTH=UI_LOGIN to show account rows.
 	auth := cmp.Or(os.Getenv("SUKIMI_SETTINGS_AUTH"), "NONE")
 	h := newHarnessWith(t, auth, nil, "", settingsShotServer)
 	sync, _ := syncControllerFixture()
@@ -54,7 +54,7 @@ func TestSettingsShots(t *testing.T) {
 		h.login(apitest.Password)
 	}
 	h.until("main window", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
-	locale := cmp.Or(os.Getenv("SUKIMI_SETTINGS_LOCALE"), "zh-Hans") // en 看长文案换行
+	locale := cmp.Or(os.Getenv("SUKIMI_SETTINGS_LOCALE"), "zh-Hans") // Use English to check wrapping for longer copy.
 	h.tt.SetLocale(locale)
 	save := func(name string) { settingsShot(t, h, dir, name) }
 	for _, tab := range settingsTabs {
@@ -77,10 +77,10 @@ func TestSettingsShots(t *testing.T) {
 	}
 }
 
-// settingsShot 等后台数据读回、过渡走完再存一张整窗截图。
+// settingsShot waits for background reads and transitions before saving a full-window capture.
 func settingsShot(t *testing.T, h *harness, dir, name string) {
 	t.Helper()
-	// 各分栏的数据是后台读回的：界面文字连续几次不变才算载入完
+	// Tabs load asynchronously. Treat unchanged UI text across several checks as settled.
 	last, same := "", 0
 	h.until("data", func() bool {
 		now := strings.Join(h.tt.Texts(), "|")
@@ -105,8 +105,8 @@ func settingsShot(t *testing.T, h *harness, dir, name string) {
 	}
 }
 
-// 只在 Shiki 上有的部分（用户管理、修改密码、服务端设置、从 Suwayomi 恢复）、二级页，
-// 以及草稿、报错、高对比度这些平时截不到的状态。与 TestSettingsShots 同一开关。
+// Include Shiki-only sections (user management, password change, server settings, restoring from Suwayomi) and secondary pages.
+// Also capture drafts, errors, and high contrast using the same opt-in as TestSettingsShots.
 func TestSettingsStateShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_SETTINGS_SHOTS")
 	if dir == "" {
@@ -132,7 +132,7 @@ func TestSettingsStateShots(t *testing.T) {
 	settingsShot(t, h, dir, "shiki-server-change-password")
 	h.tt.Key(0, ui.KeyEscape)
 
-	// 草稿与校验失败：英文、最窄窗口，看「撤销 / 保存」和报错行会不会挤出去
+	// At minimum width in English, check whether discard/save controls or the error row overflow after a draft validation failure.
 	h.tt.SetLocale("en")
 	h.tt.Resize(float32(860), float32(2400))
 	h.until("server settings", func() bool { return h.a.settingTexts["server-downloads-cap"] != nil })
@@ -175,7 +175,7 @@ func splitNonEmpty(s string) []string {
 	return out
 }
 
-// settingsShotServer 在 apitest 前补上书库更新、备份设置的读接口，截图里这几栏才是载全的样子。
+// settingsShotServer adds library-update and backup-setting reads in front of apitest so those tabs appear fully loaded in captures.
 func settingsShotServer(next http.Handler) http.Handler {
 	library := newLibrarySourceSettingsControllerFake()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
