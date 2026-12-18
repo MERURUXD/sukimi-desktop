@@ -17,7 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Component Lab 类别标识。
+// Component Lab category identifiers.
 const (
 	labFoundations = "foundations"
 	labIcons       = "icons"
@@ -37,19 +37,19 @@ const (
 type labBackdrop uint8
 
 const (
-	labBgCanvas  labBackdrop = iota // 纯单色主题画布
-	labBgStripes                    // 高对比彩条（检验液态玻璃折射、色散与 4.5:1 对比度保底）
-	labBgFlow                       // CoverFlow 动态 4 色流光着色器
-	labBgCovers                     // 模拟漫画封面网格（贴近真实书库/详情场景）
+	labBgCanvas  labBackdrop = iota // Plain monochrome canvas.
+	labBgStripes                    // High-contrast color bars for checking glass refraction, dispersion, and the 4.5:1 contrast floor.
+	labBgFlow                       // Animated four-color CoverFlow shader.
+	labBgCovers                     // Simulated manga covers to approximate library and details screens.
 )
 
 type labTextMode uint8
 
 const (
-	labTextNormal   labTextMode = iota // 标准中文文案
-	labTextLong                        // 长文案（中英混排）
-	labTextOverflow                    // 极长溢出压力测试
-	labTextEnglish                     // English i18n 宽度校验
+	labTextNormal   labTextMode = iota // Standard Chinese copy.
+	labTextLong                        // Long mixed Chinese and English copy.
+	labTextOverflow                    // Extra-long overflow stress case.
+	labTextEnglish                     // English localization width check.
 )
 
 type labNavEntry struct {
@@ -77,40 +77,40 @@ var labNavEntries = []labNavEntry{
 	{labScreens, locales.Messages.LabNavScreens, "Screen Parts", "screen detail hero header updates downloads queue browse source extension reader bar chapter menu settings 页面 详情 头部 更新 下载 队列 浏览 图源 扩展 阅读器 顶栏 底栏 换话 阅读设置", iconLabScreens},
 }
 
-// labState 持有 Component Lab 的全部交互状态、预览开关、事件日志与性能指标。
+// labState holds Component Lab interactions, preview options, event history, and performance measurements.
 type labState struct {
-	host *app // 复用真实应用的 windowChrome / choiceMenu / menuView / toastView / themeShift
+	host *app // Reuse the app's windowChrome, choiceMenu, menuView, toastView, and themeShift.
 
 	page          string
 	search        string
 	dark          bool
 	darkInit      bool
-	materialIdx   int // 下标与 glassStyles 一致
+	materialIdx   int // Indices match glassStyles.
 	backdropIdx   int // 0 canvas, 1 stripes, 2 flow, 3 covers
 	textModeIdx   int // 0 normal, 1 long, 2 overflow, 3 english
 	zoomIdx       int // 0 -> 1.0x, 1 -> 1.15x, 2 -> 1.3x
 	inspectorOpen bool
 	inspectorAnim popMotion
 
-	// 全局交互状态覆写
+	// Global interaction overrides.
 	forceDisabled bool
 	forceLoading  bool
 	forceCompact  bool
 
-	// 无障碍实时预览覆写
+	// Live accessibility preview overrides.
 	a11yReduceMotion       bool
 	a11yReduceTransparency bool
 	a11yHighContrast       bool
 
-	// 性能与调试遥测：视图只建一次，量的是整棵与换页的重建
+	// Build telemetry measures subtree and page-switch rebuilds; the view shell mounts once.
 	frameCount int
 	buildMS    float32
-	pendingMS  float32 // 本帧最长的一次重建，下一帧并入 buildMS
+	pendingMS  float32 // Fold this frame's longest rebuild into buildMS on the next frame.
 	statsLoop  *ui.FrameLoop
 	events     []string
-	resets     int // 随重置一起变的档位不记进事件日志
+	resets     int // Do not log option changes made as part of a reset.
 
-	// 各展示页互动状态
+	// Interactive state for individual specimen pages.
 	// Controls
 	btnSelected  bool
 	toggleA      bool
@@ -144,7 +144,7 @@ type labState struct {
 	cardsPicking bool
 	cardsPicked  map[int]bool
 	sampleCovers []*ui.Bitmap
-	// chapterSamples 是章节列表样例的虚构作品，建一次，展开、筛选、多选跟着留下
+	// chapterSamples creates fictional chapter-list specimens once, retaining expansion, filtering, and selection state.
 	chapterSamples map[string]*detail
 	samplePal      flowPalette
 	flowStart      time.Time
@@ -169,7 +169,7 @@ type labState struct {
 	homeData  *labHomeData
 	trackData *labTrackData
 	workLinks *labWorkLinkData
-	// screenData 是「页面部件」页的示例数据，连同它自己的应用（见 labScreenData）
+	// screenData holds data and its own app for the screen specimens; see labScreenData.
 	screenData *labScreenData
 
 	// Motion
@@ -204,7 +204,7 @@ func isComponentLabLaunch(args []string) bool {
 }
 
 func newLabState(post func(func())) *labState {
-	// 示例作品都是程序画的封面，不必等书库与标记判断 NSFW
+	// All specimen covers are generated locally, so NSFW decisions need not wait for library or mark data.
 	cfg := &config{NSFWHide: "off", NSFWBlur: "off"}
 	host := newApp(cfg, &backend.MemoryKeyring{}, post)
 	host.screen = screenMain
@@ -351,7 +351,7 @@ func (l *labState) activeSize() kitSize {
 	return sizeMD
 }
 
-// copy 按当前文本压力模式返回对应长度/语言的示例文案。
+// copy chooses example text for the active length and language stress mode.
 func (l *labState) copy(normal, long, overflow, english string) string {
 	switch labTextMode(l.textModeIdx) {
 	case labTextLong:
@@ -371,12 +371,12 @@ func (l *labState) syncEnvironment() {
 		l.dark = c.Theme().Dark
 		l.darkInit = true
 	}
-	// 材质同步到真实全局 glassStyleNow
+	// Apply the material to the application-wide glassStyleNow.
 	wantStyle := glassStyle(min(max(l.materialIdx, 0), len(glassStyles)-1))
 	if glassStyleNow != wantStyle {
 		setGlassStyle(wantStyle)
 	}
-	// 光学实验覆写仅在停留在液态玻璃光学页时生效，按当前深浅主题读取各自独立的参数槽，离开后自动恢复原版默认。
+	// Apply per-theme optics overrides only on the Liquid Glass optics page; restore the production defaults on exit.
 	if l.page == labOptics {
 		l.optics.ensureReady(l.dark, l.sampleCovers)
 		want := *l.optics.current(l.dark)
@@ -386,14 +386,14 @@ func (l *labState) syncEnvironment() {
 	} else if glassReflectLab != nil {
 		setGlassReflectLab(nil)
 	}
-	// 无障碍预览同步到 kitPrefsPreview
+	// Apply the accessibility override to kitPrefsPreview.
 	setKitPrefsOverride(kitPrefsOverride{
 		Active:             l.a11yReduceMotion || l.a11yReduceTransparency || l.a11yHighContrast,
 		ReduceMotion:       l.a11yReduceMotion,
 		ReduceTransparency: l.a11yReduceTransparency,
 		HighContrast:       l.a11yHighContrast,
 	})
-	// 字号缩放同步
+	// Synchronize text scale.
 	zooms := [3]float32{1.0, 1.15, 1.30}
 	wantZoom := zooms[min(max(l.zoomIdx, 0), 2)]
 	if math.Abs(float64(c.Zoom()-wantZoom)) > 0.01 {
@@ -406,10 +406,10 @@ func (l *labState) syncEnvironment() {
 	}
 }
 
-// labLook 是构建时读一次的外观：颜色取自主题，玻璃参数在全局，变了就整棵重建。
+// labLook is captured on build: theme supplies colors and global state supplies glass parameters. A change rebuilds the subtree.
 type labLook struct {
 	dark   bool
-	prefs  ui.Preferences // 含无障碍预览覆写
+	prefs  ui.Preferences // Includes the accessibility preview override.
 	glass  glassStyle
 	optics bool
 }
@@ -430,12 +430,12 @@ var labZoomLabels = []string{"1.0×", "1.15×", "1.3×"}
 
 func (l *labState) view() {
 	c := ui.Current()
-	// 业务里按窗口语言取文案（a.messages），Lab 没有真实窗口外壳，跟着预览的语言走
+	// Production copy uses the window language through a.messages. The lab has no production window shell, so use the preview language.
 	loc := c.Locale()
 	m := locales.In(loc)
 	l.host.shell.locale = func() string { return loc }
 
-	// 每次状态变化都把档位同步到全局（材质、光学、无障碍预览、缩放、主题），再发布外观给下面的重建。
+	// Apply material, optics, accessibility, scale, and theme changes globally before publishing the look for the child rebuild.
 	look := ui.NewSignal(labLook{})
 	type env struct {
 		epoch int
@@ -512,7 +512,7 @@ func (l *labState) view() {
 	l.host.sweepMenus()
 }
 
-// buildTimer 开始量一次重建，返回的函数在建完时调用，下一帧并入遥测；同一帧里嵌套的重建只取最外层。
+// buildTimer measures a rebuild until the returned closure runs. Record it on the next frame and only measure the outermost nested rebuild.
 func (l *labState) buildTimer() func() {
 	start := time.Now()
 	return func() {
@@ -773,7 +773,7 @@ func (l *labState) labThemeToggle() {
 	}))
 }
 
-// topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
+// topWorkbenchBar floats at the top with material, backdrop, and debug controls, clear of the window controls on the right.
 func (l *labState) topWorkbenchBar() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -929,7 +929,7 @@ func (l *labState) stageView() {
 			}
 			ui.ScrollView().Key("lab-stage-"+page).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				ui.Column().Style(style.Padding(edge+barH+20, shelfRight, 72, pageLeft), style.Gap(20)).Children(func() {
-					// 在彩色/流光背景上包一层轻量玻璃底以保证标题清晰可读
+					// Use a lightweight glass surface so the heading remains legible over colorful or animated backdrops.
 					ui.DynamicOn(live(func() bool { return labBackdrop(l.backdropIdx) != labBgCanvas }), func(glassy bool) {
 						header := ui.Row().Key("lab-stage-header").Style(style.Gap(12), style.Align(style.Baseline), style.Wrap(true))
 						if glassy {
@@ -991,13 +991,13 @@ func (l *labState) stageView() {
 	})
 }
 
-// labSpecimen 是 Component Lab 的展示卡片外壳：在流光/彩条/封面背景上采用高通透半透明实底而非嵌套玻璃，
-// 避免「玻璃叠玻璃」的双重折射干扰，让展示其中的液态玻璃按钮、工具栏与浮层材质边界更清晰。
+// labSpecimen uses a translucent solid shell rather than nested glass over backdrop specimens,
+// avoiding double refraction and letting the glass buttons, toolbars, and overlays inside show their own material boundaries.
 func (l *labState) labSpecimen(title, spec string, body func()) {
 	l.labSpecimenOn(kitTokens().Surface, title, spec, body)
 }
 
-// labSpecimenOn 换外壳底色：展示实底卡片时外壳用画布色，卡片才像在真页面里一样比底色亮一档，不必靠描边。
+// labSpecimenOn uses the canvas behind a solid card so the card is visibly brighter without requiring a border.
 func (l *labState) labSpecimenOn(fill style.Color, title, spec string, body func()) {
 	tk := kitTokens()
 	col := ui.Column().Style(
@@ -1027,7 +1027,7 @@ func (l *labState) labSpecimenOn(fill style.Color, title, spec string, body func
 	})
 }
 
-// makeLabSampleCovers 生成 6 张程序化漫画感封面（带斜向构图与高饱和色块），供卡片与流光背景预览。
+// makeLabSampleCovers generates six stylized manga covers with diagonal composition and saturated color blocks for card and backdrop previews.
 func makeLabSampleCovers() []*ui.Bitmap {
 	palettes := [][3][3]uint8{
 		{{24, 34, 62}, {68, 126, 214}, {238, 174, 92}},
@@ -1045,7 +1045,7 @@ func makeLabSampleCovers() []*ui.Bitmap {
 			fy := float64(y) / float64(h)
 			for x := range w {
 				fx := float64(x) / float64(w)
-				// 渐变基底 + 几何圆盘 + 漫画斜向网点高光
+				// Gradient base, geometric discs, and diagonal halftone highlights.
 				k := min(max(fx*0.45+fy*0.75, 0), 1)
 				r := float64(pal[0][0])*(1-k) + float64(pal[1][0])*k
 				g := float64(pal[0][1])*(1-k) + float64(pal[1][1])*k

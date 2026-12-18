@@ -14,13 +14,13 @@ import (
 
 const noticeChapters = "new-chapters"
 
-// 超过此数量合并为一条汇总通知，避免刷屏。
+// Combine more than this many works into one summary to avoid a burst of notifications.
 const noticeEach = 3
 
-// 通知封面的长边像素，够 Windows 通知大图标在高缩放下清晰。
+// Cover icon's longest edge in pixels, sized for high-scale Windows notifications.
 const noticeImageMax = 256
 
-// manga 为 0 表示多部合并的汇总通知，不带封面。
+// Zero manga denotes a multi-work summary without cover art.
 type chapterNotice struct {
 	id, title, chapter string
 	count, manga       int
@@ -28,7 +28,7 @@ type chapterNotice struct {
 	series             [noticeEach]string
 }
 
-// rows 须按抓取时间降序排列（新的在前）。
+// rows must be sorted by fetch time descending.
 func (a *app) chapterNotices(rows []update, since int64) []chapterNotice {
 	type group struct {
 		id    string
@@ -81,22 +81,22 @@ func (n chapterNotice) text(m locales.Messages) (title, body string) {
 	return n.title, m.NoticeChapter(n.chapter)
 }
 
-// 仅挂在全量重取列表之后（开机、检查结束、重连均经此），newest 为秒级时间戳。
+// Only call after a full feed refresh, including startup, check completion, and reconnect. newest is a Unix timestamp in seconds.
 func (a *app) noticeFeed(rows []update, newest int64) {
-	// 检查到一半时先不算：这一轮结束还会重取，到时一起提醒
+	// Do not evaluate notifications mid-check. The refresh after completion handles the full batch.
 	if a.job != nil && a.job.running {
 		return
 	}
 	since := a.cfg.NoticeSince
-	// 列表是空的也记一个基线，之后的第一批新章节才不会被当成「头一次」
+	// Record a baseline even for an empty feed so the first later batch is not mistaken for initial setup.
 	newest = max(newest, 1)
 	if newest <= since {
 		return
 	}
-	// 关着提醒、人就在窗口前时也照样挪基线：不然之后会把攒下的旧章节一口气倒出来
+	// Advance the baseline even when notifications are disabled or the window is active, so old chapters do not get sent in bulk later.
 	a.cfg.NoticeSince = newest
 	a.saveConfig()
-	// since 为 0 是头一次连这台服务端：只记基线，不把已有的更新都提醒一遍
+	// When since is zero, establish a baseline without notifying for preexisting updates on this server.
 	if since == 0 || !a.cfg.chapterNotice() || a.shell.notify == nil {
 		return
 	}
@@ -106,8 +106,8 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 	a.feedNotices(rows, since)
 }
 
-// 只提醒特别关心时要等特别关心标记读到最新的才筛得了：开机补发时标记多半还在路上，先攒着（见 flushNotices）。
-// 先筛再分组，几部合并的汇总通知里也只算特别关心的。
+// Favorite-only notifications wait for current favorite marks. Queue startup catch-up while marks are loading; see flushNotices.
+// Filter before grouping so combined notifications also count only favorites.
 func (a *app) feedNotices(rows []update, since int64) {
 	if !a.cfg.NoticeFavorites && a.personalMarksKnown() {
 		a.sendNotices(a.chapterNotices(rows, since))
@@ -124,7 +124,7 @@ func (a *app) feedNotices(rows []update, since int64) {
 	a.flushNotices()
 }
 
-// favoriteRows 只留特别关心作品的章节；标记等不来（取不到账号、读失败）时判断不了，一条都不留。
+// favoriteRows keeps favorite updates only. If account or mark loading fails, none can be safely included.
 func (a *app) favoriteRows(rows []update) []update {
 	if !a.marksReady(marks.Favorite) {
 		return nil
@@ -139,8 +139,8 @@ func (a *app) favoriteRows(rows []update) []update {
 	return out
 }
 
-// 封面在后台取完再按原顺序一起发，几部各发一条时先后不乱；取不到的照发不带封面。
-// 能不能带封面要等 NSFW 标记读到才判断得了：开机补发时标记多半还在路上，先攒着（见 flushNotices）。
+// Fetch covers off the UI thread and then send together in feed order. Send without a cover if a fetch fails.
+// Wait for NSFW marks before choosing cover art. Queue startup catch-up while marks are loading; see flushNotices.
 func (a *app) sendNotices(ns []chapterNotice) {
 	ms := make([]*manga, len(ns))
 	any := false
@@ -148,13 +148,13 @@ func (a *app) sendNotices(ns []chapterNotice) {
 		if n.manga == 0 {
 			continue
 		}
-		// 开机补发时书库多半还没载入，封面地址和图源取自更新列表本身
+		// During startup catch-up, library metadata may not yet be available; use cover and source information from the feed.
 		if m := a.strayFrom(a.mangaRef(n.manga, n.title, n.cover), n.source); m.path != "" {
 			ms[i], any = m, true
 		}
 	}
 	send := func(images [][]byte) {
-		// 取封面、等标记期间人可能回到了窗口前或关了提醒：发之前按当下再判断一次，不发就丢掉
+		// Recheck eligibility before delivery: the user may have focused the window or disabled notifications while data was pending.
 		if !a.cfg.chapterNotice() || a.shell.notify == nil || a.shell.focused != nil && a.shell.focused() {
 			return
 		}
@@ -171,7 +171,7 @@ func (a *app) sendNotices(ns []chapterNotice) {
 		send(make([][]byte, len(ns)))
 		return
 	}
-	// 后台只读这份拷贝：作品对象会在界面线程被书库快照就地改写
+	// The background task reads a copy because the UI thread can update the original manga in place from a library snapshot.
 	srcs := make([]coverSrc, len(ms))
 	for i, m := range ms {
 		if m != nil {
@@ -185,7 +185,7 @@ func (a *app) sendNotices(ns []chapterNotice) {
 			if src.path == "" {
 				continue
 			}
-			// 通知这边解不开的格式（如 AVIF）界面那边可能解得开：不当成本机文件坏了，只是不带封面
+			// An image unsupported by notifications may still work in the app (for example AVIF). Omit the cover without treating its file as broken.
 			images[i], _ = readCover(ctx, s, disk, src, func(data []byte) ([]byte, error) { return noticeImage(data), nil })
 		}
 		return func() {
@@ -195,8 +195,8 @@ func (a *app) sendNotices(ns []chapterNotice) {
 	})
 }
 
-// 书库载入失败、标记读到或读失败、取不到账号时都会调到这里；标记总在书库载入成功后才读，标记到了分类也齐了。
-// 书库和标记都没在读、标记又没到，就是等不来了：照发，判断不了的不带封面；只提醒特别关心的则一条不发。
+// Run after library failure, mark completion or failure, or account lookup failure. Mark loading begins after a successful library load, so categories are ready when marks arrive.
+// If no request is pending and marks remain unavailable, send without uncertain covers, or suppress favorite-only notifications entirely.
 func (a *app) flushNotices() {
 	ready := a.personalMarksKnown() && (!a.cfg.NoticeFavorites || a.marksReady(marks.Favorite))
 	if len(a.heldFeeds) > 0 && (a.marks.noUser || ready || !a.busy && !a.marksLoading(marks.Favorite)) {
@@ -219,20 +219,20 @@ func (a *app) flushNotices() {
 	}
 }
 
-// 通知留在系统通知中心、在应用外显示，不跟 Shift + H 的临时全显走：开着模糊时 NSFW 作品和标记还没读到的一律不带封面。
+// Notifications persist outside the app and ignore Shift+H reveal. With blur enabled, omit covers for NSFW works or when marks are not ready.
 func (a *app) noticeCoverShown(m *manga) bool {
 	if !a.cfg.nsfwBlur() {
 		return true
 	}
-	// 取不到账号时标记用不了，判断不了就不带（应用里那时不模糊，但通知会留在应用外）
+	// Unavailable account marks make the decision uncertain. Omit covers even though the in-app view does not blur at that point.
 	if !a.marksReady(marks.NSFW) {
 		return false
 	}
-	// 整个分类标为 NSFW 要靠书库对象里的分类才判断得出
+	// Category-wide NSFW status requires a library entry with its category membership.
 	return a.nsfwKnown() && a.mangaByID(m.id) != nil && !a.isNSFW(m)
 }
 
-// noticeImage 把封面缩到通知图标用得上的大小并统一转成 PNG（服务端封面可能是系统通知不认的 WebP）；解不开返回 nil。
+// noticeImage downscales cover art and encodes PNG for system notifications, which may not accept formats such as WebP. Return nil on decode failure.
 func noticeImage(data []byte) []byte {
 	img, err := decodeImage(data)
 	if err != nil {
@@ -250,7 +250,7 @@ func noticeImage(data []byte) []byte {
 	return buf.Bytes()
 }
 
-// noticeClicked 应通知点按（含应用退出后从通知中心点开、重新启动的那次）：新章节通知去更新页，其余只叫出窗口。
+// noticeClicked handles notification taps, including a cold launch from Notification Center. New chapters open Updates; other notifications just show the window.
 func (a *app) noticeClicked(id string) {
 	if strings.HasPrefix(id, noticeChapters) {
 		a.openLink(deepLink{kind: deepUpdates, back: sectionHome})
@@ -259,7 +259,7 @@ func (a *app) noticeClicked(id string) {
 	}
 }
 
-// 推送断线期间服务端可能已自发完成一轮更新检查，重连后靠对比检查时间补查。
+// After reconnecting, compare check timestamps to catch an update check that may have completed while push was disconnected.
 func (a *app) catchUp() {
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
@@ -274,7 +274,7 @@ func (a *app) catchUp() {
 		return func() {
 			was := a.job != nil && a.job.running
 			a.jobChanged(jobOf(j))
-			// 还在查的等它结束；刚才 jobChanged 已经当结束处理过的不再来一遍
+			// Let running checks finish normally and do not repeat completion already handled by jobChanged.
 			if u := a.updates; u != nil && !was && !j.Running && at != u.lastCheck {
 				a.roundEnded()
 			}

@@ -26,12 +26,12 @@ var navItems = []navItem{
 	{sectionDownload, locales.Messages.NavDownloads, motionDownloads},
 }
 
-// 半透明底色以适应玻璃下方各异的内容背景（深色玻璃上实色浅灰对比不足）
+// Use a translucent selection fill over varied glass backdrops; opaque light gray lacks contrast on dark glass.
 func navSelected(t *ui.Theme) style.Color {
 	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.16))
 }
 
-// 覆盖 AccentText 为正文色：mygo 默认侧栏聚焦时会用 AccentText 配合浅色强调底色（深色模式下为白底黑字）。
+// Override AccentText with body ink for MyGo's focused sidebar selection, which uses a light accent fill in dark mode.
 var navThemes = map[*ui.Theme]*ui.Theme{
 	lightTheme: navTheme(lightTheme), darkTheme: navTheme(darkTheme),
 	lightThemeHC: navTheme(lightThemeHC), darkThemeHC: navTheme(darkThemeHC),
@@ -40,12 +40,12 @@ var navThemes = map[*ui.Theme]*ui.Theme{
 func navTheme(t *ui.Theme) *ui.Theme {
 	n := *t
 	n.AccentText = t.Text
-	// 详情封面的颜色会透过侧栏，悬停层也要让这层底色透出来。
+	// Let cover-derived color pass through the sidebar's hover fill.
 	n.SurfaceHover = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.13, 0.08))
 	return &n
 }
 
-// 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏的状态。
+// Keep this key stable when detail backdrops and flying covers mount or unmount.
 func (a *app) sidebar() {
 	c := ui.Current()
 	side, hasLights := sideFrame("sidebar")
@@ -74,7 +74,7 @@ func (a *app) sidebar() {
 	})
 }
 
-// sideFrame 是悬浮侧栏的外框。有红绿灯时上内边距收小，让首行的中线和它们对齐；全屏时红绿灯收起。
+// sideFrame reduces top padding to align the first row with macOS window controls when visible; fullscreen hides them.
 func sideFrame(key string) (side ui.Element, hasLights func() bool) {
 	bar := ui.Current().TitleBar()
 	hasLights = func() bool { return bar.Get().Left > 0 }
@@ -91,7 +91,7 @@ func sideFrame(key string) (side ui.Element, hasLights func() bool) {
 	return side, hasLights
 }
 
-// sideTopRow 是侧栏首行：左边 head，右边明暗开关。有红绿灯时左边留给它们，head 传 nil。
+// sideTopRow places head on the left and the theme switch on the right. Pass nil for head when macOS window controls occupy the left side.
 func sideTopRow(head, toggle func()) {
 	ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 18), style.Align(style.Center)).Children(func() {
 		if head != nil {
@@ -132,8 +132,8 @@ func (a *app) globalSearch() {
 	}
 }
 
-// ui.Sidebar 会滚动，内部 Spacer 撑不开，按容器高度定 MinHeight 让底行落到底部；
-// 不同 key 隔离主导航与设置分栏状态。
+// A scrollable ui.Sidebar does not stretch an internal Spacer, so use container height as MinHeight to anchor the bottom row.
+// Separate keys isolate main navigation and settings state.
 func (a *app) nav(selected *string, key, label string, fallbackH func() float32, list func(*ui.Theme)) {
 	c := ui.Current()
 	t := navThemes[ui.Untrack(c.Theme)]
@@ -144,7 +144,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 	box := ui.Themed(t).Key(key).Style(style.Background(style.Transparent), style.Grow(1))
 	boxSize := box.Size()
 	box.Children(func() {
-		// 焦点只用于接方向键与快捷键，环由侧栏项目身画，不围着整条侧栏画。
+		// Focus is for keyboard access; draw the ring on the item rather than around the full sidebar.
 		sb := ui.Sidebar(sig, func() {
 			ui.Column().Style(
 				style.MinHeight(func() style.Length {
@@ -168,7 +168,7 @@ func (a *app) nav(selected *string, key, label string, fallbackH func() float32,
 	})
 }
 
-// 设置按钮使用 SidebarItem 以纳入侧栏方向键导航。
+// Use SidebarItem for Settings so arrow-key navigation includes it.
 func (a *app) serverStatus(t *ui.Theme, gear bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -221,7 +221,7 @@ func (a *app) serverStatus(t *ui.Theme, gear bool) {
 	})
 }
 
-// serverHost 是给人看的服务端地址：去掉协议，内置的说本机。
+// serverHost drops the protocol from the user-facing server address and labels the embedded server as local.
 func serverHost(m locales.Messages, addr string) string {
 	if addr == connect.LocalAddr {
 		return m.ServerLocal()
@@ -310,7 +310,7 @@ func (a *app) navList(t *ui.Theme) {
 	a.serverStatus(t, true)
 }
 
-// 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
+// Add a group suffix to accessibility labels to distinguish headings from sidebar items such as Server in Settings.
 func navGroup(t *ui.Theme, s string) ui.Element {
 	c := ui.Current()
 	return ui.Text(s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).Style(

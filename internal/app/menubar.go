@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 菜单栏面板（macOS）：点菜单栏图标弹出的系统 Popover，汇总最近阅读、下载与本周新章节，入口都经 openLink。
-// 面板与主窗口同在主线程、读同一份 app 字段，epoch 一变两边一起刷新；材质用系统 Popover 自带的，不画玻璃。
+// The macOS status-item popover shows recent reads, downloads, and new chapters this week. Open destinations through openLink.
+// It shares app state and the UI thread with the main window; epoch refreshes both. Use the native popover material rather than custom glass.
 
 const (
 	mbW      = 320
@@ -23,7 +23,7 @@ const (
 	mbMiniR  = menuItemR - mbRowPad
 )
 
-// mbOpened 应面板弹出：首页数据没有或过期就取，下载队列回到活跃间隔。
+// mbOpened refreshes missing or stale Home data and returns queue polling to its active interval.
 func (a *app) mbOpened() {
 	a.mbOpen = true
 	if a.conn == nil {
@@ -35,8 +35,8 @@ func (a *app) mbOpened() {
 
 func (a *app) mbClosed() { a.mbOpen = false }
 
-// menuBarFeedback 每次状态变化对一次菜单栏图标：下载器在跑、队列里还有没下完的才画点。
-// 新章节不画：读者多半常年有没读的，点一直亮着就不再传达什么。
+// menuBarFeedback shows a dot only while the downloader is running and has unfinished chapters.
+// Do not badge unread chapters: a permanent unread indicator would convey little.
 func (a *app) menuBarFeedback() {
 	q := a.downloads
 	busy := a.conn != nil && q != nil && q.running && q.pending() > 0
@@ -49,8 +49,8 @@ func (a *app) menuBarFeedback() {
 	}
 }
 
-// setMenuBarIcon 应设置里的开关与用户按住 ⌘ 把图标拖出菜单栏（系统回报不可见）。
-// Dock 图标一直在，关掉菜单栏图标、窗口关到后台后仍能从 Dock 叫回窗口。
+// setMenuBarIcon responds to the preference and the system reporting that a Command-drag removed the status item.
+// The Dock icon remains available to bring back the window even after hiding the status item and closing the window to the background.
 func (a *app) setMenuBarIcon(on bool) {
 	if a.cfg.menuBarIcon() == on {
 		return
@@ -62,7 +62,7 @@ func (a *app) setMenuBarIcon(on bool) {
 	}
 }
 
-// freshenHome 让首页数据跟上而不经 openHome（那里要读首页模块表）：还没有就建，过期了就重取。
+// freshenHome creates or refreshes Home data without openHome, which consults the widget registry.
 func (a *app) freshenHome() {
 	switch p := a.homePage; {
 	case p == nil:
@@ -92,7 +92,7 @@ func (a *app) mbReadList() []homeRead {
 	return p.reads[:min(len(p.reads), mbReads)]
 }
 
-// mbNewChapters 数首页「这一周」里还没读的新章节，口径同首页（最近 7 天）。
+// mbNewChapters counts unread new chapters by the same rolling seven-day rule as the Home Week widget.
 func (a *app) mbNewChapters() int {
 	p := a.homePage
 	if p == nil || a.conn == nil {
@@ -107,8 +107,8 @@ func (a *app) mbNewChapters() int {
 	return n
 }
 
-// mbDownload 是队列里还没下完的话数与正在下的那一话的进度（没有在下的为 -1）。
-// 面板在应用外显示，不列作品名，免得绕过 NSFW 的隐藏与模糊。
+// mbDownload returns unfinished chapter count and progress for the active chapter, or -1 if idle.
+// The popover sits outside the main window; omit titles to avoid bypassing NSFW hide and blur policy.
 func (a *app) mbDownload() (left int, progress float32) {
 	q := a.downloads
 	if q == nil || a.conn == nil {
@@ -122,19 +122,19 @@ func (a *app) mbDownload() (left int, progress float32) {
 	return q.pending(), -1
 }
 
-// shortcut 是 Dock 菜单与菜单栏右键菜单里的一项入口，label 为空是分隔。
+// shortcut is a Dock or status-item context-menu entry. An empty label is a separator.
 type shortcut struct {
 	label string
 	link  deepLink
 }
 
-// shortcutsFeedback 在最近阅读、账号或界面语言变了时重算 Dock 与菜单栏右键菜单的入口：
-// 最近读的几部（点按续读），再是更新、下载、设置。打开与退出由系统（Dock）或托盘菜单自己加。
+// shortcutsFeedback rebuilds quick entries when recent reading, account, or locale changes.
+// Recent works resume reading, followed by updates, downloads, and settings. The system Dock or tray supplies open and quit.
 func (a *app) shortcutsFeedback(lang string) {
 	if a.shell.setShortcuts == nil {
 		return
 	}
-	// 同首页：NSFW 标记或隐藏开关变了按新口径重挑（首页没打开时没人替这两个菜单做）
+	// Recompute the selection when NSFW marks or hiding change even if Home is not mounted.
 	a.syncHomeHide()
 	reads, acct := a.mbReadList(), linkAccount(a.account)
 	key := lang + "|" + acct + "|" + mbReadsKey(reads)
@@ -282,7 +282,7 @@ func mbAction(label string, do func()) {
 	mbRow(do, func() { ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1)) }).Label(label)
 }
 
-// mbRow 是面板里可点的一行，悬停染灰同右键菜单的项。
+// mbRow draws a clickable popover row with the context menu's muted hover fill.
 func mbRow(do func(), body func()) ui.Element {
 	hov := ui.NewSignal(false)
 	row := ui.ButtonBase().Style(

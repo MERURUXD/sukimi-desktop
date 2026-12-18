@@ -14,51 +14,51 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 票据样式的尺寸（设计稿 Continue.dc.html 的 ticket 分支）。
+// Ticket layout dimensions from the ticket branch of Continue.dc.html.
 const (
-	ticketThreeW = 1120 // 三栏比常规宽：票面、竖排也在读、邮票存根要并排放下
+	ticketThreeW = 1120 // The three-column variant needs room for the ticket, vertical other-works list, and stamp stub side by side.
 
 	ticketStampW      = 228
 	ticketStampH      = 300
-	ticketStampRight  = 248 // 邮票左边离卡片右边
+	ticketStampRight  = 248 // Offset from the card's right edge to the stamp's left edge.
 	ticketStampTop    = 22
 	ticketStampInset  = 12
 	ticketSmallStampW = 140
 	ticketSmallStampH = 188
 	ticketSmallInset  = 9
-	ticketHoleR       = 4  // 齿孔半径
-	ticketHoleGap     = 12 // 齿孔间距（按边长取整后均分）
+	ticketHoleR       = 4  // Perforation hole radius.
+	ticketHoleGap     = 12 // Nominal hole spacing; distribute evenly after rounding the count for each edge.
 
-	ticketPerfGap     = 20  // 齿孔线在邮票左边多远
-	ticketSmallPerfX  = 180 // 紧凑档齿孔线
-	ticketPerfInset   = 16  // 齿孔线上下留白
-	ticketPerfDotR    = 1.9 // 齿孔线圆点
+	ticketPerfGap     = 20  // Perforation offset to the left of the stamp.
+	ticketSmallPerfX  = 180 // Perforation position in the compact layout.
+	ticketPerfInset   = 16  // Top and bottom inset for the perforation line.
+	ticketPerfDotR    = 1.9 // Perforation dot size.
 	ticketPerfDotStep = 10
-	ticketNotchR      = 11 // 卡片上下边的半圆缺口
+	ticketNotchR      = 11 // Semicircular notches at the top and bottom of the card.
 
-	ticketMarkD      = 104 // 邮戳直径
-	ticketMarkRing   = 6   // 内圈缩进
+	ticketMarkD      = 104 // Postmark diameter.
+	ticketMarkRing   = 6   // Inner ring inset.
 	ticketMarkAngle  = -14
-	ticketMarkDX     = -38 // 宽档邮戳相对邮票：压住左下角
+	ticketMarkDX     = -38 // Wide postmark offset overlaps the lower-left stamp corner.
 	ticketMarkDY     = 182
-	ticketSmallMarkX = 38 // 紧凑档邮戳盖在小邮票下面的存根空白上
+	ticketSmallMarkX = 38 // The compact postmark sits in the blank stub below the small stamp.
 	ticketSmallMarkY = 220
 
 	ticketMainX       = 28
 	ticketMainY       = 24
 	ticketSmallMainX  = 200
-	ticketAlsoW       = 300 // 竖排也在读一栏
-	ticketAlsoGap     = 20  // 也在读与齿孔线
+	ticketAlsoW       = 300 // Width of the vertical other-works column.
+	ticketAlsoGap     = 20  // Gap between other works and the perforation line.
 	ticketAlsoMainGap = 60
 	ticketAlsoRows    = homeReads - 1
 	ticketAlsoThumbW  = 45
 	ticketAlsoThumbH  = 60
-	ticketFourCols    = 440 // 票面宽到这么多，字段放四列
-	ticketTightW      = 180 // 紧凑档票面窄于此时两颗按钮并排放不下，主按钮省掉图标
+	ticketFourCols    = 440 // Use four field columns at or above this ticket width.
+	ticketTightW      = 180 // Below this compact width, omit the primary button icon so both buttons fit on one row.
 	ticketBarH        = 28
-	ticketToneStep    = 6   // 网点间距
-	ticketToneDotR    = 0.9 // 网点半径
-	ticketToneTile    = 252 // 网点位图宽（ticketToneStep 的整倍数），横向平铺
+	ticketToneStep    = 6   // Halftone dot spacing.
+	ticketToneDotR    = 0.9 // Halftone dot radius.
+	ticketToneTile    = 252 // Halftone tile width, a multiple of ticketToneStep for horizontal repetition.
 )
 
 func ticketTierFor(w float32) contTier {
@@ -71,7 +71,7 @@ func ticketTierFor(w float32) contTier {
 	return contCompact
 }
 
-// ticketGeo 是票据各块的位置：邮票（封面）、齿孔线、邮戳、票面文字列。
+// ticketGeo positions the stamp (cover), perforation line, postmark, and text columns.
 type ticketGeo struct {
 	stamp        coverFrame
 	perfX        float32
@@ -98,12 +98,12 @@ func ticketGeoFor(w float32, tier contTier) ticketGeo {
 
 func (g ticketGeo) alsoX() float32 { return g.perfX - ticketAlsoGap - ticketAlsoW }
 
-// ticketSerial 是票号：话号补三位，带小数的照写；解析不出话号（≤ 0）的当番外写 EX。
+// ticketSerial pads whole chapter numbers to three digits, keeps decimal text, and uses EX for unknown or nonpositive numbers.
 func ticketSerial(n float64) string {
 	if !(n > 0) || math.IsInf(n, 1) {
 		return "EX"
 	}
-	// 直接切十进制文本：话号来自服务端，可能超出 int 范围
+	// Work with decimal text directly because a server chapter number can exceed int range.
 	whole, frac, _ := strings.Cut(strconv.FormatFloat(n, 'f', -1, 64), ".")
 	for len(whole) < 3 {
 		whole = "0" + whole
@@ -114,7 +114,7 @@ func ticketSerial(n float64) string {
 	return whole
 }
 
-// ticketPage 是读到第几页（1 起），还没开始读是 0；pages 为 0 表示页数未知。
+// ticketPage is the one-based reading position; zero means not started. A zero pages count means the total is unknown.
 func ticketPage(ch home.Chapter) (page, pages int) {
 	if ch.LastReadAt > 0 {
 		page = max(0, ch.LastPage) + 1
@@ -149,19 +149,19 @@ func ticketFields(m locales.Messages, r homeRead, now int64) []ticketField {
 type barState uint8
 
 const (
-	barAhead barState = iota // 还没读到
+	barAhead barState = iota // Not yet read.
 	barRead
-	barHere // 读到的这一页
+	barHere // Current page.
 )
 
-// ticketBar 是条形码的一根竖条，一页一根。
+// ticketBar represents one page in the barcode.
 type ticketBar struct {
 	x, w  float32
 	state barState
 }
 
-// ticketBars 排条形码：宽 1–3、间距 2–3，由 seed 和页序定，同一部作品每次一样；
-// 排不下 width 时整体按比例压窄，读到的那一根始终露在里面。page 为 0（还没开始读）时第一根标成当前页。
+// ticketBars makes width 1–3 and gap 2–3 deterministic from the seed and page index, so a work keeps the same pattern.
+// Scale all bars together to fit width while keeping the current bar visible. When unstarted (page zero), mark the first bar current.
 func ticketBars(seed, pages, page int, width float32) []ticketBar {
 	if pages <= 0 {
 		return nil
@@ -201,7 +201,7 @@ func ticketBars(seed, pages, page int, width float32) []ticketBar {
 	return bars
 }
 
-// barNoise 是 [0, 1) 的确定伪随机数（splitmix64）。
+// barNoise produces a deterministic splitmix64 pseudo-random value in [0, 1).
 func barNoise(seed, j int) float64 {
 	z := uint64(seed)*0x9e3779b97f4a7c15 + uint64(j+1)*0xbf58476d1ce4e5b9
 	z = (z ^ z>>30) * 0xbf58476d1ce4e5b9
@@ -224,7 +224,7 @@ func ticketInk(t *ui.Theme) style.Color {
 	return style.RGBA(17, 17, 17, 0.62)
 }
 
-// stampPaper 画邮票纸边：矩形减去一圈落在边上的圆（EvenOdd），齿孔在四角对齐、沿边均分。
+// stampPaper subtracts edge circles from a rectangle using EvenOdd; distribute perforations evenly and meet at the corners.
 func stampPaper(paper style.Color) func(p *ui.Painter, r ui.Rect) {
 	return func(p *ui.Painter, r ui.Rect) {
 		var path ui.Path
@@ -250,13 +250,13 @@ func stampPaper(paper style.Color) func(p *ui.Painter, r ui.Rect) {
 	}
 }
 
-// ticketNotch 是卡片上（y=0）或下（y=1）边齿孔线处的半圆缺口。
+// ticketNotch cuts a semicircle at the perforation line on the top (y=0) or bottom (y=1) edge.
 func ticketNotch(perfX, w, y float32) ui.RadialGradient {
 	return ui.RadialGradient{Center: ui.Point{X: perfX / w, Y: y}, Radius: ticketNotchR,
 		Stops: []ui.GradientStop{{Color: style.Transparent, At: 0.96}, {Color: style.RGB(0, 0, 0), At: 1}}}
 }
 
-// 罩子和常规反过来：票面一侧（左）浓，往齿孔线淡下去，邮票一侧露出封面色。
+// Reverse the plain-card veil: stronger on the left ticket face, fading toward the perforation so the stamp side retains cover color.
 func ticketVeil(t *ui.Theme, w, perfX float32, tier contTier) ui.LinearGradient {
 	at := func(px float32) float32 { return min(max(px/w, 0), 1) }
 	if tier == contCompact {
@@ -269,7 +269,7 @@ func ticketVeil(t *ui.Theme, w, perfX float32, tier contTier) ui.LinearGradient 
 		{Color: contVeil(t, 0.3), At: at(perfX - 40)}, {Color: contVeil(t, 0), At: at(perfX + 20)}}}
 }
 
-// toneTile 是一块白色网点位图，按主题染色后横向平铺，进程内只生成一次。
+// toneTile is a white halftone bitmap generated once per process, tinted by theme and tiled horizontally.
 var toneTile = sync.OnceValue(func() *ui.Bitmap {
 	const h = home.CardH
 	img := image.NewRGBA(image.Rect(0, 0, ticketToneTile, h))
@@ -277,7 +277,7 @@ var toneTile = sync.OnceValue(func() *ui.Bitmap {
 		for x := range ticketToneTile {
 			dx := float64(x%ticketToneStep) + 0.5 - ticketToneStep/2
 			dy := float64(y%ticketToneStep) + 0.5 - ticketToneStep/2
-			// 0.9 实心、外沿 0.4 渐隐，同稿里的 radial-gradient
+			// Match the design's radial gradient with a solid 0.9 core and a 0.4 fading rim.
 			a := min(max((1.3-math.Hypot(dx, dy))/0.4, 0), 1)
 			v := uint8(a * 255)
 			img.SetRGBA(x, y, color.RGBA{v, v, v, v})
@@ -286,7 +286,7 @@ var toneTile = sync.OnceValue(func() *ui.Bitmap {
 	return ui.NewBitmap(img)
 })
 
-// ticketTone 铺一层网点，按 toneMask 从票面一侧渐隐（紧凑档从右边的票面渐隐）。
+// ticketTone fades the halftone away from the ticket face through toneMask. The ticket face is on the right in compact mode.
 func ticketTone(tier contTier) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -312,7 +312,7 @@ func ticketTone(tier contTier) {
 		})
 }
 
-// ticketPerf 是齿孔线：一列底色圆点，像撕票的虚线。
+// ticketPerf draws a row of background-color dots to suggest a tear line.
 func ticketPerf(perfX float32) {
 	hole := style.Palette.Background
 	ui.Box().Style(style.Position(style.Absolute), style.Left(perfX-ticketPerfDotR), style.Top(ticketPerfInset), style.Bottom(ticketPerfInset), style.Width(2*ticketPerfDotR)).IgnoreInput(true).
@@ -324,7 +324,7 @@ func ticketPerf(perfX float32) {
 		})
 }
 
-// ticketMark 是邮戳：双圈，中间三行字转 −14°（圈是圆的，转不转一样）。
+// ticketMark draws a double-ring postmark and rotates its three text lines by -14 degrees; the circular rings need no rotation.
 func (a *app) ticketMark(r homeRead, g ticketGeo) {
 	c := ui.Current()
 	ink := ticketInk(ui.Untrack(c.Theme))
@@ -351,7 +351,7 @@ func (a *app) ticketMark(r homeRead, g ticketGeo) {
 	})
 }
 
-// contTicket 是继续阅读的「票据」样式：左边票面，右边邮票存根（紧凑档邮票在左）。
+// contTicket lays out the ticket face on the left and stamp stub on the right, moving the stamp to the left in compact mode.
 func (a *app) contTicket(p *homePage, r homeRead, w float32) {
 	c := ui.Current()
 	tier := ticketTierFor(w)
@@ -451,7 +451,7 @@ func ticketFieldGrid(fields []ticketField, gap float32) ui.Element {
 	})
 }
 
-// ticketBarcode 每页一根竖条；页数未知不画，只留空位让按钮不跳。
+// ticketBarcode draws one bar per page. Unknown totals reserve empty space so the buttons do not jump.
 func (a *app) ticketBarcode(r homeRead, m *manga, w float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -485,7 +485,7 @@ func (a *app) ticketBarcode(r homeRead, m *manga, w float32) {
 	})
 }
 
-// ticketMinis 是另外几部的小封面（不含当前这部），点了切过去。
+// ticketMinis shows selectable covers for the other works, excluding the current one.
 func (a *app) ticketMinis(p *homePage, right bool) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
@@ -512,7 +512,7 @@ func (a *app) ticketMinis(p *homePage, right bool) {
 	})
 }
 
-// ticketAlso 是三栏时竖排的「也在读」：另外最多四部，每行带票号。
+// ticketAlso lists up to four other works vertically in the three-column layout, each with its serial.
 func (a *app) ticketAlso(p *homePage, g ticketGeo) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)

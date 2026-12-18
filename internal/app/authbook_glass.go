@@ -12,15 +12,15 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 连接页书页的玻璃画法：三页各存一张有符号距离场（同一张图的 R、G、B），
-// 着色器把每页挤出成有厚度、倒了圆边的玻璃板，从前往后光线步进，逐层折射、染色，
-// 最后算墙上透过各页投下的彩色阴影。前页自然透出后页的颜色。
+// The connection-page book stores a signed distance field for each of its three pages in the RGB channels of one texture.
+// The shader extrudes each page into a rounded glass slab, then ray-marches front to back, refracting and tinting each layer.
+// It computes colored shadows cast through the pages on the wall. Front pages transmit the color of pages behind them.
 
-// bookSDFSize 是距离场边长（像素），覆盖图标 400×400 的画板。
+// bookSDFSize is the field texture size in pixels, covering the icon's 400-by-400 artboard.
 const bookSDFSize = 256
 
-// bookSDFRange 是距离场在画板单位里能表示的最远距离，超出部分夹到边；
-// bookSDFNear 是近场那张图的范围，8 位里每级约 0.05 单位。
+// bookSDFRange caps the distance representable in artboard units; farther values clamp to the boundary.
+// bookSDFNear sets the near-field range, about 0.05 unit per 8-bit step.
 const (
 	bookSDFRange = 48
 	bookSDFNear  = 6
@@ -246,7 +246,7 @@ var (
 	bookSDFBmp  [2]*ui.Bitmap
 )
 
-// bookSDF 返回三页的远场与近场距离场，第一次用到时现算（十来毫秒）。
+// bookSDF returns near and far distance fields for the three pages, baking them on first use in roughly ten milliseconds.
 func bookSDF() (far, near *ui.Bitmap) {
 	bookSDFOnce.Do(func() {
 		f, n := bakeBookSDF(bookSDFSize)
@@ -255,8 +255,8 @@ func bookSDF() (far, near *ui.Bitmap) {
 	return bookSDFBmp[0], bookSDFBmp[1]
 }
 
-// bakeBookSDF 把三页轮廓各光栅化一次，用两遍欧氏距离变换求到边的大致距离；
-// 离边几个像素以内改按折线轮廓求精确距离，否则像素网格的台阶会变成倒角上的波纹。正值在页外。
+// bakeBookSDF rasterizes each outline and uses two Euclidean distance transforms to approximate the distance to the edge.
+// Near the edge, use exact distance to the polyline to prevent pixel-grid steps from rippling across the bevel. Positive values are outside.
 func bakeBookSDF(n int) (far, near *image.RGBA) {
 	far = image.NewRGBA(image.Rect(0, 0, n, n))
 	near = image.NewRGBA(image.Rect(0, 0, n, n))
@@ -277,8 +277,8 @@ func bakeBookSDF(n int) (far, near *image.RGBA) {
 				inside[i] = edtInf
 			}
 		}
-		edt2D(inside, n)  // 页外像素到最近页内像素
-		edt2D(outside, n) // 页内像素到最近页外像素
+		edt2D(inside, n)  // Distance from an outside pixel to the nearest inside pixel.
+		edt2D(outside, n) // Distance from an inside pixel to the nearest outside pixel.
 		for i, a := range cov {
 			in := a >= 0.5
 			d := math.Sqrt(inside[i]) - 0.5
@@ -300,7 +300,7 @@ func bakeBookSDF(n int) (far, near *image.RGBA) {
 	return far, near
 }
 
-// bookOutline 把第 page 页的轮廓（只有 M、C、Z）展平成折线，画板坐标。
+// bookOutline flattens page's M, C, and Z commands to a polyline in artboard coordinates.
 func bookOutline(page int) [][4]float64 {
 	d := bookPages[page].d
 	for _, c := range "MCZ" {
@@ -355,7 +355,7 @@ func segsDist(segs [][4]float64, px, py float64) float64 {
 	return math.Sqrt(best)
 }
 
-// bookCoverage 是第 page 页在 n×n 网格上的覆盖率。
+// bookCoverage measures page coverage on an n-by-n grid.
 func bookCoverage(page, n int) []float64 {
 	img := bookPageSVG(page).Image(n, n, color.White)
 	cov := make([]float64, n*n)
@@ -367,7 +367,7 @@ func bookCoverage(page, n int) []float64 {
 
 const edtInf = 1e20
 
-// edt2D 原地把 f（0 为种子、edtInf 为空）换成到最近种子的平方距离（Felzenszwalb）。
+// edt2D replaces f in place with squared distance to the nearest seed (Felzenszwalb); zero is a seed and edtInf is empty.
 func edt2D(f []float64, n int) {
 	col := make([]float64, n)
 	d := make([]float64, n)

@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情页章节列表的几种状态，用虚构作品在内存里搭：单来源、全部来源（展开版本、仅某来源有）、冲突区、
-// 结构不同的来源、部分来源没载入。画法与详情页同一套（chapterHead、chapterLineRow），只截出有看头的几行。
+// Build fictional in-memory chapter lists for one source, unified versions, source-only chapters, conflicts, differing structures, and partial loads.
+// Include differing source structures and partially loaded sources. Reuse chapterHead and chapterLineRow for the relevant specimen rows.
 func (l *labState) chapterSpecimens() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -47,7 +47,7 @@ func (l *labState) chapterSpecimens() {
 	l.routeSpecimens()
 }
 
-// chapterSample 画样例 name 的标题行和 window 截出的几行（下标按 chapterView.lines）。
+// chapterSample renders the named specimen header and the rows in window, indexed by chapterView.lines.
 func (l *labState) chapterSample(name string, window func(*chapterView) (int, int)) {
 	a, d := l.host, l.chapterDetail(name)
 	c := ui.Current()
@@ -71,7 +71,7 @@ var labChapterTitles = []string{
 	"海雾", "返程", "告别", "归途", "旧照片", "再会", "雨季", "终点站",
 }
 
-// labChapters 是一个来源从旧到新的各话：names 给出每话的名字，chapter 的其余状态由 set 按话序改。
+// labChapters creates chapters in oldest-first source order from names; set supplies the rest of each chapter's state.
 func labChapters(manga int, names []string, now int64, set func(n int, c *chapter)) []chapter {
 	out := make([]chapter, len(names))
 	for i, name := range names {
@@ -103,7 +103,7 @@ func labManga(id int, title string) *manga {
 	return &manga{id: id, title: title, hue: 196, sat: 0.55, tinted: true}
 }
 
-// labWork 把 members 搭成一部作品，第一个为首选；failed 里的成员没取到章节。
+// labWork groups members with the first as preferred; members in failed have not loaded their chapters.
 func labWork(members []*detail, sources []string, failed ...int) *detail {
 	d := members[0]
 	w := &workDetail{supported: true, checked: true, others: map[int]*detail{}}
@@ -128,7 +128,7 @@ func (l *labState) chapterDetail(name string) *detail {
 	if d := l.chapterSamples[name]; d != nil {
 		return d
 	}
-	// 固定的虚构日期，不随测试时钟（从 1970 年起）或今天变
+	// Use fixed fictional dates independent of today or Tester's epoch-based clock.
 	now := time.Date(2026, 11, 28, 20, 0, 0, 0, time.Local).Unix()
 	read := func(upTo int) func(int, *chapter) {
 		return func(n int, c *chapter) { c.read = n <= upTo }

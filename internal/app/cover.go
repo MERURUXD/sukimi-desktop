@@ -13,12 +13,12 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// 封面在后台缩成小图后常驻内存，避免多尺寸切换或纹理回收后在界面线程重解码原图导致卡顿；总量受 coverBudget 限制。
+// Downscale covers off the UI thread and keep the thumbnails in memory within coverBudget, avoiding original-image redecodes after resize or texture eviction.
 const (
-	// 比书库最宽的格子和详情页大封面（coverW）略宽，各处绘制均不到缩小一半，避免 mygo 生成更小一级缩放。
+	// Make thumbnails slightly wider than the widest grid or detail cover, but keep draw sizes above half scale to avoid another MyGo downsample.
 	coverThumbW = 256
 	coverBudget = 192 << 20
-	// 最近显示过的不驱逐，避免刚滚出视野就被释放后立刻重新下载。
+	// Keep recently visible covers so scrolling just out of view does not immediately trigger a download.
 	coverKeep = 5 * time.Second
 )
 
@@ -27,32 +27,32 @@ type coverUse struct {
 	bytes int
 }
 
-// 封面载入动画对齐网页版 CoverImg：等待时一道斜向流光扫过占位，到了渐显；
-// 进来时已在内存里的封面直接显示，不渐显。
+// Match the web CoverImg motion: sweep a diagonal shimmer over the placeholder, then fade in the arriving cover.
+// Show covers already in memory when mounted without fading them again.
 const (
 	shimmerPeriod = 1600 * time.Millisecond
-	// 流光又慢又淡，约 30 帧足够：比 AnimationFrame 少一半整页重建，
-	// 也不让 Tester 每次输入都在冻结时钟下连画 20 帧。
+	// A slow, subtle shimmer only needs about 30 FPS, cutting page rebuilds compared with AnimationFrame.
+	// It also avoids letting Tester draw twenty frames per input while its clock is frozen.
 	shimmerStep = 33 * time.Millisecond
 	coverFadeIn = 400 * time.Millisecond
 )
 
 type coverInKey struct{ id int }
 
-// coverLoading 表示封面还在路上：有地址、没失败、取封面的 worker 在跑。
-// worker 没启动或取失败时占位是静态的，否则流光会一直转下去。
+// coverLoading requires a cover path, no failure, and an active cover worker queue.
+// Without workers or after failure, use a static placeholder rather than a perpetual shimmer.
 func (a *app) coverLoading(m *manga) bool {
 	return m.image == nil && m.path != "" && !m.coverFailed && a.coverJobs != nil
 }
 
-// coverShimmer 在封面框（须已 Clip）里画载入流光，减少动画时不画。
+// coverShimmer draws the loading sweep inside an already clipped box; omit it in reduced motion.
 func (a *app) coverShimmer(box ui.Element) {
 	if a.reduceMotion {
 		return
 	}
 	c := ui.Current()
 	size := box.Size()
-	// 流光按 shimmerStep 定时走，不逐帧：慢而淡的扫光不值得占满帧率
+	// Advance this slow shimmer on shimmerStep instead of requesting every display frame.
 	at := func() float32 {
 		return ui.EaseInOut(float32(c.Now().UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
 	}
@@ -76,8 +76,8 @@ func (a *app) coverShimmer(box ui.Element) {
 	)
 }
 
-// coverArt 在封面框里画封面：有图时画图（等到的渐显、NSFW 按 show 模糊），还在路上时画流光，
-// 都没有时什么也不画，留给调用方的底色或首字。box 须已 Clip，本函数在 box 的 Children 里调用。
+// coverArt renders the image if available, with arrival fade and NSFW blur as appropriate, or shimmers while loading.
+// Otherwise leave the caller's background or initials visible. Call inside the children of an already clipped box.
 func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
 	return a.coverArtLive(box, m, func() bool { return show }, "")
 }
@@ -91,7 +91,7 @@ func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label str
 		}
 		if m.coverWaited {
 			m.coverWaited, m.coverShownAt = false, c.Now()
-			// 减少动画时到的封面就是显示完了的，之后打开动画重建格子不能再淡入一次
+			// A cover that arrived with reduced motion is already settled; enabling motion and rebuilding the tile must not replay its fade.
 			if a.reduceMotion {
 				m.coverShownAt = time.Time{}
 			}
@@ -131,7 +131,7 @@ func (a *app) cover(m *manga) *ui.Bitmap {
 	return m.image
 }
 
-// 首帧绘制前尚未拿到屏幕缩放（见 mainView），暂按 1.5 计算。
+// Before mainView reports the display scale, assume 1.5 for the initial frame.
 func (a *app) thumbPx() int {
 	s := a.scale
 	if s == 0 {
@@ -157,7 +157,7 @@ func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
 	}
 }
 
-// replaceCover 换掉一部作品的封面。共享的旧位图等最后一个引用消失后才摘账。
+// replaceCover releases a shared old bitmap from the budget only after its final reference is gone.
 func (a *app) replaceCover(m *manga, bmp *ui.Bitmap, size int) {
 	old := m.image
 	m.image = bmp
@@ -195,8 +195,8 @@ func (a *app) hasCoverOwner(bmp *ui.Bitmap) bool {
 	return false
 }
 
-// 清理至上限的 3/4，避免每次超限都触发驱逐。
-// 先摘掉已经没有作品引用的账目（作品被丢弃），再按最久没看过的顺序驱逐。
+// Trim to three quarters of the limit so small subsequent additions do not repeatedly trigger eviction.
+// Remove accounting for unreferenced images first, then evict by least recent display.
 func (a *app) trimCovers() {
 	live := map[*ui.Bitmap]bool{}
 	for m := range a.coverMangas {
@@ -240,15 +240,15 @@ func (a *app) trimCovers() {
 	}
 }
 
-// 在后台 goroutine 中运行，避免阻塞界面线程。
+// Run this off the UI thread so decoding cannot block rendering.
 func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
 	if err := checkImagePixels(data); err != nil {
 		return nil, 0, 0, 0, false, flowPalette{}, err
 	}
 	img, decodeErr := decodeImage(data)
 	if decodeErr != nil || exifOrientation(data) > 1 {
-		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 解码（会自动转正）。
-		// 它只能按最长边限制，取下面的最大高度：竖封面与主路一样，横图最多宽到 2 倍。
+		// Use MyGo for formats the standard library does not support or for EXIF orientation; it applies orientation automatically.
+		// MyGo limits the longest edge. The cap below matches the main path for portrait covers and allows landscape covers at most twice as wide.
 		if bmp, err = ui.DecodeBitmapScaled(data, 2*maxW); err != nil {
 			return nil, 0, 0, 0, false, flowPalette{}, err
 		}
@@ -263,7 +263,7 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 	pal = coverPalette(img)
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	// 限制最大高度，避免长条图缩完仍占过多像素内存。
+	// Cap the height so extremely tall images do not retain excessive pixel memory after scaling.
 	if maxH := 2 * maxW; w > maxW || h > maxH {
 		k := min(float64(maxW)/float64(w), float64(maxH)/float64(h))
 		w, h = max(1, int(float64(w)*k+0.5)), max(1, int(float64(h)*k+0.5))

@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// kitShimmerShader 为骨架屏与不确定进度条提供 GPU 斜向扫光材质：
-// 用单通道柔和斜向高斯光带叠在中性基底上，延续 Sukimi 克制的单色光学气质；
-// 减少动态或无 GPU 降级时自动退为静态基底，避免逐像素 CPU 开销。
+// kitShimmerShader supplies the GPU sweep used by skeletons and indeterminate progress bars.
+// A single soft diagonal Gaussian band brightens a neutral base without adding hue.
+// Reduced motion uses a static base. Without GPU acceleration or CPU shaders, use a simple moving highlight instead of per-pixel shading.
 var kitShimmerShader = shader.MustCompile(`package main
 
 var Box vec4
@@ -65,7 +65,7 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 	if reduceMotion || (!p.Accelerated() && !glassShaderOnCPU) {
 		p.Fill(box, base, rad)
 		if !reduceMotion {
-			// 无 GPU 时用柔和位移高光条保持动感而不跑逐像素着色器
+			// Without a GPU shader, move a soft highlight strip rather than computing a per-pixel effect.
 			w := max(box.W*0.35, 28)
 			x := box.X - w + (box.W+w)*phase
 			p.Clip(box, rad, func() {
@@ -95,8 +95,8 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 	kitShimmerPool.Put(v)
 }
 
-// paintPrimarySheen 在深色实底按钮顶沿画一道 2 DIP 的渐隐高光，由按钮圆角裁出弧形，与玻璃控件的内侧亮边同源。
-// 只画顶沿：描整圈在浅色画布上会读成一道灰边。浅色底的按钮（暗色主题）不画。
+// paintPrimarySheen clips a fading 2-DIP highlight at the dark solid button's rounded top edge, echoing the lit inside edge of glass controls.
+// Paint only the top edge so it does not read as a gray border on a light canvas. Skip light fills in dark mode.
 func paintPrimarySheen(p *ui.Painter, r ui.Rect, radius float32) {
 	if r.W <= 2 || r.H <= 2 {
 		return

@@ -14,7 +14,7 @@ const (
 	stripCoverH  = float32(stripTileW) * 4 / 3
 )
 
-// stripState 记一条横滚作品的位置：离开页面、整行重建后仍停在原处。
+// stripState retains horizontal position across navigation and row rebuilds.
 type stripState struct{ scroll *ui.ScrollState }
 
 func (s *stripState) state() *ui.ScrollState {
@@ -24,9 +24,9 @@ func (s *stripState) state() *ui.ScrollState {
 	return s.scroll
 }
 
-// coverStrip 是一条横向滚动的作品（浏览页置顶行、搜索结果行）：占满页面宽度，往左滚时从玻璃侧栏下面穿过。
-// 竖向滚轮照旧滚整页（mygo 只把横向滚动交给 ScrollX 容器），Shift 加滚轮、触控板横扫与两端箭头横滚。
-// label 给整条作品读屏用，name 用在两端箭头的名字里。
+// coverStrip spans the page for featured browse or search results, sliding under the glass sidebar when scrolled left.
+// Vertical wheel input still scrolls the page; use Shift-wheel, horizontal trackpad input, or the end arrows to scroll the strip.
+// label names the strip for accessibility; name is included in the arrow labels.
 func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -39,10 +39,10 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	wrap.Children(func() {
 		track := ui.Row().Label(label).Style(
 			style.Overflow(style.ScrollX), style.Gap(stripTileGap), style.Align(style.Start),
-			// 上下留出悬停抬起和阴影的位置，免得被滚动容器裁掉
+			// Leave vertical room for hover lift and shadows so the scroll container does not clip them.
 			style.Padding(10, shelfRight, 12, pageLeft),
 		)
-		// 不画横向滚动条：它会从侧栏下面一直画过来；鼠标用两端箭头或 Shift 加滚轮
+		// Hide the horizontal scrollbar so it cannot draw under the sidebar. Mouse users can use the arrows or Shift-wheel.
 		track.TrackScroll(scroll).Scrollbars(false)
 		track.Children(tiles)
 		step := func(dir float32) {
@@ -71,7 +71,7 @@ func (a *app) coverStrip(st *stripState, label, name string, tiles func()) {
 	})
 }
 
-// stripTile 是横滚里一张作品的位置。
+// stripTile holds the position of one work in the horizontal strip.
 func stripTile(card func()) {
 	ui.Row().Style(style.Width(stripTileW), style.NoShrink(true)).Children(card)
 }

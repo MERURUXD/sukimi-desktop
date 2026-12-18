@@ -13,7 +13,7 @@ func (l *labState) foundationsPage() {
 	tk := kitTokens()
 	m := locales.In(c.Locale())
 
-	// 1. 语义色彩与表面层次
+	// 1. Semantic colors and surface hierarchy.
 	l.labSpecimen(m.LabFoundColors(), "Semantic Tokens · ≥ 4.5:1", func() {
 		swatches := []struct {
 			name, role string
@@ -51,7 +51,7 @@ func (l *labState) foundationsPage() {
 			}
 		})
 
-		// 明暗双主题并置对比条（演示 ui.Themed 局部切换）
+		// Side-by-side light and dark treatments via local ui.Themed scope.
 		ui.Row().Style(style.Wrap(true), style.Gap(12), style.Margin(6, 0, 0, 0)).Children(func() {
 			for _, pair := range []struct {
 				label string
@@ -77,7 +77,7 @@ func (l *labState) foundationsPage() {
 		})
 	})
 
-	// 2. 五档排版标尺
+	// 2. Five-step type scale.
 	l.labSpecimen(m.LabFoundTypography(), "Space Grotesk + Noto Sans SC", func() {
 		sample := l.copy(
 			"阅读进度同步与离线书架 · Chapter 128",
@@ -122,10 +122,10 @@ func (l *labState) foundationsPage() {
 		})
 	})
 
-	// 3. 间距标尺与同心圆角几何
+	// 3. Spacing scale and concentric corners.
 	l.labSpecimen(m.LabFoundSpacing(), "innerR = outerR − inset", func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Start)).Children(func() {
-			// 间距柱状标尺
+			// Bar chart for spacing.
 			ui.Column().Style(style.Grow(1), style.Basis(280), style.Gap(8)).Children(func() {
 				ui.Text(m.LabFoundSpaceScale()).Style(style.FontSize(fontBody), style.FontWeight(600))
 				for _, sp := range []struct {
@@ -147,11 +147,11 @@ func (l *labState) foundationsPage() {
 				}
 			})
 
-			// 同心圆角嵌套示意（24 -> pad 12 -> 12 与 44 -> pad 4 -> 36）
+			// Concentric nesting: radius 24 minus inset 12 gives radius 12; height 44 minus two 4-unit insets gives height 36.
 			ui.Column().Style(style.Grow(1), style.Basis(300), style.Gap(10)).Children(func() {
 				ui.Text(m.LabFoundConcentric()).Style(style.FontSize(fontBody), style.FontWeight(600))
 				ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Wrap(true)).Children(func() {
-					// 面板外 24 + 内边距 12 -> 子项圆角 12
+					// Panel radius 24 minus padding 12 gives a child radius of 12.
 					ui.Box().Style(style.Width(136), style.Height(92), style.Padding(menuPad), style.Radius(menuR), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).
 						Children(func() {
 							ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).
@@ -159,7 +159,7 @@ func (l *labState) foundationsPage() {
 									ui.Text("R24 → R12").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))
 								})
 						})
-					// 顶条高 44 (R22) + 内边距 4 -> 按钮高 36 (R18)
+					// A 44-DIP bar (R22) with a 4-DIP inset gives a 36-DIP button (R18).
 					ui.Row().Style(style.Height(barH), style.Padding(barPad), style.Gap(6), style.Radius(capsR), style.Align(style.Center), style.Background(tk.SurfaceSubtle), style.BorderWidth(1), style.BorderColor(tk.Border)).Children(func() {
 						ui.Box().Style(style.Height(barBtn), style.Padding(0, 14), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.BorderStrong)).Children(func() {
 							ui.Text("H44 → H36").Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"))

@@ -17,10 +17,10 @@ import (
 
 const labOptics = "optics"
 
-// labOpticsState 保存 Component Lab 玻璃光学实验页的全部交互状态。
-// params 与 customized 按 [0]=浅色、[1]=深色独立保存，切换明暗主题时互不覆盖。
+// labOpticsState holds interactive state for the lab's glass optics page.
+// params and customized have separate light [0] and dark [1] slots so switching themes does not overwrite them.
 type labOpticsState struct {
-	sceneIdx    int // 0 现有布局(外部采样), 1 低对比氛围底, 2 大幅插画(详情页), 3 内外全开
+	sceneIdx    int // 0 for the base external-sampling layout, 1 for a low-contrast backdrop, 2 for detail artwork, and 3 for combined optics.
 	params      [2]glassReflectParams
 	paramsInit  bool
 	customized  [2]bool
@@ -29,7 +29,7 @@ type labOpticsState struct {
 	realCovers  bool
 	coversReady bool
 
-	// 书库侧栏场景的交互状态
+	// Library sidebar stage interactions.
 	sideNav       string
 	sideSearch    string
 	sideScroll    *ui.ScrollState
@@ -85,8 +85,8 @@ func (o *labOpticsState) resetTheme(dark bool) {
 	o.customized[idx] = false
 }
 
-// loadLabOpticsCovers 优先读取本地 SUKIMI_DEMO_DATA / demo-data/covers 真实漫画封面（不入库），
-// 缺失时回退到内置高复杂度测试封面，确保在无外置素材的测试环境也能稳定渲染。
+// loadLabOpticsCovers prefers local fixture artwork from SUKIMI_DEMO_DATA or demo-data/covers.
+// Use bundled high-detail fixtures when those assets are absent so test environments still render consistently.
 func loadLabOpticsCovers(fallback []*ui.Bitmap) ([]*ui.Bitmap, bool) {
 	dir := os.Getenv("SUKIMI_DEMO_DATA")
 	if dir == "" {
@@ -185,9 +185,9 @@ func (l *labState) opticsPage() {
 		o.ensureReady(dark, l.sampleCovers)
 		cur := o.current(dark)
 
-		// 1. 顶部光学模式切换、独立能力开关与实时参数面板
+		// 1. Optics mode, independent toggles, and live parameter panel.
 		l.labSpecimen(m.LabOpticsControlsTitle(), "SDF · Snell · Seen/Under · GPU Backdrop", func() {
-			// 独立开关 + 诊断指标 + 面板折展
+			// Independent toggles, diagnostics, and panel disclosure.
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 				l.opticsFlagToggle(dark, "reflect", m.LabOpticsToggleReflect(), &cur.On)
 				l.opticsFlagToggle(dark, "edgefade", m.LabOpticsToggleEdgeFade(), &cur.WindowEdgeFade)
@@ -211,7 +211,7 @@ func (l *labState) opticsPage() {
 				}))
 			})
 
-			// 实时光学诊断条：当前主题独立参数槽、捕获外扩边距、侧栏纹理估算与素材来源
+			// Live optics diagnostics show the active theme slot, capture overscan, estimated sidebar texture size, and asset source.
 			look := glassLookFor(dark, glassLiquid)
 			resSide := resolveReflect(*cur, sideW, false)
 			sideRect := ui.Rect{X: edge, Y: edge, W: sideW, H: 760}
@@ -250,7 +250,7 @@ func (l *labState) opticsPage() {
 				kitBadge(coverTag, toneNeutral)
 			})
 
-			// 实时调参面板（两列：采样几何 / 溢光；仅作用于当前主题参数槽）。折射只跟设置里的玻璃调参走，这里不调。
+			// Adjust sampling geometry and glow for the current theme slot only. Refraction still follows the normal glass settings.
 			ui.Show(live(func() bool { return o.showTuner }), func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Start), style.Margin(4, 0, 0, 0)).Children(func() {
 					l.opticsSliderGroup(dark, m.LabOpticsGroupReflect(), opticsReflectSliders)
@@ -259,7 +259,7 @@ func (l *labState) opticsPage() {
 			})
 		})
 
-		// 2. 书库侧栏 4 大对照场景（大面积玻璃）
+		// 2. Four library-sidebar scenes for large glass surfaces.
 		l.labSpecimen(m.LabOpticsSidebarTitle(), "220×460 DIP · Real Covers · 4.5:1 Nav Text", func() {
 			sceneLabels := []string{
 				m.LabOpticsScene1(),
@@ -283,24 +283,24 @@ func (l *labState) opticsPage() {
 
 			l.opticsSidebarStage(o.sceneIdx, cur)
 
-			// 反射关 / 开同屏对比条（同一封面边界切面）
+			// Compare reflection off and on along the same cover boundary.
 			ui.Column().Style(style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
 				ui.Text(m.LabOpticsCompareStrip()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(tk.Ink))
 				l.opticsCompareStrip(dark)
 			})
 		})
 
-		// 2b. 高饱和发光胶囊对照舞台（对标参考图 3 内折射卡片 & 图 4 外部彩光胶囊）
+		// 2b. Saturated glow comparison for the internal-refraction card and external-light capsule.
 		l.labSpecimen(m.LabOpticsNeonTitle(), "Dual Blur · Smooth Corner · Luminous Rim", func() {
 			l.opticsNeonReferenceStage()
 		})
 
-		// 3. 小型玻璃组件：Tabs · Slider · Switch
+		// 3. Small glass controls: tabs, slider, and switch.
 		l.labSpecimen(m.LabOpticsSmallTitle(), "SliderLens · Lift & Drag · Cross-Boundary", func() {
 			l.opticsSmallControlsStage()
 		})
 
-		// 4. 中型玻璃组件：Popover · 浮动菜单 · 形变连续性沙盒
+		// 4. Medium glass components: popover, floating menu, and morph continuity sandbox.
 		l.labSpecimen(m.LabOpticsMediumTitle(), "popMorph · Multi-Glass · Static/Morph Parity", func() {
 			l.opticsMediumAndMorphStage()
 		})
@@ -344,12 +344,12 @@ func (l *labState) opticsSliderGroup(dark bool, heading string, specs []opticsSl
 	})
 }
 
-// opticsSidebarStage 构建 4 种书库侧栏对照场景：
+// opticsSidebarStage builds four comparison scenes for the library sidebar:
 //
-//	0: 保持现有书库布局（侧栏在纯画布底上，右侧紧邻真实封面网格，仅靠外部采样获取光学信息）
-//	1: 延伸至侧栏下方的低对比度环境背景 + 右侧封面（测试内部折射）
-//	2: 延伸至侧栏下方的大幅插画/封面背景（模拟详情页等强内容背景）
-//	3: 环境背景延伸 + 右侧密集真实封面（内外光学全开对照）
+// 0: Keep the canvas under the sidebar, with covers beside it so only external sampling supplies detail.
+// 1: Extend a low-contrast backdrop beneath the sidebar, with covers beside it, to test internal refraction.
+// 2: Extend large artwork below the sidebar to simulate a detail view's strong backdrop.
+// 3: Combine the backdrop extension and dense covers beside the sidebar to compare both optical inputs.
 func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassReflectParams) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -360,18 +360,18 @@ func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassReflectParams) {
 		return
 	}
 
-	// 侧栏按顶部当前参数渲染，场景底图按 sceneIdx 独立切换。
+	// Render the sidebar with the active parameters. Change the backdrop independently through sceneIdx.
 	ui.Box().Key("optics-sidebar-stage").Style(style.Height(472), style.Radius(chromeR), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
-		// 底层场景背景
+		// Base scene backdrop.
 		switch sceneIdx {
 		case 1:
-			// 场景 2：低对比度柔和氛围背景延伸至侧栏下方
+			// Scene 2 extends a soft, low-contrast backdrop under the sidebar.
 			l.paintLowContrastAmbientBackdrop(t.Dark)
 		case 2:
-			// 场景 3：大幅封面/插画直接延伸至侧栏下方（模拟详情页）
+			// Scene 3 extends the detail-style artwork directly under the sidebar.
 			hero := covers[o.heroCoverIdx%len(covers)]
 			ui.Image(hero).Fit(ui.Cover).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
-			// 叠加轻微纵向可读性渐变（同详情页背景氛围，但保留足够纹理与色彩层次以验证折射）
+			// Add a slight vertical readability gradient without removing the texture and color needed to assess refraction.
 			wash := style.Palette.Background
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{
 				Angle: 180,
@@ -382,20 +382,20 @@ func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassReflectParams) {
 				},
 			}))
 		case 3:
-			// 场景 4：环境氛围底延伸至侧栏下方 + 右侧密集真实封面紧贴侧栏右缘
+			// Scene 4 extends the backdrop and packs covers against the sidebar's right edge.
 			l.paintLowContrastAmbientBackdrop(t.Dark)
 		}
 
-		// 右侧书库内容区（保持与正式书库一致的间距：侧栏 left=12, width=220, gap=12 -> 内容区 left=244）
+		// Match production spacing: sidebar x=12, width=220, and gap=12 put the content at x=244.
 		contentLeft := float32(edge + sideW + edge)
 		if sceneIdx == 2 {
-			// 场景 3 右侧呈现详情页风格布局 + 底部延伸画作
+			// The right side of scene 3 uses a detail-page layout over extended artwork.
 			l.opticsDetailRightPane(contentLeft, covers[o.heroCoverIdx%len(covers)], covers)
 		} else {
 			l.opticsLibraryCoverGrid(contentLeft, covers)
 		}
 
-		// 左侧真实结构书库侧栏（220 DIP 宽，完整导航文字以严格检验可读性）
+		// Use the real 220-DIP sidebar with full navigation labels to check readability.
 		side := ui.Column().Key("optics-mock-sidebar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge), style.Width(sideW), style.Padding(12, 0, 10, 0), style.Radius(chromeR), style.Background(style.Transparent)).Material(liquid{reflect: opt})
 		side.Children(func() {
 			l.opticsMockSidebarContent()
@@ -404,7 +404,7 @@ func (l *labState) opticsSidebarStage(sceneIdx int, opt *glassReflectParams) {
 }
 
 func (l *labState) paintLowContrastAmbientBackdrop(dark bool) {
-	// 低对比度柔和多色渐变，确保在 CPU 与 GPU 上都呈现稳定的氛围过渡。
+	// A soft, low-contrast multicolor gradient gives a consistent backdrop on CPU and GPU.
 	var stops []ui.GradientStop
 	if dark {
 		stops = []ui.GradientStop{
@@ -422,7 +422,7 @@ func (l *labState) paintLowContrastAmbientBackdrop(dark bool) {
 		}
 	}
 	ui.Box().Key("optics-ambient-bg").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{Angle: 132, Stops: stops}))
-	// 再叠加一层低饱和斜向色带，提供温和的内部折射梯度变化
+	// Add a muted diagonal color band to vary the internal refraction gradient gently.
 	accentA := style.RGBA(96, 152, 240, pickAlpha(dark, 0.22, 0.24))
 	accentB := style.RGBA(236, 124, 148, pickAlpha(dark, 0.20, 0.22))
 	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{
@@ -443,14 +443,14 @@ func (l *labState) opticsLibraryCoverGrid(left float32, covers []*ui.Bitmap) {
 	ui.Box().Key("optics-cover-grid-wrap").Style(style.Position(style.Absolute), style.Left(left), style.Top(edge), style.Right(edge), style.Bottom(edge), style.Overflow(style.Clip)).Children(func() {
 		ui.ScrollView().Key("optics-cover-scroll").TrackScroll(o.sideScroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Column().Style(style.Padding(0, 6, 16, 0), style.Gap(12)).Children(func() {
-				// 顶部书库标题行
+				// Library title row.
 				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
 					ui.Text(m.NavLibrary()).Style(style.FontSize(fontHead), style.FontWeight(700), style.SingleLine(true))
 					kitBadge(fmt.Sprintf("%d", len(covers)), toneNeutral)
 					ui.Spacer()
 					ui.Text(m.LabOpticsScrollHint()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 				})
-				// 3 行 × 4 列真实封面网格（第一列紧贴侧栏右沿 12 DIP 处！）
+				// Three-by-four cover grid, beginning 12 DIP from the sidebar's right edge.
 				for row := range 3 {
 					ui.Row().Style(style.Gap(12)).Children(func() {
 						for col := range 4 {
@@ -489,7 +489,7 @@ func (l *labState) opticsDetailRightPane(left float32, hero *ui.Bitmap, covers [
 				})
 			})
 		})
-		// 下方一排关联推荐封面
+		// Related recommendations below the grid.
 		ui.Row().Style(style.Gap(12)).Children(func() {
 			for i := range 4 {
 				idx := (i + 1) % len(covers)
@@ -577,7 +577,7 @@ func (l *labState) opticsMockSidebarContent() {
 	})
 }
 
-// opticsCompareStrip 在同一封面边界上并排对比反射关与开（各元素自带反射覆写），关的一侧即原版液态玻璃。
+// opticsCompareStrip compares the same cover boundary with reflection off and on, using per-element overrides. Off is the baseline glass.
 func (l *labState) opticsCompareStrip(dark bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -603,7 +603,7 @@ func (l *labState) opticsCompareStrip(dark bool) {
 			optCopy.On = i > 0
 			ui.Column().Style(style.Grow(1), style.Basis(158), style.MinWidth(148), style.Gap(6)).Children(func() {
 				ui.Box().Key(fmt.Sprintf("optics-cmp-%d", i)).Style(style.Height(138), style.Radius(radiusMD), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
-					// 左半纯画布（模拟侧栏区），右半紧贴两张高饱和真实封面（模拟书库相邻封面）
+					// Use a plain canvas on the left and two saturated covers directly to its right to mimic the library boundary.
 					ui.Column().Style(style.Position(style.Absolute), style.Left(92), style.Top(6), style.Right(6), style.Bottom(6), style.Gap(6)).Children(func() {
 						ui.Box().Style(style.Grow(1), style.Radius(8), style.Overflow(style.Clip)).Children(func() {
 							ui.Image(coverA).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -612,7 +612,7 @@ func (l *labState) opticsCompareStrip(dark bool) {
 							ui.Image(coverB).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 						})
 					})
-					// 左侧玻璃条，距右侧封面仅 10 DIP
+					// Place the glass strip just 10 DIP from the adjacent covers.
 					ui.Column().Style(style.Position(style.Absolute), style.Left(8), style.Top(8), style.Bottom(8), style.Width(74), style.Padding(10, 8), style.Gap(6), style.Radius(14), style.Background(style.Transparent)).Material(liquid{reflect: &optCopy}).Children(func() {
 						ui.Text(m.NavLibrary()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 						ui.Text(m.NavUpdates()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkSecondary), style.SingleLine(true))
@@ -638,7 +638,7 @@ func (l *labState) opticsSmallControlsStage() {
 	if len(o.covers) == 0 {
 		return
 	}
-	// 真实封面拼接条做背景，在上面直接操作 Tabs、Slider、Switch，观察小尺寸镜片与玻璃按钮的折射和环境反射。
+	// Use a strip of covers behind tabs, sliders, and switches to inspect refraction and ambient reflection on small lenses and buttons.
 	ui.Box().Key("optics-small-stage").Style(style.Height(196), style.Radius(radiusLG), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Gap(4)).Children(func() {
 			for i := range 6 {
@@ -648,7 +648,7 @@ func (l *labState) opticsSmallControlsStage() {
 			}
 		})
 		ui.Column().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Right(16), style.Bottom(16), style.Gap(12), style.Justify(style.Center)).Children(func() {
-			// 第一行：玻璃胶囊承载 Tabs + 独立玻璃胶囊按钮
+			// First row: tabs in a glass capsule and an independent glass capsule button.
 			bar := ui.Row().Style(style.Height(barH), style.Padding(barPad-1), style.Gap(8), style.Radius(capsR), style.Align(style.Center), style.Background(style.Transparent)).Material(liquid{reflect: cur})
 			bar.Children(func() {
 				capsuleTabs(&o.smallTab,
@@ -661,7 +661,7 @@ func (l *labState) opticsSmallControlsStage() {
 				}).OnClick(act(func() { l.logEvent("Optics small pill") }))
 			})
 
-			// 第二行：玻璃承载 Slider + Switch（拖动即可观察镜片抬起时的内外光学）
+			// Second row: slider and switch on glass; drag to expose internal and external optics as their lenses lift.
 			ctrlRow := ui.Row().Style(style.Padding(10, 16), style.Gap(18), style.Radius(radiusLG), style.Align(style.Center), style.Background(style.Transparent)).Material(liquid{reflect: cur})
 			ctrlRow.Children(func() {
 				ui.Row().Style(style.Grow(1), style.MinWidth(180), style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -696,7 +696,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 	}
 
 	ui.Box().Key("optics-medium-stage").Style(style.Height(320), style.Radius(radiusLG), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
-		// 背景：真实漫画封面网格，检验中型 Popover、浮动菜单与形变水滴在复杂图像上的表现
+		// A cover grid tests medium popovers, floating menus, and morphing drops over complex images.
 		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Gap(6), style.Padding(6)).Children(func() {
 			for i := range 5 {
 				ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Radius(coverR), style.Overflow(style.Clip)).Children(func() {
@@ -705,7 +705,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 			}
 		})
 
-		// 左上：交互式 Popover + 浮动菜单触发按钮（并排多玻璃共存）
+		// Place interactive popover and menu triggers together at the top left to compare adjacent glass elements.
 		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Gap(10), style.Align(style.Center)).Children(func() {
 			popBtn := kitButton(m.LabOpticsOpenPopover(), kitButtonOpts{
 				Variant: btnGlass,
@@ -747,7 +747,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 			})
 		})
 
-		// 右侧常驻中型浮动玻璃菜单卡片（不需点击即能直接对照与截屏，并测试相邻玻璃边界）
+		// Keep a medium floating menu visible on the right for screenshots and comparison of adjacent glass boundaries without a click.
 		ui.Column().Key("optics-static-float-menu").Style(style.Position(style.Absolute), style.Right(18), style.Top(18), style.Width(236), style.Padding(menuPad), style.Gap(4), style.Radius(menuR), style.Background(style.Transparent)).Material(liquid{reflect: cur}).Children(func() {
 			ui.Text(m.LabOpticsFloatMenuHeading()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted), style.Padding(4, 10, 4, 10))
 			for _, it := range []struct {
@@ -769,7 +769,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 			}
 		})
 
-		// 左下：静止态 ↔ 形变态连续性沙盒（morphSurface 与 liquid 共用同一光学模型）
+		// Compare resting and morphing states at bottom left. morphSurface and liquid share the optical model.
 		t := float32(o.morphScrub)
 		ui.Box().Key("optics-morph-preview").Style(style.Position(style.Absolute), style.Left(16), style.Bottom(16)).Style(style.Width(360), style.Height(184)).Material(morphSurface{
 			Platter: ui.Rect{
@@ -796,7 +796,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 		})
 	})
 
-	// 形变连续性微调滑条
+	// Morph continuity slider.
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 		ui.Text(m.LabOpticsMorphScrub()).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
 		slider(&o.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabOpticsMorphScrub()).Style(style.Width(260))
@@ -804,8 +804,8 @@ func (l *labState) opticsMediumAndMorphStage() {
 	})
 }
 
-// opticsNeonReferenceStage 在深色炭灰画布上并排放原版液态玻璃卡片（只有折射）与叠加环境反射的玻璃胶囊，
-// 对照外部彩光点亮边缘的效果。
+// opticsNeonReferenceStage places baseline refraction-only glass beside a capsule with ambient reflection on a dark charcoal canvas,
+// showing how external colors light up the edges.
 func (l *labState) opticsNeonReferenceStage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -813,10 +813,10 @@ func (l *labState) opticsNeonReferenceStage() {
 	darkCanvas := style.RGB(28, 30, 36)
 	ui.Themed(darkTheme).Key("optics-neon-theme").Children(func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(14)).Children(func() {
-			// 左舞台：原版液态玻璃卡片，只有折射、不叠加反射
+			// The left stage shows baseline glass with refraction but no ambient reflection overlay.
 			inOpt := glassReflectParams{}
 			ui.Box().Key("optics-neon-internal").Style(style.Grow(1), style.Basis(420), style.Height(220), style.Radius(radiusLG), style.Background(darkCanvas), style.Overflow(style.Clip)).Children(func() {
-				// 两排高饱和彩色胶囊横穿卡片背后
+				// Two rows of saturated capsules pass beneath the cards.
 				row1 := []struct {
 					x, w float32
 					col  style.Color
@@ -841,7 +841,7 @@ func (l *labState) opticsNeonReferenceStage() {
 				for _, p := range row2 {
 					ui.Box().Style(style.Position(style.Absolute), style.Left(p.x), style.Top(114), style.Radius(23), style.Background(p.col)).Style(style.Width(p.w), style.Height(46))
 				}
-				// 两张圆角玻璃卡片覆于彩色胶囊之上
+				// Two rounded glass cards overlay the colorful capsules.
 				ui.Column().Key("optics-neon-card1").Style(style.Position(style.Absolute), style.Left(44), style.Top(30), style.Padding(16), style.Gap(4), style.Radius(24), style.Background(style.Transparent)).Style(style.Width(152), style.Height(160)).
 					Material(liquid{reflect: &inOpt}).Children(func() {
 					ui.Text("Sukimi").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.RGB(245, 245, 247)))
@@ -862,18 +862,18 @@ func (l *labState) opticsNeonReferenceStage() {
 				})
 			})
 
-			// 右舞台：外部环境发光胶囊（始终读深色参数槽，上下留暗缝，仅靠外部采样让绿/珊瑚/青/紫胶囊点亮玻璃边缘）
+			// The right stage always uses the dark optics slot. Gaps above and below isolate external highlights from the green, coral, cyan, and purple capsule lights.
 			extOpt := *o.current(true)
 			extOpt.On = true
 			ui.Box().Key("optics-neon-external").Style(style.Grow(1), style.Basis(360), style.Height(220), style.Radius(radiusLG), style.Background(darkCanvas), style.Overflow(style.Clip)).Children(func() {
-				// 上排发光胶囊（位于玻璃胶囊上方 12 DIP 外部）
+				// Top-row lights sit 12 DIP above and outside the glass capsule.
 				ui.Box().Style(style.Position(style.Absolute), style.Left(14), style.Top(10), style.Radius(24), style.Background(style.RGB(62, 246, 134))).Style(style.Width(136), style.Height(48))
 				ui.Box().Style(style.Position(style.Absolute), style.Left(166), style.Top(10), style.Radius(24), style.Background(style.RGB(252, 100, 82))).Style(style.Width(172), style.Height(48))
 				ui.Box().Style(style.Position(style.Absolute), style.Left(352), style.Top(10), style.Radius(24), style.Background(style.RGB(84, 240, 248))).Style(style.Width(90), style.Height(48))
-				// 下排发光胶囊（位于玻璃胶囊下方 14 DIP 外部）
+				// Bottom-row lights sit 14 DIP below and outside the glass capsule.
 				ui.Box().Style(style.Position(style.Absolute), style.Left(18), style.Top(162), style.Radius(24), style.Background(style.RGB(44, 238, 244))).Style(style.Width(148), style.Height(48))
 				ui.Box().Style(style.Position(style.Absolute), style.Left(182), style.Top(162), style.Radius(24), style.Background(style.RGB(142, 132, 252))).Style(style.Width(176), style.Height(48))
-				// 中央深色玻璃胶囊：背后纯炭灰，上下边缘仅通过外部宽模糊采样被邻近胶囊点亮
+				// The center capsule overlays plain charcoal. Only wide external blur from adjacent lights colors its top and bottom edges.
 				ui.Column().Key("optics-neon-pill").Style(style.Position(style.Absolute), style.Left(78), style.Top(70), style.Radius(39), style.Align(style.Center), style.Justify(style.Center), style.Gap(2), style.Background(style.Transparent)).Style(style.Width(210), style.Height(78)).
 					Material(liquid{reflect: &extOpt}).Children(func() {
 					ui.Text(m.LabOpticsNeonPillTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.TextColor(style.RGB(255, 255, 255)))

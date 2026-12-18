@@ -11,29 +11,29 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// labHomeData 是「首页小组件」页的示例数据：一份虚构书库（在读、好久没看、还没开始三组），
-// 稍后再看的标记与一份下载队列，都按打开 Lab 当天生成。继续阅读的几种空状态各用一份首页状态。
+// labHomeData supplies a fictional library with in-progress, stale, and unstarted works, plus Read Later marks and a download queue.
+// Anchor fixtures to the day the lab opens, with separate Home state for each Continue Reading empty state.
 type labHomeData struct {
 	day, year int
 	works     []*manga
 
-	page   *homePage // 在读：继续阅读、好久没看、随便看看共用
-	start  *homePage // 一部都还没读
-	caught *homePage // 读过，但都读完了
-	wait   *homePage // 最近阅读还没到
+	page   *homePage // Active reading shared by Continue Reading, Stale, and Random Picks.
+	start  *homePage // No works started.
+	caught *homePage // All previously read works are complete.
+	wait   *homePage // Recent Reads has not loaded yet.
 
-	contStyle int // 0 默认、1 票根
-	contWidth int // 0 半宽、1 整宽、2 宽屏
-	contState int // 0 在读、1 还没开始、2 都读完了、3 加载中
-	staleIdx  int // 0 半宽、1 整宽
+	contStyle int // 0 for the default style, 1 for the ticket.
+	contWidth int // 0 for half width, 1 for full width, and 2 for widescreen.
+	contState int // 0 for reading, 1 for not started, 2 for all finished, and 3 for loading.
+	staleIdx  int // 0 for half width, 1 for full width.
 	laterIdx  int
 	randomIdx int
-	dlIdx     int // 0 半宽、1 整宽、2 已暂停
+	dlIdx     int // 0 for half width, 1 for full width, and 2 for paused.
 }
 
 const labHomeBaseID = 991001
 
-// labHomeWorks：前 5 部在读，接着 7 部好久没看，最后 9 部还没开始；标题都是虚构的。
+// labHomeWorks creates five in-progress, seven stale, and nine unstarted fictional works.
 var labHomeWorks = []struct {
 	title, author string
 	hue           float32
@@ -65,13 +65,13 @@ func (l *labState) homeCards() *labHomeData {
 			image: l.sampleCovers[i%len(l.sampleCovers)], source: "Sukimi Lab", sourceName: "Sukimi Lab",
 			total: 24 + i*7%40, status: backend.StatusOngoing}
 		switch {
-		case i < 5: // 在读：最近几天读过
+		case i < 5: // In progress: read within the last few days.
 			m.read, m.everRead, m.unread = ts-int64(i)*day/2-3600, true, 3+i*2
 			m.readName = "第 " + strconv.Itoa(12+i*3) + " 话"
-		case i < 12: // 好久没看：最后一次读在两周以前
+		case i < 12: // Stale: last read at least two weeks ago.
 			m.read, m.everRead, m.unread = ts-int64(18+(i-5)*23)*day, true, 2+(i-5)*3
 			m.readName = "第 " + strconv.Itoa(5+(i-5)*4) + " 话"
-		default: // 还没开始
+		default: // Not started.
 			m.unread = m.total
 		}
 		h.works = append(h.works, m)
@@ -83,7 +83,7 @@ func (l *labState) homeCards() *labHomeData {
 	h.caught = &homePage{seed: "lab", loaded: true, anyRead: true}
 	h.wait = &homePage{seed: "lab"}
 
-	// 稍后再看：混着好久没看和还没开始的，按加入时间倒序排
+	// Read Later mixes stale and unstarted works in reverse order of when they were added.
 	user := 0
 	a.marks.user = &user
 	if a.marks.values == nil {
@@ -106,7 +106,7 @@ func (l *labState) homeCards() *labHomeData {
 	return h
 }
 
-// labHomePage 用最近阅读的原始结果走一遍 fill，继续阅读、也在读、这一周的阅读都按真实规则排出来。
+// labHomePage runs fixture Recent Reads through fill so Continue Reading, other works, and Week use the production rules.
 func labHomePage(now time.Time, reading []*manga) *homePage {
 	p := &homePage{seed: "lab", loaded: true}
 	ts := now.Unix()
@@ -117,12 +117,12 @@ func labHomePage(now time.Time, reading []*manga) *homePage {
 		ch.LastReadAt = read
 		var next *backend.Chapter
 		switch i % 3 {
-		case 0: // 读到一半
+		case 0: // Mid-chapter.
 			ch.LastPage = 6 + i*2
-		case 1: // 读完这一话，接下一话
+		case 1: // Completed this chapter; resume at the next.
 			ch.Read, ch.LastPage = true, ch.Pages-1
 			next = &backend.Chapter{ID: ch.ID + 1, Name: "第 " + strconv.Itoa(13+i*3) + " 话", Number: float64(13 + i*3), Pages: 22}
-		default: // 页数还不知道
+		default: // Page count is unknown.
 			ch.Pages, ch.LastPage = 0, 9
 		}
 		nodes = append(nodes, backend.Read{
@@ -136,7 +136,7 @@ func labHomePage(now time.Time, reading []*manga) *homePage {
 	return p
 }
 
-// labDownloadQueue 排出下载队列的四种状态：失败、下载中、排队、刚下完。
+// labDownloadQueue creates failed, active, queued, and recently completed entries.
 func labDownloadQueue(works []*manga) []download {
 	var q []download
 	add := func(i int, n int, state backend.DownloadState, progress float64) {
@@ -156,15 +156,15 @@ func labDownloadQueue(works []*manga) []download {
 	return q
 }
 
-// homeCardsPage 展示首页的其余小组件：继续阅读（两种样式、三档宽度、空和载入状态）、好久没看、稍后再看、随便看看、下载。
-// 卡片都调业务里的同一批函数，封面会打开详情，Lab 没连服务端，卡片内容按首页编辑模式的做法不接指针。
+// homeCardsPage shows the remaining Home widgets, with Continue Reading styles, widths, and empty and loading cases.
+// Use production card builders but ignore pointer input like Home editing because cover clicks require a connected backend.
 func (l *labState) homeCardsPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	h := l.homeCards()
 	a := l.host
 	canvas := kitTokens().Canvas
-	// 分段切换只 touch，这一页不在读 epoch 的 Dynamic 里。
+	// Tabs call touch; this page is not inside the Dynamic that reads epoch.
 	ui.Dynamic(func() {
 		epoch.Get()
 		l.homeCardsBody(m, h, a, canvas)
@@ -182,7 +182,7 @@ func (l *labState) homeCardsBody(m locales.Messages, h *labHomeData, a *app, can
 				l.logEvent(m.LabHomeNextWork())
 			}))
 		})
-		// 样式存在首页布局里；Lab 的宿主不保存配置，按选中的样式改就行
+		// Style lives in the Home layout. The lab host does not save preferences, so update the selected style directly.
 		if a.cfg.Home.Style == nil {
 			a.cfg.Home.Style = map[string]string{}
 		}
@@ -209,7 +209,7 @@ func (l *labState) homeCardsBody(m locales.Messages, h *labHomeData, a *app, can
 	l.labSpecimenOn(canvas, homeModuleTitle(m, "random"), "randomBlock · PickBatch · homeSwapAnim", func() {
 		ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			capsuleTabs(&h.randomIdx, m.LabChartsHalf(), m.LabChartsFull())
-			// 卡片标题行里的「换一批」跟着内容不接指针，这里放一个同样只加批次号的按钮
+			// The heading's reshuffle action is inert with the rest of the card; offer a separate button that increments the same batch counter.
 			softButton(m.HomeRandomNewBatchShort()).OnClick(act(func() {
 				h.page.batch++
 				l.logEvent(m.HomeRandomNewBatch())

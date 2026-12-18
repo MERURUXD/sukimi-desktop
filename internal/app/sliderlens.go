@@ -10,15 +10,15 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 滑块镜片风格，跟随应用当前的材质设置（glassStyleNow）与系统减少透明度偏好。
+// Slider lens variants follow the app material in glassStyleNow and the system Reduce Transparency preference.
 type sliderLensKind uint8
 
 const (
-	sliderLensSolid    sliderLensKind = iota // 实底或减少透明度：不采样背景，只用实色滑块
-	sliderLensMagnify                        // 磨砂模式：Sukimi 网页式轻透放大胶囊（无折射色散）
-	sliderLensStandard                       // MyGo 标准玻璃：通透折射镜片（无色散，不吃液态玻璃调参）
-	sliderLensRegular                        // 使用 Regular 清透材质，不叠加旧镜片的色散和固定高光
-	sliderLensLiquid                         // 旧液态玻璃对照镜片
+	sliderLensSolid    sliderLensKind = iota // Solid or reduced transparency: use an opaque thumb without sampling the backdrop.
+	sliderLensMagnify                        // Frosted mode: web-style translucent magnifying capsule without chromatic refraction.
+	sliderLensStandard                       // Standard MyGo glass: clear refracting lens, without dispersion or Liquid Glass tuning.
+	sliderLensRegular                        // Regular clear glass, without the legacy lens's additional dispersion or fixed highlights.
+	sliderLensLiquid                         // Legacy Liquid Glass lens for comparison.
 )
 
 func sliderLensMode(p *ui.Painter) sliderLensKind {
@@ -45,27 +45,27 @@ func sliderLensMode(p *ui.Painter) sliderLensKind {
 
 type sliderLensParams struct {
 	box        ui.Rect
-	lift       float32 // 0..1：镜片光学抬起强度（按下、拖动或滑动中），控制折射、放大、色散与浮影
-	alpha      float32 // 0..1：整片可见度（零值或小于 lift 时取 lift），供落定柔光阶段保持连续淡出
-	zoom       float32 // 中心放大倍率增量，例如 0.08 表示 1.08×
-	rimRatio   float32 // 折射边宽占短边的比例（液态玻璃用）
-	rimMax     float32 // 折射边宽上限（DIP）
-	shiftRatio float32 // 折射峰值偏移占边宽的比例
-	dispersion float32 // 红蓝通道色散比例
-	blur       float32 // 背景微模糊（DIP）：用于落定磨砂态与清透镜片之间的连续材质过渡
-	// 交互光照（指针追光或落定柔光）：lightStrength <= 0 时不绘制额外局部光斑
-	lightPos      ui.Point // 光源坐标（与 box 同坐标系）
-	lightRadius   float32  // 径向光斑高斯半径（DIP）
-	lightStrength float32  // 光斑强度（0..1）
-	lightShiftX   float32  // 边缘倒角高光方向随指针/运动速度的水平偏转（-1..1）
+	lift       float32 // Optical lift in [0, 1] during press, drag, or motion, controlling refraction, magnification, dispersion, and shadow.
+	alpha      float32 // Overall opacity in [0, 1], floored by lift, so the settling glow can fade continuously.
+	zoom       float32 // Central magnification increment; 0.08 means 1.08x.
+	rimRatio   float32 // Refraction edge width as a fraction of the short side for Liquid Glass.
+	rimMax     float32 // Maximum refraction edge width in DIP.
+	shiftRatio float32 // Peak refraction offset as a fraction of edge width.
+	dispersion float32 // Red/blue dispersion ratio.
+	blur       float32 // Slight backdrop blur in DIP to blend between frosted resting and clear lifted states.
+	// Interactive pointer or settling light; lightStrength <= 0 disables the additional spot.
+	lightPos      ui.Point // Light position in the same coordinate system as box.
+	lightRadius   float32  // Gaussian light-spot radius in DIP.
+	lightStrength float32  // Light-spot intensity in [0, 1].
+	lightShiftX   float32  // Horizontal bevel-highlight direction in [-1, 1], influenced by pointer position or movement velocity.
 }
 
-// paintSliderLens 在已绘制好的底轨或文字上方叠加滑块镜片：
-//   - Regular：清透玻璃随抬起程度放大背景，分段控件单独处理文字折射；
-//   - 旧液态玻璃对照：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
-//   - MyGo 标准玻璃：通透折射镜片 + 交互光照（无色散）；
-//   - 磨砂模式：轻透半透明胶囊 + 干净放大 + 交互光照（无折射色散）；
-//   - 实底 / 减少透明度：不绘制镜片（由调用方保留实底滑块）。
+// paintSliderLens overlays the thumb lens on existing track or text drawing:
+// Regular magnifies the backdrop with lift; segmented controls handle label refraction separately.
+// The legacy reference adds center magnification, edge Snell refraction and dispersion, directional highlights, and pointer or settling light.
+// Standard MyGo glass refracts and adds interactive lighting without dispersion.
+// Frosted uses a translucent magnifying capsule with interactive lighting but no chromatic refraction.
+// For solid or reduced transparency, skip the lens so the caller keeps the solid thumb.
 func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	lift := min(max(params.lift, 0), 1)
 	alpha := min(max(params.alpha, 0), 1)
@@ -82,7 +82,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	}
 	rad := min(box.W, box.H) * 0.5
 	dark := p.Theme().Dark
-	// 光学响应曲线：起落两端斜率归零，折射、色散、倍率与色调从静息滑块无接缝过渡到清透镜片。
+	// The optics response has zero slope at both ends, smoothly varying refraction, color separation, magnification, and tint from rest to clear glass.
 	opt := lift * lift * (3 - 2*lift)
 
 	if kind == sliderLensRegular {
@@ -91,14 +91,14 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 		sh := glassShape{platter: platter, radii: [4]float32{rad, rad, rad, rad}, role: glassClear, styleMix: 1, lensZoom: zoom / (1 + zoom)}
 		var tint [4]float32
 		if !dark {
-			// 浅色轨道接近白色，静止时拉开选中块与轨道的明度。
+			// Increase resting thumb contrast against the nearly white light-mode track.
 			tint = [4]float32{1, 1, 1, 0.45 - 0.25*opt}
 		}
 		drawRegularGlass(p, box, sh, platter, tint, [4]float32{}, alpha)
 		return
 	}
 
-	// 抬起时的柔和投影，让镜片浮于轨道与文字之上；随 lift 平滑收拢，落定柔光阶段不再重复叠重影。
+	// Use a soft shadow to lift the lens above the track and labels. Taper with lift without adding another heavy shadow during the settling glow.
 	if lift > 0.004 {
 		dropA := float32(0.18)
 		if dark {
@@ -148,7 +148,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 			ref.gain[0] *= lift
 		}
 	case sliderLensStandard:
-		// MyGo 标准玻璃：干净折射、无色散、不读液态玻璃调参。
+		// Standard MyGo glass refracts without dispersion and ignores Liquid Glass tuning.
 		short := min(box.W, box.H)
 		rim = min(short*params.rimRatio, params.rimMax) * rimRamp
 		shift = rim * params.shiftRatio * opt
@@ -226,7 +226,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	sliderLensValuesPool.Put(v)
 }
 
-// 无 GPU 时的快速降级：用半透明填充、内外描边与柔光光斑表达镜片轮廓与光照，不跑逐像素着色器。
+// Without GPU shading, approximate the lens and light with translucent fill, inner and outer outlines, and a soft spot rather than CPU pixel shading.
 func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLensKind, dark bool, lift, alpha float32, lightPos ui.Point, lightRadius, lightStrength float32) {
 	fillA := float32(0.16)
 	rimA := float32(0.28)

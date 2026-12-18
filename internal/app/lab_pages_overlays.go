@@ -16,12 +16,12 @@ func (l *labState) overlaysPage() {
 	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
-	// 1. popMorph 水滴形变菜单与弹出面板
+	// 1. popMorph drop transitions for menus and panels.
 	l.labSpecimen(m.LabOvPopMorph(), "SDF Metaball Bridge · Optical Blur · Keyboard Nav", func() {
 		ui.Text(m.LabOvPopMorphHint()).
 			Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 		ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
-			// 1a. 玻璃按钮触发 ActionMenu
+			// 1a. An ActionMenu opened from a glass button.
 			actBtn := kitButton(m.LabOvActionMenu(), kitButtonOpts{
 				Variant:   btnGlass,
 				Size:      sizeMD,
@@ -42,7 +42,7 @@ func (l *labState) overlaysPage() {
 				}
 			})
 
-			// 1b. 裸图标按钮触发外部形变菜单
+			// 1b. An external morphing menu opened from a bare icon button.
 			bareBtn := kitIconButton(m.LabOvBareMenu(), iconSettings, kitButtonOpts{
 				Variant:  btnGhost,
 				Size:     sizeMD,
@@ -54,7 +54,7 @@ func (l *labState) overlaysPage() {
 				{label: m.LabCtrlSortUpdated(), gap: true, do: act(func() { l.logEvent("BareMenu → Updated") })},
 			})
 
-			// 1c. 富交互 Popover 面板
+			// 1c. Interactive popover panel.
 			popBtn := kitButton(m.LabOvFilterPopover(), kitButtonOpts{
 				Variant:  btnGlass,
 				Size:     sizeMD,
@@ -87,7 +87,7 @@ func (l *labState) overlaysPage() {
 		})
 	})
 
-	// 2. 模态面板 Sheet、确认对话框 Dialog 与右键菜单
+	// 2. Sheet, confirmation dialog, and context menu.
 	l.labSpecimen(m.LabOvModals(), "openDialog · sheetEnter · menuView", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 			kitButton(m.LabOvOpenSheet(), kitButtonOpts{
@@ -131,7 +131,7 @@ func (l *labState) overlaysPage() {
 	})
 }
 
-// overlayDialogs 挂载 Component Lab 的真实 openDialog 模态框（统一经 openDialog 满足 TestOverlaysAreKeyed）。
+// overlayDialogs uses the production openDialog path so the modals meet TestOverlaysAreKeyed.
 func (l *labState) overlayDialogs() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -193,7 +193,7 @@ func (l *labState) feedbackPage() {
 	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
-	// 1. 玻璃胶囊提示条 Toast 触发器
+	// 1. Glass capsule toast triggers.
 	l.labSpecimen(m.LabFbToasts(), "toastView · Auto-Fade · Floor-Aware", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 			kitButton(m.LabFbToastInfo(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
@@ -219,7 +219,7 @@ func (l *labState) feedbackPage() {
 		})
 	})
 
-	// 2. 语义徽章、状态点与行内横幅
+	// 2. Semantic badges, status dots, and inline banners.
 	l.labSpecimen(m.LabFbBadges(), "kitBadge · kitStatusDot · kitBanner", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 			kitBadge("Neutral · 12", toneNeutral)
@@ -248,7 +248,7 @@ func (l *labState) feedbackPage() {
 		})
 	})
 
-	// 3. 进度条与 GPU 扫光骨架屏
+	// 3. Progress bars and GPU-shimmer skeletons.
 	l.labSpecimen(m.LabFbProgress(), "kitProgressBar · kitShimmerShader", func() {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -266,7 +266,7 @@ func (l *labState) feedbackPage() {
 			})
 		})
 
-		// 骨架屏组合
+		// Combined skeleton placeholders.
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Margin(8, 0, 0, 0), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.Basis(260), s.Gap(12), s.Align(s.Center), s.Padding(12), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
 				kitSkeleton(42, 56, miniR)
@@ -282,7 +282,7 @@ func (l *labState) feedbackPage() {
 		})
 	})
 
-	// 4. 应用共用空态与报错块（loadstate.go）
+	// 4. Shared empty and error states from loadstate.go.
 	l.labSpecimen(m.LabFbLoadStates(), "loadstate.go · emptyBlock · failBlock · pageProblem", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(20), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Basis(220), s.Gap(8), s.Padding(14), s.Radius(rowR), s.Background(tk.SurfaceSubtle)).Children(func() {
@@ -304,7 +304,7 @@ func (l *labState) motionPage() {
 	m := locales.In(c.Locale())
 	reduce := kitPrefs().ReduceMotion
 
-	// 1. 三档弹簧物理对比轨道
+	// 1. Three spring profiles on the same comparison track.
 	l.labSpecimen(m.LabMotSprings(), "Snappy · Fluid · Settle", func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			kitButton(m.LabMotFireSprings(), kitButtonOpts{
@@ -354,14 +354,14 @@ func (l *labState) motionPage() {
 		})
 	})
 
-	// 2. 可拖动检视的 SDF 水滴融合形变沙盒（morphSurface）
+	// 2. Scrubbable SDF drop-union sandbox using morphSurface.
 	l.labSpecimen(m.LabMotMorphSandbox(), "morphSurface · Continuous Metaball Merge", func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(m.LabMotMorphProgress()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 			slider(&l.morphScrub, 0, 1, ui.SliderOptions{Step: 0.01}).Label(m.LabMotMorphProgress()).Style(s.Width(240))
 			ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", l.morphScrub*100) })).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
 		})
-		// 在高对比彩条舞台上实时绘制 Platter + Drop 融合过程，直观检视液桥颈部折射与法线连续性
+		// Draw the live platter-and-drop union on high-contrast bars to inspect refraction and normal continuity at its neck.
 		stage := ui.Box().Key("mot-morph-stage").Style(s.Height(168), s.Radius(radiusMD), s.Overflow(s.Clip))
 		stageSize := stage.Size()
 		stripes := []s.Color{
@@ -374,8 +374,8 @@ func (l *labState) motionPage() {
 					ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.Background(stripes[i%len(stripes)]))
 				}
 			})
-			// 水滴居中铺展：按舞台实际宽度计算起点，让液桥融合视觉重心落在舞台中央。
-			// 滑条经 touch 改 morphScrub，这一页不跟 epoch 整页重建，几何放在 Dynamic 里。
+			// Use the measured stage width to center the visual weight of the liquid bridge.
+			// The slider updates morphScrub through touch. This page does not rebuild for epoch changes, so keep the geometry in a Dynamic.
 			ui.Dynamic(func() {
 				epoch.Get()
 				u := float32(l.morphScrub)
@@ -390,7 +390,7 @@ func (l *labState) motionPage() {
 				plX := lerp(baseX, baseX+112, u)
 				plY := 84 - plH/2
 				plR := lerp(18, 24, u)
-				mergeK := float32(36) * (4 * u * (1 - u)) // 中段液桥融合最强，起止收归零
+				mergeK := float32(36) * (4 * u * (1 - u)) // The liquid bridge peaks in the middle and falls to zero at both ends.
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Material(morphSurface{
 					Platter:            ui.Rect{X: plX, Y: plY, W: plW, H: plH},
 					PlatterR:           plR,
@@ -407,7 +407,7 @@ func (l *labState) motionPage() {
 		})
 	})
 
-	// 3. sliderLensShader 光学镜片沙盒
+	// 3. sliderLensShader optics sandbox.
 	l.labSpecimen(m.LabMotLensSandbox(), "sliderLensShader · Zoom + Snell + Dispersion", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
 			ui.Text(m.LabMotLensPos()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
@@ -475,7 +475,7 @@ func (l *labState) motionPage() {
 		})
 	})
 
-	// 4. rowSlide 共享元素指示器 + 整屏主题圆形扩散
+	// 4. Shared rowSlide indicator and full-screen circular theme reveal.
 	l.labSpecimen(m.LabMotSlideAndReveal(), "rowSlide · themeShift Circular Clip", func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Padding(4), s.Gap(4), s.Radius(radiusMD), s.Background(tk.SurfaceSubtle)).Children(func() {

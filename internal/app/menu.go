@@ -12,55 +12,55 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 自绘在 Overlay 中以套用玻璃材质（mygo 自带 PopoverMenu 无法换材质）。
+// Draw our own Overlay to support glass; MyGo's standard PopoverMenu cannot switch materials.
 type popMenu struct {
-	key        any // 触发行保持高亮的标识
+	key        any // Identifies the trigger row that remains highlighted.
 	x, y       float32
 	label      string
 	items      []menuItem
 	hi         int
-	ox, oy     float32 // 缩放动画原点（窗口坐标）
+	ox, oy     float32 // Scale-animation origin in window coordinates.
 	width      float32
 	alignRight bool
-	// keyboard：用键盘打开，一开就高亮第一项；用鼠标打开时不预先高亮，免得第一项的图标一开就播动效
+	// Highlight the first item immediately for keyboard opening; pointer opening starts without a highlight to avoid an unsolicited icon animation.
 	keyboard bool
-	child    *popMenu // 开着的二级菜单
-	childOf  int      // child 由哪一项展开
-	leave    uint64   // 指针移到别的项后延迟收起二级菜单，序号变了就作废
-	// highlight 高亮第 i 项（含画面），菜单画出来后才有：指针移进二级菜单时父菜单要回到展开它的那一项
+	child    *popMenu // Open child submenu.
+	childOf  int      // Parent item that opened child.
+	leave    uint64   // Delay submenu dismissal when crossing another item. Invalidate stale timers by sequence number.
+	// highlight updates item i including its presentation after mount. Restore the parent highlight when the pointer enters the child.
 	highlight func(i int)
 }
 
-// separator 仅占位留白，按设计约定不画分隔线。
+// separator adds space only, with no divider line.
 type menuItem struct {
 	label     string
-	hint      string // 右侧的弱化小注
+	hint      string // Muted right-side annotation.
 	danger    bool
 	separator bool
-	on        bool       // 开关类操作此刻是开着的：右侧打勾
-	icon      *ui.SVG    // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
-	sub       []menuItem // 二级菜单；有它时 do 不用
+	on        bool       // A checked toggle displays a tick on the right.
+	icon      *ui.SVG    // Reserve an icon slot for every item if any item has an icon.
+	sub       []menuItem // Use the child submenu instead of do when present.
 	do        func()
 }
 
-// 右键菜单、选项菜单与阅读器换话菜单共用；比例照网页版 .opt 菜单（外 24、内边距 12、项 12）。
-// 内边距须与外圆角同量级：内边距太小时外圆角只能跟着缩，菜单就显得局促。
+// Share web .opt geometry across context, choice, and reader menus: outer radius 24, inset 12, and row radius 12.
+// Keep padding close to the outer radius. Too little padding forces tighter corners and a cramped menu.
 const (
 	menuR     = 24
 	menuPad   = 12
 	menuItemR = menuR - menuPad
 	menuItemH = 36
-	menuRowX  = 12 // 菜单项左右内边距与图标文字间距
+	menuRowX  = 12 // Horizontal item padding and icon-label gap.
 	menuIconW = 15
-	menuMarkW = 13 // 右侧的勾与二级菜单箭头
+	menuMarkW = 13 // Trailing check and submenu-arrow size.
 	menuMaxH  = 360
 	popMenuW  = 220
-	// subLeave 是指针移到别的项后二级菜单还留多久：斜着移向二级菜单时会擦过下面的项
+	// subLeave keeps a submenu open briefly while the pointer crosses intervening items diagonally.
 	subLeave = 300 * time.Millisecond
 )
 
-// setMenu 打开右键菜单。没有可选项时不开：开着的菜单会压住提示条，
-// 而空菜单没有面板，点外面和 Esc 都关不掉它。
+// setMenu opens a context menu only when it has choices. An open menu suppresses toasts,
+// and an empty one has no panel for outside clicks or Escape to dismiss.
 func (a *app) setMenu(m *popMenu) {
 	if len(m.items) > 0 {
 		m.childOf = -1
@@ -92,7 +92,7 @@ func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuIte
 		ox: b.X + b.W, oy: b.Y + b.H})
 }
 
-// anyMenuOpen 报告是否开着右键菜单或下拉菜单。
+// anyMenuOpen reports whether a context or dropdown menu is open.
 func (a *app) anyMenuOpen() bool {
 	if a.menu != nil {
 		return true
@@ -125,7 +125,7 @@ func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuIt
 func (a *app) menuView(w, h float32) {
 	c := ui.Current()
 	winSize := c.Size()
-	// 开着的时候窗口可能缩小，避让边缘要跟着窗口尺寸重算
+	// Recompute edge avoidance when the window shrinks with the menu open.
 	bounds := func() (float32, float32) {
 		if sz := winSize.Get(); sz.Width > 0 && sz.Height > 0 {
 			return sz.Width, sz.Height
@@ -140,7 +140,7 @@ func (a *app) menuView(w, h float32) {
 	})
 }
 
-// popPanel 画一层菜单。二级菜单作为附着在父面板里的浮层画：在它上面按下不算按在父面板外面。
+// popPanel renders one level. Attach a submenu to the parent panel so clicking it does not count as an outside click.
 func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -204,7 +204,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 		}
 		return style.Of(style.Left(x), style.Top(y), style.Width(width), style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)))
 	}
-	// openSub 展开第 i 项的二级菜单，挂在这一项旁边（见下面的 AttachTo）。
+	// openSub opens item i's submenu and anchors it beside that row through AttachTo.
 	openSub := func(i int, byKey bool) {
 		if m.child != nil && m.childOf == i {
 			return
@@ -230,7 +230,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	if parent == nil {
 		panel.Style(style.Position(style.Absolute), style.Dynamic(place))
 	} else {
-		// 上移一个内边距，第一项与展开它的那一项对齐
+		// Offset by one inset so the first child item aligns with its parent trigger.
 		panel.Style(style.Width(m.width), style.Margin(-menuPad, 0, 0, 0))
 	}
 	panelGlass(panel)
@@ -240,7 +240,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
 	if parent != nil {
 		panel.OnShortcut(0, ui.KeyLeft, closeSelf)
-		// 指针回到二级菜单上：取消收起，父菜单仍高亮展开它的那一项
+		// On child entry, cancel dismissal and keep highlighting the parent trigger.
 		panel.OnHover(func(in bool) {
 			if in {
 				parent.leave++
@@ -336,7 +336,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 				}
 			})
 		}
-		// 挂在展开它的那一项上：在二级菜单里按下不算按在父菜单外面；右边放不下时框架翻到左边
+		// Anchor to the triggering item so clicks stay inside the menu hierarchy; flip to the left if there is no room on the right.
 		ui.DynamicOn(live(func() *popMenu { return m.child }), func(sub *popMenu) {
 			if sub == nil || m.childOf < 0 || m.childOf >= len(items) {
 				return
@@ -348,7 +348,7 @@ func (a *app) popPanel(m, parent *popMenu, bounds func() (float32, float32)) {
 	})
 }
 
-// menuWidth 取能放下最长一项（连同右侧的小注、勾或箭头）的宽度，不小于 popMenuW。
+// menuWidth fits the longest item plus its trailing note, tick, or arrow, and is at least popMenuW.
 func menuWidth(items []menuItem) float32 {
 	padding := float32(2*menuPad + 2*menuRowX)
 	if slices.ContainsFunc(items, func(it menuItem) bool { return it.icon != nil }) {
@@ -372,7 +372,7 @@ func menuWidth(items []menuItem) float32 {
 	return width
 }
 
-// choiceWidth 取能放下最长一项（连同右侧的小注与勾）的宽度，不小于 popMenuW。
+// choiceWidth fits the longest item plus its trailing note or tick, and is at least popMenuW.
 func choiceWidth(items []menuChoice) float32 {
 	padding := float32(2*menuPad + 2*menuRowX)
 	if slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil }) {
@@ -392,7 +392,7 @@ func choiceWidth(items []menuChoice) float32 {
 	return width
 }
 
-// 带图标菜单的图标列；icon 为 nil 时只占位；悬停或键盘高亮该项时播放图标动效。
+// In the icon column, nil retains only the slot. Hover or keyboard highlight plays the item's icon animation.
 func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
 	menuIconLive(nil, icon, fg, func() bool { return active })
 }
@@ -409,7 +409,7 @@ func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func
 	})
 }
 
-// 比 t.Danger 柔和，避免在玻璃底上过刺眼。
+// Use a softer color than t.Danger to avoid glare on glass.
 func dangerText(t *ui.Theme) style.Color {
 	if t.Dark {
 		return style.Hex("#f0a79c")
@@ -417,7 +417,7 @@ func dangerText(t *ui.Theme) style.Color {
 	return style.Hex("#9a3a31")
 }
 
-// menuSearch 是要滚的菜单顶上的搜索框，菜单一开就聚焦，回车选高亮的项。同层的菜单项圆角一致。
+// menuSearch focuses a scrollable menu's search input on open. Enter selects the highlighted item; match the row corner radius.
 func menuSearch(query *string, submit func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -434,8 +434,8 @@ func menuNoMatch(query string) {
 	glassText(locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8, menuRowX))
 }
 
-// menuMatches 按 query 筛菜单项，返回命中项的原下标，空 query 时全部。从词首命中的排前面
-// （「8」先出 8、80～89，再出 18、28），各档内保持原顺序。
+// menuMatches returns original indices, or all indices for an empty query. Word-prefix matches rank first
+// (for example, 「8」 puts 8 and 80–89 before 18 and 28), preserving input order within each tier.
 func menuMatches(n int, label func(int) string, query string) []int {
 	q := strings.ToLower(strings.TrimSpace(query))
 	out := make([]int, 0, n)
@@ -452,8 +452,8 @@ func menuMatches(n int, label func(int) string, query string) []int {
 	return append(out, later...)
 }
 
-// wordPrefix 判断 q 是否出现在 s 的词首。词按字符类分：数字连成一词、字母连成一词，
-// 汉字与标点各自断开，所以「第12话」里的 12 也算词首。
+// wordPrefix groups runs of digits and letters separately for matching.
+// Han characters and punctuation break those runs, so 12 in 「第12话」 counts as a word start.
 func wordPrefix(s, q string) bool {
 	first, _ := utf8.DecodeRuneInString(q)
 	for from := 0; from < len(s); {

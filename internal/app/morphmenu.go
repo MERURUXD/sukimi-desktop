@@ -9,32 +9,32 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 开着的菜单按 key 记在 app.menus 里，退场动画放完才删，以便切开另一个菜单时上一个还能缩回。
+// Track open menus by key in app.menus and retain them through exit, allowing the old menu to contract while another opens.
 type choiceMenu struct {
-	press  func() // 触发按钮的点击
+	press  func() // Click handler for the trigger.
 	open   bool
 	motion popMotion
-	hi     int          // 高亮项在筛出的项里的位置，-1 为无
-	binds  int          // 挂着它的按钮数，归零后由 sweepMenus 清理
-	items  []menuChoice // 动作菜单点开时定下的项
-	width  float32      // 动作菜单点开时按文字量出的宽
-	// 搜索框的文字和高亮最后一次按它重置时的值
+	hi     int          // Highlighted index within filtered items; -1 means none.
+	binds  int          // Number of mounted triggers. sweepMenus cleans up after it reaches zero.
+	items  []menuChoice // Action list captured when the menu opens.
+	width  float32      // Menu width measured from labels at open time.
+	// Search input and its last value used to reset the highlight.
 	query, matched string
-	// 指针点开菜单的时刻和落点（窗口坐标），键盘点开时为零值。
+	// Pointer opening time and window position; zero values for keyboard opening.
 	pressAt        time.Time
 	pressX, pressY float32
 	lastPtr        ui.Point
 	hasPtr         bool
 }
 
-// 系统默认的连击时限与位移（mygo 的 DefaultDoubleClick 不导出）。
+// System default double-click limits for time and movement; MyGo's DefaultDoubleClick is not exported.
 const (
 	repeatClickTime = 500 * time.Millisecond
 	repeatClickSlop = 5
 )
 
-// 面板盖住触发按钮，双击按钮的第二下会落在指针下那一项上。mygo 的连击计数换了元素就归零，
-// 这里按开菜单那一下的时刻和落点认连击；认出后顺延时限，接着连点也不算。
+// An opening panel covers its trigger, so the second click can hit a menu item and MyGo's click count resets on the element change.
+// Use the original click's time and position to suppress the second click. Extend the window on a match to suppress rapid repeats too.
 func (m *choiceMenu) repeatsOpening(now time.Time, at ui.Point, have bool) bool {
 	if m.pressAt.IsZero() || now.Sub(m.pressAt) > repeatClickTime || !have {
 		return false
@@ -46,11 +46,11 @@ func (m *choiceMenu) repeatsOpening(now time.Time, at ui.Point, have bool) bool 
 	return false
 }
 
-// gap 为真时在项前留白（设计约定不用分隔线）。
+// gap adds whitespace before an item; menus use no separator rule.
 type menuChoice struct {
 	label  string
-	hint   string  // 右侧的弱化小注，比如这一项的数量
-	icon   *ui.SVG // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
+	hint   string  // Muted trailing annotation, such as a count.
+	icon   *ui.SVG // Reserve icon width for all items whenever any item has an icon.
 	danger bool
 	on     bool
 	gap    bool
@@ -86,8 +86,8 @@ func (a *app) choiceMenuLive(key string, b ui.Element, at s.Anchor, label string
 	a.menuPanelLive(m, key, b, at, label, src, func() float32 { return choiceWidth(items()) }, items)
 }
 
-// actionMenu 让按钮上的动作菜单（右键菜单同款的项）从按钮水滴变形展开。
-// items 只在点开时取一次：选中后状态当场改变，缩回途中的文字与图标不跟着翻。
+// actionMenu morphs the trigger into a drop-shaped menu using the same items as the context menu.
+// Capture items only at open time so a selection does not replace text or icons during contraction.
 func (a *app) actionMenu(key string, b ui.Element, at s.Anchor, label string, src popSource, items func() []menuItem) {
 	m := a.bindMenuButton(key, b, func(m *choiceMenu) {
 		list := items()
@@ -98,7 +98,7 @@ func (a *app) actionMenu(key string, b ui.Element, at s.Anchor, label string, sr
 
 func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu)) *choiceMenu {
 	c := ui.Current()
-	// 开着时按钮被重建，接回原来的菜单
+	// Reconnect a trigger rebuilt while its menu is open to the same menu state.
 	m := a.menus[key]
 	if m == nil {
 		m = &choiceMenu{}
@@ -136,7 +136,7 @@ func (a *app) bindMenuButton(key string, b ui.Element, onOpen func(*choiceMenu))
 	return m
 }
 
-// 分隔项转成下一项前的留白。
+// Turn a separator into leading space on the next item.
 func menuChoices(items []menuItem) []menuChoice {
 	out := make([]menuChoice, 0, len(items))
 	gap := false
@@ -163,7 +163,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
 			s.MaxHeight(menuMaxH),
 		)
-		// 面板撤掉时已经收完，菜单随之删掉。挂在面板上而不是内容上：减少动画时内容先撤。
+		// Delete the menu on panel cleanup after contraction. With reduced motion, content may unmount before the panel.
 		ui.OnCleanup(func() {
 			if !m.open && m.motion.closed() && a.menus[key] == m {
 				delete(a.menus, key)
@@ -215,11 +215,11 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 				choose(list[shown[cur]])
 			}
 		}
-		// 焦点只用于接键盘，环留给菜单项，不围着整块菜单内容画。
+		// Focus receives keyboard input; draw focus rings on items, not around the whole content.
 		host := ui.Column().FocusRing(false).Style(s.Shrink(1), s.MinHeight(0))
 		if !search {
 			host.AutoFocus()
-			// 收起途中重开时面板还在，AutoFocus 不会再生效。
+			// On reopening during collapse, the existing panel will not run AutoFocus again.
 			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
 				if open && !was {
 					host.Focus()
@@ -331,7 +331,7 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 	})
 }
 
-// sweepMenus 删掉按钮已经撤掉的菜单，防止按钮重新出现时仍开着。要等同一帧里的重建做完再扫。
+// sweepMenus removes menus whose triggers unmounted so they do not reopen unexpectedly. Wait for the same-frame rebuild to finish first.
 func (a *app) sweepMenus() {
 	for k, m := range a.menus {
 		if m.binds == 0 {

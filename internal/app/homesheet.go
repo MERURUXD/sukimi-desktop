@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 编辑小组件面板：卡片按真实宽度排好再缩小当预览，左右翻样式、下面选大小，改动直接存进布局，
-// 首页上的卡片跟着变。
+// The widget editor lays out cards at their real widths and scales them for previews, with style paging and size choices.
+// Write layout changes immediately so the Home card updates with its preview.
 const (
 	homeSheetW        = 720
 	homeSheetPad      = 20
@@ -23,7 +23,7 @@ const (
 	homeSheetDotH     = 8
 	homeSheetDotW     = 8
 	homeSheetDotOn    = 20
-	// 预览以外的高度：标题行、样式名和说明、圆点、大小两格，加上它们之间的间距
+	// Height outside the preview: header, style name and description, page dots, size choices, and their gaps.
 	homeSheetChrome   = ctrlH + 3*homeSheetGap + 64 + homeSheetSizeH + homeSheetPad + 24
 	homeSheetMinScale = 0.3
 )
@@ -98,7 +98,7 @@ func (a *app) homeSheet(p *homePage) {
 			}))
 			panelGlass(panel).AutoFocus()
 			popIn(panel, menuEnterScale, 0, menuExit)
-			// 挂在窗口上而非面板上：翻到头时按过的箭头变为禁用、丢掉焦点
+			// Bind arrows to the window because the arrow becomes disabled and loses focus at the end of the style list.
 			ui.Shortcut(0, ui.KeyEscape, close)
 			ui.Shortcut(0, ui.KeyLeft, func() { pick(curStyleIdx() - 1) })
 			ui.Shortcut(0, ui.KeyRight, func() { pick(curStyleIdx() + 1) })
@@ -113,7 +113,7 @@ func (a *app) homeSheet(p *homePage) {
 						}).
 						OnClick(close)
 				})
-				// 箭头、圆点和大小两格常驻，只改状态：按完焦点要还在面板里，← → 才接着管用
+				// Keep arrows, dots, and size choices mounted so keyboard focus survives state changes and arrow keys remain usable.
 				at := live(curStyleIdx)
 				span := live(func() home.Span { return a.homeSpan(m.id) })
 				shape := live(func() [2]float32 {
@@ -162,8 +162,8 @@ func (a *app) homeSheet(p *homePage) {
 	})
 }
 
-// homeSheetFit 是宽 w 的卡片在 win 大小的窗口里当预览要缩的比例：横向放进两个箭头之间，
-// 纵向给面板其余部分留够高度，不放大。
+// homeSheetFit scales a card of width w to fit between the window's preview arrows,
+// with vertical room for the remaining panel and without upscaling.
 func homeSheetFit(win ui.Size, w float32) float32 {
 	pw := float32(homeSheetW)
 	if win.Width > 0 {
@@ -176,7 +176,7 @@ func homeSheetFit(win ui.Size, w float32) float32 {
 	return max(sc, homeSheetMinScale)
 }
 
-// 预览按卡片真实宽度 w 排版，整块缩放 s；不接指针，只看。
+// Lay out at the real card width and scale the whole preview. It does not accept pointer input.
 func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 	c := ui.Current()
 	inner := w
@@ -192,8 +192,8 @@ func (a *app) homeSheetPreview(p *homePage, m homeModule, w, sc float32) {
 		face := ui.Column().Key("face").Style(
 			mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Top(0),
 			mygostyle.Width(w), mygostyle.Height(home.CardH), mygostyle.Radius(chromeR),
-			// 原点写进 Transform：Pose 会把没写的部分（包括 Origin 给的原点）复位，单独的 Origin 写在前面不起作用，
-			// 卡片就绕中心缩小，往右下偏、被裁掉右边和底边
+			// Set the origin in Transform. Pose resets omitted fields, including a separately specified Origin,
+			// which would scale the preview from its center and shift it down-right into clipping.
 			mygostyle.Pose(mygostyle.Transform{Scale: sc, OriginX: mygostyle.Frac(0), OriginY: mygostyle.Frac(0)}),
 		)
 		homeCardFrame(face, m, ui.Untrack(c.Theme))
@@ -229,7 +229,7 @@ func (a *app) homeSheetSize(m homeModule, span home.Span, label string, on func(
 	if t.Dark {
 		selected = mygostyle.RGBA(255, 255, 255, 0.16)
 	}
-	// 用 Checked 而不是 Selected：后者自带强调色底，盖掉 When 里的底色
+	// Use Checked rather than Selected: Selected's accent fill would override the custom When fill.
 	b := ui.ButtonBase().Key(key).Role(ui.RoleRadio).Label(label).Checked(on).Style(
 		mygostyle.Width(homeSheetSizeW), mygostyle.Height(homeSheetSizeH),
 		mygostyle.Radius(homeSheetSizeR), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),

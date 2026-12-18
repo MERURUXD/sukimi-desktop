@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// kitTone 表示徽章、状态点与反馈条的语义色阶。
+// kitTone defines semantic colors for badges, status dots, and inline feedback.
 type kitTone uint8
 
 const (
@@ -19,7 +19,7 @@ const (
 	toneGlass
 )
 
-// kitBadge 渲染紧凑的语义胶囊徽章（用于计数、状态标签、版本标识等）。
+// kitBadge renders compact capsule labels for counts, status, and versions.
 func kitBadge(text string, tone kitTone) ui.Element {
 	tk := kitTokens()
 	box := ui.Box().Style(s.Height(22), s.Padding(0, 8), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
@@ -51,7 +51,7 @@ func kitBadge(text string, tone kitTone) ui.Element {
 	})
 }
 
-// kitStatusDot 渲染状态圆点与可选说明文字（如在线/离线/同步中）。
+// kitStatusDot draws a status marker and optional text for states such as online, offline, and syncing.
 func kitStatusDot(label string, tone kitTone) ui.Element {
 	tk := kitTokens()
 	col := tk.InkMuted
@@ -73,7 +73,7 @@ func kitStatusDot(label string, tone kitTone) ui.Element {
 	})
 }
 
-// kitKeycap 渲染快捷键键帽：8 DIP 柔和圆角 + 1 DIP 光学细边，区别于普通胶囊徽章。
+// kitKeycap uses an 8-DIP corner radius and a 1-DIP optical border to distinguish shortcuts from badges.
 func kitKeycap(label string) ui.Element {
 	tk := kitTokens()
 	return ui.Box().Style(s.Height(24), s.MinWidth(24), s.Padding(0, 8), s.Radius(radiusSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Background(tk.SurfaceSubtle), s.BorderWidth(1), s.BorderColor(tk.Hairline)).
@@ -85,9 +85,9 @@ func kitKeycap(label string) ui.Element {
 type kitCardKind uint8
 
 const (
-	cardSurface kitCardKind = iota // 一级实底卡片 + 光学细边
-	cardGlass                      // 液态玻璃浮板
-	cardSubtle                     // 轻透中性底卡片（适合嵌在卡片或流光底上）
+	cardSurface kitCardKind = iota // Primary solid card with an optical border token.
+	cardGlass                      // Floating Liquid Glass panel.
+	cardSubtle                     // Light translucent neutral surface for use inside a card or over a moving backdrop.
 )
 
 type kitCardOpts struct {
@@ -97,8 +97,8 @@ type kitCardOpts struct {
 	Gap     float32
 }
 
-// kitCard 是统一的内容容器卡片，提供一致的圆角、内边距与表面层次。
-// 同首页模块卡片，只靠比底色亮一档与留白和周围分开，不描边（高对比度除外）。
+// kitCard centralizes card radii, insets, and surface hierarchy.
+// Like Home, separate the card from the canvas by a brighter fill and surrounding space, without a border except in high-contrast mode.
 func kitCard(opts kitCardOpts, body func()) ui.Element {
 	tk := kitTokens()
 	rad := opts.Radius
@@ -130,7 +130,7 @@ func kitCard(opts kitCardOpts, body func()) ui.Element {
 
 type kitProgressKey struct{}
 
-// kitProgressBar 渲染进度条：value ∈ [0,1] 为确定进度，value < 0 为 GPU 扫光不确定进度。
+// kitProgressBar treats values from 0 to 1 as determinate and negative values as indeterminate shimmer.
 func kitProgressBar(value float32, height float32) ui.Element {
 	return kitProgressBarImpl(value, nil, height)
 }
@@ -192,7 +192,7 @@ func kitProgressBarImpl(initV float32, liveV func() float32, height float32) ui.
 
 type kitSkeletonKey struct{}
 
-// kitSkeleton 渲染 GPU 斜向扫光骨架占位块（减少动态时静默展示中性基底）。
+// kitSkeleton uses a diagonal GPU sweep, falling back to a neutral static fill when motion is reduced.
 func kitSkeleton(w, h, radius float32) ui.Element {
 	tk := kitTokens()
 	prefs := kitPrefs()
@@ -220,7 +220,7 @@ func kitSkeleton(w, h, radius float32) ui.Element {
 	return el
 }
 
-// kitListRow 渲染标准交互式列表行：统一 12 DIP 圆角、柔和悬停过渡、前置媒体/图标槽与尾部信息槽。
+// kitListRow standardizes interactive rows with 12-DIP corners, soft hover motion, and leading media and trailing information slots.
 func kitListRow(title, subtitle string, leading func(), trailing func()) ui.Element {
 	tk := kitTokens()
 	row := ui.ButtonBase().Label(title).Style(s.MinHeight(52), s.Padding(8, 12), s.Gap(12), s.Radius(rowR), s.Align(s.Center), ui.Animate(&kitColorTransition))
@@ -241,7 +241,7 @@ func kitListRow(title, subtitle string, leading func(), trailing func()) ui.Elem
 	})
 }
 
-// kitBanner 渲染行内提示横幅（支持中性、成功、警告、危险四种语义）。
+// kitBanner displays inline neutral, success, warning, or danger feedback.
 func kitBanner(title, body string, tone kitTone, action func()) ui.Element {
 	tk := kitTokens()
 	bg, fg := tk.SurfaceSubtle, tk.Ink
