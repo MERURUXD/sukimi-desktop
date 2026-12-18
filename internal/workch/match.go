@@ -2,20 +2,19 @@ package workch
 
 import "slices"
 
-// anchors 是认定两边对得上要的锚点数：重叠的整话数不少于 min(anchors, 较短一方的整话数)；
-// 认定整体偏移、或两边从不同的季开始仍合并，要这么多处副标题一致。
+// anchors is the number of distinct units with agreeing subtitles needed to infer an offset or align
+// different starting seasons. The required overlap is capped by the smaller unit count.
 const anchors = 3
 
-// exact 是一行的完整号：组加拆分。
+// exact pairs a numbered group with its part for subtitle matching.
 type exact struct {
 	group
 	part int8
 }
 
-// seqIndex 是判断兼容时对序列的索引。
 type seqIndex struct {
-	unitAt map[group]int      // 整话（单行本为卷）→ 序列里第一行
-	titled map[string][]exact // 副标题 → 带它的行
+	unitAt map[group]int      // Numbered unit (chapter or volume) to its first row.
+	titled map[string][]exact // Subtitle to the numbered rows that carry it.
 }
 
 func (q *seq) index() seqIndex {
@@ -36,15 +35,15 @@ func (q *seq) index() seqIndex {
 	return x
 }
 
-// compatible 判断来源 p 能否并进序列 q；能的话给出 p 的号要加上的恒定偏移。
-//  1. 方案不同不并；认不出号的来源自成一列。
-//  2. 副标题作证：零偏移下有一致的就按零偏移；一处都没有、而某个恒定偏移下有 anchors 处以上一致，
-//     认定整体偏移。副标题不一致不算反证（各家译法不同）。
-//  3. 两边从不同的季开始（作品名写了第二季、或章节从 S2 开始），要 anchors 处副标题一致才并。
-//  4. 重叠的整话不到 min(anchors, 较短一方的整话数)（至少 1）不并：没有锚就不知道往哪插。
+// compatible finds a numbering alignment for trying to merge p into q; k is added to p's numbers.
+//  1. Reject different numbering schemes and any opaque source.
+//  2. Any subtitle agreement at zero keeps zero. Otherwise, adopt a unique best
+//     nonzero offset with at least anchors agreements. Different translations are not contradictory evidence.
+//  3. Require at least anchors agreements at the chosen offset if the sources start in different seasons.
+//  4. Require at least max(1, min(anchors, units in q, units in p)) shared units.
 //
-// 先后交叉不在这里判断，而是试着并完再看（见 tryMerge）：拆分、小数话、冲突区让章节落在哪一行
-// 很难事先推算，照实际结果查才不会漏。
+// Check ordering after a trial merge (see tryMerge): splits, fractional numbers,
+// and conflict regions can affect the actual row positions.
 func (q *seq) compatible(p *profile) (Num, bool) {
 	if q.scheme == Opaque || q.scheme != p.scheme {
 		return 0, false
@@ -62,8 +61,8 @@ func (q *seq) compatible(p *profile) (Num, bool) {
 	return k, x.overlap(p, k) >= max(1, min(anchors, len(x.unitAt), len(p.unitAt)))
 }
 
-// agreements 数 p 里有几个整话按偏移 k 对上序列里副标题一致的一行。按整话数：一话拆成几部分、
-// 每部分副标题都一样，也只是一处证据。
+// agreements counts numbered units in p with a matching subtitle at offset k
+// on the same part. Matching multiple parts of one unit still counts once.
 func (x seqIndex) agreements(p *profile, k Num) int {
 	agreed := map[group]bool{}
 	unit := unitClass(p.scheme)
@@ -79,7 +78,7 @@ func (x seqIndex) agreements(p *profile, k Num) int {
 	return len(agreed)
 }
 
-// offset 找副标题一致的整话最多的非零偏移；并列最多的不认。
+// offset finds the nonzero offset with the most subtitle agreements across distinct units. A tie for first yields no offset.
 func (x seqIndex) offset(p *profile) (Num, int) {
 	type vote struct {
 		k Num
@@ -116,7 +115,7 @@ func (x seqIndex) offset(p *profile) (Num, int) {
 	return best, most
 }
 
-// overlap 数两边都有的整话。
+// overlap counts the numbered units shared at offset k, ignoring their parts.
 func (x seqIndex) overlap(p *profile, k Num) int {
 	n := 0
 	for g := range p.unitAt {
@@ -127,8 +126,8 @@ func (x seqIndex) overlap(p *profile, k Num) int {
 	return n
 }
 
-// tryMerge 在 q 的副本上并入 p，并完后 p 自己的先后不变才算数，否则返回 nil（p 另成一列）。
-// 序列原有的行是骨架、先后本就不变，只需查新来的。同一来源里同号的几话聚在第一次出现处，按逻辑章节查。
+// tryMerge merges p into a copy of q and rejects it if p's logical chapters would be reordered.
+// Existing rows keep their order; check the first version of each incoming logical chapter, in first-occurrence order.
 func (q *seq) tryMerge(p *profile, k Num) *seq {
 	c := q.clone()
 	c.merge(p, k)
@@ -161,26 +160,25 @@ func (q *seq) clone() *seq {
 	return &c
 }
 
-// how 是来源里一个逻辑章节并进序列的方式。
 type how uint8
 
 const (
-	free   how = iota // 另起一行，按位置插进空档
-	join              // 并进已有的一行
-	attach            // 进冲突区：在 at 那行后面另起几行
+	free   how = iota // Insert new rows into a gap.
+	join              // Add versions to an existing row.
+	attach            // Add separate rows after at in a conflict region.
 )
 
 type act struct {
 	how    how
-	at     int // join、attach 的那一行
-	region int // attach 进的冲突区
+	at     int // Existing row for join or attach.
+	region int // Conflict region for attach.
 }
 
-// merge 把来源 p（号已加偏移 k）逐话并进序列。合并不传递：只和已成形的序列比。
-//   - 常规话与拆分：同一整话两边拆法一样（都是整话，或都拆成同样几部分）就逐部分合并；拆法不同
-//     （整话对上 10上 / 10下）或任一边本就拿不准，整组标成同一个冲突区，谁也不并。
-//   - 小数话：号相同且副标题一致才并，否则各自一行。
-//   - 番外、序章、认不出的：从不合并，按位置插入。
+// merge applies k where the numbering scheme permits, matching each incoming group against the existing sequence.
+//   - For whole chapters, parts, and volumes, merge matching parts when the part layouts agree.
+//     Different layouts (e.g. a whole chapter vs. 10上 / 10下) or existing ambiguity put the entire group in conflict.
+//   - Fractional chapters merge only when their number and a subtitle agree and the rows are not ambiguous.
+//   - Specials, prologues, and unrecognized chapters are placed without merging.
 func (q *seq) merge(p *profile, k Num) {
 	q.members = append(q.members, p.manga)
 	locals := slices.Clone(p.locals)
@@ -231,7 +229,7 @@ func (q *seq) merge(p *profile, k Num) {
 	q.rows = q.place(locals, acts)
 }
 
-// conflicts 说这一整话两边拆法不同，或已经在冲突区里，或来源自己就有拿不准的重复。
+// conflicts reports a difference in part layouts, an existing conflict, or ambiguity within the incoming source.
 func (q *seq) conflicts(rs, ls []int, locals []local) bool {
 	var qp, sp []int8
 	for _, r := range rs {
@@ -251,7 +249,7 @@ func (q *seq) conflicts(rs, ls []int, locals []local) bool {
 	return !slices.Equal(qp, sp)
 }
 
-// toRegion 把这几行标进同一个冲突区（已有的沿用），返回冲突区号。
+// toRegion marks the given rows as ambiguous, reusing the highest existing region ID or allocating one.
 func (q *seq) toRegion(rs []int) int {
 	id := 0
 	for _, r := range rs {
@@ -267,7 +265,7 @@ func (q *seq) toRegion(rs []int) int {
 	return id
 }
 
-// sameDecimal 找号相同、副标题一致的小数话。
+// sameDecimal finds a non-conflicting row with an agreeing subtitle among rows of the same fractional group.
 func (q *seq) sameDecimal(rs []int, l local) (int, bool) {
 	if l.match == Ambiguous {
 		return 0, false

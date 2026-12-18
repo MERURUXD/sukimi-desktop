@@ -5,78 +5,78 @@ import (
 	"slices"
 )
 
-// Source 是一个成员来源的章节。
+// Source contains the chapters from one member of a work.
 type Source struct {
 	Manga int
-	// Title 是作品名：章节名以它开头时先剥掉；写了第几季的，另作结构依据（见 profile.season）
+	// Title is stripped from the start of chapter names and can supply the starting season (see profile.season).
 	Title    string
-	Chapters []Chapter // 来源顺序，从旧到新
+	Chapters []Chapter // Chapters are ordered oldest to newest within the source.
 }
 
-// Chapter 是一话的输入。只收名字与扫描组：服务端话号会插值，页数、发布时间与抓取时间都不作证据。
+// Chapter supplies the name and scanlator for matching. Server chapter numbers may be interpolated; page counts and release or fetch times are not evidence.
 type Chapter struct {
 	ID        int
 	Name      string
 	Scanlator string
 }
 
-// Ref 是一个实际版本。页码、书签、下载、历史都按它走，统一视图只是投影。
+// Ref identifies a concrete version for page positions, bookmarks, downloads, and history. A unified row is only a projection.
 type Ref struct{ Manga, Chapter int }
 
-// MatchKind 是一行的合并结果。界面只在 Same 时聚合各版本的状态。
+// MatchKind describes a unified row. The UI combines version state only for Same.
 type MatchKind uint8
 
 const (
-	// Single 是只有一个版本。
+	// Single is a row with one version and no known conflict.
 	Single MatchKind = iota
-	// Same 是几个版本可靠地是同一话。
+	// Same is a row with multiple versions confidently identified as the same chapter.
 	Same
-	// Ambiguous 是冲突区里的一个版本：认不准它和相邻几行是否同一话，不聚合。
+	// Ambiguous is one version in a conflict region; do not aggregate it with neighboring rows.
 	Ambiguous
 )
 
-// Key 是一行的逻辑身份，在一条序列里唯一。靠号认身份的行（没进冲突区的整话、拆分、卷）只填号，
-// 重新统一后仍是同一个键；其余的（小数话、番外、序章、认不出的、冲突区里的）另带 Ref，取第一个版本。
-// 不同序列的号互不相干，两条序列可能有相同的键。
+// Key identifies a row within a sequence. Unambiguous whole chapters, parts, and volumes
+// use structural numbering without a version Ref, so the key can survive a rebuild.
+// Other rows use their first version's Ref. Identical keys across sequences do not imply a match.
 type Key struct {
 	Kind   Kind
-	Season int16 // 按季（卷）重新编号的序列里的季、卷；没参与重新编号的为 0
+	Season int16 // Season and Volume are numbering scopes; an unused scope is zero.
 	Volume int16
-	Num    Num  // 偏移按序列里第一个来源的号算
-	Part   int8 // 0 为整话；只有「下 / 后篇」、前面的部分没出现时是 127，不与写明序号的部分相等
+	Num    Num  // Number aligned to the sequence's first source.
+	Part   int8 // Zero for a whole chapter; an unresolved final part (「下 / 后篇」) uses 127, outside the explicit part range.
 	Ref    Ref
 }
 
-// Entry 是统一序列里的一行。
+// Entry is one row in a unified sequence.
 type Entry struct {
 	Key   Key
 	Match MatchKind
-	// Versions 是这一行的每个实际版本，按来源并入的先后（首选来源在前）、再按来源里的顺序。
-	// Ambiguous 与 Single 只有一个版本，Same 至少两个
+	// Versions follow source insertion order (preferred source first where present), then each source's own chapter order.
+	// Single and Ambiguous have one version; Same has at least two.
 	Versions []Ref
-	// Conflict 是冲突区编号，自上而下从 1 起；0 为不在冲突区。同一冲突区的行一般相邻
+	// Conflict is zero outside a conflict region. Region IDs start at one in order of first appearance; rows in a region need not be adjacent.
 	Conflict int
 }
 
-// Sequence 是一串逻辑章节，按阅读顺序。
+// Sequence contains logical chapters in reading order.
 type Sequence struct {
-	Members []int // 参与这条序列的作品，按并入先后
+	Members []int // Member manga IDs in source insertion order.
 	Scheme  Scheme
 	Entries []Entry
 	index   map[Ref]int
 }
 
-// Unified 是一部作品统一后的章节。
+// Unified contains the chapter sequences for one work.
 type Unified struct {
-	// Sequences 的第一条含首选来源（首选没载入或没有章节时，是并入顺序里的第一个来源）；
-	// 其余每条是并不进前面任何一条的来源（结构不兼容、重叠不够或先后交叉）
+	// Sequences starts with the preferred source's sequence, or the sequence of the first source with chapters in insertion order.
+	// Each later sequence was started by a source that could not merge into any earlier sequence.
 	Sequences []Sequence
-	Partial   bool // 有成员没载入
+	Partial   bool // At least one member was not loaded.
 }
 
-// Unify 把各来源的章节并成统一序列。来源按首选在前、再按认出的整话数从多到少、再按作品号依次并入，
-// 结果与 sources 的顺序无关。missing 是没载入的成员：只让 Partial 为真，不影响别的来源怎么并。
-// 没有章节的来源不成序列。
+// Unify merges sources in deterministic order: preferred first, then by decreasing
+// recognized unit count, then by increasing manga ID. Missing members only set Partial.
+// Sources without chapters do not create a sequence.
 func Unify(primary int, sources []Source, missing []int) Unified {
 	ps := make([]*profile, 0, len(sources))
 	for _, s := range sources {
@@ -120,7 +120,7 @@ next:
 	return u
 }
 
-// IndexOf 是含这个版本的那一行，没有为 -1。
+// IndexOf returns the row containing r, or -1 when absent.
 func (s Sequence) IndexOf(r Ref) int {
 	if i, ok := s.index[r]; ok {
 		return i
@@ -128,8 +128,8 @@ func (s Sequence) IndexOf(r Ref) int {
 	return -1
 }
 
-// Count 是头部的计数：units 是几话（单行本序列为几卷），同一话的拆分、冲突区里同号的几行都算一话；
-// other 是其余的行（小数话、番外、序章、认不出的）。
+// Count returns unique numbered units (whole chapters, or volumes for a volume sequence), grouping parts and conflict rows by number within their scope.
+// Other counts remaining rows individually, including fractional chapters, extras, prologues, and unknown entries.
 func (s Sequence) Count() (units, other int) {
 	unit := unitClass(s.Scheme)
 	seen := map[group]bool{}
@@ -147,23 +147,23 @@ func (s Sequence) Count() (units, other int) {
 	return units, other
 }
 
-// Coverage 是一个来源在一条序列里的覆盖情况，界面用它说这个来源比合并后少几话。
-// 数的单位同 Count：整话（单行本序列为卷），番外、小数话这些不算。
+// Coverage measures how much of a sequence a source contains, for the UI's missing-unit count.
+// It uses the same unit type as Count and excludes other rows, such as extras and fractional chapters.
 type Coverage struct {
-	// In 说这个来源在这条序列里：没有章节的、结构不兼容另成一列的为假。
+	// In is true if the source belongs to the sequence being measured.
 	In bool
-	// Units 是序列里可靠认号的话数，Has 是其中这个来源有的。
+	// Units counts reliable numbered units; Has counts those with at least one version from this source.
 	Units, Has int
-	// Unsure 说序列里有拿不准是不是同一话的（冲突区）：那几话两边都不数，所以 Units 不是全部。
+	// Unsure means conflicting units were excluded from both Units and Has.
 	Unsure bool
 	Scheme Scheme
 }
 
-// Missing 是这个来源缺的话数。
+// Missing counts reliable numbered units not represented by the source.
 func (c Coverage) Missing() int { return c.Units - c.Has }
 
-// CoverageOf 是 manga 相对主序列的覆盖情况。冲突区里的话不算覆盖也不算缺（只让 Unsure 为真）：
-// 认不准是不是同一话时，数出来的「缺几话」两个方向都可能是错的。
+// CoverageOf measures manga against the first sequence. It omits an entire numbered
+// unit from both counts if any row in that unit is ambiguous, rather than guessing whether it is missing.
 func (u Unified) CoverageOf(manga int) Coverage {
 	if len(u.Sequences) == 0 {
 		return Coverage{}
@@ -199,13 +199,13 @@ func (u Unified) CoverageOf(manga int) Coverage {
 	return c
 }
 
-// seq 是合并中的序列。
+// seq is a sequence under construction.
 type seq struct {
 	members []int
 	scheme  Scheme
-	season  int16 // 第一个来源的，见 profile.season
+	season  int16 // Starting season of the first source; see profile.season.
 	rows    []*row
-	regions int // 已用的冲突区号
+	regions int // Highest conflict-region ID allocated so far.
 }
 
 type row struct {
@@ -216,7 +216,7 @@ type row struct {
 	match    MatchKind
 	region   int
 	versions []Ref
-	titles   []string // 各版本能作证据的副标题
+	titles   []string // Subtitles retained as evidence from the row's versions.
 }
 
 func (r *row) group() group { return group{class: classOf(r.kind), ctx: r.ctx, num: r.num} }
@@ -232,7 +232,7 @@ func (r *row) key() Key {
 	return k
 }
 
-// pos 是有号的行在空档里排先后用的。
+// pos orders numbered rows within a gap.
 type pos struct {
 	ctx  scope
 	num  Num
@@ -243,16 +243,16 @@ func (a pos) cmp(b pos) int {
 	return cmp.Or(a.ctx.cmp(b.ctx), cmp.Compare(a.num, b.num), cmp.Compare(a.part, b.part))
 }
 
-// place 按各逻辑章节的去向排出新的行序。序列以已有的行为骨架：来源里并上的章节是锚（在序列里的位置
-// 随来源顺序递增的才算），没并上的挂到来源里前一个锚之后、下一个锚之前的空档。
+// place keeps existing rows as the backbone. Join and attach locations that advance
+// through the backbone act as anchors; free entries go in the gaps between them.
 func (q *seq) place(locals []local, acts []act) []*row {
 	n := len(q.rows)
 	anchor := make([]bool, n)
-	after := make([][]int, n) // 进冲突区、挂在某行后面的逻辑章节
-	gaps := map[int][]int{}   // 锚所在的行（-1 为开头）→ 落在它后面空档里的逻辑章节
+	after := make([][]int, n) // Incoming logical chapters attached after existing rows.
+	gaps := map[int][]int{}   // Free entries by preceding anchor row; -1 is the initial gap.
 	last := -1
-	// 挂在同一行后面的两部分之间夹着没并上的章节（「10 Part 1、番外、10 Part 2」）时，把它们一起挂上，
-	// 不让夹在中间的章节落到后一部分之后：since 是最近一次挂到 last 行时 gaps[last] 的长度，没有为 -1
+	// If two parts attach after the same row with a free entry between them (「10 Part 1、番外、10 Part 2」),
+	// move that entry between the attached parts. since marks the start of that segment of the gap; -1 means none.
 	since := -1
 	for i, a := range acts {
 		switch a.how {
@@ -316,10 +316,10 @@ func (l local) pos() (pos, bool) {
 	return pos{l.ctx, l.num, l.part}, l.class != Unknown
 }
 
-// interleave 把同一空档里原有的 g 行与新来的 n 个章节交错排出：有号的按号排（同号原有的在前），
-// 没号的跟着各自那边前面最近的一条；两边各自的先后不变。
+// interleave preserves each side's order and compares the next numbered positions, favoring existing rows on ties.
+// Unnumbered entries follow their own side's preceding entry (or are emitted at the start).
 func interleave(g, n int, gPos, nPos func(int) (pos, bool), emitG, emitN func(int)) {
-	// unnumbered 从 k 起排出没号的，停在下一个有号的
+	// Emit the unnumbered run starting at k, stopping before the next numbered entry.
 	unnumbered := func(k, end int, at func(int) (pos, bool), emit func(int)) int {
 		for ; k < end; k++ {
 			if _, ok := at(k); ok {
@@ -348,7 +348,7 @@ func interleave(g, n int, gPos, nPos func(int) (pos, bool), emitG, emitN func(in
 	}
 }
 
-// newRows 是一个没并上的逻辑章节另起的行。冲突区（进已有的，或自己有拿不准的重复）里每个版本各占一行。
+// newRows emits a new logical chapter. In a conflict region, each version gets its own row.
 func (q *seq) newRows(l local, region int) []*row {
 	base := row{kind: l.kind(), ctx: l.ctx, num: l.num, part: l.part, titles: l.titles}
 	if region == 0 && l.match != Ambiguous {
@@ -369,7 +369,7 @@ func (q *seq) newRows(l local, region int) []*row {
 	return rows
 }
 
-// splitRegions 把刚进冲突区、原先合并着的行拆成每个版本一行。
+// splitRegions separates previously merged versions in rows that have entered a conflict region.
 func splitRegions(rows []*row) []*row {
 	if !slices.ContainsFunc(rows, func(r *row) bool { return r.region != 0 && len(r.versions) > 1 }) {
 		return rows
@@ -397,7 +397,7 @@ func refs(chs []chapter) []Ref {
 	return out
 }
 
-// sequence 定稿：冲突区按自上而下重新编号。
+// sequence finalizes the rows and renumbers conflict regions by first appearance.
 func (q *seq) sequence() Sequence {
 	s := Sequence{Members: q.members, Scheme: q.scheme, Entries: make([]Entry, len(q.rows)), index: map[Ref]int{}}
 	ids := map[int]int{}
