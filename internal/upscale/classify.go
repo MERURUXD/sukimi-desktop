@@ -2,14 +2,14 @@ package upscale
 
 import "image"
 
-// ImageProfile 记录单页漫画的尺寸与透明通道特征。
+// ImageProfile describes a manga page's dimensions and opacity.
 type ImageProfile struct {
 	Width, Height int
-	// Translucent 表示整图有不全不透明的像素（逐像素判定，不是抽样）。
+	// Translucent reports non-opaque pixels for image types that implement Opaque; it does not sample pixels.
 	Translucent bool
 }
 
-// RouteMode 表示用户选定的超分调度意图。
+// RouteMode records the user's preference for selecting an upscaler.
 type RouteMode string
 
 const (
@@ -17,7 +17,7 @@ const (
 	ModeAI   RouteMode = "ai"
 )
 
-// DecisionKind 标识单页最终应走内置着色器还是 AI 模型。
+// DecisionKind distinguishes the built-in shader from AI inference.
 type DecisionKind uint8
 
 const (
@@ -25,7 +25,7 @@ const (
 	DecisionAI
 )
 
-// DecisionReason 说明路由得出该决定的原因，便于界面展示与测试断言。
+// DecisionReason explains the selected route to the UI and tests.
 type DecisionReason string
 
 const (
@@ -37,23 +37,23 @@ const (
 	ReasonManualAI DecisionReason = "manual_ai"
 )
 
-// RouteRequest 描述单页超分路由所需的上下文信息。
+// RouteRequest provides the inputs for choosing how to upscale one page.
 type RouteRequest struct {
 	Mode      RouteMode
 	Profile   ImageProfile
-	TargetH   int // 目标渲染物理像素高度；0 表示未知
+	TargetH   int // Target render height in physical pixels, or zero if unknown.
 	Model     ModelID
 	Installed map[EngineID]bool
 }
 
-// Decision 是超分路由器的输出结果。
+// Decision describes the selected route, model, and reason.
 type Decision struct {
 	Kind   DecisionKind
 	Model  ModelID
 	Reason DecisionReason
 }
 
-// Analyze 提取单页尺寸与透明通道信息，不再按黑白/彩色区分模型。
+// Analyze extracts dimensions and opacity; model selection does not depend on whether a page is monochrome or color.
 func Analyze(img image.Image) ImageProfile {
 	if img == nil {
 		return ImageProfile{}
@@ -70,8 +70,8 @@ func Analyze(img image.Image) ImageProfile {
 	}
 }
 
-// Route 依据页面尺寸、已安装组件及用户选定档位决定执行路径与模型。
-// 不区分黑白与彩色页，默认统一使用 Waifu2x V3 Art 2x（Noise 1）。
+// Route chooses the shader or model from page size, installed components, and the selected mode.
+// The default model is Waifu2x V3 Art 2x (Noise 1) for both monochrome and color pages.
 func Route(req RouteRequest) Decision {
 	w, h := req.Profile.Width, req.Profile.Height
 	if w <= 0 || h <= 0 {

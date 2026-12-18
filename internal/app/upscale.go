@@ -36,49 +36,49 @@ type upscaleState struct {
 	cacheServer string
 
 	sched     *upscale.Scheduler
-	runner    upscale.Runner // nil 时按已安装插件构造 ONNXRunner；测试可注入替身
+	runner    upscale.Runner // A nil runner uses the installed plugins; tests can supply a substitute.
 	ownRunner *upscale.ONNXRunner
-	gen       uint64 // 单调递增代数，避免退出重进阅读器时重置为 0 被调度器丢弃
+	gen       uint64 // Keep the generation increasing across reader opens so the scheduler accepts new work.
 
 	installed  map[upscale.EngineID]bool
 	present    map[upscale.EngineID]bool
 	sizes      map[upscale.EngineID]int64
 	installing map[upscale.EngineID]*upscaleInstallJob
-	removing   map[upscale.EngineID]bool // 卸载在后台进行，期间安装、卸载按钮都不可用
+	removing   map[upscale.EngineID]bool // Disable both install and uninstall while a background uninstall is running.
 	err        map[upscale.EngineID]error
 
-	// retiring 是已从界面摘下、正在后台关闭的调度器与执行器，关完时各自关闭。
-	// 停子进程最长要等几秒，界面线程不能等；装卸插件前要等它们放开插件文件。
+	// retiring holds completion channels for detached schedulers and runners.
+	// Stopping a worker can take seconds; wait for it to release plugin files off the UI thread.
 	retiring []chan struct{}
-	// removals 是后台进行中的卸载，删完文件时各自关闭；退出前要等它们做完，免得卸载半途被丢下。
+	// removals holds completion channels for uninstalls; quit waits so file removal is not abandoned midway.
 	removals []chan struct{}
-	// unsaved 是放大完、还在写进缓存的结果（按缓存与缓存键）：写完之前改裁边或滤镜，就地重做，不再推理。
-	// unsavedN 是每个键在写的份数。只在界面线程读写。
-	// 键带着写入的那个缓存：换会话后旧会话迟到的回调只碰得到旧缓存名下的条目，新会话查不到也删不掉。
+	// unsaved keeps inference output until its cache write finishes, so crop and filter changes can reuse it.
+	// unsavedN counts concurrent writes per key. Only the UI thread accesses either map.
+	// Key by cache instance as well: a late callback from an old session must not find or remove new results.
 	unsaved  map[unsavedKey]image.Image
 	unsavedN map[unsavedKey]int
-	// saves 是写好的缓存份数，只增不减。后台查缓存未命中、回到界面线程之前若有写好的，
-	// 那一份可能正是这一页，已从 unsaved 摘掉，要再查一次盘（见 lookupPageUpscale）。
+	// saves increases with each successful cache write. On a lookup miss, an intervening write
+	// may have moved this result out of unsaved and onto disk (see lookupPageUpscale).
 	saves uint64
 
 	cacheBytes    int64
 	cacheKnown    bool
-	cacheMeasured bool   // 当前缓存的占用已统计出来过；之前 cacheBytes 的 0 不是量出来的
-	cacheSeq      uint64 // 每次统计、清空占一个序号，只认领最新一次的结果
+	cacheMeasured bool   // Whether usage has been measured; cacheBytes is initially zero without a scan.
+	cacheSeq      uint64 // Each scan or clear takes a sequence number; ignore outdated scan results.
 	cacheClearing bool
-	// cacheJobs 是后台进行中的裁剪与清空，做完时各自关闭；退出前要等它们，免得删到一半被丢下。
+	// cacheJobs holds completion channels for trims and clears; quit waits so deletion completes.
 	cacheJobs []chan struct{}
-	// cacheScans 记后台进行中的统计（包括先裁剪再统计的）。统计只读不写，退出不等它；
-	// 测试收尾要等它走完，才能删缓存目录、换回统计的替身钩子。
+	// cacheScans tracks usage scans, including those after a trim. Quit need not wait for the read-only scan;
+	// test teardown waits before deleting the cache directory or restoring a scan hook.
 	cacheScans sync.WaitGroup
-	// trimMu 让设置里改上限引起的裁剪与清空一个接一个做；trimGen 是最新一次保存的上限的序号，
-	// 排着队的裁剪轮到时已被更新的上限取代，就不再按旧上限删。
+	// trimMu serializes trims started by a limit change with clears. trimGen identifies the last saved limit;
+	// a queued trim skips deletion if a newer limit has superseded it.
 	trimMu   sync.Mutex
 	trimGen  atomic.Uint64
 	clearMu  sync.RWMutex
 	clearGen atomic.Uint64
-	// trimRetry 表示阅读器存页时没抢到 trimMu、补一次裁剪已排进界面线程还没开始走目录：
-	// 再有存页抢不到锁就不必重复排。
+	// trimRetry means a save could not take trimMu and has posted a retry to the UI thread.
+	// Do not post another retry until that trim starts its directory walk.
 	trimRetry atomic.Bool
 }
 
@@ -87,7 +87,7 @@ type unsavedKey struct {
 	key   string
 }
 
-// 缓存目录的统计、裁剪、清空都要走遍目录，只在后台调用；测试可换成慢的替身。
+// Usage scans, trims, and clears walk the cache directory off the UI thread. Tests can inject slow hooks.
 var (
 	upscaleCacheUsage = (*upscale.Cache).Usage
 	upscaleCacheClear = (*upscale.Cache).Clear
@@ -156,7 +156,7 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	return u.sched
 }
 
-// upscaleStopper 返回在后台调用的停止函数：先等退役中的执行器关完，再停当前执行器的子进程。
+// upscaleStopper returns background work that waits for retiring runners, then stops the current worker.
 func (a *app) upscaleStopper(id upscale.EngineID) func() {
 	own := a.upscale.ownRunner
 	other, _ := a.upscale.runner.(interface{ StopEngine(upscale.EngineID) })
@@ -186,8 +186,8 @@ func (a *app) resetUpscaleSession() {
 	u.cacheClearing = false
 }
 
-// retireUpscale 取消在途安装，把调度器和执行器从界面状态摘下并在后台关闭，不等它们退出。
-// 关闭后调度器不再回调；已在路上的结果由 finishPageUpscaleResult 按阅读器与代数丢弃。
+// retireUpscale cancels pending installs and detaches the scheduler and runner for background shutdown.
+// Once Close returns there are no more scheduler callbacks. finishPageUpscaleResult drops already-posted stale results.
 func (a *app) retireUpscale() {
 	u := &a.upscale
 	for _, job := range u.installing {
@@ -198,7 +198,7 @@ func (a *app) retireUpscale() {
 	u.installing = nil
 	sched, own := u.sched, u.ownRunner
 	if sched != nil {
-		// 先撤销旧会话的排队和在途任务，避免后台 Close 开始前仍交付结果。
+		// Cancel queued and in-flight work now; background Close may not have started yet.
 		u.gen++
 		sched.Reset(u.gen)
 	}
@@ -231,8 +231,8 @@ func (a *app) retireUpscale() {
 	}()
 }
 
-// waitUpscale 等后台关闭、卸载与缓存删除全部结束，只在退出时用：退出前要把子进程收掉，卸载也要做完。
-// 退出流程等缓存删除做完才走到这里（见 finishQuit），界面线程不会在这里等磁盘。
+// waitUpscale joins background shutdown, uninstalls, and cache jobs on quit.
+// finishQuit reaches this point only after cache deletions finish, so the UI thread does not wait on disk.
 func (a *app) waitUpscale() {
 	for _, done := range a.upscale.retiring {
 		<-done
@@ -248,9 +248,9 @@ func (a *app) waitUpscale() {
 	a.upscale.cacheJobs = nil
 }
 
-// cacheJob 登记一项后台的缓存删除，返回删完时在后台调用的收尾。
-// 收尾把 then（可为 nil）送回界面线程，不随会话作废：删除不分会话做完，退出也在等它。
-// 退出时窗口先藏起来，等登记的删除都做完才收尾（见 quitPending、finishQuit），不在界面线程上干等。
+// cacheJob tracks a cache deletion and returns its background completion function.
+// Completion posts then, if non-nil, to the UI thread even after a session change; quit also waits for the deletion.
+// Quit hides the windows and defers final cleanup until deletions finish (see quitPending and finishQuit).
 func (a *app) cacheJob() func(then func()) {
 	done := make(chan struct{})
 	a.upscale.cacheJobs = append(a.upscale.cacheJobs, done)
@@ -266,13 +266,13 @@ func (a *app) cacheJob() func(then func()) {
 	}
 }
 
-// cacheJobsActive 报告还有没做完的后台缓存删除，只在界面线程调用。
+// cacheJobsActive reports whether deletions are still running. Call on the UI thread.
 func (a *app) cacheJobsActive() bool {
 	a.dropCacheJobs()
 	return len(a.upscale.cacheJobs) > 0
 }
 
-// dropCacheJobs 把已做完的从登记里摘掉，只在界面线程调用。
+// dropCacheJobs removes completed jobs from the UI thread's list.
 func (a *app) dropCacheJobs() {
 	a.upscale.cacheJobs = slices.DeleteFunc(a.upscale.cacheJobs, func(done chan struct{}) bool {
 		select {
@@ -397,8 +397,8 @@ func (a *app) cancelEngineInstall(id upscale.EngineID) {
 	}
 }
 
-// uninstallEngine 在后台停子进程、删插件：停子进程最长要等几秒。
-// 结果不随会话作废，插件目录不分服务端。
+// uninstallEngine stops the worker before removing plugin files, off the UI thread.
+// The result survives session changes because the plugin directory is shared across servers.
 func (a *app) uninstallEngine(id upscale.EngineID) {
 	u := &a.upscale
 	if len(u.installing) > 0 || u.removing[id] {
@@ -411,7 +411,7 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 		u.removing = make(map[upscale.EngineID]bool)
 	}
 	u.removing[id] = true
-	// 阅读器立即停用 AI 超分，卸载完成后的回调再按新的安装情况重排
+	// Stop using AI upscaling now; replan for the installed plugins after the uninstall finishes.
 	a.syncReaderUpscale()
 	mgr := a.upscaleManager()
 	stop := a.upscaleStopper(id)
@@ -442,15 +442,15 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 	}()
 }
 
-// refreshUpscaleCacheUsage 在后台重新统计占用，统计期间沿用上次的数字。
+// refreshUpscaleCacheUsage measures usage in the background, leaving the previous reading visible meanwhile.
 func (a *app) refreshUpscaleCacheUsage() {
 	a.scanUpscaleCache(nil)
 }
 
-// cacheDeleted 在界面线程上记下 root 下的缓存刚删过（server 为空时是所有服务端的）：
-// 删完之前开始的统计可能数到了已删的文件，当前会话用的缓存目录在其中就作废这些统计、重新统计。
-// 按目录比对而不是按缓存对象：退出登录后又登上同一台服务端，新会话用的还是这个目录。
-// 返回当前会话的占用是否因此作废。
+// cacheDeleted records a deletion under root on the UI thread. An empty server matches all servers.
+// Invalidate any affected usage scan: it may have counted files the deletion has just removed.
+// Match directories, not Cache objects; logging back into the same server can reopen the same directory.
+// The return value reports whether the current session's usage was invalidated.
 func (a *app) cacheDeleted(root, server string) bool {
 	u := &a.upscale
 	if u.cache == nil || u.cacheRoot != root || server != "" && u.cacheServer != server {
@@ -461,8 +461,8 @@ func (a *app) cacheDeleted(root, server string) bool {
 	return true
 }
 
-// scanUpscaleCache 在后台先跑 before（可为 nil，是对整个缓存根目录的裁剪），再统计当前服务端的占用。
-// 期间换了缓存、清空或开了新的统计，这次的结果就作废。
+// scanUpscaleCache measures the current server's usage after an optional whole-root trim.
+// Ignore the result if the cache changes, a clear runs, or a newer scan starts.
 func (a *app) scanUpscaleCache(before func()) {
 	u := &a.upscale
 	cache, root := a.upscaleCache(), a.upscaleCacheRoot()
@@ -484,9 +484,9 @@ func (a *app) scanUpscaleCache(before func()) {
 		defer u.cacheScans.Done()
 		if before != nil {
 			before()
-			// 裁剪走遍所有服务端的缓存：裁剪做完前开始的统计（包括换了会话后新会话的）都可能数到已删的文件，
-			// 一律作废。还是同一个缓存的话，下面这次统计在删完之后才数，认领它；换了会话就重新统计，
-			// 不套用旧会话数出的字节数（下面的结果会随会话丢掉）。
+			// A trim spans all servers, so scans started before it finishes may count removed files,
+			// even after a session switch. Use the scan below for the same cache because it runs after deletion;
+			// an old session's result is discarded instead of applying its byte count to the new cache.
 			finish(func() {
 				if a.cacheDeleted(root, "") && u.cache == cache {
 					seq = u.cacheSeq
@@ -506,7 +506,7 @@ func (a *app) scanUpscaleCache(before func()) {
 	})
 }
 
-// clearUpscaleCache 在后台删除当前服务端的派生缓存，删完再让开始清空时开着的阅读器重新取图。
+// clearUpscaleCache deletes the current server's derived cache and refreshes the reader that was open when it began.
 func (a *app) clearUpscaleCache() {
 	u := &a.upscale
 	cache := a.upscaleCache()
@@ -522,21 +522,21 @@ func (a *app) clearUpscaleCache() {
 	root, server, r := u.cacheRoot, u.cacheServer, a.reader
 	finish := a.cacheJob()
 	a.later(func() func() {
-		// 和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空的话，
-		// 已被清掉的文件删不成、总量不减，会接着把别的服务端的缓存多删掉。
+		// Serialize with trims: if a clear deletes already-counted files, the trimmer cannot deduct them
+		// after a failed removal and can delete too much from other servers.
 		u.trimMu.Lock()
 		u.clearMu.Lock()
 		u.clearGen.Add(1)
 		err := upscaleCacheClear(cache)
 		u.clearMu.Unlock()
 		u.trimMu.Unlock()
-		// 收尾不随会话作废：期间退出登录又登上同一台服务端，新会话数的占用也可能是删完前数的
+		// Keep the completion callback after logout; a new session for the same server may have scanned before deletion finished.
 		finish(func() {
 			same := u.cache == cache
 			if same {
 				u.cacheClearing = false
 			}
-			// 清空期间开始的统计可能只数到一半，一律作废
+			// Discard usage scans started during the clear; they may have seen a partial directory.
 			if !a.cacheDeleted(root, server) || !same {
 				return
 			}
@@ -544,12 +544,12 @@ func (a *app) clearUpscaleCache() {
 				a.fail(errorDetail(a.messages(), err))
 				return
 			}
-			// 先显示为 0，但不当作量出来的定数：删完到这里之间阅读器可能已经存了新页，
-			// 它交回时作废的占用又被这里盖回去的话，会一直显示 0、清空按钮也一直不可用。
-			// cacheDeleted 已把占用标成待统计，设置页开着就马上重新统计，没开着等下次打开。
+			// Show zero provisionally; the reader might have saved a new page since deletion finished.
+			// Overwriting that write's invalidation would leave zero and the disabled Clear button stuck.
+			// cacheDeleted already marked usage stale. Refresh visible Settings now, or on its next open.
 			u.cacheBytes, u.cacheMeasured = 0, true
 			a.refreshStorageIfShown()
-			// 清空期间新打开的阅读器取图时已经按当时的缓存来，不去重置它
+			// A reader opened during the clear has already looked up pages against the cache it saw. Leave it alone.
 			if r != nil && a.reader == r {
 				a.syncReaderUpscale()
 			}
@@ -558,15 +558,15 @@ func (a *app) clearUpscaleCache() {
 	})
 }
 
-// setUpscaleCacheLimit 保存缓存上限，并在后台按新上限裁剪、重新统计。
+// setUpscaleCacheLimit saves the limit, then trims and measures usage in the background.
 func (a *app) setUpscaleCacheLimit(mb int) {
 	a.cfg.UpscaleCacheLimitMB = mb
 	a.saveConfig()
 	a.trimUpscaleCache()
 }
 
-// retryUpscaleTrim 补做阅读器存页时没抢到锁的裁剪，只在界面线程调用：
-// 正在做的裁剪或清空可能早已走过那页的目录，不补的话缓存会一直超过上限。
+// retryUpscaleTrim runs on the UI thread after a save could not take the trim lock.
+// A trim or clear may already have walked that page's directory; try again so the cache does not stay over its limit.
 func (a *app) retryUpscaleTrim() {
 	if a.quitting == quitDone || a.upscaleCacheRoot() == "" {
 		a.upscale.trimRetry.Store(false)
@@ -575,7 +575,7 @@ func (a *app) retryUpscaleTrim() {
 	a.trimUpscaleCache()
 }
 
-// trimUpscaleCache 在后台按当前保存的上限裁剪，再重新统计。
+// trimUpscaleCache trims to the current saved limit in the background, then measures usage.
 func (a *app) trimUpscaleCache() {
 	if root := a.upscaleCacheRoot(); root != "" {
 		u := &a.upscale
@@ -583,9 +583,9 @@ func (a *app) trimUpscaleCache() {
 		a.scanUpscaleCache(func() {
 			u.trimMu.Lock()
 			defer u.trimMu.Unlock()
-			// 从这里起走目录，之后存的页都数得到，存页时抢不到锁要再排一次补裁剪
+			// The walk is about to start. Coalesce retries until then, but allow a save during the walk to request another trim.
 			u.trimRetry.Store(false)
-			// 排队时又存了新上限：交给那一次按新上限裁，旧的、可能更小的上限不再删文件
+			// If the limit changed while waiting, let the newer run trim; the stale, possibly lower limit must not delete files.
 			if u.trimGen.Load() != gen {
 				return
 			}
@@ -696,8 +696,8 @@ func (a *app) syncReaderUpscale() {
 	}
 }
 
-// relookReaderUpscale 在裁边或滤镜改了时调用：超分输出与这些设置无关，在途和排队的推理照常跑完，
-// 到了再按新设置处理；已经做好的位图烘入了旧设置，清掉后按新设置重做（磁盘缓存里有就不再推理）。
+// relookReaderUpscale leaves queued and in-flight inference alone: crop and filter settings don't change its output.
+// Reprocess arrived results with the new settings and discard old display bitmaps. Reuse disk results when available.
 func (a *app) relookReaderUpscale() {
 	r := a.reader
 	if r == nil {
@@ -708,7 +708,7 @@ func (a *app) relookReaderUpscale() {
 		if p.upscalePending {
 			continue
 		}
-		// 刚放大完、缓存还没写好：按新样子重做手上的结果，不然缓存未命中又得推理一遍
+		// Reprocess the output still in memory so that an in-flight cache write doesn't force another inference.
 		if out := a.upscale.unsavedOf(p.upscaleKey); out != nil && p.upscaleDone {
 			a.relookUnsaved(r, i, out)
 			continue
@@ -718,7 +718,7 @@ func (a *app) relookReaderUpscale() {
 	a.scheduleReaderUpscale()
 }
 
-// relookUnsaved 把第 i 页还没写进缓存的放大结果按当前裁边与滤镜重新处理。
+// relookUnsaved applies the current crop and filters to page i without waiting for its cache write.
 func (a *app) relookUnsaved(r *reader, i int, out image.Image) {
 	p := &r.pages[i]
 	p.upscalePending = true
@@ -732,7 +732,7 @@ func (a *app) relookUnsaved(r *reader, i int, out image.Image) {
 	})
 }
 
-// unsavedOf 返回当前缓存里键 key 还没写好的放大结果；别的缓存（旧会话）名下的不算。
+// unsavedOf returns pending output for key only from the current cache; old sessions' writes do not qualify.
 func (u *upscaleState) unsavedOf(key string) image.Image {
 	if u.cache == nil {
 		return nil
@@ -740,7 +740,7 @@ func (u *upscaleState) unsavedOf(key string) image.Image {
 	return u.unsaved[unsavedKey{u.cache, key}]
 }
 
-// holdUnsaved 记下正在写进 cache 的放大结果；同一个键可能前后有两份在写，按次数配对。
+// holdUnsaved retains output while cache writes run; count writes because the same key can be in flight twice.
 func (u *upscaleState) holdUnsaved(cache *upscale.Cache, ckey string, out image.Image) {
 	if u.unsaved == nil {
 		u.unsaved = make(map[unsavedKey]image.Image)
@@ -773,7 +773,7 @@ func (a *app) scheduleReaderUpscale() {
 	lo, hi = max(0, lo), min(hi, len(r.pages)-1)
 	if a.upscale.sched != nil {
 		priorities := make(map[string]int)
-		// 原图宽高陆续确定时双页拼版也会变化，此时可能还没有触发 readerMoved。
+		// As page dimensions arrive, spread layout may change without a readerMoved notification.
 		first, last := r.shownRange()
 		for i := range r.pages {
 			p := &r.pages[i]
@@ -794,7 +794,7 @@ func (a *app) scheduleReaderUpscale() {
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
 	if len(a.upscale.removing) > 0 {
-		// 卸载进行中不派新推理：子进程停下、插件文件删完之前，不能再拉起执行器占住这些文件
+		// Do not restart inference and take new plugin file handles while uninstall is stopping the worker and removing files.
 		clear(installed)
 	}
 	model := a.cfg.upscaleModel()
@@ -810,7 +810,7 @@ func (a *app) scheduleReaderUpscale() {
 		}
 		targetH := pageTargetPxH(r, i, a.scale)
 		if p.upscaleRev == r.upscaleRev {
-			// 自动模式下原图先前因「高分辨率仅用着色器」跳过时，若渲染目标变大（放大窗口或缩放），重新评估是否改走 AI。
+			// In Auto mode, reconsider a high-resolution shader result if the target grows after a resize or zoom.
 			if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionShader && p.upscaleDecision.Reason == upscale.ReasonHighRes &&
 				mode == upscale.ModeAuto && targetH > p.upscaleTargetH {
 				p.upscaleDone = false
@@ -837,7 +837,7 @@ func (a *app) scheduleReaderUpscale() {
 
 		a.later(func() func() {
 			prof := upscale.ImageProfile{Width: bmpW, Height: bmpH}
-			// 路由只需要原始尺寸。显示位图可能已裁边或转向，直接读图头，避免再次整页解码。
+			// Read original dimensions from the header: the bitmap may be cropped or rotated, and routing needs no full decode.
 			if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
 				prof.Width, prof.Height = cfg.Width, cfg.Height
 			}
@@ -861,8 +861,8 @@ func (a *app) scheduleReaderUpscale() {
 	}
 }
 
-// lookupPageUpscale 在后台查磁盘缓存，返回回到界面线程后的处理：命中就用缓存，
-// 未命中先看手上还没写好的结果，都没有才排推理。saves 是查盘之前界面线程上的 upscaleState.saves。
+// lookupPageUpscale checks disk off the UI thread and returns a UI callback. On a miss, reuse pending output
+// before queuing inference. saves is the UI thread's successful-write count from before the disk lookup.
 func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64, saves uint64) func() {
 	if cache != nil {
 		if cached, ok := upscaleCacheGet(cache, ckey); ok {
@@ -875,7 +875,7 @@ func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uin
 	}
 	return func() {
 		k := r.find(key)
-		// 不比 look：超分结果与裁边、滤镜无关，到了时按那时的设置处理（见 finishPageUpscaleResult）
+		// Ignore changes to look here; finishPageUpscaleResult applies the current crop and filters without new inference.
 		if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
 			return
 		}
@@ -885,12 +885,12 @@ func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uin
 		}
 		r.pages[k].upscaleDecision = dec
 		r.pages[k].upscaleKey = ckey
-		// 同一键刚放大完、缓存还没写好（例如切走增强档又切回来）：用手上的结果重做，不再推理
+		// Reuse output still being written, for example after switching away and back to the enhancement mode.
 		if out := a.upscale.unsavedOf(ckey); out != nil {
 			a.relookUnsaved(r, k, out)
 			return
 		}
-		// 查盘之后有缓存写好了：可能正是这一页，查盘时还没换名到位、现在已从 unsaved 摘掉。再查一次盘
+		// A write may have committed this result to disk and removed it from unsaved since the miss. Look again.
 		if cache != nil && a.upscale.saves != saves {
 			saves, look := a.upscale.saves, r.look
 			a.later(func() func() {
@@ -902,10 +902,10 @@ func (a *app) lookupPageUpscale(r *reader, key pageKey, reload int, rev, gen uin
 	}
 }
 
-// upscaleCacheGet 读磁盘缓存；测试可换成卡在查完之后的替身。
+// upscaleCacheGet reads from disk; tests can pause the lookup before it returns.
 var upscaleCacheGet = (*upscale.Cache).Get
 
-// upscalePutImage 把放大结果写进缓存；测试可换成慢的替身。
+// upscalePutImage stores inference output; tests can inject a slow write.
 var upscalePutImage = (*upscale.Cache).PutImage
 
 func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, ext string, data []byte, cache *upscale.Cache, cacheRoot string, cacheLimit int64) {
@@ -934,8 +934,8 @@ func (a *app) submitPageUpscaleJob(r *reader, k int, key pageKey, reload int, re
 				}
 				a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, err, func(l pageLook) (shownPage, error) { return processImage(out, l), nil })
 			})
-			// 先换上放大的页再写缓存：编码 PNG 要上百毫秒，不该让读者等。
-			// out 与位图共用像素，编码只读不写。写完之前 unsaved 留着 out，这时改裁边或滤镜不用重新推理。
+			// Show the upscaled page before encoding it to PNG, which can take hundreds of milliseconds.
+			// Encoding reads pixels shared with the bitmap; retain out in unsaved so crop or filter changes need no new inference.
 			if saving {
 				saved := false
 				if a.upscale.clearMu.TryRLock() {
@@ -977,7 +977,7 @@ func (a *app) finishPageUpscaleDecision(r *reader, key pageKey, reload int, rev 
 	}
 }
 
-// redo 按给定样子重新处理超分输出：处理途中改了裁边或滤镜，就按新设置重做，不重新推理。
+// redo reapplies crop and filters to the same output if settings change during processing.
 func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, redo func(pageLook) (shownPage, error)) {
 	k := r.find(key)
 	if a.reader != r || k < 0 || r.pages[k].reload != reload || r.pages[k].upscaleRev != rev || a.upscale.gen != gen {
