@@ -22,18 +22,18 @@ import (
 )
 
 type page struct {
-	step            int // r.path 下标
-	num             int // 从 0 起
+	step            int // Index into the reader's chapter path.
+	num             int // Zero-based page number within the chapter.
 	total           int
 	path            string
-	local           bool       // 为真时读本机副本，path 为空
-	image           *ui.Bitmap // 仅保留当前屏附近几页，远离后释放以控制内存
-	aspect          float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
-	width           float32    // 处理后的像素宽，「原始大小」用
-	orig            float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
-	data            []byte     // 原始图片，保留范围比 image 大；解位图、改滤镜、裁边都据此处理，不再下载
+	local           bool       // Use the local copy; path is empty.
+	image           *ui.Bitmap // Keep decoded bitmaps near the current screen and release distant ones to limit memory use.
+	aspect          float32    // Retain the aspect ratio after releasing the bitmap so strip placeholders keep their height.
+	width           float32    // Processed pixel width for Original Size (「原始大小」).
+	orig            float32    // Original aspect ratio: cropping can change aspect, but spread pairing uses the original dimensions.
+	data            []byte     // Keep original bytes in a separate preload window so decoding, filter changes, and cropping can reuse them without another download.
 	reload          int        // Reload generation; discard results from earlier loads of this page.
-	look            pageLook   // image 是按哪套处理设置做的
+	look            pageLook   // Processing settings used to produce image.
 	loading         bool
 	err             catalogError // While set, block automatic retries until the user retries.
 	upscaled        *ui.Bitmap
@@ -47,13 +47,13 @@ type page struct {
 	upscaleLook     pageLook
 }
 
-// step 是阅读路径上的一话：哪部详情里的哪一话。按章节 ID 记，详情换上新取的章节列表后下标会挪。
+// step identifies a chapter by its detail and chapter ID. A refreshed chapter list can move its index.
 type step struct {
 	d  *detail
 	id int
 }
 
-// chapter 是这一话此刻在详情里的样子；已不在列表里时只剩 ID。
+// chapter returns the current chapter entry, or an ID-only entry if it left the list.
 func (s step) chapter() chapter {
 	if i := s.d.indexOf(s.id); i >= 0 {
 		return s.d.chapters[i]
@@ -61,7 +61,7 @@ func (s step) chapter() chapter {
 	return chapter{id: s.id}
 }
 
-// beside 是同一部里按来源顺序隔 delta 的那一话。
+// beside moves by delta in this title's source order.
 func (s step) beside(delta int) (step, bool) {
 	i := s.d.indexOf(s.id)
 	if j := i + delta; i >= 0 && j >= 0 && j < len(s.d.chapters) {
@@ -70,8 +70,8 @@ func (s step) beside(delta int) (step, bool) {
 	return step{}, false
 }
 
-// 换话的前后与先后都只问 onward、after、before、ahead：单来源是同一部里按来源顺序相邻、按来源顺序比，
-// 多来源按会话路径（readerroute.go）。
+// Use onward, after, before, and ahead for chapter navigation and ordering.
+// With one source, use its chapter order; with multiple sources, use the session path (readerroute.go).
 func (r *reader) after(s step) (step, bool) {
 	o := r.onward(s)
 	return o.to, o.kind == onGo
@@ -85,7 +85,6 @@ func (r *reader) before(s step) (step, bool) {
 	return s.beside(-1)
 }
 
-// ahead 判断从 from 换到 to 是不是往后读。
 func (r *reader) ahead(from, to step) bool {
 	if r.rt != nil {
 		return r.rt.ahead(from, to)
@@ -95,15 +94,14 @@ func (r *reader) ahead(from, to step) bool {
 
 func (r *reader) stepOf(p page) step { return r.path[p.step] }
 
-// here 是当前页所在的那一话。
 func (r *reader) here() step { return r.stepOf(r.pages[r.index]) }
 
-// pageKey 是章节 ID 与页号：接上前后章节、下标挪动后仍指同一页，长条列表也按它保持滚动位置。
+// pageKey pairs a chapter ID with a page number. It survives index shifts when chapters are joined and anchors scrolling in strip mode.
 type pageKey [2]int
 
 func (r *reader) key(p page) pageKey { return pageKey{r.path[p.step].id, p.num} }
 
-// find 返回 k 这一页现在的下标，已不在页表里时为 -1。异步回调和建好后留着的控件都按键找回页，不信建立时的下标。
+// find returns the page's current index or -1 if it is gone. Async callbacks and retained controls must resolve the key instead of reusing an old index.
 func (r *reader) find(k pageKey) int {
 	return slices.IndexFunc(r.pages, func(p page) bool { return r.key(p) == k })
 }
@@ -120,18 +118,18 @@ type upscaleViewKey struct {
 
 type reader struct {
 	cfg *config
-	// d 是打开阅读器的那部：书名、封面、按作品记住的阅读方式和换话菜单按它；各页那一话的一切按 path 里的 step。
+	// d is the opening detail: use it for the title, cover, and saved layout. Chapter data and the chapter menu follow the page's step.
 	d      *detail
-	layout // 阅读方式、方向、拼版、缩放：打开时取全局默认，按作品记住时盖上作品的设置
+	layout // Start with the default reading layout, then apply saved per-work settings where enabled.
 	// path lists the loaded chapters in reading order. page.step indexes it.
 	// Prepending chapters shifts indices, so callbacks keep a step or pageKey,
 	// not an index.
 	path  []step
 	pages []page
 	index int
-	// pageEls 是各页画面的元素，右键按位置认页（pageAt）
+	// Page elements by key; pageAt uses their bounds to find the page under a context click.
 	pageEls map[pageKey][]ui.Element
-	// 在取的话 -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
+	// In-flight chapter loads by join mode. A higher-priority join request upgrades the existing load instead of starting another.
 	fetching map[step]int
 	// ctx is canceled when leaving the reader or resetting the session. loads
 	// tracks individual image requests so removing or reloading a page can
@@ -139,9 +137,9 @@ type reader struct {
 	ctx   context.Context
 	stop  context.CancelFunc
 	loads map[pageKey]*pageLoad
-	// home 是打开阅读器的那部作品详情（多来源作品的各成员都在它上面），不是从作品详情打开的为 nil；
-	// rt 是多来源作品的会话路径，单来源为 nil。reroute 是换话请求到了时要换上的路径，hint 是顶栏上的换源提示，
-	// ask 是开着的候选面板
+	// home is the work detail that supplies the members; it can be nil when no such detail is attached.
+	// rt is the multi-source session path, nil for single-source reading. reroute holds path changes to apply when a chapter load succeeds.
+	// hint describes the source change in the toolbar; ask holds the open candidate panel.
 	home    *detail
 	rt      *route
 	reroute map[step]rerouted
@@ -154,82 +152,82 @@ type reader struct {
 	notice        string
 	bookmarkError string
 	unsaved       unsavedProgress
-	// cross 是跨话时告诉人的那件事（readercross.go），crossSeq 每换一次加一；ended 是读到末页、进度也记成读完的话
-	// （trackProgress、stripEnds），跨话时据此说「已读完」；miss 是后台预取没取到的下一话；pushed 是翻过末页的那一下还在等
-	// （往后翻、长条末尾块的「继续读」），离开了末尾就作废（stillPushed）
+	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
+	// ended records local completion from trackProgress or stripEnds for the notice (「已读完」), not server acknowledgment. miss holds a failed next-chapter prefetch.
+	// pushed is a pending advance from the chapter end, including Continue Reading (「继续读」) in strip mode. Leaving the end invalidates it (stillPushed).
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
 	miss     missed
 	pushed   bool
-	// edgeEls 是长条末尾块里带按钮的那几块，点在上面不翻页（stripTap）
+	// Strip-end blocks with buttons. stripTap must not turn a page in these hit areas.
 	edgeEls map[pageKey]ui.Element
-	// end 是开着的完成界面（readerend.go），没开为 nil；pull 是长条到底后又往下拉了多远（末尾的圆圈跟着它转，
-	// 归零也要叫醒圆圈，所以是信号），pullAt 是最后一次拉的时刻
+	// end is nil unless the completion view is open (readerend.go). pull measures the extra drag past the strip's end.
+	// Use a signal so the end indicator updates even when pull resets to zero; pullAt records the last drag.
 	end    *readerEnd
 	pull   *ui.Signal[float32]
 	pullAt time.Time
-	// endAsked 是读到最后时向服务端核对的章节列表（confirmEnd），记着核对时它的 listed：之后又换上、合进过才算核对过
+	// endAsked records each list's generation when confirmEnd starts checking it. An unchanged list, pending check, or newer chapter cannot verify the end.
 	endAsked map[*detail]uint64
 
-	// cur 是正在记进度的那一话，d 为空表示尚未开始；openedPage/turned/back 供 readprogress 判断翻页状态。
+	// cur is the chapter receiving progress; a nil detail means tracking has not started. readprogress uses openedPage, turned, and back to interpret navigation.
 	cur        step
 	curTotal   int
 	openedPage int
 	turned     bool
 	back       bool
 	tracked    spot
-	tapX, tapY float32 // 长条里按下的位置，松开时没挪远才算点击
+	tapX, tapY float32 // Strip pointer-down position; only a nearby release counts as a tap.
 	tapDown    bool
 	reloading  bool
 	reloads    int
 
 	preload     int
-	look        pageLook // 当前的页面处理设置
+	look        pageLook // Current page processing settings.
 	accelerated bool
-	previewing  bool  // 仅对可见页生效，不改变预载和超分任务的设置
-	pin         []int // 双页时钉住的一屏，见 spreads.go
-	half        int   // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
-	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
-	layoutKnown    bool // 至少一页比例已知，整屏已有可用尺寸
-	shapeKnown     bool // 这一屏所有页的比例都已知道
+	previewing  bool  // Preview only on visible pages, without changing prefetch or super-resolution settings.
+	pin         []int // Pinned two-page spread; see spreads.go.
+	half        int   // Half of a split wide page in reading order, with zero first. Ignored when the page is not split.
+	// Last displayed dimensions of the spread. settlePan corrects the offset after loading, cropping, a pin change, or window resize.
+	layoutKnown    bool // At least one page aspect is known, so the spread has usable dimensions.
+	shapeKnown     bool // All page aspects in the spread are known.
 	shownW, shownH float32
-	// 滤镜滑条绑定的值，打开阅读器时取自设置
+	// Filter slider values initialized from settings when the reader opens.
 	bright, warm float64
 
 	zoom, panX, panY float32
 	dragging         bool
 	dragX, dragY     float32
-	viewW, viewH     float32 // 上一帧看图区域尺寸
+	viewW, viewH     float32 // Image viewport dimensions from the previous frame.
 	click            pageClick
 	glide            zoomGlide
 	swipe            pageSwipe
 
 	list        legacyListState
-	stripWidth  float64 // float64 以直接绑定 ui.Slider
+	stripWidth  float64 // Match ui.Slider's float64 binding.
 	lastVisible int
 
 	barSince time.Time
-	barHeld  bool // 鼠标停在栏上、按着跳页滑条或弹层开着：栏一直显示，结束后再计 barIdle
+	barHeld  bool // Hold the bars while hovered, seeking, or using a toolbar popover or non-page menu. Restart the idle timeout afterward.
 	px, py   float32
 
 	pop       readerPop
 	chList    legacyListState
 	chMotion  popMotion
 	setMotion popMotion
-	// 换话菜单的搜索框文字、列表最后一次按它滚动时的值，和按它筛出的话（原下标，新的在前；不在搜索时为 nil）
+	// Chapter search text, the last query applied to scrolling, and the matching source indices (newest first; nil without a search).
 	chQuery, chMatched string
 	chShown            []int
-	// 顶栏标题放不全时收起切阅读方式与翻页方向的按钮（面板里有同样的选项）；toolsW 是工具胶囊不收时的宽，在不收的帧里量
+	// Hide the layout and direction buttons if the title does not fit; settings still offers them. Measure toolsW only while all toolbar controls are visible.
 	topNarrow bool
 	toolsW    float32
-	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
+	// Update seek during reader shifts, not on every frame; a frame update could replace a drag value before OnChange sees it.
 	seek        float64
-	compareOrig bool // 开启画面增强时按住 O 临时展示原图
-	scrub       int  // 按住 Touch Bar 页轨时指着的页（从 1 起），0 为没在按
+	compareOrig bool // Hold O to show the original while image enhancement is enabled.
+	scrub       int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
 	upscaleRev  uint64
 	upscaleView upscaleViewKey
-	// lookRev 每提交一次新的观感（裁边、滤镜）加一；超分不随观感重置，靠它分辨一次提交和多次提交
+	// Increment for each committed crop or filter change, independently of the super-resolution revision.
 	lookRev uint64
 }
 
@@ -241,10 +239,10 @@ const (
 	popSettings
 )
 
-// listed 是换话菜单列的那一部：正读的这一话所在的那部（单来源就是打开的那部）。
+// List chapters from the current chapter's source, not necessarily the source that opened the reader.
 func (r *reader) listed() *detail { return r.here().d }
 
-// chapterAt 是换话菜单第 row 行的话。
+// chapterAt maps a menu row to its source index, using search matches or the newest-first order.
 func (r *reader) chapterAt(row int) int {
 	if r.chShown != nil {
 		return r.chShown[row]
@@ -252,13 +250,13 @@ func (r *reader) chapterAt(row int) int {
 	return len(r.listed().chapters) - 1 - row
 }
 
-// chapterRow 是正读的这一话在换话菜单里的行（新的在前，没在搜索时）。
+// Row of the current chapter in the unfiltered, newest-first menu.
 func (r *reader) chapterRow() int {
 	d := r.listed()
 	return len(d.chapters) - 1 - d.indexOf(r.here().id)
 }
 
-// openChapterMenu 打开（或关上）换话菜单，滚到正读的这一话。
+// Toggling the chapter menu resets the search and centers the current chapter.
 func (r *reader) openChapterMenu() {
 	r.toggle(popChapters)
 	r.chQuery, r.chMatched, r.chShown = "", "", nil
@@ -275,22 +273,22 @@ func (r *reader) toggle(p readerPop) {
 
 const barIdle = 3 * time.Second
 
-// barWake 是上下边缘唤起工具栏的范围（同网页版）：鼠标在画面中间移动不出栏。
+// Match the web reader: pointer movement near the top or bottom wakes the toolbar, but movement in the middle does not.
 const barWake = 96
 
-// 原图（压缩字节，每页约 1 MB）和位图（每页十几 MB，超分后更大）分两档保留：
-// 原图按屏数留得远，翻到时不用等下载；位图只留当前屏附近几页，进范围时从原图现解。
+// Use separate retention windows for original compressed bytes (roughly 1 MB per page) and decoded bitmaps (tens of MB, more after super-resolution).
+// Keep original bytes by preload screens. Retain bitmaps separately with tighter, page-based limits and decode them as needed.
 const (
-	keepBehind   = 2 // 身后留原图的屏数
-	decodeBehind = 2 // 身后留位图的页数
-	decodeAhead  = 4 // 身前最多留位图的页数
-	// 同时载入的页数上限（浏览器对同一服务端的连接数也是这个量级）；当前屏不受限
+	keepBehind   = 2 // Screens of original bytes kept behind the current screen.
+	decodeBehind = 2 // Decoded pages kept behind the current screen.
+	decodeAhead  = 4 // Maximum decoded pages kept ahead of the current screen.
+	// Cap in-flight loads before starting background work. Pages on the current screen can bypass the cap.
 	loadLimit    = 6
 	maxZoom      = 5
 	stripDefault = 50
 	stripMin     = 20
 	stripMax     = 100
-	segMax       = 60 // 单话超过此页数时底栏改为滑条，避免分段过细
+	segMax       = 60 // Above this chapter length, use a slider instead of overly narrow page segments.
 )
 
 func (a *app) newReader(d *detail) *reader {
@@ -303,7 +301,7 @@ func (a *app) newReader(d *detail) *reader {
 	return r
 }
 
-// readerOrigin 是发起打开阅读器时用户所在的位置。
+// readerOrigin records where opening began. Once the loading reader is visible, validate that it is still the active reader instead.
 type readerOrigin struct {
 	screen  screen
 	section string
@@ -320,21 +318,21 @@ func (a *app) readerOrigin() readerOrigin {
 
 const readerOpenWait = 350 * time.Millisecond
 
-// openChapter 从详情页（统一视图里哪个成员都算）或离线页打开 d 的第 i 话。
-// from 为入场动画锚点键。页面列表来得慢时，先展开阅读器，再在里面等。
+// openChapter opens chapter i in d from details, including a member of a combined work, or from Offline.
+// from identifies the entrance animation anchor. If the page list is slow, reveal the reader first and wait there.
 func (a *app) openChapter(d *detail, i int, from string) { a.openReaderAt(d, i, from, readerStart{}) }
 
-// openChapterAlone 不经详情页打开（首页、历史、更新、下载）：d 是只为阅读取的那份，
-// 它在多来源作品里时阅读器自带作品详情，取各成员的章节，换话同从详情页打开一样按会话路径走。
+// openChapterAlone opens a detail loaded for reading from Home, History, Updates, or Downloads.
+// With multiple sources, the reader can own the work detail, load its members, and follow the same session path used when opening from details.
 func (a *app) openChapterAlone(d *detail, i int, from string) {
 	a.openReaderAt(d, i, from, readerStart{alone: true})
 }
 
-// readerStart 说阅读器开在哪份作品详情里。
+// readerStart selects the work detail and optional preplanned route for opening the reader.
 type readerStart struct {
-	alone bool // 不经详情页：多来源作品由阅读器自带作品详情
-	// 续读时已按会话路径定好下一话（resumeWork）：home 是规划用的作品详情，path 已走到要打开的这一话，
-	// hint 是进入时顶栏的提示
+	alone bool // Open without an existing detail view; the reader can own the multi-source work detail.
+	// When resumeWork already chose the next chapter, home is the planning detail and path ends at the chapter being opened.
+	// hint is the toolbar notice to show on entry.
 	home *detail
 	path workch.Path
 	hint routeHint
@@ -342,7 +340,7 @@ type readerStart struct {
 
 func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	m := a.messages()
-	// 没开成时，为续读单独取的作品详情作废
+	// If opening fails, cancel the separate work detail prepared for resume.
 	abandon := func() {
 		if h := st.home; h != nil && h != a.detail {
 			h.cancelWorkDetail()
@@ -362,9 +360,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	a.readerRequest++
 	request := a.readerRequest
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
-	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
+	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
-	// 打开途中恢复完的话，详情还没装进阅读器、不算开着的，没被标成待重取（distrustAllPageMarks）
+	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
 	restores := a.restoreMark()
 	origin := a.readerOrigin()
 	gen, post := a.gen, a.post
@@ -380,7 +378,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		return a.readerOrigin() == origin
 	}
 	a.later(func() func() {
-		// 页面列表与作品设置共用同一个进场等待上限。设置迟到时沿用已记住的阅读方式。
+		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
 		type metaResult struct {
@@ -405,7 +403,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		timer.Stop()
 		var mr metaResult
 		if err == nil {
-			// 即使页面列表到得很晚，也优先收下已返回的作品设置。
+			// Even if the page list takes longer, use a settings result already available before checking the timeout.
 			select {
 			case mr = <-got:
 			default:
@@ -431,7 +429,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.fail(readerLoadMessage(m, err))
 				return
 			}
-			// 取页期间详情可能从快照换成了最新的，章节下标会变：按 id 找回这一话
+			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
 			i := d.indexOf(ch.id)
 			if i < 0 {
 				abandon()
@@ -441,7 +439,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {
-				// 途中清除过：查回来的可能是清除前的，只认清除开始后的改动
+				// If settings were cleared during opening, discard the fetched metadata and keep only writes since clearing began.
 				d.readerMeta = w.since(d.m.id, w.clearedAt)
 			} else if metaErr != nil {
 				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
@@ -471,11 +469,11 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.reader = r
 			}
 			if own {
-				// 阅读器开着时它才算开着的作品详情（hosts），归属与成员的章节这时才去取
+				// After the reader hosts the detail, load membership and any member chapter lists.
 				a.initWorkDetail(d)
 			}
 			if a.restoredSince(restores) {
-				// 手里的页书签可能是恢复写之前的：这会儿装进阅读器了，补标待重取
+				// A restore may have made the held page bookmarks stale. Now that the reader hosts this detail, mark it for refresh.
 				a.refetchLivePageMarks()
 			}
 			if st.home != nil {
@@ -491,7 +489,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 }
 
 func (a *app) enterReader(r *reader) {
-	// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它。
+	// Animate expansion only from the main screen. An active theme transition takes priority over the root camera.
 	a.dropMotion()
 	if a.screen == screenMain && !a.reduceMotion && a.shift == nil {
 		a.motion = &readerMotion{screenShot: screenShot{taken: a.markDoor}}
@@ -545,12 +543,12 @@ func pagesOf(at int, l pageList) []page {
 	return out
 }
 
-// 接上一话的方式
+// Larger join modes supersede smaller ones for the same in-flight chapter load.
 const (
-	joinAppend   = iota // 接在后面
-	joinAppendGo        // 接在后面，并翻到它的第一页：在末页往后翻时下一话还没到
-	joinPrepend         // 接在前面，停在它的最后一页
-	joinReplace         // 换成这一话，从第一页或上次读到的那页看
+	joinAppend   = iota // Append without leaving the current page.
+	joinAppendGo        // Append and enter its first page after the reader tries to turn past the end before the next chapter is ready.
+	joinPrepend         // Prepend and land on its last page.
+	joinReplace         // Replace the page list and start at a saved in-progress page when available, or the first page.
 )
 
 func (a *app) fetchChapter(r *reader, s step, how int) {
@@ -570,12 +568,12 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if a.reader != r {
 				return
 			}
-			// 在取的胶囊由这次的结果接替；接不上、悄悄接在后面时就收起
+			// Clear the matching loading capsule before applying the result; a discarded result or silent append needs no replacement capsule.
 			if r.cross.kind == crossLoading && r.cross.to == s {
 				r.cross = crossing{}
 			}
-			// 取的途中可能换过话：结果只归发起时紧挨着的那个位置，取到、没取到都先认这一条。不然接上了读下去会跳过
-			// 中间的话，没取到的胶囊也会冒在别的话上
+			// Recheck adjacency before applying success or failure: the path may have changed while the request was in flight.
+			// Otherwise an append can skip intervening chapters, or a failure can show on the wrong chapter.
 			switch how {
 			case joinAppend, joinAppendGo:
 				if next, _ := r.after(r.path[len(r.path)-1]); next != s {
@@ -586,8 +584,8 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					return
 				}
 			}
-			// 等的时候离开了末尾，翻过末页的那一下作废（stillPushed）：不再拽进下一话，只接上；没取到也只记下，
-			// 不在别的页上冒出胶囊，再翻过末页时照常再取
+			// Leaving the end invalidates the pending turn (stillPushed). A late success only appends;
+			// a late failure is recorded without a capsule, so another turn past the end can retry.
 			gone := how == joinAppendGo && !r.stillPushed()
 			if err != nil {
 				if gone {
@@ -599,7 +597,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.miss.to == s {
 				r.miss = missed{}
 			}
-			// 等着的时候关了自动进下一话：长条不再接
+			// In strip mode, appending makes the chapter reachable by scrolling; respect auto-advance being turned off while loading.
 			if how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
 				return
 			}
@@ -635,16 +633,16 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 					}
 				}
 			}
-			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
+			// A silent append leaves the current page, zoom, and notices alone.
 			if how != joinAppend {
-				r.pin = nil // 下标挪了或换了一话，旧钉子对不上
+				r.pin = nil // Clear the old spread pin on chapter entry; prepending can also shift page indices.
 				r.half = 0
 				if how == joinPrepend {
-					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
+					r.half = 1 // Enter a split last page at its second half when going backward.
 				}
 				r.notice = ""
 				r.pushed = false
-				r.end = nil // 取的途中翻进的完成界面接在原来的末页后面：换了页表就不算数
+				r.end = nil // The completion view belonged to the old end of the page table.
 				a.resetZoom()
 			}
 			switch how {
@@ -658,13 +656,13 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			if r.mode == "strip" && how != joinAppend {
 				r.list.ScrollTo(r.index, style.Start)
 			}
-			// 换话、往回翻进上一话是人要的跳转；悄悄接在后面的预取不算操作
+			// A user-directed chapter change counts as input; background prefetch does not.
 			a.readerShift(how != joinAppend)
 		}
 	})
 }
 
-// shownRange 是正在看的页：分页取当前这一屏，长条取可见的几页。
+// shownRange returns the current spread in paged mode, or the visible rows in strip mode.
 func (r *reader) shownRange() (first, last int) {
 	if r.mode == "strip" {
 		if first, last := r.list.Visible(); last >= first && last >= 0 {
@@ -676,7 +674,7 @@ func (r *reader) shownRange() (first, last int) {
 	return sp[0], sp[len(sp)-1]
 }
 
-// perScreen 是预加载设置里一「页」对应的页数：双页时按屏计，一屏两页。
+// perScreen converts preload screens to page slots: two-up mode counts two pages per screen.
 func (r *reader) perScreen() int {
 	if r.double() {
 		return 2
@@ -684,13 +682,13 @@ func (r *reader) perScreen() int {
 	return 1
 }
 
-// window 是保留原图的范围。
+// window bounds the page slots for which we retain the original image bytes.
 func (r *reader) window() (lo, hi int) {
 	first, last := r.shownRange()
 	return first - keepBehind*r.perScreen(), last + r.preload*r.perScreen()
 }
 
-// decodeWindow 是 window 里同时保留位图的范围。
+// decodeWindow bounds retained bitmaps; decoded images use a tighter window than the original bytes.
 func (r *reader) decodeWindow() (lo, hi int) {
 	first, last := r.shownRange()
 	return first - decodeBehind, last + min(r.preload*r.perScreen(), decodeAhead)
@@ -698,7 +696,7 @@ func (r *reader) decodeWindow() (lo, hi int) {
 
 func (a *app) readerMoved() { a.readerShift(true) }
 
-// readerSettled 同 readerMoved，用在不是人动的变化上（续上的一话、成员章节到了）：阅读会话不当它是操作。
+// readerSettled updates the view after passive changes, such as prefetch or a member list arriving, without recording reader input.
 func (a *app) readerSettled() { a.readerShift(false) }
 
 func (a *app) readerShift(input bool) {
@@ -719,8 +717,8 @@ func (a *app) readerShift(input bool) {
 	a.holdOpenChapters()
 	a.loadPages()
 	a.scheduleReaderUpscale()
-	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
-	// 长条接上就会读进去，关了「读完自动进下一话」就不接；没取到的等重试或翻到头再取
+	// While offline, do not prefetch an unsaved chapter. Report its absence only when the reader tries to continue.
+	// Strip mode requires auto-advance to append, and a failed prefetch waits for an explicit retry or a turn past the end.
 	if next, ok := r.after(r.path[len(r.path)-1]); hi >= len(r.pages)-1 && ok && r.miss.to != next &&
 		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(next.id)) {
 		a.fetchChapter(r, next, joinAppend)
@@ -733,7 +731,7 @@ func (a *app) readerShift(input bool) {
 	a.trackProgress(input)
 }
 
-// pageLoad 是一页在途的下载；reload 记着发起时那一页是第几次重新载入的。
+// pageLoad tracks an in-flight image request and the page's reload generation when it started.
 type pageLoad struct {
 	reload int
 	cancel context.CancelFunc
@@ -767,8 +765,8 @@ func (r *reader) cancelStaleLoads() {
 	}
 }
 
-// loadPages 按当前屏、身前、身后的顺序补齐保留范围里缺的页；
-// 超过 loadLimit 的留着，等某一页载完再补，翻页时当前屏不用排队。
+// loadPages fills missing pages in this order: visible, ahead, then behind.
+// Defer background work at loadLimit; visible pages can start without waiting for a slot.
 func (a *app) loadPages() {
 	r := a.reader
 	r.cancelStaleLoads()
@@ -788,7 +786,7 @@ func (a *app) loadPages() {
 		p := r.pages[i]
 		look := r.look
 		if shown && r.previewing {
-			// 已经烘入位图的亮度和暖色无法无损撤销。拖动开始时至多还原一次。
+			// Baked-in brightness and warmth cannot be undone losslessly. During a live preview, use a neutral base if supported.
 			if r.canPreviewTone() {
 				look.bright, look.warm = 100, 0
 			} else {
@@ -812,7 +810,7 @@ func (a *app) loadPages() {
 	}
 }
 
-// loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
+// loadPage reuses original bytes when available, processes the image off-thread, and retains data according to the windows at completion.
 func (a *app) loadPage(i int, look pageLook) {
 	r := a.reader
 	p := &r.pages[i]
@@ -826,7 +824,7 @@ func (a *app) loadPage(i int, look pageLook) {
 	r.loads[key] = l
 	read := a.pageReader(r.stepOf(want), want)
 	a.later(func() func() {
-		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
+		// Process pages even outside the bitmap window to learn their dimensions and catch decode errors before they are shown.
 		var shown shownPage
 		process := func(data []byte) (err error) {
 			shown, err = processPage(data, look)
@@ -863,9 +861,9 @@ func (a *app) loadPage(i int, look pageLook) {
 			p.loading = false
 			lo, hi := r.window()
 			keep := k >= lo && k <= hi
-			// 预览底图只在同一套已提交设置下有效。
+			// A preview base remains valid only while the same committed settings are active.
 			if look != r.look && (!r.previewing || base != r.look) {
-				// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
+				// Keep fetched bytes in the retention window so the new settings can be applied without another download.
 				if keep && data != nil {
 					p.data = data
 				}
@@ -896,7 +894,7 @@ func (a *app) loadPage(i int, look pageLook) {
 				}
 			}
 			a.loadPages()
-			a.trackProgress(false) // 宽窄定下来，双页这一屏是否含末页才作数
+			a.trackProgress(false) // Once dimensions are known, reassess whether the two-up spread includes the last page.
 		}
 	})
 }
@@ -908,7 +906,7 @@ func decodePage(data []byte) (*ui.Bitmap, error) {
 	return ui.DecodeBitmap(data)
 }
 
-// readerMediaFormat 把 sniff 的结果写成给人看的格式名。
+// readerMediaFormat localizes detected ISO media brands for display.
 func readerMediaFormat(m locales.Messages, format string) string {
 	if brand, ok := strings.CutPrefix(format, "iso:"); ok {
 		return m.ReaderMediaBrand(brand)
@@ -939,7 +937,7 @@ func (a *app) turn(delta int) {
 	if r == nil {
 		return
 	}
-	// 完成界面接在最后一页后面：往回翻回到最后一页，往后没有了
+	// Treat completion as a screen after the final page: turn backward to return; there is nowhere to turn forward.
 	if r.end != nil {
 		if delta < 0 {
 			a.unfinish()
@@ -947,7 +945,7 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice, r.bookmarkError = "", ""
-	// 关了连续阅读停在末页时，再往后翻一次也算继续
+	// If auto-advance held at the last page, another forward turn explicitly requests continuation.
 	autoNext := a.cfg.autoNext() || delta > 0 && r.cross.kind == crossHeld
 	from := r.here()
 	t := r.target(delta, autoNext)
@@ -957,7 +955,7 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, prev, joinPrepend)
 		}
 	case t.past > 0:
-		// 看到了末尾才算翻过末页（seesEnd，同往下拉）：长条的末页比一屏高时先滚到底露出末尾块；末页还在载时这一下不算
+		// A turn counts only once the end is visible. Scroll a tall strip page to its bottom first; a loading last page cannot count yet.
 		if !r.seesEnd() {
 			if r.mode == "strip" {
 				r.list.ScrollToEnd()
@@ -965,9 +963,9 @@ func (a *app) turn(delta int) {
 			return
 		}
 		r.pushed = true
-		// 读到最后时没核对成的章节列表，翻过末页时照常再取一次再说（同下一话没取到）
+		// Retry an inconclusive end check when the reader explicitly turns past the last page.
 		a.confirmEnd(true)
-		// 翻过末页不换屏（长条也不滚回末页顶上）：往回还是这一屏，停下等人的胶囊也不因换了屏收起
+		// Stay on the same spread and keep the strip's scroll position so the waiting capsule stays anchored.
 		a.pastEnd(autoNext)
 		return
 	}
@@ -980,8 +978,8 @@ func (a *app) turn(delta int) {
 	}
 }
 
-// turnTarget 是往前或往后翻一下落到的那一屏。past 为 -1 / 1 表示越过了页表的头 / 尾（留在这一屏），
-// held 表示后面已接上下一话、但关了自动进下一话而停在本话末页。
+// turnTarget describes the destination spread without moving the reader. A past value of -1 or 1 means the turn would leave the page table.
+// held means the next chapter is appended, but auto-advance is off and the forward turn stops on this chapter's last spread.
 type turnTarget struct {
 	index int
 	pin   []int
@@ -990,13 +988,13 @@ type turnTarget struct {
 	held  bool
 }
 
-// target 算翻页的落点，不动阅读器状态：翻页本身与触控板滑动时预览相邻一屏都用它。
+// target computes a turn without changing state, so a trackpad gesture can preview the same neighboring spread.
 func (r *reader) target(delta int, autoNext bool) turnTarget {
-	// 拆开的宽页先在两半之间走
+	// Visit both halves of a split page before leaving it.
 	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
 		return turnTarget{index: r.index, half: h}
 	}
-	// 双页时从当前这一屏接着走，不按全局重新配对
+	// Continue from the current spread in two-up mode; do not pair pages again from the start of the chapter.
 	cur := r.spread()
 	t := turnTarget{index: cur[len(cur)-1] + 1}
 	if delta < 0 {
@@ -1007,31 +1005,31 @@ func (r *reader) target(delta int, autoNext bool) turnTarget {
 	} else if t.index < len(r.pages) {
 		t.pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), t.index)
 	}
-	// 越过了头尾就留在这一屏：双页时最后一屏从它的第一页起，夹到末页会换成另一种配对
+	// A turn beyond either end leaves the spread intact. Clamping to the final page could change its two-up pairing.
 	switch {
 	case t.index < 0:
 		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: -1}
 	case t.index >= len(r.pages):
 		return turnTarget{index: r.index, pin: r.pin, half: r.half, past: 1}
 	}
-	// 后面已接上下一话时，关了自动进下一话也停在本话末页
+	// Even if the next chapter is prefetched, stop at the current chapter when auto-advance is off.
 	if delta > 0 && !autoNext && r.pages[t.index].step != r.pages[r.index].step {
 		t.index, t.pin, t.held = r.index, cur, true
 	}
 	if !r.double() || !slices.Contains(t.pin, t.index) {
 		t.pin = nil
 	}
-	// 往回翻停在后一半：宽窄还不知道的页也先这么记，载完判定是宽页就停对了
+	// When turning backward, remember the second half even if the new page is still loading and its width is unknown.
 	switch {
 	case t.index == r.index:
-		t.half = r.half // 到头没翻动，留在原来那半
+		t.half = r.half // No move: keep the current half.
 	case delta < 0:
 		t.half = 1
 	}
 	return t
 }
 
-// splits 判断第 i 页是否拆成两半：双页时跨页大图本来就独占一屏，无缝长条拆开会错开接缝。
+// splits separates a wide page only in split mode. In two-up mode wide pages already stand alone; splitting a gapless strip would disrupt the seams.
 func (r *reader) splits(i int) bool {
 	return r.maySplit() && pageWide(r.pages[i])
 }
@@ -1046,10 +1044,10 @@ func (r *reader) maySplit() bool {
 	return !r.double()
 }
 
-// halved 为真时分页正显示当前页的一半
+// halved reports whether paged mode shows one half of the current page.
 func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
 
-// firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半；长条照切回分页时的方向
+// firstHalfLeft follows the paged reading direction, including the saved paged direction in strip mode.
 func (r *reader) firstHalfLeft() bool {
 	dir := r.mode
 	if dir == "strip" {
@@ -1060,23 +1058,23 @@ func (r *reader) firstHalfLeft() bool {
 
 func (r *reader) double() bool { return r.mode != "strip" && r.twoUp }
 
-// spread 是当前显示的一屏（单页时只有当前页）。
+// spread returns the displayed page indices. Single-page mode uses only the current index.
 func (r *reader) spread() []int {
 	return pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), r.index, r.pin)
 }
 
 func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 
-// 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
-// 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
+// showSpread resets zoom and updates prefetch and reading progress for a page jump.
+// Apply the pinned pairing before readerMoved so it uses the spread actually shown.
 func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
-	// 停下等人的胶囊和翻过末页的那一下说的是那时的那一屏：不论哪条路径换了屏（翻页、底栏、书签、Touch Bar）都作废
+	// Waiting UI and a pending turn past the end belong to the old page and half.
 	if i != r.index || half != r.half {
 		r.dropWait()
 	}
 	r.index, r.pin, r.half = i, pin, half
-	// 逐页菜单对着开它时的那一屏；不论哪条路径换了屏（滑动收尾、定时翻页、续话），都收起，不留在别的页上
+	// Dismiss the page menu on navigation so it cannot act on a different spread.
 	if a.pageMenuOpen() {
 		a.menu = nil
 	}
@@ -1094,7 +1092,7 @@ func (r *reader) forward(left bool) int {
 	return -1
 }
 
-// goChapter 换成 s 这一话：阅读路径从它重新开始。
+// goChapter replaces the page table with chapter s only after its pages load successfully.
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
@@ -1117,7 +1115,7 @@ func (a *app) setMode(mode string) {
 	a.reflow()
 }
 
-// reflow 在阅读方式变了之后按新的排一遍，停在当前页
+// reflow rebuilds the layout for the new mode while keeping the current page.
 func (a *app) reflow() {
 	r := a.reader
 	a.trimAhead()
@@ -1129,9 +1127,9 @@ func (a *app) resetZoom() {
 	r := a.reader
 	r.zoom, r.dragging, r.glide = 1, false, zoomGlide{}
 	r.stopSlide()
-	r.click.cancel() // 换了页或排法，之前那一下单击不再算数
+	r.click.cancel() // Do not carry a pending click into a new page or layout.
 	r.homePan()
-	// 以回到起点时的尺寸为准：目标页还没载完时，settlePan 会在初次可排和比例齐全时再回起点
+	// Record the size used for the initial pan. settlePan restores the starting corner as unknown dimensions arrive.
 	aspect, _ := r.layoutShape(r.spread(), r.halved())
 	r.layoutKnown = aspect > 0
 	aspect, _ = r.spreadShape()
@@ -1139,13 +1137,12 @@ func (a *app) resetZoom() {
 	r.shownW, r.shownH = r.shownSize()
 }
 
-// 页面比窗口大时从起始角看：顶上，横向从阅读方向的起点
+// If the spread overflows, start at the top and at the leading edge of the reading direction.
 func (r *reader) homePan() {
 	w, h := r.shownSize()
 	r.panX, r.panY = r.homeOf(w, h)
 }
 
-// homeOf 是显示尺寸为 w×h 的一屏从起始角看的偏移。
 func (r *reader) homeOf(w, h float32) (x, y float32) {
 	if r.fit == "screen" {
 		return 0, 0
@@ -1159,7 +1156,7 @@ func (r *reader) homeOf(w, h float32) (x, y float32) {
 
 func (r *reader) zoomAt(x, y, scale float32) { r.zoomTo(x, y, r.zoom*scale) }
 
-// zoomTo 缩放到 z 倍，(x, y) 处的画面停在原位（到边时收回）。
+// zoomTo keeps the image point under (x, y) fixed unless the new pan reaches a boundary.
 func (r *reader) zoomTo(x, y, z float32) {
 	z = min(maxZoom, max(1, z))
 	cx, cy := x-r.viewW/2, y-r.viewH/2
@@ -1175,10 +1172,10 @@ func (r *reader) clampPan() {
 	r.panX, r.panY = min(mx, max(-mx, r.panX)), min(my, max(-my, r.panY))
 }
 
-// spreadShape 是这一屏并排后的宽高比与像素宽；有一页还不知道比例时为 0。
+// spreadShape returns the aspect ratio and pixel width of the spread, or zeros until every page has known dimensions.
 func (r *reader) spreadShape() (aspect, width float32) { return r.shapeOf(r.spread(), r.halved()) }
 
-// pageFrame 是一屏按适配方式算好的显示框；双页共用它的高度，各页只按比例取宽。
+// pageFrame is the fitted spread frame. Both pages share its height and derive their widths from their aspect ratios.
 type pageFrame struct {
 	width, height float32
 }
@@ -1195,8 +1192,8 @@ func (f pageFrame) pageWidth(aspect float32, pages int) float32 {
 	return f.width / float32(max(1, pages))
 }
 
-// layoutShape 在双页里还有一页没给出比例时，用已知页的平均比例补位。
-// 先到的页也按同一高度铺满，不会在另一页完成裁边前缩成一块。
+// layoutShape estimates an unloaded page's dimensions from the mean of the known pages.
+// This keeps the first page at the shared height while the other page's decode or crop is pending.
 func (r *reader) layoutShape(sp []int, halved bool) (aspect, width float32) {
 	var known, missing int
 	for _, i := range sp {
@@ -1241,7 +1238,7 @@ func (r *reader) shownSize() (float32, float32) {
 	return f.width * r.zoom, f.height * r.zoom
 }
 
-// fitSize 是宽高比 aspect、像素宽 width 的一屏按适配方式不缩放时的显示尺寸。
+// fitSize applies the chosen fit mode to the spread before interactive zoom.
 func (r *reader) fitSize(aspect, width float32) (float32, float32) {
 	if aspect == 0 || r.viewW == 0 || r.viewH == 0 {
 		return r.viewW, r.viewH
@@ -1256,7 +1253,7 @@ func (r *reader) fitSize(aspect, width float32) (float32, float32) {
 	return w, h
 }
 
-// settlePan 在这一屏显示尺寸变了时校正偏移：第一次能排或比例刚齐全时从起始角看，否则收回到新范围里。
+// settlePan resets an unzoomed spread to its starting corner at first layout and when all dimensions arrive; otherwise it clamps pan to the new bounds.
 func (r *reader) settlePan() {
 	layoutAspect, _ := r.layoutShape(r.spread(), r.halved())
 	layoutKnown := layoutAspect > 0
@@ -1276,7 +1273,7 @@ func (r *reader) settlePan() {
 	r.layoutKnown, r.shapeKnown, r.shownW, r.shownH = layoutKnown, known, w, h
 }
 
-// 适配后比窗口大（不算缩放）时滚轮先移动画面
+// An overflowing fitted spread should pan before the wheel turns the page, even without interactive zoom.
 func (r *reader) overflows() bool {
 	w, h := r.shownSize()
 	return w > r.viewW+0.5 || h > r.viewH+0.5
@@ -1322,7 +1319,7 @@ func (a *app) readerView() {
 			epoch.Get()
 			return readerBackground(c.Theme(), a.cfg.readerBg())
 		}
-		// 页表未到时先占满舞台并给出返回按钮
+		// Reserve the reader stage and keep Back available while the page list loads.
 		ui.Show(live(func() bool { return len(r.pages) > 0 }), func() {
 			a.readerActiveView(r, size, bg)
 		}, func() {
@@ -1344,19 +1341,19 @@ func (a *app) readerView() {
 	a.menuView(0, 0)
 }
 
-// readerTakesKeys：弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
-// 已经按了返回、在给过渡拍最后一帧时也不再接。完成界面开着时页面在它底下，只接它自己的几个键（endView）。
+// readerTakesKeys keeps page shortcuts away from open overlays, except during the incoming animation.
+// Do not route keys to the outgoing reader. The completion screen handles its own shortcuts in endView.
 func (a *app) readerTakesKeys(r *reader) bool {
 	return r.end == nil && a.readerKeysFree(r)
 }
 
-// readerKeysFree 说阅读器这一层此刻能接键：没有弹层、候选面板和菜单盖在上面，也没在退场。
+// readerKeysFree allows keys during the incoming animation; otherwise require no overlay or active transition.
 func (a *app) readerKeysFree(r *reader) bool {
 	return r.pop == popNone && r.ask == nil && !a.anyMenuOpen() && a.motion == nil || a.motion.entering()
 }
 
-// readerEscape 是 Touch Bar 上的虚拟 Esc：它不经键盘分派，所以按键盘 Esc 的先后自己关：
-// 菜单、阅读器弹层，都没开着才关阅读器（候选面板开着时栏已让给系统）。
+// readerEscape handles the Touch Bar's virtual Escape without passing through keyboard dispatch.
+// Dismiss menus and reader popovers before exiting the reader. The candidate panel uses system Touch Bar controls.
 func (a *app) readerEscape(r *reader) {
 	switch {
 	case a.menu != nil:
@@ -1380,7 +1377,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		return act(func() {
 			if a.readerTakesKeys(r) {
 				fn()
-				a.readingSeen(true) // 长条按键滚动只经可见页同步，那里不算操作，在这里记
+				a.readingSeen(true) // Record keyboard scrolling here; visible-row synchronization is passive.
 			}
 		})
 	}
@@ -1423,7 +1420,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	}))
 	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
-	// 舞台铺满窗口，尺寸变化或翻页时校正平移和超分视口。
+	// Reconcile pan and the upscale viewport when the window size or displayed spread changes.
 	place := func(v ui.Size) {
 		if v.Width > 0 && v.Height > 0 {
 			r.viewW, r.viewH = v.Width, v.Height
@@ -1454,7 +1451,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	})
 
-	// 工具栏显隐：打开或指针移到上下边缘唤起，移开后满 barIdle 自动收起；弹层开着或停在栏上时常驻。
+	// Opening or moving near either edge wakes the bars. Hover, seeking, and open non-page menus or popovers hold them until the idle timeout can restart.
 	now := c.Now()
 	if r.barSince.IsZero() || a.motion.entering() {
 		r.barSince = now
@@ -1511,7 +1508,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		}
 	})
 
-	// 点击分区的翻页箭头：鼠标移动后显示一会儿。
+	// Briefly show the click-zone arrows after pointer movement.
 	turnWake := ui.NewSignal(true)
 	var cancelTurn func()
 	hideTurn := func() {
@@ -1581,11 +1578,11 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			})
 		})
 		a.touchBarScrub(r)
-		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；完成界面开着时顶栏、底栏收起，窗口按钮留着，也只在这里建。
-		// 拖动条垫在下面，顶栏的按钮照样点得到
+		// Window controls normally follow the bars, but stay visible on the completion screen and are only built here.
+		// Keep the draggable region behind the toolbar buttons.
 		ui.Show(func() bool { return showBar() || r.end != nil }, func() {
 			ui.Show(showBar, func() {
-				// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。弹层关着时也建着、只是不接输入
+				// Consume an outside click to dismiss the popover instead of also turning the page. Leave the layer mounted but noninteractive when closed.
 				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
 					IgnoreInput(live(func() bool { return r.pop == popNone })).
 					OnClick(act(func() { r.pop = popNone }))
@@ -1606,7 +1603,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			caps.OnHover(capsHover.Set)
 			ui.OnCleanup(func() { capsHover.Set(false) })
 		})
-		// 候选面板不随顶栏收起
+		// Keep the chapter-choice panel independent of toolbar auto-hide.
 		a.routeSheet(r)
 	})
 	view.OnPointerMove(func(x, y float32) {
@@ -1632,7 +1629,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 func (a *app) pageBody(i int) {
 	c := ui.Current()
 	if msg := a.reader.pages[i].err; msg != nil {
-		// 页槽只在图或失败与否变化时重建；阅读背景和主题色要跟着设置变。
+		// Rebuild the page slot on image or error changes; background and theme styling update independently.
 		ink := func() style.Color {
 			epoch.Get()
 			ink, _ := readerInk(ui.Untrack(c.Theme), a.cfg.readerBg())
@@ -1659,7 +1656,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	r := a.reader
 	c := ui.Current()
 
-	// 缩放与滑动翻页的过渡按帧走自己的信号，不经 epoch。
+	// Zoom and swipe animation have per-frame signals independent of epoch.
 	frame := ui.NewSignal(0)
 	moving := func(now time.Time) bool {
 		_, zooming := r.shownPose(now)
@@ -1681,7 +1678,7 @@ func (a *app) pagedView(showTurn func() bool) {
 		}
 	})
 
-	// 捏合和滚轮没有统一的结束事件，短暂停顿后再恢复滤镜。
+	// Pinch and wheel input have no shared end event. Restore filters after a short idle interval.
 	zoomInput := ui.NewSignal(false)
 	var cancelZoom func()
 	noteZoom := func(before float32) {
@@ -1721,7 +1718,7 @@ func (a *app) pagedView(showTurn func() bool) {
 		noteZoom(before)
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) {
-		// 右键开点中那一页的菜单，不当作点按翻页
+		// A secondary click opens the menu for the hit page instead of turning the spread.
 		if e.Kind == ui.PointerPress && e.Button == 1 {
 			a.openPageMenuAt(c, e.Window)
 			touch()
@@ -1735,7 +1732,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			frame.Get()
 			return r.screens(c.Now(), a.reduceMotion)
 		}
-		// 过渡结束只更新 frame，画面也要在这一帧恢复滤镜。
+		// The animation can finish without changing epoch; restore filters on that frame.
 		interacting := ui.NewMemo(func() bool {
 			epoch.Get()
 			frame.Get()
@@ -1761,7 +1758,7 @@ func (a *app) pagedView(showTurn func() bool) {
 				}
 				return pageScreen{}, false
 			}
-			// 每屏框在看图区域大小里：溢出的画面滑动时不压到相邻那屏上
+			// Clip each spread to its own viewport so overflow cannot cover the neighboring spread during a swipe.
 			ui.Box().Style(style.Position(style.Absolute), style.Overflow(style.Clip), style.Dynamic(func() style.Attr {
 				s, _ := find()
 				off, _ := r.shift(c.Now(), a.reduceMotion)
@@ -1783,7 +1780,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			if zones == "off" {
 				return
 			}
-			// first 为真是左边或上边那块
+			// first indicates the left or upper piece.
 			for _, first := range []bool{true, false} {
 				turnZone(zones, first, showTurn)
 			}
@@ -1791,7 +1788,7 @@ func (a *app) pagedView(showTurn func() bool) {
 	})
 }
 
-// screenView 画一屏：当前屏按缩放与偏移，滑动时露出的相邻一屏不缩放、从起始角看。
+// screenView applies zoom and pan only to the current spread; the neighboring swipe preview uses its unzoomed starting corner.
 func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bool]) {
 	r := a.reader
 	c := ui.Current()
@@ -1803,7 +1800,7 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 		}
 		return r.slots(s)
 	}
-	// 行按页认；找回下标时页表可能已经接过前后章节。
+	// Key each row by page identity because adding chapters can shift the page indices.
 	index := r.find
 	shown := func() (zoomPose, pageFrame) {
 		s, ok := find()
@@ -1815,7 +1812,7 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 			x, y := r.homeOf(f.width, f.height)
 			return zoomPose{1, x, y}, f
 		}
-		// 页面比例要等图载完才知道，位置在用到之前校正。
+		// Reconcile the pan just before use; the aspect ratio can arrive asynchronously.
 		if r.viewW > 0 && r.viewH > 0 {
 			r.settlePan()
 		}
@@ -1896,7 +1893,7 @@ func turnZone(zones string, first bool, show func() bool) {
 	})
 }
 
-// 长条的点击分区：只看按下和松开，不接管输入，滚动、缩放照旧。
+// Strip click zones observe presses and releases without intercepting scroll or zoom input.
 func (a *app) stripTap(ev ui.InputEvent) {
 	r := a.reader
 	switch {
@@ -1904,7 +1901,7 @@ func (a *app) stripTap(ev ui.InputEvent) {
 		r.tapDown, r.tapX, r.tapY = true, ev.X, ev.Y
 	case ev.Kind == ui.InputPointerUp && r.tapDown:
 		r.tapDown = false
-		// 挪远了是拖动；最右边是滚动条
+		// Movement beyond click slop is a drag; exclude the scrollbar on the right.
 		if math.Hypot(float64(ev.X-r.tapX), float64(ev.Y-r.tapY)) > 6 || ev.X > r.viewW-16 {
 			return
 		}
@@ -1942,7 +1939,7 @@ func (a *app) stripView() {
 				epoch.Get()
 				var attrs []style.Attr
 				if r.gap {
-					attrs = append(attrs, style.Padding(8, 0)) // 页间 16，同网页版纵向连续
+					attrs = append(attrs, style.Padding(8, 0)) // Use the web reader's 16 DIP gap between strip pages.
 				}
 				if i := index(at); i >= 0 && r.splits(i) {
 					attrs = append(attrs, style.Gap(16))
@@ -1950,11 +1947,11 @@ func (a *app) stripView() {
 				return style.Of(attrs...)
 			}),
 		)
-		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
+		// Handle zoom on each row so unconsumed wheel input can bubble to the enclosing scroll list.
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
-			// 在同一张长图里滚动不换可见页，也算在读
+			// Scrolling within one tall image still counts as reading even if visible page indices do not change.
 			a.readingSeen(true)
-			// 按住缩放键的滚动先给缩放：到了底也不当成往下拉
+			// Give modified wheel input to zoom first, even at the bottom of the strip.
 			if a.stripScroll(ev) || a.stripPull(ev, c.Now()) {
 				touch()
 				return true
@@ -1999,20 +1996,20 @@ func (a *app) stripView() {
 						return style.Of(style.Width(style.Percent(pct)), style.AspectRatio(aspect))
 					})
 				}
-				// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
-				// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
+				// Stack both halves in one row so progress, bookmarks, and page jumps keep using the original page number.
+				// Base the row layout on known dimensions, not bitmap residency, so evicting an offscreen image cannot shift the scroll position.
 				if s.split {
 					halfAspect := s.aspect / 2
 					if halfAspect <= 0 {
 						halfAspect = 2.0 / 3
 					}
-					// 右键按画面认页：登记图本身（拆开的两半各一个），不登记整行，行的留白和页间距不算页
+					// Register only the actual image regions for the context menu, including both halves; row padding and gutters are not pages.
 					for h := range 2 {
 						if s.image != nil {
 							r.trackPage(at, a.halfImage(p, h, nil).Style(boxStyle(halfAspect)))
 						} else if box := ui.Box().Style(boxStyle(halfAspect)); h == 0 {
 							r.trackPage(at, box)
-							box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
+							box.Children(func() { a.pageBody(i) }) // Use one loading indicator or error for the entire source page.
 						} else {
 							r.trackPage(at, box)
 						}
@@ -2029,7 +2026,6 @@ func (a *app) stripView() {
 				}
 				r.trackPage(at, ui.Box().Style(boxStyle(aspect)).Children(func() { a.pageBody(i) }))
 			})
-			// 分隔与页同宽
 			a.stripEdgeView(at, style.Dynamic(func() style.Attr {
 				epoch.Get()
 				pct := float32(r.stripWidth)
@@ -2049,7 +2045,7 @@ func (a *app) stripView() {
 			a.openPageMenuAt(c, at)
 			return
 		}
-		// 末尾块的按钮自己接点击，不再当成点翻页区
+		// End-panel buttons handle their own clicks; do not treat them as turn zones.
 		if ev.Kind == ui.InputPointerDown && r.onEdgeControls(at) {
 			return
 		}
@@ -2074,7 +2070,7 @@ func (a *app) stripView() {
 			return false
 		}).Start()
 	}
-	// 首尾可见页驱动当前页、末页已读、预载和续话。条漫单页可能跨越多屏，所以 last 变了也要同步。
+	// Both ends of the visible range drive progress, prefetch, and chapter continuation. A single tall page may span many viewports.
 	sync := func() {
 		first, last := r.list.Visible()
 		if last < first || first < 0 {
@@ -2082,27 +2078,27 @@ func (a *app) stripView() {
 		}
 		if first != r.index || last != r.lastVisible {
 			r.index, r.lastVisible = first, last
-			// 可见页也会随图载完、行高变了而变：滚动和按键各自记操作，这里不算
+			// Layout changes can move visible rows without user input. Scroll and keyboard handlers record input separately.
 			a.readerSettled()
 			touch()
 		}
-		// 可见的行没变也可能刚露出一话的底：滚到了底、图载完排定了行高
+		// Recheck the chapter end even when the visible row indices are unchanged.
 		if a.stripEnds() {
 			touch()
 		}
 	}
-	// 滚动位置在排完版后才写，变了当场就能读可见行；连续滚动时每帧都跟上。
+	// Scroll state updates after layout, so read the visible range immediately and track continuous scrolling frame by frame.
 	ui.Watch(func() [2]float32 {
 		s := r.list.state()
 		return [2]float32{s.Y(), s.MaxY()}
 	}, func(_, _ [2]float32) {
 		sync()
-		// 滚离了底（末页载完变高、底挪走了也算）：翻过末页的那一下和它停下等的作废，同分页换了屏（showSpread）
+		// Leaving the bottom invalidates the pending turn, including when the last image grows and moves the bottom below the viewport.
 		if r.pushed && !r.seesEnd() {
 			r.dropWait()
 		}
 	})
-	// 首次排版、视口变高、接上别的话、图载完改了行高也会改可见范围，滚动位置却可能不变：等排完版再读。
+	// Recheck after layout: resizing, joining chapters, or loading image dimensions can change the visible range without changing the scroll offset.
 	type stripLayout struct {
 		win                 ui.Size
 		rows, shaped, split int
@@ -2197,7 +2193,7 @@ func (a *app) readerTop() ui.Element {
 	row := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(func() float32 { return pastLights(edge) }), style.Right(right), style.Height(barH), style.Gap(gap)).DragWindow()
 	rowSize := row.Size()
 	row.Children(func() {
-		// 减 1 像素内边距以计入玻璃描边宽度
+		// Reduce the padding by one to account for the glass border.
 		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(left).Children(func() {
 			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(act(a.closeReader))
@@ -2208,7 +2204,7 @@ func (a *app) readerTop() ui.Element {
 					}
 				})
 			})
-			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
+			// Anchor the morph to the icon-only button, separate from the title text.
 			chName := live(func() string { return r.here().chapter().name })
 			ui.Column().Label(func() string { return r.d.name() + " · " + chName() }).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
 				glassText(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
@@ -2216,7 +2212,7 @@ func (a *app) readerTop() ui.Element {
 			})
 			chapters = barIconBaseLive(m.ReaderChapters(), iconChapters, 20, live(func() bool { return r.pop == popChapters })).
 				Style(style.NoShrink(true)).
-				// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
+				// Suppress the tooltip while the popover is open or morphing: MyGo otherwise hides the popover on the same anchor.
 				Tooltip(live(func() string {
 					if r.chMotion.closed() {
 						return m.ReaderChapters()
@@ -2285,7 +2281,7 @@ func (a *app) readerTop() ui.Element {
 		})
 	})
 
-	// 按工具胶囊不收时的宽和顶栏宽度决定是否收起模式按钮
+	// Compare the toolbar width with the stored expanded tool width so hiding the mode buttons cannot change the cutoff.
 	toolsSize := tools.Size()
 	type narrowInput struct {
 		rowW, toolsW float32
@@ -2315,8 +2311,8 @@ func (a *app) readerTop() ui.Element {
 
 const readerLeftMaxW = 520
 
-// readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮（多来源还有纠错菜单按钮），
-// 加间距与内边距。
+// readerTitleNeed estimates the width for the full series and chapter titles plus their neighboring controls and padding.
+// Multi-source reading adds the route-correction button; the estimate is capped at readerLeftMaxW.
 func readerTitleNeed(name, chapter string, route bool) float32 {
 	nw := shapeText(name, style.Of(style.FontSize(fontBody), style.FontWeight(700)), 0).Width
 	cw := shapeText(chapter, style.Of(style.FontSize(fontSmall)), 0).Width
@@ -2327,7 +2323,6 @@ func readerTitleNeed(name, chapter string, route bool) float32 {
 	return min(readerLeftMaxW, need)
 }
 
-// readerModeButtons 是顶栏上切分页 / 长条和翻页方向的按钮。
 func (a *app) readerModeButtons(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -2362,7 +2357,7 @@ func (a *app) readerModeButtons(r *reader) {
 	})
 }
 
-// 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
+// Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
 func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32,
 	place func() ui.Placement, panel func(p ui.Element), body func()) {
 	open := r.pop == which
@@ -2391,7 +2386,7 @@ func (a *app) chapterMenu(left, anchor ui.Element) {
 	}, a.chapterMenuBody)
 }
 
-// chapterMenuBody 是换话菜单的内容：话多时带搜索框，新的在前，正读的一话滚到中间。
+// chapterMenuBody adds search when the list would overflow, lists newest first, and initially centers the current chapter in the unfiltered list.
 func (a *app) chapterMenuBody() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -2566,7 +2561,7 @@ func segColor(s segState, t *ui.Theme, accent style.Color) style.Color {
 	return trackColor(t)
 }
 
-// seeking 表示正按着跳页滑条：拖出底栏后悬停不再成立，仍要留住底栏。
+// Keep the bottom bar visible during a seek drag even after the pointer leaves its hover area.
 func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
@@ -2591,7 +2586,7 @@ func (a *app) readerBottom(seeking *ui.Signal[bool]) ui.Element {
 				})
 			}
 			next := func() {
-				// 多来源时拿不准、在等、说不准也能点：点了停下来问，或说为什么走不了
+				// Multi-source navigation stays actionable while pending, uncertain, or awaiting a choice so the reader can see why it cannot continue.
 				chapterButton(m.ReaderNextChapter(), live(func() bool {
 					k := r.onward(r.here()).kind
 					return k == onGo || r.rt != nil && k != onEnd
@@ -2665,7 +2660,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 		ch        step
 		lo, total int
 	}
-	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
+	// Set direction on the parent before creating the slider; otherwise its hit testing still assumes left-to-right.
 	ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).Children(func() {
 		ui.DynamicOn(live(func() chSpan {
 			p := r.pages[r.index]
@@ -2722,7 +2717,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 	})
 }
 
-// halfImage 显示宽页的一半：原图按半页的比例框住整张，Cover 铺满后只露出要的那一半。
+// halfImage shows one half of a wide page. Ordinary images use Cover and edge alignment; enhanced images draw the matching source rectangle.
 func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -2750,7 +2745,7 @@ func (a *app) halfImage(p page, half int, interacting *ui.Memo[bool]) ui.Element
 	})
 }
 
-// pageSlot 是一页画面要不要重建的依据：画面只在这些变了时换元素。
+// pageSlot keys the visual element; changes to page identity, image, failure, or split state require rebuilding it.
 type pageSlot struct {
 	at     pageKey
 	image  *ui.Bitmap
@@ -2759,7 +2754,7 @@ type pageSlot struct {
 	half   int
 }
 
-// pagedScroll 处理滚轮与触控板滚动，返回是否用掉了。
+// pagedScroll applies zoom or pan before ordinary page turns. Precise input delegates to swipeScroll and returns whether it handled the event.
 func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
 	turnBy := func(dy float32) {
@@ -2784,7 +2779,7 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	case r.zoom > 1:
 		r.scrollPan(ev.DX, ev.DY)
 	case r.overflows():
-		// 滚到头再滚才翻页
+		// At base zoom, turn only when an overflowing spread can no longer pan.
 		if !r.scrollPan(ev.DX, ev.DY) {
 			turnBy(ev.DY)
 		}
@@ -2794,7 +2789,7 @@ func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	return true
 }
 
-// pagedPointer 是翻页画面上的按下、拖动与松开：放大时拖动平移，原地松开算点击。
+// In paged mode, drag to pan when zoomed or overflowing; a primary release within click slop of its press counts as a click.
 func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
 	r := a.reader
 	switch {
