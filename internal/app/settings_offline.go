@@ -14,13 +14,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openOffline 可在测试里换成会失败的实现。
+// Tests can replace openOffline to simulate a failed open.
 var openOffline = offline.Open
 
-// moveOfflineRoot 可在测试里换成跨卷搬（带 cleanup）的实现。
+// Tests can replace moveOfflineRoot to simulate a cross-volume move with deferred cleanup.
 var moveOfflineRoot = offline.MoveRoot
 
-// 离线阅读设置仅保存在本机配置，不提交服务端。
+// Offline reading settings are stored in local configuration only.
 func (a *app) offlineSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -109,15 +109,15 @@ func (a *app) offlineSettings() {
 	a.offlineOrphanRows()
 }
 
-// offlineOrphans 是同一地址换了后端后再也打不开的离线目录（offline.Orphans），打开设置页时重数。
+// offlineOrphans tracks offline directories left by a different server instance at the same address. Rescan on opening Settings.
 type offlineOrphans struct {
 	busy    bool
 	items   []offline.Orphan
-	confirm *backend.Account // 等确认删除的那个
+	confirm *backend.Account // Owner selected for deletion and awaiting confirmation.
 }
 
-// loadOfflineOrphans 在后台数。只在连着时数：要知道这个地址现在是哪台。
-// 不走 later：换了会话也要放开 busy，不然「更改…」一直不能点；结果对不上现在的位置、地址或服务端就不要。
+// loadOfflineOrphans scans in the background only while connected, so the current server instance is known.
+// Use post rather than later to clear busy even after a session change. Discard results if the root, address, or server changed.
 func (a *app) loadOfflineOrphans() {
 	o := &a.offlineOrphans
 	root, addr, server := a.activeOfflineRoot(), a.cfg.Server, a.info.Instance
@@ -170,8 +170,8 @@ func (a *app) offlineOrphanRows() {
 	}
 	m := locales.In(c.Locale())
 
-	// 目录是后台数完才到的，确认删除也会改这一列：设置页本身不跟 epoch 重建。
-	// 没有残留时不留空组，数完再出现。
+	// Rebuild only the orphan rows when the background scan or deletion confirmation changes; the Settings page does not rebuild on epoch changes.
+	// Hide the entire section until the scan finds orphan directories.
 	ui.Dynamic(func() {
 		epoch.Get()
 		if len(o.items) == 0 {
@@ -231,8 +231,8 @@ func (a *app) openOfflineDir() error {
 	return a.shell.openPath(a.offlineRoot)
 }
 
-// reopenOffline 在迁移结束后把本机副本接回来：连着时是会话现在的账号（迁移中可能换过），
-// 离线书架上是迁移前书架的账号。moved 时打不开要单独提示，没搬成时与启动时打不开一样只当没有。
+// reopenOffline reattaches the store after a directory move. When connected, use the current account, which may have changed during the move.
+// On the offline shelf, use its previous owner. An open failure after a successful move gets a separate notice; otherwise use the startup error path.
 func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 	owner := shelfOwner
 	if a.conn != nil {
@@ -259,14 +259,14 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				return
 			}
 			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
-			// 登录若赶在副本接回来之前进了主界面，那时没有副本可回放，待回传的进度和阅读会话在这里补发
+			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
 			a.loadReading()
 		})
 	}()
 }
 
-// activeOfflineRoot 是此刻能打开本机副本的位置；迁移中为空，等迁完由 reopenOffline 打开。
+// activeOfflineRoot is empty during a move so no caller opens the store until reopenOffline can reattach it.
 func (a *app) activeOfflineRoot() string {
 	if a.offlineMoving {
 		return ""
@@ -274,7 +274,7 @@ func (a *app) activeOfflineRoot() string {
 	return a.offlineRoot
 }
 
-// 正在下载离线副本时禁止更改目录，避免迁移过程中继续写入旧位置。
+// Block directory changes while offline saves are queued, so they cannot keep writing to the old location.
 func (a *app) pickOfflineDir() error {
 	if o := a.off; o != nil && len(o.jobs) > 0 {
 		return newSettingError(settingsErrOfflineSaveActive, "还有章节正在存到本机，存完再改位置")
@@ -287,11 +287,11 @@ func (a *app) pickOfflineDir() error {
 		return nil
 	}
 	from, to := a.offlineRoot, filepath.Clean(picked[0])
-	// 迁移期间卸下本机副本：读写都不碰正在搬的目录，连接、登录也不在这时打开它（见 activeOfflineRoot）
+	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
 	local, plugins := a.dial.LocalDir(), a.upscalePluginRoot()
 	a.offlineMoving, a.off = true, nil
-	// 不走 later：换会话也得把搬完的结果记下来，不然配置还指着旧位置
+	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	go func() {
 		var cleanup func() error
 		var err error
@@ -306,10 +306,10 @@ func (a *app) pickOfflineDir() error {
 			if err != nil {
 				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
 			} else {
-				// 文件已搬走：清单打不开也要改指新目录
+				// A successful move switches the configured path before reopening the store. An open failure does not roll back the path.
 				a.offlineRoot, a.cfg.OfflineDir = to, to
 				a.refreshStorageIfShown()
-				// 配置没存上时下次启动还指着旧位置：旧目录得留着，不然离线副本和没回传的进度在那边全没了
+				// A failed config save leaves the old path for the next launch. After a copy with deferred cleanup, keep the original directory until the new path is saved.
 				saved := a.saveConfig()
 				if cleanup != nil && !saved {
 					log.Printf("设置没存上，旧的离线目录先留着")
