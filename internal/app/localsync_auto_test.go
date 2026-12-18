@@ -227,3 +227,28 @@ func TestLocalSyncAutoPausesAndStops(t *testing.T) {
 	h.until("reset round canceled", func() bool { return !r.running || h.f.active.Load() == 0 })
 	h.quiet("after reset")
 }
+
+// Forgetting the connection and storing the automatic choice write the same
+// record. A toggle during the clear must not restore the forgotten key.
+func TestLocalSyncAutoToggleDuringForget(t *testing.T) {
+	h := newAutoSyncHarness(t)
+	conn := syncConnection{URL: "https://fictional.invalid", Token: "fictional", Minutes: 1000}
+	h.relaunch(conn)
+	openSettingsTab(h.harness, "sync")
+	s := h.a.localSync
+	h.until("saved connection", func() bool { return s.phase == syncReady && h.a.syncAuto.conn.URL != "" })
+	h.a.storeLocalSync(s, true)
+	h.a.setAutoSync(s, true, 0)
+	if s.autoWrite {
+		t.Fatal("automatic setting saved while forgetting")
+	}
+	h.until("forgotten", func() bool { return s.phase == syncEdit })
+	h.settle(50 * time.Millisecond)
+	if _, err := s.store.Load(); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatal("forgotten credential restored")
+	}
+	if h.a.syncAuto.auto() {
+		t.Fatal("automatic sync restarted")
+	}
+	h.quiet("after forget")
+}

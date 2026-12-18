@@ -72,6 +72,8 @@ type localSyncView struct {
 	autoErr    bool
 }
 
+func (s *localSyncView) storing() bool { return s.phase == syncLoading || s.phase == syncLoadFailed }
+
 func (a *app) hasLocalSync() bool {
 	return a.conn != nil && a.cfg != nil && a.cfg.Server == connect.LocalAddr && a.account.Kind == backend.Shiki && a.account.Resolved() && a.account.Instance == a.info.Instance && a.dial.LocalSync() != nil
 }
@@ -190,7 +192,9 @@ func (a *app) runLocalSync(s *localSyncView, phase localSyncPhase) {
 // setAutoSync stores the automatic sync choice with the connection record.
 func (a *app) setAutoSync(s *localSyncView, auto bool, minutes int) {
 	r := a.syncRunner()
-	if s != a.localSync || r == nil || s.autoWrite || s.store == nil || r.conn.URL == "" {
+	// Storing or forgetting the connection rewrites the same record. A save
+	// racing a clear could restore a forgotten key.
+	if s != a.localSync || r == nil || s.autoWrite || s.storing() || s.store == nil || r.conn.URL == "" {
 		return
 	}
 	c := r.conn
@@ -322,7 +326,7 @@ func (a *app) autoSyncSettings(s *localSyncView, r *autoSync) {
 		settingsSection(m.SettingsSyncYomiAutoTitle(), "", func() {
 			ui.Show(live(func() bool { return s.autoErr }), func() { settingsProblem(m.SettingsSyncYomiStorage(), nil) })
 			settingSwitchKey("local-sync-auto", m.SettingsSyncYomiAuto(), m.SettingsSyncYomiAutoHint(host),
-				live(func() bool { return r.conn.Auto }), live(func() bool { return s.autoWrite }),
+				live(func() bool { return r.conn.Auto }), live(func() bool { return s.autoWrite || s.storing() }),
 				func(on bool) { a.setAutoSync(s, on, r.conn.Minutes) })
 			ui.Show(live(func() bool { return r.conn.Auto }), func() {
 				a.settingTextLive("local-sync-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncYomiIntervalHint(),
