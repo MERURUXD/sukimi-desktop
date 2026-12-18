@@ -55,21 +55,21 @@ func TestLocalSyncManualConsentAndCancel(t *testing.T) {
 	h.typeInto(zh.SettingsSyncServerAddress(), addr)
 	h.typeInto("API Key", "fictional")
 	h.click(zh.SettingsSyncYomiSave())
-	wait(zh.SettingsSyncYomiPreview())
-	h.click(zh.SettingsSyncYomiPreview())
+	wait(zh.SettingsSyncNever())
+	clickControl(h, zh.SettingsSyncNow())
+	wait(zh.SettingsSyncYomiConsent("fictional.invalid"))
 	wait(zh.SettingsSyncYomiCoverage(4, 2, 3))
-	if len(f.calls) != 0 {
-		t.Fatal("preview contacted sync host")
+	if len(f.calls) != 1 {
+		t.Fatal("coverage contacted sync host")
 	}
-	h.click(zh.SettingsSyncNow())
-	wait(zh.SettingsSyncYomiConsent(addr))
 	h.click(zh.SettingsSyncYomiConfirm())
-	wait(zh.SettingsSyncYomiDone())
-	h.click(zh.SettingsSyncYomiPreview())
-	wait(zh.SettingsSyncNow())
-	h.click(zh.SettingsSyncNow())
+	h.until("consent cleared", func() bool { return s.phase == syncReady && !h.tt.HasText(zh.SettingsSyncYomiConfirm()) })
+	if h.tt.HasText(zh.SettingsSyncNever()) {
+		t.Fatal("missing last success")
+	}
+	clickControl(h, zh.SettingsSyncNow())
 	wait(zh.SettingsSyncMerging())
-	h.click(zh.CommonCancel())
+	clickControl(h, zh.CommonCancel())
 	wait(zh.SettingsSyncYomiCanceled())
 	if len(f.calls) != 3 {
 		t.Fatal("unexpected sync count")

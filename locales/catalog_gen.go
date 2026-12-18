@@ -15503,49 +15503,49 @@ func (msgs Messages) ReaderRouteUnsure() string {
 	return Catalog.Format(msgs.locale, "readerRouteUnsure", nil)
 }
 
-// SettingsSyncYomiAuto says "自动同步此账号"
+// SettingsSyncYomiAuto says "自动同步"
 // in the language the app shows.
 func SettingsSyncYomiAuto() string {
 	return Catalog.Say("settingsSyncYomiAuto", nil)
 }
 
-// SettingsSyncYomiAuto says "自动同步此账号"
+// SettingsSyncYomiAuto says "自动同步"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiAuto() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiAuto", nil)
 }
 
-// SettingsSyncYomiAutoHint says "…"
+// SettingsSyncYomiAutoHint says "应用运行时，在启动、离开阅读器、书库变更后以及每隔一段时间同步"
 // in the language the app shows.
-func SettingsSyncYomiAutoHint(host string) string {
-	return Catalog.Say("settingsSyncYomiAutoHint", map[string]any{"host": host})
+func SettingsSyncYomiAutoHint() string {
+	return Catalog.Say("settingsSyncYomiAutoHint", nil)
 }
 
-// SettingsSyncYomiAutoHint says "…"
+// SettingsSyncYomiAutoHint says "应用运行时，在启动、离开阅读器、书库变更后以及每隔一段时间同步"
 // in the language of msgs.
-func (msgs Messages) SettingsSyncYomiAutoHint(host string) string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoHint", map[string]any{"host": host})
+func (msgs Messages) SettingsSyncYomiAutoHint() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoHint", nil)
 }
 
-// SettingsSyncYomiAutoPaused says "自动同步已暂停。请预览书库并确认发送目的地后继续。"
+// SettingsSyncYomiAutoPaused says "自动同步已暂停，需要重新确认同步目的地。点「立即同步」继续"
 // in the language the app shows.
 func SettingsSyncYomiAutoPaused() string {
 	return Catalog.Say("settingsSyncYomiAutoPaused", nil)
 }
 
-// SettingsSyncYomiAutoPaused says "自动同步已暂停。请预览书库并确认发送目的地后继续。"
+// SettingsSyncYomiAutoPaused says "自动同步已暂停，需要重新确认同步目的地。点「立即同步」继续"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiAutoPaused() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoPaused", nil)
 }
 
-// SettingsSyncYomiAutoPausedNotice says "SyncYomi 自动同步已暂停，请在设置中重新确认"
+// SettingsSyncYomiAutoPausedNotice says "自动同步已暂停，请在设置 › 同步中重新确认"
 // in the language the app shows.
 func SettingsSyncYomiAutoPausedNotice() string {
 	return Catalog.Say("settingsSyncYomiAutoPausedNotice", nil)
 }
 
-// SettingsSyncYomiAutoPausedNotice says "SyncYomi 自动同步已暂停，请在设置中重新确认"
+// SettingsSyncYomiAutoPausedNotice says "自动同步已暂停，请在设置 › 同步中重新确认"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiAutoPausedNotice() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoPausedNotice", nil)
@@ -15563,37 +15563,25 @@ func (msgs Messages) SettingsSyncYomiAutoRetry() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoRetry", nil)
 }
 
-// SettingsSyncYomiAutoTitle says "自动同步"
-// in the language the app shows.
-func SettingsSyncYomiAutoTitle() string {
-	return Catalog.Say("settingsSyncYomiAutoTitle", nil)
-}
-
-// SettingsSyncYomiAutoTitle says "自动同步"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncYomiAutoTitle() string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoTitle", nil)
-}
-
-// SettingsSyncYomiBackground says "正在后台同步…"
+// SettingsSyncYomiBackground says "正在自动同步…"
 // in the language the app shows.
 func SettingsSyncYomiBackground() string {
 	return Catalog.Say("settingsSyncYomiBackground", nil)
 }
 
-// SettingsSyncYomiBackground says "正在后台同步…"
+// SettingsSyncYomiBackground says "正在自动同步…"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiBackground() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiBackground", nil)
 }
 
-// SettingsSyncYomiIntervalHint says "可设 1 至 1440，默认 15"
+// SettingsSyncYomiIntervalHint says "1 至 1440 分钟，默认 15"
 // in the language the app shows.
 func SettingsSyncYomiIntervalHint() string {
 	return Catalog.Say("settingsSyncYomiIntervalHint", nil)
 }
 
-// SettingsSyncYomiIntervalHint says "可设 1 至 1440，默认 15"
+// SettingsSyncYomiIntervalHint says "1 至 1440 分钟，默认 15"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiIntervalHint() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiIntervalHint", nil)
@@ -25103,61 +25091,49 @@ func (msgs Messages) SettingsSyncYomiCanceled() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiCanceled", nil)
 }
 
-// SettingsSyncYomiConfirm says "同意发送并同步"
+// SettingsSyncYomiConfirm says "同意并同步"
 // in the language the app shows.
 func SettingsSyncYomiConfirm() string {
 	return Catalog.Say("settingsSyncYomiConfirm", nil)
 }
 
-// SettingsSyncYomiConfirm says "同意发送并同步"
+// SettingsSyncYomiConfirm says "同意并同步"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiConfirm() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiConfirm", nil)
 }
 
-// SettingsSyncYomiConsent says "是否使用已保存的 API 密钥，将本机书库、分类、进度、章节书签和阅读历史发送到 {host}…"
+// SettingsSyncYomiConsent says "首次同步到 {host}"
 // in the language the app shows.
 func SettingsSyncYomiConsent(host string) string {
 	return Catalog.Say("settingsSyncYomiConsent", map[string]any{"host": host})
 }
 
-// SettingsSyncYomiConsent says "是否使用已保存的 API 密钥，将本机书库、分类、进度、章节书签和阅读历史发送到 {host}…"
+// SettingsSyncYomiConsent says "首次同步到 {host}"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiConsent(host string) string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiConsent", map[string]any{"host": host})
 }
 
-// SettingsSyncYomiCoverage says "可同步 {manga, number, integer} 部，跳过 {skipped, number, integer} 部，分类 {categories, number, integer}…"
+// SettingsSyncYomiCoverage says "将同步 {manga, number, integer} 部漫画和 {categories, number, integer} 个分类{skipped, plural, =0 {} other …"
 // in the language the app shows.
-func SettingsSyncYomiCoverage(manga int, skipped int, categories int) string {
-	return Catalog.Say("settingsSyncYomiCoverage", map[string]any{"manga": manga, "skipped": skipped, "categories": categories})
+func SettingsSyncYomiCoverage(manga int, categories int, skipped int) string {
+	return Catalog.Say("settingsSyncYomiCoverage", map[string]any{"manga": manga, "categories": categories, "skipped": skipped})
 }
 
-// SettingsSyncYomiCoverage says "可同步 {manga, number, integer} 部，跳过 {skipped, number, integer} 部，分类 {categories, number, integer}…"
+// SettingsSyncYomiCoverage says "将同步 {manga, number, integer} 部漫画和 {categories, number, integer} 个分类{skipped, plural, =0 {} other …"
 // in the language of msgs.
-func (msgs Messages) SettingsSyncYomiCoverage(manga int, skipped int, categories int) string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiCoverage", map[string]any{"manga": manga, "skipped": skipped, "categories": categories})
+func (msgs Messages) SettingsSyncYomiCoverage(manga int, categories int, skipped int) string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiCoverage", map[string]any{"manga": manga, "categories": categories, "skipped": skipped})
 }
 
-// SettingsSyncYomiDone says "同步完成"
-// in the language the app shows.
-func SettingsSyncYomiDone() string {
-	return Catalog.Say("settingsSyncYomiDone", nil)
-}
-
-// SettingsSyncYomiDone says "同步完成"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncYomiDone() string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiDone", nil)
-}
-
-// SettingsSyncYomiFailed says "同步失败。请检查地址、API 密钥和服务端的 v2 支持，再重新预览。"
+// SettingsSyncYomiFailed says "同步失败，请检查服务地址和 API 密钥，并确认服务端支持 SyncYomi v2"
 // in the language the app shows.
 func SettingsSyncYomiFailed() string {
 	return Catalog.Say("settingsSyncYomiFailed", nil)
 }
 
-// SettingsSyncYomiFailed says "同步失败。请检查地址、API 密钥和服务端的 v2 支持，再重新预览。"
+// SettingsSyncYomiFailed says "同步失败，请检查服务地址和 API 密钥，并确认服务端支持 SyncYomi v2"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiFailed() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiFailed", nil)
@@ -25175,28 +25151,16 @@ func (msgs Messages) SettingsSyncYomiForget() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiForget", nil)
 }
 
-// SettingsSyncYomiInvalid says "请输入不含凭据、查询参数或片段的 HTTPS 地址和 API 密钥。仅本机回环地址可用 HTTP。"
+// SettingsSyncYomiInvalid says "请输入以 https:// 开头的服务地址，不要包含用户名、? 或 #。仅本机地址可用 http://"
 // in the language the app shows.
 func SettingsSyncYomiInvalid() string {
 	return Catalog.Say("settingsSyncYomiInvalid", nil)
 }
 
-// SettingsSyncYomiInvalid says "请输入不含凭据、查询参数或片段的 HTTPS 地址和 API 密钥。仅本机回环地址可用 HTTP。"
+// SettingsSyncYomiInvalid says "请输入以 https:// 开头的服务地址，不要包含用户名、? 或 #。仅本机地址可用 http://"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiInvalid() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiInvalid", nil)
-}
-
-// SettingsSyncYomiManual says "仅手动同步内置 Shiki。地址和 API 密钥会一起保存在本机当前账号的加密存储中。"
-// in the language the app shows.
-func SettingsSyncYomiManual() string {
-	return Catalog.Say("settingsSyncYomiManual", nil)
-}
-
-// SettingsSyncYomiManual says "仅手动同步内置 Shiki。地址和 API 密钥会一起保存在本机当前账号的加密存储中。"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncYomiManual() string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiManual", nil)
 }
 
 // SettingsSyncYomiPrepare says "正在准备本机变更…"
@@ -25209,30 +25173,6 @@ func SettingsSyncYomiPrepare() string {
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiPrepare() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiPrepare", nil)
-}
-
-// SettingsSyncYomiPreview says "预览书库"
-// in the language the app shows.
-func SettingsSyncYomiPreview() string {
-	return Catalog.Say("settingsSyncYomiPreview", nil)
-}
-
-// SettingsSyncYomiPreview says "预览书库"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncYomiPreview() string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiPreview", nil)
-}
-
-// SettingsSyncYomiPreviewFailed says "无法预览本机书库。"
-// in the language the app shows.
-func SettingsSyncYomiPreviewFailed() string {
-	return Catalog.Say("settingsSyncYomiPreviewFailed", nil)
-}
-
-// SettingsSyncYomiPreviewFailed says "无法预览本机书库。"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncYomiPreviewFailed() string {
-	return Catalog.Format(msgs.locale, "settingsSyncYomiPreviewFailed", nil)
 }
 
 // SettingsSyncYomiProbe says "正在检查服务端兼容性…"
@@ -25259,16 +25199,64 @@ func (msgs Messages) SettingsSyncYomiSave() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiSave", nil)
 }
 
-// SettingsSyncYomiStorage says "无法读写加密存储，请检查系统权限。"
+// SettingsSyncYomiStorage says "无法读写系统钥匙串或凭据存储，请检查系统权限"
 // in the language the app shows.
 func SettingsSyncYomiStorage() string {
 	return Catalog.Say("settingsSyncYomiStorage", nil)
 }
 
-// SettingsSyncYomiStorage says "无法读写加密存储，请检查系统权限。"
+// SettingsSyncYomiStorage says "无法读写系统钥匙串或凭据存储，请检查系统权限"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncYomiStorage() string {
 	return Catalog.Format(msgs.locale, "settingsSyncYomiStorage", nil)
+}
+
+// SettingsSyncYomiScope says "与 SyncYomi …"
+// in the language the app shows.
+func SettingsSyncYomiScope() string {
+	return Catalog.Say("settingsSyncYomiScope", nil)
+}
+
+// SettingsSyncYomiScope says "与 SyncYomi …"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiScope() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiScope", nil)
+}
+
+// SettingsSyncYomiNoKey says "请填写 API 密钥"
+// in the language the app shows.
+func SettingsSyncYomiNoKey() string {
+	return Catalog.Say("settingsSyncYomiNoKey", nil)
+}
+
+// SettingsSyncYomiNoKey says "请填写 API 密钥"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiNoKey() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiNoKey", nil)
+}
+
+// SettingsSyncYomiConsentHint says "本机书库、分类、进度、章节书签和阅读历史将发送到该服务，对方的改动也会写入本机"
+// in the language the app shows.
+func SettingsSyncYomiConsentHint() string {
+	return Catalog.Say("settingsSyncYomiConsentHint", nil)
+}
+
+// SettingsSyncYomiConsentHint says "本机书库、分类、进度、章节书签和阅读历史将发送到该服务，对方的改动也会写入本机"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiConsentHint() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiConsentHint", nil)
+}
+
+// SettingsSyncYomiInterval says "同步间隔"
+// in the language the app shows.
+func SettingsSyncYomiInterval() string {
+	return Catalog.Say("settingsSyncYomiInterval", nil)
+}
+
+// SettingsSyncYomiInterval says "同步间隔"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiInterval() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiInterval", nil)
 }
 
 // SettingsSyncYomiTitle says "SyncYomi"
