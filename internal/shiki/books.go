@@ -13,8 +13,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Shiki 没有默认分类这一条：不在任何分类里的作品就在默认分类。界面要一条 Default 分类，
-// 这里补一条 ID 为 0 的（Shiki 的分类 ID 从 1 起），只在本机出现，不发给服务端。
+// Shiki represents the default category as entries with no categories, rather than returning a separate category.
+// Supply a local Default row with ID 0 for the UI. Shiki IDs start at 1, so do not send this synthetic ID to the server.
 const defaultCategory = 0
 
 func (s *Session) Library(ctx context.Context) (backend.Library, error) {
@@ -47,7 +47,7 @@ func libraryMangaOf(e api.LibraryEntry, names map[int64]string, meta map[int64]m
 	return m
 }
 
-// memberOf 是作品所在的分类，只带 ID 与元数据；空的就是默认分类，同 Suwayomi。
+// memberOf returns category IDs and metadata only. Empty membership represents the default category, as in Suwayomi.
 func memberOf(ids []int64, meta map[int64]map[string]string) []backend.Category {
 	var out []backend.Category
 	for _, id := range ids {
@@ -62,10 +62,10 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 		ID: int(mg.ID), Title: mg.Title, Author: mg.Author, Artist: mg.Artist,
 		Genre: mg.Genres, Status: backend.MangaStatus(mg.Status),
 		SourceID: strconv.FormatInt(mg.SourceID, 10), SourceName: names[mg.SourceID],
-		// 封面路径里带着版本，换了封面路径就变
+		// The cover URL includes its version and changes when the cover changes.
 		Cover: mg.Cover, CoverVersion: mg.Cover,
 		InLibrary: sum.InLibrary, Chapters: sum.ChapterCount, Unread: sum.UnreadCount, Downloaded: sum.DownloadedCount,
-		// 只有已读标记、没有阅读时间的也算读过
+		// Count a chapter as previously read even if only its read flag is set and it has no reading timestamp.
 		EverRead:         sum.LastReadChapter != nil || sum.ChapterCount > sum.UnreadCount,
 		LatestFetchedAt:  unix(sum.LatestFetchedAt),
 		LatestUploadedAt: unix(sum.LatestUploadedAt),
@@ -76,9 +76,9 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 	return m
 }
 
-// sourceNames 是各图源的名字：书库条目只带图源 ID。
-// sourceNames 只给作品配上图源名，是附带的：图源列表一时取不到时用上次取到的（没有就不带名字），
-// 不让书库、继续阅读、下载队列跟着整份报错。
+// sourceNames fills in display names for entries that carry only a source ID.
+// If the lookup fails while the request is still active, use the last known names or leave the names empty.
+// Missing display names alone should not fail the library, Continue Reading, or download queue.
 func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
@@ -100,9 +100,9 @@ func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 	return names, nil
 }
 
-// MangaDetail 遇到还没从图源取过详情的漫画（浏览里新出现的只有列表给的标题和封面）就去图源取，
-// 同 Mihon 打开这样的漫画时一样；取不到又没有章节就报错，不把空壳当成详情。
-// 已经存着章节的（备份恢复的、图源已卸的）取不到时照旧给存着的，阅读记录都在上面。
+// MangaDetail refreshes an uninitialized title when its source is available, like Mihon opening a browse result that has only a title and cover.
+// If that automatic refresh fails and there are no stored chapters, return the error rather than treating the placeholder as complete.
+// Stored chapters, including restored ones or titles with a removed source, retain reading history and can still be shown.
 func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (backend.MangaDetail, error) {
 	d, err := call(ctx, s, func(c *client.Client) (api.MangaDetail, error) {
 		if fromSource {
@@ -113,7 +113,7 @@ func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (bac
 			return d, err
 		}
 		fresh, err := c.RefreshManga(ctx, int64(id))
-		// 只有图源这头出错才退回存着的；登录失效等错误照常交给 fail 处理
+		// Fall back to stored chapters only for a source-side error. Pass authentication and other errors through the usual error handler.
 		if len(d.Chapters) > 0 && (client.IsCode(err, api.CodeUpstream) || client.IsCode(err, api.CodeUnavailable)) {
 			return d, nil
 		}
@@ -125,8 +125,8 @@ func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (bac
 	return detailOf(d), nil
 }
 
-// detailOf 把章节排成从旧到新，Order 从 1 起：Shiki 同 Mihon 按源的顺序从新到旧给，
-// 界面同 Suwayomi 按从旧到新排。源上消失的章节照常列出，阅读记录还在上面。
+// detailOf reverses Shiki's newest-first source sequence to match the client's oldest-first Suwayomi display, with Order starting at 1.
+// Retain delisted chapters here because they can still carry reading history.
 func detailOf(d api.MangaDetail) backend.MangaDetail {
 	mg := d.Manga
 	out := backend.MangaDetail{
@@ -171,7 +171,7 @@ func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, erro
 	return out, nil
 }
 
-// SaveProgress 带上阅读时间才记历史与统计；Read 为假时不改已读。
+// SaveProgress records history and stats only with a positive reading timestamp. Read=false leaves the existing read flag unchanged.
 func (s *Session) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
 	patch := api.PatchChapters{ChapterIDs: []int64{int64(p.Chapter)}, LastPage: &p.Page}
 	if p.Read {
@@ -191,7 +191,7 @@ func (s *Session) SaveProgress(ctx context.Context, p backend.Progress) (backend
 	return unread[0], nil
 }
 
-// MarkChapters 不记阅读时间；标未读时把读到的页清零。
+// MarkChapters does not record a reading timestamp. Marking unread resets the page to zero.
 func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
 	patch := api.PatchChapters{ChapterIDs: ids64(ids), Read: &read}
 	if !read {
@@ -200,9 +200,9 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 	return s.patchChapters(ctx, patch)
 }
 
-// patchChapters 按 Shiki 一次最多收的章节数分批改（整个书库标已读很容易过万话）。
-// 一部作品的章节跨了几批时，未读数取最后一批回的，那是全部改完后的数；作品按第一次出现的顺序列。
-// 中途失败时已改的几批不回滚，服务端会推这些作品的变更。
+// patchChapters splits writes at Shiki's maximum chapter count per request, since a whole-library action can exceed it.
+// When a title spans batches, use the unread count from its last response, keeping titles in order of first appearance.
+// A failed batch does not roll back earlier batches. Shiki still publishes change events for titles already updated.
 func (s *Session) patchChapters(ctx context.Context, p api.PatchChapters) ([]backend.Unread, error) {
 	var out []backend.Unread
 	at := map[int64]int{}
@@ -224,8 +224,8 @@ func (s *Session) patchChapters(ctx context.Context, p api.PatchChapters) ([]bac
 	return out, nil
 }
 
-// ChaptersOf 不带源上已经消失的章节：批量标已读、下载未读都不该再碰它们，
-// 作品的章节数与未读数也不算它们。
+// ChaptersOf skips chapters no longer listed upstream so bulk read marking and unread downloads do not touch them.
+// They also do not count toward a title's chapter total or unread count.
 func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.ChapterOf, error) {
 	chs, err := call(ctx, s, func(c *client.Client) ([]api.Chapter, error) { return c.ChaptersOf(ctx, ids64(manga)...) })
 	if err != nil {
@@ -270,7 +270,7 @@ func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {
 	return do(ctx, s, func(c *client.Client) error { return c.RemoveManyFromLibrary(ctx, ids64(ids)...) })
 }
 
-// ChangeCategories 改完再读一遍书库，带回这几部作品现在的分类：Shiki 改分类不回显。
+// ChangeCategories rereads the library after writing because Shiki does not return the resulting categories in the write response.
 func (s *Session) ChangeCategories(ctx context.Context, manga, add, remove []int) ([]backend.MangaCategories, error) {
 	err := do(ctx, s, func(c *client.Client) error {
 		return c.ChangeCategories(ctx, api.ChangeCategories{MangaIDs: ids64(manga), Add: ids64(add), Remove: ids64(remove)})
@@ -303,7 +303,7 @@ func (s *Session) SetBookmarks(ctx context.Context, ids []int, bookmarked bool) 
 	return err
 }
 
-// SetPageBookmarks 整份覆盖；一页都没有时删掉这个键。
+// SetPageBookmarks replaces the account's entire list for the chapter, deleting the metadata key when the list is empty.
 func (s *Session) SetPageBookmarks(ctx context.Context, chapter int, pages []int) error {
 	key := api.MetaKey{Scope: scopeChapter, Target: int64(chapter), Key: backend.PageBookmarksKey}
 	return do(ctx, s, func(c *client.Client) error {

@@ -6,26 +6,26 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 多来源作品的统一章节视图要各成员的章节。当前这部就是详情本身，其余成员各开一份只用章节的详情
-// （workDetail.others），和详情页、阅读器共用取详情、快照、进度与书签同步的那一套：
-// 写成的进度改到每一份开着的详情上（liveDetails），阅读器开着某个成员时它的章节列表照旧不换。
+// The unified chapter view needs chapters from every source entry in the work. Use the open detail for its own chapters,
+// and keep chapter-only detail instances for other members in workDetail.others. They share the normal fetch, snapshot, progress, and bookmark paths.
+// Apply confirmed progress to all open detail instances (liveDetails), but keep a member's chapter list stable while its reader is active.
 
-// memberLoads 是同时在取的成员数上限：一部作品的成员一般只有两三个，上限只防成员多时一下子全发出去。
+// memberLoads caps concurrent member fetches so large groups cannot launch every request at once.
 const memberLoads = 3
 
-// multi 说这部作品有几个成员，章节列表默认是统一视图。
+// multi reports a grouped work with multiple members, which defaults to the unified chapter view.
 func (w *workDetail) multi() bool {
 	return w != nil && w.work.ID != 0 && len(w.work.MangaIDs) > 1
 }
 
-// sourcesState 是作品有几个来源此刻清不清楚。
+// sourcesState distinguishes known source membership from a pending or failed lookup.
 type sourcesState uint8
 
 const (
-	sourcesOne     sourcesState = iota // 只有这一个：后端不支持作品分组、不在作品里，或作品只有这一部
-	sourcesMany                        // 有几个来源
-	sourcesPending                     // 归属在查
-	sourcesUnknown                     // 归属没查成
+	sourcesOne     sourcesState = iota // One source: grouping is unsupported, the entry is ungrouped, or its group has only one member.
+	sourcesMany                        // Known to have multiple sources.
+	sourcesPending                     // Looking up work membership.
+	sourcesUnknown                     // Work membership could not be determined.
 )
 
 func (w *workDetail) sources() sourcesState {
@@ -40,7 +40,7 @@ func (w *workDetail) sources() sourcesState {
 	return sourcesMany
 }
 
-// member 是成员 id 的章节所在的详情：当前这部是 d 本身，其余从 others 里取，没开过为 nil。
+// member returns the detail holding the requested member's chapters: d itself for its own entry, otherwise the corresponding cached instance in others, if any.
 func (d *detail) member(id int) *detail {
 	if d.m != nil && d.m.id == id {
 		return d
@@ -51,9 +51,9 @@ func (d *detail) member(id int) *detail {
 	return d.work.others[id]
 }
 
-// workHomes 是此刻开着的作品详情：详情页上的，阅读器的，和续读时等着规划下一话的（resumeWork）。
-// 从首页、历史、更新等处不经详情页打开阅读器时，阅读器自带一份（openChapterAlone），同样载入各成员的章节，
-// 关掉阅读器就作废。
+// workHomes returns the active hosting details: the detail page, the reader's home, and any home waiting for cross-source resume planning.
+// A reader opened directly from Home, History, or Updates gets its own home in openChapterAlone and loads other members the same way.
+// That detached home is discarded when the reader closes.
 func (a *app) workHomes() []*detail {
 	var hs []*detail
 	if a.detail != nil {
@@ -68,10 +68,10 @@ func (a *app) workHomes() []*detail {
 	return hs
 }
 
-// hosts 说 d 是开着的作品详情，由它载入成员的章节。
+// hosts reports whether this detail is an active home responsible for loading its work members.
 func (a *app) hosts(d *detail) bool { return d != nil && slices.Contains(a.workHomes(), d) }
 
-// shows 说 d 此刻开着：某份开着的作品详情本身，或它统一视图里的其他成员。
+// shows reports whether d is an active home or a member of one of their unified views.
 func (a *app) shows(d *detail) bool {
 	if d == nil {
 		return false
@@ -79,8 +79,8 @@ func (a *app) shows(d *detail) bool {
 	return slices.ContainsFunc(a.workHomes(), func(h *detail) bool { return h == d || d.m != nil && h.member(d.m.id) == d })
 }
 
-// liveDetails 是此刻开着的各份详情（详情页、统一视图里的其他成员、阅读器的），去重。
-// 写成的进度、书签、下载状态要改到每一份上。
+// liveDetails returns unique detail instances from the detail page, unified member views, and reader.
+// Confirmed progress, bookmark, and download updates need to reach every applicable instance.
 func (a *app) liveDetails() []*detail {
 	var ds []*detail
 	add := func(d *detail) {
@@ -100,8 +100,8 @@ func (a *app) liveDetails() []*detail {
 	return ds
 }
 
-// loadMembers 把还没有章节、上次没取到的成员排进队列；在取的、已有章节的不重取。
-// 成员集变了（关联、解除）时去掉不在里面的。
+// loadMembers queues other members whose details have not loaded, including previous failures, but does not duplicate active or queued fetches.
+// Discard removed member details and their queue entries when grouping changes.
 func (a *app) loadMembers(d *detail) {
 	w := d.work
 	if !w.multi() || !a.hosts(d) {
@@ -134,7 +134,7 @@ func (a *app) loadMembers(d *detail) {
 	a.pumpMembers(d)
 }
 
-// reloadMembers 是详情页「刷新」：已有章节的成员也重取。
+// reloadMembers refreshes the detail page's other members even if they already have chapters.
 func (a *app) reloadMembers(d *detail) {
 	w := d.work
 	if !w.multi() {
@@ -153,8 +153,8 @@ func (a *app) reloadMembers(d *detail) {
 	a.loadMembers(d)
 }
 
-// membersChanged 在服务端说某些成员变了时，把已载入的那几份重新排队取（同样受并发上限）；
-// 正在取的那份可能是变之前的，取完再取一次。还没载入的由 loadMembers 照常去取。
+// membersChanged queues affected loaded members again after a server event, under the same concurrency limit.
+// An in-flight response may predate the event, so request another fetch after it finishes. loadMembers handles the rest.
 func (a *app) membersChanged(d *detail, changed func(id int) bool) {
 	w := d.work
 	if !w.multi() || !a.hosts(d) {
@@ -173,7 +173,7 @@ func (a *app) membersChanged(d *detail, changed func(id int) bool) {
 	a.pumpMembers(d)
 }
 
-// pumpMembers 在上限内发出排队的成员；每取完一个由 loadDetail 再叫一次。
+// pumpMembers starts queued requests within the concurrency cap; loadDetail releases each finished slot through memberLoaded.
 func (a *app) pumpMembers(d *detail) {
 	w := d.work
 	if w == nil || !a.hosts(d) {
@@ -196,15 +196,15 @@ func (a *app) pumpMembers(d *detail) {
 	}
 }
 
-// memberLoaded 在一个成员取完（成或败）时接着发下一个。
+// memberLoaded frees capacity for the next member on both success and failure.
 func (a *app) memberLoaded(md *detail) {
 	for _, h := range a.workHomes() {
 		if h != md && h.member(md.m.id) == md {
 			a.pumpMembers(h)
 		}
 	}
-	// 阅读器在等成员的章节：到了就开始路径（还没有时），按新的统一结果看要不要预取下一话；
-	// 读着的这部重取完了，翻过末页时在等它的「有没有下一话」也接着走（settleCross）
+	// When a member finishes loading, let the reader build a path if needed and reconsider prefetching against the new unified view.
+	// After reloading the chapter list, also revisit a cross-chapter decision waiting at the end of the current chapter (settleCross).
 	if r := a.reader; r != nil && len(r.pages) > 0 &&
 		(r.home != nil && r.home.member(md.m.id) == md || slices.ContainsFunc(r.path, func(s step) bool { return s.d == md })) {
 		a.readerSettled()
@@ -212,7 +212,7 @@ func (a *app) memberLoaded(md *detail) {
 	a.resumeCheck()
 }
 
-// memberSummary 是成员的资料；归属查询没带回它的资料时只有 id。
+// memberSummary returns a member's summary from the membership lookup, or just its ID if no summary was returned.
 func memberSummary(w *workDetail, id int) backend.Manga {
 	if i := slices.IndexFunc(w.members, func(m backend.Manga) bool { return m.ID == id }); i >= 0 {
 		return w.members[i]
@@ -220,7 +220,7 @@ func memberSummary(w *workDetail, id int) backend.Manga {
 	return backend.Manga{ID: id}
 }
 
-// membersPending 是 membersMissing 里还在取章节的成员数：当前这部没取到的在简介处报错，不在 failed 里，也不算还在取。
+// membersPending counts missing members still awaiting chapters. A failed load for the open detail is shown by its summary, so it counts as neither a failed member nor a pending one here.
 func (d *detail) membersPending(missing, failed []int) int {
 	n := len(missing) - len(failed)
 	if d.loading && d.err != nil && !d.refreshing {
@@ -229,7 +229,7 @@ func (d *detail) membersPending(missing, failed []int) int {
 	return n
 }
 
-// membersMissing 是统一视图此刻缺章节的成员（还在取或没取到），以及其中没取到的几个。
+// membersMissing separates all members without loaded chapters from the subset whose load failed.
 func (d *detail) membersMissing() (missing, failed []int) {
 	w := d.work
 	if !w.multi() {
@@ -242,7 +242,7 @@ func (d *detail) membersMissing() (missing, failed []int) {
 			missing = append(missing, id)
 		case md.loading:
 			missing = append(missing, id)
-			// 当前这部没取到时在简介处说，不算在这里
+			// A failure for the open detail is shown in its summary, not counted among the other members' failures.
 			if md != d && md.err != nil && !md.refreshing {
 				failed = append(failed, id)
 			}

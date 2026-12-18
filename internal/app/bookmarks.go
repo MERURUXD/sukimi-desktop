@@ -23,18 +23,18 @@ type pageBookmarkState struct {
 	revision uint64
 }
 
-// 查询开始时记版本，只补回查询途中保存的书签，避免旧详情盖掉新结果。
+// Capture the revision when a detail fetch starts and replay only bookmarks saved after it, so an older response cannot overwrite newer confirmations.
 type bookmarkState struct {
 	gen      int
 	revision uint64
 	chapters map[int]chapterBookmarkState
-	pages    map[int]pageBookmarkState // 按章节 id
-	// pagesDistrusted：按作品 id，记最近一次页书签没写成时的 revision；在那之前发出的详情请求
-	// 取回来的页书签可能是写之前的，不能当成可信的
+	pages    map[int]pageBookmarkState // Keyed by chapter ID.
+	// pagesDistrusted records the last failed or unconfirmed page-bookmark write revision per title.
+	// A fetch that started before that revision may contain the pre-write list, so its page bookmarks cannot be trusted.
 	pagesDistrusted map[int]uint64
-	// allPagesDistrusted：同上，对所有作品，记最近一次恢复备份结束时的 revision
+	// allPagesDistrusted applies the same fence to every title after a backup restore finishes.
 	allPagesDistrusted uint64
-	// pagesIdle 是等发出的页书签写入都回来后再做的事（见 afterPageWrites）
+	// pagesIdle holds callbacks waiting for already-issued page-bookmark writes to settle (see afterPageWrites).
 	pagesIdle []func()
 }
 
@@ -82,7 +82,7 @@ func (a *app) bookmarkIDsPending(ids []int) bool {
 	return slices.ContainsFunc(ids, func(id int) bool { return a.bookmarks.chapters[id].pending })
 }
 
-// chapterIDs 是下标对应的章节 id，越界的不要（章节快照可能比界面请求的编号短）。
+// chapterIDs maps valid list indices to chapter IDs. Ignore out-of-range indices because the snapshot can contain fewer chapters than the UI expected.
 func (d *detail) chapterIDs(idx []int) []int {
 	ids := make([]int, 0, len(idx))
 	for _, i := range idx {
@@ -97,11 +97,11 @@ func (a *app) bookmarkNotice(d *detail, msg string) {
 	sameManga := func(other *detail) bool {
 		return other != nil && (other == d || other.m != nil && d.m != nil && other.m.id == d.m.id)
 	}
-	// 阅读器开着就只在它顶栏说，免得退出阅读器后底部还留一条同样的
+	// If the reader for this title is open, report the notice only there rather than leaving a duplicate below after it closes.
 	if r := a.reader; r != nil && sameManga(r.d) {
 		r.bookmarkError = msg
 		if msg != "" {
-			r.barSince = a.now // 出错时亮出顶栏，随后照常收起；翻页即清
+			r.barSince = a.now // Show the bar for the error without pinning it; the next page turn clears the message.
 		}
 	} else {
 		a.fail(msg)
@@ -118,7 +118,7 @@ func (a *app) syncBookmarks(origin *detail, since uint64) {
 	}
 }
 
-// setBookmarks 只改章节书签；和阅读进度、页面书签分别写入。
+// setBookmarks updates chapter flags only. Reading progress and page bookmarks are written separately.
 func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	var locs []chapterLoc
 	for _, i := range idx {
@@ -129,7 +129,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	a.setChapterBookmarks(d, locs, bookmarked)
 }
 
-// setChapterBookmarks 给几话（统一视图里可能分属几个来源）加上或去掉书签，提示说在 d 上。
+// setChapterBookmarks changes bookmarks on selected chapters, which can belong to different sources in the unified list. Show notices on d.
 func (a *app) setChapterBookmarks(d *detail, locs []chapterLoc, bookmarked bool) {
 	for _, l := range locs {
 		if l.d.m != nil && a.migrationOwns(l.d.m.id) {
@@ -183,10 +183,10 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	if ch < 0 || page < 0 {
 		return
 	}
-	// 页书签整份覆盖写回：按快照里或没取到时沿用的旧列表改，会删掉别处加的
+	// A page-bookmark write replaces the entire list. Editing a snapshot or fallback list could drop bookmarks added elsewhere.
 	if !a.pageMarksWritable(d) {
 		a.bookmarkNotice(d, untrustedPageMarks(a.messages(), d))
-		// 只因恢复在进行就不用重取：取回来的照样可能是恢复写之前的，恢复完会让开着的都重取
+		// Do not refresh solely because a restore is running: that result may precede the restore's writes. Refresh live details when the restore finishes.
 		if !d.pageMarksTrusted() {
 			a.syncPageBookmarks(d)
 		}
@@ -230,8 +230,8 @@ func (a *app) togglePageBookmark(d *detail, id, page int) {
 	})
 }
 
-// afterPageWrites 等已经发出的页书签写入都回来再做 fn，没有在写的就马上做。
-// 恢复备份要等它们：晚于导入落到服务端的整份写入会冲掉恢复来的页书签。
+// afterPageWrites runs fn when issued page-bookmark writes have settled, or immediately if none are pending.
+// A backup restore waits for these writes because a full-list replacement arriving after import could erase restored bookmarks.
 func (a *app) afterPageWrites(fn func()) {
 	a.bookmarkSnapshot()
 	for _, st := range a.bookmarks.pages {
@@ -243,7 +243,7 @@ func (a *app) afterPageWrites(fn func()) {
 	fn()
 }
 
-// pageWritesSettled 在一份页书签写入回来后，没有别的在写时做 afterPageWrites 排着的事。
+// pageWritesSettled runs the waiting callbacks only when the last pending page-bookmark write returns.
 func (a *app) pageWritesSettled() {
 	for _, st := range a.bookmarks.pages {
 		if st.pending {
@@ -267,9 +267,9 @@ func pageBookmarkError(m locales.Messages, err error) string {
 	return m.DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(m, err)))
 }
 
-// distrustPageMarks 在页书签没写成时把同一部作品开着的详情都标成待重取，并重取一次：
-// 失败或没确认的写入可能已经落了盘，再照手里的旧列表整份写回会冲掉它。
-// 这之前就发出的详情请求取回来的也不算数（见 restoreBookmarks），回来后再取。
+// distrustPageMarks marks all open details for the same manga stale after a failed or unconfirmed write and requests a fresh list for the originating detail.
+// Even an error can follow a committed write; replacing the full list from a stale copy could overwrite it.
+// Treat older in-flight responses as stale too (see restoreBookmarks), then refetch when they finish.
 func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
 	if origin.m != nil {
 		a.bookmarkSnapshot()
@@ -286,9 +286,9 @@ func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
 	a.syncPageBookmarks(origin)
 }
 
-// distrustAllPageMarks 在恢复备份结束后把开着的详情（含阅读器里那份）都标成待重取并重取：
-// 恢复在服务端写了页书签，手里的是恢复前的。阅读器开着时服务端的变更压着不读（applyChanges），
-// 不标的话下次改页书签会照旧列表整份写回，冲掉恢复来的。这之前发出的详情请求取回来的也不算数。
+// distrustAllPageMarks invalidates and refreshes all live detail lists, including the reader's, after a restore.
+// The restore may have changed server bookmarks, and applyChanges normally defers those updates while reading.
+// A stale replacement would erase restored bookmarks. Do not trust responses from requests issued before the restore finished.
 func (a *app) distrustAllPageMarks() {
 	a.bookmarkSnapshot()
 	a.bookmarks.revision++
@@ -296,7 +296,7 @@ func (a *app) distrustAllPageMarks() {
 	a.refetchLivePageMarks()
 }
 
-// restoredSince 说记下 mark（restoreMark 取的）之后有没有恢复结束过。
+// restoredSince reports whether a restore has finished since the marker captured by restoreMark.
 func (a *app) restoredSince(mark uint64) bool {
 	a.bookmarkSnapshot()
 	return a.bookmarks.allPagesDistrusted != mark
@@ -307,7 +307,7 @@ func (a *app) restoreMark() uint64 {
 	return a.bookmarks.allPagesDistrusted
 }
 
-// refetchLivePageMarks 把开着的详情都标成待重取并重取。
+// refetchLivePageMarks marks all live details stale and requests fresh lists.
 func (a *app) refetchLivePageMarks() {
 	for _, d := range a.liveDetails() {
 		d.pageMarksStale = true
@@ -315,13 +315,13 @@ func (a *app) refetchLivePageMarks() {
 	}
 }
 
-// pageMarksWritable：手里的页书签此刻可以照着改。恢复备份进行中服务端随时会写进页书签，
-// 哪份都可能是恢复写之前的，一律不改；恢复完由 distrustAllPageMarks 让开着的重取。
+// pageMarksWritable requires a trusted list and no active restore, which could write server bookmarks at any time.
+// Block full-list edits during the restore, then let distrustAllPageMarks refresh live details afterward.
 func (a *app) pageMarksWritable(d *detail) bool {
 	return d.pageMarksTrusted() && !a.restoreRunning()
 }
 
-// untrustedPageMarks 说页书签为什么现在不能改。
+// untrustedPageMarks explains why the list is not writable.
 func untrustedPageMarks(m locales.Messages, d *detail) string {
 	if d.pageMarksUnknown {
 		return m.DetailBookmarkAccountUnavailable()
@@ -349,7 +349,7 @@ func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on, di
 	return b
 }
 
-// pageBookmark 是一页书签此刻的样子，顶栏按钮和逐页菜单共用。
+// pageBookmark describes a page's current bookmark presentation for the reader bar and page menu.
 type pageBookmark struct {
 	d               *detail
 	id              int
@@ -366,7 +366,7 @@ func (a *app) pageBookmarkState(m locales.Messages, r *reader, p page) pageBookm
 	if b.marked {
 		b.label, b.icon = m.DetailRemovePageBookmark(), iconBookmark
 	}
-	// 不可信时手里的只是旧的：照画出来，但不说「添加」「移除」
+	// Keep showing the last known mark when the list is untrusted, but replace the add/remove label with the reason writes are blocked.
 	if !a.pageMarksWritable(s.d) {
 		b.label = untrustedPageMarks(m, s.d)
 	}

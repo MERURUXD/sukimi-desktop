@@ -10,15 +10,15 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 )
 
-// 详情快照：书库里的作品每部存一份上次看到的详情（含本机改过的进度、书签），打开时先显示它，
-// 同时取最新的，到了再换。不在书库的作品不存。存的是 detail 本身而不是服务端的原始结果，
-// 这样在阅读器里读到哪、标了哪些已读，下次打开立刻就对，「继续阅读」按它开。
+// Snapshots show the last known details for library entries while a fresh response is in flight.
+// Store snapshots only for library entries. Persist the client detail model so it includes progress and bookmarks from local edits.
+// This immediately restores the reading position and read chapters and gives Continue Reading a starting point.
 const (
 	detailSnapDir = "detail"
-	// 详情快照合计上限（压缩后）。按一部 100 话约 28 KB 未压缩算，上限前能存两千多部；
-	// 每次取到最新书库时把已不在书库的删掉，超出时按最久没打开的删。
+	// Cap the total compressed size. As a rough guide, a 100-chapter title takes about 28 KB before compression.
+	// After a fresh library load, remove entries that left the library; if over the limit, evict the least recently accessed snapshots.
 	detailSnapLimit = 64 << 20
-	// detailSnap 的字段改了就加一
+	// Bump the format when detailSnap fields change.
 	detailSnapFormat = "4"
 )
 
@@ -56,7 +56,7 @@ func detailSnapName(id int) string { return detailSnapDir + "/" + strconv.Itoa(i
 func detailSnapVersion(kind backend.Kind) string { return snapVersion(kind, detailSnapFormat) }
 
 func snapOfDetail(d *detail) detailSnap {
-	// 交给后台存，map 和切片都复制一份：界面线程之后还会改详情里的（如页书签写回来）
+	// Copy slices before handing the snapshot to the background writer; the UI can still update the original, for example when a page-bookmark write returns.
 	s := detailSnap{
 		RealURL: d.realURL, Author: d.author, Status: d.status, Source: d.source, SourceID: d.sourceID,
 		Desc: d.desc, Genres: slices.Clone(d.genres), LastRead: d.lastRead, Chapters: make([]chapterSnap, len(d.chapters)),
@@ -71,8 +71,8 @@ func snapOfDetail(d *detail) detailSnap {
 	return s
 }
 
-// patchDetailSnap 把写成的进度补进没打开的那部作品的快照：从更新、历史直接读完离开阅读器后，
-// 最后一次进度写回来时详情已经不在了。
+// patchDetailSnap applies confirmed changes to a snapshot when the title has no open detail.
+// A final write can arrive after closing a reader opened directly from Updates or History.
 func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 	if a.snaps == nil || a.mangaByID(manga) == nil {
 		return
@@ -89,14 +89,14 @@ func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 	})
 }
 
-// applyChapterChange 把一次写成的进度改到详情的章节上，返回有没有改到。
+// applyChapterChange applies a confirmed change to matching chapter IDs and reports whether any matched.
 func applyChapterChange(d *detail, ids []int, change func(*chapter)) bool {
 	touched := false
 	for i := range d.chapters {
 		if c := &d.chapters[i]; slices.Contains(ids, c.id) {
 			at := c.lastReadAt
 			change(c)
-			// 读过这一话（不是仅标已读）时它成了「上次读到」，详情主按钮和「下一话」跟着走
+			// An updated reading timestamp, unlike a read flag alone, changes the last-read chapter used by the main detail action and Next Chapter.
 			if c.lastReadAt != at {
 				d.lastRead = c.id
 			}
@@ -126,7 +126,7 @@ func loadDetailSnap(snaps *localsnap.Store, owner backend.Account, kind backend.
 	return s, ok
 }
 
-// persistDetail 把详情此刻的样子存下来：书库外的作品、还没有内容的详情不存。
+// persistDetail snapshots the current detail for a library title. Skip details still waiting for content.
 func (a *app) persistDetail(d *detail) {
 	if d == nil || a.snaps == nil || d.loading || !a.inLibrary(d.m) {
 		return
@@ -134,8 +134,8 @@ func (a *app) persistDetail(d *detail) {
 	a.saveSnap(detailSnapName(d.m.id), detailSnapVersion(a.kind()), snapOfDetail(d))
 }
 
-// persistOpenDetails 在退出前、进度冲洗完后同步存下开着的详情和阅读器读到的位置：
-// 后台的存可能来不及跑完进程就退出了。
+// persistOpenDetails saves open details and the reader's last known position synchronously during quit, after requesting a progress flush.
+// A queued background save could otherwise outlive the process.
 func (a *app) persistOpenDetails() {
 	for _, d := range a.liveDetails() {
 		if a.snaps == nil || d.loading || !a.inLibrary(d.m) {
@@ -147,7 +147,7 @@ func (a *app) persistOpenDetails() {
 	}
 }
 
-// trimDetailSnaps 在取到最新书库后调用：删掉已不在书库的，超出上限时删最久没打开的。
+// trimDetailSnaps runs after a fresh library load, removing titles no longer present and evicting the oldest accesses if over the limit.
 func (a *app) trimDetailSnaps() {
 	if a.snaps == nil {
 		return
@@ -160,7 +160,7 @@ func (a *app) trimDetailSnaps() {
 	snaps.Go(func() { snaps.Trim(detailSnapDir, detailSnapLimit, func(name string) bool { return ids[name] }) })
 }
 
-// showDetailSnap 在后台读快照；最新的详情先到了就不用。
+// showDetailSnap loads a snapshot in the background and uses it only if the detail still needs its first content.
 func (a *app) showDetailSnap(d *detail) {
 	if a.snaps == nil || !a.inLibrary(d.m) {
 		return
@@ -177,7 +177,7 @@ func (a *app) showDetailSnap(d *detail) {
 			}
 			d.loading = false
 			s.fill(d)
-			// 本次运行里已经改过的书签、下载状态不在快照里（快照可能存在改动之前）
+			// The snapshot may predate bookmark writes or download updates from this session; reapply them before resuming.
 			a.restoreBookmarks(d, 0)
 			a.restoreDetailDownloads(d, 0)
 			a.resumeDetail(d)
@@ -185,15 +185,15 @@ func (a *app) showDetailSnap(d *detail) {
 	})
 }
 
-// resumeDetail 在详情有了内容（快照或最新的）、作品归属也查清时，照详情主按钮「继续阅读」，只开一次：
-// 多来源作品要跨来源接着读，不能只看打开的这一部。
+// resumeDetail uses the same action as Continue Reading once details and work membership allow it, and consumes the pending resume once.
+// For a multi-source work, resume may cross sources rather than relying on the open title alone.
 func (a *app) resumeDetail(d *detail) {
 	if !d.resume || d.loading {
 		return
 	}
 	_, _, click := a.detailReadTarget(d, a.messages(), entryHero)
 	if click == nil && d.work != nil && !d.work.checked && d.work.loadErr == nil {
-		return // 归属查清时再来
+		return // Try again after work membership is resolved.
 	}
 	d.resume = false
 	if click != nil {
@@ -201,17 +201,17 @@ func (a *app) resumeDetail(d *detail) {
 	}
 }
 
-// refreshDetail 取最新的详情，到了按此刻的情形用：
-//   - 阅读器正开着这部：章节列表不换（阅读器按章节下标翻页），只按章节 id 合进书签和下载状态，关掉阅读器后再取；
-//   - 详情页开着：整份换上；途中写过这部的阅读进度，取回来的可能是写之前的，再取一次；
-//   - 都没开（从更新、历史按快照进阅读器，还在取页）：整份换上，取页回来按章节 id 找那一话。
+// refreshDetail fetches the latest details; loadDetail applies them according to what is open:
+// Keep the chapter list stable in an active reader, which navigates by index. Merge bookmark and download state by chapter ID and refresh the list after leaving.
+// Replace a visible detail, unless progress changed during the request and requires a fresh fetch.
+// When opening a detached reader from an Updates or History snapshot, replace the list while pages load. The reader resolves the chapter by ID when pages arrive.
 //
-// 失败只在详情页上说；改页书签时发现还没同步会再取（syncPageBookmarks）。
+// Expose detail-load failures on the detail UI. Editing page bookmarks can request another refresh if their list is still untrusted.
 func (a *app) refreshDetail(d *detail) {
 	a.loadDetail(d, false)
 }
 
-// detailChanged 在服务端说这部变了时重取；正在取的那份可能是变之前的，取完再取一次。
+// detailChanged reloads a title after a server event. If a fetch is in flight, repeat it because its response may predate the event.
 func (a *app) detailChanged(d *detail) {
 	if d.refreshing {
 		d.again = true
@@ -233,7 +233,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 		r, err := s.MangaDetail(ctx, id, fromSource)
 		return func() {
 			d.refreshing = false
-			// 统一视图里的其他成员和详情本身一样对待：取到就换上，没取到记下原因
+			// Treat other members in the unified list as visible details too: use successful results and retain failure reasons.
 			shown := a.shows(d)
 			switch {
 			case d.again && (shown || a.readerDetail() == d):
@@ -258,7 +258,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 				a.restoreBookmarks(d, bookmarkRevision)
 				a.restoreDetailDownloads(d, downloadRevision)
 			}
-			// 取的途中页书签没写成：取回来的可能是写之前的，再取一次
+			// A failed or unconfirmed page-bookmark write may make this response too old to trust. Fetch again rather than allowing a stale replacement write.
 			if err == nil && d.pageMarksStale && (shown || a.readerDetail() == d) {
 				a.syncPageBookmarks(d)
 			}
@@ -269,8 +269,8 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	})
 }
 
-// mergeFreshChapters 在阅读器开着、不能换章节列表时，按章节 id 把最新的书签、页书签和下载状态合进来，
-// 页书签从此按服务端现有的改。进度不合：阅读器里一直在写，取回来的多半比本机旧。
+// mergeFreshChapters updates bookmark and download state by chapter ID without changing the active reader's list.
+// Merge trustworthy page bookmark data, then reapply newer edits. Leave progress alone because the response may be older than the reader's writes.
 func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
 	fresh := &detail{}
 	fresh.fill(r)
@@ -291,16 +291,16 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 	a.restoreDetailDownloads(d, downloadRevision)
 }
 
-// syncPageBookmarks 在改页书签时发现章节还是快照里的：没在取就重取一次（上次可能失败了）。
+// syncPageBookmarks starts a refresh if none is in flight; an existing snapshot or a previously failed read may leave the list untrusted.
 func (a *app) syncPageBookmarks(d *detail) {
 	if !d.refreshing {
 		a.refreshDetail(d)
 	}
 }
 
-// refreshDetailSnap 在后台取最新的详情直接存成快照。离开按快照直接开的阅读器后调用：
-// 阅读期间章节列表没换，不取一次的话下次从更新、历史进来还是这份旧列表。
-// 期间写过进度就再取，之后才写回来的进度由 saved 补进快照。
+// refreshDetailSnap refreshes the saved chapter list after leaving a reader that opened directly from a snapshot.
+// The reader kept its list stable, so otherwise the next visit from Updates or History would still use that old list.
+// If progress changed during the fetch, repeat it. The saved callback patches in progress writes that complete later.
 func (a *app) refreshDetailSnap(m *manga) {
 	if a.snaps == nil || !a.inLibrary(m) {
 		return
@@ -315,7 +315,7 @@ func (a *app) refreshDetailSnap(m *manga) {
 			return nil
 		}
 		return func() {
-			// 期间又打开了这部：开着的那份会自己存
+			// A detail or reader reopened this title while the fetch ran; let that instance handle its own snapshot.
 			if open := a.readerDetail(); a.detail != nil && a.detail.m.id == m.id || open != nil && open.m.id == m.id {
 				return
 			}

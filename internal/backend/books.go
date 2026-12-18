@@ -11,7 +11,7 @@ import (
 // Integer timestamps in these types are Unix seconds; zero means absent.
 // IDs are server-assigned. Fetch cover and page paths through Conn.Fetch.
 
-// Kind 区分后端种类。本机快照、缓存按它分开，同一地址换了后端也不会读到另一种的数据。
+// Kind identifies the backend. Local snapshots and caches are separated by kind, even if the same address later serves another backend.
 type Kind string
 
 const (
@@ -19,7 +19,7 @@ const (
 	Shiki    Kind = "shiki"
 )
 
-// MangaStatus 用 Mihon 的编号（Shiki 原样给，Suwayomi 的枚举由它的实现换算）。
+// MangaStatus follows Mihon's numeric values. Shiki returns them directly; the Suwayomi adapter converts its enum.
 type MangaStatus int
 
 const (
@@ -32,7 +32,7 @@ const (
 	StatusOnHiatus
 )
 
-// Category 是当前用户的分类。Default 是服务端的默认分类（不属于任何分类的作品在这里）。
+// Category is a category for the active user. Default represents uncategorized library entries.
 type Category struct {
 	ID      int               `json:"id"`
 	Name    string            `json:"name"`
@@ -54,7 +54,7 @@ type Manga struct {
 	SourceID   string `json:"sourceId,omitempty"`
 	SourceName string `json:"sourceName,omitempty"`
 	Cover      string `json:"cover,omitempty"`
-	// CoverVersion 变了说明封面可能换了，本机封面缓存以它为版本号。
+	// A change to CoverVersion can indicate a new cover; the local cover cache uses it as the version key.
 	CoverVersion string     `json:"coverVersion,omitempty"`
 	InLibrary    bool       `json:"inLibrary,omitempty"`
 	AddedAt      int64      `json:"addedAt,omitempty"`
@@ -66,7 +66,7 @@ type Manga struct {
 	// that were marked read without one.
 	LastRead *ReadChapter `json:"lastRead,omitempty"`
 	EverRead bool         `json:"everRead,omitempty"`
-	// LatestFetchedAt 是最新一话首次抓到的时间，LatestUploadedAt 是源给的最新发布时间。
+	// LatestFetchedAt is when the latest fetched chapter was first seen; LatestUploadedAt is the latest release time reported by the source.
 	LatestFetchedAt  int64 `json:"latestFetchedAt,omitempty"`
 	LatestUploadedAt int64 `json:"latestUploadedAt,omitempty"`
 }
@@ -79,11 +79,11 @@ type ReadChapter struct {
 
 type Library struct {
 	AdultSources map[string]bool `json:"adultSources"`
-	Categories   []Category      `json:"categories"` // 按用户排的顺序
+	Categories   []Category      `json:"categories"` // In the user's chosen order.
 	Manga        []Manga         `json:"manga"`
 }
 
-// MangaDetail 是一部作品的详情与它的全部章节（按源的顺序）。
+// MangaDetail holds one source entry's details and full chapter list in forward reading order, oldest first in the source's ordering.
 type MangaDetail struct {
 	ID          int         `json:"id"`
 	Title       string      `json:"title"`
@@ -94,9 +94,9 @@ type MangaDetail struct {
 	Status      MangaStatus `json:"status,omitempty"`
 	SourceID    string      `json:"sourceId,omitempty"`
 	SourceName  string      `json:"sourceName,omitempty"`
-	// WebURL 是作品在站点上的网页，可在浏览器打开；源没给时为空。
+	// WebURL opens the title's page in a browser. It is empty if the source omitted it.
 	WebURL string `json:"webUrl,omitempty"`
-	// LastReadChapter 是最近读的一话的 ID，0 为没有。
+	// LastReadChapter is the most recently read chapter ID, or zero if absent.
 	LastReadChapter int       `json:"lastReadChapter,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
 	// PageBookmarksUnknown means bookmarks exist but the account lookup failed.
@@ -112,11 +112,11 @@ type Chapter struct {
 	// Suwayomi details do not fetch it, and Shiki can interpolate it between
 	// adjacent chapters when the source does not supply a chapter number.
 	Number float64 `json:"number,omitempty"`
-	// FetchedAt 是首次抓到这一话的时间，只有更新列表里有。
+	// FetchedAt is when the chapter was first fetched; only update feeds populate it.
 	FetchedAt  int64  `json:"fetchedAt,omitempty"`
 	Scanlator  string `json:"scanlator,omitempty"`
 	UploadedAt int64  `json:"uploadedAt,omitempty"`
-	Pages      int    `json:"pages,omitempty"` // 服务端还没数过时为 0
+	Pages      int    `json:"pages,omitempty"` // Zero if the server has not counted pages.
 	// HiddenAt is the account's history cutoff for this chapter. A reading
 	// timestamp at or before it is hidden. Zero means no cutoff.
 	HiddenAt int64 `json:"hiddenAt,omitempty"`
@@ -129,7 +129,7 @@ type Chapter struct {
 	ChapterState
 }
 
-// ChapterState 是当前用户在一话上的状态。LastPage 从 0 起。
+// ChapterState is the active user's state for a chapter. LastPage is zero-based.
 type ChapterState struct {
 	Read       bool  `json:"read,omitempty"`
 	Bookmarked bool  `json:"bookmarked,omitempty"`
@@ -138,7 +138,7 @@ type ChapterState struct {
 	LastReadAt int64 `json:"lastReadAt,omitempty"`
 }
 
-// ChapterOf 是批量读状态时的一话，状态只保证 Read 与 LastPage。Number 是话号，-1 为不知道。
+// ChapterOf is a row in a batch chapter-state read. Only Read and LastPage are guaranteed; Number is the chapter number, or -1 if unknown.
 type ChapterOf struct {
 	ID, Manga int
 	Number    float64
@@ -155,12 +155,12 @@ type Progress struct {
 	At            int64
 }
 
-// Unread 是写完之后一部作品的未读数。
+// Unread is a title's unread count after a write.
 type Unread struct {
 	Manga, Count int
 }
 
-// MangaCategories 是改完分类后一部作品所在的分类（只保证 ID 与 Meta）。
+// MangaCategories holds the title's categories after an edit; only category ID and Meta are guaranteed.
 type MangaCategories struct {
 	Manga      int
 	Categories []Category
@@ -171,15 +171,15 @@ type MangaCategories struct {
 // separately. A readback failure does not imply the mutation rolled back.
 type Books interface {
 	Library(ctx context.Context) (Library, error)
-	// MangaDetail 取详情；fromSource 为真时先让服务端从源刷新作品与章节。
+	// MangaDetail reads details; fromSource asks the server to refresh the title and chapters from the source first.
 	MangaDetail(ctx context.Context, id int, fromSource bool) (MangaDetail, error)
-	// ChapterPages 返回各页的服务端路径（从第 0 页起）。
+	// ChapterPages returns server paths in page order, starting at index zero.
 	ChapterPages(ctx context.Context, chapter int) ([]string, error)
 	SaveProgress(ctx context.Context, p Progress) (Unread, error)
 	// MarkChapters changes read flags without setting a reading timestamp.
 	// Marking unread also resets the page to zero.
 	MarkChapters(ctx context.Context, ids []int, read bool) ([]Unread, error)
-	// ChaptersOf 读几部作品全部章节的状态。
+	// ChaptersOf reads chapter state for the requested source entries. The adapter may exclude chapters no longer listed by their source.
 	ChaptersOf(ctx context.Context, manga []int) ([]ChapterOf, error)
 	AddToLibrary(ctx context.Context, id int) (Manga, error)
 	RemoveFromLibrary(ctx context.Context, ids []int) error
@@ -207,7 +207,7 @@ var (
 // scopes metadata by account and uses this key unchanged.
 const PageBookmarksKey = "sukimi.pageBookmarks"
 
-// ParsePageBookmarks 读页书签的值：逗号分隔的页号（从 0 起），同网页版容忍空格、重复与混进来的非数字。
+// ParsePageBookmarks parses comma-separated zero-based page indices. Like the web client, it tolerates whitespace, duplicates, and invalid tokens.
 func ParsePageBookmarks(value string) []int {
 	var pages []int
 	for _, part := range strings.Split(value, ",") {
@@ -223,7 +223,7 @@ func ParsePageBookmarks(value string) []int {
 	return pages
 }
 
-// FormatPageBookmarks 是 ParsePageBookmarks 的反向，页号须已升序去重。
+// FormatPageBookmarks encodes the inverse representation. Supply sorted, unique page indices.
 func FormatPageBookmarks(pages []int) string {
 	values := make([]string, len(pages))
 	for i, page := range pages {
