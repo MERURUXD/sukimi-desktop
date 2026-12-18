@@ -14,68 +14,68 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// config 保存在数据目录的 config.json；认证令牌按服务端分槽加密存在 tokens/ 下（backend.FileKeyring）。
+// config lives in the data directory's config.json. The backend.FileKeyring stores encrypted authentication tokens separately under tokens/, scoped by server.
 type config struct {
 	path string
-	// problem 是本次启动读不出、已改名留底的原配置路径（config.json.bad-*），显示在设置「关于」里
+	// problem is the path retained when startup cannot read or decode the config. About shows the renamed backup (config.json.bad-*) or the unchanged original if renaming failed.
 	problem string
 	Server  string `json:"server"`
-	// Account 是上次在 Server 上连上的服务端与账号，连不上时按它找离线副本；见 lastAccount
+	// Account identifies the last connected server and user. If the server is unreachable, see lastAccount for the identity used to look up offline copies.
 	Account *backend.Account `json:"account,omitempty"`
-	// LastRemote 是换去内置 Shiki 之前连的服务端地址，「切换服务端」时填回地址框
+	// LastRemote is the server address used before switching to embedded Shiki. It pre-fills the address field when switching servers again.
 	LastRemote string `json:"lastRemote,omitempty"`
 	Reading    string `json:"reading,omitempty"`
-	PagedDir   string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
-	// 阅读器偏好，取值与网页版同名项一致；空为默认
+	PagedDir   string `json:"pagedDir,omitempty"` // Restore this page-turn direction when leaving long-strip mode.
+	// These reader preferences use the corresponding web app values. An empty value selects the default.
 	ReaderFit           string `json:"readerFit,omitempty"`
 	ReaderBg            string `json:"readerBg,omitempty"`
 	ReaderTap           string `json:"readerTap,omitempty"`
 	ReaderPreload       int    `json:"readerPreload,omitempty"`
-	ReaderAutoNext      string `json:"readerAutoNext,omitempty"` // "off" 为关
-	ReaderAwake         string `json:"readerAwake,omitempty"`    // "off" 为关
-	ReaderDouble        bool   `json:"readerDouble,omitempty"`   // 分页时两页并排
-	ReaderOffset        string `json:"readerOffset,omitempty"`   // 双页时首页单独，"off" 为关
-	ReaderGap           bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
+	ReaderAutoNext      string `json:"readerAutoNext,omitempty"` // "off" disables automatic chapter advance.
+	ReaderAwake         string `json:"readerAwake,omitempty"`    // "off" disables keeping the display awake.
+	ReaderDouble        bool   `json:"readerDouble,omitempty"`   // Show facing pages side by side in paged mode.
+	ReaderOffset        string `json:"readerOffset,omitempty"`   // Keep the first page alone in double-page mode; "off" disables this.
+	ReaderGap           bool   `json:"readerGap,omitempty"`      // Leave gaps between pages in long-strip mode (continuous vertical reading in the web app).
 	ReaderCrop          bool   `json:"readerCrop,omitempty"`
-	ReaderSplit         bool   `json:"readerSplit,omitempty"`         // 跨页大图拆成两半，按阅读方向分两次显示
-	ReaderSwipeY        bool   `json:"readerSwipeVertical,omitempty"` // 分页时两指上下滑动也翻页
+	ReaderSplit         bool   `json:"readerSplit,omitempty"`         // Split a wide spread into two views, shown in reading order.
+	ReaderSwipeY        bool   `json:"readerSwipeVertical,omitempty"` // Allow a vertical two-finger swipe to turn pages in paged mode.
 	BrowseTouchBar      string `json:"browseTouchBar,omitempty"`
-	ReaderTouchBar      string `json:"readerTouchBar,omitempty"` // 阅读时 Touch Bar：空为占用整条，"shared" 与控制条并存，"off" 关
+	ReaderTouchBar      string `json:"readerTouchBar,omitempty"` // While reading: empty uses the entire Touch Bar, "shared" keeps the Control Strip, and "off" disables the reader controls.
 	ReaderEnhance       string `json:"readerEnhance,omitempty"`
 	ReaderSharpen       bool   `json:"readerSharpen,omitempty"`
 	UpscaleModel        string `json:"upscaleModel,omitempty"`
 	UpscaleCacheLimitMB int    `json:"upscaleCacheLimitMB,omitempty"`
-	// 按作品记住阅读方式（默认开，"off" 为关）；PerDevice 时只写、优先读电脑自己的键
+	// Remember layout per work by default ("off" disables it). Per-device mode writes only desktop-scoped keys, reads them first, and falls back to shared keys.
 	ReaderRemember  string `json:"readerRemember,omitempty"`
 	ReaderPerDevice bool   `json:"readerPerDevice,omitempty"`
-	// 滤镜：亮度 0 表示 100%
+	// For the brightness filter, 0 means 100%.
 	ReaderBright  int    `json:"readerBright,omitempty"`
 	ReaderWarm    int    `json:"readerWarm,omitempty"`
 	ReaderGray    bool   `json:"readerGray,omitempty"`
 	ReaderInvert  bool   `json:"readerInvert,omitempty"`
 	Appearance    string `json:"appearance,omitempty"`
 	AppIcon       string `json:"appIcon,omitempty"`
-	OnClose       string `json:"onClose,omitempty"` // 空表示尚未询问
+	OnClose       string `json:"onClose,omitempty"` // Empty means the user has not yet been asked what closing a window should do.
 	LibrarySort   string `json:"librarySort,omitempty"`
 	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
 	ChapterNotice string `json:"chapterNotice,omitempty"`
-	// macOS 菜单栏图标："off" 为不显示，默认显示
+	// Show the macOS menu bar icon by default; "off" hides it.
 	MenuBarIcon string `json:"menuBarIcon,omitempty"`
-	// 新章节提醒只发特别关心的作品，默认关（全部都提醒）
+	// Limit new-chapter notifications to favorites. Off by default, so all eligible works can notify.
 	NoticeFavorites bool `json:"noticeFavorites,omitempty"`
-	// 新章节提醒基线：最新一话抓取时间（秒，服务端时钟）；0 表示头一次连接只记不提醒
+	// New-chapter notification baseline: the latest chapter's fetch time in seconds on the server clock. Zero records a baseline without notifying on first connect.
 	NoticeSince int64 `json:"noticeSince,omitempty"`
-	// 上次离开时的本机时间戳（秒）与账号 ID，仅存本机
+	// Local-only timestamp in seconds and user ID recorded when the user last left.
 	LeftAt   int64  `json:"leftAt,omitempty"`
 	LeftUser int    `json:"leftUser,omitempty"`
 	NSFWBlur string `json:"nsfwBlur,omitempty"`
-	// 首页不显示 NSFW 作品，同网页版默认开、只存本机
+	// Hide NSFW works on Home. Like the web app, this preference defaults to on and is stored locally.
 	NSFWHide string `json:"nsfwHide,omitempty"`
-	// 同网页版只存本机，"off" 为关，默认开
+	// Both preferences are local-only and on by default, matching the web app. "off" disables either one.
 	LaterAutoRemove string   `json:"laterAutoRemove,omitempty"`
 	FavoriteFirst   string   `json:"favoriteFirst,omitempty"`
 	PinnedSources   []string `json:"pinnedSources,omitempty"`
-	// nil 表示没选过、用默认；空切片表示全部语言
+	// Nil means no selection was saved, so use the default. An empty slice selects every language.
 	SourceLangs   *[]string    `json:"sourceLangs,omitempty"`
 	ExtLangs      *[]string    `json:"extLangs,omitempty"`
 	ShikiLocation string       `json:"shikiLocation,omitempty"`
@@ -85,37 +85,37 @@ type config struct {
 	CoverLimitMB  int          `json:"coverLimitMB,omitempty"`
 	PageLimitMB   int          `json:"pageLimitMB,omitempty"`
 	StoragePlan   *storagePlan `json:"storagePlan,omitempty"`
-	// OfflineLimitGB 为 0 时用默认上限；OfflineExpireDays 为 0 时不自动清理
+	// A zero OfflineLimitGB uses the default cap; a zero OfflineExpireDays disables automatic expiry.
 	OfflineDir        string `json:"offlineDir,omitempty"`
 	OfflineLimitGB    int    `json:"offlineLimitGB,omitempty"`
 	OfflineExpireDays int    `json:"offlineExpireDays,omitempty"`
-	// 退出登录后为真，再登录上才清掉：这期间连不上服务端也不给看本机存的
+	// Logout sets this flag until a session enters the main screen again. While set, a failed connection must not fall back to offline copies.
 	OfflineLocked bool `json:"offlineLocked,omitempty"`
-	// 旧调参仅随配置往返，降级时仍可恢复，不再应用到渲染器。
+	// Round-trip the legacy tuning values for downgrades, but do not apply them to the renderer.
 	GlassLight   *glassTuning `json:"glassLight,omitempty"`
 	GlassDark    *glassTuning `json:"glassDark,omitempty"`
 	GlassStyle   string       `json:"glassStyle,omitempty"`
-	GlassReflect string       `json:"glassReflect,omitempty"` // 液态玻璃外部环境反射，默认开，"off" 为关
-	// 读取时经 home.Normalize 兼容旧值与坏值
+	GlassReflect string       `json:"glassReflect,omitempty"` // Enable Liquid Glass environment reflections by default; "off" disables them.
+	// Normalize the layout on read to handle old and invalid values.
 	Home home.Layout `json:"home,omitzero"`
 }
 
-// lastAccount 是上次连上的账号。没查到账号的（换了服务端还没查到、升级前只按地址认的 Suwayomi）不算查到。
+// lastAccount returns the last connected account. An unresolved account, including legacy Suwayomi identified only by its server address, remains unknown.
 func (c *config) lastAccount() backend.Account {
 	switch {
 	case c.Account == nil && c.Server != "":
-		return backend.Account{Instance: backend.SuwayomiAt(c.Server)} // 更旧的配置没有这项：那时只有 Suwayomi
+		return backend.Account{Instance: backend.SuwayomiAt(c.Server)} // Only Suwayomi existed before configs recorded the account.
 	case c.Account == nil:
 		return backend.Account{}
 	}
 	a := *c.Account
 	if a.Kind == backend.Shiki && a.User > 0 {
-		a.Known = true // 旧配置里 Shiki 的账号没记 known，账号号从 1 起，有就是查到了
+		a.Known = true // Old Shiki configs omit Known; a positive user ID implies a resolved account.
 	}
 	return a
 }
 
-// 首项为默认值。
+// The first entry in an option list is its default.
 type option struct{ value, label string }
 
 const (
@@ -128,7 +128,7 @@ var (
 	appearances  = []option{{value: "system"}, {value: "light"}, {value: "dark"}}
 	appIcons     = []option{{value: appIconCoral}, {value: appIconDev}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
-	// 下标即 glassStyle
+	// Indexed by glassStyle.
 	glassStyles = []option{glassRegular: {value: "regular"}, glassFrost: {value: "frost"}, glassSolid: {value: "solid"}}
 )
 
@@ -158,7 +158,7 @@ func (c *config) pagedDir() string {
 	return "rtl"
 }
 
-// 另存分页方向，避免切到长条后丢失原有翻页方向。
+// setReading saves the page-turn direction separately so long-strip mode cannot erase it.
 func (c *config) setReading(mode string) {
 	c.PagedDir = c.pagedDir()
 	if mode != "strip" {
@@ -213,13 +213,13 @@ func (c *config) setNSFWBlur(on bool) {
 	}
 }
 
-// laterAutoRemove：读完的作品自动移出稍后再看。
+// laterAutoRemove enables removing completed works from Read Later.
 func (c *config) laterAutoRemove() bool { return c.LaterAutoRemove != "off" }
 
-// favoriteFirst：书库里特别关心排在最前（特别关心标签内不受影响）。
+// favoriteFirst puts favorites first in the library without changing ordering within the Favorites tab.
 func (c *config) favoriteFirst() bool { return c.FavoriteFirst != "off" }
 
-// glassReflect：液态玻璃侧栏外部环境反射，默认开，"off" 为关。
+// glassReflect enables reflections of the surrounding environment in the Liquid Glass sidebar unless set to "off".
 func (c *config) glassReflect() bool { return c.GlassReflect != "off" }
 
 func onOff(on bool) string {
@@ -251,7 +251,7 @@ func labels(opts []option) []string {
 	return out
 }
 
-// renameConfig 是把读不出的配置改名留底用的，测试里换成会失败的实现。
+// renameConfig preserves an unreadable config. Tests can replace it to simulate a rename failure.
 var renameConfig = os.Rename
 
 func loadConfig(dir string) *config {
@@ -261,8 +261,8 @@ func loadConfig(dir string) *config {
 	if errors.Is(err, fs.ErrNotExist) {
 		return c
 	}
-	// 读不出（打不开或解不出）时改名留底再按默认值跑：当空配置用的话，下一次保存就把原文件盖掉了。
-	// 改名也不成时这次不落盘，原文件原样留着
+	// Move an unreadable or invalid config aside before using defaults, so a later save does not overwrite it.
+	// If renaming also fails, disable persistence for this run and leave the original untouched.
 	if err != nil || json.Unmarshal(b, c) != nil {
 		keep := fmt.Sprintf("%s.bad-%s", c.path, time.Now().Format("20060102-150405"))
 		path := c.path
@@ -271,7 +271,7 @@ func loadConfig(dir string) *config {
 		}
 		*c = config{path: path, problem: keep}
 	} else if c.GlassStyle == "liquid" || c.GlassStyle == "mygo" {
-		// 只迁移已移除的预设，下一次正常保存时落盘。
+		// Migrate only the removed presets. Persist the normalized value on the next regular save.
 		c.GlassStyle = glassStyles[glassRegular].value
 	}
 	return c
@@ -279,7 +279,7 @@ func loadConfig(dir string) *config {
 
 func (c *config) save() error {
 	if c.path == "" {
-		return nil // 演示或找不到数据目录：设置只留在内存里
+		return nil // With no writable config path, keep settings in memory only.
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
@@ -289,7 +289,7 @@ func (c *config) save() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	// 先写同目录的临时文件再改名替换：写到一半断电、磁盘满时原配置不受影响
+	// Write, sync and close a temporary file in the same directory before renaming it. An interrupted or failed temporary write leaves the existing config untouched.
 	f, err := os.CreateTemp(dir, filepath.Base(c.path)+configTmp+"*")
 	if err != nil {
 		return err
@@ -310,7 +310,7 @@ func (c *config) save() error {
 	return err
 }
 
-// configTmp 是保存时临时文件名的中缀；进程在改名前被结束会留下它，下次启动清掉。
+// configTmp marks temporary save files. An exit before the rename can leave one behind for cleanup at the next launch.
 const configTmp = ".tmp-"
 
 func sweepConfigTemps(path string) {

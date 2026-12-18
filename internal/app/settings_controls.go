@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 只标共用的分组，没标的就是只对当前账号生效；旧服务端没有账号，所有人都能改。
-// sharedNote 是共用设置组标题下的范围说明：这组改的是整个服务端，或当前账号只能看。
+// For server settings, label only server-wide sections; unlabeled server sections apply to the current account. On legacy servers without accounts, everyone can edit shared settings.
+// sharedNote explains the scope of a shared section: its settings apply server-wide, or the current account can only view them.
 func sharedNote(m locales.Messages, legacy, canManage bool) string {
 	if !legacy && !canManage {
 		return m.SettingsSharedReadOnly()
@@ -26,8 +26,8 @@ func settingSwitchKey(key, label, hint string, value, off func() bool, set func(
 	settingSwitchWhy(key, label, hint, value, off, nil, set)
 }
 
-// needsOn 是设置项因另一项开关没开而变灰的原因，那一项开着时为空。
-// 原因挂在整行的悬停提示上（mygo 的提示在禁用的元素上也显示），不另占一行。
+// needsOn explains why a control is disabled when its prerequisite switch is off. It returns an empty string when the switch is on.
+// Put the reason in a tooltip on the whole row, not on a separate line. MyGo shows tooltips on disabled elements.
 func needsOn(m locales.Messages, on bool, setting string) string {
 	if on {
 		return ""
@@ -35,20 +35,20 @@ func needsOn(m locales.Messages, on bool, setting string) string {
 	return m.SettingsNeedsOn(setting)
 }
 
-// settingSwitchWhy 是带变灰原因的开关行：why 非空时也算禁用。off、why 可为 nil。
-// value 读当前值（经 live），set 在用户拨动时调用。
+// settingSwitchWhy disables the switch when why is nonempty or off reports true. Either callback may be nil.
+// value reads the current state through live; set runs when the user toggles it.
 func settingSwitchWhy(key, label, hint string, value, off func() bool, why func() string, set func(bool)) {
 	o := settingOpts{off: off, why: why}
 	settingRowWith(label, hint, o, func() {
 		sw := toggle(value, set).Key("sw-" + key).Label(label)
 		if off != nil || why != nil {
-			// 禁用态的透明度会替换引擎的自动变淡，两档要乘在一起写。
+			// Disabled opacity overrides MyGo's automatic dimming, so specify the product of the two factors.
 			sw.Disabled(o.dimmed).Style(style.Disabled(style.Opacity(settingsOffAlpha * settingsOffAlpha)))
 		}
 	})
 }
 
-// 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入并在原处报错。
+// Follow server updates only while the draft is unedited (text == base). A save failure keeps the input and shows the error inline.
 type textDraft struct {
 	text, base, errText string
 	err                 catalogError
@@ -82,16 +82,16 @@ type textOpts struct {
 	unit, placeholder string
 	width             float32
 	wide, number      bool
-	password          bool // 留空不改，填新值才替换（如 API Key）
+	password          bool // Secret field, such as an API key: the caller's save action leaves it unchanged when blank and replaces it only with a new value.
 	off               bool
-	why               string // 变灰的原因（见 needsOn），非空时也算禁用
+	why               string // Disabled reason (see needsOn); any nonempty value also disables editing.
 }
 
 func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
 	a.settingTextLive(key, label, hint, func() string { return value }, o, save)
 }
 
-// settingTextLive 用于所在分区保存后不重建的文本项：草稿的基准要现取，存下后保存与撤销才收起。
+// settingTextLive reads the draft baseline on demand for sections that do not rebuild on save, so Save and Undo disappear when the draft matches the saved value.
 func (a *app) settingTextLive(key, label, hint string, value func() string, o textOpts, save func(string) error) {
 	c := ui.Current()
 	off := o.off || o.why != ""
@@ -153,7 +153,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 	})
 }
 
-// 校验错误随草稿保留；字段名和整句都要等显示时再翻译。
+// Keep the validation error with the draft; localize both the field name and message at render time.
 func parseCount(s string, field func(locales.Messages) string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
@@ -162,7 +162,7 @@ func parseCount(s string, field func(locales.Messages) string) (int, error) {
 	return n, nil
 }
 
-// 设置页的几选一一律用下拉，与网页版一致；返回按钮供调用方取位置。
+// Use dropdowns for single-choice settings, matching the web app. Return the button so callers can get its position.
 func (a *app) settingPick(key, label, hint string, opts [][2]string, value string, off bool, set func(string)) ui.Element {
 	return a.settingPickLive(key, label, hint, func() [][2]string { return opts }, func() string { return value }, func() bool { return off }, set)
 }
@@ -171,7 +171,7 @@ func (a *app) settingPickLive(key, label, hint string, getOpts func() [][2]strin
 	return a.settingPickHinted(key, label, func() string { return hint }, getOpts, getVal, off, set)
 }
 
-// settingPickHinted 是说明随状态变化的下拉行。
+// settingPickHinted is a dropdown row whose hint follows the current state.
 func (a *app) settingPickHinted(key, label string, hint func() string, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
 	var b ui.Element
 	shown := func() string {
@@ -198,8 +198,8 @@ func (a *app) settingPickHinted(key, label string, hint func() string, getOpts f
 	return b
 }
 
-// settingValueMenu 是设置行右侧的下拉：不画胶囊，只有当前值与上下箭头，宽度随文字，不设上限；
-// 点开时仍从这一块水滴变形成菜单。
+// settingValueMenu is an unfilled dropdown at the right of a settings row. It shows only the current value and chevrons, with no width cap.
+// When opened, it still morphs into the menu from the trigger.
 func (a *app) settingValueMenu(key, label, shown string, off bool, items []menuChoice) ui.Element {
 	return a.settingValueMenuLive(key, label, func() string { return shown }, func() bool { return off }, func() []menuChoice { return items })
 }
@@ -241,7 +241,7 @@ func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice)
 	return a.pickButtonAt(key, label, shown, off, style.AnchorTopEnd, items)
 }
 
-// at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
+// at selects the trigger corner: menus in the right column open to the left, and menus for left-aligned fields open to the right.
 func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, items []menuChoice) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)

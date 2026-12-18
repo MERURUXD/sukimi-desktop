@@ -6,17 +6,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 载入失败与空内容的共用画法。什么时候进哪种状态（含失败后仍显示旧数据）由各页自己判断，
-// 这里只管怎么画，按所在位置分四种：
-//   - 页面或列表尾部：failBlock、emptyBlock，对齐与上边距随调用方的容器；
-//   - 页面标题下：pageProblem，刷新失败但仍显示旧数据时用；
-//   - 行内（设置分组、弹出面板、详情简介区）：problemLine，红字加文字按钮；
-//   - 首页卡片标题行右边：cardProblem，小号红字加胶囊按钮。
+// Shared rendering for load failures and empty states. Each page decides when to use them, including whether to keep stale data after an error.
+// Choose by placement:
+//   - Page or end of a list: failBlock and emptyBlock; the caller controls alignment and top spacing.
+//   - Below a page heading: pageProblem, used when a refresh fails but stale data is still visible.
+//   - Inline in a settings section, popover, or details summary: problemLine uses red text and a text button.
+//   - At the right of a Home card heading: cardProblem uses small red text and a pill button.
 //
-// 某次操作的结果不属于页面状态，走 feedback.go 的底部提示条。
+// An action outcome is not a page state; show it in the bottom notice from feedback.go.
 
-// errText 是报错文字色。主题的 Danger 在浅色底 #efefef 上对比度约 4.2，小字不到 4.5，
-// 浅色取深一档、暗色取亮一档。
+// errText adapts the theme's Danger color, which has about 4.2:1 contrast on light #efefef, below 4.5:1 for small text.
+// Use a darker shade in light mode and a lighter shade in dark mode.
 func errText(t *ui.Theme) style.Color {
 	if t.Dark {
 		return style.Hex("#ff9f8f")
@@ -24,23 +24,23 @@ func errText(t *ui.Theme) style.Color {
 	return style.Hex("#b3261e")
 }
 
-// failBlock 用正文色：这块区域只剩这一条说明，不需要再靠红色引起注意。
-// 返回重试按钮，调用方可再设 Disabled。
+// failBlock uses the body text color: this message is the only content in its area and does not need red to draw attention.
+// Return the Retry button so callers can disable it.
 func failBlock(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	ui.Text(msg).Style(style.FontSize(fontBody))
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
-// failBlockCentered 用在居中排的空白区（弹出面板、整页转圈处）：多行报错也逐行居中。
+// failBlockCentered fits centered empty areas such as popovers or full-page loading views. Center each line of a multiline error.
 func failBlockCentered(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	ui.Text(msg).Style(style.FontSize(fontBody), style.TextAlign(style.Center))
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
-// emptyBlock 有补充说明时画成标题加小字；只有一句时画成弱化的正文，不当标题。
-// 返回第一行，各页按自己的版式加上边距。
+// emptyBlock uses a heading and smaller hint when both are present; a single message uses muted body text.
+// Return the first element so each caller can set its own top margin.
 func emptyBlock(title, hint string) ui.Element {
 	if hint == "" {
 		return ui.Text(title).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
@@ -50,7 +50,7 @@ func emptyBlock(title, hint string) ui.Element {
 	return head
 }
 
-// pageProblem 放在页面大标题下：红字加胶囊「重试」，上下边距随调用方。
+// pageProblem puts red text and a Retry pill below the page heading. The caller supplies vertical spacing.
 func pageProblem(msg string, retry func()) ui.Element {
 	c := ui.Current()
 	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -59,7 +59,7 @@ func pageProblem(msg string, retry func()) ui.Element {
 	})
 }
 
-// problemLine 的 retry 为 nil 时不放重试。
+// problemLine omits the Retry link when retry is nil.
 func problemLine(s string, retry func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -71,8 +71,8 @@ func problemLine(s string, retry func()) {
 	})
 }
 
-// cardProblem 的按钮只写「重试」，label 写清重试的是哪个模块，供读屏与悬停区分。
-// 画在调用方的行里。
+// cardProblem shows only Retry on the button. Its label identifies the card being retried.
+// Render these elements inside a row supplied by the caller.
 func cardProblem(msg, label string, retry func()) {
 	c := ui.Current()
 	t := c.Theme()

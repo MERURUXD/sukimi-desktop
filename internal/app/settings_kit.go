@@ -6,42 +6,42 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置页的版式原语。每一栏只用这里的分组、行、链接行与就地提示，规则与理由见 design/settings.md。
+// Layout building blocks for Settings: sections, rows, link rows, and inline feedback. See design/settings.md for the rules and rationale.
 //
-// 一组设置是一摞实底行：每行一块 Surface，行间 settingsTileGap 的缝露出画布，
-// 整组外轮廓由 Clip 切成 settingsGroupR 的大圆角，组内各行只留 settingsTileR 的小圆角。
-// 不描边、不加阴影、不画分隔线，高对比度下才给每行加细边。
+// A section is a stack of opaque Surface rows separated by settingsTileGap, which exposes the canvas.
+// Clip the section to settingsGroupR; the individual rows use the smaller settingsTileR.
+// No outlines, shadows, or dividers. High-contrast mode alone adds a thin border to each row.
 
 const (
-	settingsGroupGap = 28 // 组与组之间
-	settingsHeadGap  = 10 // 组标题到第一行
-	settingsRowPadX  = 16 // 行左右内边距；内容列整体左移这么多，行内文字与页面大标题左缘对齐
+	settingsGroupGap = 28 // Spacing between sections.
+	settingsHeadGap  = 10 // Spacing between a section heading and its first row.
+	settingsRowPadX  = 16 // Horizontal row padding. Offset the content column by this amount to align row text with the page heading.
 	settingsRowPadY  = 12
-	settingsRowMinH  = 56 // 单行名称与带说明的行同高，整组节奏一致
+	settingsRowMinH  = 56 // Give both single-label rows and rows with a hint the same minimum height.
 	settingsTileGap  = 2
 	settingsGroupR   = chromeR
 	settingsTileR    = 4
-	settingsIndent   = 28  // 从属项名称多缩进的距离
-	settingsCtrlGap  = 24  // 名称列与控件之间至少留的距离
-	settingsOffAlpha = 0.5 // 不可用的行：名称、说明与控件一起减弱到这个不透明度
+	settingsIndent   = 28  // Additional label indent per dependency level.
+	settingsCtrlGap  = 24  // Minimum gap between the label column and the control.
+	settingsOffAlpha = 0.5 // Opacity for labels, hints, and controls in disabled rows.
 )
 
-// settingsDepth 是正在构建的从属层数（settingsSub 里加一）；settingsBareDepth 大于 0 时行不铺底。
-// 两者只在同一次构建里同步读写。
+// settingsDepth counts dependent row levels while building (settingsSub increments it); a positive settingsBareDepth removes row backgrounds.
+// Both are read and written synchronously during the same build.
 var settingsDepth, settingsBareDepth int
 
-// settingsColumn 是一栏的内容列：不设最大宽度，随窗口铺满；左右悬出 settingsRowPadX，行内文字与大标题对齐。
+// settingsColumn fills the available width without a maximum. It extends by settingsRowPadX on each side so the row text aligns with the page heading.
 func settingsColumn(body func()) ui.Element {
 	return ui.Column().Style(style.Margin(0, -settingsRowPadX, 0, -settingsRowPadX)).Children(body)
 }
 
-// settingsSection 是一组设置：可选的组标题与范围说明，下面是一摞行。
-// 标题为空时只靠组间距和上一组分开，用于同一主题下按用途再分的组。
+// settingsSection groups a stack of rows under an optional heading and scope note.
+// With no title or note, only the section gap separates subdivisions of the same topic.
 func settingsSection(title, note string, body func()) ui.Element {
 	return settingsBusySection(title, note, nil, body)
 }
 
-// settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。busy 可为 nil。
+// settingsBusySection shows a spinner beside the heading while loading or saving, keeping the rows in place. busy may be nil.
 func settingsBusySection(title, note string, busy func() bool, body func()) ui.Element {
 	var noted func() string
 	if note != "" {
@@ -50,7 +50,7 @@ func settingsBusySection(title, note string, busy func() bool, body func()) ui.E
 	return settingsLiveSection(title, noted, busy, body)
 }
 
-// settingsLiveSection 是组说明会变化的组。note、busy 可为 nil。
+// settingsLiveSection allows the scope note to change. note and busy may be nil.
 func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -76,22 +76,21 @@ func settingsLiveSection(title string, note func() string, busy func() bool, bod
 	})
 }
 
-// settingsSub 里的行是上一行的从属项：名称多缩进 settingsIndent。
+// settingsSub nests dependent rows under the preceding row, indenting their labels by settingsIndent.
 func settingsSub(body func()) {
 	settingsDepth++
 	defer func() { settingsDepth-- }()
 	body()
 }
 
-// settingsBare 里的行画在玻璃浮层（弹出面板、对话框）上：不铺实底、不留左右内边距，
-// 材质只分两层，浮层上不再叠实底块。
+// settingsBare renders rows on a glass overlay, such as a popover or dialog, without an opaque background or horizontal row padding.
+// Keep the material to two layers rather than stacking opaque tiles on the overlay.
 func settingsBare(body func()) {
 	settingsBareDepth++
 	defer func() { settingsBareDepth-- }()
 	body()
 }
 
-// settingsTile 是组里一行的底。
 func settingsTile() ui.Element {
 	tk := kitTokens()
 	indent := float32(settingsDepth) * settingsIndent
@@ -106,7 +105,7 @@ func settingsTile() ui.Element {
 	return row
 }
 
-// settingsListTile 是列表项一行（分类、仓库、账号等）：悬停与键盘焦点在行内时整行提亮，行内工具按钮随之出现。
+// settingsListTile highlights an entire list entry on hover or focus within. Callers can reveal the row's action buttons in the same states.
 func settingsListTile() ui.Element {
 	tile := settingsTile()
 	tk := kitTokens()
@@ -114,7 +113,7 @@ func settingsListTile() ui.Element {
 	return tile.Style(style.Hover(bg), style.FocusWithin(bg))
 }
 
-// settingsForm 是组末的就地输入行（新建分类、添加仓库）：输入框占满，动作按钮靠右。
+// settingsForm places an inline entry form at the end of a section, with the input filling the row and the action at the right.
 func settingsForm(body func()) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(body)
@@ -122,8 +121,8 @@ func settingsForm(body func()) {
 }
 
 type settingOpts struct {
-	off func() bool   // 不可用：名称与说明一起减弱
-	why func() string // 不可用的原因（见 needsOn），挂在整行的悬停提示上
+	off func() bool   // Dim the label and hint together when unavailable.
+	why func() string // Explain why the row is unavailable (see needsOn) in a tooltip on the entire row.
 }
 
 func settingLine(left, control func()) ui.Element {
@@ -160,7 +159,7 @@ func settingRow(label, hint string, control func()) ui.Element {
 func settingRowWith(label, hint string, o settingOpts, control func()) ui.Element {
 	return settingLineWith(o, func() {
 		settingName(label)
-		if hint != "" { // 空的提示也占一行，名称就不和右边的控件居中了
+		if hint != "" { // An empty hint would consume a line and shift the label off the control's center.
 			settingHint(hint)
 		}
 	}, control)
@@ -174,7 +173,7 @@ func settingHint[V ui.StringValue](s V) ui.Element {
 	return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 }
 
-// settingsLink 是整行可点的一行：进二级页、打开面板或外部位置。右侧是当前值与箭头。
+// settingsLink makes the entire row open a subpage, panel, or external destination. The right side shows the current value and a chevron.
 func settingsLink(key, label, hint, value string, open func()) ui.Element {
 	var text func() string
 	if value != "" {
@@ -213,8 +212,8 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 	})
 }
 
-// settingsProblem 是组里就地的报错行：什么没成功、能怎么办；retry 为 nil 时不放重试。
-// retry 在这里经 act 包装：保存类重试只改字段、起后台任务，不包装则载入态与禁用态要等结果回来才刷新。
+// settingsProblem shows an inline section error. Omit the Retry button when retry is nil.
+// Wrap retry in act so retries that set state and start background work show their loading and disabled states before completion.
 func settingsProblem(msg string, retry func()) {
 	c := ui.Current()
 	settingsTile().Children(func() {
@@ -227,7 +226,7 @@ func settingsProblem(msg string, retry func()) {
 	})
 }
 
-// settingsLoading 占住一组的位置，等数据回来；高度与一行相同，载入后不跳动。
+// settingsLoading reserves one row while fetching data, keeping the layout steady when a row replaces it.
 func settingsLoading() {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
@@ -236,7 +235,7 @@ func settingsLoading() {
 	})
 }
 
-// settingsNote 是组里不带控件的一段说明（空状态、范围提示），弱化字色。
+// settingsNote uses muted text for a section's empty or scope note without a control.
 func settingsNote(s string) {
 	settingsTile().Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
@@ -245,7 +244,7 @@ func settingsNote(s string) {
 	})
 }
 
-// settingsShow 同 ui.Show：条件分支晚于所在组构建，要带上当时的从属层数。
+// settingsShow wraps ui.Show and restores the current nesting and bare-row state when the conditional branch builds later.
 func settingsShow(cond func() bool, body func()) {
 	depth, bare := settingsDepth, settingsBareDepth
 	ui.Show(cond, func() {
@@ -256,12 +255,11 @@ func settingsShow(cond func() bool, body func()) {
 	})
 }
 
-// dimmed 报告这一行现在是否不可用。
 func (o settingOpts) dimmed() bool {
 	return o.off != nil && o.off() || o.why != nil && o.why() != ""
 }
 
-// settingRowLive 是说明会变化的设置行。
+// settingRowLive supports a hint whose text and visibility can change.
 func settingRowLive(label string, hint func() string, control func()) ui.Element {
 	return settingLine(func() {
 		settingName(label)
