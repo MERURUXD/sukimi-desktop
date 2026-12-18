@@ -9,18 +9,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 主界面与阅读器共用 Esc 且各自维护状态，不能同帧并存，因此进出过渡均先对上一画面截图一帧：
-// 进场时框外垫主界面截图、框内实时画阅读器；退场时立即切回主界面，顶层覆盖阅读器截图缩回入口。
+// The main view and reader both handle Escape and keep separate state, so they cannot be mounted together for the transition. Capture the outgoing view first.
+// On entry, show the main-view snapshot around the live reader. On exit, switch to the main view and shrink the reader snapshot back toward the entry.
 
 type screenShot struct {
 	snap *ui.Canvas
-	size ui.Point // 截图时的窗口尺寸，变化后不再覆盖
+	size ui.Point // Captured window size; suppress the snapshot overlay while the dimensions do not match.
 	shot bool
-	// taken 在截到画面时调一次。绘制时布局已经算完，要和画面对得上的位置在这里读。
+	// taken runs once on capture. Layout has already run at paint time, so read any positions that must match this snapshot here.
 	taken func()
 }
 
-// 效果层每帧重绘，因此将内容另存到独立 Canvas 持久化。
+// The effect layer is redrawn every frame, so keep the snapshot in a separate Canvas.
 type shotCamera struct{ s *screenShot }
 
 func (shotCamera) EffectMargin() ui.Point { return ui.Point{} }
@@ -42,8 +42,8 @@ func (f shotCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, 
 	}
 }
 
-// 保留模式下建元素时还没有布局，也不会因为点了某一行而重建它：各入口建好时先登记，位置等过渡要用时再读。
-// 撤掉的元素读出来是空矩形。
+// Retained elements are built before layout and are not rebuilt just because a row is clicked. Register each entry at build time and read its bounds when needed.
+// An unmounted element returns empty bounds.
 type readerDoor struct {
 	el     ui.Element
 	radius float32
@@ -68,7 +68,7 @@ func (a *app) entryAt(key string, e ui.Element, radius float32) {
 	a.doors[key] = readerDoor{e, radius}
 }
 
-// m.door.W == 0（入口尚未布局或已滚出视野）时原地照常绘制，避免短暂消失。
+// If the entry has no usable bounds yet, paint it normally rather than hiding it before a replacement can be shown.
 type faceCamera struct{ m *readerMotion }
 
 func (faceCamera) EffectMargin() ui.Point { return ui.Point{} }
@@ -89,15 +89,15 @@ func (f faceCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, 
 }
 
 type readerMotion struct {
-	screenShot // 进场为主界面末帧，退场为阅读器末帧
+	screenShot // The main view's last frame on entry, or the reader's last frame on exit.
 	exit       bool
-	run        bool // true 表示已截到画面并开始动画；false 为等待截图
+	run        bool // True once a snapshot is ready and animation has started; false while waiting for capture.
 	builds     int
 	start      time.Time
-	door       ui.Rect // 为空时居中略缩淡入淡出
+	door       ui.Rect // Empty bounds use a slight centered scale and fade instead.
 	doorR      float32
 	face       *ui.Canvas
-	faced      ui.Element // 正挂着 faceCamera 的入口
+	faced      ui.Element // The entry currently carrying faceCamera.
 }
 
 func (a *app) dropMotion() {
@@ -113,7 +113,7 @@ func (a *app) motionTick() bool {
 	if m == nil {
 		return false
 	}
-	// 状态不匹配（如登录过期或切换服务端）时立即中止过渡。
+	// Abort if the current screen or the presence of a reader no longer matches this phase, such as after session expiry or a server switch.
 	want := screenReader
 	if m.exit && m.run {
 		want = screenMain
@@ -144,8 +144,8 @@ func (a *app) motionTick() bool {
 	return true
 }
 
-// markDoor 记下入口现在的位置。读到的是上一次布局的结果，刚重建、还没布局的元素是空的，那时留着先前记下的。
-// 进场在截主界面时记（taken）；退场时主界面是新建的，换过去以后每帧跟着读。
+// markDoor reads bounds from the last layout. Keep the previous bounds if a rebuilt entry has not been laid out yet.
+// Sample on capture for entry; on exit the main view has just been rebuilt, so resample each frame after returning.
 func (a *app) markDoor() {
 	m := a.motion
 	d := a.doors[a.entry]
@@ -153,12 +153,12 @@ func (a *app) markDoor() {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	// 还没截图时不知道画面多大
+	// The captured viewport size is not known until the snapshot is ready.
 	if m.shot && (r.X+r.W/2 < 0 || r.X+r.W/2 > m.size.X || r.Y+r.H/2 < 0 || r.Y+r.H/2 > m.size.Y) {
 		return
 	}
 	m.door, m.doorR = r, d.radius
-	// 退场期间隐藏原入口，改由收缩框内的 faceCamera 绘制，落位瞬间无缝接管。
+	// During exit, the shrinking frame draws a captured copy of the entry. Normal entry painting resumes when the transition ends.
 	if m.exit && m.faced != d.el {
 		m.faced.Effect(nil)
 		m.faced = d.el
@@ -179,7 +179,7 @@ func (m *readerMotion) pose(now time.Time) (rect ui.Rect, radius, zoom, k float3
 		door, doorR = ui.Rect{X: w * 0.04, Y: h * 0.04, W: w * 0.92, H: h * 0.92}, sheetR
 	}
 	rect = ui.Rect{X: lerp(door.X, 0, k), Y: lerp(door.Y, 0, k), W: lerp(door.W, w, k), H: lerp(door.H, h, k)}
-	// 按长宽比更大的一侧缩放，使画面铺满入口框并裁掉多余部分。
+	// Use the larger scale ratio so the image fills the frame and any excess can be clipped.
 	return rect, lerp(doorR, 0, k), max(rect.W/w, rect.H/h), k
 }
 
@@ -188,13 +188,13 @@ func (m *readerMotion) shade(k float32) (page, face float32) {
 	case m.door.W == 0:
 		return min(k/0.3, 1), 0
 	case m.exit:
-		// 阅读器的画面在框还大、缩得正快时就淡完，慢下来的那一段只剩入口的样子落位
+		// Fade the reader out while the frame is still large and shrinking fast; the entry alone is visible for the final settle.
 		return clamp01((k - 0.18) / 0.4), 1 - clamp01((k-0.18)/0.3)
 	}
 	return 1, 1 - clamp01(k/0.3)
 }
 
-// 必须建在框的子元素中，外框的圆角 Clip 才能裁剪到它。
+// Put this layer inside the frame so the frame's rounded clip applies to it.
 func (m *readerMotion) faceLayer(alpha float32, bmp func() (*ui.Bitmap, ui.Rect)) {
 	door := m.door
 	ui.Box().Key("face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Opacity(alpha)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -243,7 +243,7 @@ func (a *app) readerCover(w, h float32) {
 				return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius))
 			}),
 		).IgnoreInput(true).Children(func() {
-			// 圆角 Clip 只裁剪子元素，不裁剪自身 Draw
+			// The rounded clip applies to children, not to this element's own Draw callback.
 			ui.Box().Key("page").Style(
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.Opacity(func() float32 {
@@ -279,7 +279,7 @@ func (a *app) readerCover(w, h float32) {
 	})
 }
 
-// back 与 frame 节点始终保留，避免展开结束时重置子树身份；返回最外层元素供采集指针位置。
+// Keep back and frame mounted to preserve the reader subtree's identity after expansion. Return the root for pointer tracking.
 func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
 	c := ui.Current()
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -379,7 +379,7 @@ func (a *app) leaveReader() {
 	if r := a.reader; r != nil {
 		d = r.d
 		r.stopLoads()
-		// 阅读器自带的作品详情随阅读器作废：在途的归属查询不再回来
+		// Discard reader-owned work details and cancel any pending membership lookup.
 		if r.home != nil && r.home != a.detail {
 			r.home.cancelWorkDetail()
 		}
@@ -388,9 +388,9 @@ func (a *app) leaveReader() {
 	a.holdOpenChapters()
 	a.syncAwake()
 	a.leaveFullScreen()
-	// 刚冲洗的进度写完时 saved 会再存一次（详情没开着时补进快照）；这里先存下阅读期间攒的
+	// Save the changes accumulated while reading. The flushed progress writes can update the snapshot again on completion even without an open detail.
 	a.persistDetail(d)
-	// 阅读期间章节列表没换成最新的：详情开着就重取，从更新、历史直接进来的就在后台取了存成快照
+	// If the chapter list needs a refresh, update the open detail or refresh its snapshot in the background for direct entries such as Updates or History.
 	switch {
 	case d == nil || !d.refetch && d.fresh:
 	case a.shows(d):
@@ -398,7 +398,7 @@ func (a *app) leaveReader() {
 	default:
 		a.refreshDetailSnap(d.m)
 	}
-	// 阅读期间压着的变更
+	// Apply updates that were held while the reader was open.
 	a.applyChanges()
 	a.syncWidgets()
 }
@@ -407,15 +407,15 @@ func (a *app) closeReader() {
 	a.progress().Flush()
 	m := a.motion
 	if m != nil && m.exit {
-		return // 避免退场等待截图期间连按重入
+		return // Ignore repeated close requests while waiting for the exit snapshot.
 	}
-	// 展开途中或断网书架均不演退场（展开中截图是半张混合画面，断网无主界面可垫）
+	// Skip the exit animation during entry (the snapshot would mix both views) or from the offline shelf (no main view underneath).
 	if a.reduceMotion || m != nil || a.conn == nil || len(a.reader.pages) == 0 {
 		a.dropMotion()
 		a.leaveReader()
 		return
 	}
-	// 章节行入口退回当前正读的那一话，而非进入时的那一话
+	// For a chapter-row entry, aim the exit animation at the current chapter's row instead of the row used to open the reader.
 	if r := a.reader; strings.HasPrefix(a.entry, entryChapter+":") {
 		a.entry = entryKey(entryChapter, r.here().id)
 	}

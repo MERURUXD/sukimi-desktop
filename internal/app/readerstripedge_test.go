@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// stripEdgeHarness 用长条打开第 1 话：每话 crossPages 页、只预载一屏，打开后再弄坏取页，碰到的就是滚到底时的那一次。
+// stripEdgeHarness opens Chapter 1 in strip mode with crossPages per chapter and one screen of preload, so later fetch failures hit the next-chapter request at the bottom.
 func stripEdgeHarness(t *testing.T, autoNext bool) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -23,7 +23,7 @@ func stripEdgeHarness(t *testing.T, autoNext bool) *harness {
 	return h
 }
 
-// stripToEnd 把长条滚到底，等排版定下来（图载完改了行高、末尾块换了样子）再滚一次，直到真在底上、末页的比例已知。
+// stripToEnd keeps scrolling to the bottom while page dimensions and the end block settle, until the real bottom is visible and the last page's aspect ratio is known.
 func (h *harness) stripToEnd() {
 	h.t.Helper()
 	r := h.a.reader
@@ -35,7 +35,7 @@ func (h *harness) stripToEnd() {
 	})
 }
 
-// 两话之间是一条分隔：看到了上一话的末页就说已读完、接着是哪一话；分隔画在末页那一行里，行号仍是页号。
+// In this forward read, show completion and the next chapter below the previous final page. The separator shares that row, preserving page indices.
 func TestStripSeparatorBetweenChapters(t *testing.T) {
 	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
@@ -46,7 +46,7 @@ func TestStripSeparatorBetweenChapters(t *testing.T) {
 	h.until("chapter 2 page 1 in row 4", func() bool { return r.index == 3 && h.reading("第 2 话", 1) })
 }
 
-// 长条往回接上没读过的上一话、停在它的末页：分隔照样说接着是哪一话，但不说上一话已读完。
+// If strip mode prepends an unread chapter and lands on its last page, name the next chapter without claiming the prepended chapter was finished.
 func TestStripBackGlanceNotFinished(t *testing.T) {
 	h := unreadHarness(t, "strip")
 	r := h.a.reader
@@ -60,7 +60,7 @@ func TestStripBackGlanceNotFinished(t *testing.T) {
 	}
 }
 
-// 关了连续阅读：一话读到底给「继续读」和「返回作品详情」；继续读把下一话接在下面并滚过去。
+// With auto-advance off, the bottom offers Continue reading and Back to Details. Continue reading appends and scrolls into the next chapter.
 func TestStripTailHeldContinues(t *testing.T) {
 	h := stripEdgeHarness(t, false)
 	r := h.a.reader
@@ -75,7 +75,7 @@ func TestStripTailHeldContinues(t *testing.T) {
 	h.until("reading continued in chapter 2", func() bool { return h.reading("第 2 话", 1) })
 }
 
-// 「返回作品详情」：从详情页打开的就回到详情页。
+// Back to Details from a reader opened in Details returns to that detail screen.
 func TestStripTailBackToDetail(t *testing.T) {
 	h := stripEdgeHarness(t, false)
 	h.stripToEnd()
@@ -84,7 +84,7 @@ func TestStripTailBackToDetail(t *testing.T) {
 	h.until("return to details", func() bool { return h.a.screen != screenReader && h.a.shownDetail() != nil })
 }
 
-// 下一话没取到：末尾是失败块，写明原因，带重试；重试取到就接在下面。
+// Failure to load the next chapter shows a reason and Retry at the end. A successful retry appends the chapter below.
 func TestStripTailFailedRetries(t *testing.T) {
 	h := stripEdgeHarness(t, true)
 	r := h.a.reader
@@ -103,7 +103,7 @@ func TestStripTailFailedRetries(t *testing.T) {
 	h.until("chapter 2 appended after retry", func() bool { return len(r.path) == 2 && !h.tt.HasText(zh.ReaderCrossFailed("第 2 话")) })
 }
 
-// 最后一话读到底：只说读完了，不给继续读。
+// At the end of the last chapter, show completion without a Continue reading action.
 func TestStripTailLastChapter(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 3 话")
 	h.stripToEnd()
@@ -113,7 +113,7 @@ func TestStripTailLastChapter(t *testing.T) {
 	}
 }
 
-// 最后一话的末页比一屏高：在它顶上按翻页键先滚到底露出末尾块，不当成翻过了末页；到了底再按才打开完成界面。
+// At the top of a last page taller than the viewport, the page-turn key first scrolls down to reveal the end block. Only another press at the bottom opens completion.
 func TestStripTurnAtTallLastPage(t *testing.T) {
 	h := endHarness(t, "strip")
 	r := h.a.reader
@@ -134,7 +134,7 @@ func TestStripTurnAtTallLastPage(t *testing.T) {
 	h.until("completion screen after another page turn at the bottom", func() bool { return r.end != nil })
 }
 
-// 多来源作品有来源的章节没取到：长条末尾只说无法确认、给重试，不说读到头。
+// If any source's chapter list is unavailable, the end block offers Retry and reports uncertainty rather than claiming the work is finished.
 func TestStripTailUnsure(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
 	u.pages.Store(true)
@@ -144,7 +144,7 @@ func TestStripTailUnsure(t *testing.T) {
 	u.until("uncertain next chapter notice at the end", func() bool { return u.tt.HasText(zh.ReaderRouteUnsure()) && u.tt.HasText(zh.CommonRetry()) })
 }
 
-// 多来源作品在长条里、有来源的章节没取到：没滚到末尾就点「下一话」，在顶栏说无法确认，不是点了没反应。
+// Next chapter from above the end must surface uncertainty in the top bar when a source's chapter list is missing.
 func TestStripNextChapterSaysUnsure(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
 	u.pages.Store(true)
@@ -155,7 +155,7 @@ func TestStripNextChapterSaysUnsure(t *testing.T) {
 	if r.lastVisible >= len(r.pages)-1 {
 		t.Fatalf("The end block is already visible, so the case cannot be tested: page %d is visible", r.lastVisible+1)
 	}
-	// 末尾块在屏外也建着、也写着无法确认：顶栏说了就多出一处
+	// The offscreen end block is already built and includes the same warning; the top bar adds one more occurrence.
 	said := func() (n int) {
 		for _, s := range u.tt.Texts() {
 			if strings.Contains(s, zh.ReaderRouteUnsure()) {
@@ -169,8 +169,8 @@ func TestStripNextChapterSaysUnsure(t *testing.T) {
 	u.until("uncertain next chapter notice in the top bar", func() bool { return said() > before })
 }
 
-// 关了连续阅读，长条读到一话的底点「继续读」，下一话还在取时又在比一屏高的末页里往上滚了一点：那一下作废，
-// 取到了照样接在下面，不把人拽进下一话；滚回底上也不复活。没滚到最底下就点的，先滚到底再算。
+// With auto-advance off, scrolling up within a tall last page while Continue reading loads cancels the request to enter the next chapter.
+// The chapter still appends, but returning to the bottom does not restore the intent. Clicking from above the bottom first scrolls there.
 func TestStripContinueDropsWhenLeavingBottom(t *testing.T) {
 	for _, move := range []string{"stay", "leave", "back"} {
 		t.Run(move, func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestStripContinueDropsWhenLeavingBottom(t *testing.T) {
 			r := h.a.reader
 			h.stripToEnd()
 			h.until("Continue Reading at the end of the strip", func() bool { return h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) })
-			// 按钮露着、末尾块底下唤起底栏的那一段还没滚出来
+			// Keep the button visible while the bottom bar's wake area is still offscreen.
 			h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, -40)
 			h.until("position above the bottom", func() bool { return !r.atBottom() })
 			release := h.fake.Hold("ChapterPages")

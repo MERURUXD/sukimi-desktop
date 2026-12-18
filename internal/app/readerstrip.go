@@ -6,37 +6,36 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 长条里话与话之间的分隔，和分页模式的跨话胶囊（readercross.go）说的是同一件事。分隔画在每一话末页那一行的下面，
-// 行号仍是页号：进度、书签、跳页、预载都不用换算；用按钮或换话菜单跳过去时从新话开头排，顶上自然没有分隔。
-// 页表最后一话的末页下面是末尾块：下一话在取、没取到、关了连续阅读、无法确认、到头了。
+// Strip separators describe the same chapter boundaries as paged notices (readercross.go). Each sits below the final page inside that page's row.
+// Row indices still match page indices for progress, bookmarks, jumps, and preload. Jumping to another chapter starts a new list without a separator above it.
+// The last page of the page table carries an end block for loading, a failed fetch, paused auto-advance, uncertainty, or a confirmed end.
 
-// edgeKind 是某一话末页下面画的东西。
 type edgeKind uint8
 
 const (
 	edgeNone     edgeKind = iota
-	edgeNext              // 下一话已接在下面
-	edgeLoading           // 下一话在取（或马上要取）
-	edgeWait              // 规划在等其他来源的章节
-	edgeFailed            // 下一话没取到
-	edgeHeld              // 关了连续阅读：停在这里给继续读
-	edgeUnsure            // 无法确认还有没有下一话
-	edgeChecking          // 这部的章节列表在重取：等它再说有没有下一话
-	edgeEnd               // 确实到头了：往下拉打开完成界面
-	edgeDone              // 要在候选里选下一话：只说这一话读完了
+	edgeNext              // The next chapter is already appended below.
+	edgeLoading           // The next chapter is loading or about to load.
+	edgeWait              // Waiting for work membership or another source's chapter list before planning the next step.
+	edgeFailed            // The next chapter failed to load.
+	edgeHeld              // Auto-advance is off or the next chapter is unavailable offline; offer Continue reading.
+	edgeUnsure            // It is not yet known whether another chapter exists.
+	edgeChecking          // Refreshing the chapter list to check whether there is a next chapter.
+	edgeEnd               // Confirmed end: pull beyond it to open the completion view.
+	edgeDone              // A next chapter must be chosen from candidates; only describe the chapter just read.
 )
 
-// stripEdge 是一话末页下面那一块此刻的样子；值变了才重建。
+// stripEdge is the render state below a chapter's last page. Rebuild that part of the row only when this value changes.
 type stripEdge struct {
 	kind     edgeKind
 	from, to step
 	ended    bool
 	source   int
-	list     bool // edgeUnsure：拿不准的是这部的章节列表，不是其他来源的章节
-	dark     bool // 阅读背景是深色：换了背景设置或主题就重画
+	list     bool // edgeUnsure is about the current manga's list, rather than missing lists from other sources.
+	dark     bool // Rebuild when the effective reading background changes between light and dark.
 }
 
-// edgeAfter 是第 i 页下面画的东西：不是一话的末页时没有。
+// edgeAfter returns the UI below page i, or none if i is not the last page of a chapter.
 func (a *app) edgeAfter(i int) stripEdge {
 	r := a.reader
 	if i < 0 || i >= len(r.pages) {
@@ -66,7 +65,7 @@ func (a *app) edgeAfter(i int) stripEdge {
 		case r.miss.to == o.to:
 			e.kind = edgeFailed
 		case !a.cfg.autoNext() || a.conn == nil && !a.offlineHas(o.to.id):
-			// 断网时没存的下一话不预取（readerShift）：给继续读，点了才去取、没取到就说
+			// Offline prefetch skips uncached chapters (readerShift). An explicit Continue reading attempt can report the failure.
 			e.kind = edgeHeld
 		default:
 			e.kind = edgeLoading
@@ -90,7 +89,7 @@ func (a *app) edgeAfter(i int) stripEdge {
 	return e
 }
 
-// stripGo 是末尾块上的「继续读」：同翻过末页（先滚到底，记下 pushed），取下一话接在下面，取到时那一下还作数就滚过去。
+// stripGo treats Continue reading like advancing past the final page: scroll to the bottom, set pushed, and enter the appended chapter only if the request still stands.
 func (a *app) stripGo(to step) {
 	r := a.reader
 	r.list.ScrollToEnd()
@@ -98,7 +97,7 @@ func (a *app) stripGo(to step) {
 	a.fetchChapter(r, to, joinAppendGo)
 }
 
-// stripRetry 是末尾块上的「重试」：没取到的下一话照原来的接法再取，无法确认时重取没载入的来源。
+// stripRetry retries a failed fetch with its original join mode, or rechecks missing or stale chapter lists when the outcome is uncertain.
 func (a *app) stripRetry(e stripEdge) {
 	r := a.reader
 	switch e.kind {
@@ -106,7 +105,7 @@ func (a *app) stripRetry(e stripEdge) {
 		how := r.miss.how
 		r.miss = missed{}
 		if how == joinAppendGo {
-			a.stripGo(e.to) // 没取到的是「继续读」那次
+			a.stripGo(e.to) // Retry the explicit Continue reading request.
 			return
 		}
 		a.fetchChapter(r, e.to, how)
@@ -115,14 +114,14 @@ func (a *app) stripRetry(e stripEdge) {
 	}
 }
 
-// readerFromDetail 说阅读器是从这部作品的详情页打开的：关掉就回到详情。
+// The open work detail must contain the reader's entry detail instance as a member.
 func (a *app) readerFromDetail() bool {
 	r, d := a.reader, a.shownDetail()
 	return d != nil && (d == r.d || d.member(r.d.m.id) == r.d)
 }
 
-// readerToDetail 是「返回作品详情」：从详情页打开的就是关掉阅读器；否则关掉后打开这部作品的详情，
-// 详情的返回回到打开阅读器之前的那一栏。断网时没有详情页，只关掉阅读器。
+// readerToDetail closes the reader when the entry work's detail is already open. Otherwise open the entry work's detail after closing the reader;
+// Back from that detail returns to the previous section. With no connection, just close the reader.
 func (a *app) readerToDetail() {
 	r := a.reader
 	if a.readerFromDetail() || a.conn == nil {
@@ -139,7 +138,7 @@ func (a *app) readerToDetail() {
 	a.openDetailFrom(m, from)
 }
 
-// stripTone 是长条里分隔的颜色：跟着阅读背景而不是主题，白底上深字、黑底上浅字。
+// stripTone follows the effective reading background, using dark text on light pages and light text on dark pages.
 func (a *app) stripTone(t *ui.Theme) (ink, muted, fill, hair style.Color) {
 	ink, muted = readerInk(t, a.cfg.readerBg())
 	if readerDark(t, a.cfg.readerBg()) {
@@ -149,11 +148,11 @@ func (a *app) stripTone(t *ui.Theme) (ink, muted, fill, hair style.Color) {
 }
 
 const (
-	edgeH     = 56 // 只有一颗小胶囊的分隔
+	edgeH     = 56 // Height of a separator that only has a small pill.
 	edgePillH = 32
 )
 
-// stripEdgeView 画第 at 页下面的分隔或末尾块。
+// stripEdgeView renders a separator or end block beneath the page identified by at.
 func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 	c := ui.Current()
 	r := a.reader
@@ -191,7 +190,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 				text(name(e.from), muted, 0, false)
 			}
 		}
-		// 两条细线中间一颗小胶囊：分组本来只靠留白，这里两话首尾相接、留白分不出，细线是有意的例外
+		// The pill's thin rules are intentional: these chapters meet end to end, so spacing alone would not make the boundary clear.
 		line := func(pill func()) {
 			ui.Row().Style(style.Height(edgeH), style.Align(style.Center), width).Children(func() {
 				ui.Box().Style(style.Height(1), style.Grow(1), style.Background(hair))
@@ -202,7 +201,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 				ui.Box().Style(style.Height(1), style.Grow(1), style.Background(hair))
 			})
 		}
-		// 末尾块在列表最底下：底边留出唤起底栏的那一段，指针去点按钮时底栏不会冒出来盖住它
+		// Reserve the bottom bar's wake area below the end block so reaching for its buttons does not bring the bar up over them.
 		block := func(pill func(), below func()) {
 			col := ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Padding(0, 0, barWake, 0), width)
 			r.edgeControls(at, col)
@@ -257,7 +256,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 					say = m.ReaderEndUnsure()
 				}
 				text(say, muted, 0, true)
-				// 同分页的胶囊：服务端多出了新话时回作品详情，断网时不给重试
+				// As in the paged notice, return to details if the server has new chapters; omit Retry when offline.
 				ui.Show(live(func() bool { return e.list && a.listNewer(e.from) }), func() {
 					button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
 				}, func() {
@@ -284,7 +283,7 @@ func (a *app) stripEdgeView(at pageKey, width style.Attr) {
 	})
 }
 
-// edgeControls 登记末尾块里带按钮的那一块：点在上面不算翻页的点击（stripTap）。
+// edgeControls registers the controls block so taps in it are not treated as page turns by stripTap.
 func (r *reader) edgeControls(at pageKey, el ui.Element) {
 	if r.edgeEls == nil {
 		r.edgeEls = map[pageKey]ui.Element{}
@@ -297,7 +296,7 @@ func (r *reader) edgeControls(at pageKey, el ui.Element) {
 	})
 }
 
-// onEdgeControls 说窗口里的点 p 落在末尾块的按钮那一块上。
+// onEdgeControls tests a window-space point against the registered end-block button areas.
 func (r *reader) onEdgeControls(p ui.Point) bool {
 	for _, el := range r.edgeEls {
 		if b := el.Bounds(); p.X >= b.X && p.X < b.X+b.W && p.Y >= b.Y && p.Y < b.Y+b.H {

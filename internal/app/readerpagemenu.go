@@ -10,17 +10,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// dimmedPage 是逐页菜单开着时同屏另一页的不透明度。
+// dimmedPage is the opacity of the untargeted page while its neighboring page's menu is open.
 const dimmedPage = 0.35
 
-// pageMenuKey 是阅读器逐页菜单的键。one 为真时菜单对着右键点中的 page 这一页，同屏的另一页压暗；
-// 键盘打开时对着整屏，各页的操作都列出来，不压暗。
+// pageMenuKey targets the right-clicked page when one is true, dimming the other page in the spread.
+// A keyboard menu lists actions for the visible spread (or the first visible strip page) without dimming.
 type pageMenuKey struct {
 	page pageKey
 	one  bool
 }
 
-// pageDimmed：逐页菜单对着别的页时，这一页压暗，看得出菜单作用在哪页。
+// pageDimmed makes the target of a single-page menu recognizable by dimming other pages.
 func (a *app) pageDimmed(at pageKey) bool {
 	if a.menu == nil {
 		return false
@@ -37,8 +37,8 @@ func (a *app) pageMenuOpen() bool {
 	return ok
 }
 
-// trackPage 记下一页画面的元素，右键时按位置找是哪一页。同一页可能同时有几个画面
-// （拆开的宽页滑向另一半时两半各一屏），各自登记、各自撤下。
+// trackPage registers rendered page elements so right-clicks can identify the page under the pointer.
+// A wide page sliding between its halves can have two rendered elements; register and clean them up separately.
 func (r *reader) trackPage(at pageKey, el ui.Element) {
 	if r.pageEls == nil {
 		r.pageEls = map[pageKey][]ui.Element{}
@@ -54,7 +54,7 @@ func (r *reader) trackPage(at pageKey, el ui.Element) {
 	})
 }
 
-// pageBounds 是一页此刻各个画面里第一个排好了的框。
+// pageBounds returns the first nonempty laid-out bounds for this page.
 func (r *reader) pageBounds(k pageKey) (ui.Rect, bool) {
 	for _, el := range r.pageEls[k] {
 		if b := el.Bounds(); b.W > 0 && b.H > 0 {
@@ -64,7 +64,7 @@ func (r *reader) pageBounds(k pageKey) (ui.Rect, bool) {
 	return ui.Rect{}, false
 }
 
-// shownPages 是此刻看得到的页：翻页模式是这一屏，长条是可见的各行。
+// shownPages returns the current spread in paged mode or the visible rows in strip mode.
 func (r *reader) shownPages() []int {
 	if r.mode != "strip" {
 		return r.spread()
@@ -80,7 +80,7 @@ func (r *reader) shownPages() []int {
 	return out
 }
 
-// pageAt 是窗口里 at 这一点落在哪一页上，落在页外为 -1。
+// pageAt returns the page index at window point at, or -1 when no page contains it.
 func (r *reader) pageAt(at ui.Point) int {
 	for _, i := range r.shownPages() {
 		for _, el := range r.pageEls[r.key(r.pages[i])] {
@@ -92,14 +92,14 @@ func (r *reader) pageAt(at ui.Point) int {
 	return -1
 }
 
-// settleForMenu 在开逐页菜单前停下还没落定的翻页：等双击间隔的单击作废，跟手的滑动让出（回弹）。
-// 漏网的换屏由 showSpread 收起菜单兜底。
+// Before opening a page menu, cancel the single click waiting on the double-click interval, and let a held swipe spring back.
+// showSpread also dismisses the menu if navigation still changes the spread.
 func (a *app) settleForMenu() {
 	a.reader.click.cancel()
 	a.yieldSwipe(a.now)
 }
 
-// openPageMenuAt 在右键处打开点中那一页的菜单；点在页外不开。不翻页。
+// openPageMenuAt opens the clicked page's menu without turning pages. Ignore right-clicks outside a page.
 func (a *app) openPageMenuAt(c *ui.Context, at ui.Point) {
 	r := a.reader
 	i := r.pageAt(at)
@@ -112,7 +112,7 @@ func (a *app) openPageMenuAt(c *ui.Context, at ui.Point) {
 		label: a.messages().ReaderPage(r.pages[i].num + 1), items: a.pageMenuItems(c, []pageKey{k})})
 }
 
-// openPageMenuByKey 是键盘打开的逐页菜单：对着这一屏，双页时两页各列一组，右侧写页码。
+// openPageMenuByKey groups actions by page with page numbers in a two-page spread. Strip mode uses the first visible page.
 func (a *app) openPageMenuByKey(c *ui.Context) {
 	r := a.reader
 	var keys []pageKey
@@ -154,7 +154,7 @@ func (a *app) pageMenuItems(c *ui.Context, keys []pageKey) []menuItem {
 				items = append(items, menuItem{separator: true})
 			}
 		}
-		// 菜单开着时阅读器可能被关掉（Touch Bar 上的返回等），选了就什么都不做
+		// A menu can outlive its reader (for example, after a Touch Bar Back action). Ignore its actions unless that reader is still open.
 		here := func(fn func()) func() {
 			return func() {
 				if a.reader == r {
@@ -178,7 +178,7 @@ func (a *app) pageMenuItems(c *ui.Context, keys []pageKey) []menuItem {
 	return items
 }
 
-// pageSource 在界面线程取下读一页原图要的东西，返回的函数在后台执行：已在内存的原图、本机副本或服务端。
+// pageSource captures what is needed on the UI thread and returns a background loader for cached original bytes, an offline copy, or the server.
 func (a *app) pageSource(p page) func() ([]byte, error) {
 	s, st, ctx := a.conn, a.offStore(), a.sessionCtx
 	id := a.reader.stepOf(p).id
@@ -196,8 +196,8 @@ func (a *app) pageSource(p page) func() ([]byte, error) {
 	}
 }
 
-// readerReport 把后台结果说在阅读器顶栏上，并亮出顶栏（从逐页菜单发起时顶栏可能已收起），随后照常收起；
-// 阅读器已换掉时不说。
+// readerReport posts the background result in the top bar and wakes it if the page menu was used with the bar hidden.
+// The bar can hide normally afterward; discard the result if the reader has changed.
 func (a *app) readerReport(r *reader, text string) func() {
 	return func() {
 		if a.reader == r {
@@ -206,7 +206,7 @@ func (a *app) readerReport(r *reader, text string) func() {
 	}
 }
 
-// copyPage 把一页原图转成 PNG 放进剪贴板：各系统的剪贴板都认 PNG，原图可能是 WebP 等格式。
+// copyPage converts the original image, which may be WebP or another format, to PNG for the clipboard on supported platforms.
 func (a *app) copyPage(c *ui.Context, k pageKey) {
 	r := a.reader
 	i := r.find(k)
