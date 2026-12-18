@@ -167,10 +167,22 @@ func TestToastFollowsMountedBottomBars(t *testing.T) {
 }
 
 func TestToastCapsuleReveal(t *testing.T) {
+	t.Run("global", func(t *testing.T) { checkCapsuleReveal(t, false) })
+	t.Run("reader", func(t *testing.T) { checkCapsuleReveal(t, true) })
+}
+
+func checkCapsuleReveal(t *testing.T, readerNotice bool) {
 	for _, reduced := range []bool{false, true} {
 		epoch = ui.NewSignal(0)
 		a := &app{screen: screenReader}
-		tt := ui.NewTester(a.toastView, 640, 180)
+		view := a.toastView
+		height := barH
+		if readerNotice {
+			a.reader = &reader{mode: "ltr"}
+			view = func() { a.crossCapsule(func() bool { return false }) }
+			height = crossH
+		}
+		tt := ui.NewTester(view, 640, 180)
 		setPrefs(tt, ui.Preferences{ReduceMotion: reduced, TextScale: 1})
 		tt.Frame()
 		bg := tt.Image().RGBAAt(0, 0)
@@ -187,7 +199,11 @@ func TestToastCapsuleReveal(t *testing.T) {
 			}
 			return lo, max(0, hi-lo+1)
 		}
-		a.say("一条足够长的虚构通知，用来观察胶囊从中心展开")
+		if readerNotice {
+			act(func() { a.cross(crossing{kind: crossUnsure}) })()
+		} else {
+			a.say("一条足够长的虚构通知，用来观察胶囊从中心展开")
+		}
 		tt.Frame()
 		tt.Advance(180 * time.Millisecond)
 		left, early := span()
@@ -202,7 +218,7 @@ func TestToastCapsuleReveal(t *testing.T) {
 			}
 			continue
 		}
-		if early < 12 || early > barH+4 || left+early/2 < 316 || left+early/2 > 324 {
+		if early < 12 || early > height+4 || left+early/2 < 316 || left+early/2 > 324 {
 			t.Errorf("icon should appear alone in the center first; left %d, width %d", left, early)
 		}
 		if !(early < mid && mid < full) {
