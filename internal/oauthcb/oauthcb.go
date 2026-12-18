@@ -1,6 +1,6 @@
-// Package oauthcb 在本机回环地址上等网站把用户送回来（OAuth 授权码回调）。
-// 回调地址是服务端在网站上注册应用时定的，这里只认回环的 http 地址，只收一次，收到就关。
-// 送回的地址带授权码，是凭据：不进日志与错误信息。
+// Package oauthcb waits on loopback for an OAuth authorization-code redirect.
+// Accept only the registered loopback HTTP callback, and stop listening after handling one callback.
+// Treat the redirect URL as a credential because it contains the authorization code; keep it out of logs and errors.
 package oauthcb
 
 import (
@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Redirect 取登录地址里的 redirect_uri：是回环地址上的 http 才返回，别的（网站自己的页面、没有）为 nil。
+// Redirect extracts redirect_uri only if it is a loopback HTTP address. Missing or non-loopback redirects return nil.
 func Redirect(authURL string) *url.URL {
 	u, err := url.Parse(authURL)
 	if err != nil {
@@ -34,10 +34,10 @@ func Redirect(authURL string) *url.URL {
 	return r
 }
 
-// ErrDenied：用户在网站上拒绝了授权。
+// ErrDenied means the user denied authorization on the provider's site.
 var ErrDenied = errors.New("网站上没有同意授权")
 
-// Waiter 是开着的监听。
+// Waiter holds an active callback listener.
 type Waiter struct {
 	ln   net.Listener
 	srv  *http.Server
@@ -50,12 +50,12 @@ type result struct {
 	err error
 }
 
-// ErrNotLoopback：登录地址的 redirect_uri 不是 Redirect 认的回环地址，收不到回调。
+// ErrNotLoopback means redirect_uri is not an accepted loopback address and no callback can be received.
 var ErrNotLoopback = errors.New("登录地址不会把用户送回本机")
 
-// Listen 在 authURL 的 redirect_uri 上开监听，返回要交给浏览器的登录地址：附了随机 state，
-// 只认带回同一个 state 的回调。服务端不校验 state，监听期间别的网页也能往这个地址送授权码，
-// 不核对就会把别人的网站账号登进来。端口被占用等打不开时原样报错。page 是回给浏览器的一句话。
+// Listen opens the loopback listener for authURL and returns the sign-in URL with a random state value.
+// Only accept a callback whose state matches this sign-in attempt; the server does not perform this check.
+// Return listener errors as received, such as an occupied port. page is the message shown in the browser.
 func Listen(authURL, page string) (w *Waiter, open string, err error) {
 	redirect := Redirect(authURL)
 	if redirect == nil {
@@ -66,7 +66,7 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 		return nil, "", err
 	}
 	state := hex.EncodeToString(b[:])
-	u, _ := url.Parse(authURL) // Redirect 已解析过
+	u, _ := url.Parse(authURL) // Redirect already parsed the URI.
 	q := u.Query()
 	q.Set("state", state)
 	u.RawQuery = q.Encode()
@@ -86,7 +86,7 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 		}
 		q := r.URL.Query()
 		if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) != 1 {
-			// 不是这次登录送回来的：不算数，接着等
+			// Ignore a callback from another attempt and keep waiting.
 			http.Error(rw, "state mismatch", http.StatusBadRequest)
 			return
 		}
@@ -106,7 +106,7 @@ func Listen(authURL, page string) (w *Waiter, open string, err error) {
 		rw.Header().Set("Cache-Control", "no-store")
 		rw.Write([]byte("<!doctype html><meta charset=utf-8><title>Sukimi</title><p style=\"font:16px system-ui;margin:3em;text-align:center\">" +
 			htmlEscape(page) + "</p>"))
-		// 收到后监听马上关，先把页面送出去
+		// Send the browser response before closing the listener.
 		if f, ok := rw.(http.Flusher); ok {
 			f.Flush()
 		}
@@ -123,7 +123,7 @@ func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
 }
 
-// Wait 等第一次回调，返回网站送回的完整地址；ctx 结束或拒绝授权时报错。不管怎样都关掉监听。
+// Wait returns the first valid callback's full URL, or an error on context completion or denial, and always closes the listener.
 func (w *Waiter) Wait(ctx context.Context) (string, error) {
 	defer w.Close()
 	select {
@@ -134,10 +134,10 @@ func (w *Waiter) Wait(ctx context.Context) (string, error) {
 	}
 }
 
-// Close 立即关掉监听和连接（界面线程上调用，不等），可重复调用。
+// Close immediately closes the listener and connections without waiting, so the UI thread can call it repeatedly.
 func (w *Waiter) Close() {
 	w.once.Do(func() {
-		// Serve 在另一条 goroutine 里，可能还没登记监听，srv.Close 关不到它
+		// Serve runs elsewhere and may not have registered this listener yet; close the listener directly as well as the HTTP server.
 		w.ln.Close()
 		w.srv.Close()
 	})

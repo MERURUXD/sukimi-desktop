@@ -11,8 +11,8 @@ import (
 
 var _ backend.Accounts = (*Session)(nil)
 
-// Setup 与 Login 同路：建好的管理员直接登录，续期令牌照常存。存不上时报 TokenSaveError，
-// 但账号已建好、这一轮已登录（不同于 Suwayomi 的 Login），界面照常进去。
+// Setup follows the sign-in path: log in as the created administrator and persist the refresh token. Persistence failure yields TokenSaveError,
+// but the account was created and the current session remains signed in, unlike Suwayomi Login; the UI can proceed.
 func (s *Session) Setup(ctx context.Context, token, name, password string) error {
 	c, epoch := s.conn()
 	_, err := c.Setup(ctx, name, password, token)
@@ -22,8 +22,8 @@ func (s *Session) Setup(ctx context.Context, token, name, password string) error
 	return s.takeSaveErr(epoch)
 }
 
-// ChangePassword 成功后服务端删了这个账号的全部会话：这里也退出这一轮，不等下次请求被拒才发现。
-// 本机令牌删不掉也算成功：它已被服务端吊销，下次启动恢复不了，只会回登录页。
+// A successful ChangePassword invalidates every server session for the account. End this session locally rather than waiting for rejection.
+// Failure to delete the local token is not a password-change failure. The revoked token cannot resume the session on next launch.
 func (s *Session) ChangePassword(ctx context.Context, current, next string) error {
 	err := do(ctx, s, func(c *client.Client) error { return c.ChangePassword(ctx, current, next) })
 	switch {

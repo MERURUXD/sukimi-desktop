@@ -14,15 +14,15 @@ import (
 	"time"
 )
 
-// 小组件扩展：widgets/Sources 下的 Swift 用 swiftc 直接编（不需要 Xcode），
-// 包成 build/widgets/SukimiWidgets.appex，mygo.json 的 macos.extensions 指向它，mygo build 嵌进 Contents/PlugIns。
-// 先带着 widgets/Entitlements.plist 临时签名，mygo 再用应用的证书重签并保留这些权限。
+// Compile the widget extension's Swift sources in widgets/Sources directly with swiftc.
+// Package build/widgets/SukimiWidgets.appex. mygo.json points to it so MyGo can embed it in Contents/PlugIns.
+// Sign the extension ad hoc with widgets/Entitlements.plist first. MyGo re-signs it with the app identity and preserves the entitlements.
 const (
 	widgetsName   = "SukimiWidgets"
-	widgetsMinMac = "14.0" // containerBackground、contentMarginsDisabled 要 macOS 14
+	widgetsMinMac = "14.0" // containerBackground and contentMarginsDisabled require macOS 14.
 )
 
-// macArches 是 platforms 里各个 macOS 目标要的 CPU 架构（swiftc 的写法）。
+// macArches returns the target macOS CPU architecture names used by swiftc.
 func macArches(platforms string) []string {
 	var out []string
 	for p := range strings.SplitSeq(platforms, ",") {
@@ -85,9 +85,9 @@ func buildWidgets(root string, arches []string) error {
 	var slicesOut []string
 	for _, arch := range arches {
 		out := filepath.Join(tmp, arch)
-		// 入口须是 Foundation 的 NSExtensionMain（同 Xcode 给扩展加的 -e）：由它按 Info.plist 认出扩展类型再交给 @main 的
-		// WidgetBundle。直接从 WidgetBundle.main 起，ExtensionFoundation 认不出类型，一启动就断言崩溃，小组件库里也就没有它。
-		// 常量表（-emit-const-values-path）供下面提取 App Intents 元数据。
+		// Use Foundation's NSExtensionMain, as Xcode does. It reads Info.plist to identify the extension type, then invokes the @main
+		// WidgetBundle. Calling WidgetBundle.main directly fails discovery: ExtensionFoundation asserts because the extension type is unknown.
+		// Emit constant values for App Intents metadata extraction below.
 		args := append([]string{"swiftc", "-O", "-wmo", "-parse-as-library", "-application-extension",
 			"-target", arch + "-apple-macos" + widgetsMinMac, "-module-name", widgetsName,
 			"-emit-const-values-path", out + ".swiftconstvalues",
@@ -122,15 +122,15 @@ func buildWidgets(root string, arches []string) error {
 	return checkExtensionEntry(exe)
 }
 
-// 按钮（Button(intent:)）要扩展里带 Metadata.appintents：系统按它找到 AppIntent 再在扩展里执行，少了它按钮点了没反应。
-// Xcode 编译时自动提取，这里照它的步骤：swiftc 按下列协议导出常量表，appintentsmetadataprocessor 读源码与常量表写出元数据。
-// 提取工具只随 Xcode 提供，命令行工具里没有，所以编小组件要装 Xcode。
+// Widget buttons using Button(intent:) need Metadata.appintents so the system can find and run the intent in the extension.
+// Reproduce Xcode's extraction: swiftc gathers protocol constant values, and appintentsmetadataprocessor reads those values and Swift sources.
+// Xcode provides the extractor; the standalone Command Line Tools do not.
 const intentProtocols = `["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding",
 "AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider","_IntentValueRepresentable",
 "IntentValueQuery","Resolver","WidgetConfigurationIntent","ControlConfigurationIntent","SetValueIntent"]`
 
-// developerDir 找带 App Intents 提取工具的开发者目录：DEVELOPER_DIR 或 xcode-select 选中的那个有就用它，
-// 否则用 /Applications/Xcode.app（装了 Xcode 但 xcode-select 仍指着命令行工具，是常见情形）。
+// developerDir uses the developer directory selected by DEVELOPER_DIR or xcode-select if it has an App Intents extractor.
+// Otherwise try /Applications/Xcode.app, such as when Xcode is installed but the Command Line Tools are still selected.
 func developerDir() (string, error) {
 	var tried []string
 	for _, dir := range []string{os.Getenv("DEVELOPER_DIR"), "/Applications/Xcode.app/Contents/Developer"} {
@@ -189,8 +189,8 @@ func extractIntents(dev, tmp string, sources []string, constValues, arch, resour
 	return nil
 }
 
-// checkExtensionEntry 直接运行编好的扩展：入口是 NSExtensionMain 时它认出自己是扩展、拒绝独立运行并退出；
-// 入口不对时会在 ExtensionFoundation 里断言崩溃，系统同样起不来它，小组件库里就没有。
+// checkExtensionEntry launches the built extension directly. With NSExtensionMain, the XPC service correctly refuses to run standalone.
+// A wrong entry point can assert in ExtensionFoundation instead and prevent the widget from appearing in the gallery.
 func checkExtensionEntry(exe string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -201,8 +201,8 @@ func checkExtensionEntry(exe string) error {
 	return nil
 }
 
-// buildNumber 是扩展的 CFBundleVersion，每次打包递增：系统按它判断扩展有没有更新，没变就沿用缓存的小组件列表，
-// 新加的小组件不进小组件库（12-12 实测）。按打包时刻的分钟数取，单调递增即可。
+// Use a minute-based CFBundleVersion so later builds can invalidate the system's cached widget list.
+// Builds within the same minute share a value; new widget types may not appear until the bundle version changes.
 func buildNumber(t time.Time) string {
 	return fmt.Sprint(t.Unix() / 60)
 }
@@ -247,8 +247,8 @@ func widgetsInfoPlist(identifier, version, build string) []byte {
 
 var identityLine = regexp.MustCompile(`^\s*\d+\) ([0-9A-F]{40}) "([^"]+)"`)
 
-// signingIdentity 挑签名证书：SUKIMI_SIGN_IDENTITY 优先，其次 Developer ID Application，再次 Apple Development。
-// 返回证书的 SHA-1（同名证书有多张时不歧义），找不到为空。
+// signingIdentity honors SUKIMI_SIGN_IDENTITY, then tries Developer ID Application and Apple Development.
+// Return a discovered certificate's SHA-1 to disambiguate matching names, or an empty string if none is available.
 func signingIdentity() string {
 	if id := os.Getenv("SUKIMI_SIGN_IDENTITY"); id != "" {
 		return id
@@ -275,7 +275,7 @@ func runTool(name string, args ...string) error {
 	return runDev("", name, args...)
 }
 
-// runDev 在开发者目录 dev（空为系统选中的）下运行工具，输出转到 stderr。
+// runDev runs a tool with the selected developer directory (the default when dev is empty) and sends both outputs to stderr.
 func runDev(dev, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	if dev != "" {

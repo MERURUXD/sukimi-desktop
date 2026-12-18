@@ -11,7 +11,7 @@ import (
 	"unsafe"
 )
 
-// Supported 说明本系统有没有推理实现。
+// Supported reports whether this platform implements inference.
 const Supported = runtime.GOARCH == "amd64"
 
 const (
@@ -77,8 +77,8 @@ func cStringBytes(s string) []byte {
 	return b
 }
 
-// nativePtr 将 C/DLL 返回的非 Go 堆静态或本地内存地址转为 unsafe.Pointer；
-// 仅用于 onnxruntime.dll 拥有的只读结构体、错误串和张量缓冲区，避免触发 go vet 的 unsafeptr 误报。
+// nativePtr converts a C/DLL address outside the Go heap to unsafe.Pointer.
+// Use only for read-only structures, error strings, and tensor buffers owned by onnxruntime.dll; this avoids a false positive from go vet's unsafeptr check.
 func nativePtr(addr uintptr) unsafe.Pointer {
 	return *(*unsafe.Pointer)(unsafe.Pointer(&addr))
 }
@@ -109,11 +109,11 @@ func (s *ortTileSession) check(status uintptr, op string) error {
 	return fmt.Errorf("upscale: ort %s: %s", op, msg)
 }
 
-// openORTTileSession 从插件目录动态加载配套 DirectML.dll 与 onnxruntime.dll 并创建推理会话，
-// 自动探测模型的输入输出张量名与精度类型（float32 / float16）。
-// gpuID == GPUAuto 时优先选高性能 DX12 显卡；DirectML 不可用时自动退回 CPU 推理。
+// openORTTileSession loads DirectML.dll and onnxruntime.dll from the plugin directory and creates an inference session.
+// Discover model input and output names and float32/float16 types.
+// GPUAuto prefers a high-performance DX12 adapter. If DirectML is unavailable, use CPU inference.
 func openORTTileSession(pluginDir, modelPath string, gpuID int) (tileSession, error) {
-	// 优先加载插件自带的 DirectML.dll，避免系统回落到 System32 里的旧版 DirectML。
+	// Prefer the plugin's DirectML.dll to avoid using an older System32 version.
 	dmlH, _ := loadPluginDLL(filepath.Join(pluginDir, "DirectML.dll"))
 	ortH, err := loadPluginDLL(filepath.Join(pluginDir, "onnxruntime.dll"))
 	if err != nil {
@@ -187,7 +187,7 @@ func openORTTileSession(pluginDir, modelPath string, gpuID int) (tileSession, er
 		}
 	}
 	if !dmlReady {
-		// DirectML 不可用或强制 CPU 时，干净回退到 CPUExecutionProvider。
+		// When DirectML is unavailable or CPU mode is forced, fall back to CPUExecutionProvider.
 		if err := s.initSession(mpathW, false, GPUCPU); err != nil {
 			return nil, err
 		}
@@ -247,7 +247,7 @@ func (s *ortTileSession) initSession(modelPathW *uint16, useDML bool, gpuID int)
 			devOpts := ortDmlDeviceOptions{Preference: dmlPrefHighPerf, Filter: dmlFilterGPU}
 			st, _, _ = syscall.SyscallN(dmlAPI[dmlSlotAppendEP2], s.opts, uintptr(unsafe.Pointer(&devOpts)))
 			if err := s.check(st, "AppendExecutionProvider_DML2"); err != nil {
-				// 老版 DML 若不支持 DML2，回退到默认适配器 0。
+				// Older DirectML without DML2 uses default adapter 0.
 				st, _, _ = syscall.SyscallN(dmlAPI[dmlSlotAppendEP], s.opts, 0)
 				if err2 := s.check(st, "AppendExecutionProvider_DML"); err2 != nil {
 					return err

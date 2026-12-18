@@ -1,8 +1,8 @@
-// Package diskcache 把服务端给的图片原样存在本机（书库封面、阅读器页图），再看时不用重新下载。
+// Package diskcache stores original server images, such as covers and reader pages, so they can be reused without another download.
 //
-// 每个键一个文件，文件头记版本号，对不上就当没有，重新下载后覆盖。键和版本号由调用方定：
-// 它们要在内容没变时保持稳定，内容换了而版本号看不出来的，由调用方 Drop。
-// 存的是服务端原样的字节，解码结果与首次下载时完全一致。
+// Each key has one file with a version in its header. A mismatch is a miss; a later download replaces it.
+// Callers choose stable keys and versions and call Drop when content changes without a version change.
+// Storing the original bytes keeps the decoded result equivalent to the first download.
 package diskcache
 
 import (
@@ -26,11 +26,11 @@ import (
 
 const (
 	tmpPrefix = ".tmp-"
-	// 没写完就退出留下的临时文件，过了这么久一定不是还在写的
+	// Temporary files older than this cannot realistically belong to an active write.
 	tmpStale = time.Hour
 )
 
-// Kind 是一类缓存：各占 root 下的一个目录，上限、清除互不影响。
+// Kind has its own directory under root, with independent limits and cleanup.
 type Kind struct{ dir, magic string }
 
 var (
@@ -39,14 +39,14 @@ var (
 	Pages    = Kind{"pages", "sukimi-page 1 "}
 )
 
-// Cache 是一台服务端的某类缓存目录。nil 表示不落盘，各方法都可在 nil 上调用。
+// Cache is one server's cache for one kind. A nil cache disables disk persistence and supports method calls.
 type Cache struct {
 	dir, magic string
 	guard      *Guard
 	wrote      func(int64)
 }
 
-// Guard 让不同会话的缓存句柄共用清理锁和下载代次。
+// Guard shares cleanup synchronization and download generations between session handles.
 type Guard struct {
 	sync.RWMutex
 	Epoch atomic.Uint64
@@ -86,8 +86,8 @@ func (c *Cache) PutAt(epoch uint64, key, version string, data []byte) error {
 	return nil
 }
 
-// Open 在 root 为空时返回 nil（不落盘）；目录延后到第一次写入时建立。
-// 按服务端分目录（见 backend.Instance）：作品、章节编号换一台服务端就不是同一部了。
+// Open returns nil for an empty root and creates the directory only on the first write.
+// Partition by server instance (see backend.Instance), because manga and chapter IDs are backend-local.
 func Open(root string, kind Kind, server backend.Instance) *Cache {
 	key := server.Key()
 	if root == "" || key == "" {
@@ -103,7 +103,7 @@ func (c *Cache) file(key string) string {
 
 func (c *Cache) header(version string) []byte { return []byte(c.magic + version + "\n") }
 
-// Get 只认版本号对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
+// Get requires a matching version and touches the modification time used by Trim to identify recently used files.
 func (c *Cache) Get(key, version string) ([]byte, bool) {
 	if c == nil {
 		return nil, false
@@ -126,7 +126,7 @@ func (c *Cache) Get(key, version string) ([]byte, bool) {
 	return body, true
 }
 
-// Put 先写临时文件再改名，读的一方不会读到半截文件；同一个键的旧版本被覆盖。
+// Put writes a temporary file and renames it over the previous version, so readers never see a partial write.
 func (c *Cache) Put(key, version string, data []byte) error {
 	return c.PutAt(c.Epoch(), key, version, data)
 }
@@ -158,7 +158,7 @@ func (c *Cache) put(key, version string, data []byte) error {
 	return err
 }
 
-// Drop 删掉解不开的文件，下次改从服务端取。
+// Drop discards an unreadable file so the next access can fetch it again.
 func (c *Cache) Drop(key string) {
 	if c != nil {
 		if c.guard != nil {
@@ -183,7 +183,7 @@ func digest(name string, n int) bool {
 	return err == nil
 }
 
-// 自选父目录里可能已有同名目录。只处理实例目录下的缓存文件，删除前再核对文件头。
+// A custom parent may contain unrelated directories. Limit cleanup to the instance cache, and check the header before deleting.
 func (k Kind) maintain(root, server string, limit int64, clear bool) (int64, error) {
 	if root == "" || k.dir == "" {
 		return 0, nil
@@ -196,7 +196,7 @@ func (k Kind) maintain(root, server string, limit int64, clear bool) (int64, err
 		return 0, err
 	}
 	defer r.Close()
-	// fs.WalkDir 对起点使用 Stat，会跟随指向同一父目录内其他目录的链接。
+	// Check the starting directory with Lstat: fs.WalkDir uses Stat on its root and would follow a symlink to another directory under the same parent.
 	info, err := r.Lstat(k.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil

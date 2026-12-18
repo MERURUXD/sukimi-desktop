@@ -156,7 +156,7 @@ func Hide(l Layout, def Default, id string) Layout {
 	return l.stored(slices.DeleteFunc(l.Visible(), func(x string) bool { return x == id }), append(l.Hidden, id))
 }
 
-// Restore 将恢复的模块放在可见列表末尾（同「添加小组件」加在最后）。
+// Restore appends a module to the visible list, like the Add Widget action.
 func Restore(l Layout, def Default, id string) Layout {
 	l = Normalize(l, def)
 	if !slices.Contains(l.Hidden, id) {

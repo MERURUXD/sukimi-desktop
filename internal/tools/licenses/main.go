@@ -1,9 +1,9 @@
-// licenses 生成 resources/third-party-licenses.txt（Windows/amd64 构建实际带进来的第三方许可）：
+// licenses generates resources/third-party-licenses.txt for the dependencies included in the Windows/amd64 build:
 //
-//	go run ./internal/tools/licenses          # 重新生成
-//	go run ./internal/tools/licenses -check   # 只检查是否过期
+//	go run ./internal/tools/licenses          # regenerate
+//	go run ./internal/tools/licenses -check   # check whether the list is current
 //
-// 依赖按 windows/amd64 解析，所以在哪个系统上跑结果都一样。
+// Resolve dependencies for Windows/amd64 regardless of the host platform.
 package main
 
 import (
@@ -29,7 +29,7 @@ const (
 
 var licenseName = regexp.MustCompile(`(?i)^(LICEN[CS]E|COPYING|NOTICE|PATENTS|COPYRIGHT|OFL)(\.|$)`)
 
-// 不是 Go 依赖的：照着改写进来的代码（resources/ported/）、嵌入的字体（resources/fonts/）与词典数据
+// Components outside the Go dependency graph: ported code, embedded fonts, and dictionary data.
 var extraComponents = map[string]string{
 	"github.com/kubai087/glasswork (ported code)":               "resources/ported/glasswork",
 	"github.com/kubai087/kubai-icons (icons and ported motion)": "resources/ported/kubai-icons",
@@ -47,7 +47,7 @@ func main() {
 	}
 }
 
-// compareFold 不分大小写排序，保持与原 PowerShell 脚本的 Sort-Object 一致，清单不因换工具而整体换序。
+// compareFold sorts case-insensitively like the previous PowerShell Sort-Object script, so changing tools does not reorder the list.
 func compareFold(a, b string) int {
 	if c := strings.Compare(strings.ToLower(a), strings.ToLower(b)); c != 0 {
 		return c
@@ -66,7 +66,7 @@ func goOutput(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// collector 按组件收集许可文件（相对路径 → 绝对路径）；同一目录只收一次。
+// collector records license files per component as relative paths mapped to absolute paths. Scan each directory only once.
 type collector struct {
 	licenses map[string]map[string]string
 	seen     map[string]bool
@@ -95,7 +95,7 @@ func (c *collector) addDir(component, dir, base string) error {
 	return nil
 }
 
-// goLicense 找 Go 发行版的许可文件。Homebrew 把它放在 GOROOT（libexec）的上一级。
+// goLicense locates the Go distribution license. Homebrew puts it one directory above GOROOT (libexec).
 func goLicense(goroot string) (string, error) {
 	for _, dir := range []string{goroot, filepath.Dir(goroot)} {
 		path := filepath.Join(dir, "LICENSE")
@@ -155,7 +155,7 @@ func run(check bool) error {
 		var component, boundary, base string
 		switch {
 		case len(f) >= 5 && strings.HasPrefix(strings.ToLower(f[2]), ownModule):
-			// 自己的模块（内置的 Shiki）不是第三方，它带进来的依赖照常列
+			// Our own modules, including embedded Shiki, are not third-party; their dependencies are still listed.
 			continue
 		case len(f) >= 5:
 			component = f[2] + " " + f[3]

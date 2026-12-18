@@ -1,4 +1,4 @@
-// Sukimi 桌面客户端的启动入口，应用代码在 internal/app。
+// Entry point for Sukimi Desktop. Application code lives in internal/app.
 package main
 
 import "github.com/MERURUXD/sukimi-desktop/internal/app"

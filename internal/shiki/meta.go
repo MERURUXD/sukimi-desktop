@@ -10,7 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Shiki 的元数据本来就按用户分：键原样用领域里的键，不拼账号号。
+// Shiki metadata is already scoped by user. Use the backend key without appending an account ID.
 const (
 	scopeGlobal   = "global"
 	scopeManga    = "manga"
@@ -29,7 +29,7 @@ func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string
 		return map[string]string{}, nil
 	}
 	out := map[string]string{}
-	// 键放在查询串里，按长度分批免得网址太长
+	// Batch keys by encoded query length to keep URLs within limits.
 	for chunk := range queryBatches("key", keys, func(k string) string { return k }) {
 		m, err := s.metaMap(ctx, client.MetaQuery{Keys: chunk})
 		if err != nil {
@@ -118,7 +118,7 @@ func (s *Session) metaMap(ctx context.Context, q client.MetaQuery) (map[string]s
 	return out, nil
 }
 
-// setMeta 与 deleteMeta 空着不发：服务端照样会回成功，省一次请求。服务端回了成功就是写进去了。
+// Skip empty setMeta and deleteMeta requests. A success response confirms the write.
 func (s *Session) setMeta(ctx context.Context, entries []api.MetaEntry) error {
 	for chunk := range bodyBatches(entries) {
 		if err := do(ctx, s, func(c *client.Client) error { return c.SetMeta(ctx, chunk...) }); err != nil {
@@ -137,7 +137,7 @@ func (s *Session) deleteMeta(ctx context.Context, keys []api.MetaKey) error {
 	return nil
 }
 
-// byTarget 按对象分开一种范围里的元数据。
+// byTarget groups metadata in one scope by target object.
 func byTarget(entries []api.MetaEntry) map[int64]map[string]string {
 	out := map[int64]map[string]string{}
 	for _, e := range entries {

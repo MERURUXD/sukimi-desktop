@@ -2,7 +2,7 @@ package backend
 
 import "context"
 
-// Listing 是图源的一种列表。
+// Listing identifies a list offered by a source.
 type Listing string
 
 const (
@@ -11,7 +11,7 @@ const (
 	Search  Listing = "search"
 )
 
-// BrowseQuery 取图源列表的一页。Query 与 Filters 只用于搜索；Filters 只放改过的筛选（键是 Field.Key，值见 Field）。
+// BrowseQuery requests one page. Query and Filters apply only to search; send only edited filters, keyed by Field.Key and encoded as documented on Field.
 type BrowseQuery struct {
 	Source  string
 	Listing Listing
@@ -20,17 +20,17 @@ type BrowseQuery struct {
 	Filters map[string]string
 }
 
-// Field 是一项搜索筛选。值一律是字符串：
+// Field describes a search filter. Its value is always a string:
 //
-//   - text：任意文字
-//   - toggle："true" 或 "false"
-//   - tristate：TriIgnore、TriInclude 或 TriExclude
-//   - select：一个 Option.Value
-//   - sort："<Option.Value>:asc" 或 ":desc"，空串是站点默认顺序
-//   - group：Fields 是组里的筛选，自身没有值；Fields 为 nil 是服务端没给出组里的内容（嵌得太深），这组筛选用不了
-//   - header、separator：标题与分隔线，没有值
+//   - text: arbitrary text
+//   - toggle: "true" or "false"
+//   - tristate: TriIgnore, TriInclude, or TriExclude
+//   - select: one Option.Value
+//   - sort: "<Option.Value>:asc" or "<Option.Value>:desc"; empty uses the source's default order
+//   - group: Fields contains the children and the group itself has no value. Nil Fields means the server omitted deeply nested contents, so the group is unusable.
+//   - header and separator: display-only; no value
 //
-// Type 为空是服务端没说类型；别的未知类型原样给出，由界面决定怎么报。Key 由实现定，界面只拿它当不透明的键。
+// An empty Type means the server omitted it. Preserve other unknown types for the UI to report. Adapters assign opaque Keys.
 type Field struct {
 	Key     string
 	Type    string
@@ -61,10 +61,10 @@ const (
 	TriExclude = "exclude"
 )
 
-// Catalog 是图源的浏览与搜索。
+// Catalog exposes source browsing and search.
 type Catalog interface {
-	// Browse 让服务端向图源取一页列表；列出的作品只保证 ID、Title、Cover、Status 与 InLibrary。总数一律不知道。
+	// Browse asks the server to fetch one page from the source. Only ID, Title, Cover, Status, and InLibrary are guaranteed. No total is available.
 	Browse(ctx context.Context, q BrowseQuery) (Page[Manga], error)
-	// SourceFilters 取图源的搜索筛选；服务端给的结果对不上这个图源时返回 ErrIncomplete。
+	// SourceFilters returns the source's search filters. A response for a different source yields ErrIncomplete.
 	SourceFilters(ctx context.Context, source string) ([]Field, error)
 }

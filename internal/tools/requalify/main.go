@@ -1,9 +1,9 @@
-// requalify 把标识符从一个包改到另一个包，供数据层重构的机械改名用：
+// requalify moves selected identifier references from one package to another during data-layer refactors:
 //
-//	go run ./internal/tools/requalify -from api -to backend -names ErrNoToken,ServerInfo [-unqualified] 文件...
+//	go run ./internal/tools/requalify -from api -to backend -names ErrNoToken,ServerInfo [-unqualified] file.go ...
 //
-// 默认改写 from.Name 形式的引用；-unqualified 用于 from 包自身的文件，把裸的 Name 改成 to.Name。
-// 只改 Go 语法树里的标识符（不碰字符串与注释），按需增删 import，最后 gofmt。
+// Rewrite from.Name references by default. With -unqualified, rewrite bare Name references in the from package as well.
+// Change Go AST identifiers only, not strings or comments, then adjust imports and run gofmt.
 package main
 
 import (
@@ -56,7 +56,7 @@ func rewrite(path, from, to string, want map[string]bool, unqualified bool) erro
 	fromName, toName := last(from), last(to)
 	changed := false
 	if unqualified {
-		// 只改引用：声明处的名字（顶层 type/func/var）由人删掉或保留
+		// Change references only. The caller decides whether to keep or remove the top-level declarations.
 		declared := map[*ast.Ident]bool{}
 		for _, d := range f.Decls {
 			switch d := d.(type) {
@@ -82,7 +82,7 @@ func rewrite(path, from, to string, want map[string]bool, unqualified bool) erro
 			if !ok || !want[id.Name] || declared[id] {
 				return true
 			}
-			// 跳过 x.Name 里的 Name、结构体字段名与复合字面量的键
+			// Skip the Name in x.Name, struct field names, and composite literal keys.
 			if sel, ok := c.Parent().(*ast.SelectorExpr); ok && sel.Sel == id {
 				return true
 			}

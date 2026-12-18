@@ -9,7 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Suwayomi 按偏移分页，游标就是十进制的偏移。
+// Suwayomi paginates by offset, using the decimal offset as its cursor.
 func offsetOf(cursor string) int {
 	n, _ := strconv.Atoi(cursor)
 	return n
@@ -22,7 +22,7 @@ func nextCursor(offset, got int, more bool) string {
 	return strconv.Itoa(offset + got)
 }
 
-// sinceArg 给 greaterThan 条件用：传 since-1，since 那一秒本身也算进来。
+// sinceArg passes since-1 to the exclusive greaterThan filter so the second represented by since is included.
 func sinceArg(since int64) string { return strconv.FormatInt(since-1, 10) }
 
 func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error) {
@@ -168,7 +168,7 @@ func (s *Session) UpdateLibrary(ctx context.Context) (backend.UpdateJob, error) 
 	return backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs}, nil
 }
 
-// LastUpdate 的服务端时间是毫秒。
+// LastUpdate's server timestamp is in milliseconds.
 func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
 	r, err := LastUpdate(ctx, s)
 	if err != nil {

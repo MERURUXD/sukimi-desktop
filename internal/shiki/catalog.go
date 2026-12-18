@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 图源 ID 在领域里是十进制字符串。
+// Represent source IDs as decimal strings in backend types.
 func sourceID(id string) (int64, error) {
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || n <= 0 {
@@ -20,7 +20,7 @@ func sourceID(id string) (int64, error) {
 	return n, nil
 }
 
-// Browse 的游标是页号（从 1 起）。Shiki 列出的作品不带「在不在书库」，按摘要补上。
+// Browse cursors are one-based page numbers. Shiki listings do not include library membership; fill it from summaries.
 func (s *Session) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
 	src, err := sourceID(q.Source)
 	if err != nil {

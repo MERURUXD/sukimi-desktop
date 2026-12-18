@@ -43,7 +43,7 @@ func (s *Session) LatestWorkChapter(ctx context.Context, work backend.Work) (bac
 			return backend.WorkChapter{MangaID: int(r.Manga.ID), ChapterID: int(r.Chapter.ID)}, nil
 		}
 
-		// 旧服务端没有作品历史。详情包含已撤下章节，且还保留原始时间精度。
+		// Older servers have no work history endpoint. Detail fallback includes delisted chapters and preserves original timestamp precision.
 		var latest backend.WorkChapter
 		var lastRead time.Time
 		for _, id := range work.MangaIDs {

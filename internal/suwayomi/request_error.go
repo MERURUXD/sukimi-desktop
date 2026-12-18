@@ -1,6 +1,6 @@
 package suwayomi
 
-// 请求可能含有凭据。保留错误链供调用方判断，错误文本只显示安全的分类。
+// Requests can carry credentials. Preserve error chains for classification but expose only safe error categories in text.
 type categorizedRequestError struct {
 	kind  error
 	cause error

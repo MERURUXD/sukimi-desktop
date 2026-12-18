@@ -8,7 +8,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// pureGo 不用 Swift，只靠 Objective-C 运行时挂一套栏，验证第二条接入路线。
+// pureGo builds the bar through the Objective-C runtime without Swift to test the other integration path.
 func (s *spike) pureGo(in *bufio.Reader) {
 	fired := 0
 	var button objc.ID
@@ -39,7 +39,7 @@ func (s *spike) pureGo(in *bufio.Reader) {
 		objc.ID(s.win.NativeHandle()).Send(sel("setTouchBar:"), bar)
 	})
 	fmt.Println("@begin G12-pure-go")
-	// performClick: 走按钮自己的 target/action，等价于点一下
+	// performClick: invokes the button's own target and action, as a click would.
 	s.main(func() { button.Send(objc.RegisterName("performClick:"), 0) })
 	s.capture(in, "G12-pure-go", map[string]any{"fired": fired})
 }

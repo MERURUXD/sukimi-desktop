@@ -35,7 +35,7 @@ type Conn interface {
 	Fetch(ctx context.Context, path string) ([]byte, error)
 }
 
-// AuthKind 是服务端的登录方式。
+// AuthKind identifies the server's authentication method.
 type AuthKind int
 
 const (
@@ -48,10 +48,10 @@ type ServerInfo struct {
 	Auth          AuthKind
 	// Instance identifies the backend and dataset for local storage.
 	Instance Instance
-	// MinVersion 是本客户端支持的最旧版本；TooOld 时不连，请用户升级到它。
+	// MinVersion is the oldest supported server version. Do not connect when TooOld; direct the user to upgrade.
 	MinVersion string
 	TooOld     bool
-	// VersionUnknown：版本号认不出（自编译、预览版），不拦，只在设置里标出来。
+	// VersionUnknown means the version could not be parsed, as with a custom or preview build. Allow the connection and flag it in Settings.
 	VersionUnknown bool
 }
 
@@ -59,16 +59,16 @@ var (
 	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
 	ErrBadLogin        = errors.New("用户名或密码不对")
 	ErrInvalidFilePath = errors.New("服务端文件路径无效")
-	// ErrSetupRequired：服务端还没有任何账号，要先建第一个管理员（Accounts.Setup）
+	// ErrSetupRequired means the server has no accounts yet; create the first administrator with Accounts.Setup.
 	ErrSetupRequired = errors.New("服务端还没完成初始化")
 	ErrTooManyLogins = errors.New("登录失败次数太多，请稍后再试")
 	// ErrNotSupported means the connected server does not support the requested feature.
 	ErrNotSupported = errors.New("当前服务端不支持这个功能")
-	// ErrNoStoreKey：加仓库没给公钥，而仓库没有可自动取得的。
+	// ErrNoStoreKey means no repository public key was supplied and none could be discovered automatically.
 	ErrNoStoreKey = errors.New("取不到扩展仓库的公钥")
 )
 
-// 服务端拒绝或做不成请求的几种情形，见 ServerError。
+// Reasons a server request can be rejected or fail; see ServerError.
 var (
 	ErrForbidden   = errors.New("没有权限")
 	ErrNotFound    = errors.New("服务端上没有")

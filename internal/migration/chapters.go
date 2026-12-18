@@ -1,4 +1,4 @@
-// Package migration 计算换源迁移计划，由调用方决定何时执行。
+// Package migration plans source changes. The caller decides when to execute the move.
 package migration
 
 import (
@@ -14,7 +14,7 @@ type Chapter struct {
 
 type Plan struct {
 	Read, Bookmarked []int
-	Matched          int // 精确匹配的目标章节数，含已处于目标状态的章节。
+	Matched          int // Number of exactly matched destination chapters, including chapters already in the requested state.
 }
 
 type chapterState struct {
@@ -49,7 +49,7 @@ func PlanChapters(from, to []Chapter) Plan {
 		} else if !c.Read {
 			i, _ := slices.BinarySearch(numbers, n)
 			if i < len(numbers) && states[numbers[i]].read {
-				// 只用相邻旧话推断，避免误识别成大话数的特别篇跨越大片空档。
+				// Infer only from adjacent older chapters, so a misnumbered extra cannot skip across a large gap.
 				state.read = i == 0 || (states[numbers[i-1]].read &&
 					math.Round((numbers[i]-numbers[i-1])*1000) <= 10_000)
 			}
@@ -64,8 +64,8 @@ func PlanChapters(from, to []Chapter) Plan {
 	return plan
 }
 
-// Unmatched 是 from 上有已读或书签、话号在 to 上找不到的话数：移出旧作品会丢这些记录。
-// 话号与 PlanChapters 一样规整后再比。
+// Unmatched counts read or bookmarked chapters from the old title with no matching number at the destination. Removing the old entry would lose those marks.
+// Normalize chapter numbers as PlanChapters does before matching.
 func Unmatched(from, to []Chapter) int {
 	numbers := make(map[float64]bool, len(to))
 	for _, c := range to {
@@ -89,7 +89,7 @@ func chapterNumber(n float64) (float64, bool) {
 	if n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0, false
 	}
-	// 2^43 起，相邻浮点数已相差超过 0.001；保留原值也避免缩放溢出。
+	// From 2^43 onward adjacent float64 values differ by more than 0.001. Preserve the original value rather than scaling.
 	if n < 1<<43 {
 		n = math.Round(n*1000) / 1000
 	}

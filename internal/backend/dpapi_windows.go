@@ -26,7 +26,7 @@ func blobOf(b []byte) *dataBlob {
 	return &dataBlob{size: uint32(len(b)), data: &b[0]}
 }
 
-// protect 用 DPAPI 按当前 Windows 用户加密，并加 entropy 防止本机其他程序直接解密。
+// protect uses DPAPI for the current Windows user and supplies application-specific entropy.
 func protect(plain []byte) ([]byte, error) {
 	var out dataBlob
 	r, _, err := procProtectData.Call(

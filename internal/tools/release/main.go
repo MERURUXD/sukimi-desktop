@@ -1,15 +1,15 @@
-// release 打发布版，Windows 与 macOS 通用：
+// release builds the Windows and macOS distribution packages:
 //
-//	go run ./internal/tools/release                          # 本机平台
-//	go run ./internal/tools/release -platform darwin/arm64   # 其余参数原样转给 mygo build
+//	go run ./internal/tools/release                          # host platform
+//	go run ./internal/tools/release -platform darwin/arm64   # pass remaining arguments through to mygo build
 //
-// 构建带 mygo_nowebview 标签，去掉 Windows 的 WebView2 依赖；以后若要嵌网页须先去掉这个标签。
-// 目标含 darwin/arm64 或 darwin/universal 时，先把校验过的 ONNX Runtime 放进 resources/darwin/upscale
-// 随应用打包（universal 的 Intel 切片不会加载它，但整个包共用同一份资源），构建结束后清掉。
+// Build with mygo_nowebview to exclude the Windows WebView2 dependency. Remove this tag before embedding web content.
+// For darwin/arm64 or darwin/universal, stage the verified ONNX Runtime files in resources/darwin/upscale.
+// The universal app shares these resources between slices; Intel does not load this runtime. Remove staged files after the build.
 //
-// macOS 目标还会用 swiftc 编出桌面小组件扩展（widgets/，见 widgets.go），由 mygo 嵌进 Contents/PlugIns。
-// 系统不显示临时签名的小组件，所以没给 -sign 时从钥匙串挑一张代码签名证书：
-// SUKIMI_SIGN_IDENTITY 优先，其次 Developer ID Application，再次 Apple Development；都没有则临时签名并提示。
+// macOS builds also compile the Swift desktop widget extension (see widgets.go), which MyGo puts in Contents/PlugIns.
+// macOS does not show widgets from ad hoc-signed apps, so look for a code signing identity when -sign is omitted.
+// Prefer SUKIMI_SIGN_IDENTITY, then Developer ID Application, then Apple Development; warn when falling back to ad hoc signing.
 package main
 
 import (
@@ -58,7 +58,7 @@ func goOutput(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// platformArg 从转给 mygo 的参数里取 -platform，遇到 -- 停止。
+// platformArg reads -platform from the arguments passed to MyGo and stops at --.
 func platformArg(args []string) (value string, ok bool) { return flagArg(args, "platform") }
 
 func flagArg(args []string, name string) (value string, ok bool) {
@@ -123,7 +123,7 @@ func run(args []string) error {
 		}
 	}
 
-	// 构建期间 Ctrl+C 由 mygo 自己收到并退出；这里只吞掉信号，让上面的清理照常执行。
+	// Let MyGo handle Ctrl+C. Ignore it here so the wrapper can still run its deferred cleanup.
 	signal.Ignore(os.Interrupt)
 	cmd := exec.Command("go", append([]string{"tool", "mygo", "build"}, args...)...)
 	cmd.Dir = root
@@ -142,7 +142,7 @@ func needsMacRuntime(platforms string) bool {
 	return false
 }
 
-// stageMacRuntime 下载 ONNX Runtime 的 macOS arm64 发行包，校验 SHA-256 后只取需要的四个文件放进 stage。
+// stageMacRuntime downloads macOS arm64 ONNX Runtime, verifies SHA-256, and stages only the four required files.
 func stageMacRuntime(stage string) error {
 	asset := "onnxruntime-osx-arm64-" + ortVersion
 	url := fmt.Sprintf("https://github.com/microsoft/onnxruntime/releases/download/v%s/%s.tgz", ortVersion, asset)
@@ -157,7 +157,7 @@ func stageMacRuntime(stage string) error {
 		return err
 	}
 
-	// 目标名固定，随应用一起安装时带上各自的许可说明
+	// Use fixed destination names and ship the corresponding license notices with the app.
 	files := map[string]string{
 		asset + "/lib/libonnxruntime." + ortVersion + ".dylib": "libonnxruntime." + ortVersion + ".dylib",
 		asset + "/LICENSE":               "LICENSE-onnxruntime.txt",
@@ -198,7 +198,7 @@ func download(url, dest string) error {
 	return nil
 }
 
-// extract 把 archive 里 files 的键（包内路径）解到 dir 下对应的值；有缺失则报错。
+// extract copies only the mapped archive paths to their matching names in dir and fails if an expected entry is missing.
 func extract(archive, dir string, files map[string]string) error {
 	f, err := os.Open(archive)
 	if err != nil {

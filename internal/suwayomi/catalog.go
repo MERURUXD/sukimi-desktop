@@ -53,8 +53,8 @@ func (s *Session) SourceFilters(ctx context.Context, source string) ([]backend.F
 	return filterFields(r.Source.Filters, ""), nil
 }
 
-// 筛选的键是「位置路径/类型」，如 "7.1.0/toggle"：Suwayomi 按位置改筛选，值的写法又随类型变，
-// 键里带上两者，搜索时不用再取一遍筛选就能拼出请求。
+// A filter key encodes its position and type, for example "7.1.0/toggle". Suwayomi addresses filters by position and their values depend on the type.
+// Keeping both in the key lets search assemble the change request without fetching filters again.
 func filterKey(path, typ string) string { return path + "/" + typ }
 
 var filterTypes = map[string]string{
@@ -68,8 +68,8 @@ var filterTypes = map[string]string{
 	"GroupFilter":     backend.FieldGroup,
 }
 
-// 生成代码的每层分组有不同的切片类型，在这里转成同一种递归模型。
-// 没有类型名的给空 Type，认不出的原样给出类型名，由界面报错。
+// Generated groups use different slice types at each level; convert them into one recursive model.
+// Missing type names yield an empty Type. Preserve unknown names so the UI can report them.
 func filterFields[T SourceFilterFields](fields []T, parent string) []backend.Field {
 	if fields == nil {
 		return nil
@@ -151,7 +151,7 @@ var triStates = map[string]TriState{
 	backend.TriExclude: TriStateExclude,
 }
 
-// filterChanges 把筛选值按位置路径的先后（同网页版逐项遍历的顺序）拼成 Suwayomi 的改动列表，组里的套 GroupChange。
+// filterChanges orders edits by numeric position path, matching the web client's visit order, and wraps nested edits in GroupChange.
 func filterChanges(values map[string]string) ([]FilterChangeInput, error) {
 	type change struct {
 		path []int

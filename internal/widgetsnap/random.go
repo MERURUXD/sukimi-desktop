@@ -2,8 +2,8 @@ package widgetsnap
 
 const Random Kind = "random"
 
-// RandomData 是「随机推荐」的候选池：书库里还没开始读的作品按 Day（本地日期）挑出的至多 20 部，
-// 顺序即「换一部」的顺序。游标、自动换与「只推荐有评分的」都是扩展自己的设置，不在这里。
+// RandomData is the day's candidate pool of up to 20 unread library titles, selected by Day in the local calendar.
+// The order is used to advance to another title. The extension owns its cursor, auto-advance, and rated-only settings.
 type RandomData struct {
 	Day   string       `json:"day"`
 	Items []RandomItem `json:"items"`

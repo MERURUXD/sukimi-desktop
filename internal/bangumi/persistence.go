@@ -131,6 +131,6 @@ func replaceFile(path string, data []byte) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	// 同目录替换避免跨卷复制及先删旧文件，写入失败仍保有完整的上一份快照。
+	// Replace from a temporary file in the same directory so there is no cross-volume copy or early deletion of the previous snapshot.
 	return os.Rename(name, path)
 }

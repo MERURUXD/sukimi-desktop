@@ -20,7 +20,7 @@ func (s *Session) WorkMarks(ctx context.Context) (backend.WorkMarkSnapshot, erro
 	if err != nil {
 		return backend.WorkMarkSnapshot{}, err
 	}
-	// level 8 的 adultSources 也含混合图源，不能据此推断纯成人分级。
+	// At API level 8, adultSources includes mixed-content sources and does not imply an adult-only rating.
 	out := backend.WorkMarkSnapshot{Values: snapshot.Values}
 	if snapshot.SourceRatings != nil {
 		out.AdultSources = make(map[string]bool)

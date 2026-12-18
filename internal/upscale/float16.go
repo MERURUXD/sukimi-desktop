@@ -2,7 +2,7 @@ package upscale
 
 import "math"
 
-// IEEE-754 binary32 <-> binary16 转换，供 FP16 输入输出 ONNX 模型（SPAN / AnimeSharpV4）使用。
+// IEEE-754 binary32 to and from binary16 for ONNX FP16 input and output (SPAN / AnimeSharpV4).
 func float32ToFloat16(f float32) uint16 {
 	bits := math.Float32bits(f)
 	sign := uint16((bits >> 16) & 0x8000)

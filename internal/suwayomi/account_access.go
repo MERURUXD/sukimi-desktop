@@ -8,8 +8,8 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
-// settingsAccountWire 是设置各域（下载、书库与图源、同步、备份）共用的当前账号查询结果：
-// 管理员或有 MANAGE_SETTINGS 权限的账号能改全局设置。下载设置的生成代码按旧名字引用它。
+// settingsAccountWire is the current-account payload shared by download, library/source, sync, and backup settings.
+// Administrators and accounts with MANAGE_SETTINGS can change global settings. Generated download code refers to it by its older name.
 type settingsAccountWire struct {
 	ID          *int      `json:"id"`
 	Roles       *[]string `json:"roles"`
@@ -45,8 +45,8 @@ func (w settingsAccountWire) value() (backend.DownloadSettingsAccess, error) {
 	return backend.DownloadSettingsAccess{UserID: id, CanManageGlobal: global}, nil
 }
 
-// isLegacyAccountError：旧版服务端没有 user / roles / permissions 字段，查询整份报校验错，
-// 这时按单用户、能改全局设置处理。
+// isLegacyAccountError recognizes query validation failures for missing user, roles, or permissions on older servers.
+// In that case, use the legacy single-user behavior with global settings access.
 func isLegacyAccountError(err error) bool {
 	var list gqlerror.List
 	if !errors.As(err, &list) || len(list) == 0 {

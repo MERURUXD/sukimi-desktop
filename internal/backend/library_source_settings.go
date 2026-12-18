@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// LibrarySourceSettings 是 Suwayomi 的书库更新与图源设置（含 FlareSolverr、KCEF）。Conn 不一定实现，界面用类型断言取。
+// LibrarySourceSettings is an optional Conn capability for Suwayomi library updates and source settings, including FlareSolverr and KCEF.
 type LibrarySourceSettings interface {
 	ReadLibrarySourceSettingsAccess(ctx context.Context) (LibrarySourceSettingsAccess, error)
 	ReadLibrarySourceSettings(ctx context.Context, access LibrarySourceSettingsAccess) (LibrarySourceSettingsSnapshot, error)

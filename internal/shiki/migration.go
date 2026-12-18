@@ -10,8 +10,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// MigrationBook 列出全部章节，源上消失的也列：它们带着阅读记录，迁移照样按话号带过去。
-// 未读、已下载数同书库一样只数源上还列着的。
+// MigrationBook includes delisted chapters because they may carry reading records that can still be matched by chapter number.
+// Unread and downloaded counts cover only chapters currently listed by the source, as in the library.
 func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (backend.MigrationBook, error) {
 	d, err := call(ctx, s, func(c *client.Client) (api.MangaDetail, error) {
 		if fromSource {
@@ -47,9 +47,9 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 
 func (s *Session) MigratesAll() bool { return true }
 
-// Migrate 交给 Shiki 的迁移接口一次做完：入库、分类、追踪、各话状态与元数据都带，按话号对上章节，
-// 在一个事务里；不删下载（下载是公共的）。选项里只看 KeepOld。
-// 结果里的已读、书签是迁移前后目标作品上新标上的。
+// Migrate delegates copying library membership, categories, tracking, chapter state, and metadata to Shiki, matching by chapter number.
+// The server runs the move in one transaction and keeps shared downloads. Only KeepOld is used.
+// The result contains read flags and bookmarks newly set on the destination.
 func (s *Session) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (backend.MigrateResult, error) {
 	var out backend.MigrateResult
 	before, err := s.MigrationBook(ctx, to, false)
@@ -64,7 +64,7 @@ func (s *Session) Migrate(ctx context.Context, from, to int, opts backend.Migrat
 		return out, err
 	}
 	out.Removed, out.TracksAttempted = out.RemoveAttempted, true
-	// 迁移已经做完；读不到结果时由界面重读
+	// The move already finished. Let the UI reread if the result could not be loaded.
 	after, err := s.MigrationBook(ctx, to, false)
 	if err != nil {
 		return out, nil

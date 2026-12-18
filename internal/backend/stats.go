@@ -5,15 +5,15 @@ import (
 	"time"
 )
 
-// ReadingStats 汇总一段时间里的阅读：时长、读完的话数和页数按天给，另带按时长排的作品。
-// 后端版本过旧、没有阅读会话时返回 ErrNotSupported。
+// ReadingStats reports time, chapter completions, and pages by day, plus entries ranked by duration.
+// Backends too old to support reading sessions return ErrNotSupported.
 type ReadingStats interface {
 	ReadingStats(ctx context.Context, q StatsQuery) (StatsReport, error)
 }
 
-// StatsQuery 的 Since 含、Until 不含，零值不设边界；Offset 是本地与 UTC 的时差，决定一天从哪开始。
-// Top 是排行取几项，0 用服务端的默认。WorkID、MangaID 只算一部作品或一个条目；
-// 按作品要等后端支持作品阅读，不支持时返回 ErrNotSupported。
+// StatsQuery includes Since and excludes Until; zero means no bound. Offset is the UTC offset used to group days.
+// Top limits ranking entries; zero uses the server default. WorkID or MangaID restricts the report to one work or source entry.
+// Work-level queries require work-reading support, otherwise they return ErrNotSupported.
 type StatsQuery struct {
 	Since, Until time.Time
 	Offset       time.Duration
@@ -24,16 +24,16 @@ type StatsQuery struct {
 
 type StatsReport struct {
 	Duration    time.Duration
-	Pages       int // 有页码记录的会话读过的页，重读再算
-	UniquePages int // 不重复的页
-	// ByWork 说排行已按作品合并了来源；旧服务端只能按来源排。
+	Pages       int // Pages read in sessions with page records, including repeated reads.
+	UniquePages int // Distinct pages read.
+	// ByWork means the ranking merges sources by work. Older servers rank individual source entries.
 	ByWork bool
 	Days   []StatsDay
 	Top    []StatsWork
 }
 
-// StatsDay 是有阅读的一天，Date 为该日零点（StatsQuery.Offset 所在的时区）。
-// Chapters 优先用会话记下的读完；没有会话上报的日子退回按最后阅读时间数的章节。
+// StatsDay is a day with reading activity. Date is midnight at StatsQuery.Offset.
+// Chapters uses completion events on days with reported sessions or completions. Otherwise, count chapters by last-read time.
 type StatsDay struct {
 	Date     time.Time
 	Duration time.Duration
@@ -41,7 +41,7 @@ type StatsDay struct {
 	Pages    int
 }
 
-// StatsWork 是排行里的一项：同一作品的多个来源已合并时 WorkID 非零，Manga 为它的主条目。
+// StatsWork is a ranked entry. When grouped by work, WorkID is nonzero and Manga is the primary source entry.
 type StatsWork struct {
 	WorkID   int64
 	Manga    Manga

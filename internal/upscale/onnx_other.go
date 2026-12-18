@@ -4,7 +4,7 @@ package upscale
 
 import "errors"
 
-// Supported 说明本系统有没有推理实现。
+// Supported reports whether this platform implements inference.
 const Supported = false
 
 func openORTTileSession(_, _ string, _ int) (tileSession, error) {

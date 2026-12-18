@@ -16,7 +16,7 @@ var (
 	_ backend.WorkBackupPreview = (*Session)(nil)
 )
 
-// 各调用者可单独取消等待。探测结果只在当前轮次的探测成功时保留。
+// A caller can cancel waiting on its own. Cache a successful capability probe only for the current session generation.
 type apiCapability struct {
 	epoch       int
 	done        chan struct{}

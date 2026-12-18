@@ -10,12 +10,12 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 带编号和明细（结束、读完、页）的阅读记录从这一级起才收。
+// Reading records with an ID, end, completion, and page details are supported starting at this API level.
 const readingSessionAPILevel = 5
 
 var _ backend.ReadingSessions = (*Session)(nil)
 
-// RecordReading 报一次阅读到当时为止的累计。章节已从服务端删掉时服务端略过它，不算出错。
+// RecordReading reports cumulative totals for one session. The server ignores a deleted chapter rather than failing the write.
 func (s *Session) RecordReading(ctx context.Context, r backend.ReadingSession) error {
 	if r.ID == "" || r.Chapter <= 0 {
 		return backend.ErrRejected
@@ -51,7 +51,7 @@ func readingReport(r backend.ReadingSession) api.ReadingSession {
 
 var _ backend.ReadingLog = (*Session)(nil)
 
-// ReadingLog 列出记下的阅读会话；会话的明细和这份列表同一级起才有。
+// ReadingLog lists recorded sessions and requires the same API level as session details.
 func (s *Session) ReadingLog(ctx context.Context, q backend.ReadingLogQuery) (backend.Page[backend.ReadingEntry], error) {
 	page, err := callAtAPILevel(ctx, s, readingSessionAPILevel, func(c *client.Client) (api.ReadingPage, error) {
 		return c.ReadingSessions(ctx, client.ReadingQuery{Since: q.Since, Until: q.Until, Cursor: q.Cursor, Limit: q.Limit})

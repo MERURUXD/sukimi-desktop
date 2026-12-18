@@ -9,7 +9,7 @@ const MinServerVersion = "v2.4.2366"
 
 var versionRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 
-// ServerTooOld 在版本号无法识别时返回 known=false 且不判为过旧，以免拦截自编译或预览版服务端。
+// ServerTooOld returns known=false without rejecting unreadable version numbers, allowing custom builds and previews.
 func ServerTooOld(version string) (old, known bool) {
 	v, ok := parseVersion(version)
 	if !ok {

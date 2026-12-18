@@ -21,9 +21,9 @@ const (
 )
 
 type MetadataPlan struct {
-	BeforeLibrary map[string]string // 入库前先写手动 NSFW 标记，避免新版本入库后短暂暴露。
+	BeforeLibrary map[string]string // Set the manual NSFW mark before adding to the library to avoid momentarily exposing the destination.
 	Set           map[string]string
-	Remove        []string // 目标写入成功后才清理旧键。
+	Remove        []string // Clear old keys only after destination writes succeed.
 	Warnings      []MetadataWarning
 }
 
@@ -132,7 +132,7 @@ func (plan *MetadataPlan) mergeTags(metas map[string]string, oldKey, newKey stri
 }
 
 func parseTagEdit(value string) (tagEdit, bool) {
-	// 只读取网页版认识的字段。字段可以缺省，但损坏的列表不能当成空列表覆盖。
+	// Read only fields the web client recognizes. Fields may be absent, but never replace a malformed list with an empty one.
 	var raw map[string]json.RawMessage
 	var edit tagEdit
 	if err := json.Unmarshal([]byte(value), &raw); err != nil || raw == nil {
@@ -170,7 +170,7 @@ func cleanTag(name string) string {
 	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool {
 		return r == '\ufeff' || (unicode.IsSpace(r) && r != '\u0085')
 	}), " ")
-	// 网页以 30 个 UTF-16 单元为上限。保留完整字符，避免截出半个代理对。
+	// The web client limits this to 30 UTF-16 code units. Do not truncate inside a surrogate pair.
 	units := 0
 	for i, r := range name {
 		units += utf16.RuneLen(r)

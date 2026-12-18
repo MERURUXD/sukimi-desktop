@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Origins 的 Mihon 来自图源答应的 Mihon 图源 ID：备份导进来的图源答应备份里的那个，插件图源答应插件声明的。
+// Origins gets declared Mihon source IDs from the backup for imported sources and from the plugin for plugin sources.
 func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
 	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
 	if err != nil {
@@ -44,7 +44,7 @@ func (s *Session) ResolveOrigins(ctx context.Context, refs []backend.MangaRef) (
 		all[i] = api.MihonManga{Source: mihon, SourceName: r.SourceName, URL: r.URL, Title: r.Title}
 	}
 	out := make([]int, 0, len(refs))
-	// 标题和地址都不短，整批一万部常超过 Shiki 收的请求体大小，按字节分批
+	// Batch title and URL payloads by bytes; a library with ten thousand entries can exceed Shiki's body limit.
 	for req := range bodyBatches(all) {
 		ids, err := call(ctx, s, func(c *client.Client) ([]int64, error) { return c.ResolveManga(ctx, req...) })
 		if err != nil {
