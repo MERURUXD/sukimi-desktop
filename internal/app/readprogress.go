@@ -10,7 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
 
-// 翻页防抖延迟（对齐网页版），测试中会调短。
+// Debounce page-turn progress writes, matching the web app. Tests can shorten this delay.
 var progressDelay = 600 * time.Millisecond
 
 // progress captures the connection and context for this session. After a
@@ -47,12 +47,12 @@ func (a *app) progress() *progress.Syncer {
 					if w.Read {
 						a.syncTrackProgressMany([]int{res.(backend.Unread).Manga})
 					}
-					// 阅读器里只在读完一话时跟上；离开或从阅读器退出时补写的进度落盘后再跟一次
+					// While reading, refresh widgets only after saving a completed chapter. Also refresh after writes saved outside the reader or while quitting.
 					if w.Read || a.screen != screenReader || a.quitting == quitFlushing {
 						a.syncWidgets()
 					}
 					if st != nil {
-						// 若章节已存本机则同步记录离线进度
+						// Mirror the confirmed progress to the offline chapter record, if present, without queuing another server write.
 						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, false)
 					}
 				case st != nil && st.Has(w.Chapter):
@@ -62,7 +62,7 @@ func (a *app) progress() *progress.Syncer {
 					a.progressFailed(w, err)
 				}
 			}
-			// 等待退出时，期间新记下的进度（如衔接下一话后产生的）也立即冲洗；失败也推进退出，避免干等超时
+			// While quitting, flush progress recorded during the wait as well. Failed writes must not leave shutdown waiting for its timeout.
 			if a.quitting == quitFlushing {
 				if a.syncer != nil {
 					a.syncer.Flush()
@@ -93,7 +93,7 @@ func (a *app) progressFailed(w progress.Write, err error) {
 	a.fail(msg)
 }
 
-// progressSaved 是这一话的进度写成了（服务端，或本机副本）：之前没写成的作废。
+// progressSaved discards a previous write failure for this chapter after the server or the offline copy saves its progress.
 func (a *app) progressSaved(chapter int) {
 	if r := a.reader; r != nil {
 		r.unsaved.take(chapter)
@@ -115,7 +115,7 @@ func (a *app) setProgress(w progress.Write) {
 // as read, even if a page turn already cleared the top-bar notice.
 type unsavedProgress struct {
 	writes []progress.Write
-	err    error // 最近一次没写成的原因
+	err    error // Most recent write error.
 }
 
 func (u *unsavedProgress) add(w progress.Write, err error) {
@@ -169,7 +169,7 @@ func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
 	}
 }
 
-// 进度写成功后同步更新书库、详情、阅读器（从更新/历史进入时不经详情）、更新与历史各处缓存。
+// saved updates the library, live details (including ones owned by the reader), updates, and history after a successful write.
 func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 	changes := &a.progressChanges
 	changes.revision++
@@ -177,7 +177,7 @@ func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 		changes.mangas = map[int]progressManga{}
 	}
 	changes.mangas[u.Manga] = progressManga{unread: u.Count, revision: changes.revision}
-	// 用空白 chapter 探测此次变更类型，同步更新书库条目的 everRead/read，避免为首页推荐重拉全量书库。
+	// Probe the change on an empty chapter to update the library's reading markers without reloading the full library for Home recommendations.
 	probe := chapter{}
 	change(&probe)
 	touched := probe.read || probe.lastPage > 0
@@ -198,7 +198,7 @@ func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 		open = true
 		d.m.unread = u.Count
 		applyChapterChange(d, ids, change)
-		// 阅读器开着时每翻几页就写一次进度，不逐次落盘，离开阅读器时再存
+		// Page turns save progress periodically. Defer persisting the active reader's detail snapshot until the reader closes.
 		if a.readerDetail() != d {
 			a.persistDetail(d)
 		}
@@ -296,7 +296,7 @@ func (a *app) trackProgress(input bool) {
 		sync.Clear(ch.id)
 		return
 	}
-	// 跨话的胶囊和长条的分隔说「已读完」认的就是这里：读到末页、进度也按读完记的才算
+	// Mark the end for the transition notice and strip separator when progress tracking reaches a qualifying last page. This does not confirm a successful write.
 	if at.end {
 		if r.ended == nil {
 			r.ended = map[step]bool{}
@@ -325,17 +325,17 @@ func (r *reader) justLooking(c chapter) bool {
 
 func (r *reader) atEnd() bool {
 	p := r.pages[r.index]
-	// 双页时末页在这一屏里也算读到底；但图没载完不知道宽窄时配对只是暂定，
-	// 载完可能拆开（跨页大图独占一屏），这时还不能算末页看过了
+	// The final page in a two-page spread can count as the end, but an unloaded image makes the pairing provisional.
+	// Once its dimensions are known, a wide page may need a spread of its own.
 	if sp := r.spread(); len(sp) == 1 || !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
 		for _, i := range sp {
 			if q := r.pages[i]; q.step == p.step && q.num == q.total-1 {
-				// 末页拆成两半时读到后一半才算；宽窄未知时可能要拆，先不算
+				// If the last page is split, only its second half counts. Wait if unknown dimensions could still require a split.
 				return r.mode == "strip" || r.half == 1 || !r.maySplit() || q.orig != 0 && !pageWide(q)
 			}
 		}
 	}
-	// 长条是这一话的末页在可见范围里：可见的最后一行是它，或下面已露出后面的一话
+	// In strip mode, the current chapter's final page can be the last visible row or appear above a visible row from the next chapter.
 	if r.mode == "strip" && r.lastVisible < len(r.pages) {
 		q := r.pages[r.lastVisible]
 		return q.step > p.step || q.step == p.step && q.num == q.total-1
@@ -343,10 +343,10 @@ func (r *reader) atEnd() bool {
 	return false
 }
 
-// stripEnds 记长条里最上面一行那一话之后、末页的底也露在屏上的几话：最上面一行还在前一话时，短短的一话可能整个露在
-// 下面、从没当过当前这一话（到了底的最后一话就是这样）。底露在屏上同 seesEnd：下面还露着别的行，或是页表最后一页、
-// 滚到了底；从最上面一行到它的比例都要已知，按占位排的位置不作数。照读到末页记，读过的不动页码，跳过的重复不写。
-// 返回记没记新的一话。
+// stripEnds queues read progress for chapters below the current one in strip mode. A short chapter can be fully visible
+// without ever becoming the current chapter. Count its last page only when another row is visible below it or
+// it is the final row and the viewport is at the bottom. All aspect ratios from the top row through it must be known.
+// Leave already-read chapters and skipped duplicates alone. Report whether any new completion was recorded.
 func (a *app) stripEnds() bool {
 	r := a.reader
 	if r.mode != "strip" || a.libraryWriting || r.end != nil {
@@ -363,7 +363,7 @@ func (a *app) stripEnds() bool {
 			continue
 		}
 		if i == r.lastVisible && (i < len(r.pages)-1 || !r.atBottom()) {
-			break // 只露出了末页的上面一截
+			break // Only the top of the chapter's last page is visible.
 		}
 		if r.ended == nil {
 			r.ended = map[step]bool{}
@@ -384,7 +384,7 @@ func (a *app) leaveChapter(from, to step) {
 		sync.Flush()
 		return
 	}
-	// 换话可能已经把 from 的页换掉了，页数用跟踪时记下的
+	// A chapter switch may already have replaced the old pages, so use the total saved during tracking.
 	forward := r.ahead(from, to) && from != r.unfinished
 	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, forward, r.curTotal-1); ok {
 		w.Chapter = from.id
@@ -394,7 +394,7 @@ func (a *app) leaveChapter(from, to step) {
 }
 
 func (a *app) markChapters(d *detail, idx []int, read bool) {
-	// 章节快照可能比界面请求的编号短
+	// The chapter snapshot may not contain every index requested by the UI.
 	var ids []int
 	for _, i := range idx {
 		if i < 0 || i >= len(d.chapters) {
@@ -411,7 +411,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 	})
 }
 
-// markChapterIDs 把章节标为已读或未读（未读同时清掉读到的页），成功后同步各处缓存和追踪进度。
+// markChapterIDs marks chapters read or unread, clearing page positions when marking unread. Update caches on success, and sync trackers when marking read.
 func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
@@ -428,7 +428,7 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 				failed(err)
 				return
 			}
-			// 统一视图一次能标几个来源的章节，每部各回一条未读数
+			// A selection in the unified view can span sources. The server returns an unread count for each affected manga.
 			var mangas []int
 			for _, u := range unread {
 				a.saved(u, ids, func(c *chapter) {

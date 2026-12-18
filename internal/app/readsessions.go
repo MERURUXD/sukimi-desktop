@@ -11,37 +11,37 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readsession"
 )
 
-// 阅读会话：阅读器按话记下这一次读了多久、看过哪些页、读没读到最后一页，攒着报给 Shiki，
-// 阅读统计的时长、页数和读完次数都从这里来。Suwayomi 没有这个接口，不记。
+// Record time spent, pages shown, and whether the end was reached for each reader visit. Shiki uses these reports
+// for reading statistics. Suwayomi does not support this API, so do not record visits for it.
 //
-// 不另起定时器：读着的时候有输入或翻页，离上次报过了 readingReportEvery 就报一次；
-// 切走窗口、换一话、关阅读器、退出时再报。没发出去的同待回传的进度一样存在这个账号的离线目录里
-// （offline.Store），登录、换服务端时不删，读不出来时不覆盖，下次连上同一个账号接着发。
+// There is no separate reporting timer. Input or reader updates can trigger a report once readingReportEvery has elapsed.
+// Also report on loss of focus, chapter changes, reader close, and quit. Persist unsent reports when the account's offline store is available,
+// without replacing unreadable files. Reconnect to the same account to resume sending them.
 
-// readingReportEvery 是读着的时候隔多久报一次。
+// Minimum interval between periodic reports during an active visit.
 var readingReportEvery = 2 * time.Minute
 
 type readingState struct {
 	visit    *readsession.Visit
-	reported time.Time // 这一次访问上次报的时刻
+	reported time.Time // Last report attempt, or the start of this visit if none has been attempted.
 	outbox   []readingEntry
 	rev      int
 	sending  bool
-	// synced 是 outbox 已经对过的离线目录：上次没发完的并了进来，这边有的也存了进去。
-	// 目录换了（迁移后重新接上、晚接上）就要再对一次
+	// synced identifies the store already checked against the outbox. It does not guarantee that all writes succeeded.
+	// Reconcile again if the store is attached late or replaced after a migration.
 	synced *offline.Store
-	// unsupported：这台服务端太旧，收不了阅读会话，这个会话里不再记
+	// Stop recording for this connection session once the server reports that it does not support reading sessions.
 	unsupported bool
-	// settled 是等此刻报了的都发完再做的事（afterReading）
+	// Callbacks waiting for the current send sequence to settle (see afterReading).
 	settled []func(sent bool)
 }
 
 type readingEntry struct {
 	s   backend.ReadingSession
-	rev int // 同一次访问报了新的累计就换一个号，发出去的那份回来时据此判断能不能删
+	rev int // Each new cumulative report gets a revision. A reply must not remove a newer report of the same visit.
 }
 
-// readingTarget 是这时读的能不能记：连着支持阅读会话的后端，或在 Shiki 账号的离线书架上（连上后再发）。
+// readingTarget requires a connected backend that supports reading sessions or a resolved Shiki account on the offline shelf.
 func (a *app) readingTarget() bool {
 	if a.reading.unsupported {
 		return false
@@ -54,12 +54,12 @@ func (a *app) readingTarget() bool {
 	return o.Kind == backend.Shiki && o.Resolved()
 }
 
-// readingOwner 是阅读记录属于的账号：连着时是会话的，离线书架上是书架所属的（没连上过时 a.account 还是空的）。
+// readingOwner uses the connection's account when online and the offline shelf's owner when offline, even before a connection sets a.account.
 func (a *app) readingOwner() backend.Account { return a.offlineOwner() }
 
-// readingSeen 跟着阅读器的位置和输入走：换了一话或隔了太久就另起一次，记下这一屏看到的页。
-// input 为假时是图载完、排版定下来这类不是人动的变化：只补记这一屏的页，不算操作，
-// 不把停手后的空闲往后推；停了手就不另起一次。完成界面开着时不记：它不是页。
+// readingSeen tracks the visible pages and starts a new visit after a chapter or page-count change or a long enough gap.
+// With input false, layout changes and loaded images can add visible pages without counting as input
+// or extending the idle cutoff. Do not create a visit after the user goes idle, or record pages under the completion screen.
 func (a *app) readingSeen(input bool) {
 	r := a.reader
 	if r == nil || r.end != nil || len(r.pages) == 0 || r.index < 0 || r.index >= len(r.pages) || !a.readingTarget() {
@@ -82,7 +82,7 @@ func (a *app) readingSeen(input bool) {
 	}
 	v := st.visit
 	if v == nil {
-		// 不是人动的变化只在还读着时（长条图载完、可见的换到了下一话）接着记，沿用上一次的最后操作
+		// Without input, start a replacement visit only if the previous visit is neither stale nor idle, and inherit its last input time.
 		if !input && (prev == nil || prev.Idle(now)) {
 			return
 		}
@@ -96,13 +96,13 @@ func (a *app) readingSeen(input bool) {
 	if input {
 		v.Touch(now)
 	}
-	// 只记这一屏里属于当前这一话的页；预加载的不算。双页时图没载完不知道宽窄，配对只是暂定，
-	// 载完可能拆开（跨页大图独占一屏），这时只记当前页，载完后会再走到这里
+	// Count only visible pages from the current chapter, not prefetched pages. An unloaded spread may split once image widths are known,
+	// so count only the current page until layout is recomputed.
 	first, last := r.shownRange()
 	if r.mode != "strip" && first != last && slices.ContainsFunc(r.spread(), func(i int) bool { return r.pages[i].orig == 0 }) {
 		first, last = r.index, r.index
 	}
-	// 长条一屏里可能同时有这一话的末页和接上的下一话开头，末页在可见范围里就算读完
+	// A strip viewport can show the next chapter below this one. A visible final page of the current chapter still counts as reaching its end.
 	end := r.atEnd()
 	for i := max(first, 0); i <= last && i < len(r.pages); i++ {
 		if q := r.pages[i]; q.step == p.step {
@@ -125,7 +125,7 @@ func readingPageCount(n int) int {
 	return n
 }
 
-// readingFront 跟着窗口在不在前台：切走时停表并报一次，回来接着记。
+// readingFront pauses and reports when the window loses focus, and resumes on return.
 func (a *app) readingFront(front bool) {
 	a.front = front
 	if front {
@@ -135,7 +135,7 @@ func (a *app) readingFront(front bool) {
 	}
 }
 
-// readingPause 停表并报一次：窗口切走，或打开了完成界面。
+// readingPause pauses the visit and reports when the window loses focus or the completion screen opens.
 func (a *app) readingPause() {
 	v := a.reading.visit
 	if v == nil {
@@ -146,8 +146,8 @@ func (a *app) readingPause() {
 	a.reportVisit(a.now, false)
 }
 
-// readingResume 回到页上接着记：窗口回到前台，或从完成界面回到页上。窗口在后台、完成界面开着时不走表；
-// 离开太久回来算新的一次。
+// readingResume resumes on return to a page in the foreground. Do not run the clock behind the completion screen.
+// If the gap made the old visit stale, end it and start a new one.
 func (a *app) readingResume() {
 	v := a.reading.visit
 	if v == nil || !a.front || a.reader != nil && a.reader.end != nil {
@@ -162,7 +162,7 @@ func (a *app) readingResume() {
 	v.Resume(a.now)
 }
 
-// endVisit 结束这一次访问并报上去：离开阅读器、换一话、退出、换会话时调用。
+// endVisit reports and clears the visit when changing chapters, closing the reader, quitting, or switching connection sessions.
 func (a *app) endVisit(now time.Time) {
 	a.reportVisit(now, true)
 	a.reading.visit = nil
@@ -176,7 +176,7 @@ func (a *app) reportVisit(now time.Time, end bool) {
 	}
 	st.reported = now
 	s := v.Report(now, end)
-	// 打开就走、一页都没看到的不报
+	// Do not send a visit with no active time, visible pages, or completion.
 	if s.Active <= 0 && len(s.Pages) == 0 && s.Completed.IsZero() {
 		return
 	}
@@ -203,7 +203,7 @@ func (st *readingState) sessions() []backend.ReadingSession {
 	return out
 }
 
-// readingStore 是存没发完的阅读会话的离线目录；属于别的账号（同一地址换了人）时不用。
+// readingStore returns only the offline store belonging to this reading account, not another account on the same server.
 func (a *app) readingStore() *offline.Store {
 	st := a.offStore()
 	if st == nil || st.Owner() != a.readingOwner() {
@@ -212,9 +212,9 @@ func (a *app) readingStore() *offline.Store {
 	return st
 }
 
-// loadReading 把离线目录里上次没发完的并进来再发：进主界面时、离线目录接上时，或在离线书架上开始读时。
-// 这次又报过的以新的为准。离线目录还没接上（正在迁移、还在打开）时先不对，接上后再来；
-// 其间报的只在内存里，接上时补存进去。
+// loadReading merges persisted unsent reports into the outbox when entering the app, attaching the store, or starting to read offline.
+// A report already in memory takes precedence. If the store is not ready, send what we can and keep unsent reports in memory.
+// Reconcile and persist them when the store becomes available.
 func (a *app) loadReading() {
 	st := &a.reading
 	if !a.readingTarget() {
@@ -245,8 +245,8 @@ func (a *app) loadReading() {
 	a.sendReading()
 }
 
-// afterReading 等此刻报了的阅读会话都发完再调 fn：服务端的阅读统计这才算上它们。sent 为假是有没发出去的
-// （断网、服务端忙），这时取到的统计不全。
+// afterReading waits for an in-flight send sequence before fetching reading statistics; without an active send it calls fn immediately.
+// sent indicates an empty outbox, not that every report was accepted. Queued reports may be missing from statistics.
 func (a *app) afterReading(fn func(sent bool)) {
 	st := &a.reading
 	if st.sending {
@@ -256,7 +256,7 @@ func (a *app) afterReading(fn func(sent bool)) {
 	fn(len(st.outbox) == 0)
 }
 
-// sendReading 一次发一条，按记下的先后发。
+// sendReading sends one queued report at a time, in outbox order.
 func (a *app) sendReading() {
 	st := &a.reading
 	rs, ok := a.conn.(backend.ReadingSessions)
@@ -283,7 +283,7 @@ func (a *app) readingSent(e readingEntry, err error) {
 			}
 		}
 	case err == nil || errors.Is(err, backend.ErrRejected) || errors.Is(err, backend.ErrNotFound) || errors.Is(err, backend.ErrForbidden):
-		// 服务端不收的（章节没了、页数对不上）再发也一样，丢掉；同一次访问发出后又报了新的就留着新的
+		// Settle accepted and permanently rejected reports. Keep newer revisions in memory and remove a stored report only if its contents still match.
 		if err != nil {
 			log.Printf("阅读记录服务端不收，丢掉：%v", err)
 		}
@@ -297,7 +297,7 @@ func (a *app) readingSent(e readingEntry, err error) {
 		}
 		a.sendReading()
 	default:
-		// 断网、服务端忙：留着，下次报的时候或下次连上再发
+		// Keep the report queued on transient failures. Try again when reporting or reconnecting.
 		log.Printf("阅读记录没发出去：%v", err)
 	}
 	if !st.sending {
@@ -312,11 +312,11 @@ func (a *app) readingSent(e readingEntry, err error) {
 	}
 }
 
-// resetReading 在换会话前收尾：这时账号和离线目录还是旧的，正读的这一次存进旧账号的离线目录。
+// resetReading finishes the active visit while the old account and offline store are still selected.
 func (a *app) resetReading() {
 	if a.reading.visit != nil {
 		tick()
-		// 只存不发：旧会话的连接马上作废，下次连上同一个账号时再发
+		// Persist without starting a send on the outgoing connection. Replay when the same account reconnects.
 		a.reading.sending = true
 		a.endVisit(a.now)
 	}
