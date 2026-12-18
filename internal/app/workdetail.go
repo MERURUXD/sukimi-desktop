@@ -47,23 +47,23 @@ type workDetail struct {
 	mode              workSheetMode
 	search            string
 	unlinkID          int
-	unlinkPick        int // 解除首选来源时选的新首选
+	unlinkPick        int // proposed replacement for the primary after unlinking it
 	activitySupported bool
 	activity          *workActivity
 
-	// 关联来源的全局搜索
+	// Search all sources for entries to link.
 	link       *workLinkSearch
-	linkAll    bool         // 搜全部语言的图源
-	linking    int          // 正在关联的条目，0 为没有
-	linkAdding bool         // 正在关联的条目要先加入书库
-	linked     map[int]bool // 这次打开后刚关联上、服务端成员集还没刷新到的
+	linkAll    bool         // include sources in all languages
+	linking    int          // manga ID being linked; zero when idle
+	linkAdding bool         // add the candidate to the library before linking it
+	linked     map[int]bool // optimistic membership until a server refresh arrives
 
-	// 统一章节视图，只在有几个成员时用
-	view     int             // 章节列表看哪个来源：0 为全部来源，否则是那个成员的作品号（原始列表）
-	others   map[int]*detail // 其他成员的章节，按需载入（loadMembers）
-	pending  []int           // 排队等着取章节的成员
-	expanded map[int]bool    // 展开了版本的行，按行的身份（chapterLine.key.id）
-	base     chapterBase     // 统一的结果，成员的章节列表换了才重算
+	// Combined chapter view for works with multiple members.
+	view     int             // zero shows all sources; a member manga ID shows its original list
+	others   map[int]*detail // other members' details, fetched on demand by loadMembers
+	pending  []int           // member manga IDs queued for chapter loading
+	expanded map[int]bool    // expanded version rows keyed by chapterLine.key.id
+	base     chapterBase     // cached chapter unification, refreshed when the member inputs change
 }
 
 func (a *app) initWorkDetail(d *detail) {
@@ -120,21 +120,21 @@ func (a *app) refreshWorkDetail(d *detail) {
 			}
 			defer a.resumeCheck()
 			defer a.resumeDetail(d)
-			// 阅读器读到这部的最后一话时在等作品有几个来源（onward）：查完了（成或败）接着走
+			// At a source's last chapter, onward can be waiting for membership. Recheck it after this lookup succeeds or fails.
 			if r := a.reader; r != nil && r.home == d && len(r.pages) > 0 {
 				defer a.readerSettled()
 			}
 			w.loading, w.loadErr = false, err
 			if !membershipKnown {
 				w.supported = w.supported || supported
-				// 能力探测不可用时保留旧服务端的阅读入口。已确认支持分组时先确认归属。
+				// Treat a failed lookup as checked only while group support is unconfirmed; otherwise membership remains unresolved.
 				w.checked = !w.supported
 				return
 			}
 			changed := w.work.ID != group.ID || w.work.Revision != group.Revision
 			w.checked, w.supported, w.activitySupported = true, supported, activitySupported
 			w.work, w.members = group, members
-			w.linked = nil // 服务端的成员集已经算上刚关联的，乐观标记不再需要
+			w.linked = nil // The server's membership now replaces the optimistic overlay.
 			if w.view != 0 && !slices.Contains(group.MangaIDs, w.view) {
 				w.view = 0
 			}
@@ -172,7 +172,7 @@ func (a *app) writeWork(d *detail, write workWrite) {
 	if a.shownDetail() != d || w == nil || !w.supported || w.writing {
 		return
 	}
-	// 后台刷新不拦截已展示的操作。服务端按用户确认时的版本校验写入。
+	// A background refresh need not block an action already offered; the server checks the revision the user confirmed.
 	w.writing, w.actionErr = true, nil
 	works, ctx := a.conn.(backend.Works), w.ctx
 	a.later(func() func() {
@@ -181,7 +181,7 @@ func (a *app) writeWork(d *detail, write workWrite) {
 			a.reloadPersonalMembership()
 			a.loadLibrary()
 			if a.detail != d {
-				// 导航后写入仍可能提交。新详情读它自己归属，以免写入前的结果覆盖。
+				// The write may commit after navigation. Refresh the new detail's own membership rather than applying the old result to it.
 				if next := a.detail; next != nil {
 					a.refreshWorkDetail(next)
 				}
@@ -212,15 +212,15 @@ func linkWorkMembers(ctx context.Context, works backend.Works, current, candidat
 	return err
 }
 
-// linked 记录关联后的作品修订。旧服务端撤销时用 joined 与 created 还原分组。
+// linked records the post-write revision. Older servers use joined and created to undo the membership change.
 type workLinkChange struct {
 	joined  int
 	linked  backend.Work
 	created bool
 }
 
-// linkWork 把两个条目放进同一部作品：一方已在作品里就把另一方并进去，都不在就新建。
-// primary 只在新建时用，已有作品保留原来的首选。
+// linkWork leaves existing group mates together, adds a standalone entry to an existing group, or groups two standalone entries.
+// Use primary only for creation. Adding to an existing group keeps its primary; joining two existing groups requires merge support.
 func linkWork(ctx context.Context, works backend.Works, current, candidate, primary int) (workLinkChange, error) {
 	w, err := workForManga(ctx, works, current)
 	if err != nil {
@@ -328,7 +328,7 @@ func workSourceName(name, id string) string {
 	return id
 }
 
-// 始终按服务端的成员集排版，即使条目资料暂缺，也能把它解除。
+// Use server membership even when a summary is missing so the row can still be unlinked.
 func workSheetMembers(w *workDetail) []backend.Manga {
 	members := make([]backend.Manga, 0, len(w.work.MangaIDs))
 	for _, id := range w.work.MangaIDs {
@@ -459,7 +459,7 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 				workAddRow(m.WorkSearchOtherSources(), act(func() { a.startWorkLink(d) }))
 				ui.Text(m.WorkLinkHint()).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(0, 8))
 			}
-			// 只剩一个成员的分组也能解散
+			// A group with one member can still be dissolved.
 			if w.work.ID != 0 {
 				ui.Box().Style(style.Height(1), style.Background(kitTokens().Border), style.Margin(0, 8))
 				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
@@ -474,7 +474,7 @@ func (a *app) workSourcesView(d *detail, m locales.Messages) {
 	})
 }
 
-// workCurrentSummary 是还没进作品分组时正在看的条目，按服务端成员的样子排版。
+// workCurrentSummary represents the current entry before it belongs to a group, using the same fields as server members.
 func (a *app) workCurrentSummary(d *detail) backend.Manga {
 	return backend.Manga{
 		ID: d.m.id, Title: d.m.title, SourceID: cmp.Or(d.sourceID, d.m.source), SourceName: cmp.Or(d.source, d.m.sourceName),
@@ -482,7 +482,7 @@ func (a *app) workCurrentSummary(d *detail) backend.Manga {
 	}
 }
 
-// workDangerLink 是文字样式的危险操作（解散作品分组）：和 btnLink 一样大小，文字用报错色。
+// Use the standard link-button dimensions with the destructive text color.
 func workDangerLink(label string, fg style.Color, do func()) ui.Element {
 	tk := kitTokens()
 	b := ui.ButtonBase().Label(label).Style(style.Height(28), style.Padding(0, 8), style.Radius(14),
@@ -501,16 +501,16 @@ func workList(rows func()) {
 	})
 }
 
-// workSourceMeta 是来源行的第二行小字：这个来源读到哪一话，以及它比合并后的章节少几话。
-// 只用手上已有的章节算，不为此取任何成员：这个来源的章节没载入时为空。缺几话在成员没载齐、
-// 序列里有拿不准的话、这个来源不在主序列里（结构不兼容）时不说——宁可不说，也不给错的数。
+// workSourceMeta shows progress for this source and, when reliable, its gap from the combined chapter sequence.
+// Do not fetch chapters for this row. Leave it blank if this member's chapters are unavailable.
+// Omit the gap if the combined result is partial, this member's coverage is uncertain, or the member is outside the main sequence.
 func (a *app) workSourceMeta(d *detail, id int, m locales.Messages) string {
 	md := d.member(id)
 	if md == nil || md.loading || len(md.chapters) == 0 {
 		return ""
 	}
-	// 多来源取统一结果里的号（各成员都在里面），单来源按这个来源自己的章节认一次；两者都只在
-	// 章节列表换了时才真的重算，和章节列表此刻看的是哪个来源无关
+	// Use cached headings from the combined result for multiple sources or from the member's own chapters for a single source.
+	// The headings do not depend on which source's list is currently shown.
 	w := d.work
 	var heads map[int]workch.Heading
 	if w.multi() {
@@ -539,8 +539,8 @@ func (a *app) workSourceMeta(d *detail, id int, m locales.Messages) string {
 	return strings.Join(parts, " · ")
 }
 
-// lastReadIn 是一份章节列表里读到的那一话：最近读过的一话，都没有阅读时间时是标成已读或读到一半的
-// 最新一话（别处「全部标为已读」不带时间）；没读过为 -1。
+// lastReadIn returns the index with the latest positive reading timestamp, or the last read or partially read entry in list order.
+// A bulk mark-as-read action may leave no timestamp. Return -1 if there is no reading state.
 func lastReadIn(chs []chapter) int {
 	recent, marked := -1, -1
 	for i, c := range chs {
@@ -557,8 +557,8 @@ func lastReadIn(chs []chapter) int {
 	return marked
 }
 
-// workSourceRow 是作品来源里的一行：封面、书名与标记、来源与话数、读到哪一话与缺几话；
-// 按钮读或切换，更多操作收在 ⋯ 里。
+// A source row keeps its progress and chapter coverage alongside the summary;
+// less common operations live in the overflow menu.
 func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	w := d.work
 	tk := kitTokens()
@@ -585,7 +585,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 		var mg *manga
 		switch {
 		case current:
-			mg = d.m // 正在看的条目就是详情里那一个；按摘要重建会丢掉它的封面
+			mg = d.m // Reuse the current detail's manga so rebuilding from the summary does not discard its cover.
 		case !missing:
 			mg = a.workManga(sum)
 		}
@@ -638,7 +638,7 @@ func (a *app) workSourceRow(d *detail, sum backend.Manga, m locales.Messages) {
 	})
 }
 
-// workCandidateRow 是书库里繁简转换后同名的条目，点关联直接并进来。
+// Render a library candidate whose title matched after traditional/simplified normalization.
 func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 	w := d.work
 	a.wantCover(cand)
@@ -668,7 +668,6 @@ func (a *app) workCandidateRow(d *detail, cand *manga, m locales.Messages) {
 	})
 }
 
-// workAddRow 是搜索其他来源的入口行。
 func workAddRow(title string, click func()) {
 	tk := kitTokens()
 	row := ui.ButtonBase().Key("work-add").Label(title).Style(
@@ -700,7 +699,7 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 		style.Align(style.Stretch), style.Direction(style.Vertical), style.Gap(2), style.Padding(8), style.Radius(rowR), style.Width(style.Fill),
 	)
 	stateFill(row, style.Transparent, tk.SurfaceSubtle, tk.SurfaceSelected)
-	// 主来源与当前来源在次行标记，书名与来源各保留一行以免截掉版本。
+	// Keep source information (including primary/current labels) on a separate line from the title.
 	row.Children(func() {
 		ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
 		if info != "" {
@@ -709,7 +708,7 @@ func workSourceButton(key int, title, info string, disabled bool, click func()) 
 	}).OnClick(click)
 }
 
-// workDissolveView 是解散作品分组前的确认：各来源回到各自独立的作品。
+// On confirmation, dissolve the group without deleting its source entries.
 func (a *app) workDissolveView(d *detail, m locales.Messages) {
 	w := d.work
 	ui.Text(m.WorkDissolveHint()).Style(style.Margin(0, 8), style.FontSize(fontBody))
@@ -719,7 +718,7 @@ func (a *app) workDissolveView(d *detail, m locales.Messages) {
 	})
 }
 
-// workUnlinkView 在解除首选来源前选一个新的首选。
+// workUnlinkView asks for a replacement primary before unlinking the current primary source.
 func (a *app) workUnlinkView(d *detail, m locales.Messages) {
 	w := d.work
 	name := ""
@@ -772,7 +771,7 @@ type workReadTarget struct {
 	detail      backend.MangaDetail
 	chapterID   int
 	unavailable bool
-	// after 是读完的那一话：作品有几个来源时，下一话在打开前按会话路径定（resumeWork），chapterID 只是单个来源的
+	// after is the chapter just finished. For a multi-source resume, resumeWork chooses the next step instead of using this source's chapterID.
 	after int
 }
 
@@ -787,7 +786,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 	}
 	w.reading, w.actionErr = true, nil
 	request, open, mode := a.readerRequest, w.open, w.mode
-	// 解析、等成员、核对读得了，整个过程中读者换了详情、开了阅读器或动了来源浮层，结果就作废
+	// During target resolution, member loading, and readability checks, discard stale results after a detail, reader request, or source sheet change.
 	valid := func() bool {
 		return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request && w.open == open && w.mode == mode
 	}
@@ -818,7 +817,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 			case a.progressChanges.mangas[target.manga.ID].revision > progressRevision:
 				a.startWorkRead(d, mangaID, chapterID, entry)
 			case target.after != 0 && w.multi():
-				// 解析时取到的那一部是最新的：先换上，规划按它（详情上的可能还是旧的，缺了刚出的话）
+				// Apply the newly resolved detail before planning; the displayed list may not include newly released chapters.
 				if md := d.member(target.manga.ID); md != nil {
 					a.applyDetail(md, target.detail, bookmarkRevision, downloadRevision)
 				}
@@ -841,10 +840,10 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 	})
 }
 
-// openWorkStep 打开续读按路径定下的那一话：同解析单个来源的下一话一样先核对读得了，撤下了或图源没装就请读者选。
+// openWorkStep checks the planned chapter before opening it. Offer a source choice if it is unavailable; report check errors instead.
 func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, valid func() bool) {
 	w, conn, store, ch := d.work, a.conn, a.offStore(), to.chapter()
-	sourceID := to.d.m.source // 书库刷新会原地替换作品，后台只读本次续读选定的来源。
+	sourceID := to.d.m.source // Capture the requested source before the library refresh can replace manga fields in place.
 	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
 	w.reading = true
 	a.later(func() func() {
@@ -868,7 +867,7 @@ func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, val
 	})
 }
 
-// openWorkTarget 打开「继续阅读」定下的那一话；在别的成员里时先换到它的详情。
+// If the resolved chapter belongs to a different member, switch to that member's detail before opening it.
 func (a *app) openWorkTarget(d *detail, target workReadTarget, entry string, bookmarkRevision, downloadRevision uint64) {
 	m, w := a.messages(), d.work
 	next := d
@@ -942,14 +941,14 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	if sourceID == "" {
 		sourceID = sum.SourceID
 	}
-	// 原先读的章节若已撤下，先问用户。另一个连载版本的同话号未必是同一章。
+	// Ask the reader if the last-read chapter is absent, or withdrawn without a download or local copy. The same number in another edition may identify different content.
 	if latest.ChapterID != 0 {
 		last := d.indexOf(latest.ChapterID)
 		if last < 0 || d.chapters[last].missing && !d.chapters[last].downloaded && !hasLocal(latest.ChapterID) {
 			return workReadTarget{unavailable: true}, nil
 		}
 	}
-	// 读完了上一话、作品有几个来源：单个来源的下一话可能越过别的来源才有的那一话，不在这里核对它
+	// After a completed chapter, defer the availability check until the combined route chooses the next chapter; this source can skip one that another source has.
 	if chapterID == 0 && latest.ChapterID != 0 && toRead.id != latest.ChapterID && len(group.MangaIDs) > 1 {
 		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, after: latest.ChapterID}, nil
 	}
@@ -959,7 +958,7 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	return workReadTarget{manga: sum, detail: data, chapterID: toRead.id}, nil
 }
 
-// readable 说 ch 读得了：已下载或有本机副本，或者没撤下、图源（sourceID，空为不查）还装着。
+// readable accepts a download or local copy immediately. Otherwise the chapter must not be withdrawn, and any nonempty source ID must be installed. Return lookup failures as errors.
 func readable(ctx context.Context, conn backend.Conn, ch chapter, sourceID string, hasLocal func(int) bool) (bool, error) {
 	if ch.downloaded || hasLocal(ch.id) {
 		return true, nil
