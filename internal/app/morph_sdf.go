@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sdRoundRect 计算点 p 到圆角矩形 r 的有向距离（外正内负），与 liquidglass.go 着色器的 sdBox 逐项一致。
+// sdRoundRect returns the signed distance from p to rounded rectangle r (positive outside), matching the shader's sdBox term for term.
 func sdRoundRect(p ui.Point, r ui.Rect, radius float32) float32 {
 	hx, hy := max(r.W*0.5, float32(0)), max(r.H*0.5, float32(0))
 	rd := max(float32(0), min(radius, hx, hy))
@@ -31,8 +31,8 @@ func sdRoundRect(p ui.Point, r ui.Rect, radius float32) float32 {
 	return outside + min(max(qx, qy), float32(0)) - rd
 }
 
-// sminDist 计算多项式平滑并集，返回混合后的有向距离与混合权重 h（1 偏向 a，0 偏向 b）。
-// 当 k <= 0 时退化为 min(a, b) 与阶跃 h。
+// sminDist returns the signed distance for a polynomial smooth union and the blend weight h (1 for a, 0 for b).
+// For k <= 0 it falls back to min(a, b) with a step for h.
 func sminDist(a, b, k float32) (dist, h float32) {
 	if k <= 0 {
 		if a <= b {
@@ -50,9 +50,9 @@ func sminDist(a, b, k float32) (dist, h float32) {
 	return b + (a-b)*h - k*h*(1-h), h
 }
 
-// morphContainMargin 基于闵可夫斯基和凸性定理计算 inner 相对于 outer 的精确包含边距。
-// 检查 inner 内核矩形 4 个圆角圆心到 outer 的 (-sdRoundRect - rIn) 最小值：
-// 严格在内为正，恰好相切为 0，凸出为负。
+// morphContainMargin uses a Minkowski sum and convexity to find the exact containment margin of inner in outer.
+// Take the minimum of (-sdRoundRect - rIn) over the four corner-circle centers of inner's inset rectangle.
+// The margin is positive strictly inside, zero at tangency, and negative when any part protrudes.
 func morphContainMargin(inner ui.Rect, rIn float32, outer ui.Rect, rOut float32) float32 {
 	if inner.W <= 0 || inner.H <= 0 || outer.W <= 0 || outer.H <= 0 {
 		return float32(math.Inf(-1))
@@ -76,7 +76,7 @@ func morphContainMargin(inner ui.Rect, rIn float32, outer ui.Rect, rOut float32)
 	return margin
 }
 
-// morphUnionBounds 返回包住 a 与 b 的外接矩形；两块均非空且 merge > 0 时额外扩展 merge/4（smin 最大外鼓余量），再加 pad。
+// morphUnionBounds encloses a and b. If both are nonempty and merge > 0, expand by the maximum smin bulge (merge/4), then add pad.
 func morphUnionBounds(a, b ui.Rect, merge, pad float32) ui.Rect {
 	hasA := a.W > 0 && a.H > 0
 	hasB := b.W > 0 && b.H > 0
@@ -135,7 +135,7 @@ type msScratch struct {
 	visited    [msTotalEdges]uint8
 }
 
-// 复用 Marching Squares 栅格缓冲，保证零/低分配与并发安全。
+// Pool Marching Squares grid buffers to keep allocations low without sharing working scratch across goroutines.
 var msPool = sync.Pool{New: func() any { return new(msScratch) }}
 
 func appendMorphRoundRectPath(p *ui.Path, r ui.Rect, rad float32) {
@@ -221,7 +221,7 @@ func evalSminPair(
 		h = 1
 	}
 	val := dB + (dA-dB)*h - merge*h*(1-h)
-	// 将恰好落于零等值面上的格点轻推入内部，确保所有过零插值严格位于 (0, 1) 内且不除零。
+	// Nudge grid points on the zero contour just inside, so crossings interpolate strictly within (0, 1) without dividing by zero.
 	if val > -1e-6 && val < 1e-6 {
 		return -1e-6
 	}
@@ -259,9 +259,9 @@ func morphAddSegment(s *msScratch, edgeFrom, edgeTo, activeCount int) int {
 	return activeCount + 1
 }
 
-// morphContourPath 提取 platter 与 drop 在平滑半径 merge 下的闭合轮廓路径。
-// 无有效 drop、merge <= 0.01 或其中一方完全包含另一方时直接输出精确圆角矩形路径；
-// 融合桥接期使用 Marching Squares（步长 longest/64、栅格 24..96、3 次二分精修、中心点消歧）提取闭合路径。
+// morphContourPath extracts closed contours for platter and drop fused with smoothing radius merge.
+// Use an exact rounded rectangle when there is no valid drop, merge <= 0.01, or either shape fully contains the other.
+// While bridged, use Marching Squares (step longest/64, grid 24–96, three bisection refinements, and center-point disambiguation).
 func morphContourPath(platter ui.Rect, platterR float32, drop ui.Rect, dropR, merge float32) ui.Path {
 	var out ui.Path
 	hasPlatter := platter.W > 0.01 && platter.H > 0.01
@@ -321,7 +321,7 @@ func morphContourPath(platter ui.Rect, platterR float32, drop ui.Rect, dropR, me
 	s := msPool.Get().(*msScratch)
 	defer msPool.Put(s)
 
-	// 1. 采样 (cols+1) x (rows+1) SDF 场
+	// 1. Sample the (cols+1) × (rows+1) signed-distance field.
 	for iy := 0; iy <= rows; iy++ {
 		y := bounds.Y + float32(iy)*dy
 		rowBase := iy * stride
@@ -336,7 +336,7 @@ func morphContourPath(platter ui.Rect, platterR float32, drop ui.Rect, dropR, me
 		}
 	}
 
-	// 2. 水平边与垂直边过零点 3 次二分精修 + 线性插值
+	// 2. Refine each horizontal and vertical zero crossing with three bisections, then interpolate linearly.
 	for iy := 0; iy <= rows; iy++ {
 		yWorld := bounds.Y + float32(iy)*dy
 		rowBase := iy * stride
@@ -382,7 +382,7 @@ func morphContourPath(platter ui.Rect, platterR float32, drop ui.Rect, dropR, me
 		}
 	}
 
-	// 3. 构建有向边拓扑（Y 轴向下时顺时针绕行内部）
+	// 3. Build directed edges clockwise around the interior in Y-down coordinates.
 	activeCount := 0
 	for cy := 0; cy < rows; cy++ {
 		r0 := cy * stride
@@ -485,7 +485,7 @@ func morphContourPath(platter ui.Rect, platterR float32, drop ui.Rect, dropR, me
 		s.visited[s.activeEdge[i]] = 0
 	}
 
-	// 4. 串联闭合环为 ui.Path 子路径
+	// 4. Join closed loops as ui.Path subpaths.
 	maxSteps := activeCount + 1
 	emitted := false
 	for i := 0; i < activeCount; i++ {

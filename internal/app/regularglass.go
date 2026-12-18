@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 用途与材质偏好独立。未指定用途的旧调用保持按尺寸计算。
+// A glass role describes usage independently of material preference. Older callers without a role keep size-based behavior.
 type glassRole uint8
 
 const (
@@ -54,7 +54,7 @@ func glassInkColorLuma(c style.Color) float32 {
 	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
 }
 
-// 仅对玻璃上的中性文字和图标启用，避免让整块面板或正文参与二次合成。
+// Apply only to neutral text and icons on glass so panels and body content do not incur a second composition pass.
 func glassText[V ui.StringValue](value V) ui.Element {
 	label := ui.Text(value)
 	applyGlassInk(label)
@@ -65,8 +65,8 @@ func applyGlassInk(label ui.Element) {
 	setGlassInk(label)
 }
 
-// glassGlyph 把动画绘制留在子元素，墨色效果挂在外层：Element.Effect 只随子元素重绘更新内容，
-// 直接包住会自行 Draw 的动画元素会把第一帧缓存住。
+// glassGlyph keeps drawing in an animated child and puts the ink effect on its wrapper; Element.Effect updates for child repaints.
+// Applying the effect directly to a self-drawing animated element can freeze it on the first frame.
 func glassGlyph(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
 	if glassStyleNow != glassRegular {
 		return animIcon(icon, size, opts)
@@ -89,12 +89,12 @@ func setGlassInk(label ui.Element) {
 	label.Effect(glassInkEffects[dark])
 }
 
-// 透明控件保留原图细节，短边超过 64 DIP 后逐步增加主体扩散。
+// Clear controls retain background detail. Gradually increase the main blur above a short side of 64 DIP.
 func regularBlur(size float32) float32 {
 	return min(5, max(0, (size-64)*(.075+.014*max(0, 1-(size-64)/20))))
 }
 
-// 平滑并集失效后，贴边回弹落在半个 DIP 的边缘带内也视作已分离。
+// Once smoothing ends, treat shapes rebounding within half a DIP of the contact edge as detached.
 func regularDetached(a, b ui.Rect, merge float32) bool {
 	gap := max(a.X-(b.X+b.W), b.X-(a.X+a.W), a.Y-(b.Y+b.H), b.Y-(a.Y+a.H))
 	return gap >= merge || (merge == 0 && gap >= -0.5)
@@ -111,7 +111,7 @@ func intersectClip(a, b ui.Rect) ui.Rect {
 
 func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rect, plTint, drTint [4]float32, alpha float32) {
 	if sh.externalGlass && regularDetached(sh.platter, sh.drop, sh.merge) {
-		// 两端分开后各自预模糊，按钮恢复独立采样并保留选中和悬停色。
+		// Once detached, pre-blur each shape independently so the button samples on its own and keeps its selection and hover tint.
 		r := sh.dropRadius
 		button := glassShape{platter: sh.drop, radii: [4]float32{r, r, r, r}}
 		panel := glassShape{platter: sh.platter, radii: sh.radii, role: sh.role, styleMix: sh.styleMix}
@@ -130,7 +130,7 @@ func paintRegularGlass(p *ui.Painter, area ui.Rect, sh glassShape, sample ui.Rec
 }
 
 func regularPadFor(sigma float32, mergePad float32) (padL, padR, padY float32) {
-	// 对齐到 4 DIP（sigma>0 时左侧/顶侧对齐到 8 DIP），使 1×/1.25×/1.5×/2× 缩放下的整数像素与 BackdropOf 下采样相位一致。
+	// Align padding to 4 DIP (left and top to 8 DIP when sigma > 0) to match BackdropOf's pixel downsampling phase at 1×, 1.25×, 1.5×, and 2×.
 	align := func(v float32, step int) float32 {
 		return float32(((int(math.Ceil(float64(v))) + step - 1) / step) * step)
 	}
@@ -165,13 +165,13 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 	mix := clamp01(sh.styleMix)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
 	if hasDrop {
-		// 两个轮廓已经由弹簧插值。再乘一次进度会让扩散滞后，水滴消失时也会跳变。
+		// The springs already interpolate both outlines. Multiplying by progress again delays blur and makes it jump when the drop disappears.
 		size = max(min(sh.drop.W, sh.drop.H), size)
 	}
 	if size <= 0 {
 		return
 	}
-	// 形变从按钮的清透背景起步。功能面板按进度扩散，短菜单也能遮住下层文字。
+	// Start with the clear button backdrop, then diffuse the panel with progress so even a short menu hides the text behind it.
 	var panel float32
 	switch sh.role {
 	case glassClear:
@@ -182,18 +182,18 @@ func drawRegularGlassClipped(p *ui.Painter, area, clip ui.Rect, sh glassShape, s
 	sigma := max(regularBlur(size), 10.5*panel)
 	var dropSize, localBlur float32
 	if sh.externalGlass {
-		// 两端共用一张背景时不能把外置按钮一起预模糊，仅在面板一端局部扩散。
+		// When the shapes share a backdrop, don't pre-blur the external button. Apply the extra diffusion only on the panel side.
 		dropSize = min(sh.drop.W, sh.drop.H)
 		mix = 0
 		localBlur, sigma = sigma, 0
 	}
-	// 反射随面板短边渐入，不能等水滴移除才开始采样。
+	// Reflection comes in with the panel's short side; do not wait until the drop is removed to sample.
 	ambient := min(sh.platter.W, sh.platter.H) > 112 && sh.role != glassClear && (sh.role != glassAmbient || glassEnvReflectNow)
 	mergePad := sh.merge / 4
 	padL, padR, padY := regularPadFor(sigma, mergePad)
 	padT, padB := padY, padY
 	if ambient {
-		// edgeDelta 沿上下固定 24 DIP 步长采样、右侧最远读 right+54，保持上下边距一致。
+		// edgeDelta samples along the vertical edge on a fixed 24 DIP grid and reaches right+54; keep the top and bottom padding equal.
 		padT = 24 + mergePad
 		padB = 24 + mergePad
 		padR = max(padR, (sh.platter.X+sh.platter.W+56)-(sample.X+sample.W))

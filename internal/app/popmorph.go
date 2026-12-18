@@ -8,42 +8,42 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// popSource 描述弹出变形的起点按钮外观：
-// glass 为真时表示触发按钮本身是玻璃按钮，tint 为其选中染灰（如过滤/语言角标选中态）；
-// glass 为假时表示触发按钮是普通/裸按钮（如阅读器顶栏图标或添加按钮），tint 为按钮底色。
+// popSource describes the appearance of the button that anchors the popover morph.
+// For a glass trigger, tint is the gray selection wash (for example, the active filter or language badge).
+// For a plain trigger such as a reader toolbar icon or Add button, tint is its base color.
 type popSource struct {
 	glass bool
 	slide bool
-	// hovered 指向触发按钮的悬停状态（1.0 不能轮询，按钮建立时用 OnHover 记下）。
+	// hovered points to trigger hover state. MyGo 1.0 does not expose polling here, so record it with OnHover when building the button.
 	hovered *bool
 	tint    s.Color
 	glyph   func()
-	// reopen 是收起途中再点按钮时走的打开逻辑，和按钮的点击一致；空表示打开只需置 *open。
+	// reopen runs the regular trigger-click logic when clicked during closing. Nil means reopening only requires setting *open.
 	reopen func()
 }
 
-// popView 是形变一帧画面的全部输入。
+// popView holds the inputs for one morph frame.
 type popView struct {
 	f      morphFrame
-	box, a ui.Rect // 面板与按钮在窗口里的位置
-	ready  bool    // 两者都量出了尺寸
-	slid   bool    // 顶栏滑出式
+	box, a ui.Rect // Panel and button bounds in window coordinates.
+	ready  bool    // Both elements have been measured.
+	slid   bool    // Slides out from the top bar.
 }
 
 func (v popView) slide() bool { return v.slid }
 
-// popPane 是一个挂着的弹出面板，供父面板收起时找到嵌在里面的子面板。
+// popPane tracks an attached popover so a parent can find its nested panels while closing.
 type popPane struct {
 	window *ui.Context
 	motion *popMotion
 	open   *bool
 	anchor ui.Element
-	parent *popPane // 非空表示正跟着父面板收起
+	parent *popPane // Non-nil while closing with the parent.
 }
 
 var popPanes []*popPane
 
-// dismissNested 关掉锚点落在 box（父面板）里的子面板，让它们随父面板的内容淡出。
+// dismissNested closes same-window popovers whose anchor centers fall inside the parent box so they fade with its content.
 func (pane *popPane) dismissNested(box ui.Rect) {
 	for _, child := range popPanes {
 		if child == pane || child.parent != nil || child.window != pane.window || !child.anchor.Valid() {
@@ -59,9 +59,9 @@ func (pane *popPane) dismissNested(box ui.Rect) {
 	}
 }
 
-// popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡与内容裁剪。
-// 调用处只建一次：开合仍由 *open 决定；帧循环推进引擎，无状态的装饰图层按帧重建，
-// 带滚动与焦点的内容只建一次、靠样式绑定跟帧。
+// popMorph owns the popover surface, drop morph, icon handoff, and content clipping.
+// Build it once: *open remains the source of truth. The frame loop drives the engine and rebuilds stateless decorative layers,
+// while content with scroll and focus state is built once and follows frames through style bindings.
 func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
 	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
@@ -72,7 +72,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			fade := ui.NewSignal(float32(1))
 			p.Style(s.Opacity(fade.Get))
 			p.OnPressOutside(act(func() { *open = false }))
-			// 浮层快捷键先于下层对话框的 Esc（窗口快捷键排在它后面）；收起途中不挂，免得多吃一次 Esc。
+			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {
 				ui.Box().AccessHidden(true).Style(s.Position(s.Absolute)).OverlayShortcut(0, ui.KeyEscape, act(func() { *open = false }))
 			})
@@ -82,7 +82,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			content := ui.Column().IgnoreInput(live(func() bool { return !*open })).Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
 				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
 			content.Children(func() {
-				// 减少动画时收起只淡出空面板：内容撤掉、尺寸留着。
+				// In reduced-motion mode, close by fading an empty panel: remove content but retain its dimensions.
 				reduce := kitPrefs().ReduceMotion
 				dropped := live(func() bool { return reduce && !*open })
 				ui.Column().Style(s.Shrink(1), s.MinHeight(0),
@@ -97,8 +97,8 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				})
 			})
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
-			// 收起中的面板仍盖着触发按钮，而浮层面板整个矩形都拦指针（忽略输入也一样）：
-			// 内容忽略输入，按钮那一块由一个看不见的接收块代它重新打开。
+			// The closing panel still covers the trigger, and the entire popover rectangle captures pointer input even when its contents ignore it.
+			// Make the content ignore input and put an invisible click target over the button area to reopen it.
 			reopen := src.reopen
 			if reopen == nil {
 				reopen = act(func() { *open = true })
@@ -106,7 +106,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			ui.Show(live(func() bool { return !*open }), func() {
 				box, a := p.LayoutBounds(), anchor.Bounds()
 				if box.X >= a.X+a.W || a.X >= box.X+box.W || box.Y >= a.Y+a.H || a.Y >= box.Y+box.H {
-					return // 没盖住按钮，点击本来就到得了它
+					return // If the button isn't covered, it already receives clicks.
 				}
 				ui.Box().AccessHidden(true).Style(
 					s.Position(s.Absolute), s.Left(a.X-box.X), s.Top(a.Y-box.Y), s.Width(a.W), s.Height(a.H), s.ZIndex(2),
@@ -140,7 +140,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					cfg.CardRect = ui.Rect{W: box.W, H: box.H}
 					cfg.ExternalTrigger = !covered
 				}
-				// 跟随父面板收起；父面板收完或中途重开，子面板都直接撤掉
+				// Close with the parent. Remove the child when the parent finishes closing or reopens mid-close.
 				if parent := pane.parent; parent != nil {
 					if *open {
 						pane.parent = nil
@@ -161,12 +161,12 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide})
 				hide(ready && !src.slide && f.Phase != popClosed && popHidesAnchor(f, src, covered))
 				if f.Phase == popClosed {
-					touch() // 收完了：让上面的 Show 撤掉面板
+					touch() // Closing finished; let the Show above remove the panel.
 					return false
 				}
 				return !ready || !f.Settled
 			})
-			// 开合改变后让停下的帧循环再走起来。它先于布局跑，看不到同一帧里内容变高，铺满面板的层因此由布局撑开。
+			// Wake the frame loop when open state changes. It runs before layout and misses same-frame growth, so layout sizes the full-panel layer.
 			ui.Effect(func() {
 				epoch.Get()
 				loop.Start()
@@ -176,8 +176,8 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 	})
 }
 
-// 仅当内嵌触发或玻璃触发按钮时在变形期（或 ReduceMotion 显影后）隐藏原按钮，并保持稳态覆盖时隐藏以防透出玻璃；
-// 外部裸触发器（如阅读器顶栏图标）全程保持原按钮可见，避免闪烁。
+// Hide the original inset or glass trigger during the morph (or after it appears with ReduceMotion), and keep it hidden while covered to prevent bleed-through.
+// Keep a bare external trigger (such as the reader toolbar icon) visible throughout to avoid flicker.
 func popHidesAnchor(f morphFrame, src popSource, covered bool) bool {
 	return (f.Settled && covered) ||
 		((!f.ExternalTrigger || src.glass) &&
@@ -188,13 +188,13 @@ func popLayer(at ui.Rect, radius float32) ui.Element {
 	return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y), s.Width(at.W), s.Height(at.H), s.Radius(radius)).IgnoreInput(true)
 }
 
-// popWhole 是铺满面板的一层，尺寸跟布局走：帧循环先于布局跑，停下后面板变高（如展开标签）它看不到，
-// 照它量的尺寸画会让内容溢出玻璃。
+// popWhole fills the panel and is sized by layout. The frame loop precedes layout and misses growth after settling (such as expanded tags).
+// Using the last measured frame size would let content protrude past the glass.
 func popWhole(radius float32) ui.Element {
 	return ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(radius)).IgnoreInput(true)
 }
 
-// popLayers 建一帧的玻璃表面与按钮替身。
+// popLayers builds the glass surface and proxy button for one frame.
 func popLayers(v popView, src popSource, radius float32) {
 	f, box, a := v.f, v.box, v.a
 	if !v.ready || f.Phase == popClosed {
@@ -295,7 +295,7 @@ func popSlideOrigin(v popView) (float32, float32) {
 	return ox, oy
 }
 
-// popMasking 表示内容正裁在水滴轮廓里（组透明度在遮罩里统一乘算，不在内容元素上另设）。
+// popMasking identifies frames in which the morph may mask the content to the fused panel-and-drop contour. Apply group alpha in the mask, not again on the content.
 func popMasking(v popView) bool {
 	f := v.f
 	return v.ready && f.Phase != popClosed && !f.ReduceMotion && !f.Settled &&
@@ -367,9 +367,9 @@ func centered(p ui.Point, w, h float32) ui.Rect {
 	return ui.Rect{X: p.X - w/2, Y: p.Y - h/2, W: w, H: h}
 }
 
-// glyphRect 把按钮替身放到中心 p 处，但相对按钮的位移取整像素。
-// 替身复刻按钮内容，文字按整像素落位；收起末尾水滴中心离按钮只差零点几像素时，
-// 不取整的替身会落到相邻一行，交还按钮那一帧文字就会跳一像素。
+// glyphRect places the proxy near p, snapping its offset from the original button center to whole layout units.
+// Near the end of closing, the drop can be a fraction of a layout unit from the anchor;
+// snapping avoids shifting otherwise identical text during the handoff.
 func glyphRect(p ui.Point, anchor ui.Rect) ui.Rect {
 	dx := float32(math.Round(float64(p.X - (anchor.X + anchor.W/2))))
 	dy := float32(math.Round(float64(p.Y - (anchor.Y + anchor.H/2))))
