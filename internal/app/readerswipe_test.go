@@ -504,3 +504,81 @@ func TestSlideFollowsViewportResize(t *testing.T) {
 		t.Errorf("Offset exceeded one spread after the window shrank: %v (spread width %v)", off, r.stride(false))
 	}
 }
+
+func TestSwipeCompletion(t *testing.T) {
+	for _, mode := range []string{"ltr", "rtl"} {
+		t.Run(mode, func(t *testing.T) {
+			h := readerHarness(t, mode, 2, "第 3 话")
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
+			r := h.a.reader
+			h.pageDown(2)
+			h.until("verified last spread", func() bool { return r.seesEnd() && h.a.endState(r.here()) == endKnown })
+			dx := float32(r.nextSide(false)) * r.stride(false) * 0.6
+			h.fingers(dx, 0, 10)
+			if r.end != nil || !h.tt.HasText(zh.ReaderEndSeries()) {
+				t.Error("missing completion preview before lift")
+			}
+			h.end(ui.ScrollCanceled)
+			h.tt.Advance(swipeSettle)
+			if r.end != nil || h.tt.HasText(zh.ReaderEndSeries()) {
+				t.Fatal("canceled preview persisted")
+			}
+			h.fingers(dx, 0, 10)
+			h.lift()
+			if r.end == nil || len(r.screens(testerNow(h.tt), false)) != 2 {
+				t.Error("missing outgoing spread on lift")
+			}
+			h.tt.Advance(swipeSettle)
+			h.fingers(-dx, 0, 10)
+			h.tt.Advance(swipeQuiet * 2)
+			if r.end == nil {
+				t.Fatal("left completion before lift")
+			}
+			h.end(ui.ScrollCanceled)
+			h.tt.Advance(swipeSettle)
+			if r.end == nil {
+				t.Fatal("canceled return left completion")
+			}
+			h.fingers(-dx, 0, 10)
+			h.lift()
+			if r.end != nil || !r.seesEnd() || !h.tt.HasText(zh.ReaderEndSeries()) {
+				t.Fatal("missing outgoing completion on return")
+			}
+			h.tt.Advance(swipeSettle)
+			if h.tt.HasText(zh.ReaderEndSeries()) || !r.seesEnd() {
+				t.Fatal("did not settle on last spread")
+			}
+		})
+	}
+}
+
+func TestSwipeCompletionVertical(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.pageDown(3)
+	h.until("completion", func() bool { return r.end != nil })
+	h.fingers(0, -500, 10)
+	h.lift()
+	if r.end == nil {
+		t.Fatal("vertical turns disabled")
+	}
+	act(func() { h.a.setSwipeVertical(true) })()
+	h.fingers(0, -24, 3)
+	h.tt.Advance(swipeQuiet)
+	h.lift()
+	if r.end == nil {
+		t.Fatal("short drag left completion")
+	}
+	h.a.reduceMotion = true
+	h.fingers(0, -500, 10)
+	if r.end == nil {
+		t.Fatal("reduced motion committed before lift")
+	}
+	h.lift()
+	if r.end != nil || !r.seesEnd() || h.tt.HasText(zh.ReaderEndSeries()) {
+		t.Fatal("reduced motion did not return immediately on lift")
+	}
+	if !h.momentum(0, -500, 4) || !r.seesEnd() {
+		t.Fatal("momentum turned another page")
+	}
+}
