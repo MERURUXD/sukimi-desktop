@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// pathToken 扫描 SVG path data 的命令与数字标记。
 func tokenizePath(d string) []string {
 	var out []string
 	i := 0
@@ -78,8 +77,8 @@ func isLetter(s string) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-// ScalePath 围绕支点 (ox, oy) 沿横轴按 kx、纵轴按 ky 重塑路径坐标。
-// 只改路径顶点而不做图层缩放，所以立体翻转/球面转动时笔画线宽保持不变。
+// ScalePath rescales path coordinates about the pivot (ox, oy), by kx horizontally and ky vertically.
+// It changes endpoints, control points, and arc radii without scaling the layer, so geometry-only flips and turns do not change stroke width.
 func ScalePath(d string, kx, ky, ox, oy float64) string {
 	tok := tokenizePath(d)
 	var b strings.Builder
@@ -160,7 +159,7 @@ func ScalePath(d string, kx, ky, ox, oy float64) string {
 	return b.String()
 }
 
-// PathCenter 返回路径控制点包围盒中心，用于角标绕自身中心旋转（oBadge）。
+// PathCenter finds the center of the bounding box of path endpoints and explicit control points, used as the badge's rotation pivot (oBadge).
 func PathCenter(d string) (cx, cy float64, ok bool) {
 	tok := tokenizePath(d)
 	x0, y0 := math.Inf(1), math.Inf(1)
@@ -254,7 +253,7 @@ func PathCenter(d string) (cx, cy float64, ok bool) {
 	return 12, 12, false
 }
 
-// MeasurePathLength 估算 SVG 路径总长度与最长子路径长度（24 网格单位），供 draw 动效换算 stroke-dasharray。
+// MeasurePathLength estimates total SVG path length and the longest subpath length in the icon grid (24 units per side) for the draw effect's stroke-dasharray.
 func MeasurePathLength(d string) (total, maxSub float64) {
 	tok := tokenizePath(d)
 	var cmd byte
@@ -514,7 +513,7 @@ func toUpper(b byte) byte {
 func writeNum(b *strings.Builder, v float64) {
 	v = round3(v)
 	if v == 0 {
-		v = 0 // 去掉 -0
+		v = 0 // Normalize -0 before formatting.
 	}
 	b.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
 }

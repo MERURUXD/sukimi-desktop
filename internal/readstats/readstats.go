@@ -1,6 +1,6 @@
-// Package readstats 把服务端按天给的阅读记录整理成统计页要的样子：
-// 周、月、年和全部时间的区间与翻页，各区间的汇总、柱子、日历格和连续天数。
-// 日期一律是本地零点；不碰界面，也不发请求。
+// Package readstats prepares the statistics page from daily reading records supplied by the server:
+// week, month, year, and all-time ranges and paging, plus summaries, bars, calendar cells, and streaks.
+// Daily buckets use local midnight; the package does not touch the UI or send requests.
 package readstats
 
 import (
@@ -10,7 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Range 是统计的时间范围。
 type Range int
 
 const (
@@ -20,7 +19,7 @@ const (
 	All
 )
 
-// Day 是一天（或几天合起来）的阅读。Chapters 是读完的话，Duration 为 0 而 Chapters 不为 0 的日子没有时长记录。
+// Day holds reading totals for one or more days. Chapters counts completions; a day with Duration 0 and Chapters above 0 is untimed.
 type Day struct {
 	Duration time.Duration
 	Chapters int
@@ -29,7 +28,7 @@ type Day struct {
 
 func (d Day) Any() bool { return d.Duration > 0 || d.Chapters > 0 || d.Pages > 0 }
 
-// Untimed 说这一天有读过却没有时长记录（只记了读完，比如会话上报以前的阅读）。
+// Untimed reports whether chapters were completed on this day but duration is zero, as with reading that predates session reporting.
 func (d Day) Untimed() bool { return d.Duration == 0 && d.Chapters > 0 }
 
 func (d *Day) add(x Day) {
@@ -38,14 +37,14 @@ func (d *Day) add(x Day) {
 	d.Pages += x.Pages
 }
 
-// Book 是全部的按天记录。
+// Book holds all recorded reading totals by day.
 type Book struct {
 	loc   *time.Location
 	days  map[int]Day
-	first time.Time // 最早有记录的一天，没有记录时为零值
+	first time.Time
 }
 
-// NewBook 按 loc 的日期归天，同一天的多条相加。
+// NewBook groups active records by their supplied calendar date, anchoring that date in loc. It sums records that fall on the same date.
 func NewBook(days []backend.StatsDay, loc *time.Location) *Book {
 	b := &Book{loc: loc, days: make(map[int]Day, len(days))}
 	for _, d := range days {
@@ -65,15 +64,15 @@ func NewBook(days []backend.StatsDay, loc *time.Location) *Book {
 	return b
 }
 
-// First 是最早有记录的一天，没有记录时为零值。
+// First returns the earliest recorded day, or the zero value if there are no records.
 func (b *Book) First() time.Time { return b.first }
 
 func (b *Book) Empty() bool { return len(b.days) == 0 }
 
-// On 是 t 所在那天的阅读。
+// On returns reading totals for the calendar date carried by t.
 func (b *Book) On(t time.Time) Day { return b.days[key(Midnight(t, b.loc))] }
 
-// Midnight 是 t 在 loc 里那一天的零点。按年月日取，服务端给的固定时差和本地时区的夏令时不一致时也落在同一天。
+// Midnight takes the year, month, and day of t as supplied and constructs midnight in loc, preserving the calendar date even if the server's fixed offset differs from local daylight saving time.
 func Midnight(t time.Time, loc *time.Location) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, loc)
@@ -84,18 +83,18 @@ func key(t time.Time) int {
 	return y*10000 + int(m)*100 + d
 }
 
-// Period 是一段统计区间：Start 含、End 不含，都是本地零点。
+// Period is a statistics interval: Start is inclusive, End is exclusive, and both are local midnight.
 type Period struct {
 	Range      Range
 	Start, End time.Time
 }
 
-// Current 是含 now 的那一段。全部时间从最早有记录的那年算起，没有记录时从今年算起。
+// Current returns the period containing now. The all-time range starts on January 1 of the earliest recorded year, or of the current year if there are no earlier records.
 func Current(r Range, now, first time.Time) Period {
 	today := Midnight(now, now.Location())
 	switch r {
 	case Week:
-		// 周一开头
+		// Week starts on Monday
 		start := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
 		return Period{Week, start, start.AddDate(0, 0, 7)}
 	case Month:
@@ -112,7 +111,7 @@ func Current(r Range, now, first time.Time) Period {
 	return Period{All, time.Date(y, 1, 1, 0, 0, 0, 0, today.Location()), time.Date(today.Year()+1, 1, 1, 0, 0, 0, 0, today.Location())}
 }
 
-// Step 是往前（-1）或往后（1）翻一段。全部时间只有一段，原样返回。
+// Step moves one period back with -1 or forward with 1. It leaves the all-time period unchanged.
 func (p Period) Step(dir int) Period {
 	switch p.Range {
 	case Week:
@@ -130,20 +129,20 @@ func (p Period) Step(dir int) Period {
 
 func (p Period) Contains(t time.Time) bool { return !t.Before(p.Start) && t.Before(p.End) }
 
-// HasPrev 说前一段还有没有记录：没有记录或已到最早那段时不能再往前。
+// HasPrev reports whether paging back is possible: the range is not all time and the earliest recorded day is before this period.
 func (p Period) HasPrev(first time.Time) bool {
 	return p.Range != All && !first.IsZero() && p.Start.After(first)
 }
 
-// HasNext 说后一段是否已经开始。
+// HasNext reports whether the next period has started. The all-time range cannot page forward.
 func (p Period) HasNext(now time.Time) bool {
 	return p.Range != All && !p.End.After(now)
 }
 
-// Days 是这段的天数。
+// Days returns the number of calendar days in this period.
 func (p Period) Days() int { return daysBetween(p.Start, p.End) }
 
-// Elapsed 是这段到今天为止（含今天）过了几天；整段都过去了就是 Days。
+// Elapsed counts the calendar days through today, including today. It is zero before the period and equals Days after it.
 func (p Period) Elapsed(now time.Time) int {
 	if !p.Contains(now) {
 		if now.Before(p.Start) {
@@ -155,7 +154,7 @@ func (p Period) Elapsed(now time.Time) int {
 }
 
 func daysBetween(a, b time.Time) int {
-	// 按日历日数，夏令时那天少一小时也不会少算一天
+	// Count calendar days, not elapsed 24-hour intervals, so daylight saving transitions do not change the count.
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()
 	da := time.Date(ay, am, ad, 12, 0, 0, 0, time.UTC)
@@ -163,16 +162,15 @@ func daysBetween(a, b time.Time) int {
 	return int(db.Sub(da).Hours() / 24)
 }
 
-// Summary 汇总一段里的阅读。
 type Summary struct {
 	Day
-	ReadDays    int // 有阅读的天数
-	UntimedDays int // 有阅读但没有时长记录的天数
-	// 有时长记录的日子里读完的话和读过的页，算平均速度用
+	ReadDays    int // Days with recorded reading activity
+	UntimedDays int // Days with chapter completions but no recorded duration
+	// Totals from days with a recorded duration, used to calculate average time per chapter or page.
 	Timed Day
 }
 
-// Summarize 汇总 [from, to) 里的阅读。
+// Summarize adds whole-day totals beginning on the date carried by from. It includes dates whose midnight in the book's location is strictly before to.
 func (b *Book) Summarize(from, to time.Time) Summary {
 	var s Summary
 	for t := Midnight(from, b.loc); t.Before(to); t = t.AddDate(0, 0, 1) {
@@ -192,7 +190,7 @@ func (b *Book) Summarize(from, to time.Time) Summary {
 	return s
 }
 
-// PerChapter 是有时长记录的日子里平均读一话的时间，没有可算的时为 0。
+// PerChapter divides the duration by the completed chapter count, using only days with a positive duration. It returns 0 if there are no such completions.
 func (s Summary) PerChapter() time.Duration {
 	if s.Timed.Chapters == 0 {
 		return 0
@@ -200,7 +198,7 @@ func (s Summary) PerChapter() time.Duration {
 	return s.Timed.Duration / time.Duration(s.Timed.Chapters)
 }
 
-// PerPage 是有时长记录的日子里平均读一页的时间，没有可算的时为 0。
+// PerPage divides the duration by the page count, using only days with a positive duration. It returns 0 if no pages were recorded on those days.
 func (s Summary) PerPage() time.Duration {
 	if s.Timed.Pages == 0 {
 		return 0
@@ -233,16 +231,15 @@ func (p Period) Compare(now time.Time) (from, to time.Time, ok bool) {
 	return prev.Start, to, true
 }
 
-// Bucket 是一根柱子：周、月里是一天，年里是一个月，全部时间里是一年。
+// Bucket represents one chart bar: a day for week and month ranges, a month for the year range, and a year for the all-time range.
 type Bucket struct {
 	Start, End time.Time
 	Day
 	ReadDays    int
 	UntimedDays int
-	Future      bool // 还没到
+	Future      bool // The bucket starts after the current time
 }
 
-// Buckets 是这段的柱子。
 func (b *Book) Buckets(p Period, now time.Time) []Bucket {
 	var out []Bucket
 	step := func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }
@@ -260,7 +257,7 @@ func (b *Book) Buckets(p Period, now time.Time) []Bucket {
 	return out
 }
 
-// Streak 是到今天为止连续有阅读的天数：今天还没读时从昨天往前数。
+// Streak counts consecutive days with recorded reading activity, starting today or, if today has no record, yesterday.
 func (b *Book) Streak(now time.Time) int {
 	t := Midnight(now, b.loc)
 	if _, ok := b.days[key(t)]; !ok {
@@ -275,7 +272,7 @@ func (b *Book) Streak(now time.Time) int {
 	}
 }
 
-// Longest 是 [from, to) 里最长连续有阅读的天数。
+// Longest finds the longest run of reading days. It starts on the date carried by from and stops at the first midnight in the book's location at or after to.
 func (b *Book) Longest(from, to time.Time) int {
 	best, run := 0, 0
 	for t := Midnight(from, b.loc); t.Before(to); t = t.AddDate(0, 0, 1) {
@@ -289,7 +286,7 @@ func (b *Book) Longest(from, to time.Time) int {
 	return best
 }
 
-// Level 是日历格的深浅：0 没读，1–4 按时长加深（40、70、100 分钟为界），-1 是有读完却没有时长记录。
+// Level returns 0 for no activity, levels 1 to 4 at duration thresholds of 40, 70, and 100 minutes, or -1 for completed chapters or pages read without a positive duration.
 func Level(d Day) int {
 	switch {
 	case d.Duration > 0:
@@ -308,7 +305,7 @@ func Level(d Day) int {
 	return 0
 }
 
-// LevelOf 是按月或按年的格子深浅：没有可比的天数尺度，按这一格占最多那格的比例分四档。
+// LevelOf shades cells aggregated by month or year. It uses four bands relative to the largest duration; untimed activity without a comparable positive duration has a separate level.
 func LevelOf(v, top time.Duration, untimed bool) int {
 	switch {
 	case v > 0 && top > 0:
@@ -319,7 +316,7 @@ func LevelOf(v, top time.Duration, untimed bool) int {
 	return 0
 }
 
-// NiceTop 是柱状图顶线的刻度：不小于 v 的 1、2、5 乘 10 的幂；v 不大于 0 时为 1。
+// NiceTop returns the smallest of 1, 2, or 5 times a power of 10 that is at least v. If v is 0 or smaller, it returns 1.
 func NiceTop(v float64) float64 {
 	if v <= 0 {
 		return 1
@@ -339,7 +336,7 @@ func NiceTop(v float64) float64 {
 	return 10 * p
 }
 
-// NiceMinutes 是时长柱的顶线（分钟）：两小时以内取 10、20、30、60、90、120 中够大的，再往上进到整小时。
+// NiceMinutes sets the duration chart maximum in minutes: 60 for a nonpositive input, the smallest suitable tick in 10, 20, 30, 60, 90, 120 up to two hours, and a whole-hour ceiling above that.
 func NiceMinutes(v float64) float64 {
 	if v <= 0 {
 		return 60
