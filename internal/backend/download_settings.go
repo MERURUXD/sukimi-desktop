@@ -2,8 +2,8 @@ package backend
 
 import "context"
 
-// DownloadSettings 是 Suwayomi 的下载设置：全局部分管理员可改，个人部分按用户。
-// Conn 不一定实现；界面用类型断言取，取不到就不显示这一节。legacy 为真时服务端还没有按用户的设置。
+// DownloadSettings is Suwayomi's optional download settings capability. Admins can edit global settings; personal settings are per account.
+// Hide this settings section if Conn does not implement the interface. Legacy indicates a server without per-account settings.
 type DownloadSettings interface {
 	ReadDownloadSettingsAccess(ctx context.Context) (DownloadSettingsAccess, error)
 	ReadGlobalDownloadSettings(ctx context.Context) (GlobalDownloadSettings, error)

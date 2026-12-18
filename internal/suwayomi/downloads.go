@@ -21,7 +21,7 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 		out.Items[i] = backend.Download{
 			Chapter: n.Chapter.Id, Manga: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), SourceID: n.Manga.SourceId,
 			Name: n.Chapter.Name, Pages: max(n.Chapter.PageCount, 0), Progress: n.Progress, Tries: n.Tries,
-			// Suwayomi 的枚举小写后正是领域里的值
+			// Lowercasing Suwayomi's enum gives the matching backend state.
 			State: backend.DownloadState(strings.ToLower(string(n.State))),
 		}
 	}
