@@ -1610,6 +1610,8 @@
   "readerSaveExtension": "Choose a file name ending in {extension}.",
   "readerSaveName": "{title} {chapter} page {page}",
   "readerSavePage": "Save this page",
+  "readerPeekPage": "Hold to view page",
+  "readerPeekPageHint": "Release to return to settings",
   "readerSavePageTitle": "Save page {page} to computer",
   "readerSaveSpread": "Save these two pages",
   "readerSaveWriteFailed": "Could not save page {page}. Check that the file is writable.",

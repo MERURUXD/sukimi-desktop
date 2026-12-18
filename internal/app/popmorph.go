@@ -3,10 +3,14 @@ package app
 import (
 	"math"
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// popPeekTransition fades a peeking panel quickly in both directions so it reads as a temporary reveal, not a close.
+var popPeekTransition = ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: kitEaseOut}, Opacity: true}
 
 // popSource describes the appearance of the button that anchors the popover morph.
 // For a glass trigger, tint is the gray selection wash (for example, the active filter or language badge).
@@ -20,6 +24,9 @@ type popSource struct {
 	glyph   func()
 	// reopen runs the regular trigger-click logic when clicked during closing. Nil means reopening only requires setting *open.
 	reopen func()
+	// peek, when set and true, fades the whole open panel out without closing it so the content underneath can be checked.
+	// Input, scroll position and the open state stay as they are; the control that holds peek keeps the pointer captured.
+	peek func() bool
 }
 
 // popView holds the inputs for one morph frame.
@@ -70,7 +77,19 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			popPanes = append(popPanes, pane)
 			ui.OnCleanup(func() { popPanes = slices.DeleteFunc(popPanes, func(o *popPane) bool { return o == pane }) })
 			fade := ui.NewSignal(float32(1))
-			p.Style(s.Opacity(fade.Get))
+			if peek := src.peek; peek != nil {
+				p.Style(s.Opacity(func() float32 {
+					if peek() {
+						return 0
+					}
+					return fade.Get()
+				}))
+				if !kitPrefs().ReduceMotion {
+					p.Style(ui.Animate(&popPeekTransition))
+				}
+			} else {
+				p.Style(s.Opacity(fade.Get))
+			}
 			p.OnPressOutside(act(func() { *open = false }))
 			// Popover shortcuts handle Escape before an underlying dialog. Unregister them while closing so the next Escape is not swallowed.
 			ui.Show(live(func() bool { return *open }), func() {

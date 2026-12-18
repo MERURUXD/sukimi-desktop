@@ -2577,6 +2577,8 @@
   "readerSaveExtension": "请选择以 {extension} 结尾的文件名",
   "readerSaveName": "{title} {chapter} 第{page}页",
   "readerSavePage": "保存此页",
+  "readerPeekPage": "按住查看画面",
+  "readerPeekPageHint": "松开回到设置",
   "readerSavePageTitle": "第 {page} 页存到电脑",
   "readerSaveSpread": "保存这两页",
   "readerSaveWriteFailed": "无法保存第 {page} 页，请检查文件是否可写",

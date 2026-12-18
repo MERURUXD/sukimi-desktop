@@ -17723,6 +17723,30 @@ func (msgs Messages) ReaderSavePage() string {
 	return Catalog.Format(msgs.locale, "readerSavePage", nil)
 }
 
+// ReaderPeekPage says "按住查看画面"
+// in the language the app shows.
+func ReaderPeekPage() string {
+	return Catalog.Say("readerPeekPage", nil)
+}
+
+// ReaderPeekPage says "按住查看画面"
+// in the language of msgs.
+func (msgs Messages) ReaderPeekPage() string {
+	return Catalog.Format(msgs.locale, "readerPeekPage", nil)
+}
+
+// ReaderPeekPageHint says "松开回到设置"
+// in the language the app shows.
+func ReaderPeekPageHint() string {
+	return Catalog.Say("readerPeekPageHint", nil)
+}
+
+// ReaderPeekPageHint says "松开回到设置"
+// in the language of msgs.
+func (msgs Messages) ReaderPeekPageHint() string {
+	return Catalog.Format(msgs.locale, "readerPeekPageHint", nil)
+}
+
 // ReaderSavePageTitle says "第 {page} 页存到电脑"
 // in the language the app shows.
 func ReaderSavePageTitle(page int) string {

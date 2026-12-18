@@ -224,6 +224,7 @@ type reader struct {
 	// Update seek during reader shifts, not on every frame; a frame update could replace a drag value before OnChange sees it.
 	seek        float64
 	compareOrig bool // Hold O to show the original while image enhancement is enabled.
+	peek        bool // Held from the settings panel: fade the panel out to check the page underneath without closing it.
 	scrub       int  // One-based page under the finger on the Touch Bar scrubber, or zero when not scrubbing.
 	upscaleRev  uint64
 	upscaleView upscaleViewKey
@@ -2377,7 +2378,7 @@ func (a *app) readerModeButtons(r *reader) {
 }
 
 // Sync outside-click and Escape dismissal back to reader state; slide and fade the popover from below the toolbar.
-func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32,
+func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32, peek func() bool,
 	place func() ui.Placement, panel func(p ui.Element), body func()) {
 	open := r.pop == which
 	lastPop, lastOpen := r.pop, open
@@ -2392,13 +2393,13 @@ func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radiu
 		}
 		lastPop, lastOpen = r.pop, open
 	})
-	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which })}, radius, place, panel, body)
+	popMorph(anchor, &open, m, popSource{slide: true, reopen: act(func() { r.pop = which }), peek: peek}, radius, place, panel, body)
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popChapters, left, &r.chMotion, menuR, func() ui.Placement {
+	r.popover(popChapters, left, &r.chMotion, menuR, nil, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(menuW)).Label(m.ReaderChapterMenu())
@@ -2540,7 +2541,8 @@ func (a *app) chapterMenuBody() {
 func (a *app) readerSettings(tools, anchor ui.Element) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(popSettings, tools, &r.setMotion, sheetR, func() ui.Placement {
+	peek := live(func() bool { return r.peek && r.pop == popSettings })
+	r.popover(popSettings, tools, &r.setMotion, sheetR, peek, func() ui.Placement {
 		return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8}
 	}, func(panel ui.Element) {
 		panel.Style(style.Width(readerPanelW)).Label(m.ReaderSettings())

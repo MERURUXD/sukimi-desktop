@@ -42,12 +42,18 @@ func (a *app) readerSettingsBody() {
 	})
 }
 
-// readerPanelHead draws the title and three actions outside the tabs: reload, save this page, and fullscreen.
+// readerPanelHead draws the title and the actions outside the tabs: hold to view the page, reload, save this page, and fullscreen.
 func (a *app) readerPanelHead() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
 	ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
 		glassText(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		// Holding (pointer or Space) only hides the panel. The press stays captured by this button, so releasing over the page never turns it.
+		peek := m.ReaderPeekPage()
+		kitIconButton(peek, iconEye, kitButtonOpts{Variant: btnGhost, GlassInk: true, Size: sizeSM, Tooltip: joinDot(peek, m.ReaderPeekPageHint())}).
+			// Space only holds a button that takes clicks, so give it a click that does nothing.
+			Key("peek").OnPress(act1(func(down bool) { r.peek = down })).OnClick(func() {})
+		ui.OnCleanup(func() { r.peek = false })
 		ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
 			label := m.ReaderReloadChapter()
 			if reloading {
