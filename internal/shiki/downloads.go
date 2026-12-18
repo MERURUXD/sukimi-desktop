@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 下载队列在 Shiki 上是公共的：谁都能排、能取消、能暂停；删已下载的只有管理员能做。
+// Shiki shares the download queue across accounts. Any user can enqueue, cancel, or pause it; only admins can delete downloaded chapters.
 
 var downloadStates = map[string]backend.DownloadState{
 	api.DownloadQueued:      backend.DownloadQueued,
@@ -20,7 +20,7 @@ var downloadStates = map[string]backend.DownloadState{
 	api.DownloadFailed:      backend.DownloadFailed,
 }
 
-// downloadState 把不认识的状态（服务端新加的）当作排着：照样列出、算进没下完的，不让它从各分组里消失。
+// downloadState treats an unknown server state as queued so the chapter stays visible and counts as unfinished.
 func downloadState(s string) backend.DownloadState {
 	if st, ok := downloadStates[s]; ok {
 		return st
@@ -28,8 +28,8 @@ func downloadState(s string) backend.DownloadState {
 	return backend.DownloadQueued
 }
 
-// DownloadQueue 的 Running 是没暂停：Shiki 没有「停着但没暂停」的下载器。
-// 队列不带封面，按作品摘要补。
+// DownloadQueue reports Running when not paused; Shiki has no separate stopped-but-unpaused state.
+// Fetch covers from manga summaries because the queue does not include them.
 func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
 	q, err := call(ctx, s, func(c *client.Client) ([]api.Download, error) { return c.Downloads(ctx) })
 	if err != nil {
@@ -65,7 +65,7 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 	return out, nil
 }
 
-// batches 按 Shiki 一次最多收的条数分批调用。
+// batches limits each request to Shiki's maximum batch size.
 func batches(ctx context.Context, s *Session, ids []int, fn func(*client.Client, []int64) error) error {
 	for chunk := range slices.Chunk(ids, api.MaxBatch) {
 		if err := do(ctx, s, func(c *client.Client) error { return fn(c, ids64(chunk)) }); err != nil {
@@ -90,7 +90,7 @@ func (s *Session) enqueue(ctx context.Context, chapters []int) (int, error) {
 	return queued, err
 }
 
-// EnqueueUnread 排的是源上还列着、没读也没下载的话，每部作品从旧到新；返回新排进去的话数。
+// EnqueueUnread queues chapters still listed by their source that are unread and not downloaded, oldest first per manga, and returns the number newly queued.
 func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
 	byManga := map[int][]int{}
 	for chunk := range slices.Chunk(manga, api.MaxBatch) {
@@ -98,7 +98,7 @@ func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		// 每部作品的章节按源从新到旧
+		// The server lists each manga's chapters newest first; traverse backward to queue oldest first.
 		for _, ch := range slices.Backward(chapters) {
 			if !ch.Missing && !ch.State.Read && !ch.Downloaded {
 				byManga[int(ch.MangaID)] = append(byManga[int(ch.MangaID)], int(ch.ID))
@@ -128,8 +128,8 @@ func (s *Session) SetDownloading(ctx context.Context, running bool) error {
 	return do(ctx, s, func(c *client.Client) error { return c.SetDownloadsPaused(ctx, !running) })
 }
 
-// DeleteDownloads 删掉的话都不再下载着；服务端上不存在的话不列。分批删时中途失败，
-// 也返回已经删了的那几批。
+// DeleteDownloads reports removed copies and omits chapters unknown to the server.
+// If a later batch fails, results from completed batches are still returned.
 func (s *Session) DeleteDownloads(ctx context.Context, chapters []int) ([]backend.Downloaded, error) {
 	var out []backend.Downloaded
 	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {

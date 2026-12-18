@@ -9,8 +9,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// downloadUnread 下载几部作品的未读章节。单来源按条目交给服务端；整部多来源作品按统一章节每话只下一个版本，
-// 免得各来源把同一话都下一遍。
+// downloadUnread queues unread chapters for selected works. Source-scoped selections are passed to the server as individual manga IDs.
+// For a whole multi-source work, queue at most one version per unified chapter to avoid duplicate downloads.
 func (a *app) downloadUnread(ids []int) {
 	cmd := downloadCommand{kind: downloadUnread}
 	var plain []int
@@ -28,7 +28,7 @@ func (a *app) downloadUnread(ids []int) {
 	a.runDownload(cmd)
 }
 
-// workUnreadChapters 是几部多来源作品要排进下载队列的章节。works 是各部里的一个成员，归属按服务端此刻的算。
+// workUnreadChapters resolves one representative manga ID per work against the server's current membership before choosing chapters.
 func workUnreadChapters(ctx context.Context, s downloadConn, works []int) ([]int, error) {
 	ws, ok := s.(backend.Works)
 	if !ok {
@@ -52,8 +52,8 @@ func workUnreadChapters(ctx context.Context, s downloadConn, works []int) ([]int
 	return out, nil
 }
 
-// recentMember 是最近读过的成员：按各成员章节的阅读时间，连没收藏的成员也算（同续读看全作品的阅读记录）；
-// 都没读过为首选。
+// recentMember follows the latest chapter read across all members, even those outside the library, as resume does.
+// Use the primary member if none has been read.
 func recentMember(chs map[workch.Ref]backend.Chapter, primary int) int {
 	stable, at := primary, int64(0)
 	for r, c := range chs {
@@ -64,12 +64,12 @@ func recentMember(chs map[workch.Ref]backend.Chapter, primary int) int {
 	return stable
 }
 
-// unreadVersions 沿 stable 所在的序列挑要下载的版本，每话一个，按阅读顺序：
-//   - 任一版本读过或已下载的话不下；源上已经没有的版本不下。
-//   - 这话 stable 有就下 stable 的，没有就用排在前面的来源补（同阅读路径从别的来源补缺话）。
-//   - 冲突区拿不准是不是同一话，只下 stable 自己的；stable 不在的序列（结构对不上另成一列）不下。
+// unreadVersions picks at most one version per chapter in reading order from stable's sequence:
+//   - Skip a chapter if any version is read or downloaded. Do not choose versions no longer listed by their source.
+//   - Prefer stable's version; otherwise take the first eligible source, as the reading path does for gaps.
+//   - In an ambiguous match, use only stable's version. Skip structurally incompatible sequences that do not contain stable.
 //
-// stable 不在任何序列里（它没有章节）时，按第一条序列的第一个来源算。
+// If stable has no sequence (no chapters), fall back to the first member of the first sequence.
 func unreadVersions(u workch.Unified, chs map[workch.Ref]backend.Chapter, stable int) []int {
 	if len(u.Sequences) > 0 && !slices.ContainsFunc(u.Sequences, func(q workch.Sequence) bool { return slices.Contains(q.Members, stable) }) {
 		stable = u.Sequences[0].Members[0]

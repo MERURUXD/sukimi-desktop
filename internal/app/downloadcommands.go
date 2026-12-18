@@ -24,15 +24,15 @@ const (
 	downloadDelete
 )
 
-// ids 对应章节；只有 downloadUnread 对应作品，在后台解析为章节后再入队。
+// ids holds chapter IDs except for downloadUnread, which resolves manga IDs to chapters before enqueueing.
 type downloadCommand struct {
 	kind downloadKind
 	ids  []int
-	// works 是 downloadUnread 里的多来源作品（各取一个成员），按统一章节挑版本（workUnreadChapters）
+	// works holds one representative manga ID per multi-source work; workUnreadChapters picks the unified chapter versions.
 	works []int
 }
 
-// downloadConn 是执行下载命令要的服务端能力：多来源作品挑版本要读章节。
+// downloadConn includes chapter reads to select versions of multi-source works before enqueueing.
 type downloadConn interface {
 	backend.Downloads
 	backend.Books
@@ -99,7 +99,7 @@ func (a *app) downloadChapters(d *detail, idx []int) {
 	a.downloadLocs(locs)
 }
 
-// downloadLocs 把几话里还没下载的排进下载队列；统一视图里这几话可能分属几个来源。
+// downloadLocs queues selected chapters not already downloaded, possibly across several sources in the unified view.
 func (a *app) downloadLocs(locs []chapterLoc) {
 	var ids []int
 	for _, l := range locs {
@@ -134,7 +134,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	q := a.downloads
 	cmd.ids = slices.Clone(cmd.ids)
 	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, ""
-	// 发出命令即作废旧快照，不能等操作成功后才拦旧轮询。
+	// Invalidate old queue snapshots at dispatch so an older poll cannot overwrite command state while the command runs.
 	q.revision++
 	q.pollID++
 	q.polling = false
@@ -145,7 +145,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 		if ctx.Err() != nil {
 			return nil
 		}
-		// 部分重试失败也重取，保留错误和原命令供再次执行。
+		// Refresh even after partial retry failure; keep the error and original command so it can be retried.
 		r, refreshErr := s.DownloadQueue(ctx)
 		return func() {
 			q.command = nil
@@ -156,7 +156,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				q.err = detailOf(refreshErr)
 			}
 			a.savedDownloads(deleted)
-			// 入队的话可能在下次看到队列前就下完了，删掉的也要去掉勾：都以更新列表重取为准
+			// A newly queued chapter may finish before the next poll, and deleted chapters need their flags cleared. Refetch Updates.
 			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
 				a.updatesDownloadsChanged()
 			}
@@ -206,7 +206,7 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, m
 	case downloadRemove:
 		err = s.DequeueDownloads(ctx, ids)
 	case downloadTop:
-		// 一部作品整部置顶：倒着逐话挪到队首，挪完仍按原先后；中途失败重试时整组再挪一遍，结果相同
+		// Move chapters to the front in reverse order to preserve their relative order. Replaying the whole group after a partial failure gives the same order.
 		for i := len(ids) - 1; i >= 0 && err == nil; i-- {
 			if err = ctx.Err(); err == nil {
 				err = s.MoveDownload(ctx, ids[i], 0)
@@ -256,7 +256,7 @@ func (a *app) downloadFeedback() {
 		}
 		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr(m)), toastError, failLife
 		if q.failed != nil {
-			t.Timeout = -1 // 带重试的留到用户处理
+			t.Timeout = -1 // Keep the retry available until the user acts.
 		}
 	case q.notice != "":
 		t.Title = q.notice
@@ -267,13 +267,13 @@ func (a *app) downloadFeedback() {
 	}
 	q.toastKey = key
 	if t.Title == "" {
-		// 窗口藏着时排着的进度也一并丢掉，不然回来会冒出一条关不掉的进度
+		// Drop progress toasts queued while the window was hidden; otherwise a stale one can reappear and never dismiss.
 		a.toasts = slices.DeleteFunc(a.toasts, func(t ui.Toast) bool { return t.ID == downloadToast })
 		c.CloseToast(downloadToast)
 		return
 	}
 	if q.command == nil {
-		// 用户关掉或到时收起就清掉，免得下次换页又弹出来
+		// Clear dismissed or expired feedback so it does not reappear after navigation.
 		t.OnClose = func() { q.notice, q.actionErr, q.failed = "", nil, nil }
 	}
 	a.toast(t)

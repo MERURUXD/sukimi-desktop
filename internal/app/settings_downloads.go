@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 读写由 download_settings.go 串行处理，一次仅写一组并以服务端读回为准。
+// download_settings.go serializes loads and saves, writing one settings group at a time and using the server's read-back as authoritative.
 func (a *app) downloadSettingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -26,7 +26,7 @@ func (a *app) downloadSettingsView() {
 	if s == nil {
 		return
 	}
-	// 重试载入会换一份新状态（晚到的旧结果写回旧的那份即作废），这里跟着当前那份重绑。
+	// A reload replaces the settings state; late results stay on the old instance. Bind the view to the current instance.
 	ui.DynamicOn(live(func() *downloadSettingsState { return a.downloadSettings }), func(s *downloadSettingsState) {
 		if s != nil {
 			a.serverDownloadSettings(m, s)
@@ -120,7 +120,7 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 			}
 		}
 
-		// 普通账号读不到共用的下载设置（服务端不给），只留说明
+		// The server does not expose global download settings to non-admin accounts.
 		g := s.global
 		section(settingsGroupServerDownloads, true, func() {
 			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
@@ -200,13 +200,13 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 	})
 }
 
-// 源格式和目标格式，取值照 download_settings.go 的 prepareDownloadRules。
+// Keep the source and target formats aligned with validation in prepareDownloadRules.
 var (
 	convSources = []string{"image/png", "image/jpeg", "image/webp", "image/avif", "image/heif", "image/gif", "default"}
 	convTargets = []string{"image/jpeg", "image/png", "image/webp"}
 )
 
-// conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
+// conversionRules saves the entire list, so a list with advanced options such as timeouts or request headers stays read-only to avoid losing them.
 func (a *app) conversionRules(key string, list backend.DownloadConversionList, off bool, save func([]backend.DownloadConversion)) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -244,7 +244,7 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 					}})
 				}
 				a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
-				if r.Target != "image/png" { // PNG 无损，没有质量可调
+				if r.Target != "image/png" { // PNG is lossless and has no quality setting.
 					q := ""
 					if r.Quality != nil {
 						q = strconv.Itoa(int(*r.Quality*100 + 0.5))
@@ -343,7 +343,7 @@ func (a *app) conversionRules(key string, list backend.DownloadConversionList, o
 	for _, o := range left {
 		o := o
 		items = append(items, menuChoice{label: settingsConversionFormatLabel(m, o), do: func() {
-			// 新加的默认转 WebP、质量用默认，和网页版一致
+			// Match the server web UI: new rules use WebP and default quality.
 			save(append(cloneDownloadRules(list.Rules), backend.DownloadConversion{MIMEType: o, Target: "image/webp"}))
 		}})
 	}

@@ -15,7 +15,7 @@ import (
 type download struct {
 	chapter, manga int
 	title, cover   string
-	source         string // 图源 id，不在书库的作品靠它判断整源 NSFW
+	source         string // Source ID also supplies source-wide NSFW status for titles outside the library.
 	name           string
 	pages          int
 	progress       float64
@@ -26,7 +26,7 @@ type download struct {
 type downloads struct {
 	queue     []download
 	running   bool
-	full      bool // 服务端下载占用到了上限，排着的不会开始
+	full      bool // The server has hit its download storage cap; queued chapters will not start.
 	loaded    bool
 	loading   bool
 	polling   bool
@@ -42,15 +42,15 @@ type downloads struct {
 	failed    *downloadCommand
 	actionErr catalogError
 	notice    string
-	toastKey  string                      // 底部提示条正显示的命令状态，变了才换
-	open      map[dlCell]*ui.Signal[bool] // 展开了的作品格
+	toastKey  string                      // Replace the current command toast only when its displayed state changes.
+	open      map[dlCell]*ui.Signal[bool] // Expansion state per work cell.
 
-	// 首页下载模块按作品记下藏不藏：队列每次轮询都整个换掉，判断结果只随书库、标记和隐藏开关变
+	// Cache Home's hide decision per manga. Polls replace the queue, but only library data, NSFW flags, or the hide setting can change this decision.
 	homeHide    map[int]bool
 	homeHideKey homeHideKey
 }
 
-// 下载页分三组：失败逐话列（各自要重试），队列（下载中与排队）和最近完成按作品归拢。
+// Failures are listed per chapter for individual retries. The queue (active and waiting) and recent completions are grouped by manga.
 var downloadSections = [...]backend.DownloadState{backend.DownloadFailed, backend.DownloadQueued, backend.DownloadFinished}
 
 func downloadSectionOf(s backend.DownloadState) backend.DownloadState {
@@ -60,18 +60,18 @@ func downloadSectionOf(s backend.DownloadState) backend.DownloadState {
 	return s
 }
 
-// dlCell 是下载页的一格：失败组里是一话，另两组是一部作品在该组的全部话。
+// A dlCell represents one failed chapter or all chapters for one manga ID in either other section.
 type dlCell struct {
 	section backend.DownloadState
 	manga   int
-	chapter int // 只有失败组用
+	chapter int // Set only in the failed section.
 }
 
 const (
 	dlColsMax  = 2
-	dlCellMin  = 560 // 放得下封面、书名、进度列和操作：默认窗口单列，2K 125% 起双列
-	dlTitleMax = 320 // 书名列封顶，多出的宽给进度列，免得书名和进度之间空出一大片
-	dlStatusW  = 200 // 进度列最窄
+	dlCellMin  = 560 // Fits a cover, title, progress, and actions: one column at the default width, two starting at 2K and 125% scaling.
+	dlTitleMax = 320 // Cap the title width so extra space goes to progress rather than leaving a wide gap.
+	dlStatusW  = 200 // Minimum progress column width.
 	dlActionsW = 72
 	dlSubH     = 36
 )
@@ -80,7 +80,7 @@ func dlColsFor(w float32) int {
 	return min(dlColsMax, max(1, int((w+feedGapX)/(dlCellMin+feedGapX))))
 }
 
-// dlLook 是各组一格的行高与封面尺寸：队列最醒目，失败次之，最近完成最紧凑。
+// dlLook gives each section its row height and cover size, with the queue largest and recent completions smallest.
 type dlLook struct{ h, coverW, coverH float32 }
 
 func dlLookOf(section backend.DownloadState) dlLook {
@@ -94,14 +94,14 @@ func dlLookOf(section backend.DownloadState) dlLook {
 }
 
 type downloadListRow struct {
-	kind  uint8 // 0=页头 1=分组标题 2=一排格子 3=页尾
+	kind  uint8 // 0=page header, 1=section header, 2=cell row, 3=page footer.
 	state backend.DownloadState
 	count int
 	cols  int
 	cells [dlColsMax]dlCell
 }
 
-// downloadRowKey 按行类型分开键空间：分组按状态认，一排按它的第一格认，队列再长也不会撞键。
+// downloadRowKey separates row kinds. A section header uses its state; a cell row uses its first cell.
 type downloadRowKey struct {
 	kind  uint8
 	state backend.DownloadState
@@ -127,7 +127,7 @@ func (q *downloads) byChapter(id int) *download {
 	return nil
 }
 
-// downloadsIdlePoll 用于不在下载页且队列空闲时的后台轮询；设为 var 便于测试调短。
+// downloadsIdlePoll is used when the window is away and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
 var (
 	downloadsPoll     = 2 * time.Second
 	downloadsIdlePoll = 30 * time.Second
@@ -144,8 +144,8 @@ func (a *app) openDownloads() *downloads {
 	return a.downloads
 }
 
-// downloadsSlow 决定下一轮按哪档间隔取：离开窗口时没人看，一律放慢；在窗口里只有不在下载页
-// 且队列没有在排的任务时才放慢，首页与更新页的进度仍按活跃间隔走。
+// downloadsSlow always backs off when the window is away and the menu-bar UI is closed. Otherwise it only backs off
+// off the Downloads page when the queue is known to be idle; Home and Updates still get live progress for active queues.
 func (a *app) downloadsSlow(q *downloads) bool {
 	if a.windowAway && !a.mbOpen {
 		return true
@@ -153,8 +153,8 @@ func (a *app) downloadsSlow(q *downloads) bool {
 	return a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
 }
 
-// quickenDownloads 在放慢的理由不成立后（回到窗口、切到下载页）作废正在等的那一轮空闲间隔并立即重取，
-// 否则最多要等一整个 downloadsIdlePoll 才看到新进度。
+// quickenDownloads invalidates a pending idle poll when returning to the window or opening Downloads
+// if the slow interval no longer applies, so fresh progress need not wait for downloadsIdlePoll.
 func (a *app) quickenDownloads() {
 	if q := a.downloads; q != nil && q.polling && q.slow && !q.loading && q.command == nil && !a.downloadsSlow(q) {
 		a.loadDownloads()
@@ -190,8 +190,8 @@ func (a *app) loadDownloads() {
 	})
 }
 
-// 链只在换了会话、或 a.downloads 换了对象时停下：到点就照常取一次，间隔由 downloadsSlow 定。
-// 不随页面停链，不然在书库、设置页待着就会冻住首页与更新页的下载状态。
+// Keep polling at the interval set by downloadsSlow. Ignore pending callbacks from an old session, queue or poll generation.
+// Changing pages does not stop polling; Home and Updates still need fresh download status after the user leaves Downloads.
 func (a *app) scheduleDownloads(q *downloads) {
 	q.pollID++
 	q.polling = true
@@ -230,7 +230,7 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
-	// 上次还没下完的这次下完了或离开了队列：更新页的已下载以服务端列表为准，重取一次
+	// An unfinished item completed or left the queue. Refetch Updates for the server's authoritative downloaded flags.
 	if len(was) > 0 {
 		a.updatesDownloadsChanged()
 	}
@@ -244,7 +244,7 @@ func (q *downloads) counts() map[backend.DownloadState]int {
 	return n
 }
 
-// cells 是三组各自的格子，按队列先后：作品在组里第一次出现的位置就是它那格的位置。
+// cells preserves queue order within each section: the first occurrence of a manga determines its position.
 func (q *downloads) cells() [len(downloadSections)][]dlCell {
 	var out [len(downloadSections)][]dlCell
 	seen := map[dlCell]bool{}
@@ -263,7 +263,7 @@ func (q *downloads) cells() [len(downloadSections)][]dlCell {
 	return out
 }
 
-// chapters 是一格里按队列先后的各话。
+// chapters returns a cell's chapters in queue order.
 func (q *downloads) chapters(k dlCell) []int {
 	var out []int
 	for _, d := range q.queue {
@@ -274,7 +274,7 @@ func (q *downloads) chapters(k dlCell) []int {
 	return out
 }
 
-// listRows 是下载页列表的全部行：页头、各组标题及按 cols 排开的格子、页尾。
+// listRows lays out section cells in cols columns, with section headers and page bookends.
 func (q *downloads) listRows(cols int) []downloadListRow {
 	cells := q.cells()
 	n := q.counts()
@@ -322,7 +322,7 @@ func (a *app) downloadsView() {
 	scroll := q.list.state()
 	box := ui.Box().Style(style.Grow(1))
 	boxSize, winSize := box.Size(), c.Size()
-	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	// Subscribe only to the column count so a width change that keeps the same count does not rebuild rows.
 	cols := ui.NewMemo(func() int {
 		w := boxSize.Get().Width
 		if w <= 0 {
@@ -369,7 +369,7 @@ func (a *app) downloadsView() {
 			case 1:
 				a.downloadSectionHead(q, r)
 			default:
-				// 同一排的格子顶端对齐：展开一部作品只撑高它自己那格；末排不足补空格保持等宽
+				// Align cell tops so expanding one work leaves its neighbors alone. Pad the last row to keep equal column widths.
 				ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, 2, pageLeft), style.Align(style.Start)).Children(func() {
 					for _, k := range r.cells[:r.cols] {
 						cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
@@ -418,7 +418,7 @@ func downloadGroupLabel(m locales.Messages, state backend.DownloadState) string 
 	return ""
 }
 
-// downloadCell 是一格：组里只剩一话时直接是那一话的行，多话时是可展开的作品行。
+// downloadCell shows a single chapter directly and makes a multi-chapter work cell expandable.
 func (a *app) downloadCell(q *downloads, k dlCell) {
 	ui.DynamicOn(live(func() int {
 		if ids := q.chapters(k); len(ids) == 1 {
@@ -467,7 +467,7 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 	)
 	items := func() []menuItem { return a.downloadGroupItems(q, k, ref, ids.Get()) }
 	a.rowMenu(head, key, m.CommonItemActions(title), items)
-	// 组里正在下的那话，没有就是排在最前的那话
+	// Show the active chapter if present; otherwise use the first chapter in this cell.
 	cur := func() *download {
 		var top *download
 		for _, id := range ids.Get() {
@@ -552,7 +552,7 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 	})
 }
 
-// downloadGroupItems 是作品格的菜单：队列里能整部置顶、整部移出，最近完成里能整部删掉下载。
+// downloadGroupItems operates on this cell's manga. Queue cells offer move-to-front and removal; completed cells offer deletion.
 func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) []menuItem {
 	m := a.messages()
 	detail := menuItem{label: m.CommonViewDetails(), icon: iconBookOpen, do: func() { a.openDetailFrom(ref, sectionDownload) }}
@@ -578,7 +578,6 @@ func (a *app) downloadGroupItems(q *downloads, k dlCell, ref *manga, ids []int) 
 		menuItem{label: m.DownloadsRemoveAllFromQueue(), icon: iconTrash, danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 }
 
-// dlBar 是进度列下的细条；暂停时变灰。
 func dlBar(q *downloads, t *ui.Theme, progress func() float64) {
 	fill := live(func() style.Color {
 		if !q.running {
@@ -593,7 +592,7 @@ func dlBar(q *downloads, t *ui.Theme, progress func() float64) {
 	})
 }
 
-// downloadMoreButton 是行尾的「更多操作」圆钮：图标只在悬停、聚焦或菜单开着时露出，位置一直留着。
+// downloadMoreButton keeps the trailing slot for DownloadsMoreActions reserved. Show its icon while hovered, focused, or its menu is open.
 func (a *app) downloadMoreButton(key string, show func() bool, open func(more ui.Element)) {
 	m := locales.In(ui.Current().Locale())
 	hov := ui.NewSignal(false)
@@ -657,7 +656,7 @@ func (q *downloads) note(d *download, m locales.Messages) string {
 	return m.DownloadsQueuedNote()
 }
 
-// downloadRowView 是一话的行。sub 为作品格展开后的子行：不带封面和书名，话名对齐书名。
+// downloadRowView displays one chapter. An expanded subrow omits the cover and work title and aligns its chapter title with the work title.
 func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) {
 	d := q.byChapter(chapter)
 	if d == nil {
@@ -758,7 +757,6 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 			} else {
 				ui.Text(noteText).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true))
 			}
-			// 排队的不画空进度条，进度只给正在下的那话
 			ui.Show(live(func() bool {
 				x := cur()
 				return x != nil && x.state == backend.DownloadDownloading
