@@ -551,3 +551,34 @@ func TestSwipeCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestSwipeCompletionVertical(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 3 话")
+	r := h.a.reader
+	h.pageDown(3)
+	h.until("completion", func() bool { return r.end != nil })
+	h.fingers(0, -500, 10)
+	h.lift()
+	if r.end == nil {
+		t.Fatal("vertical turns disabled")
+	}
+	act(func() { h.a.setSwipeVertical(true) })()
+	h.fingers(0, -24, 3)
+	h.tt.Advance(swipeQuiet)
+	h.lift()
+	if r.end == nil {
+		t.Fatal("short drag left completion")
+	}
+	h.a.reduceMotion = true
+	h.fingers(0, -500, 10)
+	if r.end == nil {
+		t.Fatal("reduced motion committed before lift")
+	}
+	h.lift()
+	if r.end != nil || !r.seesEnd() || h.tt.HasText(zh.ReaderEndSeries()) {
+		t.Fatal("reduced motion did not return immediately on lift")
+	}
+	if !h.momentum(0, -500, 4) || !r.seesEnd() {
+		t.Fatal("momentum turned another page")
+	}
+}

@@ -64,14 +64,16 @@ type pageSwipe struct {
 	// A settle offset from is stored in screen strides so it survives a resize. A zero at means no transition; slideY selects its axis.
 	// out preserves the screen left by a committed turn instead of recomputing the neighbor under current rules.
 	// For example, when turning back with auto-advance off, forward navigation may reject that screen. A settle-back has no out.
-	from   float32
-	at     time.Time
-	slideY bool
-	out    shownScreen
+	from    float32
+	at      time.Time
+	slideY  bool
+	out     shownScreen
+	preview *readerEnd
 }
 
 // shownScreen stores page keys so prepending a chapter does not invalidate the remembered screen.
 type shownScreen struct {
+	end    *readerEnd
 	pages  []pageKey
 	halved bool
 	half   int
@@ -82,11 +84,14 @@ func (r *reader) remember(s pageScreen) shownScreen {
 	for i, p := range s.sp {
 		keys[i] = r.key(r.pages[p])
 	}
-	return shownScreen{keys, s.halved, s.half}
+	return shownScreen{pages: keys, halved: s.halved, half: s.half, end: s.end}
 }
 
 // recall fails if any of the remembered pages has left the page table.
 func (r *reader) recall(o shownScreen) (pageScreen, bool) {
+	if o.end != nil {
+		return completionScreen(o.end), true
+	}
 	if len(o.pages) == 0 {
 		return pageScreen{}, false
 	}
@@ -165,13 +170,23 @@ func (r *reader) nextSide(vertical bool) int {
 	return 1
 }
 
-// neighbor finds the screen revealed by off, if the target is not past the page table, held, or the current screen.
-func (r *reader) neighbor(off float32, vertical bool) (turnTarget, bool) {
+func (r *reader) neighbor(off float32, vertical bool) (pageScreen, bool) {
 	if off == 0 {
-		return turnTarget{}, false
+		return pageScreen{}, false
 	}
-	t := r.target(r.revealed(off, vertical), r.cfg.autoNext())
-	return t, t.past == 0 && !t.held && r.screenAt(t).id != r.current().id
+	delta := r.revealed(off, vertical)
+	if r.end != nil {
+		return r.spreadScreen(), delta < 0
+	}
+	t := r.target(delta, r.cfg.autoNext())
+	if t.past > 0 && r.swipe.preview != nil {
+		return completionScreen(r.swipe.preview), true
+	}
+	if t.past != 0 || t.held {
+		return pageScreen{}, false
+	}
+	n := r.screenAt(t)
+	return n, n.id != r.current().id
 }
 
 // revealed converts screen displacement to the logical turn direction.
@@ -210,6 +225,7 @@ func (r *reader) shift(now time.Time, reduce bool) (off float32, moving bool) {
 
 // stopSlide clears visual displacement after a page or layout change without resetting gesture classification or momentum handling.
 func (r *reader) stopSlide() {
+	r.swipe.preview = nil
 	r.swipe.drag, r.swipe.at, r.swipe.out = 0, time.Time{}, shownScreen{}
 }
 
@@ -257,7 +273,7 @@ func (a *app) swipeScroll(ev ui.ScrollEvent, now time.Time) bool {
 	switch s.kind {
 	case swipeOpen:
 		s.sumX, s.sumY = s.sumX+ev.DX, s.sumY+ev.DY
-		if r.zoom > 1 {
+		if r.end == nil && r.zoom > 1 {
 			s.kind = swipePan
 			r.scrollPan(s.sumX, s.sumY)
 		} else if math.Hypot(float64(s.sumX), float64(s.sumY)) >= swipeLock {
@@ -294,18 +310,24 @@ func (a *app) lockSwipe(now time.Time) {
 	}
 	dx, dy := s.along(s.sumX, s.sumY)
 	switch {
-	case r.overflows() && r.canPan(dx, dy):
+	case r.end == nil && r.overflows() && r.canPan(dx, dy):
 		s.kind = swipePan
 		r.scrollPan(dx, dy)
 	case s.vertical() && !a.cfg.swipeVertical():
 		s.kind = swipePass
-		if r.overflows() {
+		if r.end == nil && r.overflows() {
 			s.kind = swipePan // At the pan limit, consume the gesture without turning or passing it through.
 		}
 	default:
 		// Finish an earlier settle transition before tracking a new turn. This caps displacement at one stride,
 		// so only the current screen and one neighbor are needed and the decision uses only the new gesture.
 		r.stopSlide()
+		if r.end == nil && r.seesEnd() {
+			last := r.path[len(r.path)-1]
+			if r.onward(last).kind == onEnd && a.endState(last) == endKnown {
+				s.preview = &readerEnd{last: last}
+			}
+		}
 		s.kind = swipePage
 		s.follow(-dx-dy, now)
 	}
@@ -337,7 +359,11 @@ func (a *app) releaseSwipe(lifted, now time.Time, commit bool) {
 	from, out := shown/stride, shownScreen{}
 	if delta != 0 {
 		was := r.current()
-		a.turn(delta)
+		if was.end != nil && delta < 0 {
+			a.resumeLastSpread()
+		} else {
+			a.turn(delta)
+		}
 		if r.current().id != was.id {
 			// Start the incoming screen at the position where it was already visible.
 			from += float32(r.nextSide(vertical) * delta)
@@ -416,6 +442,7 @@ type screenID [3]int
 
 // pageScreen is a rendered viewport. k is zero for the current screen or ±1 for a revealed neighbor, with right or down positive.
 type pageScreen struct {
+	end    *readerEnd
 	id     screenID
 	sp     []int
 	halved bool
@@ -432,7 +459,18 @@ func (r *reader) screenOf(sp []int, halved bool, half int) pageScreen {
 	return pageScreen{id: id, sp: sp, halved: halved, half: half}
 }
 
-func (r *reader) current() pageScreen { return r.screenOf(r.spread(), r.halved(), r.half) }
+var completionID = screenID{0, 0, -2}
+
+func completionScreen(e *readerEnd) pageScreen { return pageScreen{id: completionID, end: e} }
+
+func (r *reader) current() pageScreen {
+	if r.end != nil {
+		return completionScreen(r.end)
+	}
+	return r.spreadScreen()
+}
+
+func (r *reader) spreadScreen() pageScreen { return r.screenOf(r.spread(), r.halved(), r.half) }
 
 func (r *reader) screenAt(t turnTarget) pageScreen {
 	return r.screenOf(pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), t.index, t.pin), r.splits(t.index), t.half)
@@ -447,10 +485,8 @@ func (r *reader) screens(now time.Time, reduce bool) []pageScreen {
 		return out
 	}
 	n, ok := r.recall(r.swipe.out)
-	if r.swipe.following() || len(r.swipe.out.pages) == 0 {
-		var t turnTarget
-		t, ok = r.neighbor(off, vertical)
-		n = r.screenAt(t)
+	if r.swipe.following() || (len(r.swipe.out.pages) == 0 && r.swipe.out.end == nil) {
+		n, ok = r.neighbor(off, vertical)
 	}
 	if ok {
 		n.k = -int(sign(off))

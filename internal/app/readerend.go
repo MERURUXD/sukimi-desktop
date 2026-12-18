@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"slices"
 	"time"
 
@@ -223,7 +222,11 @@ func (a *app) finish(last step) {
 		r.index = len(r.pages) - 1
 		a.readerSettled()
 	}
-	e := &readerEnd{last: last}
+	e := r.swipe.preview
+	if e == nil || e.last != last {
+		e = &readerEnd{last: last}
+	}
+	r.stopSlide()
 	r.end, r.cross, r.pushed = e, crossing{}, false
 	r.pull.Set(0)
 	// The completion view is not a page. Pause and report the active reading interval now,
@@ -256,7 +259,14 @@ func (a *app) finish(last step) {
 
 func (a *app) unfinish() {
 	r := a.reader
-	r.end, r.barSince = nil, a.now
+	r.barSince = a.now
+	a.resumeLastSpread()
+}
+
+func (a *app) resumeLastSpread() {
+	r := a.reader
+	r.stopSlide()
+	r.end = nil
 	a.readingResume()
 }
 
@@ -391,22 +401,8 @@ func topCircle(cx, cy, r float32) *ui.Path {
 	return p
 }
 
-func (a *app) endView(e *readerEnd) {
-	c := ui.Current()
+func (a *app) endKeys() {
 	r := a.reader
-	m := locales.In(c.Locale())
-	t := ui.Untrack(c.Theme)
-	ink, muted, fill, _ := a.stripTone(t)
-	reduce := kitPrefs().ReduceMotion
-
-	stage := ui.Column().Style(
-		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-		style.Align(style.Center), style.Justify(style.Center), style.Padding(barH, 24),
-		style.Background(func() style.Color {
-			epoch.Get()
-			return readerBackground(c.Theme(), a.cfg.readerBg())
-		}),
-	)
 	// The underlying pages do not take keys here (readerTakesKeys). Handle exit, details, and backward navigation; there is no next page.
 	key := func(mods ui.Modifiers, k ui.Key, fn func()) {
 		ui.Shortcut(mods, k, act(func() {
@@ -434,89 +430,79 @@ func (a *app) endView(e *readerEnd) {
 			a.turn(r.forward(false))
 		}
 	})
+}
 
-	// Return to the last page once accumulated backward motion reaches swipeLock. Ignore momentum.
-	var back float32
-	stage.OnScroll(func(ev ui.ScrollEvent) bool {
-		if ev.Momentum {
+func (a *app) endView(e *readerEnd) {
+	c := ui.Current()
+	r := a.reader
+	m := locales.In(c.Locale())
+	t := ui.Untrack(c.Theme)
+	ink, muted, fill, _ := a.stripTone(t)
+
+	stage := ui.Column().Style(
+		style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+		style.Align(style.Center), style.Justify(style.Center), style.Padding(barH, 24),
+		style.Background(func() style.Color {
+			epoch.Get()
+			return readerBackground(c.Theme(), a.cfg.readerBg())
+		}),
+	)
+	stage.IgnoreInput(live(func() bool { return r.end != e }))
+	if r.mode == "strip" {
+		var back float32
+		stage.OnScroll(func(ev ui.ScrollEvent) bool {
+			if ev.Momentum {
+				return true
+			}
+			if back = min(back+ev.DY, 0); back <= -swipeLock {
+				act(a.unfinish)()
+			}
 			return true
-		}
-		d := ev.DY
-		if r.mode != "strip" && math.Abs(float64(ev.DX)) > math.Abs(float64(ev.DY)) {
-			d = ev.DX * float32(r.nextSide(false))
-		}
-		if back = min(back+d, 0); back <= -swipeLock {
-			act(a.unfinish)()
-		}
-		return true
-	})
-
-	// Mount the contents one frame after the parent so their entry transitions can run.
-	armed := ui.NewSignal(false)
-	ui.OnFrame(func(ui.Frame) bool {
-		armed.Set(true)
-		return false
-	}).Start()
-	// Start the book icon animation after the surrounding circle begins its entrance.
-	play := ui.NewSignal(false)
-	stop := c.After(300*time.Millisecond, func() { play.Set(true) })
-	ui.OnCleanup(stop)
-
-	enter := func(el ui.Element, delay, dur time.Duration, rise bool) ui.Element {
-		if reduce {
-			delay, dur, rise = 0, 150*time.Millisecond, false
-		}
-		from := []style.Attr{style.Opacity(0)}
-		if rise {
-			from = append(from, style.Scale(0.94))
-		}
-		return el.Style(style.Enter(from...),
-			ui.Animate(&ui.Transition{Opacity: true, Pose: rise, Animation: ui.Animation{Duration: dur, Delay: delay, Ease: kitEaseOut}}))
+		})
 	}
+
 	sum := ui.NewMemo(live(func() endSummary { return r.endOf(e.last) }))
 	stage.Children(func() {
-		ui.Show(armed.Get, func() {
-			enter(ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
-				style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 24, 0)), 0, 360*time.Millisecond, true).
-				Children(func() { animIcon(iconBooks, 56, iconAnimOpts{Active: play.Get, Color: ink}) })
-			enter(ui.Text(func() string { return sum.Get().title.text(m) }), 300*time.Millisecond, 240*time.Millisecond, false).
-				Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
-			enter(ui.Column(), 360*time.Millisecond, 240*time.Millisecond, false).Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
-				ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
-				ui.Show(live(func() bool { return e.timed }), func() {
-					ui.Text(live(func() string { return m.ReaderEndStats(sum.Get().read, rsDuration(m, e.spent)) })).
-						Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
+		ui.Box().Style(style.Width(endIconD), style.Height(endIconD), style.Radius(endIconD/2), style.Background(fill),
+			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 20, 0)).
+			Children(func() { animIcon(iconBookCheck, 44, iconAnimOpts{Color: ink, Disabled: true}) })
+		ui.Text(func() string { return sum.Get().title.text(m) }).
+			Style(style.FontSize(fontPage), style.FontWeight(700), style.TextColor(ink), style.TextAlign(style.Center))
+		ui.Column().Style(style.Align(style.Center), style.Gap(8), style.Margin(8, 0, 0, 0)).Children(func() {
+			ui.Text(r.d.name()+" · "+e.last.chapter().name).Style(style.FontSize(fontBody), style.TextColor(muted), style.TextAlign(style.Center), style.MaxWidth(560))
+			ui.Show(live(func() bool { return e.timed }), func() {
+				ui.Text(live(func() string { return m.ReaderEndStats(sum.Get().read, rsDuration(m, e.spent)) })).
+					Style(style.FontSize(fontSmall), style.TextColor(muted), style.FontFeatures("tnum"))
+			})
+			ui.DynamicOn(sum.Get, func(s endSummary) {
+				if s.title != endFinal {
+					return
+				}
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
+					kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+						OnClick(act(func() { a.readEnd(s.first) }))
 				})
-				ui.DynamicOn(sum.Get, func(s endSummary) {
-					if s.title != endFinal {
-						return
-					}
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(m.ReaderEndUnread(s.unread)).Style(style.FontSize(fontSmall), style.TextColor(muted))
-						kitButton(m.ReaderEndRead(s.first.chapter().name), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
-							OnClick(act(func() { a.readEnd(s.first) }))
-					})
-				})
-				// The hidden toolbar cannot show a progress write failure, so report it here.
-				ui.DynamicOn(live(func() string {
-					if len(r.unsaved.writes) == 0 {
-						return ""
-					}
-					return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
-				}), func(msg string) {
-					if msg != "" {
-						problemLine(msg, act(a.retryProgress))
-					}
-				})
-				ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
-					kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
-					if !a.readerFromDetail() {
-						kitButton(a.originLabel(m), kitButtonOpts{Variant: btnSecondary, Size: sizeLG}).OnClick(act(a.closeReader))
-					}
-				})
+			})
+			// The hidden toolbar cannot show a progress write failure, so report it here.
+			ui.DynamicOn(live(func() string {
+				if len(r.unsaved.writes) == 0 {
+					return ""
+				}
+				return m.ReaderProgressSaveFailed(errorDetail(m, r.unsaved.err))
+			}), func(msg string) {
+				if msg != "" {
+					problemLine(msg, act(a.retryProgress))
+				}
+			})
+			ui.Row().Style(style.Gap(12), style.Margin(20, 0, 0, 0)).Children(func() {
+				kitButton(m.ReaderBackToDetail(), kitButtonOpts{Variant: btnPrimary, Size: sizeLG}).OnClick(act(a.endPrimary))
+				if !a.readerFromDetail() {
+					kitButton(a.originLabel(m), kitButtonOpts{Variant: btnSecondary, Size: sizeLG}).OnClick(act(a.closeReader))
+				}
 			})
 		})
 	})
 }
 
-const endIconD = 104
+const endIconD = 88

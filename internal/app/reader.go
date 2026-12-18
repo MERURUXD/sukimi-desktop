@@ -1521,7 +1521,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 	ui.OnCleanup(func() { cancelTurn() })
 	showTurn := func() bool {
 		epoch.Get()
-		return !a.motion.entering() && turnWake.Get()
+		return r.end == nil && !a.motion.entering() && turnWake.Get()
 	}
 
 	showBar := func() bool {
@@ -1559,7 +1559,10 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 		a.crossCapsule(showBar)
 		ui.DynamicOn(live(func() *readerEnd { return r.end }), func(e *readerEnd) {
 			if e != nil {
-				a.endView(e)
+				a.endKeys()
+				if r.mode == "strip" {
+					a.endView(e)
+				}
 			}
 		})
 		ui.Show(compareOrig, func() {
@@ -1712,12 +1715,18 @@ func (a *app) pagedView(showTurn func() bool) {
 		return took
 	})
 	stage.OnPinch(act1(func(p ui.Pinch) {
+		if r.end != nil {
+			return
+		}
 		a.yieldSwipe(c.Now())
 		before := r.zoom
 		r.zoomAt(p.X, p.Y, p.Scale)
 		noteZoom(before)
 	}))
 	stage.OnPointer(func(e ui.PointerEvent) {
+		if r.end != nil {
+			return
+		}
 		// A secondary click opens the menu for the hit page instead of turning the spread.
 		if e.Kind == ui.PointerPress && e.Button == 1 {
 			a.openPageMenuAt(c, e.Window)
@@ -1769,7 +1778,17 @@ func (a *app) pagedView(showTurn func() bool) {
 					x, y = 0, at
 				}
 				return style.Of(style.Left(x), style.Top(y), style.Width(r.viewW), style.Height(r.viewH))
-			})).Children(func() { a.screenView(find, interacting) })
+			})).Children(func() {
+				if id == completionID {
+					ui.DynamicOn(func() *readerEnd { s, _ := find(); return s.end }, func(e *readerEnd) {
+						if e != nil {
+							a.endView(e)
+						}
+					})
+					return
+				}
+				a.screenView(find, interacting)
+			})
 		})
 		ui.DynamicOn(live(func() string {
 			if r.zoom > 1 {
@@ -1807,7 +1826,7 @@ func (a *app) screenView(find func() (pageScreen, bool), interacting *ui.Memo[bo
 		switch {
 		case !ok:
 			return zoomPose{zoom: 1}, pageFrame{}
-		case s.k != 0:
+		case s.k != 0 && r.end == nil:
 			f := r.frameOf(s.sp, s.halved)
 			x, y := r.homeOf(f.width, f.height)
 			return zoomPose{1, x, y}, f
@@ -2757,6 +2776,15 @@ type pageSlot struct {
 // pagedScroll applies zoom or pan before ordinary page turns. Precise input delegates to swipeScroll and returns whether it handled the event.
 func (a *app) pagedScroll(ev ui.ScrollEvent, now time.Time) bool {
 	r := a.reader
+	if r.end != nil {
+		if ev.Precise {
+			return a.swipeScroll(ev, now)
+		}
+		if !ev.Momentum && ev.DY < 0 {
+			a.unfinish()
+		}
+		return true
+	}
 	turnBy := func(dy float32) {
 		switch {
 		case dy > 0:
