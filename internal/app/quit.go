@@ -24,6 +24,10 @@ type shell struct {
 	setShortcuts             func([]shortcut) // Entry points for macOS Dock and menu-bar context menus.
 	openPath                 func(string) error
 	checkUpdate              func(context.Context) (clientUpdate, error)  // Default to checkClientUpdate when nil.
+	updates                  updateFeed                                   // In-app updates; nil in tests and builds without updates.
+	relaunch                 func()                                       // Quit through the normal flush, then start the installed update.
+	rolledBack               func() string                                // The version MyGo put back after a failed first start, reported once.
+	version                  func() string                                // The packaged version; empty under go run and tests.
 	saveCover                func(mygo.SaveDialogOptions) (string, error) // Default to mygo.Dialog.Save when nil.
 	openFile                 func(mygo.OpenDialogOptions) ([]string, error)
 	notify                   func(id, title, body string, image []byte) // image contains encoded PNG or JPEG data and may be empty.
@@ -71,6 +75,8 @@ func (a *app) readyToQuit() bool {
 		a.endVisit(a.now)
 	}
 	a.widgetsBeforeQuit()
+	// An update download stops at quit; an install that is still signing hides its bundle, so it cannot be swapped in half done.
+	a.stopUpdates()
 	if !a.quitPending() {
 		a.quitting = quitDone
 		a.persistOpenDetails()
@@ -111,6 +117,11 @@ func (a *app) finishQuit() {
 	a.quitting = quitDone
 	a.persistOpenDetails()
 	a.closeUpscale()
+	// MyGo drops a Relaunch whose quit was deferred for the flush, so ask again now that quitting is done.
+	if a.relaunchOnQuit && a.shell.relaunch != nil {
+		a.shell.relaunch()
+		return
+	}
 	run(a.shell.quit)
 }
 

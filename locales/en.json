@@ -3189,5 +3189,78 @@
   "readerEndChecking": "Checking for the next chapter",
   "readerEndUnsure": "The chapter list may be out of date, so there may be more chapters",
   "readerEndPull": "Keep pulling",
-  "labIconNameBooks": "Books"
+  "labIconNameBooks": "Books",
+  "settingsUpdateChannel": "Update channel",
+  "settingsUpdateChannelHint": "The Stable channel is not open yet. Switching channels never installs another build on its own.",
+  "settingsUpdateChannelDev": "Dev rolling builds",
+  "settingsUpdateChannelOff": "No in-app updates",
+  "settingsUpdateChannelDevHint": "Downloads and installs Dev builds in the app after checking the release signature.",
+  "settingsUpdateDevCurrent": "You have the latest Dev build",
+  "@settingsUpdateDevAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateDevAvailable": "{version} is available",
+  "@settingsUpdateDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateDownloading": "Downloading {percent}",
+  "settingsUpdateVerifying": "Verifying and preparing the update…",
+  "@settingsUpdateReady": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateReady": "{version} is ready. Restart to use it now, or it takes effect at the next launch.",
+  "@settingsUpdateFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateFailed": "Update failed: {detail} The installed version is unchanged.",
+  "settingsUpdateErrorCheck": "Could not reach the Dev update feed. Check your connection and try again.",
+  "settingsUpdateErrorInstall": "The download or its verification did not complete.",
+  "@settingsUpdateErrorIdentity": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateErrorIdentity": "No valid signing certificate of team {team} is in your keychain. Sign in to the same Apple ID in Xcode › Settings › Accounts, create an Apple Development certificate under Manage Certificates, then try again.",
+  "settingsUpdateErrorKeychain": "The keychain refused access while signing. Try again and choose Allow when asked, or unlock the login keychain first.",
+  "settingsUpdateErrorSign": "Re-signing the update on this Mac failed.",
+  "settingsUpdateErrorVerify": "The signed update does not match the installed app, so it was discarded.",
+  "settingsUpdateErrorStage": "The downloaded update could not be found. Try again.",
+  "settingsActionDownloadUpdate": "Download Update",
+  "settingsActionRestartUpdate": "Restart Now",
+  "settingsUpdateAutoCheck": "Check for Dev updates in the background",
+  "settingsUpdateAutoCheckHint": "New builds are shown here and never interrupt reading.",
+  "@updateFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateFound": "Dev build {version} is available. Install it from Settings › About.",
+  "@updateRolledBack": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRolledBack": "{version} did not start correctly, so the previous version was restored"
 }

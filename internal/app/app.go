@@ -175,6 +175,8 @@ type app struct {
 	dlSaving         string // Download settings group being saved or whose save failed.
 	settingTexts     map[string]*textDraft
 	clientUpdate     *aboutUpdate
+	selfUpdate       *selfUpdate
+	relaunchOnQuit   bool // Restart to Update asked for a relaunch once the quit flush ends.
 	syncView         *syncView
 	localSync        *localSyncView
 	syncAuto         *autoSync

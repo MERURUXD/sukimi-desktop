@@ -63,25 +63,13 @@ func (a *app) aboutSettings() {
 		}
 		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 			ui.Text("Sukimi").Style(style.FontSize(fontHead), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(m.SettingsAboutVersion(appVersion)).Style(style.FontSize(fontBody), style.TextColor(t.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			ui.Text(a.aboutVersion(m)).Style(style.FontSize(fontBody), style.TextColor(t.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	})
-	settingsSection("", "", func() {
-		settingRowLive(m.SettingsAboutUpdateCheck(), live(func() string { return a.updateHint(m) }), func() {
-			ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
-				ui.Show(live(func() bool { return a.updatePage() != "" }), func() {
-					settingsSolidButton("settings-client-download", m.SettingsActionDownload(), false, func() { c.OpenURL(a.updatePage()) })
-				})
-				checking := live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })
-				kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
-					if checking() {
-						return m.SettingsAboutUpdateChecking()
-					}
-					return m.SettingsActionCheckUpdate()
-				}}).Key("settings-client-check").Disabled(checking).OnClick(act(a.checkForUpdate))
-			})
-		})
-	})
+	if a.updatesSupported() {
+		a.devUpdateSettings(m)
+	}
+	settingsShow(live(func() bool { return !a.devUpdates() }), func() { a.stableUpdateRow(m) })
 	settingsSection("", "", func() {
 		if a.cfg != nil && a.cfg.problem != "" {
 			settingsProblem(m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
@@ -165,4 +153,73 @@ func (a *app) updatePage() string {
 		return u.result.Page
 	}
 	return ""
+}
+
+// stableUpdateRow checks the Stable release page on request, for builds without in-app Dev updates.
+func (a *app) stableUpdateRow(m locales.Messages) {
+	c := ui.Current()
+	settingsSection("", "", func() {
+		settingRowLive(m.SettingsAboutUpdateCheck(), live(func() string { return a.updateHint(m) }), func() {
+			ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+				ui.Show(live(func() bool { return a.updatePage() != "" }), func() {
+					settingsSolidButton("settings-client-download", m.SettingsActionDownload(), false, func() { c.OpenURL(a.updatePage()) })
+				})
+				checking := live(func() bool { return a.clientUpdate != nil && a.clientUpdate.checking })
+				kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
+					if checking() {
+						return m.SettingsAboutUpdateChecking()
+					}
+					return m.SettingsActionCheckUpdate()
+				}}).Key("settings-client-check").Disabled(checking).OnClick(act(a.checkForUpdate))
+			})
+		})
+	})
+}
+
+// devUpdateSettings lists the in-app updater: channel, check, download with progress, restart, and background checks.
+func (a *app) devUpdateSettings(m locales.Messages) {
+	settingsSection("", "", func() {
+		opts := [][2]string{{updateChannelDev, m.SettingsUpdateChannelDev()}, {updateChannelOff, m.SettingsUpdateChannelOff()}}
+		a.settingPickLive("update-channel", m.SettingsUpdateChannel(), m.SettingsUpdateChannelHint(),
+			func() [][2]string { return opts }, func() string { return a.cfg.updateChannel() },
+			func() bool { u := a.updater(); return u.phase == updDownloading || u.phase == updReady }, a.setUpdateChannel)
+		settingsShow(live(a.devUpdates), func() {
+			settingRowLive(m.SettingsAboutUpdateCheck(), live(func() string { return a.devUpdateHint(m) }), func() {
+				ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+					phase := live(func() selfUpdatePhase { return a.updater().phase })
+					ui.Show(live(func() bool { return phase() == updAvailable }), func() {
+						settingsSolidButton("settings-update-download", m.SettingsActionDownloadUpdate(), false, a.installDevUpdate)
+					})
+					ui.Show(live(func() bool { return phase() == updDownloading }), func() {
+						softButton(m.CommonCancel()).Key("settings-update-cancel").OnClick(act(a.cancelDevUpdate))
+					})
+					ui.Show(live(func() bool { return phase() == updReady }), func() {
+						settingsSolidButton("settings-update-restart", m.SettingsActionRestartUpdate(), false, a.restartToUpdate)
+					})
+					ui.Show(live(func() bool { return phase() == updFailed }), func() {
+						softButton(m.CommonRetry()).Key("settings-update-retry").OnClick(act(a.retryDevUpdate))
+					})
+					ui.Show(live(func() bool { p := phase(); return p != updDownloading && p != updReady && p != updFailed }), func() {
+						checking := live(func() bool { return phase() == updChecking })
+						kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: func() string {
+							if checking() {
+								return m.SettingsAboutUpdateChecking()
+							}
+							return m.SettingsActionCheckUpdate()
+						}}).Key("settings-update-check").Disabled(checking).OnClick(act(func() { a.checkDevUpdate(false) }))
+					})
+				})
+			})
+			settingsShow(live(func() bool { return a.updater().phase == updDownloading }), func() {
+				settingLine(func() {
+					kitProgressBarLive(live(a.devUpdateProgress), 6).Style(style.Grow(1))
+				}, func() {})
+			})
+			settingsShow(live(func() bool { return a.devUpdateNotes() != "" }), func() {
+				settingsNote(a.devUpdateNotes())
+			})
+			settingSwitchKey("settings-update-auto", m.SettingsUpdateAutoCheck(), m.SettingsUpdateAutoCheckHint(),
+				live(func() bool { return a.cfg.updateAutoCheck() }), nil, a.setUpdateAutoCheck)
+		})
+	})
 }

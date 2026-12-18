@@ -61,6 +61,10 @@ type config struct {
 	ChapterNotice string `json:"chapterNotice,omitempty"`
 	// Show the macOS menu bar icon by default; "off" hides it.
 	MenuBarIcon string `json:"menuBarIcon,omitempty"`
+	// In-app update channel: "dev" or "off". Empty follows the build, so only Dev builds track Dev without asking.
+	UpdateChannel string `json:"updateChannel,omitempty"`
+	// "off" stops background update checks; manual checks in About still work.
+	UpdateAutoCheck string `json:"updateAutoCheck,omitempty"`
 	// Limit new-chapter notifications to favorites. Off by default, so all eligible works can notify.
 	NoticeFavorites bool `json:"noticeFavorites,omitempty"`
 	// New-chapter notification baseline: the latest chapter's fetch time in seconds on the server clock. Zero records a baseline without notifying on first connect.

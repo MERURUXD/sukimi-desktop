@@ -44,7 +44,7 @@ func macArches(platforms string) []string {
 	return out
 }
 
-func buildWidgets(root string, arches []string) error {
+func buildWidgets(root string, arches []string, version string) error {
 	var app struct {
 		Identifier string `json:"identifier"`
 		Version    string `json:"version"`
@@ -55,6 +55,9 @@ func buildWidgets(root string, arches []string) error {
 	}
 	if err := json.Unmarshal(raw, &app); err != nil {
 		return fmt.Errorf("mygo.json: %w", err)
+	}
+	if version != "" {
+		app.Version = version
 	}
 	src := filepath.Join(root, "widgets")
 	sources, err := filepath.Glob(filepath.Join(src, "Sources", "*.swift"))

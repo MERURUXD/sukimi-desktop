@@ -1,10 +1,13 @@
 # 滚动 Dev Build：main 每次更新（或在 Actions 页手动运行）都重新打 Windows 与 macOS 包。
 # 在 main 上运行时，产物发到预发布 Release「dev」：先传新文件，再把 dev 标签移到这次的提交、改说明，最后删掉旧文件。
-# 预发布不算最新正式版（/releases/latest 不返回它，客户端也拒收预发布），不会被当成客户端更新推给用户。
+# 预发布不算最新正式版（/releases/latest 不返回它），正式版检查不会把它当成更新。
+# 应用内更新：Dev 构建按 mygo.json 的 updates 读取 dev 下的 update-<平台>.json。清单和归档由 mygo build 用
+# MYGO_UPDATER_PRIVATE_KEY（仓库 Secret）签名，客户端用内置公钥验签。缺 Secret 时只构建安装包，不发清单。
 # 在其他分支手动运行只构建，产物留在这次运行的 Artifacts 里，不动 Release。
 #
 # 未签名：没有代码签名证书时 internal/tools/release 对 macOS 做临时签名，Windows 不签。
-# 应用内版本号仍是 mygo.json 的版本，构建靠文件名里的构建号和短提交区分。
+# 版本号是 mygo.json 的下一个补丁号加 -dev.<构建号>，如 0.1.1-dev.42：比当前正式版新，又低于下一个正式版。
+# 提交 SHA 编进 buildCommit，关于页显示。macOS 仍是临时签名，本机已用证书签名的安装由客户端重签。
 name: dev-build
 
 on:
@@ -23,8 +26,9 @@ concurrency:
 env:
   GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
-  MYGO_LDFLAGS: -X github.com/MERURUXD/sukimi-desktop/internal/app.buildIcon=dev
+  MYGO_LDFLAGS: -X github.com/MERURUXD/sukimi-desktop/internal/app.buildIcon=dev -X github.com/MERURUXD/sukimi-desktop/internal/app.buildChannel=dev -X github.com/MERURUXD/sukimi-desktop/internal/app.buildCommit=${{ github.sha }}
   BUILD: ${{ github.run_number }}
+  MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
 
 jobs:
   windows:
@@ -44,8 +48,12 @@ jobs:
       # 安装包用 NSIS 打，mygo 在 Windows 上没装 NSIS 时自己下载
       - name: Build
         run: |
+          set -euo pipefail
           node scripts/dev-icons.cjs
-          go run ./internal/tools/release -platform windows/amd64
+          version=$(node -e 'const [a,b,c]=require("./mygo.json").version.split(".").map(Number);console.log(a+"."+b+"."+(c+1)+"-dev."+process.env.BUILD)')
+          mkdir -p build
+          printf '## %s\n\n%s %s\n' "$version" "${GITHUB_SHA::7}" "$(git log -1 --format=%s)" > build/release-notes.md
+          go run ./internal/tools/release -platform windows/amd64 -version "$version"
       - name: Package
         run: |
           set -euo pipefail
@@ -57,9 +65,12 @@ jobs:
             echo "::error::没有找到唯一的安装包"; ls -la "$out"; exit 1
           fi
           cp "${setup[0]}" "dist/$name-setup.exe"
-          # 免安装包：安装包以外的文件放进 Sukimi 文件夹
+          # 应用内更新的归档和清单保持 mygo build 的文件名，清单里的地址指向它们
+          shopt -s nullglob
+          for f in "$out"/sukimi-*-windows-amd64.tar.gz "$out"/update-windows-amd64.json; do cp "$f" dist/; done
+          # 免安装包：安装包和更新文件以外的文件放进 Sukimi 文件夹
           cp -R "$out" stage/Sukimi
-          rm stage/Sukimi/sukimi-setup-*-amd64.exe
+          rm -f stage/Sukimi/sukimi-setup-*-amd64.exe stage/Sukimi/sukimi-*-windows-amd64.tar.gz stage/Sukimi/update-windows-amd64.json
           (cd stage && 7z a -tzip -bso0 "../dist/$name-portable.zip" Sukimi)
           ls -la dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -91,8 +102,12 @@ jobs:
       # 钥匙串里没有签名证书，release 会提示后临时签名
       - name: Build
         run: |
+          set -euo pipefail
           node scripts/dev-icons.cjs
-          go run ./internal/tools/release -platform darwin/arm64
+          version=$(node -e 'const [a,b,c]=require("./mygo.json").version.split(".").map(Number);console.log(a+"."+b+"."+(c+1)+"-dev."+process.env.BUILD)')
+          mkdir -p build
+          printf '## %s\n\n%s %s\n' "$version" "${GITHUB_SHA::7}" "$(git log -1 --format=%s)" > build/release-notes.md
+          go run ./internal/tools/release -platform darwin/arm64 -version "$version"
       - name: Package
         run: |
           set -euo pipefail
@@ -103,6 +118,8 @@ jobs:
             echo "::error::没有找到唯一的磁盘映像"; ls -la build/darwin-arm64; exit 1
           fi
           cp "${dmg[0]}" "dist/$name.dmg"
+          shopt -s nullglob
+          for f in build/darwin-arm64/sukimi-*-darwin-arm64.tar.gz build/darwin-arm64/update-darwin-arm64.json; do cp "$f" dist/; done
           ls -la dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -146,6 +163,11 @@ jobs:
           sha256sum -- * > SHA256SUMS.txt
           cd ..
           files=(dist/*)
+          # 清单最后上传：客户端读到清单时，它指向的归档已经在页面上
+          assets=() manifests=()
+          for f in "${files[@]}"; do
+            case "$(basename "$f")" in update-*.json) manifests+=("$f") ;; *) assets+=("$f") ;; esac
+          done
 
           # 说明只留提交和构建，方便看出页面上是哪一次的文件
           subject=$(git log -1 --format=%s)
@@ -154,7 +176,10 @@ jobs:
 
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             # 先传新文件再移标签，中途失败时页面上仍有能用的文件
-            gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
+            gh release upload "$TAG" "${assets[@]}" --repo "$REPO" --clobber
+            if [ ${#manifests[@]} -gt 0 ]; then
+              gh release upload "$TAG" "${manifests[@]}" --repo "$REPO" --clobber
+            fi
             gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit "$TAG" --repo "$REPO" --title "$title" --notes-file notes.md --prerelease --latest=false
           else

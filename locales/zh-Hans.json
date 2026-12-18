@@ -4391,5 +4391,78 @@
   "readerEndChecking": "正在确认是否还有下一话",
   "readerEndUnsure": "章节列表可能不是最新的，无法确认是否还有下一话",
   "readerEndPull": "继续下拉",
-  "labIconNameBooks": "一摞书"
+  "labIconNameBooks": "一摞书",
+  "settingsUpdateChannel": "更新通道",
+  "settingsUpdateChannelHint": "正式版通道尚未开放。切换通道不会自动改装其他构建。",
+  "settingsUpdateChannelDev": "Dev 滚动构建",
+  "settingsUpdateChannelOff": "不接收应用内更新",
+  "settingsUpdateChannelDevHint": "在应用内下载并安装 Dev 构建，安装前校验发布签名。",
+  "settingsUpdateDevCurrent": "已是最新的 Dev 构建",
+  "@settingsUpdateDevAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateDevAvailable": "可更新到 {version}",
+  "@settingsUpdateDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateDownloading": "正在下载 {percent}",
+  "settingsUpdateVerifying": "正在校验并准备安装…",
+  "@settingsUpdateReady": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateReady": "{version} 已就绪。重启即可使用，不重启则在下次启动时生效。",
+  "@settingsUpdateFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateFailed": "更新失败：{detail} 当前版本未改动。",
+  "settingsUpdateErrorCheck": "暂时无法获取 Dev 更新信息，请检查网络后重试。",
+  "settingsUpdateErrorInstall": "下载或校验未完成。",
+  "@settingsUpdateErrorIdentity": {
+    "placeholders": {
+      "team": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateErrorIdentity": "钥匙串里没有团队 {team} 的有效签名证书。在 Xcode › 设置 › 账户中登录原 Apple ID，在“管理证书”里新建 Apple Development 证书后重试。",
+  "settingsUpdateErrorKeychain": "签名时钥匙串拒绝了访问。重试并在系统提示中选择“允许”，或先解锁登录钥匙串。",
+  "settingsUpdateErrorSign": "本机重新签名失败。",
+  "settingsUpdateErrorVerify": "签名结果与当前安装不一致，已放弃此次更新。",
+  "settingsUpdateErrorStage": "找不到已下载的更新，请重试。",
+  "settingsActionDownloadUpdate": "下载更新",
+  "settingsActionRestartUpdate": "立即重启",
+  "settingsUpdateAutoCheck": "在后台检查 Dev 更新",
+  "settingsUpdateAutoCheckHint": "发现新构建时在这里提示，阅读时不打断。",
+  "@updateFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateFound": "Dev 构建 {version} 可更新，可在设置 › 关于中安装",
+  "@updateRolledBack": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRolledBack": "{version} 未能正常启动，已恢复到之前的版本"
 }
