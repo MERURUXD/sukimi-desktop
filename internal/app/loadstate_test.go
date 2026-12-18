@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 报错文字落在页面底色和首页卡片底色上，小字也要达到 WCAG AA 的 4.5:1。
+// Even small error text needs WCAG AA 4.5:1 contrast on page and Home card backgrounds.
 func TestErrTextContrast(t *testing.T) {
 	for _, th := range []*ui.Theme{lightTheme, darkTheme} {
 		for name, bg := range map[string]style.Color{"页面底色": th.Background, "首页卡片": homeCardColor(th)} {
@@ -24,7 +24,7 @@ func TestErrTextContrast(t *testing.T) {
 	}
 }
 
-// 报错文字统一走 errText，不直接用主题的 Danger（浅色底上对比度不够）。
+// Use errText for errors instead of the theme's Danger directly; Danger lacks contrast on light backgrounds.
 func TestErrTextOnly(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {

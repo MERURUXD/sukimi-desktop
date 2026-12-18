@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// 界面只认 internal/backend：具体后端的实现只有 internal/connect（认服务端、开会话）能直接用，
-// 换后端、加后端时界面不用跟着改。测试不受限；演示模式起的虚构服务端（apitest）是另一个包，也不算。
+// The UI depends only on internal/backend. Only internal/connect may use concrete backends directly for detection and session setup,
+// so adding or replacing a backend does not require UI changes. Tests and the demo's separate fake server package (apitest) are exempt.
 func TestOnlyConnectImportsBackendImplementations(t *testing.T) {
 	const module = "github.com/MERURUXD/sukimi-desktop/"
 	impls := []string{module + "internal/suwayomi", module + "internal/shiki"}

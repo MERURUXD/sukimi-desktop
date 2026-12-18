@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// fakeTouchBar 代替原生控制台：记下推来的状态，测试替栏发动作。
+// fakeTouchBar stands in for the native console, recording pushed state and allowing the test to send actions.
 type fakeTouchBar struct {
 	h        *harness
 	attached int
@@ -104,7 +104,7 @@ func TestTouchBarPlacementSetting(t *testing.T) {
 	h.until("full-width controls restored when re-enabled", func() bool { return f.on() && f.last().Placement == touchbar.Full && h.a.cfg.ReaderTouchBar == "" })
 }
 
-// 完成界面开着时让出整条；还在路上的跳页、换话也不在它背后动页面。
+// The completion screen yields the whole bar. Pending page jumps or chapter changes must not move the page behind it.
 func TestTouchBarSuspendsForFinish(t *testing.T) {
 	h, f := touchBarHarness(t, "ltr")
 	r := h.a.reader
@@ -197,7 +197,7 @@ func TestTouchBarFilterDragOnlyProcessesVisiblePages(t *testing.T) {
 	}
 	f.send(touchbar.Intent{Kind: touchbar.Set, Setting: touchbar.SetWarm, Value: 25})
 	h.until("neighboring pages receive the filter after release", func() bool { return r.pages[1].look.warm == 25 })
-	// 改观感不重置超分（输出与滤镜无关，见 relookReaderUpscale），提交只改设置与 look，且只提交一次
+	// Appearance changes do not reset upscaling (output does not depend on filters; see relookReaderUpscale). Committing updates only settings and look, once.
 	if r.lookRev != looks+1 || r.upscaleRev != rev || r.look.warm != 25 || h.a.cfg.ReaderWarm != 25 {
 		t.Fatal("Release should commit exactly once")
 	}
@@ -245,9 +245,9 @@ func TestTouchBarGPUPreviewReusesBitmap(t *testing.T) {
 	}
 }
 
-// tap 像用户一样点 label，直到这一下送达。书库等页面的触控栏键里带着数据修订号，后台重载书库时
-// 会重新下发一条看起来一样的栏，按设计作废旧编号上的点按；用户这时会再点一次，这里也照新编号再点。
-// 是否作废按 browseIntent 的判断：先 pushBrowseBar（它本来也先做这一步），再比编号。
+// tap presses label like a user and waits until the action goes through. Browse Touch Bar keys include a data revision,
+// so a background library reload can push an identical-looking bar with new keys and invalidate old taps. Retry against the new revision as a user would.
+// Use the same staleness check as browseIntent: call pushBrowseBar first, then compare revisions.
 func (f *fakeTouchBar) tap(label string) {
 	f.h.t.Helper()
 	for range 5 {

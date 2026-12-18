@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 控件的 OnChange 读到用户刚选的值，其中的 touch 重建了控件也不丢这次改动。
+// OnChange sees the user's new value. Rebuilding the control through touch inside the callback does not lose the change.
 func TestPilotOnChangeSeesUserValue(t *testing.T) {
 	tab, vol := 0, 25.0
 	var tabs []int
@@ -56,7 +56,7 @@ func TestPilotOnChangeSeesUserValue(t *testing.T) {
 	pilotReports(t, tt)
 }
 
-// 图标页整页随状态重建：切一次档位只记一条日志，之后的重建不补记。
+// The entire icon page rebuilds after a change. One selection logs once; later rebuilds do not log it again.
 func TestPilotLabIconsLogsEachChangeOnce(t *testing.T) {
 	m := locales.In("zh-CN")
 	saved := glassStyleNow

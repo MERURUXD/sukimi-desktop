@@ -392,7 +392,7 @@ func TestCategoryManagerOldLibraryCannotRestoreDeletedCategory(t *testing.T) {
 	h.a.confirmCategoryDeletion()
 	categoryManagerDone(h)
 	close(release)
-	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	// The library callback also reloads work marks, so the result count can exceed two. The callback clears busy.
 	h.until("old library callback returns", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.categoryManager.find(1) != nil || slices.Contains(h.a.mangaByID(1).categories, 1) || slices.ContainsFunc(h.a.categories, func(c category) bool { return c.id == 1 }) {
 		t.Fatal("Old library response restored a deleted category")
@@ -408,7 +408,7 @@ func TestCategoryManagerSessionResetDiscardsOldWriteAndClearsState(t *testing.T)
 	h.a.resetSession()
 	h.a.toasts = nil
 	close(release)
-	// 不出帧地等回调：出了帧排着的提示就交给窗口了，看不出旧会话有没有说话
+	// Wait for the callback without drawing a frame; drawing would hand queued notices to the window and obscure whether the old session spoke up.
 	h.drain("old session's write callback returns", func() bool { return *applied == 1 })
 	if h.a.categoryManager != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || len(h.a.categories) != 0 || len(h.a.toasts) != 0 {
 		t.Fatal("Session switch did not clear category state, or a late write result changed the new session")

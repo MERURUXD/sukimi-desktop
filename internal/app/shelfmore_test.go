@@ -51,7 +51,7 @@ func shelfHarness(t *testing.T) *harness {
 	h.fake.Mangas = 8
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 8 && h.tt.HasText("虚构作品 1") })
-	// 逐像素比对的测试要封面都落地了再比，不然中途换上的封面算成跳变
+	// Wait for covers to finish landing before comparing pixels; otherwise a cover swap during the animation looks like a jump.
 	h.until("cover", h.coversLoaded)
 	return h
 }
@@ -108,7 +108,7 @@ func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 	if len(h.a.visible) != 8 {
 		t.Fatalf("Filter took effect before clicking Apply: %d titles remain", len(h.a.visible))
 	}
-	// 假书库里读过且没有未读的是第 4、8 部
+	// Works 4 and 8 in the fake library have been read and have no unread chapters.
 	h.click(zh.LibraryFilterApply(2))
 	h.until("filter applied", func() bool { return len(h.a.visible) == 2 && !h.a.filterOpen })
 	if !h.tt.HasText("1") {
@@ -179,7 +179,7 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 	}
 	a := &app{shelf: shelf{category: allCategories}, mangas: all}
 	a.indexTags()
-	a.filterDraft.cycleTag("标签12") // 打开前就选了用得最少的标签
+	a.filterDraft.cycleTag("标签12") // Select the least-used tag before opening the menu.
 	tt := newTester(a.filterPanel)
 
 	spoken := []string{zh.LibraryFilterDownloaded(), zh.LibraryFilterDownloaded() + zh.LibraryTagIncludeSuffix(), zh.LibraryFilterDownloaded() + zh.LibraryTagExcludeSuffix()}
@@ -192,7 +192,7 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 		}
 	}
 
-	// 标签不铺在一级，一级只有一行写着选了什么
+	// The first level shows one row summarizing the selection rather than listing tags.
 	if tt.HasText("标签01") || !tt.HasText("标签12") {
 		t.Errorf("First level should list only selected tag 12 on the Tags row; visible text %q", tt.Texts())
 	}
@@ -244,7 +244,7 @@ func TestShelfFilterPanelTriChipsAndTagLevel(t *testing.T) {
 	}
 }
 
-// 进二级的过渡走到一半就按 Esc 退回、再马上点进去：落定后只剩一层，面板高度跟着这一层，标签都点得到。
+// Press Esc halfway into the submenu and reopen it immediately. After animation, only one level remains, the panel fits it, and all tags remain clickable.
 func TestShelfFilterDrillInterrupted(t *testing.T) {
 	h := shelfHarness(t)
 	h.motionOn()

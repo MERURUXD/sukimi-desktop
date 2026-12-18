@@ -231,12 +231,12 @@ func TestShikiLaterSweepDoesNotRetryUnchangedManga(t *testing.T) {
 	if !a.markPending(marks.Later, id) {
 		t.Fatal("finishing a title should trigger automatic removal")
 	}
-	applyWorkMarkUICallback(t, callbacks) // 移出失败。
+	applyWorkMarkUICallback(t, callbacks) // Removal fails.
 	if got := <-b.removed; !slices.Equal(got, []backend.WorkMarkEdit{{MangaID: id, Feature: marks.Later, Previous: "100"}}) {
 		t.Fatalf("removal should be by manga; got %+v", got)
 	}
-	applyWorkMarkUICallback(t, callbacks) // 重读原标记。
-	applyWorkMarkUICallback(t, callbacks) // 重读同一摘要。
+	applyWorkMarkUICallback(t, callbacks) // Fetch the original mark again.
+	applyWorkMarkUICallback(t, callbacks) // Fetch the same summary again.
 	<-b.requested
 	if !a.isLater(id) || a.markPending(marks.Later, id) {
 		t.Fatal("failed automatic removal should keep the manga and wait for a data change before retrying")
@@ -314,8 +314,8 @@ func TestLaterWorkUIPrefersOutsidePrimaryAndRequiresFreshCompletion(t *testing.T
 				}
 			}
 			if tc.removeErr != nil {
-				applyWorkMarkUICallback(t, callbacks) // 删除失败，自动重读作品标记。
-				applyWorkMarkUICallback(t, callbacks) // 作品标记重读完成，重新取成员摘要。
+				applyWorkMarkUICallback(t, callbacks) // Deletion fails and automatically refetches work marks.
+				applyWorkMarkUICallback(t, callbacks) // Once work marks reload, fetch member summaries again.
 				applyWorkMarkUICallback(t, callbacks)
 				if !a.isLater(11) || a.markPending(marks.Later, 11) {
 					t.Fatal("failed deletion should keep the work and wait for a data change before retrying")

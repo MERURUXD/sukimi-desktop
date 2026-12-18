@@ -13,7 +13,7 @@ func feedSnapsSaved(h *harness) bool {
 		h.a.snaps.Load(historySnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &hs) && len(hs.Rows) > 0
 }
 
-// feedSnapHarness 连上一次、看过更新页和历史页，等两份快照存好。
+// feedSnapHarness connects, visits Updates and History, then waits for both snapshots to save.
 func feedSnapHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -30,7 +30,7 @@ func feedSnapHarness(t *testing.T) *harness {
 	return h
 }
 
-// 重新连上时更新页（连同侧栏角标）和历史页先按上次的列出，最新的到了替换。
+// On reconnect, Updates (including its sidebar badge) and History show previous results first and replace them when live data arrives.
 func TestFeedSnapsShownUntilFreshArrives(t *testing.T) {
 	h := feedSnapHarness(t)
 	ups, reads := len(h.a.updates.rows), len(h.a.history.rows)
@@ -79,7 +79,7 @@ func TestFeedSnapsDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 最新的先到了，晚到的快照不盖它。
+// A late snapshot cannot overwrite live data that arrived first.
 func TestFeedSnapsNeverReplaceFresh(t *testing.T) {
 	u := &updates{rows: []update{{id: 1}}, rev: 1}
 	u.applySnap(updatesSnap{Rows: []updateSnap{{ID: 2}, {ID: 3}}})

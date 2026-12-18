@@ -18,7 +18,7 @@ var (
 	splitRight = color.RGBA{40, 40, 220, 255}
 )
 
-// twoTonePNG 是一张左红右蓝的跨页大图，看颜色就知道显示的是哪一半
+// twoTonePNG creates a wide spread with red on the left and blue on the right so the displayed half is identifiable by color.
 func twoTonePNG(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 160, 100))
@@ -38,7 +38,7 @@ func twoTonePNG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// wideAt 让每话这几页（从 0 数）是左红右蓝的跨页大图
+// wideAt makes the specified zero-based pages in each chapter wide spreads with red on the left and blue on the right.
 func wideAt(t *testing.T, h *harness, ns ...int) {
 	wide := twoTonePNG(t)
 	tall := marginPNG(t, 60, 90, image.Rect(0, 0, 0, 0))
@@ -50,7 +50,7 @@ func wideAt(t *testing.T, h *harness, ns ...int) {
 	}
 }
 
-// shownColor 取界面上某张图中间的颜色
+// shownColor samples the center of an image on screen.
 func shownColor(t *testing.T, h *harness, label string) color.RGBA {
 	t.Helper()
 	h.tt.Frame()
@@ -79,7 +79,7 @@ func TestSplitWidePageFollowsReadingOrder(t *testing.T) {
 			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 			h.until("reader", func() bool { return h.a.screen == screenReader })
 			h.until("wide page loaded", func() bool { return h.a.reader.pages[1].image != nil })
-			first, second := splitRight, splitLeft // 右到左先读右半
+			first, second := splitRight, splitLeft // Read the right half first in right-to-left mode.
 			if dir == "ltr" {
 				first, second = second, first
 			}
@@ -119,7 +119,7 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("last page to be marked read on its second half", func() bool { return h.fake.ChapterState(ch3).Read })
-	h.tt.Key(0, ui.KeyPageDown) // 到头进完成界面，页还停在后半
+	h.tt.Key(0, ui.KeyPageDown) // At the end, open the completion screen while the page remains on its second half.
 	h.until("completion screen", func() bool { return h.a.reader.end != nil })
 	if r := h.a.reader; r.half != 1 || r.index != len(r.pages)-1 {
 		t.Errorf("entering completion should leave the reader on the second half of the last page; page %d, half %d", r.index+1, r.half+1)
@@ -188,7 +188,7 @@ func TestSplitHalfFollowsChapterSwitch(t *testing.T) {
 	})
 }
 
-// 往回翻进还没载完的宽页：先记成后一半，载完判定是宽页就停在后一半
+// When flipping back into a wide page that has not finished loading, first record the second half and stay there once the page is recognized as wide.
 func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -219,7 +219,7 @@ func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
 	h.until("second half after loading", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); return ok })
 }
 
-// 长条里拆开的宽页滑出窗口释放了图，行高不变，后面的页不跟着挪
+// In long-strip mode, releasing an offscreen split-page image must not change row height or move later pages.
 func TestSplitStripRowKeepsHeightWhenReleased(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3

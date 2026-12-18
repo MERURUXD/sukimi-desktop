@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// detailSnapHarness 连上、打开作品 1 的详情并把第 3 话标为已读，等详情快照存好后关掉详情。
+// detailSnapHarness connects, opens work 1, marks chapter 3 as read, waits for the detail snapshot to save, and closes details.
 func detailSnapHarness(t *testing.T) (*harness, *manga) {
 	t.Helper()
 	h := snapHarness(t, "NONE")
@@ -48,7 +48,7 @@ func TestDetailSnapShownUntilFreshArrives(t *testing.T) {
 	})
 }
 
-// 「继续阅读」按快照里的进度直接开；阅读器开着时最新的详情先不换，关掉阅读器再取。
+// Continue Reading opens directly at the snapshot's progress. Defer replacing details while reading and fetch again after the reader closes.
 func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	release := h.fake.Hold("MangaDetail")
@@ -68,7 +68,7 @@ func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
 	h.until("updated details after closing the reader", func() bool { return !d.refreshing && !d.refetch && len(d.chapters) == 5 })
 }
 
-// 等最新详情期间写了进度：取回来的可能是写之前的，再取一次，不把刚标的已读盖回去。
+// If progress was written while waiting for details, the incoming result may predate the write. Refetch rather than reverting the new read mark.
 func TestDetailSnapRefetchesAfterWriteDuringRefresh(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	release := h.fake.Hold("MangaDetail")
@@ -102,7 +102,7 @@ func TestDetailSnapKeptWhenRefreshFails(t *testing.T) {
 	h.until("retry success", func() bool { return d.err == nil && !d.refreshing && len(d.chapters) == 5 })
 }
 
-// 不在书库的作品不存；退出登录后详情快照一起删掉。
+// Do not save snapshots for works outside the library. Signing out removes detail snapshots.
 func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	stray := &manga{id: 99, title: "书库外的作品"}
@@ -122,13 +122,13 @@ func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 按快照进阅读器时页书签还是旧的：最新的到之前不让改（整份覆盖会删掉别处加的），到了按章节 id 合进来再改。
+// When opening the reader from a snapshot, page bookmarks may be stale. Block edits until fresh data arrives (a whole-list overwrite could erase remote additions), then merge by chapter ID.
 func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	id := apitest.ChapterID(1, 3)
 	other := h.fake.ChapterState(id)
 	other.PageBookmarks = map[string]string{apitest.PageBookmarkKey(apitest.UserID): "4"}
-	h.fake.SetChapter(id, other) // 别处在快照之后加的
+	h.fake.SetChapter(id, other) // Added elsewhere after the snapshot was saved.
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	h.a.readChapterByID(m, id, entryUpdate, func() {})
@@ -149,7 +149,7 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	})
 }
 
-// 按快照直接进阅读器时章节列表不换；离开后在后台取最新的存成快照，下次进来是新列表。
+// Do not change the chapter list after opening the reader directly from a snapshot. On exit, fetch and save the latest list in the background for next time.
 func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	release := h.fake.Hold("MangaDetail")
@@ -168,7 +168,7 @@ func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
 	})
 }
 
-// 取最新详情失败后，改页书签时重取；取到了才放开。
+// After a live detail fetch fails, retry when the user edits a page bookmark. Allow edits only after the retry succeeds.
 func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	h.fake.SetFailOperation("MangaDetail", true)
@@ -191,7 +191,7 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	h.until("page bookmark written", func() bool { return h.fake.Requests("SetPageBookmarks") == 1 })
 }
 
-// 详情没打开时写成的进度（从更新、历史读完离开后最后一次写回来）补进快照。
+// Add successful progress writes to the snapshot even when details are closed, such as the final write after leaving a reader opened from Updates or History.
 func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 	h, _ := detailSnapHarness(t)
 	h.a.markChapterIDs([]int{apitest.ChapterID(1, 2)}, true, func(error) {})
@@ -204,7 +204,7 @@ func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 	}
 }
 
-// 交给后台存的快照不和详情共用 map：之后详情里改页书签不影响正在存的那份。
+// The background snapshot must not share a map with details. Later bookmark edits must not change the copy being saved.
 func TestDetailSnapDoesNotShareMaps(t *testing.T) {
 	d := &detail{chapters: []chapter{{id: 1, pageMarks: []int{1}}}, genres: []string{"甲"}}
 	s := snapOfDetail(d)
@@ -215,7 +215,7 @@ func TestDetailSnapDoesNotShareMaps(t *testing.T) {
 	}
 }
 
-// 从更新、历史进阅读器：快照里有这一话就不等服务端。
+// When opening the reader from Updates or History, skip waiting for the server if the snapshot already contains the chapter.
 func TestReadChapterByIDUsesSnap(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	release := h.fake.Hold("MangaDetail")
@@ -227,8 +227,8 @@ func TestReadChapterByIDUsesSnap(t *testing.T) {
 	}
 }
 
-// 话号随快照原样存取：0 是真有的第 0 话，-1 是不知道（Suwayomi 的详情不带话号）。
-// 没有话号的旧格式快照不用，否则各话都会读成第 0 话。
+// Keep chapter numbers unchanged in the snapshot: 0 is an actual chapter zero; -1 means unknown (Suwayomi details omit chapter numbers).
+// Reject legacy snapshots without chapter numbers to avoid treating every chapter as chapter zero.
 func TestDetailSnapKeepsChapterNumbers(t *testing.T) {
 	h, _ := detailSnapHarness(t)
 	s, _ := loadDetailSnap(h.a.snaps, h.owner(), backend.Suwayomi, 1)

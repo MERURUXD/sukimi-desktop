@@ -24,7 +24,7 @@ func (h *harness) openStore(owner backend.Account) *offline.Store {
 	return st
 }
 
-// pendingOn 在离线副本 st 里记一条第 chapter 话（属于 manga）的待回传读完进度，返回待回传文件的原样内容。
+// pendingOn queues completed progress for chapter in manga in the offline store st and returns the pending file's raw contents.
 func (h *harness) pendingOn(st *offline.Store, manga, chapter int) []byte {
 	h.t.Helper()
 	if err := st.PutManga(offline.Manga{ID: manga, Title: "虚构作品", Chapters: []offline.Chapter{{ID: chapter, Order: 3, Name: "第 3 话"}}}, 1); err != nil {
@@ -45,7 +45,7 @@ func (h *harness) pendingFile(owner backend.Account) []byte {
 	return b
 }
 
-// onlyOursSent 等 ours 回传到 c 这个账号上，再查 theirs 没有写到服务端、它所在的待回传文件原样没动。
+// onlyOursSent waits for ours to reach account c, then verifies that theirs never reached the server and its pending file is unchanged.
 func (h *harness) onlyOursSent(c *client.Client, manga, ours, theirs int, owner backend.Account, before []byte) {
 	h.t.Helper()
 	h.until("this account's progress to reach the server", func() bool { return shikiRead(h.t, c, manga, ours) })
@@ -57,8 +57,8 @@ func (h *harness) onlyOursSent(c *client.Client, manga, ours, theirs int, owner 
 	}
 }
 
-// 原先连的 Suwayomi 换成了同一地址上的 Shiki：Suwayomi 留在本机的待回传进度按章节号对的是另一台的书
-// （这里故意用 Shiki 上也有的章节号），不能发给 Shiki，也不能被清掉（换回 Suwayomi 时还要发）。
+// Replacing Suwayomi with Shiki at the same address does not give the old pending progress a valid target; those chapter IDs refer to another server's works.
+// Use a chapter ID that also exists on Shiki. Do not send or clear the old progress; it should still upload if Suwayomi returns.
 func TestShikiAtTheSameAddressLeavesSuwayomiPendingAlone(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -88,7 +88,7 @@ func TestShikiAtTheSameAddressLeavesSuwayomiPendingAlone(t *testing.T) {
 	}
 }
 
-// Shiki 上 A 的登录失效，B 在这台电脑上登录：A 留在本机的待回传进度不能发到 B 的账号上。
+// If Shiki account A expires and B signs in on this computer, never send A's pending progress under B.
 func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	heavyTest(t)
 	s := shikitest.Start(t)
@@ -108,7 +108,7 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	if st == nil || st.Owner() != alice {
 		t.Fatalf("signing in as A should open A's offline copy: %+v", st)
 	}
-	// 记在界面手里的这份上：登录失效后它还留着，B 登上时不能接着用
+	// Keep this item in UI memory. It survives session expiry, but B must not reuse it after sign-in.
 	before := h.pendingOn(st, manga, theirs)
 	h.pendingOn(h.openStore(h.shikiAccount(s, bobID)), manga, ours)
 
@@ -117,7 +117,7 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	}
 	h.a.loadLibrary()
 	h.until("return to sign-in", func() bool { return h.a.screen == screenLogin })
-	act(func() { h.a.username = "" })() // 上一个人的用户名还留在框里
+	act(func() { h.a.username = "" })() // The previous account's username is still in the field.
 	h.shikiLogin("bob", "bob-pass")
 	h.onlyOursSent(bob, manga, ours, theirs, alice, before)
 	if st := h.a.offStore(); st == nil || st.Owner() != h.shikiAccount(s, bobID) {
@@ -125,7 +125,7 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	}
 }
 
-// 升级前的配置只记着地址、没有账号：查不到是谁，连不上时不开离线书架，连上一次查到账号后才开。
+// Old config stores only the address, not an account. If the owner cannot be resolved, do not open the offline shelf on a failed connection; wait for a successful account lookup.
 func TestUnresolvedAccountOpensNoShelf(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
@@ -139,7 +139,7 @@ func TestUnresolvedAccountOpensNoShelf(t *testing.T) {
 	}
 }
 
-// 升级前 Suwayomi 的离线副本按地址存、不分账号：头一次查到账号时整个归它，待回传的进度照常发给它。
+// Legacy Suwayomi offline copies were scoped by address, not account. Assign the whole store to the first resolved account and send its pending progress under that account.
 func TestUpgradeClaimsTheAddressCopyForTheFirstAccount(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.cfg.Server = h.url
@@ -162,7 +162,7 @@ func TestUpgradeClaimsTheAddressCopyForTheFirstAccount(t *testing.T) {
 	}
 }
 
-// 查不到账号时这次不开离线副本，按地址存的也不动，留给之后查到的账号。
+// If account lookup fails, do not open the offline copy or move the address-scoped store. Leave it for the account resolved later.
 func TestAccountLookupFailureLeavesTheAddressCopyAlone(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.cfg.Server = h.url
@@ -181,7 +181,7 @@ func TestAccountLookupFailureLeavesTheAddressCopyAlone(t *testing.T) {
 	}
 }
 
-// 旧版 Suwayomi 没有账号查询，当作单用户 0：按地址存的接着用，不搬。
+// Older Suwayomi has no account lookup. Treat it as single-user account 0 and keep using the address-scoped store in place.
 func TestLegacySuwayomiKeepsTheAddressCopy(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.cfg.Server = h.url
@@ -194,12 +194,12 @@ func TestLegacySuwayomiKeepsTheAddressCopy(t *testing.T) {
 	h.connect()
 	h.until("result received", func() bool {
 		st := h.a.offStore()
-		// 待回传清掉才算写完盘
+		// Wait until the server has the read flag and the local pending entry is cleared.
 		return st != nil && st.Owner() == legacy && h.fake.ChapterState(id).Read && len(st.Pending()) == 0
 	})
 }
 
-// 同一台 Suwayomi 换了个账号：上一个账号留在本机的待回传进度不能发到这个账号上。
+// Switching accounts on the same Suwayomi server must not send progress left by the old account under the new one.
 func TestNextSuwayomiUserDoesNotGetLastUsersPending(t *testing.T) {
 	h, id := offlineHarness(t)
 	first := h.a.offStore()
@@ -209,7 +209,7 @@ func TestNextSuwayomiUserDoesNotGetLastUsersPending(t *testing.T) {
 	before := h.pendingOn(first, 2, id)
 
 	h.fake.SetUser(apitest.UserID + 1)
-	h.down.Store(true) // 先让回传发不出去，换账号后再通
+	h.down.Store(true) // Block progress upload first, then allow it after switching accounts.
 	h.a.connect()
 	h.until("connection failure", func() bool { return !h.a.busy })
 	h.down.Store(false)
@@ -228,7 +228,7 @@ func TestNextSuwayomiUserDoesNotGetLastUsersPending(t *testing.T) {
 	}
 }
 
-// 连着 Shiki 时：账号记进配置文件，重开程序后连不上也按它打开这个账号的离线副本。
+// While connected to Shiki, persist the account in config so the app can open that account's offline copies even after an offline restart.
 func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -242,7 +242,7 @@ func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	if got := loadConfig(filepath.Dir(h.a.cfg.path)).lastAccount(); got != want || want.Kind != backend.Shiki {
 		t.Fatalf("account saved in config is %+v; want %+v", got, want)
 	}
-	// 存一话到本机（Shiki 没装图源插件取不到页图，直接写进离线副本）
+	// Save a chapter directly to the offline store; this Shiki has no source plugin to fetch page images.
 	st := h.a.offStore()
 	if err := st.PutManga(offline.Manga{ID: manga, Title: "星海", Chapters: []offline.Chapter{{ID: chapters[0], Order: 1, Name: "第 1 话"}}}, 1); err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	}
 }
 
-// 同一地址换成了 Shiki：Suwayomi 留下的离线目录再也打不开，设置里列出来，确认后删掉；Shiki 自己的不动。
+// After Shiki replaces Suwayomi at the same address, the old Suwayomi offline directory cannot be opened. List it in Settings and delete it after confirmation without touching Shiki's store.
 func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -298,7 +298,7 @@ func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 	}
 }
 
-// 正数着别的服务端留下的目录时换了会话：数完照样放开，「更改…」不会一直点不了；旧服务端的列表不留着。
+// If the session switches while counting old directories from another server, completion must reenable Change and must not leave the previous server's list visible.
 func TestOfflineOrphanCountSurvivesSessionReset(t *testing.T) {
 	h, _ := offlineHarness(t)
 	h.a.offlineOrphans.items = []offline.Orphan{{Owner: h.owner(), Chapters: 1}}

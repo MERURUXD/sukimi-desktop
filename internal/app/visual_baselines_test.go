@@ -27,8 +27,8 @@ func assertUniqueShot(t *testing.T, dir, name string, seen map[[32]byte]string) 
 	seen[sum] = name
 }
 
-// TestBrowseDownloadDarkBaselines 单独截取深色模式下的浏览与下载页面基线，
-// 核对各自页面状态并确保不同用例不覆盖或重复输出同一张图。
+// TestBrowseDownloadDarkBaselines captures separate dark-mode baselines for Browse and Downloads.
+// Check each page's state and ensure separate cases do not overwrite or duplicate a screenshot.
 func TestBrowseDownloadDarkBaselines(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -72,7 +72,7 @@ func TestBrowseDownloadDarkBaselines(t *testing.T) {
 	assertUniqueShot(t, dir, "downloads-queue-dark.png", seen)
 }
 
-// TestLoginFailureBaselines 导出各登录失败与会话过期状态基线，核对仍在登录页并显示对应错误。
+// TestLoginFailureBaselines exports baselines for sign-in failures and session expiry, verifying the sign-in page and its corresponding error.
 func TestLoginFailureBaselines(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -80,7 +80,7 @@ func TestLoginFailureBaselines(t *testing.T) {
 	}
 	seen := map[[32]byte]string{}
 
-	// 1. 用户名或密码错误
+	// 1. Incorrect username or password.
 	hBad := newHarness(t, "UI_LOGIN", nil, "")
 	hBad.tt.Resize(1280, 820)
 	hBad.connect()
@@ -98,7 +98,7 @@ func TestLoginFailureBaselines(t *testing.T) {
 		assertUniqueShot(t, dir, name, seen)
 	}
 
-	// 2. 登录已过期退回登录页
+	// 2. Session expired; return to sign-in.
 	hExp := newHarness(t, "UI_LOGIN", nil, "")
 	hExp.tt.Resize(1280, 820)
 	hExp.connect()
@@ -118,7 +118,7 @@ func TestLoginFailureBaselines(t *testing.T) {
 		assertUniqueShot(t, dir, name, seen)
 	}
 
-	// 3. 服务端认证异常（HTTP 502）
+	// 3. Server authentication error (HTTP 502).
 	hSrv := newHarnessWith(t, "UI_LOGIN", nil, "", func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodPost {

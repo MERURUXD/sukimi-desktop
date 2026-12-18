@@ -85,7 +85,7 @@ func TestCloseQuitsWhenNothingPending(t *testing.T) {
 }
 
 func TestQuitWaitsForWriteInFlight(t *testing.T) {
-	setQuitWait(t, time.Hour) // 只能是写完触发的退出
+	setQuitWait(t, time.Hour) // Only write completion may trigger exit.
 	h, f := turnedPage(t, "quit")
 	h.fake.SetWriteDelay(300 * time.Millisecond)
 	if h.a.allowClose() {

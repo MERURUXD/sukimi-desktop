@@ -75,7 +75,7 @@ func TestPilotAbout(t *testing.T) {
 	tt.Advance(500 * time.Millisecond)
 	want(licenseParagraphs()[0], false)
 
-	// Escape 经信号写回普通字段，之后还能再打开
+	// Escape writes back through the signal to the plain field, so the control can be opened again.
 	click(m.SettingsAboutLicensesTitle())
 	tt.Advance(500 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
@@ -153,7 +153,7 @@ func TestPilotSwitch(t *testing.T) {
 			t.Fatalf("%s：master=%v", tc.name, master)
 		}
 	}
-	// 键盘与别处改值
+	// Changes from the keyboard and from elsewhere.
 	for range 4 {
 		if info, _ := tt.AccessByRole(ui.RoleSwitch, "主开关"); info.Focused {
 			break
@@ -175,7 +175,7 @@ func TestPilotSwitch(t *testing.T) {
 	pilotReports(t, tt)
 }
 
-// 颜色在构建时读一次：不经 themeScope 的内容切到深色后仍是浅色底。
+// Colors are read at build time. Content outside a themeScope keeps its light background after switching to dark.
 func TestPilotThemeScope(t *testing.T) {
 	for _, scoped := range []bool{false, true} {
 		body := func() {

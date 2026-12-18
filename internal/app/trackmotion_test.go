@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// motionProbe 只画五颗星的动效值和十根分布柱，记下动画句柄供断言读 Peek。
+// motionProbe draws only the animated values for five stars and ten distribution bars. Save animation handles for assertions with Peek.
 type motionProbe struct {
 	score, preview int
 	heights        [10]float32
@@ -155,7 +155,7 @@ func TestRatingMotionChangesFromWhereItWas(t *testing.T) {
 	if fills[0] != 1 {
 		t.Fatalf("Changing the score should not replay unchanged lit stars; first star fill %v", fills[0])
 	}
-	// 原分在第 4 颗（pivot）：它应先动；更左边的第 3 颗带延迟，短时内仍接近满亮。
+	// The old rating is on star 4 (pivot), which moves first. Star 3 to its left is delayed and briefly stays almost fully lit.
 	if fills[3] >= 0.5 {
 		t.Fatalf("Lowering the score should start dimming at the previous star; fourth star fill %v", fills[3])
 	}

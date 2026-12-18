@@ -60,7 +60,7 @@ func TestPilotSettingsPages(t *testing.T) {
 	a.start()
 	until("library opened", func() bool { return a.screen == screenMain && a.libraryLoaded })
 
-	// 进入设置页 -> 默认通用栏
+	// Open Settings to the default General pane.
 	if err := tt.Click(m.NavSettings()); err != nil {
 		t.Fatalf("Open Settings: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		t.Fatalf("General tab did not render: %q", tt.Texts())
 	}
 
-	// 切换的外观栏并切应用图标
+	// Switch to Appearance and change the app icon.
 	if err := tt.Click(m.SettingsTabLook()); err != nil {
 		t.Fatalf("Switch to Appearance: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		t.Fatalf("Unexpected app icon=%q", a.cfg.appIcon())
 	}
 
-	// 切到阅读栏 -> 打开「操作与快捷键」二级页 -> 点返回按钮回到阅读栏
+	// Open Controls and Shortcuts from Reading, then use Back to return to Reading.
 	if err := tt.Click(m.SettingsTabRead()); err != nil {
 		t.Fatalf("Switch to Reading: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestPilotSettingsPages(t *testing.T) {
 	if !tt.HasText(m.SettingsReadingModeSection()) {
 		t.Fatalf("Reading tab did not render: %q", tt.Texts())
 	}
-	// 阅读栏较长，向下滚动到页底再点「快捷键与手势」
+	// Reading is long, so scroll to the bottom before clicking Shortcuts and Gestures.
 	for range 12 {
 		tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 120, true, 0)
 	}
@@ -114,7 +114,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		t.Fatalf("The subpage did not close: page=%q", a.settingsPage)
 	}
 
-	// 切到书库栏（分类管理、更新设置、标签管理、稍后看）
+	// Switch to Library (categories, updates, tags, and Read Later).
 	if err := tt.Click(m.SettingsTabLibrary()); err != nil {
 		t.Fatalf("Switch to Library: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsCategories()) && tt.HasText(m.SettingsAutoCheckUpdates())
 	})
 
-	// 切到图源栏（扩展仓库、图源设置）
+	// Switch to Sources (extension repos and source settings).
 	if err := tt.Click(m.SettingsTabSources()); err != nil {
 		t.Fatalf("Switch to Sources: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsExtensionStores()) && tt.HasText(m.SettingsSourceSection())
 	})
 
-	// 切到下载栏（离线缓存、服务端下载、自动下载）
+	// Switch to Downloads (offline cache, server downloads, and automatic downloads).
 	if err := tt.Click(m.SettingsTabDownloads()); err != nil {
 		t.Fatalf("Switch to Downloads: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsServerDownloads())
 	})
 
-	// 切到追踪栏
+	// Switch to Tracking.
 	if err := tt.Click(m.SettingsTabTracking()); err != nil {
 		t.Fatalf("Switch to Tracking: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsTrackingSites())
 	})
 
-	// 切到备份栏
+	// Switch to Backup.
 	if err := tt.Click(m.SettingsTabBackup()); err != nil {
 		t.Fatalf("Switch to Backup: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsBackupAndRestore()) && tt.HasText(m.SettingsAutomaticBackup())
 	})
 
-	// 切到同步栏
+	// Switch to Sync.
 	if err := tt.Click(m.SettingsTabSync()); err != nil {
 		t.Fatalf("Switch to Sync: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		return tt.HasText(m.SettingsSyncYomiTitle())
 	})
 
-	// 切到服务端栏与关于栏
+	// Visit Server and About.
 	if err := tt.Click(m.SettingsTabServer()); err != nil {
 		t.Fatalf("Switch to Server: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestPilotSettingsPages(t *testing.T) {
 		t.Fatalf("About tab did not render: %q", tt.Texts())
 	}
 
-	// 点侧栏返回回到书库
+	// Use sidebar Back to return to Library.
 	if err := tt.Click(m.SettingsActionBack()); err != nil {
 		t.Fatalf("Exit Settings: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestPilotLangPicker(t *testing.T) {
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 
-	// 点击触发按钮展开语言选择面板
+	// Click the trigger to open the language selector.
 	if err := tt.Click(m.BrowseLanguageFilter(languageName(m, "zh"))); err != nil {
 		t.Fatalf("Open the language picker: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestPilotLangPicker(t *testing.T) {
 	if !f.open || !tt.HasText(m.BrowseShowLanguages()) {
 		t.Fatalf("The language picker did not open: open=%v texts=%q", f.open, tt.Texts())
 	}
-	// 勾选英文
+	// Select English.
 	if err := tt.Click(m.BrowseLanguageChip(languageName(m, "en"), 8)); err != nil {
 		t.Fatalf("Click the English language chip: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestPilotLangPicker(t *testing.T) {
 	if changes != 1 || len(f.current([]string{"zh"})) != 2 {
 		t.Fatalf("Changing the language did not take effect: changes=%d cur=%v", changes, f.current([]string{"zh"}))
 	}
-	// 点击全部语言
+	// Select All Languages.
 	if err := tt.Click(m.BrowseAllLanguages()); err != nil {
 		t.Fatalf("Click All languages: %v", err)
 	}

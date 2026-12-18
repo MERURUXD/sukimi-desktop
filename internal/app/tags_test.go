@@ -135,15 +135,15 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 	})
 }
 
-// 写入部分失败时只重读失败那一批的键。三处改动互为兜底，界面上的最终值看不出差别，
-// 只能看重读请求实际带了哪些键：删除 B 失败、写 A 成功时，A 的键一旦被重读就会把
-// 本机确认的新值盖回服务端的旧值。
+// After a partial write failure, refetch only keys from the failed batch. The three edits mask one another in the final UI,
+// so inspect which keys the refetch actually carries. If deleting B fails but writing A succeeds, refetching A would overwrite
+// the locally confirmed value with the server's old value.
 func TestTagSavePartialFailureRereadsOnlyFailedKeys(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
 	h.fake.SetFailOperation("DeleteGlobalMetas", true)
 	h.a.saveTags(map[int]string{
-		1: `{"add":["甲","乙"]}`, // 写：成功
-		2: ``,                  // 删：失败
+		1: `{"add":["甲","乙"]}`, // Write succeeds.
+		2: ``,                  // Delete fails.
 	})
 	h.until("reload after failure", func() bool {
 		return !h.a.tagBusy && len(h.a.tagQueue) == 0 && h.fake.Requests("GlobalMetasByKeys") > 0
@@ -266,7 +266,7 @@ func TestTagsIndexLaterStrays(t *testing.T) {
 	}
 }
 
-// 同一次保存里写成功、删失败：写成功的那部不被连带退回，删失败的那部重读回服务端的值。
+// If a single save has a successful write and a failed delete, keep the successful change and refetch the server value only for the failed deletion.
 func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	d := h.a.openDetail(h.a.mangas[0])
@@ -276,7 +276,7 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 	}
 
 	const user = 1
-	// openDetail 打开的是书库第一部，其 id 要用 d.m.id；另一部取书库里 id 不同的那部
+	// openDetail opens the first library work; use d.m.id for its ID. Choose a library work with a different ID for the other one.
 	first := d.m.id
 	second := first
 	for _, m := range h.a.mangas {
@@ -291,16 +291,16 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 
 	firstKey := apitest.AccountKey(user, marks.Key(marks.Tags, first))
 	secondKey := apitest.AccountKey(user, marks.Key(marks.Tags, second))
-	// 两部作品在服务端原本各有标签
+	// Both works originally have tags on the server.
 	h.fake.SetGlobalMeta(firstKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原甲"}}))
 	h.fake.SetGlobalMeta(secondKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原乙"}}))
 	h.a.loadMarks(marks.Tags)
 	h.until("tags reloaded", func() bool { return !h.a.marks.loads[marks.Tags].busy })
 
-	// 只让删除失败，写入照常成功
+	// Fail only deletion; writes still succeed.
 	h.fake.SetFailOperation("DeleteGlobalMetas", true)
 
-	// 一次调用：把作品 1 的标签改成「新甲」，把作品 2 的标签删掉（空串表示删）
+	// In one call, set work 1's tag to 「新甲」 and delete work 2's tag (represented by an empty string).
 	h.a.saveTags(map[int]string{
 		first:  marks.SerializeTags(marks.TagEdit{Add: []string{"新甲"}}),
 		second: "",
@@ -308,23 +308,23 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 	h.until("write completed", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
 	h.fake.SetFailOperation("DeleteGlobalMetas", false)
 
-	// 写入成功的那半：界面不该被另一批的失败连带退回旧值
+	// The failed batch must not revert the half that saved successfully.
 	if got := h.a.tagEdit(first).Add; !slices.Contains(got, "新甲") {
 		t.Fatalf("failure of the other batch rolled back successful writes: %v", got)
 	}
-	// 删除失败的那半：应被重读纠正回服务端的「原乙」
+	// Refetch the failed deletion to restore the server's 「原乙」 value.
 	h.until("failed keys corrected by rereading", func() bool {
 		return slices.Contains(h.a.tagEdit(second).Add, "原乙")
 	})
 }
 
-// 整段重读还在路上时先存成功、再存失败：失败只重读失败的键，不能撤掉写入记号，
-// 否则那次更早发出的整段重读晚到时会把标签盖回存之前的旧值。
+// While a full reload is still in flight, save successfully, then fail another save. Refetch only failed keys without clearing the write marker,
+// or the older full reload could arrive late and replace the newly saved tags with pre-save values.
 func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
 	before := h.fake.Requests("GlobalMetas")
 	h.a.loadMarks(marks.Tags)
-	// 截下整段重读的结果，先不让它落地
+	// Hold the full reload result before letting the UI apply it.
 	var stale []func()
 	deadline := time.Now().Add(5 * time.Second)
 	for len(stale) == 0 {
@@ -355,7 +355,7 @@ func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 	}
 }
 
-// 第一笔标签写入还在路上时退出：排在后面的那笔也要等写完再走，不能随进程丢掉。
+// If exit is requested while the first tag write is in flight, wait for the queued write too rather than losing it on process exit.
 func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	g := gateOps(t, h)
@@ -378,7 +378,7 @@ func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
 	}
 }
 
-// 标签面板里连续输入并夹杂外部 touch 时，输入框不重建也不丢焦点。
+// Typing continuously in the tags panel while external touch calls occur must not rebuild the field or steal focus.
 func TestTagSheetTypingKeepsFocus(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"]}`})
 	h.click("虚构作品 2")

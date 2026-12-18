@@ -9,8 +9,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readsession"
 )
 
-// 没连上过就进了 Shiki 账号的离线书架（a.account 还是空的）：阅读照样记在书架所属的账号下，
-// 上次没发完的并进来，这次读的存进同一个离线目录，等连上再发。
+// Opening a Shiki account's offline shelf before connecting leaves a.account empty. Record reading under the account that owns the shelf.
+// Merge previously unsent data, save new reading in the same offline directory, and send it after connecting.
 func TestReadingKeptOnOfflineShelf(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	owner := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "shiki-test"}, 1)
@@ -42,7 +42,7 @@ func TestReadingKeptOnOfflineShelf(t *testing.T) {
 	}
 }
 
-// 离线目录迁移时拿下来，其间报的只在内存里；重新接上后存进新的目录，不因为之前对过就跳过。
+// While the offline directory is detached for migration, keep new reports in memory. Persist them to the reattached directory rather than skipping writes because it was previously reconciled.
 func TestReadingKeptAcrossOfflineMove(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	owner := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "shiki-test"}, 1)
@@ -52,7 +52,7 @@ func TestReadingKeptAcrossOfflineMove(t *testing.T) {
 	if h.a.reading.synced != st {
 		t.Fatal("returning to the offline directory should have reconciled sessions")
 	}
-	h.a.off = nil // 迁移中
+	h.a.off = nil // Migration in progress.
 	now := time.Unix(1_700_000_100, 0)
 	v := readsession.Start(readsession.NewID(), 8, 3, now, true)
 	v.See(0, now)

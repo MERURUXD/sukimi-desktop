@@ -81,7 +81,7 @@ func TestPilotTrackAsideAndSheets(t *testing.T) {
 			a.mangaTracking(1).loaded && len(a.mangaTracking(1).records) == 1
 	})
 
-	// 侧栏：非 Bangumi 追踪已登录时应出现「也在…」入口
+	// The sidebar shows the additional tracking entry when a non-Bangumi tracker is signed in.
 	until("tracking sidebar", func() bool {
 		return tt.HasText(m.TrackingOn("虚构追踪")) || tt.HasText(m.TrackingAlsoOn("虚构追踪"))
 	})

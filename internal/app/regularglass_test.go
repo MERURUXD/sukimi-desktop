@@ -196,7 +196,7 @@ func checkRegularButtonRim(t *testing.T, dark bool, bg uint8) {
 		if !dark && value(center)-int(bg) < 7 {
 			t.Errorf("Width %d: light button body %d is too close to background %d", width, value(center), bg)
 		}
-		// 均匀底色下，圆钮和胶囊都不应在纵轴两端形成独立亮斑。
+		// On a uniform background, neither the circular button nor the capsule should form separate bright spots at the ends of the vertical axis.
 		for _, p := range []image.Point{top, bottom} {
 			if value(p)-value(center) > 6 || value(p)-value(side) > 3 {
 				t.Errorf("Width %d, edge %v: luminance %d, side %d, center %d", width, p, value(p), value(side), value(center))
@@ -256,7 +256,7 @@ func TestRegularInkSwitchInThemeScope(t *testing.T) {
 func TestRegularGlassRolesAndPanelHandoff(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
-	// 相同的短边既可能是阅读器控件，也可能是两行菜单。
+	// The same short side can belong to a reader control or a two-row menu.
 	box := ui.Rect{X: 32, Y: 40, W: 220, H: 92}
 	pt := image.Pt(146, 86)
 	sampleGlassPoints(t, pt)
@@ -397,7 +397,7 @@ func TestRegularEdgeDeltaRecurrence(t *testing.T) {
 		flatBack(style.RGB(38, 38, 38))()
 		ui.Box().Style(style.Position(style.Absolute), style.Left(248), style.Top(40), style.Width(130), style.Height(180), style.Background(style.RGB(235, 58, 170)))
 	}
-	// 沿 24 DIP 分块边界附近采样（y=87,88,89,111,112,113）确认无接缝，且在各种缩放下右侧溢光随距离平滑衰减。
+	// Sample around 24-DIP tile boundaries (y=87,88,89,111,112,113) to check for seams and a smooth right-side glow falloff at every scale.
 	pts := []image.Point{{210, 87}, {210, 88}, {210, 89}, {210, 111}, {210, 112}, {210, 113}, {120, 112}}
 	for _, scale := range []float32{1.0, 1.25, 1.5, 2.0} {
 		setForTest(t, &glassTestClips, sampleScaledPointClips(scale, pts...))
@@ -604,7 +604,7 @@ func TestRegularGlassHardEdge(t *testing.T) {
 			if int(pixelAt(img, 120, 100).R)-int(pixelAt(img, 120-dx, 100-dy).R) < 80 {
 				t.Errorf("horizontal=%v dark=%v the original hard edge disappeared", horizontal, dark)
 			}
-			// 沿硬边取均值，排除原图明暗交界，只检查扩散侧的斜率变化。
+			// Average along the hard edge, excluding the original light-dark boundary, and inspect only the slope on the diffusion side.
 			n := 20
 			if horizontal {
 				n = 10

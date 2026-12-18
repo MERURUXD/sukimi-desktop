@@ -230,7 +230,7 @@ func TestCoverPalette(t *testing.T) {
 }
 
 func backdropSignature(img *image.RGBA) [12]uint32 {
-	// 采样避开文字与大封面的背景区域
+	// Sample background areas outside the text and large cover.
 	var sig [12]uint32
 	rects := [4]image.Rectangle{
 		image.Rect(580, 60, 660, 120),
@@ -255,7 +255,7 @@ func backdropSignature(img *image.RGBA) [12]uint32 {
 
 func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	heavyTest(t)
-	// 只对 backdropSignature 与滚出视野断言要读的区域跑流动着色器，避免整页 1000×700 CPU 解释
+	// Run the flowing shader only where backdropSignature and the scrolled-out assertion sample it, avoiding full-page 1000×700 CPU rendering.
 	sampleGlassClips(t,
 		ui.Rect{X: 580, Y: 60, W: 80, H: 60},
 		ui.Rect{X: 780, Y: 80, W: 100, H: 80},
@@ -339,7 +339,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	})
 	scrolledImg := h.tt.Image()
 	bgPix := scrolledImg.RGBAAt(2, 200)
-	// 左边缘 x=2 在侧栏左侧空白外，没有列表行遮挡，背景滚走后应露出纯底色
+	// At x=2 on the left, outside the sidebar's left inset, no list row covers the backdrop. Once it scrolls away, only the base color remains.
 	if topLeft := scrolledImg.RGBAAt(2, 80); topLeft != bgPix {
 		t.Fatalf("Scrolling down did not expose an unobstructed background color at the top left: %v vs %v", topLeft, bgPix)
 	}
@@ -389,7 +389,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("return to the detail page", func() bool { return h.a.shownDetail() != nil })
 	tOff := h.a.detail.flowTime
-	h.tt.Advance(riseDuration) // 等页面淡入结束，再比对静止背景的像素
+	h.tt.Advance(riseDuration) // Wait for the page fade-in to finish before comparing stationary background pixels.
 	sigOff := backdropSignature(h.tt.Image())
 	h.tt.Advance(1200 * time.Millisecond)
 	if h.a.detail.flowTime != tOff || backdropSignature(h.tt.Image()) != sigOff {
@@ -442,7 +442,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 	}
 }
 
-// 详情页流动背景与设置开关截图自查：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run DetailBackdropVisual
+// Capture the detail backdrop and its settings toggle: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run DetailBackdropVisual
 func TestDetailBackdropVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {

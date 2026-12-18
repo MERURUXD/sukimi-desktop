@@ -21,15 +21,15 @@ func nsfwHarness(t *testing.T, metas map[string]string) *harness {
 	return h
 }
 
-// 假作品 1 在分类 1、图源 2；2 在分类 2、图源 3；3 在默认分类、图源 1。
+// Fake work 1 is in category 1 and source 2; work 2 is in category 2 and source 3; work 3 is in the default category and source 1.
 func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
 	heavyTest(t)
 	u := apitest.UserID
-	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWCategoryKey(1)): "1", apitest. // 作品 1 因分类算
-														AccountKey(u, marks.NSFWMangaKey(1)): "0", apitest.    // 但单独放行
-														AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest. // 作品 2 因来源算
-														AccountKey(u, marks.NSFWMangaKey(3)): "1",             // 作品 3 手动标记
-		"sukimi.nsfw.99.m.1": "1", // 别的账号
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWCategoryKey(1)): "1", apitest. // Work 1 is marked by category.
+														AccountKey(u, marks.NSFWMangaKey(1)): "0", apitest.    // Override the category mark for this work.
+														AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest. // Work 2 is marked by source.
+														AccountKey(u, marks.NSFWMangaKey(3)): "1",             // Work 3 is marked manually.
+		"sukimi.nsfw.99.m.1": "1", // A different account.
 	})
 	m1, m2, m3 := h.a.mangaByID(1), h.a.mangaByID(2), h.a.mangaByID(3)
 	if h.a.isNSFW(m1) || h.a.nsfwReason(m2) != marks.NSFWSource || h.a.nsfwReason(m3) != marks.NSFWManual {
@@ -161,7 +161,7 @@ func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
 		f.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
 	})
 	h.until("mark", func() bool { return h.a.marksReady(marks.NSFW) })
-	// 假作品 2 属于图源 3
+	// Fake work 2 belongs to source 3.
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
 	for _, r := range h.a.history.rows {
 		if r.manga != 2 {
@@ -226,7 +226,7 @@ func TestNSFWLibraryFilter(t *testing.T) {
 	}
 }
 
-// NSFW 标记读不到时，设置页说清没读到并给重试，而不是把分类与来源的开关整段藏起来。
+// If NSFW marks fail to load, Settings reports the failure and offers Retry rather than hiding the category and source toggles.
 func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailDownload("GlobalMetas", 1000)
@@ -245,7 +245,7 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 	h.until("source list", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
 }
 
-// 看清和重新模糊都要渐变；同一个元素换成另一部 NSFW 作品时第一帧就得全模糊，不能从上一部的清晰状态渐变过去。
+// Reveal and reblur with a transition. When the same element switches to another NSFW work, start fully blurred on the first frame; do not fade from the previous work's clear state.
 func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
 	cur, show := ui.NewSignal(h.a.mangaByID(1)), ui.NewSignal(false)
@@ -291,7 +291,7 @@ func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	}
 }
 
-// 点过侧栏后焦点留在侧栏上，Shift + H 仍要临时显示，不能被侧栏的输入跳转吃掉。
+// Shift+H still temporarily reveals covers when focus remains in the sidebar; sidebar navigation must not swallow it.
 func TestNSFWRevealShortcutWithSidebarFocus(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	h.click(zh.NavDownloads())

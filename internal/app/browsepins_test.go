@@ -30,7 +30,7 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowsePinSource("竹林书屋"))
 	r := pinnedRow(h, "竹林书屋")
-	// 假服务端的「最新」是热门倒过来：取对了就是号大的在前
+	// The fake server returns Popular in reverse order for Latest, so higher IDs come first.
 	if first, last := r.items[0].id, r.items[len(r.items)-1].id; first < last {
 		t.Errorf("pinned row should show the latest entries; first and last are %d…%d", first, last)
 	}
@@ -46,7 +46,7 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 		t.Errorf("unscrolled pinned row should start at the left edge of the content area; first card x=%v", card.Bounds.X)
 	}
 
-	// 竖向滚轮滚整页，不横滚这一行
+	// Vertical scrolling moves the page rather than the row.
 	at := card.Bounds.Center()
 	h.tt.Scroll(at, 0, 60)
 	if r.scroll.X() != 0 || h.a.browse.list.state().Y() == 0 {
@@ -54,7 +54,7 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 	}
 	h.tt.Scroll(at, 0, -60)
 
-	// 横向滚动（触控板横扫）才横滚，作品从侧栏下面穿过
+	// Only horizontal scrolling (for example, a trackpad swipe) moves the row, and cards pass underneath the sidebar.
 	card, _ = h.tt.AccessNamed(first)
 	h.tt.Scroll(card.Bounds.Center(), 300, 0)
 	if r.scroll.X() < 299 {
@@ -64,14 +64,14 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 	if card.Bounds.X >= sideRoom {
 		t.Fatalf("after scrolling, the first card should be under the sidebar; x=%v", card.Bounds.X)
 	}
-	// 侧栏下面的卡片点不到：点下去是侧栏的
+	// Cards underneath the sidebar are not clickable; the sidebar receives the click.
 	h.tt.ClickAt(ui.Point{X: sideRoom - 20, Y: card.Bounds.Center().Y})
 	h.settle()
 	if h.a.shownDetail() != nil {
 		t.Fatal("click reached a card behind the sidebar")
 	}
 
-	// 从详情回来，这一行仍停在原处
+	// Returning from details preserves the row's scroll position.
 	scrolled := r.scroll.X()
 	h.click(zh.BrowseCardOpenLabel(r.items[4].title))
 	h.until("manga details", func() bool { return h.a.shownDetail() != nil })
@@ -85,7 +85,7 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 		t.Errorf("the card moved after returning from details: %+v", card.Bounds)
 	}
 
-	// 悬停露出两端箭头，点了按一屏翻
+	// Hover reveals arrows at both ends; a click scrolls by one viewport.
 	h.tt.MoveTo(ui.Point{X: 700, Y: card.Bounds.Center().Y})
 	before := r.scroll.X()
 	h.click(zh.BrowsePinRowMore("竹林书屋"))
@@ -101,13 +101,13 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 		t.Errorf("previous page should scroll back to the start; x=%v", r.scroll.X())
 	}
 
-	// 查看全部进图源的最新
+	// View All opens Latest for the source.
 	h.click(zh.BrowseViewAllIn("竹林书屋"))
 	h.until("source page", func() bool { p := h.a.browse.open; return p != nil && p.kind() == backend.Latest })
 	h.post(act(h.a.closeSource))
 	h.until("return to Browse", func() bool { return h.a.browse.open == nil })
 
-	// 标题行里取消置顶，回到语言分组
+	// Unpin from the header to return the source to its language group.
 	h.click(zh.BrowseUnpinSource("竹林书屋"))
 	h.settle()
 	if len(h.a.cfg.PinnedSources) != 0 || slices.Contains(browseShown(h), "#"+zh.BrowseGroupPinned()) {
@@ -115,7 +115,7 @@ func TestBrowsePinnedSourceShowsLatestRow(t *testing.T) {
 	}
 }
 
-// 不支持「最新」的图源置顶后出热门，行头也写热门
+// Pinned sources without Latest show Popular, including in the row header.
 func TestBrowsePinnedSourceWithoutLatestShowsPopular(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowsePinSource("本地漫画"))
@@ -128,7 +128,7 @@ func TestBrowsePinnedSourceWithoutLatestShowsPopular(t *testing.T) {
 	}
 }
 
-// 导出截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run TestBrowsePinnedVisual
+// Export screenshots for design comparison: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run TestBrowsePinnedVisual
 func TestBrowsePinnedVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -160,7 +160,7 @@ func TestBrowsePinnedVisual(t *testing.T) {
 	saveShot(t, h, "browse-pins-scrolled-dark.png")
 }
 
-// 回到浏览页时，过时的置顶行重取；重取时照旧显示上次的作品
+// Returning to Browse refreshes a stale pinned row while keeping the last results visible.
 func TestBrowsePinnedRowRefreshesWhenStale(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowsePinSource("竹林书屋"))

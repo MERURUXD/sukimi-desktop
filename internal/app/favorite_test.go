@@ -27,7 +27,7 @@ func visibleIDs(h *harness) []int {
 func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
-	h.fake.SetGlobalMeta(favoriteKey(9), "1800000000") // 非书库作品不列出
+	h.fake.SetGlobalMeta(favoriteKey(9), "1800000000") // Works outside Library are not listed.
 	h.fake.SetGlobalMeta("sukimi.favorite.2.1", "1800000000")
 	h.fake.SetGlobalMeta(favoriteKey(2), "坏值")
 	h.connect()
@@ -112,15 +112,15 @@ func TestFavoriteHiddenWithoutAccount(t *testing.T) {
 	}
 }
 
-// 假数据中作品 1 最新章节抓取时间晚于作品 2。
+// In the fake data, work 1 has a later most-recent chapter fetch time than work 2.
 func TestFavoriteAwayPromptAfterLongAbsence(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "self") // 换了服务端会清掉离开时间
+	h := newHarness(t, "NONE", nil, "self") // Switching servers clears the time the user left the window.
 	m1, m2 := apitest.FakeManga(1), apitest.FakeManga(2)
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = (m1.FetchedAt+m2.FetchedAt)/2, apitest.UserID
 	for _, id := range []int{1, 2} {
 		h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
 	}
-	h.a.start() // 已记着这台服务端，启动直接连
+	h.a.start() // The server is already remembered, so startup connects directly.
 	h.until("leave notice", func() bool { return h.tt.HasText(zh.LibraryFavoriteUpdates(1)) })
 	h.click(zh.LibraryFavoriteUpdatesOpen(1))
 	h.until("open Favorites", func() bool { return h.a.shelf.category == favoriteCategory && h.a.awayState.shown == 0 })
@@ -135,7 +135,7 @@ func TestFavoriteAwayPromptSkipsShortAbsenceAndOtherAccount(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "self")
 			left(h.a.cfg)
 			h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
-			h.a.start() // 已记着这台服务端，启动直接连
+			h.a.start() // The server is already remembered, so startup connects directly.
 			h.until("updated reading progress", func() bool { return h.a.marksReady(marks.Favorite) && h.tt.HasText(zh.LibraryFavoriteTab(1)) })
 			h.settle()
 			if h.a.awayState.shown != 0 || h.a.awayState.since != 0 {
@@ -195,7 +195,7 @@ func TestFavoritesFirstKeepsOrderWithinGroups(t *testing.T) {
 	}
 }
 
-// 书库封面右上角带星标；排序菜单里能关掉「特别关心排在最前」
+// Library covers get a star at the top right, and the sort menu can disable pinning favorite works first.
 func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
@@ -213,7 +213,7 @@ func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 	}
 }
 
-// 更新、历史的右键菜单里能设特别关心、加稍后再看
+// Context menus in Updates and History can star a work or add it to Read Later.
 func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 	h := updatesHarness(t, 1)
 	h.until("marks loaded", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
@@ -240,7 +240,7 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 	hh.until("Added to Read Later from History", func() bool { _, ok := hh.fake.GlobalMeta(laterKey(1)); return ok })
 }
 
-// 回到窗口时书库正在写：被挡下的重载在写完后补跑，离开期间的更新照样提示。
+// If a library write is in flight when the window regains focus, run the blocked reload after the write and report updates from the time away.
 func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
@@ -249,13 +249,13 @@ func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 
 	h.a.leaveWindow()
 	h.a.cfg.LeftAt = apitest.FakeManga(1).FetchedAt - 10
-	// 回到窗口时正好有一次书库写没结束（入库、同名检查、搁置、迁移预检都会这样占着）
+	// Return to the window while a library write is still in flight. Adding a work, checking matching titles, postponing, and migration preflight can all hold this gate.
 	h.a.libraryWriting = true
 	h.a.backToWindow()
-	// 写结束走产品真实的收尾：被挡下的那次重载在这里补跑
+	// Finish the write through the production path so the blocked reload is resumed here.
 	h.a.endLibraryWrite()
 
-	// 成功 = 底部出现「离开期间有 N 部更新」提示；since 应被比较消费清零
+	// Success is the bottom banner reporting N works updated while away. The comparison should consume and clear since.
 	h.until("Notice for updates while away", func() bool {
 		return h.a.awayState.shown > 0 && h.a.awayState.since == 0
 	})
@@ -264,14 +264,14 @@ func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 	}
 }
 
-// 特别关心、稍后再看标签页的筛选面板要和列表一样数：之前按分类数，这两个标签恒为 0 部。
+// Filter counts in the favorites and Read Later tabs must agree with their lists. Counting by category previously returned zero for both.
 func TestFilterCountOnMarkTabs(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
-	h.fake.SetGlobalMeta(laterKey(9), "1800000000") // 书库外的也列在稍后再看里
-	h.tt.Resize(1400, 700)                          // 两个标记标签都露在分类栏里才点得到
+	h.fake.SetGlobalMeta(laterKey(9), "1800000000") // Read Later also shows works outside Library.
+	h.tt.Resize(1400, 700)                          // Both mark tabs must be visible in the category bar so they can be clicked.
 	h.connect()
 	h.until("both badges", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(2)) })
 	for _, tc := range []struct {
@@ -289,7 +289,7 @@ func TestFilterCountOnMarkTabs(t *testing.T) {
 	}
 }
 
-// 详情页头部两颗选中的圆钮要用同一个底色：普通选中灰在封面取色背景上几乎看不出。
+// The two selected circular buttons in the detail header need the same fill. Ordinary selected gray is barely visible on the cover-tinted backdrop.
 func TestDetailFavoriteTintMatchesInLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -299,7 +299,7 @@ func TestDetailFavoriteTintMatchesInLibrary(t *testing.T) {
 	h.settle()
 	h.click(zh.LibraryFavorite())
 	h.until("mark as favorite", func() bool { return h.a.isFavorite(1) && h.tt.HasText(zh.LibraryUnfavorite()) })
-	h.tt.ClickAt(ui.Point{}) // 指针离开按钮，不带悬停色
+	h.tt.ClickAt(ui.Point{}) // Move the pointer off the buttons to avoid including the hover color.
 	h.settle()
 
 	// Sample just outside the icon on the left side of each circle button.

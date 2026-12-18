@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 假数据默认阅读状态：作品 1 至第 2 话第 3 页，作品 2 读完前 2 话，作品 3 至第 1 话第 3 页。
+// Default fake reading state: work 1 at chapter 2 page 3, work 2 finished its first two chapters, and work 3 at chapter 1 page 3.
 func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	t.Helper()
-	// 假数据的阅读时间是相对现在往前推 7 / 14 / 21 小时，从墙钟起跑时凌晨全落进「昨天」；定在当天中午。
+	// Fake read times are 7, 14, and 21 hours ago. At an early-morning wall-clock start they all fall on Yesterday, so fix the start at noon.
 	y, mo, d := time.Now().Date()
 	h := newHarnessAt(t, "NONE", nil, "", nil, time.Date(y, mo, d, 12, 0, 0, 0, time.Local))
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
@@ -45,7 +45,7 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	if got := historyShown(h); !slices.Equal(got, want) {
 		t.Errorf("History = %q, want %q", got, want)
 	}
-	// 第二行只写话名与进度，时间和「这天还读了」落到小字一行
+	// The second line shows only chapter and progress; the time and other works read that day go on the smaller line.
 	for _, s := range []string{joinDot("第 2 话", zh.HistoryReadPage(3)), joinDot("第 2 话", zh.HistoryFinished())} {
 		if !h.tt.HasText(s) {
 			t.Errorf("Missing %s; UI text: %q", s, h.tt.Texts())
@@ -144,7 +144,7 @@ func TestHistoryMenuClosesOnEscape(t *testing.T) {
 func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	heavyTest(t)
 	h := historyHarness(t, nil)
-	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // Tests default to reduced motion; enable cover flight here.
 	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 1")); !ok {
 		t.Error("An unfinished title had no Continue Reading button")
 	}
@@ -174,7 +174,7 @@ func TestHistoryHoverRemove(t *testing.T) {
 	h.until("removal", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
 }
 
-// 历史页开着时别处改了进度：标记陈旧后当场重取，不等离开再回来。
+// If progress changes elsewhere while History is open, mark it stale and refresh immediately rather than waiting to reopen History.
 func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
 	h := historyHarness(t, nil)
 	reqs := h.fake.Requests("History")
@@ -190,7 +190,7 @@ func TestHistoryReloadsWhileShownAfterChange(t *testing.T) {
 	})
 }
 
-// 历史页开着过零点：「今天」改称「昨天」，不等重开页面。
+// If midnight passes while History is open, Today becomes Yesterday without reopening the page.
 func TestHistoryDayLabelsTurnAtMidnight(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.settle()

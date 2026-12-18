@@ -22,7 +22,7 @@ func TestDecodeImageRejectsHugeDimensions(t *testing.T) {
 	if _, err := decodeImage(small.Bytes()); err != nil {
 		t.Fatalf("Small image should decode successfully: %v", err)
 	}
-	// 只改图头里的宽高：解码前就该按尺寸拒掉，不会真去分配
+	// Change only the image header dimensions. The size check must reject it before decoding or allocating pixels.
 	huge := bytes.Clone(small.Bytes())
 	copy(huge[16:24], []byte{0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10}) // 10000×10000
 	binary.BigEndian.PutUint32(huge[29:33], crc32.ChecksumIEEE(huge[12:29]))
@@ -47,7 +47,7 @@ func TestDecodePageReadsBMPAndWebP(t *testing.T) {
 			t.Errorf("%s page image should decode successfully: %v", format, err)
 		}
 	}
-	// 别的测试也引入了 bmp 包，上面的解码在测试里总能成功，发布的程序是否注册只能查源码。
+	// Other tests import bmp too, so decoding above always succeeds in tests. Verify its registration in the shipped app from source.
 	file, err := parser.ParseFile(token.NewFileSet(), "imagelimit.go", nil, parser.ImportsOnly)
 	if err != nil {
 		t.Fatal(err)

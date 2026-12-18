@@ -18,7 +18,7 @@ func prefsSheetHarness(t *testing.T) *harness {
 	return h
 }
 
-// 标题本身不可点击，按行高与面板右缘定位右侧控件。
+// The title itself is not clickable. Locate the control on the right using row height and the panel's right edge.
 func clickPrefControl(h *harness, name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
@@ -77,7 +77,7 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 
 func TestSourcePrefsSheetUndoDraft(t *testing.T) {
 	h := prefsSheetHarness(t)
-	// 读屏标签和看得见的标题各一处
+	// One accessible label and one visible title.
 	named, n := zh.BrowseSourcePreferencesTitleNamed(h.a.sourcePrefs.title), 0
 	for _, text := range h.tt.Texts() {
 		if text == named {
@@ -141,7 +141,7 @@ func TestSourcePrefsSheetEnglish(t *testing.T) {
 	}
 }
 
-// 图源设置面板里输入文本并夹杂外部 touch 时，输入框不重建也不丢焦点。
+// Typing into source settings while external touch calls occur must not rebuild the field or steal focus.
 func TestSourcePrefsTypingKeepsFocus(t *testing.T) {
 	h := prefsSheetHarness(t)
 	typePref(h, "站点域名", "ab")

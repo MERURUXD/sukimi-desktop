@@ -34,7 +34,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	for _, g := range groups {
 		names = append(names, g.src.name)
 	}
-	// 本地图源「月見書房」只含书库外作品
+	// The local source 「月見書房」 contains only works outside Library.
 	if !slices.Contains(names, "月見書房") || !slices.Contains(none, "Comic Atlas") {
 		t.Errorf("Unexpected search groups %q, no-result sources %q", names, none)
 	}
@@ -51,7 +51,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 			t.Errorf("Unexpected result count for 青空漫画: %d titles", len(g.items))
 		}
 	}
-	h.tt.Key(0, ui.KeyEscape) // 焦点还在侧栏的框里
+	h.tt.Key(0, ui.KeyEscape) // Focus is still in the sidebar field.
 	h.tt.Frame()
 	if h.a.section != sectionHistory || h.a.searchInput != "" {
 		t.Errorf("After clearing, state=%q, input=%q", h.a.section, h.a.searchInput)
@@ -108,7 +108,7 @@ func TestSearchViewEnglish(t *testing.T) {
 	}
 }
 
-// 图源列表载入失败时，搜索页不能一直转圈：给出重试，重试成功后接着搜这一次。
+// If loading sources fails, Search must not spin forever. Offer Retry and resume this search once the sources load.
 func TestGlobalSearchRetriesFailedSources(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -138,7 +138,7 @@ func TestGlobalSearchRetriesFailedSources(t *testing.T) {
 	}
 }
 
-// 新一轮搜索取消上一轮：在路上的作废、排队的不再发，服务端只收到这一轮的请求。
+// A new search cancels the previous one: invalidate in-flight work and do not send queued requests. The server receives only the new search's requests once it starts.
 func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -166,7 +166,7 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	}
 }
 
-// 失败的源排在页尾，重试后它挪到等待中的末尾，结果就出在原处上方。
+// A failed source is at the end of the page. Retry moves it to the end of pending sources, so its result appears above its previous position.
 func TestSearchRetryMovesToWaiting(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -200,7 +200,7 @@ func TestSearchRetryMovesToWaiting(t *testing.T) {
 	h.until("search retry completion", done)
 }
 
-// 搜索结果行横向滚动，翻过去的位置在进详情再回来后还在。
+// Horizontal scroll in a result row survives opening details and returning.
 func TestSearchRowScrollsSideways(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
@@ -235,7 +235,7 @@ func TestSearchRowScrollsSideways(t *testing.T) {
 		t.Errorf("After returning, horizontal position = %v, want it to remain %v", got, at)
 	}
 
-	// 换了关键词从头排起
+	// A new keyword resets layout to the start.
 	act(func() { h.a.searchInput = "虚构" })()
 	act(func() { h.a.startSearch() })()
 	h.settle()
@@ -272,7 +272,7 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 	}
 }
 
-// 别的图源回来或后台出提示都不该重建这一组：Tab 停在「查看全部」上的焦点留着，Enter 仍能打开。
+// Other source results and background notices must not rebuild this group. Tab focus stays on View All, and Enter still opens it.
 func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -317,7 +317,7 @@ func TestGlobalSearchKeepsFocusAcrossUnrelatedUpdates(t *testing.T) {
 	h.until("open the source page", func() bool { return h.a.section == sectionBrowse })
 }
 
-// 图源还没取到就从书库搜索：图源到了以后语言筛选里要有选项，不等重开搜索页。
+// If search starts from Library before sources arrive, add language filter options when they do without reopening Search.
 func TestGlobalSearchLanguagesArriveAfterSources(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3

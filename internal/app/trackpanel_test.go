@@ -25,7 +25,7 @@ var fakeTrackers = []apitest.Tracker{
 	{ID: 3, Name: "MyAnimeList", IsTokenExpired: true},
 }
 
-// 需将窗口放宽到 1400x900 才能显示右侧追踪栏。
+// Widen the window to 1400×900 to reveal the right tracking pane.
 func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -114,7 +114,7 @@ func TestTrackPanelEditAndUnbind(t *testing.T) {
 	})
 }
 
-// 追踪网站不知道总话数时，本地图源的章节数只用来显示，不能挡住「+」：图源可能只收了后几话。
+// When the tracker does not know the total, use the local chapter count for display only. Do not disable +; the source may have only the latest chapters.
 func TestTrackPanelIncrementPastSourceCount(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
@@ -157,7 +157,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
 	}
-	// 1. 仅登录 Bangumi（最常见的纯 Bangumi 场景，带收藏分布与底部快捷栏）
+	// 1. Bangumi alone, the common case, with collection distribution and quick actions at the bottom.
 	hOnly := newHarness(t, "NONE", nil, "")
 	hOnly.fake.Chapters = 3
 	hOnly.fake.SetTrackers(fakeTrackers[:1])
@@ -177,7 +177,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	hOnly.tt.SetLocale("en")
 	saveShot(t, hOnly, "track-bgm-only-en.png")
 
-	// 2. 多追踪网站场景（未绑定猜到、已绑定、编辑面板、条目详情面板）
+	// 2. Multiple trackers: unlinked match, linked item, editor, and entry details.
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	h.fake.SetTrackers(fakeTrackers)
@@ -203,7 +203,7 @@ func TestTrackPanelVisual(t *testing.T) {
 	saveShot(t, h, "track-bgm-info.png")
 }
 
-// 排除自动匹配后能撤销，回到按标题自动匹配的条目。
+// Undo excluding a match to restore the entry matched automatically by title.
 func TestTrackPanelRestoreAutoMatch(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
@@ -221,7 +221,7 @@ func TestTrackPanelRestoreAutoMatch(t *testing.T) {
 	})
 }
 
-// 编辑追踪记录的面板里能从网站刷新这条记录。
+// The tracking editor can refresh the record from the tracker.
 func TestTrackPanelRefreshRecord(t *testing.T) {
 	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
@@ -238,8 +238,8 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 	})
 }
 
-// 侧栏里各行要贴着同一左右边：星星的笔画左端对齐侧栏左缘，「详细」「更多」箭头的笔画右端对齐侧栏右缘，
-// 和撑满整行的分布图一样宽。星形和箭头图标四周都有留白，不扣掉就会往里缩几像素，所以按画出来的像素量。
+// Align rows to common edges: the first star's ink to the pane's left edge and the Details and More arrow ink to its right edge,
+// matching the full-width distribution chart. Measure rendered pixels because padding in the star and arrow glyphs would otherwise inset them.
 func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
@@ -269,15 +269,15 @@ func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
 	}
 	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails()} {
 		b := find(label)
-		b.W += 12 // 箭头的图标框伸出按钮右缘，往外多量一点
+		b.W += 12 // The arrow icon box extends past the button's right edge, so measure a little farther out.
 		if x, ok := inkEdge(img, b, right, 1); !ok || math.Abs(float64(x-right)) > 1.5 {
 			t.Fatalf("Right edge of the arrow stroke for %q at %.1f should align with the sidebar's right edge at %.1f", label, x, right)
 		}
 	}
 }
 
-// inkEdge 在 r 的高度范围内找最靠外的一列有笔画的像素：dir 为 -1 找左端，1 找右端。
-// 拿 edge 外侧 8px 处同一行的像素当背景，比它明显不同就算笔画。
+// inkEdge finds the outermost column of ink in r's vertical span: dir -1 means left and 1 means right.
+// Use the pixel 8 px outside edge on the same row as the background. A clear color difference counts as ink.
 func inkEdge(img *image.RGBA, r ui.Rect, edge float32, dir int) (float32, bool) {
 	scale := float32(img.Bounds().Dx()) / 1400
 	y0, y1 := int(r.Y*scale), int((r.Y+r.H)*scale)
@@ -325,7 +325,7 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	away()
 	assertHalfScoreStar(t, h.tt)
 
-	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
+	// Hover over the right half of the fourth star to preview a score of 8 without changing the record.
 	r, ok := h.tt.Find(zh.TrackingScore("8"))
 	if !ok {
 		t.Fatal("Could not find the half-star for score 8")
@@ -340,7 +340,7 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 		t.Fatalf("Leaving the star should restore score 7; visible text %q", h.tt.Texts())
 	}
 
-	// 点下去立刻显示新分数，不等服务端
+	// Click to show the new score immediately without waiting for the server.
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("8"))
 	away()
@@ -350,7 +350,7 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 	release()
 	h.until("saved", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
 
-	// 存失败退回原分
+	// Revert to the original score on save failure.
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("4"))
 	away()
@@ -398,7 +398,7 @@ func assertHalfScoreStar(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-// 侧栏和左边信息栏等高，最后一行压到底：「也追踪到…」那一行和「继续阅读」那排按钮中线对齐。
+// Match the height of the left information pane and anchor the last row at the bottom, with the additional tracker row centered on the Continue Reading button row.
 func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	readLabel := zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话")
@@ -427,7 +427,7 @@ func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
 
 func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
-	// 本地图源有 3 话，但追踪网站 TotalChapters == 0（总话数未知），已读 3 话不应显示「已全部读完」。
+	// The local source has three chapters, but the tracker has TotalChapters == 0, meaning unknown. Three read chapters must not show as fully read.
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, TotalChapters: 0}})
 	h.a.loadMangaTracks(1)
 	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
@@ -438,8 +438,8 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	}
 }
 
-// 仅登录 Bangumi 且已绑定时：站内评分紧跟在我的评分下面不再出现断层空白，
-// 底部快捷操作栏与左侧「继续阅读」按钮行中线对齐，且步进器支持乐观更新和失败退回。
+// When only Bangumi is signed in and the work is linked, the site's rating follows the personal rating without a gap.
+// Center the bottom quick actions on the Continue Reading button row. The stepper updates optimistically and reverts on failure.
 func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
@@ -469,17 +469,17 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 	aside := find(zh.TrackingBangumiAndTracking())
 	stars := find(zh.TrackingMyScore())
 	site := find(zh.TrackingBangumiDetails())
-	// 站内评分紧跟在星星下面，不再被 Spacer 推到底部拉开上百像素的空洞
+	// Show the site rating directly below the stars, not pushed to the bottom by a Spacer with a gap of over 100 px.
 	if gap := site.Y - (stars.Y + stars.H); gap > 36 {
 		t.Fatalf("Gap between personal and site ratings is too large at %.1f px (stars=%v, site=%v)", gap, stars, site)
 	}
-	// 收藏分布微条展示且整栏不超出 Hero 高度
+	// Show the compact collection distribution bars without exceeding the hero height.
 	colLabel := zh.TrackingCollections() + " " + zh.TrackingCollectionsTotal("154")
 	col := find(colLabel)
 	if col.Y+col.H > aside.Y+aside.H+1 {
 		t.Fatalf("Compact collection distribution bars overflow the sidebar height: col=%v, aside=%v", col, aside)
 	}
-	// 底部快捷栏与左侧「继续阅读」按钮行中线对齐
+	// Center the bottom quick-action bar on the Continue Reading button row.
 	readBtn := find(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	pushBtn := find(zh.TrackingPush())
 	extBtn := find(zh.TrackingOpenBangumi())
@@ -490,7 +490,7 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 		t.Fatalf("Right edge of the bottom quick-action bar at %.1f is not aligned with the sidebar's right edge at %.1f", extBtn.X+extBtn.W, aside.X+aside.W)
 	}
 
-	// 总话数未知时「+」不被本地 3 话限制，点下去先乐观显示 4 话，落盘后保留
+	// With an unknown total, + is not capped by the three local chapters. Show four immediately and keep it once saved.
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingIncrement())
 	if !h.tt.HasText(zh.TrackingReadTo("4")) || !h.tt.HasText(zh.TrackingCounter("4")) {
@@ -502,7 +502,7 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 		return len(r) == 1 && r[0].LastChapterRead == 4
 	})
 
-	// 写入失败时退回原话数
+	// Revert to the previous chapter count if the write fails.
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingDecrement())
 	if !h.tt.HasText(zh.TrackingReadTo("3")) {

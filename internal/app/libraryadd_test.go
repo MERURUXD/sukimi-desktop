@@ -82,7 +82,7 @@ func TestDetailAddFailureCanBeDismissed(t *testing.T) {
 	}
 }
 
-// 导出截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run Visual
+// Export screenshots for design comparison: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run Visual
 func saveShot(t *testing.T, h *harness, name string) {
 	t.Helper()
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")

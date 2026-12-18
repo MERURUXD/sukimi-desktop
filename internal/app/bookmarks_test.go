@@ -231,7 +231,7 @@ func TestBookmarksPageUnknownAccountNeverWrites(t *testing.T) {
 	h.until("reader", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
 	h.click(zh.DetailAddPageBookmark())
 	h.until("Account not found notice", func() bool { return h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) })
-	// 写没成就重取详情，取回来之前不能照手里的列表改
+	// Refetch details after a failed write. Do not edit the cached list before the result comes back.
 	h.until("Edits blocked until reload", func() bool { return h.tt.HasText(zh.DetailAddPageBookmark()) })
 	before := h.fake.Requests("CurrentUser")
 	h.click(zh.DetailAddPageBookmark())
@@ -433,7 +433,7 @@ func TestBookmarksVisual(t *testing.T) {
 	save("reader-page-bookmark.png")
 }
 
-// 别的账号记过页书签、当前账号又查不到时，详情照常打开；改页书签不写，提示并重取。
+// When another account has a page bookmark but the current account cannot read its own bookmarks, details still open. An edit warns and refetches without writing.
 func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.NoUser = true
@@ -445,7 +445,7 @@ func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("details loaded normally", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && h.a.reader.d.pageMarksUnknown })
-	// 不知道有没有记过：不画成确定的「添加」
+	// If bookmark state is unknown, do not present Add as a definite action.
 	if h.tt.HasText(zh.DetailAddPageBookmark()) || h.tt.HasText(zh.DetailRemovePageBookmark()) {
 		t.Fatal("Offered to add or remove a page bookmark while its state was untrusted")
 	}
@@ -459,7 +459,7 @@ func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
 	}
 }
 
-// 这次没取到页书签就沿用手里的，不当成空的存进快照；阅读器开着合并时也一样。
+// If this request did not return page bookmarks, preserve them instead of saving an empty list in the snapshot. The same applies when merging with the reader open.
 func TestUnreadablePageMarksKeepWhatWeHad(t *testing.T) {
 	d := &detail{m: &manga{id: 1}, chapters: []chapter{{id: 1, pageMarks: []int{2, 5}}}, fresh: true}
 	unknown := backend.MangaDetail{PageBookmarksUnknown: true, Chapters: []backend.Chapter{{ID: 1}, {ID: 2}}}
@@ -483,7 +483,7 @@ func TestUnreadablePageMarksKeepWhatWeHad(t *testing.T) {
 	}
 }
 
-// 页书签写失败之前就发出的详情请求，取回来的可能是写之前的：不能凭它恢复可信，回来后要再取一次。
+// A detail request started before a failed bookmark write may return pre-write data. It cannot restore trust; refetch once it returns.
 func TestPageMarksFetchedBeforeFailedWriteStayUntrusted(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -531,7 +531,7 @@ func TestPageMarksFetchedBeforeFailedWriteStayUntrusted(t *testing.T) {
 	h.fake.SetFailWrites(false)
 	before := h.fake.Requests("MangaDetail")
 	unlock()
-	// 先回来的是写之前发出的那次，还得再取一次才算数
+	// The pre-write request returns first. Another fetch is still required.
 	h.until("Bookmarks trusted only after another fetch", func() bool {
 		return h.fake.Requests("MangaDetail") >= before+2 && !d.refreshing && d.pageMarksTrusted()
 	})

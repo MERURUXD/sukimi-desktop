@@ -20,7 +20,7 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 	a.menu = &popMenu{x: 40, y: 40, ox: 40, oy: 40, label: "测试菜单", items: []menuItem{
 		{label: "第一项"}, {label: "第二项"}, {label: "第三项"},
 	}}
-	// 和应用里一样套 themeScope：换偏好后菜单按新偏好重建
+	// Wrap in themeScope as in the app so the menu rebuilds with updated preferences.
 	tt := newTester(func() {
 		themeScope(func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
@@ -38,7 +38,7 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 			t.Fatalf("menu is missing %s", s)
 		}
 		ys = append(ys, r.Y+r.H/2)
-		x = r.X + r.W - 20 // 避开左侧文字，采样纯底色区域
+		x = r.X + r.W - 20 // Sample a patch of plain fill away from the text on the left.
 	}
 	return tt, ys, x
 }
@@ -51,7 +51,7 @@ func TestMenuHighlightSlides(t *testing.T) {
 		t.Fatalf("first entry is not darker than the second when opened: %d, %d", lit, bare)
 	}
 	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
-	// MoveTo 与 Advance 各带一帧，这样采样在移过去后约 70ms
+	// MoveTo and Advance each draw a frame, so the sample is about 70 ms after moving the pointer.
 	tt.Advance(40 * time.Millisecond)
 	if mid := lum(tt.Image(), x, ys[1]); mid >= bare {
 		t.Errorf("highlight did not pass behind the second entry mid-slide: %d, previously %d", mid, bare)
@@ -82,7 +82,7 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 	}
 }
 
-// 防止建项期间改高亮导致折返帧新旧两项同时亮起并瞬移。
+// Do not change highlight while building items; on a reversal, both items could light up in the same frame and the highlight could jump.
 func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 	tt, ys, x := slideMenu(t, false)
 	tt.MoveTo(ui.Point{X: x, Y: ys[2]})
@@ -108,8 +108,8 @@ func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 	}
 }
 
-// 菜单面板自己拿着键盘焦点，但焦点环只该落在可交互的菜单项上，
-// 不能围着整个面板再描一层边。
+// The menu panel owns keyboard focus, but the focus ring belongs on interactive menu items,
+// not around the whole panel.
 func TestMenuPanelShowsNoFocusRing(t *testing.T) {
 	tt, _, _ := slideMenu(t, true)
 	if !tt.Focused("测试菜单") {
@@ -121,7 +121,7 @@ func TestMenuPanelShowsNoFocusRing(t *testing.T) {
 		t.Fatal("could not find the menu panel")
 	}
 	bg := img.RGBAAt(10, 10)
-	// 焦点环在面板外 1～4 DIP（偏移 1、宽 3），这里取中段
+	// The focus ring would occupy 1–4 DIP outside the panel (offset 1, width 3); sample the middle of that span.
 	x := int(panel.X + panel.W/2)
 	for _, dy := range []int{-2, -3} {
 		if got := img.RGBAAt(x, int(panel.Y)+dy); got != bg {

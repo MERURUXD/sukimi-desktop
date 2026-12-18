@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 飞回书库落地那帧换成真封面时不能跳：阴影、圆角与悬停抬起都要和格子封面一致。
+// On the landing frame, the real cover must not jump: shadow, corner radius, and hover lift must match the grid cover.
 func TestFlightBackLandsWithoutJump(t *testing.T) {
 	heavyTest(t)
 	checkFlightLanding(t, false)
@@ -30,7 +30,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 		h.settle()
 	}
 	h.motionOn()
-	h.click("虚构作品 1") // 指针留在格子上，飞回时目标封面是悬停抬起的
+	h.click("虚构作品 1") // Leave the pointer on the tile so the cover is lifted at the return destination.
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	if h.a.flight == nil || h.a.flight.toDetail {
@@ -74,7 +74,7 @@ func checkFlightLanding(t *testing.T, scrolled bool) {
 	t.Fatal("Return animation did not finish before timeout")
 }
 
-// 悬停抬起随弹簧过渡，返回的阴影就是此刻画出的那份（飞行据此对齐）。
+// Hover lift follows a spring. The return shadow is the one currently drawn, which the animation must match.
 func TestLiftCoverSprings(t *testing.T) {
 	on := ui.NewSignal(false)
 	var read func() coverShadow

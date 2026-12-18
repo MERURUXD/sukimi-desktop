@@ -14,7 +14,7 @@ func sourcePanelHarness(t *testing.T) (*harness, *sourcePage) {
 	return sourcePanelHarnessWith(t, nil)
 }
 
-// filters 非空时换掉假图源的筛选项（面板等「顺序」出现，换的筛选里须有这一项）。
+// When nonempty, filters overrides the fake source's filters. Include the Sort item because the panel waits for it.
 func sourcePanelHarnessWith(t *testing.T, filters []map[string]any) (*harness, *sourcePage) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -59,7 +59,7 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h.click(zh.FilterOpenRow("顺序", zh.BrowseFilterAny()))
 	h.click(zh.BrowseSortBy("编号"))
 	h.until("draft sort order", func() bool { s := p.filters.draft["5"].sort; return s != nil && !s.Ascending })
-	// 再点已选的项切升降序
+	// Click the selected item again to switch ascending and descending order.
 	h.click(zh.BrowseSortActive("编号", zh.BrowseSortDescending()))
 	h.until("ascending order", func() bool { s := p.filters.draft["5"].sort; return s != nil && s.Ascending })
 	h.click(zh.BrowseSortActive("编号", zh.BrowseSortAscending()))
@@ -88,13 +88,13 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	h, p := sourcePanelHarness(t)
 	h.click("奇数")
 	h.until("draft", func() bool { return p.filters.draft["4"].index == 2 })
-	// 面板覆盖原按钮，改用 Esc 关闭。
+	// The panel covers the original button; close it with Esc instead.
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("closed state", func() bool { return !p.filters.editing })
 	if len(p.filters.applied) != 0 || p.tab != 0 {
 		t.Fatal("Closing the panel applied the draft")
 	}
-	// 面板可能还在收起，按钮上盖着代它接点击的一块，按位置点
+	// The panel may still be closing, with a proxy over the button handling clicks, so click by position.
 	r, ok := h.tt.Find(zh.BrowseFilter())
 	if !ok {
 		t.Fatal("Could not find the filter button")
@@ -106,7 +106,7 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	}
 }
 
-// 选项多的单选收进下拉：在筛选面板里打开下拉选一项，面板不能跟着关掉，选的只进草稿。
+// A single-choice filter with many options uses a dropdown. Selecting an option must leave the filter panel open and update only its draft.
 func TestSourceFilterLongSelectIsPicker(t *testing.T) {
 	h, p := sourcePanelHarnessWith(t, []map[string]any{
 		{"__typename": "SelectFilter", "name": "题材", "values": []string{"全部", "热血", "恋爱", "悬疑", "日常", "科幻"}, "selectDefault": 0},
@@ -133,7 +133,7 @@ func TestSourceFilterLongSelectIsPicker(t *testing.T) {
 	saveShot(t, h, "source-filter-select.png")
 }
 
-// 分组点进二级，组里的分组再往里推一层；Esc 和返回都只退一层，面板不关。
+// Enter a group, then a nested group. Esc and Back each pop only one level without closing the panel.
 func TestSourceFilterGroupDrillsAndClears(t *testing.T) {
 	h, p := sourcePanelHarness(t)
 	h.click(zh.FilterOpenRow("更多", zh.BrowseFilterAny()))
@@ -158,7 +158,7 @@ func TestSourceFilterGroupDrillsAndClears(t *testing.T) {
 	h.until("closed state", func() bool { return !p.filters.editing })
 }
 
-// 图源默认包含的三态改回不限也是改过：一级的分组行写出来，二级能清除。
+// Changing a tri-state option from the source's default Include to Any still counts as an edit: show it in the group summary and allow clearing it inside the group.
 func TestSourceFilterGroupNeutralOverrideCounts(t *testing.T) {
 	h, p := sourcePanelHarnessWith(t, []map[string]any{
 		{"__typename": "GroupFilter", "name": "题材", "filters": []map[string]any{

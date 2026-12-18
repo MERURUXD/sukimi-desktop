@@ -168,7 +168,7 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 	}
 }
 
-// 没有续期令牌时不发请求，直接提示重新登录。
+// If there is no refresh token, prompt for sign-in without making a request.
 func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -189,7 +189,7 @@ func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 	}
 }
 
-// 续期遇到 502：保留续期令牌，文案说状态码而不是要重新登录。
+// If token refresh returns 502, retain the refresh token and report the status code instead of asking the user to sign in again.
 func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
 	store := &backend.MemoryTokens{}
 	if err := store.Save("fictional-refresh"); err != nil {
@@ -212,7 +212,7 @@ func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
 	}
 }
 
-// 续期令牌失效后备份请求的错误仍要提示重新登录，不能降成通用的「请求失败」。
+// After a refresh token expires, a backup request must still prompt for sign-in rather than showing a generic request failure.
 func TestBackupErrorKeepsSignInHint(t *testing.T) {
 	var hit atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -272,7 +272,7 @@ func TestDomainErrorDetailHidesRawTransportAndSystemErrors(t *testing.T) {
 	}
 }
 
-// Suwayomi 出错的回复过大：书库提示只说回复过大这一句，不把 genqlient 的英文诊断当另一条原因带出来。
+// For an oversized Suwayomi error response, Library should say only that the response was too large, without exposing genqlient's English diagnostic as a second cause.
 func TestOversizeErrorResponseShowsOnlySizeMessage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -296,7 +296,7 @@ func TestOversizeErrorResponseShowsOnlySizeMessage(t *testing.T) {
 	}
 }
 
-// 登录时出错的回复过大：登录提示说回复过大，而不是笼统的鉴权失败加状态码。
+// For an oversized error response at sign-in, report that the response was too large instead of generic authentication failure plus a status code.
 func TestLoginOversizeErrorResponseShowsSizeMessage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

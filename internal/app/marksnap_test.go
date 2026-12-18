@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// marksSnapHarness 连上一次（作品 1 标了 NSFW、作品 2 特别关心），等标记快照存好。
+// marksSnapHarness connects with work 1 marked NSFW and work 2 starred, then waits for the marks snapshot to save.
 func marksSnapHarness(t *testing.T) *harness {
 	t.Helper()
 	h := snapHarness(t, "NONE")
@@ -25,7 +25,7 @@ func marksSnapHarness(t *testing.T) *harness {
 	return h
 }
 
-// 重新连上时先按上次的标记显示：只模糊标了 NSFW 的那部，特别关心照列；写标记仍等最新的。
+// On reconnect, show previous marks first: blur only the marked work and show favorites. Wait for fresh data before writes.
 func TestMarksSnapShownUntilFreshArrives(t *testing.T) {
 	h := marksSnapHarness(t)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "")
@@ -66,10 +66,10 @@ func TestMarksSnapDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-// 整个分类标的 NSFW 要靠书库里的分类才判断得了：标记快照先到、书库还没到时照旧全部模糊。
+// Category-wide NSFW needs category membership from Library. Keep everything blurred if the marks snapshot arrives before Library.
 func TestMarksSnapBlursUntilLibraryArrives(t *testing.T) {
 	h := snapHarness(t, "NONE")
-	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(2)), "1") // 作品 2 在「完结」
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(2)), "1") // Work 2 is in the completed category (「完结」 in the fixture).
 	h.connect()
 	h.until("marks snapshot saved", func() bool {
 		var s marksSnap
@@ -83,7 +83,7 @@ func TestMarksSnapBlursUntilLibraryArrives(t *testing.T) {
 	if h.a.libraryLoaded {
 		t.Fatal("Library request did not remain blocked")
 	}
-	// 首页、本周更新里的作品对象不带分类
+	// Work objects on Home and This Week's Updates do not include categories.
 	if !h.a.nsfwBlurred(&manga{id: 2, title: "虚构作品 2"}) {
 		t.Fatal("Before the library loaded, snapshot marks unblurred titles in an NSFW category")
 	}

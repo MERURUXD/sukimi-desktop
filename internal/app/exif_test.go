@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// jpegWithOrientation 生成 w×h 的 JPEG，orientation 为 0 时不带 EXIF 段。
+// jpegWithOrientation produces a w×h JPEG with no EXIF segment when orientation is zero.
 func jpegWithOrientation(t *testing.T, w, h int, orientation uint16) []byte {
 	t.Helper()
 	var plain bytes.Buffer
@@ -53,7 +53,7 @@ func TestOrientNRGBA(t *testing.T) {
 			src.SetNRGBA(x, y, color.NRGBA{uint8(x), uint8(y), 0, 255})
 		}
 	}
-	// 显示后左上角、右上角分别来自原图哪个像素
+	// Original pixel coordinates for the displayed top-left and top-right corners.
 	corners := map[int][2]image.Point{
 		1: {{0, 0}, {w - 1, 0}},
 		2: {{w - 1, 0}, {0, 0}},
@@ -80,7 +80,7 @@ func TestOrientNRGBA(t *testing.T) {
 	}
 }
 
-// 开着滤镜时走标准库解码，转正结果要和不开时的 mygo 解码一致，宽高比按转正后的算。
+// With a filter enabled, standard-library decoding must orient the image as MyGO does without a filter. Compute the aspect ratio after orientation.
 func TestProcessPageHonorsExifOrientation(t *testing.T) {
 	for o := uint16(1); o <= 8; o++ {
 		data := jpegWithOrientation(t, 40, 20, o)

@@ -54,7 +54,7 @@ func TestShelfTagLabelsFollowLanguageWithoutChangingFilter(t *testing.T) {
 	a.mangas = append(a.mangas[:1], a.mangas[2:]...)
 	a.indexTags()
 	tt.SetLocale("en")
-	// 换语言会重建面板，回到一级。
+	// Switching languages rebuilds the panel and returns to its first level.
 	if err := tt.Click(en.FilterOpenRow(en.LibraryTags(), "Science Fiction")); err != nil {
 		t.Fatal(err)
 	}

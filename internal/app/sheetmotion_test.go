@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 截取进场中间帧：SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run SheetMotionVisual
-// 不能用会等待动画结束的 saveShot。
+// Capture intermediate entrance frames: SUKIMI_UI_ARTIFACTS=/path/to/output go test ./internal/app -run SheetMotionVisual
+// Do not use saveShot, which waits for animations to finish.
 func TestSheetMotionVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -26,7 +26,7 @@ func TestSheetMotionVisual(t *testing.T) {
 		t.Skip("Demo assets are unavailable:", err)
 	}
 	h.tt.Resize(float32(1280), float32(800))
-	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看动画
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // Tests default to reduced motion; enable animations here.
 	h.connect()
 	h.until("cover", func() bool { return len(h.a.visible) > 7 && h.a.visible[0].image != nil && h.a.visible[7].image != nil })
 	shots := func(name string) {
@@ -55,7 +55,7 @@ func TestSheetMotionVisual(t *testing.T) {
 	h.click("葬送的上下文")
 	h.until("manga details", func() bool { return h.a.detail != nil && h.a.detail.m.image != nil && !h.a.detail.loading })
 	h.tt.Advance(2 * time.Second)
-	// 演示作品的简介短，没有「更多」，直接打开简介面板
+	// The demo work has a short synopsis with no More button, so open the synopsis panel directly.
 	h.post(func() { h.a.detail.sheet = true })
 	h.until("summary panel", func() bool { return h.a.detail.sheet })
 	shots("desc")

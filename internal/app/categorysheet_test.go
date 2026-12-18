@@ -105,7 +105,7 @@ func TestFirstCloseAsksOnceAndRemembers(t *testing.T) {
 	}
 	h.a.allowClose()
 	h.until("confirmation opens again", func() bool { return h.tt.HasText(zh.CloseQuitSukimi()) })
-	// 问着的时候又要关（Windows 反复发 WM_CLOSE）：取消后还能再问
+	// A close request can recur while confirmation is open (repeated WM_CLOSE on Windows). After cancellation, a new request can prompt again.
 	h.a.allowClose()
 	h.click(zh.CommonCancel())
 	h.until("cancellation", func() bool { return h.a.closeAsk == nil && !h.tt.HasText(zh.CloseWindowPrompt()) })

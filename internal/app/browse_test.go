@@ -25,7 +25,7 @@ func browseHarness(t *testing.T) *harness {
 	return h
 }
 
-// openExtensions 等扩展列表在后台载完再点分段：「扩展」后面的更新数要等列表回来才有。
+// openExtensions waits for the background list load before switching tabs: the update count beside Extensions is only available afterward.
 func (h *harness) openExtensions() {
 	h.t.Helper()
 	h.until("extension list", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extensionBusy() })
@@ -71,7 +71,7 @@ func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	}
 }
 
-// 语言筛选存本机：重新打开浏览页还是上次选的；「全部语言」和没选过要分开记
+// Persist the language filter across Browse visits. Distinguish All Languages from a filter that has never been set.
 func TestBrowseLangFilterRemembered(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseLanguageFilter(zh.BrowseAllLanguages()))
@@ -194,7 +194,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("first page", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
-	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // Disable Reduce Motion for the cover flight.
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
@@ -216,7 +216,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.until("return to the source", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	h.until("manga details reopened", func() bool { return h.a.shownDetail() != nil })
-	h.tt.Key(backMods, backKey) // 返回只关详情，不连带关掉底下的图源
+	h.tt.Key(backMods, backKey) // Back closes only the details, not the source view underneath.
 	h.tt.Frame()
 	if h.a.detail != nil || h.a.browse.open == nil {
 		t.Fatalf("after navigating back: details=%v, source=%v; want the source page", h.a.detail != nil, h.a.browse.open != nil)
@@ -375,7 +375,7 @@ func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 	}
 }
 
-// 没有「最新」的图源只有两段：搜索提交和吸顶菜单改了列表，页头的选中段也要跟着变，点回「热门」仍有效。
+// Without Latest, a source has two segments. Submitting a search or switching from the sticky menu updates both the list and header selection; Popular still works.
 func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
 	h := browseHarness(t)
 	h.post(act(func() { h.a.openSource(source{id: "1", name: "虚构图源"}, backend.Popular) }))
@@ -389,11 +389,11 @@ func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
 	search()
 	h.click(zh.BrowseActionPopular())
 	h.until("return to Popular", func() bool { return p.tab == 0 && segSelected(h, zh.BrowseActionPopular()) })
-	// 已有搜索结果时在热门页再提交一次
+	// Submit another search from Popular when search results already exist.
 	search()
 	h.click(zh.BrowseActionPopular())
 	h.until("Popular accessible again", func() bool { return p.tab == 0 && !p.loading })
-	// 吸顶菜单切走：页头也跟着
+	// Switch from the sticky menu; the header selection follows.
 	search()
 	h.post(act(func() { p.tab = 0; h.a.loadSourcePage(p, true) }))
 	h.until("page heading updates with the menu", func() bool {
@@ -401,13 +401,13 @@ func TestSourceTabsFollowListingWithoutLatest(t *testing.T) {
 	})
 }
 
-// segSelected 读分段的可访问状态：tt.Checked 按文字找，会先找到段里画的那行字。
+// segSelected reads a segment's accessibility state. A text lookup with tt.Checked would find the label inside the segment first.
 func segSelected(h *harness, name string) bool {
 	info, ok := h.tt.AccessNamed(name)
 	return ok && info.Segment && info.Checked
 }
 
-// 图源页签没有搜索框（搜作品走侧栏），扩展页签的框随页签出现、收起。
+// The Sources tab has no search field because title search lives in the sidebar. The Extensions field follows tab visibility.
 func TestBrowseSearchBoxOnlyOnExtensions(t *testing.T) {
 	h := browseHarness(t)
 	has := func() bool {

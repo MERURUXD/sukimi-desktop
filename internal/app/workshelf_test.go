@@ -145,8 +145,8 @@ func TestShikiWorkLinksFromDetailAndOpensOtherSource(t *testing.T) {
 	})
 }
 
-// 多来源作品卡上的数：本次运行算过完整统一视图、成员集与修订号没变、各成员在书库摘要与进度记录里也没变时用合并的；
-// 否则用最近读过的已收藏成员的，都没读过用首选的（首选没收藏时用分组投影里的）。
+// Use the merged count only if this run computed a complete unified view and the member set, revision, library summaries, and progress records are unchanged.
+// Otherwise use the most recently read favorited member. If none has been read, use the preferred source, taking it from the group projection if it is not favorited.
 func TestWorkCardCountSource(t *testing.T) {
 	work := backend.Work{ID: 9, Revision: 2, PrimaryMangaID: 1, MangaIDs: []int{1, 2, 3}}
 	projection := backend.Manga{ID: 1, Title: "潮汐之间", SourceName: "竹林书屋", Unread: 9, Chapters: 12}
@@ -282,7 +282,7 @@ func TestWorkLibraryActionsFromAlternate(t *testing.T) {
 	if got, err := admin.WorkForManga(ctx, second); err != nil || got.ID != w.ID {
 		t.Fatalf("Removing the work from the library lost the source links: %+v %v", got, err)
 	}
-	// 另一台设备已经改过版本，失败后的重试必须重新读取作品。
+	// Another device has changed the revision; retry after failure must reread the work.
 	a.libraryAdd = &libraryAddition{target: alt, phase: libraryAddConfirm, membership: backend.WorkLibraryTarget{MangaID: alt.id, WorkID: w.ID, Revision: w.Revision}}
 	a.confirmLibraryAdd(a.libraryAdd)
 	h.until("stale revision rejected", func() bool { return a.libraryAdd != nil && a.libraryAdd.phase == libraryAddFailed })
@@ -373,7 +373,7 @@ func TestWorkLibraryRemovalFromCardMenu(t *testing.T) {
 	}
 }
 
-// 多来源作品卡的右键菜单与单来源同一套，另有「作品来源」。
+// A multi-source card shares the single-source context menu and adds Work Sources.
 func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},
@@ -412,7 +412,7 @@ func TestWorkCardMenuMatchesSingleSource(t *testing.T) {
 	})
 }
 
-// 服务端不能按作品改书库（没有 workEditor）时，多来源作品卡不列改书库的操作：它们会退回只动首选来源。
+// Without workEditor, omit Library editing actions on multi-source cards; otherwise they would affect only the preferred source.
 func TestWorkCardMenuWithoutEditor(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	var labels []string
@@ -435,7 +435,7 @@ func TestWorkCardMenuWithoutEditor(t *testing.T) {
 	}
 }
 
-// 首选来源没收藏、只收藏了别的成员时，作品卡仍算在书库里：有「作品来源」，没有「加入书库」。
+// If only a non-preferred member is favorited, the work card still belongs to Library, offering Work Sources but not Add to Library.
 func TestWorkCardMenuUncollectedPrimary(t *testing.T) {
 	for _, editor := range []bool{false, true} {
 		h := newHarness(t, "NONE", nil, "")
@@ -462,8 +462,8 @@ type nopWorkEditor struct{}
 
 func (nopWorkEditor) EditWorkLibrary(context.Context, backend.WorkLibraryEdit) error { return nil }
 
-// 多来源作品的下载未读每话只下一个版本：首选两边都有的话下首选的，只有备用来源有的从备用补；
-// 全部标为已读连没收藏的成员一起标。
+// Download Unread selects only one version per chapter. Use the preferred source for shared chapters and fall back to secondary sources for missing chapters.
+// Mark All Read also acts on non-favorited members.
 func TestWorkCardDownloadAndMarkByUnifiedChapters(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "青空漫画", title: "潮汐", chapters: numbered("第%d话", 1, 2)},

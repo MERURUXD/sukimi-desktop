@@ -18,7 +18,7 @@ func filterTestModel(t *testing.T, fields []backend.Field) []sourceFilter {
 	return model
 }
 
-// filterTestFields 与 filterTestDomain 是同一份虚构筛选：前者是假服务端的 GraphQL 写法，后者是 Suwayomi 实现转出来的领域模型。
+// filterTestFields and filterTestDomain represent the same fake filters: the first is the fake server's GraphQL form, the other the domain model produced by the Suwayomi implementation.
 const filterTestFields = `[
 	{"__typename":"HeaderFilter","name":"虚构筛选"},
 	{"__typename":"TextFilter","name":"标题","textDefault":"默认"},
@@ -77,7 +77,7 @@ func TestSourceFilterChangesAllTypesAndFullPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 与 internal/suwayomi 的 TestFilterChangesWirePayload 用的是同一份值：两边合起来证明发出去的请求和改之前逐字一致
+	// Use the same fixture values as internal/suwayomi's TestFilterChangesWirePayload. Together, they verify the outgoing payload matches the original verbatim.
 	want := map[string]string{
 		"1/text": "修改", "2/toggle": "false", "3/tristate": "exclude", "4/select": "1", "5/sort": "1:desc",
 		"7.0/text": "组内", "7.1.0/toggle": "true", "7.1.1/select": "1",

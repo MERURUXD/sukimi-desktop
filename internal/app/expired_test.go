@@ -8,7 +8,7 @@ import (
 
 type notice struct{ id, title string }
 
-// 窗口缩在托盘里时登录过期，要发系统通知；窗口开着时登录页就在眼前，不用发
+// Session expiry while minimized to the tray requires a system notification. With the window open, the sign-in page itself is enough.
 func TestExpiredLoginNotifiesWhenHidden(t *testing.T) {
 	for _, hidden := range []bool{true, false} {
 		h := newHarness(t, "UI_LOGIN", nil, "")

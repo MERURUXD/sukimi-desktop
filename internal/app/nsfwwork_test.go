@@ -83,7 +83,7 @@ func TestWorkNSFWInheritsAcrossMembersAndRespectsRelease(t *testing.T) {
 
 func TestWorkNSFWPendingSnapshotKeepsHoveredCoverBlurred(t *testing.T) {
 	a := nsfwWorkFixture()
-	a.marks.loads[marks.NSFW].ok = false // 只有旧标记快照
+	a.marks.loads[marks.NSFW].ok = false // Only a stale marks snapshot is available.
 	m := &manga{id: 1}
 	a.mangas = []*manga{m}
 	var level *ui.Animated

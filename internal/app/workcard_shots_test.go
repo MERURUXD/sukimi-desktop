@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shotCover 是一张虚构封面：从上到下 top → bottom 的渐变，左上一块圆斑；右下角（来源数标记的位置）就是 bottom 的颜色。
+// shotCover is a fictional cover with a vertical top-to-bottom gradient and a spot at the upper left. The bottom-right source count badge lies over bottom.
 func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
 	const w, h = 150, 200
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -30,8 +30,8 @@ func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
 	return ui.NewBitmap(img)
 }
 
-// 书库里单来源卡与多来源作品卡混排，按真实窗口出图，深浅色各一张，并截下两种未读说明的悬停提示。
-// 设了 SUKIMI_LIBRARY_SHOTS（输出目录）才跑；数据与封面都是虚构的。
+// Capture single-source and multi-source cards together in Library at a real window size, once in light and once in dark, plus both unread-count tooltips.
+// Run only when SUKIMI_LIBRARY_SHOTS names an output directory. Data and covers are fictional.
 func TestLibraryWorkShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LIBRARY_SHOTS")
 	if dir == "" {
@@ -57,11 +57,11 @@ func TestLibraryWorkShots(t *testing.T) {
 	b = withHistory(b, 7, 11, 1_778_000_000_000)
 	w := newWorkShelf(t, b, []int{0, 1, 2}, []int{3, 4})
 	w.tt.Resize(1280, 860)
-	// 标记读到之前封面一律模糊
+	// Keep all covers blurred until marks load.
 	w.until("NSFW marks applied", w.a.nsfwKnown)
 
 	covers := map[string]*ui.Bitmap{
-		// 浅色封面与深色封面上都要看得清右下的标记
+		// The lower-right badge must be legible on both light and dark covers.
 		"潮汐之间": shotCover(color.RGBA{236, 228, 214, 255}, color.RGBA{252, 250, 245, 255}, color.RGBA{214, 170, 120, 255}),
 		"长夜行":  shotCover(color.RGBA{46, 52, 74, 255}, color.RGBA{14, 16, 24, 255}, color.RGBA{230, 196, 110, 255}),
 		"群星之歌": shotCover(color.RGBA{60, 90, 160, 255}, color.RGBA{120, 160, 220, 255}, color.RGBA{240, 220, 150, 255}),
@@ -132,7 +132,7 @@ func TestLibraryWorkShots(t *testing.T) {
 	shot("tooltip-unified", hover(zh.LibraryUnreadChapters(3)))
 }
 
-// Component Lab 卡片页的封面网格里多来源作品卡那一格，同样受 SUKIMI_LIBRARY_SHOTS 控制。
+// The multi-source card in the Component Lab Cards cover grid also uses SUKIMI_LIBRARY_SHOTS.
 func TestLibraryWorkLabShot(t *testing.T) {
 	dir := os.Getenv("SUKIMI_LIBRARY_SHOTS")
 	if dir == "" {

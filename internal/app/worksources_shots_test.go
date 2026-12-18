@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 作品来源浮层与浏览卡标记按真实窗口出图，对照设计稿自查。设了 SUKIMI_WORK_SHOTS（输出目录）才跑；
-// 数据全是虚构的。
+// Capture Work Sources and Browse card badges at real window sizes for design comparison. Run only when SUKIMI_WORK_SHOTS names an output directory.
+// All data is fictional.
 func TestWorkSourcesShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_WORK_SHOTS")
 	if dir == "" {
@@ -20,7 +20,7 @@ func TestWorkSourcesShots(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	away := ui.Point{X: 40, Y: 660} // 指针停在侧栏底下，不让哪一行显出悬停
+	away := ui.Point{X: 40, Y: 660} // Keep the pointer below the sidebar so no row is hovered.
 	save := func(tt *ui.Tester, name string) {
 		t.Helper()
 		setForTest(t, &glassShaderOnCPU, true)
@@ -40,7 +40,7 @@ func TestWorkSourcesShots(t *testing.T) {
 		setForTest(t, &glassShaderOnCPU, false)
 	}
 
-	// 三个来源：首选齐全、读到第 26 话；连载版少 8 话、读到第 20 话；单行本只出到第 12 话、还没读过
+	// Three sources: preferred is complete and read through chapter 26; serialization lacks eight chapters and is read through 20; the collected edition reaches only chapter 12 and is unread.
 	u := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: numbered("第%d话 潮声", 1, 30), read: numbered("第%d话 潮声", 1, 26)},
 		unifiedSource{source: "青空漫画", title: "潮汐之间 连载版", chapters: numbered("第%03d話", 1, 22), read: numbered("第%03d話", 1, 20)},
@@ -50,11 +50,11 @@ func TestWorkSourcesShots(t *testing.T) {
 	u.settle()
 	u.openSources()
 	save(u.tt, "work-sources-light")
-	u.tt.Resize(460, 760) // 窄窗口：浮层按窗口宽的 92% 收，两行小字都要放得下
+	u.tt.Resize(460, 760) // At narrow widths, the overlay shrinks to 92% of the window width. Both small-text lines must still fit.
 	u.settle()
 	save(u.tt, "work-sources-narrow")
 
-	// 一个来源的章节没取到：不说谁少几话，那一行也不写进度
+	// If a source's chapters did not load, omit missing-chapter counts for all rows and reading progress for that source.
 	p := newUnifiedHarness(t, unifiedBook(
 		unifiedSource{source: "竹林书屋", title: "潮汐之间", chapters: numbered("第%d话 潮声", 1, 30), read: numbered("第%d话 潮声", 1, 18)},
 		unifiedSource{source: "青空漫画", title: "潮汐之间 连载版", chapters: numbered("第%03d話", 1, 22)},
@@ -65,7 +65,7 @@ func TestWorkSourcesShots(t *testing.T) {
 	p.openSources()
 	save(p.tt, "work-sources-partial")
 
-	// Component Lab 的样例：来源行的几种状态与浏览卡的标记
+	// Component Lab examples cover source row states and Browse card badges.
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, 1280, 820)

@@ -8,7 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 分类多到控件行放不下时横向滚动：最右边的一开始在可见范围外，滚过去就点得到。
+// When category tabs overflow the row, scroll horizontally: the rightmost tab starts offscreen and becomes clickable after scrolling.
 func TestLibraryCategoryTabsScroll(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(860), float32(700))
