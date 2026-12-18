@@ -179,7 +179,8 @@ func TestResignStagedFailureNeverLeavesTheCIBundleForTheHelper(t *testing.T) {
 	}{
 		{"钥匙串拒绝", resignKeychain, func(f *fakeSign) { f.refuse = true }},
 		{"权限丢失", resignVerify, func(f *fakeSign) { f.dropEnts = true }},
-		{"证书缺失", resignIdentity, func(f *fakeSign) { f.listing = "     0 valid identities found\n" }},
+		// The certificate can disappear between the preflight before the download and signing.
+		{"证书在下载期间失效", resignIdentity, func(f *fakeSign) { f.listing = "     0 valid identities found\n" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			installed, staged, f := stageFixture(t, true)
@@ -188,13 +189,6 @@ func TestResignStagedFailureNeverLeavesTheCIBundleForTheHelper(t *testing.T) {
 			var re *resignError
 			if !errors.As(err, &re) || re.kind != tc.kind {
 				t.Fatalf("err = %v, want kind %d", err, tc.kind)
-			}
-			if tc.kind == resignIdentity {
-				// The check runs before anything moves; Install also runs it before downloading.
-				if _, err := os.Stat(staged); err != nil {
-					t.Fatalf("a failed preflight moved the staged bundle: %v", err)
-				}
-				return
 			}
 			if _, err := os.Stat(staged); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("the ad hoc bundle is still where MyGo's helper would swap it in: %v", err)

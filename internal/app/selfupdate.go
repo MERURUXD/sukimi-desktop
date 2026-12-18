@@ -222,7 +222,8 @@ func (a *app) installDevUpdate() {
 				})
 			}
 		})
-		canceled := ctx.Err() != nil
+		// Signing ignores cancellation, so an install that returns nil is staged even if Cancel came during it.
+		canceled := err != nil && ctx.Err() != nil
 		cancel()
 		a.post(func() {
 			u.running, u.cancel = false, nil

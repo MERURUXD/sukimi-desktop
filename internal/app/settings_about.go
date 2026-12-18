@@ -181,8 +181,8 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 	settingsSection("", "", func() {
 		opts := [][2]string{{updateChannelDev, m.SettingsUpdateChannelDev()}, {updateChannelOff, m.SettingsUpdateChannelOff()}}
 		a.settingPickLive("update-channel", m.SettingsUpdateChannel(), m.SettingsUpdateChannelHint(),
-			func() [][2]string { return opts }, func() string { return a.cfg.updateChannel() },
-			func() bool { u := a.updater(); return u.phase == updDownloading || u.phase == updReady }, a.setUpdateChannel)
+			func() [][2]string { return opts }, live(func() string { return a.cfg.updateChannel() }),
+			live(func() bool { u := a.updater(); return u.phase == updDownloading || u.phase == updReady }), a.setUpdateChannel)
 		settingsShow(live(a.devUpdates), func() {
 			settingRowLive(m.SettingsAboutUpdateCheck(), live(func() string { return a.devUpdateHint(m) }), func() {
 				ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {

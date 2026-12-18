@@ -293,33 +293,40 @@ func keychainRefused(out []byte) bool {
 }
 
 // resignStaged re-signs the staged update in place of the CI's ad hoc signature, inside out, with the installed
-// app's team. The bundle is first moved out of the helper's path: if the app exits mid-way, the helper finds nothing
-// to move in and puts the installed app back, so a half-signed or ad hoc bundle can never replace it.
+// app's team. The bundle is moved out of the helper's path before any check that can fail: if a check fails or the
+// app exits mid-way, the helper finds nothing to move in and puts the installed app back, so a half-signed or ad hoc
+// bundle can never replace it.
 func resignStaged(ctx context.Context, run signRunner, installed, version string, readVersion func(string) string) error {
-	id, sig, ok, err := resignIdentityFor(ctx, run, installed)
-	if err != nil || !ok {
-		return err
-	}
 	staged, err := stagedBundle(installed, version, readVersion)
 	if err != nil {
-		return &resignError{kind: resignStage, team: sig.team, detail: err.Error()}
+		return &resignError{kind: resignStage, detail: err.Error()}
 	}
 	work := filepath.Join(filepath.Dir(filepath.Dir(staged)), "resign")
 	_ = os.RemoveAll(work)
 	if err := os.Mkdir(work, 0o755); err != nil {
-		return &resignError{kind: resignStage, team: sig.team, detail: err.Error()}
+		return &resignError{kind: resignStage, detail: err.Error()}
 	}
 	hidden := filepath.Join(work, filepath.Base(staged))
 	if err := os.Rename(staged, hidden); err != nil {
-		return &resignError{kind: resignStage, team: sig.team, detail: err.Error()}
+		_ = os.RemoveAll(work)
+		return &resignError{kind: resignStage, detail: err.Error()}
 	}
-	if err := signBundle(ctx, run, hidden, id, sig); err != nil {
+	discard := func(err error) error {
 		_ = os.RemoveAll(work)
 		return err
 	}
+	// The identity was checked before the download, but the certificate can expire or be removed in the meantime.
+	id, sig, ok, err := resignIdentityFor(ctx, run, installed)
+	if err != nil {
+		return discard(err)
+	}
+	if ok {
+		if err := signBundle(ctx, run, hidden, id, sig); err != nil {
+			return discard(err)
+		}
+	}
 	if err := os.Rename(hidden, staged); err != nil {
-		_ = os.RemoveAll(work)
-		return &resignError{kind: resignStage, team: sig.team, detail: err.Error()}
+		return discard(&resignError{kind: resignStage, team: sig.team, detail: err.Error()})
 	}
 	_ = os.RemoveAll(work)
 	return nil

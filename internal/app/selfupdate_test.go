@@ -255,3 +255,77 @@ func TestBackgroundUpdateCheckDoesNotInterruptReading(t *testing.T) {
 		t.Fatalf("the same build was announced twice: %d toasts", len(h.a.toasts))
 	}
 }
+
+func TestUpdateInstallHoldsTheQuitDeadline(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	quit := 0
+	h.a.shell.quit = func() { quit++ }
+	h.a.updater().running = true // Signing, possibly waiting on a keychain prompt.
+	h.a.quitting = quitFlushing
+	h.a.finishQuit()
+	if quit != 0 || h.a.quitting != quitFlushing {
+		t.Fatalf("the quit deadline ended the app during an update install: quit=%d", quit)
+	}
+	h.a.updater().running = false
+	h.a.finishTrackingQuit()
+	if quit != 1 {
+		t.Fatalf("the install's completion did not resume shutdown: quit=%d", quit)
+	}
+}
+
+func TestCancelDuringSigningKeepsTheStagedUpdate(t *testing.T) {
+	signing := make(chan struct{})
+	done := make(chan struct{})
+	offer := &fakeOffer{version: "0.1.1-dev.12", install: func(ctx context.Context, progress func(int64, int64)) error {
+		progress(10, 10)
+		close(signing)
+		<-done // Signing ignores cancellation and succeeds.
+		return nil
+	}}
+	h := newUpdateHarness(t, offer)
+	h.a.checkDevUpdate(false)
+	h.until("update found", nil, func() bool { return h.a.updater().phase == updAvailable })
+	h.a.installDevUpdate()
+	<-signing
+	h.a.cancelDevUpdate()
+	close(done)
+	h.until("install returned", nil, func() bool { return !h.a.updater().running })
+	if h.a.updater().phase != updReady {
+		t.Fatalf("a staged update was reported as cancelled: phase=%d", h.a.updater().phase)
+	}
+}
+
+func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
+	m := locales.In("zh-CN")
+	h := newUpdateHarness(t, &fakeOffer{version: "0.1.1-dev.13", install: func(ctx context.Context, _ func(int64, int64)) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	tt := ui.NewTester(pilotPage(h.a.aboutSettings), 760, 700)
+	tt.SetLocale("zh-CN")
+	tt.Frame()
+	picker := func(shown string) ui.AccessInfo {
+		t.Helper()
+		info, ok := tt.AccessNamed(m.SettingsPickerAria(m.SettingsUpdateChannel(), shown))
+		if !ok {
+			t.Fatalf("channel picker does not show %q: %q", shown, tt.Texts())
+		}
+		return info
+	}
+	if picker(m.SettingsUpdateChannelDev()).Disabled {
+		t.Fatal("the channel picker is disabled while idle")
+	}
+	h.a.checkDevUpdate(false)
+	h.until("update found", tt.Frame, func() bool { return h.a.updater().phase == updAvailable })
+	h.a.installDevUpdate()
+	tt.Frame()
+	if !picker(m.SettingsUpdateChannelDev()).Disabled {
+		t.Fatal("the channel can still be switched during a download")
+	}
+	h.a.cancelDevUpdate()
+	h.until("cancelled", tt.Frame, func() bool { return !h.a.updater().running })
+	act(func() { h.a.setUpdateChannel(updateChannelOff) })()
+	tt.Frame()
+	picker(m.SettingsUpdateChannelOff())
+	pilotReports(t, tt)
+}

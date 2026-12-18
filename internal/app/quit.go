@@ -111,7 +111,8 @@ func (a *app) finishMigrationQuit() {
 
 func (a *app) finishQuit() {
 	// Cache removal also has no timeout; cacheJob resumes shutdown on completion.
-	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.cacheJobsActive() {
+	// An update install also has no timeout: its signing step may wait on a keychain prompt, and its completion resumes shutdown.
+	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.cacheJobsActive() || a.updateBusy() {
 		return
 	}
 	a.quitting = quitDone
