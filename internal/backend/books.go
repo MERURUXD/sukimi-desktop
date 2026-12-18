@@ -198,8 +198,8 @@ var (
 	// ErrAccountUnknown means the response did not identify the current
 	// account. Do not write account-scoped data in that case. Transport or
 	// timeout errors during lookup remain distinct.
-	ErrAccountUnknown      = errors.New("还没取得当前账号")
-	ErrBookmarkUnconfirmed = errors.New("服务端没有确认书签已保存")
+	ErrAccountUnknown      = errors.New("current account has not been identified")
+	ErrBookmarkUnconfirmed = errors.New("server did not confirm saving bookmarks")
 )
 
 // PageBookmarksKey is the base chapter metadata key. Suwayomi chapter

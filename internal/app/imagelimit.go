@@ -14,7 +14,7 @@ import (
 // Treat oversized images as undecodable to cap memory use. Server file reads have a separate byte cap (backend.MaxFileBytes).
 const maxImagePixels = 64_000_000
 
-var errImageTooLarge = errors.New("图片尺寸过大")
+var errImageTooLarge = errors.New("image exceeds the size limit")
 
 // checkImagePixels checks dimensions from the header. Pass formats the standard decoder does not recognize, such as AVIF, to MyGo for decoding.
 func checkImagePixels(data []byte) error {

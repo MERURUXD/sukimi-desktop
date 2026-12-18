@@ -23,7 +23,7 @@ import (
 const Name = "Shiki"
 
 // ErrNotShiki indicates that /info did not identify a Shiki instance; the caller can try another backend, typically Suwayomi.
-var ErrNotShiki = errors.New("不是 Shiki 服务端")
+var ErrNotShiki = errors.New("not a Shiki server")
 
 const probeTimeout = 15 * time.Second
 

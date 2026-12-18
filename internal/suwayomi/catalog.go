@@ -159,7 +159,7 @@ func filterChanges(values map[string]string) ([]FilterChangeInput, error) {
 	}
 	changes := make([]change, 0, len(values))
 	for key, v := range values {
-		bad := fmt.Errorf("筛选 %q 的值 %q 无效", key, v)
+		bad := fmt.Errorf("%w: filter %q has value %q", backend.ErrInvalidSourceFilter, key, v)
 		at, typ, ok := strings.Cut(key, "/")
 		if !ok {
 			return nil, bad

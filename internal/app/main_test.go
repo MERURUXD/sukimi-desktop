@@ -610,7 +610,7 @@ func TestWrongPasswordStaysOnLogin(t *testing.T) {
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("error notice", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) })
+	h.until("error notice", func() bool { return h.tt.HasText(zh.AuthBadCredentials()) })
 	if h.a.screen != screenLogin {
 		t.Error("an incorrect password caused the app to leave the sign-in screen")
 	}
@@ -1116,7 +1116,7 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("error notice", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
+	h.until("error notice", func() bool { return h.tt.HasText(zh.AuthBadCredentials()) && !h.a.busy })
 	h.tt.Frame()
 	typeKeys(h.tt, apitest.Password)
 	h.tt.Key(0, ui.KeyEnter)

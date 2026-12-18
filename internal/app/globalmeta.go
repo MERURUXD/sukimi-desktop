@@ -51,7 +51,7 @@ type markLoad struct {
 	err      catalogError
 }
 
-var errNoMarkUser = errors.New("还没取得当前账号，无法保存标记")
+var errNoMarkUser = errors.New("cannot save marks without the current account")
 
 func (a *app) loadMarks(feature string) {
 	if a.loadPersonalMarks() {

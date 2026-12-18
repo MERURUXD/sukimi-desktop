@@ -304,9 +304,10 @@ func TestCategoryManagement(t *testing.T) {
 		func() error { return se.DeleteCategory(ctx, 0) },
 		func() error { return se.RenameCategory(ctx, 0, "x") },
 		func() error { return se.MoveCategory(ctx, 0, 0) },
+		func() error { return se.SetCategoryMeta(ctx, 0, "example", "1") },
 	} {
-		if err := f(); err == nil || errors.Is(err, backend.ErrNotSupported) {
-			t.Fatalf("Changing the default category: %v", err)
+		if err := f(); !errors.Is(err, backend.ErrDefaultCategory) {
+			t.Fatalf("Changing the default category returned %v; want ErrDefaultCategory", err)
 		}
 	}
 }

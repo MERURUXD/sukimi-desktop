@@ -110,7 +110,7 @@ func incomplete(err error, msg catalogError) error {
 
 type trackerListError struct{ cause error }
 
-func (e trackerListError) Error() string { return e.text(locales.In("")) }
+func (e trackerListError) Error() string { return e.text(locales.In("en")) }
 func (e trackerListError) Unwrap() error { return e.cause }
 func (e trackerListError) text(m locales.Messages) string {
 	return m.TrackingTrackersLoadError(errorDetail(m, e.cause))

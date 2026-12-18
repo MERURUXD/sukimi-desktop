@@ -101,7 +101,7 @@ func NormalizeGlobalLibrarySourceSettingsPatch(current GlobalLibrarySourceSettin
 		flareURL = *patch.URL
 	}
 	if (patch.Enabled != nil || patch.URL != nil) && enabled && flareURL == "" {
-		return GlobalLibrarySourceSettingsPatch{}, errors.New("启用 FlareSolverr 前请填写地址")
+		return GlobalLibrarySourceSettingsPatch{}, errors.New("set a FlareSolverr URL before enabling it")
 	}
 	return patch, nil
 }
@@ -110,31 +110,31 @@ func ValidateGlobalLibrarySourceSettingsPatch(patch GlobalLibrarySourceSettingsP
 	if patch.UpdateInterval != nil {
 		value := *patch.UpdateInterval
 		if math.IsNaN(value) || math.IsInf(value, 0) || !isLibraryUpdateInterval(value) {
-			return errors.New("自动检查更新间隔无效")
+			return errors.New("invalid automatic update check interval")
 		}
 	}
 	if patch.MaxSourcesInParallel != nil && (*patch.MaxSourcesInParallel < 1 || *patch.MaxSourcesInParallel > 20) {
-		return errors.New("图源并发数须在 1 到 20 之间")
+		return errors.New("source concurrency must be between 1 and 20")
 	}
 	if patch.LocalSourcePath != nil && strings.ContainsRune(*patch.LocalSourcePath, 0) {
-		return errors.New("本机图源目录包含无效字符")
+		return errors.New("local source directory contains an invalid character")
 	}
 
 	flare := patch.FlareSolverrSettingsPatch
 	if flare.URL != nil && *flare.URL != "" {
 		u, err := url.Parse(*flare.URL)
 		if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
-			return errors.New("FlareSolverr 地址须是有效的 HTTP 或 HTTPS 地址")
+			return errors.New("the FlareSolverr URL must be a valid HTTP or HTTPS URL")
 		}
 	}
 	if flare.Timeout != nil && (*flare.Timeout < 0 || *flare.Timeout > math.MaxInt32) {
-		return errors.New("FlareSolverr 超时须为非负整数")
+		return errors.New("the FlareSolverr timeout must be a non-negative integer")
 	}
 	if flare.SessionName != nil && strings.ContainsRune(*flare.SessionName, 0) {
-		return errors.New("FlareSolverr 会话名包含无效字符")
+		return errors.New("the FlareSolverr session name contains an invalid character")
 	}
 	if flare.SessionTTL != nil && (*flare.SessionTTL < 0 || *flare.SessionTTL > math.MaxInt32) {
-		return errors.New("FlareSolverr 会话时长须为非负整数")
+		return errors.New("the FlareSolverr session duration must be a non-negative integer")
 	}
 	return nil
 }

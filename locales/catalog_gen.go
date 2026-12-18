@@ -5471,6 +5471,78 @@ func (msgs Messages) DownloadsViewDownloaded() string {
 	return Catalog.Format(msgs.locale, "downloadsViewDownloaded", nil)
 }
 
+// ErrorAccountNameTaken says "这个名称已有账号。"
+// in the language the app shows.
+func ErrorAccountNameTaken() string {
+	return Catalog.Say("errorAccountNameTaken", nil)
+}
+
+// ErrorAccountNameTaken says "这个名称已有账号。"
+// in the language of msgs.
+func (msgs Messages) ErrorAccountNameTaken() string {
+	return Catalog.Format(msgs.locale, "errorAccountNameTaken", nil)
+}
+
+// ErrorAccountUnknown says "未能确认当前账号。"
+// in the language the app shows.
+func ErrorAccountUnknown() string {
+	return Catalog.Say("errorAccountUnknown", nil)
+}
+
+// ErrorAccountUnknown says "未能确认当前账号。"
+// in the language of msgs.
+func (msgs Messages) ErrorAccountUnknown() string {
+	return Catalog.Format(msgs.locale, "errorAccountUnknown", nil)
+}
+
+// ErrorBookmarkUnconfirmed says "服务端未确认书签已保存。"
+// in the language the app shows.
+func ErrorBookmarkUnconfirmed() string {
+	return Catalog.Say("errorBookmarkUnconfirmed", nil)
+}
+
+// ErrorBookmarkUnconfirmed says "服务端未确认书签已保存。"
+// in the language of msgs.
+func (msgs Messages) ErrorBookmarkUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "errorBookmarkUnconfirmed", nil)
+}
+
+// ErrorServerRejectedNoDetail says "服务端拒绝了请求。"
+// in the language the app shows.
+func ErrorServerRejectedNoDetail() string {
+	return Catalog.Say("errorServerRejectedNoDetail", nil)
+}
+
+// ErrorServerRejectedNoDetail says "服务端拒绝了请求。"
+// in the language of msgs.
+func (msgs Messages) ErrorServerRejectedNoDetail() string {
+	return Catalog.Format(msgs.locale, "errorServerRejectedNoDetail", nil)
+}
+
+// ErrorServerUpstreamNoDetail says "图源或插件仓库出错。"
+// in the language the app shows.
+func ErrorServerUpstreamNoDetail() string {
+	return Catalog.Say("errorServerUpstreamNoDetail", nil)
+}
+
+// ErrorServerUpstreamNoDetail says "图源或插件仓库出错。"
+// in the language of msgs.
+func (msgs Messages) ErrorServerUpstreamNoDetail() string {
+	return Catalog.Format(msgs.locale, "errorServerUpstreamNoDetail", nil)
+}
+
+// ErrorTokenSlotTaken says "此服务器的登录信息已由较新的会话更新。"
+// in the language the app shows.
+func ErrorTokenSlotTaken() string {
+	return Catalog.Say("errorTokenSlotTaken", nil)
+}
+
+// ErrorTokenSlotTaken says "此服务器的登录信息已由较新的会话更新。"
+// in the language of msgs.
+func (msgs Messages) ErrorTokenSlotTaken() string {
+	return Catalog.Format(msgs.locale, "errorTokenSlotTaken", nil)
+}
+
 // ErrorAuthHTTPStatus says "服务端认证请求失败（HTTP {status}）"
 // in the language the app shows.
 func ErrorAuthHTTPStatus(status string) string {
@@ -9873,6 +9945,18 @@ func LibraryEmptyAction() string {
 // in the language of msgs.
 func (msgs Messages) LibraryEmptyAction() string {
 	return Catalog.Format(msgs.locale, "libraryEmptyAction", nil)
+}
+
+// LibraryErrorDefaultCategory says "默认分类不能重命名、删除、移动或更改规则。"
+// in the language the app shows.
+func LibraryErrorDefaultCategory() string {
+	return Catalog.Say("libraryErrorDefaultCategory", nil)
+}
+
+// LibraryErrorDefaultCategory says "默认分类不能重命名、删除、移动或更改规则。"
+// in the language of msgs.
+func (msgs Messages) LibraryErrorDefaultCategory() string {
+	return Catalog.Format(msgs.locale, "libraryErrorDefaultCategory", nil)
 }
 
 // LibraryErrorMissingMarks says "服务端未返回标记"

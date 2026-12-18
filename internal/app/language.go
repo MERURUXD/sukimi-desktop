@@ -68,11 +68,11 @@ func (msg actionMessage) text(m locales.Messages) string {
 	return msg(m)
 }
 
-// catalogError formats an error for the locale used to display it. Error uses
-// the source language; use errorDetail with the current locale for UI text.
+// catalogError formats an error when it is displayed. Error supplies an English
+// diagnostic for logs; use errorDetail with the current locale for UI text.
 type catalogError func(locales.Messages) string
 
-func (e catalogError) Error() string                  { return e(locales.In("")) }
+func (e catalogError) Error() string                  { return e(locales.In("en")) }
 func (e catalogError) text(m locales.Messages) string { return e(m) }
 
 type catalogErrorWithCause struct {
@@ -82,11 +82,15 @@ type catalogErrorWithCause struct {
 
 func (e catalogErrorWithCause) Unwrap() error { return e.cause }
 
+type localizedError interface {
+	text(locales.Messages) string
+}
+
 func errorDetail(m locales.Messages, err error) string {
 	switch e := err.(type) {
 	case nil:
 		return ""
-	case interface{ text(locales.Messages) string }:
+	case localizedError:
 		return e.text(m)
 	case interface{ Unwrap() []error }:
 		var parts []string

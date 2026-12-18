@@ -35,7 +35,7 @@ func Redirect(authURL string) *url.URL {
 }
 
 // ErrDenied means the user denied authorization on the provider's site.
-var ErrDenied = errors.New("网站上没有同意授权")
+var ErrDenied = errors.New("authorization was denied on the provider's site")
 
 // Waiter holds an active callback listener.
 type Waiter struct {
@@ -51,7 +51,7 @@ type result struct {
 }
 
 // ErrNotLoopback means redirect_uri is not an accepted loopback address and no callback can be received.
-var ErrNotLoopback = errors.New("登录地址不会把用户送回本机")
+var ErrNotLoopback = errors.New("sign-in URL does not redirect to this device over loopback")
 
 // Listen opens the loopback listener for authURL and returns the sign-in URL with a random state value.
 // Only accept a callback whose state matches this sign-in attempt; the server does not perform this check.

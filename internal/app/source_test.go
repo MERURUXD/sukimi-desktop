@@ -214,7 +214,7 @@ func TestSourceFiltersMalformedSourceAndTooDeepCannotApply(t *testing.T) {
 	h.a.loadSourceFilters(p)
 	h.until("filter depth limit", func() bool { return !p.filters.loading })
 	requests := h.fake.Requests("FetchSourceManga")
-	if err := h.a.applySourceFilters(p); err == nil || !strings.Contains(err.Error(), "未载入") {
+	if err := h.a.applySourceFilters(p); err == nil || browseErrorText(zh, err) != zh.BrowseSourceFilterLoadIncomplete() {
 		t.Fatal("Unexpanded groups at the deepest level were silently dropped")
 	}
 	if h.fake.Requests("FetchSourceManga") != requests {

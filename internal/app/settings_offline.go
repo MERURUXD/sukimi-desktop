@@ -226,7 +226,7 @@ func backendName(k backend.Kind) string {
 
 func (a *app) openOfflineDir() error {
 	if a.shell.openPath == nil {
-		return newSettingError(settingsErrOfflineOpen, "打不开文件夹")
+		return newSettingError(settingsErrOfflineOpen)
 	}
 	return a.shell.openPath(a.offlineRoot)
 }
@@ -277,7 +277,7 @@ func (a *app) activeOfflineRoot() string {
 // Block directory changes while offline saves are queued, so they cannot keep writing to the old location.
 func (a *app) pickOfflineDir() error {
 	if o := a.off; o != nil && len(o.jobs) > 0 {
-		return newSettingError(settingsErrOfflineSaveActive, "还有章节正在存到本机，存完再改位置")
+		return newSettingError(settingsErrOfflineSaveActive)
 	}
 	picked, err := a.openDialog()(mygo.OpenDialogOptions{Title: a.messages().SettingsOfflinePickTitle(), DefaultPath: a.offlineRoot, Directory: true})
 	if err != nil {

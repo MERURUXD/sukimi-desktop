@@ -32,4 +32,4 @@ type MetaEntry struct {
 	Key, Value string
 }
 
-var ErrMetaUnconfirmed = errors.New("服务端没有确认元数据已保存")
+var ErrMetaUnconfirmed = errors.New("server did not confirm saving metadata")

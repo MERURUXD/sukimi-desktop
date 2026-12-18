@@ -100,7 +100,7 @@ type browseError struct {
 }
 
 func (e *browseError) Error() string {
-	return browseErrorText(locales.In("zh-Hans"), e)
+	return e.text(locales.In("en"))
 }
 
 func (e *browseError) Is(target error) bool {
@@ -117,6 +117,10 @@ func browseErrorText(m locales.Messages, err error) string {
 	if !errors.As(err, &problem) {
 		return errorDetail(m, err)
 	}
+	return problem.text(m)
+}
+
+func (problem *browseError) text(m locales.Messages) string {
 	switch problem.kind {
 	case browseErrSourceFiltersIncomplete:
 		return m.BrowseSourceFilterLoadIncomplete()

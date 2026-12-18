@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -89,7 +88,7 @@ func TestLoginFailureBaselines(t *testing.T) {
 	hBad.typeInto(zh.AuthPassword(), "wrong-pass")
 	hBad.tt.Key(0, ui.KeyEnter)
 	hBad.until("Incorrect password notice", func() bool {
-		return hBad.a.screen == screenLogin && !hBad.a.busy && hBad.tt.HasText(backend.ErrBadLogin.Error())
+		return hBad.a.screen == screenLogin && !hBad.a.busy && hBad.tt.HasText(zh.AuthBadCredentials())
 	})
 	for _, dark := range []bool{false, true} {
 		hBad.tt.SetDark(dark)

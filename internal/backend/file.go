@@ -15,8 +15,8 @@ const MaxFileBytes = 64 << 20
 const MaxResponseBytes = MaxFileBytes
 
 var (
-	ErrFileTooLarge     = errors.New("服务端文件过大")
-	ErrResponseTooLarge = errors.New("服务端响应过大")
+	ErrFileTooLarge     = errors.New("server file is too large")
+	ErrResponseTooLarge = errors.New("server response is too large")
 )
 
 // ReadFile reads r to EOF and returns ErrFileTooLarge if it exceeds MaxFileBytes.

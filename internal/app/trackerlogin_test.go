@@ -51,6 +51,9 @@ func (f *fakeTrackerLogins) LoginTracker(_ context.Context, id int, callbackURL,
 	if token == "wrong-secret" {
 		return fmt.Errorf("token %s rejected", token)
 	}
+	if token == "rate-limited-token" {
+		return &backend.ServerError{Kind: backend.ErrRejected, Detail: "rate limited: " + token, Err: errors.New("synthetic HTTP 400")}
+	}
 	if strings.Contains(callbackURL, "code=leaky-code") {
 		return errors.New("code leaky-code expired")
 	}
@@ -207,6 +210,33 @@ func TestTrackerLogin(t *testing.T) {
 }
 
 // If the local port is in use, explain it and still allow token paste.
+func TestTrackerLoginFailureFollowsLanguageWithoutSecrets(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{{ID: 3, Name: "MangaUpdates"}}}
+	h.a.conn, h.a.tracking = f, nil
+	h.openSettings(zh.SettingsTabTracking())
+	h.until("services loaded", func() bool { return h.tt.HasText(zh.TrackingLoginTo("MangaUpdates")) })
+	h.click(zh.TrackingLoginTo("MangaUpdates"))
+	h.until("paste token", func() bool { return h.tt.HasText(zh.TrackingLoginNoApp("MangaUpdates")) })
+	h.typeInto(zh.TrackingLoginToken("MangaUpdates"), "rate-limited-token")
+	h.tt.Key(0, ui.KeyEnter)
+	zhFailure := "登录未成功：服务端不接受这个请求：rate limited: ***"
+	enFailure := "Couldn't sign in: The server refused the request: rate limited: ***"
+	h.until("localized redacted result", func() bool { return h.tt.HasText(zhFailure) })
+	h.tt.SetLocale("en")
+	h.until("same error redisplayed in English", func() bool { return h.tt.HasText(enFailure) })
+	if h.tt.HasText(zhFailure) {
+		t.Fatal("sign-in error still uses the old locale")
+	}
+	for _, text := range h.tt.Texts() {
+		if strings.Contains(text, "rate-limited-token") {
+			t.Fatalf("sign-in error exposed the submitted token: %q", text)
+		}
+	}
+}
+
 func TestTrackerLoginPortBusy(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

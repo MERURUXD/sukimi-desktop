@@ -38,21 +38,23 @@ import (
 )
 
 var (
-	ErrNoLocation         = errors.New("没有离线保存位置")
-	ErrMangaNotListed     = errors.New("清单里没有这部作品")
-	ErrChapterNotListed   = errors.New("清单里没有这一话")
-	ErrChapterNotSaved    = errors.New("这一话没有存到本机")
-	ErrEmptyPage          = errors.New("页面是空的")
-	ErrNoPages            = errors.New("这一话没有页面")
-	ErrMoveTargetOccupied = errors.New("那个文件夹里已经有离线内容了")
-	ErrMoveTargetBlocked  = errors.New("那个文件夹里已有名为 offline 的文件")
-	ErrMoveStageBlocked   = errors.New("那个文件夹里已有名为 .offline-moving 的文件或文件夹")
-	ErrMoveIntoSelf       = errors.New("不能搬到离线目录自己里面")
+	ErrNoLocation         = errors.New("no offline storage location is configured")
+	ErrMangaNotListed     = errors.New("manga is not in the offline index")
+	ErrChapterNotListed   = errors.New("chapter is not in the offline index")
+	ErrChapterNotSaved    = errors.New("chapter is not saved offline")
+	ErrEmptyPage          = errors.New("page is empty")
+	ErrNoPages            = errors.New("chapter has no pages")
+	ErrMoveTargetOccupied = errors.New("destination already contains offline data")
+	ErrMoveTargetBlocked  = errors.New("destination already contains a non-directory entry named offline")
+	ErrMoveStageBlocked   = errors.New("destination already contains a file or directory named .offline-moving")
+	ErrMoveIntoSelf       = errors.New("cannot move offline data into its own directory")
 )
 
 type IndexDecodeError struct{ cause error }
 
-func (e *IndexDecodeError) Error() string { return "离线清单读不出：" + e.cause.Error() }
+func (e *IndexDecodeError) Error() string {
+	return "could not read the offline index: " + e.cause.Error()
+}
 func (e *IndexDecodeError) Unwrap() error { return e.cause }
 
 // Keep the complete chapter list, including chapters not stored offline, for offline navigation and end-of-title detection.
