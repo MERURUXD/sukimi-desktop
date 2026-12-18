@@ -142,7 +142,7 @@ func (a *app) connect() {
 func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, addr, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
-		log.Printf("查不到当前账号，这次不开本机副本：%v", err)
+		log.Printf("Could not identify the current account; skipping its offline store: %v", err)
 		return backend.Account{}, nil, nil
 	}
 	acct := backend.AccountOf(server, user)
@@ -156,7 +156,7 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, a
 	case offline.WouldClaim(cur, acct):
 		// Claiming the legacy directory would rename it under the open shelf.
 		// Defer the claim until a later connection.
-		log.Printf("本机副本正被书架占用，这次不认领")
+		log.Printf("The offline shelf is using the local store; deferring ownership transfer")
 		return acct, nil, nil
 	}
 	st, err := openOffline(root, acct, addr)
@@ -175,7 +175,7 @@ func openShelf(root string, last backend.Account, addr string) (*offline.Store, 
 func (a *app) noteOfflineOpen(err error) {
 	a.offlineOpenErr = err
 	if err != nil {
-		log.Printf("离线副本打不开：%v", err)
+		log.Printf("Could not open the offline store: %v", err)
 		m := a.messages()
 		a.fail(m.OfflineStoreOpenFailed(offlineErrorText(m, err)))
 	}
@@ -372,7 +372,7 @@ func (a *app) signOut() {
 	if err != nil {
 		// The saved token may still be used on the next launch. Warn the user
 		// rather than implying that the local token was removed.
-		log.Printf("退出登录时删不掉本机令牌：%v", err)
+		log.Printf("Could not remove the local token at sign-out: %v", err)
 		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
 	}
 	// Disable offline fallback after sign-out until enterMain unlocks it.
@@ -667,7 +667,7 @@ func stopLocal(d *connect.Dialer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := d.StopLocal(ctx); err != nil {
-		log.Printf("内置 Shiki 没有好好关上：%v", err)
+		log.Printf("Embedded Shiki did not shut down cleanly: %v", err)
 	}
 }
 

@@ -106,7 +106,7 @@ func linkAccount(acct backend.Account) string {
 func (a *app) openURL(raw string) {
 	l, ok := parseDeepLink(raw)
 	if !ok {
-		log.Printf("不认识的链接，忽略")
+		log.Printf("Ignoring an unrecognized link")
 		return
 	}
 	a.openLink(l)

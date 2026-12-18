@@ -189,7 +189,7 @@ func (a *app) reportVisit(now time.Time, end bool) {
 	}
 	if store := a.readingStore(); store != nil {
 		if err := store.KeepReading(s); err != nil {
-			log.Printf("阅读记录存不了：%v", err)
+			log.Printf("Could not save the reading session: %v", err)
 		}
 	}
 	a.sendReading()
@@ -239,7 +239,7 @@ func (a *app) loadReading() {
 			continue
 		}
 		if err := store.KeepReading(e.s); err != nil {
-			log.Printf("阅读记录存不了：%v", err)
+			log.Printf("Could not save the reading session: %v", err)
 		}
 	}
 	a.sendReading()
@@ -279,26 +279,26 @@ func (a *app) readingSent(e readingEntry, err error) {
 		st.unsupported, st.outbox, st.visit = true, nil, nil
 		if store := a.readingStore(); store != nil {
 			if err := store.ClearReading(); err != nil {
-				log.Printf("阅读记录删不掉：%v", err)
+				log.Printf("Could not remove the saved reading session: %v", err)
 			}
 		}
 	case err == nil || errors.Is(err, backend.ErrRejected) || errors.Is(err, backend.ErrNotFound) || errors.Is(err, backend.ErrForbidden):
 		// Settle accepted and permanently rejected reports. Keep newer revisions in memory and remove a stored report only if its contents still match.
 		if err != nil {
-			log.Printf("阅读记录服务端不收，丢掉：%v", err)
+			log.Printf("The server rejected the reading session; dropping the report: %v", err)
 		}
 		if i := slices.IndexFunc(st.outbox, func(o readingEntry) bool { return o.s.ID == e.s.ID }); i >= 0 && st.outbox[i].rev == e.rev {
 			st.outbox = slices.Delete(st.outbox, i, i+1)
 		}
 		if store := a.readingStore(); store != nil {
 			if err := store.SettleReading(e.s); err != nil {
-				log.Printf("阅读记录删不掉：%v", err)
+				log.Printf("Could not remove the saved reading session: %v", err)
 			}
 		}
 		a.sendReading()
 	default:
 		// Keep the report queued on transient failures. Try again when reporting or reconnecting.
-		log.Printf("阅读记录没发出去：%v", err)
+		log.Printf("Could not send the reading session: %v", err)
 	}
 	if !st.sending {
 		settled := st.settled

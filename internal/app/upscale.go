@@ -989,7 +989,7 @@ func (a *app) finishPageUpscaleResult(r *reader, key pageKey, reload int, rev, g
 	p.upscalePending = false
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			log.Printf("页面超分失败：%v", err)
+			log.Printf("Could not upscale the page: %v", err)
 			p.upscaleErr = detailOf(err)
 		}
 		return

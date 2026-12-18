@@ -61,7 +61,7 @@ func (l *Live) Subscribe(ctx context.Context, query string, vars map[string]any,
 			return stop.err
 		case errors.Is(err, errMalformedFrame):
 			// Do not log routine network reconnects. A malformed server frame suggests a protocol mismatch that reconnecting is unlikely to fix.
-			log.Printf("实时推送：%v，重连", err)
+			log.Printf("Live subscription error: %v; reconnecting", err)
 		}
 		if acked {
 			wait = or(l.RetryInitial, defaultRetryInit)

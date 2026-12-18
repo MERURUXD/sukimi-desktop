@@ -2,25 +2,26 @@ package app
 
 import (
 	"bytes"
-	"crypto/sha1"
-	"encoding/base64"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/coder/websocket"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -210,17 +211,30 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	}
 }
 
-// An undecodable push must log at most 200 bytes of payload without ending the running check.
+// An undecodable push logs at most 200 payload characters without ending the running check.
 // A subsequent valid push on the same connection must still be handled.
 func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	var logged syncBuffer
+	oldLog := log.Writer()
 	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	t.Cleanup(func() { log.SetOutput(oldLog) })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // Stop the hijacked connection even if an assertion fails.
+	allowBad, badProcessed, allowGood := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var sockets atomic.Int32
+	socketErr := make(chan error, 1)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
+	h.fake.CheckTime = time.Hour // Polling must not complete the round; the valid push must do it.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Upgrade") == "websocket" {
-			serveMalformedPush(t, w, r)
+			if sockets.Add(1) != 1 {
+				http.Error(w, "Only the first subscription may deliver events", http.StatusConflict)
+				return
+			}
+			if err := serveMalformedPush(ctx, w, r, allowBad, badProcessed, allowGood); err != nil && ctx.Err() == nil {
+				socketErr <- err
+			}
 			return
 		}
 		h.fake.ServeHTTP(w, r)
@@ -240,19 +254,46 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 		}
 		return h.a.job != nil && h.a.job.running
 	})
-	// The first push after subscribing has a type mismatch. Log the reason and only the first 200 bytes of payload.
-	// The check should still be running: the bad push was not treated as completion.
-	h.until("malformed push event logged", func() bool { return strings.Contains(logged.String(), "更新状态推送解不开") })
-	s := logged.String()
-	for _, line := range strings.Split(s, "\n") {
-		if rest, ok := strings.CutPrefix(line, "更新状态推送解不开："); ok && (!strings.Contains(rest, "cannot unmarshal") || strings.Contains(rest, pushMarker[380:])) {
-			t.Fatalf("Malformed push log should include the reason and only the first 200 payload bytes: %q", line)
+	// Send the malformed event only after the check starts. Locate its line by the
+	// synthetic payload, independent of timestamps and the diagnostic wording.
+	close(allowBad)
+	var reason, payload string
+	h.until("malformed push event logged", func() bool {
+		for _, line := range strings.Split(logged.String(), "\n") {
+			if before, after, ok := strings.Cut(line, malformedPushPrefix); ok {
+				reason, payload = before, malformedPushPrefix+after
+				return true
+			}
 		}
+		return false
+	})
+	if !strings.Contains(reason, "cannot unmarshal string") || !strings.Contains(reason, "type bool") {
+		t.Fatalf("Malformed push log did not preserve the JSON type error: %q", reason)
 	}
+	// fmt's string precision counts Unicode code points, not UTF-8 bytes.
+	want := string([]rune(malformedPushData)[:200])
+	if payload != want {
+		t.Fatalf("Logged payload = %q, want exactly its first 200 Unicode characters: %q", payload, want)
+	}
+	// The client's protocol pong proves it has finished handling the bad event
+	// and is still reading from the original subscription.
+	h.until("original subscription processes bad push", func() bool {
+		select {
+		case err := <-socketErr:
+			t.Fatalf("Original subscription failed: %v", err)
+		case <-badProcessed:
+			return true
+		default:
+		}
+		return false
+	})
 	if h.a.job == nil || !h.a.job.running {
 		t.Fatal("An undecodable push event changed the update check state")
 	}
-	h.until("checks completed", func() bool { return !h.a.job.running })
+	close(allowGood)
+	h.until("valid push completes all three checks", func() bool {
+		return h.a.job != nil && !h.a.job.running && h.a.job.done == 3 && h.a.job.total == 3
+	})
 }
 
 type syncBuffer struct {
@@ -272,52 +313,84 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// pushMarker makes the malformed event's isRunning field long enough to test the 200-byte log cap.
-// The frame is valid JSON, but isRunning is a string, so decoding the struct fails.
-var pushMarker = strings.Repeat("MARK", 100)
+// An otherwise valid JSON push whose long, multibyte isRunning string cannot decode as a bool.
+const malformedPushPrefix = `{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":"`
 
-// serveMalformedPush completes a graphql-transport-ws handshake and sends two events after subscribing.
-// The first has over 200 bytes of data and fails decoding; the second is valid and completes three checks. Report errors without stopping the main test goroutine.
-func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
-	conn, rw, err := w.(http.Hijacker).Hijack()
+var malformedPushData = malformedPushPrefix + strings.Repeat("章", 400) + `","finishedJobs":1,"totalJobs":3}}}`
+
+// serveMalformedPush sends both gated events on one verified graphql-transport-ws subscription.
+func serveMalformedPush(ctx context.Context, w http.ResponseWriter, r *http.Request, allowBad <-chan struct{}, badProcessed chan<- struct{}, allowGood <-chan struct{}) error {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"graphql-transport-ws"}})
 	if err != nil {
-		t.Errorf("Connection upgrade failed: %v", err)
-		return
-	}
-	defer conn.Close()
-	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
-		"Sec-WebSocket-Accept: %s\r\nSec-WebSocket-Protocol: graphql-transport-ws\r\n\r\n",
-		base64.StdEncoding.EncodeToString(sum[:]))
-	send := func(payload string) error {
-		frame := []byte{0x81}
-		switch n := len(payload); {
-		case n < 126:
-			frame = append(frame, byte(n))
-		case n < 1<<16:
-			frame = append(frame, 126, byte(n>>8), byte(n))
-		}
-		_, err := conn.Write(append(frame, payload...))
 		return err
 	}
-	if send(`{"type":"connection_ack"}`) != nil {
-		return
+	defer conn.CloseNow()
+	if conn.Subprotocol() != "graphql-transport-ws" {
+		return fmt.Errorf("unexpected WebSocket subprotocol: %q", conn.Subprotocol())
 	}
-	// The client's subscribe frame is masked: a two-byte header followed by a four-byte mask.
-	var head [2]byte
-	if _, err := io.ReadFull(rw, head[:]); err != nil {
-		return
+	type message struct {
+		ID      string `json:"id"`
+		Type    string `json:"type"`
+		Payload struct {
+			Query string `json:"query"`
+		} `json:"payload"`
 	}
-	bad := `{"id":"1","type":"next","payload":{"data":{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":"` +
-		pushMarker + `","finishedJobs":1,"totalJobs":3}}}}}`
-	good := `{"id":"1","type":"next","payload":{"data":{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":false,"finishedJobs":3,"totalJobs":3}}}}}`
-	if send(bad) != nil {
-		return
+	read := func(want string) (message, error) {
+		var m message
+		kind, payload, err := conn.Read(ctx)
+		if err != nil {
+			return m, err
+		}
+		if kind != websocket.MessageText {
+			return m, fmt.Errorf("expected text WebSocket frame, got %v", kind)
+		}
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return m, err
+		}
+		if m.Type != want {
+			return m, fmt.Errorf("expected %s message, got %q", want, m.Type)
+		}
+		return m, nil
 	}
-	send(good)
+	send := func(body string) error { return conn.Write(ctx, websocket.MessageText, []byte(body)) }
+	if _, err := read("connection_init"); err != nil {
+		return err
+	}
+	if err := send(`{"type":"connection_ack"}`); err != nil {
+		return err
+	}
+	sub, err := read("subscribe")
+	if err != nil {
+		return err
+	}
+	if sub.ID != "1" || sub.Payload.Query != suwayomi.LibraryUpdateStatus_Operation {
+		return fmt.Errorf("unexpected library-update subscription (id %q)", sub.ID)
+	}
 	select {
-	case <-r.Context().Done():
+	case <-allowBad:
+	case <-ctx.Done():
+		return ctx.Err()
 	}
+	if err := send(`{"id":"1","type":"next","payload":{"data":` + malformedPushData + `}}`); err != nil {
+		return err
+	}
+	if err := send(`{"type":"ping"}`); err != nil {
+		return err
+	}
+	if _, err := read("pong"); err != nil {
+		return err
+	}
+	close(badProcessed)
+	select {
+	case <-allowGood:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := send(`{"id":"1","type":"next","payload":{"data":{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":false,"finishedJobs":3,"totalJobs":3}}}}}`); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
 }
 
 func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {

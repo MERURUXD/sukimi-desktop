@@ -25,12 +25,12 @@ func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 	store := widgetsnap.Open(dataDir)
 	center, err := widgetcenter.NewCenter()
 	if err != nil {
-		log.Printf("系统的小组件中心用不了，小组件不会自动刷新：%v", err)
+		log.Printf("Widget Center is unavailable; widgets will not refresh automatically: %v", err)
 		return store, nil
 	}
 	return store, func(kind string) {
 		if err := center.Reload(kind); err != nil {
-			log.Printf("请小组件重取失败：%v", err)
+			log.Printf("Could not request a widget reload: %v", err)
 		}
 	}
 }
@@ -42,7 +42,7 @@ func openTouchBar(win *mygo.Window) touchBarHost {
 	}
 	bar, err := touchbar.NewBar()
 	if err != nil {
-		log.Printf("Touch Bar 控制台用不了：%v", err)
+		log.Printf("Touch Bar controls are unavailable: %v", err)
 		return nil
 	}
 	if !bar.Present() {

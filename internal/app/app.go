@@ -383,7 +383,7 @@ func (a *app) resetSession() {
 // Callers that require a committed setting must check the result, for example before removing a relocated offline directory.
 func (a *app) saveConfig() bool {
 	if err := a.cfg.save(); err != nil {
-		log.Printf("设置没存上：%v", err)
+		log.Printf("Could not save settings: %v", err)
 		m := a.messages()
 		a.fail(m.SettingsConfigSaveFailed(errorDetail(m, err)))
 		return false

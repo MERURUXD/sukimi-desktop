@@ -128,7 +128,7 @@ func (a *app) loadOfflineOrphans() {
 	go func() {
 		items, err := offline.Orphans(root, addr, server)
 		if err != nil {
-			log.Printf("有离线目录数不出来：%v", err)
+			log.Printf("Could not get usage for some offline directories: %v", err)
 		}
 		a.post(func() {
 			o.busy = false
@@ -312,11 +312,11 @@ func (a *app) pickOfflineDir() error {
 				// A failed config save leaves the old path for the next launch. After a copy with deferred cleanup, keep the original directory until the new path is saved.
 				saved := a.saveConfig()
 				if cleanup != nil && !saved {
-					log.Printf("设置没存上，旧的离线目录先留着")
+					log.Printf("Could not save settings; keeping the old offline directory")
 				} else if cleanup != nil {
 					go func() {
 						if err := cleanup(); err != nil {
-							log.Printf("旧的离线目录没删干净：%v", err)
+							log.Printf("Could not fully remove the old offline directory: %v", err)
 						}
 					}()
 				}

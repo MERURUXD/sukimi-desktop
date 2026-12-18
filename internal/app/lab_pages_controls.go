@@ -37,7 +37,7 @@ func (l *labState) controlsPage() {
 					Disabled: off,
 					Loading:  loading,
 				}).OnClick(act(func() {
-					l.logEvent("Primary 按钮触发")
+					l.logEvent("Primary button clicked")
 				}))
 				kitButton(l.copy("封面强调色", "封面提取主色", "封面提取高饱和主色主按钮压力测试", "Cover Accent"), kitButtonOpts{
 					Variant:  btnPrimary,
@@ -48,7 +48,7 @@ func (l *labState) controlsPage() {
 					Accent:   hsl(214, 0.72, pickAlpha(tk.Dark, 0.72, 0.38)),
 					OnAccent: pickAccentInk(tk.Dark),
 				}).OnClick(act(func() {
-					l.logEvent("Cover Accent 主按钮触发")
+					l.logEvent("Cover Accent primary button clicked")
 				}))
 				kitButton(glassLabel, kitButtonOpts{
 					Variant:   btnGlass,
@@ -60,7 +60,7 @@ func (l *labState) controlsPage() {
 					Loading:   loading,
 				}).OnClick(act(func() {
 					l.btnSelected = !l.btnSelected
-					l.logEvent(fmt.Sprintf("Glass 按钮切换选中态 → %v", l.btnSelected))
+					l.logEvent(fmt.Sprintf("Glass button selected → %v", l.btnSelected))
 				}))
 				kitButton(secLabel, kitButtonOpts{
 					Variant:  btnSecondary,
@@ -69,7 +69,7 @@ func (l *labState) controlsPage() {
 					Disabled: off,
 					Loading:  loading,
 				}).OnClick(act(func() {
-					l.logEvent("Secondary 按钮触发")
+					l.logEvent("Secondary button clicked")
 				}))
 				kitButton(ghostLabel, kitButtonOpts{
 					Variant:  btnGhost,
@@ -78,7 +78,7 @@ func (l *labState) controlsPage() {
 					Disabled: off,
 					Loading:  loading,
 				}).OnClick(act(func() {
-					l.logEvent("Ghost 按钮触发")
+					l.logEvent("Ghost button clicked")
 				}))
 				kitButton(dangerLabel, kitButtonOpts{
 					Variant:  btnDanger,
@@ -87,13 +87,13 @@ func (l *labState) controlsPage() {
 					Disabled: off,
 					Loading:  loading,
 				}).OnClick(act(func() {
-					l.logEvent("Danger 按钮触发")
+					l.logEvent("Danger button clicked")
 				}))
 				kitButton(linkLabel, kitButtonOpts{
 					Variant:  btnLink,
 					Disabled: off,
 				}).OnClick(act(func() {
-					l.logEvent("Link 按钮触发")
+					l.logEvent("Link button clicked")
 				}))
 			})
 
