@@ -23,7 +23,7 @@ const (
 	swinV3OutTile   = swinV3TileSize*swinV3Scale - swinV3Offset*2
 )
 
-// tileParams 描述单块推理尺寸、倍率、模型内置输出裁剪、重叠边距与线性羽化宽度。
+// tileParams captures the inference tile size, scale, intrinsic model crop, overlap padding, and linear feather width.
 type tileParams struct {
 	TileSize     int
 	Scale        int
@@ -91,7 +91,7 @@ func (p tileParams) validate() error {
 	return nil
 }
 
-// tileFunc 执行单个 RGB CHW 分块推理（输入 3×inSide×inSide，输出 3×outSide×outSide）。
+// tileFunc runs inference on one RGB CHW tile (3×inSide×inSide in, 3×outSide×outSide out).
 type tileFunc func(ctx context.Context, inSide, outSide int, in, out []float32) error
 
 var (
@@ -126,7 +126,7 @@ func buildBlendFilter(tileSize, blendSize int) []float32 {
 	return f
 }
 
-// upscaleDecoded 解码输入字节，经 SeamBlending 分块推理得到放大后的整图。
+// upscaleDecoded decodes input bytes and blends the inferred tiles into one upscaled image.
 func upscaleDecoded(ctx context.Context, raw []byte, tp tileParams, runTile tileFunc) (image.Image, error) {
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
@@ -135,13 +135,13 @@ func upscaleDecoded(ctx context.Context, raw []byte, tp tileParams, runTile tile
 	return upscaleWithSeamBlending(ctx, img, tp, runTile)
 }
 
-// EncodePNG 把放大结果编码成无损 PNG（BestSpeed），派生缓存按这个格式存。
+// EncodePNG writes a lossless PNG with BestSpeed, the format used by the derived cache.
 func EncodePNG(w io.Writer, img image.Image) error {
 	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, img)
 }
 
-// upscaleWithSeamBlending 对整图做重叠分块推理与线性边缘融合（兼顾内置裁剪与常规无裁剪 SR 模型）。
-// 全不透明图返回 *image.RGBA；含真实透明通道的图先做边缘扩色避免黑边，再同步双线性放大 Alpha 返回 *image.NRGBA。
+// upscaleWithSeamBlending infers overlapping tiles and blends their edges linearly, with or without intrinsic model cropping.
+// Opaque outputs use *image.RGBA. For transparency, extend edge colors to avoid dark fringes and scale alpha bilinearly into *image.NRGBA.
 func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams, runTile tileFunc) (image.Image, error) {
 	tp = tp.normalized()
 	if err := tp.validate(); err != nil {
@@ -181,8 +181,8 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 		wBlocks++
 	}
 
-	// 一行分块融合后，只有末尾的重叠带还会收到下一行的贡献。
-	// 保留这部分浮点累加值和原加法顺序，避免为整页分配四张浮点平面。
+	// Once a tile row is blended, only its trailing overlap can receive contributions from the next row.
+	// Keep those floating-point sums and their addition order without allocating four full-page planes.
 	outBufH := validSide
 	outBufW := (wBlocks-1)*outStep + validSide
 	outH := h * tp.Scale
@@ -285,8 +285,8 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams
 	return dst, nil
 }
 
-// extractInputPlanes 把 src 转成不预乘的 0–1 浮点 RGB（与可选的 Alpha）。每个像素都按
-// color.NRGBAModel 换算；常见的图按类型直接取像素，免得每个像素经 At 与 Convert 装箱两次。
+// extractInputPlanes writes straight RGB in [0, 1] and optional alpha, matching color.NRGBAModel conversion.
+// Common image types use direct pixel access to avoid boxing in both At and Convert for each pixel.
 func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -301,7 +301,7 @@ func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 	}
 	switch s := src.(type) {
 	case *image.NRGBA:
-		// NRGBAModel 对 color.NRGBA 原样返回
+		// NRGBAModel returns color.NRGBA unchanged.
 		for y := range h {
 			row := s.Pix[s.PixOffset(b.Min.X, b.Min.Y+y):]
 			for x := range w {
@@ -312,7 +312,7 @@ func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 		return
 	case *image.Paletted:
 		if len(s.Palette) == 0 {
-			break // At 返回 nil，走下面的原路
+			break // A nil At result uses the generic path below.
 		}
 		lut := make([]color.NRGBA, len(s.Palette))
 		for i, c := range s.Palette {
@@ -326,7 +326,7 @@ func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 		}
 		return
 	case *image.YCbCr, *image.Gray, *image.RGBA, *image.Gray16, *image.RGBA64, *image.NRGBA64, *image.CMYK, *image.NYCbCrA:
-		// 这些类型的 At 都不返回 color.NRGBA，RGBA64At 与 At().RGBA() 相同，按 nrgbaModel 的算式换算
+		// These types' At methods do not return color.NRGBA. RGBA64At matches At().RGBA(); use the nrgbaModel conversion.
 		fast := src.(image.RGBA64Image)
 		for y := range h {
 			for x := range w {
@@ -350,7 +350,7 @@ func extractInputPlanes(src image.Image, rgb []float32, alpha []uint8) {
 	}
 }
 
-// nrgbaOf64 是 color.NRGBAModel 对预乘 16 位分量的换算。
+// nrgbaOf64 applies the color.NRGBAModel conversion to premultiplied 16-bit components.
 func nrgbaOf64(r, g, b, a uint32) color.NRGBA {
 	switch a {
 	case 0xffff:
@@ -364,7 +364,7 @@ func nrgbaOf64(r, g, b, a uint32) color.NRGBA {
 	return color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}
 }
 
-// dilateTransparentRGB 把全透明像素的颜色用相邻不透明像素平均外扩，避免超分边缘渗出黑边。
+// dilateTransparentRGB spreads averaged neighboring colors from nonzero-alpha pixels in successive passes without changing alpha, preventing dark fringes.
 func dilateTransparentRGB(rgb []float32, alpha []uint8, w, h, iters int) {
 	mask := make([]bool, w*h)
 	for i, a := range alpha {

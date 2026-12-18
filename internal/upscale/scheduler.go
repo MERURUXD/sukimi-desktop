@@ -7,11 +7,11 @@ import (
 	"sync"
 )
 
-// Job 描述一次可被调度与取消的单页超分请求。
+// Job is one page's cancellable inference request.
 type Job struct {
 	Key        string
 	Generation uint64
-	Priority   int // 0 为可见页，正数越小越先预载
+	Priority   int // Zero is visible; smaller positive numbers preload sooner.
 	Model      ModelID
 	Ext        string
 	Data       []byte
@@ -23,10 +23,10 @@ type queuedJob struct {
 	seq uint64
 }
 
-// Scheduler 复用同一推理会话。worker 逐页执行，逐页交付才能让读者
-// 看到已完成的页，也能在两页之间重排任务或跳过已离开窗口的页。
-// 交付（OnDone：把放大后的页做成位图、存缓存）在另一个 goroutine 上按完成顺序跑，与下一页的推理重叠，
-// 推理不用等上一页解码完；交付最多积压一页，再多时推理等着，免得放大后的结果堆在内存里。
+// Scheduler runs one page at a time, reusing the runner's session and delivering finished pages promptly.
+// Between pages it can reprioritize work or skip pages that left the reader's window.
+// A separate goroutine runs OnDone callbacks in order, overlapping bitmap preparation and caching with inference.
+// Delivery has a one-page buffer; sending another completed page blocks when that buffer is full.
 type Scheduler struct {
 	runner   Runner
 	mu       sync.Mutex
@@ -54,7 +54,7 @@ func NewScheduler(runner Runner) *Scheduler {
 	return s
 }
 
-// Submit 合并同一代、同一模型的重复请求。翻页后由 SetWindow 统一调整优先级。
+// Submit coalesces duplicate keys for the same generation and model. SetWindow updates priorities together after navigation.
 func (s *Scheduler) Submit(j Job) {
 	if j.Key == "" || len(j.Data) == 0 {
 		return
@@ -91,7 +91,7 @@ func (s *Scheduler) Submit(j Job) {
 	}
 }
 
-// SetWindow 一次性更新在途和排队页，避免双页或长条模式下误抢占仍可见的页。
+// SetWindow updates running and queued pages together so spread and strip modes don't preempt a still-visible page.
 func (s *Scheduler) SetWindow(priorities map[string]int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,7 +112,7 @@ func (s *Scheduler) SetWindow(priorities map[string]int) {
 	}
 }
 
-// 仅在可见页确定需要推理时让预载让路。仍在窗口的任务保留原回调和排队顺序。
+// Let preload work yield only once a visible inference is queued; keep the callback and queue order for work still in the window.
 func (s *Scheduler) preemptLocked() {
 	if s.active == nil || s.active.job.Priority == 0 {
 		return
@@ -160,7 +160,7 @@ func (s *Scheduler) Close() {
 	<-s.done
 }
 
-// loop 退出时等交付跑完才算结束：Close 返回后不会再有 OnDone。
+// loop drains deliveries before finishing, so no OnDone callback runs after Close returns.
 func (s *Scheduler) loop(delivered <-chan struct{}) {
 	defer func() {
 		close(s.deliver)

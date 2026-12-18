@@ -14,22 +14,22 @@ var (
 )
 
 const (
-	// GPUAuto 自动选择高性能 DX12 显卡（DirectML 不可用时回退 CPU）。
+	// GPUAuto selects a high-performance DX12 adapter when using DirectML, falling back to CPU if DirectML is unavailable.
 	GPUAuto = -2
-	// GPUCPU 强制使用 CPU 推理。
+	// GPUCPU forces CPU inference.
 	GPUCPU = -1
 )
 
-// BatchInput 表示送入超分执行器的单张图片输入。
+// BatchInput describes a single image in an inference batch.
 type BatchInput struct {
 	ID   string
 	Data []byte
 	Ext  string
 }
 
-// Runner 抽象超分推理批次执行器，便于测试替换。
+// Runner lets tests substitute the backend that executes inference batches.
 type Runner interface {
-	// 结果按 ID 给出放大后的整图；全不透明为 *image.RGBA，含透明为 *image.NRGBA。
+	// Results are keyed by ID: fully opaque pages use *image.RGBA; pages with non-opaque pixels use *image.NRGBA.
 	RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string]image.Image, error)
 }
 
@@ -49,7 +49,7 @@ func (w *limitedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// summarizeWorkerStderr 压缩工作进程 stderr 便于界面错误提示展示。
+// summarizeWorkerStderr shortens worker diagnostics for display.
 func summarizeWorkerStderr(raw string) string {
 	var useful []string
 	for _, line := range strings.Split(raw, "\n") {

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// WorkerFlag 是主程序以隐藏常驻子进程模式运行 ONNX 推理时的内部启动参数。
+// WorkerFlag selects the internal persistent worker process for ONNX inference.
 const WorkerFlag = "--upscale-worker"
 
 const (
@@ -27,7 +27,7 @@ const (
 	maxWorkerPayloadBytes    = 128 << 20 // 128 MiB
 )
 
-// tileSession 抽象底层单个分块推理会话，便于测试替换真实 ONNX Runtime。
+// tileSession abstracts one inference session for tiles so tests can substitute ONNX Runtime.
 type tileSession interface {
 	RunTile(ctx context.Context, inSide, outSide int, in, out []float32) error
 	Close()
@@ -35,12 +35,12 @@ type tileSession interface {
 
 type tileSessionOpener func(pluginDir, modelPath string, gpuID int) (tileSession, error)
 
-// IsWorkerArgs 判断进程启动参数是否为内部常驻超分工作进程模式。
+// IsWorkerArgs recognizes the internal persistent upscale worker invocation.
 func IsWorkerArgs(args []string) bool {
 	return len(args) > 0 && args[0] == WorkerFlag
 }
 
-// RunWorker 作为隐藏子进程入口，通过标准输入输出持续响应推理请求直至父进程关闭。
+// RunWorker serves inference requests over stdin and stdout until shutdown or the input stream ends.
 func RunWorker(_ []string) int {
 	if err := serveWorker(os.Stdin, os.Stdout, openORTTileSession); err != nil {
 		fmt.Fprintf(os.Stderr, "upscale worker: %v\n", err)
@@ -60,7 +60,7 @@ type workerReqHeader struct {
 	ModelOutCrop int    `json:"model_out_crop,omitempty"`
 	InPad        int    `json:"in_pad,omitempty"`
 	OutBlend     int    `json:"out_blend,omitempty"`
-	// RawPixels 请工作进程直接回传像素而不是 PNG；不认识这个字段的工作进程照旧回 PNG。
+	// RawPixels requests pixels instead of PNG. Older workers ignore it and continue to return PNG.
 	RawPixels bool `json:"raw_pixels,omitempty"`
 }
 
@@ -78,20 +78,20 @@ type workerRespHeader struct {
 	ID       uint64 `json:"id,omitempty"`
 	Canceled bool   `json:"canceled,omitempty"`
 	Err      string `json:"err,omitempty"`
-	// Pixels 为 pixelsRGBA 或 pixelsNRGBA 时，载荷是 Width×Height 的紧排像素；为空时载荷是 PNG。
+	// Pixels selects tightly packed Width×Height RGBA or NRGBA pixels. An empty value means PNG.
 	Pixels string `json:"pixels,omitempty"`
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 }
 
 const (
-	pixelsRGBA  = "rgba"  // *image.RGBA，全不透明的页
-	pixelsNRGBA = "nrgba" // *image.NRGBA，带透明通道的页
+	pixelsRGBA  = "rgba"  // *image.RGBA for fully opaque pages
+	pixelsNRGBA = "nrgba" // *image.NRGBA for pages with non-opaque pixels
 )
 
-// encodeWorkerResult 按请求把放大结果装进响应帧。传像素省掉工作进程编码与主进程解码 PNG
-// （2400×3600 的页两头合计约 380 ms），代价是管道多搬几十 MB，本机管道只要十几毫秒。
-// 超出帧上限或不是紧排的图仍回 PNG。
+// encodeWorkerResult frames the result as requested. Raw pixels skip PNG work in both processes
+// (about 380 ms combined for a 2400×3600 page in local measurements), at the cost of sending tens of MB over the pipe.
+// Fall back to PNG when the raw result exceeds the frame limit or the pixels are not tightly packed.
 func encodeWorkerResult(img image.Image, raw bool) (workerRespHeader, []byte, error) {
 	if raw {
 		var kind string
@@ -117,7 +117,7 @@ func encodeWorkerResult(img image.Image, raw bool) (workerRespHeader, []byte, er
 	return workerRespHeader{}, buf.Bytes(), nil
 }
 
-// decodeWorkerResult 把响应载荷还原成图：像素帧直接包成图不拷贝，PNG 帧照常解码。
+// decodeWorkerResult wraps raw pixels directly without copying; PNG responses still need decoding.
 func decodeWorkerResult(resp workerRespHeader, payload []byte) (image.Image, error) {
 	if resp.Pixels == "" {
 		img, _, err := image.Decode(bytes.NewReader(payload))
@@ -214,7 +214,7 @@ type sessionKey struct {
 	gpuID     int
 }
 
-// serveWorker 驱动常驻工作进程消息循环；reader 独立读取控制帧以支持分块粒度的中途取消。
+// serveWorker reads control frames separately from inference to allow cancellation between tiles.
 func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 	if opener == nil {
 		opener = openORTTileSession
@@ -242,9 +242,9 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 	go func() {
 		var curKey sessionKey
 		var curSess tileSession
-		// 打开会话失败多因插件文件或运行时不对（DirectML 不可用时已在打开时退回 CPU），
-		// 每页重试只会把加载 DLL、编译模型的开销再付一遍、得到同一个错误。
-		// 失败按会话键记到本进程退出为止：换模型换键会重试；安装、卸载、换会话或闲置回收都会重启子进程。
+		// A session-open error usually means the plugin files or runtime are unusable. Open already falls back to CPU if DirectML is unavailable.
+		// Retrying every page would reload the DLL and compile the model only to hit the same error.
+		// Cache the error per session key until the worker exits. A new model changes the key; plugin changes, session changes, and idle reclamation end the worker so a later request can retry.
 		failed := make(map[sessionKey]error)
 		defer func() {
 			if curSess != nil {
@@ -349,7 +349,7 @@ stop:
 	return readErr
 }
 
-// workerTransport 抽象与常驻工作进程的通信通道，默认由子进程管道实现，测试可注入内存管道。
+// workerTransport is the worker's I/O channel; tests can supply in-memory pipes instead of a subprocess.
 type workerTransport interface {
 	Reader() io.Reader
 	Writer() io.Writer
@@ -410,8 +410,8 @@ func (t *execWorkerTransport) Wait() error {
 	return t.waitErr
 }
 
-// ONNXRunner 通过常驻隐藏工作子进程执行 ONNX Runtime 超分推理。
-// 会话在翻页期间常驻复用，闲置自动回收显存，卸载插件或退出应用时主动关闭以释放运行时与模型句柄。
+// ONNXRunner performs inference in a persistent hidden ONNX Runtime worker.
+// Reuse its session across pages, release GPU memory after idle, and stop the worker to release plugin handles on uninstall or quit.
 type ONNXRunner struct {
 	manager     *Manager
 	gpuID       int
@@ -429,7 +429,7 @@ type ONNXRunner struct {
 	reqSeq    atomic.Uint64
 }
 
-// NewONNXRunner 创建基于当前可执行文件常驻子进程的 ONNX 执行器。
+// NewONNXRunner configures a runner that starts a worker from the current executable on demand.
 func NewONNXRunner(m *Manager, gpuID int) *ONNXRunner {
 	return &ONNXRunner{
 		manager:     m,
@@ -557,7 +557,7 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 	r.writeMu.Unlock()
 	if werr != nil {
 		r.dropWorker(tr, true)
-		// 常驻子进程可能刚好在空闲后退出，重试拉起一次。
+		// The worker may have just exited after idling; try starting it once more.
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -690,14 +690,14 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 	}
 }
 
-// StopEngine 在卸载或重装任意 ONNX 组件前主动停止常驻子进程，确保 Windows 释放 DLL 与模型文件句柄。
+// StopEngine stops the worker before an ONNX component is removed or reinstalled, releasing Windows file handles.
 func (r *ONNXRunner) StopEngine(id EngineID) {
 	if id == EngineDirectML || id == EngineSpan || id == EngineWaifu || id == EngineAnimeSharpV4 || id == EngineCoreML || id == EngineCoreMLWaifu {
 		r.stopWorker(false)
 	}
 }
 
-// Close 永久关闭执行器并回收常驻子进程。
+// Close permanently shuts down the runner and reaps its worker.
 func (r *ONNXRunner) Close() {
 	r.stopWorker(true)
 }

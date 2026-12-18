@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// upscaleSupported 为假时整节不显示：没有推理实现，插件下了也用不上。
+// Hide this section when upscaleSupported is false: installing plugins cannot enable inference on this platform.
 var upscaleSupported = upscale.Supported
 
 func (a *app) upscaleSettings() {
@@ -27,12 +27,12 @@ func (a *app) upscaleSettings() {
 }
 
 func (a *app) upscaleRows(m locales.Messages) {
-	// 只按行的结构重建：整组跟着状态重建的话，缓存上限的输入框每打一个字就换一个。
-	// 下载进度、占用这些文字各自更新。
+	// Rebuild rows only when their structure changes; rebuilding the entire group would replace the cache limit input on each keystroke.
+	// Download progress and disk usage labels update independently.
 	type shape struct {
 		engines   string
 		cacheRows bool
-		// cacheProbe：没装插件、占用还没量出来，还不知道有没有残留的缓存要管，先只占一行载入中
+		// cacheProbe shows one loading row when no plugin is installed and a first scan has yet to check for leftover cache files.
 		cacheProbe bool
 	}
 	ui.DynamicOn(live(func() shape {
@@ -154,7 +154,7 @@ func (a *app) upscaleStorageRows(m locales.Messages) {
 			a.setUpscaleCacheLimit(n)
 			return nil
 		})
-	// 第一次统计出来之前 cacheBytes 的 0 不是量出来的：先占一行载入中，量出来再换成占用
+	// Zero before the first scan is not a measurement. Show loading in the usage row until the scan finishes.
 	settingsShow(live(func() bool { return !a.upscale.cacheMeasured }), settingsLoading)
 	settingsShow(live(func() bool { return a.upscale.cacheMeasured }), func() {
 		settingRowLive(m.SettingsUpscaleCacheUsage(), live(func() string { return sizeText(m, a.upscale.cacheBytes) }), func() {

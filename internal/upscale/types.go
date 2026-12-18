@@ -1,10 +1,10 @@
-// Package upscale 管理 Sukimi Desktop 的可选 AI 超分引擎、分辨率自动路由、
-// 服务端隔离派生缓存，以及面向上屏优先级的任务调度。
+// Package upscale handles optional AI upscaling engines, resolution-based routing,
+// per-server derived caches, and scheduling that favors visible pages.
 package upscale
 
 import "runtime"
 
-// EngineID 标识一个可按需下载安装的外部超分组件（运行时引擎或模型包）。
+// EngineID identifies a downloadable upscaling runtime or model package.
 type EngineID string
 
 const (
@@ -16,19 +16,19 @@ const (
 	EngineAnimeSharpV4 EngineID = "animesharp-v4"
 )
 
-// ModelID 标识预设的超分模型及其固定推理参数。
+// ModelID identifies a preset model and its fixed inference parameters.
 type ModelID string
 
 const (
-	// ModelIJaNaiV3SPAN 为轻量档（IllustrationJaNai V3detail SPAN 2x，核显友好）。
+	// ModelIJaNaiV3SPAN is the lightweight option for integrated graphics (IllustrationJaNai V3detail SPAN 2x).
 	ModelIJaNaiV3SPAN ModelID = "ijanai-v3detail-span"
-	// ModelWaifu2xV3Art 为均衡默认档（Waifu2x V3 Art 2x Noise 1，黑白与彩色通用）。
+	// ModelWaifu2xV3Art is the balanced default for monochrome and color (Waifu2x V3 Art 2x Noise 1).
 	ModelWaifu2xV3Art ModelID = "waifu2x-v3-art"
-	// ModelAnimeSharpV4 为极高画质按需下载档（2x-AnimeSharpV4 Fast RCAN-PU）。
+	// ModelAnimeSharpV4 is the highest-quality on-demand option (2x-AnimeSharpV4 Fast RCAN-PU).
 	ModelAnimeSharpV4 ModelID = "animesharp-v4-rcan"
 )
 
-// 安全与资源上限常量。
+// Resource limits for input images and plugin archives, and the default cache budget.
 const (
 	MaxInputSide      = 2500
 	MaxInputPixels    = 4_000_000
@@ -38,7 +38,7 @@ const (
 	DefaultCacheLimit = int64(1) << 30
 )
 
-// EngineSpec 描述官方或上游超分组件的来源、校验信息与必需结构。
+// EngineSpec defines the component's upstream source, integrity metadata, and required install layout.
 type EngineSpec struct {
 	ID           EngineID
 	Name         string
@@ -46,17 +46,17 @@ type EngineSpec struct {
 	URL          string
 	SHA256       string
 	ArchiveBytes int64
-	// SingleFile 是单个模型文件的安装路径。zipModel 非空时只取 ZIP 内该模型的 DEFLATE 数据。
+	// SingleFile is the model's install path. If zipModel is set, fetch just the model's DEFLATE data within the ZIP.
 	SingleFile string
 	zipModel   *zipModelRange
-	// RequiresEngine 非空时表示运行该模型包需要同时安装对应的底层运行时引擎。
+	// RequiresEngine names the separate runtime that must be installed for this model package.
 	RequiresEngine EngineID
 	Executable     string
 	RequiredFiles  []string
 	RequiredDirs   []string
 }
 
-// ModelSpec 描述单个超分模型所属组件、ONNX 文件路径与分块拼接几何参数。
+// ModelSpec records a model's component, ONNX file path, and tile geometry.
 type ModelSpec struct {
 	ID            ModelID
 	Engine        EngineID
@@ -67,7 +67,7 @@ type ModelSpec struct {
 	ModelOutCrop  int
 	InPad         int
 	OutBlend      int
-	// CacheRev 在该模型已缓存的输出有误时递增，换掉缓存键让旧结果失效；0 不参与键的计算。
+	// Bump CacheRev to invalidate incorrect cached outputs for this model; zero keeps the original key calculation.
 	CacheRev byte
 }
 
@@ -207,7 +207,7 @@ var defaultModels = []ModelSpec{
 	},
 }
 
-// Engines 返回支持的超分组件清单副本。
+// Engines returns a copy of the supported component list.
 func Engines() []EngineSpec {
 	specs := platformEngines()
 	out := make([]EngineSpec, len(specs))
@@ -215,7 +215,7 @@ func Engines() []EngineSpec {
 	return out
 }
 
-// LookupEngine 按 ID 查找组件规格。
+// LookupEngine finds a component by ID.
 func LookupEngine(id EngineID) (EngineSpec, bool) {
 	for _, e := range platformEngines() {
 		if e.ID == id {
@@ -225,14 +225,14 @@ func LookupEngine(id EngineID) (EngineSpec, bool) {
 	return EngineSpec{}, false
 }
 
-// Models 返回支持的预设模型清单副本（按轻量、均衡默认、极高画质顺序）。
+// Models returns a copy of the model presets in lightweight, balanced default, then highest-quality order.
 func Models() []ModelSpec {
 	out := make([]ModelSpec, len(defaultModels))
 	copy(out, defaultModels)
 	return out
 }
 
-// LookupModel 按 ID 查找模型规格。
+// LookupModel finds a model by ID.
 func LookupModel(id ModelID) (ModelSpec, bool) {
 	for _, m := range defaultModels {
 		if m.ID == id {
@@ -242,7 +242,7 @@ func LookupModel(id ModelID) (ModelSpec, bool) {
 	return ModelSpec{}, false
 }
 
-// ModelAvailable 判断指定模型及其依赖的推理运行时是否均已安装就绪。
+// ModelAvailable reports whether the model and its runtime dependencies are installed.
 func ModelAvailable(id ModelID, installed map[EngineID]bool) bool {
 	spec, ok := modelForBackend(id, installed[EngineCoreML] || installed[EngineCoreMLWaifu])
 	if !ok {
@@ -257,7 +257,7 @@ func ModelAvailable(id ModelID, installed map[EngineID]bool) bool {
 	return true
 }
 
-// HasInstalled 判断是否至少有一个可实际执行的 AI 超分模型已就绪。
+// HasInstalled reports whether at least one runnable AI model is installed.
 func HasInstalled(installed map[EngineID]bool) bool {
 	for _, m := range defaultModels {
 		if ModelAvailable(m.ID, installed) {

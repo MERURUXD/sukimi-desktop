@@ -24,15 +24,15 @@ const (
 	cacheMagic   = "sukimi-upscale 1\n"
 )
 
-// Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
-// mu 让清空等进行中的写入：写入（含编码 PNG）持读锁，Clear 持写锁。不然 Windows 上删不掉
-// 正开着的临时文件，清空只删一半就报错；写完晚到的条目也会在清空之后又出现。
+// Cache stores derived images for one server. A nil cache means no disk persistence.
+// mu makes Clear wait for writes, including PNG encoding. Windows cannot remove an open temporary file;
+// without this ordering a clear could fail midway, or a late write could recreate a removed entry.
 type Cache struct {
 	dir string
 	mu  sync.RWMutex
 }
 
-// OpenCache 按服务端（见 backend.Instance）隔离打开派生缓存目录；root 为空或不知道是哪台时返回 nil。
+// OpenCache isolates derived images by server (see backend.Instance); it returns nil if root or server identity is missing.
 func OpenCache(root string, server backend.Instance) *Cache {
 	key := server.Key()
 	if root == "" || key == "" {
@@ -41,7 +41,7 @@ func OpenCache(root string, server backend.Instance) *Cache {
 	return &Cache{dir: filepath.Join(root, cacheDirName, backend.DirName(key))}
 }
 
-// CacheKey 计算唯一缓存键（章节、页号、模型与原图内容哈希）。
+// CacheKey identifies an output by chapter, page number, model, and the source image hash.
 func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
 	return cacheKey(chapter, page, model, contentHash, "")
 }
@@ -83,7 +83,7 @@ func (c *Cache) file(key string) string {
 	return filepath.Join(c.dir, key)
 }
 
-// Get 读取并校验魔数头，命中后刷新修改时间供 LRU 裁剪。
+// Get checks the entry's magic header and touches hits so LRU trimming keeps recently read pages.
 func (c *Cache) Get(key string) ([]byte, bool) {
 	if c == nil || key == "" {
 		return nil, false
@@ -104,7 +104,7 @@ func (c *Cache) Get(key string) ([]byte, bool) {
 	return body, true
 }
 
-// Put 通过临时文件与原子重命名写入缓存条目。
+// Put writes a temporary file and renames it into place only after writing and closing it successfully.
 func (c *Cache) Put(key string, data []byte) error {
 	if len(data) == 0 {
 		return nil
@@ -115,7 +115,7 @@ func (c *Cache) Put(key string, data []byte) error {
 	})
 }
 
-// PutImage 把放大结果编码成 PNG 直接写进缓存条目，格式与 Put 存的 PNG 相同，不在内存里另留一份编码结果。
+// PutImage streams PNG directly to the cache entry in the same format as Put, without holding a second encoded image in memory.
 func (c *Cache) PutImage(key string, img image.Image) error {
 	if img == nil || img.Bounds().Empty() {
 		return nil
@@ -161,7 +161,7 @@ func (c *Cache) put(key string, write func(io.Writer) error) error {
 	return err
 }
 
-// Usage 统计当前服务端超分缓存的磁盘占用字节数。
+// Usage counts the current server's derived cache bytes on disk.
 func (c *Cache) Usage() int64 {
 	if c == nil {
 		return 0
