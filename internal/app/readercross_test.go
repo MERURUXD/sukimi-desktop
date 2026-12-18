@@ -154,6 +154,7 @@ func TestCrossHeldContinues(t *testing.T) {
 	for _, how := range []string{"button", "turn"} {
 		t.Run(how, func(t *testing.T) {
 			h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
 			h.a.cfg.ReaderAutoNext = "off"
 			for range 3 {
 				h.tt.Key(0, ui.KeyPageDown)
@@ -161,6 +162,10 @@ func TestCrossHeldContinues(t *testing.T) {
 			h.until("continue reading offered at the last page", func() bool {
 				return h.reading("第 1 话", 3) && h.tt.HasText(zh.ReaderCrossContinue("第 2 话"))
 			})
+			h.tt.Advance(150 * time.Millisecond)
+			if err := h.tt.Click(zh.ReaderCrossContinue("第 2 话")); err == nil {
+				t.Fatal("Continue accepted a click before the capsule expanded")
+			}
 			h.tt.Advance(crossStay + time.Second)
 			h.tt.Frame()
 			if !h.tt.HasText(zh.ReaderCrossContinue("第 2 话")) {

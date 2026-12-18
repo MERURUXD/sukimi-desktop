@@ -243,28 +243,31 @@ func (a *app) crossCapsule(showBar func() bool) {
 		ui.Show(shown, func() {
 			box := ui.Row().Style(
 				style.Height(crossH), style.MaxWidth(crossW), style.MinWidth(0), style.Shrink(1),
-				style.Padding(4), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
+				style.Padding(crossPad), style.Gap(8), style.Radius(crossH/2), style.Align(style.Center),
 			)
 			navGlass(box).PassThrough(true)
 			animateCapsule(box, crossH/2, false)
+			iconStyle, contentStyle := capsuleReveal(box, crossH, crossPad+crossIconMargin)
 			box.Children(func() {
 				ui.DynamicOn(live(func() crossView {
 					x := r.cross
 					return crossView{x.kind, x.from, x.to, x.source, x.list, r.ended[x.from], x.seq}
-				}), func(v crossView) { a.crossBody(m, v) })
+				}), func(v crossView) { a.crossBody(m, v, iconStyle, contentStyle) })
 			})
 		})
 	})
 }
 
 const (
-	crossH = 40
-	crossW = 560
+	crossPad        = 4
+	crossIconMargin = 8
+	crossH          = 40
+	crossW          = 560
 )
 
 // Only the capsule buttons take input. Icons and text let clicks and trackpad gestures pass through,
 // so truncated text cannot show a hover tooltip.
-func (a *app) crossBody(m locales.Messages, v crossView) {
+func (a *app) crossBody(m locales.Messages, v crossView, iconStyle, contentStyle style.Attr) {
 	r := a.reader
 	t := ui.Untrack(ui.Current().Theme)
 	muted := func(text string) ui.Element {
@@ -273,19 +276,20 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 	bold := func(text string) ui.Element {
 		return glassText(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	}
+	leading := func(draw func()) {
+		ui.Box().Style(iconStyle, style.Margin(0, 0, 0, crossIconMargin), style.NoShrink(true)).IgnoreInput(true).Children(draw)
+	}
 	glyph := func(icon *ui.SVG, col style.Color) {
-		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).IgnoreInput(true).Children(func() {
-			glassGlyph(icon, 20, iconAnimOpts{Active: playOnce(), Color: col})
-		})
+		leading(func() { glassGlyph(icon, toastIconSize, iconAnimOpts{Active: playOnce(), Color: col}) })
 	}
 	button := func(text string, variant kitButtonVariant, trail *ui.SVG, do func()) {
 		kitButton(text, kitButtonOpts{Variant: variant, Size: sizeSM, TrailIcon: trail, GlassInk: variant != btnPrimary}).
-			Style(style.NoShrink(true)).OnClick(act(do))
+			Style(contentStyle, style.NoShrink(true)).OnClick(act(do))
 	}
 	name := func(s step) string { return s.chapter().name }
 	text := func(build func()) {
 		// Without a button, match the trailing margin to the icon's leading margin.
-		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center),
+		ui.Row().Style(contentStyle, style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center),
 			style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(build)
 	}
 	from := func() {
@@ -323,15 +327,15 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 			icon, said = iconCircleCheck, m.ReaderCrossFinished(name(v.from))
 		}
 		glyph(icon, style.Color{})
-		muted(said).Style(style.MinWidth(0), style.Grow(1)).IgnoreInput(true)
+		muted(said).Style(contentStyle, style.MinWidth(0), style.Grow(1)).IgnoreInput(true)
 		label := m.ReaderCrossContinueAny()
 		if v.to.d != nil {
 			label = m.ReaderCrossContinue(name(v.to))
 		}
-		kitButton(label, kitButtonOpts{Variant: btnPrimary, Size: sizeSM, TrailIcon: iconArrowRight, Shrink: true}).
+		kitButton(label, kitButtonOpts{Variant: btnPrimary, Size: sizeSM, TrailIcon: iconArrowRight, Shrink: true}).Style(contentStyle).
 			OnClick(act(func() { a.turn(1) }))
 	case crossLoading:
-		ui.Box().Style(style.Margin(0, 0, 0, 8), style.NoShrink(true)).IgnoreInput(true).Children(func() { spinner() })
+		leading(func() { spinner().Style(style.Width(toastIconSize), style.Height(toastIconSize)) })
 		text(func() {
 			switch {
 			case v.to.d == nil && v.list:
@@ -346,7 +350,7 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		})
 	case crossFailed:
 		glyph(iconUpdates, errText(t))
-		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).IgnoreInput(true).Children(func() {
+		ui.Row().Style(contentStyle, style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).IgnoreInput(true).Children(func() {
 			glassText(m.ReaderCrossFailed(name(v.to))).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 			reason := crossReason(m, r.cross.err)
 			glassText(reason).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
@@ -359,7 +363,7 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		if v.list {
 			say = m.ReaderEndUnsure()
 		}
-		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
+		ui.Box().Style(contentStyle, style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
 			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 		})
 		// A newer server list requires returning to details; retry cannot swap out the list in this reader. Hide retry while disconnected.
