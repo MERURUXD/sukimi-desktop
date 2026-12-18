@@ -9,61 +9,60 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 跨话时告诉人发生了什么。分页模式是顶上居中的一颗玻璃胶囊，长条是话与话之间的分隔（readerstrip.go），
-// 两处认的是同一件事。胶囊一次只有一颗：连续跨话时换字、重新计时，不叠第二颗；
-// 停下来等人的几种（关了连续阅读、在取、没取到、无法确认）不自动收，换了屏（showSpread）或处理掉为止。
-// 翻过末页的那一下（往后翻、长条末尾块的「继续读」）不记在胶囊上，记在阅读器上（pushed）：只在人还看着末尾时
-// （seesEnd）作数，分页换了屏、长条滚离了底就作废，回到末尾也不复活；等的东西到了，还作数才照翻过去再处理一次
-// （settleCross）、拽进取到的下一话（joinAppendGo）。
+// Chapter transitions share one state model: paged mode uses a centered glass capsule,
+// and strip mode uses chapter separators (readerstrip.go). A new transition replaces and retimes the capsule instead of stacking it.
+// Held, loading, failed, and uncertain states do not time out; they clear when resolved or the reader leaves that position.
+// The request to advance past the last page belongs to the reader (pushed), not the capsule.
+// Leaving the end (seesEnd) invalidates it even if the reader returns. A pending result can replay the turn (settleCross)
+// or enter the loaded chapter (joinAppendGo) only if the request still stands.
 
-// crossKind 是跨话时的那件事。
 type crossKind uint8
 
 const (
 	crossNone crossKind = iota
-	// crossFinished 是看过上一话的末页翻进下一话
+	// crossFinished announces a forward transition when the previous chapter is already marked complete.
 	crossFinished
-	// crossJump 是没看完上一话就进了别的一话（按钮、换话菜单、候选面板）：不说已读完
+	// crossJump enters another chapter without announcing completion of the previous one.
 	crossJump
-	// crossBack 是往回翻进上一话
+	// crossBack turns backward into the previous chapter.
 	crossBack
-	// crossHeld 是关了连续阅读，翻过末页停下；to 为空是下一话要在候选里选
+	// crossHeld stops at the last page with auto-advance disabled; an empty to means the reader must choose a candidate.
 	crossHeld
-	// crossLoading 是下一话在取；to 为空是在等决定有没有下一话的章节（其他来源的，或重取中的这部的列表，见 list）
+	// crossLoading waits for the target's pages; an empty target means chapter lists are still settling.
 	crossLoading
-	// crossFailed 是要去的那一话没取到
+	// crossFailed means the destination chapter could not be loaded.
 	crossFailed
-	// crossUnsure 是无法确认还有没有下一话：有来源的章节没取到，或这部的列表没核对成（list）
+	// crossUnsure means the app could not confirm whether there is a next chapter: a member list is missing or the current list could not be verified.
 	crossUnsure
 )
 
-// lasting 说这一种等人处理，不按时收起；换了屏就作废（showSpread）。
+// lasting reports whether the state must stay until resolved or the reader leaves that position.
 func (k crossKind) lasting() bool { return k >= crossHeld }
 
-// crossStay 是转瞬的几种（读完、跳话、往回）展开后停留多久再收起。
+// crossStay is how long the completion, jump, and back messages stay expanded.
 const crossStay = 2300 * time.Millisecond
 
 type crossing struct {
 	kind     crossKind
 	from, to step
-	// source 是换了来源时进入的那个成员（多来源作品），没换为 0
+	// Destination member for a cross-source transition on a multi-source route; otherwise zero.
 	source int
 	err    error
-	retry  func() // crossFailed：照原来的接法再取一次
-	// list 说在等的、拿不准的是这部的章节列表（重取中、读到最后时没核对成、断网），不是其他来源的章节
+	retry  func() // For crossFailed, retry the same load or route change.
+	// list distinguishes checking the current chapter list from loading other source lists.
 	list bool
-	seq  uint64 // 每换一次加一：胶囊据此重新计时
+	seq  uint64 // Increments on each replacement so the capsule restarts its timer.
 }
 
-// missed 是下一话没取到（后台预取，或长条末尾的「继续读」）：长条末尾据此给重试，照 how 再取；
-// 取到或重试前不再自动预取，分页翻到头时照常再取（joinAppendGo）。
+// missed records a failed next-chapter load for the strip's retry action.
+// Do not prefetch it again automatically; retry uses how, and a paged turn past the end can fetch it again.
 type missed struct {
 	to  step
 	err error
 	how int
 }
 
-// cross 换上这次跨话；换了来源（多来源作品里进了另一个成员）就记下新来源。
+// cross replaces the transition, increments its sequence, and records the destination member when a multi-source route crosses sources.
 func (a *app) cross(c crossing) {
 	r := a.reader
 	if r.rt != nil && c.from.d != nil && c.to.d != nil && c.from.d != c.to.d {
@@ -74,8 +73,8 @@ func (a *app) cross(c crossing) {
 	r.cross = c
 }
 
-// crossed 是翻页从 from 进了 to 这一话：往后读时 from 读到了末页、进度也记成读完（ended）才说已读完，
-// 往回瞄一眼上一话的末页再翻回来不算。
+// crossed reports a forward page turn as completion only if from already has a recorded end.
+// Turning back to a previous chapter's last page and forward again does not itself complete that chapter.
 func (a *app) crossed(from, to step, forward bool) {
 	r := a.reader
 	k := crossBack
@@ -88,8 +87,8 @@ func (a *app) crossed(from, to step, forward bool) {
 	a.cross(crossing{kind: k, from: from, to: to})
 }
 
-// pastEnd 是翻过了页表最后一页（看到了末尾，记下了 pushed）：接着取下一话、停下等人，或说到头了。
-// autoNext 为假时停在末页给「继续读」。
+// pastEnd handles a turn beyond the final page after pushed has been set: fetch, wait, ask, or report the end.
+// If continuation is available but autoNext is false, stay on the final page and offer Continue Reading.
 func (a *app) pastEnd(autoNext bool) {
 	r := a.reader
 	last := r.path[len(r.path)-1]
@@ -108,7 +107,7 @@ func (a *app) pastEnd(autoNext bool) {
 	}
 }
 
-// retryCross 是胶囊上的「重试」：没取到的那一话再取；无法确认时重取没载入的来源与不是最新的列表，等它们到了再说。
+// retryCross retries the original chapter request, or reloads the missing source and chapter-list information needed to confirm the end.
 func (a *app) retryCross() {
 	r := a.reader
 	switch c := r.cross; c.kind {
@@ -118,12 +117,12 @@ func (a *app) retryCross() {
 	case crossUnsure:
 		a.reloadEnd()
 		a.cross(crossing{kind: crossLoading, from: c.from, list: c.list})
-		a.settleCross() // 没有可重取的时当场再说一次
+		a.settleCross() // Reevaluate immediately when there is nothing to reload.
 	}
 }
 
-// reloadEnd 重取决定后面有没有下一话的章节：没查成的作品归属（查到了再取成员），没载入的来源，
-// 和读到最后时没核对成的章节列表。
+// reloadEnd retries unknown work membership, missing member lists,
+// and confirmation that the current chapter list is up to date.
 func (a *app) reloadEnd() {
 	r := a.reader
 	if h := r.home; h != nil {
@@ -135,8 +134,8 @@ func (a *app) reloadEnd() {
 	a.confirmEnd(true)
 }
 
-// settleCross 在等着的章节到了时（memberLoaded → readerSettled）收起「正在载入」；
-// 翻过末页的那一下还作数（stillPushed：没离开过末尾，换了阅读模式也还看着末尾），就照翻过去处理一次。
+// settleCross clears loading once chapter lists settle, not while pages for a known target are loading.
+// It replays the turn only if stillPushed remains valid, including across a reading-mode change that leaves the reader at the end.
 func (a *app) settleCross() {
 	r := a.reader
 	c, last := r.cross, r.path[len(r.path)-1]
@@ -149,9 +148,9 @@ func (a *app) settleCross() {
 	}
 }
 
-// crossFail 是取 s 失败：下一话的后台预取（长条里接着读的、分页里等的时候翻离了末页的也是）记下，
-// 留给长条末尾和下一次翻过末页；
-// 人要的那次在胶囊上说，带重试；长条里没有胶囊，往回、跳话没取到照旧在顶栏说。
+// crossFail saves background or strip next-chapter failures for the end block and a later turn past the end.
+// A paged request abandoned by leaving the end is already downgraded to background prefetch by fetchChapter.
+// Other paged failures get a retry capsule; backward or jump failures in strip mode use the toolbar.
 func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error) {
 	r := a.reader
 	switch {
@@ -173,7 +172,7 @@ func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error)
 	a.cross(crossing{kind: crossFailed, from: from, to: s, err: err, retry: retry})
 }
 
-// crossReason 是没取到的原因，不带「页面载入失败」的前缀：胶囊前半句已经说了。
+// crossReason omits the generic page-load prefix because the capsule already identifies the failed load.
 func crossReason(m locales.Messages, err error) string {
 	if errors.Is(err, errReaderNoPages) {
 		return m.ReaderNoPages()
@@ -185,8 +184,8 @@ func crossReason(m locales.Messages, err error) string {
 	return errorDetail(m, err)
 }
 
-// crossView 是胶囊此刻的内容；seq 变了就重建，连续跨话时胶囊本身留着、只换字。
-// ended 是 from 读到了末页、进度也记成读完（停下给继续读时据此说不说已读完）。
+// crossView describes the capsule contents. A sequence change rebuilds the contents, not the capsule itself.
+// ended records whether from was marked complete, for the text shown alongside Continue Reading.
 type crossView struct {
 	kind     crossKind
 	from, to step
@@ -196,14 +195,14 @@ type crossView struct {
 	seq      uint64
 }
 
-// crossCapsule 画分页模式跨话的胶囊：顶部居中，顶栏出来时让到它下面。只有按钮接输入。
+// crossCapsule centers the paged-mode capsule and moves it below the toolbar when the toolbar is visible.
 func (a *app) crossCapsule(showBar func() bool) {
 	c := ui.Current()
 	r := a.reader
 	m := locales.In(c.Locale())
 
-	// 转瞬的几种展开 crossStay 后收起，换了一次就重新计时。到时从阅读器状态里清掉：胶囊跟着换主题、减少动画重建时，
-	// 收起了的不会再冒出来
+	// Replacing a transient message restarts crossStay. Clear expired messages in reader state
+	// so a theme or reduced-motion rebuild cannot show them again.
 	var cancel func()
 	stop := func() {
 		if cancel != nil {
@@ -263,8 +262,8 @@ const (
 	crossW = 560
 )
 
-// crossBody 是胶囊里的一行：图标、文字，停下等人的几种带按钮。只有按钮接输入，图标与文字不挡点击和触控板滑动，
-// 截断的字也就没有悬停提示。
+// Only the capsule buttons take input. Icons and text let clicks and trackpad gestures pass through,
+// so truncated text cannot show a hover tooltip.
 func (a *app) crossBody(m locales.Messages, v crossView) {
 	r := a.reader
 	t := ui.Untrack(ui.Current().Theme)
@@ -285,7 +284,7 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 	}
 	name := func(s step) string { return s.chapter().name }
 	text := func(build func()) {
-		// 没有按钮时右边留出与图标那侧一样的边
+		// Without a button, match the trailing margin to the icon's leading margin.
 		ui.Row().Style(style.Gap(6), style.MinWidth(0), style.Shrink(1), style.Align(style.Center),
 			style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(build)
 	}
@@ -317,8 +316,8 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 			from()
 		})
 	case crossHeld:
-		// 同长条的分隔：往回瞄一眼没读过的上一话的末页再往后翻，只写这一话的名字，不说已读完。
-		// 这一句从零长起（Grow），只占「继续读」剩下的：话名长时先截短它，按钮里的话名还放不下才截
+		// Like the strip separator, show just the title of from if that chapter is not marked complete.
+		// Let this label grow into spare space so it truncates before the Continue Reading button's chapter name.
 		icon, said := iconBookOpen, name(v.from)
 		if v.ended {
 			icon, said = iconCircleCheck, m.ReaderCrossFinished(name(v.from))
@@ -363,7 +362,7 @@ func (a *app) crossBody(m locales.Messages, v crossView) {
 		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Margin(0, 8, 0, 0)).IgnoreInput(true).Children(func() {
 			glassText(say).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 		})
-		// 服务端多出了新话时重取也换不了手上的列表，回作品详情去看；断网时重取不到，不给重试
+		// A newer server list requires returning to details; retry cannot swap out the list in this reader. Hide retry while disconnected.
 		ui.Show(live(func() bool { return v.list && a.listNewer(v.from) }), func() {
 			button(m.ReaderBackToDetail(), btnSecondary, nil, a.readerToDetail)
 		}, func() {
