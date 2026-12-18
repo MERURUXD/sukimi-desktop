@@ -9,8 +9,8 @@ import (
 
 var swipeAt = ui.Point{X: 500, Y: 400}
 
-// fingers 是两指在触控板上挪 (dx, dy)，分 n 下（每下隔一帧 16ms），手指不抬。
-// 按 macOS 报的阶段：落指先来一个不带位移的 ScrollBegan，挪动是 ScrollMoved。
+// fingers moves two fingers by (dx, dy) in n steps, one 16 ms tester frame apart, without lifting.
+// Use macOS-style phases: a zero-displacement ScrollBegan on touch-down, then ScrollMoved for each move.
 func (h *harness) fingers(dx, dy float32, n int) {
 	if !h.touching {
 		h.touching = true
@@ -21,23 +21,22 @@ func (h *harness) fingers(dx, dy float32, n int) {
 	}
 }
 
-// lift 是抬手（ScrollEnded）。
+// lift simulates fingers leaving the surface with ScrollEnded.
 func (h *harness) lift() { h.end(ui.ScrollEnded) }
 
-// end 以 phase 结束这次手势。
 func (h *harness) end(phase ui.ScrollPhase) {
 	h.touching = false
 	h.tt.SendScroll(swipeAt, ui.ScrollEvent{Precise: true, Phase: phase})
 }
 
-// unphased 是不报阶段的设备挪 (dx, dy)，分 n 下：只有精细滚动，抬手不来事件。
+// unphased sends n precise scroll deltas totaling (dx, dy), as from a device with no phase or release events.
 func (h *harness) unphased(dx, dy float32, n int) {
 	for range n {
 		h.tt.Wheel(swipeAt, dx/float32(n), dy/float32(n), true, 0)
 	}
 }
 
-// momentum 是抬手后的惯性（不带阶段），直接交给阅读器，好看收没收下。返回是否都收下了。
+// momentum sends n unphased inertia events directly to the reader after release and reports whether it consumed every event.
 func (h *harness) momentum(dx, dy float32, n int) bool {
 	took := true
 	for range n {
@@ -52,7 +51,7 @@ func (h *harness) momentum(dx, dy float32, n int) bool {
 func swipeReader(t *testing.T, mode string) (*harness, *reader) {
 	t.Helper()
 	h := readerHarness(t, mode, 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // 测试默认减少动画
+	setPrefs(h.tt, ui.Preferences{TextScale: 1}) // Enable motion explicitly; the test harness defaults to reduced motion.
 	r := h.a.reader
 	h.until("first two page images", func() bool { return r.pages[0].image != nil && r.pages[1].image != nil })
 	return h, r
@@ -60,7 +59,7 @@ func swipeReader(t *testing.T, mode string) (*harness, *reader) {
 
 func TestSwipeFollowsFingersThenTurns(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
-	// 手指往左（内容往左）露出右边的下一页
+	// Moving left drags the content left to reveal the next page on the right.
 	h.fingers(400, 0, 10)
 	if r.index != 0 {
 		t.Fatalf("Page turned before the fingers lifted: %d", r.index)
@@ -76,7 +75,7 @@ func TestSwipeFollowsFingersThenTurns(t *testing.T) {
 	if !h.at("第 1 话", "2 / 3") {
 		t.Fatal("Releasing after moving more than halfway did not turn the page")
 	}
-	// 翻过去的那页从刚才的位置接着滑到位
+	// The incoming page should finish sliding from the position reached during the drag.
 	if off, moving := r.shift(testerNow(h.tt), false); !moving || off <= 0 {
 		t.Errorf("Slide did not continue after the page turned: %v %v", off, moving)
 	}
@@ -88,7 +87,7 @@ func TestSwipeFollowsFingersThenTurns(t *testing.T) {
 
 func TestSwipeFollowsReadingDirection(t *testing.T) {
 	h, r := swipeReader(t, "rtl")
-	// 从右往左读：下一页在左边，手指往右挪才露出来
+	// In right-to-left mode, the next page lies to the left, so dragging right reveals it.
 	h.fingers(400, 0, 10)
 	h.lift()
 	if r.index != 0 {
@@ -104,7 +103,7 @@ func TestSwipeFollowsReadingDirection(t *testing.T) {
 
 func TestShortSwipeSpringsBack(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
-	h.fingers(60, 0, 15) // 慢慢挪一小段
+	h.fingers(60, 0, 15) // Move a short distance slowly.
 	h.tt.Advance(100 * time.Millisecond)
 	h.lift()
 	if r.index != 0 {
@@ -121,21 +120,21 @@ func TestShortSwipeSpringsBack(t *testing.T) {
 
 func TestFlickTurnsAndBackFlickCancels(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
-	h.fingers(60, 0, 2) // 快甩一下
+	h.fingers(60, 0, 2) // Make a quick flick.
 	h.lift()
 	if r.index != 1 {
 		t.Fatalf("Quick flick did not turn the page: %d", r.index)
 	}
 	h.tt.Advance(swipeSettle)
 	h.fingers(250, 0, 10)
-	h.fingers(-60, 0, 2) // 挪过去又往回甩
+	h.fingers(-60, 0, 2) // Flick backward after moving forward.
 	h.lift()
 	if r.index != 1 {
 		t.Errorf("Flicking back still turned the page: %d", r.index)
 	}
 }
 
-// 一次手势只翻一页，抬手后的惯性不翻；下一次手势照常翻。
+// One gesture turns one page. Momentum after release does not turn another; the next gesture still works.
 func TestSwipeMomentumNeverTurns(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(500, 0, 10)
@@ -154,7 +153,7 @@ func TestSwipeMomentumNeverTurns(t *testing.T) {
 	}
 }
 
-// 手指按在板上不动时不来事件：不论停多久都还跟着手，抬手才定。
+// A phased gesture stays held when the fingers rest without sending events. Only release settles the turn.
 func TestSwipeHoldsWhileFingersRest(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(500, 0, 10)
@@ -171,7 +170,7 @@ func TestSwipeHoldsWhileFingersRest(t *testing.T) {
 	}
 }
 
-// 快甩出去又停住再抬手：速度按抬手时算，停住就不算甩，挪得不够只回弹。
+// Velocity is sampled at release: a flick followed by a pause springs back if the drag did not travel far enough.
 func TestFlickThenRestDoesNotTurn(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(60, 0, 2)
@@ -182,7 +181,7 @@ func TestFlickThenRestDoesNotTurn(t *testing.T) {
 	}
 }
 
-// 手势作废（系统收走了手指）：挪得再远也只回弹。
+// Cancel a gesture as the platform would when it takes over. Even a long drag must spring back without turning.
 func TestCanceledSwipeSpringsBack(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(500, 0, 10)
@@ -195,7 +194,7 @@ func TestCanceledSwipeSpringsBack(t *testing.T) {
 	}
 }
 
-// Windows 精密触控板的 ScrollBegan 随第一下挪动一起来，那一下也算进位移。
+// Windows precision touchpads can send displacement in ScrollBegan. Include that initial delta.
 func TestSwipeBeganCarriesFirstMove(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.tt.SendScroll(swipeAt, ui.ScrollEvent{DX: 300, Precise: true, Phase: ui.ScrollBegan})
@@ -209,7 +208,7 @@ func TestSwipeBeganCarriesFirstMove(t *testing.T) {
 	}
 }
 
-// 没报 ScrollBegan 就来挪动（手势从别处开始）：照样跟手，抬手翻页。
+// If a gesture began elsewhere and only ScrollMoved arrives, follow the fingers and still turn on release.
 func TestSwipeWithoutBegan(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	for range 10 {
@@ -224,7 +223,7 @@ func TestSwipeWithoutBegan(t *testing.T) {
 	}
 }
 
-// 不报阶段的设备没有抬手事件，靠安静一阵推断。
+// Devices without phases do not send a release event, so infer release after a quiet interval.
 func TestUnphasedSwipeReleasesWhenQuiet(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.unphased(500, 0, 10)
@@ -254,14 +253,14 @@ func TestZoomedSwipeOnlyPans(t *testing.T) {
 	if r.index != 0 || r.panY == y {
 		t.Errorf("Swipe while zoomed should only pan: page %d, offset %v→%v", r.index, y, r.panY)
 	}
-	h.fingers(600, 0, 10) // 横向放得下，挪不动也不翻
+	h.fingers(600, 0, 10) // The page fits horizontally; the swipe can neither pan horizontally nor turn.
 	h.lift()
 	if r.index != 0 {
 		t.Errorf("Swiping to the edge while zoomed turned the page: %d", r.index)
 	}
 }
 
-// 页面溢出时先平移，一次手势挪到头也不翻；到头后新的一次手势才翻。
+// Pan overflowing content first. A single gesture cannot turn after reaching the edge; a new gesture at the edge can.
 func TestOverflowPansBeforeTurning(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	act(func() {
@@ -346,7 +345,7 @@ func TestSwipeWithReducedMotion(t *testing.T) {
 	}
 }
 
-// 本话末页往后滑：后面没有接上的一屏，越拉越紧；松手照翻页键的规矩进下一话。
+// At a chapter's last page, drag resistance increases if no next spread is appended. Release uses the same next-chapter rules as a page-turn key.
 func TestSwipePastChapterEnd(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	act(func() { h.a.show(2) })()
@@ -373,7 +372,7 @@ func TestSwipeTurnsWholeSpread(t *testing.T) {
 	}
 }
 
-// 第一话第一页往回滑：前面什么都没有，越拉越紧，松手回弹。
+// Dragging back from the very first page meets increasing resistance and springs back on release.
 func TestSwipeBandsAtFirstPage(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(-600, 0, 10)
@@ -393,7 +392,7 @@ func TestSwipeBandsAtFirstPage(t *testing.T) {
 	}
 }
 
-// 不报阶段的设备靠安静推断抬手时，速度按最后一次挪动时算：快甩一下也翻。
+// An unphased swipe infers release after inactivity but uses velocity at the last move, so a quick flick still turns.
 func TestUnphasedFlickReleasesWhenQuiet(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.unphased(60, 0, 2)
@@ -403,7 +402,7 @@ func TestUnphasedFlickReleasesWhenQuiet(t *testing.T) {
 	}
 }
 
-// 翻页过渡没走完就接着滑：接住的偏移只管画面，翻不翻按这次手势自己挪的算。
+// A gesture started during a slide must use only its own movement to decide on a turn, not displacement left by the previous animation.
 func TestCaughtSlideDoesNotTurnBack(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(60, 0, 2)
@@ -411,7 +410,7 @@ func TestCaughtSlideDoesNotTurnBack(t *testing.T) {
 	if r.index != 1 {
 		t.Fatalf("Quick flick did not turn the page: %d", r.index)
 	}
-	h.fingers(12, 0, 6) // 过渡中慢慢再往前挪一点
+	h.fingers(12, 0, 6) // Nudge forward slowly while the previous slide is still running.
 	h.lift()
 	if r.index != 1 {
 		t.Errorf("A small movement after catching the transition turned the page back: %d", r.index)
@@ -430,7 +429,7 @@ func TestModifierZoomTakesOverSwipe(t *testing.T) {
 	}
 }
 
-// 接连快甩：新手势开始时上一次过渡直接到位，偏移始终不超过一屏，露出的不会是空白。
+// On chained flicks, finishing the previous slide when a new turn starts keeps the offset within one spread and avoids exposing a blank screen.
 func TestChainedFlicksStayWithinOneScreen(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(60, 0, 2)
@@ -449,7 +448,7 @@ func TestChainedFlicksStayWithinOneScreen(t *testing.T) {
 	}
 }
 
-// 双页停在本话最后一屏、关了自动进下一话：往后滑没换屏，只回弹，不把这屏挪到另一侧。
+// With auto-advance off at the last two-page spread, a forward swipe springs back without carrying the spread to the opposite side.
 func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	act(func() {
@@ -470,7 +469,7 @@ func TestSwipeAtLastSpreadSpringsBack(t *testing.T) {
 	}
 }
 
-// 关了自动进下一话时往回翻进已接上的上一话：过渡中离开的那一屏照样留着，不因规则不让翻回去就消失。
+// Turning backward into a loaded chapter retains the outgoing spread during the slide, even with auto-advance off.
 func TestBackwardChapterTurnKeepsOutgoingScreen(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -493,7 +492,7 @@ func TestBackwardChapterTurnKeepsOutgoingScreen(t *testing.T) {
 	}
 }
 
-// 过渡中窗口变小：偏移按一屏的间距计，不会超出新的一屏。
+// After a viewport shrink mid-slide, the offset is relative to the new spread stride and stays within one spread.
 func TestSlideFollowsViewportResize(t *testing.T) {
 	h, r := swipeReader(t, "ltr")
 	h.fingers(60, 0, 2)

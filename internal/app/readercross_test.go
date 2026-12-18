@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// crossHarness 开着第 1 话的第 1 页，每话 crossPages 页、只预载一屏：翻到末页附近才去取下一话，
-// 打开后再扣住或弄坏取页，碰到的就是翻过末页时的那一次。
+// crossHarness opens Chapter 1 at page 1, with crossPages per chapter and one screen of preload. The next chapter is not fetched until near the end,
+// so holding or failing page-list requests after opening affects the request made while advancing past the last page.
 func crossHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -24,7 +24,7 @@ func crossHarness(t *testing.T) *harness {
 
 const crossPages = 8
 
-// reading 按阅读器状态认正看的话与页：工具栏收起后顶栏的文字不在。
+// reading checks the chapter and page in reader state because the top bar may be hidden.
 func (h *harness) reading(chapter string, page int) bool {
 	r := h.a.reader
 	return r != nil && len(r.pages) > 0 && r.here().chapter().name == chapter && r.pages[r.index].num+1 == page
@@ -36,7 +36,7 @@ func (h *harness) pageDown(n int) {
 	}
 }
 
-// 读完末页翻进下一话：胶囊说上一话已读完、进了哪一话，停一会儿自己收起；往回翻进上一话只说回到哪一话。
+// Advancing from a finished chapter shows completion and the next chapter, then hides the notice. Going back reports only the chapter returned to.
 func TestCrossFinishedThenBack(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	for range 3 {
@@ -54,7 +54,7 @@ func TestCrossFinishedThenBack(t *testing.T) {
 	})
 }
 
-// 往回瞄一眼没读过的上一话的末页再翻回来：进度不把那一话记成读完，胶囊也不说已读完。
+// Glancing back at an unread chapter's last page and returning does not mark it read or show a completion notice.
 func TestCrossBackGlanceNotFinished(t *testing.T) {
 	h := unreadHarness(t, "ltr")
 	h.tt.Key(0, ui.KeyPageUp)
@@ -70,7 +70,7 @@ func TestCrossBackGlanceNotFinished(t *testing.T) {
 	}
 }
 
-// unreadHarness 打开第 3 话第 1 页，第 2 话没读过。
+// unreadHarness opens Chapter 3 on page 1 and leaves Chapter 2 unread.
 func unreadHarness(t *testing.T, mode string) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -86,7 +86,7 @@ func unreadHarness(t *testing.T, mode string) *harness {
 	return h
 }
 
-// 胶囊不挡翻页：从胶囊上开始的触控板横滑照样翻页。只有胶囊上的按钮接输入。
+// A horizontal touchpad gesture starting on the notice still turns the page. Only its buttons take input.
 func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
@@ -103,7 +103,7 @@ func TestCrossCapsuleLetsSwipesThrough(t *testing.T) {
 	h.until("next page after swiping horizontally from the notice pill", func() bool { return h.reading("第 2 话", 2) })
 }
 
-// 胶囊停够收起后就没了：换主题、减少动画让胶囊重建时，收起了的不再冒出来。
+// An expired notice stays gone when theme and motion changes rebuild the view.
 func TestCrossExpiredStaysGone(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.pageDown(3)
@@ -118,7 +118,7 @@ func TestCrossExpiredStaysGone(t *testing.T) {
 	}
 }
 
-// 用「下一话」跳过去：没看完上一话，只写新话名。
+// Next chapter jumps without finishing the previous chapter; show the destination without a completion message.
 func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderNextChapter())
@@ -128,7 +128,7 @@ func TestCrossJumpDoesNotSayFinished(t *testing.T) {
 	}
 }
 
-// 连续跨话：还是那一颗胶囊，换字并重新计时。
+// Rapid chapter transitions update one notice and restart its dismissal timer.
 func TestCrossRapidReplaces(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	for range 3 {
@@ -149,7 +149,7 @@ func TestCrossRapidReplaces(t *testing.T) {
 	h.until("notice dismissed after the restarted timer", func() bool { return !h.tt.HasText(zh.ReaderCrossBack()) })
 }
 
-// 关了连续阅读：翻过末页停下，胶囊带「继续读」且不自动收；点它或再往后翻一次都接着读。
+// With auto-advance off, turning past the last page leaves a persistent Continue reading notice; clicking it or turning again continues.
 func TestCrossHeldContinues(t *testing.T) {
 	for _, how := range []string{"button", "turn"} {
 		t.Run(how, func(t *testing.T) {
@@ -183,7 +183,7 @@ func TestCrossHeldContinues(t *testing.T) {
 	}
 }
 
-// 关了连续阅读时往回瞄一眼没读过的上一话的末页再往后翻：停下给继续读，但不说上一话已读完。
+// With auto-advance off, glancing back at an unread chapter and turning forward offers Continue reading without saying that chapter is finished.
 func TestCrossHeldAfterGlanceNotFinished(t *testing.T) {
 	h := unreadHarness(t, "ltr")
 	h.a.cfg.ReaderAutoNext = "off"
@@ -196,7 +196,7 @@ func TestCrossHeldAfterGlanceNotFinished(t *testing.T) {
 	}
 }
 
-// 停下等人的胶囊说的是翻过末页时那一屏：不翻页、用底栏的分段跳到别的页也收起，不留在别的页上。
+// The waiting notice belongs to the end spread. Jumping away with the bottom-bar page selector should dismiss it too.
 func TestCrossHeldClearsOnJump(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.a.cfg.ReaderAutoNext = "off"
@@ -210,7 +210,7 @@ func TestCrossHeldClearsOnJump(t *testing.T) {
 	})
 }
 
-// 下一话在取：胶囊转圈说正在载入；取到了换成已读完。
+// While the next chapter loads, show a spinner. Once it opens, replace loading with completion.
 func TestCrossLoadingThenLands(t *testing.T) {
 	h := crossHarness(t)
 	release := h.fake.Hold("ChapterPages")
@@ -223,7 +223,7 @@ func TestCrossLoadingThenLands(t *testing.T) {
 	})
 }
 
-// 双页时最后一屏从它的第一页起：翻过末页时不动这一屏，在取下一话的胶囊留着，不因落到末页那一页被当成换了屏收起。
+// The final two-page spread is anchored at its first page. Hold it while loading the next chapter so moving the index to the last page cannot dismiss the notice.
 func TestCrossDoublePastEndKeepsSpread(t *testing.T) {
 	h := crossHarness(t)
 	h.a.cfg.ReaderOffset = "off"
@@ -241,7 +241,7 @@ func TestCrossDoublePastEndKeepsSpread(t *testing.T) {
 	}
 }
 
-// 下一话没取到：胶囊写明原因，带重试与退出阅读，不自动收；重试取到就接着读。
+// A failed next-chapter fetch leaves a persistent notice with a reason, Retry, and Exit Reader. A successful retry continues reading.
 func TestCrossFailedRetries(t *testing.T) {
 	h := crossHarness(t)
 	h.fake.SetFailOperation("ChapterPages", true)
@@ -261,7 +261,7 @@ func TestCrossFailedRetries(t *testing.T) {
 	})
 }
 
-// 翻过末页在取下一话时又往回翻：之后没取到不在别的页上冒出胶囊，记下留给末页；再翻过末页时照常再取、在胶囊上说。
+// If the reader backs up while the next chapter loads, keep any later error for the end. Another turn past the end retries and can show the failure there.
 func TestCrossFailAfterLeavingEnd(t *testing.T) {
 	h := crossHarness(t)
 	release := h.fake.Hold("ChapterPages")
@@ -285,15 +285,15 @@ func TestCrossFailAfterLeavingEnd(t *testing.T) {
 	})
 }
 
-// 翻过末页在取第 2 话时从换话菜单跳到第 3 话、读到它的末页：之后第 2 话没取到，那次请求已经不属于这里的末尾，
-// 不冒「没取到」的胶囊，在第 3 话的末页上照常翻。
+// Jump to Chapter 3 and reach its last page while Chapter 2 is still loading. A failure for Chapter 2 no longer belongs to the active end,
+// so it must not place a stale failure notice at the end of Chapter 3.
 func TestCrossFailAfterJumpAway(t *testing.T) {
 	h := crossHarness(t)
 	release := h.fake.Hold("ChapterPages")
 	defer release()
 	h.pageDown(crossPages)
 	h.until("waiting for chapter 2 after advancing past the last page", func() bool { return h.tt.HasText(zh.ReaderCrossLoading()) && h.reading("第 1 话", crossPages) })
-	h.fake.Hold("ChapterPages")() // 之后的取页不再扣住，第 2 话那次照旧扣着
+	h.fake.Hold("ChapterPages")() // Let future page-list requests through without releasing the original Chapter 2 request.
 	h.tt.MoveTo(ui.Point{X: 500, Y: 10})
 	h.until("top bar", func() bool { return h.tt.HasText(zh.ReaderChapters()) })
 	h.click(zh.ReaderChapters())
@@ -312,7 +312,6 @@ func TestCrossFailAfterJumpAway(t *testing.T) {
 	}
 }
 
-// 胶囊上的「退出阅读」关掉阅读器。
 func TestCrossFailedExits(t *testing.T) {
 	h := crossHarness(t)
 	h.fake.SetFailOperation("ChapterPages", true)
@@ -322,7 +321,7 @@ func TestCrossFailedExits(t *testing.T) {
 	h.until("reader closed", func() bool { return h.a.screen != screenReader })
 }
 
-// 有来源的章节没取到：只给无法确认和重试，不说到头；重试取到了就照翻过末页接着读，进了别的来源在胶囊上说。
+// A missing source list makes the next chapter uncertain, not the end. Retry resumes the pending turn and names the other source when entered.
 func TestCrossUnsureRetries(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
 	u.pages.Store(true)
@@ -339,11 +338,11 @@ func TestCrossUnsureRetries(t *testing.T) {
 	})
 }
 
-// 关了连续阅读停在末页、话名很长：上一话的名字先截短，「继续读」整颗留在胶囊里、不截一个字；
-// 下一话的名字也长时才截按钮里的。
+// When paused at chapter end, shorten the previous title first and leave the entire Continue reading button visible.
+// Allow the label inside that button to shorten only if the next chapter title is long too.
 func TestCrossHeldLongTitlesKeepContinue(t *testing.T) {
 	long := strings.Repeat("很长的话名", 12)
-	var whole float32 // 话名都短时「继续读」有多宽
+	var whole float32 // Width of Continue reading with short chapter titles.
 	for _, c := range []struct{ name, from, to string }{
 		{"short", "第 1 话", "第 2 话"},
 		{"from", "第 1 话" + long, "第 2 话"},

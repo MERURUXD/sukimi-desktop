@@ -23,10 +23,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// routePages 是每话的虚构页数。
+// routePages is the number of synthetic pages in each chapter.
 const routePages = 3
 
-// servePages 替真 Shiki 给页：它没装图源插件，取不到页。每话 routePages 页，页图按章节换颜色。
+// servePages supplies synthetic pages for the real Shiki test server, which has no source plugins. Each chapter has routePages images with its own base color.
 func servePages(w http.ResponseWriter, r *http.Request) bool {
 	rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/chapters/")
 	if !ok || r.Method != http.MethodGet {
@@ -55,7 +55,7 @@ func servePages(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// serveSourcesAvailable 把备份带来的图源都报成装着插件的：给了页就当它们读得了，同真服务端装了插件时。
+// serveSourcesAvailable makes sources imported from the fixture backup appear available, as they would be with their plugins installed.
 func serveSourcesAvailable(w http.ResponseWriter, r *http.Request, inner http.Handler) {
 	rec := httptest.NewRecorder()
 	inner.ServeHTTP(rec, r)
@@ -73,7 +73,7 @@ func serveSourcesAvailable(w http.ResponseWriter, r *http.Request, inner http.Ha
 
 var fakePages sync.Map
 
-// fakePage 是一页虚构的图：竖版，按章节取色、按页号深浅。
+// fakePage generates a portrait image whose base color varies by chapter and whose shading varies by page.
 func fakePage(ch, n int) []byte {
 	key := [2]int{ch, n}
 	if b, ok := fakePages.Load(key); ok {
@@ -99,7 +99,7 @@ func fakePage(ch, n int) []byte {
 	return buf.Bytes()
 }
 
-// readAt 从统一视图的作品打开第 k 个来源里名为 name 的一话。
+// readAt opens the named chapter in source k of the unified work.
 func (u *unifiedHarness) readAt(k int, name string) {
 	u.t.Helper()
 	md := u.a.detail.member(u.ids[k])
@@ -111,7 +111,7 @@ func (u *unifiedHarness) readAt(k int, name string) {
 	u.until("open "+name, func() bool { return u.reading(k, name, 1) })
 }
 
-// reading 说阅读器正停在第 k 个来源的 name 这一话第 page 页（从 1 起），页表已经载入。
+// reading checks source k, chapter name, and the one-based page once the reader's page-list requests have settled.
 func (u *unifiedHarness) reading(k int, name string, page int) bool {
 	r := u.a.reader
 	if r == nil || len(r.pages) == 0 || u.a.screen != screenReader {
@@ -121,7 +121,7 @@ func (u *unifiedHarness) reading(k int, name string, page int) bool {
 	return s.d.m.id == u.ids[k] && s.chapter().name == name && p.num+1 == page && len(r.fetching) == 0
 }
 
-// readThrough 从当前这一话第 1 页往后翻过末页。
+// readThrough advances from the first page of the current chapter through its final page, then one step past it.
 func (u *unifiedHarness) readThrough() {
 	for range routePages {
 		u.tt.Key(0, ui.KeyPageDown)
@@ -163,8 +163,8 @@ var (
 	}
 )
 
-// A 有 1–10 话、B 有 1–30 话：读完 A 的第 10 话接着读 B 的第 11 话，顶栏说换到了 B；
-// 往回走的是路径，回到 A 的第 10 话而不是 B 的；进度只写真读了的那一版。
+// A has Chapters 1–10 and B has Chapters 1–30. Finishing A's Chapter 10 continues to B's Chapter 11 and reports the source switch.
+// Going back follows the route to A's Chapter 10, not B's. Progress goes only to the version actually read.
 func TestReaderRouteSwitchesSourceWithNotice(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	u.readAt(0, "第10话")
@@ -193,7 +193,7 @@ func TestReaderRouteSwitchesSourceWithNotice(t *testing.T) {
 	u.until("Next Chapter returns to B's Chapter 11", func() bool { return u.reading(1, "第 11 话", 2) })
 }
 
-// A 缺第 11 话：边界可靠，从 B 补上，补完回到 A。
+// A is missing Chapter 11. Reliable boundaries allow filling that gap from B, then returning to A.
 func TestReaderRouteFillsGapThenReturns(t *testing.T) {
 	a := append(numbered("第%d话", 1, 10), numbered("第%d话", 12, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
@@ -208,7 +208,7 @@ func TestReaderRouteFillsGapThenReturns(t *testing.T) {
 	})
 }
 
-// 整话对上另一来源的上 / 下篇是冲突区：读完 A 的第 27 话停下来，列出 B 的上下篇与第 28 话，选了照读。
+// A whole chapter that overlaps a split chapter in another source is a conflict. After A's Chapter 27, offer B's two parts and A's Chapter 28.
 func TestReaderRouteConflictAsks(t *testing.T) {
 	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
 	parts = append(parts, numbered("第%d话", 28, 30)...)
@@ -232,7 +232,7 @@ func TestReaderRouteConflictAsks(t *testing.T) {
 	u.until("Chapter 28 selected", func() bool { return u.reading(0, "第28话", 1) && u.a.reader.ask == nil })
 }
 
-// 别的来源独有的番外只提示、不自动进入；点「查看」再选才读。
+// Extras unique to another source are only suggested. Open the extras list and select one to start reading it.
 func TestReaderRouteSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 1 话", "第 2 话", "番外 夏日祭", "第 3 话"))
 	u.readAt(0, "第2话")
@@ -249,7 +249,7 @@ func TestReaderRouteSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	})
 	u.click("番外 夏日祭 · 纸上书店")
 	u.until("read a bonus chapter", func() bool { return u.reading(1, "番外 夏日祭", 1) })
-	// 番外排在第 3 话前面：刚进第 3 话就回头看番外，第 3 话不算读完，看完番外接着读它
+	// The extra precedes Chapter 3. Looking back just after opening Chapter 3 does not finish it, and finishing the extra returns to Chapter 3.
 	u.until("write completion", u.flushed)
 	if read, last, _ := u.state(0, "第3话"); read || last != 0 {
 		t.Errorf("Looking back at an extra marked A's Chapter 3 as completed: read=%v, page %d", read, last)
@@ -258,7 +258,7 @@ func TestReaderRouteSpecialElsewhereIsOnlyAHint(t *testing.T) {
 	u.until("return to A's Chapter 3 after finishing the extra", func() bool { return u.reading(0, "第3话", 1) })
 }
 
-// 纠错：换这一话的版本（从那一版的进度起），回到换来源之前，内容重复时跳过（不标已读、不写进度）。
+// Route corrections can switch versions (at that version's own progress), return before a source switch, or skip a duplicate without writing progress or marking it read.
 func TestReaderRouteCorrections(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	openMenu := func() {
@@ -297,7 +297,7 @@ func TestReaderRouteCorrections(t *testing.T) {
 	u.until("skipped chapter still on the route and reachable by going back", func() bool { return u.reading(1, "第 11 话", 1) })
 }
 
-// 有来源的章节没取到：同一来源接着的照读，读到头不说「最后一话」，因为没取到的来源后面可能还有。
+// A missing source list does not block the next chapter from the same source, but it prevents confirming that the current chapter is the last.
 func TestReaderRoutePartialDoesNotGuess(t *testing.T) {
 	u := newUnifiedHarness(t, unifiedBook(bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...)), 1)
 	u.pages.Store(true)
@@ -312,7 +312,7 @@ func TestReaderRoutePartialDoesNotGuess(t *testing.T) {
 	}
 }
 
-// 单来源作品照旧：没有纠错菜单，按来源顺序接着读，没有换源提示。
+// A single-source work continues in source order without a route correction menu or a source-switch notice.
 func TestReaderRouteSingleSourceUnchanged(t *testing.T) {
 	u := routeHarness(t, bamboo("第1话", "番外 夏日祭", "第2话"))
 	u.readAt(0, "第1话")
@@ -327,7 +327,7 @@ func TestReaderRouteSingleSourceUnchanged(t *testing.T) {
 	u.until("completion screen after finishing the final chapter", func() bool { return u.a.reader.end != nil && u.tt.HasText(zh.ReaderEndLast()) })
 }
 
-// 长条：预取把 B 的第 11 话接在 A 的第 10 话后面，还没读到时不提示；滚进去才算换了来源。
+// In strip mode, prefetch appends B's Chapter 11 after A's Chapter 10 without a notice. Scrolling into it is when the source actually changes.
 func TestReaderRouteStripEntersOnRead(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	u.a.cfg.Reading = "strip"
@@ -348,7 +348,7 @@ func TestReaderRouteStripEntersOnRead(t *testing.T) {
 	})
 }
 
-// 在冲突区里换版本到后面一行（A 的第 27 话第 1 页换成 B 的第 27 话下）：A 的第 27 话没读完，不记成读完。
+// Choosing a later version in a conflict does not finish the unread chapter: from A's Chapter 27 page 1 to the second part of B's Chapter 27.
 func TestReaderRouteSwitchVersionLeavesUnfinished(t *testing.T) {
 	parts := append(numbered("第%d话", 1, 26), "第27话上", "第27话下")
 	parts = append(parts, numbered("第%d话", 28, 30)...)
@@ -367,8 +367,8 @@ func TestReaderRouteSwitchVersionLeavesUnfinished(t *testing.T) {
 	}
 }
 
-// 阅读器先按单来源预取接上了 A 的第 12 话，随后才有路径（A 缺第 11 话）：还没读到的预取作废，
-// 读完第 10 话接着读 B 补的第 11 话，不悄悄跳过。
+// A's Chapter 12 was prefetched in source order before a route existed. When the route is learned, invalidate that unread prefetch,
+// so finishing Chapter 10 leads to B's Chapter 11 instead of silently skipping it.
 func TestReaderRouteRevalidatesPrefetch(t *testing.T) {
 	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 10), "第12话")...), paper(numbered("第 %d 话", 1, 30)...))
 	u.readAt(0, "第10话")
@@ -376,11 +376,11 @@ func TestReaderRouteRevalidatesPrefetch(t *testing.T) {
 	md := u.a.detail.member(u.ids[0])
 	i := slices.IndexFunc(md.chapters, func(c chapter) bool { return c.name == "第12话" })
 	act(func() {
-		r.rt = nil // 作品有几个来源还不知道时打开的阅读器：没有路径，按来源顺序预取
+		r.rt = nil // Simulate opening before source membership is known, when prefetch follows source order.
 		u.a.fetchChapter(r, step{d: md, id: md.chapters[i].id}, joinAppend)
 	})()
 	u.until("Chapter 12 prefetched and appended in source order", func() bool { return len(r.fetching) == 0 && len(r.path) == 2 })
-	act(u.a.readerMoved)() // 成员的章节到了，阅读器被叫回，此时才有路径
+	act(u.a.readerMoved)() // Simulate the reader callback after member lists arrive and the route can be built.
 	if r.rt == nil || len(r.path) != 1 {
 		t.Fatalf("Enabling the route should invalidate prefetched Chapter 12: route=%v, %d appended chapters", r.rt != nil, len(r.path))
 	}
@@ -388,18 +388,18 @@ func TestReaderRouteRevalidatesPrefetch(t *testing.T) {
 	u.until("fill the gap with B's Chapter 11", func() bool { return u.reading(1, "第 11 话", 1) })
 }
 
-// 作品有几个来源晚于阅读器知道、还没翻过页就点「下一话」（A 缺第 11 话）：先开始路径，换到 B 的第 11 话，
-// 不按单来源跳到 A 的第 12 话。
+// If work membership is learned after opening, build the route before handling Next chapter, even before the first page turn.
+// A is missing Chapter 11, so choose B's Chapter 11 rather than A's Chapter 12.
 func TestReaderRouteStartsBeforeStepping(t *testing.T) {
 	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 10), "第12话")...), paper(numbered("第 %d 话", 1, 30)...))
 	u.readAt(0, "第10话")
-	act(func() { u.a.reader.rt = nil })() // 打开时还不知道有几个来源
+	act(func() { u.a.reader.rt = nil })() // Simulate opening before work membership was known.
 	u.click(zh.ReaderNextChapter())
 	u.until("switch to B's Chapter 11", func() bool { return u.reading(1, "第 11 话", 1) })
 }
 
-// 不经详情页（首页、历史、更新、下载）打开多来源作品的一话：阅读器自带作品详情、自己取各成员的章节，
-// 读完 A 的第 10 话照样换到 B 的第 11 话；关掉阅读器后它随之作废。
+// A multi-source chapter opened directly (Home, History, Updates, or Downloads) owns a work detail and loads member lists without opening a detail screen.
+// It can still continue from A's Chapter 10 to B's Chapter 11. Discard the reader-owned detail on close.
 func TestReaderRouteWithoutDetail(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	d := u.a.detail
@@ -425,7 +425,7 @@ func TestReaderRouteWithoutDetail(t *testing.T) {
 	}
 }
 
-// homeRead 是首页继续阅读卡片：读完了第 k 个来源的 last，服务端给的下一话是 next。
+// homeRead builds a Home Continue reading card for source k, where last was finished and the server nominates next.
 func (u *unifiedHarness) homeRead(k int, last, next string) homeRead {
 	u.t.Helper()
 	md := u.a.detail.member(u.ids[k])
@@ -443,8 +443,8 @@ func (u *unifiedHarness) homeRead(k int, last, next string) homeRead {
 	return r
 }
 
-// A 缺第 10 话，读完 A 的第 9 话后服务端给的下一话是 A 的第 11 话：从首页续读先按路径定下一话，补读 B 的第 10 话，
-// 顶栏说这一话来自 B；接着读回到 A 的第 11 话。
+// A has no Chapter 10, and the server suggests A's Chapter 11 after Chapter 9. Home resume uses the route and fills Chapter 10 from B.
+// The top bar identifies B, and continuing returns to A's Chapter 11.
 func TestHomeResumeFillsGap(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
@@ -465,8 +465,8 @@ func TestHomeResumeFillsGap(t *testing.T) {
 	u.until("Previous Chapter returns along the route to B's Chapter 10", func() bool { return u.reading(1, "第 10 话", 1) })
 }
 
-// 本机快照里 A 只到第 9 话，服务端已经出了第 10 话：从首页续读等 A 的最新列表到了才规划，接着读 A 的第 10 话，
-// 不按快照以为 A 缺这一话、从 B 补。
+// A's local snapshot ends at Chapter 9, but the server has Chapter 10. Home resume waits for the fresh A list before planning,
+// and opens A's Chapter 10 instead of filling a gap that only exists in the snapshot.
 func TestHomeResumeWaitsForFreshList(t *testing.T) {
 	heavyTest(t)
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
@@ -475,7 +475,7 @@ func TestHomeResumeWaitsForFreshList(t *testing.T) {
 	act(func() {
 		d := u.a.detail
 		d.chapters = slices.DeleteFunc(slices.Clone(d.chapters), func(c chapter) bool { return c.name == "第10话" })
-		u.a.closeDetail() // 关掉时按这份存快照
+		u.a.closeDetail() // Closing details persists the deliberately stale chapter list.
 	})()
 	u.until("A's snapshot ends at Chapter 9", func() bool {
 		snap, ok := loadDetailSnap(u.a.snaps, u.a.account, u.a.conn.Kind(), u.ids[0])
@@ -483,13 +483,13 @@ func TestHomeResumeWaitsForFreshList(t *testing.T) {
 	})
 	u.until("library recognizes the work's multiple sources", func() bool { return u.a.multiWork(u.ids[0]) })
 	u.mu.Lock()
-	u.slow = map[int]time.Duration{u.ids[0]: 300 * time.Millisecond} // A 的最新列表比 B 的章节晚到
+	u.slow = map[int]time.Duration{u.ids[0]: 300 * time.Millisecond} // A's fresh list arrives after B's.
 	u.mu.Unlock()
 	act(func() { u.a.homeContinue(&homePage{}, r) })()
 	u.until("read A's Chapter 10", func() bool { return u.reading(0, "第10话", 1) })
 }
 
-// B 的章节没取到：从 A 的第 9 话接 A 的第 11 话跳了号，拿不准，不打开阅读器，退回 A 的详情让读者在章节列表里选。
+// B's list failed and A would skip from Chapter 9 to 11. Resume falls back to A's detail so the reader can choose, instead of guessing.
 func TestHomeResumePartialDoesNotGuess(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := newUnifiedHarness(t, unifiedBook(bamboo(a...), paper(numbered("第 %d 话", 1, 30)...)), 1)
@@ -508,7 +508,7 @@ func TestHomeResumePartialDoesNotGuess(t *testing.T) {
 	}
 }
 
-// 单来源作品从首页续读照旧打开服务端给的下一话，不为此等别的来源。
+// For a single-source work, Home resume opens the server's next chapter without waiting for other sources.
 func TestHomeResumeSingleSourceUnchanged(t *testing.T) {
 	u := routeHarness(t, bamboo(append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)...))
 	r := u.homeRead(0, "第9话", "第11话")
@@ -520,7 +520,7 @@ func TestHomeResumeSingleSourceUnchanged(t *testing.T) {
 	}
 }
 
-// 详情页的「继续阅读」同样：读完 A 的第 9 话（A 缺第 10 话）后，续读补读 B 的第 10 话，不打开 A 的第 11 话。
+// From Details, Continue reading after A's Chapter 9 fills Chapter 10 from B rather than jumping to A's Chapter 11.
 func TestDetailResumeFillsGap(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
@@ -544,7 +544,7 @@ func TestDetailResumeFillsGap(t *testing.T) {
 	}
 }
 
-// 从右键菜单「继续阅读」同详情主按钮：跨来源续读，补读 B 的第 10 话，不在 A 里自己找下一话。
+// Context-menu Continue reading uses the same work route as the main Details button, filling Chapter 10 from B rather than staying on A.
 func TestMenuResumeFollowsWork(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
@@ -560,7 +560,7 @@ func TestMenuResumeFollowsWork(t *testing.T) {
 	})
 }
 
-// readThroughOnly 读完 A 的 name 这一话（写下读完）就退出阅读器，回到详情，不接着读下一话。
+// readThroughOnly finishes and saves A's named chapter, then returns to Details without opening the next one.
 func (u *unifiedHarness) readThroughOnly(name string) {
 	u.t.Helper()
 	u.readAt(0, name)
@@ -576,7 +576,7 @@ func (u *unifiedHarness) readThroughOnly(name string) {
 	u.settle()
 }
 
-// 续读定下的那一话撤下了、也没有副本：不打开阅读器，同解析单个来源时一样请读者选。
+// If the chosen resume chapter was delisted and has no offline copy, prompt for a chapter instead of opening it, just as for a single source.
 func TestDetailResumeChecksDestination(t *testing.T) {
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
@@ -596,14 +596,14 @@ func TestDetailResumeChecksDestination(t *testing.T) {
 	}
 }
 
-// 核对续读定下的那一话读不读得了时，读者打开了作品来源浮层：结果作废，不在浮层上打开阅读器，也不换掉浮层。
+// If the Sources sheet opens while verifying the resume target, discard the result without opening the reader or replacing that sheet.
 func TestDetailResumeYieldsToSourcesSheet(t *testing.T) {
 	heavyTest(t)
 	a := append(numbered("第%d话", 1, 9), numbered("第%d话", 11, 15)...)
 	u := routeHarness(t, bamboo(a...), paper(numbered("第 %d 话", 1, 30)...))
 	u.readThroughOnly("第9话")
 	u.mu.Lock()
-	u.slowPlugins = 400 * time.Millisecond // 解析续读的目标不核对图源，列插件的只有核对定下的那一话
+	u.slowPlugins = 400 * time.Millisecond // Planning does not check source plugins. Only verification of the chosen chapter lists them.
 	u.mu.Unlock()
 	u.click(zh.CommonContinueReading())
 	w := u.a.detail.work
@@ -617,7 +617,7 @@ func TestDetailResumeYieldsToSourcesSheet(t *testing.T) {
 	}
 }
 
-// 换账号、断开时还在等的续读一并作废：旧会话的作品详情不再算开着的，不会写进新会话的快照。
+// Resetting the session cancels work resume; old-session details are no longer live and cannot become snapshots for the new session.
 func TestResumeDroppedOnSessionReset(t *testing.T) {
 	u := routeHarness(t, bamboo(numbered("第%d话", 1, 10)...), paper(numbered("第 %d 话", 1, 30)...))
 	home := &detail{m: u.a.mangaRef(u.ids[0], "潮汐", "")}
