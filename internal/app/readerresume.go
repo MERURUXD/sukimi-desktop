@@ -4,31 +4,31 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 )
 
-// 「继续阅读」上一话已读完时，服务端给的下一话是按那一个来源算的：多来源作品里它可能越过只有别的来源才有的那一话。
-// 这时先等作品各成员的章节到齐，按会话路径从读完的那一话规划下一话再打开；规划不出可靠的下一话就不猜，
-// 交给章节列表。上一话没读完时照旧打开它（实际读的那一版、那一页）。
+// After a completed chapter, the server's Continue Reading target follows that source and can skip a chapter available only in another member of the work.
+// Let member lists settle and plan from the completed chapter along the session route. If there is no reliable next step,
+// show the chapter list rather than guessing. For an unfinished chapter, keep the actual version and saved page.
 
-// resume 是一次在打开前规划下一话的续读。
+// resume holds a Continue Reading request that plans the next chapter before opening the reader.
 type resume struct {
-	home  *detail     // 规划用的作品详情：详情页上的那份，或为此单独取的（关掉或打开阅读器前由它载入成员）
-	last  workch.Ref  // 读完的那一话
-	from  string      // 入场动画锚点键
-	valid func() bool // 发起时的情形还在：没有换页、没有别的打开顶替
-	done  func()      // 有了结果（打开、退回或作废）时叫一次
-	// single 是作品其实只有一个来源时照旧的打开；unsure 是规划不出可靠的下一话时退回章节列表
+	home  *detail     // Work detail used for planning: the open detail or a temporary one that loads member lists.
+	last  workch.Ref  // Last completed chapter and its source.
+	from  string      // Anchor key for the reader's entry animation.
+	valid func() bool // Whether the original screen and reader request still apply.
+	done  func()      // Called once when the request opens, falls back, or is discarded.
+	// single uses ordinary opening for a single source; unsure falls back to the chapter list when there is no reliable next step.
 	single func(done func())
 	unsure func()
-	// open 打开定下的那一话；为空时直接开
+	// Optional opener for the chosen chapter. By default, open it directly.
 	open func(to step, st readerStart)
 }
 
-// multiWork 说 id 在书库里的多来源作品里：只看手上的分组投影，不发请求。
+// multiWork checks whether id belongs to a multi-source work in the current library projection. It makes no request.
 func (a *app) multiWork(id int) bool {
 	card := a.shelfWorks[id]
 	return card != nil && card.work.multi()
 }
 
-// resumeAlone 从首页续读 m：读完的是 last，服务端给的下一话是 next。作品详情为此单独取。
+// resumeAlone resumes m from Home using a temporary detail. last is the completed chapter and next is the server's next chapter for that source.
 func (a *app) resumeAlone(m *manga, last, next int, from string, done func()) {
 	a.detailForReading(m, last, from, done, func(d *detail) {
 		request, origin := a.readerRequest, a.readerOrigin()
@@ -44,7 +44,7 @@ func (a *app) resumeAlone(m *manga, last, next int, from string, done func()) {
 	})
 }
 
-// resumeWork 开始一次续读：作品详情不是详情页上的那份时，由它自己查归属、取成员。
+// resumeWork replaces any pending resume. A temporary detail loads its own work membership and member lists.
 func (a *app) resumeWork(rs *resume) {
 	if old := a.resuming; old != nil {
 		a.dropResume(old)
@@ -56,7 +56,7 @@ func (a *app) resumeWork(rs *resume) {
 	a.resumeCheck()
 }
 
-// endResume 收起一次续读，作品详情留着交给阅读器。
+// endResume completes the request without disposing of the detail that can be passed to the reader.
 func (a *app) endResume(rs *resume) {
 	if a.resuming == rs {
 		a.resuming = nil
@@ -64,7 +64,7 @@ func (a *app) endResume(rs *resume) {
 	rs.done()
 }
 
-// dropResume 收起一次续读；为此单独取的作品详情作废。
+// dropResume completes the request and cancels the temporary detail, if any.
 func (a *app) dropResume(rs *resume) {
 	a.endResume(rs)
 	if rs.home != a.detail {
@@ -72,8 +72,8 @@ func (a *app) dropResume(rs *resume) {
 	}
 }
 
-// settled 说各成员（含发起的这部）的章节都已从服务端取过：取到了（不是快照），或取不到（规划时算缺）。
-// 快照里可能还没有刚出的那一话，按它规划会说定不下来，或越过它。
+// settled requires a detail for each member, including the starting one, with no refresh in flight and either fresh data or an error.
+// A snapshot alone can omit new chapters. A failed refresh lets planning proceed with the partial result.
 func (rs *resume) settled() bool {
 	for _, id := range rs.home.work.work.MangaIDs {
 		md := rs.home.member(id)
@@ -84,7 +84,7 @@ func (rs *resume) settled() bool {
 	return true
 }
 
-// resumeCheck 在归属、成员的章节到了时看能不能规划了。
+// resumeCheck advances the pending request as work membership and chapter lists become available.
 func (a *app) resumeCheck() {
 	rs := a.resuming
 	if rs == nil {
@@ -97,7 +97,7 @@ func (a *app) resumeCheck() {
 	}
 	switch rs.home.work.sources() {
 	case sourcesOne:
-		// 照旧打开的那一路自己管 done
+		// The ordinary opener takes ownership of the completion callback.
 		done := rs.done
 		rs.done = func() {}
 		drop()
@@ -128,7 +128,7 @@ func (a *app) resumeCheck() {
 		rs.unsure()
 		return
 	}
-	// 作品详情交给阅读器（打开没成时由 openReaderAt 作废），这里只收起
+	// Pass the detail to the reader without canceling it here. openReaderAt disposes of the temporary detail if opening fails.
 	a.endResume(rs)
 	st := readerStart{home: rs.home, path: p.Enter(u, o.next.Step), hint: hintOf(o.to, o.next)}
 	if rs.open != nil {
