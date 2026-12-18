@@ -177,6 +177,7 @@ type app struct {
 	clientUpdate     *aboutUpdate
 	syncView         *syncView
 	localSync        *localSyncView
+	syncAuto         *autoSync
 	backupView       *backupView
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
@@ -355,6 +356,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.localSync = nil
+	a.stopSyncRunner()
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
 	a.extensionStores = nil
@@ -416,6 +418,7 @@ func (a *app) enterMain(resumed bool) {
 	a.subscribe()
 	a.openUpdates() // The sidebar needs its unread badge before the user opens Updates.
 	a.syncWidgets()
+	a.syncRunner()
 }
 
 // Use monochrome accents instead of MyGo's default blue.

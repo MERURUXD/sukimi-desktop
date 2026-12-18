@@ -401,6 +401,7 @@ func (a *app) leaveReader() {
 	// Apply updates that were held while the reader was open.
 	a.applyChanges()
 	a.syncWidgets()
+	a.readerClosedSync()
 }
 
 func (a *app) closeReader() {

@@ -75,6 +75,8 @@ type Dialer struct {
 
 	mu  sync.Mutex // serializes startup and shutdown to avoid opening the directory twice
 	srv atomic.Pointer[shikiserver.Server]
+	// wrote runs after a successful local write to data that SyncYomi exchanges.
+	wrote atomic.Pointer[func()]
 }
 
 // NewDialer uses dir for built-in Shiki. An empty dir disables embedded mode.
@@ -170,7 +172,16 @@ func (d *Dialer) serveLocal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "built-in Shiki is not running", http.StatusServiceUnavailable)
 		return
 	}
-	srv.Handler().ServeHTTP(w, r)
+	fn := d.wrote.Load()
+	if fn == nil || !syncedWrite(r) {
+		srv.Handler().ServeHTTP(w, r)
+		return
+	}
+	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+	srv.Handler().ServeHTTP(sw, r)
+	if sw.code < 300 {
+		(*fn)()
+	}
 }
 
 // StopLocal stops accepting requests and waits for active requests, subject

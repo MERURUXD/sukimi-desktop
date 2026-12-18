@@ -15503,6 +15503,114 @@ func (msgs Messages) ReaderRouteUnsure() string {
 	return Catalog.Format(msgs.locale, "readerRouteUnsure", nil)
 }
 
+// SettingsSyncYomiAuto says "自动同步此账号"
+// in the language the app shows.
+func SettingsSyncYomiAuto() string {
+	return Catalog.Say("settingsSyncYomiAuto", nil)
+}
+
+// SettingsSyncYomiAuto says "自动同步此账号"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAuto() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAuto", nil)
+}
+
+// SettingsSyncYomiAutoHint says "…"
+// in the language the app shows.
+func SettingsSyncYomiAutoHint(host string) string {
+	return Catalog.Say("settingsSyncYomiAutoHint", map[string]any{"host": host})
+}
+
+// SettingsSyncYomiAutoHint says "…"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAutoHint(host string) string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoHint", map[string]any{"host": host})
+}
+
+// SettingsSyncYomiAutoPaused says "自动同步已暂停。请预览书库并确认发送目的地后继续。"
+// in the language the app shows.
+func SettingsSyncYomiAutoPaused() string {
+	return Catalog.Say("settingsSyncYomiAutoPaused", nil)
+}
+
+// SettingsSyncYomiAutoPaused says "自动同步已暂停。请预览书库并确认发送目的地后继续。"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAutoPaused() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoPaused", nil)
+}
+
+// SettingsSyncYomiAutoPausedNotice says "SyncYomi 自动同步已暂停，请在设置中重新确认"
+// in the language the app shows.
+func SettingsSyncYomiAutoPausedNotice() string {
+	return Catalog.Say("settingsSyncYomiAutoPausedNotice", nil)
+}
+
+// SettingsSyncYomiAutoPausedNotice says "SyncYomi 自动同步已暂停，请在设置中重新确认"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAutoPausedNotice() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoPausedNotice", nil)
+}
+
+// SettingsSyncYomiAutoRetry says "上次同步失败，将自动重试"
+// in the language the app shows.
+func SettingsSyncYomiAutoRetry() string {
+	return Catalog.Say("settingsSyncYomiAutoRetry", nil)
+}
+
+// SettingsSyncYomiAutoRetry says "上次同步失败，将自动重试"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAutoRetry() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoRetry", nil)
+}
+
+// SettingsSyncYomiAutoTitle says "自动同步"
+// in the language the app shows.
+func SettingsSyncYomiAutoTitle() string {
+	return Catalog.Say("settingsSyncYomiAutoTitle", nil)
+}
+
+// SettingsSyncYomiAutoTitle says "自动同步"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiAutoTitle() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiAutoTitle", nil)
+}
+
+// SettingsSyncYomiBackground says "正在后台同步…"
+// in the language the app shows.
+func SettingsSyncYomiBackground() string {
+	return Catalog.Say("settingsSyncYomiBackground", nil)
+}
+
+// SettingsSyncYomiBackground says "正在后台同步…"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiBackground() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiBackground", nil)
+}
+
+// SettingsSyncYomiIntervalHint says "可设 1 至 1440，默认 15"
+// in the language the app shows.
+func SettingsSyncYomiIntervalHint() string {
+	return Catalog.Say("settingsSyncYomiIntervalHint", nil)
+}
+
+// SettingsSyncYomiIntervalHint says "可设 1 至 1440，默认 15"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiIntervalHint() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiIntervalHint", nil)
+}
+
+// SettingsSyncYomiIntervalRange says "请输入 1 至 1440 之间的整数"
+// in the language the app shows.
+func SettingsSyncYomiIntervalRange() string {
+	return Catalog.Say("settingsSyncYomiIntervalRange", nil)
+}
+
+// SettingsSyncYomiIntervalRange says "请输入 1 至 1440 之间的整数"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncYomiIntervalRange() string {
+	return Catalog.Format(msgs.locale, "settingsSyncYomiIntervalRange", nil)
+}
+
 // StatsAllTime says "全部时间"
 // in the language the app shows.
 func StatsAllTime() string {

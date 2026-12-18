@@ -228,10 +228,7 @@ func syncStateText(locale string, m locales.Messages, st *backend.SyncStatus) st
 	if st.EndDate != nil {
 		when = *st.EndDate
 	}
-	at := when.Local().Format("01-02 15:04")
-	if locale != "" && i18n.Base(locale) != "zh" {
-		at = i18n.FormatDate(locale, when.Local(), i18n.DateOptions{Skeleton: "MMMdjm"})
-	}
+	at := syncClock(locale, when)
 	switch st.State {
 	case backend.SyncStateSuccess:
 		return m.SettingsSyncLastSuccess(at)
@@ -249,6 +246,13 @@ func syncStateText(locale string, m locales.Messages, st *backend.SyncStatus) st
 		return m.SettingsSyncRestoring()
 	}
 	return m.SettingsSyncStarting()
+}
+
+func syncClock(locale string, when time.Time) string {
+	if locale != "" && i18n.Base(locale) != "zh" {
+		return i18n.FormatDate(locale, when.Local(), i18n.DateOptions{Skeleton: "MMMdjm"})
+	}
+	return when.Local().Format("01-02 15:04")
 }
 
 func (a *app) syncSettingsView() {

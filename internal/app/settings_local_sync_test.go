@@ -50,7 +50,7 @@ func TestLocalSyncManualConsentAndCancel(t *testing.T) {
 	wait(zh.SettingsSyncYomiSave())
 	s := h.a.localSync
 	f := &fictionalSync{calls: make(chan connect.SyncYomiConfig, 4)}
-	s.host = f
+	s.host, h.a.syncAuto.host = f, f
 	const addr = "https://fictional.invalid/library"
 	h.typeInto(zh.SettingsSyncServerAddress(), addr)
 	h.typeInto("API Key", "fictional")
@@ -89,7 +89,7 @@ func TestLocalSyncManualConsentAndCancel(t *testing.T) {
 
 func TestLocalSyncAddress(t *testing.T) {
 	for _, addr := range []string{"http://fictional.invalid", "https://user@fictional.invalid", "https://fictional.invalid/?key", "https://fictional.invalid/#fragment", "https://fictional.invalid:65536"} {
-		if (syncConnection{addr, "fictional"}).valid() {
+		if (syncConnection{URL: addr, Token: "fictional"}).valid() {
 			t.Fatal("unsafe destination accepted")
 		}
 	}
