@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 追踪记录与登录状态来自服务端；Bangumi 站内评分直连 bgm.tv 公开接口并本地缓存（见 tracking_bangumi.go）。
+// The server supplies tracking state; public ratings come from bgm.tv and are cached locally (see tracking_bangumi.go).
 
 type trackSheetKind int
 
@@ -22,9 +22,9 @@ const (
 	trackSheetAll trackSheetKind = iota + 1
 	trackSheetEdit
 	trackSheetSearch
-	trackSheetBgmSearch // 换评分条目：只改本机匹配，不动追踪记录
+	trackSheetBgmSearch // Changing the rating match only changes the local mapping, not the tracking binding.
 	trackSheetBgmInfo
-	trackSheetPanel // 放不下三栏时，右栏整个装进对话框
+	trackSheetPanel // Put the entire right sidebar in a dialog when three columns do not fit.
 )
 
 type trackSheet struct {
@@ -73,7 +73,7 @@ func isBangumiTracker(t backend.Tracker) bool {
 type trackView struct {
 	trackers  []backend.Tracker
 	records   []backend.Track
-	conflicts []int // 绑了不止一个条目的网站（多来源作品的成员各绑各的）
+	conflicts []int // Trackers with more than one entry linked across members of a multi-source work.
 	bgm       *backend.Tracker
 	bgmRecord *backend.Track
 	public    *mangaBangumi
@@ -125,7 +125,7 @@ func (v trackView) record(trackerID int) *backend.Track {
 	return nil
 }
 
-// recordByID 找编辑面板打开的那一条：冲突时同一网站有几条。
+// recordByID prefers the requested record for the editor, since a tracker can have several records in a conflict.
 func (v trackView) recordByID(id, trackerID int) *backend.Track {
 	for i := range v.records {
 		if v.records[i].ID == id {
@@ -154,7 +154,6 @@ func (a *app) loadTrackPanel(mangaID int) {
 	a.loadMangaTracks(mangaID)
 }
 
-// asideFlags 是侧栏下半部分摆哪些行的判断。
 type asideFlags struct {
 	bindable, manual, noLogin, others, quickBar, showCollection bool
 }
@@ -170,7 +169,7 @@ func (a *app) asideFlags(v trackView) asideFlags {
 	return f
 }
 
-// trackAside 分三段按各自画出的内容重建：整块跟着状态重建会让评分星和分布图每次都从头进场。
+// trackAside rebuilds three sections independently so unrelated updates do not restart star or distribution animations.
 func (a *app) trackAside(d *detail) {
 	c := ui.Current()
 	id := d.m.id
@@ -180,7 +179,7 @@ func (a *app) trackAside(d *detail) {
 			touch()
 		}
 	})
-	// 侧栏收进对话框时也照样建着，小组件要的面板在这里等评分取到再开
+	// Keep this watcher mounted even in the sidebar dialog. Open the widget-requested view once its rating lookup settles.
 	ui.Watch(live(func() bool { return a.bgmSheetReady(d) }), func(ready, _ bool) {
 		if ready {
 			a.openBgmSheet(d)
@@ -220,7 +219,7 @@ func (a *app) trackAside(d *detail) {
 	})
 }
 
-// asideHeadKey 是侧栏抬头画出的内容；评分星自己跟着分数走，分数不算在内。
+// asideHeadKey covers the header's rendered content but excludes the score, which the stars observe independently.
 func (a *app) asideHeadKey(id int) string {
 	v := a.trackView(id)
 	if r := v.bgmRecord; r != nil {
@@ -282,14 +281,14 @@ func (a *app) asideFoot(d *detail) {
 		buttons := ui.Row().Style(style.Gap(8), style.Wrap(true), style.Margin(0, 0, 2, 0))
 		buttonsW := buttons.Size()
 		m := locales.In(c.Locale())
-		// 和「不是这部」排不进一行时主钮用短写法：折成两行会把底下的内容挤出头部
+		// Shorten the primary label if it will not fit beside "Wrong title"; wrapping would push content out of the header.
 		bindText := func() string {
 			w := buttonsW.Get().Width
 			if w <= 0 {
 				return m.TrackingConfirmAndBind()
 			}
 			attr := style.Of(style.FontSize(fontBody), style.FontWeight(600))
-			// 两钮左右内边距各 28、钮间 8、链接图标 14 和它后面的 6
+			// Reserve 28 px of horizontal padding per button, an 8 px gap, a 14 px link icon, and 6 px after the icon.
 			room := w - shapeText(m.TrackingWrongTitle(), attr, 0).Width - 28 - 28 - 8 - 14 - 6
 			return firstFit(max(room, 1), attr, m.TrackingConfirmAndBind(), m.TrackingLink())
 		}
@@ -346,7 +345,7 @@ func (a *app) asideFoot(d *detail) {
 	}
 }
 
-// asideSpacer 吃掉侧栏多出的高度；负的上边距抵掉它多带的一份行距，放不下时不额外占位。
+// asideSpacer absorbs spare height. A negative top margin offsets the row gap so no extra space is taken when tight.
 func asideSpacer() {
 	ui.Spacer().Style(style.Margin(-14, 0, 0, 0))
 }
@@ -370,7 +369,7 @@ func (a *app) bgmBoundHead(d *detail, v trackView) {
 			status := trackStatusName(m, *v.bgm, r.Status)
 			body := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 			bodyW := body.Size()
-			// 窄栏里状态胶囊放不下就并进下面那行
+			// Move the status to the progress row if the sidebar is too narrow for the chip.
 			need := shapeText("Bangumi", style.Of(style.FontSize(fontBody), style.FontWeight(600)), 0).Width +
 				6 + shapeText(status, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 16
 			chip := func() bool { w := bodyW.Get().Width; return status != "" && (w <= 0 || need <= w) }
@@ -429,7 +428,7 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
 			s = p
 		}
-		// r 是拷贝；排队分以 pending 为准，记录分经 epoch 刷新后再读 trackView。
+		// r is a snapshot. Re-read the current record from trackView on epoch updates; queued score edits take precedence.
 		if rec := a.trackView(d.m.id).bgmRecord; rec != nil {
 			s = int(math.Round(rec.Score))
 			if p, ok := a.pendingTrackScore(d.m.id, rec.ID); ok {
@@ -487,7 +486,7 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 						style.Width(func() float32 { return starSize * fills[i].Get() }),
 						style.Height(starSize), style.Overflow(style.Clip),
 					).Children(func() {
-						// 图标默认在容器里居中，裁剪宽度变化时要固定图标的位置。
+						// Pin the icon as the clipping width changes; otherwise it would recenter within the container.
 						ui.Icon(iconStarFill).Style(
 							style.Position(style.Absolute), style.Left(0), style.Top(0),
 							style.Width(starSize), style.Height(starSize), style.TextColor(accent),
@@ -545,7 +544,7 @@ func (a *app) bgmStarRow(d *detail, v trackView, r backend.Track) {
 	})
 }
 
-// displayTrackChapter 返回记录当前应显示的话数，含排队中尚未落盘的进度修改。
+// displayTrackChapter shows the latest queued progress edit even before the server confirms it.
 func (a *app) displayTrackChapter(mangaID int, r backend.Track) float64 {
 	q := a.mangaTracking(mangaID).queue
 	for i := len(q) - 1; i >= 0; i-- {
@@ -556,7 +555,7 @@ func (a *app) displayTrackChapter(mangaID int, r backend.Track) float64 {
 	return r.LastChapterRead
 }
 
-// pendingTrackScore 返回这条记录排队中（含正在发送）最后一次改分的分数。
+// pendingTrackScore returns the most recent queued score edit for the record, including one being sent.
 func (a *app) pendingTrackScore(mangaID, recordID int) (int, bool) {
 	q := a.mangaTracking(mangaID).queue
 	for i := len(q) - 1; i >= 0; i-- {
@@ -569,7 +568,7 @@ func (a *app) pendingTrackScore(mangaID, recordID int) (int, bool) {
 	return 0, false
 }
 
-// 仅当评分档位为 0–10 的整数（升序或降序）时才画得成五颗星。
+// The five-star control expects 11 choices representing integer steps from 0 through 10, ascending or descending.
 func tenPointScores(scores []string) bool {
 	if len(scores) != 11 {
 		return false
@@ -603,7 +602,7 @@ func (a *app) bgmGuessHead(d *detail, v trackView) {
 	case v.public != nil && !v.public.loading:
 		sub = locales.In(c.Locale()).TrackingMatchNotFound()
 	}
-	// 窄栏里「可能是：…」截得认不出时只写条目名
+	// On a narrow sidebar, fall back to the entry name if the full possible-match label would obscure it.
 	name := sub
 	if v.subject != nil && !v.rejected {
 		name = v.subject.DisplayName()
@@ -638,7 +637,7 @@ func (a *app) bgmRating(d *detail, v trackView) {
 		if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
 			return p
 		}
-		// 同一条记录取最新的分数；v 里没有对应记录的（组件实验室）用它自带的
+		// Use the latest value only for the same record; the component lab may supply a record not in trackView.
 		if now := a.trackView(d.m.id).bgmRecord; now != nil && now.ID == r.ID {
 			r = now
 		}
@@ -684,7 +683,7 @@ func (a *app) bgmRating(d *detail, v trackView) {
 			})
 			ui.Row().Style(style.Gap(3), style.Margin(4, 0, 0, 0)).Children(func() {
 				for i := range s.Rating.Counts {
-					// 窄栏里一列比「你」的外文写法还窄，让字从列里两边伸出去，不截断
+					// A translated "You" label can be wider than one column. Let it extend on either side rather than clipping it.
 					ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
 						ui.Text(func() string {
 							switch {
@@ -708,7 +707,7 @@ func (a *app) bgmRating(d *detail, v trackView) {
 	})
 }
 
-// bgmCollectionMini 在侧栏里放一条紧凑的收藏分布条和人数最多的两项摘要，与条目面板里的 shareBar 同色阶。
+// bgmCollectionMini shows the two largest counts and a compact bar with the same colors as the entry sheet's shareBar.
 func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	sum := col.Wish + col.Doing + col.Collect + col.OnHold + col.Dropped
 	if sum <= 0 {
@@ -723,7 +722,7 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	prefs := kitPrefs()
 	box := ui.Column().Style(style.Gap(5)).Label(m.TrackingCollections() + " " + total)
 	boxW := box.Size()
-	// 图例放不下两项时只留人数最多的一项，再放不下只写总数
+	// As space runs out, show only the largest category, then only the total.
 	fits := func() int {
 		w := boxW.Get().Width
 		if w <= 0 {
@@ -792,7 +791,7 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	})
 }
 
-// topShareSegs 挑出人数最多的至多 limit 个非零项，返回时保持原顺序以与彩条从左到右对应。
+// topShareSegs picks up to limit categories with the largest nonzero counts but preserves the bar's left-to-right order.
 func topShareSegs(segs []shareSeg, limit int) []shareSeg {
 	var idx []int
 	for i, s := range segs {
@@ -812,8 +811,8 @@ func topShareSegs(segs []shareSeg, limit int) []shareSeg {
 	return out
 }
 
-// bgmQuickBar 是仅用 Bangumi 时的底部快捷栏：高度与左侧「继续阅读」按钮行齐平，
-// 提供进度步进、推送本地进度与打开 Bangumi 网页。
+// bgmQuickBar appears when Bangumi is the only tracker shown. It lines up with the Continue reading button on the left
+// and offers chapter stepping, pushing local progress, and opening the Bangumi entry.
 func (a *app) bgmQuickBar(d *detail, v trackView, mt *mangaTracking) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -980,8 +979,8 @@ func moreLink(label, aria string, do func()) {
 	}).OnClick(do)
 }
 
-// chevronEnd 是行尾的小箭头。箭头笔画只占图标中间，右边留白约 4.7px，用负外边距把笔画推到行的右缘，
-// 和分布图等贴满整行宽度的内容右边对齐。
+// chevronEnd offsets the icon's roughly 4.7 px of right-side padding with a negative margin
+// so the glyph lines up with the right edge of full-width content such as the distribution chart.
 func chevronEnd(hovered func() bool, color style.Color) ui.Element {
 	opts := iconAnimOpts{Hovered: hovered, Opacity: 0.5}
 	if color.A > 0 {
@@ -1025,7 +1024,7 @@ func (a *app) bgmSheetReady(d *detail) bool {
 	return d.bgmSheet != "" && b != nil && !b.loading && (b.loaded || b.message != nil)
 }
 
-// openBgmSheet：取不到条目（没找到、排除了、连不上）就改开手动匹配。
+// openBgmSheet falls back to manual matching when an entry is unavailable (missing, rejected, or not reachable).
 func (a *app) openBgmSheet(d *detail) {
 	sheet := d.bgmSheet
 	d.bgmSheet = ""

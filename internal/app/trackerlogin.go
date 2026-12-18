@@ -13,24 +13,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// trackerLoginWait 是等网站把用户送回来的上限，过了就关掉本机监听。
+// trackerLoginWait caps the wait for the browser redirect; the loopback listener closes when it expires.
 const trackerLoginWait = 10 * time.Minute
 
-// trackerLogin 是正在登录的一个追踪网站：能收回调时在本机监听，另外总能贴令牌。
-// 令牌发出即清，收起时也清；回调地址带授权码，只在后台交给服务端。
+// trackerLogin holds one sign-in attempt. It offers pasted-token sign-in and listens locally when callbacks are possible.
+// Clear the token on submission or dismissal. Send the callback URL (which contains a code) in the background.
 type trackerLogin struct {
 	tracker   int
 	name      string
-	listening bool // 本机在等网站送回来
-	noApp     bool // 服务端没在这个网站注册应用，只能贴令牌
+	listening bool // Waiting for the tracker to redirect the browser to this device.
+	noApp     bool // The server has no app registered with this tracker; use a pasted token.
 	token     string
 	busy      bool
 	problem   catalogError
-	// ctx 管这次登录发出的请求（等回调、交令牌），收起即取消
+	// ctx covers this attempt's callback wait and sign-in requests and is canceled on dismissal.
 	ctx      context.Context
 	cancel   context.CancelFunc
-	waiter   *oauthcb.Waiter    // 收起时当场关，马上能再登录
-	stopWait context.CancelFunc // 停止等回调
+	waiter   *oauthcb.Waiter    // Close immediately on dismissal so a new attempt can listen again.
+	stopWait context.CancelFunc // Cancel just the callback wait, not the entire sign-in attempt.
 }
 
 func (l *trackerLogin) close() {
@@ -48,7 +48,7 @@ func (a *app) closeTrackerLogin() {
 	}
 }
 
-// startTrackerLogin 打开网站的登录页；登录页把用户送回本机的，在回环地址上等它。
+// startTrackerLogin opens the tracker's sign-in page and listens on loopback if the redirect points back to this device.
 func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 	if _, ok := a.conn.(backend.TrackerLogins); !ok {
 		return
@@ -76,7 +76,7 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 			return func() {
 				cancel()
 				if a.trackerLogin != l || !l.listening {
-					return // 已收起或改贴令牌：送回来的不用
+					return // The attempt was dismissed or switched to token entry; ignore the callback.
 				}
 				l.listening = false
 				if err != nil {
@@ -89,11 +89,10 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 	}
 	if err := openMangaURL(open, openURL); err != nil {
 		l.problem = catalogError(locales.Messages.TrackingLoginBadURL)
-		l.stopListening() // 还能贴令牌
+		l.stopListening() // Pasted-token sign-in is still available.
 	}
 }
 
-// stopListening 关掉本机监听，不再收网站送回来的。
 func (l *trackerLogin) stopListening() {
 	if l.waiter != nil {
 		l.stopWait()
@@ -102,7 +101,7 @@ func (l *trackerLogin) stopListening() {
 	l.listening = false
 }
 
-// submitTrackerToken 用贴的令牌登录：先关掉本机监听，两种登录不同时进行。
+// submitTrackerToken closes the listener before sending the token so it cannot also send a callback in this attempt.
 func (a *app) submitTrackerToken() {
 	l := a.trackerLogin
 	if l == nil || l.busy || l.token == "" {
@@ -114,8 +113,8 @@ func (a *app) submitTrackerToken() {
 	a.exchangeTrackerLogin(l, "", token)
 }
 
-// exchangeTrackerLogin 把回调地址或令牌交给服务端。只在界面线程上调用，busy 让两种登录互斥：
-// 同时交两份不同账号的凭据，后回来的那份决定服务端登的是谁。
+// exchangeTrackerLogin sends the callback URL or token in the background. Call on the UI thread; busy prevents overlap within this attempt.
+// Otherwise, of two exchanges for different accounts, the one the server finishes last would determine the tracker login.
 func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 	logins, ok := a.conn.(backend.TrackerLogins)
 	if !ok || l.busy {
@@ -138,7 +137,7 @@ func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 	})
 }
 
-// loginErrorText 是登录失败的原因，抹掉其中的凭据（网站或服务端可能回显）。
+// loginErrorText masks credentials that the tracker or server may echo in a sign-in error.
 func loginErrorText(m locales.Messages, err error, secrets ...string) string {
 	if err == nil {
 		return ""
@@ -146,7 +145,7 @@ func loginErrorText(m locales.Messages, err error, secrets ...string) string {
 	return maskSecrets(errorDetail(m, err), secrets)
 }
 
-// callbackCode 是回调地址里的授权码，报错可能只带它不带整个地址。
+// callbackCode extracts the code, which an error might echo without the rest of the callback URL.
 func callbackCode(cb string) string {
 	u, err := url.Parse(cb)
 	if err != nil {
@@ -155,8 +154,8 @@ func callbackCode(cb string) string {
 	return u.Query().Get("code")
 }
 
-// abandonedLogin 收尾已收起的那次登录：取消可能晚于服务端登录成功，
-// 只要不是确定没登上，就重读网站列表，以服务端为准。
+// abandonedLogin handles completion after dismissal. Cancellation can arrive after the server has accepted the sign-in.
+// On success or cancellation, reload the tracker list instead of assuming the sign-in did not happen.
 func (a *app) abandonedLogin(err error) {
 	if err == nil || errors.Is(err, context.Canceled) {
 		a.loadTrackers()
@@ -201,7 +200,7 @@ func (a *app) logoutTracker(k backend.Tracker) {
 	})
 }
 
-// trackerLoginPanel 画在正在登录的网站那行下面。
+// trackerLoginPanel appears below the row for the tracker being signed in to.
 func (a *app) trackerLoginPanel(l *trackerLogin) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

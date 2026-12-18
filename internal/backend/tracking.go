@@ -2,16 +2,16 @@ package backend
 
 import "context"
 
-// Tracker 是一个追踪网站（AniList、Bangumi 等）在当前账号下的样子。
+// Tracker is a tracking service (such as AniList or Bangumi) as seen by the current account.
 type Tracker struct {
 	ID   int
 	Name string
-	// LoggedIn 为假时要先在服务端登录这个网站；TokenExpired 是登录过但网站不再认。
+	// Sign in on the server if LoggedIn is false. TokenExpired means the tracker no longer accepts the existing login.
 	LoggedIn, TokenExpired bool
-	// AuthURL 是去网站登录的地址（实现了 TrackerLogins 才有），网站把用户送回的地址交给 LoginTracker；
-	// 空为服务端没在这个网站注册应用，只能贴令牌。
+	// AuthURL is the sign-in page for TrackerLogins. Pass the resulting redirect URL to LoginTracker.
+	// If empty on such a connection, the server has no registered app on the tracker and requires a pasted token.
 	AuthURL string
-	// Scores 是能打的分（网站自己的计分方式，低分在前）。
+	// Scores lists the scores available in the tracker's own scoring format, lowest first.
 	Scores               []string
 	Statuses             []TrackStatus
 	SupportsPrivate      bool
@@ -24,31 +24,31 @@ type TrackStatus struct {
 	Name  string
 }
 
-// Track 把当前账号的一部作品绑到网站上的一个条目。
+// Track links a manga in the current account to an entry on a tracker.
 type Track struct {
 	ID, MangaID, TrackerID int
-	// RemoteID 是网站上的条目编号，原样当字符串（Suwayomi 给的超过 53 位）。
+	// RemoteID is the tracker entry ID. Keep it as a string: Suwayomi IDs may exceed 53 bits of precision.
 	RemoteID        string
 	Title, URL      string
 	Status          int
 	LastChapterRead float64
-	TotalChapters   int // 0 为不知道
-	// Score 是网站自己的分制下的分，DisplayScore 是它在 Tracker.Scores 里的写法。
+	TotalChapters   int // Zero if unknown.
+	// Score uses the tracker's own scale; DisplayScore is the corresponding label in Tracker.Scores.
 	Score        float64
 	DisplayScore string
-	// StartDate、FinishDate 是日历日 YYYY-MM-DD，空为没有。
+	// StartDate and FinishDate are YYYY-MM-DD calendar dates. Empty means unset.
 	StartDate, FinishDate string
 	Private               bool
 }
 
-// TrackSearchResult 是能绑的一个网站条目。StartDate 按网站给的原样。
+// TrackSearchResult is an entry that can be linked. StartDate is preserved as returned by the tracker.
 type TrackSearchResult struct {
 	RemoteID                                           string
 	Title, PublishingType, PublishingStatus, StartDate string
-	TotalChapters                                      int // 0 为不知道
+	TotalChapters                                      int // Zero if unknown.
 }
 
-// TrackPatch 改一条绑定，nil 的不动。Score 是 Tracker.Scores 之一。
+// TrackPatch changes a binding, leaving nil fields unchanged. Score is one of Tracker.Scores.
 type TrackPatch struct {
 	Status          *int
 	LastChapterRead *float64
@@ -56,50 +56,50 @@ type TrackPatch struct {
 	Private         *bool
 }
 
-// Tracking 是追踪网站与绑定。服务端回了成功却没确认（缺数据、记录对不上）时报 ErrIncomplete。
-// 进度不由服务端自动推：读完以后由界面按自己的话号判断推、拉。
+// Tracking exposes trackers and their bindings. Missing or mismatched data in a success response is ErrIncomplete.
+// The server does not push progress after reading. The client uses chapter numbers to decide what to push or pull.
 type Tracking interface {
 	Trackers(ctx context.Context) ([]Tracker, error)
 	Tracks(ctx context.Context, manga int) ([]Track, error)
-	// TrackedMangas 是几部作品里绑过追踪的那些。
+	// TrackedMangas returns the tracked subset of the supplied manga IDs.
 	TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	SearchTracker(ctx context.Context, tracker int, query string) ([]TrackSearchResult, error)
-	// BindTrack 绑上网站条目；private 为 nil 时用网站上的设置。Suwayomi 只认这次会话里
-	// SearchTracker 搜到过的 remoteID，所以先搜一次再绑。
+	// BindTrack links a tracker entry. A nil private keeps the privacy setting on the tracker.
+	// Suwayomi requires that SearchTracker has returned this remoteID in the current session.
 	BindTrack(ctx context.Context, manga, tracker int, remoteID string, private *bool) (Track, error)
 	UpdateTrack(ctx context.Context, track int, p TrackPatch) (Track, error)
-	// RefreshTrack 从网站重新取这条绑定。
+	// RefreshTrack reloads the binding from the tracker.
 	RefreshTrack(ctx context.Context, track int) (Track, error)
-	// UnbindTrack 解除绑定；deleteRemote 时也删掉网站上的条目。
+	// UnbindTrack removes the binding. With deleteRemote it also removes the entry from the user's list if supported.
 	UnbindTrack(ctx context.Context, track int, deleteRemote bool) error
 }
 
-// WorkTracking 是多来源作品的作品级追踪（Shiki）：作品在一个网站上只绑一个条目，写操作对网站只调一次、
-// 写给每个成员。Conn 不一定实现，界面用类型断言取；服务端过旧时 WorkTrackingSupported 为假。
-// 条目用 tracker 与 remoteID 指明：成员绑了不同条目（冲突）时，除了 UnbindWorkTrack 都报 ErrRejected。
+// WorkTracking provides work-level tracking on Shiki: a work links to one entry per tracker. Apply a tracker-side mutation once for the work instead of once per member;
+// apply the confirmed result across members. Conn can omit this interface, and older servers report false from WorkTrackingSupported.
+// Conflicting entries cause ErrRejected on bind, update, refresh, and advance. UnbindWorkTrack can resolve the conflict.
 type WorkTracking interface {
 	WorkTrackingSupported(ctx context.Context) (bool, error)
 	WorkTracks(ctx context.Context, work int64) ([]WorkTrack, error)
-	// BindWorkTrack 把网站条目补到 progress（界面按统一章节算的进度，服务端不比不同来源的话号）。
+	// BindWorkTrack advances the remote entry to at least progress without rewinding. The client calculates progress from unified chapters; the server cannot compare chapter numbers across sources.
 	BindWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, private *bool, progress float64) (WorkTrack, error)
 	UpdateWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, p TrackPatch) (WorkTrack, error)
 	RefreshWorkTrack(ctx context.Context, work int64, tracker int, remoteID string) (WorkTrack, error)
-	// AdvanceWorkTrack 只往前推：服务端先取网站上的进度，不比它高就不写，用户从列表删掉的条目不再加回。
+	// AdvanceWorkTrack reads remote progress first, only writes remotely to move it forward, and does not re-add deleted entries.
 	AdvanceWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, progress float64) (WorkTrack, error)
 	UnbindWorkTrack(ctx context.Context, work int64, tracker int, remoteID string, deleteRemote bool) error
 }
 
-// WorkTrack 是作品在一个网站上绑的一个条目：Track 取首选成员的那条（没有就取另一个成员的），
-// MangaIDs 是绑着它的成员。同一网站出现两条是冲突。
+// WorkTrack is one tracker entry for a work. Track comes from the preferred member if bound, or another bound member.
+// MangaIDs lists the members bound to this entry. Two entries on the same tracker indicate a conflict.
 type WorkTrack struct {
 	Track
 	MangaIDs []int
 }
 
-// TrackerLogins 是在服务端上登录、退出追踪网站（Shiki）。Conn 不一定实现，界面用类型断言取。
+// TrackerLogins is an optional Conn capability for signing in to and out of trackers on the server (Shiki).
 type TrackerLogins interface {
-	// LoginTracker 用网站送回的地址（callbackURL）或用户贴的令牌（token）登录，二者只给一个。
-	// 都是凭据：不保存、不进日志与错误信息。
+	// LoginTracker accepts either the URL the tracker redirected to (callbackURL) or a pasted token, not both.
+	// The client must not persist either credential or include it in logs or errors.
 	LoginTracker(ctx context.Context, tracker int, callbackURL, token string) error
 	LogoutTracker(ctx context.Context, tracker int) error
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// trackScope 是一次追踪操作的对象：多来源作品在服务端支持作品级追踪时按作品，其余按条目。
+// trackScope targets a multi-source work when the server supports work-level tracking, and a single manga otherwise.
 type trackScope struct {
 	work    int64
 	primary int
@@ -19,7 +19,7 @@ type trackScope struct {
 
 func (sc trackScope) byWork() bool { return sc.work != 0 }
 
-// trackScopeOf 每次操作都按服务端此刻的归属定，不用界面里可能过时的作品。
+// trackScopeOf checks current server-side membership for every operation instead of relying on stale UI state.
 func trackScopeOf(ctx context.Context, s backend.Conn, mangaID int) (trackScope, error) {
 	wt, ok := s.(backend.WorkTracking)
 	ws, ok2 := s.(backend.Works)
@@ -39,7 +39,7 @@ func trackScopeOf(ctx context.Context, s backend.Conn, mangaID int) (trackScope,
 	return trackScope{work: w.ID, primary: w.PrimaryMangaID, members: w.MangaIDs}, nil
 }
 
-// acceptWork 认作品级写操作的结果：条目对得上、打开的这一部在绑定里，再整份重读（这时各成员的记录一致）。
+// acceptWork checks the returned entry and open manga's membership, then reloads and accepts the work's bindings.
 func (out *trackCommandResult) acceptWork(ctx context.Context, s backend.Conn, sc trackScope, mangaID int, w backend.WorkTrack, err error, trackerID int, remoteID string, unconfirmed catalogError) error {
 	if err != nil {
 		return incomplete(err, unconfirmed)
@@ -56,7 +56,7 @@ func (out *trackCommandResult) acceptWork(ctx context.Context, s backend.Conn, s
 	return nil
 }
 
-// trackRecords 是界面上这一部的绑定。按作品时每个绑定投影到打开的这一部上：成员哪个先绑的不重要。
+// trackRecords projects work-level bindings onto the manga open in the UI, regardless of which member was first bound.
 func trackRecords(ctx context.Context, s backend.Conn, sc trackScope, mangaID int) ([]backend.Track, error) {
 	if !sc.byWork() {
 		return s.Tracks(ctx, mangaID)
@@ -73,7 +73,7 @@ func trackRecords(ctx context.Context, s backend.Conn, sc trackScope, mangaID in
 	return out, nil
 }
 
-// conflictedTrackers 是绑了不止一个条目的网站：成员原先各绑各的，关联后由用户解除多余的。
+// conflictedTrackers finds sites with multiple bindings. The user must unbind extra entries after linking their members.
 func conflictedTrackers(records []backend.Track) []int {
 	var seen, out []int
 	for _, r := range records {
@@ -85,7 +85,7 @@ func conflictedTrackers(records []backend.Track) []int {
 	return out
 }
 
-// workChapters 取各成员的章节并统一；read 是读完的实际版本。
+// workChapters merges member chapters and marks which source versions were read.
 func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Unified, map[workch.Ref]bool, error) {
 	u, chs, err := unifyMembers(ctx, s, sc.primary, sc.members)
 	read := map[workch.Ref]bool{}
@@ -97,8 +97,8 @@ func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Un
 	return u, read, err
 }
 
-// unifyMembers 从服务端取各成员此刻的章节并统一，连同每个实际版本的章节。任一成员取不到就报错：
-// 缺了成员的统一结果会把别的来源独有的话当成缺话去补，或把同一话当成两话。
+// unifyMembers returns the unified view and original chapter versions. It must fetch every member's current chapters:
+// unifying only some members could mistake a source-only chapter for a gap or count the same chapter twice.
 func unifyMembers(ctx context.Context, s backend.Books, primary int, members []int) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
 	var sources []workch.Source
 	chs := map[workch.Ref]backend.Chapter{}
@@ -120,8 +120,8 @@ func unifyMembers(ctx context.Context, s backend.Books, primary int, members []i
 	return workch.Unify(primary, sources, nil), chs, nil
 }
 
-// trackableEntries 是统一视图里号能对上追踪网站话数的行：主序列连续编号时，不在冲突区的整话与它的拆分。
-// 按季重新编号、单行本、另成一列的来源、小数话与番外都不算，它们的号和网站的话数对不上，宁可少推少拉。
+// trackableEntries keeps unambiguous, non-conflicting chapters and parts from the continuously numbered main sequence.
+// Seasons, volumes, separate source sequences, fractional chapters, and extras cannot be matched reliably to the tracker.
 func trackableEntries(u workch.Unified) []workch.Entry {
 	if len(u.Sequences) == 0 || u.Sequences[0].Scheme != workch.Continuous {
 		return nil
@@ -137,8 +137,8 @@ func trackableEntries(u workch.Unified) []workch.Entry {
 	return out
 }
 
-// workTrackProgress 是作品读到的话数：可靠认号的整话里读过的最高一话，任一版本读完即算；
-// 拆开的一话要看得出拆法完整（从第 1 部分起连续、至少两部分、没有认不出位置的「下篇」）且都读完才算。
+// workTrackProgress finds the highest reliably numbered chapter read. Any read version completes a whole chapter.
+// Count a split chapter only if all its parts are read and form a complete sequence from 1, with at least two parts and no unresolved 「下篇」.
 func workTrackProgress(u workch.Unified, read map[workch.Ref]bool) float64 {
 	whole := map[workch.Num]bool{}
 	parts := map[workch.Num]map[int8]bool{}
@@ -167,7 +167,7 @@ func workTrackProgress(u workch.Unified, read map[workch.Ref]bool) float64 {
 	return float64(top) / 1000
 }
 
-// splitDone：各部分编号是 1..n 且都读过。认不出位置的部分（只有「下篇」时）编号不在其中，自然不算。
+// splitDone requires read parts at 1..n. A lone unresolved 「下篇」 has no usable index in that range.
 func splitDone(ps map[int8]bool) bool {
 	for i := 1; i <= len(ps); i++ {
 		if !ps[int8(i)] {
@@ -177,7 +177,7 @@ func splitDone(ps map[int8]bool) bool {
 	return true
 }
 
-// workPullTargets 是网站进度 remote 覆盖到的未读版本：只看 trackableEntries，同一话的各版本都标。
+// workPullTargets returns all unread versions at or before remote progress, limited to entries eligible for tracking.
 func workPullTargets(u workch.Unified, read map[workch.Ref]bool, remote float64) []workch.Ref {
 	var out []workch.Ref
 	for _, e := range trackableEntries(u) {
