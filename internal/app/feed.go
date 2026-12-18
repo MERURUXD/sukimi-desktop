@@ -92,16 +92,29 @@ func (a *app) feedCover(m *manga, section, slot string) {
 // 只往左转：右沿留在封面以内，不碰空隙里的未读圆点；左角伸出不到 feedPad，落在行的悬停底色里。
 func (a *app) feedStack(m *manga, section, slot string) {
 	t := ui.Untrack(ui.Current().Theme)
+	// The layers have no clip: a rotated clip is a mask the renderer cannot
+	// shift as the list scrolls, so it rasterized every layer's mask again
+	// each frame, and scrolling the updates page dropped to about 30 fps.
+	// The cover rounds its own corners and crops itself to fit; the shimmer
+	// and the NSFW blur would spill out, so until the plain cover can show
+	// the layers are bare cards.
+	plain := live(func() bool { return a.cover(m) != nil && a.nsfwCoverState(m) == nsfwCoverClear })
 	layer := func(key string, deg, veil float32) {
 		box := ui.Box().Key(key).IgnoreInput(true).Style(
 			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(feedCoverW), style.Height(feedCoverH),
-			style.Radius(feedCoverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Radius(feedCoverR), style.Background(style.Palette.Surface),
 			style.Rotate(deg), style.Origin(0.5, 1),
 		)
 		box.Children(func() {
-			a.coverArtLive(box, m, func() bool { return false }, "")
+			ui.DynamicOn(plain, func(plain bool) {
+				if plain {
+					if art := a.coverArtLive(box, m, func() bool { return false }, ""); art != (ui.Element{}) {
+						art.Style(style.Radius(feedCoverR))
+					}
+				}
+			})
 			// 往页面底色里退，深色下压暗、浅色下变淡
-			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(t.Background.Alpha(veil)))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(feedCoverR), style.Background(t.Background.Alpha(veil)))
 		})
 	}
 	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true)).Children(func() {

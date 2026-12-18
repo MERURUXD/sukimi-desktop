@@ -421,3 +421,34 @@ func TestStoredErrorsFollowLocale(t *testing.T) {
 		})
 	}
 }
+
+// TestRotatedElementsDoNotClip keeps clips off rotated elements. The
+// renderer moves the mask of a plain clip as a list scrolls, but rasterizes
+// a rotated clip's mask again every frame it moves: the fanned covers of the
+// updates page clipped so, and scrolling the page fell to about 30 fps. A
+// rotated element rounds what it holds instead (an image's own Radius).
+func TestRotatedElementsDoNotClip(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name != "Style" {
+			return
+		}
+		var rotates, clips bool
+		for _, arg := range call.Args {
+			c, ok := arg.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			switch pkg, name := selectorCall(c); {
+			case pkg == "style" && name == "Rotate":
+				rotates = true
+			case pkg == "style" && name == "Overflow" && len(c.Args) == 1:
+				if sel, ok := c.Args[0].(*ast.SelectorExpr); ok && sel.Sel.Name == "Clip" {
+					clips = true
+				}
+			}
+		}
+		if rotates && clips {
+			t.Errorf("%s: a rotated element clips; its mask is rasterized again every frame it moves", pos)
+		}
+	})
+}
