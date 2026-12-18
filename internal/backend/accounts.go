@@ -33,4 +33,4 @@ type User struct {
 // MinPasswordLen is Shiki's minimum password length in bytes.
 const MinPasswordLen = 8
 
-var ErrNameTaken = errors.New("这个名字已有账号")
+var ErrNameTaken = errors.New("an account with this username already exists")

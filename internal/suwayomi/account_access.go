@@ -18,7 +18,7 @@ type settingsAccountWire struct {
 
 type downloadSettingsAccountWire = settingsAccountWire
 
-var errSettingsAccountResponse = errors.New("当前账号的权限响应不完整")
+var errSettingsAccountResponse = errors.New("incomplete permissions response for the current account")
 
 func (w settingsAccountWire) access() (userID int, global bool, err error) {
 	if w.ID == nil || w.Roles == nil || w.Permissions == nil || *w.ID < 0 {

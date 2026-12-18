@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-var ErrPersistence = errors.New("Bangumi 缓存读写失败")
+var ErrPersistence = errors.New("Bangumi cache read or write failed")
 
 const maxStoreBytes = 8 << 20
 
@@ -62,19 +62,19 @@ func (s *Store) load() error {
 	}
 	var saved savedStore
 	if len(data) > maxStoreBytes || !utf8.Valid(data) || json.Unmarshal(data, &saved) != nil || saved.Version != 1 {
-		return fmt.Errorf("%w: 快照格式无效", ErrPersistence)
+		return fmt.Errorf("%w: invalid snapshot format", ErrPersistence)
 	}
 	for id, item := range saved.Subjects {
 		if id != item.Subject.ID || !validSubject(item.Subject) {
-			return fmt.Errorf("%w: 条目格式无效", ErrPersistence)
+			return fmt.Errorf("%w: invalid subject format", ErrPersistence)
 		}
 	}
 	for _, item := range saved.Matches {
 		if !item.Key.valid() || item.Match.SubjectID < 0 {
-			return fmt.Errorf("%w: 匹配格式无效", ErrPersistence)
+			return fmt.Errorf("%w: invalid match format", ErrPersistence)
 		}
 		if _, exists := s.matches[item.Key]; exists {
-			return fmt.Errorf("%w: 匹配标识重复", ErrPersistence)
+			return fmt.Errorf("%w: duplicate match key", ErrPersistence)
 		}
 		s.matches[item.Key] = item.Match
 	}
@@ -104,7 +104,7 @@ func (s *Store) saveLocked() error {
 	})
 	data, err := json.Marshal(saved)
 	if err != nil || len(data)+1 > maxStoreBytes {
-		return fmt.Errorf("%w: 快照无法编码或过大", ErrPersistence)
+		return fmt.Errorf("%w: snapshot encoding failed or exceeded the size limit", ErrPersistence)
 	}
 	data = append(data, '\n')
 	if err := replaceFile(s.path, data); err != nil {

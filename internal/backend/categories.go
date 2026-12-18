@@ -1,6 +1,12 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrDefaultCategory identifies an operation disallowed on the default category.
+var ErrDefaultCategory = errors.New("cannot rename, delete, move, or set metadata on the default category")
 
 // Inclusion controls whether a category participates in library updates.
 // InclusionUnset follows the server default: if any categories are explicitly

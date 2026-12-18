@@ -76,7 +76,7 @@ func (l *Live) Subscribe(ctx context.Context, query string, vars map[string]any,
 }
 
 // errMalformedFrame identifies an undecodable server frame without including its contents, which could contain credentials.
-var errMalformedFrame = errors.New("订阅消息格式不对")
+var errMalformedFrame = errors.New("malformed subscription message")
 
 type permanentError struct{ err error }
 
@@ -136,7 +136,7 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 		}
 		var m wsMessage
 		if err := json.Unmarshal(b, &m); err != nil {
-			return wsMessage{}, fmt.Errorf("%w：%w", errMalformedFrame, err)
+			return wsMessage{}, fmt.Errorf("%w: %w", errMalformedFrame, err)
 		}
 		return m, nil
 	}
@@ -197,7 +197,7 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 				Errors []struct{ Message string } `json:"errors"`
 			}
 			if err := json.Unmarshal(m.Payload, &p); err != nil {
-				return true, fmt.Errorf("%w：%w", errMalformedFrame, err)
+				return true, fmt.Errorf("%w: %w", errMalformedFrame, err)
 			}
 			if len(p.Errors) > 0 {
 				return l.subscriptionError(token, p.Errors[0].Message)
@@ -213,7 +213,7 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 			return l.subscriptionError(token, msg)
 		case "complete":
 			conn.Close(websocket.StatusNormalClosure, "")
-			return true, &permanentError{errors.New("服务端结束了订阅")}
+			return true, &permanentError{errors.New("server ended the subscription")}
 		}
 	}
 }
@@ -224,9 +224,9 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 func (l *Live) subscriptionError(token, msg string) (bool, error) {
 	if strings.Contains(msg, "Unauthorized") {
 		l.Tokens.Reject(token)
-		return false, errors.New("订阅令牌失效")
+		return false, errors.New("subscription token is invalid")
 	}
-	return true, &permanentError{fmt.Errorf("订阅出错：%s", firstLine(msg))}
+	return true, &permanentError{fmt.Errorf("subscription error: %s", firstLine(msg))}
 }
 
 // The server can attach a Java stack trace; keep only the first line.

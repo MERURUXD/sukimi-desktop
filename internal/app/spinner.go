@@ -36,7 +36,7 @@ func loadSpinner() {
 		for _, l := range ic.SnapshotFor(lineicon.DefaultStroke).O {
 			n := spinnerNum.FindAllString(l.D, -1)
 			if len(n) != 4 {
-				panic("spinner: loader 刻线不是单段直线：" + l.D)
+				panic("spinner: loader tick is not a single straight segment: " + l.D)
 			}
 			var v [4]float32
 			for i, s := range n {

@@ -77,12 +77,12 @@ type MigrateStepError struct {
 }
 
 func (e *MigrateStepError) Error() string {
-	return fmt.Sprintf("迁移第 %d 步失败：%v", e.Step, e.Err)
+	return fmt.Sprintf("migration step %d failed: %v", e.Step, e.Err)
 }
 func (e *MigrateStepError) Unwrap() error { return e.Err }
 
 // ErrStillDownloading means the original title is downloading or queued with the downloader running; download deletion and library removal were not attempted.
-var ErrStillDownloading = errors.New("旧作品的章节正在下载")
+var ErrStillDownloading = errors.New("chapters from the original manga are being downloaded")
 
 // Migration moves a title between sources. The UI copies separate entry-level marks such as Read Later through Meta.
 type Migration interface {

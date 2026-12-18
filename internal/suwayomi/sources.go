@@ -72,7 +72,7 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 	case backend.UninstallExtension:
 		patch.Uninstall = &yes
 	default:
-		return fmt.Errorf("不认识的扩展操作 %q", action)
+		return fmt.Errorf("unknown extension action %q", action)
 	}
 	r, err := ChangeExtension(ctx, s, id, patch)
 	if err != nil {
@@ -267,7 +267,7 @@ func sourceSettings[P SourcePreferenceFields](fields []P) ([]backend.Setting, er
 
 // Do not include the setting value in errors; it may contain credentials.
 func preferenceChange(id, value string) (SourcePreferenceChangeInput, error) {
-	bad := fmt.Errorf("图源设置 %q 的值无效", id)
+	bad := fmt.Errorf("invalid value for source setting %q", id)
 	at, rest, _ := strings.Cut(id, "/")
 	kind, _, ok := strings.Cut(rest, "/")
 	position, err := strconv.Atoi(at)

@@ -25,7 +25,9 @@ type HTTPError struct {
 	StatusCode int
 }
 
-func (e *HTTPError) Error() string { return fmt.Sprintf("Bangumi HTTP 状态 %d", e.StatusCode) }
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("Bangumi returned HTTP status %d", e.StatusCode)
+}
 func (e *HTTPError) Is(target error) bool {
 	return target == ErrRateLimited && e.StatusCode == http.StatusTooManyRequests
 }
@@ -37,9 +39,9 @@ type RequestError struct {
 
 func (e *RequestError) Error() string {
 	if e.Reading {
-		return "Bangumi 读取响应失败: " + e.cause.Error()
+		return "failed to read the Bangumi response: " + e.cause.Error()
 	}
-	return "Bangumi 请求失败: " + e.cause.Error()
+	return "Bangumi request failed: " + e.cause.Error()
 }
 
 func (e *RequestError) Unwrap() error { return e.cause }

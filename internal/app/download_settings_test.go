@@ -209,7 +209,7 @@ func TestDownloadConversionDoesNotOverwriteAdvancedOrChangedRules(t *testing.T) 
 	}
 	stale := []backend.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/png"}}
 	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Conversions: &stale}))
-	if s.saveErr == nil || !strings.Contains(s.saveErr.Error(), zh.SettingsErrorDownloadRulesChanged()) || h.fake.Requests("GlobalDownloadSettingsWrite") != 1 {
+	if s.saveErr == nil || !strings.Contains(settingsErrorMessage(zh, s.saveErr), zh.SettingsErrorDownloadRulesChanged()) || h.fake.Requests("GlobalDownloadSettingsWrite") != 1 {
 		t.Fatal("A stale list overwrote rules written by another client", s.saveErr)
 	}
 }

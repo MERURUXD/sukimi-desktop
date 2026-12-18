@@ -11,12 +11,12 @@ import (
 )
 
 var (
-	errLibrarySourceSettingsAccess   = errors.New("读取书库与图源设置权限失败")
-	errGlobalLibrarySourceSettings   = errors.New("读取全局书库与图源设置失败")
-	errPersonalLibraryUpdateSettings = errors.New("读取个人书库更新设置失败")
-	errSaveGlobalLibrarySource       = errors.New("保存全局书库与图源设置失败")
-	errSavePersonalLibraryUpdate     = errors.New("保存个人书库更新设置失败")
-	errLibrarySourceSettingsResponse = errors.New("书库与图源设置响应不完整")
+	errLibrarySourceSettingsAccess   = errors.New("could not read library and source settings permissions")
+	errGlobalLibrarySourceSettings   = errors.New("could not read global library and source settings")
+	errPersonalLibraryUpdateSettings = errors.New("could not read personal library update settings")
+	errSaveGlobalLibrarySource       = errors.New("could not save global library and source settings")
+	errSavePersonalLibraryUpdate     = errors.New("could not save personal library update settings")
+	errLibrarySourceSettingsResponse = errors.New("incomplete library and source settings response")
 )
 
 const (

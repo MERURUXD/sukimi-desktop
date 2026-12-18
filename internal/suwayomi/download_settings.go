@@ -11,12 +11,12 @@ import (
 )
 
 var (
-	errDownloadSettingsAccess   = errors.New("读取下载设置权限失败")
-	errGlobalDownloadSettings   = errors.New("读取全局下载设置失败")
-	errPersonalDownloadSettings = errors.New("读取个人下载设置失败")
-	errSaveGlobalSettings       = errors.New("保存全局下载设置失败")
-	errSavePersonalSettings     = errors.New("保存个人下载设置失败")
-	errDownloadSettingsResponse = errors.New("下载设置响应不完整")
+	errDownloadSettingsAccess   = errors.New("could not read download settings permissions")
+	errGlobalDownloadSettings   = errors.New("could not read global download settings")
+	errPersonalDownloadSettings = errors.New("could not read personal download settings")
+	errSaveGlobalSettings       = errors.New("could not save global download settings")
+	errSavePersonalSettings     = errors.New("could not save personal download settings")
+	errDownloadSettingsResponse = errors.New("incomplete download settings response")
 )
 
 func ReadDownloadSettingsAccess(ctx context.Context, c graphql.Client) (backend.DownloadSettingsAccess, error) {

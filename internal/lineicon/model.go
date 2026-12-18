@@ -292,7 +292,7 @@ func loadAll() {
 	loadOnce.Do(func() {
 		var m map[string]*Icon
 		if err := json.Unmarshal(iconsDataJSON, &m); err != nil {
-			panic(fmt.Sprintf("lineicon: 解析内嵌图标数据失败：%v", err))
+			panic(fmt.Sprintf("lineicon: failed to parse embedded icon data: %v", err))
 		}
 		names := make([]string, 0, len(m))
 		for k := range m {
@@ -318,7 +318,7 @@ func Get(name string) *Icon {
 func MustGet(name string) *Icon {
 	ic := Get(name)
 	if ic == nil {
-		panic(fmt.Sprintf("lineicon: 找不到图标 %q", name))
+		panic(fmt.Sprintf("lineicon: icon %q not found", name))
 	}
 	return ic
 }

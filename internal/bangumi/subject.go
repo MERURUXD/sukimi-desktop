@@ -9,11 +9,11 @@ import (
 )
 
 var (
-	ErrInvalidInput     = errors.New("Bangumi 输入无效")
-	ErrMissing          = errors.New("Bangumi 条目暂不可公开访问")
-	ErrInvalidResponse  = errors.New("Bangumi 响应无效")
-	ErrResponseTooLarge = errors.New("Bangumi 响应过大")
-	ErrRateLimited      = errors.New("Bangumi 请求被限流")
+	ErrInvalidInput     = errors.New("invalid Bangumi input")
+	ErrMissing          = errors.New("Bangumi subject is not publicly available")
+	ErrInvalidResponse  = errors.New("invalid Bangumi response")
+	ErrResponseTooLarge = errors.New("Bangumi response is too large")
+	ErrRateLimited      = errors.New("Bangumi rate limit exceeded")
 )
 
 type Rating struct {

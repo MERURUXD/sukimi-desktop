@@ -270,7 +270,7 @@ func TestLiveQueryErrorStops(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	err := fastLive(srv.URL, &fakeTokens{tokens: []string{"tok"}}).Subscribe(ctx, "subscription { x }", nil, func(json.RawMessage) {})
-	if err == nil || err.Error() != "订阅出错：Validation error" {
+	if err == nil || err.Error() != "subscription error: Validation error" {
 		t.Errorf("A query error returned %v; it should stop the subscription and retain only the first line", err)
 	}
 }

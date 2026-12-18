@@ -80,7 +80,7 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 				}
 				l.listening = false
 				if err != nil {
-					a.trackerLoginDone(l, err, "")
+					a.trackerLoginDone(l, err, trackerLoginFailure(err))
 					return
 				}
 				a.exchangeTrackerLogin(l, cb, "")
@@ -124,12 +124,12 @@ func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 	ctx := l.ctx
 	a.later(func() func() {
 		err := logins.LoginTracker(ctx, l.tracker, callbackURL, token)
-		text := loginErrorText(a.messages(), err, callbackURL, callbackCode(callbackURL), token)
+		failed := trackerLoginFailure(err, callbackURL, callbackCode(callbackURL), token)
 		callbackURL, token = "", ""
 		return func() {
 			l.busy = false
 			if a.trackerLogin == l {
-				a.trackerLoginDone(l, err, text)
+				a.trackerLoginDone(l, err, failed)
 			} else {
 				a.abandonedLogin(err)
 			}
@@ -137,12 +137,17 @@ func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
 	})
 }
 
-// loginErrorText masks credentials that the tracker or server may echo in a sign-in error.
-func loginErrorText(m locales.Messages, err error, secrets ...string) string {
+// Keep only redacted details so the sign-in error can follow locale changes
+// without storing credentials or the original server response.
+func trackerLoginFailure(err error, secrets ...string) catalogError {
 	if err == nil {
-		return ""
+		return nil
 	}
-	return maskSecrets(errorDetail(m, err), secrets)
+	details := make(map[string]string)
+	for _, lang := range locales.Catalog.Languages() {
+		details[lang] = maskSecrets(errorDetail(locales.In(lang), err), secrets)
+	}
+	return func(m locales.Messages) string { return m.TrackingLoginFailed(details[m.CatalogLanguage()]) }
 }
 
 // callbackCode extracts the code, which an error might echo without the rest of the callback URL.
@@ -162,7 +167,7 @@ func (a *app) abandonedLogin(err error) {
 	}
 }
 
-func (a *app) trackerLoginDone(l *trackerLogin, err error, text string) {
+func (a *app) trackerLoginDone(l *trackerLogin, err error, failed catalogError) {
 	switch {
 	case err == nil:
 		a.closeTrackerLogin()
@@ -174,7 +179,7 @@ func (a *app) trackerLoginDone(l *trackerLogin, err error, text string) {
 	case errors.Is(err, oauthcb.ErrDenied):
 		l.problem = locales.Messages.TrackingLoginDenied
 	default:
-		l.problem = func(m locales.Messages) string { return m.TrackingLoginFailed(text) }
+		l.problem = failed
 	}
 }
 

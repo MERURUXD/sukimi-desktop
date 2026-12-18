@@ -106,7 +106,7 @@ func (s *Store) Write(kind Kind, stamp int64, head Head, data any, pics []Pictur
 	keep := map[string]bool{}
 	for _, p := range pics {
 		if !validName(p.Name) {
-			return false, fmt.Errorf("widgetsnap: 封面文件名 %q 不合法", p.Name)
+			return false, fmt.Errorf("widgetsnap: invalid cover filename %q", p.Name)
 		}
 		keep[p.Name] = true
 		path := filepath.Join(covers, p.Name)

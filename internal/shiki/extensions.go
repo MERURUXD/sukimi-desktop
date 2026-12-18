@@ -99,7 +99,7 @@ func extensionOf(id, version, icon string, sources []api.PluginSource) backend.E
 }
 
 // errNoRepoListsPlugin means no repository lists the requested plugin, possibly after removing or refreshing a repository. The UI treats it as not found.
-var errNoRepoListsPlugin = &backend.ServerError{Kind: backend.ErrNotFound, Err: errors.New("没有哪个仓库列着这个插件")}
+var errNoRepoListsPlugin = &backend.ServerError{Kind: backend.ErrNotFound, Err: errors.New("no repository lists this plugin")}
 
 func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
 	return do(ctx, s, func(c *client.Client) error {
@@ -122,7 +122,7 @@ func (s *Session) ChangeExtension(ctx context.Context, id string, action backend
 		case backend.UninstallExtension:
 			return c.UninstallPlugin(ctx, id)
 		}
-		return fmt.Errorf("不认识的扩展操作 %q", action)
+		return fmt.Errorf("unknown extension action %q", action)
 	})
 }
 

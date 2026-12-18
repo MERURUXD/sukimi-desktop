@@ -45,11 +45,11 @@ func checkClientUpdate(ctx context.Context) (clientUpdate, error) {
 func readClientUpdate(ctx context.Context, client *http.Client, endpoint, current string) (clientUpdate, error) {
 	version := desktopSemver(current)
 	if version == "" {
-		return clientUpdate{}, newSettingError(settingsErrClientVersion, "当前客户端版本无法识别")
+		return clientUpdate{}, newSettingError(settingsErrClientVersion)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return clientUpdate{}, newSettingError(settingsErrClientEndpoint, "发布渠道地址无效")
+		return clientUpdate{}, newSettingError(settingsErrClientEndpoint)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
@@ -59,18 +59,18 @@ func readClientUpdate(ctx context.Context, client *http.Client, endpoint, curren
 		if ctx.Err() != nil {
 			return clientUpdate{}, ctx.Err()
 		}
-		return clientUpdate{}, newSettingError(settingsErrClientUnreachable, "无法连接客户端发布渠道")
+		return clientUpdate{}, newSettingError(settingsErrClientUnreachable)
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotFound {
 		return clientUpdate{State: clientUpdateUnpublished, Current: current}, nil
 	}
 	if res.StatusCode != http.StatusOK {
-		return clientUpdate{}, newSettingError(settingsErrClientHTTP, "发布渠道暂不可用（HTTP "+strconv.Itoa(res.StatusCode)+"）", strconv.Itoa(res.StatusCode))
+		return clientUpdate{}, newSettingError(settingsErrClientHTTP, strconv.Itoa(res.StatusCode))
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxReleaseReply+1))
 	if err != nil || len(body) > maxReleaseReply {
-		return clientUpdate{}, newSettingError(settingsErrClientRead, "未能读完客户端发布信息")
+		return clientUpdate{}, newSettingError(settingsErrClientRead)
 	}
 	var release struct {
 		Tag        string `json:"tag_name"`
@@ -78,11 +78,11 @@ func readClientUpdate(ctx context.Context, client *http.Client, endpoint, curren
 		Prerelease *bool  `json:"prerelease"`
 	}
 	if err := json.Unmarshal(body, &release); err != nil || release.Draft == nil || release.Prerelease == nil {
-		return clientUpdate{}, newSettingError(settingsErrClientIncomplete, "客户端发布信息不完整")
+		return clientUpdate{}, newSettingError(settingsErrClientIncomplete)
 	}
 	latest := desktopSemver(release.Tag)
 	if latest == "" || *release.Draft || *release.Prerelease || semver.Prerelease(latest) != "" {
-		return clientUpdate{}, newSettingError(settingsErrClientRelease, "发布渠道未返回有效的正式版本")
+		return clientUpdate{}, newSettingError(settingsErrClientRelease)
 	}
 	result := clientUpdate{State: clientUpdateCurrent, Current: current, Latest: release.Tag}
 	if semver.Compare(latest, version) > 0 {

@@ -56,27 +56,27 @@ type ServerInfo struct {
 }
 
 var (
-	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
-	ErrBadLogin        = errors.New("用户名或密码不对")
-	ErrInvalidFilePath = errors.New("服务端文件路径无效")
+	ErrUnsupportedAuth = errors.New("unsupported server authentication mode; use no authentication or UI_LOGIN")
+	ErrBadLogin        = errors.New("incorrect username or password")
+	ErrInvalidFilePath = errors.New("invalid server file path")
 	// ErrSetupRequired means the server has no accounts yet; create the first administrator with Accounts.Setup.
-	ErrSetupRequired = errors.New("服务端还没完成初始化")
-	ErrTooManyLogins = errors.New("登录失败次数太多，请稍后再试")
+	ErrSetupRequired = errors.New("server setup is incomplete")
+	ErrTooManyLogins = errors.New("too many failed sign-in attempts; try again later")
 	// ErrNotSupported means the connected server does not support the requested feature.
-	ErrNotSupported = errors.New("当前服务端不支持这个功能")
+	ErrNotSupported = errors.New("the current server does not support this feature")
 	// ErrNoStoreKey means no repository public key was supplied and none could be discovered automatically.
-	ErrNoStoreKey = errors.New("取不到扩展仓库的公钥")
+	ErrNoStoreKey = errors.New("could not retrieve the extension repository's public key")
 )
 
 // Reasons a server request can be rejected or fail; see ServerError.
 var (
-	ErrForbidden   = errors.New("没有权限")
-	ErrNotFound    = errors.New("服务端上没有")
-	ErrRejected    = errors.New("服务端不接受这个请求")
-	ErrUnavailable = errors.New("图源没有可用的插件")
-	ErrUpstream    = errors.New("图源或插件仓库出错")
-	ErrServerBusy  = errors.New("服务端忙")
-	ErrServer      = errors.New("服务端出错")
+	ErrForbidden   = errors.New("permission denied")
+	ErrNotFound    = errors.New("not found on the server")
+	ErrRejected    = errors.New("server rejected the request")
+	ErrUnavailable = errors.New("no plugin is available for this source")
+	ErrUpstream    = errors.New("source or plugin repository failed")
+	ErrServerBusy  = errors.New("server is busy")
+	ErrServer      = errors.New("server error")
 )
 
 // ServerError classifies a server failure. Use errors.Is with Kind when
@@ -94,7 +94,7 @@ func (e *ServerError) Unwrap() error        { return e.Err }
 
 type TokenSaveError struct{ Err error }
 
-func (e *TokenSaveError) Error() string { return "保存登录令牌失败：" + e.Err.Error() }
+func (e *TokenSaveError) Error() string { return "could not save sign-in token: " + e.Err.Error() }
 func (e *TokenSaveError) Unwrap() error { return e.Err }
 
 type FileStatusError struct {
@@ -102,7 +102,7 @@ type FileStatusError struct {
 }
 
 func (e *FileStatusError) Error() string {
-	return fmt.Sprintf("取 %s 失败：%s", e.Path, e.Status)
+	return fmt.Sprintf("could not fetch %s: %s", e.Path, e.Status)
 }
 
 // AuthResponseError retains the cause for error inspection. The cause may
@@ -115,13 +115,13 @@ type AuthResponseError struct {
 
 func (e *AuthResponseError) Error() string {
 	if e.StatusCode != 0 {
-		return fmt.Sprintf("服务端认证请求失败（HTTP %d）", e.StatusCode)
+		return fmt.Sprintf("server authentication request failed (HTTP %d)", e.StatusCode)
 	}
-	return "服务端认证请求失败"
+	return "server authentication request failed"
 }
 
 func (e *AuthResponseError) Unwrap() error { return e.Err }
 
 // ErrIncomplete means a successful response lacks required data, such as a
 // write acknowledgment. It does not establish that the write did not happen.
-var ErrIncomplete = errors.New("服务端返回的结果不完整")
+var ErrIncomplete = errors.New("server returned an incomplete response")

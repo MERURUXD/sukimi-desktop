@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
@@ -39,13 +40,23 @@ var localizedDomainErrors = []struct {
 	{backend.ErrStartSync, locales.Messages.SettingsErrorSyncTaskStart},
 	{backend.ErrReadSyncStatus, locales.Messages.SettingsErrorSyncLastLoad},
 	{backend.ErrNoToken, locales.Messages.ErrorNoToken},
+	{backend.ErrTokenSlotTaken, locales.Messages.ErrorTokenSlotTaken},
+	{backend.ErrAccountUnknown, locales.Messages.ErrorAccountUnknown},
+	{backend.ErrBookmarkUnconfirmed, locales.Messages.ErrorBookmarkUnconfirmed},
+	{backend.ErrBadLogin, locales.Messages.AuthBadCredentials},
+	{backend.ErrUnsupportedAuth, locales.Messages.AuthUnsupportedMethod},
+	{backend.ErrNameTaken, locales.Messages.ErrorAccountNameTaken},
 	{backend.ErrNotSupported, locales.Messages.ErrorNotSupported},
 	{backend.ErrSetupRequired, locales.Messages.ErrorSetupRequired},
 	{backend.ErrTooManyLogins, locales.Messages.ErrorTooManyLogins},
 	{backend.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
+	{backend.ErrDefaultCategory, locales.Messages.LibraryErrorDefaultCategory},
+	{backend.ErrInvalidSourceFilter, locales.Messages.BrowseFilterPathInvalid},
 	{backend.ErrForbidden, locales.Messages.ErrorServerForbidden},
 	{backend.ErrNotFound, locales.Messages.ErrorServerNotFound},
 	{backend.ErrUnavailable, locales.Messages.ErrorServerUnavailable},
+	{backend.ErrRejected, locales.Messages.ErrorServerRejectedNoDetail},
+	{backend.ErrUpstream, locales.Messages.ErrorServerUpstreamNoDetail},
 	{backend.ErrServerBusy, locales.Messages.ErrorServerBusy},
 	{backend.ErrServer, locales.Messages.ErrorServerFailed},
 	{errNoMarkUser, locales.Messages.LibraryErrorNoMarkUser},
@@ -73,9 +84,9 @@ func domainErrorDetail(m locales.Messages, err error) string {
 		return m.ErrorStoreKeyChanged()
 	// Preserve the server detail here because it explains the upstream failure
 	// or tells the user why the request was rejected.
-	case errors.As(err, &server) && server.Kind == backend.ErrUpstream:
+	case errors.As(err, &server) && server.Kind == backend.ErrUpstream && strings.TrimSpace(server.Detail) != "":
 		return m.ErrorServerUpstream(server.Detail)
-	case errors.As(err, &server) && server.Kind == backend.ErrRejected:
+	case errors.As(err, &server) && server.Kind == backend.ErrRejected && strings.TrimSpace(server.Detail) != "":
 		return m.ErrorServerRejected(server.Detail)
 	case errors.As(err, &auth):
 		if auth.StatusCode != 0 {
@@ -94,6 +105,13 @@ func domainErrorDetail(m locales.Messages, err error) string {
 			return m.TrackingErrorBgmResponseRead(detail)
 		}
 		return m.TrackingErrorBgmRequest(detail)
+	}
+	// A single wrapper must not force a local message back to its diagnostic
+	// language. Leave joined errors to their existing handling.
+	for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(cause) {
+		if localized, ok := cause.(localizedError); ok {
+			return localized.text(m)
+		}
 	}
 	for _, entry := range localizedDomainErrors {
 		if errors.Is(err, entry.kind) {

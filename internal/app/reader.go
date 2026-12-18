@@ -513,7 +513,7 @@ var errReaderNoPages = errors.New("reader: chapter has no pages")
 
 type readerPagesError struct{ cause error }
 
-func (e readerPagesError) Error() string { return e.text(locales.In("")) }
+func (e readerPagesError) Error() string { return e.text(locales.In("en")) }
 
 func (e readerPagesError) Unwrap() error { return e.cause }
 

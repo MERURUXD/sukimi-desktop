@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-var ErrNoToken = errors.New("没有保存的登录令牌")
+var ErrNoToken = errors.New("no saved sign-in token")
 
 // TokenStore stores only refresh tokens. Access tokens stay in memory.
 type TokenStore interface {
@@ -44,7 +44,7 @@ func (k FileKeyring) For(addr string, inst Instance) TokenStore {
 }
 
 // ErrTokenSlotTaken means a newer handle now owns the token slot.
-var ErrTokenSlotTaken = errors.New("这一槽的登录令牌已归后来的会话")
+var ErrTokenSlotTaken = errors.New("a newer session owns this token slot")
 
 // slotTokens is a handle issued by FileKeyring. owner is the slot generation when the handle was issued.
 type slotTokens struct {

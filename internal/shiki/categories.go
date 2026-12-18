@@ -3,7 +3,6 @@ package shiki
 import (
 	"cmp"
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/MERURUXD/shiki/api"
@@ -11,8 +10,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
-
-var errDefaultCategory = errors.New("默认分类不能改名、删除、移动或记元数据")
 
 // categoriesOf sorts categories with the synthetic default first.
 func categoriesOf(cats []api.Category, meta map[int64]map[string]string) []backend.CategoryDetail {
@@ -90,7 +87,7 @@ func (s *Session) CreateCategory(ctx context.Context, name string, excluded bool
 
 func (s *Session) updateCategory(ctx context.Context, id int, p api.CategoryPatch) (api.Category, error) {
 	if id == defaultCategory {
-		return api.Category{}, errDefaultCategory
+		return api.Category{}, backend.ErrDefaultCategory
 	}
 	got, err := call(ctx, s, func(c *client.Client) (api.Category, error) { return c.UpdateCategory(ctx, int64(id), p) })
 	if err == nil && got.ID != int64(id) {
@@ -127,7 +124,7 @@ func (s *Session) SetCategoryUpdate(ctx context.Context, id int, include backend
 
 func (s *Session) DeleteCategory(ctx context.Context, id int) error {
 	if id == defaultCategory {
-		return errDefaultCategory
+		return backend.ErrDefaultCategory
 	}
 	return do(ctx, s, func(c *client.Client) error { return c.DeleteCategory(ctx, int64(id)) })
 }
@@ -136,7 +133,7 @@ func (s *Session) DeleteCategory(ctx context.Context, id int) error {
 // Derive positions from the current server list, including hidden shelved categories, rather than treating Order as an index.
 func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 	if id == defaultCategory {
-		return errDefaultCategory
+		return backend.ErrDefaultCategory
 	}
 	return do(ctx, s, func(c *client.Client) error {
 		cats, err := c.Categories(ctx)
@@ -161,7 +158,7 @@ func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 
 func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string) error {
 	if id == defaultCategory {
-		return errDefaultCategory
+		return backend.ErrDefaultCategory
 	}
 	return do(ctx, s, func(c *client.Client) error {
 		return c.SetMeta(ctx, api.MetaEntry{MetaKey: api.MetaKey{Scope: scopeCategory, Target: int64(id), Key: key}, Value: value})

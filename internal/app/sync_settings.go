@@ -21,19 +21,19 @@ type syncSettingsController struct {
 func (c *syncSettingsController) Load(ctx context.Context) (syncSettingsSnapshot, error) {
 	access, err := c.server.ReadDownloadSettingsAccess(ctx)
 	if err != nil {
-		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncAccess, "未能确认同步设置权限")
+		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncAccess)
 	}
 	settings, err := c.server.ReadSyncSettings(ctx, access)
 	if err != nil {
-		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncLoad, "未能载入同步设置")
+		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncLoad)
 	}
 	koStatus, err := c.server.ReadKoSyncStatus(ctx, access)
 	if err != nil {
-		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncKOLoad, "未能载入 KOReader 同步状态")
+		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncKOLoad)
 	}
 	lastStatus, err := c.server.ReadLastSyncStatus(ctx, access)
 	if err != nil {
-		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncLastLoad, "未能载入上次同步状态")
+		return syncSettingsSnapshot{}, newSettingError(settingsErrSyncLastLoad)
 	}
 	return syncSettingsSnapshot{
 		Access:         access,
@@ -45,10 +45,10 @@ func (c *syncSettingsController) Load(ctx context.Context) (syncSettingsSnapshot
 
 func (c *syncSettingsController) Save(ctx context.Context, access backend.DownloadSettingsAccess, patch backend.SyncSettingsPatch, newAPIKey *string) (backend.SyncSettings, error) {
 	if patch.IsEmpty() && newAPIKey == nil {
-		return backend.SyncSettings{}, newSettingError(settingsErrSyncEmpty, "没有要保存的同步设置")
+		return backend.SyncSettings{}, newSettingError(settingsErrSyncEmpty)
 	}
 	if err := backend.ValidateSyncSettingsPatch(patch); err != nil {
-		return backend.SyncSettings{}, newSettingError(settingsErrSyncInvalid, "同步设置值无效")
+		return backend.SyncSettings{}, newSettingError(settingsErrSyncInvalid)
 	}
 	if patch.SyncYomiHost != nil {
 		host := strings.TrimSpace(*patch.SyncYomiHost)
@@ -83,7 +83,7 @@ func (c *syncSettingsController) RefreshKoSyncStatus(ctx context.Context, access
 
 func (c *syncSettingsController) ConnectKoSync(ctx context.Context, access backend.DownloadSettingsAccess, credentials backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
 	if err := backend.ValidateKoSyncCredentials(credentials); err != nil {
-		return backend.KoSyncConnectResult{}, newSettingError(settingsErrSyncKOIncomplete, "KOReader 同步账号信息不完整")
+		return backend.KoSyncConnectResult{}, newSettingError(settingsErrSyncKOIncomplete)
 	}
 	if err := c.requireAccess(ctx, access); err != nil {
 		return backend.KoSyncConnectResult{}, err
@@ -101,10 +101,10 @@ func (c *syncSettingsController) DisconnectKoSync(ctx context.Context, access ba
 func (c *syncSettingsController) requireAccess(ctx context.Context, expected backend.DownloadSettingsAccess) error {
 	current, err := c.server.ReadDownloadSettingsAccess(ctx)
 	if err != nil {
-		return newSettingError(settingsErrSyncAccessBeforeSave, "未能确认同步设置权限，未发出请求")
+		return newSettingError(settingsErrSyncAccessBeforeSave)
 	}
 	if current != expected {
-		return newSettingError(settingsErrSyncAccountChanged, "同步设置账号或权限已变化，请重新载入")
+		return newSettingError(settingsErrSyncAccountChanged)
 	}
 	return nil
 }

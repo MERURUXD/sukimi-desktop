@@ -150,6 +150,13 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 		{&backend.ServerError{Kind: backend.ErrUpstream, Detail: "虚构来源的原始说明", Err: backend.ErrIncomplete}, "The source or plugin repository failed: 虚构来源的原始说明"},
 		{fmt.Errorf("request: %w", errors.Join(backend.ErrIncomplete, context.DeadlineExceeded)), "Request timed out. Try again later."},
 		{backend.ErrNoToken, "No saved sign-in token. Sign in again."},
+		{backend.ErrAccountUnknown, "Could not confirm the current account."},
+		{backend.ErrBookmarkUnconfirmed, "The server did not confirm that the bookmark was saved."},
+		{&backend.TokenSaveError{Err: backend.ErrTokenSlotTaken}, "Could not save the sign-in token: A newer session has updated the saved sign-in for this server."},
+		{backend.ErrRejected, "The server refused the request."},
+		{&backend.ServerError{Kind: backend.ErrUpstream, Detail: "  ", Err: errors.New("synthetic reply")}, "The source or plugin repository failed."},
+		{&backend.AuthResponseError{StatusCode: http.StatusBadGateway, Err: errors.New("synthetic response with a credential")}, "Server authentication failed (HTTP 502)."},
+		{errors.New("第三方服务原始错误"), "第三方服务原始错误"},
 		{&backend.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
 		{&bangumi.HTTPError{StatusCode: http.StatusTooManyRequests}, "Bangumi HTTP status 429"},
 		{&backend.ServerError{Kind: backend.ErrForbidden, Detail: "admins only", Err: errors.New("shiki: 403")}, "This needs an administrator account on the server."},
@@ -165,6 +172,28 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 	if !ctxTimedOut(fmt.Errorf("request: %w", context.DeadlineExceeded)) ||
 		ctxTimedOut(errors.New(context.DeadlineExceeded.Error())) {
 		t.Fatal("search timeout should be recognized through the error chain")
+	}
+}
+
+func TestWrappedLocalDiagnosticsUseCatalog(t *testing.T) {
+	cases := []struct {
+		err    error
+		en, zh string
+	}{
+		{newSettingError(settingsErrClientHTTP, "503"), "The release feed is unavailable (HTTP 503).", "发布渠道暂不可用（HTTP 503）"},
+		{newBrowseError(browseErrSourceFiltersNotLoaded), "Finish loading the source filters first.", "请先完成图源筛选载入"},
+		{backend.ErrDefaultCategory, "The default category cannot be renamed, deleted, or moved, and its rules cannot be changed.", "默认分类不能重命名、删除、移动或更改规则。"},
+		{backend.ErrInvalidSourceFilter, "The source filter path or option is invalid.", "图源筛选路径或选项无效"},
+	}
+	for _, c := range cases {
+		for locale, want := range map[string]string{"en": c.en, "zh-Hans": c.zh} {
+			if got := errorDetail(locales.In(locale), fmt.Errorf("synthetic wrapper: %w", c.err)); got != want {
+				t.Errorf("%T in %s = %q; want %q", c.err, locale, got, want)
+			}
+		}
+		if _, local := c.err.(localizedError); local && c.err.Error() != c.en {
+			t.Errorf("%T logs %q; want %q", c.err, c.err.Error(), c.en)
+		}
 	}
 }
 

@@ -110,7 +110,7 @@ func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 // Category metadata is shared among users. The shelved-category marker currently uses the fixed value "1".
 func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string) error {
 	if value != "1" {
-		return fmt.Errorf("分类元数据 %q 只能设为 1", key)
+		return fmt.Errorf("category metadata %q can only be set to 1", key)
 	}
 	_, err := TagShelfCategory(ctx, s, id, key)
 	return err

@@ -1,6 +1,12 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrInvalidSourceFilter identifies invalid search filter input to an adapter.
+var ErrInvalidSourceFilter = errors.New("invalid source filter")
 
 // Listing identifies a list offered by a source.
 type Listing string

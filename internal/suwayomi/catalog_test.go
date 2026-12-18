@@ -2,6 +2,8 @@ package suwayomi
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -115,8 +117,15 @@ func TestFilterChangesWirePayload(t *testing.T) {
 		{"1": "无类型"}, {"x/text": "坏路径"}, {"1/toggle": "是"}, {"1/tristate": "IGNORE"}, {"1/select": "甲"},
 		{"1/sort": "1"}, {"1/sort": "1:up"}, {"1/group": ""}, {"-1/text": "负数"},
 	} {
-		if _, err := filterChanges(bad); err == nil || !strings.Contains(err.Error(), "无效") {
-			t.Errorf("%v was not rejected", bad)
+		_, err := filterChanges(bad)
+		if !errors.Is(err, backend.ErrInvalidSourceFilter) {
+			t.Errorf("%v returned %v; want ErrInvalidSourceFilter", bad, err)
+			continue
+		}
+		for key, value := range bad {
+			if detail := fmt.Sprintf("filter %q has value %q", key, value); !strings.Contains(err.Error(), detail) {
+				t.Errorf("diagnostic %q does not contain %q", err, detail)
+			}
 		}
 	}
 }

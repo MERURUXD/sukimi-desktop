@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -175,19 +176,17 @@ const (
 	settingsErrOfflineSaveActive
 )
 
-// settingError retains the message key and arguments for display in the
-// current locale. Error returns the fallback for callers without a locale.
+// settingError keeps the message key and arguments until it is displayed.
 type settingError struct {
-	key      settingsErrorKey
-	args     []string
-	fallback string
+	key  settingsErrorKey
+	args []string
 }
 
-func newSettingError(key settingsErrorKey, fallback string, args ...string) *settingError {
-	return &settingError{key: key, args: args, fallback: fallback}
+func newSettingError(key settingsErrorKey, args ...string) *settingError {
+	return &settingError{key: key, args: args}
 }
 
-func (e *settingError) Error() string { return e.fallback }
+func (e *settingError) Error() string { return e.text(locales.In("en")) }
 
 func settingsErrorMessage(m locales.Messages, err error) string {
 	if err == nil {
@@ -197,6 +196,10 @@ func settingsErrorMessage(m locales.Messages, err error) string {
 	if !errors.As(err, &e) {
 		return errorDetail(m, err)
 	}
+	return e.text(m)
+}
+
+func (e *settingError) text(m locales.Messages) string {
 	switch e.key {
 	case settingsErrClientHTTP:
 		return m.SettingsErrorClientHTTP(e.args[0])
@@ -299,7 +302,7 @@ func settingsErrorMessage(m locales.Messages, err error) string {
 	case settingsErrOfflineSaveActive:
 		return m.SettingsOfflineSaveInProgress()
 	default:
-		return e.fallback
+		return fmt.Sprintf("unknown settings error key %d", e.key)
 	}
 }
 

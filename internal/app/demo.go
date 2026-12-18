@@ -59,7 +59,7 @@ func useDemoData(fake *apitest.Server, dir string) error {
 		pages = append(pages, b)
 	}
 	if len(pages) == 0 {
-		return fmt.Errorf("%s 里没有内页", filepath.Join(dir, "pages"))
+		return fmt.Errorf("no page images found in %s", filepath.Join(dir, "pages"))
 	}
 
 	var lib []demoWork
