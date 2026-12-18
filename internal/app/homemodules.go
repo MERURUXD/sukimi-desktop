@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 卡片的实底色；继续阅读铺模糊封面（bare），不用这个底。
+// Use a solid background except for bare cards such as Continue Reading, which draw their own blurred covers.
 func homeCardColor(t *ui.Theme) s.Color {
 	if t.Dark {
 		return s.Hex("#212121")
@@ -30,14 +30,14 @@ const (
 
 type homeModule struct {
 	id     string
-	span   home.Span // 默认宽度，用户可在编辑首页里改
+	span   home.Span // Default span, which the user can change while editing Home.
 	off    bool
-	bare   bool        // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
-	styles []homeStyle // 可选样式，第一项是默认；不止一项时编辑首页里能打开「编辑小组件」面板
+	bare   bool        // Draw a custom background without the shared solid fill or title row.
+	styles []homeStyle // The first style is the default; extra styles enable the widget editor.
 	block  func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
-// homeStyle 的 id 存进布局；默认样式的 id 是 ""，不存。
+// homeStyle's ID is stored in the layout; the empty default ID is omitted.
 type homeStyle struct{ id string }
 
 var contStyles = []homeStyle{
@@ -45,19 +45,19 @@ var contStyles = []homeStyle{
 	{"ticket"},
 }
 
-// w 是卡片内容区的实际宽度，各模块按它分档排版。
+// Module layouts choose their width tier from the measured content width.
 type homeBlock struct {
 	meta   string
 	action func()
 	body   func()
-	// sig 非空时卡片里面只在它变了时重建（切换动画要求元素常驻），须涵盖建视图时读到的一切数据
+	// A nonempty sig controls regular body rebuilds, keeping elements mounted for transitions. Include all captured view data.
 	sig string
 }
 
 var homeModules = []homeModule{
 	{id: "continue", span: home.Full, bare: true, block: (*app).continueBlock, styles: contStyles},
 	{id: "week", span: home.Full, block: (*app).weekBlock},
-	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
+	// Month shares Week's update data and is hidden by default to avoid two full-width update modules.
 	{id: "month", span: home.Full, off: true, block: (*app).monthBlock},
 	{id: "stats", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", span: home.Half, block: (*app).staleBlock},
@@ -86,7 +86,7 @@ type homeCard struct {
 	mod   homeModule
 	cell  home.Cell
 	block homeBlock
-	empty bool // 只在编辑模式里露出来的空模块
+	empty bool // Whether this empty module is only present for editing.
 }
 
 func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
@@ -111,7 +111,7 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 			if !p.editing {
 				continue
 			}
-			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或移除
+			// Reserve empty modules in edit mode so users can still move or remove them.
 			card.block, card.empty = homeBlock{body: homeEmptyBody(m)}, true
 		}
 		blocks[id] = card
@@ -150,20 +150,20 @@ type homeTile struct {
 	badge string
 	bar   bool
 	pct   int
-	// 托盘格动效参数：match 非空表示从叠放飞入，其余按 order 依次进场
+	// Tray animation: a match key flies in from the stack; other tiles enter in order.
 	match  any
 	wk     *homeWeek
 	motion weekMotion
 	order  int
 }
 
-// 封面行只排一行，封面由行高定：正文 250 减书名和小字两行 46，封面最高 204 × 153。
+// The single cover row has 204 of 250 body units left after its two text lines; covers are at most 153 by 204.
 const (
 	homeTileMaxW = 153
 	homeTileGap  = 16
 )
 
-// 让封面不超过 homeTileMaxW 宽的最少张数；w 是卡片内容区宽。
+// Use the fewest covers that stay within homeTileMaxW; w is the card's content width.
 func homeTileCount(w float32) int {
 	return max(1, int(math.Ceil(float64((w+homeTileGap)/(homeTileMaxW+homeTileGap)))))
 }
@@ -174,7 +174,7 @@ func homeTileWidth(w float32, n int) float32 {
 
 var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEase}
 
-// batch 只有随机推荐用：换批时整排换 key，旧的逐张淡出下沉，等它们走完新的再逐张浮上来。
+// Only random picks change the batch key. Old tiles drop and fade before new tiles rise in sequence.
 func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, batch int) {
 	c := ui.Current()
 	tw := homeTileWidth(w, n)
@@ -204,7 +204,7 @@ func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
 	msgs := locales.In(c.Locale())
 	m := x.m
 	hov := ui.NewSignal(false)
-	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	// Label the focusable wrapper so a screen reader can announce it before its cover loads.
 	tile := ui.Column().Key(slot).Label(m.title).Style(s.Gap(8), s.Width(w), s.NoShrink(true)).Focusable()
 	tile.OnHover(hov.Set)
 	var cover ui.Element
@@ -240,7 +240,7 @@ func (a *app) homeTileView(slot string, x homeTile) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	m := x.m
-	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	// Label the focusable wrapper so a screen reader can announce it before its cover loads.
 	label := m.title
 	if x.week {
 		label = homeWeekTileLabel(msgs, m.title, x.sub, x.done)
@@ -296,7 +296,6 @@ func homeTileMarks(x homeTile) {
 	}
 }
 
-// 排除已搁置作品和要隐藏的 NSFW 作品。
 func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 	if a.homeHidePending() {
 		return nil
@@ -304,16 +303,16 @@ func (a *app) homeWorks(pick func(*manga, home.Work) bool) []*manga {
 	return a.libraryWorks(a.cfg.nsfwHide() && !a.nsfwRevealed, pick)
 }
 
-// libraryWorks 是书库里没搁置、hide 时不算敏感作品、pick 选中的作品，多来源作品只算一次。
-// 多来源作品按整部判断：阅读时间看最近读过的已收藏成员（同书库作品卡的数），
-// 有没有未读、读没读过看全部已收藏成员，不让没读过或读得早的来源单独入选，
-// 也不因代表的来源读完了或没有章节，就让别的来源还有未读的作品落选。
-// 返回的是代表成员：最近读过的，都没读过时取还有未读章节的。
+// libraryWorks passes one entry per work to pick, excluding shelved members and, when hide is set, NSFW members.
+// Work-level recency follows the most recent reading among the library members.
+// Combine unread and started states across eligible library members instead of selecting individual unread or dormant sources.
+// A finished or empty representative does not hide unread chapters on another member.
+// Return the most recently read eligible member, breaking ties by whether it was read and then by whether it has unread chapters.
 func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*manga {
 	var out []*manga
 	var works []home.Work
 	at := make(map[workMarkRef]int)
-	// 搁置的来源不入选、不算未读，但读过它的作品已经开始读了，最近在它上面读过也不算好久没看
+	// Shelved sources cannot appear or contribute unread chapters, but their reading activity still counts toward whether and when the work was started or read.
 	type shelvedProgress struct {
 		ever bool
 		last int64
@@ -360,8 +359,8 @@ func (a *app) libraryWorks(hide bool, pick func(*manga, home.Work) bool) []*mang
 	return picked
 }
 
-// homeWorkRef 是首页把条目归到的作品：先看个人分组，服务端没有个人分组（Shiki 接口级别 6–7 有书库作品卡、
-// 没有作品标记）时看书库的作品卡，与统计的 statsWorkGroup 一致。
+// homeWorkRef prefers a personal group, falling back to the library work card when personal groups are unavailable.
+// This matches statsWorkGroup, including Shiki API levels 6–7, which have work cards but no work marks.
 func (a *app) homeWorkRef(id int) workMarkRef {
 	if ref := a.personalRef(id); ref.workID != 0 {
 		return ref
@@ -372,8 +371,8 @@ func (a *app) homeWorkRef(id int) workMarkRef {
 	return workMarkRef{mangaID: id}
 }
 
-// workRepBetter 判断 m 是否比 r 更适合代表同一部作品：读得更近的优先，
-// 读的时间相同时读过的优先，再相同时有未读章节的优先。
+// workRepBetter prefers a more recently read member, then a member that has been read,
+// then a member with unread chapters.
 func workRepBetter(m, r *manga) bool {
 	if m.read != r.read {
 		return m.read > r.read
@@ -389,7 +388,7 @@ func homeWork(m *manga) home.Work {
 		Visible: home.Visible(m.read, m.readHiddenAt)}
 }
 
-// 排除继续阅读和也在读里已有的作品，避免重复。
+// Exclude works already shown in Continue Reading or its other-works list.
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	n := homeTileCount(w)
 	tiles := a.staleTiles(p, n)
@@ -410,7 +409,7 @@ func (a *app) staleTiles(p *homePage, n int) []homeTile {
 	for _, r := range p.reads {
 		shown[a.homeWorkRef(r.Manga)] = true
 	}
-	// 最近读的可能是已搁置的来源，卡片仍打开未搁置的代表成员。
+	// The latest reading may have been on a shelved source. Still open the eligible representative.
 	last := make(map[*manga]int64)
 	works := a.homeWorks(func(m *manga, w home.Work) bool {
 		if shown[a.homeWorkRef(m.id)] || !home.Stale(w, now) {
@@ -445,7 +444,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 		meta: msgs.HomeWorks(len(items)),
 		action: func() {
 			homeAllButton("laterAll", msgs.HomeLaterAll(), func() {
-				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
+				// Close the retained detail view so it cannot cover the Read Later category after switching sections (as in openFavorites).
 				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
 				a.shelfList.ScrollTo(0, s.Start)
 			})

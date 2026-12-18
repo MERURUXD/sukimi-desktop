@@ -13,16 +13,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 也在读队列长度：整宽右侧展示其余 4 部书脊。
+// Continue Reading shows up to five works; the widest layout can show four as spines.
 const homeReads = 5
 
-// 继续阅读按卡片实际宽度分三档。
+// Continue Reading chooses one of three layouts from the card's measured width.
 type contTier int
 
 const (
-	contCompact contTier = iota // 右上角小封面，进度块跨全宽
-	contTwo                     // 也在读缩成按钮右边一排小封面
-	contThree                   // 右侧展示大封面与其余作品立式书脊
+	contCompact contTier = iota // Small cover in the upper right; progress spans the full width.
+	contTwo                     // A row of small covers next to the main button.
+	contThree                   // Large cover with the remaining works shown as upright spines.
 )
 
 func contTierFor(w float32) contTier {
@@ -55,7 +55,7 @@ const (
 	contRowR          = 12
 	contMiniW         = 24
 	contMiniH         = 32
-	contThumbW        = 40 // 两格宽卡片里「也在读」的封面：认得出是哪部
+	contThumbW        = 40 // Wide enough to recognize covers in the two-column card.
 	contThumbH        = 60
 	contBarMaxW       = 420
 	contEmptyPad      = 28
@@ -76,10 +76,10 @@ type contProgress struct {
 	notStarted  bool
 	page, pages int
 	unread      int
-	filled      int // 已读页数（与总页数 pages 一一对应），0 表示不画分段进度条
+	filled      int // Completed pages out of pages; zero suppresses the segmented bar.
 }
 
-// 页数未知、下一话还没开始时不画空刻度；不写总话数（多个汉化组时不可靠），只写还剩几话。
+// Without a known page count or a started chapter, omit the ticks. Show unread chapters rather than a total that may count multiple releases of a chapter.
 func progressOf(r homeRead) contProgress {
 	t := r.Target
 	switch {
@@ -92,7 +92,7 @@ func progressOf(r homeRead) contProgress {
 	return contProgress{started: true, page: t.Page, unread: r.unread}
 }
 
-// 卡片罩子、刻度槽、行底都按文字色取透明度，铺在背景上不发灰。
+// Tints for the veil, tick track, and row background use transparent text color to avoid a muddy overlay.
 func contInk(t *ui.Theme, light, dark float32) style.Color {
 	if t.Dark {
 		return style.RGBA(255, 255, 255, dark)
@@ -106,7 +106,7 @@ func contVeil(t *ui.Theme, a float32) style.Color {
 	return k
 }
 
-// continueBlock 在没读过、在载入时也占着位置（卡片可以被移除，整页的报错在 homeNotice）。
+// continueBlock keeps its slot while loading or empty. The card can still be removed; page-level errors are shown by homeNotice.
 func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{sig: a.contSig(p, w), body: func() {
 		c := ui.Current()
@@ -124,7 +124,7 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 	}}, true
 }
 
-// contSig 是继续阅读卡片建视图时读到的数据。常规样式里切到哪一部不在其中：卡片自己跟着 p.cur 走。
+// contSig covers data captured when building the card. The plain layout tracks p.cur within the card, so its current work is not part of the signature.
 func (a *app) contSig(p *homePage, w float32) string {
 	msgs := a.messages()
 	st := a.homeStyleOf("continue", contStyles)
@@ -212,7 +212,7 @@ func (a *app) contCard(p *homePage, w float32) {
 	others := max(len(p.reads)-1, 0)
 	g := plainGeoFor(w, tier, others)
 	card := ui.Column().Key("contCard").Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip), style.Background(homeCardColor(ui.Untrack(c.Theme))))
-	// 随当前这部换掉的部分按作品重建；书脊一叠常驻，才能从书脊飞进主位
+	// Rebuild the work-specific content by key, but keep the spine stack mounted so a spine can fly into the lead slot.
 	swapped := func(build func(r homeRead, m *manga)) {
 		ui.DynamicOn(live(func() int {
 			r, _ := p.current()
@@ -244,7 +244,7 @@ func (a *app) contCard(p *homePage, w float32) {
 	})
 }
 
-// contShadeSlot 是继续阅读里随作品换色的一处，每次建视图各取一次。
+// contShadeSlot identifies a cover-tinted region. Each view build takes one color function per slot.
 type contShadeSlot uint8
 
 const (
@@ -255,7 +255,7 @@ const (
 	contShadeButtonText
 )
 
-// contShade 是某处颜色从 from 到 to 的渐变，k 从 0 走到 1。
+// contShade interpolates a region's color between its endpoints as k advances from 0 to 1.
 type contShade struct {
 	from, to style.Color
 	k        *ui.Animated
@@ -269,9 +269,9 @@ func (s *contShade) at(k float32) style.Color {
 	return s.from.MixOklab(s.to, k)
 }
 
-// contColor 返回某处的封面色。卡片按作品、按数据整块重建，颜色就记在页上：换了作品或封面取色晚到时，
-// 新建的颜色从旧的那处此刻的样子渐变过去；颜色没变、刚换深浅色或减少动画时直接是新色。
-// mygo 先建新的再拆旧的，所以拆掉时还登记着自己，说明卡片整个没了，下次出现不该再渐变。
+// contColor stores a region's cover tint on the page so it survives card rebuilds.
+// Work switches and late palette results blend from the previous rendered tint. Unchanged colors, theme changes, and reduced motion apply immediately.
+// MyGo mounts the new view before unmounting the old one. A cleanup that still owns its slot clears it so a later mount starts fresh.
 func (p *homePage) contColor(slot contShadeSlot, target style.Color) func() style.Color {
 	c := ui.Current()
 	sh := &contShade{from: target, to: target, dark: ui.Untrack(c.Theme).Dark}
@@ -316,7 +316,7 @@ func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
 	return c1, c2
 }
 
-// contAura 在封面区身后铺两团收敛的封面色柔光，保持左侧文字区干净通透。
+// contAura keeps the cover-tinted glow behind the cover and away from the left-hand text.
 func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier contTier) {
 	c := ui.Current()
 	bg := ui.Box().Key("contAura").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1)).IgnoreInput(true)
@@ -343,7 +343,7 @@ func (a *app) contAura(p *homePage, m *manga, w float32, cov coverFrame, tier co
 	ui.Watch(a2, repaint)
 }
 
-// contBackdrop 铺放大、重度模糊的封面，封面身后（左边在 coverX）加一团泛光，最上面盖罩子 veil（票据样式使用）。
+// contBackdrop layers an enlarged blurred cover, a second blurred cover positioned relative to coverX, and the ticket variant's veil.
 func (a *app) contBackdrop(m *manga, w, coverX float32, veil ui.LinearGradient) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -369,7 +369,7 @@ func (a *app) contBackdrop(m *manga, w, coverX float32, veil ui.LinearGradient) 
 	})
 }
 
-// coverFrame 是继续阅读封面的位置和样子；inset > 0 时画成邮票：纸色底、齿孔边，图片内缩 inset、不带圆角。
+// coverFrame defines the cover geometry. A positive inset uses a stamp-paper surround with perforated edges and a square-cornered, inset image.
 type coverFrame struct{ x, y, w, h, r, inset float32 }
 
 func (a *app) contCover(m *manga, f coverFrame) {
@@ -476,7 +476,7 @@ func nextPill(m locales.Messages, r homeRead) string {
 	return ""
 }
 
-// contChapter 是章节名一行，pill 不空时前面加一颗封面色胶囊（票据样式使用）。
+// contChapter adds a cover-tinted pill before the chapter title only when pill is set by the ticket style.
 func (a *app) contChapter(r homeRead, m *manga, big bool, pill string) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -502,7 +502,7 @@ func (a *app) contChapter(r homeRead, m *manga, big bool, pill string) ui.Elemen
 	})
 }
 
-// contSegGeom 按总页数自适应间距与圆角，使有多少页就画多少段且不挤压溢出。
+// contSegGeom scales the gaps and corners to fit exactly one segment per page.
 func contSegGeom(w float32, pages int, compact bool) (gap, segW, radius float32) {
 	if w <= 0 || pages <= 0 {
 		return 0, 0, 0
@@ -530,7 +530,7 @@ func contSegGeom(w float32, pages int, compact bool) (gap, segW, radius float32)
 	return gap, segW, radius
 }
 
-// contBookmark 是章节名、读到哪和按实际页数分段的进度条。不铺底色，免得和主按钮抢；定高，切换状态时按钮不跳。
+// contBookmark keeps the chapter, page position, and per-page ticks at a fixed height so state changes do not shift the primary button.
 func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -579,7 +579,7 @@ func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.E
 		if barMax > 0 {
 			bar.Style(style.MaxWidth(barMax))
 		}
-		// 进度从上一部的位置弹到这一部；记在页上，卡片按作品重建
+		// Animate from the previous work's progress using page-owned state, which survives the keyed card rebuild.
 		frac := ui.NewAnimated(p.contFrac, contProgSpring)
 		p.contFrac = float32(g.page) / float32(g.pages)
 		if p.contFracSet && !ui.Untrack(c.Preferences).ReduceMotion {
@@ -607,7 +607,7 @@ func (a *app) contBookmark(p *homePage, r homeRead, m *manga, compact bool) ui.E
 	})
 }
 
-// tight 为真时省掉主按钮的图标，给「也在读」的小封面让出宽度。
+// In the tight layout, omit the primary button's icon to make room for the other covers.
 func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -639,7 +639,7 @@ func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
 		OnClick(act(func() { a.openDetailFrom(m, sectionHome) }))
 }
 
-// 也在读缩成一排小封面靠右（不含当前这部），悬停微抬。
+// Show the other works as a right-aligned row of miniature covers that lift on hover.
 func (a *app) contMinis(p *homePage) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
@@ -663,7 +663,7 @@ func (a *app) contMinis(p *homePage) {
 	})
 }
 
-// contShelfRow 是两格宽卡片里的「也在读」：按钮右边一排能认出封面的小图，有未读的带圆点，悬停抬起并提示书名。
+// contShelfRow places recognizable covers beside the button in the two-column layout. An unread dot and a hover title supplement each cover.
 func (a *app) contShelfRow(p *homePage) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -760,7 +760,7 @@ func (a *app) contShelfHead(p *homePage, g plainGeo) {
 	})
 }
 
-// contDeck 把主封面与「也在读」书脊收进同一套定位层，点右侧书脊时切入主位。
+// contDeck positions the lead cover and the other works' spines together so a selected spine can animate into the lead slot.
 func (a *app) contDeck(p *homePage, g plainGeo) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -772,7 +772,7 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 		ids[i] = a.homeManga(x).id
 	}
 	at := live(func() int { return p.cur % len(ids) })
-	// 刚让出主位的那张飞回途中压在其余书脊上面
+	// Keep the outgoing lead cover above the spine stack until it returns to its slot.
 	shown, prev := -1, -1
 	prevHero := func() int {
 		if i := at(); i != shown {
@@ -862,7 +862,7 @@ func (a *app) contDeck(p *homePage, g plainGeo) {
 	}
 }
 
-// contSpineCaption 压在书脊封面下半截：书名、章节与进度。
+// contSpineCaption overlays the title, chapter, and progress on the lower part of a spine.
 func contSpineCaption(m *manga, x homeRead) {
 	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(136),
 		ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
@@ -889,7 +889,7 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	p.opening, p.editing = r.Target.Chapter.ID, false
 	m := a.homeManga(r)
 	from, done := entryKey(entryHome, m.id), func() { p.opening = 0 }
-	// 上一话读完了，卡上的下一话是服务端按这一个来源算的：多来源作品先按会话路径定下一话
+	// The server's next chapter is specific to this source. For a multi-source work, resolve the next chapter using the reading session's path first.
 	if r.Target.Next && a.multiWork(r.Manga) {
 		a.resumeAlone(m, r.Chapter.ID, r.Target.Chapter.ID, from, done)
 		return
@@ -897,7 +897,7 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	a.readChapterByID(m, r.Target.Chapter.ID, from, done)
 }
 
-// 没读过时是实底卡片，右边叠三张空封面示意。
+// Use a solid card and three blank covers as the empty state, without relying on cover data.
 func (a *app) contEmpty(p *homePage, w float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)

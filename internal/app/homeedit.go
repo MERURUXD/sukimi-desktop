@@ -22,7 +22,7 @@ func (a *app) setHomeLayout(l home.Layout) {
 	touch()
 }
 
-// 收起周托盘，防止其遮挡卡片上的编辑控件。
+// Dismiss the calendar tray so it cannot cover card editing controls.
 func (p *homePage) toggleHomeEdit() {
 	p.editing, p.adding, p.sheet = !p.editing, false, ""
 	p.week.closeTray()
@@ -34,7 +34,7 @@ func (p *homePage) startHomeEdit() {
 	}
 }
 
-// 卡片换位、改宽时滑到新位置；减少动画时直接到位。
+// Animate cards into their new slots on reorder or resize; jump directly with reduced motion.
 var homeSlide = webSpring(420*time.Millisecond, 0.12)
 
 type (
@@ -52,7 +52,7 @@ func (a *app) homeTitle() {
 	})
 }
 
-// homeEditButton 是进编辑的入口，跟在最后一张卡片后面。
+// homeEditButton follows the last visible card so the editing entry stays at the end of the page.
 func (p *homePage) homeEditButton() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -65,8 +65,8 @@ func (p *homePage) homeEditButton() {
 	})
 }
 
-// homeBar 是编辑中的底部浮条，以及它唤起的面板。浮条钉在窗口底部：入口在页面末尾，
-// 进编辑后空模块露出、拖卡片时页面滚动，「完成」都得够得着。
+// homeBar renders the edit toolbar and the panels it opens. Pin the toolbar to the bottom of the window, independently of the entry button:
+// The Done action must stay reachable as empty modules appear or dragging scrolls the page.
 func (a *app) homeBar() {
 	c := ui.Current()
 	ui.Show(live(func() bool { return a.homePage != nil }), func() {
@@ -77,7 +77,7 @@ func (a *app) homeBar() {
 		m := locales.In(c.Locale())
 		ui.Show(live(func() bool { return p.editing }), func() {
 			a.raiseFloor(homeBarBottom + barH)
-			// 外层只管在内容区居中，不接指针
+			// Center the toolbar within the content area without intercepting input on its wrapper.
 			ui.Row().Key("homeBar").PassThrough(true).Style(
 				style.Position(style.Absolute), style.Left(sideRoom), style.Right(0), style.Bottom(homeBarBottom),
 				style.Justify(style.Center),
@@ -112,7 +112,7 @@ const (
 	homeEditGap   = 24
 )
 
-// 添加小组件面板：列出移除了的模块，加回的放在最后。
+// List hidden widgets; add restored widgets to the end of the layout.
 func (a *app) homeAddPanel(p *homePage) {
 	c := ui.Current()
 	winSize := c.Size()
@@ -213,14 +213,14 @@ func (a *app) homeAddPanel(p *homePage) {
 	})
 }
 
-const homeAddW = 360 // 圆角、内边距与菜单同一组常量
+const homeAddW = 360 // Use the same corner and padding metrics as menus.
 
-// 拖动的手感照设计稿：移动超过 homeSlop 才算拖，平时长按 homeHoldFor 拎起。
+// Motion past homeSlop starts a drag in edit mode; outside edit mode, homeHoldFor lifts the card.
 const (
 	homeSlop      = 5
 	homeHoldFor   = 450 * time.Millisecond
-	homeBeat      = 150 * time.Millisecond // 抖动每半拍
-	homeJiggle    = 0.6                    // 抖动的位移，约等于设计稿 ±0.3° 时半宽卡片边缘的摆幅
+	homeBeat      = 150 * time.Millisecond // Time between jiggle direction changes.
+	homeJiggle    = 0.6                    // Travel approximates the edge swing of a half-width card rotated by 0.3 degrees.
 	homeLiftScale = 1.03
 	homeLiftFade  = 0.06
 )
@@ -237,47 +237,46 @@ type homeGesture int
 
 const (
 	homeIdle   homeGesture = iota
-	homeArmed              // 按住了卡片：平时等长按，编辑模式里等移动过 homeSlop
-	homeLifted             // 拎着卡片跟手
-	homeSpent              // 这次按压作废了（没按够就移动、Esc 放回），等松手
-	homeSizing             // 拖右下角把手改宽
+	homeArmed              // Pressed: wait for a hold outside edit mode or movement past homeSlop in edit mode.
+	homeLifted             // Card is lifted and follows the pointer.
+	homeSpent              // Wait for release after an early move or Escape cancels the press.
+	homeSizing             // Dragging the lower-right width handle.
 )
 
-// homeDrag 是一次按在卡片或把手上的操作，坐标都在网格里。
+// homeDrag tracks one card or handle gesture. Pointer positions are relative to the grid, and press offsets to the card.
 type homeDrag struct {
 	gesture    homeGesture
 	id         string
 	since      time.Time
-	x0, y0     float32 // 按下处
-	px, py     float32 // 指针现在
-	offX, offY float32 // 按下处离卡片左上角
-	w0         float32 // 改宽前的宽度
-	moved      bool    // 把手拖动过：松手按吸到的那档改宽，不算单击
-	at         int     // 拎着时的落点，见 home.DropAt
-	front      string  // 最后放下的那张，落位途中仍压在别的上面
+	x0, y0     float32 // Press position in the grid.
+	px, py     float32 // Current pointer position in the grid.
+	offX, offY float32 // Press offset from the card's top-left corner.
+	w0         float32 // Width at the start of a resize.
+	moved      bool    // Release after a drag commits the snapped width rather than acting as a click.
+	at         int     // Drop index for a lifted card (see home.DropAt).
+	front      string  // Keep the last released card above its neighbors while it settles.
 }
 
 func (d *homeDrag) width(full float32) float32 {
 	return min(max(d.w0+d.px-d.x0, home.HalfW(full)), full)
 }
 
-// end 结束这次按压，只留下 front。
 func (d *homeDrag) end() { *d = homeDrag{front: d.front} }
 
-// homeFrame 是网格这一刻的排法（拖动中按手势重排）。
+// homeFrame holds the grid layout for the current gesture state.
 type homeFrame struct {
 	cards []homeCard
 	h     float32
 	full  float32
 }
 
-// homeGrid 里卡片元素按模块常驻：拖动、长按计时、焦点和让位动画都挂在元素上，
-// 排法变了只改样式绑定，重建的只有卡片里面。
+// homeGrid keeps each module's card mounted to preserve the drag, hold timer, focus, and displacement animation.
+// Layout changes update style bindings; only card contents are rebuilt.
 func (a *app) homeGrid(p *homePage, width func() float32) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	d := &p.drag
-	// 量到的宽与首帧按窗口估的一样时不重排，免得进页的卡片里面建两遍
+	// Skip a relayout when measured width matches the first frame's window-based estimate, avoiding a second build of card contents.
 	fullW := ui.NewMemo(width)
 	frame := ui.NewMemoFunc(func() *homeFrame {
 		epoch.Get()
@@ -285,7 +284,7 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 		p.full = full
 		cards, h := a.homeCards(p, full)
 		if d.gesture == homeSizing && !p.editing {
-			// 改宽只在编辑模式里收尾（homeEditChrome）；途中退出了编辑就作废，免得松手后还跟着指针改宽
+			// Cancel pending width changes when edit mode ends so a later pointer release cannot commit them.
 			d.end()
 		}
 		p.shown = p.shown[:0]
@@ -302,8 +301,8 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 		}
 		return out
 	}, slices.Equal[[]string])
-	// 抖动按固定节拍换向。设计稿是旋转 ±0.3°，但旋转会带着封面的圆角裁剪一起转，D3D11 上每帧在
-	// CPU 上重生成遮罩（1280×2000 全部卡片露出时整帧 2.1 → 10.0 ms），所以改成斜向小幅位移。
+	// Use small diagonal translation instead of the design's 0.3-degree rotation: rotating rounded cover clips makes D3D11
+	// regenerate their CPU masks every frame (2.1 to 10.0 ms per frame at 1280 by 2000 with all cards visible).
 	beat := ui.NewSignal(0)
 	var stop func()
 	halt := func() {
@@ -314,7 +313,7 @@ func (a *app) homeGrid(p *homePage, width func() float32) {
 	}
 	var tick func()
 	tick = func() {
-		// 节拍对齐时钟，与进编辑的时刻无关
+		// Align beats to the clock, not to the time edit mode was entered.
 		n := c.Now().UnixNano()
 		k := n / int64(homeBeat)
 		beat.Set(int(k%2) + 1)
@@ -379,7 +378,7 @@ func homeSlotColor(t *ui.Theme) style.Color {
 	return style.RGBA(0, 0, 0, 0.05)
 }
 
-// homeLive 按拖动中的样子重排：拎着时按落点排，改宽时按松手会吸到的那档排。
+// homeLive previews the drop slot for a lifted card or the span that a resize would snap to on release.
 func (a *app) homeLive(d *homeDrag, cards []homeCard, h, full float32) ([]homeCard, float32) {
 	if d.gesture != homeLifted && d.gesture != homeSizing {
 		return cards, h
@@ -419,7 +418,7 @@ func (a *app) homeLive(d *homeDrag, cards []homeCard, h, full float32) ([]homeCa
 	return out, h
 }
 
-// homeBlockAt 按改宽时跟手的宽度重排卡片内容。
+// homeBlockAt rebuilds the body for the live width during resize.
 func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 	if k.empty {
 		return k.block
@@ -438,7 +437,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
 	m := homeModuleByID(id)
-	// 移除中的卡片已不在排法里，沿用最后一次
+	// A card animating out is no longer in the current layout; retain its last frame.
 	var last homeCard
 	var at, n int
 	cur := func() homeCard {
@@ -475,7 +474,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 		}),
 		style.Width(width),
 		style.Dynamic(func() style.Attr {
-			// 相邻卡片反相
+			// Adjacent cards jiggle in opposite phases.
 			j := float32(0)
 			if b := beat.Get(); b != 0 {
 				j = homeJiggle
@@ -485,7 +484,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			}
 			switch {
 			case lifted():
-				// 跟手不带位置过渡
+				// Drag movement follows the pointer without a position transition.
 				return style.Of(style.Pose(style.Transform{Scale: homeLiftScale}), style.Opacity(1-homeLiftFade),
 					ui.Animate(&ui.Transition{Animation: homeLift, Pose: true, Opacity: true}))
 			case sizing():
@@ -506,7 +505,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			case sizing() || p.editing && d.front == id:
 				return 2
 			case p.week.raises(c, id):
-				// 浮层伸出卡片压在后面的卡片上：卡片互为兄弟，提层即可
+				// Raise the sibling card so its tray can extend over the cards below it.
 				return 1
 			}
 			return 0
@@ -543,7 +542,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			if sizing() {
 				k.block = a.homeBlockAt(p, k, width())
 			}
-			// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
+			// Disable card content input in edit mode so any press on the card can begin a drag.
 			homeCardFace(k.mod, k.block, p.editing)
 		}
 		ui.DynamicOn(func() bool { return cur().block.sig != "" }, func(signed bool) {
@@ -558,11 +557,11 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 				}
 				return k.block.sig + strconv.FormatBool(p.editing)
 			}, func(string) {
-				// 这一支只按 sig 重建，里面读排法不订阅
+				// Rebuild on the block signature and edit state, or the current integer width while resizing. Do not track layout reads inside.
 				ui.Untrack(func() bool { face(); return true })
 			})
 		})
-		// 把手上有进行中的按压，只在显隐或档位变了时重建
+		// Keep the handle mounted during a press; only rebuild its chrome when visibility or span changes.
 		ui.DynamicOn(func() home.Span {
 			if cur(); !p.editing || lifted() {
 				return -1
@@ -576,14 +575,14 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 	})
 }
 
-// homeCardFrame 给卡片套实底和内边距；bare 的卡片（继续阅读）自己画底。
+// homeCardFrame supplies shared padding and a solid fill; bare cards such as Continue Reading draw their own background.
 func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
 	if !m.bare {
 		card.Style(style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t)))
 	}
 }
 
-// homeCardFace 是卡片里的标题行和正文；inert 时内容不接指针。
+// homeCardFace renders the header and body, both ignoring pointer input when inert.
 func homeCardFace(m homeModule, b homeBlock, inert bool) {
 	c := ui.Current()
 	if !m.bare {
@@ -597,8 +596,8 @@ func homeCardFace(m homeModule, b homeBlock, inert bool) {
 	})
 }
 
-// homeHold 跟着卡片上的按压走：平时长按拎起并进编辑，编辑模式里拖过 homeSlop 拎起；
-// 松手按落点换位，系统收走按压或按 Esc 就放回原位。
+// homeHold lifts a card after a long press outside edit mode, or after movement past homeSlop in edit mode.
+// Release commits the drop; pointer cancellation or Escape returns the card to its original slot.
 func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id string) {
 	c := ui.Current()
 	var cancelHold func()
@@ -658,7 +657,7 @@ func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id strin
 			if d.gesture == homeLifted && !canceled {
 				a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, d.at))
 			}
-			// 编辑模式里点一下（没拖）有样式可选的卡片，打开编辑小组件面板
+			// An undragged click in edit mode opens the widget editor when the module offers multiple styles.
 			if d.gesture == homeArmed && p.editing && !canceled && len(homeModuleByID(id).styles) > 1 {
 				p.openSheet(id)
 			}
@@ -671,7 +670,7 @@ func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id strin
 	})
 }
 
-// homeMove 和屏幕上相邻的那张卡换位：编辑模式外空模块不画，按布局顺序挪会跟看不见的空模块对调。
+// homeMove uses the adjacent visible card, not the next layout slot, because empty cards are hidden outside edit mode.
 func (a *app) homeMove(id string, d int) {
 	shown := a.homePage.shown
 	i := slices.Index(shown, id)
@@ -682,9 +681,9 @@ func (a *app) homeMove(id string, d int) {
 	a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, at))
 }
 
-// homeStyleOf 是模块 id 现在的样式 id；存的不在它的样式表 styles 里（旧版本或手改的配置）时按默认。
+// homeStyleOf falls back to the default if the saved style is no longer in the module's style list.
 func (a *app) homeStyleOf(id string, styles []homeStyle) string {
-	s := a.cfg.Home.Style[id] // 不走 homeLayout：它按模块表归一，模块表又引用到这里，成了初始化环
+	s := a.cfg.Home.Style[id] // Read the raw config: homeLayout normalizes against the module registry, whose initialization depends on this function.
 	if slices.ContainsFunc(styles, func(x homeStyle) bool { return x.id == s }) {
 		return s
 	}
@@ -732,7 +731,7 @@ const (
 	homeHandleD  = 40
 )
 
-// 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。
+// Edit controls overlay the card contents: remove in the top left and resize in the bottom right.
 func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *ui.Memo[*homeFrame]) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -765,7 +764,7 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 		})
 	handle.OnShortcut(0, ui.KeyLeft, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Half)) }))
 	handle.OnShortcut(0, ui.KeyRight, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Full)) }))
-	// 拖动中在把手左边提示松手会吸到哪一档
+	// While dragging, show the span that would be committed on release beside the handle.
 	ui.Show(live(func() bool { return d.gesture == homeSizing && d.id == m.id }), func() {
 		chip := ui.Box().Key("homeSnap").Style(
 			style.Position(style.Absolute), style.Right(homeSnapRight), style.Bottom(homeSnapBottom), style.Height(homeSnapH),
@@ -782,7 +781,7 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 		})
 		popIn(chip, homeSnapFrom, 0, menuExit)
 	})
-	// 把手跟着卡片右下角走，指针按网格坐标算
+	// The handle follows the card's bottom-right corner; pointer coordinates stay relative to the grid.
 	handle.OnPointer(func(e ui.PointerEvent) {
 		full := ui.Untrack(frame.Get).full
 		g := grid.Bounds()
@@ -827,7 +826,6 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 	})
 }
 
-// 吸附提示在把手左边
 const (
 	homeSnapRight  = homeHandleD + 4
 	homeSnapBottom = 10
@@ -847,9 +845,9 @@ func homeEmptyBody(m homeModule) func() {
 }
 
 var (
-	// 顺着卡片右下圆角的一道弧，40 见方
+	// Follow the card's rounded bottom-right corner within a 40-unit square.
 	iconResizeHandle = resizeArc(4.5, 1)
-	// 弧外一圈淡光晕，深浅底上都看得清；用加粗的半透明描边叠出来，不用模糊滤镜
+	// Use a wider translucent stroke instead of a blur filter so the handle stays visible on light and dark surfaces.
 	iconResizeGlow = []*ui.SVG{resizeArc(10.5, 0.3), resizeArc(7.5, 0.5)}
 )
 

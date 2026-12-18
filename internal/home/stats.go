@@ -6,27 +6,27 @@ import (
 	"time"
 )
 
-// 服务端仅记录每话最后阅读时间而无时长，故按话/部/天统计，热力图与各项数字只算读完的话；
-// 「本周」按周一至今的日历周计算（与「这一周」滚动 7 天不同），以对齐热力图最后一列。
-// 卡片多宽都按满一年汇总，显示几周由界面从右往左截取。
+// This summary uses last-read timestamps, not reading durations, and counts completed chapters for the heatmap and totals.
+// The stats week is Monday through today, matching the last heatmap column; the Home Week card instead rolls over seven days.
+// Aggregate the full year regardless of card width. The UI clips earlier heatmap weeks from the left.
 
 const HeatWeeks = 53
 
 const HeatDays = HeatWeeks * 7
 
-// TopDays 是「读得最多」回看的天数（含今天）。
+// TopDays is the most-read lookback, inclusive of today.
 const TopDays = 30
 
 type StatRead struct {
 	Manga int
-	At    int64 // 秒
+	At    int64 // Last-read time in Unix seconds.
 	Read  bool
 }
 
 type WorkCount struct {
 	Manga int
 	N     int
-	// Sources 是这段时间里读完过的来源，最近读的在前
+	// Sources with completed chapters during this period, most recent first.
 	Sources []int
 	last    int64
 	src     map[int]int64
@@ -42,7 +42,7 @@ func newWorkCount(r StatRead, src int) *WorkCount {
 	return &WorkCount{Manga: r.Manga, N: 1, last: r.At, src: map[int]int64{src: r.At}}
 }
 
-// recentFirst 把来源按最近读的时间排，同时间按编号。
+// recentFirst orders source IDs by descending last-read time, then ascending ID.
 func recentFirst(src map[int]int64) []int {
 	out := make([]int, 0, len(src))
 	for id := range src {
@@ -59,7 +59,7 @@ func heatFirst(now time.Time) (int, time.Month, int) {
 
 func mondayOffset(t time.Time) int { return (int(t.Weekday()) + 6) % 7 }
 
-// StatsSince 是要取的最早一天零点：热力图第一格，闰年年底恰逢周一时元旦早于它，取元旦。
+// StatsSince returns local midnight at the earlier of the heatmap's first cell and January 1, so year totals do not miss days outside the grid.
 func StatsSince(now time.Time) int64 {
 	y, m, d := heatFirst(now)
 	first := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
@@ -68,35 +68,35 @@ func StatsSince(now time.Time) int64 {
 }
 
 type Stats struct {
-	First time.Time // 第 0 格当天正午
-	Today int       // 今天所在格
-	// 按列存放（第 w 周周一为 0 位于 w*7+d）；今天之后为 -1
+	First time.Time // Local noon on the date of the first heatmap cell.
+	Today int       // Today's heatmap cell index.
+	// Column-major cells: Monday through Sunday in week w are w*7+d, with d=0 on Monday. Future cells are -1.
 	Heat [HeatDays]int
-	// 每天读完的作品，话多的在前，同数时最近读的在前
+	// Works with completed chapters that day, sorted by chapter count, then by most recent read.
 	Works     [HeatDays][]WorkCount
 	WeekDone  int
-	WeekWorks []int // 本周读过的作品（含未读完），最近读的在前
-	// WeekSources 是本周各作品读过的来源，最近读的在前
+	WeekWorks []int // Works read this calendar week, including unfinished chapters, most recent first.
+	// Sources read for each work this calendar week, most recent first.
 	WeekSources map[int][]int
-	Streak      int // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
-	// 热力图范围内最长的一段连续阅读，并列取较晚的（同网页版 bestRun）
+	Streak      int // The current streak ends today, or yesterday if nothing was completed today, and cannot extend before the heatmap.
+	// Longest streak within the heatmap, breaking ties in favor of the later run (as in the web bestRun).
 	Longest    int
 	LongestEnd int
 	Month      time.Month
 	MonthDone  int
-	PrevSame   int // 上月 1 日至同一日（上月没有这天则到月底）读完的
+	PrevSame   int // Completions from the start of last month through the same day of that month, or its end if shorter.
 	YearDone   int
 	YearMonths [12]int
-	Top        []WorkCount // 近 TopDays 天读完最多的作品
+	Top        []WorkCount // Works with the most completed chapters in the last TopDays days.
 	TopWorks   int
 	Any        bool
 }
 
-// 略超前于 now 的未来时间戳归入今天。
+// Future read dates are clamped to today for day-based aggregation.
 func Summarize(reads []StatRead, now time.Time) Stats { return SummarizeSources(reads, nil, now) }
 
-// SummarizeSources 同 Summarize，sources[i] 是 reads[i] 实际读的来源：多来源作品按代表成员（Manga）
-// 汇总时，各段时间里读过哪些来源记进 Sources、WeekSources。sources 为 nil 时来源就是 Manga。
+// SummarizeSources is like Summarize: Manga is the representative member's manga ID, and sources[i] is the manga ID actually read for reads[i].
+// Sources and WeekSources retain the members read in each period. With nil sources, use the Manga field for both roles.
 func SummarizeSources(reads []StatRead, sources []int, now time.Time) Stats {
 	loc := now.Location()
 	y, m, d := heatFirst(now)
@@ -217,12 +217,12 @@ func byCount(a, b WorkCount) int {
 	return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(b.last, a.last), cmp.Compare(a.Manga, b.Manga))
 }
 
-// Day 是第 i 格的日期（正午）。
+// Day returns the local date of heatmap cell i at noon.
 func (s Stats) Day(i int) time.Time {
 	return time.Date(s.First.Year(), s.First.Month(), s.First.Day()+i, 12, 0, 0, 0, s.First.Location())
 }
 
-// Done 是从第 from 格到今天读完的话数。
+// Done counts completed chapters from cell from through today.
 func (s Stats) Done(from int) int {
 	n := 0
 	for _, k := range s.Heat[max(from, 0):] {
@@ -231,7 +231,7 @@ func (s Stats) Done(from int) int {
 	return n
 }
 
-// 采用固定档位而非按分位数划分，避免色阶随个人阅读量或数据波动漂移。
+// Use fixed thresholds rather than quantiles so the colors do not shift with a reader's activity or the sample range.
 func HeatLevel(n int) int {
 	switch {
 	case n < 0:
