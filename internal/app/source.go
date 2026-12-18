@@ -16,7 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 拉取列表会触发服务端向图源抓取并写入数据库（不进书库），耗时较长且可能失败。
+// Loading a listing can make the server fetch and store source entries without adding them to the library. That work can be slow or fail.
 type sourcePage struct {
 	src          source
 	tab          int
@@ -24,13 +24,13 @@ type sourcePage struct {
 	searched     string
 	searchActive bool
 	filters      sourceFilterState
-	filterInputs map[string]*string // 开面板和重置时清空，避免残留旧输入指针
+	filterInputs map[string]*string // Clear on panel open or reset so controls do not keep old draft pointers.
 	filterMotion popMotion
 	requestKey   string
 
 	items   []*manga
-	inLib   map[int]bool // 服务端返回的在库标记，包含本机书库尚未载入的作品
-	page    int          // 从 1 起（0 表示未载入）
+	inLib   map[int]bool // Server-reported membership, including entries not yet in the local library list.
+	page    int          // Pages start at 1; zero means none has loaded.
 	more    bool
 	loading bool
 	err     catalogError
@@ -40,7 +40,7 @@ type sourcePage struct {
 	bar              pageBar
 	search           ui.Element
 	filterFromIsland bool
-	filterGen        int // 重置筛选草稿时加一，让条件控件按新值重建
+	filterGen        int // Bump when resetting the draft so filter controls rebuild with the new values.
 	cols             int
 }
 
@@ -65,7 +65,7 @@ func (p *sourcePage) tabs(ms ...locales.Messages) []string {
 	}
 	if p.searchActive || p.searched != "" || len(p.filters.applied) > 0 {
 		for len(tabs) < 2 {
-			tabs = append(tabs, "") // 占住第二段的位置，下标和 kind 对得上
+			tabs = append(tabs, "") // Keep the second slot open so the tab index still matches the listing kind.
 		}
 		tabs = append(tabs, m.BrowseSearchResultsTab())
 	}
@@ -155,7 +155,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	})
 }
 
-// 跨站抓取常需数秒，单独放宽超时避免过早中断。
+// Source fetches can take several seconds, so let their requests use a longer timeout.
 var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
@@ -241,8 +241,8 @@ func (a *app) sourceView(p *sourcePage) {
 					})
 				})
 			default:
-				// 每格按自己的作品与入库状态重建：随版本号整行重建会在每次无关的 touch（封面到了、队列轮询）
-				// 时拆掉有焦点的卡片，同 searchGroup。
+				// Rebuild each cell from its own entry and library mark. Rebuilding the entire row on every touch
+				// (such as a cover arrival or queue poll) would discard the focused card; see searchGroup.
 				type card struct {
 					item *manga
 					mark cardMark
@@ -280,15 +280,15 @@ func (a *app) sourceView(p *sourcePage) {
 	})
 }
 
-// cardMark 是浏览、搜索结果卡封面上的标记：这个条目已在书库，或者它自己没收藏、但是书库里某部
-// 多来源作品的另一个来源（work 是那部作品的名字）。两者只会有一个。
+// cardMark describes either an entry in the library or an uncollected entry linked to a library work.
+// work names the linked work; these two states are mutually exclusive.
 type cardMark struct {
 	inLib bool
 	work  string
 }
 
-// cardMarkOf 认出一个结果条目在书库里的身份。inLib 是服务端给的收藏状态，和本机书库一起算。
-// 只用手上的分组投影（a.shelfWorks），不发请求；服务端不支持作品分组时它是空的，卡片同以前。
+// cardMarkOf combines the server's inLib flag with the local library list.
+// It uses the existing a.shelfWorks projection without making a request. Without grouping support, only entry membership is shown.
 func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
 	if inLib || a.mangaByID(m.id) != nil {
 		return cardMark{inLib: true}
@@ -299,7 +299,7 @@ func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
 	return cardMark{}
 }
 
-// slot 区分同一作品在同一页不同位置的卡片（搜索里书库组与图源组可能是同一个 *manga），供封面飞行定位。
+// slot distinguishes card positions for cover flights: a library search hit and a source hit can share a manga object.
 func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
@@ -309,7 +309,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		}
 		return mark.inLib
 	})
-	// 徽标和读屏标签描述来源自身，书库操作则针对整部作品。
+	// Badges and accessibility labels describe the source entry. Library actions can target its work when a work editor is available.
 	workInLibrary := live(func() bool { return inLibLive() || a.workEditor != nil && a.shelfWorks[m.id] != nil })
 	a.wantCover(m)
 	label := live(func() string {
@@ -385,7 +385,7 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	}))
 }
 
-// cardMarkBadge 是结果卡封面左上的标记胶囊：浅色封面上也看得清，带字。tip 不空时作悬停提示。
+// cardMarkBadge sits at the cover's top left. Its background keeps the label legible on light art; a nonempty tip adds a tooltip.
 func cardMarkBadge(text, tip string, icon *ui.SVG) {
 	badge := ui.Row().Style(
 		style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center),
@@ -420,7 +420,7 @@ func (a *app) sourceBar(p *sourcePage) {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
 			style.Position(style.Absolute), style.Left(pageLeft),
-			// 跟着页头的标题行滚
+			// Scroll this control with the header's title row.
 			style.Top(func() float32 { return shelfTop + 2 - p.list.state().Y() }),
 			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
 			style.Opacity(p.bar.fade),
@@ -474,11 +474,11 @@ func (a *app) sourceIsland(p *sourcePage) {
 func (a *app) sourceTabs(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 标签文案变了才重建。跟着 epoch 重建会在点分段的写回之前拆掉控件。
+	// Rebuild only when the labels change. Rebuilding on epoch would tear down the control before its selection writes back.
 	ui.DynamicOn(live(func() string { return strings.Join(p.tabs(m), "\x00") }), func(string) {
 		tabs := p.tabs(m)
-		// 段下标与 p.tab 双向换算：没有「最新」的图源只有两段，第二段对应 p.tab 2。
-		// 搜索提交、吸顶菜单改的都是 p.tab，分段只是它的一种显示，所以两个方向都要同步。
+		// Map the selection to and from p.tab. Without Latest, the second visible segment is Search Results (p.tab 2).
+		// Search submissions and sticky-menu actions set p.tab directly, so the segment must also follow changes in that direction.
 		toSel, fromSel := func(tab int) int { return tab }, func(i int) int { return i }
 		if len(tabs) == 3 && tabs[1] == "" {
 			tabs = []string{tabs[0], tabs[2]}
@@ -504,7 +504,7 @@ func (a *app) sourceTabs(p *sourcePage) {
 func (a *app) sourceTools(p *sourcePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 不带清除：清空文字不会撤回已搜出的结果
+	// No clear button: clearing the input would not undo the submitted search or dismiss its results.
 	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
 	row.Style(style.MinWidth(98), style.Shrink(100))
 	in.Ref(&p.search)

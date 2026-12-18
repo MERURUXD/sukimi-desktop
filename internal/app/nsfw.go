@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 分类、来源及旧服务端的单部 NSFW 标记与网页版共用全局元数据。
-// 模糊开关仅存本机，Shift + H 临时全显且不持久化。
+// Category and source NSFW marks, and per-entry marks on older servers, use the same global metadata as the web client.
+// Cover blurring is a local preference. Shift+H reveals content temporarily without saving that state.
 
-// 放大一点再模糊，防止边缘透出底色；模糊半径对齐网页版 blur(18px)。
+// Scale up before blurring so the background cannot show around the edges; match the web client's 18px blur.
 const (
 	nsfwBlurSigma = 18
 	nsfwBlurScale = 1.15
@@ -106,8 +106,8 @@ func (a *app) isNSFW(m *manga) bool {
 	return a.nsfwReason(m) != marks.NotNSFW
 }
 
-// nsfwKnown：可以按标记判断了。整个分类、图源标的 NSFW 要靠书库里的分类和图源，
-// 首页、本周更新等处的作品对象不带这些；标记快照可能比书库先到，书库没到时还判断不全。
+// nsfwKnown requires ready marks and a loaded library, fresh when personal work marks are active.
+// Some Home and Week entries need their library summary for category and source data; entries with no library copy keep their own source.
 func (a *app) nsfwKnown() bool {
 	return a.personalMarksKnown() && a.libraryLoaded && (!a.personalMarksActive() || !a.libraryStale) && a.marksShown(marks.NSFW)
 }
@@ -139,8 +139,8 @@ func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
 
 func (a *app) nsfwBlurred(m *manga) bool { return a.nsfwCoverState(m) != nsfwCoverClear }
 
-// homeHidden：首页里不出现的 NSFW 作品（同网页版「隐藏 NSFW 内容」，Shift + H 临时显示时也放开）。
-// 统计照算，只从列出作品的地方去掉。
+// homeHidden hides NSFW entries from Home listings when enabled. A temporary Shift+H reveal bypasses this filter.
+// Statistics still count those entries.
 func (a *app) homeHidden(m *manga) bool {
 	if !a.cfg.nsfwHide() || a.nsfwRevealed {
 		return false
@@ -152,7 +152,7 @@ func (a *app) homeHidePending() bool {
 	return a.cfg.nsfwHide() && !a.nsfwRevealed && a.nsfwPending()
 }
 
-// homeHideKey 变了，首页按作品筛过的缓存就要重算。
+// A different homeHideKey invalidates the cached list filtered by NSFW.
 type homeHideKey struct {
 	on, pending bool
 	marks, lib  int
@@ -162,7 +162,7 @@ func (a *app) homeHideKey() homeHideKey {
 	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.homeHidePending(), a.marks.rev, a.libraryRev}
 }
 
-// 看清与重新模糊同网页版的 filter 过渡（250 ms），放大跟着模糊程度一起收，边缘始终盖住底色。
+// Blur and zoom transition together over 250 ms, as on the web, keeping the background covered around the edges.
 var nsfwBlurAnim = ui.Animation{Duration: 250 * time.Millisecond, Ease: flightEase}
 
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
@@ -177,7 +177,7 @@ func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Eleme
 	)
 }
 
-// 判定尚未完成时立即模糊，悬停只在判定完成后改变动画目标。
+// Apply pending blur immediately. Hover affects the target only once classification is known.
 func (a *app) nsfwBlurLevel(m *manga, show func() bool) *ui.Animated {
 	type blurTarget struct {
 		state nsfwCoverState
@@ -201,8 +201,8 @@ func (a *app) nsfwBlurLevel(m *manga, show func() bool) *ui.Animated {
 	return k
 }
 
-// Shift + H 临时显示 NSFW。侧栏另在自身登记一次（nav）：MyGo 1.0 beta 的 Sidebar
-// 把带不带 Shift 的字母键都当输入跳转吃掉，不先让给窗口快捷键。
+// Shift+H temporarily reveals NSFW content. nav also registers it on the sidebar because MyGo 1.0 beta
+// handles letters there as type-to-jump keys, even with Shift, before trying window shortcuts.
 const nsfwRevealMods, nsfwRevealKey = ui.Shift, ui.KeyH
 
 func (a *app) toggleNSFWReveal() {
@@ -216,7 +216,7 @@ func (a *app) toggleNSFWReveal() {
 	}
 }
 
-// 与作品的继承判定一致时删除手动键。旧成员的手动标记可能在重新关联时被合并，放行需明确持久化。
+// Clear a redundant override, but persist an explicit allow for a grouped work: relinking can merge manual marks from older members.
 func (a *app) personalNSFWWriteValue(m *manga, want bool) string {
 	if !want && a.personalWork(m.id) != nil {
 		return "0"
@@ -236,7 +236,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	if !a.marksReady(marks.NSFW) || !a.personalMarksKnown() {
 		return
 	}
-	// 单部的值要和分类、图源继承来的比（Write），快照里的分类可能过时，会写成删掉
+	// The write decision compares with inherited category and source marks; stale library data could wrongly turn an intended override into a deletion.
 	if a.libraryStale {
 		a.say(a.messages().LibraryStillRefreshing())
 		return
@@ -251,7 +251,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		return
 	}
 	k := a.nsfwMarks()
-	groups := map[string][]string{} // value -> keys，"" 表示删除
+	groups := map[string][]string{} // Group by value for batch writes; an empty value means delete.
 	for _, m := range ms {
 		m = a.nsfwLibraryManga(m)
 		v := k.Write(m.categories, m.source, want)
@@ -316,7 +316,7 @@ func (a *app) writeNSFWWhole(key string, value *string, what nsfwWholeKind) {
 
 func (a *app) nsfwKeyPending(key string) bool { return a.marks.pending[key] }
 
-// 标记来自分类或来源时右侧注明出处，点击将写入作品放行覆盖。
+// When category or source rules apply, show the origin in the menu. Turning the mark off writes an explicit allow override.
 func (a *app) nsfwMenuItem(m *manga) []menuItem {
 	if !a.marksReady(marks.NSFW) || !a.nsfwKnown() {
 		return nil
@@ -400,7 +400,7 @@ func (a *app) nsfwSettings() {
 	})
 }
 
-// nsfwTargets 是能整体标为 NSFW 的用户分类（不含默认分类）与非本地来源。
+// nsfwTargets lists eligible user categories (not defaults) and nonlocal sources, including unavailable sources whose marks still apply.
 func (a *app) nsfwTargets() (cats []category, sources []source) {
 	for _, cat := range a.categories {
 		if !cat.isDefault {
@@ -417,7 +417,7 @@ func (a *app) nsfwTargets() (cats []category, sources []source) {
 	return cats, sources
 }
 
-// nsfwMarksPage 是「外观 › NSFW 分类与来源」二级页：整个分类或来源的作品都按 NSFW 处理。
+// nsfwMarksPage is the Appearance subpage for treating everything in a selected category or source as NSFW.
 func (a *app) nsfwMarksPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())

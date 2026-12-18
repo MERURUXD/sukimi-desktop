@@ -36,19 +36,19 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 	return lib, backend.WorkLibrary{Editor: projection.Editor}, nil
 }
 
-// shelfWork 是书库上一张作品卡的作品分组。
+// shelfWork holds the grouping data for a library work card.
 type shelfWork struct {
 	backend.Work
-	// primary 是分组投影里首选条目的数：首选没收藏时卡上按它
+	// primary keeps the projected primary member's counts for when that entry is not itself in the library.
 	primary shelfCount
-	// from 说卡上的数按什么算，libraryShelfManga 每次重算
+	// from records how the card's counts were derived; libraryShelfManga recomputes it.
 	from unreadFrom
 }
 
-// multi 说卡合了几个来源；只有一个成员的分组同单来源卡一样显示。
+// multi is true only for groups with several members; a one-member group displays as a single-source card.
 func (w *shelfWork) multi() bool { return w != nil && len(w.MangaIDs) > 1 }
 
-// shelfCount 是卡上的未读话数、总话数与最近阅读时间（秒）。
+// shelfCount holds unread and total chapter counts plus the latest read time in seconds.
 type shelfCount struct {
 	unread, total int
 	read          int64
@@ -56,8 +56,8 @@ type shelfCount struct {
 
 func countOf(m *manga) shelfCount { return shelfCount{m.unread, m.total, m.read} }
 
-// unreadFrom 说多来源作品卡上的数按什么算：本次运行算过、仍可信的完整统一视图（unified），
-// 否则是 source 这个来源自己的数。
+// unreadFrom identifies the count shown on a multi-source card: a complete, still-valid unified view from this session,
+// or the counts of the indicated source.
 type unreadFrom struct {
 	unified bool
 	source  string
@@ -90,7 +90,7 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 	a.workEditor = library.Editor
 }
 
-// 旧服务端多选仍按实际收藏操作，支持作品写入时则始终显示同一组卡片。
+// With an older server, multi-select shows the actual library entries. With work-level edit support, it keeps the grouped cards.
 func (a *app) libraryShelfManga() []*manga {
 	if (a.picking && a.workEditor == nil) || len(a.shelfWorks) == 0 {
 		return a.mangas
@@ -114,8 +114,8 @@ func (a *app) libraryShelfManga() []*manga {
 	return books
 }
 
-// countWork 填作品卡上的数，members 是它已收藏的成员。多来源时先用本次运行算过、仍可信的完整统一视图；
-// 没有就用最近读过的已收藏成员（书库摘要里的最近阅读），都没读过用首选。只用手上的数据，不发请求。
+// countWork fills the card from the collected members and prefers a valid tally from a complete unified view.
+// Otherwise use the most recently read collected member, falling back to the primary. These choices use cached data only.
 func (a *app) countWork(card *manga, members []*manga) {
 	w := card.work
 	count, src := w.primary, card
@@ -140,8 +140,8 @@ func (a *app) countWork(card *manga, members []*manga) {
 	card.unread, card.total, card.read = count.unread, count.total, count.read
 }
 
-// workTally 是一部多来源作品完整统一视图（各成员的章节都在）主序列的计数，本次运行里记下给书库的作品卡用。
-// 成员集、修订号，以及书库摘要与进度记录里各成员的样子都没变才可信：变了说明章节状态可能已经不同，卡上退回单个成员的数。
+// workTally caches counts from the main chapter sequence of a complete unified view (all members loaded) during the current session.
+// The ordered members, work revision, and their summary counts and progress revisions must still match; otherwise fall back to one member's counts.
 type workTally struct {
 	revision int64
 	members  []int
@@ -149,7 +149,7 @@ type workTally struct {
 	count    shelfCount
 }
 
-// memberMark 是一个成员此刻在书库摘要与进度记录里的样子，没收藏的只有进度记录。
+// memberMark tracks the unread and total counts from a library summary plus the local progress revision. Uncollected members have only a progress revision.
 type memberMark struct {
 	unread, total int
 	progress      uint64
@@ -166,7 +166,7 @@ func (a *app) memberMarks(ids []int) []memberMark {
 	return out
 }
 
-// noteTally 记下作品 w 此刻完整统一视图的主序列计数；和记着的不同才换，并让书库重排。
+// noteTally saves counts from a complete unified main sequence; only a change bumps the library revision so the shelf can reorder.
 func (a *app) noteTally(w backend.Work, count shelfCount) {
 	t := workTally{revision: w.Revision, members: slices.Clone(w.MangaIDs), marks: a.memberMarks(w.MangaIDs), count: count}
 	if old, ok := a.tallies[w.ID]; ok && old.revision == t.revision && old.count == t.count &&
@@ -180,8 +180,8 @@ func (a *app) noteTally(w backend.Work, count shelfCount) {
 	a.libraryRev++
 }
 
-// dropTallies 在服务端说某些作品变了时，丢掉含有它们的合并数：没收藏的成员不在书库摘要里，
-// memberMarks 看不出别处读过它，作品卡退回单个来源的数，等再算一次统一视图。
+// dropTallies invalidates cached counts for works containing entries named in server changes.
+// Remote reads on uncollected members cannot be detected from library summaries alone. Use a single member's counts until rebuilding the unified view.
 func (a *app) dropTallies(changed func(id int) bool) {
 	for id, t := range a.tallies {
 		if slices.ContainsFunc(t.members, changed) {
@@ -191,7 +191,7 @@ func (a *app) dropTallies(changed func(id int) bool) {
 	}
 }
 
-// tally 是作品卡此刻还可信的统一视图计数。
+// tally returns unified counts only while the cached source data still matches.
 func (a *app) tally(w *shelfWork) (shelfCount, bool) {
 	t, ok := a.tallies[w.ID]
 	if !ok || !w.multi() || t.revision != w.Revision || !slices.Equal(t.members, w.MangaIDs) || !slices.Equal(t.marks, a.memberMarks(w.MangaIDs)) {
@@ -208,7 +208,7 @@ func (a *app) shelfWorkSource(card *manga) *manga {
 		return manga
 	}
 	member := *card
-	// 卡上的数可能取自别的成员或统一视图，首选自己的是分组投影里的
+	// A work card can show another member's counts or a unified tally; use the primary counts from the projection for this source entry.
 	p := card.work.primary
 	member.unread, member.total, member.read = p.unread, p.total, p.read
 	member.work, member.added, member.categories, member.shelved = nil, 0, nil, false
@@ -222,7 +222,7 @@ func (a *app) shelfWorkSource(card *manga) *manga {
 	return &member
 }
 
-// libraryCard 只供书库操作使用，下载、阅读和来源管理仍按各自的漫画 ID。
+// libraryCard resolves work targets only for library edits. Reading, downloading, and source management use manga IDs.
 func (a *app) libraryCard(id int) *manga {
 	if a.workEditor != nil && a.shelfWorks[id] != nil {
 		return a.shelfWorks[id]
@@ -230,7 +230,7 @@ func (a *app) libraryCard(id int) *manga {
 	return a.mangaByID(id)
 }
 
-// 在界面线程固定操作范围。后台请求只发作品和版本，成员由服务端在事务里解析。
+// Capture scope on the UI thread. A grouped target sends the projected primary manga ID, observed work ID, and revision. The server resolves its members in the transaction.
 type librarySelection struct {
 	editor  backend.WorkLibraryEditor
 	targets []backend.WorkLibraryTarget
@@ -269,8 +269,8 @@ func (a *app) refreshLibraryEdit(targets []backend.WorkLibraryTarget) {
 	}
 }
 
-// wholeWork 是 id 代表的整部多来源作品卡，按来源操作时为 nil。旧服务端多选时书库按来源分行列出
-// （libraryShelfManga），选中的就是那一个来源，不能扩成整部。
+// wholeWork returns the multi-source card for id except in legacy multi-select mode,
+// where libraryShelfManga shows actual entries and the selection must not expand to the full work.
 func (a *app) wholeWork(id int) *manga {
 	card := a.shelfWorks[id]
 	if card == nil || !card.work.multi() || a.picking && a.workEditor == nil {
@@ -279,8 +279,8 @@ func (a *app) wholeWork(id int) *manga {
 	return card
 }
 
-// markTargets 是标已读、未读要动的条目：整部多来源作品是它的全部成员，连没收藏的也算，
-// 否则只有那个来源才有的话在统一视图里还是未读。
+// markTargets includes all members for a whole-work read or unread action, even those not collected,
+// because chapters unique to an uncollected member would otherwise stay unread in the unified view.
 func (a *app) markTargets(ids []int) []int {
 	var out []int
 	for _, id := range a.pickedSources(ids) {
@@ -300,7 +300,7 @@ func (a *app) markTargets(ids []int) []int {
 	return out
 }
 
-// 批量已读和下载仍针对实际收藏的来源。首选只负责展示，可能没有收藏。
+// pickedSources resolves the collected entries for a selection. The displayed primary may not be collected; markTargets separately expands whole-work read changes.
 func (a *app) pickedSources(ids []int) []int {
 	if a.workEditor == nil || len(a.shelfWorks) == 0 {
 		return ids

@@ -23,7 +23,7 @@ type source struct {
 func (s source) local() bool { return s.id == "0" }
 
 type extension struct {
-	pkg, name, lang, version, icon string // pkg 是服务端给的扩展 ID
+	pkg, name, lang, version, icon string // pkg is the server's extension ID.
 	installed, update              bool
 	rating                         backend.ContentRating
 }
@@ -31,7 +31,7 @@ type extension struct {
 type browse struct {
 	tab     int
 	srcLang langFilter
-	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
+	extLang langFilter // Language selection filters only installable extensions. Installed extensions stay available for uninstalling.
 	query   string
 
 	sources      []source
@@ -39,7 +39,7 @@ type browse struct {
 	exts         []extension
 	srcState     loadState
 	extState     loadState
-	extCached    bool // exts 来自本机快照（browsesnap.go），只用来显示
+	extCached    bool // exts came from a local snapshot (browsesnap.go) and are for display only.
 	extAction    extensionAction
 	actionStatus actionMessage
 
@@ -48,7 +48,7 @@ type browse struct {
 	search ui.Element
 
 	open *sourcePage
-	pins map[string]*pinRow // 按图源 ID
+	pins map[string]*pinRow // Pinned strips keyed by source ID.
 }
 
 type loadState struct {
@@ -61,7 +61,7 @@ type browseRow struct {
 	count int
 	all   bool
 	src   *source
-	pin   bool // 置顶图源的一行作品
+	pin   bool // This row shows the pinned source's books.
 	ext   *extension
 }
 
@@ -80,7 +80,7 @@ func (a *app) openBrowse() *browse {
 		a.browse = &browse{srcLang: loadLangFilter(a.cfg.SourceLangs), extLang: loadLangFilter(a.cfg.ExtLangs)}
 		a.loadSources()
 		if a.admin() {
-			a.loadExtensions() // 分段上要显示有几个扩展能更新
+			a.loadExtensions() // The tab label shows the number of available extension updates.
 		}
 		a.showBrowseSnap(a.browse)
 	}
@@ -216,7 +216,7 @@ func (b *browse) extLangs() []langCount {
 	return countLangs(ls)
 }
 
-// 默认仅预选可安装扩展中存在的语言，避免勾上却无结果（对齐网页版）。
+// Preselect only language groups with installable extensions, matching the web client and avoiding empty results from default selections.
 func (a *app) defaultExtLangs(b *browse) []string {
 	want := slices.Clone(a.sysLangs)
 	for _, e := range b.exts {
@@ -224,7 +224,7 @@ func (a *app) defaultExtLangs(b *browse) []string {
 			want = append(want, e.lang)
 		}
 	}
-	// 系统语言带地区后缀（如 pt-BR），需同时匹配完整标签与基础语言代码。
+	// Match a regional system locale such as pt-BR against both its full tag and its base language.
 	var groups []string
 	for _, l := range want {
 		base, _, _ := strings.Cut(l, "-")
@@ -244,7 +244,7 @@ func (b *browse) match(name string) bool {
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
-// 按整源标记的生效结果分组，徽标始终显示图源自身的分级。
+// Group unpinned, nonlocal sources by the effective whole-source NSFW rule. Badges show the source's own rating, not that rule.
 func (b *browse) rows(pins, extLangs []string, nsfw marks.NSFWMarks) []browseRow {
 	var out []browseRow
 	group := func(code string, rows []browseRow, all bool) {
@@ -320,17 +320,17 @@ type browseListRow struct {
 	idx  int
 }
 
-// browseRowKey 是行类型加位置：同一图源可同时出现在置顶和语言分组里，不能按 ID 认；
-// 类型分开键空间，图源、扩展再多也不会撞键。
+// browseRowKey identifies a row by type and position, not by source ID. Pinned strips and ordinary source rows
+// use separate key spaces, as do extension rows and group headers.
 type browseRowKey struct {
-	tag uint8 // 0=header 1=图源 2=扩展 3=分组 4=其他 5=footer 6=置顶图源的作品行
+	tag uint8 // 0=header, 1=source, 2=extension, 3=group, 4=other, 5=footer, 6=pinned source strip.
 	i   int
 }
 
 func (a *app) browseView() {
 	b := a.openBrowse()
 	ui.Show(live(func() bool { return b.open != nil }), func() {
-		// 仅换图源时重建：跟着每次 touch 重建整页会丢滚动位置、输入焦点和开着的菜单
+		// Rebuild only when the open source page changes. Remounting on every touch would lose scroll position, input focus, and open menus.
 		ui.DynamicOn(live(func() *sourcePage { return b.open }), func(p *sourcePage) {
 			if p != nil {
 				a.sourceView(p)
@@ -382,7 +382,7 @@ func (a *app) browseView() {
 							}
 							return w
 						}
-						// 整行不能跟着状态重建，否则搜索框每打一个字就换一个
+						// Keep the toolbar mounted as state changes, or each keystroke would replace the search box.
 						tools := b.bar.inFlow(&b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(b) }, func() { a.browseTools(b) })
 						tools.Style(style.MinWidth(live(toolsW)))
 					})
@@ -421,7 +421,7 @@ func (a *app) browseView() {
 					})
 				default:
 					if r.data.pin {
-						// 不随 epoch 整行重建：横向滚动、悬停与卡片焦点要留住
+						// Do not rebuild the strip on epoch; preserve its horizontal scroll, hover state, and card focus.
 						a.pinRowView(m, b, r.data.src)
 						return
 					}
@@ -481,7 +481,7 @@ func (a *app) iconTile(path, name string, size, r float32) {
 	})
 }
 
-// 借用 manga 封面缓存加载图源/扩展图标。
+// iconRef reuses the manga cover cache for source and extension icons.
 func (a *app) iconRef(path string) *manga {
 	if m := a.icons[path]; m != nil {
 		return m
@@ -489,7 +489,7 @@ func (a *app) iconRef(path string) *manga {
 	if a.icons == nil {
 		a.icons = map[string]*manga{}
 	}
-	// 图标地址按扩展的 apk 文件名取，换版本地址就变，所以地址本身当版本号存到本机
+	// The icon URL contains the extension's APK filename and changes with the version, so use the URL as the disk cache stamp.
 	m := &manga{path: path, coverDisk: true, coverStamp: path}
 	a.icons[path] = m
 	return m
@@ -566,7 +566,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 	row.OnClick(act(func() { a.openSource(*s, backend.Popular) }))
 }
 
-// 固定状态仅保存在本机配置，不同步到服务端。
+// Source pins are stored only in local configuration, not synced to the server.
 func (a *app) togglePin(id string) {
 	if i := slices.Index(a.cfg.PinnedSources, id); i >= 0 {
 		a.cfg.PinnedSources = slices.Delete(a.cfg.PinnedSources, i, i+1)
@@ -597,7 +597,7 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				ratingTag(m, e.rating)
 			})
-			// 服务端只说有没有新版本，不给新版本号
+			// The server reports whether an update exists, not its version number.
 			sub := m.BrowseExtensionSubtitle(languageName(m, langGroup(e.lang)), e.version)
 			if e.installed && e.update {
 				sub = m.BrowseExtensionSubtitleWithUpdate(languageName(m, langGroup(e.lang)), e.version)
@@ -707,7 +707,7 @@ func (a *app) browseIsland(b *browse) {
 	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
 }
 
-// browseTabs 按权限重建：admin 读的是连接，不随版本号变。语言选项由选择器自己跟着载入变。
+// browseTabs rebuilds only when the connected account's admin status changes. Language pickers update their own options as data loads.
 func (a *app) browseTabs(b *browse) {
 	ui.DynamicOn(live(a.admin), func(bool) { a.browseTabsRow(b) })
 }
@@ -723,11 +723,11 @@ func (a *app) browseTabsRow(b *browse) {
 		}))
 	})
 	ui.Show(a.admin, func() {
-		// 按更新数重建标签。跟着 epoch 重建的话，点分段时写回还没跑，控件就被拆掉，页签停在原来的。
+		// Rebuild the tab labels only when the update count changes; an epoch-driven rebuild could discard a selection before writeback.
 		ui.DynamicOn(live(func() int { return b.updates() }), func(int) {
 			sel := b.tab
 			capsuleTabsWith(&sel, capsuleTabsOpts{TrailingCount: true}, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0)).OnChange(func() {
-				// 分段的写回发生在这一笔点击里。等下一次 touch 再抄，控件可能已经按旧页签重建过了。
+				// Apply the selection within the click. Waiting until the next touch could rebuild with the old tab first.
 				if sel == b.tab {
 					return
 				}
@@ -758,11 +758,11 @@ func (a *app) browseTabsRow(b *browse) {
 	})
 }
 
-// browseTools 只在扩展页签有内容：图源不设筛名字的框，搜作品走侧栏。
+// browseTools is only for the Extensions tab. There is no source-name search box; search for titles from the sidebar.
 func (a *app) browseTools(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 条件不变就不重建，打字时输入框和焦点都留着
+	// Keep the search input mounted while typing so it retains focus; the tab controls its lifetime.
 	ui.Show(live(func() bool { return b.tab == 1 }), func() {
 		b.bar.claimSearch(&b.list, searchBoxBind(&b.query, m.BrowseSearchExtensions(), 180, &b.search))
 		win := c.Size()
