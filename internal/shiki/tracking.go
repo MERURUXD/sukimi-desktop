@@ -13,7 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 追踪绑定按用户归属；登录追踪网站（OAuth 回调或贴令牌）在 backend.TrackerLogins 里。
+// Bindings belong to the current user. Sign-in via a callback URL or pasted token is part of backend.TrackerLogins.
 
 var _ backend.TrackerLogins = (*Session)(nil)
 
@@ -53,10 +53,10 @@ func (s *Session) Tracks(ctx context.Context, manga int) ([]backend.Track, error
 	return out, nil
 }
 
-// TrackedMangas 不带作品时什么也不问：Shiki 的追踪列表不带作品就列全部。
-// 支持作品级追踪时，多来源作品的成员只要作品绑了就算：旧绑定可能只在别的成员上。
-// 作品绑没绑与 /works/{id}/tracks 同源，就看成员有没有追踪记录，所以没问过的成员
-// 并成一批去问追踪列表，不再逐部作品问。
+// TrackedMangas makes no request for an empty input: omitting manga IDs from Shiki's endpoint would list all bindings.
+// With work-level tracking, any member of a bound work counts as tracked; an older binding may be on a sibling only.
+// Like /works/{id}/tracks, this is determined from member records. Batch the members not already checked
+// through the tracking list endpoint instead of making a separate tracking request for every work.
 func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error) {
 	bound := map[int]bool{}
 	out, err := s.boundOf(ctx, manga, bound)
@@ -104,10 +104,10 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	return out, nil
 }
 
-// boundOf 成批问这些条目的追踪记录，绑过的记进 bound，新记下的按回答的顺序返回。
+// boundOf batches tracking lookups and adds bound IDs to bound, returning previously unseen IDs in response order.
 func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) ([]int, error) {
 	var out []int
-	// 作品号放在查询串里：按长度分批，整库上万部一次问会超过服务端和反代收的请求头
+	// Batch manga IDs by encoded query length so a full library stays within server and reverse proxy request limits.
 	for chunk := range queryBatches("manga", manga, strconv.Itoa) {
 		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(chunk)...) })
 		if err != nil {
@@ -123,11 +123,11 @@ func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) 
 	return out, nil
 }
 
-// workLookupLibraryMin 以下逐部问作品：书库的作品表每张卡都带摘要，只问几部时反而更重。
+// Below workLookupLibraryMin, individual lookups cost less because the library work list includes card summaries.
 const workLookupLibraryMin = 8
 
-// worksOf 是这些条目各自所在的作品，不在作品里的不列。条目多时先拿书库的作品表一次认全，
-// 表里没有的（不在书库、所在作品也没有成员在书库）再逐部问。
+// worksOf returns the work of each requested manga, omitting standalone manga. Large batches start with the library work list,
+// then looks up any manga it did not cover individually (including works with no member in the library).
 func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Work, error) {
 	out := map[int]backend.Work{}
 	known := map[int]bool{}
@@ -139,8 +139,8 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 		lib, err := callAtAPILevel(ctx, s, worksAPILevel, func(c *client.Client) (api.WorkLibrary, error) { return c.LibraryWorks(ctx) })
 		switch {
 		case err != nil && ctx.Err() == nil && libraryWorksTimedOut(err):
-			// 整库的作品表只是省请求的捷径：大书库在单个请求的时限内没传完（或反代先超时答了 504）时，
-			// 退回下面逐部问，不让选中的条目因此推不了进度
+			// The whole-library table saves calls. If that one request times out or a proxy returns 504,
+			// fall back to per-manga lookups while the caller's context is still active.
 			lib = api.WorkLibrary{}
 		case err != nil:
 			return nil, err
@@ -150,7 +150,7 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 			known[w.PrimaryMangaID] = true
 			for _, id := range w.MangaIDs {
 				known[id] = true
-				// 只留问到的条目：书库别的作品不归这一批，不然调用方会把整库的成员都拿去问追踪
+				// Keep only requested manga so the caller does not check bindings for every work in the library.
 				if w.ID != 0 && wanted[id] {
 					out[id] = w
 				}
@@ -174,8 +174,8 @@ func (s *Session) worksOf(ctx context.Context, manga []int) (map[int]backend.Wor
 	return out, nil
 }
 
-// libraryWorksTimedOut：整库作品表的请求是超时没拿到，不是服务端拒了：本地时限到了，
-// 或服务端前面的反代等不及答了 504。
+// libraryWorksTimedOut recognizes a missed deadline while loading the library work list, not a rejected request:
+// either the local deadline elapsed or the reverse proxy returned 504.
 func libraryWorksTimedOut(err error) bool {
 	var ce *client.Error
 	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ce) && ce.Status == http.StatusGatewayTimeout
@@ -197,7 +197,7 @@ func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) 
 	return out, nil
 }
 
-// BindTrack 不用先搜：Shiki 认任何网站条目编号。
+// BindTrack accepts a valid tracker entry ID without a prior search in Shiki.
 func (s *Session) BindTrack(ctx context.Context, manga, tracker int, remoteID string, private *bool) (backend.Track, error) {
 	remote, err := strconv.ParseInt(remoteID, 10, 64)
 	if err != nil {
