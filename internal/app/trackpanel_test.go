@@ -514,3 +514,44 @@ func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
 		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingReadTo("4"))
 	})
 }
+
+// View-only tracking sheets have one way out, the header's close button, and no footer Done that reads like saving.
+// Bangumi details keeps Choose another; all trackers keeps its rows' own actions and closes with Esc.
+func TestTrackViewSheetsCloseOnlyFromHeader(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.fake.SetTrackers(fakeTrackers)
+	fakeRichBangumi(t, h)
+	h.tt.Resize(float32(1400), float32(900))
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("manga details", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
+	h.a.loadMangaTracks(1)
+	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+
+	h.until("Bangumi subject loaded", func() bool { return h.tt.HasText(zh.TrackingBangumiDetails()) })
+	h.click(zh.TrackingBangumiDetails())
+	h.until("entry details", func() bool { return h.tt.HasText(zh.TrackingChooseAnother()) })
+	if _, ok := h.tt.Find(zh.CommonDone()); ok {
+		t.Fatal("Bangumi details should not offer a footer Done next to the header close button")
+	}
+	h.click(zh.CommonClose())
+	h.until("details closed", func() bool { return h.a.trackSheet == nil })
+
+	h.post(act(func() { h.a.openTrackSheet(trackSheetAll, 1, 0, 0) }))
+	h.until("all trackers", func() bool {
+		return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll && h.tt.HasText("AniList")
+	})
+	if _, ok := h.tt.Find(zh.CommonDone()); ok {
+		t.Fatal("All trackers should not offer a footer Done next to the header close button")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("all trackers closed by Esc", func() bool { return h.a.trackSheet == nil })
+	h.post(act(func() { h.a.openTrackSheet(trackSheetAll, 1, 0, 0) }))
+	h.until("all trackers again", func() bool { return h.a.trackSheet != nil && h.a.trackSheet.kind == trackSheetAll })
+	h.click(zh.CommonClose())
+	h.until("all trackers closed", func() bool { return h.a.trackSheet == nil })
+}

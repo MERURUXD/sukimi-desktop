@@ -141,7 +141,7 @@ func TestDetailTrackRowOpensWholePanel(t *testing.T) {
 	}
 	h.click(zh.TrackingBangumiDetails())
 	h.until("entry details", func() bool { return h.tt.HasText(zh.TrackingChooseAnother()) })
-	h.click(zh.CommonDone())
+	h.click(zh.CommonClose())
 	h.until("panel closed", func() bool { return h.a.trackSheet == nil })
 	for range 3 {
 		h.widen(1400)

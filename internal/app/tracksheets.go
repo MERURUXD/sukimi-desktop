@@ -95,8 +95,8 @@ func (a *app) trackSheetKey(mangaID int) string {
 func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	close := act(func() { sh.open = false })
-	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: close})
+	// View-only: the header's close button is the one way out; each row's own actions do the work.
+	sheetHeader(sheetHeaderSpec{title: m.TrackingTitle(), padX: 8, onClose: act(func() { sh.open = false })})
 	ui.Column().Style(style.Gap(2), style.Margin(8, 0, 0, 0)).Children(func() {
 		for _, tk := range v.trackers {
 			rows := []*backend.Track{v.record(tk.ID)}
@@ -114,7 +114,6 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 			}
 		}
 	})
-	sheetFooter(8, 16, nil, []sheetAction{{key: "done", label: m.CommonDone(), kind: sheetActionPrimary, onClick: close}})
 }
 
 // trackerSheetRow represents one tracker. On conflict, show each record separately so the user can unlink the extras.
@@ -641,9 +640,9 @@ func (a *app) bgmInfoSheet(d *detail, sh *trackSheet, v trackView) {
 			},
 		})
 	} else {
-		sheetFooter(rowPadX, 20,
+		// View-only: the header's close button is the one way out, so no footer Done that reads like saving.
+		sheetFooter(rowPadX, 20, nil,
 			[]sheetAction{{label: m.TrackingChooseAnother(), kind: sheetActionSecondary, onClick: act(func() { a.openBgmSearch(d) })}},
-			[]sheetAction{{key: "done", label: m.CommonDone(), kind: sheetActionPrimary, onClick: close}},
 		)
 	}
 }
