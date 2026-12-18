@@ -36058,3 +36058,291 @@ func LabIconNameBooks() string {
 func (msgs Messages) LabIconNameBooks() string {
 	return Catalog.Format(msgs.locale, "labIconNameBooks", nil)
 }
+
+// SettingsUpdateChannel says "更新通道"
+// in the language the app shows.
+func SettingsUpdateChannel() string {
+	return Catalog.Say("settingsUpdateChannel", nil)
+}
+
+// SettingsUpdateChannel says "更新通道"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChannel() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChannel", nil)
+}
+
+// SettingsUpdateChannelHint says "正式版通道尚未开放。切换通道不会自动改装其他构建。"
+// in the language the app shows.
+func SettingsUpdateChannelHint() string {
+	return Catalog.Say("settingsUpdateChannelHint", nil)
+}
+
+// SettingsUpdateChannelHint says "正式版通道尚未开放。切换通道不会自动改装其他构建。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChannelHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChannelHint", nil)
+}
+
+// SettingsUpdateChannelDev says "Dev 滚动构建"
+// in the language the app shows.
+func SettingsUpdateChannelDev() string {
+	return Catalog.Say("settingsUpdateChannelDev", nil)
+}
+
+// SettingsUpdateChannelDev says "Dev 滚动构建"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChannelDev() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChannelDev", nil)
+}
+
+// SettingsUpdateChannelOff says "不接收应用内更新"
+// in the language the app shows.
+func SettingsUpdateChannelOff() string {
+	return Catalog.Say("settingsUpdateChannelOff", nil)
+}
+
+// SettingsUpdateChannelOff says "不接收应用内更新"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChannelOff() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChannelOff", nil)
+}
+
+// SettingsUpdateChannelDevHint says "在应用内下载并安装 Dev 构建，安装前校验发布签名。"
+// in the language the app shows.
+func SettingsUpdateChannelDevHint() string {
+	return Catalog.Say("settingsUpdateChannelDevHint", nil)
+}
+
+// SettingsUpdateChannelDevHint says "在应用内下载并安装 Dev 构建，安装前校验发布签名。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChannelDevHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChannelDevHint", nil)
+}
+
+// SettingsUpdateDevCurrent says "已是最新的 Dev 构建"
+// in the language the app shows.
+func SettingsUpdateDevCurrent() string {
+	return Catalog.Say("settingsUpdateDevCurrent", nil)
+}
+
+// SettingsUpdateDevCurrent says "已是最新的 Dev 构建"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDevCurrent() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDevCurrent", nil)
+}
+
+// SettingsUpdateDevAvailable says "可更新到 {version}"
+// in the language the app shows.
+func SettingsUpdateDevAvailable(version string) string {
+	return Catalog.Say("settingsUpdateDevAvailable", map[string]any{"version": version})
+}
+
+// SettingsUpdateDevAvailable says "可更新到 {version}"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDevAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDevAvailable", map[string]any{"version": version})
+}
+
+// SettingsUpdateDownloading says "正在下载 {percent}"
+// in the language the app shows.
+func SettingsUpdateDownloading(percent string) string {
+	return Catalog.Say("settingsUpdateDownloading", map[string]any{"percent": percent})
+}
+
+// SettingsUpdateDownloading says "正在下载 {percent}"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloading(percent string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDownloading", map[string]any{"percent": percent})
+}
+
+// SettingsUpdateVerifying says "正在校验并准备安装…"
+// in the language the app shows.
+func SettingsUpdateVerifying() string {
+	return Catalog.Say("settingsUpdateVerifying", nil)
+}
+
+// SettingsUpdateVerifying says "正在校验并准备安装…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateVerifying() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateVerifying", nil)
+}
+
+// SettingsUpdateReady says "{version} 已就绪。重启即可使用，不重启则在下次启动时生效。"
+// in the language the app shows.
+func SettingsUpdateReady(version string) string {
+	return Catalog.Say("settingsUpdateReady", map[string]any{"version": version})
+}
+
+// SettingsUpdateReady says "{version} 已就绪。重启即可使用，不重启则在下次启动时生效。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateReady(version string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateReady", map[string]any{"version": version})
+}
+
+// SettingsUpdateFailed says "更新失败：{detail} 当前版本未改动。"
+// in the language the app shows.
+func SettingsUpdateFailed(detail string) string {
+	return Catalog.Say("settingsUpdateFailed", map[string]any{"detail": detail})
+}
+
+// SettingsUpdateFailed says "更新失败：{detail} 当前版本未改动。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateFailed", map[string]any{"detail": detail})
+}
+
+// SettingsUpdateErrorCheck says "暂时无法获取 Dev 更新信息，请检查网络后重试。"
+// in the language the app shows.
+func SettingsUpdateErrorCheck() string {
+	return Catalog.Say("settingsUpdateErrorCheck", nil)
+}
+
+// SettingsUpdateErrorCheck says "暂时无法获取 Dev 更新信息，请检查网络后重试。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorCheck() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorCheck", nil)
+}
+
+// SettingsUpdateErrorInstall says "下载或校验未完成。"
+// in the language the app shows.
+func SettingsUpdateErrorInstall() string {
+	return Catalog.Say("settingsUpdateErrorInstall", nil)
+}
+
+// SettingsUpdateErrorInstall says "下载或校验未完成。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorInstall() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorInstall", nil)
+}
+
+// SettingsUpdateErrorIdentity says "钥匙串里没有团队 {team} 的有效签名证书。在 Xcode › 设置 › 账户中登录原 Apple ID…"
+// in the language the app shows.
+func SettingsUpdateErrorIdentity(team string) string {
+	return Catalog.Say("settingsUpdateErrorIdentity", map[string]any{"team": team})
+}
+
+// SettingsUpdateErrorIdentity says "钥匙串里没有团队 {team} 的有效签名证书。在 Xcode › 设置 › 账户中登录原 Apple ID…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorIdentity(team string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorIdentity", map[string]any{"team": team})
+}
+
+// SettingsUpdateErrorKeychain says "签名时钥匙串拒绝了访问。重试并在系统提示中选择“允许”，或先解锁登录钥匙串。"
+// in the language the app shows.
+func SettingsUpdateErrorKeychain() string {
+	return Catalog.Say("settingsUpdateErrorKeychain", nil)
+}
+
+// SettingsUpdateErrorKeychain says "签名时钥匙串拒绝了访问。重试并在系统提示中选择“允许”，或先解锁登录钥匙串。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorKeychain() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorKeychain", nil)
+}
+
+// SettingsUpdateErrorSign says "本机重新签名失败。"
+// in the language the app shows.
+func SettingsUpdateErrorSign() string {
+	return Catalog.Say("settingsUpdateErrorSign", nil)
+}
+
+// SettingsUpdateErrorSign says "本机重新签名失败。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorSign() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorSign", nil)
+}
+
+// SettingsUpdateErrorVerify says "签名结果与当前安装不一致，已放弃此次更新。"
+// in the language the app shows.
+func SettingsUpdateErrorVerify() string {
+	return Catalog.Say("settingsUpdateErrorVerify", nil)
+}
+
+// SettingsUpdateErrorVerify says "签名结果与当前安装不一致，已放弃此次更新。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorVerify() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorVerify", nil)
+}
+
+// SettingsUpdateErrorStage says "找不到已下载的更新，请重试。"
+// in the language the app shows.
+func SettingsUpdateErrorStage() string {
+	return Catalog.Say("settingsUpdateErrorStage", nil)
+}
+
+// SettingsUpdateErrorStage says "找不到已下载的更新，请重试。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateErrorStage() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateErrorStage", nil)
+}
+
+// SettingsActionDownloadUpdate says "下载更新"
+// in the language the app shows.
+func SettingsActionDownloadUpdate() string {
+	return Catalog.Say("settingsActionDownloadUpdate", nil)
+}
+
+// SettingsActionDownloadUpdate says "下载更新"
+// in the language of msgs.
+func (msgs Messages) SettingsActionDownloadUpdate() string {
+	return Catalog.Format(msgs.locale, "settingsActionDownloadUpdate", nil)
+}
+
+// SettingsActionRestartUpdate says "立即重启"
+// in the language the app shows.
+func SettingsActionRestartUpdate() string {
+	return Catalog.Say("settingsActionRestartUpdate", nil)
+}
+
+// SettingsActionRestartUpdate says "立即重启"
+// in the language of msgs.
+func (msgs Messages) SettingsActionRestartUpdate() string {
+	return Catalog.Format(msgs.locale, "settingsActionRestartUpdate", nil)
+}
+
+// SettingsUpdateAutoCheck says "在后台检查 Dev 更新"
+// in the language the app shows.
+func SettingsUpdateAutoCheck() string {
+	return Catalog.Say("settingsUpdateAutoCheck", nil)
+}
+
+// SettingsUpdateAutoCheck says "在后台检查 Dev 更新"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateAutoCheck() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheck", nil)
+}
+
+// SettingsUpdateAutoCheckHint says "发现新构建时在这里提示，阅读时不打断。"
+// in the language the app shows.
+func SettingsUpdateAutoCheckHint() string {
+	return Catalog.Say("settingsUpdateAutoCheckHint", nil)
+}
+
+// SettingsUpdateAutoCheckHint says "发现新构建时在这里提示，阅读时不打断。"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateAutoCheckHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheckHint", nil)
+}
+
+// UpdateFound says "Dev 构建 {version} 可更新，可在设置 › 关于中安装"
+// in the language the app shows.
+func UpdateFound(version string) string {
+	return Catalog.Say("updateFound", map[string]any{"version": version})
+}
+
+// UpdateFound says "Dev 构建 {version} 可更新，可在设置 › 关于中安装"
+// in the language of msgs.
+func (msgs Messages) UpdateFound(version string) string {
+	return Catalog.Format(msgs.locale, "updateFound", map[string]any{"version": version})
+}
+
+// UpdateRolledBack says "{version} 未能正常启动，已恢复到之前的版本"
+// in the language the app shows.
+func UpdateRolledBack(version string) string {
+	return Catalog.Say("updateRolledBack", map[string]any{"version": version})
+}
+
+// UpdateRolledBack says "{version} 未能正常启动，已恢复到之前的版本"
+// in the language of msgs.
+func (msgs Messages) UpdateRolledBack(version string) string {
+	return Catalog.Format(msgs.locale, "updateRolledBack", map[string]any{"version": version})
+}

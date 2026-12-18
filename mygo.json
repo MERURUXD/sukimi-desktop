@@ -15,6 +15,12 @@
       { "path": "build/widgets/SukimiWidgets.appex" }
     ]
   },
+  "updates": {
+    "publicKey": "hoIVdjQeiiTCnuF4AkAf41pwolbG4lgN1I0hkL5vHU4=",
+    "url": "https://github.com/MERURUXD/sukimi-desktop/releases/download/dev",
+    "deltas": 0,
+    "changelog": "build/release-notes.md"
+  },
   "i18n": {
     "dir": "locales",
     "source": "zh-Hans"

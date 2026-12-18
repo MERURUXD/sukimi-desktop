@@ -111,7 +111,9 @@ func run(args []string) error {
 		}
 	}
 	if arches := macArches(platforms); len(arches) > 0 {
-		if err := buildWidgets(root, arches); err != nil {
+		// The extension's short version must match the app's, including a -version override such as a Dev build's.
+		version, _ := flagArg(args, "version")
+		if err := buildWidgets(root, arches, strings.TrimPrefix(version, "v")); err != nil {
 			return err
 		}
 		if _, given := flagArg(args, "sign"); !given {

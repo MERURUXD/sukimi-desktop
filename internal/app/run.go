@@ -101,6 +101,10 @@ func Run() {
 			show:           show,
 			hide:           win.Hide,
 			quit:           mygo.App.Quit,
+			updates:        mygoFeed{},
+			relaunch:       func() { mygo.App.Relaunch() },
+			rolledBack:     mygo.Updater.RolledBack,
+			version:        mygo.App.Version,
 			openAtLogin:    mygo.App.OpenAtLogin,
 			setOpenAtLogin: mygo.App.SetOpenAtLogin,
 			visible:        win.IsVisible,
@@ -173,6 +177,7 @@ func Run() {
 			return applyWindowAndTrayIcon(win, tray, id)
 		}
 		a.start()
+		a.startUpdates()
 		go func() {
 			for u := range links {
 				win.Update(act(func() { a.openURL(u) }))

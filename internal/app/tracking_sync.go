@@ -301,7 +301,7 @@ func (a *app) trackingPending() bool {
 }
 
 func (a *app) quitPending() bool {
-	return a.writesPending() || a.trackingPending() || a.migrationActive() || a.offlineMoving || a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0 || a.widgetsPending() || a.reading.sending || a.cacheJobsActive()
+	return a.writesPending() || a.trackingPending() || a.migrationActive() || a.offlineMoving || a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0 || a.widgetsPending() || a.reading.sending || a.cacheJobsActive() || a.updateBusy()
 }
 
 func (a *app) finishTrackingQuit() {
