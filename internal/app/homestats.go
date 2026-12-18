@@ -14,8 +14,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 服务端仅记录每话最后一次阅读时间（规则见 internal/home/stats.go）。
-// 卡片正文高度固定：数字行 46 + 热力图（月份 16 + 6 + 7 行格子）152 + 图例 16，间距 18，共 250。
+// This summary uses each chapter's last read time, not session durations (see internal/home/stats.go).
+// The fixed 250-unit body fits a 46-unit summary row, a 152-unit heatmap (month labels, gap, and seven rows), and a 16-unit legend, with 18-unit gaps.
 const (
 	heatCell     = 16
 	heatGap      = 3
@@ -42,7 +42,7 @@ const (
 
 var heatAlpha = [5]float32{0.07, 0.22, 0.4, 0.62, 0.9}
 
-// 入场：格子逐列浮现，数字和小图形从 0 长到终值；动效参数对齐设计稿。
+// Reveal the heatmap column by column and animate numbers and charts from zero.
 const (
 	enterColStep = 14 * time.Millisecond
 	enterCellIn  = 320 * time.Millisecond
@@ -57,12 +57,12 @@ var (
 	heatTipFade   = ui.Animation{Duration: 160 * time.Millisecond, Ease: flightEase}
 )
 
-// 分页大小，测试可调小以验证翻页。
+// Tests can lower the history page size to exercise pagination.
 var statsPage = 1000
 
 type homeStats struct {
 	reads   []statRead
-	gen     int // 关联 homePage.gen，首页重取时跟随重取
+	gen     int // The Home generation for which this history was requested.
 	seq     int
 	loaded  bool
 	loading bool
@@ -70,15 +70,15 @@ type homeStats struct {
 	rev     int
 	sum     home.Stats
 	sumKey  statsKey
-	// sumReads 是上次汇总用的、已按作品换成代表成员的记录；sumLibrary 是那时的书库修订号。
-	// 书库修订号只变了（多半只是存了阅读进度）而合并结果没变时，不重算一年的汇总
+	// sumReads caches the last summary inputs after mapping works to representative members; sumLibrary records the library revision.
+	// Do not rebuild a year's summary for a library-only refresh that did not change the grouped reads or their source IDs.
 	sumReads   []home.StatRead
 	sumSources []int
 	sumLibrary int
-	enterAt    time.Time // 第一次取到的时刻；重取不重播入场
+	enterAt    time.Time // First successful history load; subsequent refreshes do not replay the entrance.
 }
 
-// 移出历史的记录汇总时才筛掉。
+// Keep hidden history records until aggregation applies the visibility rule.
 type statRead struct {
 	home.StatRead
 	hiddenAt int64
@@ -87,7 +87,7 @@ type statRead struct {
 type statsKey struct {
 	rev int
 	day int
-	// marks 是标记修订号：多来源作品的成员换了，按作品合并的结果也要重算
+	// Membership changes can alter the grouping by work, even if the reading records did not change.
 	marks int
 }
 
@@ -131,7 +131,7 @@ func (a *app) loadStats(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
-			defer a.finishTrackingQuit() // 退出时等着这次取完（「阅读统计」要用）
+			defer a.finishTrackingQuit() // On quit, wait for the fetch used to prepare the Reading Statistics widget.
 			if seq != st.seq {
 				return
 			}
@@ -154,7 +154,7 @@ func (a *app) loadStats(p *homePage) {
 
 var errStatsIncomplete = errors.New("reading stats are incomplete")
 
-// 统计里的作品多半在书库；不在的（浏览时读过没收藏的）另取书名和封面，暂存 strays。
+// Fetch titles and covers for works absent from the library, such as those read while browsing, and cache them as strays.
 func (a *app) loadStatWorks(p *homePage, seq int) {
 	st := &p.stats
 	var ids []int
@@ -177,12 +177,12 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 				a.laterRef(libraryManga(n))
 			}
 			a.startCoverWorkers()
-			a.writeStatsWidget(p) // 「读得最多」可能是刚取到书名的
+			a.writeStatsWidget(p) // A newly resolved title can affect the most-read widget entry.
 		}
 	})
 }
 
-// 不经 mangaRef，免得为没取到的作品建出没有书名的 stray。
+// Avoid mangaRef here: a lookup must not create an untitled stray.
 func (a *app) statManga(id int) *manga {
 	if m := a.mangaByID(id); m != nil {
 		return m
@@ -193,8 +193,8 @@ func (a *app) statManga(id int) *manga {
 	return nil
 }
 
-// 最多 n 部能在首页露出的作品，跳过没取到的和要隐藏的。sources[id] 是作品 id 在这段时间里读过的来源。
-// reps 是各项对应的汇总里的作品（代表成员）编号：露出的来源可能是同一作品里的另一个。
+// statWorks returns up to n visible works. sources supplies the members actually read in the summary period for each work.
+// reps contains the corresponding summary IDs, which may differ from the displayed member IDs.
 func (a *app) statWorks(ids []int, sources func(id int) []int, n int) (out []*manga, reps []int) {
 	for _, id := range ids {
 		if len(out) == n {
@@ -214,9 +214,9 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 		return st.sum
 	}
 	reads := make([]home.StatRead, 0, len(st.reads))
-	// 多来源作品按作品算一部（同阅读统计页的 statsWorkKey，没有个人分组时看书库的作品卡），
-	// 用一个成员代表：优先在书库里的（书名封面一定在手上），再取最近读的
-	// sources 是各条实际读的来源：代表成员要隐藏时，只换成这段时间里真读过的来源露出
+	// Group reads by the same work key as the stats page, falling back to library work cards without personal groups.
+	// Prefer an in-library member as the representative; break ties by read recency.
+	// Keep the actual source of each read so a hidden representative can only be replaced by another source read in that period.
 	var sources []int
 	latest := map[int64]home.StatRead{}
 	for _, r := range st.reads {
@@ -232,7 +232,7 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 		reads[i].Manga = latest[a.statsWorkKey(reads[i].Manga)].Manga
 	}
 	st.sumLibrary = a.libraryRev
-	// 书库只是别处变了（存进度、下载状态等），分组与代表成员都没动：汇总照旧
+	// Progress or download updates can change the library revision without changing the summary inputs.
 	if key == st.sumKey && slices.Equal(reads, st.sumReads) && slices.Equal(sources, st.sumSources) {
 		return st.sum
 	}
@@ -240,9 +240,9 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 	return st.sum
 }
 
-// statShown 是作品 id（代表成员）此刻能露出的那个来源，只在 sources（这段时间里读过的来源，
-// 近的在前）里挑：代表也读过时先用代表；取不到书名或按 shown 要隐藏的跳过，都不行为 nil。
-// 不换成这段时间没读过的来源，免得隐藏的来源上的阅读借别的来源露出来。
+// statShown searches only sources read in the period, most recent first, and tries the representative first if it was read.
+// Skip sources with no title or rejected by shown; return nil when none qualify.
+// Never attribute the period's reads from a hidden source to a member not read in that period.
 func (a *app) statShown(id int, sources []int, shown func(*manga) bool) *manga {
 	cands := sources
 	if slices.Contains(sources, id) {
@@ -256,7 +256,7 @@ func (a *app) statShown(id int, sources []int, shown func(*manga) bool) *manga {
 	return nil
 }
 
-// countSources 把读得最多、某天读完的作品各自读过的来源按作品编号排好，给 statWorks 用。
+// countSources indexes the source lists of ranked or daily completed works by summary ID for statWorks.
 func countSources(ws []home.WorkCount) func(int) []int {
 	m := make(map[int][]int, len(ws))
 	for _, w := range ws {
@@ -265,8 +265,8 @@ func countSources(ws []home.WorkCount) func(int) []int {
 	return func(id int) []int { return m[id] }
 }
 
-// statRepBetter 判断 r 是否比 l 更适合代表同一部作品：在书库里的优先，
-// 不在书库的要另取书名封面，取不到时整部作品就露不出来；同样在不在书库时取最近读的。
+// statRepBetter prefers an in-library member because its metadata is already available.
+// When both or neither are in the library, prefer the most recently read member; an unresolved title can prevent display.
 func (a *app) statRepBetter(r, l home.StatRead) bool {
 	if in := a.mangaByID(r.Manga) != nil; in != (a.mangaByID(l.Manga) != nil) {
 		return in
@@ -301,7 +301,7 @@ func (a *app) statsError(p *homePage) {
 	})
 }
 
-// 数字项按卡片外宽留：每项连小图形约 110 宽。
+// Allow about 110 units of outer card width per metric and its chart.
 func statsFigures(cardW float32) int {
 	switch {
 	case cardW < 480:
@@ -314,20 +314,20 @@ func statsFigures(cardW float32) int {
 	return 6
 }
 
-// 格子大小由卡片高度定死，宽度只决定显示最近几周。
+// Cell size is fixed by card height; width only changes how many recent weeks fit.
 func heatWeeks(inner float32) int {
 	return max(1, min(home.HeatWeeks, int((inner-heatLabelX+heatGap)/heatStep)))
 }
 
 func heatWidth(weeks int) float32 { return float32(weeks*heatStep - heatGap) }
 
-// 满一年后右边空出够宽，才放「近 30 天读得最多」。
+// Show the 30-day most-read list only when it fits beside the full-year heatmap.
 func statsSide(inner float32) bool {
 	return heatWeeks(inner) == home.HeatWeeks && inner-heatLabelX-heatWidth(home.HeatWeeks) >= statsSideMin
 }
 
 type statFigure struct {
-	rank  int // 卡片窄时按 rank 从小到大留，显示仍按固定顺序
+	rank  int // Keep lower ranks first on narrow cards without changing the display order.
 	label string
 	n     int
 	unit  string
@@ -361,7 +361,7 @@ func statsColors(t *ui.Theme) statsInk {
 	return k
 }
 
-// 入场进度：0 到 1，减少动画或已播完时为 1。
+// Entrance progress runs from 0 to 1 and is immediately 1 with reduced motion.
 func statsRoll(c *ui.Context, at time.Time) float32 {
 	if at.IsZero() || c.Preferences().ReduceMotion {
 		return 1
@@ -390,7 +390,7 @@ func (a *app) statsView(p *homePage, w float32) {
 			return v < 1
 		})
 	}
-	// 入场滚动期间逐帧重建，播完即停
+	// Rebuild while the entrance animation is active; stop once it finishes.
 	ui.Dynamic(func() { a.statsBody(p, w, roll.Get()) })
 }
 
@@ -495,7 +495,7 @@ const (
 	monthBarW  = 4
 )
 
-// 周一到周日的小柱，今天加深，还没到的几天画成矮灰条。
+// Show Monday through Sunday, emphasize today, and use short muted bars for future days.
 func weekBars(week []int, today int, k float32, ink statsInk) {
 	top := 1
 	for _, n := range week {
@@ -536,7 +536,7 @@ func yearBars(months []int, k float32, ink statsInk) {
 	})
 }
 
-// 近 7 天的圆点：读完了实心，没读空心，依次弹出。
+// Reveal seven daily dots in order, filled only when a chapter was completed.
 func streakDots(days []int, k float32, ink statsInk) {
 	ui.Box().Style(style.Width(7*miniDot+6*miniDotGap), style.Height(miniDot), style.Margin(0, 0, 8, 0), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		for j, n := range days {
@@ -594,7 +594,7 @@ func heatDayLabels(s home.Stats, ink statsInk) {
 	})
 }
 
-// 用单次 Draw 自绘以省去 371 个独立盒子的每帧排版开销；最新一周贴右，卡片变窄时从左边裁掉旧的几周。
+// One Draw call avoids laying out 371 elements per frame. Anchor the latest week on the right and clip older weeks first.
 func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span string) {
 	full := heatWidth(weeks)
 	hidden := home.HeatWeeks - weeks
@@ -602,7 +602,6 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 	c := ui.Current()
 	box := ui.Box().Key("heat").Style(style.Width(full), style.Shrink(1), style.MinWidth(0), style.Height(heatH)).
 		Role(ui.RoleImage).Label(locales.In(c.Locale()).HomeStatsHeatAria(span))
-	// 放不下时靠右露出最近几周
 	boxSize := box.Size()
 	boxW := func() float32 {
 		if w := boxSize.Get().Width; w > 0 {
@@ -629,7 +628,7 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 			hvSig.Set(-1)
 		}
 	})
-	// 指着的格子弹大，刚离开的那格从当时的大小缩回去
+	// Grow the hovered cell; the previous cell shrinks from its current animated size.
 	grow := ui.NewAnimated(0, heatHoverGrow)
 	shrink := ui.NewAnimated(0, heatHoverGrow)
 	prev := -1
@@ -682,7 +681,7 @@ func (a *app) heatMap(p *homePage, s *home.Stats, weeks int, ink statsInk, span 
 					pt.Fill(heatSquare(cx, cy, heatCell*pop), fadeColor(ink.cell[lv], fade), heatR*pop)
 				}
 			}
-			// 放大的格子最后画，压在相邻格子上
+			// Paint the enlarged cell last so it overlays its neighbors.
 			big := func(j int, k float32) {
 				col, row := j/7-hidden, j%7
 				sz := heatCell * (1 + (heatGrowTo-1)*k)
@@ -723,7 +722,7 @@ func fadeColor(col style.Color, k float32) style.Color {
 	return col
 }
 
-// 每月 1 日所在的那一列上方标月份；最后两列放不下就不标。
+// Label the column containing the first of each month, unless it is in the last two columns.
 func heatMonths(s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -738,8 +737,7 @@ func heatMonths(s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
 	}
 }
 
-// 浮层一直挂着才能在格子间滑；刚从隐藏出现时直接跳到格子上方。
-// heatTip 悬停期间常驻，换格子时滑过去；day 是悬停的格子，收起中保持最后一格。
+// heatTip stays mounted to slide between cells. On first show it jumps to the current cell; while closing, day keeps the last cell.
 func (a *app) heatTip(s *home.Stats, day func() int, hidden int, boxW func() float32, full float32, ink statsInk) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())

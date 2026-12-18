@@ -14,20 +14,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 卡片固定高，正文区一律 weekBodyH（250）。这一周左栏放当天锚点与分立灯条，右侧直接横滑大封面；
-// 月历（homemonth.go）仍共用这里的浮层与取数逻辑。
+// The fixed-height Week card combines a day selector and separate lanes on the left with horizontally scrolling covers on the right.
+// Month (homemonth.go) shares its tray and update-fetching logic.
 const (
 	weekBodyH      = home.CardH - 2*homeCardPad - ctrlH - homeHeadGap
-	weekCompactAt  = 520 // 小于该宽按紧凑上下排布（半宽或极窄窗口）
+	weekCompactAt  = 520 // Below this width, stack the sections for half-width cards or narrow windows.
 	weekLeftW      = 256
 	weekColGap     = 6
 	weekSlotGap    = 4
-	weekStack      = 3 // 月历格子里最多叠几张小封面
+	weekStack      = 3 // Maximum cover stack size in a month cell.
 	weekChartH     = 148
 	weekMiniChartH = 86
 	weekRailGap    = 16
 	weekMiniGap    = 12
-	weekCoverW     = 146 // 与全首页封面行（homeTileMaxW 153）统一量级
+	weekCoverW     = 146 // Match the scale of the rest of Home's cover rows.
 	weekMiniCoverW = 82
 	weekCompactH   = weekBodyH - weekMiniChartH
 	weekFadeW      = 32
@@ -51,7 +51,7 @@ type weekPalette struct {
 	hover               style.Color
 }
 
-// 浅色下三色同步调沉，与 #fafafa 卡片底保持对比度和协调感；暗色下提亮。
+// Darken all three accents against the light card background (#fafafa), and lighten them in dark mode.
 func weekColors(t *ui.Theme) weekPalette {
 	if t.Dark {
 		return weekPalette{
@@ -97,26 +97,26 @@ func (pal weekPalette) forLane(id string) style.Color {
 	}
 }
 
-// 分页大小，测试可调小以验证翻页。
+// Tests can lower the update page size to exercise pagination.
 var weekPage = 1000
 
-// 这一周与本月更新共用更新数据：启用月历后起点提前至月初，周视图直接从中截取 7 天。
+// Week and Month share the update feed. Once Month is enabled, fetch from the earlier of the rolling week and calendar grid starts; Week still shows only seven days.
 type homeWeek struct {
 	ups       []home.Update
-	start     int64 // ups 的起始零点
-	want      int64 // 目标起点；月历启用导致起点提前时触发重取
-	asOf      int64 // 抓取时对应的本周起点，跨日后触发整个首页重取
+	start     int64 // Midnight at the start of the fetched update range.
+	want      int64 // Requested range start; enabling Month may move it earlier and require a refresh.
+	asOf      int64 // The rolling-week start at fetch time. When it advances on a new day, reload Home.
 	seq       int
 	loaded    bool
 	loading   bool
 	err       error
-	monthSeen bool // 启用过月视图后保持从月初起取
+	monthSeen bool // Once the month view or widget needs the month range, retain that earlier fetch boundary.
 
 	reads      []home.WeekRead
-	readsFull  bool // RecentReads 触及上限，更早几天可能不全
+	readsFull  bool // RecentReads reached its cap, so older days may be incomplete.
 	oldestRead int64
 
-	works map[int]weekWork // 非书库或未入库作品元数据兜底
+	works map[int]weekWork // Fallback metadata for works absent from the library.
 
 	rev      int
 	lanes    []home.Lane
@@ -124,7 +124,7 @@ type homeWeek struct {
 
 	day        int
 	prevDay    int
-	filter     string // "" 表示全部，其余为 LaneFavorite / LaneUpdates / LaneRecent
+	filter     string // Empty means all lanes; otherwise LaneFavorite, LaneUpdates, or LaneRecent.
 	railScroll *ui.ScrollState
 	drag       weekRailDrag
 	enterAt    time.Time
@@ -132,16 +132,16 @@ type homeWeek struct {
 	railMoves, railMovesSeen int
 	railMovedAt              time.Time
 
-	// 保留给本月更新浮层与收起过渡使用
+	// Month tray placement and exit animation state.
 	moves, movesSeen int
 	movedAt          time.Time
 	popSlot          string
 	popKey           popFit
 	popUp            bool
 	popH             float32
-	popBody          ui.Element // 月历正文（每次重建换成新的），窗口变了据此重量
-	popCell          ui.Rect    // 点开的格子在正文里的位置
-	popAt, popView   ui.Rect    // 点开时格子与首页可见区在窗口里的位置
+	popBody          ui.Element // Current month body; use the replacement element when remeasuring after window layout.
+	popCell          ui.Rect    // Selected cell's bounds in the month body.
+	popAt, popView   ui.Rect    // Cell and visible Home area bounds in window coordinates, measured together.
 	popOwner         string
 	stackAt          map[weekCoverMatch]stackFrom
 	tileAt           map[weekCoverMatch]ui.Rect
@@ -187,7 +187,7 @@ func (w *homeWeek) setMonthTray(day time.Time) {
 	w.monthTray = day
 }
 
-// raises 说本月更新卡片要不要压在别的卡片上：月历浮层开着，或刚收起还在淡出。
+// raises keeps the Month card above its siblings while the tray is open or its closing transition is running.
 func (w *homeWeek) raises(c *ui.Context, id string) bool {
 	if id == "month" {
 		return !w.monthTray.IsZero() || w.popOwner == id && w.motionAt(c).moving
@@ -227,7 +227,7 @@ func (a *app) loadWeek(p *homePage) {
 				break
 			}
 			for _, n := range page.Items {
-				// 加入书库（或迁移）那一刻一并抓到的不算新章节，同更新页
+				// As on the Updates page, exclude chapters fetched as part of adding or migrating the work.
 				fetched := n.Chapter.FetchedAt
 				if fetched <= n.Manga.AddedAt {
 					continue
@@ -245,7 +245,7 @@ func (a *app) loadWeek(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
-			defer a.finishTrackingQuit() // 退出时等着这次取完（「追更新」要用）
+			defer a.finishTrackingQuit() // On quit, wait for the fetch used to prepare the Updates widget.
 			if gen != p.gen || seq != w.seq {
 				return
 			}
@@ -296,7 +296,7 @@ func (a *app) weekLanes(p *homePage) []home.Lane {
 	return w.lanes
 }
 
-// weekUps 是这一周和月历用的更新，去掉首页要隐藏的 NSFW 作品（阅读那一半在 fillHome 里已经筛过）。
+// weekUps filters updates for Week and Month by Home's NSFW policy. fillHome already filters the reading-history side.
 func (a *app) weekUps(p *homePage) []home.Update {
 	if !a.homeHideKey().on {
 		return p.week.ups
@@ -350,7 +350,7 @@ func (w *homeWeek) toggleFilter(id string, lanes []home.Lane) {
 	w.railMoves++
 }
 
-// 更新没取到时阅读记录照常排（它们来自另一个请求），报错放在标题行。
+// History still renders if the independent update fetch fails. Show that error in the header.
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
 	m := a.messages()
@@ -427,7 +427,7 @@ func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.Wee
 				continue
 			}
 			id := id
-			// 胶囊数字跟当前选中的那一天，不是把七天加总。
+			// Show the selected day's count, not the sum of all seven days.
 			count := stats[wk.day].For(id)
 			focused := wk.filter == id
 			dimmed := wk.filter != "" && !focused
@@ -1035,8 +1035,8 @@ var weekGo = map[string]struct {
 	home.LaneRecent:   {func(a *app) { a.goTo(sectionHistory) }},
 }
 
-// 以下为本月更新（homemonth.go）共用的玻璃浮层常量与画法：贴在 anchor（月历格）下方或上方，
-// 夹在卡片左右边以内，可以伸出卡片压在别的卡片上。
+// Month (homemonth.go) shares the following glass tray metrics and rendering helpers.
+// Anchor the tray above or below its calendar cell and constrain its width to the body; it may overlap later cards.
 const (
 	popGap     = 6
 	popPadX    = 20
@@ -1047,9 +1047,9 @@ const (
 	popRowGap  = 18
 	popMaxW    = 560
 	popMaxCols = 5
-	popEdge    = 12  // 离可见区上下边留的空
-	popMinH    = 240 // 上下都放不下时至少这么高，里面滚动
-	// 以下按字号估的高度，只用来定朝向和要不要内滚
+	popEdge    = 12  // Clearance from the top and bottom of the visible area.
+	popMinH    = 240 // Floor for the available-room estimate when neither side fits; excess content scrolls inside.
+	// These height estimates decide placement and whether the tray needs an internal scrollbar.
 	popHeadH  = 40 + 16
 	popGroupH = 16 + 12
 	popGroupY = 26
@@ -1091,7 +1091,7 @@ func popHeight(cols int, groups ...int) float32 {
 	return h
 }
 
-// popNeed 是浮层排下 entries 要的列数与高度：没读完的与读完的分两组，只有一种时不分组。
+// popNeed estimates the columns and height for entries, with separate unfinished and completed sections only when both exist.
 func popNeed(bodyW float32, entries []home.Entry) (cols int, need float32) {
 	var open, done int
 	for _, e := range entries {
@@ -1108,8 +1108,8 @@ func popNeed(bodyW float32, entries []home.Entry) (cols int, need float32) {
 	return cols, popHeight(cols, open, done)
 }
 
-// placePop 在点开格子时定浮层朝向与高度：这时正文与首页滚动区都已排好，取它们在窗口里的位置；
-// 浮层随正文一起新建，建的时候正文还没排版，量不到。cell 是格子在正文里的位置。
+// placePop measures the body and Home viewport in window coordinates after layout, when the cell is opened.
+// Those bounds are unavailable when rebuilding the body and tray together. cell is relative to the body.
 func (w *homeWeek) placePop(slot string, body, view ui.Element, cell ui.Rect, need float32) {
 	w.popSlot, w.popBody, w.popCell = slot, body, cell
 	w.measurePop(view, need)
@@ -1122,13 +1122,13 @@ func (w *homeWeek) measurePop(view ui.Element, need float32) {
 	w.fitPop(need)
 }
 
-// fitPop 按记下的窗口位置定朝向与高度；可见区高度与内容要的高度记作 popKey，变了才重算。
+// fitPop computes direction and height from saved bounds and records the viewport height and needed content height in popKey.
 func (w *homeWeek) fitPop(need float32) {
 	w.popKey = popFit{w.popView.H, need}
 	w.popUp, w.popH = popSide(w.popAt.Y, w.popAt.H, need, w.popView)
 }
 
-// remeasurePop 在首页可见区尺寸变了（排版之后）时重量开着的浮层；朝向或高度变了返回 true。
+// remeasurePop measures an open tray after a viewport resize and reports a change in direction or height.
 func (w *homeWeek) remeasurePop(view ui.Element) bool {
 	if w.popSlot == "" {
 		return false
@@ -1138,13 +1138,13 @@ func (w *homeWeek) remeasurePop(view ui.Element) bool {
 	return up != w.popUp || h != w.popH
 }
 
-// popX 让浮层横向对着 anchor 居中，再夹进正文左右边。
+// popX centers the tray on the anchor and clamps it to the body horizontally.
 func popX(anchor ui.Rect, bodyW, w float32) float32 {
 	return max(min(anchor.X+anchor.W/2-w/2, bodyW-w), 0)
 }
 
-// popSide 定浮层朝哪边：下方放得下就在下方，否则上方放得下或比下方宽裕就翻上去；
-// 两边都放不下时高度截到那一边的空间（至少 popMinH），里面滚动。
+// popSide prefers below. If it does not fit there, open above when it fits there or there is more room.
+// If neither side fits, floor the room estimate at popMinH and cap the tray at content height; excess content scrolls.
 func popSide(anchorY, anchorH, h float32, view ui.Rect) (up bool, height float32) {
 	if view.H <= 0 {
 		return false, h
@@ -1159,20 +1159,20 @@ func popSide(anchorY, anchorH, h float32, view ui.Rect) (up bool, height float32
 	return up, min(h, max(room, popMinH))
 }
 
-// popFit 是浮层朝向和高度依赖的、不随滚动变的量：可见区高度和内容要的高度。
+// popFit contains the viewport height and needed content height, neither of which changes with scrolling.
 type popFit struct{ viewH, need float32 }
 
 type weekPopup struct {
 	title, meta, slot, lane, owner string
 	kind                           home.LaneKind
 	entries                        []home.Entry
-	anchor                         ui.Rect // 在模块正文里的位置
+	anchor                         ui.Rect // Cell bounds relative to the module body.
 	flip                           bool
 	motion                         weekMotion
 	match                          func(manga int) any
 }
 
-// trigger：这一帧按在了切换浮层的格子上，交给格子自己切换，不算点在外面。
+// A press on a tray trigger is handled by the cell itself, not as an outside press.
 func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, trigger bool) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
@@ -1188,10 +1188,10 @@ func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, 
 	}
 	cols, need := popNeed(bodyW, d.entries)
 	popW := popWidth(cols)
-	// 朝向与高度在点开时按窗口位置定好（placePop）；没定过（如程序打开）就向下放、不截高
+	// placePop records direction and height on click. Without measurements, open below at full height.
 	up, h := false, need
 	if w.popSlot == d.slot {
-		if w.popKey.need != need { // 开着时数据变了：按点开时的窗口位置重算
+		if w.popKey.need != need { // Recompute from saved window bounds when content height changes in an open tray.
 			w.fitPop(need)
 		}
 		up, h = w.popUp, w.popH
