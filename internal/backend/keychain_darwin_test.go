@@ -74,12 +74,12 @@ func TestRealKeychain(t *testing.T) {
 			t.Errorf("Test entry was not deleted: %v", err)
 		}
 	})
-	useSecrets(t, real)
+	useSecrets(t, keychainSecrets{real})
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "refresh-token")}
 	if err := f.Save("虚构令牌"); err != nil {
 		t.Fatal(err)
 	}
-	useSecrets(t, real) // Clear the cache so the next call reads the key from Keychain again.
+	useSecrets(t, keychainSecrets{real}) // Clear the cache so the next call reads the key from Keychain again.
 	if got, err := f.Load(); err != nil || got != "虚构令牌" {
 		t.Fatalf("Read %q, err=%v", got, err)
 	}

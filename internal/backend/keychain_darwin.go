@@ -28,8 +28,17 @@ var tokenSecrets = func() secretStore {
 	if testing.Testing() {
 		return memorySecrets{}
 	}
-	return mygo.Secrets.Service(keychainService)
+	return keychainSecrets{mygo.Secrets.Service(keychainService)}
 }()
+
+// keychainSecrets forwards to MyGo's keychain. SecretsModule is not used as a secretStore
+// directly: since v1.0.0-beta.14 its Set takes optional SecretOptions, so its signature no
+// longer matches the interface. Forwarding compiles against both old and new versions.
+type keychainSecrets struct{ store mygo.SecretsModule }
+
+func (k keychainSecrets) Get(key string) ([]byte, error) { return k.store.Get(key) }
+
+func (k keychainSecrets) Set(key string, value []byte) error { return k.store.Set(key, value) }
 
 type memorySecrets map[string][]byte
 
