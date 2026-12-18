@@ -252,6 +252,10 @@ func syncStateText(locale string, m locales.Messages, st *backend.SyncStatus) st
 }
 
 func (a *app) syncSettingsView() {
+	if a.hasLocalSync() {
+		a.localSyncSettings()
+		return
+	}
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	if a.settingsFresh && a.syncView != nil {

@@ -154,33 +154,33 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendLink := link(c)
-	if s := snapshot(); s.Works[0].Values[marks.Later] != "20" || s.Works[0].Values[marks.NSFW] != "0" {
-		t.Fatalf("Adding a source did not preserve explicit settings and adopt marks for unset values: %+v", s)
+	if s := snapshot(); s.Works[0].Values[marks.Later] != "20" || s.Works[0].Values[marks.NSFW] != "1" {
+		t.Fatalf("Adding a hidden source did not hide the work and adopt unset marks: %+v", s)
 	}
 	h.a.loadLibraryMarks(false)
-	h.until("new member cover follows the work's explicit allow", func() bool {
+	h.until("a hidden member hides the linked work", func() bool {
 		work := h.a.personalWork(c)
 		m := h.a.mangaByID(c)
 		return work != nil && work.Revision == appendLink.linked.Revision && m != nil &&
-			h.a.nsfwKnown() && !h.a.isNSFW(m) && !h.a.nsfwBlurred(m)
+			h.a.nsfwKnown() && h.a.isNSFW(m) && h.a.nsfwBlurred(m)
 	})
 	if err := unlinkWorkMember(ctx, works, appendLink); err != nil {
 		t.Fatal(err)
 	}
 	if s := snapshot(); len(s.Works) != 1 || s.Works[0].ID != base.linked.ID ||
-		s.Works[0].Values[marks.Later] != "" || s.Values[marks.Key(marks.Later, c)] != "20" {
+		s.Works[0].Values[marks.Later] != "" || s.Works[0].Values[marks.NSFW] != "0" || s.Values[marks.Key(marks.Later, c)] != "20" {
 		t.Fatalf("Undoing the source addition did not restore work and source marks: %+v", s)
 	}
 
 	appendLink = link(c)
 	workID := appendLink.linked.ID
-	if err := admin.SetWorkMarks(ctx, []api.WorkMarkEdit{{MangaID: int64(c), WorkID: workID, Feature: marks.NSFW, Previous: "0", Value: "1"}}); err != nil {
+	if err := admin.SetWorkMarks(ctx, []api.WorkMarkEdit{{MangaID: int64(c), WorkID: workID, Feature: marks.NSFW, Previous: "1", Value: "0"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := unlinkWorkMember(ctx, works, appendLink); !errors.Is(err, backend.ErrRejected) {
 		t.Fatalf("Undo was allowed after another session changed the marks: %v", err)
 	}
-	if s := snapshot(); len(s.Works) != 1 || len(s.Works[0].MangaIDs) != 3 || s.Works[0].Values[marks.NSFW] != "1" {
+	if s := snapshot(); len(s.Works) != 1 || len(s.Works[0].MangaIDs) != 3 || s.Works[0].Values[marks.NSFW] != "0" {
 		t.Fatalf("Conflicting undo changed effective marks or membership: %+v", s)
 	}
 	openSettingsTab(h, "backup")

@@ -176,6 +176,7 @@ type app struct {
 	settingTexts     map[string]*textDraft
 	clientUpdate     *aboutUpdate
 	syncView         *syncView
+	localSync        *localSyncView
 	backupView       *backupView
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
@@ -353,6 +354,7 @@ func (a *app) resetSession() {
 	// let a later save submit those values to the new server.
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
+	a.localSync = nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
 	a.extensionStores = nil
