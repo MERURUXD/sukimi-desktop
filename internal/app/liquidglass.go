@@ -12,18 +12,18 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// liquid 为静态玻璃和形变表面共用的材质入口。Regular 使用自适应前景；
-// 磨砂与高对比度回退沿用 lumno（kubai087/glasswork，MIT，见第三方清单）的亮度保护。
+// liquid is the shared material entry point for static glass and morphing surfaces. Regular adapts its foreground;
+// frosted and high-contrast fallbacks retain luminance protection from lumno (kubai087/glasswork, MIT; see third-party notices).
 type liquid struct {
 	tint        mygostyle.Color
 	interactive bool
 	grow, hover float32
-	rev         int // 关联 glassRev，调参后触发材质重绘
+	rev         int // Track glassRev so a settings change repaints the material.
 	role        glassRole
-	reflect     *glassReflectParams // Component Lab 的逐元素反射覆写
+	reflect     *glassReflectParams // Component Lab per-element reflection override.
 }
 
-// AttachMaterial 给可交互的玻璃每个元素各自的悬停与按下补间。
+// AttachMaterial gives each interactive glass element its own hover and press tweens.
 func (g liquid) AttachMaterial(ui.Element) ui.Material {
 	g.rev = glassRev
 	if !g.interactive {
@@ -55,7 +55,7 @@ func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32
 	frame.PaintMaterial(p, box, radii)
 }
 
-// tween 沿 ui.EaseOut 从改目标时的值走向目标。
+// tween uses ui.EaseOut from the value at retargeting to the new target.
 type tween struct {
 	from, to, v float32
 	start       time.Time
@@ -90,7 +90,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		return
 	}
 	if g.grow > 0 {
-		// 匹配 mygo glass 实测的 macOS 按下外扩量
+		// Match the measured pressed expansion of MyGo glass on macOS.
 		dx, dy := 1.1*g.grow, 0.45*g.grow
 		box = ui.Rect{X: box.X - dx, Y: box.Y - dy, W: box.W + 2*dx, H: box.H + 2*dy}
 		for i := range radii {
@@ -108,7 +108,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	case !p.Accelerated() && !glassShaderOnCPU:
 		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	default:
-		// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
+		// The outer dark line sits 0.5 DIP outside the box; extend the shader area by glassPad.
 		area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 		paintLiquidGlass(p, area, glassShape{
@@ -129,7 +129,7 @@ func (g liquid) String() string {
 	return s
 }
 
-// compositeOpaque 按 mygo 栅格混合舍入把半透明前景色叠到不透明底色上，保持 Alpha=255。
+// compositeOpaque blends a translucent foreground over an opaque base using MyGo raster rounding, preserving alpha 255.
 func compositeOpaque(bg, fg mygostyle.Color) mygostyle.Color {
 	if fg.A == 0 {
 		return bg
@@ -142,8 +142,8 @@ func compositeOpaque(bg, fg mygostyle.Color) mygostyle.Color {
 	return out
 }
 
-// solidSurfaceColor 计算实底面板或按钮叠完 fillColor、选中染灰与悬停淡色后的最终不透明实色。
-// 面板同首页卡片比页面亮一档；按钮再叠一层分段控件的灰，放在页面和实底条上都分得开。
+// solidSurfaceColor blends fillColor, selection tint, and hover wash to yield an opaque panel or button color.
+// Panels are one shade lighter than the page, like Home cards. Buttons add segmented-control gray to stand out on either surface.
 func solidSurfaceColor(t *ui.Theme, interactive bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	c := homeCardColor(t)
 	if interactive {
@@ -168,11 +168,11 @@ func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, 
 
 const glassPad = 1
 
-// 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、帧耗较高，平时走快速降级路径。
+// Test switch: off-GPU shader interpretation is per pixel and slow, so normal rendering uses the faster fallback.
 var glassShaderOnCPU = false
 
-// 测试开关：无 GPU 时只把玻璃着色器裁剪到断言要取样的区域，背后图仍按整块区域捕获模糊，
-// 取样像素与整帧渲染逐位一致，避免在未读像素上逐点解释着色器。
+// Test switch: on CPU, shade only the assertion's sample area while capturing and blurring the full backdrop;
+// sampled pixels remain bit-for-bit identical to a full render, without interpreting the shader for unread pixels.
 var glassTestClips []ui.Rect
 
 func drawGlassShaderClipped(p *ui.Painter, sh *shader.Shader, drawArea ui.Rect, opts shader.Options, bound ui.Rect) {
@@ -207,7 +207,7 @@ func drawGlassShaderClipped(p *ui.Painter, sh *shader.Shader, drawArea ui.Rect, 
 	})
 }
 
-// surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
+// surfaceHover is the shared hover wash for list rows, sidebar items, and glass capsules: darken in light mode, lighten in dark mode.
 func surfaceHover(dark bool) mygostyle.Color {
 	if dark {
 		return mygostyle.RGBA(255, 255, 255, 0.08)
@@ -215,9 +215,9 @@ func surfaceHover(dark bool) mygostyle.Color {
 	return mygostyle.RGBA(0, 0, 0, 0.055)
 }
 
-// glassStateTint 合成玻璃胶囊的状态染色：选中染灰按 0.88 叠，悬停再盖一层 glassHoverWash。
-// 悬停只有选中的三分之一左右，不会被误认成选中；亮度微调在白玻璃上会被截顶、看不出来，故靠这层淡色。
-// 形变时水滴随按钮的悬停量一起变，与按钮本身同步。
+// glassStateTint layers selection gray at 0.88, then glassHoverWash.
+// Hover is about one-third as strong as selection so the two remain distinct. Brightness adjustments on white glass would just clip.
+// During morphs the drop uses the button's hover amount, keeping them in sync.
 func glassStateTint(dark bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	out := tint.Alpha(0.88)
 	if hover <= 0 {
@@ -226,8 +226,8 @@ func glassStateTint(dark bool, tint mygostyle.Color, hover float32) mygostyle.Co
 	return overStraight(glassHoverWash(dark).Alpha(min(hover, 1)), out)
 }
 
-// glassHoverWash 是玻璃胶囊悬停时盖的淡色。深色同 surfaceHover 提亮；浅色白玻璃若压暗到 surfaceHover
-// 那么多就与 #efefef 画布同色、轮廓溶掉，故只压 3.5%，再由 paintLiquidGlass 把外侧暗线加深一倍守住轮廓。
+// glassHoverWash lightens dark glass like surfaceHover. Applying the normal light-mode wash to white glass
+// would match the #efefef canvas and erase the outline. Instead darken it by 3.5% and use a twice-as-strong outer dark line.
 func glassHoverWash(dark bool) mygostyle.Color {
 	if dark {
 		return surfaceHover(true)
@@ -235,7 +235,7 @@ func glassHoverWash(dark bool) mygostyle.Color {
 	return mygostyle.RGBA(0, 0, 0, 0.035)
 }
 
-// overStraight 按直通 Alpha 把 top 盖到可能半透明的 bottom 上。
+// overStraight composites top over a possibly translucent bottom using straight alpha.
 func overStraight(top, bottom mygostyle.Color) mygostyle.Color {
 	ta, ba := float32(top.A)/255, float32(bottom.A)/255
 	a := ta + ba*(1-ta)
@@ -248,7 +248,7 @@ func overStraight(top, bottom mygostyle.Color) mygostyle.Color {
 	return mygostyle.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
 }
 
-// standardTintRGBA 是标准玻璃的选中染灰：照 mygo glass.Glass，悬停只把染灰加深一成，不叠 surfaceHover。
+// standardTintRGBA matches selection gray in MyGo glass.Glass. Hover deepens the tint by 10% without a surfaceHover overlay.
 func standardTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	if c.A == 0 {
 		return [4]float32{}
@@ -258,7 +258,7 @@ func standardTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float3
 	return out
 }
 
-// glassTintRGBA 是 glassStateTint 的直通 RGBA，供液态 / 磨砂着色器与无 GPU 降级使用。
+// glassTintRGBA returns straight RGBA from glassStateTint for the liquid and frosted shaders and the non-GPU fallback.
 func glassTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	st := glassStateTint(p.Theme().Dark, c, hover)
 	if st.A == 0 {
@@ -268,11 +268,11 @@ func glassTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	return out
 }
 
-// 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
+// The no-GPU fallback draws with MyGo's native Go glass effect. Without backdrop sampling, it uses Dense and omits dispersion.
 func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on mygostyle.Color) {
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
-	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
+	// Composite the base color at a1 and selection gray at a2 into one premultiplied tint.
 	a1 := l.Dense
 	tint := [4]float32{l.Tint * a1, l.Tint * a1, l.Tint * a1, a1}
 	if c := glassTintRGBA(p, on, hover); c[3] > 0 {
@@ -288,7 +288,7 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, 
 		}
 	}
 	s := p.Scale()
-	// glass.Effect 的调色参数映射：CSS brightness(b) saturate(s) 对应 low=0, high=b, sat=s
+	// For glass.Effect, CSS brightness(b) saturate(s) maps to low=0, high=b, sat=s.
 	p.Effect(glass.Effect, box, radii, l.Blur*s, [5][4]float32{
 		{rim * s, l.Edge * rim * s, min(l.Hair*(1+0.5*hover), 1), 1},
 		tint,
@@ -298,7 +298,7 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, 
 	})
 }
 
-// 玻璃可调参数（长度单位为 DIP）。
+// Glass settings. Lengths are in DIP.
 type glassTuning struct {
 	Tint       float32 `json:"tint"`
 	Thin       float32 `json:"thin"`
@@ -306,14 +306,14 @@ type glassTuning struct {
 	Blur       float32 `json:"blur"`
 	Sat        float32 `json:"sat"`
 	Bri        float32 `json:"bri"`
-	Rim        float32 `json:"rim"`        // 折射边宽上限，小元素自动收窄至短边的 1/3.5
-	Edge       float32 `json:"edge"`       // 外沿采样偏移倍率（相对折射边宽）
-	Dispersion float32 `json:"dispersion"` // 红蓝通道相对绿通道的折射偏移比例
+	Rim        float32 `json:"rim"`        // Refraction band limit; small elements narrow it to at most the short side divided by 3.5.
+	Edge       float32 `json:"edge"`       // Rim sampling offset as a multiple of the refraction band width.
+	Dispersion float32 `json:"dispersion"` // Refraction offset of red and blue relative to green.
 	Hair       float32 `json:"hair"`
 }
 
-// 默认值在 lumno 基础上调高了底色浓度以保证文字与按钮轮廓清晰；
-// 深色模式下 Thin(0.8) 高于 Dense(0.68) 属故意权衡，避免纯暗底上按钮与背景融在一起。
+// The lumno-derived presets use denser base tint to keep text and button outlines clear.
+// In dark mode Thin (0.8) intentionally exceeds Dense (0.68) so buttons do not disappear into very dark backgrounds.
 func glassDefaults(dark bool) glassTuning {
 	if dark {
 		return glassTuning{Tint: 0.12, Thin: 0.8, Dense: 0.68, Blur: 2, Sat: 1.6, Bri: 1, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.1}
@@ -321,20 +321,20 @@ func glassDefaults(dark bool) glassTuning {
 	return glassTuning{Tint: 1, Thin: 0.5, Dense: 0.8, Blur: 2, Sat: 1.6, Bri: 1.06, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.11}
 }
 
-// 磨砂不吃用户调参：只铺底色加重模糊，没有折射、色散和内侧细线。
-// 液态玻璃在深色底上靠折射边和细线勾出轮廓，磨砂没有，故深色底色提亮到能和页面分开。
+// Frost ignores the user's optical settings: only stronger blur and base tint, with no refraction, dispersion, or inner hairline.
+// Liquid glass uses refraction and hairlines to define its outline on dark backgrounds. Frost lacks those and uses a brighter tint.
 func frostTuning(dark bool) glassTuning {
 	v := glassDefaults(dark)
 	v.Rim, v.Edge, v.Dispersion, v.Hair = 0, 0, 0, 0
 	v.Sat, v.Bri, v.Blur = 1.2, 1, 12
 	if dark {
-		// 无 GPU 的降级画法不按背后亮度补底色，Dense 要够白底上浅色字的 4.5:1
+		// The no-GPU fallback cannot adapt tint to the backdrop; Dense must preserve 4.5:1 contrast for light text over white.
 		v.Tint, v.Dense = 0.2, 0.72
 	}
 	return v
 }
 
-// 导航与浮层玻璃的材质，顺序同 glassStyles。
+// Material choices for navigation and overlays, in the same order as glassStyles.
 type glassStyle uint8
 
 const (
@@ -342,12 +342,12 @@ const (
 	glassFrost
 	glassSolid
 
-	// 旧渲染器仅供光学对照，不参与配置或材质选择。
+	// The old renderer is only an optics reference, not a setting or selectable material.
 	glassLiquid
 	glassMygo
 )
 
-// glassRev 递增以触发未重建元素的材质重绘。
+// Increment glassRev to repaint materials even when the elements are not rebuilt.
 var (
 	glassStyleNow glassStyle
 	glassRev      int
@@ -368,7 +368,7 @@ func b2i(b bool) int {
 type glassLook struct {
 	glassTuning
 	outline float32
-	ink     [3]float32 // 固定字色，用于计算 4.5:1 保底底色下限
+	ink     [3]float32 // Fixed text RGB used to calculate the 4.5:1 contrast floor for the base tint.
 }
 
 func glassLookFor(dark bool, s glassStyle) glassLook {
@@ -382,7 +382,7 @@ func glassLookFor(dark bool, s glassStyle) glassLook {
 	return glassLook{v, 0.12, [3]float32{29, 29, 31}}
 }
 
-// 折射带宽沿用 lumno lens.js 的取法；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
+// The band follows lumno's lens.js. Below lensMin the short side has no flat center, so refraction curvature is disabled.
 const (
 	lensRimShare = 3.5
 	lensMin      = 32
@@ -398,7 +398,7 @@ func (l glassLook) rimFor(side float32) float32 {
 type glassShape struct {
 	lensZoom      float32
 	platter       ui.Rect
-	radii         [4]float32 // 左上、右上、右下、左下
+	radii         [4]float32 // Top left, top right, bottom right, bottom left.
 	drop          ui.Rect
 	dropRadius    float32
 	merge         float32
@@ -429,7 +429,7 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	if hasDrop {
 		drTint = glassTintRGBA(p, sh.dropTint, hover)
 	}
-	// 光学实验页的反射参数只适用于原来的采样模型。
+	// The optics Lab reflection settings only apply to the original sampling model.
 	if glassStyleNow == glassRegular && !prefs.HighContrast && glassReflectLab == nil && sh.reflect == nil {
 		paintRegularGlass(p, area, sh, sample, plTint, drTint, alpha)
 		return
@@ -448,8 +448,8 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 		l.outline *= 1 + hover
 	}
 
-	// 反射层要读轮廓外的背景：外扩着色区让 MyGo 捕获更大的背景纹理，再用矩形 Clip 把绘制收回玻璃本身，
-	// 外扩边距不逐像素跑片元。折射段的采样坐标随形状一起平移，读到的背景与不外扩时相同。
+	// Reflection reads beyond the outline. Enlarge MyGo's shader area for capture, then clip drawing to the glass rectangle.
+	// No fragments run in the extra margin. Refraction coordinates move with the shape and read the same backdrop as before.
 	drawArea := area
 	shLocal := sh
 	sampleLocal := sample
@@ -487,7 +487,7 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	glassValuesPool.Put(v)
 }
 
-// glassSampleRect 是自适应底色的取样框，取 platter 与 drop 的并集：初开时按按钮取样，开好后水滴沉入面板则与面板一致。
+// glassSampleRect bounds both shapes for adaptive tint: it follows the button initially and reduces to the panel once the drop is inside it.
 func glassSampleRect(platter, drop ui.Rect) ui.Rect {
 	if drop.W <= 0 || drop.H <= 0 {
 		return platter
@@ -522,7 +522,7 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample 
 		Vec4(uGlassReflectGain, ref.gain[0], ref.gain[1], ref.gain[2], ref.gain[3])
 }
 
-// 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
+// Compute the target gray for 4.5:1 contrast. Return the gray threshold and whether the text is light.
 func inkTarget(ink [3]float32) [2]float32 {
 	channel := func(v float32) float64 {
 		c := float64(v) / 255
@@ -1087,14 +1087,14 @@ var (
 	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
 )
 
-// standardMaterial 与 mygo plugins/glass 的 material 逐字段一致（长度单位为物理像素）。
+// standardMaterial matches MyGo plugins/glass material field for field, with lengths in physical pixels.
 type standardMaterial struct {
 	blur, bezel, refraction, rim, rimWidth, low, high, curve, saturation float32
 }
 
-// standardGlassMaterial 的色调、模糊与边缘光强度复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark)，
-// 并补齐悬停与高对比度语义。折射带不照 mygo（bezel 取短边一半、偏移 1.6 倍，胶囊上弯得过猛），
-// 改用液态玻璃默认参数的带宽与峰值，不吃调参；曲线两者本就相同。
+// standardGlassMaterial matches MyGo plugins/glass paneMaterial(m, s, 0, false, dark) for tone, blur, and rim-light intensity,
+// adding hover and high-contrast behavior. MyGo's half-short-side bezel and 1.6× offset refract capsules too strongly.
+// Use the default liquid glass band width and peak instead, ignoring user tuning; both materials already share the same curve.
 func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standardMaterial {
 	d := glassDefaults(dark)
 	bezel := glassLook{glassTuning: d}.rimFor(m)
@@ -1123,7 +1123,7 @@ func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standar
 	return mat
 }
 
-// tone 同着色器的 glassTone。
+// tone matches the shader's glassTone.
 func (m standardMaterial) tone(c [3]float32) [3]float32 {
 	l := 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]
 	t := m.low + (m.high-m.low)*(1-float32(math.Pow(float64(max(1-l, 0)), float64(m.curve))))
@@ -1134,8 +1134,8 @@ func (m standardMaterial) tone(c [3]float32) [3]float32 {
 	return c
 }
 
-// encodedGray 把颜色折成同亮度的 sRGB 灰度，近似为 2.2 次幂均值（与着色器同式）：
-// 它是加权范数，与底色按比例混合时满足三角不等式，保底算出的混入比例不会偏少。
+// encodedGray reduces color to equivalent-luminance sRGB gray using the shader's power-mean approximation (exponent 2.2).
+// This weighted norm satisfies the triangle inequality for tint blends, so the contrast floor never asks for too little tint.
 func encodedGray(c [3]float32) float32 {
 	l := 0.0
 	for i, w := range [3]float64{0.2126, 0.7152, 0.0722} {
@@ -1144,9 +1144,9 @@ func encodedGray(c [3]float32) float32 {
 	return float32(math.Pow(l, 1/2.2))
 }
 
-// standardFloorNeed 同着色器的 floorNeed：worst 是背后最坏一点经色调映射后的灰度
-// （浅色字取最亮处，深色字取最暗处），返回为保住 4.5:1 要向黑（浅色字）或白（深色字）混入的比例。
-// 混黑等于按比例压暗，灰度是范数，最亮处恰好压到目标，其余处色相与明暗起伏保留；混向某个中间灰会把背后抹平。
+// standardFloorNeed mirrors shader floorNeed. worst is the tone-mapped backdrop sample with the worst grayscale contrast
+// (brightest for light text, darkest for dark text). Return the black or white tint fraction needed for 4.5:1 contrast.
+// Blending toward black scales colors uniformly: the brightest reaches the target while hue and local contrast remain. A mid-gray tint would flatten the backdrop.
 func standardFloorNeed(ink [2]float32, worst float32) float32 {
 	if ink[1] > 0.5 {
 		if worst <= ink[0] {
@@ -1160,14 +1160,14 @@ func standardFloorNeed(ink [2]float32, worst float32) float32 {
 	return (ink[0] - worst) / max(1-worst, 0.001)
 }
 
-// standardFloorRefs 是无 GPU 时估最坏背景用的颜色：读不到背后，只能按最亮、最暗和最饱和的情形保底。
+// standardFloorRefs bounds the worst colors without GPU backdrop sampling, covering the brightest, darkest, and most saturated cases.
 var standardFloorRefs = [][3]float32{{0, 0, 0}, {1, 1, 1}, {1, 1, 0}, {0, 1, 1}, {1, 0, 1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
 
 func standardInk(dark bool) [2]float32 {
 	return inkTarget(glassLookFor(dark, glassMygo).ink)
 }
 
-// standardEffectParams 生成无 GPU 时 glass.Effect 的参数：按最坏背景算出的保底灰与选中染灰合成一层染色。
+// standardEffectParams combines the worst-case contrast floor with the selection tint as one tint for the no-GPU glass.Effect.
 func standardEffectParams(p *ui.Painter, mat standardMaterial, tint mygostyle.Color, hover float32) [5][4]float32 {
 	ink := standardInk(p.Theme().Dark)
 	worst := float32(1)
@@ -1597,7 +1597,7 @@ func paintSolidMorph(p *ui.Painter, area ui.Rect, sh solidMorphShape) {
 	solidMorphValuesPool.Put(v)
 }
 
-// 实底形变着色器不读取背景，避免任何背景抓图与模糊开销。
+// The solid morph shader does not read the backdrop, avoiding capture and blur costs.
 var solidMorphShader = shader.MustCompile(`package main
 
 var Platter vec4

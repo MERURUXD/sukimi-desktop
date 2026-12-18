@@ -27,8 +27,8 @@ const (
 	morphMaxAnimSec      = 1.2
 	morphOpenStiffness   = 400.0
 	morphOpenDamping     = 0.754
-	// 收起主弹簧取网页版水滴弹簧 165/0.8；网页版靠 0.4–0.5s 的 ringing 把约 1.5% 的越界压回，
-	// 这里改为 openP 落到 0.15 以下逐步加阻尼、触底截停，着陆不回弹。
+	// The main closing spring follows the web drop's 165/0.8 reference. The web effect rings for 0.4–0.5 s to settle about 1.5% of overshoot.
+	// Here damping increases below openP = 0.15 and motion stops at the lower bound, so landing does not rebound.
 	morphCloseStiffness   = 165.0
 	morphCloseDamping     = 0.80
 	morphCloseTailDamping = 0.90
@@ -41,41 +41,41 @@ const (
 	morphTrackStiffness   = 1225.0
 	morphTrackDamping     = 1.0
 
-	// 脉冲通道的峰值时刻 = 阶数 / ω，对齐网页版各包络的峰值时刻与锐度。
-	morphOpenDipOmega  = 3 / 0.090 // 网页版 0.098s、锐度 3.3
-	morphCloseDipOmega = 3 / 0.075 // 网页版 0.072s、锐度 2.4
-	morphOpenTugOmega  = 3 / 0.055 // 网页版外部拉伸在进度 0.35 达峰，约 0.055s
-	morphCatchOmega    = 3 / 0.070 // 网页版外部收起时水滴先伸向面板（约 0.08s 达峰），与过冲叠加后拟合为 0.07s
+	// The impulse channel peaks at order / ω. Match each web envelope's peak time and sharpness.
+	morphOpenDipOmega  = 3 / 0.090 // Web reference: 0.098 s, sharpness 3.3.
+	morphCloseDipOmega = 3 / 0.075 // Web reference: 0.072 s, sharpness 2.4.
+	morphOpenTugOmega  = 3 / 0.055 // The external stretch peaks at web progress 0.35, about 0.055 s.
+	morphCatchOmega    = 3 / 0.070 // During a web external close, the drop reaches toward the panel first, peaking around 0.08 s; fitted to 0.07 s with the overshoot.
 	morphCatchAmp      = 0.7
 	morphRecoilOrder   = 5
-	morphRecoilOmega   = morphRecoilOrder / 0.176 // 网页版收起水滴越过按钮 0.176s 达峰、锐度 4.9
+	morphRecoilOmega   = morphRecoilOrder / 0.176 // The web closing drop overshoots the button, peaking at 0.176 s with sharpness 4.9.
 
-	// 光学通道，均对照网页版 motion.ts 的定时曲线拟合。
-	morphOpenBlurStiffness   = 400.0 // 展开内容模糊 4px 退到 0，含网页版 0.069s 的小鼓包
+	// Optical channels are fitted to the web motion.ts timing curves.
+	morphOpenBlurStiffness   = 400.0 // Opening content blur falls from 4 px to zero, including the small web bump at 0.069 s.
 	morphOpenBlurKick        = 6.0
-	morphFadeOutStiffness    = 2500.0 // 收起内容 0.1s 淡出、模糊到 8px（网页版 easeOutCubic 0.1s）
+	morphFadeOutStiffness    = 2500.0 // Closing content fades and blurs to 8 px in 0.1 s (web easeOutCubic, 0.1 s).
 	morphFadeOutKick         = 40.0
 	morphCloseBlurPx         = 8.0
-	morphGlyphFadeEndP       = 0.25 // 展开时面板进度每走 0.25，图标淡完一遍
+	morphGlyphFadeEndP       = 0.25 // On open, a 0.25 advance in panel progress spans the entire icon fade.
 	morphGlyphBlurPx         = 4.0
-	morphGlyphBackStiffness  = 169.0 // 收起图标回到 1，网页版从 0.2 起 0.47s ease
+	morphGlyphBackStiffness  = 169.0 // On close, icon alpha returns to 1; the web curve eases from 0.2 over 0.47 s.
 	morphGlyphBackKick       = 4.0
-	morphBareFadeInStiffness = 2250.0 // 裸按钮的玻璃 0.1s 显出
-	morphBareAbsorbP         = 0.015  // 收起到这里（约 0.3s）裸按钮的玻璃才开始淡出
+	morphBareFadeInStiffness = 2250.0 // Bare button glass appears in 0.1 s.
+	morphBareAbsorbP         = 0.015  // The bare button's glass starts fading only after closing reaches this point (about 0.3 s).
 	morphBareAbsorbStiffness = 1600.0
 
-	morphSlideOpenStiff  = 1024.0 // 临界阻尼，约 200ms 贴栏滑入停稳
-	morphSlideCloseStiff = 1444.0 // 临界阻尼，约 140ms 利落收起
-	morphSlideFadeIn     = 2500.0 // 约 90ms 快速淡入
-	morphSlideFadeOut    = 2025.0 // 约 130ms 淡出
+	morphSlideOpenStiff  = 1024.0 // Critically damped slide along the bar, settling in about 200 ms.
+	morphSlideCloseStiff = 1444.0 // Critically damped close in about 140 ms.
+	morphSlideFadeIn     = 2500.0 // Quick fade-in in about 90 ms.
+	morphSlideFadeOut    = 2025.0 // Fade-out in about 130 ms.
 	morphSlideScaleFrom  = 0.96
 	morphSlideShiftY     = 8.0
 
 	morphNormPosEps  = 1e-3
 	morphNormVelEps  = 1e-2
-	morphAlphaPosEps = 0.004 // 不到 1/255 的透明度差看不出来
+	morphAlphaPosEps = 0.004 // Roughly one 8-bit alpha step, too small to see here.
 	morphAlphaVelEps = 0.05
-	morphTugPosEps   = 0.01 // 水滴拉伸 / 过冲最多 22px，剩 0.01 时不到 0.25px
+	morphTugPosEps   = 0.01 // Stretch and overshoot max out at 22 px, so 0.01 of that is under 0.25 px.
 	morphTugVelEps   = 0.1
 	morphPxPosEps    = 0.05
 	morphPxVelEps    = 0.5
@@ -139,20 +139,20 @@ type springChannel struct {
 	vel float64
 }
 
-// impulseChannel 是三级串联的临界阻尼振子，输出级为 (val, vel)。冲量打进上游某一级的速度：
-// 隔一级（order 3）响应为 (t/peak)^3·e^{3(1-t/peak)}，隔两级（order 5）为五次方，
-// 后者对应网页版锐度 4.9 的收起过冲。初速为 0，起动不跳帧；被打断时保留各级状态直接叠加新冲量。
-// ω 随最近一次冲量走，换 ω 时状态连续，只改之后的衰减快慢。
+// impulseChannel cascades three critically damped oscillators and outputs (val, vel). A kick changes an upstream velocity:
+// the nearer stage yields the cubic envelope (t/peak)^3·e^{3(1-t/peak)} (order 3), the farther the quintic (order 5).
+// The quintic approximates the web close overshoot's sharpness of 4.9. Output velocity starts at zero; interrupted kicks add to the current state.
+// ω follows the most recent kick. Changing it leaves state continuous and changes subsequent decay only.
 type impulseChannel struct {
 	val   float64
 	vel   float64
-	up    [4]float64 // 上游两级的 (x, v)：up[0:2] 是最上一级，up[2:4] 直接驱动输出级
+	up    [4]float64 // Upstream (x, v) pairs: up[0:2] is the earliest stage; up[2:4] directly drives the output.
 	omega float64
 }
 
 const morphPulseStages = 3
 
-// morphPulseUnitKick 是让 order 阶包络峰值为 1 所需的冲量：峰值 = (order)^order·e^{-order} / (order!·ω)。
+// morphPulseUnitKick computes the kick for a unit peak: a unit kick peaks at order^order·e^{-order} / (order!·ω).
 func morphPulseUnitKick(order int, omega float64) float64 {
 	fact := 1.0
 	for k := 2; k <= order; k++ {
@@ -171,7 +171,7 @@ func (ch *impulseChannel) setState(y [2 * morphPulseStages]float64) {
 	ch.val, ch.vel = y[4], y[5]
 }
 
-// impulseTo 把通道朝峰值 wantAmp 补一记冲量；order 取 3 或 5，峰值时刻为 order / ω。
+// impulseTo kicks the channel toward the requested peak wantAmp. Orders 3 and 5 peak at order / ω.
 func (ch *impulseChannel) impulseTo(wantAmp, omega0 float64, order int) {
 	if omega0 <= 0 || wantAmp == 0 {
 		return
@@ -191,8 +191,8 @@ func (ch *impulseChannel) impulseTo(wantAmp, omega0 float64, order int) {
 	}
 }
 
-// step 精确推进 dt：系统矩阵 A 满足 A+ωI 幂零（6 维里 6 次方为零），
-// 故 exp(A·dt) = e^{-ω·dt}·Σ_{k<6} (N·dt)^k / k!，任意 dt 一步到位且满足半群律。
+// step advances dt exactly. With the system matrix A, N = A + ωI is nilpotent (N^6 = 0 in six dimensions),
+// so exp(A·dt) = e^{-ω·dt}·Σ_{k<6} (N·dt)^k / k!. This handles any dt in one step with the semigroup property.
 func (ch *impulseChannel) step(dt float64) {
 	omega0 := ch.omega
 	if dt <= 0 || math.IsNaN(dt) {
@@ -240,8 +240,8 @@ func (ch *impulseChannel) within(posEps, velEps float64) bool {
 	return true
 }
 
-// stepSpring 使用解析闭式解推进二阶阻尼弹簧（支持欠阻尼、临界阻尼与过阻尼），
-// 大跨度 dt（如 1s）可一步精确收敛且无位置/速度跳变。
+// stepSpring advances the second-order damped spring in closed form for underdamping, critical damping, and overdamping.
+// It handles large dt (such as 1 s) in one step without discontinuities in position or velocity.
 func stepSpring(val, vel, target, dt, stiffness, dampingRatio float64) (float64, float64) {
 	if dt <= 0 || math.IsNaN(dt) {
 		return val, vel
@@ -331,13 +331,13 @@ type popMotion struct {
 	dipY       impulseChannel
 	dropTug    impulseChannel
 	dropCatch  impulseChannel
-	dropRecoil impulseChannel // 拉伸、伸展、过冲各用一条通道，ω 固定，打断时残余脉冲不会因换 ω 被放大
+	dropRecoil impulseChannel // Stretch, reach, and recoil have separate fixed-ω channels so retargeting cannot amplify residual kicks by changing ω.
 
 	contentReveal springChannel
 	contentBlur   springChannel
 	glyphOpacity  springChannel
 	glyphBlur     springChannel
-	glyphFrom     float64 // 这次展开开始时的图标透明度与面板进度
+	glyphFrom     float64 // Icon alpha and panel progress at the start of this opening.
 	glyphFromP    float64
 	glassAlpha    springChannel
 	hoverAlpha    springChannel
@@ -385,7 +385,7 @@ func (e *popMotion) resetToClosed(cfg morphConfig) {
 	}
 }
 
-// 外置玻璃按钮在展开后仍可见，变形替身与实际按钮应交接同一悬停状态。
+// An external glass button remains visible when open; its morph proxy and the real button must hand off the same hover state.
 func (cfg morphConfig) hoverTarget(open bool) float64 {
 	if cfg.HasGlass && cfg.AnchorHovered && (!open || (cfg.ExternalTrigger && cfg.KeepExternalHover)) {
 		return 1
@@ -492,14 +492,14 @@ func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 		if cfg.ExternalTrigger {
 			e.dropCatch.impulseTo(morphCatchAmp*progress, morphCatchOmega, 3)
 		}
-		// 嵌在玻璃条里的外部裸触发钮不越过按钮向条外飞出
+		// Suppress recoil for a bare external trigger so its proxy drop cannot overshoot the button away from the bar.
 		if !(cfg.ExternalTrigger && !cfg.HasGlass) {
 			e.dropRecoil.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
 		}
 	}
 
-	// 内容 0.1s 淡出并糊到 8px。网页版图标直接跳到 0.2 再回来；这里保持透明度连续，
-	// 改给一记初速，48ms 起与网页版曲线重合。
+	// Content fades and blurs to 8 px in 0.1 s. The web icon jumps to 0.2 on close; here keep alpha continuous
+	// by giving it an initial velocity instead, matching the web curve again from 48 ms onward.
 	e.contentReveal.vel = min(e.contentReveal.vel, -morphFadeOutKick*e.contentReveal.val)
 	e.contentBlur.vel = max(e.contentBlur.vel, morphFadeOutKick*(morphCloseBlurPx-e.contentBlur.val))
 	if !cfg.ExternalTrigger {
@@ -507,7 +507,7 @@ func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 	}
 }
 
-// initOpeningChannels 在首开几何就绪（含 PopoverBase 延迟布局次帧）时初始化所有物理与光学通道。
+// initOpeningChannels initializes all motion and optical channels when the opening geometry is first ready, even after deferred PopoverBase layout.
 func (e *popMotion) initOpeningChannels(cfg morphConfig) {
 	e.snapTracking(cfg)
 	e.geomReady = true
@@ -832,7 +832,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 	}
 
 	wasPhase := e.phase
-	// 停稳后帧循环睡着，面板这期间可能变了尺寸：醒来先对齐当前几何，收起也从这里起步。
+	// The frame loop sleeps while settled; the panel may resize in the meantime. Refresh geometry on wake and start closing from there.
 	if e.phase == popOpen && validCard && validAnchor {
 		e.snapTracking(cfg)
 	}
@@ -886,7 +886,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 	}
 
 	if e.phase != popOpen && dt > 0 && !(wasPhase == popOpen && e.phase == popClosing) {
-		// 从 Open 稳态首次触发收起时忽略稳态空闲间隔 dt，避免跳过整段收起动效。
+		// Ignore idle dt when leaving the Open steady state, or the first closing frame could skip the entire transition.
 		if e.reduceMotion {
 			e.phaseElapsed += dt
 			if e.targetOpen {
@@ -911,7 +911,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 				e.resetToClosed(cfg)
 			}
 		} else {
-			// 大跨度 dt（如 1s）按 16ms 切片步进以维持状态门控与闭末尾无回弹特性一致，同时上限为 1.2s 安全封顶。
+			// Split large dt (for example, 1 s) into 16 ms slices to honor state gates and the no-rebound close; cap total dt at 1.2 s.
 			remaining := min(dt, morphMaxAnimSec)
 			for remaining > 0 {
 				stepDt := min(remaining, 0.016)
@@ -978,7 +978,7 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	e.dropRecoil.step(dt)
 
 	if e.targetOpen {
-		// 网页版内容透明度就是面板进度：与主弹簧同参，从任意中途状态续上。
+		// Web content alpha tracks panel progress. Use the main spring's parameters and resume from the intermediate state.
 		e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, 1.0, dt, morphOpenStiffness, morphOpenDamping)
 		e.contentBlur.val, e.contentBlur.vel = stepSpring(e.contentBlur.val, e.contentBlur.vel, 0.0, dt, morphOpenBlurStiffness, 1.0)
 	} else {
@@ -994,7 +994,7 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 		e.glyphOpacity.val, e.glyphOpacity.vel = stepSpring(e.glyphOpacity.val, e.glyphOpacity.vel, 1.0, dt, 600.0, 1.0)
 		e.glyphBlur.val, e.glyphBlur.vel = stepSpring(e.glyphBlur.val, e.glyphBlur.vel, 0.0, dt, 600.0, 1.0)
 	} else if e.targetOpen {
-		// 网页版图标随面板进度线性淡出、同时糊开；从开始展开时的进度与透明度起算，打断后从当前值接上。
+		// The web icon fades linearly with panel progress while blurring. Measure from alpha and progress at open start, resuming at the current value if interrupted.
 		fade := morphClamp01_64((e.openP.val - e.glyphFromP) / morphGlyphFadeEndP)
 		e.glyphOpacity = springChannel{val: e.glyphFrom * (1 - fade)}
 		e.glyphBlur.val = max(e.glyphBlur.val*(1-fade), morphGlyphBlurPx*fade)
@@ -1040,7 +1040,7 @@ func (e *popMotion) checkConverged(cfg morphConfig) bool {
 		glassTarget = 1.0
 	}
 
-	// 图标淡没了之后它的模糊看不见，不必等它归零。
+	// Once the icon is fully transparent, its blur is invisible and need not settle to zero.
 	glyphBlurDone := glyphTarget == 0 || springNear(e.glyphBlur, 0.0, morphPxPosEps, morphPxVelEps)
 	if !springNear(e.openP, targetP, morphNormPosEps, morphNormVelEps) ||
 		!springNear(e.cornerP, targetP, morphNormPosEps, morphNormVelEps) ||
@@ -1062,7 +1062,7 @@ func (e *popMotion) checkConverged(cfg morphConfig) bool {
 	return true
 }
 
-// evalFrame 为展开与收起共用的唯一参数化几何求值函数，确保任何时刻被打断时位置、尺寸、圆角与光学全连续。
+// evalFrame evaluates the same geometry for opening and closing, keeping position, size, radius, and optics continuous on interruption.
 func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 	anchorCX := cfg.AnchorRect.X + cfg.AnchorRect.W*0.5
 	anchorCY := cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5
@@ -1163,7 +1163,7 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 	beyondW := max(float32(0), anchorW-anchorH)
 	beyondH := max(float32(0), anchorH-anchorW)
 
-	// 兼容竖长与横宽面板：以短边作初始等比种子，沿 u 平滑展开到 (cardW, cardH)
+	// Seed both panel axes from the short side, expand toward (cardW, cardH) along u, and fade out the trigger's excess length.
 	cardShortest := min(cardW, cardH)
 	seedScale := float32(morphSeedRatio) * anchorShortest / cardShortest
 	scale := seedScale + (1-seedScale)*p
@@ -1216,7 +1216,7 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 				scaleDrop := 1 - absorb
 				dropW *= scaleDrop
 				dropH *= scaleDrop
-				// 外部裸触发器（如阅读器顶栏）在 [0.32, 0.70] 内缩收到 0 并吸入面板近端，不留 1.0x 玻璃残影。
+				// Shrink the glass drop from a bare external trigger (e.g., in the reader toolbar) to zero over [0.32, 0.70], pulling it into the near end of the panel without a full-size ghost.
 				insetX := min(platter.W*0.5, max(platterR*0.5, float32(4)))
 				insetY := min(platter.H*0.5, max(platterR*0.5, float32(4)))
 				nearX := morphClamp32(anchorCX, platter.X+insetX, platter.X+platter.W-insetX)
@@ -1272,8 +1272,8 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 
 		platterInDrop := morphContainMargin(platter, platterR, drop, dropR)
 		dropInPlatter := morphContainMargin(drop, dropR, platter, platterR)
-		// 融合半径随面板伸出水滴的量渐变，过渡宽度取融合半径本身：外鼓（约 k/4）跟着几何一起缩，
-		// 收起末尾面板沉进水滴时轮廓连续收拢；若按固定 16px 熄灭，k=56 的外鼓会在两三帧内消失，看起来是尺寸突跳。
+		// Ramp the blend radius to match how far the panel protrudes from the drop. The transition width follows the radius, so the bulge (about k/4) shrinks with the shape.
+		// This keeps the contour continuous as the panel sinks into the drop. A fixed 16 px fade removes the k=56 bulge in a few frames and makes the size snap.
 		emerge := morphSmoothstep(0, overlapBlendK, -platterInDrop)
 		sink := 1 - morphSmoothstep(0, 16, dropInPlatter)
 		tailFade := 1 - morphSmoothstep(0.92, 1.0, u)

@@ -11,15 +11,15 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// morphContourPathFn 接入连续 SDF 融合轮廓提取；保留包级钩子以供测试替换验证回退分支。
+// morphContourPathFn extracts the fused SDF contour; the package-level hook lets tests exercise the fallback path.
 var morphContourPathFn func(platter ui.Rect, platterR float32, drop ui.Rect, dropR, merge float32) ui.Path
 
 func init() {
 	morphContourPathFn = morphContourPath
 }
 
-// morphSurface 统一绘制形变阶段与静态单块的液态玻璃、标准玻璃、磨砂、实底及减少透明度回退。
-// Platter 与 Drop 均以宿主元素 box 左上角为原点（DIP）。
+// morphSurface draws morphing or static liquid glass, standard glass, frost, solid fill, and the reduced-transparency fallback.
+// Platter and Drop use DIP relative to the host element's top-left corner.
 type morphSurface struct {
 	Platter, Drop      ui.Rect
 	PlatterR, DropR    float32
@@ -36,7 +36,7 @@ type morphSurface struct {
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
-	Reflect            *glassReflectParams // Component Lab 的反射覆写
+	Reflect            *glassReflectParams // Component Lab reflection override.
 }
 
 var _ ui.Material = morphSurface{}
@@ -75,7 +75,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		return
 	}
 
-	// 确保着色器绘制区域在形状外侧至少保留 glassPad（融合时加 merge/4），避免暗线被裁或边缘双重抗锯齿。
+	// Leave at least glassPad outside the shape (plus merge/4 when fused) to avoid clipping the outer dark line or antialiasing the edge twice.
 	needPad := float32(glassPad)
 	if hasDrop && merge > 0 {
 		needPad += merge / 4
@@ -169,7 +169,7 @@ func (m morphSurface) paintCPUFallback(
 			paintSolidContourGradient(p, &path, pl, dr, plCol, drCol, styleMix, alpha)
 		}
 		if highContrast {
-			// ClipPath 内描 2 DIP 宽居中线，外半被裁掉后等价于向内 1 DIP 描边
+			// Center a 2 DIP stroke on ClipPath; clipping its outer half leaves a 1 DIP inset stroke.
 			p.ClipPath(&path, func() { p.StrokePath(&path, 2, t.Border.Alpha(alpha)) })
 		}
 		return
@@ -317,7 +317,7 @@ func morphBuildContour(pl ui.Rect, plR float32, dr ui.Rect, drR, merge float32) 
 	return path
 }
 
-// morphAppendRoundRect 追加一条闭合圆角矩形子路径（四分之一圆三次贝塞尔逼近）。
+// morphAppendRoundRect adds a closed rounded rectangle using cubic Bézier approximations of quarter circles.
 func morphAppendRoundRect(path *ui.Path, r ui.Rect, rad float32) {
 	if r.W <= 0 || r.H <= 0 {
 		return
@@ -331,7 +331,7 @@ func morphAppendRoundRect(path *ui.Path, r ui.Rect, rad float32) {
 		LineTo(x0, y0+rad).CubeTo(x0, y0+k, x0+k, y0, x0+rad, y0).Close()
 }
 
-// morphRectContains 基于闵可夫斯基和凸性判断圆角矩形 inner 是否完全落在 outer 内。
+// morphRectContains uses convexity and the Minkowski sum to test full containment of inner in outer.
 func morphRectContains(outer ui.Rect, rOut float32, inner ui.Rect, rIn float32) bool {
 	if outer.W <= 0 || outer.H <= 0 || inner.W <= 0 || inner.H <= 0 {
 		return false
@@ -358,8 +358,8 @@ func morphRectContains(outer ui.Rect, rOut float32, inner ui.Rect, rIn float32) 
 	return true
 }
 
-// morphMaskEffect 在形变期间按 Platter/Drop/Merge 与组 Alpha 精确裁剪面板内容。
-// GPU 加速或 glassShaderOnCPU 时走 morphMaskShader，CPU 常规路径走原生 Clip/ClipPath + ImageRegion。
+// morphMaskEffect clips panel content to the platter/drop contour blended by Merge and applies group alpha.
+// Use morphMaskShader with GPU acceleration or glassShaderOnCPU; otherwise use native Clip/ClipPath and ImageRegion.
 type morphMaskEffect struct {
 	Platter       ui.Rect
 	PlatterRadius float32
@@ -490,7 +490,7 @@ var (
 	morphMaskValuesPool = sync.Pool{New: func() any { return morphMaskShader.NewValues() }}
 )
 
-// platterHover 同玻璃着色器：有水滴时悬停只落在水滴（按钮）上，面板不跟。
+// platterHover mirrors the glass shader: while a drop exists, hover affects only the drop (button), not the panel.
 func platterHover(hover float32, hasDrop bool) float32 {
 	if hasDrop {
 		return 0
