@@ -19,8 +19,8 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
-// 认证响应体可能含令牌或回显的凭据。保留错误链，展示时只用状态码。
-// 回复过大的不包：它不带正文，界面要显示“回复过大”那一句；状态码照样经 errors.As 取得到。
+// Authentication responses may contain tokens or echoed credentials. Preserve the error chain, but expose only the HTTP status when available.
+// Leave oversized responses unwrapped: they contain no response text, the UI can show the response-size message, and errors.As still exposes the status.
 func authResponseError(err error) error {
 	var status *graphql.HTTPError
 	var list gqlerror.List
@@ -36,16 +36,16 @@ func authResponseError(err error) error {
 }
 
 const (
-	// 提前多久续期，和网页版一致
+	// Refresh this far ahead of expiry, matching the web client.
 	refreshLeeway = time.Minute
-	// 令牌里读不出过期时间时按服务端默认的 5 分钟算
+	// If the token does not provide a usable expiry, use the server's default of five minutes.
 	defaultAccessTTL = 5 * time.Minute
 )
 
 var _ backend.Conn = (*Session)(nil)
 
-// Session 是和一台 Suwayomi 服务端的会话：持有内存里的 access token，过期前用 TokenStore 里的续期令牌换新。
-// 它本身就是 graphql.Client，令牌失效时自动续期并重试一次。各方法可从任意 goroutine 调用。
+// Session keeps the Suwayomi access token in memory and renews it with the refresh token from TokenStore.
+// Session implements graphql.Client and supports concurrent use. In login mode, retry an unauthorized request at most once after refresh, and only without a usable GraphQL result.
 type Session struct {
 	base   string
 	auth   backend.AuthKind
@@ -53,22 +53,22 @@ type Session struct {
 	http   *http.Client
 	anon   graphql.Client
 	now    func() time.Time
-	signal func() // 续期令牌失效、需要重新登录时调用，可为 nil
+	signal func() // Notifies the caller when the refresh token is rejected and sign-in is required; may be nil.
 
-	refreshMu sync.Mutex // 同一时间只发一次续期请求
+	refreshMu sync.Mutex // Serializes refresh requests within this session.
 
 	mu      sync.Mutex
 	access  string
 	expires time.Time
-	epoch   int // 每次登录、退出加一；请求发出后会话换了就不重放
+	epoch   int // Advances on successful login or when the session is cleared, including after a rejected refresh. Do not replay requests from earlier epochs.
 
-	// 当前账号（见 CurrentUser），只在 userEpoch 等于 epoch 时有效
+	// Reuse the cached account (see CurrentUser) only when userKnown is true and userEpoch matches epoch.
 	user      int
 	userEpoch int
 	userKnown bool
 }
 
-// onSignedOut 在续期令牌失效时于后台 goroutine 调用，可为 nil。
+// NewSession connects to Suwayomi. After a rejected refresh clears the current session, a non-nil onSignedOut runs on the refresh caller with refreshMu held and mu released.
 func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
 	base = strings.TrimRight(base, "/")
 	hc := serverHTTPClient(30 * time.Second)
@@ -105,7 +105,7 @@ func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
-			// 连版本都要鉴权的只有 BASIC_AUTH
+			// An HTTP 401 on the anonymous version query is treated as unsupported BASIC_AUTH.
 			return backend.ServerInfo{}, backend.ErrUnsupportedAuth
 		}
 		return backend.ServerInfo{}, authResponseError(err)
@@ -123,7 +123,7 @@ func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	case err == nil:
 		return info, backend.ErrUnsupportedAuth
 	case isUnauthorized(err):
-		// 要求登录的服务端不肯匿名告诉我们是哪种，登录后再核对（见 Login）
+		// An unauthorized response to the anonymous auth-mode query implies login is required. Login verifies the mode after sign-in.
 		info.Auth = backend.AuthLogin
 	default:
 		return info, authResponseError(err)
@@ -131,7 +131,7 @@ func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	return info, nil
 }
 
-// Login 不保存密码。
+// Login does not retain the password.
 func (s *Session) Login(ctx context.Context, username, password string) error {
 	epoch := s.currentEpoch()
 	r, err := Login(ctx, s.anon, username, password)
@@ -142,7 +142,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 		}
 		return authResponseError(err)
 	}
-	// 匿名时分不清 UI_LOGIN 和 SIMPLE_LOGIN；SIMPLE_LOGIN 发的令牌在 Bearer 里不认
+	// The anonymous probe cannot distinguish UI_LOGIN from SIMPLE_LOGIN. SIMPLE_LOGIN tokens are not accepted as bearer tokens.
 	if s.currentEpoch() != epoch {
 		return backend.ErrNoToken
 	}
@@ -172,7 +172,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 	return nil
 }
 
-// Restore 无有效续期令牌时返回 ErrNoToken。
+// Restore does nothing without login. Otherwise it obtains a usable token, refreshing from TokenStore if needed. A rejected refresh returns ErrNoToken; store read errors are propagated.
 func (s *Session) Restore(ctx context.Context) error {
 	if s.auth == backend.AuthNone {
 		return nil
@@ -193,7 +193,7 @@ func (s *Session) signOutLocked() error {
 	return s.store.Clear()
 }
 
-// AccessToken 在无登录的服务端返回 ""。
+// AccessToken returns an empty string for a server without login.
 func (s *Session) AccessToken(ctx context.Context) (string, error) {
 	tok, _, err := s.tokenAndEpoch(ctx)
 	return tok, err
@@ -211,7 +211,7 @@ func (s *Session) rejectAt(token string, epoch int) {
 	}
 }
 
-// refreshAt 在 stale 与当前令牌不同时直接复用后者，避免等锁后重复续期。
+// refreshAt reuses a still-fresh access token that differs from stale, avoiding a second refresh after waiting for the lock.
 func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (string, error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
@@ -235,7 +235,7 @@ func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (strin
 	if err != nil {
 		var gqlErrs gqlerror.List
 		if !errors.As(err, &gqlErrs) && !isHTTPStatus(err, http.StatusUnauthorized) {
-			// 断网、服务端停机：保留登录态，下次再试
+			// Only GraphQL error lists and HTTP 401 clear the login state. Keep it on other failures so a later request can retry.
 			return "", authResponseError(err)
 		}
 		s.mu.Lock()
@@ -260,7 +260,7 @@ func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (strin
 	return s.access, nil
 }
 
-// setAccess 要在持有 mu 时调用。
+// setAccess must be called with mu held.
 func (s *Session) setAccess(tok string) {
 	s.access = tok
 	s.expires = s.now().Add(defaultAccessTTL)
@@ -284,7 +284,7 @@ func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *g
 	if s.currentEpoch() != epoch {
 		return backend.ErrNoToken
 	}
-	// 返回了部分结果时，服务端可能已经执行写入，不能因另一字段报错而重放。
+	// A partial result may already reflect a write. Do not replay the request just because another field returned an error.
 	if s.auth == backend.AuthLogin && isUnauthorized(err) && !hasGraphQLResult(data) {
 		s.rejectAt(tok, epoch)
 		tok, err = s.refreshAt(ctx, tok, epoch)
@@ -399,9 +399,9 @@ type bearer struct {
 	token string
 }
 
-// Do 带上令牌（为空时不带）发请求，响应体限在 backend.MaxResponseBytes：
-// genqlient 把 JSON 回复整个解码进内存，异常或恶意的服务端回几个 GB 也会照读。
-// 拿到响应头就返回，文件请求（Fetch）凭状态码就能续期或报错，不必等出错回复读完。
+// Do sends the request with a bearer token when one is available and limits the response body to backend.MaxResponseBytes.
+// genqlient decodes the entire JSON response into memory, so bound the body before decoding.
+// Return after receiving the headers so Fetch can refresh or report an HTTP error without waiting for the error body.
 func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	if b.token != "" {
 		r.Header.Set("Authorization", "Bearer "+b.token)
@@ -414,8 +414,8 @@ func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// graphQLDoer 是交给 genqlient 的 bearer：出错回复在这里读完，直接报成 genqlient 同样的 *graphql.HTTPError。
-// 读好的正文不再交回 genqlient：它会整个再读一份，接近上限的出错回复就要占两份内存。
+// graphQLDoer adapts bearer for genqlient: it reads non-200 bodies and returns the same *graphql.HTTPError shape.
+// Do not hand the body back to genqlient for a second full read; a response near the cap would then occupy memory twice.
 type graphQLDoer struct{ bearer }
 
 func gqlClient(url string, b bearer) graphql.Client { return graphql.NewClient(url, graphQLDoer{b}) }
@@ -425,8 +425,8 @@ func (d graphQLDoer) Do(r *http.Request) (*http.Response, error) {
 	if err != nil || res.StatusCode == http.StatusOK {
 		return res, err
 	}
-	// genqlient 把出错回复的读取错误转成纯文本塞进 HTTPError，界面认不出“响应过大”，
-	// 只能把那行英文诊断原样显示。过大就报一个两边都认得的错误。
+	// genqlient turns a failed error-body read into text in HTTPError, which loses the response-size error identity.
+	// Return a typed oversized-response error so the UI can localize it instead of displaying the raw diagnostic.
 	body, err := io.ReadAll(res.Body)
 	_ = res.Body.Close()
 	if errors.Is(err, backend.ErrResponseTooLarge) {
@@ -438,8 +438,8 @@ func (d graphQLDoer) Do(r *http.Request) (*http.Response, error) {
 	return nil, httpError(res.StatusCode, body)
 }
 
-// httpError 照 genqlient（v0.8.1 graphql/client.go 的 MakeRequest）把非 200 的回复做成 *graphql.HTTPError：
-// 正文是 GraphQL 回复就解出来，不是就整段当一条错误消息。Do 报的错 genqlient 原样返回。
+// httpError mirrors the non-200 handling in genqlient v0.8.1's MakeRequest (graphql/client.go).
+// Decode a GraphQL response when possible; otherwise use the whole body as a single error message. genqlient propagates errors returned by Do as-is.
 func httpError(status int, body []byte) *graphql.HTTPError {
 	var resp graphql.Response
 	if err := json.Unmarshal(body, &resp); err != nil {
@@ -448,8 +448,8 @@ func httpError(status int, body []byte) *graphql.HTTPError {
 	return &graphql.HTTPError{StatusCode: status, Response: resp}
 }
 
-// oversizeStatus 是出错回复过大：错误链上只有 backend.ErrResponseTooLarge，界面按消息目录显示一句；
-// 状态码只经 As 交给 errors.As(*graphql.HTTPError)（鉴权失效靠它认），不当成另一条原因显示。
+// oversizeStatus unwraps only to backend.ErrResponseTooLarge, so the UI can show a single localized message.
+// It separately exposes *graphql.HTTPError through errors.As for status checks, including auth expiry, without adding a second displayed cause.
 type oversizeStatus struct{ status *graphql.HTTPError }
 
 func (e oversizeStatus) Error() string { return backend.ErrResponseTooLarge.Error() }
@@ -462,7 +462,7 @@ func (e oversizeStatus) As(target any) bool {
 	return false
 }
 
-// Suwayomi 会在 HTTP 200 中以 GraphQL Unauthorized 错误返回鉴权失效。
+// Suwayomi can report an expired login as a GraphQL Unauthorized error in an HTTP 200 response.
 func isUnauthorized(err error) bool {
 	if err == nil {
 		return false
@@ -486,7 +486,7 @@ func isHTTPStatus(err error, code int) bool {
 	return errors.As(err, &h) && h.StatusCode == code
 }
 
-// 不校验 JWT 签名，仅读取 exp 安排续期时间。
+// jwtExpiry reads exp only to schedule refresh; it does not validate the JWT signature.
 func jwtExpiry(tok string) (time.Time, bool) {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
