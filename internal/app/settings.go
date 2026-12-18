@@ -10,22 +10,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// appVersion 是界面上显示的版本，和 mygo.json 的 version 一致（version_test 核对）。
-// mygo.App.Version 只在 mygo build / dev 打包后才有值，直接 go run 和测试里是空的。
+// appVersion is the UI version and must match the version in mygo.json, as checked by version_test.
+// mygo.App.Version is only set by mygo build or dev packaging, not by go run or the tests.
 const appVersion = "0.1.0"
 
 type settingsTab struct {
 	id       string
 	label    func(locales.Messages) string
-	navLabel func(locales.Messages) string // 侧栏较窄，必要时单独给短标题
+	navLabel func(locales.Messages) string // Optional shorter title for the narrow sidebar.
 	icon     *ui.SVG
 	group    settingsNavGroup
 	view     func(*app)
-	// hidden 为真时不列这一栏：连着的服务端没有这项功能。
+	// A true result hides the tab when the connected server lacks its capability.
 	hidden func(*app) bool
 }
 
-// lacks 是已经连上、服务端却没有这个可选接口；没连上时照常列出，界面同以前一样。
+// lacks reports a connected server that does not implement the optional interface T. When disconnected, leave the tab visible.
 func lacks[T any](a *app) bool {
 	if a.conn == nil {
 		return false
@@ -37,10 +37,10 @@ func lacks[T any](a *app) bool {
 type settingsNavGroup uint8
 
 const (
-	settingsAppGroup     settingsNavGroup = iota + 1 // 本机的使用习惯
-	settingsContentGroup                             // 书库里的内容从哪来、怎么存
-	settingsServerGroup                              // 服务端连接与服务端上的数据
-	settingsAboutGroup                               // 关于单独垫底，不带组名
+	settingsAppGroup     settingsNavGroup = iota + 1 // Local app preferences.
+	settingsContentGroup                             // Library content sources and storage.
+	settingsServerGroup                              // Server connection and server-side data.
+	settingsAboutGroup                               // About sits last and has no group heading.
 )
 
 func (group settingsNavGroup) label(m locales.Messages) string {
@@ -78,7 +78,7 @@ var settingsTabs = []settingsTab{
 	{id: "about", label: locales.Messages.SettingsTabAbout, icon: iconAbout, group: settingsAboutGroup, view: (*app).aboutSettings},
 }
 
-// settingsPage 是某一栏下的二级页：低频、成块的内容（参考表、长列表）从栏里移出，栏里只留一行链接。
+// settingsPage is a subpage under one tab. Move rarely used, self-contained content such as reference tables and long lists here, leaving a single link in the tab.
 type settingsPage struct {
 	tab   string
 	label func(locales.Messages) string
@@ -114,7 +114,7 @@ func currentSettingsTab(id string) settingsTab {
 
 func (t settingsTab) shown(a *app) bool { return t.hidden == nil || !t.hidden(a) }
 
-// shownSettingsTab 是要显示的分栏：记着的那一栏在这台服务端上不列时回到第一栏。
+// shownSettingsTab falls back to the first tab if the current server does not support the remembered selection.
 func (a *app) shownSettingsTab() settingsTab {
 	if t := currentSettingsTab(a.settingsTab); t.shown(a) {
 		return t
@@ -122,7 +122,7 @@ func (a *app) shownSettingsTab() settingsTab {
 	return settingsTabs[0]
 }
 
-// shownSettingsPage 是当前栏下打开着的二级页；换了栏就作废。
+// shownSettingsPage is valid only while its parent tab is displayed.
 func (a *app) shownSettingsPage() (settingsPage, bool) {
 	p, ok := settingsPages[a.settingsPage]
 	if !ok || p.tab != a.shownSettingsTab().id {
@@ -133,7 +133,7 @@ func (a *app) shownSettingsPage() (settingsPage, bool) {
 
 func (a *app) openSettingsPage(id string) { a.settingsPage = id }
 
-// settingsBackStep 是设置里的「返回」：二级页先回到所在的栏，栏里再退出设置。
+// settingsBackStep returns from a subpage to its parent tab. From a tab, it exits Settings.
 func (a *app) settingsBackStep() {
 	if _, ok := a.shownSettingsPage(); ok {
 		a.settingsPage = ""
@@ -153,7 +153,7 @@ func (a *app) leaveSettings() {
 func (a *app) settingsHead(themeToggle bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
+	// Keep 10 px of right padding so the theme toggle stays aligned with the main sidebar when entering or leaving Settings.
 	ui.Row().Style(style.Height(32), style.Gap(4), style.Padding(0, 10, 0, 8), style.Align(style.Center)).Children(func() {
 		hov := ui.NewSignal(false)
 		b := ui.ButtonBase().Key("settings-back").Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Style(
@@ -257,7 +257,7 @@ func (a *app) settingsView() {
 	})
 }
 
-// settingsTitle 是一栏的大标题；二级页在标题左边带返回所在栏的按钮，读屏与悬停说出回到哪一栏。
+// settingsTitle renders the tab title. On a subpage, the back button comes first and identifies the parent tab to screen readers and in its tooltip.
 func settingsTitle(title, parent string, sub bool, back func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -451,7 +451,7 @@ func (a *app) readSettings() {
 		a.layoutIndexRow()
 	})
 	settingsSection("", "", func() {
-		// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
+		// With two pages per spread, count screens instead of pages (see reader.perScreen). The unit follows the default reading mode.
 		double := live(func() bool { return a.cfg.ReaderDouble && a.cfg.reading() != "strip" })
 		settingLine(func() {
 			settingName(func() string {
@@ -508,7 +508,7 @@ func (a *app) readSettings() {
 	})
 }
 
-// readerKeysPage 是阅读器的快捷键与手势一览：只读的参考表，随默认翻页方向说明方向键。
+// readerKeysPage is a read-only list of shortcuts and gestures. The arrow-key explanation follows the default reading direction.
 func (a *app) readerKeysPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -620,7 +620,7 @@ func (a *app) applyAppearance() {
 	a.setAppearance(mygo.ThemeSource(appearances[pick(appearances, a.cfg.Appearance)].value))
 }
 
-// 不存进配置：用户可能在任务管理器里关掉，以系统的为准。
+// Let the system own the open-at-login setting. Users can also change it outside Sukimi.
 func (a *app) setAtLogin() {
 	if a.shell.setOpenAtLogin == nil {
 		return
