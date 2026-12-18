@@ -38,7 +38,12 @@ const (
 
 // A key cannot be reused by editing the destination. Replace the whole
 // protected record, and never persist the host's one-shot consent flag.
-type syncConnection struct{ URL, Token string }
+// Auto and Minutes ride along so forgetting the connection also stops it.
+type syncConnection struct {
+	URL, Token string
+	Auto       bool `json:",omitempty"`
+	Minutes    int  `json:",omitempty"`
+}
 
 func (c syncConnection) valid() bool {
 	u, err := url.Parse(c.URL)
@@ -63,7 +68,11 @@ type localSyncView struct {
 	coverage   connect.SyncYomiCoverage
 	progress   string
 	cancel     context.CancelFunc
+	autoWrite  bool // An automatic sync setting is being stored.
+	autoErr    bool
 }
+
+func (s *localSyncView) storing() bool { return s.phase == syncLoading || s.phase == syncLoadFailed }
 
 func (a *app) hasLocalSync() bool {
 	return a.conn != nil && a.cfg != nil && a.cfg.Server == connect.LocalAddr && a.account.Kind == backend.Shiki && a.account.Resolved() && a.account.Instance == a.info.Instance && a.dial.LocalSync() != nil
@@ -90,16 +99,21 @@ func (a *app) loadLocalSync(s *localSyncView) {
 			s.store, s.phase = store, phase
 			if phase == syncReady {
 				s.connection = saved
+				// The runner's startup read may have failed, for example on a
+				// locked keychain. Hand it the record this retry recovered.
+				if r := a.syncAuto; r != nil && !r.loaded {
+					a.syncSaved(r, saved, true)
+				}
 			}
 		}
 	})
 }
 
 func (a *app) storeLocalSync(s *localSyncView, forget bool) {
-	if s != a.localSync || s.phase == syncLoading || s.phase == syncLoadFailed || s.cancel != nil {
+	if s != a.localSync || s.phase == syncLoading || s.phase == syncLoadFailed || s.cancel != nil || s.autoWrite {
 		return
 	}
-	c := syncConnection{strings.TrimSpace(s.connection.URL), strings.TrimSpace(s.connection.Token)}
+	c := syncConnection{URL: strings.TrimSpace(s.connection.URL), Token: strings.TrimSpace(s.connection.Token)}
 	if !forget && !c.valid() {
 		s.phase = syncInvalid
 		return
@@ -125,6 +139,9 @@ func (a *app) storeLocalSync(s *localSyncView, forget bool) {
 			default:
 				s.connection = c
 				s.phase = syncReady
+			}
+			if r := a.syncAuto; err == nil && r != nil {
+				a.syncSaved(r, s.connection, false)
 			}
 		}
 	})
@@ -154,33 +171,53 @@ func (a *app) previewLocalSync(s *localSyncView) {
 }
 
 func (a *app) runLocalSync(s *localSyncView, phase localSyncPhase) {
-	if s != a.localSync || s.phase != phase || (phase != syncPreviewed && phase != syncConsent) {
+	r := a.syncRunner()
+	if s != a.localSync || r == nil || s.phase != phase || (phase != syncPreviewed && phase != syncConsent) {
 		return
 	}
-	cfg := connect.SyncYomiConfig{URL: s.connection.URL, Token: s.connection.Token, Confirm: phase == syncConsent}
-	ctx, cancel := context.WithCancel(a.sessionCtx)
-	s.phase, s.progress, s.cancel = syncRunning, "", cancel
+	confirm := phase == syncConsent
+	started := a.syncRound(r, s.connection, confirm, true, func(stage string) { s.progress = stage }, func(err error, canceled bool) {
+		s.cancel = nil
+		switch {
+		case err == nil:
+			s.phase = syncDone
+		case canceled:
+			s.phase = syncCanceled
+		case errors.Is(err, connect.ErrSyncYomiConsent) && !confirm:
+			s.phase = syncConsent
+		default:
+			s.phase = syncFailed
+		}
+	})
+	if started {
+		s.phase, s.progress, s.cancel = syncRunning, "", r.cancel
+	}
+}
+
+// setAutoSync stores the automatic sync choice with the connection record.
+func (a *app) setAutoSync(s *localSyncView, auto bool, minutes int) {
+	r := a.syncRunner()
+	// Storing or forgetting the connection rewrites the same record. A save
+	// racing a clear could restore a forgotten key.
+	if s != a.localSync || r == nil || s.autoWrite || s.storing() || s.store == nil || r.conn.URL == "" {
+		return
+	}
+	c := r.conn
+	c.Auto, c.Minutes = auto, minutes
+	s.autoWrite, s.autoErr = true, false
+	store := s.store
 	a.later(func() func() {
-		err := s.host.SyncYomi(ctx, cfg, func(stage string) {
-			a.post(func() {
-				if ctx.Err() == nil {
-					s.progress = stage
-				}
-			})
-		})
+		data, _ := json.Marshal(c)
+		err := store.Save(string(data))
 		return func() {
-			defer cancel()
-			s.cancel = nil
-			switch {
-			case err == nil:
-				s.phase = syncDone
-				a.loadLibrary()
-			case ctx.Err() != nil || errors.Is(err, context.Canceled):
-				s.phase = syncCanceled
-			case errors.Is(err, connect.ErrSyncYomiConsent) && !cfg.Confirm:
-				s.phase = syncConsent
-			default:
-				s.phase = syncFailed
+			s.autoWrite = false
+			if err != nil {
+				s.autoErr = true
+				return
+			}
+			s.connection.Auto, s.connection.Minutes = c.Auto, c.Minutes
+			if a.syncAuto == r {
+				a.syncSaved(r, c, auto && !r.conn.Auto)
 			}
 		}
 	})
@@ -191,10 +228,15 @@ func (a *app) localSyncSettings() {
 		a.localSync = &localSyncView{host: a.dial.LocalSync()}
 		a.loadLocalSync(a.localSync)
 	}
-	s := a.localSync
+	s, r := a.localSync, a.syncRunner()
 	m := locales.In(ui.Current().Locale())
+	type view struct {
+		phase localSyncPhase
+		bg    bool // An automatic round owns the runner.
+	}
 	settingsSection(m.SettingsSyncYomiTitle(), m.SettingsSyncYomiManual(), func() {
-		ui.DynamicOn(live(func() localSyncPhase { return s.phase }), func(phase localSyncPhase) {
+		ui.DynamicOn(live(func() view { return view{s.phase, r != nil && r.running && !r.manual} }), func(v view) {
+			phase := v.phase
 			switch phase {
 			case syncLoading:
 				settingsLoading()
@@ -252,7 +294,9 @@ func (a *app) localSyncSettings() {
 			case syncPreviewed, syncConsent:
 				c := s.coverage
 				settingsNote(m.SettingsSyncYomiCoverage(c.Manga, c.Skipped, c.Categories))
-				if phase == syncConsent {
+				if v.bg {
+					settingsNote(m.SettingsSyncYomiBackground())
+				} else if phase == syncConsent {
 					settingsNote(m.SettingsSyncYomiConsent(s.connection.URL))
 					settingsSolidButton("local-sync-confirm", m.SettingsSyncYomiConfirm(), false, func() { a.runLocalSync(s, syncConsent) })
 				} else {
@@ -271,6 +315,60 @@ func (a *app) localSyncSettings() {
 				settingsNote(m.SettingsSyncYomiCanceled())
 			}
 			settingsSolidButton("local-sync-preview", m.SettingsSyncYomiPreview(), false, func() { a.previewLocalSync(s) })
+		})
+	})
+	if r != nil {
+		a.autoSyncSettings(s, r)
+	}
+}
+
+func (a *app) autoSyncSettings(s *localSyncView, r *autoSync) {
+	m := locales.In(ui.Current().Locale())
+	ui.DynamicOn(live(func() string { return r.conn.URL }), func(host string) {
+		if host == "" {
+			return
+		}
+		settingsSection(m.SettingsSyncYomiAutoTitle(), "", func() {
+			ui.Show(live(func() bool { return s.autoErr }), func() { settingsProblem(m.SettingsSyncYomiStorage(), nil) })
+			settingSwitchKey("local-sync-auto", m.SettingsSyncYomiAuto(), m.SettingsSyncYomiAutoHint(host),
+				live(func() bool { return r.conn.Auto }), live(func() bool { return s.autoWrite || s.storing() }),
+				func(on bool) { a.setAutoSync(s, on, r.conn.Minutes) })
+			ui.Show(live(func() bool { return r.conn.Auto }), func() {
+				a.settingTextLive("local-sync-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncYomiIntervalHint(),
+					func() string { return strconv.Itoa(r.conn.interval()) }, textOpts{number: true, unit: m.SettingsMinutesUnit()},
+					func(v string) error {
+						n, err := strconv.Atoi(v)
+						if err != nil || n < 1 || n > syncMaxMinutes {
+							return catalogError(func(m locales.Messages) string { return m.SettingsSyncYomiIntervalRange() })
+						}
+						a.setAutoSync(s, true, n)
+						return nil
+					})
+				type status struct {
+					text    string
+					problem bool
+				}
+				locale := ui.Current().Locale()
+				ui.DynamicOn(live(func() status {
+					switch {
+					case r.paused:
+						return status{m.SettingsSyncYomiAutoPaused(), true}
+					case r.running:
+						return status{m.SettingsSyncYomiBackground(), false}
+					case r.failed:
+						return status{m.SettingsSyncYomiAutoRetry(), true}
+					case !r.lastOK.IsZero():
+						return status{m.SettingsSyncLastSuccess(syncClock(locale, r.lastOK)), false}
+					}
+					return status{m.SettingsSyncNever(), false}
+				}), func(st status) {
+					if st.problem {
+						settingsProblem(st.text, nil)
+					} else {
+						settingsNote(st.text)
+					}
+				})
+			})
 		})
 	})
 }
