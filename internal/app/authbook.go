@@ -12,23 +12,23 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// bookPose 是连接页左侧书页跟着表单摆出的姿态。
+// bookPose is the pose of the book beside the connection form.
 type bookPose uint8
 
 const (
 	bookIdle   bookPose = iota
-	bookFocus           // 在输入框里：书页向表单张开
-	bookBusy            // 连接中：一页页来回翻
-	bookFailed          // 失败：合上、后两页褪色、整摞抖一下
+	bookFocus           // Input is focused: the pages fan toward the form.
+	bookBusy            // Connecting: turn the pages back and forth.
+	bookFailed          // Failure: close the book, fade the back two pages, and shake the stack once.
 )
 
-// 舞台按设计稿的 460×600 取坐标。书页的场景单位是图标画板的单位，
-// 画到屏上一个单位是 0.75 DIP，三页书约占 300×300。
+// The stage uses the design's 460×600 coordinate system. Page geometry uses icon artboard units,
+// scaled to 0.75 DIP per unit on screen. The three pages span about 300×300 DIP.
 const (
 	bookStageW = 460
 	bookStageH = 600
 	bookUnit   = 0.75
-	bookEyeAt  = 1400 // 相机到原点的距离，场景单位
+	bookEyeAt  = 1400 // Distance from camera to origin, in scene units.
 )
 
 var (
@@ -39,27 +39,27 @@ var (
 	bookRise       = ui.CubicBezier(0.22, 1, 0.36, 1)
 )
 
-// 三页的场景参数，从前往后。
+// Scene parameters ordered from front page to back page.
 var (
-	bookPivot  = [2]float32{-92, -132}        // 翻动、倾斜都绕书脊下端这一点
-	bookDepth  = [3]float32{16, 0, -16}       // 前后错开的距离
-	bookDeal   = [3]float32{0.31, 0.18, 0.05} // 进场时后页先落下（秒）
-	bookRiffle = [3]float32{0, 0.12, 0.24}    // 翻动的相位差（秒）
-	// 聚焦时各页张开到的位置：x、y、z、绕 z、绕 y（度）
+	bookPivot  = [2]float32{-92, -132}        // Page turns and tilts pivot around the bottom of the spine.
+	bookDepth  = [3]float32{16, 0, -16}       // Depth offsets from front to back.
+	bookDeal   = [3]float32{0.31, 0.18, 0.05} // Deal in the back page first; delays are in seconds.
+	bookRiffle = [3]float32{0, 0.12, 0.24}    // Phase offsets for page turns, in seconds.
+	// Focused page offsets and rotations: x, y, z, then rotation about z and y in degrees.
 	bookOpen = [3][5]float32{{0, 0, 6, 0, 0}, {13, 5, 0, -3, -6}, {32, 8, -8, -7, -12}}
-	// 不透明画法里各页随指针错开的幅度：x、y（DIP）和转角（度），前页最大
+	// Pointer parallax for the opaque fallback: x and y in DIP, rotation in degrees. The front page moves most.
 	bookParallax = [3][3]float32{{15, 10, 1.2}, {9, 6, 0.6}, {4, 3, 0}}
 )
 
-// bookMotion 是一个连接页里书页的全部动态。弹簧都是 ui.Animated，
-// 随时间走的进场、漂浮、翻动和抖动在绘制时按 p.Now() 算。
+// bookMotion holds all animation state for one connection form. Springs use ui.Animated;
+// the entrance, float, page turns, and shake advance from p.Now() during drawing.
 type bookMotion struct {
 	open, failed, fade, riff *ui.Animated
-	hx, hy                   *ui.Animated // 指针在窗口里的位置，-1…1
-	yaw, pitch               *ui.Animated // 拖动转的视角（度）
+	hx, hy                   *ui.Animated // Pointer coordinates within the window, normalized to −1…1.
+	yaw, pitch               *ui.Animated // View rotation from dragging, in degrees.
 
 	pose       bookPose
-	start      time.Time // 进场开始，第一次绘制时记
+	start      time.Time // Entrance start time, set on the first draw.
 	shakeAt    time.Time
 	shakeArmed bool
 	dragFrom   ui.Point
@@ -69,23 +69,23 @@ type bookMotion struct {
 	repaint func()
 }
 
-// bookScene 是一帧里书页的姿态，玻璃和不透明画法共用。
+// bookScene describes one frame, shared by the glass and opaque renderers.
 type bookScene struct {
 	pages     [3]bookPageAt
-	lean      float32 // 整摞绕书脊转的角度（度，逆时针为正）
-	float     float32 // 漂浮的高度，0…12
+	lean      float32 // Rotation of the stack around the spine in degrees, counterclockwise positive.
+	float     float32 // Float height, from 0 to 12.
 	shake     float32
 	yaw       float32
 	pitch     float32
 	hx, hy    float32
 	open, bad float32
-	riffle    float32 // 第一页翻动的幅度，地上的影子跟着它
-	since     float32 // 进场以来的秒数
+	riffle    float32 // Front page's turn amount; the floor shadow follows it.
+	since     float32 // Seconds since the entrance began.
 }
 
 type bookPageAt struct {
 	x, y, z, rz, ry float32
-	shown           float32 // 进场的进度，0…1
+	shown           float32 // Entrance progress, from 0 to 1.
 	fade            float32
 }
 
@@ -98,7 +98,7 @@ func newBookMotion() *bookMotion {
 	}
 }
 
-// follow 让书页跟着 pose 换姿态。要在 stage 之后、pose 读到的元素都建好以后调用。
+// follow updates the book from pose. Call it after stage and after mounting everything pose reads.
 func (bm *bookMotion) follow(pose func() bookPose) {
 	is := func(want bookPose) func() float32 { return func() float32 { return b2f(pose() == want) } }
 	bm.open = ui.AnimateTo(is(bookFocus), bookPoseSpring)
@@ -118,7 +118,7 @@ func (bm *bookMotion) follow(pose func() bookPose) {
 	})
 }
 
-// point 记下指针在窗口里的位置；w、h 为零表示指针离开了窗口。
+// point updates the pointer position within the window. Zero width and height mean the pointer has left.
 func (bm *bookMotion) point(x, y, w, h float32) {
 	if w <= 0 || h <= 0 || kitPrefs().ReduceMotion {
 		bm.hx.Set(0)
@@ -131,7 +131,7 @@ func (bm *bookMotion) point(x, y, w, h float32) {
 
 func clampf(v, lo, hi float32) float32 { return max(lo, min(hi, v)) }
 
-// drag 按住书页拖动时转视角，松手弹回。只有玻璃画法转得动。
+// drag rotates the glass book while held and springs back on release. The opaque fallback does not rotate.
 func (bm *bookMotion) drag(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
@@ -155,7 +155,7 @@ func (bm *bookMotion) drag(ev ui.PointerEvent) {
 	}
 }
 
-// stage 是画书页的元素，宽 bookStageW，场景在它里面垂直居中。
+// stage is bookStageW wide and centers the scene within its height.
 func (bm *bookMotion) stage() ui.Element {
 	el := ui.Box().Draw(func(p *ui.Painter, r ui.Rect) { bm.paint(p, r) }).OnPointer(bm.drag)
 	bm.repaint = el.Repaint
@@ -171,7 +171,7 @@ func (bm *bookMotion) scene(now time.Time, reduce bool) bookScene {
 	}
 	since := float32(now.Sub(bm.start).Seconds())
 	if reduce {
-		since = 60 // 减少动态效果时不进场，光晕和影子直接就位
+		since = 60 // With reduced motion, skip the entrance and show the settled glow and shadow.
 	}
 	sc := bookScene{
 		open: bm.open.Peek(), bad: bm.failed.Peek(),
@@ -197,7 +197,7 @@ func (bm *bookMotion) scene(now time.Time, reduce bool) bookScene {
 			k = clampf(since-bookDeal[i], 0, 1)
 		}
 		e := 1 - float32(math.Pow(float64(1-k), 4))
-		// 翻动：40% 处翻到最高，再慢慢落回
+		// Peak at 40% of the page turn, then ease back.
 		ph := math.Mod(clock-float64(bookRiffle[i]), 1)
 		var bb float64
 		if ph < 0.4 {
@@ -230,7 +230,7 @@ func (bm *bookMotion) scene(now time.Time, reduce bool) bookScene {
 	return sc
 }
 
-// moving 报告除了漂浮以外还有没有随时间走的动画。
+// moving reports whether timed motion other than floating is active.
 func (bm *bookMotion) moving(sc bookScene, now time.Time) bool {
 	return sc.since < 1.8 || bm.riff.Peek() > 0.001 || bm.pose == bookBusy ||
 		(!bm.shakeAt.IsZero() && now.Sub(bm.shakeAt) < time.Second)
@@ -244,7 +244,7 @@ func (bm *bookMotion) paint(p *ui.Painter, r ui.Rect) {
 	dark := p.Theme().Dark
 	ox, oy := r.X+(r.W-bookStageW)/2, r.Y+(r.H-bookStageH)/2
 	paintBookGlow(p, ox, oy, sc, dark)
-	// 玻璃逐像素步进，只在 GPU 上画；减少透明度和高对比度退回不透明的页
+	// The per-pixel glass renderer needs a GPU. Fall back to opaque pages for reduced transparency or high contrast.
 	if (p.Accelerated() || bookGlassForced) && !prefs.ReduceTransparency && !prefs.HighContrast {
 		if bm.glass == nil {
 			bm.glass = &bookGlass{}
@@ -262,7 +262,7 @@ func (bm *bookMotion) paint(p *ui.Painter, r ui.Rect) {
 	if bm.moving(sc, now) {
 		p.AnimationFrame()
 	} else {
-		// 只剩 12 秒一个来回的漂浮，30 帧就够顺
+		// With only the 12-second float cycle left, 30 FPS is smooth enough.
 		p.AnimationFrameRate(30)
 	}
 }
@@ -288,16 +288,16 @@ func easeOut(t float32) float32 {
 	return 1 - (1-t)*(1-t)
 }
 
-// ---- 不透明画法 ----
+// ---- Opaque renderer ----
 
-// paintBookFlat 把三页画成不透明的矢量页：投影、页面、一道随指针移动的高光，地上一团影子。
+// paintBookFlat draws opaque vector pages, their shadows, a pointer-driven highlight, and a floor shadow.
 func paintBookFlat(p *ui.Painter, ox, oy float32, sc bookScene, dark bool) {
 	shadow, shadowA := s.RGB(90, 45, 38), float32(0.22)
 	if dark {
 		shadow, shadowA = s.RGB(0, 0, 0), 0.55
 	}
 	paintBookFloor(p, ox, oy, sc, shadow, shadowA)
-	// 画板到舞台：三页书放在 (78, 146) 起的 300×300 里
+	// Map the artboard to a 300×300 area at (78, 146) on the stage.
 	art := ui.Scaling(bookUnit, bookUnit).Then(ui.Translation(ox+78, oy+146))
 	px, py := ox+78+(200+bookPivot[0])*bookUnit, oy+146+(200-bookPivot[1])*bookUnit
 	blurs := bookShadows()
@@ -307,7 +307,7 @@ func paintBookFlat(p *ui.Painter, ox, oy float32, sc bookScene, dark bool) {
 			continue
 		}
 		par := bookParallax[i]
-		// 场景里 y 朝上、逆时针为正，屏上反过来
+		// Scene y points up with counterclockwise positive rotation; the screen reverses both.
 		m := art.Then(ui.Rotation(-pg.rz).Around(px, py)).
 			Then(ui.Translation(pg.x*bookUnit, -pg.y*bookUnit)).
 			Then(ui.Rotation(sc.hx*par[2]).Around(px, py)).
@@ -343,7 +343,7 @@ func paintBookFlat(p *ui.Painter, ox, oy float32, sc bookScene, dark bool) {
 	}
 }
 
-// paintBookFloor 是书下面地上的一团影子：漂起来时变小变淡，张开时向右拉长，合上时收紧。
+// paintBookFloor shrinks and fades the floor shadow as the book rises, stretches it right when fanned, and tightens it when closed.
 func paintBookFloor(p *ui.Painter, ox, oy float32, sc bookScene, shadow s.Color, shadowA float32) {
 	in := easeOut((sc.since - 0.4) / 1.2)
 	if in <= 0 {
@@ -362,7 +362,7 @@ func paintBookFloor(p *ui.Painter, ox, oy float32, sc bookScene, shadow s.Color,
 			Center: ui.Point{X: 0.5, Y: 0.5},
 			Radius: 115,
 		}, 0)
-		// 正下方压得更实的一小团
+		// A smaller, denser shadow directly underneath the book.
 		p.FillRadialGradient(ui.Rect{X: cx - 80, Y: cy - 54, W: 106, H: 106}, ui.RadialGradient{
 			Stops:  []ui.GradientStop{{Color: shadow.Alpha(shadowA * a * 0.9)}, {Color: c.Alpha(0), At: 1}},
 			Center: ui.Point{X: 0.5, Y: 0.5},
@@ -371,7 +371,7 @@ func paintBookFloor(p *ui.Painter, ox, oy float32, sc bookScene, shadow s.Color,
 	})
 }
 
-// bookFade 把不透明色褪到接近灰并略压暗，k 为 0 时不变。
+// bookFade shifts an opaque color toward gray and darkens it slightly. k=0 leaves it unchanged.
 func bookFade(c s.Color, k float32) s.Color {
 	if k <= 0 {
 		return c
@@ -384,10 +384,10 @@ func bookFade(c s.Color, k float32) s.Color {
 	return s.RGB(mix(c.R), mix(c.G), mix(c.B))
 }
 
-// 投影的位图：页面轮廓糊开后的灰度，四周留出糊开的余量（画板单位）。
+// Store the blurred page silhouette in grayscale, with padding in artboard units to contain the blur.
 const (
 	bookShadowPad = 40
-	bookShadowRes = 120 // 位图边长（像素），覆盖画板加余量
+	bookShadowRes = 120 // Bitmap side length in pixels, covering the artboard plus blur padding.
 )
 
 var (
@@ -404,7 +404,7 @@ func bookShadows() [3]*ui.Bitmap {
 	return bookShadowBmp
 }
 
-// blurredPage 把页面轮廓画到带余量的小图上，三遍盒式模糊近似 σ≈13 单位的高斯。
+// blurredPage rasterizes the padded silhouette, then uses three box passes to approximate a Gaussian with σ≈13 artboard units.
 func blurredPage(page int) *image.RGBA {
 	n := bookShadowRes
 	inner := int(math.Round(float64(n) * bookArt / (bookArt + 2*bookShadowPad)))
@@ -431,7 +431,7 @@ func blurredPage(page int) *image.RGBA {
 	return img
 }
 
-// boxBlur 沿一个方向做半径 r 的均值模糊：step 是沿该方向相邻像素的下标差，lane 是相邻两行的下标差。
+// boxBlur applies a radius-r mean along one axis. step is the stride between pixels along the axis; lane is the stride between adjacent scanlines.
 func boxBlur(src, dst []float32, n, r, step, lane int) {
 	w := float32(2*r + 1)
 	for l := range n {
@@ -453,9 +453,9 @@ func boxBlur(src, dst []float32, n, r, step, lane int) {
 	}
 }
 
-// ---- 玻璃画法 ----
+// ---- Glass renderer ----
 
-// bookGlass 把着色器画进一张低一些分辨率的画布，参数没变的帧直接贴上一帧的图。
+// bookGlass renders the shader into a lower-resolution canvas and reuses the previous image when parameters are unchanged.
 type bookGlass struct {
 	cv    *ui.Canvas
 	key   []float32
@@ -463,10 +463,10 @@ type bookGlass struct {
 	drawn bool
 }
 
-// bookGlassForced 让录屏走玻璃画法：录制器在 GPU 上出帧，却不报告 Accelerated。
+// bookGlassForced selects the glass renderer for GPU recordings that do not report Accelerated.
 var bookGlassForced = false
 
-// bookGlassRes 是画布相对屏幕像素的分辨率：玻璃边缘本就柔，四分之三看不出差别，省近一半像素。
+// Render at three quarters of screen resolution in each dimension; the soft glass edges hide the difference at nearly half the pixels.
 const bookGlassRes = 0.75
 
 func (g *bookGlass) paint(p *ui.Painter, box ui.Rect, sc bookScene, dark bool) {
@@ -527,8 +527,8 @@ func (g *bookGlass) setUniforms(sc bookScene, dark bool, bg s.Color) {
 	}
 	body, amb := [3]float32{0.6, 0.4, 0.5}, float32(0.6)
 	if dark {
-		// 深色背景透过玻璃几乎是黑的，照搬浅色的透明度书页会发灰发闷；
-		// 深色下页身更实、底光更亮，颜色靠书页自己撑起来
+		// A dark backdrop contributes almost no light through the glass, so the light theme's opacity would make the pages look dull.
+		// On dark backgrounds, make the pages more opaque and their base lighting brighter so the glass carries its own color.
 		body, amb = [3]float32{0.8, 0.82, 0.84}, 0.88
 	}
 	yaw, pit := float64(sc.yaw)*d2r, float64(sc.pitch)*d2r
@@ -560,7 +560,7 @@ func (g *bookGlass) setUniforms(sc bookScene, dark bool, bg s.Color) {
 
 func srgbToLinear(v uint8) float32 { return float32(math.Pow(float64(v)/255, 2.2)) }
 
-// 3×3 矩阵按行存。传给着色器时按列读，正好是转置，即从世界到页面的逆旋转。
+// Store 3×3 matrices by row. The shader reads the same data by column, giving the transpose: the inverse world-to-page rotation.
 type bookMat [9]float32
 
 func rotZ(a float64) bookMat {

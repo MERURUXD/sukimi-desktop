@@ -8,10 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// bookArt 是品牌图标画板的边长，三页的轮廓都按它取坐标。
+// bookArt is the brand icon artboard's side length; all three page outlines use its coordinates.
 const bookArt = 400
 
-// bookPages 从前往后：象牙白的第一页、珊瑚粉的第二页、赭红的第三页，和应用图标一致。
+// bookPages orders the art from front to back: ivory, coral pink, and terracotta, matching the app icon.
 var bookPages = [3]struct {
 	d     string
 	color s.Color
@@ -40,7 +40,7 @@ func loadBookShapes() {
 	})
 }
 
-// bookPath 是第 i 页的轮廓，画板坐标。
+// bookPath returns page i's outline in artboard coordinates.
 func bookPath(i int) *ui.Path { loadBookShapes(); return bookPaths[i] }
 
 func bookPageSVG(i int) *ui.SVG { loadBookShapes(); return bookSVGs[i] }

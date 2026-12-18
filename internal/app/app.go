@@ -21,12 +21,12 @@ import (
 type screen int
 
 const (
-	screenConnect screen = iota // 连接中或失败也停在这里
+	screenConnect screen = iota // Connecting and failed connections both stay on this screen.
 	screenLogin
 	screenMain
 	screenReader
 	screenOffline
-	// screenSetup 是还没有账号的 Shiki 的初始化页
+	// screenSetup initializes a Shiki instance with no accounts.
 	screenSetup
 )
 
@@ -42,9 +42,9 @@ const (
 )
 
 type app struct {
-	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
+	// post returns background results to the UI thread. The app uses Window.Update; tests queue callbacks.
 	post          func(func())
-	keys          backend.Keyring // 续期令牌，按服务端分槽
+	keys          backend.Keyring // Refresh tokens are scoped to the server.
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
@@ -66,48 +66,48 @@ type app struct {
 	stop       context.CancelFunc
 
 	username, password string
-	// 初始化页的令牌与第二遍密码，同密码一样发出即清
+	// Clear the setup token and password confirmation on submission, just like the password.
 	setupToken, password2 string
 	// authNotice is informational, for example when a password change requires
 	// signing in again. authProblem takes precedence on the sign-in form.
 	authNotice  catalogError
 	authProblem catalogError
-	// authEdited 记出错以后用户有没有改过输入，改过就不再把这次错误摆在书页和输入框上
+	// authEdited suppresses the form and book's error state once the user edits the input again.
 	authEdited bool
-	authBook   *bookMotion // 当前认证页的书页动态，换页时换掉
+	authBook   *bookMotion // Book animation for the current authentication form, replaced whenever the form changes.
 
 	section        string
-	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色
+	mainNav        ui.Element // Sidebar icons choose their colors from the sidebar focus state.
 	navFocused     bool
 	landing        string
-	pendingLink    *deepLink // 进主界面前收到的 sukimi:// 链接
-	mbOpen         bool      // 菜单栏面板开着：窗口不在前台时下载队列也按活跃间隔取
-	mbBusy         bool      // 菜单栏图标此刻画着下载中的点
-	shortcutsKey   string    // 上次给出的入口按什么算的，没变不重给
+	pendingLink    *deepLink // A sukimi:// link received before entering the main screen.
+	mbOpen         bool      // While the menu panel is open, keep polling downloads at the active rate even if the window is in the background.
+	mbBusy         bool      // Whether the menu bar icon is showing the download indicator.
+	shortcutsKey   string    // Inputs used to publish the last shortcuts; unchanged inputs need no update.
 	widgets        *widgetsnap.Store
-	widgetsFor     widgetInputs // 上次写快照时的隐私设置与标记版本
-	widgetWrites   int          // 后台还没写完的小组件快照，退出时等它们
+	widgetsFor     widgetInputs // Privacy settings and mark revisions used to write the last widget snapshot.
+	widgetWrites   int          // Pending widget snapshot writes that shutdown must wait for.
 	widgetLast     widgetWritten
-	updatesLast    string       // 上次写下的「追更新」（未取封面前），没变就不再写
-	statsLast      string       // 同上，「阅读统计」
-	randomFor      widgetInputs // 上次写「随机推荐」时的输入，与 widgetsFor 分开
-	randomLast     string       // 同上，「随机推荐」的候选池（未取评分前）
-	randomData     string       // 上次写下的「随机推荐」（取好评分后、未取封面前）
-	randomGen      int          // 每挑一次池子加一，晚到的评分作废
-	bangumiRev     int          // 详情页每取到一次 Bangumi 匹配加一
+	updatesLast    string       // The last Followed Updates (“追更新”) payload before cover fetches; skip rewriting an unchanged payload.
+	statsLast      string       // Same as updatesLast, for Reading Statistics (“阅读统计”).
+	randomFor      widgetInputs // Last Random Recommendations (“随机推荐”) inputs, tracked separately from widgetsFor.
+	randomLast     string       // The last Random Recommendations candidate pool, before fetching ratings.
+	randomData     string       // The last Random Recommendations payload, with ratings but before fetching covers.
+	randomGen      int          // Advance per candidate pool to discard stale rating results.
+	bangumiRev     int          // Advances when the detail view receives a Bangumi match.
 	mangas         []*manga
 	shelfWorks     map[int]*manga
 	workEditor     backend.WorkLibraryEditor
-	tallies        map[int64]workTally // 本次运行算过的多来源作品统一视图计数，按作品号（noteTally）
+	tallies        map[int64]workTally // Unified multi-source counts computed this run, keyed by work ID (see noteTally).
 	categories     []category
 	shelf          shelf
 	libraryRev     int
-	atLoginErr     error        // 系统没设上开机启动；画在设置项下，随界面语言重排
-	libraryLoaded  bool         // 这次连接里书库至少载入成功过一次
-	libraryErr     catalogError // 最近一次载入书库失败；成功后清空
+	atLoginErr     error        // Failure to set launch at login. Render it under the setting in the current locale.
+	libraryLoaded  bool         // Whether loading the library has succeeded at least once in this connection.
+	libraryErr     catalogError // The last library load failure; cleared on success.
 	byID           mangaIndex
 	libraryWriting bool
-	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
+	// libraryPending records a refresh deferred by a library write. endLibraryWrite runs it once afterward.
 	libraryPending       bool
 	libraryAdd           *libraryAddition
 	catSheet             *categorySheet
@@ -127,17 +127,17 @@ type app struct {
 	shelfBar             pageBar
 	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
-	heldNotices          []func() // 封面已取好、等 NSFW 标记读到再发的通知
-	heldFeeds            []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
+	heldNotices          []func() // Notifications with covers ready, held until NSFW marks load.
+	heldFeeds            []func() // When alerts are limited to followed titles, wait for those marks before filtering new chapters.
 	covers               map[*ui.Bitmap]*coverUse
 	coverBytes           int
 	now                  time.Time
-	front                bool // 窗口在前台（有焦点且没藏起来），阅读会话据此停表、接着记
+	front                bool // The window is active and visible; reading sessions pause or resume on this signal.
 	reading              readingState
-	scale                float32 // 仅 Draw 阶段能读取，供封面尺寸计算
+	scale                float32 // Draw-only scale used to size covers.
 	live                 bool
-	wasLive              bool // 会话内推送曾连上：再连上表示断过线，需补查
-	// outage 是推送断开后探测也不通（见 outage.go）；outageShown 是提示条是否已按它增删过
+	wasLive              bool // A second successful push connection in this session means reconnecting after a gap; reconcile missed updates.
+	// outage means push is disconnected and a probe also failed; outageShown tracks whether the banner reflects that state.
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
 	updates                            *updates
@@ -148,8 +148,8 @@ type app struct {
 	search                             *search
 	downloads                          *downloads
 	searchInput                        string
-	icons                              map[string]*manga // 图源与扩展图标（按地址共用）
-	strays                             map[int]*manga    // 非书库作品按 id 共用封面缓存
+	icons                              map[string]*manga // Source and extension icons shared by URL.
+	strays                             map[int]*manga    // Non-library entries share cached covers by manga ID.
 	menu                               *popMenu
 	menus                              map[string]*choiceMenu
 	menuSweep                          *ui.FrameLoop
@@ -159,7 +159,7 @@ type app struct {
 	filterDraft                        shelfFilter
 	picking                            bool
 	picked                             map[int]bool
-	sysLangs                           []string // 系统首选语言，作扩展筛选默认值（测试为空）
+	sysLangs                           []string // Preferred system languages seed the extension filter; empty in tests.
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
@@ -172,19 +172,19 @@ type app struct {
 
 	downloadSettings *downloadSettingsState
 	libSrc           *libSrcSettings
-	dlSaving         string // 正在写入或写入失败的下载设置组
+	dlSaving         string // Download settings group being saved or whose save failed.
 	settingTexts     map[string]*textDraft
 	clientUpdate     *aboutUpdate
 	syncView         *syncView
 	backupView       *backupView
 	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
-	// dial 认地址、开会话，也管内置 Shiki
+	// dial identifies servers and opens sessions, including embedded Shiki.
 	dial                      *connect.Dialer
-	syncBackend               backend.Sync // nil 时走服务端；测试可替换
+	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
 	licensesOpen              bool
 	settingsTab, settingsBack string
-	settingsPage              string // 当前栏下打开着的二级页（settingsPages 的键），空为栏本身
+	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
 	settingsSeen              string
 	settingsFresh             bool
 	drafts                    settingsDrafts
@@ -193,41 +193,41 @@ type app struct {
 	detail        *detail
 	flight        *flight
 	shift         *themeShift
-	themeOverride string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
+	themeOverride string // Run-only appearance override when the preference is to follow the system.
 	syncer        *progress.Syncer
-	updatePoll    int // 更新检查轮询链的编号，见 pollUpdates
+	updatePoll    int // Update-check polling generation; see pollUpdates.
 	reader        *reader
-	awakeRelease  func() // 阅读时屏幕常亮的解除函数
-	readerFull    bool   // 全屏是阅读器开的，退出时还原
-	readerTab     int    // 阅读设置停在哪一栏，下次打开仍在这一栏
-	windowAway    bool   // 窗口藏到托盘或最小化了
+	awakeRelease  func() // Releases the keep-awake request made by the reader.
+	readerFull    bool   // The reader entered fullscreen and must restore the previous window state on exit.
+	readerTab     int    // Last open reader settings tab, restored when the panel reopens.
+	windowAway    bool   // The window is minimized or hidden to the tray.
 	touchBar      *touchBarLink
 	barHomeID     int
 	barChapterID  int
 	barBlocked    bool
 	barPreview    *ui.Signal[string]
 	barSearch     *ui.Signal[bool]
-	entry         string // 进阅读器时点的入口
+	entry         string // Entry point used to open the reader.
 	doors         map[string]readerDoor
 	motion        *readerMotion
-	reduceMotion  bool         // 点击回调内无法读取 Context，每帧缓存
-	afterClick    func(func()) // 测试里扣住等双击判定的翻页；nil 时按双击间隔定时
-	// inflight 是 later 派出去、结果还没回到界面线程的任务数。测试按它定虚拟时钟走多快：
-	// 等后台结果时时钟不能比真实时间快，否则界面上到点就变的状态（顶栏收起、提示过期）会抢在结果前面。
+	reduceMotion  bool         // Cache the preference each frame because click handlers cannot read Context.
+	afterClick    func(func()) // Tests hold page turns pending double-click detection; nil uses the normal double-click timer.
+	// inflight counts tasks started by later whose result has not yet returned to the UI thread.
+	// Tests cannot advance the virtual clock faster than real time while waiting for those results, or toolbar and toast timers can fire first.
 	inflight        atomic.Int32
 	readerRequest   int
-	resuming        *resume    // 续读时在等作品各成员的章节、好规划下一话
-	metaWrites      metaWriter // 按作品记住的阅读方式，写往服务端的队列
+	resuming        *resume    // Resume waits for each source's chapter list before planning the next chapter.
+	metaWrites      metaWriter // Queued writes for per-work reading settings.
 	layoutIndex     *layoutIndex
 	bookmarks       bookmarkState
 	marks           markState
 	laterList       laterList
 	awayState       awayState
-	nsfwRevealed    bool                // Shift + H 临时显示全部 NSFW，不持久化
-	toasts          []ui.Toast          // 等下一帧交给窗口的提示，见 feedback.go
-	floorMarks      []*float32          // 挂着的底部浮条各自离底边的高度，见 raiseFloor
-	floorTop        *ui.Signal[float32] // floorMarks 里的最高处，提示条叠在上面
-	toastsReset     bool                // 换了会话，下一帧关掉正显示的提示
+	nsfwRevealed    bool                // Shift+H temporarily reveals all NSFW entries without persisting the choice.
+	toasts          []ui.Toast          // Toasts to hand to the window on the next frame; see feedback.go.
+	floorMarks      []*float32          // Bottom offsets of active floating bars; see raiseFloor.
+	floorTop        *ui.Signal[float32] // Highest offset in floorMarks, above which toasts stack.
+	toastsReset     bool                // Dismiss active toasts next frame after the session changes.
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
@@ -242,7 +242,7 @@ type app struct {
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
-	// bangumiWork 记在途的公开评分后台任务。它们写 bangumi.json，换会话后界面状态即丢弃，要等写完只能看这里
+	// bangumiWork tracks in-flight public-rating jobs that write bangumi.json. The group survives session switches so callers can still wait for those writes.
 	bangumiWork sync.WaitGroup
 
 	// An empty offlineRoot disables offline storage. off belongs to the current
@@ -254,15 +254,15 @@ type app struct {
 	// unresolved account.
 	account       backend.Account
 	offlineMoving bool
-	// offlineOpenErr 是离线副本上次没能打开的原因，打开成功即清空
+	// offlineOpenErr records the last failure to open local copies and is cleared on success.
 	offlineOpenErr error
 	offlineOrphans offlineOrphans
-	// cacheRoot 为空时书库封面、页图不落盘（测试与演示）；snaps 为 nil 时不用本机快照
+	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
 	storage   storageView
 	pageCache pageCache
 	snaps     *localsnap.Store
-	// libraryStale：书库显示的还是上次存下的快照，最新的还没取回，期间不改书库
+	// libraryStale means the library still shows its saved snapshot and cannot be edited until fresh data arrives.
 	libraryStale bool
 	upscale      upscaleState
 }
@@ -318,22 +318,22 @@ func (a *app) resetSession() {
 	a.sessionCtx = ctx
 	a.stop = func() {
 		cancel()
-		// 停子进程最长要等几秒，放到后台：旧调度器关闭后不再回调，在途结果按阅读器和代数丢弃
+		// Stop the subprocess off the UI thread: it can take seconds. Retiring the scheduler stops callbacks, and reader/generation checks reject in-flight results.
 		a.retireUpscale()
 	}
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.shelfWorks, a.tallies, a.workEditor = nil, nil, nil
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	// 阅读器随会话关了，开着的话不再留着
+	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
-	a.resuming = nil // 等着的作品详情属于旧会话：不能再算开着的（liveDetails），在途的已随会话取消
+	a.resuming = nil // The pending detail belongs to the old session: drop it from liveDetails. Session cancellation already stops its requests.
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.dropMotion()
 	a.entry, a.doors = "", nil
-	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
+	// Session expiry and sign-out can exit the reader directly. Release its keep-awake request and undo reader-owned fullscreen here too.
 	a.syncAwake()
 	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
@@ -356,7 +356,7 @@ func (a *app) resetSession() {
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
 	a.extensionStores = nil
-	// 列的是旧服务端地址上的目录；正在数、删的那次（busy）照样跑完再放开
+	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
@@ -379,8 +379,8 @@ func (a *app) resetSession() {
 	}
 }
 
-// 写盘失败时界面继续使用内存配置，并提示这次改动没存上。
-// 返回是否存上了：要等配置落盘才能做的事（如删掉搬走的旧离线目录）据此决定做不做。
+// If saving fails, the UI keeps the in-memory configuration and warns that the change was not saved.
+// Callers that require a committed setting must check the result, for example before removing a relocated offline directory.
 func (a *app) saveConfig() bool {
 	if err := a.cfg.save(); err != nil {
 		log.Printf("设置没存上：%v", err)
@@ -404,7 +404,7 @@ func (a *app) enterMain(resumed bool) {
 	a.loadReading()
 	a.offlineExpire()
 	a.startAway()
-	// 封面 worker 跟着会话起，不等书库：书库载入失败时首页、更新、历史的封面照样要取
+	// Start cover workers with the session so Home, Updates, and History still get images if loading the library fails.
 	a.startCoverWorkers()
 	a.loadLibrary()
 	if resumed {
@@ -412,15 +412,15 @@ func (a *app) enterMain(resumed bool) {
 		a.showMarksSnap()
 	}
 	a.subscribe()
-	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
+	a.openUpdates() // The sidebar needs its unread badge before the user opens Updates.
 	a.syncWidgets()
 }
 
-// 强调色使用黑白单色系，覆盖 mygo 默认蓝色。
+// Use monochrome accents instead of MyGo's default blue.
 var (
 	lightTheme = monochrome(ui.LightTheme())
 	darkTheme  = monochrome(ui.DarkTheme())
-	// 高对比度下焦点框用实色
+	// Use a fully opaque focus ring for high contrast.
 	lightThemeHC = solidFocus(lightTheme)
 	darkThemeHC  = solidFocus(darkTheme)
 )
@@ -448,10 +448,10 @@ func monochrome(t *ui.Theme) *ui.Theme {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#f5f5f5"), style.Hex("#ffffff"), style.Hex("#d4d4d4"), style.Hex("#171717")
 	} else {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#171717"), style.Hex("#262626"), style.Hex("#000000"), style.Hex("#ffffff")
-		// 浅色底不用纯白，否则无阴影的白玻璃无法与背景区分
+		// Off-white keeps unshadowed white glass distinct from the light background.
 		t.Background = style.Hex("#efefef")
 	}
-	// 焦点框：半透明强调色加宽到 3，玻璃与实底上都看得清，又不像一道实线描边
+	// A wider, translucent accent ring stays visible on glass and solid surfaces without a hard outline.
 	t.Focus = t.Accent.Alpha(0.5)
 	t.FocusRingWidth, t.FocusRingOffset = focusRingW, focusRingOffset
 	t.Font = appFont
@@ -461,7 +461,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 const (
 	focusRingW      = 3
 	focusRingOffset = 1
-	// focusRoom 是焦点框伸出控件外的宽度，裁剪的容器要给它留出来
+	// focusRoom is how far the ring extends beyond the control; clipping containers must leave this much room.
 	focusRoom = focusRingW + focusRingOffset
 )
 
@@ -474,9 +474,9 @@ func (a *app) view() {
 	a.now = c.Now()
 	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
-	// 用 SetThemes 而不是 SetTheme：后者固定主题，不再跟随系统深浅色
-	// 玻璃换样式或调参（glassRev）后也换一份主题：材质在绘制时读全局参数，没动过的元素不会自己重画，
-	// mygo 又没有整窗重画的接口。
+	// SetThemes continues to track system light/dark mode; SetTheme would pin one theme.
+	// Replace the themes when glassRev changes to repaint untouched elements. Glass reads global settings at draw time,
+	// but MyGo has no whole-window repaint API.
 	type palette struct {
 		highContrast bool
 		glass        int
@@ -501,12 +501,12 @@ func (a *app) view() {
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())
 	})
-	// 过零点刷新一次：按天分组、「今天 / 昨天」与首页周起点都在依赖版本号的绑定里读 a.now，
-	// 不刷新的话页面一直开着时日期停在挂载那天。
+	// Refresh at midnight: date groups, “今天 / 昨天” (Today / Yesterday), and the Home week start read a.now through revision-based bindings.
+	// Without the refresh, an open page would keep using the date on which it was mounted.
 	var dayTurn func()
 	dayTurn = func() { c.After(localDay(c.Now()).AddDate(0, 0, 1).Sub(c.Now()), act(dayTurn)) }
 	dayTurn()
-	// 移出书库的确认到期自己失效：按钮文案随之变回，不等下一次无关的刷新。
+	// Revert the library removal prompt at its deadline without waiting for an unrelated redraw.
 	var disarm func()
 	ui.Watch(live(func() time.Time { return a.removeUntil }), func(until, _ time.Time) {
 		if disarm != nil {
@@ -540,7 +540,7 @@ func (a *app) view() {
 	})
 
 	themeScope(func() {
-		// 主题、偏好一变整页重建，键盘焦点在侧栏上的要接回来；此时旧侧栏还在
+		// A theme or preference change rebuilds the view. Read keyboard focus from the old sidebar while it still exists and restore it afterward.
 		a.navFocused = a.mainNav.Valid() && a.mainNav.Focused()
 		// Main pages capture session objects such as Home and the download queue.
 		// Rebuild them on reconnect even if the screen has not changed. Do not
@@ -553,7 +553,7 @@ func (a *app) view() {
 			if a.screen == screenOffline && a.off == nil {
 				return screenKey{sc: screenConnect}
 			}
-			// 刚进阅读器时先按主界面再画一帧，给展开过渡截存底图
+			// On entering the reader, draw one more main-screen frame to capture the backdrop for the opening transition.
 			sc := a.screen
 			if m := a.motion; sc == screenReader && m != nil && !m.exit && !m.run {
 				sc = screenMain
@@ -591,7 +591,7 @@ func (a *app) view() {
 	})
 }
 
-// 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
+// Sections fill the window and make their own room for the sidebar so the cover-tinted detail backdrop can extend behind it.
 func (a *app) mainView() {
 	watchBar := a.prepareBrowseBar()
 	type navState struct {
@@ -646,7 +646,7 @@ func (a *app) mainView() {
 	rootSize := root.Size()
 	var contentFrom, barFrom pageFrom
 	root.Children(func() {
-		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
+		// Capture the draw-only scale for cover sizing.
 		ui.Box().IgnoreInput(true).Style(style.Position(style.Absolute), style.Width(1), style.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 
 		pane := live(func() paneKey {
@@ -681,7 +681,7 @@ func (a *app) mainView() {
 			}
 		})
 		a.windowChrome()
-		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
+		a.sidebar() // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
 			if p.detail != nil {
@@ -774,7 +774,7 @@ func (a *app) mainEscape() {
 	case a.section == sectionLib && a.picking:
 		a.togglePicking()
 	case a.section == sectionHome && a.homePage != nil && a.homePage.drag.gesture == homeLifted:
-		a.homePage.drag.gesture = homeSpent // 拎着时 Esc 只放回原位
+		a.homePage.drag.gesture = homeSpent // Esc returns the currently dragged item to its original position.
 	case a.section == sectionHome && a.homePage != nil && a.homePage.editing && !a.homePage.adding && a.homePage.sheet == "":
 		a.homePage.toggleHomeEdit()
 	case a.section == sectionHome && a.homePage != nil && a.homePage.week.trayOpen():
