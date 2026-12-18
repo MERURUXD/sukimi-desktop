@@ -24,8 +24,8 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-// coverActions 在点击时取得会话快照；later 由 app.later 提供，report 在界面线程执行。
-// saveDialog 为空时用原生保存对话框，测试注入选择结果，不打开真窗口。
+// coverActions captures the session at click time. app.later supplies the work scheduler and report runs on the UI thread.
+// A nil saveDialog uses the native dialog; tests can supply a selection without opening a real window.
 type coverActions struct {
 	ctx        context.Context
 	fetch      func(context.Context, string) ([]byte, error)
@@ -84,7 +84,7 @@ func (a coverActions) save(title, path string) {
 		if err != nil {
 			return a.notice(m.LibraryCoverEncodeFailed())
 		}
-		// 不补扩展名、不另选目录，只写保存对话框确认过的路径。
+		// Write only the path confirmed in the save dialog; do not append an extension or pick a different directory.
 		if err := os.WriteFile(selected, out.Bytes(), 0o666); err != nil {
 			return a.notice(m.LibraryCoverSaveFailed())
 		}
@@ -134,7 +134,7 @@ func (a coverActions) load(path string) (image.Image, error) {
 	if a.fetch == nil {
 		return nil, catalogError(locales.Messages.LibraryCoverNoSource)
 	}
-	// 内存缓存为缩略图（且可能已释放），保存或复制时始终从当前会话重新获取原图。
+	// The memory cache holds thumbnails and may already have evicted this one. Save and copy must fetch the original through the captured session.
 	data, err := a.fetch(a.ctx, path)
 	if err != nil {
 		return nil, catalogError(locales.Messages.LibraryCoverDownloadFailed)
@@ -160,11 +160,11 @@ func coverFileName(title string) string {
 }
 
 func coverFileNameIn(m locales.Messages, title string) string {
-	// 按接上前缀与扩展名后的整个名字截：先按 safeNameBytes 截书名的话，
-	// 前缀和扩展名本来还放得下的那几个字会被截掉，只在末尾不同的两个长书名得到同一个名字。
+	// Apply the byte cap to the complete name including its localized prefix and extension, not to the bare title first.
+	// Otherwise, a needless early trim can remove the suffix that distinguishes two long titles.
 	name := cleanFileChars(title)
 	for name != "" {
-		// 设备名按接上前缀后的整个名字认：“封面-NUL.png”本来就能存，不必再加下划线
+		// Check for device names after adding the prefix: “封面-NUL.png” is not reserved and needs no leading underscore.
 		if full := avoidDeviceName(m.LibraryCoverFilename(name)); len(full) <= nameMaxBytes {
 			return full
 		}
@@ -174,8 +174,8 @@ func coverFileNameIn(m locales.Messages, title string) string {
 	return m.LibraryCoverFilenameDefault()
 }
 
-// 换掉 Windows 文件名里不能用的字符，限 80 字、safeNameBytes 字节，是设备名时前面加下划线；为空时给 fallback。
-// 结果在调用方接上以点开头的扩展名后用作保存对话框的建议文件名；要在前面接前缀的改用 cleanFileName。
+// safeFileName replaces invalid Windows filename characters, caps the result at 80 runes and safeNameBytes bytes, and prefixes reserved device names with an underscore.
+// It returns fallback if empty. The caller appends a dotted extension; use cleanFileName instead if it also adds a prefix.
 func safeFileName(s, fallback string) string {
 	if name := cleanFileName(s); name != "" {
 		return avoidDeviceName(name)
@@ -183,7 +183,7 @@ func safeFileName(s, fallback string) string {
 	return fallback
 }
 
-// avoidDeviceName 在 name 整个是 Windows 设备名时前面加下划线，name 要是拼好的完整文件名（或只差扩展名）。
+// avoidDeviceName prefixes an underscore for a reserved Windows stem. Pass the assembled filename, with or without its extension.
 func avoidDeviceName(name string) string {
 	if windowsReservedStem(name) {
 		return "_" + name
@@ -191,10 +191,10 @@ func avoidDeviceName(name string) string {
 	return name
 }
 
-// cleanFileName 是 safeFileName 不查设备名的部分：换掉不能用的字符、截到上限，可能为空。
+// cleanFileName replaces invalid characters and applies both length limits without checking device names. The result may be empty.
 func cleanFileName(s string) string {
 	name := cleanFileChars(s)
-	// macOS 的文件名上限按 UTF-8 算 255 字节，80 个四字节的字（表情等）就超了；按字边界截
+	// Fit the byte cap at a rune boundary: 80 four-byte characters, such as emoji, can exceed the 255-byte macOS filename limit.
 	for len(name) > safeNameBytes {
 		_, size := utf8.DecodeLastRuneInString(name)
 		name = name[:len(name)-size]
@@ -202,7 +202,7 @@ func cleanFileName(s string) string {
 	return name
 }
 
-// cleanFileChars 换掉文件名里不能用的字符、去掉首尾的空白和点，限 80 字，不按字节截。
+// cleanFileChars replaces invalid characters, trims edge spaces and dots, and caps the result at 80 runes without applying a byte limit.
 func cleanFileChars(s string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
@@ -217,15 +217,15 @@ func cleanFileChars(s string) string {
 	return name
 }
 
-// savePageName 是存页的建议文件名。太长时每次从书名、话名里较长的那段末尾去掉一个字，页码留在名字里：
-// 整个名字一起截的话，同一话的几页会截成同一个名字；先把书名整个截掉的话，
-// 话名很长的两部漫画会得到同一个名字。
+// savePageName keeps the page number by trimming one rune from whichever of the title or chapter name occupies more bytes.
+// Trimming the finished name from the end can collapse different pages within a chapter into one filename.
+// Cutting away the whole title first can instead make two titles with the same long chapter name collide.
 func savePageName(m locales.Messages, title, chapter string, page int) string {
 	fits := func(name string) bool {
 		return utf8.RuneCountInString(name) <= 80 && len(name) <= safeNameBytes
 	}
-	// 先把各段截到整个名字的上限以内：比上限还长的段怎么都放不下，
-	// 这样下面逐字回退最多几百轮，不随服务端给的标题长度变成平方级。
+	// Cap the inputs before shortening the combined name. A piece longer than the whole filename budget cannot fit,
+	// and bounding each input keeps the rune-by-rune loop from growing quadratically with arbitrarily long server titles.
 	title, chapter = clipName(title), clipName(chapter)
 	name := m.ReaderSaveName(title, chapter, page)
 	for !fits(name) && (title != "" || chapter != "") {
@@ -240,7 +240,7 @@ func savePageName(m locales.Messages, title, chapter string, page int) string {
 	return name
 }
 
-// clipName 把 s 截到 80 个字、safeNameBytes 字节以内，不切开多字节字符。
+// clipName keeps up to 80 runes and safeNameBytes bytes without splitting a multibyte character.
 func clipName(s string) string {
 	n, runes := 0, 0
 	for i, r := range s {
@@ -256,15 +256,15 @@ func clipName(s string) string {
 	return s[:n]
 }
 
-// safeNameBytes 正好容下 80 个汉字，接上“封面-”之类的前缀和扩展名后仍不到 255 字节。
+// safeNameBytes fits 80 three-byte Han characters, leaving room below 255 bytes for a prefix such as “封面-” and an extension.
 const safeNameBytes = 240
 
-// nameMaxBytes 是 macOS 按 UTF-8 计的文件名上限。NTFS 限 255 个 UTF-16 单位，
-// 同一个名字的 UTF-8 字节数不会少于 UTF-16 单位数，按字节截两边都放得下。
+// nameMaxBytes is the 255-byte UTF-8 filename cap used for macOS. NTFS allows 255 UTF-16 code units.
+// UTF-8 uses at least as many bytes as UTF-16 code units for the same name, so the UTF-8 cap also fits NTFS.
 const nameMaxBytes = 255
 
-// windowsReservedStem 判断 name 第一个点之前（去掉末尾空格）是不是 Windows 的设备名：
-// “NUL.作品 第1页.png”在 Windows 上和 NUL 是同一个设备，存不成文件。
+// windowsReservedStem checks the portion before the first dot, ignoring trailing spaces, for a Windows device name.
+// For example, “NUL.作品 第1页.png” is reserved just like NUL, despite the extension.
 func windowsReservedStem(name string) bool {
 	stem, _, _ := strings.Cut(name, ".")
 	stem = strings.ToUpper(strings.TrimRight(stem, " "))

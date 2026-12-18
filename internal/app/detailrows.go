@@ -12,18 +12,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 章节行的栏宽。离线书架的行沿用前四个。
+// Chapter-row column widths. Offline shelf rows share the first four.
 const (
 	chMarkW = 14
 	chIconW = 18
 	chProgW = 130
 	chDateW = 84
-	chNumW  = 52 // 号栏
-	chVerW  = 68 // 统一视图行尾的「版本」按钮
+	chNumW  = 52 // Chapter-number column.
+	chVerW  = 68 // Trailing version control in a unified row.
 	chGap   = 10
 	chPadX  = 12
 	verH    = 28
-	// 版本行、冲突说明从名字栏起排：左内边距 + 标记 + 号栏，各带间距
+	// Align version rows and conflict captions with the title column, after the left padding, marker, number, and gaps.
 	chNameX = chPadX + chMarkW + chGap + chNumW + chGap
 )
 
@@ -40,7 +40,7 @@ func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
 	}
 }
 
-// chapterNumText 是号栏的字：整话、小数话写号，拆分写「号-第几部分」，单行本写卷，番外、序章写字，认不出的空着。
+// chapterNumText formats the number column: a number for whole or decimal chapters, a number and part for splits (including an unresolved final part), a volume label or an extra/prologue label when appropriate, and no label when unrecognized.
 func chapterNumText(m locales.Messages, h workch.Heading) (text string, word bool) {
 	n := strconv.FormatFloat(float64(h.Num)/1000, 'f', -1, 64)
 	switch h.Kind {
@@ -64,8 +64,8 @@ func chapterNumText(m locales.Messages, h workch.Heading) (text string, word boo
 	return "", false
 }
 
-// chapterTitle 是一话在提示、读屏标签与来源进度里的称呼：有话号的写「第 N 话」，卷、番外、序章写那几个词，
-// 认不出号的用章节名。
+// chapterTitle names a chapter in notices, accessibility labels, and source progress. Numbered chapters use a localized chapter label;
+// volumes, extras, and prologues use their labels, and an unrecognized number falls back to the chapter name.
 func chapterTitle(m locales.Messages, h workch.Heading, name string) string {
 	text, _ := chapterNumText(m, h)
 	switch h.Kind {
@@ -75,7 +75,7 @@ func chapterTitle(m locales.Messages, h workch.Heading, name string) string {
 	return cmp.Or(text, name)
 }
 
-// unifiedSummary 是统一视图标题旁的计数：成员没载齐时只说载入了几个，不给不准的总数。
+// unifiedSummary reports how many sources loaded while the view is partial, instead of presenting an incomplete chapter total as final.
 func unifiedSummary(m locales.Messages, v *chapterView) string {
 	switch {
 	case v.partial:
@@ -92,7 +92,7 @@ func (a *app) chapterHead(d *detail) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	// 只在显示的东西变了才重建；选中的筛选交给分段控件自己跟，重建会丢掉滑块的过渡。
+	// Rebuild only when rendered content changes. Let the segmented control track its own selection so the slider transition survives.
 	type face struct {
 		counts              [4]int
 		summary             string
@@ -127,7 +127,7 @@ func (a *app) chapterHead(d *detail) {
 			}
 			need += sourcePillWidth(f.source, f.sources) + 10
 		}
-		// 标题、分段和几枚按钮排不进一行时，省去计数小字并换小号分段
+		// If the title, tabs, and buttons will not fit on one line, omit the summary and use smaller tabs.
 		f.tight = need > winSize.Get().Width-pageLeft-32
 		return f
 	}), func(f face) {
@@ -166,7 +166,7 @@ func (a *app) chapterHead(d *detail) {
 		case v.waiting != nil && v.waiting.err != nil && !v.waiting.refreshing:
 			ui.Column().Style(style.Gap(10), style.Padding(20, 12), style.Align(style.Start)).Children(func() {
 				failBlock(v.waiting.err(m), act(func() {
-					// 当前这部不在成员队列里（loadMembers 跳过它），直接重取
+					// loadMembers skips the detail's own entry, so retry that one directly.
 					if v.waiting == d {
 						a.refreshDetail(d)
 					} else {
@@ -182,7 +182,7 @@ func (a *app) chapterHead(d *detail) {
 		var empty string
 		switch {
 		case v.counts[0] == 0 && v.partial:
-			// 载入了的成员都没有章节，其余的没取到（上面说了）：不说「暂无章节」
+			// Loaded members have no chapters, but some members are still unaccounted for. Suppress the global no-chapters message.
 			return
 		case v.counts[0] == 0:
 			empty = m.DetailNoChapters()
@@ -207,8 +207,8 @@ func sourcePillWidth(label string, count int) float32 {
 	return w
 }
 
-// sourcePill 是多来源作品的来源菜单：全部来源（统一视图）、各成员的原始列表，最底下进来源管理。
-// count 是统一视图合了几个来源，只看一个来源时为 0。
+// sourcePill opens the source selector: a unified list, each member's original list, and a final action to manage sources.
+// count is the number of sources in the unified view. Zero hides the count for a single-source view.
 func (a *app) sourcePill(d *detail, shown string, count int) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -264,7 +264,7 @@ func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
 			if w.view == id {
 				return
 			}
-			// 筛选与展开沿用；多选按行的身份记，换了列表认不出，退出多选
+			// Preserve the filter and expanded rows, but exit multi-selection because its row identities belong to the old list.
 			w.view = id
 			if d.picking {
 				d.togglePicking()
@@ -296,7 +296,7 @@ func (a *app) sourceChoices(d *detail, m locales.Messages) []menuChoice {
 	return append(items, menuChoice{label: m.DetailManageSources(), icon: iconVersions, gap: true, do: func() { a.openWorkSources(d) }})
 }
 
-// memberCount 是来源菜单里一个成员的话数：按认出的号数（同一话的几部分算一话），单行本数卷，认不出号的数条。
+// memberCount counts unique recognized chapter numbers, grouping parts of the same chapter. Prefer volumes if they outnumber chapters; if neither is recognized, count entries.
 func memberCount(m locales.Messages, md *detail) string {
 	md.base.update([]*detail{md}, 0, nil, false)
 	units, vols := map[workch.Num]bool{}, map[workch.Num]bool{}
@@ -317,12 +317,12 @@ func memberCount(m locales.Messages, md *detail) string {
 	return m.DetailSequenceEntries(len(md.chapters))
 }
 
-// lineFace 是章节列表一行建的时候读到的一切，变了才重建这一行。
+// lineFace snapshots the state a chapter-list row renders. Update that row when its snapshot changes.
 type lineFace struct {
 	ok                                       bool
 	pos                                      int
 	num, name, aside, full                   string
-	title                                    string // 这一话的称呼，见 chapterTitle
+	title                                    string // Accessible chapter name; see chapterTitle.
 	numWord                                  bool
 	uploaded                                 int64
 	pages, lastPage                          int
@@ -330,9 +330,9 @@ type lineFace struct {
 	missing, next, offline, offlineWait      bool
 	versions                                 int
 	expanded, tail, unified                  bool
-	above, below                             int // 上下相邻的章节行（多选时连成一块），没有为 0
+	above, below                             int // Adjacent chapter row IDs for contiguous multi-selection highlighting; zero means no neighbor.
 	repID                                    int
-	text, note                               string // 冲突说明、段头
+	text, note                               string // Conflict caption and section-heading text.
 	accent, wash                             style.Color
 }
 
@@ -414,7 +414,7 @@ func sectionNote(m locales.Messages, scheme workch.Scheme, counts [2]int) string
 	return joinNonEmpty(" · ", kind, count, m.DetailSequenceApart())
 }
 
-// chapterLineRow 画章节列表的一行，按行的种类分；左右的页边距由外面给。
+// chapterLineRow dispatches the row by kind. Its parent supplies the outer horizontal margins.
 func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -443,7 +443,7 @@ func (a *app) chapterLineRow(d *detail, key lineKey, now func() time.Time) {
 	})
 }
 
-// groupFill 是展开着的一话连同它的各版本的底：和多选一样淡，连成一块。
+// groupFill gives an expanded chapter and its versions one continuous background at the same opacity as multi-selection.
 func groupFill(t *ui.Theme) style.Color {
 	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.1, 0.06))
 }
@@ -572,7 +572,7 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 		}))
 		a.entryAt(entry, r, rowR)
 		a.rowMenu(r, menuKey, m.CommonItemActions(f.full), func() []menuItem {
-			// 没连上服务端（组件实验室的样例）时没有可做的操作
+			// A disconnected view, such as a component-lab fixture, has no server actions.
 			if d.picking || a.conn == nil {
 				return nil
 			}
@@ -582,7 +582,7 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 	rise(line, d.opened, 3*riseStep+time.Duration(min(f.pos, 10))*20*time.Millisecond, 10)
 }
 
-// chapterMarks 是本机副本、已下载、书签三枚小图标，各占一格，没有的留空以对齐。
+// chapterMarks reserves separate icon slots for the local copy, server download, and bookmark so even empty slots stay aligned.
 func chapterMarks(m locales.Messages, f lineFace) {
 	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 		switch {
@@ -604,7 +604,7 @@ func chapterMarks(m locales.Messages, f lineFace) {
 	})
 }
 
-// versionsButton 是行尾展开、收起各版本的按钮，只在一话有几个版本时有；和行主体分开点。
+// versionsButton toggles multiple versions of a chapter independently of the main row's click action.
 func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messages, t *ui.Theme) {
 	name := f.title
 	label := m.DetailVersionsShow(name, f.versions)
@@ -616,7 +616,7 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 	b := ui.ButtonBase().Key("versions").Label(label).Tooltip(label).Checked(f.expanded).Style(
 		style.Height(verH), style.Padding(0, 8), style.Gap(4), style.Radius(verH/2), style.Align(style.Center), style.NoShrink(true),
 	)
-	// 平时不画底，读起来和日期一样是一栏小字；悬停、按下才显出可点的范围，每行一颗实底胶囊太抢眼
+	// Keep the background clear at rest, like the date column. Hover and press reveal the hit area without adding a solid pill to every row.
 	stateFill(b, style.RGBA(0, 0, 0, 0), fillColor(t), navSelected(t))
 	b.OnHover(hov.Set)
 	b.Children(func() {
@@ -633,7 +633,7 @@ func (a *app) versionsButton(d *detail, key lineKey, f lineFace, m locales.Messa
 	}))
 }
 
-// versionRow 是展开后的一个版本：来源、扫描组与原名、页数、状态、日期；点了读这一版，右键是这一版自己的操作。
+// versionRow shows the source, scanlator and original title, progress, status, and date. Opening and context actions target that exact version.
 func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages, now time.Time) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -734,7 +734,7 @@ func (a *app) detailFooter(d *detail, now time.Time) {
 		epoch.Get()
 		bottom := float32(56)
 		if d.picking {
-			bottom = 100 // 让开底部的多选操作条
+			bottom = 100 // Leave room for the bottom multi-selection action bar.
 		}
 		return style.Padding(18, 32, bottom, pageLeft+12)
 	}))
