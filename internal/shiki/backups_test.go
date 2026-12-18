@@ -20,8 +20,8 @@ type forgedJob struct{}
 
 func (forgedJob) ID() string { return "forged" }
 
-// 从一台 Shiki 导出的备份恢复到另一台：校验报出没装的图源，恢复后书库与原来一样；
-// 同一份确认只能用一次，校验后改过的文件、别处造的值都不认，再恢复一次不添东西。
+// Restore one Shiki server's backup on another. Validation reports missing sources, and restore recovers the original library.
+// A validation result is single-use. Reject changed files or fabricated results; restoring again does not duplicate entries.
 func TestBackupRoundTripBetweenServers(t *testing.T) {
 	_, from := seeded(t)
 	var file bytes.Buffer
@@ -119,7 +119,7 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 	same("再恢复一次后")
 }
 
-// hugeFile 报的大小超过上限，读它就算失败：超限的文件不该先读进内存。
+// hugeFile reports a size above the cap and fails the test if read. Reject it before reading or buffering any bytes.
 type hugeFile struct{ t *testing.T }
 
 func (f hugeFile) Read([]byte) (int, error) {
@@ -141,7 +141,7 @@ func TestOversizedBackupIsRejectedBeforeReading(t *testing.T) {
 	}
 }
 
-// 选错了文件（不是备份）：报本地化的「不是能读的备份」，不夹服务端的英文解析细节。
+// A non-backup file yields the localized unreadable-backup error without raw English parser details.
 func TestNonBackupFileIsUnreadable(t *testing.T) {
 	_, se := seeded(t)
 	if _, err := se.ValidateBackup(ctx, bytes.NewReader([]byte("not a backup")), "notes.txt"); !errors.Is(err, backend.ErrBackupUnreadable) {
@@ -149,7 +149,7 @@ func TestNonBackupFileIsUnreadable(t *testing.T) {
 	}
 }
 
-// Mihon 本地图源的编号是 0：这样的作品导出时照样写进备份，不算漏下。
+// Mihon's local source uses ID 0. Include its entries in the exported backup rather than marking them as omitted.
 func TestBackupKeepsMihonLocalSource(t *testing.T) {
 	se := seededWith(t, shikitest.Backup{
 		Sources: []shikitest.Source{{Name: "Local source", SourceID: 0}},
@@ -170,8 +170,8 @@ func TestBackupKeepsMihonLocalSource(t *testing.T) {
 	}
 }
 
-// 一份备份里有好几个 Suwayomi 账号的页书签：校验时报出这些账号，恢复时不选就原样留着、
-// 结果里说没认领；选了哪个就是哪个的书签；选的账号在备份里没有书签也报出来。
+// Validation lists accounts with legacy Suwayomi page bookmarks. With no account selected, do not claim any bookmarks and report the unclaimed accounts.
+// With a selection, claim only that account's bookmarks and report if the account has none in the backup.
 func TestRestoreClaimsChosenSuwayomiAccountBookmarks(t *testing.T) {
 	src := shikitest.Start(t)
 	src.Import(src.Admin(), shikitest.Backup{

@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 )
 
-// 同一话同时开多个 Writer 各自写完提交：每次提交都成功，最后留下的是某一次完整的写入。
+// Concurrent writers for one chapter each commit successfully; the final data must come entirely from one commit.
 func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	st, dir := newStore(t)
 	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}}}, 1); err != nil {
@@ -36,7 +36,7 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 					return
 				}
 			}
-			// 提交可能互相覆盖（后提交者生效），但每一次都必须成功：不能因为别人的临时目录没了而失败
+			// Later commits may replace earlier ones, but each must succeed without interfering with another writer's temporary directory.
 			if err := w.Commit(100 + int64(i)); err != nil {
 				errs <- err
 			}
@@ -47,7 +47,7 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	for err := range errs {
 		t.Fatalf("Error while writing the same chapter concurrently: %v", err)
 	}
-	// 最后一次提交的内容应当是完整的 pages 页，不是几次写入混在一起的残片
+	// The final result is one complete set of pages, never a mixture of writes.
 	if n := st.Pages(10); n != pages {
 		t.Fatalf("Page count after commit %d, want %d", n, pages)
 	}
@@ -62,7 +62,7 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	if !ok {
 		t.Fatalf("Page 0 content %q does not match any complete write", b)
 	}
-	// 写完后不能留下写入中的临时目录
+	// No active-write directories should remain after committing.
 	if tmps, _ := filepath.Glob(filepath.Join(dir, "m1", "c10.tmp-*")); len(tmps) != 0 {
 		t.Fatalf("Temporary directories remained after writing: %v", tmps)
 	}
@@ -102,7 +102,7 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// 同一话先后开两个 Writer：各有自己的临时目录，后开的不会清掉先开的已写下的页。
+// Two writers for the same chapter get separate temporary directories. Starting the later one keeps pages written by the earlier one.
 func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
 	st, dir := newStore(t)
 	saveChapter(t, st, 1, 10)
@@ -116,7 +116,7 @@ func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
 	if err := first.Add([]byte("page a")); err != nil {
 		t.Fatal(err)
 	}
-	// 修复后：每个 Writer 有自己的临时目录，第二次 Begin 不会清掉第一次已写下的页
+	// Each Begin has its own temporary directory; the second Begin does not remove pages written by the first.
 	second, err := st.Begin(1, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
 	if err := second.Add([]byte("page b")); err != nil {
 		t.Fatal(err)
 	}
-	// 两次提交都能成功：谁后提交谁的内容生效，先提交的页不会被后一次删掉
+	// Both commits succeed, with the later commit becoming visible and neither writer deleting the other's staged pages.
 	if err := first.Commit(3); err != nil {
 		t.Fatalf("First commit failed: %v", err)
 	}
@@ -143,8 +143,8 @@ func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
 	}
 }
 
-// 一话写到一半没 Commit/Abort 就退出，留下的临时目录（m<id>/c<id>.tmp-xxxx）在下次 Open 时清掉：
-// 正式副本不依赖它，留着只会占磁盘。
+// Reopening cleans the abandoned temporary directory (m<id>/c<id>.tmp-xxxx) from a writer that exited without Commit or Abort.
+// The published copy does not depend on the temporary directory.
 func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 	st, dir := newStore(t)
 	saveChapter(t, st, 1, 10)
@@ -162,22 +162,22 @@ func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 	if len(tmps) != 1 {
 		t.Fatalf("Expected one temporary directory for an active write; got %v", tmps)
 	}
-	// 本进程还占着它时重开同一个目录：不能把正在写的临时目录删掉，否则这个 Writer 提交会失败
+	// Opening the same store while this process still owns the writer must preserve its staging directory so Commit can succeed.
 	if _, err := offline.Open(filepath.Dir(filepath.Dir(dir)), auditOwner, "http://audit.invalid"); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(tmps[0]) {
 		t.Fatal("Reopening removed a temporary directory still being written by this process")
 	}
-	// 放弃这次写入后临时目录就没了；下次 Open 也就没有残骸可清
+	// Abort removes the temporary directory, leaving no artifact for the next Open.
 	w.Abort()
 	if exists(tmps[0]) {
 		t.Fatal("Temporary directory remained after Abort")
 	}
 }
 
-// 一部作品的头一话正在存时，删掉别的作品的离线话（或清理、回传进度后收尾）：
-// 这部作品此刻还没有存好的话，但不能被当成没用的清单一起收掉，否则写到一半的页连同目录被删、提交也找不到清单。
+// When a title's first chapter is being stored, a different title may be deleted or cleanup may run after an upload.
+// Do not remove the active title as an empty manifest: this would delete staged pages and prevent Commit from finding its manifest.
 func TestDeleteKeepsMangaWithWriterInProgress(t *testing.T) {
 	st, _ := newStore(t)
 	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}}}, 1); err != nil {
@@ -220,7 +220,7 @@ func TestDeleteKeepsMangaWithWriterInProgress(t *testing.T) {
 	}
 }
 
-// 写入作废（Abort）后，只为它留着的空清单照常在下次删除时收掉。
+// After Abort, the empty manifest kept for that writer can be reclaimed on the next deletion.
 func TestAbortedWriterLetsEmptyMangaGo(t *testing.T) {
 	st, _ := newStore(t)
 	if err := st.PutManga(offline.Manga{ID: 2, Chapters: []offline.Chapter{{ID: 20, Order: 1}}}, 1); err != nil {
@@ -231,7 +231,7 @@ func TestAbortedWriterLetsEmptyMangaGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Abort()
-	w.Abort() // 重复作废不能把别的写入的登记也减掉
+	w.Abort() // Repeated Abort must not decrement a different writer's registration.
 	if err := st.Delete(); err != nil {
 		t.Fatal(err)
 	}

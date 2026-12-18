@@ -17,8 +17,8 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// 服务端换了版本（重启后接口级别变了）：事件流断开重连后，按新级别判断能力，
-// 不再沿用这次登录头一回探到的级别，免得去调旧版本没有的接口。
+// After a server restart changes the API level, reconnecting the event stream must use the new capabilities.
+// Do not reuse the level discovered at sign-in and call endpoints absent on the older version.
 func TestReconnectReprobesAPILevel(t *testing.T) {
 	s := shikitest.Start(t)
 	var level atomic.Int64
@@ -57,7 +57,7 @@ func TestReconnectReprobesAPILevel(t *testing.T) {
 	t.Cleanup(func() { stop(); <-done })
 	waitFor(t, "live updates connected", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
 
-	level.Store(5) // 换成不支持作品的旧版本
+	level.Store(5) // Simulate an older server that lacks work grouping.
 	front.CloseClientConnections()
 	waitFor(t, "disconnect and reconnect", func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(lives, []bool{true, false, true}) })
 	if ok, err := se.WorksSupported(ctx); err != nil || ok {

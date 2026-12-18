@@ -14,12 +14,12 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// accountServer 只答账号查询与两种章节元数据写入，记下写入的键与值。
+// accountServer handles only the user query and the two chapter-metadata writes, logging keys and values for assertions.
 type accountServer struct {
 	mu     sync.Mutex
-	user   string // CurrentUser 的回答：数字、"legacy"（旧版没有这个查询）或 "fail"
+	user   string // CurrentUser responds with a numeric ID, "legacy" (no account query), or "fail".
 	asked  int
-	writes []string // 键=值
+	writes []string // Key=value.
 }
 
 func (f *accountServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +75,7 @@ func accountSession(t *testing.T, user string) (*Session, *accountServer) {
 	return NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil), f
 }
 
-// 线上键名与网页版逐字一致：账号号拼在键尾，旧版服务端是单用户 0。
+// Wire keys match the website exactly, with the account suffix and account 0 for legacy servers.
 func TestAccountMetaWireKeys(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct{ user, hidden, pages string }{
@@ -96,7 +96,7 @@ func TestAccountMetaWireKeys(t *testing.T) {
 	}
 }
 
-// 查不到账号时一个写入都不发，也不记下失败：下次再查。查询失败报原因，不当成没有账号。
+// Run no write if lookup fails, and retry the lookup next time. Preserve the failure reason rather than treating it as no account.
 func TestAccountMetaUnknownUserNeverWrites(t *testing.T) {
 	ctx := context.Background()
 	s, f := accountSession(t, "fail")
@@ -122,7 +122,7 @@ func TestAccountMetaUnknownUserNeverWrites(t *testing.T) {
 	}
 }
 
-// 退出登录（换账号）后不用上一个账号的号。
+// Signing out before switching users must discard the old account ID.
 func TestAccountMetaRelookupAfterSignOut(t *testing.T) {
 	ctx := context.Background()
 	s, f := accountSession(t, "3")
@@ -142,7 +142,7 @@ func TestAccountMetaRelookupAfterSignOut(t *testing.T) {
 	}
 }
 
-// 读的时候只认当前账号的键；单用户还认早先不带账号号的键，取晚的那个。
+// Read only the current account's keys. For account 0, history removal also reads the legacy unsuffixed key and uses the later timestamp.
 func TestAccountMetaRead(t *testing.T) {
 	meta := map[string]string{
 		"suwayomi-web.historyHiddenAt":   "300",
@@ -179,7 +179,7 @@ func TestAccountMetaRead(t *testing.T) {
 	}
 }
 
-// 作品标记在线上逐字照网页版：功能后面是账号号；别的账号的读回来不认。
+// Work-mark wire keys match the website: the account follows the feature. Ignore data belonging to other accounts.
 func TestMarkKeysOnWire(t *testing.T) {
 	for domain, wire := range map[string]string{
 		"sukimi.later.42":       "sukimi.later.3.42",

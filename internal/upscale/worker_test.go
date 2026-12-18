@@ -222,7 +222,7 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 
 	in := samplePNGBytes(t, 40, 30)
 
-	// 1. 中途取消首个请求：worker 应快速中止并保持常驻会话存活。
+	// 1. Cancel the first request mid-flight and verify a prompt abort without killing the worker or session.
 	ctx1, cancel1 := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
 	go func() {
@@ -235,7 +235,7 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 		t.Fatalf("after cancellation, want context.Canceled; got %v", err)
 	}
 
-	// 2. 紧接着两次同模型推理应复用同一个 worker 与同一个会话。
+	// 2. Consecutive requests for the same model reuse both the worker and the session.
 	for _, id := range []string{"p2", "p3"} {
 		outMap, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: id, Data: in}})
 		if err != nil {
@@ -250,7 +250,7 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 		t.Fatalf("worker or session was not reused: spawns=%d opens=%d", spawns.Load(), opens.Load())
 	}
 
-	// 3. 切到轻量档（SPAN）与极高画质档（AnimeSharpV4，复用 directml 运行时目录）应在同一进程内热切换会话。
+	// 3. Switching between lightweight SPAN and maximum-quality AnimeSharpV4 (sharing the directml runtime) changes sessions in the same worker process.
 	for _, mid := range []ModelID{ModelIJaNaiV3SPAN, ModelAnimeSharpV4} {
 		outMap, err := runner.RunBatch(context.Background(), mid, []BatchInput{{ID: string(mid), Data: in}})
 		if err != nil {
@@ -277,7 +277,7 @@ func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
 	}
 	openMu.Unlock()
 
-	// 4. StopEngine(EngineAnimeSharpV4) 也应关闭常驻进程释放模型句柄。
+	// 4. StopEngine(EngineAnimeSharpV4) also stops the resident worker and releases model handles.
 	runner.StopEngine(EngineAnimeSharpV4)
 	if sessRef == nil || sessRef.closed.Load() != 1 {
 		t.Fatal("underlying session did not close after StopEngine")
@@ -347,8 +347,8 @@ func (s *closeNotifySession) Close() {
 	}
 }
 
-// 工作进程按请求回传像素：不透明页是 *image.RGBA、透明页是 *image.NRGBA，像素与 PNG 帧解出来的一样；
-// 没要像素的请求（旧版主进程）仍回 PNG。
+// When requested, the worker sends pixel output: *image.RGBA for opaque pages and *image.NRGBA for transparent pages, equal to the decoded PNG frames.
+// Requests without pixel output, as from older hosts, still get PNG.
 func TestWorkerRawPixelsMatchPNG(t *testing.T) {
 	opaque := image.NewRGBA(image.Rect(0, 0, 37, 23))
 	trans := image.NewNRGBA(image.Rect(0, 0, 37, 23))
@@ -469,7 +469,7 @@ func TestONNXRunnerRemembersSessionOpenFailure(t *testing.T) {
 		t.Fatalf("a failed session was reopened for every page: opens=%d", got)
 	}
 
-	// 换模型是另一把会话键，照常打开；之后再回到失败的模型也不重试，也不赶走正常会话。
+	// A different model uses a different session key and can open normally. Returning to the failed model does not retry it or evict the working session.
 	if _, err := runner.RunBatch(context.Background(), ModelIJaNaiV3SPAN, []BatchInput{{ID: "span", Data: in}}); err != nil {
 		t.Fatalf("other models should still run inference: %v", err)
 	}
@@ -483,7 +483,7 @@ func TestONNXRunnerRemembersSessionOpenFailure(t *testing.T) {
 		t.Fatalf("session opens waifu=%d span=%d; want one each", a, b)
 	}
 
-	// 停掉子进程（安装、卸载插件时）后失败记录随进程作废，重新尝试打开。
+	// Restarting the worker for an installation or removal discards its failure cache and permits another open attempt.
 	runner.StopEngine(EngineWaifu)
 	if _, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "p5", Data: in}}); err == nil {
 		t.Fatal("a model that remains corrupt should return an error")

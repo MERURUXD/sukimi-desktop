@@ -13,7 +13,7 @@ var t0 = time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)
 
 func at(d time.Duration) time.Time { return t0.Add(d) }
 
-// 在前台一直有操作时全算；切到后台的那段不算；回来接着算。
+// Count foreground activity, exclude time in the background, and resume counting on return.
 func TestActiveTimeSkipsBackground(t *testing.T) {
 	v := Start("a", 1, 10, at(0), true)
 	v.See(0, at(time.Minute))
@@ -26,7 +26,7 @@ func TestActiveTimeSkipsBackground(t *testing.T) {
 	}
 }
 
-// 没有操作时表最多再走 Idle；再有操作才接着走。
+// After the last user input, count at most Idle more time; resume only on new input.
 func TestActiveTimeStopsWhenIdle(t *testing.T) {
 	v := Start("a", 1, 10, at(0), true)
 	v.See(0, at(time.Minute))
@@ -39,7 +39,7 @@ func TestActiveTimeStopsWhenIdle(t *testing.T) {
 	}
 }
 
-// 停表超过 Split 再回来算新的一次；没到 Split 不算。前台停表和后台都一样。
+// A gap over Split starts a new session; shorter gaps do not, whether foreground-idle or backgrounded.
 func TestStaleAfterLongBreak(t *testing.T) {
 	v := Start("a", 1, 10, at(0), true)
 	v.See(0, at(time.Minute))
@@ -58,7 +58,7 @@ func TestStaleAfterLongBreak(t *testing.T) {
 	if !w.Stale(at(2*time.Minute + Split + time.Second)) {
 		t.Fatal("The session did not end after the background interval exceeded Split")
 	}
-	// 读着的时候不会过期
+	// A session does not expire while reading remains active.
 	x := Start("c", 1, 10, at(0), true)
 	for m := range 120 {
 		x.Touch(at(time.Duration(m) * time.Minute))
@@ -68,7 +68,7 @@ func TestStaleAfterLongBreak(t *testing.T) {
 	}
 }
 
-// 进过画面的页按段合并：顺读一段，跳着看分几段，重看不重复；超出页数的不记。
+// Merge shown pages into runs, keep gaps when skipping, deduplicate revisits, and ignore out-of-range pages.
 func TestPagesMerge(t *testing.T) {
 	v := Start("a", 1, 20, at(0), true)
 	for _, p := range []int{0, 1, 2, 2, 5, 4, 7, 3, 9, 8, 25, -1} {
@@ -84,7 +84,7 @@ func TestPagesMerge(t *testing.T) {
 	}
 }
 
-// 页数不在服务端的范围里当不知道；页段多于上限时只报前面的。
+// Unacceptable total page counts are treated as unknown. If there are too many page runs, report only those within the limit.
 func TestReportLimits(t *testing.T) {
 	if n := Start("a", 1, MaxPages+1, at(0), true).PageCount(); n != 0 {
 		t.Fatalf("Page count %d exceeds the limit and should be treated as unknown", n)
@@ -106,7 +106,7 @@ func TestReportLimits(t *testing.T) {
 	}
 }
 
-// 读完只记最早的一回；结束时刻不早于开始加时长，读完在开始与结束之间。
+// Keep the earliest completion. End must be at least start plus active duration, and completion must fall between start and end.
 func TestCompleteAndEnd(t *testing.T) {
 	v := Start("a", 1, 3, at(0), true)
 	v.See(2, at(time.Minute))
@@ -130,7 +130,7 @@ func TestNewIDFitsServer(t *testing.T) {
 	}
 }
 
-// 时刻带毫秒以下的零头时，按毫秒算的结束减开始也不比时长短。
+// With submillisecond timestamps, serialized end minus start must still be at least the reported duration.
 func TestReportFitsMilliseconds(t *testing.T) {
 	t0 := time.Unix(1000, 999_999)
 	v := Start("v", 1, 3, t0, true)
@@ -142,7 +142,7 @@ func TestReportFitsMilliseconds(t *testing.T) {
 	}
 }
 
-// 图载完这类不是人动的变化只补记页和读完，不把停手后的空闲往后推。
+// Non-input updates such as image loads can record pages and completion, but must not extend the idle deadline.
 func TestShowDoesNotExtendIdle(t *testing.T) {
 	v := Start("v", 1, 3, at(0), true)
 	v.See(0, at(time.Minute))
@@ -161,7 +161,7 @@ func TestShowDoesNotExtendIdle(t *testing.T) {
 	}
 }
 
-// 没人动时换到下一话接着记，最后一次操作沿用上一次的。
+// A chapter change without user input starts recording the next chapter with the previous input timestamp.
 func TestContinueKeepsLastInput(t *testing.T) {
 	prev := Start("a", 1, 3, at(0), true)
 	prev.See(2, at(2*time.Minute))

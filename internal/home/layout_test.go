@@ -17,7 +17,7 @@ func TestLayoutEdits(t *testing.T) {
 		{"往前挪", Move(Layout{}, def, "c", -1), Layout{Order: []string{"a", "c", "b", "d"}}},
 		{"头一个不能往前", Move(Layout{}, def, "a", -1), Layout{Order: []string{"a", "b", "c", "d"}}},
 		{"最后一个不能往后", Move(Layout{}, def, "d", 1), Layout{Order: []string{"a", "b", "c", "d"}}},
-		// 只设了藏起、没存过顺序的：藏着的 b 不占位，a 和 c 对调，存回去 b 排到最后
+		// With a hidden flag but no saved order, b does not occupy a slot. Swap a and c and save b after them.
 		{"跳过藏着的", Move(Layout{Hidden: []string{"b"}}, def, "a", 1),
 			Layout{Order: []string{"c", "a", "d", "b"}, Hidden: []string{"b"}}},
 		{"藏着的不动", Move(Layout{Hidden: []string{"b"}}, def, "b", 1),
@@ -53,7 +53,7 @@ func TestLayoutSpan(t *testing.T) {
 	if x := SetSpan(Layout{}, def, "x", Full); x.Size != nil {
 		t.Errorf("Width should not be recorded for an unknown module: %+v", x.Size)
 	}
-	// 旧配置没有宽度字段，新加的继续阅读按默认前驱落到最前
+	// The old config has no width field. A newly added Continue Reading module goes first according to its default predecessor.
 	old := Normalize(Layout{Order: []string{"b"}}, Default{Order: []string{"continue", "b"}})
 	if !reflect.DeepEqual(old.Order, []string{"continue", "b"}) {
 		t.Errorf("Old config with new modules added: %v", old.Order)
@@ -82,11 +82,11 @@ func TestPlace(t *testing.T) {
 		return m
 	}
 	const row = CardH + CardGap
-	// 默认窗口 1100：内容区 816，半宽 398
+	// At the default 1100 window width, content is 816 wide and half-width cards are 398.
 	cells, h := Place([]string{"F", "a", "b", "c", "G", "d"}, of, 816)
 	want := map[string][3]float32{
 		"F": {0, 0, 816}, "a": {0, row, 398}, "b": {418, row, 398},
-		"c": {0, 2 * row, 398}, // 后面紧跟整宽，右格留空
+		"c": {0, 2 * row, 398}, // The next full-width card starts a new row, leaving the right slot empty.
 		"G": {0, 3 * row, 816}, "d": {0, 4 * row, 398},
 	}
 	if got := at(cells); !reflect.DeepEqual(got, want) {
@@ -95,7 +95,7 @@ func TestPlace(t *testing.T) {
 	if h != 5*row-CardGap {
 		t.Errorf("Grid height: %v", h)
 	}
-	// 最小窗口 860：内容区 576，半宽 278 < 380，半宽卡片各占一行、按整宽排
+	// At the 860 minimum window width, the 576 content width yields a 278 half slot, below 380. Each card occupies a full row.
 	cells, h = Place([]string{"a", "b"}, of, 576)
 	if got := at(cells); !reflect.DeepEqual(got, map[string][3]float32{"a": {0, 0, 576}, "b": {0, row, 576}}) {
 		t.Errorf("Layout at width 576: %v", got)

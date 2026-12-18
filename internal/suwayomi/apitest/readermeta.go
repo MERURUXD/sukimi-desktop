@@ -13,7 +13,7 @@ type mangaMeta struct {
 	Value   string `json:"value"`
 }
 
-// 作品元数据：目前只有阅读器的按作品设置用到。
+// Title metadata currently serves per-title reader settings only.
 func (f *Server) serveReaderMeta(op string, vars map[string]any) (string, bool) {
 	switch op {
 	case "ReaderMangaMeta":
@@ -87,14 +87,14 @@ func (f *Server) serveReaderMeta(op string, vars map[string]any) (string, bool) 
 	return "", false
 }
 
-// MangaMeta 返回一部作品的元数据副本。
+// MangaMeta returns a copy of a title's metadata.
 func (f *Server) MangaMeta(id int) map[string]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return maps.Clone(f.mangaMetas[id])
 }
 
-// SetMangaMeta 预置一部作品的元数据，模拟别的设备写过。
+// SetMangaMeta seeds title metadata as if another device had written it.
 func (f *Server) SetMangaMeta(id int, key, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -107,7 +107,7 @@ func (f *Server) SetMangaMeta(id int, key, value string) {
 	f.mangaMetas[id][key] = value
 }
 
-// MetaClears 是清除作品阅读设置的请求次数。
+// MetaClears counts requests to clear per-title reading settings.
 func (f *Server) MetaClears() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

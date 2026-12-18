@@ -28,7 +28,7 @@ func extensionJSON(e Extension, index int) string {
 		e.Pkg, e.Name, e.Lang, e.Version, 100+index, e.Installed, e.Update, warning(e.NSFW))
 }
 
-// 须在 serveMore 前调用以共用同一份扩展状态；调用者须持有 f.mu。
+// Call before serveMore to share extension state, while holding f.mu.
 func (f *Server) serveExtensions(op string, vars map[string]any) (string, bool) {
 	switch op {
 	case "ChangeExtension", "UpgradeExtensions", "Extensions", "Sources":

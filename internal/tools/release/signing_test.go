@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// 用证书签名的包开着 hardened runtime，Shiki 插件（wazero）要执行自己编出的机器码，少了这条授权一跑插件就被系统杀掉。
+// Certificate-signed builds use Hardened Runtime; embedded wazero needs the JIT entitlement to run compiled Shiki plugins.
 func TestAppMayRunCompiledPluginCode(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	raw, err := os.ReadFile(filepath.Join(root, "mygo.json"))

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 键名照网页版 later.ts 的 laterKey / laterPrefix，去掉账号号（Suwayomi 的实现在线上拼回去）。
+// Keys match the web client's laterKey and laterPrefix in later.ts, without the account suffix. The Suwayomi adapter adds that on the wire.
 func TestKeysMatchWeb(t *testing.T) {
 	if got := Key(Later, 42); got != "sukimi.later.42" {
 		t.Fatalf("Key = %q", got)
@@ -21,14 +21,14 @@ func TestKeysMatchWeb(t *testing.T) {
 func TestTimesKeepsOnlyValidEntries(t *testing.T) {
 	metas := map[string]string{
 		"sukimi.later.5":    "1700000000",
-		"sukimi.later.6":    " 1700000001.9 ", // 网页版 Number 认空白和小数
-		"sukimi.later.7":    "",               // Number("") 是 0
-		"sukimi.later.8.0":  "1",              // 8.0 也是整数 8
-		"sukimi.later.0":    "1",              // id 要大于 0
+		"sukimi.later.6":    " 1700000001.9 ", // The website's Number parser accepts whitespace and decimals.
+		"sukimi.later.7":    "",               // Number("") is 0.
+		"sukimi.later.8.0":  "1",              // 8.0 is also the integer 8.
+		"sukimi.later.0":    "1",              // IDs must be positive.
 		"sukimi.later.-3":   "1",
-		"sukimi.later.1.5":  "1", // 非整数 id
+		"sukimi.later.1.5":  "1", // Non-integer ID.
 		"sukimi.later.abc":  "1",
-		"sukimi.later.11":   "-1", // 负时间
+		"sukimi.later.11":   "-1", // Negative timestamp.
 		"sukimi.later.12":   "abc",
 		"sukimi.later.13":   "Infinity",
 		"sukimi.later.":     "1",

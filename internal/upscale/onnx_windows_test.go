@@ -8,7 +8,7 @@ import (
 )
 
 func TestFloat16RoundTrip(t *testing.T) {
-	// 覆盖 0..1 区间 256 个像素值以及特殊/边界值（含 mantissa 进位边界）
+	// Cover 256 pixel values in [0,1] plus special cases and significand carry boundaries.
 	for v := 0; v <= 255; v++ {
 		f := float32(v) / 255.0
 		got := float16ToFloat32(float32ToFloat16(f))
@@ -25,9 +25,9 @@ func TestFloat16RoundTrip(t *testing.T) {
 		{1.0, 0x3c00},
 		{-1.0, 0xbc00},
 		{0.5, 0x3800},
-		// 奇数指数且 mantissa 满溢进位：0.99999994 -> 1.0 (0x3c00)
+		// Odd exponent with a significand carry: 0.99999994 becomes 1.0 (0x3c00).
 		{math.Float32frombits(0x3f7fffff), 0x3c00},
-		// 次正规最小值往返
+		// Round-trip the smallest subnormal.
 		{float32(math.Ldexp(1, -24)), 0x0001},
 		{float32(math.Inf(1)), 0x7c00},
 		{float32(math.Inf(-1)), 0xfc00},

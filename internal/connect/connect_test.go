@@ -13,7 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 先按 Shiki 认、不是再按 Suwayomi 认；开会话按认出的后端开。
+// Detect Shiki first and Suwayomi second, then open the adapter for the detected backend.
 func TestProbeTellsBackendsApart(t *testing.T) {
 	sh := shikitest.Start(t)
 	suwa := httptest.NewServer(apitest.New("NONE"))
@@ -35,7 +35,7 @@ func TestProbeTellsBackendsApart(t *testing.T) {
 	}
 }
 
-// 连版本都要鉴权的 Suwayomi（BASIC_AUTH）：Shiki 那一问被拒后照样按 Suwayomi 认，报不支持的登录方式。
+// A BASIC_AUTH Suwayomi server authenticates version requests too. A rejected Shiki probe must still identify Suwayomi and report unsupported authentication.
 func TestBasicAuthServerIsStillUnsupportedSuwayomi(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="suwayomi"`)

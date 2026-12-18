@@ -20,7 +20,7 @@ func TestSourceSettingsRejectsBrokenLists(t *testing.T) {
 	}
 }
 
-// 写回的改动须与改用领域类型之前一致：按位置写，按种类填对应的字段，空多选编码成 []。
+// Match the previous wire changes: use positions and type-specific fields, and encode an empty multi-select as [].
 func TestPreferenceChangeWirePayload(t *testing.T) {
 	yes, no, text := true, false, "虚构域名"
 	for id, want := range map[string]SourcePreferenceChangeInput{

@@ -13,7 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 内置 Shiki：连上不用登录、本机用户能写；开着事件流也能关，关了请求不再通，再连还是同一份数据。
+// Embedded Shiki starts without sign-in and the local account can write. Closing also stops a live event stream; reopening keeps the same data.
 func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 	ctx := t.Context()
 	d := NewDialer(t.TempDir())
@@ -71,7 +71,7 @@ func TestLocalShikiNeedsDataDirectory(t *testing.T) {
 	}
 }
 
-// 数据目录被别的 Shiki 占着：起不来，报成用户能处理的那一种。
+// If another Shiki instance owns the data directory, report an actionable startup error.
 func TestLocalShikiDataDirInUse(t *testing.T) {
 	dir := t.TempDir()
 	first := NewDialer(dir)
@@ -86,7 +86,7 @@ func TestLocalShikiDataDirInUse(t *testing.T) {
 	}
 }
 
-// Shiki 起不来的几种原因按种类认，包了几层也认得；恢复中断时带上原数据与它该回去的位置。
+// Classify wrapped Shiki startup errors. An interrupted restore identifies the original data and where it needs to go back.
 func TestLocalErrorKinds(t *testing.T) {
 	interrupted := &shikiserver.InterruptedRestoreError{DataDir: `C:\虚构\Shiki`, Aside: `C:\虚构\Shiki.aside-1`}
 	for _, tc := range []struct {

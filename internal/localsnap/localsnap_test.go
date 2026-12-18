@@ -13,7 +13,7 @@ type payload struct{ N int }
 
 func at(addr string) backend.Account { return backend.SuwayomiAt(addr).Unclaimed() }
 
-// 同一台 Shiki 上换个账号读不到上一个人的；查不到账号时不存也不读。
+// Accounts on one Shiki server cannot read each other's snapshots. Without a known account, neither read nor write.
 func TestSnapshotsBelongToAnAccount(t *testing.T) {
 	s := Open(t.TempDir())
 	shiki := backend.Instance{Kind: backend.Shiki, ID: "inst"}
@@ -59,7 +59,7 @@ func TestTicketsOrderWrites(t *testing.T) {
 	if !s.Load("detail/1", at("srv"), "v", &got) || got.N != 2 {
 		t.Fatalf("save with the older ticket overwrote the newer save: %+v", got)
 	}
-	// 别的快照不受这份的序号影响
+	// This snapshot's sequence does not affect other snapshots.
 	s.Save(early, "detail/2", at("srv"), "v", payload{1})
 	if !s.Load("detail/2", at("srv"), "v", &got) || got.N != 1 {
 		t.Fatal("a separate snapshot was incorrectly blocked")
@@ -136,7 +136,7 @@ func TestTrimKeepsRecentWithinLimit(t *testing.T) {
 	}
 	info, _ := os.Stat(s.path("d/1"))
 	size := info.Size()
-	// d/4 不在书库里了；余下三份超出上限，删最久没用的
+	// d/4 left the library. The other three exceed the limit, so evict the least recently accessed of them.
 	s.Trim("d", size*2, func(name string) bool { return name != "4" })
 	var got []int
 	for name, want := range map[string]bool{"d/1": false, "d/2": false, "d/3": true, "d/4": false} {

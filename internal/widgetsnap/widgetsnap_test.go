@@ -66,7 +66,7 @@ func TestWriteThenSweepCovers(t *testing.T) {
 		t.Errorf("unexpected thumbnail dimensions: %v %v (images shorter than Thumb height should not be enlarged)", err, img.Bounds())
 	}
 
-	// 下一份不再引用 2.jpg：删掉；别的小组件的封面不受影响
+	// The next snapshot no longer references 2.jpg, so remove it without touching other widgets' covers.
 	os.MkdirAll(filepath.Join(dir, "covers", "other"), 0o755)
 	os.WriteFile(filepath.Join(dir, "covers", "other", "2.jpg"), []byte("x"), 0o644)
 	if _, err := s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, nil, []Picture{{Name: "1.jpg", Image: red}}); err != nil {
@@ -125,7 +125,7 @@ func TestSetStatusKeepsContent(t *testing.T) {
 	if changed, _ := s.SetStatus(Offline); changed {
 		t.Error("unchanged status was reported as changed")
 	}
-	// 之后写的快照沿用当前状态
+	// Later snapshots use the current state.
 	s.Write(Continue, s.Stamp(Continue), Head{Account: "a"}, map[string]int{"n": 3}, nil)
 	if got := read(t, data); got.Status != Offline || got.Data["n"] != 3 {
 		t.Errorf("unexpected snapshot written while offline: %+v", got)
@@ -157,7 +157,7 @@ func TestLateWriteDoesNotOverwrite(t *testing.T) {
 		t.Errorf("unexpected read-back result: %+v", got)
 	}
 
-	// 退出登录前开始、之后才备好的快照不再写回
+	// Do not write a snapshot started before sign-out but prepared after it.
 	pending := s.Stamp(Continue)
 	s.Clear()
 	if ok, _ := s.Write(Continue, pending, Head{Account: "a"}, map[string]int{"n": 3}, nil); ok {

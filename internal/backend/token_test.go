@@ -15,7 +15,7 @@ func TestFileTokens(t *testing.T) {
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
 		t.Fatalf("Unexpected result without a token file: %v", err)
 	}
-	// 虚构的令牌，长度接近真服务端的 JWT
+	// Dummy token with roughly the length of a real server JWT.
 	token := "eyJhbGciOiJIUzI1NiJ9." + string(bytes.Repeat([]byte("x"), 600)) + ".sig"
 	if err := f.Save(token); errors.Is(err, errors.ErrUnsupported) {
 		t.Skip("Token encryption is implemented only on Windows and macOS")
@@ -48,7 +48,7 @@ func TestFileTokensCorruptMeansSignedOut(t *testing.T) {
 	}
 }
 
-// 地址与实例都对上才是同一槽：同一地址换了实例、别的地址冒用同一实例，都拿不到原来的令牌。
+// A slot requires both the address and instance to match. Changing either prevents access to the old token.
 func TestKeyringSlots(t *testing.T) {
 	ring := FileKeyring{Dir: t.TempDir()}
 	a := Instance{Kind: Shiki, ID: "inst-a"}
@@ -67,8 +67,8 @@ func TestKeyringSlots(t *testing.T) {
 	}
 }
 
-// 同一槽的几次保存同时写（换服务端又切回来时，旧会话晚到的续期和新会话的登录）：
-// 每次都要成功，文件里留下的是其中完整的一份，不能拼出一份解不开的令牌，也不留临时文件。
+// Concurrent saves to one slot can occur when a late refresh from an old session overlaps a new sign-in after switching back.
+// Each save must succeed. The file must contain one complete value and leave no temporary file.
 func TestTokenFileWritesDoNotInterleave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tokens", "slot")
 	var payloads [][]byte
@@ -95,14 +95,14 @@ func TestTokenFileWritesDoNotInterleave(t *testing.T) {
 	}
 }
 
-// 同一槽后来又开了会话：先前取的那份不能删、不能写新会话的令牌，只有最新的那份能。
+// After a new handle owns the slot, an old handle cannot delete or overwrite the new session's tokens.
 func TestOnlyNewestSlotHandleWritesToken(t *testing.T) {
 	ring := FileKeyring{Dir: t.TempDir()}
 	inst := Instance{Kind: Shiki, ID: "inst-a"}
 	old := ring.For("http://a", inst)
 	fresh := ring.For("http://a", inst)
 	path := ring.Path("http://a", inst)
-	// 新会话存下的令牌（直接写加密后的字节，不依赖本系统有没有令牌加密）
+	// Seed the new session's token using pre-encrypted bytes so this test does not depend on platform encryption.
 	if err := writeTokenFile(path, []byte("新会话的令牌")); err != nil {
 		t.Fatal(err)
 	}

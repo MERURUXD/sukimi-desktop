@@ -27,7 +27,7 @@ type TrackStatus struct {
 	Value int    `json:"value"`
 }
 
-// Track 的远端编号和毫秒日期保持 LongString，避免大整数精度丢失。
+// Track preserves remote IDs and millisecond dates as LongString to avoid losing integer precision.
 type Track struct {
 	ID              int     `json:"id"`
 	TrackerID       int     `json:"trackerId"`
@@ -102,7 +102,7 @@ func (f *Server) trackingState() *trackingState {
 	return f.tracking
 }
 
-// chapterNumber 是一话的话号：设过的用设的，没设过同序号。调用方持锁。
+// chapterNumber uses an explicit number when present and otherwise the order. The caller holds the lock.
 func (f *Server) chapterNumber(c Chapter) float64 {
 	if f.tracking != nil {
 		if n, ok := f.tracking.chapterNumbers[c.ID]; ok {
@@ -145,7 +145,7 @@ func (f *Server) SetTracks(records []Track) {
 	}
 }
 
-// 仅预置搜索目录，不预先写入绑定缓存。
+// Seed search results only; do not prepopulate the binding cache.
 func (f *Server) SetTrackSearch(trackerID int, query string, results []TrackSearch) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

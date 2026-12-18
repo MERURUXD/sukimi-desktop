@@ -78,10 +78,10 @@ func TestPlanChapters(t *testing.T) {
 
 func TestUnmatched(t *testing.T) {
 	from := []Chapter{
-		{Number: 2.1231, Read: true}, // 规整后与 2.12349 同为 2.123
+		{Number: 2.1231, Read: true}, // Normalizes to 2.123, just like 2.12349.
 		{Number: 3, Bookmarked: true},
-		{Number: 4},              // 没读没书签，对不上也不算
-		{Number: -1, Read: true}, // 没有话号的已读一定对不上
+		{Number: 4},              // An unmatched chapter with neither a read flag nor a bookmark does not count.
+		{Number: -1, Read: true}, // A read chapter without a number is always unmatched.
 		{Number: 5, Read: true},
 	}
 	to := []Chapter{{Number: 2.12349}, {Number: 3}, {Number: math.NaN()}}

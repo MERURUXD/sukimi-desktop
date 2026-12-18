@@ -9,8 +9,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/oauthcb"
 )
 
-// 追踪网站的登录地址：Bangumi 把用户送回本机的固定端口，界面在那里等；AniList 把令牌显示在网站上，只能贴。
-// 只列网站、不登录：登录会访问真的网站。
+// Bangumi redirects to a registered local port; the UI listens there. AniList displays a token for the user to paste.
+// List trackers only; real login would call the tracker sites.
 func TestTrackerAuthURLs(t *testing.T) {
 	s := shikitest.Start(t)
 	se := login(t, s, &backend.MemoryTokens{}, nil)

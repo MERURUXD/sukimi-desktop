@@ -16,7 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// migrateFake 把请求转给假服务端；drop 里的操作不转发直接报错（没写上），lose 里的转发后把回包换成报错（写上了但没确认）。
+// migrateFake forwards requests to the fake server. drop errors before forwarding; lose forwards the write but replaces the response with an error.
 type migrateFake struct {
 	f          *apitest.Server
 	mu         sync.Mutex
@@ -59,7 +59,7 @@ func (m *migrateFake) count(op string) int {
 	return n
 }
 
-// 作品 1 在书库（图源 1），作品 4 不在（图源 3）。第 1 话两边话号相同：旧作品已读、加了书签、下好了。
+// Entry 1 is in the library on source 1; entry 4 on source 3 is not. Their first chapters match, and the original is read, bookmarked, and downloaded.
 func migrateFixture(t *testing.T) (*migrateFake, *Session) {
 	t.Helper()
 	f := apitest.New("NONE")
@@ -128,7 +128,7 @@ func TestMigrateKeepOldNeverDeletes(t *testing.T) {
 	}
 }
 
-// 哪一步失败就停在哪一步：报出这一步，旧作品留在书库，后面的写入都不发。
+// A required step failure stops the move and identifies the step. Keep the original in the library and skip subsequent writes.
 func TestMigrateStopsAtTheFailedStep(t *testing.T) {
 	for _, tc := range []struct {
 		op    string

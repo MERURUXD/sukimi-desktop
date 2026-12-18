@@ -86,7 +86,7 @@ func TestInterruptedSaveLeavesNoChapterAndCanRestart(t *testing.T) {
 	s.PutManga(work(), 1)
 	w, _ := s.Begin(7, 71)
 	w.Add([]byte("half"))
-	// 进程在这里没了：重开后不算存好，再存一遍能成
+	// Simulate a process exit: reopening must not count this partial write as stored, and a retry can complete it.
 	s = open(t, root)
 	if s.Has(71) {
 		t.Fatal("A partially written chapter should not count as saved")
@@ -127,7 +127,7 @@ func TestDeleteRemovesOnlyOwnFilesAndPrunesEmptyManga(t *testing.T) {
 	}
 }
 
-// 删页图慢，删的时候界面线程还要来记进度：真正删文件得在锁外，清单先不再列它。
+// Page deletion can be slow and the UI must still save progress. Remove the manifest entry first, then delete files outside the lock.
 func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
@@ -158,7 +158,7 @@ func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
 	}
 }
 
-// 锁外删文件失败也要报出来：没腾出空间不能当作删好了。
+// Report deletion failures outside the lock; failed file removal does not reclaim space.
 func TestDeleteReportsRemovalFailure(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
@@ -176,8 +176,8 @@ func TestDeleteReportsRemovalFailure(t *testing.T) {
 	}
 }
 
-// 过期清理删不掉时要把错误报出来：返回 0 既可能是「没有过期章节」，也可能是删失败，
-// 调用方分不开就只能静默。
+// Expiration must distinguish an empty result from a failed deletion that also removed zero chapters.
+// Otherwise the caller has no error to report.
 func TestExpireReportsRemovalFailure(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
@@ -191,7 +191,7 @@ func TestExpireReportsRemovalFailure(t *testing.T) {
 	}
 }
 
-// 没有过期章节时不算失败，别让调用方以为删坏了。
+// Finding no expired chapters is not itself a deletion failure.
 func TestExpireWithoutDueChaptersIsNotAnError(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
@@ -201,7 +201,7 @@ func TestExpireWithoutDueChaptersIsNotAnError(t *testing.T) {
 	}
 }
 
-// 删到一半退出留下的回收目录，下次打开时清掉；保存位置名里带通配符也照样清。
+// Clean abandoned disposal directories on the next open, even when the configured path contains glob characters.
 func TestOpenSweepsLeftoverTrash(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "[虚构漫画]")
 	s := open(t, root)
@@ -219,7 +219,7 @@ func TestOpenSweepsLeftoverTrash(t *testing.T) {
 	}
 }
 
-// 清扫只认本包自己写出的残骸形态：用户放进离线目录、名字里恰好带 .tmp- / .del 的文件与目录一律留着。
+// Cleanup recognizes only artifacts this package creates. Preserve user files and directories whose names merely contain .tmp- or .del.
 func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
@@ -246,7 +246,7 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 		return p
 	}
 
-	// 用户自己放进来的东西：名字里带 .tmp- 或 .del，但都不是本包写出来的形态
+	// These user files have .tmp- or .del in their names without matching the package's artifact format.
 	user := []string{
 		write("index.json.tmp-1700000009", "用户的备份"),
 		write("m9.json.tmp-1", "用户的备份"),
@@ -256,8 +256,8 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 		write(filepath.Join("备份.del2", "内容"), "用户的备份"),
 		mkdir(filepath.Join("m7", "c71.del-old")),
 	}
-	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，
-	// 待回传进度的临时文件在根目录，清单与封面的临时文件在 m<id> 里
+	// Create abandoned package artifacts: temporary chapter directories under m<id> and disposal directories both there and at the root.
+	// Progress temporaries are at the root; manifest and cover temporaries are under m<id>.
 	leftovers := []string{
 		write(pendingFile+".tmp-1700000009", "[]"),
 		write(filepath.Join("m7", mangaFile+".tmp-1700000009"), "{}"),
@@ -283,7 +283,7 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 	}
 }
 
-// 本进程还在写的临时目录不能被另一次 Open 清掉，否则那个 Commit 会找不到源目录。
+// A second Open must not remove another active writer's temporary directory or its Commit would lose the source.
 func TestOpenKeepsLiveTempDir(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
@@ -319,10 +319,10 @@ func TestPutMangaKeepsCopiesAndFurtherProgress(t *testing.T) {
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 72, "a")
 	saveChapter(t, s, 7, 73, "b")
-	// 离线读到第 2 话第 5 页，还没回传
+	// Offline reading reached chapter 2, page 5, and has not been uploaded.
 	s.Record(Progress{Chapter: 72, Page: 4, At: 200}, true)
 
-	// 服务端刷新了章节：第 3 话没了，多了第 4 话；第 2 话在服务端只读到第 2 页
+	// The server removed chapter 3 and added chapter 4; its progress on chapter 2 is only page 2.
 	fresh := Manga{ID: 7, Title: "雨巷", Chapters: []Chapter{
 		{ID: 71, Order: 1, Name: "第 1 话", Read: true},
 		{ID: 72, Order: 2, Name: "第 2 话", LastPage: 1},
@@ -363,7 +363,7 @@ func TestRecordNeverUnreadsAndMergesPending(t *testing.T) {
 	if len(p) != 1 || !p[0].Read || p[0].At != 20 {
 		t.Fatalf("Expected one entry per chapter with the read flag preserved: %+v", p)
 	}
-	// 回传的那条划掉；途中又记了新的就留着
+	// Remove only the record that was uploaded, preserving an update made in the meantime.
 	s.Settle(Progress{Chapter: 71, Page: 1, Read: true, At: 10})
 	if len(s.Pending()) != 1 {
 		t.Fatal("Progress recorded during upload should not be cleared")
@@ -407,7 +407,7 @@ func TestExpireDeletesCopiesFinishedBeforeCutoff(t *testing.T) {
 	}
 }
 
-// 阅读器开着的话，页是翻到才读盘的：腾地方、清过期都不能删，关掉阅读器后照常清。
+// The reader loads pages from disk on demand. Keep open chapters during trimming and expiry, then allow cleanup after the reader closes.
 func TestTrimAndExpireKeepChaptersOpenInReader(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)
@@ -465,7 +465,7 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	}
 }
 
-// 目标里有名为 offline 的文件或链接时不能当成自己的空目录删掉。
+// An existing file or link named offline at the destination is not an empty directory we may remove.
 func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	from, to := t.TempDir(), t.TempDir()
 	s := open(t, from)
@@ -484,7 +484,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
 		t.Fatalf("Source copy after rejecting the move = %q, %v", b, err)
 	}
-	// 空目录照旧接管
+	// An existing empty directory can still be adopted.
 	empty := t.TempDir()
 	if err := os.Mkdir(filepath.Join(empty, "offline"), 0o755); err != nil {
 		t.Fatal(err)
@@ -494,7 +494,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	}
 }
 
-// 跨卷时先复制到暂存目录：上次中途退出留下的暂存不挡重试，用户的同名目录不删，旧目录等调用方确认后才删。
+// Across volumes, copy into staging first. Reclaim abandoned staging from an earlier attempt, preserve a user-owned namesake, and leave the old directory until the caller confirms.
 func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	renameRoot = func(string, string) error { return errors.New("跨卷") }
 	t.Cleanup(func() { renameRoot = os.Rename })
@@ -502,7 +502,7 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	s := open(t, from)
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "moved")
-	// 不带标记的同名目录是用户的：拒绝迁移，原样留着
+	// Reject migration and preserve a same-named directory without our marker.
 	foreign := filepath.Join(to, movingDir, "用户的")
 	if err := os.MkdirAll(foreign, 0o755); err != nil {
 		t.Fatal(err)
@@ -513,7 +513,7 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	if _, err := os.Stat(foreign); err != nil {
 		t.Fatal("User's directory with the same name was deleted")
 	}
-	// 带标记的是上次没搬完的：清掉再搬
+	// A marked directory is abandoned staging from an earlier migration and can be replaced.
 	if err := os.WriteFile(filepath.Join(to, movingDir, stageMark), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +601,7 @@ func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
 	}
 }
 
-// 旧版整份 index.json 打开时拆成按作品的文件：已存的话、待回传进度和书架顺序都不丢，旧文件删掉。
+// Opening a legacy index.json splits it into per-title files without losing chapters, pending progress, or shelf order, then removes the legacy index.
 func TestOpenSplitsLegacyIndex(t *testing.T) {
 	root := t.TempDir()
 	dir := Dir(root, server)
@@ -620,7 +620,7 @@ func TestOpenSplitsLegacyIndex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, legacyIndex), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 { // 第二次打开读的是拆好的文件
+	for range 2 { // Reopening reads the per-title files.
 		s := open(t, root)
 		if !s.Has(91) || s.MangaOf(71) != 7 || len(s.Pending()) != 1 {
 			t.Fatal("Splitting the index lost saved chapters or pending progress")
@@ -644,7 +644,7 @@ func TestOpenSplitsLegacyIndex(t *testing.T) {
 	}
 }
 
-// 记进度只写这部作品的清单，重开后进度和待回传都在。
+// Saving progress touches only this title's manifest. Both progress and its pending upload survive reopening.
 func TestRecordPersistsPerManga(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
@@ -683,14 +683,14 @@ func TestBrokenMangaFileFailsOpen(t *testing.T) {
 	}
 }
 
-// 封面改成「先写临时文件再改名」是为了死在写的中途也不留半个文件：
-// 改名失败时不能把作品标成有封面、不能读出半截内容，也不能留下临时文件。
+// Cover publication writes a temporary file and renames it so a process exit cannot expose a partial image.
+// A failed rename must not mark the cover as present, expose partial content, or leave a temporary file.
 func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 	s := open(t, t.TempDir())
 	if err := s.PutManga(work(), 100); err != nil {
 		t.Fatal(err)
 	}
-	// 把目标路径占成一个目录：临时文件能建好，改名到它必定失败
+	// Occupy the destination with a directory so creating the temporary file succeeds but the rename fails.
 	cover := filepath.Join(s.mangaDir(7), "cover")
 	if err := os.MkdirAll(cover, 0o755); err != nil {
 		t.Fatal(err)
@@ -715,10 +715,10 @@ func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 	}
 }
 
-// 以前一台服务端一个目录，名字是地址的摘要。Suwayomi 单用户 0（旧版没有账号查询）的键就是地址，旧目录原地接着用。
+// Legacy storage used one address-derived directory per server. Legacy single-user Suwayomi (account zero) keeps that directory.
 func TestSuwayomiSingleUserKeepsTheAddressDirectory(t *testing.T) {
 	root := t.TempDir()
-	// 旧版的 Dir：sha256(去掉末尾斜杠的地址) 前 8 字节
+	// Legacy Dir uses the first eight bytes of SHA-256 over the address without its trailing slash.
 	legacy := filepath.Join(root, "offline", "7ed8de7f0dc5ac1c")
 	for _, a := range []string{addr, addr + "/"} {
 		if got := Dir(root, backend.SuwayomiAt(a).Unclaimed()); got != legacy {
@@ -727,7 +727,7 @@ func TestSuwayomiSingleUserKeepsTheAddressDirectory(t *testing.T) {
 	}
 }
 
-// 同一地址上换个账号、换成 Shiki，都是另一个目录；查不到账号的不开。
+// Changing the account or switching to Shiki at this address selects a different directory. Do not open a store for an unknown account.
 func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 	root := t.TempDir()
 	shiki := backend.Instance{Kind: backend.Shiki, ID: addr}
@@ -746,7 +746,7 @@ func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 	}
 }
 
-// 换不上正式目录时临时目录要清掉，也不能一直登记成写入中。
+// Failure to publish must remove the temporary directory and clear the active-writer registration.
 func TestCommitFailureDropsTempDir(t *testing.T) {
 	s := open(t, t.TempDir())
 	if err := s.PutManga(work(), 1); err != nil {
@@ -756,7 +756,7 @@ func TestCommitFailureDropsTempDir(t *testing.T) {
 	if err := os.MkdirAll(final, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Windows 上目录里有打开着的文件时整个目录改不了名，publishDir 挪不开旧目录
+	// Windows may refuse to rename a directory with an open file, so publishDir cannot move the old directory aside.
 	held, err := os.Create(filepath.Join(final, "held"))
 	if err != nil {
 		t.Fatal(err)
@@ -780,7 +780,7 @@ func TestCommitFailureDropsTempDir(t *testing.T) {
 	}
 }
 
-// 同进程里另一个 Store 正在写的临时文件不能被 Open 的清扫当残骸删掉。
+// Opening another Store in this process must not clean up an active writer's temporary file.
 func TestOpenKeepsLiveTempFile(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)
@@ -803,7 +803,7 @@ func TestOpenKeepsLiveTempFile(t *testing.T) {
 	}
 }
 
-// 服务端刷新把标题、作者清空时，本机副本留着原来的。
+// A server refresh that clears the title and author leaves the offline metadata intact.
 func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
 	s := open(t, t.TempDir())
 	in := work()

@@ -19,7 +19,7 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// /info 回 5xx、429 时说服务端出错，不当成「不是 Shiki」再按 Suwayomi 试一遍。
+// Treat /info 5xx and 429 as server errors instead of retrying detection as Suwayomi.
 func TestProbeServerTroubleIsNotNotShiki(t *testing.T) {
 	for _, code := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusTooManyRequests} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +34,7 @@ func TestProbeServerTroubleIsNotNotShiki(t *testing.T) {
 	}
 }
 
-// 响应头到了、响应体卡住（半开连接）时，普通请求到上限就报错，不一直挂着。
+// A regular request still times out if headers arrive but the body stalls.
 func TestStalledResponseTimesOut(t *testing.T) {
 	defer sk.SetRequestTimeout(300 * time.Millisecond)()
 	s := shikitest.Start(t)
@@ -73,7 +73,7 @@ func TestStalledResponseTimesOut(t *testing.T) {
 	}
 }
 
-// 异常或恶意的服务端回一个超大的 JSON：client 包会把它整个解码进内存，响应体得在上限处截住。
+// Limit the response body before the JSON decoder can buffer an oversized document.
 func TestProbeStopsAtResponseLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -92,7 +92,7 @@ func TestProbeStopsAtResponseLimit(t *testing.T) {
 	}
 }
 
-// 普通请求同源跳到导出备份的路径（那里本身不限大小）：上限按最初的请求定，跳过去的回复照样截住。
+// Keep ordinary response limits across an allowed same-origin redirect, even when the destination is a backup path.
 func TestResponseLimitSurvivesRedirect(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/backup/") {
@@ -115,7 +115,7 @@ func TestResponseLimitSurvivesRedirect(t *testing.T) {
 	}
 }
 
-// 备份路径只是不套超时：预览、校验、导入回的是 JSON，照样限大小。
+// Backup routes skip the regular timeout, not the JSON size cap for preview, validation, or import.
 func TestBackupPreviewResponseLimited(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -14,7 +14,7 @@ func TestServerTooOld(t *testing.T) {
 		{"v1.1.1", true, true},
 		{"v3.0.0", false, true},
 		{"2.4.2400", false, true},
-		{"v2.10.0", false, true}, // 按数字比，不按字符串
+		{"v2.10.0", false, true}, // Compare version components numerically, not lexically.
 		{"v2.4.2366-r5", false, true},
 		{"", false, false},
 		{"preview", false, false},

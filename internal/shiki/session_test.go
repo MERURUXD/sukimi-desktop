@@ -32,7 +32,7 @@ func TestProbeKnowsShiki(t *testing.T) {
 	}
 }
 
-// 还没有账号的服务端要先在服务端上初始化，连不上去。
+// An uninitialized server must be set up before it accepts a session.
 func TestProbeReportsSetupRequired(t *testing.T) {
 	srv, err := shiki.New(ctx, shiki.Options{DataDir: t.TempDir()})
 	if err != nil {
@@ -45,7 +45,7 @@ func TestProbeReportsSetupRequired(t *testing.T) {
 	}
 }
 
-// 连不上就报连不上，不说「不是 Shiki」（那样会再按 Suwayomi 试一遍、再等一次超时）。
+// Report an unavailable server as unavailable, not as a non-Shiki server that would trigger another probe and timeout.
 func TestProbeUnreachableIsNotNotShiki(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -86,7 +86,7 @@ func TestLoginStoresTheRefreshTokenAndRestoreRotatesIt(t *testing.T) {
 	if err := again.Restore(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// 续期令牌一次一换：恢复时换了新的，存着的必须是新的，不然下次启动就登不上
+	// Refresh tokens rotate. Restoring a session must persist its replacement token so the next startup can sign in.
 	if second, _ := store.Load(); second == first || second == "" {
 		t.Fatal("The rotated refresh token was not saved after restoring the session")
 	}
@@ -95,7 +95,7 @@ func TestLoginStoresTheRefreshTokenAndRestoreRotatesIt(t *testing.T) {
 	}
 }
 
-// 账号被删、续期令牌被拒：这一轮登录作废，删掉本机令牌，只通知一次，之后的调用都报 ErrNoToken。
+// Account deletion or a rejected refresh invalidates the session, clears local tokens, notifies once, and makes later calls return ErrNoToken.
 func TestRejectedSessionSignsOutOnce(t *testing.T) {
 	s := shikitest.Start(t)
 	id := s.AddUser("reader", "reader-pass")
@@ -164,7 +164,7 @@ func serve(t *testing.T, srv *shiki.Server) string {
 	return ts.URL
 }
 
-// 接口级别不够的 Shiki 当作过旧：带着 TooOld 认出来，不再往下问要不要初始化。
+// A Shiki server below the required API level is still recognized with TooOld set; do not proceed to the setup probe.
 func TestProbeRefusesOldShiki(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

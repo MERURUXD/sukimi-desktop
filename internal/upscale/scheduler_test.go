@@ -39,7 +39,7 @@ func pageJob(key string, priority int, done *[]string) Job {
 		}}
 }
 
-// tagImage 把输入字节原样放进一张单行灰度图，测试按它认出交付的是哪一页。
+// tagImage encodes the input bytes as one grayscale row so tests can identify delivered pages.
 func tagImage(data []byte) image.Image {
 	return &image.Gray{Pix: data, Stride: len(data), Rect: image.Rect(0, 0, len(data), 1)}
 }
@@ -188,8 +188,8 @@ func (r *instantRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInpu
 	return out, nil
 }
 
-// 交付（做成位图、存缓存）不占推理：上一页的 OnDone 还没跑完，下一页已经开始推理；
-// 交付仍按完成顺序逐个进行，Close 返回前全部跑完。
+// Delivery work, including bitmap creation and cache writes, does not occupy inference. Inference can start the next page before the earlier callback ends.
+// Deliver results serially in completion order and finish every callback before Close returns.
 func TestSchedulerInfersNextWhileDelivering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := &instantRunner{}
@@ -225,7 +225,7 @@ func (r sleepRunner) RunBatch(_ context.Context, _ ModelID, items []BatchInput) 
 	return out, nil
 }
 
-// BenchmarkSchedulerPipeline 量一章 8 页连续超分的总时长：每页推理 20ms、交付（解码放大结果）10ms。
+// BenchmarkSchedulerPipeline measures eight consecutive pages with 20 ms inference and 10 ms delivery, including result decoding, per page.
 func BenchmarkSchedulerPipeline(b *testing.B) {
 	for b.Loop() {
 		s := NewScheduler(sleepRunner{20 * time.Millisecond})

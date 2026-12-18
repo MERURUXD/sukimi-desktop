@@ -17,8 +17,8 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// 同一次读先报到一半、读完再报一次：服务端合成一条，时长取长的，页取并集，带上读完和结束；
-// 统计里有这次的时长、页数和读完。
+// A mid-read report and a later completion merge into one session: keep the longer duration, union the pages, and keep completion and end times.
+// The resulting report contributes its duration, pages, and completion to statistics.
 func TestRecordReadingMergesCheckpoints(t *testing.T) {
 	srv := shikitest.Start(t)
 	srv.Import(srv.Admin(), library())
@@ -61,7 +61,7 @@ func TestRecordReadingMergesCheckpoints(t *testing.T) {
 		t.Fatalf("Unexpected stats: duration %d, pages %d, completions %d, %v", st.DurationMs, st.Reading.PagesRead, st.Reading.Completions, err)
 	}
 
-	// 同一次换了页数，服务端不收：报 ErrRejected，调用方丢掉这条不再重发
+	// A changed page count for the same session returns ErrRejected. Discard the report instead of retrying it.
 	changed := done
 	changed.PageCount = 7
 	if err := se.RecordReading(ctx, changed); !errors.Is(err, backend.ErrRejected) {
@@ -72,7 +72,7 @@ func TestRecordReadingMergesCheckpoints(t *testing.T) {
 	}
 }
 
-// 级别 5 以前的 Shiki 不收带明细的记录：不发请求，报 ErrNotSupported。
+// Before API level 5, detailed reading is unsupported. Return ErrNotSupported without sending the write.
 func TestRecordReadingRequiresLevelFive(t *testing.T) {
 	var unexpected atomic.Int32
 	se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +89,7 @@ func TestRecordReadingRequiresLevelFive(t *testing.T) {
 	}
 }
 
-// 记下的会话按开始时间从新到旧分页列出，带条目、读完的时刻；限定时间只列这段里开始的。
+// Sessions are paged newest-start first and include the entry and completion time. The time range filters by start time.
 func TestReadingLogPages(t *testing.T) {
 	srv := shikitest.Start(t)
 	srv.Import(srv.Admin(), library())
