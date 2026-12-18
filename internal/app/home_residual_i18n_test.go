@@ -19,7 +19,7 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 	tt := newTester(func() {
 		c := ui.Current()
 		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
-			// 应用里这两行随卡片重建；这里单独摆出来，要自己跟着状态走
+			// The app rebuilds these lines with their card. When rendering them separately here, keep them in sync with state explicitly.
 			ui.Dynamic(func() {
 				epoch.Get()
 				a.weekError(&p, locales.In(c.Locale()).HomeRetryWeek())

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 因另一项没开而变灰的设置项，悬停整行时说明要先开哪一项；那一项开了就没有提示。
+// When a setting is disabled because a prerequisite is off, hovering anywhere on the row explains what to enable. Hide the hint once it is enabled.
 func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(1200), float32(2400))

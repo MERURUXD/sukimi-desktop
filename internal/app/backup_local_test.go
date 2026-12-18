@@ -16,8 +16,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 内置 Shiki 从备份恢复旧书库：备份分栏只有备份与恢复，确认框没有 Suwayomi 的恢复选项；
-// 恢复后作品在书库里，再恢复一次不添东西；之后从 Suwayomi 带来的标记对得上这些作品。
+// For embedded Shiki, the Backup pane offers only backup and restore, and confirmation has no Suwayomi restore options.
+// Restored works appear in the library. Repeating the restore adds nothing, and later marks imported from Suwayomi match those works.
 func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	heavyTest(t)
 	old := shikitest.Start(t)
@@ -35,7 +35,7 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	h.a.dial = connect.NewDialer(t.TempDir())
 	t.Cleanup(func() { stopLocal(h.a.dial) })
 	h.a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{path}, nil }
-	act(func() {})() // 换了拨号器，让连接页重读
+	act(func() {})() // Reload the connection page after swapping its dialer.
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("main window", func() bool { return h.a.screen == screenMain && !h.a.busy })

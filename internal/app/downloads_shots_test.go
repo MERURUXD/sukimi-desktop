@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 下载页按几种窗口宽度、深浅色出整页图，对照设计稿自查。设了 SUKIMI_DOWNLOADS_SHOTS（输出目录）才跑。
+// Capture full Downloads pages at different widths and color schemes for design comparison. Run only when SUKIMI_DOWNLOADS_SHOTS names an output directory.
 func TestDownloadsShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_DOWNLOADS_SHOTS")
 	if dir == "" {

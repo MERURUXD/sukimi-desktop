@@ -17,7 +17,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// appliedButFailed 让改图片缓存为 2048 的请求在服务端改完后仍回出错，像写入途中超时那样。
+// appliedButFailed updates the server's image cache setting to 2048 but returns an error, as if the request timed out during the write.
 func appliedButFailed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPatch || r.URL.Path != "/api/v1/server/settings" {
@@ -37,9 +37,9 @@ func appliedButFailed(next http.Handler) http.Handler {
 	})
 }
 
-// 连着 Shiki 的管理员在设置 › 服务端改服务端设置：下拉改一项只写那一项；数字填错不发；
-// 服务端拒掉的值提示出错，界面和服务端都留着原值；写失败但服务端已经改了的，重读后照服务端显示，
-// 不给重发旧值的「重试」。
+// A Shiki admin can change settings in Settings > Server. Changing a selector writes only that setting; invalid numbers are never sent.
+// If the server rejects a value, report the error and keep the original value in both places. If it applies the write despite the error, reload and show the server value.
+// Do not offer Retry that would resend the old value.
 func TestShikiServerSettingsForAdmin(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -113,7 +113,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	}
 }
 
-// 普通用户读不到服务端设置：只说明仅管理员可改，不报错、不给重试。
+// For non-admin users who cannot read server settings, show that only admins can change them, without an error or Retry.
 func TestShikiServerSettingsForUser(t *testing.T) {
 	s := shikitest.Start(t)
 	s.AddUser("reader", "reader-pass-1")

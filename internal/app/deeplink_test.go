@@ -26,7 +26,7 @@ func TestParseDeepLink(t *testing.T) {
 		{"sukimi://manga?id=7&sheet=other", deepLink{kind: deepWork, manga: 7, back: sectionHome}, true},
 		{"sukimi://read?manga=7&chapter=7002&acct=ab", deepLink{kind: deepRead, manga: 7, chapter: 7002, back: sectionHome, acct: "ab"}, true},
 		{"sukimi://read?manga=7&chapter=7002&back=updates", deepLink{kind: deepRead, manga: 7, chapter: 7002, back: sectionUpdate}, true},
-		// back 只认更新页，其余回首页
+		// The back parameter recognizes only Updates; all other values return to Home.
 		{"sukimi://read?manga=7&chapter=7002&back=settings", deepLink{kind: deepRead, manga: 7, chapter: 7002, back: sectionHome}, true},
 		{"sukimi://read?manga=7", deepLink{}, false},
 		{"sukimi://manga?id=-1", deepLink{}, false},
@@ -66,7 +66,7 @@ func TestDeepLinkReadsChapterAndBacksOut(t *testing.T) {
 
 	h.a.openURL(fmt.Sprintf("sukimi://read?manga=1&chapter=%d&acct=%s&back=updates", apitest.ChapterID(1, 1), linkAccount(h.a.account)))
 	h.until("reader", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 1 话") })
-	// 阅读中再点小组件：离开这一话，换成链接指的那一页
+	// Opening another widget link while reading leaves the chapter and goes to the linked page.
 	h.a.openURL("sukimi://library")
 	h.until("library", func() bool { return h.a.screen == screenMain && h.a.section == sectionLib })
 }
@@ -105,7 +105,7 @@ func TestNewerLinkCancelsPendingRead(t *testing.T) {
 	read := func(m, k int) string {
 		return fmt.Sprintf("sukimi://read?manga=%d&chapter=%d&acct=%s", m, apitest.ChapterID(m, k), linkAccount(h.a.account))
 	}
-	// 同一帧里连点两下：前一条还在取章节列表
+	// Open two links in the same frame while the first chapter list is still loading.
 	act(func() {
 		h.a.openURL(read(1, 2))
 		h.a.openURL("sukimi://library")

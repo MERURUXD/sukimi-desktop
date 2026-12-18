@@ -22,7 +22,7 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	h.until("library", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavDownloads())
 	h.until("queue", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
-	// 失败逐话一格；下载中与排队并为「队列」，按作品归拢：作品 1 只剩下载中的一话，作品 2、3 各两话
+	// Failures get one card per chapter. Active and queued chapters share the Queue, grouped by work: work 1 has one active chapter, and works 2 and 3 have two each.
 	var got []string
 	for _, r := range h.a.downloads.listRows(1) {
 		switch r.kind {
@@ -108,7 +108,7 @@ func joinWords(s []string) string {
 	return out
 }
 
-// 下载命令在书库等页面结束后，轮询链要接着排，不然首页与更新页的下载状态会冻住。
+// Download commands finishing on pages such as Library must keep polling alive, or download state freezes on Home and Updates.
 func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
 	oldPoll, oldIdle := downloadsPoll, downloadsIdlePoll
 	downloadsPoll, downloadsIdlePoll = 5*time.Millisecond, 5*time.Millisecond
@@ -124,14 +124,14 @@ func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
 	h.click(zh.NavLibrary())
 	h.until("Library page", func() bool { return h.a.section == sectionLib })
 
-	// 命令结束后（不在下载页）由产品自己排下一次：这里只驱动产品的 scheduleDownloads
+	// After the command finishes outside Downloads, the app schedules its own next poll. Drive only the app's scheduleDownloads here.
 	q.loading, q.command, q.err = false, nil, nil
 	before := h.fake.Requests("Downloads")
 	h.a.scheduleDownloads(q)
 	h.until("next scheduled poll after leaving the Downloads page", func() bool { return h.fake.Requests("Downloads") > before })
 }
 
-// 下载页封面和别处一样走 NSFW 模糊：标了的作品、整源标了且不在书库的作品都模糊，Shift + H 临时显示后看清。
+// Downloads uses the same NSFW cover blur as elsewhere, including marked works and out-of-library works from marked sources. Shift+H temporarily reveals them.
 func TestDownloadsCoverBlursNSFW(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -142,7 +142,7 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 		return color.RGBA{0, 0, 0, 255}
 	})
 	h.fake.CoverImage = func(int) []byte { return checker }
-	// 假作品 1 手动标 NSFW；作品 2 属于图源 3，整源标 NSFW；作品 3 没标
+	// Mark work 1 NSFW manually. Work 2 belongs to source 3, which is marked NSFW as a whole. Work 3 is unmarked.
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
 	h.fake.SetQueue([]apitest.Download{
@@ -152,7 +152,7 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 	})
 	h.connect()
 	h.until("library and marks", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
-	// 作品 2 拿出书库，只能靠下载队列带回的图源判断
+	// Remove work 2 from Library so its source can be identified only from the download queue.
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
 	delete(h.a.strays, 2)
 	h.a.libraryRev++
@@ -208,8 +208,8 @@ func TestDownloadsCoverBlursNSFW(t *testing.T) {
 	}
 }
 
-// 同作品多话归拢成一格：展开看到各话；整部置顶保持原先后挪到队首，全部移出只动这部；
-// 失败多于一话时组标题旁能一起重试；宽窗口两格并排。
+// Group multiple chapters into one work card and expand it to see them. Move the entire group to the front without reordering it; removing it affects only this work.
+// With multiple failures, retry all next to the group heading. Wide windows show two cards side by side.
 func TestDownloadGroupActionsAndWideColumns(t *testing.T) {
 	h := downloadHarness(t)
 	group := func(manga, n int) string { return zh.DownloadsGroupAccessible(apitest.FakeManga(manga).Title, n) }

@@ -184,7 +184,7 @@ func TestMigrationSearchFallsBackAndReportsCatalogError(t *testing.T) {
 	}
 }
 
-// 空回包是服务端没给出结果，不是没搜到：和全局搜索一样报失败、可重试。
+// An empty response means the server did not supply a result, not that no matches exist. Report a retryable failure, as global search does.
 func TestMigrationSearchTreatsNullPayloadAsFailure(t *testing.T) {
 	a, post := migrationSearchHarness(t, func(w http.ResponseWriter, r *http.Request, req migrationSearchRequest) bool {
 		switch req.OperationName {

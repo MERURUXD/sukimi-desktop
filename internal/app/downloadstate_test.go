@@ -25,7 +25,7 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 	act(func() { h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001, 2002}}) })()
 	h.until("remove downloads", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })
 	close(release)
-	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	// The library callback also reloads work marks, so the result count can exceed two. The callback clears busy.
 	h.until("Stale library callback applied", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.mangas[1].downloaded != 0 {
 		t.Fatal("A stale library response restored the download badge")
@@ -47,9 +47,9 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001}})
 	h.until("remove downloads", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })
 	close(release)
-	// 结果计数到 2 不代表详情快照已经填好（章节由 fill 单独落地），下标前先等结构就绪
-	// 结果计数到 2 不代表详情快照已经填好（章节由 fill 单独落地），下标前先等结构就绪；
-	// 重读作品标记的那几次回调会把计数推到 2 以上，所以用 >= 而不是等某一个具体值
+	// Two results do not mean the detail snapshot is ready: fill applies chapters separately. Wait for the data before indexing it.
+	// Two results do not mean the detail snapshot is ready: fill applies chapters separately. Wait for the data before indexing it.
+	// Work mark reload callbacks can push the count above two, so use >= rather than waiting for an exact count.
 	h.until("Stale details callback applied", func() bool { return *applied >= 2 && len(h.a.detail.chapters) >= 2 })
 	if h.a.detail.chapters[0].downloaded || !h.a.detail.chapters[1].downloaded {
 		t.Fatal("A stale details response restored the deleted download or altered another chapter's mark")
@@ -61,8 +61,8 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	}
 }
 
-// 长队列按作品归拢：同一部作品在三组里各占一格，失败组逐话一格；单列双列下每行键都不撞，
-// 每话恰好落在一格里。
+// Group the long queue by work: the same work gets one card in each of three groups, and failures get one card per chapter. Row keys are unique in both column modes.
+// Each chapter appears in exactly one card.
 func TestDownloadRowKeysStayUniqueInLongQueue(t *testing.T) {
 	q := &downloads{}
 	for ch := 1; ch <= 1002; ch++ {

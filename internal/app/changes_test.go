@@ -17,7 +17,7 @@ import (
 
 func init() { changeDelay = 30 * time.Millisecond }
 
-// 别的设备标了已读：开着的详情和书库的未读数跟着变；读着的时候先压着，退出阅读器再重读。
+// A read change from another device updates open details and library unread counts. While reading, defer the refresh until the reader closes.
 func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
@@ -56,7 +56,7 @@ func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 	act(h.a.leaveReader)()
 	h.until("reload after leaving the reader", func() bool { return h.a.detail.m.unread == 1 })
 
-	// 切到别栏时详情留在书库栏，回来不重取：变了也要重取
+	// Switching tabs retains details in Library without reloading them on return. A change still requires a refresh.
 	d := h.a.detail
 	act(func() { h.a.goTo(sectionHistory) })()
 	markRead(t, admin, chapters[0], false)
@@ -70,14 +70,14 @@ func markRead(t *testing.T, c *client.Client, ch int, read bool) {
 	}
 }
 
-// 变更到时详情正在取：途中那份是变之前的，到了不用，再取一次。
+// If details are in flight when a change arrives, discard the pre-change result and fetch again.
 func TestShikiChangeDuringDetailLoad(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	s.Import(admin, shikiBook())
 	_, chapters := shikiChapters(t, admin)
 	h := newHarness(t, "NONE", nil, "")
-	// hold 打开时，作品详情照常从服务端读出，扣着不回，直到 release
+	// With hold enabled, read details from the server as usual but do not return them until release.
 	var hold atomic.Bool
 	held, release := make(chan struct{}, 1), make(chan struct{})
 	manga := regexp.MustCompile(`^/api/v1/manga/\d+$`)
@@ -119,7 +119,7 @@ func TestShikiChangeDuringDetailLoad(t *testing.T) {
 	h.until("retry to fetch the changed data", func() bool { return !d.refreshing && d.chapters[0].read })
 }
 
-// 变更到时追踪网站列表、作品的追踪记录正在取：途中那份作废，重取。
+// If tracker sites or work tracking records are in flight when a change arrives, discard the in-flight results and refetch.
 func TestChangeDuringTrackingLoad(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -129,7 +129,7 @@ func TestChangeDuringTrackingLoad(t *testing.T) {
 	h.settle()
 	id := h.a.detail.m.id
 
-	h.a.tracking = nil // 还没取到过
+	h.a.tracking = nil // No result has arrived yet.
 	tr := h.a.trackingData()
 	h.a.loadTrackers()
 	h.a.loadMangaTracks(id)
@@ -142,7 +142,7 @@ func TestChangeDuringTrackingLoad(t *testing.T) {
 	}
 }
 
-// 别的设备装卸插件、改了图源设置：浏览页建过就重取图源与扩展列表，切到别栏也一样。
+// If another device installs or removes a plugin or changes source settings, refresh sources and extensions once Browse has been built, even from another tab.
 func TestSourcesChangeReloadsBrowseLists(t *testing.T) {
 	h := browseHarness(t)
 	h.until("extension list", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extState.loading })

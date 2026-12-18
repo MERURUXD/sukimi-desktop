@@ -111,7 +111,7 @@ func TestHomeContinueCoverFliesToDetail(t *testing.T) {
 	}
 }
 
-// 设 SUKIMI_HOME_SHOTS=目录 go test ./internal/app -run ContinueShots 导出继续阅读各状态截图（假服务端素材）。
+// Export Continue Reading state screenshots with fake-server assets: SUKIMI_HOME_SHOTS=/path/to/output go test ./internal/app -run ContinueShots
 func TestContinueShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
@@ -182,7 +182,7 @@ func TestContinueShots(t *testing.T) {
 	save(h, "empty-half-dark-1100")
 }
 
-// 也在读放满 5 部时，不重复显示当前这部，且最窄的半宽紧凑档和两栏档里小封面都不伸进卡片内边距。
+// When Also Reading has five works, exclude the current work. Small covers stay inside the card padding in both the narrowest half-width compact layout and the two-column layout.
 func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -330,7 +330,7 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 	}
 }
 
-// 一部长篇占满了最近阅读窗口时，两种样式仍提供续读和详情，不显示查询上限。
+// If one long series fills the recent-reading window, both styles still provide Resume and Details without exposing the query limit.
 func TestHomeQueueDoesNotShowRecentWindowLimit(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.Mangas, h.fake.Chapters = 6, backend.RecentReadsLimit+10
@@ -374,7 +374,7 @@ func TestHomeQueueDoesNotShowRecentWindowLimit(t *testing.T) {
 	})
 }
 
-// 换作品时主按钮的封面色渐变过去，不是一下换掉；减少动画时一帧换好。
+// When the work changes, transition the primary button's cover color rather than jumping. With reduced motion, switch in a single frame.
 func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
 	heavyTest(t)
 	h := homeHarness(t)
@@ -384,7 +384,7 @@ func TestHomeContinueColorsFadeOnSwap(t *testing.T) {
 	h.motionOn()
 	h.tt.MoveTo(ui.Point{X: 1, Y: 899})
 	h.tt.Advance(time.Second)
-	// 取主按钮左端圆角内侧一点，避开图标和字
+	// Sample just inside the left rounded edge of the primary button, away from the icon and text.
 	fill := func() color.RGBA {
 		t.Helper()
 		r, _ := h.a.homePage.current()

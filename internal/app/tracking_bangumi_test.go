@@ -85,7 +85,7 @@ func TestTrackingBangumiOnlyExplicitLoadAndSharedStore(t *testing.T) {
 func TestTrackingBangumiManualSelectionIsFIFOIncludingPersistedMatch(t *testing.T) {
 	h := trackingHarness(t)
 	fakePublicBangumi(t, h, nil)
-	// 书库载入后作品标记也查一次账号，等它查完再数，只数匹配发出的
+	// Work marks also look up the account after Library loads. Wait for that lookup before counting requests from matching alone.
 	h.until("account resolved from work marks", func() bool { return h.a.marks.user != nil })
 	before := h.fake.Requests("CurrentUser")
 	ready, release := gateDownloadResponse(t, h, "CurrentUser")
@@ -250,7 +250,7 @@ func TestTrackingMalformedInnerRecordsAreNotSuccessful(t *testing.T) {
 	}
 }
 
-// bgm.tv 时常出错：评分过期后刷新失败，照旧显示旧分且不报错，绑定与自动匹配两条路都一样。
+// bgm.tv can fail intermittently. If refreshing an expired rating fails, continue showing the stale rating without an error for both linking and auto-matching.
 func TestTrackingBangumiExpiredRatingSurvivesRefreshFailure(t *testing.T) {
 	for _, bound := range []bool{true, false} {
 		t.Run(map[bool]string{true: "绑定", false: "自动匹配"}[bound], func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestTrackingBangumiExpiredRatingSurvivesRefreshFailure(t *testing.T) {
 			before := count.Load()
 			now.Add(int64(bangumi.SubjectTTL))
 			fail.Store(true)
-			h.a.bangumi = nil // 相当于重开程序：界面上还没有评分，只有本地缓存
+			h.a.bangumi = nil // Simulate a restart: ratings are not in the UI yet and exist only in the local cache.
 			load()
 			if count.Load() == before {
 				t.Fatal("Expired rating was not refreshed")

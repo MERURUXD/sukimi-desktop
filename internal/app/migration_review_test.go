@@ -10,7 +10,7 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	h := migrationHarness(t)
 	const oldKey = "sukimi.later.1.1"
 	h.fake.SetGlobalMeta(oldKey, "1000")
-	// 下面数的写入只算迁移发的：别让稍后再看把读完的目标扫掉
+	// Count only migration writes below. Prevent Read Later cleanup from removing the finished target.
 	h.a.cfg.LaterAutoRemove = "off"
 	var offline atomic.Bool
 	trackingResponses(t, h, func(op string, body []byte) []byte {
