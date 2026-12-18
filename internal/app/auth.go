@@ -49,11 +49,11 @@ func (a *app) connect() {
 	dial := a.dial
 	a.later(func() func() {
 		if addr != connect.LocalAddr {
-			// 换去别的服务端：内置的没人看着了，关掉它，别让定时更新还在跑
+			// Stop embedded Shiki when switching away; otherwise its scheduled updates keep running unattended.
 			stopLocal(dial)
 		}
 		info, err := dial.Probe(ctx, addr)
-		// 还没有账号的 Shiki 照常开会话，去初始化页建第一个管理员
+		// An uninitialized Shiki still needs a session so setup can create its first administrator.
 		setup := errors.Is(err, backend.ErrSetupRequired)
 		if setup {
 			err = nil
@@ -109,7 +109,7 @@ func (a *app) connect() {
 				// Clearing snapshots also resets widget state on the UI thread.
 				// Do it before the new session writes its snapshots and widgets.
 				a.dropSnaps()
-				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
+				// The notification baseline uses the old server's clock, and the away timestamp belongs to that server's favorites. Reset both on a switch.
 				if addr == connect.LocalAddr && a.cfg.Server != connect.LocalAddr {
 					a.cfg.LastRemote = a.cfg.Server
 				}
@@ -128,7 +128,7 @@ func (a *app) connect() {
 			default:
 				a.authProblem = connectProblem(err)
 				if shelf != nil {
-					// 探测通了但会话没恢复：还留在书架上，书架按「没有会话」认离线
+					// The probe succeeded but restore did not. Retain the shelf and clear the session so it remains offline.
 					a.conn, a.off = nil, shelf
 				}
 			}
@@ -163,7 +163,7 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, a
 	return acct, st, err
 }
 
-// openShelf 打开连不上时给看的离线副本：上次连上的那个账号的。
+// openShelf opens offline copies for the last account used at this server address.
 func openShelf(root string, last backend.Account, addr string) (*offline.Store, error) {
 	if root == "" || !last.Resolved() {
 		return nil, nil
@@ -171,7 +171,7 @@ func openShelf(root string, last backend.Account, addr string) (*offline.Store, 
 	return openOffline(root, last, addr)
 }
 
-// noteOfflineOpen 记下离线副本这次打没打开：打不开时提示一次，原因留在「设置 › 离线阅读」里。
+// noteOfflineOpen reports an opening failure once and keeps the cause under Settings › Offline Reading (“设置 › 离线阅读”).
 func (a *app) noteOfflineOpen(err error) {
 	a.offlineOpenErr = err
 	if err != nil {
@@ -207,7 +207,7 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 	}
 }
 
-// tooOldProblem：Shiki 的版本号比不出新旧（开发版是 dev），只说要升级。
+// tooOldProblem asks for an upgrade without comparing Shiki version strings, since development builds report dev.
 func tooOldProblem(info backend.ServerInfo) catalogError {
 	if info.Instance.Kind == backend.Shiki {
 		return locales.Messages.AuthShikiTooOld
@@ -215,7 +215,7 @@ func tooOldProblem(info backend.ServerInfo) catalogError {
 	return func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, info.MinVersion) }
 }
 
-// localProblem 说内置 Shiki 为什么起不来、怎么办；别的原因带原话。
+// localProblem explains why embedded Shiki could not start and what to do; unrecognized causes retain the original error.
 func localProblem(e *connect.LocalError) catalogError {
 	switch e.Kind {
 	case connect.LocalInUse:
@@ -254,7 +254,7 @@ func (a *app) authMessage(m locales.Messages) (text string, problem bool) {
 }
 
 func (a *app) login() {
-	// 密码只在这次请求里用，马上从界面状态里清掉
+	// Clear the password from UI state immediately; only this request uses the captured value.
 	user, pw := strings.TrimSpace(a.username), a.password
 	a.password = ""
 	if user == "" || pw == "" {
@@ -315,7 +315,7 @@ type signedIn struct{ err error }
 
 func (e signedIn) Error() string { return e.err.Error() }
 
-// signIn 跑登录或初始化，成功了换上账号进主界面，失败按 problem 说。
+// signIn runs sign-in or setup, installs the account and enters the main screen on success, or formats the failure via problem.
 func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(error) catalogError) {
 	a.busy, a.authProblem, a.authNotice = true, nil, nil
 	s, ctx, server, addr, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.cfg.Server, a.activeOfflineRoot(), a.offStore()
@@ -390,29 +390,29 @@ func (a *app) changeServer() {
 	a.dropLocalAddr()
 }
 
-// dropLocalAddr 换掉地址框里内置 Shiki 的地址：它不是网址，留着用户只能在后面接着打字。
-// 填回最近连的那台网络服务端，切回去不用重打地址。
+// dropLocalAddr removes the embedded Shiki sentinel from the editable address field; it is not a URL.
+// Restore the last remote server so the user can switch back without retyping.
 func (a *app) dropLocalAddr() {
 	if a.server == connect.LocalAddr {
 		a.server = a.cfg.LastRemote
 		if a.cfg.Server != connect.LocalAddr {
-			// 还没换成内置（起不来）：最近连的就是 Server
+			// If embedded Shiki never started, Server still holds the last remote address.
 			a.server = a.cfg.Server
 		}
 	}
 }
 
-// 认证页的版式：左边一栏是书页，右边一栏是表单，整体在窗口里居中。
+// Center the book and form together, with the book on the left.
 const (
 	formW      = 356
-	formGap    = 16 // 书页一栏与表单之间
-	formRight  = 28 // 表单右侧留白；三栏加起来正好是窗口最窄的 860
-	formFooter = 44 // 窗口底部放语言按钮的一条
+	formGap    = 16 // Gap between the book and form columns.
+	formRight  = 28 // Right-side form padding. With the gap, book and form widths, this fills the 860 DIP minimum window width.
+	formFooter = 44 // Reserve a strip at the bottom for the language picker.
 )
 
 func (a *app) formFrame(title string, subtitle, body func()) {
 	c := ui.Current()
-	// 换了一页表单，之前输入过的痕迹不再算作已经回应了错误
+	// Edits in the previous form do not count as a response to an error in this one.
 	a.authEdited = false
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	winSize := root.Size()
@@ -439,8 +439,8 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 					return style.CursorGrab
 				}),
 			)
-			// 窗口矮、表单长（初始化页四栏）时表单这一栏整栏滚动，书页不动，也不压住提交按钮。
-			// 滚动区底下让出语言按钮那一条，滚到一半也不会从按钮底下穿过；上下留白差同样的量，表单仍按整窗居中
+			// Scroll only the form on short windows, especially with the four-field setup form. Keep the book still and the submit button reachable.
+			// Reserve the language picker's strip outside the scroll area and offset the vertical padding to keep the form centered in the full window.
 			ui.Column().Style(style.Width(formGap+formW+formRight), style.Height(style.Fill), style.Padding(0, 0, formFooter, 0), style.NoShrink(true)).Children(func() {
 				ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 					form = ui.Column().Style(
@@ -481,12 +481,12 @@ func (a *app) formFrame(title string, subtitle, body func()) {
 	}))
 }
 
-// authFailing 报告表单刚出了错、用户还没改过输入：书页合上，输入框描红。
+// authFailing reports an unanswered form error, which closes the book and marks the inputs in red.
 func (a *app) authFailing() bool {
 	return a.authProblem != nil && !a.busy && !a.authEdited
 }
 
-// formRise 让表单的一块在进场时从下方淡入，各块按 delay 错开。
+// formRise fades a form section in from below; delay staggers the sections.
 func formRise(delay time.Duration, body func()) {
 	k := ui.Keyframes([]ui.Keyframe{
 		{At: 0, Value: 0},
@@ -499,7 +499,7 @@ func formRise(delay time.Duration, body func()) {
 	).Children(body)
 }
 
-// formLanguagePicker 是认证页右下角的界面语言：平时只是一行浅字，悬停才显出底色，菜单向上展开。
+// formLanguagePicker is muted text at the lower right. It gains a background on hover and opens its menu upward.
 func (a *app) formLanguagePicker() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -542,7 +542,7 @@ func (a *app) formInput(label, hint string, input func() ui.Element) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	f := ui.Field(label, func() {
-		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动；出错时描红，改了输入就恢复
+		// Reserve a transparent 1.5 DIP border to avoid a layout shift on focus. Use red on failure until the user edits the input.
 		input().Label(label).OnChange(act(func() { a.authEdited = true })).Style(
 			style.Height(48), style.Padding(0, 20), style.Radius(24), style.FontSize(fontBody),
 			style.Background(fillColor(t)), style.BorderWidth(1.5),
@@ -564,7 +564,7 @@ func (a *app) formSubmit(label, busyLabel string, submit func()) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	// 固定预留一行高度，错误信息出现时按钮不下跳
+	// Reserve one line for status text so the button does not shift when an error appears.
 	ui.Text(live(func() string {
 		msg, _ := a.authMessage(m)
 		return msg
@@ -636,7 +636,7 @@ func (a *app) connectView() {
 			return in.Key("server").Disabled(busy)
 		})
 		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
-		// 没有本机数据目录（演示模式、找不到用户目录）时内置 Shiki 起不来，不列这一项
+		// Hide embedded Shiki if no local data directory is available (for example, in demo mode or when the user directory cannot be found).
 		ui.Show(live(func() bool { return a.dial.LocalDir() != "" }), func() {
 			formLink("run-local", m.AuthRunLocal(), busy, func() {
 				a.server = connect.LocalAddr
@@ -646,7 +646,7 @@ func (a *app) connectView() {
 	})
 }
 
-// formLink 是表单底下的次要入口。
+// formLink renders a secondary action beneath the form.
 func formLink(key, label string, off func() bool, do func()) {
 	if off == nil {
 		off = func() bool { return false }
@@ -662,7 +662,7 @@ func formLink(key, label string, off func() bool, do func()) {
 	link.OnClick(act(do))
 }
 
-// stopLocal 关内置 Shiki，最多等手里的请求 10 秒。
+// stopLocal stops embedded Shiki and allows up to ten seconds for in-flight requests to finish.
 func stopLocal(d *connect.Dialer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -689,7 +689,7 @@ func (a *app) loginView() {
 			return ui.TextInput(userSig).Key("username").Disabled(busy)
 		})
 		a.formInput(m.AuthPassword(), m.AuthPasswordHint(), func() ui.Element {
-			// 禁用会丢焦点：在密码框里回车提交的，登录失败后把焦点还回来，不用再点就能重输
+			// Disabling the field drops focus. After a failed Enter submission, return focus so the user can retype without clicking.
 			refocus := false
 			in := ui.TextInput(passSig).Password(true).OnSubmit(act(func() {
 				refocus = true
@@ -708,7 +708,7 @@ func (a *app) loginView() {
 	})
 }
 
-// setupView 是还没有账号的 Shiki 的初始化页：建第一个管理员。
+// setupView creates the first administrator on a Shiki server with no accounts.
 func (a *app) setupView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
