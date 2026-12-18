@@ -48,7 +48,7 @@ func TestAboutSettingsRendersEnglishCatalogText(t *testing.T) {
 	a := &app{}
 	tt := newTester(func() { a.aboutSettings() })
 	tt.SetLocale("en")
-	for _, text := range []string{"Version 0.1.0", "Check for updates", "Data directory", "Open-source licenses"} {
+	for _, text := range []string{"Version 0.1.0", "Check for new version", "Data directory", "Open-source licenses"} {
 		if !tt.HasText(text) {
 			t.Errorf("English about settings does not contain %q; texts: %q", text, tt.Texts())
 		}

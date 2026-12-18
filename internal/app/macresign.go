@@ -54,7 +54,7 @@ func (e *resignError) Error() string {
 func (e *resignError) text(m locales.Messages) string {
 	switch e.kind {
 	case resignIdentity:
-		return m.SettingsUpdateErrorIdentity(e.team)
+		return m.SettingsUpdateErrorIdentity()
 	case resignKeychain:
 		return m.SettingsUpdateErrorKeychain()
 	case resignVerify:

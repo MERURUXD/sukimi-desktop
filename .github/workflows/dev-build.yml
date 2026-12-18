@@ -7,7 +7,7 @@
 #
 # 未签名：没有代码签名证书时 internal/tools/release 对 macOS 做临时签名，Windows 不签。
 # 版本号是 mygo.json 的下一个补丁号加 -dev.<构建号>，如 0.1.1-dev.42：比当前正式版新，又低于下一个正式版。
-# 提交 SHA 编进 buildCommit，关于页显示。macOS 仍是临时签名，本机已用证书签名的安装由客户端重签。
+# 关于页只显示版本线（如 0.1.1 Dev）。macOS 仍是临时签名，本机已用证书签名的安装由客户端重签。
 name: dev-build
 
 on:
@@ -26,7 +26,7 @@ concurrency:
 env:
   GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
-  MYGO_LDFLAGS: -X github.com/MERURUXD/sukimi-desktop/internal/app.buildIcon=dev -X github.com/MERURUXD/sukimi-desktop/internal/app.buildChannel=dev -X github.com/MERURUXD/sukimi-desktop/internal/app.buildCommit=${{ github.sha }}
+  MYGO_LDFLAGS: -X github.com/MERURUXD/sukimi-desktop/internal/app.buildIcon=dev -X github.com/MERURUXD/sukimi-desktop/internal/app.buildChannel=dev
   BUILD: ${{ github.run_number }}
   MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
 
@@ -52,7 +52,9 @@ jobs:
           node scripts/dev-icons.cjs
           version=$(node -e 'const [a,b,c]=require("./mygo.json").version.split(".").map(Number);console.log(a+"."+b+"."+(c+1)+"-dev."+process.env.BUILD)')
           mkdir -p build
-          printf '## %s\n\n%s %s\n' "$version" "${GITHUB_SHA::7}" "$(git log -1 --format=%s)" > build/release-notes.md
+          # 应用内显示的更新说明：只留提交标题的概述，去掉 type(scope): 前缀和末尾的 (#PR)
+          summary=$(git log -1 --format=%s | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/ \(#[0-9]+\)$//')
+          printf '## %s\n\n%s\n' "$version" "$summary" > build/release-notes.md
           go run ./internal/tools/release -platform windows/amd64 -version "$version"
       - name: Package
         run: |
@@ -106,7 +108,9 @@ jobs:
           node scripts/dev-icons.cjs
           version=$(node -e 'const [a,b,c]=require("./mygo.json").version.split(".").map(Number);console.log(a+"."+b+"."+(c+1)+"-dev."+process.env.BUILD)')
           mkdir -p build
-          printf '## %s\n\n%s %s\n' "$version" "${GITHUB_SHA::7}" "$(git log -1 --format=%s)" > build/release-notes.md
+          # 应用内显示的更新说明：只留提交标题的概述，去掉 type(scope): 前缀和末尾的 (#PR)
+          summary=$(git log -1 --format=%s | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/ \(#[0-9]+\)$//')
+          printf '## %s\n\n%s\n' "$version" "$summary" > build/release-notes.md
           go run ./internal/tools/release -platform darwin/arm64 -version "$version"
       - name: Package
         run: |

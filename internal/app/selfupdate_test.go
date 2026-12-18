@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -141,7 +143,7 @@ func TestPilotDevUpdate(t *testing.T) {
 	click(m.SettingsActionCheckUpdate())
 	h.until("update found", frame, func() bool { return h.a.updater().phase == updAvailable })
 	tt.Frame()
-	for _, want := range []string{m.SettingsUpdateDevAvailable("0.1.1-dev.7"), offer.notes, m.SettingsActionDownloadUpdate()} {
+	for _, want := range []string{m.SettingsUpdateDevAvailable(), offer.notes, m.SettingsActionDownloadUpdate()} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q: %q", want, tt.Texts())
 		}
@@ -155,7 +157,7 @@ func TestPilotDevUpdate(t *testing.T) {
 	close(release)
 	h.until("update ready", frame, func() bool { return h.a.updater().phase == updReady })
 	tt.Frame()
-	if !tt.HasText(m.SettingsUpdateReady("0.1.1-dev.7")) {
+	if !tt.HasText(m.SettingsUpdateReady()) {
 		t.Fatalf("ready state is not shown: %q", tt.Texts())
 	}
 	click(m.SettingsActionRestartUpdate())
@@ -182,7 +184,7 @@ func TestDevUpdateCancelAndRetry(t *testing.T) {
 
 	h.a.installDevUpdate()
 	h.until("install failed", nil, func() bool { return h.a.updater().phase == updFailed })
-	if got, want := h.a.devUpdateHint(m), m.SettingsUpdateFailed(m.SettingsUpdateErrorIdentity("TEAM123")); got != want {
+	if got, want := h.a.devUpdateHint(m), m.SettingsUpdateErrorIdentity(); got != want {
 		t.Fatalf("hint = %q, want %q", got, want)
 	}
 	fail = false
@@ -328,4 +330,36 @@ func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
 	tt.Frame()
 	picker(m.SettingsUpdateChannelOff())
 	pilotReports(t, tt)
+}
+
+func TestDisplayVersionHidesTheBuildNumber(t *testing.T) {
+	for in, want := range map[string]string{"0.1.1-dev.193": "0.1.1 Dev", "0.1.0": "0.1.0", "1.0.0-rc.1": "1.0.0-rc.1"} {
+		if got := displayVersion(in); got != want {
+			t.Errorf("displayVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+type errFeed struct{ err error }
+
+func (f errFeed) Enabled() bool                              { return true }
+func (f errFeed) Check(context.Context) (updateOffer, error) { return nil, f.err }
+
+func TestUpdateCheckTellsAMissingBuildFromANetworkError(t *testing.T) {
+	m := locales.In("zh-CN")
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("%w: GET x: 404 Not Found", errNoDevBuild), m.SettingsUpdateErrorUnpublished()},
+		{errors.New("dial tcp: lookup github.com: no such host"), m.SettingsUpdateErrorCheck()},
+	} {
+		h := newUpdateHarness(t, nil)
+		h.a.shell.updates = errFeed{tc.err}
+		h.a.checkDevUpdate(false)
+		h.until("check failed", nil, func() bool { return h.a.updater().phase == updFailed })
+		if got := h.a.devUpdateHint(m); got != tc.want {
+			t.Fatalf("%v: hint %q, want %q", tc.err, got, tc.want)
+		}
+	}
 }

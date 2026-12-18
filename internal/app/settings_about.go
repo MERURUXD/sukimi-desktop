@@ -187,7 +187,9 @@ func (a *app) devUpdateSettings(m locales.Messages) {
 			// One row carries the state, the download progress and the release notes, so the group does not grow extra rows mid-download.
 			settingLine(func() {
 				settingName(m.SettingsAboutUpdateCheck())
-				settingHint(live(func() string { return a.devUpdateHint(m) }))
+				settingsShow(live(func() bool { return a.devUpdateHint(m) != "" }), func() {
+					settingHint(live(func() string { return a.devUpdateHint(m) }))
+				})
 				settingsShow(live(func() bool { return a.updater().phase == updDownloading }), func() {
 					ui.Row().Style(style.Width(style.Fill), style.Margin(6, 0, 2, 0)).Children(func() {
 						kitProgressBarLive(live(a.devUpdateProgress), 4)

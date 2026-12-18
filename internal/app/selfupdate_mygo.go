@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,10 @@ func (mygoFeed) Enabled() bool { return mygo.Updater.Enabled() }
 
 func (mygoFeed) Check(ctx context.Context) (updateOffer, error) {
 	up, err := mygo.Updater.Check(ctx)
+	// MyGo reports a missing manifest only as text: "GET <url>: 404 Not Found".
+	if err != nil && strings.HasSuffix(err.Error(), ": 404 Not Found") {
+		return nil, fmt.Errorf("%w: %w", errNoDevBuild, err)
+	}
 	if err != nil || up == nil {
 		return nil, err
 	}

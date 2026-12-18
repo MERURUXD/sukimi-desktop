@@ -1653,7 +1653,7 @@
   "settingsAboutLicensesCloseAria": "Close open-source licenses",
   "settingsAboutLicensesTitle": "Open-source licenses",
   "settingsAboutUpdateAvailable": "Version {version} is available. Download the installer from the release page.",
-  "settingsAboutUpdateCheck": "Software update",
+  "settingsAboutUpdateCheck": "App updates",
   "settingsAboutUpdateChecking": "Checking…",
   "settingsAboutUpdateCurrent": "You have the latest version.",
   "settingsAboutUpdateError": "Could not check: {detail}",
@@ -1665,7 +1665,7 @@
   "settingsActionBack": "Back",
   "settingsActionBackTooltip": "Back (Esc or mouse side button)",
   "settingsActionChange": "Change…",
-  "settingsActionCheckUpdate": "Check for updates",
+  "settingsActionCheckUpdate": "Check for new version",
   "settingsActionCollapse": "Collapse",
   "settingsActionDelete": "Delete",
   "settingsActionDownload": "Download",
@@ -3191,19 +3191,11 @@
   "readerEndPull": "Keep pulling",
   "labIconNameBooks": "Books",
   "settingsUpdateChannel": "Update channel",
-  "settingsUpdateChannelHint": "The Stable channel is not open yet. Switching channels never installs another build on its own.",
-  "settingsUpdateChannelDev": "Dev rolling builds",
-  "settingsUpdateChannelOff": "No in-app updates",
-  "settingsUpdateChannelDevHint": "Downloads and installs Dev builds in the app after checking the release signature.",
-  "settingsUpdateDevCurrent": "You have the latest Dev build",
-  "@settingsUpdateDevAvailable": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateDevAvailable": "{version} is available",
+  "settingsUpdateChannelHint": "Dev builds follow the latest code and may be unstable. The stable channel is not open yet.",
+  "settingsUpdateChannelDev": "Dev",
+  "settingsUpdateChannelOff": "Off",
+  "settingsUpdateDevCurrent": "You're up to date.",
+  "settingsUpdateDevAvailable": "A new Dev build is available.",
   "@settingsUpdateDownloading": {
     "placeholders": {
       "percent": {
@@ -3211,50 +3203,21 @@
       }
     }
   },
-  "settingsUpdateDownloading": "Downloading {percent}",
-  "settingsUpdateVerifying": "Verifying and preparing the update…",
-  "@settingsUpdateReady": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateReady": "{version} is ready. Restart to use it now, or it takes effect at the next launch.",
-  "@settingsUpdateFailed": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateFailed": "Update failed: {detail} The installed version is unchanged.",
-  "settingsUpdateErrorCheck": "Could not reach the Dev update feed. Check your connection and try again.",
-  "settingsUpdateErrorInstall": "The download or its verification did not complete.",
-  "@settingsUpdateErrorIdentity": {
-    "placeholders": {
-      "team": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateErrorIdentity": "No valid signing certificate of team {team} is in your keychain. Sign in to the same Apple ID in Xcode › Settings › Accounts, create an Apple Development certificate under Manage Certificates, then try again.",
-  "settingsUpdateErrorKeychain": "The keychain refused access while signing. Try again and choose Allow when asked, or unlock the login keychain first.",
-  "settingsUpdateErrorSign": "Re-signing the update on this Mac failed.",
-  "settingsUpdateErrorVerify": "The signed update does not match the installed app, so it was discarded.",
-  "settingsUpdateErrorStage": "The downloaded update could not be found. Try again.",
-  "settingsActionDownloadUpdate": "Download Update",
-  "settingsActionRestartUpdate": "Restart Now",
-  "settingsUpdateAutoCheck": "Check for Dev updates in the background",
-  "settingsUpdateAutoCheckHint": "New builds are shown here and never interrupt reading.",
-  "@updateFound": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "updateFound": "Dev build {version} is available. Install it from Settings › About.",
+  "settingsUpdateDownloading": "Getting the new version {percent}",
+  "settingsUpdateVerifying": "Installing…",
+  "settingsUpdateReady": "The new version is ready. Restart to use it.",
+  "settingsUpdateErrorCheck": "Couldn't reach the update server. Check your connection.",
+  "settingsUpdateErrorInstall": "The new version didn't arrive in full. Try again.",
+  "settingsUpdateErrorIdentity": "The signing certificate has expired or isn't on this Mac. Sign in to your Apple ID again in Xcode › Settings › Accounts, then try again.",
+  "settingsUpdateErrorKeychain": "Installing needs access to your keychain. Try again and choose Always Allow.",
+  "settingsUpdateErrorSign": "Couldn't sign the new version on this Mac. Try again.",
+  "settingsUpdateErrorVerify": "The new version failed a safety check and wasn't installed.",
+  "settingsUpdateErrorStage": "Couldn't find the new version. Try again.",
+  "settingsActionDownloadUpdate": "Get new version",
+  "settingsActionRestartUpdate": "Restart to update",
+  "settingsUpdateAutoCheck": "Check for new versions automatically",
+  "settingsUpdateAutoCheckHint": "Get a reminder when a new version is out, never while reading.",
+  "updateFound": "A new Dev build is available. Get it in Settings › About.",
   "@updateRolledBack": {
     "placeholders": {
       "version": {
@@ -3262,5 +3225,6 @@
       }
     }
   },
-  "updateRolledBack": "{version} did not start correctly, so the previous version was restored"
+  "updateRolledBack": "{version} did not start correctly, so the previous version was restored",
+  "settingsUpdateErrorUnpublished": "No Dev build is available yet."
 }

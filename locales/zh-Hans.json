@@ -2620,7 +2620,7 @@
   "settingsAboutLicensesCloseAria": "关闭开源许可",
   "settingsAboutLicensesTitle": "开源许可",
   "settingsAboutUpdateAvailable": "有新版本 {version}，到发布页下载安装包",
-  "settingsAboutUpdateCheck": "软件更新",
+  "settingsAboutUpdateCheck": "应用更新",
   "settingsAboutUpdateChecking": "正在检查…",
   "settingsAboutUpdateCurrent": "已经是最新版本",
   "settingsAboutUpdateError": "检查更新失败：{detail}",
@@ -2632,7 +2632,7 @@
   "settingsActionBack": "返回",
   "settingsActionBackTooltip": "返回（Esc、鼠标侧键）",
   "settingsActionChange": "更改…",
-  "settingsActionCheckUpdate": "检查更新",
+  "settingsActionCheckUpdate": "检查新版本",
   "settingsActionCollapse": "收起",
   "settingsActionDelete": "删除",
   "settingsActionDownload": "去下载",
@@ -4392,20 +4392,12 @@
   "readerEndUnsure": "章节列表可能不是最新的，无法确认是否还有下一话",
   "readerEndPull": "继续下拉",
   "labIconNameBooks": "一摞书",
-  "settingsUpdateChannel": "更新通道",
-  "settingsUpdateChannelHint": "正式版通道尚未开放。切换通道不会自动改装其他构建。",
-  "settingsUpdateChannelDev": "Dev 滚动构建",
-  "settingsUpdateChannelOff": "不接收应用内更新",
-  "settingsUpdateChannelDevHint": "在应用内下载并安装 Dev 构建，安装前校验发布签名。",
-  "settingsUpdateDevCurrent": "已是最新的 Dev 构建",
-  "@settingsUpdateDevAvailable": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateDevAvailable": "可更新到 {version}",
+  "settingsUpdateChannel": "更新渠道",
+  "settingsUpdateChannelHint": "Dev 版随代码更新，可能不稳定。正式版渠道暂未开放",
+  "settingsUpdateChannelDev": "Dev 版",
+  "settingsUpdateChannelOff": "关闭",
+  "settingsUpdateDevCurrent": "已是最新版",
+  "settingsUpdateDevAvailable": "有新的 Dev 版本",
   "@settingsUpdateDownloading": {
     "placeholders": {
       "percent": {
@@ -4413,50 +4405,21 @@
       }
     }
   },
-  "settingsUpdateDownloading": "正在下载 {percent}",
-  "settingsUpdateVerifying": "正在校验并准备安装…",
-  "@settingsUpdateReady": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateReady": "{version} 已就绪。重启即可使用，不重启则在下次启动时生效。",
-  "@settingsUpdateFailed": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateFailed": "更新失败：{detail} 当前版本未改动。",
-  "settingsUpdateErrorCheck": "暂时无法获取 Dev 更新信息，请检查网络后重试。",
-  "settingsUpdateErrorInstall": "下载或校验未完成。",
-  "@settingsUpdateErrorIdentity": {
-    "placeholders": {
-      "team": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsUpdateErrorIdentity": "钥匙串里没有团队 {team} 的有效签名证书。在 Xcode › 设置 › 账户中登录原 Apple ID，在“管理证书”里新建 Apple Development 证书后重试。",
-  "settingsUpdateErrorKeychain": "签名时钥匙串拒绝了访问。重试并在系统提示中选择“允许”，或先解锁登录钥匙串。",
-  "settingsUpdateErrorSign": "本机重新签名失败。",
-  "settingsUpdateErrorVerify": "签名结果与当前安装不一致，已放弃此次更新。",
-  "settingsUpdateErrorStage": "找不到已下载的更新，请重试。",
-  "settingsActionDownloadUpdate": "下载更新",
-  "settingsActionRestartUpdate": "立即重启",
-  "settingsUpdateAutoCheck": "在后台检查 Dev 更新",
-  "settingsUpdateAutoCheckHint": "发现新构建时在这里提示，阅读时不打断。",
-  "@updateFound": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "updateFound": "Dev 构建 {version} 可更新，可在设置 › 关于中安装",
+  "settingsUpdateDownloading": "正在获取新版本 {percent}",
+  "settingsUpdateVerifying": "正在安装…",
+  "settingsUpdateReady": "新版本已就绪，重启后生效",
+  "settingsUpdateErrorCheck": "无法连接更新服务器，请检查网络",
+  "settingsUpdateErrorInstall": "新版本没有获取完整，请重试",
+  "settingsUpdateErrorIdentity": "签名证书已过期或不在这台 Mac 上。在 Xcode › 设置 › 账户中重新登录 Apple ID 后重试",
+  "settingsUpdateErrorKeychain": "需要访问钥匙串来完成安装。重试时请选择「始终允许」",
+  "settingsUpdateErrorSign": "无法在这台 Mac 上完成签名，请重试",
+  "settingsUpdateErrorVerify": "新版本未通过安全检查，已放弃安装",
+  "settingsUpdateErrorStage": "找不到已获取的新版本，请重试",
+  "settingsActionDownloadUpdate": "获取新版本",
+  "settingsActionRestartUpdate": "重启并更新",
+  "settingsUpdateAutoCheck": "自动检查新版本",
+  "settingsUpdateAutoCheckHint": "有新版本时提醒，阅读时不打扰",
+  "updateFound": "有新的 Dev 版本，可在设置 › 关于中获取",
   "@updateRolledBack": {
     "placeholders": {
       "version": {
@@ -4464,5 +4427,6 @@
       }
     }
   },
-  "updateRolledBack": "{version} 未能正常启动，已恢复到之前的版本"
+  "updateRolledBack": "{version} 未能正常启动，已恢复到之前的版本",
+  "settingsUpdateErrorUnpublished": "Dev 版暂无可用版本"
 }

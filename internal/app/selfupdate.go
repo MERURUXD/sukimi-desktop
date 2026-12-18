@@ -5,17 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// buildChannel and buildCommit are set with -ldflags -X by the Dev Build workflow. A build without a channel only
-// tracks Dev after the user picks it, so local and future Stable builds never switch channels on their own.
-var (
-	buildChannel = ""
-	buildCommit  = ""
-)
+// buildChannel is set with -ldflags -X by the Dev Build workflow. A build without a channel only tracks Dev after
+// the user picks it, so local and future Stable builds never switch channels on their own.
+var buildChannel = ""
+
+// errNoDevBuild reports a feed without a manifest for this platform, as before the first Dev Build publishes one.
+var errNoDevBuild = errors.New("the Dev feed has no update for this platform")
 
 const (
 	updateChannelDev = "dev"
@@ -122,7 +123,7 @@ func (a *app) setUpdateAutoCheck(on bool) {
 func (a *app) startUpdates() {
 	if a.shell.rolledBack != nil {
 		if v := a.shell.rolledBack(); v != "" {
-			a.fail(a.messages().UpdateRolledBack(v))
+			a.fail(a.messages().UpdateRolledBack(displayVersion(v)))
 		}
 	}
 	a.scheduleUpdateCheck(updateFirstCheck)
@@ -186,14 +187,18 @@ func (a *app) checkDevUpdate(background bool) {
 					u.phase = updAvailable // Keep the offer found earlier.
 					return
 				}
-				u.phase, u.err = updFailed, catalogErrorWithCause{catalogError(locales.Messages.SettingsUpdateErrorCheck), err}
+				msg := locales.Messages.SettingsUpdateErrorCheck
+				if errors.Is(err, errNoDevBuild) {
+					msg = locales.Messages.SettingsUpdateErrorUnpublished
+				}
+				u.phase, u.err = updFailed, catalogErrorWithCause{catalogError(msg), err}
 			case offer == nil:
 				u.phase, u.offer = updCurrent, nil
 			default:
 				u.phase, u.offer = updAvailable, offer
 				if background && u.notified != offer.Version() && a.screen != screenReader {
 					u.notified = offer.Version()
-					a.say(a.messages().UpdateFound(offer.Version()))
+					a.say(a.messages().UpdateFound())
 				}
 			}
 		})
@@ -284,7 +289,7 @@ func (a *app) devUpdateHint(m locales.Messages) string {
 	case updCurrent:
 		return m.SettingsUpdateDevCurrent()
 	case updAvailable:
-		return m.SettingsUpdateDevAvailable(u.offer.Version())
+		return m.SettingsUpdateDevAvailable()
 	case updDownloading:
 		if u.total > 0 && u.done >= u.total {
 			return m.SettingsUpdateVerifying()
@@ -294,11 +299,11 @@ func (a *app) devUpdateHint(m locales.Messages) string {
 		}
 		return m.SettingsUpdateDownloading("0%")
 	case updReady:
-		return m.SettingsUpdateReady(u.offer.Version())
+		return m.SettingsUpdateReady()
 	case updFailed:
-		return m.SettingsUpdateFailed(settingsErrorMessage(m, u.err))
+		return settingsErrorMessage(m, u.err)
 	}
-	return m.SettingsUpdateChannelDevHint()
+	return ""
 }
 
 func (a *app) devUpdateProgress() float32 {
@@ -329,14 +334,19 @@ func (a *app) runningVersion() string {
 	return appVersion
 }
 
-// aboutVersion shows the build's commit next to Dev versions, so a rolling build can be told from another.
 func (a *app) aboutVersion(m locales.Messages) string {
-	v := m.SettingsAboutVersion(a.runningVersion())
-	if c := buildCommit; c != "" {
-		if len(c) > 7 {
-			c = c[:7]
-		}
-		v += " · " + c
+	return m.SettingsAboutVersion(displayVersion(a.runningVersion()))
+}
+
+// displayVersion shows a Dev build as its release line, "0.1.1-dev.193" as "0.1.1 Dev": the build number only tells
+// builds apart, and the updater already compares them.
+func displayVersion(v string) string {
+	core, pre, ok := strings.Cut(v, "-")
+	if !ok {
+		return v
+	}
+	if pre == "dev" || strings.HasPrefix(pre, "dev.") {
+		return core + " Dev"
 	}
 	return v
 }
