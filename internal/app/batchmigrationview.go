@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// batchMigrationSettings 在「来源与扩展」里列书库里的各图源，从这里整源迁移。
+// batchMigrationSettings lists library sources under Sources & extensions, where whole-source migration starts.
 func (a *app) batchMigrationSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -20,7 +20,7 @@ func (a *app) batchMigrationSettings() {
 		epoch.Get()
 		sources := a.librarySources()
 		held := a.batchMig
-		// 迁完了、这个图源在书库里已经没有漫画的那一批也列着，好回去看结果
+		// Keep a running or retained batch accessible even after its source has no titles left in the library.
 		if held != nil && (held.running() || held.keep) && !slices.ContainsFunc(sources, func(s librarySource) bool { return s.id == held.fromID }) {
 			sources = append(sources, librarySource{id: held.fromID, name: held.fromName})
 		}
@@ -33,7 +33,7 @@ func (a *app) batchMigrationSettings() {
 				installed[s.id] = true
 			}
 		}
-		// 后台还在搜的那一批没收尾前不开别的图源
+		// Do not start another source while the current batch is still searching or migrating.
 		busy := a.migrationActive() || a.libraryWriting || held.busy()
 		settingsSection(m.MigrationBatchTitle(), m.MigrationBatchHint(), func() {
 			for _, s := range sources {
@@ -49,7 +49,7 @@ func (a *app) batchMigrationSettings() {
 				settingsTile().Key("batch-src-" + src.id).Label(name).Children(func() {
 					ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 						rowText(name, sub, style.Palette.TextMuted)
-						// 迁移中或迁完关掉的那一批可以再打开看进度、结果
+						// A dismissed batch can be reopened to see its progress or results.
 						if held != nil && held.fromID == src.id && !held.open && (held.running() || held.keep) {
 							softButton(m.MigrationBatchShow()).Key("batch-open-" + src.id).Label(m.MigrationBatchShowFull(name)).OnClick(act(func() { a.openBatchMigration(src) }))
 							return
@@ -74,12 +74,12 @@ func (a *app) batchMigrationView() {
 			if open || a.batchMig != b {
 				return
 			}
-			// live 订阅 epoch。关着且仍在忙时条件一直成立，每次 touch 再 touch 会让效果互相唤醒。
+			// live subscribes to epoch. While a dismissed batch stays busy, touching again on every notification would keep waking this watcher.
 			if b.busy() {
 				if b.keep {
 					return
 				}
-				b.keep = true // 搜索、迁移中按 Esc 或点外面关掉的：在后台做完，留着结果
+				b.keep = true // Escape or an outside click dismisses the panel without canceling background work or discarding its results.
 				touch()
 				return
 			}
@@ -97,7 +97,7 @@ func (a *app) batchMigrationView() {
 			})
 			a.batchControls(b)
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
-				// 仅在待选组与其余组的条目序列变化时重建列表，进度更新或展开某行时不丢失滚动位置。
+				// Rebuild only when the ordered membership of either group changes. Progress updates or expanding a row should not reset scrolling.
 				groupKey := live(func() string {
 					pick, rest := b.grouped()
 					var sb strings.Builder

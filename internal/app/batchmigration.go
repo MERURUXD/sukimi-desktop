@@ -13,16 +13,16 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 批量迁移：把书库里一个图源的漫画一部部迁到另一个图源。每部按书名在目标图源里搜，
-// 书名对得上且只有一个的自动选上，其余由用户选或跳过；用户确认后逐部走单部迁移的同一套执行。
-// 有已读或书签的话在目标上按话号对不上时，那一部保留旧条目，免得移出后丢了这些记录。
+// Whole-source migration searches the destination source for each library title.
+// Automatically choose a single normalized-title match only when the response has no next page. Otherwise, the user picks or skips it; confirmed jobs run through the single-title migration path.
+// Keep the old library entry if any read flag or bookmark cannot be matched by chapter number.
 
 type batchPhase uint8
 
 const (
-	batchChoose  batchPhase = iota // 选目标图源
-	batchMatch                     // 搜索、核对
-	batchRunning                   // 迁移中
+	batchChoose  batchPhase = iota // Choosing the destination source.
+	batchMatch                     // Searching and reviewing matches.
+	batchRunning                   // Running the confirmed jobs.
 	batchDone
 )
 
@@ -31,14 +31,14 @@ type batchItemState uint8
 const (
 	batchSearching batchItemState = iota
 	batchSearchFailed
-	batchReady   // 搜完了；to 为空即没选上
-	batchSkipped // 用户选了不迁
+	batchReady   // Search is complete; nil to means no destination was selected.
+	batchSkipped // The user chose to skip this title.
 	batchQueued
 	batchMigrating
 	batchMigrated
-	batchKept // 迁好了，但有对不上的已读或书签，旧条目留着
+	batchKept // The move completed, but unmatched read flags or bookmarks require keeping the old library entry.
 	batchFailed
-	batchUnconfirmed // 迁好了但结果没读全；再迁只重读
+	batchUnconfirmed // Writes completed, but the result is incomplete; retry only rereads it.
 )
 
 type batchItem struct {
@@ -48,15 +48,15 @@ type batchItem struct {
 	to      *manga
 	state   batchItemState
 	err     migrationText
-	picking bool // 展开候选
-	// retryAt 非零：搜索被图源限流，到这个时刻自动重搜
+	picking bool // Whether the candidate list is expanded.
+	// A nonzero retryAt schedules another search after the source's rate limit delay.
 	retryAt time.Time
-	lost    int // 对不上话号的已读、书签数；大于零时保留了旧条目
-	// mig 是这一部迁过之后的状态（恢复、警告、没读全的结果），与单部迁移同一套；还没迁过为空
+	lost    int // Number of unmatched read flags and bookmarks; a nonzero count prevents removal of the old library entry.
+	// mig is the per-title migration state shared with single-title migration: recovery, warnings, and incomplete results. Allocate it when the title is queued.
 	mig *migrationState
 }
 
-// pinned 是这一部有没收尾的迁移（旧条目移出待确认或待清理、结果没读全）：目标定死，再迁接着收尾。
+// pinned prevents retargeting while removal, cleanup, or result reconciliation is unfinished; retry resumes with the same destination.
 func (it *batchItem) pinned() bool {
 	m := it.mig
 	return m != nil && (m.sourceRemoved || m.removeAttempted || len(m.cleanupKeys) > 0 || m.refreshError != nil)
@@ -68,10 +68,10 @@ func (it *batchItem) runnable() bool {
 
 type batchMigration struct {
 	open bool
-	// keep：迁移中关掉了面板，迁完也留着结果，等用户从设置里再打开
+	// keep retains progress and results when the panel is dismissed during search or migration, so it can be reopened from Settings.
 	keep             bool
 	fromID, fromName string
-	target           string // 目标图源 ID
+	target           string // Destination source ID.
 	targets          []source
 	srcState         loadState
 	items            []*batchItem
@@ -79,28 +79,28 @@ type batchMigration struct {
 	removeOld        bool
 	stopping         bool
 	problem          migrationText
-	// stop 让迁移在这一部迁完后停下；不取消 ctx，免得一部迁到一半被打断
+	// stop takes effect between titles. Do not cancel the context and interrupt the current title's writes.
 	stop atomic.Bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	// slots 容量 1：各部的搜索都打到同一个目标图源，并发搜容易被源站限流，逐部串行。
-	// 换目标图源时沿用同一份，被取消的旧请求退出前仍占着它。
+	// Serialize searches to avoid rate limits from issuing concurrent requests to one source.
+	// Switching sources reuses the slot; a canceled request holds it until it exits.
 	slots chan struct{}
 }
 
-// 搜索被限流时，占着 slots 等一阵再搜同一部，整批跟着停下；图源没说等多久就等 batchThrottleWait。
-// 同一部连着被限流 batchThrottleTries 次才算失败。
+// A throttled title holds the search slot while waiting to retry, pausing the rest of the batch. Use batchThrottleWait if the source gives no delay.
+// Report throttling as a search failure after batchThrottleTries consecutive throttle responses.
 var batchThrottleWait = 2 * time.Minute
 
 const batchThrottleTries = 5
 
-// busy 是这一批还在后台做事（搜索或迁移）：关掉面板也留着，别的图源先不能开。
+// busy reports background search or migration. Dismissing the panel keeps the active batch and prevents starting one for another source.
 func (b *batchMigration) busy() bool { return b != nil && (b.running() || b.searching()) }
 
 func (b *batchMigration) running() bool { return b != nil && b.phase == batchRunning }
 
-// owns 是这一批还没迁完的各部（新旧两头）：排着队的也算，免得轮到之前别处写了它、迁移读不到。
+// owns includes both entries for queued and migrating jobs, preventing competing writes before a queued job reads them.
 func (b *batchMigration) owns(id int) bool {
 	if !b.running() {
 		return false
@@ -123,12 +123,12 @@ func (b *batchMigration) chosen() int {
 	return n
 }
 
-// needsChoice 是搜到几个结果、还没选上的一部：列在最前，等用户挑。
+// needsChoice identifies an unselected title with search results; list it first so the user can choose.
 func (b *batchMigration) needsChoice(it *batchItem) bool {
 	return (b.phase == batchMatch || b.phase == batchDone) && it.state == batchReady && it.to == nil && len(it.hits) > 0 && !it.pinned()
 }
 
-// grouped 把待选的各部排在前面，各组内仍按书名。
+// grouped lists titles that still need a choice first, preserving title order within each group.
 func (b *batchMigration) grouped() (pick, rest []*batchItem) {
 	for _, it := range b.items {
 		if b.needsChoice(it) {
@@ -144,7 +144,7 @@ func (b *batchMigration) searching() bool {
 	return slices.ContainsFunc(b.items, func(it *batchItem) bool { return it.state == batchSearching })
 }
 
-// librarySources 是书库里各图源和各有几部，图源没装的也列（名字是服务端记着的）。
+// librarySource counts titles for a source in the library. Include uninstalled sources using their stored names.
 type librarySource struct {
 	id, name string
 	count    int
@@ -223,8 +223,8 @@ func (a *app) closeBatchMigration() {
 	a.batchMig = nil
 }
 
-// matchBatch 在目标图源里按书名搜每一部。换目标图源时重来，之前的选择作废；
-// 迁好了的和没收尾的（目标定死）不动。
+// matchBatch searches for each title in the destination source. Changing sources discards earlier choices
+// except for completed moves and pinned titles, whose destinations remain fixed.
 func (a *app) matchBatch(target string) {
 	b := a.batchMig
 	if b == nil || b.running() || target == "" || target == b.fromID {
@@ -257,7 +257,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 		case <-ctx.Done():
 			return nil
 		}
-		// 停止时让出的空位和 ctx 结束同时就绪，select 随机选，可能先拿到空位
+		// Cancellation can make both select cases ready; acquiring the slot does not mean the context is still live.
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -324,7 +324,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 					same = append(same, m)
 				}
 			}
-			// 还有下一页时同名的可能不止这一个，交给用户选
+			// Do not auto-select when another page could contain another title match.
 			if len(same) == 1 && r.Next == "" {
 				it.to = same[0]
 			}
@@ -332,7 +332,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 	})
 }
 
-// stopBatchSearch 停下还没搜完的各部，留作搜索失败，可逐部重试。
+// stopBatchSearch marks unfinished searches as failed so individual titles can be retried.
 func (a *app) stopBatchSearch() {
 	b := a.batchMig
 	if b == nil || b.running() || !b.searching() {
@@ -347,7 +347,7 @@ func (a *app) stopBatchSearch() {
 	}
 }
 
-// batchSearchSettled 在面板关着时搜完最后一部，提示回来核对。
+// batchSearchSettled notifies the user to review the results when the last search finishes with the panel closed.
 func (a *app) batchSearchSettled(b *batchMigration) {
 	if !b.open && !b.searching() {
 		a.say(a.messages().MigrationBatchSearchDone(b.fromName))
@@ -365,20 +365,20 @@ func (a *app) pickBatchTarget(it *batchItem, to *manga) {
 	}
 }
 
-// batchJob 是开始时在界面线程上取的一部：m 是它迁移状态的副本，迁的时候读出的恢复结论写在副本上。
+// batchJob snapshots one title on the UI thread. The worker records reconciliation in the copied migration state.
 type batchJob struct {
 	it *batchItem
 	m  migrationState
-	// to 是这一部的目标图源：定死的那部可能与整批现在选的不同
+	// A pinned title's destination source can differ from the batch's current selection.
 	to string
-	// 排着队没轮到就停了的，回到排队前的状态
+	// Restore the prior state if the batch stops before this queued title runs.
 	state batchItemState
 	err   migrationText
 }
 
-// runBatchJob 迁一部。迁好了只是结果没读全（unconfirmed）或移出没确认的，先像单部迁移的重读那样只读一次：
-// 迁好了的读全就到此为止；确认移出了只做清理；没移出就整部重迁；仍读不出照旧失败。
-// 迁失败过的（结果也可能没读全）照常整部重迁，失败的那一步要重做。preview 是迁之前读两边就失败了。
+// runBatchJob rereads the result before doing further writes if only the result is unconfirmed or removal was attempted.
+// Return after a result-only reread; for an attempted removal, do cleanup if it is confirmed, retry the move if it did not happen, or surface a still-unconfirmed result.
+// Other failed moves run again so their failed steps can be retried. preview reports an error reading or validating the pair before the move.
 func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfirmed, removeOld bool, lost int) (result migrationResult, _ int, preview error) {
 	pair := m.pair
 	if unconfirmed || m.removeAttempted {
@@ -400,7 +400,7 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 	from, err := readMigrationBook(ctx, s, pair.from, false)
 	var to backend.MigrationBook
 	if err == nil {
-		// 先让目标从图源取一次章节：浏览里搜到的还没有章节，没法按话号对
+		// Refresh the destination chapters from its source; a title search alone does not populate them for chapter-number matching.
 		to, err = readMigrationBook(ctx, s, pair.to, true)
 	}
 	if err == nil {
@@ -409,7 +409,7 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 	if err != nil {
 		return migrationResult{}, 0, err
 	}
-	// 有已读、书签对不上话号的，移出旧条目会丢这些记录：这一部保留旧条目
+	// Keep the old library entry if removing it would lose read flags or bookmarks with no chapter-number match.
 	lost = migration.Unmatched(chapterPlan(from), chapterPlan(to))
 	opts := defaultMigrationOptions()
 	opts.keepOld = !removeOld || lost > 0
@@ -448,7 +448,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 		if !it.runnable() {
 			continue
 		}
-		// 两部迁到同一个目标：前一部迁完后的追踪同步会被还排着队的后一部挡掉，合并两部也少见，不让一起迁
+		// Reject a shared destination: a later queued job would block tracking sync for the earlier one, and merging titles is not the usual workflow.
 		if targets[it.to.id] {
 			title := it.to.title
 			b.problem = func(m locales.Messages) string { return m.MigrationBatchSameTarget(title) }
@@ -482,7 +482,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 	s, ctx, gen, removeOld, from := a.conn, a.sessionCtx, a.gen, b.removeOld, b.fromID
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		var moved []string // 迁成了的目标图源
+		var moved []string // Destination sources that received a title in the library.
 		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
@@ -494,7 +494,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 				}
 			})
 			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
-			// 目标作品在书库里（收尾没成、回包丢了也算），这部就到了目标图源上
+			// Count the destination if its entry is in the library, even if cleanup failed or the add response was lost.
 			if err == nil && result.targetInLibrary(m.pair.to) && !slices.Contains(moved, j.to) {
 				moved = append(moved, j.to)
 			}
@@ -507,7 +507,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 					it.err = func(msg locales.Messages) string { return msg.MigrationPreviewError(errorDetail(msg, err)) }
 					return
 				}
-				// 先放开这一部，收尾里的追踪同步才写得了它
+				// Release this entry's ownership before settling so the follow-up tracking sync can write it.
 				it.state, it.lost = batchReady, lost
 				it.mig.migrationRecovery = m.migrationRecovery
 				a.settleMigration(it.mig, result, dl, progress)
@@ -531,7 +531,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 		}
 		return func() {
 			if gen != a.gen {
-				a.finishMigrationQuit() // 换了服务端，书库写入等状态已经重置
+				a.finishMigrationQuit() // Session change already reset the library write state.
 				return
 			}
 			a.endLibraryWrite()
@@ -554,7 +554,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 	})
 }
 
-// carryNSFWSource 只延续旧图源的手动保护。显式关闭仅适用于该图源，不随作品迁到其他图源。
+// carryNSFWSource copies only an explicit NSFW-on override to destinations with no explicit setting. An off override applies only to its own source.
 func carryNSFWSource(ctx context.Context, s backend.Conn, from string, to []string) error {
 	old := marks.NSFWSourceKey(from)
 	keys := []string{old}
@@ -587,7 +587,7 @@ func (a *app) stopBatch() {
 	}
 }
 
-// stopBatchForQuit 在开始退出时让整批迁完当前这部就停，不管当前这部成没成。
+// stopBatchForQuit lets the current title finish, regardless of its outcome, but starts no further titles.
 func (a *app) stopBatchForQuit() {
 	if b := a.batchMig; b.running() {
 		b.stop.Store(true)
