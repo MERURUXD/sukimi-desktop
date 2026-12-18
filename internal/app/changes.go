@@ -7,18 +7,18 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// changeDelay 是收到第一条变更后攒多久再重读：一次操作常连发几条（标已读同时改作品与历史），
-// 批量操作更多，攒一下只重读一回。测试中会调短。
+// changeDelay is the coalescing window after the first change: an operation may emit several events, such as manga and history changes when marking read.
+// Batch operations emit more, so wait briefly and reload once. Tests shorten the window.
 var changeDelay = time.Second
 
-// pendingChanges 是攒着还没重读的变更。
+// pendingChanges holds the coalesced changes until they are applied.
 type pendingChanges struct {
 	backend.Change
 	armed bool
 }
 
-// changed 收下服务端说的变更。变更也包括这台自己写的：重读拿到的就是刚写进去的，
-// 写到一半的由各处的修订号挡住旧数据（progressSnapshot 等）。
+// changed queues server change notifications, including echoes of writes from this client.
+// Reloads pick up saved changes; revision snapshots such as progressSnapshot protect in-flight writes from stale data.
 func (a *app) changed(ch backend.Change) {
 	p := &a.changes
 	p.Library = p.Library || ch.Library
@@ -47,9 +47,9 @@ func (a *app) changed(ch backend.Change) {
 	})
 }
 
-// applyChanges 重读变了的、正显示着的，别的标成陈旧等打开时再取。
-// 正在取的也要重取：途中那份可能是变之前的，各处的重读都会让它作废（版本号、again）。
-// 阅读器开着时先压着：读的时候每翻一页都写进度，自己写的变更会接连回来；退出阅读器时再重读（leaveReader）。
+// applyChanges refreshes changed data in use and marks other views stale for their next open.
+// In-flight reads may predate the change: invalidate or repeat them using the view's generation or retry flag.
+// Defer while reading, when each page turn can produce its own echoed progress event. leaveReader applies the backlog.
 func (a *app) applyChanges() {
 	if a.screen == screenReader || a.changes.Change.IsZero() {
 		return
@@ -67,7 +67,7 @@ func (a *app) applyChanges() {
 		}
 	}
 	if ch.Library || manga || ch.Meta || ch.Settings {
-		// 书库带着未读数、分类（含默认分类的设置）和分类标记
+		// Library rows include unread counts, categories and their defaults, and category marks.
 		a.loadLibrary()
 		a.homeStale()
 		if a.categoryManager != nil {
@@ -78,7 +78,7 @@ func (a *app) applyChanges() {
 		a.loadLibraryMarks(false)
 	}
 	if manga || ch.Meta {
-		// 历史按章节标记隐藏，更新带已读
+		// History visibility depends on chapter marks, and Updates shows chapter read state.
 		if h := a.history; h != nil {
 			h.stale = true
 			if h.loading {
@@ -94,9 +94,9 @@ func (a *app) applyChanges() {
 			}
 		}
 	}
-	// 切到别栏时详情留在原栏，回来不会重取，所以不管显示没显示都重取
+	// Retained details do not reload just because the user returns to their section, so refresh them even when not visible.
 	if d := a.detail; d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
-		// 页书签在章节标记里
+		// Page bookmarks are part of chapter metadata.
 		a.detailChanged(d)
 		if t := a.trackingData().mangas[d.m.id]; t != nil && (t.loaded || t.loading) {
 			a.loadMangaTracks(d.m.id)
@@ -108,8 +108,8 @@ func (a *app) applyChanges() {
 	})) {
 		a.refreshWorkDetail(d)
 	}
-	// 统一视图里已载入的其他成员：章节、进度与页书签（只有 Meta 的变更）变了都重取，
-	// 不然之后写页书签会把别处刚加的覆盖掉
+	// Refresh loaded alternate members of a unified work when their chapters or progress change, and on metadata-only events for page bookmarks.
+	// Otherwise, a later bookmark write could overwrite a bookmark added elsewhere.
 	if d := a.detail; d != nil && d.work != nil && (manga || ch.Meta) {
 		a.membersChanged(d, func(id int) bool { return ch.AllManga || ch.Meta || slices.Contains(ch.Manga, id) })
 	}
@@ -119,7 +119,7 @@ func (a *app) applyChanges() {
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}
-	// 浏览页建过就一直留着（切走也在），图源与扩展列表只在建时取过：别的设备装卸插件、改图源设置后要重取
+	// The Browse page stays mounted after creation. Reload its sources and extensions after changes elsewhere instead of leaving the initial lists stale.
 	if ch.Sources && a.browse != nil {
 		a.loadSources()
 		if a.admin() {

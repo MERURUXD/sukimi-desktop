@@ -19,7 +19,7 @@ import (
 
 const updatesPage = 60
 
-// 后台检查更新的轮询间隔；测试中会调短。
+// Polling interval for a running background update check; tests shorten it.
 var pollEvery = 3 * time.Second
 
 type updateJob struct {
@@ -30,29 +30,29 @@ type updateJob struct {
 type update struct {
 	id, manga           int
 	name, title, source string
-	cover, sourceID     string // 提醒带封面用
-	fetched             int64  // 秒
+	cover, sourceID     string // Used to attach cover art to update notifications.
+	fetched             int64  // Unix seconds.
 	read, downloaded    bool
 }
 
 type updates struct {
-	rows      []update // 服务端返回顺序，已剔除入库时初始抓取的章节
-	raw       int      // 服务端累计返回的原始条数（含被过滤项），从头重取时取这么多
-	next      string   // 下一页的游标
+	rows      []update // Server order, excluding chapters fetched with the initial library addition.
+	raw       int      // Raw rows returned so far, including filtered ones; a reload requests at least this many.
+	next      string   // Cursor for the next page.
 	total     int
 	more      bool
 	loading   bool
 	stale     bool
 	err       catalogError
 	gen       int
-	lastCheck int64 // 秒，0 表示未知
-	checkGen  int   // 只认最后一次发出的「上次检查」请求
+	lastCheck int64 // Unix seconds; zero means unknown.
+	checkGen  int   // Only the last dispatched "last checked" request may update the timestamp.
 	opening   int
 	list      legacyListState
 	lines     []feedLine
 	bar       pageBar
 
-	// 键为「日期#作品 id」，避免新抓取章节改变首话后折叠状态丢失
+	// Use date#work ID so a newly fetched first chapter does not reset the expanded state.
 	open map[string]*ui.Signal[bool]
 
 	rev, builtRev int
@@ -62,7 +62,7 @@ type updates struct {
 	built         []updateDay
 }
 
-// updateListRow 是更新页 ui.List 的一行：头 / 空提示 / 日标题 / 条目排 / 脚。
+// updateListRow is one row in the Updates ui.List.
 type updateListRow struct {
 	key  string
 	kind int // 0 head, 1 note, 2 day, 3 items, 4 foot
@@ -141,8 +141,8 @@ func (a *app) roundEnded() {
 	a.homeStale()
 }
 
-// 即使推送已连接也定时轮询：断线重连期间可能漏掉结束推送，避免一直卡在「检查中」。
-// 每轮开始换一条新链，旧链在下一步自行停下，重连多少次都只有一条在跑。
+// Poll even while push is connected: reconnecting can miss the completion event and leave the UI stuck checking.
+// Each round starts a new chain. Superseded chains stop at their next step rather than accumulating across reconnects.
 func (a *app) pollUpdates() {
 	a.updatePoll++
 	a.pollUpdatesStep(a.updatePoll)
@@ -216,7 +216,7 @@ func (a *app) openUpdates() *updates {
 	return u
 }
 
-// loadUpdates 从头取 limit 条（next 为假），或接着上次的游标取下一页。
+// loadUpdates fetches limit rows from the start when next is false, or continues from the saved cursor.
 func (a *app) loadUpdates(u *updates, next bool, limit int) {
 	if !next {
 		u.gen++
@@ -246,7 +246,7 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 			for _, n := range page.Items {
 				fetched := n.Chapter.FetchedAt
 				newest = max(newest, fetched)
-				// 加入书库（或迁移）那一刻一并抓到的不算更新，和网页版一样
+				// Ignore chapters fetched with the library addition (or migration), matching the web client.
 				if fetched <= n.Manga.AddedAt {
 					continue
 				}
@@ -269,8 +269,8 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 	})
 }
 
-// updatesDownloadsChanged 在下载完成、入队或删除后调用：更新页的已下载以服务端列表为准，
-// 正在看就重取（重取会作废在途的旧请求），没在看就等下次打开时重取。
+// updatesDownloadsChanged handles completion, enqueueing, and deletion. The server feed is the source of downloaded state.
+// Reload now if Updates is visible, invalidating any in-flight fetch; otherwise reload the next time it opens.
 func (a *app) updatesDownloadsChanged() {
 	u := a.updates
 	if u == nil {
@@ -325,7 +325,7 @@ const (
 	entryDownload = "dl"
 )
 
-// 不经详情页直接拉取章节列表并打开指定话；无论成功失败都会调用 done。
+// readChapterByID opens a chapter without the details page. It calls done on either outcome in the current session.
 func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
 	a.detailForReading(m, chapterID, from, done, func(d *detail) {
 		done()
@@ -333,8 +333,8 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	})
 }
 
-// detailForReading 为不经详情页阅读取 m 的章节列表，要有 chapterID 这一话：存过详情、里面也有这一话就按快照，
-// 随后取最新的补上；否则等服务端。取到交给 then，没取到或被别的打开顶替时叫 failed（都只叫一次）。
+// detailForReading loads m's chapter list for a direct reader open. Use a saved snapshot only if it includes chapterID,
+// Then refresh from the server. Otherwise wait for the server. Within the current session, invoke then or failed once; a superseded open invokes failed.
 func (a *app) detailForReading(m *manga, chapterID int, from string, failed func(), then func(d *detail)) {
 	if a.libraryWriting {
 		a.say(a.messages().UpdatesBusy())
@@ -350,8 +350,8 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	s, ctx, id := a.conn, a.sessionCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
 	a.later(func() func() {
-		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
-		// 阅读器只用章节列表翻话，进度按章节写；最新的随后取来补上书签
+		// Open immediately from a snapshot that has the requested chapter; otherwise it may have appeared since the snapshot.
+		// Navigation uses the chapter list and progress is written per chapter. The later refresh supplies current bookmarks.
 		if !cached {
 			snaps = nil
 		}
@@ -392,8 +392,8 @@ func (a *app) detailForReading(m *manga, chapterID int, from string, failed func
 	})
 }
 
-// 首页、筛选每帧要对大量作品查书库，线性扫会变成平方级，故按 id 建索引。
-// a.mangas 有好几处直接重新赋值或增删，索引不靠调用方维护：切片换了底层数组或长度变了就重建，查到的位置对不上也重建。
+// Home and filters look up many library entries per frame; linear searches would make this quadratic.
+// Rebuild if the backing array or length changes, or a cached position no longer matches. Callers do not maintain the index.
 type mangaIndex struct {
 	of []*manga
 	at map[int]int
@@ -429,7 +429,7 @@ func (a *app) mangaByID(id int) *manga {
 	return nil
 }
 
-// 优先返回书库对象，否则在 strays 中按 id 复用临时对象以共享封面缓存。
+// mangaRef prefers the library object, then reuses a temporary object by ID to share the cover cache.
 func (a *app) mangaRef(id int, title, cover string) *manga {
 	if m := a.mangaByID(id); m != nil {
 		return m
@@ -445,7 +445,7 @@ func (a *app) mangaRef(id int, title, cover string) *manga {
 	return m
 }
 
-// 为非书库临时对象补充 source id，使整源 NSFW 规则可生效。
+// strayFrom fills in a missing source ID on a temporary entry so that source-wide NSFW rules can apply.
 func (a *app) strayFrom(m *manga, source string) *manga {
 	if m.source == "" {
 		m.source = source
@@ -453,15 +453,15 @@ func (a *app) strayFrom(m *manga, source string) *manga {
 	return m
 }
 
-// favs 是要排到每天最前面的特别关心作品（见 updateFavorites）。
-// updateDays 是更新页按天、按作品分好的组，连同排序用的特别关心。
+// Favorites are used to break ties within the same read-status tier (see updateFavorites).
+// updateDays returns the day-and-work groups with the favorites used to sort them.
 func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
 	favs := a.updateFavorites()
 	return favs, u.build(a.now, favs, a.updateWorks())
 }
 
-// updateWorks 是书库里多来源作品的成员对到作品（值是作品卡的条目号）：同一天里同一部作品各来源的更新合成一组。
-// 只看手上的分组投影，不发请求；服务端不支持作品分组时为空，同以前按条目分。
+// updateWorks maps library entries in a multi-source work to its representative manga ID, grouping that work's updates on each day.
+// Use the current group projection without fetching; if none is available, fall back to grouping by manga entry.
 func (a *app) updateWorks() map[int]int {
 	if a.personalMarksActive() {
 		out := make(map[int]int, len(a.marks.personal.groups))
@@ -482,7 +482,7 @@ func (a *app) updateWorks() map[int]int {
 	return out
 }
 
-// build 按天分组，一天里同一部作品（works 里的按作品，其余按条目）的几话合成一组。
+// build groups chapters by local day and by work when mapped in works, otherwise by manga entry.
 func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []updateDay {
 	today := now.Format(time.DateOnly)
 	if u.built != nil && u.builtRev == u.rev && u.builtDay == today && maps.Equal(u.builtFavs, favs) && maps.Equal(u.builtWorks, works) {
@@ -514,7 +514,7 @@ func (u *updates) build(now time.Time, favs map[int]bool, works map[int]int) []u
 	return out
 }
 
-// 无任何更新行时顶部多占一项显示空/错误提示；已有行时失败提示改在列表底部。
+// With no rows, reserve a top row for the empty state or error. With rows present, show the error at the bottom instead.
 func (u *updates) lead() int {
 	if len(u.rows) == 0 && (u.err != nil || !u.loading && !u.more) {
 		return 2
@@ -531,8 +531,8 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-// workOf 是这一条目在更新页按哪个条目成组：书库多来源作品的成员对到作品卡（首选来源），其余就是它自己。
-// 成组的星标、排序和右键菜单里的标记都按它，同书库的作品卡。
+// workOf returns the preferred-source manga ID for a grouped library entry, or the entry's own ID otherwise.
+// Group sorting, favorite stars, and context-menu marks follow this ID, like a library work card.
 func workOf(works map[int]int, id int) int {
 	if w, ok := works[id]; ok {
 		return w
@@ -540,7 +540,7 @@ func workOf(works map[int]int, id int) int {
 	return id
 }
 
-// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心、普通排。
+// rank puts groups with any unread chapter ahead of fully read ones, with favorites first within each tier.
 func (u *updates) rank(g []int, favs map[int]bool, works map[int]int) int {
 	r := 2
 	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
@@ -552,7 +552,7 @@ func (u *updates) rank(g []int, favs map[int]bool, works map[int]int) int {
 	return r
 }
 
-// updateFavorites 同书库星标：仅书库里的特别关心算数；名单很短，每帧现算。
+// updateFavorites matches library stars: only library favorites count. The shortlist is small enough to compute each frame.
 func (a *app) updateFavorites() map[int]bool {
 	if !a.marksShown(marks.Favorite) {
 		return nil
@@ -569,7 +569,7 @@ func (a *app) updateFavorites() map[int]bool {
 	return out
 }
 
-// favoriteMark 是更新行里标题前的特别关心星标。
+// favoriteMark draws the favorite star before an update row's title.
 func favoriteMark() {
 	c := ui.Current()
 	ui.Icon(iconStarFill).Label(locales.In(c.Locale()).LibraryFavoriteBadge()).Style(
@@ -581,11 +581,11 @@ var rowHover = style.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView() {
 	u := a.openUpdates()
-	// 页面挂着时也要消费陈旧标记：别处改了进度或换了书库，这里重取（同 homeView）。
+	// Consume stale flags while this page is mounted, too: reread after progress or library changes elsewhere, as in homeView.
 	ui.Watch(epoch.Get, func(_, _ int) {
 		if u.stale && !u.loading && a.updates == u {
 			a.openUpdates()
-			touch() // 载入中的状态当场显示
+			touch() // Show the loading state immediately.
 		}
 	})
 	if a.updatesWantQueue() {
@@ -597,7 +597,7 @@ func (a *app) updatesView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
 	winSize := c.Size()
-	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
@@ -839,7 +839,7 @@ func (a *app) updatesStatus(u *updates) {
 			ui.Text(live(func() string {
 				return m.UpdatesLastCheck(ago(m, time.Unix(u.lastCheck, 0), c.Now()))
 			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-			// 「几分钟前」相对时间：有上次检查时每分钟刷一次
+			// Refresh the relative time each minute while a last-check time is available.
 			ui.Effect(func() {
 				_ = live(func() int64 { return u.lastCheck })()
 				cancel := c.After(time.Minute, touch)
@@ -909,7 +909,7 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 // updateRowManga is the entry a row of the feed shows for its first chapter.
 func (a *app) updateRowManga(first update) (*manga, string) {
 	m, title := a.mangaRef(first.manga, first.title, ""), first.title
-	// 多来源作品按作品显示：书名、封面、「查看详情」、星标与标记都用首选来源，同书库的作品卡
+	// For a grouped work, the title, cover, View Details action, favorite star, and marks come from the preferred source, as on the library card.
 	if card := a.shelfWorks[first.manga]; card != nil && card.work.multi() {
 		m = a.shelfWorkSource(card)
 		title = m.title
@@ -957,7 +957,7 @@ func (u *updates) errKey(m locales.Messages) loadErrKey {
 	return loadErrKey{true, u.err(m)}
 }
 
-// groupSources 是一组里各话的来源，按出现先后去重；只有一个时组里的子行不再写来源。
+// groupSources lists distinct chapter source names in encounter order. With only one, omit the source from member rows.
 func groupSources(u *updates, g []int) []string {
 	var out []string
 	for _, k := range g {
@@ -1084,7 +1084,7 @@ func (a *app) updateGroup(u *updates, day string, g []int, m *manga, title, slot
 	})
 }
 
-// updateNested 是组里的一话；组里有几个来源时（多来源作品）在时间前写出这一话的来源。
+// updateNested renders a chapter within a group, adding its source before the timestamp when the group spans sources.
 func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -1095,7 +1095,7 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	}
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	hov := ui.NewSignal(false)
-	// 读屏标签带书名以区分不同作品的同名章节
+	// Include the work title in the screen-reader label to distinguish chapters with the same name.
 	row := ui.ButtonBase().Key(ch.id).Label(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Style(
 		style.Padding(4, 14, 4, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
 		style.Background(func() style.Color {
@@ -1109,12 +1109,12 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
 		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
-		// 子行只有话名、（来源与）时间，排成一行：圆点与标题行的落在同一道空隙里
+		// Keep the chapter name, optional source, and time on one line, aligning the unread dot with the header's gutter.
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
 			if !ch.read {
 				feedGutterDot()
 			}
-			// 话名占满剩下的宽，来源与时间靠右排成一列，不随话名长短参差
+			// Let the name take the remaining width so the source and time stay aligned on the right regardless of name length.
 			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
 			if ch.read {
 				name.Style(style.TextColor(t.TextMuted))
@@ -1135,9 +1135,9 @@ func (a *app) updateNested(u *updates, day string, ch update, withSource bool) {
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-// groupSummary 是多话条目的第二行：话名短时直接列出（三话以内），否则写「最新一话 等 N 话」；
-// 全部未读时圆点已经说明，只在读过一部分时补「N 话未读」。
-// 多来源作品的组里，几个来源的同一话在这一行只写一次（各话的行与已读照旧各列各的）。
+// groupSummary lists one chapter name or up to three short ones; otherwise it shows the latest chapter and a count.
+// The dot suffices when all chapters are unread. Show an unread count only when some have been read.
+// Deduplicate matching chapters across sources in the summary only; keep their individual rows and read states.
 func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string {
 	var shown []update
 	for _, k := range g {
@@ -1161,8 +1161,8 @@ func groupSummary(msg locales.Messages, u *updates, g []int, unread int) string 
 	return out
 }
 
-// sameChapter 说两个来源的这两话可当作同一话：只认两边都只写了「第 N 话」（没有副标题、季卷）且号相同的，
-// 别的一律当不同的话。只用于摘要里少写一次，宁可重复也不把别处的新剧情当成已列出的。
+// sameChapter matches plain regular chapter numbers across manga entries (for example 「第 N 话」), without a subtitle, season, or volume suffix.
+// This only removes repeats from the summary. Prefer repeating a name over folding new material into an existing chapter.
 func sameChapter(a, b update) bool {
 	if a.manga == b.manga {
 		return false
@@ -1173,10 +1173,10 @@ func sameChapter(a, b update) bool {
 
 const (
 	groupListMax   = 3
-	groupListRunes = 24 // 再长就挤掉了「N 话未读」，改写成「等 N 话」
+	groupListRunes = 24 // Use the count form past this limit, leaving room for the partial-unread count.
 )
 
-// 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
+// As in the web client, mark read/unread shows on hover or focus but always reserves space. Download stays visible, with progress or a check in its place as applicable.
 func (a *app) updateActions(ch update, hover func() bool) {
 	c := ui.Current()
 	msg := locales.In(c.Locale())
@@ -1184,7 +1184,7 @@ func (a *app) updateActions(ch update, hover func() bool) {
 	if ch.read {
 		tip, icon = msg.UpdatesMarkUnread(), iconBookOpen
 	}
-	// 读屏名字带上书名和话名：同一屏有好多个「标为已读」
+	// Include the work and chapter names for screen readers because several rows can expose the same action.
 	mark := feedIconButton("mark", msg.UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(live(func() bool { return a.libraryWriting }))
 	mark.Style(style.Opacity(func() float32 {
 		if hover() || mark.Focused() {
@@ -1263,7 +1263,7 @@ func (a *app) queuedDownload(chapter int) *download {
 	return nil
 }
 
-// 已读时保留空白占位以保持各行对齐
+// Keep the unread dot's space on read rows so their titles align.
 func unreadDot(on bool, size float32) {
 	dot := ui.Box().Style(style.Width(size), style.Height(size), style.Radius(size/2), style.NoShrink(true))
 	if on {

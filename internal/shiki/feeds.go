@@ -13,7 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// maxFeedPage 是 Shiki 一页历史或更新最多给的条数，要多的分页取。
+// maxFeedPage is Shiki's per-page limit for history and updates; request more via the cursor.
 const maxFeedPage = 500
 
 const jobLibraryUpdate = "library.update"
@@ -25,8 +25,8 @@ func feedLimit(n int) int {
 	return n
 }
 
-// HideHistory 用 Shiki 的删历史：忘掉这几话是什么时候读的（统计里也就没了），已读、读到的页与书签不变。
-// 章节上因此没有移除时刻，HiddenAt 总是 0。
+// HideHistory clears the selected chapters' reading timestamps in Shiki, also removing them from reading statistics, without changing read state, last page, or bookmarks.
+// Shiki does not store a hide timestamp, so HiddenAt remains zero.
 func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
 	if len(chapters) == 0 {
 		return nil
@@ -37,8 +37,8 @@ func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) err
 	})
 }
 
-// History 按章节列阅读记录，Shiki 不给总数。Since 由这里截：记录按阅读时间从新到旧排，
-// 见到更早的就到头了。
+// History lists chapter reads without a total. The adapter applies Since as a cutoff: entries arrive newest first,
+// so the first older entry also ends pagination.
 func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error) {
 	h, err := call(ctx, s, func(c *client.Client) (api.HistoryPage, error) {
 		return c.ChapterHistory(ctx, q.Cursor, feedLimit(q.Limit))
@@ -71,7 +71,7 @@ func readOf(e api.HistoryEntry) backend.Read {
 	}
 }
 
-// RecentReads 带上作品摘要与最先没读的一话（Shiki 按源顺序倒着找、源上消失的不算，见 minAPILevel）。
+// RecentReads enriches history with manga summaries and Shiki's first unread chapter (last unread in source order, excluding unavailable chapters; see minAPILevel).
 func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 	h, err := call(ctx, s, func(c *client.Client) (api.HistoryPage, error) {
 		return c.ChapterHistory(ctx, "", backend.RecentReadsLimit)
@@ -109,7 +109,7 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 	return out, nil
 }
 
-// Updates 里的章节 Shiki 已经去掉了作品第一次抓到的那批，作品不带加入时间。
+// Updates relies on Shiki to exclude each manga's initial fetch; the update response has no AddedAt.
 func (s *Session) Updates(ctx context.Context, q backend.UpdatesQuery) (backend.Page[backend.Update], error) {
 	u, err := call(ctx, s, func(c *client.Client) (api.UpdatesPage, error) { return c.Updates(ctx, q.Cursor, feedLimit(q.Limit)) })
 	if err != nil {
@@ -172,7 +172,7 @@ func (s *Session) status(ctx context.Context) (api.LibraryUpdateStatus, error) {
 	return call(ctx, s, func(c *client.Client) (api.LibraryUpdateStatus, error) { return c.LibraryUpdateStatus(ctx) })
 }
 
-// UpdateStatus 把看得到的书库更新（自己的与服务端定时的）并成一个进度。
+// UpdateStatus combines the progress of visible library checks, including this account's and scheduled server checks.
 func (s *Session) UpdateStatus(ctx context.Context) (backend.UpdateJob, error) {
 	st, err := s.status(ctx)
 	if err != nil {
@@ -212,14 +212,14 @@ func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
 	return unix(st.LastUpdatedAt), nil
 }
 
-// 事件流断了隔一会儿再连，连不上就越隔越久。
+// Back off before reconnecting after a dropped stream, increasing the delay up to retryMax.
 const (
 	retryFirst = time.Second
 	retryMax   = 30 * time.Second
 )
 
-// Watch 订阅 Shiki 的事件流：书库更新任务与变更事件。每次连上先按状态接口补上正在跑的检查，
-// 再跟着任务事件增减；重连时期间的变更可能漏了，报全部变了。登录失效就不再连。
+// Watch follows Shiki's library check and data change events. It seeds the job list from the status endpoint after connecting,
+// Then apply job events. On reconnect, invalidate all data after reseeding because events may have been missed. Stop on ErrNoToken.
 func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	wait := retryFirst
 	first := true
@@ -227,12 +227,12 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 		c, epoch := s.conn()
 		events, err := c.Events(ctx)
 		if err == nil {
-			// 连上就断（服务端关停中、反代掐流）不算恢复：撑过 retryMax 才从头退避，
-			// 不然每秒重连一次、界面每秒重读一次书库
+			// A connection that closes immediately (for example, during shutdown or when a proxy cuts the stream) is not a recovery.
+			// Reset the backoff only after it survives retryMax, so repeated short connections do not reload the library once a second.
 			since := time.Now()
 			if !first {
-				// 断开多半是服务端重启，可能已经换了版本：忘掉这次登录探到的接口级别，
-				// 之后的调用按新版本重新探测，不再去调旧版本没有的接口、也不漏掉新版本的能力
+				// Reconnects can follow a server restart or upgrade. Drop the cached API capabilities on reconnect,
+				// so subsequent calls re-probe instead of assuming features from the previous server version.
 				s.mu.Lock()
 				s.capability = nil
 				s.mu.Unlock()
@@ -257,7 +257,7 @@ func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	}
 }
 
-// follow 跟着一次连接上的事件，连接断了返回。事件流在订阅好之后才返回，先查状态不会漏掉之后的事件。
+// follow handles events on one connection until it closes. The stream is already subscribed, so events can queue while status is fetched.
 func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend.Watcher, again bool) error {
 	st, err := s.status(ctx)
 	if err != nil {

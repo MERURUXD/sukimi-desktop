@@ -19,16 +19,16 @@ type read struct {
 	title, cover    string
 	source          string
 	name            string
-	pages, lastPage int // pages 为 0 表示服务端还没数过；lastPage 从 0 起
+	pages, lastPage int // Zero pages means the server has not counted them; lastPage is zero-based.
 	done            bool
-	at              int64 // 秒
+	at              int64 // Unix seconds.
 	hidden          bool
 }
 
 type history struct {
-	rows        []read // 按服务端返回倒序（含已隐藏项）
+	rows        []read // Newest first in server order, including hidden entries.
 	more        bool
-	next        string // 下一页的游标
+	next        string // Cursor for the next page.
 	loading     bool
 	err         catalogError
 	gen         int
@@ -63,7 +63,7 @@ type historyGroup struct {
 
 type historyEntry struct {
 	r    *read
-	more int // 不含已隐藏的章节
+	more int // Excludes hidden chapters.
 }
 
 type historyListRow struct {
@@ -86,7 +86,7 @@ func (a *app) openHistory() *history {
 	return h
 }
 
-// loadHistory 从头取（next 为假）或接着上次的游标取下一页。
+// loadHistory starts from the beginning when next is false, or continues from the saved cursor.
 func (a *app) loadHistory(h *history, next bool) {
 	if !next {
 		h.gen++
@@ -135,7 +135,7 @@ func (a *app) loadHistory(h *history, next bool) {
 	})
 }
 
-// 按天每部仅保留最后读的一话（对齐网页版与 Mihon）。
+// build keeps only the last-read chapter of each manga on each day, matching the web client and Mihon.
 func (h *history) build(now time.Time) historyBuild {
 	return h.buildWorks(now, 0, func(id int) int { return id })
 }
@@ -152,7 +152,7 @@ func (h *history) buildWorks(now time.Time, marksRev int, representative func(in
 		return b
 	}
 	b = historyBuild{rev: h.rev, seg: h.seg, marksRev: marksRev, query: q, today: today}
-	// day == -1 表示该项已被筛选排除，同日更早章节不再计数
+	// day == -1 means the newest entry for this work and day was filtered out, so do not count older chapters for it.
 	type at struct{ day, entry int }
 	seen := map[string]at{}
 	for i := range h.rows {
@@ -194,7 +194,7 @@ func readStat(m locales.Messages, r *read) string {
 	return m.HistoryReadPage(r.lastPage + 1)
 }
 
-// readFraction 是这一话读到的比例；服务端还没数过页数时为 0，进度环只剩底圈。
+// readFraction is the share reached in this chapter. An unknown page count returns zero and shows only the ring track.
 func readFraction(r *read) float32 {
 	if r.pages <= 0 {
 		return 0
@@ -204,11 +204,11 @@ func readFraction(r *read) float32 {
 
 const (
 	ringStroke = 3
-	ringBox    = ctrlH + 2*(ringStroke+1) // 环与按钮之间留 1 的缝
+	ringBox    = ctrlH + 2*(ringStroke+1) // Leave a one-unit gap between the ring and the button.
 )
 
-// resumeRing 是续读按钮：原样的玻璃圆钮，外面一圈细环画出这一话读到哪里，从 12 点顺时针走。
-// 返回圆钮本身，调用方照常挂提示与点击。
+// resumeRing wraps the usual round glass button in a progress ring, clockwise from 12 o'clock.
+// Return the button itself so callers can attach tooltips and click handlers as usual.
 func resumeRing(label string, frac float32, icon *ui.SVG) ui.Element {
 	var btn ui.Element
 	ui.Box().Style(style.Width(ringBox), style.Height(ringBox), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
@@ -224,7 +224,7 @@ func resumeRing(label string, frac float32, icon *ui.SVG) ui.Element {
 	return btn
 }
 
-// ringPath 是从 12 点起顺时针的整圆（Path.Circle 从 3 点起），好让 Trim 从顶上量进度。
+// ringPath traces a full circle clockwise from 12 o'clock (Path.Circle starts at 3), so Trim measures progress from the top.
 func ringPath(cx, cy, r float32) *ui.Path {
 	const k = 0.5522847498
 	var p ui.Path
@@ -244,11 +244,11 @@ func faintText(t *ui.Theme) style.Color {
 
 func (a *app) historyView() {
 	h := a.openHistory()
-	// 页面挂着时也要消费陈旧标记：别处改了进度或隐藏了历史，这里重取（同 homeView）。
+	// Consume stale flags while this page is mounted, too: reload after changes to progress or history visibility elsewhere, as in homeView.
 	ui.Watch(epoch.Get, func(_, _ int) {
 		if h.stale && !h.loading && a.history == h {
 			a.openHistory()
-			touch() // 载入中的状态当场显示
+			touch() // Show the loading state immediately.
 		}
 	})
 	c := ui.Current()
@@ -257,7 +257,7 @@ func (a *app) historyView() {
 	box := ui.Box().Style(style.Grow(1))
 	boxSize := box.Size()
 	winSize := c.Size()
-	// 行里只订阅列数：排版后容器宽到了，列数没变就不重建
+	// Subscribe to the column count rather than raw widths; a width correction after layout need not rebuild rows if the count stays the same.
 	colCount := ui.NewMemo(func() int { return feedColsIn(boxSize, winSize) })
 
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
@@ -308,7 +308,7 @@ func (a *app) historyView() {
 				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
 					pageTitle(m.NavHistory(), "")
 					ui.Dynamic(func() {
-						// 不订阅 epoch：点分段的写回和这里是同一棵效果，跟着每次 touch 重建会把刚点的选中拆掉。
+						// Do not subscribe this effect to epoch. The tabs write back inside it; rebuilding on each touch would tear down the selection just made.
 						sel := h.seg
 						h.bar.inFlow(&h.list, "history-ctrl", searchMinW, func() {
 							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true)).OnChange(func() {
@@ -528,7 +528,7 @@ func searchBox(query *string, placeholder string, w float32) {
 
 func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) *ui.TextInputElement {
 	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
-	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // 定宽的输入框默认不缩
+	row.Style(style.MinWidth(searchMinW), style.NoShrink(false), style.Shrink(100)) // A fixed-width input does not shrink by default.
 	if handle != nil {
 		in.Ref(handle)
 	}
