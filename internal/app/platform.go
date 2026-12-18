@@ -28,11 +28,13 @@ func openWidgets(dataDir string) (*widgetsnap.Store, func(kind string)) {
 		log.Printf("Widget Center is unavailable; widgets will not refresh automatically: %v", err)
 		return store, nil
 	}
-	return store, func(kind string) {
+	reload := func(kind string) {
 		if err := center.Reload(kind); err != nil {
 			log.Printf("Could not request a widget reload: %v", err)
 		}
 	}
+	go restartStaleWidgets(reload)
+	return store, reload
 }
 
 // openTouchBar opens the app's Touch Bar controller. Off macOS or on unsupported Macs, return nil and omit its reader preference.
