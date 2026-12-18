@@ -74,7 +74,7 @@ var settingsTabs = []settingsTab{
 	{id: "backup", label: locales.Messages.SettingsTabBackup, icon: iconArchive, group: settingsServerGroup, view: (*app).backupSettingsView,
 		hidden: lacks[backend.Backups]},
 	{id: "sync", label: locales.Messages.SettingsTabSync, icon: iconRefresh, group: settingsServerGroup, view: (*app).syncSettingsView,
-		hidden: func(a *app) bool { return a.syncBackend == nil && lacks[backend.Sync](a) }},
+		hidden: func(a *app) bool { return !a.hasLocalSync() && a.syncBackend == nil && lacks[backend.Sync](a) }},
 	{id: "about", label: locales.Messages.SettingsTabAbout, icon: iconAbout, group: settingsAboutGroup, view: (*app).aboutSettings},
 }
 

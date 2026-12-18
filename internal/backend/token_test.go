@@ -125,3 +125,27 @@ func TestOnlyNewestSlotHandleWritesToken(t *testing.T) {
 		t.Fatalf("Signing out of the new session did not delete its token: %v", err)
 	}
 }
+
+func TestLoadSecretPreservesUnreadableSlot(t *testing.T) {
+	ring := FileKeyring{Dir: t.TempDir()}
+	const addr = "syncyomi://local/1"
+	inst := Instance{Kind: Shiki, ID: "fiction"}
+	slot := ring.For(addr, inst)
+	if _, err := LoadSecret(slot); !errors.Is(err, ErrNoToken) {
+		t.Fatal(err)
+	}
+	path := ring.Path(addr, inst)
+	data := []byte("invalid ciphertext")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSecret(slot); !errors.Is(err, errUnreadableSecret) {
+		t.Fatal("corrupt secret treated as absent")
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("original lost")
+	}
+	if _, err := slot.Load(); !errors.Is(err, ErrNoToken) {
+		t.Fatal("sign-in behavior changed")
+	}
+}

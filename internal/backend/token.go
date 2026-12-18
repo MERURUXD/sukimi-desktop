@@ -12,7 +12,7 @@ import (
 
 var ErrNoToken = errors.New("no saved sign-in token")
 
-// TokenStore stores only refresh tokens. Access tokens stay in memory.
+// TokenStore stores refresh tokens or a dedicated service credential. Access tokens stay in memory.
 type TokenStore interface {
 	Load() (string, error) // ErrNoToken means no stored token or a token that cannot be decrypted.
 	Save(token string) error
@@ -133,7 +133,31 @@ func (k *MemoryKeyring) For(addr string, inst Instance) TokenStore {
 // See keychain_darwin.go for macOS encryption.
 type FileTokens struct{ Path string }
 
+// LoadSecret distinguishes an absent keyring entry from one that cannot
+// currently be decrypted. Only the former permits a new configuration.
+func LoadSecret(store TokenStore) (string, error) {
+	switch s := store.(type) {
+	case slotTokens:
+		return s.f.loadSecret()
+	case FileTokens:
+		return s.loadSecret()
+	default:
+		return store.Load()
+	}
+}
+
+var errUnreadableSecret = errors.New("cannot decrypt protected entry")
+
 func (f FileTokens) Load() (string, error) {
+	value, err := f.loadSecret()
+	// Sign-in treats an unreadable refresh token as signed out.
+	if errors.Is(err, errUnreadableSecret) {
+		return "", ErrNoToken
+	}
+	return value, err
+}
+
+func (f FileTokens) loadSecret() (string, error) {
 	l := tokenLockFor(f.Path)
 	l.mu.Lock()
 	sealed, err := os.ReadFile(f.Path)
@@ -146,8 +170,7 @@ func (f FileTokens) Load() (string, error) {
 	}
 	plain, err := unprotect(sealed)
 	if err != nil {
-		// If a file is corrupt or belongs to a different computer or account and cannot be decrypted, treat it as signed out.
-		return "", ErrNoToken
+		return "", errUnreadableSecret
 	}
 	return string(plain), nil
 }
