@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sourceLoginField 是图源登录表单的一格。密码类的草稿发出即清，面板关上也清，不存盘、不进日志。
+// sourceLoginField is a source sign-in input. Clear password drafts on submit or dismissal; never persist or log them.
 type sourceLoginField struct {
 	key, title, summary string
 	secret              bool
@@ -29,7 +29,7 @@ func decodeSourceLogin(fields []backend.Setting) []sourceLoginField {
 	return out
 }
 
-// forgetSecrets 清掉表单里的密码与凭据类设置还没保存的输入。
+// forgetSecrets clears unsaved password and credential inputs.
 func (p *sourcePreferences) forgetSecrets() {
 	for i := range p.login {
 		if p.login[i].secret {
@@ -146,7 +146,7 @@ func (a *app) sourceLoginForm(p *sourcePreferences) {
 	})
 }
 
-// reloadOpenSource 重新载入开着的这个图源的列表：登录、改设置后图源给的内容可能变了。
+// reloadOpenSource reloads the currently open source listing after sign-in or preference changes that can affect its content.
 func (a *app) reloadOpenSource(id string) {
 	if b := a.browse; b != nil && b.open != nil && b.open.src.id == id {
 		a.loadSourcePage(b.open, true)

@@ -12,22 +12,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// pinRow 是置顶图源在浏览页上的一行作品：只取第一页、不翻页，看更多进图源。
-// 每行一次请求，服务端要去外站抓，所以等这一行建出来（滚到附近）才取；取过的过了 pinRowStale
-// 再建出来时（回到浏览页、滚回来）才重取，重取时照旧显示上次的，失败也不报。
+// pinRow shows the first page of a pinned source's titles on Browse. Open the source to see more.
+// Each row costs a server fetch from an external source, so defer loading until the row is built near the viewport.
+// Refetch only when the row is built again after pinRowStale. Keep displaying the previous results and suppress refresh failures.
 type pinRow struct {
 	items   []*manga
 	inLib   map[int]bool
 	loading bool
 	err     catalogError
 	gen     int
-	at      time.Time // 上次取到的时间
+	at      time.Time // Time of the last successful fetch.
 	stripState
 }
 
 const pinRowStale = 15 * time.Minute
 
-// pinListing 取「最新」；不支持的图源取热门，免得置顶了却是空行。
+// pinListing prefers Latest and falls back to Popular for sources without a Latest listing.
 func (s source) pinListing() backend.Listing {
 	if s.latest {
 		return backend.Latest
@@ -35,7 +35,7 @@ func (s source) pinListing() backend.Listing {
 	return backend.Popular
 }
 
-// pinRowOf 取出这一行，没有或过时了就开始取。在行的构建里调用：重复调用不会重复请求。
+// pinRowOf gets or refreshes a pinned row when it is built, guarding against duplicate requests.
 func (a *app) pinRowOf(b *browse, s source) *pinRow {
 	if r := b.pins[s.id]; r != nil {
 		if !r.loading && !r.at.IsZero() && time.Since(r.at) > pinRowStale {
@@ -95,7 +95,7 @@ func (a *app) loadPinRow(b *browse, s source, r *pinRow) {
 	})
 }
 
-// pinRowView 画一行：标题行留在内容区，下面是横向滚动的作品。
+// pinRowView keeps the heading in the content area above a horizontally scrolling strip.
 func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 	src := *s
 	r := a.pinRowOf(b, src)
@@ -170,7 +170,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 	})
 }
 
-// pinToggle 是置顶开关：列表行里悬停才露出（已置顶的常显），置顶行的标题里常显。
+// pinToggle shows on hover or when already pinned in a source row, and stays visible in a pinned strip's heading.
 func (a *app) pinToggle(m locales.Messages, id, name string, show func() bool) {
 	pinned := live(func() bool { return slices.Contains(a.cfg.PinnedSources, id) })
 	pinHov := ui.NewSignal(false)

@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 从封面提取主色（在 makeCover 后台 goroutine 执行）；黑白漫画等低饱和封面返回 ok=false 以回退主题黑白强调色。
+// Extract the cover's dominant color in makeCover's background goroutine. Low-saturation art such as monochrome pages returns ok=false to use the theme's neutral accent.
 func coverTint(img image.Image) (hue, sat float32, ok bool) {
 	b := img.Bounds()
 	if b.Empty() {
@@ -108,17 +108,17 @@ const (
 	flowSampleGrid = 48
 	maxFlowLuma    = 0.72
 	minFlowGap     = 0.1
-	flowSpeed      = 0.5 // 对齐网页版 CoverFlow speed=0.5
+	flowSpeed      = 0.5 // Match the web app's CoverFlow speed of 0.5.
 )
 
-// colors 与 weights 已开方归一并按亮度升序排列。
+// colors and weights use square-root normalization and are sorted by ascending brightness.
 type flowPalette struct {
 	colors  [4][3]float32
 	weights [4]float32
 	ok      bool
 }
 
-// 按网页版 palette.ts 规则提取 4 色与权重，并保证首尾亮度差 ≥ 0.3 以保持流动层次。
+// Match the web palette.ts rules for four colors and weights. Keep at least 0.3 brightness difference between the ends so the motion retains contrast.
 func coverPalette(img image.Image) flowPalette {
 	b := img.Bounds()
 	if b.Empty() {
@@ -139,7 +139,7 @@ func coverPalette(img image.Image) flowPalette {
 			if pa < 0x8000 {
 				continue
 			}
-			// image.Color.RGBA() 返回预乘 16 位值，反预乘后按高 4 位分桶
+			// image.Color.RGBA returns premultiplied 16-bit channels. Unpremultiply before binning by the high four bits.
 			r8 := min(255, (uint64(pr)*255+uint64(pa)/2)/uint64(pa))
 			g8 := min(255, (uint64(pg)*255+uint64(pa)/2)/uint64(pa))
 			b8 := min(255, (uint64(pb)*255+uint64(pa)/2)/uint64(pa))
@@ -324,7 +324,7 @@ func flowCenters(flowTime, asp float32) (p01, p23 [4]float32) {
 	return p01, p23
 }
 
-// 无 GPU 时的 CPU 回退，公式需与 flowShader 保持一致。
+// Keep the CPU fallback formula aligned with flowShader.
 func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -360,10 +360,10 @@ func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 	}
 }
 
-// 测试开关：强制在 CPU 上执行 flowShader。
+// Test switch to force flowShader's CPU path.
 var flowShaderOnCPU = false
 
-// 对齐网页版 CoverFlow.tsx：4 色心 IDW 混色，末行哈希抖动用于消除 8 位色带。
+// Match CoverFlow.tsx: inverse-distance weighting across four centers, with hash dithering on the last line to reduce 8-bit banding.
 var flowShader = shader.MustCompile(`package main
 
 var C0 vec3

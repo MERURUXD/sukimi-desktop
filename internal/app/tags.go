@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 自建标签按作品存服务端全局元数据（与网页版互通，规则见 internal/marks/tags.go）。
+// Use personal work or manga marks when available. Otherwise store per-entry tags in the web-compatible global metadata format (internal/marks/tags.go).
 
 const tagSuggestMax = 12
 
@@ -59,7 +59,7 @@ func (a *app) shownTags(id int, genre []string) []string {
 	return marks.TagsOf(genre, a.tagEdit(id))
 }
 
-// 将可见来源标签与自建标签（含归一名称）写入 search；隐藏来源标签不参与。
+// Index visible source tags and custom tags, including normalized names. Exclude hidden source tags.
 func (a *app) indexTags() {
 	edits := a.tagEdits()
 	a.tagOriginals = make(map[string]bool)
@@ -87,7 +87,7 @@ func (a *app) indexTags() {
 			index(card, true)
 		}
 	}
-	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
+	// Use the same tag search and filtering for Read Later entries outside the library.
 	for _, m := range a.laterList.items {
 		index(m, false)
 	}
@@ -95,11 +95,11 @@ func (a *app) indexTags() {
 }
 
 type tagWrite struct {
-	legacy   map[string]*string // nil 值表示删除该键
+	legacy   map[string]*string // A nil value deletes the key.
 	personal []backend.WorkMarkEdit
 }
 
-// 乐观更新本机后入队串行发送，防止连续点击时读取旧值或请求乱序覆盖；失败则重读服务端纠正。
+// Update locally first and serialize queued writes. This avoids stale reads or out-of-order writes after rapid clicks; reread after failure.
 func (a *app) saveTags(changes map[int]string) {
 	m := &a.marks
 	if m.user == nil || !a.marksReady(marks.Tags) || len(changes) == 0 {
@@ -166,7 +166,7 @@ func (a *app) flushTags() {
 				drop = append(drop, key)
 			}
 		}
-		// 写与删是两个独立请求，各记各的失败：一半失败时只纠正失败的那一半
+		// Setting and deleting use separate requests. Track their failures separately and reconcile only the failed portion.
 		written, removed := make(map[string]*string), make(map[string]*string)
 		var err error
 		if len(set) > 0 {
@@ -186,10 +186,10 @@ func (a *app) flushTags() {
 			}
 		}
 		return func() {
-			// 写完了：之前发出的重读不能再拿旧值盖它，之后发出的照常以服务端为准
+			// A read sent before write completion cannot restore an older value. Later reads can take the server value normally.
 			m := &a.marks
 			m.seq++
-			if m.wrote == nil { // 写入途中切换了会话
+			if m.wrote == nil { // The session changed during the write.
 				m.wrote = map[string]int{}
 			}
 			for key := range w {
@@ -202,8 +202,8 @@ func (a *app) flushTags() {
 			}
 			if err != nil {
 				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
-				// 只重读失败的那一批。wrote 记号保留：rereadMarkKeys 取的是当前 seq，照样能纠正；
-				// 撤掉它反而让更早发出的整段重读晚到时把这些键盖回写入前的旧值
+				// Reread only the failed set. Keep wrote markers: rereadMarkKeys captures the current seq and can still reconcile them.
+				// Removing a marker would let a bulk read sent before the write return late and restore the pre-write value.
 				failed := w
 				if len(written)+len(removed) > 0 && len(written)+len(removed) < len(w) {
 					failed = make(map[string]*string, len(written)+len(removed))
@@ -299,7 +299,7 @@ func (a *app) flushPersonalTags(edits []backend.WorkMarkEdit) {
 			} else {
 				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
 			}
-			// 丢弃较早的快照，进行中的编辑继续覆盖新快照直到写入完成。
+			// Discard older snapshots and let active edits overlay a new snapshot until their writes complete.
 			a.marks.seq++
 			a.marks.rev++
 			a.finishTagWrite()
@@ -350,7 +350,7 @@ func (a *app) tagSheet(d *detail) {
 		},
 		onClose: close,
 		body: func() {
-			// 只按加载状态切换骨架；就绪后保持 ScrollView 与输入框不随击键重建，避免丢焦点和跳回顶部。
+			// Switch skeleton state only with loading. Keep the ScrollView and input mounted after loading so typing cannot disturb focus or scroll offset.
 			ui.DynamicOn(live(func() int {
 				if a.marksReady(marks.Tags) {
 					return 2
@@ -528,7 +528,7 @@ func (a *app) tagManager() {
 }
 
 func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
-	// 键不包含正在编辑的输入草稿 tm.text，重命名打字时行与输入框不重建、不丢焦点。
+	// Exclude draft text tm.text from the row key so typing a rename does not rebuild the row and steal focus.
 	rowsKey := live(func() string {
 		if !a.marksReady(marks.Tags) {
 			if a.marks.noUser {

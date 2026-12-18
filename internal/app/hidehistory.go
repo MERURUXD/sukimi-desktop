@@ -8,7 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// hideHistory 把同一天同一部的已加载记录一起隐藏，避免删掉最后一话后又露出前一话。
+// hideHistory hides all loaded records for the same title and day so an earlier chapter does not replace the one removed.
 func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	if h.hiding {
 		return
@@ -50,11 +50,11 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 				}
 			}
 			h.rev++
-			// 刷新以包含刚保存的元数据，并作废在途翻页请求。
+			// Refresh to include the saved metadata and invalidate any pending pagination.
 			a.loadHistory(h, false)
 			a.homeStale()
-			// 「好久没看」认作品身上的最后阅读。各后端移除的含义不同（Suwayomi 记移除时刻，
-			// Shiki 删掉阅读时间、最后阅读退回更早一话），按服务端重读，不在本地猜
+			// Away notices depend on the title's last-read time. The backends differ: Suwayomi keeps a hide timestamp,
+			// while Shiki removes the read timestamp, which may expose an earlier last read. Reread the server instead of guessing locally.
 			a.loadLibrary()
 
 			msg := a.messages().HistoryHiddenCount(len(ids))
@@ -78,7 +78,7 @@ func (a *app) finishHistoryWrite(h *history) {
 	}
 }
 
-// unhideHistory 只恢复该批次隐藏的章节，不动其它已隐藏记录。
+// unhideHistory restores only the records hidden by that batch, leaving other hidden entries alone.
 func (a *app) unhideHistory(h *history, ids []int) {
 	if h.hiding {
 		h.pendingUndo = append(h.pendingUndo, ids...)

@@ -11,9 +11,9 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// 阅读器偏好的改动都即刻存盘；阅读器开着时同步到它身上。
+// Persist reader preference changes immediately and apply them to the reader if it is open.
 
-// 阅读方式、方向、拼版、缩放：阅读器开着时改这部作品的（见 keepLayout），设置页里改全局默认。
+// Layout, direction, spread, and zoom changes from the reader apply to this title when enabled (see keepLayout); Settings sets global defaults.
 
 func (a *app) setFit(fit string) {
 	r := a.reader
@@ -28,9 +28,9 @@ func (a *app) setFit(fit string) {
 	a.resetZoom()
 }
 
-// 改了记不记、按不按设备记，开着的阅读器换成新规则下的阅读方式：
-// 否则关掉记住后再改一项，会把这部作品的设置整个当成全局默认存下。
-// 中途打开记住时用这次会话记着的作品设置，下次打开再向服务端核对。
+// On changes to title or per-device persistence, recompute the open reader's layout under the new rule.
+// Otherwise, the first edit after disabling remembered settings could save the title's entire layout as the global default.
+// Enabling remembered settings mid-read uses the work settings held in this session. Check the server next time the reader opens.
 func (a *app) setRemember(on bool) {
 	a.cfg.ReaderRemember = onOff(on)
 	a.saveConfig()
@@ -79,11 +79,11 @@ func (a *app) setAutoNext(on bool) {
 	a.saveConfig()
 	if a.reader != nil {
 		a.trimAhead()
-		a.readerMoved() // 长条刚打开时要补接下一话
+		a.readerMoved() // A newly opened strip also needs the next chapter appended.
 	}
 }
 
-// 长条滚动不经过 turn 的话界判断：关了自动进下一话时，已经接在后面的几话要摘掉，不然照样滚得进去。
+// Strip scrolling bypasses turn's chapter-boundary check. On turning off auto-advance, discard trailing appended chapters so scrolling cannot still enter them.
 func (a *app) trimAhead() {
 	r := a.reader
 	if r.mode != "strip" || a.cfg.autoNext() {
@@ -107,7 +107,7 @@ func (a *app) setKeepAwake(on bool) {
 	a.syncAwake()
 }
 
-// 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
+// Keep the display awake only while an enabled reader is visible. Closing the window may hide it to the tray rather than stopping the reader.
 func (a *app) syncAwake() {
 	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
 	switch {
@@ -119,7 +119,7 @@ func (a *app) syncAwake() {
 	}
 }
 
-// 只记阅读器自己开的全屏，退出阅读器时还原。
+// Track fullscreen entered by the reader itself and restore it on reader exit.
 func (a *app) toggleFullScreen() {
 	if a.shell.setFullScreen == nil {
 		return
@@ -161,7 +161,7 @@ func (a *app) stepChapter(delta int) {
 	}
 }
 
-// 双页时 B 是页码小的一页，Shift + B 是页码大的一页（同网页版）。
+// In a spread, B targets the lower page number and Shift+B the higher, matching the web app.
 func (a *app) toggleCurrentBookmark(later bool) {
 	r := a.reader
 	sp := r.spread()
@@ -175,7 +175,7 @@ func (a *app) toggleCurrentBookmark(later bool) {
 	}
 }
 
-// 重新取这一话的页面列表和图片，停在原来那页。
+// Reload the chapter's page list and images without leaving the current page.
 func (a *app) reloadChapter() {
 	r := a.reader
 	if r.reloading {
@@ -202,7 +202,7 @@ func (a *app) reloadChapter() {
 			at := slices.Index(r.path, s)
 			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.step == at })
 			if lo < 0 {
-				return // 途中换了话
+				return // The chapter changed while the reload was in flight.
 			}
 			n, cur := r.pages[lo].total, r.pages[r.index]
 			r.reloads++
@@ -222,7 +222,7 @@ func (a *app) reloadChapter() {
 	})
 }
 
-// savePage 存这一屏：双页时两页逐页问存哪里（同网页版）。
+// savePage saves the current screen. In spreads, prompt for each page's destination, as on the web.
 func (a *app) savePage() {
 	r := a.reader
 	var keys []pageKey
@@ -232,7 +232,7 @@ func (a *app) savePage() {
 	a.savePages(keys)
 }
 
-// savePages 原样存服务端（或本机副本）给的图，不重新编码，逐页问存哪里。
+// savePages writes original bytes from the server or the offline copy without re-encoding and asks for each destination.
 func (a *app) savePages(keys []pageKey) {
 	r := a.reader
 	m := a.messages()
@@ -274,7 +274,7 @@ func (a *app) savePages(keys []pageKey) {
 			case path == "":
 				continue
 			}
-			// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
+			// Do not append an extension: doing so could overwrite a different file the dialog never asked about.
 			if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
 				return report(m.ReaderSaveExtension(ext))
 			}
@@ -310,7 +310,7 @@ func imageExt(data []byte) string {
 	return ".jpg"
 }
 
-// 拼版、页面处理的设置。改了处理设置时已载入的页先照旧显示，后台按新设置重做，不再下载。
+// Spread and processing settings. While reprocessing loaded pages in the background, keep the old image visible and do not download again.
 
 func (a *app) setDouble(on bool) {
 	r := a.reader
@@ -338,7 +338,7 @@ func (a *app) setSplit(on bool) {
 	a.cfg.ReaderSplit = on
 	a.saveConfig()
 	if r := a.reader; r != nil {
-		a.showSpread(r.index, r.pin, 0) // 尺寸和进度都按新的这一屏重算
+		a.showSpread(r.index, r.pin, 0) // Recompute dimensions and progress for the new spread.
 	}
 }
 
@@ -439,7 +439,7 @@ func (a *app) syncLook() {
 		a.relookReaderUpscale()
 		a.readerMoved()
 	} else if wasPreview {
-		// 拖回原值也要换回预览前的图。
+		// Reverting to the original slider value must still restore the pre-preview image.
 		a.loadPages()
 	}
 }

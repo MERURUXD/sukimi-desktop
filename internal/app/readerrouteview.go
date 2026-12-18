@@ -10,12 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 阅读路径在阅读器里的样子：顶栏上的换源提示与纠错菜单，停下来问时的候选面板。画法与数据分开，
-// 组件实验室用虚构作品画同一套（lab_pages_chapters.go）。
+// Reader route UI includes source-switch notices, a correction menu, and a candidate sheet when the reader has to choose. Rendering is separate from route data;
+// the component lab renders the same pieces with a fictional work in lab_pages_chapters.go.
 
 const routeMenuKey = "reader-route"
 
-// routeButton 是顶栏左胶囊里的纠错菜单按钮，只在多来源作品里有。
+// routeButton is the top-bar correction menu trigger for multi-source works only.
 func (a *app) routeButton(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -25,7 +25,7 @@ func (a *app) routeButton(r *reader) {
 	}
 	b := barIconBaseLive(m.ReaderRouteMenu(), iconVersions, 20, live(open)).
 		Style(style.NoShrink(true)).
-		// 菜单开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
+		// Suppress the notice while the menu is open or morphing. Drawing a notice on the same button would make MyGo drop its overlay.
 		Tooltip(live(func() string {
 			if open() {
 				return ""
@@ -38,7 +38,7 @@ func (a *app) routeButton(r *reader) {
 	})
 }
 
-// routeFixItems 是纠错菜单的各项。
+// routeFixItems supplies correction menu actions.
 func routeFixItems(m locales.Messages, fixes []routeFix, do func(routeFix)) []menuItem {
 	var out []menuItem
 	for _, f := range fixes {
@@ -61,7 +61,7 @@ func routeFixItems(m locales.Messages, fixes []routeFix, do func(routeFix)) []me
 	return out
 }
 
-// routeHintText 是换源提示的文字；name 给出成员的称呼。
+// routeHintText formats the source-switch notice with the member name from name.
 func routeHintText(m locales.Messages, h routeHint, name func(int) string) string {
 	var parts []string
 	if h.from != 0 {
@@ -81,7 +81,7 @@ func routeHintText(m locales.Messages, h routeHint, name func(int) string) strin
 	return strings.Join(parts, " · ")
 }
 
-// routeHintPill 画顶栏上的换源提示，样子同顶栏的提示；其他来源在此有番外时带「查看」。
+// routeHintPill draws a top-bar notice and offers View when another source has an extra here.
 func routeHintPill(text func() string, extras func() bool, open func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -92,7 +92,7 @@ func routeHintPill(text func() string, extras func() bool, open func()) {
 	).Children(func() {
 		glassText(text).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
 		ui.Show(extras, func() {
-			// 提示条高 28、圆角 14；按钮离右沿 4，圆角同心取 10
+			// The notice is 28 high with radius 14. The button is inset 4 from the right with radius 10 to match concentrically.
 			ui.ButtonBase().Key("route-extras").Label(m.ReaderRouteExtrasOpen()).Style(
 				style.Height(20), style.Padding(0, 8), style.Margin(0, -8, 0, 0), style.Radius(10), style.NoShrink(true),
 				style.Align(style.Center), style.Hover(style.Background(rowHover)),
@@ -103,7 +103,7 @@ func routeHintPill(text func() string, extras func() bool, open func()) {
 	})
 }
 
-// readerHint 是顶栏上正读这一话的换源提示。
+// readerHint selects the source-switch notice for the chapter currently being read.
 func (a *app) readerHint(r *reader) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -118,13 +118,13 @@ func (a *app) readerHint(r *reader) {
 	})
 }
 
-// routeChoice 是候选面板里的一行。
+// routeChoice describes a candidate row.
 type routeChoice struct {
 	step               workch.Step
-	name, source, note string // 章节名；来源与扫描组；已读、读到第几页
+	name, source, note string // Chapter title; source and scan group; read state and last page.
 }
 
-// routeSheetView 是候选面板要画的：标题、为什么问、各候选。
+// routeSheetView describes the title, reason, and candidates that the sheet renders.
 type routeSheetView struct {
 	title, note string
 	rows        []routeChoice
@@ -169,7 +169,7 @@ func routeSheetOf(home *detail, ask *routeAsk, m locales.Messages) routeSheetVie
 	return v
 }
 
-// routeSheet 挂着阅读器的候选面板。
+// routeSheet mounts the reader's candidate sheet.
 func (a *app) routeSheet(r *reader) {
 	c := ui.Current()
 	ui.DynamicOn(live(func() *routeAsk { return r.ask }), func(ask *routeAsk) {
@@ -193,12 +193,12 @@ func (a *app) routeSheet(r *reader) {
 	})
 }
 
-// routeSheetPanel 是候选面板的外形。
+// routeSheetPanel builds the candidate sheet's frame.
 func routeSheetPanel(panel ui.Element, title string) {
 	panelGlass(panel.Style(style.Width(440), style.Padding(20, 12, 20, 12), style.Gap(0), style.Radius(sheetR))).Label(title)
 }
 
-// routeSheetBody 是候选面板里的内容。
+// routeSheetBody draws the contents of the candidate sheet.
 func routeSheetBody(v routeSheetView, pick func(routeChoice), close func()) {
 	sheetHead(v.title, act(close))
 	glassText(v.note).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.Margin(8, 8, 14, 8))

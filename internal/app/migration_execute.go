@@ -54,7 +54,7 @@ func migrationMarksReadError(err error) error {
 	}, err}
 }
 
-// markError 把读写作品标记时服务端没确认的结果换成这一步的说法。
+// markError gives unconfirmed mark reads or writes the message for the current migration step.
 func markError(err error, unconfirmed catalogError) error {
 	switch {
 	case errors.Is(err, backend.ErrAccountUnknown):
@@ -82,7 +82,7 @@ func removeMigrationMarks(ctx context.Context, s backend.Conn, keys []string) er
 	return markError(s.DeleteGlobalMeta(ctx, keys), locales.Messages.MigrationErrorCleanupUnconfirmed)
 }
 
-// countMigrationTracks 是能带到目标作品上的追踪：网站可用，且目标作品还没绑这个网站。
+// countMigrationTracks counts bindings that can be copied: the tracker is usable and not already bound at the destination.
 func countMigrationTracks(ctx context.Context, s backend.Conn, pair migrationPair) (int, error) {
 	trackers, err := s.Trackers(ctx)
 	if err != nil {
@@ -184,8 +184,8 @@ func (r *migrationResult) refresh(ctx context.Context, s backend.Conn, pair migr
 	}
 }
 
-// targetInLibrary 是迁移后目标作品 to 在不在书库：以迁移后的重读为准；没重读到时看入库的回包，
-// 或这次做完没出错。
+// targetInLibrary checks destination membership after a move. Prefer the reread; if unavailable, use a confirmed add
+// or a move that completed without an error.
 func (r migrationResult) targetInLibrary(to int) bool {
 	switch {
 	case r.to != nil:
@@ -211,7 +211,7 @@ var migrationSteps = [...]migrationText{
 	backend.MigrateRemoveOld:       locales.Messages.MigrationRemoveOriginal,
 }
 
-// migrationUnconfirmed 是各步写了但服务端没确认时的说法。
+// migrationUnconfirmed holds step-specific messages for writes the server did not confirm.
 var migrationUnconfirmed = [...]catalogError{
 	backend.MigrateAddTarget:       locales.Messages.MigrationErrorAddUnconfirmed,
 	backend.MigrateCategories:      locales.Messages.MigrationErrorCategoriesUnconfirmed,
@@ -288,8 +288,8 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 		}
 		return true
 	}
-	// 作品标记在服务端迁移之前写：迁移会移出旧作品，之后才写的话失败了就只剩旧作品上的。
-	// 旧标记只在旧作品确认移出后才删。
+	// Write destination marks before the backend move. Otherwise a failed mark write after source removal would leave them only on the removed entry.
+	// Delete old marks only after removal of the old library entry is confirmed.
 	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
 		return
 	}
@@ -317,7 +317,7 @@ func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, o
 	out.deleted = r.Deleted
 	out.removeAttempted, out.removed, out.tracksAttempted = r.RemoveAttempted, r.Removed, r.TracksAttempted
 	if r.TracksSkipped {
-		// 读不到追踪关联就跳过，旧作品上的关联原样保留
+		// Leave the original tracker bindings intact when they could not be read.
 		out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
 	}
 	for _, name := range r.TrackFailures {

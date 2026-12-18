@@ -29,7 +29,7 @@ type page struct {
 	local           bool       // Use the local copy; path is empty.
 	image           *ui.Bitmap // Keep decoded bitmaps near the current screen and release distant ones to limit memory use.
 	aspect          float32    // Retain the aspect ratio after releasing the bitmap so strip placeholders keep their height.
-	width           float32    // Processed pixel width for Original Size (「原始大小」).
+	width           float32    // Processed pixel width for Original Size.
 	orig            float32    // Original aspect ratio: cropping can change aspect, but spread pairing uses the original dimensions.
 	data            []byte     // Keep original bytes in a separate preload window so decoding, filter changes, and cropping can reuse them without another download.
 	reload          int        // Reload generation; discard results from earlier loads of this page.
@@ -153,8 +153,8 @@ type reader struct {
 	bookmarkError string
 	unsaved       unsavedProgress
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
-	// ended records local completion from trackProgress or stripEnds for the notice (「已读完」), not server acknowledgment. miss holds a failed next-chapter prefetch.
-	// pushed is a pending advance from the chapter end, including Continue Reading (「继续读」) in strip mode. Leaving the end invalidates it (stillPushed).
+	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
+	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool

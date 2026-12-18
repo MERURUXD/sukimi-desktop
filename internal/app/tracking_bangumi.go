@@ -61,7 +61,7 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 	return store, err
 }
 
-// bangumiLater 同 later，另记入 bangumiWork；用到公开评分缓存的后台任务都走它。
+// bangumiLater behaves like later and tracks the job in bangumiWork. Background tasks using the public rating cache use this path.
 func (a *app) bangumiLater(fn func() func()) {
 	a.bangumiWork.Add(1)
 	a.later(func() func() {
@@ -70,8 +70,8 @@ func (a *app) bangumiLater(fn func() func()) {
 	})
 }
 
-// bangumiServerID 是 Bangumi 对照里的服务端名。Suwayomi 的是规范化的地址（与以前存下的对得上），
-// 其余后端用种类加实例 ID：同一地址换了后端，作品号对的不是同一部。
+// bangumiServerID identifies the server in Bangumi links. Suwayomi uses its normalized address for compatibility with existing records.
+// Other backends use kind plus instance ID; swapping backends at the same address can give an entry ID a different meaning.
 func bangumiServerID(server backend.Instance) (string, error) {
 	if server.Kind != backend.Suwayomi {
 		if server.Key() == "" {
@@ -115,7 +115,7 @@ func (a *app) loadBangumi(mangaID int, title string, force bool) {
 	a.changeBangumi(mangaID, title, bangumiGuess, 0, force)
 }
 
-// boundBangumi 是作品绑定的 Bangumi 追踪记录的条目号；没取到追踪记录或没绑时为 0。
+// boundBangumi returns the subject ID from the title's Bangumi binding, or zero when tracks have not loaded or there is no binding.
 func (a *app) boundBangumi(mangaID int) int64 {
 	if a.tracking == nil || a.tracking.mangas[mangaID] == nil {
 		return 0
@@ -188,7 +188,7 @@ func (a *app) nextBangumi(mangaID int) {
 		if request.action == bangumiBound {
 			view.SubjectView, err = store.GetSubject(ctx, request.subjectID, request.force)
 		} else {
-			// 匹配按账号存：单用户的 0 号和查不到账号一样不存，免得各账号混在一起
+			// Scope saved matches to an account. Skip account 0 and an unknown account rather than risk mixing matches between users.
 			user, userErr := s.CurrentUser(ctx)
 			err = userErr
 			if errors.Is(err, backend.ErrAccountUnknown) || err == nil && user <= 0 {
@@ -217,8 +217,8 @@ func (a *app) nextBangumi(mangaID int) {
 				return
 			}
 			m.loading = false
-			a.bangumiRev++ // 匹配可能换了，「随机推荐」按它重写
-			// 刷新失败但手里有旧评分就照旧显示，不报错：bgm.tv 时常出错，旧分比空着有用
+			a.bangumiRev++ // The match may have changed; use it to refresh Random Recommendations.
+			// On a refresh failure, keep a cached score without an error notice. A stale rating is more useful than a blank for this transient failure.
 			if err != nil && view.Subject == nil {
 				m.message = trackingProblem(err, locales.Messages.TrackingBgmLoadError)
 				if view.Match != nil {

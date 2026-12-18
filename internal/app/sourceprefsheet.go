@@ -21,7 +21,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 	}
 	ui.Watch(live(func() bool { return a.prefsOpen }), func(open, _ bool) {
 		if !open {
-			// 无论怎么关上的（Esc、点外面、关闭按钮），没发出的密码与凭据都不留
+			// Dismissing by Escape, click-outside, or Close clears any unsent password or credential drafts.
 			p.forgetSecrets()
 		}
 	})
@@ -66,7 +66,7 @@ func (a *app) sourcePrefsDialog(p *sourcePreferences) {
 						}
 					})
 					a.sourceLoginForm(p)
-					// 仅在切片换新或可见项结构变化时重建，不在打字或打开下拉菜单时销毁设置行。
+					// Rebuild only when the slice is replaced or visible rows change; do not tear down inputs while typing or opening a dropdown.
 					type itemsKey struct {
 						first *sourcePreference
 						sig   string
@@ -131,7 +131,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 	summary := live(func() string {
 		s := row.summary
 		if v, ok := row.value.(sourcePreferenceText); ok && row.kind == sourcePrefList {
-			// 安卓的摘要里 %s 是当前选中项
+			// The Android summary placeholder %s represents the selected value.
 			label := string(v)
 			for _, o := range row.choices() {
 				if o.value == string(v) {
@@ -145,7 +145,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 		}
 		return s
 	})
-	// inRow 为真时用 Grow(1).Basis(0) 占剩余宽度；竖排时不能设 Basis(0)，否则会压成零高度。
+	// In a row, Grow(1).Basis(0) fills the remaining width. Avoid Basis(0) in a column because it would collapse the input vertically.
 	text := func(inRow bool) {
 		col := ui.Column().Style(style.MinWidth(0), style.Gap(2))
 		if inRow {
@@ -234,7 +234,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 			})
 		case sourcePrefText, sourcePrefSecret:
 			text(false)
-			// 仅在密文的「已设置」状态切换时重建（用于更新占位符），编辑 row.draft 时保持输入框不重建。
+			// Rebuild only when the secret's stored/not-stored status changes, to refresh the placeholder. Keep the input mounted while row.draft changes.
 			ui.DynamicOn(live(func() bool { return row.kind == sourcePrefSecret && row.set }), func(secretSet bool) {
 				dirty := live(func() bool {
 					value, _ := row.value.(sourcePreferenceText)

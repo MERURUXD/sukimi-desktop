@@ -26,9 +26,9 @@ type syncView struct {
 	snap     syncSettingsSnapshot
 	starting bool
 	polls    int
-	prev     time.Time // 点同步前那一次的开始时间：读回来还是它，就是新的这次还没记上
+	prev     time.Time // Start time observed before Sync. A matching response still describes the old run, not the new one.
 
-	// 密码仅暂存于内存，连接成功后立即清空，不写盘不进日志
+	// Keep the password only in memory until connected successfully, then clear it. Never persist or log it.
 	koAddr, koUser, koPass string
 	connecting             bool
 	koErr                  catalogError
@@ -85,7 +85,7 @@ func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *st
 			}
 			s.snap.Settings = got
 			if key != nil {
-				// 存上了就把输入框清空：API Key 读不回来，留着反而像没存
+				// Clear the key field on confirmed save. The API does not return the key, and retaining its text would look unsaved.
 				if d := a.settingTexts["sy-key"]; d != nil {
 					d.text = ""
 				}
@@ -112,7 +112,7 @@ func (a *app) startSyncNow() {
 			case r == backend.StartSyncDisabled:
 				s.starting = false
 				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), locales.Messages.SettingsSyncNotEnabled, nil
-			default: // 开始了或本来就在同步：都去看进度
+			default: // Watch progress whether this request started a sync or one was already running.
 				s.polls, s.prev = 0, time.Time{}
 				if st := s.snap.LastSyncStatus; st != nil {
 					s.prev = st.StartDate
@@ -123,7 +123,7 @@ func (a *app) startSyncNow() {
 	})
 }
 
-// 最多轮询约两分钟（60 次），超时停止以免服务端未更新时无限等待。
+// Stop after 60 polls (about two minutes) rather than wait forever for the server to report the new run.
 func (a *app) pollSync(delay time.Duration) {
 	s := a.syncView
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
@@ -143,7 +143,7 @@ func (a *app) pollSync(delay time.Duration) {
 			if fresh && (st.State == backend.SyncStateSuccess || st.State == backend.SyncStateError) || s.polls >= 60 {
 				s.starting = false
 				if fresh && st.State == backend.SyncStateSuccess {
-					// 同步改了书库与阅读进度
+					// Sync changed library and reading progress data.
 					a.loadLibrary()
 					a.homeStale()
 				}
@@ -202,12 +202,12 @@ func (a *app) disconnectKoSync() {
 	})
 }
 
-// 测试会调短此轮询间隔，故设为变量。
+// Keep the interval adjustable so tests can shorten it.
 var syncPollEvery = 2 * time.Second
 
 var isoMinutesPattern = regexp.MustCompile(`^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$`)
 
-// 仅解析整天/整小时/整分钟（及 60 倍数秒）的 ISO 8601 时长，其余原样回显。
+// Parse only whole days, hours, or minutes (including seconds divisible by 60) in ISO 8601; show all other values unchanged.
 func isoMinutes(s string) (int, bool) {
 	m := isoMinutesPattern.FindStringSubmatch(s)
 	if m == nil {

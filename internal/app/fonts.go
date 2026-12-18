@@ -8,16 +8,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 拉丁字母与数字用 Space Grotesk，中日文用 Noto Sans SC，同网页版。
+// Use Space Grotesk for Latin text and numerals and Noto Sans SC for Chinese and Japanese, matching the web app.
 const appFont = "Space Grotesk, Noto Sans SC"
 
-// shapeText 按应用字体量一段文字：包级 ui.ShapeText 不带主题字体，量出的是系统字体的宽高。
+// shapeText measures with app fonts. Package-level ui.ShapeText uses system metrics rather than the theme fonts.
 func shapeText(s string, attrs style.Attr, width float32) ui.Size {
 	l := ui.ShapeText(s, style.Of(style.Font(appFont), attrs), width)
 	return ui.Size{Width: l.Width, Height: l.Height}
 }
 
-// firstFit 返回第一个放得进 w 的写法，都放不下时给最后一个；w 还没量到时给第一个。
+// firstFit returns the first variant that fits w, or the last if none fit. Before width is known, return the first.
 func firstFit(w float32, attrs style.Attr, options ...string) string {
 	for _, s := range options[:len(options)-1] {
 		if w <= 0 || shapeText(s, attrs, 0).Width <= w {
@@ -27,8 +27,8 @@ func firstFit(w float32, attrs style.Attr, options ...string) string {
 	return options[len(options)-1]
 }
 
-// fillText 是占满行里剩余宽度的一行字，按这个宽度（未量到时为 0）决定写什么。
-// 外面套一层定宽的盒子：量到的宽度与当前写的字无关，换写法不会反过来改宽度。
+// fillText uses the row's remaining width to choose a single-line variant, passing zero until measured.
+// The fixed-width wrapper makes measurement independent of the displayed text, preventing feedback when the variant changes.
 func fillText(text func(w float32) string, attrs ...style.Attr) {
 	box := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 	size := box.Size()

@@ -6,9 +6,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 浏览页快照：最近一次取到的图源和扩展列表各存一份。浏览页第一次建出来时先按它们列出，
-// 同时发出的查询取回后替换。只用来显示：全局搜索等图源列表取到最新的（srcState.loaded）才开始，
-// 装、卸、更新扩展等扩展列表取到最新的才能点（extensionLocked）。
+// Browse snapshots cache the most recent source and extension lists and populate the initial view.
+// The concurrent fetch replaces each snapshot. They are for display only: global search waits for srcState.loaded,
+// and extension changes remain locked until the extension list is current (extensionLocked).
 const (
 	sourcesSnapName    = "browse/sources"
 	extensionsSnapName = "browse/extensions"
@@ -17,14 +17,14 @@ const (
 
 func browseSnapVersion(kind backend.Kind) string { return snapVersion(kind, browseSnapFormat) }
 
-// takeSources、takeExtensions 采用取回的列表，取到了就存一份。结果交出去后不再改：set* 只从里面读。
+// takeSources and takeExtensions accept lists and save successful results. Treat returned lists as immutable; set* only reads them.
 func (a *app) takeSources(b *browse, r []backend.Source, err error) {
 	b.setSources(r, err)
 	if a.search != nil {
-		a.searchSources(a.search) // 全局搜索在等图源列表
+		a.searchSources(a.search) // Global search may be waiting for the source list.
 	}
 	if err == nil {
-		// 插件安装或更新后，书库和未安装来源的快照可能仍是旧的。
+		// Library and unavailable-source snapshots can still be stale after installing or updating an extension.
 		adult := maps.Clone(a.marks.adult)
 		if adult == nil {
 			adult = map[string]bool{}
@@ -47,7 +47,7 @@ func (a *app) takeExtensions(b *browse, r []backend.Extension, err error) {
 	}
 }
 
-// showBrowseSnap 在浏览页刚建出来、查询已经发出后调用；哪份最新的先到了就不用那份快照。
+// showBrowseSnap runs after the initial requests have started. Skip each snapshot if the fresh list has already arrived.
 func (a *app) showBrowseSnap(b *browse) {
 	if a.snaps == nil {
 		return
@@ -72,7 +72,7 @@ func (a *app) showBrowseSnap(b *browse) {
 	})
 }
 
-// 只换列表，不动 srcState：最新的还在取（或取失败）的状态照旧显示。
+// Replace only the list. Preserve the fresh request's loading or error state in srcState.
 func (b *browse) applySourcesSnap(r []backend.Source) {
 	if b.srcState.loaded || b.sources != nil {
 		return

@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 放不下三栏时右栏收成信息栏里的一行：评分和自己的状态，点开是完整的右栏。
+// When three columns do not fit, collapse the right column into an info row with the rating and current user's status. Open it for the full column.
 
 type trackRowFace struct {
-	score, meta, mine string // score 为空表示没有匹配到条目
+	score, meta, mine string // An empty score means no entry was matched.
 	expired           bool
 }
 
@@ -90,7 +90,7 @@ func (a *app) trackRow(d *detail, shape heroShape) {
 				}),
 			)
 			row.OnHover(hov.Set)
-			// 位置不够时依次省去排名与人数、评价词，自己的状态最后才截断
+			// Drop rank and vote count first, then the rating descriptor. Truncate the user's status last.
 			fixed := 2*rowPadX + 20 + 8 + shapeText(name, nameStyle, 0).Width + 8 + chevronSize + 8
 			small := style.Of(style.FontSize(fontSmall))
 			mineW := shapeText(f.mine, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width + 16

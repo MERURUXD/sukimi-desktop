@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// tri 是可有可无的一项条件：不限、只看有、只看没有。界面上是一颗三态胶囊，点一下换下一态。
+// tri models one optional condition: any, include, or exclude. A three-state chip cycles through them.
 type tri uint8
 
 const (
@@ -27,15 +27,15 @@ func (t tri) next() tri { return (t + 1) % 3 }
 
 func (t tri) chip() chipState { return [...]chipState{chipOff, chipOn, chipExcluded}[t] }
 
-// 三种阅读进度互斥，read 0 表示全部；其余条件各自独立。
+// The three reading states are mutually exclusive, with read == 0 for all. The remaining conditions are independent.
 type shelfFilter struct {
 	read    int
-	done    tri // 已完结；排除即未完结（连载、休刊、未知等都算）
+	done    tri // Completed status; exclude means any other status, including ongoing, hiatus, and unknown.
 	dl      tri
 	shelved tri
-	nsfw    tri    // 判定依赖服务端标记，不在 pass 内，由调用方用 passNSFW 另判
-	sources string // 排好序逗号分隔，使 shelf 可直接按值比较；空表示全部
-	tags    string // 排好序按行存储「1 名字」（包含）或「2 名字」（排除），使 shelf 可直接按值比较；空表示不限
+	nsfw    tri    // Depends on server marks, so the caller applies passNSFW separately from pass.
+	sources string // Sort and comma-separate IDs for direct value comparisons. Empty means all sources.
+	tags    string // Keep a sorted list of newline-separated "1 name" (include) or "2 name" (exclude) entries for direct equality. Empty means no tag filter.
 }
 
 func readFilters(m locales.Messages) []string {
@@ -201,7 +201,7 @@ func (a *app) shelfSources() [][2]string {
 	return out
 }
 
-// 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
+// The panel edits filterDraft. Only Apply commits it; closing discards it.
 func (a *app) filterButton() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -328,7 +328,7 @@ func (a *app) filterPanel() {
 		})
 		filterCaption(m.LibraryFilterState())
 		filterInset(func() {
-			// 状态一行放下：几颗按文字宽再平分剩下的宽；译文长到放不下时折到第二行
+			// Size status chips by their text, then share leftover width. Wrap to a second line for longer translations.
 			ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 				triChip := func(label string, f *tri) {
 					suffix := [...]string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}
@@ -337,7 +337,7 @@ func (a *app) filterPanel() {
 				}
 				triChip(m.LibraryFilterCompleted(), &d.done)
 				triChip(m.LibraryFilterDownloaded(), &d.dl)
-				// 搁置作品默认照常列出（对齐网页版），只在这里筛掉或单看
+				// Shelved titles remain visible by default, matching the web app. This filter can exclude them or show them alone.
 				ui.Show(live(func() bool {
 					return d.shelved != triAny || slices.ContainsFunc(a.shelfPool(), func(mg *manga) bool { return mg.shelved })
 				}), func() { triChip(m.LibraryFilterShelved(), &d.shelved) })
@@ -397,10 +397,10 @@ func (a *app) filterPanel() {
 	})
 }
 
-// tagFold 是标签多于它个时二级顶上才给找标签的输入框。
+// tagFold is the number of tags beyond which the child level offers a search input.
 const tagFold = 9
 
-// filterTagList 是标签二级要列的标签：书库里的，连同已选但书库里已经没有的（排在后面，点一下就清掉）。
+// filterTagList includes shelf tags and missing tags that are still selected. The latter go last and can be cleared by clicking them.
 func (a *app) filterTagList(d *shelfFilter) []marks.TagCount {
 	tags := slices.Clone(a.shelfTags())
 	picks := d.tagPicks()
@@ -418,7 +418,7 @@ func (a *app) filterTagList(d *shelfFilter) []marks.TagCount {
 	return append(tags, extra...)
 }
 
-// filterTagsValue 是一级标签行右边的值：选了的按书库里的顺序列出，排除的前面带减号。
+// filterTagsValue summarizes the selected tags in shelf order on the root row; prefix excluded tags with a minus.
 func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool) {
 	if d.tags == "" {
 		return m.BrowseFilterAny(), false
@@ -436,7 +436,7 @@ func (a *app) filterTagsValue(m locales.Messages, d *shelfFilter) (string, bool)
 	return strings.Join(out, m.FilterValueSeparator()), true
 }
 
-// filterTagsLevel 是标签二级。打开时已选的排在最前，只在进来那一刻排一次，点的时候不挪位。
+// filterTagsLevel sorts selected tags first when it opens. Do not reorder while the user clicks.
 func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 	first := d.tagPicks()
 	query := ""
@@ -487,7 +487,7 @@ func (a *app) filterTagsLevel(m locales.Messages, d *shelfFilter) filterLevel {
 	}
 }
 
-// filterSourceList 是图源二级要列的图源：书库里的，连同已选但书库里已经没有的。
+// filterSourceList includes shelf sources and selections no longer represented in the shelf, so the user can still clear them.
 func (a *app) filterSourceList(d *shelfFilter) [][2]string {
 	srcs := a.shelfSources()
 	if d.sources == "" {
@@ -518,7 +518,7 @@ func (a *app) filterSourcesValue(m locales.Messages, d *shelfFilter) (string, bo
 	return m.LibraryFilterSourceCount(len(ids)), true
 }
 
-// filterSourcesLevel 是图源二级：顶上「全部图源」，下面每个图源可多选，右边是书库里的部数。
+// filterSourcesLevel starts with All Sources, then offers multi-select source rows with library counts on the right.
 func (a *app) filterSourcesLevel(m locales.Messages, d *shelfFilter) filterLevel {
 	return filterLevel{
 		title: m.LibrarySource(),
@@ -553,7 +553,7 @@ func (a *app) togglePicking() {
 	a.removeConfirm = nil
 }
 
-// widest 为完整展开所有按钮文字所需的宽度，低于该值时切换为仅图标紧凑模式。
+// widest is the width needed to show all action labels. Use icons only below that width.
 type shelfPickAction struct {
 	key, label string
 	icon       *ui.SVG
@@ -593,7 +593,7 @@ type selectionBarText struct {
 	status, toggle, label, exit, exitTip string
 }
 
-// selectionBar 是书库与详情多选时底部的玻璃操作条：状态、全选、动作按钮、退出；放不下时动作只留图标。
+// selectionBar is the bottom glass toolbar for library and detail multi-select. It shows status, Select All, actions, and Exit, with icons-only actions if space is tight.
 func selectionBar(w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
 	barW := min(widest, max(w-sideRoom-2*edge, 240))
 	compact := pickBarNeedsCompact(barW, widest, text.status, text.toggle, labels)
@@ -687,7 +687,7 @@ func (a *app) shelfPickBar(w float32) {
 }
 
 func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction {
-	// 稍后再看里也有未入库的作品，只能移出稍后再看。
+	// Read Later can include titles outside the library; their only removal action is to remove the Read Later mark.
 	if a.shelf.category == laterCategory {
 		return []shelfPickAction{{
 			key: "remove-later", label: m.LibraryRemoveFromLater(), icon: iconTrash,

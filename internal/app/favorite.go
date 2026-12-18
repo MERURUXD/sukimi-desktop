@@ -12,10 +12,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 仅作用于书库内作品（服务端只检查书库作品的更新），移出书库时保留标记但不列出，加回即恢复。
+// Only collected titles are eligible: the server checks library updates. Removing a title hides it without deleting the favorite mark; adding it back restores it.
 const favoriteCategory = -3
 
-// 离开阈值与提示停留时间，对齐网页版 AWAY_MIN_SEC、SHOW_MS。
+// Away threshold and notice duration, matching AWAY_MIN_SEC and SHOW_MS in the web app.
 const (
 	awayMinSec = 30 * 60
 	awayShow   = 8 * time.Second
@@ -36,7 +36,7 @@ func (a *app) favoriteInLibrary(id int) bool {
 	})
 }
 
-// favoriteItems 用来显示，可以按上次存下的标记列；离开提醒另外等最新的（checkAway）。
+// favoriteItems can display previously saved marks. The away notice waits for fresh marks in checkAway.
 func (a *app) favoriteItems() []*manga {
 	if !a.marksShown(marks.Favorite) {
 		return nil
@@ -91,7 +91,7 @@ func favoritesFirst(list []*manga, favorites map[int]int64) []*manga {
 	return append(top, rest...)
 }
 
-// 标记值为 Unix 秒（对齐网页版），非书库作品跳过。
+// Store marks in Unix seconds, matching the web app. Skip titles outside the library.
 func (a *app) setFavorites(ids []int, on bool) {
 	if !a.marksReady(marks.Favorite) {
 		return
@@ -193,12 +193,12 @@ func (a *app) favoritePill(m *manga) {
 	})
 }
 
-// 离开指窗口藏到托盘、最小化或退出（对应网页版切走标签页）；仅切到别的窗口不算。
+// Being away means minimizing, hiding to the tray, or quitting, analogous to leaving the web tab. Merely switching windows does not count.
 type awayState struct {
 	away    bool
-	since   int64 // 待比较的离开时间（秒），比较一次后清零
+	since   int64 // Away timestamp awaiting comparison, in seconds; clear it once compared.
 	shown   int
-	showSeq int // 每次弹窗递增，定时自动收起时需匹配才关闭
+	showSeq int // Sequence for this notice; an auto-dismiss timer must match it.
 }
 
 func (a *app) leaveWindow() {
@@ -213,7 +213,7 @@ func (a *app) leaveWindow() {
 	a.saveConfig()
 }
 
-// 内存书库仍为离开前快照，需重载后再触发 checkAway 比较离开期间的更新。
+// The in-memory library predates the absence. Reload it before checkAway compares updates since the user left.
 func (a *app) backToWindow() {
 	a.windowAway = false
 	a.syncAwake()
@@ -231,17 +231,17 @@ func (a *app) backToWindow() {
 		w.since = 0
 		return
 	}
-	a.loadLibrary() // 载完重读标记后触发 checkAway
+	a.loadLibrary() // Reload favorites after the library refresh, then run checkAway.
 }
 
 func (a *app) startAway() {
 	a.awayState = awayState{since: a.cfg.LeftAt}
 }
 
-// 需等书库和特别关心标记都就绪后再比较。
+// Wait for both the library and favorite marks before comparing.
 func (a *app) checkAway() {
 	w := &a.awayState
-	// 快照里的更新时间是上次的，拿它比会把离开期间的更新算漏；刷新失败时 busy 已清，所以另看 libraryStale
+	// Snapshot timestamps can miss updates during an absence. Check libraryStale as well as busy, since busy clears after a failed refresh.
 	if w.since == 0 || a.busy || a.libraryStale || !a.marksReady(marks.Favorite) || a.marks.loads[marks.Favorite].busy {
 		return
 	}
@@ -250,7 +250,7 @@ func (a *app) checkAway() {
 	if *a.marks.user != a.cfg.LeftUser || time.Now().Unix()-since < awayMinSec {
 		return
 	}
-	// 书库只带已收藏成员的更新时间，未收藏成员合成一批另取。
+	// Library summaries only include timestamps for collected members; fetch uncollected members in one batch.
 	var missing []int
 	for _, m := range a.favoriteItems() {
 		if group := a.personalWork(m.id); group != nil {
@@ -298,7 +298,7 @@ func (a *app) showAwayUpdates(n int) {
 	})
 }
 
-// 按抓取时间比较。未读数与抓取时间必须来自同一个成员。
+// Compare fetch times. An unread count and its fetch time must come from the same member.
 func (a *app) awayUpdateCount(leftAt int64, outside map[int]backend.Manga) int {
 	n := 0
 	for _, m := range a.favoriteItems() {
@@ -329,7 +329,7 @@ func (a *app) openFavorites() {
 	a.shelfList.ScrollTo(0, s.Start)
 }
 
-// 有其他底部浮条时叠在其上方，避免遮挡。
+// Stack the notice above other bottom bars to avoid overlap.
 func (a *app) awayView(w float32) {
 	c := ui.Current()
 	winSize := c.Size()

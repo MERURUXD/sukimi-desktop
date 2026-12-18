@@ -94,7 +94,7 @@ func linkButton(label string, do func()) {
 
 func (a *app) sameTitleSheet() {
 	c := ui.Current()
-	// 按操作本身建立：面板关掉时下面的监听还在，才能取消这次添加
+	// Bind the watcher to the operation itself, so it still cancels an add after its panel closes.
 	ui.DynamicOn(live(func() *libraryAddition { return a.libraryAdd }), func(op *libraryAddition) {
 		if op == nil {
 			return
@@ -163,7 +163,7 @@ func (a *app) sameTitleSheet() {
 	})
 }
 
-// sameTitleMigrate 从同名的那一部迁移进度；有几部时先选从哪一部迁。
+// sameTitleMigrate uses the matching library title as the migration origin; choose one first if there are several.
 func (a *app) sameTitleMigrate(op *libraryAddition, anchor ui.Element) {
 	if op.phase == libraryAddSaving {
 		return
@@ -180,7 +180,7 @@ func (a *app) sameTitleMigrate(op *libraryAddition, anchor ui.Element) {
 	a.openMenuBelow(anchor, "same-migrate", m.LibraryChooseSource(), items)
 }
 
-// sameTitleLinkBody 是服务端能合并作品时的同名面板：主操作是把这一部关联到书库里同名的那部。
+// sameTitleLinkBody offers linking to the matching library work as the primary action when the server supports groups.
 func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.Theme) {
 	saving := live(func() bool { return op.phase == libraryAddSaving })
 	choices := a.sameTitleChoices(op.matches)
@@ -202,7 +202,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 			a.sameTitleChoiceRow(op, mg, len(choices) > 1, m)
 		}
 	}
-	// 只有一部时没有可选的单选项，不用单选组。
+	// A single match needs no radio group.
 	if len(choices) > 1 {
 		ui.RadioGroup(rows).Style(style.Gap(2))
 	} else {
@@ -252,7 +252,7 @@ func (a *app) sameTitleLinkBody(op *libraryAddition, m locales.Messages, t *ui.T
 	})
 }
 
-// sameTitleChoiceRow 是同名面板里的一行；能选时是单选，正在加入的那一部只展示。
+// sameTitleChoiceRow renders a selectable match as a radio row; the incoming entry is display-only.
 func (a *app) sameTitleChoiceRow(op *libraryAddition, mg *manga, selectable bool, m locales.Messages) {
 	tk := kitTokens()
 	a.wantCover(mg)

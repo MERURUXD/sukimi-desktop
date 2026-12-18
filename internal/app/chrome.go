@@ -13,20 +13,20 @@ const (
 	sideW    = 216
 	sideRoom = edge + sideW
 	pageLeft = sideRoom + 24
-	barH     = 44 // 顶层浮条统一高度，与窗口按钮胶囊对齐
+	barH     = 44 // Shared height of top-level floating bars, aligned with the window controls.
 	barBtn   = 36
-	barPad   = (barH - barBtn) / 2 // 同心圆角内边距
-	ctrlH    = barBtn              // 与条内按钮等高，吸顶后可直接收进顶条
+	barPad   = (barH - barBtn) / 2 // Inset for concentric corner radii.
+	ctrlH    = barBtn              // Match the inner buttons' height so the sticky controls can fit in the top bar.
 	ctrlR    = ctrlH / 2
 	capsW    = 3*barBtn + 2*barPad
 	dragH    = edge + barH
 	chromeR  = 20
-	navInset = 8 // 侧栏项离侧栏边缘的距离（含玻璃 1 DIP 透明边）
+	navInset = 8 // Distance from navigation items to the sidebar edge, including the glass's transparent 1 DIP border.
 	itemR    = chromeR - navInset
 	capsR    = barH / 2
 )
 
-// capsRoom 是右上角要给窗口按钮胶囊留出的宽度；macOS 上没有胶囊，只留边距。
+// capsRoom reserves space for the top-right window-control pill. macOS only needs the margin.
 func capsRoom() float32 {
 	if macUI {
 		return 14
@@ -34,7 +34,7 @@ func capsRoom() float32 {
 	return 14 + capsW + 12
 }
 
-// 返回的键盘快捷键同 mygo 的路由：macOS 是 ⌘[（Option+← 在文本框里按词移动），其他系统是 Alt+←。
+// Match MyGo navigation shortcuts: ⌘[ on macOS (Option+Left moves by words in text inputs) and Alt+Left elsewhere.
 var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 	if runtime.GOOS == "darwin" {
 		return ui.Super, ui.KeyBracketLeft, "⌘["
@@ -42,21 +42,21 @@ var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 	return ui.Alt, ui.KeyLeft, "Alt+←"
 }()
 
-// onBack 在窗口一级登记返回：鼠标侧键与返回快捷键。
+// onBack registers the mouse Back button and keyboard shortcut at window scope.
 func onBack(fn func()) {
 	cb := act(fn)
 	ui.Shortcut(0, ui.KeyBack, cb)
 	ui.Shortcut(backMods, backKey, cb)
 }
 
-// navGlass 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；
-// 1 DIP 透明边用于占位，保持排版尺寸一致。它包裹的都是容器（菜单、浮岛、胶囊），
-// 而不是可交互控件：容器拿到焦点时（AutoFocus）不画焦点环，环只落在里面的控件上。
+// navGlass leaves shadows off because they would not follow a morphing popup; the shader draws the rim light.
+// A transparent 1 DIP border preserves layout. This wraps containers such as menus, floating bars, and pills,
+// not interactive controls. Autofocusing the container does not draw a focus ring; the child controls still do.
 func navGlass(e ui.Element) ui.Element {
 	return navGlassFor(e, glassClear)
 }
 
-// 文字密集的浮层即使很窄也需要扩散底图，避免下层内容穿透。
+// Dense text popups need a diffused backdrop even when narrow, so underlying content does not show through the text.
 func panelGlass(e ui.Element) ui.Element {
 	return navGlassFor(e, glassPanel)
 }
@@ -65,12 +65,12 @@ func navGlassFor(e ui.Element, role glassRole) ui.Element {
 	return e.Material(liquid{role: role}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).FocusRing(false)
 }
 
-// sidebarGlass 是主侧栏的玻璃：同 navGlass，设置开着「外部环境反射」时再叠加反射层。
+// sidebarGlass uses navGlass and layers on external reflections when enabled.
 func sidebarGlass(e ui.Element) ui.Element {
 	return navGlassFor(e, glassAmbient)
 }
 
-// 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
+// The drag strip overlays content. Interactive controls inside the top dragH, such as Back in Details, must paint after windowChrome.
 func (a *app) windowChrome() {
 	a.dragStrip()
 	a.windowButtons()
@@ -88,10 +88,10 @@ func (a *app) dragStrip() {
 	)
 }
 
-// MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
+// MaximizeButton preserves the native Windows 11 Snap Layouts hover affordance.
 func (a *app) windowButtons() ui.Element {
 	var caps ui.Element
-	// macUI 在测试里会在视图建好后翻转；跟 epoch 走，touch 之后才拆得掉自绘胶囊。
+	// Tests can toggle macUI after the view mounts. Subscribe to epoch so touch removes the custom controls.
 	ui.Show(live(func() bool { return !macUI }), func() {
 		caps = a.windowButtonCaps(ui.Current())
 	})
@@ -100,7 +100,7 @@ func (a *app) windowButtons() ui.Element {
 
 func (a *app) windowButtonCaps(c *ui.Context) ui.Element {
 	m := locales.In(c.Locale())
-	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
+	// The transparent border counts toward size. Reduce padding by one unit to keep the pill at barH by capsW.
 	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))
 	return navGlass(caps).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {

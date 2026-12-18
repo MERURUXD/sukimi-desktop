@@ -171,7 +171,7 @@ func openShelf(root string, last backend.Account, addr string) (*offline.Store, 
 	return openOffline(root, last, addr)
 }
 
-// noteOfflineOpen reports an opening failure once and keeps the cause under Settings › Offline Reading (“设置 › 离线阅读”).
+// noteOfflineOpen reports an opening failure once and keeps the cause under Settings › Offline Reading.
 func (a *app) noteOfflineOpen(err error) {
 	a.offlineOpenErr = err
 	if err != nil {

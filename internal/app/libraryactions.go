@@ -11,7 +11,7 @@ func (a *app) startLibraryAction() bool {
 	if a.libraryWriting {
 		return false
 	}
-	// 快照里的分类、在不在书库可能已经过时，按它改会盖掉别处的改动
+	// Cached categories and membership may be stale. Do not base edits on the snapshot and overwrite changes made elsewhere.
 	if a.libraryStale {
 		a.say(a.messages().LibraryStillRefreshing())
 		return false
@@ -28,8 +28,8 @@ func (a *app) startLibraryAction() bool {
 	return true
 }
 
-// endLibraryWrite 结束一次书库写。写期间被挡下的重载在这里补跑，
-// 不能只在某个调用点补，否则任何一处漏掉都会静默吞掉一次重载（如回到窗口时的 checkAway）。
+// endLibraryWrite finishes a write and restarts any library reload deferred while it ran.
+// Centralize the restart here so no caller silently drops a reload, such as one needed for checkAway on window return.
 func (a *app) endLibraryWrite() {
 	a.libraryWriting = false
 	if !a.libraryPending {
@@ -113,7 +113,7 @@ func (a *app) askRemoveLibrary(ids []int) {
 		selection := a.librarySelection(ids)
 		a.removeConfirm = &selection
 		a.removeUntil = a.now.Add(removeArm)
-		// 提示和确认的时限一样长：提示收起了，再点就是重新开始
+		// The notice and confirmation expire together. Clicking after dismissal begins a new confirmation.
 		message := a.messages().LibraryRemoveConfirmation()
 		if a.workEditor != nil && slices.ContainsFunc(ids, func(id int) bool {
 			card := a.shelfWorks[id]
@@ -132,7 +132,7 @@ func (a *app) removalConfirmed(ids []int) bool {
 	if prev == nil || len(ids) == 0 || !a.now.Before(a.removeUntil) {
 		return false
 	}
-	// 两次点击之间其他设备可能已把同一个来源并入另一部作品。
+	// Another device may join the same source entry to a different work between the two clicks.
 	current := a.librarySelection(ids)
 	return slices.Equal(prev.ids, current.ids) && slices.Equal(prev.targets, current.targets)
 }
@@ -179,7 +179,7 @@ func (a *app) removeLibrary(ids []int) {
 	})
 }
 
-// droppedFromLibrary 记下服务端已移出书库的条目：留作临时对象，界面不必等重载。
+// droppedFromLibrary records server-confirmed removals, keeping temporary entry objects so the UI need not wait for reload.
 func (a *app) droppedFromLibrary(ids []int) {
 	removed := map[int]bool{}
 	if a.removedLibrary == nil {
@@ -200,5 +200,5 @@ func (a *app) droppedFromLibrary(ids []int) {
 	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
 	a.indexTags()
 	a.leaveEmptyLibraryCategory()
-	a.homeStale() // 更新页仅展示书库内作品，移出后需标记陈旧以重取
+	a.homeStale() // Updates includes only library titles. Mark its feed stale after removal so it can refetch.
 }

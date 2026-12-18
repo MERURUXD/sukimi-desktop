@@ -10,7 +10,7 @@ import (
 
 const (
 	feedCoverW  = 80
-	feedQueueW  = 84 // 行尾下载那一格：放得下「下载中 100%」
+	feedQueueW  = 84 // Download-side cell width, sized for full progress text such as Downloading 100%.
 	feedCoverH  = 120
 	feedPad     = 12
 	feedRowH    = feedCoverH + 2*feedPad
@@ -18,12 +18,12 @@ const (
 	feedItemR   = feedCoverR + feedPad
 	feedGapX    = 24
 	feedGapY    = 4
-	feedGutter  = 18  // 封面与文字之间的空隙，未读圆点悬在正中
-	feedCellMin = 396 // 保证默认窗口排两列
-	feedColsMax = 3   // 上限三列，避免大屏过碎
+	feedGutter  = 18  // Center the unread dot in the gap between the cover and text.
+	feedCellMin = 396 // Permit two columns at the default window width.
+	feedColsMax = 3   // Limit the feed to three columns so large displays do not become fragmented.
 )
 
-// from == -1 表示第 day 天的日期标题；否则为该天 [from, to) 项组成的一排。
+// A from value of -1 denotes the date heading for day. Otherwise the row holds that day's items in [from, to).
 type feedLine struct{ day, from, to int }
 
 func feedLayout(sizes []int, cols int) []feedLine {
@@ -41,7 +41,7 @@ func feedColsFor(w float32) int {
 	return min(feedColsMax, max(1, int((w+feedGapX)/(feedCellMin+feedGapX))))
 }
 
-// feedColsIn 按列表容器的宽度定列数；首帧还没排版时按窗口宽估计，免得先按别的列数排一帧再重建。
+// feedColsIn uses the list width. Before its first layout, estimate from the window to avoid rendering the wrong column count for a frame.
 func feedColsIn(box, win ui.Reader[ui.Size]) int {
 	w := box.Get().Width
 	if w <= 0 {
@@ -50,7 +50,7 @@ func feedColsIn(box, win ui.Reader[ui.Size]) int {
 	return feedColsFor(w - pageLeft - shelfRight)
 }
 
-// 顶端对齐，避免同排展开多话时牵连邻格拉高；末排不足补齐占位以保持等宽。
+// Align cells at the top so expanding one does not stretch its neighbors. Pad an incomplete final row with equal-width placeholders.
 func feedRow(line feedLine, cols int, cell func(i int)) {
 	ui.Row().Style(style.Gap(feedGapX), style.Padding(0, shelfRight, feedGapY, pageLeft), style.Align(style.Start)).Children(func() {
 		for k := 0; k < cols; k++ {
@@ -63,7 +63,7 @@ func feedRow(line feedLine, cols int, cell func(i int)) {
 	})
 }
 
-// 外框不设内边距而放到 feedHead 上，确保空占位格与内容格等宽。
+// Put padding on feedHead rather than the outer cell so placeholders and populated cells have the same width.
 func feedCell(key any) ui.Element {
 	return ui.Column().Key(key).Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
 }
@@ -72,7 +72,7 @@ func feedHead(e ui.Element) ui.Element {
 	return e.Style(style.Height(feedRowH), style.Padding(0, 14, 0, feedPad), style.Gap(feedGutter), style.Radius(feedItemR), style.Align(style.Center))
 }
 
-// slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
+// slot distinguishes separate cells for the same work on different days when animating its cover.
 func (a *app) feedCover(m *manga, section, slot string) {
 	c := ui.Current()
 	hov := ui.NewSignal(false)
@@ -88,8 +88,8 @@ func (a *app) feedCover(m *manga, section, slot string) {
 	}))
 }
 
-// feedStack 画多话作品的封面：身后两张压暗的同一封面以底边为轴向左展开成扇形。
-// 只往左转：右沿留在封面以内，不碰空隙里的未读圆点；左角伸出不到 feedPad，落在行的悬停底色里。
+// feedStack fans two dimmed copies of the cover left around its lower edge for a multi-chapter entry.
+// Rotate left only. The right edge stays inside the cover, away from the unread dot; the left stays within the hover backdrop provided by feedPad.
 func (a *app) feedStack(m *manga, section, slot string) {
 	t := ui.Untrack(ui.Current().Theme)
 	// The layers have no clip: a rotated clip is a mask the renderer cannot
@@ -113,19 +113,19 @@ func (a *app) feedStack(m *manga, section, slot string) {
 					}
 				}
 			})
-			// 往页面底色里退，深色下压暗、浅色下变淡
+			// Blend into the page background: darken in dark mode and lighten in light mode.
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(feedCoverR), style.Background(t.Background.Alpha(veil)))
 		})
 	}
 	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true)).Children(func() {
 		layer("far", -5, 0.6)
 		layer("near", -2.5, 0.4)
-		// 绝对定位的叠层默认画在封面上面，封面要抬上来
+		// Absolute overlays normally paint above the cover; raise the cover above them.
 		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
 	})
 }
 
-// feedTitleRow 画条目的标题行。未读圆点悬在封面与文字之间的空隙正中，不挤动书名：已读、未读的书名左缘对齐。
+// feedTitleRow centers the unread dot in the cover-to-text gutter so read and unread titles share the same left edge.
 func feedTitleRow(unread, fav bool, title string, muted bool) {
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		if unread {
@@ -145,7 +145,7 @@ func feedGutterDot() {
 	).Children(func() { unreadDot(true, 8) })
 }
 
-// 未读项不加粗（与网页版不同），靠圆点和字色区分。
+// Unlike the web app, use the dot and text color rather than bold text to distinguish unread items.
 func feedTitle(title string, muted bool) {
 	name := ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 	if muted {

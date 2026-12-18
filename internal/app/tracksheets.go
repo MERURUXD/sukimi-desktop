@@ -17,10 +17,10 @@ type trackSheetRef struct {
 	sh *trackSheet
 }
 
-// trackSheetsView 让对话框随弹窗本身建一次：跟着状态整个重建会丢掉焦点、滚动位置和开着的菜单。
+// trackSheetsView mounts the dialog for its sheet instance, not for every state change. Rebuilding would lose focus, scroll offset, and open menus.
 func (a *app) trackSheetsView() {
 	c := ui.Current()
-	// 按要解除的记录建立：勾选「同时删除远端记录」换的是确认内容，对话框不重开
+	// Key the unlink dialog to the track record. Toggling remote deletion changes the confirmation contents without reopening the dialog.
 	ui.DynamicOn(live(func() int {
 		if d := a.shownDetail(); d != nil {
 			if conf := a.mangaTracking(d.m.id).confirmation; conf != nil {
@@ -82,7 +82,7 @@ func (a *app) trackSheetsView() {
 	})
 }
 
-// trackSheetKey 是弹窗内容用到的记录数据。
+// trackSheetKey captures the track data displayed in the sheet.
 func (a *app) trackSheetKey(mangaID int) string {
 	v := a.trackView(mangaID)
 	var subject any
@@ -117,7 +117,7 @@ func (a *app) allTrackersSheet(d *detail, sh *trackSheet, v trackView) {
 	sheetFooter(8, 16, nil, []sheetAction{{key: "done", label: m.CommonDone(), kind: sheetActionPrimary, onClick: close}})
 }
 
-// trackerSheetRow 是「追踪」面板里一个网站的一行；冲突时每个条目各一行，点开去解除多余的。
+// trackerSheetRow represents one tracker. On conflict, show each record separately so the user can unlink the extras.
 func (a *app) trackerSheetRow(d *detail, sh *trackSheet, v trackView, tk backend.Tracker, r *backend.Track, conflict bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -322,8 +322,8 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	)
 }
 
-// trackScoreField：分档是 0…n 的整数时画成分数条，右上写当前分（十分制另带 Bangumi 的评语）和「不评分」；
-// 百分制等其他分制照旧用带搜索的下拉菜单。
+// trackScoreField uses a score scale for integer steps 0 through n. Show the current score, a Bangumi description for ten-point ratings, and Clear rating.
+// Other scales such as percentages keep the searchable dropdown.
 func (a *app) trackScoreField(d *detail, tk backend.Tracker, rec backend.Track, accent, onAccent style.Color) {
 	c := ui.Current()
 	m := locales.In(c.Locale())

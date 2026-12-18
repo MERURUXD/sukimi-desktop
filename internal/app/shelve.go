@@ -11,10 +11,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 搁置（对齐网页版 features/shelf）：Suwayomi 仅支持按分类排除更新，因此每账号借用一个带 sukimi.shelf 元数据的隐藏分类（排除更新和下载）实现。
-// 只认元数据不认名称，多设备并发建出多个时均视为搁置分类；该分类不暴露在 UI，也不写入 manga.categories，仅置位 shelved。
+// Follow the web shelf behavior: Suwayomi only excludes updates by category, so use a hidden per-account category marked with sukimi.shelf to exclude updates and downloads.
+// Match metadata, not names; if concurrent devices create duplicates, treat all marked categories as shelved. Hide them from the UI and manga.categories, setting only shelved.
 
-// 各 GraphQL 查询生成的元数据类型不同，通过 GetKey 泛型约束统一匹配。
+// Generated GraphQL metadata types differ. Match keys through the shared generic GetKey constraint.
 func isShelfCategory[M any, P interface {
 	*M
 	GetKey() string
@@ -43,7 +43,7 @@ func isShelf(c backend.Category) bool {
 	return ok
 }
 
-// splitShelf 把作品所在的分类分成书库里显示的分类和「是否搁置」。
+// splitShelf separates visible library categories from the shelved flag.
 func splitShelf(cats []backend.Category) (ids []int, shelved bool) {
 	return shelfSplit(len(cats), func(i int) int { return cats[i].ID }, func(i int) bool { return isShelf(cats[i]) })
 }
@@ -58,7 +58,7 @@ func libraryCategories(lib backend.Library) []category {
 	return cats
 }
 
-// libraryOf 把整份书库换成界面用的分类与作品。
+// libraryOf maps the backend library to categories and titles used by the UI.
 func libraryOf(lib backend.Library) ([]category, []*manga) {
 	mangas := make([]*manga, len(lib.Manga))
 	for i, n := range lib.Manga {
@@ -67,7 +67,7 @@ func libraryOf(lib backend.Library) ([]category, []*manga) {
 	return libraryCategories(lib), mangas
 }
 
-// 跳过非书库作品（服务端本就不检查其更新）。
+// Skip entries outside the library; the server does not check them for updates.
 func (a *app) shelveTargets(ids []int) []int {
 	var out []int
 	for _, id := range ids {
@@ -119,7 +119,7 @@ func (a *app) setShelved(ids []int, on bool) {
 			} else {
 				a.say(shelveDone(m, len(ids), on))
 			}
-			// 成功失败都重读：可能新建了分类，也可能只写成了一部分
+			// Reload on success and failure alike. A category may have been created or only part of the write may have landed.
 			a.refreshLibraryEdit(selection.targets)
 		}
 	})
@@ -137,7 +137,7 @@ func shelveDone(m locales.Messages, n int, on bool) string {
 	return m.LibraryUnshelvedCount(n)
 }
 
-// 先拉取最新分类（避免与多设备并发重复建分类），缺失时再创建。
+// Fetch current categories before creating one to reduce duplicates from concurrent devices.
 func (sel librarySelection) shelve(ctx context.Context, s backend.Conn, on bool) error {
 	cats, err := s.Categories(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
@@ -171,7 +171,7 @@ func (sel librarySelection) shelve(ctx context.Context, s backend.Conn, on bool)
 	return err
 }
 
-// 建分类后若打标失败需重试一次；仍失败则仅在该分类为空且未被他处打标时才安全回滚删除（对齐网页版）。
+// Retry the marker write once. If it still fails, reread the category and delete it only when confirmed empty and not marked as shelved.
 func createShelf(ctx context.Context, s backend.Categories) (int, error) {
 	id, err := s.CreateCategory(ctx, "搁置", true)
 	if errors.Is(err, backend.ErrIncomplete) {
