@@ -18,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 本机离线缓存文案统一用「存到本机」「本机副本」，与服务端下载（downloadcommands.go）区分。
+// Use 「存到本机」 and 「本机副本」 for local copies in the UI to distinguish them from server downloads (downloadcommands.go).
 type offlineState struct {
 	store   *offline.Store
 	jobs    []offlineJob
@@ -35,7 +35,7 @@ type offlineJob struct {
 	manga, chapter int
 	title, name    string
 	cover          coverSrc
-	snapshot       *offline.Manga // 仅同批首话携带快照，避免重复写入清单。
+	snapshot       *offline.Manga // Only the first job for each detail in a new batch carries its snapshot, avoiding duplicate manifest writes.
 }
 
 type offlineWork struct {
@@ -96,7 +96,7 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 	return "", false
 }
 
-// offlineOwner 是本机副本该属于的账号：连着时是会话的，离线书架上是书架的。
+// offlineOwner returns the active account when connected, or the offline shelf's owner when reading offline.
 func (a *app) offlineOwner() backend.Account {
 	if a.conn != nil {
 		return a.account
@@ -107,7 +107,7 @@ func (a *app) offlineOwner() backend.Account {
 	return backend.Account{}
 }
 
-// serverInstance 是本机公共缓存（封面、页图、超分）现在用哪台服务端的：连着的是会话的，离线书架上是书架所属的。
+// serverInstance scopes shared cover, page, and upscale caches to the active server or the offline shelf's server.
 func (a *app) serverInstance() backend.Instance {
 	if a.conn != nil {
 		return a.info.Instance
@@ -125,8 +125,8 @@ func (a *app) offStore() *offline.Store {
 	return a.off.store
 }
 
-// holdOpenChapters 告诉离线副本阅读器里接着哪几话：离线的页是翻到才读盘的，
-// 后台存新的一话腾地方（Trim）、清过期（Expire）时不能把它们删掉。阅读器关了就放开。
+// holdOpenChapters protects chapters in the reader's page path. Their offline pages are read lazily from disk,
+// so Trim and Expire must not remove them while the reader is open. Closing the reader releases this protection.
 func (a *app) holdOpenChapters() {
 	st := a.offStore()
 	if st == nil {
@@ -169,7 +169,7 @@ func (a *app) saveOffline(d *detail, idx []int) {
 	a.saveOfflineLocs(locs)
 }
 
-// saveOfflineLocs 存几话的本机副本；统一视图里这几话可能分属几个来源，每个来源的头一话带上它的快照。
+// saveOfflineLocs queues local copies. A unified selection can span sources; the first queued chapter for each member detail carries its snapshot.
 func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	o := a.off
 	if a.offlineMoving {
@@ -203,7 +203,7 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 	a.pumpOffline()
 }
 
-// 串行保存：取页面列表可能触发服务端向图源抓取，一次只存一话。
+// Save one chapter at a time because requesting its page list can trigger a server-side fetch from the source.
 func (a *app) pumpOffline() {
 	o := a.off
 	if o == nil || o.running || len(o.jobs) == 0 || a.conn == nil {
@@ -229,9 +229,9 @@ func (a *app) pumpOffline() {
 				m := a.messages()
 				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 				if errors.Is(err, errOfflineFull) {
-					o.jobs = nil // 空间已满时清空后续队列，避免逐话报错
+					o.jobs = nil // Drop the rest of the queue on a full store to avoid one error per chapter.
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
-					o.jobs[0].snapshot = job.snapshot // 清单可能还没记上，交给下一话
+					o.jobs[0].snapshot = job.snapshot // Pass the snapshot to the next job if it has none; this job may have failed before updating the manifest.
 				}
 			}
 			a.pumpOffline()
@@ -239,8 +239,8 @@ func (a *app) pumpOffline() {
 	})
 }
 
-// 清单里还没有存好任何一话的作品，删除、清理、回传收尾时会被当成没用的收掉；Begin 之后才受 Writer 保护。
-// 所以先腾地方、取页面列表，作品紧挨着 Begin 记进清单，封面等 Begin 之后再存。
+// Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. Begin registers the writer that protects it.
+// Make room and fetch the page list first, then write the snapshot just before Begin. Save the cover only after Begin succeeds.
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
 		return errOfflineFull
@@ -259,7 +259,7 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 		return err
 	}
 	if job.cover.path != "" && !st.HasCover(job.manga) {
-		// 封面只是断网书架上好看，存不上不算失败
+		// A cover is optional artwork for the offline shelf; a cover failure does not fail the chapter save.
 		if data, err := readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil }); err == nil {
 			st.SaveCover(job.manga, data)
 		}
@@ -319,7 +319,7 @@ func (a *app) deleteOffline(ids []int) {
 	})
 }
 
-// 若本机已存该作品，刷新清单中的章节和进度，保证断网时目录是最新的。
+// Refresh the stored chapter list and progress for a work already tracked by the offline store.
 func (a *app) offlineSeen(d *detail) {
 	st := a.offStore()
 	if st == nil || !st.Tracks(d.m.id) {
@@ -344,7 +344,7 @@ func (a *app) offlineExpire() {
 	}
 	before := time.Now().Add(-time.Duration(days) * 24 * time.Hour).Unix()
 	a.later(func() func() {
-		// 后台清理不弹提示，失败只记日志
+		// Log background expiration failures without showing a notification.
 		if _, err := st.Expire(before); err != nil {
 			log.Printf("离线副本清理过期章节失败：%v", err)
 		}
@@ -352,7 +352,7 @@ func (a *app) offlineExpire() {
 	})
 }
 
-// local 为 true 时 paths 仅以长度表示总页数，实际图片从本机读取。
+// For an offline page list, only len(paths) is meaningful; page bytes come from the local copy.
 type pageList struct {
 	paths []string
 	local bool
@@ -374,7 +374,7 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 	}
 }
 
-// pageFetcher 取页面原始图片；解码和处理在 processPage。
+// pageFetcher captures the current connection and offline store to read original bytes. processPage decodes and processes them.
 func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]byte, error) {
 	s, st := a.conn, a.offStore()
 	return func(ctx context.Context, p page, chapter int) ([]byte, error) {
@@ -412,7 +412,7 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 	}
 }
 
-// 合并规则：服务端已读则跳过，否则只前进不回退进度。
+// replay leaves a server-read chapter alone. Otherwise apply local completion, or a page-only update if it advances the server position.
 func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write, bool) {
 	switch {
 	case serverRead:
@@ -427,7 +427,7 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
-	// 待回传的进度只发给记下它的账号：同一地址换了后端、换了账号，章节号对的是别人的书
+	// Replay only to the account that owns the offline store. Reusing an address with a different server or account does not make chapter IDs interchangeable.
 	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
@@ -443,7 +443,7 @@ func (a *app) syncOffline() {
 			byManga[id] = append(byManga[id], p)
 		}
 		for manga, ps := range byManga {
-			if manga == 0 { // 清单已无此话记录，无法匹配作品，直接清理待同步项
+			if manga == 0 { // Drop the matching queued entry if the local manifest can no longer identify its manga; retain any newer update.
 				for _, p := range ps {
 					st.Settle(p)
 				}
@@ -461,7 +461,7 @@ func (a *app) syncOffline() {
 				}
 				n := r.Chapters[k]
 				if w, ok := replay(p, n.Read, n.LastPage); ok {
-					// Suwayomi 没数过页数的话，写进度前要先让它载入页面；Shiki 写进度不看页数
+					// For Suwayomi, load the page list if the page count is zero, and keep the progress queued if loading fails. Shiki skips this prerequisite.
 					if n.Pages == 0 && s.Kind() == backend.Suwayomi {
 						if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
 							continue
@@ -503,8 +503,8 @@ func (a *app) home() screen {
 }
 
 func (a *app) showOffline(st *offline.Store, why catalogError) {
-	// 进离线书架就是结束会话。从掉线提示过来时，探测期间主界面还开着、旧连接还在，
-	// 那时起的轮询要一并作废，否则到点拿空连接发请求。
+	// Entering the offline shelf ends the online session. While a reconnect probe runs, the main view and old connection can still be active.
+	// Invalidate polling started during that probe so it cannot run after the connection is cleared.
 	a.resetSession()
 	o := &offlineState{store: st, note: why}
 	for _, m := range st.Mangas() {
@@ -521,7 +521,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	px := a.thumbPx()
-	// 与在线封面一样最多 coverWorkers 张同时解码，整架几百部不会同时把原图读进内存
+	// Bound concurrent cover reads and decodes to coverWorkers, as on the online shelf, to limit peak memory use.
 	slots := make(chan struct{}, coverWorkers)
 	for _, w := range o.shelf {
 		if !st.HasCover(w.m.id) {
@@ -623,7 +623,7 @@ func (a *app) offlineView() {
 					})
 				})
 				ui.Show(live(func() bool { return o != nil && o.open == nil }), func() {
-					// 首帧还没排版时按窗口宽算；只订阅算出的宽度，排版后值没变就不重建
+					// Use the window width before the first layout. React only to the computed width, so an unchanged measurement does not rebuild the shelf.
 					winSize := c.Size()
 					width := ui.NewMemo(func() float32 {
 						w := rootSize.Get().Width

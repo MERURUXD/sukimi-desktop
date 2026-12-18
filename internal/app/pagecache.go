@@ -11,26 +11,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 读过的页图原样存在本机（cacheRoot 下，按服务端分目录），回翻、重开同一话、下次启动都不再下载。
-// 离线副本的页本来就在本机，不另存；演示模式没有 cacheRoot，不落盘。
+// Cache original page bytes under cacheRoot, scoped to the server instance, for reuse when paging back, reopening a chapter, or restarting the app.
+// Pages from an offline copy are already on disk and are not cached again. Demo mode has no cacheRoot and does not persist pages.
 
-// pageCacheLimit 是所有服务端合计的上限：连上服务端时、以及之后每写入八分之一，在后台清一次。
-// 只有测试改它。
+// pageCacheLimit is the fallback budget shared by all servers. Trim in the background on connection and whenever writes reach one eighth of the effective budget.
+// Only tests override this fallback.
 var pageCacheLimit int64 = 1 << 30
 
 type imageCache struct {
 	limit atomic.Int64
 
-	mu       diskcache.Guard // 读与写、删不交错：Windows 上开着的文件删不掉
-	written  int64           // 上次清理后写入的字节数，由 mu 保护
+	mu       diskcache.Guard // Exclude writes and deletions during reads; Windows cannot delete open files.
+	written  int64           // Bytes written toward the next trim trigger, guarded by mu.
 	trimming atomic.Bool
 }
 
 type pageCache struct {
-	epoch atomic.Uint64 // 清除、重新载入时加一，在那之前发起的下载不再写进来
+	epoch atomic.Uint64 // Clearing the cache or reloading a chapter advances the write epoch. Older loaders may finish, but their cache writes are skipped.
 	imageCache
 	cover imageCache
-	// 设置页显示的占用，只在界面线程读写
+	// Settings usage and busy state are owned by the UI thread.
 	used int64
 	busy bool
 }
@@ -40,19 +40,19 @@ func (a *app) pageDisk() *diskcache.Cache {
 	return diskcache.Open(a.imageRoot(), diskcache.Pages, a.serverInstance())
 }
 
-// 键不用页面地址：它随服务端版本、章节顺序变，变了缓存就再也读不中。
+// Key pages by manga ID, chapter ID, and page index rather than URLs, which can change across server versions or chapter orderings.
 func pageCacheKey(manga, chapter, num int) string {
 	return fmt.Sprintf("%d/%d/%d", manga, chapter, num)
 }
 
-// 版本号带页数和话名：图源增删了页，或服务端重建库后同一编号指到别的话，旧图作废。
-// 不带上传时间：有的图源用相对时间，每次刷新都变。
+// Include the page count and chapter name to invalidate cached pages after a count change or when a reused chapter ID has a different name.
+// Omit upload time because some sources return relative timestamps that change on every refresh.
 func pageCacheVersion(total int, name string) string {
 	return fmt.Sprintf("%d %q", total, name)
 }
 
-// pageReader 返回取第 p 页原图的函数，供后台调用：先读本机缓存，没有或 use 不了就向服务端
-// （或离线副本）取，取到且 use 得了才存下。取不到时字节为 nil；取到了但 use 不了时连字节带错误返回。
+// pageReader loads original bytes in the background. On a miss or after dropping cached bytes rejected by use,
+// fetch from the server or local copy. Only accepted server bytes can enter the cache. Return nil on fetch failure, or the bytes and error if use rejects them.
 func (a *app) pageReader(s step, p page) func(context.Context, func([]byte) error) ([]byte, error) {
 	fetch, ch := a.pageFetcher(), s.chapter()
 	var disk *diskcache.Cache
@@ -92,7 +92,7 @@ func (c *pageCache) drop(disk *diskcache.Cache, key string) {
 	disk.Drop(key)
 }
 
-// 写不进去就当没有缓存，不打扰阅读。
+// Log a disk cache write failure without discarding the page already fetched.
 func (c *pageCache) put(root string, disk *diskcache.Cache, key, version string, data []byte, epoch uint64) {
 	if disk == nil {
 		return
@@ -135,7 +135,7 @@ func (c *imageCache) trim(root string, kind diskcache.Kind, limit int64) {
 	}()
 }
 
-// forget 删掉一话前 n 页的缓存，重新载入本话时用。
+// forget invalidates earlier cache writes and drops the first n cached pages of the chapter being reloaded.
 func (c *pageCache) forget(disk *diskcache.Cache, manga, chapter, n int) {
 	c.epoch.Add(1)
 	for num := range n {
@@ -143,7 +143,7 @@ func (c *pageCache) forget(disk *diskcache.Cache, manga, chapter, n int) {
 	}
 }
 
-// measurePageCache 在后台数缓存占用，clear 为真时先清空。
+// measurePageCache counts page-cache usage in the background, optionally clearing it first.
 func (a *app) measurePageCache(clear bool) {
 	c, root := &a.pageCache, a.imageRoot()
 	if c.busy || root == "" {
@@ -153,7 +153,7 @@ func (a *app) measurePageCache(clear bool) {
 	if clear {
 		c.epoch.Add(1)
 	}
-	// 不走 later：缓存跨服务端，数的途中换了会话结果照样作数
+	// Use post rather than later: the cache spans servers, so a session change must not discard the measurement or leave busy set.
 	go func() {
 		var err error
 		if clear {
