@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 菜单把主题令牌 style.Palette.Text 传给动态图标；深色主题下动画帧的描线须是浅色。
+// The menu gives animated icons the style.Palette.Text token, so their strokes must be light in the dark theme.
 func TestLineFrameResolvesThemeToken(t *testing.T) {
 	ent := lookupLineIcon(iconRefresh)
 	m := lineicon.NewMotion(ent.icon, ent.stroke, ent.variant)

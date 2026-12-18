@@ -65,7 +65,7 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	}
 }
 
-// 含 EXIF 旋转标记的封面走 mygo 解码，按最大高度缩。
+// MyGO decodes EXIF orientation and scales the cover to the height limit.
 func TestCoverWithExifOrientation(t *testing.T) {
 	data := jpegWithOrientation(t, 8, 8, 6)
 	if bmp, _, _, _, _, _, err := makeCover(data, 4); err != nil || bmp == nil {
@@ -134,7 +134,7 @@ func TestWorkCardCoverRemainsAccountedUntilEvicted(t *testing.T) {
 	}
 }
 
-// 换封面时旧位图的字节要从账上扣掉。
+// Replacing a cover must subtract the old bitmap's bytes.
 func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 1
@@ -148,7 +148,7 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 		t.Fatal("First cover is missing")
 	}
 
-	// 同一部换一张位图（尺寸不同，字节数不同）
+	// Replace the bitmap for this manga with one of a different size and byte count.
 	big, bigBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 		t.Fatalf("Cache accounts for %d bytes after replacement, want %d for only the new image (old image bytes were not deducted)", h.a.coverBytes, bigBytes)
 	}
 
-	// 再换一张：账仍应只有当前这一张
+	// Replace it again; the accounting should still include only the current bitmap.
 	again, againBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestCoverReplaceDropsOldBytes(t *testing.T) {
 	}
 }
 
-// trimCovers 先摘掉已经没有作品引用的账目，还在用的封面不动。
+// trimCovers drops unreferenced entries before considering older covers for budget eviction. The referenced cover in this fixture stays.
 func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 1
@@ -191,7 +191,7 @@ func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 造一张没有任何 manga 引用的账目（例如换封面时旧图被换下、作品随后又被丢弃）
+	// Seed an entry without a manga reference, such as an old cover whose discarded manga no longer references it.
 	h.a.covers[orphan] = &coverUse{seen: h.a.now.Add(-2 * coverKeep), bytes: 4096}
 	h.a.coverBytes += 4096
 	before := h.a.coverBytes

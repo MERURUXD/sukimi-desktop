@@ -14,7 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 阅读日期是设备本地零点的毫秒时刻，换成那一天；0 与认不出的都是没有。
+// Convert milliseconds since the epoch for device-local midnight back to the date. Zero and invalid values remain unset.
 func TestTrackDateIsTheLocalDay(t *testing.T) {
 	shanghai := time.FixedZone("UTC+8", 8*3600)
 	midnight := time.Date(2026, 3, 5, 0, 0, 0, 0, shanghai).UnixMilli()
@@ -34,7 +34,7 @@ func TestTrackDateIsTheLocalDay(t *testing.T) {
 	}
 }
 
-// 领域类型照原样带出条目编号（超过 53 位）、分数与能力。
+// Preserve the remote entry ID beyond 53-bit precision, score, and capabilities in backend types.
 func TestTrackingDomainMapping(t *testing.T) {
 	ctx := context.Background()
 	f := apitest.New("NONE")
@@ -68,7 +68,7 @@ func TestTrackingDomainMapping(t *testing.T) {
 	}
 }
 
-// stubServer 对给定操作回固定的 data，别的操作报错。
+// stubServer returns the supplied data for one operation and rejects others.
 func stubServer(t *testing.T, data map[string]string) *Session {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +85,7 @@ func stubServer(t *testing.T, data map[string]string) *Session {
 	return NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 }
 
-// 服务端回 null 不能当成零值的成功：写操作没带回记录也一样。
+// A null result is not a successful zero value, and a write without its record is unconfirmed.
 func TestTrackingNullIsUnconfirmed(t *testing.T) {
 	ctx := context.Background()
 	s := stubServer(t, map[string]string{
@@ -118,7 +118,7 @@ func TestTrackingNullIsUnconfirmed(t *testing.T) {
 	}
 }
 
-// 标已读要服务端带回的正好是那几话且都标上了，不然算没确认。
+// Confirm Mark Read only when each distinct requested chapter appears exactly once with the requested read flag.
 func TestMarkChaptersNeedsEveryChapterBack(t *testing.T) {
 	ctx := context.Background()
 	chapter := func(id int, read bool) string {

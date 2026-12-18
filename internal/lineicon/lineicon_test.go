@@ -33,7 +33,7 @@ func TestAllIconsParseAndRenderAllVariants(t *testing.T) {
 					t.Errorf("%s (%s, stroke=%g) uses an SVG feature MyGo does not support: %v", name, v, s, unsup)
 				}
 			}
-			// 检查动效中间帧也能正常生成并解析 SVG。
+			// Verify that intermediate animation frames generate parseable SVG too.
 			m := NewMotion(ic, DefaultStroke, v)
 			if !m.HasEffects() || m.Duration() <= 0 {
 				t.Errorf("%s (%s) is missing valid animation", name, v)

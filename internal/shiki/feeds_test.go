@@ -15,7 +15,7 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// 「星海」读过第 1、2 话（第 2 话读得晚），第 3 话没读。
+// 「星海」 has read chapters 1 and 2, with chapter 2 read later. Chapter 3 is unread.
 func readTwice() shikitest.Backup {
 	b := library()
 	star := &b.Manga[0]
@@ -58,7 +58,7 @@ func TestHistoryPagesNewestFirstAndStopsAtSince(t *testing.T) {
 	}
 }
 
-// 移出历史用 Shiki 的删历史：记录没了，已读还在。
+// Shiki removes the history entry without changing the read flag.
 func TestHideHistoryKeepsReadState(t *testing.T) {
 	se := seededWith(t, readTwice())
 	p, _ := se.History(ctx, backend.ReadsQuery{Limit: 10})
@@ -95,7 +95,7 @@ func TestRecentReadsCarryFirstUnread(t *testing.T) {
 
 func TestUpdatesAndSummaries(t *testing.T) {
 	se := seededWith(t, library())
-	// 导入时的章节是作品第一次抓到的那批，不算更新
+	// Imported chapters belong to the entry's initial fetch and are not updates.
 	if p, err := se.Updates(ctx, backend.UpdatesQuery{Limit: 1000}); err != nil || len(p.Items) != 0 || p.Total != -1 {
 		t.Fatalf("Unexpected updates: %+v, %v", p, err)
 	}
@@ -110,7 +110,7 @@ func TestUpdatesAndSummaries(t *testing.T) {
 	}
 }
 
-// 推送连上后，检查更新的开始与结束都经事件流到；结束后有了上次检查时间。
+// After subscribing, observe the update check start and finish on the event stream; completion adds the last-check time.
 func TestWatchFollowsLibraryUpdate(t *testing.T) {
 	se := seededWith(t, library())
 	var mu sync.Mutex
@@ -153,7 +153,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// 事件流断了：报没连上，过一会儿自己连回来，并说期间的变更可能漏了。
+// Report a broken stream, reconnect automatically, and flag that changes during the gap may have been missed.
 func TestWatchReconnects(t *testing.T) {
 	s := shikitest.Start(t)
 	front := httptest.NewServer(s.Shiki.Handler())
@@ -188,7 +188,7 @@ func TestWatchReconnects(t *testing.T) {
 	})
 }
 
-// 别的设备改了书库、已读和标记，这台的推送按类报出来，作品带编号。
+// Library, read, and mark changes on another device arrive here with their change categories and title IDs.
 func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	s, se := seeded(t)
 	other := login(t, s, &backend.MemoryTokens{}, nil)
@@ -236,8 +236,8 @@ func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
 	}
 }
 
-// 管理员在别的设备上装卸、更新插件或改图源设置，Shiki 向所有人推 sources：要报成图源变了；
-// 重连时漏掉的也算在「全都变了」里。
+// Administrative changes to plugins or source settings emit a sources event for all users and should invalidate source data.
+// Include changes missed during reconnection in the full invalidation.
 func TestSourcesEventIsAChange(t *testing.T) {
 	ch, ok := sk.ChangeOf(api.Event{Type: api.EventSources, Changed: &api.Changed{}})
 	if !ok || !ch.Sources || ch.IsZero() {

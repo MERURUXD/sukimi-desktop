@@ -69,7 +69,7 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 			ui.Button("复制图片").OnClick(func() {
 				h.a.copy(c, "/cover")
 			})
-			// 1.0 的 Text 跟着信号走，字符串实参只在构建时读一次。
+			// In 1.0, Text follows signals; a string argument is read only at construction.
 			ui.Text(h.msg.Get)
 		})
 	}, float32(360), float32(180))
@@ -469,8 +469,8 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 	}
 }
 
-// 阅读器存页的建议名以标题开头：标题是“NUL.”打头时，Windows 会把整个文件名当成设备 NUL；
-// 四字节的字（表情等）凑满 80 字会超过 macOS 按 UTF-8 计的 255 字节上限。
+// A reader filename starts with the title. A title starting with NUL. makes Windows treat the whole name as the NUL device.
+// Eighty four-byte characters, such as emoji, exceed macOS's 255-byte UTF-8 limit.
 func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 	m := locales.In("")
 	for _, title := range []string{"NUL.虚构", "con .作品", "Aux", "COM1.x", "lpt9", "COM¹.x", "CONIN$"} {
@@ -482,7 +482,7 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 			t.Errorf("Suggested filename %q is a Windows device name", name)
 		}
 	}
-	// 封面名按接上前缀后的整个名字认设备名：“Cover-NUL.png”能存，不该和 _NUL 的封面撞成同一个名字
+	// Check the prefixed cover name as a whole: Cover-NUL.png is valid and should not collide with the cover for _NUL.
 	en := locales.In("en")
 	for title, want := range map[string]string{"NUL": "Cover-NUL.png", "_NUL": "Cover-_NUL.png"} {
 		if got := coverFileNameIn(en, title); got != want {
@@ -506,8 +506,8 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 			}
 		}
 	}
-	// 按整个封面名的字节上限截，不先按 safeNameBytes 截书名：
-	// 60 个表情后只差一个字母的两个书名，接上前缀和扩展名后仍放得下，建议名不该撞成同一个
+	// Apply the byte limit to the whole filename rather than clipping the title at safeNameBytes first:
+	// Two titles differing only by a letter after 60 emoji fit with prefix and extension and should not collide.
 	for _, loc := range []string{"en", "zh-Hans"} {
 		lm := locales.In(loc)
 		emoji := strings.Repeat("😀", 60)
@@ -526,7 +526,7 @@ func TestSafeFileNameAvoidsReservedStemsAndByteLimit(t *testing.T) {
 	}
 }
 
-// isWindowsDevice 按 Windows 的规则独立判断：第一个点之前去掉末尾空格后是设备名。
+// Check the part before the first dot after trimming trailing spaces, as Windows does.
 func isWindowsDevice(name string) bool {
 	stem, _, _ := strings.Cut(name, ".")
 	stem = strings.ToUpper(strings.TrimRight(stem, " "))
@@ -539,7 +539,7 @@ func isWindowsDevice(name string) bool {
 	return slices.Contains(devices, stem)
 }
 
-// 书名很长时截书名不截页码：同一话的两页建议名不同，都在字节上限内。
+// Clip a long manga title rather than the page number so two pages still have distinct names within the limit.
 func TestSavePageNameKeepsPageNumber(t *testing.T) {
 	for _, title := range []string{strings.Repeat("😀", 60), strings.Repeat("长", 90)} {
 		one := safeFileName(savePageName(zh, title, "1", 1), "x")
@@ -558,7 +558,7 @@ func TestSavePageNameKeepsPageNumber(t *testing.T) {
 	}
 }
 
-// 话名很长时书名也要留下一截：两部漫画同名的长话名，建议名不能撞成一样。
+// Keep some manga title even for a long chapter name so identically named chapters in different manga do not collide.
 func TestSavePageNameKeepsTitleWithLongChapter(t *testing.T) {
 	chapter := strings.Repeat("😀", 59)
 	for _, m := range []locales.Messages{zh, locales.In("en")} {
@@ -575,7 +575,7 @@ func TestSavePageNameKeepsTitleWithLongChapter(t *testing.T) {
 	}
 }
 
-// 服务端给的标题再长，截名的工作量也不该跟着涨：旧实现每去掉一个字就重排一遍整个名字。
+// Truncation work should not grow with the server title length. The old code rebuilt the whole name per removed character.
 func TestSavePageNameBoundedWork(t *testing.T) {
 	title, chapter := strings.Repeat("长", 20000), strings.Repeat("话", 20000)
 	allocs := testing.AllocsPerRun(1, func() { savePageName(zh, title, chapter, 1) })

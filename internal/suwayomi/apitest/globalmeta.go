@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// 与迁移逻辑共用 globalMetas。
+// Shares globalMetas with migration.
 func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) {
 	var response map[string]any
 	switch op {
@@ -40,7 +40,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 				nodes = append(nodes, migrationMeta{Key: key, Value: value})
 			}
 		}
-		// 调用方已持有 f.mu，这里直接记下，供 LastMetaKeys 断言读了哪些键
+		// The caller holds f.mu. Record the lookup keys here so LastMetaKeys can assert what was read.
 		f.metaKeys = keys
 		response = map[string]any{"metas": map[string]any{"nodes": nodes}}
 	case "SetGlobalMeta":
@@ -66,7 +66,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 		if !ok {
 			return "!元数据无效（测试）", true
 		}
-		// 先全部校验再写：服务端一个请求要么都写上要么都没写
+		// Validate the full request before writing any of it, matching all-or-nothing server behavior.
 		written := []migrationMeta{}
 		for _, item := range raw {
 			meta, _ := item.(map[string]any)
@@ -125,7 +125,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 	return string(encoded), true
 }
 
-// 仅统计收到的写入与删除请求数，不含预置数据。
+// Count incoming writes and deletions only, not fixture setup.
 func (f *Server) MetaWrites() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

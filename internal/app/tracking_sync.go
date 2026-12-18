@@ -139,8 +139,8 @@ func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc track
 	return out
 }
 
-// syncWorkTrackCommand 按统一章节推拉多来源作品：每个绑定只调一次，冲突的网站跳过并报出来。
-// 推走只前进的接口，旧进度、几台同时推都不会让网站回退。
+// syncWorkTrackCommand pushes or pulls unified progress for a multi-source work. Use one call per binding and report any conflicting tracker skipped.
+// Push through a forward-only endpoint so stale or concurrent pushes cannot roll back tracker progress.
 func syncWorkTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc trackScope, kind trackCommandKind, usable []backend.Track, out trackCommandResult) trackCommandResult {
 	wt := s.(backend.WorkTracking)
 	var failures []error
@@ -196,7 +196,7 @@ func syncWorkTrackCommand(ctx context.Context, s backend.Conn, mangaID int, sc t
 	return out
 }
 
-// markPulledWork 把网站进度覆盖到的、可靠认号的话在各来源都标成已读。
+// markPulledWork marks chapters read across sources when their numbers can be matched reliably and the tracker progress covers them.
 func (out *trackCommandResult) markPulledWork(ctx context.Context, s backend.Conn, sc trackScope, remote float64) error {
 	u, read, err := workChapters(ctx, s, sc)
 	if err != nil {
@@ -225,7 +225,7 @@ func (out *trackCommandResult) markPulledWork(ctx context.Context, s backend.Con
 	return nil
 }
 
-// markPulled 把话号不超过网站进度的未读章节标成已读。
+// markPulled marks unread chapters whose numbers do not exceed the tracker's progress.
 func (out *trackCommandResult) markPulled(ctx context.Context, s backend.Conn, mangaID int, remote float64) error {
 	chapters, err := s.ChaptersOf(ctx, []int{mangaID})
 	if err != nil {

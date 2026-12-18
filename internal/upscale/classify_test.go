@@ -31,7 +31,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 	addonOnly := map[EngineID]bool{EngineAnimeSharpV4: true}
 	none := map[EngineID]bool{}
 
-	// 1. 未安装基础引擎（或仅装了扩展模型未装运行时）-> 退回着色器
+	// 1. Without the base runtime, including when only an extension model is installed, fall back to the shader.
 	for _, inst := range []map[EngineID]bool{none, addonOnly} {
 		d := Route(RouteRequest{
 			Mode:      ModeAuto,
@@ -43,7 +43,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		}
 	}
 
-	// 2. 超安全上限 -> 退回着色器
+	// 2. Fall back to the shader above the safety limit.
 	d := Route(RouteRequest{
 		Mode:      ModeAuto,
 		Profile:   ImageProfile{Width: 1600, Height: 3000},
@@ -53,7 +53,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Very large strip pages should skip AI upscaling: %+v", d)
 	}
 
-	// 3. 高清图（>=1400px 或接近目标屏幕尺寸）-> 跳过 AI 走清晰缩放
+	// 3. A high-resolution page (at least 1400 px or close to the target display size) skips AI and uses sharp scaling.
 	d = Route(RouteRequest{
 		Mode:      ModeAuto,
 		Profile:   ImageProfile{Width: 1456, Height: 2048},
@@ -73,7 +73,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Medium- or high-resolution images close to the target height should skip AI upscaling: %+v", d)
 	}
 
-	// 4. 默认统一使用 Waifu2x V3 Art 2x（不分黑白/彩色，透明页也原生支持）
+	// 4. Waifu2x V3 Art 2x is the default for monochrome and color and supports transparency directly.
 	dDef := Route(RouteRequest{
 		Mode:      ModeAuto,
 		Profile:   ImageProfile{Width: 728, Height: 1042, Translucent: true},
@@ -84,7 +84,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Unexpected default automatic route for low-resolution pages: %+v", dDef)
 	}
 
-	// 5. 选轻量档（IllustrationJaNai V3detail SPAN 2x）
+	// 5. Select the lightweight IllustrationJaNai V3detail SPAN 2x preset.
 	dLight := Route(RouteRequest{
 		Mode:      ModeAuto,
 		Profile:   ImageProfile{Width: 728, Height: 1042},
@@ -96,7 +96,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Unexpected route for the lightweight tier: %+v", dLight)
 	}
 
-	// 6. 选极高画质档但尚未下载扩展包时，平滑回退到默认均衡档
+	// 6. An unavailable maximum-quality extension falls back to the default balanced preset.
 	dFallback := Route(RouteRequest{
 		Mode:      ModeAuto,
 		Profile:   ImageProfile{Width: 728, Height: 1042},
@@ -108,7 +108,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Should fall back to Waifu2x V3 without the highest-quality package: %+v", dFallback)
 	}
 
-	// 7. 装齐后可选极高画质档，且 ModeAI 对高分图也强制执行
+	// 7. Installing the extension exposes maximum quality. ModeAI also forces inference on high-resolution pages.
 	dUltra := Route(RouteRequest{
 		Mode:      ModeAI,
 		Profile:   ImageProfile{Width: 1500, Height: 2000},
@@ -119,7 +119,7 @@ func TestRouteAutoAndModelTiers(t *testing.T) {
 		t.Fatalf("Unexpected route for manually selected highest-quality AI upscaling: %+v", dUltra)
 	}
 
-	// 检验三档预设数量与可用性辅助函数
+	// Verify the three presets and their availability helpers.
 	if got := len(Models()); got != 3 {
 		t.Fatalf("Expected 3 preset model tiers, got %d", got)
 	}

@@ -8,13 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 双页按屏预加载：身前留够设置的屏数，往回翻两屏不再下载；位图只留当前屏附近。
+// Preload by spread in two-page mode: keep the configured number ahead and avoid refetching the two previous spreads. Bitmaps stay only near the current spread.
 func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 20
 	img := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
 	var mu sync.Mutex
-	got := map[int]int{} // 第 1 话各页被下载的次数
+	got := map[int]int{} // Count downloads per page of chapter 1.
 	var chapter int
 	h.fake.PageImage = func(ch, n int) []byte {
 		mu.Lock()
@@ -32,7 +32,7 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
-	// 载完的标志：范围里的页都有原图、位图范围里的页都有位图
+	// Ready means every page in range has source bytes and every page in the bitmap range also has its bitmap.
 	settled := func() bool {
 		lo, hi := r.window()
 		dlo, dhi := r.decodeWindow()
@@ -52,7 +52,7 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	for _, counter := range []string{"2-3 / 20", "4-5 / 20", "6-7 / 20", "8-9 / 20"} {
 		turn(ui.KeyPageDown, counter)
 	}
-	// 当前屏是下标 7、8：身前 3 屏到下标 14，身后 2 屏到下标 3
+	// The current spread is indices 7 and 8: three ahead reach 14 and two behind reach 3.
 	for i, p := range r.pages[:20] {
 		if wantData := i >= 3 && i <= 14; (p.data != nil) != wantData {
 			t.Errorf("index %d, original image retained: got %v, want %v", i, p.data != nil, wantData)
@@ -72,7 +72,7 @@ func TestDoublePagePreloadCountsScreens(t *testing.T) {
 	}
 }
 
-// 当前屏之外同时只载 loadLimit 页，载完一页补一页。
+// Outside the current spread, load at most loadLimit pages at a time and fill each freed slot.
 func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 1, 20
@@ -100,7 +100,7 @@ func TestReaderLimitsConcurrentPageLoads(t *testing.T) {
 	if n := loading(); n != loadLimit || !r.pages[0].loading {
 		t.Fatalf("Loading %d pages at once (limit %d), current page loading=%v", n, loadLimit, r.pages[0].loading)
 	}
-	// 跳到远处：名额被旧请求占着，当前页照样立即发起
+	// After a far jump, launch current-page work promptly even while old requests occupy the prefetch slots.
 	h.a.show(15)
 	if !r.pages[15].loading {
 		t.Fatal("The current page did not load immediately after jumping")

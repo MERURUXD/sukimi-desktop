@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 服务端设置：管理员读到默认值，改一项只动那一项，填错的服务端拒掉、原值不变；普通用户读写都没有权限。
+// Administrators see settings defaults and can patch individual fields. Invalid values leave existing ones unchanged; ordinary users cannot read or write settings.
 func TestServerSettings(t *testing.T) {
 	s := shikitest.Start(t)
 	se := login(t, s, &backend.MemoryTokens{}, nil)

@@ -13,7 +13,7 @@ type closeAsk struct {
 
 func (a *app) closePromptView() {
 	c := ui.Current()
-	// 按对象建对话框：面板里的选项、取消与回写都认这一个，换了对象就整个重建
+	// Bind controls, cancellation, and writeback to this dialog instance; replacing the prompt object rebuilds the dialog.
 	ui.DynamicOn(live(func() *closeAsk { return a.closeAsk }), func(q *closeAsk) {
 		if q == nil {
 			return

@@ -31,8 +31,9 @@ var tokenSecrets = func() secretStore {
 	return keychainSecrets{mygo.Secrets.Service(keychainService)}
 }()
 
-// keychainSecrets 转发到 MyGo 的钥匙串。SecretsModule 不直接当 secretStore 用：
-// 它的 Set 自 v1.0.0-beta.14 起多了可选的 SecretOptions，签名与接口不符，转发后新旧版本都能编译。
+// keychainSecrets forwards to MyGo's keychain. SecretsModule is not used as a secretStore
+// directly: since v1.0.0-beta.14 its Set takes optional SecretOptions, so its signature no
+// longer matches the interface. Forwarding compiles against both old and new versions.
 type keychainSecrets struct{ store mygo.SecretsModule }
 
 func (k keychainSecrets) Get(key string) ([]byte, error) { return k.store.Get(key) }

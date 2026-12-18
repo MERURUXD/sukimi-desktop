@@ -18,7 +18,7 @@ func readingIDs(rs []backend.ReadingSession) []string {
 	return ids
 }
 
-// 没报的阅读会话重开还在；同一次的新累计替换旧的；报上去的那份只在没被新的替换时删掉；删空了不留文件。
+// Unreported reading sessions survive reopen. New cumulative data replaces the old value for a session; acknowledge only the value that was sent, and remove the file when empty.
 func TestReadingKeptAcrossOpen(t *testing.T) {
 	root := t.TempDir()
 	st := open(t, root)
@@ -40,7 +40,7 @@ func TestReadingKeptAcrossOpen(t *testing.T) {
 	if ids := readingIDs(got); len(ids) != 2 || ids[0] != "a" || ids[1] != "b" || !SameReading(got[0], a2) || !SameReading(got[1], b) {
 		t.Fatalf("Unexpected state after reopening: %+v", got)
 	}
-	// 报上去的是旧的那份：新的留着
+	// The acknowledged value was the older one; keep its replacement.
 	if err := re.SettleReading(a); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestReadingKeptAcrossOpen(t *testing.T) {
 	}
 }
 
-// reading.json 读不出来时不打开目录，文件原样留着，不会被下一次写覆盖。
+// An unreadable reading.json prevents opening the directory, preserving it rather than overwriting it on the next write.
 func TestUnreadableReadingNotOverwritten(t *testing.T) {
 	root := t.TempDir()
 	dir := Dir(root, server)
@@ -78,7 +78,7 @@ func TestUnreadableReadingNotOverwritten(t *testing.T) {
 	}
 }
 
-// 删掉整个离线目录时阅读会话一并删掉。
+// Deleting the whole offline store also deletes its unreported reading sessions.
 func TestDiscardRemovesReading(t *testing.T) {
 	root := t.TempDir()
 	st := open(t, root)

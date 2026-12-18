@@ -14,14 +14,14 @@ import (
 
 const laterCategory = -2
 
-// 标记仅存 id 与加入时间，作品详情通过 MangasByIds 另取；不在书库的暂存 strays 并共享封面。
+// Marks store only IDs and add times. Fetch metadata via MangasByIds and keep non-library entries in strays to share their covers.
 type laterList struct {
 	items []*manga
-	got   []int // 已排序的已拉取 id 列表，增量判重用
+	got   []int // Sorted IDs already fetched, for incremental comparison.
 	query int
 	busy  bool
 	err   catalogError
-	// 正在自动移出的：同一批只发一次，失败了等下次数据变化再试
+	// Pending automatic removals; send one request per batch. After failure, let a later data change retry.
 	sweeping     map[int]bool
 	failedSweeps map[workMarkRef]laterSweepAttempt
 }
@@ -33,7 +33,7 @@ type laterSweepAttempt struct {
 	count           shelfCount
 }
 
-// fetched 为真时强制重取，以获得最新未读数与阅读时间用于 sweepLater 判断；本机新增则补取，删除直接滤除。
+// fetched requests current unread counts and read times for sweepLater. For a local addition, fetch only missing entries; filter out local removals immediately.
 func (a *app) syncLater(fetched bool) {
 	l := &a.laterList
 	times := a.markTimes(marks.Later)
@@ -50,7 +50,7 @@ func (a *app) syncLater(fetched bool) {
 		return
 	}
 	l.busy = true
-	// 防止在途请求覆盖本机新写入的下载或进度状态
+	// Keep in-flight responses from overwriting newer local download or progress state.
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	libraryQuery := a.libraryQuery
 	s, ctx := a.conn, a.sessionCtx
@@ -73,7 +73,7 @@ func (a *app) syncLater(fetched bool) {
 				return
 			}
 			l.err, l.got, l.items = nil, ids, nil
-			// 书库对象会覆盖查询结果，只把这次确认的成员摘要交给自动移出。
+			// Library entries take precedence over query results. Pass only the member summaries confirmed by this fetch to the automatic removal check.
 			var summaries map[int]shelfCount
 			if libraryQuery == a.libraryQuery {
 				summaries = make(map[int]shelfCount)
@@ -95,7 +95,7 @@ func (a *app) syncLater(fetched bool) {
 	})
 }
 
-// 复用书库或 strays 中的已有指针，保持详情与封面回调引用同一对象。
+// Reuse library or stray pointers so detail views and cover callbacks refer to the same object.
 func (a *app) laterRef(fresh *manga) *manga {
 	if m := a.mangaByID(fresh.id); m != nil {
 		return m
@@ -139,8 +139,8 @@ func (a *app) laterItems() []*manga {
 	return out
 }
 
-// 自动移出加入后已读完的作品（对齐网页版）；仅在数据到达或关闭详情时调用，禁止在渲染中触发。
-// 书库还是快照时未读数可能过时，按它删会误删标记，等最新书库到了（loadLibrary）再判断。
+// Auto-remove titles finished since adding them, as on the web. Run after data arrives or details close, never during render.
+// Snapshot unread counts may be stale and cause an incorrect removal. Wait for a fresh library from loadLibrary.
 func (a *app) sweepLater() {
 	a.sweepLaterWithSummaries(nil)
 }
@@ -193,7 +193,7 @@ func (a *app) sweepLaterWithSummaries(summaries map[int]shelfCount) {
 			delete(l.sweeping, id)
 		}
 		if err != nil {
-			// API 8 写失败也会重读标记，防止同一份数据一直触发删除。
+			// On API level 8, reread marks even after a write failure so one unchanged dataset cannot repeatedly trigger deletion.
 			if len(attempts) > 0 {
 				if l.failedSweeps == nil {
 					l.failedSweeps = make(map[workMarkRef]laterSweepAttempt)
@@ -234,7 +234,7 @@ func (a *app) isLater(id int) bool {
 	return ok
 }
 
-// 标记值为 Unix 秒，对齐网页版。
+// Use Unix seconds for mark values, matching the web app.
 func (a *app) toggleLater(id int) {
 	if !a.marksReady(marks.Later) || a.markPending(marks.Later, id) {
 		return

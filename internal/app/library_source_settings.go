@@ -8,7 +8,7 @@ import (
 )
 
 type LibrarySourceSettingsController struct {
-	// opMu 串行化网络操作；mu 只保护快照，界面读状态时不用等网络。
+	// opMu serializes network operations; mu protects just the snapshot so UI reads do not wait for the network.
 	opMu     sync.Mutex
 	mu       sync.Mutex
 	client   backend.LibrarySourceSettings

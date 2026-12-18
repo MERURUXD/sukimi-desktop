@@ -177,7 +177,7 @@ func (f *Server) libraryMangaJSON(id int) string {
 			break
 		}
 	}
-	// 作品的阅读时间是 Manga 里单独设的，最近读的那话取章节里阅读时间最晚的，名字和删除标记跟它走
+	// Manga supplies its read time separately. Use the chapter-specific name and removal mark from the chapter with the latest read time.
 	chapters := f.chapters(id)
 	last, latestRead := Chapter{Name: "第 1 话"}, `null`
 	for _, ch := range chapters {

@@ -25,13 +25,13 @@ func (h *harness) at(chapter, counter string) bool {
 	return h.tt.HasText("虚构作品 2 · "+chapter) && h.tt.HasText(counter)
 }
 
-// chapterIndex 是第 i 页那一话在它那部详情里按来源顺序的下标。
+// chapterIndex is the source-order index in its own Details list of the chapter containing page i.
 func (r *reader) chapterIndex(i int) int {
 	s := r.stepOf(r.pages[i])
 	return s.d.indexOf(s.id)
 }
 
-// chapterStep 是打开的那部里按来源顺序第 i 话。
+// chapterStep is the ith chapter in source order for the opened manga.
 func (r *reader) chapterStep(i int) step { return step{r.d, r.d.chapters[i].id} }
 
 func TestRightToLeftTurnsWithLeftKeyAndLeftSide(t *testing.T) {
@@ -79,7 +79,7 @@ func TestPagedPrependsPreviousChapter(t *testing.T) {
 	h.until("Return to chapter 2 by turning forward", func() bool { return h.at("第 2 话", "1 / 3") })
 }
 
-// 已完结、每话都读过的作品读完最后一话：完成界面说全作阅读完成，页还停在最后一页。
+// Finishing the last chapter of a completed, fully read work shows whole-work completion and leaves the reader on the final page.
 func TestLastChapterOpensFinish(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	for range 3 {
@@ -132,7 +132,7 @@ func TestManyPagesUseSlider(t *testing.T) {
 		t.Error("Segmented progress was rendered for a chapter with many pages")
 	}
 	s, _ := h.tt.Find(zh.ReaderJumpPage())
-	h.tt.ClickAt(ui.Point{X: s.X + 2, Y: s.Y + s.H/2}) // 右到左时最左端是最后一页
+	h.tt.ClickAt(ui.Point{X: s.X + 2, Y: s.Y + s.H/2}) // In right-to-left layout, the leftmost position is the last page.
 	h.until("Jump to the last page", func() bool { return h.tt.HasText("61 / 61") })
 }
 
@@ -165,7 +165,7 @@ func TestStripWidthZooms(t *testing.T) {
 	if r.stripWidth != stripDefault*1.5 {
 		t.Errorf("Pinch did not widen the strip: %v", r.stripWidth)
 	}
-	// 测试工具的 Wheel 带不上按住的 Ctrl，直接给处理函数一个带 Ctrl 的滚轮
+	// Tester's Wheel cannot carry the held Ctrl modifier, so invoke the handler with a Ctrl-wheel event.
 	h.a.stripScroll(ui.ScrollEvent{Mods: ui.Ctrl, DY: 1})
 	if r.stripWidth != stripDefault*1.5-10 {
 		t.Errorf("Ctrl+scroll down did not narrow the strip: %v", r.stripWidth)
@@ -199,7 +199,7 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 	}
 	h.tt.Pinch(ui.Point{X: 500, Y: 400}, 2)
 	h.tt.Frame()
-	// 假漫画页为竖图，放大后竖向溢出可拖动
+	// Fixture pages are portrait and can pan vertically when zoomed past the viewport height.
 	before := r.panY
 	h.tt.Press(ui.Point{X: 500, Y: 400}, 0)
 	h.tt.MoveTo(ui.Point{X: 500, Y: 350})
@@ -226,7 +226,7 @@ func TestWheelTurnsPages(t *testing.T) {
 
 func TestModeAndDirectionButtonsSave(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	// 按作品记住：记进这部作品的元数据
+	// Remember per-work settings in that work's metadata.
 	saved := func(field, want string) func() bool {
 		return func() bool { return h.fake.MangaMeta(2)["sukimi.reader."+field] == want }
 	}
@@ -290,7 +290,7 @@ func TestReaderBarsStayWhileHovered(t *testing.T) {
 	}
 }
 
-// 按住跳页滑条往画面里拖出底栏：悬停不再成立，栏要留到松开之后。
+// Dragging the page slider out of the bottom bar breaks hover; keep the bar visible until release.
 func TestReaderBarStaysWhileSeeking(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = segMax + 20
@@ -404,7 +404,7 @@ func TestStripScrollsWithWheel(t *testing.T) {
 	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
 	h.until("first page image", func() bool { return r.pages[0].image != nil })
-	// 滚轮平滑滚动需要推进时间才完成
+	// Advance time to complete smooth wheel scrolling.
 	for range 3 {
 		h.tt.Wheel(ui.Point{X: 500, Y: 400}, 0, 300, false, 0)
 		h.tt.Advance(500 * time.Millisecond)
@@ -417,7 +417,7 @@ func TestStaleChapterResultIsDropped(t *testing.T) {
 	r := h.a.reader
 	h.click(zh.ReaderPreviousChapter())
 	h.until("Chapter 1 selected", func() bool { return h.at("第 1 话", "1 / 3") && len(r.fetching) == 0 })
-	// 模拟换话前发出的预取第 3 话在切回第 1 话后晚到
+	// Simulate a chapter 3 prefetch arriving late after switching back to chapter 1.
 	r.path, r.pages = r.path[:1], r.pages[:3]
 	h.a.fetchChapter(r, r.chapterStep(2), joinAppend)
 	h.until("Late result processed", func() bool { return len(r.fetching) == 0 })
@@ -428,7 +428,7 @@ func TestStaleChapterResultIsDropped(t *testing.T) {
 	}
 }
 
-// 完成界面接在最后一页后面：往回翻回到最后一页。
+// The completion screen follows the final page. Turning backward restores that page.
 func TestFinishTurnsBackToLastPage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 3 话")
 	for range 3 {
@@ -466,7 +466,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	}
 }
 
-// 验证弹层展开且指针悬停在锚点按钮上时，Tooltip 不会把弹层顶掉（mygo 限制）。
+// A tooltip on the hovered trigger must not replace its open overlay (a MyGO constraint).
 func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	heavyTest(t)
 	h := readerHarness(t, "strip", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
@@ -487,7 +487,7 @@ func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	}
 }
 
-// 阅读器只留窗口附近的页，窗口外的位图与原图字节都放掉。
+// Keep pages near the reader window only; discard both bitmaps and original bytes farther away.
 func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("first page", func() bool { r := h.a.reader; return len(r.pages) > 0 && r.pages[0].image != nil })
@@ -507,7 +507,7 @@ func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
 	}
 }
 
-// 点开一话、页面列表还没回来就按 Esc 关掉详情：晚到的页面列表不能再把界面切进阅读器。
+// Open a chapter, then close Details with Escape before the page list returns. The late response must not open the reader.
 func TestClosingDetailCancelsChapterOpen(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -528,7 +528,7 @@ func TestClosingDetailCancelsChapterOpen(t *testing.T) {
 	}
 }
 
-// 末页往后翻时下一话还没到，等的时候往回翻了：页表回来只接上，不再把人拽进下一话。
+// Request the next chapter from the last page, then turn back while waiting. The response may append pages, but must not drag the reader forward.
 func TestTurnBackCancelsPendingJumpToNextChapter(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 8
@@ -556,8 +556,8 @@ func TestTurnBackCancelsPendingJumpToNextChapter(t *testing.T) {
 	}
 }
 
-// pageGate 把假服务端的页图请求扣在半路，blocked 为 -1 时扣所有话，否则只扣那一话；
-// 测试结束先放行，服务端才能关掉。started 是进了服务端的页图请求数。
+// pageGate blocks fake-server page image requests mid-flight. A blocked value of -1 means all chapters; otherwise it selects one.
+// Release the gate before teardown so the server can stop. started counts image requests that reached it.
 type pageGate struct {
 	blocked atomic.Int64
 	started atomic.Int32
@@ -571,13 +571,13 @@ func gatePages(t *testing.T, h *harness) *pageGate {
 			g.started.Add(1)
 			<-open
 		}
-		return nil // 照常自动生成
+		return nil // Generate the fixture normally after release.
 	}
 	t.Cleanup(func() { close(open) })
 	return g
 }
 
-// 关掉阅读器后，还在路上的页图下载要跟着取消，不再接着下载、解码一堆用不上的页。
+// Closing the reader must cancel in-flight page fetches rather than continuing to download and decode unused pages.
 func TestClosingReaderCancelsPageLoads(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 12
@@ -592,7 +592,7 @@ func TestClosingReaderCancelsPageLoads(t *testing.T) {
 	h.until("No downloads left after closing the reader", func() bool { return h.a.inflight.Load() == 0 })
 }
 
-// 换话后上一话还在路上的页图下载要取消：它们回来也会被丢掉，却占着网络和解码。
+// Switching chapters cancels in-flight image requests for the previous one; their results would be discarded after consuming bandwidth and decoding time.
 func TestSwitchingChapterCancelsOldPageLoads(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 12

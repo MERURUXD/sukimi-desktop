@@ -60,7 +60,7 @@ func argNames(t *testing.T, text string) map[string]bool {
 	return names
 }
 
-// 只检查应用承诺的目录选择；日期、数字等仍可按区域分别格式化。
+// Check only the catalog choices promised by the app. Dates and numbers may still use separate regional formats.
 func TestCatalogLanguageFallback(t *testing.T) {
 	for _, tag := range []string{"en-XA", "ar-XB"} {
 		if lang := In(tag).CatalogLanguage(); lang != Catalog.Source() {

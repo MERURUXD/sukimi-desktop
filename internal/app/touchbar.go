@@ -11,11 +11,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// touchBarHost 是主窗口上的 Touch Bar 控制台；没有 Touch Bar 的电脑上 shell.touchBar 为 nil。
-// attach 挂上并返回推状态的函数和撤下用的 Closer，onIntent 已在界面线程上、包好了 act。
+// touchBarHost is the main window's Touch Bar console. shell.touchBar is nil on devices without one.
+// attach returns a state-push callback and a Closer for teardown. onIntent already runs on the UI thread and is wrapped by act.
 type touchBarHost func(onIntent func(touchbar.Intent)) (show func(touchbar.State), sub io.Closer)
 
-// 阅读时 Touch Bar 的三种用法，空值是默认的占用整条。
+// There are three reader Touch Bar modes. An empty value defaults to occupying the whole bar.
 var readerTouchBars = []option{{value: "full"}, {value: "shared"}, {value: "off"}}
 
 func readerTouchBarOptions(m locales.Messages) []option {
@@ -39,7 +39,7 @@ func (a *app) setReaderTouchBar(v string) {
 	a.syncTouchBar()
 }
 
-// touchBarLink 是挂着的控制台；show 每帧按需推一次完整状态。
+// touchBarLink represents the mounted console. show can send a full state per frame as needed.
 type touchBarLink struct {
 	show     func(touchbar.State)
 	sub      io.Closer
@@ -51,7 +51,7 @@ type touchBarLink struct {
 	revision int
 }
 
-// 浏览与阅读独立设置。切换时撤销旧订阅，已经排队的回调不能操作新控制台。
+// Browse and read modes have separate settings. Switching cancels old subscriptions so queued callbacks cannot act on the new console.
 func (a *app) syncTouchBar() {
 	browsing := a.screen == screenMain
 	want := a.shell.touchBar != nil && (browsing && a.cfg.BrowseTouchBar != "off" || a.screen == screenReader && a.reader != nil && a.cfg.readerTouchBar() != "off")
@@ -90,7 +90,7 @@ func (a *app) syncTouchBar() {
 	}
 }
 
-// pushTouchBar 推送阅读器当前的状态，与上次一样时不推。
+// pushTouchBar sends the current state only when it differs from the previous state.
 func (a *app) pushTouchBar() {
 	l, r := a.touchBar, a.reader
 	if l == nil || l.browsing || r == nil || len(r.pages) == 0 {
@@ -119,7 +119,7 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 	}
 	s := touchbar.State{
 		Placement: touchbar.Full,
-		// 换话菜单的搜索框一开就聚焦，让输入法候选显示；候选面板、完成界面开着时不能在它背后换页换话
+		// Focus chapter search on open so IME candidates appear. Do not turn pages or change chapters behind a candidate panel or completion screen.
 		Suspended: r.pop == popChapters || r.ask != nil || r.end != nil,
 		Chapter:   here.chapter().name,
 		First:     first.num + 1,
@@ -167,7 +167,7 @@ func (a *app) touchBarState(r *reader) touchbar.State {
 	return s
 }
 
-// touchBarAccent 是封面取色在深色外观下的那一支（Touch Bar 总是深色），黑白封面用近白，同阅读器进度条。
+// touchBarAccent uses the cover tint's dark variant because the Touch Bar is always dark. Monochrome art uses near-white, like the reader progress bar.
 func touchBarAccent(md *manga) (accent, on uint32) {
 	if !md.tinted {
 		return 0xECECEE, 0x111111
@@ -186,7 +186,7 @@ func touchBarSwatch(o option) touchbar.Option {
 	return sw
 }
 
-// Touch Bar 上一格放不下设置页的全称，适应方式与画面增强换短的说法。
+// Use shorter fit and enhancement labels because full Settings text does not fit a single Touch Bar item.
 func touchBarFits(m locales.Messages) []touchbar.Option {
 	short := map[string]string{"screen": m.TouchBarFitScreen(), "width": m.TouchBarFitWidth(), "height": m.TouchBarFitHeight(), "original": m.TouchBarFitOriginal()}
 	var out []touchbar.Option
@@ -231,7 +231,7 @@ func touchBarLabels(m locales.Messages) touchbar.Labels {
 	}
 }
 
-// touchBarSetters 把栏上改的每一项接到阅读面板用的同一个动作上。
+// touchBarSetters routes each Touch Bar preference change through the same action used by the reader panel.
 var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 	touchbar.SetMode: func(a *app, in touchbar.Intent) {
 		if in.Text == "strip" {
@@ -268,11 +268,11 @@ var touchBarSetters = map[touchbar.Setting]func(a *app, in touchbar.Intent){
 	touchbar.SetBackground: func(a *app, in touchbar.Intent) { a.setReaderBg(in.Text) },
 }
 
-// touchBarIntent 执行栏上的一件事。栏可能比阅读器晚一拍：离开阅读器后到的、页表还没到时的都不理；
-// 完成界面开着时页面在它底下，也不理。
+// touchBarIntent handles one native action. Ignore events received after leaving the reader or before the page table arrives;
+// also ignore page actions when the completion screen covers the pages.
 func (a *app) touchBarIntent(in touchbar.Intent) {
 	r := a.reader
-	// 栏已让出时还在路上的意图也不收：候选面板选完会回到它记下的那一话
+	// Reject queued intents after the bar has yielded; the candidate panel will return to the chapter it recorded.
 	if r == nil || a.screen != screenReader || len(r.pages) == 0 || r.end != nil {
 		return
 	}
@@ -305,7 +305,7 @@ func (a *app) touchBarIntent(in touchbar.Intent) {
 	}
 }
 
-// touchBarScrub 是按住 Touch Bar 页轨时主窗口中间的页码：拖动中不载入任何图片，只说松手会到哪一页。
+// touchBarScrub shows the target page number in the main window during a drag. Do not load images until release.
 func (a *app) touchBarScrub(r *reader) {
 	c := ui.Current()
 	barScrubOverlay(func() bool { return r.scrub > 0 }, func() string {

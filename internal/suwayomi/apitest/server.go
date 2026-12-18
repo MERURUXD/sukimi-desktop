@@ -1,5 +1,5 @@
-// Package apitest 是本地模拟的 Suwayomi 服务端，给接口测试和界面测试用。
-// 只认它自己发出的令牌，作品、章节和图片全是虚构的。
+// Package apitest provides a local Suwayomi fake for API and UI tests.
+// It accepts only tokens it issued; all titles, chapters, and images are synthetic.
 package apitest
 
 import (
@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// 测试账号，只在这个假服务端上有效。
+// Fixture credentials work only on this fake server.
 const (
 	Username = "demo"
 	Password = "demo-pass"
@@ -35,7 +35,7 @@ type Server struct {
 	seq       int
 	lastAuth  string
 
-	Version  string // 零值默认 "v2.4.2366"
+	Version  string // Zero defaults to "v2.4.2366".
 	TTL      time.Duration
 	Mangas   int
 	Chapters int
@@ -45,44 +45,44 @@ type Server struct {
 	PageWidth, PageHeight   int
 	Delay                   time.Duration
 	BadPages                map[int]bool
-	// 返回 nil 时回退自动生成；page 从 0 起。
-	// 图片请求持 f.imgMu 读这些字段（见 serveImage）；服务端已启动后改写应通过 SetBadPages / SetCoverImage / SetPageImage。
+	// Return nil to generate the image automatically. page is zero-based.
+	// The image handler reads these fields under f.imgMu; after startup, update them through SetBadPages, SetCoverImage, or SetPageImage.
 	CoverImage func(manga int) []byte
 	PageImage  func(chapter, page int) []byte
-	// 与 SetManga 不同，Describe 不会把作品记入已知列表（不会计入分类数量）
+	// Unlike SetManga, Describe does not register a title as known and does not affect category counts.
 	Describe func(id int, m Manga) Manga
 
 	writeDelay time.Duration
 	moreDelay  time.Duration
 	pagesDelay time.Duration
 	failWrites bool
-	// failOps 按操作名单独失败，用来构造「一部分请求成功、另一部分失败」的部分成功场景；
-	// 键为 GraphQL 操作名（如 "DeleteGlobalMetas"）。failWrites 仍是所有写操作的统一开关。
+	// failOps selectively rejects GraphQL operations to simulate partial success.
+	// Key it by operation name, such as "DeleteGlobalMetas". failWrites remains the global write switch.
 	failOps map[string]bool
 
-	// Now 为零值时使用 time.Now()
+	// A zero Now uses time.Now().
 	Now time.Time
-	// Added 指定刚入库的作品 id，其 AddedChapters 话抓于入库时刻且不计为更新
+	// Added identifies a newly added title whose first AddedChapters were fetched at add time and do not count as updates.
 	Added, AddedChapters int
-	// 0 表示每次轮询完成一部
+	// Zero completes one title on each poll.
 	CheckTime time.Duration
 
 	job        job
 	jobStart   time.Time
 	lastUpdate int64
-	fetchedAt  map[int]int64 // 秒
+	fetchedAt  map[int]int64 // Seconds.
 	ops        map[string]int
 	imgCount   int
 
-	// Hidden 模拟「从历史记录移除」元数据：章节 id → 移除时阅读时间（秒），记于 UserID 名下
+	// Hidden simulates history-removal metadata: chapter ID to read timestamp in seconds at removal, scoped to UserID.
 	Hidden map[int]int64
-	// NoUser：服务端答了账号查询却没有当前账号（id 为 -1）。
+	// NoUser makes the account query return no signed-in account (ID -1).
 	NoUser bool
-	// UserError 非空时账号查询报这个错，如旧版服务端没有 user 查询。
+	// Nonempty UserError fails the account query, for example to simulate an older server without user.
 	UserError string
-	// user 非零时账号查询答这个号（默认 UserID），见 SetUser
+	// A nonzero user overrides the UserID returned by account queries; see SetUser.
 	user int
-	// Queue 为 nil 时使用 FakeQueue
+	// A nil Queue uses FakeQueue.
 	Queue              []Download
 	DownloaderStopped  bool
 	DownloadDelay      time.Duration
@@ -104,9 +104,9 @@ type Server struct {
 	mangaMetas         map[int]map[string]string
 	metaClears         int
 	metaWrites         int
-	metaKeys           []string // 最后一次 GlobalMetasByKeys 的键列表
+	metaKeys           []string // Keys from the last GlobalMetasByKeys request.
 	downloadSettings   *downloadSettingsState
-	// Extra 处理未内置的操作，返回值以「!」开头表示错误；调用时持有 f.mu
+	// Extra handles operations without built-in fixtures. The caller holds f.mu, and a leading "!" indicates an error.
 	Extra         func(op string, vars map[string]any) (string, bool)
 	MetaDelay     time.Duration
 	FailShelfTags int
@@ -120,10 +120,10 @@ type Server struct {
 	images map[string][]byte
 
 	holds         map[string]chan struct{}
-	held, dropped map[string]int // 扣住中的请求数、扣住期间客户端断开的请求数
+	held, dropped map[string]int // Counts for held requests and those dropped after a client disconnect while held.
 }
 
-// Hold 让之后的 op 请求停在处理之前，直到调用返回的 release；用来构造「请求还在路上」的场景。
+// Hold pauses future requests for op before processing until the returned release function is called.
 func (f *Server) Hold(op string) (release func()) {
 	ch := make(chan struct{})
 	f.mu.Lock()
@@ -145,8 +145,8 @@ func (f *Server) Hold(op string) (release func()) {
 	}
 }
 
-// Held 返回某个操作正扣着几个请求，以及扣住期间有几个因客户端断开而丢弃。
-// 服务端发现断开晚于客户端取消，要等丢弃数到位才能放行，否则已取消的请求仍会照常处理。
+// Held returns how many requests for an operation are blocked and how many were discarded following client disconnect.
+// The server can observe disconnection after client cancellation. Wait for the discard count before releasing or a canceled request might still run.
 func (f *Server) Held(op string) (waiting, dropped int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -250,7 +250,7 @@ func (f *Server) SetFailWrites(fail bool) {
 	f.failWrites = fail
 }
 
-// SetFailOperation 让指定操作失败、其余照常，用来测部分成功：例如让写入成功而删除失败。
+// SetFailOperation fails only the named operation, so a test can have writes succeed while deletions fail.
 func (f *Server) SetFailOperation(op string, fail bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -260,7 +260,7 @@ func (f *Server) SetFailOperation(op string, fail bool) {
 	f.failOps[op] = fail
 }
 
-// writeFailsLocked 判断一次写操作是否该失败；调用方须已持有 f.mu。
+// writeFailsLocked checks if a write should fail. The caller must hold f.mu.
 func (f *Server) writeFailsLocked(op string) bool {
 	return f.failWrites || f.failOps[op]
 }
@@ -296,13 +296,13 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.serveBackupFile(w)
 			return
 		}
-		// Suwayomi 的 REST 只有封面、页面图与备份下载；别的路径（如探 Shiki 的 /api/v1/info）报 404，
-		// 不能当成一张图回出去
+		// Fixture REST routes cover images and backup downloads. Unknown routes such as the Shiki probe /api/v1/info return 404,
+		// not an image response.
 		if !isImagePath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
-		// 图片不占着锁：延迟和编码大图时，其他请求照常响应
+		// Image handlers do not hold the main lock while delaying or encoding a response.
 		f.serveImage(w, r)
 		return
 	}
@@ -359,7 +359,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(fmt.Sprintf(`{"refreshToken":{"accessToken":%q}}`, f.issue()))
 		return
 	}
-	// 其余都要鉴权；令牌无效时和真服务端一样回 200 加 Unauthorized
+	// All remaining operations require authentication. Invalid tokens return HTTP 200 with Unauthorized, matching the real server.
 	if !f.authed(r) {
 		fail("Exception while fetching data : Unauthorized")
 		return
@@ -443,7 +443,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Category == 2 {
 			status = "COMPLETED"
 		}
-		// 默认简介需超过三行以覆盖展开/收起逻辑
+		// The default synopsis needs more than three lines to exercise expansion.
 		desc := "这是" + m.Title + "的简介，内容全是虚构的。" + strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8) + "\n第二段用来看换行。"
 		if m.Description != "" {
 			desc = m.Description
@@ -615,8 +615,8 @@ type fed struct {
 	fetched          int64
 }
 
-// feed 是更新页的章节，按抓取时间从新到旧。第 1 话是加入书库那一刻抓的（不算更新）；
-// 其余从最新一话往前每两话一天，同一天里同一部有两话，都在当天凌晨，测试跑到几点都落在同一天。
+// feed returns library chapters in descending fetch order. Chapter 1 carries the library-add timestamp so the client can exclude it from updates.
+// For ordinary titles, group the remaining chapters two per day, newest first. Use early-morning timestamps anchored to local midnight so the day does not depend on when tests run.
 func (f *Server) feed() []fed {
 	y, mo, d := f.now().Date()
 	midnight := time.Date(y, mo, d, 0, 0, 0, 0, f.now().Location())
@@ -660,7 +660,7 @@ func (f *Server) Requests(op string) int {
 	return f.ops[op]
 }
 
-// LastMetaKeys 返回最后一次 GlobalMetasByKeys 请求带的键：只重读失败那一批时用它断言读了哪些。
+// LastMetaKeys returns keys from the last GlobalMetasByKeys call, for asserting that only the failed write batch was reread.
 func (f *Server) LastMetaKeys() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -675,17 +675,17 @@ func (f *Server) ImageRequests() int {
 
 type Manga struct {
 	Title, Author         string
-	Category              int // 0 为未分类，1「在追」，2「完结」
+	Category              int // 0 is uncategorized, 1 is 「在追」, and 2 is 「完结」.
 	Unread, Downloaded    int
-	InLibraryAt           int64  // 秒
-	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示未读
-	Status                string // ONGOING 或 COMPLETED
+	InLibraryAt           int64  // Seconds.
+	LastReadAt, FetchedAt int64  // Seconds; LastReadAt is zero for an unread entry.
+	Status                string // ONGOING or COMPLETED.
 	Source                int
-	// URL 是作品在源上的地址，空为 /manga/<id>
+	// Source URL; empty defaults to /manga/<id>.
 	URL         string
 	Genre       []string
 	Description string
-	// ThumbStamp 对应 thumbnailUrlLastFetched（秒），测试改它模拟服务端刷新了封面
+	// ThumbStamp corresponds to thumbnailUrlLastFetched in seconds. Change it to simulate a refreshed cover.
 	ThumbStamp int64
 }
 
@@ -718,18 +718,18 @@ type Chapter struct {
 	Read                bool
 	Bookmarked          bool
 	PageBookmarks       map[string]string
-	LastReadAt          int64 // 秒，0 表示未读
-	UploadDate          int64 // 毫秒
+	LastReadAt          int64 // Seconds; zero means no read timestamp.
+	UploadDate          int64 // Milliseconds.
 }
 
 type Write struct {
-	Op       string // SaveProgress 或 MarkChapters
+	Op       string // SaveProgress or MarkChapters.
 	IDs      []int
 	LastPage *int
 	Read     *bool
 }
 
-// SetUser 让账号查询答 id，模拟换了个人登录；0 恢复默认的 UserID。
+// SetUser makes the account query return id to simulate switching users. Zero restores UserID.
 func (f *Server) SetUser(id int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -812,7 +812,7 @@ func (f *Server) chapterJSON(id int) string {
 		id, c.Read, c.LastPage, id/1000, unread)
 }
 
-// k 从 1 起。
+// k is one-based.
 func ChapterID(manga, k int) int { return manga*1000 + k }
 
 func FakeChapters(manga, n int) []Chapter {
@@ -834,21 +834,21 @@ func FakeChapters(manga, n int) []Chapter {
 	return out
 }
 
-// SetBadPages 线程安全地替换故障页集合，可在服务端已启动、测试正在请求图片期间调用。
+// SetBadPages safely replaces the faulty-page set while the server is serving image requests.
 func (f *Server) SetBadPages(pages map[int]bool) {
 	f.imgMu.Lock()
 	f.BadPages = pages
 	f.imgMu.Unlock()
 }
 
-// SetCoverImage 线程安全地替换封面图回调。
+// SetCoverImage safely replaces the cover-image callback.
 func (f *Server) SetCoverImage(fn func(manga int) []byte) {
 	f.imgMu.Lock()
 	f.CoverImage = fn
 	f.imgMu.Unlock()
 }
 
-// SetPageImage 线程安全地替换页图回调。
+// SetPageImage safely replaces the page-image callback.
 func (f *Server) SetPageImage(fn func(chapter, page int) []byte) {
 	f.imgMu.Lock()
 	f.PageImage = fn
@@ -960,7 +960,7 @@ func genreJSON(m Manga) string {
 	return string(b)
 }
 
-// isImagePath 认 Suwayomi REST 的图片路径：封面、插件与源的图标（…/thumbnail）和章节页（…/page/{n}）。
+// isImagePath recognizes Suwayomi REST cover, extension and source thumbnail, and chapter page paths.
 func isImagePath(p string) bool {
 	parts := strings.Split(p, "/")
 	return strings.HasSuffix(p, "/thumbnail") || len(parts) >= 2 && parts[len(parts)-2] == "page"

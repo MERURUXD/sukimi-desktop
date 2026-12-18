@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// accountSettings 是个人设置（backend.AccountSettings）的界面状态，书库与下载两栏共用。
-// 一次只写一项，以服务端回的为准；写失败后不重发旧值，重读照现状显示。
+// accountSettings stores shared UI state for backend.AccountSettings in Library and Downloads.
+// Write one setting at a time and take the server response as authoritative. On failure reread instead of retrying the old value.
 type accountSettings struct {
 	loading, loaded bool
 	err             error
@@ -17,11 +17,11 @@ type accountSettings struct {
 	failed          settingsGroup
 	saveErr         error
 	v               backend.Settings
-	// writes 每写一次加一：重读发出后又写过的，重读回来的是写之前的，不用
+	// Increment writes per write. Ignore a reread overtaken by a write because it reflects older values.
 	writes int
-	// reads 每读一次加一：读的途中服务端说又变了（applyChanges）就再读，前一份不用
+	// Increment reads per fetch. On changes received during loading (applyChanges), start a new read and ignore the previous result.
 	reads int
-	// again：保存途中要重读的，等保存完再读。写的回包是服务端写后的整份，读和写不重叠，谁也盖不掉谁
+	// again defers a reread until saving ends. The write returns the entire post-write state, and reads cannot overwrite it mid-save.
 	again bool
 }
 
@@ -97,7 +97,7 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 	})
 }
 
-// accountSection 画账号设置的一组；没载入好时组里显示进度或报错，body 不画。
+// accountSection renders an account settings group. Show loading or error instead of invoking body until the settings are ready.
 func (a *app) accountSection(s *accountSettings, group settingsGroup, body func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -122,7 +122,7 @@ func (a *app) accountSection(s *accountSettings, group settingsGroup, body func(
 	})
 }
 
-// accountUpdateSettings 是书库栏里检查更新时跳过哪些作品。
+// accountUpdateSettings shows which library titles to skip during update checks.
 func (a *app) accountUpdateSettings() {
 	c := ui.Current()
 	s := a.openAccountSettings()
@@ -151,7 +151,7 @@ func (a *app) accountUpdateSettings() {
 	})
 }
 
-// accountDownloadSettings 是下载栏里的服务端下载与自动下载。
+// accountDownloadSettings shows server download and automatic-download settings.
 func (a *app) accountDownloadSettings() {
 	c := ui.Current()
 	s := a.openAccountSettings()

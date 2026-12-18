@@ -10,20 +10,20 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// SetRequestTimeout 在测试里缩短普通请求的上限，返回还原函数。
+// SetRequestTimeout lowers the regular request timeout for tests and returns a function that restores it.
 func SetRequestTimeout(d time.Duration) func() {
 	old := requestTimeout
 	requestTimeout = d
 	return func() { requestTimeout = old }
 }
 
-// SelfTracked 是这些条目里自己绑过追踪的，一批问完，不看作品。
+// SelfTracked queries a batch for direct entry bindings without checking work membership.
 func (s *Session) SelfTracked(ctx context.Context, manga []int) ([]int, error) {
 	return s.boundOf(ctx, manga, map[int]bool{})
 }
 
-// ChangeOf 把一条事件换成界面认的变更。
+// ChangeOf converts a server event to the client change type.
 func ChangeOf(ev api.Event) (backend.Change, bool) { return changeOf(ev) }
 
-// HTTPClient 是连远端 Shiki 用的 http.Client，测试直接拿它发请求。
+// HTTPClient exposes the HTTP client used for remote Shiki so tests can issue a request directly.
 func HTTPClient() *http.Client { return newHTTP() }

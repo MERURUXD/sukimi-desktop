@@ -7,17 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 界面测试默认按自绘窗口按钮、托盘与 Ctrl 那一套跑，在哪个系统上结果都一样；macOS 的另行打开测。
+// UI tests default to custom window controls, tray behavior, and Ctrl shortcuts on every host. Enable the macOS layout in its specific tests.
 func init() { macUI = false }
 
-// lights 是 macOS 上红绿灯占的地方。
+// lights describes the space taken by macOS traffic lights.
 var lights = ui.TitleBar{Height: 68, Left: 87, Bottom: 41}
 
-// onMac 按 macOS 的习惯排界面，红绿灯占着左上角。
+// onMac enables macOS layout conventions with traffic lights in the upper-left corner.
 func onMac(h *harness) {
 	setForTest(h.t, &macUI, true)
 	h.tt.SetTitleBar(lights)
-	// 1.0 的窗口按钮在构建时读 macUI，改完要 touch 才拆掉自绘胶囊。
+	// In 1.0, window controls read macUI at construction. After toggling it, touch to remove the custom pill.
 	touch()
 	h.tt.Frame()
 }
@@ -44,7 +44,7 @@ func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
 		}
 	}
 	clearOfLights(t, h, zh.NavSearchAll())
-	// 菜单项在正式版里经 act 投递，直接调用不会换栏。
+	// Production menu actions are dispatched through act; calling them directly does not switch sections.
 	act(h.a.openSettingsCommand)()
 	h.tt.Frame()
 	if h.a.section != sectionSettings {
@@ -65,7 +65,7 @@ func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
 		t.Errorf("Settings… in the reader should open reading settings: screen=%v pop=%v", h.a.screen, h.a.reader.pop)
 	}
 
-	// ⌘ + 滚轮缩放
+	// Command+wheel zoom.
 	r := h.a.reader
 	h.a.pagedScroll(ui.ScrollEvent{Mods: ui.Super, DY: -1, X: 500, Y: 400}, time.Time{})
 	if r.zoom != 1.25 {
@@ -89,7 +89,7 @@ func TestMacWording(t *testing.T) {
 	}
 }
 
-// #167：Component Lab 的侧栏首行给红绿灯让位，全屏收起红绿灯后标题回来。
+// Issue #167: the first Component Lab sidebar row yields to traffic lights, and the title returns when fullscreen hides them.
 func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
 	setForTest(t, &macUI, true)
 	lab := newLabState(func(fn func()) { act(fn)() })
@@ -117,7 +117,7 @@ func TestMacLabKeepsClearOfTrafficLights(t *testing.T) {
 	if r, ok := tt.Find("Sukimi Kit"); ok && r.X < lights.Left && r.Y < lights.Bottom {
 		t.Errorf("The title at %+v overlaps the traffic lights", r)
 	}
-	// 和主应用一样，开关与红绿灯在一行（玻璃的 1 点透明边让它低 1 点）
+	// As in the main app, the control shares the traffic-lights row, offset by the glass's one-point transparent border.
 	want := float32(trafficLights.Y + 7)
 	if r := toggle(); max(r.Y+r.H/2-want, want-r.Y-r.H/2) > 1 {
 		t.Errorf("Theme toggle midpoint was %v, want approximately %v", r.Y+r.H/2, want)

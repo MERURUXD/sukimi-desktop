@@ -16,12 +16,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestKitDesignShots 导出组件的状态矩阵、组合场景与动效胶片，供设计打磨前后对比。
-// SUKIMI_KIT_SHOTS=<目录> 时运行，SUKIMI_KIT_SHOTS_CASES=a,b 只导其中几项（按名字前缀）。
-// 截图那一帧开着完整的玻璃着色器（CPU 上逐像素执行），舞台都很小，单项几秒。
+// TestKitDesignShots exports component state matrices, assembled scenes, and animation strips for before/after comparisons.
+// Set SUKIMI_KIT_SHOTS to a directory to enable it; SUKIMI_KIT_SHOTS_CASES=a,b filters by case name prefixes.
+// Shots use the full per-pixel CPU glass shader. Stages are small enough that each case takes a few seconds.
 //
-// 状态矩阵：每列一个控件，行依次是静息、悬停、按下、键盘聚焦；
-// 胶片：同一控件点击后 0、16、33、50、83、133、200、300 ms 的画面，从上往下排。
+// Each column is a control; rows show rest, hover, pressed, and keyboard focus.
+// Animation strips show the same click at 0, 16, 33, 50, 83, 133, 200, and 300 ms in top-to-bottom order.
 func TestKitDesignShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_KIT_SHOTS")
 	if dir == "" {
@@ -99,13 +99,13 @@ type kitShotCase struct {
 	bg     labBackdrop
 	w, h   int
 	body   func(l *labState)
-	// cells 为状态矩阵的各列：控件的读屏标签（用于定位、悬停、按下与聚焦）
+	// cells lists the accessible labels used to find, hover, press, and focus each matrix column.
 	cells []string
-	// padX 为每格左右多截的宽度：标签落在内层元素上时（如输入框），把外框也截进来
+	// padX adds horizontal margin around each capture so a label attached to an inner element still includes its outer frame.
 	padX float32
-	// film 为胶片要点击的控件标签
+	// film is the label of the control to click for the animation strip.
 	film string
-	// setup 在第一帧后执行，如打开菜单
+	// setup runs after the first frame, for actions such as opening a menu.
 	setup func(tt *ui.Tester, l *labState)
 }
 
@@ -161,7 +161,7 @@ func kitShotCases() []kitShotCase {
 			name: "inputs", themes: both, w: 1100, h: 120, padX: 40,
 			cells: []string{"本机端口", "服务器地址", "搜索书库", "画质"},
 			body: func(l *labState) {
-				// 格距大于 padX，截图不带进邻格
+				// Cell spacing exceeds padX so crops do not include a neighbor.
 				ui.Row().Style(style.Gap(56), style.Align(style.Center)).Children(func() {
 					l.inputNum, l.inputSearch, l.inputPwd = "4567", "上下文", "80"
 					kitTextInput(&l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
@@ -263,7 +263,7 @@ func kitShotCases() []kitShotCase {
 	}
 }
 
-// kitStageView 把场景画在 Lab 的背景与主题上，带真实应用的菜单层。
+// kitStageView renders on Lab's background and theme with the real app menu layer.
 func kitStageView(l *labState, dark bool, body func(l *labState)) func() {
 	return func() {
 		c := ui.Current()
@@ -328,7 +328,7 @@ func kitScene(t *testing.T, sc kitShotCase, dark bool) image.Image {
 
 const kitShotScale = 2
 
-// kitStateMatrix 每格新建舞台，保证状态互不影响；聚焦用 Tab 走到目标控件。
+// kitStateMatrix uses a fresh stage for every cell to isolate state, reaching focus with Tab.
 func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 	const pad = 10
 	type cell struct {

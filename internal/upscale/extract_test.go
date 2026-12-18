@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// extractSlow 是 extractInputPlanes 按类型取像素之前的写法：逐个 At 再经 NRGBAModel 换算。
+// extractSlow is the former extractInputPlanes path: call At for each pixel and convert through NRGBAModel.
 func extractSlow(src image.Image, rgb []float32, alpha []uint8) {
 	b := src.Bounds()
 	w := b.Dx()
@@ -23,7 +23,7 @@ func extractSlow(src image.Image, rgb []float32, alpha []uint8) {
 	}
 }
 
-// 按类型直接取像素的各条快路，结果要与逐个 At 换算逐值相同（含半透明、调色板、子图）。
+// Every type-specific fast path must match the old path element for element, including translucent, paletted, and subimage input.
 func TestExtractInputPlanesMatchesAt(t *testing.T) {
 	r := image.Rect(2, 3, 2+23, 3+17)
 	fill := func(set func(x, y int, i int)) {
@@ -82,7 +82,7 @@ func TestExtractInputPlanesMatchesAt(t *testing.T) {
 		if !slices.Equal(gotRGB, wantRGB) || !slices.Equal(gotA, wantA) {
 			t.Errorf("%T %v: fast-path planes differ from converting each pixel with At", src, src.Bounds())
 		}
-		// 不透明图不要 Alpha 时照样能取
+		// An opaque image can still be read when Alpha is not requested.
 		extractInputPlanes(src, gotRGB, nil)
 		if !slices.Equal(gotRGB, wantRGB) {
 			t.Errorf("%T %v: RGB differs when Alpha is omitted", src, src.Bounds())

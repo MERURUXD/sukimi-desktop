@@ -15,21 +15,21 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// 「随机推荐」的候选池与首页随机推荐同一范围（书库里没开始读、没搁置的），挑法同首页（home.Pick），
-// 种子换成当天日期：每天换一批，同一天内稳定。隐藏敏感作品时不算它们（不认 Shift + H 临时显示，同「追更新」）。
-// Bangumi 评分平时只在打开详情页时取，这里写快照前先替池里的作品取好（同一份 bangumi.json 缓存，7 天内不重取）。
+// Use the Home recommendations pool (unstarted, unshelved library titles) and the same home.Pick method.
+// Seed from the date for a stable daily pool. Honor persistent NSFW hiding, not the temporary Shift+H reveal, as for Followed Updates.
+// Before saving this snapshot, prefetch the pool's Bangumi ratings instead of waiting for detail views. Reuse bangumi.json with its seven-day freshness window.
 
 const randomPoolSize = 20
 
 type randomWrite struct {
 	item  widgetsnap.RandomItem
-	title string // 拿去 Bangumi 搜的书名
-	bound int64  // 绑了 Bangumi 追踪的条目号
+	title string // Title submitted to Bangumi search.
+	bound int64  // Bangumi subject ID from an existing tracking binding.
 	src   coverSrc
 	blur  bool
 }
 
-// randomPool 是这天的候选池，顺序即「换一部」的顺序。
+// randomPool holds the day's candidates in the same order used by the Next recommendation action.
 func (a *app) randomPool(in widgetInputs) []*manga {
 	works := a.libraryWorks(in.hide, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
 	return home.Pick(works, randomPoolSize, "widget:"+in.day, func(m *manga) int { return m.id })
@@ -70,8 +70,8 @@ func (a *app) writeRandomWidget() {
 		a.writeRandom(writes, in)
 		return
 	}
-	// 取评分到写下快照整段算一次在写的快照：退出时等它（quitWait 封顶），不然第一次退出后小组件还是旧池子。
-	// 不经 later：会话换了它就不回调，计数减不回来
+	// Count ratings fetch plus snapshot writing as one pending snapshot operation. Quit can wait up to quitWait so the old pool is not shown after the first exit.
+	// Do not use later: it drops completion callbacks after session changes, which would leave the pending count unreleased.
 	s, ctx, session := a.conn, a.sessionCtx, a.gen
 	a.widgetWrites++
 	a.bangumiWork.Add(1)
@@ -91,8 +91,8 @@ func (a *app) writeRandomWidget() {
 	}()
 }
 
-// randomBangumi 在后台按顺序取池里每部的评分：绑了追踪的取那个条目，其余按书名匹配（手动选定的照旧）。
-// bgm.tv 限流就停下，剩下的按没取到写。
+// randomBangumi fetches ratings sequentially. Use a bound subject when available, otherwise resolve by title while retaining manual matches.
+// Stop on Bangumi rate limiting and record the remaining ratings as unavailable.
 func randomBangumi(ctx context.Context, s backend.Conn, store *bangumi.Store, serverID string, writes []randomWrite, msgs locales.Messages) []*widgetsnap.RandomBgm {
 	out := make([]*widgetsnap.RandomBgm, len(writes))
 	user, err := s.CurrentUser(ctx)
@@ -147,7 +147,7 @@ func (a *app) writeRandom(writes []randomWrite, in widgetInputs) {
 		data.Items = append(data.Items, w.item)
 		covers[i] = widgetCover{w.item.Manga, w.src, w.blur}
 	}
-	// 按序列化后的内容比：评分是指针，fmt 打出来的是地址，同样的评分每次都不一样
+	// Compare serialized contents. Rating pointers have different addresses even when their values are identical.
 	raw, _ := json.Marshal(data)
 	key := fmt.Sprint(linkAccount(a.account), in.lang, string(raw), covers)
 	if key == a.randomData {

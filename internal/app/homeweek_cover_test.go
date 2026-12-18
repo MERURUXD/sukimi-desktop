@@ -15,7 +15,7 @@ import (
 
 func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 	h := homeHarness(t)
-	h.a.cfg.NSFWHide = "off" // 测的是模糊，作品得留在首页
+	h.a.cfg.NSFWHide = "off" // Keep the work on Home so this test can check its blur.
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
 	h.until("cover and privacy markers", func() bool {
@@ -146,13 +146,13 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 		Kind:  home.LaneRecent,
 	})
 
-	// 1. 阅读区已读完（Pct=100）应盖上 readVeil 阴影遮罩，中心区域亮度明显不同于进行中（Pct=40）
+	// The completed read (Pct=100) gets a readVeil. Its center brightness should differ from the in-progress state (Pct=40).
 	cx, cy := inset+weekCoverW/2, inset+coverH/2
 	if inProgress.RGBAAt(cx, cy) == finishedFav.RGBAAt(cx, cy) {
 		t.Fatal("the finished cover in the reading section is missing its dark veil")
 	}
 
-	// 2. 非当天更新的特别关心（在 LaneRecent 里）也应显示右上角星星角标（Top=8, Right=8, Size=20x20）
+	// A favorite not updated today (in LaneRecent) still gets its top-right star badge (Top=8, Right=8, Size=20x20).
 	starDiff := 0
 	for y := inset + 8; y < inset+28; y++ {
 		for x := inset + weekCoverW - 28; x < inset+weekCoverW-8; x++ {

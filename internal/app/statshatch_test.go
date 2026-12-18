@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 没有时长记录的柱子和格子画斜线：斜线该铺满整块，不能挤成贴在顶上的一条横线或几条竖线。
+// Bars and cells without duration use diagonal hatching; cover the whole area, not just one horizontal top line or several vertical lines.
 func TestStatsHatchIsDiagonal(t *testing.T) {
 	bg, line := s.RGB(255, 255, 255), s.RGB(0, 0, 0)
 	tt := ui.NewTesterWith(func() {
@@ -33,14 +33,14 @@ func TestStatsHatchIsDiagonal(t *testing.T) {
 		}
 		return n
 	}
-	// 每一行都只有一部分落在斜线上：顶上一行不能整行是线，中间也得有线
+	// Each row should intersect the hatch only partially. No solid top row, and the middle must contain hatching.
 	for _, y := range []float64{10.5, 25, 40, 55, 69} {
 		n := row(y)
 		if n == 0 || n > 76*2/3 {
 			t.Errorf("Row %.1f has %d of 76 points on a line", y, n)
 		}
 	}
-	// 同一列在不同高度上有的在线上、有的不在：竖线会整列都是
+	// A column should contain both hatch and background at different heights. A vertical stripe would fill the entire column.
 	for x := 15.0; x < 45; x += 5 {
 		on := 0
 		for y := 12.0; y < 68; y += 1 {

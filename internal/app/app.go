@@ -88,9 +88,9 @@ type app struct {
 	widgetsFor     widgetInputs // Privacy settings and mark revisions used to write the last widget snapshot.
 	widgetWrites   int          // Pending widget snapshot writes that shutdown must wait for.
 	widgetLast     widgetWritten
-	updatesLast    string       // The last Followed Updates (“追更新”) payload before cover fetches; skip rewriting an unchanged payload.
-	statsLast      string       // Same as updatesLast, for Reading Statistics (“阅读统计”).
-	randomFor      widgetInputs // Last Random Recommendations (“随机推荐”) inputs, tracked separately from widgetsFor.
+	updatesLast    string       // The last Followed Updates payload before cover fetches; skip rewriting an unchanged payload.
+	statsLast      string       // Same as updatesLast, for Reading Statistics.
+	randomFor      widgetInputs // Last Random Recommendations inputs, tracked separately from widgetsFor.
 	randomLast     string       // The last Random Recommendations candidate pool, before fetching ratings.
 	randomData     string       // The last Random Recommendations payload, with ratings but before fetching covers.
 	randomGen      int          // Advance per candidate pool to discard stale rating results.
@@ -501,7 +501,7 @@ func (a *app) view() {
 		a.menuBarFeedback()
 		a.shortcutsFeedback(c.Locale())
 	})
-	// Refresh at midnight: date groups, “今天 / 昨天” (Today / Yesterday), and the Home week start read a.now through revision-based bindings.
+	// Refresh at midnight: relative day labels, date groups, and the Home week start read a.now through revision-based bindings.
 	// Without the refresh, an open page would keep using the date on which it was mounted.
 	var dayTurn func()
 	dayTurn = func() { c.After(localDay(c.Now()).AddDate(0, 0, 1).Sub(c.Now()), act(dayTurn)) }

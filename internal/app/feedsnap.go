@@ -2,9 +2,9 @@ package app
 
 import "github.com/MERURUXD/sukimi-desktop/internal/backend"
 
-// 更新页、历史页快照：最近一次从头取到的列表各存一份。页面第一次建出来时先按它显示，
-// 同时发出的查询取回后整份替换；取失败就留着快照，配上原有的出错提示和重试。
-// 只用来显示：系统通知、翻页起点都以最新的为准（翻页要等最新的到了、且没出错才会发出）。
+// Updates and History snapshots hold the most recent successful first-page refresh; use them to populate the initial view.
+// Replace the snapshot when the concurrent fetch completes. On failure retain it with the usual error and retry affordance.
+// They are display-only. Notifications and pagination use fresh results; page requests wait for a successful refresh.
 const (
 	updatesSnapName = "updates"
 	historySnapName = "history"
@@ -52,7 +52,7 @@ type readSnap struct {
 	Hidden   bool   `json:"hidden"`
 }
 
-// saveUpdatesSnap 在从头取到更新列表后调用。行是拷出来的：界面线程会就地改已读、已下载。
+// saveUpdatesSnap is called after a fresh fetch from the start. Copy the rows because the UI mutates read and download flags in place.
 func (a *app) saveUpdatesSnap(u *updates) {
 	s := updatesSnap{Rows: make([]updateSnap, len(u.rows)), Raw: u.raw, Total: u.total, More: u.more}
 	for i, r := range u.rows {
@@ -69,7 +69,7 @@ func (a *app) saveHistorySnap(h *history) {
 	a.saveSnap(historySnapName, feedSnapVersion(a.kind()), s)
 }
 
-// showUpdatesSnap 在更新列表刚建出来、查询已经发出后调用；最新的先到（rev 已经动过）就不用快照。
+// showUpdatesSnap runs after the first fetch starts. Do not overwrite a fresh list if rev has already advanced.
 func (a *app) showUpdatesSnap(u *updates) {
 	if a.snaps == nil {
 		return
@@ -88,7 +88,7 @@ func (a *app) showUpdatesSnap(u *updates) {
 	})
 }
 
-// 最新的先到了（rev 动过）就不用快照。
+// An advanced rev means the fresh list arrived first, so skip the snapshot.
 func (u *updates) applySnap(s updatesSnap) {
 	if u.rev != 0 {
 		return

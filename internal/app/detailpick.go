@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 章节行的操作：右键菜单和多选操作条。统一视图里一行可能有几个版本，范围按 lineState 的聚合规则定：
-// 标为已读、下载、存到本机、加书签只动代表版本；一行算读过、算有书签、算有本机副本是因为任一版本有，
-// 所以取消这些时要动所有有的版本，否则这一行看上去不会变。单来源和只看一个来源时每行只有一个版本，同以前。
+// Chapter rows share context-menu and multi-select actions. In unified view, lineState determines the scope across versions.
+// Mark read, download, save offline, and add a bookmark target the representative. Any version can make the row appear read, bookmarked, or saved;
+// reversing one of those states must affect every applicable version. Single-source views still target one chapter per row.
 
 func (d *detail) togglePicking() {
 	d.picking, d.picked, d.anchor, d.unreadArm = !d.picking, map[int]bool{}, 0, nil
@@ -29,7 +29,7 @@ func (d *detail) pick(v *chapterView, id int, shift bool) {
 	d.anchor = id
 }
 
-// chapterAt 按章节 id 找这一话此刻在哪份详情的哪一格：详情自己或作品的某个成员。
+// chapterAt locates a chapter ID in the current detail or one of its work members.
 func (a *app) chapterAt(d *detail, id int) (chapterLoc, bool) {
 	if i := d.indexOf(id); i >= 0 {
 		return chapterLoc{d, i}, true
@@ -54,7 +54,7 @@ func (a *app) locsOf(d *detail, ids []int) []chapterLoc {
 	return out
 }
 
-// lineRep 是此刻身份为 key 的章节行的代表版本。
+// lineRep finds the current representative for the row identified by key.
 func (a *app) lineRep(d *detail, key lineKey) (chapterLoc, bool) {
 	v := a.chapterView(d)
 	l, ok := v.line(key)
@@ -64,12 +64,12 @@ func (a *app) lineRep(d *detail, key lineKey) (chapterLoc, bool) {
 	return a.lineState(v, l).rep, true
 }
 
-// lineScope 是几行在一个操作下要动的章节 id。
+// lineScope collects the chapter IDs each action should touch across selected rows.
 type lineScope struct {
-	read, unread                 []int // 标为已读（代表版本）、标为未读（读过或读到一半的所有版本）
-	download, save               []int // 代表版本，已有的行跳过
-	stored                       []int // 有本机副本的所有版本
-	bookmark, unbookmark         []int // 加书签（代表版本）、去书签（有书签的所有版本）
+	read, unread                 []int // Mark the representative read; mark every read or partially read version unread.
+	download, save               []int // Use the representative; skip rows already satisfying the operation.
+	stored                       []int // All versions with an offline copy.
+	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
 	rows, readRows, unreadRows   int
 	allBookmarked, allStored     bool
 	anyOfflineWait, extraUnreads bool
@@ -117,7 +117,7 @@ func (a *app) scopeOf(v *chapterView, lines []*chapterLine) lineScope {
 	return s
 }
 
-// markIDs 把几话标为已读或未读；失败只在这份详情还显示着时说（统一视图里的成员也算）。
+// markIDs updates the read flags and reports failures only while the affected detail or its unified work is still shown.
 func (a *app) markIDs(d *detail, ids []int, read bool) {
 	var change []int
 	for _, l := range a.locsOf(d, ids) {
@@ -132,12 +132,12 @@ func (a *app) markIDs(d *detail, ids []int, read bool) {
 	})
 }
 
-// unreadArmed 说「标为未读」这一批是否已点过一次、还在确认时限内。
+// unreadArmed reports whether this batch has been requested once and is still within the confirmation window.
 func (d *detail) unreadArmed(ids []int, a *app) bool {
 	return len(ids) > 0 && slices.Equal(d.unreadArm, ids) && a.now.Before(d.unreadUntil)
 }
 
-// markUnread 标为未读；会连带代表版本以外的版本时先说明要改几个版本，限时内再点一次才改。
+// markUnread requires a second press within the window if other versions are affected, and says how many.
 func (a *app) markUnread(d *detail, s lineScope, done func()) {
 	if s.extraUnreads && !d.unreadArmed(s.unread, a) {
 		d.unreadArm, d.unreadUntil = slices.Clone(s.unread), a.now.Add(removeArm)
@@ -149,7 +149,7 @@ func (a *app) markUnread(d *detail, s lineScope, done func()) {
 	done()
 }
 
-// lineMenuItems 是章节行的右键菜单。
+// lineMenuItems is the shared context menu for a chapter row.
 func (a *app) lineMenuItems(d *detail, key lineKey, m locales.Messages) []menuItem {
 	v := a.chapterView(d)
 	l, ok := v.line(key)
@@ -179,7 +179,7 @@ func (a *app) lineMenuItems(d *detail, key lineKey, m locales.Messages) []menuIt
 	return append(items, a.keepItems(d, s, m)...)
 }
 
-// chapterMenuItems 是展开后一个版本自己的右键菜单，只动这一版。
+// chapterMenuItems is an expanded member version's menu; its actions affect only that version.
 func (a *app) chapterMenuItems(d *detail, id int, m locales.Messages) []menuItem {
 	loc, ok := a.chapterAt(d, id)
 	if !ok {
@@ -194,7 +194,7 @@ func (a *app) chapterMenuItems(d *detail, id int, m locales.Messages) []menuItem
 	return append(items, a.keepItems(d, s, m)...)
 }
 
-// keepItems 是书签与本机副本两项。
+// keepItems builds bookmark and offline-copy actions.
 func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 	var items []menuItem
 	switch {

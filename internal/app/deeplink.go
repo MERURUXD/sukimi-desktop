@@ -8,20 +8,20 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// deepLink 是应用外的入口要去的地方：小组件经系统转来的 sukimi:// 链接（mygo.App.OnOpenURL）、
-// 通知点按、菜单栏与 Dock 菜单都换成它，经 openLink 走，冷启动、未连上与阅读中的处理只在这一处。
-// 链接只从本机小组件来，不带凭据；acct 是写快照时的账号（linkAccount），与当前账号不同就不直接打开那部作品。
+// deepLink represents an external navigation destination. Local widgets provide sukimi:// URLs via mygo.App.OnOpenURL.
+// Notification clicks and menu bar or Dock actions also go through openLink, which handles startup, disconnection, and an open reader.
+// Widget URLs carry no credentials. acct identifies the snapshot account (linkAccount); a mismatch prevents direct navigation to that title.
 //
-//	sukimi://home                                 首页（未登录时停在连接 / 登录页，登录后到首页）
-//	sukimi://home/month?day=2006-01-02&acct=…     「追更新」大号月历的格子；先落到首页，月历展开那天另补
-//	sukimi://connect                              同 home：小组件未登录时的入口
-//	sukimi://library  sukimi://updates            书库、更新
-//	sukimi://downloads  sukimi://settings         下载、设置（菜单栏与 Dock 的入口）
+//	sukimi://home                                 Home; wait at the connection/sign-in screen until connected.
+//	sukimi://home/month?day=2006-01-02&acct=…     Open Home, then expand the requested day in the large Followed Updates calendar.
+//	sukimi://connect                              Same as Home; used by widgets when signed out.
+//	sukimi://library  sukimi://updates            Library and Updates.
+//	sukimi://downloads  sukimi://settings         Downloads and Settings; menu bar and Dock destinations.
 //	sukimi://manga?id=…&acct=…[&sheet=bangumi|bangumi-match]
-//	                                              作品详情，返回回首页；sheet 是「随机推荐」大号的评分分布，
-//	                                              评分取到后打开 Bangumi 信息，没有条目时改开手动匹配
+//	                                              Open title details with a return path to Home. The large Random Recommendations widget requests the ratings sheet;
+//	                                              open Bangumi information once loaded, or manual matching if there is no linked entry.
 //	sukimi://read?manga=…&chapter=…&acct=…[&back=updates]
-//	                                              直接读那一话（上次读到的那页），返回回首页或 back
+//	                                              Open the given chapter at its previous page, returning to Home or back.
 type deepKind int
 
 const (
@@ -38,7 +38,7 @@ type deepLink struct {
 	kind    deepKind
 	manga   int
 	chapter int
-	back    string // 阅读器、详情返回到的栏
+	back    string // Section to return to from the reader or detail view.
 	acct    string
 	sheet   string
 }
@@ -50,7 +50,7 @@ const (
 
 const entryWidget = "widget"
 
-// parseDeepLink 只认上面列出的写法，其余（含缺参数、id 非正）一律不认。
+// parseDeepLink recognizes only the listed formats and rejects missing parameters or nonpositive IDs.
 func parseDeepLink(raw string) (deepLink, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "sukimi" {
@@ -95,7 +95,7 @@ func parseDeepLink(raw string) (deepLink, bool) {
 	return l, true
 }
 
-// linkAccount 是写进小组件快照与链接的账号名：账号键摘成的短名，不含地址；没查到账号时为空。
+// linkAccount is a short account-key label in widget snapshots and links. It includes no server address and is empty if the account is unknown.
 func linkAccount(acct backend.Account) string {
 	if k := acct.Key(); k != "" {
 		return backend.DirName(k)
@@ -112,7 +112,7 @@ func (a *app) openURL(raw string) {
 	a.openLink(l)
 }
 
-// openLink 先把窗口叫出来；没连着服务端（含离线书架里的阅读器）就记下，进了主界面再走（只留最后一条）。
+// openLink brings the window forward. Without a server connection, including offline reading, queue only the last link until the main view is available.
 func (a *app) openLink(l deepLink) {
 	if a.shell.show != nil {
 		a.shell.show()
@@ -132,7 +132,7 @@ func (a *app) followPendingLink() {
 }
 
 func (a *app) followLink(l deepLink) {
-	// 新链接作废还在取章节、等着开阅读器的请求（含上一条链接的）
+	// A new link invalidates any pending chapter-list request that would open the reader, including a request from an earlier link.
 	a.readerRequest++
 	if a.screen == screenReader {
 		a.leaveReader()
@@ -170,8 +170,8 @@ func (a *app) followLink(l deepLink) {
 	from := entryKey(entryWidget, m.id)
 	var request int
 	a.detailForReading(m, l.chapter, from, func() {
-		// 那一话已删掉或换了编号、取不到章节列表：落到详情页，详情页自己报连不上。
-		// 被更新的操作作废时 failed 也会来，此时不动
+		// Fall back to details when the chapter was removed or renumbered, or its list could not load. Details reports its own connection failure.
+		// The failure callback also runs if a newer request superseded this one; ignore that case.
 		if request == a.readerRequest && a.screen == screenMain && !a.libraryWriting {
 			a.openDetailFrom(m, l.back)
 		}

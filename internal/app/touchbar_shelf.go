@@ -216,7 +216,7 @@ func (a *app) searchResultsTouchBar(b *browseBar, s *search) {
 	b.scope(fmt.Sprintf("search/%p/%d", s, s.gen))
 	groups, _, _ := s.shown()
 	labels := []string{m.BrowseLibrary()}
-	// 搜索列表首行是标题，失败的源另列在页尾。
+	// The search list starts with a header; failed sources have separate rows in its footer.
 	for _, h := range groups {
 		if h.state != searchFail {
 			labels = append(labels, h.src.name)

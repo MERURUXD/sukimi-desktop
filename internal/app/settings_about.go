@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 仅在用户点击按钮时才向 GitHub 检查更新，不自动请求。
+// Check GitHub for updates only after the user presses the button.
 type aboutUpdate struct {
 	checking bool
 	done     bool
@@ -52,7 +52,7 @@ func (a *app) aboutSettings() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := ui.Untrack(c.Theme)
-	// 应用的身份：当前图标、名称与版本，不放进分组；左缘与行内文字对齐
+	// Keep current app icon, name, and version outside groups and align them with the row text.
 	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(settingsGroupGap, settingsRowPadX, 0, settingsRowPadX)).Children(func() {
 		icon := ""
 		if a.cfg != nil {
@@ -89,7 +89,7 @@ func (a *app) aboutSettings() {
 		settingRow(m.SettingsDataDirectory(), "", func() {
 			softButton(m.SettingsActionOpenFolder()).Key("settings-data-directory").OnClick(act(a.openDataDirectory))
 		})
-		// 内置 Shiki 的书库、插件与下载在另一处（%LOCALAPPDATA%），备份、迁移整机时容易漏掉
+		// Embedded Shiki's library, extensions, and downloads use a separate location (%LOCALAPPDATA%), which a full-machine backup or move should include.
 		settingsShow(live(func() bool { return a.dial.LocalDir() != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr }), func() {
 			settingRow(m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
 				softButton(m.SettingsActionOpenFolder()).Key("settings-local-shiki-directory").OnClick(act(func() {
@@ -106,7 +106,7 @@ func (a *app) aboutSettings() {
 	a.licensesSheet()
 }
 
-// licenseParagraphs 把许可文本按空行切段，一段一个 Text，不把 57KB 塞进同一个 Text。
+// licenseParagraphs splits on blank lines and renders one Text per paragraph rather than a single 57 KB control.
 var licenseParagraphs = sync.OnceValue(func() []string {
 	var out []string
 	for _, p := range strings.Split(strings.ReplaceAll(resources.ThirdPartyLicenses, "\r\n", "\n"), "\n\n") {
@@ -140,7 +140,7 @@ func (a *app) licensesSheet() {
 	})
 }
 
-// updateHint 是「检查更新」那一行下面的结果。
+// updateHint is the result displayed below Check for Updates.
 func (a *app) updateHint(m locales.Messages) string {
 	u := a.clientUpdate
 	switch {
@@ -159,7 +159,7 @@ func (a *app) updateHint(m locales.Messages) string {
 	return ""
 }
 
-// updatePage 是可下载的新版本页面，没有时为空。
+// updatePage is the page with a new release download, or empty when none is available.
 func (a *app) updatePage() string {
 	if u := a.clientUpdate; u != nil && u.done && u.result.State == clientUpdateAvailable {
 		return u.result.Page

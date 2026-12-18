@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// 地址只作标识，不会被请求。
+// URLs are inert identifiers; the fixture does not fetch them.
 type ExtensionStore struct {
 	IndexURL   string `json:"indexUrl"`
 	Name       string `json:"name"`
@@ -23,7 +23,7 @@ func (f *Server) initExtensionStores() {
 	}
 }
 
-// 传入空列表不会恢复默认数据。
+// An empty input does not restore the defaults.
 func (f *Server) SetExtensionStores(stores []ExtensionStore) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

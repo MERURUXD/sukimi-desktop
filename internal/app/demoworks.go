@@ -1,12 +1,12 @@
 package app
 
-// demoWork 为虚构演示作品，no 对应 demo-data/covers/<no>.webp。
+// demoWork represents a fictional demo title; no selects demo-data/covers/<no>.webp.
 type demoWork struct {
 	no            int
 	title, author string
 	genre         []string
 	blurb         string
-	lib           bool // false 时仅出现在图源页
+	lib           bool // If false, show this entry only on source pages.
 }
 
 const (

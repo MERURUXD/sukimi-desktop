@@ -34,12 +34,12 @@ func readerMetaKey(field string, perDevice bool) string {
 	return readerMetaPrefix + field
 }
 
-// layout 是阅读器里按作品记住的那部分。
+// layout is the portion of reader settings that can be remembered per work.
 type layout struct {
 	mode  string // rtl / ltr / strip
-	dir   string // 分页方向；长条时记着切回分页用哪个方向
-	twoUp bool   // 分页时双页
-	gap   bool   // 长条页间留缝
+	dir   string // Paged reading direction; keep it in strip mode for the switch back.
+	twoUp bool   // Two-page spreads in paged mode.
+	gap   bool   // Gap between pages in strip mode.
 	fit   string
 }
 
@@ -52,7 +52,7 @@ func (c *config) setLayout(l layout) {
 	c.ReaderDouble, c.ReaderGap, c.ReaderFit = l.twoUp, l.gap, l.fit
 }
 
-// fields 换成网页版的说法：分页的单页 / 双页，长条的纵向连续（留缝）/ Webtoon（无缝）。
+// fields maps layouts to web-app names: single or double page, and continuous vertical with gaps or seamless Webtoon.
 func (l layout) fields() map[string]string {
 	mode := "single"
 	switch {
@@ -85,7 +85,7 @@ func (l *layout) apply(field, value string) {
 	}
 }
 
-// withMeta 把作品元数据盖在默认值上；perDevice 时电脑自己的键优先，没有再用通用键。
+// withMeta overlays work metadata on defaults. When perDevice is enabled, prefer a device-specific key and fall back to the shared key.
 func (l layout) withMeta(meta map[string]string, perDevice bool) layout {
 	for _, f := range readerMetaFields {
 		for _, key := range []string{readerMetaKey(f, true), readerMetaKey(f, false)} {
@@ -126,7 +126,7 @@ type metaChange struct {
 	seq   int
 }
 
-// since 返回序号 seq 之后改过的键
+// since returns keys changed after sequence seq.
 func (w *metaWriter) since(id, seq int) map[string]string {
 	out := map[string]string{}
 	for k, c := range w.changed[id] {
@@ -150,8 +150,8 @@ func (w *metaWriter) pending(id int) map[string]string {
 
 func (w *metaWriter) busy() bool { return w.clearing || len(w.queued) > 0 || len(w.flying) > 0 }
 
-// keepLayout 记下阅读器里改的阅读方式。按作品记住且连着服务端时只写这部作品改了的那几项，
-// 不动全局默认（同网页版）；否则改全局默认。
+// keepLayout persists layout edits made in the reader. With per-work settings enabled and a connection, write only edited fields for that work;
+// leave global defaults alone, matching the web app. Otherwise change the defaults.
 func (a *app) keepLayout(before layout) {
 	r := a.reader
 	if !a.cfg.rememberLayout() || a.conn == nil {
@@ -170,7 +170,7 @@ func (a *app) keepLayout(before layout) {
 		return
 	}
 	id := r.d.m.id
-	a.layoutIndex = nil // 设置页的统计作废，下次打开重数
+	a.layoutIndex = nil // Invalidate the Settings count so the next open recalculates it.
 	if r.d.readerMeta == nil {
 		r.d.readerMeta = map[string]string{}
 	}
@@ -216,9 +216,9 @@ func (a *app) sendLayout(id int) {
 				return // Ignore writes completed for a previous session.
 			}
 			delete(w.flying, id)
-			a.layoutIndex = nil // 设置页的统计可能在写上之前数的，写完再数一次
+			a.layoutIndex = nil // Settings may have counted before the write landed; recalculate after completion.
 			if err != nil {
-				// 不退回界面：阅读器里照新的看，下次打开按服务端存着的来
+				// Do not revert the active reader on failure. On the next open, use the values stored by the server.
 				if r := a.reader; r != nil && r.d.m.id == id {
 					r.notice = a.messages().ReaderLayoutSaveFailed(errorDetail(a.messages(), err))
 				}

@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 玻璃着色分折射与反射两段：反射关掉时与原版液态玻璃逐像素一致，打开时只在溢光所及处改像素，
-// 折射的采样、位移、模糊与色散不受影响（含反射外扩捕获框之后）。
+// Glass shading separates refraction and reflection. With reflection off, the original glass is unchanged pixel for pixel; enabling reflection changes only the spill region.
+// Refraction sampling, displacement, blur, and dispersion remain unchanged even when reflection expands the capture bounds.
 
 var fidelityBox = ui.Rect{X: 60, Y: 40, W: 220, H: 200}
 
-// fidelityRow 是玻璃竖直居中、从左缘 x0 到 x1 DIP 的一行取样点，避开圆角。
+// fidelityRow samples from x0 to x1 DIP on the glass's vertical centerline, away from rounded corners.
 func fidelityRow(x0, x1 int) []image.Point {
 	y := int(fidelityBox.Y + fidelityBox.H/2)
 	pts := make([]image.Point, 0, x1-x0)
@@ -23,7 +23,7 @@ func fidelityRow(x0, x1 int) []image.Point {
 	return pts
 }
 
-// lineGrid 是高对比竖线网格，穿过玻璃内外：折射带把线弯折、挤压，任何采样或模糊的改动都会在像素上显出来。
+// lineGrid draws high-contrast vertical lines through the glass. Bent and squeezed lines expose changes to sampling or blur.
 func lineGrid(dark bool) func() {
 	bg, ink := style.RGB(236, 232, 226), style.RGB(24, 28, 40)
 	if dark {
@@ -72,7 +72,7 @@ func TestGlassReflectLeavesRefractionAlone(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		orig := renderRow(t, dark, lineGrid(dark), liquid{}, pts)
 
-		// 外扩捕获框不影响折射：溢光带以内（深于 Band）与原版逐像素一致。
+		// Even after expanding capture bounds, pixels beyond the spill band must match the original.
 		full := glassReflectPreset(dark)
 		if resolveReflect(full, fidelityBox.W, false).captureMargin <= 0 {
 			t.Fatal("Enabling reflection should expand the capture bounds so its effect on refraction can be measured")

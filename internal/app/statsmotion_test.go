@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// rsTestBars 是 2026 年 12 月逐日（days）或 2026 年逐月的柱子；vals 里 0 是没读。
+// rsTestBars contains daily bars for December 2026 or monthly bars for 2026. Zero in vals means no reading.
 func rsTestBars(days bool, vals []float64) *rsBars {
 	s := &rsBars{rng: readstats.Year, top: 10}
 	if days {
@@ -57,7 +57,7 @@ func rsVisible(bars []rsBarDraw, W float32) []rsBarDraw {
 
 func rsNear(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
 
-// 逐日并成逐月、再拆回来：动画两头和不动时画的一样；并的时候先长到合并后的高，再横着靠拢。
+// Merge days into months, then split back. Endpoints must match static renders; on merge, bars grow to the combined height before converging horizontally.
 func TestStatsBarsMorphEnds(t *testing.T) {
 	const W, H = 700, 120
 	day := make([]float64, 31)
@@ -88,7 +88,7 @@ func TestStatsBarsMorphEnds(t *testing.T) {
 	split := rsRelate(M, D)
 	same("拆完", rsVisible(rsMorph(M, D, split, rsZoomDur, rsZoomDur, W, H), W), rsSteady(D, W, H, -1, nil))
 
-	// 过了 55% 的时间，并进 12 月的小柱子都已是 12 月那根的高，但还没靠拢到位
+	// At 55 percent, bars merging into December have December's final height but have not reached its position.
 	mid := rsMorph(D, M, merge, rsZoomDur*6/10, rsZoomDur, W, H)
 	hDec := M.height(11, H)
 	var slicesAt []rsBarDraw
@@ -110,7 +110,7 @@ func TestStatsBarsMorphEnds(t *testing.T) {
 	}
 }
 
-// 换范围时停在原来那段附近；换范围、翻页、换指标各起一段动画，动画放完旧的刻度和标签就不在了。
+// Changing range stays near the previous period. Range, page, and metric changes each animate; old ticks and labels disappear when the animation finishes.
 func TestStatsRangeMotion(t *testing.T) {
 	h, now := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -166,7 +166,7 @@ func TestStatsRangeMotion(t *testing.T) {
 		t.Fatalf("Unexpected metric-switch animation: %+v", p.motion)
 	}
 
-	// 减少动态效果：不移动，只淡入 150ms
+	// Reduce Motion uses a 150 ms fade without movement.
 	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true})
 	h.tt.Frame()
 	act(func() { h.a.setStatsRange(p, readstats.Year) })()
@@ -178,7 +178,7 @@ func TestStatsRangeMotion(t *testing.T) {
 	}
 }
 
-// 上一次还没放完就再点：柱子、日历和概览的数从这会儿画出的样子接着变，不先跳到上一次的终点。
+// On interruption, bars, calendar cells, and overview numbers continue from what is currently drawn, not the previous targets.
 func TestStatsInterruptedMotionContinues(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
@@ -205,7 +205,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 			ch := h.a.rsBarChain(zh, p, h.a.rsBarsOf(zh, p, p.period, p.rsMetric()), at)
 			bars, _ := rsBarFrame(ch, 0, at, W, H)
 			for _, b := range bars {
-				// 只看画在框里的
+				// Compare only items drawn within the frame.
 				if b.o > 0.01 && b.x+b.w > 0 && b.x < 1 {
 					l.bars = append(l.bars, b)
 				}
@@ -245,7 +245,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 		}
 	}
 
-	// 往前翻一页，没翻完又翻回来
+	// Page backward, then page forward before the transition ends.
 	act(func() { h.a.stepStats(p, -1) })()
 	h.tt.Advance(120 * time.Millisecond)
 	h.tt.Frame()
@@ -256,7 +256,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	}
 	same("连着翻页", seen(clock()), before)
 
-	// 换范围还在缩放时再换
+	// Change range again while the zoom is underway.
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
 	act(func() { h.a.setStatsRange(p, readstats.Month) })()
@@ -265,7 +265,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	before = seen(clock())
 	act(func() { h.a.setStatsRange(p, readstats.Year) })()
 	same("连着换范围", seen(clock()), before)
-	// 接着变的途中不是交叉淡入：看得见高度的柱子都不透明，日历格也不半透明地叠着
+	// The continuation is not a crossfade: visible bars remain opaque and calendar cells do not stack translucently.
 	h.tt.Advance(rsZoomDur / 2)
 	h.tt.Frame()
 	mid := seen(clock())
@@ -286,7 +286,7 @@ func TestStatsInterruptedMotionContinues(t *testing.T) {
 	}
 }
 
-// 换范围还在缩放时换指标：时钟走到缩放放完，日历的高度落到终点。
+// Change metric during range zoom; when the zoom clock finishes, the calendar height must reach its final value.
 func TestStatsMetricKeepsRangeClock(t *testing.T) {
 	h, _ := statsHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})

@@ -20,8 +20,8 @@ func (b *browse) extensionBusy() bool {
 	return b.extAction != "" || b.srcState.loading || b.extState.loading
 }
 
-// extensionLocked：装、卸、更新扩展的按钮点不了。列表还是快照里的（最新的没取到）时也不让点，
-// 按旧列表判断要不要装、能不能更新会和服务端对不上。
+// extensionLocked disables installation, removal, and updates while the extension list is only a local snapshot.
+// Acting on stale install or update status can conflict with the server.
 func (a *app) extensionLocked() bool {
 	return a.extensionBusy() || a.browse != nil && a.browse.extCached
 }
@@ -42,7 +42,7 @@ func extensionBusyMessage(action extensionAction) actionMessage {
 	return func(m locales.Messages) string { return m.BrowseExtensionBusy(string(action)) }
 }
 
-// 保存本次操作及两份列表的重读结果；后续刷新列表不应改写这次反馈。
+// Snapshot the operation and both reread outcomes. Later list updates must not rewrite this feedback.
 func (b *browse) finishExtension(action extensionAction, err error, partial bool, done actionMessage) {
 	extErr, srcErr := b.extState.err, b.srcState.err
 	if err == nil && extErr == nil && srcErr == nil && !partial {
@@ -101,7 +101,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 				actionErr = newBrowseError(browseErrExtensionResponse)
 			}
 		}
-		// 批量操作也可能部分完成后报错，始终重读，保留服务端已经完成的变化。
+		// A bulk operation can partially succeed before returning an error. Always reload to retain the changes that actually landed.
 		exts, extErr := s.Extensions(ctx)
 		sources, srcErr := browseSources(ctx, s)
 		return func() {

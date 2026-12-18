@@ -135,7 +135,7 @@ func TestQuickChangesLandInOrder(t *testing.T) {
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("reader", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setFit("width") })()
-	<-entered // 第一次写入卡在服务端
+	<-entered // Block the first write at the server.
 	act(func() { h.a.setFit("height") })()
 	act(func() { h.a.setFit("original") })()
 	act(func() { h.a.setFit("width") })()
@@ -216,7 +216,7 @@ func TestSessionResetDropsQueuedLayout(t *testing.T) {
 	h.until("reader", func() bool { return h.a.screen == screenReader })
 	act(func() { h.a.setFit("width") })()
 	<-entered
-	act(func() { h.a.setFit("height") })() // 排在后面
+	act(func() { h.a.setFit("height") })() // Queue it behind the first operation.
 	h.a.signOut()
 	release()
 	h.until("in-flight write response received", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
@@ -234,7 +234,7 @@ func TestOfflineLayoutStaysLocal(t *testing.T) {
 	}
 }
 
-// opGate 拦住指定操作，arm 之后来的请求卡住，直到 release
+// opGate intercepts the chosen operation; each request arriving after arm blocks until release.
 type opGate struct {
 	mu      sync.Mutex
 	armed   map[string]chan struct{}
@@ -316,7 +316,7 @@ func TestRememberOffMidReadKeepsDefaults(t *testing.T) {
 	}
 }
 
-// 打开途中才写完的改动：查元数据时还没写上、页面列表回来前写完，照样按新的打开
+// A pending edit finishes while the reader is reopening, after the metadata read but before the page list returns. Open with the newly saved setting.
 func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -333,7 +333,7 @@ func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
 	h.settle()
 	g.arm("ChapterPages")
 	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	g.wait(t, "ChapterPages") // 元数据已查回旧值
+	g.wait(t, "ChapterPages") // The metadata read has already returned the stale value.
 	g.release("SetReaderMeta")
 	h.until("write completion", func() bool { return !h.a.metaWrites.busy() })
 	g.release("ChapterPages")
@@ -383,14 +383,14 @@ func TestRememberShots(t *testing.T) {
 	saveShot(t, h, "remember-settings.png")
 }
 
-// 服务端连不上时，作品设置查不回来也不卡着：页面列表到了等一小会儿就按记着的打开
+// An unreachable server must not indefinitely block opening on work settings; wait briefly after the page list arrives, then use remembered settings.
 func TestLayoutLookupDoesNotHoldOpening(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	g := gateOps(t, h)
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	g.arm("ReaderMangaMeta") // 一直不回
+	g.arm("ReaderMangaMeta") // Never return a response.
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if err := h.drainWithin("reader open before the per-title settings response", func() bool {
 		return h.a.screen == screenReader && len(h.a.reader.pages) > 0

@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 网页版 D:\sukimi\src\components\glass\morph\motion.ts 的定时相位时间线（只取标量驱动量），
-// 用来对照桌面端连续物理引擎各通道的峰值时刻与幅度。
+// Timed phases from the web implementation in D:\sukimi\src\components\glass\morph\motion.ts, reduced to scalar drivers.
+// Use them to compare peak timing and amplitudes against channels of the desktop continuous-physics engine.
 const (
 	webOpenSec          = 0.45
 	webCloseSec         = 0.5
@@ -74,7 +74,7 @@ func webEaseInOutCubic(t float64) float64 {
 	return 1 - k*k*k/2
 }
 
-// webCSSEase 为 cubic-bezier(0.25, 0.1, 0.25, 1)。
+// webCSSEase is cubic-bezier(0.25, 0.1, 0.25, 1).
 func webCSSEase(t float64) float64 {
 	if t <= 0 {
 		return 0
@@ -187,7 +187,7 @@ func morphCompareCases() []morphCompareCase {
 	}
 }
 
-// TestMorphCompareWeb 打印桌面端与网页版逐 16ms 的驱动量对照表，只在 SUKIMI_MORPH_COMPARE 设置时运行。
+// TestMorphCompareWeb prints desktop and web driver values every 16 ms when SUKIMI_MORPH_COMPARE is set.
 func TestMorphCompareWeb(t *testing.T) {
 	if os.Getenv("SUKIMI_MORPH_COMPARE") == "" {
 		t.Skip("Only prints the comparison with the web app when SUKIMI_MORPH_COMPARE is set")

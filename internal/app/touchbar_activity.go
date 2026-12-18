@@ -145,7 +145,7 @@ func (a *app) downloadsTouchBar(b *browseBar) {
 	})
 }
 
-// Shiki 完成后就移出队列，不能用「最近完成」推算整批进度。
+// Shiki removes completed items from the queue, so a recent-completions count cannot recover the whole batch's progress.
 func (q *downloads) activityProgress(m locales.Messages, n map[backend.DownloadState]int) (string, int, int, dlCell) {
 	for i := range q.queue {
 		d := &q.queue[i]

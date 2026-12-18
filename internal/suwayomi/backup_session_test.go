@@ -42,7 +42,7 @@ func restoreSessionHandler(op string, _ map[string]any, _ *backupFakeUpload) (an
 	}
 }
 
-// 恢复令牌只认 Session 自己发出的：别处造的校验结果、确认与任务一律在发请求前拒绝。
+// Restore tokens belong to the Session that issued them. Reject foreign validation results, confirmations, and tasks before sending a request.
 func TestSessionRestoreRejectsForeignTokens(t *testing.T) {
 	_, fake, _, session := newBackupTestClient(t, restoreSessionHandler, nil)
 	ctx := context.Background()

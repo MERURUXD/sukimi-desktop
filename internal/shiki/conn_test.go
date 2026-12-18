@@ -15,8 +15,8 @@ import (
 	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
 )
 
-// recorded 是按路径录好的 Shiki 响应，给真 Shiki 上要插件或要连外网才走得通的功能用。
-// 回复函数拿到请求体，返回 nil 时回 204；记下写请求供断言。
+// recorded replays Shiki responses by path for operations that otherwise require a plugin or an external service.
+// The reply function receives the request body and returns nil for HTTP 204. Record writes for assertions.
 type recorded struct {
 	mu     sync.Mutex
 	writes []string
@@ -120,13 +120,13 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 	}
 }
 
-// 排没读的：源上还列着、没读、没下载的，每部作品从旧到新，按作品给的顺序。
+// Queue chapters still listed by the source that are unread and not downloaded, oldest first per title and in requested title order.
 func TestEnqueueUnreadOldestFirst(t *testing.T) {
 	ch := func(id, manga int64, read, downloaded, missing bool) api.Chapter {
 		return api.Chapter{ID: id, MangaID: manga, State: api.ChapterState{Read: read}, Downloaded: downloaded, Missing: missing}
 	}
 	f, se := recordedSession(t, map[string]func(string) any{
-		// 每部作品按源从新到旧
+		// Each title arrives in newest-first source order.
 		"POST /api/v1/chapters/of": answer([]api.Chapter{
 			ch(4, 1, false, false, false), ch(3, 1, false, true, false), ch(2, 1, false, false, true), ch(1, 1, false, false, false),
 			ch(9, 2, false, false, false), ch(8, 2, true, false, false),
@@ -149,7 +149,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 			Statuses: []api.TrackerStatus{{Value: 1, Name: "在读"}}, SupportsDeletion: true}}),
 		"GET /api/v1/tracks?manga=41":          answer(api.Tracks{Tracks: []api.Track{track}}),
 		"GET /api/v1/tracks?manga=41&manga=42": answer(api.Tracks{Tracks: []api.Track{track}}),
-		// 42 自己没绑，但和 41 是同一部作品，作品绑了就算
+		// Entry 42 has no binding of its own, but shares a work with 41, so the work binding counts.
 		"GET /api/v1/info":                          answer(api.ServerInfo{Name: "Shiki", APILevel: 12}),
 		"GET /api/v1/works?mangaId=42":              answer(api.Work{ID: 9, Revision: 1, PrimaryMangaID: 42, MangaIDs: []int64{41, 42}}),
 		"GET /api/v1/works/9/tracks":                answer(api.WorkTracks{Tracks: []api.WorkTrack{{Track: track, MangaIDs: []int64{41}}}}),
@@ -204,7 +204,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 	}
 }
 
-// 迁移在服务端一次做完；结果里的已读、书签是目标作品上新标上的。
+// Shiki migrates in one operation. Returned read flags and bookmarks are the new ones on the destination.
 func TestMigrateReportsWhatChanged(t *testing.T) {
 	migrated := false
 	target := func(string) any {
@@ -265,7 +265,7 @@ func TestMigrationBookOnShiki(t *testing.T) {
 	}
 }
 
-// 源上已经没了的话，详情里照样列着并标出来。
+// Keep delisted chapters in details and label them as missing.
 func TestMangaDetailMarksMissingChapters(t *testing.T) {
 	_, se := recordedSession(t, map[string]func(string) any{
 		"GET /api/v1/manga/1": answer(api.MangaDetail{

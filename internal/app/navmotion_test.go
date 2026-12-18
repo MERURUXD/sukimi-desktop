@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 完整静止态的 Kubai Line 图标，作为静止态的逐像素对照。
+// Use the fully resting Kubai Line icon as the pixel-exact reference for rest.
 var navMotionRefs = []struct {
 	m   *navMotion
 	svg *ui.SVG
@@ -26,7 +26,7 @@ var navMotionRefs = []struct {
 	{motionSettings, iconSettings},
 }
 
-// 静止时动效图标和 SidebarItem 自带图标逐像素相同：位置、颜色（含窗口不在前台时）和拆层后的画法都不变。
+// At rest, the animated icon matches SidebarItem's icon pixel for pixel, including position, inactive-window colors, and separate stroke layers.
 func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 	for _, scale := range []float32{1, 1.25, 1.5} {
 		for _, dark := range []bool{false, true} {
@@ -60,7 +60,7 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 	}
 }
 
-// 指针移上去播动效，播完回到和移上去之前相同的样子；再移上去还会再播（会转圈的图标接着转）。
+// Hover plays the animation and restores the starting appearance. Hover again replays it, continuing the rotation for spinning icons.
 func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
@@ -69,7 +69,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	away := func() {
 		h.tt.MoveTo(ui.Point{X: 600, Y: 400})
-		h.tt.Advance(1300 * time.Millisecond) // 等悬停底色和最长 1050ms 动效都停下
+		h.tt.Advance(1300 * time.Millisecond) // Wait for both the hover background and the longest animation (1050 ms) to settle.
 	}
 	away()
 	for _, label := range []string{zh.NavHome(), zh.NavLibrary(), zh.NavUpdates(), zh.NavHistory(), zh.NavBrowse(), zh.NavDownloads(), zh.NavSettings()} {
@@ -86,7 +86,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 				t.Errorf("%s at the end of play %d differs from its resting icon by %d pixels", label, round, d)
 			}
 		}
-		// 播到一半移开再移回来，从当前姿态接着播，最后仍回到原样
+		// Leave and re-enter mid-animation to resume from its current pose and eventually restore the resting appearance.
 		r := navItemBounds(t, h, label)
 		h.tt.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 		h.tt.Advance(150 * time.Millisecond)
@@ -101,21 +101,21 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	}
 }
 
-// 方向键换栏也播（没有悬停）；系统要求减少动态效果时一律不动。
+// Arrow-key navigation also plays the icon without hover. Reduce Motion disables either trigger.
 func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) > 0 })
-	h.click(zh.NavUpdates()) // 让侧栏拿到焦点
+	h.click(zh.NavUpdates()) // Focus the sidebar.
 	h.tt.MoveTo(ui.Point{X: 600, Y: 400})
 	h.tt.Advance(time.Second)
 
 	rest := navIconCrop(t, h, zh.NavHistory())
-	h.tt.Key(0, ui.KeyDown) // 测试默认减少动态效果
+	h.tt.Key(0, ui.KeyDown) // Tests default to Reduce Motion.
 	h.until("switch to History", func() bool { return h.a.section == sectionHistory })
 	h.tt.Advance(120 * time.Millisecond)
-	// 选中会换底色，只比笔画
+	// Selection changes the background, so compare only the strokes.
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavHistory())); d > 0 {
 		t.Errorf("Switching sections with reduced motion moved the icon strokes by %d pixels", d)
 	}
@@ -134,7 +134,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 		t.Errorf("After the section-switch animation, the icon strokes differ from rest by %d pixels", d)
 	}
 
-	// 播到一半打开减少动态效果，立即回到原样
+	// Turning on Reduce Motion mid-animation immediately restores the resting pose.
 	rest = navIconCrop(t, h, zh.NavBrowse())
 	h.tt.Key(0, ui.KeyDown)
 	h.until("switch to Browse", func() bool { return h.a.section == sectionBrowse })
@@ -146,7 +146,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	}
 }
 
-// 点击图标所在处仍是点这一项（图标不挡点击）。
+// Clicking where the icon sits still activates its item; the icon does not intercept clicks.
 func TestNavGlyphClickSelectsItem(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -167,7 +167,7 @@ func TestNavMotionHasKubaiEffects(t *testing.T) {
 	}
 }
 
-// 扩展动效范围：普通按钮与图标按钮在悬停时也播放 Kubai Line 动效，播完精确回归静止态，且尊重 ReduceMotion。
+// Regular and icon buttons also play Kubai Line motion on hover, return exactly to rest, and respect ReduceMotion.
 func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	saved := glassStyleNow
 	setGlassStyle(glassSolid)
@@ -205,7 +205,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 		}
 	}
 
-	// 开启减少动态效果后，悬停按钮图标不动。
+	// The hovered button icon must remain still with Reduce Motion on.
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.MoveTo(ui.Point{X: 340, Y: 100})
 	tt.Frame()
@@ -218,7 +218,7 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	}
 }
 
-// 非悬停触发的循环动效（键盘高亮 Active 或 Lab 全员重播 PlaySeq）应有界播完一周期后停回静止态，不无限重绘。
+// Non-hover cycle triggers (keyboard Active or Lab PlaySeq) must stop after one cycle and settle, not repaint forever.
 func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	active := ui.NewSignal(false)
 	seq := ui.NewSignal(uint64(0))
@@ -241,7 +241,7 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	restGlobe := cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)
 	restServer := cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)
 
-	// 1) 通过 Active 触发地球转动（turn，900ms 周期）
+	// Trigger the globe spin via Active (turn, 900 ms period).
 	active.Set(true)
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
@@ -255,7 +255,7 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 		t.Fatalf("Globe icon did not return to rest after Active was cleared and the loop finished: %d pixels differ", d)
 	}
 
-	// 2) 通过 PlaySeq 触发服务器闪烁（variable，900ms 周期）
+	// Trigger the server flash via PlaySeq (variable, 900 ms period).
 	seq.Set(seq.Peek() + 1)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
@@ -295,11 +295,11 @@ func cropImageDIP(img *image.RGBA, width, x, y, w, h float32) *image.RGBA {
 	return out
 }
 
-// navItemBounds 是侧栏里名为 label 的那一项（页面标题常和侧栏项同名，按角色找）。
+// navItemBounds finds the sidebar item named label by role because page headings often have the same name.
 func navItemBounds(t *testing.T, h *harness, label string) ui.Rect {
 	t.Helper()
 	for _, n := range h.tt.AccessAll() {
-		// 带角标或待下载数的项，名字后面跟着数字
+		// Badges and pending download counts append digits to the name.
 		if n.Role == ui.RoleTreeItem && strings.HasPrefix(n.Name, label) {
 			return n.Bounds
 		}
@@ -308,13 +308,13 @@ func navItemBounds(t *testing.T, h *harness, label string) ui.Rect {
 	return ui.Rect{}
 }
 
-// navIconCrop 取侧栏项里图标那一块，四周留出动作的余量。
+// navIconCrop takes the icon region with enough margin for motion.
 func navIconCrop(t *testing.T, h *harness, label string) *image.RGBA {
 	t.Helper()
 	r := navItemBounds(t, h, label)
 	x, y, pad := r.X+12, r.Y+(r.H-navGlyphSize)/2, float32(4)
 	if label == zh.NavSettings() {
-		x, pad = r.X+8, 2 // 圆钮里齿轮只转不移，余量收小，四角留在圆内的底色上
+		x, pad = r.X+8, 2 // The gear in a round button rotates without translating, so use a tight crop to keep its corners over the button's fill.
 	}
 	return cropDIP(h.tt, testerW, x-pad, y-pad, navGlyphSize+2*pad, navGlyphSize+2*pad)
 }
@@ -332,15 +332,15 @@ func diffPixels(a, b *image.RGBA) int {
 	return n
 }
 
-// diffStrokes 比两张图里笔画的位置，忽略底色和笔画颜色的变化：每个像素按离各自底色的距离
-// 归一成覆盖率（最深的笔画为 1），覆盖率相差超过容差才算不同。不用固定阈值切笔画，
-// 因为选中换底色后抗锯齿边缘离底色的距离会整体变，正好跨过阈值的像素会被误判为动了。
+// diffStrokes compares stroke positions despite color changes by converting distance from each image's own background to coverage.
+// Normalize full stroke coverage to 1 and count only changes above tolerance instead of thresholding on a fixed color.
+// A selected fill changes antialiased pixel contrast; a fixed cutoff could make unchanged edges look displaced.
 func diffStrokes(a, b *image.RGBA) int {
 	if a.Bounds() != b.Bounds() {
 		return a.Bounds().Dx() * a.Bounds().Dy()
 	}
 	coverage := func(m *image.RGBA) []float64 {
-		bg := m.Pix[0:3] // 左上角是底色
+		bg := m.Pix[0:3] // The top-left pixel samples the background.
 		out := make([]float64, len(m.Pix)/4)
 		ink := 1
 		for i := range out {

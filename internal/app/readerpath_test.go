@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 单来源时阅读路径就是按来源顺序相邻的一话，同原来按章节下标 ±1：末页预取接上后一话、
-// 首页往回接上前一话、第一话与最后一话两头停住、从换话菜单跳过去后接着往后读。
-// 读的途中详情换上了新的章节列表、下标挪了，也照章节 ID 认这一话和它的前后。
+// For one source, reading order matches the adjacent chapters at index ±1: prefetch and append the next chapter at the last page.
+// Prepend the previous chapter at the first page, stop at both ends of the work, and continue after a chapter-menu jump.
+// If new details shift chapter indices during reading, identify the current chapter and its neighbors by chapter ID.
 func TestReaderPathFollowsSourceOrder(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	r := h.a.reader
@@ -46,7 +46,7 @@ func TestReaderPathFollowsSourceOrder(t *testing.T) {
 		t.Fatalf("Going back from the first chapter still changed chapters: path %v", path())
 	}
 
-	// 新取的章节列表在最前面多了一话，各话下标都后移一位
+	// The fetched list puts an extra chapter first, shifting every existing chapter index by one.
 	r.d.chapters = slices.Insert(slices.Clone(r.d.chapters), 0, chapter{id: ch(99), name: "番外"})
 	turn(ui.KeyPageDown, 1)
 	h.until("still on chapter 1", func() bool { return h.at("第 1 话", "2 / 3") })
@@ -76,7 +76,7 @@ func TestReaderPathFollowsSourceOrder(t *testing.T) {
 	}
 }
 
-// 换话的先后同来源顺序：往回翻进前一话，离开的这一话不记成读完，翻进的前一话停在末页也不标已读。
+// Turning backward opens the previous chapter at its last page without completing either the chapter left behind or the one entered.
 func TestReaderPathTurningBackWritesNothing(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.read("第 2 话")

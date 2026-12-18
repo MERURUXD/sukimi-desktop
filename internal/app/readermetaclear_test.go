@@ -27,7 +27,7 @@ func layoutSettings(t *testing.T) *harness {
 	return h
 }
 
-// clickRowButton 点设置页里单独记住那一行的按钮；行在下面时先滚过去
+// clickRowButton clicks the Remember Per Work row in Settings, scrolling to it first if necessary.
 func clickRowButton(h *harness, label string) {
 	h.t.Helper()
 	for range 10 {
@@ -46,7 +46,7 @@ func TestLayoutIndexCountsAndClears(t *testing.T) {
 	heavyTest(t)
 	h := layoutSettings(t)
 	h.until("count of two manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
-	h.fake.SetMangaMeta(5, "sukimi.reader.dir", "ltr") // 统计之后别处又记了一部
+	h.fake.SetMangaMeta(5, "sukimi.reader.dir", "ltr") // Another work gains saved settings elsewhere after the count.
 	clickRowButton(h, zh.ReaderClear())
 	h.until("initial confirmation", func() bool { return h.tt.HasText(zh.ReaderClearAll()) })
 	if h.fake.MetaClears() != 0 {
@@ -107,7 +107,7 @@ func TestLayoutIndexShot(t *testing.T) {
 	saveShot(t, h, "layout-clear.png")
 }
 
-// 阅读器里改的还没写上就打开设置页：先数到的不算数，写完再数
+// When opening Settings before the reader's write completes, discard an early count and recount after that write.
 func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -127,7 +127,7 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	h.until("recount after write", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 }
 
-// 清除还在途时阅读器里改的：排在清除后面，清完才写上，不被清掉
+// A reader edit made during clearing must queue after the clear so it is saved, not wiped.
 func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -157,7 +157,7 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.mode"]; ok {
 		t.Error("Layouts saved before clearing should be removed")
 	}
-	// 关掉再打开按作品记住，阅读器要回到清除后改的那项，不是全局默认
+	// After disabling and re-enabling Remember Per Work, restore the post-clear edit rather than the global default.
 	act(func() { h.a.setRemember(false) })()
 	act(func() { h.a.setRemember(true) })()
 	if got := h.a.reader.layout.fit; got != "width" {
@@ -165,7 +165,7 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	}
 }
 
-// 网页版或别的设备后来记的：再进设置 › 阅读时重数
+// A later save in the web app or on another device must be recounted on re-entering Settings > Reading.
 func TestLayoutIndexRecountsOnReentry(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -179,7 +179,7 @@ func TestLayoutIndexRecountsOnReentry(t *testing.T) {
 	h.until("recount", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 }
 
-// 数过一次后再进来没数出来：「重试」只重数，绝不能删
+// After a previous count succeeded, re-entry can fail to count. Retry must recount without deleting anything.
 func TestLayoutCountRetryNeverClears(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -214,7 +214,7 @@ func TestLayoutCountRetryNeverClears(t *testing.T) {
 	}
 }
 
-// 打开途中清除成功：清除前查回来的旧设置不能再盖回缓存、带进阅读器
+// If clearing finishes while opening the reader, a pre-clear response must not overwrite the cache or reapply stale settings.
 func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -232,7 +232,7 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h.until("leave Settings", func() bool { return h.a.section != sectionSettings })
 	g.arm("ChapterPages")
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	g.wait(t, "ChapterPages") // 元数据已按清除前查回：还是 webtoon
+	g.wait(t, "ChapterPages") // The metadata response captured before the clear still reports webtoon.
 	g.release("ClearReaderMeta")
 	h.until("cleanup completed", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
 	g.release("ChapterPages")

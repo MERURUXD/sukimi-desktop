@@ -16,7 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 滚动构建用 MYGO_LDFLAGS 注入，mygo dev 自行选取 icon-dev.png。
+// Rolling builds inject the icon selection via MYGO_LDFLAGS. MyGo dev chooses icon-dev.png itself.
 var buildIcon = appIconCoral
 
 func init() {
@@ -42,7 +42,7 @@ func trayOptions(id string) mygo.TrayOptions {
 	return opt
 }
 
-// nil 恢复包内的分层图标或 EXE 多尺寸资源。
+// Nil restores the bundled layered icon or the multi-size EXE resource.
 func windowIconFor(id string) []byte {
 	if id == "" || id == buildIcon {
 		return nil
@@ -72,7 +72,7 @@ func appIconPreview(id string) *ui.Bitmap {
 	return m[buildIcon]
 }
 
-// setWindowIcon 换运行时图标：macOS 的窗口没有图标，换的是 Dock 里的。
+// setWindowIcon updates the runtime icon. macOS has no window icon; update the Dock icon instead.
 func setWindowIcon(win *mygo.Window, id string) error {
 	if macUI {
 		return mygo.App.Dock.SetIcon(windowIconFor(id))
@@ -95,8 +95,8 @@ func applyWindowAndTrayIcon(win *mygo.Window, tray *mygo.Tray, id string) error 
 	return errors.Join(errs...)
 }
 
-// menuBarToggle 给菜单栏图标的左键：面板开着就收起，否则在图标下弹出系统 Popover（mygo 的托盘浮层）。
-// 面板每次新建、收起即销毁，状态都在 app 里，不必留着窗口。
+// menuBarToggle handles a click on the macOS icon: close an open panel or show the MyGo native popover beneath the icon.
+// Recreate the panel each time and destroy it on close. State lives in app, not in a hidden window.
 func menuBarToggle(a *app, win *mygo.Window, tray *mygo.Tray) (toggle, hide func()) {
 	var panel *mygo.Window
 	hide = func() {
@@ -134,7 +134,7 @@ func menuBarToggle(a *app, win *mygo.Window, tray *mygo.Tray) (toggle, hide func
 	return toggle, hide
 }
 
-// menuIconBusy 是下载中的菜单栏图标：单色模板图右下角加一个实心点，点外抠出一圈透明，跟图标本体分开。
+// menuIconBusy marks downloads with a solid dot on the lower right of the monochrome template, separated from the base icon by a transparent ring.
 var menuIconBusy = sync.OnceValue(func() []byte {
 	src, err := png.Decode(bytes.NewReader(resources.MenuTemplate))
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情页章节列表按真实窗口出图，对照设计稿自查。设了 SUKIMI_DETAIL_SHOTS（输出目录）才跑；数据全是虚构的。
+// Capture the Details chapter list in real windows for design comparison. Requires SUKIMI_DETAIL_SHOTS; the data is fictional.
 func TestDetailUnifiedShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_DETAIL_SHOTS")
 	if dir == "" {
@@ -52,7 +52,7 @@ func TestDetailUnifiedShots(t *testing.T) {
 		}
 		return out
 	}
-	// 指针停在侧栏底下的空白处，不让哪一行显出悬停
+	// Park the pointer below the sidebar so no row is hovered.
 	away := ui.Point{X: 120, Y: 600}
 	head := func(u *unifiedHarness) func() {
 		return func() {

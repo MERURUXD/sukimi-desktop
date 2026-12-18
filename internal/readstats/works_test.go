@@ -5,22 +5,22 @@ import (
 	"time"
 )
 
-// 会话按作品合并来源；同一话第二次读完算重读；没有会话的那天按历史数读完的话，有会话的那天历史不再算。
+// Aggregate sessions across work members and count repeat completions as rereads. Use history only on dates without sessions.
 func TestLogWorks(t *testing.T) {
 	loc := time.FixedZone("", 8*3600)
 	day := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, loc) }
 	sessions := []Session{
-		// 作品 1 有两个来源：10 号读完第 1 话，12 号在另一来源重读同一话，又读完第 2 话
+		// Work 1 has two sources. Chapter 1 finished on the 10th, was reread on another source on the 12th, then chapter 2 was finished.
 		{Manga: 1, Chapter: 11, Start: day(10, 20), Active: 10 * time.Minute, Completed: day(10, 21)},
 		{Manga: 2, Chapter: 11, Start: day(12, 20), Active: 5 * time.Minute, Completed: day(12, 21)},
 		{Manga: 2, Chapter: 12, Start: day(12, 22), Active: 7 * time.Minute, Completed: day(12, 23)},
-		// 作品 3 只读了一半
+		// Work 3 has only a partial read.
 		{Manga: 3, Chapter: 31, Start: day(11, 9), Active: 3 * time.Minute},
 	}
 	reads := []Read{
-		{Manga: 4, At: day(8, 10)},  // 没有会话的那天：算一话
-		{Manga: 1, At: day(12, 21)}, // 有会话的那天：会话已经算过
-		{Manga: 3, At: day(1, 10)},  // 这段以前读过，作品 3 不是新开始
+		{Manga: 4, At: day(8, 10)},  // On the day without sessions, count one chapter from history.
+		{Manga: 1, At: day(12, 21)}, // Do not count history again on a day already covered by sessions.
+		{Manga: 3, At: day(1, 10)},  // Work 3 was read before the period and is not newly started.
 	}
 	l := NewLog(sessions, reads, loc)
 	keyOf := func(m int) int64 {
@@ -47,14 +47,14 @@ func TestLogWorks(t *testing.T) {
 	if w4.Key != 4 || w4.Chapters != 1 || w4.Duration != 0 || w4.Timed {
 		t.Errorf("Unexpected work 4: %+v", w4)
 	}
-	// 只看 12 号：重读的那话仍是重读，作品 1 不算新开始
+	// When selecting only the 12th, the repeated completion still counts as a reread and work 1 is not new.
 	got = l.Works(day(12, 0), day(13, 0), keyOf)
 	if len(got) != 1 || got[0].Chapters != 2 || got[0].Rereads != 1 || got[0].New(day(12, 0), day(13, 0)) {
 		t.Errorf("Unexpected entry 12: %+v", got)
 	}
 }
 
-// 先开始的一次后读完：按读完的先后定哪次是重读。
+// The session that starts first finishes later; completion order determines which read is the reread.
 func TestLogRereadByCompletion(t *testing.T) {
 	loc := time.UTC
 	at := func(h int) time.Time { return time.Date(2026, 1, 5, h, 0, 0, 0, loc) }

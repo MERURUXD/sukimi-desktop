@@ -9,14 +9,14 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// useSecrets 换掉密钥的存处并丢掉缓存，模拟重新启动。
+// useSecrets switches the key store and clears the cache to simulate a restart.
 func useSecrets(t *testing.T, s secretStore) {
 	saved := tokenSecrets
 	tokenSecrets, tokenCipherCache.aead = s, nil
 	t.Cleanup(func() { tokenSecrets, tokenCipherCache.aead = saved, nil })
 }
 
-// deniedSecrets 像用户在系统询问里点了拒绝：条目在，但读不出。
+// deniedSecrets simulates denying access to an existing Keychain item.
 type deniedSecrets struct{ memorySecrets }
 
 func (deniedSecrets) Get(string) ([]byte, error) { return nil, errors.New("拒绝访问") }
@@ -43,7 +43,7 @@ func TestKeychainDeniedKeepsKey(t *testing.T) {
 	}
 }
 
-// 密钥没了（换了电脑、钥匙串里删掉了）：旧文件当作没登录，重新登录后照常保存。
+// If the key is missing, treat the old file as signed out and save normally after signing in again.
 func TestKeychainLostKey(t *testing.T) {
 	useSecrets(t, memorySecrets{})
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "refresh-token")}
@@ -62,8 +62,8 @@ func TestKeychainLostKey(t *testing.T) {
 	}
 }
 
-// 真钥匙串的读写：SUKIMI_KEYCHAIN_TEST=1 go test -run RealKeychain ./internal/backend
-// 用单独的服务名和虚构数据，结束时删掉条目。
+// Real Keychain smoke test: SUKIMI_KEYCHAIN_TEST=1 go test -run RealKeychain ./internal/backend
+// Use a distinct service name and dummy data, then remove the item.
 func TestRealKeychain(t *testing.T) {
 	if os.Getenv("SUKIMI_KEYCHAIN_TEST") == "" {
 		t.Skip("Read and write the real Keychain only when SUKIMI_KEYCHAIN_TEST is set")
@@ -79,7 +79,7 @@ func TestRealKeychain(t *testing.T) {
 	if err := f.Save("虚构令牌"); err != nil {
 		t.Fatal(err)
 	}
-	useSecrets(t, keychainSecrets{real}) // 丢掉缓存，密钥从钥匙串重新读
+	useSecrets(t, keychainSecrets{real}) // Clear the cache so the next call reads the key from Keychain again.
 	if got, err := f.Load(); err != nil || got != "虚构令牌" {
 		t.Fatalf("Read %q, err=%v", got, err)
 	}

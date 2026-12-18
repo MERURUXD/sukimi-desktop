@@ -9,8 +9,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 升级前按地址存的副本：Suwayomi 头一个查到的真实账号整个认领过去，待回传的进度跟着走；
-// 之后的账号从空的开始，不会把前一个人的进度发出去。
+// The first real Suwayomi account claims the whole legacy address-only store, including pending progress.
+// Account 0 cannot claim it.
 func TestFirstSuwayomiAccountClaimsTheAddressDirectory(t *testing.T) {
 	root := t.TempDir()
 	old := open(t, root)
@@ -43,7 +43,7 @@ func TestFirstSuwayomiAccountClaimsTheAddressDirectory(t *testing.T) {
 	}
 }
 
-// 账号已有目录时不合并：旧目录原样留着，不覆盖哪一边。
+// If the account already owns a directory, leave the legacy directory intact instead of merging or overwriting either.
 func TestClaimNeverMergesIntoAnExistingDirectory(t *testing.T) {
 	root := t.TempDir()
 	keepChapter(t, open(t, root))
@@ -60,8 +60,8 @@ func TestClaimNeverMergesIntoAnExistingDirectory(t *testing.T) {
 	}
 }
 
-// 同一地址换成 Shiki 后，Suwayomi 留下的（升级前按地址存的、按账号存的）都列出来；
-// 同一台 Suwayomi 的别的账号、别的地址上的、没内容的都不列。清理只删本应用写的东西。
+// Switching to Shiki at the same address lists both legacy and account-scoped Suwayomi copies; retaining the same Suwayomi instance lists no orphans.
+// Skip other addresses and empty copies. Cleanup preserves user-added files.
 func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 	root := t.TempDir()
 	suwa := backend.SuwayomiAt(addr)
@@ -80,10 +80,10 @@ func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	keepChapter(t, other)
-	if _, err := Open(root, backend.AccountOf(suwa, 5), addr); err != nil { // 没写过，目录不存在
+	if _, err := Open(root, backend.AccountOf(suwa, 5), addr); err != nil { // Nothing was written; the directory does not exist.
 		t.Fatal(err)
 	}
-	keepChapter(t, open(t, root)) // 升级前按地址存的，没有 owner.json
+	keepChapter(t, open(t, root)) // Legacy address-only storage had no owner.json.
 	if err := os.Remove(filepath.Join(Dir(root, server), ownerFile)); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func keepChapter(t *testing.T, s *Store) {
 	saveChapter(t, s, 7, 71, "页")
 }
 
-// 一个目录打不开（清单坏了）时跳过它照样列别的，错误一并报出来。
+// Skip an unreadable directory, continue listing the rest, and return the error.
 func TestOrphansSkipABrokenDirectory(t *testing.T) {
 	root := t.TempDir()
 	suwa := backend.SuwayomiAt(addr)
@@ -159,7 +159,7 @@ func TestOrphansSkipABrokenDirectory(t *testing.T) {
 	}
 }
 
-// 用户放进作品目录里的文件也留着；删到一半失败时归属还在，下次照样列得出、能再删。
+// Preserve user-added files. A failed partial removal keeps ownership so the directory can be listed and removal retried.
 func TestDiscardKeepsUserFilesAndCanBeRetried(t *testing.T) {
 	root := t.TempDir()
 	alice := backend.AccountOf(backend.SuwayomiAt(addr), 3)

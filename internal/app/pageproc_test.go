@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 白底中间一块黑：四周都是白边
+// Draw a black block surrounded by white margins.
 func marginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -34,7 +34,7 @@ func marginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
 	return buf.Bytes()
 }
 
-// grayMarginPNG 的留白是浅灰，裁边后仍能同白色阅读背景分开，看出实际画出的整页。
+// grayMarginPNG uses light gray margins so the actual drawn page is distinguishable against the white reader background after cropping.
 func grayMarginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -61,7 +61,7 @@ func TestCropFindsContent(t *testing.T) {
 	if !ok {
 		t.Fatal("Crop did not detect the white margins")
 	}
-	// 内容 30–170 × 45–255，外留 0.6% 的边
+	// The content spans 30–170 by 45–255 with 0.6 percent margin left around it.
 	if box.Min.X < 27 || box.Min.X > 30 || box.Max.X < 170 || box.Max.X > 173 || box.Min.Y < 42 || box.Max.Y > 258 {
 		t.Errorf("Incorrect crop bounds: %v", box)
 	}
@@ -80,7 +80,7 @@ func TestCropKeepsBlankAndTinyMargins(t *testing.T) {
 	if _, ok := contentBox(img); ok {
 		t.Error("A completely white page was cropped")
 	}
-	// 只剩一条内容：留下的不到一半，那个方向不裁
+	// Only a strip of content remains. If trimming would leave less than half, do not crop on that axis.
 	thin := marginPNG(t, 100, 100, image.Rect(0, 48, 100, 52))
 	img, _, _ = image.Decode(bytes.NewReader(thin))
 	if box, ok := contentBox(img); ok && box.Dy() < 50 {
@@ -114,7 +114,7 @@ func TestFiltersFollowCSS(t *testing.T) {
 func TestInvertKeepsTranslucentColor(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
 	for i := 0; i < len(img.Pix); i += 4 {
-		img.Pix[i+3] = 128 // 半透明黑
+		img.Pix[i+3] = 128 // Semitransparent black.
 	}
 	out, _ := lookImage(img, pageLook{bright: 100, invert: true}, 1)
 	if got := out.NRGBAAt(0, 0); got != (color.NRGBA{255, 255, 255, 128}) {
@@ -157,7 +157,7 @@ func TestSpreadsPairPages(t *testing.T) {
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("First page did not stand alone: %v", got)
 	}
-	// 不跨话配对
+	// Do not pair across chapters.
 	if s := spreadFrom(ps, true, false, 5); !slices.Equal(s, []int{5}) {
 		t.Errorf("Paired pages across a chapter boundary: %v", s)
 	}
@@ -168,21 +168,21 @@ func TestSpreadsPairPages(t *testing.T) {
 
 func TestSpreadPinAndPrev(t *testing.T) {
 	ps := spreadPages([]float32{0.7, 0.7, 0.7, 0.7, 0.7})
-	// 从第 2 页落脚翻到的 [2 3] 和全局的 [1 2] [3 4] 错一位，钉住后照旧显示
+	// A turn from page 2 yields [2 3], offset from the global pairs [1 2] and [3 4]. Keep the displayed pair when pinned.
 	if s := pickSpread(ps, true, true, 2, []int{2, 3}); !slices.Equal(s, []int{2, 3}) {
 		t.Errorf("Spread pin was not applied: %v", s)
 	}
 	if s := pickSpread(ps, true, true, 2, nil); !slices.Equal(s, []int{1, 2}) {
 		t.Errorf("A spread without a pin should use the global settings: %v", s)
 	}
-	// 往前一屏只取比当前屏小的页
+	// The preceding spread may use only page numbers lower than those in the current spread.
 	if s := prevOf(ps, true, true, []int{2, 3}); !slices.Equal(s, []int{1}) {
 		t.Errorf("Previous spread: %v", s)
 	}
 	if prevOf(ps, true, true, []int{0}) != nil {
 		t.Error("There should be no previous spread on the first page")
 	}
-	// 宽页混进钉子就不认
+	// Reject a pinned pair that includes a wide page.
 	ps[3].orig = 1.5
 	if s := pickSpread(ps, true, true, 2, []int{2, 3}); !slices.Equal(s, []int{1, 2}) {
 		t.Errorf("Pin on a wide page was not invalidated: %v", s)
@@ -201,7 +201,7 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	h.until("pages 2 and 3", func() bool { return h.tt.HasText("2-3 / 5") })
 	h.until("both pages loaded", func() bool { return h.a.reader.pages[1].image != nil && h.a.reader.pages[2].image != nil })
 	h.tt.Frame()
-	// 右到左：页码大的在左边
+	// For right-to-left reading, the higher page number is on the left.
 	p2, _ := h.tt.Find(zh.ReaderPage(2))
 	p3, _ := h.tt.Find(zh.ReaderPage(3))
 	if p3.X >= p2.X {
@@ -209,7 +209,7 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("pages 4 and 5", func() bool { return h.tt.HasText("4-5 / 5") })
-	// 图没载完时配对只是暂定，不算读到底
+	// Pairing remains tentative until the images load; do not count it as reaching the end.
 	h.until("last screen loaded", func() bool { return h.a.reader.pages[3].image != nil && h.a.reader.pages[4].image != nil })
 	if !h.a.reader.atEnd() {
 		t.Error("The spread includes the final page but was not counted as reaching the end")
@@ -275,7 +275,7 @@ func TestFilterChangeKeepsInFlightDownload(t *testing.T) {
 	}
 }
 
-// 从载完的页跳到没载完的页，载完时回到起点（顶上），不沿用上一页的偏移判断
+// After jumping from a loaded page to an unloaded one, start at the top once it loads; do not reuse the former page's offset.
 func TestJumpToUnloadedPageStartsAtTop(t *testing.T) {
 	r := &reader{cfg: &config{}, mode: "ltr", fit: "width", zoom: 1, viewW: 800, viewH: 600}
 	r.pages = []page{{num: 0, total: 2, aspect: 0.5, width: 400}, {num: 1, total: 2}}
@@ -283,7 +283,7 @@ func TestJumpToUnloadedPageStartsAtTop(t *testing.T) {
 	r.settlePan()
 	r.index = 1
 	a.resetZoom()
-	r.pages[1].aspect, r.pages[1].width = 0.4, 400 // 载完前没画过一帧
+	r.pages[1].aspect, r.pages[1].width = 0.4, 400 // No frame was drawn before loading completed.
 	r.settlePan()
 	if want := (800/float32(0.4) - 600) / 2; r.panY != want {
 		t.Errorf("Expected the page to start at the top (panY=%v); got %v", want, r.panY)
@@ -320,7 +320,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	h.tt.Frame()
 	r := h.a.reader
 	_, tall := r.shownSize()
-	r.panY = -(tall - r.viewH) / 2 // 看到底
+	r.panY = -(tall - r.viewH) / 2 // At the bottom.
 	act(func() { h.a.setCrop(true) })()
 	h.until("crop completed", func() bool { return r.pages[0].look.crop && r.pages[0].aspect > 0.25 })
 	h.tt.Frame()
@@ -553,7 +553,7 @@ func TestDoubleLastSpreadMarksRead(t *testing.T) {
 	h.until("last spread displayed and chapter marked read", func() bool { return h.fake.ChapterState(ch3).Read })
 }
 
-// 前面的页晚到尺寸让全局配对错开后，钉住的一屏照样按显示的那屏记进度
+// If late dimensions for preceding pages shift global pairing, record progress for the pinned spread that is actually shown.
 func TestPinnedSpreadTracksShownPages(t *testing.T) {
 	h := progressHarness(t, 2)
 	h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = true, "off"
@@ -567,7 +567,7 @@ func TestPinnedSpreadTracksShownPages(t *testing.T) {
 	h.until("all pages in this chapter loaded", func() bool {
 		return !slices.ContainsFunc(r.pages, func(p page) bool { return r.stepOf(p) == r.cur && p.image == nil })
 	})
-	r.pages[slices.IndexFunc(r.pages, func(p page) bool { return r.stepOf(p) == r.cur })].orig = 2 // 第 1 页其实是跨页
+	r.pages[slices.IndexFunc(r.pages, func(p page) bool { return r.stepOf(p) == r.cur })].orig = 2 // Page 1 is a spread.
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("pages 5 and 6", func() bool { return h.tt.HasText("5-6 / 6") })
 	h.until("last spread displayed and chapter marked read", func() bool { return h.fake.ChapterState(ch3).Read })
@@ -587,7 +587,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	panelClick(h, zh.ReaderDoublePage())
 	h.until("two-page display", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
 	panelTab(h, zh.ReaderTabPicture())
-	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
+	panelClick(h, zh.ReaderWarmth()) // Scroll it into view.
 	slider, ok := h.tt.AccessByRole(ui.RoleSlider, zh.ReaderWarmth())
 	if !ok {
 		t.Fatal("Could not find the warmth slider")
@@ -603,7 +603,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 		t.Fatalf("Dragging the warmth slider should only preview: preview=%v warm=%v cfg=%d->%d rev=%d->%d", r.previewing, r.warm, before, h.a.cfg.ReaderWarm, rev, r.upscaleRev)
 	}
 	h.tt.ReleaseButton(at, 0)
-	// 提交改的是 look，只提交一次；改观感不重置超分（见 relookReaderUpscale）
+	// Commit look only once. An appearance change must not reset upscaling (see relookReaderUpscale).
 	if r.previewing || r.look.warm == 0 || r.lookRev != looks+1 || r.upscaleRev != rev {
 		t.Fatal("Releasing the slider should commit once")
 	}
@@ -617,7 +617,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.openSettings(zh.SettingsTabRead())
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 900, false, 0)
 	h.tt.Frame()
-	// 面板里拖出的暖色在设置页的滑块旁原样显示
+	// The warm tint selected by dragging in the panel is displayed unchanged beside the Settings slider.
 	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {
 		t.Errorf("Settings did not show the warmth value set in the reader panel: %s", warm)
 	}
@@ -632,7 +632,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	}
 }
 
-// 超分结果直接以像素做成页面位图，尺寸与原图比例要与先编成 PNG 再走 processPage 的老路一样。
+// Building the upscaled page bitmap directly from pixels must preserve the dimensions and scale of the old PNG round-trip through processPage.
 func TestProcessImageMatchesProcessPage(t *testing.T) {
 	data := marginPNG(t, 200, 300, image.Rect(30, 45, 170, 255))
 	img, err := png.Decode(bytes.NewReader(data))

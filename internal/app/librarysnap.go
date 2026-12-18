@@ -12,15 +12,15 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// 书库快照：每次取到最新书库后整份存一份，下次带着已存的令牌连上服务端后先显示它，
-// 不用等书库查询回来；最新的取回后整份替换。
+// Save a full snapshot after accepting a fresh library. When reconnecting with a saved token, display it while the fresh query runs.
+// Replace the entire snapshot view with the fresh library when it arrives.
 const (
 	librarySnapName = "library"
-	// librarySnapFormat 在 backend.Library 的字段改了时加一
+	// Bump librarySnapFormat when backend.Library's fields change.
 	librarySnapFormat = "3"
 )
 
-// kind 是当前连着的后端种类，没连上（离线书架）时为空，对不上任何已存的快照。
+// kind identifies the connected backend. It is unset on the offline shelf and cannot match a saved snapshot.
 func (a *app) kind() backend.Kind {
 	if a.conn == nil {
 		return ""
@@ -28,16 +28,16 @@ func (a *app) kind() backend.Kind {
 	return a.conn.Kind()
 }
 
-// snapVersion 是按领域类型存的快照的版本：后端种类不同的快照不用，同一地址换了后端也读不到另一种的。
+// snapVersion namespaces snapshots by backend kind so switching backend at the same address does not read the old kind's snapshot.
 func snapVersion(kind backend.Kind, format string) string { return string(kind) + "." + format }
 
-// queryVersion 取查询文本的摘要当快照的版本：查询改了字段，旧快照缺新字段，解出来是零值，对不上就不用。
+// queryVersion hashes the query text. Reject older snapshots after query changes, since new fields would otherwise decode as zero values.
 func queryVersion(op string) string {
 	sum := sha256.Sum256([]byte(op))
 	return hex.EncodeToString(sum[:8])
 }
 
-// openSnaps 打开 root 下的快照目录。之前的书库快照单独存在 root\library.json，换了位置，顺手删掉。
+// openSnaps opens the snapshot directory under root and removes the obsolete root\library.json.
 func openSnaps(root string) *localsnap.Store {
 	if root == "" {
 		return nil
@@ -55,7 +55,7 @@ func loadLibrarySnap(snaps *localsnap.Store, owner backend.Account, kind backend
 	return lib, true
 }
 
-// saveSnap 在界面线程上领票，排进后台队列落盘。v 交出去以后界面线程不能再改它（含里面的 map 和切片）。
+// saveSnap takes a ticket on the UI thread and queues the disk write. Treat v and its maps and slices as immutable after handing it off.
 func (a *app) saveSnap(name, version string, v any) {
 	if a.snaps == nil {
 		return
@@ -68,7 +68,7 @@ func (a *app) saveSnap(name, version string, v any) {
 	})
 }
 
-// dropSnaps 在登录、退出登录、换服务端时删掉所有本机快照，不会把上一个账号的数据显示给下一个人。
+// dropSnaps clears local snapshots on sign-in, sign-out, and server changes so the next account does not see the old data.
 func (a *app) dropSnaps() {
 	if err := a.snaps.Drop(); err != nil {
 		log.Printf("本机快照删不掉：%v", err)
@@ -76,12 +76,12 @@ func (a *app) dropSnaps() {
 	a.clearWidgets()
 }
 
-// saveLibrarySnap 只在最新书库确实被采用后调用。
+// saveLibrarySnap runs only after a fresh library was accepted.
 func (a *app) saveLibrarySnap(lib backend.Library) {
 	a.saveSnap(librarySnapName, snapVersion(a.kind(), librarySnapFormat), lib)
 }
 
-// showLibrarySnap 在带着已存的令牌恢复会话后调用：先显示上次的书库，最新的由同时发出的 loadLibrary 取回后替换。
+// showLibrarySnap displays the last library after resuming with a saved token. The concurrent loadLibrary replaces it with current data.
 func (a *app) showLibrarySnap() {
 	if a.snaps == nil {
 		return
@@ -95,7 +95,7 @@ func (a *app) showLibrarySnap() {
 		}
 		cats, mangas := libraryOf(lib)
 		return func() {
-			// 最新的已经到了，或者期间改过书库、重新载入过：快照都不再用
+			// Ignore the snapshot if fresh data arrived, library membership changed, or another load took place in the meantime.
 			if query != a.libraryQuery || a.libraryLoaded {
 				return
 			}
@@ -108,7 +108,7 @@ func (a *app) showLibrarySnap() {
 	})
 }
 
-// loadLibraryMarks 读书库要用的几种标记。afterSnap：快照那时已经发起过的，最新书库到了不再重读。
+// loadLibraryMarks fetches the shelf's marks. afterSnap avoids issuing the same reads twice when a snapshot already started them.
 func (a *app) loadLibraryMarks(afterSnap bool) {
 	if afterSnap && a.marks.personal.ready || a.loadPersonalMarks() {
 		return

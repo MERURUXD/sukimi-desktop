@@ -15,12 +15,12 @@ func day(t time.Time, minutes, chapters, pages int) backend.StatsDay {
 	return backend.StatsDay{Date: t, Duration: time.Duration(minutes) * time.Minute, Chapters: chapters, Pages: pages}
 }
 
-// 2026-12-10 是周四。
+// December 10, 2026 is a Thursday.
 var now = time.Date(2026, 12, 10, 21, 0, 0, 0, tz)
 
 func book() *Book {
 	return NewBook([]backend.StatsDay{
-		day(at(2025, 3, 2), 0, 4, 0), // 会话上报以前：只有读完
+		day(at(2025, 3, 2), 0, 4, 0), // Before session reporting, only completions were recorded.
 		day(at(2026, 11, 3), 50, 3, 60),
 		day(at(2026, 12, 1), 30, 2, 40),
 		day(at(2026, 12, 8), 20, 1, 20),
@@ -68,7 +68,7 @@ func TestSummaryAndCompare(t *testing.T) {
 	if s.PerChapter() != 195*time.Minute/10 || s.PerPage() != 195*time.Minute/200 {
 		t.Fatalf("Unexpected reading rates: %v %v", s.PerChapter(), s.PerPage())
 	}
-	// 本月过了 10 天，比上月的前 10 天
+	// Compare the first ten days of this month with the first ten days of the previous month.
 	from, to, ok := m.Compare(now)
 	if !ok || !from.Equal(at(2026, 11, 1)) || !to.Equal(at(2026, 11, 11)) {
 		t.Fatalf("Unexpected comparison range: %v to %v", from, to)
@@ -76,12 +76,12 @@ func TestSummaryAndCompare(t *testing.T) {
 	if p := b.Summarize(from, to); p.Duration != 50*time.Minute {
 		t.Fatalf("Unexpected summary for the same period last month: %+v", p)
 	}
-	// 过完的一段比前一整段
+	// A completed period compares against the entire previous period.
 	from, to, _ = m.Step(-1).Compare(now)
 	if !from.Equal(at(2026, 10, 1)) || !to.Equal(at(2026, 11, 1)) {
 		t.Fatalf("Unexpected comparison range for last month: %v to %v", from, to)
 	}
-	// 只有读完的日子不算进速度
+	// Exclude days with completion counts but no timed reading from rate calculations.
 	y := Current(Year, now, b.First()).Step(-1)
 	old := b.Summarize(y.Start, y.End)
 	if old.UntimedDays != 1 || old.Chapters != 4 || old.PerChapter() != 0 {
@@ -109,7 +109,7 @@ func TestBucketsAndStreaks(t *testing.T) {
 	if n := b.Streak(now); n != 3 {
 		t.Fatalf("Unexpected streak length: %d days", n)
 	}
-	// 今天还没读时从昨天数起
+	// If today has no reads yet, start the streak at yesterday.
 	if n := b.Streak(now.AddDate(0, 0, 1)); n != 3 {
 		t.Fatalf("Unexpected streak length after a one-day interval: %d days", n)
 	}

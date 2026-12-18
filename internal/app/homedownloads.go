@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 一列 4 行正好占满正文 250 高；卡片够宽就分几列，先竖着排满一列再排下一列。
+// Four rows fill a 250-high body. Wider cards allow more columns; fill each vertically before starting the next.
 const (
 	homeDLRowH   = 59
 	homeDLRowGap = 4
@@ -19,15 +19,15 @@ const (
 	homeDLColGap = 24
 	homeDLColMin = 340
 	homeDLColMax = 480
-	homeDLPadX   = 10 // 行的悬停底伸出内容区，文字仍和标题对齐
+	homeDLPadX   = 10 // Extend row hover backgrounds beyond the content inset without misaligning titles.
 )
 
-// 宽 w 的内容区最多能分几列。
+// Maximum column count for a body of width w.
 func homeDLFit(w float32) int {
 	return max(1, int((w+homeDLColGap)/(homeDLColMin+homeDLColGap)))
 }
 
-// 不多于 rows 行需要的列数，列宽平分但不超过 homeDLColMax，靠左排。
+// Use no more columns than rows require. Share the width up to homeDLColMax per column and align them left.
 func homeDLCols(w float32, rows int) (int, float32) {
 	n := min(homeDLFit(w), max(1, (rows+homeDLPerCol-1)/homeDLPerCol))
 	return n, min(homeDLColMax, (w-homeDLColGap*float32(n-1))/float32(n))
@@ -45,7 +45,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	if open == 0 {
 		return homeBlock{}, false
 	}
-	// 任务数不涉及作品，照算全部
+	// A job count does not identify titles, so include all jobs.
 	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
 		q.homeHide, q.homeHideKey = map[int]bool{}, key
 	}
@@ -91,7 +91,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	}, true
 }
 
-// 文案对齐下载页 note
+// Match the Downloads page's status note.
 func homeDownloadState(m locales.Messages, q *downloads, d download) (string, float32) {
 	pct := float32(min(max(d.progress, 0), 1))
 	switch d.state {
@@ -151,8 +151,8 @@ func (a *app) homeDownloadRow(q *downloads, d download) {
 	row.OnClick(act(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: miniR}) }))
 }
 
-// 首页下载模块和更新页的行尾进度用。与 openDownloads 不同，此处失败后下次切回仍会自动重取：
-// 这两处都没有手动重试入口，避免数字与进度永久停在旧状态。
+// Used for the Home downloads widget and Updates row progress. Unlike openDownloads, revisit after failure triggers a fresh fetch:
+// neither surface has a manual Retry action, so the counters and progress must not get stuck.
 func (a *app) watchQueue() {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
@@ -162,7 +162,7 @@ func (a *app) watchQueue() {
 	}
 }
 
-// 仅在首页下载模块实际可见时轮询；窗口最小化或隐入托盘期间暂停。
+// Poll for the Home downloads widget only when visible. Pause when the window is minimized or hidden to the tray.
 func (a *app) homeWantsQueue() bool {
 	return a.section == sectionHome && a.reader == nil && !a.awayState.away && a.homeShows("downloads")
 }

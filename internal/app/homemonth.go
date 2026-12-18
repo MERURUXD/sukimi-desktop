@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 正文高 250、六行，每行只有 33：格子横排「日期 | 叠放小封面 | N 话」。
+// Six rows fit the 250-high body, leaving only 33 per cell. Lay out date, overlapping cover thumbnails, and chapter count horizontally.
 const (
 	monthHeadH   = 20
 	monthRows    = home.MonthCells / 7
@@ -18,9 +18,9 @@ const (
 	monthCoverW  = 18
 	monthCoverH  = 24
 	monthSpread  = 8
-	monthCountAt = 96  // 每格到这么宽才写话数
-	monthFanAt   = 64  // 再窄只叠一张、月外日期只写几号
-	monthPartsAt = 150 // 话数后面带「· N 部」
+	monthCountAt = 96  // Show the chapter count only when the cell reaches this width.
+	monthFanAt   = 64  // Below the narrower threshold, show one cover at most and only the day number on dates outside the month.
+	monthPartsAt = 150 // Add the number of distinct titles after the chapter count.
 	monthSideAt  = 1040
 	monthSideW   = 300
 	monthSideGap = 32
@@ -37,7 +37,7 @@ func (a *app) weekMonth(p *homePage) home.Month {
 	return w.month
 }
 
-// 已启用时即使本月无更新也画整张日历，避免刚加回时模块不可见。
+// When enabled, show the full calendar even with no updates, so adding it back does not leave an invisible widget.
 func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
 	m := a.messages()
@@ -133,7 +133,7 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 
 func monthSlot(day time.Time) string { return "month:" + day.Format("0102") }
 
-// body 与 bodyW 是日历正文及其宽，点开时据此定浮层朝向（placePop）。
+// body and bodyW are the calendar body and its width, used by placePop when a popup opens.
 func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool, body ui.Element, bodyW float32) bool {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -204,7 +204,7 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 		}
 	})
 	spread := func() float32 { return lerp(monthSpread, monthSpread+4, fanAnim.Get()) }
-	// 设计稿按 64 一刀切，但 64–82 宽时三张叠放会伸出格子，所以再按格子里剩下的宽度减张数
+	// Three covers would overflow cells of width 64–82 despite the design threshold. Reduce the stack to fit the remaining cell width.
 	room := g.col - 2*pad - numW - 6 - monthCoverW
 	n := min(weekStack, len(d.Entries), 1+int(max(room, 0)/(monthSpread+4)))
 	if narrow {
@@ -216,7 +216,7 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 			style.Height(monthCoverH), style.NoShrink(true),
 			style.Width(func() float32 { return monthCoverW + float32(n-1)*spread() }),
 		).IgnoreInput(true).Children(func() {
-			// 第一张在最上故倒序绘制；不用每张投影以免 CPU 过重，改以卡片底色描边区分层次
+			// Draw back to front so the first cover stays above the others. Outline with the card background instead of adding a CPU-costly shadow to each.
 			for k := n - 1; k >= 0; k-- {
 				k := k
 				mg := a.weekManga(p, d.Entries[k].Manga)
@@ -251,7 +251,7 @@ func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open b
 	return false
 }
 
-// 卡片够宽时日历右边放「这个月更新最多」：比例条按第一名算。
+// In a wide card, show the month's most updated titles beside the calendar, with bars scaled to the top count.
 func (a *app) monthSide(p *homePage, mon home.Month, g monthGeom) {
 	c := ui.Current()
 	top := mon.Top(monthTop)

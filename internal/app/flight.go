@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 不用 mygo 的 Transition Match：飞回书库时会被后续格子遮挡。
-// 在内容之上、导航玻璃之下另画飞行封面，期间隐藏原封面（参数对齐网页版）。
+// Avoid MyGo Transition Match here: later cells would occlude the cover flying back to the library.
+// Draw the moving cover above content but below navigation glass, hiding the original during flight. Use web-app parameters.
 
 const (
 	flightDuration = 450 * time.Millisecond
@@ -17,19 +17,19 @@ const (
 
 var flightEase = ui.CubicBezier(0.2, 0, 0, 1)
 
-// to 在目标封面完成排版前为零值，期间停在 from。
+// to is zero until the destination has been laid out. Hold the cover at from until then.
 type flight struct {
 	m        *manga
 	from, to ui.Rect
-	toEl     ui.Element // 落点封面。它那一页是新建的，位置在绘制时读（布局已经算完）
+	toEl     ui.Element // Destination cover; read its bounds after layout, during paint, because the destination page is newly built.
 	toDetail bool
 	start    time.Time
-	// 起落的格子所在栏（详情页也挂在这一栏下面）；都空着表示书库（slot 区分同作品在不同格子的实例）。
+	// Source and destination sections; their detail views live under the same section. Empty means Library. slot distinguishes instances of a title.
 	section, slot string
 	cellR         float32
-	// 格子那一端的阴影（悬停抬起时有）；详情页那一端固定是 heroShadow。
+	// Shadow at the cell endpoint when hover lifts it. The hero endpoint uses heroShadow.
 	cellShadow coverShadow
-	shadowOf   func() coverShadow // 落点格子的阴影，绘制时和位置一起读
+	shadowOf   func() coverShadow // Destination cell shadow, sampled with its bounds at paint time.
 }
 
 type feedFlight struct {
@@ -39,7 +39,7 @@ type feedFlight struct {
 	sh   coverShadow
 }
 
-// coverShadow 为黑色投影；飞行封面在两端真封面的阴影之间插值，落地那帧与真封面一致、不跳。
+// coverShadow is a black cast shadow. Interpolate the actual shadows at both ends for a seamless handoff.
 type coverShadow struct{ y, blur, alpha float32 }
 
 func heroShadow(t *ui.Theme) coverShadow { return coverShadow{14, 34, pickAlpha(t.Dark, 0.5, 0.22)} }
@@ -64,12 +64,12 @@ func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
 	return coverShadow{lerp(s.y, o.y, k), lerp(s.blur, o.blur, k), lerp(s.alpha, o.alpha, k)}
 }
 
-// 对齐网页版 spring-fast（350 ms，几乎不过冲）。
+// Match the web app's spring-fast motion, 350 ms with little overshoot.
 var liftSpring = webSpring(350*time.Millisecond, 0.04)
 
 type liftKey struct{}
 
-// liftCover 为封面格子的悬停抬起，上移与阴影一起随弹簧过渡；返回的函数读此刻画出的阴影，供飞行对齐。
+// liftCover springs a hovered cover upward with its shadow. Its return function reads the visible shadow for flight matching.
 func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	k := ui.NewAnimated(float32(b2i(ui.Untrack(on))), liftSpring)
 	ui.Watch(on, func(v, _ bool) { k.Set(float32(b2i(v))) })
@@ -92,8 +92,8 @@ func liftCover(cover ui.Element, on func() bool) func() coverShadow {
 	}
 }
 
-// 两端按条目 ID 认：多来源作品卡和它打开的详情是同一条目的不同对象。
-// sh 读目标封面此刻的阴影（悬停抬起时有）；没有抬起效果的传 nil，详情页那一端固定用 heroShadow。
+// Match endpoints by entry ID, since a multi-source work card and the detail it opens can be different objects for the same entry.
+// sh supplies the destination's current lifted shadow. Pass nil for an unlifted cell; details use heroShadow.
 func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh func() coverShadow) {
 	f := a.flight
 	if f == nil || a.reduceMotion || f.m.id != m.id || f.toDetail != toDetail || !toDetail && f.slot != slot {
@@ -103,7 +103,7 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, s
 	if !toDetail {
 		f.cellShadow, f.shadowOf = coverShadow{}, sh
 	}
-	// 落地后显出来：调用方的元素未必随之重建
+	// Reveal the endpoint after landing even if its caller is not rebuilt.
 	cover.Style(style.When(live(func() bool { return a.flight == f }), style.Opacity(0)))
 }
 
@@ -122,14 +122,14 @@ func (a *app) flightView() {
 		}
 		reduce := kitPrefs().ReduceMotion
 		prog := ui.NewSignal(float32(0))
-		// 不画出来的飞行也要收掉，否则目标封面一直藏着
+		// Retire a flight even if it never rendered, or the destination can remain hidden.
 		ui.OnFrame(func(fr ui.Frame) bool {
 			if a.flight != f {
 				return false
 			}
 			elapsed := fr.Now.Sub(f.start)
-			// 到时先停在落点画一帧，下一帧再换真封面：到时前的最后一帧离落点还差零点几像素，
-			// 直接换会把这一步和交接叠在同一帧，边缘取整跨过一行时就是 1 像素的跳。
+			// Paint one frame exactly at the destination before restoring the real cover. The prior frame can still be a fraction of a pixel away;
+			// combining that final step and the handoff can jump a full pixel when edge rounding changes.
 			done := reduce || a.section != home || elapsed >= flightDuration && prog.Peek() == 1
 			if done {
 				a.flight = nil
@@ -196,7 +196,7 @@ func (a *app) flightView() {
 
 func lerp(a, b, k float32) float32 { return a + (b-a)*k }
 
-// 仅在 since+delay 后的一段时间内生效，之后滚入视口的元素（如后续章节）直接静止显示。
+// Only animate during a short window after since+delay; items scrolled into view later, such as further chapters, appear settled.
 func rise(e ui.Element, since time.Time, delay time.Duration, dy float32) {
 	if since.IsZero() || kitPrefs().ReduceMotion {
 		return

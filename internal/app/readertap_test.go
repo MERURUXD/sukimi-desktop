@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// holdClicks 扣住等双击判定的翻页，由返回的函数放行（被作废的放行了也不该翻）。
+// holdClicks blocks turns awaiting double-click disambiguation and returns a release function. Releasing a canceled turn must have no effect.
 func holdClicks(h *harness) (fire func()) {
 	var held []func()
 	h.a.afterClick = func(fn func()) { held = append(held, fn) }
@@ -26,7 +26,7 @@ func TestDoubleClickZoomsWithoutTurning(t *testing.T) {
 	r := h.a.reader
 	h.until("first page image", func() bool { return r.pages[0].image != nil })
 	fire := holdClicks(h)
-	// 两侧翻页区和中间都能双击放大
+	// Double-clicking zooms from either turn zone or the middle.
 	for _, x := range []float32{900, 500, 100} {
 		h.tt.ClickAt(ui.Point{X: x, Y: 400})
 		h.tt.ClickAt(ui.Point{X: x, Y: 400})
@@ -34,7 +34,7 @@ func TestDoubleClickZoomsWithoutTurning(t *testing.T) {
 		if r.zoom != clickZoom || r.index != 0 {
 			t.Fatalf("Double-click at x=%v: zoom %v, page %d", x, r.zoom, r.index)
 		}
-		// 点中的右（左）侧留在原处：放大后画面朝反方向偏
+		// The clicked side stays anchored on zoom, shifting the image in the other direction.
 		if x == 900 && r.panX > 0 || x == 100 && r.panX < 0 {
 			t.Errorf("Zoom was not centered on the click: x=%v offset %v", x, r.panX)
 		}
@@ -68,7 +68,7 @@ func TestSingleClickWaitsForDoubleClick(t *testing.T) {
 		if r.index != want || r.zoom != 1 {
 			t.Fatalf("Expected page %d after the interval; got page %d at zoom %v", want+1, r.index, r.zoom)
 		}
-		h.tt.Advance(time.Second) // 超过双击间隔，下一下是新的单击
+		h.tt.Advance(time.Second) // After the double-click interval, the next click starts a new single click.
 	}
 }
 
@@ -82,7 +82,7 @@ func TestPendingClickDropped(t *testing.T) {
 	if r.index != 1 {
 		t.Fatalf("The pending click turned an additional page after keyboard navigation: %d", r.index)
 	}
-	// 拖动不算点击
+	// Dragging does not count as clicking.
 	h.tt.Press(ui.Point{X: 900, Y: 400}, 0)
 	h.tt.MoveTo(ui.Point{X: 850, Y: 400})
 	h.tt.Release(ui.Point{X: 850, Y: 400})
@@ -90,7 +90,7 @@ func TestPendingClickDropped(t *testing.T) {
 	if r.index != 1 {
 		t.Errorf("Dragging turned the page: %d", r.index)
 	}
-	// 等着的这会儿捏合放大了
+	// Pinch to zoom while the turn is pending.
 	h.tt.Advance(time.Second)
 	h.tt.ClickAt(ui.Point{X: 900, Y: 400})
 	h.tt.Pinch(ui.Point{X: 500, Y: 400}, 1.5)
@@ -100,7 +100,7 @@ func TestPendingClickDropped(t *testing.T) {
 	}
 }
 
-// 中间的「重试」照常生效，点它不翻页。
+// The middle 「重试」 button still retries and must not turn the page.
 func TestRetryClickDoesNotTurn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetBadPages(map[int]bool{0: true})
@@ -117,7 +117,7 @@ func TestRetryClickDoesNotTurn(t *testing.T) {
 	}
 }
 
-// 适应宽度时页面高过窗口，按下会进入拖动，单击两侧仍要能翻页。
+// With fit-to-width, the page may be taller than the window and pointer down starts a drag. Clicking a side must still turn the page.
 func TestClickTurnsWhenPageOverflows(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader

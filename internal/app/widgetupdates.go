@@ -11,10 +11,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/widgetsnap"
 )
 
-// 「追更新」与首页「这一周」、月历同源：loadWeek 取到就写（检查更新一轮结束、离开阅读器、标记已读都会让它重取），
-// 首页隐藏的敏感作品不算，模糊时只写模糊后的封面，同「继续阅读」。
+// Followed Updates shares the Home week and calendar data. Write after loadWeek; completing an update check, leaving the reader, or marking read triggers a refresh.
+// Omit titles hidden on Home and write only blurred covers when blurring applies, as in Continue Reading.
 
-// updatesWidgetWorks 是中、大号列出的作品数；特别关心另挑这么多部，范围切到只看特别关心时用。
+// updatesWidgetWorks limits titles on medium and large widgets. Keep a separate pool of the same size for the favorites-only view.
 const updatesWidgetWorks = 3
 
 func (a *app) writeUpdatesWidget(p *homePage) {
@@ -25,7 +25,7 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 	if (in.hide || in.blur) && a.nsfwPending() {
 		return
 	}
-	// 按持久的隐藏设置筛，不用 weekUps：Shift + H 临时显示只管应用里，不该漏到桌面上
+	// Use persisted hiding preferences, not weekUps: the Shift+H reveal applies only inside the app, not on the desktop.
 	ups := p.week.ups
 	if in.hide {
 		ups = slices.DeleteFunc(slices.Clone(ups), func(u home.Update) bool { return a.isNSFW(a.weekManga(p, u.Manga)) })
@@ -42,7 +42,7 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 		it.Title, it.Sensitive = m.title, in.blur && a.isNSFW(m)
 		covers[i] = widgetCover{it.Manga, m.coverSrc(), it.Sensitive}
 	}
-	// 换了一次取数（seq）仍要写，快照的更新时间才跟得上；只是阅读记录刷新了（rev）不算
+	// Write on a new fetch seq so snapshot timestamps stay current. A reading-only rev change is not a new fetch.
 	key := fmt.Sprint(linkAccount(a.account), in.lang, p.week.seq, data, covers)
 	if key == a.updatesLast {
 		return
@@ -58,9 +58,9 @@ func (a *app) writeUpdatesWidget(p *homePage) {
 	})
 }
 
-// updatesSnapshot 把新章节按本地日期分到月历起点（本月 1 号与最近 7 天里较早的那天）到今天的每一格，
-// 再挑出本周有未读新章节的作品：同一部作品的多个图源合为一行（representative），点开去本周最早一话未读的。
-// 略超前于 now 的时间算今天，同首页。
+// updatesSnapshot bins new chapters by local day from the earlier of the calendar's first cell and the start of the rolling seven-day window through today.
+// Pick works with unread updates this week, grouping source entries by representative, and link to the earliest unread chapter in that week.
+// Treat a slightly future timestamp as today, matching Home.
 func updatesSnapshot(ups []home.Update, favorite func(int) bool, representative func(int) int, now time.Time) widgetsnap.UpdatesData {
 	loc := now.Location()
 	from := time.Unix(home.Since(now, true), 0).In(loc)
@@ -142,7 +142,7 @@ func updatesSnapshot(ups []home.Update, favorite func(int) bool, representative 
 	return data
 }
 
-// civilDays 是从 a 那天到 b 那天隔了几个日历日（按各自的本地日期，不受夏令时影响）。
+// civilDays measures the difference between the inputs' local calendar dates without daylight-saving offsets.
 func civilDays(a, b time.Time) int {
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()

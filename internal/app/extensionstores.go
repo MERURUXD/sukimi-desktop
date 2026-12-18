@@ -13,7 +13,7 @@ import (
 type extensionStore struct {
 	id, indexURL, name, badge string
 	legacy                    bool
-	fingerprint               string // 固定的签名公钥指纹，仅 Shiki
+	fingerprint               string // Pinned signing-key fingerprint, used only by Shiki.
 }
 
 type extensionStoreAction string
@@ -31,9 +31,9 @@ type extensionStores struct {
 	state         loadState
 	action        extensionStoreAction
 	remove        *extensionStore
-	change        *backend.StoreKeyChange // 等管理员确认的换钥
-	keyOptional   bool                    // 加仓库可以不给公钥（Shiki）
-	showKey       bool                    // keyOptional 时展开了手动填公钥
+	change        *backend.StoreKeyChange // Key rotation awaiting admin confirmation.
+	keyOptional   bool                    // Shiki permits adding a repository without supplying a public key.
+	showKey       bool                    // Manual key entry expanded when keyOptional is true.
 	actionStatus  actionMessage
 	actionProblem bool
 	query         int
@@ -64,7 +64,7 @@ func (a *app) loadExtensionStores() {
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		r, err := s.ExtensionStores(ctx)
-		// 问不出来按必须填公钥画：填了公钥的请求新旧服务端都认。
+		// If capability detection fails, require the public key. Both the old and new server accept explicit keys.
 		optional := false
 		if signed, ok := s.(backend.SignedStores); ok && err == nil {
 			optional, _ = signed.StoreKeyOptional(ctx)
@@ -94,7 +94,7 @@ func (e *extensionStores) setItems(r []backend.Store, err error) {
 	if e.remove != nil && !e.hasID(e.remove.id) {
 		e.remove = nil
 	}
-	// 仓库没了，或固定的公钥已经不是要换掉的那个，确认就作废
+	// Discard the confirmation if the repository is gone or no longer pins the key being replaced.
 	if c := e.change; c != nil && !slices.ContainsFunc(e.items, func(s extensionStore) bool {
 		return s.id == c.Store && s.fingerprint == c.Fingerprint
 	}) {
@@ -102,7 +102,7 @@ func (e *extensionStores) setItems(r []backend.Store, err error) {
 	}
 }
 
-// noteStoreKeyChange 记下安装、更新或刷新时发现的换钥，设置页的仓库行据此请管理员确认。
+// noteStoreKeyChange records rotations reported by install, update, or refresh. The repository row then asks an admin to confirm.
 func (a *app) noteStoreKeyChange(err error) bool {
 	var changed *backend.StoreKeyChangedError
 	if !errors.As(err, &changed) {
@@ -140,7 +140,7 @@ func (e *extensionStores) hasID(id string) bool {
 	return slices.ContainsFunc(e.items, func(s extensionStore) bool { return s.id == id })
 }
 
-// publicKey 是 Shiki 校验插件签名用的仓库公钥，Suwayomi 不用。
+// publicKey is the repository key Shiki uses to verify extension signatures. Suwayomi does not use it.
 func (a *app) addExtensionStore(raw, publicKey string) {
 	if a.conn == nil {
 		return
@@ -190,7 +190,7 @@ func (a *app) confirmExtensionStoreRemoval() {
 	}
 }
 
-// target 加仓库时是索引地址，删除、刷新与换公钥时是仓库 ID。
+// target is an index URL for add and a repository ID for remove, refresh, or key rotation.
 func (a *app) writeExtensionStore(target, publicKey string, action extensionStoreAction) {
 	e, s, ctx := a.extensionStores, a.conn, a.sessionCtx
 	if s == nil || e == nil || a.extensionBusy() {
@@ -236,7 +236,7 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 		case extensionStoreTrust:
 			actionErr = s.(backend.SignedStores).TrustStoreKey(ctx, change)
 		}
-		// 即使写失败也可能已经部分完成，仓库、扩展和图源均按服务端现状重读。
+		// A failed write can still leave partial changes. Reload repositories, extensions, and sources to show the server's state.
 		stores, storeErr := s.ExtensionStores(ctx)
 		exts, extErr := s.Extensions(ctx)
 		sources, srcErr := browseSources(ctx, s)
@@ -252,9 +252,9 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			a.takeExtensions(b, exts, extErr)
 			a.takeSources(b, sources, srcErr)
 			if action == extensionStoreTrust {
-				e.change = nil // 不论成败都作废；仓库又换了钥匙就重新刷新
+				e.change = nil // Invalidate the confirmation on either outcome; refresh again if the repository has rotated its key again.
 			}
-			// 刷新发现换钥不算失败：仓库行里请管理员确认
+			// A rotation discovered during refresh is not a refresh failure. Ask for confirmation in the repository row.
 			if action == extensionStoreRefresh && a.noteStoreKeyChange(actionErr) {
 				e.actionStatus, e.actionProblem = nil, false
 				return
@@ -280,7 +280,7 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 			}
 			e.remove = nil
 			e.actionProblem = false
-			// 增删看列表就知道成了；刷新和换公钥列表多半不变，另说一声
+			// Add/remove are visible in the list. Refresh and key rotation may leave it unchanged, so report them separately.
 			if action == extensionStoreRefresh || action == extensionStoreTrust {
 				a.say(e.actionStatus.text(a.messages()))
 			}
@@ -288,7 +288,7 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 	})
 }
 
-// 重读仓库、扩展和图源后固定这一轮的结果，切换语言时只重译，不再查当前列表。
+// Capture this run's result after rereading repositories, extensions, and sources. A locale change only retranslates the message.
 func storeProblems(action extensionStoreAction, actionErr error, partial bool, reload ...catalogError) actionMessage {
 	if actionErr == nil && !partial && !slices.ContainsFunc(reload, func(e catalogError) bool { return e != nil }) {
 		return nil

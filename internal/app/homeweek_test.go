@@ -22,7 +22,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
-// 固定阅读日期，避免默认相对时间在凌晨运行跨日导致用例波动
+// Fix read dates so running across midnight cannot move fixtures to a different day.
 func weekHarness(t *testing.T, w, h int) *harness {
 	t.Helper()
 	hh := homeHarness(t)
@@ -122,9 +122,9 @@ func TestHomeWeekPriorityOrderOnScreen(t *testing.T) {
 	h := homeHarness(t)
 	h.tt.Resize(float32(1280), float32(1400))
 	now := time.Now().Unix()
-	// 作品 1：特别关心、今天更新且已读完 -> 应沉到未读/进行中后面
-	// 作品 2：特别关心、非今天更新（Added=2 使章节都在入库时抓取）、今天读了一半 -> 应排在普通更新之前
-	// 作品 3：普通作品、今天更新且未读 -> 应在作品 2 之后、作品 1 之前
+	// Title 1: favorite, updated today, and finished; sorts behind unread and in-progress titles.
+	// Title 2: favorite, not updated today (Added=2 gives all chapters their initial library fetch time), partly read today; sorts before ordinary updates.
+	// Title 3: ordinary update today and unread; sorts after title 2 but before title 1.
 	h.fake.Added = 2
 	h.fake.AddedChapters = 2
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
@@ -190,7 +190,7 @@ func TestHomeWeekFilterPillsToggleAndAutoDay(t *testing.T) {
 			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek()))
 	})
 
-	// 切换到昨天（只有阅读 1 部，没有特别关心），再点特别关心胶囊应自动跳回今天
+	// Switch to yesterday (one title read and no favorites); tapping Favorites should return to today automatically.
 	day1 := home.Days(time.Now())[1]
 	h.click(zh.HomeWeekDayButton(testDayName(day1, 1), testDayDate(day1), zh.HomeWeekDayTotal(1)))
 	h.until("switch to yesterday", func() bool { return h.a.homePage.week.day == 1 })
@@ -203,7 +203,7 @@ func TestHomeWeekFilterPillsToggleAndAutoDay(t *testing.T) {
 			!h.tt.HasText("虚构作品 3，第 2 话")
 	})
 
-	// 再点一次关心胶囊取消过滤，恢复全部
+	// Tap Favorites again to clear the filter and show everything.
 	h.click(zh.HomeWeekFilterLabel(zh.HomeLaneFavorite(), 1))
 	h.until("restore all", func() bool {
 		return h.a.homePage.week.filter == "" &&
@@ -211,7 +211,7 @@ func TestHomeWeekFilterPillsToggleAndAutoDay(t *testing.T) {
 			h.tt.HasText(zh.HomeGoUpdates())
 	})
 
-	// 点阅读胶囊后点右上角跳转钮进入历史页
+	// Choose the reading pill, then use the upper-right jump button to open History.
 	h.click(zh.HomeWeekFilterLabel(zh.HomeLaneRecent(), 2))
 	h.until("navigate to History", func() bool { return h.tt.HasText(zh.HomeGoHistory()) })
 	h.click(zh.HomeGoHistory())
@@ -236,32 +236,32 @@ func TestHomeWeekBarHoverTooltipAndGapStability(t *testing.T) {
 		t.Fatalf("Could not find today's bar; visible text: %q", h.tt.Texts())
 	}
 
-	// 今天总计 5 部：slot 0..1 阅读（底），slot 2..3 更新（中），slot 4 特别关心（顶）。
-	// 柱图 stackTop=30, pillH=6, pillGap=3, pillPitch=9, stackBottom=30+10*6+9*3=117。
-	// slot 2..3 的中段更新横跨 y ∈ [117-4*9, 117-2*9] = [81, 99]，slot 2 与 3 的 3px 细缝在 y=90..93。
+	// Today has five titles: slots 0-1 for reading (bottom), 2-3 for updates (middle), and 4 for favorites (top).
+	// The stack geometry is stackTop=30, pillH=6, pillGap=3, pillPitch=9, and stackBottom=30+10*6+9*3=117.
+	// Updates occupy y=81..99; the 3 px seam between slots 2 and 3 is at y=90..93.
 	cx := btn0.X + btn0.W/2
-	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 94}) // 落在 slot 2（更新）
+	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 94}) // Hover slot 2 (updates).
 	h.tt.Advance(300 * time.Millisecond)
 	updSummary := zh.HomeUpdateSummary(2, 2, 1)
 	if !h.tt.HasText(updSummary) || !h.tt.HasText(testDayName(day0, 0)+" "+testDayDate(day0)) {
 		t.Fatalf("Hovering the update segment did not show details %q; visible text: %q", updSummary, h.tt.Texts())
 	}
 
-	// 微微移动到两格之间的 3px 缝隙（y=91.5）：应保持在更新分段上，绝不能跳回总体信息窗
+	// Moving into the 3 px seam at y=91.5 must keep the updates segment selected, not switch to the daily summary.
 	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 91.5})
 	h.tt.Frame()
 	if !h.tt.HasText(updSummary) || h.tt.HasText(testDayName(day0, 0)+" · "+testDayDate(day0)) {
 		t.Fatalf("Tooltip flickered to the day summary while moving across the gap between segments: %q", h.tt.Texts())
 	}
 
-	// 移到未点亮顶部区域（y=36）：应切换为当天总览
+	// Moving onto the unlit region at y=36 should show the daily summary.
 	h.tt.MoveTo(ui.Point{X: cx, Y: btn0.Y + 36})
 	h.tt.Frame()
 	if !h.tt.HasText(testDayName(day0, 0) + " · " + testDayDate(day0)) {
 		t.Fatalf("Hovering empty space did not switch the tooltip to the day summary: %q", h.tt.Texts())
 	}
 
-	// 移出柱图后收起并停止要帧
+	// Exiting the chart closes the overlay and stops requesting frames.
 	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	h.tt.Advance(time.Second)
 	h.tt.Frame()
@@ -291,21 +291,21 @@ func TestHomeWeekHorizontalScrollAndDrag(t *testing.T) {
 		t.Fatalf("Ten covers should overflow and allow horizontal scrolling: MaxX=%v", h.a.homePage.week.railScroll.MaxX())
 	}
 
-	// 垂直滚轮不劫持横向轨道
+	// Vertical wheel input must not be captured by the horizontal rail.
 	h.tt.Wheel(ui.Point{X: tile.X + tile.W/2, Y: tile.Y + tile.H/2}, 0, 120, false, 0)
 	h.tt.Frame()
 	if got := h.a.homePage.week.railScroll.X(); got != 0 {
 		t.Fatalf("Vertical wheel scroll moved the covers horizontally: %v", got)
 	}
 
-	// 原生横向滚轮直接滚动
+	// Native horizontal wheel input scrolls it directly.
 	h.tt.Wheel(ui.Point{X: tile.X + tile.W/2, Y: tile.Y + tile.H/2}, 160, 0, false, 0)
 	h.tt.Advance(time.Second)
 	if h.a.homePage.week.railScroll.X() <= 0 {
 		t.Fatalf("Horizontal wheel scroll did not move the cover track: X=%v", h.a.homePage.week.railScroll.X())
 	}
 
-	// 拖拽封面轨道向左滑动且不误触打开详情
+	// Dragging the cover rail left scrolls it without accidentally opening Details.
 	startX := h.a.homePage.week.railScroll.X()
 	tile2, ok := h.tt.Find("横滑作品 7，第 2 话")
 	if !ok {
@@ -364,7 +364,7 @@ func TestHomeWeekHalfWidthLayout(t *testing.T) {
 		return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek()))
 	})
 	day0, day1 := home.Days(time.Now())[0], home.Days(time.Now())[1]
-	// 半宽下标题行省去周总览，只留筛选胶囊和跳转；下方 6 格柱列仍可切换日期
+	// At half width the heading omits the week overview, retaining filter pills and the jump button. The six-slot columns below still select dates.
 	if h.tt.HasText(zh.HomeNewChapters(3) + " · " + zh.HomeReadWorks(3)) {
 		t.Errorf("The title row should not include the week summary at half width: %q", h.tt.Texts())
 	}
@@ -469,7 +469,7 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 	h.until("error notice", func() bool { return h.tt.HasText(zh.HomeRetryWeek()) })
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run HomeWeekVisual 可导出这一周和本月更新的浅色 / 深色 / 半宽 / 悬停截图。
+// Set SUKIMI_UI_ARTIFACTS and run go test ./internal/app -run HomeWeekVisual to export Week and Month Updates in light, dark, half-width, and hovered states.
 func TestHomeWeekVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -514,7 +514,7 @@ func TestHomeWeekVisual(t *testing.T) {
 	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	shot(h, "week-light-1440.png")
 
-	// 悬停在今天柱列灯格上看无阴影玻璃信息窗
+	// Hover a lit slot in today's column to inspect the glass overlay without a shadow.
 	day0 := home.Days(testerNow(h.tt))[0]
 	if btn0, ok := h.tt.Find(zh.HomeWeekDayButton(testDayName(day0, 0), testDayDate(day0),
 		weekDayHeroSummary(zh, home.WeekDayStats(h.a.weekLanes(h.a.homePage))[0], ""))); ok {
@@ -619,7 +619,7 @@ func seedWeekVisualDemo(h *harness) {
 	}
 }
 
-// 选中的日柱要告诉读屏它被选中，切换后旧的取消、新的选上。
+// Expose the selected day to screen readers; switching days must clear selection on the old column and set it on the new one.
 func TestHomeWeekDayColumnReportsChecked(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()

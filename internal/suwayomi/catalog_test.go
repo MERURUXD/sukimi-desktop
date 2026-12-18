@@ -63,7 +63,7 @@ func TestFilterFieldsKeysAndDefaults(t *testing.T) {
 	}
 }
 
-// 查询只展开四层分组：再深的分组没有子项，Fields 为 nil，界面据此拒绝应用而不是当成空分组。
+// The query expands four group levels. Deeper groups have nil Fields and must be rejected as unusable, rather than treated as empty groups.
 func TestFilterFieldsTooDeepGroupHasNoFields(t *testing.T) {
 	leaf := `{"__typename":"TextFilter","name":"末层","textDefault":""}`
 	for depth := 1; depth <= 5; depth++ {
@@ -81,7 +81,7 @@ func TestFilterFieldsTooDeepGroupHasNoFields(t *testing.T) {
 	}
 }
 
-// 发出去的改动须与改用领域类型之前逐字一致：按位置路径的先后，组里的套 GroupChange。
+// Wire changes must remain byte-for-byte equivalent to the previous implementation: order by position path, and wrap nested edits in GroupChange.
 func TestFilterChangesWirePayload(t *testing.T) {
 	got, err := filterChanges(map[string]string{
 		"7.1.1/select": "1", "1/text": "修改", "2/toggle": "false", "3/tristate": "exclude", "4/select": "1", "5/sort": "1:desc",
@@ -103,7 +103,7 @@ func TestFilterChangesWirePayload(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Changes = %+v\nwant %+v", got, want)
 	}
-	// 位置按数字比，不按字符串：10 排在 2 后面
+	// Compare positions numerically, not lexically: 10 follows 2.
 	got, _ = filterChanges(map[string]string{"10/text": "后", "2/text": "前"})
 	if len(got) != 2 || got[0].Position != 2 || got[1].Position != 10 {
 		t.Fatalf("Unexpected position order: %+v", got)

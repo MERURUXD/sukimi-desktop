@@ -17,7 +17,7 @@ const (
 	sourcePrefText   sourcePreferenceKind = backend.SettingText
 	sourcePrefList   sourcePreferenceKind = backend.SettingSelect
 	sourcePrefMulti  sourcePreferenceKind = backend.SettingMulti
-	// sourcePrefSecret 是凭据：服务端不回传值，只说存没存着；输入框只用来换新值
+	// sourcePrefSecret represents a credential. The server reports whether it has a value without returning that value. The input is only for replacing it.
 	sourcePrefSecret sourcePreferenceKind = backend.SettingSecret
 )
 
@@ -33,18 +33,18 @@ func (sourcePreferenceMulti) sourcePreferenceValue() {}
 type sourcePreferenceOption struct{ value, label string }
 
 type sourcePreference struct {
-	id                  string // 写回时交给服务端的句柄
+	id                  string // Handle sent back when updating this preference.
 	position            int
 	kind                sourcePreferenceKind
 	key, title, summary string
 	visible, enabled    bool
-	set                 bool // secret 在服务端存着值
+	set                 bool // Whether the server already stores a secret.
 	value               sourcePreferenceValue
 	options             []sourcePreferenceOption
 	draft               string
 }
 
-// choices 保留扩展升级前的单选值用于展示，保存仍只接受服务端给出的选项。
+// choices preserves an old single-choice value for display after an extension upgrade, but writes still require a current offered option.
 func (p sourcePreference) choices() []sourcePreferenceOption {
 	options := slices.Clone(p.options)
 	if value, ok := p.value.(sourcePreferenceText); p.kind == sourcePrefList && ok {
@@ -60,7 +60,7 @@ func (p sourcePreference) hasOption(value string) bool {
 	return slices.ContainsFunc(p.options, func(option sourcePreferenceOption) bool { return option.value == value })
 }
 
-// change 检查要写的值并转成交给服务端的字符串。
+// change validates the new value and encodes it as a server string.
 func (p sourcePreference) change(value sourcePreferenceValue) (string, error) {
 	if !p.visible || !p.enabled {
 		return "", newBrowseError(browseErrPreferenceNotEditable)
@@ -95,7 +95,7 @@ func (p sourcePreference) change(value sourcePreferenceValue) (string, error) {
 type sourcePreferences struct {
 	sourceID, title string
 	items           []sourcePreference
-	login           []sourceLoginField // 图源网站的登录表单；图源不能登录时为空
+	login           []sourceLoginField // Sign-in form for the source site; absent when the source does not support sign-in.
 	state           loadState
 	writing         bool
 	actionStatus    actionMessage
@@ -166,7 +166,7 @@ func (p *sourcePreferences) editable(position int) (*sourcePreference, error) {
 	return row, nil
 }
 
-// typed 的设置靠输入框改，草稿提交才写。
+// Text-like settings keep local drafts and write only when submitted.
 func (p sourcePreference) typed() bool { return p.kind == sourcePrefText || p.kind == sourcePrefSecret }
 
 func (a *app) editSourcePreferenceText(position int, draft string) error {
@@ -221,7 +221,7 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 	return nil
 }
 
-// clearSourceSecret 清掉一项存着值的凭据（Shiki）；图源登录换回的凭据就存在这类设置里，清掉即退出登录。
+// clearSourceSecret removes one stored Shiki credential. This also signs out of the source when its login token is stored there.
 func (a *app) clearSourceSecret(position int) error {
 	row, err := a.sourcePrefs.editable(position)
 	if err != nil {
@@ -236,7 +236,7 @@ func (a *app) clearSourceSecret(position int) error {
 	return nil
 }
 
-// sendSourcePreference 发出一项设置的改动（send 返回写后的全部设置），成功后换上新设置、重载开着的这个图源。
+// sendSourcePreference submits one change. On success, use the whole returned settings state and reload this source if open.
 func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend.Setting, error)) {
 	p := a.sourcePrefs
 	p.writing, p.actionStatus, p.actionFailed = true, locales.Messages.BrowseSavingPreferences, false
@@ -262,7 +262,7 @@ func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend
 				p.actionStatus, p.actionFailed = locales.Messages.BrowseSourcePreferencesSaveFailed, true
 				return
 			}
-			// 完整响应也可能改变其他设置的可见性、选项与默认值。
+			// A complete response can also change the visibility, options, and defaults of other preferences.
 			for i := range items {
 				if i < len(p.items) && items[i].kind == sourcePrefText && p.items[i].kind == sourcePrefText &&
 					items[i].key == p.items[i].key && items[i].value == p.items[i].value {
@@ -297,7 +297,7 @@ func decodeSourcePreferences(settings []backend.Setting) ([]sourcePreference, er
 		case sourcePrefSecret:
 			p.value, p.set = sourcePreferenceText(""), x.Set
 		default:
-			// 不认识的类型只显示名称与说明、不让改，同一图源的别的设置照常能改
+			// Unknown types show their names and explanations without an editor. Other supported preferences remain editable.
 			p.value, p.enabled = sourcePreferenceText(""), false
 		}
 		if p.value == nil {

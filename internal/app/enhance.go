@@ -8,13 +8,13 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、耗时较高，平时走快速降级路径。
+// Test switch: without GPU support, interpret the shader per pixel on the CPU. Normal runs use a cheaper fallback.
 var enhanceShaderOnCPU = false
 
-// 经实测对比对黑白漫画网点安全且边缘清晰的保守 CAS 锐化强度。
+// Conservative CAS strength chosen by comparison to preserve monochrome halftones while keeping edges clear.
 const enhanceCASSharpness = float32(0.40)
 
-// 预览只采样一次。暖色矩阵与 applyFilters 相同，在预乘颜色上计算并限制到 alpha。
+// The preview samples once. It uses the applyFilters warmth matrix on premultiplied colors, clamped to alpha.
 var previewShader = shader.MustCompile(`package main
 
 var SrcRect vec4
@@ -175,7 +175,7 @@ func (a *app) activeSharpen() bool {
 	return a.activeEnhance() != enhanceOff && a.cfg.readerSharpen()
 }
 
-// containRect 按源区域比例在 dst 内等比居中计算绘制矩形。
+// containRect centers the source region in dst while preserving its aspect ratio.
 func containRect(dst ui.Rect, srcW, srcH float32) ui.Rect {
 	if dst.W <= 0 || dst.H <= 0 || srcW <= 0 || srcH <= 0 {
 		return dst
@@ -228,8 +228,8 @@ func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
 	return p.image
 }
 
-// holdingOriginal 报告现在是否按着 O 看原图；弹层开着和进出场时不算。
-// 按键不经 epoch，读它的绑定靠 c.KeyDown 自己订阅。
+// holdingOriginal reports whether O is held to view the original, except during overlays and entry/exit transitions.
+// Key input does not go through epoch; c.KeyDown supplies its own reactive binding.
 func (a *app) holdingOriginal(c *ui.Context) bool {
 	r := a.reader
 	if r == nil || a.motion != nil || r.pop != popNone || a.cfg.readerEnhance() == enhanceOff {
@@ -240,23 +240,23 @@ func (a *app) holdingOriginal(c *ui.Context) bool {
 
 type pageTone struct{ bright, warm int }
 
-// pageArt 是屏上这一页现在该画什么。页槽只管是哪一页、图在不在，
-// 超分结果到达、换增强档、按住 O、换阅读方向都靠这个键换画面。
+// pageArt describes what to draw for a visible page. The page slot only tracks which page it holds and whether the image is ready.
+// The key updates the artwork when upscaling completes, enhancement settings change, O is held, or reading direction changes.
 type pageArt struct {
 	bmp             *ui.Bitmap
 	tone            pageTone
 	enhanced, sharp bool
-	left            bool // 半页时取左半
+	left            bool // Select the left half for a split-page preview.
 }
 
-// pageArtView 按当前状态画一页。half 小于 0 为整页，否则是宽页的第几半。
+// pageArtView draws in the current state. A negative half means the whole page; otherwise it selects the corresponding half of a wide page.
 func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw func(pageArt)) {
 	c := ui.Current()
 	r := a.reader
 	at := r.key(p)
 	ui.DynamicOn(func() pageArt {
 		epoch.Get()
-		// 页要现取：超分结果是建好之后才写进页表的
+		// Read the page again at draw time; the upscaled result can be added after the view is built.
 		cur := p
 		if i := r.find(at); i >= 0 && r.pages[i].image != nil {
 			cur = r.pages[i]
@@ -270,12 +270,12 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 		if k.bmp == cur.upscaled {
 			look = cur.upscaleLook
 		}
-		// 松手后继续给底图调色，直到后台处理好的位图替换它，避免闪回原色。
+		// After release, keep filtering the base image until the processed bitmap arrives, avoiding a flash of original colors.
 		if r.canPreviewTone() && look.bright == 100 && look.warm == 0 && (r.bright != 100 || r.warm != 0) {
 			k.tone = pageTone{int(r.bright), int(r.warm)}
 			k.enhanced = true
 		} else if !r.previewing && mode != enhanceOff && (interacting == nil || !interacting.Get()) {
-			// 跟手和预览期间跳过逐帧 Lanczos 重采样和 CAS 锐化。
+			// Skip per-frame Lanczos sampling and CAS sharpening during gesture-following and preview.
 			k.enhanced, k.sharp = true, a.cfg.readerSharpen()
 		}
 		if half >= 0 {
@@ -285,7 +285,7 @@ func (a *app) pageArtView(p page, half int, interacting *ui.Memo[bool], draw fun
 	}, draw)
 }
 
-// drawPageArt 画增强过的页或半页；src 为空是整张图等比放进框里。
+// drawPageArt draws the processed page or half. With an empty src, fit the entire image into the frame without changing its aspect ratio.
 func drawPageArt(k pageArt, src ui.Rect, contain bool) {
 	box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, k.bmp, src, contain, k.tone)

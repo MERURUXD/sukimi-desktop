@@ -26,7 +26,7 @@ func TestLimitBodyStopsAtLimit(t *testing.T) {
 	if b, err := read(MaxResponseBytes + 1); !errors.Is(err, ErrResponseTooLarge) || len(b) != MaxResponseBytes {
 		t.Fatalf("above the limit, read up to the limit then return ErrResponseTooLarge; got %d, %v", len(b), err)
 	}
-	// 文件经过受限的响应体时仍报文件过大
+	// An oversized file still produces the file-specific error when read through a limited body.
 	if _, err := ReadFile(LimitBody(io.NopCloser(bytes.NewReader(make([]byte, MaxFileBytes+1))))); !errors.Is(err, ErrFileTooLarge) {
 		t.Fatalf("an oversized file in a bounded response should return ErrFileTooLarge; got %v", err)
 	}

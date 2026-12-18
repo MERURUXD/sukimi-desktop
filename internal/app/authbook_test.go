@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 出错的姿态（书页合上、输入框描红）只留到用户改输入为止；再次提交又重新算。
-// 开屏不抢焦点，书页从合拢开始；按 Tab 先到第一个输入框，书页这才展开。
+// Keep the failed state (closed book, red inputs) until the user edits an input. Resubmitting re-evaluates it.
+// The opening screen leaves focus alone. Tab focuses the first input and opens the initially closed book.
 func TestAuthOpensWithoutFocus(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Frame()
@@ -29,7 +29,7 @@ func TestAuthOpensWithoutFocus(t *testing.T) {
 
 func TestAuthFailingClearsOnEdit(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 首帧还量不到窗口高度：滚动区若按窗口算高，自动聚焦会把表单卷出窗口，按钮就点不到
+	// The first frame has no measured window height. Sizing the scroll area from that value lets autofocus scroll the form and button out of reach.
 	h.click(zh.AuthConnect())
 	h.until("empty address prompt", func() bool { return h.a.authProblem != nil })
 	if !h.a.authFailing() {
@@ -49,7 +49,7 @@ func TestAuthFailingClearsOnEdit(t *testing.T) {
 	h.until("book returns to the error pose after resubmission", h.a.authFailing)
 }
 
-// SUKIMI_AUTH_SHOTS 指定目录时，再截登录页（带右下角的语言菜单）、最窄窗口里的初始化页和宽窗口里的连接页。
+// With SUKIMI_AUTH_SHOTS set, capture login with the language menu, setup at minimum width, and connection at a wide width.
 func TestAuthLayoutShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_SHOTS")
 	if dir == "" {
@@ -88,7 +88,7 @@ func TestAuthLayoutShots(t *testing.T) {
 	save("connect-wide")
 }
 
-// SUKIMI_AUTH_SHOTS 指定目录时，按静止、聚焦、连接中、失败四种姿态在浅色与深色下各截一张连接页（不透明画法）。
+// With SUKIMI_AUTH_SHOTS set, capture the opaque connection page at rest, focused, connecting, and failed in both themes.
 func TestAuthBookShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_AUTH_SHOTS")
 	if dir == "" {
@@ -96,7 +96,7 @@ func TestAuthBookShots(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		h := newHarness(t, "NONE", nil, "")
-		h.a.dial = connect.NewDialer(t.TempDir()) // 正式运行有内置 Shiki 的数据目录，连接页才列出这一项
+		h.a.dial = connect.NewDialer(t.TempDir()) // The connection page shows built-in Shiki when its data directory is configured, as in production.
 		touch()
 		h.tt.Resize(900, 600)
 		h.tt.SetDark(dark)

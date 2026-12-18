@@ -72,14 +72,14 @@ type migrationState struct {
 	cancelPreview                 context.CancelFunc
 }
 
-// migrationRecovery 是一次没做完的迁移留下、决定再迁怎么走的状态；单部与整源迁移共用。
+// migrationRecovery records how to resume an incomplete move, for both single-title and whole-source migration.
 type migrationRecovery struct {
-	sourceRemoved   bool // 旧条目确认已移出，再迁只清理旧作品标记
-	removeAttempted bool // 发了移出却没确认，先读一次才知道移没移出
+	sourceRemoved   bool // The server-confirmed removal allows a retry to clean up the old marks only.
+	removeAttempted bool // A removal request was not confirmed; reread before deciding whether removal is still needed.
 	cleanupKeys     []string
 }
 
-// record 按这一次的结果更新恢复状态。没读到标记就失败的清理不带清单，留着上次的。
+// record updates recovery from the current result. If cleanup failed before reading marks, keep the previous list of keys.
 func (r *migrationRecovery) record(result migrationResult) {
 	r.removeAttempted = result.removalNeedsRead()
 	if result.err != nil && (r.sourceRemoved || result.removeAttempted && result.removed || r.removeAttempted) {
@@ -212,7 +212,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	return m
 }
 
-// migrationActive 是有迁移在写：单部的，或批量迁移整批。
+// migrationActive reports a single-title or whole-source migration currently performing writes.
 func (a *app) migrationActive() bool {
 	return a.migration != nil && a.migration.phase == migrationRunning || a.batchMig.running()
 }
@@ -339,8 +339,8 @@ func (a *app) refreshMigration(m *migrationState) {
 	})
 }
 
-// settleMigration 把一次迁移（或只做清理）的结果落到界面与 m 上：书库与章节、恢复状态、警告，
-// 再重读作品标记、目标的追踪，同步已读进度。单部与整源迁移的每一部都走这里。
+// settleMigration applies library and chapter changes, recovery state, and warnings to the UI and m after a move or cleanup.
+// It reloads marks and target tracking information as needed and syncs read progress. Both migration modes use it per title.
 func (a *app) settleMigration(m *migrationState, result migrationResult, dl, progress uint64) {
 	a.applyMigrationResult(m, result, dl, progress)
 	m.warnings = result.warnings

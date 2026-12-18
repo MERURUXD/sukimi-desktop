@@ -14,37 +14,37 @@ import (
 
 type homePage struct {
 	reads   []homeRead
-	anyRead bool // 区分从未读过和当前没有可续读作品
+	anyRead bool // Distinguish no reading history from no current resume targets.
 	loaded  bool
 	loading bool
-	// recentRev：recent 每换一份（取到或从本机快照恢复）加一，小组件据此分辨是不是新取的数据（gen 还会因作废而变）
+	// Bump recentRev whenever Recent Reads is replaced by a response or snapshot, so widgets can distinguish data changes from gen invalidation.
 	recentRev int
 	err       catalogError
 	gen       int
-	stale     bool // 进度或历史变更后标记，下次进首页重取
+	stale     bool // Progress or history changed; reload on the next Home access.
 	cur       int
-	// 继续阅读进度条上次停在哪
+	// Previous position of the Continue Reading progress indicator.
 	contFrac    float32
 	contFracSet bool
 	contShades  map[contShadeSlot]*contShade
-	recent      []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
+	recent      []backend.Read // Retain raw results for refiltering after NSFW settings or marks change. Nil means no result yet.
 	hideKey     homeHideKey
 	opening     int
 	seed        string
 	batch       int
-	editing     bool     // 仅当前停留有效，离开首页即重置
-	adding      bool     // 添加小组件面板开着
-	sheet       string   // 编辑小组件面板开着的模块，"" 是没开
-	full        float32  // 整宽卡片的宽，编辑小组件面板按它排预览
-	shown       []string // 本帧画出来的卡片，挪位按它找相邻的
+	editing     bool     // Edit mode lasts only until leaving Home.
+	adding      bool     // Whether the Add Widget panel is open.
+	sheet       string   // Widget being edited; empty means its panel is closed.
+	full        float32  // Full-width card width, used to lay out the edit preview.
+	shown       []string // Cards rendered this frame; use them to choose neighbors when moving a widget.
 	week        homeWeek
 	stats       homeStats
 	drag        homeDrag
 	scroll      *ui.ScrollState
-	viewport    ui.Element // 首页滚动区：月历浮层按它的可见范围定朝向
+	viewport    ui.Element // Home scroll viewport, whose visible bounds determine the calendar popup placement.
 }
 
-// 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
+// Store no manga pointer: Recent Reads can arrive before the library, so resolve the ID through mangaRef each frame.
 type homeRead struct {
 	home.Reading
 	title, cover, source string
@@ -65,23 +65,23 @@ func (a *app) openHome() *homePage {
 		case p.stale && !p.loading && !w.loading:
 			a.loadHome(p)
 		case !p.stale && w.want != home.Since(a.now, w.monthSeen):
-			// 首次切入月视图时将起点提前至月初，仅触发一次以免失败时死循环重试
+			// When the month view first needs a wider range, extend the fetch to the earlier calendar start. Request it once so failure does not create a retry loop.
 			a.loadWeek(p)
 		}
 		a.homeLazy(p)
 		return p
 	}
-	p := a.newHomePage(a.homeShows("month")) // 月历露着就一开始从月初取，免得先取这一周再重取
+	p := a.newHomePage(a.homeShows("month")) // When the calendar is visible initially, include its first cell in the fetch instead of fetching one week and then fetching again.
 	a.homeLazy(p)
 	return p
 }
 
-// newHomePage 建首页数据并开始取；不碰首页的模块与布局，小组件没进过首页也能用。
+// newHomePage initializes and fetches Home data without building modules or layout, so widgets work even before Home is visited.
 func (a *app) newHomePage(monthSeen bool) *homePage {
-	// 单次运行内保持同一种子（网页版每次打开页面换种子）
+	// Keep the seed for this Home state instead of changing it on each visit, unlike the web app.
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
-	p.week.monthSeen = monthSeen || a.widgets != nil // 小组件大号有本月月历
+	p.week.monthSeen = monthSeen || a.widgets != nil // The large system widget needs the current month's calendar.
 	a.loadHome(p)
 	a.showHomeSnap(p)
 	return p
@@ -100,7 +100,7 @@ func (a *app) loadHome(p *homePage) {
 				return
 			}
 			p.loading = false
-			defer a.finishTrackingQuit() // 退出时等着这次取完（小组件要用）
+			defer a.finishTrackingQuit() // Quit can wait for this fetch because widgets use its result.
 			if err != nil {
 				p.err = detailOf(err)
 				return
@@ -119,7 +119,7 @@ func (a *app) syncHomeHide() {
 	}
 }
 
-// fillHome 按当前的隐藏 NSFW 设置重新挑继续阅读和这一周的阅读：同网页版从源头去掉，被去掉的由后面的补上。
+// fillHome reapplies the NSFW visibility filter before choosing resume and weekly reads, so later eligible entries fill any gaps.
 func (a *app) fillHome(p *homePage) {
 	p.hideKey = a.homeHideKey()
 	var nodes []backend.Read
@@ -132,7 +132,7 @@ func (a *app) fillHome(p *homePage) {
 	a.writeContinueWidget(p)
 }
 
-// full：服务端给的条数到了上限，更早几天的阅读可能不全。
+// full means the result hit the server limit, so earlier days in the range may be incomplete.
 func (p *homePage) fill(nodes []backend.Read, full bool, now int64, representative func(int) int) {
 	reads := make([]home.Read, len(nodes))
 	p.anyRead = false
@@ -173,7 +173,7 @@ func (p *homePage) fill(nodes []backend.Read, full bool, now int64, representati
 			break
 		}
 	}
-	// 刷新后跟随此前正在看的作品，即使排序位置已前移
+	// After refresh keep the selected title in view, even when its sorted position has moved.
 	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return representative(r.Manga) == representative(was.Manga) }))
 }
 
@@ -204,7 +204,7 @@ func (a *app) homeView() {
 	winSize := c.Size()
 	box.Children(func() {
 		p.viewport = ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
-		// 可见区尺寸在排版后才更新：这时重量开着的月历浮层，窗口变矮时朝向与高度跟着变
+		// The viewport dimensions update after layout. Remeasure an open calendar popup then so its height and direction follow window shrinkage.
 		ui.Watch(p.viewport.Size().Get, func(_, _ ui.Size) {
 			if p.week.remeasurePop(p.viewport) {
 				touch()
@@ -232,7 +232,7 @@ func (a *app) homeView() {
 
 const homeBottom = 72
 
-// homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
+// homeNotice shows page-wide status independently of any removable card.
 func (a *app) homeNotice(p *homePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
@@ -252,7 +252,7 @@ func (a *app) homeNotice(p *homePage) {
 			}
 		}
 	case p.err != nil:
-		// 刷新失败时卡片里仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
+		// A failed refresh preserves old data in the cards, but stale has been cleared and will not retry on its own. Offer manual retry.
 		msg, retry = m.HomeContinueLoadFailed(p.err(m)), func() { a.loadHome(p) }
 	default:
 		return

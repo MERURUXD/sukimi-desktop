@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// menuBarTester 在主界面之外另建一个 Tester 画菜单栏面板，同正式版两个窗口读同一个 app。
+// menuBarTester creates a second Tester for the menu-bar panel; both windows read the same app, as in production.
 func menuBarTester(h *harness) (*ui.Tester, *int) {
 	closed := new(int)
 	tt := ui.NewTesterWith(func() { h.a.menuBarView(func() { *closed++ }) }, mbW, 640, ui.TesterOptions{
@@ -88,7 +88,7 @@ func TestMenuBarSignedOut(t *testing.T) {
 	h.until("settings opened after connecting", func() bool { return h.a.screen == screenMain && h.a.section == sectionSettings })
 }
 
-// 窗口关到后台时下载队列放慢；面板开着有人看，照活跃间隔取。
+// A window closed to the background slows queue polling. An open panel is visible to the user, so use the active interval.
 func TestDownloadsPollFastWhileMenuBarOpen(t *testing.T) {
 	a := &app{windowAway: true, section: sectionHome}
 	q := &downloads{loaded: true, queue: []download{{chapter: 1, state: backend.DownloadQueued}}}
@@ -124,7 +124,7 @@ func TestMenuBarIconSwitch(t *testing.T) {
 	if !slices.Equal(shown, []bool{false}) || h.a.cfg.MenuBarIcon != "off" {
 		t.Fatalf("After turning off the switch: setting %v, config %q", shown, h.a.cfg.MenuBarIcon)
 	}
-	// 用户 ⌘ 拖回来（系统回报可见）：配置跟上，同一状态不再回设
+	// When the user Command-drags it back and the system reports visibility, update the saved setting without reapplying the same state.
 	act(func() { h.a.setMenuBarIcon(true) })()
 	act(func() { h.a.setMenuBarIcon(true) })()
 	if !slices.Equal(shown, []bool{false, true}) || !h.a.cfg.menuBarIcon() {

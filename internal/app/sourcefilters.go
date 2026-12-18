@@ -24,7 +24,7 @@ const (
 	sourceFilterGroup     sourceFilterKind = backend.FieldGroup
 )
 
-// sourceSort 的 Index 是排序项在 options 里的下标。
+// Index in sourceSort selects the sorting field from options.
 type sourceSort struct {
 	Index     int
 	Ascending bool
@@ -40,22 +40,22 @@ type sourceFilterValue struct {
 }
 
 type sourceFilter struct {
-	key      string // 服务端的键，值按它交给服务端
+	key      string // Server key used to submit this filter value.
 	kind     sourceFilterKind
 	name     string
-	options  []string // 显示的名字
-	values   []string // 与 options 一一对应、交给服务端的值
+	options  []string // Display name.
+	values   []string // Values submitted to the server, paired with options by index.
 	initial  sourceFilterValue
-	children []sourceFilter // nil 表示服务端没展开，空切片表示已知没有子项。
+	children []sourceFilter // Nil means children were not expanded by the server; an empty slice means there are no children.
 }
 
-// sourceFilterValues 是编辑中的草稿，键是位置路径（如 "7.1.0"）。
+// sourceFilterValues holds draft edits keyed by positional path, such as "7.1.0".
 type sourceFilterValues map[string]sourceFilterValue
 
 type sourceFilterState struct {
 	model   []sourceFilter
 	draft   sourceFilterValues
-	applied map[string]string // 已应用、交给服务端的筛选值，只含改过的
+	applied map[string]string // Applied filters sent to the server; includes only values changed from their defaults.
 	loaded  bool
 	loading bool
 	editing bool
@@ -203,7 +203,7 @@ func sourceFilterModel(fields []backend.Field) ([]sourceFilter, error) {
 	return model, nil
 }
 
-// decode 把服务端的值读成界面的值；读不出时 ok 为假。
+// decode maps a server value to UI state. ok is false if decoding fails.
 func (f sourceFilter) decode(s string) (v sourceFilterValue, ok bool) {
 	v.kind = f.kind
 	switch f.kind {
@@ -282,7 +282,7 @@ func hasIncompleteSourceFilters(model []sourceFilter) bool {
 	return false
 }
 
-// sourceFilterChanges 把草稿里和默认值不同的有效筛选转成交给服务端的值；没有改动时为 nil。
+// sourceFilterChanges encodes valid draft edits that differ from the source defaults. Return nil for no changes.
 func sourceFilterChanges(model []sourceFilter, values sourceFilterValues) (map[string]string, error) {
 	if hasIncompleteSourceFilters(model) {
 		return nil, errIncompleteSourceFilters
@@ -327,7 +327,7 @@ func sourceFilterChanges(model []sourceFilter, values sourceFilterValues) (map[s
 	return changes, nil
 }
 
-// restoreSourceFilterValues 把已应用的筛选值读回草稿；图源的筛选变了、对不上或读不出的丢掉。
+// restoreSourceFilterValues rebuilds the draft from applied values, dropping values that no longer match the filter model or cannot be decoded.
 func restoreSourceFilterValues(model []sourceFilter, applied map[string]string) sourceFilterValues {
 	values := sourceFilterValues{}
 	var visit func([]sourceFilter, string)

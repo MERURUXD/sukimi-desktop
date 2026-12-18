@@ -6,20 +6,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置页里统计、清除按作品记住的阅读设置（同网页版「按漫画记住」那一节）。
+// Count and clear per-work reader settings, as in the web app's remember-per-title setting.
 
-// 统计只是显示用的快照：每次进设置 › 阅读、阅读器里的写入结束都重数。清除本身的状态在
-// metaWriter 上（clearing），和写入排在同一队里，不随统计作废。
+// The count is for display: refresh when entering Reader Settings and after reader writes finish. Clearing lives
+// on metaWriter as clearing and shares the write queue, so count invalidation does not reset it.
 type layoutIndex struct {
 	loading, confirm bool
 	loaded           bool
-	ids              []int // 单独记了阅读设置的作品
+	ids              []int // Works with individually remembered reading settings.
 	cleared          bool
-	// 统计失败和清除失败分开记：统计的「重试」只重数，绝不能走到删除
+	// Track count and clear failures separately. Retrying a count must never delete anything.
 	countErr, clearErr catalogError
 }
 
-// openLayoutIndex 在设置页第一次显示时开始统计。
+// openLayoutIndex starts the count on the first display of the Settings pane.
 func (a *app) openLayoutIndex() *layoutIndex {
 	if a.layoutIndex == nil && a.conn != nil {
 		a.layoutIndex = &layoutIndex{}
@@ -51,8 +51,8 @@ func (a *app) loadLayoutIndex() {
 	})
 }
 
-// clearLayouts 删掉所有作品单独记的阅读设置。清除前重新取一遍名单，刚记上的也一起删；
-// 清除期间阅读器里改的排在后面，清完才写。
+// clearLayouts removes all per-work overrides. Reread the list first to include recently added records;
+// reader edits made during clear are queued and written afterward.
 func (a *app) clearLayouts() {
 	w := &a.metaWrites
 	if a.conn == nil || w.busy() {
@@ -74,7 +74,7 @@ func (a *app) clearLayouts() {
 			}
 			w.clearing = false
 			if err == nil {
-				// 旧的作品设置作废；清除期间又改的排在队里，清完就写上，缓存里留着它们
+				// Invalidate old cached overrides, but preserve new edits queued during the clear so they can be written next.
 				w.clears, w.clearedAt = w.clears+1, start
 				ds := []*detail{a.detail}
 				if r := a.reader; r != nil {
@@ -105,7 +105,7 @@ func (a *app) clearLayouts() {
 
 func (a *app) layoutIndexRow() {
 	if a.settingsFresh && a.layoutIndex != nil {
-		a.loadLayoutIndex() // 进这一栏时重数：网页版、别的设备可能记过
+		a.loadLayoutIndex() // Recount on entering this pane; another device or the web app may have added settings.
 	}
 	ui.Dynamic(func() {
 		epoch.Get()
@@ -145,7 +145,7 @@ func (a *app) layoutIndexState() {
 			case x.countErr != nil:
 				softButton(m.ReaderRetry()).OnClick(act(a.loadLayoutIndex))
 			case x.clearErr != nil:
-				// 清除失败后再清也要重新确认一次
+				// A failed clear needs a new confirmation before retrying the deletion.
 				softButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.clearErr = true, nil }))
 			case x.confirm:
 				softButton(m.ReaderCancel()).OnClick(act(func() { x.confirm = false }))

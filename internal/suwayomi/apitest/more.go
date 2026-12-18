@@ -11,19 +11,19 @@ import (
 
 const UserID = 1
 
-// AccountKey 是作品标记（marks 包的键，sukimi.<功能>.<对象>）在 Suwayomi 上的键：功能后面拼账号号。
+// AccountKey inserts the account after the feature in a work-mark key of the form sukimi.<feature>.<object>.
 func AccountKey(user int, key string) string {
 	feature, rest, _ := strings.Cut(strings.TrimPrefix(key, "sukimi."), ".")
 	return "sukimi." + feature + "." + strconv.Itoa(user) + "." + rest
 }
 
-// PageBookmarkKey 是网页版记页书签的章节元数据键，带账号 id。
+// PageBookmarkKey is the website's chapter metadata key for page bookmarks, including the account ID.
 func PageBookmarkKey(user int) string { return "sukimi.pageBookmarks." + strconv.Itoa(user) }
 
-// HiddenKey 是网页版记「从历史记录移除」的章节元数据键，带账号 id。
+// HiddenKey is the website's chapter metadata key for removal from history, including the account ID.
 const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
-// 返回值以「!」开头表示向客户端返回错误。
+// A result starting with "!" represents an error response.
 func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 	for _, serve := range []func(string, map[string]any) (string, bool){f.serveTracking, f.serveCategoryManagement, f.serveSourceConfig, f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite, f.serveMigration, f.serveGlobalMeta, f.serveDownloadSettings, f.serveReaderMeta} {
 		if v, ok := serve(op, vars); ok {
@@ -98,7 +98,7 @@ type read struct {
 	at int64
 }
 
-// 将 FakeChapters 的固定时间换成相对 now 的时间（第 i 部在 i×7 小时前），已写入或 SetChapter 设过的保留原时间。
+// Rebase the fixed FakeChapters timestamps to now (title i is i*7 hours earlier). Preserve timestamps set by a write or SetChapter.
 func (f *Server) history() []read {
 	var out []read
 	for i := 1; i <= f.Mangas; i++ {
@@ -164,7 +164,7 @@ func (f *Server) readStats(vars map[string]any) string {
 	return fmt.Sprintf(`{"chapters":{"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`, offset+first < len(h), strings.Join(out, ","))
 }
 
-// ID 为 0 表示本地图源。
+// ID zero denotes the local source.
 type Source struct {
 	ID         int
 	Name, Lang string
@@ -200,7 +200,7 @@ var FakeExtensions = []Extension{
 	{"fake.truyen", "Truyện Mới", "vi", "1.1.0", false, false, false},
 }
 
-// State 取值为 QUEUED、DOWNLOADING、ERROR 或 FINISHED。
+// State can be QUEUED, DOWNLOADING, ERROR, or FINISHED.
 type Download struct {
 	Manga, Chapter int
 	State          string
@@ -229,7 +229,7 @@ const (
 	SourcePageSize = 20
 )
 
-// 分别用于模拟搜索报错与无结果。
+// Use these to simulate a failed search and an empty result, respectively.
 const (
 	FailingSource  = 5
 	NoResultSource = 4

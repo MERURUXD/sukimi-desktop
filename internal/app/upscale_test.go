@@ -205,13 +205,13 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 		t.Fatalf("Reloaded cache limit = %d, want %d", reloaded.upscaleCacheLimit(), 512<<20)
 	}
 
-	// 切换到极高画质档可持久化
+	// Persist the highest-quality selection.
 	a.setUpscaleModel(string(upscale.ModelAnimeSharpV4))
 	if got := loadConfig(dir).upscaleModel(); got != upscale.ModelAnimeSharpV4 {
 		t.Fatalf("Saving the highest-quality model failed: %q", got)
 	}
 
-	// 传入未知模型或切回默认均衡档时应清回空串并回退默认 Waifu2x V3 Art
+	// An unknown model or switching back to balanced clears the field and falls back to Waifu2x V3 Art.
 	a.setUpscaleModel("nonexistent-model")
 	if a.cfg.UpscaleModel != "" || a.cfg.upscaleModel() != upscale.ModelWaifu2xV3Art {
 		t.Fatalf("Unknown model should fall back to the default: raw=%q effective=%q", a.cfg.UpscaleModel, a.cfg.upscaleModel())
@@ -222,7 +222,7 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 		t.Fatalf("Returning to the default model should clear the config field: raw=%q effective=%q", reloaded.UpscaleModel, reloaded.upscaleModel())
 	}
 
-	// 旧配置中的 ai_bw / ai_color 应平滑迁移为 ai
+	// Migrate old ai_bw and ai_color configurations to ai without disturbing the setting.
 	for _, legacy := range []string{"ai_bw", "ai_color"} {
 		c := &config{ReaderEnhance: legacy}
 		if got := c.readerEnhance(); got != enhanceAI {
@@ -240,7 +240,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 		}
 	}
 
-	// 仅装附加模型但未装基础 DirectML 引擎时仍隐藏 AI 档位
+	// Installing only supplemental models without the base DirectML engine must leave AI levels hidden.
 	onlyAddon := map[upscale.EngineID]bool{upscale.EngineAnimeSharpV4: true}
 	for _, o := range readerEnhanceOptionsFor(zh, onlyAddon, enhanceOff) {
 		if isAIEnhance(o.value) {
@@ -248,7 +248,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 		}
 	}
 
-	// 已选 AI 档位但插件不在时保留当前值以便切换回其他项
+	// If the plugin is gone while AI is selected, preserve the current value so the user can switch to another option.
 	keepCur := readerEnhanceOptionsFor(zh, noEngines, enhanceAuto)
 	if !slices.ContainsFunc(keepCur, func(o option) bool { return o.value == enhanceAuto }) {
 		t.Fatal("Keep the auto option when it is selected so the picker retains a matching option")
@@ -266,7 +266,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 	}
 }
 
-// 放大的页刚上屏、缓存还没写好时改裁边：按新设置重做手上的结果，不再推理一遍。
+// Changing cropping after upscale output appears but before it is cached must reprocess the in-memory output without a new inference.
 func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
@@ -275,7 +275,7 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 		<-release
 		return c.PutImage(key, img)
 	})
-	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	// Create the directory first. Cleanup is LIFO so it releases the writer, joins the scheduler, then removes the directory.
 	cacheRoot := t.TempDir()
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
@@ -286,7 +286,7 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
-	// 缓存写入卡在门口，交付是一页接一页的：先放大完的那一页上屏，其余的排在它后面
+	// Block the cache write at the gate. Results deliver serially: the first finished page appears and other pages queue behind it.
 	shown := -1
 	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
@@ -318,7 +318,7 @@ func TestUpscaleRelookBeforeCacheWriteSkipsInference(t *testing.T) {
 	}
 }
 
-// 放大的页刚上屏、缓存还没写好时切走增强档再切回：用手上的结果，不再推理一遍。
+// If the user switches out of the enhancement level and back while the first cache write is pending, reuse the available output without a new inference.
 func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
@@ -327,7 +327,7 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 		<-release
 		return c.PutImage(key, img)
 	})
-	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	// Create the directory first. Cleanup is LIFO so it releases the writer, joins the scheduler, then removes the directory.
 	cacheRoot := t.TempDir()
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
@@ -357,7 +357,7 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 		h.a.setEnhance(enhanceLanczos)
 		h.a.setEnhance(enhanceAuto)
 	})()
-	// 缓存写入卡住时交付也排在它后面：要是又排了推理，这一页要等写完才回得来
+	// Delivery queues behind the blocked cache write. If another inference was scheduled, its result cannot return until the write finishes.
 	h.until("Image displayed again after switching back before cache write", func() bool {
 		p := h.a.reader.pages[shown]
 		return p.upscaleDone && p.upscaled != nil
@@ -371,7 +371,7 @@ func TestUpscaleModeSwitchBeforeCacheWriteSkipsInference(t *testing.T) {
 	}
 }
 
-// 换会话后旧会话还没写好的放大结果不能拿来用：新服务端同一章同一页的缓存未命中时要重新推理。
+// An unsaved result from the old session must not satisfy a miss for the same chapter and page on a different server; infer again.
 func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
@@ -390,7 +390,7 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 	h.until("first page loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
 	act(func() { h.a.setEnhance(enhanceAuto) })()
-	// 缓存写入卡在门口，交付一页接一页：先放大完的那一页上屏
+	// Block the cache write at the gate. Delivery proceeds one page at a time, and the first finished page appears.
 	shown := -1
 	h.until("One upscaled page displayed", func() bool {
 		for i, p := range h.a.reader.pages {
@@ -406,23 +406,23 @@ func TestUpscaleSessionResetDropsUnsavedResults(t *testing.T) {
 		t.Fatal("The upscaled result was not held until the cache write finished")
 	}
 
-	// 模拟换到另一台缓存同样没写好的服务端：缓存句柄换新，阅读器里这一页重新排
+	// Simulate switching servers with neither cache populated: replace the cache handle and reschedule the page in the reader.
 	act(func() {
 		h.a.resetUpscaleSession()
-		// 新会话的缓存放在另一个目录：同一个目录的话旧写入放开后落下的 PNG 会被新会话正当命中
+		// Use a different directory for the new session. In the same directory, the new session could legitimately find the PNG when the old write is released.
 		u := &h.a.upscale
 		u.cache = upscale.OpenCache(otherRoot, h.a.serverInstance())
 		u.cacheRoot, u.cacheServer = h.a.upscaleCacheRoot(), h.a.serverInstance().Key()
 		h.a.setEnhance(enhanceLanczos)
 		h.a.setEnhance(enhanceAuto)
 	})()
-	// 交付排在卡住的写入后面，放开写入后新排的推理才回得来
+	// Delivery queues behind the blocked write; release it before the newly scheduled inference can return.
 	open()
 	h.until("inference run again", func() bool { return runner.keyCalls(key) == 2 })
 	h.until("Retained result released after cache write", func() bool { return len(h.a.upscale.unsaved) == 0 })
 }
 
-// 旧缓存名下迟到的登记与注销碰不到新缓存的同键条目。
+// Late registration and cleanup on the old cache instance cannot affect the same key on the new one.
 func TestUpscaleUnsavedScopedToCache(t *testing.T) {
 	var u upscaleState
 	oldCache, newCache := &upscale.Cache{}, &upscale.Cache{}
@@ -433,7 +433,7 @@ func TestUpscaleUnsavedScopedToCache(t *testing.T) {
 	if u.unsavedOf("k") != nil {
 		t.Fatal("The new cache found a result still being written to the old cache")
 	}
-	u.holdUnsaved(oldCache, "k", oldImg) // 旧会话迟到的登记
+	u.holdUnsaved(oldCache, "k", oldImg) // Deliver the old session's late registration.
 	u.holdUnsaved(newCache, "k", newImg)
 	u.dropUnsaved(oldCache, "k")
 	u.dropUnsaved(oldCache, "k")
@@ -446,7 +446,7 @@ func TestUpscaleUnsavedScopedToCache(t *testing.T) {
 	}
 }
 
-// blockingImage 在编码读第一个像素时停住，直到 release 关闭；用来让缓存写入停在写锁里。
+// blockingImage blocks its first pixel read until release closes, allowing a cache write to pause with its lock held.
 type blockingImage struct {
 	image.Image
 	entered chan struct{}
@@ -462,7 +462,7 @@ func (b *blockingImage) At(x, y int) color.Color {
 	return b.Image.At(x, y)
 }
 
-// 清缓存要等在写的缓存写完，不能在界面线程上等。
+// Clearing must wait for the active write, but never on the UI thread.
 func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -486,7 +486,7 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	})
 	<-img.entered
 
-	// promptly 超时会关 waitRelease 放开写入；没超时就由 stopHelper 关掉，两条路都等帮手退出
+	// On promptly timeout, close waitRelease to unblock writing. Otherwise stopHelper closes it; both paths join the helper.
 	waitRelease, helperDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(helperDone)
@@ -511,7 +511,7 @@ func TestUpscaleClearCacheWaitsForWriteInBackground(t *testing.T) {
 	}
 }
 
-// 退出时要等后台的清空缓存做完：点了清空马上退出，缓存不能删到一半就被丢下。
+// Exit must wait for background cache clearing; do not abandon a partially deleted cache after the user clicks Clear and immediately quits.
 func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -521,7 +521,7 @@ func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	if err := cache.PutImage("old", solidImage(4, 4, color.RGBA{A: 255})); err != nil {
 		t.Fatal(err)
 	}
-	// 一份写入停在写锁里，清空只能等它写完
+	// Hold one write inside its lock so clearing has to wait for it.
 	img := &blockingImage{Image: solidImage(4, 4, color.RGBA{A: 255}), entered: make(chan struct{}), release: make(chan struct{})}
 	var releaseOnce sync.Once
 	releaseWrite := func() { releaseOnce.Do(func() { close(img.release) }) }
@@ -558,7 +558,7 @@ func TestUpscaleQuitWaitsForCacheClear(t *testing.T) {
 	h.until("Cache-clear callback on the UI thread", func() bool { return !h.a.upscale.cacheClearing && h.a.upscale.cacheBytes == 0 })
 }
 
-// 后台查缓存刚未命中、回到界面线程之前这一页恰好写好缓存并从 unsaved 摘掉：要再查一次盘，不能再推理一遍。
+// If a background lookup misses but the page is saved and leaves unsaved before the UI callback, recheck disk rather than rerun inference.
 func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
@@ -581,7 +581,7 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 		}
 		return data, ok
 	})
-	// 目录先建：清理按后进先出，先放开写入、等调度器收尾，最后才删目录
+	// Create the directory first. LIFO cleanup unblocks writes and joins the scheduler before removing it.
 	cacheRoot := t.TempDir()
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	t.Cleanup(open)
@@ -606,7 +606,7 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	key := h.a.reader.pages[shown].upscaleKey
 	target.Store(key)
 
-	// 切走再切回：这一页重新查盘，写入还卡着，查盘未命中后停住
+	// Switch away and back. The page starts a new disk lookup, misses while the write is blocked, and pauses.
 	act(func() {
 		h.a.setEnhance(enhanceLanczos)
 		h.a.setEnhance(enhanceAuto)
@@ -616,7 +616,7 @@ func TestUpscaleLookupMissRacingCacheWriteSkipsInference(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Switching back did not perform a fresh disk lookup")
 	}
-	// 查盘与回到界面线程之间：写入放开，缓存写好，留着的结果摘掉
+	// Between the disk lookup and the UI callback, release the write so the cache is saved and the in-memory result is unregistered.
 	open()
 	h.until("Retained result removed after cache write", func() bool { return h.a.upscale.unsavedOf(key) == nil })
 	doResume()
@@ -670,7 +670,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 		t.Fatalf("Settings panel is missing live upscaling status %q; text %q", wantStatus, h.tt.Texts())
 	}
 
-	// 关闭面板后按住 O 展示原图，松开恢复 AI 超分图
+	// After closing the panel, hold O to show the original; release it to restore the AI-upscaled image.
 	h.tt.ClickAt(ui.Point{X: 500, Y: 400})
 	h.until("panel closed", func() bool { return h.a.reader.pop == popNone })
 	h.tt.KeyPress(0, ui.KeyO)
@@ -684,12 +684,12 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 		t.Fatal("Releasing O should restore the AI-upscaled bitmap")
 	}
 
-	// 切换档位后应直接命中第 1 页派生缓存，不再重复调用推理引擎
+	// Switching levels should hit derived cache for page 1 without invoking inference again.
 	p0Key := p0.upscaleKey
 	if calls := runner.keyCalls(p0Key); calls != 1 {
 		t.Fatalf("Initial upscaling of page 1 should run inference once, got %d runs", calls)
 	}
-	// 结果先换上屏，随后才写进缓存
+	// Display the result before writing it to the cache.
 	h.until("Result written to cache", func() bool {
 		_, ok := h.a.upscaleCache().Get(p0Key)
 		return ok
@@ -703,7 +703,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 		t.Fatalf("Switching tiers should hit the derived cache rather than rerun inference: key=%s calls=%d", p0Key, calls)
 	}
 
-	// 退出阅读器后清空缓存再重开阅读器：单调代数仍应推进并重新执行 AI 超分
+	// Clear the cache after closing the reader. Reopening must advance the monotonic generation and run AI upscaling again.
 	act(h.a.leaveReader)()
 	h.tt.Frame()
 	if h.a.reader != nil {
@@ -723,8 +723,8 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 }
 
 func TestUpscaleTargetPxHLayouts(t *testing.T) {
-	// 1000x2000（宽高比 0.5）页面在 1500x900 视口中：适应宽度与 100% 宽度长条均应得出约 3000px 显示高度，
-	// 从而识别出需要 AI 超分，而非按视口高度 900px 误判为 HighRes。
+	// A 1000x2000 page displayed in a 1500x900 viewport has a target height near 3000 px for fit-width and 100 percent strip width.
+	// Evaluate AI eligibility from that target height instead of mistaking the 900 px viewport height for HighRes.
 	r := &reader{
 		cfg: &config{},
 		layout: layout{
@@ -767,7 +767,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 
 	h.until("Page 1 loaded", func() bool { return h.a.reader.pages[0].image != nil })
 
-	// 换上一张 1000x1500 原图：在当前视口（高 ~720-800px）下先判定为 ReasonHighRes
+	// Load a 1000x1500 original. At the current viewport height (about 720–800 px), start with ReasonHighRes.
 	bigData := encodeSolidPNG(1000, 1500, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 	shown, err := processPage(bigData, h.a.reader.look)
 	if err != nil {
@@ -786,7 +786,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 		t.Fatal("The initial viewport should not trigger AI upscaling")
 	}
 
-	// 放大页面至 3x，使目标渲染高度超过阈值后应自动重新评估并走 AI 超分
+	// Zoom to 3×. Once the target render height exceeds the threshold, evaluate again and use AI.
 	act(func() { h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0) })()
 	h.tt.Frame()
 	h.until("AI upscaling triggered automatically after zooming in", func() bool {
@@ -823,7 +823,7 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	if runner.keyCalls(p0.upscaleKey) != 1 {
 		t.Fatalf("A corrupt cache hit should fall back to one inference run, got %d", runner.keyCalls(p0.upscaleKey))
 	}
-	// 推理完成后应把有效结果写回缓存覆盖损坏文件
+	// A valid inference result must overwrite the corrupt cache file.
 	h.until("Corrupt cache entry overwritten", func() bool {
 		cached, ok := cache.Get(p0.upscaleKey)
 		if !ok {
@@ -835,12 +835,12 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	})
 }
 
-// 阅读器存下超分页后的裁剪和设置里的清空共用一把锁：清空进行中时跳过这次裁剪，
-// 不按清空前数到的总量把别的服务端的缓存多删掉，也不让出图等着清空。
+// Trimming after a saved page and clearing from Settings share one lock. While a clear is in flight, skip that trim.
+// Do not delete unrelated server entries based on the pre-clear total or make display wait for the clear.
 func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	g := &ioGate{}
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { g.wait(); return c.Clear() })
-	// 临时目录先于测试台登记：收尾后登记先跑，停掉调度器、等它把在途的存页做完，才删目录
+	// Register the temporary directory before the harness so cleanup stops the scheduler and drains in-flight saves before deleting it.
 	dir := t.TempDir()
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.useCacheRoot(dir)
@@ -848,7 +848,7 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	h.a.cfg.UpscaleCacheLimitMB = 1
 	h.a.upscale.runner = &stubUpscaleRunner{out: solidImage(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})}
 	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
-	// 另一台服务端的旧缓存，单是它就超过上限：按上限裁剪的话最先删它
+	// Another server's cache alone exceeds the limit, so trimming to that limit removes it first.
 	other := filepath.Join(h.a.cacheRoot, "upscale-cache", "other-server", "old")
 	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
 		t.Fatal(err)
@@ -880,8 +880,8 @@ func TestUpscalePageTrimSkipsWhileClearing(t *testing.T) {
 	h.until("clear completed", func() bool { return h.a.inflight.Load() == 0 && !h.a.upscale.cacheClearing })
 }
 
-// 设置里的裁剪占着锁时阅读器存了页：那次裁剪可能早已走过这页的目录，做完后要按当前上限补裁一次，
-// 出图不等它。
+// If a page is saved while a Settings trim owns the lock, the scan may already have passed its directory. Schedule a follow-up trim against the current limit.
+// Page display does not wait for that trim.
 func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 	g := &ioGate{}
 	var mu sync.Mutex
@@ -933,7 +933,7 @@ func TestUpscalePageTrimRetriesAfterBusyLock(t *testing.T) {
 	}
 }
 
-// 清空还在后台做时打开了阅读器：清空做完只更新占用，不去重置这个新打开的阅读器。
+// If the reader opens during a background clear, completion updates usage without resetting that new reader.
 func TestUpscaleClearKeepsReaderOpenedMeanwhile(t *testing.T) {
 	g := &ioGate{}
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error {
@@ -1019,7 +1019,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	h.a.upscale.autoManager = false
 	h.a.refreshUpscaleInstalled()
 
-	// 预先写一条 AI 派生缓存，校验统计与一键清理
+	// Seed one AI-derived cache entry to check usage and one-click clear.
 	if cache := h.a.upscaleCache(); cache != nil {
 		if err := cache.Put("1_0_waifu2x-v3-art_test", bytes.Repeat([]byte{1, 2, 3, 4}, 256)); err != nil {
 			t.Fatal(err)
@@ -1030,7 +1030,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 
 	h.openSettings(zh.SettingsTabRead())
 
-	// 首个模型含运行时，后续只下载所选模型。
+	// The first model includes the runtime. Subsequent installs download only the selected model.
 	install := func(id upscale.EngineID, size int64) {
 		t.Helper()
 		btn := zh.SettingsUpscaleInstall(sizeText(zh, size))
@@ -1043,7 +1043,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		t.Fatal("First installation should include only the lightweight model and runtime")
 	}
 	install(upscale.EngineWaifu, 65536)
-	// 2. 安装后模型档位选择出现，支持在轻量档与默认均衡档之间切换
+	// After installation, show model tiers and allow switching from light to default balanced.
 	if !h.tt.HasText(zh.SettingsUpscaleModelHint()) {
 		t.Fatal("Expected the model's scope to be shown")
 	}
@@ -1054,7 +1054,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		t.Fatalf("Switching to the lightweight model failed: %q", got)
 	}
 
-	// 3. 按需下载第三档极高画质模型（单文件 ONNX）并切换到该档
+	// Download the optional highest-quality model (one ONNX file) and select it.
 	installHQBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(rawHQ))))
 	scrollInto(h, installHQBtn)
 	h.click(installHQBtn)
@@ -1069,7 +1069,7 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		t.Fatalf("Switching to the highest-quality model failed: %q", got)
 	}
 
-	// 切回默认均衡档时配置字段清空
+	// Switching to default balanced clears the configuration field.
 	modelPickerHQ := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelAnimeSharpV4())
 	scrollInto(h, modelPickerHQ)
 	pickMenu(h, modelPickerHQ, zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
@@ -1077,12 +1077,12 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 		t.Fatalf("Switching back to the default balanced tier failed: raw=%q effective=%q", got.UpscaleModel, got.upscaleModel())
 	}
 
-	// 4. 一键清理 AI 派生缓存
+	// Clear the AI-derived cache in one action.
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	h.click(zh.SettingsUpscaleClearCache())
 	h.until("cache cleared", func() bool { return h.a.upscale.cacheBytes == 0 })
 
-	// 5. 卸载插件
+	// Uninstall the plugin.
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
 	h.until("lightweight model uninstalled", func() bool {
@@ -1296,7 +1296,7 @@ func TestUpscaleReaderJumpPreemptsAndRetainsCompletedPage(t *testing.T) {
 	}
 }
 
-// ioGate 让替身的磁盘操作停在门口，直到测试放行。arrived 数走到门口的次数（门开着也算）。
+// ioGate pauses fake disk operations until released. arrived counts entries at the gate even if it is already open.
 type ioGate struct {
 	mu      sync.Mutex
 	ch      chan struct{}
@@ -1330,7 +1330,7 @@ func (g *ioGate) wait() {
 	}
 }
 
-// returnsPromptly 在另一个协程里跑界面线程上的操作，超时就判失败（先放行，免得卡住整个测试）。
+// returnsPromptly runs a UI-thread action in a separate goroutine. On timeout, release the gate before failing so teardown cannot hang.
 func returnsPromptly(t *testing.T, what string, release func(), fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -1350,7 +1350,7 @@ func returnsPromptly(t *testing.T, what string, release func(), fn func()) {
 func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	scanG, clearG, trimG := &ioGate{}, &ioGate{}, &ioGate{}
-	// 统计先数好再等门：放行晚了交回的就是过时的数字
+	// Count first, then block at the gate. Late delivery returns the old count.
 	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { n := c.Usage(); scanG.wait(); return n })
 	setForTest(t, &upscaleCacheTrim, func(root string, limit int64) { trimG.wait(); upscale.Trim(root, limit) })
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error { clearG.wait(); return c.Clear() })
@@ -1371,7 +1371,7 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 		h.until(what, func() bool { return h.a.inflight.Load() == 0 && cond() })
 	}
 
-	// 1. 打开设置页时统计占用放在后台，统计出来之前是载入中，不把还没量的 0 当占用显示。
+	// On opening Settings, calculate usage in the background. Show loading until it is measured, not an unmeasured zero.
 	scanG.shut()
 	returnsPromptly(t, "Settings page opened", scanG.open, func() { h.openSettings(zh.SettingsTabRead()) })
 	h.tt.Frame()
@@ -1383,8 +1383,8 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	settle("统计出占用", func() bool { return h.a.upscale.cacheBytes == want && h.tt.HasText(sizeText(zh, want)) })
 
-	// 2. 清空在后台进行，期间按钮不可用；清空期间开始的统计交回的旧数字不能盖掉清空的结果：
-	// 统计先数到清空前的占用，等清空连同界面上的收尾都做完，才放它交回。
+	// Clear in the background with the button disabled. An older count started before deletion must not overwrite its result.
+	// Measure the pre-clear usage, hold the result until the clear and UI completion finish, then deliver it.
 	clearG.shut()
 	returnsPromptly(t, "cache cleared", clearG.open, func() { h.click(zh.SettingsUpscaleClearCache()) })
 	if !h.a.upscale.cacheClearing {
@@ -1408,7 +1408,7 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 		t.Fatalf("A late pre-clear usage count overwrote the cleared result: %d", got)
 	}
 
-	// 3. 改上限后裁剪与统计都在后台。
+	// On a limit change, trim and count in the background.
 	if err := cache.Put("entry", bytes.Repeat([]byte{7}, 4096)); err != nil {
 		t.Fatal(err)
 	}
@@ -1421,8 +1421,8 @@ func TestSettingsUpscaleCacheDiskIOOffUIThread(t *testing.T) {
 	settle("按新上限重新统计", func() bool { return h.a.upscale.cacheBytes == want })
 }
 
-// 单独的占用统计（不先裁剪）也要登记：测试收尾等它走完才删缓存目录、换回统计钩子，
-// 不然打开设置页后测试一结束，统计还在走已删的目录、调已换回的钩子。
+// Track a standalone usage count as well. Cleanup waits for it before removing the cache directory or restoring the stat hook.
+// Otherwise opening Settings and finishing the test can leave a worker touching the removed path or restored hook.
 func TestUpscaleCacheScanIsJoined(t *testing.T) {
 	g := &ioGate{}
 	setForTest(t, &upscaleCacheUsage, func(c *upscale.Cache) int64 { g.wait(); return c.Usage() })
@@ -1453,15 +1453,15 @@ func TestUpscaleCacheScanIsJoined(t *testing.T) {
 	}
 }
 
-// 清空删完到界面收尾之间，阅读器存了新页并作废了占用：收尾不能再把 0 当成量出来的定数盖回去，
-// 要重新统计，不然占用一直显示 0、清空按钮一直不可用。
+// If the reader saves a new page after deletion but before UI completion, the clear callback must not overwrite invalidated usage with a presumed zero.
+// Recount instead; otherwise usage can remain stuck at zero and the Clear button stay disabled.
 func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	var h *harness
 	late := bytes.Repeat([]byte{9}, 4096)
 	setForTest(t, &upscaleCacheClear, func(c *upscale.Cache) error {
 		err := c.Clear()
-		// 阅读器在删完之后存的页，它的出图结果先于清空的收尾回到界面线程（同 finishPageUpscaleResult）
+		// Deliver the new page's result on the UI thread before clear completion, as finishPageUpscaleResult does.
 		if err := c.Put("late", late); err != nil {
 			panic(err)
 		}
@@ -1485,7 +1485,7 @@ func TestUpscaleCacheRecountsAfterClear(t *testing.T) {
 	}
 }
 
-// progressCount 数界面上可访问树里的载入指示。
+// progressCount counts progress indicators in the accessibility tree.
 func progressCount(h *harness) int {
 	n := 0
 	for _, node := range h.tt.Access().Nodes {
@@ -1496,8 +1496,8 @@ func progressCount(h *harness) int {
 	return n
 }
 
-// 没装插件但留着旧缓存：占用量出来之前不知道要不要显示缓存的几行，先占一行载入中，
-// 量出来有占用再换成上限与占用；清空后量出来是 0，缓存的几行连同载入中一起收起。
+// If a removed plugin has a remaining cache, show one loading row while measuring whether cache controls should appear.
+// Positive usage reveals limit and usage rows. A post-clear measurement of zero hides those rows and the loading indicator.
 func TestUpscaleCacheProbeWithoutEngines(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1533,28 +1533,28 @@ func TestUpscaleCacheProbeWithoutEngines(t *testing.T) {
 	})
 }
 
-// joinCacheWorkers 登记在临时目录与替身钩子之后、先于它们执行的收尾（t.Cleanup 后登记先跑）：
-// 放行并等后台的缓存任务都做完，测试中途失败时也不让任务在钩子换回、目录删掉之后接着跑。
+// Register joinCacheWorkers after the temporary directory and fake hooks, so it runs before their cleanup in LIFO order.
+// Unblock and join all background cache work even on failure, before restoring hooks or removing the directory.
 func joinCacheWorkers(t *testing.T, h *harness, gates ...*ioGate) {
 	t.Cleanup(func() {
 		for _, g := range gates {
 			g.open()
 		}
-		// 做完的任务还有交回界面线程的收尾排着，一并跑掉
+		// Completed workers may still have UI callbacks queued. Drain those too.
 		if err := h.drainWithin("Cache task cleanup", func() bool { return h.a.inflight.Load() == 0 && !h.a.cacheJobsActive() }, 5*time.Second); err != nil {
 			t.Error(err)
 		}
 	})
 }
 
-// useCacheRoot 把缓存放进 dir，并登记一个收尾等后台的占用统计走完：登记在 dir 之后，先于删目录执行，
-// 也先于更早登记的换回统计钩子。统计不登记在 cacheJobs 里，stopApp 之外只有这里等它。
+// useCacheRoot puts the cache in dir and registers a cleanup to join the background usage count before deleting dir.
+// It also runs before restoring the earlier stat hook. Usage counts are not in cacheJobs; only this helper and stopApp wait for them.
 func (h *harness) useCacheRoot(dir string) {
 	h.a.cacheRoot = dir
 	h.t.Cleanup(h.a.upscale.cacheScans.Wait)
 }
 
-// cacheHarness 连上虚构服务端、把缓存放进临时目录，并在当前服务端的缓存里放一份 4 KiB 的派生图。
+// cacheHarness connects to a fake server, sets a temporary cache root, and seeds one 4 KiB derived image for that server.
 func cacheHarness(t *testing.T, gates ...*ioGate) (*harness, *upscale.Cache) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -1570,7 +1570,7 @@ func cacheHarness(t *testing.T, gates ...*ioGate) (*harness, *upscale.Cache) {
 	return h, cache
 }
 
-// 设置里连着存几次缓存上限：排队的裁剪轮到时已被新上限取代就不删，只按最新的上限裁。
+// After rapid limit saves, a queued trim superseded by a newer limit must not delete anything. Apply only the latest limit.
 func TestSettingsUpscaleCacheTrimsSerialize(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1594,7 +1594,7 @@ func TestSettingsUpscaleCacheTrimsSerialize(t *testing.T) {
 	h.until("First trim started", func() bool { return len(calls()) == 1 })
 	h.a.setUpscaleCacheLimit(2)
 	h.a.setUpscaleCacheLimit(3)
-	time.Sleep(50 * time.Millisecond) // 给排队的裁剪机会抢在门口之前开跑：串行时它们只能等锁
+	time.Sleep(50 * time.Millisecond) // Let queued trims try to run while the gate is occupied. With serialization, they can only wait for the lock.
 	if got := calls(); len(got) != 1 {
 		t.Fatalf("A later trim started before the previous trim finished: %v", got)
 	}
@@ -1606,7 +1606,7 @@ func TestSettingsUpscaleCacheTrimsSerialize(t *testing.T) {
 	}
 }
 
-// 清空和设置里的裁剪排成一队：裁剪按走目录时数到的总量删，同时清空会让它把别的服务端的缓存多删掉。
+// Serialize clearing and Settings trimming: trim uses the total seen during its scan, so a concurrent clear could cause it to delete too much from another server.
 func TestSettingsUpscaleCacheClearWaitsTrim(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1619,7 +1619,7 @@ func TestSettingsUpscaleCacheClearWaitsTrim(t *testing.T) {
 	h.a.setUpscaleCacheLimit(1)
 	h.until("crop started", func() bool { return g.arrived.Load() == 1 })
 	h.a.clearUpscaleCache()
-	time.Sleep(50 * time.Millisecond) // 给清空机会抢在裁剪做完之前开跑：排队时它只能等锁
+	time.Sleep(50 * time.Millisecond) // Let clear try to start before trim completes. With serialization, clear can only wait for the lock.
 	if cleared.Load() != 0 {
 		t.Fatal("Cache clear started before the trim finished")
 	}
@@ -1630,8 +1630,8 @@ func TestSettingsUpscaleCacheClearWaitsTrim(t *testing.T) {
 	}
 }
 
-// 裁剪走遍所有服务端的缓存：裁剪期间换了会话，新会话裁剪前数的占用要作废重数，
-// 旧会话那次统计的结果不能套到新会话上。
+// Trimming scans all servers. If the session switches mid-trim, invalidate any usage the new session counted before the trim and count again.
+// Do not apply the old session's count to the new one.
 func TestSettingsUpscaleCacheTrimOutlivesSession(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1664,8 +1664,8 @@ func TestSettingsUpscaleCacheTrimOutlivesSession(t *testing.T) {
 	}
 }
 
-// 清空期间退出登录又登上同一台服务端：新会话用的还是这个缓存目录，删完前数的占用要作废重数，
-// 旧会话清空的结果不套到新会话上。
+// If the user signs out during clear and signs back into the same server, the new session shares the cache directory. Invalidate and recount any pre-clear usage.
+// Do not apply the old session's clear result to the new session.
 func TestSettingsUpscaleCacheClearOutlivesSameServerLogin(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1698,8 +1698,8 @@ func TestSettingsUpscaleCacheClearOutlivesSameServerLogin(t *testing.T) {
 	}
 }
 
-// 裁剪进行中又开了一次统计（存了新页、回到设置页）：那次统计数在删除之前，
-// 裁剪做完后不能留着它，而要用裁剪之后数的占用。
+// Saving a page and returning to Settings can start a count while trimming is in flight, before the files are removed.
+// After trimming, use a post-trim measurement rather than that count.
 func TestSettingsUpscaleCacheTrimSupersedesEarlierScan(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	g := &ioGate{}
@@ -1710,7 +1710,7 @@ func TestSettingsUpscaleCacheTrimSupersedesEarlierScan(t *testing.T) {
 	g.shut()
 	h.a.setUpscaleCacheLimit(1)
 	h.until("crop started", func() bool { return g.arrived.Load() == 1 })
-	h.a.upscale.cacheKnown = false // 存了新页（finishPageUpscaleResult）后回到设置页
+	h.a.upscale.cacheKnown = false // Save a page through finishPageUpscaleResult and return to Settings.
 	h.a.refreshUpscaleCacheUsage()
 	h.until("Usage measured before trimming", func() bool { return h.a.upscale.cacheMeasured && h.a.upscale.cacheBytes == want })
 	g.open()
@@ -1720,7 +1720,7 @@ func TestSettingsUpscaleCacheTrimSupersedesEarlierScan(t *testing.T) {
 	}
 }
 
-// 清空还在后台做时退出：窗口先藏起来，界面线程不等磁盘；清空做完才退出，超过退出等待的时限也不丢下它。
+// If the user quits during a background clear, hide the window and keep disk waits off the UI thread. Even after the shutdown deadline, exit only when the clear completes.
 func TestQuitWaitsUpscaleCacheClearOffUIThread(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	setForTest(t, &quitWait, 20*time.Millisecond)
@@ -1741,7 +1741,7 @@ func TestQuitWaitsUpscaleCacheClearOffUIThread(t *testing.T) {
 	if f.hidden != 1 || f.quits != 0 {
 		t.Fatalf("window hidden %d times, app quit %d times", f.hidden, f.quits)
 	}
-	time.Sleep(5 * quitWait) // 退出等待的时限过了，到点的收尾已排进界面线程
+	time.Sleep(5 * quitWait) // The shutdown wait has expired and its timeout callback is queued on the UI thread.
 	returnsPromptly(t, "quit cleanup after wait expires", g.open, func() { h.drain("Quit wait deadline", func() bool { return true }) })
 	if f.quits != 0 {
 		t.Fatal("The quit deadline abandoned a cache clear already in progress")
@@ -1756,8 +1756,8 @@ func TestQuitWaitsUpscaleCacheClearOffUIThread(t *testing.T) {
 	}
 }
 
-// slowStopRunner 模拟收尾很慢的执行器：推理不理会取消、Close 与 StopEngine 都要等 release，
-// 和真实子进程在取消宽限期、关闭等待里耗掉的几秒一样。
+// slowStopRunner imitates slow teardown: inference ignores cancellation, and Close and StopEngine both wait for release.
+// This models the seconds a real subprocess can spend in cancel grace periods and shutdown waits.
 type slowStopRunner struct {
 	release chan struct{}
 	started chan struct{}
@@ -1799,7 +1799,7 @@ func (r *slowStopRunner) marks() []string {
 	return slices.Clone(r.order)
 }
 
-// promptly 在另一个协程里跑界面线程上的调用，超时就判失败（先放开执行器，免得卡住整个测试）。
+// promptly runs the UI-thread call in a separate goroutine. Release the fake runner before failing a timeout so teardown does not hang.
 func promptly(t *testing.T, what string, release chan struct{}, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -1863,7 +1863,7 @@ func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
 	runner := &slowStopRunner{release: make(chan struct{}), started: make(chan struct{}, 1)}
 	h.a.upscale.runner = runner
 	h.a.upscaleScheduler()
-	// 先换一次会话留下一个后台关闭中的执行器：卸载要等它放开插件文件再动手。
+	// Switch sessions once to leave a runner closing in the background. Uninstall waits for it to release the plugin files.
 	promptly(t, "switch sessions", runner.release, h.a.resetSession)
 
 	promptly(t, "uninstall extension", runner.release, func() { h.a.uninstallEngine(upscale.EngineSpan) })
@@ -1884,7 +1884,7 @@ func TestUpscaleUninstallStopsWorkerInBackground(t *testing.T) {
 	}
 }
 
-// 退出时要等后台卸载做完：卸载在后台跑，退出若不等它，删插件就半途被丢下了。
+// Exit must join background uninstall rather than abandoning plugin deletion midway.
 func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
@@ -1920,7 +1920,7 @@ func TestUpscaleQuitWaitsForBackgroundUninstall(t *testing.T) {
 	}
 }
 
-// 卸载进行中阅读器不派新推理：否则新拉起的执行器会占住正要删除的插件文件。
+// Do not schedule inference while uninstall is in flight; a newly started runner could hold the files being deleted.
 func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader
@@ -1930,7 +1930,7 @@ func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
 	defer h.a.closeUpscale()
 	h.a.upscale.removing = map[upscale.EngineID]bool{upscale.EngineCoreMLWaifu: true}
 	act(func() { h.a.setEnhance(enhanceAI) })()
-	// 先定路线再派推理：等第 1 页要么排进推理，要么定成不走 AI
+	// Wait until page 1 has either entered inference or been classified as not needing AI.
 	h.until("Routing chosen for page 1", func() bool { return r.pages[0].upscaleKey != "" || r.pages[0].upscaleDone })
 	h.settle()
 	for i := range r.pages {
@@ -1948,7 +1948,7 @@ func TestUpscaleReaderStopsSchedulingDuringUninstall(t *testing.T) {
 	h.until("Scheduling resumes after uninstall", func() bool { return r.pages[0].upscaleKey != "" })
 }
 
-// 超分输出与裁边、滤镜无关：推理途中改了观感，在途那页照常跑完，按新设置处理后显示，不取消重跑。
+// Upscale output is independent of cropping and filters. A mid-inference appearance change lets the work finish and applies the new look afterward, without cancellation or reinference.
 func TestUpscaleLookChangeKeepsInFlightInference(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	r := h.a.reader

@@ -17,25 +17,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// workLinkSearch 是「关联来源」的一轮全局搜索：改词、换语言范围都新建一份，回包按指针身份认领。
+// workLinkSearch represents one Link Source search. Changing the query or language scope starts a new object; pointer identity rejects stale responses.
 type workLinkSearch struct {
 	q         string
-	spellings []string // 原词在前，再是简体、繁体写法
+	spellings []string // Try the original spelling first, then Simplified and Traditional Chinese variants.
 	all       bool
 	currentID string
-	lang      string // 当前条目所在图源的语言；不知道时为空
+	lang      string // Current entry's source language, or empty if unknown.
 	srcState  loadState
-	hits      []*searchHit // 当前图源排最后
+	hits      []*searchHit // Search the current source last.
 
 	ctx    context.Context
 	cancel context.CancelFunc
 	slots  chan struct{}
 }
 
-// workLinkGroupSize 是每个图源最多列出的结果数；最可能是同一部的另列在最前。
+// workLinkGroupSize caps results per source; put likely matches in a separate leading group.
 const workLinkGroupSize = 5
 
-// workLinkToastLife 是关联后可以撤销的时长。
+// workLinkToastLife is the time window for undoing a link.
 const workLinkToastLife = 10 * time.Second
 
 func (a *app) startWorkLink(d *detail) {
@@ -63,7 +63,7 @@ func (a *app) searchWorkLink(d *detail) {
 	}
 	var slots chan struct{}
 	if prev := w.link; prev != nil {
-		// 旧请求正在退出时也占用额度，免得快速改词叠出更多外部请求。
+		// Let old requests hold their slots until they exit so rapid retyping does not multiply requests.
 		slots = prev.slots
 		prev.cancel()
 	}
@@ -106,7 +106,7 @@ func (a *app) finishWorkLinkSources(d *detail, s *workLinkSearch, r []backend.So
 	}
 }
 
-// workLinkTargets 是要搜的图源：默认只搜当前图源同语言的，当前图源排最后。
+// workLinkTargets defaults to sources in the current source's language and puts the current source last.
 func workLinkTargets(sources []source, currentID string, all bool) []*searchHit {
 	list := make([]migration.Source, 0, len(sources))
 	byID := make(map[string]source, len(sources))
@@ -117,7 +117,7 @@ func workLinkTargets(sources []source, currentID string, all bool) []*searchHit 
 	var hits []*searchHit
 	lang := byID[currentID].lang
 	if byID[currentID].local() {
-		lang = "" // 本地漫画不属于哪种语言，搜全部图源
+		lang = "" // Local titles have no source language, so search all sources.
 	}
 	for _, src := range migration.Sources(list, currentID, lang, all) {
 		hits = append(hits, &searchHit{src: byID[src.ID], state: searchWait})
@@ -145,7 +145,7 @@ func (a *app) retryWorkLink(d *detail) {
 	}
 }
 
-// fetchWorkLinkHit 在一个图源里把每种写法都搜一遍，合并结果；有一种写法搜到就不算失败。
+// fetchWorkLinkHit searches each spelling in one source and combines hits. Hits from any spelling take precedence over request errors.
 func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 	sess, ctx, slots := a.conn, s.ctx, s.slots
 	src, spellings, timeout := hit.src, s.spellings, searchWaitFor
@@ -213,7 +213,7 @@ func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 type workLinkRow struct {
 	m       *manga
 	inLib   bool
-	variant bool // 书名写法与正在看的不同，繁简转换后才相同
+	variant bool // The title differs in spelling from the current one but matches after Simplified/Traditional normalization.
 }
 
 type workLinkGroup struct {
@@ -222,9 +222,9 @@ type workLinkGroup struct {
 	rows    []workLinkRow
 }
 
-// workLinkResults 排出结果：繁简转换后书名相同、还没关联的排最前；再是书库里书名或图源名含搜索词的，
-// 图源搜不到的（本地漫画、书名不同的）也能从这里关联；其余按图源分组，前面列过的不再重复。
-// cur 是正在看的条目，members 是已在这部作品里的。
+// workLinkResults starts with unlinked title matches after Simplified/Traditional normalization, then library matches on title or source name.
+// This lets local entries or differently named titles absent from source search still be linked. Group remaining results by source without repeating prior entries.
+// cur is the open entry; members are entries already linked into this work.
 func workLinkResults(hits []*searchHit, currentID string, cur *manga, members []int, library []*manga, q string) (best, lib []workLinkRow, groups []workLinkGroup) {
 	key := titleKey(cur.title)
 	plain := plainTitleKey(cur.title)
@@ -268,19 +268,19 @@ func workLinkResults(hits []*searchHit, currentID string, cur *manga, members []
 	return best, lib, groups
 }
 
-// plainTitleKey 是不做繁简转换的 titleKey，用来认出「繁简同名」。
+// plainTitleKey uses titleKey without Simplified/Traditional conversion to distinguish exact spelling from a script-normalized match.
 func plainTitleKey(title string) string {
 	return titleKeyWith(title, false)
 }
 
 type workLinkUndo struct {
 	current, candidate int
-	workLinkChange     // 撤销时只去掉这次并进去的条目
+	workLinkChange     // Undo removes only the entry joined by this operation.
 	added              bool
 }
 
-// linkWorkCandidate 只改变关联。旧服务端沿用先收藏再关联的流程。
-// inLib 是搜索结果里服务端给的收藏状态：别处刚收藏、本地书库还没刷新的条目不再加入书库，撤销时也不移出。
+// linkWorkCandidate updates grouping. For older backends only, add the candidate first if it is not already in the library.
+// inLib is the backend's membership flag. An entry added elsewhere but missing from the local cache does not get re-added or removed on undo.
 func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 	w := d.work
 	if a.shownDetail() != d || w == nil || !w.supported || w.writing || w.linking != 0 || cand == nil || cand.id == d.m.id {
@@ -358,7 +358,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 	})
 }
 
-// workWriteError 把分组写入的错误说成用户能看懂的原因。
+// workWriteError expresses grouping failures in terms the user can act on.
 func workWriteError(err error) catalogError {
 	if ce, ok := err.(catalogError); ok {
 		return ce
@@ -369,7 +369,7 @@ func workWriteError(err error) catalogError {
 	return func(m locales.Messages) string { return errorDetail(m, err) }
 }
 
-// undoWorkLink 把刚关联的条目移出作品，是这次才加入书库的也移出书库。
+// undoWorkLink unlinks the entry just added to the work. Also remove it from the library if this operation was what added it there.
 func (a *app) undoWorkLink(u workLinkUndo) {
 	works, ok := a.conn.(backend.Works)
 	if !ok || u.added && !a.startLibraryWrite() {
@@ -413,7 +413,7 @@ func unlinkWorkMember(ctx context.Context, works backend.Works, u workLinkUndo) 
 		}
 	}
 	if u.joined == 0 {
-		return nil // 本来就在同一部作品里，关联没有改动
+		return nil // The entries were already in the same work, so linking did not change anything.
 	}
 	w, err := workForManga(ctx, works, u.candidate)
 	if err != nil {
@@ -439,7 +439,7 @@ func unlinkWorkMember(ctx context.Context, works backend.Works, u workLinkUndo) 
 	return replaceWorkMembers(ctx, works, w, primary, remaining)
 }
 
-// workSameTitleCandidates 是书库里繁简转换后与正在看的同名、还没关联的条目。
+// workSameTitleCandidates returns unlinked library entries whose titles match after Simplified/Traditional normalization.
 func (a *app) workSameTitleCandidates(d *detail) []*manga {
 	key := titleKey(d.m.title)
 	if key == "" {
@@ -517,7 +517,7 @@ func (a *app) workLinkResultsView(d *detail, m locales.Messages) {
 	if s == nil {
 		return
 	}
-	// 书库里的条目不靠图源搜索，图源列表没取到时也照样列出
+	// Library matches do not depend on remote source search and remain available when source loading fails.
 	best, lib, groups := workLinkResults(s.hits, s.currentID, d.m, w.work.MangaIDs, a.mangas, s.q)
 	if len(best) > 0 {
 		workLinkLabel(m.WorkBestMatches())

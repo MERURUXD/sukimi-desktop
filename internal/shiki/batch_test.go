@@ -13,8 +13,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Shiki 一个 JSON 请求体最多 1 MiB：条数没到 api.MaxBatch 但字节超了的写入要再分批，
-// 不然整批回 too_large，一条也没写进去。
+// A Shiki JSON body is limited to 1 MiB. Split writes that exceed the byte limit even if they are within the item count.
+// Otherwise the whole batch returns too_large and nothing is written.
 func TestMetaWritesSplitPastServerBodyLimit(t *testing.T) {
 	_, se := seeded(t)
 	value := strings.Repeat("v", 120)
@@ -42,7 +42,7 @@ func TestMetaWritesSplitPastServerBodyLimit(t *testing.T) {
 	}
 }
 
-// 从 Suwayomi 搬标记时按 Mihon 图源与地址认作品，整库一起问；标题地址加起来很容易超过 1 MiB。
+// Import matches Suwayomi entries by Mihon source and URL. Titles and URLs across a full library can easily exceed 1 MiB.
 func TestResolveOriginsSplitsPastServerBodyLimit(t *testing.T) {
 	_, se := seeded(t)
 	refs := make([]backend.MangaRef, api.MaxBatch)
@@ -50,7 +50,7 @@ func TestResolveOriginsSplitsPastServerBodyLimit(t *testing.T) {
 		refs[i] = backend.MangaRef{ID: i + 1, Mihon: "4242", SourceName: "虚构图源",
 			URL: fmt.Sprintf("/manga/%05d/a-fairly-long-slug-of-the-fictional-series", i), Title: fmt.Sprintf("一部标题相当长的虚构漫画作品 %05d", i)}
 	}
-	refs[0].URL = "/m/star" // 已经在书库里的那部要认回原来的作品
+	refs[0].URL = "/m/star" // Resolve the entry already in the library to its existing title ID.
 	ids, err := se.ResolveOrigins(ctx, refs)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestResolveOriginsSplitsPastServerBodyLimit(t *testing.T) {
 	}
 }
 
-// 一条标签编辑最多 64 KiB，二十来部作品一起改就超过 1 MiB。
+// A tag edit may occupy 64 KiB, so editing about twenty titles can exceed the 1 MiB cap.
 func TestSetWorkMarksSplitsPastServerBodyLimit(t *testing.T) {
 	const n = 20
 	b := shikitest.Backup{Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}}}

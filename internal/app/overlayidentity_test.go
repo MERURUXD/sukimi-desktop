@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 开着详情页「在书库」菜单的界面，动效打开。这个菜单排在后开的浮层前面，缩完删掉时不能影响它们。
+// Start with the Details library-membership menu open and motion enabled. It precedes later overlays and must not disturb them when removed after closing.
 func libraryMenuOpen(t *testing.T) *harness {
 	h := detailHarness(t, 2)
 	h.until("mark", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
@@ -73,7 +73,7 @@ func TestDialogFromMenuEntersOnce(t *testing.T) {
 	}
 }
 
-// 红色通道变化超过 6 的像素数。
+// Count pixels whose red channel changed by more than 6.
 func changedPixels(a, b *image.RGBA) (n int) {
 	for p := 0; p < len(a.Pix); p += 4 {
 		if d := int(a.Pix[p]) - int(b.Pix[p]); d > 6 || d < -6 {
@@ -83,9 +83,9 @@ func changedPixels(a, b *image.RGBA) (n int) {
 	return n
 }
 
-// 浮层只经定了键的 openDialog、popMorph 和右键菜单的 popPanel（二级菜单挂在父菜单项上）打开。
+// Open overlays only through the keyed openDialog, popMorph, or context-menu popPanel. Submenus belong to their parent items.
 func TestOverlaysAreKeyed(t *testing.T) {
-	// 1.0 的弹出层是 AttachTo，不再有 Popover。
+	// MyGO 1.0 uses AttachTo for overlays instead of Popover.
 	entry := map[string][]string{"DialogBase": {"openDialog"}, "Dialog": {"openDialog"}, "Modal": {"openDialog"},
 		"PopoverBase": {"popMorph"}, "Popover": {"popMorph"}, "AttachTo": {"popMorph", "popPanel"}}
 	files, err := filepath.Glob("*.go")
@@ -104,7 +104,7 @@ func TestOverlaysAreKeyed(t *testing.T) {
 		}
 		for _, decl := range f.Decls {
 			ast.Inspect(decl, func(n ast.Node) bool {
-				// 只看调用：ui.Modal 之类的名字也可能作别的用途引用
+				// Check call sites only; symbols such as ui.Modal may be referenced for other reasons.
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true

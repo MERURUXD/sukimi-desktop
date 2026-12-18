@@ -51,7 +51,7 @@ type rig struct {
 	timers []func()
 	saved  []Write
 	done   []Write
-	gate   chan struct{} // 非 nil 时阻塞写入
+	gate   chan struct{} // A nonnil blocker pauses the write.
 }
 
 func newRig(t *testing.T) *rig {
@@ -159,11 +159,11 @@ func TestSyncerWritesOneAtATimeInOrder(t *testing.T) {
 	r := newRig(t)
 	r.gate = make(chan struct{})
 	r.s.Set(Write{Chapter: 7, Page: 1})
-	r.s.Flush() // 第一个发出去，卡在服务端
+	r.s.Flush() // Send the first write and block it on the server.
 	r.s.Set(Write{Chapter: 7, Page: 5, Read: true})
 	r.s.Flush()
 	r.s.Set(Write{Chapter: 7, Page: 2})
-	r.s.Flush() // 和排着的同一话合并：页码取新的，已读留着
+	r.s.Flush() // Merge into the queued write for the same chapter, using the latest page while preserving the read flag.
 	r.s.Set(Write{Chapter: 8, Page: 3})
 	r.s.Flush()
 	for range 3 {
@@ -185,7 +185,7 @@ func TestSyncerStaleTimerDoesNothing(t *testing.T) {
 	stale := r.timers[0]
 	r.s.Flush()
 	r.settle(1)
-	stale() // 已经写掉的那次计时到点
+	stale() // The timer expires for the write that already completed.
 	r.s.Set(Write{Chapter: 7, Page: 2})
 	stale()
 	time.Sleep(10 * time.Millisecond)
@@ -194,12 +194,12 @@ func TestSyncerStaleTimerDoesNothing(t *testing.T) {
 	}
 }
 
-// 没写成的那次已经过时（同一话后面还有没发出的写入）：已读并过去，页码照新的；在途的改不了、别的话的不算。
+// A failed write superseded by a queued write for the same chapter contributes only its read flag. Do not change sent writes or writes for other chapters.
 func TestSyncerAbsorbFoldsReadIntoLaterWrite(t *testing.T) {
 	r := newRig(t)
 	r.gate = make(chan struct{})
 	r.s.Set(Write{Chapter: 8, Page: 1})
-	r.s.Flush() // 在途，卡在服务端
+	r.s.Flush() // An in-flight write is blocked on the server.
 	r.s.Set(Write{Chapter: 7, Page: 1})
 	r.s.Flush()
 	r.s.Set(Write{Chapter: 7, Page: 2})

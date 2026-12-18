@@ -110,7 +110,7 @@ func TestLiveReconnectsAfterDrop(t *testing.T) {
 		ackAndSubscribe(t, read, send)
 		send(next(`{"n":` + string(rune('0'+n)) + `}`))
 		if n == 1 {
-			return // 不发关闭帧直接断开，像网络掉线
+			return // Drop the connection without a close frame, as in a network interruption.
 		}
 		for {
 			if m := read(); m.Type == "ping" {
@@ -230,7 +230,7 @@ func TestLiveNoLoginServerSendsNoAuth(t *testing.T) {
 	}
 }
 
-// 真服务端对无效令牌照常 ack，订阅时才回 error 报 Unauthorized。
+// The server acknowledges an invalid token first and sends Unauthorized only after subscription.
 func TestLiveUnauthorizedAfterAckRenews(t *testing.T) {
 	ws := &fakeWS{t: t}
 	ws.conn = func(n int, c *websocket.Conn, read func() wsMessage, send func(wsMessage)) {

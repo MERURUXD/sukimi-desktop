@@ -52,7 +52,7 @@ func (f *Server) SetDownloaded(id int, downloaded bool) {
 	f.downloadedChapters[id] = downloaded
 }
 
-// FinishDownload 模拟服务端下完一话并记为已下载；stay 为真时留在队列里标 FINISHED，否则移出队列。
+// FinishDownload marks a simulated chapter downloaded. With stay, leave it in the queue as FINISHED; otherwise remove it.
 func (f *Server) FinishDownload(id int, stay bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

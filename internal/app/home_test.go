@@ -17,7 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 假服务端默认：1、3 未读完（7h/21h 前），2 已读完；书库阅读时间为 2025 年，故 2 落入「好久没看」。
+// Fake server defaults: titles 1 and 3 are unfinished (7 and 21 hours ago). Title 2 is finished and its 2025 library read date puts it in the long-unread widget.
 func homeHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -25,18 +25,18 @@ func homeHarness(t *testing.T) *harness {
 	return h
 }
 
-// 隐藏周视图、统计与下载模块，避免同名封面干扰点击或断言
+// Hide week, statistics, and downloads to avoid duplicate covers affecting clicks or assertions.
 func (h *harness) onlyShelves() {
 	h.a.cfg.Home.Hidden = []string{"week", "stats", "downloads"}
 }
 
 func (h *harness) homeLoaded() bool {
 	p := h.a.homePage
-	// 默认隐藏 NSFW：标记读到前首页先不列作品
+	// NSFW titles are hidden by default, so Home withholds titles until marks load.
 	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0 && (h.a.marksReady(marks.NSFW) || h.a.marks.noUser)
 }
 
-// 匹配受服务端时间影响的相对时间等动态文案
+// Match dynamic copy such as relative times without depending on the server clock.
 func (h *harness) hasTextLike(prefix, suffix string) bool {
 	for _, s := range h.tt.Texts() {
 		if strings.HasPrefix(s, prefix) && strings.HasSuffix(s, suffix) {
@@ -119,7 +119,7 @@ func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.Chapters = 3
 	h.connect()
-	// 作品 2 读完了前两话，第 3 话是下一话
+	// Title 2 has finished its first two chapters; chapter 3 is next.
 	h.until("Home", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeSwitchManga("虚构作品 2")) })
 	h.click(zh.HomeSwitchManga("虚构作品 2"))
 	h.until("manga 2", func() bool {
@@ -185,7 +185,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	h.fake.Mangas = 4
 	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
-	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(testerNow(h.tt).Add(-72*time.Hour).Unix(), 10)) // 按测试时钟算，界面「现在」早于真时钟
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(testerNow(h.tt).Add(-72*time.Hour).Unix(), 10)) // The UI's current time on the test clock precedes the wall clock.
 	h.onlyShelves()
 	h.connect()
 	h.until("three Home modules", func() bool {
@@ -198,8 +198,8 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 		t.Errorf("Read later did not show how long ago the title was added: %q", h.tt.Texts())
 	}
 
-	// 1280 宽：内容区 996，半宽 488。顺序是 继续阅读 | 好久没看 | 稍后再看（整宽）| 随机推荐：
-	// 好久没看后面紧跟整宽，右格留空，随机推荐不回填上去
+	// At width 1280, content is 996 and half width is 488. Order: Continue Reading, long-unread, Read Later (full width), Random Picks.
+	// The full-width widget following long-unread leaves a blank cell; Random Picks does not backfill it.
 	h.tt.Resize(float32(1280), float32(1600))
 	h.tt.Frame()
 	h.tt.Frame()
@@ -209,7 +209,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	if !(stale.Y < later.Y && later.Y < random.Y) || later.X != stale.X || random.X != stale.X {
 		t.Errorf("Home modules are out of order: Haven't read in a while %v, Read later %v, Random picks %v", stale, later, random)
 	}
-	// 把随机推荐挪到稍后再看前面，两张半宽并排
+	// Move Random Picks before Read Later so the two half-width widgets share a row.
 	h.a.homeMove("random", -1)
 	h.tt.Frame()
 	h.tt.Frame()
@@ -219,7 +219,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 		t.Errorf("The half-width modules were not side by side: Haven't read in a while %v, Random picks %v", stale, random)
 	}
 
-	// 860 宽：内容区 576，半宽放不下两张，各占一行
+	// At width 860, content is 576; two half-width widgets do not fit and each takes a row.
 	h.tt.Resize(float32(860), float32(1600))
 	h.tt.Frame()
 	h.tt.Frame()
@@ -231,7 +231,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 }
 
 func TestHomeTileCount(t *testing.T) {
-	// 卡宽 → 张数
+	// Expected item count by card width.
 	for card, want := range map[float32]int{380: 3, 398: 3, 568: 4, 576: 4, 808: 5, 816: 5, 1156: 7, 1636: 10} {
 		w := card - 2*homeCardPad
 		n := homeTileCount(w)
@@ -257,7 +257,7 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 	h.connect()
 	h.until("random recommendations", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeRandomNewBatch()) })
 	p := h.a.homePage
-	// 封面无障碍标签与标题文本相邻重复，去重相邻项
+	// Deduplicate adjacent occurrences of the accessible cover name and visible title.
 	shown := func() []string {
 		var out []string
 		for _, s := range h.tt.Texts() {
@@ -267,7 +267,7 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 		}
 		return out
 	}
-	// 1000 宽的窗口放不下两张半宽卡片，随机推荐占满一行
+	// At width 1000, two half-width cards do not fit, so Random Picks spans its row.
 	n := homeTileCount(1000 - pageLeft - shelfRight - 2*homeCardPad)
 	before := shown()
 	if len(before) != n {
@@ -396,7 +396,7 @@ func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
 	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
 		t.Errorf("The page count is known, but there is no progress bar: %+v", r.Target)
 	}
-	// 20 格刻度按比例填：读到四分之一，头一格亮、末一格暗
+	// Fill the 20 ticks proportionally: one quarter read lights the first but not the last.
 	h.settle()
 	ticks, ok := h.tt.Find(zh.HomeReadPageOf(5, 20))
 	if !ok {
@@ -429,7 +429,7 @@ func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
 	h.click(zh.NavHistory())
 	h.until("history list", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("虚构作品 2") })
 	removeHistoryRow(t, h, "虚构作品 2")
-	// 移除后本来就重读一次书库，等它结束再计数
+	// Removal already reloads the library once. Wait for the reload before counting.
 	h.until("removal", func() bool { return h.fake.Requests("HideHistory") == 1 && !h.a.history.hiding && !h.a.busy })
 	libraryLoads := h.fake.Requests("Library")
 	h.click(zh.NavHome())
@@ -453,7 +453,7 @@ func (h *harness) tilesCovered() bool {
 	return true
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 go test ./internal/app -run HomeVisual 可导出截图。
+// Set SUKIMI_UI_ARTIFACTS to an output directory and run go test ./internal/app -run HomeVisual to export screenshots.
 func TestHomeVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("run only when exporting UI screenshots")
@@ -492,7 +492,7 @@ func TestHomeVisual(t *testing.T) {
 				r, ok := h.a.homePage.current()
 				return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
 			})
-			h.tt.MoveTo(ui.Point{X: 1, Y: float32(size.h) - 1}) // 移开指针避免封面处于悬停态
+			h.tt.MoveTo(ui.Point{X: 1, Y: float32(size.h) - 1}) // Move the pointer away so the cover is not hovered.
 			h.tt.Advance(2 * time.Second)
 			shot(h, "home-"+mode+"-"+size.name+".png")
 			h.tt.Wheel(ui.Point{X: 700, Y: 500}, 0, 700, false, 0)
@@ -579,7 +579,7 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.click(zh.HomeMangaDetails("虚构作品 1"))
 	h.until("manga details", func() bool { return h.a.shownDetail() != nil })
 	act(func() {
-		h.a.detail.from = "" // 模拟书库里打开、切到首页后留着的详情
+		h.a.detail.from = "" // Simulate opening Details from Library and leaving it retained after switching to Home.
 		h.a.section = sectionHome
 	})()
 	h.until("Home", func() bool { return h.tt.HasText(zh.HomeLaterAll()) })
@@ -589,8 +589,8 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	})
 }
 
-// mygo 的多层 Masks 按亚像素偏移建缓存，滚轮滚动时每帧都会失效重绘；
-// 继续阅读卡片的罩子要用渐变底色而不是遮罩：比较整像素与小数像素滚动的内存分配差异，检测是否回退成遮罩。
+// MyGO keys layered mask caches by subpixel offset, so wheel scrolling would cause a repaint every frame.
+// Continue Reading must use a gradient background for the shade. Compare whole- and fractional-pixel scroll allocations to catch fallback to masks.
 func TestHomeScrollKeepsHeroMask(t *testing.T) {
 	heavyTest(t)
 	for _, style := range []string{"", "ticket"} {
@@ -616,7 +616,7 @@ func homeScrollKeepsHeroMask(t *testing.T, style string) {
 				h.tt.Scroll(ui.Point{X: 700, Y: 500}, 0, dy)
 			}
 		}
-		scroll() // 先热身
+		scroll() // Warm up before measurement.
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
@@ -635,7 +635,7 @@ func homeScrollKeepsHeroMask(t *testing.T, style string) {
 	}
 }
 
-// 设 SUKIMI_HOME_PERF=1 go test ./internal/app -run HomeFrameTime -v 可运行帧耗时基准（CPU 光栅）。
+// Run SUKIMI_HOME_PERF=1 go test ./internal/app -run HomeFrameTime -v for CPU raster frame timing.
 func TestHomeFrameTime(t *testing.T) {
 	if os.Getenv("SUKIMI_HOME_PERF") == "" {
 		t.Skip("Run only when measuring frame times")
@@ -645,7 +645,7 @@ func TestHomeFrameTime(t *testing.T) {
 		t.Skip("Demo assets are unavailable:", err)
 	}
 	h.fake.Chapters = 8
-	// 还原正式版下载队列轮询间隔以贴近真实帧耗
+	// Restore the production download polling interval for representative timings.
 	was := downloadsPoll
 	downloadsPoll = 2 * time.Second
 	t.Cleanup(func() { downloadsPoll = was })

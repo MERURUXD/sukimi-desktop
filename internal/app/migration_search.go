@@ -10,7 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-// migrationSearch 每次查询新建一份，回包用指针身份判断是否还属于当前查询。
+// migrationSearch is allocated per query. Use its pointer identity to reject results from earlier queries.
 type migrationSearch struct {
 	fromID       int
 	q            string
@@ -26,7 +26,7 @@ type migrationSearch struct {
 func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 	var slots chan struct{}
 	if prev := a.migrationSearch; prev != nil {
-		// 旧请求正在退出时也占用额度，避免快速改词叠加外部请求。
+		// Old requests hold their slots until they return, so rapid edits do not multiply external requests.
 		slots = prev.slots
 		a.cancelMigrationSearch()
 	}
@@ -48,7 +48,7 @@ func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 		currentID = d.sourceID
 	}
 	a.later(func() func() {
-		// 从浏览结果打开时可能还没有图源 ID，先读取详情，才能排除旧图源。
+		// An entry opened from a Browse result may not yet have a source ID. Read details first so the original source can be excluded.
 		if currentID == "" {
 			b, err := sess.MigrationBook(ctx, s.fromID, false)
 			if err != nil {

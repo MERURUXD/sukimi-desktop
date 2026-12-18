@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// mangaPage 造一张像放大结果的漫画页：白底、黑色线条、网点与灰阶渐变，边缘做过一次平滑。
+// mangaPage creates a synthetic upscaled page with black lines, halftones, and gray ramps on white, with smoothed edges.
 func mangaPage(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := range img.Pix {
@@ -22,7 +22,7 @@ func mangaPage(w, h int) *image.RGBA {
 			img.Pix[o], img.Pix[o+1], img.Pix[o+2] = v, v, v
 		}
 	}
-	// 网点区
+	// Halftone region.
 	for range 12 {
 		x0, y0 := rng.IntN(w), rng.IntN(h)
 		rw, rh := 200+rng.IntN(500), 200+rng.IntN(500)
@@ -36,13 +36,13 @@ func mangaPage(w, h int) *image.RGBA {
 			}
 		}
 	}
-	// 渐变
+	// Gradient.
 	for y := h / 3; y < h/3+300; y++ {
 		for x := range w {
 			set(x, y, uint8(128+x*127/w))
 		}
 	}
-	// 线条
+	// Lines.
 	for range 3000 {
 		x, y := float64(rng.IntN(w)), float64(rng.IntN(h))
 		dx, dy := rng.Float64()*2-1, rng.Float64()*2-1
@@ -53,7 +53,7 @@ func mangaPage(w, h int) *image.RGBA {
 			y += dy
 		}
 	}
-	// 3×3 平滑，像超分出来的抗锯齿边
+	// A 3×3 smoothing pass approximates antialiased upscale output.
 	out := image.NewRGBA(img.Rect)
 	for y := range h {
 		for x := range w {
@@ -79,7 +79,7 @@ func encodeBestSpeed(tb testing.TB, img image.Image) []byte {
 	return buf.Bytes()
 }
 
-// BenchmarkDeliverPath 逐段量超分结果从工作进程回到界面的开销（2400×3600 的输出）。
+// BenchmarkDeliverPath measures stages that return a 2400×3600 upscaled result from the worker to the UI.
 func BenchmarkDeliverPath(b *testing.B) {
 	img := mangaPage(2400, 3600)
 	pngData := encodeBestSpeed(b, img)
