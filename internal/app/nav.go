@@ -52,24 +52,40 @@ func (a *app) sidebar() {
 	sideSize := side.Size()
 	sidebarGlass(side).Children(func() {
 		inSettings := live(func() bool { return a.section == sectionSettings })
-		ui.Show(inSettings, func() {
-			ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
-			a.settingsHead(!ui.Untrack(hasLights))
-			head := float32(46)
-			if ui.Untrack(hasLights) {
-				head += 32
-			}
-			a.nav(&a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, a.settingsNav)
-		})
-		ui.Show(func() bool { return !inSettings() }, func() {
-			ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
-			ui.Show(func() bool { return !hasLights() }, func() {
-				sideTopRow(func() {
-					glassText("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
-				}, a.themeToggle)
+		// The theme switch stays put while the lists slide. Beside the macOS window controls both lists share its row;
+		// otherwise each list's top row keeps an empty slot for it and the switch floats over that slot.
+		ui.Show(hasLights, func() { sideTopRow(nil, a.themeToggle) })
+		var from sideFrom
+		ui.Column().Key("side-pane").Style(style.Grow(1), style.Overflow(style.ClipX)).Children(func() {
+			ui.DynamicOn(inSettings, func(on bool) {
+				enter := sideEnter(from.next(on), on)
+				if on {
+					ui.Column().Key("side-settings").Style(style.Grow(1), enter).Children(func() {
+						a.settingsHead(!ui.Untrack(hasLights))
+						head := float32(46)
+						if ui.Untrack(hasLights) {
+							head += 32
+						}
+						a.nav(&a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), func() float32 { return max(sideSize.Get().Height-head, 0) }, a.settingsNav)
+					})
+					return
+				}
+				ui.Column().Key("side-main").Style(style.Grow(1), enter).Children(func() {
+					ui.Show(func() bool { return !hasLights() }, func() {
+						sideTopRow(func() {
+							glassText("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Height(32), style.PaddingTop(6))
+						}, toggleSlot)
+					})
+					a.globalSearch()
+					a.nav(&a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
+				})
 			})
-			a.globalSearch()
-			a.nav(&a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), func() float32 { return max(sideSize.Get().Height-92, 0) }, a.navList)
+		})
+		ui.Show(func() bool { return !hasLights() }, func() {
+			// Match sideFrame's 12 px top padding and sideTopRow's centering and right padding.
+			ui.Box().Key("side-toggle").Style(
+				style.Position(style.Absolute), style.Top(12+(32-toggleSize)/2), style.Right(10),
+			).Children(a.themeToggle)
 		})
 	})
 }
@@ -89,6 +105,11 @@ func sideFrame(key string) (side ui.Element, hasLights func() bool) {
 		}),
 	)
 	return side, hasLights
+}
+
+// toggleSlot holds the theme switch's place in a sliding top row; the switch itself is drawn above the lists.
+func toggleSlot() {
+	ui.Box().Style(style.Width(toggleSize), style.Height(toggleSize), style.NoShrink(true))
 }
 
 // sideTopRow places head on the left and the theme switch on the right. Pass nil for head when macOS window controls occupy the left side.

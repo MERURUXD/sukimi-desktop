@@ -83,3 +83,33 @@ func (f *pageFrom) next(p paneKey) (from string) {
 	f.last = p
 	return from
 }
+
+// Entering Settings swaps the sidebar for the settings list. The new list
+// slides in from the right as a push, and going back slides the main list
+// in from the left as a pop. As with pages, the old list leaves at once.
+const sideSlideOffset = 16
+
+// sideFrom remembers which list the sidebar last showed. The first build
+// has no previous list and does not animate.
+type sideFrom struct{ seen, settings bool }
+
+func (f *sideFrom) next(settings bool) (moved bool) {
+	moved = f.seen && f.settings != settings
+	f.seen, f.settings = true, settings
+	return moved
+}
+
+// sideEnter styles the root of the list the sidebar switched to.
+func sideEnter(moved, toSettings bool) style.Attr {
+	if !moved {
+		return style.Of()
+	}
+	if kitPrefs().ReduceMotion {
+		return style.Of(style.Enter(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: pageEnterReduce, Opacity: true}))
+	}
+	x := float32(-sideSlideOffset)
+	if toSettings {
+		x = sideSlideOffset
+	}
+	return style.Of(style.Enter(style.Opacity(0), style.X(x)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true, Pose: true}))
+}

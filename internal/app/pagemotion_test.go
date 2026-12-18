@@ -139,3 +139,108 @@ func TestPageMotionVideo(t *testing.T) {
 		})
 	}
 }
+
+func TestSideFromAnimatesOnlyOnSwitch(t *testing.T) {
+	var f sideFrom
+	for i, c := range []struct{ settings, moved bool }{
+		{false, false}, // first build
+		{false, false}, // rebuild of the same list
+		{true, true},
+		{true, false},
+		{false, true},
+	} {
+		if got := f.next(c.settings); got != c.moved {
+			t.Errorf("step %d to settings=%v: moved %v, want %v", i, c.settings, got, c.moved)
+		}
+	}
+}
+
+// The settings list pushes in from the right and the main list pops back
+// from the left, both landing where they rest.
+func TestSidebarSettingsSlide(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.settle()
+	x := func(label string) float32 {
+		t.Helper()
+		r, ok := h.tt.Find(label)
+		if !ok {
+			t.Fatalf("%q is not shown", label)
+		}
+		return r.X
+	}
+	restHome := x(zh.NavHome())
+	h.click(zh.NavSettings())
+	h.tt.Advance(60 * time.Millisecond)
+	h.tt.Frame()
+	mid := x(zh.SettingsActionBack())
+	h.settle()
+	if rest := x(zh.SettingsActionBack()); mid <= rest {
+		t.Fatalf("Settings did not slide in from the right: %v mid-way, %v at rest", mid, rest)
+	}
+	h.click(zh.SettingsActionBack())
+	h.tt.Advance(60 * time.Millisecond)
+	h.tt.Frame()
+	mid = x(zh.NavHome())
+	h.settle()
+	if rest := x(zh.NavHome()); mid >= rest || rest != restHome {
+		t.Fatalf("the main list did not slide back from the left: %v mid-way, %v at rest, %v before", mid, rest, restHome)
+	}
+}
+
+// SUKIMI_SIDE_VIDEO names a directory to record the sidebar going into
+// Settings and back.
+func TestSidebarSettingsVideo(t *testing.T) {
+	dir := os.Getenv("SUKIMI_SIDE_VIDEO")
+	if dir == "" {
+		t.Skip("set SUKIMI_SIDE_VIDEO to record the sidebar switch videos")
+	}
+	for _, dark := range []bool{false, true} {
+		name := map[bool]string{false: "light", true: "dark"}[dark]
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.tt.Resize(1280, 800)
+			h.tt.SetDark(dark)
+			setPrefs(h.tt, ui.Preferences{TextScale: 1})
+			h.connect()
+			h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+			h.tt.MoveTo(ui.Point{X: 1279, Y: 799})
+			h.settle()
+			frames := filepath.Join(t.TempDir(), "frames")
+			if err := os.MkdirAll(frames, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			const fps = 60
+			n := 0
+			record := func(d time.Duration) {
+				for range int(d * fps / time.Second) {
+					f, err := os.Create(filepath.Join(frames, fmt.Sprintf("%04d.png", n)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := png.Encode(f, h.tt.Image()); err != nil {
+						t.Fatal(err)
+					}
+					f.Close()
+					n++
+					h.drain("frame", func() bool { return true })
+					h.tt.Advance(time.Second / fps)
+				}
+			}
+			record(600 * time.Millisecond)
+			for _, label := range []string{zh.NavSettings(), zh.SettingsActionBack(), zh.NavSettings(), zh.SettingsActionBack()} {
+				h.click(label)
+				h.tt.MoveTo(ui.Point{X: 1279, Y: 799})
+				record(900 * time.Millisecond)
+			}
+			out := filepath.Join(dir, "sidebar-settings-"+name+".mp4")
+			cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", fmt.Sprint(fps),
+				"-i", filepath.Join(frames, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out)
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg: %v: %s", err, b)
+			}
+		})
+	}
+}

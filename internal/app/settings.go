@@ -150,7 +150,7 @@ func (a *app) leaveSettings() {
 	}
 }
 
-func (a *app) settingsHead(themeToggle bool) {
+func (a *app) settingsHead(toggleRoom bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	// Keep 10 px of right padding so the theme toggle stays aligned with the main sidebar when entering or leaving Settings.
@@ -168,8 +168,8 @@ func (a *app) settingsHead(themeToggle bool) {
 		b.OnClick(act(a.leaveSettings))
 		ui.Text(m.SettingsTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
 		ui.Spacer()
-		if themeToggle {
-			a.themeToggle()
+		if toggleRoom {
+			toggleSlot()
 		}
 	})
 }
