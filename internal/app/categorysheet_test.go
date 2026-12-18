@@ -61,6 +61,25 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h.until("Sheet dismissed with Esc", func() bool { return h.a.catSheet == nil })
 }
 
+func TestCloseAsksInsideReader(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	f := &fakeShell{}
+	f.install(h.a)
+	h.a.cfg.OnClose = ""
+	if h.a.allowClose() {
+		t.Fatal("The window closed before asking what to do")
+	}
+	h.until("confirmation prompt over the reader", func() bool { return h.tt.HasText(zh.CloseWindowPrompt()) })
+	if h.a.screen != screenReader {
+		t.Fatal("Asking about the close behavior should not leave the reader")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("Escape dismisses the prompt", func() bool { return h.a.closeAsk == nil && !h.tt.HasText(zh.CloseWindowPrompt()) })
+	if h.a.screen != screenReader {
+		t.Fatal("Escape on the prompt should not also close the reader")
+	}
+}
+
 func TestCategorySheetFromPickBarCoversSeveral(t *testing.T) {
 	h := libraryUIHarness(t)
 	act(func() { h.a.togglePicking() })()

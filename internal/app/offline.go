@@ -640,7 +640,6 @@ func (a *app) offlineView() {
 			})
 		})
 		a.windowChrome()
-		a.closePromptView()
 	})
 }
 

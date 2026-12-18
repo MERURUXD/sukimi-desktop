@@ -579,6 +579,8 @@ func (a *app) view() {
 				a.readerView()
 			}
 		})
+		// Mounted above every screen: the window can be closed from the reader or connect screens too.
+		a.closePromptView()
 		a.toastView()
 		a.fpsView()
 		ui.Watch(epoch.Get, func(_, _ int) {
@@ -695,7 +697,6 @@ func (a *app) mainView() {
 		})
 		a.sameTitleSheet()
 		a.categorySheetView()
-		a.closePromptView()
 		a.trackSheetsView()
 		a.sourcePrefsSheet()
 		a.migrationSheetView()

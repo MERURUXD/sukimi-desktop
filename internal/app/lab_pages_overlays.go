@@ -171,7 +171,7 @@ func (l *labState) overlayDialogs() {
 		panelGlass(panel.Style(s.Width(440), s.Padding(20, 12), s.Radius(sheetR))).Label(m.LabOvDialogTitle())
 		ui.Text(m.LabOvDialogTitle()).Style(s.FontSize(fontTitle), s.FontWeight(s.Bold), s.Margin(0, rowPadX))
 		ui.RadioGroup(func() {
-			kitRadioRow("lab-dlg-tray", &l.dialogChoice, "tray", m.CloseMinimizeToTray(), "", false)
+			kitRadioRow("lab-dlg-tray", &l.dialogChoice, "tray", forOS(m.CloseMinimizeToTrayMac(), m.CloseMinimizeToTray()), "", false)
 			kitRadioRow("lab-dlg-quit", &l.dialogChoice, "quit", m.CloseQuitSukimi(), "", false)
 		}).Style(s.Gap(2), s.Margin(14, 0, 0, 0))
 		ui.Text(m.LabOvDialogHint()).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.Margin(12, rowPadX, 0, rowPadX))
