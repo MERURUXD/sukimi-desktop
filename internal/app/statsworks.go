@@ -12,21 +12,21 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/readstats"
 )
 
-// 按作品汇总的阅读：「读过的作品」列表和「读完与重读」卡片共用。Shiki 记了阅读会话时，
-// 时长、读完和重读按会话算，没有会话的日子按历史里最后阅读的时间数读完的话（和按天的统计一致）；
-// 导入的累计时长只在按段的排行里有，拿它补上。不记会话的服务端只按历史数。
-// 同一部作品的几个来源按作品分组合成一行。
+// The works list and the completion and rereading card share this per-work rollup.
+// Use Shiki sessions for duration, completions, and rereads. For local dates with no session start or finish anywhere in the log, count history completions by last-read date.
+// Supplement imported cumulative duration from the per-period ranking. Backends without sessions use history.
+// Combine multiple source entries for each grouped work into one row.
 
-// statsLog 是汇总用的全部阅读。info 是每个条目在历史里最新的一条：书名、封面、来源、最近读的一话。
+// statsLog holds the reading data used for summaries. info keeps the newest history entry per manga for its title, cover, source, and last chapter.
 type statsLog struct {
 	log     *readstats.Log
 	info    map[int]statsRead
-	reads   []statsRead // 历史里有时间的每一条，含没标读完的：读得最多按最近读兜底时用
+	reads   []statsRead // All timestamped history rows, including unfinished chapters, for the fallback recency ranking.
 	loading bool
 	err     error
 }
 
-// statsBookSig 记下按天记录的样子：重取后没变就不重取会话和历史。
+// statsBookSig summarizes the daily report so an unchanged signature avoids refetching sessions and history.
 type statsBookSig struct {
 	days     int
 	duration time.Duration
@@ -49,10 +49,10 @@ func statsSigOf(days []backend.StatsDay) statsBookSig {
 	return s
 }
 
-// statsLogPage 是取会话时一页几条（服务端最多 500）。
+// statsLogPage is the server's maximum number of reading sessions per page.
 const statsLogPage = 500
 
-// loadStatsLog 取全部的阅读会话和历史；取的时候旧的照常显示。
+// loadStatsLog fetches sessions and history while leaving the previous rollup visible.
 func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 	p.logGen++
 	gen := p.logGen
@@ -83,7 +83,7 @@ func (a *app) loadStatsLog(p *readStatsPage, sig statsBookSig) {
 				return
 			}
 			p.log, p.sig = a.statsLogOf(entries, reads), sig
-			// 排不进排行的作品是按旧记录挑的，换了记录要重挑
+			// Recompute extra-duration candidates after the log changes; the old selection was based on the previous reads.
 			for _, sl := range p.slices {
 				sl.more, sl.filled = nil, false
 				sl.fillGen++
@@ -123,7 +123,7 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 	var hist []readstats.Read
 	var seen []statsRead
 	for _, r := range reads {
-		// 历史从新到旧：每个条目先碰到的就是最近读的一话
+		// History is newest first, so the first entry per manga supplies its latest chapter.
 		if _, ok := info[r.manga]; !ok {
 			info[r.manga] = r
 		}
@@ -137,11 +137,11 @@ func (a *app) statsLogOf(entries []backend.ReadingEntry, reads []statsRead) *sta
 	return &statsLog{log: readstats.NewLog(sessions, hist, loc), info: info, reads: seen}
 }
 
-// statsWorkGroup 是条目所在的作品：先看个人分组，服务端还没有个人分组时看书库的作品卡，与按作品的排行一致。
-// 个人分组作废（重新取的路上，比如刚改过关联）时，书库里的条目先看书库的作品卡：留着的分组是改之前的，
-// 书库里的条目不在哪张作品卡上就是没分组。不在书库的条目仍用留着的分组，不让没动过的作品拆开。
+// statsWorkGroup uses the active personal projection, even for an ungrouped result. Fall back to library work cards only when the personal projection is not active.
+// While an invalidated personal projection is loading, use the current work cards for library entries, not the pre-edit groups.
+// A library entry without a card is ungrouped. Keep retained groups for entries outside the library so unchanged works do not split.
 func (a *app) statsWorkGroup(id int) *backend.Work {
-	// 完整快照中缺席即未分组，解除关联后书库卡可能还没刷新。
+	// In a complete personal snapshot, absence means ungrouped even when the old library card has not refreshed after unlinking.
 	if a.personalMarksActive() {
 		return a.personalWork(id)
 	}
@@ -154,7 +154,7 @@ func (a *app) statsWorkGroup(id int) *backend.Work {
 	return nil
 }
 
-// statsWorkKey 把条目归到作品：分了组的用作品编号，没分组的用负的条目编号。
+// statsWorkKey uses the work ID for grouped manga and the negative manga ID for ungrouped entries.
 func (a *app) statsWorkKey(id int) int64 {
 	if w := a.statsWorkGroup(id); w != nil {
 		return w.ID
@@ -162,7 +162,7 @@ func (a *app) statsWorkKey(id int) int64 {
 	return -int64(id)
 }
 
-// statsRankKey 是排行一项归到的作品：服务端按作品排时直接用它给的编号。
+// statsRankKey uses the server-supplied work ID for by-work rankings and otherwise resolves the manga locally.
 func (a *app) statsRankKey(r statsRank) int64 {
 	if r.workID != 0 {
 		return r.workID
@@ -170,14 +170,14 @@ func (a *app) statsRankKey(r statsRank) int64 {
 	return a.statsWorkKey(r.m.id)
 }
 
-// statsWorkMembers 是作品的全部条目：分了组的是组里所有来源（含这段没读的），没分组的就是读过的那些。
+// statsWorkMembers includes grouped members not read this period. Without a group, keep only the entries read.
 func (a *app) statsWorkMembers(read []int) []int {
 	if len(read) > 0 {
 		if w := a.statsWorkGroup(read[0]); w != nil {
 			out := slices.Clone(read)
 			key := a.statsWorkKey(read[0])
 			for _, id := range append([]int{w.PrimaryMangaID}, w.MangaIDs...) {
-				// 个人分组作废期间留着的分组可能还列着已经拆出去的成员：只认此刻仍归到这部作品的
+				// Retained groups may contain detached members while a refresh is pending. Add only entries still resolved to the same work.
 				if !slices.Contains(out, id) && a.statsWorkKey(id) == key {
 					out = append(out, id)
 				}
@@ -188,8 +188,8 @@ func (a *app) statsWorkMembers(read []int) []int {
 	return read
 }
 
-// fillStatsSlice 在排行满了 statsTopAll 部时，给这段读过、却排不进排行的作品逐部取一次时长，
-// 好把它们导入的时长也算上；排行没满时排行本身就是全部。
+// fillStatsSlice fetches duration for logged works outside a full ranking so their imported time can be included.
+// If the ranking is below its cap, no supplemental requests are needed.
 func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 	if !p.timed || !sl.loaded || sl.filling || sl.filled || len(sl.all) < statsTopAll || p.log == nil || p.log.log == nil {
 		return
@@ -245,7 +245,7 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 					for _, q := range k.query {
 						rep, err := rs.ReadingStats(ctx, q)
 						if err != nil {
-							d = 0 // 取不到就不补，照会话算
+							d = 0 // Discard the supplemental total if any request for this work fails; keep the session-derived duration.
 							break
 						}
 						d += rep.Duration
@@ -270,7 +270,7 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 				return
 			}
 			if fill != sl.fillGen {
-				// 取的时候阅读记录刷新了：按新记录重挑重取
+				// The reading log changed during the fetch. Select candidates again from the new log.
 				a.fillStatsSlice(p, sl)
 				return
 			}
@@ -279,27 +279,27 @@ func (a *app) fillStatsSlice(p *readStatsPage, sl *statsSlice) {
 	})
 }
 
-// 作品的读完状态：看书库里的条目（有话数、没读的话和连载状态）。
+// Completion status uses the library entry's total, unread count, and publication status.
 const (
-	statsReading = iota // 没读完，或不在书库里、不知道
-	statsLatest         // 读到最新，还在连载
-	statsDone           // 已完结，全读完
+	statsReading = iota // Not finished, or unknown without a library entry.
+	statsLatest         // Caught up on a work not marked completed.
+	statsDone           // All chapters of a completed work have been read.
 )
 
-// statsWork 是一部作品在这段时间里的阅读。
+// statsWork is one work's reading activity within the selected period.
 type statsWork struct {
 	key      int64
-	m        *manga // 显示的条目：书库里的优先，其次最近读的
-	lib      *manga // 书库里的条目，没有时为 nil
-	sources  int    // 这段里读过几个来源
+	m        *manga // Displayed manga; prefer a library member, otherwise the latest read member.
+	lib      *manga // Library member, or nil when unavailable.
+	sources  int    // Number of sources read within the period.
 	duration time.Duration
 	chapters int
 	rereads  int
-	last     time.Time // 这段里最后读的时间；只有导入时长的作品为零
+	last     time.Time // Last read within the period; zero for imported duration without a corresponding read.
 	first    time.Time
-	fresh    bool   // 这段里开始读的（全部时间不算）
-	state    int    // statsReading 等
-	name     string // 最近读的一话
+	fresh    bool   // The work's earliest recorded read falls within this period; false in the all-time view.
+	state    int    // Completion category, one of statsReading, statsLatest, or statsDone.
+	name     string // Latest chapter label for the row.
 }
 
 type statsWorksKey struct {
@@ -317,7 +317,7 @@ type statsWorksMemo struct {
 	rows []statsWork
 }
 
-// statsWorks 是这段时间读过的作品，按最近读排；会话和历史还没取到时为 nil。
+// statsWorks returns the period's rows in recency order, or nil until the reading log is available.
 func (a *app) statsWorks(p *readStatsPage) []statsWork {
 	if p.log == nil || p.log.log == nil {
 		return nil
@@ -337,7 +337,7 @@ func (a *app) statsWorks(p *readStatsPage) []statsWork {
 func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 	per := p.period
 	ws := p.log.log.Works(per.Start, per.End, a.statsWorkKey)
-	// 排行里的时长含导入的累计，会话算不出来：取大的
+	// Ranking totals include imported time that sessions cannot reconstruct. Use the larger total instead of double-counting.
 	extra := map[int64]time.Duration{}
 	refs := map[int64]*manga{}
 	if sl := p.slice(); sl != nil && sl.loaded {
@@ -361,7 +361,7 @@ func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 			chapters: w.Chapters, rereads: w.Rereads, last: w.Last, first: w.First,
 			fresh: per.Range != readstats.All && w.New(per.Start, per.End),
 		}
-		// 书库里的条目可能是这段没读的那个来源
+		// The library member used for display may not have been read in this period.
 		for _, id := range a.statsWorkMembers(w.Mangas) {
 			if lm := a.mangaByID(id); lm != nil {
 				r.lib = lm
@@ -378,7 +378,7 @@ func (a *app) statsWorksOf(p *readStatsPage) []statsWork {
 		r.state = statsStateOf(r.lib)
 		out = append(out, r)
 	}
-	// 只有导入时长、这段里没有会话也没有历史的作品
+	// Include works with imported duration but no sessions or history entries in the period.
 	for k, d := range extra {
 		if seen[k] || d <= 0 || refs[k] == nil {
 			continue
@@ -415,7 +415,7 @@ func statsStateOf(lm *manga) int {
 	return statsLatest
 }
 
-// 作品列表的筛选。
+// Works-list filters.
 const (
 	statsShowAll = iota
 	statsShowNew
@@ -442,14 +442,14 @@ func (w statsWork) shows(filter int) bool {
 	return true
 }
 
-// 作品列表的排序。
+// Works-list sort modes.
 const (
 	statsByTime = iota
 	statsByChapters
 	statsByRecent
 )
 
-// statsSorted 按 sort 排、按 filter 筛：时长和话数相同时按最近读。
+// statsSorted applies the filter and sort mode, using recency to break duration or chapter-count ties.
 func statsSorted(rows []statsWork, filter, sort int) []statsWork {
 	out := make([]statsWork, 0, len(rows))
 	for _, w := range rows {

@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ── 日历 ───────────────────────────────────────────────────────
+// Calendar.
 //
-// 日历是同一组格子：一整年的日格排成 12 个小月历（年）；月、周是把当月那块放大；
-// 全部是把每个月收成一格。三种视图只是格子的位置和大小不同，换范围时同一个格子连续地移过去。
+// Year lays out twelve mini calendars; Month and Week zoom into one month; All compresses each month into a cell.
+// Keep calendar cell identities across these layouts so the same cell can move and scale continuously as the range changes.
 
 type rsCalKind uint8
 
@@ -30,11 +30,11 @@ type rsCalEl struct {
 	col, ink      style.Color
 	hatch         bool
 	text          string
-	ring          float32 // 描边宽，0 为不描
-	center        bool    // 文字居中（只用于文字）
-	head          bool    // 月历上方的星期：翻页时留在原地
-	hover         bool    // 悬停有说明
-	key           string  // 在层里的名字：被打断时按它从当时的样子接着变
+	ring          float32 // Stroke width; zero suppresses the outline.
+	center        bool    // Center the label on text elements.
+	head          bool    // Weekday header, which remains stationary when paging.
+	hover         bool    // Whether the element can show a hover tooltip.
+	key           string  // Stable identity within a layer, used to resume from the current geometry when interrupted.
 }
 
 type rsCalLayer struct {
@@ -51,8 +51,8 @@ func (l *rsCalLayer) put(key string, e rsCalEl) {
 	l.els[key] = e
 }
 
-// rsCalGeo 是日历在宽 w 里的尺寸：月视图日格的间距 P，年视图每个小月历的宽和日格间距 p，
-// 全部视图月格的边长 q（放得下就一年一行 12 格，不然两行各 6 格；总高尽量不超过月视图）。
+// rsCalGeo holds calendar geometry at width w: P is the month-view day pitch, and p is the day pitch within a year-view mini calendar.
+// All uses month-cell size q and either one row of twelve or two rows of six per year, aiming to fit within the month-view height.
 type rsCalGeo struct {
 	w, P, ox        float32
 	cols            int
@@ -63,10 +63,10 @@ type rsCalGeo struct {
 }
 
 const (
-	rsCalCell   = 0.86 // 格子占间距的比例
-	rsCalHead   = 18   // 月视图星期那一行
-	rsCalBlockG = 10   // 年视图小月历之间
-	rsCalYearW  = 40   // 全部视图左边写年份的宽
+	rsCalCell   = 0.86 // Cell size as a fraction of cell pitch.
+	rsCalHead   = 18   // Height of the month-view weekday header.
+	rsCalBlockG = 10   // Gap between year-view mini calendars.
+	rsCalYearW  = 40   // Width of the All-view year-label column.
 )
 
 func rsCalGeom(w float32, y0, years int) rsCalGeo {
@@ -103,7 +103,7 @@ func (g rsCalGeo) monthH(month time.Time) float32 {
 	return rsCalHead + float32((lead+days+6)/7)*g.P - 0.14*g.P
 }
 
-// fixH 是并排时日历固定的高：取 6 周的月视图、年视图、全部视图里最高的，换范围时卡片不变高。
+// fixH reserves the largest of the six-week month, year, and All layouts in side-by-side mode, so the card height stays fixed as the range changes.
 func (g rsCalGeo) fixH() float32 { return max(rsCalHead+5.86*g.P, g.yearH(), g.allH()) }
 
 func (g rsCalGeo) allPos(y, mo int) (float32, float32) {
@@ -112,7 +112,7 @@ func (g rsCalGeo) allPos(y, mo int) (float32, float32) {
 	return rsCalYearW + float32(c)*g.q, float32(yi*g.aRows+r)*g.q + float32(yi)*g.aGap
 }
 
-// rsCalMonths 是全部年份每个月的汇总，月格的深浅按最多的那个月分级。
+// rsCalMonths contains all monthly aggregates. Color levels are relative to the month with the most reading time.
 type rsCalMonths struct {
 	b  map[string]readstats.Bucket
 	lv map[string]int
@@ -138,7 +138,7 @@ func (a *app) rsCalMonthsOf(p *readStatsPage, g rsCalGeo) rsCalMonths {
 	return out
 }
 
-// rsCalLayerOf 是 view 视图下全部格子的位置：Y 是日格画哪一年，month 是月、周视图放大的那个月。
+// rsCalLayerOf positions the elements for view. Y chooses the year of day cells; month is the focus of Month and Week.
 func (a *app) rsCalLayerOf(m locales.Messages, p *readStatsPage, view readstats.Range, per readstats.Period, Y int, month time.Time,
 	g rsCalGeo, mons rsCalMonths, ink statsInk) *rsCalLayer {
 	l := &rsCalLayer{els: map[string]rsCalEl{}}
@@ -305,10 +305,10 @@ func rsCalMix(A, B *rsCalLayer, k float32) []rsCalEl {
 	return out
 }
 
-// rsCalShift 把一层整体横移 dx；head 为真时星期那一行留在原地。
-// rsCalHit 是指针下的那格：格子之间的缝和小月历之间的空也算离得最近的那格，
-// 指针在格子间滑过时说明一直在，跟着滑过去，不会每格都收起再飞入一次。
-// rsCalReach 是离格子多远还算在它上面：盖得住年视图里上下两个小月历之间的月名和空。
+// rsCalShift translates non-header cells by dx, keeping weekday headers stationary when head is true and omitting them otherwise.
+// rsCalHit includes nearby gaps between day cells and mini calendars in the nearest cell's hit area,
+// so a tooltip slides from cell to cell instead of hiding and reappearing across each gap.
+// rsCalReach provides enough hit reach to cover month labels and spaces between vertically adjacent mini calendars.
 const rsCalReach = 28
 
 func rsCalHit(els []rsCalEl, px, py float32) int {
@@ -330,8 +330,8 @@ func rsCalHit(els []rsCalEl, px, py float32) int {
 	return hit
 }
 
-// rsCalLayerFrom 把画到一半的格子收成一层。翻页途中同一格可能有两份都看得见：
-// 看得清的那份留原名，接着变到新的位置；另一份换个名字，从它所在的地方淡出，不会一下子没了。
+// rsCalLayerFrom captures a calendar mid-transition. During paging, two visible cells can share an identity:
+// keep the more opaque one under the original key and give the other a separate key so it fades from its current position.
 func rsCalLayerFrom(els []rsCalEl) *rsCalLayer {
 	best := map[string]int{}
 	for i, e := range els {
@@ -420,7 +420,7 @@ func rsCalPaint(pt *ui.Painter, r ui.Rect, els []rsCalEl, H float32, ink statsIn
 	}
 }
 
-// rsCalYear 是一段的日格画哪一年；全部视图没有自己的，跟着另一头。
+// rsCalYear selects the year for day cells. All has no fixed year and follows the other side of the transition.
 func rsCalYear(per readstats.Period) int {
 	switch per.Range {
 	case readstats.Week, readstats.Month:
@@ -474,14 +474,14 @@ func (a *app) rsCalendar(p *readStatsPage, calW float32, side bool) ui.Element {
 	return card
 }
 
-// rsCalLevel 是日历的一次变化：从 La 变到 Lb。第 0 层是这次，往后是被它打断的那几次；换指标那层日历不动，原样接着画下一层。
+// rsCalLevel transitions from La to Lb. Layer zero is current, followed by interrupted layers. A metric-only layer delegates to the next calendar layer.
 type rsCalLevel struct {
 	mo     *rsMotion
 	La, Lb *rsCalLayer
 	mix    bool
 }
 
-// rsCalFrame 是第 lv 层在 t 时画出的格子；settled 说已经不动了。
+// rsCalFrame renders layer lv at time t. settled indicates that geometry is at rest.
 func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCalEl, settled bool) {
 	L := ch[lv]
 	mo := L.mo
@@ -494,7 +494,7 @@ func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCal
 		}
 	case mo.reduce:
 	case mo.cuts(t) && lv+1 < len(ch):
-		// 打断了上一次：从上一次在打断那刻的样子接着变
+		// Resume from the previous transition's rendered frame at the interruption.
 		src, _ := rsCalFrame(ch, lv+1, mo.cut, calW)
 		k := mo.prog(t, 0, mo.dur())
 		if mo.kind == rsFlip {
@@ -502,7 +502,7 @@ func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCal
 			els = rsCalShift(src, -d*k*gap, false, nil)
 			return rsCalShift(rsCalSteady(L.Lb, nil), d*(1-k)*gap, true, els), false
 		}
-		// 换范围：同一格从打断那刻的位置和大小接着缩放过去，不再整片交叉淡入
+		// For a range zoom, match cells from their current size and position rather than crossfading whole calendars.
 		return rsCalMix(rsCalLayerFrom(src), L.Lb, k), false
 	case L.La != nil && el < mo.dur():
 		k := mo.prog(t, 0, mo.dur())
@@ -532,7 +532,7 @@ func rsCalFrame(ch []rsCalLevel, lv int, t time.Time, calW float32) (els []rsCal
 	return rsCalSteady(L.Lb, nil), true
 }
 
-// rsCalHeight 是上下排时日历在 t 时的高：跟着格子一起缩放。
+// rsCalHeight animates the calendar height with its cells in the stacked layout.
 func rsCalHeight(ch []rsCalLevel, lv int, t time.Time) float32 {
 	L := ch[lv]
 	mo := L.mo
@@ -550,12 +550,12 @@ func rsCalHeight(ch []rsCalLevel, lv int, t time.Time) float32 {
 	return L.Lb.h
 }
 
-// rsCalChain 把日历这次变化和被它打断、还在接着画的那几次列出来。
+// rsCalChain includes the current calendar transition and retained interrupted layers.
 func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons rsCalMonths, ink statsInk, now time.Time) []rsCalLevel {
 	per := p.period
 	loc := a.now.Location()
 	cache := map[string]*rsCalLayer{}
-	// layer 是 q 这段的格子；全部视图的日格画 Y 那一年（跟着另一头）。
+	// layer builds the cells for q. In All, day cells follow the year Y from the other side of the transition.
 	layer := func(q readstats.Period, Y int) *rsCalLayer {
 		key := strconv.Itoa(int(q.Range)) + q.Start.Format("20060102") + strconv.Itoa(Y)
 		if l, ok := cache[key]; ok {
@@ -584,7 +584,7 @@ func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons 
 	for at := &mo; at != nil; at = at.prev {
 		L := rsCalLevel{mo: at}
 		if at.kind == rsMetric {
-			// 换指标不动日历：这一层原样画下一层，下一层的终点仍是 to
+			// The metric does not affect the calendar; let the next layer keep rendering toward the same target period.
 			ch = append(ch, L)
 			continue
 		}
@@ -600,7 +600,7 @@ func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons 
 		}
 		to = from
 	}
-	// 换指标那层没有自己的格子：用下一层的终点；最后一层是换指标时就画现在这段
+	// A metric-only layer takes its final cells from the next layer, or from the current period if there is no next layer.
 	for i := len(ch) - 1; i >= 0; i-- {
 		if ch[i].Lb == nil {
 			if i+1 < len(ch) {
@@ -613,7 +613,7 @@ func (a *app) rsCalChain(m locales.Messages, p *readStatsPage, g rsCalGeo, mons 
 	return ch
 }
 
-// rsCalBoard 画日历的格子；换范围时同一个格子连续移过去，翻页时整块推过去，进页面时从左到右浮现。
+// rsCalBoard moves cells by identity during a range change, slides different calendar pages, and reveals cells left to right on entry.
 func (a *app) rsCalBoard(m locales.Messages, p *readStatsPage, calW float32, side bool, ink statsInk, aria string) {
 	now := ui.Current().Now()
 	all := readstats.Current(readstats.All, a.now, p.book.First())

@@ -12,9 +12,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ── 趋势 ───────────────────────────────────────────────────────
+// Trend.
 
-// rsMetric 是柱子按哪项画；不记时长的服务端只有话数。
+// rsMetric selects the chart measure. History-only backends supply chapter counts only.
 func (p *readStatsPage) rsMetric() int {
 	if !p.timed {
 		return 1
@@ -71,7 +71,7 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 				}
 			})
 		})
-		// 换指标只重画图，指标的滑块留着弹过去
+		// Redraw just the plot on a metric change so the selector thumb remains mounted and can animate.
 		ui.DynamicOn(live(func() int { return p.rsMetric() }), func(metric int) {
 			cur := a.rsBarsOf(m, p, per, metric)
 			a.rsChart(m, p, a.rsBarChain(m, p, cur, c.Now()), h, ink, m.StatsTrendAria(title, a.rsPeriodLabel(m, p)))
@@ -79,7 +79,7 @@ func (a *app) rsTrend(p *readStatsPage, cw float32) {
 	})
 }
 
-// rsHatch 画没有时长记录的格子或柱子：浅底加斜线。
+// rsHatch uses diagonal stripes over a light fill to mark reading with no recorded duration.
 func rsHatch(pt *ui.Painter, r ui.Rect, radius float32, line, fill style.Color) {
 	pt.Fill(r, fill, radius)
 	path := rsHatchPath(r)
@@ -89,11 +89,10 @@ func rsHatch(pt *ui.Painter, r ui.Rect, radius float32, line, fill style.Color) 
 	pt.Clip(r, radius, func() { pt.StrokePath(path, 1.2, line) })
 }
 
-// rsHatchStep 是斜线的间距。
 const rsHatchStep = 5
 
-// rsHatchPath 是盖满 r 的 45° 斜线，一笔一段。Painter.Line 只画横线和竖线，斜着画会变成贴在顶上的一条横线
-// 或几条竖线，所以斜线要用路径画。
+// rsHatchPath covers r with 45-degree strokes. Use paths because Painter.Line only handles horizontal and vertical lines;
+// diagonal input can instead produce stray horizontal or vertical strokes.
 func rsHatchPath(r ui.Rect) *ui.Path {
 	if r.W <= 0 || r.H <= 0 {
 		return nil
@@ -105,7 +104,7 @@ func rsHatchPath(r ui.Rect) *ui.Path {
 	return path
 }
 
-// rsTick 是第 i 根柱子下的刻度：周标星期，月标 1、8、15、22 和月底，年标 1、4、7、10、12 月，全部标年份（多于十年时隔几年标一个）。
+// rsTick labels weekdays, month days 1, 8, 15, 22 and month end, year months 1, 4, 7, 10 and 12, or years thinned for long spans.
 func rsTick(m locales.Messages, rng readstats.Range, b readstats.Bucket, i, n int) (string, bool) {
 	switch rng {
 	case readstats.Week:
@@ -131,7 +130,7 @@ func rsBucketDate(m locales.Messages, b readstats.Bucket) string {
 	return m.StatsYearLabel(b.Start.Year())
 }
 
-// rsBucketDetail 是浮层里日期后面的那半句。metric 为 -1 时写全时长和读完（日历）。
+// rsBucketDetail formats the tooltip after its date. A negative metric is the calendar variant, which shows duration and any completed chapters.
 func rsBucketDetail(m locales.Messages, b readstats.Bucket, metric int) string {
 	switch {
 	case b.Future:
@@ -155,7 +154,7 @@ func rsBucketDetail(m locales.Messages, b readstats.Bucket, metric int) string {
 	return s
 }
 
-// rsTip 是悬停的说明：在 cx 处居中，底边停在 top 上方，左右不出 width。
+// rsTip centers the hover panel on cx above top and constrains it to width.
 func rsTip(text func() string, cx, top, width func() float32) {
 	tip := ui.Row().Key("tip").Style(
 		style.Position(style.Absolute), style.Padding(7, 11), style.Radius(12), style.ZIndex(5), style.Origin(0.5, 1),
@@ -175,9 +174,9 @@ func rsTip(text func() string, cx, top, width func() float32) {
 	})
 }
 
-// ── 日历 ───────────────────────────────────────────────────────
+// Calendar.
 
-// rsShownMonth 是月历画哪个月：周跨两个月时取周四所在的月。
+// rsShownMonth picks the calendar month. When a week straddles two months, use the one containing Thursday.
 func rsShownMonth(per readstats.Period) time.Time {
 	d := per.Start
 	if per.Range == readstats.Week {
@@ -205,7 +204,7 @@ func (a *app) rsDayBucket(p *readStatsPage, d time.Time) readstats.Bucket {
 	return b
 }
 
-// ── 读得最多 ───────────────────────────────────────────────────
+// Most-read ranking.
 
 func (a *app) rsRanking(p *readStatsPage, innerW float32) ui.Element {
 	c := ui.Current()
@@ -217,7 +216,7 @@ func (a *app) rsRanking(p *readStatsPage, innerW float32) ui.Element {
 		valueW = 92
 	}
 	card := rsCard("stats-top")
-	// 老数据没有时长时要等阅读记录取到才排得出来：记录到了再重建
+	// Without recorded duration, wait for the reading log before ranking; rebuild when it becomes available.
 	card.Role(ui.RoleGroup).Label(m.StatsTop()).Children(func() {
 		ui.DynamicOn(live(func() rsWorksSig { return a.rsWorksSigOf(p) }), func(rsWorksSig) {
 			a.rsRankingBody(p, sl, valueW, m, ink)
@@ -261,7 +260,7 @@ func (a *app) rsRankingBody(p *readStatsPage, sl *statsSlice, valueW float32, m 
 					frac = float32(r.duration) / float32(best.duration)
 				}
 			case rsTopByRecent:
-				// 没有可比的量：条按名次递减，越近读的越长
+				// Without a quantitative metric, use descending lengths by recency rank.
 				value = a.rsDate(m, r.last)
 				frac = 1 - float32(i)/float32(len(top)+1)
 			default:
@@ -285,7 +284,7 @@ func (a *app) rsRankingBody(p *readStatsPage, sl *statsSlice, valueW float32, m 
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(7)).Children(func() {
 					ui.Text(mg.title).Style(style.FontSize(fontBody), style.SingleLine(true))
 					ui.Box().Style(style.Height(4), style.Radius(2), style.Background(ink.track)).Draw(func(pt *ui.Painter, r ui.Rect) {
-						// 进页面时从左长出来，一行比一行晚一点
+						// Grow the bars from the left on entry, delaying each successive row.
 						k := float32(1)
 						if mo := p.motion; mo.moves(rsEnter, pt.Now()) {
 							k = mo.prog(pt.Now(), rsRankAt+time.Duration(i)*rsRankStep, enterCellPop)
@@ -308,11 +307,11 @@ type rsTopBy int
 
 const (
 	rsTopByTime     rsTopBy = iota
-	rsTopByChapters         // 没有时长（老数据、没接 Shiki）时按读完的话数
-	rsTopByRecent           // 连读完的话都没记时按最近读
+	rsTopByChapters         // Rank by completed chapters when duration is unavailable.
+	rsTopByRecent           // Rank by recency when no completions were recorded either.
 )
 
-// rsTop 是「读得最多」的几行和排法：有时长按时长；这段一点时长都没有时按读完的话数，再没有就按最近读。
+// rsTop ranks by duration when available, then by completed chapters, then by last read time.
 func (a *app) rsTop(p *readStatsPage, sl *statsSlice) ([]statsRank, rsTopBy) {
 	if sl == nil {
 		return nil, rsTopByChapters
@@ -335,8 +334,8 @@ func (a *app) rsTop(p *readStatsPage, sl *statsSlice) ([]statsRank, rsTopBy) {
 	return a.rsRecentFromLog(p, ws), rsTopByRecent
 }
 
-// rsRecentFromLog 按最近读排这段读过的作品：作品表里的（会话和读完的话）加上历史里只记了读到哪、
-// 没标读完的，同一部作品取最近的一次。
+// rsRecentFromLog ranks work rows and timestamped history, including unfinished chapters.
+// Keep the most recent read within the period for each work.
 func (a *app) rsRecentFromLog(p *readStatsPage, ws []statsWork) []statsRank {
 	last := map[int64]statsRank{}
 	for _, w := range ws {
